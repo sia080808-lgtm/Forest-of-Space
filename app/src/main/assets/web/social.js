@@ -17,7 +17,8 @@ function rain(s,patch,budget,held){return budget;}
 // .1 per second and NEST in total, and not while held, mounted or inside a shelter roof.
 const NEST=40,CATCH=10;
 // 1.1.3: 슈퍼범's nest size and how much it shares at once grow with its level (skills.js LEVEL.share; Lv1 40 / 10)
-const SH=d=>(typeof module==='object'?require('./skills.js'):globalThis.ForestSkills)?.share?.(d)||{total:10,nest:NEST};
+const skills=()=>typeof module==='object'?require('./skills.js'):globalThis.ForestSkills;
+const SH=d=>skills()?.share?.(d)||{total:10,nest:NEST};
 function collect(s,held,precipitation,area){for(const p of s.individuals){if(p.species!=='superbum'||!p.active||p.mounted||p.id===held||p.shelter?.facilityId||!(precipitation>0)||p.V>=SH(p).nest)continue;
  const n=credit(p,Math.min(.1,12/60*precipitation*area(p)*CATCH),'rain');p.harvestTick=(p.harvestTick||0)+n;s.ledger.rain+=n;}}
 // 0.6.36: the nest water does not stay forever (user: "슈퍼범 머리에 고인 물은 마르나?" -> "증발 + 스스로 마시기").
@@ -66,7 +67,10 @@ function start(s,type,ps){const ids=ps.map(p=>p.id),key=socialKey(type,ids);if(!
   O.release(s,p,'replace');
   if(type==='CANOPY'||type==='A12'||p.stroll?.shelf){delete p.stroll;delete p.walkPlan;}
  }}
- const a={id:'social-'+(++s.social.serial),type,ids,key,phase:'signal',elapsed:0,started:s.worldTick,layout:s.layoutRevision,steps:0,total:0,rain:0,lastTick:-1};s.social.sessions.push(a);return a;}
+ const a={id:'social-'+(++s.social.serial),type,ids,key,phase:'signal',elapsed:0,started:s.worldTick,layout:s.layoutRevision,steps:0,total:0,rain:0,lastTick:-1};
+ // Older saved sessions already counted the invitation instead of the effect.
+ if(type!=='A12')a.countAtEffect=true;
+ s.social.sessions.push(a);return a;}
 function prepare(s,held){init(s);const participants=new Set();for(const p of s.individuals){p.canopy=false;delete p.protectedBy;}
  for(const a of [...s.social.sessions]){const ps=a.ids.map(id=>s.individuals.find(p=>p.id===id));const canopy=a.type==='CANOPY';let okay=ps.every(p=>p&&p.active&&!p.mounted&&p.id!==held&&!p.shelter?.facilityId&&p.burden<40&&!p.wetRecovery&&!p.leafRecovery)&&a.layout===s.layoutRevision;
   if(okay&&(canopy||a.type==='A12')&&ps.some(p=>bedtime(s,p))){
@@ -114,21 +118,27 @@ function receivePoint(s,d,r){const candidates=[];for(let k=0;k<12;k++){const a=k
 function restPoint(s,ns,r){const points=[];for(const h of ns){const g=Neolbi.geometry(h);for(const [dx,dy]of [[-.4,-.9],[-.4,-.7],[-.2,-.5],[-.4,-.3],[0,0],[0,.35],[-.15,.35],[.15,.35],[0,.65]])/* 0.6.30: deepest seats under the open leaf first (closer to 엘레판, under the leaf rather than in front of its tip) */points.push({x:g.cx+dx*g.rx,y:g.cy+dy*g.ry});}
  return points.find(q=>ns.some(h=>Neolbi.canFit(h,q,r))&&Space.walkable(s,q)&&!s.individuals.some(p=>p.active&&p.id!==r.id&&Space.distance(p,q)<.4*(Space.diameter(p)+Space.diameter(r)))&&Space.route(s,r,q));}
 function seat(s,r){const a=s.social.sessions.find(a=>(a.type==='CANOPY'&&a.ids[1]===r.id||a.type==='A12'&&a.ids[2]===r.id));return a?.seat||null;}
-function canopyTick(s,a,ps,visible,event){const[h,r]=ps;if(!ps.every(p=>W.leafFit(s,p))||s.weather.wind>=W.limit(h)||s.weather.wind>=W.limit(h)-10&&h.braceSeconds>=10){stop(s,a,'unsafe');return;}a.elapsed++;h.canopy=true;h.motion.kind=s.weather.kind==='rain'?'umbrella':'shade';r.motion.kind='idle';h.socialRole=r.socialRole='CANOPY';
+function skillEffect(s,a,p,first,text,ctx){
+ if(first&&a.countAtEffect)skills().recordUse(s,p,ctx,text);
+ else p.lastSkill=text;
+}
+function canopyTick(s,a,ps,ctx){const[h,r]=ps;if(!ps.every(p=>W.leafFit(s,p))||s.weather.wind>=W.limit(h)||s.weather.wind>=W.limit(h)-10&&h.braceSeconds>=10){stop(s,a,'unsafe');return;}a.elapsed++;h.canopy=true;h.motion.kind=s.weather.kind==='rain'?'umbrella':'shade';r.motion.kind='idle';h.socialRole=r.socialRole='CANOPY';
  if(a.phase==='signal'){a.phase='approach';return;}
  if(!a.seat||!Neolbi.canFit(h,a.seat,r)){stop(s,a,'unsafe');return;}
- if(a.phase==='approach'){if(approachStep(s,r,a.seat,a)){a.phase='rest';a.elapsed=0;event(s,'protect',josa(h.name,'이','가')+' 잎 아래 자리를 내어줬어요.',{individual:h.id,session:a.id});}return;}
+ if(a.phase==='approach'){if(approachStep(s,r,a.seat,a)){a.phase='rest';a.elapsed=0;ctx.event(s,'protect',josa(h.name,'이','가')+' 잎 아래 자리를 내어줬어요.',{individual:h.id,session:a.id});}return;}
  if(a.phase==='exit'){const g=Neolbi.geometry(h),q={x:r.x,y:Math.min(.90,g.cy+g.ry+.04)};if(move(s,r,q)||++a.exitSeconds>=3)stop(s,a,'complete');return;}
  if(!Neolbi.canFit(h,r,r)){stop(s,a,'unsafe');return;}
+ if(a.steps===0)skillEffect(s,a,h,true,r.name+'에게 잎 아래 자리를 내어 줬어요.',ctx);
  r.motion.kind='rest';r.protectedBy=h.id;if(r.energy<75)r.energy=Math.min(75,r.energy+1.5/60);a.steps=Math.min(20,a.steps+1);
  a.clearSeconds=s.weather.kind!=='rain'&&s.climate.L<65&&s.weather.wind<45?(a.clearSeconds||0)+1:0;
  if(a.clearSeconds>=20){a.phase='exit';a.exitSeconds=0;}
 }
-function tick(s,{visible,record,event}){for(const a of [...s.social.sessions]){if(a.processedTick===s.worldTick)continue;a.processedTick=s.worldTick;const ps=a.ids.map(id=>s.individuals.find(p=>p.id===id));if(a.type==='CANOPY'){canopyTick(s,a,ps,visible,event);continue;}if(ps.some(p=>!p||!p.active||p.mounted||p.burden>=40)||s.weather.wind>=60||!safe(ps[0],s)||(a.type==='A12'&&ps.some(p=>!safe(p,s)))){stop(s,a,'unsafe');continue;}a.elapsed++;ps.forEach(p=>{p.socialRole=a.type;p.motion.kind='idle';});if(a.phase==='signal'){a.phase='approach';continue;}
+function tick(s,{visible,record,event}){const ctx={visible,discovery:record,event};for(const a of [...s.social.sessions]){if(a.processedTick===s.worldTick)continue;a.processedTick=s.worldTick;const ps=a.ids.map(id=>s.individuals.find(p=>p.id===id));if(a.type==='CANOPY'){canopyTick(s,a,ps,ctx);continue;}if(ps.some(p=>!p||!p.active||p.mounted||p.burden>=40)||s.weather.wind>=60||!safe(ps[0],s)||(a.type==='A12'&&ps.some(p=>!safe(p,s)))){stop(s,a,'unsafe');continue;}a.elapsed++;ps.forEach(p=>{p.socialRole=a.type;p.motion.kind='idle';});if(a.phase==='signal'){a.phase='approach';continue;}
  if(a.type==='A04'){const[d,r]=ps;if(a.phase==='approach'){const q=receivePoint(s,d,r);if(!q||s.worldTick-a.started>30){stop(s,a,'no-path');continue;}if(approachStep(s,d,q,a)){a.phase='accept';a.elapsed=0;}continue;}
  if(a.phase==='accept'){a.phase='transfer';continue;}
  if(a.phase==='transfer'){if(Space.distance(d,r)>.12){stop(s,a,'separated');continue;}if(a.lastTick===s.worldTick)continue;a.lastTick=s.worldTick;const before={V:d.V,B:r.B,sources:{...d.sources}};const {amount,parts}=debit(d,Math.min(2,d.V-10,full(r)-r.B,SH(d).total-a.total));r.B+=amount;a.steps++;a.total+=amount;a.rain+=parts.rain;d.motion.kind='share';r.motion.kind='receive';d.motion.transfer=amount;r.motion.received=amount;d.motion.recipient=r.id;
  if(amount>0){event(s,'transfer',josa(d.name,'이','가')+' '+r.name+'에게 물을 나눠줬어요.',{session:a.id,step:a.steps,donor:d.id,recipient:r.id,amount,sources:parts,before,after:{V:d.V,B:r.B,sources:{...d.sources}},parent:a.id});if(parts.rain>0&&visible)record(s,'EC02',josa(d.name,'이','가')+' 비에서 모은 물을 친구에게 나눠줬어요.',true,{session:a.id,participants:a.ids,amount,rain:parts.rain});}
+ if(amount>0&&d.species==='superbum')skillEffect(s,a,d,a.total===amount,r.name+'에게 물 '+Math.round(a.total*10)/10+'을 나눠 줬어요.',ctx);
  if(a.steps>=Math.ceil(SH(d).total/2)||a.total>=SH(d).total-1e-9||r.B>=full(r)||d.V<=10){a.phase='response';a.elapsed=0;if(ps.some(p=>p.species==='neolbi'))Motion.start(s,'PE04',{parent:'A04',ids:a.ids,session:a.id,valid:true,visible,amount:a.total});}continue;}
  
  if(a.phase==='response'&&a.elapsed>=2)stop(s,a,'complete');
@@ -156,6 +166,7 @@ function validate(s){
   if(!object(a)||!['A04','A12','CANOPY'].includes(a.type)||!Array.isArray(a.ids)||a.ids.length!==(a.type==='A12'?3:2)||new Set(a.ids).size!==a.ids.length||a.ids.some(id=>used.has(id)||!s.individuals.some(p=>p.id===id&&p.active&&!p.mounted)))fail();
   const phases=a.type==='CANOPY'?['signal','approach','rest','exit']:a.type==='A04'?['signal','approach','accept','transfer','response']:['signal','approach','rest'];
   if(!phases.includes(a.phase)||typeof a.id!=='string'||!/^social-\d+$/.test(a.id)||Number(a.id.slice(7))>v.serial||sessionIds.has(a.id)||a.key!==a.type+':'+[...a.ids].sort().join(':')||a.layout!==s.layoutRevision)fail();
+  if(a.countAtEffect!==undefined&&(a.countAtEffect!==true||a.type==='A12'))fail();
   const ps=a.ids.map(id=>s.individuals.find(p=>p.id===id));
   if(a.type==='A04'?!['bonbon','superbum'].includes(ps[0].species):a.type==='CANOPY'?ps[0].species!=='neolbi':ps.slice(0,2).some(p=>p.species!=='neolbi'))fail();if(a.seat&&(!World.inside(s,a.seat,World.bounds(s))))fail();
   for(const k of ['elapsed','started','steps','total','rain'])if(!finite(a[k]))fail();
