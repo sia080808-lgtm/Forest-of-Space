@@ -11,9 +11,10 @@ function setup(){
  Object.assign(p,{x:b.x,y:b.y,nutrition:55,B:64,energy:60,stroll:{view:true,x:b.x,y:b.y,arrivedAt:200,since:190,deadline:260,linger:14}});
  return {s,p,b};
 }
-test('loop, point caps, both parasites, saved milestones and cooldown',()=>{
+test('loop, point caps, saved milestones and old personal cooldown migration',()=>{
  let {s,p,b}=setup();
  const origin={x:b.x,y:b.y},startEnergy=p.energy;
+ p.boatAfter=s.worldTick+600;
  F.Boat.step(s,null,()=>0);assert.equal(b.rider,p.id);
  for(let age=1;age<=30;age++){
   s.worldTick++;F.Boat.step(s,null,()=>0);
@@ -21,12 +22,33 @@ test('loop, point caps, both parasites, saved milestones and cooldown',()=>{
   if(age===15)assert.ok(Math.abs(p.energy-startEnergy-300/V.band(p).max)<1e-6);
  }
  assert.equal(b.rider,undefined);assert.equal(p.B,65);assert.deepEqual({x:p.x,y:p.y},origin);
- assert.equal(p.boatAfter,s.worldTick+600);assert.equal(cards.model(s,'lily-boat').name,'떠다니는 연잎');
+ assert.equal(p.boatAfter,undefined);assert.equal(cards.model(s,'lily-boat').name,'떠다니는 연잎');
+ assert.equal(p.stroll.boatChecked,true);assert.equal(p.stroll.arrivedAt,s.worldTick);
+});
+test('a loop resumes the original walk and the next walk can board without a personal wait',()=>{
+ const {s,p,b}=setup();
+ const reached=p.stroll;
+ F.Boat.step(s,null,()=>0);
+ assert.equal(b.rider,p.id);
+ s.worldTick+=b.duration;F.Boat.step(s,null,()=>0);
+ assert.equal(p.stroll,reached);
+ assert.equal(reached.boatChecked,true);
+ const failRoll=()=>assert.fail('the same walk cannot board twice');
+ F.Boat.offerLoop(s,p,failRoll);
+ F.Boat.step(s,null,failRoll);
+ assert.equal(b.rider,undefined);
+ s.worldTick+=reached.linger;F.Objects.stroll(s,p);
+ assert.equal(p.stroll,undefined);
+ p.stroll={x:b.x,y:b.y,view:true,since:s.worldTick,arrivedAt:s.worldTick,deadline:s.worldTick+30,linger:14};
+ F.Boat.step(s,null,()=>0);
+ assert.equal(b.rider,p.id);
+ F.valid(s);
 });
 test('failed boarding is checked once and wind aborts before dew',()=>{
  const {s,p,b}=setup();F.Boat.step(s,null,()=>.99);F.Boat.step(s,null,()=>0);assert.equal(b.rider,undefined);
  delete p.stroll.boatChecked;F.Boat.step(s,null,()=>0);assert.equal(b.rider,p.id);
  s.weather.wind=30;s.worldTick++;F.Boat.step(s,null,()=>0);assert.equal(b.rider,undefined);assert.equal(p.B,64);
+ assert.equal(p.stroll,undefined);
 });
 test('engine lets rider stay afloat and disembark once',()=>{
  const {s,p,b}=setup();F.Boat.step(s,null,()=>0);
@@ -100,7 +122,7 @@ test('a manual move between ticks cannot pull the friend back onto the leaf',()=
  const {s,p,b}=setup();F.Boat.step(s,null,()=>0);s.worldTick++;F.Boat.step(s,null,()=>0);
  const q=F.Space.placement(s,p.id,{x:.47,y:.38});assert.ok(q.ok);
  F.relocate(s,p.id,q);F.step(s);assert.equal(b.rider,undefined);assert.equal(p.x,q.x);
- assert.equal(p.y,q.y);assert.ok(p.boatAfter>s.worldTick);
+ assert.equal(p.y,q.y);assert.equal(p.stroll,undefined);
 });
 test('nearby visitors walk to the leaf before boarding; offers use a separate random stream',()=>{
  const {s,p,b}=setup(),x=b.x;p.x-=.12;
@@ -153,7 +175,8 @@ test('ordinary leisure visitors cross in either direction, reload afloat and lin
   for(let i=0;i<36&&b.rider;i++)F.step(s);
   assert.equal(b.rider,undefined);assert.equal(b.dock,direction>0?2:0);assert.equal(Math.sign(p.x-F.World.LAKE.cx),direction);
   assert.ok(!F.World.inWater(s,p));assert.ok(p.stroll?.boatChecked&&p.stroll.arrivedAt!=null);
-  assert.ok(p.boatAfter>s.worldTick);F.valid(s);
+  F.Boat.step(s,null,()=>assert.fail('the crossing already used this walk'));
+  assert.equal(b.rider,undefined);F.valid(s);
  }
 });
 test('ordinary boarding near nightfall keeps the short outing local',()=>{
