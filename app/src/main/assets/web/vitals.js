@@ -53,11 +53,12 @@ const SNOW_EAT=3/60;
 // pile or the litter spot rich in compost (rotting leaves are warm), and nothing in the shelter (engine; shelter rest is faster).
 const TEMPERATURE_BAND=Object.freeze({lo:35,hi:65});
 const HEAT_RELIEF=Object.freeze({lake:5,shadeScale:25,shadeMax:8,max:10});
+const HEAT_WATER=Object.freeze({perPoint:.03,maxExtra:.45});
 const isCold=s=>s.climate.T<TEMPERATURE_BAND.lo||s.weather.kind==='snow';
 function chill(s,p){if(restingAt(p,'rock')&&rockSun(s,p.objectTask?.object)>0)return 0;const warm=[...Obj().patchesOf(s,'litter'),...(s.objects?.litter?.piles||[])].some(z=>z&&z.U>=5&&Math.hypot(z.x-p.x,(z.y-p.y)*1.6)<.1);return warm?.5:1;}
 // Apply local relief before skill targeting and display. Daytime shade softens heat
 // in proportion to the same cover used for light. Lake cooling also works at night.
-function temperatureValue(s,p,exposure){
+function temperatureValue(s,p,exposure,shadeFactor){
  const {lo,hi}=TEMPERATURE_BAND,cold=isCold(s),ambient=clamp(s.climate.T);
  let value=cold?Math.min(ambient,lo-1):ambient;
  if(cold&&p?.active){
@@ -66,20 +67,20 @@ function temperatureValue(s,p,exposure){
  }else if(p?.active&&value>hi){
   const {lake,shadeScale,shadeMax,max}=HEAT_RELIEF;
   const shore=nearOpenLake(s,p)?lake:0;
-  const shade=isDay(s)?Math.min(shadeMax,Math.round(dep('social').shadeFactor(s,p)*shadeScale)):0;
+  const shade=isDay(s)?Math.min(shadeMax,Math.round((shadeFactor??dep('social').shadeFactor(s,p))*shadeScale)):0;
   value=Math.max(hi,value-Math.min(max,shore+shade));
  }
  return value;
 }
 function careActive(s,p,mode){const care=p?.madiCare;return care?.mode===mode&&care.until>s.worldTick;}
+function windCooling(s,p,local){return local>TEMPERATURE_BAND.hi&&careActive(s,p,'wind')?p.madiCare.amount:0;}
 function warmth(s,p){
  const old=careActive(s,p,'warmth')?p.madiCare.amount:0;
  return Math.max(old,Warm.at(s,p)?.amount||0);
 }
 function temperature(s,p){
  const {lo,hi}=TEMPERATURE_BAND,raw=temperatureValue(s,p);
- const value=raw<lo?Math.min(lo,raw+warmth(s,p)):
-  raw>hi&&careActive(s,p,'wind')?Math.max(hi,raw-p.madiCare.amount):raw;
+ const value=raw<lo?Math.min(lo,raw+warmth(s,p)):raw>hi?Math.max(hi,raw-windCooling(s,p,raw)):raw;
  return {value,label:value<lo?'추움':value>hi?'더움':'적정'};
 }
 function coldExposure(s,p){
@@ -98,9 +99,12 @@ function photoGrade(s,p,light,inside){const dark=inside||restingAt(p,'crevice');
  return L>=a&&L<=c?'good':L<a?(L>=a-15?'near':'dark'):(L<=c+15?'near':'strong');}
 const PHOTO_WATER={good:.3,near:.2,strong:.6,dark:0};
 function baseWaterUse(s,p,tr=T().ofPet(p)){
- const cool=dep('social').shadeFactor(s,p)>0||coolAt(s,p)||
-  careActive(s,p,'wind')&&temperatureValue(s,p)>TEMPERATURE_BAND.hi;
- return .8*tr.keep*(cool?.5:1)/60;
+ const hi=TEMPERATURE_BAND.hi,shade=dep('social').shadeFactor(s,p);
+ const local=s.climate.T>hi?temperatureValue(s,p,undefined,shade):hi;
+ const wind=windCooling(s,p,local);
+ const extra=clamp((local-wind-hi)*HEAT_WATER.perPoint,0,HEAT_WATER.maxExtra);
+ const cool=shade>0||coolAt(s,p)||wind>0;
+ return .8*tr.keep*(cool?.5:1)*(1+extra)/60;
 }
 function photoWaterUse(s,p,light,inside,grade=photoGrade(s,p,light,inside),tr=T().ofPet(p)){
  return (PHOTO_WATER[grade]||0)*tr.sun/60;

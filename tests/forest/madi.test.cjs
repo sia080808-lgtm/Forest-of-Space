@@ -63,8 +63,7 @@ test('the normal engine automatically cools a friend without stopping them',()=>
  assert.equal(m.skillRest.climate,s.worldTick+10);
  assert.equal(r.skillHold,undefined);
  assert.equal(V.temperature(s,r).value,65);
- const withoutHelp={...r};delete withoutHelp.madiCare;
- assert.equal(V.baseWaterUse(s,r),V.baseWaterUse(s,withoutHelp)/2);
+ assert.equal(V.baseWaterUse(s,r),.8*Traits.ofPet(r).keep*.5/60);
  F.valid(s);
  const copy=F.migrate(JSON.parse(JSON.stringify(s)));
  assert.deepEqual(copy.individuals[0].madiCare,r.madiCare);
@@ -147,6 +146,30 @@ test('Madi helps with heat remaining after local cooling',()=>{
  for(let i=0;i<12&&!r.madiCare;i++)skillTick(s);
  assert.equal(r.madiCare?.mode,'wind');
  assert.deepEqual(V.temperature(s,r),{value:65,label:'적정'});
+});
+
+test('base water use rises smoothly above 65 after the shore, shade and Madi cool the friend',()=>{
+ const {s,r,m}=garden(65),W=F.World,E=F.Environment;
+ s.worldTick=E.SEASON_LEN+300;
+ W.openLake(s);
+ const baseline=V.baseWaterUse(s,r),used=ratio=>assert(Math.abs(V.baseWaterUse(s,r)/baseline-ratio)<1e-12);
+ for(const [ambient,ratio] of [[65,1],[67,1.06],[70,1.15],[75,1.30],[80,1.45],[90,1.45]]){
+  s.climate.T=ambient;used(ratio);
+ }
+ s.climate.T=80;
+ const shore=W.shorePoint(s,r);assert(shore);
+ const open={x:r.x,y:r.y};
+ Object.assign(r,shore);used(.5*1.30);
+ const willow={id:'willow-1',...shore},canopy=F.Trees.canopy(willow);
+ willow.x+=shore.x-canopy.x;willow.y+=shore.y-canopy.y;
+ s.world.trees=[willow];
+ used(.5*1.15);
+ Object.assign(r,open);
+ r.madiCare={mode:'wind',amount:8,by:m.id,until:s.worldTick+30};
+ assert.equal(V.temperature(s,r).value,72);
+ used(.5*1.21);
+ r.madiCare.amount=16;used(.5);
+ r.madiCare.until=s.worldTick;used(1.45);
 });
 
 test('wind reaches other friends after ten seconds, the same friend after ninety, and retries after ten',()=>{
