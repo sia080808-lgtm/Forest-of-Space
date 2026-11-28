@@ -45,7 +45,8 @@ function stats(p){
   return rangeStat(label,value,band,readout,readout,zone);
  };
  const temp=V.temperature(state,p);
- const temperature=p.active?rangeStat('온도',temp.value,V.TEMPERATURE_BAND,temp.label,temp.label,'temperature'):
+ const tempReadout=(Math.round(temp.value*10)/10)+' · '+temp.label;
+ const temperature=p.active?rangeStat('온도',temp.value,V.TEMPERATURE_BAND,tempReadout,tempReadout,'temperature'):
   '<div class="stat two temperature"><span>온도</span><div class="track" aria-hidden="true"></div><b>—</b></div>';
  const vigor='<div class="stat"><span>기운</span><progress max="100" value="'+p.energy+'" aria-label="기운"></progress><b>'+energy.now+' / '+energy.max+'</b></div>';
  return '<div class="stats">'+vigor+care('수분',p.B,'마름','과습')+

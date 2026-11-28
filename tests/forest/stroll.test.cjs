@@ -1,10 +1,73 @@
 // 0.8.5 빈 땅 산책 (user: "1번 ㄱㄱ"), 넓은 숲 전체의 눈·바람 잎, 고사리 액자 켜기/끄기
 const {test}=require('node:test'),a=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine'),O=F.Objects,Fx=require('../../app/src/main/assets/web/world-effects');
+const V=require('../../app/src/main/assets/web/vitals');
 const game=(seed=2)=>{const s=F.create(0,seed);s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;return s;};
 const fed=s=>{for(const p of s.individuals)Object.assign(p,{B:60,energy:80,nutrition:70,mood:90,damage:0,burden:0,wetRecovery:false,leafRecovery:false});};
 const calm=s=>{s.weather.kind='sun';s.weather.intensity=0;s.weather.wind=5;s.weather.remaining=200;};
 const outer=q=>q.x<0||q.x>1||q.y<0||q.y>1;
+function hotWalk(kind){
+ const s=game(),p=s.individuals[0];fed(s);calm(s);
+ s.worldTick=F.Environment.SEASON_LEN+300;s.climate.T=80;
+ Object.assign(s.environment,{climate:'C04',climateMode:'fixed'});
+ Object.assign(p,{x:.47,y:.74});
+ if(kind==='shore'){
+  F.World.openLake(s);
+  const q=F.World.nearShore(s,{x:1.1,y:.6});
+  Object.assign(p,{x:q.x-.22,y:q.y});
+ }else if(kind==='tree'){
+  Object.assign(s.patches.find(q=>q.id==='shade'),{x:1.05,y:.25});
+  s.world.trees=[{id:'zelkova-1',x:.72,y:.87}];
+ }
+ p.stroll={x:p.x,y:p.y,arrivedAt:s.worldTick,since:s.worldTick,deadline:s.worldTick+90,linger:40};
+ p.nextObjectChoice=0;
+ return {s,p};
+}
+
+test('after 15 hot seconds a friend finds nearby relief, walks there and rests for 12 seconds',()=>{
+ for(const [kind,target,cooled] of [['shade','shade',72],['tree','shade',73],['shore','shore',75]]){
+  const {s,p}=hotWalk(kind);
+  for(let i=0;i<15;i++){F.step(s);a.equal(p.stroll?.heat,undefined);}
+  F.step(s);
+  a.equal(p.stroll?.heat,target);
+  a.equal(s.worldTick-p.heatSince,15);
+  a.match(O.reason(s,p),/더위를 식히러/);
+  for(let i=0;i<22&&p.stroll?.arrivedAt==null;i++)F.step(s);
+  const arrived=p.stroll?.arrivedAt;
+  a.ok(arrived);
+  a.equal(V.temperature(s,p).value,cooled);
+  const copy=F.migrate(JSON.parse(JSON.stringify(s)));
+  a.deepEqual(copy.individuals[0].stroll,p.stroll);
+  while(s.worldTick<arrived+11){
+   F.step(s);
+   a.equal(p.motion.kind,'rest');
+   a.match(O.reason(s,p),/앉아 더위를 식히고/);
+  }
+  F.step(s);
+  a.equal(p.stroll,undefined);
+  F.valid(s);
+ }
+});
+
+test('a cooler interval resets the heat timer and urgent water or a changed layout ends the cooling walk',()=>{
+ const {s,p}=hotWalk('shade');
+ for(let i=0;i<10;i++)F.step(s);
+ s.climate.T=69;F.step(s);
+ a.equal(p.heatSince,undefined);
+ s.climate.T=80;
+ for(let i=0;i<15;i++){F.step(s);a.equal(p.stroll?.heat,undefined);}
+ for(let i=0;i<5&&!p.stroll?.heat;i++)F.step(s);
+ a.equal(p.stroll?.heat,'shade');
+ const layout=F.clone(s);
+ layout.layoutRevision++;
+ F.step(layout);
+ a.equal(layout.individuals[0].stroll?.heat,undefined);
+ p.B=18;F.step(s);
+ a.equal(p.stroll?.heat,undefined);
+ a.equal(p.objectTask?.reason,'water');
+ a.ok(p.heatAfter>s.worldTick);
+});
+
 test('ST-01 a free friend sometimes walks out to the open ground, lingers there and then chooses again (no resource used)',()=>{
  const s=game(2),p=s.individuals[0];let started=0,arrived=0,ended=0,out=0,prev=null;
  s.worldTick=200;for(let t=0;t<410;t++){fed(s);calm(s);F.step(s);const r=p.stroll;
