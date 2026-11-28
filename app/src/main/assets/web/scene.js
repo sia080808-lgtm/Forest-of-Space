@@ -525,7 +525,7 @@ class ForestScene {
     else if(sp==='bosong'){c.translate(size*.1*e,0);c.rotate(-.12*e);}
     else if(sp==='jureong'){c.translate(size*.1*e,0);c.scale(1+.08*e,1-.18*e);}
     else if(sp!=='madi')c.rotate(Math.sin(u*Math.PI*2)*.16);}}
-  let careBreeze=0,stoneBask=kind==='bask'&&!!ForestWarmStone.at(s,p);
+  let careBreeze=0,stoneBask=kind==='bask'&&!!p.warmVisit&&!!ForestWarmStone.at(s,p);
   if(p.madiCare&&!held&&!swimming&&!ride&&!mend&&!recipient){
    const age=s.worldTick-p.madiCare.repeatUntil+ForestSkills.SK.climate.repeat+
     Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
@@ -994,9 +994,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   return this.mistImg=cv;}
  dewGlint(c,x,y,a){c.save();c.globalAlpha=a;c.fillStyle='rgba(255,255,255,.95)';c.beginPath();c.ellipse(x,y,1.3,1.6,0,0,7);c.fill();c.strokeStyle='rgba(255,255,255,.8)';c.lineWidth=.6;const L=3*a;c.beginPath();c.moveTo(x-L,y);c.lineTo(x+L,y);c.moveTo(x,y-L);c.lineTo(x,y+L);c.stroke();c.restore();}
  drawWarmStones(s,view,fraction){
-  if(!this.assets.madiStone)return;
+  if(!s.skills?.stones?.length||!this.assets.madiStone)return;
   const stones=ForestWarmStone.list(s);
-  if(!stones.length)return;
   const gameTime=s.worldTick+(s.settings.reducedMotion?0:fraction),art=MadiRig.artFor(this.assets);
   if(!art?.stone)return;
   for(const stone of stones){
