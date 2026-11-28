@@ -36,7 +36,7 @@ function approaching(s,b,except){
 }
 function offerLoop(s,p,rng){
  const r=p.stroll,b=s.world?.lake?.boat;
- if(!r||r.ice||r.far||!b||b.rider||b.drift||!calm(s)||!canRide(s,p)||approaching(s,b,p.id))return;
+ if(!r||r.boatChecked||r.ice||r.far||!b||b.rider||b.drift||!calm(s)||!canRide(s,p)||approaching(s,b,p.id))return;
  const space=dep('spatial','ForestSpace');
  // Keep the original stroll as the fallback if daylight, the boat or the route changes.
  if(space.distance(p,b)>1.8||roll(s,rng)>=((r.view||r.cool) ? .8 : .35))return;
@@ -44,7 +44,7 @@ function offerLoop(s,p,rng){
 }
 function offerCrossing(s,p,rng){
  const r=p.stroll,b=s.world?.lake?.boat;
- if(!r||!r.far||!b||b.rider||b.drift||p.boatAfter>s.worldTick||!calm(s)||bankSide(r)!==1)return;
+ if(!r||r.boatChecked||!r.far||!b||b.rider||b.drift||!calm(s)||bankSide(r)!==1)return;
  const W=world(),space=dep('spatial','ForestSpace');
  if(p.x>=W.LAKE.cx||b.x>W.LAKE.cx-W.LAKE.ru/3||space.distance(p,b)>=space.distance(p,r))return;
  if(approaching(s,b,p.id)||roll(s,rng)>=.5||!landingFree(s,p,b))return;
@@ -61,15 +61,23 @@ function canRide(s,p,held){
     p.shelter?.facilityId||p.shelterRequest||p.sleepHere||p.braceHere||p.restSelf||
     p.settleUntil>=s.worldTick||p.guideTo?.until>s.worldTick||p.wetRecovery||
     p.leafRecovery||p.damage>=10||p.burden>=40||p.B>vitals().band(p).hi||
-    objects.coldCall(s,p)||vitals().sleepTime(s,p)||p.boatAfter>s.worldTick||
+    objects.coldCall(s,p)||vitals().sleepTime(s,p)||
     s.social.sessions.some(a=>a.ids.includes(p.id)))return false;
  const n=objects.needs(p);
  return !n.water&&!n.energy&&!n.nutrition;
 }
-function release(s,b,p,spot){
+function release(s,b,p,spot,finishLoop=false){
  Object.assign(b,{x:spot.x,y:spot.y,nextDrift:s.worldTick+240});
  delete b.cross;delete b.rider;delete b.home;delete b.start;delete b.duration;
- if(p){p.boatAfter=s.worldTick+600;p.nextObjectChoice=s.worldTick;delete p.walkPlan;}
+ if(!p)return;
+ const walk=p.stroll;
+ if(finishLoop&&walk?.boatChecked){
+  walk.deadline=Math.max(walk.deadline,s.worldTick+90);
+  walk.stalled=0;
+  if(dep('spatial','ForestSpace').distance(spot,walk)<.001)walk.arrivedAt=s.worldTick;
+  else delete walk.arrivedAt;
+ }else delete p.stroll;
+ p.nextObjectChoice=s.worldTick;delete p.walkPlan;
 }
 // A successful manual drop owns the friend's position, even between simulation ticks.
 function leaveForMove(s,p){
@@ -103,11 +111,15 @@ function board(s,p,b,r,rng){
    if(landing)goal={...landing,view:true,since:s.worldTick,deadline:s.worldTick+90,linger:r.linger};
   }
  }
- if(landing)b.cross={goal,landing};
+ if(landing){b.cross={goal,landing};delete p.stroll;}
+ else{
+  // A loop detours from its walk. Resume that walk with the same boarding allowance spent.
+  delete r.board;r.boatChecked=true;
+ }
  b.home={x:p.x,y:p.y};b.x=p.x;b.y=p.y;b.rider=p.id;b.start=s.worldTick;
  const longest=landing?MAX_CROSS_SECONDS:45;
  b.duration=30+Math.floor(roll(s,rng)*(longest-30+1));
- delete p.stroll;delete p.walkPlan;return true;
+ delete p.walkPlan;return true;
 }
 function step(s,held,rng){
  const W=world();
@@ -128,7 +140,7 @@ function step(s,held,rng){
    // releases the seat, so the ordinary sleep/safety planner can run this tick.
    const spot=arrival||(!cross&&!interrupted&&free(b.home)?b.home:W.freeLanding(s,p,free))||
     W.freeLanding(s,p,q=>dep('spatial','ForestSpace').walkable(s,q,p.id))||W.nearShore(s,p);
-   release(s,b,p,spot);
+   release(s,b,p,spot,!cross&&!interrupted);
    if(p.active&&!p.mounted){p.x=spot.x;p.y=spot.y;}
    if(arrival){
     const g=cross.goal;
