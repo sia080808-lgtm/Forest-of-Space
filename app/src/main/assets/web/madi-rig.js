@@ -70,7 +70,7 @@
     const pose = {
       t, bodyY: 0, bodyX: 0, tilt: 0, leaf: 0, reveal: 0,
       left: { x: 0, y: 0 }, right: { x: 0, y: 0 },
-      stoneTravel: 0, stoneAlpha: 0, glow: 0, friendWarm: 0, breeze: 0, friendWind: 0,
+      stoneTravel: 0, stoneAlpha: 0, breeze: 0, friendWind: 0,
       reach: 0, blink: 1
     };
     if (clip === 'idle') {
@@ -92,8 +92,6 @@
       pose.tilt = -.045 * pose.reach;
       pose.stoneTravel = rise(time, .76, 1.44);
       pose.stoneAlpha = beat(time, .32, .56, 3.39, 3.76);
-      pose.glow = beat(time, 1.44, 1.75, 3.02, 3.68);
-      pose.friendWarm = beat(time, 1.44, 1.92, 3.02, 3.68);
     }
     if (clip === 'wind') {
       const first = beat(time, .075, .20, .215, .36);
@@ -200,22 +198,24 @@
     return { x: mix(start, contact ?? x + direction * 68 * scale, pose.stoneTravel), y: mix(y, contactY ?? y, pose.stoneTravel)+scale };
   }
 
-  function drawStone(ctx, art, pose, options = {}) {
-    if (pose.stoneAlpha <= 0) return;
-    const { x, y } = stonePosition(pose, options);
-    ctx.save();
-    ctx.translate(x, y);
-    const scale = options.scale ?? 1;
-    ctx.scale(scale, scale);
-    const rotation = (options.flip ? -1 : 1) * pose.stoneTravel * Math.PI * 2;
+  function drawGroundStone(ctx, art, {x,y,scale=1,alpha=1,rotation=0}) {
     const stone = layers.stone;
-    const radius = Math.hypot(stone.w * Math.sin(rotation), stone.h * Math.cos(rotation)) / 2;
-    ctx.translate(0, -radius);
-    ctx.rotate(rotation);
-    ctx.globalAlpha *= pose.stoneAlpha;
-    paint(ctx, art.stone, stone);
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(scale,scale);
+    const radius = rotation ? Math.hypot(stone.w*Math.sin(rotation),stone.h*Math.cos(rotation))/2 : stone.h/2;
+    ctx.translate(0,-radius);
+    if(rotation)ctx.rotate(rotation);
+    ctx.globalAlpha *= alpha;
+    paint(ctx,art.stone,stone);
     ctx.restore();
   }
 
-  return { files, artFor, layers, coreAtlas, walkSpeed, durations, poseAt, draw, drawBack, castPhase, stonePosition, drawStone };
+  function drawStone(ctx, art, pose, options = {}) {
+    if (pose.stoneAlpha <= 0) return;
+    const rotation = (options.flip ? -1 : 1) * pose.stoneTravel * Math.PI * 2;
+    drawGroundStone(ctx,art,{...stonePosition(pose,options),scale:options.scale,alpha:pose.stoneAlpha,rotation});
+  }
+
+  return { files, artFor, layers, coreAtlas, walkSpeed, durations, poseAt, draw, drawBack, castPhase, stonePosition, drawStone, drawGroundStone };
 });

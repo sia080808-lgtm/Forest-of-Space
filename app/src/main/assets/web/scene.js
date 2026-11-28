@@ -525,7 +525,7 @@ class ForestScene {
     else if(sp==='bosong'){c.translate(size*.1*e,0);c.rotate(-.12*e);}
     else if(sp==='jureong'){c.translate(size*.1*e,0);c.scale(1+.08*e,1-.18*e);}
     else if(sp!=='madi')c.rotate(Math.sin(u*Math.PI*2)*.16);}}
-  let careBreeze=0,stoneBask=false;
+  let careBreeze=0,stoneBask=kind==='bask'&&!!ForestWarmStone.at(s,p);
   if(p.madiCare&&!held&&!swimming&&!ride&&!mend&&!recipient){
    const age=s.worldTick-p.madiCare.repeatUntil+ForestSkills.SK.climate.repeat+
     Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
@@ -534,7 +534,7 @@ class ForestScene {
     if(actor)careBreeze=MadiEffects.receiveWind(p.species,age,(p.x<actor.x?-1:1)*mirror);
    }
    // Reuse sun-rock basking only while the recipient is already standing or resting.
-   stoneBask=p.madiCare.mode==='warmth'&&age>=0&&age<2.0&&
+   stoneBask||=p.madiCare.mode==='warmth'&&age>=0&&age<2.0&&
     ['idle','photo','rest','bask'].includes(kind)&&!p.objectTask&&!p.stroll?.shelf&&!p.stroll?.perch&&!RX;
   }
   // The body-cover pass sits behind the front foliage for every species.
@@ -597,10 +597,10 @@ class ForestScene {
   const x=pos.x*this.w,y=pos.y*this.h,scale=Forest.Shelter.growth(p);
   const targetX=(t.impactX??target.x)*this.w,targetY=(t.impactY??target.y)*this.h;
   const dir=targetX<x?-1:1,ctx=this.ctx;
-  if(t.mode==='warmth'&&art?.stone){
-   const options={x,y:y+2*scale,scale,flip:dir<0,contact:targetX-dir*10*scale,contactY:targetY+1};
-   const rock=MadiRig.stonePosition(pose,options);
-   MadiEffects.heat(ctx,{...rock,scale,intensity:pose.glow,time:reduced?2:pose.t});
+  if(t.mode==='warmth'&&art?.stone&&!t.applied){
+   const options={x,y:y+2*scale,scale,flip:dir<0,
+    contact:t.stoneX===undefined?targetX-dir*10*scale:t.stoneX*this.w,
+    contactY:t.stoneY===undefined?targetY+1:t.stoneY*this.h-scale};
    MadiRig.drawStone(ctx,art,pose,options);
   }else if(t.mode==='wind')MadiEffects.gust(ctx,this.assets,{x,y,targetX,targetY,scale,time:age,reduced});
  }
@@ -993,6 +993,19 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const g=q.createRadialGradient(cx,cy,0,cx,cy,rr);g.addColorStop(0,'rgba(255,255,255,.42)');g.addColorStop(.55,'rgba(226,236,238,.26)');g.addColorStop(.85,'rgba(170,192,200,.10)');g.addColorStop(1,'rgba(170,192,200,0)');q.fillStyle=g;q.beginPath();q.ellipse(cx,cy,rr*1.3,rr*.6,0,0,7);q.fill();}
   return this.mistImg=cv;}
  dewGlint(c,x,y,a){c.save();c.globalAlpha=a;c.fillStyle='rgba(255,255,255,.95)';c.beginPath();c.ellipse(x,y,1.3,1.6,0,0,7);c.fill();c.strokeStyle='rgba(255,255,255,.8)';c.lineWidth=.6;const L=3*a;c.beginPath();c.moveTo(x-L,y);c.lineTo(x+L,y);c.moveTo(x,y-L);c.lineTo(x,y+L);c.stroke();c.restore();}
+ drawWarmStones(s,view,fraction){
+  if(!this.assets.madiStone)return;
+  const stones=ForestWarmStone.list(s);
+  if(!stones.length)return;
+  const gameTime=s.worldTick+(s.settings.reducedMotion?0:fraction),art=MadiRig.artFor(this.assets);
+  if(!art?.stone)return;
+  for(const stone of stones){
+   if(stone.until<=gameTime||!overlapsView(view,stone.x-.13,stone.y-.075,stone.x+.13,stone.y+.065))continue;
+   const x=stone.x*this.w,y=stone.y*this.h,alpha=Math.min(1,stone.until-gameTime);
+   MadiEffects.stoneGlow(this.ctx,x,y,alpha);
+   MadiRig.drawGroundStone(this.ctx,art,{x,y,scale:stone.scale,alpha});
+  }
+ }
  mendingFrame(s,fraction){
   let frame=null;
   for(const p of s.individuals){
@@ -1018,6 +1031,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawTreeGround(c,s,trees,w,h,cal,view);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
   const {patches,springs}=Forest.objectDrafts(s,this.preview);const type=p=>Forest.Objects.kindOf(p?.id);patches.sort((a,b)=>a.y-b.y).forEach(p=>this.terrain(p));this.drawFallen();this.drawSkillGround(c,w,h,phase);
+  this.drawWarmStones(s,view,fraction);
   this.springFlow(springs);
   for(const p of s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0)){const g=ForestNeolbi.geometry(p);ForestSurfaces.wash(c,g.cx*w,g.cy*h,g.rx*w,g.ry*h,'71,82,60',.14*p.canopyProgress,1.5);}
   const night=Math.floor(s.worldTick/600)%2===1;

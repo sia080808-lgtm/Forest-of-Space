@@ -9,6 +9,7 @@
 //    feels the same knock less. The old mood is folded in: any mood change since the last tick becomes 기운 and mood then
 //    mirrors 기운. Leaf damage still heals as before, but every new point of damage is taken from 기운.
 const dep=name=>typeof module==='object'?require('./'+name+'.js'):({traits:globalThis.ForestTraits,environment:globalThis.ForestEnvironment,shelter:globalThis.ForestShelter,world:globalThis.ForestWorld,social:globalThis.ForestSocial})[name];
+const Warm=typeof module==='object'?require('./warm-stone.js'):globalThis.ForestWarmStone;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 const NUTRITION_USE=.12/60,COMPOST_FEED=1.5/60;
 const T=()=>dep('traits');
@@ -71,17 +72,21 @@ function temperatureValue(s,p,exposure){
  return value;
 }
 function careActive(s,p,mode){const care=p?.madiCare;return care?.mode===mode&&care.until>s.worldTick;}
+function warmth(s,p){
+ const old=careActive(s,p,'warmth')?p.madiCare.amount:0;
+ return Math.max(old,Warm.at(s,p)?.amount||0);
+}
 function temperature(s,p){
  const {lo,hi}=TEMPERATURE_BAND,raw=temperatureValue(s,p);
- const value=raw<lo&&careActive(s,p,'warmth')?Math.min(lo,raw+p.madiCare.amount):
+ const value=raw<lo?Math.min(lo,raw+warmth(s,p)):
   raw>hi&&careActive(s,p,'wind')?Math.max(hi,raw-p.madiCare.amount):raw;
  return {value,label:value<lo?'추움':value>hi?'더움':'적정'};
 }
 function coldExposure(s,p){
- const exposure=chill(s,p);
- if(!exposure||!careActive(s,p,'warmth'))return exposure;
+ const exposure=chill(s,p),heat=warmth(s,p);
+ if(!exposure||!heat)return exposure;
  const left=TEMPERATURE_BAND.lo-temperatureValue(s,p,exposure);
- return exposure*Math.max(0,left-p.madiCare.amount)/left;
+ return left>0?exposure*Math.max(0,left-heat)/left:exposure;
 }
 const restingAt=(p,id)=>p.objectArrived&&Obj().kindOf(p.objectTask?.object)===id&&['rest','moss'].includes(p.objectTask.kind);
 function migrate(p){if(p.vit===2)return false;const q=Math.max(0,p.Q||0),room=100-p.B,to=Math.min(q,room);p.B+=to;p.Q=q-to;
