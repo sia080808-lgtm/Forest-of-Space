@@ -3,7 +3,7 @@
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{trees:'ForestTrees',recruitment:'ForestRecruitment',friendship:'ForestFriendship',spatial:'ForestSpace',shelter:'ForestShelter','weather-care':'ForestWeatherCare',environment:'ForestEnvironment',social:'ForestSocial',litter:'ForestLitter',creatures:'ForestCreatures',traits:'ForestTraits',world:'ForestWorld',vitals:'ForestVitals',skills:'ForestSkills','lily-boat':'ForestLilyBoat'}[n]];
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v)),eps=1e-8;
-const HEAT_WALK=Object.freeze({hot:72,delay:15,drop:5,reach:.45,walk:22,rest:12,retry:25});
+const HEAT_WALK=Object.freeze({hot:72,delay:15,drop:5,reach:.45,walk:22,rest:24,retry:25});
 const LITTER_PATH_RETRY=45,LITTER_PROGRESS_SECONDS=8,LITTER_PROGRESS_DISTANCE=.02,MEALY_FEED_BREAK=180;
 const capacities={moss:[5,7,9],spring:[60,90,120],litter:[100,150,200]},BASE_DAILY=[45,68,90],OLD_DAILY=[20,30,40];
 // 0.8.0 (SRS v2.31): leaves per day follow the season (spring x0.6, summer x0.8, autumn x2, winter x0.3, rounded up). A day's
@@ -394,7 +394,7 @@ function heatDestination(s,p){
   if(near)for(const [dx,dy] of [[0,0],[0,.06],[0,-.06],[.08,0],[-.08,0]])add(near.x+dx,near.y+dy,'shore');
  }
  if(!spots.length)return null;
- const obs=S.obstacles(s),others=s.individuals.filter(q=>q!==p&&q.active&&!q.mounted);
+ const obs=S.obstacles(s),others=s.individuals.filter(q=>q!==p&&q.active&&!q.mounted),blocked=[];
  spots.sort((a,b)=>a.distance-b.distance);
  for(const q of spots){
   if(World.inWater(s,q)||!S.walkable(s,q,p.id,undefined,obs)||dep('shelter').cover(s,q))continue;
@@ -402,8 +402,17 @@ function heatDestination(s,p){
    const gap=.4*(S.diameter(p)+S.diameter(a));
    return S.distance(q,a)<gap||a.stroll?.heat&&S.distance(q,a.stroll)<gap;
   }))continue;
-  if(V.temperature(s,{...p,x:q.x,y:q.y}).value>coolerThan||!S.segment(s,p,q,p.id,obs))continue;
-  return {x:q.x,y:q.y,heat:q.heat};
+  if(V.temperature(s,{...p,x:q.x,y:q.y}).value>coolerThan)continue;
+  const spot={x:q.x,y:q.y,heat:q.heat};
+  if(S.segment(s,p,spot,p.id,obs))return spot;
+  if(blocked.length<2)blocked.push(spot);
+ }
+ for(const spot of blocked){
+  const path=S.route(s,p,spot,p.id,true);
+  if(!path)continue;
+  let length=0,from=p;
+  for(const point of path){length+=S.distance(from,point);from=point;}
+  if(length<=HEAT_WALK.reach)return spot;
  }
  return null;
 }
@@ -909,9 +918,10 @@ function validate(s){
   if(p.shelfAfter!=null&&!f(p.shelfAfter))throw Error('돌 선반 대기 기록을 확인해 주세요.');
   const stroll=p.stroll;
   if(p.heatSince!==undefined&&(!Number.isSafeInteger(p.heatSince)||p.heatSince<0||p.heatSince>s.worldTick)||
-   p.heatAfter!==undefined&&(!Number.isSafeInteger(p.heatAfter)||p.heatAfter<0||p.heatAfter>s.worldTick+HEAT_WALK.retry)||
+   p.heatAfter!==undefined&&(!Number.isSafeInteger(p.heatAfter)||p.heatAfter<0)||
    stroll?.heat!==undefined&&(!['shade','shore'].includes(stroll.heat)||!Number.isSafeInteger(stroll.layout)||stroll.layout<0||
-    stroll.layout>s.layoutRevision||stroll.linger!==HEAT_WALK.rest||stroll.deadline!==stroll.since+HEAT_WALK.walk))
+    stroll.layout>s.layoutRevision||!Number.isSafeInteger(stroll.linger)||stroll.linger<1||
+    !Number.isSafeInteger(stroll.since)||!Number.isSafeInteger(stroll.deadline)||stroll.deadline<=stroll.since))
    throw Error('더위를 식히는 산책 기록을 확인해 주세요.');
  }
  for(const p of s.individuals){const r=p.stroll;if(r&&(!Number.isFinite(r.x)||!Number.isFinite(r.y)||!f(r.since)||!f(r.deadline)||!f(r.linger,60)||r.arrivedAt!=null&&!f(r.arrivedAt)||r.stalled!=null&&!f(r.stalled,1e6)||r.lake!=null&&r.lake!=='drink'||r.amble!=null&&r.amble!==true||r.cool!=null&&r.cool!==true||r.view!=null&&r.view!==true||r.south!=null&&(r.south!==true||!World.southOpen(s))))throw Error('산책 기록을 확인해 주세요.');}

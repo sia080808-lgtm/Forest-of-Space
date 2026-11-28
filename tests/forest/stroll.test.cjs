@@ -2,6 +2,7 @@
 const {test}=require('node:test'),a=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine'),O=F.Objects,Fx=require('../../app/src/main/assets/web/world-effects');
 const V=require('../../app/src/main/assets/web/vitals');
+const Space=require('../../app/src/main/assets/web/spatial');
 const game=(seed=2)=>{const s=F.create(0,seed);s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;return s;};
 const fed=s=>{for(const p of s.individuals)Object.assign(p,{B:60,energy:80,nutrition:70,mood:90,damage:0,burden:0,wetRecovery:false,leafRecovery:false});};
 const calm=s=>{s.weather.kind='sun';s.weather.intensity=0;s.weather.wind=5;s.weather.remaining=200;};
@@ -24,7 +25,7 @@ function hotWalk(kind){
  return {s,p};
 }
 
-test('after 15 hot seconds a friend finds nearby relief, walks there and rests for 12 seconds',()=>{
+test('after 15 hot seconds a friend finds nearby relief, walks there and rests for 24 seconds',()=>{
  for(const [kind,target,cooled] of [['shade','shade',72],['tree','shade',73],['shore','shore',75]]){
   const {s,p}=hotWalk(kind);
   for(let i=0;i<15;i++){F.step(s);a.equal(p.stroll?.heat,undefined);}
@@ -38,7 +39,7 @@ test('after 15 hot seconds a friend finds nearby relief, walks there and rests f
   a.equal(V.temperature(s,p).value,cooled);
   const copy=F.migrate(JSON.parse(JSON.stringify(s)));
   a.deepEqual(copy.individuals[0].stroll,p.stroll);
-  while(s.worldTick<arrived+11){
+  while(s.worldTick<arrived+23){
    F.step(s);
    a.equal(p.motion.kind,'rest');
    a.match(O.reason(s,p),/앉아 더위를 식히고/);
@@ -47,6 +48,38 @@ test('after 15 hot seconds a friend finds nearby relief, walks there and rests f
   a.equal(p.stroll,undefined);
   F.valid(s);
  }
+});
+
+test('a friend takes a short detour to shade when the path straight there is blocked',()=>{
+ const {s,p}=hotWalk('shade'),start={x:.543,y:.525};
+ Object.assign(p,start);
+ Object.assign(p.stroll,start);
+ a.equal(V.temperature(s,p).value,80);
+ for(let i=0;i<16;i++)F.step(s);
+ a.equal(p.stroll?.heat,'shade');
+ a.equal(Space.segment(s,start,p.stroll,p.id),false);
+ for(let i=0;i<22&&p.stroll?.arrivedAt==null;i++)F.step(s);
+ a.ok(p.stroll?.arrivedAt);
+ a.equal(V.temperature(s,p).value,72);
+ F.valid(s);
+});
+
+test('saved heat walks keep their original rest, walk deadline and retry time',()=>{
+ const {s,p}=hotWalk('shade');
+ for(let i=0;i<16;i++)F.step(s);
+ for(let i=0;i<22&&p.stroll?.arrivedAt==null;i++)F.step(s);
+ const arrived=p.stroll?.arrivedAt;
+ a.ok(arrived);
+ Object.assign(p.stroll,{linger:12,deadline:p.stroll.since+20});
+ p.heatAfter=s.worldTick+30;
+ const copy=F.migrate(JSON.parse(JSON.stringify(s))),friend=copy.individuals[0];
+ a.deepEqual(friend.stroll,p.stroll);
+ a.equal(friend.heatAfter,p.heatAfter);
+ while(copy.worldTick<arrived+11)F.step(copy);
+ a.equal(friend.stroll?.heat,'shade');
+ F.step(copy);
+ a.equal(friend.stroll,undefined);
+ F.valid(copy);
 });
 
 test('a cooler interval resets the heat timer and urgent water or a changed layout ends the cooling walk',()=>{
