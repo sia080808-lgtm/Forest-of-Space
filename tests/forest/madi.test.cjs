@@ -12,6 +12,7 @@ const Motion=require(web+'/madi-motion');
 const Rig=require(web+'/rig');
 const Madi=require(web+'/madi-rig');
 const MadiEffects=require(web+'/madi-effects');
+const Warm=require(web+'/warm-stone');
 
 function garden(T=22){
  const s=F.create(0,2),r=s.individuals[0];
@@ -53,29 +54,103 @@ test('Madi is discoverable, keeps the shy personality and the agreed species and
  F.valid(restored);
 });
 
-test('the normal engine automatically warms and cools without stopping the recipient',()=>{
- for(const [temperature,mode,value]of [[20,'warmth',35],[82,'wind',65]]){
-  const {s,m,r}=garden(temperature);
-  for(let i=0;i<12&&!r.madiCare;i++)F.step(s);
-  assert.equal(r.madiCare?.mode,mode);
-  assert.equal(r.madiCare?.until,s.worldTick+75);
-  assert.equal(r.madiCare?.repeatUntil,s.worldTick+90);
-  assert.equal(m.skillRest.climate,s.worldTick+10);
-  assert.equal(r.skillHold,undefined);
-  assert.equal(V.temperature(s,r).value,value);
-  const withoutHelp={...r};delete withoutHelp.madiCare;
-  if(mode==='wind')assert.equal(V.baseWaterUse(s,r),V.baseWaterUse(s,withoutHelp)/2);
-  else assert.equal(V.coldExposure(s,r),0);
-  F.valid(s);
-  const copy=F.migrate(JSON.parse(JSON.stringify(s)));
-  assert.deepEqual(copy.individuals[0].madiCare,r.madiCare);
-  F.step(copy);
-  assert.deepEqual(copy.individuals[0].madiCare,r.madiCare,'reloading mid-cast cannot apply a second buff');
- }
+test('the normal engine automatically cools a friend without stopping them',()=>{
+ const {s,m,r}=garden(82);
+ for(let i=0;i<12&&!r.madiCare;i++)F.step(s);
+ assert.equal(r.madiCare?.mode,'wind');
+ assert.equal(r.madiCare?.until,s.worldTick+75);
+ assert.equal(r.madiCare?.repeatUntil,s.worldTick+90);
+ assert.equal(m.skillRest.climate,s.worldTick+10);
+ assert.equal(r.skillHold,undefined);
+ assert.equal(V.temperature(s,r).value,65);
+ const withoutHelp={...r};delete withoutHelp.madiCare;
+ assert.equal(V.baseWaterUse(s,r),V.baseWaterUse(s,withoutHelp)/2);
+ F.valid(s);
+ const copy=F.migrate(JSON.parse(JSON.stringify(s)));
+ assert.deepEqual(copy.individuals[0].madiCare,r.madiCare);
+ F.step(copy);
+ assert.deepEqual(copy.individuals[0].madiCare,r.madiCare,'reloading mid-cast cannot apply a second buff');
 });
 
-test('other friends are eligible after ten seconds, the same friend after ninety, and invalid casts retry after ten',()=>{
- const {s,m,r}=garden(22);
+test('the normal engine puts a warm stone in the garden and the intended friend sits and warms',()=>{
+ const {s,m,r}=garden(20);
+ s.worldTick=3*F.Environment.SEASON_LEN+300;
+ s.environment.climateMode='fixed';
+ s.weather.kind='cloud';s.weather.wind=4;
+ for(let i=0;i<24&&!Warm.at(s,r);i++)F.step(s);
+ const stone=Warm.at(s,r);
+ assert(stone);
+ assert.equal(stone.amount,24);
+ assert.equal(stone.until-stone.born,75);
+ assert.equal(m.skillRest.warmth,stone.born+30);
+ assert.equal(r.madiCare,undefined);
+ assert.equal(V.temperature(s,r).value,35);
+ assert.equal(V.coldExposure(s,r),0);
+ assert.equal(r.skillHold,undefined);
+ F.step(s);assert.equal(r.motion.kind,'bask');
+ const restore=F.migrate(JSON.parse(JSON.stringify(s)));
+ assert.deepEqual(Warm.at(restore,restore.individuals[0]),stone);
+ assert.deepEqual(restore.individuals[0].warmVisit,r.warmVisit);
+ F.valid(s);
+});
+
+test('the active friend feels the shore and daytime tree shade, with a cap when they overlap',()=>{
+ const {s,r}=garden(80),W=F.World,E=F.Environment;
+ s.worldTick=E.SEASON_LEN+300;
+ W.openLake(s);
+ const open={x:r.x,y:r.y},shore=W.shorePoint(s,r);
+ assert(shore);
+ const tree={id:'zelkova-1',x:.38,y:.83};
+ s.world.trees=[tree];
+ const at=point=>V.temperature(s,Object.assign(r,{x:point.x,y:point.y}));
+ assert.deepEqual(at(open),{value:80,label:'더움'});
+ assert.equal(at(shore).value,75);
+ assert.equal(at(F.Trees.canopy(tree)).value,73);
+
+ const willow={id:'willow-1',...shore},canopy=F.Trees.canopy(willow);
+ willow.x+=shore.x-canopy.x;willow.y+=shore.y-canopy.y;
+ s.world.trees=[willow];
+ assert(Math.round(F.Social.shadeFactor(s,Object.assign(r,shore))*25)>=6);
+ assert.equal(at(shore).value,70);
+ assert.equal(V.temperature(s).value,80,'the world header uses ambient temperature');
+ assert.equal(at(open).value,80,'relief ends when the friend leaves');
+
+ s.worldTick=E.SEASON_LEN+900;
+ assert.equal(at(shore).value,75,'lake relief still works without daylight');
+ s.worldTick=E.SEASON_LEN+300;
+ s.climate.T=68;
+ assert.deepEqual(at(shore),{value:65,label:'적정'});
+ s.world.trees=[];
+ s.environment.climate='C03';
+ s.worldTick=3*E.SEASON_LEN+300;
+ s.climate.T=80;
+ assert(W.frozen(s));
+ assert.equal(at(shore).value,80);
+ s.climate.T=20;
+ assert.equal(at(shore).value,20);
+ const closed=F.clone(s);
+ closed.world.regions=closed.world.regions.filter(id=>id!=='lakeshore');
+ closed.worldTick=E.SEASON_LEN+300;
+ closed.climate.T=80;
+ assert.equal(V.temperature(closed,closed.individuals[0]).value,80);
+});
+
+test('Madi helps with heat remaining after local cooling',()=>{
+ const {s,m,r}=garden(70);
+ const shade=s.patches.find(z=>z.id==='shade');
+ Object.assign(shade,{x:r.x,y:r.y});
+ assert.deepEqual(V.temperature(s,r),{value:65,label:'적정'});
+ skillTick(s);
+ assert.equal(m.skill,undefined);
+ s.climate.T=80;
+ assert.equal(V.temperature(s,r).value,72);
+ for(let i=0;i<12&&!r.madiCare;i++)skillTick(s);
+ assert.equal(r.madiCare?.mode,'wind');
+ assert.deepEqual(V.temperature(s,r),{value:65,label:'적정'});
+});
+
+test('wind reaches other friends after ten seconds, the same friend after ninety, and retries after ten',()=>{
+ const {s,m,r}=garden(82);
  for(let i=0;i<12&&!r.madiCare;i++)skillTick(s);
  assert(r.madiCare);
  const finished=s.worldTick,other={...F.clone(r),id:'madi-other',x:.40,y:.74};
@@ -129,16 +204,87 @@ test('Madi makes room for wide leaves, then leaves the warm stone where it lande
  skillTick(s);
  assert.equal(m.skill?.phase,'go');
  assert(m.skill.x<m.x,'backs away from a nearby friend');
- for(let i=0;i<18&&!r.madiCare;i++)skillTick(s);
- assert.equal(r.madiCare?.mode,'warmth');
+ for(let i=0;i<18&&!Warm.list(s).length;i++)skillTick(s);
+ const stone=Warm.list(s)[0];
+ assert(stone);
  assert(Math.abs(m.x-r.x)>=.22);
- const landing=[r.x,r.y];
+ const oldPosition=[stone.x,stone.y];
  r.x+=.021;
  skillTick(s);
- assert.deepEqual([m.skill.impactX,m.skill.impactY],landing);
+ assert.deepEqual([stone.x,stone.y],oldPosition);
  F.valid(s);
  const restored=F.migrate(JSON.parse(JSON.stringify(s)));
- assert.deepEqual([restored.individuals[1].skill.impactX,restored.individuals[1].skill.impactY],landing);
+ assert.deepEqual(Warm.list(restored),[stone]);
+});
+
+test('two visitors reserve separate warm seats and make room for another friend',()=>{
+ const {s,m,r}=garden(12);
+ for(let i=0;i<16&&!Warm.list(s).length;i++)skillTick(s);
+ const [stone]=Warm.list(s);
+ assert(r.warmVisit);
+ const guest=(id,x,y)=>({...F.clone(r),id,x,y,warmVisit:undefined});
+ const other=guest('madi-guest',stone.x-.065,stone.y+.055),third=guest('madi-guest-3',stone.x,stone.y+.09);
+ s.individuals.push(other,third);
+ assert(Warm.visit(s,other));
+ assert.equal(other.warmVisit.seat,1-r.warmVisit.seat);
+ assert(!Warm.visit(s,third));
+ for(let i=0;i<7&&!(Warm.at(s,r)&&Warm.at(s,other));i++){
+  s.worldTick++;K.act(s,r);K.act(s,other);
+ }
+ assert.equal(Warm.at(s,r),stone);
+ assert.equal(Warm.at(s,other),stone);
+ assert(Warm.at(s,r).until>r.warmVisit.until);
+ assert.equal(V.temperature(s,other).value,35);
+ other.B=12;K.prepare(s);
+ assert.equal(other.warmVisit,undefined);
+ assert.equal(V.temperature(s,other).value,12);
+ assert.equal(Warm.list(s).length,1);
+ F.valid(s);
+});
+
+test('a level-up preserves a warm stone and cooldown; at most two can coexist',()=>{
+ const {s,m,r}=garden(22);
+ m.xp=8;
+ for(let i=0;i<16&&!Warm.list(s).length;i++)skillTick(s);
+ const first=Warm.list(s)[0];
+ assert.equal(first.amount,12);
+ assert.equal(first.until-first.born,40);
+ const second={...F.clone(r),id:'stone-second',x:.85,y:.82,warmVisit:undefined};
+ s.individuals.push(second);
+ m.xp=150;m.x=.68;m.y=.79;
+ while(s.worldTick<first.born+29)skillTick(s);
+ assert.equal(m.skill,undefined);
+ assert.equal(m.skillRest.warmth,first.born+30);
+ assert.equal(first.amount,12);
+ skillTick(s);
+ assert.equal(m.skill?.target,second.id);
+ for(let i=0;i<7&&Warm.list(s).length<2;i++)skillTick(s);
+ const next=Warm.list(s)[1];
+ assert(next);
+ assert.equal(next.until-next.born,75);
+ assert.equal(next.amount,24);
+ assert(first.until>next.born);
+ const third={...F.clone(r),id:'stone-third',x:.2,y:.88,warmVisit:undefined};
+ s.individuals.push(third);
+ m.x=.385;m.y=.85;
+ s.worldTick=next.born+5;
+ // A forced preview can clear cooldowns but cannot add a third live deployable.
+ assert.equal(K.force(s,m),false);
+ assert.equal(Warm.list(s).length,2);
+ s.worldTick=first.until;
+ K.prepare(s);
+ assert.equal(Warm.get(s,first.id),undefined);
+ assert.equal(Warm.list(s)[0].id,next.id);
+ assert.equal(r.warmVisit,undefined);
+ F.valid(s);
+});
+
+test('an older saved warmth buff can finish without spawning an extra stone',()=>{
+ const {s,m,r}=garden(20);
+ r.madiCare={mode:'warmth',amount:24,until:s.worldTick+55,repeatUntil:s.worldTick+70,by:m.id};
+ const copy=F.migrate(JSON.parse(JSON.stringify(s)));
+ assert.equal(V.temperature(copy,copy.individuals[0]).value,35);
+ assert.deepEqual(Warm.list(copy),[]);
 });
 
 test('wind casts with three leaf beats and uses at most three existing leaf sprites',()=>{
@@ -170,7 +316,8 @@ test('administrator dance, swimming, temperature and real south shelf contexts r
   assert(preview.status());
   if(kind==='madiShelfBack')assert(F.Objects.shelfPose(preview.state,preview.state.individuals[0])?.back);
   preview.update(8);
-  if(kind==='madiWarmth'||kind==='madiWind')assert(preview.state.individuals[1].madiCare);
+  if(kind==='madiWarmth')assert(Warm.at(preview.state,preview.state.individuals[1]));
+  if(kind==='madiWind')assert(preview.state.individuals[1].madiCare);
  }
  assert.equal(Motion.resolve('rest',{shelfBack:true}),'shelfBack');
  assert.equal(Motion.resolve('walk',{swim:'entry'}),'swimEnter');

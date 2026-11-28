@@ -10,6 +10,7 @@
 // Water and leaves only move (water balance and the floor-leaf count stay the same). The engine calls prepare once a
 // tick and act for each active friend; rendering only reads.
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',vitals:'ForestVitals',litter:'ForestLitter',objects:'ForestObjects',creatures:'ForestCreatures',shelter:'ForestShelter',world:'ForestWorld',environment:'ForestEnvironment','leaf-state':'ForestLeafState'}[n]];
+const Warm=typeof module==='object'?require('./warm-stone.js'):globalThis.ForestWarmStone;
 const SK=Object.freeze({
  dig:Object.freeze({species:'bosong',rest:600,reach:.6,soil:.8,minS:1.5,amount:8,take:.7,life:600,evap:.1/60,max:2,go:40,sniff:6,cost:1,springLow:.5}),
  climate:Object.freeze({species:'madi',reach:.38,contact:.278,go:30,time:4,resolve:2,rest:10,repeat:90,retry:10,cost:1,replan:6}),
@@ -41,7 +42,7 @@ function share(d){return {total:lv(d,'share','total'),nest:lv(d,'share','nest')}
 const NEXT=[3,6,9,10];
 const MEND=Object.freeze({time:3,rest:5,repeat:30,reach:.30,go:30});
 const INFO=Object.freeze({
- madi:{name:'온기와 산들바람',line:'추운 친구는 체감온도 35까지, 더운 친구는 65까지 보정하고 기운을 회복시켜요. 산들바람은 기본 수분 소모도 절반으로 줄여요.'},
+ madi:{name:'온기와 산들바람',line:'추운 친구 곁에 온돌을 굴려 두면 가까운 친구 두 명이 앉아 체감온도 35까지 몸을 녹일 수 있어요. 더운 친구에게는 체감온도 65까지 산들바람을 보내고 기본 수분 소모를 줄여요.'},
  dico:{name:'잎 수선',line:'작은 거미와 함께 찢어진 친구의 잎을 3초 동안 꿰매요. 수선 시작부터 5초마다 쓸 수 있고, 같은 친구는 수선 성공 후 30초가 지나야 다시 도와줘요.'},
  maria:{name:'같이 수영할래?',line:'잔잔한 낮에 친구를 호수로 이끌어 함께 헤엄쳐요. 10초 동안 각자 수분 적정 상한까지 채워요.'},
  superbum:{name:'빗물 나눔',line:'머리 둥지에 모은 빗물을 목마른 친구에게 걸어가 나눠 줘요. 같은 친구는 30초, 다른 교감은 10초 쉬어요.'},
@@ -80,7 +81,7 @@ function free(s,p,held,busy,forMending=false){
  const task=p.objectTask;
  const canSetAsideVisit=p.species===SK.brush.species||p.species===SK.dig.species;
  const canLeave=forMending?canPauseForMending(p):!p.sleepHere&&(!task||canSetAsideVisit&&task.free);
- return p.active&&!p.mounted&&p.id!==held&&!busy.has(p.id)&&!p.skill&&!p.skillHold&&
+ return p.active&&!p.mounted&&p.id!==held&&!busy.has(p.id)&&!p.skill&&!p.skillHold&&!p.warmVisit&&
   canLeave&&
   !p.braceHere&&!p.restSelf&&!(p.stroll&&(p.stroll.lake||p.stroll.puddle))&&!p.guideTo;
 }
@@ -281,7 +282,7 @@ function runMend(s,p,t,walk,ctx){
 // the friend has moved far enough to justify a new route, at most once every six seconds.
 function madiWell(s,p,postpone=false){
  const V=dep('vitals'),b=V.band(p);
- return p.active&&!p.mounted&&!p.sleepHere&&!p.braceHere&&!p.wetRecovery&&!p.leafRecovery&&
+ return p.active&&!p.mounted&&!p.sleepHere&&!p.braceHere&&!p.wetRecovery&&!p.leafRecovery&&!p.warmVisit&&
   p.energy>=40&&p.B>=b.warnLo&&p.nutrition>=b.warnLo&&p.burden<40&&s.weather.wind<60&&
   !s.environment?.storm&&!V.sleepTime(s,p)&&(postpone||(!p.shelterRequest&&!p.shelter?.facilityId));
 }
@@ -289,14 +290,13 @@ function madiNeed(s,p){
  const V=dep('vitals'),{lo,hi}=V.TEMPERATURE_BAND,T=V.temperatureValue(s,p);
  return T<lo?T-lo:T>hi?T-hi:0;
 }
-function madiTarget(s,p,q,ctx){
+function madiTarget(s,p,q,ctx,mode){
  if(!q||q.id===p.id||!q.active||q.mounted||q.sleepHere||q.braceHere||q.skill||q.skillHold||
-  q.stroll?.perch||q.stroll?.shelf||q.stroll?.lake||q.stroll?.puddle||
-  q.id===ctx.held||ctx.busy?.has(q.id)||q.madiCare?.repeatUntil>s.worldTick||
+  q.stroll?.perch||q.stroll?.shelf||q.stroll?.lake||q.stroll?.puddle||q.warmVisit||
+  q.id===ctx.held||ctx.busy?.has(q.id)||
   dep('vitals').sleepTime(s,q))return false;
- if(q.objectTask?.reason==='warm'&&['outside','moving','waitingOutside'].includes(q.shelter?.phase))
-  return true;
- return !q.shelter?.facilityId&&!q.shelterRequest&&(!q.objectTask||q.objectTask.free);
+ if(mode==='warmth')return Warm.guest(s,q)&&!Warm.inRange(s,q)&&dep('vitals').temperature(s,q).value<dep('vitals').TEMPERATURE_BAND.lo;
+ return !(q.madiCare?.repeatUntil>s.worldTick)&&!q.shelter?.facilityId&&!q.shelterRequest&&(!q.objectTask||q.objectTask.free);
 }
 function madiGap(p,r){
  const Sh=dep('shelter');
@@ -323,22 +323,22 @@ function madiDestination(s,p,r,t){
  return false;
 }
 function startMadi(s,p,ctx,postpone=false){
- const V=dep('vitals');
- if(!ready(s,p,'climate')||(!V.isCold(s)&&s.climate.T<=V.TEMPERATURE_BAND.hi))return false;
+ const V=dep('vitals'),cold=V.isCold(s),mode=cold?'warmth':'wind',key=cold?'warmth':'climate';
+ if(!ready(s,p,key)||(cold?Warm.full(s,p):s.climate.T<=V.TEMPERATURE_BAND.hi))return false;
  const S=dep('spatial'),radius=SK.climate.reach;
  const candidates=[];
  for(const r of s.individuals){
   if(!r.active||r===p)continue;
   const distance=S.distance(p,r);
-  if(distance>radius||!madiTarget(s,p,r,ctx)||
+  if(distance>radius||!madiTarget(s,p,r,ctx,mode)||
    s.individuals.some(q=>q.skill?.k==='climate'&&q.skill.target===r.id))continue;
   const need=madiNeed(s,r);
   if(need)candidates.push({r,need,distance});
  }
  candidates.sort((a,b)=>Math.abs(b.need)-Math.abs(a.need)||a.distance-b.distance||a.r.id.localeCompare(b.r.id));
  const cand=candidates[0];if(!cand)return false;
- const task={k:'climate',target:cand.r.id,mode:cand.need<0?'warmth':'wind',phase:'go',start:s.worldTick};
- if(!madiDestination(s,p,cand.r,task)){rest(s,p,'climate',SK.climate.retry);return false;}
+ const task={k:'climate',target:cand.r.id,mode,phase:'go',start:s.worldTick};
+ if(!madiDestination(s,p,cand.r,task)){rest(s,p,key,SK.climate.retry);return false;}
  if(p.objectTask?.free)dep('objects').release(s,p,'interrupt');
  if(postpone){
   dep('shelter').release(p,s.worldTick);delete p.shelterRequest;
@@ -356,19 +356,27 @@ function runMadi(s,p,t,walk,ctx){
   if(s.worldTick-t.at>=C.time||!r?.active){stop(s,p,true);return null;}
   return {kind:t.mode,distance:0};
  }
- // A cast already in progress on an older save can finish at its original distance.
- const near=t.phase==='do'&&!t.spaced?r&&S.distance(p,r)<=.12:madiInRange(p,r,S);
- if(!madiTarget(s,p,r,ctx)||Math.sign(madiNeed(s,r))!==(t.mode==='warmth'?-1:1)){
+ const warm=t.mode==='warmth';
+ // Keep the starting gap. Once the stone is rolling, a short step by the
+ // recipient can still land it nearby. Old in-progress casts keep their reach.
+ const near=t.phase==='do'&&(!t.spaced||warm)?r&&S.distance(p,r)<=(t.spaced?C.contact+.055:.12):madiInRange(p,r,S);
+ if(!madiTarget(s,p,r,ctx,t.mode)||Math.sign(madiNeed(s,r))!==(warm?-1:1)||warm&&Warm.full(s,p)){
   stop(s,p);return null;
  }
  if(t.phase==='go'){
   if(near&&S.segment(s,p,r,p.id)){
+   if(warm){
+    const spot=Warm.landing(s,p,r);
+    if(!spot){stop(s,p);return null;}
+    t.stoneX=spot.x;t.stoneY=spot.y;
+   }
    t.phase='do';t.at=s.worldTick;delete p.walkPlan;
    return {kind:t.mode,distance:0};
   }
   if(s.worldTick-t.start>=C.go||t.stall>=4){stop(s,p);return null;}
   const moved=S.distance(r,{x:t.targetX,y:t.targetY})>=.055;
-  if((!t.spaced||s.worldTick-t.routedAt>=C.replan&&moved)&&!madiDestination(s,p,r,t)){
+  const refresh=warm&&t.stall?3:C.replan;
+  if((!t.spaced||s.worldTick-t.routedAt>=refresh&&moved)&&!madiDestination(s,p,r,t)){
    stop(s,p);return null;
   }
   const m=walk(t);
@@ -377,19 +385,35 @@ function runMadi(s,p,t,walk,ctx){
  }
  if(!near||!S.segment(s,p,r,p.id)){stop(s,p);return null;}
  if(s.worldTick-t.at>=C.resolve){
-  const term=lv(p,'climate','seconds');
-  r.madiCare={mode:t.mode,amount:lv(p,'climate','amount'),until:s.worldTick+term,
-   repeatUntil:s.worldTick+C.repeat,by:p.id};
+  const term=lv(p,'climate','seconds'),amount=lv(p,'climate','amount');
+  if(warm){
+   const spot=Warm.landing(s,p,r,{x:t.stoneX,y:t.stoneY});
+   if(!spot){stop(s,p);return null;}
+   const stone=Warm.place(s,p,spot,amount,term,dep('shelter').growth(p));
+   Warm.visit(s,r,stone);
+   rest(s,p,'warmth',Warm.RULE.cooldown);
+  }else{
+   r.madiCare={mode:'wind',amount,until:s.worldTick+term,repeatUntil:s.worldTick+C.repeat,by:p.id};
+   rest(s,p,'climate',C.rest);
+  }
   V.energyPts(r,lv(p,'climate','energy'));V.energyPts(p,-C.cost);
   t.impactX=r.x;t.impactY=r.y;
-  rest(s,p,'climate',C.rest);t.applied=true;bump(s,p,ctx);
-  ctx.event?.(s,'skill',p.name+' · '+r.name+'에게 '+(t.mode==='warmth'?'따뜻한 온기를 나눠 줬어요.':'산들바람을 보내 줬어요.'),{individual:p.id});
+  t.applied=true;bump(s,p,ctx);
+  ctx.event?.(s,'skill',p.name+' · '+r.name+'에게 '+(warm?'따뜻한 온돌을 굴려 줬어요.':'산들바람을 보내 줬어요.'),{individual:p.id});
  }
  return {kind:t.mode,distance:0};
 }
 function skillHolder(s,p){
  return s.individuals.find(q=>q.id===p.skillHold&&(q.skill?.k==='brush'||q.skill?.k==='mend')&&
   q.skill.target===p.id&&q.skill.phase==='do');
+}
+function waitingForStone(s,p,ctx){
+ // A nearby offer is an alternative to the trip to a warm shelter. Give it
+ // a few seconds before continuing the same trip if the cast falls through.
+ if(p.objectTask?.reason!=='warm')return false;
+ const caster=s.individuals.find(q=>q.skill?.k==='climate'&&q.skill.mode==='warmth'&&
+  q.skill.target===p.id&&!q.skill.applied&&s.worldTick-q.skill.start<8);
+ return !!(caster&&dep('spatial').distance(caster,p)<=.29&&madiTarget(s,caster,p,ctx,'warmth'));
 }
 function keepSkill(s,p){
  const key=p.skill?.k;
@@ -401,6 +425,9 @@ function keepSkill(s,p){
 function migrate(s){
  for(const p of s.individuals){
   if(p.skill?.k==='repose')stop(s,p);
+  if(p.skill?.k==='climate'&&p.skill.mode==='warmth'&&p.skill.applied&&p.skillRest?.warmth===undefined){
+   (p.skillRest??={}).warmth=p.skill.at+SK.climate.resolve+Warm.RULE.cooldown;
+  }
   if(p.skill?.k==='brush'&&p.skill.phase==='do'&&Number.isSafeInteger(p.skill.at)&&p.skillRest?.brush===undefined){
    (p.skillRest??={}).brush=p.skill.at+SK.brush.rest;
   }
@@ -417,7 +444,7 @@ function migrate(s){
  }
 }
 // ---- one tick: puddles, counting the kept skills, starting new ones ----
-function prepare(s,{held=null,busy=new Set(),event,discovery,visible=true}={}){init(s);puddleStep(s);const ctx={event,discovery,visible};
+function prepare(s,{held=null,busy=new Set(),event,discovery,visible=true}={}){init(s);puddleStep(s);Warm.prune(s,held,busy);const ctx={event,discovery,visible};
  for(const p of s.individuals){
   const t=p.skill;
   if(p.madiCare?.repeatUntil<=s.worldTick)delete p.madiCare;
@@ -444,7 +471,7 @@ function prepare(s,{held=null,busy=new Set(),event,discovery,visible=true}={}){i
   if(go&&p.stroll)delete p.stroll;}}
 function stop(s,p,completed=false){const t=p.skill;if(!t)return;
  if(!completed){
-  if(t.k==='climate'&&!t.applied)rest(s,p,'climate',SK.climate.retry);
+  if(t.k==='climate'&&!t.applied)rest(s,p,t.mode==='warmth'?'warmth':'climate',SK.climate.retry);
   if(t.k==='mend')rest(s,p,'mend',MEND.rest);
   if(t.k==='brush')rest(s,p,'brush',SK.brush.rest);
  }
@@ -454,7 +481,11 @@ function stop(s,p,completed=false){const t=p.skill;if(!t)return;
 // the engine calls this for every active friend; a returned motion means the friend spent this tick on a skill
 function act(s,p,ctx={}){const Space=dep('spatial'),Vit=dep('vitals');
  if(p.skillHold){const h=skillHolder(s,p);if(h)return {kind:'idle',distance:0};delete p.skillHold;}
- const t=p.skill;if(!t)return null;
+ const t=p.skill;
+ if(!t){
+  if(p.warmVisit)return Warm.act(s,p);
+  return waitingForStone(s,p,ctx)?{kind:'idle',distance:0}:null;
+ }
  if(!(t.k==='climate'?madiWell(s,p):well(s,p))||p.objectTask){stop(s,p);return null;}
  const age=s.worldTick-t.start,walk=to=>{const m=Space.travel(s,p,to,t.k==='climate'?SK.climate.replan:0);if(m.distance>0)t.stall=0;else if(!m.arrived)t.stall=(t.stall||0)+1;return m;};
  if(t.k==='climate')return runMadi(s,p,t,walk,ctx);
@@ -484,7 +515,7 @@ function act(s,p,ctx={}){const Space=dep('spatial'),Vit=dep('vitals');
 // 1.2.6 관리자 '스킬 보기' (user: "친구 항목에서 해당 케릭터의 스킬 연출 볼 수 있게 스킬 사용 키"): starts the skill now, skipping the
 // wait and the "is it needed" check (a thirsty friend, a low spring); the caller has already put the leaves, pests or soil water in place.
 // The skill then runs exactly as in play. Returns false when there is nothing to work on.
-function force(s,p){init(s);(p.skillRest??={});for(const k of [...KINDS,'self'])delete p.skillRest[k];
+function force(s,p){init(s);(p.skillRest??={});for(const k of [...KINDS,'self','warmth'])delete p.skillRest[k];
  if(p.species==='bosong'){for(const z of soilSpots(s,p)){const at=puddleSpot(s,z,p);if(at&&dep('spatial').route(s,p,at)){p.skill={k:'dig',from:z.id,x:at.x,y:at.y,phase:'go',start:s.worldTick};rest(s,p,'dig',lv(p,'dig','rest'));return true;}}return false;}
  if(p.species==='jureong'){const c=rakeFor(s,p);if(!c)return false;const Space=dep('spatial');let at=null;for(const q of [{x:c.x,y:c.y+.03},{x:c.x+.04,y:c.y+.02},{x:c.x-.04,y:c.y+.02},{x:c.x,y:c.y}])if(Space.walkable(s,q,p.id)){at=q;break;}if(!at||!Space.route(s,p,at))return false;
   p.skill={k:'rake',sector:c.sector,ids:c.ids.map(l=>l.id),pile:c.pile,anchor:c.anchor,cx:c.x,cy:c.y,x:at.x,y:at.y,phase:'go',start:s.worldTick};rest(s,p,'rake',SK.rake.rest);return true;}
@@ -497,6 +528,7 @@ function carried(){return 0;}
 // card line for a friend using or receiving a skill (render / UI only)
 function status(s,p){const t=p.skill;if(p.skillHold){const h=s.individuals.find(q=>q.id===p.skillHold);if(h)return h.name+ga(h.name)+(h.skill?.k==='mend'?' 잎을 꿰매 주고 있어요':' 잎을 털어 주고 있어요');}
  if(p.guideTo){const b=s.individuals.find(q=>q.id===p.guideTo.by);const n=b?b.name:'친구';return n+ga(n)+' 알려 준 물로 가고 있어요';}
+ if(p.warmVisit&&Warm.get(s,p.warmVisit.stone))return Warm.at(s,p)?'온돌 곁에서 몸을 녹이고 있어요':'따뜻한 온돌로 가고 있어요';
  if(!t&&p.madiCare?.until>s.worldTick)return p.madiCare.mode==='warmth'?'마디가 건넨 온기를 느끼고 있어요':'마디의 산들바람을 쐬고 있어요';
  if(t?.k==='climate'){
   const r=s.individuals.find(q=>q.id===t.target),aid=t.mode==='warmth'?'온기를':'산들바람을';
@@ -512,7 +544,7 @@ function status(s,p){const t=p.skill;if(p.skillHold){const h=s.individuals.find(
 // 1.1.3 card text for the 고유 스킬 칸: what this friend's level gives now, and what the next step adds (UI only)
 const LINE=Object.freeze({
  madi:p=>'온도 ±'+lv(p,'climate','amount')+' · 기운 +'+lv(p,'climate','energy')+
-  ' · '+lv(p,'climate','seconds')+'초 지속 · 다른 친구 10초 / 같은 친구 90초',
+  ' · '+lv(p,'climate','seconds')+'초 지속 · 온돌 30초마다, 돌당 2자리, 최대 2개 · 바람 다른 친구 10초 / 같은 친구 90초',
  dico:p=>'손상 바 +'+lv(p,'mend','amount')+' · 5초마다 · 같은 친구는 30초 뒤',
  maria:p=>'수영 10초 · 수분 '+band(p).hi+'까지 · 동행은 각자 상한 · 대기 2분 / 같은 친구 5분',
  bosong:p=>'웅덩이 물 최대 '+lv(p,'dig','amount')+' · 찾는 범위 '+lv(p,'dig','reach')+' · 대기 '+lv(p,'dig','rest')/60+'분',
@@ -530,6 +562,7 @@ function validate(s){const st=s.skills;if(st!==undefined){if(!st||typeof st!=='o
    ['warmth','wind'].includes(t.mode)&&[t.x,t.y,t.targetX,t.targetY,t.routedAt].every(Number.isFinite)&&
    (t.phase==='go'&&!t.applied||t.phase==='do'&&Number.isSafeInteger(t.at)&&t.at>=t.start&&t.at<=s.worldTick)&&
    (t.spaced===undefined||t.spaced===true)&&
+   (t.stoneX===undefined&&t.stoneY===undefined||t.mode==='warmth'&&[t.stoneX,t.stoneY].every(Number.isFinite))&&
    (t.impactX===undefined&&t.impactY===undefined||[t.impactX,t.impactY].every(Number.isFinite))&&
    (t.applied===undefined||t.applied===true)))throw Error('마디 스킬 동작 기록을 확인해 주세요.');
   if(p.madiCare!==undefined){
@@ -538,11 +571,11 @@ function validate(s){const st=s.skills;if(st!==undefined){if(!st||typeof st!=='o
     Number.isSafeInteger(a.until)&&Number.isSafeInteger(a.repeatUntil)&&a.until>=0&&a.until<=a.repeatUntil&&
     a.repeatUntil<=s.worldTick+SK.climate.repeat&&typeof a.by==='string'))throw Error('마디의 온도 도움 기록을 확인해 주세요.');
   }
-  if(p.skillRest!==undefined&&(typeof p.skillRest!=='object'||Object.entries(p.skillRest).some(([k,v])=>!KINDS.includes(k)&&k!=='self'||!Number.isFinite(v))))throw Error('고유 스킬 기록을 확인해 주세요.');
+  if(p.skillRest!==undefined&&(typeof p.skillRest!=='object'||Object.entries(p.skillRest).some(([k,v])=>!KINDS.includes(k)&&!['self','warmth'].includes(k)||!Number.isFinite(v))))throw Error('고유 스킬 기록을 확인해 주세요.');
   if(p.mendedAt!==undefined&&!(Number.isSafeInteger(p.mendedAt)&&p.mendedAt>=0&&p.mendedAt<=s.worldTick))throw Error('잎 수선 기록을 확인해 주세요.');
   if(p.brushedAt!==undefined&&!(Number.isSafeInteger(p.brushedAt)&&p.brushedAt>=0&&p.brushedAt<=s.worldTick))throw Error('잎 털기 기록을 확인해 주세요.');
   if(p.skillDay!==undefined&&!(Number.isInteger(p.skillDay?.d)&&Number.isInteger(p.skillDay?.n)&&p.skillDay.n>=0))throw Error('고유 스킬 기록을 확인해 주세요.');
   if(p.guideTo!==undefined&&!(p.guideTo&&['puddle','crevice','lake','spring'].includes(p.guideTo.kind)&&Number.isFinite(p.guideTo.until)&&Number.isFinite(p.guideTo.x)&&Number.isFinite(p.guideTo.y)))throw Error('물 안내 기록을 확인해 주세요.');
-  if(p.skillHold!==undefined&&typeof p.skillHold!=='string')throw Error('고유 스킬 기록을 확인해 주세요.');}}
+  if(p.skillHold!==undefined&&typeof p.skillHold!=='string')throw Error('고유 스킬 기록을 확인해 주세요.');}Warm.validate(s,LEVEL.climate);}
 return Object.freeze({SK,MEND,LEVEL,levelOf,tier,lv,umbrella,share,levelLines,INFO,init,puddles,water,prepare,act,stop,carried,status,validate,moistLeaf,assist,misters,today,waterFor,well,keepSkill,force,soilSpots,pest,side,selfBrush,migrate});
 });

@@ -4,40 +4,22 @@
   if (typeof module === 'object') module.exports = effects;
   else root.MadiEffects = effects;
 })(globalThis, function () {
-  function heat(ctx, { x, y, scale = 1, intensity, time }) {
-    if (intensity <= 0) return;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-    ctx.globalAlpha *= intensity;
-    ctx.scale(1, .43);
-    const light = ctx.createRadialGradient(0, -3, 0, 0, -3, 27);
-    light.addColorStop(0, 'rgba(244,153,62,.48)');
-    light.addColorStop(.53, 'rgba(253,177,93,.27)');
-    light.addColorStop(1, 'rgba(255,194,123,0)');
-    ctx.fillStyle = light;
-    ctx.fillRect(-27, -30, 54, 54);
-    ctx.restore();
-
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-    ctx.lineWidth = 1.25;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#b56732';
-    for (let i = 0; i < 3; i++) {
-      const life = (time * .86 + i / 3) % 1;
-      const dx = 6.5 * (i - 1);
-      const dy = -9 - 15 * life;
-      ctx.globalAlpha = intensity * .83 * Math.sin(Math.PI * life);
-      ctx.beginPath();
-      ctx.moveTo(dx, dy);
-      ctx.bezierCurveTo(dx - 2.7, dy - 2, dx + 3.3, dy - 5, dx + 1.3, dy - 8);
-      ctx.stroke();
+  let glow;
+  function stoneGlow(ctx,x,y,alpha){
+    if(typeof document==='undefined')return;
+    if(!glow){
+      const canvas=document.createElement('canvas');
+      canvas.width=96;canvas.height=96;
+      const c=canvas.getContext('2d');
+      const gradient=c.createRadialGradient(48,48,0,48,48,48);
+      gradient.addColorStop(0,'rgba(248,167,68,.58)');
+      gradient.addColorStop(.5,'rgba(247,177,94,.28)');
+      gradient.addColorStop(1,'rgba(255,197,128,0)');
+      c.fillStyle=gradient;c.fillRect(0,0,96,96);
+      glow=canvas;
     }
-    ctx.restore();
+    ctx.save();ctx.globalAlpha*=alpha;ctx.drawImage(glow,x-46,y-15,92,30);ctx.restore();
   }
-
   // The three leaves are visual only. Their paint is already loaded with the seasonal props.
   const leaves = [
     ['prop_ginkgo-1',1.30,.77,0,12,-11,7,2.05,8.6],
@@ -78,5 +60,5 @@
     }
   }
 
-  return { heat, gust, receiveWind };
+  return { stoneGlow, gust, receiveWind };
 });

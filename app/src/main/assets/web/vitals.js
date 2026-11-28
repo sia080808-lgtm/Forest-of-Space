@@ -9,6 +9,7 @@
 //    feels the same knock less. The old mood is folded in: any mood change since the last tick becomes 기운 and mood then
 //    mirrors 기운. Leaf damage still heals as before, but every new point of damage is taken from 기운.
 const dep=name=>typeof module==='object'?require('./'+name+'.js'):({traits:globalThis.ForestTraits,environment:globalThis.ForestEnvironment,shelter:globalThis.ForestShelter,world:globalThis.ForestWorld,social:globalThis.ForestSocial})[name];
+const Warm=typeof module==='object'?require('./warm-stone.js'):globalThis.ForestWarmStone;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 const NUTRITION_USE=.12/60,COMPOST_FEED=1.5/60;
 const T=()=>dep('traits');
@@ -40,36 +41,52 @@ function sunStep(s,light){
 // (unfrozen) lake's edge dries half as fast (engine body water use, like the leaf shade) and feels the sun one step softer
 // (light −15 for photosynthesis), so a hot dry summer is easier by the water. Pure read; nothing is saved.
 const COOL=Object.freeze({reach:1.2,light:15});
-function coolAt(s,p){const W=dep('world'),E=dep('environment');return !!(W&&isDay(s)&&E?.season?.(s)==='summer'&&W.lakeOpen(s)&&!W.frozen(s)&&p.x>1.15&&W.waterD(p.x,p.y)<COOL.reach);}
+function nearOpenLake(s,p){
+ if(p.x<=1.15)return false;
+ const W=dep('world');
+ return W.lakeOpen(s)&&!W.frozen(s)&&W.waterD(p.x,p.y)<COOL.reach;
+}
+function coolAt(s,p){return isDay(s)&&dep('environment').season(s)==='summer'&&nearOpenLake(s,p);}
 const SNOW_EAT=3/60;
 // 1.0.1 겨울의 따뜻한 자리 (user: "따듯하게 해주는 오브젝트"): on a cold day (temperature under 35 or snow) the cold costs
 // nothing on the sun rock while it still holds stored sun (and the stored sun gives 기운, see step), half beside a litter
 // pile or the litter spot rich in compost (rotting leaves are warm), and nothing in the shelter (engine; shelter rest is faster).
 const TEMPERATURE_BAND=Object.freeze({lo:35,hi:65});
+const HEAT_RELIEF=Object.freeze({lake:5,shadeScale:25,shadeMax:8,max:10});
 const isCold=s=>s.climate.T<TEMPERATURE_BAND.lo||s.weather.kind==='snow';
 function chill(s,p){if(restingAt(p,'rock')&&rockSun(s,p.objectTask?.object)>0)return 0;const warm=[...Obj().patchesOf(s,'litter'),...(s.objects?.litter?.piles||[])].some(z=>z&&z.U>=5&&Math.hypot(z.x-p.x,(z.y-p.y)*1.6)<.1);return warm?.5:1;}
-// Display index uses the same protection as the cold rule. The upper band is informational.
+// Apply local relief before skill targeting and display. Daytime shade softens heat
+// in proportion to the same cover used for light. Lake cooling also works at night.
 function temperatureValue(s,p,exposure){
  const {lo,hi}=TEMPERATURE_BAND,cold=isCold(s),ambient=clamp(s.climate.T);
  let value=cold?Math.min(ambient,lo-1):ambient;
  if(cold&&p?.active){
   exposure??=p.mounted||dep('shelter').inside(s,p)?0:chill(s,p);
   value=exposure===0?(lo+hi)/2:lo+(value-lo)*exposure;
+ }else if(p?.active&&value>hi){
+  const {lake,shadeScale,shadeMax,max}=HEAT_RELIEF;
+  const shore=nearOpenLake(s,p)?lake:0;
+  const shade=isDay(s)?Math.min(shadeMax,Math.round(dep('social').shadeFactor(s,p)*shadeScale)):0;
+  value=Math.max(hi,value-Math.min(max,shore+shade));
  }
  return value;
 }
 function careActive(s,p,mode){const care=p?.madiCare;return care?.mode===mode&&care.until>s.worldTick;}
+function warmth(s,p){
+ const old=careActive(s,p,'warmth')?p.madiCare.amount:0;
+ return Math.max(old,Warm.at(s,p)?.amount||0);
+}
 function temperature(s,p){
  const {lo,hi}=TEMPERATURE_BAND,raw=temperatureValue(s,p);
- const value=raw<lo&&careActive(s,p,'warmth')?Math.min(lo,raw+p.madiCare.amount):
+ const value=raw<lo?Math.min(lo,raw+warmth(s,p)):
   raw>hi&&careActive(s,p,'wind')?Math.max(hi,raw-p.madiCare.amount):raw;
  return {value,label:value<lo?'추움':value>hi?'더움':'적정'};
 }
 function coldExposure(s,p){
- const exposure=chill(s,p);
- if(!exposure||!careActive(s,p,'warmth'))return exposure;
+ const exposure=chill(s,p),heat=warmth(s,p);
+ if(!exposure||!heat)return exposure;
  const left=TEMPERATURE_BAND.lo-temperatureValue(s,p,exposure);
- return exposure*Math.max(0,left-p.madiCare.amount)/left;
+ return left>0?exposure*Math.max(0,left-heat)/left:exposure;
 }
 const restingAt=(p,id)=>p.objectArrived&&Obj().kindOf(p.objectTask?.object)===id&&['rest','moss'].includes(p.objectTask.kind);
 function migrate(p){if(p.vit===2)return false;const q=Math.max(0,p.Q||0),room=100-p.B,to=Math.min(q,room);p.B+=to;p.Q=q-to;

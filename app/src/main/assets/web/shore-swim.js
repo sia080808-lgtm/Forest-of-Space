@@ -28,7 +28,7 @@ function calm(s){
 function ready(s,p,held){
  const V=dep('vitals'),O=dep('objects');
  return p?.active&&!p.mounted&&p.id!==held&&p.id!==s.world.lake.boat?.rider&&
-  !p.objectTask&&!p.skill&&!p.skillHold&&!p.sleepHere&&!p.braceHere&&!p.restSelf&&
+  !p.objectTask&&!p.skill&&!p.skillHold&&!p.warmVisit&&!p.sleepHere&&!p.braceHere&&!p.restSelf&&
   !p.wetRecovery&&!p.leafRecovery&&!p.shelterRequest&&!p.shelter?.facilityId&&
   p.shelter?.phase==='outside'&&p.damage<30&&p.burden<40&&!(p.canopyProgress>0)&&
   !(p.settleUntil>=s.worldTick)&&!(p.guideTo?.until>s.worldTick)&&

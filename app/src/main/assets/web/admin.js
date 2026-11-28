@@ -165,11 +165,16 @@ function madiPreview(F,kind,reducedMotion){
    nextLabel(){return '';},next(){}
   };
  }
+ const Warm=typeof module==='object'?require('./warm-stone.js'):globalThis.ForestWarmStone;
+ const busy=new Set();
  let elapsed=0;
  K.force(s,p);
  return {state:s,kind,species:'madi',point:{x:.5,y:.69},time:0,
-  update(dt){this.time+=dt;elapsed+=dt;while(p.skill&&elapsed>=1){
-   elapsed--;s.worldTick++;p.motion={...(K.act(s,p)||{kind:'idle',distance:0}),tick:s.worldTick};
+  update(dt){this.time+=dt;elapsed+=dt;while(elapsed>=1&&(p.skill||friend.warmVisit||Warm.list(s).length)){
+   elapsed--;s.worldTick++;
+   Warm.prune(s,null,busy);
+   p.motion={...(K.act(s,p)||{kind:'idle',distance:0}),tick:s.worldTick};
+   friend.motion={...(K.act(s,friend)||{kind:'idle',distance:0}),tick:s.worldTick};
   }},
   status(){return (K.status(s,p)||'친구에게 온도 도움을 전했어요.')+' · 친구 온도 '+V.temperature(s,friend).value;},
   nextLabel(){return '';},next(){}

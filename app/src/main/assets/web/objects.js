@@ -60,7 +60,9 @@ function migrate(s){
  s.objects.overflow=Math.max(0,storedLeaf(s)-capacity(s,'litter'));
  return s;
 }
+const Warm=typeof module==='object'?require('./warm-stone.js'):globalThis.ForestWarmStone;
 function release(s,p,reason='complete'){
+ if(p.warmVisit)Warm.leave(s,p);
  if(p.stroll?.perch)dep('trees').leavePerch(s,p);
  if(p.carriedLeaf){const z=patch(s,p.carriedLeaf.pile)||patch(s,'litter');if(!z)throw Error('낙엽의 원래 자리를 찾지 못했어요.');z.O+=p.carriedLeaf.amount;p.objectContact={id:p.carriedLeaf.key+':put',cue:'putdown',tick:s.worldTick};delete p.carriedLeaf;}
  if(p.objectTask){p.lastObject={object:p.objectTask.object,kind:p.objectTask.kind,tick:s.worldTick};delete p.objectTask;}
@@ -70,7 +72,7 @@ function release(s,p,reason='complete'){
 }
 function invalidate(s){for(const p of s.individuals){
  delete p.litterRouteRetry;
- if(p.objectTask||p.carriedLeaf||p.stroll?.shelf)release(s,p,'layout');
+ if(p.objectTask||p.carriedLeaf||p.stroll?.shelf||p.warmVisit)release(s,p,'layout');
 }}
 function relayout(s){if(s.objects?.litter)dep('litter').relocate(s);if(s.objects?.creatures)(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).relocate(s);}
 function springWater(s){
@@ -481,6 +483,7 @@ function startGroom(s,p){
 }
 function choose(s,p,rng){
  if(!p.active||p.mounted)return;
+ if(p.warmVisit){if(Warm.keep(s,p))return;Warm.leave(s,p);}
  const W=dep('weather-care'),Sh=dep('shelter'),n=needs(p);p.objectNeeds=n;
  // 1.0: a walk that has run past its deadline before arriving always ends (it may have been held up by another move)
  if((p.stroll?.board||p.stroll?.view||p.stroll?.cool||p.stroll?.ice||p.stroll?.south)&&(!strollWeather(s)||p.stroll.south&&s.weather.wind>=40)){
@@ -564,6 +567,7 @@ function choose(s,p,rng){
  // 1.2.1: in the rain a friend beside 엘레판 (and 엘레판 itself) waits where it is for the leaf umbrella instead of wandering off
  // on a free visit — the umbrella starts only while both stay close and free
  else if(rainy(s)&&(underLeaf(s,p)||p.species==='neolbi'&&canShield(s,p))){if(s.social?.sessions?.some(a=>a.type==='CANOPY'&&a.ids.includes(p.id))){p.nextObjectChoice=s.worldTick+5;return;}   /* 1.2.6: wait with nothing else to do (so the umbrella can open), and for 10 s at most */if(current)release(s,p,'complete');if(!(p.leafWait&&s.worldTick-p.leafWait.last<=6))p.leafWait={since:s.worldTick,last:s.worldTick};p.leafWait.last=s.worldTick;if(s.worldTick-p.leafWait.since>=10){delete p.leafWait;p.leafGiveUp=s.worldTick+120;p.nextObjectChoice=0;return choose(s,p,rng);}p.nextObjectChoice=s.worldTick+2;return;}
+ else if(!n.water&&!n.nutrition&&Warm.visit(s,p))return;
  else if(coldCall(s,p)||stayingForWarmth){add('shelter','rest','warm');for(const z of patchesOf(s,'rock'))if(dep('vitals').rockSun(s,z.id)>5)add(z.id,'rest','warm',false,true);}
  else if(n.energy){for(const id of ['shelter','moss','shade','rock','crevice'])add(id,id==='moss'?'moss':'rest','energy');}
  else if(n.mood){add('moss','moss','mood');for(const id of clean(litterSpots(s,'O',p)))add(id,'litterPlay','mood');add('spring','splash','mood');}
