@@ -13,7 +13,7 @@ neolbi:{file:'exec-61298b59-50e2-4855-8d96-66ee5a637739.png',body:[65,185,529,35
 bosong:{file:'exec-fca40df4-cab5-4d71-9958-52906ecf61a3.png',body:[173,65,330,563],leaf:[770,29,342,617],arms:[[131,835,156,351],[346,835,154,351]],legs:[[748,895,145,269],[952,895,147,269]],w:14,h:23.9,fol:[-9.2,-40.3,20,30.6],tempo:.8,eyes:[[.44,.37],[.74,.37]]},
 jureong:{file:'exec-934c2ffe-237d-42c0-9c88-f18cd5ea9a42.png',body:[52,246,541,258],leaf:[626,169,615,367],legs:[[752,906,150,104],[963,904,149,105]],w:38,h:18.1,fol:[-27,-33,54,32.2],tempo:.93,eyes:[[.34,.53],[.57,.53]]}
 };
-function crown(c,k,t,pose={}){const d=cfg[k],b=d.leaf;const rest=pose.rest||0,ang=pose.leafAngle||0;
+function crown(c,k,t,pose={}){const d=cfg[k],b=d.leaf;const rest=pose.rest||0,ang=(pose.leafAngle||0)+(pose.windTilt||0);
  c.save();c.translate(0,-23*d.h*.82);c.rotate(ang+Math.sin(t*d.tempo*1.5-.5)*.012*d.amp+rest*.035);c.scale(pose.spread||1,1-rest*.05);c.translate(0,23*d.h*.82);
  if(k==='ridley')c.drawImage(A.leaves,238,170,793,776,...b);else{const crop=A[k+'Bounds'];c.save();c.translate(b[0],b[1]);c.scale(b[2]/crop[2],b[3]/crop[3]);c.translate(-crop[0],-crop[1]);if(mesh[k])c.clip(mesh[k]);c.drawImage(A[k],0,0);if(A.snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).snow(c,A[k],A.snow,0,0);c.restore();}c.restore();}
 function limb(c,root,hand,width){const dx=hand.x-root.x,dy=hand.y-root.y,l=Math.hypot(dx,dy);c.save();c.translate(root.x,root.y);c.rotate(Math.atan2(dy,dx)-Math.PI/2);c.drawImage(A.palm,-width/2,-width*.8,width,l+width*1.4);c.restore();}
@@ -49,6 +49,12 @@ function duriActor(c,k,x,y,t,pose={}){
 }
 function img(c,d,r,x,y,w,h){c.drawImage(d.im,...r,x,y,w,h);if(r===d.leaf&&d.snow>0){const E=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;if(!d.snowLeaf){d.snowLeaf=createCanvas(r[2],r[3]);d.snowLeaf.getContext('2d').drawImage(d.im,...r,0,0,r[2],r[3]);}E.snow(c,d.snowLeaf,d.snow,x,y,w,h);}}
 function hatLayer(c,d,t,p,inside){const held=p.mode==='held',amp=held?.055:.012,phase=0,angle=(p.leafAngle||0)+Math.sin(t*5+phase)*amp;c.save();c.translate(0,-d.h*.83);c.rotate(angle);c.translate(0,d.h*.83);if(inside)c.drawImage(d.hat,243,876,865,338,-14,-22.5,29,12);else c.drawImage(d.hat,85,40,1090,645,-23,-35.5,46,27.2);c.restore();}
+function movingLeafLayer(c,d,t,p){
+ if(!p.windTilt)return leafLayer(c,d,t,p);
+ const pivot=-d.h*.78;
+ c.save();c.translate(0,pivot);c.rotate(p.windTilt);c.translate(0,-pivot);
+ leafLayer(c,d,t,p);c.restore();
+}
 function leafLayer(c,d,t,p){
  if(p.leafState){
   const k=d===data.bosong?'bosong':'jureong',f=d.fol,im=Leaf.texture(d.im,k,p.leafState,d.leaf);
@@ -85,8 +91,8 @@ function ellisiiActor(c,x,y,t,p){const d=data.bonbon,g=p.growth??.65,m=p.mode||'
  const fronds=()=>{
  const wilt=p.leafState&Leaf.DRY,dr=p.droop||0;if(layer('FrondLeft')&&(m==='groom'&&!still||dr>0||wilt)){for(const [i,n,pv] of [[0,'FrondLeft',[3.66,-20.7]],[1,'FrondRight',[5.49,-20.1]]]){
    // 0.6.34: grooming, 엘리시 nods its two fertile fronds (separate layers since 0.6.34) quickly, one after the other
-   const droop=wilt?.46:.26*dr,groom=m==='groom'&&!still?.22*Math.max(0,Math.sin(t*10+i*Math.PI)):0;const a=(i?1:-1)*(droop+groom);c.save();c.translate(pv[0],pv[1]);c.rotate(a);c.translate(-pv[0],-pv[1]);drawFrond(n);c.restore();}}
- else if(layer('Fronds')){const sway=still?0:Math.sin(t*d.tempo*1.5)*(m==='held'?.06:.025)+(walk?beat*.02:0);c.save();c.translate(ELLI.pivot.x,ELLI.pivot.y);c.rotate(sway);c.translate(-ELLI.pivot.x,-ELLI.pivot.y);drawFrond('Fronds');c.restore();}
+   const droop=wilt?.46:.26*dr,groom=m==='groom'&&!still?.22*Math.max(0,Math.sin(t*10+i*Math.PI)):0;const a=(i?1:-1)*(droop+groom)+(p.windTilt||0);c.save();c.translate(pv[0],pv[1]);c.rotate(a);c.translate(-pv[0],-pv[1]);drawFrond(n);c.restore();}}
+ else if(layer('Fronds')){const sway=still?0:Math.sin(t*d.tempo*1.5)*(m==='held'?.06:.025)+(walk?beat*.02:0);c.save();c.translate(ELLI.pivot.x,ELLI.pivot.y);c.rotate(sway+(p.windTilt||0));c.translate(-ELLI.pivot.x,-ELLI.pivot.y);drawFrond('Fronds');c.restore();}
  };
  if(!p.cover)fronds();
  const body=layer('Body');draw(body);
@@ -94,7 +100,7 @@ function ellisiiActor(c,x,y,t,p){const d=data.bonbon,g=p.growth??.65,m=p.mode||'
  if(body&&(m==='sleep'||m==='rest'||m==='moss'))for(const [ex,ey] of ELLI.eyes){c.save();c.beginPath();c.ellipse(ex,ey,ELLI.eyeR[0]+.25,ELLI.eyeR[1]+.25,0,0,7);c.clip();const q=ELLI.patch;c.drawImage(body,q[0],q[1],q[2],q[3],ex-1.8,ey-2.5,3.6,5);c.restore();c.strokeStyle='#f6ebd3';c.lineWidth=.42;c.lineCap='round';c.beginPath();c.moveTo(ex-.7,ey+.3);c.quadraticCurveTo(ex,ey+.9,ex+.7,ey+.3);c.stroke();}
  if(p.cover){p.cover();fronds();}
  // Nest leaf hinges at its top-right attachment: it bounces with each step, flutters when held and settles when resting.
- if(layer('Leaf')){const lift=still?(rest?-.01:0):walk?Math.abs(beat)*(run?.05:.035):m==='held'?Math.sin(t*6)*.06:rest?-.012+Math.sin(t*1.1)*.006:Math.sin(t*1.2)*.012;c.save();c.translate(ELLI.leafPivot.x,ELLI.leafPivot.y);c.rotate(lift);c.translate(-ELLI.leafPivot.x,-ELLI.leafPivot.y);draw(layer('Leaf'),true);c.restore();}
+ if(layer('Leaf')){const lift=still?(rest?-.01:0):walk?Math.abs(beat)*(run?.05:.035):m==='held'?Math.sin(t*6)*.06:rest?-.012+Math.sin(t*1.1)*.006:Math.sin(t*1.2)*.012;c.save();c.translate(ELLI.leafPivot.x,ELLI.leafPivot.y);c.rotate(lift+(p.windTilt||0)*.27);c.translate(-ELLI.leafPivot.x,-ELLI.leafPivot.y);draw(layer('Leaf'),true);c.restore();}
  c.restore();const toWorld=h=>({x:x+h.x*g,y:y+(h.y+bodyY-(p.lift||0))*g}),tip=toWorld({x:r[0]+3,y:-8});return{hands:[],tip,face:{x,y:y-16*g*.55},width:20.5*g,height:33*g};}
 // 베이치·코로나 faces (user: "둘다 얼굴 귀엽게"): the same cute face as 리들리 (rig.js) — short upright cream eyes and a tiny
 // mouth, with 리들리's expressions (happy arcs, sad slants, surprised 'o', sleepy lids) — sized to each friend's face.
@@ -173,14 +179,14 @@ if(k==='bosong'){
  c.save();c.beginPath();c.ellipse(0,-d.h/2-1.5,d.w/2,d.h/2,0,0,Math.PI*2);c.clip();img(c,d,d.body,-d.w/2,-d.h-1.5,d.w,d.h);c.restore();
  faceExpr(c,d,k,p,m,t);
  p.cover?.();
- leafLayer(c,d,t,p);
-}else{p.cover?.();leafLayer(c,d,t,p);if(armCanvas)c.drawImage(armCanvas,-32,-32,64,64);}
+ movingLeafLayer(c,d,t,p);
+}else{p.cover?.();movingLeafLayer(c,d,t,p);if(armCanvas)c.drawImage(armCanvas,-32,-32,64,64);}
 // Armless species use the physical leaf-tip contact point, never virtual hands.
 const f=d.fol,tip=k==='jureong'?{x:f[0]+2,y:f[1]+f[3]-3}:{x:f[0]+5,y:f[1]+f[3]-2};
 const la=(p.leafAngle||0)+Math.sin(t*d.tempo*1.5)*.012, pivot=-d.h*.78, tx=tip.x,ty=tip.y-pivot;tip.x=tx*Math.cos(la)-ty*Math.sin(la);tip.y=pivot+tx*Math.sin(la)+ty*Math.cos(la);
 c.restore();const toWorld=h=>({x:x+h.x*g,y:y+(h.y+bob+rest*.7-(p.lift||0))*g});return{hands:hands.map(toWorld),tip:toWorld(tip),face:{x,y:y-d.h*g*.55},width:d.w*g,height:d.h*g};}
 
 const files={ellisiiBody:'assets/forest/species/ellisii-body.png',ellisiiFronds:'assets/forest/species/ellisii-fronds.png',ellisiiFrondLeft:'assets/forest/species/ellisii-frond-left.png',ellisiiFrondRight:'assets/forest/species/ellisii-frond-right.png',ellisiiLeaf:'assets/forest/species/ellisii-leaf.png',ellisiiFootLeft:'assets/forest/species/ellisii-foot-left.png',ellisiiFootRight:'assets/forest/species/ellisii-foot-right.png'};for(const k of ['bonbon','bosong','jureong','duri'])files['species_'+k]='assets/forest/species/'+k+'.png';
-function draw(c,assets,opt){const k=opt.species;if(!['bonbon','bosong','jureong','duri'].includes(k))return false;for(const name of Object.keys(data)){data[name].im=assets['species_'+name];data[name].snow=opt.snow||0;}A={snow:opt.snow||0,ellisiiBody:assets.ellisiiBody,ellisiiFronds:Leaf.texture(assets.ellisiiFronds,'ellisiiFronds',opt.leafState&~Leaf.DRY),ellisiiFrondLeft:Leaf.texture(assets.ellisiiFrondLeft,'ellisiiFrondLeft',opt.leafState&~Leaf.DRY),ellisiiFrondRight:Leaf.texture(assets.ellisiiFrondRight,'ellisiiFrondRight',opt.leafState&~Leaf.DRY),ellisiiLeaf:Leaf.texture(assets.ellisiiLeaf,'ellisiiLeaf',opt.leafState&~Leaf.DRY),ellisiiFootLeft:assets.ellisiiFootLeft,ellisiiFootRight:assets.ellisiiFootRight,body:assets.rigBody,palm:assets.rigPalm,'leg-left':assets.rigLegLeft,'leg-right':assets.rigLegRight,duri:assets.species_duri,duriBounds:[223,121,869,663]};if(k==='duri')initMesh();c.save();c.translate(627,1065.9);c.scale(1254/48,1254/48);actor(c,k,0,0,opt.reduced?1:opt.phase,{mode:opt.kind,growth:1,expr:opt.expression,noShadow:true,reduced:opt.reduced,litterUp:opt.litterUp||0,sit:opt.sit||0,droop:opt.droop||0,cover:opt.cover,crownSprout:opt.crownSprout,leafState:opt.leafState,...(k==='bonbon'&&opt.sit!=null?{rest:opt.sit}:{})});c.restore();return true;}
+function draw(c,assets,opt){const k=opt.species;if(!['bonbon','bosong','jureong','duri'].includes(k))return false;for(const name of Object.keys(data)){data[name].im=assets['species_'+name];data[name].snow=opt.snow||0;}A={snow:opt.snow||0,ellisiiBody:assets.ellisiiBody,ellisiiFronds:Leaf.texture(assets.ellisiiFronds,'ellisiiFronds',opt.leafState&~Leaf.DRY),ellisiiFrondLeft:Leaf.texture(assets.ellisiiFrondLeft,'ellisiiFrondLeft',opt.leafState&~Leaf.DRY),ellisiiFrondRight:Leaf.texture(assets.ellisiiFrondRight,'ellisiiFrondRight',opt.leafState&~Leaf.DRY),ellisiiLeaf:Leaf.texture(assets.ellisiiLeaf,'ellisiiLeaf',opt.leafState&~Leaf.DRY),ellisiiFootLeft:assets.ellisiiFootLeft,ellisiiFootRight:assets.ellisiiFootRight,body:assets.rigBody,palm:assets.rigPalm,'leg-left':assets.rigLegLeft,'leg-right':assets.rigLegRight,duri:assets.species_duri,duriBounds:[223,121,869,663]};if(k==='duri')initMesh();c.save();c.translate(627,1065.9);c.scale(1254/48,1254/48);actor(c,k,0,0,opt.reduced?1:opt.phase,{mode:opt.kind,growth:1,expr:opt.expression,noShadow:true,reduced:opt.reduced,litterUp:opt.litterUp||0,sit:opt.sit||0,droop:opt.droop||0,cover:opt.cover,crownSprout:opt.crownSprout,leafState:opt.leafState,windTilt:opt.leafTilt||0,...(k==='bonbon'&&opt.sit!=null?{rest:opt.sit}:{})});c.restore();return true;}
 return {files,draw};
 });

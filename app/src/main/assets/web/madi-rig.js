@@ -90,21 +90,22 @@
       pose.bodyX = -1.5 * pose.reach;
       pose.bodyY = 1.45 * pose.reach + .65 * beat(time, 1.28, 1.8, 3.05, 3.57);
       pose.tilt = -.045 * pose.reach;
-      pose.stoneTravel = rise(time, .77, 1.43);
+      pose.stoneTravel = rise(time, .76, 1.44);
       pose.stoneAlpha = beat(time, .32, .56, 3.39, 3.76);
-      pose.glow = beat(time, 1.41, 1.69, 3.02, 3.68);
+      pose.glow = beat(time, 1.44, 1.75, 3.02, 3.68);
       pose.friendWarm = beat(time, 1.44, 1.92, 3.02, 3.68);
     }
     if (clip === 'wind') {
-      const load = beat(time, .18, .64, .75, 1.01);
-      const lift = beat(time, .58, .93, .98, 1.25);
-      const flap = beat(time, .97, 1.26, 1.39, 1.72);
-      pose.leaf = lift - .43 * flap;
+      const first = beat(time, .075, .20, .215, .36);
+      const second = beat(time, .40, .54, .57, .74);
+      const lift = beat(time, .77, .90, .94, 1.08);
+      const final = beat(time, .96, 1.10, 1.17, 1.34);
+      pose.leaf = -.68 * first - .84 * second + 1.2 * lift - .66 * final;
       pose.breeze = beat(time, .98, 1.24, 1.43, 2.08);
-      pose.reveal = .72 * beat(time, .48, 1.15, 1.75, 2.50);
+      pose.reveal = .46 * beat(time, .75, 1.07, 1.56, 2.25);
       pose.friendWind = beat(time, 1.14, 1.44, 1.62, 2.26);
-      pose.bodyY = 1.3 * load - .5 * pose.leaf;
-      pose.tilt = .025 * load - .04 * pose.breeze;
+      pose.bodyY = .27 * first + .38 * second - .51 * lift + .52 * final;
+      pose.tilt = -.027 * final;
     }
     return pose;
   }

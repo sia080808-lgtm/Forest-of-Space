@@ -525,15 +525,17 @@ class ForestScene {
     else if(sp==='bosong'){c.translate(size*.1*e,0);c.rotate(-.12*e);}
     else if(sp==='jureong'){c.translate(size*.1*e,0);c.scale(1+.08*e,1-.18*e);}
     else if(sp!=='madi')c.rotate(Math.sin(u*Math.PI*2)*.16);}}
-  let careBreeze=0;
-  if(p.madiCare&&!held&&!reduced&&!swimming){
+  let careBreeze=0,stoneBask=false;
+  if(p.madiCare&&!held&&!swimming&&!ride&&!mend&&!recipient){
    const age=s.worldTick-p.madiCare.repeatUntil+ForestSkills.SK.climate.repeat+
     Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
-   if(age>=0&&age<1.6){
-    const respond=Math.sin(Math.PI*age/1.6);
-    if(p.madiCare.mode==='wind'){careBreeze=.16*respond;c.rotate(.055*respond);}
-    else c.scale(1,1-.045*respond);
+   if(p.madiCare.mode==='wind'&&age>=0&&age<.82&&!reduced){
+    const actor=s.individuals.find(q=>q.id===p.madiCare.by);
+    if(actor)careBreeze=MadiEffects.receiveWind(p.species,age,(p.x<actor.x?-1:1)*mirror);
    }
+   // Reuse sun-rock basking only while the recipient is already standing or resting.
+   stoneBask=p.madiCare.mode==='warmth'&&age>=0&&age<2.0&&
+    ['idle','photo','rest','bask'].includes(kind)&&!p.objectTask&&!p.stroll?.shelf&&!p.stroll?.perch&&!RX;
   }
   // The body-cover pass sits behind the front foliage for every species.
   const hasSpore=Forest.Recruitment.hasSporeSac(p);
@@ -570,6 +572,10 @@ class ForestScene {
       RX?RX.u*(MadiMotion.catalog[rigOpt.madiClip]?.[0]??1):age;
    }
    if(careBreeze)rigOpt.leafTilt=(rigOpt.leafTilt||0)+careBreeze;
+   if(stoneBask){
+    rigOpt.kind='bask';rigOpt.expression='sleepy';rigOpt.photo=false;rigOpt.baskGlow=false;
+    if(p.species==='madi')rigOpt.madiClip='bask';
+   }
    const dim=this.dimNext;this.dimNext=false;
    if(recipient)c.onLeafTear=points=>{recipient.tear??=ForestMendingArt.project(c,recipient.scale,points);};
    const beforeFronds=mend?(ctx,young)=>ForestMendingArt.behind(ctx,mend,young):undefined;
@@ -585,20 +591,18 @@ class ForestScene {
  madiHelp(p,pos,fraction){
   const s=this.state(),t=p.skill,target=s.individuals.find(q=>q.id===t.target&&q.active);
   const art=MadiRig.artFor(this.assets);
-  if(!target||!art?.stone)return;
-  const reduced=s.settings.reducedMotion,phase=MadiRig.castPhase(s.worldTick-t.at+fraction);
-  const pose=MadiRig.poseAt(t.mode,phase,reduced);
+  if(!target)return;
+  const reduced=s.settings.reducedMotion,age=s.worldTick-t.at+fraction;
+  const phase=MadiRig.castPhase(age),pose=MadiRig.poseAt(t.mode,phase,reduced);
   const x=pos.x*this.w,y=pos.y*this.h,scale=Forest.Shelter.growth(p);
-  const dir=target.x<pos.x?-1:1,targetX=target.x*this.w,ctx=this.ctx;
-  if(t.mode==='warmth'){
-   const options={x,y,scale,flip:dir<0,contact:targetX-dir*10*scale,contactY:target.y*this.h};
+  const targetX=(t.impactX??target.x)*this.w,targetY=(t.impactY??target.y)*this.h;
+  const dir=targetX<x?-1:1,ctx=this.ctx;
+  if(t.mode==='warmth'&&art?.stone){
+   const options={x,y:y+2*scale,scale,flip:dir<0,contact:targetX-dir*10*scale,contactY:targetY+1};
    const rock=MadiRig.stonePosition(pose,options);
    MadiEffects.heat(ctx,{...rock,scale,intensity:pose.glow,time:reduced?2:pose.t});
    MadiRig.drawStone(ctx,art,pose,options);
-  }else{
-   const startX=x+dir*40*scale;
-   MadiEffects.gust(ctx,{startX,targetX:targetX+dir*7*scale,y,targetY:target.y*this.h,scale,intensity:pose.breeze,time:reduced?1.35:pose.t});
-  }
+  }else if(t.mode==='wind')MadiEffects.gust(ctx,this.assets,{x,y,targetX,targetY,scale,time:age,reduced});
  }
  interaction(p,pos,kind,t){const c=this.ctx,z=this.state().patches.find(z=>z.id===p.target),x=pos.x*this.w,y=pos.y*this.h;
  if(Forest.Objects.kindOf(z?.id)==='moss'&&['moss','rest'].includes(kind)){const width=48*Forest.Shelter.growth(p)*(p.species==='neolbi'?1.5:p.species==='superbum'?1.7:1),size=.3*this.w*Forest.Objects.scale(this.state(),'moss');c.save();c.beginPath();c.moveTo(x-width*.55,y+9);c.lineTo(x-width*.55,y-2);for(let i=0;i<8;i++){const xx=x-width*.55+i*width*.14;c.quadraticCurveTo(xx+width*.04,y-8-(i%3)*1.2,xx+width*.14,y-4);}c.lineTo(x+width*.57,y+9);c.closePath();c.clip();c.drawImage(this.sa('terrain'),512,0,512,512,z.x*this.w-size/2,z.y*this.h-size*.75,size,size);c.restore();}
@@ -1128,7 +1132,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    if(p.skill?.k==='climate'&&p.skill.phase==='do'){
     const r=s.individuals.find(q=>q.id===p.skill.target);
-    if(r)this.facing[p.id]=r.x<pos.x?-1:1;
+    if(r)this.facing[p.id]=(p.skill.impactX??r.x)<pos.x?-1:1;
    }
    if(p.skill?.k==='brush'&&p.skill.phase==='do'){const r=s.individuals.find(q=>q.id===p.skill.target);if(r)this.facing[p.id]=r.x<p.x?-1:1;}   /* 1.2.7: 리들리 faces the friend whose leaves it taps */
    // 0.6.35: a friend tucked into the crevice is not drawn where the small front stone stands or below it (its feet and

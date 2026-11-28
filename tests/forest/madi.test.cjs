@@ -11,6 +11,7 @@ const Admin=require(web+'/admin');
 const Motion=require(web+'/madi-motion');
 const Rig=require(web+'/rig');
 const Madi=require(web+'/madi-rig');
+const MadiEffects=require(web+'/madi-effects');
 
 function garden(T=22){
  const s=F.create(0,2),r=s.individuals[0];
@@ -120,6 +121,47 @@ test('moving recipients reuse the same destination and plan until the refresh in
   assert.deepEqual([t.x,t.y,t.routedAt],[x,y,at]);
   if(m.walkPlan)assert.equal(m.walkPlan.at,plan);
  }
+});
+
+test('Madi makes room for wide leaves, then leaves the warm stone where it landed',()=>{
+ const {s,m,r}=garden(22);
+ Object.assign(r,{species:'superbum',xp:150,visualStage:3,x:.49,y:.73});
+ skillTick(s);
+ assert.equal(m.skill?.phase,'go');
+ assert(m.skill.x<m.x,'backs away from a nearby friend');
+ for(let i=0;i<18&&!r.madiCare;i++)skillTick(s);
+ assert.equal(r.madiCare?.mode,'warmth');
+ assert(Math.abs(m.x-r.x)>=.22);
+ const landing=[r.x,r.y];
+ r.x+=.021;
+ skillTick(s);
+ assert.deepEqual([m.skill.impactX,m.skill.impactY],landing);
+ F.valid(s);
+ const restored=F.migrate(JSON.parse(JSON.stringify(s)));
+ assert.deepEqual([restored.individuals[1].skill.impactX,restored.individuals[1].skill.impactY],landing);
+});
+
+test('wind casts with three leaf beats and uses at most three existing leaf sprites',()=>{
+ const leaf=t=>Madi.poseAt('wind',t).leaf;
+ assert(leaf(.20)<-.6&&leaf(.55)<-.8&&leaf(.91)>1);
+ assert.equal(leaf(.38),0);
+ assert.equal(leaf(.75),0);
+ assert.equal(leaf(1.50),0);
+ const assets=Object.fromEntries(['ginkgo-1','maple-2','ginkgo-2'].map(k=>['prop_'+k,{width:8,height:5,k}]));
+ const draws=[],ctx=new Proxy({}, {get:(obj,k)=>k==='drawImage'?image=>draws.push(image.k):()=>{}});
+ const anchors={x:65,y:100,targetX:140,targetY:105};
+ MadiEffects.gust(ctx,assets,{...anchors,time:1.65});
+ assert.deepEqual(draws,['ginkgo-1','maple-2','ginkgo-2']);
+ MadiEffects.gust(ctx,assets,{...anchors,time:3.6});
+ MadiEffects.gust(ctx,assets,{...anchors,time:1.65,reduced:true});
+ assert.equal(draws.length,3);
+ for(const species of ['ridley','bonbon','neolbi','bosong','jureong','superbum','maria','dico','madi']){
+  const a=MadiEffects.receiveWind(species,.19,1);
+  assert(a>0);
+  assert.equal(-a,MadiEffects.receiveWind(species,.19,-1));
+  assert.equal(MadiEffects.receiveWind(species,.82,1),0);
+ }
+ assert(MadiEffects.receiveWind('dico',.19,1)>MadiEffects.receiveWind('superbum',.19,1));
 });
 
 test('administrator dance, swimming, temperature and real south shelf contexts render for Madi',()=>{

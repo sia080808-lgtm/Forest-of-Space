@@ -51,7 +51,7 @@ function mariaWithoutFace(image){
  c.putImageData(data,0,0);
  mariaSkin.set(image,canvas);return canvas;
 }
-function drawMaria(c,image,{kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState}){
+function drawMaria(c,image,{kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt}){
  // Coordinates are in the same 1254-unit rig as the other friends; the visible
  // body is 594 units across, and the extra width belongs to the dangling leaves.
  const stride=pose(kind,phase,reduced).left;
@@ -66,7 +66,14 @@ function drawMaria(c,image,{kind,phase,reduced,expression,cover,sit,droop,snow,w
  for(const [i,x,w] of [[-1,235,73],[1,380,73]])paint(x,547,w,38,x+stride*i*8,547-Math.max(0,stride*i)*24);
  c.translate(0,sit*20+droop*15-Math.abs(stride)*10);
  c.rotate((expression==='focused'?.052:0)+shift*.0015);
- paintLeaf(0,0,656,554);Leaf.markTear(c,leaf,0,0,image.width,image.height);
+ if(leafTilt){
+  // Keep the textured face in place. The upper layer bends around this seam.
+  const join=326,bend=leafTilt*.48;
+  c.save();c.transform(1,0,-bend,1,bend*join,0);
+  paintLeaf(0,0,656,join);c.restore();
+  paintLeaf(0,join,656,554-join);
+ }else paintLeaf(0,0,656,554);
+ Leaf.markTear(c,leaf,0,0,image.width,image.height);
  if(cover){
   cover();paintLeaf(302,354,145,55);
  }
@@ -161,7 +168,7 @@ function dicoFace(c,spec,closed){
  c.restore();
 }
 function drawDico(c,image,opt){
- const {kind,phase,reduced,expression,cover,sit,leafState,young}=opt,spec=young?DICO.young:DICO.adult;
+ const {kind,phase,reduced,expression,cover,sit,leafState,young,leafTilt}=opt,spec=young?DICO.young:DICO.adult;
  const {body,fronds,feet}=splitDico(image,spec),w=image.width,h=image.height,cx=w*.5;
  const stride=pose(kind,phase,reduced).left,sway=reduced?0:Math.sin(phase*1.6)*.018;
  const resting=kind==='rest'||kind==='sleep'||kind==='repose'||kind==='moss';
@@ -178,7 +185,9 @@ function drawDico(c,image,opt){
  c.drawImage(body,0,spec.leafHeight);
  cover?.();
  opt.beforeFronds?.(c,young);
+ if(leafTilt){c.save();c.translate(cx,spec.leafHeight);c.rotate(leafTilt);c.translate(-cx,-spec.leafHeight);}
  Leaf.draw(c,fronds,spec.key,leafState,0,0);
+ if(leafTilt)c.restore();
  dicoFace(c,spec,closed);
  c.restore();
 }
@@ -187,11 +196,11 @@ function drawCore(c,assets,{kind='idle',phase=0,reduced=false,wiggle=0,bodyAlpha
  const cover=bodyCover&&(()=>{
   c.save();c.setTransform(origin);bodyCover(c);c.restore();
  });
- if(species==='maria'&&assets.maria)return drawMaria(c,assets.maria,{kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState});
- if(species==='dico'&&assets.dico)return drawDico(c,young&&assets.dicoYoung||assets.dico,{kind,phase,reduced,expression,cover,sit,leafState,beforeFronds,young:young&&!!assets.dicoYoung});
- if(species==='superbum')return Superbum.draw(c,assets,{kind,phase,reduced,expression,seed,snow,restBlend,water,side,huddle,sit,droop,cover,crownSprout,leafState});
- if(species==='neolbi')return Neolbi.draw(c,assets,{kind,phase,reduced,wiggle,expression,canopy,wind,rain,deferFront,onHood,personality,clip,hasProp,snow,sit,droop,cover,leafState});
- if(Species.draw(c,assets,{kind,phase,reduced,wiggle,expression,species,snow,litterUp,sit,droop,cover,crownSprout,leafState}))return;
+ if(species==='maria'&&assets.maria)return drawMaria(c,assets.maria,{kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt});
+ if(species==='dico'&&assets.dico)return drawDico(c,young&&assets.dicoYoung||assets.dico,{kind,phase,reduced,expression,cover,sit,leafState,leafTilt,beforeFronds,young:young&&!!assets.dicoYoung});
+ if(species==='superbum')return Superbum.draw(c,assets,{kind,phase,reduced,expression,seed,snow,restBlend,water,side,huddle,sit,droop,cover,crownSprout,leafState,leafTilt});
+ if(species==='neolbi')return Neolbi.draw(c,assets,{kind,phase,reduced,wiggle,expression,canopy,wind,rain,deferFront,onHood,personality,clip,hasProp,snow,sit,droop,cover,leafState,leafTilt});
+ if(Species.draw(c,assets,{kind,phase,reduced,wiggle,expression,species,snow,litterUp,sit,droop,cover,crownSprout,leafState,leafTilt}))return;
  const p=pose(kind,phase,reduced,wiggle);c.save();c.translate(0,p.bob);
  for(const [i,x]of [515,795].entries()){c.save();c.translate(x,930);c.rotate(i?p.right:p.left);c.drawImage(assets[definition.legs[i]],-49,-45,98,202.385);c.restore();}
  // 0.8.7 sit (stroll rest): the legs stay on the ground, everything above settles over them like 엘리시
@@ -318,10 +327,10 @@ function drawMadi(c,assets,opt){
   opt.bodyCover(ctx);ctx.restore();
  });
  MadiMotion.draw(c,art,kind,elapsed,{reduced:opt.reduced,expression:opt.expression,
-  progress:opt.sit,leafState:opt.leafState,bodyCover});
+  progress:opt.sit,leafState:opt.leafState,leafTilt:opt.leafTilt,bodyCover});
  c.restore();
  if(kind==='photo')motes(c,elapsed,1000,opt.reduced,opt.photo?1.8:1);
- if(kind==='bask')warmth(c,elapsed,1000,opt.reduced,true);
+ if(kind==='bask'&&opt.baskGlow!==false)warmth(c,elapsed,1000,opt.reduced,true);
  return true;
 }
 function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridley',t=opt.phase||0,h=H[sp]||1000;
@@ -335,8 +344,8 @@ function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridl
  if(kind==='rake'){const u=opt.reduced?0:Math.sin(t*4.2);c.save();c.translate(FEET[0],FEET[1]);c.rotate(.09*u);c.translate(-FEET[0]+u*24,-FEET[1]);drawCore(c,assets,{...opt,kind:'idle',expression:opt.expression||'focused'});c.restore();return;}
  if(kind==='photo'){const b=photoBody(t,opt.reduced);c.save();c.translate(FEET[0],FEET[1]);c.rotate(b.rot);c.scale(1/Math.sqrt(b.sy),b.sy);c.translate(-FEET[0],-FEET[1]);
   drawCore(c,assets,{...opt,kind:'idle',expression:opt.expression||'happy'});c.restore();motes(c,t,h,opt.reduced,opt.photo?1.8:1);return;}
- if(kind==='bask'){const b=baskBody(t,opt.reduced);warmth(c,t,h,opt.reduced,false);c.save();c.translate(FEET[0],FEET[1]);c.scale(b.sx,b.sy);c.translate(-FEET[0],-FEET[1]);
-  drawCore(c,assets,{...opt,kind:'idle',sit:.5,expression:opt.expression||'sleepy'});c.restore();warmth(c,t,h,opt.reduced,true);if(opt.photo)motes(c,t,h,opt.reduced,1.8);return;}
+ if(kind==='bask'){const b=baskBody(t,opt.reduced);if(opt.baskGlow!==false)warmth(c,t,h,opt.reduced,false);c.save();c.translate(FEET[0],FEET[1]);c.scale(b.sx,b.sy);c.translate(-FEET[0],-FEET[1]);
+  drawCore(c,assets,{...opt,kind:'idle',sit:.5,expression:opt.expression||'sleepy'});c.restore();if(opt.baskGlow!==false)warmth(c,t,h,opt.reduced,true);if(opt.photo)motes(c,t,h,opt.reduced,1.8);return;}
  if(kind==='groom'&&!OWN_GROOM.includes(sp)&&!opt.reduced){const m=shake(t);c.save();c.translate(FEET[0]+m.dx,FEET[1]);c.rotate(m.rot);c.scale(1/Math.sqrt(m.sq),m.sq);c.translate(-FEET[0],-FEET[1]);
   drawCore(c,assets,{...opt,kind:'idle'});c.restore();specks(c,t,h);return;}
  // 0.6.34: a friend whose leaves carry spider mites (the leaf-damaging pest) shivers now and then, every species alike:

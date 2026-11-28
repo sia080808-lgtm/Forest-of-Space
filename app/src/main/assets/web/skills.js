@@ -12,7 +12,7 @@
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',vitals:'ForestVitals',litter:'ForestLitter',objects:'ForestObjects',creatures:'ForestCreatures',shelter:'ForestShelter',world:'ForestWorld',environment:'ForestEnvironment','leaf-state':'ForestLeafState'}[n]];
 const SK=Object.freeze({
  dig:Object.freeze({species:'bosong',rest:600,reach:.6,soil:.8,minS:1.5,amount:8,take:.7,life:600,evap:.1/60,max:2,go:40,sniff:6,cost:1,springLow:.5}),
- climate:Object.freeze({species:'madi',reach:.38,contact:.12,go:30,time:4,resolve:2,rest:10,repeat:90,retry:10,cost:1,replan:6}),
+ climate:Object.freeze({species:'madi',reach:.38,contact:.278,go:30,time:4,resolve:2,rest:10,repeat:90,retry:10,cost:1,replan:6}),
  guide:Object.freeze({rest:30,go:60,hold:120}),
  rake:Object.freeze({species:'jureong',energy:50,reach:.6,min:2,per:2,cost:.5,rest:30,go:40}),
  brush:Object.freeze({species:'ridley',reach:.4,min:15,amount:15,time:3,go:30,cost:1,rest:10,repeat:30}),
@@ -298,9 +298,29 @@ function madiTarget(s,p,q,ctx){
   return true;
  return !q.shelter?.facilityId&&!q.shelterRequest&&(!q.objectTask||q.objectTask.free);
 }
+function madiGap(p,r){
+ const Sh=dep('shelter');
+ const width=r.species==='superbum'?38:r.species==='neolbi'||r.species==='jureong'?29:19;
+ return (39*Sh.growth(p)+width*Sh.growth(r)+5)/360;
+}
+function madiInRange(p,r,S){
+ return Boolean(r)&&Math.abs(r.x-p.x)>=madiGap(p,r)&&S.distance(p,r)<=SK.climate.contact;
+}
 function madiDestination(s,p,r,t){
- const a=side(s,p,r);
- t.x=a.x;t.y=a.y;t.targetX=r.x;t.targetY=r.y;t.routedAt=s.worldTick;t.stall=0;
+ const S=dep('spatial'),gap=madiGap(p,r)+.024,sign=p.x<=r.x?-1:1;
+ const obstacles=S.obstacles(s);
+ if(madiInRange(p,r,S)&&S.segment(s,p,r,p.id,obstacles)){
+  Object.assign(t,{x:p.x,y:p.y,targetX:r.x,targetY:r.y,routedAt:s.worldTick,stall:0,spaced:true});
+  return true;
+ }
+ for(const dx of [sign,-sign])for(const dy of [0,.035,-.035]){
+  const a={x:r.x+dx*gap,y:r.y+dy};
+  if(!S.walkable(s,a,p.id,undefined,obstacles)||!S.segment(s,a,r,p.id,obstacles))continue;
+  if(s.individuals.some(q=>q!==p&&q!==r&&q.active&&!q.mounted&&S.distance(a,q)<.065))continue;
+  Object.assign(t,a,{targetX:r.x,targetY:r.y,routedAt:s.worldTick,stall:0,spaced:true});
+  return true;
+ }
+ return false;
 }
 function startMadi(s,p,ctx,postpone=false){
  const V=dep('vitals');
@@ -317,6 +337,8 @@ function startMadi(s,p,ctx,postpone=false){
  }
  candidates.sort((a,b)=>Math.abs(b.need)-Math.abs(a.need)||a.distance-b.distance||a.r.id.localeCompare(b.r.id));
  const cand=candidates[0];if(!cand)return false;
+ const task={k:'climate',target:cand.r.id,mode:cand.need<0?'warmth':'wind',phase:'go',start:s.worldTick};
+ if(!madiDestination(s,p,cand.r,task)){rest(s,p,'climate',SK.climate.retry);return false;}
  if(p.objectTask?.free)dep('objects').release(s,p,'interrupt');
  if(postpone){
   dep('shelter').release(p,s.worldTick);delete p.shelterRequest;
@@ -324,8 +346,7 @@ function startMadi(s,p,ctx,postpone=false){
  }
  if(p.stroll?.perch)dep('objects').release(s,p,'interrupt');
  delete p.stroll;delete p.walkPlan;
- p.skill={k:'climate',target:cand.r.id,mode:cand.need<0?'warmth':'wind',phase:'go',start:s.worldTick};
- madiDestination(s,p,cand.r,p.skill);
+ p.skill=task;
  return true;
 }
 function runMadi(s,p,t,walk,ctx){
@@ -335,7 +356,8 @@ function runMadi(s,p,t,walk,ctx){
   if(s.worldTick-t.at>=C.time||!r?.active){stop(s,p,true);return null;}
   return {kind:t.mode,distance:0};
  }
- const near=r&&S.distance(p,r)<=C.contact;
+ // A cast already in progress on an older save can finish at its original distance.
+ const near=t.phase==='do'&&!t.spaced?r&&S.distance(p,r)<=.12:madiInRange(p,r,S);
  if(!madiTarget(s,p,r,ctx)||Math.sign(madiNeed(s,r))!==(t.mode==='warmth'?-1:1)){
   stop(s,p);return null;
  }
@@ -345,7 +367,10 @@ function runMadi(s,p,t,walk,ctx){
    return {kind:t.mode,distance:0};
   }
   if(s.worldTick-t.start>=C.go||t.stall>=4){stop(s,p);return null;}
-  if(s.worldTick-t.routedAt>=C.replan&&S.distance(r,{x:t.targetX,y:t.targetY})>=.055)madiDestination(s,p,r,t);
+  const moved=S.distance(r,{x:t.targetX,y:t.targetY})>=.055;
+  if((!t.spaced||s.worldTick-t.routedAt>=C.replan&&moved)&&!madiDestination(s,p,r,t)){
+   stop(s,p);return null;
+  }
   const m=walk(t);
   if(m.arrived)t.stall++;
   return m;
@@ -356,6 +381,7 @@ function runMadi(s,p,t,walk,ctx){
   r.madiCare={mode:t.mode,amount:lv(p,'climate','amount'),until:s.worldTick+term,
    repeatUntil:s.worldTick+C.repeat,by:p.id};
   V.energyPts(r,lv(p,'climate','energy'));V.energyPts(p,-C.cost);
+  t.impactX=r.x;t.impactY=r.y;
   rest(s,p,'climate',C.rest);t.applied=true;bump(s,p,ctx);
   ctx.event?.(s,'skill',p.name+' · '+r.name+'에게 '+(t.mode==='warmth'?'따뜻한 온기를 나눠 줬어요.':'산들바람을 보내 줬어요.'),{individual:p.id});
  }
@@ -503,6 +529,8 @@ function validate(s){const st=s.skills;if(st!==undefined){if(!st||typeof st!=='o
   if(t?.k==='climate'&&!(p.species==='madi'&&typeof t.target==='string'&&
    ['warmth','wind'].includes(t.mode)&&[t.x,t.y,t.targetX,t.targetY,t.routedAt].every(Number.isFinite)&&
    (t.phase==='go'&&!t.applied||t.phase==='do'&&Number.isSafeInteger(t.at)&&t.at>=t.start&&t.at<=s.worldTick)&&
+   (t.spaced===undefined||t.spaced===true)&&
+   (t.impactX===undefined&&t.impactY===undefined||[t.impactX,t.impactY].every(Number.isFinite))&&
    (t.applied===undefined||t.applied===true)))throw Error('마디 스킬 동작 기록을 확인해 주세요.');
   if(p.madiCare!==undefined){
    const a=p.madiCare;
