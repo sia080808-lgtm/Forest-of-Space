@@ -31,7 +31,7 @@ function skillProgress(p){
 function skillHtml(p){
  const K=window.ForestSkills,i=K?.INFO[p.species];
  if(!i)return '';
- const v=K.levelLines(p),last=p.lastSkill;
+ const v=K.levelLines(p),last=p.skillDay?.last;
  return '<div class="panel traits" data-skill-detail><h3>고유 스킬 · '+escape(i.name)+'</h3><p class="sub">'+escape(i.line)+'</p>'
   +'<p class="sub">Lv'+v.level+' · '+escape(v.now)+'</p>'
   +(v.next?'<p class="sub">다음 Lv'+v.next.level+' · '+escape(v.next.line)+'</p>':'')
@@ -720,8 +720,9 @@ function refreshFriendDetail(page,p){
  if(!skill)return;
  updateText(skill.querySelector('[data-skill-progress]'),skillProgress(p));
  const result=skill.querySelector('[data-skill-latest]');
- updateText(result,p.lastSkill?'최근 · '+p.lastSkill:'');
- result.hidden=!p.lastSkill;
+ const last=p.skillDay?.last;
+ updateText(result,last?'최근 · '+last:'');
+ result.hidden=!last;
 }
 const CLOCK_PHASES={
  morning:['아침','이른 햇살','horizon'],noon:['낮','햇살이 드는 낮','sun'],
@@ -899,7 +900,7 @@ window.RidleyApp={nativePause:pause,nativeResume,back,notice,offerImport};
 function tick(now){requestAnimationFrame(tick);if(inspector){const label=$('admin-motion-status'),value=inspector.status();if(label&&label.textContent!==value)label.textContent=value;last=now;return;}if(!ready||!foreground||storageFailed||!$('welcome').hidden){last=now;return;}const elapsed=(now-last)/1000;last=now;if(tab==='visit')drawVisit(now/1000);if(elapsed>5){F.pause(state,state.savedAt);nativeResume();return;}if(adminAdvanceStep()){adminOverlay(now);return;}acc=Math.min(24,acc+elapsed*(adminOn?adminSpeed:1));
  // If a frame falls behind, spread the remaining simulation ticks across frames.
  const start=performance.now();let steps=0;while(acc>=1&&(!steps||performance.now()-start<8)){acc--;steps++;const next=copyForTick(state);if(adminOn&&adminLock){next.weather.remaining=Math.max(next.weather.remaining||0,30);next.weather.strongSeconds=0;}   /* 1.2.11: a locked strong wind keeps blowing (the natural 90 s fade to 45 is skipped) */
- const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;if(carry.held&&(next.weather.wind>=60||next.individuals.find(p=>p.id===carry.held)?.B<20)){carry.cancel();carry.suppressUntil=performance.now()+700;notice('안전을 위해 원래 자리에서 대피해요.');}lastSave++;const important=next.events.some(e=>['transfer','object-upgrade','spore'].includes(e.type)&&e.tick===next.worldTick)||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.lastSkill!==state.individuals[i].lastSkill||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;update();}adminFollowStep();adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible());}
+ const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;if(carry.held&&(next.weather.wind>=60||next.individuals.find(p=>p.id===carry.held)?.B<20)){carry.cancel();carry.suppressUntil=performance.now()+700;notice('안전을 위해 원래 자리에서 대피해요.');}lastSave++;const important=next.events.some(e=>['transfer','object-upgrade','spore'].includes(e.type)&&e.tick===next.worldTick)||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;update();}adminFollowStep();adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible());}
 /* 1.2.8 entry screen: the art layer starts once the game art is loaded; the season line shows today's forest; a tap skips the intro */
 function welcomeStart(){$('welcome-when').textContent=$('season').textContent+' · '+CLOCK_PHASES[F.Environment.timeKey(state)][1]+' · '+$('weather').textContent;globalThis.ForestWelcome?.start({assets:scene.assets,reduced:!!state?.settings?.reducedMotion});}
 function welcomeSkip(e){if(e.target.closest('#enter'))return;$('welcome').classList.remove('w-play');globalThis.ForestWelcome?.skip();}

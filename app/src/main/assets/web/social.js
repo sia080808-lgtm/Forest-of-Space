@@ -120,7 +120,7 @@ function restPoint(s,ns,r){const points=[];for(const h of ns){const g=Neolbi.geo
 function seat(s,r){const a=s.social.sessions.find(a=>(a.type==='CANOPY'&&a.ids[1]===r.id||a.type==='A12'&&a.ids[2]===r.id));return a?.seat||null;}
 function skillEffect(s,a,p,first,text,ctx){
  if(first&&a.countAtEffect)skills().recordUse(s,p,ctx,text);
- else p.lastSkill=text;
+ else skills().updateResult(s,p,text);
 }
 function canopyTick(s,a,ps,ctx){const[h,r]=ps;if(!ps.every(p=>W.leafFit(s,p))||s.weather.wind>=W.limit(h)||s.weather.wind>=W.limit(h)-10&&h.braceSeconds>=10){stop(s,a,'unsafe');return;}a.elapsed++;h.canopy=true;h.motion.kind=s.weather.kind==='rain'?'umbrella':'shade';r.motion.kind='idle';h.socialRole=r.socialRole='CANOPY';
  if(a.phase==='signal'){a.phase='approach';return;}

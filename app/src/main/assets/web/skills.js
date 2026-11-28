@@ -92,7 +92,7 @@ function recordUse(s,p,ctx,text){
  const d=Math.floor(s.worldTick/DAY);
  if(!p.skillDay||p.skillDay.d!==d)p.skillDay={d,n:0};
  p.skillDay.n++;
- if(text)p.lastSkill=text;
+ if(text)p.skillDay.last=text;
  if(!ctx||!FIRST[p.species])return;
  const seen=init(s).seen;
  if(seen[p.species]==null){seen[p.species]=s.worldTick;ctx.discovery?.(s,'skill-'+p.species,FIRST[p.species],ctx.visible!==false);}
@@ -100,6 +100,10 @@ function recordUse(s,p,ctx,text){
 function complete(s,p,ctx,text){
  recordUse(s,p,ctx,text);
  ctx?.event?.(s,'skill',p.name+' · '+text,{individual:p.id});
+}
+function updateResult(s,p,text){
+ p.skillDay??={d:Math.floor(s.worldTick/DAY),n:0};
+ p.skillDay.last=text;
 }
 function today(s,p){return p.skillDay&&p.skillDay.d===Math.floor(s.worldTick/DAY)?p.skillDay.n:0;}
 // ---- 베이치 물 찾기 ----
@@ -591,8 +595,9 @@ function validate(s){const st=s.skills;if(st!==undefined){if(!st||typeof st!=='o
   if(p.mendedAt!==undefined&&!(Number.isSafeInteger(p.mendedAt)&&p.mendedAt>=0&&p.mendedAt<=s.worldTick))throw Error('잎 수선 기록을 확인해 주세요.');
   if(p.brushedAt!==undefined&&!(Number.isSafeInteger(p.brushedAt)&&p.brushedAt>=0&&p.brushedAt<=s.worldTick))throw Error('잎 털기 기록을 확인해 주세요.');
   if(p.skillDay!==undefined&&!(Number.isInteger(p.skillDay?.d)&&Number.isInteger(p.skillDay?.n)&&p.skillDay.n>=0))throw Error('고유 스킬 기록을 확인해 주세요.');
-  if(p.lastSkill!==undefined&&!(typeof p.lastSkill==='string'&&p.lastSkill.length>0&&p.lastSkill.length<=120))throw Error('최근 고유 스킬 기록을 확인해 주세요.');
+  const last=p.skillDay?.last;
+  if(last!==undefined&&!(typeof last==='string'&&last.length>0&&last.length<=120))throw Error('최근 고유 스킬 기록을 확인해 주세요.');
   if(p.guideTo!==undefined&&!(p.guideTo&&['puddle','crevice','lake','spring'].includes(p.guideTo.kind)&&Number.isFinite(p.guideTo.until)&&Number.isFinite(p.guideTo.x)&&Number.isFinite(p.guideTo.y)))throw Error('물 안내 기록을 확인해 주세요.');
   if(p.skillHold!==undefined&&typeof p.skillHold!=='string')throw Error('고유 스킬 기록을 확인해 주세요.');}Warm.validate(s,LEVEL.climate);}
-return Object.freeze({SK,MEND,LEVEL,levelOf,tier,lv,umbrella,share,levelLines,INFO,init,puddles,water,prepare,act,stop,carried,status,validate,moistLeaf,assist,misters,recordUse,today,waterFor,well,keepSkill,force,soilSpots,pest,side,selfBrush,migrate});
+return Object.freeze({SK,MEND,LEVEL,levelOf,tier,lv,umbrella,share,levelLines,INFO,init,puddles,water,prepare,act,stop,carried,status,validate,moistLeaf,assist,misters,recordUse,updateResult,today,waterFor,well,keepSkill,force,soilSpots,pest,side,selfBrush,migrate});
 });

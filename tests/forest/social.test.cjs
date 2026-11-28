@@ -15,7 +15,7 @@ test('Superbum rests 10 s and can offer water to another friend while the first 
  a.deepEqual(pair?.ids,[donor.id,first.id]);
  S.cancel(s,donor.id);
  a.equal(Skills.today(s,donor),0);
- a.equal(donor.lastSkill,undefined);
+ a.equal(donor.skillDay?.last,undefined);
  const stopped=s.worldTick;
  a.equal(s.social.cooldowns[pair.key],stopped+30);
  a.equal(donor.socialUntil,stopped+10);a.equal(first.socialUntil,stopped+10);
@@ -35,7 +35,7 @@ test('a successful share counts once while its recent result follows the actual 
  for(let i=0;i<30&&session.phase!=='response';i++)micro(s);
  a.equal(session.phase,'response');
  a.equal(Skills.today(s,donor),1);
- a.match(donor.lastSkill,/물 10을 나눠 줬어요/);
+ a.match(donor.skillDay?.last,/물 10을 나눠 줬어요/);
  a.equal(recipient.B,30);
  F.valid(s);
 });
@@ -55,9 +55,9 @@ test('Elephan umbrella gives the same pair 30 s and both participants 10 s befor
  a.equal(h.socialUntil,stopped+10);a.equal(r.socialUntil,stopped+10);
  s.worldTick=stopped+29;S.prepare(s);a.equal(s.social.sessions.length,0);
  s.worldTick=stopped+30;S.prepare(s);a.equal(s.social.sessions[0]?.type,'CANOPY');
- for(let i=0;i<30&&!h.lastSkill;i++)micro(s);
+ for(let i=0;i<30&&!h.skillDay?.last;i++)micro(s);
  a.equal(Skills.today(s,h),1);
- a.match(h.lastSkill,/잎 아래 자리를 내어/);
+ a.match(h.skillDay?.last,/잎 아래 자리를 내어/);
  for(let i=0;i<3;i++)micro(s);
  a.equal(Skills.today(s,h),1);
 });

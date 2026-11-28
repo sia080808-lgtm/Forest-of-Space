@@ -48,9 +48,9 @@ test('Maria swims with every existing species and each finishes at its own water
   assert.equal(s.events.filter(e=>e.type==='swim').length,2);
   assert.equal(Skills.today(s,m),1);
   assert.equal(Skills.today(s,p),0);
-  assert.equal(m.lastSkill,'함께 수영 · '+p.name+' 수분 '+Math.round(before)+' → 65');
+  assert.equal(m.skillDay?.last,'함께 수영 · '+p.name+' 수분 '+Math.round(before)+' → 65');
   const saved=F.migrate(F.clone(s));
-  assert.equal(saved.individuals[1].lastSkill,m.lastSkill);
+  assert.equal(saved.individuals[1].skillDay?.last,m.skillDay?.last);
   F.valid(s);
   F.step(s);
   assert(!F.Swim.busy(s,p.id));
@@ -104,7 +104,7 @@ test('canceling at the bank before entry sets only the 30-second retry wait',()=
  assert.equal(p.swimAfter,s.worldTick+30);
  assert.equal(s.world.lake.swimPairs,undefined);
  assert.equal(Skills.today(s,m),0);
- assert.equal(m.lastSkill,undefined);
+ assert.equal(m.skillDay?.last,undefined);
  F.valid(s);
 });
 
@@ -116,7 +116,7 @@ test('a swim saved by the previous build completes its original 20-second swim',
  F.advance(restored,a.started+27-restored.worldTick);
  assert.equal(restored.individuals.find(q=>q.id===p.id).B,65);
  assert.equal(restored.individuals.find(q=>q.id===m.id).B,75);
- assert.equal(restored.individuals.find(q=>q.id===m.id).lastSkill,'함께 수영 · '+p.name+' 수분 65');
+ assert.equal(restored.individuals.find(q=>q.id===m.id).skillDay?.last,'함께 수영 · '+p.name+' 수분 65');
  F.step(restored);assert.equal(restored.world.lake.swim,undefined);
  F.valid(restored);
 });
