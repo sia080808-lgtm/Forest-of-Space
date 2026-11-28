@@ -40,21 +40,33 @@ function sunStep(s,light){
 // (unfrozen) lake's edge dries half as fast (engine body water use, like the leaf shade) and feels the sun one step softer
 // (light −15 for photosynthesis), so a hot dry summer is easier by the water. Pure read; nothing is saved.
 const COOL=Object.freeze({reach:1.2,light:15});
-function coolAt(s,p){const W=dep('world'),E=dep('environment');return !!(W&&isDay(s)&&E?.season?.(s)==='summer'&&W.lakeOpen(s)&&!W.frozen(s)&&p.x>1.15&&W.waterD(p.x,p.y)<COOL.reach);}
+function nearOpenLake(s,p){
+ if(p.x<=1.15)return false;
+ const W=dep('world');
+ return W.lakeOpen(s)&&!W.frozen(s)&&W.waterD(p.x,p.y)<COOL.reach;
+}
+function coolAt(s,p){return isDay(s)&&dep('environment').season(s)==='summer'&&nearOpenLake(s,p);}
 const SNOW_EAT=3/60;
 // 1.0.1 겨울의 따뜻한 자리 (user: "따듯하게 해주는 오브젝트"): on a cold day (temperature under 35 or snow) the cold costs
 // nothing on the sun rock while it still holds stored sun (and the stored sun gives 기운, see step), half beside a litter
 // pile or the litter spot rich in compost (rotting leaves are warm), and nothing in the shelter (engine; shelter rest is faster).
 const TEMPERATURE_BAND=Object.freeze({lo:35,hi:65});
+const HEAT_RELIEF=Object.freeze({lake:5,shadeScale:25,shadeMax:8,max:10});
 const isCold=s=>s.climate.T<TEMPERATURE_BAND.lo||s.weather.kind==='snow';
 function chill(s,p){if(restingAt(p,'rock')&&rockSun(s,p.objectTask?.object)>0)return 0;const warm=[...Obj().patchesOf(s,'litter'),...(s.objects?.litter?.piles||[])].some(z=>z&&z.U>=5&&Math.hypot(z.x-p.x,(z.y-p.y)*1.6)<.1);return warm?.5:1;}
-// Display index uses the same protection as the cold rule. The upper band is informational.
+// Apply local relief before skill targeting and display. Daytime shade softens heat
+// in proportion to the same cover used for light. Lake cooling also works at night.
 function temperatureValue(s,p,exposure){
  const {lo,hi}=TEMPERATURE_BAND,cold=isCold(s),ambient=clamp(s.climate.T);
  let value=cold?Math.min(ambient,lo-1):ambient;
  if(cold&&p?.active){
   exposure??=p.mounted||dep('shelter').inside(s,p)?0:chill(s,p);
   value=exposure===0?(lo+hi)/2:lo+(value-lo)*exposure;
+ }else if(p?.active&&value>hi){
+  const {lake,shadeScale,shadeMax,max}=HEAT_RELIEF;
+  const shore=nearOpenLake(s,p)?lake:0;
+  const shade=isDay(s)?Math.min(shadeMax,Math.round(dep('social').shadeFactor(s,p)*shadeScale)):0;
+  value=Math.max(hi,value-Math.min(max,shore+shade));
  }
  return value;
 }

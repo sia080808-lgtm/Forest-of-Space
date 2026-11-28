@@ -74,6 +74,61 @@ test('the normal engine automatically warms and cools without stopping the recip
  }
 });
 
+test('the active friend feels the shore and daytime tree shade, with a cap when they overlap',()=>{
+ const {s,r}=garden(80),W=F.World,E=F.Environment;
+ s.worldTick=E.SEASON_LEN+300;
+ W.openLake(s);
+ const open={x:r.x,y:r.y},shore=W.shorePoint(s,r);
+ assert(shore);
+ const tree={id:'zelkova-1',x:.38,y:.83};
+ s.world.trees=[tree];
+ const at=point=>V.temperature(s,Object.assign(r,{x:point.x,y:point.y}));
+ assert.deepEqual(at(open),{value:80,label:'더움'});
+ assert.equal(at(shore).value,75);
+ assert.equal(at(F.Trees.canopy(tree)).value,73);
+
+ const willow={id:'willow-1',...shore},canopy=F.Trees.canopy(willow);
+ willow.x+=shore.x-canopy.x;willow.y+=shore.y-canopy.y;
+ s.world.trees=[willow];
+ assert(Math.round(F.Social.shadeFactor(s,Object.assign(r,shore))*25)>=6);
+ assert.equal(at(shore).value,70);
+ assert.equal(V.temperature(s).value,80,'the world header uses ambient temperature');
+ assert.equal(at(open).value,80,'relief ends when the friend leaves');
+
+ s.worldTick=E.SEASON_LEN+900;
+ assert.equal(at(shore).value,75,'lake relief still works without daylight');
+ s.worldTick=E.SEASON_LEN+300;
+ s.climate.T=68;
+ assert.deepEqual(at(shore),{value:65,label:'적정'});
+ s.world.trees=[];
+ s.environment.climate='C03';
+ s.worldTick=3*E.SEASON_LEN+300;
+ s.climate.T=80;
+ assert(W.frozen(s));
+ assert.equal(at(shore).value,80);
+ s.climate.T=20;
+ assert.equal(at(shore).value,20);
+ const closed=F.clone(s);
+ closed.world.regions=closed.world.regions.filter(id=>id!=='lakeshore');
+ closed.worldTick=E.SEASON_LEN+300;
+ closed.climate.T=80;
+ assert.equal(V.temperature(closed,closed.individuals[0]).value,80);
+});
+
+test('Madi helps with heat remaining after local cooling',()=>{
+ const {s,m,r}=garden(70);
+ const shade=s.patches.find(z=>z.id==='shade');
+ Object.assign(shade,{x:r.x,y:r.y});
+ assert.deepEqual(V.temperature(s,r),{value:65,label:'적정'});
+ skillTick(s);
+ assert.equal(m.skill,undefined);
+ s.climate.T=80;
+ assert.equal(V.temperature(s,r).value,72);
+ for(let i=0;i<12&&!r.madiCare;i++)skillTick(s);
+ assert.equal(r.madiCare?.mode,'wind');
+ assert.deepEqual(V.temperature(s,r),{value:65,label:'적정'});
+});
+
 test('other friends are eligible after ten seconds, the same friend after ninety, and invalid casts retry after ten',()=>{
  const {s,m,r}=garden(22);
  for(let i=0;i<12&&!r.madiCare;i++)skillTick(s);
