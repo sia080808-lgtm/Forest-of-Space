@@ -86,6 +86,12 @@ function skillShow(F,s,id){const S=typeof module==='object'?require('./skills.js
  if(!p||!p.active)throw Error('정원에 있는 친구를 골라 주세요.');if(Sh.inside(s,p)||p.shelter?.facilityId)throw Error(p.name+' — 쉼터 밖에 있을 때 눌러 주세요.');
  const near=r=>s.individuals.filter(q=>q.id!==p.id&&q.active&&!q.mounted&&!Sh.inside(s,q)&&!q.shelter?.facilityId&&dist(q,p)<r).sort((a,b)=>dist(a,p)-dist(b,p))[0];
  const free=q=>{O.release(s,q,'interrupt');q.action='wander';q.target=null;q.actionSeconds=0;delete q.walkPlan;delete q.stroll;delete q.sleepHere;delete q.braceHere;delete q.objectWait;q.nextObjectChoice=s.worldTick+60;};
+ if(p.species==='madi'){
+  if(p.skill)throw Error('마디가 이미 친구를 돌보고 있어요.');
+  free(p);
+  if(!S.force(s,p))throw Error('마디가 깨어 있을 때 주변에 춥거나 더운 친구가 있어야 해요.');
+  return p.name+' · 친구의 온도를 돌보러 가요.';
+ }
  const solo=()=>{if(!S.well(s,p))throw Error(p.name+' — '+(p.species==='dico'?'큰비·강풍이거나 수분·영양·기운이 낮으면':'밤·큰비·강풍이거나 수분·영양·기운이 낮으면')+' 스킬을 쓰지 않아요.');free(p);};
  if(p.species==='bosong'){solo();if(!S.soilSpots(s,p).length){const z=s.patches.filter(z=>z.id!=='shelter'&&z.cap>0&&dist(z,p)<S.SK.dig.soil).sort((a,b)=>dist(a,p)-dist(b,p))[0];if(!z)throw Error('베이치 둘레(0.8 안)에 흙이 있는 사물이 없어요.');const add=Math.max(0,Math.min(z.cap,S.SK.dig.minS+2)-z.S);z.S+=add;s.ledger.admin=(s.ledger.admin||0)+add;}
   if(S.puddles(s).length>=S.SK.dig.max)throw Error('웅덩이가 이미 두 개예요. 잠시 뒤 다시 눌러 주세요.');if(!S.force(s,p))throw Error('웅덩이를 만들 자리로 가는 길이 없어요.');return p.name+' · 숨은 물을 찾으러 가요.';}
@@ -110,6 +116,7 @@ const ACTIONS=Object.freeze({skillShow,time,advance,season,weather,climate,clima
 function run(F,s,name,...args){const fn=ACTIONS[name];if(!fn)throw Error('알 수 없는 관리자 기능이에요.');const msg=fn(F,s,...args);F.event(s,'admin','관리자 · '+msg);return msg;}
 const MOTIONS=Object.freeze({
  leafCondition:'잎 상태 보기',mend:'잎 수선',
+ madiWarmth:'마디 온기',madiWind:'마디 산들바람',madiShelfBack:'마디 돌선반 뒷모습',
  appearance:'모습 보기',walk:'함께 산책',dance:'빙글빙글 춤추기',chat:'느티나무 아래 수다',fish:'수양버들 아래 송사리 보기',
  spore:'포자낭 맺히기',perch:'나무 착생과 수태 이불',willowPerch:'수양버들 착생',generation:'포자 채집·심기와 2세',swim:'마리아와 함께 수영'
 });
@@ -133,10 +140,49 @@ function swimPreview(F,species,reducedMotion){
   status(){return F.Swim.reason(s,maria)||'수영을 마쳤어요.';},nextLabel(){return '';},next(){}
  };
 }
+function madiPreview(F,kind,reducedMotion){
+ const K=typeof module==='object'?require('./skills.js'):globalThis.ForestSkills;
+ const V=typeof module==='object'?require('./vitals.js'):globalThis.ForestVitals;
+ const s=F.create(0,18),p=s.individuals[0];
+ s.started=true;s.settings.reducedMotion=reducedMotion;s.environment.tutorialDone=true;
+ F.World.openLake(s);s.worldTick=7199;F.step(s);s.worldTick=7380;
+ Object.assign(s.weather,{kind:'sun',wind:4,intensity:0,remaining:200,transition:0});
+ s.climate.T=kind==='madiWarmth'?24:kind==='madiWind'?79:55;
+ Object.assign(p,{id:'preview-madi',species:'madi',name:'마디',x:.42,y:.74,
+  xp:150,visualStage:3,B:60,nutrition:65,energy:75,mood:75,motion:null,objectTask:null,stroll:null,
+  action:'wander',target:null,actionSeconds:0,shelter:{phase:'outside',since:0}});
+ const friend={...F.clone(p),id:'preview-madi-friend',species:'ridley',name:'리들리',x:.57,y:.71,energy:61,mood:61};
+ s.individuals.push(friend);
+ if(kind==='madiShelfBack'){
+  const shelf=F.World.stoneShelf(s);
+  for(const [i,q] of [p,friend].entries()){
+   const point=F.World.shelfSeat(shelf,i+1);
+   Object.assign(q,point,{stroll:{...point,shelf:i+1,since:s.worldTick,
+    arrivedAt:s.worldTick,deadline:s.worldTick+60,linger:28}});
+  }
+  return {state:s,kind,species:'madi',point:{x:shelf.x,y:shelf.y-.09},time:0,
+   update(dt){this.time+=dt;},status(){return '마디와 리들리가 돌선반에 나란히 앉아 있어요.';},
+   nextLabel(){return '';},next(){}
+  };
+ }
+ let elapsed=0;
+ K.force(s,p);
+ return {state:s,kind,species:'madi',point:{x:.5,y:.69},time:0,
+  update(dt){this.time+=dt;elapsed+=dt;while(p.skill&&elapsed>=1){
+   elapsed--;s.worldTick++;p.motion={...(K.act(s,p)||{kind:'idle',distance:0}),tick:s.worldTick};
+  }},
+  status(){return (K.status(s,p)||'친구에게 온도 도움을 전했어요.')+' · 친구 온도 '+V.temperature(s,friend).value;},
+  nextLabel(){return '';},next(){}
+ };
+}
 function motionPreview(F,kind,species,reducedMotion=false){
  const name=F.SPECIES.find(([id])=>id===species)?.[1];
  if(!name||!Object.hasOwn(MOTIONS,kind))throw Error('미리 볼 친구와 모션을 골라 주세요.');
  if(kind==='swim')return swimPreview(F,species,reducedMotion);
+ if(kind.startsWith('madi')){
+  if(species!=='madi')throw Error('마디의 모션이에요.');
+  return madiPreview(F,kind,reducedMotion);
+ }
  const friends=typeof module==='object'?require('./friendship.js'):globalThis.ForestFriendship;
  const s=F.create(0,18),T=F.Trees,R=F.Recruitment,p=s.individuals[0];
  s.started=true;s.environment.tutorialDone=true;s.settings.reducedMotion=reducedMotion;

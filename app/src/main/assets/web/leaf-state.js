@@ -74,6 +74,7 @@ function tear(canvas,side,at,depth){
 // Normalized coordinates in each source layer. The middle range stays on the
 // head. Only free edges and the portion above a stem's hinge can bend.
 const wiltShapes={
+ madiLeaf:{base:[.32,.64],tips:[.07,.92],drop:[.11,.14]},
  ridley:{base:[.33,.59],tips:[.20,.80],drop:[.16,.25],stem:[.45,.24,.085]},
  neolbiFront:{base:[.45,.70],tips:[.12,.89],drop:[.18,.24]},
  neolbiRear:{base:[.40,.73],tips:[.06,.79],drop:[.21,.03],stem:[.32,.14,-.037]},
@@ -258,6 +259,7 @@ function texture(src,key,state,rect){
  if(state&TORN){
   if(damageArt[key])points=paintDamage(leaf,damageArt[key]);
   else if(leafKey==='maria')points=tear(leaf,1,.23,.34);
+  else if(leafKey==='madiLeaf')points=tear(leaf,1,.48,.27);
  }
  if(apart){
   if(dry)points=wilt(canvas,leaf,shape,points);

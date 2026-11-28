@@ -198,6 +198,16 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  assert.match(panel.textContent,/마리아와 함께 수영/);
  assert.ok(scene.inspector.state.world.lake.swim);
  click('[data-action="admin-motion-close"]');
+ click('[data-action="admin-motion-species"][data-id="madi"]');
+ click('[data-action="admin-motion-play"][data-id="madiShelfBack"]');
+ assert.match(panel.textContent,/돌선반 뒷모습/);
+ const preview=scene.inspector.state;
+ assert.ok(F.Objects.shelfPose(preview,preview.individuals[0])?.back);
+ click('[data-action="admin-motion-close"]');
+ click('[data-action="admin-motion-play"][data-id="madiWind"]');
+ scene.inspector.update(8);
+ assert.match(scene.inspector.status(),/친구 온도 65/);
+ click('[data-action="admin-motion-close"]');
  assert.equal(JSON.stringify(getState()),before);
  assert.equal(JSON.stringify(saved),stored);
  const roster=getState().individuals;
@@ -211,7 +221,7 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  assert.equal(JSON.stringify(getState()),before);
  assert.equal(JSON.stringify(saved),stored);
  click('[data-action="admin-close"]');
- console.log('PASS: motion preview shows Maria, swimming, spores and the second generation with no save writes');
+ console.log('PASS: motion preview shows Maria swimming, Madi rear-seat and cooling, spores and the second generation with no save writes');
 }
 click('#overview');assert.equal(scene.camera.overview,true);assert.equal(win.document.getElementById('overview').getAttribute('aria-label'),'기본 화면 배율로');click('#overview');assert.equal(scene.camera.overview,false);assert.equal(scene.camera.z,1);assert.equal(win.document.getElementById('overview').getAttribute('aria-label'),'월드 전체 보기');assert.equal(win.document.getElementById('home-view'),null,'one zoom button');assert.ok(win.document.getElementById('photo'),'photo button');{const before=JSON.stringify(getState());const sel=scene.selected;click('#photo');assert.equal(scene.selected,sel,'photo keeps the selection');assert.equal(JSON.stringify(getState()),before,'photo changes nothing');}assert.equal(win.document.getElementById('mode'),null,'no landscape mode button');
 // Detail controls must target the selected individual, and roster saves must preserve identity.
