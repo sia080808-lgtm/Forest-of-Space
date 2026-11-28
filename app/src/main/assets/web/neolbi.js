@@ -25,8 +25,8 @@ function turn(c,im,x,y,angle,snow=0){c.save();c.translate(x,y);c.rotate(angle);c
 function drawLocal(c,a,opt={}){
  const raw=opt.clip||opt.kind;const kind=raw==='idle'&&!(opt.canopy>0)&&((opt.phase||0)%18)<5?'hoodpeek':raw;
  const p=Motion.pose(kind,opt.phase||0,opt),t=opt.reduced?0:opt.phase||0;
- const dr=opt.droop||0,sit=((opt.sit||0)+dr*.6)*16;if(dr){p.front=(p.front||0)+.2*dr;}c.save();c.translate(0,p.bob+p.sink+sit);c.translate(127,164);c.rotate(p.body);c.translate(-127,-164);
- const leafFilter=!(opt.wetFilm||opt.damage)?c.filter:(c.filter&&c.filter!=='none'?c.filter+' ':'')+'brightness('+(1-.10*(opt.wetFilm||0))+') saturate('+(1-.22*Math.min(1,(opt.damage||0)/30))+')';p.front=Math.min(21*Math.PI/180,p.front+(!p.open?.06*Math.min(1,(opt.burden||0)/40):0));c.save();c.filter=leafFilter;turn(c,Leaf.texture(a.neolbiRear,'neolbiRear',opt.leafState),140,73,p.rear,opt.snow||0);c.restore();
+ const leafTilt=opt.leafTilt||0,dr=opt.droop||0,sit=((opt.sit||0)+dr*.6)*16;if(dr){p.front=(p.front||0)+.2*dr;}c.save();c.translate(0,p.bob+p.sink+sit);c.translate(127,164);c.rotate(p.body);c.translate(-127,-164);
+ const leafFilter=!(opt.wetFilm||opt.damage)?c.filter:(c.filter&&c.filter!=='none'?c.filter+' ':'')+'brightness('+(1-.10*(opt.wetFilm||0))+') saturate('+(1-.22*Math.min(1,(opt.damage||0)/30))+')';p.front=Math.min(21*Math.PI/180,p.front+(!p.open?.06*Math.min(1,(opt.burden||0)/40):0));c.save();c.filter=leafFilter;turn(c,Leaf.texture(a.neolbiRear,'neolbiRear',opt.leafState),140,73,p.rear+leafTilt*.42,opt.snow||0);c.restore();
  for(let j=0;j<2;j++){const x=j?181:89;c.save();c.translate(0,-sit);c.translate(x,177);c.rotate(j?p.right:p.left);c.translate(-x,-177);c.drawImage(a.neolbiLegs,j?510:0,0,510,832,j?127.5:0,0,127.5,208);c.restore();}
  c.drawImage(a.neolbiBody,0,0,255,208);
  const blink=!opt.reduced&&t%4.7<.12;
@@ -34,7 +34,7 @@ function drawLocal(c,a,opt={}){
  else {c.save();c.strokeStyle='#f5ecd6';c.lineWidth=4;c.lineCap='round';
  for(const x of [124,157]){c.beginPath();if(p.eyes==='sleepy'||blink){c.moveTo(x-4,124);c.quadraticCurveTo(x,128,x+4,124);}else if(p.eyes==='happy'){c.moveTo(x-4,125);c.quadraticCurveTo(x,119,x+4,125);}else if(p.eyes==='sad'){c.moveTo(x-4,125);c.lineTo(x+3,126);}else {c.moveTo(x+2+p.look,p.eyes==='focused'?121:p.eyes==='surprised'?115:117);c.lineTo(x-1+p.look,p.eyes==='surprised'?132:130);}c.stroke();}c.restore();}
  opt.cover?.();
- c.save();c.filter=leafFilter;c.translate(90,85);c.rotate(p.front);c.translate(-90,-85);
+ c.save();c.filter=leafFilter;c.translate(90,85);c.rotate(p.front+leafTilt);c.translate(-90,-85);
  const deferred=p.open>0&&opt.deferFront&&typeof opt.onHood==='function'&&opt.onHood(c.getTransform());
  if(!deferred){if(p.open>0){front(c,p.rain?a.neolbiRainCanopy:a.neolbiCanopy,p.open,opt.leafState);frontSnow(c,a.neolbiCanopy,p.open,opt.snow||0);}else {Leaf.draw(c,a.neolbiFront,'neolbiFront',opt.leafState,0,0,255,208);if(opt.snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).snow(c,a.neolbiFront,opt.snow,0,0,255,208);}surface(c,p.open,opt.wetFilm||0,t,opt.rain,opt.reduced);}
  if(p.prop&&opt.hasProp&&a.terrain)c.drawImage(a.terrain,733,689,132,68,40,122,35,18);
