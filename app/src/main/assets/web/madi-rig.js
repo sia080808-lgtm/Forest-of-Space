@@ -87,9 +87,9 @@
     if (clip === 'warmth') {
       pose.reveal = .88 * beat(time, .15, .60, 1.90, 3.22);
       pose.reach = beat(time, .32, .77, .85, 1.22);
-      pose.bodyX = 1.5 * pose.reach;
+      pose.bodyX = -1.5 * pose.reach;
       pose.bodyY = 1.45 * pose.reach + .65 * beat(time, 1.28, 1.8, 3.05, 3.57);
-      pose.tilt = .045 * pose.reach;
+      pose.tilt = -.045 * pose.reach;
       pose.stoneTravel = rise(time, .77, 1.43);
       pose.stoneAlpha = beat(time, .32, .56, 3.39, 3.76);
       pose.glow = beat(time, 1.41, 1.69, 3.02, 3.68);
@@ -151,6 +151,8 @@
     if (pose.reach > 0) {
       const { x: jointX, y: jointY, ...arm } = layers.arm;
       ctx.save();
+      // The face points left in source art. Reach from that side toward the stone.
+      ctx.scale(-1,1);
       ctx.translate(jointX, jointY);
       ctx.rotate(pose.armAngle ?? (.62 - .49 * pose.reach));
       ctx.scale(.43 + .57 * pose.reach, 1);

@@ -1,6 +1,6 @@
 const {test}=require('node:test'),a=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const F=require('../../app/src/main/assets/web/engine.js');
-function scene(){const calls=[],ctx=new Proxy({},{get:(_,k)=>k==='getTransform'?()=>({a:1,b:0,c:0,d:1,e:0,f:0}):k.startsWith('create')?()=>({addColorStop(){}}):(...args)=>calls.push({k,args}),set:()=>true}),sandbox={Forest:F,ForestRig:require('../../app/src/main/assets/web/rig.js'),ForestSurfaces:require('../../app/src/main/assets/web/surfaces.js'),ForestCamera:require('../../app/src/main/assets/web/camera.js'),ResizeObserver:class{observe(){}},devicePixelRatio:1,document:{querySelector:()=>null,createElement:()=>({width:0,height:0,getContext:()=>new Proxy({},{get:(_,k)=>k==='getTransform'?()=>({a:1,b:0,c:0,d:1,e:0,f:0}):k.startsWith('create')?()=>({addColorStop(){}}):()=>{},set:()=>true})})},requestAnimationFrame:()=>{}};
+function scene(){const calls=[],ctx=new Proxy({},{get:(_,k)=>k==='getTransform'?()=>({a:1,b:0,c:0,d:1,e:0,f:0}):k.startsWith('create')?()=>({addColorStop(){}}):(...args)=>calls.push({k,args}),set:()=>true}),sandbox={Forest:F,MadiRig:require('../../app/src/main/assets/web/madi-rig.js'),MadiMotion:require('../../app/src/main/assets/web/madi-motion.js'),ForestFriendship:require('../../app/src/main/assets/web/friendship.js'),ForestRig:require('../../app/src/main/assets/web/rig.js'),ForestSurfaces:require('../../app/src/main/assets/web/surfaces.js'),ForestCamera:require('../../app/src/main/assets/web/camera.js'),ResizeObserver:class{observe(){}},devicePixelRatio:1,document:{querySelector:()=>null,createElement:()=>({width:0,height:0,getContext:()=>new Proxy({},{get:(_,k)=>k==='getTransform'?()=>({a:1,b:0,c:0,d:1,e:0,f:0}):k.startsWith('create')?()=>({addColorStop(){}}):()=>{},set:()=>true})})},requestAnimationFrame:()=>{}};
 vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/src/main/assets/web/scene.js','utf8')+'\nthis.Scene=ForestScene;',sandbox);const s=F.create(),canvas={getContext:()=>ctx,getBoundingClientRect:()=>({width:420,height:690}),addEventListener(){}};const scene=new sandbox.Scene(canvas,()=>s);scene.assets={...Object.fromEntries(Object.keys(require('../../app/src/main/assets/web/neolbi.js').files).map(k=>[k,{name:k,width:1280,height:1280}])),rigBody:{name:'body'},rigLeaves:{name:'leaves'},rigLegLeft:{name:'left-leg'},rigLegRight:{name:'right-leg'},rigPalm:{name:'palm'},ridley:{width:1254,height:1254},terrain:{width:1200,height:800}};return {scene,s,calls};}
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
@@ -185,4 +185,32 @@ test('only young Dico mirrors the left-facing base rig while walking right',asyn
   }
   a.deepEqual(layers[0],layers[1],'both directions use the same face, feet and body');
  }
+});
+
+test('Madi mirrors the left-facing art for rightward walks, keeps facing at rest and reaches toward the recipient',()=>{
+ const {scene,s,calls}=sceneFixture(),M=require('../../app/src/main/assets/web/madi-rig');
+ for(const key of Object.keys(M.files))scene.assets[key]={name:key};
+ const p=s.individuals[0];
+ Object.assign(p,{species:'madi',B:55,energy:65,nutrition:55});
+ for(const facing of [-1,1]){
+  scene.facing={[p.id]:facing};
+  for(const kind of ['walk','idle','rest']){
+   calls.length=0;
+   scene.pet(p,{x:.5,y:.5},kind,1,false);
+   a.equal(calls.find(q=>q.k==='scale'&&Math.abs(q.args[0])===1&&q.args[1]===1).args[0],-facing,kind+' '+facing);
+  }
+ }
+ calls.length=0;
+ scene.facing[p.id]=1;
+ p.skill={k:'climate',phase:'do',mode:'warmth',at:s.worldTick-1};
+ scene.pet(p,{x:.5,y:.5},'warmth',1,false);
+ const arm=calls.findIndex(q=>q.k==='drawImage'&&q.args[0]===scene.assets.madiArm);
+ a.ok(arm>0);
+ const sign=[1];
+ for(const q of calls.slice(0,arm)){
+  if(q.k==='save')sign.push(sign.at(-1));
+  if(q.k==='restore')sign.pop();
+  if(q.k==='scale')sign[sign.length-1]*=Math.sign(q.args[0]);
+ }
+ a.equal(sign.at(-1),1,'the arm points right when the face points right');
 });

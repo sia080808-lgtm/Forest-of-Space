@@ -484,9 +484,11 @@ class ForestScene {
   }
   const facing=this.facing?.[p.id];
   if(kind==='moss'&&!s.settings.reducedMotion)c.rotate(Math.sin(this.phase*1.4)*.025);if(kind==='sniff'&&!s.settings.reducedMotion){const u=((phase%1.1)+1.1)%1.1,nod=u<.45?Math.abs(Math.sin(u/.15*Math.PI))*.09:0;c.rotate(((p.species==='neolbi'||p.species==='superbum'?.07:.14)+nod)*(this.facing?.[p.id]||1));}
-  // Young Dico's base art faces left. Mirror the complete rig only for rightward walking.
+  // Young Dico and Madi have left-facing source art.
+  const direction=ride?.direction||facing||1;
   const mirror=p.species==='dico'?(p.visualStage<2&&moving&&!held&&!swimming&&facing===1?-1:1):
-   ride?.direction||(p.species==='neolbi'&&(p.canopy||(p.canopyProgress||0)>0||p.canopyClosing)?1:facing||1);
+   p.species==='madi'?-direction:
+   ride?.direction||(p.species==='neolbi'&&(p.canopy||(p.canopyProgress||0)>0||p.canopyClosing)?1:direction);
   c.scale(mirror,1);
   const drink=kind==='drink'||kind==='splash'&&p.motion?.water>0&&Math.sin(phase*3)>.35,rest=kind==='rest'||kind==='moss',groom=kind==='groom',land=kind==='land';
   const heldAge=held?Math.max(0,this.inspector?phase%3:phase-(this.carry?.phaseStart??phase)):0,wriggleAge=heldAge-.2,wiggle=held&&!reduced&&wriggleAge>=0&&wriggleAge<.8?Math.sin(wriggleAge*Math.PI*5)*Math.sin(wriggleAge*Math.PI/.8):0;
@@ -1109,13 +1111,18 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      sphagnum=s.settings.reducedMotion?1:cover*cover*(3-2*cover);
     }
    }
-   const friendship=typeof ForestFriendship!=='undefined'?ForestFriendship.pose(s,p):null;if(friendship?.face){this.facing??={};this.facing[p.id]=friendship.face;}
+   const friendship=typeof ForestFriendship!=='undefined'?ForestFriendship.pose(s,p):null;
+   if(friendship?.face&&(p.species!=='madi'||Math.abs(travelDx)<=1e-6)){
+    this.facing??={};this.facing[p.id]=friendship.face;
+   }
    treesBefore(treeDepth);
    this.display[p.id]=pos;const carry=this.carry?.id===p.id&&this.carry.mode==='drag';
 
    this.facing=this.facing||{};
    if(p.species==='dico')this.facing[p.id]=Math.abs(travelDx)>1e-6?Math.sign(travelDx):0;
-   else if(!friendship?.face&&path.length>1){
+   else if(p.species==='madi'){
+    if(Math.abs(travelDx)>1e-6)this.facing[p.id]=Math.sign(travelDx);
+   }else if(!friendship?.face&&path.length>1){
     const dx=path.at(-1).x-path[0].x;
     if(Math.abs(dx)>.001)this.facing[p.id]=dx<0?-1:1;
    }
