@@ -3,10 +3,12 @@
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const Neolbi=typeof module==='object'?require('./neolbi.js'):globalThis.ForestNeolbi;
 const Superbum=typeof module==='object'?require('./superbum.js'):globalThis.ForestSuperbum;
+const MadiRig=typeof module==='object'?require('./madi-rig.js'):globalThis.MadiRig;
+const MadiMotion=typeof module==='object'?require('./madi-motion.js'):globalThis.MadiMotion;
 const Species=typeof module==='object'?require('./species-rig.js'):globalThis.ForestSpeciesRig;
 const Art=typeof module==='object'?require('./creature-art.js'):globalThis.ForestCreatureArt;
 const effects=()=>typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
-const files=Object.freeze({maria:'assets/forest/species/maria.webp',dico:'assets/forest/species/dico.webp',dicoYoung:'assets/forest/species/dico-young.webp',...Species.files,...Neolbi.files,...Superbum.files,...(Art?.ANT_FILES||{}),rigBody:'assets/forest/rig/body.png',rigLeaves:'assets/forest/rig/leaves.png',rigLegLeft:'assets/forest/rig/leg-left.png',rigLegRight:'assets/forest/rig/leg-right.png',rigPalm:'assets/forest/rig/palm.png',rigFace:'assets/forest/rig/face.png'});
+const files=Object.freeze({maria:'assets/forest/species/maria.webp',dico:'assets/forest/species/dico.webp',dicoYoung:'assets/forest/species/dico-young.webp',...Species.files,...MadiRig.files,...Neolbi.files,...Superbum.files,...(Art?.ANT_FILES||{}),rigBody:'assets/forest/rig/body.png',rigLeaves:'assets/forest/rig/leaves.png',rigLegLeft:'assets/forest/rig/leg-left.png',rigLegRight:'assets/forest/rig/leg-right.png',rigPalm:'assets/forest/rig/palm.png',rigFace:'assets/forest/rig/face.png'});
 // Species share the intact-body invariant; armless Neolbi uses its dedicated leaf/foot rig.
 // Species-specific art may replace these independent layers without replacing the motion renderer.
 const definition=Object.freeze({width:1254,height:1254,body:'rigBody',leaves:'rigLeaves',legs:Object.freeze(['rigLegLeft','rigLegRight']),palm:'rigPalm'});
@@ -306,7 +308,24 @@ function vigor(c,assets,opt,kind,sp,t,h){const v=opt.vigor,red=opt.reduced,walk=
 // 0.6.34: friends with arms (리들리·베이치) keep their hand-on-head grooming; 엘레판·슈퍼범 their own leaf moves
 const ITCH=7,NO_ITCH=['held','rest','sleep','nightrest','moss','land','bask'];
 const OWN_GROOM=['neolbi','superbum','ridley','bosong','bonbon','jureong'];
+function drawMadi(c,assets,opt){
+ const art=MadiRig.artFor(assets);if(!art)return false;
+ const raw=opt.madiClip||opt.kind||'idle',kind=MadiMotion.catalog[raw]?raw:'idle';
+ const elapsed=opt.madiAge??opt.phase??0;
+ c.save();c.translate(FEET[0],FEET[1]);c.scale(1254/48,1254/48);
+ const bodyCover=opt.bodyCover&&(ctx=>{
+  ctx.save();ctx.scale(48/1254,48/1254);ctx.translate(-FEET[0],-FEET[1]);
+  opt.bodyCover(ctx);ctx.restore();
+ });
+ MadiMotion.draw(c,art,kind,elapsed,{reduced:opt.reduced,expression:opt.expression,
+  progress:opt.sit,leafState:opt.leafState,bodyCover});
+ c.restore();
+ if(kind==='photo')motes(c,elapsed,1000,opt.reduced,opt.photo?1.8:1);
+ if(kind==='bask')warmth(c,elapsed,1000,opt.reduced,true);
+ return true;
+}
 function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridley',t=opt.phase||0,h=H[sp]||1000;
+ if(sp==='madi'&&drawMadi(c,assets,opt))return;
  if(opt.vigor&&!opt.vigorDone&&VIGOR_KINDS.includes(kind))return vigor(c,assets,opt,kind,sp,t,h);
  if(kind==='litter'){
   if(opt.reduced){drawCore(c,assets,{...opt,kind:['ridley','bosong'].includes(sp)?'litter':'idle'});leafToss(c,0,h);return;}

@@ -12,7 +12,7 @@ function write(s){try{const next=F.clone(s);next.savedAt=Math.max(next.savedAt,D
 function archive(s){const text=typeof s==='string'?s:JSON.stringify(s);try{if(native)return native.archive(text);const previous=JSON.parse(localStorage.getItem(KEY+'-history')||'[]');previous.unshift({at:Date.now(),text});localStorage.setItem(KEY+'-history',JSON.stringify(previous.slice(0,10)));return true;}catch{return false;}}
 function archiveRead(){return native?native.readArchive():(JSON.parse(localStorage.getItem(KEY+'-history')||'[]')[0]?.text||'');}
 function commit(fn,after){if(inspector){notice('검수 화면에서는 실제 기록을 바꾸지 않아요.');return false;}try{state=F.transaction(state,fn,write);storageFailed=false;after?.();update();return true;}catch(e){notice(e.message);return false;}}
-const portrait=id=>id==='dico'?'assets/forest/species/dico.webp':id==='maria'?'assets/forest/species/maria.webp':id==='bonbon'?'assets/forest/species/ellisii-portrait.png':id==='superbum'?'assets/forest/species/superbum-portrait.png':id==='neolbi'?'assets/forest/neolbi/portrait.png':['bonbon','bosong','jureong','duri'].includes(id)?'assets/forest/species/'+id+'-portrait.png':'assets/forest/ridley.png';
+const portrait=id=>id==='madi'?'assets/forest/species/madi/portrait.png':id==='dico'?'assets/forest/species/dico.webp':id==='maria'?'assets/forest/species/maria.webp':id==='bonbon'?'assets/forest/species/ellisii-portrait.png':id==='superbum'?'assets/forest/species/superbum-portrait.png':id==='neolbi'?'assets/forest/neolbi/portrait.png':['bonbon','bosong','jureong','duri'].includes(id)?'assets/forest/species/'+id+'-portrait.png':'assets/forest/ridley.png';
 const speciesName=p=>F.SPECIES.find(x=>x[0]===p.species)?.[1]||'친구';
 // small neighbours on this friend's leaves (SRS ECO-09: say what they do and why, no raw density)
 function leafNote(p){const on=F.Creatures?.onLeaf?.(state,p.id);if(!on)return '';const roots=F.Creatures.rootsNear?.(state,p);const m=on.mite,k=on.keeper;
@@ -281,7 +281,7 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
  else if(adminTab==='motion'){
   const species=motionSpecies??p?.species??friends[0]?.species??'ridley';
   body=lbl('미리 볼 친구')+row(F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id)).map(([id,name])=>'<button class="pill'+(id===species?' go':'')+'" aria-pressed="'+(id===species)+'" data-action="admin-motion-species" data-id="'+id+'">'+escape(name)+'</button>'))
-   +lbl('모션')+row(Object.entries(A.MOTIONS).filter(([id])=>(id!=='willowPerch'||F.Trees.fitsPerch('willow-1',{species}))&&(id!=='mend'||species==='dico')).map(([id,label])=>motionButton(id,label,species)))
+   +lbl('모션')+row(Object.entries(A.MOTIONS).filter(([id])=>(id!=='willowPerch'||F.Trees.fitsPerch('willow-1',{species}))&&(id!=='mend'||species==='dico')&&(!id.startsWith('madi')||species==='madi')).map(([id,label])=>motionButton(id,label,species)))
    +'<p class="adm-note">포자 심기 후 어린 친구가 목록에 생기는 과정과 정원 입장까지 확인할 수 있어요.</p>';
  }
  else if(adminTab==='time')body=lbl('그 시각으로 (앞으로만)')+row(Object.entries(A.TIMES).map(([k,v])=>b(v[1],['time',k])))+lbl('실제로 진행')+row([b('1분',['advance',60]),b('10분',['advance',600]),b('하루',['advance',1200])])+lbl('계절 첫날로')+row(A.SEASONS.map((n,i)=>b(n,['season',i])))+'<p class="adm-note">위의 ⏸ · 1× · 4× · 16×로 시간을 멈추거나 빨리 감아요. 빨리 감기는 관리자 모드를 끄면 1×로 돌아와요.</p>';
@@ -376,8 +376,12 @@ function drawVisit(t){const canvas=$('visit-canvas'),v=state.recruitment.visitor
  if(sp==='superbum')scene.springAt(c,{...state,spring:{...state.spring,water:60,inflow:0},individuals:[],weather:{kind:'sun'}},56,200,.72,t);
  // characters drawn back to front, each with a soft contact shadow
  const R=100,draw=(species,x,y,kind,phase)=>{soft(()=>{c.fillStyle='rgba(74,60,40,.22)';c.beginPath();c.ellipse(x,y+1,R*.27,R*.055,0,0,Math.PI*2);c.fill();},1.5);c.save();c.translate(x,y);c.scale(R/1254,R/1254);c.translate(-627,-1065.9);ForestRig.draw(c,A,{species,kind,phase,expression:kind==='rest'?'sleepy':'neutral',reduced:state.settings.reducedMotion});c.restore();};
- const kind=v.phase==='sky'?'collect':v.phase==='water'?'drink':v.phase==='pick'||v.phase==='carry'?'litter':v.phase==='walk'?'walk':v.phase==='rest'?'rest':'idle',actors=[{species:v.species,x:v.x*360,y:v.y*290,kind}];if(v.companion)actors.push({species:v.companion,x:sp==='jureong'?128:250,y:240,kind:'rest'});
- actors.sort((a,b)=>a.y-b.y).forEach(a=>draw(a.species,a.x,a.y,a.kind,t));c.restore();}
+ const kind=v.phase==='sky'?'collect':v.phase==='water'?'drink':v.phase==='pick'||v.phase==='carry'?'litter':v.phase==='walk'?'walk':v.phase==='rest'?'rest':'idle',actors=[{species:v.species,x:v.x*360,y:v.y*290,kind,guest:true}];if(v.companion)actors.push({species:v.companion,x:sp==='jureong'?128:250,y:240,kind:'rest'});
+ actors.sort((a,b)=>a.y-b.y).forEach(a=>{
+  const greeting=a.guest&&a.species==='madi'&&v.seconds-v.greetAt<2;
+  const peeking=a.guest&&a.species==='madi'&&v.phase==='adapt';
+  draw(a.species,a.x,a.y,greeting?'greet':peeking?'peek':a.kind,greeting?Math.max(0,v.seconds-v.greetAt)+(t%1):peeking?t%7:t);
+ });c.restore();}
 function toggle(k,value){return '<button class="switch" role="switch" aria-label="'+({mounted:'목부작으로 쉬기',showName:'이름 표시',showLevel:'레벨 표시',showState:'선택 카드 상태 표시',showSpeech:'생활 안내 표시',showFrame:'고사리 액자',reducedMotion:'움직임 줄이기'}[k])+'" aria-checked="'+value+'" data-toggle="'+k+'"></button>';}
 function syncEditorViewport(){const canvas=$('garden').getBoundingClientRect(),panel=editor?$('editor'):null;scene.camera.setBottomOcclusion(panel&&!panel.hidden?Math.max(0,canvas.bottom-panel.getBoundingClientRect().top):0);scene.cameraChanged();}
 const editorViewportObserver=new ResizeObserver(syncEditorViewport);editorViewportObserver.observe($('editor'));editorViewportObserver.observe($('garden'));

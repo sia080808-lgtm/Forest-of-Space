@@ -159,7 +159,7 @@ function pose(s,id,fraction){
  const local=age-lane.delay;
  const glance=i===0&&local>1&&local<2.7;
  const drying=clamp((local-ENTRY-seconds-EXIT)/SHAKE);
- return {...point,i,dx,dy,speed,glance,face:glance?(lane.nx<0?1:-1):speed>.012&&Math.abs(dx)>.00004?(dx<0?-1:1):(local>ENTRY+seconds?-Math.sign(lane.nx):Math.sign(lane.nx))||1,
+ return {...point,i,dx,dy,speed,glance,swimPhase:local<ENTRY?'entry':local<ENTRY+seconds?'stroke':'exit',face:glance?(lane.nx<0?1:-1):speed>.012&&Math.abs(dx)>.00004?(dx<0?-1:1):(local>ENTRY+seconds?-Math.sign(lane.nx):Math.sign(lane.nx))||1,
   shake:drying>0&&drying<1?drying:0};
 }
 function reason(s,p){

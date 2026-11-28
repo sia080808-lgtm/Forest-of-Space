@@ -49,14 +49,27 @@ const TEMPERATURE_BAND=Object.freeze({lo:35,hi:65});
 const isCold=s=>s.climate.T<TEMPERATURE_BAND.lo||s.weather.kind==='snow';
 function chill(s,p){if(restingAt(p,'rock')&&rockSun(s,p.objectTask?.object)>0)return 0;const warm=[...Obj().patchesOf(s,'litter'),...(s.objects?.litter?.piles||[])].some(z=>z&&z.U>=5&&Math.hypot(z.x-p.x,(z.y-p.y)*1.6)<.1);return warm?.5:1;}
 // Display index uses the same protection as the cold rule. The upper band is informational.
-function temperature(s,p){
+function temperatureValue(s,p,exposure){
  const {lo,hi}=TEMPERATURE_BAND,cold=isCold(s),ambient=clamp(s.climate.T);
  let value=cold?Math.min(ambient,lo-1):ambient;
  if(cold&&p?.active){
-  const exposure=p.mounted||dep('shelter').inside(s,p)?0:chill(s,p);
+  exposure??=p.mounted||dep('shelter').inside(s,p)?0:chill(s,p);
   value=exposure===0?(lo+hi)/2:lo+(value-lo)*exposure;
  }
+ return value;
+}
+function careActive(s,p,mode){const care=p?.madiCare;return care?.mode===mode&&care.until>s.worldTick;}
+function temperature(s,p){
+ const {lo,hi}=TEMPERATURE_BAND,raw=temperatureValue(s,p);
+ const value=raw<lo&&careActive(s,p,'warmth')?Math.min(lo,raw+p.madiCare.amount):
+  raw>hi&&careActive(s,p,'wind')?Math.max(hi,raw-p.madiCare.amount):raw;
  return {value,label:value<lo?'추움':value>hi?'더움':'적정'};
+}
+function coldExposure(s,p){
+ const exposure=chill(s,p);
+ if(!exposure||!careActive(s,p,'warmth'))return exposure;
+ const left=TEMPERATURE_BAND.lo-temperatureValue(s,p,exposure);
+ return exposure*Math.max(0,left-p.madiCare.amount)/left;
 }
 const restingAt=(p,id)=>p.objectArrived&&Obj().kindOf(p.objectTask?.object)===id&&['rest','moss'].includes(p.objectTask.kind);
 function migrate(p){if(p.vit===2)return false;const q=Math.max(0,p.Q||0),room=100-p.B,to=Math.min(q,room);p.B+=to;p.Q=q-to;
@@ -68,7 +81,9 @@ function photoGrade(s,p,light,inside){const dark=inside||restingAt(p,'crevice');
  return L>=a&&L<=c?'good':L<a?(L>=a-15?'near':'dark'):(L<=c+15?'near':'strong');}
 const PHOTO_WATER={good:.3,near:.2,strong:.6,dark:0};
 function baseWaterUse(s,p,tr=T().ofPet(p)){
- return .8*tr.keep*(dep('social').shadeFactor(s,p)>0||coolAt(s,p)?.5:1)/60;
+ const cool=dep('social').shadeFactor(s,p)>0||coolAt(s,p)||
+  careActive(s,p,'wind')&&temperatureValue(s,p)>TEMPERATURE_BAND.hi;
+ return .8*tr.keep*(cool?.5:1)/60;
 }
 function photoWaterUse(s,p,light,inside,grade=photoGrade(s,p,light,inside),tr=T().ofPet(p)){
  return (PHOTO_WATER[grade]||0)*tr.sun/60;
@@ -110,5 +125,5 @@ function step(s,p,{light,inside,moving,held,ledger}){const b=band(p),tr=T().ofPe
 function targets(p){const b=band(p);return {water:{start:b.warnLo,end:b.mid},nutrition:{start:b.warnLo,end:b.mid},energy:{start:40,end:80},band:b};}
 function validate(s){for(const p of s.individuals){if(p.vit!==undefined&&p.vit!==2)throw Error('능력치 기록을 확인해 주세요.');for(const k of ['moodSync','damageSync','compostSeconds'])if(p[k]!==undefined&&!(Number.isFinite(p[k])&&p[k]>=0&&p[k]<=1e9))throw Error('능력치 기록을 확인해 주세요.');}
  if(Obj().patchesOf(s,'rock').some(r=>r.sun!==undefined&&!(Number.isFinite(r.sun)&&r.sun>=0&&r.sun<=100)))throw Error('햇살 바위 기록을 확인해 주세요.');}
-return Object.freeze({ROCK_BOOST,NUTRITION_USE,COMPOST_FEED,baseWaterUse,photoWaterUse,photoGrade,restingAt,band,zone,energyPts,shown,sleepTime,isDay,coolAt,COOL,isCold,chill,TEMPERATURE_BAND,temperature,rockSun,sunStep,migrate,step,targets,validate,SUN});
+return Object.freeze({ROCK_BOOST,NUTRITION_USE,COMPOST_FEED,baseWaterUse,photoWaterUse,photoGrade,restingAt,band,zone,energyPts,shown,sleepTime,isDay,coolAt,COOL,isCold,chill,coldExposure,careActive,TEMPERATURE_BAND,temperature,temperatureValue,rockSun,sunStep,migrate,step,targets,validate,SUN});
 });

@@ -40,6 +40,8 @@ function polygonSlow(f){const key=[f.x,f.y,f.level,f.flip?1:0].join(':');if(poly
 
 function inPoly(q,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.y>q.y)!==(b.y>q.y)&&q.x<(b.x-a.x)*(q.y-a.y)/(b.y-a.y)+a.x)c=!c;}return c;}
 function outline(p,q=p){const g=growth(p);return (PROFILES[p.species==="superbum"?"superbumHuddle":p.species]||PROFILES.ridley).map(([x,y])=>({x:q.x+x*g/360,y:q.y+y*g/576}));}
+PROFILES.madi=[[-29,-8],[-29,-16],[-22,-26],[-15,-35],[-5,-42],[16,-45],[23,-43],
+ [25,-32],[28,-25],[35,-17],[37,-8],[31,-3],[15,0],[-15,0]];
 const extents=Object.fromEntries(Object.entries(PROFILES).map(([k,v])=>[k,{l:Math.min(...v.map(a=>a[0])),r:Math.max(...v.map(a=>a[0])),t:Math.min(...v.map(a=>a[1])),b:Math.max(...v.map(a=>a[1]))}]));
 function bounds(p,q=p){const b=extents[p.species]||extents.ridley,g=growth(p);return {left:q.x+b.l*g/360,right:q.x+b.r*g/360,top:q.y+b.t*g/576,bottom:q.y+b.b*g/576};}
 
