@@ -21,7 +21,11 @@ win.RidleyNative={read:()=>JSON.stringify(saved),save:text=>{if(failed)return fa
 win.performance.now=()=>now;win.requestAnimationFrame=()=>1;
 win.HTMLCanvasElement.prototype.getBoundingClientRect=()=>({width:420,height:690,left:0,top:72,right:420,bottom:762});
 win.HTMLElement.prototype.setPointerCapture=function(id){this.capture=id;};win.HTMLElement.prototype.hasPointerCapture=function(id){return this.capture===id;};win.HTMLElement.prototype.releasePointerCapture=function(){this.capture=null;};
-win.HTMLCanvasElement.prototype.getContext=function(){return new Proxy({},{get:(o,k)=>k==='measureText'?()=>({width:80}):k.startsWith('create')?()=>({addColorStop(){}}):()=>{},set:()=>true});};
+const blankPixels=()=>({data:new Uint8ClampedArray(0)});
+win.HTMLCanvasElement.prototype.getContext=function(){return new Proxy({
+ measureText:()=>({width:80}),getTransform:()=>({a:1,b:0,c:0,d:1,e:0,f:0}),
+ getImageData:blankPixels,createImageData:blankPixels
+},{get:(o,k)=>o[k]??(k.startsWith('create')?()=>({addColorStop(){}}):()=>{}),set:()=>true});};
 win.Image=class {set src(src){this.width=1280;this.height=1280;setTimeout(()=>this.onload?.(),0);}};
 win.document.write(fs.readFileSync(web+'index.html','utf8').replace(/<script[^>]*><\/script>/g,''));
 for(const {src} of win.document.createRange().createContextualFragment(fs.readFileSync(web+'index.html','utf8')).querySelectorAll('script[src]')){const f=new URL(src).pathname.slice(1);let code=fs.readFileSync(web+f,'utf8');if(f==='forest-app.js')code=code.replace('boot();','window.__qa={scene,carry,getState:()=>state,update};boot();');win.eval(code+(f==='scene.js'?'\nglobalThis.ForestScene=ForestScene;':f==='carry.js'?'\nglobalThis.ForestCarry=ForestCarry;':''));}
@@ -171,6 +175,7 @@ const original=JSON.parse(JSON.stringify(getState()));
   const target=doc.querySelector(followSelector);
   touch(target,'pointerdown');touch(target,'pointerup');
  };
+ const followFrame=()=>scene.followFrame(.05,friend=>scene.display[friend.id]||friend);
  Object.defineProperty(card,'offsetHeight',{configurable:true,get:()=>card.classList.contains('is-following')?90:230});
  cam.reset();cam.zoom(1.4);Object.assign(p,cam.world(cam.vw*.5,cam.vh*.31));
  scene.display={[p.id]:{x:p.x,y:p.y}};
@@ -187,13 +192,23 @@ const original=JSON.parse(JSON.stringify(getState()));
  assert.equal(cam.bottom,114,'only the compact card is reserved for following');
  const redirected=new win.MouseEvent('click',{bubbles:true,cancelable:true});
  assert.equal(canvas.dispatchEvent(redirected),false,'the touch cannot click the world after the card moves');
- for(let step=0;step<7;step++)scene.followFrame(.05);
+ for(let step=0;step<7;step++)followFrame();
  assert.ok(Math.abs(cam.screen(p).x-cam.vw*.5)<.01&&Math.abs(cam.screen(p).y-cam.visibleHeight*.5)<.01,'follow centers the friend above the card');
  assert.equal(cam.z,1.4,'follow keeps a closer zoom chosen by the player');
  const after=cam.snapshot(),biology=JSON.stringify(s),savedView=win.localStorage.getItem('forest-camera-v2');
- scene.followFrame(.05);assert.deepEqual(cam.snapshot(),after);
- scene.display[p.id]=cam.world(cam.vw*.93,cam.visibleHeight*.58);
- scene.followFrame(.05);assert.ok(cam.cx>after.cx);
+ followFrame();assert.deepEqual(cam.snapshot(),after);
+ const motion=p.motion,frame={phase:scene.phase,tick:scene.tick,tickAt:scene.tickAt};
+ const from={x:p.x-.02,y:p.y+.01},to={x:p.x,y:p.y};
+ p.motion={tick:s.worldTick,path:[from,to],distance:F.Space.distance(from,to),duration:1,kind:'walk'};
+ Object.assign(scene,{phase:20,tick:s.worldTick,tickAt:20});
+ for(const fraction of [.25,.5,.75,1]){
+  scene.phase=20+fraction;scene.draw(.05);
+  const point=scene.display[p.id],screen=cam.screen(point);
+  assert.ok(Math.abs(point.x-(from.x+(to.x-from.x)*fraction))<1e-9,'the friend moves between simulation ticks');
+  assert.ok(Math.abs(screen.x-cam.vw/2)<.01&&Math.abs(screen.y-cam.visibleHeight/2)<.01,'the camera centers the friend on the same rendered frame');
+ }
+ if(motion)p.motion=motion;else delete p.motion;
+ Object.assign(scene,frame);
  scene.saveCamera();assert.equal(win.localStorage.getItem('forest-camera-v2'),savedView);
  assert.equal(JSON.stringify(s),biology);
  pointer(canvas,'pointerdown',200,280);pointer(canvas,'pointermove',253,302);pointer(canvas,'pointerup',253,302);
@@ -210,7 +225,7 @@ const original=JSON.parse(JSON.stringify(getState()));
  click('#overview');assert.equal(scene.followFrame,null);assert.equal(cam.overview,true);
  scene.display[other.id]={x:other.x,y:other.y};
  pressFollow();assert.ok(scene.followFrame);
- for(let step=0;step<7;step++)scene.followFrame(.05);
+ for(let step=0;step<7;step++)followFrame();
  assert.equal(cam.overview,false);
  assert.equal(cam.z,cam.normalZoom,'following uses the overview button’s normal zoom');
  pressFollow();assert.equal(scene.followFrame,null);
