@@ -16,24 +16,16 @@ test('transform remains reversible when editing while pinching and moving',()=>{
 test('leaving overview twice never jumps back to a stale camera',()=>{const c=new Camera();c.resize(360,576);c.zoom(2);c.pan(20,30);c.setOverview(true);c.setOverview(false);c.pan(30,40);const before=c.snapshot();c.setOverview(false);a.deepEqual(c.snapshot(),before);});
 test('saving overview preserves the normal view for the next launch',()=>{const c=new Camera();c.resize(360,576);c.zoom(2);c.pan(20,30);const before=c.snapshot();c.setOverview(true);a.deepEqual(c.snapshot(),before);});
 
-test('following stays still inside the center and eases toward the nearest edge of that area',()=>{
+test('following centers each position above the card at the same zoom and respects world bounds',()=>{
  const c=new Camera();
  c.resize(393,700);c.zoom(1.4);c.setBottomOcclusion(260);
- const center=c.world(c.vw*.6,c.visibleHeight*.5),initial=c.snapshot();
- c.follow(center,.05);
- a.deepEqual(c.snapshot(),initial);
- const friend=c.world(c.vw*.9,c.visibleHeight*.9);
- const before=c.screen(friend);
- c.follow(friend,.05);
- const first=c.screen(friend);
- a.ok(first.x<before.x&&first.x>c.vw*.76);
- a.ok(first.y<before.y&&first.y>c.visibleHeight*.72);
- for(let i=0;i<90;i++)c.follow(friend,.05);
- const settled=c.screen(friend);
- a.ok(Math.abs(settled.x-c.vw*.76)<.5);
- a.ok(Math.abs(settled.y-c.visibleHeight*.72)<.5);
- a.equal(c.z,initial.z);
- for(let i=0;i<8;i++)c.follow({x:10,y:10},.1);
+ for(const friend of [{x:.5,y:.5},{x:.504,y:.498},{x:.68,y:.71}]){
+  c.follow(friend);
+  const point=c.screen(friend);
+  near(point.x,c.vw/2);near(point.y,c.visibleHeight/2);
+ }
+ a.equal(c.z,1.4);
+ c.follow({x:c.bounds.x1,y:c.bounds.y1});
  const corner=c.screen({x:c.bounds.x1,y:c.bounds.y1});
  near(corner.x,c.vw);near(corner.y,c.visibleHeight);
 });

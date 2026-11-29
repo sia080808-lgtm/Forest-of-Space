@@ -210,7 +210,7 @@ class ForestScene {
  }
  springVisible(){return Forest.Objects.springs(this.state()).some(z=>{const p=this.camera.screen(z);return p.x>-30&&p.x<this.vw+30&&p.y>-30&&p.y<this.vh+30;});}
 
- frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<33)return;this.dt=Math.min(.1,(t-this.last)/1000||.033);this.last=t;if(this.inspector){this.inspector.update(this.dt);this.phase=this.inspector.time;}else{this.phase=t/1000;this.followFrame?.(this.dt);}this.draw();}
+ frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<33)return;this.dt=Math.min(.1,(t-this.last)/1000||.033);this.last=t;if(this.inspector){this.inspector.update(this.dt);this.phase=this.inspector.time;}else this.phase=t/1000;this.draw(this.dt);}
  landed(id){this.landing={id,until:this.phase+.8};const p=this.state().individuals.find(p=>p.id===id);this.display[id]={x:p.x,y:p.y};}
  // A friend standing on (or climbing) the sun rock is drawn over it, not hidden by the rock's occlusion pass.
  onRock(pos,id){return Forest.Space.obstacles(this.state()).some(t=>t.type==='rock'&&(!id||t.id===id)&&((pos.x-t.x)/t.rx)**2+((pos.y-t.y)/t.ry)**2<1);}
@@ -722,7 +722,7 @@ class ForestScene {
  }
  shelterDebug(){if(!this.inspector?.scenario?.startsWith('SH'))return;const c=this.ctx,s=this.state(),Sh=Forest.Shelter;c.save();c.font='8px sans-serif';for(const f of s.shelters.facilities){const poly=Sh.polygon(f),a=Sh.ledger(s,f);c.strokeStyle='#4b8169';c.beginPath();poly.forEach((q,i)=>i?c.lineTo(q.x*360,q.y*576):c.moveTo(q.x*360,q.y*576));c.closePath();c.stroke();const t=Sh.transform(f);c.fillStyle='#334d40';c.fillText((a.used/4)+' used / '+(a.reserved/4)+' reserved / '+a.total/4,t.x+25,t.y+184);}for(const p of s.individuals){const b=Sh.bounds(p);c.strokeStyle=Sh.inside(s,p)?'#538661':'#b37a4d';c.strokeRect(b.left*360,b.top*576,(b.right-b.left)*360,(b.bottom-b.top)*576);}c.restore();}
 
- draw(){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;try{this.drawWorld();}finally{this.ctx=target;target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),night=['night','deep','dawn'].includes(Forest.Environment.timeKey(s));if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);this.ringGlow(target);target.restore();}
+ draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;try{this.drawWorld(seconds);}finally{this.ctx=target;target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),night=['night','deep','dawn'].includes(Forest.Environment.timeKey(s));if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);this.ringGlow(target);target.restore();}
 // 0.9.3 여름밤 반딧불: soft lights drifting over the lake shore, drawn after grading so they glow at night. Render only.
 fireflies(c){const s=this.state();if(!Forest.World?.fireflies?.(s))return;const t=s.settings.reducedMotion?0:this.phase||0,hs=q=>{const x=Math.sin(q*127.1+311.7)*43758.5453;return x-Math.floor(x);};c.save();
  for(let i=0;i<30;i++){const x=1.2+hs(i+1)*1.9+Math.sin(t*.13+i)*.025,y=-.05+hs(i+7)*1.1+Math.sin(t*.17+i*2)*.03,q=this.camera.screen({x,y}),b=Math.max(0,Math.sin(t*(.6+hs(i+3)*.7)+i*1.9)),r=(2.4+b*2.2)*this.camera.scale;if(b<.05)continue;
@@ -1082,9 +1082,74 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   return frame;
  }
- drawWorld(){this.hoodPasses=[];const s=this.state(),c=this.ctx,w=this.w,h=this.h,phase=s.settings.reducedMotion?0:this.phase;
+ friendPlacement(s,p,fraction,swim){
+  if(swim&&this.carry?.id!==p.id)return {pos:swim,swimming:true};
+  const motion=p.motion,path=motion?.path||[p];let pos={x:p.x,y:p.y},travelDx=0;
+  if(motion?.tick===s.worldTick&&motion.distance>0){
+   const duration=motion.duration||1;
+   let remaining=motion.distance*Math.min(1,fraction/duration);pos={...path[0]};
+   for(let i=1;i<path.length;i++){
+    const from=path[i-1],to=path[i],d=Forest.Space.distance(from,to);
+    if(!d)continue;
+    const n=Math.min(d,remaining);
+    const dx=to.x-from.x;
+    if(fraction<duration)travelDx=dx;
+    pos={x:from.x+dx*n/d,y:from.y+(to.y-from.y)*n/d};
+    remaining-=n;if(remaining<=0)break;
+   }
+  }
+  const boat=s.world?.lake?.boat;
+  if(boat?.rider===p.id)pos=this.boatPosition(boat);
+  // 0.6.35: a friend resting at the crevice tucks itself into the gap under the big stone (render only: the engine
+  // keeps it on its rest spot just in front); it eases in over 0.6 s and the small front stone covers part of it
+  // 0.8.6 (user: "바위틈으로 들어갈 때 … 휘리릭 달려가면서 … 네모 이미지가 생성"): it walks in and out at its slow resting pace
+  // (it used to glide the 0.04 in 0.6 s in its resting pose and pop straight back out), and the small front stone covers it only
+  // once its feet are behind the stone's lower edge; the band under the stone is cut away only when it sits in the gap (that
+  // cut used to slice the friend into a rectangle while it still stood in front of the stone)
+  const target=this.carry?.id!==p.id?this.nookPos(p):null;this.nookS??={};let ns=this.nookS[p.id],nook=null,seated=false,behind=false,pose=null,nookFacing=0;
+  if(target||ns){if(!ns)ns=this.nookS[p.id]={e:0,last:this.phase,to:target};const dt=Math.max(0,Math.min(.25,this.phase-ns.last));ns.last=this.phase;if(target)ns.to=target;
+   const d=Forest.Space.distance(pos,ns.to),dur=s.settings.reducedMotion?0:Math.max(.6,d/(Forest.Space.GU*.6)),stp=dur?dt/dur:1,was=ns.e;ns.e=target?Math.min(1,ns.e+stp):Math.max(0,ns.e-stp);
+   if(ns.e<=0&&!target)delete this.nookS[p.id];else{const k=ns.e*ns.e*(3-2*ns.e);pos={x:pos.x+(ns.to.x-pos.x)*k,y:pos.y+(ns.to.y-pos.y)*k};nook=ns.to;seated=ns.e>=1;
+    if(ns.e!==was||(ns.e>0&&ns.e<1)){pose='slow';const dx=(ns.to.x-p.x)*(target?1:-1);if(ns.e!==was)travelDx=dx;if(Math.abs(dx)>.0005)nookFacing=Math.sign(dx);}
+    const g=this.creviceGeom();behind=seated||!!g&&pos.y*this.h<g.px(0,352).y;}}
+  const shelf=s.mode==='game'&&p.stroll?.shelf&&this.carry?.id!==p.id&&Forest.World.stoneShelf(s,p.stroll.shelfId);
+  let perch=null;
+  if(shelf){
+   const remaining=Forest.Space.distance(pos,p.stroll);
+   if(remaining<.004)perch=Forest.Objects.shelfPose(s,p);
+   const lift=perch?.lift??shelf.rise*Math.max(0,1-remaining/.095);
+   pos={x:pos.x,y:pos.y-lift/this.h};
+   if(perch)pose='rest';
+  }
+  let sphagnum=0,treeDepth=p.y;
+  if(p.stroll?.perch&&p.stroll.arrivedAt!=null&&this.carry?.id!==p.id){
+   const tree=Forest.Trees.all(s).find(t=>t.id===p.stroll.perch&&!t.stored);
+   if(tree){
+    const seat=Forest.Trees.perchSeat(tree,p);
+    treeDepth=Math.max(treeDepth,tree.y);
+    const elapsed=s.worldTick+fraction-p.stroll.arrivedAt,left=p.stroll.linger-elapsed;
+    const k=s.settings.reducedMotion?1:Math.max(0,Math.min(1,elapsed/2,left/2));
+    pos={x:pos.x+(seat.x-pos.x)*k,y:pos.y+(seat.y-pos.y)*k};
+    pose=k>=1?'rest':'slow';
+    const cover=Math.max(0,Math.min(1,elapsed-2,left-2));
+    sphagnum=s.settings.reducedMotion?1:cover*cover*(3-2*cover);
+   }
+  }
+  return {pos,path,travelDx,nook,seated,behind,nookFacing,pose,perch,treeDepth,sphagnum};
+ }
+ drawWorld(seconds){this.hoodPasses=[];const s=this.state(),c=this.ctx,w=this.w,h=this.h,phase=s.settings.reducedMotion?0:this.phase;
   if(this.tick!==s.worldTick){this.tick=s.worldTick;this.tickAt=this.phase;}const fraction=Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
-  const paper=this.assets.garden;c.drawImage(paper,paper.width*.44,paper.height*.02,paper.width*.16,paper.height*.1,0,0,this.vw,this.vh);/* 0.9.5: the screen backdrop is a plain patch of paper (the old crop held a bit of fern leaf that showed, stretched, at the bottom left: user "노란 조각") */{const cal=this.cal(),snow=!cal?0:cal.id==='winter'?cal.blend:cal.prev==='winter'?1-cal.blend:0;if(snow>0){c.save();c.globalAlpha=snow;c.fillStyle='rgb(250,250,247)';c.fillRect(0,0,this.vw,this.vh);c.restore();}}/* 0.8.1: in winter the area outside the forest is snow too */const wb=Forest.World?Forest.World.bounds(s):{x0:0,y0:0,x1:1,y1:1};this.syncWorld(wb);this.mending=this.mendingFrame(s,fraction);const base=c.getTransform();
+  const paper=this.assets.garden;c.drawImage(paper,paper.width*.44,paper.height*.02,paper.width*.16,paper.height*.1,0,0,this.vw,this.vh);/* 0.9.5: the screen backdrop is a plain patch of paper (the old crop held a bit of fern leaf that showed, stretched, at the bottom left: user "노란 조각") */{const cal=this.cal(),snow=!cal?0:cal.id==='winter'?cal.blend:cal.prev==='winter'?1-cal.blend:0;if(snow>0){c.save();c.globalAlpha=snow;c.fillStyle='rgb(250,250,247)';c.fillRect(0,0,this.vw,this.vh);c.restore();}}/* 0.8.1: in winter the area outside the forest is snow too */const wb=Forest.World?Forest.World.bounds(s):{x0:0,y0:0,x1:1,y1:1};this.syncWorld(wb);
+  const swimming=s.world?.lake?.swim?.ids.map(id=>Forest.Swim.pose(s,id,fraction));
+  const swimFor=id=>swimming?.[s.world.lake.swim.ids.indexOf(id)];
+  let followedFriend,followedPlacement;
+  if(!this.inspector)this.followFrame?.(seconds,p=>{
+   // Use the same interpolated position for this frame's camera and sprite.
+   followedFriend=p;
+   followedPlacement=this.friendPlacement(s,p,fraction,swimFor(p.id));
+   return followedPlacement.pos;
+  });
+  this.mending=this.mendingFrame(s,fraction);const base=c.getTransform();
   const enter=()=>{c.save();c.translate(this.camera.tx,this.camera.ty);c.scale(this.camera.scale,this.camera.scale);c.beginPath();c.rect(wb.x0*w,wb.y0*h,(wb.x1-wb.x0)*w,(wb.y1-wb.y0)*h);c.clip();};
   const a=this.camera.world(0,0),b=this.camera.world(this.vw,this.vh),view={x0:a.x,y0:a.y,x1:b.x,y1:b.y};
   const cal=this.cal(),trees=Forest.Trees.drafts(s,this.preview).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
@@ -1110,8 +1175,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(Art&&this.assets.pillbug){const r=this.pillRoll,walk=r<.001,sw=walk?Math.sin(tt*.25):(this.pillSway??0),x=(bx+sw*.012)*w,dir=walk?(Math.cos(tt*.25)>=0?1:-1):(this.pillDir??1);if(walk){this.pillSway=sw;this.pillDir=dir;}
     if(r>=.999)Art.neighbour(c,this.assets,'pillbugBall',{x,y:by*h,size:w*.02,still:true});else if(walk)Art.neighbour(c,this.assets,'pillbug',{x,y:by*h,size:w*.04,dir,phase:tt,still});else Art.pillbugCurl(c,this.assets,{x,y:by*h,size:w*.04,ball:w*.02,dir,r});}
    else{const x=bx*w,y=by*h;c.fillStyle='#777a69';c.beginPath();c.ellipse(x,y,5,3.6,-.2,0,Math.PI*2);c.fill();}}
-  const swimming=s.world?.lake?.swim?.ids.map(id=>Forest.Swim.pose(s,id,fraction));
-  const swimFor=id=>swimming?.[s.world.lake.swim.ids.indexOf(id)];
   const drawOrder=p=>swimFor(p.id)?.y??p.y;
   let treeIndex=0;
   const treesBefore=y=>{
@@ -1124,22 +1187,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const rainScene=globalThis.ForestAfterRain?.live(s);
   const riders=[];// friends drawn on top of the sun rock this frame (0.6.31)
   for(const p of s.individuals.filter(x=>x.active).sort((a,b)=>drawOrder(a)-drawOrder(b))){
-   const motion=p.motion,path=motion?.path||[p];let pos={x:p.x,y:p.y},travelDx=0;
-   if(motion?.tick===s.worldTick&&motion.distance>0){
-    const duration=motion.duration||1;
-    let remaining=motion.distance*Math.min(1,fraction/duration);pos={...path[0]};
-    for(let i=1;i<path.length;i++){
-     const from=path[i-1],to=path[i],d=Forest.Space.distance(from,to);
-     if(!d)continue;
-     const n=Math.min(d,remaining);
-     const dx=to.x-from.x;
-     if(fraction<duration)travelDx=dx;
-     pos={x:from.x+dx*n/d,y:from.y+(to.y-from.y)*n/d};
-     remaining-=n;if(remaining<=0)break;
-    }
-   }
-   const swim=swimFor(p.id);
-   if(swim&&this.carry?.id!==p.id){
+   const placement=p===followedFriend?followedPlacement:this.friendPlacement(s,p,fraction,swimFor(p.id));
+   if(placement.swimming){
+    const swim=placement.pos;
     treesBefore(swim.y);this.display[p.id]=swim;this.facing??={};
     const pt=this.camera.screen(swim),button=document.querySelector('[data-pet="'+p.id+'"]');
     if(button){button.style.left=pt.x+'px';button.style.top=pt.y+'px';const size=this.petSize(p)*this.camera.scale;button.style.width=Math.max(48,size*.8)+'px';button.style.height=Math.max(48,size*.9)+'px';button.hidden=pt.x<0||pt.x>this.vw||pt.y<0||pt.y>this.vh;}
@@ -1149,8 +1199,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
     continue;
    }
-   const boat=s.world?.lake?.boat;
-   if(boat?.rider===p.id)pos=this.boatPosition(boat);
+   const {pos,path,travelDx,nook,seated,behind,perch,treeDepth,sphagnum}=placement,motion=p.motion;
    let kind=motion?.kind||'idle';if(kind==='drink'&&!motion?.rainSip&&p.objectTask?.kind!=='edgeDrink'&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&fraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
    if(this.landing?.id===p.id&&this.landing.until>this.phase)kind='land';
    {const sp=kind==='idle'&&s.mode==='game'?Forest.Objects.strollPose?.(s,p,s.worldTick+fraction):null;if(sp){kind=sp.pose==='sniff'?'sniff':sp.pose==='sit'?'rest':'idle';if(sp.face&&!s.settings.reducedMotion){this.facing=this.facing||{};this.facing[p.id]=sp.face;}}}   // 0.8.7 stroll poses (render only)
@@ -1160,41 +1209,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     // on the rock: 볕 쬐기 only when the rock warms it (a cold day), 슈퍼 광합성 (big motes) whenever it photosynthesises there
     if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s)?'bask':photoOnRock?'photo':'rest';}
     else if(kind==='idle'&&(g==='good'||g==='near')&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
-   // 0.6.35: a friend resting at the crevice tucks itself into the gap under the big stone (render only: the engine
-   // keeps it on its rest spot just in front); it eases in over 0.6 s and the small front stone covers part of it
-   // 0.8.6 (user: "바위틈으로 들어갈 때 … 휘리릭 달려가면서 … 네모 이미지가 생성"): it walks in and out at its slow resting pace
-   // (it used to glide the 0.04 in 0.6 s in its resting pose and pop straight back out), and the small front stone covers it only
-   // once its feet are behind the stone's lower edge; the band under the stone is cut away only when it sits in the gap (that
-   // cut used to slice the friend into a rectangle while it still stood in front of the stone)
-   const target=!(this.carry?.id===p.id)?this.nookPos(p):null;this.nookS??={};let ns=this.nookS[p.id],nook=null,seated=false,behind=false;
-   if(target||ns){if(!ns)ns=this.nookS[p.id]={e:0,last:this.phase,to:target};const dt=Math.max(0,Math.min(.25,this.phase-ns.last));ns.last=this.phase;if(target)ns.to=target;
-    const d=Forest.Space.distance(pos,ns.to),dur=s.settings.reducedMotion?0:Math.max(.6,d/(Forest.Space.GU*.6)),stp=dur?dt/dur:1,was=ns.e;ns.e=target?Math.min(1,ns.e+stp):Math.max(0,ns.e-stp);
-    if(ns.e<=0&&!target)delete this.nookS[p.id];else{const k=ns.e*ns.e*(3-2*ns.e);pos={x:pos.x+(ns.to.x-pos.x)*k,y:pos.y+(ns.to.y-pos.y)*k};nook=ns.to;seated=ns.e>=1;
-     if(ns.e!==was||(ns.e>0&&ns.e<1)){kind='slow';this.facing=this.facing||{};const dx=(ns.to.x-p.x)*(target?1:-1);if(ns.e!==was)travelDx=dx;if(Math.abs(dx)>.0005)this.facing[p.id]=dx<0?-1:1;}
-     const g=this.creviceGeom();behind=seated||!!g&&pos.y*this.h<g.px(0,352).y;}}
-   const shelf=s.mode==='game'&&p.stroll?.shelf&&this.carry?.id!==p.id&&Forest.World.stoneShelf(s,p.stroll.shelfId);
-   let perch=null;
-   if(shelf){
-    const remaining=Forest.Space.distance(pos,p.stroll);
-    if(remaining<.004)perch=Forest.Objects.shelfPose(s,p);
-    const lift=perch?.lift??shelf.rise*Math.max(0,1-remaining/.095);
-    pos={x:pos.x,y:pos.y-lift/h};
-    if(perch)kind='rest';
-   }
-   let sphagnum=0,treeDepth=p.y;
-   if(p.stroll?.perch&&p.stroll.arrivedAt!=null&&this.carry?.id!==p.id){
-    const tree=Forest.Trees.all(s).find(t=>t.id===p.stroll.perch&&!t.stored);
-    if(tree){
-     const seat=Forest.Trees.perchSeat(tree,p);
-     treeDepth=Math.max(treeDepth,tree.y);
-     const elapsed=s.worldTick+fraction-p.stroll.arrivedAt,left=p.stroll.linger-elapsed;
-     const k=s.settings.reducedMotion?1:Math.max(0,Math.min(1,elapsed/2,left/2));
-     pos={x:pos.x+(seat.x-pos.x)*k,y:pos.y+(seat.y-pos.y)*k};
-     kind=k>=1?'rest':'slow';
-     const cover=Math.max(0,Math.min(1,elapsed-2,left-2));
-     sphagnum=s.settings.reducedMotion?1:cover*cover*(3-2*cover);
-    }
-   }
+   if(placement.pose)kind=placement.pose;
+   if(placement.nookFacing)(this.facing??={})[p.id]=placement.nookFacing;
    const friendship=typeof ForestFriendship!=='undefined'?ForestFriendship.pose(s,p):null;
    if(friendship?.face&&(p.species!=='madi'||Math.abs(travelDx)<=1e-6)){
     this.facing??={};this.facing[p.id]=friendship.face;
