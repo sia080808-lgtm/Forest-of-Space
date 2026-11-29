@@ -88,6 +88,28 @@ test('Ridley brushes for 3 s, helps a different friend after 10 s and the same o
  a.equal(copy.individuals.find(p=>p.id===first.id).brushedAt,cast+3);
 });
 
+test('moving either friend during a brush ends it before any pests are removed',()=>{
+ for(const moved of ['helper','recipient','old-save']){
+  const s=game(),helper=s.individuals[0];
+  Object.assign(helper,{x:.42,y:.74,B:60,energy:90,nutrition:60,mood:90,nextObjectChoice:450});
+  const recipient=friend(s,'bonbon',.57,.71,{xp:15,energy:90,mood:90,nextObjectChoice:450});
+  const st=s.objects.creatures,pest={id:'cr:'+st.nextId++,kind:'mealy',host:recipient.id,since:s.worldTick,bad:0,lastWork:0,carry:null,density:35,low:0,honey:0};
+  st.groups.push(pest);
+  const step=()=>{Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:180,transition:0});F.step(s);};
+  for(let t=0;t<30&&helper.skill?.phase!=='do';t++)step();
+  a.equal(helper.skill?.phase,'do');a.equal(recipient.skillHold,helper.id);
+  const spot={x:1.05,y:.72},pet=moved==='helper'?helper:recipient;
+  if(moved==='old-save')Object.assign(pet,spot,{settleUntil:s.worldTick+1});
+  else{
+   F.relocate(s,pet.id,spot);
+   a.equal(helper.skill,undefined);a.equal(recipient.skillHold,undefined);
+  }
+  for(let t=0;t<3;t++)step();
+  a.equal(recipient.brushedAt,undefined);a.ok(pest.density>30);
+  a.ok(helper.skillRest.brush>s.worldTick);
+ }
+});
+
 test('Ridley leaves an optional shade visit and finishes brushing mealybugs in normal play',()=>{
  const s=game(),O=F.Objects;
  const r=s.individuals[0],buddy=friend(s,'bonbon',.57,.71,{xp:15});

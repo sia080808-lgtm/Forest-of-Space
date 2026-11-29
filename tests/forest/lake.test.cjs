@@ -68,6 +68,23 @@ test('LK-07 lake events: frog surprise once a day, dragonfly emergence watched i
  s.worldTick=c0+14400+100;W.lakeStep(s);a.equal(W.inWater(s,p),false,'thawed: back on the shore');F.valid(s);
  const bad=game();bad.world.regions=['forest','lakeshore'];bad.world.lake={ready:true,scents:3,fx:{react:{x:{k:'dance',at:1}}}};a.throws(()=>F.valid(bad),/호수/);
 });
+test('manual relocation ends lakeside drinking and old saves cannot drink away from the shore',()=>{
+ const s=game(5);W.openLake(s);s.worldTick=3660;calm(s);
+ const p=s.individuals[0];Object.assign(p,{x:1.32,y:.5,B:25,energy:80,nutrition:70,mood:80});
+ for(let t=0;t<90&&!(p.stroll?.lake==='drink'&&p.motion.water>0);t++){calm(s);F.step(s);}
+ a.equal(p.stroll?.lake,'drink');a.ok(p.motion.water>0);
+ const spot={x:.51,y:.67},water=s.ledger.lake,oldSave=F.clone(s);
+ a.throws(()=>F.relocate(s,p.id,s.spring));a.equal(p.stroll?.lake,'drink');
+ F.relocate(s,p.id,spot);
+ a.equal(p.stroll,undefined);a.equal(p.walkPlan,undefined);
+ const oldPet=oldSave.individuals[0];Object.assign(oldPet,spot,{settleUntil:s.worldTick+1});
+ for(const state of [s,F.migrate(oldSave)]){
+  for(let t=0;t<3;t++){calm(state);F.step(state);}
+  a.equal(state.ledger.lake,water);
+  a.notEqual(state.individuals[0].stroll?.lake,'drink');
+ }
+});
+
 test('LK-08 a thirsty friend near the open shore walks to the water and drinks (lake inflow recorded); not when frozen; lake neighbours are remembered for the guide',()=>{
  const s=game(5);s.world.regions=[...s.world.regions,'lakeshore'];const c0=s.environment.calendar?.start??0;s.worldTick=c0+3600+100;calm(s);
  const p=s.individuals[0];Object.assign(p,{x:1.32,y:.5,B:15,energy:80,nutrition:70,mood:80,active:true});s.individuals=[p];

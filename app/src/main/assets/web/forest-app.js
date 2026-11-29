@@ -31,24 +31,29 @@ function leafCondition(p){return 100-clampPct(p.damage||0);}
 function leafConditionLabel(p){return Math.floor(leafCondition(p)*10)/10+' / 100';}
 function leafDamageStat(p){
  const torn=Boolean(F.Leaf.flags(p)&F.Leaf.TORN);
- return '<div class="stat"><span>손상</span><progress max="100" value="'+leafCondition(p)+'" aria-label="손상'+(torn?' · 찢어짐':'')+'" aria-valuetext="'+leafConditionLabel(p)+'"></progress><b>'+leafConditionLabel(p)+'</b></div>';
+ return '<div class="stat"><span>잎 상태</span><progress max="100" value="'+leafCondition(p)+'" aria-label="잎 상태'+(torn?' · 찢어짐':'')+'" aria-valuetext="'+leafConditionLabel(p)+'"></progress><b>'+leafConditionLabel(p)+'</b></div>';
 }
 function rangeStat(label,value,band,status,readout,style){
- const position=Math.round(clampPct(value)*10)/10;
+ const position=clampPct(value);
  return '<div class="stat two '+style+'"><span>'+label+'</span><div class="track" role="meter" aria-label="'+label+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+position+'" aria-valuetext="'+readout+'"><i class="fit" style="left:'+band.lo+'%;width:'+(band.hi-band.lo)+'%"></i><i class="mark" style="left:'+position+'%"></i></div><b>'+status+'</b></div>';
 }
 function stats(p){
- const V=window.ForestVitals,band=V.band(p),energy=V.shown(p);
- const care=(label,value,low,high)=>{
-  const zone=V.zone(value,band),name=zone==='ok'?'적정':value<band.lo?low:high;
-  const readout=Math.round(value)+' · '+name;
-  return rangeStat(label,value,band,readout,readout,zone);
+ const V=window.ForestVitals,{band,water}=V.targets(p),energy=V.shown(p);
+ const needsWater=p.active&&!p.mounted&&(p.B<water.start||p.objectNeeds?.water&&p.B<water.end);
+ const care=(label,value,low,high,replenish=false)=>{
+  const zone=V.zone(value,band),soon=zone==='ok'&&replenish;
+  const name=zone==='ok'?(soon?'보충':'적정'):value<band.lo?low:high;
+  const rounded=Math.round(value);
+  // Keep one decimal on the original side of the threshold if rounding changes the condition.
+  const shown=V.zone(rounded,band)===zone?rounded:(rounded<value?Math.ceil(value*10):Math.floor(value*10))/10;
+  const readout=shown+' · '+name;
+  return rangeStat(label,value,band,readout,soon?shown+' · 적정 범위, 수분을 보충할 때':readout,zone);
  };
  const temp=V.temperature(state,p);
  const temperature=p.active?rangeStat('온도',temp.value,V.TEMPERATURE_BAND,temp.label,temp.label,'temperature'):
   '<div class="stat two temperature"><span>온도</span><div class="track" aria-hidden="true"></div><b>—</b></div>';
  const vigor='<div class="stat"><span>기운</span><progress max="100" value="'+p.energy+'" aria-label="기운"></progress><b>'+energy.now+' / '+energy.max+'</b></div>';
- return '<div class="stats">'+vigor+care('수분',p.B,'마름','과습')+
+ return '<div class="stats">'+vigor+care('수분',p.B,'마름','과습',needsWater)+
   leafDamageStat(p)+care('영양',p.nutrition,'결핍','과잉')+growthStat(p)+temperature+'</div>';
 }
 function refreshStats(container,p){
@@ -94,13 +99,30 @@ scene.onMove=id=>{
 function targets(){const root=$('targets');root.replaceChildren();for(const p of state.individuals.filter(p=>p.active)){const b=document.createElement('button');b.className='pet-target';b.dataset.pet=p.id;b.setAttribute('aria-label',p.name+' · '+speciesName(p)+' 선택');b.addEventListener('click',()=>scene.onSelect('pet',p.id));const label=document.createElement('span');label.className='pet-label';label.hidden=!state.settings.showName&&!state.settings.showLevel;label.textContent=[state.settings.showName?p.name:'',state.settings.showLevel?'Lv.'+F.level(p):''].filter(Boolean).join(' · ');b.append(label);root.append(b);}}
 function closeCard(){delete $('select-card').dataset.key;delete $('select-card').dataset.objectId;delete $('select-card').dataset.objectHtml;$('select-card').classList.remove('object-card');selected=null;patchSelected=null;scene.selected=null;$('select-card').hidden=true;}
 function updateObjectCard(card,id){const html=ForestObjectCards.render(state,id,icon('close'));if(!html){closeCard();return;}
- const same=card.dataset.objectId===id;if(same&&card.dataset.objectHtml===html)return;
- const scroll=same?card.scrollTop:0,open=same&&card.querySelector('[data-object-details]')?.open,focused=card.contains(document.activeElement)?document.activeElement?.dataset.action:null,summaryFocused=same&&document.activeElement===card.querySelector('summary');
- card.innerHTML=html;card.dataset.objectId=id;card.dataset.objectHtml=html;card.classList.add('object-card');
- const details=card.querySelector('[data-object-details]');if(details)details.open=!!open;card.scrollTop=scroll;
- if(focused)card.querySelector('[data-action="'+focused+'"]')?.focus({preventScroll:true});else if(summaryFocused)card.querySelector('summary')?.focus({preventScroll:true});
+ if(card.dataset.objectId!==id){
+  card.innerHTML=html;card.dataset.objectId=id;card.classList.add('object-card');card.scrollTop=0;
+ }else if(card.dataset.objectHtml!==html){
+  const fresh=document.createElement('template');fresh.innerHTML=html;
+  const scroll=card.scrollTop;
+  for(const next of fresh.content.querySelectorAll('[data-object-content]')){
+   const current=card.querySelector('[data-object-content="'+next.dataset.objectContent+'"]');
+   if(current.innerHTML!==next.innerHTML)current.innerHTML=next.innerHTML;
+  }
+  const actions=card.querySelector('.object-actions'),nextActions=fresh.content.querySelector('.object-actions');
+  const buttons=[...actions.children],nextButtons=[...nextActions.children];
+  if(buttons.length!==nextButtons.length||buttons.some((button,i)=>button.dataset.action!==nextButtons[i].dataset.action||button.dataset.friend!==nextButtons[i].dataset.friend)){
+   actions.replaceChildren(...nextButtons);
+  }else for(const [i,button] of buttons.entries()){
+   const next=nextButtons[i];
+   if(button.textContent!==next.textContent)button.textContent=next.textContent;
+   if(button.disabled!==next.disabled)button.disabled=next.disabled;
+  }
+  if(actions.hidden!==nextActions.hidden)actions.hidden=nextActions.hidden;
+  card.scrollTop=scroll;
+ }
+ card.dataset.objectHtml=html;
 }
-function previewObjectUpgrade(id){try{const next=F.Objects.planUpgrade(state,id),u=F.Objects.upgradeStatus(state,id);scene.objectExpansionPreview={id,scale:F.Objects.scale(next,id)};const cancel=()=>{scene.objectExpansionPreview=null;closeDialog();};dialog('자리를 넓힐까요?','보유량 '+u.capacity+' → '+u.nextCapacity+'. 지금 남아 있는 양은 그대로이고 비용은 없어요.',[{label:'취소',fn:cancel},{label:'넓히기',fn:()=>commit(s=>{F.Objects.upgrade(s,id);F.event(s,'object-upgrade','자리를 넓혔어요.',{object:id});},()=>{cancel();showCard();})}]);}catch(e){notice(e.message);}}
+function previewObjectUpgrade(id){try{const next=F.Objects.planUpgrade(state,id),u=F.Objects.upgradeStatus(state,id);dialog('자리를 넓힐까요?','보유량 '+u.capacity+' → '+u.nextCapacity+'. 지금 남아 있는 양은 그대로이고 비용은 없어요.',[{label:'취소',fn:closeDialog},{label:'넓히기',fn:()=>commit(s=>{F.Objects.upgrade(s,id);F.event(s,'object-upgrade','자리를 넓혔어요.',{object:id});},()=>{closeDialog();showCard();})}]);scene.objectExpansionPreview={id,scale:F.Objects.scale(next,id)};}catch(e){notice(e.message);}}
 function showCard(){if(editor)return;const card=$('select-card');if(!selected&&!patchSelected){card.hidden=true;return;}card.hidden=false;
  if(selected){card.classList.remove('object-card');delete card.dataset.objectId;delete card.dataset.objectHtml;const p=state.individuals.find(x=>x.id===selected);if(!p){closeCard();return;}const key=p.id+'|'+p.name+'|'+state.settings.showState;if(card.dataset.key===key){card.querySelector('.badge').textContent='Lv.'+F.level(p);card.querySelector('.select-head p').textContent=actionReason(p)+leafNote(p);refreshStats(card,p);return;}card.dataset.key=key;card.innerHTML='<div class="select-head"><img class="portrait" src="'+portrait(p.species)+'" alt=""><div><h2>'+escape(p.name)+' <span class="badge">Lv.'+F.level(p)+'</span></h2><p>'+actionReason(p)+escape(leafNote(p))+'</p></div><button class="icon close" data-action="close-card" aria-label="선택 닫기">'+icon('close')+'</button></div>'+(state.settings.showState?stats(p):'<p class="sub">상태 수치는 설정에서 다시 켤 수 있어요.</p>')+'<div class="button-pair"><button class="secondary" data-action="move-pet" data-id="'+escape(p.id)+'">옮기기</button><button class="primary" data-action="detail" data-id="'+escape(p.id)+'">자세히 보기</button></div>';
  }else {delete card.dataset.key;if(patchSelected==='shelter')patchSelected='shelter-0';updateObjectCard(card,patchSelected);}
@@ -606,8 +628,8 @@ function endEditor(){
  editorReturn=null;clearPlacement();$('world').classList.remove('editing-layout');
  editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;markDecorating(false);syncEditorViewport();
 }
-function dialog(title,text,buttons,input){carry.cancel();audio.cancelShots();const root=$('dialog-root');root.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">'+escape(title)+'</h2><p>'+escape(text)+'</p>'+(input?'<input id="dialog-input" maxlength="20" aria-label="친구 별명" value="'+escape(input)+'">':'')+'<div class="button-pair">'+buttons.map((b,i)=>'<button class="'+(i===buttons.length-1?'primary':'secondary')+'" data-dialog="'+i+'">'+escape(b.label)+'</button>').join('')+'</div></section></div>';buttons.forEach((b,i)=>root.querySelector('[data-dialog="'+i+'"]').onclick=()=>b.fn());root.querySelector('input,button').focus();root.onkeydown=e=>{if(e.key==='Escape')closeDialog();if(e.key==='Tab'){const nodes=[...root.querySelectorAll('input,button')];const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}};}
-function closeDialog(){const clockOpen=$('forest-clock-detail');$('dialog-root').replaceChildren();pendingImport=null;if(clockOpen)$('forest-clock').focus();}
+function dialog(title,text,buttons,input){carry.cancel();audio.cancelShots();scene.objectExpansionPreview=null;const root=$('dialog-root');root.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">'+escape(title)+'</h2><p>'+escape(text)+'</p>'+(input?'<input id="dialog-input" maxlength="20" aria-label="친구 별명" value="'+escape(input)+'">':'')+'<div class="button-pair">'+buttons.map((b,i)=>'<button class="'+(i===buttons.length-1?'primary':'secondary')+'" data-dialog="'+i+'">'+escape(b.label)+'</button>').join('')+'</div></section></div>';buttons.forEach((b,i)=>root.querySelector('[data-dialog="'+i+'"]').onclick=()=>b.fn());root.querySelector('input,button').focus();root.onkeydown=e=>{if(e.key==='Escape')closeDialog();if(e.key==='Tab'){const nodes=[...root.querySelectorAll('input,button')];const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}};}
+function closeDialog(){scene.objectExpansionPreview=null;const clockOpen=$('forest-clock-detail');$('dialog-root').replaceChildren();pendingImport=null;if(clockOpen)$('forest-clock').focus();}
 
 // 1.2.6 (user: "관리자모드에서 검수실 기능 삭제"): the 검수실 (fixture scenes and a motion player) is gone from the app; a friend's skill is now shown
 // from the admin 친구 tab with '스킬 보기' on the real garden.

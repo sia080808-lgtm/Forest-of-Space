@@ -58,10 +58,10 @@ function model(s,id){
  const wind=Math.round(F.Weather.wind(s,probe)),weatherSafe=wind<60;
  if(f){const v=Sh.ledger(s,f),actual=s.individuals.filter(p=>p.active&&!p.mounted&&p.shelter?.facilityId===id&&Sh.inside(s,p)).length;
   m.description=Sh.isRock(f)?'이끼 덮인 바위 아래에서 몸과 잎을 쉬게 하는 자리예요.':'몸과 잎까지 안에 들어와 쉬는 자리예요.';m.status='쉬는 친구 '+actual+'명 · 전체 '+number(v.total/4)+'공간';
-  m.metrics=[metric('used','사용 중',number(v.used/4)+'공간','퇴실 중인 공간 포함'),metric('free','빈 공간',number(v.free/4)+'공간'),metric('reserved','예약 중',number(v.reserved/4)+'공간'),metric('recovery','이용 시 기운','+4 / 분','기운 80%까지')];
+  m.metrics=[metric('used','사용 중',number(v.used/4)+'공간','퇴실 중인 공간 포함'),metric('free','빈 공간',number(v.free/4)+'공간'),metric('reserved','예약 중',number(v.reserved/4)+'공간'),metric('recovery','이용 시 기운','+'+O.shelterRestRate(s)+'%p / 분','최대 기운의 '+O.REST_ENERGY_LIMIT+'%까지')];
   m.gauge={label:'쉼터 공간',max:v.total/4,parts:[{label:'사용',value:v.used/4,tone:'moss'},{label:'예약',value:v.reserved/4,tone:'raw'}],free:v.free/4};
   m.rows=[['함께 쉬는 친구',v.seats+'명까지'],['성체 리들리','1공간'],['성체 엘레판','2공간'],['성체가 되면 필요한 공간',number(Sh.projectedNeed(s)/4)+'공간'],['빗방울 차단','90%'],['바람 줄임','80%']];
-  m.effects=['쉬기·잠으로 기운 +3/분. 비·바람을 막고, 과습한 친구는 안에서 수분이 −1.5/분씩 말라요. 어두워서 광합성은 안 돼요.','빈 공간이 있어도 몸과 잎이 맞고 입구가 열려 있어야 들어갈 수 있어요.'];
+  m.effects=['쉬거나 자는 동안 기운을 회복해요. 추운 날에는 더 빠르게 회복해요. 비·바람을 막고, 과습한 친구는 안에서 수분이 −1.5/분씩 말라요. 어두워서 광합성은 안 돼요.','빈 공간이 있어도 몸과 잎이 맞고 입구가 열려 있어야 들어갈 수 있어요.'];
  }else if(type==='litter'||O.isPile(id)){
   // v2.24 step 1: the floor-leaf budget (loose leaves + piles) gates the natural fall; compost has its own cap.
   const L=F.Litter,pile=O.isPile(id),floor=L.floor(s),lcap=L.LCAP,ucap=O.capacity(s,'litter'),compost=L.compost(s),carry=s.individuals.reduce((n,p)=>n+(p.carriedLeaf?.pile===id?p.carriedLeaf.amount:0),0),rates=O.litterRates(s,id),remaining=Math.max(0,s.objects.dayQuota-s.objects.arrivedToday),until=id==='litter'?s.objects.playBoostUntil:z.playBoostUntil;
@@ -78,11 +78,15 @@ function model(s,id){
   m.gauge=meter('이끼가 머금은 물',z.S,O.capacity(s,id));m.status=!weatherSafe||F.Environment.precipitation(s,'rain')>=.6?'날씨가 거세면 안전한 곳에서 쉬어요.':z.S<=0?'물은 말랐어도 놀이와 회복은 가능해요.':'수분은 조금 나누고, 회복은 서서히 도와줘요.';
   m.rows=[['뿌리 수분 흡수',absorptionLabel(F)],['쉬는 친구에게 나누는 물','최대 3 / 분'],['현재 이용',u.count+'명'],['이동 중',u.moving+'명']];m.effects=['안전하게 자리에 머문 시간만큼 회복해요. 들어오는 순간 수치가 오르지는 않아요.','물이 부담스러운 친구(물 종족값 1~2)는 샘터보다 이끼를 먼저 찾아요. 물이 없어도 기운 회복은 유지돼요.'];
  }else if(type==='spring'){
-  const cap=O.capacity(s,id),inflow=s.started&&s.mode==='game'&&!s.offline?(s.spring.inflow||0)*60:0;
+  const cap=O.capacity(s,id),inflow=s.started&&s.mode==='game'&&!s.offline?(z.inflow||0)*60:0;
+  const {drinkRate,splashRate,targetWater}=O.SPRING_USE;
   m.description='비가 모이면 친구들이 찾아와 마시고 놀아요.';
-  m.metrics=[metric('water','마실 수 있는 물',amount(z.water)+' / '+number(cap)),metric('flow','현재 물 유입',number(inflow)+' / 분',inflow>0?'비·녹은 눈이 모여요':'지금 들어오는 물은 없어요'),metric('drink','이용 시 음수','최대 10 / 분','몸 수분 65까지'),metric('splash','물장구',z.water>=cap*.2?'물 충분':'물 부족','물 '+number(cap*.2)+' 이상 필요')];
-  m.gauge=meter('샘터 잔량',z.water,cap);m.status=z.water<=0?'샘터가 비었어요. 비가 와야 다시 물이 모여요.':!weatherSafe?'바람이 잦아든 뒤 이용할 수 있어요.':'물을 마시면 남아 있는 양이 줄어요.';
-  m.rows=[['남아 있는 눈',amount(z.snowWater||0)],['현재 이용',u.count+'명'],['이동 중',u.moving+'명']];m.effects=['보충: 실제 비와 저장된 눈이 녹은 물. 시간만 지나서는 차지 않아요.','마시기: 수분 +10/분(50까지). 물장구: 수분 +6/분(50까지), 기운 +1/분. 마신 만큼 샘물이 줄어요. 물이 적거나 뿌리가 많이 젖으면 가장자리에서 마셔요.'];
+  m.metrics=[metric('water','마실 수 있는 물',amount(z.water)+' / '+number(cap)),metric('flow','현재 물 유입',number(inflow)+' / 분',inflow>0?'비나 녹은 눈이 들어와요. 가득 차면 넘쳐요.':'지금 들어오는 물은 없어요'),metric('drink','이용 시 음수','최대 '+drinkRate+' / 분','몸 수분 '+targetWater+'까지'),metric('splash','물장구',z.water>=cap*.2?'물 충분':'물 부족','물 '+number(cap*.2)+' 이상 필요')];
+  m.gauge=meter('샘터 잔량',z.water,cap);
+  if(z.water<=0&&!(z.snowWater>0))m.status='샘터가 비었어요. 비나 녹은 눈이 들어오면 다시 물이 모여요.';
+  else if(!weatherSafe)m.status='바람이 잦아든 뒤 이용할 수 있어요.';
+  else m.status=z.water<=0?'남아 있는 눈으로 수분을 보충할 수 있어요.':'물을 마시면 남아 있는 양이 줄어요.';
+  m.rows=[['남아 있는 눈',amount(z.snowWater||0)],['현재 이용',u.count+'명'],['이동 중',u.moving+'명']];m.effects=['보충: 실제 비와 저장된 눈이 녹은 물. 시간만 지나서는 차지 않아요.','물장구: 수분 +'+splashRate+'/분('+targetWater+'까지). 마신 만큼 샘물이 줄어요. 물이 적거나 뿌리가 많이 젖으면 가장자리에서 마셔요.'];
  }else if(type==='shade'){
   m.description='넓은 잎 아래에서 햇빛과 빗방울을 덜 맞아요.';
   m.metrics=[metric('shade','빛 줄임','35%','이 잎이 만드는 그늘'),metric('rain','빗방울 차단','50%','잎에 가려진 범위'),metric('light','현재 그늘의 빛',light+' / 100'),metric('energy','이용 시 기운','+1.5 / 분','기운 80%까지')];
@@ -100,7 +104,17 @@ function model(s,id){
  return m;
 }
 function render(s,id,closeIcon='×'){const m=model(s,id);if(!m)return '';const gauge=m.gauge?'<div class="object-gauge" role="img" aria-label="'+escape(m.gauge.label)+'"><div class="object-meter">'+m.gauge.parts.map(p=>'<i class="tone-'+p.tone+'" style="width:'+Math.max(0,Math.min(100,p.value/m.gauge.max*100))+'%"></i>').join('')+'</div><div class="object-legend">'+m.gauge.parts.filter(p=>p.value>0).map(p=>'<span class="tone-'+p.tone+'">'+escape(p.label)+' '+escape(amount(p.value))+'</span>').join('')+'<span>여유 '+escape(amount(m.gauge.free))+'</span></div></div>':'';
- return '<div class="select-head object-head"><div><h2>'+escape(m.name)+'</h2><p>'+escape(m.description)+'</p></div><button class="icon close" data-action="close-card" aria-label="선택 닫기">'+closeIcon+'</button></div><div class="object-metrics">'+m.metrics.map(v=>'<div data-metric="'+v.id+'"><span>'+escape(v.label)+'</span><strong>'+escape(v.value)+'</strong>'+(v.note?'<small>'+escape(v.note)+'</small>':'')+'</div>').join('')+'</div>'+gauge+'<p class="object-status">'+escape(m.status)+'</p><details data-object-details="conditions"><summary>'+(m.facility?'이용 안내':'이용·보충·확장 조건')+'</summary><dl class="object-facts">'+m.rows.map(([k,v])=>'<div><dt>'+escape(k)+'</dt><dd>'+escape(v)+'</dd></div>').join('')+'</dl>'+m.effects.map(t=>'<p class="sub">'+escape(t)+'</p>').join('')+(m.actions.length?'<div class="button-pair object-actions">'+m.actions.map(a=>'<button class="secondary" data-action="'+a.action+'" data-id="'+escape(m.id)+'" '+(a.friend?'data-friend="'+escape(a.friend)+'" ':'')+(a.disabled?'disabled':'')+'>'+escape(a.label)+'</button>').join('')+'</div>':'')+'</details>';
+ const metrics=m.metrics.map(v=>'<div data-metric="'+v.id+'"><span>'+escape(v.label)+'</span><strong>'+escape(v.value)+'</strong>'+(v.note?'<small>'+escape(v.note)+'</small>':'')+'</div>').join('');
+ const facts=m.rows.map(([k,v])=>'<div><dt>'+escape(k)+'</dt><dd>'+escape(v)+'</dd></div>').join('');
+ const effects=m.effects.map(t=>'<p class="sub">'+escape(t)+'</p>').join('');
+ const actions=m.actions.map(a=>'<button class="secondary" data-action="'+a.action+'" data-id="'+escape(m.id)+'" '+(a.friend?'data-friend="'+escape(a.friend)+'" ':'')+(a.disabled?'disabled':'')+'>'+escape(a.label)+'</button>').join('');
+ return '<div class="select-head object-head"><div data-object-content="heading"><h2>'+escape(m.name)+'</h2><p>'+escape(m.description)+'</p></div>'+
+  '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+closeIcon+'</button></div>'+
+  '<div class="object-metrics" data-object-content="metrics">'+metrics+'</div>'+
+  '<div data-object-content="gauge">'+gauge+'</div><p class="object-status" data-object-content="status">'+escape(m.status)+'</p>'+
+  '<details data-object-details="conditions"><summary>'+(m.facility?'이용 안내':'이용·보충·확장 조건')+'</summary>'+
+  '<dl class="object-facts" data-object-content="facts">'+facts+'</dl><div data-object-content="effects">'+effects+'</div>'+
+  '<div class="button-pair object-actions"'+(actions?'':' hidden')+'>'+actions+'</div></details>';
 }
 return {model,render,usage,number,amount};
 });

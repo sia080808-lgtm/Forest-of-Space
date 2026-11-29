@@ -62,6 +62,17 @@ test('copying live state for the next tick keeps the meeting without persisting 
  assert.equal(F.Objects.affinity(s,...s.individuals),4);
  assert.equal(F.Objects.affinity(original,...original.individuals),3);
 });
+test('placement cancels the shared outing only after the new position is saved',()=>{
+ const s=pair();begin(s);
+ const [first,second]=s.individuals,spot={x:.51,y:.67};
+ const place=next=>F.relocate(next,first.id,spot);
+ assert.throws(()=>F.transaction(s,place,()=>false),/저장/);
+ assert(Friends.busy(s,first.id));assert(Friends.busy(s,second.id));
+ const next=F.transaction(s,place,()=>true);
+ assert(!Friends.busy(next,first.id));assert(!Friends.busy(next,second.id));
+ assert.equal(next.individuals[1].nextObjectChoice,s.worldTick);
+ assert.equal(F.Objects.affinity(next,...next.individuals),3);
+});
 test('close friends complete an unobstructed dance through the real engine',()=>{
  const s=pair(8);begin(s,'dance');
  const start=s.individuals.map(p=>({x:p.x,y:p.y}));
