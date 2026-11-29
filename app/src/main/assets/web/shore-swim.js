@@ -151,7 +151,7 @@ function act(s,p,event){
   const maria=s.individuals.find(q=>q.id===a.ids[0]);
   const water=a.buddyWater===undefined?Math.round(p.B):Math.round(a.buddyWater)+' → '+Math.round(p.B);
   dep('skills').recordUse(s,maria,null,'함께 수영 · '+p.name+' 수분 '+water);
-  event?.(s,'swim','마리아와 친구가 수영을 마치고 돌아왔어요.',{individual:maria.id});
+  event?.(s,'swim','마리아와 친구가 수영을 마치고 돌아왔어요.',{individual:maria.id,companion:p.id,completed:true});
  }
  return true;
 }

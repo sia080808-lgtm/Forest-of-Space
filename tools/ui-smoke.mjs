@@ -682,6 +682,31 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  click('#page [data-action="roster"]');assert.equal(saved.individuals.at(-1).active,true);
  console.log('PASS: mountain cherry, spore collection, germination, lineage and entering the garden');
 }
+{
+ const doc=win.document,s=getState(),pet=s.individuals.find(p=>p.active);
+ click('[data-tab="world"]');now+=1000;
+ const panel=doc.getElementById('today-panel'),open=doc.getElementById('today-open');
+ F.event(s,'world','물가에 반딧불이 떠올랐어요.',{viewPoint:{x:1.51,y:.56}});
+ F.event(s,'skill','친구가 잎을 수선했어요.',{individual:pet.id});
+ const previous=JSON.stringify(s);
+ click('#today-open');
+ assert.equal(open.getAttribute('aria-expanded'),'true');
+ assert.equal(panel.hidden,false);assert.equal(JSON.stringify(s),previous);
+ const row=panel.querySelector('[data-action="today-story"]');
+ s.worldTick++;win.__qa.update();
+ assert.equal(panel.querySelector('[data-action="today-story"]'),row);
+ row.click();
+ assert.equal(panel.hidden,true);assert.equal(scene.selected,pet.id);
+ click('#today-open');
+ assert.equal(doc.getElementById('select-card').hidden,true);
+ assert.equal(win.RidleyApp.back(),true);
+ assert.equal(doc.activeElement,open);
+ click('#today-open');
+ const destination=[...panel.querySelectorAll('[data-action="today-story"]')].find(b=>b.textContent.includes('반딧불이'));
+ destination.click();
+ assert.equal(panel.hidden,true);assert.ok(scene.camera.cx>1.25);
+ console.log('PASS: Today history opens without saving, retains controls across ticks, and follows friends or map locations');
+}
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');
