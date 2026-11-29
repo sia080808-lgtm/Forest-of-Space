@@ -14,6 +14,56 @@ test('shared affinity award preserves pair records and applies one cross-activit
  const restored=F.migrate(JSON.parse(JSON.stringify(s)));
  assert.equal(F.Objects.affinity(restored,...restored.individuals),3);
 });
+test('only the first qualifying help starts a relationship and uses the shared affinity budget',()=>{
+ const O=F.Objects;
+ for(const [kind,minimum] of [['mend',5],['brush',10],['swim',10]]){
+  const s=F.create(0,18),a=s.individuals[0],b={...F.clone(a),id:'other'};
+  s.individuals.push(b);s.worldTick=100;
+  assert.equal(O.awardFirstHelp(s,a,b,kind,minimum-.1),false);
+  assert.equal(O.awardFirstHelp(s,a,a,kind,minimum),false);
+  assert.ok(O.awardFirstHelp(s,a,b,kind,minimum));
+  assert.equal(O.awardFirstHelp(s,b,a,'mend',50),false);
+  assert.deepEqual(O.closestFriend(s,b).firstHelp,{kind,by:a.id});
+  s.worldTick=279;assert.equal(O.awardAffinity(s,a,b),false);
+  s.worldTick=280;assert.equal(O.awardFirstHelp(s,b,a,'brush',15),false);
+  assert.ok(O.awardAffinity(s,a,b));
+  s.worldTick=460;assert.equal(O.awardAffinity(s,a,b),false);
+  assert.equal(O.affinity(s,b,a),2);
+  const saved=F.migrate(JSON.parse(JSON.stringify(s))),[helper,recipient]=saved.individuals;
+  const record=saved.objects.friendships[O.pairKey(helper,recipient)];
+  assert.deepEqual(O.closestFriend(saved,recipient).firstHelp,{kind,by:a.id});
+  delete record.firstHelp;
+  saved.worldTick=1300;
+  assert.equal(O.awardFirstHelp(saved,helper,recipient,kind,minimum),false);
+  Object.assign(record,{points:0,sporeHost:a.id});
+  assert.equal(O.awardFirstHelp(saved,helper,recipient,kind,minimum),false);
+  assert.equal(O.affinity(saved,helper,recipient),0);
+  F.valid(saved);
+ }
+});
+test('friend detail prioritizes the current garden and keeps first-meeting order after later visits',()=>{
+ const O=F.Objects,s=F.create(0,18),a=s.individuals[0];
+ const b={...F.clone(a),id:'longtime'},c={...F.clone(a),id:'new'};
+ s.individuals.push(b,c);
+ s.worldTick=100;assert.ok(O.awardAffinity(s,a,b,{firstActivity:'shelf'}));
+ s.worldTick=200;assert.ok(O.awardFirstHelp(s,c,a,'mend',5));
+ s.worldTick=280;assert.ok(O.awardAffinity(s,a,b,{firstActivity:'walk'}));
+ s.worldTick=1300;assert.ok(O.awardAffinity(s,a,b));
+ const restored=F.migrate(JSON.parse(JSON.stringify(s))),[first,old,newFriend]=restored.individuals;
+ const row=O.friendRelationships(restored,first);
+ assert.equal(row.closest.friend.id,old.id);
+ assert.equal(row.closest.firstActivity,'shelf');
+ assert.equal(row.closest.firstMetAt,100);
+ assert.equal(row.recent.friend.id,newFriend.id);
+ assert.equal(row.recent.firstMetAt,200);
+ F.roster(restored,old.id,false);
+ assert.equal(O.friendRelationships(restored,first).closest.friend.id,newFriend.id);
+ F.roster(restored,newFriend.id,false);
+ const waiting=O.friendRelationships(restored,first);
+ assert.equal(waiting.closest.friend.id,old.id);
+ assert.equal(waiting.closest.friend.active,false);
+ assert.equal(waiting.recent,null);
+});
 const Friends=require('../../app/src/main/assets/web/friendship');
 function pair(points=3){
  const s=F.create(0,18);
@@ -122,6 +172,7 @@ test('two new friends earn and save their first affinity by walking in the start
  assert.ok(!F.World.southOpen(restored));
  assert.equal(F.Objects.affinity(restored,a,b),1);
  assert.equal(F.Objects.closestFriend(restored,a).friend.id,b.id);
+ assert.equal(F.Objects.closestFriend(restored,a).firstActivity,'walk');
  assert.equal(F.Objects.closestFriend(restored,b).friend.id,a.id);
  F.valid(restored);
 });

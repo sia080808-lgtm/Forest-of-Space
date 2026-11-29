@@ -221,11 +221,12 @@ const slides=new Map(),slideSel=new Set(),slideCls=n=>typeof n.className==='stri
 function slideKey(el){let k='',n=el;while(n&&n!==document.body){if(n.id){k='#'+n.id+k;break;}const c=slideCls(n),par=n.parentElement,i=par?[...par.children].filter(x=>x.tagName===n.tagName&&slideCls(x).join('.')===c.join('.')).indexOf(n):0;k='>'+n.tagName+(c.length?'.'+c.join('.'):'')+':'+i+k;n=par;}return tab+'|'+k;}
 document.addEventListener('scroll',e=>{const el=e.target;if(!(el instanceof Element)||el.scrollWidth<=el.clientWidth+1)return;slides.set(slideKey(el),el.scrollLeft);const c=slideCls(el);slideSel.add(el.tagName.toLowerCase()+(c.length?'.'+c.map(x=>CSS.escape(x)).join('.'):''));},true);
 new MutationObserver(ms=>{if(!slides.size)return;const sel=[...slideSel].join(',');for(const m of ms)for(const nd of m.addedNodes){if(!(nd instanceof Element))continue;for(const el of [...(nd.matches(sel)?[nd]:[]),...nd.querySelectorAll(sel)]){const v=slides.get(slideKey(el));if(v!=null&&el.scrollLeft!==v&&el.scrollWidth>el.clientWidth+1)el.scrollLeft=v;}}}).observe(document.body,{childList:true,subtree:true});
-function switchTab(next){if(tab==='visit'&&next!=='visit'&&state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=state.worldTick;if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();}
+function switchTab(next){if(tab==='visit'&&next!=='visit'&&state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=state.worldTick;if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===(next==='detail'?returnPage:next);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();}
 // 1.2.6: choosing an item on a page (a climate card low in 설정, a friend's switch in 자세히 보기, a 도감 entry) rebuilt the page and
 // sent it back to the top. The same view keeps its scroll; a different tab, 도감 tab or friend starts at the top.
 let pageView='';function renderPage(){const page=$('page'),view=tab+'|'+(tab==='dex'?dex:'')+'|'+(tab==='detail'?selected:''),keep=view===pageView?page.scrollTop:0;renderPageNow();pageView=view;page.scrollTop=keep;}
-function renderPageNow(){$('page').classList.remove('st');const page=$('page'),p=state.individuals[0];
+function renderPageNow(){const page=$('page'),p=state.individuals[0];
+ page.classList.remove('st');page.classList.toggle('friend-detail-page',tab==='detail');
  if(tab==='visit'){renderVisit();return;}
  if(tab==='album'){renderAlbum(page);return;}
  if(tab==='friends'){page.innerHTML='<h2>함께 지내는 친구</h2><p class="sub">각자의 속도로, 같은 정원에서.</p><div class="section-title"><span>정원에서 생활 중</span><span class="badge">'+state.individuals.filter(x=>x.active).length+'명</span></div>'+state.individuals.map(x=>'<button class="friend-card" data-action="detail" data-id="'+escape(x.id)+'"><img src="'+portrait(x.species)+'" alt=""><div><h3>'+escape(x.name)+'</h3><p>'+speciesName(x)+(x.parentId?' · '+x.generation+'세':'')+' · <span data-friend-level>Lv.'+F.level(x)+'</span></p><p class="sub" data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p></div></button>').join('')+recruitmentPanel();}
@@ -248,7 +249,7 @@ function renderPageNow(){$('page').classList.remove('st');const page=$('page'),p
  }
  fitArt(page);
  if(tab==='detail'){
-  $('spore-detail').insertAdjacentHTML('beforebegin','<section id="friend-relationship" class="panel friend-relationship"><h3>함께 지내는 친구</h3><p></p></section>');
+  $('spore-detail').insertAdjacentHTML('beforebegin','<section id="friend-relationship" class="panel friend-relationship"><h3>함께 지내는 친구</h3><p class="sub" data-bond-empty>아직 친밀도가 쌓인 친구가 없어요.</p><ul class="bond-list" hidden></ul></section>');
   updateFriendRelationship(state.individuals.find(x=>x.id===selected)||p);
  }
 }
@@ -931,17 +932,29 @@ function updateFriendActivities(){
  }
 }
 function updateText(el,text){if(el&&el.textContent!==text)el.textContent=text;}
+const relationshipCauses={
+ mend:'잎을 고쳐 주며 가까워졌어요.',brush:'잎을 털어 주며 가까워졌어요.',
+ swim:'함께 헤엄치며 가까워졌어요.',walk:'함께 산책하며 가까워졌어요.',
+ shelf:'돌선반에서 함께 쉬며 가까워졌어요.'
+};
+function relationshipRow({friend,points,sharedSpore,firstHelp,firstActivity},isRecent=false){
+ const label=isRecent?'새로 친해진 친구':!friend.active?'대기 중':sharedSpore?'포자낭을 맺은 친구':
+  points>=F.Objects.AFFINITY.familiar?'친한 친구':'친해지는 중';
+ const cause=relationshipCauses[firstHelp?.kind??firstActivity]||
+  (sharedSpore?'함께 포자낭을 맺은 적 있어요.':'');
+ const src=portrait(friend.species);
+ return '<li class="bond-row'+(isRecent?' bond-recent':'')+'"><span class="bond-avatar"><img src="'+src+'" data-fit="'+src+'" alt=""></span>'+
+  '<strong>'+escape(friend.name)+'</strong><span class="bond-state">'+label+'</span>'+
+  (cause?'<p class="bond-cause">'+cause+'</p>':'')+'</li>';
+}
 function updateFriendRelationship(p){
- const panel=$('friend-relationship'),bond=F.Objects.closestFriend(state,p);
- if(!bond){
-  updateText(panel.querySelector('p'),'아직 친밀도가 쌓인 친구가 없어요.');
-  return;
- }
- const {friend,points,sharedSpore}=bond;
- const {josa}=F.Recruitment;
- const text=sharedSpore?josa(friend.name,'과','와')+' 함께 포자낭을 맺은 적 있어요.'
-  :points>=F.Objects.AFFINITY.familiar?friend.name+' · 친한 친구':josa(friend.name,'과','와')+' 친해지는 중이에요.';
- updateText(panel.querySelector('p'),text);
+ const panel=$('friend-relationship'),{closest,recent}=F.Objects.friendRelationships(state,p);
+ const list=panel.querySelector('.bond-list');
+ panel.querySelector('[data-bond-empty]').hidden=!!closest;
+ list.hidden=!closest;
+ const html=closest?relationshipRow(closest)+(recent&&recent.friend.id!==closest.friend.id?relationshipRow(recent,true):''):'';
+ if(list.dataset.rows===html)return;
+ list.dataset.rows=html;list.innerHTML=html;fitArt(list);
 }
 function refreshFriendDetail(page,p){
  refreshStats(page,p);

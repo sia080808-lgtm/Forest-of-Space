@@ -29,6 +29,7 @@ test('Maria swims with every existing species and each finishes at its own water
   assert.equal(a.duration,10);
   const before=p.B;
   assert.equal(Skills.today(s,m),0);
+  assert.equal(F.Objects.affinity(s,m,p),0);
   const lakeBefore=s.ledger.lake||0;
   const sample=F.Swim.pose(s,m.id,.5);
   assert(sample&&!F.World.inWater(s,m),'physical state remains on the bank');
@@ -48,6 +49,8 @@ test('Maria swims with every existing species and each finishes at its own water
   assert.equal(s.events.filter(e=>e.type==='swim').length,2);
   assert.equal(Skills.today(s,m),1);
   assert.equal(Skills.today(s,p),0);
+  assert.equal(F.Objects.affinity(s,m,p),1);
+  assert.deepEqual(F.Objects.closestFriend(s,p).firstHelp,{kind:'swim',by:m.id});
   assert.equal(m.skillDay?.last,'함께 수영 · '+p.name+' 수분 '+Math.round(before)+' → 65');
   const saved=F.migrate(F.clone(s));
   assert.equal(saved.individuals[1].skillDay?.last,m.skillDay?.last);
@@ -58,6 +61,15 @@ test('Maria swims with every existing species and each finishes at its own water
   assert.equal(p.swimAfter,s.worldTick+120);
   assert.equal(Skills.today(s,m),1);
  }
+});
+test('a completed swim with under 10 points gained by the companion gives no first affinity',()=>{
+ const {s,m,p}=game();
+ p.B=62;
+ const session=started(s);
+ F.advance(s,session.started+F.Swim.END-s.worldTick);
+ assert.equal(Skills.today(s,m),1);
+ assert.equal(p.B,65);
+ assert.equal(F.Objects.affinity(s,m,p),0);
 });
 test('a sudden wind cancels water intake after a save round trip; no completion refill',()=>{
  const {s,p}=game();
@@ -72,6 +84,7 @@ test('a sudden wind cancels water intake after a save round trip; no completion 
  assert(!restored.world.lake.swim);
  assert.equal(restored.ledger.lake,lake);
  assert(restored.individuals.find(x=>x.id===p.id).B<65);
+ assert.equal(F.Objects.affinity(restored,...restored.individuals),0);
  F.valid(restored);
 });
 test('Maria can swim with someone else after two minutes and with the same friend after five',()=>{

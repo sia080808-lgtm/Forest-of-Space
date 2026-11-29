@@ -211,6 +211,7 @@ function runBrush(s,p,t,walk,ctx){
  const removed=dep('creatures').brush(s,r.id,lv(p,'brush','amount'));
  dep('vitals').energyPts(p,-SK.brush.cost);
  r.brushedAt=s.worldTick;
+ dep('objects').awardFirstHelp(s,p,r,'brush',removed);
  if(removed>0)complete(s,p,ctx,r.name+'의 잎을 털어 주었어요 · 해충 밀도 −'+Math.round(removed*10)/10);
  stop(s,p,true);return {kind:'idle',distance:0};
 }
@@ -293,7 +294,10 @@ function runMend(s,p,t,walk,ctx){
  r.damage-=repaired;
  Leaf.update(r);if(r.leafRecovery&&r.damage<20)r.leafRecovery=false;
  r.mendedAt=s.worldTick;
- if(repaired>0)complete(s,p,ctx,r.name+'의 찢어진 잎을 꿰매 줬어요.');
+ if(repaired>0){
+  dep('objects').awardFirstHelp(s,p,r,'mend',repaired,{fullyMended:!(Leaf.flags(r)&Leaf.TORN)});
+  complete(s,p,ctx,r.name+'의 찢어진 잎을 꿰매 줬어요.');
+ }
  stop(s,p,true);return {kind:'idle',distance:0};
 }
 // Madi never locks the friend's movement. An approach keeps one immutable destination until
