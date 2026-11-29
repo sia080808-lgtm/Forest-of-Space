@@ -103,7 +103,8 @@ test('1.2.19 a shelter door shut by friends standing still (under the leaf umbre
  (p.nextObjectChoice=s.worldTick+1e6,O.choose(s,p,()=>.99));a.notEqual(p.objectTask?.object,'shelter','given up after 8 s');a.equal(p.restCooldown,s.worldTick+300);
  p.restCooldown=0;p.objectTask=task();p.shelter={phase:'moving',facilityId:'shelter-0',since:s.worldTick};p.walkPlan={tx:.3,ty:.2,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};
  for(let i=0;i<9;i++)(p.nextObjectChoice=s.worldTick+1e6,O.choose(s,p,()=>.99));a.notEqual(p.objectTask?.object,'shelter','a search that found no way counts too');
- p.restCooldown=0;p.objectTask=task();p.shelter={phase:'waitingOutside',waitReason:'traffic',since:s.worldTick};
+ p.restCooldown=0;p.objectTask={...task(),kind:'rest',reason:'free',free:true,remaining:24,grade:2};
+ p.shelter={phase:'waitingOutside',waitReason:'traffic',since:s.worldTick};
  for(let i=0;i<7;i++){p.nextObjectChoice=s.worldTick+1e6;O.choose(s,p,()=>.99);a.equal(p.objectTask?.object,'shelter');}
  p.nextObjectChoice=s.worldTick+1e6;O.choose(s,p,()=>.99);
  a.notEqual(p.objectTask?.object,'shelter','entrance traffic also gives up after eight seconds');
