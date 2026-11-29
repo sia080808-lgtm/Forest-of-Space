@@ -1,7 +1,7 @@
 (function(root,factory){
  const api=factory(name=>typeof module==='object'?require('./'+name+'.js'):root[{
   world:'ForestWorld',spatial:'ForestSpace',vitals:'ForestVitals',environment:'ForestEnvironment',
-  objects:'ForestObjects',friendship:'ForestFriendship'
+  objects:'ForestObjects',friendship:'ForestFriendship',skills:'ForestSkills'
  }[name]]);
  if(typeof module==='object')module.exports=api;else root.ForestShoreSwim=api;
 })(globalThis,function(dep){
@@ -128,6 +128,7 @@ function begin(s,event){
  const S=dep('spatial');
  if(a.ids.every((id,i)=>S.distance(s.individuals.find(p=>p.id===id),a.lanes[i].bank)<.001)){
   a.started=s.worldTick;
+  a.buddyWater=s.individuals.find(p=>p.id===a.ids[1]).B;
   event?.(s,'swim','마리아가 친구를 물가로 이끌었어요.',{individual:a.ids[0]});
  }
 }
@@ -146,7 +147,12 @@ function act(s,p,event){
   p.B+=amount;
   s.ledger.lake=(s.ledger.lake||0)+amount;
  }
- if(complete&&i===0)event?.(s,'swim','마리아와 친구가 수영을 마치고 돌아왔어요.',{individual:p.id});
+ if(complete&&i===1){
+  const maria=s.individuals.find(q=>q.id===a.ids[0]);
+  const water=a.buddyWater===undefined?Math.round(p.B):Math.round(a.buddyWater)+' → '+Math.round(p.B);
+  dep('skills').recordUse(s,maria,null,'함께 수영 · '+p.name+' 수분 '+water);
+  event?.(s,'swim','마리아와 친구가 수영을 마치고 돌아왔어요.',{individual:maria.id});
+ }
  return true;
 }
 function pose(s,id,fraction){
@@ -187,6 +193,7 @@ function validate(s){
  if(!W.lakeOpen(s)||!Array.isArray(a.ids)||a.ids.length!==2||a.ids[0]===a.ids[1]||
     !a.ids.every(id=>s.individuals.some(p=>p.id===id))||s.individuals.find(p=>p.id===a.ids[0])?.species!=='maria'||
     a.duration!==undefined&&a.duration!==SWIM_SECONDS||!tick(a.offered)||a.started!==null&&(!tick(a.started)||a.started<a.offered)||
+    a.buddyWater!==undefined&&(!Number.isFinite(a.buddyWater)||a.buddyWater<0||a.buddyWater>100||a.started===null)||
     !Number.isSafeInteger(a.layout)||a.layout<0||!Array.isArray(a.lanes)||a.lanes.length!==2||
     a.lanes.some((l,i)=>!l||!l.bank||!l.water||!W.inside(s,l.bank)||!W.inside(s,l.water)||l.delay!==i*DELAY||
      ['nx','ny','tx','ty'].some(k=>!Number.isFinite(l[k])||Math.abs(l[k])>1.01)))

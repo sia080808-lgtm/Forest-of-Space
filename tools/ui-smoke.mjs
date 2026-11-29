@@ -124,6 +124,42 @@ const original=JSON.parse(JSON.stringify(getState()));
  Object.assign(s,initial);click('[data-tab="world"]');
 }
 
+// A friend in the far east can be found, and the open detail card follows growth and skill results.
+{
+ const s=getState(),initial=F.clone(s),p=s.individuals[0],doc=win.document,q=sel=>doc.querySelector(sel);
+ const card=doc.getElementById('select-card'),cam=scene.camera,originalCamera=cam.snapshot();
+ Object.defineProperty(card,'offsetHeight',{configurable:true,value:230});
+ F.World.openLake(s);scene.syncWorld(F.World.bounds(s));cam.reset();
+ Object.assign(p,{species:'maria',name:'마리아',x:3.15,y:1.23,xp:7});
+ click('[data-tab="friends"]');
+ assert.equal(q('[data-friend-level]').textContent,'Lv.2');
+ p.xp=8;win.__qa.update();
+ assert.equal(q('[data-friend-level]').textContent,'Lv.3');
+ click('#page .friend-card');
+ assert.equal(q('[data-detail-level]').textContent,'Lv.3');
+ const activity=q('[data-activity-for]'),find=q('[data-action="find-pet"]'),hex=q('.hexstats'),skill=q('[data-skill-detail]');
+ find.focus();
+ p.xp=15;win.ForestSkills.recordUse(s,p,null,'함께 수영 · 리들리 수분 45 → 65');win.__qa.update();
+ assert.equal(q('[data-detail-level]').textContent,'Lv.4');
+ assert.equal(q('[data-detail-xp]').textContent,'15 XP');
+ assert.equal(q('#page .stat.grow b').textContent,'0 / 10');
+ assert.ok(!hex.isConnected&&!skill.isConnected);
+ assert.match(q('[data-skill-detail]').textContent,/Lv4 · 수영/);
+ assert.equal(q('[data-skill-progress]').textContent,'오늘 1번 사용했어요');
+ assert.equal(q('[data-skill-latest]').textContent,'최근 · 함께 수영 · 리들리 수분 45 → 65');
+ assert.equal(doc.activeElement,find);
+ assert.ok(activity.isConnected);
+ click('[data-action="find-pet"]');
+ assert.equal(card.hidden,false);
+ const point=cam.screen(p);
+ assert.ok(point.x>0&&point.x<cam.vw&&point.y>0&&point.y<cam.vh-card.offsetHeight);
+ click('#select-card [data-action="close-card"]');
+ assert.equal(cam.bottom,0);
+ delete card.offsetHeight;
+ Object.assign(s,initial);scene.syncWorld(F.World.bounds(s));Object.assign(cam,originalCamera);cam.clamp();
+ console.log('PASS: friend search brings a far friend above the card; levels and recent skill results update in place');
+}
+
 // 1.2.15: tapping a friend in the world opens its card under the finger; the click that follows must not press 자세히 보기
 {const p0=getState().individuals[0];wp('pointerdown',p0);wp('pointerup',p0);assert.match(win.document.getElementById('select-card').textContent,/리들리/);win.document.querySelector('#select-card [data-action="detail"]').click();assert.equal(win.document.getElementById('page').hidden,true,'tap on a friend does not open 자세히 보기');now+=1000;}
 click('[data-pet]');assert.match(win.document.getElementById('select-card').textContent,/리들리/);click('[data-action="move-pet"]');

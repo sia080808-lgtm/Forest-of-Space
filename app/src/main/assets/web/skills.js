@@ -88,8 +88,23 @@ function free(s,p,held,busy,forMending=false){
 const thirsty=p=>p.active&&!p.mounted&&p.B<band(p).warnLo;
 function ready(s,p,k){return !(p.skillRest?.[k]>s.worldTick);}
 function rest(s,p,k,secs){(p.skillRest??={})[k]=s.worldTick+secs;}
-function bump(s,p,ctx){const d=Math.floor(s.worldTick/DAY);if(!p.skillDay||p.skillDay.d!==d)p.skillDay={d,n:0};p.skillDay.n++;const st=init(s);
- if(!st.seen[p.species]&&FIRST[p.species]){st.seen[p.species]=s.worldTick;ctx?.discovery?.(s,'skill-'+p.species,FIRST[p.species],ctx.visible!==false);}}
+function recordUse(s,p,ctx,text){
+ const d=Math.floor(s.worldTick/DAY);
+ if(!p.skillDay||p.skillDay.d!==d)p.skillDay={d,n:0};
+ p.skillDay.n++;
+ if(text)p.skillDay.last=text;
+ if(!ctx||!FIRST[p.species])return;
+ const seen=init(s).seen;
+ if(seen[p.species]==null){seen[p.species]=s.worldTick;ctx.discovery?.(s,'skill-'+p.species,FIRST[p.species],ctx.visible!==false);}
+}
+function complete(s,p,ctx,text){
+ recordUse(s,p,ctx,text);
+ ctx?.event?.(s,'skill',p.name+' · '+text,{individual:p.id});
+}
+function updateResult(s,p,text){
+ p.skillDay??={d:Math.floor(s.worldTick/DAY),n:0};
+ p.skillDay.last=text;
+}
 function today(s,p){return p.skillDay&&p.skillDay.d===Math.floor(s.worldTick/DAY)?p.skillDay.n:0;}
 // ---- 베이치 물 찾기 ----
 function soilSpots(s,from){return s.patches.filter(z=>z.id!=='shelter'&&z.cap>0&&z.S>=SK.dig.minS&&dist(z,from)<SK.dig.soil).sort((a,b)=>b.S-a.S||dist(a,from)-dist(b,from)||a.id.localeCompare(b.id));}
@@ -128,8 +143,8 @@ function startBosong(s,p,ctx){
  if(p.objectTask?.free)Obj.release(s,p,'interrupt');
  show(s,r,w,p);
  p.skill={k:'guide',x:w.x,y:w.y,target:r.id,phase:'go',start:s.worldTick};
- rest(s,p,'guide',SK.guide.rest);bump(s,p,ctx);
- ctx?.event?.(s,'skill',p.name+' · '+r.name+'에게 물이 있는 곳을 알려 주었어요.',{individual:p.id});
+ rest(s,p,'guide',SK.guide.rest);
+ complete(s,p,ctx,r.name+'에게 물이 있는 곳을 알려 주었어요.');
  return true;
 }
 // ---- 코로나 낙엽 모으기 ----
@@ -149,7 +164,9 @@ function startRake(s,p){if(!ready(s,p,'rake')||p.energy<lv(p,'rake','energy')||!
  p.skill={k:'rake',sector:c.sector,ids:c.ids.map(l=>l.id),pile:c.pile,anchor:c.anchor,cx:c.x,cy:c.y,x:at.x,y:at.y,phase:'go',start:s.worldTick};rest(s,p,'rake',SK.rake.rest);return true;}
 // ---- 리들리 잎 털어 주기 ----
 // Ridley uses the same level amount on itself, with its own cooldown.
-function selfBrush(s,p,ctx={}){if(p.species!==SK.brush.species||!p.active||!ready(s,p,'self'))return 0;if(!(pest(s,p)>0))return 0;const n=dep('creatures').brush(s,p.id,lv(p,'brush','amount'));if(!(n>0))return 0;dep('vitals').energyPts(p,-SK.brush.cost);rest(s,p,'self',SK.brush.rest);ctx.event?.(s,'skill',p.name+' · 머리를 쓰다듬어 자기 잎을 털어 냈어요.',{individual:p.id});return n;}
+function selfBrush(s,p,ctx={}){if(p.species!==SK.brush.species||!p.active||!ready(s,p,'self'))return 0;if(!(pest(s,p)>0))return 0;const n=dep('creatures').brush(s,p.id,lv(p,'brush','amount'));if(!(n>0))return 0;dep('vitals').energyPts(p,-SK.brush.cost);rest(s,p,'self',SK.brush.rest);
+ const text='자기 잎을 털었어요 · 해충 밀도 −'+Math.round(n*10)/10;
+ recordUse(s,p,null,text);ctx.event?.(s,'skill',p.name+' · '+text,{individual:p.id});return n;}
 function pest(s,q){const o=dep('creatures').onLeaf(s,q.id);return Math.max(o.mite?.density||0,o.mealy?.density||0);}
 const ga=n=>{const c=n.charCodeAt(n.length-1)-44032;return c>=0&&c<11172&&c%28?'이':'가';};
 function startBrush(s,p,held,busy,preview=false){
@@ -191,10 +208,10 @@ function runBrush(s,p,t,walk,ctx){
  }
  if(r.skillHold!==p.id){stop(s,p);return null;}
  if(s.worldTick-t.at<SK.brush.time)return {kind:'brush',distance:0};
- dep('creatures').brush(s,r.id,lv(p,'brush','amount'));
+ const removed=dep('creatures').brush(s,r.id,lv(p,'brush','amount'));
  dep('vitals').energyPts(p,-SK.brush.cost);
  r.brushedAt=s.worldTick;
- bump(s,p,ctx);ctx.event?.(s,'skill',p.name+' · '+r.name+'의 잎을 털어 주었어요.',{individual:p.id});
+ if(removed>0)complete(s,p,ctx,r.name+'의 잎을 털어 주었어요 · 해충 밀도 −'+Math.round(removed*10)/10);
  stop(s,p,true);return {kind:'idle',distance:0};
 }
 /* 1.2.6: the spot beside the friend must also be clear of the other friends — it could fall inside a third friend's body (a big 슈퍼범 next to it), the walk there never found a way and the brush gave up every time *//* 1.2.7: 리들리 now taps with the curled tip of its front leaf (about 0.69 of its drawn width ahead of its centre), so it stands where that tip just meets the friend's leaves (rig.js tapFx) */function side(s,p,r){const Space=dep('spatial'),Sh=dep('shelter'),sz=q=>Space.diameter(q)/.0666667,gap=Math.max(.4*(Space.diameter(p)+Space.diameter(r))+.01,.046*Sh.growth(p)*sz(p)+.0347*Sh.growth(r)*sz(r)-.005),   /* never closer than the walk lets two friends stand */clear=q=>Space.walkable(s,q,p.id)&&!s.individuals.some(z=>z.id!==p.id&&z.id!==r.id&&z.active&&!z.mounted&&Math.hypot(z.x-q.x,z.y-q.y)<.4*(Space.diameter(p)+Space.diameter(z)));const L=p.x<=r.x?-1:1;for(const [dx,dy] of [[L,.004],[-L,.004],[L*.7,.04],[-L*.7,.04],[0,.06]]){const q={x:r.x+dx*gap,y:r.y+dy};if(clear(q))return q;}for(const dx of [L,-L]){const q={x:r.x+dx*gap,y:r.y+.004};if(Space.walkable(s,q,p.id))return q;}return {x:r.x+(p.x<=r.x?-gap:gap),y:r.y};}
@@ -272,10 +289,11 @@ function runMend(s,p,t,walk,ctx){
  if(r.x!==t.x||r.y!==t.y||r.skillHold!==p.id){stop(s,p);return null;}
  if(s.worldTick-t.at<MEND.time)return {kind:'idle',distance:0};
  const Leaf=dep('leaf-state');
- r.damage=Math.max(0,r.damage-lv(p,'mend','amount'));
+ const repaired=Math.min(r.damage,lv(p,'mend','amount'));
+ r.damage-=repaired;
  Leaf.update(r);if(r.leafRecovery&&r.damage<20)r.leafRecovery=false;
- r.mendedAt=s.worldTick;bump(s,p,ctx);
- ctx.event?.(s,'skill',p.name+' · '+r.name+'의 찢어진 잎을 꿰매 줬어요.',{individual:p.id});
+ r.mendedAt=s.worldTick;
+ if(repaired>0)complete(s,p,ctx,r.name+'의 찢어진 잎을 꿰매 줬어요.');
  stop(s,p,true);return {kind:'idle',distance:0};
 }
 // Madi never locks the friend's movement. An approach keeps one immutable destination until
@@ -398,8 +416,8 @@ function runMadi(s,p,t,walk,ctx){
   }
   V.energyPts(r,lv(p,'climate','energy'));V.energyPts(p,-C.cost);
   t.impactX=r.x;t.impactY=r.y;
-  t.applied=true;bump(s,p,ctx);
-  ctx.event?.(s,'skill',p.name+' · '+r.name+'에게 '+(warm?'따뜻한 온돌을 굴려 줬어요.':'산들바람을 보내 줬어요.'),{individual:p.id});
+  t.applied=true;
+  complete(s,p,ctx,r.name+'에게 '+(warm?'따뜻한 온돌을 굴려 줬어요.':'산들바람을 보내 줬어요.'));
  }
  return {kind:t.mode,distance:0};
 }
@@ -452,8 +470,10 @@ function prepare(s,{held=null,busy=new Set(),event,discovery,visible=true}={}){i
   if(t?.k==='mend'&&(p.id===held||busy.has(p.id)||p.settleUntil>=s.worldTick||p.objectTask||
    !well(s,p)||!canMend(s,p,s.individuals.find(r=>r.id===t.target),held,busy)))stop(s,p);
   if(p.guideTo&&(p.guideTo.until<=s.worldTick||!p.active||p.B>=band(p).mid))delete p.guideTo;if(p.skill&&!p.active)stop(s,p);if(p.skillHold&&!skillHolder(s,p))delete p.skillHold;}
- for(const a of s.social?.sessions||[])if(a.started===s.worldTick&&(a.type==='A04'||a.type==='CANOPY')){const d=s.individuals.find(q=>q.id===a.ids[0]);if(d)bump(s,d,ctx);}
- if(!s.skills.seen.bonbon&&misters(s).some(e=>s.individuals.some(q=>q.id!==e.id&&q.active&&dist(q,e)<lv(e,'mist','range')))){const e=misters(s)[0];bump(s,e,ctx);}
+ if(s.skills.seen.bonbon==null&&misters(s).some(e=>s.individuals.some(q=>q.id!==e.id&&q.active&&dist(q,e)<lv(e,'mist','range')))){
+  s.skills.seen.bonbon=s.worldTick;
+  discovery?.(s,'skill-bonbon',FIRST.bonbon,visible);
+ }
  for(const p of [...s.individuals].sort((a,b)=>a.id.localeCompare(b.id))){
   if(p.species==='madi'){
    const postpone=canPostponeShelter(s,p);
@@ -494,8 +514,8 @@ function act(s,p,ctx={}){const Space=dep('spatial'),Vit=dep('vitals');
   if(t.phase==='go'){const m=walk(t);if(m.arrived){t.phase='sniff';t.at=s.worldTick;}else if(age>SK.dig.go||t.stall>=4)stop(s,p);return m;}
   if(s.worldTick-t.at<SK.dig.sniff)return {kind:'sniff',distance:0};
   const z=s.patches.find(q=>q.id===t.from),n=z?Math.min(lv(p,'dig','amount'),z.S*SK.dig.take):0;
-  if(n>=1&&puddles(s).length<SK.dig.max){z.S-=n;const st=init(s),d={id:'pd:'+st.nextId++,x:t.x,y:t.y,W:n,from:z.id,born:s.worldTick,by:p.id};st.puddles.push(d);Vit.energyPts(p,-SK.dig.cost);bump(s,p,ctx);
-   ctx.event?.(s,'skill',p.name+' · 촉촉한 흙에서 숨은 물을 찾아 웅덩이를 만들었어요.',{individual:p.id});
+  if(n>=1&&puddles(s).length<SK.dig.max){z.S-=n;const st=init(s),d={id:'pd:'+st.nextId++,x:t.x,y:t.y,W:n,from:z.id,born:s.worldTick,by:p.id};st.puddles.push(d);Vit.energyPts(p,-SK.dig.cost);
+   complete(s,p,ctx,'촉촉한 흙에서 물을 찾아 웅덩이를 만들었어요.');
    const r=s.individuals.filter(q=>q.id!==p.id&&thirsty(q)&&dist(q,p)<lv(p,'dig','reach')).sort((a,b)=>a.B-b.B||a.id.localeCompare(b.id))[0];if(r)show(s,r,{kind:'puddle',id:d.id,x:d.x,y:d.y},p);}
   stop(s,p);return {kind:'idle',distance:0};}
  if(t.k==='guide'){const m=walk(t);if(m.arrived||age>SK.guide.go||t.stall>=4)stop(s,p);return m;}
@@ -509,7 +529,7 @@ function act(s,p,ctx={}){const Space=dep('spatial'),Vit=dep('vitals');
   if(s.worldTick-t.at<time)return {kind:'rake',distance:0};
   const sec=to.sector,incoming=ls.filter(l=>l.sector!==sec).length;if(L.sectorRaw(s,sec)+incoming>L.SECTOR){stop(s,p);return {kind:'idle',distance:0};}
   for(const l of ls){l.sector=sec;l.x=to.x;l.y=to.y;}const ids=ls.map(l=>l.id);if(!t.pile)ids.push(t.anchor);
-  L.gather(s,sec,ids,{x:to.x,y:to.y});const n=ls.length;Vit.energyPts(p,-SK.rake.cost*n);bump(s,p,ctx);ctx.event?.(s,'skill',p.name+' · 흩어진 낙엽 '+n+'장을 '+(t.pile?'낙엽 더미로':'한데')+' 긁어모았어요.',{individual:p.id});stop(s,p);return {kind:'idle',distance:0};}
+  L.gather(s,sec,ids,{x:to.x,y:to.y});const n=ls.length;Vit.energyPts(p,-SK.rake.cost*n);complete(s,p,ctx,'흩어진 낙엽 '+n+'장을 '+(t.pile?'낙엽 더미로':'한데')+' 긁어모았어요.');stop(s,p);return {kind:'idle',distance:0};}
  if(t.k==='brush')return runBrush(s,p,t,walk,ctx);
  stop(s,p);return null;}
 // 1.2.6 관리자 '스킬 보기' (user: "친구 항목에서 해당 케릭터의 스킬 연출 볼 수 있게 스킬 사용 키"): starts the skill now, skipping the
@@ -575,7 +595,9 @@ function validate(s){const st=s.skills;if(st!==undefined){if(!st||typeof st!=='o
   if(p.mendedAt!==undefined&&!(Number.isSafeInteger(p.mendedAt)&&p.mendedAt>=0&&p.mendedAt<=s.worldTick))throw Error('잎 수선 기록을 확인해 주세요.');
   if(p.brushedAt!==undefined&&!(Number.isSafeInteger(p.brushedAt)&&p.brushedAt>=0&&p.brushedAt<=s.worldTick))throw Error('잎 털기 기록을 확인해 주세요.');
   if(p.skillDay!==undefined&&!(Number.isInteger(p.skillDay?.d)&&Number.isInteger(p.skillDay?.n)&&p.skillDay.n>=0))throw Error('고유 스킬 기록을 확인해 주세요.');
+  const last=p.skillDay?.last;
+  if(last!==undefined&&!(typeof last==='string'&&last.length>0&&last.length<=120))throw Error('최근 고유 스킬 기록을 확인해 주세요.');
   if(p.guideTo!==undefined&&!(p.guideTo&&['puddle','crevice','lake','spring'].includes(p.guideTo.kind)&&Number.isFinite(p.guideTo.until)&&Number.isFinite(p.guideTo.x)&&Number.isFinite(p.guideTo.y)))throw Error('물 안내 기록을 확인해 주세요.');
   if(p.skillHold!==undefined&&typeof p.skillHold!=='string')throw Error('고유 스킬 기록을 확인해 주세요.');}Warm.validate(s,LEVEL.climate);}
-return Object.freeze({SK,MEND,LEVEL,levelOf,tier,lv,umbrella,share,levelLines,INFO,init,puddles,water,prepare,act,stop,carried,status,validate,moistLeaf,assist,misters,today,waterFor,well,keepSkill,force,soilSpots,pest,side,selfBrush,migrate});
+return Object.freeze({SK,MEND,LEVEL,levelOf,tier,lv,umbrella,share,levelLines,INFO,init,puddles,water,prepare,act,stop,carried,status,validate,moistLeaf,assist,misters,recordUse,updateResult,today,waterFor,well,keepSkill,force,soilSpots,pest,side,selfBrush,migrate});
 });

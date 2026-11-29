@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine');
 const Vit=require('../../app/src/main/assets/web/vitals');
 const Tr=require('../../app/src/main/assets/web/traits');
+const Skills=require('../../app/src/main/assets/web/skills');
 
 function game(species='ridley'){
  const s=F.create(0,2);
@@ -27,6 +28,7 @@ test('Maria swims with every existing species and each finishes at its own water
   const {s,m,p}=game(species),a=started(s);
   assert.equal(a.duration,10);
   const before=p.B;
+  assert.equal(Skills.today(s,m),0);
   const lakeBefore=s.ledger.lake||0;
   const sample=F.Swim.pose(s,m.id,.5);
   assert(sample&&!F.World.inWater(s,m),'physical state remains on the bank');
@@ -44,11 +46,17 @@ test('Maria swims with every existing species and each finishes at its own water
   assert.equal(m.B,75);
   assert((s.ledger.lake||0)-lakeBefore>p.B-before);
   assert.equal(s.events.filter(e=>e.type==='swim').length,2);
+  assert.equal(Skills.today(s,m),1);
+  assert.equal(Skills.today(s,p),0);
+  assert.equal(m.skillDay?.last,'함께 수영 · '+p.name+' 수분 '+Math.round(before)+' → 65');
+  const saved=F.migrate(F.clone(s));
+  assert.equal(saved.individuals[1].skillDay?.last,m.skillDay?.last);
   F.valid(s);
   F.step(s);
   assert(!F.Swim.busy(s,p.id));
   assert.equal(m.swimAfter,s.worldTick+120);
   assert.equal(p.swimAfter,s.worldTick+120);
+  assert.equal(Skills.today(s,m),1);
  }
 });
 test('a sudden wind cancels water intake after a save round trip; no completion refill',()=>{
@@ -95,16 +103,20 @@ test('canceling at the bank before entry sets only the 30-second retry wait',()=
  assert.equal(m.swimAfter,s.worldTick+30);
  assert.equal(p.swimAfter,s.worldTick+30);
  assert.equal(s.world.lake.swimPairs,undefined);
+ assert.equal(Skills.today(s,m),0);
+ assert.equal(m.skillDay?.last,undefined);
  F.valid(s);
 });
 
 test('a swim saved by the previous build completes its original 20-second swim',()=>{
  const {s,m,p}=game(),a=started(s);
  delete a.duration;
+ delete a.buddyWater;
  const restored=F.migrate(F.clone(s));
  F.advance(restored,a.started+27-restored.worldTick);
  assert.equal(restored.individuals.find(q=>q.id===p.id).B,65);
  assert.equal(restored.individuals.find(q=>q.id===m.id).B,75);
+ assert.equal(restored.individuals.find(q=>q.id===m.id).skillDay?.last,'함께 수영 · '+p.name+' 수분 65');
  F.step(restored);assert.equal(restored.world.lake.swim,undefined);
  F.valid(restored);
 });
