@@ -187,6 +187,9 @@ const original=JSON.parse(JSON.stringify(getState()));
  assert.equal(cam.bottom,114,'only the compact card is reserved for following');
  const redirected=new win.MouseEvent('click',{bubbles:true,cancelable:true});
  assert.equal(canvas.dispatchEvent(redirected),false,'the touch cannot click the world after the card moves');
+ for(let step=0;step<7;step++)scene.followFrame(.05);
+ assert.ok(Math.abs(cam.screen(p).x-cam.vw*.5)<.01&&Math.abs(cam.screen(p).y-cam.visibleHeight*.5)<.01,'follow centers the friend above the card');
+ assert.equal(cam.z,1.4,'follow keeps a closer zoom chosen by the player');
  const after=cam.snapshot(),biology=JSON.stringify(s),savedView=win.localStorage.getItem('forest-camera-v2');
  scene.followFrame(.05);assert.deepEqual(cam.snapshot(),after);
  scene.display[p.id]=cam.world(cam.vw*.93,cam.visibleHeight*.58);
@@ -205,19 +208,19 @@ const original=JSON.parse(JSON.stringify(getState()));
  assert.equal(scene.followFrame,null);
  pressFollow();assert.ok(scene.followFrame);
  click('#overview');assert.equal(scene.followFrame,null);assert.equal(cam.overview,true);
- const overviewZoom=cam.z;
+ scene.display[other.id]={x:other.x,y:other.y};
  pressFollow();assert.ok(scene.followFrame);
- assert.equal(cam.overview,true);
- assert.equal(cam.z,overviewZoom,'following keeps the overview zoom');
+ for(let step=0;step<7;step++)scene.followFrame(.05);
+ assert.equal(cam.overview,false);
+ assert.equal(cam.z,cam.normalZoom,'following uses the overview button’s normal zoom');
  pressFollow();assert.equal(scene.followFrame,null);
- assert.equal(cam.z,overviewZoom,'ending follow keeps the overview zoom');
- click('#overview');
+ assert.equal(cam.z,cam.normalZoom,'ending follow keeps the current zoom');
  scene.onSelect('pet',p.id);pressFollow();assert.ok(scene.followFrame);
  click('[data-tab="friends"]');assert.equal(scene.followFrame,null);
  click('[data-tab="world"]');
  s.individuals.pop();Object.assign(p,originalPosition);scene.display=savedDisplay;
  delete card.offsetHeight;Object.assign(cam,originalCamera);cam.clamp();
- console.log('PASS: follow compacts the card, preserves the overview zoom, and releases on navigation or manual panning');
+ console.log('PASS: follow centers the friend at normal or closer zoom, compacts the card, and releases on navigation or manual panning');
 }
 
 // 1.2.15: tapping a friend in the world opens its card under the finger; the click that follows must not press 자세히 보기

@@ -214,16 +214,21 @@ class ForestScene {
  landed(id){this.landing={id,until:this.phase+.8};const p=this.state().individuals.find(p=>p.id===id);this.display[id]={x:p.x,y:p.y};}
  // A friend standing on (or climbing) the sun rock is drawn over it, not hidden by the rock's occlusion pass.
  onRock(pos,id){return Forest.Space.obstacles(this.state()).some(t=>t.type==='rock'&&(!id||t.id===id)&&((pos.x-t.x)/t.rx)**2+((pos.y-t.y)/t.ry)**2<1);}
+ rainPuddle(pool){
+  const c=this.ctx,x=pool.point.x*this.w,y=pool.point.y*this.h,r=pool.radius*this.w;
+  const level=Math.min(1,pool.amount/pool.cap),depth=Math.min(1,pool.amount/1.35);
+  const stone=pool.style==='rock'||pool.style==='crevice',seed=pool.point.x*7+pool.point.y*3;
+  if(stone)ForestSurfaces.wash(c,x-3,y-r*.62,r*.74,r*.76,'113,117,88',.28*Math.sqrt(level),seed);
+  const wide=r*(.58+.82*level),high=r*(.22+.23*level)*(stone?1:.77);
+  ForestSurfaces.wash(c,x-1,y+1,wide*1.25,high*1.32,'115,109,83',.14*Math.sqrt(level),seed);
+  ForestSurfaces.wash(c,x,y,wide,high,'111,152,149',.53*Math.sqrt(depth),seed);
+ }
  terrain(p){const type=Forest.Objects.kindOf(p.id),c=this.ctx,im=this.sa('terrain'),ix={rock:0,moss:1,shade:2,crevice:3,litter:4}[type];if(ix===undefined)return;
   const s=this.state(),size={rock:.28,moss:.3,shade:.34,crevice:.25,litter:.23}[type]*this.w*(this.objectExpansionPreview?.id===p.id?this.objectExpansionPreview.scale:Forest.Objects.scale(s,p.id)),sh=im.height/2,sw=im.width/3,x=p.x*this.w,y=p.y*this.h;
-  const wet=Math.max((p.film||0)*.65,Math.max(0,Math.min(1,(Forest.moisture(p)-20)/60))),phase=s.settings.reducedMotion?0:this.phase;
+  const wet=Math.max((p.film||0)*.65,Math.max(0,Math.min(1,(Forest.moisture(p)-20)/60)));
   ForestSurfaces.ground(c,type===p.id?p:{...p,id:type},x,y,size,wet);
-  const pool=globalThis.ForestAfterRain?.rainPool(s,p,.025),runoff=pool?.runoff&&s.weather.kind!=='snow';
-  if(runoff){
-   const px=pool.point.x*this.w,py=pool.point.y*this.h,r=pool.radius*this.w,depth=Math.min(1,pool.amount/1.35);
-   ForestSurfaces.wash(c,px,py,r*(.58+.82*depth),r*(.22+.23*depth),'111,152,149',.53*Math.sqrt(depth),1.5);
-   ForestSurfaces.puddle(c,p,px-size*.13,py,size,phase,s.settings.reducedMotion,s.weather.kind==='rain');
-  }else ForestSurfaces.puddle(c,type===p.id?p:{...p,id:type},x,y-size*.025,size,phase,s.settings.reducedMotion,s.weather.kind==='rain');
+  const pool=globalThis.ForestAfterRain?.rainPool(s,p);
+  if(pool&&s.weather.kind!=='snow')this.rainPuddle(pool);
   if(type==='shade'){if(this.assets.shadePlant)this.canopy(p,'base');return;}
   c.save();c.translate(x,y);if(type==='shade'){c.beginPath();c.rect(-size/2,-size*.11,size,size*.36);c.clip();}
   if(type==='litter'&&s.objects){this.drawLitter(p,size,wet);c.restore();return;}
@@ -505,6 +510,7 @@ class ForestScene {
     c.arc(face*size*(.18+ride.drop*.12),-size*(.72-ride.drop*.5),1.7,0,Math.PI*2);c.fill();c.restore();}
   }
   const facing=this.facing?.[p.id];
+  if(p.motion?.rainSip==='drink'&&kind==='drink')c.rotate(.085*(facing||1));
   if(kind==='moss'&&!s.settings.reducedMotion)c.rotate(Math.sin(this.phase*1.4)*.025);if(kind==='sniff'&&!s.settings.reducedMotion){const u=((phase%1.1)+1.1)%1.1,nod=u<.45?Math.abs(Math.sin(u/.15*Math.PI))*.09:0;c.rotate(((p.species==='neolbi'||p.species==='superbum'?.07:.14)+nod)*(this.facing?.[p.id]||1));}
   // Young Dico and Madi have left-facing source art.
   const direction=ride?.direction||facing||1;
@@ -1084,6 +1090,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const cal=this.cal(),trees=Forest.Trees.drafts(s,this.preview).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
   enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawTreeGround(c,s,trees,w,h,cal,view);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
+  if(s.weather.kind!=='snow')for(const pool of globalThis.ForestAfterRain?.groundPools(s)??[]){
+   const {x,y}=pool.point,r=pool.radius*1.7;
+   if(overlapsView(view,x-r,y-r,x+r,y+r))this.rainPuddle(pool);
+  }
   const {patches,springs}=Forest.objectDrafts(s,this.preview);const type=p=>Forest.Objects.kindOf(p?.id);patches.sort((a,b)=>a.y-b.y).forEach(p=>this.terrain(p));this.drawFallen();this.drawSkillGround(c,w,h,phase);
   this.drawWarmStones(s,view,fraction);
   this.springFlow(springs);
@@ -1141,7 +1151,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    const boat=s.world?.lake?.boat;
    if(boat?.rider===p.id)pos=this.boatPosition(boat);
-   let kind=motion?.kind||'idle';if(kind==='drink'&&p.objectTask?.kind!=='edgeDrink'&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&fraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
+   let kind=motion?.kind||'idle';if(kind==='drink'&&!motion?.rainSip&&p.objectTask?.kind!=='edgeDrink'&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&fraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
    if(this.landing?.id===p.id&&this.landing.until>this.phase)kind='land';
    {const sp=kind==='idle'&&s.mode==='game'?Forest.Objects.strollPose?.(s,p,s.worldTick+fraction):null;if(sp){kind=sp.pose==='sniff'?'sniff':sp.pose==='sit'?'rest':'idle';if(sp.face&&!s.settings.reducedMotion){this.facing=this.facing||{};this.facing[p.id]=sp.face;}}}   // 0.8.7 stroll poses (render only)
    // 1.0.3 광합성 / 볕 쬐기 (render only): a friend standing still by day where it photosynthesises well shows the 광합성
@@ -1205,6 +1215,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(r)this.facing[p.id]=(p.skill.impactX??r.x)<pos.x?-1:1;
    }
    if(p.skill?.k==='brush'&&p.skill.phase==='do'){const r=s.individuals.find(q=>q.id===p.skill.target);if(r)this.facing[p.id]=r.x<p.x?-1:1;}   /* 1.2.7: 리들리 faces the friend whose leaves it taps */
+   if(kind==='drink'&&motion?.rainSip==='drink')this.facing[p.id]=motion.sipX<pos.x?-1:1;
    // 0.6.35: a friend tucked into the crevice is not drawn where the small front stone stands or below it (its feet and
    // hand used to peek out as dark bits under the stone's lower edge)
    const splashAge=rainScene?.pet===p?s.worldTick-rainScene.started+fraction:null;

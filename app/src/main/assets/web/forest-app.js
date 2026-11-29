@@ -117,12 +117,28 @@ function toggleFriendFollow(){
  const p=state.individuals.find(q=>q.id===selected&&q.active&&!q.mounted);
  if(!p)return;
  focusedFriend=p.id;
+ const cam=scene.camera;
+ const shown={cx:cam.cx,cy:cam.cy,z:cam.z};
+ cam.setOverview(false);
+ const zoom=Math.max(cam.normalZoom,shown.z);
+ Object.assign(cam,shown);
+ let start=null,elapsed=0;
  scene.followFrame=seconds=>{
   const friend=state.individuals.find(q=>q.id===focusedFriend&&q.active&&!q.mounted);
   if(!friend){releaseFriendFocus();return;}
-  scene.camera.follow(scene.display[friend.id]||friend,seconds);
+  const point=scene.display[friend.id]||friend;
+  if(elapsed<.32){
+   const {cx,cy,z}=start;
+   elapsed=state.settings.reducedMotion?.32:Math.min(.32,elapsed+seconds);
+   const t=1-(1-elapsed/.32)**3;
+   cam.z=z+(zoom-z)*t;cam.cx=cx+(point.x-cx)*t;cam.cy=cy+(point.y-cy)*t;cam.clamp();
+   return;
+  }
+  cam.follow(point,seconds);
  };
  syncFollowButton();
+ start={cx:cam.cx,cy:cam.cy,z:cam.z};
+ if(state.settings.reducedMotion)scene.followFrame(0);
  scene.cameraChanged();
 }
 function findFriend(p){

@@ -9,6 +9,7 @@ class Camera {
  constructor(saved,bounds=FOREST){this.width=360;this.height=576;this.vw=360;this.vh=576;this.bottom=0;this.z=1;this.cx=.5;this.cy=.5;this.bounds={...bounds};if(saved&&[saved.z,saved.cx,saved.cy].every(Number.isFinite)){this.z=saved.z;this.cx=saved.cx;this.cy=saved.cy;}this.clamp();}
  // zoom 1 = the garden (one unit) covers the screen, as before 0.7.0
  get fit(){return Math.max(this.vw/this.width,this.vh/this.height);}
+ get normalZoom(){return 1;}
  get scale(){return this.fit*this.z;}
  get visibleHeight(){return Math.max(48,this.vh-this.bottom);}
  get tx(){return this.vw/2-this.cx*this.width*this.scale;}
@@ -36,7 +37,7 @@ class Camera {
   this.pan(-dx*step,-dy*step);
  }
  // the default view: today's size, centred on the garden
- reset(){this.z=1;this.cx=this.cy=.5;this.clamp();}
+ reset(){this.z=this.normalZoom;this.cx=this.cy=.5;this.clamp();}
  snapshot(){const view=this.overview&&this.previous?this.previous:this;const camera=new Camera({z:view.z,cx:view.cx,cy:view.cy},this.bounds);camera.resize(this.vw,this.vh);return {z:camera.z,cx:camera.cx,cy:camera.cy};}
 }
 return Camera;

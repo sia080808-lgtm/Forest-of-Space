@@ -121,6 +121,44 @@ test('canceling at the bank before entry sets only the 30-second retry wait',()=
  F.valid(s);
 });
 
+test('a blocked shore says why, waits briefly, then releases both friends without spending a swim',()=>{
+ for(const clear of [true,false]){
+  const {s,m,p}=game();
+  s.worldTick++;
+  F.Swim.offer(s);
+  const a=s.world.lake.swim;
+  assert.ok(a&&a.started===null);
+  const blocker={...F.clone(p),...a.lanes[1].bank,id:'bank-blocker',mounted:true};
+  s.individuals.push(blocker);
+  F.step(s);
+  assert.match(F.Swim.reason(s,p),/길이 막혀/);
+  if(clear){blocker.active=false;started(s);continue;}
+  F.advance(s,3);
+  assert.equal(s.world.lake.swim,undefined);
+  assert.equal(F.Swim.reason(s,m),'');
+  assert.equal(m.swimAfter,s.worldTick+30);
+  assert.equal(p.swimAfter,s.worldTick+30);
+  assert.equal(s.world.lake.swimPairs,undefined);
+  assert.equal(s.ledger.lake,undefined);
+  F.step(s);
+  assert.ok(!F.Swim.busy(s,p.id));
+  F.valid(s);
+ }
+});
+
+test('reopening a save or resuming the app releases an invitation that had not entered the water',()=>{
+ const {s,m,p}=game();s.worldTick++;F.Swim.offer(s);F.step(s);
+ assert.equal(s.world.lake.swim?.started,null);
+ const loaded=F.migrate(F.clone(s));
+ F.pause(s,1);F.resume(s,1001);
+ for(const world of [s,loaded]){
+  assert.equal(world.world.lake.swim,undefined);
+  for(const id of [m.id,p.id])assert.equal(world.individuals.find(q=>q.id===id).swimAfter,world.worldTick+30);
+  assert.equal(world.world.lake.swimPairs,undefined);
+  F.valid(world);
+ }
+});
+
 test('a swim saved by the previous build completes its original 20-second swim',()=>{
  const {s,m,p}=game(),a=started(s);
  delete a.duration;
