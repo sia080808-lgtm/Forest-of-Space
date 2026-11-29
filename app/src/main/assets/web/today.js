@@ -9,6 +9,11 @@ const RECENT_LIMIT=3;
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
 const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship']);
 const lakePoint={x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy};
+const SIGHTING_TEXT={
+ dragonfly:'잠자리가 동쪽 호수 위를 날고 있어요.',
+ pillbug:'돌돌이가 바위틈에 나와 있어요.',
+ frog:'개구리가 동쪽 호수에 나와 있어요.'
+};
 const pair=(a,b)=>Recruitment.josa(a.name,'과','와')+' '+Recruitment.josa(b.name,'이','가');
 const location=(s,point)=>World.inside(s,point)?{point:{x:point.x,y:point.y}}:null;
 
@@ -35,6 +40,13 @@ function liveScene(s){
  const target=shared&&location(s,shared.point);
  if(target)return {id:shared.id,text:shared.text,target};
  if(World.lakeOpen(s)&&World.fireflies(s))return {id:'fireflies',text:'물가에서 반딧불이가 반짝이고 있어요.',target:location(s,lakePoint)};
+ for(const kind of World.SIGHTING_KINDS){
+  const sighting=World.sighting(s,kind);
+  if(sighting)return {
+   id:'neighbor:'+kind+':'+sighting.id,text:SIGHTING_TEXT[kind],
+   target:{point:sighting.point,neighbor:true}
+  };
+ }
  return null;
 }
 

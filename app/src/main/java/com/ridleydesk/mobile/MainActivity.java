@@ -43,6 +43,7 @@ public final class MainActivity extends Activity {
     private static final int MAX_BYTES = 16 * 1024 * 1024;
     private WebView web;
     private AtomicFile state;
+    private PhotoAlbum photoAlbum;
     private String pendingExport;
     private boolean loaded, foreground;
     private long lastCheckpointArchive = 0;
@@ -53,6 +54,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         state = new AtomicFile(new File(getFilesDir(), "forest-of-space.json"));
+        photoAlbum = new PhotoAlbum(this);
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#F7F4EC"));
         WebSettings s = web.getSettings();
@@ -69,6 +71,10 @@ public final class MainActivity extends Activity {
                 if (!"https".equals(u.getScheme()) || !"appassets.androidplatform.net".equals(u.getHost())) return empty();
                 String path = u.getPath();
                 if (path == null || path.contains("..")) return empty();
+                if (path.startsWith(PhotoAlbum.RESOURCE_PATH)) {
+                    WebResourceResponse photo = photoAlbum.open(path);
+                    return photo == null ? empty() : photo;
+                }
                 if (path.equals("/")) path = "/index.html";
                 String mime = path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".png") ? "image/png" : path.endsWith(".jpg") ? "image/jpeg" : path.endsWith(".woff2") ? "font/woff2" : path.endsWith(".ttf") ? "font/ttf" : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".ogg") ? "audio/ogg" : path.endsWith(".wav") ? "audio/wav" : path.endsWith(".json") ? "application/json" : "text/html";
                 try { return new WebResourceResponse(mime, "UTF-8", getAssets().open("web" + path)); }
@@ -161,7 +167,8 @@ public final class MainActivity extends Activity {
             } });
         }
         /** 0.8.2: save a photo of the world (PNG from the game canvas) to Pictures/여백의 숲. MediaStore needs no permission on API 29+. */
-        @JavascriptInterface public boolean savePhoto(String dataUrl, String name) {
+        @JavascriptInterface public String listPhotos() { return photoAlbum.list(); }
+        @JavascriptInterface public boolean savePhoto(String dataUrl, String name, String caption) {
             final String head = "data:image/png;base64,";
             if (dataUrl == null || !dataUrl.startsWith(head) || dataUrl.length() > 4 * MAX_BYTES) return false;
             String file = (name == null || !name.matches("[\\p{L}\\p{N}._-]{1,80}\\.png")) ? "Forest-of-Space.png" : name;
@@ -171,9 +178,9 @@ public final class MainActivity extends Activity {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.Images.Media.DISPLAY_NAME, file);
                 v.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
-                v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/여백의 숲");
+                v.put(MediaStore.Images.Media.RELATIVE_PATH, PhotoAlbum.DIRECTORY);
                 v.put(MediaStore.Images.Media.IS_PENDING, 1);
-                uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                uri = getContentResolver().insert(PhotoAlbum.COLLECTION, v);
                 if (uri == null) return false;
                 try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
                     if (out == null) throw new IllegalStateException();
@@ -181,7 +188,8 @@ public final class MainActivity extends Activity {
                 }
                 v.clear();
                 v.put(MediaStore.Images.Media.IS_PENDING, 0);
-                getContentResolver().update(uri, v, null, null);
+                if (getContentResolver().update(uri, v, null, null) != 1) throw new IllegalStateException();
+                photoAlbum.remember(uri, caption);
                 return true;
             } catch (Exception e) {
                 if (uri != null) { try { getContentResolver().delete(uri, null, null); } catch (Exception ignored) { } }

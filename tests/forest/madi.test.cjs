@@ -278,6 +278,8 @@ test('a level-up preserves a warm stone and cooldown; at most two can coexist',(
  assert.equal(first.until-first.born,40);
  const second={...F.clone(r),id:'stone-second',x:.85,y:.82,warmVisit:undefined};
  s.individuals.push(second);
+ while(m.skill)skillTick(s);
+ Warm.leave(s,m);
  m.xp=150;m.x=.68;m.y=.79;
  while(s.worldTick<first.born+29)skillTick(s);
  assert.equal(m.skill,undefined);
@@ -358,4 +360,23 @@ test('administrator dance, swimming, temperature and real south shelf contexts r
  draws.length=0;
  Madi.drawBack(c,Madi.artFor(assets));
  assert.deepEqual(draws,[assets.madiBackSeat]);
+});
+
+test('a cold Madi takes the other seat on the stone it gave to a friend',()=>{
+ let {s}=garden(20);
+ s.worldTick=3*F.Environment.SEASON_LEN+300;
+ s.environment.climateMode='fixed';
+ Object.assign(s.weather,{kind:'cloud',wind:4});
+ for(let i=0;i<36;i++){
+  const [r,m]=s.individuals;
+  if(Warm.at(s,r)&&Warm.at(s,m)){
+   assert.equal(r.warmVisit.stone,m.warmVisit.stone);
+   assert.notEqual(r.warmVisit.seat,m.warmVisit.seat);
+   assert.equal(V.temperature(s,m).label,'적정');
+   F.valid(F.migrate(F.clone(s)));
+   return;
+  }
+  s=F.step(F.copyForTick(s));
+ }
+ assert.fail('both friends should warm up at the same stone');
 });

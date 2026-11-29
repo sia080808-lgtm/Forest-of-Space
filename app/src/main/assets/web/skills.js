@@ -371,7 +371,12 @@ function runMadi(s,p,t,walk,ctx){
  const S=dep('spatial'),V=dep('vitals'),C=SK.climate;
  const r=s.individuals.find(q=>q.id===t.target);
  if(t.applied){
-  if(s.worldTick-t.at>=C.time||!r?.active){stop(s,p,true);return null;}
+  if(s.worldTick-t.at>=C.time||!r?.active){
+   const stone=t.mode==='warmth'&&r?.active&&r.warmVisit&&Warm.get(s,r.warmVisit.stone);
+   stop(s,p,true);
+   if(stone&&stone.born>=t.at+C.resolve&&Warm.join(s,p,stone))return Warm.act(s,p);
+   return null;
+  }
   return {kind:t.mode,distance:0};
  }
  const warm=t.mode==='warmth';
