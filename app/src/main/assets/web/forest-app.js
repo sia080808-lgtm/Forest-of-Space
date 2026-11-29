@@ -248,7 +248,7 @@ function renderPageNow(){$('page').classList.remove('st');const page=$('page'),p
  }
  fitArt(page);
  if(tab==='detail'){
-  $('spore-detail').insertAdjacentHTML('beforebegin','<section id="friend-relationship" class="panel friend-relationship" hidden><h3>함께 지내는 친구</h3><p></p></section>');
+  $('spore-detail').insertAdjacentHTML('beforebegin','<section id="friend-relationship" class="panel friend-relationship"><h3>함께 지내는 친구</h3><p></p></section>');
   updateFriendRelationship(state.individuals.find(x=>x.id===selected)||p);
  }
 }
@@ -933,8 +933,10 @@ function updateFriendActivities(){
 function updateText(el,text){if(el&&el.textContent!==text)el.textContent=text;}
 function updateFriendRelationship(p){
  const panel=$('friend-relationship'),bond=F.Objects.closestFriend(state,p);
- panel.hidden=!bond;
- if(!bond)return;
+ if(!bond){
+  updateText(panel.querySelector('p'),'아직 친밀도가 쌓인 친구가 없어요.');
+  return;
+ }
  const {friend,points,sharedSpore}=bond;
  const {josa}=F.Recruitment;
  const text=sharedSpore?josa(friend.name,'과','와')+' 함께 포자낭을 맺은 적 있어요.'
@@ -1004,7 +1006,7 @@ function updateHint(){
  if(key!==hintKey){hintKey=key;hintUntil=message?now+5000:0;hint.textContent=message;}
  hintAction=latest?latest.viewPoint?{point:latest.viewPoint}:null:visitor?{visitor:visitor.id}:null;
  const visible=!!message&&now<hintUntil&&state.settings.showSpeech&&!editor&&!carry.session;
- hint.hidden=!!inspector;
+ hint.hidden=!!inspector||!message;
  hint.classList.toggle('show',visible);
  hint.disabled=!visible||!hintAction;
 }

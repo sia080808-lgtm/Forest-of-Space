@@ -36,6 +36,95 @@ function begin(s,type='walk'){
  Friends.tick(s);
  assert(Friends.pose(s,s.individuals[0]));
 }
+function nearbyFriends(xs){
+ const s=F.create(0,18),first=s.individuals[0];
+ s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ s.worldTick=180;
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ s.individuals=xs.map((x,i)=>({...F.clone(first),id:'pair-'+i,x,y:.89,xp:8,B:58,nutrition:60,energy:68,
+  nextObjectChoice:s.worldTick+60,shelter:{phase:'outside',since:0}}));
+ return s;
+}
+function participantsAt(s,wait,ids){
+ const next=F.copyForTick(s);
+ next.worldTick+=wait;
+ next.individuals.forEach((p,i)=>Object.assign(p,{active:ids.includes(p.id),x:[.60,.85,.40][i],y:.89,
+  action:'wander',objectTask:null,stroll:null,shelter:{phase:'outside',since:0}}));
+ return [...Friends.prepare(next,null,()=>0)];
+}
+test('the nearest workable pair is selected independently of roster order',()=>{
+ const s=nearbyFriends([.60,.85,.45]),expected=['pair-0','pair-2'];
+ const reordered=F.clone(s);reordered.individuals.reverse();
+ assert.deepEqual([...Friends.prepare(s,null,()=>0)],expected);
+ assert.deepEqual([...Friends.prepare(reordered,null,()=>0)],expected);
+ const blocked=nearbyFriends([.57,.743,.434]);
+ [.491,.505,.514].forEach((y,i)=>{blocked.individuals[i].y=y;});
+ const isolated=F.clone(blocked);
+ isolated.individuals[1].action='rest';
+ assert.equal(Friends.prepare(isolated,null,()=>0).size,0);
+ assert.deepEqual([...Friends.prepare(blocked,null,()=>0)],['pair-0','pair-1']);
+});
+test('a more distant friend without a bond has priority over a nearby familiar pair',()=>{
+ const s=nearbyFriends([.60,.75,.35]),[a,b]=s.individuals;
+ s.objects.friendships={[F.Objects.pairKey(a,b)]:{ids:[a.id,b.id],points:3,today:1,day:0,last:0}};
+ assert.deepEqual([...Friends.prepare(s,null,()=>0)],['pair-0','pair-2']);
+});
+test('an early cancellation allows both the same and a different partner after 30 seconds',()=>{
+ const s=nearbyFriends([.60,.85,.40]),[a,b,c]=s.individuals;
+ c.active=false;
+ begin(s);
+ Friends.cancel(s,a.id);
+ for(const peer of [b,c]){
+  const ids=[a.id,peer.id];
+  assert.deepEqual(participantsAt(s,29,ids),[]);
+  assert.deepEqual(participantsAt(s,30,ids),ids);
+ }
+});
+test('after departure each friend can try another partner in 60 seconds and the same one in 180',()=>{
+ for(const complete of [true,false]){
+  const s=nearbyFriends([.60,.85,.40]),[a,b,c]=s.individuals,ids=[a.id,b.id];
+  c.active=false;
+  // The outing has a cooldown even when it does not award another point.
+  const key=F.Objects.pairKey(a,b);
+  s.objects.friendships={[key]:{ids,points:3,today:F.Objects.AFFINITY.daily,day:0,last:0}};
+  begin(s);
+  F.step(s);F.step(s);
+  assert.ok(a.motion.distance>0);
+  if(!complete)Friends.cancel(s,a.id);
+  for(let i=0;i<35&&Friends.busy(s,a.id);i++)F.step(s);
+  assert.equal(s.events.filter(e=>e.type==='friendship').length,Number(complete));
+  assert.equal(F.Objects.affinity(s,a,b),3);
+  assert.deepEqual(participantsAt(s,59,[a.id,c.id]),[]);
+  assert.deepEqual(participantsAt(s,60,[a.id,c.id]),[a.id,c.id]);
+  assert.deepEqual(participantsAt(s,179,ids),[]);
+  assert.deepEqual(participantsAt(s,180,ids),ids);
+ }
+});
+test('two new friends earn and save their first affinity by walking in the starting forest',()=>{
+ let s=F.create(0,18);
+ s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ s.worldTick=180;
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ const first=s.individuals[0];
+ s.individuals=['ridley','bosong'].map((species,i)=>({...F.clone(first),id:'pair-'+i,species,
+  x:.56+i*.25,y:.88,xp:8,B:58,nutrition:60,energy:68,mood:65,action:'wander',
+  nextObjectChoice:s.worldTick+60,shelter:{phase:'outside',since:0}}));
+ assert.ok(!F.World.southOpen(s));
+ assert.ok(!F.Objects.closestFriend(s,s.individuals[0]));
+ s=F.copyForTick(s);F.step(s);
+ assert.equal(Friends.pose(s,s.individuals[0])?.type,'walk');
+ for(let i=0;i<60&&!s.events.some(e=>e.type==='friendship');i++){
+  s=F.copyForTick(s);
+  F.step(s);
+ }
+ assert.equal(s.events.find(e=>e.type==='friendship')?.activity,'walk');
+ const restored=F.migrate(JSON.parse(JSON.stringify(s))),[a,b]=restored.individuals;
+ assert.ok(!F.World.southOpen(restored));
+ assert.equal(F.Objects.affinity(restored,a,b),1);
+ assert.equal(F.Objects.closestFriend(restored,a).friend.id,b.id);
+ assert.equal(F.Objects.closestFriend(restored,b).friend.id,a.id);
+ F.valid(restored);
+});
 test('normal engine completes a shared walk once and releases both friends',()=>{
  const s=pair();begin(s);
  assert.equal(Today.collect(s).now,null,'the pair has not started walking');
