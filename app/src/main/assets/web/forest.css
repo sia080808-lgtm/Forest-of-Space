@@ -219,3 +219,13 @@
 .editor.folded .ed-body{display:none}
 #world.editing-layout #editor{touch-action:pan-y;overflow:visible}
 @media(max-height:480px){#world.editing-layout #editor{max-height:65%;overflow:auto}.editor .ed-card{min-height:64px}.editor .ed-thumb{height:38px;width:38px}}
+
+.waiting-guest:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 18px;padding:12px 14px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
+.waiting-guest p{margin:0;font-size:14px;color:var(--ink)}
+.waiting-guest button{flex:none}
+nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:calc(50% + 9px);width:8px;height:8px;border-radius:50%;background:#b4784e;box-shadow:0 0 0 2px var(--bg);pointer-events:none}
+.visit-intro{margin:0 0 14px}
+.visit-intro p{margin:0 0 8px;font-size:14px;color:var(--muted)}
+.visit-actions button{width:100%}
+#visit-canvas{display:block;width:100%;height:auto;border-radius:24px}
+.hint.show:disabled{opacity:1;pointer-events:none}

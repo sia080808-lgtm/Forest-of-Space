@@ -185,7 +185,7 @@ function discoverSouth(s,event){
  if(!f)return false;
  s.world=world;s.shelters.facilities.push(f);s.shelters.nextId++;
  s.discoveries[ROCK_SITE]={tick:s.worldTick,text:DISCOVERY,layout:s.layoutRevision};
- event?.(s,'world',DISCOVERY,{discovery:ROCK_SITE});
+ event?.(s,'world',DISCOVERY,{discovery:ROCK_SITE,viewPoint:{x:f.x,y:f.y}});
  return true;
 }
 function validate(s){const sh=s.shelters;if(!sh||sh.version!==1||!Number.isSafeInteger(sh.nextId)||sh.nextId<1||typeof sh.unlocked!=='boolean'||!Array.isArray(sh.facilities)||sh.facilities.length<1||!Array.isArray(sh.stored)||sh.facilities.length+sh.stored.length>2*MAX_PER_TYPE)throw Error('쉼터 기록을 확인해 주세요.');const all=[...sh.facilities,...sh.stored],rocks=all.filter(isRock).length;

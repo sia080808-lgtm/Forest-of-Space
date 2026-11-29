@@ -361,8 +361,41 @@ click('[data-action="cancel-layout"]');
 // v2.18 real UI paths: goals, one visitor, pause, settlement, planned capacity and 42 previews.
 click('[data-tab="friends"]');assert.ok(win.document.querySelector('[data-action="recruit-target"]'));assert.equal(win.document.querySelector('[data-action="welcome-neolbi"]'),null);
 const live=getState();live.weather.wind=20;live.recruitment.target='bonbon';live.recruitment.progress.bonbon.valid=179;live.recruitment.progress.bonbon.failures=3;F.Recruitment.tick(live,{Space:F.Space,Social:F.Social,rng:()=>0,event:F.event,personality:F.personality});
-win.__qa.update();win.document.getElementById('hint').click();assert.ok(win.document.getElementById('visit-canvas'));const frozen=getState().worldTick;F.advance(getState(),210);win.__qa.update();assert.equal(getState().worldTick,frozen);assert.equal(win.document.getElementById('visit-settle').disabled,false);const count=getState().individuals.length;click('[data-action="visit-settle"]');assert.equal(getState().individuals.length,count+1);assert.equal(getState().individuals.at(-1).species,'bonbon');assert.equal(getState().individuals.at(-1).active,false);
+win.__qa.update();click('#waiting-guest [data-action="visit"]');assert.ok(win.document.getElementById('visit-canvas'));const frozen=getState().worldTick;F.advance(getState(),210);win.__qa.update();assert.equal(getState().worldTick,frozen);assert.equal(win.document.getElementById('visit-settle').disabled,false);const count=getState().individuals.length;click('[data-action="visit-settle"]');assert.equal(getState().individuals.length,count+1);assert.equal(getState().individuals.at(-1).species,'bonbon');assert.equal(getState().individuals.at(-1).active,false);
 assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster panel (0.8.2)');assert.ok(!win.document.getElementById('page').textContent.includes(' / 5'),'no 5-friend count');
+// A guest arrival updates the current page, and the message opens the right scene.
+{
+ const doc=win.document,q=sel=>doc.querySelector(sel),snapshot=F.clone(getState());
+ const banner=q('#waiting-guest'),nav=q('[data-tab="friends"]');
+ assert.ok(banner.hidden);
+ const s=getState();s.worldTick=(s.environment.calendar?.start??0)+F.Environment.SEASON_LEN-1;
+ F.Recruitment.arrive(s,'madi',F.personality);F.step(s,{visible:false});win.__qa.update();
+ assert.equal(q('#waiting-guest'),banner,'guest arrival refreshes the banner in place');
+ assert.ok(!banner.hidden&&nav.hasAttribute('data-guest-waiting'));
+ assert.match(banner.textContent,/마디가 기다리고 있어요/);
+ click('[data-tab="world"]');win.__qa.update();
+ assert.match(q('#hint').textContent,/물가가 열렸어요/);
+ click('#hint');
+ assert.ok(!q('#world').hidden&&!getState().recruitment.visitor.open);
+ assert.ok(scene.camera.cx>1.25,'the lake announcement moves the camera to the lake');
+ getState().worldTick+=7;win.__qa.update();
+ assert.match(q('#hint').textContent,/마디가 찾아왔어요/);
+ click('#hint');
+ assert.ok(getState().recruitment.visitor.open);
+ const greet=q('#visit-greet'),art=q('#visit-canvas');
+ assert.ok(greet.compareDocumentPosition(art)&win.Node.DOCUMENT_POSITION_FOLLOWING);
+ click('#visit-greet');
+ assert.ok(greet.disabled);assert.equal(greet.textContent,'인사를 나눴어요');
+ failed=true;click('[data-action="visit-close"]');failed=false;
+ assert.ok(q('#world').hidden&&getState().recruitment.visitor.open,'failed save leaves the encounter open');
+ click('[data-action="visit-close"]');
+ assert.ok(!q('#world').hidden&&!getState().recruitment.visitor.open);
+ click('[data-tab="friends"]');click('#waiting-guest [data-action="visit"]');
+ assert.equal(q('#visit-greet').textContent,'인사를 나눴어요','reopening retains the greeting');
+ click('[data-action="visit-close"]');
+ importSave(snapshot);
+ console.log('PASS: live guest arrival, event-specific lake navigation, greeting, and return to the world');
+}
 // 0.6.10: object-specific cards, same live state, no close/reset on refresh.
 click('[data-tab="world"]');const card=win.document.getElementById('select-card'),beforeCards=JSON.stringify(getState()),beforeSavedCards=JSON.stringify(saved);
 for(const id of ['litter','moss','spring','shade','rock','crevice','shelter-0']){scene.onSelect(id.startsWith('shelter-')?'facility':id==='spring'?'spring':'patch',id);assert.equal(card.querySelectorAll('[data-metric]').length,4);assert.equal(card.querySelectorAll('[data-object-details]').length,1);assert.equal(card.classList.contains('object-card'),true);}
