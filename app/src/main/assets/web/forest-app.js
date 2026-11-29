@@ -40,7 +40,7 @@ function skillHtml(p){
 }
 function skillText(id){const K=window.ForestSkills,i=K?.INFO[id];if(!i)return '';const a=K.levelLines?.({species:id,xp:0}),b=K.levelLines?.({species:id,xp:150});return '\n\n고유 스킬 · '+i.name+'\n'+i.line+(a&&b?'\nLv1 · '+a.now+'\nLv10 · '+b.now:'');}
 function traitHtml(id){const t=globalThis.ForestTraits?.text(id);if(!t||!t.good.length)return '';const li=a=>a.map(x=>'<li>'+escape(x)+'</li>').join('');return '<div class="panel traits"><h3>타고난 특성</h3><div class="trait-cols"><div><small>강한 점</small><ul>'+li(t.good)+'</ul></div><div><small>약한 점</small><ul>'+li(t.bad)+'</ul></div></div></div>';}
-function actionReason(p){const swim=F.Swim.reason(state,p);if(swim)return swim;const boat=F.Boat.reason(state,p);if(boat)return boat;const canopy=F.Social.canopyReason(state,p);if(canopy)return canopy;if(!p.active)return '정원 밖에서 쉬고 있어요 · 친구들 화면에서 정원에 들일 수 있어요';if(p.mounted||(p.shelter?.phase&&p.shelter.phase!=='outside')||p.action==='rest'&&p.target==='shelter'&&!p.protectedBy)return F.Shelter.label(state,p);{const k=window.ForestSkills?.status(state,p);if(k&&(p.skill||p.skillHold||p.guideTo||!F.Objects.reason(state,p)))return k;}if(p.species==='superbum'&&p.restSelf&&p.motion?.kind==='rest')return '둥지잎을 접고 제자리에서 쉬어요';if(F.Objects.reason(state,p))return F.Objects.reason(state,p);if(p.protectedBy)return '엘레판의 잎 아래서 비와 바람을 피하고 있어요';if(p.wetRecovery)return '뿌리가 오래 젖어 마른 자리로 가요';if(p.leafRecovery||p.damage>=10)return '잎이 지쳐 안전한 곳에서 쉬어요';if(p.motion?.kind==='umbrella')return '큰 잎으로 친구의 빗방울을 덜어줘요';if(p.species==='bonbon'&&F.Social.ellisiiHabitat(state,p))return '잎틈에서 작은 이웃이 쉬기 좋은 자리를 살펴요';if(p.motion?.kind==='share')return '모아 둔 물을 친구에게 나눠요';if(p.species==='superbum'&&p.harvestTick>0)return '둥지잎에 빗물을 모으고 있어요';if(p.motion?.kind==='receive')return '친구가 건넨 물을 마셔요';if(p.motion?.kind==='shade')return '큰 잎으로 그늘을 만들어요';if(p.mounted)return '목부작 자리에서 쉬고 있어요';if(p.action==='drink')return p.motion?.water>0?'물가에서 천천히 물을 마시고 있어요':'목이 말라 샘터로 가고 있어요';if(p.motion?.kind==='run')return '바람을 피해 쉼터로 달려가요';if(p.action==='rest')return p.protectedBy?'잎 그늘 아래서 쉬고 있어요':F.Shelter.label(state,p);if(p.action==='groom')return '자기 잎을 살며시 정돈하고 있어요';return '정원의 작은 변화를 살피고 있어요';}
+function actionReason(p){const swim=F.Swim.reason(state,p);if(swim)return swim;const boat=F.Boat.reason(state,p);if(boat)return boat;const canopy=F.Social.canopyReason(state,p);if(canopy)return canopy;if(!p.active)return '정원 밖에서 쉬고 있어요 · 친구들 화면에서 정원에 들일 수 있어요';if(p.mounted||(p.shelter?.phase&&p.shelter.phase!=='outside')||p.action==='rest'&&p.target==='shelter'&&!p.protectedBy)return F.Shelter.label(state,p);{const k=window.ForestSkills?.status(state,p);if(k&&(p.skill||p.skillHold||p.guideTo||!F.Objects.reason(state,p)))return k;}if(p.species==='superbum'&&p.restSelf&&p.motion?.kind==='rest')return '둥지잎을 접고 제자리에서 쉬어요';{const splash=globalThis.ForestAfterRain.outing(state);if(splash?.pet===p)return splash.started===null?'비가 갠 뒤 웅덩이로 걸어가고 있어요':'비가 갠 뒤 웅덩이에서 물장구를 치고 있어요';}if(F.Objects.reason(state,p))return F.Objects.reason(state,p);if(p.protectedBy)return '엘레판의 잎 아래서 비와 바람을 피하고 있어요';if(p.wetRecovery)return '뿌리가 오래 젖어 마른 자리로 가요';if(p.leafRecovery||p.damage>=10)return '잎이 지쳐 안전한 곳에서 쉬어요';if(p.motion?.kind==='umbrella')return '큰 잎으로 친구의 빗방울을 덜어줘요';if(p.species==='bonbon'&&F.Social.ellisiiHabitat(state,p))return '잎틈에서 작은 이웃이 쉬기 좋은 자리를 살펴요';if(p.motion?.kind==='share')return '모아 둔 물을 친구에게 나눠요';if(p.species==='superbum'&&p.harvestTick>0)return '둥지잎에 빗물을 모으고 있어요';if(p.motion?.kind==='receive')return '친구가 건넨 물을 마셔요';if(p.motion?.kind==='shade')return '큰 잎으로 그늘을 만들어요';if(p.mounted)return '목부작 자리에서 쉬고 있어요';if(p.action==='drink')return p.motion?.water>0?'물가에서 천천히 물을 마시고 있어요':'목이 말라 샘터로 가고 있어요';if(p.motion?.kind==='run')return '바람을 피해 쉼터로 달려가요';if(p.action==='rest')return p.protectedBy?'잎 그늘 아래서 쉬고 있어요':F.Shelter.label(state,p);if(p.action==='groom')return '자기 잎을 살며시 정돈하고 있어요';return '정원의 작은 변화를 살피고 있어요';}
 function leafCondition(p){return 100-clampPct(p.damage||0);}
 function leafConditionLabel(p){return Math.floor(leafCondition(p)*10)/10+' / 100';}
 function leafDamageStat(p){
@@ -100,6 +100,7 @@ function syncFollowButton(card=$('select-card')){
  const button=card.querySelector('[data-action="follow-friend"]');
  if(!button)return;
  const following=!!scene.followFrame;
+ card.classList.toggle('is-following',following);
  const pressed=String(following);
  if(button.getAttribute('aria-pressed')!==pressed){
   button.setAttribute('aria-pressed',pressed);
@@ -116,7 +117,6 @@ function toggleFriendFollow(){
  const p=state.individuals.find(q=>q.id===selected&&q.active&&!q.mounted);
  if(!p)return;
  focusedFriend=p.id;
- scene.camera.setOverview(false);
  scene.followFrame=seconds=>{
   const friend=state.individuals.find(q=>q.id===focusedFriend&&q.active&&!q.mounted);
   if(!friend){releaseFriendFocus();return;}
@@ -153,18 +153,22 @@ function toggleToday(){
  if(!todayPanel.hidden){closeToday(true);return;}
  if(tab!=='world'||editor||carry.session||inspector||adminOpen)return;
  closeCard();todayPanel.hidden=false;todayLauncher.setAttribute('aria-expanded','true');
- updateToday();todayPanel.scrollTop=0;$('today-close').focus({preventScroll:true});
+ updateToday(false);todayPanel.scrollTop=0;$('today-close').focus({preventScroll:true});
 }
-function updateToday(){
+function updateToday(keepCompleted=true){
  if(todayPanel.hidden)return;
  const {now,history}=ForestToday.collect(state),live=$('today-live'),list=$('today-history');
- live.hidden=!now;
- if(now){updateText($('today-live-text'),now.text);live.querySelector('button').dataset.id=now.id;}
- $('today-empty').hidden=!!now||history.length>0;
+ const button=live.querySelector('button');
+ // Keep the pointer target in place through a splash's last frame.
+ const completed=keepCompleted&&!live.hidden&&history.find(row=>row.liveId===button.dataset.id);
+ const feature=completed||now,stories=completed?history.filter(row=>row!==completed):history;
+ live.hidden=!feature;
+ if(feature){updateText($('today-live-text'),feature.text);updateText(live.querySelector('.today-time'),completed?'조금 전':'지금');button.dataset.id=completed?completed.liveId:now.id;}
+ $('today-empty').hidden=!!feature||stories.length>0;
  const rows=new Map([...list.children].map(row=>[row.dataset.id,row]));
- for(const [id,row] of rows)if(!history.some(item=>item.id===id)){row.remove();rows.delete(id);}
+ for(const [id,row] of rows)if(!stories.some(item=>item.id===id)){row.remove();rows.delete(id);}
  let next=list.firstElementChild;
- for(const item of history){
+ for(const item of stories){
   let row=rows.get(item.id);
   if(!row){
    row=document.createElement('li');row.dataset.id=item.id;
@@ -180,7 +184,7 @@ function updateToday(){
 function followToday(action,id){
  if(todayPanel.hidden)return;
  const {now,history}=ForestToday.collect(state);
- const item=action==='today-live'&&now?.id===id?now:history.find(row=>row.id===id);
+ const item=action==='today-live'?(now?.id===id?now:history.find(row=>row.liveId===id)):history.find(row=>row.id===id);
  if(!item?.target){updateToday();return;}
  if(item.target.point){focusWorld(item.target.point,item.target.neighbor?NEIGHBOR_ZOOM:0);return;}
  const p=state.individuals.find(p=>p.id===item.target.individual);
@@ -208,7 +212,11 @@ $('select-card').addEventListener('pointercancel',e=>{if(followTouch?.id===e.poi
 $('select-card').addEventListener('pointerup',e=>{
  if(followTouch?.id!==e.pointerId)return;
  const {button,x,y}=followTouch;followTouch=null;
- if(!carry.pointers.size&&button.contains(e.target)&&Math.hypot(e.clientX-x,e.clientY-y)<=8)toggleFriendFollow();
+ if(!carry.pointers.size&&button.contains(e.target)&&Math.hypot(e.clientX-x,e.clientY-y)<=8){
+  // The card moves under the finger; ignore any follow-up click retargeted to the world.
+  carry.consume(e);
+  toggleFriendFollow();
+ }
 });
 $('cancel-carry').onclick=()=>carry.cancel();
 scene.onCarry=active=>{if(active){closeToday();closeCard();if(carry.held){audio.cancelShots(carry.held);audio.marker('pickup:'+performance.now(),'groom',carry.held);}}scene.cameraChanged();targets();};
@@ -270,7 +278,7 @@ function showCard(){if(editor)return;updateToday();const card=$('select-card');i
   }else{
    card.dataset.key=key;
    card.innerHTML='<div class="select-head follow-head"><img class="portrait" src="'+portrait(p.species)+'" alt="">'+
-    '<div class="follow-title"><h2>'+escape(p.name)+' <span class="badge">Lv.'+F.level(p)+'</span></h2>'+
+    '<div class="follow-title"><h2><span class="follow-name">'+escape(p.name)+'</span> <span class="badge">Lv.'+F.level(p)+'</span></h2>'+
     '<p>'+actionReason(p)+escape(leafNote(p))+'</p></div><div class="follow-actions">'+
     '<button class="follow-toggle" data-action="follow-friend" aria-pressed="false" aria-label="따라보기">'+
     '<span class="follow-content"><span class="follow-target" aria-hidden="true"></span><span class="follow-text">따라보기</span></span></button>'+
@@ -1264,7 +1272,7 @@ window.RidleyApp={nativePause:pause,nativeResume,back,notice,offerImport};
 function tick(now){requestAnimationFrame(tick);if(inspector){const label=$('admin-motion-status'),value=inspector.status();if(label&&label.textContent!==value)label.textContent=value;last=now;return;}if(!ready||!foreground||storageFailed||!$('welcome').hidden){last=now;return;}const elapsed=(now-last)/1000;last=now;if(tab==='visit')drawVisit(now/1000);if(elapsed>5){F.pause(state,state.savedAt);nativeResume();return;}if(adminAdvanceStep()){adminOverlay(now);return;}acc=Math.min(24,acc+elapsed*(adminOn?adminSpeed:1));
  // If a frame falls behind, spread the remaining simulation ticks across frames.
  const start=performance.now();let steps=0;while(acc>=1&&(!steps||performance.now()-start<8)){acc--;steps++;const next=copyForTick(state);if(adminOn&&adminLock){next.weather.remaining=Math.max(next.weather.remaining||0,30);next.weather.strongSeconds=0;}   /* 1.2.11: a locked strong wind keeps blowing (the natural 90 s fade to 45 is skipped) */
- const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;if(carry.held&&(next.weather.wind>=60||next.individuals.find(p=>p.id===carry.held)?.B<20)){carry.cancel();carry.suppressUntil=performance.now()+700;notice('안전을 위해 원래 자리에서 대피해요.');}lastSave++;const important=next.events.some(e=>['transfer','object-upgrade','spore','friendship'].includes(e.type)&&e.tick===next.worldTick)||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;update();}adminFollowStep();adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible());}
+ const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;if(carry.held&&(next.weather.wind>=60||next.individuals.find(p=>p.id===carry.held)?.B<20)){carry.cancel();carry.suppressUntil=performance.now()+700;notice('안전을 위해 원래 자리에서 대피해요.');}lastSave++;const important=next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;update();}adminFollowStep();adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible());}
 /* 1.2.8 entry screen: the art layer starts once the game art is loaded; the season line shows today's forest; a tap skips the intro */
 function welcomeStart(){$('welcome-when').textContent=$('season').textContent+' · '+CLOCK_PHASES[F.Environment.timeKey(state)][1]+' · '+$('weather').textContent;globalThis.ForestWelcome?.start({assets:scene.assets,reduced:!!state?.settings?.reducedMotion});}
 function welcomeSkip(e){if(e.target.closest('#enter'))return;$('welcome').classList.remove('w-play');globalThis.ForestWelcome?.skip();}

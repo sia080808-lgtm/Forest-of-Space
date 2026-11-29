@@ -26,8 +26,8 @@ class ForestCarry {
   this.timer=timer;
  }
  down(e){
-  // A fresh touch on the toggle is intentional. A click redirected by the previous map tap is not.
-  if(e.isPrimary!==false&&!this.pointers.size&&e.target.closest('#select-card [data-action="follow-friend"]')){
+  // A fresh press on the card is intentional, even just after the card moved.
+  if(e.isPrimary!==false&&!this.pointers.size&&e.target.closest('#select-card button:not(:disabled)')){
    this.suppressUntil=0;return;
   }
   const b=e.target.closest('[data-pet]');if(e.target!==this.scene.canvas&&!b)return;
