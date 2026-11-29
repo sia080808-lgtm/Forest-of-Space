@@ -396,7 +396,8 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  assert.equal(stat('손상').querySelector('progress').value,100);
  assert.equal(stat('수분').querySelector('b').textContent,'24 · 마름');
  assert.equal(stat('영양').querySelector('b').textContent,'52 · 적정');
- assert.equal(stat('온도').querySelector('b').textContent,'추움');
+ assert.equal(stat('온도').querySelector('b').textContent,'24 · 추움');
+ assert.equal(stat('온도').querySelector('[role="meter"]').getAttribute('aria-valuetext'),'24 · 추움');
  assert.equal(win.document.getElementById('weather').textContent,'안개 · 추움');
 
  const home=s.shelters.facilities[0],seat=F.Shelter.seat(s,home,pet);
@@ -404,7 +405,7 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  Object.assign(pet,{x:seat.x,y:seat.y,shelter:{...seat,phase:'restingInside',facilityId:home.id},objectTask:{reason:'warm'},damage:5.85});
  assert.equal(F.Shelter.inside(s,pet),true);
  win.__qa.update();
- assert.equal(stat('온도').querySelector('b').textContent,'적정');
+ assert.equal(stat('온도').querySelector('b').textContent,'50 · 적정');
  assert.equal(stat('온도').querySelector('[role="meter"]').getAttribute('aria-valuenow'),'50');
  assert.equal(win.document.getElementById('weather').textContent,'안개 · 추움');
  const meter='progress[aria-label="손상 · 찢어짐"]';
@@ -412,7 +413,7 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  click('#select-card [data-action="detail"]');
  assert.match(win.document.querySelector('#page '+meter).parentElement.textContent,/94.1 \/ 100/);
  s.climate.T=72;s.weather.kind='sun';win.__qa.update();
- assert.equal(stat('온도','#page').querySelector('b').textContent,'더움');
+ assert.equal(stat('온도','#page').querySelector('b').textContent,'72 · 더움');
  Object.assign(pet,original);s.climate.T=originalT;s.weather.kind=originalWeather;
  click('[data-tab="world"]');}
 {
