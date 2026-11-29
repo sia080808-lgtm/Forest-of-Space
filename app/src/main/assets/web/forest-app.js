@@ -194,6 +194,22 @@ const viewButtons=()=>{const o=!!scene.camera.overview;$('overview').innerHTML=i
 scene.onCamera=viewButtons;
 scene.onManualCamera=()=>{if(scene.followFrame)releaseFriendFocus();};
 const carry=new ForestCarry($('world'),scene,()=>state,commit,notice);
+// After a map drag some WebViews send the next touch's pointer events but omit its click.
+let followTouch=null;
+$('select-card').addEventListener('pointerdown',e=>{
+ if(e.pointerType!=='touch')return;
+ const button=e.target.closest('[data-action="follow-friend"]');
+ followTouch=e.isPrimary&&button?{id:e.pointerId,button,x:e.clientX,y:e.clientY}:null;
+});
+$('select-card').addEventListener('pointermove',e=>{
+ if(followTouch?.id===e.pointerId&&Math.hypot(e.clientX-followTouch.x,e.clientY-followTouch.y)>8)followTouch=null;
+});
+$('select-card').addEventListener('pointercancel',e=>{if(followTouch?.id===e.pointerId)followTouch=null;});
+$('select-card').addEventListener('pointerup',e=>{
+ if(followTouch?.id!==e.pointerId)return;
+ const {button,x,y}=followTouch;followTouch=null;
+ if(!carry.pointers.size&&button.contains(e.target)&&Math.hypot(e.clientX-x,e.clientY-y)<=8)toggleFriendFollow();
+});
 $('cancel-carry').onclick=()=>carry.cancel();
 scene.onCarry=active=>{if(active){closeToday();closeCard();if(carry.held){audio.cancelShots(carry.held);audio.marker('pickup:'+performance.now(),'groom',carry.held);}}scene.cameraChanged();targets();};
 scene.onMarker=(id,cue,emitter)=>{if(!inspector)audio.marker(id,cue,emitter);};
@@ -1211,7 +1227,10 @@ function handle(e){const b=e.target.closest('button');if(!b)return;const a=b.dat
  if(a==='admin-run'){const args=JSON.parse(b.dataset.args),run=()=>adminRun(args);if(args[0]==='advance'){if(!adminAdvance){adminAdvance={left:args[1],total:args[1]};renderAdmin();}return;}if(args[0]==='resetLevels'||args[0]==='openLake'||args[0].startsWith('unlock'))dialog('정말 할까요?',{resetLevels:'모든 친구의 레벨과 성장 경험이 처음으로 돌아가요.',openLake:'숲 성장 조건과 동쪽 산책을 건너뛰고 물가를 열어요. 다시 닫을 수 없어요.'}[args[0]]||'해금은 다시 닫을 수 없어요.',[{label:'취소',fn:closeDialog},{label:'하기',fn:()=>{closeDialog();run();}}]);else run();return;}if(a==='open-lake'){dialog('호수 물가를 바로 열까요?','관리자 기능이에요. 숲 성장 조건과 동쪽 산책을 건너뛰고 지금 물가를 열어요. 다시 닫을 수는 없어요.',[{label:'취소',fn:closeDialog},{label:'열기',fn:()=>{closeDialog();commit(s=>{F.World.openLake(s);},()=>{renderPage();notice('숲 동쪽에 물가가 열렸어요. 화면을 오른쪽으로 끌어 보세요.');});}}]);return;}
  if(a==='fold-editor'){$('editor').classList.toggle('folded');renderEditor();syncEditorViewport();return;}
  if(a==='move-pet'){const id=b.dataset.id;carry.begin(id);return;}
- if(a==='follow-friend'){toggleFriendFollow();return;}
+ if(a==='follow-friend'){
+  if(e.pointerType!=='touch'&&!e.sourceCapabilities?.firesTouchEvents)toggleFriendFollow();
+  return;
+ }
  if(a==='close-card')closeCard();
  if(a==='detail'){returnPage=tab;const id=b.dataset.id;switchTab('detail');selected=id;renderPage();}
  if(a==='detail-back'){const id=selected;switchTab(returnPage==='friends'?'friends':'world');if(tab==='world')scene.onSelect('pet',id);}
