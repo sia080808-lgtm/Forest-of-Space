@@ -89,8 +89,40 @@ const scene=new ForestScene($('garden'),()=>inspector?.state||state),audio=new F
 let focusedFriend=null;
 function releaseFriendFocus(){
  if(focusedFriend===null)return;
+ const following=!!scene.followFrame;
+ scene.followFrame=null;
  focusedFriend=null;
  scene.camera.setBottomOcclusion(0);
+ scene.cameraChanged();
+ if(following)syncFollowButton();
+}
+function syncFollowButton(card=$('select-card')){
+ const button=card.querySelector('[data-action="follow-friend"]');
+ if(!button)return;
+ const following=!!scene.followFrame;
+ const pressed=String(following);
+ if(button.getAttribute('aria-pressed')!==pressed){
+  button.setAttribute('aria-pressed',pressed);
+  button.setAttribute('aria-label',following?'따라보기 끄기':'따라보기');
+  updateText(button.querySelector('.follow-text'),following?'따라보는 중':'따라보기');
+ }
+ if(following){
+  const cam=scene.camera,cover=Math.min(card.offsetHeight+24,Math.max(0,cam.vh-48));
+  if(cam.bottom!==cover)cam.setBottomOcclusion(cover);
+ }
+}
+function toggleFriendFollow(){
+ if(scene.followFrame){releaseFriendFocus();return;}
+ const p=state.individuals.find(q=>q.id===selected&&q.active&&!q.mounted);
+ if(!p)return;
+ focusedFriend=p.id;
+ scene.camera.setOverview(false);
+ scene.followFrame=seconds=>{
+  const friend=state.individuals.find(q=>q.id===focusedFriend&&q.active&&!q.mounted);
+  if(!friend){releaseFriendFocus();return;}
+  scene.camera.follow(scene.display[friend.id]||friend,seconds);
+ };
+ syncFollowButton();
  scene.cameraChanged();
 }
 function findFriend(p){
@@ -160,6 +192,7 @@ function followToday(action,id){
 /* 0.8.2: one button (user: "두 개로 나누지 말고 한 개 버튼"): in the overview it brings the default scale back, otherwise it shows the whole forest */
 const viewButtons=()=>{const o=!!scene.camera.overview;$('overview').innerHTML=icon(o?'home':'expand');$('overview').setAttribute('aria-label',o?'기본 화면 배율로':'월드 전체 보기');$('overview').title=o?'기본 배율':'전체 보기';};
 scene.onCamera=viewButtons;
+scene.onManualCamera=()=>{if(scene.followFrame)releaseFriendFocus();};
 const carry=new ForestCarry($('world'),scene,()=>state,commit,notice);
 $('cancel-carry').onclick=()=>carry.cancel();
 scene.onCarry=active=>{if(active){closeToday();closeCard();if(carry.held){audio.cancelShots(carry.held);audio.marker('pickup:'+performance.now(),'groom',carry.held);}}scene.cameraChanged();targets();};
@@ -209,7 +242,28 @@ function updateObjectCard(card,id){const html=ForestObjectCards.render(state,id,
 }
 function previewObjectUpgrade(id){try{const next=F.Objects.planUpgrade(state,id),u=F.Objects.upgradeStatus(state,id);dialog('자리를 넓힐까요?','보유량 '+u.capacity+' → '+u.nextCapacity+'. 지금 남아 있는 양은 그대로이고 비용은 없어요.',[{label:'취소',fn:closeDialog},{label:'넓히기',fn:()=>commit(s=>{F.Objects.upgrade(s,id);F.event(s,'object-upgrade','자리를 넓혔어요.',{object:id});},()=>{closeDialog();showCard();})}]);scene.objectExpansionPreview={id,scale:F.Objects.scale(next,id)};}catch(e){notice(e.message);}}
 function showCard(){if(editor)return;updateToday();const card=$('select-card');if(!selected&&!patchSelected){card.hidden=true;return;}card.hidden=false;
- if(selected){card.classList.remove('object-card');delete card.dataset.objectId;delete card.dataset.objectHtml;const p=state.individuals.find(x=>x.id===selected);if(!p){closeCard();return;}const key=p.id+'|'+p.name+'|'+state.settings.showState;if(card.dataset.key===key){card.querySelector('.badge').textContent='Lv.'+F.level(p);card.querySelector('.select-head p').textContent=actionReason(p)+leafNote(p);refreshStats(card,p);return;}card.dataset.key=key;card.innerHTML='<div class="select-head"><img class="portrait" src="'+portrait(p.species)+'" alt=""><div><h2>'+escape(p.name)+' <span class="badge">Lv.'+F.level(p)+'</span></h2><p>'+actionReason(p)+escape(leafNote(p))+'</p></div><button class="icon close" data-action="close-card" aria-label="선택 닫기">'+icon('close')+'</button></div>'+(state.settings.showState?stats(p):'<p class="sub">상태 수치는 설정에서 다시 켤 수 있어요.</p>')+'<div class="button-pair"><button class="secondary" data-action="move-pet" data-id="'+escape(p.id)+'">옮기기</button><button class="primary" data-action="detail" data-id="'+escape(p.id)+'">자세히 보기</button></div>';
+ if(selected){
+  card.classList.remove('object-card');delete card.dataset.objectId;delete card.dataset.objectHtml;
+  const p=state.individuals.find(x=>x.id===selected);
+  if(!p){closeCard();return;}
+  const key=p.id+'|'+p.name+'|'+state.settings.showState;
+  if(card.dataset.key===key){
+   card.querySelector('.badge').textContent='Lv.'+F.level(p);
+   card.querySelector('.select-head p').textContent=actionReason(p)+leafNote(p);
+   refreshStats(card,p);
+  }else{
+   card.dataset.key=key;
+   card.innerHTML='<div class="select-head follow-head"><img class="portrait" src="'+portrait(p.species)+'" alt="">'+
+    '<div class="follow-title"><h2>'+escape(p.name)+' <span class="badge">Lv.'+F.level(p)+'</span></h2>'+
+    '<p>'+actionReason(p)+escape(leafNote(p))+'</p></div><div class="follow-actions">'+
+    '<button class="follow-toggle" data-action="follow-friend" aria-pressed="false" aria-label="따라보기">'+
+    '<span class="follow-content"><span class="follow-target" aria-hidden="true"></span><span class="follow-text">따라보기</span></span></button>'+
+    '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+icon('close')+'</button></div></div>'+
+    (state.settings.showState?stats(p):'<p class="sub">상태 수치는 설정에서 다시 켤 수 있어요.</p>')+
+    '<div class="button-pair"><button class="secondary" data-action="move-pet" data-id="'+escape(p.id)+'">옮기기</button>'+
+    '<button class="primary" data-action="detail" data-id="'+escape(p.id)+'">자세히 보기</button></div>';
+  }
+  syncFollowButton(card);
  }else {delete card.dataset.key;if(patchSelected==='shelter')patchSelected='shelter-0';updateObjectCard(card,patchSelected);}
 }
 
@@ -790,7 +844,7 @@ function closeDialog(){scene.objectExpansionPreview=null;const clockOpen=$('fore
 // 1.2.6 (user: "관리자모드에서 검수실 기능 삭제"): the 검수실 (fixture scenes and a motion player) is gone from the app; a friend's skill is now shown
 // from the admin 친구 tab with '스킬 보기' on the real garden.
 viewButtons();$('photo').innerHTML=icon('camera');
-$('overview').onclick=()=>{carry.cancel();if(scene.camera.overview){scene.camera.setOverview(false);scene.camera.reset();}else scene.camera.setOverview(true);viewButtons();scene.cameraChanged();scene.saveCamera();};
+$('overview').onclick=()=>{carry.cancel();scene.onManualCamera();if(scene.camera.overview){scene.camera.setOverview(false);scene.camera.reset();}else scene.camera.setOverview(true);viewButtons();scene.cameraChanged();scene.saveCamera();};
 /* 0.8.2 사진 (user: "카메라 버튼 … 줌 하거나 줌 아웃 하면 지금 월드 화면 딱 그 구도가 스샷 … 버튼들은 안 찍히는 구조"): only the world
    canvas is saved (buttons, hints and cards are page elements, not part of it); the selection ring is left out of the photo */
 function takePhoto(){if(!scene.ready||inspector)return;carry.cancel();const sel=scene.selected;let url='';try{scene.selected=null;scene.draw();url=$('garden').toDataURL('image/png');}catch{url='';}finally{scene.selected=sel;scene.draw();}
@@ -1157,6 +1211,7 @@ function handle(e){const b=e.target.closest('button');if(!b)return;const a=b.dat
  if(a==='admin-run'){const args=JSON.parse(b.dataset.args),run=()=>adminRun(args);if(args[0]==='advance'){if(!adminAdvance){adminAdvance={left:args[1],total:args[1]};renderAdmin();}return;}if(args[0]==='resetLevels'||args[0]==='openLake'||args[0].startsWith('unlock'))dialog('정말 할까요?',{resetLevels:'모든 친구의 레벨과 성장 경험이 처음으로 돌아가요.',openLake:'숲 성장 조건과 동쪽 산책을 건너뛰고 물가를 열어요. 다시 닫을 수 없어요.'}[args[0]]||'해금은 다시 닫을 수 없어요.',[{label:'취소',fn:closeDialog},{label:'하기',fn:()=>{closeDialog();run();}}]);else run();return;}if(a==='open-lake'){dialog('호수 물가를 바로 열까요?','관리자 기능이에요. 숲 성장 조건과 동쪽 산책을 건너뛰고 지금 물가를 열어요. 다시 닫을 수는 없어요.',[{label:'취소',fn:closeDialog},{label:'열기',fn:()=>{closeDialog();commit(s=>{F.World.openLake(s);},()=>{renderPage();notice('숲 동쪽에 물가가 열렸어요. 화면을 오른쪽으로 끌어 보세요.');});}}]);return;}
  if(a==='fold-editor'){$('editor').classList.toggle('folded');renderEditor();syncEditorViewport();return;}
  if(a==='move-pet'){const id=b.dataset.id;carry.begin(id);return;}
+ if(a==='follow-friend'){toggleFriendFollow();return;}
  if(a==='close-card')closeCard();
  if(a==='detail'){returnPage=tab;const id=b.dataset.id;switchTab('detail');selected=id;renderPage();}
  if(a==='detail-back'){const id=selected;switchTab(returnPage==='friends'?'friends':'world');if(tab==='world')scene.onSelect('pet',id);}
@@ -1182,7 +1237,7 @@ function handle(e){const b=e.target.closest('button');if(!b)return;const a=b.dat
  if(a==='restore-last'){try{const text=archiveRead();if(text)offerImport(text);else notice('아직 안전 백업이 없어요.');}catch{notice('최근 백업을 읽지 못했어요.');}}
  if(a==='home'){const w=$('welcome');w.hidden=false;w.classList.remove('w-play');void w.offsetWidth;w.classList.add('w-play');welcomeStart();scene.paused=true;pause();}
 }
-function pause(){if(inspector){stopMotionPreview();renderAdmin();}stopRecording();if(!state||!ready)return;carry.cancel();audio.pause();foreground=false;scene.paused=true;F.pause(state);if(!write(state))saveFailure();last=performance.now();acc=0;}
+function pause(){if(inspector){stopMotionPreview();renderAdmin();}stopRecording();if(!state||!ready)return;scene.onManualCamera();carry.cancel();audio.pause();foreground=false;scene.paused=true;F.pause(state);if(!write(state))saveFailure();last=performance.now();acc=0;}
 function nativeResume(){if(!ready)return;foreground=true;audio.unlock();scene.tick=null;const next=F.clone(state),summary=F.resume(next);if(!write(next)){saveFailure();return;}state=next;for(const p of state.individuals)delete p.motion;last=performance.now();acc=0;scene.paused=tab!=='world'||!$('welcome').hidden;if(summary.seconds>60)notice('쉬는 동안 기운을 천천히 회복했어요.'+(summary.xp?' 성장 +'+summary.xp+' XP':''));update();}
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
 function back(){if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){if(editorReturn)resumeEditor();else endEditor();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='admin'){switchTab('settings');return true;}if(tab!=='world'){switchTab('world');return true;}return false;}

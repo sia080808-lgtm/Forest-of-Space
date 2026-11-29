@@ -27,6 +27,14 @@ class Camera {
  screen(p){return {x:this.tx+p.x*this.width*this.scale,y:this.ty+p.y*this.height*this.scale};}
  zoom(z,x=this.vw/2,y=this.visibleHeight/2,anchor=this.world(x,y)){if(this.overview)this.setOverview(false);this.z=Math.min(3,Math.max(this.zMin,z));this.cx=anchor.x-(x-this.vw/2)/(this.width*this.scale);this.cy=anchor.y-(y-this.visibleHeight/2)/(this.height*this.scale);this.clamp();}
  pan(dx,dy){this.cx-=dx/(this.width*this.scale);this.cy-=dy/(this.height*this.scale);this.clamp();}
+ follow(point,seconds){
+  const {x,y}=this.screen(point),w=this.vw,h=this.visibleHeight;
+  const dx=x-Math.max(w*.24,Math.min(w*.76,x));
+  const dy=y-Math.max(h*.28,Math.min(h*.72,y));
+  if(Math.abs(dx)<.5&&Math.abs(dy)<.5)return;
+  const step=1-Math.exp(-8*Math.min(.1,seconds));
+  this.pan(-dx*step,-dy*step);
+ }
  // the default view: today's size, centred on the garden
  reset(){this.z=1;this.cx=this.cy=.5;this.clamp();}
  snapshot(){const view=this.overview&&this.previous?this.previous:this;const camera=new Camera({z:view.z,cx:view.cx,cy:view.cy},this.bounds);camera.resize(this.vw,this.vh);return {z:camera.z,cx:camera.cx,cy:camera.cy};}

@@ -160,6 +160,47 @@ const original=JSON.parse(JSON.stringify(getState()));
  console.log('PASS: friend search brings a far friend above the card; levels and recent skill results update in place');
 }
 
+{
+ const s=getState(),p=s.individuals[0],doc=win.document,cam=scene.camera,originalCamera=cam.snapshot();
+ const card=doc.getElementById('select-card'),savedDisplay=scene.display;
+ const originalPosition={x:p.x,y:p.y},followSelector='#select-card [data-action="follow-friend"]';
+ Object.defineProperty(card,'offsetHeight',{configurable:true,value:230});
+ cam.reset();cam.zoom(1.4);Object.assign(p,cam.world(cam.vw*.5,cam.vh*.23));
+ scene.display={[p.id]:{x:p.x,y:p.y}};
+ const before=cam.snapshot();
+ wp('pointerdown',p);wp('pointerup',p);
+ const button=doc.querySelector(followSelector);
+ assert.equal(button.getAttribute('aria-pressed'),'false');
+ assert.deepEqual(cam.snapshot(),before,'selecting the friend does not move the view');
+ button.click();assert.equal(button.getAttribute('aria-pressed'),'false','a click redirected from the first tap is ignored');
+ pointer(button,'pointerdown',260,550);pointer(button,'pointerup',260,550);button.click();
+ assert.equal(button.getAttribute('aria-pressed'),'true','a deliberate second tap works before the redirection guard expires');
+ assert.match(button.textContent,/따라보는 중/);
+ const after=cam.snapshot(),biology=JSON.stringify(s),savedView=win.localStorage.getItem('forest-camera-v2');
+ scene.followFrame(.05);assert.deepEqual(cam.snapshot(),after);
+ scene.display[p.id]=cam.world(cam.vw*.93,cam.visibleHeight*.58);
+ scene.followFrame(.05);assert.ok(cam.cx>after.cx);
+ scene.saveCamera();assert.equal(win.localStorage.getItem('forest-camera-v2'),savedView);
+ assert.equal(JSON.stringify(s),biology);
+ pointer(canvas,'pointerdown',200,280);pointer(canvas,'pointermove',253,302);pointer(canvas,'pointerup',253,302);
+ assert.equal(button.getAttribute('aria-pressed'),'false');
+ assert.equal(scene.followFrame,null);assert.equal(cam.bottom,0);
+ now+=1000;button.click();
+ assert.equal(button.getAttribute('aria-pressed'),'true');
+ const other={...F.clone(p),id:'qa-follow-other'};s.individuals.push(other);scene.onSelect('pet',other.id);
+ assert.equal(doc.querySelector(followSelector).getAttribute('aria-pressed'),'false');
+ assert.equal(scene.followFrame,null);
+ click(followSelector);assert.ok(scene.followFrame);
+ click('#overview');assert.equal(scene.followFrame,null);assert.equal(cam.overview,true);
+ click('#overview');
+ scene.onSelect('pet',p.id);click(followSelector);assert.ok(scene.followFrame);
+ click('[data-tab="friends"]');assert.equal(scene.followFrame,null);
+ click('[data-tab="world"]');
+ s.individuals.pop();Object.assign(p,originalPosition);scene.display=savedDisplay;
+ delete card.offsetHeight;Object.assign(cam,originalCamera);cam.clamp();
+ console.log('PASS: follow button works on the immediate second tap, only tracks beyond the center, and releases on navigation or manual panning');
+}
+
 // 1.2.15: tapping a friend in the world opens its card under the finger; the click that follows must not press 자세히 보기
 {const p0=getState().individuals[0];wp('pointerdown',p0);wp('pointerup',p0);assert.match(win.document.getElementById('select-card').textContent,/리들리/);win.document.querySelector('#select-card [data-action="detail"]').click();assert.equal(win.document.getElementById('page').hidden,true,'tap on a friend does not open 자세히 보기');now+=1000;}
 click('[data-pet]');assert.match(win.document.getElementById('select-card').textContent,/리들리/);click('[data-action="move-pet"]');
