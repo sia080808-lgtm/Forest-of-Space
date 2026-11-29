@@ -270,6 +270,11 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 .follow-toggle[aria-pressed=true] .follow-content{background:var(--green);color:var(--button-ink);font-weight:600}
 .follow-target{width:13px;height:13px;display:grid;place-items:center;border:1.35px solid currentColor;border-radius:50%;flex:none}
 .follow-target::before{content:'';width:3px;height:3px;border-radius:50%;background:currentColor}
+#select-card.is-following{padding-block:11px}
+#select-card.is-following>:is(.stats,.sub,.button-pair){display:none}
+#select-card.is-following .follow-head h2{display:flex;align-items:center;gap:4px}
+#select-card.is-following .follow-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#select-card.is-following .follow-head .badge{flex:none;margin-left:0}
 @media(max-width:350px){
  #select-card:has(.follow-head){padding-inline:13px}
  .follow-head{column-gap:6px;grid-template-columns:40px minmax(0,1fr) auto}

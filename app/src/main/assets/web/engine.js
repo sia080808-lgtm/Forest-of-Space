@@ -18,9 +18,10 @@ const Boat=typeof module==='object'?require('./lily-boat.js'):globalThis.ForestL
 const Swim=typeof module==='object'?require('./shore-swim.js'):globalThis.ForestShoreSwim;
 const Skills=typeof module==='object'?require('./skills.js'):globalThis.ForestSkills;
 const Friendship=typeof module==='object'?require('./friendship.js'):globalThis.ForestFriendship;
+const AfterRain=typeof module==='object'?require('./after-rain.js'):globalThis.ForestAfterRain;
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.2.53', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.2.54', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -50,7 +51,7 @@ function create(now=Date.now(),seed=3172026){const id='ridley-'+seed;
 function level(p){let n=1;LEVELS.forEach((x,i)=>{if(p.xp>=x)n=i+1;});return n;}
 function health(p){return p.active&&!p.mounted&&p.B>=35&&p.B<=80&&p.energy>=40&&p.nutrition>=40&&p.burden<60&&p.damage<30;}
 function moisture(p){return 100*p.S/p.cap;}
-function totalWater(s){return Skills.water(s)+Obj.springs(s).reduce((n,z)=>n+z.water+(z.snowWater||0),0)+[...s.patches,...(s.objects?.stored||[])].reduce((n,p)=>n+p.S+p.W+(p.snowWater||0)+(p.roofSnow||0),0)+s.individuals.reduce((n,p)=>n+p.B+p.Q+p.V+(p.snowWater||0),0);}
+function totalWater(s){return Skills.water(s)+Obj.springs(s).reduce((n,z)=>n+z.water+(z.snowWater||0),0)+[...s.patches,...(s.objects?.stored||[])].reduce((n,p)=>n+p.S+p.W+(p.rainPocket||0)+(p.snowWater||0)+(p.roofSnow||0),0)+s.individuals.reduce((n,p)=>n+p.B+p.Q+p.V+(p.snowWater||0),0);}
 function event(s,type,text,detail={}){s.events.push({id:s.worldTick+'-'+s.events.length,type,text,tick:s.worldTick,layout:s.layoutRevision,...detail});s.events=s.events.filter(e=>s.worldTick-e.tick<=600).slice(-256);}
 function discovery(s,id,text,visible,detail={}){if(visible&&!s.discoveries[id]){s.discoveries[id]={tick:s.worldTick,text,layout:s.layoutRevision,...detail};event(s,'discovery',text,{discovery:id});}}
 function light(s,p){return s.climate.L*(1-Social.shadeFactor(s,p));}
@@ -83,6 +84,7 @@ function step(s,{visible=true,held=null}={}){
  // An outing can use friends left free by object visits and species skills.
  for(const id of Friendship.prepare(s,held,rng)){participants.add(id);busy.add(id);}
  const rider=s.world?.lake?.boat?.rider;
+ AfterRain.prepare(s,held,busy);
  for(const p of s.individuals)if(p.stroll?.perch&&(p.id===rider||participants.has(p.id)||p.skill||p.skillHold||p.shelterRequest||p.shelter?.phase!=='outside'))Trees.leavePerch(s,p);
  const transfers=[];for(const p of s.individuals)p.harvestTick=0;Social.collect(s,held,Env.precipitation(s,'rain'),Env.area);Social.nest(s,held,Env.precipitation(s,'rain'));
  const rainIntensity=Env.precipitation(s,'rain');
@@ -98,6 +100,7 @@ function step(s,{visible=true,held=null}={}){
   // SRS v2.34: rain lands on the friend's body (수분) at up to 6/min in heavy rain, faster for friends weak to water;
   // shelters, leaf shade and 엘레판's leaf cut it (rainCover). Taken from this patch's real rainfall (conserved).
   for(const [friend,water] of W.rainReceipts(s,p,receiving,rainIntensity)){friend.B+=water;receiving-=water;}
+  receiving=AfterRain.collectRunoff(s,p,receiving);
   receiving+=weatherWater.ground+p.W;p.W=0;const infiltration=Math.min(receiving,p.infiltration/60,p.cap-p.S);p.S+=infiltration;receiving-=infiltration;
   const pool=Math.min(receiving,p.pool);p.W=pool;s.ledger.outflow+=receiving-pool;
   const drain=take(p,Math.min(p.S+p.W,p.drain/60));const lower=s.patches.filter(z=>z.id!==p.id&&z.y>p.y+.015&&dist(z,p)<.32).sort((a,b)=>dist(a,p)-dist(b,p))[0];if(lower)transfers.push([lower,drain]);else s.ledger.outflow+=drain;
@@ -145,7 +148,10 @@ function step(s,{visible=true,held=null}={}){
   const vNeed=p.B<Vit.band(p).warnLo||p.nutrition<Vit.band(p).warnLo;
   if(p.species==='superbum'){if(p.energy<40&&!vNeed&&!p.objectTask&&!p.shelterRequest&&!p.shelter?.facilityId&&s.weather.wind<60)p.restSelf=true;if(p.restSelf&&(p.energy>=75||vNeed||p.objectTask||p.shelterRequest||s.weather.wind>=60))delete p.restSelf;
    if(p.restSelf){p.motion.kind='rest';p.motion.distance=0;p.action='rest';p.energy=Math.min(80,p.energy+1.5/60);p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}}
-  const shMotion=Sh.move(s,p,Space),motion=shMotion||Obj.move(s,p)||Obj.stroll(s,p,recordMeeting);
+  const exit=p.shelter?.phase==='exiting'&&p.shelter.facilityId;
+  const shMotion=Sh.move(s,p,Space);
+  if(exit&&p.shelter.phase==='outside')AfterRain.observeExit(s,p,exit);
+  const motion=shMotion||AfterRain.move(s,p,event)||Obj.move(s,p)||Obj.stroll(s,p,recordMeeting);
   if(motion?.kind==='rest'&&p.stroll?.perch&&Rec.growSpore(p,photosynthesis)){
    event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id});
   }
@@ -187,7 +193,7 @@ function neighborStep(s,visible){
 // every second and when an older save is opened.
 function snapTiny(s){const fix=(o,keys)=>{if(o)for(const k of keys)if(o[k]<0&&o[k]>-1e-6)o[k]=0;};for(const z of [...(s.patches||[]),...(s.objects?.stored||[])])fix(z,['S','W','O','U','snowWater','roofSnow']);fix(s.spring,['water','snowWater']);}
 function advance(s,seconds,options){for(let i=0;i<seconds;i++)step(s,options);return s;}
-function pause(s,now=Date.now()){if(!s.offline){Social.invalidate(s);s.neighbor.observed=0;s.offline={at:now,mode:s.recruitment?.visitor?.open?'landscape':s.mode,processed:0};}s.savedAt=Math.max(s.savedAt,now);return s;}
+function pause(s,now=Date.now()){if(!s.offline){Social.invalidate(s);AfterRain.cancel(s);s.neighbor.observed=0;s.offline={at:now,mode:s.recruitment?.visitor?.open?'landscape':s.mode,processed:0};}s.savedAt=Math.max(s.savedAt,now);return s;}
 function offlineStep(s){
  for(const p of s.individuals.filter(p=>p.active)){
   // 1.2.3 (user: "앱을 닫아두면 경험치 못 얻게"): no growth while the app is closed; growth comes only from photosynthesis
@@ -385,7 +391,7 @@ function unstoreObject(s,id,point=restoreSpot(s,id)){
 function relocate(s,id,point){
  const result=Space.placement(s,id,point,false);if(!result.ok)throw Error(result.message);
  const p=s.individuals.find(x=>x.id===id);
- Social.cancel(s,id);Boat.leaveForMove(s,p);Swim.cancel(s,id);
+ Social.cancel(s,id);Boat.leaveForMove(s,p);Swim.cancel(s,id);AfterRain.cancel(s,id);
  for(const helper of s.individuals){
   const task=helper.skill;
   if(task?.target===id&&(task.k==='brush'||task.k==='mend'||task.k==='climate'&&!task.applied)){
@@ -409,10 +415,12 @@ function valid(s){
  World.validate(s);Trees.validate(s);Boat.validate(s);Swim.validate(s);const wb=World.bounds(s);
  if(!finite(s.savedAt)||!finite(s.worldTick)||!Number.isInteger(s.worldTick)||!finite(s.layoutRevision)||!['game','landscape'].includes(s.mode)||typeof s.started!=='boolean')throw Error('시계 또는 모드 기록이 올바르지 않아요.');
  if(!s.weather||!['sun','cloud','rain','fog','snow'].includes(s.weather.kind)||!finite(s.weather.remaining,0,240)||!finite(s.weather.streak,1,2)||!finite(s.weather.intensity,0,100)||!finite(s.weather.wind,0,100)||!finite(s.weather.strongSeconds)||!finite(s.weather.transition,0,10)||!Number.isFinite(s.weather.lastRainEnd))throw Error('날씨 기록을 확인해 주세요.');
+ if(s.weather.afterRainPlayedAt!==undefined&&(!Number.isSafeInteger(s.weather.afterRainPlayedAt)||!finite(s.weather.afterRainPlayedAt,0,s.worldTick)))throw Error('비가 갠 뒤의 활동 기록을 확인해 주세요.');
  if(!s.climate||['T','H','L'].some(k=>!finite(s.climate[k],0,100)))throw Error('기후 기록을 확인해 주세요.');
  if(!s.rng||['weather','behavior','neighbor'].some(k=>!finite(s.rng[k],0,4294967295)||!Number.isInteger(s.rng[k])))throw Error('난수 기록을 확인해 주세요.');
  /* 1.2.6 보관함: an object put away lives in s.objects.stored (with its water) instead of s.patches */const allPatches=[...(s.patches||[]),...(s.objects?.stored||[])];if(!s.patches||PATCHES.some(z=>!allPatches.some(p=>p.id===z.id))||new Set(allPatches.map(p=>p.id)).size!==allPatches.length||(s.objects?.stored||[]).some(p=>!STORABLE.includes(Obj.kindOf(p.id))))throw Error('정원 구역이 누락되었어요.');
  for(const p of allPatches){const def=PATCHES.find(x=>x.id===Obj.kindOf(p.id));if(!def||Object.keys(def).filter(k=>!['id','x','y','name'].includes(k)).some(k=>p[k]!==((def.id==='moss'&&k==='cap')?Obj.capacity(s,'moss'):def[k]))||!finite(p.S,0,p.cap)||!finite(p.W,0,p.pool)||!finite(p.O)||!finite(p.U)||!finite(p.rainTotal)||!finite(p.film,0,1))throw Error('정원 자원 기록이 올바르지 않아요.');}
+ if(allPatches.some(p=>p.rainPocket!==undefined&&(Obj.kindOf(p.id)!=='crevice'||!finite(p.rainPocket,0,AfterRain.POCKET_CAP))))throw Error('바위 틈에 고인 빗물 기록을 확인해 주세요.');
  if(!s.spring||!finite(s.spring.x,.14,.86)||!finite(s.spring.y,.18,.84)||!finite(s.spring.water,0,Obj.capacity(s,'spring')))throw Error('샘터 기록을 확인해 주세요.');
  validateLayout(s,{});
  if(!Array.isArray(s.individuals)||s.individuals.length<1||s.individuals.length>50||s.individuals.filter(p=>p.active).length>50||new Set(s.individuals.map(p=>p.id)).size!==s.individuals.length)throw Error('친구의 식별 기록이 올바르지 않아요.');
@@ -450,7 +458,7 @@ function welcomeNeolbi(s){
  s.individuals.push(p);for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])p[k]=0;p.wetRecovery=p.leafRecovery=false;delete p.weatherExposure;delete p.protectedBy;event(s,'welcome','엘레판이 숲에 찾아왔어요. 친구 목록에서 정원에 들일 수 있어요.',{individual:id,arrivalWater:35});return true;
 }
 
-function copyForTick(s){return Obj.copyForTick(s,Friendship.copyForTick(s,clone(s)));}
+function copyForTick(s){return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,clone(s))));}
 function transaction(s,change,write){const next=copyForTick(s);change(next);valid(next);if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');return next;}
 return {Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,step,advance,pause,resume,offlineStep,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });

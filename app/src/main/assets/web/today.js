@@ -1,13 +1,13 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'),require('./friendship'))
-  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim,root.ForestFriendship);
+  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'),require('./friendship'),require('./after-rain'))
+  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim,root.ForestFriendship,root.ForestAfterRain);
  if(typeof module==='object')module.exports=api;else root.ForestToday=api;
-})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship){
+})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship,AfterRain){
 'use strict';
 const RECENT_LIMIT=3;
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
-const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship']);
+const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship','after-rain']);
 const lakePoint={x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy};
 const SIGHTING_TEXT={
  dragonfly:'잠자리가 동쪽 호수 위를 날고 있어요.',
@@ -18,6 +18,10 @@ const pair=(a,b)=>Recruitment.josa(a.name,'과','와')+' '+Recruitment.josa(b.na
 const location=(s,point)=>World.inside(s,point)?{point:{x:point.x,y:point.y}}:null;
 
 function liveScene(s){
+ const splash=AfterRain.outing(s);
+ if(splash)return {id:'after-rain:'+splash.rainEnd,
+  text:Recruitment.josa(splash.pet.name,'이','가')+(splash.started===null?' 비가 갠 뒤 물웅덩이로 걸어가고 있어요.':' 비가 갠 뒤 물웅덩이에서 물장구를 치고 있어요.'),
+  target:location(s,splash.point)};
  const warming=new Map();
  for(const p of s.individuals){
   if(!p.active||!p.warmVisit)continue;
@@ -63,7 +67,8 @@ function historyItem(s,event){
    ?JSON.stringify([type,event.activity,...[individual,event.companion].sort()]):text,
   label:s.worldTick-tick<60?'조금 전':'오늘 '+PHASES[Env.timeKey({worldTick:tick})],
   text:p&&buddy?pair(p,buddy)+' 함께 수영했어요.':text,
-  target:location(s,view)||(p?{individual:p.id}:null)
+  target:location(s,view)||(p?{individual:p.id}:null),
+  ...(type==='after-rain'&&Number.isSafeInteger(event.rainEnd)&&s.worldTick-tick<4?{liveId:'after-rain:'+event.rainEnd}:{})
  };
 }
 

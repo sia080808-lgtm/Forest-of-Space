@@ -167,8 +167,12 @@ const original=JSON.parse(JSON.stringify(getState()));
  const touch=(button,type)=>button.dispatchEvent(new win.PointerEvent(type,{
   bubbles:true,cancelable:true,clientX:260,clientY:550,pointerId:4,isPrimary:true,pointerType:'touch'
  }));
- Object.defineProperty(card,'offsetHeight',{configurable:true,value:230});
- cam.reset();cam.zoom(1.4);Object.assign(p,cam.world(cam.vw*.5,cam.vh*.23));
+ const pressFollow=()=>{
+  const target=doc.querySelector(followSelector);
+  touch(target,'pointerdown');touch(target,'pointerup');
+ };
+ Object.defineProperty(card,'offsetHeight',{configurable:true,get:()=>card.classList.contains('is-following')?90:230});
+ cam.reset();cam.zoom(1.4);Object.assign(p,cam.world(cam.vw*.5,cam.vh*.31));
  scene.display={[p.id]:{x:p.x,y:p.y}};
  const before=cam.snapshot();
  wp('pointerdown',p);wp('pointerup',p);
@@ -179,6 +183,10 @@ const original=JSON.parse(JSON.stringify(getState()));
  touch(button,'pointerdown');touch(button,'pointerup');touch(button,'click');
  assert.equal(button.getAttribute('aria-pressed'),'true','a deliberate second tap works before the redirection guard expires');
  assert.match(button.textContent,/따라보는 중/);
+ assert.ok(card.classList.contains('is-following'));
+ assert.equal(cam.bottom,114,'only the compact card is reserved for following');
+ const redirected=new win.MouseEvent('click',{bubbles:true,cancelable:true});
+ assert.equal(canvas.dispatchEvent(redirected),false,'the touch cannot click the world after the card moves');
  const after=cam.snapshot(),biology=JSON.stringify(s),savedView=win.localStorage.getItem('forest-camera-v2');
  scene.followFrame(.05);assert.deepEqual(cam.snapshot(),after);
  scene.display[p.id]=cam.world(cam.vw*.93,cam.visibleHeight*.58);
@@ -187,6 +195,7 @@ const original=JSON.parse(JSON.stringify(getState()));
  assert.equal(JSON.stringify(s),biology);
  pointer(canvas,'pointerdown',200,280);pointer(canvas,'pointermove',253,302);pointer(canvas,'pointerup',253,302);
  assert.equal(button.getAttribute('aria-pressed'),'false');
+ assert.ok(!card.classList.contains('is-following'));
  assert.equal(scene.followFrame,null);assert.equal(cam.bottom,0);
  touch(button,'pointerdown');touch(button,'pointerup');
  assert.equal(button.getAttribute('aria-pressed'),'true');
@@ -194,15 +203,21 @@ const original=JSON.parse(JSON.stringify(getState()));
  const other={...F.clone(p),id:'qa-follow-other'};s.individuals.push(other);scene.onSelect('pet',other.id);
  assert.equal(doc.querySelector(followSelector).getAttribute('aria-pressed'),'false');
  assert.equal(scene.followFrame,null);
- click(followSelector);assert.ok(scene.followFrame);
+ pressFollow();assert.ok(scene.followFrame);
  click('#overview');assert.equal(scene.followFrame,null);assert.equal(cam.overview,true);
+ const overviewZoom=cam.z;
+ pressFollow();assert.ok(scene.followFrame);
+ assert.equal(cam.overview,true);
+ assert.equal(cam.z,overviewZoom,'following keeps the overview zoom');
+ pressFollow();assert.equal(scene.followFrame,null);
+ assert.equal(cam.z,overviewZoom,'ending follow keeps the overview zoom');
  click('#overview');
- scene.onSelect('pet',p.id);click(followSelector);assert.ok(scene.followFrame);
+ scene.onSelect('pet',p.id);pressFollow();assert.ok(scene.followFrame);
  click('[data-tab="friends"]');assert.equal(scene.followFrame,null);
  click('[data-tab="world"]');
  s.individuals.pop();Object.assign(p,originalPosition);scene.display=savedDisplay;
  delete card.offsetHeight;Object.assign(cam,originalCamera);cam.clamp();
- console.log('PASS: follow button works on the immediate second tap, only tracks beyond the center, and releases on navigation or manual panning');
+ console.log('PASS: follow compacts the card, preserves the overview zoom, and releases on navigation or manual panning');
 }
 
 // 1.2.15: tapping a friend in the world opens its card under the finger; the click that follows must not press 자세히 보기
