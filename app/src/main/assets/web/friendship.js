@@ -7,6 +7,7 @@
 'use strict';
 // Meetings are transient. Save/load keeps earned pair points, never a half-finished reservation.
 const states=new WeakMap();
+const OTHER_FRIEND_WAIT=60,EARLY_CANCEL_WAIT=30;
 const moments={
  shelf:['돌선반에 나란히 앉아 있어요.','돌선반에서 함께 쉬었어요.'],
  walk:['함께 산책하고 있어요.','함께 산책했어요.'],
@@ -38,12 +39,13 @@ function scene(s){
 }
 function state(s){
  let value=states.get(s);
- if(!value){value={sessions:[],after:{},next:0};states.set(s,value);}
+ if(!value){value={sessions:[],after:{},pairAfter:new Map(),next:0};states.set(s,value);}
  return value;
 }
 function copyForTick(from,to){
  const live=states.get(from);
- if(live)states.set(to,{...live,after:{...live.after},sessions:live.sessions.map(meeting=>({...meeting}))});
+ if(live)states.set(to,{...live,after:{...live.after},pairAfter:new Map(live.pairAfter),
+  sessions:live.sessions.map(meeting=>({...meeting}))});
  return to;
 }
 function busy(s,id){return states.get(s)?.sessions.some(a=>a.ids.includes(id))||false;}
@@ -59,9 +61,11 @@ function ready(s,p,held){
   !s.social.sessions.some(a=>a.ids.includes(p.id));
 }
 function finish(s,a,completed,recordMeeting){
- const st=state(s);st.sessions=st.sessions.filter(q=>q!==a);
+ const st=state(s),O=dep('objects'),tookPlace=completed||a.departed;
+ st.sessions=st.sessions.filter(q=>q!==a);
+ if(tookPlace)st.pairAfter.set(a.key,s.worldTick+O.AFFINITY.interval);
  for(const id of a.ids){
-  st.after[id]=s.worldTick+180;
+  st.after[id]=s.worldTick+(tookPlace?OTHER_FRIEND_WAIT:EARLY_CANCEL_WAIT);
   const p=s.individuals.find(q=>q.id===id);
   if(!p)continue;
   delete p.walkPlan;p.nextObjectChoice=s.worldTick;
@@ -69,7 +73,7 @@ function finish(s,a,completed,recordMeeting){
  }
  if(completed){
   const [first,second]=a.ids.map(id=>s.individuals.find(p=>p.id===id));
-  dep('objects').awardAffinity(s,first,second);
+  O.awardAffinity(s,first,second);
   recordMeeting?.(a.type,first,second,midpoint(first,second));
  }
 }
@@ -126,6 +130,29 @@ function treeMeeting(s,ps,sessions){
  }
  return null;
 }
+function candidates(s,free,pairAfter){
+ if(free.length<2)return [];
+ const O=dep('objects'),S=dep('spatial'),records=s.objects?.friendships??{};
+ const connected=new Set();
+ for(const record of Object.values(records)){
+  if(record.points||record.sporeHost)for(const id of record.ids)connected.add(id);
+ }
+ const pairs=[];
+ for(let i=0;i<free.length;i++){
+  const a=free[i];
+  for(let j=i+1;j<free.length;j++){
+   const b=free[j];
+   const distance=S.distance(a,b);
+   if(distance>=.42)continue;
+   const key=O.pairKey(a,b),record=records[key];
+   if(pairAfter.get(key)>s.worldTick||record&&record.last+O.AFFINITY.interval>s.worldTick)continue;
+   const points=record?.points??0;
+   const newcomers=Number(!connected.has(a.id))+Number(!connected.has(b.id));
+   pairs.push({a,b,key,points,distance,newcomers,familiar:points>=O.AFFINITY.familiar});
+  }
+ }
+ return pairs.sort((a,b)=>b.newcomers-a.newcomers||Number(b.familiar)-Number(a.familiar)||a.distance-b.distance);
+}
 function prepare(s,held,rng){
  const st=state(s),O=dep('objects'),S=dep('spatial'),W=dep('world'),T=dep('trees');
  for(const a of [...st.sessions]){
@@ -135,19 +162,23 @@ function prepare(s,held,rng){
  }
  if(s.worldTick>=st.next){
   st.next=s.worldTick+10;
+  for(const [key,until] of st.pairAfter)if(until<=s.worldTick)st.pairAfter.delete(key);
   const free=s.individuals.filter(p=>!(p.socialUntil>s.worldTick)&&ready(s,p,held)&&!busy(s,p.id)&&!(st.after[p.id]>s.worldTick)&&
-   p.action==='wander'&&!p.stroll?.perch&&!p.stroll?.shelf&&!p.stroll?.board&&!p.stroll?.lake&&!p.stroll?.puddle);
-  for(let i=0;i<free.length;i++){
-   const a=free[i];if(busy(s,a.id))continue;
-   const b=free.slice(i+1).find(p=>!busy(s,p.id)&&O.affinity(s,a,p)>=3&&S.distance(a,p)<.42);
-   if(!b)continue;
-   const watching=[a,b].some(p=>W.reaction(s,p)?.kind==='startle');
-   if(!watching&&rng(s,'behavior')>=.25)continue;
-   const meeting=watching?null:treeMeeting(s,[a,b],st.sessions);
-   const type=meeting?.type??(watching?'watch':O.learnedDance(s,a,b)&&rng(s,'behavior')<.35?'dance':'walk');
+   p.action==='wander'&&!p.stroll?.perch&&!p.stroll?.shelf&&!p.stroll?.board&&!p.stroll?.lake&&!p.stroll?.puddle)
+   .sort((a,b)=>a.id.localeCompare(b.id));
+  // Keep the previous upper bound on route planning per scan.
+  let plansLeft=free.length-1;
+  for(const {a,b,key,points,familiar} of candidates(s,free,st.pairAfter)){
+   if(plansLeft<=0)break;
+   if(busy(s,a.id)||busy(s,b.id))continue;
+   const watching=familiar&&[a,b].some(p=>W.reaction(s,p)?.kind==='startle');
+   if(points>0&&!watching&&rng(s,'behavior')>=.25)continue;
+   plansLeft--;
+   const meeting=familiar&&!watching?treeMeeting(s,[a,b],st.sessions):null;
+   const type=meeting?.type??(watching?'watch':familiar&&O.learnedDance(s,a,b)&&rng(s,'behavior')<.35?'dance':'walk');
    const paths=meeting?.paths??plan(s,[a,b],type);if(!paths)continue;
    for(const p of [a,b]){delete p.stroll;delete p.walkPlan;}
-   st.sessions.push({ids:[a.id,b.id],type,paths,leg:0,started:s.worldTick,last:s.worldTick-1,
+   st.sessions.push({ids:[a.id,b.id],key,type,paths,leg:0,started:s.worldTick,last:s.worldTick-1,
     layout:s.layoutRevision,stalled:0,rest:0,tree:meeting?.tree,
     view:meeting?.view??(type==='watch'?(s.world?.lake?.life||[]).filter(q=>q.kind==='frog').sort((x,y)=>S.distance(a,x)-S.distance(a,y))[0]:null)});
   }
@@ -162,9 +193,14 @@ function tick(s,held,recordMeeting){
   if(ps.some(p=>!ready(s,p,held))){finish(s,a,false);continue;}
   a.last=s.worldTick;
   const age=s.worldTick-a.started;
-  if(a.type==='watch'){if(age>=6)finish(s,a,true,recordMeeting);continue;}
+  if(a.type==='watch'){
+   if(age>=2)a.departed=true;
+   if(age>=6)finish(s,a,true,recordMeeting);
+   continue;
+  }
   if(age<2)continue;
   if(a.leg>=a.paths[0].length){
+   a.departed=true;
    if(a.tree)for(const p of ps)p.motion.kind='rest';
    if(++a.rest>=(a.type==='chat'?15:a.type==='fish'?8:2))finish(s,a,true,recordMeeting);
    continue;
@@ -181,9 +217,11 @@ function tick(s,held,recordMeeting){
    ps.forEach((p,i)=>{Object.assign(p,before[i]);delete p.walkPlan;});
    finish(s,a,false);continue;
   }
+  const moving=motions.some(m=>m.distance>0);
+  if(moving)a.departed=true;
   ps.forEach((p,i)=>{Object.assign(p.motion,motions[i]);if(motions[i].distance>0)p.energy=Math.max(0,p.energy-1/60);});
   if(motions.every(m=>m.arrived)){a.leg++;a.stalled=0;}
-  else if(motions.some(m=>m.distance>0))a.stalled=0;
+  else if(moving)a.stalled=0;
   else if(++a.stalled>=3)finish(s,a,false);
  }
 }

@@ -396,6 +396,31 @@ assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster
  importSave(snapshot);
  console.log('PASS: live guest arrival, event-specific lake navigation, greeting, and return to the world');
 }
+{
+ const s=getState(),hint=win.document.getElementById('hint');
+ const {events,worldTick,weather,neighbor}=s;
+ const visitor=s.recruitment.visitor;
+ s.events=[];
+ s.recruitment.visitor=null;
+ s.weather={...weather,kind:'sun'};
+ s.neighbor={...neighbor,stage:'none'};
+ for(let i=0;i<2;i++){
+  F.event(s,'world','물가에 반딧불이 떠올랐어요.',{viewPoint:{x:1.51,y:.56}});
+  win.__qa.update();
+  assert.equal(hint.hidden,false);
+  assert.equal(hint.disabled,false);
+  assert.match(hint.textContent,/반딧불이/);
+  s.worldTick+=7;
+  win.__qa.update();
+  assert.equal(hint.textContent,'');
+  assert.equal(hint.hidden,true,'hide the empty button before its background can fade');
+  assert.equal(hint.disabled,true);
+ }
+ Object.assign(s,{events,worldTick,weather,neighbor});
+ s.recruitment.visitor=visitor;
+ win.__qa.update();
+ console.log('PASS: clearing a world notice hides its background immediately and later notices reappear');
+}
 // 0.6.10: object-specific cards, same live state, no close/reset on refresh.
 click('[data-tab="world"]');const card=win.document.getElementById('select-card'),beforeCards=JSON.stringify(getState()),beforeSavedCards=JSON.stringify(saved);
 for(const id of ['litter','moss','spring','shade','rock','crevice','shelter-0']){scene.onSelect(id.startsWith('shelter-')?'facility':id==='spring'?'spring':'patch',id);assert.equal(card.querySelectorAll('[data-metric]').length,4);assert.equal(card.querySelectorAll('[data-object-details]').length,1);assert.equal(card.classList.contains('object-card'),true);}
@@ -714,7 +739,8 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  click('[data-tab="friends"]');
  click('#page [data-action="detail"]');
  const relationship=win.document.getElementById('friend-relationship');
- assert.equal(relationship.hidden,true);
+ assert.equal(relationship.hidden,false);
+ assert.match(relationship.textContent,/아직 친밀도가 쌓인 친구가 없어요/);
  s.objects.friendships[key]={ids,points:1,today:1,day:Math.floor(s.worldTick/1200),last:s.worldTick};
  win.__qa.update();
  assert.equal(relationship.hidden,false);

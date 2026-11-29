@@ -20,7 +20,7 @@ const Skills=typeof module==='object'?require('./skills.js'):globalThis.ForestSk
 const Friendship=typeof module==='object'?require('./friendship.js'):globalThis.ForestFriendship;
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.2.50', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.2.51', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -73,12 +73,15 @@ function step(s,{visible=true,held=null}={}){
  Swim.check(s,held);
  Obj.prepare(s,held,rng);Sh.prepare(s,held,Space);
  const participants=Social.prepare(s,held);
- for(const id of Friendship.prepare(s,held,rng))participants.add(id);
  const aboard=s.world?.lake?.boat?.rider;
- const busy=aboard||s.world?.lake?.swim?new Set([...participants,...(s.world?.lake?.swim?.ids||[]),...(aboard?[aboard]:[])]):participants;
+ const busy=new Set([...participants,...(s.world?.lake?.swim?.ids||[])]);
+ if(aboard)busy.add(aboard);
+ for(const p of s.individuals)if(Friendship.busy(s,p.id))busy.add(p.id);
  Skills.prepare(s,{held,busy,event,discovery,visible});
  if(!previousRider)Boat.step(s,held,rng);
  Swim.offer(s,held);
+ // An outing can use friends left free by object visits and species skills.
+ for(const id of Friendship.prepare(s,held,rng)){participants.add(id);busy.add(id);}
  const rider=s.world?.lake?.boat?.rider;
  for(const p of s.individuals)if(p.stroll?.perch&&(p.id===rider||participants.has(p.id)||p.skill||p.skillHold||p.shelterRequest||p.shelter?.phase!=='outside'))Trees.leavePerch(s,p);
  const transfers=[];for(const p of s.individuals)p.harvestTick=0;Social.collect(s,held,Env.precipitation(s,'rain'),Env.area);Social.nest(s,held,Env.precipitation(s,'rain'));
