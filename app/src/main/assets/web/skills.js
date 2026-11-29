@@ -206,7 +206,7 @@ function runBrush(s,p,t,walk,ctx){
   }else if(s.worldTick-t.start>=SK.brush.go||t.stall>=4)stop(s,p);
   return m;
  }
- if(r.skillHold!==p.id){stop(s,p);return null;}
+ if(r.skillHold!==p.id||p.settleUntil>=t.at||r.settleUntil>=t.at){stop(s,p);return null;}
  if(s.worldTick-t.at<SK.brush.time)return {kind:'brush',distance:0};
  const removed=dep('creatures').brush(s,r.id,lv(p,'brush','amount'));
  dep('vitals').energyPts(p,-SK.brush.cost);

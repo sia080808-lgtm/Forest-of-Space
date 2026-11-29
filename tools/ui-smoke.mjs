@@ -163,6 +163,12 @@ const original=JSON.parse(JSON.stringify(getState()));
 // 1.2.15: tapping a friend in the world opens its card under the finger; the click that follows must not press 자세히 보기
 {const p0=getState().individuals[0];wp('pointerdown',p0);wp('pointerup',p0);assert.match(win.document.getElementById('select-card').textContent,/리들리/);win.document.querySelector('#select-card [data-action="detail"]').click();assert.equal(win.document.getElementById('page').hidden,true,'tap on a friend does not open 자세히 보기');now+=1000;}
 click('[data-pet]');assert.match(win.document.getElementById('select-card').textContent,/리들리/);click('[data-action="move-pet"]');
+const firstPlacementTimeout=carry.timer;
+wp('pointerdown',{x:-.8,y:.65});wp('pointerup',{x:-.8,y:.65});
+assert.equal(carry.session?.mode,'choose','an invalid tap keeps placement active');
+assert.notEqual(carry.timer,firstPlacementTimeout,'a new choice gets a fresh inactivity timeout');
+assert.match(win.document.getElementById('carry-message').textContent,/숲 안쪽/);
+assert.equal(getState().individuals[0].x,original.individuals[0].x);
 wp('pointerdown',{x:.5,y:.65});assert.equal(saved.individuals[0].x,original.individuals[0].x,'commit on release only');wp('pointerup',{x:.5,y:.65});assert.equal(saved.individuals[0].x,.5);assert.ok(Math.abs(saved.individuals[0].y-.65)<1e-9);assert.equal(saved.individuals[0].B,original.individuals[0].B);
 click('[data-pet]');click('[data-action="move-pet"]');failed=true;wp('pointerdown',{x:.6,y:.65});wp('pointerup',{x:.6,y:.65});assert.equal(saved.individuals[0].x,.5,'failed write rollback');failed=false;
 assert.equal(win.document.querySelector('#camera-controls'),null);scene.camera.zoom(99);assert.equal(scene.camera.z,3);scene.camera.zoom(.1);assert.equal(scene.camera.z,scene.camera.zMin);assert.ok(scene.camera.zMin<1,'0.7.0: zoom out past the default view to the whole forest');scene.camera.reset();assert.equal(scene.camera.z,1);
@@ -361,10 +367,12 @@ assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster
 click('[data-tab="world"]');const card=win.document.getElementById('select-card'),beforeCards=JSON.stringify(getState()),beforeSavedCards=JSON.stringify(saved);
 for(const id of ['litter','moss','spring','shade','rock','crevice','shelter-0']){scene.onSelect(id.startsWith('shelter-')?'facility':id==='spring'?'spring':'patch',id);assert.equal(card.querySelectorAll('[data-metric]').length,4);assert.equal(card.querySelectorAll('[data-object-details]').length,1);assert.equal(card.classList.contains('object-card'),true);}
 assert.equal(JSON.stringify(getState()),beforeCards);assert.equal(JSON.stringify(saved),beforeSavedCards);
-scene.onSelect('patch','litter');let details=card.querySelector('details');details.open=true;card.scrollTop=91;card.querySelector('summary').focus();const litter=getState().patches.find(z=>z.id==='litter'),oldL=litter.O,oldU=litter.U;litter.O=12;litter.U=23;win.__qa.update();
+scene.onSelect('patch','litter');const details=card.querySelector('details'),summary=details.querySelector('summary'),close=card.querySelector('[data-action="close-card"]'),expand=card.querySelector('[data-action="object-expand"]');
+assert.ok(expand);details.open=true;card.scrollTop=91;summary.focus();const litter=getState().patches.find(z=>z.id==='litter'),oldL=litter.O,oldU=litter.U;litter.O=12;litter.U=23;win.__qa.update();
 assert.equal(card.querySelector('[data-metric="raw"] strong').textContent,'12');assert.equal(card.querySelector('[data-metric="compost"] strong').textContent,'23');assert.equal(card.querySelector('details').open,true);assert.equal(card.scrollTop,91);assert.equal(win.document.activeElement,card.querySelector('summary'));
-const untouchedSummary=card.querySelector('summary');win.__qa.update();assert.equal(card.querySelector('summary'),untouchedSummary,'unchanged DOM is retained');
-card.querySelector('[data-action="close-card"]').focus();litter.O=13;win.__qa.update();assert.equal(win.document.activeElement,card.querySelector('[data-action="close-card"]'));
+assert.equal(card.querySelector('summary'),summary,'the summary stays in place while the card changes');
+assert.equal(card.querySelector('[data-action="object-expand"]'),expand);
+close.focus();litter.O=13;win.__qa.update();assert.equal(card.querySelector('[data-action="close-card"]'),close);assert.equal(win.document.activeElement,close);
 scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,false);assert.equal(card.scrollTop,0);scene.onSelect('pet',getState().individuals[0].id);assert.equal(card.classList.contains('object-card'),false);assert.ok(card.querySelector('[data-action="move-pet"]'));scene.onSelect('patch','litter');click('[data-action="close-card"]');assert.equal(card.hidden,true);litter.O=oldL;litter.U=oldU;
 {
  const st=getState(),page=win.document.getElementById('page');
@@ -403,6 +411,30 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  click('[data-tab="world"]');
 }
 console.log('PASS: discovery guide tracks the southern forest, mending spider, fireflies, and old saves');
+{
+ const s=getState(),stage=s.objects.upgrades.spring,unlocked=stage.unlocked,water=s.spring.water;
+ stage.unlocked=2;
+ win.__qa.scene.onSelect('spring','spring');now+=1000;
+ const expand='[data-action="object-expand"]';
+ for(const dismiss of [()=>win.RidleyApp.back(),()=>click('[data-dialog="0"]')]){
+  click(expand);
+  assert.equal(win.__qa.scene.objectExpansionPreview?.id,'spring');
+  dismiss();
+  assert.equal(win.document.querySelector('[role="dialog"]'),null);
+  assert.equal(win.__qa.scene.objectExpansionPreview,null);
+  assert.equal(s.objects.upgrades.spring.level,1);
+  assert.equal(s.spring.water,water);
+ }
+ click(expand);
+ assert.equal(win.__qa.scene.objectExpansionPreview?.id,'spring');
+ failed=true;win.RidleyApp.nativePause();failed=false;
+ assert.equal(win.document.getElementById('dialog-title').textContent,'저장하지 못했어요');
+ assert.equal(win.__qa.scene.objectExpansionPreview,null,'replacing the dialog clears the expansion preview');
+ stage.unlocked=unlocked;
+ click('[data-dialog="0"]');win.RidleyApp.nativeResume();
+ click('[data-action="close-card"]');
+ console.log('PASS: back and cancel both clear the expansion preview without committing');
+}
 // 1.2.0 설정 화면·관리자 모드: grouped settings, the admin switch, the panel over the world, real actions saved, reset behind a dialog
 {click('#settings');const caps=[...win.document.querySelectorAll('#page .st-cap')].map(h=>h.textContent);assert.deepEqual(caps,['화면','소리','숲의 기후','기록','더 보기']);
  assert.equal(win.document.querySelector('[data-action="facility-home"]'),null,'no shelter row in settings');
@@ -428,13 +460,27 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  const stat=(label,root='#select-card')=>[...win.document.querySelectorAll(root+' .stats .stat')].find(el=>el.firstElementChild.textContent===label);
  Object.assign(pet,{damage:0,B:24,nutrition:52,shelter:{phase:'outside'},objectTask:null});
  s.climate.T=24;s.weather.kind='fog';win.__qa.scene.onSelect('pet',id);win.__qa.update();
- assert.deepEqual([...win.document.querySelectorAll('#select-card .stat > span')].map(el=>el.textContent),['기운','수분','손상','영양','성장','온도']);
- assert.equal(stat('손상').querySelector('progress').value,100);
+ assert.deepEqual([...win.document.querySelectorAll('#select-card .stat > span')].map(el=>el.textContent),['기운','수분','잎 상태','영양','성장','온도']);
+ assert.equal(stat('잎 상태').querySelector('progress').value,100);
  assert.equal(stat('수분').querySelector('b').textContent,'24 · 마름');
  assert.equal(stat('영양').querySelector('b').textContent,'52 · 적정');
  assert.equal(stat('온도').querySelector('b').textContent,'24 · 추움');
  assert.equal(stat('온도').querySelector('[role="meter"]').getAttribute('aria-valuetext'),'24 · 추움');
  assert.equal(win.document.getElementById('weather').textContent,'안개 · 추움');
+ pet.B=38;win.__qa.update();
+ assert.equal(stat('수분').querySelector('b').textContent,'38 · 보충');
+ assert.match(stat('수분').querySelector('[role="meter"]').getAttribute('aria-valuetext'),/적정 범위/);
+ pet.B=50;win.__qa.update();
+ assert.equal(stat('수분').querySelector('b').textContent,'50 · 적정');
+ const {lo,hi}=win.ForestVitals.band(pet);
+ pet.B=lo-.02;pet.nutrition=hi+.02;win.__qa.update();
+ assert.equal(stat('수분').querySelector('b').textContent,(lo-.1)+' · 마름');
+ assert.equal(stat('수분').querySelector('[role="meter"]').getAttribute('aria-valuenow'),String(pet.B));
+ assert.equal(stat('영양').querySelector('b').textContent,(hi+.1)+' · 과잉');
+ assert.equal(stat('영양').querySelector('[role="meter"]').getAttribute('aria-valuenow'),String(pet.nutrition));
+ pet.B=lo;pet.nutrition=hi;win.__qa.update();
+ assert.equal(stat('수분').querySelector('b').textContent,lo+' · 보충');
+ assert.equal(stat('영양').querySelector('b').textContent,hi+' · 적정');
 
  const home=s.shelters.facilities[0],seat=F.Shelter.seat(s,home,pet);
  assert.ok(seat);
@@ -444,7 +490,7 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  assert.equal(stat('온도').querySelector('b').textContent,'50 · 적정');
  assert.equal(stat('온도').querySelector('[role="meter"]').getAttribute('aria-valuenow'),'50');
  assert.equal(win.document.getElementById('weather').textContent,'안개 · 추움');
- const meter='progress[aria-label="손상 · 찢어짐"]';
+ const meter='progress[aria-label="잎 상태 · 찢어짐"]';
  assert.equal(win.document.querySelector('#select-card '+meter).value,94.15);
  click('#select-card [data-action="detail"]');
  assert.match(win.document.querySelector('#page '+meter).parentElement.textContent,/94.1 \/ 100/);
