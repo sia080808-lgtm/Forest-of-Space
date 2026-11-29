@@ -25,7 +25,12 @@ class ForestCarry {
   },mode==='drag'?5000:30000);
   this.timer=timer;
  }
- down(e){const b=e.target.closest('[data-pet]');if(e.target!==this.scene.canvas&&!b)return;
+ down(e){
+  // A fresh touch on the toggle is intentional. A click redirected by the previous map tap is not.
+  if(e.isPrimary!==false&&!this.pointers.size&&e.target.closest('#select-card [data-action="follow-friend"]')){
+   this.suppressUntil=0;return;
+  }
+  const b=e.target.closest('[data-pet]');if(e.target!==this.scene.canvas&&!b)return;
   this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});this.world.setPointerCapture?.(e.pointerId);
   if(this.blocked){this.consume(e);return;}
   if(this.pointers.size>1){this.clearCandidate();if(this.held||this.scene.drag){this.cancel(false);this.scene.drag=null;this.blocked=true;this.consume(e);return;}this.startPinch();this.consume(e);return;}
@@ -37,7 +42,7 @@ class ForestCarry {
   if(this.scene.inputLocked)return;const pet=b?this.getState().individuals.find(p=>p.id===b.dataset.pet):this.scene.petAt(point);if(!pet)return;
   const c=this.candidate={id:pet.id,target:b};c.feedback=setTimeout(()=>b?.classList.add('pressing'),100);c.timer=setTimeout(()=>{if(this.candidate!==c||this.pointers.size!==1)return;this.clearCandidate();this.begin(c.id,'drag',e.pointerId);this.preview(e);this.suppressUntil=performance.now()+700;},350);
  }
- startPinch(){const pts=[...this.pointers.values()];if(pts.length!==2)return;const r=this.scene.canvas.getBoundingClientRect(),x=(pts[0].x+pts[1].x)/2-r.left,y=(pts[0].y+pts[1].y)/2-r.top;this.pinch={distance:Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),z:this.scene.camera.z,anchor:this.scene.camera.world(x,y)};this.start=null;}
+ startPinch(){const pts=[...this.pointers.values()];if(pts.length!==2)return;this.scene.onManualCamera?.();const r=this.scene.canvas.getBoundingClientRect(),x=(pts[0].x+pts[1].x)/2-r.left,y=(pts[0].y+pts[1].y)/2-r.top;this.pinch={distance:Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),z:this.scene.camera.z,anchor:this.scene.camera.world(x,y)};this.start=null;}
  preview(e){if(!this.session)return;const point=this.scene.point(e),r=this.scene.canvas.getBoundingClientRect();this.session.result=Forest.Space.placement(this.getState(),this.session.id,point);this.session.pointerPoint=point;
   const p=this.getState().individuals.find(p=>p.id===this.session.id),height=this.scene.petSize(p)*this.scene.camera.scale,offset=Math.max(48,height/2+16),x=Math.max(height/2,Math.min(r.width-height/2,e.clientX-r.left)),y=Math.max(height,e.clientY-r.top-offset);
   this.session.hover=this.scene.camera.world(x,y);const q=this.session.result;document.getElementById('carry-message').textContent=q.ok?(q.corrected?'가까운 빈자리로 내려놓아요.':'여기에 내려놓을 수 있어요.'):q.message;
@@ -45,7 +50,7 @@ class ForestCarry {
  move(e){if(!this.pointers.has(e.pointerId))return;this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.blocked){this.consume(e);return;}
   if(this.held){if(e.pointerId===this.session.pointer)this.preview(e);this.consume(e);return;}
   if(this.pinch){const pts=[...this.pointers.values()];if(pts.length===2){const r=this.scene.canvas.getBoundingClientRect(),dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);this.scene.camera.zoom(this.pinch.z*dist/this.pinch.distance,(pts[0].x+pts[1].x)/2-r.left,(pts[0].y+pts[1].y)/2-r.top,this.pinch.anchor);this.scene.cameraChanged();}this.consume(e);return;}
-  const start=this.start;if(!start||start.id!==e.pointerId)return;if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>8){start.moved=true;this.clearCandidate();}
+  const start=this.start;if(!start||start.id!==e.pointerId)return;if(!start.moved&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>8){start.moved=true;this.clearCandidate();if(!this.scene.drag)this.scene.onManualCamera?.();}
   if(start.moved){if(this.scene.drag==='placement')this.scene.placementDrag(this.scene.point(e));else if(this.scene.drag){this.scene.preview[this.scene.drag]={...this.scene.preview[this.scene.drag],...this.scene.point(e)};this.scene.onMove(this.scene.drag);}else {this.scene.camera.pan(e.clientX-start.lastX,e.clientY-start.lastY);this.scene.cameraChanged();}this.consume(e);}start.lastX=e.clientX;start.lastY=e.clientY;
  }
  up(e){if(!this.pointers.has(e.pointerId))return;this.clearCandidate();const held=this.held,pinch=this.pinch,start=this.start;this.pointers.delete(e.pointerId);

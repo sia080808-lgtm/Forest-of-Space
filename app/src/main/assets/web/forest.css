@@ -256,6 +256,28 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 #page.friend-detail-page{padding-top:12px}
 .friend-detail-page .detail-hero img{height:116px;width:126px}
 .friend-detail-page .detail-hero>.sub{margin-bottom:13px}
+.follow-head{display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;column-gap:9px;row-gap:1px}
+.follow-head>.portrait{width:46px;height:56px;grid-column:1;grid-row:1/3}
+.follow-head .follow-title{display:contents}
+.follow-head h2{grid-column:2;grid-row:1;margin:0;min-width:0;line-height:1.35;overflow-wrap:anywhere}
+.follow-head p{grid-column:2/-1;grid-row:2;margin-top:-1px}
+.follow-actions{display:flex;align-items:center;gap:8px;grid-column:3;grid-row:1}
+.follow-actions .close{width:44px;min-width:44px;height:44px;min-height:44px;margin:0;align-self:center}
+.follow-toggle{display:grid;place-items:center;width:96px;height:44px;min-height:44px;padding:0;color:var(--green)}
+.follow-toggle:active{transform:none}
+.follow-content{width:100%;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:5px;background:#eff0e7;font-size:12px;font-weight:560;white-space:nowrap}
+.night .follow-content{background:color-mix(in srgb,var(--green) 10%,var(--panel))}
+.follow-toggle[aria-pressed=true] .follow-content{background:var(--green);color:var(--button-ink);font-weight:600}
+.follow-target{width:13px;height:13px;display:grid;place-items:center;border:1.35px solid currentColor;border-radius:50%;flex:none}
+.follow-target::before{content:'';width:3px;height:3px;border-radius:50%;background:currentColor}
+@media(max-width:350px){
+ #select-card:has(.follow-head){padding-inline:13px}
+ .follow-head{column-gap:6px;grid-template-columns:40px minmax(0,1fr) auto}
+ .follow-head>.portrait{width:40px;height:48px}
+ .follow-head h2{font-size:16px}
+ .follow-head h2 .badge{margin-left:2px;padding-inline:5px}
+ .follow-toggle{width:80px}.follow-content{font-size:11px}.follow-target{display:none}
+}
 .friend-relationship{padding:15px 16px 13px}
 .friend-relationship h3{margin:0 0 9px;padding-left:1px;font-size:18px;line-height:1.35}
 .friend-relationship p{margin:0;color:var(--muted);overflow-wrap:anywhere}
