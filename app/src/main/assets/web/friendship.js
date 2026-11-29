@@ -73,7 +73,7 @@ function finish(s,a,completed,recordMeeting){
  }
  if(completed){
   const [first,second]=a.ids.map(id=>s.individuals.find(p=>p.id===id));
-  O.awardAffinity(s,first,second);
+  O.awardAffinity(s,first,second,{firstActivity:a.type});
   recordMeeting?.(a.type,first,second,midpoint(first,second));
  }
 }

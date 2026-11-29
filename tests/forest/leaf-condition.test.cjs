@@ -142,6 +142,7 @@ test('Lv1 Dico approaches and mends a torn leaf once through the engine',()=>{
  const at=p.skill.at;
  assert.equal(s.skills.seen.mendingSpider,at);
  F.advance(s,2);assert.ok(buddy.damage>23);
+ assert.equal(F.Objects.affinity(s,p,buddy),0);
  F.step(s);
  assert.ok(buddy.damage>13&&buddy.damage<=14);
  assert.equal(buddy.mendedAt,at+3);
@@ -152,6 +153,18 @@ test('Lv1 Dico approaches and mends a torn leaf once through the engine',()=>{
  const saved=F.migrate(JSON.parse(JSON.stringify(s)));
  assert.equal(saved.individuals.find(o=>o.id===buddy.id).mendedAt,at+3);
  assert.equal(saved.skills.seen.mendingSpider,at);
+ assert.equal(F.Objects.affinity(saved,p,buddy),1);
+ assert.deepEqual(F.Objects.closestFriend(saved,saved.individuals[0]).firstHelp,{kind:'mend',by:p.id});
+});
+test('Dico starts a friendship after completely fixing a visible tear smaller than five points',()=>{
+ const {s,buddy,p}=mendingWorld(4.5);
+ buddy.tornLeaves=true;
+ for(let i=0;i<20&&!buddy.mendedAt;i++)F.step(s);
+ assert.ok(buddy.mendedAt);
+ assert.equal(buddy.damage,0);
+ assert.ok(!(Leaf.flags(buddy)&Leaf.TORN));
+ assert.equal(F.Objects.affinity(s,p,buddy),1);
+ F.valid(s);
 });
 
 test('A nearby torn leaf takes priority over a free visit, even if Dico has reserved a shelter seat',()=>{
@@ -208,6 +221,7 @@ test('An urgent need or strong wind interrupts mending and leaves the friend fre
   assert.equal(buddy.skillHold,undefined,emergency);
   assert.equal(buddy.damage,8,emergency);
   assert.equal(buddy.mendedAt,undefined,emergency);
+  assert.equal(F.Objects.affinity(s,p,buddy),0,emergency);
   assert.equal(p.skillRest.mend,s.worldTick+5,emergency);
  }
 });

@@ -260,6 +260,7 @@ function litterSpots(s,key,p){
 const SHORE_WALK=Object.freeze({spring:.3,summer:.5,autumn:.25,winter:.15}),STROLL=Object.freeze({reach:.9,chance:.4,min:.25,linger:10,lingerSpread:9,deadline:90});
 const SHELF_LINGER=28,SHELF_RETURN=180,SHELF_ENERGY=1;
 const AFFINITY=Object.freeze({sharedSeconds:15,interval:180,daily:2,familiar:3,close:8});
+const FIRST_HELP_MIN=Object.freeze({mend:5,brush:10,swim:10});
 const shelfMeetings=new WeakMap();
 function copyForTick(from,to){
  const meetings=shelfMeetings.get(from);
@@ -269,21 +270,26 @@ function copyForTick(from,to){
 const pairIds=(a,b)=>[a.id,b.id].sort();
 const pairKey=(a,b)=>JSON.stringify(pairIds(a,b));
 function affinity(s,a,b){return s.objects?.friendships?.[pairKey(a,b)]?.points??0;}
-function closestFriend(s,p){
+function friendRelationships(s,p){
  const records=s.objects?.friendships;
- if(!records)return null;
- let closest=null;
+ let closest=null,recent=null;
+ if(!records)return {closest,recent};
  for(const friend of s.individuals){
   if(friend.id===p.id)continue;
   const pair=records[pairKey(p,friend)];
   if(!pair||!pair.points&&!pair.sporeHost)continue;
   const rank=pair.points+(pair.sporeHost?AFFINITY.close+1:0);
-  if(!closest||rank>closest.rank||rank===closest.rank&&pair.last>closest.last){
-   closest={friend,points:pair.points,sharedSpore:!!pair.sporeHost,rank,last:pair.last};
-  }
+  const bond={friend,points:pair.points,sharedSpore:!!pair.sporeHost,firstHelp:pair.firstHelp,
+   firstActivity:pair.firstActivity,firstMetAt:pair.firstMetAt,rank,last:pair.last};
+  if(!closest||(friend.active===closest.friend.active
+    ?rank>closest.rank||rank===closest.rank&&pair.last>closest.last
+    :friend.active))closest=bond;
+  if(friend.active&&pair.firstMetAt!==undefined&&(!recent||pair.firstMetAt>recent.firstMetAt||
+    pair.firstMetAt===recent.firstMetAt&&friend.id<recent.friend.id))recent=bond;
  }
- return closest;
+ return {closest,recent};
 }
+function closestFriend(s,p){return friendRelationships(s,p).closest;}
 function learnedDance(s,a,b){
  const pair=s.objects?.friendships?.[pairKey(a,b)];
  return pair?.points===AFFINITY.close||!!pair?.sporeHost;
@@ -306,21 +312,32 @@ function finishShelfMeeting(s,p,recordMeeting){
  const other=shelfVisitors(s,id).find(q=>q.id!==p.id&&shelfPose(s,q));
  if(!other||visit.key!==pairKey(p,other))return;
  meetings.delete(id);
- awardAffinity(s,p,other);
+ awardAffinity(s,p,other,{firstActivity:'shelf'});
  recordMeeting?.('shelf',p,other,World.stoneShelf(s,id));
 }
-function awardAffinity(s,a,b){
+function awardAffinity(s,a,b,{firstHelp,firstActivity}={}){
  if(a.id===b.id||![a,b].every(p=>s.individuals.includes(p)&&p.active))return false;
  const key=pairKey(a,b),friends=s.objects.friendships??={},previous=friends[key];
+ if(firstHelp&&previous)return false;
  const day=Math.floor(s.worldTick/dep('environment').DAY_SECONDS);
  const today=previous?.day===day?previous.today:0;
  // A pair at the cap can finish its cycle on a later encounter if a recipient became available.
  if(previous?.points===AFFINITY.close)return givePairSpore(previous,a,b);
  if(today>=AFFINITY.daily||previous&&s.worldTick-previous.last<AFFINITY.interval)return false;
  const current={...previous,ids:pairIds(a,b),points:(previous?.points??0)+1,day,today:today+1,last:s.worldTick};
+ if(!previous){
+  current.firstMetAt=s.worldTick;
+  if(firstHelp)current.firstHelp=firstHelp;
+  else if(firstActivity==='walk'||firstActivity==='shelf')current.firstActivity=firstActivity;
+ }
  if(current.points===AFFINITY.close)givePairSpore(current,a,b);
  friends[key]=current;
  return true;
+}
+function awardFirstHelp(s,a,b,kind,amount,{fullyMended=false}={}){
+ if(!Number.isFinite(amount)||amount<=0||!Object.hasOwn(FIRST_HELP_MIN,kind)||
+    amount+eps<FIRST_HELP_MIN[kind]&&!(kind==='mend'&&fullyMended))return false;
+ return awardAffinity(s,a,b,{firstHelp:{kind,by:a.id}});
 }
 function givePairSpore(pair,a,b){
  const rec=dep('recruitment');
@@ -934,6 +951,9 @@ function validate(s){
    if(!v||!Array.isArray(v.ids)||v.ids.length!==2||v.ids[0]>=v.ids[1]||v.ids.some(id=>!people.has(id))||
     key!==JSON.stringify(v.ids)||!Number.isInteger(v.points)||v.points<(v.sporeHost?0:1)||v.points>AFFINITY.close||
     (v.sporeHost!==undefined&&!v.ids.includes(v.sporeHost))||
+    (v.firstHelp!==undefined&&(!v.firstHelp||!Object.hasOwn(FIRST_HELP_MIN,v.firstHelp.kind)||!v.ids.includes(v.firstHelp.by)))||
+    (v.firstMetAt!==undefined&&(!Number.isSafeInteger(v.firstMetAt)||v.firstMetAt<0||v.firstMetAt>v.last))||
+    (v.firstActivity!==undefined&&(v.firstActivity!=='walk'&&v.firstActivity!=='shelf'||v.firstHelp!==undefined))||
     !Number.isInteger(v.today)||v.today<1||v.today>AFFINITY.daily||(!v.sporeHost&&v.today>v.points)||
     !Number.isSafeInteger(v.last)||v.last<0||v.last>s.worldTick||
     v.day!==Math.floor(v.last/dep('environment').DAY_SECONDS))throw Error('친밀도 기록을 확인해 주세요.');
@@ -963,5 +983,5 @@ function validate(s){
  for(const p of s.individuals){const r=p.stroll;if(r&&(!Number.isFinite(r.x)||!Number.isFinite(r.y)||!f(r.since)||!f(r.deadline)||!f(r.linger,60)||r.arrivedAt!=null&&!f(r.arrivedAt)||r.stalled!=null&&!f(r.stalled,1e6)||r.lake!=null&&r.lake!=='drink'||r.amble!=null&&r.amble!==true||r.cool!=null&&r.cool!==true||r.view!=null&&r.view!==true||r.south!=null&&(r.south!==true||!World.southOpen(s))))throw Error('산책 기록을 확인해 주세요.');}
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPose,strollTarget,shelfTarget,shelfPose,shelfVisitors,shelfGreeting,copyForTick,AFFINITY,pairKey,affinity,closestFriend,awardAffinity,learnedDance,coldCall,STROLL,SHORE_WALK,receive,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPose,strollTarget,shelfTarget,shelfPose,shelfVisitors,shelfGreeting,copyForTick,AFFINITY,pairKey,affinity,closestFriend,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate};
 });

@@ -107,6 +107,7 @@ test('moving either friend during a brush ends it before any pests are removed',
   for(let t=0;t<3;t++)step();
   a.equal(recipient.brushedAt,undefined);a.ok(pest.density>30);
   a.ok(helper.skillRest.brush>s.worldTick);
+  a.equal(F.Objects.affinity(s,helper,recipient),0);
  }
 });
 
@@ -124,10 +125,13 @@ test('Ridley leaves an optional shade visit and finishes brushing mealybugs in n
  st.groups.push(mealy);
  F.step(s);
  a.equal(r.skill?.k,'brush');
+ a.equal(O.affinity(s,r,buddy),0);
  a.equal(r.objectTask,undefined,'the optional shade visit releases its reservation');
  for(let i=0;i<35&&K.today(s,r)===0;i++)F.step(s);
  a.equal(K.today(s,r),1,'the normal object chooser lets Ridley finish the skill');
  a.ok(mealy.density<23,'the completed brush reduced the mealybug density');
+ a.equal(O.affinity(s,r,buddy),1);
+ a.deepEqual(O.closestFriend(s,buddy).firstHelp,{kind:'brush',by:r.id});
  a.equal(buddy.skillHold,undefined);
  a.equal(r.skillRest.brush,s.worldTick+7);
  a.ok(F.valid(s));
