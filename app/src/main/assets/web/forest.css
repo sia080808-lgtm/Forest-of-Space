@@ -253,3 +253,5 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 .today-story-text{display:block;margin-top:2px;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
 #today-empty{margin:6px 5px 12px}
 @media(max-width:350px){.today-panel.select-card{left:8px;right:8px;padding-inline:11px}.today-live{gap:7px;padding-inline:9px}.today-live button{padding-inline:8px}}
+.friend-relationship h3{margin:0 0 4px}
+.friend-relationship p{margin:0;color:var(--muted);overflow-wrap:anywhere}

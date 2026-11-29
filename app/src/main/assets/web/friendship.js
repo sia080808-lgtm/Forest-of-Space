@@ -1,12 +1,41 @@
 (function(root,factory){
  const api=factory(n=>typeof module==='object'?require('./'+n+'.js'):root[{
-  objects:'ForestObjects',spatial:'ForestSpace',vitals:'ForestVitals',environment:'ForestEnvironment',world:'ForestWorld',trees:'ForestTrees'
+  objects:'ForestObjects',spatial:'ForestSpace',vitals:'ForestVitals',environment:'ForestEnvironment',world:'ForestWorld',trees:'ForestTrees',recruitment:'ForestRecruitment'
  }[n]]);
  if(typeof module==='object')module.exports=api;else root.ForestFriendship=api;
 })(globalThis,function(dep){
 'use strict';
 // Meetings are transient. Save/load keeps earned pair points, never a half-finished reservation.
 const states=new WeakMap();
+const moments={
+ shelf:['돌선반에 나란히 앉아 있어요.','돌선반에서 함께 쉬었어요.'],
+ walk:['함께 산책하고 있어요.','함께 산책했어요.'],
+ dance:['함께 빙글빙글 춤추고 있어요.','함께 춤췄어요.'],
+ chat:['느티나무 그늘에서 수다를 떨고 있어요.','느티나무 그늘에서 수다를 떨었어요.'],
+ fish:['수양버들 아래서 송사리를 바라보고 있어요.','수양버들 아래서 함께 송사리를 봤어요.'],
+ watch:['나란히 물가를 바라보고 있어요.','함께 물가를 바라봤어요.']
+};
+const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+function momentText(type,a,b,complete=false){
+ const {josa}=dep('recruitment');
+ return josa(a.name,'과','와')+' '+josa(b.name,'이','가')+' '+moments[type][Number(complete)];
+}
+function scene(s){
+ for(const a of states.get(s)?.sessions||[]){
+  if(a.last!==s.worldTick||s.worldTick-a.started<2||a.tree&&a.leg<a.paths[0].length)continue;
+  const [first,second]=a.ids.map(id=>s.individuals.find(p=>p.id===id&&p.active&&!p.mounted));
+  if(first&&second)return {id:'friends:'+a.started+':'+a.ids.join(':'),text:momentText(a.type,first,second),point:midpoint(first,second)};
+ }
+ const O=dep('objects');
+ for(const shelf of dep('world').stoneShelves(s)){
+  const pair=O.shelfVisitors(s,shelf.id).filter(p=>O.shelfPose(s,p));
+  if(pair.length===2){
+   const [a,b]=pair;
+   return {id:'shelf:'+shelf.id+':'+a.stroll.arrivedAt+':'+b.stroll.arrivedAt,text:momentText('shelf',a,b),point:shelf};
+  }
+ }
+ return null;
+}
 function state(s){
  let value=states.get(s);
  if(!value){value={sessions:[],after:{},next:0};states.set(s,value);}
@@ -29,7 +58,7 @@ function ready(s,p,held){
   !p.braceHere&&!(p.settleUntil>=s.worldTick)&&!p.canopyProgress&&
   !s.social.sessions.some(a=>a.ids.includes(p.id));
 }
-function finish(s,a,completed){
+function finish(s,a,completed,recordMeeting){
  const st=state(s);st.sessions=st.sessions.filter(q=>q!==a);
  for(const id of a.ids){
   st.after[id]=s.worldTick+180;
@@ -39,8 +68,9 @@ function finish(s,a,completed){
   p.action='wander';p.target=null;p.actionSeconds=0;
  }
  if(completed){
-  const ps=a.ids.map(id=>s.individuals.find(p=>p.id===id));
-  dep('objects').awardAffinity(s,...ps);
+  const [first,second]=a.ids.map(id=>s.individuals.find(p=>p.id===id));
+  dep('objects').awardAffinity(s,first,second);
+  recordMeeting?.(a.type,first,second,midpoint(first,second));
  }
 }
 function cancel(s,id){for(const a of [...(states.get(s)?.sessions||[])])if(!id||a.ids.includes(id))finish(s,a,false);}
@@ -124,7 +154,7 @@ function prepare(s,held,rng){
  }
  return new Set(st.sessions.flatMap(a=>a.ids));
 }
-function tick(s,held){
+function tick(s,held,recordMeeting){
  const S=dep('spatial');
  for(const a of [...state(s).sessions]){
   if(a.last===s.worldTick)continue;
@@ -132,11 +162,11 @@ function tick(s,held){
   if(ps.some(p=>!ready(s,p,held))){finish(s,a,false);continue;}
   a.last=s.worldTick;
   const age=s.worldTick-a.started;
-  if(a.type==='watch'){if(age>=6)finish(s,a,true);continue;}
+  if(a.type==='watch'){if(age>=6)finish(s,a,true,recordMeeting);continue;}
   if(age<2)continue;
   if(a.leg>=a.paths[0].length){
    if(a.tree)for(const p of ps)p.motion.kind='rest';
-   if(++a.rest>=(a.type==='chat'?15:a.type==='fish'?8:2))finish(s,a,true);
+   if(++a.rest>=(a.type==='chat'?15:a.type==='fish'?8:2))finish(s,a,true,recordMeeting);
    continue;
   }
   const before=ps.map(p=>({x:p.x,y:p.y}));
@@ -173,5 +203,5 @@ function pose(s,p){
  return {type:a.type,face:look?face:viewFace,text:a.type==='watch'?'놀란 친구를 돌아보고 함께 물가를 보고 있어요':
   a.type==='dance'?'친한 친구와 빙글빙글 춤추고 있어요':'친구를 기다리며 함께 산책하고 있어요'};
 }
-return {prepare,tick,cancel,busy,pose,copyForTick};
+return {prepare,tick,cancel,busy,pose,copyForTick,scene,momentText};
 });

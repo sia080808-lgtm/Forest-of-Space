@@ -1,13 +1,13 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'))
-  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim);
+  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'),require('./friendship'))
+  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim,root.ForestFriendship);
  if(typeof module==='object')module.exports=api;else root.ForestToday=api;
-})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim){
+})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship){
 'use strict';
 const RECENT_LIMIT=3;
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
-const STORIES=new Set(['skill','world','discovery','spore','welcome','swim']);
+const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship']);
 const lakePoint={x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy};
 const pair=(a,b)=>Recruitment.josa(a.name,'과','와')+' '+Recruitment.josa(b.name,'이','가');
 const location=(s,point)=>World.inside(s,point)?{point:{x:point.x,y:point.y}}:null;
@@ -31,6 +31,9 @@ function liveScene(s){
   const pose=a&&Swim.pose(s,a.id,1);
   if(b&&pose?.swimPhase==='stroke')return {id:'swimming:'+swim.started,text:pair(a,b)+' 함께 헤엄치고 있어요.',target:location(s,pose)};
  }
+ const shared=Friendship.scene(s);
+ const target=shared&&location(s,shared.point);
+ if(target)return {id:shared.id,text:shared.text,target};
  if(World.lakeOpen(s)&&World.fireflies(s))return {id:'fireflies',text:'물가에서 반딧불이가 반짝이고 있어요.',target:location(s,lakePoint)};
  return null;
 }
@@ -44,7 +47,8 @@ function historyItem(s,event){
  if(type==='swim'&&!event.completed&&!text.includes('수영을 마치고'))return null;
  const buddy=type==='swim'&&s.individuals.find(q=>q.id===event.companion);
  return {
-  key:fireflies?'fireflies:'+tick:text,
+  key:fireflies?'fireflies:'+tick:type==='friendship'
+   ?JSON.stringify([type,event.activity,...[individual,event.companion].sort()]):text,
   label:s.worldTick-tick<60?'조금 전':'오늘 '+PHASES[Env.timeKey({worldTick:tick})],
   text:p&&buddy?pair(p,buddy)+' 함께 수영했어요.':text,
   target:location(s,view)||(p?{individual:p.id}:null)

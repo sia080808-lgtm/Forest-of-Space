@@ -707,6 +707,26 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  assert.equal(panel.hidden,true);assert.ok(scene.camera.cx>1.25);
  console.log('PASS: Today history opens without saving, retains controls across ticks, and follows friends or map locations');
 }
+{
+ const s=getState(),[first,second]=s.individuals;
+ const friends=s.objects.friendships,ids=[first.id,second.id].sort(),key=JSON.stringify(ids);
+ s.objects.friendships={};
+ click('[data-tab="friends"]');
+ click('#page [data-action="detail"]');
+ const relationship=win.document.getElementById('friend-relationship');
+ assert.equal(relationship.hidden,true);
+ s.objects.friendships[key]={ids,points:1,today:1,day:Math.floor(s.worldTick/1200),last:s.worldTick};
+ win.__qa.update();
+ assert.equal(relationship.hidden,false);
+ assert.ok(relationship.textContent.includes(second.name));
+ assert.match(relationship.textContent,/친해지는 중/);
+ Object.assign(s.objects.friendships[key],{points:0,sporeHost:first.id});
+ win.__qa.update();
+ assert.match(relationship.textContent,/포자낭을 맺은 적 있어요/);
+ assert.equal(win.document.getElementById('friend-relationship'),relationship);
+ s.objects.friendships=friends;
+ console.log('PASS: the friend detail shows earned relationships in place and remembers shared spores after affinity resets');
+}
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');

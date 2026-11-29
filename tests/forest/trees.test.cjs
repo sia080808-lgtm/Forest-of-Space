@@ -2,6 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine');
 const Friends=require('../../app/src/main/assets/web/friendship');
+const Today=require('../../app/src/main/assets/web/today');
 const Traits=require('../../app/src/main/assets/web/traits');
 const T=F.Trees;
 const zelkova={x:1.65,y:1.58},willow={x:1.724,y:1.01};
@@ -119,7 +120,10 @@ function playMeeting(s){
  Friends.prepare(s,null,()=>0);Friends.tick(s);
  const texts=[];
  for(let i=0;i<34&&Friends.busy(s,'pair-0');i++){
-  texts.push(Friends.pose(s,s.individuals[0]).text);
+  const status=Friends.pose(s,s.individuals[0]).text;
+  const live=Today.collect(s).now?.text;
+  if(/그늘에 가고|보러 가고/.test(status))assert.equal(live,undefined);
+  texts.push(live||'');
   F.step(s);
  }
  return texts;
@@ -128,12 +132,14 @@ test('two friends finish chatting, and willow watching requires fish in the wate
  const s=nearTree('zelkova');
  assert(playMeeting(s).some(text=>text.includes('수다')));
  assert.equal(F.Objects.affinity(s,...s.individuals),4);
+ assert.match(Today.collect(s).history[0].text,/수다를 떨었어요/);
  const quiet=nearTree('willow');
  assert(!playMeeting(quiet).some(text=>text.includes('송사리')));
  const bank=nearTree('willow');
  bank.world.lake.life=[{id:'test-fish',kind:'medaka',x:1.91,y:.84,born:bank.worldTick}];
  assert(playMeeting(bank).some(text=>text.includes('송사리')));
  assert.equal(F.Objects.affinity(bank,...bank.individuals),4);
+ assert.match(Today.collect(bank).history[0].text,/함께 송사리를 봤어요/);
 });
 
 test('cherry shade changes with the season and disappears in storage',()=>{

@@ -2,6 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine');
 const Cards=require('../../app/src/main/assets/web/object-cards');
+const Today=require('../../app/src/main/assets/web/today');
 const O=F.Objects;
 
 function garden(){
@@ -52,18 +53,27 @@ test('thirst, rain and pickup interrupt a perch without awarding energy',()=>{
  }
 });
 
-test('on a bright day adult Elephan and Superbum can finish the same visit through the normal engine loop',()=>{
- const s=garden(),[first,second]=s.individuals;
+test('the app tick copies retain a shared seat visit through completion',()=>{
+ let s=garden();
  s.worldTick=7560;
  s.climate.L=80;
- for(const p of [first,second]){
+ for(const p of s.individuals.slice(0,2)){
   const rolls=[.58,.99,.99,.01];
   O.choose(s,p,()=>rolls.shift()??.5);
  }
- for(let i=0;i<24&&![first,second].every(p=>O.shelfPose(s,p));i++)F.step(s);
- assert.ok([first,second].every(p=>O.shelfPose(s,p)?.back));
- for(let i=0;i<32&&O.affinity(s,first,second)===0;i++)F.step(s);
- assert.equal(O.affinity(s,first,second),1);
+ const bothSeated=()=>s.individuals.slice(0,2).every(p=>O.shelfPose(s,p)?.back);
+ const affinity=()=>O.affinity(s,...s.individuals.slice(0,2));
+ const tick=()=>{s=F.step(F.copyForTick(s));};
+ for(let i=0;i<24&&!bothSeated();i++)tick();
+ assert.ok(bothSeated());
+ const {x,y}=F.World.stoneShelf(s);
+ assert.match(Today.collect(s).now.text,/돌선반에 나란히/);
+ assert.deepEqual(Today.collect(s).now.target,{point:{x,y}});
+ for(let i=0;i<32&&affinity()===0;i++)tick();
+ assert.equal(affinity(),1);
+ const stories=Today.collect(s).history.filter(r=>r.text.includes('돌선반에서 함께 쉬었어요'));
+ assert.equal(stories.length,1);
+ assert.deepEqual(stories[0].target,{point:{x,y}});
  F.valid(s);
 });
 
