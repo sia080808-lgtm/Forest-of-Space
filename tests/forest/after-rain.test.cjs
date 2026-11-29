@@ -11,7 +11,7 @@ function clearingRain(){
  F.advance(s,120);
  assert.ok(F.Shelter.inside(s,p));
  assert.equal(soil.W,0,'the soil is not saturated');
- assert.ok(soil.rainPocket>=.6&&soil.rainPocket<=AfterRain.POCKET_CAP);
+ assert.ok(soil.rainPocket>=.6&&soil.rainPocket<=AfterRain.pocketCapacity('crevice'));
  const l=s.ledger;
  assert.ok(Math.abs(F.totalWater(s)-(initial+l.rain+l.snow+l.condensation+l.spring-l.evaporation-l.outflow-l.physiology))<1e-6);
  Object.assign(s.weather,{kind:'cloud',remaining:160,wind:8,intensity:0,transition:10,lastRainEnd:s.worldTick,lastRainEpoch:1});
@@ -81,12 +81,110 @@ test('standing rainwater survives saving and storage, and dries only while expos
  assert.ok(soil.rainPocket>.6);
  const water=F.totalWater(s),amount=soil.rainPocket;
  F.storeObject(s,'crevice');
- assert.equal(F.totalWater(s),water);
+ assert.ok(Math.abs(F.totalWater(s)-water)<1e-9);
  F.advance(s,90);
  assert.equal(s.objects.stored.find(z=>z.id==='crevice').rainPocket,amount);
  F.unstoreObject(s,'crevice');F.advance(s,100);
  assert.ok((s.patches.find(z=>z.id==='crevice').rainPocket??0)<amount);
  F.valid(s);
+});
+
+function settledRain(intensity,regions=0){
+ const s=F.create(0,17);
+ if(regions)F.World.openLake(s);
+ if(regions===2){s.worldTick=7200;assert.ok(F.Shelter.discoverSouth(s));}
+ s.worldTick+=250;s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ Object.assign(s.weather,{kind:'rain',remaining:200,wind:12,intensity,transition:0,rainEpoch:1});
+ F.advance(s,105);
+ Object.assign(s.weather,{kind:'cloud',remaining:160,wind:8,intensity:0,transition:10,lastRainEnd:s.worldTick,lastRainEpoch:1});
+ Object.assign(s.environment,{precipFrom:{rain:intensity/100},windFrom:12,windTarget:8});
+ return F.advance(s,11);
+}
+
+test('light, steady and heavy rain leave one, two and up to four distinct low spots',()=>{
+ for(const [intensity,expected] of [[35,['crevice']],[60,['crevice','rock']],[70,['crevice','rock','shade']],[85,['crevice','litter','rock','shade']]]){
+  const s=settledRain(intensity);
+  const wet=s.patches.filter(z=>AfterRain.rainPool(s,z,.16));
+  assert.deepEqual(wet.map(z=>z.id).sort(),expected);
+  for(const z of wet){
+   const {point}=AfterRain.rainPool(s,z,.16);
+   assert.ok(F.Space.walkable(s,point)&&!F.Shelter.cover(s,point)&&!F.World.inWater(s,point));
+  }
+  if(intensity===85){F.advance(s,42);assert.ok(AfterRain.rainPool(s,s.patches.find(z=>z.id==='crevice'),.16));
+   assert.equal(AfterRain.rainPool(s,s.patches.find(z=>z.id==='litter'),.16),null);}
+ }
+});
+
+test('only open regions collect rainwater, with four forest, two shore and three southern puddles at most',()=>{
+ assert.deepEqual(AfterRain.groundPools(settledRain(85)),[]);
+ assert.deepEqual(AfterRain.groundPools(settledRain(85,1)).map(p=>p.region),['lakeshore','lakeshore']);
+ const moderate=AfterRain.groundPools(settledRain(60,2));
+ assert.equal(moderate.filter(p=>p.region==='lakeshore').length,1);
+ assert.equal(moderate.filter(p=>p.region==='south').length,2);
+ const s=settledRain(85,2),ground=AfterRain.groundPools(s);
+ assert.equal(ground.length,5);
+ for(const p of ground){
+  assert.equal(F.World.regionAt(s,p.point),p.region);
+  assert.ok(!F.World.inWater(s,p.point)&&F.Space.walkable(s,p.point)&&!F.Shelter.cover(s,p.point));
+ }
+ const earth=s.patches.flatMap(z=>{const p=AfterRain.rainPool(s,z);return p?[p]:[];}).concat(ground);
+ assert.equal(earth.length,9);
+ for(const [i,p] of earth.entries())for(const q of earth.slice(i+1))assert.ok(F.Space.distance(p.point,q.point)>=.20);
+ assert.deepEqual(AfterRain.groundPools(F.migrate(F.clone(s))),ground);
+ F.advance(s,30);
+ assert.ok(AfterRain.groundPools(s).length<5,'shallow catchments disappear before the deepest');
+ assert.ok(AfterRain.groundPools(s).some(p=>p.id==='south-west'));
+});
+
+test('a friend can drink from off-garden rain, and covering a basin drains its water with a balanced ledger',()=>{
+ const s=settledRain(85,2),pool=AfterRain.groundPools(s).find(p=>p.id==='south-west'),p=s.individuals[0];
+ F.relocate(s,p.id,{x:pool.point.x-.055,y:pool.point.y+.025});
+ Object.assign(p,{B:30,nutrition:65,energy:82});
+ const initial=F.totalWater(s),before={...s.ledger};
+ let amount=0;
+ for(let i=0;i<6;i++){F.step(s);if(p.motion.rainSip==='drink')amount+=p.motion.water;}
+ assert.ok(amount>.5&&amount<=pool.amount);
+ const west=AfterRain.groundPools(s).find(q=>q.id==='shore-west');
+ const covering={x:west.point.x,y:west.point.y+.028};
+ F.layout(s,{rock:covering});
+ assert.ok(!AfterRain.groundPools(s).some(q=>q.id===west.id));
+ F.advance(s,2);
+ assert.equal(s.world.groundPuddles?.[west.id],undefined);
+ const l=s.ledger;
+ assert.ok(Math.abs(F.totalWater(s)-(initial+(l.rain-before.rain)+(l.spring-before.spring)+(l.lake??0)-(before.lake??0)+(l.snow-before.snow)+(l.condensation-before.condensation)-(l.evaporation-before.evaporation)-(l.outflow-before.outflow)-(l.physiology-before.physiology)))<1e-6);
+ F.valid(s);
+});
+
+test('a thirsty friend briefly sips nearby rainwater, conserving it, then continues seeking water',()=>{
+ let s=settledRain(60),p=s.individuals[0];
+ F.relocate(s,p.id,{x:.46,y:.53});Object.assign(p,{B:30,energy:82,nutrition:65});
+ const initial=F.totalWater(s),before={...s.ledger};
+ let sipped=0,walked=false;
+ for(let i=0;i<10;i++){
+  s=F.copyForTick(F.step(s));p=s.individuals[0];
+  if(p.motion.rainSip==='walk')walked=true;
+  if(p.motion.rainSip==='drink'){
+   sipped+=p.motion.water;
+   assert.equal(p.motion.kind,'drink');
+   assert.match(F.Objects.reason(s,p),/빗물을 조금 마시고/);
+  }
+ }
+ assert.ok(walked);
+ assert.equal(sipped,1);
+ assert.ok(p.B<35&&p.objectTask?.reason==='water');
+ assert.ok(p.rainSipAfter>s.worldTick);
+ const l=s.ledger;
+ assert.ok(Math.abs(F.totalWater(s)-(initial+(l.rain-before.rain)+(l.spring-before.spring)-(l.evaporation-before.evaporation)-(l.outflow-before.outflow)-(l.physiology-before.physiology)))<1e-6);
+ F.valid(s);
+});
+
+test('rainwater does not divert a distant or already guided friend',()=>{
+ const s=settledRain(85),p=s.individuals[0];
+ Object.assign(p,{x:.18,y:.6,B:28,energy:85,nutrition:65,shelter:{phase:'outside'}});
+ delete p.objectTask;delete p.stroll;delete p.shelterRequest;
+ assert.equal(AfterRain.sip(s,p),null);
+ Object.assign(p,{x:.46,y:.53,guideTo:{kind:'spring',until:s.worldTick+30}});
+ assert.equal(AfterRain.sip(s,p),null);
 });
 
 test('opening a save mid-activity does not duplicate that rainfall’s splash',()=>{

@@ -1,15 +1,29 @@
 (function(root,factory){
  const api=factory(name=>typeof module==='object'?require('./'+name+'.js'):root[{
   environment:'ForestEnvironment',vitals:'ForestVitals',spatial:'ForestSpace',shelter:'ForestShelter',
-  world:'ForestWorld',objects:'ForestObjects',skills:'ForestSkills',recruitment:'ForestRecruitment'
+  world:'ForestWorld',objects:'ForestObjects',skills:'ForestSkills',recruitment:'ForestRecruitment','weather-care':'ForestWeatherCare'
  }[name]]);
  if(typeof module==='object')module.exports=api;else root.ForestAfterRain=api;
 })(globalThis,function(dep){
 'use strict';
 const PLAY_SECONDS=4,WINDOW=60,FADE=10,EXIT_WINDOW=18,REACH=.30,APPROACH=8,MIN_WATER=.6;
-const POCKET_CAP=1.6,POCKET_SHARE=.34;
-const SURFACES={rock:.28,crevice:.25,shade:.34,litter:.23};
-const scenes=new WeakMap();
+const BASINS={
+ crevice:{cap:1.6,share:.34,min:0,dry:.48,x:.0325,y:.028,radius:.0375},
+ rock:{cap:1,share:.16,min:.40,dry:.65,x:.036,y:.028,radius:.037},
+ shade:{cap:.76,share:.24,min:.68,dry:.72,x:.096,y:.040,radius:.030},
+ litter:{cap:.64,share:.14,min:.78,dry:.82,x:-.087,y:.036,radius:.027}
+};
+// Existing land art: west and southeast shore paths, then the west trail, central clearing and east shelf path.
+const GROUND_SITES={
+ 'shore-west':{region:'lakeshore',point:{x:1.39,y:.57},cap:.78,min:.55,radius:.032,dry:.59},
+ 'shore-southeast':{region:'lakeshore',point:{x:2.68,y:1.13},cap:.60,min:.74,radius:.028,dry:.80},
+ 'south-west':{region:'south',point:{x:.29,y:1.57},cap:.91,min:.35,radius:.036,dry:.55},
+ 'south-middle':{region:'south',point:{x:1.44,y:1.63},cap:.72,min:.55,radius:.032,dry:.68},
+ 'south-east':{region:'south',point:{x:2.68,y:1.69},cap:.65,min:.74,radius:.028,dry:.78}
+};
+const VISIBLE_WATER=.16;
+const SIP={reach:.11,amount:.5,seconds:2,cooldown:45};
+const scenes=new WeakMap(),basinLayouts=new WeakMap(),sips=new WeakMap();
 const lastRain=s=>s.weather.lastRainEnd;
 function readyWeather(s){
  const E=dep('environment'),age=s.worldTick-lastRain(s);
@@ -33,38 +47,116 @@ function observeExit(s,p,facilityId){
  scene.exits.set(p.id,{facilityId,until:s.worldTick+EXIT_WINDOW,layout:s.layoutRevision});
 }
 function source(s,kind,id){
- return kind==='rain'?dep('objects').patch(s,id):dep('skills').puddles(s).find(w=>w.id===id);
+ if(kind==='puddle')return dep('skills').puddles(s).find(w=>w.id===id);
+ return Object.hasOwn(GROUND_SITES,id)?s.world.groundPuddles?.[id]:dep('objects').patch(s,id);
 }
-function collectRunoff(s,z,rain){
+function basinLayout(s){
+ const old=basinLayouts.get(s);
+ const open=s.world.regions.length;
+ if(old?.layout===s.layoutRevision&&old.open===open)return old;
+ const S=dep('spatial'),Sh=dep('shelter'),W=dep('world'),O=dep('objects'),points=new Map(),ground=new Map(),sectors=new Set();
+ const obstacles=S.obstacles(s).filter(z=>!z.id.startsWith('canopy:'));
+ const shelves=W.stoneShelves(s).map(W.shelfBounds);
+ const sector=point=>Math.floor((point.x+.25)/.45)+':'+Math.floor((point.y+.25)/.38);
+ const clear=point=>!sectors.has(sector(point))&&!S.onRock(s,point)&&S.walkable(s,point,undefined,undefined,obstacles)&&
+  !Sh.cover(s,point)&&![...points.values(),...ground.values()].some(q=>S.distance(q.point,point)<.20);
+ for(const [type,shape] of Object.entries(BASINS)){
+  for(const z of O.patchesOf(s,type)){
+   const point={x:z.x+shape.x,y:z.y+shape.y};
+   if(W.regionAt(s,point)!=='forest'||!clear(point))continue;
+   points.set(z.id,{...shape,point,style:type});sectors.add(sector(point));break;
+  }
+ }
+ for(const [id,site] of Object.entries(GROUND_SITES)){
+  const p=site.point;
+  if(!s.world.regions.includes(site.region)||!clear(p)||shelves.some(box=>W.inside(s,p,box))||
+     site.region==='lakeshore'&&W.waterD(p.x,p.y)<1.18)continue;
+  ground.set(id,site);sectors.add(sector(p));
+ }
+ const result={layout:s.layoutRevision,open,points,ground};
+ basinLayouts.set(s,result);
+ return result;
+}
+const pocketCapacity=id=>BASINS[dep('objects').kindOf(id)]?.cap;
+function collectRunoff(s,z,rain,intensity){
  const old=z.rainPocket??0;
  if(!old&&rain<=0)return rain;
- if(dep('objects').kindOf(z.id)!=='crevice')return rain;
- // Water on the bare rock collects at its foot before the rest reaches the soil.
- const catchment=Math.min(POCKET_CAP-old,Math.max(0,rain)*POCKET_SHARE);
- const evaporation=rain>0 ? .10 : .48+.32*s.climate.L/100+.32*s.weather.wind/100;
+ const shape=BASINS[dep('objects').kindOf(z.id)];
+ if(!shape)return rain;
+ // Keep only rainfall already credited to this patch, before the rest reaches the soil.
+ const filling=rain>0&&intensity>=shape.min&&basinLayout(s).points.has(z.id);
+ const catchment=filling?Math.min(shape.cap-old,rain*shape.share):0;
+ const evaporation=filling ? .10 : shape.dry+.32*s.climate.L/100+.32*s.weather.wind/100;
  const loss=Math.min(old+catchment,evaporation/60);
  const left=old+catchment-loss;
  if(left>0)z.rainPocket=left;else delete z.rainPocket;
  s.ledger.evaporation+=loss;
  return rain-catchment;
 }
-const surfaceWater=z=>z.W+(z.rainPocket??0);
-function rainPool(s,z,min=MIN_WATER){
- const O=dep('objects'),type=O.kindOf(z.id),base=SURFACES[type];
- const amount=surfaceWater(z);
- if(!base||amount<min||!z.rainEpoch||z.rainEpoch!==s.weather.rainEpoch)return null;
- const size=base*O.scale(s,z.id),runoff=type==='crevice'||type==='rock';
- const offset=runoff ? .028 : -size*.016;
- return {point:{x:z.x+size*.13,y:z.y+offset},radius:size*.15,runoff,amount};
+function rainPool(s,z,min=VISIBLE_WATER){
+ const amount=z.rainPocket??0;
+ if(amount<min)return null;
+ const site=basinLayout(s).points.get(z.id);
+ return site?{...site,amount}:null;
+}
+function groundStep(s,intensity){
+ const records=s.world.groundPuddles;
+ if((!records&&intensity<.35)||!dep('world').lakeOpen(s))return;
+ const sites=basinLayout(s).ground;
+ const W=dep('weather-care');
+ if(records)for(const id of Object.keys(records))if(!sites.has(id)){
+  s.ledger.outflow+=records[id].rainPocket;delete records[id];
+ }
+ for(const [id,site] of sites){
+  const old=records?.[id];
+  if(!old&&intensity<site.min)continue;
+  // This catchment is outside the original object patches. Count its rain once and route the excess into the ground.
+  const input=intensity>=site.min?W.patchRain({exposure:.09},intensity)*(1-W.rainCover(s,site.point)):0;
+  const before=(old?.rainPocket??0)+input,pool=Math.min(site.cap,before);
+  const evaporation=input>0 ? .10 : site.dry+.32*s.climate.L/100+.32*s.weather.wind/100;
+  const loss=Math.min(pool,evaporation/60);
+  s.ledger.rain+=input;s.ledger.outflow+=before-pool;s.ledger.evaporation+=loss;
+  if(pool>loss)(s.world.groundPuddles??={})[id]={rainPocket:pool-loss,rainEpoch:input>0?s.weather.rainEpoch:old.rainEpoch};
+  else if(old)delete records[id];
+ }
+ if(s.world.groundPuddles&&!Object.keys(s.world.groundPuddles).length)delete s.world.groundPuddles;
+}
+const groundWater=s=>Object.values(s.world?.groundPuddles??{}).reduce((sum,p)=>sum+p.rainPocket,0);
+function validateGround(s){
+ const records=s.world?.groundPuddles;
+ if(records===undefined)return;
+ if(!records||typeof records!=='object'||Array.isArray(records)||Object.entries(records).some(([id,p])=>{
+  const site=Object.hasOwn(GROUND_SITES,id)&&GROUND_SITES[id];
+  return !site||!s.world.regions.includes(site.region)||!p||!Number.isFinite(p.rainPocket)||p.rainPocket<0||p.rainPocket>site.cap||
+   !Number.isSafeInteger(p.rainEpoch)||p.rainEpoch<0;
+ }))throw Error('숲에 고인 빗물 기록을 확인해 주세요.');
+}
+function poolAt(s,id,water,min){
+ if(!water||(water.rainPocket??0)<min)return null;
+ if(!Object.hasOwn(GROUND_SITES,id))return rainPool(s,water,min);
+ const site=basinLayout(s).ground.get(id);
+ return site?{...site,amount:water.rainPocket}:null;
+}
+function groundPools(s,min=VISIBLE_WATER){
+ if(!s.world.groundPuddles)return [];
+ return Object.entries(s.world.groundPuddles).flatMap(([id,water])=>{
+  const pool=poolAt(s,id,water,min);
+  return pool?[{...pool,id,rainEpoch:water.rainEpoch}]:[];
+ });
 }
 function spots(s,p,hut){
  const S=dep('spatial'),Sh=dep('shelter'),W=dep('world'),door=Sh.entry(hut),near=[];
  const add=(kind,id,point,radius)=>{
   if(S.distance(door,point)<=.42&&S.distance(p,point)<=REACH)near.push({kind,id,point,radius});
  };
+ const drinking=new Set(Array.from(sips.get(s)?.values()??[],sip=>sip.pool));
  for(const z of s.patches){
-  const pool=z.rainEpoch===s.weather.lastRainEpoch&&rainPool(s,z);
+  if(drinking.has(z.id))continue;
+  const pool=z.rainEpoch===s.weather.lastRainEpoch&&rainPool(s,z,MIN_WATER);
   if(pool)add('rain',z.id,pool.point,pool.radius);
+ }
+ for(const pool of groundPools(s,MIN_WATER)){
+  if(pool.rainEpoch===s.weather.lastRainEpoch&&!drinking.has(pool.id))add('rain',pool.id,pool.point,pool.radius);
  }
  for(const d of dep('skills').puddles(s))if(d.W>=MIN_WATER)add('puddle',d.id,{x:d.x,y:d.y},.035);
  near.sort((a,b)=>S.distance(a.point,p)-S.distance(b.point,p));
@@ -82,15 +174,64 @@ function spots(s,p,hut){
 function available(s,play){
  if(!readyWeather(s)||play.layout!==s.layoutRevision)return false;
  const pool=source(s,play.kind,play.id);
- return !!pool&&surfaceWater(pool)>=MIN_WATER;
+ return !!pool&&(play.kind==='rain'?poolAt(s,play.id,pool,MIN_WATER)!==null:pool.W>=MIN_WATER);
 }
 function prepare(s,held,busy){
+ const drinks=sips.get(s);
+ if(drinks)for(const [id,sip] of drinks)if(id===held||busy.has(id)||sip.last!==s.worldTick-1)drinks.delete(id);
  const scene=scenes.get(s);
  if(!scene)return;
  if(scene.rain!==lastRain(s)||s.worldTick>scene.rain+FADE+WINDOW){scenes.delete(s);return;}
  const play=scene.play;
  if(play&&(play.actor===held||busy.has(play.actor)||s.world?.lake?.boat?.rider===play.actor||
     s.world?.lake?.swim?.ids.includes(play.actor)||!available(s,play)))scene.play=null;
+}
+function sipAllowed(s,p){
+ const V=dep('vitals'),band=V.band(p),t=p.objectTask,r=p.stroll;
+ return p.shelter?.phase==='outside'&&!p.shelterRequest&&!p.warmVisit&&!p.wetRecovery&&!p.leafRecovery&&
+  !p.skill&&!p.skillHold&&!(p.guideTo?.until>s.worldTick)&&p.burden<40&&p.B<band.warnLo&&
+  (!t||t.reason==='water'&&!t.arrived)&&(!r||r.arrivedAt==null&&(r.lake==='drink'||r.puddle||r.amble))&&
+  s.weather.kind!=='snow'&&!s.environment.storm&&s.weather.wind<30&&dep('environment').precipitation(s,'rain')<.25;
+}
+function sipSpot(s,p,drinks){
+ const S=dep('spatial'),reserved=new Set(drinks?[...drinks.values()].map(a=>a.pool):[]),play=scenes.get(s)?.play;
+ if(play?.kind==='rain')reserved.add(play.id);
+ const nearby=pool=>!reserved.has(pool.id)&&S.distance(p,pool.point)<=SIP.reach;
+ const near=s.patches.flatMap(z=>{
+  const pool=rainPool(s,z);
+  return pool?[{id:z.id,point:pool.point}]:[];
+ }).concat(groundPools(s)).filter(nearby).sort((a,b)=>S.distance(p,a.point)-S.distance(p,b.point));
+ for(const {id,point} of near){
+  const side=p.x<point.x?-1:1;
+  const to={x:point.x+side*.022,y:point.y+.01};
+  if(S.walkable(s,to,p.id)&&S.segment(s,p,to,p.id))return {pool:id,to};
+ }
+ return null;
+}
+function sip(s,p){
+ let drinks=sips.get(s),task=drinks?.get(p.id);
+ if(!sipAllowed(s,p)){drinks?.delete(p.id);return null;}
+ if(!task){
+  if(p.rainSipAfter>s.worldTick)return null;
+  const spot=sipSpot(s,p,drinks);
+  if(!spot)return null;
+  if(!drinks)sips.set(s,drinks=new Map());
+  task={...spot,deadline:s.worldTick+3,count:0,layout:s.layoutRevision};
+  drinks.set(p.id,task);
+  p.rainSipAfter=s.worldTick+SIP.cooldown;
+ }
+ const z=source(s,'rain',task.pool),pool=poolAt(s,task.pool,z,.025),S=dep('spatial');
+ if(!pool||task.layout!==s.layoutRevision){drinks.delete(p.id);return null;}
+ if(S.distance(p,task.to)>.001){
+  const motion=s.worldTick<=task.deadline&&S.travel(s,p,task.to,3);
+  if(!motion?.distance&&!motion?.arrived){drinks.delete(p.id);return null;}
+  task.last=s.worldTick;return {...motion,rainSip:'walk'};
+ }
+ const amount=Math.min(SIP.amount,pool.amount,dep('vitals').band(p).warnLo-p.B);
+ p.B+=amount;z.rainPocket=Math.max(0,z.rainPocket-amount);
+ task.last=s.worldTick;
+ if(++task.count>=SIP.seconds||z.rainPocket<.025)drinks.delete(p.id);
+ return {kind:'drink',distance:0,water:amount,rainSip:'drink',sipX:pool.point.x};
 }
 function move(s,p,event){
  const scene=scenes.get(s);
@@ -143,6 +284,7 @@ function outing(s){
 }
 function live(s){const current=outing(s);return current?.started!=null?current:null;}
 function cancel(s,id){
+ if(id)sips.get(s)?.delete(id);else sips.delete(s);
  const scene=scenes.get(s);
  if(!scene)return;
  if(!id){scenes.delete(s);return;}
@@ -152,7 +294,9 @@ function cancel(s,id){
 function copyForTick(from,to){
  const scene=scenes.get(from);
  if(scene)scenes.set(to,{...scene,exits:new Map(scene.exits),play:scene.play&&{...scene.play}});
+ const layout=basinLayouts.get(from);if(layout)basinLayouts.set(to,layout);
+ const drinks=sips.get(from);if(drinks?.size)sips.set(to,new Map([...drinks].map(([id,sip])=>[id,{...sip}])));
  return to;
 }
-return {POCKET_CAP,collectRunoff,rainPool,observeExit,prepare,move,outing,live,cancel,copyForTick};
+return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,prepare,sip,move,outing,live,cancel,copyForTick};
 });

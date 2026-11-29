@@ -7,7 +7,7 @@
 })(globalThis,function(dep){
 'use strict';
 const SWIM_SECONDS=10,COOLDOWN=120,SAME_PAIR=300,PRE_ENTRY=30;
-const APPROACH_TIMEOUT=14,DELAY=1,ENTRY=2,EXIT=2,SHAKE=2,LEGACY_SWIM_SECONDS=20;
+const APPROACH_TIMEOUT=14,BANK_WAIT=4,BANK_PROGRESS=7,DELAY=1,ENTRY=2,EXIT=2,SHAKE=2,LEGACY_SWIM_SECONDS=20;
 const finishAt=seconds=>DELAY+ENTRY+seconds+EXIT;
 const endAt=seconds=>finishAt(seconds)+SHAKE;
 const END=endAt(SWIM_SECONDS);
@@ -91,6 +91,7 @@ function finish(s,a){
  }
 }
 function cancel(s,id){const a=get(s);if(a&&(!id||a.ids.includes(id)))finish(s,a);}
+function cancelApproach(s){const a=get(s);if(a?.started===null)finish(s,a);}
 function check(s,held){
  const a=get(s);
  if(!a)return;
@@ -128,15 +129,30 @@ function begin(s,event){
  const S=dep('spatial');
  if(a.ids.every((id,i)=>S.distance(s.individuals.find(p=>p.id===id),a.lanes[i].bank)<.001)){
   a.started=s.worldTick;
+  delete a.approaches;
   a.buddyWater=s.individuals.find(p=>p.id===a.ids[1]).B;
   event?.(s,'swim','마리아가 친구를 물가로 이끌었어요.',{individual:a.ids[0]});
- }
+ }else if(a.approaches?.some(p=>p&&(p.still>=BANK_WAIT||s.worldTick-p.closerAt>=BANK_PROGRESS)))finish(s,a);
 }
 function act(s,p,event){
  const a=get(s),i=a?.ids.indexOf(p.id)??-1;
  if(i<0)return false;
  if(a.started==null){
-  if(dep('spatial').distance(p,a.lanes[i].bank)>.001)Object.assign(p.motion,dep('spatial').travel(s,p,a.lanes[i].bank));
+  const S=dep('spatial'),bank=a.lanes[i].bank,approaches=a.approaches??=[];
+  if(S.distance(p,bank)>.001){
+   const motion=S.travel(s,p,bank);
+   Object.assign(p.motion,motion);
+   if(motion.arrived)approaches[i]=null;
+   else{
+    const progress=approaches[i]??={},remaining=S.distance(p,bank);
+    // A short back-and-forth also runs out of time, even if each individual step was valid.
+    const detour=s.worldTick-progress.closerAt>=BANK_PROGRESS&&S.distance(p,{x:progress.fromX,y:progress.fromY})>=.09;
+    if(progress.best==null||remaining<progress.best-.015||detour){
+     Object.assign(progress,{best:remaining,closerAt:s.worldTick,fromX:p.x,fromY:p.y});
+    }
+    progress.still=motion.distance>1e-6?0:(progress.still??0)+1;
+   }
+  }else approaches[i]=null;
   return true;
  }
  const seconds=swimTime(a),age=s.worldTick-a.started-a.lanes[i].delay,remaining=ENTRY+seconds-age;
@@ -172,7 +188,13 @@ function pose(s,id,fraction){
 function reason(s,p){
  if(!busy(s,p.id))return '';
  const a=get(s);
- if(a.started==null)return p.id===a.ids[0]?'친구를 데리고 물가로 가고 있어요':'마리아를 따라 물가로 가고 있어요';
+ if(a.started==null){
+  const i=a.ids.indexOf(p.id),progress=a.approaches?.[i];
+  if(dep('spatial').distance(p,a.lanes[i].bank)<.001)return '물가에 먼저 도착해 친구를 기다리고 있어요';
+  if(progress?.still||progress&&s.worldTick-progress.closerAt>=3)return '물가로 갈 길이 막혀 잠깐 기다리고 있어요';
+  if(p.motion?.tick!==s.worldTick||!p.motion.distance)return '친구와 물가에 갈 준비를 하고 있어요';
+  return i===0?'친구를 데리고 물가로 가고 있어요':'마리아를 따라 물가로 가고 있어요';
+ }
  const age=s.worldTick-a.started;
  return age>=finishAt(swimTime(a))?'물가에 올라와 잎을 털고 있어요':age<ENTRY+DELAY?'친구와 함께 물에 들어가고 있어요':'친구와 나란히 헤엄치며 수분을 채워요';
 }
@@ -195,10 +217,11 @@ function validate(s){
     !a.ids.every(id=>s.individuals.some(p=>p.id===id))||s.individuals.find(p=>p.id===a.ids[0])?.species!=='maria'||
     a.duration!==undefined&&a.duration!==SWIM_SECONDS||!tick(a.offered)||a.started!==null&&(!tick(a.started)||a.started<a.offered)||
     a.buddyWater!==undefined&&(!Number.isFinite(a.buddyWater)||a.buddyWater<0||a.buddyWater>100||a.started===null)||
+    a.approaches!==undefined&&(!Array.isArray(a.approaches)||a.approaches.length>2||a.approaches.some(p=>p!==null&&(!p||![p.best,p.fromX,p.fromY].every(Number.isFinite)||p.best<0||!tick(p.closerAt)||!Number.isSafeInteger(p.still)||p.still<0)))||
     !Number.isSafeInteger(a.layout)||a.layout<0||!Array.isArray(a.lanes)||a.lanes.length!==2||
     a.lanes.some((l,i)=>!l||!l.bank||!l.water||!W.inside(s,l.bank)||!W.inside(s,l.water)||l.delay!==i*DELAY||
      ['nx','ny','tx','ty'].some(k=>!Number.isFinite(l[k])||Math.abs(l[k])>1.01)))
   throw Error('수영 기록을 확인해 주세요.');
 }
-return {SWIM_SECONDS,COOLDOWN,END,busy,check,offer,begin,act,pose,reason,migrate,validate,cancel};
+return {SWIM_SECONDS,COOLDOWN,END,busy,check,offer,begin,act,pose,reason,migrate,validate,cancel,cancelApproach};
 });

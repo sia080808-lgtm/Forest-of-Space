@@ -62,7 +62,19 @@ function exposure(s,p){const W=typeof module==='object'?require('./weather-care.
 function priority(s,p){return exposure(s,p)>=60||p.burden>=60||p.B<20?0:p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=10||p.energy<40||p.nutrition<40?1:2;}
 function wants(s,p){if(s.objects)return p.active&&!p.mounted&&!(p.restCooldown>s.worldTick)&&(p.objectTask?p.objectTask.object==='shelter':p.action==='rest'&&p.target==='shelter');const session=s.social?.sessions.find(a=>a.type==='CANOPY'&&a.phase==='rest'&&a.ids.includes(p.id)),host=session&&s.individuals.find(z=>z.id===session.ids[0]);if(session&&host&&s.weather.wind<70&&host.braceSeconds<10&&p.B>=35&&p.energy>=40&&p.nutrition>=40&&p.burden<40&&!p.wetRecovery&&!p.leafRecovery&&p.damage<30)return false;return p.active&&!p.mounted&&(priority(s,p)<2||!(p.restCooldown>s.worldTick)&&p.action==='rest'&&p.target==='shelter');}
 function release(p,tick){p.shelter={phase:'outside',since:tick};p.visualStage=desiredStage(p);}
-function reserve(s,p,Space){const avoid=(p.shelterAvoid||[]).filter(v=>v.until>s.worldTick);if(avoid.length)p.shelterAvoid=avoid;else delete p.shelterAvoid;const options=s.shelters.facilities.map(f=>({f,q:seat(s,f,p,q=>!avoid.some(v=>Math.hypot(v.x-q.x,v.y-q.y)<.02)&&!!Space.route(s,p,entry(f,q),p.id))})).filter(o=>o.q).sort((a,b)=>Space.distance(p,entry(a.f,a.q))-Space.distance(p,entry(b.f,b.q))||a.f.id.localeCompare(b.f.id));for(const {f,q}of options){const e=entry(f,q);if(!Space.route(s,p,e,p.id))continue;p.shelter={phase:fits(f,p)?'entering':'moving',facilityId:f.id,...q,units:units(p),since:p.shelter?.since??s.worldTick,expires:s.worldTick+Math.min(60,Math.ceil(1.5*(Space.distance(p,e)+Space.distance(e,q))/Space.gait(p,s).speed)+10),revision:f.revision,stalled:0};return true;}
+function reserve(s,p,Space){
+ const avoid=(p.shelterAvoid||[]).filter(v=>v.until>s.worldTick);
+ if(avoid.length)p.shelterAvoid=avoid;else delete p.shelterAvoid;
+ const options=s.shelters.facilities.flatMap(f=>{
+  const q=seat(s,f,p,q=>!avoid.some(v=>(!v.facilityId||v.facilityId===f.id)&&Math.hypot(v.x-q.x,v.y-q.y)<.035)&&!!Space.route(s,p,entry(f,q),p.id));
+  return q?[{f,q,recent:avoid.some(v=>v.facilityId===f.id)}]:[];
+ }).sort((a,b)=>Number(a.recent)-Number(b.recent)||Space.distance(p,entry(a.f,a.q))-Space.distance(p,entry(b.f,b.q))||a.f.id.localeCompare(b.f.id));
+ if(options.length){
+  const {f,q}=options[0];
+  const e=entry(f,q);
+  p.shelter={phase:fits(f,p)?'entering':'moving',facilityId:f.id,...q,units:units(p),since:p.shelter?.since??s.worldTick,expires:s.worldTick+Math.min(60,Math.ceil(1.5*(Space.distance(p,e)+Space.distance(e,q))/Space.gait(p,s).speed)+10),revision:f.revision,stalled:0};
+  delete p.walkPlan;return true;
+ }
  p.shelter.waitReason=s.shelters.facilities.some(f=>seat(s,f,p))?'path':s.shelters.facilities.every(f=>ledger(s,f,p.id).free<units(p))?'capacity':s.shelters.facilities.every(f=>!room(s,f,p))?'crowd':s.shelters.facilities.every(f=>!candidates(f,p).length)?'shape':'traffic';return false;}
 function projectedNeed(s){const live=s.individuals.filter(p=>p.active&&!p.mounted),planned=[...new Set([...live,...s.shelters.plannedRoster.map(id=>s.individuals.find(p=>p.id===id)||s.recruitment?.visitor?.pet).filter(Boolean)])].slice(0,50);   /* 0.8.2: every friend in the garden is planned for at adult size (the roster screen is gone) */return Math.max(live.reduce((n,p)=>n+units(p),0),...([live,planned].map(a=>a.reduce((n,p)=>n+((p.species==='superbum'||p.species==='neolbi')?8:4),0))));}
 function setPlanned(s,ids){if(!Array.isArray(ids)||ids.length>50||new Set(ids).size!==ids.length||ids.some(id=>!s.individuals.some(p=>p.id===id)&&!(s.recruitment?.visitor?.ready&&s.recruitment.visitor.pet.id===id)))throw Error('함께 지낼 친구를 다시 골라주세요.');s.shelters.plannedRoster=ids.slice();if(projectedNeed(s)>s.shelters.facilities.reduce((n,f)=>n+capacity(f),0))s.shelters.unlocked=true;}
@@ -81,7 +93,7 @@ function prepare(s,held,Space){init(s);if(projectedNeed(s)>s.shelters.facilities
   if(held===p.id){if(f&&a.phase!=='held'){a.beforeHeld=a.phase;a.phase='held';}continue;}if(a.phase==='held'){a.phase=a.beforeHeld||'entering';delete a.beforeHeld;}
   if(!f&&!wants(s,p)&&a.phase!=='outside'){release(p,s.worldTick);a=p.shelter;}
   if(desiredStage(p)!==stage(p)){const next={...p,visualStage:desiredStage(p)};if(!f)p.visualStage=desiredStage(p);else if(room(s,f,p,next)&&fits(f,next)&&!s.individuals.some(z=>z.id!==p.id&&z.active&&overlap(next,p,z))){p.visualStage=desiredStage(p);a.units=units(p);}else{const q=safeExit(s,p,Space);if(q){a.phase='exiting';a.exitPoint=q;}}}
-  /* 1.2.9 (user: "엘리시 쉼터에 들어갔다 나왔다 … 반복"): the booking ran out while the friend was still walking round a friend sitting at the door — it walked out and booked the same seat again every 29 s. A booking now runs out only while the friend is stuck (a friend already in the doorway keeps it), and at the latest 60 s later */if(f&&(!wants(s,p)||a.expires<s.worldTick&&!occupied(a)&&((a.stalled||0)>0&&!intersects(f,p)||a.expires+60<s.worldTick)||f.revision!==a.revision)){if(occupied(a)||intersects(f,p)){const q=safeExit(s,p,Space);if(q){a.phase='exiting';a.exitPoint=q;}}else release(p,s.worldTick);}
+  /* 1.2.9 (user: "엘리시 쉼터에 들어갔다 나왔다 … 반복"): the booking ran out while the friend was still walking round a friend sitting at the door — it walked out and booked the same seat again every 29 s. A booking now runs out only while the friend is stuck (a friend already in the doorway keeps it), and at the latest 60 s later */if(f&&!(a.exitRetryAt>s.worldTick)&&(!wants(s,p)||a.expires<s.worldTick&&!occupied(a)&&((a.stalled||0)>0&&!intersects(f,p)||a.expires+60<s.worldTick)||f.revision!==a.revision)){if(occupied(a)||intersects(f,p)){const q=safeExit(s,p,Space);if(q){a.phase='exiting';a.exitPoint=q;}}else release(p,s.worldTick);}
  }
  const pending=s.individuals.filter(p=>!s.world?.lake?.swim?.ids.includes(p.id)&&wants(s,p)&&p.id!==held&&!p.shelter.facilityId).sort((a,b)=>priority(s,a)-priority(s,b)||(b.shelterRequest?.waited||0)-(a.shelterRequest?.waited||0)||(a.shelterRequest?.id||0)-(b.shelterRequest?.id||0)||a.id.localeCompare(b.id));
  if(s.shelters.nextGuest&&!pending.some(p=>p.id===s.shelters.nextGuest))delete s.shelters.nextGuest;
@@ -99,14 +111,58 @@ function waitPoint(s,p,Space){
   }
  }
  const f=s.shelters.facilities[0],e=entry(f),idx=s.individuals.filter(z=>z.active).sort((a,b)=>a.id.localeCompare(b.id)).findIndex(z=>z.id===p.id);for(let j=0;j<24;j++){const q={x:.12+((idx+j)%5)*.16,y:e.y+.10+Math.floor(j/5)*.065};if(q.y>World.walk(s).y1)break;if(Space.walkable(s,q,p.id)&&!cover(s,q)&&!s.individuals.some(z=>z.id!==p.id&&z.active&&Space.distance(z,q)<.09)&&Space.route(s,p,q,p.id))return q;}return {x:p.x,y:p.y};}
-function move(s,p,Space){const a=p.shelter,f=facility(s,a?.facilityId);if(!wants(s,p)&&!f)return null;if(f&&!wants(s,p)&&!occupied(a)&&!cover(s,p)){release(p,s.worldTick);return null;}let target;if(f){target=a.phase==='exiting'?(a.exitPoint||entry(f,a)):a.phase==='moving'?entry(f,a):{x:a.x,y:a.y};}else target=waitPoint(s,p,Space);
- const m=Space.travel(s,p,target);if(f){if(m.distance>0)a.stalled=0;else if(!m.arrived)a.stalled=(a.stalled||0)+1;
- if(a.phase==='moving'&&m.arrived){a.phase='entering';a.stalled=0;}
- else if(a.phase==='entering'&&m.arrived&&fits(f,p)&&m.distance===0){a.phase='restingInside';a.entered=s.worldTick;delete p.shelterRequest;}
- else if(a.phase==='exiting'&&m.arrived&&!intersects(f,p)){if(a.yielding)p.restCooldown=s.worldTick+60;release(p,s.worldTick);if(!p.objectTask){p.action='wander';p.target=null;p.actionSeconds=20;}}
- if(a.phase==='exiting'&&a.stalled>=3){const q=safeExit(s,p,Space);if(q)a.exitPoint=q;if(a.stalled>=6){if(!intersects(f,p)){if(a.yielding)p.restCooldown=s.worldTick+60;release(p,s.worldTick);if(!p.objectTask){p.action='wander';p.target=null;p.actionSeconds=20;}}else{a.phase='restingInside';a.x=p.x;a.y=p.y;delete a.exitPoint;delete a.yielding;a.stalled=0;}}}
- /* 1.2.3: a seat it could not reach (a friend already sitting in front of it) was booked again and again all night; it is skipped for 90 s so another seat is tried */if(a.stalled>=3&&!occupied(a)){a.replans=(a.replans||0)+1;a.stalled=0;if(a.replans>1){p.shelterAvoid=[...(p.shelterAvoid||[]).filter(v=>v.until>s.worldTick),{x:a.x,y:a.y,until:s.worldTick+90}].slice(-4);release(p,s.worldTick);p.shelter.phase='rerouting';}}
- }return {...m,arrived:inside(s,p),kind:inside(s,p)?'rest':m.kind};}
+function finishExit(s,p,a){
+ if(a.yielding)p.restCooldown=s.worldTick+60;
+ release(p,s.worldTick);
+ if(!p.objectTask){p.action='wander';p.target=null;p.actionSeconds=20;}
+}
+function move(s,p,Space){
+ const a=p.shelter,f=facility(s,a?.facilityId);
+ if(!wants(s,p)&&!f)return null;
+ if(f&&!wants(s,p)&&!occupied(a)&&!cover(s,p)){release(p,s.worldTick);return null;}
+ if(a.phase==='exiting'&&a.exitRetryAt>s.worldTick)return {kind:'idle',distance:0,arrived:false};
+ const target=f?(a.phase==='exiting'?(a.exitPoint||entry(f,a)):a.phase==='moving'?entry(f,a):a):waitPoint(s,p,Space);
+ const m=Space.travel(s,p,target);
+ if(!f)return {...m,arrived:false};
+ const reached=a.phase==='entering'?m.arrived&&fits(f,p):a.phase==='exiting'?m.arrived&&!intersects(f,p):m.arrived;
+ if(reached){
+  delete a.approach;
+  a.stalled=0;
+  if(a.phase==='moving'){a.phase='entering';a.replans=0;}
+  else if(a.phase==='entering'&&m.distance===0){a.phase='restingInside';a.entered=s.worldTick;delete p.shelterRequest;}
+  else if(a.phase==='exiting')finishExit(s,p,a);
+ }else if(a.phase!=='restingInside'&&!p.canopyClosing){
+  if(a.approach?.x!==target.x||a.approach?.y!==target.y){
+   a.approach={x:target.x,y:target.y,fromX:p.x,fromY:p.y,at:s.worldTick};a.replans=0;
+  }
+  const progress=a.approach;
+  let delay=m.distance>1e-6?0:(a.stalled??0)+1;
+  if(s.worldTick-progress.at>=6){
+   // A wide detour can lead away from the door for several seconds. Only a loop returns to the same spot.
+   if(Space.distance(p,{x:progress.fromX,y:progress.fromY})<.065)delay=Math.max(6,delay);
+   Object.assign(progress,{fromX:p.x,fromY:p.y,at:s.worldTick});
+  }
+  a.stalled=delay;
+  if(delay>=3&&!a.replans){
+   a.replans=1;delete p.walkPlan;
+   if(a.phase==='exiting'){const q=safeExit(s,p,Space);if(q)a.exitPoint=q;}
+  }
+  if(delay>=6){
+   if(a.phase==='exiting'&&intersects(f,p)){
+    // Keep the occupied place while the doorway clears; retry from the real position.
+    if(fits(f,p)){a.phase='restingInside';a.x=p.x;a.y=p.y;delete a.exitPoint;delete a.yielding;}
+    a.exitRetryAt=s.worldTick+5;delete a.approach;a.replans=0;a.stalled=0;
+   }else if(a.phase==='exiting'){finishExit(s,p,a);delete p.walkPlan;}
+   else{
+    p.shelterAvoid=[...(p.shelterAvoid||[]).filter(v=>v.until>s.worldTick),
+     {facilityId:f.id,x:a.x,y:a.y,until:s.worldTick+90}].slice(-4);
+    release(p,s.worldTick);delete p.walkPlan;
+    p.shelter.phase='rerouting';
+   }
+  }
+ }
+ return {...m,arrived:inside(s,p),kind:inside(s,p)?'rest':m.kind};
+}
 function overlapsPathBounds(s,left,top,right,bottom){
  const margin=1e-7;
  for(const f of s.shelters?.facilities||[]){
@@ -133,13 +189,24 @@ function blocked(s,q,id){
  }
  return false;
 }
-function label(s,p){const a=p.shelter;if(p.mounted)return '목부작 자리에서 쉬고 있어요';
- if(isRock(facility(s,a?.facilityId))){
-  if(inside(s,p))return ({sleep:'바위쉼터에서 자고 있어요',shelterRain:'바위쉼터에서 비를 피하고 있어요',warm:'바위쉼터에서 몸을 녹이고 있어요'})[p.objectTask?.reason]||'바위쉼터에서 쉬고 있어요';
-  const motion={moving:'바위쉼터로 가고 있어요',entering:'바위쉼터로 들어가고 있어요',exiting:'바위쉼터에서 나오고 있어요'}[a.phase];
-  if(motion)return motion;
+function label(s,p){
+ const a=p.shelter,rock=isRock(facility(s,a?.facilityId)),name=rock?'바위쉼터':'쉼터';
+ if(p.mounted)return '목부작 자리에서 쉬고 있어요';
+ if(inside(s,p)||a?.phase==='restingInside'){
+  if(a.exitRetryAt>s.worldTick)return name+' 입구가 빌 때까지 안에서 기다리고 있어요';
+  if(p.burden>=20&&!rock)return '쉼터 안에서 뿌리를 말리고 있어요';
+  return name+' 안에서 '+(({sleep:'자고 있어요',shelterRain:'비를 피하고 있어요',warm:'몸을 녹이고 있어요'})[p.objectTask?.reason]||'쉬고 있어요');
  }
- if(inside(s,p)||a?.phase==='restingInside')return p.burden>=20?'쉼터 안에서 뿌리를 말리고 있어요':p.objectTask?.reason==='sleep'?'포근한 쉼터 안에서 자고 있어요':p.objectTask?.reason==='shelterRain'?'쉼터 안에서 비를 피하고 있어요':p.objectTask?.reason==='warm'?'포근한 쉼터 안에서 몸을 녹이고 있어요':'포근한 쉼터 안에서 쉬고 있어요';if(a?.phase==='waitingOutside')return ({path:'쉼터 입구가 막혀 들어갈 길을 찾고 있어요',traffic:'입구에서 친구와 길을 비켜주고 있어요',shape:'몸이 편히 들어갈 넓은 쉼터가 필요해요',capacity:'쉼터 공간이 모자라 자리를 기다리고 있어요',crowd:'쉼터에 친구가 가득해 자리를 기다리고 있어요',turn:'먼저 기다린 친구가 들어간 뒤 쉬려고 해요'})[a.waitReason]||'쉼터 밖에서 자리를 기다리고 있어요';return ({moving:'쉼터로 가고 있어요',entering:'쉼터 안으로 들어가고 있어요',exiting:'쉼터에서 나오고 있어요',rerouting:'들어갈 길을 찾고 있어요'})[a?.phase]||'쉬어 갈 자리를 찾고 있어요';}
+ if(a?.phase==='rerouting')return '입구가 막혀 다른 쉼터나 들어갈 길을 찾고 있어요';
+ if(a?.phase==='waitingOutside')return ({path:'쉼터 입구가 막혀 들어갈 길을 찾고 있어요',traffic:'입구에서 친구와 길을 비켜주고 있어요',shape:'몸이 편히 들어갈 넓은 쉼터가 필요해요',capacity:'쉼터 공간이 모자라 자리를 기다리고 있어요',crowd:'쉼터에 친구가 가득해 자리를 기다리고 있어요',turn:'먼저 기다린 친구가 들어간 뒤 쉬려고 해요'})[a.waitReason]||'쉼터 밖에서 자리를 기다리고 있어요';
+ if(['moving','entering','exiting'].includes(a?.phase)){
+  if(a.exitRetryAt>s.worldTick||a.stalled>0&&!p.motion?.distance)return name+' 입구에서 길이 나길 기다리고 있어요';
+  if(a.stalled>=3)return name+' 입구로 갈 다른 길을 찾고 있어요';
+  if(p.motion?.tick!==s.worldTick||!p.motion.distance)return name+' 주변의 길을 살피고 있어요';
+  return name+({moving:'로 가고 있어요',entering:'로 들어가고 있어요',exiting:'에서 나오고 있어요'})[a.phase];
+ }
+ return '쉬어 갈 자리를 찾고 있어요';
+}
 function plan(s,id,kind,point){
  if(!['add','restore','move','expand','store','flip','copy'].includes(kind))throw Error('쉼터 배치를 확인해 주세요.');
  const copying=kind==='copy',adding=kind==='add'||kind==='restore',stored=adding?storedFor(s,kind,id):null,old=adding?null:facility(s,id);

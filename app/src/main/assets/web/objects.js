@@ -892,6 +892,8 @@ function planUpgrade(s,id){
 }
 function upgrade(s,id){planUpgrade(s,id);const m=s.objects.upgrades[id];m.level++;m.stageUseSeconds=0;m.pressureSeconds=0;m.pressureEvidence=false;init(s);s.layoutRevision++;}
 function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return friend.text;
+ const rainSip=p.motion?.tick===s.worldTick?p.motion.rainSip:null;
+ if(rainSip)return rainSip==='walk'?'가까운 빗물 웅덩이로 가고 있어요':'웅덩이에서 빗물을 조금 마시고 있어요';
  const t=p.objectTask,w=p.objectWait;
  if(p.stroll?.perch&&!t){
   const trees=dep('trees'),type=trees.kind(p.stroll.perch),name=trees.TYPES[type].name;

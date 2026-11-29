@@ -71,3 +71,33 @@ test('066 too-close saved friends may separate, but cannot walk through each oth
  const before=Space.distance(p,q),m=Space.travel(s,p,{x:.42,y:.6});assert.ok(m.distance>0);assert.ok(Space.distance(p,q)>before);
  Object.assign(p,{x:.5,y:.6});assert.equal(Space.route(s,p,{x:.515,y:.6},p.id,true),null);
 });
+
+test('with five friends and a blocked doorway, a waiting friend resumes into another shelter after closing the app',()=>{
+ const s=F.create(0,43),p=s.individuals[0];
+ F.World.openLake(s);s.shelters.unlocked=true;
+ Sh.build(s,'shelter-0','add',{x:.94,y:.66});
+ s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;s.worldTick=780;
+ Object.assign(s.weather,{kind:'cloud',wind:8,remaining:190,transition:0});
+ Object.assign(p,{x:.21,y:.57,B:55,nutrition:65,energy:72,action:'rest',target:'shelter'});
+ Sh.prepare(s,null,Space);
+ const f=Sh.facility(s,p.shelter.facilityId),e=Sh.entry(f,p.shelter);
+ assert.equal(f.id,'shelter-0');
+ for(const [i,pos] of [e,{x:e.x-.09,y:e.y-.025},{x:e.x+.10,y:e.y-.023},{x:.50,y:.62}].entries()){
+  s.individuals.push({...F.clone(p),...pos,id:'door-blocker-'+i,mounted:true,shelter:{phase:'outside',since:s.worldTick},target:null,action:'wander'});
+ }
+ F.advance(s,3);
+ assert.equal(p.motion.distance,0);
+ assert.match(Sh.label(s,p),/입구에서 길이 나길/);
+ const before={x:p.x,y:p.y};
+ F.pause(s,1);F.resume(s,1001);
+ assert.deepEqual({x:p.x,y:p.y},before);
+ let rerouted=false;
+ for(let i=0;i<80&&!Sh.inside(s,p);i++){
+  F.step(s);
+  if(p.shelter.phase==='rerouting'){rerouted=true;assert.match(Sh.label(s,p),/다른 쉼터/);}
+ }
+ assert.ok(rerouted&&Sh.inside(s,p));
+ assert.equal(p.shelter.facilityId,'shelter-1');
+ assert.equal(Sh.ledger(s,f).reserved,0);
+ F.valid(s);
+});
