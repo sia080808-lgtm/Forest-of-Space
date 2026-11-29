@@ -727,6 +727,65 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  s.objects.friendships=friends;
  console.log('PASS: the friend detail shows earned relationships in place and remembers shared spores after affinity resets');
 }
+{
+ const doc=win.document,s=getState(),photos=[];
+ win.RidleyNative.listPhotos=()=>JSON.stringify(photos);
+ win.RidleyNative.savePhoto=(url,name,caption)=>{
+  assert.match(url,/^data:image\/png;base64,/);assert.match(name,/^여백의숲-.+\.png$/);
+  photos.unshift({id:'1',caption,created:Date.now()});return true;
+ };
+ click('[data-tab="world"]');
+ click('#today-open');click('[data-action="album-open"]');
+ assert.match(doc.getElementById('page').textContent,/아직 사진이 없어요/);
+ assert.equal(win.RidleyApp.back(),true);
+ click('#today-close');
+ scene.camera.reset();
+ doc.getElementById('garden').toDataURL=()=> 'data:image/png;base64,eA==';
+ const draw=scene.draw;scene.draw=()=>{};click('#photo');scene.draw=draw;
+ assert.match(photos[0].caption,/일째 · 이끼의 숲/);
+ photos.push({id:'2',caption:'',created:Date.now()-86400000});
+ const before=JSON.stringify(s);
+ click('#today-open');click('[data-action="album-open"]');
+ assert.equal(doc.querySelectorAll('.album-tile').length,2);
+ assert.equal(doc.querySelector('.album-tile:last-child span').textContent,new Date(photos[1].created).toLocaleDateString('ko-KR'));
+ click('[data-action="album-photo"][data-id="1"]');
+ assert.equal(doc.querySelector('.album-view img').getAttribute('src'),'/forest-album/photo/1');
+ assert.equal(win.RidleyApp.back(),true);assert.equal(doc.activeElement.dataset.id,'1');
+ assert.equal(win.RidleyApp.back(),true);assert.equal(doc.activeElement.dataset.action,'album-open');
+ assert.equal(JSON.stringify(s),before);
+ console.log('PASS: the existing camera labels photos and the album preserves the garden save');
+}
+{
+ const doc=win.document,s=getState(),W=F.World;
+ W.openLake(s);
+ s.worldTick=3610;
+ Object.assign(s.weather,{kind:'sun',intensity:0,wind:8});
+ Object.assign(s.neighbor,{stage:'visiting',visits:1});
+ const frog={id:'qa-frog',kind:'frog',born:3600,x:2.32,y:.47};
+ const dragonfly={id:'qa-dragonfly',kind:'dragonfly',born:3600,x:1.65,y:.62};
+ s.world.lake.life=[frog,dragonfly];
+ click('[data-tab="dex"]');click('[data-dex="neighbors"]');
+ const row=kind=>doc.querySelector('[data-neighbor-sighting="'+kind+'"]');
+ const dragonflyButton=row('dragonfly').querySelector('button');
+ assert.match(row('pillbug').textContent,/지금 이끼의 숲에 있어요/);
+ assert.match(row('frog').textContent,/지금 동쪽 호수에 있어요/);
+ assert.equal(row('dragonfly').hidden,false);
+ s.weather.wind=60;win.__qa.update();
+ assert.equal(row('dragonfly').hidden,true);
+ s.weather.wind=8;win.__qa.update();
+ assert.equal(row('dragonfly').querySelector('button'),dragonflyButton);
+ scene.camera.setOverview(true);
+ click('[data-action="show-neighbor"][data-id="frog"]');
+ assert.equal(scene.camera.cx,frog.x);assert.equal(scene.camera.cy,frog.y);
+ assert.ok(scene.camera.z>=1.35);
+ click('#today-open');
+ assert.match(doc.getElementById('today-live-text').textContent,/잠자리/);
+ dragonfly.x=1.72;
+ click('[data-action="today-live"]');
+ assert.equal(scene.camera.cx,dragonfly.x);
+ assert.equal(doc.getElementById('today-panel').hidden,true);
+ console.log('PASS: the guide and Today follow living neighbors at their latest positions');
+}
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');

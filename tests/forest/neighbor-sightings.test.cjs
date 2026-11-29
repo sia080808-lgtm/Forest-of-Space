@@ -1,0 +1,63 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const F=require('../../app/src/main/assets/web/engine');
+const Today=require('../../app/src/main/assets/web/today');
+const Album=require('../../app/src/main/assets/web/photo-album');
+const W=F.World;
+
+test('album captions use the real season, open region and whole forest view',()=>{
+ const s=F.create();
+ assert.equal(Album.caption(s,{x:.5,y:.5},false),'봄 1일째 · 이끼의 숲');
+ assert.equal(Album.caption(s,{x:2,y:.55},false),'봄 1일째');
+ s.world.regions.push('lakeshore','south');
+ s.worldTick=2*F.Environment.SEASON_LEN+F.Environment.DAY_SECONDS;
+ assert.equal(Album.caption(s,{x:2,y:.55},false),'가을 2일째 · 동쪽 호수');
+ assert.equal(Album.caption(s,{x:2,y:1.55},false),'가을 2일째 · 남쪽 숲');
+ assert.equal(Album.caption(s,{x:2,y:1.55},true),'가을 2일째 · 숲 전체');
+});
+
+test('pillbugs follow the crevice and stop appearing when it is stored',()=>{
+ const s=F.create(),crevice=F.Objects.patch(s,'crevice');
+ assert.equal(W.sighting(s,'pillbug'),null);
+ W.openLake(s);
+ Object.assign(crevice,{x:1.45,y:.71});
+ Object.assign(s.neighbor,{stage:'visiting',visits:2});
+ const before=F.clone(s),sighting=W.sighting(s,'pillbug');
+ assert.equal(sighting.region,'lakeshore');
+ assert.deepEqual(sighting.point,{x:crevice.x+.04,y:crevice.y+.02});
+ assert.deepEqual(Today.collect(s).now.target,{point:sighting.point,neighbor:true});
+ assert.deepEqual(s,before);
+ s.patches=s.patches.filter(p=>p!==crevice);
+ assert.equal(Today.collect(s).now,null);
+});
+
+test('the guide finds visible adult lake neighbors at their current coordinates',()=>{
+ const s=F.create();
+ W.openLake(s);
+ Object.assign(s.weather,{kind:'sun',intensity:0,wind:8});
+ s.worldTick=3600;
+ const frog={id:'live-frog',kind:'tadpole',x:1.62,y:.55,born:3600};
+ const dragonfly={id:'live-dragonfly',kind:'nymph',x:2.62,y:.91,born:3600};
+ s.world.lake.life=[frog,dragonfly];
+ assert.equal(Today.collect(s).now,null);
+ frog.kind='frog';frog.dive=s.worldTick;
+ assert.match(Today.collect(s).now.text,/개구리/);
+ dragonfly.kind='dragonfly';
+ assert.match(Today.collect(s).now.text,/잠자리/);
+ const id=Today.collect(s).now.id;
+ dragonfly.x=2.52;
+ assert.equal(Today.collect(s).now.id,id);
+ assert.equal(W.sighting(s,'dragonfly').point.x,2.52);
+ s.worldTick+=F.Environment.TIME_START.night;
+ assert.equal(W.sighting(s,'dragonfly'),null);
+ assert.match(Today.collect(s).now.text,/개구리/);
+ s.worldTick=3600+F.Environment.TIME_START.dawn;
+ assert.ok(W.sighting(s,'dragonfly'));
+ Object.assign(s.weather,{kind:'rain',intensity:.4});
+ assert.equal(W.sighting(s,'dragonfly'),null);
+ Object.assign(s.weather,{kind:'sun',wind:60});
+ assert.equal(W.sighting(s,'dragonfly'),null);
+ s.environment.climate='C03';s.worldTick=10800;
+ assert.equal(W.frozen(s),true);
+ assert.equal(Today.collect(s).now,null);
+});

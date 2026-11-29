@@ -4,6 +4,8 @@
 // (one unit = 360 x 576 world px, as before), so no saved position and no distance rule changes; the forest region adds a
 // ring of 0.25 around it (1.5x per side). Later regions (lake to the east, sea to the south, mountain to the west, snow
 // field to the north) are added as more rectangles in s.world.regions when they are unlocked.
+const REGION_NAMES=Object.freeze({south:'남쪽 숲',lakeshore:'동쪽 호수',forest:'이끼의 숲'});
+const SIGHTING_KINDS=Object.freeze(['dragonfly','pillbug','frog']);
 // 0.9.0 동쪽 호수 물가 (SRS v2.33, user: "일단 물가만 열고, 나중을 대비해서 연장 영역은 염두"): the lake shore opens east of
 // the forest; the water itself runs on past its east edge (one lake in world coordinates, waterD below) so a later region
 // further east only widens the world and the same lake continues.
@@ -74,6 +76,14 @@ function inner(s,l,t,r,bm){const b=bounds(s);return {x0:b.x0+l,y0:b.y0+t,x1:b.x1
 // walkable ground: 0.08 from the sides, 0.15 from the top and 0.09 from the bottom (the garden's old .08~.92 / .15~.91)
 const walk=s=>{const c=s?.world&&cache.get(s.world);if(c&&c.ids===s.world.regions&&c.n===s.world.regions.length&&c.walk)return c.walk;const r=inner(s,.08,.15,.08,.09);const c2=s?.world&&cache.get(s.world);if(c2)c2.walk=r;return r;};
 function inside(s,p,box=walk(s)){return Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&p.x>=box.x0&&p.x<=box.x1&&p.y>=box.y0&&p.y<=box.y1;}
+function regionAt(s,point){
+ return Object.keys(REGION_NAMES).find(id=>s.world.regions.includes(id)&&inside(s,point,REGIONS[id]));
+}
+function pillbugPoint(s){
+ if(s.neighbor?.stage!=='visiting')return null;
+ const crevice=s.patches.find(p=>p.id==='crevice');
+ return crevice?{x:crevice.x+.04,y:crevice.y+.02}:null;
+}
 // Visitors still arrive at the established entrance when the southern meadow opens.
 function entrance(s){const b=bounds(s);return {x:(b.x0+b.x1)/2,y:(southOpen(s)?REGIONS.lakeshore.y1:b.y1)-.10};}
 // 호수 해금 (user: "3번"): once the forest has grown (3 friends in the garden, a whole season since the calendar began)
@@ -189,6 +199,20 @@ function dayTime(s){return ((s.worldTick%1200)+1200)%1200;}
 // winter stays warm (50), so its lake stays open and a thirsty friend can still drink at the shore (user: "마른 숲에는 호수 안 얼게")
 const ICE_T=45;
 function frozen(s){if(!lakeOpen(s)||seasonAt(s).i!==3)return false;const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,c=s.environment?.climate||'C01',k=E?.CLIMATES?.[c],fx=E?.SEASON_FX?.[c]?.winter;return !k||!fx||k.T+fx.T<ICE_T;}
+function dragonfliesVisible(s){
+ const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
+ const w=s.weather,time=E.timeKey(s);
+ return time!=='night'&&time!=='deep'&&w.wind<60&&!(w.kind==='rain'&&w.intensity>=.4);
+}
+function sighting(s,kind){
+ if(kind==='pillbug'){
+  const point=pillbugPoint(s),region=point&&regionAt(s,point);
+  return region?{id:'pillbug:'+s.neighbor.visits,point,region}:null;
+ }
+ if((kind!=='frog'&&kind!=='dragonfly')||!lakeOpen(s)||frozen(s)||kind==='dragonfly'&&!dragonfliesVisible(s))return null;
+ const animal=s.world.lake?.life?.find(o=>o.kind===kind&&inside(s,o,REGIONS.lakeshore));
+ return animal?{id:animal.id,point:{x:animal.x,y:animal.y},region:'lakeshore'}:null;
+}
 function onIce(s,p){return frozen(s)&&p.x>1.25&&waterD(p.x,p.y)<LAKE.edge;}
 function clearCalm(s){return (s.weather.kind==='sun'||s.weather.kind==='cloud')&&s.weather.wind<30;}
 // 1.1.1 (user: 반딧불이 금방 사라짐): once they have come out (calm night), they stay the whole night unless rain, snow or a gale
@@ -242,5 +266,5 @@ function validate(s){if(s.world===undefined)return;
   if(boxes.some((box,i)=>boxes.slice(i+1).some(other=>boxesOverlap(box,other))))throw Error('돌 선반끼리 겹쳐 있어요.');
  }
  {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
-return Object.freeze({nearShore,freeLanding:(s,p,free)=>RING.filter(q=>free(q)).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0],fillLake,REGIONS,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,SWIM,FX,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere});
+return Object.freeze({nearShore,freeLanding:(s,p,free)=>RING.filter(q=>free(q)).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0],fillLake,REGIONS,REGION_NAMES,SIGHTING_KINDS,regionAt,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,SWIM,FX,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere});
 });

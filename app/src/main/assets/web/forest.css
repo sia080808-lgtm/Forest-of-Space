@@ -255,3 +255,15 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 @media(max-width:350px){.today-panel.select-card{left:8px;right:8px;padding-inline:11px}.today-live{gap:7px;padding-inline:9px}.today-live button{padding-inline:8px}}
 .friend-relationship h3{margin:0 0 4px}
 .friend-relationship p{margin:0;color:var(--muted);overflow-wrap:anywhere}
+.today-album{margin-inline-start:auto;min-height:44px;padding:0 11px;background:none;border:0;color:var(--green);font-size:13px}
+.album-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.album-tile{text-align:start;border:1px solid var(--line);border-radius:16px;overflow:hidden;padding:0;background:var(--panel);color:var(--ink)}
+.album-tile img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;background:var(--bg)}
+.album-tile span{display:block;padding:10px;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.album-view{margin:12px 0 0}
+.album-view img{display:block;width:100%;max-height:66dvh;object-fit:contain;border-radius:18px;background:var(--panel)}
+.album-view figcaption{padding:12px 4px;text-align:center;font-size:15px;overflow-wrap:anywhere}
+.album-view small{display:block;margin-top:4px;color:var(--muted)}
+.neighbor-sighting:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:8px}
+.neighbor-sighting p{margin:0;color:var(--green);font-size:12px}
+.neighbor-sighting button{min-height:44px;margin:0;padding:6px 10px;font-size:12px;white-space:nowrap}
