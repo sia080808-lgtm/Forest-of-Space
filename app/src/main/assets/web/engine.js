@@ -63,6 +63,7 @@ function step(s,{visible=true,held=null}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
  if(Rec.encounterStep(s))return s;
  s.worldTick++;Env.step(s,rng,event);const w=s.weather;if(held&&(w.wind>=60||s.individuals.find(p=>p.id===held)?.B<20))held=null;
+ const recordMeeting=(activity,a,b,{x,y})=>event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
  Obj.resources(s);Creatures.step(s,event);
  // Conservative transfer: each patch debits one pool, and every external loss is ledgered.
  // Existing riders can land before the planners run. New riders board only after
@@ -141,7 +142,7 @@ function step(s,{visible=true,held=null}={}){
   const vNeed=p.B<Vit.band(p).warnLo||p.nutrition<Vit.band(p).warnLo;
   if(p.species==='superbum'){if(p.energy<40&&!vNeed&&!p.objectTask&&!p.shelterRequest&&!p.shelter?.facilityId&&s.weather.wind<60)p.restSelf=true;if(p.restSelf&&(p.energy>=75||vNeed||p.objectTask||p.shelterRequest||s.weather.wind>=60))delete p.restSelf;
    if(p.restSelf){p.motion.kind='rest';p.motion.distance=0;p.action='rest';p.energy=Math.min(80,p.energy+1.5/60);p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}}
-  const shMotion=Sh.move(s,p,Space),motion=shMotion||Obj.move(s,p)||Obj.stroll(s,p);
+  const shMotion=Sh.move(s,p,Space),motion=shMotion||Obj.move(s,p)||Obj.stroll(s,p,recordMeeting);
   if(motion?.kind==='rest'&&p.stroll?.perch&&Rec.growSpore(p,photosynthesis)){
    event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id});
   }
@@ -163,7 +164,7 @@ function step(s,{visible=true,held=null}={}){
   if(p.justDrank){delete p.justDrank;s.environment.tutorialDone=true;p.actionSeconds=0;event(s,'drink',p.name+' · 스스로 샘터에서 물을 마셨어요.',{individual:p.id});if(!p.first.drink){p.first.drink=true;p.xp=Math.min(150,p.xp+2);}discovery(s,'first-drink','샘터에서 처음 물을 마셨어요.',visible);}
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';
  }
- Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held);neighborStep(s,visible);Rec.tick(s,{Space,Social,rng,event,personality});World.lakeStep(s,event);Sh.discoverSouth(s,event);
+ Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held,recordMeeting);neighborStep(s,visible);Rec.tick(s,{Space,Social,rng,event,personality});World.lakeStep(s,event);Sh.discoverSouth(s,event);
  snapTiny(s);return s;
 }
 function neighborStep(s,visible){
@@ -446,6 +447,7 @@ function welcomeNeolbi(s){
  s.individuals.push(p);for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])p[k]=0;p.wetRecovery=p.leafRecovery=false;delete p.weatherExposure;delete p.protectedBy;event(s,'welcome','엘레판이 숲에 찾아왔어요. 친구 목록에서 정원에 들일 수 있어요.',{individual:id,arrivalWater:35});return true;
 }
 
-function transaction(s,change,write){const next=Friendship.copyForTick(s,clone(s));change(next);valid(next);if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');return next;}
-return {Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,step,advance,pause,resume,offlineStep,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,personality,event,dist,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
+function copyForTick(s){return Obj.copyForTick(s,Friendship.copyForTick(s,clone(s)));}
+function transaction(s,change,write){const next=copyForTick(s);change(next);valid(next);if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');return next;}
+return {Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,step,advance,pause,resume,offlineStep,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });

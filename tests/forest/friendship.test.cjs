@@ -1,6 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine');
+const Today=require('../../app/src/main/assets/web/today');
 test('shared affinity award preserves pair records and applies one cross-activity daily budget',()=>{
  const s=F.create(0,18),a=s.individuals[0],b={...F.clone(a),id:'other'};
  s.individuals.push(b);s.worldTick=100;
@@ -37,10 +38,19 @@ function begin(s,type='walk'){
 }
 test('normal engine completes a shared walk once and releases both friends',()=>{
  const s=pair();begin(s);
+ assert.equal(Today.collect(s).now,null,'the pair has not started walking');
+ F.step(s);F.step(s);
+ assert.match(Today.collect(s).now.text,/함께 산책하고/);
+ assert.equal(Today.collect(s).history.some(story=>story.text.includes('함께 산책했어요')),false);
  for(let i=0;i<35&&Friends.busy(s,'pair-0');i++)F.step(s);
  assert.equal(Friends.busy(s,'pair-0'),false);
  assert.equal(F.Objects.affinity(s,...s.individuals),4);
  assert(!s.individuals.some(p=>/함께 산책/.test(F.Objects.reason(s,p))));
+ const [story]=Today.collect(s).history;
+ assert.match(story.text,/함께 산책했어요/);
+ assert.ok(F.World.inside(s,story.target.point));
+ assert.equal(s.events.filter(e=>e.type==='friendship').length,1);
+ assert.match(Today.collect(F.migrate(F.clone(s))).history[0].text,/함께 산책했어요/);
  F.valid(s);
 });
 test('copying live state for the next tick keeps the meeting without persisting it in the save',()=>{
@@ -90,6 +100,7 @@ test('night, thirst, hunger, fatigue, rain, pickup, layout and clock jumps relea
  changes.forEach((change,index)=>{
   const s=pair();begin(s);change(s);F.step(s,index===5?{held:'pair-1'}:{});
   assert(!Friends.busy(s,'pair-0'),String(index));assert(!Friends.busy(s,'pair-1'),String(index));
+  assert.equal(s.events.some(e=>e.type==='friendship'),false,String(index));
   assert.equal(F.Objects.affinity(s,...s.individuals),3,String(index));F.valid(s);
  });
 });
@@ -137,6 +148,11 @@ test('at maximum affinity only one adult receives a pouch and only that pair res
  const saved=F.migrate(F.clone(s));
  assert.equal(saved.individuals[0].sporeSac,b.id);
  assert.equal(O.affinity(saved,...saved.individuals),0);
+ const bond=O.closestFriend(saved,saved.individuals[0]);
+ assert.equal(bond.friend.id,b.id);
+ assert.equal(bond.points,0);
+ assert.equal(bond.sharedSpore,true);
+ assert.equal(O.closestFriend(saved,saved.individuals[1]).friend.id,a.id);
 });
 
 test('a full pair can award its pouch once an eligible adult is available',()=>{
