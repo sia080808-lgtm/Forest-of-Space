@@ -22,7 +22,7 @@ const AfterRain=typeof module==='object'?require('./after-rain.js'):globalThis.F
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.ForestSunlight;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.2.60', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.2.61', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -86,7 +86,7 @@ function take(p,amount){const a=Math.min(p.W,amount);p.W-=a;const b=Math.min(p.S
 function put(s,p,amount){const a=Math.min(amount,p.cap-p.S);p.S+=a;const b=Math.min(amount-a,p.pool-p.W);p.W+=b;s.ledger.outflow+=amount-a-b;}
 function approach(p,t,speed=.009){const d=dist(p,t);if(d<=speed){p.x=t.x;p.y=t.y;return true;}p.x+=(t.x-p.x)/d*speed;p.y+=(t.y-p.y)/d*speed;return false;}
 function rotate(items,tick){if(!items.length)return items;const n=tick%items.length;return items.slice(n).concat(items.slice(0,n));}
-function step(s,{visible=true,held=null}={}){
+function step(s,{visible=true,held=null,guestEngaged=false}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
  s.worldTick++;Env.step(s,rng,event);const w=s.weather;if(held&&(w.wind>=60||s.individuals.find(p=>p.id===held)?.B<20))held=null;
  const recordMeeting=(activity,a,b,{x,y})=>event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
@@ -207,7 +207,7 @@ function step(s,{visible=true,held=null}={}){
   if(p.justDrank){delete p.justDrank;s.environment.tutorialDone=true;p.actionSeconds=0;event(s,'drink',p.name+' · 스스로 샘터에서 물을 마셨어요.',{individual:p.id});if(!p.first.drink){p.first.drink=true;p.xp=Math.min(150,p.xp+2);}discovery(s,'first-drink','샘터에서 처음 물을 마셨어요.',visible);}
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';
  }
- Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held,recordMeeting);neighborStep(s,visible);Rec.worldStep(s,event);Rec.tick(s,{Space,Social,rng,event,personality});firstDayGuides(s,visible);World.lakeStep(s,event);Sh.discoverSouth(s,event);
+ Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held,recordMeeting);neighborStep(s,visible);Rec.worldStep(s,event,guestEngaged);Rec.tick(s,{Space,Social,rng,event,personality});firstDayGuides(s,visible);World.lakeStep(s,event);Sh.discoverSouth(s,event);
  snapTiny(s);return s;
 }
 function neighborStep(s,visible){

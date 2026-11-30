@@ -4,6 +4,7 @@ const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorl
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{trees:'ForestTrees',recruitment:'ForestRecruitment',friendship:'ForestFriendship',spatial:'ForestSpace',shelter:'ForestShelter','weather-care':'ForestWeatherCare',environment:'ForestEnvironment',social:'ForestSocial',litter:'ForestLitter',creatures:'ForestCreatures',traits:'ForestTraits',world:'ForestWorld',vitals:'ForestVitals',skills:'ForestSkills','lily-boat':'ForestLilyBoat'}[n]];
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v)),eps=1e-8;
 const HEAT_WALK=Object.freeze({hot:72,delay:15,drop:5,reach:.45,walk:22,rest:24,retry:25});
+const WELCOME_SHADE=Object.freeze({minDistance:.16,retry:45,attempts:3});
 const LITTER_PATH_RETRY=45,LITTER_PROGRESS_SECONDS=8,LITTER_PROGRESS_DISTANCE=.02,MEALY_FEED_BREAK=180;
 const capacities={moss:[5,7,9],spring:[60,90,120],litter:[100,150,200]},BASE_DAILY=[45,68,90],OLD_DAILY=[20,30,40];
 // 0.8.0 (SRS v2.31): leaves per day follow the season (spring x0.6, summer x0.8, autumn x2, winter x0.3, rounded up). A day's
@@ -605,6 +606,23 @@ function startGroom(s,p){
  p.actionSeconds=p.species==='ridley'?dep('skills').SK.brush.time:8;
  p.nextObjectChoice=s.worldTick+p.actionSeconds;
 }
+function canReturnToWelcomeShade(s,p,n){
+ return p.species==='neolbi'&&s.weather.wind<60&&strollWeather(s)&&!sleepTime(s,p)&&!coldCall(s,p)&&
+  !Object.values(n).some(Boolean)&&p.B<=dep('vitals').band(p).hi&&
+  !p.shelterRequest&&!p.shelter?.facilityId&&!p.skill&&!p.skillHold&&!p.carriedLeaf&&
+  !p.sleepHere&&!p.braceHere&&!(p.guideTo?.until>s.worldTick)&&!(p.settleUntil>=s.worldTick);
+}
+function welcomeShadeOption(s,p,n){
+ const id=p.welcomeShade;
+ if(!id||kindOf(id)!=='shade'||!patch(s,id)||!canReturnToWelcomeShade(s,p,n))return null;
+ if(dep('spatial').distance(p,region(s,id))<WELCOME_SHADE.minDistance)return null;
+ // A crowded or blocked spot costs at most three route searches per layout.
+ const retry=p.welcomeShadeRetry?.layout===s.layoutRevision?p.welcomeShadeRetry:null;
+ if(retry&&(retry.attempts>=WELCOME_SHADE.attempts||retry.after>s.worldTick))return null;
+ p.welcomeShadeRetry={layout:s.layoutRevision,after:s.worldTick+WELCOME_SHADE.retry,attempts:(retry?.attempts??0)+1};
+ const q=option(s,p,id,'rest','welcomeShade',true,true);
+ return q.fail?null:q;
+}
 function choose(s,p,rng){
  if(!p.active||p.mounted)return;
  if(p.warmVisit){if(Warm.keep(s,p))return;Warm.leave(s,p);}
@@ -628,7 +646,13 @@ function choose(s,p,rng){
  // 0.8.3: a friend waiting outside a full shelter (seats taken while it walked there) gives it up after 8 s and rests
  // elsewhere instead of waiting all night (sleep, rain, a free visit); a tired friend or one sheltering from a storm keeps waiting.
  {const c=p.objectTask;if(c&&c.object==='shelter'&&['sleep','shelterRain','free','warm','safety'].includes(c.reason)&&(p.shelter?.phase==='waitingOutside'&&['crowd','capacity'].includes(p.shelter.waitReason)||blockedDoor(p))){c.fullWait=(c.fullWait||0)+1;if(c.fullWait>=8){const door=blockedDoor(p);release(s,p,'full');p.restCooldown=s.worldTick+(door?300:120);p.nextObjectChoice=0;}}}
- const current=p.objectTask,danger=(Sh.inside(s,p)?s.weather.wind:W.wind(s,p))>=60||p.burden>=40||p.wetRecovery||((p.leafRecovery||p.damage>=10)&&p.B>=40&&p.nutrition>=40);
+ const danger=(Sh.inside(s,p)?s.weather.wind:W.wind(s,p))>=60||p.burden>=40||p.wetRecovery||((p.leafRecovery||p.damage>=10)&&p.B>=40&&p.nutrition>=40);
+ let current=p.objectTask;
+ if(current?.reason==='welcomeShade'&&!current.complete){
+  if(!danger&&canReturnToWelcomeShade(s,p,n)&&effectsValid(s,p,current)&&
+     (current.arrived||s.worldTick<=current.deadline))return;
+  release(s,p,'interrupt');current=null;
+ }
  if(p.stroll?.perch&&(danger||!perchWeather(s,p)||Object.values(n).some(Boolean)||p.B>dep('vitals').band(p).hi))dep('trees').leavePerch(s,p);
  if(p.stroll?.shelf&&(!shelfWeather(s)||danger||coldCall(s,p)||Object.values(n).some(Boolean)))leaveShelf(s,p);
  const grade=urgency(s,p),valid=current&&effectsValid(s,p,current)&&!goalsDone(s,p,current);
@@ -660,7 +684,7 @@ function choose(s,p,rng){
  if(valid&&!emergencyChange&&current.reason==='safety'&&danger){p.nextObjectChoice=s.worldTick+5;return;}
  if(!current&&!danger&&!Object.values(n).some(Boolean)&&p.action==='groom'&&p.actionSeconds>0)return;
  if(!current&&s.worldTick<(p.nextObjectChoice||0)&&!danger&&grade>1)return;
- const definitions=[];
+ const definitions=[],options=[];
  const add=(id,k,r,free=false,exact=false)=>{
   const all=exact||!COPY_KINDS.includes(id)?[]:patchesOf(s,id).map(objectId);
   if(all.length>1)all.sort((a,b)=>dep('spatial').distance(p,patch(s,a))-dep('spatial').distance(p,patch(s,b)));
@@ -710,32 +734,36 @@ function choose(s,p,rng){
  else {
   // Free visits preserve species expression without competing with actual needs.
   if(p.stroll&&!current){p.nextObjectChoice=s.worldTick+5;return;}
-  const seat=(!current||current.free&&!valid)&&perchTarget(s,p);
-  if(seat){
-   if(current)release(s,p,'complete');
-   delete p.objectWait;p.action='wander';p.target=null;
-   p.stroll={...seat,since:s.worldTick,deadline:s.worldTick+150,linger:32};
-   p.perchAfter=s.worldTick+dep('trees').PERCH_RETURN;p.nextObjectChoice=s.worldTick+5;return;
-  }
-  const roll=rng(s,'behavior'),groomUp=P.leaf?.55:.25;const doneFree=!current||current.free&&!valid;if(roll<groomUp&&doneFree){if(current)release(s,p,'complete');startGroom(s,p);return;}
-  const winterOuting=s.weather.kind==='sun'&&iceWeather(s);
-  const walkChance=winterOuting ? .65 : STROLL.chance;
-  if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
-   const q=strollTarget(s,p,rng);
-   if(q){
+  const welcomeChoice=!valid&&!p.stroll&&welcomeShadeOption(s,p,n);
+  if(welcomeChoice)options.push(welcomeChoice);
+  else {
+   const seat=(!current||current.free&&!valid)&&perchTarget(s,p);
+   if(seat){
     if(current)release(s,p,'complete');
-    delete p.objectWait;
-    p.stroll={...q,since:s.worldTick,deadline:s.worldTick+STROLL.deadline*(q.far?2.5:1),
-     linger:q.shelf?SHELF_LINGER:STROLL.linger+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
-    const boat=dep('lily-boat');
-    if(!q.south&&!q.shelf){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
-    p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
+    delete p.objectWait;p.action='wander';p.target=null;
+    p.stroll={...seat,since:s.worldTick,deadline:s.worldTick+150,linger:32};
+    p.perchAfter=s.worldTick+dep('trees').PERCH_RETURN;p.nextObjectChoice=s.worldTick+5;return;
    }
+   const roll=rng(s,'behavior'),groomUp=P.leaf?.55:.25;const doneFree=!current||current.free&&!valid;if(roll<groomUp&&doneFree){if(current)release(s,p,'complete');startGroom(s,p);return;}
+   const winterOuting=s.weather.kind==='sun'&&iceWeather(s);
+   const walkChance=winterOuting ? .65 : STROLL.chance;
+   if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
+    const q=strollTarget(s,p,rng);
+    if(q){
+     if(current)release(s,p,'complete');
+     delete p.objectWait;
+     p.stroll={...q,since:s.worldTick,deadline:s.worldTick+STROLL.deadline*(q.far?2.5:1),
+      linger:q.shelf?SHELF_LINGER:STROLL.linger+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
+     const boat=dep('lily-boat');
+     if(!q.south&&!q.shelf){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
+     p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
+    }
+   }
+   const play=clean(litterSpots(s,'O',p))[0],free=[['moss','moss'],...(play?[[play,'litterPlay']]:[]),['spring','splash'],['shade','rest'],['rock','rest'],['crevice','rest'],...(Math.floor(roll*1000)%2?[]:[['shelter','rest']])];if(P.mite){free.unshift(['shade','rest'],['spring','splash']);}const first=P.mite?0:Math.floor(roll*free.length)%free.length;
+   for(let j=0;j<free.length;j++){const [id,k]=free[(j+first)%free.length];add(id,k,'free',true);}
   }
-  const play=clean(litterSpots(s,'O',p))[0],free=[['moss','moss'],...(play?[[play,'litterPlay']]:[]),['spring','splash'],['shade','rest'],['rock','rest'],['crevice','rest'],...(Math.floor(roll*1000)%2?[]:[['shelter','rest']])];if(P.mite){free.unshift(['shade','rest'],['spring','splash']);}const first=P.mite?0:Math.floor(roll*free.length)%free.length;
-  for(let j=0;j<free.length;j++){const [id,k]=free[(j+first)%free.length];add(id,k,'free',true);}
  }
- const options=[];for(const d of definitions){const o=option(s,p,...d);options.push(o);if(d[3]&&!o.fail)break;}p.objectDebug=options.map(o=>({object:o.object,kind:o.kind,...(o.score!=null?{score:o.score}:{}),reason:o.fail||'eligible'}));
+ for(const d of definitions){const o=option(s,p,...d);options.push(o);if(d[3]&&!o.fail)break;}p.objectDebug=options.map(o=>({object:o.object,kind:o.kind,...(o.score!=null?{score:o.score}:{}),reason:o.fail||'eligible'}));
  const stocked=o=>o?.kind==='nutrition'&&mealStock(p,patch(s,o.object));
  const candidates=options.filter(o=>!o.fail);
  if(!definitions[0]?.[3])candidates.sort((a,b)=>Number(stocked(b))-Number(stocked(a))||b.score-a.score||a.object.localeCompare(b.object));
@@ -820,6 +848,10 @@ function grant(requests){
 function receive(s,p,requests){
  const t=p.objectTask;if(!t||!at(s,p))return false;
  const z=patch(s,t.object),type=kindOf(t.object);t.arrived=true;p.objectArrived=true;
+ if(t.reason==='welcomeShade'&&p.welcomeShade===t.object){
+  delete p.welcomeShade;
+  delete p.welcomeShadeRetry;
+ }
  const add=(source,key,amount,apply)=>requests.push({sourceId:(source===s.spring?'spring':source.id)+':'+key,source,key,amount:Math.max(0,amount),apply});
  const recover=(key,rate,max)=>{if(p[key]<max)p[key]=Math.min(max,p[key]+rate/60);};
  if(t.kind==='moss'){recover('energy',rates.moss,REST_ENERGY_LIMIT);p.motion.kind='moss';}
@@ -926,10 +958,11 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   if(p.canopyClosing)return '걸음을 떼기 전에 큰 잎을 접고 있어요';
   if(t.unfit)return '이곳에서 머물 자리를 살펴보고 있어요';
   const place=nameOf(t.object);
-  if(motion?.distance>0)return place+'로 가고 있어요';
+  if(motion?.distance>0)return t.reason==='welcomeShade'?'처음 살핀 잎 그늘로 돌아가고 있어요':place+'로 가고 있어요';
   if(t.stalled||t.replans)return place+'까지 갈 길을 찾고 있어요';
   return place+'로 갈 준비를 하고 있어요';
  }
+ if(t.reason==='welcomeShade')return '처음 살핀 잎 그늘에서 쉬고 있어요';
  if(kindOf(t.object)==='moss')return (patch(s,t.object)?.S||0)<=eps?'이끼는 말랐지만 포근하게 쉬고 있어요':'포근한 이끼에서 놀며 천천히 쉬고 있어요';
  if(t.kind==='splash')return p.motion?.water>0?'샘터에서 물장구를 치며 물도 마시고 있어요':'샘터에서 살짝 물장구를 치고 있어요';
  return ({nutrition:'분해된 낙엽에서 영양을 얻고 있어요',litterPlay:'낙엽을 가지고 놀고 있어요',splash:'샘터에서 물장구를 치며 물도 마시고 있어요',drink:'물가에서 천천히 물을 마시고 있어요',edgeDrink:'마른 가장자리에서 물을 마시고 있어요',rootDrink:'바위틈에 남은 물기를 느끼고 있어요'})[t.kind]||nameOf(t.object)+'에서 쉬고 있어요';
@@ -963,6 +996,11 @@ function validate(s){
  }
  const shelfSlots=new Set();
  for(const p of s.individuals){
+  const shade=p.welcomeShade,retry=p.welcomeShadeRetry;
+  if(shade!==undefined&&(p.species!=='neolbi'||kindOf(shade)!=='shade')||
+    retry!==undefined&&(!shade||!retry||!Number.isSafeInteger(retry.layout)||retry.layout<0||retry.layout>s.layoutRevision||
+     !Number.isSafeInteger(retry.after)||retry.after<0||![1,2,3].includes(retry.attempts)))
+   throw Error('처음 살핀 잎 그늘 기록을 확인해 주세요.');
   const retries=p.litterRouteRetry;
   if(retries!==undefined&&(!Array.isArray(retries)||retries.length>3||
    retries.some(r=>!r||kindOf(r.object)!=='litter'||!f(r.until))))throw Error('낙엽 자리 경로 대기 기록을 확인해 주세요.');
