@@ -501,6 +501,8 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
 
  const mariaPicker=win.document.getElementById('story-friend');
  mariaPicker.value='maria';mariaPicker.dispatchEvent(new win.Event('change'));
+ assert.match(win.document.querySelector(start('habitat')).textContent,/호수와 물가/);
+ assert.doesNotMatch(win.document.querySelector('.adm-story').textContent,/엘레판과 잎 그늘|볕과 잎 그늘/);
  click(start('brief'));
  const briefSave=JSON.stringify(saved),q=selector=>win.document.querySelector(selector);
  const advanceGuestUntil=done=>{
@@ -579,7 +581,57 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
   click('[data-action="story-exit"]');
   assert.equal(getState(),original);
  }
- click(start('shade'));
+ const scenarioCases=[
+  ['ridley','leavesMissing','낙엽과 쉼터 길'],
+  ['bonbon','tooFar','이끼와 바위틈'],
+  ['neolbi','lightShadeRoute','볕과 잎 그늘'],
+  ['bosong','waterMissing','마른 자리와 마실 물'],
+  ['jureong','leavesMissing','낙엽과 마른 자리'],
+  ['superbum','springAmount','물이 찬 샘터'],
+  ['maria','lakeClosed','호수와 물가 길'],
+  ['dico','creviceMissing','바위틈으로 가는 길'],
+  ['madi','quietWind','바람이 잔잔한 쉼터']
+ ];
+ const prep='[data-action="story-prepare"]';
+ for(const [species,cause,title] of scenarioCases){
+  const select=q('#story-friend');
+  select.value=species;select.dispatchEvent(new win.Event('change'));
+  assert.equal(q(start('habitat')).textContent,title);
+  assert.equal(!!q(start('brief')),['maria','jureong'].includes(species));
+  assert.equal(!!q(start('start')),species==='bonbon');
+  click(start('habitat'));
+  const snapshot=JSON.stringify(saved);
+  assert.equal(F.Recruitment.waitingStatus(getState()).cause,cause);
+  assert.ok(!q(prep).hidden&&q(prep).textContent);
+  F.advance(getState(),10);
+  assert.equal(getState().recruitment.waiting.seconds,0);
+  click(prep);
+  if(species==='bonbon'||species==='neolbi'){
+   assert.equal(q('#editor').hidden,false);
+   const patch=species==='bonbon'?'moss':'shade';
+   assert.equal(scene.selectedPatch,patch);
+   scene.preview[patch]=species==='bonbon'?{x:.64,y:.52}:{x:.78,y:.73};
+   click('[data-action="save-layout"]');
+  }
+  if(species==='dico'){
+   assert.equal(scene.restorePreview?.id,'crevice');
+   click('[data-action="restore-object-save"]');
+  }
+  assert.equal(F.Recruitment.waitingStatus(getState()).eligible,true);
+  F.advance(getState(),F.Recruitment.WAIT_SECONDS);
+  win.__qa.update();
+  assert.equal(getState().recruitment.visitor?.species,species);
+  assert.equal(JSON.stringify(saved),snapshot);
+  click('[data-action="story-exit"]');
+  assert.equal(getState(),original);
+  assert.equal(scene.camera,originalCamera);
+ }
+ console.log('PASS: all nine story pickers show their own habitat and reach a real waiting arrival after preparation');
+
+ const elephanPicker=q('#story-friend');
+ elephanPicker.value='neolbi';elephanPicker.dispatchEvent(new win.Event('change'));
+ click(start('habitat'));
+ click(prep);
  assert.equal(win.document.getElementById('editor').hidden,false);
  assert.equal(F.Recruitment.elephanHabitat(getState(),F.Space,F.Social),null);
  assert.deepEqual(F.clone(getState().recruitment.waiting),{species:'neolbi',seconds:0});
