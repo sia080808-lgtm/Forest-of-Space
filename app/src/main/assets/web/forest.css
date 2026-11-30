@@ -413,6 +413,9 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 .adm-story{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:5px;background:var(--panel)}
 .adm-story h3{margin:0;font-size:16px}
 .adm-story .pill{min-height:44px}
+@media(max-height:640px){
+ .adm[data-tab="story"]{height:min(66%,430px)}
+}
 #story-bar{position:absolute;top:var(--header-height);left:0;right:0;z-index:4;display:flex;align-items:center;gap:6px;height:43px;padding:4px 10px;background:var(--wash);border-block:1px solid var(--line)}
 #story-bar[hidden]{display:none}
 #story-bar div{display:flex;flex-direction:column;min-width:0;margin-right:auto;line-height:1.15;color:var(--ink)}

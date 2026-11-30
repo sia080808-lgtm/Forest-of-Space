@@ -436,7 +436,9 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
   page.querySelector('.section-title').insertAdjacentHTML('beforebegin','<aside id="waiting-guest" class="waiting-guest" hidden><p></p><button class="primary" data-action="visit">만나러 가기</button></aside>');
   page.querySelector('.section-title').insertAdjacentHTML('beforebegin','<section id="waiting-friend" class="waiting-friend" hidden aria-labelledby="waiting-friend-title">'
    +'<h3 id="waiting-friend-title">기다리는 친구</h3><strong id="waiting-friend-name"></strong><p id="waiting-friend-status" tabindex="-1" aria-live="polite"></p>'
-   +'<div class="waiting-friend-actions"><button class="text-button" data-action="waiting-focus" hidden>정원에서 보기</button>'
+   +'<div class="waiting-friend-actions">'
+   +(storySession?.start==='habitat'?'<button class="text-button" data-action="story-prepare" hidden></button>':'')
+   +'<button class="text-button" data-action="waiting-focus" hidden>정원에서 보기</button>'
    +'<button class="text-button" data-action="waiting-cancel">기다리기 취소</button></div></section>');
   page.querySelector('.section-title').insertAdjacentHTML('beforebegin','<section id="visit-history" hidden aria-labelledby="visit-history-title"><h3 id="visit-history-title">다녀간 친구</h3><ul class="visit-history-list"></ul></section>');
   updateWaitingGuest();updateWaitingFriends();updateVisitHistory();
@@ -583,16 +585,48 @@ function renderMotionPreview(panel){
   +button('admin-motion-replay','다시 보기')+(v.nextLabel()?button('admin-motion-next',v.nextLabel()):'')+'</div></div>';
  scene.camera.setBottomOcclusion(Math.max(0,$('garden').getBoundingClientRect().bottom-panel.getBoundingClientRect().top));
 }
-function storyGarden(start,species){
- const garden=F.firstGarden();
- if(start==='shade'){
-  garden.started=true;
-  F.layout(garden,{shade:{x:.1,y:.91}});
-  garden.recruitment.serial=1;
-  F.Recruitment.startWaiting(garden,'neolbi');
-  return F.valid(garden);
+const storyHabitats={
+ ridley:{title:'낙엽과 쉼터 길',label:'숲 바닥에 낙엽 놓기',setup:clearStoryLeaves,command:['floorLeaves']},
+ bonbon:{title:'이끼와 바위틈',label:'이끼 자리 옮기기',setup:s=>F.layout(s,{moss:{x:.65,y:.58}}),patch:'moss'},
+ neolbi:{title:'볕과 잎 그늘',label:'잎 그늘 옮기기',setup:s=>F.layout(s,{shade:{x:.1,y:.91}}),patch:'shade'},
+ bosong:{title:'마른 자리와 마실 물',label:'샘터에 물 채우기',setup:s=>window.ForestAdmin.run(F,s,'spring',false),command:['spring',true]},
+ jureong:{title:'낙엽과 마른 자리',label:'옮길 낙엽 놓기',setup:clearStoryLeaves,command:['floorLeaves']},
+ superbum:{title:'물이 찬 샘터',label:'샘터에 물 채우기',setup:s=>window.ForestAdmin.run(F,s,'spring',false),command:['spring',true]},
+ maria:{title:'호수와 물가 길',label:'동쪽 호수 열기',command:['openLake']},
+ dico:{title:'바위틈으로 가는 길',label:'바위틈 꺼내기',setup:s=>F.storeObject(s,'crevice'),stored:'crevice'},
+ madi:{title:'바람이 잔잔한 쉼터',label:'바람 잦아들게 하기',setup:s=>{
+  s.weather.wind=45;
+  s.environment.windTarget=s.environment.windFrom=45;
+ },command:['weather','sun']}
+};
+function clearStoryLeaves(s){
+ F.Litter.leaves(s).length=0;
+ s.objects.arrivedToday=s.objects.dayQuota;
+}
+function prepareStoryHabitat(){
+ if(storySession?.start!=='habitat')return;
+ const species=storySession.species,waiting=F.Recruitment.waitingStatus(state);
+ if(waiting?.species!==species||waiting.eligible)return;
+ const habitat=storyHabitats[species];
+ if(habitat.command){
+  commit(s=>window.ForestAdmin.run(F,s,...habitat.command),()=>$('waiting-friend-status')?.focus({preventScroll:true}));
+  return;
  }
- if(start==='waiting'){
+ if(habitat.stored){
+  startEditor();
+  startRestore(habitat.stored);
+  return;
+ }
+ const point=F.Objects.patch(state,habitat.patch);
+ if(point){
+  focusWorld(point);
+  startEditor();scene.selectedPatch=habitat.patch;renderEditor();revealEditorCard(habitat.patch);
+ }
+}
+function storyGarden(start,species){
+ const habitat=start==='habitat'?storyHabitats[species]:null;
+ const garden=habitat?F.create():F.firstGarden();
+ if(start==='waiting'||habitat){
   garden.started=true;
   garden.recruitment.serial=1;
   if(species==='ridley'){
@@ -602,7 +636,10 @@ function storyGarden(start,species){
    garden.individuals.shift();
    garden.events.length=0;
   }
-  if(species==='maria')F.World.openLake(garden);
+  if(habitat){
+   window.ForestAdmin.run(F,garden,'weather','sun');
+   habitat.setup?.(garden);
+  }else if(species==='maria')F.World.openLake(garden);
   F.Recruitment.startWaiting(garden,species);
   return F.valid(garden);
  }
@@ -641,10 +678,9 @@ function changeStoryGarden(garden,showWelcome){
 }
 function startStory(start,species=storySpecies){
  if(!adminOn||!storySession&&!adminOpen||rec)return;
- if(!['start','arrival','explore','shade','waiting','brief'].includes(start)||!F.Recruitment.ids.includes(species)||F.Recruitment.retired.includes(species))return;
+ if(!['start','arrival','explore','habitat','waiting','brief'].includes(start)||!F.Recruitment.ids.includes(species)||F.Recruitment.retired.includes(species))return;
  if(start==='brief'&&species!=='maria'&&species!=='jureong')return;
  if(start==='start')species='bonbon';
- if(start==='shade')species='neolbi';
  let garden;
  try{garden=storyGarden(start,species);}catch(e){notice(e.message);return;}
  if(!storySession){
@@ -656,17 +692,14 @@ function startStory(start,species=storySpecies){
  $('shell').classList.add('story-active');
  $('story-bar').hidden=false;
  const name=F.SPECIES.find(([id])=>id===species)[1];
- $('story-start-label').textContent=start==='start'?'처음부터':start==='shade'?'엘레판과 잎 그늘':name+(start==='waiting'?' 기다리기':start==='arrival'?' 도착부터':start==='brief'?' 첫 방문':' 자리 살피기');
+ const storyLabel=start==='habitat'?name+' · '+storyHabitats[species].title:
+  name+(start==='waiting'?' 기다리기':start==='arrival'?' 도착부터':start==='brief'?' 첫 방문':' 자리 살피기');
+ $('story-start-label').textContent=start==='start'?'처음부터':storyLabel;
  $('story-start-label').title=$('story-start-label').textContent;
  closeCard();scene.camera=new ForestCamera();
  changeStoryGarden(garden,start==='start');
  if(start==='explore'||start==='brief')focusGuest(garden.recruitment.visitor.id);
- if(start==='waiting')switchTab('friends');
- if(start==='shade'){
-  focusWorld(F.Objects.patch(garden,'shade'));
-  startEditor();scene.selectedPatch='shade';renderEditor();revealEditorCard('shade');
-  notice('잎 그늘을 이끼 곁으로 옮겨 보세요.');
- }
+ if(start==='waiting'||start==='habitat')switchTab('friends');
 }
 function endStory(){
  const previous=storySession;
@@ -710,15 +743,16 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
  else if(adminTab==='story'){
   const species=F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id));
   const name=species.find(([id])=>id===storySpecies)[1];
-  body='<div class="adm-story"><h3>엘리시가 찾아온 첫날</h3>'
-   +row(['<button class="pill go" data-action="story-start" data-id="start">처음부터</button>'])
-   +'<h3>친구의 첫 만남</h3><label for="story-friend">체험할 친구</label><select id="story-friend">'
+  body='<div class="adm-story"><label for="story-friend">체험할 친구</label><select id="story-friend">'
    +species.map(([id,label])=>'<option value="'+id+'"'+(id===storySpecies?' selected':'')+'>'+escape(label)+'</option>').join('')
-   +'</select>'+row(['<button class="pill" data-action="story-start" data-id="arrival">'+escape(name)+' 도착부터</button>',
+   +'</select><h3>방문 조건 체험</h3>'
+   +row(['<button class="pill" data-action="story-start" data-id="habitat">'+escape(storyHabitats[storySpecies].title)+'</button>'])
+   +'<h3>친구의 첫 만남</h3>'+row([
+    storySpecies==='bonbon'?'<button class="pill go" data-action="story-start" data-id="start">엘리시가 찾아온 첫날</button>':'',
+    '<button class="pill" data-action="story-start" data-id="arrival">'+escape(name)+' 도착부터</button>',
     '<button class="pill" data-action="story-start" data-id="explore">자리 살피기부터</button>',
     '<button class="pill" data-action="story-start" data-id="waiting">'+escape(name)+' 기다리기</button>',
-    (storySpecies==='maria'||storySpecies==='jureong')?'<button class="pill" data-action="story-start" data-id="brief">잠깐 들르는 만남</button>':''])
-   +'<h3>엘레판과 잎 그늘</h3>'+row(['<button class="pill" data-action="story-start" data-id="shade">그늘 자리 마련하기</button>'])+'</div>';
+    (storySpecies==='maria'||storySpecies==='jureong')?'<button class="pill" data-action="story-start" data-id="brief">첫 방문과 재방문</button>':''])+'</div>';
  }
  else if(adminTab==='time')body=lbl('그 시각으로 (앞으로만)')+row(Object.entries(A.TIMES).map(([k,v])=>b(v[1],['time',k])))+lbl('실제로 진행')+row([b('1분',['advance',60]),b('10분',['advance',600]),b('하루',['advance',1200])])+lbl('계절 첫날로')+row(A.SEASONS.map((n,i)=>b(n,['season',i])))+'<p class="adm-note">위의 ⏸ · 1× · 4× · 16×로 시간을 멈추거나 빨리 감아요. 빨리 감기는 관리자 모드를 끄면 1×로 돌아와요.</p>';
  else if(adminTab==='weather')body=lbl('날씨')+row(Object.entries(A.WEATHER).map(([k,v])=>b(v[3],['weather',k])))+'<div class="adm-tog"><div>날씨 고정<small>켜 두면 지금 날씨가 바뀌지 않아요(이 화면을 닫아도 관리자 모드 동안 유지)</small></div><button class="switch" role="switch" aria-checked="'+adminLock+'" data-action="admin-lock" aria-label="날씨 고정"></button></div>'+lbl('기후')+row([b('계절마다 바뀜',['climateAuto'],state.environment.climateMode==='fixed'?'':'go'),...Object.entries(F.Environment.CLIMATES).map(([id,c])=>b(c.name,['climate',id],state.environment.climateMode==='fixed'&&state.environment.climate===id?'go':''))]);
@@ -809,6 +843,11 @@ function updateWaitingFriends(){
   updateText($('waiting-friend-name'),name);
   updateText($('waiting-friend-status'),text);
   box.querySelector('[data-action="waiting-focus"]').hidden=!clue?.point;
+  const prepare=box.querySelector('[data-action="story-prepare"]');
+  if(prepare){
+   prepare.hidden=status.eligible||wait.species!==storySession.species;
+   updateText(prepare,storyHabitats[storySession.species].label);
+  }
  }
  const owned=new Set(state.individuals.map(p=>p.species));
  const rows=F.SPECIES.filter(([id])=>!owned.has(id)&&!F.Recruitment.retired.includes(id)&&!r.records[id]&&id!==visitor);
@@ -1572,6 +1611,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   return;
  }
  if(a==='story-start'){startStory(b.dataset.id);return;}
+ if(a==='story-prepare'){prepareStoryHabitat();return;}
  if(a==='story-restart'&&storySession){startStory(storySession.start,storySession.species);return;}
  if(a==='story-exit'&&storySession){endStory();return;}
  if(storySession&&['admin-toggle','import','restore-last','home'].includes(a))return;
