@@ -307,3 +307,27 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 .neighbor-sighting:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:8px}
 .neighbor-sighting p{margin:0;color:var(--green);font-size:12px}
 .neighbor-sighting button{min-height:44px;margin:0;padding:6px 10px;font-size:12px;white-space:nowrap}
+
+/* 햇볕 */
+#shell>header .head-actions{justify-self:end;gap:7px}
+.sunlight-balance,.sunlight-price,.sunlight-gain{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.sunlight-balance{padding:3px 8px 3px 5px;border:1px solid #e3cca1;border-radius:999px;background:#fbf2dc;color:#524124;font-size:12px;font-variant-numeric:tabular-nums}
+.sunlight-balance b{font-weight:650}
+#sunlight-icon{display:flex}
+.sunlight-coin{flex:none;width:16px;height:16px}
+.sunlight-coin>circle:first-child{fill:#b97726;stroke:none}
+.sunlight-coin .coin-rim{fill:none;stroke:#ffdf9d;stroke-width:.6}
+.sunlight-coin path{fill:none;stroke:#fff5da;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.sunlight-price .sunlight-coin{width:13px;height:13px}
+.sunlight-price{vertical-align:middle}
+.sunlight-price .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#sunlight-gain{position:absolute;z-index:2;pointer-events:none;transform:translate(-50%,-100%);font-size:14px;font-weight:700;color:#794713;text-shadow:0 0 4px #fff8e6,0 0 2px #fff8e6}
+#sunlight-gain[hidden]{display:none}
+.night .sunlight-balance{border-color:#766340;background:#433a2a;color:#f8e4b3}
+@media(max-width:350px){
+ #shell>header .head-actions{gap:4px}
+ .title-row{gap:5px}
+ .place-name{font-size:19px;white-space:nowrap}
+ .season-chip{font-size:11px;padding-inline:6px;white-space:nowrap}
+ .sunlight-balance{font-size:11px;padding-right:5px}
+}

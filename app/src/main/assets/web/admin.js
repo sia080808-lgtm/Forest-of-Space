@@ -115,7 +115,7 @@ function fireflies(F,s){if(!F.World.lakeOpen(s))throw Error('호수 물가가 �
 const ACTIONS=Object.freeze({skillShow,time,advance,season,weather,climate,climateAuto,level,resetLevels,stats,set,skillReady,summon,welcome,dismiss,openLake,fillLake,fireflies,unlockShelter,unlockObjects,spring,compost,leaves,floorLeaves,rockSun,creature,clearCreatures});
 function run(F,s,name,...args){const fn=ACTIONS[name];if(!fn)throw Error('알 수 없는 관리자 기능이에요.');const msg=fn(F,s,...args);F.event(s,'admin','관리자 · '+msg);return msg;}
 const MOTIONS=Object.freeze({
- leafCondition:'잎 상태 보기',mend:'잎 수선',
+ sunlight:'햇볕 획득',leafCondition:'잎 상태 보기',mend:'잎 수선',
  madiWarmth:'마디 온기',madiWind:'마디 산들바람',madiShelfBack:'마디 돌선반 뒷모습',
  appearance:'모습 보기',walk:'함께 산책',dance:'빙글빙글 춤추기',chat:'느티나무 아래 수다',fish:'수양버들 아래 송사리 보기',
  spore:'포자낭 맺히기',perch:'나무 착생과 수태 이불',willowPerch:'수양버들 착생',generation:'포자 채집·심기와 2세',swim:'마리아와 함께 수영'
@@ -209,6 +209,22 @@ function motionPreview(F,kind,species,reducedMotion=false){
  Object.assign(p,spot,{id:'preview-a',species,name,xp:150,visualStage:3,B:60,nutrition:65,energy:75,
   motion:null,action:'wander',target:null,actionSeconds:0,objectTask:null,stroll:null,
   nextObjectChoice:perch?0:s.worldTick+60,shelter:{phase:'outside',since:0}});
+ if(kind==='sunlight'){
+  p.motion={kind:'photo',distance:0};
+  s.sunlight={balance:127,units:F.Sunlight.unitsPerCoin-16};
+  let awarded=false;
+  return {state:s,kind,species,point:spot,time:0,
+   update(dt){
+    this.time+=dt;
+    if(this.time<.8||awarded)return;
+    awarded=true;
+    s.worldTick++;
+    F.Sunlight.earn(s,[{id:p.id,grade:'good'}]);
+   },
+   status(){return awarded?'햇볕 +1 · 보유 햇볕 128':'햇볕을 쬐고 있어요';},
+   nextLabel(){return '';},next(){}
+  };
+ }
  if(kind==='leafCondition'){
   const states=[['정상',60,60,0],['수분 부족',12,60,0],['영양 부족',60,12,0],['잎손상',60,60,8]];
   let i=0;

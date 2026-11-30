@@ -75,9 +75,13 @@ console.log('PASS: launch and backup import resume garden movement while preserv
   assert.ok(F.World.inside(s,scene.preview[type+'-1'],F.World.REGIONS.forest));
  }
  assert.equal(ed.querySelector('[data-action="tree-add"][data-id="willow"]').disabled,true);
- assert.equal(ed.querySelector('[data-action="save-layout"]').disabled,false);
+ assert.equal(ed.querySelector('[data-action="save-layout"]').disabled,true);
+ assert.match(ed.textContent,/햇볕 40이 더 필요해요/);
+ assert.equal(s.sunlight.balance,0);
  click('[data-action="cancel-layout"]');
  assert.equal(F.Trees.active(s).length,0);
+ s.sunlight.balance=300;
+ win.__qa.update();
 }
 {
  const s=getState(),oldTick=s.worldTick;
@@ -266,6 +270,26 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  const panel=win.document.getElementById('admin-panel'),before=JSON.stringify(getState()),stored=JSON.stringify(saved);
  assert.equal(panel.querySelectorAll('[data-action="admin-motion-species"]').length,F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id)).length);
  assert.equal(panel.querySelector('[data-action="admin-motion-species"][data-id="duri"]'),null);
+ const oldBalance=F.Sunlight.balance(getState());
+ const storedWallet=JSON.stringify(saved.sunlight);
+ click('[data-action="admin-motion-play"][data-id="sunlight"]');
+ const sunlightPreview=scene.inspector;
+ assert.equal(sunlightPreview.state.sunlight.balance,127);
+ sunlightPreview.update(.8);
+ scene.camera.setBottomOcclusion(0);
+ scene.camera.cx=sunlightPreview.point.x;
+ scene.camera.cy=sunlightPreview.point.y;
+ scene.camera.clamp();
+ scene.display[sunlightPreview.state.individuals[0].id]=sunlightPreview.point;
+ scene.presentSunlight(1);
+ assert.equal(sunlightPreview.state.sunlight.balance,128);
+ assert.equal(win.document.getElementById('sunlight-gain').textContent,'+1');
+ click('[data-action="admin-motion-replay"]');
+ assert.equal(scene.inspector.state.sunlight.balance,127);
+ click('[data-action="admin-motion-close"]');
+ assert.equal(F.Sunlight.balance(getState()),oldBalance);
+ assert.equal(JSON.stringify(saved.sunlight),storedWallet);
+ assert.equal(win.document.getElementById('sunlight-amount').textContent,String(oldBalance));
  click('[data-action="admin-motion-species"][data-id="dico"]');
  click('[data-action="admin-motion-play"][data-id="leafCondition"]');
  for(const label of ['수분 부족','영양 부족','잎손상','정상']){
@@ -362,8 +386,11 @@ click('[data-action="cancel-layout"]');assert.equal(scene.facilityPreview,null);
 assert.equal(getState().shelters.facilities[0].level,1);
 click('[data-action="edit-shelter"][data-id="shelter-0"]');
 openEditorMenu();click('[data-action="facility-expand"]');failed=true;
+const balanceBeforeExpansion=F.Sunlight.balance(getState());
 click('[data-action="facility-save"]');assert.equal(getState().shelters.facilities[0].level,1);
+assert.equal(F.Sunlight.balance(getState()),balanceBeforeExpansion);
 failed=false;click('[data-action="facility-save"]');assert.equal(saved.shelters.facilities[0].level,2);
+assert.equal(saved.sunlight.balance,balanceBeforeExpansion-F.Sunlight.prices.expansion);
 assert.equal(scene.facilityPreview,null);
 click('[data-action="facility-add"]');
 assert.ok(scene.facilityPreview);assert.notEqual(scene.facilityPreview.id,'shelter-0');
@@ -388,7 +415,9 @@ assert.equal(mossCount(),1);
 click('[data-tab="decorate"]');
 openEditorMenu();click(addObject);openEditorMenu();click(addObject);
 assert.equal(win.document.querySelector('[data-action="save-layout"]').disabled,false);
+const balanceBeforeCopies=F.Sunlight.balance(getState());
 click('[data-action="save-layout"]');assert.equal(mossCount(),3);
+assert.equal(saved.sunlight.balance,balanceBeforeCopies-2*F.Sunlight.prices.moss);
 click('[data-tab="decorate"]');
 click('[data-patch="moss-3"]');click('[data-action="store-object"]');
 assert.equal(mossCount(),2);
