@@ -245,7 +245,25 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 .visit-history-row div{min-width:0}
 .visit-history-row p{margin:2px 0 0;font-size:13px;color:var(--muted)}
 .visit-history-row .text-button{min-height:44px;margin:0;padding:6px 0 6px 6px;white-space:nowrap}
-#select-card .guest-status{margin:10px 0}
+#select-card[data-guest-key]{max-height:calc(50% - 12px);padding-block:11px;overscroll-behavior:contain;touch-action:pan-y}
+#select-card[data-guest-key] .select-head{gap:8px}
+#select-card[data-guest-key] .portrait{width:38px;height:42px}
+#select-card[data-guest-key] .select-head h2{margin:0 0 2px}
+#select-card[data-guest-key] .select-head p{font-size:12px}
+#select-card[data-guest-key] .close{width:44px;height:44px;min-width:44px;min-height:44px}
+#select-card .guest-status{margin:5px 0;font-size:13px}
+.guest-activity{margin-top:7px;padding-top:7px;border-top:1px solid var(--line)}
+.guest-activity h3{margin:0;font-size:14px;line-height:1.35;font-weight:650}
+.guest-activity p{margin:3px 0 0;color:var(--muted);font-size:13px;line-height:1.45}
+.guest-activity-options{display:flex;flex-wrap:wrap;gap:0 12px}
+.guest-activity-options:empty{display:none}
+.guest-activity-options button{min-height:44px;margin:0;padding:5px 4px;font-size:13px}
+.guest-activity-options button[aria-pressed="true"]{font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.guest-actions .text-button[data-action="visit-focus"]{color:var(--green)}
+@media(max-height:640px){
+ #select-card[data-guest-key]{max-height:calc(50% - 6px);padding-block:8px}
+ .guest-activity{margin-top:4px;padding-top:4px}
+}
 #world:has(#select-card[data-guest-key]:not([hidden])) #hint{display:none}
 .adm-story label{font-size:13px;margin-right:8px}.adm-story select{min-height:34px;border:1px solid var(--line);padding:3px 7px;border-radius:8px;background:var(--panel);color:var(--ink)}
 #story-bar small{overflow:hidden;text-overflow:ellipsis}
@@ -394,6 +412,7 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 /* 첫날 스토리 체험 */
 .adm-story{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:5px;background:var(--panel)}
 .adm-story h3{margin:0;font-size:16px}
+.adm-story .pill{min-height:44px}
 #story-bar{position:absolute;top:var(--header-height);left:0;right:0;z-index:4;display:flex;align-items:center;gap:6px;height:43px;padding:4px 10px;background:var(--wash);border-block:1px solid var(--line)}
 #story-bar[hidden]{display:none}
 #story-bar div{display:flex;flex-direction:column;min-width:0;margin-right:auto;line-height:1.15;color:var(--ink)}
