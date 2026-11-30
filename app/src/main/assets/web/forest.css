@@ -331,3 +331,32 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
  .season-chip{font-size:11px;padding-inline:6px;white-space:nowrap}
  .sunlight-balance{font-size:11px;padding-right:5px}
 }
+
+/* 햇볕으로 새로 놓기 */
+.sunlight-balance{min-height:29px}
+.sunlight-balance:focus-visible,.editor button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.sunlight-forward{font-size:15px;line-height:.8}
+.editor .ed-modes{display:flex;gap:3px;background:var(--wash);border-radius:10px;padding:3px;margin-bottom:5px}
+.editor .ed-modes button{flex:1;border-radius:7px;min-height:36px;color:var(--muted);font-size:13px}
+.editor .ed-modes button[aria-pressed=true]{background:var(--panel);color:var(--green);font-weight:700;box-shadow:0 1px 3px #323b2026}
+.editor .ed-catalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:min(215px,35dvh);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;padding:1px 1px 4px}
+.editor .ed-product{justify-content:start;min-height:94px;gap:3px;padding:9px 3px 6px}
+.editor .ed-product .ed-thumb{width:42px;height:42px}
+.editor .ed-product:not(:disabled):active{border-color:var(--green);background:var(--wash)}
+.editor .ed-product:disabled{opacity:1;cursor:default}
+.editor .ed-product:disabled .ed-thumb{opacity:.5}
+.editor .ed-count{position:absolute;top:5px;right:5px;color:var(--muted);font-size:9px}
+.editor .ed-product .sunlight-price{color:var(--ink);font-size:11px;font-weight:700}
+.editor .ed-product-reason{color:var(--muted);font-size:10px;line-height:1.25;word-break:keep-all}
+.editor .ed-balance{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 9px;margin:6px 0;background:var(--wash);border-radius:8px;color:var(--muted);font-size:12px}
+.editor .ed-balance strong{color:var(--ink)}
+#world.editing-layout #editor[data-mode=shop]:not([hidden]){display:flex;flex-direction:column;max-height:min(362px,69%);overflow:hidden}
+#editor[data-mode=shop]:not(.folded) .ed-body{display:flex;flex-direction:column;min-height:0}
+.editor .ed-modes,.editor .ed-tabs,.editor .ed-head{flex:none}
+.editor .ed-catalog{min-height:0;align-content:start}
+#world.editing-layout #admin-tool{display:none}
+@media(max-height:640px){
+ #world.editing-layout #editor[data-mode=shop]:not([hidden]){max-height:min(354px,79%)}
+ .editor .ed-product{min-height:84px;padding-top:6px}
+ .editor .ed-product .ed-thumb{width:34px;height:34px}
+}

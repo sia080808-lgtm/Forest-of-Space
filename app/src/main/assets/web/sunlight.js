@@ -33,7 +33,7 @@
  }
 
  function status(s,cost){
-  return cost>balance(s)?'햇볕 '+(cost-balance(s)).toLocaleString('ko-KR')+'이 더 필요해요.':'';
+  return cost>balance(s)?'햇볕이 '+(cost-balance(s)).toLocaleString('ko-KR')+' 더 필요해요.':'';
  }
 
  function spend(s,cost){

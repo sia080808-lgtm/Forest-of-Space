@@ -35,6 +35,7 @@ assert.ok(win.RidleyApp,'boot');assert.equal(win.document.getElementById('world'
 const click=sel=>{const b=win.document.querySelector(sel);assert.ok(b,sel);b.click();};
 // 1.2.1: the title screen shows on every launch, even for a started forest, and '숲에 들어가기' closes it
 assert.equal(win.document.getElementById('welcome').hidden,false,'title screen on launch');click('#enter');assert.equal(win.document.getElementById('welcome').hidden,true);
+const shopCard=type=>'[data-action="shop-place"][data-id="'+type+'"]';
 function openEditorMenu(){
  const menu=win.document.querySelector('#editor [data-action="editor-more"]');
  assert.ok(menu,'editor options are available');
@@ -66,22 +67,67 @@ checkInterruptedVisit();
 importSave(initialSave);
 console.log('PASS: launch and backup import resume garden movement while preserving an interrupted guest encounter');
 {
- const s=getState(),ed=win.document.getElementById('editor');
- assert.equal(F.World.lakeOpen(s),false);
- click('[data-tab="decorate"]');
- for(const type of ['zelkova','cherry']){
-  click('[data-action="tree-add"][data-id="'+type+'"]');
-  assert.equal(scene.selectedPatch,type+'-1');
-  assert.ok(F.World.inside(s,scene.preview[type+'-1'],F.World.REGIONS.forest));
- }
- assert.equal(ed.querySelector('[data-action="tree-add"][data-id="willow"]').disabled,true);
- assert.equal(ed.querySelector('[data-action="save-layout"]').disabled,true);
- assert.match(ed.textContent,/햇볕 40이 더 필요해요/);
- assert.equal(s.sunlight.balance,0);
- click('[data-action="cancel-layout"]');
- assert.equal(F.Trees.active(s).length,0);
- s.sunlight.balance=300;
+ const ed=win.document.getElementById('editor');
+ assert.equal(F.World.lakeOpen(getState()),false);
+ click('#sunlight-balance');
+ assert.equal(win.document.getElementById('sunlight-balance').getAttribute('aria-expanded'),'true');
+ assert.equal(ed.querySelector('[data-action="editor-mode"][data-id="shop"]').getAttribute('aria-pressed'),'true');
+ assert.equal(ed.querySelector(shopCard('moss')).disabled,true);
+ assert.match(ed.querySelector(shopCard('moss')).textContent,/햇볕이 8 더 필요해요/);
+ assert.equal(ed.querySelector(shopCard('willow')).disabled,true);
+ assert.match(ed.querySelector(shopCard('willow')).textContent,/호수 발견 후/);
+
+ getState().sunlight.balance=20;
  win.__qa.update();
+ assert.equal(ed.querySelector(shopCard('moss')).disabled,false);
+ const stored=JSON.stringify(saved);
+ click(shopCard('moss'));
+ assert.ok(scene.preview['moss-2']);
+ assert.deepEqual(Object.keys(scene.preview),['moss-2']);
+ assert.equal(scene.shopPreview.valid,true);
+ assert.match(ed.querySelector('.ed-balance').textContent,/12/);
+ assert.equal(JSON.stringify(saved),stored);
+ assert.equal(win.RidleyApp.back(),true);
+ assert.ok(ed.querySelector(shopCard('moss')));
+ assert.equal(JSON.stringify(saved),stored);
+
+ click(shopCard('moss'));
+ failed=true;
+ click('[data-action="shop-save"]');
+ assert.equal(getState().sunlight.balance,20);
+ assert.equal(F.Objects.patchesOf(getState(),'moss').length,1);
+ assert.equal(JSON.stringify(saved),stored);
+ failed=false;
+ click('[data-action="shop-save"]');
+ assert.ok(ed.hidden);
+ assert.equal(saved.sunlight.balance,12);
+ assert.equal(F.Objects.patchesOf(saved,'moss').length,2);
+ assert.equal(win.document.getElementById('sunlight-balance').getAttribute('aria-expanded'),'false');
+
+ importSave(initialSave);
+ getState().sunlight.balance=300;
+ win.__qa.update();
+ click('[data-tab="decorate"]');
+ click('[data-action="editor-mode"][data-id="shop"]');
+ for(const type of ['zelkova','cherry']){
+  click(shopCard(type));
+  const point=scene.preview[type+'-1'];
+  assert.ok(point&&F.World.inside(getState(),point,F.World.REGIONS.forest));
+  click('[data-action="cancel-layout"]');
+ }
+ assert.equal(F.Trees.active(getState()).length,0);
+ click('[data-action="cancel-layout"]');
+ click('[data-tab="decorate"]');
+ openEditorMenu();
+ click('[data-action="object-add"]');
+ assert.ok(scene.preview['moss-2']);
+ click('#sunlight-balance');
+ assert.match(win.document.getElementById('dialog-title').textContent,/꾸미기 변경/);
+ click('[data-dialog="0"]');
+ assert.ok(scene.preview['moss-2']);
+ assert.equal(getState().sunlight.balance,300);
+ click('[data-action="cancel-layout"]');
+ console.log('PASS: sunlight shop availability, preview cancellation, failed save and one charge after save');
 }
 {
  const s=getState(),oldTick=s.worldTick;
@@ -377,7 +423,7 @@ getState().individuals.forEach((p,i)=>{p.x=.5+i*.2;p.y=.65;F.Shelter.release(p,g
 now+=1000;click('[data-tab="world"]');win.__qa.scene.onSelect('facility','shelter-0');assert.match(win.document.getElementById('select-card').textContent,/전체 3공간/);
 assert.equal(win.document.querySelector('#select-card [data-action^="facility-"]'),null);
 click('[data-tab="decorate"]');
-assert.ok(win.document.querySelector('#editor [data-action="facility-add"]'));
+assert.ok(win.document.querySelector('#editor [data-action="editor-mode"][data-id="shop"]'));
 assert.deepEqual(Array.from(scene.editorShelters(),f=>f.label),['기본 쉼터']);
 click('[data-action="edit-shelter"][data-id="shelter-0"]');
 openEditorMenu();click('[data-action="facility-expand"]');assert.ok(scene.facilityPreview);
@@ -392,7 +438,8 @@ assert.equal(F.Sunlight.balance(getState()),balanceBeforeExpansion);
 failed=false;click('[data-action="facility-save"]');assert.equal(saved.shelters.facilities[0].level,2);
 assert.equal(saved.sunlight.balance,balanceBeforeExpansion-F.Sunlight.prices.expansion);
 assert.equal(scene.facilityPreview,null);
-click('[data-action="facility-add"]');
+click('[data-action="editor-mode"][data-id="shop"]');
+click(shopCard('shelter'));
 assert.ok(scene.facilityPreview);assert.notEqual(scene.facilityPreview.id,'shelter-0');
 click('[data-action="cancel-layout"]');
 click('[data-action="cancel-layout"]');
@@ -753,13 +800,16 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
 {
  const ed=win.document.getElementById('editor');
  click('[data-tab="decorate"]');
- assert.match(ed.querySelector('[data-action="tree-add"][data-id="zelkova"]').textContent,/0[/]5/);
- click('[data-action="tree-add"][data-id="zelkova"]');
- click('[data-action="tree-add"][data-id="willow"]');
- assert.equal(scene.selectedPatch,'willow-1');
+ click('[data-action="editor-mode"][data-id="shop"]');
+ assert.match(ed.querySelector(shopCard('zelkova')).textContent,/0[/]5/);
+ click(shopCard('zelkova'));
  assert.equal(F.Trees.active(getState()).length,0,'new trees are drafts until saved');
- assert.equal(ed.querySelector('[data-action="save-layout"]').disabled,false);
- click('[data-action="save-layout"]');
+ click('[data-action="shop-save"]');
+ click('#sunlight-balance');
+ click(shopCard('willow'));
+ assert.ok(scene.preview['willow-1']);
+ assert.equal(ed.querySelector('[data-action="shop-save"]').disabled,false);
+ click('[data-action="shop-save"]');
  assert.equal(F.Trees.active(saved).length,2);
  scene.selectAt(F.Trees.active(getState()).find(t=>t.id==='willow-1'));
  assert.match(win.document.getElementById('select-card').textContent,/수양버들 1/);
@@ -767,7 +817,9 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  click('[data-patch="willow-1"]');
  click('[data-action="store-object"][data-id="willow-1"]');
  assert.equal(F.Trees.stored(saved).length,1);
- assert.match(ed.querySelector('[data-action="tree-add"][data-id="willow"]').textContent,/1\/20/);
+ click('[data-action="editor-mode"][data-id="shop"]');
+ assert.match(ed.querySelector(shopCard('willow')).textContent,/1\/20/);
+ click('[data-action="editor-mode"][data-id="owned"]');
  click('[data-action="unstore-object"][data-id="willow-1"]');
  assert.equal(F.Trees.stored(saved).length,1,'tree remains stored during preview');
  click('[data-action="restore-object-save"]');
@@ -776,14 +828,14 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  click('[data-action="cancel-layout"]');
 }
 {
- const addCherry='[data-action="tree-add"][data-id="cherry"]';
- click('[data-tab="decorate"]');
+ const addCherry=shopCard('cherry');
+ click('#sunlight-balance');
  click(addCherry);
- assert.equal(scene.selectedPatch,'cherry-1');
+ assert.equal(scene.shopPreview.id,'cherry-1');
  const before=scene.preview['cherry-1'].y;
- openEditorMenu();click('[data-move="down"]');
+ openEditorMenu();click('[data-action="shop-shift"][data-dir="down"]');
  assert.equal(scene.preview['cherry-1'].y,before+.025);
- click('[data-action="save-layout"]');
+ click('[data-action="shop-save"]');
  assert.equal(F.Trees.active(saved).filter(t=>F.Trees.kind(t.id)==='cherry').length,1);
  const adult=getState().individuals.find(p=>p.active);
  adult.visualStage=3;adult.xp=120;
@@ -797,7 +849,9 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  click('[data-tab="decorate"]');
  click('[data-patch="cherry-1"]');
  click('[data-action="store-object"][data-id="cherry-1"]');
+ click('[data-action="editor-mode"][data-id="shop"]');
  assert.match(win.document.querySelector(addCherry).textContent,/1[/]20/);
+ click('[data-action="editor-mode"][data-id="owned"]');
  click('[data-action="unstore-object"][data-id="cherry-1"]');
  assert.equal(F.Trees.stored(saved).length,1);
  click('[data-action="restore-object-save"]');
