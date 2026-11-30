@@ -54,3 +54,27 @@ test('purchase and price share a single placement transaction and rollback on sa
  assert.equal(bought.sunlight.balance,0);
  assert.equal(F.Trees.active(bought).length,1);
 });
+
+test('a friend photosynthesizing on moss can save up for a second decoration',()=>{
+ const s=F.create(1,3172026);
+ s.started=true;
+ F.advance(s,106);
+ const moss=F.Objects.patch(s,'moss');
+ const draft={'moss-2':{x:moss.x-.55,y:moss.y}};
+ F.layout(s,draft,{purchase:true});
+ assert.equal(Sunlight.balance(s),0);
+
+ let mossEarned=false;
+ for(let i=0;i<360;i++){
+  F.step(s);
+  const motion=s.individuals[0].motion;
+  if(motion?.kind==='moss'&&motion.sunlight)mossEarned=true;
+ }
+ assert.ok(mossEarned);
+ assert.ok(Sunlight.balance(s)>=Sunlight.prices.shade);
+
+ F.advance(s,620-s.worldTick);
+ const atNight=Sunlight.balance(s);
+ F.advance(s,90);
+ assert.equal(Sunlight.balance(s),atNight);
+});

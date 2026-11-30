@@ -11,7 +11,7 @@
  const maxBalance=999999;
  const prices=Object.freeze({
   moss:8, shade:10, rock:12, crevice:12, litter:12, spring:16,
-  'stone-shelf':14, zelkova:16, willow:20, cherry:24, shelter:20, expansion:16
+  'stone-shelf':14, zelkova:16, willow:20, cherry:18, shelter:20, expansion:16
  });
 
  function init(s){
@@ -32,8 +32,11 @@
    throw Error('햇볕 획득 기록을 확인해 주세요.');
  }
 
+ function shortfall(s,cost){return Math.max(0,cost-balance(s));}
+
  function status(s,cost){
-  return cost>balance(s)?'햇볕 '+(cost-balance(s)).toLocaleString('ko-KR')+'이 더 필요해요.':'';
+  const missing=shortfall(s,cost);
+  return missing?'햇볕이 '+missing.toLocaleString('ko-KR')+' 더 필요해요.':'';
  }
 
  function spend(s,cost){
@@ -63,5 +66,5 @@
   }
  }
 
- return Object.freeze({init,balance,validate,spend,status,earn,prices,unitsPerCoin});
+ return Object.freeze({init,balance,validate,spend,status,shortfall,earn,prices,unitsPerCoin});
 });

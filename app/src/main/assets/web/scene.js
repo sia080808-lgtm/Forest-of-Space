@@ -1312,6 +1312,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else{this.terrain(p);if(type(p)==='shade')this.canopy(p);}
    c.restore();
    this.drawEditMarker(c,p,p.valid);
+  }else if(this.shopPreview){
+   this.drawEditMarker(c,this.shopPreview.point,this.shopPreview.valid);
   }else if(this.editing){
    const p=this.editorItems().find(item=>item.id===this.selectedPatch);
    if(p)this.drawEditMarker(c,p);
