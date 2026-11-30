@@ -210,7 +210,38 @@ class ForestScene {
  }
  springVisible(){return Forest.Objects.springs(this.state()).some(z=>{const p=this.camera.screen(z);return p.x>-30&&p.x<this.vw+30&&p.y>-30&&p.y<this.vh+30;});}
 
- frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<33)return;this.dt=Math.min(.1,(t-this.last)/1000||.033);this.last=t;if(this.inspector){this.inspector.update(this.dt);this.phase=this.inspector.time;}else this.phase=t/1000;this.draw(this.dt);}
+ frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<33)return;this.dt=Math.min(.1,(t-this.last)/1000||.033);this.last=t;if(this.inspector){this.inspector.update(this.dt);this.phase=this.inspector.time;}else this.phase=t/1000;this.draw(this.dt);if(this.onSunlightGain)this.presentSunlight(t/1000);}
+ presentSunlight(now){
+  const s=this.state(),gain=s.sunlight?.gain;
+  if(this.sunlightPreview!==this.inspector){
+   this.sunlightPreview=this.inspector;
+   this.sunlightSeen=this.inspector?-1:s.worldTick;
+   this.sunlightPulse=null;
+  }
+  if(gain&&gain.tick>(this.sunlightSeen??-1)&&gain.tick>=(s.worldTick-1)){
+   this.sunlightSeen=gain.tick;
+   if(this.inspector||gain.tick>(this.silentTick??-1)){
+    const pulse=this.sunlightPulse;
+    const amount=pulse&&now-pulse.at<.45?pulse.amount+gain.amount:gain.amount;
+    this.sunlightPulse={...gain,amount,at:now};
+   }
+  }
+  const pulse=this.sunlightPulse;
+  const age=now-(pulse?.at??0);
+  const pet=pulse&&s.individuals.find(p=>p.id===pulse.id&&p.active);
+  const pos=pet&&this.display[pet.id];
+  if(!pos||age>=1.25||this.carry?.id===pet.id||this.editing||this.facilityPreview||this.restorePreview){
+   this.onSunlightGain(null);
+   return;
+  }
+  const reduced=s.settings.reducedMotion;
+  const xy=this.camera.screen(pos);
+  const y=xy.y-this.petSize(pet)*this.camera.scale*.83-6-(reduced?0:age*13);
+  const visible=xy.x>=12&&xy.x<=this.vw-12&&y>=12&&y<this.camera.visibleHeight;
+  this.onSunlightGain(visible?{
+   x:xy.x,y,amount:pulse.amount,opacity:reduced?1:Math.min(1,(1.25-age)*4)
+  }:null);
+ }
  landed(id){this.landing={id,until:this.phase+.8};const p=this.state().individuals.find(p=>p.id===id);this.display[id]={x:p.x,y:p.y};}
  // A friend standing on (or climbing) the sun rock is drawn over it, not hidden by the rock's occlusion pass.
  onRock(pos,id){return Forest.Space.obstacles(this.state()).some(t=>t.type==='rock'&&(!id||t.id===id)&&((pos.x-t.x)/t.rx)**2+((pos.y-t.y)/t.ry)**2<1);}
@@ -1208,7 +1239,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    let photoOnRock=false;{const V=typeof ForestVitals!=='undefined'?ForestVitals:null;if(V&&s.mode==='game'){const g=V.photoGrade(s,p,Forest.light(s,p),Forest.Shelter.inside(s,p));
     // on the rock: 볕 쬐기 only when the rock warms it (a cold day), 슈퍼 광합성 (big motes) whenever it photosynthesises there
     if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s)?'bask':photoOnRock?'photo':'rest';}
-    else if(kind==='idle'&&(g==='good'||g==='near')&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
+    else if(kind==='idle'&&(g==='good'||g==='near'||motion?.sunlight)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
    if(placement.pose)kind=placement.pose;
    if(placement.nookFacing)(this.facing??={})[p.id]=placement.nookFacing;
    const friendship=typeof ForestFriendship!=='undefined'?ForestFriendship.pose(s,p):null;
