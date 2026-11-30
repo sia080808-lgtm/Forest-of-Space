@@ -73,7 +73,7 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  assert.equal(win.document.getElementById('sunlight-balance').getAttribute('aria-expanded'),'true');
  assert.equal(ed.querySelector('[data-action="editor-mode"][data-id="shop"]').getAttribute('aria-pressed'),'true');
  assert.equal(ed.querySelector(shopCard('moss')).disabled,true);
- assert.match(ed.querySelector(shopCard('moss')).textContent,/햇볕이 8 더 필요해요/);
+ assert.match(ed.querySelector(shopCard('moss')).textContent,/햇볕 8 부족/);
  assert.equal(ed.querySelector(shopCard('willow')).disabled,true);
  assert.match(ed.querySelector(shopCard('willow')).textContent,/호수 발견 후/);
 
@@ -86,6 +86,7 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  assert.deepEqual(Object.keys(scene.preview),['moss-2']);
  assert.equal(scene.shopPreview.valid,true);
  assert.match(ed.querySelector('.ed-balance').textContent,/12/);
+ assert.match(ed.querySelector('.ed-benefit').textContent,/기운/);
  assert.equal(JSON.stringify(saved),stored);
  assert.equal(win.RidleyApp.back(),true);
  assert.ok(ed.querySelector(shopCard('moss')));
@@ -830,12 +831,15 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
 {
  const addCherry=shopCard('cherry');
  click('#sunlight-balance');
+ assert.match(win.document.querySelector(addCherry+' .sunlight-price').textContent,/18/);
  click(addCherry);
  assert.equal(scene.shopPreview.id,'cherry-1');
  const before=scene.preview['cherry-1'].y;
  openEditorMenu();click('[data-action="shop-shift"][data-dir="down"]');
  assert.equal(scene.preview['cherry-1'].y,before+.025);
+ const balanceBeforeCherry=F.Sunlight.balance(getState());
  click('[data-action="shop-save"]');
+ assert.equal(saved.sunlight.balance,balanceBeforeCherry-18);
  assert.equal(F.Trees.active(saved).filter(t=>F.Trees.kind(t.id)==='cherry').length,1);
  const adult=getState().individuals.find(p=>p.active);
  adult.visualStage=3;adult.xp=120;

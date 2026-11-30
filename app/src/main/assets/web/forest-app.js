@@ -40,7 +40,7 @@ function skillHtml(p){
 }
 function skillText(id){const K=window.ForestSkills,i=K?.INFO[id];if(!i)return '';const a=K.levelLines?.({species:id,xp:0}),b=K.levelLines?.({species:id,xp:150});return '\n\n고유 스킬 · '+i.name+'\n'+i.line+(a&&b?'\nLv1 · '+a.now+'\nLv10 · '+b.now:'');}
 function traitHtml(id){const t=globalThis.ForestTraits?.text(id);if(!t||!t.good.length)return '';const li=a=>a.map(x=>'<li>'+escape(x)+'</li>').join('');return '<div class="panel traits"><h3>타고난 특성</h3><div class="trait-cols"><div><small>강한 점</small><ul>'+li(t.good)+'</ul></div><div><small>약한 점</small><ul>'+li(t.bad)+'</ul></div></div></div>';}
-function actionReason(p){const swim=F.Swim.reason(state,p);if(swim)return swim;const boat=F.Boat.reason(state,p);if(boat)return boat;const canopy=F.Social.canopyReason(state,p);if(canopy)return canopy;if(!p.active)return '정원 밖에서 쉬고 있어요 · 친구들 화면에서 정원에 들일 수 있어요';if(p.mounted||(p.shelter?.phase&&p.shelter.phase!=='outside')||p.action==='rest'&&p.target==='shelter'&&!p.protectedBy)return F.Shelter.label(state,p);{const k=window.ForestSkills?.status(state,p);if(k&&(p.skill||p.skillHold||p.guideTo||!F.Objects.reason(state,p)))return k;}if(p.species==='superbum'&&p.restSelf&&p.motion?.kind==='rest')return '둥지잎을 접고 제자리에서 쉬어요';{const splash=globalThis.ForestAfterRain.outing(state);if(splash?.pet===p)return splash.started===null?'비가 갠 뒤 웅덩이로 걸어가고 있어요':'비가 갠 뒤 웅덩이에서 물장구를 치고 있어요';}if(p.motion?.sunlight)return '햇볕을 쬐고 있어요';if(F.Objects.reason(state,p))return F.Objects.reason(state,p);if(p.protectedBy)return '엘레판의 잎 아래서 비와 바람을 피하고 있어요';if(p.wetRecovery)return '뿌리가 오래 젖어 마른 자리로 가요';if(p.leafRecovery||p.damage>=10)return '잎이 지쳐 안전한 곳에서 쉬어요';if(p.motion?.kind==='umbrella')return '큰 잎으로 친구의 빗방울을 덜어줘요';if(p.species==='bonbon'&&F.Social.ellisiiHabitat(state,p))return '잎틈에서 작은 이웃이 쉬기 좋은 자리를 살펴요';if(p.motion?.kind==='share')return '모아 둔 물을 친구에게 나눠요';if(p.species==='superbum'&&p.harvestTick>0)return '둥지잎에 빗물을 모으고 있어요';if(p.motion?.kind==='receive')return '친구가 건넨 물을 마셔요';if(p.motion?.kind==='shade')return '큰 잎으로 그늘을 만들어요';if(p.mounted)return '목부작 자리에서 쉬고 있어요';if(p.action==='drink')return p.motion?.water>0?'물가에서 천천히 물을 마시고 있어요':'목이 말라 샘터로 가고 있어요';if(p.motion?.kind==='run')return '바람을 피해 쉼터로 달려가요';if(p.action==='rest')return p.protectedBy?'잎 그늘 아래서 쉬고 있어요':F.Shelter.label(state,p);if(p.action==='groom')return '자기 잎을 살며시 정돈하고 있어요';return '정원의 작은 변화를 살피고 있어요';}
+function actionReason(p){const swim=F.Swim.reason(state,p);if(swim)return swim;const boat=F.Boat.reason(state,p);if(boat)return boat;const canopy=F.Social.canopyReason(state,p);if(canopy)return canopy;if(!p.active)return '정원 밖에서 쉬고 있어요 · 친구들 화면에서 정원에 들일 수 있어요';if(p.mounted||(p.shelter?.phase&&p.shelter.phase!=='outside')||p.action==='rest'&&p.target==='shelter'&&!p.protectedBy)return F.Shelter.label(state,p);{const k=window.ForestSkills?.status(state,p);if(k&&(p.skill||p.skillHold||p.guideTo||!F.Objects.reason(state,p)))return k;}if(p.species==='superbum'&&p.restSelf&&p.motion?.kind==='rest')return '둥지잎을 접고 제자리에서 쉬어요';{const splash=globalThis.ForestAfterRain.outing(state);if(splash?.pet===p)return splash.started===null?'비가 갠 뒤 웅덩이로 걸어가고 있어요':'비가 갠 뒤 웅덩이에서 물장구를 치고 있어요';}if(p.motion?.sunlight)return p.motion.kind==='moss'?'이끼 자리에서 쉬며 햇볕을 모아요':'햇볕을 쬐고 있어요';if(F.Objects.reason(state,p))return F.Objects.reason(state,p);if(p.protectedBy)return '엘레판의 잎 아래서 비와 바람을 피하고 있어요';if(p.wetRecovery)return '뿌리가 오래 젖어 마른 자리로 가요';if(p.leafRecovery||p.damage>=10)return '잎이 지쳐 안전한 곳에서 쉬어요';if(p.motion?.kind==='umbrella')return '큰 잎으로 친구의 빗방울을 덜어줘요';if(p.species==='bonbon'&&F.Social.ellisiiHabitat(state,p))return '잎틈에서 작은 이웃이 쉬기 좋은 자리를 살펴요';if(p.motion?.kind==='share')return '모아 둔 물을 친구에게 나눠요';if(p.species==='superbum'&&p.harvestTick>0)return '둥지잎에 빗물을 모으고 있어요';if(p.motion?.kind==='receive')return '친구가 건넨 물을 마셔요';if(p.motion?.kind==='shade')return '큰 잎으로 그늘을 만들어요';if(p.mounted)return '목부작 자리에서 쉬고 있어요';if(p.action==='drink')return p.motion?.water>0?'물가에서 천천히 물을 마시고 있어요':'목이 말라 샘터로 가고 있어요';if(p.motion?.kind==='run')return '바람을 피해 쉼터로 달려가요';if(p.action==='rest')return p.protectedBy?'잎 그늘 아래서 쉬고 있어요':F.Shelter.label(state,p);if(p.action==='groom')return '자기 잎을 살며시 정돈하고 있어요';return '정원의 작은 변화를 살피고 있어요';}
 function leafCondition(p){return 100-clampPct(p.damage||0);}
 function leafConditionLabel(p){return Math.floor(leafCondition(p)*10)/10+' / 100';}
 function leafDamageStat(p){
@@ -683,6 +683,19 @@ const editorViewportObserver=new ResizeObserver(syncEditorViewport);editorViewpo
 let editorCategory='all',editorMore=false,editorReturn=null,editorMode='owned';
 let shopCategory='all',shopDraft=null,shopScroll=0,shopRenderKey='';
 const SHOP_FIRST=['moss','shade','rock','zelkova','cherry','willow'];
+const SHOP_BENEFITS={
+ moss:'물을 머금고 쉬는 친구의 기운을 채워줘요.',
+ shade:'햇빛과 빗방울을 덜 맞는 그늘을 만들어요.',
+ rock:'볕을 모아 광합성을 돕고 젖은 몸을 말려요.',
+ crevice:'바람을 피하고 틈에 고인 물을 나눠줘요.',
+ litter:'낙엽이 거름이 되면 친구가 영양을 얻어요.',
+ spring:'처음에는 비어 있고 비나 녹은 눈으로 차요.',
+ 'stone-shelf':'두 친구가 나란히 앉아 쉬는 자리예요.',
+ zelkova:'그늘을 만들고 큰 친구도 착생할 수 있어요.',
+ willow:'호숫가에서 친구의 뿌리 수분 흡수를 도와요.',
+ cherry:'계절마다 꽃과 잎이 바뀌고 착생 자리가 생겨요.',
+ shelter:'비와 바람을 피하고 기운을 회복해요.'
+};
 const EDIT_GROUPS=[['all','전체'],['object','사물'],['tree','나무'],['shelter','쉼터']];
 const EDIT_ART=['moss','shade','crevice','shelter','rock','spring','litter','stone-shelf','rock-shelter','zelkova','willow','cherry'];
 const editGroup=id=>F.Trees.kind(id)?'tree':id.startsWith('shelter-')?'shelter':'object';
@@ -763,9 +776,11 @@ function shopPrice(p){
  return p.facility?F.Sunlight.prices.shelter:F.Sunlight.prices[p.type];
 }
 function shopAvailability(p){
- if(p.count>=p.limit)return '보유 한도에 도달했어요.';
+ if(p.count>=p.limit)return '보유 한도 도달';
  if(p.locked)return p.locked;
- return p.id?F.Sunlight.status(state,shopPrice(p)):'추가할 자리가 없어요.';
+ if(!p.id)return '추가할 자리가 없어요.';
+ const missing=F.Sunlight.shortfall(state,shopPrice(p));
+ return missing?'햇볕 '+missing.toLocaleString('ko-KR')+' 부족':'';
 }
 function renderShop(){
  const ed=$('editor'),grid=ed.querySelector('.ed-catalog');
@@ -819,11 +834,12 @@ function renderShopPlacement(){
  shopDraft.error=error;
  const cost=F.layoutCost(state,scene.preview),shortage=F.Sunlight.status(state,cost);
  $('editor').innerHTML=placementPanel(name+(F.Trees.TYPES[type]?' 심기':' 추가'),!error,
-  error||shortage||'사물을 끌어 위치를 바꿀 수 있어요.','shop-save',editorMenu(editorPad('shop-shift')),cost,shopBalance(cost),!shortage);
+  error||shortage||'사물을 끌어 위치를 바꿀 수 있어요.','shop-save',editorMenu(editorPad('shop-shift')),cost,shopPlacementDetails(type,cost),!shortage);
 }
-function shopBalance(cost){
+function shopPlacementDetails(type,cost){
  const remaining=F.Sunlight.balance(state)-cost;
- return remaining<0?'':'<div class="ed-balance"><span>확정 후 잔액</span><strong>'+sunlightLabel(remaining)+'</strong></div>';
+ const benefit='<p class="ed-benefit">'+escape(SHOP_BENEFITS[type])+'</p>';
+ return benefit+(remaining<0?'':'<div class="ed-balance"><span>확정 후 잔액</span><strong>'+sunlightLabel(remaining)+'</strong></div>');
 }
 function returnToShop(){
  const type=shopDraft?.type||(facilityDraft?.kind==='add'?'shelter':'rock-shelter');
@@ -941,10 +957,10 @@ function startRestore(id){
  syncEditorViewport();
  focusPlacement(draft);
 }
-function placementPanel(title,valid,message,action,more='',cost=0,balance='',affordable=true){
+function placementPanel(title,valid,message,action,more='',cost=0,details='',affordable=true){
  return '<div class="ed-head ed-placement"><button class="ed-icon" data-action="cancel-layout" aria-label="꾸미기로 돌아가기">'+icon('back')+'</button><h2>'+escape(title)+'</h2>'
   +'<span class="ed-status'+(valid?'':' ed-error')+'">'+(valid?'✓ 배치 가능':'배치 불가')+'</span></div>'
-  +'<p class="ed-placement-tip" role="status">'+escape(message)+'</p>'+balance+'<div class="ed-actions">'+more
+  +'<p class="ed-placement-tip" role="status">'+escape(message)+'</p>'+details+'<div class="ed-actions">'+more
   +'<button class="secondary" data-action="cancel-layout">취소</button><button class="primary ed-confirm" data-action="'+action+'" '+(valid&&affordable?'':'disabled')+'>배치 확정'+(cost?' '+sunlightLabel(cost):'')+'</button></div>';
 }
 function renderRestoreEditor(){
@@ -1002,7 +1018,7 @@ function renderFacilityEditor(){
  const cost=F.shelterCost(state,d.id,d.kind),shortage=F.Sunlight.status(state,cost);
  d.placementError=error;
  $('editor').innerHTML=placementPanel(title,!error,error||shortage||(placeFacility(d.kind)?'쉼터를 끌어 위치를 고르세요.':'입구와 주변 공간을 살펴보세요.'),
-  'facility-save',more,cost,editorMode==='shop'?shopBalance(cost):'',!shortage);
+  'facility-save',more,cost,editorMode==='shop'?shopPlacementDetails('shelter',cost):'',!shortage);
 }
 function clearPlacement(){
  scene.inputLocked=false;facilityDraft=null;shopDraft=null;scene.facilityPreview=null;scene.restorePreview=null;scene.shopPreview=null;

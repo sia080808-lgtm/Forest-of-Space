@@ -168,8 +168,9 @@ function step(s,{visible=true,held=null}={}){
   }
   if(!p.objectTask&&p.action==='groom'){p.motion.kind='groom';const was=p.actionSeconds;p.actionSeconds=Math.max(0,p.actionSeconds-1);if(was>0&&p.actionSeconds===0)Skills.selfBrush(s,p,{event});}
   if(p.species==='neolbi'&&p.action==='groom'&&p.actionSeconds===7)Motion.start(s,'PE05',{parent:'A02',ids:[p.id],session:p.id+':groom:'+s.worldTick,valid:true,visible,carrying:false});
-  const still=p.motion.kind==='idle'||p.motion.kind==='rest'&&
-   (Vit.restingAt(p,'rock')||p.stroll?.perch);
+  const kind=p.motion.kind;
+  const still=kind==='idle'||kind==='moss'&&p.motion.distance===0||
+   kind==='rest'&&(Vit.restingAt(p,'rock')||p.stroll?.perch);
   if(still&&photosynthesis.xp>0){
    photoFriends.push({id:p.id,grade:photosynthesis.grade});
    p.motion.sunlight=true;
