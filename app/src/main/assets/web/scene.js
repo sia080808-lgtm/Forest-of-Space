@@ -548,7 +548,7 @@ class ForestScene {
    if(!art?.backSeat)return false;
    const scale=Forest.Shelter.growth(p),x=pos.x*this.w,y=pos.y*this.h;
    ForestSurfaces.wash(this.ctx,x,y,12*scale,2*scale,'68,61,42',.18,1);
-   MadiRig.drawBack(this.ctx,art,{x,y,scale,sway:greeting*.06});
+   MadiRig.drawBack(this.ctx,art,{x,y,scale,sway:greeting*.06,leafState:Forest.Leaf.flags(p)});
    return true;
   }
   const extra=p.species==='dico'||p.species==='maria';

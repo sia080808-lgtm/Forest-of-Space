@@ -20,7 +20,9 @@ const make=(w,h)=>{
  const cv=typeof document==='undefined'?require('@napi-rs/canvas').createCanvas(w,h):document.createElement('canvas');
  cv.width=w;cv.height=h;return cv;
 };
-function layerPixels(canvas,full,recolor,split,topLeaf,fade,preserveWater){
+// Use a darker faded pigment where the bright leaves would blend into the garden paper.
+const earthyPale=new Set(['dico','dicoYoung','madiLeaf','madiBakedLeaf']);
+function layerPixels(canvas,full,recolor,split,topLeaf,preserveWater,paleBase){
  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
  const src=c.getImageData(0,0,w,h),leaf=split?make(w,h):canvas,lc=leaf.getContext('2d');
  const art=split?lc.createImageData(w,h):src;
@@ -35,11 +37,10 @@ function layerPixels(canvas,full,recolor,split,topLeaf,fade,preserveWater){
    src.data[i+3]=0;
   }
   if(recolor){
-   const light=Math.min(1,(r+g+b)/720),tone=206+Math.round(light*41);
+   const light=Math.min(1,(r+g+b)/720),tone=paleBase+Math.round(light*41);
    // The wet crown combines teal water and olive foliage in one image.
    // Leave the water and its highlights out of the bleach.
-   const leafDye=preserveWater?smooth((g-b-47)/12):1;
-   const amount=leafDye*(fade?smooth((1-(y+.5)/h)/fade):1);
+   const amount=preserveWater?smooth((g-b-47)/12):1;
    art.data[i]=r+(Math.min(255,tone+12)-r)*amount;art.data[i+1]=g+(tone+5-g)*amount;art.data[i+2]=b+(tone-17-b)*amount;
   }
  }
@@ -74,7 +75,7 @@ function tear(canvas,side,at,depth){
 // Normalized coordinates in each source layer. The middle range stays on the
 // head. Only free edges and the portion above a stem's hinge can bend.
 const wiltShapes={
- madiLeaf:{base:[.32,.64],tips:[.07,.92],drop:[.11,.14]},
+ madiLeaf:{base:[.36,.64],tips:[.07,.92],drop:[.45,.50],dryPad:.25},
  ridley:{base:[.33,.59],tips:[.20,.80],drop:[.16,.25],stem:[.45,.24,.085]},
  neolbiFront:{base:[.45,.70],tips:[.12,.89],drop:[.18,.24]},
  neolbiRear:{base:[.40,.73],tips:[.06,.79],drop:[.21,.03],stem:[.32,.14,-.037]},
@@ -85,8 +86,8 @@ const wiltShapes={
  'skirt-right':{base:[.63,.74],tips:[.63,.93],drop:[0,.24],sag:[.57,.13,.07]},
  bosong:{base:[.38,.57],tips:[.06,.95],drop:[.18,.20],stem:[.49,.24,-.125]},
  maria:{base:[.44,.59],tips:[.06,.96],drop:[.25,.20],stem:[.46,.20,.04],sag:[.45,.15,.15],topLeaf:.37},
- dico:{base:[.37,.62],tips:[.19,.89],drop:[.19,.23],stem:[.86,.18,.073],paleFade:.22},
- dicoYoung:{base:[.36,.62],tips:[.20,.79],drop:[.14,.18],stem:[.84,.20,.095],paleFade:.22}
+ dico:{base:[.37,.62],tips:[.19,.89],drop:[.19,.23],stem:[.86,.18,.073]},
+ dicoYoung:{base:[.36,.62],tips:[.20,.79],drop:[.14,.18],stem:[.84,.20,.095]}
 };
 const smooth=x=>{const u=Math.max(0,Math.min(1,x));return u*u*(3-2*u);};
 function wilt(canvas,leaf,shape,points){
@@ -179,6 +180,10 @@ const damageArt={
   patch:[.556,.472,-6,.135]
  }
 };
+const madiDamage={
+ madiLeaf:{edge:[1,.48,.27],cuts:[],patch:[.76,.68,12,.29]},
+ madiBackLeaf:{edge:[-1,.66,.17],cuts:[],patch:[.22,.71,-12,.20]}
+};
 const unchangedWhenTorn=new Set(['neolbiRear','ellisiiFrondRight','ellisiiLeaf','skirt-left','skirt-right']);
 function clothOutline(c,left,top,w,h){
  const right=left+w,bottom=top+h,r=h*.27;
@@ -188,8 +193,8 @@ function clothOutline(c,left,top,w,h){
  c.quadraticCurveTo(left,bottom,left,bottom-r);c.lineTo(left,top+r);
  c.quadraticCurveTo(left,top,left+r,top);c.closePath();
 }
-function paintDamage(canvas,art){
- const {width:w,height:h}=canvas,c=canvas.getContext('2d'),unit=Math.min(w,h);
+function paintDamage(canvas,art,artHeight=canvas.height){
+ const {width:w,height:h}=canvas,c=canvas.getContext('2d'),unit=Math.min(w,artHeight);
  const pixels=c.getImageData(0,0,w,h).data;
  const alpha=(x,y)=>{
   const ix=Math.round(x),iy=Math.round(y);
@@ -197,7 +202,7 @@ function paintDamage(canvas,art){
  };
  let points;
  for(const [u,v,angle,length,opening] of art.cuts){
-  const x=u*w,y=v*h,a=angle*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);
+  const x=u*w,y=v*artHeight,a=angle*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);
   const width=opening*unit,depth=length*unit;
   const radius=Math.ceil(unit*.1);
   // Probe across the contour in the intended cutting direction. Do not create
@@ -224,7 +229,7 @@ function paintDamage(canvas,art){
   c.lineTo(depth*.46,-width*.29);c.lineTo(depth*.61,-width*.33);c.stroke();c.restore();
   points??=[to(depth*.45,-width*.26),to(depth*.45,width*.29)];
  }
- const [u,v,angle,extent]=art.patch,x=u*w,y=v*h;
+ const [u,v,angle,extent]=art.patch,x=u*w,y=v*artHeight;
  if(alpha(x,y)>215){
   const length=unit*extent,width=length*.32;
   c.save();c.translate(x,y);c.rotate(angle*Math.PI/180);
@@ -249,17 +254,25 @@ function texture(src,key,state,rect){
  let entries=cache.get(src);if(!entries){entries=new Map();cache.set(src,entries);}
  if(entries.has(id))return entries.get(id);
  const r=rect||[0,0,src.width,src.height],k=Math.min(1,MAX_SIDE/Math.max(r[2],r[3]));
- const canvas=make(Math.max(1,Math.round(r[2]*k)),Math.max(1,Math.round(r[3]*k))),c=canvas.getContext('2d');
- const w=canvas.width,h=canvas.height,wetCrown=key==='superbumWetCrown',leafKey=wetCrown?'superbumCrown':key;
+ const wetCrown=key==='superbumWetCrown',leafKey=wetCrown?'superbumCrown':key;
  const shape=wiltShapes[leafKey],full=shape?.topLeaf!=null,dry=!!(state&DRY)&&!!shape;
- c.drawImage(src,...r,0,0,w,h);
+ const w=Math.max(1,Math.round(r[2]*k)),artHeight=Math.max(1,Math.round(r[3]*k));
+ // A low frond needs transparent room below it to bend without moving its attachment.
+ const padding=dry?Math.round(artHeight*(shape.dryPad||0)):0;
+ const h=artHeight+padding,canvas=make(w,h),c=canvas.getContext('2d');
+ c.drawImage(src,...r,0,0,w,artHeight);
  const apart=full||dry;
- const leaf=apart||state&PALE?layerPixels(canvas,full,!!(state&PALE),apart,dry?shape.topLeaf:0,shape?.paleFade,wetCrown):canvas;
+ const paleBase=earthyPale.has(key)?171:206;
+ const leaf=apart||state&PALE?layerPixels(canvas,full,!!(state&PALE),apart,dry?shape.topLeaf:0,wetCrown,paleBase):canvas;
  let points=null;
  if(state&TORN){
   if(damageArt[key])points=paintDamage(leaf,damageArt[key]);
   else if(leafKey==='maria')points=tear(leaf,1,.23,.34);
-  else if(leafKey==='madiLeaf')points=tear(leaf,1,.48,.27);
+  else if(madiDamage[leafKey]){
+   const art=madiDamage[leafKey];
+   points=tear(leaf,...art.edge);
+   paintDamage(leaf,art,artHeight);
+  }
  }
  if(apart){
   if(dry)points=wilt(canvas,leaf,shape,points);
@@ -277,8 +290,11 @@ function markTear(c,im,x,y,w,h){
 }
 function draw(c,src,key,state,x,y,w=src?.width,h=src?.height){
  if(!src)return;
- const im=texture(src,key,state);c.drawImage(im,x,y,w,h);
- markTear(c,im,x,y,w,h);
+ const im=texture(src,key,state),pad=wiltShapes[key]?.dryPad;
+ const artHeight=pad&&(state&DRY)?Math.max(1,Math.round(src.height*Math.min(1,MAX_SIDE/Math.max(src.width,src.height)))):im.height;
+ const drawHeight=h*im.height/artHeight;
+ c.drawImage(im,x,y,w,drawHeight);
+ markTear(c,im,x,y,w,drawHeight);
 }
 return Object.freeze({DRY,PALE,TORN,DAMAGE_ON,DAMAGE_OFF,flags,update,texture,markTear,draw});
 });
