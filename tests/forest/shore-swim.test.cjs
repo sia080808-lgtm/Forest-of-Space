@@ -180,8 +180,8 @@ test('Maria can be recruited only at the open lake and uses a reserved founding 
  assert.equal(guest.pet.name,'마리아');
  assert.deepEqual(guest.pet.personality,{version:1,a:-1,c:1,e:-1});
  F.Recruitment.open(s);
- F.Recruitment.act(s,'greet');
- for(let i=0;i<70;i++)F.Recruitment.encounterStep(s);
+ F.Recruitment.greet(s);
+ for(let i=0;i<70&&!guest.ready;i++)F.step(s);
  assert(guest.ready);
  assert.equal(F.Recruitment.settle(s,F.event).B,50);
  F.valid(s);

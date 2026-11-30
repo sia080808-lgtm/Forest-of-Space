@@ -39,7 +39,7 @@ class ForestCarry {
   if(this.scene.placementGrab?.(point)){this.scene.drag='placement';return;}   /* The placement preview follows the finger. */
   if(this.scene.editing){const p=this.scene.patchAt(point);if(p?.id===this.scene.selectedPatch&&this.scene.handleHit(point,p))this.scene.drag=p.id;return;}
   if(this.session?.mode==='choose')return;
-  if(this.scene.inputLocked)return;const pet=b?this.getState().individuals.find(p=>p.id===b.dataset.pet):this.scene.petAt(point);if(!pet)return;
+  if(this.scene.inputLocked)return;const pet=b?this.getState().individuals.find(p=>p.id===b.dataset.pet):this.scene.petAt(point);if(!pet||pet.id===this.getState().recruitment.visitor?.id)return;
   const c=this.candidate={id:pet.id,target:b};c.feedback=setTimeout(()=>b?.classList.add('pressing'),100);c.timer=setTimeout(()=>{if(this.candidate!==c||this.pointers.size!==1)return;this.clearCandidate();this.begin(c.id,'drag',e.pointerId);this.preview(e);this.suppressUntil=performance.now()+700;},350);
  }
  startPinch(){const pts=[...this.pointers.values()];if(pts.length!==2)return;this.scene.onManualCamera?.();const r=this.scene.canvas.getBoundingClientRect(),x=(pts[0].x+pts[1].x)/2-r.left,y=(pts[0].y+pts[1].y)/2-r.top;this.pinch={distance:Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),z:this.scene.camera.z,anchor:this.scene.camera.world(x,y)};this.start=null;}

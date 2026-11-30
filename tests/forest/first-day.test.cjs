@@ -36,8 +36,8 @@ test('the first-day visitor waits for a safe garden and can join the active rost
  tick();
  assert.equal(s.recruitment.visitor.species,'bonbon');
  F.Recruitment.open(s);
- assert.deepEqual(F.Recruitment.steps(s).buttons,{greet:true,guide:true});
- for(let second=0;second<90&&!s.recruitment.visitor.ready;second++)F.Recruitment.encounterStep(s);
+ F.Recruitment.greet(s);
+ for(let second=0;second<100&&!s.recruitment.visitor.ready;second++)F.step(s);
  assert.equal(s.recruitment.visitor.ready,true);
  assert.throws(()=>F.transaction(s,F.settleVisit,()=>false),/저장하지 못했어요/);
  assert.equal(s.individuals.length,1);
@@ -47,19 +47,17 @@ test('the first-day visitor waits for a safe garden and can join the active rost
  assert.deepEqual(joined.individuals.filter(p=>p.active).map(p=>p.name),['리들리','엘리시']);
 });
 
-test('existing gardens retain the ordinary Ellisii visit and do not get first-day guides',()=>{
+test('existing gardens have no first-day guides and use the same world journey',()=>{
  const s=F.create(1);
  s.started=true;
  F.advance(s,20);
  assert.equal(s.firstDay,undefined);
  assert.equal(s.events.some(e=>e.type==='first-day'),false);
- F.Recruitment.arrive(s,'bonbon',F.personality,F.event);
+ const v=F.Recruitment.arrive(s,'bonbon',F.personality,F.event);
  F.Recruitment.open(s);
- assert.equal(s.recruitment.visitor.firstDay,undefined);
- assert.deepEqual(F.Recruitment.steps(s).buttons,{greet:false,guide:false});
- for(let second=0;second<148;second++)F.Recruitment.encounterStep(s);
- assert.equal(s.recruitment.visitor.ready,false);
- F.Recruitment.encounterStep(s);
- assert.equal(s.recruitment.visitor.ready,true);
- assert.equal(F.settleVisit(s).active,false);
+ assert.equal(v.firstDay,undefined);
+ F.Recruitment.greet(s);
+ for(let second=0;second<100&&!v.ready;second++)F.step(s);
+ assert.equal(v.ready,true);
+ assert.equal(F.settleVisit(s).active,true);
 });
