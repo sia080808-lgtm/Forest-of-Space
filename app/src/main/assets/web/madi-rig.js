@@ -37,6 +37,8 @@
     shell: { x: 0, y: 0, w: 340, h: 285 },
     body: { x: 0, y: 285, w: 220, h: 95 }
   };
+  const shellCrop = [coreAtlas.shell.x,coreAtlas.shell.y,coreAtlas.shell.w,coreAtlas.shell.h];
+  const paleSprites = new WeakMap();
   const durations = Object.freeze({ idle: 2, walk: 1, warmth: 4, wind: 4 });
   const walkSpeed = 20;
   const mix = (a, b, t) => a + (b - a) * t;
@@ -117,6 +119,48 @@
       part.x - part.u * part.w, part.y - part.v * part.h, part.w, part.h);
   }
 
+  // The baked poses contain both the foliage and the brown body, including the feet in backSeat.
+  // Above each contact seam the art is all foliage; along the seam its olive palette separates it from the body.
+  function paleArt(image, leafAbove, crop = null) {
+    let canvas = paleSprites.get(image);
+    if (canvas) return canvas;
+    const source = crop ?? [0,0,image.width,image.height];
+    const width = source[2], height = source[3];
+    canvas = typeof document === 'undefined' ? require('@napi-rs/canvas').createCanvas(width,height) : document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const c = canvas.getContext('2d');
+    c.drawImage(image,...source,0,0,width,height);
+    const original = c.getImageData(0,0,width,height);
+    c.clearRect(0,0,width,height);
+    c.drawImage(Leaf.texture(image,'madiBakedLeaf',Leaf.PALE,crop),0,0,width,height);
+    const pale = c.getImageData(0,0,width,height).data, pixels = original.data;
+    for (let y = 0, i = 0; y < height; y++) {
+      for (let x = 0; x < width; x++, i += 4) {
+        if (!pixels[i+3]) continue;
+        const leaf = y < height * leafAbove ? 1 : Math.min(1,Math.max(0,(pixels[i+1]-pixels[i+2]-32)/12));
+        for (let channel = 0; channel < 3; channel++) {
+          const j = i + channel;
+          pixels[j] = mix(pixels[j],pale[j],leaf);
+        }
+      }
+    }
+    c.putImageData(original,0,0);
+    paleSprites.set(image,canvas);
+    return canvas;
+  }
+
+  function drawShell(ctx, image, tuck, state) {
+    const part = { ...layers.core, y: 4.9 * tuck };
+    if (state & Leaf.DRY) {
+      const contact = .64, height = part.h * .76;
+      part.y += (contact - part.v) * (part.h - height);
+      part.h = height;
+    }
+    if (state & Leaf.PALE) paint(ctx,paleArt(image,1,shellCrop),part);
+    else paintFrame(ctx,image,coreAtlas.shell,part);
+  }
+
   function drawFoot(ctx, art, direction, foot, reveal) {
     ctx.save();
     ctx.translate((direction * 9 + foot.x) * reveal, 1.3 + foot.y * reveal - 7.8 * (1 - reveal));
@@ -130,7 +174,8 @@
     ctx.save();
     ctx.translate(part.x, part.y + tuck * 5.6 - 1.55 * amount);
     ctx.rotate(-.13 * amount);
-    Leaf.draw(ctx,image,'madiLeaf',state,-part.u*part.w,-part.v*part.h,part.w,part.h);
+    if(state===Leaf.PALE)ctx.drawImage(paleArt(image,1),-part.u*part.w,-part.v*part.h,part.w,part.h);
+    else Leaf.draw(ctx,image,'madiLeaf',state,-part.u*part.w,-part.v*part.h,part.w,part.h);
     ctx.restore();
   }
 
@@ -158,10 +203,10 @@
       paint(ctx, art.arm, { ...arm, x: 0, y: 0 });
       ctx.restore();
     }
-    const cached=art.tucked&&!reveal&&!pose.leaf&&!leafState&&!bodyCover&&!ctx.onLeafTear;
-    if(cached)paint(ctx,art.tucked,layers.tucked);
+    const cached=art.tucked&&!reveal&&!pose.leaf&&!(leafState&(Leaf.DRY|Leaf.TORN))&&!bodyCover&&!ctx.onLeafTear;
+    if(cached)paint(ctx,leafState&Leaf.PALE?paleArt(art.tucked,.70):art.tucked,layers.tucked);
     else {
-      paintFrame(ctx, art.core, coreAtlas.shell, { ...layers.core, y: 4.9 * tuck });
+      drawShell(ctx, art.core, tuck, leafState);
       const body = layers.body;
       paintFrame(ctx, art.core, coreAtlas.body, {
         ...body, x: -2.8 * tuck, y: body.y + 1.3 * tuck,
@@ -178,14 +223,24 @@
     ctx.restore();
   }
 
-  function drawBack(ctx, art, { x = 0, y = 0, scale = 1, settle = 1, sway = 0, flip = false } = {}) {
+  function drawBack(ctx, art, { x = 0, y = 0, scale = 1, settle = 1, sway = 0, flip = false, leafState = 0 } = {}) {
+    if (!art.backSeat) return;
     const seat = layers.backSeat;
     const lift = 1 - settle;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(flip ? -scale : scale, scale);
     ctx.rotate(sway);
-    paint(ctx, art.backSeat, { ...seat, w: seat.w * (1 - lift * .035), h: seat.h * (1 + lift * .095) });
+    const part = { ...seat, w: seat.w * (1 - lift * .035), h: seat.h * (1 + lift * .095) };
+    const dyed = leafState & Leaf.PALE ? paleArt(art.backSeat,.80) : art.backSeat;
+    const image = leafState & Leaf.TORN ? Leaf.texture(dyed,'madiBackLeaf',Leaf.TORN) : dyed;
+    if (leafState & Leaf.DRY) {
+      // Everything below this seam stays in place, including the lower leaf lip and the feet.
+      const {width,height} = image, seam = Math.floor(height * .76);
+      const left = -part.u * part.w, top = -part.v * part.h, crown = part.h * seam / height;
+      ctx.drawImage(image,0,0,width,seam,left,top+crown*.24,part.w,crown*.76);
+      ctx.drawImage(image,0,seam,width,height-seam,left,top+crown,part.w,part.h-crown);
+    } else paint(ctx,image,part);
     ctx.restore();
   }
 

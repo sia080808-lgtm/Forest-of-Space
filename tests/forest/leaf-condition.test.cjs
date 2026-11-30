@@ -404,3 +404,56 @@ test('nutrition fades Superbum foliage but keeps its water and fades both sides 
   assert.ok(r<150&&r>g&&g>b,'skin stays brown');
  }
 });
+
+test('Dico nutrition fades the full length of both ages without changing the applied dye near the stem',()=>{
+ const fronds=createCanvas(56,80);
+ const c=fronds.getContext('2d');
+ c.fillStyle='#849451';c.fillRect(0,0,56,80);
+ for(const key of ['dico','dicoYoung']){
+  const pale=Leaf.texture(fronds,key,Leaf.PALE).getContext('2d');
+  const upper=Array.from(pale.getImageData(28,12,1,1).data);
+  const base=Array.from(pale.getImageData(28,72,1,1).data);
+  assert.deepEqual(base,upper,key+' dye does not taper toward the base');
+  assert.ok(base[0]>base[1]&&base[1]>base[2]&&base[0]<223,key+' stays visible against light ground');
+ }
+});
+
+test('Madi dry fronds drop both tips and retain the center attachment',async()=>{
+ const leaf=await loadImage(path.join(web,'assets/forest/species/madi/leaf.png'));
+ const normal=Leaf.texture(leaf,'madiLeaf',Leaf.PALE);
+ const wilted=Leaf.texture(leaf,'madiLeaf',Leaf.PALE|Leaf.DRY);
+ const firstOpaque=(im,u)=>{
+  const {width,height}=im,x=Math.round((width-1)*u);
+  const pixels=im.getContext('2d').getImageData(x,0,1,height).data;
+  for(let y=0;y<height;y++)if(pixels[y*4+3]>140)return y;
+  return height;
+ };
+ for(const u of [.12,.89])assert.ok(firstOpaque(wilted,u)-firstOpaque(normal,u)>normal.height*.25);
+ assert.equal(firstOpaque(wilted,.50),firstOpaque(normal,.50));
+});
+
+test('Madi dyes the front and rear foliage and shows a cloth bandage in each pose',async()=>{
+ const Madi=require(web+'/madi-rig.js');
+ const assets=Object.fromEntries(await Promise.all(Object.entries(Madi.files).map(async([k,v])=>[k,await loadImage(path.join(web,v))])));
+ const art=Madi.artFor(assets);
+ function draw(pose,leafState){
+  const c=createCanvas(128,100).getContext('2d'),options={x:64,y:88,scale:1.3,leafState};
+  if(pose==='back')Madi.drawBack(c,art,options);
+  else Madi.draw(c,art,Madi.poseAt(pose,.2,true),options);
+  return (x,y)=>Array.from(c.getImageData(x,y,1,1).data);
+ }
+ const samples={
+  idle:{leaves:[[70,40],[80,70]],patch:[93,77]},
+  walk:{leaves:[[70,40],[80,70]],patch:[93,71]},
+  back:{leaves:[[60,51],[46,72]],patch:[40,73]}
+ };
+ for(const [pose,{leaves,patch}] of Object.entries(samples)){
+  const normal=draw(pose,0),pale=draw(pose,Leaf.PALE),torn=draw(pose,Leaf.TORN);
+  for(const [x,y] of leaves){
+   const [r,g,b,a]=pale(x,y);
+   assert.ok(a>240&&b>normal(x,y)[2]+50&&r>g&&g>b&&r<223,pose+' changed all visible foliage');
+  }
+  assert.deepEqual(pale(60,82),normal(60,82),pose+' preserves the body');
+  assert.ok(torn(...patch)[0]>220&&torn(...patch)[2]>160&&normal(...patch)[0]<190,pose+' shows the cloth bandage');
+ }
+});

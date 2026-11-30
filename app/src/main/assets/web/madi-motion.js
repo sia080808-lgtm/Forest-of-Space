@@ -253,7 +253,7 @@
     ctx.save();
     ctx.translate(x + p.rootX*scale,y + p.rootY*scale);
     ctx.scale(1,p.squash);
-    if (p.rear) rig.drawBack(ctx, art, { scale,settle:p.seated,sway:p.sway,flip:options.flip });
+    if (p.rear) rig.drawBack(ctx, art, { scale,settle:p.seated,sway:p.sway,flip:options.flip,leafState:options.leafState });
     else rig.draw(ctx, art, options.leafTilt ? {...p,leaf:p.leaf-options.leafTilt*3} : p,
       { scale,flip:options.flip,leafState:options.leafState,bodyCover:options.bodyCover });
     ctx.restore();
