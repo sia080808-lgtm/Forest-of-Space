@@ -223,6 +223,14 @@
 .waiting-guest:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 18px;padding:12px 14px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
 .waiting-guest p{margin:0;font-size:14px;color:var(--ink)}
 .waiting-guest button{flex:none}
+.waiting-friend:not([hidden]){margin:0 0 18px;padding:12px 14px 5px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.waiting-friend h3{margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:500}
+#waiting-friend-name{display:block;color:var(--ink);font-size:17px;line-height:1.35}
+#waiting-friend-status{margin:5px 0 2px;color:var(--ink);font-size:14px;line-height:1.5}
+.waiting-friend-actions,.recruit-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px}
+.waiting-friend-actions .text-button,.recruit-actions .text-button{flex:0 1 auto;min-height:44px;margin:0;padding:5px 2px;font-size:13px;text-align:start}
+.waiting-friend-actions .text-button:not([data-action="waiting-focus"]){color:var(--muted)}
+.recruit-row .recruit-clue{margin:5px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
 nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:calc(50% + 9px);width:8px;height:8px;border-radius:50%;background:#b4784e;box-shadow:0 0 0 2px var(--bg);pointer-events:none}
 .visit-intro{margin:14px 0 0}
 .visit-intro p{margin:0 0 8px;font-size:14px;color:var(--muted)}

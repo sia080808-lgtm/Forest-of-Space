@@ -6,8 +6,8 @@ android {
         applicationId 'com.ridleydesk.mobile'
         minSdk 29
         targetSdk 35
-        versionCode 147
-        versionName '1.2.61'
+        versionCode 148
+        versionName '1.2.62'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
 }

@@ -479,6 +479,25 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  assert.equal(getState(),original);
  assert.equal(scene.camera,originalCamera);
  assert.equal(JSON.stringify(saved),arrivalSave);
+ const waitingPicker=win.document.getElementById('story-friend');
+ waitingPicker.value='dico';waitingPicker.dispatchEvent(new win.Event('change'));
+ click(start('waiting'));
+ const waitingSave=JSON.stringify(saved),waitingStory=getState();
+ assert.equal(welcome.hidden,true);
+ assert.equal(waitingStory.recruitment.waiting?.species,'dico');
+ assert.ok(waitingStory.recruitment.waiting.seconds<F.Recruitment.WAIT_SECONDS);
+ assert.equal(waitingStory.recruitment.visitor,null);
+ assert.notEqual(waitingStory,original);
+ assert.notEqual(scene.camera,originalCamera);
+ for(let t=0;t<F.Recruitment.WAIT_SECONDS&&!waitingStory.recruitment.visitor;t++)F.step(waitingStory);
+ win.__qa.update();
+ assert.equal(waitingStory.recruitment.visitor?.species,'dico');
+ assert.equal(waitingStory.recruitment.waiting,null);
+ assert.equal(JSON.stringify(saved),waitingSave,'waiting in the story does not write the main garden');
+ click('[data-action="story-exit"]');
+ assert.equal(getState(),original);
+ assert.equal(scene.camera,originalCamera);
+ assert.equal(JSON.stringify(saved),waitingSave);
  for(const species of ['maria','jureong']){
   const select=win.document.getElementById('story-friend');
   select.value=species;select.dispatchEvent(new win.Event('change'));
@@ -496,11 +515,12 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  click(start('shade'));
  assert.equal(win.document.getElementById('editor').hidden,false);
  assert.equal(F.Recruitment.elephanHabitat(getState(),F.Space,F.Social),null);
+ assert.deepEqual(F.clone(getState().recruitment.waiting),{species:'neolbi',seconds:0});
  scene.preview.shade={x:.78,y:.73};
  click('[data-action="save-layout"]');
  assert.match(win.document.getElementById('hint').textContent,/그늘까지 길이 이어졌어요/);
  const shadeStory=getState();
- F.step(shadeStory);
+ for(let t=0;t<F.Recruitment.WAIT_SECONDS&&!shadeStory.recruitment.visitor;t++)F.step(shadeStory);
  win.__qa.update();
  assert.equal(shadeStory.recruitment.visitor?.species,'neolbi');
  click('[data-tab="friends"]');
@@ -515,7 +535,7 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  assert.equal(getState(),original);
  assert.equal(JSON.stringify(getState()),JSON.stringify(original));
  click('[data-action="admin-close"]');
- console.log('PASS: first-day story, full world visit, Maria and Corona checkpoints, restart and save isolation');
+ console.log('PASS: first-day story, full world visit, waiting and species checkpoints, restart and save isolation');
 }
 click('#overview');assert.equal(scene.camera.overview,true);assert.equal(win.document.getElementById('overview').getAttribute('aria-label'),'기본 화면 배율로');click('#overview');assert.equal(scene.camera.overview,false);assert.equal(scene.camera.z,1);assert.equal(win.document.getElementById('overview').getAttribute('aria-label'),'월드 전체 보기');assert.equal(win.document.getElementById('home-view'),null,'one zoom button');assert.ok(win.document.getElementById('photo'),'photo button');{const before=JSON.stringify(getState());const sel=scene.selected;click('#photo');assert.equal(scene.selected,sel,'photo keeps the selection');assert.equal(JSON.stringify(getState()),before,'photo changes nothing');}assert.equal(win.document.getElementById('mode'),null,'no landscape mode button');
 // Detail controls must target the selected individual, and roster saves must preserve identity.
@@ -617,7 +637,7 @@ click('[data-action="store-object"][data-id="moss-3"]');
 now+=1000;
 click('[data-action="cancel-layout"]');
 // v2.18 real UI paths: goals, one visitor, pause, settlement, planned capacity and 42 previews.
-click('[data-tab="friends"]');assert.ok(win.document.querySelector('[data-action="recruit-target"]'));assert.equal(win.document.querySelector('[data-action="welcome-neolbi"]'),null);
+click('[data-tab="friends"]');assert.ok(win.document.querySelector('[data-action="recruit-wait"]'));assert.equal(win.document.querySelector('[data-action="welcome-neolbi"]'),null);
 const beforeLiveGuest=F.clone(getState());
 const live=getState();live.weather.wind=20;live.recruitment.target='bonbon';live.recruitment.progress.bonbon.valid=179;live.recruitment.progress.bonbon.failures=3;F.Recruitment.tick(live,{Space:F.Space,Social:F.Social,rng:()=>0,event:F.event,personality:F.personality});
 win.__qa.update();click('#waiting-guest [data-action="visit"]');
@@ -691,6 +711,87 @@ assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster
  assert.equal(history.hidden,true);
  importSave(initial);
  console.log('PASS: deferring and recalling the same guest keeps a quiet history with a cancellable return');
+}
+{
+ const previous=F.clone(getState()),R=F.Recruitment;
+ const legacy=F.create(Date.now(),91);
+ legacy.version='1.2.61';
+ legacy.started=true;
+ legacy.recruitment.serial=1;
+ legacy.recruitment.target='madi';
+ delete legacy.recruitment.waiting;
+ legacy.weather.remaining=240;
+ importSave(legacy);
+ click('[data-tab="friends"]');
+ const q=sel=>win.document.querySelector(sel);
+ const wait=id=>'[data-action="recruit-wait"][data-species="'+id+'"]';
+ const visibleWaiting=()=>!q('#waiting-friend').hidden;
+ const canWait=id=>!!q(wait(id)+':not([disabled])');
+ const waiting=()=>getState().recruitment.waiting;
+ const candidates=()=>Array.from(win.document.querySelectorAll('[data-action="recruit-wait"]:not([disabled])'),b=>b.dataset.species).sort();
+ assert.equal(visibleWaiting(),false,'a legacy target does not start a new wait');
+ assert.equal(waiting(),null);
+ assert.deepEqual(candidates(),F.SPECIES.map(([id])=>id).filter(id=>id!=='ridley'&&!R.retired.includes(id)).sort());
+ click(wait('maria'));
+ assert.equal(q('#waiting-friend-name').textContent.trim(),'마리아');
+ assert.match(q('#waiting-friend-status').textContent,/호수|물가/);
+ assert.equal(R.waitingStatus(getState()).eligible,false);
+ assert.equal(visibleWaiting(),true);
+ click(wait('dico'));
+ assert.equal(visibleWaiting(),true);
+ assert.equal(q('#waiting-friend-name').textContent.trim(),'디코');
+ assert.ok(q('#waiting-friend-status').textContent.trim());
+ assert.deepEqual(saved.recruitment.waiting,{species:'dico',seconds:0});
+
+ F.advance(getState(),11);
+ win.__qa.update();
+ assert.deepEqual(F.clone(waiting()),{species:'dico',seconds:11});
+ assert.doesNotMatch(q('#waiting-friend-status').textContent,/\d+\s*초/);
+ win.RidleyApp.nativePause();
+ assert.deepEqual(saved.recruitment.waiting,{species:'dico',seconds:11});
+ win.RidleyApp.nativeResume();
+ assert.deepEqual(F.clone(waiting()),{species:'dico',seconds:11});
+ failed=true;
+ click(wait('madi'));
+ failed=false;
+ assert.deepEqual(F.clone(waiting()),{species:'dico',seconds:11},'a failed save keeps the existing choice and progress');
+ assert.equal(q('#waiting-friend-name').textContent.trim(),'디코');
+ click(wait('madi'));
+ assert.deepEqual(saved.recruitment.waiting,{species:'madi',seconds:0});
+ assert.equal(q('#waiting-friend-name').textContent.trim(),'마디');
+ assert.notEqual(q('#waiting-friend-status').textContent.trim(),'');
+ click('#waiting-friend [data-action="waiting-cancel"]');
+ assert.equal(waiting(),null);
+ assert.equal(saved.recruitment.waiting,null);
+ assert.equal(visibleWaiting(),false);
+
+ click(wait('dico'));
+ F.advance(getState(),R.WAIT_SECONDS-1);
+ win.__qa.update();
+ assert.equal(getState().recruitment.visitor,null);
+ assert.equal(waiting().seconds,R.WAIT_SECONDS-1);
+ F.step(getState());
+ win.__qa.update();
+ assert.equal(getState().recruitment.visitor?.species,'dico');
+ assert.equal(waiting(),null);
+ assert.equal(visibleWaiting(),false);
+ assert.match(q('#waiting-guest').textContent,/디코/);
+ assert.equal(canWait('dico'),false,'the live visitor cannot fill the waiting slot again');
+
+ const fixture=F.clone(getState());
+ R.defer(fixture);
+ F.welcomeNeolbi(fixture);
+ importSave(fixture);
+ click('[data-tab="friends"]');
+ assert.match(q('#visit-history').textContent,/디코/);
+ assert.equal(canWait('dico'),false,'a remembered visitor uses the return action');
+ assert.ok(q('#visit-history [data-action="visit-return"][data-species="dico"]'));
+ assert.equal(canWait('ridley'),false);
+ assert.equal(canWait('neolbi'),false,'a friend in the roster cannot be selected even while inactive');
+ assert.equal(canWait('duri'),false);
+ assert.equal(canWait('madi'),true);
+ importSave(previous);
+ console.log('PASS: optional first-visit waiting replaces and cancels requests, keeps other candidates, and migrates old interest without starting a wait');
 }
 {
  const s=getState(),hint=win.document.getElementById('hint');
