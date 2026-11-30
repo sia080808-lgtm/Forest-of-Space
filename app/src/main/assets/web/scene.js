@@ -170,6 +170,52 @@ class ForestScene {
   c.beginPath();c.moveTo(-2,0);c.lineTo(2,0);c.moveTo(0,-2);c.lineTo(0,2);c.stroke();
   c.restore();
  }
+ drawLayoutShade(c){
+  const impact=this.layoutImpact;
+  if((!this.editing&&!this.shopPreview&&!this.restorePreview)||impact?.kind!=='shade'||!impact.valid||!impact.coverage)return;
+  const {coverage,overlap}=impact,px=1/this.camera.scale,w=this.w,h=this.h;
+  const footprint=spot=>{
+   c.moveTo((spot.x+spot.radius)*w,spot.y*h);
+   c.ellipse(spot.x*w,spot.y*h,spot.radius*w,spot.radius*h,0,0,Math.PI*2);
+  };
+  c.save();
+  c.beginPath();footprint(coverage);
+  c.fillStyle='#76906734';c.fill();
+  if(overlap?.length){
+   // Two plant shades cover the same ground without increasing the plant-shade factor there.
+   c.save();c.clip();c.beginPath();for(const spot of overlap)footprint(spot);
+   c.fillStyle='#fcf7e78c';c.fill();c.restore();
+  }
+  c.beginPath();footprint(coverage);
+  c.strokeStyle='#3e6344b0';c.lineWidth=1.15*px;c.setLineDash([4*px,5*px]);c.stroke();
+  c.restore();
+ }
+ drawLayoutRoute(c){
+  const impact=this.layoutImpact;
+  if((!this.editing&&!this.shopPreview&&!this.restorePreview&&!this.facilityPreview)||!impact)return;
+  const shelter=impact.kind==='shelter',blocked=shelter&&impact.status==='blocked';
+  if(!impact.valid&&!blocked)return;
+  const path=shelter?(blocked?impact.blockedPath:impact.path):impact.elephan?.path;
+  const point=shelter?(blocked?impact.blockedPoint??impact.blockedEntrance??impact.entrance:impact.entrance):path?.at(-1);
+  if(!point&&!path?.length)return;
+  const px=1/this.camera.scale,w=this.w,h=this.h,ink=blocked?'#9a4a3a':'#4c6a48';
+  c.save();
+  c.lineJoin='round';c.lineCap='round';
+  if(path?.length>1){
+   c.beginPath();path.forEach(({x,y},i)=>i?c.lineTo(x*w,y*h):c.moveTo(x*w,y*h));
+   c.lineWidth=4*px;c.strokeStyle='#fff9e8dc';c.stroke();
+   c.lineWidth=1.8*px;c.strokeStyle='#4c6a48';c.setLineDash([6*px,5*px]);c.stroke();c.setLineDash([]);
+  }
+  if(point){
+   c.translate(point.x*w,point.y*h);c.scale(px,px);
+   c.beginPath();c.arc(0,0,6,0,Math.PI*2);
+   c.fillStyle='#fff9e8';c.fill();c.lineWidth=1.5;c.strokeStyle=ink;c.stroke();
+   if(blocked&&impact.blockedPoint){
+    c.beginPath();c.moveTo(-2,-2);c.lineTo(2,2);c.moveTo(2,-2);c.lineTo(-2,2);c.stroke();
+   }
+  }
+  c.restore();
+ }
  patchAt(point){
   return this.editorItems().map(p=>({...p,...this.preview[p.id]})).find(p=>
    Forest.World.SHELF_IDS.includes(p.id)?Forest.World.inside(this.state(),point,Forest.World.shelfBounds(p)):Forest.dist(p,point)<.10);
@@ -1242,7 +1288,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const enter=()=>{c.save();c.translate(this.camera.tx,this.camera.ty);c.scale(this.camera.scale,this.camera.scale);c.beginPath();c.rect(wb.x0*w,wb.y0*h,(wb.x1-wb.x0)*w,(wb.y1-wb.y0)*h);c.clip();};
   const a=this.camera.world(0,0),b=this.camera.world(this.vw,this.vh),view={x0:a.x,y0:a.y,x1:b.x,y1:b.y};
   const cal=this.cal(),trees=Forest.Trees.drafts(s,this.preview).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
-  enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawTreeGround(c,s,trees,w,h,cal,view);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
+  enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
   if(s.weather.kind!=='snow')for(const pool of globalThis.ForestAfterRain?.groundPools(s)??[]){
    const {x,y}=pool.point,r=pool.radius*1.7;
@@ -1251,6 +1297,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const {patches,springs}=Forest.objectDrafts(s,this.preview);const type=p=>Forest.Objects.kindOf(p?.id);patches.sort((a,b)=>a.y-b.y).forEach(p=>this.terrain(p));this.drawFallen();this.drawSkillGround(c,w,h,phase);
   this.drawWarmStones(s,view,fraction);
   this.springFlow(springs);
+  this.drawLayoutRoute(c);
   for(const p of s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0)){const g=ForestNeolbi.geometry(p);ForestSurfaces.wash(c,g.cx*w,g.cy*h,g.rx*w,g.ry*h,'71,82,60',.14*p.canopyProgress,1.5);}
   const night=Math.floor(s.worldTick/600)%2===1;
 
