@@ -498,6 +498,72 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  assert.equal(getState(),original);
  assert.equal(scene.camera,originalCamera);
  assert.equal(JSON.stringify(saved),waitingSave);
+
+ const mariaPicker=win.document.getElementById('story-friend');
+ mariaPicker.value='maria';mariaPicker.dispatchEvent(new win.Event('change'));
+ click(start('brief'));
+ const briefSave=JSON.stringify(saved),q=selector=>win.document.querySelector(selector);
+ const advanceGuestUntil=done=>{
+  for(let i=0;i<180&&!done(getState());i++)F.step(getState(),{guestEngaged:true});
+  win.__qa.update();
+  assert.ok(done(getState()),'the actual world visit reached its expected stage');
+ };
+ const firstMaria=getState().recruitment.visitor;
+ assert.equal(firstMaria.species,'maria');
+ assert.equal(firstMaria.journey.phase,'explore');
+ assert.equal(firstMaria.journey.shortFinished,undefined);
+ assert.equal(q('#world').hidden,false);
+ const firstActivityTitle=q('#guest-activity-title').textContent;
+ assert.match(firstActivityTitle,/물가|호숫가/);
+ assert.ok(q('#guest-activity-text').textContent.trim());
+ assert.ok(!q('#visit-settle'),'the short first visit does not offer settlement');
+ advanceGuestUntil(s=>s.recruitment.records.maria?.journey.shortFinished);
+ assert.equal(getState().recruitment.visitor,null);
+ const rememberedMaria=getState().recruitment.records.maria;
+ const firstBank={x:rememberedMaria.pet.x,y:rememberedMaria.pet.y};
+ assert.equal(rememberedMaria.id,firstMaria.id);
+ assert.equal(F.World.regionAt(getState(),firstBank),'lakeshore');
+ assert.equal(F.World.inWater(getState(),firstBank),false);
+ assert.equal(JSON.stringify(saved),briefSave);
+
+ assert.match(q('#hint').textContent,/갈대 물가를 둘러보고 돌아갔어요/);
+ click('#hint');
+ const returnFromHistory='#visit-history [data-action="visit-return"][data-species="maria"]';
+ const historyEntry=q(returnFromHistory).closest('li');
+ assert.match(historyEntry.textContent,/마리아/);
+ assert.match(historyEntry.textContent,/다음에|다시 만나/);
+ click(returnFromHistory);
+ assert.equal(getState().recruitment.returnSpecies,'maria');
+ const returnWind=getState().weather.wind;
+ getState().weather.wind=65;
+ win.__qa.update();
+ assert.match(q('#visit-history').textContent,/날씨가 잔잔/);
+ getState().weather.wind=returnWind;
+ advanceGuestUntil(s=>s.recruitment.visitor?.id===firstMaria.id);
+ assert.equal(getState().recruitment.visitor.journey.shortFinished,true);
+ assert.equal(getState().recruitment.records.maria,undefined);
+ assert.equal(q('#visit-history').hidden,true);
+ click('#waiting-guest [data-action="visit"]');
+ const secondActivityTitle=q('#guest-activity-title').textContent;
+ assert.match(secondActivityTitle,/물가|호숫가/);
+ assert.notEqual(secondActivityTitle,firstActivityTitle);
+ assert.ok(q('#guest-activity-text').textContent.trim());
+ assert.ok(!q('#visit-settle'),'returning takes a second world action before settlement');
+ const choices=Array.from(win.document.querySelectorAll('#select-card [data-action="visit-option"]'),b=>b.dataset.id);
+ assert.deepEqual(choices,[],'a single safe place does not ask the player to choose');
+ advanceGuestUntil(s=>s.recruitment.visitor?.ready);
+ const secondBank=getState().recruitment.visitor.pet;
+ assert.ok(F.Space.distance(firstBank,secondBank)>.04,'the second walk ends at a visibly distinct bank point');
+ assert.equal(F.World.regionAt(getState(),secondBank),'lakeshore');
+ assert.equal(F.World.inWater(getState(),secondBank),false);
+ click('#visit-settle');
+ assert.ok(getState().individuals.some(p=>p.id===firstMaria.id&&p.active));
+ click('[data-action="story-exit"]');
+ assert.equal(getState(),original);
+ assert.equal(scene.camera,originalCamera);
+ assert.equal(JSON.stringify(saved),briefSave,'the natural departure, return, and settlement are isolated from the main save');
+ console.log('PASS: a brief first Maria visit returns through history, finishes a second world walk, and keeps the main save intact');
+
  for(const species of ['maria','jureong']){
   const select=win.document.getElementById('story-friend');
   select.value=species;select.dispatchEvent(new win.Event('change'));
@@ -507,6 +573,7 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
   assert.equal(win.document.getElementById('world').hidden,false);
   F.advance(getState(),105,{guestEngaged:true});
   win.__qa.update();
+  assert.equal(getState().recruitment.records[species],undefined,'a willing guest completes both activities in one visit');
   click('#visit-settle');
   assert.ok(getState().individuals.some(p=>p.species===species&&p.active));
   click('[data-action="story-exit"]');
@@ -711,6 +778,66 @@ assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster
  assert.equal(history.hidden,true);
  importSave(initial);
  console.log('PASS: deferring and recalling the same guest keeps a quiet history with a cancellable return');
+}
+{
+ const prior=F.clone(getState()),R=F.Recruitment;
+ const prepared=F.create(Date.now(),91);
+ prepared.started=true;
+ prepared.recruitment.serial=1;
+ prepared.settings.reducedMotion=true;
+ prepared.weather.remaining=240;
+ F.World.openLake(prepared);
+ importSave(prepared);
+ click('[data-tab="friends"]');
+ click('[data-action="recruit-wait"][data-species="maria"]');
+ const q=selector=>win.document.querySelector(selector);
+ for(let i=0;i<R.WAIT_SECONDS&&!getState().recruitment.visitor;i++)F.step(getState());
+ win.__qa.update();
+ const id=getState().recruitment.visitor?.id;
+ assert.equal(getState().recruitment.visitor?.species,'maria');
+ click('#waiting-guest [data-action="visit"]');
+ click('#visit-greet');
+ assert.equal(q('#world').hidden,false);
+ assert.match(q('#guest-activity-title').textContent,/물가|호숫가/);
+ const focus=q('#select-card [data-action="visit-focus"]');
+ assert.ok(focus&&!focus.hidden&&!focus.disabled,'the real shore can be framed from the activity card');
+ const beforeFocus=JSON.stringify(saved);
+ click('#select-card [data-action="visit-focus"]');
+ assert.ok(scene.camera.cx>1.25);
+ assert.equal(JSON.stringify(saved),beforeFocus,'framing the activity does not commit a new visit state');
+ for(let i=0;i<140&&!getState().recruitment.visitor?.ready;i++)F.step(getState(),{guestEngaged:true});
+ win.__qa.update();
+ assert.equal(getState().recruitment.visitor?.id,id);
+ assert.equal(getState().recruitment.visitor.ready,true);
+ assert.equal(getState().recruitment.records.maria,undefined);
+ assert.ok(!getState().events.some(e=>e.type==='visitor-departed'&&e.individual===id),'a handpicked visitor can stay');
+ click('#visit-settle');
+ assert.ok(saved.individuals.some(p=>p.id===id&&p.active));
+ importSave(prior);
+ console.log('PASS: explicitly waiting for Maria supports both shore activities and settlement in one visit');
+}
+{
+ const prior=F.clone(getState()),R=F.Recruitment;
+ const twoCrevices=F.create(Date.now(),91);
+ twoCrevices.started=true;
+ F.layout(twoCrevices,{'crevice-2':{x:1.04,y:.70}});
+ const dico=R.arrive(twoCrevices,'dico',F.personality,F.event);
+ R.open(twoCrevices);R.greet(twoCrevices);
+ importSave(twoCrevices);
+ click('[data-tab="friends"]');
+ click('#waiting-guest [data-action="visit"]');
+ const options=R.activityOptions(getState()),other=options.find(option=>option.id==='crevice');
+ assert.equal(options.length,2);
+ assert.equal(options[0].id,'crevice-2','the saved garden contains a different automatic choice');
+ assert.deepEqual(Array.from(win.document.querySelectorAll('#select-card [data-action="visit-option"]'),b=>b.dataset.id),Array.from(options,option=>option.id));
+ click('#select-card [data-action="visit-option"][data-id="'+other.id+'"]');
+ assert.equal(saved.recruitment.visitor.id,dico.id);
+ assert.equal(saved.recruitment.visitor.journey.optionId,other.id);
+ F.step(getState(),{guestEngaged:true});
+ win.__qa.update();
+ assert.ok(F.Space.distance(R.activityInfo(getState()).point,other.point)<.08,'the chosen crevice guides the actual visit');
+ importSave(prior);
+ console.log('PASS: a choice is offered for two usable world sites and the chosen site guides the live guest');
 }
 {
  const previous=F.clone(getState()),R=F.Recruitment;
