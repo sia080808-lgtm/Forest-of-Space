@@ -42,13 +42,11 @@ test('Madi is discoverable, keeps the shy personality and the agreed species and
  const visit=F.Recruitment.arrive(restored,'madi',F.personality);
  assert.deepEqual(visit.pet.personality,{version:1,a:-1,c:0,e:-1});
  F.Recruitment.open(restored);
- assert(F.Recruitment.steps(restored).buttons.greet);
- F.Recruitment.act(restored,'greet');
- assert.equal(visit.greetAt,0);
- F.Recruitment.encounterStep(restored);
- F.Recruitment.act(restored,'greet');
- assert.equal(visit.greetAt,0,'repeated greeting does not restart the reaction');
- for(let i=0;i<160&&!visit.ready;i++)F.Recruitment.encounterStep(restored);
+ F.Recruitment.greet(restored);
+ assert.equal(visit.journey.phase,'explore');
+ assert.throws(()=>F.Recruitment.greet(restored),/먼저 만나/);
+ restored.started=true;
+ for(let i=0;i<160&&!visit.ready;i++)F.step(restored);
  assert(visit.ready);
  assert.equal(F.Recruitment.settle(restored,F.event).species,'madi');
  assert.deepEqual(Object.values(Traits.hex('madi',1)),[2,2,4,2,5,3]);

@@ -122,7 +122,7 @@ class ForestScene {
  cameraChanged(){this.onCamera?.(this.camera);}
  saveCamera(){if(this.temporaryCamera||this.inspector||this.followFrame)return;try{localStorage.setItem('forest-camera-v2',JSON.stringify(this.camera.snapshot()));}catch{}}
  petSize(p){return 48*Forest.Shelter.growth(p)*(p.species==='neolbi'?ForestNeolbi.SIZE:p.species==='superbum'?ForestSuperbum.SIZE:1);}
- petAt(point){return this.state().individuals.filter(p=>p.active).find(p=>Forest.Space.distance(this.display[p.id]||p,point)<.09*(p.species==='neolbi'?ForestNeolbi.SIZE:p.species==='superbum'?ForestSuperbum.SIZE:1));}
+ petAt(point){const s=this.state(),guest=Forest.Recruitment.visible(s);return [...s.individuals.filter(p=>p.active),...(guest?[guest]:[])].find(p=>Forest.Space.distance(this.display[p.id]||p,point)<.09*(p.species==='neolbi'?ForestNeolbi.SIZE:p.species==='superbum'?ForestSuperbum.SIZE:1));}
  editorItems(){
   const s=this.state(),O=Forest.Objects,{patches,springs}=Forest.objectDrafts(s,this.preview);
   const items=[...patches.filter(p=>p.id!=='shelter'),...springs].map(z=>{
@@ -306,7 +306,8 @@ class ForestScene {
  autumnLeaf(){const E=typeof ForestEnvironment!=='undefined'?ForestEnvironment:null,s=this.state();if(!E||!s?.environment)return 0;const c=E.calendar(s);return c.id==='autumn'?.45*c.blend:c.prev==='autumn'&&c.blend<1?.45*(1-c.blend):0;}
  // v2.24 sectors: loose leaves (one each, no compost) and piles (5~12 raw leaves heaped in a low mound, compost beneath).
  drawFallen(){const s=this.state(),L=s.objects?.litter;if(!L)return;const c=this.ctx,w=this.w,h=this.h,size=.23*w*.62;
-  for(const l of L.leaves)this.drawFallenLeaf(l.x*w,l.y*h,l.rot,size,l.id);
+  const visitor=this.state().recruitment?.visitor;
+  for(const l of L.leaves)if(!visitor?.pet.carriedLeaf||visitor.journey.source!=='leaf:'+l.id)this.drawFallenLeaf(l.x*w,l.y*h,l.rot,size,l.id);
   for(const p of L.piles){const x=p.x*w,y=p.y*h,seed=+p.id.slice(5)||1,n=Math.ceil(p.O-1e-6),R=w*(.03+.02*Math.min(1,(p.O+p.U)/12));
    if(p.U>.01)this.compostStain(x,y+R*.1,R*1.6,R*.6,.45+.55*Math.min(1,p.U/8),seed);
    for(let k=n-1;k>=0;k--){const a=k*2.399+seed*1.7,rad=Math.sqrt((k+.5)/Math.max(n,1))*R,alpha=Math.min(1,p.O-k);this.drawFallenLeaf(x+Math.cos(a)*rad,y+Math.sin(a)*rad*.45-(n-k)/Math.max(n,1)*R*.5,a*1.3,size*(1.1+.12*((k*7+seed)%3)/2),k+seed,Math.max(.25,alpha));}}
@@ -1217,7 +1218,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   };
   const rainScene=globalThis.ForestAfterRain?.live(s);
   const riders=[];// friends drawn on top of the sun rock this frame (0.6.31)
-  for(const p of s.individuals.filter(x=>x.active).sort((a,b)=>drawOrder(a)-drawOrder(b))){
+  const guest=Forest.Recruitment.visible(s),actors=s.individuals.filter(p=>p.active);
+  if(guest)actors.push(guest);
+  for(const p of actors.sort((a,b)=>drawOrder(a)-drawOrder(b))){
    const placement=p===followedFriend?followedPlacement:this.friendPlacement(s,p,fraction,swimFor(p.id));
    if(placement.swimming){
     const swim=placement.pos;
@@ -1236,7 +1239,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    {const sp=kind==='idle'&&s.mode==='game'?Forest.Objects.strollPose?.(s,p,s.worldTick+fraction):null;if(sp){kind=sp.pose==='sniff'?'sniff':sp.pose==='sit'?'rest':'idle';if(sp.face&&!s.settings.reducedMotion){this.facing=this.facing||{};this.facing[p.id]=sp.face;}}}   // 0.8.7 stroll poses (render only)
    // 1.0.3 광합성 / 볕 쬐기 (render only): a friend standing still by day where it photosynthesises well shows the 광합성
    // pose; one resting on the sun rock while it holds sun shows 볕 쬐기 (with the bigger light motes when it also photosynthesises)
-   let photoOnRock=false;{const V=typeof ForestVitals!=='undefined'?ForestVitals:null;if(V&&s.mode==='game'){const g=V.photoGrade(s,p,Forest.light(s,p),Forest.Shelter.inside(s,p));
+   let photoOnRock=false;{const V=typeof ForestVitals!=='undefined'?ForestVitals:null;if(V&&p!==guest&&s.mode==='game'){const g=V.photoGrade(s,p,Forest.light(s,p),Forest.Shelter.inside(s,p));
     // on the rock: 볕 쬐기 only when the rock warms it (a cold day), 슈퍼 광합성 (big motes) whenever it photosynthesises there
     if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s)?'bask':photoOnRock?'photo':'rest';}
     else if(kind==='idle'&&(g==='good'||g==='near'||motion?.sunlight)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}

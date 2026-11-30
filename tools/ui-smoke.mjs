@@ -12,9 +12,10 @@ F.Objects.choose(saved,maria,()=>.9);
 assert.equal(maria.objectTask?.object,pile.id);
 saved.recruitment.pending.push('bonbon');
 F.Recruitment.tick(saved,{Space:F.Space,Social:F.Social,rng:()=>0,event:F.event,personality:F.personality});
-F.Recruitment.open(saved);
-F.advance(saved,210);
-assert.equal(saved.recruitment.visitor.ready,true);
+const legacyGuest=saved.recruitment.visitor;
+delete legacyGuest.journey;
+Object.assign(legacyGuest,{x:.5,y:.72,phase:'rest',seconds:150,water:20,leaves:3,open:true,ready:true});
+saved.recruitment.progress.bonbon.actions.leafNook=true;
 F.pause(saved,saved.savedAt);
 const interruptedVisit=F.clone(saved);
 win.RidleyNative={read:()=>JSON.stringify(saved),save:text=>{if(failed)return false;saved=JSON.parse(text);return true;},archive:()=>true,theme:()=>{}};
@@ -53,7 +54,7 @@ function checkInterruptedVisit(){
  assert.ok(p.motion.distance>0,'Maria resumes walking to the pile');
  assert.equal(s.recruitment.visitor.open,false);
  assert.equal(s.recruitment.visitor.ready,true);
- assert.equal(s.recruitment.visitor.seconds,interruptedVisit.recruitment.visitor.seconds);
+ assert.equal(s.recruitment.visitor.journey.phase,'ready');
  assert.deepEqual(F.clone(s.recruitment.progress.bonbon),interruptedVisit.recruitment.progress.bonbon);
  assert.match(label.textContent,/낙엽더미로 가고/);
 }
@@ -458,11 +459,19 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  assert.equal(getState().recruitment.visitor.species,'bonbon');
  click('#hint');
  click('#visit-greet');
- click('#visit-guide');
- assert.match(win.document.getElementById('visit-guide').textContent,/이끼 자리를 알려줬어요/);
- F.advance(getState(),90);
+ await new Promise(r=>setTimeout(r,710));
+ assert.equal(win.document.getElementById('world').hidden,false);
+ assert.match(win.document.getElementById('select-card').textContent,/숲에 온 손님/);
+ click('[data-tab="decorate"]');
+ assert.equal(win.document.getElementById('editor').hidden,false);
+ const progress=getState().worldTick;
+ F.advance(getState(),100);
  win.__qa.update();
- assert.equal(win.document.getElementById('visit-settle').hidden,false);
+ assert.equal(getState().worldTick,progress+100);
+ assert.equal(getState().recruitment.visitor.ready,true);
+ win.RidleyApp.back();win.__qa.update();
+ click('[data-tab="friends"]');
+ click('#waiting-guest [data-action="visit"]');
  click('#visit-settle');
  assert.equal(win.document.getElementById('world').hidden,false);
  assert.deepEqual(Array.from(getState().individuals.filter(p=>p.active),p=>p.name),['리들리','엘리시']);
@@ -470,8 +479,22 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  assert.equal(getState(),original);
  assert.equal(scene.camera,originalCamera);
  assert.equal(JSON.stringify(saved),arrivalSave);
+ for(const species of ['maria','jureong']){
+  const select=win.document.getElementById('story-friend');
+  select.value=species;select.dispatchEvent(new win.Event('change'));
+  click(start('explore'));
+  assert.equal(getState().recruitment.visitor.species,species);
+  assert.equal(getState().recruitment.visitor.journey.phase,'explore');
+  assert.equal(win.document.getElementById('world').hidden,false);
+  F.advance(getState(),105);
+  win.__qa.update();
+  click('#visit-settle');
+  assert.ok(getState().individuals.some(p=>p.species===species&&p.active));
+  click('[data-action="story-exit"]');
+  assert.equal(getState(),original);
+ }
  click('[data-action="admin-close"]');
- console.log('PASS: both first-day story entry points, restart, live encounter and return preserve the original save and camera');
+ console.log('PASS: first-day story, full world visit, Maria and Corona checkpoints, restart and save isolation');
 }
 click('#overview');assert.equal(scene.camera.overview,true);assert.equal(win.document.getElementById('overview').getAttribute('aria-label'),'기본 화면 배율로');click('#overview');assert.equal(scene.camera.overview,false);assert.equal(scene.camera.z,1);assert.equal(win.document.getElementById('overview').getAttribute('aria-label'),'월드 전체 보기');assert.equal(win.document.getElementById('home-view'),null,'one zoom button');assert.ok(win.document.getElementById('photo'),'photo button');{const before=JSON.stringify(getState());const sel=scene.selected;click('#photo');assert.equal(scene.selected,sel,'photo keeps the selection');assert.equal(JSON.stringify(getState()),before,'photo changes nothing');}assert.equal(win.document.getElementById('mode'),null,'no landscape mode button');
 // Detail controls must target the selected individual, and roster saves must preserve identity.
@@ -574,8 +597,22 @@ now+=1000;
 click('[data-action="cancel-layout"]');
 // v2.18 real UI paths: goals, one visitor, pause, settlement, planned capacity and 42 previews.
 click('[data-tab="friends"]');assert.ok(win.document.querySelector('[data-action="recruit-target"]'));assert.equal(win.document.querySelector('[data-action="welcome-neolbi"]'),null);
+const beforeLiveGuest=F.clone(getState());
 const live=getState();live.weather.wind=20;live.recruitment.target='bonbon';live.recruitment.progress.bonbon.valid=179;live.recruitment.progress.bonbon.failures=3;F.Recruitment.tick(live,{Space:F.Space,Social:F.Social,rng:()=>0,event:F.event,personality:F.personality});
-win.__qa.update();click('#waiting-guest [data-action="visit"]');assert.ok(win.document.getElementById('visit-canvas'));const frozen=getState().worldTick;F.advance(getState(),210);win.__qa.update();assert.equal(getState().worldTick,frozen);assert.equal(win.document.getElementById('visit-settle').disabled,false);const count=getState().individuals.length;click('[data-action="visit-settle"]');assert.equal(getState().individuals.length,count+1);assert.equal(getState().individuals.at(-1).species,'bonbon');assert.equal(getState().individuals.at(-1).active,false);
+win.__qa.update();click('#waiting-guest [data-action="visit"]');
+assert.ok(win.document.getElementById('visit-canvas'));
+const greetingTick=getState().worldTick;F.advance(getState(),4);win.__qa.update();
+assert.equal(getState().worldTick,greetingTick+4);
+assert.equal(getState().recruitment.visitor.journey.phase,'intro');
+click('#visit-greet');await new Promise(r=>setTimeout(r,710));
+F.advance(getState(),130);win.__qa.update();
+assert.equal(win.document.getElementById('visit-settle').disabled,false);
+const count=getState().individuals.length;click('[data-action="visit-settle"]');
+assert.equal(getState().individuals.length,count+1);
+assert.equal(getState().individuals.at(-1).species,'bonbon');
+assert.equal(getState().individuals.at(-1).active,true);
+importSave(beforeLiveGuest);
+click('[data-tab="friends"]');
 assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster panel (0.8.2)');assert.ok(!win.document.getElementById('page').textContent.includes(' / 5'),'no 5-friend count');
 // A guest arrival updates the current page, and the message opens the right scene.
 {
@@ -586,7 +623,7 @@ assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster
  F.Recruitment.arrive(s,'madi',F.personality);F.step(s,{visible:false});win.__qa.update();
  assert.equal(q('#waiting-guest'),banner,'guest arrival refreshes the banner in place');
  assert.ok(!banner.hidden&&nav.hasAttribute('data-guest-waiting'));
- assert.match(banner.textContent,/마디가 기다리고 있어요/);
+ assert.match(banner.textContent,/마디가 첫인사를 기다려요/);
  click('[data-tab="world"]');win.__qa.update();
  assert.match(q('#hint').textContent,/물가가 열렸어요/);
  click('#hint');
@@ -597,16 +634,15 @@ assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster
  click('#hint');
  assert.ok(getState().recruitment.visitor.open);
  const greet=q('#visit-greet'),art=q('#visit-canvas');
- assert.ok(greet.compareDocumentPosition(art)&win.Node.DOCUMENT_POSITION_FOLLOWING);
- click('#visit-greet');
- assert.ok(greet.disabled);assert.equal(greet.textContent,'인사를 나눴어요');
+ assert.ok(art.compareDocumentPosition(greet)&win.Node.DOCUMENT_POSITION_FOLLOWING);
  failed=true;click('[data-action="visit-close"]');failed=false;
- assert.ok(q('#world').hidden&&getState().recruitment.visitor.open,'failed save leaves the encounter open');
- click('[data-action="visit-close"]');
+ assert.ok(q('#world').hidden&&getState().recruitment.visitor.open,'failed save keeps the first meeting open');
+ click('#visit-greet');assert.ok(greet.disabled);assert.equal(q('#visit-status').textContent,'인사를 나눴어요.');
+ await new Promise(r=>setTimeout(r,710));
  assert.ok(!q('#world').hidden&&!getState().recruitment.visitor.open);
  click('[data-tab="friends"]');click('#waiting-guest [data-action="visit"]');
- assert.equal(q('#visit-greet').textContent,'인사를 나눴어요','reopening retains the greeting');
- click('[data-action="visit-close"]');
+ assert.equal(q('#visit-greet'),null,'reopening a guest focuses on the world');
+ assert.match(q('#select-card').textContent,/숲에 온 손님/);
  importSave(snapshot);
  console.log('PASS: live guest arrival, event-specific lake navigation, greeting, and return to the world');
 }
@@ -711,6 +747,7 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
 {click('#settings');const caps=[...win.document.querySelectorAll('#page .st-cap')].map(h=>h.textContent);assert.deepEqual(caps,['화면','소리','숲의 기후','기록','더 보기']);
  assert.equal(win.document.querySelector('[data-action="facility-home"]'),null,'no shelter row in settings');
  click('[data-action="theme-set"][data-v="night"]');assert.equal(saved.settings.theme,'night');click('[data-action="theme-set"][data-v="day"]');assert.equal(saved.settings.theme,'day');assert.equal(win.document.querySelector('[data-action="theme-set"][data-v="auto"]'),null,'only light and dark modes');
+ getState().individuals[0].first.drink=true;
  click('[data-action="climate-set"][data-v="C04"]');assert.equal(saved.environment.climateMode,'fixed');click('[data-action="climate-set"][data-v="season"]');assert.equal(saved.environment.climateMode,undefined);
  adminPanel('time');const panel=win.document.getElementById('admin-panel');assert.equal(panel.hidden,false);assert.equal(panel.querySelectorAll('.adm-tab').length,10);
  const t0=getState().worldTick,run=args=>{const b=[...panel.querySelectorAll('[data-action="admin-run"]')].find(x=>x.dataset.args===JSON.stringify(args));assert.ok(b,'button '+args);b.click();};
@@ -1059,5 +1096,5 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');
-console.log('PASS: v2.18 recruitment UI, dedicated encounter, pause, settlement, planned roster, all 42 isolated previews');
+console.log('PASS: recruitment, continuous world time, settlement, planned roster and all 42 isolated previews');
 console.log('PASS: boot, card release, biology preservation, write rollback, zoom bounds/reset, pan state isolation, pinch ownership, 350ms pickup, second-finger cancel, held drop coordinates, audio sliders, folded layout cancel, no 검수실 and the 스킬 보기 button, pause/resume');await win.happyDOM.abort();win.close();
