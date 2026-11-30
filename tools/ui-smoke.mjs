@@ -42,6 +42,33 @@ function openEditorMenu(){
  assert.ok(menu,'editor options are available');
  if(menu.getAttribute('aria-expanded')!=='true')menu.click();
 }
+function layoutImpact(kind){
+ const impact=win.document.querySelector('#editor [data-layout-impact="'+kind+'"]');
+ assert.ok(impact&&!impact.hidden&&impact.textContent.trim(),'the draft shows a '+kind+' impact');
+ assert.equal(scene.layoutImpact?.kind,kind);
+ return impact.textContent;
+}
+function finishFirstLife(p){
+ const s=getState(),info=()=>F.FirstLife.info(s,p);
+ assert.equal(info()?.phase,'pending');
+ assert.ok(info().activity);
+ for(let t=0;t<150&&!p.motion?.firstLife&&info()?.phase!=='complete';t++)F.step(s);
+ win.__qa.update();
+ assert.ok(p.motion?.firstLife,'the settled friend shows the actual first-life motion');
+ click('[data-pet="'+p.id+'"]');
+ assert.ok(win.document.querySelector('#select-card .select-head p').textContent.includes(info().label));
+ for(let t=0;t<150&&info()?.phase!=='complete';t++)F.step(s);
+ win.__qa.update();
+ assert.equal(info()?.phase,'complete');
+ const starts=s.events.filter(e=>e.type==='first-life-start'&&e.individual===p.id);
+ const done=s.events.filter(e=>e.type==='first-life-complete'&&e.individual===p.id);
+ assert.equal(starts.length,1);
+ assert.equal(done.length,1);
+ assert.equal(done[0].activity,info().activity);
+ assert.ok(F.World.inside(s,done[0].viewPoint));
+ return info().activity;
+}
+let adminMariaActivity;
 function checkInterruptedVisit(){
  const s=getState(),p=s.individuals[0];
  scene.onSelect('pet',p.id);
@@ -628,15 +655,52 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  }
  console.log('PASS: all nine story pickers show their own habitat and reach a real waiting arrival after preparation');
 
+ for(const [species] of scenarioCases){
+  const pick=q('#story-friend');
+  pick.value=species;pick.dispatchEvent(new win.Event('change'));
+  assert.match(q(start('first-life')).textContent,/함께 살기 직후/);
+  click(start('first-life'));
+  const realSave=JSON.stringify(saved);
+  const resident=getState().individuals.find(p=>p.active&&p.species===species&&F.FirstLife.info(getState(),p));
+  assert.ok(resident,species+' is an actual resident in the checkpoint');
+  assert.equal(getState().recruitment.visitor,null);
+  assert.equal(getState().recruitment.settled.includes(resident.id),true);
+  assert.notEqual(scene.camera,originalCamera);
+  const activity=finishFirstLife(resident);
+  if(species==='maria')adminMariaActivity=activity;
+  click('[data-action="story-exit"]');
+  assert.equal(getState(),original);
+  assert.equal(scene.camera,originalCamera);
+  assert.equal(JSON.stringify(saved),realSave);
+ }
+ console.log('PASS: every species settles normally in an isolated first-life checkpoint, completes its first action, and restores the real save and camera');
+
  const elephanPicker=q('#story-friend');
  elephanPicker.value='neolbi';elephanPicker.dispatchEvent(new win.Event('change'));
  click(start('habitat'));
+ const realShadeSave=JSON.stringify(saved),shadeBefore=JSON.stringify(getState());
  click(prep);
  assert.equal(win.document.getElementById('editor').hidden,false);
  assert.equal(F.Recruitment.elephanHabitat(getState(),F.Space,F.Social),null);
  assert.deepEqual(F.clone(getState().recruitment.waiting),{species:'neolbi',seconds:0});
- scene.preview.shade={x:.78,y:.73};
+ const initialImpact=layoutImpact('shade');
+ const moveShadeDraft=()=>{
+  scene.preview.shade={x:.805,y:.73};
+  openEditorMenu();click('[data-move="left"]');
+  assert.notEqual(layoutImpact('shade'),initialImpact,'the preview explains the changed path after moving the shade');
+  assert.equal(JSON.stringify(getState()),shadeBefore,'moving the preview does not edit the running layout');
+  assert.equal(JSON.stringify(saved),realShadeSave);
+ };
+ moveShadeDraft();
+ click('[data-action="cancel-layout"]');
+ assert.equal(scene.layoutImpact,null);
+ assert.equal(JSON.stringify(getState()),shadeBefore);
+ click(prep);
+ moveShadeDraft();
  click('[data-action="save-layout"]');
+ assert.equal(scene.layoutImpact,null);
+ assert.equal(F.Objects.patch(getState(),'shade').x,.78);
+ assert.equal(JSON.stringify(saved),realShadeSave);
  assert.match(win.document.getElementById('hint').textContent,/그늘까지 길이 이어졌어요/);
  const shadeStory=getState();
  for(let t=0;t<F.Recruitment.WAIT_SECONDS&&!shadeStory.recruitment.visitor;t++)F.step(shadeStory);
@@ -668,19 +732,29 @@ assert.equal(win.document.querySelector('#select-card [data-action^="facility-"]
 click('[data-tab="decorate"]');
 assert.ok(win.document.querySelector('#editor [data-action="editor-mode"][data-id="shop"]'));
 assert.deepEqual(Array.from(scene.editorShelters(),f=>f.label),['기본 쉼터']);
+const beforeShelterImpact=JSON.stringify(getState()),beforeShelterSave=JSON.stringify(saved);
 click('[data-action="edit-shelter"][data-id="shelter-0"]');
+assert.match(layoutImpact('shelter'),/샘터|출입구|입구|동선/);
 openEditorMenu();click('[data-action="facility-expand"]');assert.ok(scene.facilityPreview);
+layoutImpact('shelter');
+assert.equal(JSON.stringify(getState()),beforeShelterImpact);
+assert.equal(JSON.stringify(saved),beforeShelterSave);
 assert.equal(win.document.querySelector('[data-action="facility-mirror"]'),null);
 click('[data-action="cancel-layout"]');assert.equal(scene.facilityPreview,null);
+assert.equal(scene.layoutImpact,null);
+assert.equal(JSON.stringify(getState()),beforeShelterImpact);
+assert.equal(JSON.stringify(saved),beforeShelterSave);
 assert.equal(getState().shelters.facilities[0].level,1);
 click('[data-action="edit-shelter"][data-id="shelter-0"]');
 openEditorMenu();click('[data-action="facility-expand"]');failed=true;
+layoutImpact('shelter');
 const balanceBeforeExpansion=F.Sunlight.balance(getState());
 click('[data-action="facility-save"]');assert.equal(getState().shelters.facilities[0].level,1);
 assert.equal(F.Sunlight.balance(getState()),balanceBeforeExpansion);
 failed=false;click('[data-action="facility-save"]');assert.equal(saved.shelters.facilities[0].level,2);
 assert.equal(saved.sunlight.balance,balanceBeforeExpansion-F.Sunlight.prices.expansion);
 assert.equal(scene.facilityPreview,null);
+assert.equal(scene.layoutImpact,null);
 click('[data-action="editor-mode"][data-id="shop"]');
 click(shopCard('shelter'));
 assert.ok(scene.facilityPreview);assert.notEqual(scene.facilityPreview.id,'shelter-0');
@@ -865,8 +939,13 @@ assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster
  assert.ok(!getState().events.some(e=>e.type==='visitor-departed'&&e.individual===id),'a handpicked visitor can stay');
  click('#visit-settle');
  assert.ok(saved.individuals.some(p=>p.id===id&&p.active));
+ const maria=getState().individuals.find(p=>p.id===id&&p.active);
+ assert.equal(finishFirstLife(maria),adminMariaActivity);
+ win.RidleyApp.nativePause();
+ assert.equal(F.FirstLife.info(saved,id)?.phase,'complete');
+ win.RidleyApp.nativeResume();
  importSave(prior);
- console.log('PASS: explicitly waiting for Maria supports both shore activities and settlement in one visit');
+ console.log('PASS: directly awaited Maria finishes both visit activities and shares the same first-life action as the admin checkpoint');
 }
 {
  const prior=F.clone(getState()),R=F.Recruitment;

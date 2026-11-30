@@ -796,6 +796,8 @@ function settle(s,event,join){
  const p=JSON.parse(JSON.stringify(v.pet));
  delete p.motion;delete p.walkPlan;delete p.carriedLeaf;
  if(v.species==='neolbi'&&v.journey.visitedShade)p.welcomeShade=v.journey.visitedShade;
+ const firstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
+ firstLife.attach(s,p,v);
  s.individuals.push(p);
  join?.(p);
  r.settled.push(v.id);
