@@ -414,6 +414,65 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  click('[data-action="admin-close"]');
  console.log('PASS: motion preview shows Maria swimming, Madi rear-seat and cooling, spores and the second generation with no save writes');
 }
+{
+ adminPanel('story');
+ now=Math.max(now,carry.suppressUntil);
+ const start=mode=>'[data-action="story-start"][data-id="'+mode+'"]';
+ const bar=win.document.getElementById('story-bar'),welcome=win.document.getElementById('welcome');
+ const original=getState(),originalCamera=scene.camera;
+ click(start('start'));
+ const stored=JSON.stringify(saved);
+ assert.equal(bar.hidden,false);
+ assert.equal(welcome.hidden,false);
+ assert.notEqual(getState(),original);
+ assert.notEqual(scene.camera,originalCamera);
+ click('#enter');
+ F.advance(getState(),15);
+ win.__qa.update();
+ assert.match(win.document.getElementById('hint').textContent,/따라보기/);
+ assert.equal(win.document.getElementById("hint").disabled,false,"the follow hint is clickable");
+ click('#hint');
+ assert.ok(scene.followFrame,'the first guide follows Ridley');
+ for(let t=0;t<150&&F.Sunlight.balance(getState())<F.Sunlight.prices.moss;t++)F.step(getState());
+ win.__qa.update();
+ assert.match(win.document.getElementById('hint').textContent,/새로 놓기/);
+ click('#hint');
+ assert.equal(win.document.querySelector(shopCard('moss')).disabled,false);
+ win.RidleyApp.back();
+ click('[data-action="story-restart"]');
+ assert.equal(welcome.hidden,false);
+ assert.equal(getState().worldTick,0);
+ click('#enter');
+ win.RidleyApp.nativePause();
+ win.RidleyApp.nativeResume();
+ assert.equal(JSON.stringify(saved),stored);
+ click('[data-action="story-exit"]');
+ assert.equal(getState(),original);
+ assert.equal(scene.camera,originalCamera);
+ assert.equal(bar.hidden,true);
+ assert.equal(win.document.querySelector('.adm-tab.on')?.dataset.tabId,'story');
+
+ click(start('arrival'));
+ const arrivalSave=JSON.stringify(saved);
+ assert.equal(welcome.hidden,true);
+ assert.equal(getState().recruitment.visitor.species,'bonbon');
+ click('#hint');
+ click('#visit-greet');
+ click('#visit-guide');
+ assert.match(win.document.getElementById('visit-guide').textContent,/이끼 자리를 알려줬어요/);
+ F.advance(getState(),90);
+ win.__qa.update();
+ assert.equal(win.document.getElementById('visit-settle').hidden,false);
+ click('#visit-settle');
+ assert.equal(win.document.getElementById('world').hidden,false);
+ assert.deepEqual(Array.from(getState().individuals.filter(p=>p.active),p=>p.name),['리들리','엘리시']);
+ click('[data-action="story-exit"]');
+ assert.equal(getState(),original);
+ assert.equal(scene.camera,originalCamera);
+ assert.equal(JSON.stringify(saved),arrivalSave);
+ click('[data-action="admin-close"]');
+ console.log('PASS: both first-day story entry points, restart, live encounter and return preserve the original save and camera');
+}
 click('#overview');assert.equal(scene.camera.overview,true);assert.equal(win.document.getElementById('overview').getAttribute('aria-label'),'기본 화면 배율로');click('#overview');assert.equal(scene.camera.overview,false);assert.equal(scene.camera.z,1);assert.equal(win.document.getElementById('overview').getAttribute('aria-label'),'월드 전체 보기');assert.equal(win.document.getElementById('home-view'),null,'one zoom button');assert.ok(win.document.getElementById('photo'),'photo button');{const before=JSON.stringify(getState());const sel=scene.selected;click('#photo');assert.equal(scene.selected,sel,'photo keeps the selection');assert.equal(JSON.stringify(getState()),before,'photo changes nothing');}assert.equal(win.document.getElementById('mode'),null,'no landscape mode button');
 // Detail controls must target the selected individual, and roster saves must preserve identity.
 const companion=JSON.parse(JSON.stringify(getState().individuals[0]));companion.id='ridley-qa-owned';companion.name='검수 친구';companion.active=false;companion.mounted=false;getState().individuals.push(companion);
@@ -653,7 +712,7 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  assert.equal(win.document.querySelector('[data-action="facility-home"]'),null,'no shelter row in settings');
  click('[data-action="theme-set"][data-v="night"]');assert.equal(saved.settings.theme,'night');click('[data-action="theme-set"][data-v="day"]');assert.equal(saved.settings.theme,'day');assert.equal(win.document.querySelector('[data-action="theme-set"][data-v="auto"]'),null,'only light and dark modes');
  click('[data-action="climate-set"][data-v="C04"]');assert.equal(saved.environment.climateMode,'fixed');click('[data-action="climate-set"][data-v="season"]');assert.equal(saved.environment.climateMode,undefined);
- adminPanel('time');const panel=win.document.getElementById('admin-panel');assert.equal(panel.hidden,false);assert.equal(panel.querySelectorAll('.adm-tab').length,9);
+ adminPanel('time');const panel=win.document.getElementById('admin-panel');assert.equal(panel.hidden,false);assert.equal(panel.querySelectorAll('.adm-tab').length,10);
  const t0=getState().worldTick,run=args=>{const b=[...panel.querySelectorAll('[data-action="admin-run"]')].find(x=>x.dataset.args===JSON.stringify(args));assert.ok(b,'button '+args);b.click();};
  run(['time','night']);assert.ok(getState().worldTick>t0);assert.equal(((saved.worldTick%1200)+1200)%1200,1000);
  click('[data-tab-id="weather"]');run(['weather','rain']);assert.equal(getState().weather.kind==='rain'||getState().weather.kind==='snow',true);
