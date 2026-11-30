@@ -486,13 +486,34 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
   assert.equal(getState().recruitment.visitor.species,species);
   assert.equal(getState().recruitment.visitor.journey.phase,'explore');
   assert.equal(win.document.getElementById('world').hidden,false);
-  F.advance(getState(),105);
+  F.advance(getState(),105,{guestEngaged:true});
   win.__qa.update();
   click('#visit-settle');
   assert.ok(getState().individuals.some(p=>p.species===species&&p.active));
   click('[data-action="story-exit"]');
   assert.equal(getState(),original);
  }
+ click(start('shade'));
+ assert.equal(win.document.getElementById('editor').hidden,false);
+ assert.equal(F.Recruitment.elephanHabitat(getState(),F.Space,F.Social),null);
+ scene.preview.shade={x:.78,y:.73};
+ click('[data-action="save-layout"]');
+ assert.match(win.document.getElementById('hint').textContent,/그늘까지 길이 이어졌어요/);
+ const shadeStory=getState();
+ F.step(shadeStory);
+ win.__qa.update();
+ assert.equal(shadeStory.recruitment.visitor?.species,'neolbi');
+ click('[data-tab="friends"]');
+ click('#waiting-guest [data-action="visit"]');
+ click('#visit-greet');
+ await new Promise(r=>setTimeout(r,710));
+ for(let t=0;t<90&&!getState().recruitment.visitor?.ready;t++)F.step(getState(),{guestEngaged:true});
+ win.__qa.update();
+ click('#visit-settle');
+ assert.equal(getState().individuals.find(p=>p.species==='neolbi')?.welcomeShade,'shade');
+ click('[data-action="story-exit"]');
+ assert.equal(getState(),original);
+ assert.equal(JSON.stringify(getState()),JSON.stringify(original));
  click('[data-action="admin-close"]');
  console.log('PASS: first-day story, full world visit, Maria and Corona checkpoints, restart and save isolation');
 }
@@ -605,7 +626,7 @@ const greetingTick=getState().worldTick;F.advance(getState(),4);win.__qa.update(
 assert.equal(getState().worldTick,greetingTick+4);
 assert.equal(getState().recruitment.visitor.journey.phase,'intro');
 click('#visit-greet');await new Promise(r=>setTimeout(r,710));
-F.advance(getState(),130);win.__qa.update();
+F.advance(getState(),130,{guestEngaged:true});win.__qa.update();
 assert.equal(win.document.getElementById('visit-settle').disabled,false);
 const count=getState().individuals.length;click('[data-action="visit-settle"]');
 assert.equal(getState().individuals.length,count+1);
@@ -645,6 +666,31 @@ assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster
  assert.match(q('#select-card').textContent,/숲에 온 손님/);
  importSave(snapshot);
  console.log('PASS: live guest arrival, event-specific lake navigation, greeting, and return to the world');
+}
+{
+ const initial=F.clone(getState());
+ const s=getState(),id=F.Recruitment.arrive(s,'madi',F.personality).id;
+ win.__qa.update();
+ scene.onSelect('pet',id);
+ click('[data-action="visit-defer"]');
+ assert.equal(getState().recruitment.visitor,null);
+ click('[data-tab="friends"]');
+ const history=win.document.getElementById('visit-history');
+ assert.equal(history.hidden,false);
+ assert.match(history.textContent,/마디/);
+ assert.equal(win.document.querySelector('[data-tab="friends"]').hasAttribute('data-guest-waiting'),false);
+ click('#visit-history [data-action="visit-return"]');
+ assert.equal(getState().recruitment.returnSpecies,'madi');
+ click('#visit-history [data-action="visit-return-cancel"]');
+ assert.equal(getState().recruitment.returnSpecies,null);
+ click('#visit-history [data-action="visit-return"]');
+ const current=getState();
+ F.Recruitment.tick(current,{Space:F.Space,Social:F.Social,rng:()=>.99,event:F.event,personality:F.personality});
+ win.__qa.update();
+ assert.equal(getState().recruitment.visitor.id,id);
+ assert.equal(history.hidden,true);
+ importSave(initial);
+ console.log('PASS: deferring and recalling the same guest keeps a quiet history with a cancellable return');
 }
 {
  const s=getState(),hint=win.document.getElementById('hint');

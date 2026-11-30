@@ -211,6 +211,63 @@ class ForestScene {
  springVisible(){return Forest.Objects.springs(this.state()).some(z=>{const p=this.camera.screen(z);return p.x>-30&&p.x<this.vw+30&&p.y>-30&&p.y<this.vh+30;});}
 
  frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<33)return;this.dt=Math.min(.1,(t-this.last)/1000||.033);this.last=t;if(this.inspector){this.inspector.update(this.dt);this.phase=this.inspector.time;}else this.phase=t/1000;this.draw(this.dt);if(this.onSunlightGain)this.presentSunlight(t/1000);}
+ drawGreeting(canvas,pet,{point=pet,time=0,reactionAge=null}={}){
+  if(!this.ready)return;
+  const s=this.state(),width=canvas.width,height=canvas.height,c=canvas.getContext('2d'),cal=this.cal();
+  const key=[pet.id,point.x,point.y,width,height,s.layoutRevision,s.world.regions.join(','),cal?.id,cal?.blend<.5,Forest.Environment.timeKey(s),s.weather.kind,Forest.World.frozen(s)].join('|');
+  if(this.greetingShot?.canvas!==canvas||this.greetingShot.key!==key){
+   const scale=width/120,foot={x:width*.50,y:height*.66};
+   const tx=foot.x-point.x*this.w*scale,ty=foot.y-point.y*this.h*scale;
+   const shot=this.greetingShot={canvas,key,foot,scale,last:-Infinity,background:ForestEffects.canvas(width,height)};
+   this.drawGreetingGround(shot.background,{scale,tx,ty,time,cal});
+  }
+  const shot=this.greetingShot,greeting=reactionAge!==null,reduced=s.settings.reducedMotion;
+  if(shot.greeted===greeting&&(reduced||time-shot.last<1/24))return;
+  shot.greeted=greeting;shot.last=time;
+  c.drawImage(shot.background,0,0);
+  const growth=Forest.Shelter.growth(pet),foot=shot.foot,scale=shot.scale,direction=this.facing?.[pet.id]||1;
+  ForestSurfaces.wash(c,foot.x,foot.y,9*growth*scale,2*growth*scale,'68,61,42',.20,1);
+  c.save();
+  c.translate(foot.x,foot.y);
+  c.scale(pet.species==='madi'?-direction:pet.species==='dico'?1:direction,1);
+  c.scale(48*growth*scale/1254,48*growth*scale/1254);
+  c.translate(-627,-1065.9);
+  ForestRig.draw(c,this.assets,{
+   species:pet.species,young:pet.visualStage<2,kind:pet.species==='madi'?(greeting?'greet':'peek'):'idle',
+   phase:reduced?0:(reactionAge??time),expression:greeting?'happy':'neutral',reduced,personality:pet.personality
+  });
+  c.restore();
+  ForestEffects.gradeOver(c,s,width,height);
+ }
+ drawGreetingGround(canvas,{scale,tx,ty,time,cal}){
+  const s=this.state(),c=canvas.getContext('2d'),w=this.w,h=this.h,vw=canvas.width,vh=canvas.height;
+  const screen=p=>({x:p.x*w*scale+tx,y:p.y*h*scale+ty});
+  const view={x0:-tx/(w*scale),y0:-ty/(h*scale),x1:(vw-tx)/(w*scale),y1:(vh-ty)/(h*scale)};
+  // On-screen terrain methods are reused with a fixed camera, so the portrait never moves the player's camera.
+  const scene=Object.assign(Object.create(this),{ctx:c,vw,vh,phase:time,camera:{scale,screen},preview:{},objectExpansionPreview:null,_prints:null});
+  const paper=this.assets.garden,region=Forest.World.bounds(s);
+  c.fillStyle='#f7f0e2';c.fillRect(0,0,vw,vh);c.drawImage(paper,paper.width*.44,paper.height*.02,paper.width*.16,paper.height*.1,0,0,vw,vh);
+  c.save();c.translate(tx,ty);c.scale(scale,scale);c.beginPath();
+  c.rect(region.x0*w,region.y0*h,(region.x1-region.x0)*w,(region.y1-region.y0)*h);c.clip();
+  const trees=Forest.Trees.drafts(s,{}).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
+  scene.drawFloor(c,w,h,trees,cal,view);
+  scene.seasonProps(c,w,h);
+  scene.drawSouth(c,w,h,s);
+  scene.drawTreeGround(c,s,trees,w,h,cal,view);
+  for(const f of s.shelters?.facilities||[])scene.shelterArt(f);
+  scene.drawStoneShelf(c,s,w,h);
+  const {patches,springs}=Forest.objectDrafts(s,{});
+  const visible=patches.filter(p=>overlapsView(view,p.x-.27,p.y-.25,p.x+.27,p.y+.08)).sort((a,b)=>a.y-b.y);
+  for(const p of visible)scene.terrain(p);
+  scene.drawFallen();
+  scene.springFlow(springs.filter(p=>overlapsView(view,p.x-.3,p.y-.16,p.x+.3,p.y+.16)));
+  for(const t of trees){
+   const type=Forest.Trees.data(t);
+   if(overlapsView(view,t.x-type.width,t.y-type.height,t.x+type.width,t.y))scene.drawTreeArt(c,t,w,h,cal);
+  }
+  for(const p of visible)if(Forest.Objects.kindOf(p.id)==='shade')scene.canopy(p);
+  c.restore();
+ }
  presentSunlight(now){
   const s=this.state(),gain=s.sunlight?.gain;
   if(this.sunlightPreview!==this.inspector){

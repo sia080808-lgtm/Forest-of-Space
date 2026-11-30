@@ -226,12 +226,27 @@
 nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:calc(50% + 9px);width:8px;height:8px;border-radius:50%;background:#b4784e;box-shadow:0 0 0 2px var(--bg);pointer-events:none}
 .visit-intro{margin:14px 0 0}
 .visit-intro p{margin:0 0 8px;font-size:14px;color:var(--muted)}
-.visit-intro button{width:100%}
+.guest-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.guest-actions .primary{flex:1 1 140px;width:auto}
+.guest-actions .text-button{flex:0 1 auto;min-height:44px;margin:0;padding:8px 4px;font-size:13px;color:var(--muted)}
+.visit-intro .guest-actions .text-button{margin-inline:auto}
+#visit-history h3{margin-bottom:4px}
+.visit-history-list{list-style:none;margin:0;padding:0}
+.visit-history-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.visit-history-row:first-child{border-top:0}
+.visit-history-row div{min-width:0}
+.visit-history-row p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.visit-history-row .text-button{min-height:44px;margin:0;padding:6px 0 6px 6px;white-space:nowrap}
 #select-card .guest-status{margin:10px 0}
 #world:has(#select-card[data-guest-key]:not([hidden])) #hint{display:none}
 .adm-story label{font-size:13px;margin-right:8px}.adm-story select{min-height:34px;border:1px solid var(--line);padding:3px 7px;border-radius:8px;background:var(--panel);color:var(--ink)}
 #story-bar small{overflow:hidden;text-overflow:ellipsis}
 #visit-canvas{display:block;width:100%;height:auto;border-radius:24px}
+@media(max-height:640px){
+ #page:has(>#visit-canvas){padding-top:12px}
+ #visit-canvas{max-height:max(152px,calc(100dvh - 376px));object-fit:cover}
+ .visit-intro{margin-top:10px}
+}
 .hint.show:disabled{opacity:1;pointer-events:none}
 
 /* Today in the forest uses the world card surface and leaves the navigation visible. */
