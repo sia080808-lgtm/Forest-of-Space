@@ -349,11 +349,10 @@ class ForestScene {
  // A friend standing on (or climbing) the sun rock is drawn over it, not hidden by the rock's occlusion pass.
  onRock(pos,id){return Forest.Space.obstacles(this.state()).some(t=>t.type==='rock'&&(!id||t.id===id)&&((pos.x-t.x)/t.rx)**2+((pos.y-t.y)/t.ry)**2<1);}
  rainPuddle(pool){
-  const c=this.ctx,x=pool.point.x*this.w,y=pool.point.y*this.h,r=pool.radius*this.w;
-  const level=Math.min(1,pool.amount/pool.cap),depth=Math.min(1,pool.amount/1.35);
-  const stone=pool.style==='rock'||pool.style==='crevice',seed=pool.point.x*7+pool.point.y*3;
+  const c=this.ctx,x=pool.point.x*this.w,y=pool.point.y*this.h;
+  const {r,level,stone,wide,high}=ForestSurfaces.rainPoolSize(pool,this.w);
+  const depth=Math.min(1,pool.amount/1.35),seed=pool.point.x*7+pool.point.y*3;
   if(stone)ForestSurfaces.wash(c,x-3,y-r*.62,r*.74,r*.76,'113,117,88',.28*Math.sqrt(level),seed);
-  const wide=r*(.58+.82*level),high=r*(.22+.23*level)*(stone?1:.77);
   ForestSurfaces.wash(c,x-1,y+1,wide*1.25,high*1.32,'115,109,83',.14*Math.sqrt(level),seed);
   ForestSurfaces.wash(c,x,y,wide,high,'111,152,149',.53*Math.sqrt(depth),seed);
  }
@@ -465,12 +464,10 @@ class ForestScene {
  // it) are overhead and are drawn after every friend, so friends walk under the leaves but in front of / behind the tuft.
  canopy(p,part='leaves'){const c=this.ctx,size=.34*this.w,x=p.x*this.w,y=p.y*this.h,s=this.state(),t=s.settings.reducedMotion?0:this.phase;
  const leaves=()=>{c.moveTo(-64,-64);c.lineTo(640,-64);c.lineTo(640,300);c.lineTo(236,300);c.lineTo(228,262);c.lineTo(-64,262);c.closePath();};
- const a=Math.sin(t*2.25)*(s.weather.wind>=60?13:s.weather.wind>=40?7:2)*Math.PI/180;
+ const a=ForestSurfaces.shadeSway(t,s.weather.wind);
  c.save();c.translate(x-size/2,y-size*.75);c.scale(size/512,size/512);
  if(part==='base'){c.save();c.translate(204,395);c.rotate(a);c.translate(-204,-395);c.beginPath();c.rect(-64,-64,704,704);leaves();c.clip('evenodd');this.seasonal('shadePlant',f=>c.drawImage(f,0,0));c.restore();c.drawImage(this.sa('shadeGround'),0,0);c.restore();return;}
  c.save();c.translate(204,395);c.rotate(a);c.translate(-204,-395);c.beginPath();leaves();c.clip();this.seasonal('shadePlant',f=>c.drawImage(f,0,0));ForestEffects.snow(c,this.assets.shadePlant,(p.roofSnow||0)/(12*p.exposure),0,0);
- const wet=Math.max(0,Math.min(1,p.film||0)),rain=s.weather.kind==='rain';
- if(wet>.01){for(const [i,q]of [[42,303],[430,340]].entries()){const cycle=(t*.9+i*.4)%1;c.fillStyle='rgba(143,185,184,'+wet+')';c.beginPath();c.ellipse(q[0],q[1]+3,1.5+cycle*2,2+cycle*3,0,0,Math.PI*2);c.fill();if(rain&&cycle>.7){c.strokeStyle='#a9c9c3';c.lineWidth=1.5;c.beginPath();c.moveTo(q[0],q[1]+5);c.lineTo(q[0],q[1]+8+(cycle-.7)*60);c.stroke();}}}
  c.restore();c.restore();
  }
  springFlow(springs=Forest.objectDrafts(this.state(),this.preview).springs){
@@ -1290,11 +1287,17 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const cal=this.cal(),trees=Forest.Trees.drafts(s,this.preview).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
   enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
-  if(s.weather.kind!=='snow')for(const pool of globalThis.ForestAfterRain?.groundPools(s)??[]){
+  const groundPools=s.weather.kind==='snow'?[]:globalThis.ForestAfterRain?.groundPools(s)??[];
+  for(const pool of groundPools){
    const {x,y}=pool.point,r=pool.radius*1.7;
    if(overlapsView(view,x-r,y-r,x+r,y+r))this.rainPuddle(pool);
   }
+  const drips=globalThis.ForestShadeDrips;
+  const dripFrame=drips?.frame(this.shadeDripClock??={},s,{t:this.phase,w,h,view,groundPools,
+   editing:!!(this.editing||this.shopPreview||this.restorePreview||this.facilityPreview||this.objectExpansionPreview)});
+  drips?.stains(c,dripFrame.stains);
   const {patches,springs}=Forest.objectDrafts(s,this.preview);const type=p=>Forest.Objects.kindOf(p?.id);patches.sort((a,b)=>a.y-b.y).forEach(p=>this.terrain(p));this.drawFallen();this.drawSkillGround(c,w,h,phase);
+  drips?.contacts(c,dripFrame.contacts);
   this.drawWarmStones(s,view,fraction);
   this.springFlow(springs);
   this.drawLayoutRoute(c);
@@ -1416,6 +1419,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   // Foreground leaf pass: visitors render under the continuous canopy.
   for(const pass of this.hoodPasses){c.save();c.setTransform(...pass.matrix);c.filter=pass.filter;c.globalAlpha=pass.alpha;ForestNeolbi.front(c,pass.rain?this.assets.neolbiRainCanopy:this.assets.neolbiCanopy,pass.open,pass.leafState);ForestNeolbi.frontSnow(c,this.assets.neolbiCanopy,pass.open,pass.snow);ForestNeolbi.surface(c,pass.open,pass.wet,pass.time,pass.rain,pass.reduced);c.restore();}
   for(const p of patches.filter(p=>type(p)==='shade'))this.canopy(p);
+  drips?.air(c,dripFrame.air);
   this.drawMist(c,w,h,phase);
   if(this.carry){const q=this.carry.result||this.carry.origin,p=q.ok?q:(this.carry.pointerPoint||this.carry.origin);c.strokeStyle=q.ok?'#638361':'#b56950';c.fillStyle=q.ok?'#91ab7926':'#b5695026';c.lineWidth=2;c.setLineDash([4,3]);c.beginPath();c.ellipse(p.x*w,p.y*h,22,8,0,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);}
   if(this.carry?.mode==='drag'){const pet=s.individuals.find(p=>p.id===this.carry.id);if(pet)this.pet(pet,this.carry.hover,'held',phase,night,true);}
