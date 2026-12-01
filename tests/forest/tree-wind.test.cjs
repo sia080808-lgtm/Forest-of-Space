@@ -27,7 +27,7 @@ function setup(Worker,createImageBitmap){
 }
 const input={type:'willow',cell:1,wind:70,bearing:Math.PI,phase:1.2,x:0,y:0,width:140,height:144,anchor:.16,facing:1};
 
-test('visible trees share a precomputed sheet, with identical poses in reflections and bodies',async()=>{
+test('visible trees share precomputed frames, with identical poses in reflections and bodies',async()=>{
  const calls=[],requests=[];
  let worker;
  class Worker{
@@ -43,12 +43,12 @@ test('visible trees share a precomputed sheet, with identical poses in reflectio
  await Promise.resolve();
  assert.equal(requests.length,1);
  assert.equal(requests[0].strength,70);
- const bitmap={width:1456,height:1971,close(){}};
- worker.onmessage({data:{key:requests[0].key,bitmap,tileW:224,tileH:179,cols:9,
+ const frames=Array.from({length:51},()=>({width:224,height:179,close(){}}));
+ worker.onmessage({data:{key:requests[0].key,frames,
   sourceW:240,sourceH:249,padX:36,padY:0}});
  assert.equal(manager.draw(c,atlas,input),true);
  assert.equal(manager.draw(c,atlas,input),true);
- assert.equal(calls[0][0],bitmap);
+ assert.equal(calls[0][0],frames[Wind.windFrame(1.2,70,Math.PI,0,0).index]);
  assert.deepEqual(calls[0],calls[1]);
  assert.equal(manager.draw(c,atlas,{...input,phase:5}),false);
  assert.equal(requests.length,1);

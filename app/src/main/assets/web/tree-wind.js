@@ -24,23 +24,24 @@ function windFrame(phase,strength,bearing,x,y){
 function create(){
  let worker=null,active=null,disabled=false,bytes=0;
  const ready=new Map(),pending=new Map(),failed=new Set();
+ const close=entry=>entry.frames?.forEach(frame=>frame.close());
  const available=()=>typeof Worker==='function'&&typeof createImageBitmap==='function';
  function stop(){
   disabled=true;active=null;pending.clear();
   if(worker)worker.terminate();
   worker=null;
-  for(const {bitmap} of ready.values())bitmap.close();
+  for(const entry of ready.values())close(entry);
   ready.clear();bytes=0;
  }
  function accept({data}){
-  if(data.key!==active?.key){data.bitmap?.close();return;}
+  if(data.key!==active?.key){close(data);return;}
   const {key}=active;active=null;
   if(data.failed)failed.add(key);
   else{
-   const size=data.bitmap.width*data.bitmap.height*4;
+   const size=data.frames.reduce((sum,frame)=>sum+frame.width*frame.height*4,0);
    while(bytes+size>MAX_BYTES&&ready.size){
     const [old,entry]=ready.entries().next().value;
-    ready.delete(old);bytes-=entry.size;entry.bitmap.close();
+    ready.delete(old);bytes-=entry.size;close(entry);
    }
    ready.set(key,{...data,size});bytes+=size;
   }
@@ -82,10 +83,9 @@ function create(){
   if(!entry){request(key,atlas,type,cell,strength,side);return false;}
   ready.delete(key);ready.set(key,entry);
   if(index<0)return false;
-  const {bitmap,tileW,tileH,cols,sourceW,sourceH,padX,padY}=entry;
+  const {frames,sourceW,sourceH,padX,padY}=entry;
   const overX=width*padX/sourceW,overY=height*padY/sourceH;
-  c.drawImage(bitmap,(index%cols)*tileW,Math.floor(index/cols)*tileH,tileW,tileH,
-   -anchor*width-overX,-height-overY,width+2*overX,height+2*overY);
+  c.drawImage(frames[index],-anchor*width-overX,-height-overY,width+2*overX,height+2*overY);
   return true;
  }
  return {draw};

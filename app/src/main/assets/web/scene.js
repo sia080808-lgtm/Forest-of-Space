@@ -1137,7 +1137,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(T.kind(t.id)!=='willow')return false;
    const x=t.x+(L.cx-t.x)*.27,y=t.y+(L.cy-t.y)*.43;
    const left=x-d.width*(T.direction(t)>0?d.anchor:1-d.anchor);
-   return overlapsView(view,left-.085,y-.02,left+d.width+.085,y+d.height*.38+.028);
+   return overlapsView(view,left,y,left+d.width,y+d.height*.38);
   });
   if(!willows.length)return;
   this.treeWaterEdge??=Array.from({length:96},(_,i)=>{
@@ -1328,7 +1328,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    while(treeIndex<trees.length&&trees[treeIndex].y<=y){
     const t=trees[treeIndex++],T=Forest.Trees,d=T.data(t);
     const left=t.x-d.width*(T.direction(t)>0?d.anchor:1-d.anchor);
-    if(overlapsView(view,left-.085,t.y-d.height-.048,left+d.width+.085,t.y+.048))this.drawTreeArt(c,t,w,h,cal);
+    if(overlapsView(view,left,t.y-d.height,left+d.width,t.y))this.drawTreeArt(c,t,w,h,cal);
    }
   };
   const rainScene=globalThis.ForestAfterRain?.live(s);
