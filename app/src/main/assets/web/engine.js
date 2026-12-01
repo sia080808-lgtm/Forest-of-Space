@@ -99,7 +99,7 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
  const previousRider=s.world?.lake?.boat?.rider;
  if(previousRider)Boat.step(s,held,rng);
  Swim.check(s,held);
- Obj.prepare(s,held,rng);Sh.prepare(s,held,Space);
+ Obj.prepare(s,held,rng,Hangouts.offer);Sh.prepare(s,held,Space);
  const participants=Social.prepare(s,held);
  const aboard=s.world?.lake?.boat?.rider;
  const busy=new Set([...participants,...(s.world?.lake?.swim?.ids||[])]);
@@ -190,6 +190,7 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
   // Nutrition is metabolism, never a remotely supplied shelter service.
   p.nutrition=clamp(p.nutrition-NUTR_USE);
   const resting=!firstMotion&&!hangoutMotion&&!motion?.rainSip&&Obj.receive(s,p,requests);
+  if(!shMotion&&!rainMotion&&!hangoutMotion)Hangouts.learn(s,p,event);
   Obj.rootRequests(s,p,requests);
   if(resting&&p.B>=40&&p.energy>=40&&p.nutrition>=40&&p.burden<40&&!weatherDamage){
    p.damage=clamp(p.damage-(inside?2:1)/60);Leaf.update(p);

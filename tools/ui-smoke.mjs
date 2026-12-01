@@ -687,7 +687,15 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
   assert.equal(q('#select-card [data-friend-hangout]').hidden,false);
   assert.equal(q('#select-card [data-hangout-name]').textContent,place.name);
   click('#select-card [data-action="hangout-focus"]');
-  for(let i=0;i<90&&resident.hangout.lastDay===undefined;i++)F.step(garden);
+  let travel=0,stay=0;
+  for(let i=0;i<13&&resident.hangout.lastDay===undefined;i++){
+   F.step(garden);
+   assert.ok(resident.motion.hangout,species+' starts and stays in the real preview activity');
+   if(resident.motion.distance>0)travel++;
+   else stay++;
+  }
+  assert.ok(travel>0&&travel<=8,species+' walks within the normal limit');
+  assert.equal(stay,4,species+' keeps its arrival pose for four ticks');
   win.__qa.update();
   assert.equal(resident.hangout.lastDay,Math.floor(garden.worldTick/F.Environment.DAY_SECONDS),species+' reached and stayed at the landmark');
   click('[data-action="story-exit"]');
