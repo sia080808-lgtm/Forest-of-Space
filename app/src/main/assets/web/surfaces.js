@@ -80,5 +80,11 @@ function puddle(c,p,x,y,size,phase,reduced,raining){
  const g=c.createLinearGradient(x,y-ry,x,y+ry);g.addColorStop(0,'rgba(94,116,91,.07)');g.addColorStop(.7,'rgba(134,155,130,.12)');g.addColorStop(1,'rgba(170,178,143,.025)');c.fillStyle=g;c.fillRect(x-rx,y-ry*1.4,rx*3,ry*3);
  glints(c,x+size*.13,y,rx,ry,reduced?0:phase,.22);if(raining&&!reduced)rings(c,x+size*.13,y,phase,rx*.7,ry*.6,.22);c.restore();
 }
-return {outline,wash,ground,basin,spring,puddle,rain,drops};
+const shadeSway=(t,wind)=>Math.sin(t*2.25)*(wind>=60?13:wind>=40?7:2)*Math.PI/180;
+function rainPoolSize(pool,w){
+ const r=pool.radius*w,level=Math.min(1,pool.amount/pool.cap);
+ const stone=pool.style==='rock'||pool.style==='crevice';
+ return {r,level,stone,wide:r*(.58+.82*level),high:r*(.22+.23*level)*(stone?1:.77)};
+}
+return {outline,wash,ground,basin,spring,puddle,rain,drops,rainPoolSize,shadeSway};
 });
