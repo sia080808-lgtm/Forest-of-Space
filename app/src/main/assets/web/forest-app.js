@@ -774,6 +774,11 @@ function setAdminMode(on){if(storySession)return;adminOn=on;try{localStorage.set
 function adminButton(){const b=$('admin-tool');if(!b)return;b.hidden=!adminOn||!!storySession;b.classList.toggle('on',adminOpen);b.setAttribute('aria-pressed',String(adminOpen));}
 function adminClock(){const cal=F.Environment.calendar(state),tt=((state.worldTick%1200)+1200)%1200,phase={morning:'이른 햇살',noon:'한낮',dusk:'노을',night:'밤',deep:'깊은 밤',dawn:'새벽'}[F.Environment.timeKey(state)]||'';
  return '<b>'+F.Environment.SEASON_NAMES[cal.id]+' '+(Math.floor(cal.into/1200)+1)+'일째 · '+phase+' <span class="adm-sec">'+tt+'/1200초</span></b>'+F.Environment.NAMES[F.Environment.weatherKey(state)]+' · 바람 '+Math.round(state.weather.wind)+' · '+F.Environment.CLIMATES[state.environment.climate].name+(state.environment.climateMode==='fixed'?'(고정)':'')+(adminLock?' · 날씨 고정':'');}
+function syncAdminWind(input){
+ const value=String(Math.round(state.weather.wind));
+ input.defaultValue=input.value=value;
+ $('admin-wind-value').value=value;
+}
 function adminPick(){const list=state.individuals.filter(p=>p.active);if(!list.some(p=>p.id===adminFriend))adminFriend=null;return adminFriend?list.find(p=>p.id===adminFriend):null;}
 function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton();if(storySession||!adminOn||!adminOpen||tab!=='world'){panel.hidden=true;$('admin-view').innerHTML='';if(tab==='world'&&!editor&&!inspector&&focusedFriend===null)scene.camera.setBottomOcclusion(0);return;}panel.hidden=false;closeCard();
  if(inspector){renderMotionPreview(panel);return;}
@@ -815,7 +820,13 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
     '<button class="pill" data-action="story-start" data-id="hangout">단골 자리</button>'])+'</div>';
  }
  else if(adminTab==='time')body=lbl('그 시각으로 (앞으로만)')+row(Object.entries(A.TIMES).map(([k,v])=>b(v[1],['time',k])))+lbl('실제로 진행')+row([b('1분',['advance',60]),b('10분',['advance',600]),b('하루',['advance',1200])])+lbl('계절 첫날로')+row(A.SEASONS.map((n,i)=>b(n,['season',i])))+'<p class="adm-note">위의 ⏸ · 1× · 4× · 16×로 시간을 멈추거나 빨리 감아요. 빨리 감기는 관리자 모드를 끄면 1×로 돌아와요.</p>';
- else if(adminTab==='weather')body=lbl('날씨')+row(Object.entries(A.WEATHER).map(([k,v])=>b(v[3],['weather',k])))+'<div class="adm-tog"><div>날씨 고정<small>켜 두면 지금 날씨가 바뀌지 않아요(이 화면을 닫아도 관리자 모드 동안 유지)</small></div><button class="switch" role="switch" aria-checked="'+adminLock+'" data-action="admin-lock" aria-label="날씨 고정"></button></div>'+lbl('기후')+row([b('계절마다 바뀜',['climateAuto'],state.environment.climateMode==='fixed'?'':'go'),...Object.entries(F.Environment.CLIMATES).map(([id,c])=>b(c.name,['climate',id],state.environment.climateMode==='fixed'&&state.environment.climate===id?'go':''))]);
+ else if(adminTab==='weather'){
+  const wind=Math.round(state.weather.wind);
+  body=lbl('날씨')+row(Object.entries(A.WEATHER).map(([k,v])=>b(v[3],['weather',k])))
+   +'<label class="adm-sl"><span>바람</span><div class="adm-track"><input id="admin-wind" type="range" min="0" max="100" step="1" value="'+wind+'" aria-label="바람 세기"></div><output id="admin-wind-value" for="admin-wind">'+wind+'</output></label>'
+   +'<div class="adm-tog"><div>날씨 고정<small>켜 두면 지금 날씨가 바뀌지 않아요(이 화면을 닫아도 관리자 모드 동안 유지)</small></div><button class="switch" role="switch" aria-checked="'+adminLock+'" data-action="admin-lock" aria-label="날씨 고정"></button></div>'
+   +lbl('기후')+row([b('계절마다 바뀜',['climateAuto'],state.environment.climateMode==='fixed'?'':'go'),...Object.entries(F.Environment.CLIMATES).map(([id,c])=>b(c.name,['climate',id],state.environment.climateMode==='fixed'&&state.environment.climate===id?'go':''))]);
+ }
  else if(adminTab==='object'){/* 1.2.1 (user: "햇살바위 가득채우기 눌러도 … 안 채워지고", "낙엽자리 관리자 기능 직관적이지 않음"): the values changed but the panel never showed them; each tool now sits under its live amount */const L=F.Litter,z=state.patches.find(q=>q.id==='litter'),V=window.ForestVitals,now=(t,v)=>'<div class="adm-lbl">'+t+' <b class="adm-val">'+v+'</b></div>';
  body=now('샘터 물',Math.round(state.spring.water)+' / '+F.Objects.capacity(state,'spring'))+row([b('가득 채우기',['spring',true]),b('비우기',['spring',false])])
  +now('햇살 바위 볕',Math.round(V?.rockSun?.(state)??0)+' / 100')+row([b('가득 채우기',['rockSun',true]),b('비우기',['rockSun',false])])
@@ -831,6 +842,15 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
  panel.innerHTML='<div class="adm-grab"></div><div class="adm-bar"><div class="adm-clock" id="admin-clock">'+adminClock()+'</div>'+[[0,'⏸'],[1,'1×'],[4,'4×'],[16,'16×']].map(([v,t])=>'<button class="adm-speed'+(adminSpeed===v?' on':'')+'" data-action="admin-speed" data-v="'+v+'" aria-label="'+(v?v+'배속':'멈춤')+'">'+t+'</button>').join('')+'<button class="adm-x" data-action="admin-close" aria-label="관리자 패널 닫기">'+icon('close')+'</button></div><div class="adm-tabs" role="tablist">'+ADMIN_TABS.map(([k,n])=>'<button role="tab" class="adm-tab'+(k===adminTab?' on':'')+'" data-action="admin-tab" data-tab-id="'+k+'" aria-selected="'+(k===adminTab)+'">'+n+'</button>').join('')+'</div><div class="adm-body">'+(adminAdvance?'<div class="adm-prog"><span id="admin-progress">'+advanceText()+'</span><button class="pill" data-action="admin-advance-stop">멈추기</button></div>':'')+body+'</div>';
  {const bd=panel.querySelector('.adm-body'),tb=panel.querySelector('.adm-tabs');if(tb)tb.scrollLeft=keep.t;if(bd&&keep.tab===adminTab)bd.scrollTop=keep.b;panel.dataset.tab=adminTab;const picker=$('story-friend');if(picker)picker.onchange=()=>{storySpecies=picker.value;renderAdmin();$('story-friend').focus({preventScroll:true});};}
  panel.querySelectorAll('[data-admin-set]').forEach(el=>{el.addEventListener('input',()=>{const k=el.dataset.adminSet,v=Number(el.value),o=el.closest('.adm-sl').querySelector('output');o.textContent=k==='level'?'Lv.'+v:k==='energy'?Math.round(v*window.ForestVitals.band(adminPick()).max/100)+' / '+window.ForestVitals.band(adminPick()).max:v;});el.addEventListener('change',()=>adminRun(['set',adminFriend,el.dataset.adminSet,Number(el.value)]));});
+ const windInput=$('admin-wind');
+ if(windInput){
+  windInput.addEventListener('input',()=>$('admin-wind-value').value=windInput.value);
+  windInput.addEventListener('change',()=>{
+   const value=Number(windInput.value);
+   if(value!==state.weather.wind)commit(s=>A.run(F,s,'wind',value));
+   syncAdminWind(windInput);
+  });
+ }
  scene.camera.setBottomOcclusion(Math.max(0,$('garden').getBoundingClientRect().bottom-panel.getBoundingClientRect().top));if(adminFollow){const c=scene.camera,d=scene.display?.[adminFollow.id]||state.individuals.find(q=>q.id===adminFollow.id);if(d){c.cx=d.x;c.cy=d.y;c.clamp();}Object.assign(adminFollow,{cx:c.cx,cy:c.cy,z:c.z});}scene.cameraChanged();}
 // 1.2.1 (user: "실제로 진행에서 1분, 10분, 하루 누르면 너무오래걸리면서 해당 시간으로 이동함"): the jump ran every engine
 // second in one go and froze the screen until it was done (a day is 1,200 full steps). Now it runs as many seconds as fit
@@ -1692,6 +1712,9 @@ function focusWorld(point,minZoom=0){
  cam.cx=point.x;cam.cy=point.y;cam.clamp();scene.cameraChanged();scene.saveCamera();
 }
 function update(){if(!state)return;updateFriendActivities();updateWaitingGuest();updateWaitingFriends();updateVisitHistory();syncGuestTarget();
+ const windInput=adminOpen&&adminTab==='weather'&&$('admin-wind');
+ // Keep the slider in sync with changing weather without moving it while the player drags it.
+ if(windInput&&windInput.value===windInput.defaultValue&&Number(windInput.value)!==Math.round(state.weather.wind))syncAdminWind(windInput);
  if(tab==='dex'&&dex==='neighbors')updateNeighborSightings();
  if(tab==='detail'){
   const p=state.individuals.find(x=>x.id===selected)||state.individuals[0];
