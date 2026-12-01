@@ -1,3 +1,11 @@
+# 2026-12-01 · 원거리 나무 움직임과 흔들림 화질
+
+- 작업 ID TREE-WIND-RENDER. v1.2.71 `293baefaaeeb930e0319ae259dd23e27268227fe` 기준, 브랜치 `fix/tree-wind-rendering`, [기능 커밋](https://github.com/sia080808-lgtm/Forest-of-Space/commit/1263f3bbbb630d7a487504115d8d09745c080afd).
+- 전체 보기, 낮은 줌, 프레임 준비 중에는 원화에 밑동을 기준으로 한 약한 바람 움직임을 적용한다. 가시 나무당 이미지 한 장을 그리며 전체 보기에서는 프레임 생성 작업을 만들지 않는다. 확대 시 워커가 원본 해상도의 프레임에서 투명한 여백만 잘라낸다. 프레임 캐시는 최대 64 MiB다.
+- 관련 회귀 33개와 DOM UI 검사 통과. 나무 45그루·강풍 모바일 Chromium에서 전체 보기 원화 움직임과 워커 작업 0건, 근거리 원본 비율로 그리는 프레임 사용, 렌더 전후 상태 일치를 확인했다. 전체 보기 효과 끔/켬 렌더 중앙값은 393px에서 25.7/28.8ms, 320px에서 8.2/9.3ms다. Android 실기기 검증과 APK 배포는 대기한다.
+
+---
+
 # 2026-12-01 · 바람에 따라 움직이는 나무
 
 - 작업 ID TREE-WIND. 수양버들, 느티나무, 산벚나무의 인게임 시안을 본 게임에 연결하고 Android v1.2.71(versionCode 157) 배포를 진행한다. 기준 v1.2.70 `c7d871a7bf289bd40ce0f5edb45052944d99ccee`, 브랜치 `feat/tree-wind-preview`, [기능 커밋](https://github.com/sia080808-lgtm/Forest-of-Space/commit/14df29679c0be0df5fc74a2d8a09f0867c75486b).
