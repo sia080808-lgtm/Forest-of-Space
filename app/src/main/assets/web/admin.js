@@ -13,6 +13,7 @@ const SEASONS=Object.freeze(['봄','여름','가을','겨울']);
 const WEATHER=Object.freeze({
  sun:['sun',20,15,'맑음'],cloud:['cloud',35,25,'흐림'],drizzle:['rain',30,25,'보슬비'],rain:['rain',80,35,'큰비'],
  fog:['fog',50,10,'안개'],snow:['snow',60,20,'눈'],gale:['cloud',40,75,'강풍']});
+const WEATHER_INTENSITY=Object.freeze({rain:'비 세기',snow:'눈 세기',fog:'안개 농도'});
 const STATS=Object.freeze({
  full:['모두 적정하게',{B:50,energy:90,mood:90,nutrition:50,damage:0,burden:0,Q:0}],
  thirsty:['목마르게',{B:12}],wet:['과습하게',{B:90,Q:18}],tired:['지치게',{energy:12,mood:12}],
@@ -41,6 +42,16 @@ function wind(F,s,value){
  F.Environment.init(s);
  setWind(s,value);
  return '바람 세기를 '+ro(value)+' 바꿨어요.';
+}
+function intensity(F,s,value){
+ const {kind}=s.weather,label=WEATHER_INTENSITY[kind];
+ if(!label)throw Error('비, 눈 또는 안개 날씨를 먼저 골라 주세요.');
+ if(!Number.isInteger(value)||value<0||value>100)throw Error(label+'는 0부터 100까지 고를 수 있어요.');
+ F.Environment.init(s);
+ const e=s.environment;
+ s.weather.intensity=value;
+ if(e.precipFrom)e.precipFrom={...e.precipFrom,[kind]:value/100};
+ return label+'를 '+ro(value)+' 바꿨어요.';
 }
 // 1.2.1 (user: "관리자모드에서 기후 바꾸는 기능에서 계속 서늘한 숲으로만 선택되는 버그"): the admin pick only queued a 30 s change
 // (like the player setting), so the old climate stayed lit and nothing seemed to happen. The admin switches at once (the
@@ -123,7 +134,7 @@ function rockSun(F,s,full){const z=s.patches.find(p=>p.id==='rock');if(!z)throw 
 function climateAuto(F,s){delete s.environment.climateMode;delete s.environment.pendingClimate;return '기후가 다시 계절마다 바뀌어요.';}
 // fireflies right away: the first summer night, clear and calm, and the fireflies out
 function fireflies(F,s){if(!F.World.lakeOpen(s))throw Error('호수 물가가 아직 열리지 않았어요.');const E=F.Environment;if(E.season(s)!=='summer')season(F,s,1);time(F,s,'night');weather(F,s,'sun');s.world.lake.fx??={};s.world.lake.fx.fire={night:Math.floor((s.worldTick-620)/1200),on:true,seen:false};return '여름 밤으로 옮기고 반딧불을 띄웠어요.';}
-const ACTIONS=Object.freeze({skillShow,time,advance,season,weather,wind,climate,climateAuto,level,resetLevels,stats,set,skillReady,summon,welcome,dismiss,openLake,fillLake,fireflies,unlockShelter,unlockObjects,spring,compost,leaves,floorLeaves,rockSun,creature,clearCreatures});
+const ACTIONS=Object.freeze({skillShow,time,advance,season,weather,wind,intensity,climate,climateAuto,level,resetLevels,stats,set,skillReady,summon,welcome,dismiss,openLake,fillLake,fireflies,unlockShelter,unlockObjects,spring,compost,leaves,floorLeaves,rockSun,creature,clearCreatures});
 function run(F,s,name,...args){const fn=ACTIONS[name];if(!fn)throw Error('알 수 없는 관리자 기능이에요.');const msg=fn(F,s,...args);F.event(s,'admin','관리자 · '+msg);return msg;}
 const MOTIONS=Object.freeze({
  sunlight:'햇볕 획득',leafCondition:'잎 상태 보기',mend:'잎 수선',
@@ -331,5 +342,5 @@ function motionPreview(F,kind,species,reducedMotion=false){
  };
  return preview;
 }
-return Object.freeze({ro,TIMES,SEASONS,WEATHER,STATS,CALL,ACTIONS,run,MOTIONS,motionPreview});
+return Object.freeze({ro,TIMES,SEASONS,WEATHER,WEATHER_INTENSITY,STATS,CALL,ACTIONS,run,MOTIONS,motionPreview});
 });

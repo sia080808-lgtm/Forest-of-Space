@@ -27,6 +27,20 @@ function setup(Worker,createImageBitmap){
 }
 const input={type:'willow',cell:1,wind:70,bearing:Math.PI,phase:1.2,x:0,y:0,width:140,height:144,anchor:.16,facing:1};
 
+test('light wind sways a small crown visibly in overview without requesting worker frames',()=>{
+ let workers=0;
+ const manager=setup(class Worker{constructor(){workers++;}},async()=>({close(){}}));
+ const pose={...input,wind:7};
+ const at=(wind,phase)=>Wind.breezeShear({...pose,wind,phase});
+ const movement=(at(7,3.23)-at(7,1.23))*40;
+ assert.ok(movement>=2&&movement<3);
+ assert.ok(Math.abs(at(27,1.23))>Math.abs(at(7,1.23)));
+ assert.ok(Math.abs(at(28,1.23))>Math.abs(at(27,1.23)));
+ assert.equal(manager.draw({}, {},pose),false);
+ assert.equal(manager.draw({}, {},{...pose,wind:27,compact:true}),false);
+ assert.equal(workers,0);
+});
+
 test('visible trees share precomputed frames, with identical poses in reflections and bodies',async()=>{
  const calls=[],requests=[];
  let worker;
