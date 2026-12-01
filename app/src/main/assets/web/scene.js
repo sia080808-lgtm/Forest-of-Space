@@ -1002,7 +1002,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(!atlas)return;
   const tw=atlas.width/2,th=atlas.height/2,dir=T.direction(t),s=this.state();
   const windModule=globalThis.ForestTreeWind;
-  const compact=this.camera.overview||this.camera.z<.58||cal?.blend<1;
+  const compact=this.camera.overview||this.camera.z<.58;
+  // At close range only prepare the incoming season, so the native frame cache does not cycle between seasons.
+  const closeBlend=!compact&&cal?.blend<1;
   const wind=windModule&&s.weather.wind>=7&&!s.settings.reducedMotion&&!this.editing&&!this.preview?.[t.id]
    ?{type:T.kind(t.id),wind:s.weather.wind,bearing:s.weather.wind_dir||0,phase:this.phase,
      x:t.x*w,y:t.y*h,width:d.width*w,height:d.height*h,anchor:d.anchor,facing:dir,compact}
@@ -1011,7 +1013,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(!alpha)return;
    const cell=Math.max(0,['spring','summer','autumn','winter'].indexOf(id));
    c.save();c.globalAlpha*=alpha;
-   const pose=wind&&{...wind,cell};
+   const pose=wind&&{...wind,cell,prepare:!closeBlend||id===cal.id,nativeOnly:closeBlend};
    const sways=pose&&(this.treeWind??=windModule.create()).draw(c,atlas,pose);
    if(!sways){
     const shear=pose?windModule.distantShear(pose):0;

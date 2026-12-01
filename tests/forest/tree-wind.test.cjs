@@ -73,6 +73,9 @@ test('overview shares the detailed motion at compact resolution and reuses its p
  assert.equal(compact.maxWidth,144);
  const frames=Array.from({length:compact.count},()=>({bitmap:{width:144,height:149,close(){}},left:0,top:0}));
  worker.onmessage({data:{key:compact.key,frames,sourceW:144,sourceH:149}});
+ assert.equal(manager.draw(c,atlas,{...input,prepare:false,nativeOnly:true}),false);
+ await Promise.resolve();
+ assert.equal(requests.length,1);
  assert.equal(manager.draw(c,atlas,overview),true);
  assert.equal(manager.draw(c,atlas,input),true);
  assert.deepEqual(calls[0],calls[1]);
