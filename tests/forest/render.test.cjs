@@ -1,9 +1,25 @@
 const {test}=require('node:test'),a=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const F=require('../../app/src/main/assets/web/engine.js');
 function scene(){const calls=[],ctx=new Proxy({},{get:(_,k)=>k==='getTransform'?()=>({a:1,b:0,c:0,d:1,e:0,f:0}):k.startsWith('create')?()=>({addColorStop(){}}):(...args)=>calls.push({k,args}),set:()=>true}),sandbox={Forest:F,MadiRig:require('../../app/src/main/assets/web/madi-rig.js'),MadiMotion:require('../../app/src/main/assets/web/madi-motion.js'),ForestFriendship:require('../../app/src/main/assets/web/friendship.js'),ForestRig:require('../../app/src/main/assets/web/rig.js'),ForestSurfaces:require('../../app/src/main/assets/web/surfaces.js'),ForestCamera:require('../../app/src/main/assets/web/camera.js'),ResizeObserver:class{observe(){}},devicePixelRatio:1,document:{querySelector:()=>null,createElement:()=>({width:0,height:0,getContext:()=>new Proxy({},{get:(_,k)=>k==='getTransform'?()=>({a:1,b:0,c:0,d:1,e:0,f:0}):k.startsWith('create')?()=>({addColorStop(){}}):()=>{},set:()=>true})})},requestAnimationFrame:()=>{}};
-vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/src/main/assets/web/scene.js','utf8')+'\nthis.Scene=ForestScene;',sandbox);const s=F.create(),canvas={getContext:()=>ctx,getBoundingClientRect:()=>({width:420,height:690}),addEventListener(){}};const scene=new sandbox.Scene(canvas,()=>s);scene.assets={...Object.fromEntries(Object.keys(require('../../app/src/main/assets/web/neolbi.js').files).map(k=>[k,{name:k,width:1280,height:1280}])),rigBody:{name:'body'},rigLeaves:{name:'leaves'},rigLegLeft:{name:'left-leg'},rigLegRight:{name:'right-leg'},rigPalm:{name:'palm'},ridley:{width:1254,height:1254},terrain:{width:1200,height:800}};return {scene,s,calls};}
+vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/src/main/assets/web/scene.js','utf8')+'\nthis.Scene=ForestScene;',sandbox);const s=F.create(),canvas={getContext:()=>ctx,getBoundingClientRect:()=>({width:420,height:690}),addEventListener(){}};const scene=new sandbox.Scene(canvas,()=>s);scene.assets={...Object.fromEntries(Object.keys(require('../../app/src/main/assets/web/neolbi.js').files).map(k=>[k,{name:k,width:1280,height:1280}])),rigBody:{name:'body'},rigLeaves:{name:'leaves'},rigLegLeft:{name:'left-leg'},rigLegRight:{name:'right-leg'},rigPalm:{name:'palm'},ridley:{width:1254,height:1254},terrain:{width:1200,height:800}};return {scene,s,calls,sandbox};}
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
+test('season transitions use the zoomed-in original tree art and only prepare the incoming season',()=>{
+ const {scene,s,calls,sandbox}=sceneFixture(),poses=[];
+ sandbox.ForestTreeWind={create:()=>({draw(c,atlas,pose){poses.push(pose);return false;}}),distantShear:()=>0};
+ const atlas=scene.assets.zelkovaSeasons={width:1152,height:664};
+ const tree={id:'zelkova-1',x:.5,y:.6},cal={id:'autumn',prev:'summer',blend:.4};
+ s.weather.wind=55;
+ scene.camera.z=1;
+ scene.drawTreeArt(scene.ctx,tree,360,576,cal);
+ const modes=()=>poses.map(({cell,compact,prepare,nativeOnly})=>[cell,compact,prepare,nativeOnly]);
+ a.deepEqual(modes(),[[1,false,false,true],[2,false,true,true]]);
+ a.deepEqual(calls.filter(x=>x.k==='drawImage'&&x.args[0]===atlas).map(x=>x.args.slice(1,5)),[[576,0,576,332],[0,332,576,332]]);
+ poses.length=0;
+ scene.camera.setOverview(true);
+ scene.drawTreeArt(scene.ctx,tree,360,576,cal);
+ a.deepEqual(modes(),[[1,true,true,false],[2,true,true,false]]);
+});
 test('damp soil without standing water draws no oval pools',()=>{const {scene,s,calls}=sceneFixture();const p=s.patches.find(x=>x.id==='moss');p.S=p.cap;p.W=0;p.film=1;s.weather.kind='rain';scene.terrain(p);a.equal(calls.filter(x=>x.k==='ellipse').length,0);a.ok(calls.some(x=>x.k==='quadraticCurveTo'));});
 test('sleep recovery gives no remote water or drink contact; actual spring drinking emits one',()=>{const {scene,s}=sceneFixture();s.started=true;const p=s.individuals[0];Object.assign(p,F.Shelter.seat(s,s.shelters.facilities[0],p));F.Shelter.rebuild(s);p.B=50;p.Q=0;p.action='rest';p.target='shelter';p.drinkCycle=false;p.actionSeconds=30;const start=p.B;F.step(s);a.ok(p.B<start);a.equal(p.motion.kind,'rest');a.equal(scene.drinkContact(p),false);F.Shelter.release(p,s.worldTick);Object.assign(p,F.Space.socket(s,'spring'));F.Objects.release(s,p);p.B=30;p.drinkCycle=true;F.step(s);a.equal(scene.drinkContact(p),true);});
 

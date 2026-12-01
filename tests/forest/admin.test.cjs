@@ -8,6 +8,17 @@ test('AD-01 time, season, weather, climate; the clock only moves forward',()=>{c
  A.run(F,s,'season',3);a.equal(F.Environment.season(s),'winter');A.run(F,s,'weather','rain');a.equal(s.weather.kind,'snow','winter rain falls as snow');
  A.run(F,s,'season',1);A.run(F,s,'weather','gale');a.ok(s.weather.wind>=60);A.run(F,s,'climate','C04');F.valid(s);
  a.throws(()=>A.run(F,s,'advance',7),/진행/);});
+test('the admin season jump visibly lands on the first day of the selected season',()=>{
+ const s=game(),clock=s.worldTick;
+ for(const [index,id] of F.Environment.SEASONS.entries()){
+  A.run(F,s,'season',index);
+  const cal=F.Environment.calendar(s);
+  a.equal(cal.id,id);
+  a.equal(cal.day,1);
+  a.equal(cal.blend,1);
+  a.equal(s.worldTick,clock);
+ }
+});
 test('AD-02 levels, reset, stats keep water balanced; summon and welcome a friend',()=>{const s=game(),b0=bal(s);
  A.run(F,s,'level','all',10);a.ok(s.individuals.filter(p=>p.active).every(p=>p.xp===150&&F.level(p)===10));
  A.run(F,s,'resetLevels');a.ok(s.individuals.every(p=>p.xp===0&&p.growthSeconds===0));

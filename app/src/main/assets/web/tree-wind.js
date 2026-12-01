@@ -91,7 +91,7 @@ function create(){
   else pending.set(key,{key,atlas,type,cell,strength,direction,maxWidth,touched});
   fill();
  }
- function draw(c,atlas,{type,cell,wind,bearing,phase,x,y,width,height,anchor,facing,compact}){
+ function draw(c,atlas,{type,cell,wind,bearing,phase,x,y,width,height,anchor,facing,compact,prepare=true,nativeOnly=false}){
   const strength=band(wind);
   if(disabled||!strength||!available())return false;
   const {direction,index}=windFrame(phase,strength,bearing,x,y);
@@ -99,7 +99,8 @@ function create(){
   const small=profile+':compact';
   let key=compact?small:profile;
   if(!ready.has(key)){
-   request(key,atlas,type,cell,strength,side,compact?COMPACT_WIDTH[type]:undefined);
+   if(prepare)request(key,atlas,type,cell,strength,side,compact?COMPACT_WIDTH[type]:undefined);
+   if(nativeOnly)return false;
    // Keep the same pose at the other resolution while the worker prepares this one.
    key=compact?profile:small;
   }
