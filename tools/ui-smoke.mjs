@@ -1202,6 +1202,18 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  failed=true;wind.value='0';wind.dispatchEvent(new win.Event('change',{bubbles:true}));failed=false;
  assert.equal(wind.value,'80');assert.equal(windValue.value,'80');assert.equal(getState().weather.wind,80);
  run(['weather','rain']);assert.equal(panel.querySelector('#admin-wind').value,'35');
+ for(const [preset,label] of [['drizzle','비 세기'],['snow','눈 세기'],['fog','안개 농도']]){
+  run(['weather',preset]);
+  const slider=panel.querySelector('#admin-intensity');
+  assert.equal(slider.getAttribute('aria-label'),saved.weather.kind==='snow'?'눈 세기':label);
+  const oldWind=saved.weather.wind;
+  slider.value='68';slider.dispatchEvent(new win.Event('input',{bubbles:true}));
+  assert.equal(panel.querySelector('#admin-intensity-value').value,'68');
+  slider.dispatchEvent(new win.Event('change',{bubbles:true}));
+  assert.equal(saved.weather.intensity,68);assert.equal(saved.weather.wind,oldWind);
+ }
+ run(['weather','sun']);assert.equal(panel.querySelector('#admin-intensity').closest('label').hidden,true);
+ run(['weather','rain']);
  click('[data-tab-id="friend"]');const id=getState().individuals.find(p=>p.active).id;win.__qa.scene.onSelect('pet',id);assert.ok(panel.querySelector('[data-admin-set="B"]'),'friend sliders');
  const damaged=getState().individuals.find(p=>p.id===id),oldDamage=damaged.damage;
  damaged.damage=6.29;win.__qa.update();

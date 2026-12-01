@@ -105,6 +105,7 @@
 .adm .adm-who{display:flex;align-items:center;gap:10px;margin:2px 0 6px}.adm .adm-who img{width:44px;height:50px;object-fit:contain}
 .adm .adm-who b{font-size:15px}.adm .adm-who small{color:var(--muted);font-size:11.5px}.adm .adm-who .doing{display:block}
 .adm .adm-sl{display:grid;grid-template-columns:40px 1fr 54px;align-items:center;gap:8px;margin:2px 0}
+.adm .adm-weather-slider{grid-template-columns:64px minmax(0,1fr) 30px}
 .adm .adm-sl span{color:var(--muted)}.adm .adm-sl output{text-align:right;font-variant-numeric:tabular-nums;font-size:12px}
 .adm .adm-track{position:relative;height:30px;display:flex;align-items:center}.adm .adm-track .band{position:absolute;top:12px;height:6px;background:#cfdcbc;border-radius:4px;pointer-events:none}
 .adm .adm-track input{width:100%;margin:0;position:relative;accent-color:var(--green);background:transparent}

@@ -3,13 +3,13 @@
  if(typeof module==='object')module.exports=api;else root.ForestTreeWind=api;
 })(globalThis,function(Lean){
 'use strict';
-const FPS=12,PERIOD=4,MAX_BYTES=80*1024*1024,FRONT_SPEED=700;
+const FPS=12,PERIOD=4,MAX_BYTES=80*1024*1024,FRONT_SPEED=700,LIGHT_WIND_BAND=15;
 const COMPACT_WIDTH={willow:144,zelkova:224,cherry:160};
 const CYCLE={fps:FPS,count:PERIOD*FPS,start:4};
 const wrap=(n,period)=>(n%period+period)%period;
 function band(wind){
  if(wind<7)return 0;
- if(wind<28)return 15;
+ if(wind<28)return LIGHT_WIND_BAND;
  if(wind<48)return 40;
  return wind<64?55:70;
 }
@@ -22,6 +22,12 @@ function windFrame(phase,bearing,x,y){
  return {direction,index:Math.floor(wrap(t,PERIOD)*FPS)};
 }
 function frameSpec(){return CYCLE;}
+function breezeShear({wind,bearing,phase,x,y,facing}){
+ const {direction,t}=windPhase(phase,bearing,x,y);
+ // A small full-crown motion remains visible in overview while the base stays fixed.
+ const amplitude=.033+.014*Math.min(1,(wind-7)/33);
+ return -direction*facing*amplitude*Math.sin((t-.23)*2*Math.PI/PERIOD);
+}
 function rock(time,lag,returnGain){
  const bend=Math.sin((time-CYCLE.start-.15-lag)*2*Math.PI/PERIOD);
  // The return can be softer while its speed still joins the next bend at the center.
@@ -94,7 +100,7 @@ function create(){
  }
  function draw(c,atlas,{type,cell,wind,bearing,phase,x,y,width,height,anchor,facing,compact,prepare=true,nativeOnly=false}){
   const strength=band(wind);
-  if(disabled||!strength||!available())return false;
+  if(disabled||strength<=LIGHT_WIND_BAND||!available())return false;
   const {direction,index}=windFrame(phase,bearing,x,y);
   const side=direction*facing,profile=type+':'+cell+':'+strength+':'+side;
   const small=profile+':compact';
@@ -117,5 +123,5 @@ function create(){
  }
  return {draw};
 }
-return {create,band,windFrame,frameSpec,rock,distantShear};
+return {create,band,windFrame,frameSpec,rock,breezeShear,distantShear};
 });
