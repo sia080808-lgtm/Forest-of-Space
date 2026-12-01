@@ -55,6 +55,68 @@ test('visible trees share precomputed frames, with identical poses in reflection
  assert.equal(requests.length,1);
 });
 
+test('overview shares the detailed motion at compact resolution and reuses its pose when zooming',async()=>{
+ const calls=[],requests=[];
+ let worker;
+ class Worker{
+  constructor(){worker=this;}
+  postMessage(job){requests.push(job);}
+ }
+ const manager=setup(Worker,async()=>({close(){}}));
+ const c={drawImage(...args){calls.push(args);}};
+ const atlas={width:480,height:498};
+ const overview={...input,compact:true};
+ for(let i=0;i<45;i++)assert.equal(manager.draw(c,atlas,overview),false);
+ await Promise.resolve();
+ assert.equal(requests.length,1);
+ const compact=requests[0];
+ assert.equal(compact.maxWidth,144);
+ const frames=Array.from({length:compact.count},()=>({bitmap:{width:144,height:149,close(){}},left:0,top:0}));
+ worker.onmessage({data:{key:compact.key,frames,sourceW:144,sourceH:149}});
+ assert.equal(manager.draw(c,atlas,overview),true);
+ assert.equal(manager.draw(c,atlas,input),true);
+ assert.deepEqual(calls[0],calls[1]);
+ await Promise.resolve();
+ const zoomed=requests[1];
+ assert.equal(zoomed.maxWidth,undefined);
+ for(const field of ['strength','count','start','fps','direction'])
+  assert.equal(compact[field],zoomed[field]);
+ assert.equal(calls[0][0],frames[Wind.windFrame(input.phase,70,Math.PI,0,0).index].bitmap);
+ assert.equal(manager.draw(c,atlas,overview),true);
+ assert.equal(requests.length,2);
+});
+
+test('compact branch and willow renders keep the strong-wind displacement of the original rigs',async()=>{
+ const {createCanvas,loadImage}=require('@napi-rs/canvas');
+ const rigs={};
+ function OffscreenCanvas(w,h){return createCanvas(w,h);}
+ for(const name of ['tree-wind-willow','tree-wind-branches']){
+  const code=fs.readFileSync(path.join(web,name+'.js'),'utf8');
+  vm.compileFunction(code,['self','OffscreenCanvas'])(rigs,OffscreenCanvas);
+ }
+ function center(frame){
+  const {width,height}=frame;
+  const alpha=frame.getContext('2d').getImageData(0,0,width,height).data;
+  let mass=0,position=0;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const weight=alpha[(y*width+x)*4+3];
+   mass+=weight;position+=x*weight;
+  }
+  return position/mass;
+ }
+ for(const [type,compact] of Object.entries({willow:144,zelkova:224,cherry:160})){
+  const asset=await loadImage(path.join(web,'assets/forest/seasons',type+'-seasons.webp'));
+  const rig=type==='willow'?rigs.ForestWillowWind:rigs.ForestBranchWind;
+  const shifts=[asset.width/2,compact].map(width=>{
+   const height=Math.round(asset.height*width/asset.width);
+   const at=time=>center(rig.frame(asset,1,70,time,1,type,width,height));
+   return (at(4.98)-at(3.95))/width;
+  });
+  assert.ok(Math.abs(shifts[0])>.008,type);
+  assert.ok(Math.abs(shifts[1]-shifts[0])<.004,type);
+ }
+});
+
 test('the distant pose matches the sampled crown lean in both directions and uses a continuous return',()=>{
  const Lean=require(web+'/tree-wind-lean');
  for(const type of ['willow','zelkova','cherry'])for(let cell=0;cell<4;cell++){

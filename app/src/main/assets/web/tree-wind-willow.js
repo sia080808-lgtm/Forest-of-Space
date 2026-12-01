@@ -41,54 +41,56 @@
   return ax+(bx-ax)*(y-ay)/(by-ay);
  }
  const sources=new WeakMap();
- function source(atlas,cell){
+ function source(atlas,cell,w=atlas.width/2,h=atlas.height/2){
   const seasons=sources.get(atlas)??new Map();
   sources.set(atlas,seasons);
-  if(seasons.has(cell))return seasons.get(cell);
-  const w=atlas.width/2,h=atlas.height/2;
+  const key=cell+':'+w;
+  if(seasons.has(key))return seasons.get(key);
+  const nativeW=atlas.width/2,nativeH=atlas.height/2,scaleX=w/nativeW,scaleY=h/nativeH;
   const image=new OffscreenCanvas(w,h);
   const ctx=image.getContext('2d',{willReadFrequently:true});
-  ctx.drawImage(atlas,(cell%2)*w,Math.floor(cell/2)*h,w,h,0,0,w,h);
+  ctx.drawImage(atlas,(cell%2)*nativeW,Math.floor(cell/2)*nativeH,nativeW,nativeH,0,0,w,h);
   const pixels=ctx.getImageData(0,0,w,h).data;
   const weights=new Float32Array(w*h*3);
   for(let y=0;y<h;y++){
-   const spine=trunkAt(y),height=smooth(41,188,y)*(1-smooth(219,237,y));
+   const srcY=y/scaleY,spine=trunkAt(srcY),height=smooth(41,188,srcY)*(1-smooth(219,237,srcY));
    for(let x=0;x<w;x++){
-    const moving=height*smooth(14,45,Math.abs(x-spine))*smooth(12,30,Math.hypot((x-64)*.9,y-166));
-    const outer=smooth(150,216,x),right=smooth(88,148,x);
+    const srcX=x/scaleX;
+    const moving=height*smooth(14,45,Math.abs(srcX-spine))*smooth(12,30,Math.hypot((srcX-64)*.9,srcY-166));
+    const outer=smooth(150,216,srcX),right=smooth(88,148,srcX);
     const i=(y*w+x)*3;
     weights[i]=moving*(1-right)*.74;
     weights[i+1]=moving*right*(1-outer)*.86;
     weights[i+2]=moving*outer;
    }
   }
-  const value={w,h,pixels,weights,frames:new Map()};
-  seasons.set(cell,value);return value;
+  const value={w,h,scaleX,scaleY,padding:Math.ceil(pad*scaleX),pixels,weights,frames:new Map()};
+  seasons.set(key,value);return value;
  }
  function bend(s,weather,localTime,force){
-  const {w,h,pixels,weights,frames}=s;
+  const {w,h,scaleX,scaleY,padding,pixels,weights,frames}=s;
   const key=[weather,localTime.toFixed(5),force.toFixed(6)].join(',');
   if(frames.has(key))return frames.get(key);
   let c;
   if(frames.size>=2){const cached=frames.keys().next().value;c=frames.get(cached);frames.delete(cached);}
-  else{c=new OffscreenCanvas(w+2*pad,h);}
+  else{c=new OffscreenCanvas(w+2*padding,h);}
   const ctx=c.getContext('2d'),image=ctx.createImageData(c.width,h),out=image.data;
   const trunk=trunkFlex(weather,localTime);
   const mapped=new Float32Array(w+2);
   const alpha=[];
   for(let y=0;y<h;y++){
    const {short,long,far}=motion(weather,localTime,y/h);
-   const stemOffset=force*trunk*trunkProfile(y,h);
+   const stemOffset=force*trunk*trunkProfile(y,h)*scaleX;
    mapped[0]=-1+stemOffset;
    for(let x=0;x<w;x++){
     const i=(y*w+x)*3;
-    const offset=stemOffset+force*(short*weights[i]+long*weights[i+1]+far*weights[i+2]);
+    const offset=stemOffset+force*(short*weights[i]+long*weights[i+1]+far*weights[i+2])*scaleX;
     mapped[x+1]=Math.max(x+offset,mapped[x]+.60);
    }
    mapped[w+1]=Math.max(w+stemOffset,mapped[w]+.60);
    let right=1;
    for(let j=0;j<c.width;j++){
-    const x=j-pad;
+    const x=j-padding;
     if(x<=mapped[0]||x>=mapped[w+1])continue;
     while(x>mapped[right])right++;
     const left=right-2,f=(x-mapped[right-1])/(mapped[right]-mapped[right-1]);
@@ -96,7 +98,7 @@
     const weight=(y*w+sourceX)*3;
     const freedom=weights[weight]+weights[weight+1]+weights[weight+2];
     const shift=x-(left+f)-stemOffset;
-    const sy=Math.min(h-1,y+Math.abs(shift)*.23*freedom);
+    const sy=Math.min(h-1,y+Math.abs(shift)*.23*freedom*scaleY/scaleX);
     const top=Math.floor(sy),v=sy-top;
     const a=(top*w+left)*4,b=a+4,d=(Math.min(h-1,top+1)*w+left)*4,e=d+4;
     alpha[0]=left<0?0:pixels[a+3]*(1-f)*(1-v);
@@ -116,5 +118,5 @@
   ctx.putImageData(image,0,0);
   frames.set(key,c);return c;
  }
- self.ForestWillowWind={padX:pad,padY:0,frame:(atlas,cell,wind,time,direction)=>bend(source(atlas,cell),wind,time,direction)};
+ self.ForestWillowWind={frame:(atlas,cell,wind,time,direction,type,w,h)=>bend(source(atlas,cell,w,h),wind,time,direction)};
 })();

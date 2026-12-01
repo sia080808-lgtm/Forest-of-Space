@@ -4,6 +4,7 @@
 })(globalThis,function(Lean){
 'use strict';
 const FPS=12,MAX_BYTES=80*1024*1024,WAVE_PERIOD=5.7,FRONT_SPEED=700;
+const COMPACT_WIDTH={willow:144,zelkova:224,cherry:160};
 const BREEZE={fps:FPS,count:4*FPS,start:4.0};
 const GUST={fps:FPS,count:Math.ceil(4.2*FPS),start:3.95};
 const wrap=(n,period)=>(n%period+period)%period;
@@ -78,25 +79,32 @@ function create(){
   }
   createImageBitmap(job.atlas).then(asset=>{
    if(!worker||active!==job){asset.close();return;}
-   const {type,cell,strength,direction}=job;
-   try{worker.postMessage({key,type,cell,strength,direction,asset,...frameSpec(strength)},[asset]);}
+   const {type,cell,strength,direction,maxWidth}=job;
+   try{worker.postMessage({key,type,cell,strength,direction,maxWidth,asset,...frameSpec(strength)},[asset]);}
    catch{asset.close();stop();}
   }).catch(stop);
  }
- function request(key,atlas,type,cell,strength,direction){
+ function request(key,atlas,type,cell,strength,direction,maxWidth){
   if(failed.has(key)||active?.key===key)return;
   const queued=pending.get(key),touched=performance.now();
   if(queued)queued.touched=touched;
-  else pending.set(key,{key,atlas,type,cell,strength,direction,touched});
+  else pending.set(key,{key,atlas,type,cell,strength,direction,maxWidth,touched});
   fill();
  }
- function draw(c,atlas,{type,cell,wind,bearing,phase,x,y,width,height,anchor,facing}){
+ function draw(c,atlas,{type,cell,wind,bearing,phase,x,y,width,height,anchor,facing,compact}){
   const strength=band(wind);
   if(disabled||!strength||!available())return false;
   const {direction,index}=windFrame(phase,strength,bearing,x,y);
-  const side=direction*facing,key=type+':'+cell+':'+strength+':'+side;
+  const side=direction*facing,profile=type+':'+cell+':'+strength+':'+side;
+  const small=profile+':compact';
+  let key=compact?small:profile;
+  if(!ready.has(key)){
+   request(key,atlas,type,cell,strength,side,compact?COMPACT_WIDTH[type]:undefined);
+   // Keep the same pose at the other resolution while the worker prepares this one.
+   key=compact?profile:small;
+  }
   const entry=ready.get(key);
-  if(!entry){request(key,atlas,type,cell,strength,side);return false;}
+  if(!entry)return false;
   ready.delete(key);ready.set(key,entry);
   if(index<0)return false;
   const {frames,sourceW,sourceH}=entry;
