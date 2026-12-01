@@ -675,6 +675,28 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  }
  console.log('PASS: every species settles normally in an isolated first-life checkpoint, completes its first action, and restores the real save and camera');
 
+ for(const [species] of scenarioCases){
+  const pick=q('#story-friend');
+  pick.value=species;pick.dispatchEvent(new win.Event('change'));
+  click(start('hangout'));
+  assert.match(q('#story-start-label').textContent,/단골 자리/);
+  const garden=getState(),resident=garden.individuals.find(p=>p.active&&p.species===species);
+  const realSave=JSON.stringify(saved);
+  const place=F.Hangouts.info(garden,resident);
+  assert.ok(place.name&&place.point,species+' has a real landmark');
+  assert.equal(q('#select-card [data-friend-hangout]').hidden,false);
+  assert.equal(q('#select-card [data-hangout-name]').textContent,place.name);
+  click('#select-card [data-action="hangout-focus"]');
+  for(let i=0;i<90&&resident.hangout.lastDay===undefined;i++)F.step(garden);
+  win.__qa.update();
+  assert.equal(resident.hangout.lastDay,Math.floor(garden.worldTick/F.Environment.DAY_SECONDS),species+' reached and stayed at the landmark');
+  click('[data-action="story-exit"]');
+  assert.equal(getState(),original);
+  assert.equal(scene.camera,originalCamera);
+  assert.equal(JSON.stringify(saved),realSave);
+ }
+ console.log('PASS: all nine favorite-place story scenes complete a normal walk and leave the real save unchanged');
+
  const elephanPicker=q('#story-friend');
  elephanPicker.value='neolbi';elephanPicker.dispatchEvent(new win.Event('change'));
  click(start('habitat'));
