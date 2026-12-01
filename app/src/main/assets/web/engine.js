@@ -69,7 +69,7 @@ function firstDayGuides(s,visible){
 }
 function settleVisit(s){
  return Rec.settle(s,event,pet=>{
-  try{Social.roster(s,pet.id,true);}
+  try{Social.roster(s,pet.id,true,FirstLife.arrivalPlacement(s,pet));}
   catch(e){
    if(!['친구가 머물 자리를 비워주세요.','정원에는 쉰 친구까지 함께해요.'].includes(e.message))throw e;
   }
