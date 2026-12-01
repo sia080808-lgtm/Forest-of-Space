@@ -43,15 +43,25 @@ test('visible trees share precomputed frames, with identical poses in reflection
  await Promise.resolve();
  assert.equal(requests.length,1);
  assert.equal(requests[0].strength,70);
- const frames=Array.from({length:51},()=>({width:224,height:179,close(){}}));
+ const frames=Array.from({length:51},()=>({bitmap:{width:244,height:235,close(){}},left:-5,top:9}));
  worker.onmessage({data:{key:requests[0].key,frames,
-  sourceW:240,sourceH:249,padX:36,padY:0}});
+  sourceW:240,sourceH:249}});
  assert.equal(manager.draw(c,atlas,input),true);
  assert.equal(manager.draw(c,atlas,input),true);
- assert.equal(calls[0][0],frames[Wind.windFrame(1.2,70,Math.PI,0,0).index]);
+ assert.equal(calls[0][0],frames[Wind.windFrame(1.2,70,Math.PI,0,0).index].bitmap);
  assert.deepEqual(calls[0],calls[1]);
+ assert.deepEqual(calls[0].slice(1),[-.16*140-5*(140/240),-144+9*(144/249),244*(140/240),235*(144/249)]);
  assert.equal(manager.draw(c,atlas,{...input,phase:5}),false);
  assert.equal(requests.length,1);
+});
+
+test('the distant pose sways and reverses with the wind without preparing frames',()=>{
+ const one={...input,phase:.9};
+ assert.notEqual(Wind.distantShear(one),0);
+ assert.equal(Wind.distantShear({...one,bearing:0}),-Wind.distantShear(one));
+ assert.equal(Wind.distantShear({...one,facing:-1}),-Wind.distantShear(one));
+ assert.equal(Wind.distantShear({...one,wind:0}),0);
+ assert.equal(Wind.distantShear({...one,phase:5}),0);
 });
 
 test('browsers without the worker path and rejected worker jobs use the original artwork',async()=>{
