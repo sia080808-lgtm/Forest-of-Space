@@ -326,7 +326,15 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 .follow-target{width:13px;height:13px;display:grid;place-items:center;border:1.35px solid currentColor;border-radius:50%;flex:none}
 .follow-target::before{content:'';width:3px;height:3px;border-radius:50%;background:currentColor}
 #select-card.is-following{padding-block:11px}
-#select-card.is-following>:is(.stats,.sub,.button-pair){display:none}
+.friend-hangout:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;border-top:1px solid var(--line);padding-block:3px}
+.friend-hangout small,.friend-hangout strong{display:block}
+.friend-hangout small{color:var(--muted);font-size:11px}
+.friend-hangout strong{font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.friend-hangout .text-button{flex:none;min-height:44px;padding-inline:6px;font-size:13px}
+#select-card .friend-hangout:not([hidden]){margin-bottom:7px}
+.friend-detail-page .friend-hangout:not([hidden]){margin-top:14px}
+#select-card.is-following>:is(.stats,.sub,.button-pair,.friend-hangout),
+.story-hangout #select-card>:is(.stats,.sub,.button-pair){display:none}
 #select-card.is-following .follow-head h2{display:flex;align-items:center;gap:4px}
 #select-card.is-following .follow-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #select-card.is-following .follow-head .badge{flex:none;margin-left:0}

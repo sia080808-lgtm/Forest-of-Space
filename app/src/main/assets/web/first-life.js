@@ -53,11 +53,10 @@ function available(s,p){
     p.sleepHere||p.braceHere||p.carriedLeaf||otherOuting(p.stroll)||(p.guideTo?.until>=s.worldTick)||p.settleUntil>=s.worldTick)return false;
  return !p.objectTask||p.objectTask.free||p.objectTask.reason==='welcomeShade'||O.at(s,p)&&p.objectTask.complete;
 }
-function dicoGoals(s,p){
+function dicoGoals(s,p,preferred){
  const O=dep('objects'),Space=dep('spatial'),Sh=dep('shelter');
- const f=p.firstLife;
  // At the welcome crevice, keep the approach to its opposite front corner.
- return O.patchesOf(s,'crevice').sort((a,b)=>Number(O.objectId(b)===f.site)-Number(O.objectId(a)===f.site)||
+ return O.patchesOf(s,'crevice').sort((a,b)=>Number(O.objectId(b)===preferred)-Number(O.objectId(a)===preferred)||
   Space.distance(p,a)-Space.distance(p,b)).flatMap(z=>{
   const side=p.x>=z.x?-1:1;
   return [side,-side,0].flatMap(dir=>[.035,.052].map(dy=>({
@@ -65,11 +64,11 @@ function dicoGoals(s,p){
   })));
  }).filter(({point})=>!Sh.cover(s,point));
 }
-const madiBounds=(s,p)=>s.shelters.facilities.map(f=>dep('shelter').outdoorBounds(f,p));
+const shelterBounds=(s,p)=>s.shelters.facilities.map(f=>dep('shelter').outdoorBounds(f,p));
 const clearShelters=(q,bounds)=>!bounds.some(b=>q.x>b.left&&q.x<b.right&&q.y>b.top&&q.y<b.bottom);
-function madiGoals(s,p,bounds){
+function madiGoals(s,p,preferred,bounds){
  const Sh=dep('shelter'),Space=dep('spatial');
- return s.shelters.facilities.slice().sort((a,b)=>Number(b.id===p.firstLife.site)-Number(a.id===p.firstLife.site)||
+ return s.shelters.facilities.slice().sort((a,b)=>Number(b.id===preferred)-Number(a.id===preferred)||
   Space.distance(p,Sh.entry(a))-Space.distance(p,Sh.entry(b))).flatMap(f=>{
   const door=Sh.entry(f),front=Math.max(door.y,bounds[s.shelters.facilities.indexOf(f)].bottom);
   const side=p.x<door.x?-1:1;
@@ -79,12 +78,14 @@ function madiGoals(s,p,bounds){
 }
 function arrivalPlacement(s,p){
  if(p.species!=='madi')return undefined;
- const bounds=madiBounds(s,p);
- return {preferred:madiGoals(s,p,bounds).map(({point})=>point),accept:q=>clearShelters(q,bounds)};
+ const bounds=shelterBounds(s,p);
+ return {preferred:madiGoals(s,p,p.firstLife.site,bounds).map(({point})=>point),accept:q=>clearShelters(q,bounds)};
+}
+function outdoorGoals(s,p,preferred,bounds){
+ return p.species==='dico'?dicoGoals(s,p,preferred):madiGoals(s,p,preferred,bounds);
 }
 function goalCandidates(s,p,bounds){
- if(p.species==='dico')return dicoGoals(s,p);
- if(p.species==='madi')return madiGoals(s,p,bounds);
+ if(p.species==='dico'||p.species==='madi')return outdoorGoals(s,p,p.firstLife.site,bounds);
  const Space=dep('spatial'),O=dep('objects'),W=dep('world'),f=p.firstLife,cfg=STUDY[p.species];
  if(p.species==='jureong'){
   const L=dep('litter'),near=f.anchor??p,loose=L.leaves(s),piles=L.piles(s);
@@ -129,7 +130,7 @@ function act(s,p,event){
   const crevice=O.patch(s,f.goalSite);
   if(!crevice||f.goal.y>crevice.y+.053)clearGoal(p);
  }
- const bounds=madi?madiBounds(s,p):undefined;
+ const bounds=madi?shelterBounds(s,p):undefined;
  if(madi&&f.goal&&(!Sh.facility(s,f.goalSite)||!clearShelters(f.goal,bounds)))clearGoal(p);
  if(!f.goal){
   if(f.retryAt>s.worldTick)return null;
@@ -179,5 +180,5 @@ function validate(s){
    throw Error('첫 일상 기록을 확인해 주세요.');
  }
 }
-return {attach,arrivalPlacement,info,act,validate};
+return {attach,arrivalPlacement,outdoorGoals,shelterBounds,info,act,validate};
 });

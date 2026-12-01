@@ -246,5 +246,5 @@ function options(s,visitor,task,deps={}){
  }
  return [];
 }
-return {options,shoreWeather};
+return {options,shoreWeather,shoreBends:Object.freeze({'shore-a':BENDS.a,'shore-b':BENDS.b})};
 });
