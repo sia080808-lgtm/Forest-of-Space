@@ -1,5 +1,5 @@
 'use strict';
-importScripts('tree-wind-willow.js','tree-wind-branches.js');
+importScripts('tree-wind.js','tree-wind-willow.js','tree-wind-branches.js');
 
 // Trim transparent padding before the renderer caches each texture.
 function trim(frame){

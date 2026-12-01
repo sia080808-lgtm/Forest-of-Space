@@ -3,10 +3,9 @@
  if(typeof module==='object')module.exports=api;else root.ForestTreeWind=api;
 })(globalThis,function(Lean){
 'use strict';
-const FPS=12,MAX_BYTES=80*1024*1024,WAVE_PERIOD=5.7,FRONT_SPEED=700;
+const FPS=12,PERIOD=4,MAX_BYTES=80*1024*1024,FRONT_SPEED=700;
 const COMPACT_WIDTH={willow:144,zelkova:224,cherry:160};
-const BREEZE={fps:FPS,count:4*FPS,start:4.0};
-const GUST={fps:FPS,count:Math.ceil(4.2*FPS),start:3.95};
+const CYCLE={fps:FPS,count:PERIOD*FPS,start:4};
 const wrap=(n,period)=>(n%period+period)%period;
 function band(wind){
  if(wind<7)return 0;
@@ -18,23 +17,25 @@ function windPhase(phase,bearing,x,y){
  const dx=-Math.cos(bearing),dy=-Math.sin(bearing);
  return {direction:(Math.abs(dx)<.12?dy:dx)<0?-1:1,t:phase-(x*dx+y*dy)/FRONT_SPEED};
 }
-function windFrame(phase,strength,bearing,x,y){
+function windFrame(phase,bearing,x,y){
  const {direction,t}=windPhase(phase,bearing,x,y);
- if(strength<55)return {direction,index:Math.floor(wrap(t,4)*FPS)};
- const cycle=wrap(t,WAVE_PERIOD),index=Math.floor(cycle*FPS);
- return {direction,index:index<GUST.count?index:-1};
+ return {direction,index:Math.floor(wrap(t,PERIOD)*FPS)};
 }
-function frameSpec(strength){return strength<55?BREEZE:GUST;}
+function frameSpec(){return CYCLE;}
+function rock(time,lag,returnGain){
+ const bend=Math.sin((time-CYCLE.start-.15-lag)*2*Math.PI/PERIOD);
+ // The return can be softer while its speed still joins the next bend at the center.
+ return bend/(1+(1/returnGain-1)*Math.max(0,-bend));
+}
 function distantShear({type,cell,wind,bearing,phase,x,y,facing,width,height}){
  const strength=band(wind);
  if(!strength||!height)return 0;
  const {direction,t}=windPhase(phase,bearing,x,y);
  const samples=Lean?.[type]?.[cell]?.[strength]?.[direction*facing<0?0:1];
  if(!samples)return 0;
- const cycle=wrap(t,strength<55?4:WAVE_PERIOD)*FPS;
+ const cycle=wrap(t,PERIOD)*FPS;
  const step=Math.floor(cycle);
- if(step>=samples.length)return 0;
- const next=samples[step+1]??(strength<55?samples[0]:0);
+ const next=samples[(step+1)%CYCLE.count];
  const value=samples[step]+(next-samples[step])*(cycle-step);
  return value*width/(height*4096);
 }
@@ -80,7 +81,7 @@ function create(){
   createImageBitmap(job.atlas).then(asset=>{
    if(!worker||active!==job){asset.close();return;}
    const {type,cell,strength,direction,maxWidth}=job;
-   try{worker.postMessage({key,type,cell,strength,direction,maxWidth,asset,...frameSpec(strength)},[asset]);}
+   try{worker.postMessage({key,type,cell,strength,direction,maxWidth,asset,...frameSpec()},[asset]);}
    catch{asset.close();stop();}
   }).catch(stop);
  }
@@ -94,7 +95,7 @@ function create(){
  function draw(c,atlas,{type,cell,wind,bearing,phase,x,y,width,height,anchor,facing,compact,prepare=true,nativeOnly=false}){
   const strength=band(wind);
   if(disabled||!strength||!available())return false;
-  const {direction,index}=windFrame(phase,strength,bearing,x,y);
+  const {direction,index}=windFrame(phase,bearing,x,y);
   const side=direction*facing,profile=type+':'+cell+':'+strength+':'+side;
   const small=profile+':compact';
   let key=compact?small:profile;
@@ -107,7 +108,6 @@ function create(){
   const entry=ready.get(key);
   if(!entry)return false;
   ready.delete(key);ready.set(key,entry);
-  if(index<0)return false;
   const {frames,sourceW,sourceH}=entry;
   const {bitmap,left,top}=frames[index];
   const scaleX=width/sourceW,scaleY=height/sourceH;
@@ -117,5 +117,5 @@ function create(){
  }
  return {draw};
 }
-return {create,band,windFrame,frameSpec,distantShear};
+return {create,band,windFrame,frameSpec,rock,distantShear};
 });
