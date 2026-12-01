@@ -20,9 +20,10 @@ self.onmessage=async({data:{key,type,cell,strength,direction,asset,count,fps,sta
  const frames=[];
  try{
   const rig=type==='willow'?self.ForestWillowWind:self.ForestBranchWind;
-  const padX=rig.padX,padY=rig.padY,sourceW=asset.width/2,sourceH=asset.height/2;
+  const sourceW=asset.width/2,sourceH=asset.height/2;
   for(let i=0;i<count;i++){
    const frame=rig.frame(asset,cell,strength,start+i/fps,direction,type);
+   const padX=(frame.width-sourceW)/2,padY=(frame.height-sourceH)/2;
    const {left,top,width,height}=trim(frame);
    const bitmap=await createImageBitmap(frame,left,top,width,height);
    frames.push({bitmap,left:left-padX,top:top-padY});

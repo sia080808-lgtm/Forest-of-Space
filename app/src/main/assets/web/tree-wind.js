@@ -1,9 +1,9 @@
 (function(root,factory){
- const api=factory();
+ const api=factory(typeof module==='object'?require('./tree-wind-lean'):root.ForestTreeWindLean);
  if(typeof module==='object')module.exports=api;else root.ForestTreeWind=api;
-})(globalThis,function(){
+})(globalThis,function(Lean){
 'use strict';
-const FPS=12,MAX_BYTES=64*1024*1024,WAVE_PERIOD=5.7,FRONT_SPEED=700;
+const FPS=12,MAX_BYTES=80*1024*1024,WAVE_PERIOD=5.7,FRONT_SPEED=700;
 const BREEZE={fps:FPS,count:4*FPS,start:4.0};
 const GUST={fps:FPS,count:Math.ceil(4.2*FPS),start:3.95};
 const wrap=(n,period)=>(n%period+period)%period;
@@ -23,22 +23,19 @@ function windFrame(phase,strength,bearing,x,y){
  const cycle=wrap(t,WAVE_PERIOD),index=Math.floor(cycle*FPS);
  return {direction,index:index<GUST.count?index:-1};
 }
-function distantShear({type,wind,bearing,phase,x,y,facing}){
+function frameSpec(strength){return strength<55?BREEZE:GUST;}
+function distantShear({type,cell,wind,bearing,phase,x,y,facing,width,height}){
  const strength=band(wind);
- if(!strength)return 0;
+ if(!strength||!height)return 0;
  const {direction,t}=windPhase(phase,bearing,x,y);
- const weight=type==='willow'?1:type==='cherry'?.79:.60;
- let bend;
- if(strength<55){
-  bend=(strength===15?.010:.024)*Math.sin(wrap(t,4)*Math.PI/2);
- }else{
-  const smooth=n=>{const u=Math.max(0,Math.min(1,n));return u*u*(3-2*u);};
-  const age=wrap(t,WAVE_PERIOD),rise=smooth((age-.18)/.66);
-  const relax=1-smooth((age-.90)/1.18);
-  const recoil=smooth((age-1.75)/.71)*(1-smooth((age-2.51)/1.16));
-  bend=(strength===70?.066:.050)*(rise*relax-.61*recoil);
- }
- return bend?-direction*facing*weight*bend:0;
+ const samples=Lean?.[type]?.[cell]?.[strength]?.[direction*facing<0?0:1];
+ if(!samples)return 0;
+ const cycle=wrap(t,strength<55?4:WAVE_PERIOD)*FPS;
+ const step=Math.floor(cycle);
+ if(step>=samples.length)return 0;
+ const next=samples[step+1]??(strength<55?samples[0]:0);
+ const value=samples[step]+(next-samples[step])*(cycle-step);
+ return value*width/(height*4096);
 }
 function create(){
  let worker=null,active=null,disabled=false,bytes=0;
@@ -82,7 +79,7 @@ function create(){
   createImageBitmap(job.atlas).then(asset=>{
    if(!worker||active!==job){asset.close();return;}
    const {type,cell,strength,direction}=job;
-   try{worker.postMessage({key,type,cell,strength,direction,asset,...(strength<55?BREEZE:GUST)},[asset]);}
+   try{worker.postMessage({key,type,cell,strength,direction,asset,...frameSpec(strength)},[asset]);}
    catch{asset.close();stop();}
   }).catch(stop);
  }
@@ -111,5 +108,5 @@ function create(){
  }
  return {draw};
 }
-return {create,band,windFrame,distantShear};
+return {create,band,windFrame,frameSpec,distantShear};
 });

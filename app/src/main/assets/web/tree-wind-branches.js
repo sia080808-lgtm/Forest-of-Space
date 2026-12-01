@@ -1,5 +1,5 @@
 (function(){
- const pad=36,rad=Math.PI/180;
+ const basePad=36,rad=Math.PI/180;
  const shapes={
   zelkova:{
    fullEdge:true,size:[288,166],limit:[.62,.685],rise:.83,release:1.42,rebound:.18,flutter:0,
@@ -75,7 +75,7 @@
     const force=(slot,parent,weight)=>{
      const q=shape.limbs[parent].p;
      const px=q[0]*w/sw,py=q[1]*h/sh;
-     const release=smooth(3,19,Math.hypot(x-px,y-py));
+     const release=smooth(3,19,Math.hypot(srcX-q[0],srcY-q[1]));
      field[offset+slot*2]=(py-y+.055*w*release)*weight*height*release;
      field[offset+slot*2+1]=(x-px)*weight*height*release;
     };
@@ -107,11 +107,12 @@
    if(tipSum)for(const [i,g] of shape.tips.entries())
     if(tip[i])put(base.length+i,g.parent,tip[i]/tipSum*tipPeak*g.gain*awayFromFork);
   }
-  const art={w,h,pixels,field,components,frames:new Map()};
+  const pad=Math.ceil(basePad*w/sw);
+  const art={w,h,pad,pixels,field,components,frames:new Map()};
   seasons.set(cell,art);return art;
  }
  function draw(art,as){
-  const {w,h,pixels,field,components,frames}=art;
+  const {w,h,pad,pixels,field,components,frames}=art;
   const key=as.map(v=>v.toFixed(6)).join(',');
   if(frames.has(key))return frames.get(key);
   let cv;
@@ -129,10 +130,8 @@
   }
   for(let j=0;j<cv.height;j++){
    const y=j-pad;
-   if(y<-35||y>h+32)continue;
    for(let i=0;i<cv.width;i++){
     const x=i-pad;
-    if(x<-35||x>w+32)continue;
     const first=(Math.min(h-1,Math.max(0,y))*w+Math.min(w-1,Math.max(0,x)))*2;
     const provisionalX=x-flow[first],provisionalY=y-flow[first+1];
     const px=Math.min(w-1,Math.max(0,provisionalX)),py=Math.min(h-1,Math.max(0,provisionalY));
@@ -168,5 +167,5 @@
   const ends=shape.tips.map(tip=>angles(shape,wind,time-tip.lag)[tip.parent]);
   return draw(source(atlas,cell,shape),root.concat(ends).map(a=>a*direction));
  }
- self.ForestBranchWind={padX:pad,padY:pad,frame};
+ self.ForestBranchWind={frame};
 })();
