@@ -182,7 +182,7 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
   const rainMotion=shMotion?null:AfterRain.sip(s,p)||AfterRain.move(s,p,event);
   const firstMotion=!visible||shMotion||rainMotion?null:FirstLife.act(s,p,event);
   const hangoutMotion=shMotion||rainMotion||firstMotion?null:Hangouts.act(s,p,event);
-  const motion=shMotion||rainMotion||firstMotion||hangoutMotion||Obj.move(s,p)||Obj.stroll(s,p,recordMeeting);
+  const motion=shMotion||rainMotion||firstMotion||hangoutMotion||Obj.move(s,p)||AfterRain.reply(s,p)||Obj.stroll(s,p,recordMeeting);
   if(motion?.kind==='rest'&&p.stroll?.perch&&Rec.growSpore(p,photosynthesis)){
    event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id});
   }
@@ -206,6 +206,7 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
   }
   if(p.personalityClip&&(!Motion.active(s,p)||held===p.id||p.motion.distance>0||p.action!=='groom'&&p.personalityClip.parent==='A02'))delete p.personalityClip;
  }
+ AfterRain.invite(s,held,busy);
  Sunlight.earn(s,photoFriends,visible);
  Swim.begin(s,event);
  Obj.grant(requests);Obj.progress(s);

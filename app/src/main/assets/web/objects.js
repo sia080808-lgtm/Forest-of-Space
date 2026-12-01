@@ -261,6 +261,7 @@ function litterSpots(s,key,p){
 const SHORE_WALK=Object.freeze({spring:.3,summer:.5,autumn:.25,winter:.15}),STROLL=Object.freeze({reach:.9,chance:.4,min:.25,linger:10,lingerSpread:9,deadline:90});
 const SHELF_LINGER=28,SHELF_RETURN=180,SHELF_ENERGY=1;
 const AFFINITY=Object.freeze({sharedSeconds:15,interval:180,daily:2,familiar:3,close:8});
+const FIRST_ACTIVITIES=new Set(['walk','shelf','after-rain']);
 const FIRST_HELP_MIN=Object.freeze({mend:5,brush:10,swim:10});
 const shelfMeetings=new WeakMap();
 function copyForTick(from,to){
@@ -329,7 +330,7 @@ function awardAffinity(s,a,b,{firstHelp,firstActivity}={}){
  if(!previous){
   current.firstMetAt=s.worldTick;
   if(firstHelp)current.firstHelp=firstHelp;
-  else if(firstActivity==='walk'||firstActivity==='shelf')current.firstActivity=firstActivity;
+  else if(FIRST_ACTIVITIES.has(firstActivity))current.firstActivity=firstActivity;
  }
  if(current.points===AFFINITY.close)givePairSpore(current,a,b);
  friends[key]=current;
@@ -989,7 +990,7 @@ function validate(s){
     (v.sporeHost!==undefined&&!v.ids.includes(v.sporeHost))||
     (v.firstHelp!==undefined&&(!v.firstHelp||!Object.hasOwn(FIRST_HELP_MIN,v.firstHelp.kind)||!v.ids.includes(v.firstHelp.by)))||
     (v.firstMetAt!==undefined&&(!Number.isSafeInteger(v.firstMetAt)||v.firstMetAt<0||v.firstMetAt>v.last))||
-    (v.firstActivity!==undefined&&(v.firstActivity!=='walk'&&v.firstActivity!=='shelf'||v.firstHelp!==undefined))||
+    (v.firstActivity!==undefined&&(!FIRST_ACTIVITIES.has(v.firstActivity)||v.firstHelp!==undefined))||
     !Number.isInteger(v.today)||v.today<1||v.today>AFFINITY.daily||(!v.sporeHost&&v.today>v.points)||
     !Number.isSafeInteger(v.last)||v.last<0||v.last>s.worldTick||
     v.day!==Math.floor(v.last/dep('environment').DAY_SECONDS))throw Error('친밀도 기록을 확인해 주세요.');

@@ -213,5 +213,15 @@ function travel(s,p,destination,replanAfter=0,bounds){if(p.species==='neolbi'&&(
  searched again (up to 8 s). A corner it reaches is now dropped from the kept way */const wp=p.walkPlan?.pts;let moved=0;for(const q of plan){const d=distance(p,q),n=Math.min(d,left);if(d){const nx=p.x+(q.x-p.x)*n/d,ny=p.y+(q.y-p.y)*n/d;if(!clearFriends(s,p,p,{x:nx,y:ny}))break;p.x=nx;p.y=ny;}moved+=n;left-=n;path.push({x:p.x,y:p.y});if(n>=d-1e-12&&wp&&wp.length>1&&Math.abs(wp[0].x-q.x)<1e-9&&Math.abs(wp[0].y-q.y)<1e-9)wp.shift();if(left<=1e-9)break;}
  return {kind:moved>1e-8?g.kind:'idle',path,distance:moved,duration:moved/g.speed,arrived:distance(p,destination)<.001};
 }
-return {diameter,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,copyForTick,placement,gait,travel,rockTop,onRock};
+function canStepDirectly(s,p,to){
+ return walkable(s,to,p.id)&&segment(s,p,to,p.id)&&clearFriends(s,p,p,to);
+}
+function stepDirectly(s,p,to){
+ if(!canStepDirectly(s,p,to))return null;
+ const from={x:p.x,y:p.y},d=distance(from,to),g=gait(p,s),moved=Math.min(d,g.speed);
+ if(!moved)return null;
+ p.x+=(to.x-p.x)*moved/d;p.y+=(to.y-p.y)*moved/d;
+ return {kind:g.kind,path:[from,{x:p.x,y:p.y}],distance:moved,duration:moved/g.speed,arrived:moved===d};
+}
+return {diameter,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,copyForTick,placement,gait,travel,canStepDirectly,stepDirectly,rockTop,onRock};
 });

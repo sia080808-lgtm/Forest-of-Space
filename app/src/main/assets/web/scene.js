@@ -3,13 +3,26 @@ const SOUTH_EDGE_OVERLAP=24;
 const LAKE_FLOOR={x0:1.05,y0:-.25,x1:3.3,y1:1.25};
 const overlapsView=(view,x0,y0,x1,y1)=>!view||x1>=view.x0&&x0<=view.x1&&y1>=view.y0&&y0<=view.y1;
 const RAIN_STEPS=[[.48,-1],[1.45,1],[2.48,-1]];
-function rainStep(age){
- for(const [contact,side] of RAIN_STEPS){
+const RAIN_GESTURES={
+ ridley:{crown:[0,-.56],width:.18,shake:.075,tap:.47,step:1},
+ bonbon:{crown:[.01,-.57],width:.14,shake:.06,tap:.51,step:.82},
+ neolbi:{crown:[.02,-.50],width:.22,shake:.043,tap:.57,step:.66},
+ bosong:{crown:[-.02,-.59],width:.16,shake:.08,tap:.44,step:.97},
+ jureong:{crown:[0,-.57],width:.19,shake:.083,tap:.42,step:1.1},
+ duri:{crown:[-.01,-.60],width:.17,shake:.056,tap:.54,step:.78},
+ superbum:{crown:[.025,-.64],width:.18,shake:.04,tap:.58,step:.66},
+ maria:{crown:[.02,-.52],width:.15,shake:.066,tap:.46,step:.90},
+ dico:{crown:[.01,-.58],width:.16,shake:.069,tap:.49,step:.87},
+ madi:{crown:[.03,-.56],width:.15,shake:.049,tap:.55,step:.72},
+};
+const rainGesture=p=>RAIN_GESTURES[p.species]??RAIN_GESTURES.ridley;
+function rainStep(age,beats,strength){
+ for(const [contact,side] of beats){
   const t=age-contact;
   if(t<-.36||t>.28)continue;
   const lift=t<0?Math.sin(Math.PI*(t+.36)/.36):0;
   const press=t<0?Math.max(0,1+t/.09):Math.max(0,1-t/.28);
-  return {side,lift,press};
+  return {side,lift:lift*strength,press:press*strength};
  }
  return {side:0,lift:0,press:0};
 }
@@ -619,14 +632,19 @@ class ForestScene {
   c.moveTo(x-size*.31,y);c.quadraticCurveTo(x,y+3,x+size*.31,y);c.stroke();c.restore();
  }
 
- pet(p,pos,kind,phase,night,held=false,sphagnum=0,swimming=false,footfall=null){const c=this.ctx,s=this.state(),level=Forest.level(p),growth=Forest.Shelter.growth(p),size=48*growth,x=pos.x*this.w,y=pos.y*this.h;
+ pet(p,pos,kind,phase,night,held=false,sphagnum=0,swimming=false,footfall=null,shakeAge=null){const c=this.ctx,s=this.state(),level=Forest.level(p),growth=Forest.Shelter.growth(p),size=48*growth,x=pos.x*this.w,y=pos.y*this.h;
   const moving=['walk','slow','hurry','run','duck','step','avoid'].includes(kind),reduced=s.settings.reducedMotion,beat=phase*(kind==='run'?16:kind==='hurry'?12:kind==='slow'?6:9),stride=moving&&!reduced?Math.sin(beat):0;
   if(!held&&!swimming)ForestSurfaces.wash(c,x,y,9*growth,2*growth,'68,61,42',.20,1);
   const mend=this.mending?.actors.get(p.id),recipient=this.mending?.targets.get(p.id);
   c.save();c.translate(x,y);
+  if(shakeAge!==null&&shakeAge>=.16&&shakeAge<.86){
+   const t=(shakeAge-.16)/.70;
+   c.rotate(rainGesture(p).shake*Math.sin(t*Math.PI)*Math.sin(t*Math.PI*5));
+  }
   if(footfall){
    const {side,lift,press}=footfall;
-   c.translate(size*side*(press*.048-lift*.022),0);
+   const reach=footfall.reach ? .095 : .048;
+   c.translate(size*side*(press*reach-lift*.022),0);
    c.rotate(side*(press*.072-lift*.045));
    c.scale(1+.044*press,1-.115*press);
   }
@@ -732,7 +750,7 @@ class ForestScene {
       RX?RX.u*(MadiMotion.catalog[rigOpt.madiClip]?.[0]??1):age;
    }
    if(footfall){
-    const step=footfall.side*mirror*Math.asin(footfall.lift);
+    const step=footfall.side*mirror*Math.asin(Math.min(1,footfall.lift));
     rigOpt.kind=footfall.lift>0?'walk':'idle';rigOpt.phase=step/8;
     rigOpt.expression='happy';rigOpt.vigor=null;rigOpt.itch=false;
     if(p.species==='madi'){rigOpt.madiClip='splash';rigOpt.madiAge=step*1.25/(4*Math.PI);}
@@ -770,28 +788,59 @@ class ForestScene {
    MadiRig.drawStone(ctx,art,pose,options);
   }else if(t.mode==='wind')MadiEffects.gust(ctx,this.assets,{x,y,targetX,targetY,scale,time:age,reduced});
  }
- rainSplash(pos,size,age,reduced){
+ shakeRain(pos,p,age){
+  if(age<0||age>=1.40)return;
+  const c=this.ctx,x=pos.x*this.w,y=pos.y*this.h,size=this.petSize(p),{crown,width}=rainGesture(p);
+  const facing=this.facing?.[p.id]||1;
+  const beads=[[-1,.02,.42,-.22],[.24,-.066,.50,.16],[1,.025,.56,.22],[-.35,-.09,.61,-.12]];
+  c.save();
+  for(const [edge,offset,release,spread] of beads){
+   const t=Math.max(0,(age-release)/.73);
+   if(t>=1.08)continue;
+   const ox=x+size*facing*(crown[0]+edge*width+spread*t),oy=y+size*(crown[1]+offset-.12*t+.65*t*t);
+   c.globalAlpha=.87*(1-Math.max(0,(t-.72)/.36));
+   c.fillStyle='#83b0af';c.beginPath();c.ellipse(ox,oy,1.12,1.50,-.30,0,Math.PI*2);c.fill();
+   c.fillStyle='#edf9f1';c.beginPath();c.arc(ox-.29,oy-.41,.45,0,Math.PI*2);c.fill();
+  }
+  c.restore();
+ }
+ rainSplash(pos,size,age,reduced,beats,pool,bank){
   const c=this.ctx,footX=pos.x*this.w,y=pos.y*this.h;
+  const shape=pool&&ForestSurfaces.rainPoolSize(pool,this.w);
+  const py=pool?pool.point.y*this.h:y,px=pool?pool.point.x*this.w:footX;
+  const contactY=shape?py+shape.high*.10:y;
+  const contactX=foot=>{
+   const x=footX+foot*size*.14;
+   if(!shape)return x;
+   return bank?px+bank*shape.wide*.73:Math.max(px-shape.wide*.78,Math.min(px+shape.wide*.78,x));
+  };
+  const clip=()=>{
+   if(!shape)return;
+   c.save();c.translate(px,py);c.scale(shape.wide,shape.high);
+   ForestSurfaces.outline(c,0,0,1,1,pool.point.x*7+pool.point.y*3);c.restore();c.clip();
+  };
   c.save();c.lineWidth=.8;c.strokeStyle='#edf5ef';
   if(reduced){
-   c.globalAlpha=.65;c.beginPath();c.ellipse(footX,y,12,4,0,0,Math.PI*2);c.stroke();c.restore();return;
+   clip();c.globalAlpha=.65;c.beginPath();c.ellipse(contactX(0),contactY,8,2.5,0,0,Math.PI*2);c.stroke();c.restore();return;
   }
-  for(const [beat,foot] of RAIN_STEPS){
+  for(const [beat,foot] of beats){
    const t=age-beat;
    if(t<0||t>1.35)continue;
-   const x=footX+foot*size*.14;
+   const x=contactX(foot);
+   c.save();clip();
    for(const delay of [0,.18]){
     const progress=(t-delay)/1.05;
     if(progress<0||progress>1)continue;
     c.globalAlpha=.77*(1-progress);c.beginPath();
-    c.ellipse(x,y,4+19*progress,1.3+6*progress,0,0,Math.PI*2);c.stroke();
+    c.ellipse(x,contactY,4+19*progress,1.3+6*progress,0,0,Math.PI*2);c.stroke();
    }
+   c.restore();
    const u=t/.48;
    if(u>1)continue;
    c.fillStyle='#8ebdbd';c.globalAlpha=.92*(1-u);
    for(const [side,spread,height] of [[1,15,11],[-1,8,11],[1,9,16],[1,20,8]]){
     const dx=foot*side*(2+u*spread),dy=4*u*(1-u)*height;
-    c.beginPath();c.ellipse(x+dx,y-dy,1.1,1.65,foot*side*.5,0,Math.PI*2);c.fill();
+    c.beginPath();c.ellipse(x+dx,contactY-dy,1.1,1.65,foot*side*.5,0,Math.PI*2);c.fill();
    }
   }
   c.restore();
@@ -1398,17 +1447,25 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(kind==='drink'&&motion?.rainSip==='drink')this.facing[p.id]=motion.sipX<pos.x?-1:1;
    // 0.6.35: a friend tucked into the crevice is not drawn where the small front stone stands or below it (its feet and
    // hand used to peek out as dark bits under the stone's lower edge)
-   const splashAge=rainScene?.pet===p?s.worldTick-rainScene.started+fraction:null;
-   const footfall=splashAge!==null&&!s.settings.reducedMotion?rainStep(splashAge):null;
-   const paintKind=splashAge!==null&&s.settings.reducedMotion?'idle':kind;
+    const lead=rainScene?.pet===p,reply=rainScene?.companion===p&&rainScene.replyAt!==null;
+    const splashAge=lead?s.worldTick-rainScene.started+fraction:reply?s.worldTick-rainScene.replyAt+fraction:null;
+    const bank=reply?rainScene.replySide:lead&&rainScene.replySide?-rainScene.replySide:0;
+    const gesture=rainGesture(p),beats=bank?[[gesture.tap,-bank]]:RAIN_STEPS;
+    const tapping=splashAge!==null&&(lead||splashAge<1);
+    const footfall=tapping&&!s.settings.reducedMotion?rainStep(splashAge,beats,gesture.step):null;
+    if(footfall&&bank)footfall.reach=true;
+    const paintKind=tapping&&s.settings.reducedMotion?'idle':kind;
+    const shakeAt=!carry&&!s.settings.reducedMotion?globalThis.ForestAfterRain?.shake(s,p):null;
+    const shakeAge=shakeAt!=null?s.worldTick-shakeAt+fraction:null;
    if(!carry&&seated)this.nookClip(p.objectTask?.object);
    if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);
-   if(!carry&&!(perch?.back&&this.shelfBack(p,pos,s.settings.reducedMotion?0:Forest.Objects.shelfGreeting(s,p))))this.pet(p,pos,paintKind,phase,night,kind==='held',sphagnum,false,footfall);
+    if(!carry&&!(perch?.back&&this.shelfBack(p,pos,s.settings.reducedMotion?0:Forest.Objects.shelfGreeting(s,p))))this.pet(p,pos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge);
    if(!carry&&seated)this.ctx.restore();
    if(!carry){
     this.leafNeighbours(p,pos,phase);
-    this.interaction(p,pos,kind,phase,splashAge!==null);
-    if(splashAge!==null)this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion);
+     this.interaction(p,pos,kind,phase,tapping);
+     if(splashAge!==null&&(!s.settings.reducedMotion||tapping))this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion,beats,rainScene.pool,bank);
+     if(shakeAge!==null)this.shakeRain(pos,p,shakeAge);
     if(p.species==='madi'&&p.skill?.k==='climate'&&p.skill.phase==='do')this.madiHelp(p,pos,fraction);
     this.shelterFront(p,pos);
     if(!p.stroll?.perch&&this.onRock(pos))riders.push([p,pos,kind,phase]);

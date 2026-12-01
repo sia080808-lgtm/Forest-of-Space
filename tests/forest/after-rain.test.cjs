@@ -57,6 +57,82 @@ test('after a real shelter exit, water from the rain yields one four-second spla
  assert.equal(loaded.events.filter(e=>e.type==='after-rain').length,1);
 });
 
+function nearbyFriend(s,species='bonbon'){
+ const p=s.individuals[0];
+ const [,name]=F.SPECIES.find(([id])=>id===species);
+ const friend={...F.clone(p),id:'rain-friend',species,name,x:.54,y:.52,
+  nextObjectChoice:s.worldTick+9,action:'wander',target:null,objectTask:null};
+ delete friend.walkPlan;
+ s.individuals.push(friend);
+ return friend;
+}
+
+test('wet shelter exits shake while the friend walks, without using water or taking a movement tick',()=>{
+ let s=clearingRain(),shakes=0;
+ for(let tick=0;tick<18;tick++){
+  s=F.copyForTick(F.step(s));
+  const p=s.individuals[0];
+  if(AfterRain.shake(s,p)!==null){
+   shakes++;
+   assert.ok(p.motion.distance>0);
+   assert.equal(p.motion.water,0);
+   assert.ok(p.wetFilm>0);
+  }
+ }
+ assert.equal(shakes,2);
+ const ledger=s.ledger;
+ assert.ok(Number.isFinite(ledger.rain));
+ F.valid(s);
+});
+
+test('all species can reply once and earn one mutual point without extending the solo scene',()=>{
+ for(const [index,[species]] of F.SPECIES.entries()){
+  const s=F.advance(clearingRain(),13),lead=s.individuals[0],friend=nearbyFriend(s,species);
+  if(index%2)s.individuals.reverse();
+  let walking=0,tapping=0;
+  for(let i=0;i<4;i++){
+   F.step(s);
+   const scene=AfterRain.live(s);
+   assert.ok(scene,species);
+   assert.equal(lead.motion.kind,'splash',species);
+   if(scene.replyMoving)walking++;
+   if(scene.replyAt===s.worldTick){
+    tapping++;
+    assert.equal(friend.motion.kind,'splash');
+    assert.match(Today.collect(s).now.text,/함께 물장구/);
+   }
+   assert.equal(F.Objects.affinity(s,lead,friend),0);
+  }
+  F.step(s);
+  assert.ok(walking<=2,species);
+  assert.equal(tapping,1,species);
+  assert.equal(AfterRain.live(s),null);
+  assert.equal(F.Objects.affinity(s,lead,friend),1);
+  assert.equal(s.events.filter(e=>e.type==='after-rain'&&e.companion===friend.id).length,1);
+  const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
+  assert.equal(F.Objects.friendRelationships(loaded,lead).closest.firstActivity,'after-rain');
+  F.valid(loaded);
+ }
+});
+
+test('an active stroll keeps going, and a held responder falls back to solo without a point',()=>{
+ for(const scenario of ['stroll','held']){
+  const s=F.advance(clearingRain(),13),lead=s.individuals[0],friend=nearbyFriend(s);
+  if(scenario==='stroll')friend.stroll={x:.72,y:.54,since:s.worldTick,deadline:s.worldTick+12,linger:10};
+  F.step(s);
+  if(scenario==='stroll'){
+   assert.ok(friend.motion.distance>0);
+   assert.equal(friend.stroll.x,.72);
+  }
+  F.step(s,{held:scenario==='held'?friend.id:null});
+  assert.equal(AfterRain.live(s).companion,null);
+  assert.notEqual(friend.motion.kind,'splash');
+  F.advance(s,3);
+  assert.equal(F.Objects.affinity(s,lead,friend),0);
+  assert.equal(s.events.filter(e=>e.type==='after-rain'&&!e.companion).length,1);
+ }
+});
+
 test('no event is scheduled without standing water; renewed rain, picking up and needs stop play',()=>{
  const dry=clearingRain();
  for(const z of dry.patches){z.W=0;delete z.rainPocket;}
