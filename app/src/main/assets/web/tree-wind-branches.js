@@ -51,14 +51,15 @@
   return smooth(.03,.88,progress)*(1-smooth(1.04,1.27,progress))*(1-smooth(width*.60,width,across));
  }
  const atlases=new WeakMap();
- function source(atlas,cell,shape){
+ function source(atlas,cell,shape,w=atlas.width/2,h=atlas.height/2){
   let seasons=atlases.get(atlas);
   if(!seasons){seasons=new Map();atlases.set(atlas,seasons);}
-  if(seasons.has(cell))return seasons.get(cell);
-  const w=atlas.width/2,h=atlas.height/2;
+  const key=cell+':'+w;
+  if(seasons.has(key))return seasons.get(key);
+  const nativeW=atlas.width/2,nativeH=atlas.height/2;
   const cv=new OffscreenCanvas(w,h);
   const gfx=cv.getContext('2d',{willReadFrequently:true});
-  gfx.drawImage(atlas,(cell%2)*w,Math.floor(cell/2)*h,w,h,0,0,w,h);
+  gfx.drawImage(atlas,(cell%2)*nativeW,Math.floor(cell/2)*nativeH,nativeW,nativeH,0,0,w,h);
   const pixels=gfx.getImageData(0,0,w,h).data;
   const components=shape.limbs.length+shape.tips.length;
   const field=new Float32Array(w*h*components*2);
@@ -99,7 +100,7 @@
    const offset=(y*w+x)*components*2;
    const put=(slot,parent,intensity)=>{
     const {p}=shape.limbs[parent],forkX=p[0]*w/sw,forkY=p[1]*h/sh;
-    const along=(parent===0?.025:.075)*w*smooth(8,w*.22,Math.hypot(x-forkX,y-forkY));
+    const along=(parent===0?.025:.075)*w*smooth(8,sw*.22,Math.hypot(srcX-p[0],srcY-p[1]));
     field[offset+slot*2]=(forkY-y+along)*intensity;
     field[offset+slot*2+1]=(x-forkX)*intensity;
    };
@@ -109,7 +110,7 @@
   }
   const pad=Math.ceil(basePad*w/sw);
   const art={w,h,pad,pixels,field,components,frames:new Map()};
-  seasons.set(cell,art);return art;
+  seasons.set(key,art);return art;
  }
  function draw(art,as){
   const {w,h,pad,pixels,field,components,frames}=art;
@@ -161,11 +162,11 @@
   c.putImageData(image,0,0);
   frames.set(key,cv);return cv;
  }
- function frame(atlas,cell,wind,time,direction,type){
+ function frame(atlas,cell,wind,time,direction,type,w,h){
   const shape=shapes[type];
   const root=angles(shape,wind,time);
   const ends=shape.tips.map(tip=>angles(shape,wind,time-tip.lag)[tip.parent]);
-  return draw(source(atlas,cell,shape),root.concat(ends).map(a=>a*direction));
+  return draw(source(atlas,cell,shape,w,h),root.concat(ends).map(a=>a*direction));
  }
  self.ForestBranchWind={frame};
 })();

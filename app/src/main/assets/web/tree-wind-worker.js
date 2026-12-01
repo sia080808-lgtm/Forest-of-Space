@@ -1,7 +1,7 @@
 'use strict';
 importScripts('tree-wind-willow.js','tree-wind-branches.js');
 
-// Keep the source resolution. Trim transparent padding so each frame is still a small texture.
+// Trim transparent padding before the renderer caches each texture.
 function trim(frame){
  const {width,height}=frame;
  const alpha=frame.getContext('2d').getImageData(0,0,width,height).data;
@@ -16,13 +16,14 @@ function trim(frame){
  right=Math.min(width-1,right+1);bottom=Math.min(height-1,bottom+1);
  return {left,top,width:right-left+1,height:bottom-top+1};
 }
-self.onmessage=async({data:{key,type,cell,strength,direction,asset,count,fps,start}})=>{
+self.onmessage=async({data:{key,type,cell,strength,direction,maxWidth,asset,count,fps,start}})=>{
  const frames=[];
  try{
   const rig=type==='willow'?self.ForestWillowWind:self.ForestBranchWind;
-  const sourceW=asset.width/2,sourceH=asset.height/2;
+  const nativeW=asset.width/2,nativeH=asset.height/2;
+  const sourceW=Math.min(maxWidth??nativeW,nativeW),sourceH=Math.round(nativeH*sourceW/nativeW);
   for(let i=0;i<count;i++){
-   const frame=rig.frame(asset,cell,strength,start+i/fps,direction,type);
+   const frame=rig.frame(asset,cell,strength,start+i/fps,direction,type,sourceW,sourceH);
    const padX=(frame.width-sourceW)/2,padY=(frame.height-sourceH)/2;
    const {left,top,width,height}=trim(frame);
    const bitmap=await createImageBitmap(frame,left,top,width,height);
