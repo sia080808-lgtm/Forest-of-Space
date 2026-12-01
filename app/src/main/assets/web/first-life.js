@@ -16,8 +16,8 @@ const STUDY={
  jureong:{activity:'leaf-inspection',kind:'sniff',time:4,walk:'낙엽이 모이는 자리로 가요.',label:'낙엽이 모이는 자리를 살펴봐요.'},
  superbum:{activity:'sky-look',task:'sky',kind:'collect',time:4,walk:'하늘이 보이는 자리로 가요.',label:'둥지잎을 들어 하늘을 올려다봐요.'},
  maria:{activity:'shore-look',task:'shoreSecond',kind:'rest',time:4,walk:'물결이 보이는 마른 물가로 가요.',label:'마른 물가에 멈춰 물결을 바라봐요.'},
- dico:{activity:'frond-inspection',task:'repairSpot',kind:'groom',time:4,walk:'잎을 살펴보기 좋은 바위틈으로 가요.',label:'바위틈 곁에서 자기 잎 가장자리를 살펴봐요.'},
- madi:{activity:'shelter-peek',task:'restCalm',kind:'peek',time:4,walk:'바람이 잦아드는 쉼터 곁으로 가요.',label:'쉼터 곁에서 둥지잎 아래로 눈을 빼꼼 내밀어요.'}
+ dico:{activity:'frond-inspection',task:'repairSpot',kind:'inspect-frond',time:4,walk:'잎을 살펴보기 좋은 바위틈으로 가요.',label:'바위틈 곁에서 자기 잎 가장자리를 살펴봐요.'},
+ madi:{activity:'shelter-peek',task:'restCalm',kind:'peek',time:4,walk:'쉼터 앞의 빈터로 걸어가요.',label:'쉼터 앞에서 둥지잎 아래로 눈을 빼꼼 내밀어요.'}
 };
 const copy=p=>({x:p.x,y:p.y});
 const isPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
@@ -53,7 +53,38 @@ function available(s,p){
     p.sleepHere||p.braceHere||p.carriedLeaf||otherOuting(p.stroll)||(p.guideTo?.until>=s.worldTick)||p.settleUntil>=s.worldTick)return false;
  return !p.objectTask||p.objectTask.free||p.objectTask.reason==='welcomeShade'||O.at(s,p)&&p.objectTask.complete;
 }
-function goalCandidates(s,p){
+function dicoGoals(s,p){
+ const O=dep('objects'),Space=dep('spatial'),Sh=dep('shelter');
+ const f=p.firstLife;
+ // At the welcome crevice, keep the approach to its opposite front corner.
+ return O.patchesOf(s,'crevice').sort((a,b)=>Number(O.objectId(b)===f.site)-Number(O.objectId(a)===f.site)||
+  Space.distance(p,a)-Space.distance(p,b)).flatMap(z=>{
+  const side=p.x>=z.x?-1:1;
+  return [side,-side,0].flatMap(dir=>[.035,.052].map(dy=>({
+   site:O.objectId(z),point:{x:z.x+dir*.055,y:z.y+dy}
+  })));
+ }).filter(({point})=>!Sh.cover(s,point));
+}
+const madiBounds=(s,p)=>s.shelters.facilities.map(f=>dep('shelter').outdoorBounds(f,p));
+const clearShelters=(q,bounds)=>!bounds.some(b=>q.x>b.left&&q.x<b.right&&q.y>b.top&&q.y<b.bottom);
+function madiGoals(s,p,bounds){
+ const Sh=dep('shelter'),Space=dep('spatial');
+ return s.shelters.facilities.slice().sort((a,b)=>Number(b.id===p.firstLife.site)-Number(a.id===p.firstLife.site)||
+  Space.distance(p,Sh.entry(a))-Space.distance(p,Sh.entry(b))).flatMap(f=>{
+  const door=Sh.entry(f),front=Math.max(door.y,bounds[s.shelters.facilities.indexOf(f)].bottom);
+  const side=p.x<door.x?-1:1;
+  return [[side*.082,.04],[-side*.082,.04],[0,.079],[side*.15,.065],[-side*.15,.065]]
+   .map(([dx,dy])=>({site:f.id,point:{x:door.x+dx,y:front+dy}}));
+ });
+}
+function arrivalPlacement(s,p){
+ if(p.species!=='madi')return undefined;
+ const bounds=madiBounds(s,p);
+ return {preferred:madiGoals(s,p,bounds).map(({point})=>point),accept:q=>clearShelters(q,bounds)};
+}
+function goalCandidates(s,p,bounds){
+ if(p.species==='dico')return dicoGoals(s,p);
+ if(p.species==='madi')return madiGoals(s,p,bounds);
  const Space=dep('spatial'),O=dep('objects'),W=dep('world'),f=p.firstLife,cfg=STUDY[p.species];
  if(p.species==='jureong'){
   const L=dep('litter'),near=f.anchor??p,loose=L.leaves(s),piles=L.piles(s);
@@ -84,25 +115,34 @@ function clearGoal(p){
 }
 function act(s,p,event){
  const f=p.firstLife,study=STUDY[p.species];
- if(!f||f.phase!=='pending'||!study||s.worldTick<=f.at+1)return null;
- const O=dep('objects'),Space=dep('spatial'),W=dep('world'),Sites=dep('visit-sites');
+ if(!f||f.phase!=='pending'||!study)return null;
+ const dico=p.species==='dico',madi=p.species==='madi';
+ if(s.worldTick<=f.at+(dico||madi?0:1))return null;
+ const O=dep('objects'),Space=dep('spatial'),W=dep('world'),Sites=dep('visit-sites'),Sh=dep('shelter');
  if(!available(s,p)||p.species==='maria'&&!Sites.shoreWeather(s)){
   if(f.goal)clearGoal(p);
   return null;
  }
  if(f.layout!==s.layoutRevision){clearGoal(p);delete f.retryAt;f.layout=s.layoutRevision;}
+ // Older pending saves may still be aiming for the outer visitor socket.
+ if(dico&&f.goal){
+  const crevice=O.patch(s,f.goalSite);
+  if(!crevice||f.goal.y>crevice.y+.053)clearGoal(p);
+ }
+ const bounds=madi?madiBounds(s,p):undefined;
+ if(madi&&f.goal&&(!Sh.facility(s,f.goalSite)||!clearShelters(f.goal,bounds)))clearGoal(p);
  if(!f.goal){
   if(f.retryAt>s.worldTick)return null;
   const live=point=>Space.walkable(s,point,p.id)&&!W.inWater(s,point)&&
    s.individuals.every(q=>q===p||!q.active||q.mounted||Space.distance(q,point)>.4*(Space.diameter(p)+Space.diameter(q)));
-  const candidate=goalCandidates(s,p).find(({point})=>live(point)&&Space.route(s,p,point,p.id,true));
+  const candidate=goalCandidates(s,p,bounds).find(({point})=>live(point)&&Space.route(s,p,point,p.id,true,bounds));
   if(!candidate){f.retryAt=s.worldTick+delay;return null;}
   f.goal=copy(candidate.point);f.goalSite=candidate.site;
  }
  if(!Space.walkable(s,f.goal,p.id)||W.inWater(s,f.goal)){
   clearGoal(p);f.retryAt=s.worldTick+delay;return null;
  }
- const motion=Space.travel(s,p,f.goal,delay);
+ const motion=Space.travel(s,p,f.goal,delay,bounds);
  if(!motion.distance&&!motion.arrived){
   clearGoal(p);f.retryAt=s.worldTick+delay;return null;
  }
@@ -139,5 +179,5 @@ function validate(s){
    throw Error('첫 일상 기록을 확인해 주세요.');
  }
 }
-return {attach,info,act,validate};
+return {attach,arrivalPlacement,info,act,validate};
 });

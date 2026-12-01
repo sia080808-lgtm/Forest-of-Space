@@ -30,12 +30,12 @@ function finish(s,p){
 }
 const cues=(s,p)=>s.events.filter(e=>e.individual===p.id&&e.type.startsWith('first-life-'));
 
-test('the nine first moments use distinct existing poses after settling through the visitor activity',()=>{
+test('the nine first moments use distinct poses after settling through the visitor activity',()=>{
  for(const [species,activity,kind,site] of [
   ['ridley','look-around','sniff','restSafe'],['bonbon','moss-rest','rest','moss'],
   ['neolbi','shade-rest','rest','shade'],['bosong','spring-look','sniff','water'],
   ['jureong','leaf-inspection','sniff'],['superbum','sky-look','collect'],
-  ['maria','shore-look','rest'],['dico','frond-inspection','groom','repairSpot'],
+  ['maria','shore-look','rest'],['dico','frond-inspection','inspect-frond','repairSpot'],
   ['madi','shelter-peek','peek','restCalm']
  ]){
   const s=garden(species),v=explore(s,species);
@@ -54,6 +54,60 @@ test('the nine first moments use distinct existing poses after settling through 
   if(species==='maria')assert.ok(!F.World.inWater(s,p));
   assert.deepEqual(cues(s,p).map(e=>[e.type,e.activity]),[['first-life-start',activity],['first-life-complete',activity]]);
  }
+});
+
+test('Dico takes a visible walk to the visited crevice before showing the leaf inspection',()=>{
+ const s=garden('dico'),visit=explore(s,'dico');
+ const p=F.settleVisit(s),start={x:p.x,y:p.y};
+ const crevice=F.Objects.patch(s,visit.journey.sites.repairSpot);
+ F.step(s);
+ assert.equal(p.motion.firstLife,'frond-inspection');
+ assert.equal(F.FirstLife.info(s,p).moving,true);
+ assert.match(F.FirstLife.info(s,p).label,/바위틈으로 가요/);
+ finish(s,p);
+ assert.equal(p.firstLife.site,crevice.id);
+ assert.ok(F.Space.distance(start,p)>.15);
+ assert.ok(F.Space.distance(crevice,p)<.145);
+ assert.equal(p.motion.kind,'inspect-frond');
+ assert.match(F.FirstLife.info(s,p).label,/바위틈 곁에서/);
+});
+
+test('Madi settles outside the shelter art when another resident occupies her visit spot',()=>{
+ const s=garden('madi'),visit=explore(s,'madi');
+ F.relocate(s,s.individuals[0].id,visit.pet);
+ const p=F.settleVisit(s),home=F.Shelter.facility(s,visit.journey.sites.restCalm);
+ assert.ok(p.active);
+ assert.ok(p.y>F.Shelter.outdoorBounds(home,p).bottom);
+ F.step(s);
+ assert.equal(p.motion.firstLife,'shelter-peek');
+ finish(s,p);
+ assert.equal(p.firstLife.site,home.id);
+ assert.equal(p.shelter.phase,'outside');
+});
+
+test('Madi walks around the side of the shelter art to reach the outdoor peek spot',()=>{
+ const s=garden('madi'),visit=explore(s,'madi');
+ const p=F.settleVisit(s),home=F.Shelter.facility(s,visit.journey.sites.restCalm);
+ F.relocate(s,p.id,{x:.629,y:.08});
+ const art=F.Shelter.outdoorBounds(home,p);
+ let walking=0;
+ for(let i=0;i<45&&p.firstLife.phase==='pending';i++){
+  F.step(s);F.valid(s);
+  if(!p.motion.distance)continue;
+  assert.equal(p.motion.firstLife,'shelter-peek');
+  walking+=p.motion.distance;
+  for(const [j,a] of p.motion.path.slice(0,-1).entries()){
+   const b=p.motion.path[j+1];
+   for(let k=0;k<=16;k++){
+    const x=a.x+(b.x-a.x)*k/16,y=a.y+(b.y-a.y)*k/16;
+    assert.ok(x<=art.left||x>=art.right||y<=art.top||y>=art.bottom);
+   }
+  }
+ }
+ assert.ok(walking>.58&&walking<.85);
+ assert.equal(p.firstLife.phase,'complete');
+ assert.equal(p.motion.kind,'peek');
+ assert.match(F.FirstLife.info(s,p).label,/쉼터 앞에서/);
 });
 
 test('safe active forest time is required and reloading a partial moment preserves its single cue',()=>{

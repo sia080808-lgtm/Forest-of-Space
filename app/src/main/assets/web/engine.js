@@ -23,7 +23,7 @@ const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.Forest
 const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.ForestSunlight;
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.2.66', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.2.67', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -69,7 +69,7 @@ function firstDayGuides(s,visible){
 }
 function settleVisit(s){
  return Rec.settle(s,event,pet=>{
-  try{Social.roster(s,pet.id,true);}
+  try{Social.roster(s,pet.id,true,FirstLife.arrivalPlacement(s,pet));}
   catch(e){
    if(!['친구가 머물 자리를 비워주세요.','정원에는 쉰 친구까지 함께해요.'].includes(e.message))throw e;
   }

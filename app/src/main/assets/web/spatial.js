@@ -113,15 +113,28 @@ function clearFriends(s,p,a,b){
 const routeMemo=new WeakMap();
 function copyForTick(from,to){const memo=routeMemo.get(from);if(memo)routeMemo.set(to,memo);return to;}
 function layoutKey(s){const o=obstacles(s);let k=o.map(z=>z.id+':'+z.x+','+z.y+','+z.rx+','+z.ry).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+(World.frozen?.(s)?1:0);for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
-function route(s,start,end,id,avoidFriends=false){
- let memo=null,key=null;if(!avoidFriends&&start&&end&&s&&typeof s==='object'){const p=id&&s.individuals?.find(x=>x.id===id);key=(LEGACY?'L':'P')+'|'+(p?diameter(p)+'|'+(p.shelter?.facilityId||'')+'|'+(p.shelter?.phase==='moving'):'-')+'|'+start.x+','+start.y+'|'+end.x+','+end.y;
+function inBounds(q,b){return q.x>b.left&&q.x<b.right&&q.y>b.top&&q.y<b.bottom;}
+function avoidsBounds(a,b,bounds){
+ return !bounds?.some(box=>{
+  if(inBounds(a,box))return inBounds(b,box); // A loaded or moved friend can walk out of the art.
+  const span=(start,end,lo,hi)=>{
+   if(start===end)return start>lo&&start<hi?[-Infinity,Infinity]:[Infinity,-Infinity];
+   const u=(lo-start)/(end-start),v=(hi-start)/(end-start);
+   return [Math.min(u,v),Math.max(u,v)];
+  };
+  const [l,r]=span(a.x,b.x,box.left,box.right),[t,d]=span(a.y,b.y,box.top,box.bottom);
+  return Math.max(l,t,0)<Math.min(r,d,1);
+ });
+}
+function route(s,start,end,id,avoidFriends=false,bounds){
+ let memo=null,key=null;if(!bounds&&!avoidFriends&&start&&end&&s&&typeof s==='object'){const p=id&&s.individuals?.find(x=>x.id===id);key=(LEGACY?'L':'P')+'|'+(p?diameter(p)+'|'+(p.shelter?.facilityId||'')+'|'+(p.shelter?.phase==='moving'):'-')+'|'+start.x+','+start.y+'|'+end.x+','+end.y;
   const lk=layoutKey(s);memo=routeMemo.get(s);if(!memo||memo.lk!==lk){memo={lk,map:new Map()};routeMemo.set(s,memo);}if(memo.map.has(key)){const r=memo.map.get(key);return r&&r.map(q=>({...q}));}}
- let out=routeOnce(s,start,end,id,avoidFriends);if(!out&&!LEGACY){LEGACY=true;try{out=routeOnce(s,start,end,id,avoidFriends);}finally{LEGACY=false;}}
+ let out=routeOnce(s,start,end,id,avoidFriends,bounds);if(!out&&!LEGACY){LEGACY=true;try{out=routeOnce(s,start,end,id,avoidFriends,bounds);}finally{LEGACY=false;}}
  if(memo){if(memo.map.size>4000)memo.map.clear();memo.map.set(key,out&&out.map(q=>({x:q.x,y:q.y})));}return out;
 }
-function routeOnce(s,start,end,id,avoidFriends){
- const obs=obstacles(s),actor=avoidFriends&&s.individuals.find(p=>p.id===id),clear=(a,b)=>(!actor||clearFriends(s,actor,a,b))&&segment(s,a,b,id,obs);
- if(!end||!walkable(s,end,id,null,obs))return null;if(clear(start,end))return [end];
+function routeOnce(s,start,end,id,avoidFriends,bounds){
+ const obs=obstacles(s),actor=avoidFriends&&s.individuals.find(p=>p.id===id),clear=(a,b)=>avoidsBounds(a,b,bounds)&&(!actor||clearFriends(s,actor,a,b))&&segment(s,a,b,id,obs);
+ if(!end||bounds?.some(box=>inBounds(end,box))||!walkable(s,end,id,null,obs))return null;if(clear(start,end))return [end];
  const nodes=[{x:start.x,y:start.y},{x:end.x,y:end.y}];
  // Give the visibility graph corners around open water for trips to and from the far bank.
  const lake=World.LAKE;
@@ -138,6 +151,10 @@ function routeOnce(s,start,end,id,avoidFriends){
   for(const [dx,dy]of [[-rx,-ry],[rx,-ry],[-rx,ry],[rx,ry],[0,-ry],[0,ry],[-rx,0],[rx,0]]){const p={x:z.x+dx,y:z.y+dy};if(walkable(s,p,id,null,obs))nodes.push(p);}
  }
  for(const f of s.shelters?.facilities||[]){const t=Shelter.transform(f);for(const [x,y]of [[15,10],[210+t.extra,10],[15,190],[210+t.extra,190]]){const q={x:(t.x+x)/360,y:(t.y+y)/576};if(walkable(s,q,id,null,obs))nodes.push(q);}}
+ for(const b of bounds||[])for(const x of [b.left-.012,b.right+.012])for(const y of [b.top-.01,b.bottom+.01]){
+  const q={x,y};
+  if(walkable(s,q,id,null,obs)&&!bounds.some(box=>inBounds(q,box)))nodes.push(q);
+ }
  // 0.7.0 (many friends): only friends near the way between start and end get detour points. A friend outside this
  // ellipse cannot block the straight way or any short detour; with dozens of friends this keeps the graph small.
  const near=z=>distance(z,start)+distance(z,end)<=distance(start,end)+DETOUR;
@@ -173,23 +190,23 @@ function gait(p,s){if(s.weather.wind>=60)return {kind:p.energy<40?'walk':'run',s
 // again when that stretch is blocked, the destination changes, the way runs out, or every REPLAN seconds (so a shorter
 // way that opened up is still found). A straight clear line to the destination always wins over the kept way.
 const REPLAN=8,NOWAY=3;   // a failed search (the slowest kind) is not repeated for NOWAY seconds
-function keptPlan(s,p,destination){const wp=p.walkPlan;if(!wp||!wp.pts||s.worldTick-wp.at>=REPLAN)return null;
+function keptPlan(s,p,destination,bounds){const wp=p.walkPlan;if(!wp||!wp.pts||s.worldTick-wp.at>=REPLAN)return null;
  /* 1.2.19 (user: "우산문제도 pr"): a target that drifts a little every second (the spot next to a friend standing under 엘레판's leaf
     umbrella by the shelter door) missed this cache each time, so the slowest kind of search — one that finds no way — ran every
     second (~60 ms a tick for one friend). A failed search now also covers targets within 0.03 of the one that failed. */
  if(!wp.pts.length)return s.worldTick-wp.at<NOWAY&&Math.abs(wp.fx-p.x)<1e-9&&Math.abs(wp.fy-p.y)<1e-9&&Math.hypot(wp.tx-destination.x,wp.ty-destination.y)<.03?false:null;
  if(Math.abs(wp.tx-destination.x)>1e-9||Math.abs(wp.ty-destination.y)>1e-9)return null;
  while(wp.pts.length>1&&distance(p,wp.pts[0])<1e-6)wp.pts.shift();
- const was=LEGACY;LEGACY=!!wp.legacy;try{const obs=obstacles(s),ok=q=>segment(s,p,q,p.id,obs)&&clearFriends(s,p,p,q);
+ const was=LEGACY;LEGACY=!!wp.legacy;try{const obs=obstacles(s),ok=q=>avoidsBounds(p,q,bounds)&&segment(s,p,q,p.id,obs)&&clearFriends(s,p,p,q);
   if(wp.pts.length>1&&ok(destination))return [destination];
    // travel consumes reached waypoints in the stored plan. Iterate a separate path.
-   return ok(wp.pts[0])?wp.pts.slice():null;}finally{LEGACY=was;}}
-function planFor(s,p,destination,replanAfter){const kept=keptPlan(s,p,destination);if(kept)return kept;if(kept===false)return null;
+   return ok(wp.pts[0])&&(!bounds||wp.pts.every((q,i)=>!i||avoidsBounds(wp.pts[i-1],q,bounds)))?wp.pts.slice():null;}finally{LEGACY=was;}}
+function planFor(s,p,destination,replanAfter,bounds){const kept=keptPlan(s,p,destination,bounds);if(kept)return kept;if(kept===false)return null;
  const old=p.walkPlan;
  if(replanAfter&&old?.tx===destination.x&&old.ty===destination.y&&s.worldTick-old.at<replanAfter)return null;
- let legacy=false,plan=routeOnce(s,p,destination,p.id,true);if(!plan&&!LEGACY){LEGACY=true;try{plan=routeOnce(s,p,destination,p.id,true);legacy=!!plan;}finally{LEGACY=false;}}
+ let legacy=false,plan=routeOnce(s,p,destination,p.id,true,bounds);if(!plan&&!LEGACY){LEGACY=true;try{plan=routeOnce(s,p,destination,p.id,true,bounds);legacy=!!plan;}finally{LEGACY=false;}}
  p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};return plan;}
-function travel(s,p,destination,replanAfter=0){if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}delete p.canopyClosing;const plan=planFor(s,p,destination,replanAfter),g=gait(p,s),path=[{x:p.x,y:p.y}];let left=g.speed;
+function travel(s,p,destination,replanAfter=0,bounds){if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}delete p.canopyClosing;const plan=planFor(s,p,destination,replanAfter,bounds),g=gait(p,s),path=[{x:p.x,y:p.y}];let left=g.speed;
  if(!plan)return {kind:'idle',path,distance:0,arrived:false};
  /* 1.2.9 (user: "길을 막고 있으면 그 자리에서 두세 번 서성이다가 지나가더라"): a corner of the kept way that the friend had already
  walked through was kept as its next point, so the next second it turned back to it and paced to and fro until the way was

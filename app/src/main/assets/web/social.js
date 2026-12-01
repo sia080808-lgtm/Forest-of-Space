@@ -154,7 +154,31 @@ function migrate(s){
   if(Number.isFinite(until))s.social.cooldowns[key]=Math.min(until,s.worldTick+PARTNER_REST);
  }
 }
-function roster(s,id,active){init(s);const p=s.individuals.find(x=>x.id===id);if(!p)throw Error('친구를 찾지 못했어요.');if(p.active===active)return;if(active){if(s.individuals.filter(x=>x.active).length>=50)throw Error('정원에는 쉰 친구까지 함께해요.');p.active=true;const candidates=[p];for(let y=.3;y<.85;y+=.08)for(let x=.13;x<.88;x+=.08)candidates.push({x,y});const q=candidates.map(q=>Space.placement(s,id,q,false)).find(q=>q.ok);if(!q){p.active=false;throw Error('친구가 머물 자리를 비워주세요.');}p.x=q.x;p.y=q.y;}else {if(s.individuals.filter(x=>x.active).length<=1)throw Error('정원에 한 친구는 남겨주세요.');cancel(s,id);(typeof module==='object'?require('./shore-swim.js'):globalThis.ForestShoreSwim).cancel(s,id);if(s.objects)(typeof module==='object'?require('./objects.js'):globalThis.ForestObjects).release(s,p,'inactive');p.active=false;}delete p.motion;}
+function roster(s,id,active,{preferred=[],accept=()=>true}={}){
+ init(s);
+ const p=s.individuals.find(x=>x.id===id);
+ if(!p)throw Error('친구를 찾지 못했어요.');
+ if(p.active===active)return;
+ if(active){
+  if(s.individuals.filter(x=>x.active).length>=50)throw Error('정원에는 쉰 친구까지 함께해요.');
+  p.active=true;
+  const candidates=[p,...preferred];
+  for(let y=.3;y<.85;y+=.08)for(let x=.13;x<.88;x+=.08)candidates.push({x,y});
+  for(const point of candidates){
+   if(!accept(point))continue;
+   const q=Space.placement(s,id,point,false);
+   if(q.ok){p.x=q.x;p.y=q.y;delete p.motion;return;}
+  }
+  p.active=false;
+  throw Error('친구가 머물 자리를 비워주세요.');
+ }
+ if(s.individuals.filter(x=>x.active).length<=1)throw Error('정원에 한 친구는 남겨주세요.');
+ cancel(s,id);
+ (typeof module==='object'?require('./shore-swim.js'):globalThis.ForestShoreSwim).cancel(s,id);
+ if(s.objects)(typeof module==='object'?require('./objects.js'):globalThis.ForestObjects).release(s,p,'inactive');
+ p.active=false;
+ delete p.motion;
+}
 function validate(s){
  const finite=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max;
  const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
