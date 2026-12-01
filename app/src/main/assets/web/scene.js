@@ -1011,9 +1011,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(!alpha)return;
    const cell=Math.max(0,['spring','summer','autumn','winter'].indexOf(id));
    c.save();c.globalAlpha*=alpha;
-   const sways=detailed&&(this.treeWind??=windModule.create()).draw(c,atlas,{...wind,cell});
+   const pose=wind&&{...wind,cell};
+   const sways=detailed&&(this.treeWind??=windModule.create()).draw(c,atlas,pose);
    if(!sways){
-    const shear=wind?windModule.distantShear(wind):0;
+    const shear=pose?windModule.distantShear(pose):0;
     if(shear)c.transform(1,0,shear,1,0,0);
     c.drawImage(atlas,(cell%2)*tw,Math.floor(cell/2)*th,tw,th,-d.anchor*d.width*w,-d.height*h,d.width*w,d.height*h);
    }

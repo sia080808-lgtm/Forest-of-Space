@@ -55,13 +55,30 @@ test('visible trees share precomputed frames, with identical poses in reflection
  assert.equal(requests.length,1);
 });
 
-test('the distant pose sways and reverses with the wind without preparing frames',()=>{
- const one={...input,phase:.9};
- assert.notEqual(Wind.distantShear(one),0);
- assert.equal(Wind.distantShear({...one,bearing:0}),-Wind.distantShear(one));
- assert.equal(Wind.distantShear({...one,facing:-1}),-Wind.distantShear(one));
- assert.equal(Wind.distantShear({...one,wind:0}),0);
- assert.equal(Wind.distantShear({...one,phase:5}),0);
+test('the distant pose matches the sampled crown lean in both directions and uses a continuous return',()=>{
+ const Lean=require(web+'/tree-wind-lean');
+ for(const type of ['willow','zelkova','cherry'])for(let cell=0;cell<4;cell++){
+  for(const wind of [15,40,55,70])for(const facing of [-1,1]){
+   const {fps,count}=Wind.frameSpec(wind);
+   const samples=Lean[type][cell][wind][facing<0?0:1];
+   assert.equal(samples.length,count);
+   const frame=samples.findIndex((n,i)=>i+1<count&&Math.abs(n)>0);
+   assert.ok(frame>=0);
+   const pose={...input,type,cell,wind,facing,phase:(frame+.5)/fps};
+   const expected=(samples[frame]+samples[frame+1])*.5*pose.width/(pose.height*4096);
+   assert.ok(Math.abs(Wind.distantShear(pose)-expected)<.000001);
+   assert.equal(Wind.distantShear({...pose,wind:0}),0);
+   if(wind>=55)assert.equal(Wind.distantShear({...pose,phase:5}),0);
+  }
+ }
+});
+
+test('the zelkova seasonal atlas keeps its grid at twice the source resolution',()=>{
+ const {Image}=require('@napi-rs/canvas');
+ const atlas=new Image();
+ atlas.src=fs.readFileSync(path.join(web,'assets/forest/seasons/zelkova-seasons.webp'));
+ assert.equal(atlas.width,1152);
+ assert.equal(atlas.height,664);
 });
 
 test('browsers without the worker path and rejected worker jobs use the original artwork',async()=>{
