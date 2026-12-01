@@ -1,24 +1,35 @@
 'use strict';
 importScripts('tree-wind-willow.js','tree-wind-branches.js');
 
-// Small frame bitmaps avoid cropping and uploading a large texture for each tree draw.
-self.onmessage=({data:{key,type,cell,strength,direction,asset,count,fps,start}})=>{
+// Keep the source resolution. Trim transparent padding so each frame is still a small texture.
+function trim(frame){
+ const {width,height}=frame;
+ const alpha=frame.getContext('2d').getImageData(0,0,width,height).data;
+ let left=width,top=height,right=-1,bottom=-1;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  if(!alpha[(y*width+x)*4+3])continue;
+  left=Math.min(left,x);right=Math.max(right,x);
+  top=Math.min(top,y);bottom=Math.max(bottom,y);
+ }
+ if(right<0)return {left:0,top:0,width:1,height:1};
+ left=Math.max(0,left-1);top=Math.max(0,top-1);
+ right=Math.min(width-1,right+1);bottom=Math.min(height-1,bottom+1);
+ return {left,top,width:right-left+1,height:bottom-top+1};
+}
+self.onmessage=async({data:{key,type,cell,strength,direction,asset,count,fps,start}})=>{
  const frames=[];
  try{
   const rig=type==='willow'?self.ForestWillowWind:self.ForestBranchWind;
   const padX=rig.padX,padY=rig.padY,sourceW=asset.width/2,sourceH=asset.height/2;
-  const width=Math.round((sourceW+padX*2)*.72),height=Math.round((sourceH+padY*2)*.72);
-  const tile=new OffscreenCanvas(width,height);
-  const g=tile.getContext('2d');g.imageSmoothingQuality='high';
   for(let i=0;i<count;i++){
    const frame=rig.frame(asset,cell,strength,start+i/fps,direction,type);
-   g.clearRect(0,0,width,height);
-   g.drawImage(frame,0,0,width,height);
-   frames.push(tile.transferToImageBitmap());
+   const {left,top,width,height}=trim(frame);
+   const bitmap=await createImageBitmap(frame,left,top,width,height);
+   frames.push({bitmap,left:left-padX,top:top-padY});
   }
-  self.postMessage({key,frames,sourceW,sourceH,padX,padY},frames);
+  self.postMessage({key,frames,sourceW,sourceH},frames.map(frame=>frame.bitmap));
  }catch{
-  for(const frame of frames)frame.close();
+  for(const {bitmap} of frames)bitmap.close();
   self.postMessage({key,failed:true});
  }finally{
   asset.close();
