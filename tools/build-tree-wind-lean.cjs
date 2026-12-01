@@ -1,18 +1,16 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
-const vm=require('node:vm');
 const {createCanvas,loadImage}=require('@napi-rs/canvas');
 
 const web=path.resolve(__dirname,'../app/src/main/assets/web');
-const decoded={};
+const wind=require(path.join(web,'tree-wind.js'));
+const decoded={ForestTreeWind:wind};
 function OffscreenCanvas(w,h){return createCanvas(w,h);}
 for(const name of ['tree-wind-willow','tree-wind-branches']){
  const rig=fs.readFileSync(path.join(web,name+'.js'),'utf8');
  new Function('self','OffscreenCanvas',rig)(decoded,OffscreenCanvas);
 }
-const windModule={module:{exports:{}},require:()=>({})};
-vm.runInNewContext(fs.readFileSync(path.join(web,'tree-wind.js'),'utf8'),windModule);
 
 function crown(image,sourceW,sourceH,padX=0,padY=0){
  const {width,height}=image;
@@ -45,7 +43,7 @@ async function build(){
    ctx.drawImage(atlas,(cell%2)*w,Math.floor(cell/2)*h,w,h,0,0,w,h);
    const still=crown(canvas,w,h),bands={};
    for(const strength of [15,40,55,70]){
-    const {count,fps,start}=windModule.module.exports.frameSpec(strength);
+    const {count,fps,start}=wind.frameSpec();
     bands[strength]=[];
     for(const side of [-1,1]){
      const values=[];

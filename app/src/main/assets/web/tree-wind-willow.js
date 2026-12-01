@@ -1,36 +1,25 @@
 (function(){
- const loop=12, pad=36;
+ const pad=36,{rock}=self.ForestTreeWind;
  const unit=n=>Math.max(0,Math.min(1,n));
  const smooth=(lo,hi,n)=>{const t=unit((n-lo)/(hi-lo));return t*t*(3-2*t);};
- const wrap=(n,period)=>(n%period+period)%period;
  const TAU=Math.PI*2;
- const gusts=[{at:4.15,rise:.64,fall:1.78,power:1}];
- function impulse(t,lag,rebound){
-  return gusts.reduce((sum,{at,rise,fall,power})=>{
-   const age=t-at-lag, release=age-rise;
-   const flex=smooth(0,rise,age)*(1-smooth(0,fall*.70,release));
-   const reboundPulse=smooth(fall*.58,fall*.94,release)*(1-smooth(fall*.94,fall*1.44,release));
-   return sum+power*(flex-rebound*reboundPulse);
-  },0);
- }
  // Match the previous gust at 55, then let the strongest gust bend farther.
  const bendWind=wind=>wind<=40?wind:40+2*Math.min(15,wind-40);
  const extraFlex=wind=>1+.32*smooth(55,70,wind);
  // A strong gust bends the upper trunk. The lower trunk and perch stay planted.
  function trunkFlex(wind,phase){
-  return 7.3*extraFlex(wind)*smooth(53,70,bendWind(wind))*impulse(wrap(phase,loop),.035,.36);
+  return 7.3*extraFlex(wind)*smooth(53,70,bendWind(wind))*rock(phase,.035,.48);
  }
  const trunkProfile=(y,h)=>1-smooth(.21,.665,y/h);
  function motion(wind,phase,depth=0){
   const extra=extraFlex(wind);wind=bendWind(wind);
-  const t=wrap(phase,loop);
   const light=smooth(4,15,wind),middle=smooth(15,47,wind),strong=smooth(40,70,wind);
   const wave=smooth(.28,.89,depth);
-  const sway=lag=>Math.sin(TAU*(t-lag)/4)+.13*Math.sin(2*TAU*(t-lag)/4);
+  const sway=lag=>Math.sin(TAU*(phase-lag)/4)+.13*Math.sin(2*TAU*(phase-lag)/4);
   return {
-   short:middle*(1-strong)*2.1*sway(.11*wave)+strong*extra*7.4*impulse(t,.13*wave,.46+.08*wave),
-   long:light*.42*sway(.10+.26*wave)+middle*(1-strong)*4.2*sway(.16+.26*wave)+strong*extra*13.3*impulse(t,.055+.29*wave,.63+.14*wave),
-   far:light*.65*sway(.24+.31*wave)+middle*(1-strong)*6*sway(.26+.34*wave)+strong*extra*19.6*impulse(t,.09+.43*wave,.69+.22*wave),
+   short:middle*(1-strong)*2.1*sway(.11*wave)+strong*extra*7.4*rock(phase,.13*wave,.55+.08*wave),
+   long:light*.42*sway(.10+.26*wave)+middle*(1-strong)*4.2*sway(.16+.26*wave)+strong*extra*13.3*rock(phase,.055+.29*wave,.68+.14*wave),
+   far:light*.65*sway(.24+.31*wave)+middle*(1-strong)*6*sway(.26+.34*wave)+strong*extra*19.6*rock(phase,.09+.43*wave,.72+.20*wave),
   };
  }
  const spine=[[0,124],[48,119],[85,107],[120,76],[158,55],[196,42],[249,30]];

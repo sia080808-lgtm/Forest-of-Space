@@ -8,16 +8,16 @@ const Wind=require(web+'/tree-wind');
 
 test('tree gusts follow the rain direction and travel between trees',()=>{
  assert.deepEqual([0,6,15,40,55,70,100].map(Wind.band),[0,0,15,40,55,70,70]);
- const left=Wind.windFrame(1.1,70,Math.PI,0,0);
- const right=Wind.windFrame(1.1,70,Math.PI,210,0);
+ const left=Wind.windFrame(1.1,Math.PI,0,0);
+ const right=Wind.windFrame(1.1,Math.PI,210,0);
  assert.equal(left.direction,1);
  assert.equal(right.direction,1);
  assert.ok(left.index>right.index);
- const reversed=Wind.windFrame(1.1,70,0,210,0);
+ const reversed=Wind.windFrame(1.1,0,210,0);
  assert.equal(reversed.direction,-1);
- assert.ok(reversed.index>Wind.windFrame(1.1,70,0,0,0).index);
- assert.equal(Wind.windFrame(5,70,Math.PI,0,0).index,-1);
- assert.equal(Wind.windFrame(1,40,0,0,0).index,Wind.windFrame(5,40,0,0,0).index);
+ assert.ok(reversed.index>Wind.windFrame(1.1,0,0,0).index);
+ assert.equal(Wind.windFrame(5,Math.PI,0,0).index,12);
+ assert.equal(Wind.windFrame(1,0,0,0).index,Wind.windFrame(5,0,0,0).index);
 });
 
 function setup(Worker,createImageBitmap){
@@ -43,15 +43,15 @@ test('visible trees share precomputed frames, with identical poses in reflection
  await Promise.resolve();
  assert.equal(requests.length,1);
  assert.equal(requests[0].strength,70);
- const frames=Array.from({length:51},()=>({bitmap:{width:244,height:235,close(){}},left:-5,top:9}));
+ const frames=Array.from({length:Wind.frameSpec().count},()=>({bitmap:{width:244,height:235,close(){}},left:-5,top:9}));
  worker.onmessage({data:{key:requests[0].key,frames,
   sourceW:240,sourceH:249}});
  assert.equal(manager.draw(c,atlas,input),true);
  assert.equal(manager.draw(c,atlas,input),true);
- assert.equal(calls[0][0],frames[Wind.windFrame(1.2,70,Math.PI,0,0).index].bitmap);
+ assert.equal(calls[0][0],frames[Wind.windFrame(1.2,Math.PI,0,0).index].bitmap);
  assert.deepEqual(calls[0],calls[1]);
  assert.deepEqual(calls[0].slice(1),[-.16*140-5*(140/240),-144+9*(144/249),244*(140/240),235*(144/249)]);
- assert.equal(manager.draw(c,atlas,{...input,phase:5}),false);
+ assert.equal(manager.draw(c,atlas,{...input,phase:5}),true);
  assert.equal(requests.length,1);
 });
 
@@ -84,14 +84,14 @@ test('overview shares the detailed motion at compact resolution and reuses its p
  assert.equal(zoomed.maxWidth,undefined);
  for(const field of ['strength','count','start','fps','direction'])
   assert.equal(compact[field],zoomed[field]);
- assert.equal(calls[0][0],frames[Wind.windFrame(input.phase,70,Math.PI,0,0).index].bitmap);
+ assert.equal(calls[0][0],frames[Wind.windFrame(input.phase,Math.PI,0,0).index].bitmap);
  assert.equal(manager.draw(c,atlas,overview),true);
  assert.equal(requests.length,2);
 });
 
 test('compact branch and willow renders keep the strong-wind displacement of the original rigs',async()=>{
  const {createCanvas,loadImage}=require('@napi-rs/canvas');
- const rigs={};
+ const rigs={ForestTreeWind:Wind};
  function OffscreenCanvas(w,h){return createCanvas(w,h);}
  for(const name of ['tree-wind-willow','tree-wind-branches']){
   const code=fs.readFileSync(path.join(web,name+'.js'),'utf8');
@@ -124,7 +124,7 @@ test('the distant pose matches the sampled crown lean in both directions and use
  const Lean=require(web+'/tree-wind-lean');
  for(const type of ['willow','zelkova','cherry'])for(let cell=0;cell<4;cell++){
   for(const wind of [15,40,55,70])for(const facing of [-1,1]){
-   const {fps,count}=Wind.frameSpec(wind);
+   const {fps,count}=Wind.frameSpec();
    const samples=Lean[type][cell][wind][facing<0?0:1];
    assert.equal(samples.length,count);
    const frame=samples.findIndex((n,i)=>i+1<count&&Math.abs(n)>0);
@@ -133,7 +133,13 @@ test('the distant pose matches the sampled crown lean in both directions and use
    const expected=(samples[frame]+samples[frame+1])*.5*pose.width/(pose.height*4096);
    assert.ok(Math.abs(Wind.distantShear(pose)-expected)<.000001);
    assert.equal(Wind.distantShear({...pose,wind:0}),0);
-   if(wind>=55)assert.equal(Wind.distantShear({...pose,phase:5}),0);
+   assert.ok(Math.abs(Wind.distantShear({...pose,phase:pose.phase+4})-expected)<.000001);
+   if(wind>=55){
+    const seam={...pose,phase:(count-.5)/fps};
+    const joined=(samples[count-1]+samples[0])*.5*pose.width/(pose.height*4096);
+    assert.ok(Math.abs(Wind.distantShear(seam)-joined)<.000001);
+    assert.ok(Math.max(...samples)>0&&Math.min(...samples)<0);
+   }
   }
  }
 });

@@ -1,8 +1,8 @@
 (function(){
- const basePad=36,rad=Math.PI/180;
+ const basePad=36,rad=Math.PI/180,{rock}=self.ForestTreeWind;
  const shapes={
   zelkova:{
-   fullEdge:true,size:[288,166],limit:[.62,.685],rise:.83,release:1.42,rebound:.18,flutter:0,
+   fullEdge:true,size:[288,166],limit:[.62,.685],returnGain:.55,
    tips:[
     {parent:1,end:[19,92],lag:.105,gain:1},
     {parent:2,end:[280,84],lag:.12,gain:1},
@@ -14,7 +14,7 @@
    ],
   },
   cherry:{
-   size:[320,224],limit:[.58,.645],rise:.42,release:.79,rebound:.53,flutter:.20,
+   size:[320,224],limit:[.58,.645],returnGain:.66,
    tips:[
     {parent:0,start:[187,60],end:[162,28],width:25,lag:.14,gain:.86},
     {parent:1,start:[101,124],end:[15,119],width:24,lag:.22,gain:.83},
@@ -32,13 +32,8 @@
  function smooth(a,b,x){const q=unit((x-a)/(b-a));return q*q*(3-2*q);}
  function angles(shape,wind,t){
   const steady=smooth(5,42,wind),pressure=smooth(40,70,wind);
-  return shape.limbs.map(({delay,soft,gust},index)=>{
-   const age=t-4.15-delay,release=age-shape.rise;
-   const bend=smooth(0,shape.rise,age)*(1-smooth(0,shape.release,release));
-   const pulse=(start,peak,end)=>smooth(start,peak,release)*(1-smooth(peak,end,release));
-   const recoil=shape.rebound*pulse(shape.release*.81,shape.release*1.31,shape.release*1.97);
-   const after=index===0?0:shape.flutter*pulse(shape.release*1.75,shape.release*2.18,shape.release*2.85);
-   const response=bend-recoil+after;
+  return shape.limbs.map(({delay,soft,gust})=>{
+   const response=rock(t,delay,shape.returnGain);
    const breeze=Math.sin((t-delay*2.1)*Math.PI/2)+.12*Math.sin((t-delay)*Math.PI);
    return rad*(steady*(1-pressure*.74)*soft*breeze+pressure*gust*response);
   });
