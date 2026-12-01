@@ -17,11 +17,11 @@ const plans={
  dico:{type:'crevice',pose:'inspect-frond',line:'바위틈 앞에서 잎 가장자리를 조용히 살펴요.'},
  madi:{type:'shelter',pose:'peek',line:'쉼터 앞에서 둥지잎 아래로 눈을 빼꼼 내밀어요.'}
 };
-const PAUSE=4, RETRY=65, AFTER_FIRST_LIFE=100, MAX_TRIP=45;
+const PAUSE=4, RETRY=65, AFTER_FIRST_LIFE=100, APPROACH_SECONDS=8;
 const day=s=>Math.floor(s.worldTick/Env.DAY_SECONDS);
 const point=q=>({x:q.x,y:q.y});
 const phased=(p,s)=>[...p.id].reduce((n,c)=>(n*31+c.charCodeAt(0))%113,0)+35<=Env.dayTime(s);
-const landmarkId=/^(?:(?:rock|moss|shade|spring|litter|crevice)(?:-[23])?|shelter-\d+|stone-shelf(?:-[23])?|shore-[ab])$/;
+const landmarkId=/^(?:(?:rock|moss|shade|spring|litter|crevice)(?:-[23])?|shelter-\d+|stone-shelf(?:-[23])?|shore-(?:[ab]|n|ne|e|se|s|sw|w))$/;
 const savedId=id=>typeof id==='string'&&landmarkId.test(id);
 function matches(p,id){
  if(!savedId(id))return false;
@@ -35,8 +35,7 @@ const offsets=(q,list)=>list.map(([x,y])=>({x:q.x+x,y:q.y+y}));
 const outdoors=(s,q)=>!Shelter.cover(s,q)&&!World.inWater(s,q);
 
 function name(s,id){
- if(id==='shore-a')return '호숫가 첫 굽이';
- if(id==='shore-b')return '호숫가 안쪽 굽이';
+ if(id.startsWith('shore-'))return SHORE_LABELS[id];
  if(id.startsWith('stone-shelf'))return '돌 선반'+(id.endsWith('2')||id.endsWith('3')?' '+id.at(-1):'');
  if(id.startsWith('shelter-')){
   const all=[...s.shelters.facilities,...s.shelters.stored];
@@ -49,18 +48,32 @@ function name(s,id){
 }
 
 function landmark(s,id){
- if(id==='shore-a'||id==='shore-b')return World.lakeOpen(s)&&SHORE[id];
+ if(id.startsWith('shore-'))return World.lakeOpen(s)&&SHORE[id];
  if(id.startsWith('stone-shelf'))return World.stoneShelf(s,id);
  if(id.startsWith('shelter-'))return Shelter.facility(s,id);
  return Objects.patch(s,id);
 }
 
-// These are the same two lake bends used by the welcome walk.
-const SHORE=VisitSites.shoreBends;
-function candidates(s,p,preferred,bounds){
+// Keep the original welcome bends addressable. Other points come from
+// the world's dry shoreline ring, so a far shore walk can teach its own bank.
+const SHORE=Object.freeze({...VisitSites.shoreBends,
+ 'shore-n':{x:2.25,y:.0954},'shore-ne':{x:2.8387,y:.1941},'shore-e':{x:3.0387,y:.4955},
+ 'shore-se':{x:2.8124,y:.9415},'shore-s':{x:2.25,y:1.0499},'shore-sw':{x:1.6976,y:.9348},'shore-w':{x:1.4737,y:.5389}
+});
+const SHORE_LABELS={'shore-a':'호숫가 첫 굽이','shore-b':'호숫가 안쪽 굽이','shore-n':'호수 북쪽 물가',
+ 'shore-ne':'호수 북동쪽 물가','shore-e':'호수 동쪽 물가','shore-se':'호수 남동쪽 물가',
+ 'shore-s':'호수 남쪽 물가','shore-sw':'호수 남서쪽 물가','shore-w':'호수 서쪽 물가'};
+function candidates(s,p,preferred,bounds,maxDistance=Infinity){
  const type=plans[p.species].type;
- if(type==='shore')return ['shoreFirst','shoreSecond'].flatMap(task=>
-  VisitSites.options(s,{species:p.species,pet:p,journey:{}},task).map(o=>({site:o.id,point:o.point})));
+ if(type==='shore'){
+  if(!VisitSites.shoreWeather(s))return [];
+  return Object.entries(SHORE).flatMap(([site,point])=>{
+   const task=site==='shore-a'?'shoreFirst':site==='shore-b'?'shoreSecond':null;
+   if(Space.distance(p,point)>maxDistance+(task ? .16 : 0))return [];
+   if(!task)return [{site,point}];
+   return VisitSites.options(s,{species:p.species,pet:p,journey:{}},task).map(o=>({site:o.id,point:o.point}));
+  });
+ }
  if(type==='shelter'||type==='crevice')return FirstLife.outdoorGoals(s,p,preferred,bounds);
  if(type==='shelf')return World.stoneShelves(s).flatMap(z=>
   offsets(z,[[-.09,.085],[.09,.085],[0,.12]]).map(q=>({site:z.id,point:q})));
@@ -94,20 +107,20 @@ function siteUsable(s,p,site,q){
  return true;
 }
 
-function specialOuting(t){
- return t&&(t.lake||t.puddle||t.heat||t.view||t.cool||t.ice||t.south||t.perch||t.board||t.shelf);
-}
-function available(s,p){
- const v=Vitals.targets(p),life=p.firstLife;
+function comfortable(s,p){
+ const v=Vitals.targets(p);
  return p.active&&!p.mounted&&p.shelter?.phase==='outside'&&!p.shelterRequest&&!(p.guideTo?.until>=s.worldTick)&&
   !p.skill&&!p.skillHold&&!p.warmVisit&&!p.carriedLeaf&&!p.sleepHere&&!p.braceHere&&
   p.B>=v.water.start&&p.B<=Vitals.band(p).hi&&p.nutrition>=v.nutrition.start&&p.energy>=55&&
   p.burden<40&&p.damage<10&&!p.wetRecovery&&!p.leafRecovery&&
-  !Object.values(p.objectNeeds??{}).some(Boolean)&&(!p.objectTask||p.objectTask.free)&&
-  !specialOuting(p.stroll)&&p.stroll?.arrivedAt==null&&p.heatSince==null&&!(p.action==='groom'&&p.actionSeconds>0)&&!(p.settleUntil>=s.worldTick)&&
-  (!life||life.phase==='complete'&&s.worldTick-life.finishedAt>=AFTER_FIRST_LIFE)&&
+  !Object.values(p.objectNeeds??{}).some(Boolean)&&p.heatSince==null&&!(p.settleUntil>=s.worldTick)&&
   Env.dayTime(s)<Env.TIME_START.dusk&&!Vitals.isCold(s)&&!s.environment?.storm&&s.weather.wind<35&&
   Env.precipitation(s,'rain')<.15&&Env.precipitation(s,'snow')<.15;
+}
+function free(s,p){
+ const life=p.firstLife;
+ return !p.stroll&&!p.objectTask&&!(p.action==='groom'&&p.actionSeconds>0)&&
+  (!life||life.phase==='complete'&&s.worldTick-life.finishedAt>=AFTER_FIRST_LIFE)&&comfortable(s,p);
 }
 
 function busyPoint(s,p,q){
@@ -117,12 +130,17 @@ function busyPoint(s,p,q){
   return Space.distance(other,q)<gap||other.objectTask&&Space.distance(other.objectTask,q)<gap;
  });
 }
-function goal(s,p,preferred,bounds){
- return candidates(s,p,preferred,bounds).sort((a,b)=>
+function goal(s,p,preferred,bounds,{maxDistance,maxTravel}){
+ return candidates(s,p,preferred,bounds,maxDistance).sort((a,b)=>
   Number(b.site===preferred)-Number(a.site===preferred)||Space.distance(p,a.point)-Space.distance(p,b.point))
-  .find(({site,point:q})=>siteUsable(s,p,site,q)&&!busyPoint(s,p,q)&&
-   Space.distance(p,q)<2.1&&Space.route(s,p,q,p.id,true,bounds));
+  .find(({site,point:q})=>{
+   if(Space.distance(p,q)>maxDistance||!siteUsable(s,p,site,q)||busyPoint(s,p,q))return false;
+   const route=Space.route(s,p,q,p.id,true,bounds);
+   return route&&route.reduce((length,z,i)=>length+Space.distance(i?route[i-1]:p,z),0)<=maxTravel+1e-8;
+  });
 }
+const outsideArt=(q,bounds)=>!bounds?.some(b=>q.x>b.left&&q.x<b.right&&q.y>b.top&&q.y<b.bottom);
+const boundsFor=(s,p)=>p.species==='madi'?FirstLife.shelterBounds(s,p):undefined;
 
 function info(s,p){
  const h=p?.hangout,v=h?.visit,motion=p?.motion;
@@ -152,7 +170,7 @@ function observe(s,p,h,v,event){
  if(h.favorite)return;
  if(h.sample===v.site&&h.sampleDay<today){
   h.favorite=v.site;
-  delete h.sample;delete h.sampleDay;
+  delete h.sample;delete h.sampleDay;delete h.watch;
   event?.(s,'favorite-place',p.name+' · '+name(s,h.favorite)+'에 단골 자리가 생겼어요.',
    {individual:p.id,viewPoint:point(p)});
  }else{
@@ -160,38 +178,39 @@ function observe(s,p,h,v,event){
  }
 }
 
+// Only the normal object planner can offer an optional detour, after it gives
+// the existing leisure choices their chance. An active visit never owns a stroll.
+function offer(s,p){
+ const h=p.hangout;
+ if(!plans[p.species]||h?.visit||s.worldTick<Env.DAY_SECONDS||h?.lastDay===day(s)||
+    h?.nextAt>s.worldTick||!phased(p,s)||!free(s,p)||
+    s.individuals.some(q=>q!==p&&q.active&&q.hangout?.visit?.lastTick>=s.worldTick-1))return false;
+ const bounds=boundsFor(s,p);
+ if(!outsideArt(p,bounds))return false;
+ const memory=p.hangout??={};
+ const first=p.firstLife?.site,preferred=memory.favorite??memory.sample??(matches(p,first)?first:undefined);
+ const maxDistance=Space.gait({...p},s).speed*APPROACH_SECONDS;
+ const target=goal(s,p,preferred,bounds,{maxDistance,maxTravel:maxDistance});
+ if(!target){memory.nextAt=s.worldTick+RETRY;return false;}
+ memory.visit={site:target.site,point:point(target.point),start:s.worldTick,lastTick:s.worldTick,layout:s.layoutRevision,seconds:0};
+ delete memory.watch;
+ p.nextObjectChoice=s.worldTick+2;
+ return true;
+}
+
 function act(s,p,event){
- const plan=plans[p.species];
- if(!plan)return null;
- let h=p.hangout,v=h?.visit;
- if(v&&(v.layout!==s.layoutRevision||s.worldTick-v.lastTick>1||s.worldTick-v.start>MAX_TRIP)){
+ const h=p.hangout,v=h?.visit;
+ if(!v)return null;
+ const inTime=v.seconds>0||s.worldTick-v.start<APPROACH_SECONDS||Space.distance(p,v.point)<.001;
+ if(!inTime||v.layout!==s.layoutRevision||s.worldTick-v.lastTick>1||!free(s,p)||
+    !siteUsable(s,p,v.site,v.point)||busyPoint(s,p,v.point)){
   stop(s,p);return null;
  }
- if(!available(s,p)){
-  if(v)stop(s,p);
-  return null;
- }
- if(!v&&(s.worldTick<Env.DAY_SECONDS||h?.lastDay===day(s)||h?.nextAt>s.worldTick||
-    !phased(p,s)||s.individuals.some(q=>q!==p&&q.active&&q.hangout?.visit?.lastTick>=s.worldTick-1)))return null;
- const bounds=plan.type==='shelter'?FirstLife.shelterBounds(s,p):undefined;
- if(!v){
-  // A routine stroll may leave Madi behind a painted support. Let her finish
-  // leaving it before starting a new outdoor scene.
-  if(bounds?.some(b=>p.x>b.left&&p.x<b.right&&p.y>b.top&&p.y<b.bottom))return null;
-  h=p.hangout??={};
-  const first=p.firstLife?.site,preferred=h.favorite??h.sample??(matches(p,first)?first:undefined);
-  const target=goal(s,p,preferred,bounds);
-  if(!target){h.nextAt=s.worldTick+RETRY;return null;}
-  v=h.visit={site:target.site,point:point(target.point),start:s.worldTick,lastTick:s.worldTick,layout:s.layoutRevision,seconds:0};
- }
- if(!siteUsable(s,p,v.site,v.point)||busyPoint(s,p,v.point)){stop(s,p);return null;}
- if(p.objectTask)Objects.release(s,p,'complete');
- delete p.stroll;
- const motion=Space.travel(s,p,v.point,0,bounds);
+ const motion=Space.travel(s,p,v.point,0,boundsFor(s,p));
  if(!motion.arrived&&!motion.distance){stop(s,p);return null;}
  v.lastTick=s.worldTick;
  if(motion.arrived&&!motion.distance){
-  motion.kind=plan.pose;
+  motion.kind=plans[p.species].pose;
   if(++v.seconds>=PAUSE){
    observe(s,p,h,v,event);
    stop(s,p);
@@ -201,13 +220,59 @@ function act(s,p,event){
  return {...motion,hangout:v.site};
 }
 
+function nearbySite(s,p){
+ const bounds=boundsFor(s,p);
+ if(!outsideArt(p,bounds)||!outdoors(s,p))return null;
+ if(plans[p.species].type==='shore'){
+  const d=World.waterD(p.x,p.y);
+  if(!VisitSites.shoreWeather(s)||World.regionAt(s,p)!=='lakeshore'||d>World.LAKE.edge+.18)return null;
+  let nearest=null,range=.42;
+  for(const [site,q] of Object.entries(SHORE)){
+   const distance=Space.distance(p,q);
+   if(distance<range){nearest=site;range=distance;}
+  }
+  return nearest;
+ }
+ return candidates(s,p,p.hangout?.sample,bounds,.12).find(({site,point:q})=>
+  Space.distance(p,q)<=.10&&siteUsable(s,p,site,p))?.site;
+}
+function observedSite(s,p){
+ const t=p.objectTask;
+ if(t?.arrived&&['moss','rest','splash','litterPlay'].includes(t.kind)&&matches(p,t.object)&&siteUsable(s,p,t.object,p))return t.object;
+ const walk=p.stroll;
+ if(walk?.arrivedAt==null||walk.heat||walk.lake||walk.puddle||walk.perch||walk.board||walk.ice)return null;
+ return nearbySite(s,p);
+}
+
+// A friend can learn while doing an ordinary activity. Observation never
+// claims the walk plan or changes the normal task, pose, cadence or position.
+function learn(s,p,event){
+ const h=p.hangout,first=p.firstLife;
+ if(!plans[p.species]||h?.favorite||h?.visit||h?.lastDay===day(s)||p.motion.distance||
+    !comfortable(s,p))return;
+ if(first?.phase==='complete'&&first.finishedAt===s.worldTick){
+  const site=matches(p,first.site)&&outsideArt(p,boundsFor(s,p))&&siteUsable(s,p,first.site,p)
+   ?first.site:nearbySite(s,p);
+  if(site)observe(s,p,p.hangout??={},{site},event);
+  return;
+ }
+ if(first?.phase==='pending'||s.worldTick<Env.DAY_SECONDS)return;
+ const site=observedSite(s,p);
+ if(!site)return;
+ const memory=p.hangout??={},last=memory.watch;
+ const seconds=last?.site===site&&last.at===s.worldTick-1&&last.layout===s.layoutRevision?last.seconds+1:1;
+ if(seconds>=PAUSE){
+  delete memory.watch;
+  observe(s,p,memory,{site},event);
+ }else memory.watch={site,at:s.worldTick,seconds,layout:s.layoutRevision};
+}
 function preview(s,p){
  if(!plans[p.species])return false;
  const clock=Env.DAY_SECONDS;
  const checkpoint=Math.floor(Math.max(s.worldTick,clock)/clock)*clock+155;
  s.worldTick=checkpoint<s.worldTick?checkpoint+clock:checkpoint;
- const bounds=p.species==='madi'?FirstLife.shelterBounds(s,p):undefined;
- const target=goal(s,p,undefined,bounds);
+ const bounds=boundsFor(s,p);
+ const target=goal(s,p,undefined,bounds,{maxDistance:2.1,maxTravel:Infinity});
  if(!target)return false;
  // The sandbox opens a few steps from the landmark. Take that starting point
  // from the actual walking route, including the same art avoidance as gameplay.
@@ -217,15 +282,14 @@ function preview(s,p){
   const from=route[i-1],to=route[i],length=Space.distance(from,to);
   if(length>=left){
    const q={x:to.x+(from.x-to.x)*left/length,y:to.y+(from.y-to.y)*left/length};
-   if(Space.placement(s,p.id,q,false).ok)Object.assign(p,q);
+   if(outsideArt(q,bounds)&&Space.placement(s,p.id,q,false).ok)Object.assign(p,q);
    break;
   }
   left-=length;
  }
  delete p.firstLife;
- p.nextObjectChoice=s.worldTick+3;
  p.hangout={favorite:target.site};
- return true;
+ return offer(s,p);
 }
 
 function validate(s){
@@ -235,14 +299,15 @@ function validate(s){
  for(const p of s.individuals){
   const h=p.hangout;
   if(h===undefined)continue;
-  const v=h?.visit;
+  const v=h?.visit,w=h?.watch;
   if(!h||typeof h!=='object'||Array.isArray(h)||!plans[p.species]||
    h.favorite!==undefined&&!matches(p,h.favorite)||h.sample!==undefined&&(!matches(p,h.sample)||!recordedDay(h.sampleDay))||
    h.sample===undefined&&h.sampleDay!==undefined||h.lastDay!==undefined&&!recordedDay(h.lastDay)||
-   h.nextAt!==undefined&&!tick(h.nextAt)||v!==undefined&&(!v||!matches(p,v.site)||!World.inside(s,v.point)||
+   h.nextAt!==undefined&&!tick(h.nextAt)||w!==undefined&&(!w||!matches(p,w.site)||!elapsed(w.at)||
+    !tick(w.layout)||!tick(w.seconds)||w.seconds<1||w.seconds>=PAUSE)||v!==undefined&&(!v||!matches(p,v.site)||!World.inside(s,v.point)||
     !elapsed(v.start)||!elapsed(v.lastTick)||v.lastTick<v.start||!tick(v.layout)||!tick(v.seconds)||v.seconds>=PAUSE))
    throw Error('단골 자리 기록을 확인해 주세요.');
  }
 }
-return {act,info,preview,stop,validate};
+return {offer,act,learn,info,preview,stop,validate};
 });
