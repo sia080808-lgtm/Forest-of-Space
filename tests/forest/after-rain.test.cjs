@@ -316,8 +316,9 @@ test('an idle friend notices visible water after the splash window without movin
   F.step(control,{visible:false});
   assert.deepEqual(s,control);
   const look=AfterRain.glance(s,friend);
-  if(i<2){
+  if(i<3){
    assert.equal(look?.side,-1);
+   assert.equal(look?.seconds,3);
    assert.equal(look?.tick,411);
    assert.equal(friend.motion.kind,'idle');
    assert.equal(friend.motion.distance,0);
@@ -344,13 +345,14 @@ test('a friend on an ordinary route notices water without changing a step and re
 });
 
 test('damp ground, dried, remote, hidden and occupied puddle encounters produce no ambient reaction',()=>{
- for(const scenario of ['damp','dried','remote','hidden','held','needs','rain']){
+ for(const scenario of ['damp','dried','remote','hidden','held','needs','rain','strong-wind']){
   const {s,friend,soil}=puddleCuriosity();
   if(scenario==='damp'){soil.film=.9;delete soil.rainPocket;}
   if(scenario==='dried')soil.rainPocket=.10;
   if(scenario==='remote')friend.x+=.23;
   if(scenario==='needs')friend.B=18;
   if(scenario==='rain')s.weather.kind='rain';
+  if(scenario==='strong-wind')s.weather.wind=65;
   F.step(s,{visible:scenario!=='hidden',held:scenario==='held'?friend.id:null});
   assert.equal(AfterRain.glance(s,friend),null,scenario);
  }
@@ -397,6 +399,61 @@ test('a friend can notice a second visible pool, including older water left near
  Object.assign(friend,previous);
  F.advance(s,5);
  assert.equal(AfterRain.glance(s,friend),null);
+});
+
+function realRockEncounter(reason){
+ const s=F.create(0,16),friend=s.individuals[0],rock=F.Objects.patch(s,'rock');
+ s.started=true;s.worldTick=8650;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ Object.assign(s.weather,{kind:'rain',remaining:25,wind:12,intensity:62,transition:0,rainEpoch:1});
+ F.advance(s,33,{visible:false});
+ assert.equal(F.Environment.calendar(s).id,'autumn');
+ assert.equal(s.weather.kind,'cloud');
+ assert.ok(s.weather.transition>0&&F.Environment.precipitation(s,'rain')>.12);
+ assert.ok(AfterRain.rainPool(s,rock));
+ F.Objects.release(s,friend,'interrupt');
+ delete friend.stroll;
+ delete friend.sleepHere;
+ delete friend.wetRecovery;
+ Object.assign(friend,{x:F.Space.rockTop(s).x,y:F.Space.rockTop(s).y,
+  B:reason==='dry'?68:54,nutrition:65,energy:38,action:'rest',target:'rock',
+  nextObjectChoice:s.worldTick+30,shelter:{phase:'outside'}});
+ const task=F.Objects.option(s,friend,'rock','rest',reason);
+ assert.ok(!task.fail,task.fail);
+ friend.objectTask={...task,serial:s.objects.nextSession++,arrived:true,since:s.worldTick,
+  deadline:s.worldTick+10,grade:2,remaining:15,stalled:0};
+ Object.assign(friend,{x:task.x,y:task.y,objectArrived:true});
+ return {s,friend,rock};
+}
+
+test('friends drying or recovering energy on the sun rock notice real runoff during a natural autumn clearing',()=>{
+ for(const reason of ['dry','energy']){
+  const {s,friend,rock}=realRockEncounter(reason),control=F.copyForTick(s);
+  F.step(s);F.step(control,{puddleOnScreen:()=>false});
+  assert.deepEqual(s,control);
+  assert.ok(F.Environment.precipitation(s,'rain')>0,'weather is still finishing its normal transition');
+  assert.equal(friend.objectTask?.reason,reason);
+  assert.equal(friend.motion.kind,'rest');
+  assert.equal(friend.motion.distance,0);
+  assert.ok(AfterRain.rainPool(s,rock));
+  assert.equal(AfterRain.glance(s,friend)?.tick,s.worldTick);
+  assert.equal(AfterRain.glance(s,friend)?.side,1);
+  assert.equal(AfterRain.live(s),null);
+ }
+});
+
+test('a rock-side glance waits until both the friend and the actual water can be seen',()=>{
+ const {s,friend,rock}=realRockEncounter('energy'),pool=AfterRain.rainPool(s,rock);
+ F.advance(s,4,{puddleOnScreen:()=>false});
+ assert.equal(AfterRain.glance(s,friend),null);
+ const onScreen=(p,point)=>p.id===friend.id&&point.x===pool.point.x&&point.y===pool.point.y;
+ F.step(s,{puddleOnScreen:onScreen});
+ const noticed=s.worldTick;
+ assert.equal(AfterRain.glance(s,friend)?.tick,noticed);
+ F.advance(s,3,{puddleOnScreen:onScreen});
+ assert.equal(AfterRain.glance(s,friend),null);
+ F.advance(s,5,{puddleOnScreen:onScreen});
+ assert.equal(AfterRain.glance(s,friend),null);
+ assert.ok(AfterRain.rainPool(s,rock));
 });
 
 test('a newly chosen puddle visit can take three plain steps, then keeps the four-second play',()=>{

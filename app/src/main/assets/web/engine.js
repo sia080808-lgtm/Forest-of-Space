@@ -88,7 +88,7 @@ function take(p,amount){const a=Math.min(p.W,amount);p.W-=a;const b=Math.min(p.S
 function put(s,p,amount){const a=Math.min(amount,p.cap-p.S);p.S+=a;const b=Math.min(amount-a,p.pool-p.W);p.W+=b;s.ledger.outflow+=amount-a-b;}
 function approach(p,t,speed=.009){const d=dist(p,t);if(d<=speed){p.x=t.x;p.y=t.y;return true;}p.x+=(t.x-p.x)/d*speed;p.y+=(t.y-p.y)/d*speed;return false;}
 function rotate(items,tick){if(!items.length)return items;const n=tick%items.length;return items.slice(n).concat(items.slice(0,n));}
-function step(s,{visible=true,held=null,guestEngaged=false}={}){
+function step(s,{visible=true,held=null,guestEngaged=false,puddleOnScreen}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
  s.worldTick++;Env.step(s,rng,event);const w=s.weather;if(held&&(w.wind>=60||s.individuals.find(p=>p.id===held)?.B<20))held=null;
  const recordMeeting=(activity,a,b,{x,y})=>event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
@@ -112,7 +112,7 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
  for(const id of Friendship.prepare(s,held,rng)){participants.add(id);busy.add(id);}
  const rider=s.world?.lake?.boat?.rider;
  AfterRain.prepare(s,held,busy);
- const walkers=[],watchers=[];
+ const walkers=[];
  for(const p of s.individuals)if(p.stroll?.perch&&(p.id===rider||participants.has(p.id)||p.skill||p.skillHold||p.shelterRequest||p.shelter?.phase!=='outside'))Trees.leavePerch(s,p);
  const transfers=[];for(const p of s.individuals)p.harvestTick=0;Social.collect(s,held,Env.precipitation(s,'rain'),Env.area);Social.nest(s,held,Env.precipitation(s,'rain'));
  const rainIntensity=Env.precipitation(s,'rain');
@@ -207,8 +207,6 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
   if(!firstMotion&&!hangoutMotion&&!p.objectTask&&p.action==='groom'){p.motion.kind='groom';const was=p.actionSeconds;p.actionSeconds=Math.max(0,p.actionSeconds-1);if(was>0&&p.actionSeconds===0)Skills.selfBrush(s,p,{event});}
   if(!firstMotion&&!hangoutMotion&&p.species==='neolbi'&&p.action==='groom'&&p.actionSeconds===7)Motion.start(s,'PE05',{parent:'A02',ids:[p.id],session:p.id+':groom:'+s.worldTick,valid:true,visible,carrying:false});
   const kind=p.motion.kind;
-  if(visible&&(!motion&&p.action==='wander'&&!p.objectTask||
-    resting&&p.objectTask?.free&&!['shelter','crevice'].includes(Obj.kindOf(p.objectTask.object))))watchers.push(p);
   const still=kind==='idle'||kind==='moss'&&p.motion.distance===0||
    kind==='rest'&&(Vit.restingAt(p,'rock')||p.stroll?.perch);
   if(still&&photosynthesis.xp>0){
@@ -217,9 +215,9 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
   }
   if(p.personalityClip&&(!Motion.active(s,p)||held===p.id||p.motion.distance>0||p.action!=='groom'&&p.personalityClip.parent==='A02'))delete p.personalityClip;
  }
- AfterRain.observePassers(s,walkers,held,busy,visible);
+ AfterRain.observePassers(s,walkers,held,busy,visible,puddleOnScreen);
  AfterRain.invite(s,held,busy);
- if(visible)AfterRain.observePuddles(s,walkers,watchers,held,busy);
+ if(visible)AfterRain.observePuddles(s,active,held,busy,puddleOnScreen);
  Sunlight.earn(s,photoFriends,visible);
  Swim.begin(s,event);
  Obj.grant(requests);Obj.progress(s);

@@ -641,8 +641,9 @@ class ForestScene {
   const mend=this.mending?.actors.get(p.id),recipient=this.mending?.targets.get(p.id);
   c.save();c.translate(x,y);
   if(glance?.amount){
-   if(glance.side)c.rotate(.20*glance.side*glance.amount);
-   else c.scale(1,1-.07*glance.amount);
+   const {side,amount}=glance;
+   c.rotate(.32*side*amount);
+   c.scale(1+.035*amount,1-(side?.10:.17)*amount);
   }
   if(shakeAge!==null&&shakeAge>=.16&&shakeAge<.86){
    const t=(shakeAge-.16)/.70;
@@ -762,6 +763,7 @@ class ForestScene {
     rigOpt.expression='happy';rigOpt.vigor=null;rigOpt.itch=false;
     if(p.species==='madi'){rigOpt.madiClip='splash';rigOpt.madiAge=step*1.25/(4*Math.PI);}
    }
+   if(glance?.amount)rigOpt.leafTilt=.13*(glance.side||1)*mirror*glance.amount;
    if(careBreeze)rigOpt.leafTilt=(rigOpt.leafTilt||0)+careBreeze;
    if(stoneBask){
     rigOpt.kind='bask';rigOpt.expression='sleepy';rigOpt.photo=false;rigOpt.baskGlow=false;
@@ -1480,8 +1482,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const shakeAge=shakeAt!=null?s.worldTick-shakeAt+fraction:null;
     const look=!carry?globalThis.ForestAfterRain?.glance(s,p):null;
     const lookAge=look?s.worldTick-look.tick+fraction:0;
-    const lean=look?Math.max(0,Math.min(1,lookAge/.26,(look.seconds-lookAge)/.40)):0;
-    const glance=lean>0?(s.settings.reducedMotion?{side:0,amount:0}:{side:look.side,amount:lean*lean*(3-2*lean)}):null;
+    const lean=look?Math.max(0,Math.min(1,lookAge/.28,(look.seconds-lookAge)/.48)):0;
+    const nod=look?.seconds>2?.78-.22*Math.cos(4*Math.PI*lookAge/look.seconds):1;
+    const glance=look&&lookAge<look.seconds?{side:s.settings.reducedMotion?0:look.side,
+     amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:null;
    if(!carry&&seated)this.nookClip(p.objectTask?.object);
    if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);
     if(!carry&&!(perch?.back&&this.shelfBack(p,pos,s.settings.reducedMotion?0:Forest.Objects.shelfGreeting(s,p))))this.pet(p,pos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance);
