@@ -184,6 +184,8 @@ function rainPreview(F,kind,species,name,reducedMotion){
    friend.B=V.band(friend).mid;
    const spacing=.54*(F.Space.diameter(p)+F.Space.diameter(friend));
    friend.x=point.x+.03+Math.max(pool.radius*.95,spacing-pool.radius*1.06);
+   // Its walk is over, and the last beat of its normal linger ends just after the lead tap.
+   friend.stroll={x:friend.x,y:friend.y,since:s.worldTick-12,deadline:until,arrivedAt:s.worldTick-9,linger:12};
    s.individuals.push(friend);
   }
  }
@@ -209,6 +211,7 @@ function rainPreview(F,kind,species,name,reducedMotion){
     return event?'물장구를 마쳤어요.':'장면이 끝났어요.';
    }
    if(outing?.replyAt!=null)return '친구가 물장구에 응답했어요.';
+   if(outing?.replyMoving)return '산책을 마친 친구가 물가로 다가와요.';
    if(outing?.started!=null)return '웅덩이에서 물장구를 쳐요.';
    return '웅덩이 쪽으로 걸어가요.';
   },

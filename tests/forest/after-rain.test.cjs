@@ -152,6 +152,82 @@ function openGroundWalk(offset,start=-.03){
  return {s,lead,friend,point};
 }
 
+function lingerEnds(friend,tick){
+ Object.assign(friend.stroll,{x:friend.x,y:friend.y,arrivedAt:tick-10,linger:10});
+}
+test('a finished stroll joins in up to two steps without prolonging the lead or duplicating affinity',()=>{
+ for(const [age,offset,steps] of [[1,.150,2],[2,.100,1]]){
+  let {s,point,friend}=openGroundWalk(offset,.006);
+  const {started}=AfterRain.live(s);
+  lingerEnds(friend,started+age);
+  let walked=0,tapped=0;
+  for(let i=1;i<=4;i++){
+   s=F.copyForTick(F.step(s));
+   const [lead,p]=s.individuals,play=AfterRain.live(s);
+   if(i<age){
+    assert.ok(p.stroll);
+    assert.equal(play?.companion,null);
+   }
+   if(play?.replyMoving){
+    assert.equal(play.companion,p);
+    assert.equal(p.stroll,undefined);
+    assert.ok(p.motion.distance>0);
+    walked++;
+   }
+   if(play?.replyAt===s.worldTick){assert.equal(p.motion.kind,'splash');tapped++;}
+   if(i<4){assert.equal(lead.motion.kind,'splash');assert.equal(F.Objects.affinity(s,lead,p),0);}
+  }
+  assert.equal(walked,steps);
+  assert.equal(tapped,1);
+  const [lead,p]=s.individuals,[event]=s.events.filter(e=>e.type==='after-rain');
+  assert.equal(event.tick,started+4);
+  assert.equal(event.companion,p.id);
+  assert.deepEqual(event.viewPoint,point);
+  assert.equal(F.Objects.affinity(s,lead,p),1);
+  F.advance(s,3);
+  assert.equal(s.events.filter(e=>e.type==='after-rain').length,1);
+  F.valid(s);
+ }
+});
+
+test('an arrived free visit finishes before the reply can book its bank',()=>{
+ const s=waitForSplash(clearingRain()),lead=s.individuals[0],friend=nearbyFriend(s);
+ const task={object:'moss',kind:'moss',reason:'free',free:true,arrived:true,x:.538,y:.49,
+  since:s.worldTick-15,deadline:s.worldTick+10,remaining:1,serial:120};
+ Object.assign(friend,{x:task.x,y:task.y,action:'rest',target:task.object,objectTask:task,objectArrived:true});
+ F.step(s);
+ assert.equal(friend.objectTask,task);
+ assert.ok(task.complete);
+ assert.equal(AfterRain.live(s).companion,null);
+ F.step(s);
+ assert.equal(friend.lastObject?.object,'moss');
+ assert.equal(friend.objectTask,undefined);
+ assert.equal(AfterRain.live(s).companion,friend);
+ assert.ok(AfterRain.live(s).replyMoving);
+ F.advance(s,2);
+ assert.equal(F.Objects.affinity(s,lead,friend),1);
+});
+
+test('unfinished linger, being out of reach, held or newly thirsty leave the lead solo',()=>{
+ for(const kind of ['linger','remote','held','thirst']){
+  const {s,lead,friend}=openGroundWalk(kind==='remote'?.31:.150,.006);
+  const {started}=AfterRain.live(s);
+  lingerEnds(friend,started+(kind==='linger'?4:1));
+  const old=friend.stroll;
+  F.step(s);
+  if(kind==='linger')assert.equal(friend.stroll,old);
+  if(kind==='linger'||kind==='remote')assert.equal(AfterRain.live(s)?.companion,null);
+  else assert.ok(AfterRain.live(s)?.replyMoving);
+  if(kind==='thirst')friend.B=33;
+  F.step(s,{held:kind==='held'?friend.id:null});
+  assert.equal(AfterRain.live(s)?.companion,null);
+  if(kind==='thirst')assert.ok(friend.objectTask?.reason==='water'||friend.motion.rainSip);
+  F.advance(s,2);
+  assert.equal(F.Objects.affinity(s,lead,friend),0,kind);
+  assert.ok(s.events.some(e=>e.type==='after-rain'&&!e.companion));
+ }
+});
+
 test('crossing an open puddle in a normal stride keeps the exact same walk and earns one reply',()=>{
  const {s,lead,friend,point}=openGroundWalk(.030),control=F.copyForTick(s);
  const motionFields=p=>[p.x,p.y,p.action,p.actionSeconds,p.stroll,p.walkPlan,p.motion,p.nextObjectChoice,p.energy];
