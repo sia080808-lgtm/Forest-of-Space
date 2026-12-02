@@ -226,7 +226,7 @@ test('the last active tick may produce a ripple that finishes after the four-sec
 function puddleCuriosity(){
  const s=F.create(0,1),friend=s.individuals[0],soil=s.patches.find(p=>p.id==='crevice');
  s.started=true;s.worldTick=410;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
- Object.assign(s.weather,{kind:'cloud',remaining:160,wind:10,intensity:0,transition:0,rainEpoch:1,lastRainEnd:330,lastRainEpoch:1});
+ Object.assign(s.weather,{kind:'cloud',remaining:160,wind:10,intensity:0,transition:0,rainEpoch:1,lastRainEnd:302,lastRainEpoch:1});
  Object.assign(soil,{rainPocket:.43,rainEpoch:1});
  const pool=AfterRain.rainPool(s,soil),x=pool.point.x+.19,y=pool.point.y+.03;
  Object.assign(friend,{x,y,B:54,nutrition:65,energy:82,mood:84,nextObjectChoice:560});
@@ -298,6 +298,42 @@ test('a newly chosen puddle visit can take three plain steps, then keeps the fou
  const played=s.events.filter(e=>e.type==='after-rain');
  assert.equal(played.length,1);
  assert.equal(played[0].tick-start,4);
+});
+
+test('a completed dry-ground leisure visit can yield to a playable puddle after 70 seconds',()=>{
+ const {s,friend,soil}=puddleCuriosity();
+ s.weather.lastRainEnd=330;
+ soil.rainPocket=.61;
+ const moss=s.patches.find(p=>p.id==='moss'),task={object:moss.id,kind:'moss',reason:'free',free:true,arrived:true,
+  x:moss.x-.02,y:moss.y,since:s.worldTick-13,deadline:s.worldTick+12,remaining:1,serial:100};
+ Object.assign(friend,{x:task.x,y:task.y,action:'rest',target:moss.id,objectTask:task,objectArrived:true,nextObjectChoice:460});
+ F.step(s);
+ assert.equal(friend.objectTask,task);
+ assert.equal(AfterRain.outing(s),null);
+ F.step(s);
+ assert.equal(friend.objectTask,undefined);
+ assert.equal(friend.lastObject.object,moss.id);
+ assert.equal(AfterRain.outing(s)?.started,null);
+ assert.equal(friend.motion.kind,'walk');
+ F.advance(s,8);
+ assert.equal(s.events.filter(e=>e.type==='after-rain').length,1);
+});
+
+test('a stroll hands off only after its full linger and only when ordinary care allows it',()=>{
+ for(const thirsty of [false,true]){
+  const {s,friend,soil}=puddleCuriosity();
+  s.weather.lastRainEnd=330;
+  soil.rainPocket=.61;
+  const walk={x:friend.x,y:friend.y,since:390,deadline:425,arrivedAt:400,linger:12};
+  Object.assign(friend,{stroll:walk,nextObjectChoice:s.worldTick});
+  F.step(s);
+  assert.equal(friend.stroll,walk,'the completed route retains its scheduled linger');
+  assert.equal(AfterRain.outing(s),null);
+  if(thirsty)friend.B=18;
+  F.advance(s,10);
+  assert.equal(s.events.filter(e=>e.type==='after-rain').length,thirsty?0:1);
+  if(thirsty)assert.ok(friend.motion.rainSip||friend.objectTask?.reason==='water'||friend.B>18);
+ }
 });
 
 test('a small visible pool can host an outing for an already-outside friend choosing free time',()=>{

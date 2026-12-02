@@ -7,8 +7,9 @@
  if(typeof module==='object')module.exports=api;else root.ForestAfterRain=api;
 })(globalThis,function(dep){
 'use strict';
-const PLAY_SECONDS=4,WINDOW=60,FADE=10,EXIT_WINDOW=18,REACH=.30,APPROACH=8;
-const NEARBY_STEPS=3,NEARBY_REACH=.17,REPLY_STEPS=2,REPLY_REACH=.18,SHAKE_WET=.06;
+const PLAY_SECONDS=4,WINDOW=85,FADE=10,EXIT_WINDOW=18,REACH=.30,APPROACH=8;
+const LAST_PLAY_START=FADE+WINDOW-PLAY_SECONDS;
+const NEARBY_STEPS=3,NEARBY_REACH=.20,REPLY_STEPS=2,REPLY_REACH=.18,SHAKE_WET=.06;
 const NOTICE_WINDOW=150,GLANCE_REACH=.24,GLANCE_SECONDS=1.24,PASS_RIPPLE_SECONDS=1.1;
 const MIN_WATER=.25,MIN_FINISH_WATER=.18,MIN_SKILL_WATER=.6,MAX_PLAY_WIND=30,DRY_RATE=.70;
 const BASINS={
@@ -36,13 +37,16 @@ function clearedWeather(s,window){
   !s.environment.storm&&s.weather.wind<=MAX_PLAY_WIND&&E.precipitation(s,'rain')===0&&E.precipitation(s,'snow')===0&&dep('vitals').isDay(s);
 }
 const readyWeather=s=>clearedWeather(s,FADE+WINDOW);
-function readyFriend(s,p,leaving=false){
+function readyFriend(s,p,leaving=false,finished=null){
  const V=dep('vitals'),band=V.band(p),task=p.objectTask;
  const freeVisit=leaving&&task?.free&&!task.arrived&&task.object!=='shelter';
+ const finishedVisit=finished&&finished===task;
+ const finishedStroll=finished&&finished===p.stroll;
  return p.active&&!p.mounted&&p.shelter?.phase==='outside'&&!p.shelterRequest&&
-  (!task||freeVisit)&&!p.stroll&&p.firstLife?.phase!=='pending'&&!p.hangout?.visit&&
+  (!task||freeVisit||finishedVisit)&&(!p.stroll||finishedStroll)&&p.firstLife?.phase!=='pending'&&!p.hangout?.visit&&
   !p.skill&&!p.skillHold&&!p.warmVisit&&!p.wetRecovery&&!p.leafRecovery&&
-  !p.sleepHere&&!p.restSelf&&!p.braceHere&&(p.action==='wander'||freeVisit)&&p.damage<10&&p.burden<30&&
+  !p.sleepHere&&!p.restSelf&&!p.braceHere&&!(p.guideTo?.until>s.worldTick)&&
+  (p.action==='wander'||freeVisit||finishedVisit)&&p.damage<10&&p.burden<30&&
   !p.objectNeeds?.water&&!p.objectNeeds?.nutrition&&!p.objectNeeds?.energy&&
   p.B>=band.warnLo&&p.B<=band.hi&&p.nutrition>=band.warnLo&&p.energy>=55&&!dep('objects').coldCall(s,p);
 }
@@ -165,10 +169,10 @@ function groundPools(s,min=VISIBLE_WATER){
 }
 function spots(s,p,hut){
  const S=dep('spatial'),Sh=dep('shelter'),W=dep('world'),door=hut?Sh.entry(hut):null,near=[];
- const pace=door?null:S.gait({...p},s).speed;
+ const pace=door?null:S.gait({...p,action:'wander'},s).speed;
  const reach=door?REACH:Math.min(NEARBY_REACH,pace*NEARBY_STEPS);
  const add=(kind,id,point,radius)=>{
-  if((!door||S.distance(door,point)<=.42)&&S.distance(p,point)<=reach)near.push({kind,id,point,radius});
+  if((!door||S.distance(door,point)<=.42)&&S.distance(p,point)<=reach+(door?0:radius*1.06))near.push({kind,id,point,radius});
  };
  const drinking=new Set(Array.from(sips.get(s)?.values()??[],sip=>sip.pool));
  for(const z of s.patches){
@@ -276,13 +280,17 @@ function reserve(s,scene,p,spot,nearby){
   started:null,nearby,leadBank,bankedLead:!!leadBank,last:s.worldTick-1};
  return scene.play;
 }
-// The object planner offers this only when the friend is choosing a new free activity.
-function offer(s,p){
+// Keep the completed activity intact until there is a reachable bank.
+function offer(s,p,finished=null){
  const rain=lastRain(s),scene=scenes.get(s);
  if(!readyWeather(s)||s.weather.afterRainPlayedAt===rain||scene?.rain===rain&&scene.play||
-   s.worldTick>rain+FADE+WINDOW-PLAY_SECONDS-NEARBY_STEPS||!readyToReply(s,p))return false;
+   s.worldTick>rain+LAST_PLAY_START-NEARBY_STEPS||!readyToReply(s,p,finished))return false;
  const spot=spots(s,p,null);
  if(!spot)return false;
+ if(finished){
+  if(p.objectTask===finished)dep('objects').release(s,p,'complete');
+  else if(p.stroll===finished)delete p.stroll;
+ }
  reserve(s,forRain(s,rain),p,spot,true);
  return true;
 }
@@ -315,7 +323,7 @@ function move(s,p,event){
    return motion;
   }
   const water=playPool(s,play);
-  if(s.worldTick>scene.rain+FADE+WINDOW-PLAY_SECONDS||!water||water.amount<MIN_WATER){scene.play=null;return null;}
+  if(s.worldTick>scene.rain+LAST_PLAY_START||!water||water.amount<MIN_WATER){scene.play=null;return null;}
   play.started=s.worldTick;
   s.weather.afterRainPlayedAt=scene.rain;
  }
@@ -338,9 +346,9 @@ function move(s,p,event){
  play.last=s.worldTick;
  return {kind:'splash',distance:0};
 }
-function readyToReply(s,p){
+function readyToReply(s,p,finished=null){
  const W=dep('world');
- return readyFriend(s,p)&&!p.canopyProgress&&!p.canopyClosing&&!p.protectedBy&&!(p.settleUntil>=s.worldTick)&&
+ return readyFriend(s,p,false,finished)&&!p.canopyProgress&&!p.canopyClosing&&!p.protectedBy&&!(p.settleUntil>=s.worldTick)&&
   !W.inWater(s,p)&&!W.onIce(s,p);
 }
 // Use the normal walk's swept ground point. The inset keeps the tap inside the
