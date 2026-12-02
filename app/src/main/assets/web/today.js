@@ -20,7 +20,9 @@ const location=(s,point)=>World.inside(s,point)?{point:{x:point.x,y:point.y}}:nu
 function liveScene(s){
  const splash=AfterRain.outing(s);
  if(splash)return {id:'after-rain:'+splash.rainEnd,
-  text:splash.replyAt!==null&&splash.companion?pair(splash.pet,splash.companion)+' 비가 갠 뒤 함께 물장구를 치고 있어요.':
+  text:splash.passing&&splash.companion&&splash.replyAt<s.worldTick?
+   Recruitment.josa(splash.companion.name,'이','가')+' 지나가며 물웅덩이에 작은 물결을 남겼어요.':
+   !splash.passing&&splash.replyAt!==null&&splash.companion?pair(splash.pet,splash.companion)+' 비가 갠 뒤 함께 물장구를 치고 있어요.':
    Recruitment.josa(splash.pet.name,'이','가')+(splash.started===null?' 비가 갠 뒤 물웅덩이로 걸어가고 있어요.':' 비가 갠 뒤 물웅덩이에서 물장구를 치고 있어요.'),
   target:location(s,splash.point)};
  const warming=new Map();

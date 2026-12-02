@@ -112,6 +112,7 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
  for(const id of Friendship.prepare(s,held,rng)){participants.add(id);busy.add(id);}
  const rider=s.world?.lake?.boat?.rider;
  AfterRain.prepare(s,held,busy);
+ const walkers=[];
  for(const p of s.individuals)if(p.stroll?.perch&&(p.id===rider||participants.has(p.id)||p.skill||p.skillHold||p.shelterRequest||p.shelter?.phase!=='outside'))Trees.leavePerch(s,p);
  const transfers=[];for(const p of s.individuals)p.harvestTick=0;Social.collect(s,held,Env.precipitation(s,'rain'),Env.area);Social.nest(s,held,Env.precipitation(s,'rain'));
  const rainIntensity=Env.precipitation(s,'rain');
@@ -182,7 +183,15 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
   const rainMotion=shMotion?null:AfterRain.sip(s,p)||AfterRain.move(s,p,event);
   const firstMotion=!visible||shMotion||rainMotion?null:FirstLife.act(s,p,event);
   const hangoutMotion=shMotion||rainMotion||firstMotion?null:Hangouts.act(s,p,event);
-  const motion=shMotion||rainMotion||firstMotion||hangoutMotion||Obj.move(s,p)||AfterRain.reply(s,p)||Obj.stroll(s,p,recordMeeting);
+  const earlier=shMotion||rainMotion||firstMotion||hangoutMotion;
+  const visit=p.objectTask,visitMotion=earlier?null:Obj.move(s,p);
+  const beforeStroll=earlier||visitMotion||AfterRain.reply(s,p);
+  const stroll=p.stroll,walk=beforeStroll?null:Obj.stroll(s,p,recordMeeting);
+  const freeWalk=walk?.distance>0&&p.action==='wander'&&
+   !stroll.heat&&!stroll.lake&&!stroll.puddle&&!stroll.perch&&!stroll.shelf&&!stroll.ice&&!stroll.board;
+  const freeVisit=visitMotion?.distance>0&&visit.free&&!p.guideTo;
+  if((freeWalk||freeVisit)&&p.shelter?.phase==='outside')walkers.push(p);
+  const motion=beforeStroll||walk;
   if(motion?.kind==='rest'&&p.stroll?.perch&&Rec.growSpore(p,photosynthesis)){
    event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id});
   }
@@ -206,6 +215,7 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
   }
   if(p.personalityClip&&(!Motion.active(s,p)||held===p.id||p.motion.distance>0||p.action!=='groom'&&p.personalityClip.parent==='A02'))delete p.personalityClip;
  }
+ AfterRain.observePassers(s,walkers,held,busy);
  AfterRain.invite(s,held,busy);
  Sunlight.earn(s,photoFriends,visible);
  Swim.begin(s,event);
