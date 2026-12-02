@@ -399,11 +399,11 @@ class ForestScene {
   c.restore();}
  get leafShapes(){return ForestScene.LEAVES??=[[[594,713],[626,710],[669,704],[706,711],[738,731],[764,742],[755,763],[708,780],[662,774],[632,757],[610,731]],[[746,695],[778,677],[806,678],[835,688],[852,703],[867,704],[848,725],[811,742],[786,739],[765,725]],[[782,773],[826,750],[864,732],[900,734],[934,744],[955,738],[947,754],[919,780],[882,803],[845,806],[817,794]],[[565,820],[598,792],[631,790],[657,788],[679,782],[669,808],[653,828],[621,838],[591,834]],[[692,799],[730,786],[766,785],[796,803],[825,823],[840,829],[815,846],[775,863],[745,858],[717,841]]];}
  // v2.24 sectors: loose leaves (one each, no compost) and piles (5~12 raw leaves + compost) on the ground.
- drawFallenLeaf(x,y,rot,size,idx,alpha=1,minAutumn=0){const sp=this.springAmt();if(sp>0){const im=idx%3?null:this.assets[idx%2?'prop_cherry-1':'prop_cherry-2'];if(im){const c=this.ctx,k=size*.36/Math.max(im.width,im.height);c.save();c.globalAlpha*=alpha*sp;c.translate(x,y);c.scale(1,.7);c.rotate(rot);c.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);c.restore();}if(sp>=1)return;alpha*=1-sp;}const c=this.ctx,shapes=this.leafShapes,si=idx%shapes.length,pts=shapes[si],cx=pts.reduce((v,q)=>v+q[0],0)/pts.length,cy=pts.reduce((v,q)=>v+q[1],0)/pts.length;
+ drawFallenLeaf(x,y,rot,size,idx,alpha=1){const sp=this.springAmt();if(sp>0){const im=idx%3?null:this.assets[idx%2?'prop_cherry-1':'prop_cherry-2'];if(im){const c=this.ctx,k=size*.36/Math.max(im.width,im.height);c.save();c.globalAlpha*=alpha*sp;c.translate(x,y);c.scale(1,.7);c.rotate(rot);c.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);c.restore();}if(sp>=1)return;alpha*=1-sp;}const c=this.ctx,shapes=this.leafShapes,si=idx%shapes.length,pts=shapes[si],cx=pts.reduce((v,q)=>v+q[0],0)/pts.length,cy=pts.reduce((v,q)=>v+q[1],0)/pts.length;
   // 1.1.6: every fallen leaf used to run a blur filter for its shadow plus a clipped texture draw each frame (in the browser
   // that was over half a frame with a few dozen leaves). Each leaf shape is now baked once into a small sprite (texture,
   // blurred shadow, winter/autumn tint) at the screen's resolution and drawn with the same transform.
-  const au=Math.round(Math.max(minAutumn,this.autumnLeaf())*40)/40,sp2=this.bakeLeaf(si,this.leafQ(c,size/512),{dy:4,sa:.2,wi:Math.round(this.winterAmt()*20)/20,au,tint:au>0?idx%4:0});
+  const au=Math.round(this.autumnLeaf()*40)/40,sp2=this.bakeLeaf(si,this.leafQ(c,size/512),{dy:4,sa:.2,wi:Math.round(this.winterAmt()*20)/20,au,tint:au>0?idx%4:0});
   c.save();c.globalAlpha*=alpha;c.translate(x,y);c.scale(1,.62);c.rotate(rot);c.scale(size/512,size/512);c.translate(-cx,-cy);c.drawImage(sp2.cv,sp2.x0,sp2.y0,sp2.w,sp2.h);c.restore();}
  // 1.1.6: a leaf shape baked once into a sprite in leaf (512) space at scale q: optional blurred shadow, the terrain
  // texture clipped to the shape (with a one-time filter), winter white and autumn tint. Drawn later with the leaf's transform.
@@ -950,7 +950,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     c.save();c.globalAlpha=leaf.alpha*.63;c.translate(x,y);c.rotate(leaf.heading);
     c.strokeStyle='#e9e5cc';c.lineWidth=1;c.beginPath();c.moveTo(-14,-3);c.quadraticCurveTo(-9,-2,-4,-2);c.moveTo(-12,4);c.quadraticCurveTo(-8,3,-3,3);c.stroke();c.restore();
    }
-   this.drawFallenLeaf(x,y,leaf.rotation,leaf.size,leaf.tint,leaf.alpha,.85);
+   const art=this.assets['prop_'+leaf.sprite];
+   if(!art)continue;
+   const scale=leaf.size/Math.max(art.width,art.height);
+   c.save();c.translate(x,y);c.rotate(leaf.rotation);c.scale(1,.72);c.globalAlpha=leaf.alpha;
+   c.drawImage(art,-art.width*scale/2,-art.height*scale/2,art.width*scale,art.height*scale);c.restore();
   }
  }
  drawLakeLife(c,w,h){const s=this.state(),A=this.assets,red=s.settings.reducedMotion,t=red?0:this.phase||0,storm=s.weather.kind==='rain'&&s.weather.intensity>=.4||s.weather.wind>=60;
