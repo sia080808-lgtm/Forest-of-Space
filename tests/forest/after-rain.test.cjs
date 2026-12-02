@@ -343,17 +343,60 @@ test('a friend on an ordinary route notices water without changing a step and re
  assert.equal(AfterRain.glance(s,friend),null);
 });
 
-test('dried, old, remote, hidden and occupied puddle encounters produce no ambient reaction',()=>{
- for(const scenario of ['dried','old','remote','hidden','held','needs','rain']){
+test('damp ground, dried, remote, hidden and occupied puddle encounters produce no ambient reaction',()=>{
+ for(const scenario of ['damp','dried','remote','hidden','held','needs','rain']){
   const {s,friend,soil}=puddleCuriosity();
+  if(scenario==='damp'){soil.film=.9;delete soil.rainPocket;}
   if(scenario==='dried')soil.rainPocket=.10;
-  if(scenario==='old')soil.rainEpoch=0;
   if(scenario==='remote')friend.x+=.23;
   if(scenario==='needs')friend.B=18;
   if(scenario==='rain')s.weather.kind='rain';
   F.step(s,{visible:scenario!=='hidden',held:scenario==='held'?friend.id:null});
   assert.equal(AfterRain.glance(s,friend),null,scenario);
  }
+});
+
+test('thin water near either stone is noticed on the first tick after an immediate weather clear',()=>{
+ const Admin=require(web+'/admin');
+ for(const id of ['rock','crevice']){
+  const {s,friend,soil}=puddleCuriosity();
+  delete soil.rainPocket;
+  const stone=s.patches.find(z=>z.id===id);
+  Object.assign(stone,{rainPocket:.22,rainEpoch:1});
+  const {point}=AfterRain.rainPool(s,stone);
+  Object.assign(friend,{x:point.x+.10,y:point.y+.025});
+  Object.assign(s.weather,{kind:'rain',intensity:60});
+  Admin.run(F,s,'weather','sun');
+  assert.equal(AfterRain.glance(s,friend),null);
+  F.step(s);
+  assert.equal(s.worldTick-s.weather.lastRainEnd,1);
+  assert.equal(AfterRain.glance(s,friend)?.tick,s.worldTick,id);
+  assert.equal(AfterRain.live(s),null);
+  while(AfterRain.rainPool(s,stone))F.step(s);
+  assert.ok(s.worldTick-s.weather.lastRainEnd<10);
+  assert.equal(AfterRain.glance(s,friend),null);
+ }
+});
+
+test('a friend can notice a second visible pool, including older water left near a stone',()=>{
+ const {s,friend,soil}=puddleCuriosity();
+ s.weather.lastRainEnd=s.worldTick-175;
+ soil.rainEpoch=0;
+ const rock=s.patches.find(z=>z.id==='rock');
+ Object.assign(rock,{rainPocket:.60,rainEpoch:1});
+ const previous={x:friend.x,y:friend.y};
+ F.step(s);
+ assert.equal(AfterRain.glance(s,friend)?.tick,s.worldTick);
+ F.advance(s,4);
+ assert.equal(AfterRain.glance(s,friend),null);
+ const {point}=AfterRain.rainPool(s,rock);
+ Object.assign(friend,{x:point.x,y:point.y+.07});
+ F.step(s);
+ assert.equal(AfterRain.glance(s,friend)?.tick,s.worldTick);
+ assert.equal(AfterRain.glance(s,friend)?.side,0);
+ Object.assign(friend,previous);
+ F.advance(s,5);
+ assert.equal(AfterRain.glance(s,friend),null);
 });
 
 test('a newly chosen puddle visit can take three plain steps, then keeps the four-second play',()=>{

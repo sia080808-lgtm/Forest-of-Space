@@ -171,8 +171,16 @@ function rainPreview(F,kind,species,name,reducedMotion){
   if(!point)throw Error('친구가 걸어 나올 자리를 찾지 못했어요.');
   Object.assign(p.shelter,{phase:'exiting',exitPoint:point});
  }else{
-  s.world.groundPuddles={'south-west':{rainPocket:.88,rainEpoch:1}};
-  const pool=Rain.groundPools(s)[0];
+  let pool;
+  if(looking){
+   const rock=s.patches.find(z=>z.id==='rock');
+   Object.assign(rock,{rainPocket:.52,rainEpoch:1});
+   p.skillRest={rake:until};
+   pool=Rain.rainPool(s,rock);
+  }else{
+   s.world.groundPuddles={'south-west':{rainPocket:.88,rainEpoch:1}};
+   pool=Rain.groundPools(s)[0];
+  }
   if(!pool)throw Error('미리 볼 웅덩이를 만들지 못했어요.');
   point=pool.point;
   Object.assign(p,{x:point.x-(looking?.125:.080),y:point.y+.012});
