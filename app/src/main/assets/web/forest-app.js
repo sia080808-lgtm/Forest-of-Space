@@ -822,7 +822,8 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
  else if(adminTab==='motion'){
   const species=motionSpecies??p?.species??friends[0]?.species??'ridley';
   body=lbl('미리 볼 친구')+row(F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id)).map(([id,name])=>'<button class="pill'+(id===species?' go':'')+'" aria-pressed="'+(id===species)+'" data-action="admin-motion-species" data-id="'+id+'">'+escape(name)+'</button>'))
-   +lbl('모션')+row(Object.entries(A.MOTIONS).filter(([id])=>(id!=='willowPerch'||F.Trees.fitsPerch('willow-1',{species}))&&(id!=='mend'||species==='dico')&&(!id.startsWith('madi')||species==='madi')).map(([id,label])=>motionButton(id,label,species)))
+   +lbl('비가 갠 뒤')+row(Object.entries(A.RAIN_MOTIONS).map(([id,label])=>motionButton(id,label,species)))
+   +lbl('모션')+row(Object.entries(A.MOTIONS).filter(([id])=>!Object.hasOwn(A.RAIN_MOTIONS,id)&&(id!=='willowPerch'||F.Trees.fitsPerch('willow-1',{species}))&&(id!=='mend'||species==='dico')&&(!id.startsWith('madi')||species==='madi')).map(([id,label])=>motionButton(id,label,species)))
    +'<p class="adm-note">포자 심기 후 어린 친구가 목록에 생기는 과정과 정원 입장까지 확인할 수 있어요.</p>';
  }
  else if(adminTab==='story'){

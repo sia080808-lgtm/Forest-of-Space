@@ -136,12 +136,85 @@ function climateAuto(F,s){delete s.environment.climateMode;delete s.environment.
 function fireflies(F,s){if(!F.World.lakeOpen(s))throw Error('호수 물가가 아직 열리지 않았어요.');const E=F.Environment;if(E.season(s)!=='summer')season(F,s,1);time(F,s,'night');weather(F,s,'sun');s.world.lake.fx??={};s.world.lake.fx.fire={night:Math.floor((s.worldTick-620)/1200),on:true,seen:false};return '여름 밤으로 옮기고 반딧불을 띄웠어요.';}
 const ACTIONS=Object.freeze({skillShow,time,advance,season,weather,wind,intensity,climate,climateAuto,level,resetLevels,stats,set,skillReady,summon,welcome,dismiss,openLake,fillLake,fireflies,unlockShelter,unlockObjects,spring,compost,leaves,floorLeaves,rockSun,creature,clearCreatures});
 function run(F,s,name,...args){const fn=ACTIONS[name];if(!fn)throw Error('알 수 없는 관리자 기능이에요.');const msg=fn(F,s,...args);F.event(s,'admin','관리자 · '+msg);return msg;}
+const RAIN_MOTIONS=Object.freeze({
+ rainLook:'웅덩이 살펴보기',rainSolo:'혼자 물장구',rainPair:'함께 물장구',rainShake:'잎 물방울 털기'
+});
 const MOTIONS=Object.freeze({
  sunlight:'햇볕 획득',leafCondition:'잎 상태 보기',mend:'잎 수선',
  madiWarmth:'마디 온기',madiWind:'마디 산들바람',madiShelfBack:'마디 돌선반 뒷모습',
  appearance:'모습 보기',walk:'함께 산책',dance:'빙글빙글 춤추기',chat:'느티나무 아래 수다',fish:'수양버들 아래 송사리 보기',
- spore:'포자낭 맺히기',perch:'나무 착생과 수태 이불',willowPerch:'수양버들 착생',generation:'포자 채집·심기와 2세',swim:'마리아와 함께 수영'
+ spore:'포자낭 맺히기',perch:'나무 착생과 수태 이불',willowPerch:'수양버들 착생',generation:'포자 채집·심기와 2세',swim:'마리아와 함께 수영',
+ ...RAIN_MOTIONS
 });
+function rainPreview(F,kind,species,name,reducedMotion){
+ const Rain=typeof module==='object'?require('./after-rain.js'):globalThis.ForestAfterRain;
+ const V=typeof module==='object'?require('./vitals.js'):globalThis.ForestVitals;
+ const s=F.create(0,1),p=s.individuals[0],Sh=F.Shelter;
+ const looking=kind==='rainLook',shaking=kind==='rainShake';
+ s.started=true;s.settings.reducedMotion=reducedMotion;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ F.World.openLake(s);s.worldTick=7200;Sh.discoverSouth(s);s.worldTick=7210;
+ const until=s.worldTick+20,rainEnd=s.worldTick-15;
+ Object.assign(s.weather,{kind:'cloud',remaining:150,wind:8,intensity:0,transition:0,rainEpoch:1,lastRainEnd:rainEnd,lastRainEpoch:1});
+ Object.assign(s.environment,{windFrom:8,windTarget:8,precipFrom:{rain:0,snow:0}});
+ Object.assign(p,{id:'preview-rain-lead',species,name,xp:150,visualStage:3,nutrition:65,energy:82,mood:82,
+  nextObjectChoice:looking||shaking?until:s.worldTick});
+ p.B=V.band(p).mid;
+ let point,friend=null;
+ if(shaking){
+  // Start at a real shelter seat and let the normal exit stamp the leaf shake.
+  const hut=s.shelters.facilities.find(f=>Sh.seat(s,f,p));
+  if(!hut)throw Error('친구가 나올 쉼터 자리를 찾지 못했어요.');
+  const seat=Sh.seat(s,hut,p);
+  Object.assign(p,seat,{wetFilm:.35,shelter:{...seat,phase:'restingInside',facilityId:hut.id,
+   revision:hut.revision,units:Sh.units(p),since:rainEnd}});
+  point=Sh.safeExit(s,p,F.Space);
+  if(!point)throw Error('친구가 걸어 나올 자리를 찾지 못했어요.');
+  Object.assign(p.shelter,{phase:'exiting',exitPoint:point});
+ }else{
+  s.world.groundPuddles={'south-west':{rainPocket:.88,rainEpoch:1}};
+  const pool=Rain.groundPools(s)[0];
+  if(!pool)throw Error('미리 볼 웅덩이를 만들지 못했어요.');
+  point=pool.point;
+  Object.assign(p,{x:point.x-(looking?.125:.080),y:point.y+.012});
+  if(kind==='rainPair'){
+   const other=species==='bonbon'?'ridley':'bonbon',otherName=F.SPECIES.find(([id])=>id===other)[1];
+   // Both actors are present during the first approach. Only the after-rain activity is due.
+   Object.assign(p,{socialUntil:until,skillRest:{climate:until}});
+   friend={...F.clone(p),id:'preview-rain-friend',species:other,name:otherName,nextObjectChoice:until,y:point.y+.006};
+   friend.B=V.band(friend).mid;
+   const spacing=.54*(F.Space.diameter(p)+F.Space.diameter(friend));
+   friend.x=point.x+.03+Math.max(pool.radius*.95,spacing-pool.radius*1.06);
+   s.individuals.push(friend);
+  }
+ }
+ const reaction=()=>looking?Rain.glance(s,p):shaking?Rain.shake(s,p):Rain.outing(s);
+ let elapsed=0,seen=false,done=false;
+ return {state:s,kind,species,point:{x:point.x-(looking?.055:0),y:point.y-.05},time:0,
+  update(dt){
+   this.time+=dt;elapsed+=dt;
+   while(!done&&elapsed>=1){
+    elapsed--;F.step(s);
+    const active=reaction()!=null;
+    if(active)seen=true;
+    done=s.worldTick>=until||(seen&&!active);
+   }
+  },
+  status(){
+   if(looking)return seen?'가까운 웅덩이를 살폈어요.':'웅덩이 가까이에 있어요.';
+   if(shaking)return seen?'쉼터를 나와 잎에 남은 물방울을 털어요.':'쉼터 밖으로 걸어 나와요.';
+   const outing=Rain.outing(s);
+   if(done){
+    const event=s.events.find(e=>e.type==='after-rain');
+    if(event?.companion&&friend)return '함께 물장구를 마쳤어요. 친밀도 +'+F.Objects.affinity(s,p,friend);
+    return event?'물장구를 마쳤어요.':'장면이 끝났어요.';
+   }
+   if(outing?.replyAt!=null)return '친구가 물장구에 응답했어요.';
+   if(outing?.started!=null)return '웅덩이에서 물장구를 쳐요.';
+   return '웅덩이 쪽으로 걸어가요.';
+  },
+  nextLabel(){return '';},next(){}
+ };
+}
 function swimPreview(F,species,reducedMotion){
  const s=F.create(0,2),maria=s.individuals[0];
  s.started=true;s.worldTick=3709;s.environment.tutorialDone=true;s.settings.reducedMotion=reducedMotion;
@@ -205,6 +278,7 @@ function madiPreview(F,kind,reducedMotion){
 function motionPreview(F,kind,species,reducedMotion=false){
  const name=F.SPECIES.find(([id])=>id===species)?.[1];
  if(!name||!Object.hasOwn(MOTIONS,kind))throw Error('미리 볼 친구와 모션을 골라 주세요.');
+ if(Object.hasOwn(RAIN_MOTIONS,kind))return rainPreview(F,kind,species,name,reducedMotion);
  if(kind==='swim')return swimPreview(F,species,reducedMotion);
  if(kind.startsWith('madi')){
   if(species!=='madi')throw Error('마디의 모션이에요.');
@@ -342,5 +416,5 @@ function motionPreview(F,kind,species,reducedMotion=false){
  };
  return preview;
 }
-return Object.freeze({ro,TIMES,SEASONS,WEATHER,WEATHER_INTENSITY,STATS,CALL,ACTIONS,run,MOTIONS,motionPreview});
+return Object.freeze({ro,TIMES,SEASONS,WEATHER,WEATHER_INTENSITY,STATS,CALL,ACTIONS,run,MOTIONS,RAIN_MOTIONS,motionPreview});
 });
