@@ -284,6 +284,28 @@ test('a near miss only glances, and picking up a passer on the contact tick canc
  }
 });
 
+test('an ordinary foot crossing makes a water ripple even with no active play and keeps the exact route',()=>{
+ const {s,friend,point}=openGroundWalk(.030);
+ AfterRain.cancel(s);
+ s.weather.afterRainPlayedAt=s.weather.afterRainSharedAt=s.weather.lastRainEnd;
+ const control=F.copyForTick(s);
+ F.step(s);F.step(control,{visible:false});
+ assert.deepEqual(s,control);
+ assert.equal(AfterRain.outing(s),null);
+ const [ripple]=AfterRain.walkRipples(s);
+ assert.equal(ripple.walker,friend.id);
+ assert.deepEqual(ripple.pool.point,point);
+ assert.ok(ripple.fraction>0&&ripple.fraction<1);
+ assert.ok(friend.motion.distance>0);
+ assert.equal(AfterRain.walkRipples(control).length,0);
+ const pickedUp=F.copyForTick(s);
+ AfterRain.cancel(pickedUp,friend.id);
+ assert.equal(AfterRain.walkRipples(pickedUp).length,0);
+ F.advance(s,2);
+ assert.equal(AfterRain.walkRipples(s).length,0);
+ assert.ok(!s.events.some(e=>e.type==='after-rain'));
+});
+
 test('the last active tick may produce a ripple that finishes after the four-second event',()=>{
  const {s,lead,friend}=openGroundWalk(.030,-.13);
  F.advance(s,2);
@@ -309,8 +331,10 @@ function puddleCuriosity(){
  return {s,friend,soil,pool};
 }
 
-test('an idle friend notices visible water after the splash window without moving or gaining a reward',()=>{
- const {s,friend}=puddleCuriosity(),control=F.copyForTick(s);
+test('an idle friend notices shallow visible water without moving or gaining a reward',()=>{
+ const {s,friend,soil}=puddleCuriosity();
+ soil.rainPocket=.20;
+ const control=F.copyForTick(s);
  for(let i=0;i<9;i++){
   F.step(s);
   F.step(control,{visible:false});
@@ -560,6 +584,53 @@ test('visible water can host one shared tap after a solo even past its old windo
   assert.match(together.liveId,/:pair$/);
   assert.equal(s.events.filter(e=>e.type==='after-rain'&&e.companion).length,1);
  }
+});
+
+test('an already nearby friend takes a short solo turn even after the old play window',()=>{
+ const {s,friend}=puddleCuriosity();
+ F.step(s);
+ assert.ok(AfterRain.outing(s)?.local);
+ let walking=0;
+ for(let i=0;i<10;i++){
+  F.step(s);
+  if(friend.motion.rainPair&&friend.motion.distance>0)walking++;
+ }
+ assert.ok(walking>0&&walking<=4);
+ const [event]=s.events.filter(e=>e.type==='after-rain');
+ assert.equal(event.individual,friend.id);
+ assert.equal(event.companion,undefined);
+ F.valid(s);
+});
+
+test('the time spent at a puddle does not expire an already started walk',()=>{
+ const {s,friend,pool,soil}=puddleCuriosity();
+ const tick=s.worldTick,deadline=tick+8;
+ soil.rainPocket=.60;
+ Object.assign(friend,{x:pool.point.x+.28,y:pool.point.y+.018,energy:83,
+  motion:{kind:'walk',tick,distance:.03}});
+ const goal={x:.90,y:.68};
+ const walk=friend.stroll={...goal,since:tick-3,deadline,linger:8};
+ AfterRain.offerLocal(s,[friend],null,new Set());
+ assert.ok(AfterRain.outing(s)?.local);
+ while(s.worldTick<=deadline)F.step(s);
+ assert.equal(friend.stroll,walk);
+ assert.ok(walk.deadline>deadline);
+ assert.ok(friend.motion.distance>0&&!friend.motion.rainPair);
+});
+
+test('a nearby friend outside the old joint range can reach a legal bank within four ticks',()=>{
+ const {s,other,pool}=nearbyPairAtRock();
+ Object.assign(other,{x:pool.point.x+.267,y:pool.point.y+.023});
+ F.step(s);
+ const plan=AfterRain.outing(s);
+ assert.ok(plan?.paired);
+ let walking=0;
+ for(let i=0;i<9;i++){
+  F.step(s);
+  if(other.motion.rainPair&&other.motion.distance>0)walking++;
+ }
+ assert.ok(walking>0&&walking<=4);
+ assert.equal(s.events.filter(e=>e.type==='after-rain'&&e.companion).length,1);
 });
 
 test('a newly chosen puddle visit can take three plain steps, then keeps the four-second play',()=>{
