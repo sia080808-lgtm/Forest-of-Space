@@ -24,33 +24,41 @@ function breeze(s){
  return {x:Math.cos(bearing)*strength,y:Math.sin(bearing)*strength};
 }
 function points(s,time,wind){
- const art=seasonalArt[E.calendar(s).id];
+ const season=E.calendar(s).id,art=seasonalArt[season];
  if(!art||!W.lakeOpen(s)||W.frozen(s))return [];
  const {cx,cy,ru,rv}=W.LAKE;
  const still=s.settings.reducedMotion;
  const {x:wx,y:wy}=still?{x:0,y:0}:wind??breeze(s);
  return routes.map(({from,via,to,cycle,offset,size,sprite},i)=>{
-  const u=still?offset:((time/cycle+offset)%1+1)%1;
+  const progress=still?offset:time/cycle+offset,lap=Math.floor(progress),u=progress-lap;
   const alpha=still?1:clamp(Math.min(u,1-u)/.14);
   const v=1-u,wave=2*Math.PI*u,sway=Math.sin(wave),swayRate=2*Math.PI*Math.cos(wave);
   const x=cx+ru*(v*v*from[0]+2*u*v*via[0]+u*u*to[0]+wx*sway);
   const y=cy+rv*(v*v*from[1]+2*u*v*via[1]+u*u*to[1]+wy*sway);
   const dx=ru*(2*(v*(via[0]-from[0])+u*(to[0]-via[0]))+wx*swayRate);
   const dy=rv*(2*(v*(via[1]-from[1])+u*(to[1]-via[1]))+wy*swayRate);
-  return {x,y,alpha,size:size*art.size,sprite:art.sprites?.[i%art.sprites.length]??sprite,
+  return {x,y,alpha,key:season+':'+i+':'+lap,size:size*art.size,sprite:art.sprites?.[i%art.sprites.length]??sprite,
    wake:art.wake,rotation:(i-2)*.58+.26*Math.sin(wave+.9*i),heading:Math.atan2(dy*1.6,dx)};
  }).filter(leaf=>leaf.alpha>.02);
 }
-function glance(leaves,position,reduced){
+function interest(leaves,position,preferred){
  let closest=null,distance=.25;
  for(const leaf of leaves){
   if(leaf.alpha<.32)continue;
   const d=Space.distance(leaf,position);
+  if(preferred===leaf.key&&preferred&&d<.25)return {leaf,distance:d};
   if(d<distance){closest=leaf;distance=d;}
  }
- if(!closest)return null;
- const amount=clamp((.25-distance)/.085)*clamp((closest.alpha-.32)/.35);
- return {side:reduced?0:Math.sign(closest.x-position.x),amount:reduced?0:amount};
+ return closest?{leaf:closest,distance}:null;
 }
-return {points,glance,breeze};
+function glanceAt(target,position,reduced){
+ if(!target)return null;
+ const {leaf,distance}=target;
+ const amount=clamp((.25-distance)/.085)*clamp((leaf.alpha-.32)/.35);
+ return {side:reduced?0:Math.sign(leaf.x-position.x),amount:reduced?0:amount};
+}
+function glance(leaves,position,reduced){
+ return glanceAt(interest(leaves,position),position,reduced);
+}
+return {points,glance,breeze,interest,glanceAt};
 });

@@ -16,6 +16,7 @@ const RAIN_GESTURES={
  madi:{crown:[.03,-.56],width:.15,shake:.049,tap:.55,step:.72},
 };
 const rainGesture=p=>RAIN_GESTURES[p.species]??RAIN_GESTURES.ridley;
+const dialogueRest=p=>(p.stroll?.view||p.stroll?.cool)&&p.stroll.arrivedAt!=null||p.motion?.hangout;
 const rainBankY=(foot,y,high)=>y+Math.max(-high*.54,Math.min(high*.54,foot-y));
 function rainStep(age,beats,strength){
  for(const [contact,side] of beats){
@@ -773,6 +774,12 @@ class ForestScene {
     rigOpt.kind='bask';rigOpt.expression='sleepy';rigOpt.photo=false;rigOpt.baskGlow=false;
     if(p.species==='madi')rigOpt.madiClip='bask';
    }
+   if(this.dialogueAnchors?.has(p.id)){
+    const [x,y]=ForestFriendDialogue.crown(p.species),m=c.getTransform(),d=this.canvas.width/this.vw;
+    const px=627+x*1254,py=1065.9+y*1254;
+    this.dialogueAnchors.set(p.id,{x:(m.a*px+m.c*py+m.e)/d,y:(m.b*px+m.d*py+m.f)/d-3,
+     foot:this.camera.screen(pos),radius:this.petSize(p)*this.camera.scale*.42});
+   }
    const dim=this.dimNext;this.dimNext=false;
    if(recipient)c.onLeafTear=points=>{recipient.tear??=ForestMendingArt.project(c,recipient.scale,points);};
    const beforeFronds=mend?(ctx,young)=>ForestMendingArt.behind(ctx,mend,young):undefined;
@@ -928,7 +935,15 @@ class ForestScene {
  }
  shelterDebug(){if(!this.inspector?.scenario?.startsWith('SH'))return;const c=this.ctx,s=this.state(),Sh=Forest.Shelter;c.save();c.font='8px sans-serif';for(const f of s.shelters.facilities){const poly=Sh.polygon(f),a=Sh.ledger(s,f);c.strokeStyle='#4b8169';c.beginPath();poly.forEach((q,i)=>i?c.lineTo(q.x*360,q.y*576):c.moveTo(q.x*360,q.y*576));c.closePath();c.stroke();const t=Sh.transform(f);c.fillStyle='#334d40';c.fillText((a.used/4)+' used / '+(a.reserved/4)+' reserved / '+a.total/4,t.x+25,t.y+184);}for(const p of s.individuals){const b=Sh.bounds(p);c.strokeStyle=Sh.inside(s,p)?'#538661':'#b37a4d';c.strokeRect(b.left*360,b.top*576,(b.right-b.left)*360,(b.bottom-b.top)*576);}c.restore();}
 
- draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;try{this.drawWorld(seconds);}finally{this.ctx=target;target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),night=['night','deep','dawn'].includes(Forest.Environment.timeKey(s));if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);this.ringGlow(target);target.restore();}
+ silenceDialogue(){this.dialogue?.advance(performance.now()/1000,[],null,false);this.dialogueSpeech=null;}
+ draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;try{this.drawWorld(seconds);}finally{this.ctx=target;target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),night=['night','deep','dawn'].includes(Forest.Environment.timeKey(s));if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);this.ringGlow(target);
+  if(this.dialogueSpeech){
+   const view={width:this.vw,height:this.camera.visibleHeight};
+   if(ForestFriendDialogue.draw(target,view,this.dialogueAnchors,this.dialogueSpeech,s.settings.reducedMotion))
+    this.dialogue.shown(this.dialogueSpeech);
+  }
+  target.restore();
+ }
 // 0.9.3 여름밤 반딧불: soft lights drifting over the lake shore, drawn after grading so they glow at night. Render only.
 fireflies(c){const s=this.state();if(!Forest.World?.fireflies?.(s))return;const t=s.settings.reducedMotion?0:this.phase||0,hs=q=>{const x=Math.sin(q*127.1+311.7)*43758.5453;return x-Math.floor(x);};c.save();
  for(let i=0;i<30;i++){const x=1.2+hs(i+1)*1.9+Math.sin(t*.13+i)*.025,y=-.05+hs(i+7)*1.1+Math.sin(t*.17+i*2)*.03,q=this.camera.screen({x,y}),b=Math.max(0,Math.sin(t*(.6+hs(i+3)*.7)+i*1.9)),r=(2.4+b*2.2)*this.camera.scale;if(b<.05)continue;
@@ -1447,6 +1462,23 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
   };
   const rainScene=moment?moment.rain:globalThis.ForestAfterRain?.live(s);
+  const talk=globalThis.ForestFriendDialogue;
+  const dialogueAllowed=!!(talk&&s.mode==='game'&&s.settings.showSpeech&&!this.inspector&&!this.editing&&
+   !this.carry&&this.dialogueEnabled?.());
+  const dialogueViewY=dialogueAllowed?this.camera.world(0,this.camera.visibleHeight).y:0;
+  const paired=dialogueAllowed&&rainScene?.paired&&!rainScene.passing&&rainScene.companion&&rainScene.pool&&
+   overlapsView({...view,y1:dialogueViewY},rainScene.point.x,rainScene.point.y,rainScene.point.x,rainScene.point.y);
+  const pairedIds=paired?[rainScene.pet.id,rainScene.companion.id]:null;
+  const leafTalk=dialogueAllowed&&glanceLeaves.length&&s.weather.wind<55&&!s.environment?.storm&&Forest.Environment.precipitation(s,'rain')<.35;
+  const dialogue=paired||leafTalk?(this.dialogue??=talk.create()):null;
+  const observers=dialogue?[]:null;
+  this.dialogueAnchors?.clear();
+  if(dialogue)this.dialogueAnchors??=new Map();
+  this.dialogueSpeech=null;
+  if(!dialogue){
+   if(dialogueAllowed)this.dialogue?.advance(this.phase,[],null,true);
+   else this.silenceDialogue();
+  }
   const riders=[];// friends drawn on top of the sun rock this frame (0.6.31)
   const guest=Forest.Recruitment.visible(s),actors=s.individuals.filter(p=>p.active);
   if(guest)actors.push(guest);
@@ -1529,11 +1561,23 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const lean=look?Math.max(0,Math.min(1,lookAge/.28,(look.seconds-lookAge)/.48)):0;
     const nod=look?.seconds>2?.78-.22*Math.cos(4*Math.PI*lookAge/look.seconds):1;
     const settledLanding=kind==='land'&&landing&&this.phase>=landing.until-.35;
-    const lakeLook=!this.inspector&&!this.editing&&!carry&&!friendship&&!p.skill&&!p.objectTask&&!p.skillHold&&
-     !p.shelterRequest&&(settledLanding||['walk','slow','idle','sniff','photo'].includes(kind))&&!p.motion?.rainPair&&
-     glanceLeaves.length&&globalThis.ForestLakeLeaves.glance(glanceLeaves,pos,s.settings.reducedMotion);
-    const glance=look&&lookAge<look.seconds?{side:s.settings.reducedMotion?0:look.side,
-     amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:lakeLook||null;
+    const rainLook=look&&lookAge<look.seconds;
+    const lakeActivity=['walk','slow','idle','sniff','photo'].includes(kind)||kind==='rest'&&dialogueRest(p);
+    const interest=!this.inspector&&!this.editing&&!carry&&(!friendship||leafTalk&&friendship.type==='walk')&&!p.skill&&!p.objectTask&&!p.skillHold&&
+     !p.shelterRequest&&(settledLanding||lakeActivity)&&!p.motion?.rainPair&&glanceLeaves.length
+     ?leaves.interest(glanceLeaves,pos,dialogue?.watching(p.id)):null;
+    const leaf=interest?.leaf,visible=dialogue&&pos.x>view.x0+.024&&pos.x<view.x1-.024&&pos.y>view.y0+.13&&pos.y<dialogueViewY-.02;
+    const sharedLeaf=leafTalk&&leaf&&!rainLook&&lakeActivity&&leaf.alpha>=.47&&interest.distance<.235&&leaf.y<dialogueViewY&&
+     p.energy>=35&&!seated&&!perch&&!p.mounted&&s.world?.lake?.boat?.rider!==p.id&&!p.motion?.firstLife&&!p.wetRecovery&&!p.leafRecovery&&!Forest.Shelter.inside(s,p);
+    if(dialogue&&visible&&p!==guest&&(sharedLeaf||pairedIds?.includes(p.id))){
+     const type=sharedLeaf&&leaf.sprite.includes('green')?'green':leaf?.sprite.split('-')[0];
+     observers.push({pet:p,pos,look:sharedLeaf?{key:leaf.key,type}:null});
+     this.dialogueAnchors.set(p.id,null);
+    }
+    const replyLook=sharedLeaf&&visible?dialogue.gaze(this.phase,p.id,{key:leaf.key},
+     kind==='walk'||kind==='slow',s.settings.reducedMotion):null;
+    const glance=rainLook?{side:s.settings.reducedMotion?0:look.side,
+     amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:replyLook||leaves?.glanceAt(interest,pos,s.settings.reducedMotion)||null;
    if(!carry&&seated)this.nookClip(p.objectTask?.object);
    if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);
     if(!carry&&!(perch?.back&&this.shelfBack(p,pos,s.settings.reducedMotion?0:Forest.Objects.shelfGreeting(s,p))))this.pet(p,pos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance);
@@ -1563,6 +1607,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      const cue=(se==='winter'&&!hard)||(patch?.snowWater||0)>.01?'snowStep'+(1+(s.worldTick+step)%3):['rock','crevice'].includes(type(patch))?'stone':patch?.id==='shelter'?'wood':(se==='autumn'&&!hard)||['litter','moss','shade'].includes(type(patch))?'leaf':'soil';this.onMarker?.(id+':foot:'+step,cue,p.id);
      if(se==='winter'&&!hard)this.footprint(id+':foot:'+step,pos,p);}
    }
+  }
+  if(dialogue){
+   const rain=pairedIds?{ids:pairedIds,key:JSON.stringify([rainScene.rainEnd,rainScene.started,...pairedIds]),
+    lead:s.worldTick-rainScene.started+fraction>=rainGesture(rainScene.pet).tap,
+    reply:rainScene.replyAt!==null&&s.worldTick-rainScene.replyAt+fraction>=rainGesture(rainScene.companion).tap}:null;
+   this.dialogueSpeech=dialogue.advance(this.phase,observers,rain,true,(p,q)=>Forest.Objects.affinity(s,p,q),s.settings.reducedMotion);
   }
   if(this.mending)for(const fx of this.mending.actors.values())ForestMendingArt.front(c,fx);
   treesBefore(Infinity);

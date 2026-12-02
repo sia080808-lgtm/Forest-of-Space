@@ -1,0 +1,217 @@
+(function(root,factory){
+ const api=factory(typeof module==='object'?require('./spatial.js'):root.ForestSpace);
+ if(typeof module==='object')module.exports=api;else root.ForestFriendDialogue=api;
+})(globalThis,function(Space){
+'use strict';
+const CROWNS={
+ ridley:[-.13,-.79],bonbon:[0,-.78],neolbi:[.02,-1.04],bosong:[-.02,-.85],
+ jureong:[.03,-.73],duri:[-.07,-.82],superbum:[.02,-1.2],maria:[-.04,-.95],
+ dico:[0,-.71],madi:[0,-.88]
+};
+const LEAF_LINES={
+ ridley:['이건 어디까지 갈까?','아직 떠가고 있어.'],
+ bonbon:['조금 더 보고 갈래?','여기서 잘 보이네.'],
+ neolbi:['저 잎, 아직 떠가네.','응. 제법 멀리 갔네.'],
+ bosong:['저쪽에서도 보이려나?','여기서도 잘 보여.'],
+ jureong:['저 잎도 물길을 탔네.','물 위로 잘 미끄러지네.'],
+ duri:['여기서 같이 볼래?','응. 나도 보고 있어.'],
+ superbum:['물살이 잎을 데려가네.','아직 한참 떠가겠어.'],
+ maria:['저 잎도 떠가네. 봤어?','아직 물 위에 있네.'],
+ dico:['잎 끝까지 물에 닿았네.','아직 물 위에 있어.'],
+ madi:['저 잎… 너도 보이지?','응, 나도 봤어.']
+};
+const LAKE_LINES=[
+ ['어디까지 떠갈까?','한동안 더 떠가겠지.'],
+ ['저 잎, 아직 떠가네.','응. 나도 보고 있어.'],
+ ['조금 더 보고 갈까?','좋아. 여기서 잘 보여.'],
+ ['봐, 물 위로 흘러가.','그러네. 아직 보여.']
+];
+const WATER_LINES=[
+ ['첨벙.','나도 첨벙.'],
+ ['물이 튀었어.','나도 튀겼어.'],
+ ['발밑에서 첨벙했어.','내 발밑에서도.']
+];
+const MENTION={cherry:'저 꽃잎',green:'저 초록잎',maple:'저 단풍잎',ginkgo:'저 은행잎'};
+const clamp=value=>Math.max(0,Math.min(1,value));
+const nearby=(a,b)=>Space.distance(a.pos,b.pos)<=.30;
+const pairKey=(a,b)=>JSON.stringify([a,b].sort());
+function wording(kind,a,b,detail,recent,affinity){
+ const options=kind==='rain'?WATER_LINES:LAKE_LINES;
+ const voice=LEAF_LINES[a.species]??LEAF_LINES.ridley;
+ const answer=LEAF_LINES[b.species]??LEAF_LINES.ridley;
+ // The species exchange is an observation and acknowledgement. Other exchanges keep their question and reply together.
+ const speciesPair=[
+  a.species==='ridley'?(MENTION[detail]??'저 잎')+'은 어디까지 갈까?':voice[0],
+  a.species==='ridley'?LAKE_LINES[0][1]:answer[1]
+ ];
+ if(a.species==='bonbon'||a.species==='duri')speciesPair[1]='응. 같이 보자.';
+ if(a.species==='bosong')speciesPair[1]='여기선 잘 보여.';
+ if(a.species==='maria'||a.species==='madi')speciesPair[1]='응, 나도 봤어.';
+ const outgoing=(a.personality?.e??0)>0,quiet=(a.personality?.e??0)<0;
+ const preferred=affinity>=8?2:outgoing?3:quiet?1:4;
+ const order=kind==='rain'?[outgoing?1:0,2,outgoing?0:1]:[4,preferred,0,1,2,3];
+ for(const index of order){
+  const id=kind+':'+index;
+  if(!recent.includes(id))return {id,lines:index===4?speciesPair:options[index]};
+ }
+ return {id:kind+':0',lines:options[0]};
+}
+function create(){
+ const history=new Map();
+ let active=null,pending=null,quietUntil=0,scanAt=0;
+ function end(now,interrupted){
+  if(active.said){
+   const pair=history.get(active.pair)??{recent:[]};
+   if(active.word&&!pair.recent.includes(active.word.id))pair.recent=[...pair.recent.slice(-1),active.word.id];
+   pair.until=now+(interrupted?55:27);
+   history.delete(active.pair);history.set(active.pair,pair);
+   if(history.size>24)history.delete(history.keys().next().value);
+   quietUntil=now+(interrupted?11:16);
+  }
+  active=pending=null;
+ }
+ function ready(now,a,b){
+  return nearby(a,b)&&now>=(history.get(pairKey(a.pet.id,b.pet.id))?.until??0);
+ }
+ function start(now,kind,a,b,target,detail,affinity){
+  const pair=pairKey(a.pet.id,b.pet.id);
+  active={since:now,kind,ids:[a.pet.id,b.pet.id],pair,target,
+   word:wording(kind,a.pet,b.pet,detail,history.get(pair)?.recent??[],affinity(a.pet,b.pet)),
+   pos:[a.pos,b.pos]};
+ }
+ function advance(now,views,rain,allowed,affinity=()=>0,reduced=false){
+  if(!allowed){if(active)end(now,true);else pending=null;return null;}
+  if(active){
+   const {kind,ids,target,since}=active,age=now-since;
+   const a=views.find(v=>v.pet.id===ids[0]),b=views.find(v=>v.pet.id===ids[1]);
+   const valid=a&&b&&nearby(a,b)&&(kind==='rain'?rain?.key===target:
+    a.look?.key===target&&b.look?.key===target);
+   if(!valid){end(now,kind!=='rain'||now-(active.repliedAt??now)<.65);return null;}
+   active.pos=[a.pos,b.pos];
+   if(kind==='rain'){
+    if(rain.reply){
+     if(!active.shownLead){end(now,true);return null;}
+     active.repliedAt??=now;
+     return {id:ids[1],text:active.word.lines[1],alpha:1};
+    }
+    return {id:ids[0],text:active.word.lines[0],alpha:1};
+   }
+   if(age<1.65)return {id:ids[0],text:active.word.lines[0],alpha:clamp(Math.min(age/.13,(1.65-age)/.17))};
+   if(!active.shownLead){end(now,true);return null;}
+   const acknowledged=reduced||active.ackAt!=null&&now-active.ackAt>=.24;
+   if(!acknowledged||age<1.95){
+    if(age>3.3)end(now,true);
+    return null;
+   }
+   active.repliedAt??=now;
+   const u=now-active.repliedAt;
+   if(u>=1.9){end(now,false);return null;}
+   return {id:ids[1],text:active.word.lines[1],alpha:clamp(Math.min(u/.13,(1.9-u)/.17))};
+  }
+  if(views.length<2){pending=null;return null;}
+  if(now<quietUntil||now<scanAt)return null;
+  scanAt=now+.14;
+  if(rain?.lead&&!rain.reply){
+   const a=views.find(v=>v.pet.id===rain.ids[0]),b=views.find(v=>v.pet.id===rain.ids[1]);
+   if(a&&b&&ready(now,a,b)){
+    start(now,'rain',a,b,rain.key,null,affinity);
+    active.said=true;
+    return {id:a.pet.id,text:active.word.lines[0],alpha:1};
+   }
+  }
+  const groups=new Map();
+  for(const v of views)if(v.look){
+   const group=groups.get(v.look.key);
+   if(group)group.push(v);else groups.set(v.look.key,[v]);
+  }
+  for(const [key,group] of groups){
+   for(const [index,a] of group.entries())for(let i=index+1;i<group.length;i++){
+    const b=group[i];
+    if(!ready(now,a,b))continue;
+    const opportunity=JSON.stringify([key,pairKey(a.pet.id,b.pet.id)]);
+    if(pending?.key!==opportunity){pending={key:opportunity,since:now};return null;}
+    if(now-pending.since<.35)return null;
+    const [lead,listener]=(b.pet.personality?.e??0)>(a.pet.personality?.e??0)?[b,a]:[a,b];
+    start(now,'lake',lead,listener,key,a.look.type,affinity);
+    active.said=true;
+    return {id:lead.pet.id,text:active.word.lines[0],alpha:.01};
+   }
+  }
+  pending=null;
+  return null;
+ }
+ function gaze(now,id,look,moving,reduced){
+  if(!active||active.kind!=='lake'||look?.key!==active.target||reduced)return null;
+  const i=active.ids.indexOf(id);
+  if(i<0)return null;
+  const t=now-active.since-(i===0?.08:1.5);
+  const amount=clamp(Math.min(t/.25,(2.3-t)/.36))*(moving?.20:.57);
+  if(amount<=0)return null;
+  if(i===1&&amount>.08)active.ackAt??=now;
+  const dx=active.pos[1-i].x-active.pos[i].x;
+  return {side:Math.sign(dx),amount};
+ }
+ return {
+  advance,gaze,
+  shown(line){if(active?.ids[0]===line.id&&line.alpha>=.3)active.shownLead=true;},
+  watching:id=>active?.kind==='lake'&&active.ids.includes(id)?active.target:null,
+ };
+}
+function crown(species){return CROWNS[species]??CROWNS.ridley;}
+function layout(view,anchor,width,others){
+ const height=26,gap=9;
+ const free=(x,y)=>x>=12&&x+width<=view.width-12&&y>=30&&y+height<=view.height-8&&
+  !others.some(p=>x<p.foot.x+p.radius&&x+width>p.foot.x-p.radius&&y<p.foot.y+4&&y+height>p.y);
+ for(const offset of [0,-width*.37,width*.37]){
+  const left=Math.max(12,Math.min(view.width-width-12,anchor.x-width/2+offset));
+  const top=anchor.y-gap-height,join=Math.max(left+15,Math.min(left+width-15,anchor.x));
+  if(Math.abs(join-anchor.x)<=16&&free(left,top))return {left,top,join,side:0};
+ }
+ for(const side of [-1,1]){
+  const edge=side<0?Math.min(anchor.x-15,anchor.foot.x-anchor.radius-4):
+   Math.max(anchor.x+15,anchor.foot.x+anchor.radius+4);
+  if(Math.abs(edge-anchor.x)>44)continue;
+  const left=side<0?edge-width:edge;
+  for(const top of [anchor.y-13,anchor.y+1,anchor.y-27]){
+   if(free(left,top))return {left,top,join:top+13,side};
+  }
+ }
+ return null;
+}
+function draw(c,view,anchors,line,reduced){
+ const anchor=anchors.get(line.id);
+ if(!anchor||anchor.x<10||anchor.x>view.width-10||anchor.y<45||anchor.y>view.height-10)return;
+ const height=26,pad=8;
+ c.save();
+ c.font='500 13px Pretendard, sans-serif';
+ const textWidth=c.measureText(line.text).width;
+ const width=Math.min(textWidth+pad*2,view.width-24);
+ const position=layout(view,anchor,width,[...anchors.values()].filter(other=>other&&other!==anchor));
+ if(!position){c.restore();return;}
+ const {left,top,join,side}=position,right=left+width,bottom=top+height,r=side?8:10;
+ c.globalAlpha*=reduced?1:line.alpha;
+ c.fillStyle='#fbf8ed';c.strokeStyle='#b8b29a';c.lineWidth=.85;
+ c.beginPath();
+ c.moveTo(left+r,top);c.lineTo(right-r,top);c.quadraticCurveTo(right,top,right,top+r);
+ if(side<0){
+  c.lineTo(right,join-4);c.quadraticCurveTo(right+5,join-1,anchor.x,anchor.y);
+  c.quadraticCurveTo(right+5,join+1,right,join+4);
+ }
+ c.lineTo(right,bottom-r);c.quadraticCurveTo(right,bottom,right-r,bottom);
+ if(!side){
+  c.lineTo(join+4.5,bottom);c.quadraticCurveTo(join+1.3,bottom+3,anchor.x,anchor.y);
+  c.quadraticCurveTo(join-1.3,bottom+3,join-4.5,bottom);
+ }
+ c.lineTo(left+r,bottom);c.quadraticCurveTo(left,bottom,left,bottom-r);
+ if(side>0){
+  c.lineTo(left,join+4);c.quadraticCurveTo(left-5,join+1,anchor.x,anchor.y);
+  c.quadraticCurveTo(left-5,join-1,left,join-4);
+ }
+ c.lineTo(left,top+r);c.quadraticCurveTo(left,top,left+r,top);
+ c.closePath();c.save();c.globalAlpha*=.93;c.fill();c.restore();c.stroke();
+ c.fillStyle='#353b31';c.textBaseline='middle';c.fillText(line.text,left+pad,top+height/2,width-pad*2);
+ c.restore();
+ return true;
+}
+return {create,crown,draw,layout};
+});

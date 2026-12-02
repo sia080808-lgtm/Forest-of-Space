@@ -1,0 +1,87 @@
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const web='../../app/src/main/assets/web/';
+const Dialogue=require(web+'friend-dialogue'),Leaves=require(web+'lake-leaves'),F=require(web+'engine');
+const ridley={id:'ridley',species:'ridley',personality:{e:1}};
+const maria={id:'maria',species:'maria',personality:{e:0}};
+function views(key='autumn:0:0',second=key){
+ return [{pet:ridley,pos:{x:1.49,y:.50},look:{key,type:'maple'}},
+  {pet:maria,pos:{x:1.50,y:.56},look:{key:second,type:'maple'}}];
+}
+function open(controller,t=0){
+ const pair=views();
+ for(const dt of [0,.19,.37])controller.advance(t+dt,pair,null,true);
+ return controller.advance(t+.54,pair,null,true);
+}
+test('both friends need to see the same leaf before a turn, and the listener turns before replying',()=>{
+ const d=Dialogue.create();
+ assert.equal(d.advance(0,views('a','b'),null,true),null);
+ assert.equal(d.advance(.2,views('a','b'),null,true),null);
+ const first=open(d,1);
+ assert.equal(first.id,ridley.id);
+ assert.match(first.text,/단풍잎/);
+ d.shown(d.advance(1.7,views(),null,true));
+ const replyPose=d.gaze(2.1,maria.id,{key:'autumn:0:0'},false,false);
+ assert.ok(replyPose===null);
+ assert.ok(d.gaze(3.1,maria.id,{key:'autumn:0:0'},false,false).amount>0);
+ assert.equal(d.advance(3.14,views(),null,true),null);
+ assert.equal(d.advance(3.32,views(),null,true),null);
+ assert.equal(d.advance(3.35,views(),null,true).id,maria.id);
+ assert.equal(d.gaze(3.34,maria.id,{key:'autumn:0:0'},false,true),null);
+});
+test('lost view or a new leaf cancels the reply and makes the pair wait before using a fresh first line',()=>{
+ const d=Dialogue.create(),first=open(d);
+ assert.equal(first.id,ridley.id);
+ assert.equal(d.advance(1.8,views('autumn:0:1'),null,true),null);
+ assert.equal(d.advance(2.5,views(),null,true),null);
+ assert.equal(open(d,31),null);
+ const again=open(d,61);
+ assert.ok(again);
+ assert.notEqual(again.text,first.text);
+ assert.equal(d.advance(63,views(),null,false),null);
+});
+test('brief separated glances cannot turn into a sustained shared glance',()=>{
+ const d=Dialogue.create();
+ d.advance(1,views(),null,true);
+ d.advance(1.30,views().slice(0,1),null,true);
+ assert.equal(d.advance(1.45,views(),null,true),null);
+ assert.equal(d.advance(1.64,views(),null,true),null);
+ assert.equal(d.advance(1.83,views(),null,true).id,ridley.id);
+});
+test('puddle reply waits for the real second footfall of that paired outing',()=>{
+ const d=Dialogue.create(),pair=views().map(v=>({...v,look:null}));
+ const rain={key:'rain-end-7:paired-10',ids:[maria.id,ridley.id],lead:false,reply:false};
+ assert.equal(d.advance(0,pair,rain,true),null);
+ const first=d.advance(.5,pair,{...rain,lead:true},true);
+ assert.equal(first.id,maria.id);
+ d.shown(first);
+ assert.equal(d.advance(1.3,pair,{...rain,lead:true},true).id,maria.id);
+ assert.equal(d.advance(1.6,pair,{...rain,lead:true,reply:true},true).id,ridley.id);
+ assert.equal(d.advance(3,pair,null,true),null);
+});
+test('one new copy of a drifting leaf has its own identity and reduced motion stays stable',()=>{
+ const s=F.create(0,5); F.World.openLake(s);
+ s.worldTick=7400;
+ const slot=(q)=>q.key.startsWith('autumn:0:');
+ assert.notEqual(Leaves.points(s,0).find(slot).key,Leaves.points(s,24).find(slot).key);
+ s.settings.reducedMotion=true;
+ assert.equal(Leaves.points(s,0).find(slot).key,Leaves.points(s,24).find(slot).key);
+});
+test('one tail stays with its speaker when the bubble needs to move to the side',()=>{
+ const view={width:385,height:640},speaker={x:147,y:325,foot:{x:150,y:378},radius:20};
+ assert.deepEqual(Dialogue.layout(view,speaker,115,[]),{left:89.5,top:290,join:147,side:0});
+ const partner={x:147,y:274,foot:{x:148,y:330},radius:25};
+ const side=Dialogue.layout(view,speaker,115,[partner]);
+ assert.ok(side.side);
+ const blocked={x:0,y:0,foot:{x:160,y:350},radius:160};
+ assert.equal(Dialogue.layout(view,speaker,115,[blocked]),null);
+ assert.equal(side.join,speaker.y);
+});
+test('a reply cannot appear for a first line that was off screen, even with motion reduced',()=>{
+ const d=Dialogue.create();
+ open(d);
+ assert.equal(d.advance(2.4,views(),null,true,undefined,true),null);
+ const a=open(d,63);
+ assert.ok(a);
+ d.shown(d.advance(63.7,views(),null,true));
+ assert.equal(d.advance(65.5,views(),null,true,undefined,true).id,maria.id);
+});
