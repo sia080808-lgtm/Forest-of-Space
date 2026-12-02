@@ -753,9 +753,8 @@ function choose(s,p,rng,offerHangout,offerRainPlay){
    }
    const finishedVisit=current?.free&&current.reason==='free'&&current.arrived&&
     current.object!=='shelter'&&goalsDone(s,p,current);
-   if(finishedVisit&&offerRainPlay?.(s,p,current))return;
    const roll=rng(s,'behavior'),groomUp=P.leaf?.55:.25;const doneFree=!current||current.free&&!valid;if(roll<groomUp&&doneFree){if(current)release(s,p,'complete');startGroom(s,p);return;}
-   if(!current&&offerRainPlay?.(s,p))return;
+   if((!current||finishedVisit)&&offerRainPlay?.(s,p,finishedVisit?current:null))return;
    const winterOuting=s.weather.kind==='sun'&&iceWeather(s);
    const walkChance=winterOuting ? .65 : STROLL.chance;
    if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
