@@ -746,6 +746,7 @@ function choose(s,p,rng,offerHangout,offerRainPlay){
     p.perchAfter=s.worldTick+dep('trees').PERCH_RETURN;p.nextObjectChoice=s.worldTick+5;return;
    }
    const roll=rng(s,'behavior'),groomUp=P.leaf?.55:.25;const doneFree=!current||current.free&&!valid;if(roll<groomUp&&doneFree){if(current)release(s,p,'complete');startGroom(s,p);return;}
+   if(!current&&offerRainPlay?.(s,p))return;
    const winterOuting=s.weather.kind==='sun'&&iceWeather(s);
    const walkChance=winterOuting ? .65 : STROLL.chance;
    if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
@@ -761,7 +762,6 @@ function choose(s,p,rng,offerHangout,offerRainPlay){
     }
    }
    if(!current&&offerHangout?.(s,p))return;
-   if(!current&&offerRainPlay?.(s,p))return;
    const play=clean(litterSpots(s,'O',p))[0],free=[['moss','moss'],...(play?[[play,'litterPlay']]:[]),['spring','splash'],['shade','rest'],['rock','rest'],['crevice','rest'],...(Math.floor(roll*1000)%2?[]:[['shelter','rest']])];if(P.mite){free.unshift(['shade','rest'],['spring','splash']);}const first=P.mite?0:Math.floor(roll*free.length)%free.length;
    for(let j=0;j<free.length;j++){const [id,k]=free[(j+first)%free.length];add(id,k,'free',true);}
   }

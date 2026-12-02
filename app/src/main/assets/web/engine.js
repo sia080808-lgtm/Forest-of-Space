@@ -112,7 +112,7 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
  for(const id of Friendship.prepare(s,held,rng)){participants.add(id);busy.add(id);}
  const rider=s.world?.lake?.boat?.rider;
  AfterRain.prepare(s,held,busy);
- const walkers=[];
+ const walkers=[],watchers=[];
  for(const p of s.individuals)if(p.stroll?.perch&&(p.id===rider||participants.has(p.id)||p.skill||p.skillHold||p.shelterRequest||p.shelter?.phase!=='outside'))Trees.leavePerch(s,p);
  const transfers=[];for(const p of s.individuals)p.harvestTick=0;Social.collect(s,held,Env.precipitation(s,'rain'),Env.area);Social.nest(s,held,Env.precipitation(s,'rain'));
  const rainIntensity=Env.precipitation(s,'rain');
@@ -207,6 +207,8 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
   if(!firstMotion&&!hangoutMotion&&!p.objectTask&&p.action==='groom'){p.motion.kind='groom';const was=p.actionSeconds;p.actionSeconds=Math.max(0,p.actionSeconds-1);if(was>0&&p.actionSeconds===0)Skills.selfBrush(s,p,{event});}
   if(!firstMotion&&!hangoutMotion&&p.species==='neolbi'&&p.action==='groom'&&p.actionSeconds===7)Motion.start(s,'PE05',{parent:'A02',ids:[p.id],session:p.id+':groom:'+s.worldTick,valid:true,visible,carrying:false});
   const kind=p.motion.kind;
+  if(visible&&(!motion&&p.action==='wander'&&!p.objectTask||
+    resting&&p.objectTask?.free&&!['shelter','crevice'].includes(Obj.kindOf(p.objectTask.object))))watchers.push(p);
   const still=kind==='idle'||kind==='moss'&&p.motion.distance===0||
    kind==='rest'&&(Vit.restingAt(p,'rock')||p.stroll?.perch);
   if(still&&photosynthesis.xp>0){
@@ -215,8 +217,9 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
   }
   if(p.personalityClip&&(!Motion.active(s,p)||held===p.id||p.motion.distance>0||p.action!=='groom'&&p.personalityClip.parent==='A02'))delete p.personalityClip;
  }
- AfterRain.observePassers(s,walkers,held,busy);
+ AfterRain.observePassers(s,walkers,held,busy,visible);
  AfterRain.invite(s,held,busy);
+ if(visible)AfterRain.observePuddles(s,walkers,watchers,held,busy);
  Sunlight.earn(s,photoFriends,visible);
  Swim.begin(s,event);
  Obj.grant(requests);Obj.progress(s);
