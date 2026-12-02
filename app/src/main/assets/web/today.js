@@ -76,12 +76,12 @@ function historyItem(s,event){
  };
 }
 
-function collect(s){
+function collect(s,hiddenEvents){
  const now=liveScene(s),history=[],seen=new Set();
  const day=Math.floor(s.worldTick/Env.DAY_SECONDS),events=s.events;
  for(let i=events.length-1;i>=0&&history.length<RECENT_LIMIT;i--){
   const event=events[i];
-  if(event.tick>s.worldTick||Math.floor(event.tick/Env.DAY_SECONDS)!==day)continue;
+  if(event.tick>s.worldTick||Math.floor(event.tick/Env.DAY_SECONDS)!==day||hiddenEvents?.has(event.id))continue;
   const row=historyItem(s,event);
   if(!row||seen.has(row.key)||now?.id==='fireflies'&&row.key.startsWith('fireflies:'))continue;
   seen.add(row.key);
