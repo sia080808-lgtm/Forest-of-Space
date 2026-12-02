@@ -10,7 +10,7 @@
 const PLAY_SECONDS=4,WINDOW=85,FADE=10,EXIT_WINDOW=18,REACH=.30,APPROACH=8;
 const LAST_PLAY_START=FADE+WINDOW-PLAY_SECONDS;
 const NEARBY_STEPS=3,NEARBY_REACH=.20,REPLY_STEPS=2,REPLY_REACH=.18,SHAKE_WET=.06;
-const GLANCE_REACH=.24,GLANCE_SECONDS=1.7,GLANCE_GAP=4,PASS_RIPPLE_SECONDS=1.1;
+const GLANCE_REACH=.24,GLANCE_SECONDS=3,GLANCE_GAP=4,WALK_GLANCE_SECONDS=1.7,PASS_RIPPLE_SECONDS=1.1;
 const MIN_WATER=.25,MIN_FINISH_WATER=.18,MIN_SKILL_WATER=.6,MAX_PLAY_WIND=30,DRY_RATE=.70;
 const BASINS={
  crevice:{cap:1.6,share:.34,min:0,dry:.48,x:.0325,y:.028,radius:.0375},
@@ -35,6 +35,11 @@ function clearedWeather(s){
  const E=dep('environment'),age=s.worldTick-lastRain(s);
  return lastRain(s)>=0&&age>0&&s.weather.kind!=='rain'&&s.weather.kind!=='snow'&&
   !s.environment.storm&&s.weather.wind<=MAX_PLAY_WIND&&E.precipitation(s,'rain')===0&&E.precipitation(s,'snow')===0&&dep('vitals').isDay(s);
+}
+function glanceWeather(s){
+ const E=dep('environment'),w=s.weather;
+ return lastRain(s)>=0&&s.worldTick>lastRain(s)&&w.kind!=='rain'&&w.kind!=='snow'&&
+  !s.environment.storm&&w.wind<60&&E.precipitation(s,'rain')<=.12&&E.precipitation(s,'snow')===0&&dep('vitals').isDay(s);
 }
 const readyWeather=s=>{const age=s.worldTick-lastRain(s);return age>=FADE&&age<=FADE+WINDOW&&clearedWeather(s);};
 function readyFriend(s,p,leaving=false,finished=null){
@@ -380,22 +385,24 @@ function passContact(motion,pool){
  }
  return null;
 }
-function notice(s,scene,p,{id,kind,point},from){
+function notice(s,scene,p,{id,kind,point},from,seconds=GLANCE_SECONDS){
  const last=scene.glances.get(p.id),seen=last?.seen??[];
  if(seen.includes(id)||last?.tick!=null&&s.worldTick-last.tick<GLANCE_GAP)return;
  const dx=point.x-from.x;
  scene.glances.set(p.id,{tick:s.worldTick,side:Math.abs(dx)>.004?Math.sign(dx):0,
-  id,kind,layout:s.layoutRevision,seen:[...seen,id]});
+  id,kind,seconds,layout:s.layoutRevision,seen:[...seen,id]});
 }
 function curiousFriend(s,p){
+ const V=dep('vitals'),kind=p.motion?.kind,resting=kind==='rest'||kind==='moss';
  return p.active&&!p.mounted&&p.shelter?.phase==='outside'&&!p.shelterRequest&&!(p.settleUntil>=s.worldTick)&&
-  p.firstLife?.phase!=='pending'&&!p.skill&&!p.skillHold&&!p.hangout?.visit&&!p.warmVisit&&!p.guideTo&&!p.wetRecovery&&!p.leafRecovery&&
-  !p.protectedBy&&!p.canopyProgress&&p.damage<10&&p.burden<40&&
-  !p.objectNeeds?.water&&!p.objectNeeds?.nutrition&&!p.objectNeeds?.energy&&
+  NOTICE_MOTIONS.includes(kind)&&!p.sleepHere&&!p.braceHere&&!V.restingAt(p,'crevice')&&
+  p.firstLife?.phase!=='pending'&&!p.skill&&!p.skillHold&&!p.hangout?.visit&&!p.warmVisit&&!p.guideTo&&
+  !p.protectedBy&&!p.canopyProgress&&p.damage<30&&p.burden<40&&
+  !p.objectNeeds?.water&&!p.objectNeeds?.nutrition&&(resting||!p.wetRecovery&&!p.leafRecovery&&p.energy>=20)&&
   !dep('world').inWater(s,p)&&!dep('world').onIce(s,p);
 }
-function observePuddles(s,walkers,watchers,held,busy){
- if(!walkers.length&&!watchers.length||!clearedWeather(s))return;
+function observePuddles(s,friends,held,busy,onScreen){
+ if(!friends.length||!glanceWeather(s))return;
  const scene=scenes.get(s),S=dep('spatial');
  const pools=groundPools(s);
  for(const patch of s.patches){
@@ -403,9 +410,9 @@ function observePuddles(s,walkers,watchers,held,busy){
   if(pool)pools.push({...pool,id:patch.id});
  }
  if(!pools.length)return;
- const guests=[...walkers,...watchers].filter(p=>!blocked(s,p.id,held,busy)&&
-  scene?.play?.reply?.id!==p.id&&NOTICE_MOTIONS.includes(p.motion.kind)&&curiousFriend(s,p));
- for(const p of guests){
+ // The finished motion describes what the friend actually did, including outdoor recovery visits.
+ for(const p of friends){
+  if(p.motion?.tick!==s.worldTick||blocked(s,p.id,held,busy)||scene?.play?.reply?.id===p.id||!curiousFriend(s,p))continue;
   const from=p.motion.path?.[0]??p;
   const last=scene?.glances.get(p.id);
   if(last?.tick!=null&&s.worldTick-last.tick<GLANCE_GAP)continue;
@@ -413,12 +420,12 @@ function observePuddles(s,walkers,watchers,held,busy){
   for(const pool of pools){
    if(last?.seen.includes(pool.id))continue;
    const distance=Math.min(S.distance(from,pool.point),S.distance(p,pool.point));
-   if(distance<reach){nearest=pool;reach=distance;}
+   if(distance<reach&&(!onScreen||onScreen(p,pool.point))){nearest=pool;reach=distance;}
   }
-  if(nearest)notice(s,forRain(s,lastRain(s)),p,{...nearest,kind:'rain'},from);
+  if(nearest)notice(s,forRain(s,lastRain(s)),p,{...nearest,kind:'rain'},from,p.motion.distance>0?WALK_GLANCE_SECONDS:GLANCE_SECONDS);
  }
 }
-function observePassers(s,walkers,held,busy,visible=true){
+function observePassers(s,walkers,held,busy,visible=true,onScreen){
  const scene=scenes.get(s),play=scene?.play;
  if(!walkers.length||play?.started==null||play.started===s.worldTick||play.last!==s.worldTick)return;
  const S=dep('spatial'),pool=play.kind==='rain'?playPool(s,play):null;
@@ -429,7 +436,7 @@ function observePassers(s,walkers,held,busy,visible=true){
   const m=p.motion,from=m.path?.[0];
   if(!from||m.tick!==s.worldTick||m.kind!=='walk'&&m.kind!=='slow'||blocked(s,p.id,held,busy)||
     Math.min(S.distance(p,play.point),S.distance(from,play.point))>GLANCE_REACH)continue;
-  if(visible&&curiousFriend(s,p))notice(s,scene,p,play,from);
+  if(visible&&curiousFriend(s,p)&&(!onScreen||onScreen(p,play.point)))notice(s,scene,p,play,from,WALK_GLANCE_SECONDS);
   if(!canReply)continue;
   const contact=passContact(m,pool);
   if(contact&&(!first||contact.fraction<first.fraction||contact.fraction===first.fraction&&p.id<first.walker))
@@ -440,11 +447,10 @@ function observePassers(s,walkers,held,busy,visible=true){
 function glance(s,p){
  const scene=scenes.get(s),stamp=scene?.glances.get(p.id);
  if(scene?.rain!==lastRain(s)||stamp?.tick==null||stamp.layout!==s.layoutRevision||
-   s.worldTick-stamp.tick>=GLANCE_SECONDS||!NOTICE_MOTIONS.includes(p.motion?.kind)||
-   !curiousFriend(s,p)||!clearedWeather(s))return null;
+   s.worldTick-stamp.tick>=stamp.seconds||!curiousFriend(s,p)||!glanceWeather(s))return null;
  const water=source(s,stamp.kind,stamp.id);
  return (stamp.kind==='rain'?poolAt(s,stamp.id,water,VISIBLE_WATER):water?.W>=MIN_SKILL_WATER)?
-  {tick:stamp.tick,side:stamp.side,seconds:GLANCE_SECONDS}:null;
+  {tick:stamp.tick,side:stamp.side,seconds:stamp.seconds}:null;
 }
 function passRipple(s){
  const scene=scenes.get(s),pass=scene?.pass;
