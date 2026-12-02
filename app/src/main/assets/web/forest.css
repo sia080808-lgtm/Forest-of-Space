@@ -400,6 +400,9 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 .sunlight-price .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #sunlight-gain{position:absolute;z-index:2;pointer-events:none;transform:translate(-50%,-100%);font-size:14px;font-weight:700;color:#794713;text-shadow:0 0 4px #fff8e6,0 0 2px #fff8e6}
 #sunlight-gain[hidden]{display:none}
+#shelter-thanks{position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,-100%);width:max-content;max-width:min(215px,calc(100% - 24px));padding:7px 11px;border-radius:14px;background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:0 3px 16px #30281723;font-size:13px;line-height:1.35;text-align:center;overflow-wrap:anywhere}
+#shelter-thanks::after{content:'';position:absolute;left:50%;bottom:-4px;width:7px;height:7px;background:var(--panel);border:solid var(--line);border-width:0 1px 1px 0;transform:translateX(-50%) rotate(45deg)}
+#shelter-thanks[hidden]{display:none}
 .night .sunlight-balance{border-color:#766340;background:#433a2a;color:#f8e4b3}
 @media(max-width:350px){
  #shell>header .head-actions{gap:4px}

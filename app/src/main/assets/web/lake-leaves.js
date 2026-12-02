@@ -12,12 +12,18 @@ const lanes=[
  {angle:.76,radius:.89,cycle:23,offset:.56,size:18,sprite:'ginkgo-2'},
  {angle:1.17,radius:.87,cycle:22,offset:.32,size:17,sprite:'maple-1'}
 ];
+const seasonalArt={
+ spring:{sprites:['cherry-1','cherry-2'],size:.68,wake:.48},
+ summer:{sprites:['lake-green-leaf'],size:.92,wake:.8},
+ autumn:{size:1,wake:1}
+};
 const clamp=value=>Math.max(0,Math.min(1,value));
 function points(s,time){
- if(!W.lakeOpen(s)||E.calendar(s).id!=='autumn')return [];
+ const art=seasonalArt[E.calendar(s).id];
+ if(!art||!W.lakeOpen(s)||W.frozen(s))return [];
  const {cx,cy,ru,rv}=W.LAKE;
  const still=s.settings.reducedMotion;
- return lanes.map(({angle,radius,cycle,offset,size,sprite})=>{
+ return lanes.map(({angle,radius,cycle,offset,size,sprite},i)=>{
   const u=still?offset:((time/cycle+offset)%1+1)%1;
   const alpha=still?1:clamp(Math.min(u,1-u)/.14);
   const a=angle+u*.37;
@@ -26,7 +32,8 @@ function points(s,time){
   while(W.waterD(x,y)>.96){
    r-=.02;x=cx-ru*r*Math.cos(a);y=cy+rv*r*Math.sin(a);
   }
-  return {x,y,alpha,size,sprite,rotation:a*.9+u*.42,heading:Math.atan2(rv*Math.cos(a)*1.6,ru*Math.sin(a))};
+  return {x,y,alpha,size:size*art.size,sprite:art.sprites?.[i%art.sprites.length]??sprite,
+   wake:art.wake,rotation:a*.9+u*.42,heading:Math.atan2(rv*Math.cos(a)*1.6,ru*Math.sin(a))};
  }).filter(leaf=>leaf.alpha>.02);
 }
 function glance(leaves,position,reduced){
