@@ -173,6 +173,7 @@ function rainPreview(F,kind,species,name,reducedMotion){
  }else{
   let pool;
   if(looking){
+   s.weather.afterRainPlayedAt=rainEnd;
    const rock=s.patches.find(z=>z.id==='rock');
    Object.assign(rock,{rainPocket:.52,rainEpoch:1});
    p.skillRest={rake:until};

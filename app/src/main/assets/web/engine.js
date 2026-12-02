@@ -195,7 +195,14 @@ function step(s,{visible=true,held=null,guestEngaged=false,puddleOnScreen}={}){
   if(motion?.kind==='rest'&&p.stroll?.perch&&Rec.growSpore(p,photosynthesis)){
    event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id});
   }
-  if(motion){Object.assign(p.motion,motion);if(motion.distance>0)p.energy=clamp(p.energy-1/60);}
+  if(motion){
+   Object.assign(p.motion,motion);
+   if(motion.distance>0)p.energy=clamp(p.energy-1/60);
+   // Keep the time lost to a short puddle detour from expiring the original outing.
+   const leisure=p.objectTask??p.stroll;
+   if(motion.rainPair&&Number.isFinite(leisure?.deadline)&&!leisure.arrived&&leisure.arrivedAt==null)
+    leisure.deadline+=motion.distance>0?2:1;
+  }
   // Nutrition is metabolism, never a remotely supplied shelter service.
   p.nutrition=clamp(p.nutrition-NUTR_USE);
   const resting=!firstMotion&&!hangoutMotion&&!motion?.rainSip&&!motion?.rainPair&&Obj.receive(s,p,requests);
@@ -221,7 +228,7 @@ function step(s,{visible=true,held=null,guestEngaged=false,puddleOnScreen}={}){
  Sunlight.earn(s,photoFriends,visible);
  Swim.begin(s,event);
  Obj.grant(requests);Obj.progress(s);
- AfterRain.offerPair(s,active,held,busy);
+ AfterRain.offerLocal(s,active,held,busy);
  for(const p of active){
   if(p.justDrank){delete p.justDrank;s.environment.tutorialDone=true;p.actionSeconds=0;event(s,'drink',p.name+' · 스스로 샘터에서 물을 마셨어요.',{individual:p.id});if(!p.first.drink){p.first.drink=true;p.xp=Math.min(150,p.xp+2);}discovery(s,'first-drink','샘터에서 처음 물을 마셨어요.',visible);}
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';

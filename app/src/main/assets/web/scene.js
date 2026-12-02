@@ -16,6 +16,7 @@ const RAIN_GESTURES={
  madi:{crown:[.03,-.56],width:.15,shake:.049,tap:.55,step:.72},
 };
 const rainGesture=p=>RAIN_GESTURES[p.species]??RAIN_GESTURES.ridley;
+const rainBankY=(foot,y,high)=>y+Math.max(-high*.54,Math.min(high*.54,foot-y));
 function rainStep(age,beats,strength){
  for(const [contact,side] of beats){
   const t=age-contact;
@@ -652,7 +653,7 @@ class ForestScene {
   if(footfall){
    const {side,lift,press}=footfall;
    const reach=footfall.reach ? .095 : .048;
-   c.translate(size*side*(press*reach-lift*.022),0);
+   c.translate(size*side*(press*reach-lift*.022),(footfall.depth??0)*press);
    c.rotate(side*(press*.072-lift*.045));
    c.scale(1+.044*press,1-.115*press);
   }
@@ -817,12 +818,16 @@ class ForestScene {
   const c=this.ctx,footX=pos.x*this.w,y=pos.y*this.h;
   const shape=pool&&ForestSurfaces.rainPoolSize(pool,this.w);
   const py=pool?pool.point.y*this.h:y,px=pool?pool.point.x*this.w:footX;
-  const contactY=shape&&!passing?py+shape.high*.10:y;
+  const contactY=shape&&!passing?bank?rainBankY(y,py,shape.high):py+shape.high*.10:y;
   const contactX=foot=>{
    const x=footX+foot*size*.14;
    if(passing)return footX;
    if(!shape)return x;
-   return bank?px+bank*shape.wide*.73:Math.max(px-shape.wide*.78,Math.min(px+shape.wide*.78,x));
+   if(bank){
+    const depth=(contactY-py)/shape.high;
+    return px+bank*shape.wide*Math.min(.73,Math.sqrt(.76**2-depth**2));
+   }
+   return Math.max(px-shape.wide*.78,Math.min(px+shape.wide*.78,x));
   };
   const clip=()=>{
    if(!shape)return;
@@ -1379,10 +1384,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    editing:!!(this.editing||this.shopPreview||this.restorePreview||this.facilityPreview||this.objectExpansionPreview)});
   drips?.stains(c,dripFrame.stains);
   const {patches,springs}=Forest.objectDrafts(s,this.preview);const type=p=>Forest.Objects.kindOf(p?.id);patches.sort((a,b)=>a.y-b.y).forEach(p=>this.terrain(p));this.drawFallen();this.drawSkillGround(c,w,h,phase);
-  const pass=globalThis.ForestAfterRain?.passRipple(s);
-  if(pass&&this.carry?.id!==pass.walker&&overlapsView(view,pass.point.x-.05,pass.point.y-.05,pass.point.x+.05,pass.point.y+.05)){
-   const age=s.worldTick-pass.tick+fraction-pass.fraction;
-   if(age>=0&&age<pass.seconds)this.rainSplash(pass.point,0,age,s.settings.reducedMotion,[[0,pass.side]],pass.pool,0,true);
+  const rain=globalThis.ForestAfterRain,pass=rain?.passRipple(s),steps=rain?.walkRipples(s)??[];
+  if(pass)steps.push(pass);
+  for(const step of steps){
+   if(this.carry?.id===step.walker||!overlapsView(view,step.point.x-.05,step.point.y-.05,step.point.x+.05,step.point.y+.05))continue;
+   const age=s.worldTick-step.tick+fraction-step.fraction;
+   if(age>=0&&age<step.seconds)this.rainSplash(step.point,0,age,s.settings.reducedMotion,[[0,step.side]],step.pool,0,true);
   }
   drips?.contacts(c,dripFrame.contacts);
   this.drawWarmStones(s,view,fraction);
@@ -1474,10 +1481,17 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const bank=reply?rainScene.replySide:lead?rainScene.leadBank:0;
     const gesture=rainGesture(p),beats=bank?[[gesture.tap,-bank]]:RAIN_STEPS;
     if(lead&&rainScene.bankedLead)beats.push([1.45,-bank]);
-    const tapping=splashAge!==null&&(lead&&!rainScene.paired||splashAge<1);
+    const singleTap=rainScene?.paired||rainScene?.local;
+    const tapping=splashAge!==null&&(lead&&!singleTap||splashAge<1);
     const footfall=tapping&&!s.settings.reducedMotion?rainStep(splashAge,beats,gesture.step):null;
-    if(footfall&&bank)footfall.reach=true;
-    const paintKind=tapping&&s.settings.reducedMotion||lead&&rainScene.paired&&!tapping?'idle':kind;
+    if(footfall&&bank){
+     footfall.reach=true;
+     if(singleTap&&rainScene.pool){
+      const {high}=ForestSurfaces.rainPoolSize(rainScene.pool,this.w),y=pos.y*this.h;
+      footfall.depth=rainBankY(y,rainScene.pool.point.y*this.h,high)-y;
+     }
+    }
+    const paintKind=tapping&&s.settings.reducedMotion||lead&&singleTap&&!tapping?'idle':kind;
     const shakeAt=!carry&&!s.settings.reducedMotion?globalThis.ForestAfterRain?.shake(s,p):null;
     const shakeAge=shakeAt!=null?s.worldTick-shakeAt+fraction:null;
     const look=!carry?globalThis.ForestAfterRain?.glance(s,p):null;
@@ -1492,8 +1506,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(!carry&&seated)this.ctx.restore();
    if(!carry){
     this.leafNeighbours(p,pos,phase);
-     this.interaction(p,pos,kind,phase,tapping||lead&&rainScene.paired);
-     if(splashAge!==null&&(!s.settings.reducedMotion||tapping&&(!rainScene.paired||splashAge>=.30)))this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion,beats,rainScene.pool,bank);
+     this.interaction(p,pos,kind,phase,tapping||lead&&singleTap);
+     if(splashAge!==null&&(!s.settings.reducedMotion||tapping&&(!singleTap||splashAge>=.30)))this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion,beats,rainScene.pool,bank);
      if(shakeAge!==null)this.shakeRain(pos,p,shakeAge);
     if(p.species==='madi'&&p.skill?.k==='climate'&&p.skill.phase==='do')this.madiHelp(p,pos,fraction);
     this.shelterFront(p,pos);
