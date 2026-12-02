@@ -1,0 +1,113 @@
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const web='../../app/src/main/assets/web';
+const F=require(web+'/engine'),AfterRain=require(web+'/after-rain'),Moments=require(web+'/moments'),Leaves=require(web+'/lake-leaves');
+
+function rainExit(offset=0){
+ const s=F.create(0,17),p=s.individuals[0];
+ s.worldTick=250+offset;s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ Object.assign(p,{x:.44,y:.52,B:52,energy:82,mood:82,nutrition:62});
+ Object.assign(s.weather,{kind:'rain',remaining:200,wind:12,intensity:60,transition:0,rainEpoch:1});
+ F.advance(s,120);
+ assert(F.Shelter.inside(s,p));
+ Object.assign(s.weather,{kind:'cloud',remaining:160,wind:8,intensity:0,transition:10,lastRainEnd:s.worldTick,lastRainEpoch:1});
+ Object.assign(s.environment,{precipFrom:{rain:.6},windFrom:12,windTarget:8});
+ return s;
+}
+function run(s,store,seconds){
+ for(let i=0;i<seconds;i++){
+  s=F.copyForTick(F.step(s));
+  const before=JSON.stringify(s);
+  store.sample(s);
+  assert.equal(JSON.stringify(s),before,'recording is read-only');
+ }
+ return s;
+}
+function localStore(){
+ const data=new Map();
+ return {getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
+}
+test('a real wet shelter exit and finished splash produce ordered, independently playable snapshots',()=>{
+ const s0=rainExit(),recorder=Moments.create();
+ const s=run(s0,recorder,35);
+ const [puddle,shake]=recorder.list(s);
+ assert.equal(puddle.kind,'puddle');
+ assert.equal(shake.kind,'shake');
+ assert.ok(s.events.some(e=>e.type==='after-rain'&&e.tick===puddle.tick));
+ assert.equal(shake.frames.length,2);
+ assert.ok(shake.frames.every(f=>f.people[0].motion.distance>0&&f.shake[f.people[0].id]>=0));
+ const snapshot=JSON.stringify(puddle),save=JSON.stringify(s),p=Moments.player(puddle,false);
+ assert.equal(p.momentFrame.rain.pet,p.state.individuals[0]);
+ for(let i=0;i<10;i++)p.update(.5);
+ assert.equal(p.finished,true);
+ p.restart();
+ assert.equal(p.finished,false);
+ assert.equal(p.fraction,0);
+ p.state.individuals[0].x=-100;
+ assert.equal(JSON.stringify(puddle),snapshot);
+ assert.equal(JSON.stringify(s),save);
+ const still=Moments.player(shake,true),tick=still.state.worldTick;
+ still.update(1);
+ assert.equal(still.state.worldTick,tick);
+ assert.equal(still.state.settings.reducedMotion,true);
+});
+test('latest three survive reload, exclude future moments after restoring earlier state, and stay with their forest',()=>{
+ const storage=localStore(),recorder=Moments.create(storage),before=rainExit(),first=run(before,recorder,35);
+ const later=rainExit(1200);
+ later.deviceId=first.deviceId;later.createdAt=first.createdAt;
+ const latest=run(later,recorder,35);
+ const clips=recorder.list(latest);
+ assert.deepEqual(clips.map(c=>c.kind),['puddle','shake','puddle']);
+ assert.deepEqual(Moments.create(storage).list(latest),clips);
+ assert.equal(Moments.create(storage).list({...latest,deviceId:'another-forest'}).length,0);
+ assert.deepEqual(Moments.create(storage).list(first).map(c=>c.id),[clips[2].id]);
+ assert.deepEqual(Moments.create(storage).list(latest).map(c=>c.id),[clips[2].id]);
+ assert.deepEqual(Moments.create({getItem:()=>'{broken'}).list(latest),[]);
+});
+test('an aborted puddle visit leaves no replay',()=>{
+ const recorder=Moments.create();
+ let s=rainExit();
+ for(let i=0;i<45&&!AfterRain.live(s);i++)s=run(s,recorder,1);
+ assert.ok(AfterRain.live(s));
+ AfterRain.cancel(s);
+ s=run(s,recorder,6);
+ assert.ok(!recorder.list(s).some(c=>c.kind==='puddle'));
+});
+test('ordinary close friends complete a dance and the highlight keeps their actual motion and pose',()=>{
+ const s=F.create(0,1);
+ s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ F.World.openLake(s);s.worldTick=7199;F.step(s);s.worldTick=7380;
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ s.climate.L=45;
+ const lead=s.individuals[0];
+ s.individuals=['ridley','bosong'].map((species,i)=>({...F.clone(lead),id:'pair-'+i,species,
+  x:1.10+i*.30,y:.86,xp:145,B:58,nutrition:65,energy:62,action:'wander',objectTask:null,target:null,
+  stroll:null,nextObjectChoice:s.worldTick+60,shelter:{phase:'outside',since:0}}));
+ const ids=s.individuals.map(p=>p.id);
+ s.objects.friendships={[JSON.stringify(ids)]:{ids,points:8,today:1,day:6,last:7200}};
+ const recorder=Moments.create(),after=run(s,recorder,30),[dance]=recorder.list(after);
+ assert.equal(dance.kind,'dance');
+ assert.equal(dance.frames.length,6);
+ assert.equal(after.events.find(e=>e.type==='friendship'&&e.activity==='dance').tick,dance.tick);
+ assert.ok(dance.frames.every(f=>f.people.every(p=>p.motion.path.length>1&&f.friendship[p.id].type==='dance')));
+});
+test('autumn lake leaves stay inside the real water, are always present, and allow a read-only glance',()=>{
+ const s=F.create(0,3);s.worldTick=7400;
+ assert.deepEqual(Leaves.points(s,0),[]);
+ F.World.openLake(s);
+ const before=JSON.stringify(s),first=Leaves.points(s,0);
+ assert.notDeepEqual(first,Leaves.points(s,1));
+ for(let t=0;t<360;t+=.5){
+  const points=Leaves.points(s,t);
+  assert.ok(points.filter(p=>p.alpha>.4).length>=2);
+  assert.ok(points.every(p=>F.World.inWater(s,p)&&/^(maple|ginkgo)-[12]$/.test(p.sprite)));
+ }
+ const west=first[0],walker={x:west.x-.12,y:west.y};
+ assert.deepEqual(Leaves.glance(first,{x:0,y:0},false),null);
+ assert.ok(Leaves.glance(first,walker,false).amount>.6);
+ assert.deepEqual(Leaves.glance(first,walker,true),{side:0,amount:0});
+ assert.equal(JSON.stringify(s),before);
+ s.settings.reducedMotion=true;
+ assert.deepEqual(Leaves.points(s,0),Leaves.points(s,21));
+ s.worldTick=11000;
+ assert.deepEqual(Leaves.points(s,0),[]);
+});
