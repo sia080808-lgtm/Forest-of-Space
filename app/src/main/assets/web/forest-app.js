@@ -313,6 +313,26 @@ $('select-card').addEventListener('pointerup',e=>{
 });
 $('cancel-carry').onclick=()=>carry.cancel();
 scene.onCarry=active=>{if(active){closeToday();closeCard();if(carry.held){audio.cancelShots(carry.held);audio.marker('pickup:'+performance.now(),'groom',carry.held);}}scene.cameraChanged();targets();};
+const shelterThanks=$('shelter-thanks');
+let thankedFriend=null;
+scene.onShelterHelp=id=>{
+ const friend=state.individuals.find(p=>p.id===id);
+ if(!friend||!F.Shelter.inside(state,friend))return;
+ thankedFriend={id,until:performance.now()+3400};
+ shelterThanks.textContent=friend.name+' · 데려다줘서 고마워!';
+};
+scene.onShelterThanksFrame=now=>{
+ if(!thankedFriend)return;
+ const friend=state.individuals.find(p=>p.id===thankedFriend.id);
+ if(now>=thankedFriend.until||!friend||!F.Shelter.inside(state,friend)){
+  thankedFriend=null;shelterThanks.hidden=true;return;
+ }
+ const point=scene.camera.screen(scene.display[friend.id]||friend);
+ shelterThanks.hidden=!!inspector||editor||!!carry.held||point.x<0||point.x>scene.vw||point.y<0||point.y>scene.vh;
+ if(shelterThanks.hidden)return;
+ shelterThanks.style.left=Math.min(scene.vw-114,Math.max(114,point.x))+'px';
+ shelterThanks.style.top=Math.max(43,point.y-scene.petSize(friend)*scene.camera.scale*.8-8)+'px';
+};
 scene.onMarker=(id,cue,emitter)=>{if(!inspector)audio.marker(id,cue,emitter);};
 const landed=scene.landed.bind(scene);scene.landed=id=>{landed(id);audio.marker('land:'+performance.now(),'putdown',id);};
 document.addEventListener('pointerdown',()=>audio.unlock(),{passive:true});
@@ -2066,7 +2086,14 @@ function tick(now){requestAnimationFrame(tick);if(inspector){const label=$(inspe
  // If a frame falls behind, spread the remaining simulation ticks across frames.
  const start=performance.now();let steps=0;while(acc>=1&&(!steps||performance.now()-start<8)){acc--;steps++;const next=copyForTick(state);if(adminOn&&adminLock){next.weather.remaining=Math.max(next.weather.remaining||0,30);next.weather.strongSeconds=0;}   /* 1.2.11: a locked strong wind keeps blowing (the natural 90 s fade to 45 is skipped) */
  const guest=F.Recruitment.visible(state),guestEngaged=tab==='visit'||!!guest&&tab==='world'&&selected===guest.id&&!$('select-card').hidden&&!editor;
- const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held,guestEngaged,puddleOnScreen});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;if(carry.held&&(next.weather.wind>=60||next.individuals.find(p=>p.id===carry.held)?.B<20)){carry.cancel();carry.suppressUntil=performance.now()+700;notice('안전을 위해 원래 자리에서 대피해요.');}lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=balanceChanged||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','first-day','visitor','visitor-activity','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;
+ const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held,shelterCarry:true,guestEngaged,puddleOnScreen});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
+ if(carry.held){
+  const friend=next.individuals.find(p=>p.id===carry.held);
+  if((next.weather.wind>=60||friend?.B<20)&&!F.Objects.shelterNeed(next,friend)){
+   carry.cancel();carry.suppressUntil=performance.now()+700;notice('안전을 위해 원래 자리에서 대피해요.');
+  }
+ }
+ lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=balanceChanged||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','first-day','visitor','visitor-activity','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;
  if(!storySession&&(!adminOn||adminSpeed===1)){
   if(moments.sample(state,carry.held)&&lastSave){
    lastSave=0;

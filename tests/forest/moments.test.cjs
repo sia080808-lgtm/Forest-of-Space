@@ -152,3 +152,22 @@ test('autumn lake leaves stay inside the real water, are always present, and all
  s.worldTick=11000;
  assert.deepEqual(Leaves.points(s,0),[]);
 });
+test('spring petals and summer leaves float in open water and use the same nearby glance',()=>{
+ const s=F.create(0,3);
+ assert.deepEqual(Leaves.points(s,0),[]);
+ F.World.openLake(s);
+ for(const [index,sprite] of [[0,/^cherry-[12]$/],[1,/^lake-green-leaf$/]]){
+  s.worldTick=index*F.Environment.SEASON_LEN+240;
+  const before=JSON.stringify(s),first=Leaves.points(s,0);
+  assert.ok(first.length>1&&first.every(q=>sprite.test(q.sprite)&&F.World.inWater(s,q)));
+  assert.notDeepEqual(first,Leaves.points(s,2));
+  const leaf=first[0];
+  assert.ok(Leaves.glance(first,{x:leaf.x-.12,y:leaf.y},false).amount>.6);
+  assert.equal(JSON.stringify(s),before);
+  s.settings.reducedMotion=true;
+  assert.deepEqual(Leaves.points(s,0),Leaves.points(s,2));
+  s.settings.reducedMotion=false;
+ }
+ s.worldTick=3*F.Environment.SEASON_LEN+240;
+ assert.deepEqual(Leaves.points(s,0),[]);
+});

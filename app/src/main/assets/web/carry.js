@@ -43,9 +43,9 @@ class ForestCarry {
   const c=this.candidate={id:pet.id,target:b};c.feedback=setTimeout(()=>b?.classList.add('pressing'),100);c.timer=setTimeout(()=>{if(this.candidate!==c||this.pointers.size!==1)return;this.clearCandidate();this.begin(c.id,'drag',e.pointerId);this.preview(e);this.suppressUntil=performance.now()+700;},350);
  }
  startPinch(){const pts=[...this.pointers.values()];if(pts.length!==2)return;this.scene.onManualCamera?.();const r=this.scene.canvas.getBoundingClientRect(),x=(pts[0].x+pts[1].x)/2-r.left,y=(pts[0].y+pts[1].y)/2-r.top;this.pinch={distance:Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),z:this.scene.camera.z,anchor:this.scene.camera.world(x,y)};this.start=null;}
- preview(e){if(!this.session)return;const point=this.scene.point(e),r=this.scene.canvas.getBoundingClientRect();this.session.result=Forest.Space.placement(this.getState(),this.session.id,point);this.session.pointerPoint=point;
+ preview(e){if(!this.session)return;const point=this.scene.point(e),r=this.scene.canvas.getBoundingClientRect();this.session.result=Forest.carryPlacement(this.getState(),this.session.id,point);this.session.pointerPoint=point;
   const p=this.getState().individuals.find(p=>p.id===this.session.id),height=this.scene.petSize(p)*this.scene.camera.scale,offset=Math.max(48,height/2+16),x=Math.max(height/2,Math.min(r.width-height/2,e.clientX-r.left)),y=Math.max(height,e.clientY-r.top-offset);
-  this.session.hover=this.scene.camera.world(x,y);const q=this.session.result;document.getElementById('carry-message').textContent=q.ok?(q.corrected?'가까운 빈자리로 내려놓아요.':'여기에 내려놓을 수 있어요.'):q.message;
+  this.session.hover=this.scene.camera.world(x,y);const q=this.session.result;document.getElementById('carry-message').textContent=q.ok?(q.assist?'쉼터 안의 빈자리에 내려놓아요.':q.corrected?'가까운 빈자리로 내려놓아요.':'여기에 내려놓을 수 있어요.'):q.message;
  }
  move(e){if(!this.pointers.has(e.pointerId))return;this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.blocked){this.consume(e);return;}
   if(this.held){if(e.pointerId===this.session.pointer)this.preview(e);this.consume(e);return;}
@@ -66,10 +66,13 @@ class ForestCarry {
   const q=session.result;
   if(!q?.ok){
    if(session.mode==='choose')return;
-   this.notice('내려놓을 수 없어 원래 자리를 유지해요.');this.cancel();return;
+   this.notice(q?.message||'내려놓을 수 없어 원래 자리를 유지해요.');this.cancel();return;
   }
-  const success=this.commit(s=>Forest.relocate(s,session.id,q));
-  if(success)this.scene.landed(session.id);
+  const success=this.commit(s=>Forest.relocate(s,session.id,q,{assist:!!q.assist}));
+  if(success){
+   this.scene.landed(session.id);
+   if(q.assist)this.scene.onShelterHelp?.(session.id);
+  }
   this.cancel();
  }
  abort(e){if(this.pointers.has(e.pointerId)){this.pointers.delete(e.pointerId);this.cancel(false);this.blocked=this.pointers.size>0;this.pinch=null;this.start=null;this.scene.drag=null;this.consume(e);}}

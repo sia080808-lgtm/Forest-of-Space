@@ -88,9 +88,10 @@ function take(p,amount){const a=Math.min(p.W,amount);p.W-=a;const b=Math.min(p.S
 function put(s,p,amount){const a=Math.min(amount,p.cap-p.S);p.S+=a;const b=Math.min(amount-a,p.pool-p.W);p.W+=b;s.ledger.outflow+=amount-a-b;}
 function approach(p,t,speed=.009){const d=dist(p,t);if(d<=speed){p.x=t.x;p.y=t.y;return true;}p.x+=(t.x-p.x)/d*speed;p.y+=(t.y-p.y)/d*speed;return false;}
 function rotate(items,tick){if(!items.length)return items;const n=tick%items.length;return items.slice(n).concat(items.slice(0,n));}
-function step(s,{visible=true,held=null,guestEngaged=false,puddleOnScreen}={}){
+function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
- s.worldTick++;Env.step(s,rng,event);const w=s.weather;if(held&&(w.wind>=60||s.individuals.find(p=>p.id===held)?.B<20))held=null;
+ s.worldTick++;Env.step(s,rng,event);const w=s.weather;
+ if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
  const recordMeeting=(activity,a,b,{x,y})=>event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
  Obj.resources(s);Creatures.step(s,event);
  // Conservative transfer: each patch debits one pool, and every external loss is ledgered.
@@ -473,8 +474,22 @@ function unstoreObject(s,id,point=restoreSpot(s,id)){
  event(s,'layout',p.name+' · 보관함에서 꺼냈어요.');
  return {x,y};
 }
-function relocate(s,id,point){
- const result=Space.placement(s,id,point,false);if(!result.ok)throw Error(result.message);
+function carryPlacement(s,id,point){
+ const p=s.individuals.find(q=>q.id===id),f=s.mode==='game'&&(Sh.cover(s,point)||Sh.underArt(s,point));
+ const reason=f&&Obj.shelterNeed(s,p);
+ if(reason){
+  const grown=Sh.desiredStage(p)!==Sh.stage(p),guest=grown?{...p,visualStage:Sh.desiredStage(p)}:p;
+  const world=grown?{...s,individuals:s.individuals.map(q=>q===p?guest:q)}:s;
+  const seat=Sh.seat(s,f,guest,q=>Sh.fits(f,guest,q)&&Space.placement(world,id,q,false).ok);
+  if(seat)return {ok:true,...seat,shelterId:f.id,assist:reason};
+  return {ok:false,message:Sh.room(s,f,guest)?'이 쉼터에 몸이 들어갈 빈자리가 없어요.':'쉼터가 가득 찼어요.'};
+ }
+ if(p?.active&&(s.weather.wind>=60||p.B<20))return {ok:false,message:'지금은 쉼터 안에만 내려놓을 수 있어요.'};
+ return Space.placement(s,id,point);
+}
+function relocate(s,id,point,{assist=false}={}){
+ const result=assist?carryPlacement(s,id,point):Space.placement(s,id,point,false);
+ if(!result.ok||assist&&!result.assist)throw Error(result.message||'지금은 쉼터에 도와줄 수 없어요.');
  const p=s.individuals.find(x=>x.id===id);
  Social.cancel(s,id);Boat.leaveForMove(s,p);Swim.cancel(s,id);AfterRain.cancel(s,id);
  for(const helper of s.individuals){
@@ -488,8 +503,11 @@ function relocate(s,id,point){
  for(const key of ['stroll','walkPlan','guideTo','skillHold','sleepHere','braceHere','restSelf','shelterRequest'])delete p[key];
  if(s.shelters.nextGuest===id)delete s.shelters.nextGuest;
  p.x=result.x;p.y=result.y;
- const f=Sh.cover(s,p);
- if(f)p.shelter={phase:'entering',facilityId:f.id,x:p.x,y:p.y,units:Sh.units(p),since:s.worldTick,expires:s.worldTick+10,revision:f.revision,stalled:0};
+ const f=result.assist?Sh.facility(s,result.shelterId):Sh.cover(s,p);
+ if(result.assist){
+  p.shelter={phase:'restingInside',facilityId:f.id,x:p.x,y:p.y,units:Sh.units(p),since:s.worldTick,entered:s.worldTick,revision:f.revision};
+  Obj.shelterRest(s,p,result.assist);
+ }else if(f)p.shelter={phase:'entering',facilityId:f.id,x:p.x,y:p.y,units:Sh.units(p),since:s.worldTick,expires:s.worldTick+10,revision:f.revision,stalled:0};
  p.settleUntil=s.worldTick+1;
  p.motion={kind:'land',path:[{x:p.x,y:p.y}],distance:0,water:0,tick:s.worldTick};
  event(s,'move',p.name+' · 새로운 자리를 살펴봐요.',{individual:id});return s;
@@ -552,5 +570,5 @@ function welcomeNeolbi(s){
 
 function copyForTick(s){return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,clone(s))));}
 function transaction(s,change,write){const next=copyForTick(s);change(next);valid(next);if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');return next;}
-return {Sunlight,FirstLife,Hangouts,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,settleVisit,step,advance,pause,resume,offlineStep,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
+return {Sunlight,FirstLife,Hangouts,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,settleVisit,step,advance,pause,resume,offlineStep,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });
