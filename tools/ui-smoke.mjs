@@ -427,6 +427,27 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  scene.inspector.update(8);
  assert.match(scene.inspector.status(),/친구 온도 65/);
  click('[data-action="admin-motion-close"]');
+ const rain=win.ForestAfterRain;
+ for(const [id,label] of Object.entries(win.ForestAdmin.RAIN_MOTIONS)){
+  click('[data-action="admin-motion-play"][data-id="'+id+'"]');
+  const demo=scene.inspector,s=demo.state,[actor,friend]=s.individuals;
+  assert.ok(panel.textContent.includes(label));
+  assert.equal(actor.species,'madi');
+  const probe=()=>id==='rainLook'?rain.glance(s,actor)!=null:id==='rainShake'?rain.shake(s,actor)!=null:
+   !!rain.live(s)&&(id==='rainSolo'||rain.live(s).replyAt!=null);
+  for(let i=0;i<10&&!probe();i++)demo.update(1);
+  assert.ok(probe(),id);
+  if(id==='rainPair'){
+   demo.update(4);
+   assert.equal(F.Objects.affinity(s,actor,friend),1);
+   assert.match(demo.status(),/친밀도 \+1/);
+   click('[data-action="admin-motion-replay"]');
+   const replay=scene.inspector;
+   assert.notEqual(replay.state,s);
+   assert.equal(F.Objects.affinity(replay.state,...replay.state.individuals),0);
+  }
+  click('[data-action="admin-motion-close"]');
+ }
  assert.equal(JSON.stringify(getState()),before);
  assert.equal(JSON.stringify(saved),stored);
  const roster=getState().individuals;
@@ -440,7 +461,7 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  assert.equal(JSON.stringify(getState()),before);
  assert.equal(JSON.stringify(saved),stored);
  click('[data-action="admin-close"]');
- console.log('PASS: motion preview shows Maria swimming, Madi rear-seat and cooling, spores and the second generation with no save writes');
+ console.log('PASS: motion previews show swimming, weather care, post-rain reactions and the second generation with no save writes');
 }
 {
  adminPanel('story');

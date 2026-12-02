@@ -2,6 +2,45 @@ const {test}=require('node:test'),a=require('node:assert/strict'),F=require('../
 // 1.2.0 관리자 모드 패널: the new admin actions change the real save through a transaction and keep it valid
 const world=()=>{let s=F.create(5,3);s.started=true;for(let i=0;i<300;i++)F.step(s);return s;};
 const run=(s,...args)=>{let msg;const next=F.transaction(s,x=>{msg=A.run(F,x,...args);},()=>true);return [next,msg];};
+test('after-rain previews run real glances, shelter exits, taps and affinity for every selectable friend',()=>{
+ const rain=require('../../app/src/main/assets/web/after-rain');
+ for(const [species] of F.SPECIES){
+  if(F.Recruitment.retired.includes(species))continue;
+  for(const kind of Object.keys(A.RAIN_MOTIONS)){
+   const v=A.motionPreview(F,kind,species,true),s=v.state,[lead,friend]=s.individuals;
+   a.equal(lead.species,species);
+   a.equal(s.settings.reducedMotion,true);
+   F.valid(s);
+   let glanced=false,shook=false,taps=0,replies=0;
+   for(let i=0;i<12;i++){
+    v.update(1);
+    glanced||=rain.glance(s,lead)!=null;
+    if(rain.shake(s,lead)===s.worldTick){
+     shook=true;
+     a.equal(lead.shelter.phase,'outside');
+     a.ok(lead.motion.distance>0);
+    }
+    if(lead.motion.kind==='splash')taps++;
+    if(rain.live(s)?.replyAt===s.worldTick)replies++;
+   }
+   const events=s.events.filter(e=>e.type==='after-rain');
+   const plays=kind==='rainSolo'||kind==='rainPair';
+   a.equal(events.length,plays?1:0,species+' '+kind);
+   a.equal(taps,plays?4:0);
+   a.equal(replies,kind==='rainPair'?1:0);
+   if(kind==='rainPair'){
+    a.equal(events[0].companion,friend.id);
+    a.equal(F.Objects.affinity(s,lead,friend),1);
+    a.match(v.status(),/친밀도 \+1/);
+   }
+   if(kind==='rainLook')a.ok(glanced);
+   if(kind==='rainShake')a.ok(shook);
+   const tick=s.worldTick;v.update(30);
+   a.equal(s.worldTick,tick,'the demo stops advancing when its scene ends');
+   F.valid(s);
+  }
+ }
+});
 test('ADM-01 sliders set water (booked in the ledger), nutrition, energy and level for one friend',()=>{let s=world();const id=s.individuals[0].id,w0=F.totalWater?F.totalWater(s):null;
  [s]=run(s,'set',id,'B',80);[s]=run(s,'set',id,'nutrition',20);[s]=run(s,'set',id,'energy',30);[s]=run(s,'set',id,'level',5);const p=s.individuals.find(q=>q.id===id);
  a.equal(p.B,80);a.equal(p.nutrition,20);a.equal(p.energy,30);a.equal(F.level(p),5);a.throws(()=>run(s,'set',id,'xp',3));a.throws(()=>run(s,'set',id,'level',99));
