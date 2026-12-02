@@ -624,7 +624,7 @@ function welcomeShadeOption(s,p,n){
  const q=option(s,p,id,'rest','welcomeShade',true,true);
  return q.fail?null:q;
 }
-function choose(s,p,rng,offerHangout){
+function choose(s,p,rng,offerHangout,offerRainPlay){
  if(!p.active||p.mounted)return;
  if(p.warmVisit){if(Warm.keep(s,p))return;Warm.leave(s,p);}
  const W=dep('weather-care'),Sh=dep('shelter'),V=dep('vitals'),n=needs(p);p.objectNeeds=n;
@@ -761,6 +761,7 @@ function choose(s,p,rng,offerHangout){
     }
    }
    if(!current&&offerHangout?.(s,p))return;
+   if(!current&&offerRainPlay?.(s,p))return;
    const play=clean(litterSpots(s,'O',p))[0],free=[['moss','moss'],...(play?[[play,'litterPlay']]:[]),['spring','splash'],['shade','rest'],['rock','rest'],['crevice','rest'],...(Math.floor(roll*1000)%2?[]:[['shelter','rest']])];if(P.mite){free.unshift(['shade','rest'],['spring','splash']);}const first=P.mite?0:Math.floor(roll*free.length)%free.length;
    for(let j=0;j<free.length;j++){const [id,k]=free[(j+first)%free.length];add(id,k,'free',true);}
   }
@@ -786,12 +787,12 @@ function choose(s,p,rng,offerHangout){
 
  }
 }
-function prepare(s,held,rng,offerHangout){
+function prepare(s,held,rng,offerHangout,offerRainPlay){
  for(const p of [...s.individuals].sort((a,b)=>urgency(s,a)-urgency(s,b)||(a.objectWait?.since??s.worldTick)-(b.objectWait?.since??s.worldTick)||a.id.localeCompare(b.id))){
   if(!p.active||p.mounted||held===p.id){delete p.heatSince;release(s,p,'interrupt');continue;}
   trackHeat(s,p);
   if(dep('friendship').busy(s,p.id)||s.world?.lake?.swim?.ids.includes(p.id)||p.id===s.world?.lake?.boat?.rider||s.social.sessions.some(a=>a.ids.includes(p.id)))continue;
-  choose(s,p,rng,offerHangout);
+  choose(s,p,rng,offerHangout,offerRainPlay);
  }
  trackShelfMeeting(s);
 }

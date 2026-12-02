@@ -133,6 +133,140 @@ test('an active stroll keeps going, and a held responder falls back to solo with
  }
 });
 
+function openGroundWalk(offset,start=-.03){
+ const s=F.create(0,1),lead=s.individuals[0];
+ F.World.openLake(s);
+ s.worldTick=7200;
+ assert.ok(F.Shelter.discoverSouth(s));
+ s.worldTick=7210;s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ Object.assign(s.weather,{kind:'cloud',remaining:120,wind:8,intensity:0,transition:0,rainEpoch:1,lastRainEnd:7195,lastRainEpoch:1});
+ s.world.groundPuddles={'south-west':{rainPocket:.88,rainEpoch:1}};
+ const {point}=AfterRain.groundPools(s)[0];
+ Object.assign(lead,{x:point.x-.049,y:point.y,B:52,energy:82,mood:82,nutrition:62});
+ F.advance(s,2);
+ assert.ok(AfterRain.live(s));
+ assert.ok(lead.x<point.x-.035,'the lead splashes from the near bank');
+ const friend=nearbyFriend(s);
+ const x=point.x+offset;
+ Object.assign(friend,{x,y:point.y+start,stroll:{x,y:point.y+.12,since:s.worldTick,deadline:s.worldTick+12,linger:10}});
+ return {s,lead,friend,point};
+}
+
+test('crossing an open puddle in a normal stride keeps the exact same walk and earns one reply',()=>{
+ const {s,lead,friend,point}=openGroundWalk(.030),control=F.copyForTick(s);
+ const motionFields=p=>[p.x,p.y,p.action,p.actionSeconds,p.stroll,p.walkPlan,p.motion,p.nextObjectChoice,p.energy];
+ const started=s.worldTick;
+ const observe=AfterRain.observePassers;
+ for(let age=1;age<=4;age++){
+  F.step(s);
+  try{
+   AfterRain.observePassers=()=>{};
+   F.step(control);
+  }finally{AfterRain.observePassers=observe;}
+  assert.deepEqual(motionFields(friend),motionFields(control.individuals[1]));
+  if(age===1){
+   const pass=AfterRain.passRipple(s),scene=AfterRain.live(s);
+   assert.ok(AfterRain.glance(s,friend));
+   assert.ok(pass&&scene.passing&&scene.companion===friend);
+   assert.match(Today.collect(s).now.text,/물웅덩이에서 물장구/);
+   const [from,to]=friend.motion.path,{distance,duration}=friend.motion;
+   assert.ok(from.y<point.y-.02&&to.y>point.y+.01,'both step endpoints are outside the puddle');
+   assert.ok(pass.fraction>0&&pass.fraction<1);
+   assert.ok(Math.abs(F.Space.distance(from,pass.point)/distance*(duration||1)-pass.fraction)<1e-9);
+   assert.equal(pass.point.x,friend.x);
+   assert.equal(F.Objects.affinity(s,lead,friend),0);
+  }else assert.equal(AfterRain.glance(s,friend),null);
+  if(age===2)assert.match(Today.collect(s).now.text,/지나가며 물웅덩이에 작은 물결/);
+ }
+ assert.equal(AfterRain.live(s),null);
+ assert.equal(F.Objects.affinity(s,lead,friend),1);
+ assert.equal(F.Objects.affinity(control,control.individuals[0],control.individuals[1]),0);
+ const entries=s.events.filter(e=>e.type==='after-rain');
+ assert.equal(entries.length,1);
+ assert.equal(entries[0].tick,started+4);
+ assert.equal(entries[0].companion,friend.id);
+ assert.match(entries[0].text,/지나가며 작은 물결/);
+ F.valid(s);
+});
+
+test('a near miss only glances, and picking up a passer on the contact tick cancels the reply',()=>{
+ for(const scenario of ['near-miss','picked-up']){
+  const {s,lead,friend}=openGroundWalk(scenario==='near-miss'?.052:.030);
+  F.step(s);
+  assert.ok(AfterRain.glance(s,friend));
+  if(scenario==='picked-up'){
+   assert.ok(AfterRain.passRipple(s));
+   AfterRain.cancel(s,friend.id);
+   assert.equal(AfterRain.glance(s,friend),null);
+  }
+  assert.equal(AfterRain.passRipple(s),null);
+  assert.equal(AfterRain.live(s).companion,null);
+  F.advance(s,3);
+  assert.equal(F.Objects.affinity(s,lead,friend),0);
+  assert.equal(s.events.filter(e=>e.type==='after-rain'&&!e.companion).length,1);
+ }
+});
+
+test('the last active tick may produce a ripple that finishes after the four-second event',()=>{
+ const {s,lead,friend}=openGroundWalk(.030,-.13);
+ F.advance(s,2);
+ assert.equal(AfterRain.passRipple(s),null);
+ F.step(s);
+ const pass=AfterRain.passRipple(s);
+ assert.ok(pass&&pass.fraction>0);
+ F.step(s);
+ assert.equal(AfterRain.live(s),null);
+ assert.equal(AfterRain.passRipple(s)?.tick,pass.tick);
+ assert.equal(F.Objects.affinity(s,lead,friend),1);
+ F.step(s);
+ assert.equal(AfterRain.passRipple(s),null);
+});
+
+test('a small visible pool can host an outing for an already-outside friend choosing free time',()=>{
+ const s=F.create(0,1),p=s.individuals[0],soil=s.patches.find(z=>z.id==='crevice');
+ s.started=true;s.worldTick=410;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ Object.assign(s.weather,{kind:'cloud',remaining:120,wind:30,intensity:0,transition:0,rainEpoch:1,lastRainEnd:396,lastRainEpoch:1});
+ Object.assign(p,{x:.50,y:.535,B:53,energy:82,mood:86,nutrition:65});
+ Object.assign(soil,{rainPocket:.42,rainEpoch:1});
+ assert.ok(!p.shelter.facilityId&&soil.rainPocket<.6);
+ const water=F.totalWater(s);
+ let walking=0,tapping=0;
+ for(let i=0;i<8;i++){
+  F.step(s);
+  const play=AfterRain.outing(s);
+  if(play?.started===null&&p.motion.distance>0)walking++;
+  if(play?.started!=null&&p.motion.kind==='splash')tapping++;
+ }
+ assert.equal(walking,2);
+ assert.equal(tapping,4);
+ assert.equal(s.events.filter(e=>e.type==='after-rain').length,1);
+ const l=s.ledger;
+ assert.ok(Math.abs(F.totalWater(s)-(water+l.rain+l.snow+l.condensation+l.spring-l.evaporation-l.outflow-l.physiology))<1e-6);
+ F.valid(s);
+});
+
+test('a newly available companion can reply without restarting or extending the lead splash',()=>{
+ for(const alreadyAtBank of [false,true]){
+  const s=waitForSplash(clearingRain()),lead=s.individuals[0],first=AfterRain.live(s).started;
+  const companion=nearbyFriend(s);
+  if(alreadyAtBank)Object.assign(companion,{x:.4745,y:.514});
+  F.step(s);
+  assert.equal(AfterRain.live(s).leadBank,0);
+  F.step(s);
+  assert.equal(AfterRain.live(s).replyMoving,!alreadyAtBank);
+  assert.equal(AfterRain.live(s).replyAt,null,'the lead finishes its already playing tap first');
+  F.step(s);
+  const play=AfterRain.live(s);
+  assert.equal(play.replyAt,s.worldTick);
+  assert.equal(play.started,first);
+  assert.equal(play.companion,companion);
+  F.step(s);
+  assert.equal(AfterRain.live(s),null);
+  assert.equal(F.Objects.affinity(s,lead,companion),1);
+  assert.equal(s.events.find(e=>e.type==='after-rain').tick-first,4);
+ }
+});
+
 test('no event is scheduled without standing water; renewed rain, picking up and needs stop play',()=>{
  const dry=clearingRain();
  for(const z of dry.patches){z.W=0;delete z.rainPocket;}
@@ -210,6 +344,16 @@ test('only open regions collect rainwater, with four forest, two shore and three
  F.advance(s,30);
  assert.ok(AfterRain.groundPools(s).length<5,'shallow catchments disappear before the deepest');
  assert.ok(AfterRain.groundPools(s).some(p=>p.id==='south-west'));
+});
+
+test('small south pools are still visible and playable during a typical clear-weather outing',()=>{
+ const s=settledRain(60,2);
+ F.advance(s,30);
+ const pool=AfterRain.groundPools(s,.25).find(p=>p.id==='south-middle');
+ assert.ok(pool&&pool.amount>=.25&&pool.amount<.6);
+ F.advance(s,32);
+ assert.ok(!AfterRain.groundPools(s,.25).some(p=>p.id==='south-middle'));
+ F.valid(s);
 });
 
 test('a friend can drink from off-garden rain, and covering a basin drains its water with a balanced ledger',()=>{
