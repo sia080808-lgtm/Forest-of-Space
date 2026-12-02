@@ -734,7 +734,13 @@ function choose(s,p,rng,offerHangout,offerRainPlay){
  else if(!current&&p.action==='rest'&&p.target==='shelter'){add('shelter','rest','free',true);}
  else {
   // Free visits preserve species expression without competing with actual needs.
-  if(p.stroll&&!current){p.nextObjectChoice=s.worldTick+5;return;}
+  if(p.stroll&&!current){
+   const walk=p.stroll;
+   const finished=walk.arrivedAt!=null&&s.worldTick-walk.arrivedAt>=walk.linger&&
+    !walk.heat&&!walk.lake&&!walk.puddle&&!walk.perch&&!walk.shelf&&!walk.ice&&!walk.board;
+   if(finished&&offerRainPlay?.(s,p,walk))return;
+   p.nextObjectChoice=s.worldTick+5;return;
+  }
   const welcomeChoice=!valid&&!p.stroll&&welcomeShadeOption(s,p,n);
   if(welcomeChoice)options.push(welcomeChoice);
   else {
@@ -745,8 +751,10 @@ function choose(s,p,rng,offerHangout,offerRainPlay){
     p.stroll={...seat,since:s.worldTick,deadline:s.worldTick+150,linger:32};
     p.perchAfter=s.worldTick+dep('trees').PERCH_RETURN;p.nextObjectChoice=s.worldTick+5;return;
    }
+   const finishedVisit=current?.free&&current.reason==='free'&&current.arrived&&
+    current.object!=='shelter'&&goalsDone(s,p,current);
    const roll=rng(s,'behavior'),groomUp=P.leaf?.55:.25;const doneFree=!current||current.free&&!valid;if(roll<groomUp&&doneFree){if(current)release(s,p,'complete');startGroom(s,p);return;}
-   if(!current&&offerRainPlay?.(s,p))return;
+   if((!current||finishedVisit)&&offerRainPlay?.(s,p,finishedVisit?current:null))return;
    const winterOuting=s.weather.kind==='sun'&&iceWeather(s);
    const walkChance=winterOuting ? .65 : STROLL.chance;
    if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
