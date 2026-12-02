@@ -8,8 +8,8 @@
 })(globalThis,function(dep){
 'use strict';
 const PLAY_SECONDS=4,WINDOW=60,FADE=10,EXIT_WINDOW=18,REACH=.30,APPROACH=8;
-const NEARBY_STEPS=2,NEARBY_REACH=.12,REPLY_STEPS=2,REPLY_REACH=.18,SHAKE_WET=.06;
-const GLANCE_REACH=.24,GLANCE_SECONDS=.78,PASS_RIPPLE_SECONDS=1.1;
+const NEARBY_STEPS=3,NEARBY_REACH=.17,REPLY_STEPS=2,REPLY_REACH=.18,SHAKE_WET=.06;
+const NOTICE_WINDOW=150,GLANCE_REACH=.24,GLANCE_SECONDS=1.24,PASS_RIPPLE_SECONDS=1.1;
 const MIN_WATER=.25,MIN_FINISH_WATER=.18,MIN_SKILL_WATER=.6,MAX_PLAY_WIND=30,DRY_RATE=.70;
 const BASINS={
  crevice:{cap:1.6,share:.34,min:0,dry:.48,x:.0325,y:.028,radius:.0375},
@@ -26,14 +26,16 @@ const GROUND_SITES={
  'south-east':{region:'south',point:{x:2.68,y:1.69},cap:.65,min:.74,radius:.028,dry:.78}
 };
 const VISIBLE_WATER=.16;
+const NOTICE_MOTIONS=['idle','walk','slow','rest','moss'];
 const SIP={reach:.11,amount:.5,seconds:2,cooldown:45};
 const scenes=new WeakMap(),basinLayouts=new WeakMap(),sips=new WeakMap();
 const lastRain=s=>s.weather.lastRainEnd;
-function readyWeather(s){
+function clearedWeather(s,window){
  const E=dep('environment'),age=s.worldTick-lastRain(s);
- return lastRain(s)>=0&&age>=FADE&&age<=FADE+WINDOW&&s.weather.kind!=='rain'&&s.weather.kind!=='snow'&&
+ return lastRain(s)>=0&&age>=FADE&&age<=window&&s.weather.kind!=='rain'&&s.weather.kind!=='snow'&&
   !s.environment.storm&&s.weather.wind<=MAX_PLAY_WIND&&E.precipitation(s,'rain')===0&&E.precipitation(s,'snow')===0&&dep('vitals').isDay(s);
 }
+const readyWeather=s=>clearedWeather(s,FADE+WINDOW);
 function readyFriend(s,p,leaving=false){
  const V=dep('vitals'),band=V.band(p),task=p.objectTask;
  const freeVisit=leaving&&task?.free&&!task.arrived&&task.object!=='shelter';
@@ -212,10 +214,10 @@ function prepare(s,held,busy){
  if(drinks)for(const [id,sip] of drinks)if(id===held||busy.has(id)||sip.last!==s.worldTick-1)drinks.delete(id);
  const scene=scenes.get(s);
  if(!scene)return;
- if(scene.rain!==lastRain(s)||s.worldTick>scene.rain+FADE+WINDOW){scenes.delete(s);return;}
+ if(scene.rain!==lastRain(s)||s.worldTick>scene.rain+NOTICE_WINDOW){scenes.delete(s);return;}
  const play=scene.play;
  if(play&&(play.last!==s.worldTick-1||blocked(s,play.actor,held,busy)||!available(s,play))){
-  scene.play=null;scene.glances.clear();scene.pass=null;
+  scene.play=null;scene.pass=null;
  }
  else if(play?.reply&&play.reply.tapped===null&&blocked(s,play.reply.id,held,busy))play.reply=null;
 }
@@ -301,7 +303,7 @@ function move(s,p,event){
   play=reserve(s,scene,p,spot,false);
  }
  if(play.actor!==p.id)return null;
- if(!readyFriend(s,p)||!available(s,play)){scene.play=null;scene.glances.clear();scene.pass=null;return null;}
+ if(!readyFriend(s,p)||!available(s,play)){scene.play=null;scene.pass=null;return null;}
  if(play.started===null){
   const S=dep('spatial');
   if(S.distance(p,play.to)>=.001){
@@ -366,7 +368,42 @@ function passContact(motion,pool){
  }
  return null;
 }
-function observePassers(s,walkers,held,busy){
+function notice(s,scene,p,point,from){
+ if(!scene.glances.has(p.id))scene.glances.set(p.id,{
+  tick:s.worldTick,side:Math.sign(point.x-from.x)||1,layout:s.layoutRevision
+ });
+}
+function curiousFriend(s,p){
+ return p.active&&!p.mounted&&p.shelter?.phase==='outside'&&!p.shelterRequest&&!(p.settleUntil>=s.worldTick)&&
+  p.firstLife?.phase!=='pending'&&!p.skill&&!p.skillHold&&!p.hangout?.visit&&!p.warmVisit&&!p.guideTo&&!p.wetRecovery&&!p.leafRecovery&&
+  !p.protectedBy&&!p.canopyProgress&&p.damage<10&&p.burden<40&&
+  !p.objectNeeds?.water&&!p.objectNeeds?.nutrition&&!p.objectNeeds?.energy&&
+  !dep('world').inWater(s,p)&&!dep('world').onIce(s,p);
+}
+function observePuddles(s,walkers,watchers,held,busy){
+ if(!walkers.length&&!watchers.length||!clearedWeather(s,NOTICE_WINDOW))return;
+ const scene=scenes.get(s),S=dep('spatial'),epoch=s.weather.lastRainEpoch;
+ const guests=[...walkers,...watchers].filter(p=>!scene?.glances.has(p.id)&&!blocked(s,p.id,held,busy)&&
+  scene?.play?.reply?.id!==p.id&&NOTICE_MOTIONS.includes(p.motion.kind)&&curiousFriend(s,p));
+ if(!guests.length)return;
+ const pools=groundPools(s).filter(pool=>pool.rainEpoch===epoch);
+ for(const patch of s.patches){
+  if(patch.rainEpoch!==epoch)continue;
+  const pool=rainPool(s,patch);
+  if(pool)pools.push(pool);
+ }
+ if(!pools.length)return;
+ for(const p of guests){
+  const from=p.motion.path?.[0]??p;
+  let nearest=null,reach=GLANCE_REACH;
+  for(const pool of pools){
+   const distance=Math.min(S.distance(from,pool.point),S.distance(p,pool.point));
+   if(distance<reach){nearest=pool.point;reach=distance;}
+  }
+  if(nearest)notice(s,forRain(s,lastRain(s)),p,nearest,from);
+ }
+}
+function observePassers(s,walkers,held,busy,visible=true){
  const scene=scenes.get(s),play=scene?.play;
  if(!walkers.length||play?.started==null||play.started===s.worldTick||play.last!==s.worldTick)return;
  const S=dep('spatial'),pool=play.kind==='rain'?playPool(s,play):null;
@@ -377,9 +414,7 @@ function observePassers(s,walkers,held,busy){
   const m=p.motion,from=m.path?.[0];
   if(!from||m.tick!==s.worldTick||m.kind!=='walk'&&m.kind!=='slow'||blocked(s,p.id,held,busy)||
     Math.min(S.distance(p,play.point),S.distance(from,play.point))>GLANCE_REACH)continue;
-  if(!scene.glances.has(p.id))scene.glances.set(p.id,{
-   tick:s.worldTick,side:Math.sign(play.point.x-from.x)||1,layout:play.layout
-  });
+  if(visible&&curiousFriend(s,p))notice(s,scene,p,play.point,from);
   if(!canReply)continue;
   const contact=passContact(m,pool);
   if(contact&&(!first||contact.fraction<first.fraction||contact.fraction===first.fraction&&p.id<first.walker))
@@ -388,8 +423,10 @@ function observePassers(s,walkers,held,busy){
  if(first)scene.pass=first;
 }
 function glance(s,p){
- const stamp=scenes.get(s)?.glances.get(p.id);
- return stamp?.layout===s.layoutRevision&&s.worldTick===stamp.tick?{...stamp,seconds:GLANCE_SECONDS}:null;
+ const scene=scenes.get(s),stamp=scene?.glances.get(p.id);
+ return scene?.rain===lastRain(s)&&stamp?.layout===s.layoutRevision&&s.worldTick-stamp.tick<GLANCE_SECONDS&&
+  NOTICE_MOTIONS.includes(p.motion?.kind)&&
+  curiousFriend(s,p)&&clearedWeather(s,NOTICE_WINDOW)?{...stamp,seconds:GLANCE_SECONDS}:null;
 }
 function passRipple(s){
  const scene=scenes.get(s),pass=scene?.pass;
@@ -464,8 +501,8 @@ function cancel(s,id){
  if(!id){scenes.delete(s);return;}
  scene.exits.delete(id);
  scene.shakes.delete(id);
- scene.glances.delete(id);
- if(scene.play?.actor===id){scene.play=null;scene.glances.clear();scene.pass=null;}
+ if(scene.glances.has(id))scene.glances.set(id,null);
+ if(scene.play?.actor===id){scene.play=null;scene.pass=null;}
  else if(scene.play?.reply?.id===id&&(scene.play.reply.tapped===null||scene.play.reply.tapped===s.worldTick))scene.play.reply=null;
  if(scene.pass?.walker===id&&scene.pass.tick===s.worldTick)scene.pass=null;
 }
@@ -477,5 +514,5 @@ function copyForTick(from,to){
  const drinks=sips.get(from);if(drinks?.size)sips.set(to,new Map([...drinks].map(([id,sip])=>[id,{...sip}])));
  return to;
 }
-return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shake,prepare,sip,offer,move,observePassers,glance,passRipple,invite,reply,outing,live,cancel,copyForTick};
+return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shake,prepare,sip,offer,move,observePuddles,observePassers,glance,passRipple,invite,reply,outing,live,cancel,copyForTick};
 });

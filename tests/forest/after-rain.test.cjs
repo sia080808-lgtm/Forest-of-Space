@@ -175,7 +175,8 @@ test('crossing an open puddle in a normal stride keeps the exact same walk and e
    assert.ok(Math.abs(F.Space.distance(from,pass.point)/distance*(duration||1)-pass.fraction)<1e-9);
    assert.equal(pass.point.x,friend.x);
    assert.equal(F.Objects.affinity(s,lead,friend),0);
-  }else assert.equal(AfterRain.glance(s,friend),null);
+  }else if(age===2)assert.equal(AfterRain.glance(s,friend)?.tick,started+1);
+  else assert.equal(AfterRain.glance(s,friend),null);
   if(age===2)assert.match(Today.collect(s).now.text,/지나가며 물웅덩이에 작은 물결/);
  }
  assert.equal(AfterRain.live(s),null);
@@ -220,6 +221,83 @@ test('the last active tick may produce a ripple that finishes after the four-sec
  assert.equal(F.Objects.affinity(s,lead,friend),1);
  F.step(s);
  assert.equal(AfterRain.passRipple(s),null);
+});
+
+function puddleCuriosity(){
+ const s=F.create(0,1),friend=s.individuals[0],soil=s.patches.find(p=>p.id==='crevice');
+ s.started=true;s.worldTick=410;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ Object.assign(s.weather,{kind:'cloud',remaining:160,wind:10,intensity:0,transition:0,rainEpoch:1,lastRainEnd:330,lastRainEpoch:1});
+ Object.assign(soil,{rainPocket:.43,rainEpoch:1});
+ const pool=AfterRain.rainPool(s,soil),x=pool.point.x+.19,y=pool.point.y+.03;
+ Object.assign(friend,{x,y,B:54,nutrition:65,energy:82,mood:84,nextObjectChoice:560});
+ return {s,friend,soil,pool};
+}
+
+test('an idle friend notices visible water after the splash window without moving or gaining a reward',()=>{
+ const {s,friend}=puddleCuriosity(),control=F.copyForTick(s);
+ for(let i=0;i<9;i++){
+  F.step(s);
+  F.step(control,{visible:false});
+  assert.deepEqual(s,control);
+  const look=AfterRain.glance(s,friend);
+  if(i<2){
+   assert.equal(look?.side,-1);
+   assert.equal(look?.tick,411);
+   assert.equal(friend.motion.kind,'idle');
+   assert.equal(friend.motion.distance,0);
+  }else assert.equal(look,null);
+ }
+ assert.equal(AfterRain.live(s),null);
+ assert.ok(!s.events.some(e=>e.type==='after-rain'));
+});
+
+test('a friend on an ordinary route notices water without changing a step and reacts once per rain',()=>{
+ const {s,friend,pool}=puddleCuriosity();
+ friend.stroll={x:friend.x+.24,y:friend.y,since:s.worldTick,deadline:s.worldTick+18,linger:10};
+ const control=F.copyForTick(s);
+ F.step(s);F.step(control,{visible:false});
+ assert.deepEqual(s,control);
+ assert.equal(AfterRain.glance(s,friend)?.tick,411);
+ assert.equal(friend.motion.kind,'walk');
+ assert.ok(friend.motion.distance>0);
+ F.advance(s,3);
+ assert.equal(AfterRain.glance(s,friend),null);
+ Object.assign(friend,{x:pool.point.x+.19,y:pool.point.y+.03,stroll:null});
+ F.step(s);
+ assert.equal(AfterRain.glance(s,friend),null);
+});
+
+test('dried, old, remote, hidden and occupied puddle encounters produce no ambient reaction',()=>{
+ for(const scenario of ['dried','old','remote','hidden','held','needs','rain']){
+  const {s,friend,soil}=puddleCuriosity();
+  if(scenario==='dried')soil.rainPocket=.10;
+  if(scenario==='old')soil.rainEpoch=0;
+  if(scenario==='remote')friend.x+=.23;
+  if(scenario==='needs')friend.B=18;
+  if(scenario==='rain')s.weather.kind='rain';
+  F.step(s,{visible:scenario!=='hidden',held:scenario==='held'?friend.id:null});
+  assert.equal(AfterRain.glance(s,friend),null,scenario);
+ }
+});
+
+test('a newly chosen puddle visit can take three plain steps, then keeps the four-second play',()=>{
+ const {s,friend,pool,soil}=puddleCuriosity();
+ s.weather.lastRainEnd=396;
+ soil.rainPocket=.60;
+ Object.assign(friend,{x:pool.point.x+.14,y:pool.point.y+.05,nextObjectChoice:s.worldTick});
+ for(let i=0;i<3;i++){
+  F.step(s);
+  assert.equal(AfterRain.outing(s)?.started,null);
+  assert.equal(friend.motion.kind,'walk');
+  assert.ok(friend.motion.distance>0);
+ }
+ F.step(s);
+ const start=AfterRain.live(s)?.started;
+ assert.equal(start,s.worldTick);
+ F.advance(s,4);
+ const played=s.events.filter(e=>e.type==='after-rain');
+ assert.equal(played.length,1);
+ assert.equal(played[0].tick-start,4);
 });
 
 test('a small visible pool can host an outing for an already-outside friend choosing free time',()=>{
