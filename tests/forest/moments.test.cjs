@@ -99,7 +99,7 @@ test('autumn lake leaves stay inside the real water, are always present, and all
  for(let t=0;t<360;t+=.5){
   const points=Leaves.points(s,t);
   assert.ok(points.filter(p=>p.alpha>.4).length>=2);
-  assert.ok(points.every(p=>F.World.inWater(s,p)));
+  assert.ok(points.every(p=>F.World.inWater(s,p)&&/^(maple|ginkgo)-[12]$/.test(p.sprite)));
  }
  const west=first[0],walker={x:west.x-.12,y:west.y};
  assert.deepEqual(Leaves.glance(first,{x:0,y:0},false),null);

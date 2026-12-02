@@ -7,7 +7,7 @@
 'use strict';
 const lanes=[
  {angle:-.56,radius:.89,cycle:18,offset:.37,size:18,sprite:'maple-1'},
- {angle:-.18,radius:.88,cycle:20,offset:.72,size:21,tint:0},
+ {angle:-.18,radius:.88,cycle:20,offset:.72,size:18,sprite:'ginkgo-1'},
  {angle:.21,radius:.93,cycle:21,offset:.48,size:19,sprite:'maple-2'},
  {angle:.76,radius:.89,cycle:23,offset:.56,size:18,sprite:'ginkgo-2'},
  {angle:1.17,radius:.87,cycle:22,offset:.32,size:17,sprite:'maple-1'}
