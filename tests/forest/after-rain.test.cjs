@@ -456,6 +456,112 @@ test('a rock-side glance waits until both the friend and the actual water can be
  assert.ok(AfterRain.rainPool(s,rock));
 });
 
+function nearbyPairAtRock(){
+ const {s,friend:lead,rock}=realRockEncounter('energy');
+ const pool=AfterRain.rainPool(s,rock),other=nearbyFriend(s);
+ F.Objects.release(s,lead,'interrupt');
+ for(const [p,dx] of [[lead,-.112],[other,.126]]){
+  Object.assign(p,{x:pool.point.x+dx,y:pool.point.y+.017,B:56,nutrition:67,energy:83,mood:82,
+   nextObjectChoice:s.worldTick+25,action:'wander',target:null,drinkCycle:false,shelter:{phase:'outside',since:s.worldTick}});
+  delete p.objectNeeds;
+ }
+ return {s,lead,other,rock,pool};
+}
+
+test('two ordinary friends by a real rock pool take turns once as autumn rain clears',()=>{
+ let {s,pool}=nearbyPairAtRock();
+ F.step(s);
+ const accepted=AfterRain.outing(s);
+ assert.ok(accepted?.paired);
+ assert.deepEqual(accepted.point,pool.point);
+ assert.match(Today.collect(s).now.text,/웅덩이 가장자리로 다가가고 있어요/);
+ assert.ok(F.Environment.precipitation(s,'rain')>0);
+ let first=null,second=null;
+ let moves=new Map();
+ for(let i=0;i<8;i++){
+  s=F.copyForTick(F.step(s));
+  const out=AfterRain.live(s);
+  if(out&&first===null)first=out.started;
+  if(out?.replyAt!=null&&second===null)second=out.replyAt;
+  for(const p of s.individuals){
+   if(p.motion.rainPair&&p.motion.distance>0)moves.set(p.id,1+(moves.get(p.id)??0));
+  }
+ }
+ assert.ok(first!==null&&second!==null);
+ assert.equal(second,first+1);
+ assert.ok([...moves.values()].every(count=>count<=3));
+ const [event]=s.events.filter(e=>e.type==='after-rain');
+ assert.equal(event.tick,first+3);
+ assert.equal(event.companion,accepted.companion.id);
+ assert.match(event.text,/함께 물장구/);
+ assert.equal(F.Objects.affinity(s,...s.individuals),1);
+ F.advance(s,8);
+ assert.equal(s.events.filter(e=>e.type==='after-rain').length,1);
+ assert.equal(F.Objects.affinity(s,...s.individuals),1);
+ F.valid(s);
+});
+
+test('the short shared taps preserve an ordinary walk and yield immediately to care or removed water',()=>{
+ for(const change of ['resume','thirst','held','dry']){
+  const {s,lead,other,rock,pool}=nearbyPairAtRock();
+  const goal={x:pool.point.x+.35,y:pool.point.y+.10};
+  const walk=other.stroll={...goal,since:s.worldTick,deadline:s.worldTick+40,linger:5};
+  F.step(s);
+  assert.ok(AfterRain.outing(s)?.paired,change);
+  assert.equal(other.stroll,walk,change);
+  if(change==='thirst')other.B=18;
+  if(change==='dry')delete rock.rainPocket;
+  F.step(s,{held:change==='held'?other.id:null});
+  if(change==='thirst'){
+   assert.notEqual(other.stroll,walk);
+   assert.ok(other.objectTask?.reason==='water'||other.motion.rainSip||other.stroll?.lake==='drink');
+  }
+  if(change!=='resume'){
+   assert.equal(AfterRain.outing(s),null,change);
+   F.advance(s,8,{held:change==='held'?other.id:null});
+   assert.equal(F.Objects.affinity(s,lead,other),0,change);
+   continue;
+  }
+  let tap=null,returned=false;
+  for(let i=0;i<11;i++){
+   F.step(s);
+   const out=AfterRain.live(s);
+   if(out?.replyAt!=null)tap=out.replyAt;
+   if(tap!=null&&s.worldTick>tap&&other.stroll===walk&&!other.motion.rainPair&&other.motion.distance>0)returned=true;
+  }
+  assert.ok(tap!=null&&returned);
+  assert.equal(F.Objects.affinity(s,lead,other),1);
+ }
+});
+
+test('visible water can host one shared tap after a solo even past its old window, including across saves',()=>{
+ for(const legacyShared of [false,true]){
+  const {s,lead,other}=nearbyPairAtRock(),rain=s.worldTick-112;
+  Object.assign(s.weather,{lastRainEnd:rain,afterRainPlayedAt:rain});
+  F.event(s,'after-rain','비가 갠 뒤 물장구를 쳤어요.',{individual:lead.id,rainEnd:rain,
+   ...(legacyShared?{companion:other.id}:{})});
+  for(let i=0;i<5&&AfterRain.live(s)==null;i++)F.step(s);
+  if(legacyShared){
+   assert.equal(AfterRain.outing(s),null);
+   assert.equal(s.weather.afterRainSharedAt,undefined);
+   continue;
+  }
+  assert.ok(AfterRain.live(s)?.paired);
+  assert.equal(s.weather.afterRainSharedAt,rain);
+  assert.match(Today.collect(s).now.id,/:pair$/);
+  const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
+  F.advance(loaded,12);
+  assert.equal(AfterRain.outing(loaded),null);
+  assert.equal(loaded.weather.afterRainSharedAt,rain);
+  assert.equal(loaded.events.filter(e=>e.type==='after-rain').length,1);
+  F.advance(s,3);
+  const rows=Today.collect(s).history;
+  const together=rows.find(row=>row.text.includes('함께 물장구'));
+  assert.match(together.liveId,/:pair$/);
+  assert.equal(s.events.filter(e=>e.type==='after-rain'&&e.companion).length,1);
+ }
+});
+
 test('a newly chosen puddle visit can take three plain steps, then keeps the four-second play',()=>{
  const {s,friend,pool,soil}=puddleCuriosity();
  s.weather.lastRainEnd=396;

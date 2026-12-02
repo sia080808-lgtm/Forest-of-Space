@@ -1320,7 +1320,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   // (it used to glide the 0.04 in 0.6 s in its resting pose and pop straight back out), and the small front stone covers it only
   // once its feet are behind the stone's lower edge; the band under the stone is cut away only when it sits in the gap (that
   // cut used to slice the friend into a rectangle while it still stood in front of the stone)
-  const target=this.carry?.id!==p.id?this.nookPos(p):null;this.nookS??={};let ns=this.nookS[p.id],nook=null,seated=false,behind=false,pose=null,nookFacing=0;
+  const target=this.carry?.id!==p.id&&!motion?.rainPair?this.nookPos(p):null;this.nookS??={};let ns=this.nookS[p.id],nook=null,seated=false,behind=false,pose=null,nookFacing=0;
   if(target||ns){if(!ns)ns=this.nookS[p.id]={e:0,last:this.phase,to:target};const dt=Math.max(0,Math.min(.25,this.phase-ns.last));ns.last=this.phase;if(target)ns.to=target;
    const d=Forest.Space.distance(pos,ns.to),dur=s.settings.reducedMotion?0:Math.max(.6,d/(Forest.Space.GU*.6)),stp=dur?dt/dur:1,was=ns.e;ns.e=target?Math.min(1,ns.e+stp):Math.max(0,ns.e-stp);
    if(ns.e<=0&&!target)delete this.nookS[p.id];else{const k=ns.e*ns.e*(3-2*ns.e);pos={x:pos.x+(ns.to.x-pos.x)*k,y:pos.y+(ns.to.y-pos.y)*k};nook=ns.to;seated=ns.e>=1;
@@ -1474,10 +1474,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const bank=reply?rainScene.replySide:lead?rainScene.leadBank:0;
     const gesture=rainGesture(p),beats=bank?[[gesture.tap,-bank]]:RAIN_STEPS;
     if(lead&&rainScene.bankedLead)beats.push([1.45,-bank]);
-    const tapping=splashAge!==null&&(lead||splashAge<1);
+    const tapping=splashAge!==null&&(lead&&!rainScene.paired||splashAge<1);
     const footfall=tapping&&!s.settings.reducedMotion?rainStep(splashAge,beats,gesture.step):null;
     if(footfall&&bank)footfall.reach=true;
-    const paintKind=tapping&&s.settings.reducedMotion?'idle':kind;
+    const paintKind=tapping&&s.settings.reducedMotion||lead&&rainScene.paired&&!tapping?'idle':kind;
     const shakeAt=!carry&&!s.settings.reducedMotion?globalThis.ForestAfterRain?.shake(s,p):null;
     const shakeAge=shakeAt!=null?s.worldTick-shakeAt+fraction:null;
     const look=!carry?globalThis.ForestAfterRain?.glance(s,p):null;
@@ -1492,8 +1492,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(!carry&&seated)this.ctx.restore();
    if(!carry){
     this.leafNeighbours(p,pos,phase);
-     this.interaction(p,pos,kind,phase,tapping);
-     if(splashAge!==null&&(!s.settings.reducedMotion||tapping))this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion,beats,rainScene.pool,bank);
+     this.interaction(p,pos,kind,phase,tapping||lead&&rainScene.paired);
+     if(splashAge!==null&&(!s.settings.reducedMotion||tapping&&(!rainScene.paired||splashAge>=.30)))this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion,beats,rainScene.pool,bank);
      if(shakeAge!==null)this.shakeRain(pos,p,shakeAge);
     if(p.species==='madi'&&p.skill?.k==='climate'&&p.skill.phase==='do')this.madiHelp(p,pos,fraction);
     this.shelterFront(p,pos);
