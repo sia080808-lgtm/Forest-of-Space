@@ -19,10 +19,11 @@ const location=(s,point)=>World.inside(s,point)?{point:{x:point.x,y:point.y}}:nu
 
 function liveScene(s){
  const splash=AfterRain.outing(s);
- if(splash)return {id:'after-rain:'+splash.rainEnd,
+ if(splash)return {id:'after-rain:'+splash.rainEnd+(splash.paired?':pair':''),
   text:splash.passing&&splash.companion&&splash.replyAt<s.worldTick?
    Recruitment.josa(splash.companion.name,'이','가')+' 지나가며 물웅덩이에 작은 물결을 남겼어요.':
    !splash.passing&&splash.replyAt!==null&&splash.companion?pair(splash.pet,splash.companion)+' 비가 갠 뒤 함께 물장구를 치고 있어요.':
+   splash.paired&&splash.started===null&&splash.companion?pair(splash.pet,splash.companion)+' 웅덩이 가장자리로 다가가고 있어요.':
    Recruitment.josa(splash.pet.name,'이','가')+(splash.started===null?' 비가 갠 뒤 물웅덩이로 걸어가고 있어요.':' 비가 갠 뒤 물웅덩이에서 물장구를 치고 있어요.'),
   target:location(s,splash.point)};
  const warming=new Map();
@@ -71,7 +72,7 @@ function historyItem(s,event){
   label:s.worldTick-tick<60?'조금 전':'오늘 '+PHASES[Env.timeKey({worldTick:tick})],
   text:p&&buddy?pair(p,buddy)+' 함께 수영했어요.':text,
   target:location(s,view)||(p?{individual:p.id}:null),
-  ...(type==='after-rain'&&Number.isSafeInteger(event.rainEnd)&&s.worldTick-tick<4?{liveId:'after-rain:'+event.rainEnd}:{})
+  ...(type==='after-rain'&&Number.isSafeInteger(event.rainEnd)&&s.worldTick-tick<4?{liveId:'after-rain:'+event.rainEnd+(event.paired?':pair':'')}:{})
  };
 }
 

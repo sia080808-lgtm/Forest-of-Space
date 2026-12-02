@@ -157,7 +157,7 @@ function rainPreview(F,kind,species,name,reducedMotion){
  Object.assign(s.weather,{kind:'cloud',remaining:150,wind:8,intensity:0,transition:0,rainEpoch:1,lastRainEnd:rainEnd,lastRainEpoch:1});
  Object.assign(s.environment,{windFrom:8,windTarget:8,precipFrom:{rain:0,snow:0}});
  Object.assign(p,{id:'preview-rain-lead',species,name,xp:150,visualStage:3,nutrition:65,energy:82,mood:82,
-  nextObjectChoice:looking||shaking?until:s.worldTick});
+  nextObjectChoice:looking||shaking||kind==='rainPair'?until:s.worldTick});
  p.B=V.band(p).mid;
  let point,friend=null;
  if(shaking){
@@ -183,17 +183,14 @@ function rainPreview(F,kind,species,name,reducedMotion){
   }
   if(!pool)throw Error('미리 볼 웅덩이를 만들지 못했어요.');
   point=pool.point;
-  Object.assign(p,{x:point.x-(looking?.125:.080),y:point.y+.012});
+  Object.assign(p,{x:point.x-(looking?.125:kind==='rainPair'?.062:.080),y:point.y+.012});
   if(kind==='rainPair'){
    const other=species==='bonbon'?'ridley':'bonbon',otherName=F.SPECIES.find(([id])=>id===other)[1];
    // Both actors are present during the first approach. Only the after-rain activity is due.
-   Object.assign(p,{socialUntil:until,skillRest:{climate:until}});
+   Object.assign(p,{socialUntil:until,skillRest:{climate:until,rake:until}});
    friend={...F.clone(p),id:'preview-rain-friend',species:other,name:otherName,nextObjectChoice:until,y:point.y+.006};
    friend.B=V.band(friend).mid;
-   const spacing=.54*(F.Space.diameter(p)+F.Space.diameter(friend));
-   friend.x=point.x+.03+Math.max(pool.radius*.95,spacing-pool.radius*1.06);
-   // Its walk is over, and the last beat of its normal linger ends just after the lead tap.
-   friend.stroll={x:friend.x,y:friend.y,since:s.worldTick-12,deadline:until,arrivedAt:s.worldTick-9,linger:12};
+   friend.x=point.x+.095;
    s.individuals.push(friend);
   }
  }
@@ -219,7 +216,8 @@ function rainPreview(F,kind,species,name,reducedMotion){
     return event?'물장구를 마쳤어요.':'장면이 끝났어요.';
    }
    if(outing?.replyAt!=null)return '친구가 물장구에 응답했어요.';
-   if(outing?.replyMoving)return '산책을 마친 친구가 물가로 다가와요.';
+   if(outing?.paired&&outing.started===null)return '두 친구가 웅덩이 가장자리로 다가가요.';
+   if(outing?.replyMoving)return '친구가 물가로 다가와요.';
    if(outing?.started!=null)return '웅덩이에서 물장구를 쳐요.';
    return '웅덩이 쪽으로 걸어가요.';
   },

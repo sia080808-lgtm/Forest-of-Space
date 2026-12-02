@@ -26,7 +26,7 @@ const GROUND_SITES={
  'south-middle':{region:'south',point:{x:1.44,y:1.63},cap:.72,min:.55,radius:.032,dry:.68},
  'south-east':{region:'south',point:{x:2.68,y:1.69},cap:.65,min:.74,radius:.028,dry:.78}
 };
-const VISIBLE_WATER=.16;
+const VISIBLE_WATER=.16,PAIR_WATER=.22,PAIR_REACH=.25,PAIR_STEPS=3,PAIR_SECONDS=3,PAIR_RETRY=12;
 const NOTICE_MOTIONS=['idle','walk','slow','rest','moss'];
 const SIP={reach:.11,amount:.5,seconds:2,cooldown:45};
 const scenes=new WeakMap(),basinLayouts=new WeakMap(),sips=new WeakMap();
@@ -172,6 +172,15 @@ function groundPools(s,min=VISIBLE_WATER){
   return pool?[{...pool,id,rainEpoch:water.rainEpoch}]:[];
  });
 }
+function freshPools(s,min){
+ const drinking=new Set(Array.from(sips.get(s)?.values()??[],sip=>sip.pool));
+ const pools=[];
+ for(const z of s.patches){
+  const pool=rainPool(s,z,min);
+  if(pool)pools.push({...pool,id:z.id,rainEpoch:z.rainEpoch});
+ }
+ return pools.concat(groundPools(s,min)).filter(pool=>pool.rainEpoch===s.weather.lastRainEpoch&&!drinking.has(pool.id));
+}
 function spots(s,p,hut){
  const S=dep('spatial'),Sh=dep('shelter'),W=dep('world'),door=hut?Sh.entry(hut):null,near=[];
  const pace=door?null:S.gait({...p,action:'wander'},s).speed;
@@ -179,15 +188,7 @@ function spots(s,p,hut){
  const add=(kind,id,point,radius)=>{
   if((!door||S.distance(door,point)<=.42)&&S.distance(p,point)<=reach+(door?0:radius*1.06))near.push({kind,id,point,radius});
  };
- const drinking=new Set(Array.from(sips.get(s)?.values()??[],sip=>sip.pool));
- for(const z of s.patches){
-  if(drinking.has(z.id))continue;
-  const pool=z.rainEpoch===s.weather.lastRainEpoch&&rainPool(s,z,MIN_WATER);
-  if(pool)add('rain',z.id,pool.point,pool.radius);
- }
- for(const pool of groundPools(s,MIN_WATER)){
-  if(pool.rainEpoch===s.weather.lastRainEpoch&&!drinking.has(pool.id))add('rain',pool.id,pool.point,pool.radius);
- }
+ for(const pool of freshPools(s,MIN_WATER))add('rain',pool.id,pool.point,pool.radius);
  for(const d of dep('skills').puddles(s))if(d.W>=MIN_SKILL_WATER)add('puddle',d.id,{x:d.x,y:d.y},.035);
  near.sort((a,b)=>S.distance(a.point,p)-S.distance(b.point,p));
  for(const item of near.slice(0,2)){
@@ -209,14 +210,18 @@ function spots(s,p,hut){
 function playPool(s,play){
  const water=source(s,play.kind,play.id);
  if(!water)return null;
- if(play.kind==='rain')return poolAt(s,play.id,water,MIN_FINISH_WATER);
+ if(play.kind==='rain')return poolAt(s,play.id,water,play.paired?VISIBLE_WATER:MIN_FINISH_WATER);
  return water.W>=MIN_SKILL_WATER?{point:play.point,radius:play.radius,amount:water.W,cap:water.cap??water.W}:null;
 }
 function available(s,play){
- return readyWeather(s)&&play.layout===s.layoutRevision&&!!playPool(s,play);
+ return (play.paired?glanceWeather(s):readyWeather(s))&&play.layout===s.layoutRevision&&!!playPool(s,play);
 }
 function blocked(s,id,held,busy){
  return id===held||busy.has(id)||s.world?.lake?.boat?.rider===id||s.world?.lake?.swim?.ids.includes(id);
+}
+function abandon(s,scene){
+ if(scene.play?.paired&&scene.play.started===null)scene.pairAfter=s.worldTick+PAIR_RETRY;
+ scene.play=null;scene.pass=null;
 }
 function prepare(s,held,busy){
  const drinks=sips.get(s);
@@ -225,8 +230,10 @@ function prepare(s,held,busy){
  if(!scene)return;
  if(scene.rain!==lastRain(s)){scenes.delete(s);return;}
  const play=scene.play;
- if(play&&(play.last!==s.worldTick-1||blocked(s,play.actor,held,busy)||!available(s,play))){
-  scene.play=null;scene.pass=null;
+ const waiting=play?.paired&&play.started===null;
+ const canAnswer=!waiting||s.individuals.some(p=>p.id===play.reply?.id&&!blocked(s,p.id,held,busy)&&pairReady(s,p,play.reply.leisure));
+ if(play&&(play.last!==s.worldTick-1||blocked(s,play.actor,held,busy)||!available(s,play)||!canAnswer)){
+  abandon(s,scene);
  }
  else if(play?.reply&&play.reply.tapped===null&&blocked(s,play.reply.id,held,busy))play.reply=null;
 }
@@ -320,40 +327,54 @@ function move(s,p,event){
   play=reserve(s,scene,p,spot,false);
  }
  if(play.actor!==p.id)return null;
- if(!readyFriend(s,p)||!available(s,play)){scene.play=null;scene.pass=null;return null;}
+ if(!(play.paired?pairReady(s,p,play.leisure):readyFriend(s,p))||!available(s,play)){abandon(s,scene);return null;}
  if(play.started===null){
   const S=dep('spatial');
   if(S.distance(p,play.to)>=.001){
-   if(s.worldTick>play.deadline||!play.nearby&&!S.segment(s,p,play.to,p.id)){scene.play=null;return null;}
+   if(s.worldTick>play.deadline||!play.nearby&&!S.segment(s,p,play.to,p.id)){abandon(s,scene);return null;}
    const motion=play.nearby?S.stepDirectly(s,p,play.to):S.travel(s,p,play.to,APPROACH);
-   if(!motion?.distance&&!motion?.arrived){scene.play=null;return null;}
+   if(!motion?.distance&&!motion?.arrived){abandon(s,scene);return null;}
    p.nextObjectChoice=Math.max(p.nextObjectChoice??0,s.worldTick+2);
    play.last=s.worldTick;
-   return motion;
+   return play.paired?{...motion,rainPair:true}:motion;
+  }
+  if(play.paired){
+   const answer=play.reply,friend=s.individuals.find(q=>q.id===answer?.id);
+   if(!friend||!pairReady(s,friend,answer.leisure)){abandon(s,scene);return null;}
+   if(S.distance(friend,answer.to)>=.001){
+    if(s.worldTick>play.deadline){abandon(s,scene);return null;}
+    p.nextObjectChoice=Math.max(p.nextObjectChoice??0,s.worldTick+2);
+    play.last=s.worldTick;
+    return {kind:'idle',distance:0,rainPair:true};
+   }
   }
   const water=playPool(s,play);
-  if(s.worldTick>scene.rain+LAST_PLAY_START||!water||water.amount<MIN_WATER){scene.play=null;return null;}
+  if(!water||!play.paired&&(s.worldTick>scene.rain+LAST_PLAY_START||water.amount<MIN_WATER)){abandon(s,scene);return null;}
   play.started=s.worldTick;
   s.weather.afterRainPlayedAt=scene.rain;
+  if(play.paired)s.weather.afterRainSharedAt=scene.rain;
  }
- if(s.worldTick-play.started>=PLAY_SECONDS){
+ if(s.worldTick-play.started>=(play.paired?PAIR_SECONDS:PLAY_SECONDS)){
   scene.play=null;
   const companion=play.reply?.tapped!=null?play.reply.id:scene.pass?.walker;
   const friend=companion&&s.individuals.find(q=>q.id===companion&&q.active);
   const {josa}=dep('recruitment');
-  if(friend)dep('objects').awardAffinity(s,p,friend,{firstActivity:'after-rain'});
+  if(friend){
+   s.weather.afterRainSharedAt=scene.rain;
+   dep('objects').awardAffinity(s,p,friend,{firstActivity:'after-rain'});
+  }
   const subject=friend?josa(p.name,'과','와')+' '+josa(friend.name,'이','가'):josa(p.name,'이','가');
   const text=friend&&scene.pass?
    josa(p.name,'이','가')+' 물장구를 치자 '+josa(friend.name,'이','가')+' 지나가며 작은 물결을 남겼어요.':
    subject+' 비가 갠 뒤 웅덩이에서 '+(friend?'함께 ':'')+'물장구를 쳤어요.';
   event(s,'after-rain',text,
-   {individual:p.id,viewPoint:play.point,rainEnd:scene.rain,...(friend?{companion:friend.id}:{})});
+   {individual:p.id,viewPoint:play.point,rainEnd:scene.rain,...(play.paired?{paired:true}:{}),...(friend?{companion:friend.id}:{})});
   return null;
  }
  // Normal needs are checked every tick. Defer only the next discretionary visit.
  p.nextObjectChoice=Math.max(p.nextObjectChoice??0,s.worldTick+2);
  play.last=s.worldTick;
- return {kind:'splash',distance:0};
+ return {kind:'splash',distance:0,...(play.paired?{rainPair:true}:{})};
 }
 function readyToReply(s,p,finished=null){
  const W=dep('world');
@@ -430,7 +451,7 @@ function observePassers(s,walkers,held,busy,visible=true,onScreen){
  if(!walkers.length||play?.started==null||play.started===s.worldTick||play.last!==s.worldTick)return;
  const S=dep('spatial'),pool=play.kind==='rain'?playPool(s,play):null;
  // Let a friend that already started approaching finish its reply.
- const canReply=pool&&!play.reply&&!scene.pass;
+ const canReply=pool&&!play.paired&&!play.reply&&!scene.pass;
  let first=null;
  for(const p of walkers){
   const m=p.motion,from=m.path?.[0];
@@ -476,6 +497,66 @@ function reserveReply(play,friend,spot,earliestTap,fromLeisure=false){
  play.reply={id:friend.id,to:spot.to,earliestTap,tapped:null,last:null,fromLeisure};
  play.replySide=spot.side;
 }
+// Keep the current discretionary visit or walk so it can continue after the taps.
+function pairLeisure(p){
+ const t=p.objectTask,walk=p.stroll;
+ if(t&&(!t.free||t.reason!=='free'||t.kind!=='rest'&&t.kind!=='moss'||t.object==='shelter'))return undefined;
+ if(walk&&(walk.heat||walk.lake||walk.puddle||walk.perch||walk.shelf||walk.ice||walk.board||walk.view||walk.south))return undefined;
+ return t??walk??null;
+}
+function leisureKey(leisure){
+ if(!leisure)return null;
+ return leisure.object?'visit:'+leisure.serial:'walk:'+leisure.since+':'+leisure.x+':'+leisure.y;
+}
+function pairReady(s,p,key){
+ const leisure=pairLeisure(p);
+ return leisure!==undefined&&leisureKey(leisure)===key&&readyToReply(s,p,leisure);
+}
+function availableLeisure(s,p){
+ const m=p.motion,leisure=pairLeisure(p);
+ const traveling=leisure&&!leisure.arrived&&leisure.arrivedAt==null;
+ if(m?.tick!==s.worldTick||!NOTICE_MOTIONS.includes(m.kind)||leisure===undefined||
+   traveling&&leisure.deadline<s.worldTick+PAIR_STEPS+PAIR_SECONDS+1||!readyToReply(s,p,leisure))return;
+ return {p,key:leisureKey(leisure)};
+}
+function pairBanks(s,pool,a,b){
+ const S=dep('spatial'),Sh=dep('shelter'),W=dep('world');
+ const extent=Math.max(pool.radius*1.04,.27*(S.diameter(a)+S.diameter(b)));
+ // Very large friends use a bank only if the water is close enough to reach with a foot.
+ if(extent>pool.radius*1.55)return null;
+ const reaches=(p,to)=>S.distance(p,to)<=PAIR_STEPS*S.gait({...p},s).speed&&
+  !Sh.cover(s,to)&&!W.inWater(s,to)&&!W.onIce(s,to)&&S.canStepDirectly(s,p,to);
+ const {x,y}=pool.point,side=a.x<=b.x?-1:1;
+ const to={x:x+side*extent,y:y+.006},reply={x:x-side*extent,y:y+.006};
+ return reaches(a,to)&&reaches(b,reply)?{to,reply,side}:null;
+}
+function offerPair(s,friends,held,busy){
+ const rain=lastRain(s),scene=scenes.get(s);
+ if(friends.length<2||scene?.rain===rain&&(scene.play||scene.pairAfter>s.worldTick)||
+   s.weather.afterRainSharedAt===rain||!glanceWeather(s))return;
+ const pools=freshPools(s,PAIR_WATER);
+ if(!pools.length||s.weather.afterRainPlayedAt===rain&&s.events.some(e=>e.type==='after-rain'&&e.rainEnd===rain&&e.companion))return;
+ const S=dep('spatial');
+ const ready=friends.flatMap(p=>{
+  if(blocked(s,p.id,held,busy)||!pools.some(pool=>S.distance(p,pool.point)<=PAIR_REACH))return [];
+  const leisure=availableLeisure(s,p);
+  return leisure?[leisure]:[];
+ });
+ for(const pool of pools){
+  const near=ready.filter(({p})=>S.distance(p,pool.point)<=PAIR_REACH);
+  near.sort((a,b)=>S.distance(a.p,pool.point)-S.distance(b.p,pool.point)||a.p.id.localeCompare(b.p.id));
+  for(let i=0;i<near.length-1;i++)for(let j=i+1;j<near.length;j++){
+   const lead=near[i],answer=near[j],bank=pairBanks(s,pool,lead.p,answer.p);
+   if(!bank)continue;
+   const play=reserve(s,forRain(s,rain),lead.p,{kind:'rain',id:pool.id,point:pool.point,radius:pool.radius,to:bank.to},true);
+   Object.assign(play,{paired:true,leisure:lead.key,leadBank:bank.side,bankedLead:false,deadline:s.worldTick+PAIR_STEPS,last:s.worldTick});
+   reserveReply(play,answer.p,{to:bank.reply,side:-bank.side},1,true);
+   play.reply.leisure=answer.key;
+   for(const {p} of [lead,answer])p.nextObjectChoice=Math.max(p.nextObjectChoice??0,s.worldTick+2);
+   return;
+  }
+ }
+}
 function canJoin(s,scene=scenes.get(s)){
  const play=scene?.play;
  if(play?.started==null||play.replySide||scene.pass||scene.rain!==lastRain(s)||play.last!==s.worldTick-1)return false;
@@ -499,9 +580,10 @@ function joinAfterLeisure(s,p,scene,finished){
 function keepReply(s,p){
  const scene=scenes.get(s),play=scene?.play,answer=play?.reply;
  if(!answer?.fromLeisure||answer.id!==p.id||answer.tapped!==null||scene.rain!==lastRain(s)||play.last!==s.worldTick-1||
-   s.worldTick-play.started>=PLAY_SECONDS||!readyToReply(s,p)||!available(s,play))return false;
+   (play.started===null?!play.paired||s.worldTick>play.deadline+1:s.worldTick-play.started>=PLAY_SECONDS)||
+   !(play.paired?pairReady(s,p,answer.leisure):readyToReply(s,p))||!available(s,play))return false;
  const actor=s.individuals.find(q=>q.id===play.actor);
- return !!actor&&readyFriend(s,actor);
+ return !!actor&&(play.paired?pairReady(s,actor,play.leisure):readyFriend(s,actor));
 }
 function invite(s,held,busy){
  const scene=scenes.get(s),play=scene?.play;
@@ -518,28 +600,32 @@ function invite(s,held,busy){
  for(const friend of nearby){
   const spot=replySpot(s,play,actor,friend,stepsLeft);
   if(!spot)continue;
-  reserveReply(play,friend,spot,age+2);
+  reserveReply(play,friend,spot,age+2,true);
   // Keep the first friend's already playing motion intact for a late reply.
   if(age===0&&!play.leadBank)play.leadBank=-spot.side;
   break;
  }
 }
-function reply(s,p){
+function reply(s,p,paired=false){
  const scene=scenes.get(s),play=scene?.play,answer=play?.reply;
- if(answer?.id!==p.id||answer.tapped!==null||s.worldTick<=play.started)return null;
- const age=s.worldTick-play.started,S=dep('spatial');
+ if(answer?.id!==p.id||answer.tapped!==null||!!play.paired!==paired)return null;
+ const approaching=play.started===null;
+ if(!play.paired&&(approaching||s.worldTick<=play.started))return null;
+ const age=approaching?0:s.worldTick-play.started,S=dep('spatial');
  const lead=s.individuals.find(friend=>friend.id===play.actor);
- if(age>=PLAY_SECONDS||!lead||!readyFriend(s,lead)||!readyToReply(s,p)||!available(s,play)){play.reply=null;return null;}
+ const ready=lead&&(paired?pairReady(s,lead,play.leisure)&&pairReady(s,p,answer.leisure):readyFriend(s,lead)&&readyToReply(s,p));
+ if(age>=PLAY_SECONDS||!ready||!available(s,play)){play.reply=null;return null;}
  if(S.distance(p,answer.to)>.001){
-  const step=age<=REPLY_STEPS&&S.stepDirectly(s,p,answer.to);
-  if(!step){play.reply=null;return null;}
+  const mayStep=play.paired?s.worldTick<=play.deadline:age<=REPLY_STEPS;
+  const step=mayStep&&S.stepDirectly(s,p,answer.to);
+  if(!step){play.reply=null;if(approaching)abandon(s,scene);return null;}
   answer.last=s.worldTick;
-  return step;
+  return paired?{...step,rainPair:true}:step;
  }
- if(age<answer.earliestTap)return null;
+ if(approaching||age<answer.earliestTap)return paired?{kind:'idle',distance:0,rainPair:true}:null;
  if(!S.canStepDirectly(s,p,answer.to)){play.reply=null;return null;}
  answer.tapped=answer.last=s.worldTick;
- return {kind:'splash',distance:0};
+ return {kind:'splash',distance:0,...(paired?{rainPair:true}:{})};
 }
 function outing(s){
  const scene=scenes.get(s),play=scene?.play;
@@ -547,11 +633,11 @@ function outing(s){
  const pet=s.individuals.find(p=>p.id===play.actor&&p.active&&!p.mounted);
  if(!pet)return null;
  const answer=play.reply,pass=scene.pass;
- const responder=pass?.walker??(answer&&(answer.last===s.worldTick||answer.tapped!==null)?answer.id:null);
+ const responder=pass?.walker??(answer&&(play.paired||answer.last===s.worldTick||answer.tapped!==null)?answer.id:null);
  const companion=responder?s.individuals.find(p=>p.id===responder&&p.active&&!p.mounted):null;
  return {pet,point:play.point,started:play.started,rainEnd:scene.rain,
   companion,replyAt:pass?.tick??answer?.tapped??null,passing:!!pass,replySide:play.replySide,
-  leadBank:play.leadBank,bankedLead:play.bankedLead,
+  leadBank:play.leadBank,bankedLead:play.bankedLead,paired:!!play.paired,
   replyMoving:!!answer&&answer.last===s.worldTick&&answer.tapped===null};
 }
 function live(s){const current=outing(s);return current?.started!=null?{...current,pool:playPool(s,scenes.get(s).play)}:null;}
@@ -564,7 +650,7 @@ function cancel(s,id){
  scene.shakes.delete(id);
  const glance=scene.glances.get(id);
  if(glance)scene.glances.set(id,{...glance,tick:null});
- if(scene.play?.actor===id){scene.play=null;scene.pass=null;}
+ if(scene.play?.actor===id)abandon(s,scene);
  else if(scene.play?.reply?.id===id&&(scene.play.reply.tapped===null||scene.play.reply.tapped===s.worldTick))scene.play.reply=null;
  if(scene.pass?.walker===id&&scene.pass.tick===s.worldTick)scene.pass=null;
 }
@@ -576,5 +662,5 @@ function copyForTick(from,to){
  const drinks=sips.get(from);if(drinks?.size)sips.set(to,new Map([...drinks].map(([id,sip])=>[id,{...sip}])));
  return to;
 }
-return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shake,prepare,sip,offer,canJoin,keepReply,move,observePuddles,observePassers,glance,passRipple,invite,reply,outing,live,cancel,copyForTick};
+return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shake,prepare,sip,offer,offerPair,canJoin,keepReply,move,observePuddles,observePassers,glance,passRipple,invite,reply,outing,live,cancel,copyForTick};
 });

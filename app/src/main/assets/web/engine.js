@@ -180,7 +180,7 @@ function step(s,{visible=true,held=null,guestEngaged=false,puddleOnScreen}={}){
   const exit=p.shelter?.phase==='exiting'&&p.shelter.facilityId;
   const shMotion=Sh.move(s,p,Space);
   if(exit&&p.shelter.phase==='outside')AfterRain.observeExit(s,p,exit);
-  const rainMotion=shMotion?null:AfterRain.sip(s,p)||AfterRain.move(s,p,event);
+  const rainMotion=shMotion?null:AfterRain.sip(s,p)||AfterRain.move(s,p,event)||AfterRain.reply(s,p,true);
   const firstMotion=!visible||shMotion||rainMotion?null:FirstLife.act(s,p,event);
   const hangoutMotion=shMotion||rainMotion||firstMotion?null:Hangouts.act(s,p,event);
   const earlier=shMotion||rainMotion||firstMotion||hangoutMotion;
@@ -198,7 +198,7 @@ function step(s,{visible=true,held=null,guestEngaged=false,puddleOnScreen}={}){
   if(motion){Object.assign(p.motion,motion);if(motion.distance>0)p.energy=clamp(p.energy-1/60);}
   // Nutrition is metabolism, never a remotely supplied shelter service.
   p.nutrition=clamp(p.nutrition-NUTR_USE);
-  const resting=!firstMotion&&!hangoutMotion&&!motion?.rainSip&&Obj.receive(s,p,requests);
+  const resting=!firstMotion&&!hangoutMotion&&!motion?.rainSip&&!motion?.rainPair&&Obj.receive(s,p,requests);
   if(!shMotion&&!rainMotion&&!hangoutMotion)Hangouts.learn(s,p,event);
   Obj.rootRequests(s,p,requests);
   if(resting&&p.B>=40&&p.energy>=40&&p.nutrition>=40&&p.burden<40&&!weatherDamage){
@@ -221,6 +221,7 @@ function step(s,{visible=true,held=null,guestEngaged=false,puddleOnScreen}={}){
  Sunlight.earn(s,photoFriends,visible);
  Swim.begin(s,event);
  Obj.grant(requests);Obj.progress(s);
+ AfterRain.offerPair(s,active,held,busy);
  for(const p of active){
   if(p.justDrank){delete p.justDrank;s.environment.tutorialDone=true;p.actionSeconds=0;event(s,'drink',p.name+' · 스스로 샘터에서 물을 마셨어요.',{individual:p.id});if(!p.first.drink){p.first.drink=true;p.xp=Math.min(150,p.xp+2);}discovery(s,'first-drink','샘터에서 처음 물을 마셨어요.',visible);}
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';
@@ -492,7 +493,10 @@ function valid(s){
  World.validate(s);Trees.validate(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);const wb=World.bounds(s);
  if(!finite(s.savedAt)||!finite(s.worldTick)||!Number.isInteger(s.worldTick)||!finite(s.layoutRevision)||!['game','landscape'].includes(s.mode)||typeof s.started!=='boolean')throw Error('시계 또는 모드 기록이 올바르지 않아요.');
  if(!s.weather||!['sun','cloud','rain','fog','snow'].includes(s.weather.kind)||!finite(s.weather.remaining,0,240)||!finite(s.weather.streak,1,2)||!finite(s.weather.intensity,0,100)||!finite(s.weather.wind,0,100)||!finite(s.weather.strongSeconds)||!finite(s.weather.transition,0,10)||!Number.isFinite(s.weather.lastRainEnd))throw Error('날씨 기록을 확인해 주세요.');
- if(s.weather.afterRainPlayedAt!==undefined&&(!Number.isSafeInteger(s.weather.afterRainPlayedAt)||!finite(s.weather.afterRainPlayedAt,0,s.worldTick)))throw Error('비가 갠 뒤의 활동 기록을 확인해 주세요.');
+ for(const key of ['afterRainPlayedAt','afterRainSharedAt']){
+  const tick=s.weather[key];
+  if(tick!==undefined&&(!Number.isSafeInteger(tick)||!finite(tick,0,s.worldTick)))throw Error('비가 갠 뒤의 활동 기록을 확인해 주세요.');
+ }
  if(!s.climate||['T','H','L'].some(k=>!finite(s.climate[k],0,100)))throw Error('기후 기록을 확인해 주세요.');
  if(!s.rng||['weather','behavior','neighbor'].some(k=>!finite(s.rng[k],0,4294967295)||!Number.isInteger(s.rng[k])))throw Error('난수 기록을 확인해 주세요.');
  /* 1.2.6 보관함: an object put away lives in s.objects.stored (with its water) instead of s.patches */const allPatches=[...(s.patches||[]),...(s.objects?.stored||[])];if(!s.patches||PATCHES.some(z=>!allPatches.some(p=>p.id===z.id))||new Set(allPatches.map(p=>p.id)).size!==allPatches.length||(s.objects?.stored||[]).some(p=>!STORABLE.includes(Obj.kindOf(p.id))))throw Error('정원 구역이 누락되었어요.');

@@ -11,7 +11,7 @@ test('after-rain previews run real glances, shelter exits, taps and affinity for
    a.equal(lead.species,species);
    a.equal(s.settings.reducedMotion,true);
    F.valid(s);
-   let glanced=false,shook=false,taps=0,replies=0;
+   let glanced=false,shook=false,taps=0,replies=0,paired=false;
    for(let i=0;i<12;i++){
     v.update(1);
     glanced||=rain.glance(s,lead)!=null;
@@ -21,14 +21,16 @@ test('after-rain previews run real glances, shelter exits, taps and affinity for
      a.ok(lead.motion.distance>0);
     }
     if(lead.motion.kind==='splash')taps++;
+    paired||=!!rain.outing(s)?.paired;
     if(rain.live(s)?.replyAt===s.worldTick)replies++;
    }
    const events=s.events.filter(e=>e.type==='after-rain');
    const plays=kind==='rainSolo'||kind==='rainPair';
    a.equal(events.length,plays?1:0,species+' '+kind);
-   a.equal(taps,plays?4:0);
+   a.equal(taps,kind==='rainPair'?3:plays?4:0);
    a.equal(replies,kind==='rainPair'?1:0);
    if(kind==='rainPair'){
+    a.ok(paired);
     a.equal(events[0].companion,friend.id);
     a.equal(F.Objects.affinity(s,lead,friend),1);
     a.match(v.status(),/친밀도 \+1/);
