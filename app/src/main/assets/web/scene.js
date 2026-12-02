@@ -364,10 +364,10 @@ class ForestScene {
  rainPuddle(pool){
   const c=this.ctx,x=pool.point.x*this.w,y=pool.point.y*this.h;
   const {r,level,stone,wide,high}=ForestSurfaces.rainPoolSize(pool,this.w);
-  const depth=Math.min(1,pool.amount/1.35),seed=pool.point.x*7+pool.point.y*3;
+   const depth=Math.min(1,Math.max(level,pool.amount/1.35)),seed=pool.point.x*7+pool.point.y*3;
   if(stone)ForestSurfaces.wash(c,x-3,y-r*.62,r*.74,r*.76,'113,117,88',.28*Math.sqrt(level),seed);
   ForestSurfaces.wash(c,x-1,y+1,wide*1.25,high*1.32,'115,109,83',.14*Math.sqrt(level),seed);
-  ForestSurfaces.wash(c,x,y,wide,high,'111,152,149',.53*Math.sqrt(depth),seed);
+   ForestSurfaces.wash(c,x,y,wide,high,'111,152,149',.53*Math.sqrt(depth),seed);
  }
  terrain(p){const type=Forest.Objects.kindOf(p.id),c=this.ctx,im=this.sa('terrain'),ix={rock:0,moss:1,shade:2,crevice:3,litter:4}[type];if(ix===undefined)return;
   const s=this.state(),size={rock:.28,moss:.3,shade:.34,crevice:.25,litter:.23}[type]*this.w*(this.objectExpansionPreview?.id===p.id?this.objectExpansionPreview.scale:Forest.Objects.scale(s,p.id)),sh=im.height/2,sw=im.width/3,x=p.x*this.w,y=p.y*this.h;
@@ -1449,7 +1449,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // hand used to peek out as dark bits under the stone's lower edge)
     const lead=rainScene?.pet===p,reply=rainScene?.companion===p&&rainScene.replyAt!==null;
     const splashAge=lead?s.worldTick-rainScene.started+fraction:reply?s.worldTick-rainScene.replyAt+fraction:null;
-    const bank=reply?rainScene.replySide:lead&&rainScene.replySide?-rainScene.replySide:0;
+    const bank=reply?rainScene.replySide:lead?rainScene.leadBank:0;
     const gesture=rainGesture(p),beats=bank?[[gesture.tap,-bank]]:RAIN_STEPS;
     const tapping=splashAge!==null&&(lead||splashAge<1);
     const footfall=tapping&&!s.settings.reducedMotion?rainStep(splashAge,beats,gesture.step):null;

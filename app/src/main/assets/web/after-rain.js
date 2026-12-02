@@ -6,8 +6,9 @@
  if(typeof module==='object')module.exports=api;else root.ForestAfterRain=api;
 })(globalThis,function(dep){
 'use strict';
-const PLAY_SECONDS=4,WINDOW=60,FADE=10,EXIT_WINDOW=18,REACH=.30,APPROACH=8,MIN_WATER=.6;
-const REPLY_STEPS=2,REPLY_REACH=.18,SHAKE_WET=.06;
+const PLAY_SECONDS=4,WINDOW=60,FADE=10,EXIT_WINDOW=18,REACH=.30,APPROACH=8;
+const NEARBY_STEPS=2,NEARBY_REACH=.12,REPLY_STEPS=2,REPLY_REACH=.18,SHAKE_WET=.06;
+const MIN_WATER=.25,MIN_FINISH_WATER=.18,MIN_SKILL_WATER=.6,MAX_PLAY_WIND=30,DRY_RATE=.70;
 const BASINS={
  crevice:{cap:1.6,share:.34,min:0,dry:.48,x:.0325,y:.028,radius:.0375},
  rock:{cap:1,share:.16,min:.40,dry:.65,x:.036,y:.028,radius:.037},
@@ -29,7 +30,7 @@ const lastRain=s=>s.weather.lastRainEnd;
 function readyWeather(s){
  const E=dep('environment'),age=s.worldTick-lastRain(s);
  return lastRain(s)>=0&&age>=FADE&&age<=FADE+WINDOW&&s.weather.kind!=='rain'&&s.weather.kind!=='snow'&&
-  !s.environment.storm&&s.weather.wind<30&&E.precipitation(s,'rain')===0&&E.precipitation(s,'snow')===0&&dep('vitals').isDay(s);
+  !s.environment.storm&&s.weather.wind<=MAX_PLAY_WIND&&E.precipitation(s,'rain')===0&&E.precipitation(s,'snow')===0&&dep('vitals').isDay(s);
 }
 function readyFriend(s,p,leaving=false){
  const V=dep('vitals'),band=V.band(p),task=p.objectTask;
@@ -41,11 +42,15 @@ function readyFriend(s,p,leaving=false){
   !p.objectNeeds?.water&&!p.objectNeeds?.nutrition&&!p.objectNeeds?.energy&&
   p.B>=band.warnLo&&p.B<=band.hi&&p.nutrition>=band.warnLo&&p.energy>=55&&!dep('objects').coldCall(s,p);
 }
+function forRain(s,rain){
+ let scene=scenes.get(s);
+ if(scene?.rain!==rain){scene={rain,exits:new Map(),shakes:new Map(),play:null};scenes.set(s,scene);}
+ return scene;
+}
 function observeExit(s,p,facilityId){
  const rain=lastRain(s),age=s.worldTick-rain;
  if(rain<0||age<0||age>FADE+WINDOW)return;
- let scene=scenes.get(s);
- if(scene?.rain!==rain){scene={rain,exits:new Map(),shakes:new Map(),play:null};scenes.set(s,scene);}
+ const scene=forRain(s,rain);
  if(p.wetFilm>=SHAKE_WET&&!scene.shakes.has(p.id))
   scene.shakes.set(p.id,{at:Math.max(s.worldTick,rain+FADE),layout:s.layoutRevision});
  if(s.weather.afterRainPlayedAt!==rain)scene.exits.set(p.id,{facilityId,until:s.worldTick+EXIT_WINDOW,layout:s.layoutRevision});
@@ -87,6 +92,9 @@ function basinLayout(s){
  return result;
 }
 const pocketCapacity=id=>BASINS[dep('objects').kindOf(id)]?.cap;
+function evaporation(s,dry,filling){
+ return filling ? .10 : DRY_RATE*(dry+.32*s.climate.L/100+.32*s.weather.wind/100);
+}
 function collectRunoff(s,z,rain,intensity){
  const old=z.rainPocket??0;
  if(!old&&rain<=0)return rain;
@@ -95,8 +103,7 @@ function collectRunoff(s,z,rain,intensity){
  // Keep only rainfall already credited to this patch, before the rest reaches the soil.
  const filling=rain>0&&intensity>=shape.min&&basinLayout(s).points.has(z.id);
  const catchment=filling?Math.min(shape.cap-old,rain*shape.share):0;
- const evaporation=filling ? .10 : shape.dry+.32*s.climate.L/100+.32*s.weather.wind/100;
- const loss=Math.min(old+catchment,evaporation/60);
+ const loss=Math.min(old+catchment,evaporation(s,shape.dry,filling)/60);
  const left=old+catchment-loss;
  if(left>0)z.rainPocket=left;else delete z.rainPocket;
  s.ledger.evaporation+=loss;
@@ -122,8 +129,7 @@ function groundStep(s,intensity){
   // This catchment is outside the original object patches. Count its rain once and route the excess into the ground.
   const input=intensity>=site.min?W.patchRain({exposure:.09},intensity)*(1-W.rainCover(s,site.point)):0;
   const before=(old?.rainPocket??0)+input,pool=Math.min(site.cap,before);
-  const evaporation=input>0 ? .10 : site.dry+.32*s.climate.L/100+.32*s.weather.wind/100;
-  const loss=Math.min(pool,evaporation/60);
+  const loss=Math.min(pool,evaporation(s,site.dry,input>0)/60);
   s.ledger.rain+=input;s.ledger.outflow+=before-pool;s.ledger.evaporation+=loss;
   if(pool>loss)(s.world.groundPuddles??={})[id]={rainPocket:pool-loss,rainEpoch:input>0?s.weather.rainEpoch:old.rainEpoch};
   else if(old)delete records[id];
@@ -154,9 +160,11 @@ function groundPools(s,min=VISIBLE_WATER){
  });
 }
 function spots(s,p,hut){
- const S=dep('spatial'),Sh=dep('shelter'),W=dep('world'),door=Sh.entry(hut),near=[];
+ const S=dep('spatial'),Sh=dep('shelter'),W=dep('world'),door=hut?Sh.entry(hut):null,near=[];
+ const pace=door?null:S.gait({...p},s).speed;
+ const reach=door?REACH:Math.min(NEARBY_REACH,pace*NEARBY_STEPS);
  const add=(kind,id,point,radius)=>{
-  if(S.distance(door,point)<=.42&&S.distance(p,point)<=REACH)near.push({kind,id,point,radius});
+  if((!door||S.distance(door,point)<=.42)&&S.distance(p,point)<=reach)near.push({kind,id,point,radius});
  };
  const drinking=new Set(Array.from(sips.get(s)?.values()??[],sip=>sip.pool));
  for(const z of s.patches){
@@ -167,13 +175,14 @@ function spots(s,p,hut){
  for(const pool of groundPools(s,MIN_WATER)){
   if(pool.rainEpoch===s.weather.lastRainEpoch&&!drinking.has(pool.id))add('rain',pool.id,pool.point,pool.radius);
  }
- for(const d of dep('skills').puddles(s))if(d.W>=MIN_WATER)add('puddle',d.id,{x:d.x,y:d.y},.035);
+ for(const d of dep('skills').puddles(s))if(d.W>=MIN_SKILL_WATER)add('puddle',d.id,{x:d.x,y:d.y},.035);
  near.sort((a,b)=>S.distance(a.point,p)-S.distance(b.point,p));
  for(const item of near.slice(0,2)){
   const {point,radius}=item;
   for(const [dx,dy] of [[0,0],[.68,0],[-.68,0],[.48,.23],[0,.34]]){
    const to={x:point.x+dx*radius,y:point.y+dy*radius};
-   if(S.distance(p,to)>REACH||Sh.cover(s,to)||W.onIce(s,to)||!S.walkable(s,to,p.id)||!S.segment(s,p,to,p.id))continue;
+   if(S.distance(p,to)>reach||Sh.cover(s,to)||W.onIce(s,to))continue;
+   if(door?!(S.walkable(s,to,p.id)&&S.segment(s,p,to,p.id)):!S.canStepDirectly(s,p,to))continue;
    if(s.individuals.some(q=>q!==p&&q.active&&!q.mounted&&S.distance(q,to)<(S.diameter(p)+S.diameter(q))*.55))continue;
    return {...item,to};
   }
@@ -183,8 +192,8 @@ function spots(s,p,hut){
 function playPool(s,play){
  const water=source(s,play.kind,play.id);
  if(!water)return null;
- if(play.kind==='rain')return poolAt(s,play.id,water,MIN_WATER);
- return water.W>=MIN_WATER?{point:play.point,radius:play.radius,amount:water.W,cap:water.cap??water.W}:null;
+ if(play.kind==='rain')return poolAt(s,play.id,water,MIN_FINISH_WATER);
+ return water.W>=MIN_SKILL_WATER?{point:play.point,radius:play.radius,amount:water.W,cap:water.cap??water.W}:null;
 }
 function available(s,play){
  return readyWeather(s)&&play.layout===s.layoutRevision&&!!playPool(s,play);
@@ -249,6 +258,22 @@ function sip(s,p){
  if(++task.count>=SIP.seconds||z.rainPocket<.025)drinks.delete(p.id);
  return {kind:'drink',distance:0,water:amount,rainSip:'drink',sipX:pool.point.x};
 }
+function reserve(s,scene,p,spot,nearby){
+ const lastWalkingTick=s.worldTick+(nearby?NEARBY_STEPS-1:APPROACH);
+ scene.play={...spot,actor:p.id,layout:s.layoutRevision,deadline:lastWalkingTick,
+  started:null,nearby,last:s.worldTick-1};
+ return scene.play;
+}
+// The object planner offers this only when the friend is choosing a new free activity.
+function offer(s,p){
+ const rain=lastRain(s),scene=scenes.get(s);
+ if(!readyWeather(s)||s.weather.afterRainPlayedAt===rain||scene?.rain===rain&&scene.play||
+   s.worldTick>rain+FADE+WINDOW-PLAY_SECONDS-NEARBY_STEPS||!readyToReply(s,p))return false;
+ const spot=spots(s,p,null);
+ if(!spot)return false;
+ reserve(s,forRain(s,rain),p,spot,true);
+ return true;
+}
 function move(s,p,event){
  const scene=scenes.get(s);
  if(!scene)return null;
@@ -263,21 +288,22 @@ function move(s,p,event){
   if(!spot)return null;
   scene.exits.delete(p.id);
   if(p.objectTask)dep('objects').release(s,p,'interrupt');
-  play=scene.play={...spot,actor:p.id,layout:s.layoutRevision,deadline:s.worldTick+APPROACH,started:null};
+  play=reserve(s,scene,p,spot,false);
  }
  if(play.actor!==p.id)return null;
  if(!readyFriend(s,p)||!available(s,play)){scene.play=null;return null;}
  if(play.started===null){
   const S=dep('spatial');
   if(S.distance(p,play.to)>=.001){
-   if(s.worldTick>play.deadline||!S.segment(s,p,play.to,p.id)){scene.play=null;return null;}
-   const motion=S.travel(s,p,play.to,APPROACH);
-   if(!motion.distance&&!motion.arrived){scene.play=null;return null;}
+   if(s.worldTick>play.deadline||!play.nearby&&!S.segment(s,p,play.to,p.id)){scene.play=null;return null;}
+   const motion=play.nearby?S.stepDirectly(s,p,play.to):S.travel(s,p,play.to,APPROACH);
+   if(!motion?.distance&&!motion?.arrived){scene.play=null;return null;}
    p.nextObjectChoice=Math.max(p.nextObjectChoice??0,s.worldTick+2);
    play.last=s.worldTick;
    return motion;
   }
-  if(s.worldTick>scene.rain+FADE+WINDOW-PLAY_SECONDS){scene.play=null;return null;}
+  const water=playPool(s,play);
+  if(s.worldTick>scene.rain+FADE+WINDOW-PLAY_SECONDS||!water||water.amount<MIN_WATER){scene.play=null;return null;}
   play.started=s.worldTick;
   s.weather.afterRainPlayedAt=scene.rain;
  }
@@ -303,7 +329,10 @@ function readyToReply(s,p){
 }
 function invite(s,held,busy){
  const play=scenes.get(s)?.play;
- if(play?.started!==s.worldTick)return;
+ if(play?.started==null||play.replySide||play.last!==s.worldTick)return;
+ const age=s.worldTick-play.started;
+ const stepsLeft=REPLY_STEPS-age;
+ if(age<0||stepsLeft<=0)return;
  const S=dep('spatial'),Sh=dep('shelter'),W=dep('world');
  const actor=s.individuals.find(p=>p.id===play.actor),point=play.point;
  if(!actor)return;
@@ -316,11 +345,13 @@ function invite(s,held,busy){
   const gap=.54*(S.diameter(actor)+S.diameter(friend));
   const to={x:point.x+side*Math.max(play.radius*.95,side*offset+gap),y:point.y+.006};
   const pace=S.gait({...friend},s).speed;
-  if(S.distance(friend,to)>REPLY_STEPS*pace||Sh.cover(s,to)||W.inWater(s,to)||W.onIce(s,to)||
+  if(S.distance(friend,to)>stepsLeft*pace||Sh.cover(s,to)||W.inWater(s,to)||W.onIce(s,to)||
     s.individuals.some(p=>p!==friend&&p.active&&S.distance(p,to)<.5*(S.diameter(p)+S.diameter(friend)))||
     !S.canStepDirectly(s,friend,to))continue;
-  play.reply={id:friend.id,to,tapped:null,last:null};
+  play.reply={id:friend.id,to,earliestTap:age+2,tapped:null,last:null};
   play.replySide=side;
+  // Keep the first friend's already playing motion intact for a late reply.
+  play.leadBank=age===0?-side:0;
   break;
  }
 }
@@ -336,7 +367,7 @@ function reply(s,p){
   answer.last=s.worldTick;
   return step;
  }
- if(age<2)return null;
+ if(age<answer.earliestTap)return null;
  if(!S.canStepDirectly(s,p,answer.to)){play.reply=null;return null;}
  answer.tapped=answer.last=s.worldTick;
  return {kind:'splash',distance:0};
@@ -350,7 +381,8 @@ function outing(s){
  const companion=answer&&(answer.last===s.worldTick||answer.tapped!==null)?
   s.individuals.find(p=>p.id===answer.id&&p.active&&!p.mounted):null;
  return {pet,point:play.point,started:play.started,rainEnd:scene.rain,
-  companion,replyAt:answer?.tapped??null,replySide:play.replySide,replyMoving:!!answer&&answer.last===s.worldTick&&answer.tapped===null};
+  companion,replyAt:answer?.tapped??null,replySide:play.replySide,leadBank:play.leadBank,
+  replyMoving:!!answer&&answer.last===s.worldTick&&answer.tapped===null};
 }
 function live(s){const current=outing(s);return current?.started!=null?{...current,pool:playPool(s,scenes.get(s).play)}:null;}
 function cancel(s,id){
@@ -371,5 +403,5 @@ function copyForTick(from,to){
  const drinks=sips.get(from);if(drinks?.size)sips.set(to,new Map([...drinks].map(([id,sip])=>[id,{...sip}])));
  return to;
 }
-return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shake,prepare,sip,move,invite,reply,outing,live,cancel,copyForTick};
+return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shake,prepare,sip,offer,move,invite,reply,outing,live,cancel,copyForTick};
 });

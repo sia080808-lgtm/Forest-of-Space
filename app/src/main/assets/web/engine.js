@@ -99,7 +99,7 @@ function step(s,{visible=true,held=null,guestEngaged=false}={}){
  const previousRider=s.world?.lake?.boat?.rider;
  if(previousRider)Boat.step(s,held,rng);
  Swim.check(s,held);
- Obj.prepare(s,held,rng,Hangouts.offer);Sh.prepare(s,held,Space);
+ Obj.prepare(s,held,rng,Hangouts.offer,AfterRain.offer);Sh.prepare(s,held,Space);
  const participants=Social.prepare(s,held);
  const aboard=s.world?.lake?.boat?.rider;
  const busy=new Set([...participants,...(s.world?.lake?.swim?.ids||[])]);
