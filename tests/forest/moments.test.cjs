@@ -171,3 +171,34 @@ test('spring petals and summer leaves float in open water and use the same nearb
  s.worldTick=3*F.Environment.SEASON_LEN+240;
  assert.deepEqual(Leaves.points(s,0),[]);
 });
+test('lake drift spans both shores and crosses the middle while staying inside the painted water',()=>{
+ const s=F.create(0,3),{cx,cy}=F.World.LAKE;
+ s.worldTick=7400;
+ F.World.openLake(s);
+ const opening=Leaves.points(s,0);
+ assert.ok(opening.some(q=>q.x<cx-.45));
+ assert.ok(opening.some(q=>Math.abs(q.x-cx)<.15&&Math.abs(q.y-cy)<.16));
+ assert.ok(opening.some(q=>q.x>cx+.45));
+
+ for(let bearing=0;bearing<8;bearing++){
+  Object.assign(s.weather,{wind:100,wind_dir:bearing*Math.PI/4});
+  const crossing=[];
+  for(let t=0;t<48;t+=.25){
+   const points=Leaves.points(s,t);
+   assert.ok(points.length<=5&&points.filter(q=>q.alpha>.4).length>=2);
+   assert.ok(points.every(q=>F.World.waterD(q.x,q.y)<.97));
+   crossing.push(...points.filter(q=>q.sprite==='maple-2'&&q.alpha>.55));
+  }
+  assert.ok(crossing.some(q=>q.x>cx+.45));
+  assert.ok(crossing.some(q=>Math.abs(q.x-cx)<.05));
+  assert.ok(crossing.some(q=>q.x<cx-.45));
+ }
+
+ const windy=Leaves.points(s,0);
+ s.weather.wind=0;
+ assert.notDeepEqual(Leaves.points(s,0),windy);
+ s.settings.reducedMotion=true;
+ const still=Leaves.points(s,0);
+ Object.assign(s.weather,{wind:100,wind_dir:0});
+ assert.deepEqual(Leaves.points(s,20),still);
+});

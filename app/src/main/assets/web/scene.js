@@ -1390,7 +1390,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.mending=this.mendingFrame(s,fraction);const base=c.getTransform();
   const enter=()=>{c.save();c.translate(this.camera.tx,this.camera.ty);c.scale(this.camera.scale,this.camera.scale);c.beginPath();c.rect(wb.x0*w,wb.y0*h,(wb.x1-wb.x0)*w,(wb.y1-wb.y0)*h);c.clip();};
   const a=this.camera.world(0,0),b=this.camera.world(this.vw,this.vh),view={x0:a.x,y0:a.y,x1:b.x,y1:b.y};
-  this.lakeLeaves=Forest.World.mayCrossWater(s,view.x0-.24,view.y0-.24,view.x1+.24,view.y1+.24)?globalThis.ForestLakeLeaves?.points(s,this.phase)||[]:[];
+  const leaves=globalThis.ForestLakeLeaves;
+  this.lakeLeaves=[];
+  if(leaves&&Forest.World.mayCrossWater(s,view.x0-.24,view.y0-.24,view.x1+.24,view.y1+.24)){
+   const target=leaves.breeze(s);
+   const breeze=this.lakeBreeze??={...target,at:this.phase};
+   const blend=1-Math.exp(-Math.max(0,this.phase-breeze.at)/2);
+   breeze.x+=(target.x-breeze.x)*blend;breeze.y+=(target.y-breeze.y)*blend;breeze.at=this.phase;
+   this.lakeLeaves=leaves.points(s,this.phase,breeze);
+  }
   const glanceLeaves=this.lakeLeaves.filter(q=>overlapsView(view,q.x,q.y,q.x,q.y));
   const cal=this.cal(),trees=Forest.Trees.drafts(s,this.preview).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
   enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
