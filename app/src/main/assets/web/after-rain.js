@@ -281,16 +281,20 @@ function reserve(s,scene,p,spot,nearby){
  return scene.play;
 }
 // Keep the completed activity intact until there is a reachable bank.
-function offer(s,p,finished=null){
- const rain=lastRain(s),scene=scenes.get(s);
- if(!readyWeather(s)||s.weather.afterRainPlayedAt===rain||scene?.rain===rain&&scene.play||
-   s.worldTick>rain+LAST_PLAY_START-NEARBY_STEPS||!readyToReply(s,p,finished))return false;
- const spot=spots(s,p,null);
- if(!spot)return false;
+function finishLeisure(s,p,finished){
  if(finished){
   if(p.objectTask===finished)dep('objects').release(s,p,'complete');
   else if(p.stroll===finished)delete p.stroll;
  }
+}
+function offer(s,p,finished=null){
+ const rain=lastRain(s),scene=scenes.get(s);
+ if(!readyWeather(s))return false;
+ if(scene?.rain===rain&&scene.play)return finished?joinAfterLeisure(s,p,scene,finished):false;
+ if(s.weather.afterRainPlayedAt===rain||s.worldTick>rain+LAST_PLAY_START-NEARBY_STEPS||!readyToReply(s,p,finished))return false;
+ const spot=spots(s,p,null);
+ if(!spot)return false;
+ finishLeisure(s,p,finished);
  reserve(s,forRain(s,rain),p,spot,true);
  return true;
 }
@@ -443,31 +447,68 @@ function passRipple(s){
  const pool=playPool(s,pass);
  return pool?{...pass,pool,seconds:PASS_RIPPLE_SECONDS}:null;
 }
+function replySpot(s,play,actor,friend,steps){
+ const S=dep('spatial'),Sh=dep('shelter'),W=dep('world'),point=play.point;
+ if(S.distance(friend,point)>REPLY_REACH)return null;
+ const offset=actor.x-point.x;
+ const side=Math.abs(offset)>.006?-Math.sign(offset):Math.sign(friend.x-point.x)||1;
+ const gap=.54*(S.diameter(actor)+S.diameter(friend));
+ const to={x:point.x+side*Math.max(play.radius*.95,side*offset+gap),y:point.y+.006};
+ const pace=S.gait({...friend,action:'wander'},s).speed;
+ if(S.distance(friend,to)>steps*pace||Sh.cover(s,to)||W.inWater(s,to)||W.onIce(s,to)||
+   s.individuals.some(p=>p!==friend&&p.active&&S.distance(p,to)<.5*(S.diameter(p)+S.diameter(friend)))||
+   !S.canStepDirectly(s,friend,to))return null;
+ return {side,to};
+}
+function reserveReply(play,friend,spot,earliestTap,fromLeisure=false){
+ play.reply={id:friend.id,to:spot.to,earliestTap,tapped:null,last:null,fromLeisure};
+ play.replySide=spot.side;
+}
+function canJoin(s,scene=scenes.get(s)){
+ const play=scene?.play;
+ if(play?.started==null||play.replySide||scene.pass||scene.rain!==lastRain(s)||play.last!==s.worldTick-1)return false;
+ const age=s.worldTick-play.started;
+ return age>=1&&age<=PLAY_SECONDS-2&&available(s,play);
+}
+function joinAfterLeisure(s,p,scene,finished){
+ const play=scene.play;
+ if(play.actor===p.id||!canJoin(s,scene)||!readyToReply(s,p,finished))return false;
+ const age=s.worldTick-play.started,steps=Math.min(REPLY_STEPS,PLAY_SECONDS-1-age);
+ const actor=s.individuals.find(q=>q.id===play.actor);
+ if(!actor||!readyFriend(s,actor))return false;
+ const spot=replySpot(s,play,actor,p,steps);
+ if(!spot)return false;
+ finishLeisure(s,p,finished);
+ p.nextObjectChoice=s.worldTick;
+ // This choice occurs before movement, so this tick can cover the first step.
+ reserveReply(play,p,spot,age+1,true);
+ return true;
+}
+function keepReply(s,p){
+ const scene=scenes.get(s),play=scene?.play,answer=play?.reply;
+ if(!answer?.fromLeisure||answer.id!==p.id||answer.tapped!==null||scene.rain!==lastRain(s)||play.last!==s.worldTick-1||
+   s.worldTick-play.started>=PLAY_SECONDS||!readyToReply(s,p)||!available(s,play))return false;
+ const actor=s.individuals.find(q=>q.id===play.actor);
+ return !!actor&&readyFriend(s,actor);
+}
 function invite(s,held,busy){
  const scene=scenes.get(s),play=scene?.play;
  if(play?.started==null||play.replySide||scene.pass||play.last!==s.worldTick)return;
  const age=s.worldTick-play.started;
  const stepsLeft=REPLY_STEPS-age;
  if(age<0||stepsLeft<=0)return;
- const S=dep('spatial'),Sh=dep('shelter'),W=dep('world');
+ const S=dep('spatial');
  const actor=s.individuals.find(p=>p.id===play.actor),point=play.point;
  if(!actor)return;
  const nearby=s.individuals.filter(p=>p!==actor&&S.distance(p,point)<=REPLY_REACH&&
   !blocked(s,p.id,held,busy)&&readyToReply(s,p)&&p.motion?.tick===s.worldTick&&p.motion.kind==='idle'&&p.motion.distance===0);
  nearby.sort((a,b)=>S.distance(a,point)-S.distance(b,point)||a.id.localeCompare(b.id));
  for(const friend of nearby){
-  const offset=actor.x-point.x;
-  const side=Math.abs(offset)>.006?-Math.sign(offset):Math.sign(friend.x-point.x)||1;
-  const gap=.54*(S.diameter(actor)+S.diameter(friend));
-  const to={x:point.x+side*Math.max(play.radius*.95,side*offset+gap),y:point.y+.006};
-  const pace=S.gait({...friend},s).speed;
-  if(S.distance(friend,to)>stepsLeft*pace||Sh.cover(s,to)||W.inWater(s,to)||W.onIce(s,to)||
-    s.individuals.some(p=>p!==friend&&p.active&&S.distance(p,to)<.5*(S.diameter(p)+S.diameter(friend)))||
-    !S.canStepDirectly(s,friend,to))continue;
-  play.reply={id:friend.id,to,earliestTap:age+2,tapped:null,last:null};
-  play.replySide=side;
+  const spot=replySpot(s,play,actor,friend,stepsLeft);
+  if(!spot)continue;
+  reserveReply(play,friend,spot,age+2);
   // Keep the first friend's already playing motion intact for a late reply.
-  if(age===0&&!play.leadBank)play.leadBank=-side;
+  if(age===0&&!play.leadBank)play.leadBank=-spot.side;
   break;
  }
 }
@@ -522,5 +563,5 @@ function copyForTick(from,to){
  const drinks=sips.get(from);if(drinks?.size)sips.set(to,new Map([...drinks].map(([id,sip])=>[id,{...sip}])));
  return to;
 }
-return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shake,prepare,sip,offer,move,observePuddles,observePassers,glance,passRipple,invite,reply,outing,live,cancel,copyForTick};
+return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shake,prepare,sip,offer,canJoin,keepReply,move,observePuddles,observePassers,glance,passRipple,invite,reply,outing,live,cancel,copyForTick};
 });

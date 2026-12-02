@@ -433,11 +433,21 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
   const demo=scene.inspector,s=demo.state,[actor,friend]=s.individuals;
   assert.ok(panel.textContent.includes(label));
   assert.equal(actor.species,'madi');
+  if(id==='rainPair')assert.ok(friend.stroll);
   const probe=()=>id==='rainLook'?rain.glance(s,actor)!=null:id==='rainShake'?rain.shake(s,actor)!=null:
    !!rain.live(s)&&(id==='rainSolo'||rain.live(s).replyAt!=null);
-  for(let i=0;i<10&&!probe();i++)demo.update(1);
+  let joined=false;
+  for(let i=0;i<10&&!probe();i++){
+   demo.update(1);
+   if(id==='rainPair'&&rain.live(s)?.replyMoving){
+    joined=true;
+    assert.equal(friend.stroll,undefined);
+    assert.match(demo.status(),/산책을 마친 친구가 물가로 다가와요/);
+   }
+  }
   assert.ok(probe(),id);
   if(id==='rainPair'){
+   assert.ok(joined);
    demo.update(4);
    assert.equal(F.Objects.affinity(s,actor,friend),1);
    assert.match(demo.status(),/친밀도 \+1/);

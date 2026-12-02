@@ -624,7 +624,7 @@ function welcomeShadeOption(s,p,n){
  const q=option(s,p,id,'rest','welcomeShade',true,true);
  return q.fail?null:q;
 }
-function choose(s,p,rng,offerHangout,offerRainPlay){
+function choose(s,p,rng,offerHangout,rain){
  if(!p.active||p.mounted)return;
  if(p.warmVisit){if(Warm.keep(s,p))return;Warm.leave(s,p);}
  const W=dep('weather-care'),Sh=dep('shelter'),V=dep('vitals'),n=needs(p);p.objectNeeds=n;
@@ -684,7 +684,10 @@ function choose(s,p,rng,offerHangout,offerRainPlay){
  if(valid&&!emergencyChange&&!danger&&!weatherCall&&!lookForMeal&&s.worldTick-(current.since??s.worldTick)<HOLD){const lo=dep('vitals').band(p).lo;if(['water','nutrition'].includes(current.reason)||current.reason==='energy'&&p.B>=lo-3&&p.nutrition>=lo-3){p.nextObjectChoice=s.worldTick+5;return;}}
  if(valid&&!emergencyChange&&current.reason==='safety'&&danger){p.nextObjectChoice=s.worldTick+5;return;}
  if(!current&&!danger&&!Object.values(n).some(Boolean)&&p.action==='groom'&&p.actionSeconds>0)return;
- if(!current&&s.worldTick<(p.nextObjectChoice||0)&&!danger&&grade>1)return;
+ const walk=p.stroll;
+ const finishedStroll=walk?.arrivedAt!=null&&s.worldTick-walk.arrivedAt>=walk.linger&&
+  !walk.heat&&!walk.lake&&!walk.puddle&&!walk.perch&&!walk.shelf&&!walk.ice&&!walk.board;
+ if(!current&&s.worldTick<(p.nextObjectChoice||0)&&!danger&&grade>1&&!(finishedStroll&&rain?.canJoin(s)))return;
  const definitions=[],options=[];
  const add=(id,k,r,free=false,exact=false)=>{
   const all=exact||!COPY_KINDS.includes(id)?[]:patchesOf(s,id).map(objectId);
@@ -735,12 +738,10 @@ function choose(s,p,rng,offerHangout,offerRainPlay){
  else {
   // Free visits preserve species expression without competing with actual needs.
   if(p.stroll&&!current){
-   const walk=p.stroll;
-   const finished=walk.arrivedAt!=null&&s.worldTick-walk.arrivedAt>=walk.linger&&
-    !walk.heat&&!walk.lake&&!walk.puddle&&!walk.perch&&!walk.shelf&&!walk.ice&&!walk.board;
-   if(finished&&offerRainPlay?.(s,p,walk))return;
+   if(finishedStroll&&rain?.offer(s,p,walk))return;
    p.nextObjectChoice=s.worldTick+5;return;
   }
+  if(!current&&rain?.keepReply(s,p))return;
   const welcomeChoice=!valid&&!p.stroll&&welcomeShadeOption(s,p,n);
   if(welcomeChoice)options.push(welcomeChoice);
   else {
@@ -754,7 +755,7 @@ function choose(s,p,rng,offerHangout,offerRainPlay){
    const finishedVisit=current?.free&&current.reason==='free'&&current.arrived&&
     current.object!=='shelter'&&goalsDone(s,p,current);
    const roll=rng(s,'behavior'),groomUp=P.leaf?.55:.25;const doneFree=!current||current.free&&!valid;if(roll<groomUp&&doneFree){if(current)release(s,p,'complete');startGroom(s,p);return;}
-   if((!current||finishedVisit)&&offerRainPlay?.(s,p,finishedVisit?current:null))return;
+   if((!current||finishedVisit)&&rain?.offer(s,p,finishedVisit?current:null))return;
    const winterOuting=s.weather.kind==='sun'&&iceWeather(s);
    const walkChance=winterOuting ? .65 : STROLL.chance;
    if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
@@ -795,12 +796,12 @@ function choose(s,p,rng,offerHangout,offerRainPlay){
 
  }
 }
-function prepare(s,held,rng,offerHangout,offerRainPlay){
+function prepare(s,held,rng,offerHangout,rain){
  for(const p of [...s.individuals].sort((a,b)=>urgency(s,a)-urgency(s,b)||(a.objectWait?.since??s.worldTick)-(b.objectWait?.since??s.worldTick)||a.id.localeCompare(b.id))){
   if(!p.active||p.mounted||held===p.id){delete p.heatSince;release(s,p,'interrupt');continue;}
   trackHeat(s,p);
   if(dep('friendship').busy(s,p.id)||s.world?.lake?.swim?.ids.includes(p.id)||p.id===s.world?.lake?.boat?.rider||s.social.sessions.some(a=>a.ids.includes(p.id)))continue;
-  choose(s,p,rng,offerHangout,offerRainPlay);
+  choose(s,p,rng,offerHangout,rain);
  }
  trackShelfMeeting(s);
 }
