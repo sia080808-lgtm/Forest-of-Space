@@ -37,6 +37,15 @@ function scene(s){
  }
  return null;
 }
+function dances(s){
+ const out=[];
+ for(const a of states.get(s)?.sessions||[]){
+  if(a.type!=='dance'||a.last!==s.worldTick||s.worldTick-a.started<2)continue;
+  const people=a.ids.map(id=>s.individuals.find(p=>p.id===id&&p.active&&!p.mounted));
+  if(people.every(Boolean))out.push({started:a.started,people,point:midpoint(...people)});
+ }
+ return out;
+}
 function state(s){
  let value=states.get(s);
  if(!value){value={sessions:[],after:{},pairAfter:new Map(),next:0};states.set(s,value);}
@@ -241,5 +250,5 @@ function pose(s,p){
  return {type:a.type,face:look?face:viewFace,text:a.type==='watch'?'놀란 친구를 돌아보고 함께 물가를 보고 있어요':
   a.type==='dance'?'친한 친구와 빙글빙글 춤추고 있어요':'친구를 기다리며 함께 산책하고 있어요'};
 }
-return {prepare,tick,cancel,busy,pose,copyForTick,scene,momentText};
+return {prepare,tick,cancel,busy,pose,copyForTick,scene,momentText,dances};
 });
