@@ -1,13 +1,20 @@
 (function(root,factory){
- const api=factory(n=>typeof module==='object'?require('./'+n+'.js'):root[{'after-rain':'ForestAfterRain',friendship:'ForestFriendship' }[n]]);
+ const api=factory(n=>typeof module==='object'?require('./'+n+'.js'):root[{'after-rain':'ForestAfterRain',friendship:'ForestFriendship',environment:'ForestEnvironment'}[n]]);
  if(typeof module==='object')module.exports=api;else root.ForestMoments=api;
 })(globalThis,function(dep){
 'use strict';
-const LIMIT=3,MAX_TICKS=6,MAX_BYTES=650000;
+const MAX_TICKS=6,DAY_TICKS=dep('environment').DAY_SECONDS;
 const TITLES={puddle:'물장구',shake:'잎에 맺힌 물 털기',dance:'빙글빙글 춤'};
 const clone=value=>JSON.parse(JSON.stringify(value));
 const keyFor=s=>'forest-moments-v1:'+s.deviceId+':'+s.createdAt;
 const validPoint=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
+const day=tick=>Math.floor(tick/DAY_TICKS);
+const eventKind=e=>e.type==='after-rain'?'puddle':e.type==='friendship'&&e.activity==='dance'?'dance':null;
+function eventId(s,clip){
+ if(clip.eventId)return clip.eventId;
+ const actor=clip.frames[0].people[0].id;
+ return s.events.find(e=>e.tick===clip.tick&&e.individual===actor&&eventKind(e)===clip.kind)?.id;
+}
 function validClip(c){
  return typeof c?.id==='string'&&Object.hasOwn(TITLES,c.kind)&&Number.isSafeInteger(c.tick)&&validPoint(c.point)&&
   Array.isArray(c.names)&&c.names.length>0&&c.names.length<=2&&c.names.every(n=>typeof n==='string')&&
@@ -16,33 +23,36 @@ function validClip(c){
    Number.isSafeInteger(f?.tick)&&Array.isArray(f.people)&&f.people.length>0&&f.people.length<=2&&
    f.people.every(p=>typeof p?.id==='string'&&typeof p.species==='string'&&validPoint(p)));
 }
-function create(storage){
- let worldKey,lastTick,lastSample,records=[],pending=new Map();
- function save(){
+function create(storage,onStorageError){
+ let worldKey,lastTick,lastSample,records=[],deleted=[],pending=new Map();
+ function save(clips=records,removed=deleted){
   try{
-   const raw=JSON.stringify(records);
-   if(raw.length<=MAX_BYTES)storage?.setItem(worldKey,raw);
-  }catch{}
+   storage?.setItem(worldKey,JSON.stringify({clips,deleted:removed}));
+   return true;
+  }catch{return false;}
  }
  function switchWorld(s){
   const key=keyFor(s);
   if(key!==worldKey){
-   worldKey=key;lastTick=lastSample=undefined;records=[];pending.clear();
+   worldKey=key;lastTick=lastSample=undefined;records=[];deleted=[];pending.clear();
    try{
     const raw=storage?.getItem(key);
-    const saved=raw&&raw.length<=MAX_BYTES?JSON.parse(raw):null;
-    if(Array.isArray(saved))records=saved.slice(0,LIMIT).filter(validClip);
+    const saved=raw?JSON.parse(raw):null;
+    const clips=Array.isArray(saved)?saved:saved?.clips;
+    if(Array.isArray(clips))records=clips.filter(validClip);
+    if(Array.isArray(saved?.deleted))deleted=saved.deleted.filter(e=>typeof e?.id==='string'&&Number.isSafeInteger(e.tick));
    }catch{}
   }
   if((lastTick??0)>s.worldTick){lastSample=undefined;pending.clear();}
-  if(records.some(clip=>clip.tick>s.worldTick)){
-   records=records.filter(clip=>clip.tick<=s.worldTick);
-   save();
+  if(lastTick===undefined||lastTick>s.worldTick||day(lastTick)!==day(s.worldTick)){
+   const today=item=>item.tick<=s.worldTick&&day(item.tick)===day(s.worldTick);
+   const clips=records.filter(today),removed=deleted.filter(today);
+   if(clips.length!==records.length||removed.length!==deleted.length){
+    records=clips;deleted=removed;
+    save();
+   }
   }
   lastTick=s.worldTick;
- }
- function remember(clip){
-  records=[clip,...records.filter(r=>r.id!==clip.id)].sort((a,b)=>b.tick-a.tick).slice(0,LIMIT);
  }
  function background(s){
   return clone({...s,individuals:[],events:[],legacy:null,recruitment:{...s.recruitment,visitor:null}});
@@ -84,19 +94,32 @@ function create(storage){
    if(active.has(id))continue;
    pending.delete(id);
    const first=clip.frames[0].people[0].id;
-   const event=s.events.find(e=>e.tick===s.worldTick&&e.individual===first&&
-    (clip.kind==='puddle'?e.type==='after-rain':clip.kind==='dance'&&e.type==='friendship'&&e.activity==='dance'));
+   const event=s.events.find(e=>e.tick===s.worldTick&&e.individual===first&&eventKind(e)===clip.kind);
    if(clip.kind==='shake'||event){
     clip.tick=s.worldTick;
+    if(event)clip.eventId=event.id;
     const last=clip.frames.at(-1);
     if(event&&last.people.length>1&&!event.companion)clip.names=clip.names.slice(0,1);
-    remember(clip);
+    records=[clip,...records.filter(r=>r.id!==clip.id)];
     completed=true;
    }
   }
-  if(completed)save();
+  if(completed&&!save())onStorageError?.();
+  return completed;
  }
- return {sample,list(s){switchWorld(s);return records;},discard(){pending.clear();}};
+ function remove(s,id){
+  switchWorld(s);
+  const clip=records.find(r=>r.id===id);
+  if(!clip)return true;
+  const next=records.filter(r=>r!==clip),source=eventId(s,clip);
+  const removed=source?[...deleted,{id:source,tick:clip.tick}]:deleted;
+  if(!save(next,removed))return false;
+  records=next;deleted=removed;
+  return true;
+ }
+ return {sample,remove,list(s){switchWorld(s);return records;},
+  hiddenEvents(s){switchWorld(s);return new Set([...deleted.map(e=>e.id),...records.map(c=>eventId(s,c)).filter(Boolean)]);},
+  discard(){pending.clear();}};
 }
 function player(clip,reduced){
  const base=clone(clip.background),frames=clone(clip.frames);

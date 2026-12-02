@@ -50,18 +50,46 @@ test('a real wet shelter exit and finished splash produce ordered, independently
  assert.equal(still.state.worldTick,tick);
  assert.equal(still.state.settings.reducedMotion,true);
 });
-test('latest three survive reload, exclude future moments after restoring earlier state, and stay with their forest',()=>{
+test('all captured moments from the current forest day survive reload and expire when the day changes',()=>{
  const storage=localStore(),recorder=Moments.create(storage),before=rainExit(),first=run(before,recorder,35);
- const later=rainExit(1200);
+ const later=rainExit(45);
  later.deviceId=first.deviceId;later.createdAt=first.createdAt;
  const latest=run(later,recorder,35);
  const clips=recorder.list(latest);
- assert.deepEqual(clips.map(c=>c.kind),['puddle','shake','puddle']);
+ assert.deepEqual(clips.map(c=>c.kind),['puddle','shake','puddle','shake']);
  assert.deepEqual(Moments.create(storage).list(latest),clips);
  assert.equal(Moments.create(storage).list({...latest,deviceId:'another-forest'}).length,0);
- assert.deepEqual(Moments.create(storage).list(first).map(c=>c.id),[clips[2].id]);
- assert.deepEqual(Moments.create(storage).list(latest).map(c=>c.id),[clips[2].id]);
+ assert.deepEqual(Moments.create(storage).list(first).map(c=>c.id),clips.slice(2).map(c=>c.id));
+ assert.equal(Moments.create(storage).list({...first,worldTick:F.Environment.DAY_SECONDS-1}).length,2);
+ const tomorrow={...first,worldTick:F.Environment.DAY_SECONDS};
+ assert.deepEqual(Moments.create(storage).list(tomorrow),[]);
+ assert.deepEqual(Moments.create(storage).list(first),[]);
  assert.deepEqual(Moments.create({getItem:()=>'{broken'}).list(latest),[]);
+});
+test('deleting a recorded scene survives reload and hides its duplicate history without changing the world',()=>{
+ const storage=localStore(),recorder=Moments.create(storage);
+ const s=run(rainExit(),recorder,35),[clip,shake]=recorder.list(s),before=JSON.stringify(s);
+ const Today=require(web+'/today');
+ const history=()=>Today.collect(s).history;
+ assert.ok(history().some(row=>row.text.includes('물장구')));
+ assert.ok(!Today.collect(s,recorder.hiddenEvents(s)).history.some(row=>row.text.includes('물장구')));
+ assert.equal(recorder.remove(s,clip.id),true);
+ const reloaded=Moments.create(storage);
+ assert.deepEqual(reloaded.list(s),[shake]);
+ assert.ok(reloaded.hiddenEvents(s).has(clip.eventId));
+ assert.equal(JSON.stringify(s),before);
+ const tomorrow={...s,worldTick:F.Environment.DAY_SECONDS};
+ assert.equal(reloaded.hiddenEvents(tomorrow).size,0);
+});
+test('an earlier version’s recorded clips from today can still be replayed and removed',()=>{
+ const recorder=Moments.create(),s=run(rainExit(),recorder,35);
+ const old=recorder.list(s).map(({eventId,...clip})=>clip);
+ let raw=JSON.stringify(old);
+ const migrated=Moments.create({getItem:()=>raw,setItem:(_,value)=>{raw=value;}});
+ assert.deepEqual(migrated.list(s),old);
+ assert.equal(migrated.remove(s,old[0].id),true);
+ assert.equal(migrated.hiddenEvents(s).size,1);
+ assert.deepEqual(JSON.parse(raw).clips,[old[1]]);
 });
 test('an aborted puddle visit leaves no replay',()=>{
  const recorder=Moments.create();
@@ -89,6 +117,19 @@ test('ordinary close friends complete a dance and the highlight keeps their actu
  assert.equal(dance.frames.length,6);
  assert.equal(after.events.find(e=>e.type==='friendship'&&e.activity==='dance').tick,dance.tick);
  assert.ok(dance.frames.every(f=>f.people.every(p=>p.motion.path.length>1&&f.friendship[p.id].type==='dance')));
+});
+test('replay time stays accurate even when the canvas skips frames',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const source=fs.readFileSync(require.resolve(web+'/scene'),'utf8');
+ const Scene=vm.runInNewContext(source+'\nForestScene',{requestAnimationFrame(){}});
+ const times=[];
+ const scene={ready:true,w:393,last:1000,draw(){},inspector:{clip:{},update(dt){times.push(dt);}}};
+ Scene.prototype.frame.call(scene,1450);
+ assert.equal(scene.dt,.1);
+ assert.deepEqual(times,[.45]);
+ delete scene.inspector.clip;
+ Scene.prototype.frame.call(scene,1900);
+ assert.deepEqual(times,[.45,.1]);
 });
 test('autumn lake leaves stay inside the real water, are always present, and allow a read-only glance',()=>{
  const s=F.create(0,3);s.worldTick=7400;

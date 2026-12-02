@@ -270,7 +270,13 @@ class ForestScene {
  }
  springVisible(){return Forest.Objects.springs(this.state()).some(z=>{const p=this.camera.screen(z);return p.x>-30&&p.x<this.vw+30&&p.y>-30&&p.y<this.vh+30;});}
 
- frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<33)return;this.dt=Math.min(.1,(t-this.last)/1000||.033);this.last=t;if(this.inspector){this.inspector.update(this.dt);this.phase=this.inspector.time;}else this.phase=t/1000;this.draw(this.dt);if(this.onSunlightGain)this.presentSunlight(t/1000);}
+ frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<33)return;
+  const elapsed=(t-this.last)/1000||.033;
+  this.dt=Math.min(.1,elapsed);this.last=t;
+  if(this.inspector){this.inspector.update(this.inspector.clip?elapsed:this.dt);this.phase=this.inspector.time;}
+  else this.phase=t/1000;
+  this.draw(this.dt);if(this.onSunlightGain)this.presentSunlight(t/1000);
+ }
  drawGreeting(canvas,pet,{point=pet,time=0,reactionAge=null}={}){
   if(!this.ready)return;
   const s=this.state(),width=canvas.width,height=canvas.height,c=canvas.getContext('2d'),cal=this.cal();
