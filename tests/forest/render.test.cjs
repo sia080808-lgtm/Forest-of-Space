@@ -250,3 +250,64 @@ test('Madi mirrors the left-facing art for rightward walks, keeps facing at rest
  }
  a.equal(sign.at(-1),1,'the arm points right when the face points right');
 });
+
+test('leaving a copied crevice clears its own stone before following a sideways path',()=>{
+ const {scene,s}=sceneFixture(),p=s.individuals[0];
+ const copy={...F.Objects.patch(s,'crevice'),id:'crevice-2',x:.8,y:.59};
+ s.patches.push(copy);
+ const ground={x:.803,y:.62},destination={x:.736,y:.617};
+ const rest={...ground,object:copy.id,kind:'rest',arrived:true};
+ const approach={x:ground.x,y:ground.y+.025};
+ Object.assign(p,ground,{objectTask:rest,motion:{tick:s.worldTick,kind:'rest',distance:F.Space.distance(approach,ground),
+  duration:.7,path:[approach,ground]}});
+ const arriving=scene.friendPlacement(s,p,.4);
+ a.equal(arriving.nook,null);
+ a.equal(arriving.pose,'slow');
+ a.ok(arriving.pos.y>ground.y);
+ delete p.motion;
+ for(let i=0;i<=20;i++){
+  scene.phase=i/10;
+  scene.friendPlacement(s,p,1);
+ }
+ const seated=scene.friendPlacement(s,p,1);
+ a.equal(seated.nook,copy.id);
+ a.ok(seated.pos.y<copy.y);
+ delete p.objectTask;
+ s.worldTick++;
+ Object.assign(p,destination,{motion:{tick:s.worldTick,kind:'walk',distance:F.Space.distance(ground,destination),
+  duration:1,path:[ground,destination]}});
+ const start=scene.friendPlacement(s,p,0);
+ const leaving=scene.friendPlacement(s,p,.2);
+ a.deepEqual(start.pos,seated.pos);
+ a.equal(leaving.nook,copy.id);
+ a.equal(leaving.pose,'slow');
+ a.equal(leaving.routeFraction,0);
+ a.ok(leaving.pos.y>start.pos.y&&leaving.pos.x<ground.x);
+ const walking=scene.friendPlacement(s,p,.85);
+ a.equal(walking.nook,null);
+ a.ok(walking.pos.x<ground.x&&walking.pos.x>destination.x);
+ const end=scene.friendPlacement(s,p,1);
+ a.ok(F.Space.distance(end.pos,destination)<1e-9);
+});
+
+test('the crevice exit yields to reduced motion and layout edits',()=>{
+ for(const interrupted of ['reduced','layout','carry']){
+  const {scene,s}=sceneFixture(),p=s.individuals[0];
+  const z=F.Objects.patch(s,'crevice'),ground={x:z.x+.003,y:z.y+.03};
+  Object.assign(p,ground,{objectTask:{...ground,object:z.id,kind:'rest',arrived:true}});
+  for(let i=0;i<=20;i++){
+   scene.phase=i/10;
+   scene.friendPlacement(s,p,1);
+  }
+  const seated=scene.friendPlacement(s,p,1);
+  a.equal(seated.nook,z.id);
+  delete p.objectTask;
+  s.worldTick++;
+  if(interrupted==='reduced')s.settings.reducedMotion=true;
+  if(interrupted==='layout'){z.x+=.3;s.layoutRevision++;}
+  if(interrupted==='carry')scene.carry={id:p.id,mode:'drag'};
+  const out=scene.friendPlacement(s,p,0);
+  a.equal(out.nook,null,interrupted);
+  a.equal(F.Space.distance(out.pos,ground),0,interrupted);
+ }
+});

@@ -1,3 +1,12 @@
+# 2026-12-03 · 바위틈에서 나오는 동작
+
+- 작업 ID CREVICE-EXIT. 담당 Codex. 바위틈에서 나오는 동작 수정과 GitHub PR 등록을 승인받았다. 기준은 PR #215의 테스트 APK 소스 `37aae32c331b28e4a0a0c185e6d78df97557875b`다.
+- `fix/crevice-exit`에서 바위틈을 벗어나기 전까지 해당 바위의 가림 처리를 적용한다. 캐릭터는 틈 입구로 한 걸음 나온 뒤 기존 이동 경로를 따른다. 복제 바위틈에도 적용하며, 들어 올리기, 배치 변경, 동작 줄이기에서는 출구 연출을 건너뛴다.
+- 최초 작업에서 모바일 Chromium 일반 월드를 1배속으로 실행해 같은 저장의 리들리, 엘레판, 디코를 비교했다. 이동 경로, 좌표, 행동, 수분과 기운이 일치했다. 당시 자동 검사 754개와 UI 검사가 통과했다. 작업 공간 재생성 뒤 같은 기준에서 수정 사항을 복원하고 렌더링·재생·패키지 검사 37개와 변경 JS 문법·diff 검사를 다시 통과했다.
+- Android 실기기 실행은 검증 대기다. [#215 기준 브랜치 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/feature/stone-shelf-reunion-replay...fix/crevice-exit)
+
+---
+
 # 2026-12-03 · 돌선반 재회 6초 다시 보기
 
 - 작업 ID STONE-SHELF-REUNION-REPLAY. 담당 Codex. PR #214의 원격 커밋 `e338251b479b028696a1030489f81508f537a947` 위에 `feature/stone-shelf-reunion-replay`를 추가한다. 이번 작업은 PR까지다.
