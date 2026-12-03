@@ -511,18 +511,84 @@ class ForestScene {
  ripples(p,water){const s=this.state();if(water<=0||s.settings.reducedMotion)return;const drinking=s.individuals.some(x=>x.motion?.water>0&&x.target==='spring'&&p===s.spring&&!this.carry);if(s.weather.kind!=='rain'&&!drinking)return;
   const c=this.ctx,w=this.w,h=this.h,phase=this.phase;for(let i=0;i<2;i++){const age=(phase+i*.5)%1,offset=Math.sin(Math.floor(phase+i*.5)*2.7+i)*.028;c.strokeStyle=`rgba(223,237,230,${(1-age)*.6})`;c.lineWidth=.9;c.beginPath();const radius=(.005+.03*age)*w;c.ellipse((p.x+offset)*w,(p.y+.008)*h,radius,radius*.3,0,0,Math.PI*2);c.stroke();}
  }
- // Selection ring: drawn in the world pass before the body so it sits under the feet and shares world lighting.
- // 0.6.35 crevice nook: where a resting friend sits in the crevice art (terrain tile 3, 512 px drawn at size x size from
- // (-size/2, -.75 size)): the gap floor under the big stone is at about tile (246, 345); the small front stone is traced by nookStone()
- creviceGeom(id='crevice'){const s=this.state(),z=Forest.Objects.patch(s,id);if(!z)return null;const size=.25*this.w*Forest.Objects.scale(s,'crevice');return {z,size,x:z.x*this.w,y:z.y*this.h,px:(u,v)=>({x:z.x*this.w+(u-256)/512*size,y:z.y*this.h+(v-384)/512*size})};}
- nookPos(p){const t=p.objectTask;if(!(p.active&&!p.mounted&&t&&Forest.Objects.kindOf(t.object)==='crevice'&&t.kind==='rest'&&t.arrived&&Forest.Space.distance(p,t)<.002))return null;const g=this.creviceGeom(t.object);if(!g)return null;const q=g.px(246,345);return {x:q.x/this.w,y:q.y/this.h};}
- // the small front stone's outline in the crevice tile, measured from the art: its left edge is where the dark gap shading
- // ends (tile x 304 at y 258 down to 277 at y 340), then over its top and round its right side to the bottom
- nookStone(below,id){const g=this.creviceGeom(id);if(!g)return null;const left=[[304,258],[298,266],[295,272],[291,278],[289,284],[285,290],[283,296],[283,308],[280,314],[279,320],[278,332],[277,340],[280,350]],
-  rest=below?[[280,440],[472,440],[468,300]]:[[300,354],[452,352],[464,332],[468,310]];return [...left,...rest,[460,288],[440,268],[410,254],[370,247],[330,249]].map(([u,v])=>g.px(u,v));}
- nookClip(id){const c=this.ctx,pts=this.nookStone(true,id);c.save();if(!pts)return;c.beginPath();c.rect(-1e4,-1e4,3e4,3e4);pts.forEach((q,i)=>i?c.lineTo(q.x,q.y):c.moveTo(q.x,q.y));c.closePath();c.clip('evenodd');}
- creviceFront(id){const g=this.creviceGeom(id),im=this.sa('terrain'),pts=this.nookStone(false,id);if(!g||!im||!pts)return;const c=this.ctx,sw=im.width/3,sh=im.height/2,wet=Math.max((g.z.film||0)*.65,Math.max(0,Math.min(1,(Forest.moisture(g.z)-20)/60)));
-  c.save();c.beginPath();pts.forEach((q,i)=>i?c.lineTo(q.x,q.y):c.moveTo(q.x,q.y));c.closePath();c.clip();{const T=c.getTransform(),t=this.wetTile(im,3,wet,g.size*Math.max(Math.hypot(T.a,T.b),Math.hypot(T.c,T.d)));if(t)c.drawImage(t,0,0,t.width,t.height,g.x-g.size/2,g.y-g.size*.75,g.size,g.size);else c.drawImage(im,0,sh,sw,sh,g.x-g.size/2,g.y-g.size*.75,g.size,g.size);}c.restore();}
+ // The pocket and foreground stone are measured in the 512 px crevice tile.
+ creviceGeom(id){const s=this.state(),z=Forest.Objects.patch(s,id);if(!z)return null;
+  const size=.25*this.w*(this.objectExpansionPreview?.id===id?this.objectExpansionPreview.scale:Forest.Objects.scale(s,id));
+  return (u,v)=>({x:z.x*this.w+(u-256)/512*size,y:z.y*this.h+(v-384)/512*size});
+ }
+ nookClip(id,tuck){
+  const c=this.ctx,px=this.creviceGeom(id);
+  c.save();
+  if(!px)return;
+  // Tall leaves fit under the arch while the body is in the pocket.
+  const ceiling=px(0,255-750*Math.pow(1-tuck,2.6)).y;
+  c.beginPath();c.rect(-1e4,ceiling,3e4,3e4);c.clip();
+  const left=[[89,299],[98,272],[117,243],[127,219],[151,195],[177,183],[200,168],[218,159],[238,154],
+   [273,158],[305,170],[328,193],[344,231],[350,245],[328,251],[308,257],[290,273],[276,285],
+   [261,295],[245,306],[232,319],[223,333],[216,345],[190,348],[157,349],[121,337],[94,323]];
+  // Extend the right edge below its stone while tucked in, so toes stay inside the opening.
+  const depth=Math.max(0,(tuck-.65)/.35);
+  const right=[[304,258],[298,266],[295,272],[291,278],[289,284],[285,290],[283,296],
+   [283,308],[280,314],[279,320],[278,332],[277,340],[280,350],[300-20*depth,354+86*depth],
+   [452+20*depth,352+88*depth],[464+4*depth,332-32*depth],[468,310-10*depth],
+   [460,288],[440,268],[410,254],[370,247],[330,249]];
+  for(const [outline,top] of [[left,154],[right,246]]){
+   // Once the friend reaches the front edge, reveal the body upwards as they step clear.
+   const reveal=top+(442-top)*Math.min(1,tuck/.29);
+   c.beginPath();c.rect(-1e4,-1e4,3e4,3e4);
+   outline.forEach(([u,v],i)=>{const q=px(u,Math.min(v,reveal));if(i)c.lineTo(q.x,q.y);else c.moveTo(q.x,q.y);});
+   c.closePath();c.clip('evenodd');
+  }
+ }
+ creviceStep(s,p,fraction,path){
+  const previous=this.nookS?.[p.id],task=p.objectTask,boat=s.world?.lake?.boat;
+  const resting=p.active&&task?.kind==='rest'&&task.arrived&&Forest.Objects.kindOf(task.object)==='crevice'&&
+   Forest.Space.distance(p,task)<.002;
+  const id=resting?task.object:previous?.id;
+  const tile=id&&this.creviceGeom(id);
+  if(!tile||p.mounted||boat?.rider===p.id||this.carry?.id===p.id||p.motion?.rainPair||this.inspector){
+   if(previous)delete this.nookS[p.id];
+   return null;
+  }
+  const pocket=tile(246,345),inside={x:pocket.x/this.w,y:pocket.y/this.h};
+  const motion=p.motion?.tick===s.worldTick?p.motion:null;
+  const last=previous?.id===id&&previous.layout===s.layoutRevision?previous:null;
+  if(resting){
+   const ground={x:p.x,y:p.y},entry=last?.exitTick==null?last:null;
+   const dt=entry?Math.max(0,Math.min(.25,this.phase-entry.phase)):0;
+   const distance=Forest.Space.distance(ground,inside);
+   const arrivalEnd=motion?.distance>0?(motion.duration||1):0;
+   const progress=s.settings.reducedMotion?1:Math.min(1,(entry?.progress??0)+
+    (fraction>=arrivalEnd?dt/Math.max(.6,distance/(Forest.Space.GU*.6)):0));
+   const tuck=progress*progress*(3-2*progress);
+   (this.nookS??={})[p.id]={id,ground,tuck,progress,phase:this.phase,tick:s.worldTick,layout:s.layoutRevision};
+   return {id,inside,tuck,fraction,dir:Math.sign(inside.x-ground.x),approaching:fraction<arrivalEnd};
+  }
+  const ground=motion?.distance>0?path[0]:p;
+  if(s.settings.reducedMotion||!last?.tuck||
+     last.exitTick!=null&&last.exitTick!==s.worldTick||
+     last.exitTick==null&&(s.worldTick-last.tick>1||Forest.Space.distance(ground,last.ground)>.006)){
+   delete this.nookS[p.id];
+   return null;
+  }
+  if(previous.exitTick==null){
+   previous.exitTick=s.worldTick;
+   previous.exitPhase=this.phase-(previous.tick===s.worldTick?0:fraction);
+   // Budget time for the extra step out, then finish the regular route in this tick.
+   const distance=Forest.Space.distance(previous.ground,inside);
+   const speed=motion?.distance>0?motion.distance/(motion.duration||1):Forest.Space.GU*.5;
+   previous.exitTime=Math.max(.28,Math.min(.72,distance/(distance+speed)))*previous.tuck;
+  }
+  const time=previous.exitTime;
+  const elapsed=motion?.distance>0?fraction:this.phase-previous.exitPhase;
+  if(elapsed<time){
+   const progress=elapsed/time;
+   const dx=previous.ground.x-inside.x,dy=previous.ground.y-inside.y;
+   return {id,inside,tuck:previous.tuck*(1-progress*progress*(2-progress)),fraction:0,
+    dir:Math.abs(dx)>Math.abs(dy)*.34?Math.sign(dx):0,exiting:true};
+  }
+  return {fraction:motion?.distance>0?(fraction-time)/(1-time):fraction,exiting:true};
+ }
  // 1.1.6: draw fn into a buffer covering the friend (its box in the 1254 px rig frame, feet at 627,1066, tall enough for 슈퍼범), darken it by ×0.86
  // (= the old brightness(.86) filter) and put it back; the main canvas's clip and alpha still apply
  dimmed(c,fn){const T=c.getTransform(),pts=[[-450,-1000],[1700,-1000],[-450,1350],[1700,1350]].map(([u,v])=>[T.a*u+T.c*v+T.e,T.b*u+T.d*v+T.f]);
@@ -530,6 +596,7 @@ class ForestScene {
   const buf=this.dimBuf??=document.createElement('canvas');if(buf.width<bw||buf.height<bh){buf.width=Math.max(buf.width,bw);buf.height=Math.max(buf.height,bh);}const o=buf.getContext('2d');o.setTransform(1,0,0,1,0,0);o.globalCompositeOperation='source-over';o.globalAlpha=1;o.clearRect(0,0,bw,bh);
   o.setTransform(T.a,T.b,T.c,T.d,T.e-bx,T.f-by);fn(o);o.setTransform(1,0,0,1,0,0);o.globalCompositeOperation='source-atop';o.globalAlpha=1;o.fillStyle='rgba(0,0,0,.14)';o.fillRect(0,0,bw,bh);o.globalCompositeOperation='source-over';
   c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(buf,0,0,bw,bh,bx,by,bw,bh);c.restore();}
+ // The selection ring shares world lighting with the friend.
  selectionRing(p,pos,phase){const c=this.ctx,s=this.state(),k=this.petSize(p)/48,x=pos.x*this.w,y=pos.y*this.h+1.5*k,rx=21*k,ry=6.6*k,light=Forest.Environment.lighting?.(s)?.brightness||1,boost=Math.min(1.6,1/Math.max(.58,light)),pulse=s.settings.reducedMotion?.5:.5+.5*Math.sin(phase*2.4),a=v=>Math.min(1,v*boost);this.ringPass={x,y,rx,ry,lw:Math.max(1,k*.8),pulse,light};
   c.save();
   c.lineCap='round';const lw=Math.max(1,k*.8);c.strokeStyle=`rgba(64,52,20,${a(.26)})`;c.lineWidth=.4*lw;c.beginPath();c.ellipse(x,y,rx+1.4*lw,ry+1*lw,0,0,Math.PI*2);c.stroke();
@@ -1337,17 +1404,23 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   return frame;
  }
  friendPlacement(s,p,fraction,swim){
-  if(swim&&this.carry?.id!==p.id)return {pos:swim,swimming:true};
-  const motion=p.motion,path=motion?.path||[p];let pos={x:p.x,y:p.y},travelDx=0,travel=null;
+  if(swim&&this.carry?.id!==p.id){
+   if(this.nookS)delete this.nookS[p.id];
+   return {pos:swim,swimming:true};
+  }
+  const motion=p.motion,path=motion?.path||[p];
+  const crevice=this.creviceStep(s,p,fraction,path);
+  const routeFraction=crevice?.fraction??fraction;
+  let pos={x:p.x,y:p.y},travelDx=0,travel=null;
   if(motion?.tick===s.worldTick&&motion.distance>0){
    const duration=motion.duration||1;
-   let remaining=motion.distance*Math.min(1,fraction/duration);pos={...path[0]};
+   let remaining=motion.distance*Math.min(1,routeFraction/duration);pos={...path[0]};
    for(let i=1;i<path.length;i++){
     const from=path[i-1],to=path[i],d=Forest.Space.distance(from,to);
     if(!d)continue;
     const n=Math.min(d,remaining);
     const dx=to.x-from.x;
-    if(fraction<duration){
+    if(routeFraction<duration){
      travelDx=dx;
      const pace=motion.distance/(duration*d);
      travel={dx:dx*pace,dy:(to.y-from.y)*pace};
@@ -1358,18 +1431,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   const boat=s.world?.lake?.boat;
   if(boat?.rider===p.id)pos=this.boatPosition(boat);
-  // 0.6.35: a friend resting at the crevice tucks itself into the gap under the big stone (render only: the engine
-  // keeps it on its rest spot just in front); it eases in over 0.6 s and the small front stone covers part of it
-  // 0.8.6 (user: "바위틈으로 들어갈 때 … 휘리릭 달려가면서 … 네모 이미지가 생성"): it walks in and out at its slow resting pace
-  // (it used to glide the 0.04 in 0.6 s in its resting pose and pop straight back out), and the small front stone covers it only
-  // once its feet are behind the stone's lower edge; the band under the stone is cut away only when it sits in the gap (that
-  // cut used to slice the friend into a rectangle while it still stood in front of the stone)
-  const target=this.carry?.id!==p.id&&!motion?.rainPair?this.nookPos(p):null;this.nookS??={};let ns=this.nookS[p.id],nook=null,seated=false,behind=false,pose=null,nookFacing=0;
-  if(target||ns){if(!ns)ns=this.nookS[p.id]={e:0,last:this.phase,to:target};const dt=Math.max(0,Math.min(.25,this.phase-ns.last));ns.last=this.phase;if(target)ns.to=target;
-   const d=Forest.Space.distance(pos,ns.to),dur=s.settings.reducedMotion?0:Math.max(.6,d/(Forest.Space.GU*.6)),stp=dur?dt/dur:1,was=ns.e;ns.e=target?Math.min(1,ns.e+stp):Math.max(0,ns.e-stp);
-   if(ns.e<=0&&!target)delete this.nookS[p.id];else{const k=ns.e*ns.e*(3-2*ns.e);pos={x:pos.x+(ns.to.x-pos.x)*k,y:pos.y+(ns.to.y-pos.y)*k};nook=ns.to;seated=ns.e>=1;
-    if(ns.e!==was||(ns.e>0&&ns.e<1)){pose='slow';const dx=(ns.to.x-p.x)*(target?1:-1);if(ns.e!==was)travelDx=dx;if(Math.abs(dx)>.0005)nookFacing=Math.sign(dx);}
-    const g=this.creviceGeom();behind=seated||!!g&&pos.y*this.h<g.px(0,352).y;}}
+  let nook=null,nookTuck=0,pose=crevice?.approaching?'slow':null;
+  if(crevice?.tuck>0){
+   nook=crevice.id;nookTuck=crevice.tuck;
+   pos={x:pos.x+(crevice.inside.x-pos.x)*nookTuck,y:pos.y+(crevice.inside.y-pos.y)*nookTuck};
+   if(crevice.exiting||nookTuck<1){
+    pose='slow';travelDx=crevice.dir;travel=null;
+   }
+  }
   const shelf=s.mode==='game'&&p.stroll?.shelf&&this.carry?.id!==p.id&&Forest.World.stoneShelf(s,p.stroll.shelfId);
   let perch=null;
   if(shelf){
@@ -1393,7 +1462,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     sphagnum=s.settings.reducedMotion?1:cover*cover*(3-2*cover);
    }
   }
-  return {pos,path,travelDx,travel,nook,seated,behind,nookFacing,pose,perch,treeDepth,sphagnum};
+  return {pos,path,travelDx,travel,nook,nookTuck,creviceExit:crevice?.exiting,routeFraction,pose,perch,treeDepth,sphagnum};
  }
  drawWorld(seconds){this.hoodPasses=[];const s=this.state(),c=this.ctx,w=this.w,h=this.h,phase=s.settings.reducedMotion?0:this.phase;
   if(this.tick!==s.worldTick){this.tick=s.worldTick;this.tickAt=this.phase;}
@@ -1509,8 +1578,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
     continue;
    }
-   const {pos,path,travelDx,travel,nook,seated,behind,perch,treeDepth,sphagnum}=placement,motion=p.motion;
-   let kind=motion?.kind||'idle';if(kind==='drink'&&!motion?.rainSip&&p.objectTask?.kind!=='edgeDrink'&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&fraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
+   const {pos,path,travelDx,travel,nook,nookTuck,creviceExit,routeFraction,perch,treeDepth,sphagnum}=placement,motion=p.motion;
+   let kind=motion?.kind||'idle';if(kind==='drink'&&!motion?.rainSip&&p.objectTask?.kind!=='edgeDrink'&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&routeFraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
    const landing=this.landing?.id===p.id?this.landing:null;
    if(landing&&landing.until>this.phase)kind='land';
    if(kind==='look'&&p.motion?.hangout){
@@ -1528,7 +1597,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s)?'bask':photoOnRock?'photo':'rest';}
     else if(kind==='idle'&&(g==='good'||g==='near'||motion?.sunlight)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.hangout&&!motion.distance)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
    if(placement.pose)kind=placement.pose;
-   if(placement.nookFacing)(this.facing??={})[p.id]=placement.nookFacing;
    const friendship=moment?moment.friendship?.[p.id]:globalThis.ForestFriendship?.pose(s,p);
    if(friendship?.face&&(p.species!=='madi'||Math.abs(travelDx)<=1e-6)){
     this.facing??={};this.facing[p.id]=friendship.face;
@@ -1540,7 +1608,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(p.species==='dico')this.facing[p.id]=Math.abs(travelDx)>1e-6?Math.sign(travelDx):0;
    else if(p.species==='madi'){
     if(Math.abs(travelDx)>1e-6)this.facing[p.id]=Math.sign(travelDx);
-   }else if(!friendship?.face&&path.length>1){
+   }else if((nook||creviceExit)&&Math.abs(travelDx)>1e-6){
+    this.facing[p.id]=Math.sign(travelDx);
+   }else if(!nook&&!friendship?.face&&path.length>1){
     const dx=path.at(-1).x-path[0].x;
     if(Math.abs(dx)>.001)this.facing[p.id]=dx<0?-1:1;
    }
@@ -1550,8 +1620,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    if(p.skill?.k==='brush'&&p.skill.phase==='do'){const r=s.individuals.find(q=>q.id===p.skill.target);if(r)this.facing[p.id]=r.x<p.x?-1:1;}   /* 1.2.7: 리들리 faces the friend whose leaves it taps */
    if(kind==='drink'&&motion?.rainSip==='drink')this.facing[p.id]=motion.sipX<pos.x?-1:1;
-   // 0.6.35: a friend tucked into the crevice is not drawn where the small front stone stands or below it (its feet and
-   // hand used to peek out as dark bits under the stone's lower edge)
     const lead=rainScene?.pet===p,reply=!rainScene?.passing&&rainScene?.companion===p&&rainScene.replyAt!==null;
     const splashAge=lead?s.worldTick-rainScene.started+fraction:reply?s.worldTick-rainScene.replyAt+fraction:null;
     const bank=reply?rainScene.replySide:lead?rainScene.leadBank:0;
@@ -1603,14 +1671,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      if(still||walker)watchActors.push({id:p.id,pos,still,walker,leaf:isLooking?leaf:null,watching:motion.lakeWatch});
     }
     const sharedLeaf=leafTalk&&leaf&&!rainLook&&!playerGreeting&&lakeActivity&&leaf.alpha>=.47&&interest.distance<.235&&leaf.y<dialogueViewY&&
-     p.energy>=35&&!seated&&!perch&&!p.mounted&&s.world?.lake?.boat?.rider!==p.id&&!p.motion?.firstLife&&!p.wetRecovery&&!p.leafRecovery&&!Forest.Shelter.inside(s,p);
+     p.energy>=35&&!nook&&!perch&&!p.mounted&&s.world?.lake?.boat?.rider!==p.id&&!p.motion?.firstLife&&!p.wetRecovery&&!p.leafRecovery&&!Forest.Shelter.inside(s,p);
     const together=calmTalk&&!rainLook&&!(p.skill||p.skillHold||p.objectTask||p.shelterRequest||p.mounted||
      s.world?.lake?.boat?.rider===p.id)&&['walk','slow','idle','photo','rest','sniff'].includes(kind)
      ?friendship?.conversation:null;
     const leafCue=sharedLeaf&&!watching?{key:leaf.key,type:leaf.sprite.includes('green')?'green':leaf.sprite.split('-')[0]}:null;
     const sipping=motion?.kind==='drink'&&motion.water>0&&this.drinkContact(p);
     const think=visible&&!watching&&!quietLook&&!playerGreeting&&calmTalk&&p!==guest&&!rainLook&&!p.motion?.rainPair&&!(p.skill||p.skillHold||p.shelterRequest||
-     p.mounted||perch||seated||p.wetRecovery||p.leafRecovery||s.world?.lake?.boat?.rider===p.id||Forest.Shelter.inside(s,p))
+     p.mounted||perch||nook||p.wetRecovery||p.leafRecovery||s.world?.lake?.boat?.rider===p.id||Forest.Shelter.inside(s,p))
      ?talk.thoughtKind(sipping?'sip':kind,leafCue):null;
     const walks=kind==='walk'||kind==='slow'||kind==='hurry';
     const canGreet=visible&&!watching&&!quietLook&&!playerGreeting&&calmTalk&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
@@ -1636,23 +1704,22 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const shelfSway=perch?.back&&!s.settings.reducedMotion
      ?quietLook&&(quietLook.kind==='shelf'||quietLook.kind==='shelf-invite')?quietLook.side*quietLook.amount:
       shelfReplay?0:Forest.Objects.shelfGreeting(s,p):0;
-   if(!carry&&seated)this.nookClip(p.objectTask?.object);
+   if(!carry&&nook)this.nookClip(nook,nookTuck);
    if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);
     if(!carry&&!(perch?.back&&this.shelfBack(p,pos,shelfSway)))this.pet(p,pos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance);
-   if(!carry&&seated)this.ctx.restore();
    if(!carry){
     this.leafNeighbours(p,pos,phase);
+    if(nook)this.ctx.restore();
      this.interaction(p,pos,kind,phase,tapping||lead&&singleTap);
      if(splashAge!==null&&(!s.settings.reducedMotion||tapping&&(!singleTap||splashAge>=.30)))this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion,beats,rainScene.pool,bank);
      if(shakeAge!==null)this.shakeRain(pos,p,shakeAge);
     if(p.species==='madi'&&p.skill?.k==='climate'&&p.skill.phase==='do')this.madiHelp(p,pos,fraction);
     this.shelterFront(p,pos);
-    if(!p.stroll?.perch&&this.onRock(pos))riders.push([p,pos,paintKind,phase,sphagnum,footfall,shakeAge,glance]);
+    if(!nook&&!p.stroll?.perch&&this.onRock(pos))riders.push([p,pos,paintKind,phase,sphagnum,footfall,shakeAge,glance]);
    }
    // stones in front of this friend are drawn again over it; when that redraws the sun rock (a friend passing behind
    // it), friends already resting on the rock are drawn again on top, so the rock never covers them (0.6.31)
-   if(behind&&!carry)this.creviceFront(p.objectTask?.object);
-   if(!carry)for(const z of patches.filter(z=>['rock','crevice','shade'].includes(type(z))&&z.y>pos.y&&Math.abs(z.x-pos.x)<.22&&!(type(z)==='rock'&&this.onRock(pos,z.id))&&!(nook&&p.objectTask?.object===z.id))){this.terrain(z);if(type(z)==='rock')for(const [q,qpos,qkind,qphase,cover,step,shake,look] of riders)if(q!==p){this.pet(q,qpos,qkind,qphase,night,qkind==='held',cover,false,step,shake,look);this.leafNeighbours(q,qpos,qphase);}}
+   if(!carry)for(const z of patches.filter(z=>['rock','crevice','shade'].includes(type(z))&&z.y>pos.y&&Math.abs(z.x-pos.x)<.22&&!(type(z)==='rock'&&this.onRock(pos,z.id))&&z.id!==nook)){this.terrain(z);if(type(z)==='rock')for(const [q,qpos,qkind,qphase,cover,step,shake,look] of riders)if(q!==p){this.pet(q,qpos,qkind,qphase,night,qkind==='held',cover,false,step,shake,look);this.leafNeighbours(q,qpos,qphase);}}
    const b=document.querySelector('[data-pet="'+p.id+'"]');if(b){const point=this.camera.screen(pos),size=this.petSize(p)*this.camera.scale;b.style.left=point.x+'px';b.style.top=point.y+'px';b.style.width=Math.max(48,size*.8)+'px';b.style.height=Math.max(48,size*.9)+'px';b.hidden=carry||point.x<0||point.x>this.vw||point.y<0||point.y>this.vh;}
    if(!carry&&s.mode==='game'&&motion?.tick===s.worldTick&&s.worldTick>(this.silentTick??-1)){const id=p.id+':'+s.worldTick;
     if(p.objectContact?.tick===s.worldTick&&!this.inspector)this.onMarker?.(p.objectContact.id,p.objectContact.cue,p.id);
@@ -1660,7 +1727,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(p.species==='neolbi'&&fraction>=.55&&(p.motion?.kind==='umbrella'||p.motion?.kind==='shade')&&s.events.some(e=>e.type==='protect'&&e.individual===p.id&&s.worldTick-e.tick===1))this.onMarker?.('protect:'+p.id+':'+s.worldTick,'groom',p.id);
     if(p.snowShedTick===s.worldTick&&fraction>=.5)this.onMarker?.(id+':snow','snowShake'+(1+s.worldTick%3),p.id);
     if(kind==='groom'&&ForestRig.pose(kind,phase).reach>.7&&fraction>=.5&&s.worldTick%3===0)this.onMarker?.(id+':groom','groom',p.id);
-    if(motion.distance>0&&fraction<1){const step=Math.floor(fraction*(kind==='run'?4:2));const patch=s.patches.find(z=>Forest.dist(z,pos)<.10);const cal=this.cal(),se=cal?(cal.blend<.5?cal.prev:cal.id):null,indoor=!!Forest.Shelter?.inside?.(s,p),hard=['rock','crevice'].includes(type(patch))||patch?.id==='shelter'||indoor;
+    if(motion.distance>0&&routeFraction<1&&!(nook&&creviceExit)){const step=Math.floor(routeFraction*(kind==='run'?4:2));const patch=s.patches.find(z=>Forest.dist(z,pos)<.10);const cal=this.cal(),se=cal?(cal.blend<.5?cal.prev:cal.id):null,indoor=!!Forest.Shelter?.inside?.(s,p),hard=['rock','crevice'].includes(type(patch))||patch?.id==='shelter'||indoor;
      // 0.8.1: in winter every step outdoors crunches snow and leaves a footprint that fades; in autumn steps rustle fallen leaves
      const cue=(se==='winter'&&!hard)||(patch?.snowWater||0)>.01?'snowStep'+(1+(s.worldTick+step)%3):['rock','crevice'].includes(type(patch))?'stone':patch?.id==='shelter'?'wood':(se==='autumn'&&!hard)||['litter','moss','shade'].includes(type(patch))?'leaf':'soil';this.onMarker?.(id+':foot:'+step,cue,p.id);
      if(se==='winter'&&!hard)this.footprint(id+':foot:'+step,pos,p);}
