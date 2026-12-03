@@ -13,6 +13,15 @@ const FOOTPATH_GRASS=[
 const GRASS_TOUCH=.026,GRASS_RECOVERY=1.05;
 const GROUND_STEPS=new Set(['walk','slow','hurry','run','duck','avoid','step']);
 const LEAF_TOUCH=.026,LEAF_SETTLE=.42,FISH_LOOK_RANGE=.205;
+const pileSeed=p=>+p.id.slice(5)||1;
+const pileCount=p=>Math.ceil(p.O-1e-6);
+const pileRadius=p=>.03+.02*Math.min(1,(p.O+p.U)/12);
+const pileLeafKey=(p,k)=>p.id+':'+k;
+const samePile=(hit,p,count)=>hit?.pileX===p.x&&hit.pileY===p.y&&hit.born===p.born&&hit.count===count;
+function pileLeaf(k,count,seed,radius){
+ const angle=k*2.399+seed*1.7,rad=Math.sqrt((k+.5)/count)*radius;
+ return {dx:Math.cos(angle)*rad,dy:(Math.sin(angle)*rad*.45-(count-k)/count*radius*.5),rot:angle*1.3,art:k+seed};
+}
 const RAIN_STEPS=[[.48,-1],[1.45,1],[2.48,-1]];
 const RAIN_GESTURES={
  ridley:{crown:[0,-.56],width:.18,shake:.075,tap:.47,step:1},
@@ -439,20 +448,39 @@ class ForestScene {
  winterAmt(){const c=this.cal();return !c?0:c.id==='winter'?c.blend:c.prev==='winter'?1-c.blend:0;}
  autumnLeaf(){const E=typeof ForestEnvironment!=='undefined'?ForestEnvironment:null,s=this.state();if(!E||!s?.environment)return 0;const c=E.calendar(s);return c.id==='autumn'?.45*c.blend:c.prev==='autumn'&&c.blend<1?.45*(1-c.blend):0;}
  // v2.24 sectors: loose leaves (one each, no compost) and piles (5~12 raw leaves heaped in a low mound, compost beneath).
- leafFootfalls(s,leaves){
-  if(s.mode!=='game'||s.settings.reducedMotion||this.inspector||this.editing||!leaves.length){
+ leafFootfalls(s,{leaves,piles}){
+  if(s.mode!=='game'||s.settings.reducedMotion||this.inspector||this.editing||!leaves.length&&!piles.length){
    this.leafFootfallFrame=null;return null;
   }
   const previous=this.leafFootfallFrame;
   if(previous?.tick===s.worldTick)return previous.hits;
   const hits=new Map(),ratio=Forest.Space.ASPECT,at=this.tickAt??this.phase,lake=s.world?.lake;
-  const free=leaves.filter(l=>{
-   const h=previous?.hits.get(l.id);
-   if(previous?.tick<s.worldTick&&h?.x===l.x&&h.y===l.y&&h.moved===l.moved){
-    hits.set(l.id,h);return false;
+  const old=previous?.tick<s.worldTick?previous.hits:null;
+  const free=[];
+  for(const l of leaves){
+   const h=old?.get(l.id);
+   if(h?.x===l.x&&h.y===l.y&&h.moved===l.moved)hits.set(l.id,h);
+   else free.push({key:l.id,x:l.x,y:l.y,moved:l.moved,art:l.id});
+  }
+  const spring=piles.length?this.springAmt():0;
+  const brushedPiles=new Map();
+  for(const p of piles){
+   const count=pileCount(p),seed=pileSeed(p),radius=pileRadius(p);
+   if(count<=0)continue;
+   const edge=[];
+   // Select from the same outer leaves drawn later in this pass.
+   for(let k=Math.floor(count/2);k<count;k++){
+    const leaf=pileLeaf(k,count,seed,radius),key=pileLeafKey(p,k);
+    if(spring>=1&&(leaf.art%3||!this.assets[leaf.art%2?'prop_cherry-1':'prop_cherry-2']))continue;
+    const hit=old?.get(key);
+    if(samePile(hit,p,count)){
+     hits.set(key,hit);
+     if(at-hit.start<1.15)brushedPiles.set(p.id,hit);
+    }else edge.push({key,x:p.x+leaf.dx,y:p.y+leaf.dy*this.w/this.h,art:leaf.art,
+     pile:{id:p.id,count,pileX:p.x,pileY:p.y,born:p.born}});
    }
-   return true;
-  });
+   if(!brushedPiles.has(p.id))free.push(...edge);
+  }
   if(free.length)for(const p of s.individuals){
    const m=p.motion,stroll=p.stroll,last=p.lastObject;
    if(!p.active||p.mounted||this.carry?.id===p.id||lake?.boat?.rider===p.id||lake?.swim?.ids.includes(p.id)||
@@ -469,10 +497,17 @@ class ForestScene {
      const gap=Math.hypot(lx-dx*u,ly-dy*u);
      if(gap>=LEAF_TOUCH||Forest.World.inWater(s,l)||Forest.World.onIce(s,l))continue;
      const start=at+(elapsed+len*u)/m.distance*(m.duration||1);
-     if(hits.get(l.id)?.start<=start)continue;
-     const side=Math.sign(dx*ly-dy*lx)||(l.id%2?1:-1),push=.018*(1-gap/LEAF_TOUCH);
-     hits.set(l.id,{x:l.x,y:l.y,moved:l.moved,actor:p.id,start,
-      dx:(.28*dx-side*dy)*push/len,dy:(.28*dy+side*dx)*push/(ratio*len),rot:side*push*12});
+     const prior=l.pile?brushedPiles.get(l.pile.id):hits.get(l.key);
+     if(prior?.start<=start)continue;
+     const side=Math.sign(dx*ly-dy*lx)||(l.art%2?1:-1);
+     const contact=1-gap/LEAF_TOUCH,push=l.pile ? .008+.012*contact : .018*contact;
+     const hit={key:l.key,x:l.x,y:l.y,moved:l.moved,actor:p.id,start,...l.pile,
+      dx:(.28*dx-side*dy)*push/len,dy:(.28*dy+side*dx)*push/(ratio*len),rot:side*push*12};
+     if(l.pile){
+      if(prior)hits.delete(prior.key);
+      brushedPiles.set(l.pile.id,hit);
+     }
+     hits.set(l.key,hit);
     }
     elapsed+=len;
    }
@@ -480,25 +515,36 @@ class ForestScene {
   this.leafFootfallFrame={tick:s.worldTick,hits};
   return hits;
  }
- drawFallen(footfalls=true){const s=this.state(),L=s.objects?.litter;if(!L)return;const c=this.ctx,w=this.w,h=this.h,size=.23*w*.62;
+ leafFootfallHit(hits,key){
+  const hit=hits?.get(key);
+  if(hit&&hit.actor===this.carry?.id&&this.carry.phaseStart<=hit.start){
+   hits.delete(key);return null;
+  }
+  return hit;
+ }
+ drawBrushedLeaf(x,y,rot,size,index,alpha,hit){
+  if(!hit){this.drawFallenLeaf(x,y,rot,size,index,alpha);return;}
+  const u=Math.max(0,Math.min(1,(this.phase-hit.start)/LEAF_SETTLE)),settle=1-(1-u)**3;
+  this.drawFallenLeaf(x+hit.dx*this.w*settle,y+hit.dy*this.h*settle,
+   rot+hit.rot*(settle+Math.sin(Math.PI*u)*.25),size,index,alpha);
+ }
+ drawFallen(footfalls=true){const s=this.state(),L=s.objects?.litter;if(!L)return;const w=this.w,h=this.h,size=.23*w*.62;
   const visitor=this.state().recruitment?.visitor;
-  const hits=footfalls?this.leafFootfalls(s,L.leaves):null;
+  const hits=footfalls?this.leafFootfalls(s,L):null;
   for(const l of L.leaves){
    if(visitor?.pet.carriedLeaf&&visitor.journey.source==='leaf:'+l.id)continue;
-   let hit=hits?.get(l.id);
-   if(hit&&hit.actor===this.carry?.id&&this.carry.phaseStart<=hit.start){
-    hits.delete(l.id);hit=null;
-   }
-   if(!hit||hit.x!==l.x||hit.y!==l.y||hit.moved!==l.moved){
-    this.drawFallenLeaf(l.x*w,l.y*h,l.rot,size,l.id);continue;
-   }
-   const u=Math.max(0,Math.min(1,(this.phase-hit.start)/LEAF_SETTLE)),settle=1-(1-u)**3;
-   this.drawFallenLeaf((l.x+hit.dx*settle)*w,(l.y+hit.dy*settle)*h,
-    l.rot+hit.rot*(settle+Math.sin(Math.PI*u)*.25),size,l.id);
+   const hit=this.leafFootfallHit(hits,l.id);
+   this.drawBrushedLeaf(l.x*w,l.y*h,l.rot,size,l.id,1,hit?.x===l.x&&hit.y===l.y&&hit.moved===l.moved?hit:null);
   }
-  for(const p of L.piles){const x=p.x*w,y=p.y*h,seed=+p.id.slice(5)||1,n=Math.ceil(p.O-1e-6),R=w*(.03+.02*Math.min(1,(p.O+p.U)/12));
+  for(const p of L.piles){
+   const x=p.x*w,y=p.y*h,seed=pileSeed(p),n=pileCount(p),R=pileRadius(p)*w;
    if(p.U>.01)this.compostStain(x,y+R*.1,R*1.6,R*.6,.45+.55*Math.min(1,p.U/8),seed);
-   for(let k=n-1;k>=0;k--){const a=k*2.399+seed*1.7,rad=Math.sqrt((k+.5)/Math.max(n,1))*R,alpha=Math.min(1,p.O-k);this.drawFallenLeaf(x+Math.cos(a)*rad,y+Math.sin(a)*rad*.45-(n-k)/Math.max(n,1)*R*.5,a*1.3,size*(1.1+.12*((k*7+seed)%3)/2),k+seed,Math.max(.25,alpha));}}
+   for(let k=n-1;k>=0;k--){
+    const leaf=pileLeaf(k,n,seed,R),hit=this.leafFootfallHit(hits,pileLeafKey(p,k));
+    this.drawBrushedLeaf(x+leaf.dx,y+leaf.dy,leaf.rot,size*(1.1+.12*((k*7+seed)%3)/2),leaf.art,
+     Math.max(.25,Math.min(1,p.O-k)),samePile(hit,p,n)?hit:null);
+   }
+  }
   this.drawCreatures();
  }
  // v2.24 6a small neighbours (state is only read here): ant nest + workers, a carrier with its real leaf, springtails on a pile.
@@ -1936,7 +1982,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     reply:rainScene.replyAt!==null&&s.worldTick-rainScene.replyAt+fraction>=rainGesture(rainScene.companion).tap}:null;
    const talkers=shoreWatch?observers.filter(v=>!shoreWatch.reserves(v.pet.id)):observers;
    this.dialogueSpeech=dialogue.advance(this.phase,talkers,rain,true,(p,q)=>Forest.Objects.affinity(s,p,q),s.settings.reducedMotion)
-    ??shoreWatch?.speech(this.phase);
+    ??shoreWatch?.speech(this.phase,id=>dialogue.watchWord(s.individuals.find(p=>p.id===id)));
   }
   if(this.mending)for(const fx of this.mending.actors.values())ForestMendingArt.front(c,fx);
   treesBefore(Infinity);

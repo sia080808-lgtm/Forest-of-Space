@@ -1,65 +1,21 @@
 (function(root,factory){
- const api=factory(typeof module==='object'?require('./spatial.js'):root.ForestSpace);
+ const local=typeof module==='object';
+ const api=factory(local?require('./spatial.js'):root.ForestSpace,
+  local?require('./friend-voices.js'):root.ForestFriendVoices);
  if(typeof module==='object')module.exports=api;else root.ForestFriendDialogue=api;
-})(globalThis,function(Space){
+})(globalThis,function(Space,Voices){
 'use strict';
 const CROWNS={
  ridley:[-.13,-.79],bonbon:[0,-.78],neolbi:[.02,-1.04],bosong:[-.02,-.85],
  jureong:[.03,-.73],duri:[-.07,-.82],superbum:[.02,-1.2],maria:[-.04,-.95],
  dico:[0,-.71],madi:[0,-.88]
 };
-const LEAF_LINES={
- ridley:['이건 어디까지 갈까?','아직 떠가고 있어.'],
- bonbon:['조금 더 보고 갈래?','여기서 잘 보이네.'],
- neolbi:['저 잎, 아직 떠가네.','응. 제법 멀리 갔네.'],
- bosong:['저쪽에서도 보이려나?','여기서도 잘 보여.'],
- jureong:['저 잎도 물길을 탔네.','물 위로 잘 미끄러지네.'],
- duri:['여기서 같이 볼래?','응. 나도 보고 있어.'],
- superbum:['물살이 잎을 데려가네.','아직 한참 떠가겠어.'],
- maria:['저 잎도 떠가네. 봤어?','아직 물 위에 있네.'],
- dico:['잎 끝까지 물에 닿았네.','아직 물 위에 있어.'],
- madi:['저 잎… 너도 보이지?','응, 나도 봤어.']
-};
-const LAKE_LINES=[
- ['어디까지 떠갈까?','한동안 더 떠가겠지.'],
- ['저 잎, 아직 떠가네.','응. 나도 보고 있어.'],
- ['조금 더 보고 갈까?','좋아. 여기서 잘 보여.'],
- ['봐, 물 위로 흘러가.','그러네. 아직 보여.']
-];
-const WATER_LINES=[
- ['첨벙.','나도 첨벙.'],
- ['물이 튀었어.','나도 튀겼어.'],
- ['발밑에서 첨벙했어.','내 발밑에서도.']
-];
-const TOGETHER_LINES={
- walk:[
-  ['나란히 걸으니까 좋다.','응. 천천히 가자.'],
-  ['이만하면 걷기 딱 좋네.','그러게. 같이 더 걸을까?'],
-  ['같이 걷는 길이네.','응. 나 여기 있어.']
- ],
- shade:[
-  ['여기 그늘이 편하다.','응. 조금 더 앉아 있자.'],
-  ['여기선 잎이 가까이 보여.','그러게. 고개만 들면 닿겠어.'],
-  ['여기 조금 더 있을래?','좋아. 나도 좀 쉬고 싶었어.']
- ]
-};
-const MENTION={cherry:'저 꽃잎',green:'저 초록잎',maple:'저 단풍잎',ginkgo:'저 은행잎'};
-const THOUGHTS={
- idle:['어디부터 둘러볼까?','가만히 둘러봐야지.','다음엔 어디로 갈까?'],
- walk:['조금 더 걸어볼까?','천천히 둘러봐야지.','한 바퀴 돌아볼까?'],
- hurry:['조금 서둘러야지.','얼른 가 봐야겠다.','조금만 더 가면 되겠지.'],
- rest:['잠깐 쉬었다 가자.','조금만 더 쉬어야지.','여기서 한숨 돌릴까?'],
- photo:['볕이 잎에 닿네.','조금 더 볕을 쬘까?','잎이 따뜻해졌네.'],
- groom:['잎 끝도 살펴봐야지.','한 번 더 털어볼까?','다음엔 이쪽 잎을 정리해야지.'],
- leaf:['저 잎, 어디로 갈까?','물 위를 천천히 가네.','조금 더 보고 싶다.'],
- sip:['물이 시원하네.','한 모금 더 마실까?','목이 한결 편하네.'],
-};
 function thoughtKind(kind,leaf){
  if(leaf)return 'leaf';
  if(['walk','slow'].includes(kind))return 'walk';
  if(kind==='sniff')return 'idle';
  if(kind==='bask')return 'photo';
- return Object.hasOwn(THOUGHTS,kind)?kind:null;
+ return Voices.isThought(kind)?kind:null;
 }
 const clamp=value=>Math.max(0,Math.min(1,value));
 const nearby=(a,b,kind)=>Space.distance(a.pos,b.pos)<=(kind==='walk'||kind==='passing'?.46:.30);
@@ -68,14 +24,18 @@ const STATIONARY={dx:0,dy:0};
 const canGreet=view=>view.pass||view.attentive;
 const greetingLead=view=>(view.pass?.busy?-4:view.pass?4:0)+(view.pet.personality?.e??0);
 const resting=view=>view.attentive==='rest'||view.attentive==='bask';
-function greetingWords(target,company,listener){
- if(company==='sideBySide')return ['이쪽 길도 좋네.','응, 천천히 가자.'];
- if(company==='shore')return ['여기 물가가 좋네.','응, 조금 더 보고 갈래.'];
- if(target==='spring')return ['어, 어디 가?','샘터 쪽으로. 이따 봐.'];
- if(target==='rest')return ['여기서 쉬고 있어?','응, 잠깐 쉬고 있어.'];
- if(company==='still')return ['어, 안녕.','안녕. 여기 있었구나.'];
- return ['어, 안녕.',listener.attentive?'응, 잘 다녀와.':'안녕. 이따 봐.'];
+function greetingIntent(target,company,listener){
+ if(company==='sideBySide')return ['walkTogether','walkBack'];
+ if(company==='shore')return ['shore','shoreBack'];
+ if(target==='spring')return ['askWay','springBack'];
+ if(target==='rest')return ['askRest','restBack'];
+ if(company==='still')return ['greet','greetBack'];
+ return ['greet',listener.attentive?'waitBack':'passBack'];
 }
+const EXCHANGE_INTENT={
+ walk:['walkTogether','walkBack'],shade:['shade','shadeBack'],
+ lake:['lake','lakeBack'],rain:['rain','rainBack']
+};
 function walkingTogether(a,b,distance){
  if(distance>.29||!a.pass.leisure||!b.pass.leisure)return false;
  const ax=a.pass.dx,ay=a.pass.dy*Space.ASPECT,bx=b.pass.dx,by=b.pass.dy*Space.ASPECT;
@@ -111,38 +71,30 @@ function meeting(a,b){
  const t=closing/speed;
  return (x+vx*t)**2+(y+vy*t)**2<=(bothWalking?.15:.23)**2;
 }
-function wording(kind,a,b,detail,recent,affinity){
- const options=kind==='rain'?WATER_LINES:LAKE_LINES;
- const voice=LEAF_LINES[a.species]??LEAF_LINES.ridley;
- const answer=LEAF_LINES[b.species]??LEAF_LINES.ridley;
- // The species exchange is an observation and acknowledgement. Other exchanges keep their question and reply together.
- const speciesPair=[
-  a.species==='ridley'?(MENTION[detail]??'저 잎')+'은 어디까지 갈까?':voice[0],
-  a.species==='ridley'?LAKE_LINES[0][1]:answer[1]
- ];
- if(a.species==='bonbon'||a.species==='duri')speciesPair[1]='응. 같이 보자.';
- if(a.species==='bosong')speciesPair[1]='여기선 잘 보여.';
- if(a.species==='maria'||a.species==='madi')speciesPair[1]='응, 나도 봤어.';
- const outgoing=(a.personality?.e??0)>0,quiet=(a.personality?.e??0)<0;
- if(TOGETHER_LINES[kind]){
-  const lines=TOGETHER_LINES[kind],first=affinity>=8?0:outgoing?1:2;
-  for(let n=0;n<lines.length;n++){
-   const index=(first+n)%lines.length,id=kind+':'+index;
-   if(!recent.includes(id))return {id,lines:lines[index]};
-  }
- }
- const preferred=affinity>=8?2:outgoing?3:quiet?1:4;
- const order=kind==='rain'?[outgoing?1:0,2,outgoing?0:1]:[4,preferred,0,1,2,3];
- for(const index of order){
-  const id=kind+':'+index;
-  if(!recent.includes(id))return {id,lines:index===4?speciesPair:options[index]};
- }
- return {id:kind+':0',lines:options[0]};
-}
 function create(){
- const history=new Map(),contacts=new Map();
+ const history=new Map(),contacts=new Map(),voices=new Map();
  let active=null,pending=null,quietUntil=0,passingQuietUntil=0,scanAt=0;
  let thought=null,thoughtDue=null,thoughtCount=0,lastThought=null;
+ function choose(p,intent,detail,familiar=false){
+  const lines=Voices.candidates(p,intent,detail,familiar),recent=voices.get(p?.id)??[];
+  return lines.find(line=>!recent.includes(line.text))??
+   lines.reduce((oldest,line)=>recent.indexOf(line.text)<recent.indexOf(oldest.text)?line:oldest,lines[0]);
+ }
+ function lineFor(p,intent,detail,familiar=false){
+  return choose(p,intent,detail,familiar)?.text;
+ }
+ function heard(id,text){
+  const recent=voices.get(id)??[];
+  if(recent.at(-1)===text)return;
+  voices.delete(id);
+  voices.set(id,[...recent.filter(line=>line!==text).slice(-7),text]);
+  if(voices.size>24)voices.delete(voices.keys().next().value);
+ }
+ function words(a,b,intents,detail,affinity){
+  const familiar=affinity(a,b)>=8;
+  const lead=choose(a,intents[0],detail,familiar);
+  return [lead.text,lineFor(b,lead.reply??intents[1],detail,familiar)];
+ }
  function remember(key,pair){
   history.delete(key);history.set(key,pair);
   if(history.size>24)history.delete(history.keys().next().value);
@@ -150,13 +102,12 @@ function create(){
  function end(now,interrupted){
   const passing=active.kind==='passing';
   if(passing?active.shownLead:active.said){
-   const pair=history.get(active.pair)??{recent:[]};
+   const pair=history.get(active.pair)??{};
    if(passing){
     pair.passingUntil=now+(active.company?55:65);
     if(active.company)pair.togetherUntil=now+180;
    }
    else{
-    if(active.word&&!pair.recent.includes(active.word.id))pair.recent=[...pair.recent.slice(-1),active.word.id];
     pair.until=now+(interrupted?55:27);
     if(active.shownLead)pair.passingUntil=Math.max(pair.passingUntil??0,now+34);
    }
@@ -172,10 +123,10 @@ function create(){
  function start(now,kind,a,b,target,detail,affinity){
   const pair=pairKey(a.pet.id,b.pet.id);
   active={since:now,kind,ids:[a.pet.id,b.pet.id],pair,target,
-   word:wording(kind,a.pet,b.pet,detail,history.get(pair)?.recent??[],affinity(a.pet,b.pet)),
+   lines:words(a.pet,b.pet,EXCHANGE_INTENT[kind]??EXCHANGE_INTENT.lake,detail,affinity),
    pos:[a.pos,b.pos]};
  }
- function greeting(now,views){
+ function greeting(now,views,affinity){
   const available=views.filter(canGreet);
   let choice=null;
   for(const [index,a] of available.entries())for(let i=index+1;i<available.length;i++){
@@ -203,9 +154,9 @@ function create(){
   const [lead,listener]=greetingLead(b)>greetingLead(a)?[b,a]:[a,b];
   const target=resting(listener)?'rest':listener.pass?.busy?null:listener.pass?.destination;
   const neighbor=!!(company||lead.attentive||listener.attentive);
-  const lines=greetingWords(target,company,listener);
+  const lines=words(lead.pet,listener.pet,greetingIntent(target,company,listener),null,affinity);
   active={since:now,kind:'passing',ids:[lead.pet.id,listener.pet.id],pair,target,
-   word:{lines},pos:[lead.pos,listener.pos],company,neighbor};
+   lines,pos:[lead.pos,listener.pos],company,neighbor};
   return {id:lead.pet.id,text:lines[0],alpha:.01};
  }
  function exchange(now,views,rain,allowed,affinity,reduced){
@@ -237,12 +188,12 @@ function create(){
     if(rain.reply){
      if(!active.shownLead){end(now,true);return null;}
      active.repliedAt??=now;
-     return {id:ids[1],text:active.word.lines[1],alpha:1};
+     return {id:ids[1],text:active.lines[1],alpha:1};
     }
-    return {id:ids[0],text:active.word.lines[0],alpha:1};
+    return {id:ids[0],text:active.lines[0],alpha:1};
    }
    const firstEnd=passing?(active.neighbor?1.42:1.13):1.65;
-   if(age<firstEnd)return {id:ids[0],text:active.word.lines[0],alpha:clamp(Math.min(age/.13,(firstEnd-age)/.17))};
+   if(age<firstEnd)return {id:ids[0],text:active.lines[0],alpha:clamp(Math.min(age/.13,(firstEnd-age)/.17))};
    if(!active.shownLead){end(now,true);return null;}
    if(passing&&active.repliedAt==null&&b.pass?.busy){end(now,false);return null;}
    const acknowledged=reduced||active.ackAt!=null&&now-active.ackAt>=.24;
@@ -252,13 +203,13 @@ function create(){
    }
    if(active.repliedAt==null){
     active.repliedAt=now;
-    active.replyText=active.word.lines[1];
+    active.replyText=active.lines[1];
     if(active.company==='sideBySide'){
-     if(!a.pass||!b.pass||!walkingTogether(a,b,Space.distance(a.pos,b.pos)))active.replyText='응, 이따 봐.';
+     if(!a.pass||!b.pass||!walkingTogether(a,b,Space.distance(a.pos,b.pos)))active.replyText=lineFor(b.pet,'bye');
     }else if(active.company==='shore'){
-     if(b.place!=='shore')active.replyText='응, 잘 보고 가.';
-    }else if(passing&&target==='spring'&&b.pass?.destination!==target)active.replyText='이따 봐.';
-    else if(passing&&target==='rest'&&!resting(b))active.replyText='이제 일어났어.';
+     if(b.place!=='shore')active.replyText=lineFor(b.pet,'leaveShore');
+    }else if(passing&&target==='spring'&&b.pass?.destination!==target)active.replyText=lineFor(b.pet,'bye');
+    else if(passing&&target==='rest'&&!resting(b))active.replyText=lineFor(b.pet,'gotUp');
    }
    const u=now-active.repliedAt;
    const replyEnd=passing&&!active.neighbor?1.35:1.9;
@@ -271,7 +222,7 @@ function create(){
    const [a,b]=rainLead;
    start(now,'rain',a,b,rain.key,null,affinity);
    active.said=true;
-   return {id:a.pet.id,text:active.word.lines[0],alpha:1};
+   return {id:a.pet.id,text:active.lines[0],alpha:1};
   }
   if(now<scanAt)return null;
   scanAt=now+.14;
@@ -292,11 +243,11 @@ function create(){
     const [lead,listener]=(b.pet.personality?.e??0)>(a.pet.personality?.e??0)?[b,a]:[a,b];
     start(now,cue.kind??'lake',lead,listener,key,cue.type,affinity);
     active.said=true;
-    return {id:lead.pet.id,text:active.word.lines[0],alpha:.01};
+    return {id:lead.pet.id,text:active.lines[0],alpha:.01};
    }
   }
   pending=null;
-  return greeting(now,views);
+  return greeting(now,views,affinity);
  }
  function advance(now,views,rain,allowed,affinity=()=>0,reduced=false){
   const line=exchange(now,views,rain,allowed,affinity,reduced);
@@ -319,9 +270,7 @@ function create(){
   }
   thoughtDue??=now+3.4;
   if(now<thoughtDue)return null;
-  const list=THOUGHTS[candidate.think],offset=thoughtCount+(candidate.pet.personality?.e??0)+1;
-  let text=list[offset%list.length];
-  if(text===lastThought?.text)text=list[(offset+1)%list.length];
+  const text=lineFor(candidate.pet,candidate.think);
   thought={id:candidate.pet.id,text,kind:candidate.think,since:now};
   thoughtDue=now+1.2;
   return {id:thought.id,text,thought:true,alpha:.01};
@@ -344,15 +293,17 @@ function create(){
   advance,gaze,
   inActivity:()=>!!active&&active.kind!=='passing'||!!pending,
   watchedTogether(now,a,b){
-   const key=pairKey(a,b),pair=history.get(key)??{recent:[]};
+   const key=pairKey(a,b),pair=history.get(key)??{};
    pair.passingUntil=Math.max(now+40,pair.passingUntil??0);
    remember(key,pair);
   },
+  watchWord:p=>lineFor(p,'watch'),
   shown(line){
    if(line.alpha<.3)return;
+   heard(line.id,line.text);
    if(active?.ids[0]===line.id)active.shownLead=true;
    if(line.thought&&thought&&!thought.drawn&&line.id===thought.id){
-    thought.drawn=true;lastThought={id:line.id,text:line.text};
+    thought.drawn=true;lastThought={id:line.id};
     thoughtDue=thought.since+11.5+(thoughtCount%3)*2.5;
     thoughtCount++;
    }
