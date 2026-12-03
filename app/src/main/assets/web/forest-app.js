@@ -2104,8 +2104,10 @@ function tick(now){requestAnimationFrame(tick);if(inspector){const label=$(inspe
  const guest=F.Recruitment.visible(state),guestEngaged=tab==='visit'||!!guest&&tab==='world'&&selected===guest.id&&!$('select-card').hidden&&!editor;
  const leafWatch=scene.dialogueEnabled()&&!scene.paused?scene.shoreWatch?.request(scene.phase,next.worldTick):null;
  const gestureOnScreen=scene.ready&&!scene.paused&&!adminOn&&scene.dialogueEnabled()?scene.socialGestureOnScreen:null;
+ // Leave enough of this second to show both looks before the next simulation tick.
+ const shelfInviteOnScreen=acc<.2?gestureOnScreen:null;
  const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held,shelterCarry:true,guestEngaged,puddleOnScreen,leafWatch,
-  playerGreetingOnScreen:gestureOnScreen,shelfInviteOnScreen:gestureOnScreen});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
+  playerGreetingOnScreen:gestureOnScreen,shelfInviteOnScreen});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
  if(carry.held){
   const friend=next.individuals.find(p=>p.id===carry.held);
   if((next.weather.wind>=60||friend?.B<20)&&!F.Objects.shelterNeed(next,friend)){
