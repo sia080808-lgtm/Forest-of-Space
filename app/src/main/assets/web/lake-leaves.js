@@ -130,10 +130,12 @@ function createWatch(){
    const until=current.joined!=null?current.joined+2.45:current.since+4.2;
    return {side:Math.sign(leaf.x-pos.x),amount:clamp((until-now)/.35)*.78};
   },
-  speech(now){
+  speech(now,wording){
    if(!current?.speaks)return null;
    const age=now-current.joined;
-   return age<1.25?{id:current.lead,text:'저기 봐.',alpha:clamp(Math.min(age/.15,(1.25-age)/.22))}:null;
+   if(age>=1.25)return null;
+   current.line??=wording?.(current.lead)??'저기 봐.';
+   return {id:current.lead,text:current.line,alpha:clamp(Math.min(age/.15,(1.25-age)/.22))};
   }
  };
 }

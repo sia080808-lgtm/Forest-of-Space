@@ -370,6 +370,40 @@ test('a walking foot slides one loose leaf, then leaves it visually settled with
  a.deepEqual(frame(1.4),{x:brushed.x*scene.w,y:brushed.y*scene.h,rot:brushed.rot});
 });
 
+test('a foot brushes one visible leaf at the pile edge and the soil and other pile stay still',()=>{
+ const {scene,s}=sceneFixture(),p=s.individuals[0],painted=[],soil=[];
+ Object.assign(s,{mode:'game',worldTick:20});
+ s.objects.litter.leaves=[];
+ for(const q of [{x:.53,y:.586},{x:.53,y:.70}]){
+  for(let i=0;i<8;i++)F.Litter.land(s,F.Litter.sectorOf(q),q);
+ }
+ s.objects.litter.piles[0].U=.4;
+ scene.cal=()=>({id:'autumn',prev:'summer',blend:1});
+ scene.drawFallenLeaf=(x,y,rot,_size,art)=>painted.push({x,y,rot,art});
+ scene.compostStain=(...args)=>soil.push(args);
+ const frame=(phase,footfalls=true)=>{
+  painted.length=soil.length=0;scene.phase=phase;scene.drawFallen(footfalls);
+  return {paint:[...painted],soil:[...soil]};
+ };
+ const walk=(tick,x,y,to)=>{
+  s.worldTick=tick;p.motion={kind:'walk',tick,path:[{x,y},{x:to,y}],distance:to-x,duration:1};
+ };
+ walk(20,.42,.60,.64);
+ scene.tickAt=0;
+ const save=JSON.stringify(s),before=frame(.1),after=frame(1.12);
+ const changed=after.paint.filter((leaf,i)=>leaf.x!==before.paint[i].x||leaf.y!==before.paint[i].y);
+ a.deepEqual(changed.map(l=>l.art),[6]);
+ a.deepEqual(after.soil,before.soil);
+ a.deepEqual(frame(.95,false),before);
+ a.equal(JSON.stringify(s),save);
+ walk(22,.567,.58,.60);
+ scene.tickAt=2;
+ const second=frame(2.99);
+ a.deepEqual(second.paint.filter((leaf,i)=>leaf.x!==after.paint[i].x||leaf.y!==after.paint[i].y).map(l=>l.art),[8]);
+ s.settings.reducedMotion=true;
+ a.deepEqual(frame(3),before);
+});
+
 test('a resting friend tracks the same drawn medaka, then drops the gaze without leaving the bank',()=>{
  const {scene,s}=sceneFixture(),p=s.individuals[0],position={x:2.25,y:.0954},w=scene.w,h=scene.h;
  F.World.openLake(s);
