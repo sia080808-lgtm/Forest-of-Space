@@ -68,24 +68,48 @@ const STATIONARY={dx:0,dy:0};
 const canGreet=view=>view.pass||view.attentive;
 const greetingLead=view=>(view.pass?.busy?-4:view.pass?4:0)+(view.pet.personality?.e??0);
 const resting=view=>view.attentive==='rest'||view.attentive==='bask';
-function greetingWords(target,bothStill,listener){
+function greetingWords(target,company,listener){
+ if(company==='sideBySide')return ['이쪽 길도 좋네.','응, 천천히 가자.'];
+ if(company==='shore')return ['여기 물가가 좋네.','응, 조금 더 보고 갈래.'];
  if(target==='spring')return ['어, 어디 가?','샘터 쪽으로. 이따 봐.'];
  if(target==='rest')return ['여기서 쉬고 있어?','응, 잠깐 쉬고 있어.'];
- if(bothStill)return ['어, 안녕.','안녕. 여기 있었구나.'];
+ if(company==='still')return ['어, 안녕.','안녕. 여기 있었구나.'];
  return ['어, 안녕.',listener.attentive?'응, 잘 다녀와.':'안녕. 이따 봐.'];
 }
+function walkingTogether(a,b,distance){
+ if(distance>.29||!a.pass.leisure||!b.pass.leisure)return false;
+ const ax=a.pass.dx,ay=a.pass.dy*Space.ASPECT,bx=b.pass.dx,by=b.pass.dy*Space.ASPECT;
+ const av=Math.hypot(ax,ay),bv=Math.hypot(bx,by);
+ if(av<.01||bv<.01||ax*bx+ay*by<.82*av*bv||Math.hypot(ax-bx,ay-by)>.044)return false;
+ const hx=ax/av+bx/bv,hy=ay/av+by/bv,h=Math.hypot(hx,hy);
+ const x=b.pos.x-a.pos.x,y=(b.pos.y-a.pos.y)*Space.ASPECT;
+ const along=Math.abs(x*hx+y*hy)/h,across=Math.abs(x*hy-y*hx)/h;
+ const clearance=.29*(Space.diameter(a.pet)+Space.diameter(b.pet));
+ return along<=.15&&across>=Math.max(clearance,along*.38)&&across<=.23;
+}
+function keepingCompany(a,b,distance){
+ if(a.pass&&b.pass)return walkingTogether(a,b,distance)?'sideBySide':null;
+ if(a.pass||b.pass){
+  const [moving,waiting]=a.pass?[a,b]:[b,a],pace=moving.pass;
+  const next={x:moving.pos.x+1.2*pace.dx,y:moving.pos.y+1.2*pace.dy};
+  return pace.leisure&&distance<=.28&&Space.distance(next,waiting.pos)<=.31?'nearRest':null;
+ }
+ const shared=a.place&&a.place===b.place;
+ if(distance<=(shared?.32:.27))return shared&&a.place==='shore'?'shore':'still';
+ return null;
+}
 function meeting(a,b){
- if(a.pass?.busy&&b.pass?.busy)return false;
+ if(!a.pass&&!b.pass||a.pass?.busy&&b.pass?.busy)return false;
  const {dx:ax,dy:ay}=a.pass??STATIONARY,{dx:bx,dy:by}=b.pass??STATIONARY;
  const ayScaled=ay*Space.ASPECT,byScaled=by*Space.ASPECT;
  if(ax*bx+ayScaled*byScaled>.65*Math.hypot(ax,ayScaled)*Math.hypot(bx,byScaled))return false;
  const x=b.pos.x-a.pos.x,y=(b.pos.y-a.pos.y)*Space.ASPECT;
  const bothWalking=a.pass&&b.pass;
- if(x*x+y*y>(bothWalking?.26:.28)**2)return false;
+ if(x*x+y*y>(bothWalking?.26:.31)**2)return false;
  const vx=bx-ax,vy=byScaled-ayScaled,closing=-(x*vx+y*vy),speed=vx*vx+vy*vy;
- if(closing<.0015||closing>(bothWalking?1.75:2.2)*speed)return false;
+ if(closing<.0015||closing>(bothWalking?1.75:2.5)*speed)return false;
  const t=closing/speed;
- return (x+vx*t)**2+(y+vy*t)**2<=(bothWalking?.15:.21)**2;
+ return (x+vx*t)**2+(y+vy*t)**2<=(bothWalking?.15:.23)**2;
 }
 function wording(kind,a,b,detail,recent,affinity){
  const options=kind==='rain'?WATER_LINES:LAKE_LINES;
@@ -116,17 +140,21 @@ function wording(kind,a,b,detail,recent,affinity){
  return {id:kind+':0',lines:options[0]};
 }
 function create(){
- const history=new Map();
+ const history=new Map(),contacts=new Map();
  let active=null,pending=null,quietUntil=0,passingQuietUntil=0,scanAt=0;
  let thought=null,thoughtDue=null,thoughtCount=0,lastThought=null;
  function end(now,interrupted){
   const passing=active.kind==='passing';
   if(passing?active.shownLead:active.said){
    const pair=history.get(active.pair)??{recent:[]};
-   if(passing)pair.passingUntil=now+75;
+   if(passing){
+    pair.passingUntil=now+(active.company?55:65);
+    if(active.company)pair.togetherUntil=now+180;
+   }
    else{
     if(active.word&&!pair.recent.includes(active.word.id))pair.recent=[...pair.recent.slice(-1),active.word.id];
     pair.until=now+(interrupted?55:27);
+    if(active.shownLead)pair.passingUntil=Math.max(pair.passingUntil??0,now+34);
    }
    history.delete(active.pair);history.set(active.pair,pair);
    if(history.size>24)history.delete(history.keys().next().value);
@@ -144,8 +172,45 @@ function create(){
    word:wording(kind,a.pet,b.pet,detail,history.get(pair)?.recent??[],affinity(a.pet,b.pet)),
    pos:[a.pos,b.pos]};
  }
+ function greeting(now,views){
+  const available=views.filter(canGreet);
+  let choice=null;
+  for(const [index,a] of available.entries())for(let i=index+1;i<available.length;i++){
+   const b=available[i],distance=Space.distance(a.pos,b.pos);
+   const pair=pairKey(a.pet.id,b.pet.id),memory=history.get(pair);
+   if(distance>.34){
+    if(memory)memory.togetherUntil=0;
+    contacts.delete(pair);
+    continue;
+   }
+   if(now<Math.max(memory?.passingUntil??0,memory?.togetherUntil??0))continue;
+   const company=keepingCompany(a,b,distance);
+   if(meeting(a,b)){
+    if(!choice||choice.company)choice={a,b,pair,company:null};
+   }else if(company){
+    const previous=contacts.get(pair),continuous=previous?.company===company&&now-previous.last<=.46;
+    const since=continuous?previous.since:now;
+    contacts.set(pair,{company,since,last:now});
+    if(!choice&&now-since>=(company==='sideBySide'?.60:.75))choice={a,b,pair,company};
+   }
+  }
+  for(const [pair,contact] of contacts)if(now-contact.last>.46)contacts.delete(pair);
+  if(!choice||now<passingQuietUntil)return null;
+  const {a,b,pair,company}=choice;
+  const [lead,listener]=greetingLead(b)>greetingLead(a)?[b,a]:[a,b];
+  const target=resting(listener)?'rest':listener.pass?.busy?null:listener.pass?.destination;
+  const neighbor=!!(company||lead.attentive||listener.attentive);
+  const lines=greetingWords(target,company,listener);
+  active={since:now,kind:'passing',ids:[lead.pet.id,listener.pet.id],pair,target,
+   word:{lines},pos:[lead.pos,listener.pos],company,neighbor};
+  return {id:lead.pet.id,text:lines[0],alpha:.01};
+ }
  function exchange(now,views,rain,allowed,affinity,reduced){
-  if(!allowed){if(active)end(now,true);else pending=null;return null;}
+  if(!allowed){
+   if(active)end(now,true);
+   pending=null;contacts.clear();
+   return null;
+  }
   const rainLead=rain?.lead&&!rain.reply?rain.ids.map(id=>views.find(v=>v.pet.id===id)):null;
   const rainReady=rainLead?.every(Boolean)&&ready(now,...rainLead);
   if(rainReady&&active?.kind==='passing')end(now,true);
@@ -185,15 +250,19 @@ function create(){
    if(active.repliedAt==null){
     active.repliedAt=now;
     active.replyText=active.word.lines[1];
-    if(passing&&target==='spring'&&b.pass?.destination!==target)active.replyText='이따 봐.';
-    if(passing&&target==='rest'&&!resting(b))active.replyText='이제 일어났어.';
+    if(active.company==='sideBySide'){
+     if(!a.pass||!b.pass||!walkingTogether(a,b,Space.distance(a.pos,b.pos)))active.replyText='응, 이따 봐.';
+    }else if(active.company==='shore'){
+     if(b.place!=='shore')active.replyText='응, 잘 보고 가.';
+    }else if(passing&&target==='spring'&&b.pass?.destination!==target)active.replyText='이따 봐.';
+    else if(passing&&target==='rest'&&!resting(b))active.replyText='이제 일어났어.';
    }
    const u=now-active.repliedAt;
    const replyEnd=passing&&!active.neighbor?1.35:1.9;
    if(u>=replyEnd){end(now,false);return null;}
    return {id:ids[1],text:active.replyText,alpha:clamp(Math.min(u/.13,(replyEnd-u)/.17))};
   }
-  if(views.length<2){pending=null;return null;}
+  if(views.length<2){pending=null;contacts.clear();return null;}
   if(now<quietUntil)return null;
   if(rainReady){
    const [a,b]=rainLead;
@@ -223,28 +292,8 @@ function create(){
     return {id:lead.pet.id,text:active.word.lines[0],alpha:.01};
    }
   }
-  if(now<passingQuietUntil){pending=null;return null;}
-  const available=[...views.filter(v=>v.pass),...views.filter(v=>!v.pass&&v.attentive)];
-  for(const [index,a] of available.entries())for(let i=index+1;i<available.length;i++){
-   const b=available[i],bothStill=!a.pass&&!b.pass;
-   if(bothStill?Space.distance(a.pos,b.pos)>.22:!meeting(a,b))continue;
-   const pair=pairKey(a.pet.id,b.pet.id);
-   if(now<(history.get(pair)?.passingUntil??0))continue;
-   if(bothStill){
-    const opportunity='greet:'+pair;
-    if(pending?.key!==opportunity)pending={key:opportunity,since:now};
-    if(now-pending.since<.75)return null;
-   }
-   const [lead,listener]=greetingLead(b)>greetingLead(a)?[b,a]:[a,b];
-   const target=resting(listener)?'rest':listener.pass?.busy?null:listener.pass?.destination;
-   const neighbor=!!(lead.attentive||listener.attentive);
-   const lines=greetingWords(target,bothStill,listener);
-   pending=null;
-   active={since:now,kind:'passing',ids:[lead.pet.id,listener.pet.id],pair,target,word:{lines},pos:[lead.pos,listener.pos],neighbor};
-   return {id:lead.pet.id,text:lines[0],alpha:.01};
-  }
   pending=null;
-  return null;
+  return greeting(now,views);
  }
  function advance(now,views,rain,allowed,affinity=()=>0,reduced=false){
   const line=exchange(now,views,rain,allowed,affinity,reduced);
@@ -280,7 +329,8 @@ function create(){
   if(passing?!pass&&!attentive:(active.kind==='lake'?look:together)?.key!==active.target)return null;
   const i=active.ids.indexOf(id);
   if(i<0)return null;
-  const t=now-active.since-(i===0?.08:passing?.4:1.5),length=passing?(attentive?1.5:.57):2.3;
+  const t=now-active.since-(i===0?.08:passing?.4:1.5);
+  const length=passing?(attentive||active.company==='sideBySide'?1.5:.57):2.3;
   const amount=clamp(Math.min(t/.25,(length-t)/(passing?.28:.36)))*(moving?.20:.57);
   if(amount<=0)return null;
   if(i===1&&amount>.08)active.ackAt??=now;

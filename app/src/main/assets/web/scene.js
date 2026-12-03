@@ -1587,11 +1587,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const canGreet=visible&&calmTalk&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
      !motion?.rainPair&&!motion?.rainSip&&!motion?.firstLife&&!p.skill&&!p.skillHold&&!p.shelterRequest&&!p.mounted&&
      !p.shelter?.facilityId&&!p.wetRecovery&&!p.leafRecovery&&s.world?.lake?.boat?.rider!==p.id;
+    const stroll=p.stroll,task=p.objectTask;
     const pass=canGreet&&walks&&travel
-     ?{...travel,busy:kind==='hurry'&&p.B<35,destination:motion?.toSpring?'spring':null}:null;
-    const attentive=canGreet&&!motion?.distance&&['idle','rest','sniff','photo','bask'].includes(kind)?kind:null;
+     ?{...travel,busy:kind==='hurry'&&p.B<35,destination:motion?.toSpring?'spring':null,
+       leisure:kind!=='hurry'&&!task&&!motion?.hangout&&!stroll?.lake&&!stroll?.puddle&&!stroll?.board&&!stroll?.ice}:null;
+    const attentive=canGreet&&motion?.tick===s.worldTick&&!motion.distance&&['idle','rest','sniff','photo','bask'].includes(kind)?kind:null;
     if(visible&&p!==guest&&(leafCue||together||think||pass||attentive||pairedIds?.includes(p.id))){
-     observers.push({pet:p,pos,look:leafCue,together,think,pass,attentive});
+     const place=attentive&&(task?.arrived&&task.kind==='rest'?'object:'+task.object:
+      stroll?.arrivedAt!=null&&(stroll.view||stroll.cool)?'shore':null);
+     observers.push({pet:p,pos,look:leafCue,together,think,pass,attentive,place});
      this.dialogueAnchors.set(p.id,null);
     }
     const replyLook=visible&&(leafCue||together||pass||attentive)?dialogue.gaze(this.phase,p.id,leafCue,
