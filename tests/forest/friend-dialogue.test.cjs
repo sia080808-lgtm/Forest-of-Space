@@ -68,7 +68,7 @@ test('one new copy of a drifting leaf has its own identity and reduced motion st
 });
 test('one tail stays with its speaker when the bubble needs to move to the side',()=>{
  const view={width:385,height:640},speaker={x:147,y:325,foot:{x:150,y:378},radius:20};
- assert.deepEqual(Dialogue.layout(view,speaker,115,[]),{left:89.5,top:290,join:147,side:0});
+ assert.deepEqual(Dialogue.layout(view,speaker,115,[]),{left:89.5,top:295,join:147,side:0});
  const partner={x:147,y:274,foot:{x:148,y:330},radius:25};
  const side=Dialogue.layout(view,speaker,115,[partner]);
  assert.ok(side.side);
