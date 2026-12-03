@@ -148,8 +148,9 @@ function splitDico(image,spec){
  const layers={body,fronds,feet};
  dicoLayers.set(image,layers);return layers;
 }
-function dicoFace(c,spec,closed){
+function dicoFace(c,spec,closed,gesture){
  c.save();c.strokeStyle='#f0e5ca';c.lineCap='round';
+ c.translate(spec.stroke*(gesture?.lookX||0),spec.stroke*(gesture?.lookY||0));
  for(const [x,y] of spec.eyes){
   c.lineWidth=closed?spec.stroke*.7:spec.stroke;c.beginPath();
   if(closed){
@@ -163,16 +164,18 @@ function dicoFace(c,spec,closed){
  if(!closed){
   const [x,y]=spec.mouth;
   c.lineWidth=spec.stroke*.6;c.beginPath();
-  c.moveTo(x-spec.stroke*.83,y);c.lineTo(x+spec.stroke*.83,y);c.stroke();
+  c.moveTo(x-spec.stroke*.83,y);
+  c.quadraticCurveTo(x,y+spec.stroke*(gesture?.smile||0),x+spec.stroke*.83,y);c.stroke();
  }
  c.restore();
 }
 function drawDico(c,image,opt){
- const {kind,phase,reduced,expression,cover,sit,leafState,young,leafTilt}=opt,spec=young?DICO.young:DICO.adult;
+ const {kind,phase,reduced,expression,cover,sit,leafState,young}=opt,spec=young?DICO.young:DICO.adult;
+ const yoyo=reduced?null:opt.dicoYoyo,leafTilt=(opt.leafTilt||0)+(yoyo?.leaf||0);
  const {body,fronds,feet}=splitDico(image,spec),w=image.width,h=image.height,cx=w*.5;
  const stride=pose(kind,phase,reduced).left,sway=reduced?0:Math.sin(phase*1.6)*.018;
  const resting=kind==='rest'||kind==='sleep'||kind==='repose'||kind==='moss';
- const closed=resting||expression==='sleepy'||!reduced&&mod(phase,4.8)>4.66;
+ const closed=yoyo?!yoyo.focus:(resting&&expression!=='focused')||expression==='sleepy'||!reduced&&mod(phase,4.8)>4.66;
  c.save();
  c.translate(627,1065.9);c.scale(1.79*520/h,1.79*520/h);c.translate(-cx,-h*.96);
  c.translate(0,(sit||resting?10:0)*h/520-Math.abs(stride)*3*h/520);
@@ -186,18 +189,19 @@ function drawDico(c,image,opt){
  cover?.();
  opt.beforeFronds?.(c,young);
  if(leafTilt){c.save();c.translate(cx,spec.leafHeight);c.rotate(leafTilt);c.translate(-cx,-spec.leafHeight);}
+ yoyo?.draw(c,young,h,!!(leafState&Leaf.DRY));
  Leaf.draw(c,fronds,spec.key,leafState,0,0);
  if(leafTilt)c.restore();
- dicoFace(c,spec,closed);
+ dicoFace(c,spec,closed,yoyo);
  c.restore();
 }
-function drawCore(c,assets,{kind='idle',phase=0,reduced=false,wiggle=0,bodyAlpha=1,expression,species='ridley',personality,clip,hasProp=false,canopy=0,wind=0,rain=false,deferFront=false,onHood,beforeFronds,seed=0,snow=0,restBlend=kind==='rest'?1:0,water=0,side=1,litterUp=0,huddle=0,sit=0,droop=0,leafTilt=0,bodyCover,crownSprout,wetFilm,leafState=0,young=false}={}){
+function drawCore(c,assets,{kind='idle',phase=0,reduced=false,wiggle=0,bodyAlpha=1,expression,species='ridley',personality,clip,hasProp=false,canopy=0,wind=0,rain=false,deferFront=false,onHood,beforeFronds,dicoYoyo,seed=0,snow=0,restBlend=kind==='rest'?1:0,water=0,side=1,litterUp=0,huddle=0,sit=0,droop=0,leafTilt=0,bodyCover,crownSprout,wetFilm,leafState=0,young=false}={}){
  const origin=bodyCover&&c.getTransform();
  const cover=bodyCover&&(()=>{
   c.save();c.setTransform(origin);bodyCover(c);c.restore();
  });
  if(species==='maria'&&assets.maria)return drawMaria(c,assets.maria,{kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt});
- if(species==='dico'&&assets.dico)return drawDico(c,young&&assets.dicoYoung||assets.dico,{kind,phase,reduced,expression,cover,sit,leafState,leafTilt,beforeFronds,young:young&&!!assets.dicoYoung});
+ if(species==='dico'&&assets.dico)return drawDico(c,young&&assets.dicoYoung||assets.dico,{kind,phase,reduced,expression,cover,sit,leafState,leafTilt,beforeFronds,dicoYoyo,young:young&&!!assets.dicoYoung});
  if(species==='superbum')return Superbum.draw(c,assets,{kind,phase,reduced,expression,seed,snow,restBlend,water,side,huddle,sit,droop,cover,crownSprout,leafState,leafTilt});
  if(species==='neolbi')return Neolbi.draw(c,assets,{kind,phase,reduced,wiggle,expression,canopy,wind,rain,deferFront,onHood,personality,clip,hasProp,snow,sit,droop,cover,leafState,leafTilt});
  if(Species.draw(c,assets,{kind,phase,reduced,wiggle,expression,species,snow,litterUp,sit,droop,cover,crownSprout,leafState,leafTilt}))return;

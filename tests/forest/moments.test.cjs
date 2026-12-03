@@ -285,3 +285,57 @@ test('lake drift spans both shores and crosses the middle while staying inside t
  Object.assign(s.weather,{wind:100,wind_dir:0});
  assert.deepEqual(Leaves.points(s,20),still);
 });
+
+test('a live leaf toss is stored with its real pickup phase and season',()=>{
+ const s=F.create(0,3),p=s.individuals[0],storage=localStore(),store=Moments.create(storage);
+ Object.assign(s,{started:true,worldTick:232});
+ Object.assign(s.environment,{tutorialDone:true,climate:'C03',climateMode:'fixed'});
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ s.recruitment.nextAttempt=1e9;s.climate.T=55;
+ Object.assign(p,{x:.43,y:.61,xp:115,visualStage:3,B:55,nutrition:67,energy:73,mood:78,
+  drinkCycle:false,socialUntil:292});
+ const pile={x:.53,y:.586};
+ for(let i=0;i<8;i++)F.Litter.land(s,F.Litter.sectorOf(pile),pile);
+ const option=F.Objects.option(s,p,'pile:1','litterPlay','free',true);
+ assert.ok(!option.fail,option.fail);
+ Object.assign(p,{action:'play',target:'pile:1',nextObjectChoice:262,objectTask:{
+  ...option,serial:s.objects.nextSession++,since:232,deadline:282,remaining:14,grade:2,stalled:0
+ }});
+ let state=s;
+ for(let i=0;i<12;i++){
+  state=F.step(F.copyForTick(state));
+  store.sample(state,null,()=>true);
+ }
+ const [clip]=Moments.create(storage).list(state);
+ assert.equal(clip.kind,'litter-play');
+ assert.equal(Moments.title(clip),'벚꽃잎 뿌리기');
+ assert.equal(clip.frames.length,4);
+ for(const {people:[friend]} of clip.frames){
+  assert.equal(friend.objectContact.tick,clip.tick);
+  assert.equal(friend.carriedLeaf.amount,.5);
+ }
+});
+
+test('a visible pile brush preserves fractional contact across reload without duplicate records',()=>{
+ const s=F.create(0,3),storage=localStore(),store=Moments.create(storage);
+ s.started=true;s.worldTick=7332;s.environment.tutorialDone=true;
+ const point={x:.53,y:.586};
+ for(let i=0;i<8;i++)F.Litter.land(s,F.Litter.sectorOf(point),point);
+ let state=F.step(F.copyForTick(s));
+ const id=state.individuals[0].id, pile=state.objects.litter.piles[0];
+ store.sample(state,null,()=>true);
+ const hit={key:pile.id+':5',id:pile.id,count:Math.ceil(pile.O),pileX:pile.x,pileY:pile.y,born:pile.born,
+  actor:id,tick:state.worldTick,x:.545,y:.59,offset:.88,dx:.002,dy:-.008,rot:-.15,start:12.88,heard:true};
+ // Rendering can report a contact just after the next simulation tick.
+ state=F.step(F.copyForTick(state));store.sample(state,null,()=>true);
+ store.brush(state,hit);store.brush(state,hit);
+ state=F.step(F.copyForTick(state));assert.equal(store.sample(state,null,()=>true),true);
+ const reopened=Moments.create(storage),[clip]=reopened.list(state);
+ assert.equal(clip.kind,'leaf-brush');
+ assert.equal(reopened.list(state).length,1);
+ assert.deepEqual(clip.frames.map(f=>f.tick),[hit.tick,hit.tick+1,hit.tick+2]);
+ assert.equal(clip.leafBrush.offset,.88);
+ assert.equal(clip.leafBrush.start,undefined);
+ assert.equal(reopened.remove(state,clip.id),true);
+ assert.equal(Moments.create(storage).list(state).length,0);
+});

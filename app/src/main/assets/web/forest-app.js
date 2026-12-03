@@ -192,8 +192,8 @@ function updateMoments(){
  shownMoments=key;
  $('today-replays-empty').hidden=clips.length>0;
  list.innerHTML=clips.map(clip=>'<li class="today-moment"><button data-action="moment-play" data-id="'+escape(clip.id)+'"><span><span class="today-story-text">'+
-  ForestMoments.TITLES[clip.kind]+'</span><small class="today-time">'+escape(clip.names.join(' · '))+' · '+clip.frames.length+'초</small></span><span class="today-replay-play">▶ 재생</span></button>'+
-  '<button class="moment-delete" data-action="moment-delete" data-id="'+escape(clip.id)+'" aria-label="'+ForestMoments.TITLES[clip.kind]+' 장면 삭제">삭제</button></li>').join('');
+  ForestMoments.title(clip)+'</span><small class="today-time">'+escape(clip.names.join(' · '))+' · '+clip.frames.length+'초</small></span><span class="today-replay-play">▶ 재생</span></button>'+
+  '<button class="moment-delete" data-action="moment-delete" data-id="'+escape(clip.id)+'" aria-label="'+ForestMoments.title(clip)+' 장면 삭제">삭제</button></li>').join('');
 }
 function startMoment(id){
  if(todayPanel.hidden||tab!=='world'||editor||rec||inspector)return;
@@ -206,12 +206,12 @@ function startMoment(id){
  scene.inputLocked=true;scene.tick=null;scene.display={};$('targets').hidden=true;
  $('world').classList.add('playing-moment');
  momentPanel.hidden=false;
- $('moment-title').textContent=ForestMoments.TITLES[clip.kind];
+ $('moment-title').textContent=ForestMoments.title(clip);
  $('moment-status').textContent=next.status();
  scene.camera.setOverview(false);scene.syncWorld(F.World.bounds(next.state));
  scene.camera.setBottomOcclusion(momentPanel.offsetHeight+28);
  scene.camera.z=1.75;scene.camera.cx=next.point.x;scene.camera.cy=next.point.y;
- if(clip.kind==='shelf-reunion'){
+ if(clip.kind==='shelf-reunion'||clip.kind==='leaf-brush'){
   const camera=scene.camera;
   const points=[clip.point,...clip.frames.flatMap(frame=>frame.people.flatMap(p=>[p,...(Array.isArray(p.motion?.path)?p.motion.path:[])]))]
    .filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
@@ -354,6 +354,13 @@ scene.onShelterThanksFrame=now=>{
  shelterThanks.style.top=Math.max(43,point.y-scene.petSize(friend)*scene.camera.scale*.8-8)+'px';
 };
 scene.onMarker=(id,cue,emitter,options)=>{if(!inspector)audio.marker(id,cue,emitter,options);};
+function leafReplayOnScreen(){
+ return tab==='world'&&foreground&&!storySession&&!adminOn&&!inspector&&!editor&&
+  todayPanel.hidden&&!scene.paused&&scene.ready?scene.socialGestureOnScreen:null;
+}
+scene.onLeafBrush=hit=>{
+ if(leafReplayOnScreen())moments.brush(state,hit);
+};
 const landed=scene.landed.bind(scene);scene.landed=id=>{landed(id);audio.marker('land:'+performance.now(),'putdown',id);};
 document.addEventListener('pointerdown',()=>audio.unlock(),{passive:true});
 // 1.2.1 (user: "관리자 모드에서 스크롤 내릴 때 특정 항목 눌려져서 불편함"): a finger that moved or scrolled the admin panel
@@ -2126,7 +2133,7 @@ function tick(now){requestAnimationFrame(tick);if(inspector){const label=$(inspe
  }
  lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=balanceChanged||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','first-day','visitor','visitor-activity','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;
  if(!storySession&&(!adminOn||adminSpeed===1)){
-  if(moments.sample(state,carry.held)&&lastSave){
+  if(moments.sample(state,carry.held,leafReplayOnScreen())&&lastSave){
    lastSave=0;
    if(!write(state)){saveFailure();break;}
   }
