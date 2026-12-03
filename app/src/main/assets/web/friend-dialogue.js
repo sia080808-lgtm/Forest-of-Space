@@ -143,6 +143,10 @@ function create(){
  const history=new Map(),contacts=new Map();
  let active=null,pending=null,quietUntil=0,passingQuietUntil=0,scanAt=0;
  let thought=null,thoughtDue=null,thoughtCount=0,lastThought=null;
+ function remember(key,pair){
+  history.delete(key);history.set(key,pair);
+  if(history.size>24)history.delete(history.keys().next().value);
+ }
  function end(now,interrupted){
   const passing=active.kind==='passing';
   if(passing?active.shownLead:active.said){
@@ -156,8 +160,7 @@ function create(){
     pair.until=now+(interrupted?55:27);
     if(active.shownLead)pair.passingUntil=Math.max(pair.passingUntil??0,now+34);
    }
-   history.delete(active.pair);history.set(active.pair,pair);
-   if(history.size>24)history.delete(history.keys().next().value);
+   remember(active.pair,pair);
    if(passing)passingQuietUntil=now+4;
    else quietUntil=now+(interrupted?11:16);
   }else if(passing)passingQuietUntil=now+1.25;
@@ -339,6 +342,12 @@ function create(){
  }
  return {
   advance,gaze,
+  inActivity:()=>!!active&&active.kind!=='passing'||!!pending,
+  watchedTogether(now,a,b){
+   const key=pairKey(a,b),pair=history.get(key)??{recent:[]};
+   pair.passingUntil=Math.max(now+40,pair.passingUntil??0);
+   remember(key,pair);
+  },
   shown(line){
    if(line.alpha<.3)return;
    if(active?.ids[0]===line.id)active.shownLead=true;

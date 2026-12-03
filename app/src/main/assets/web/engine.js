@@ -19,12 +19,13 @@ const Swim=typeof module==='object'?require('./shore-swim.js'):globalThis.Forest
 const Skills=typeof module==='object'?require('./skills.js'):globalThis.ForestSkills;
 const Friendship=typeof module==='object'?require('./friendship.js'):globalThis.ForestFriendship;
 const AfterRain=typeof module==='object'?require('./after-rain.js'):globalThis.ForestAfterRain;
+const LakeLeaves=typeof module==='object'?require('./lake-leaves.js'):globalThis.ForestLakeLeaves;
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.ForestSunlight;
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.2.98', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.2.99', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -88,7 +89,7 @@ function take(p,amount){const a=Math.min(p.W,amount);p.W-=a;const b=Math.min(p.S
 function put(s,p,amount){const a=Math.min(amount,p.cap-p.S);p.S+=a;const b=Math.min(amount-a,p.pool-p.W);p.W+=b;s.ledger.outflow+=amount-a-b;}
 function approach(p,t,speed=.009){const d=dist(p,t);if(d<=speed){p.x=t.x;p.y=t.y;return true;}p.x+=(t.x-p.x)/d*speed;p.y+=(t.y-p.y)/d*speed;return false;}
 function rotate(items,tick){if(!items.length)return items;const n=tick%items.length;return items.slice(n).concat(items.slice(0,n));}
-function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen}={}){
+function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
  s.worldTick++;Env.step(s,rng,event);const w=s.weather;
  if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
@@ -113,6 +114,10 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  for(const id of Friendship.prepare(s,held,rng)){participants.add(id);busy.add(id);}
  const rider=s.world?.lake?.boat?.rider;
  AfterRain.prepare(s,held,busy);
+ const watchLeader=visible&&leafWatch?.tick===s.worldTick-1&&LakeLeaves.calm(s)&&
+  leafWatch.key.startsWith(Env.season(s)+':')&&leafWatch.lead!==held&&
+  !busy.has(leafWatch.lead)&&s.individuals.find(p=>p.id===leafWatch.lead&&LakeLeaves.free(p)&&
+   (!p.stroll||p.stroll.arrivedAt!=null)&&!Vit.sleepTime(s,p));
  const walkers=[];
  for(const p of s.individuals)if(p.stroll?.perch&&(p.id===rider||participants.has(p.id)||p.skill||p.skillHold||p.shelterRequest||p.shelter?.phase!=='outside'))Trees.leavePerch(s,p);
  const transfers=[];for(const p of s.individuals)p.harvestTick=0;Social.collect(s,held,Env.precipitation(s,'rain'),Env.area);Social.nest(s,held,Env.precipitation(s,'rain'));
@@ -187,7 +192,9 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const earlier=shMotion||rainMotion||firstMotion||hangoutMotion;
   const visit=p.objectTask,visitMotion=earlier?null:Obj.move(s,p);
   const beforeStroll=earlier||visitMotion||AfterRain.reply(s,p);
-  const stroll=p.stroll,walk=beforeStroll?null:Obj.stroll(s,p,recordMeeting);
+  const watching=!beforeStroll&&watchLeader&&leafWatch.other===p.id&&LakeLeaves.strolling(p)&&
+   !Object.values(Obj.needs(p)).some(Boolean)&&Space.distance(watchLeader,p)<=.35&&Space.distance(leafWatch.point,p)<=.38;
+  const stroll=p.stroll,walk=beforeStroll?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
   const freeWalk=walk?.distance>0&&p.action==='wander'&&
    !stroll.heat&&!stroll.lake&&!stroll.puddle&&!stroll.perch&&!stroll.shelf&&!stroll.ice&&!stroll.board;
   const freeVisit=visitMotion?.distance>0&&visit.free&&!p.guideTo;
@@ -198,6 +205,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   }
   if(motion){
    Object.assign(p.motion,motion);
+   if(watching&&walk?.distance>0){p.motion.lakeWatch=leafWatch.id;if(!walk.arrived)stroll.deadline++;}
    if(visitMotion?.distance>0&&visit?.reason==='water'&&Obj.kindOf(visit.object)==='spring')p.motion.toSpring=true;
    if(motion.distance>0)p.energy=clamp(p.energy-1/60);
    // Keep the time lost to a short puddle detour from expiring the original outing.
