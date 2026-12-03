@@ -5,6 +5,62 @@ function scene(){const calls=[],ctx=new Proxy({},{get:(_,k)=>k==='getTransform'?
 vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/src/main/assets/web/scene.js','utf8')+'\nthis.Scene=ForestScene;',sandbox);const s=F.create(),canvas={getContext:()=>ctx,getBoundingClientRect:()=>({width:420,height:690}),addEventListener(){}};const scene=new sandbox.Scene(canvas,()=>s);scene.assets={...Object.fromEntries(Object.keys(require('../../app/src/main/assets/web/neolbi.js').files).map(k=>[k,{name:k,width:1280,height:1280}])),rigBody:{name:'body'},rigLeaves:{name:'leaves'},rigLegLeft:{name:'left-leg'},rigLegRight:{name:'right-leg'},rigPalm:{name:'palm'},ridley:{width:1254,height:1254},terrain:{width:1200,height:800}};return {scene,s,calls,sandbox};}
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
+
+test('spring litter play paints cherry petals through both the shared rig and Madi',()=>{
+ const {scene,s,calls}=sceneFixture(),p=s.individuals[0],M=require('../../app/src/main/assets/web/madi-rig');
+ const petal1=scene.assets['prop_cherry-1']={name:'pink-1',width:31,height:38};
+ const petal2=scene.assets['prop_cherry-2']={name:'pink-2',width:29,height:32};
+ for(const key of Object.keys(M.files))scene.assets[key]={name:key};
+ Object.assign(p,{B:55,energy:65,nutrition:55});
+ const petals=(species,calendar,reduced=false)=>{
+  p.species=species;s.settings.reducedMotion=reduced;
+  scene.cal=()=>calendar;scene.phase=1.44;scene.tickAt=1;
+  calls.length=0;scene.pet(p,{x:.5,y:.5},'litter',1.44,false);
+  return calls.filter(({k,args})=>k==='drawImage'&&[petal1,petal2].includes(args[0]));
+ };
+ const spring={id:'spring',prev:'winter',blend:1},summer={id:'summer',prev:'spring',blend:1};
+ for(const species of ['ridley','madi']){
+  a.equal(petals(species,spring).length,5);
+  a.equal(petals(species,spring,true).length,5);
+  a.equal(petals(species,summer).length,0);
+  a.equal(petals(species,{...summer,blend:.5}).length,5);
+ }
+});
+
+test('raw leaves in the litter bed and on the ground get different summer and autumn tints over their full shapes',()=>{
+ const {scene,s,sandbox,calls}=sceneFixture(),paint=[],tints=[];
+ const document=sandbox.document;
+ document.createElement=()=>{
+  const g={
+   globalCompositeOperation:'source-over',
+   save(){},restore(){},scale(){},translate(){},clip(){},drawImage(){},
+   beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){},
+   fillRect(x,y,w,h){if(this.globalCompositeOperation!=='source-over')paint.push([this.globalCompositeOperation,this.fillStyle,x,y,w,h]);}
+  };
+  return {width:0,height:0,getContext:()=>g};
+ };
+ const raw=F.Objects.patch(s,'litter');
+ for(const [id,prev,method] of [['summer','spring','color'],['autumn','summer','multiply']]){
+  scene.cal=()=>({id,prev,blend:1});
+  scene.drawFallenLeaf(100,150,0,50,1);
+  scene.drawLitter(raw,72,0,2,0);
+  a.equal(paint.length,3);
+  a.ok(paint.every(([op,,,,w,h])=>op===method&&w>0&&h>0));
+  const floor=paint.shift();
+  const xs=scene.leafShapes[1].map(([x])=>x);
+  a.ok(floor[2]<Math.min(...xs)&&floor[2]+floor[4]>Math.max(...xs),'covers the actual baked leaf, including x above 576');
+  tints.push(floor[1]);paint.length=0;
+ }
+ a.notEqual(tints[0],tints[1]);
+ const spring={id:'spring',prev:'winter',blend:1};
+ scene.cal=()=>spring;
+ for(const k of ['prop_cherry-1','prop_cherry-2'])scene.assets[k]={name:k,width:30,height:40};
+ calls.length=0;
+ scene.drawLitter(raw,72,0,2,0);
+ a.deepEqual(paint,[]);
+ a.equal(calls.filter(q=>q.k==='drawImage'&&q.args[0]?.name?.startsWith('prop_cherry-')).length,2);
+});
+
 test('season transitions use the zoomed-in original tree art and only prepare the incoming season',()=>{
  const {scene,s,calls,sandbox}=sceneFixture(),poses=[];
  sandbox.ForestTreeWind={...Wind,create:()=>({draw(c,atlas,pose){poses.push(pose);return false;}}),distantShear:()=>0};
