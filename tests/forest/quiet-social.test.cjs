@@ -86,3 +86,35 @@ test('friends finishing real exits from the same shelter return a look without s
  }
  assert.ok(seen.length>=1&&seen.length<=2);
 });
+test('a shelf occupant acknowledges the later arrival only after the other seat is reached',()=>{
+ let s=F.create(0,18);
+ const first=s.individuals[0],second={...F.clone(first),id:'shelf-friend',species:'bonbon',name:'엘리시'};
+ s.individuals.push(second);s.started=true;s.worldTick=7199;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ Object.assign(s.weather,{kind:'sun',remaining:240,wind:8});
+ F.World.openLake(s);F.step(s);s.worldTick=7380;
+ const shelf=F.World.stoneShelf(s),seats=[F.World.shelfSeat(shelf,1),F.World.shelfSeat(shelf,2)];
+ for(const [i,p] of s.individuals.entries()){
+  const seat=seats[i];
+  delete p.objectTask;delete p.walkPlan;
+  Object.assign(p,{x:seat.x+(i?.12:0),y:seat.y+(i?.19:0),B:58,nutrition:65,energy:66,mood:85,
+   action:'wander',nextObjectChoice:7420,socialUntil:7420,shelter:{phase:'outside',since:7380},
+   stroll:{...seat,shelf:i+1,far:true,since:7372,deadline:7462,linger:28,...(i?{}:{arrivedAt:7377})}});
+ }
+ F.valid(s);
+ const initial=F.Objects.affinity(s,first,second);
+ const cueTicks=[];
+ for(let i=0;i<9;i++){
+  s=step(s);
+  const [host,guest]=s.individuals;
+  if(host.motion.quietLook?.kind==='shelf'){
+   assert.ok(F.Objects.shelfPose(s,host)&&F.Objects.shelfPose(s,guest));
+   assert.equal(guest.motion.quietLook.id,host.id);
+   assert.equal(host.motion.quietLook.tick,guest.stroll.arrivedAt);
+   cueTicks.push(s.worldTick);
+  }else if(guest.stroll.arrivedAt==null){
+   assert.equal(guest.motion.quietLook,undefined);
+  }
+ }
+ assert.equal(cueTicks.length,2);
+ assert.equal(F.Objects.affinity(s,...s.individuals),initial);
+});
