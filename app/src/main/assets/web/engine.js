@@ -20,6 +20,7 @@ const Skills=typeof module==='object'?require('./skills.js'):globalThis.ForestSk
 const Friendship=typeof module==='object'?require('./friendship.js'):globalThis.ForestFriendship;
 const AfterRain=typeof module==='object'?require('./after-rain.js'):globalThis.ForestAfterRain;
 const LakeLeaves=typeof module==='object'?require('./lake-leaves.js'):globalThis.ForestLakeLeaves;
+const QuietSocial=typeof module==='object'?require('./quiet-social.js'):globalThis.ForestQuietSocial;
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.ForestSunlight;
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
@@ -114,6 +115,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  for(const id of Friendship.prepare(s,held,rng)){participants.add(id);busy.add(id);}
  const rider=s.world?.lake?.boat?.rider;
  AfterRain.prepare(s,held,busy);
+ const rockRest=visible?QuietSocial.rockFrame(s,held,busy):null;
  const watchLeader=visible&&leafWatch?.tick===s.worldTick-1&&LakeLeaves.calm(s)&&
   leafWatch.key.startsWith(Env.season(s)+':')&&leafWatch.lead!==held&&
   !busy.has(leafWatch.lead)&&s.individuals.find(p=>p.id===leafWatch.lead&&LakeLeaves.free(p)&&
@@ -194,12 +196,13 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const beforeStroll=earlier||visitMotion||AfterRain.reply(s,p);
   const watching=!beforeStroll&&watchLeader&&leafWatch.other===p.id&&LakeLeaves.strolling(p)&&
    !Object.values(Obj.needs(p)).some(Boolean)&&Space.distance(watchLeader,p)<=.35&&Space.distance(leafWatch.point,p)<=.38;
-  const stroll=p.stroll,walk=beforeStroll?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
+  const pause=!beforeStroll&&!watching?QuietSocial.sitBesideRock(s,p,rockRest):null;
+  const stroll=p.stroll,walk=beforeStroll||pause?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
   const freeWalk=walk?.distance>0&&p.action==='wander'&&
    !stroll.heat&&!stroll.lake&&!stroll.puddle&&!stroll.perch&&!stroll.shelf&&!stroll.ice&&!stroll.board;
   const freeVisit=visitMotion?.distance>0&&visit.free&&!p.guideTo;
   if((freeWalk||freeVisit)&&p.shelter?.phase==='outside')walkers.push(p);
-  const motion=beforeStroll||walk;
+  const motion=beforeStroll||pause||walk;
   if(motion?.kind==='rest'&&p.stroll?.perch&&Rec.growSpore(p,photosynthesis)){
    event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id});
   }
@@ -232,6 +235,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   }
   if(p.personalityClip&&(!Motion.active(s,p)||held===p.id||p.motion.distance>0||p.action!=='groom'&&p.personalityClip.parent==='A02'))delete p.personalityClip;
  }
+ QuietSocial.finishRock(s,rockRest);
  AfterRain.observePassers(s,walkers,held,busy,visible,puddleOnScreen);
  AfterRain.invite(s,held,busy);
  if(visible)AfterRain.observePuddles(s,active,held,busy,puddleOnScreen);
@@ -577,7 +581,7 @@ function welcomeNeolbi(s){
  s.individuals.push(p);for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])p[k]=0;p.wetRecovery=p.leafRecovery=false;delete p.weatherExposure;delete p.protectedBy;event(s,'welcome','엘레판이 숲에 찾아왔어요. 친구 목록에서 정원에 들일 수 있어요.',{individual:id,arrivalWater:35});return true;
 }
 
-function copyForTick(s){return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,clone(s))));}
+function copyForTick(s){return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,QuietSocial.copyForTick(s,clone(s)))));}
 function transaction(s,change,write){const next=copyForTick(s);change(next);valid(next);if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');return next;}
 return {Sunlight,FirstLife,Hangouts,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,settleVisit,step,advance,pause,resume,offlineStep,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });

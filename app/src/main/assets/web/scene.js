@@ -692,7 +692,7 @@ class ForestScene {
   // 0.8.7 (user: "앉아 있는 모션 좀 성의가 없는데, 엘리시처럼 다리가 짧아졌다가 일어날 때 원래 길이로"): sitting down at a walk's
   // end, the legs shorten over 0.6 s and grow back when it stands up: the part above the legs moves down, the leg band is
   // kept on the ground while the body settles over them, like 엘리시 (rig option sit). Render only.
-  const sitTo=ride?(ride.sit?1:0):kind==='rest'&&p.stroll?.arrivedAt!=null?1:0;v.sit??=sitTo;v.sit+=Math.sign(sitTo-v.sit)*Math.min(Math.abs(sitTo-v.sit),elapsed/.6);if(reduced)v.sit=sitTo;
+  const sitTo=ride?(ride.sit?1:0):kind==='rest'&&(p.stroll?.arrivedAt!=null||p.motion?.quietSeat)?1:0;v.sit??=sitTo;v.sit+=Math.sign(sitTo-v.sit)*Math.min(Math.abs(sitTo-v.sit),elapsed/.6);if(reduced)v.sit=sitTo;
   v.sitK=v.sit>0?v.sit*v.sit*(3-2*v.sit):0;   // 엘리시 uses it as its own rest amount (its sit used to snap in at once)
   const seed=[...p.id].reduce((n,x)=>n+x.charCodeAt(0),0)%47/10;
   const bob=v.rest*1.4*growth+(reduced?0:Math.sin(phase*(rest?1.6:1.5)+seed)*(rest?.4:.14));
@@ -1576,10 +1576,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const interest=!this.inspector&&!this.editing&&!carry&&(!friendship||leafTalk&&friendship.type==='walk')&&!p.skill&&!p.objectTask&&!p.skillHold&&
      !p.shelterRequest&&(settledLanding||lakeActivity)&&!p.motion?.rainPair&&glanceLeaves.length
      ?leaves.interest(glanceLeaves,pos,dialogue?.watching(p.id)):null;
-    const leaf=interest?.leaf,inView=pos.x>view.x0+.024&&pos.x<view.x1-.024&&pos.y>view.y0+.13&&pos.y<dialogueViewY-.02;
+    const inFrame=q=>q.x>view.x0+.024&&q.x<view.x1-.024&&q.y>view.y0+.13&&q.y<dialogueViewY-.02;
+    const leaf=interest?.leaf,inView=inFrame(pos);
+    const quietLook=interactions&&inView&&!rainLook&&!carry&&!friendship
+     ?ForestQuietSocial.glance(s,p,pos,fraction,s.settings.reducedMotion,inFrame):null;
     const visible=dialogue&&inView,watching=shoreWatch?.watching(p.id);
     const naturalLook=leaves?.glanceAt(interest,pos,s.settings.reducedMotion);
-    const canWatch=shoreWatch&&inView&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
+    const canWatch=shoreWatch&&inView&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&!quietLook&&
      !motion?.rainPair&&!motion?.rainSip&&!motion?.firstLife&&!motion?.hangout&&s.world?.lake?.boat?.rider!==p.id&&
      motion?.tick===s.worldTick&&leaves.free(p);
     if(canWatch){
@@ -1595,11 +1598,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      ?friendship?.conversation:null;
     const leafCue=sharedLeaf&&!watching?{key:leaf.key,type:leaf.sprite.includes('green')?'green':leaf.sprite.split('-')[0]}:null;
     const sipping=motion?.kind==='drink'&&motion.water>0&&this.drinkContact(p);
-    const think=visible&&!watching&&calmTalk&&p!==guest&&!rainLook&&!p.motion?.rainPair&&!(p.skill||p.skillHold||p.shelterRequest||
+    const think=visible&&!watching&&!quietLook&&calmTalk&&p!==guest&&!rainLook&&!p.motion?.rainPair&&!(p.skill||p.skillHold||p.shelterRequest||
      p.mounted||perch||seated||p.wetRecovery||p.leafRecovery||s.world?.lake?.boat?.rider===p.id||Forest.Shelter.inside(s,p))
      ?talk.thoughtKind(sipping?'sip':kind,leafCue):null;
     const walks=kind==='walk'||kind==='slow'||kind==='hurry';
-    const canGreet=visible&&!watching&&calmTalk&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
+    const canGreet=visible&&!watching&&!quietLook&&calmTalk&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
      !motion?.rainPair&&!motion?.rainSip&&!motion?.firstLife&&!p.skill&&!p.skillHold&&!p.shelterRequest&&!p.mounted&&
      !p.shelter?.facilityId&&!p.wetRecovery&&!p.leafRecovery&&s.world?.lake?.boat?.rider!==p.id;
     const stroll=p.stroll,task=p.objectTask;
@@ -1617,7 +1620,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      walks,s.settings.reducedMotion,together,pass,attentive):null;
     const followingLook=canWatch?shoreWatch.look(this.phase,p.id,pos,watchLeaves,s.settings.reducedMotion):null;
     const glance=rainLook?{side:s.settings.reducedMotion?0:look.side,
-     amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:followingLook||replyLook||naturalLook||null;
+     amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:quietLook||followingLook||replyLook||naturalLook||null;
    if(!carry&&seated)this.nookClip(p.objectTask?.object);
    if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);
     if(!carry&&!(perch?.back&&this.shelfBack(p,pos,s.settings.reducedMotion?0:Forest.Objects.shelfGreeting(s,p))))this.pet(p,pos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance);
