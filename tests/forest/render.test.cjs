@@ -311,3 +311,35 @@ test('the crevice exit yields to reduced motion and layout edits',()=>{
   a.equal(F.Space.distance(out.pos,ground),0,interrupted);
  }
 });
+
+test('footpath fern roots keep their position and only close steps bend the fronds',()=>{
+ const {scene,s,calls}=sceneFixture(),p=s.individuals[0],first={x:.50,y:.716},last={x:.566,y:.716};
+ s.worldTick=20;s.weather.wind=0;
+ scene.phase=0;scene.tickAt=0;
+ for(let i=2;i<=4;i++)scene.assets['fern'+i]={width:100,height:100};
+ p.motion={kind:'walk',tick:20,path:[first,last],distance:.066,duration:1};
+ const view={x0:.50,y0:.69,x1:.57,y1:.73};
+ const transforms=()=>{
+  calls.length=0;scene.drawFootpathGrass(scene.ctx,s,view);
+  let at;
+  return calls.flatMap(({k,args})=>{if(k==='translate')at=args;if(k==='transform')return [{at,values:args}];return [];});
+ };
+ const before=transforms();
+ const state=JSON.stringify(s);
+ scene.phase=.86;
+ const during=transforms();
+ const at=({at})=>Math.abs(at[0]-.55*scene.w)<1e-8&&Math.abs(at[1]-.716*scene.h)<1e-8;
+ a.ok(during.find(at).values[2]<-.3);
+ a.ok(during.find(at).values[3]<.88);
+ for(const item of during.filter(row=>!at(row)))a.equal(item.values[2],-0);
+ a.deepEqual(during.map(row=>row.at),before.map(row=>row.at));
+ p.motion={kind:'idle',tick:21,path:[last],distance:0};s.worldTick++;scene.tickAt=1;scene.phase=1.1;
+ a.ok(transforms().find(at).values[2]<-.1,'the frond does not snap upright on the next tick');
+ scene.phase=1.94;
+ a.equal(transforms().find(at).values[2],-0);
+ s.settings.reducedMotion=true;
+ scene.phase=.86;scene.tickAt=0;s.worldTick=20;p.motion={kind:'walk',tick:20,path:[first,last],distance:.066,duration:1};
+ a.equal(transforms().find(at).values[2],-0);
+ s.settings.reducedMotion=false;
+ a.equal(JSON.stringify(s),state,'drawing the plant has no effect on the saved model');
+});
