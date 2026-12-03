@@ -681,7 +681,11 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   }
   delete t.board;delete p.walkPlan;
  }
- if(t.arrivedAt==null){const m=dep('spatial').travel(s,p,t,0,undefined,pace);if(m.distance>0)t.stalled=0;else if(!m.arrived)t.stalled=(t.stalled||0)+1;
+ if(t.arrivedAt==null){
+  const Space=dep('spatial'),givingWay=Space.passageStep(s,p,t);
+  if(givingWay){t.stalled=0;t.deadline++;return givingWay;}
+  const m=Space.travel(s,p,t,0,undefined,pace);
+  if(m.distance>0)t.stalled=0;else if(!m.arrived)t.stalled=(t.stalled||0)+1;
   if(m.arrived){t.arrivedAt=s.worldTick;delete t.invitedBy;}else if(t.stalled>=3||s.worldTick>t.deadline){if(t.heat)endHeatWalk(s,p);else{delete p.stroll;p.nextObjectChoice=s.worldTick;}}return m;}
  if(t.heat){
   if(s.worldTick-t.arrivedAt<t.linger)return {kind:'rest',distance:0};
