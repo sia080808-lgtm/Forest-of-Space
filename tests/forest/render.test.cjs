@@ -343,3 +343,57 @@ test('footpath fern roots keep their position and only close steps bend the fron
  s.settings.reducedMotion=false;
  a.equal(JSON.stringify(s),state,'drawing the plant has no effect on the saved model');
 });
+
+test('a walking foot slides one loose leaf, then leaves it visually settled without changing the save',()=>{
+ const {scene,s}=sceneFixture(),p=s.individuals[0];
+ const [brushed,beside]=s.objects.litter.leaves;
+ Object.assign(s,{mode:'game',worldTick:20});
+ Object.assign(brushed,{x:.49,y:.60});Object.assign(beside,{x:.49,y:.66});
+ const start={x:.42,y:.60},stop={x:.60,y:.60};
+ p.motion={kind:'walk',tick:20,path:[start,stop],distance:.18,duration:1};
+ scene.tickAt=0;
+ const painted=new Map(),frame=phase=>{scene.phase=phase;scene.drawFallen();return painted.get(brushed.id);};
+ scene.drawFallenLeaf=(x,y,rot,_size,id)=>painted.set(id,{x,y,rot});
+ const saved=JSON.stringify(s);
+ const before=frame(.2),other=painted.get(beside.id);
+ const moving=frame(.58),settled=frame(.91);
+ a.ok(Math.abs(moving.y-before.y)>1);
+ a.ok(Math.abs(settled.y-before.y)>Math.abs(moving.y-before.y));
+ a.ok(Math.abs(settled.y-before.y)<8);
+ a.deepEqual(painted.get(beside.id),other);
+ a.equal(JSON.stringify(s),saved);
+ s.worldTick++;scene.tickAt=1;p.motion={kind:'idle',tick:21,path:[stop],distance:0};
+ a.deepEqual(frame(1.2),settled);
+ Object.assign(brushed,{x:.47,moved:21});
+ a.equal(frame(1.3).x,.47*scene.w,'a real wind relocation takes priority over any footprint');
+ s.settings.reducedMotion=true;
+ a.deepEqual(frame(1.4),{x:brushed.x*scene.w,y:brushed.y*scene.h,rot:brushed.rot});
+});
+
+test('a resting friend tracks the same drawn medaka, then drops the gaze without leaving the bank',()=>{
+ const {scene,s}=sceneFixture(),p=s.individuals[0],position={x:2.25,y:.0954},w=scene.w,h=scene.h;
+ F.World.openLake(s);
+ const school={id:'medaka1',kind:'medaka',x:2.205,y:.18367,tx:2.31,ty:.18367,born:10};
+ s.world.lake.life=[school];
+ p.stroll={...position,arrivedAt:18,view:true};
+ scene.assets.life_medaka={name:'medaka',width:120,height:20};
+ const frame=(phase,occupied=false)=>{
+  scene.phase=phase;scene.shoreFish=[];
+  scene.drawLakeLife(scene.ctx,w,h,{x0:2.1,y0:0,x1:2.5,y1:.3});
+  return scene.fishGlance(p,position,true,occupied);
+ };
+ a.equal(frame(0),null);
+ a.equal(scene.shoreFish.length,5);
+ a.equal(frame(.7)?.side,-1);
+ const {school:watched,index}=scene.fishLooks.get(p.id);
+ school.x=2.295;
+ frame(1.2);
+ a.equal(frame(1.8)?.side,1);
+ a.equal(scene.fishLooks.get(p.id).school,watched);
+ a.equal(scene.fishLooks.get(p.id).index,index);
+ const saved=JSON.stringify(s);
+ a.equal(frame(2.21,true),null,'an established gesture takes priority');
+ a.equal(frame(2.24),null);
+ a.equal(frame(3.1),null,'one glance per shore stop');
+ a.equal(JSON.stringify(s),saved);
+});

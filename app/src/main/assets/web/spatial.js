@@ -231,6 +231,7 @@ function leisureGoal(s,p){
  return t;
 }
 function travelGoal(s,p){
+ if(Shelter.waitingAtDoor(s,p))return null;
  const a=p.shelter,f=Shelter.facility(s,a?.facilityId);
  if(f)return Shelter.doorGoal(f,a,s.worldTick);
  const t=p.objectTask;

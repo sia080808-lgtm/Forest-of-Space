@@ -2,6 +2,7 @@
 const SOUTH_EDGE_OVERLAP=24;
 const LAKE_FLOOR={x0:1.05,y0:-.25,x1:3.3,y1:1.25};
 const overlapsView=(view,x0,y0,x1,y1)=>!view||x1>=view.x0&&x0<=view.x1&&y1>=view.y0&&y0<=view.y1;
+const outsideSegment=(q,a,b,margin)=>q<Math.min(a,b)-margin||q>Math.max(a,b)+margin;
 // Small ground plants use the same seasonal art as the forest ferns.
 const FOOTPATH_GRASS=[
  [.12,.54,4,16], [.26,.56,2,13], [.36,.57,2,18], [.48,.54,2,14], [.54,.58,3,12],
@@ -11,6 +12,7 @@ const FOOTPATH_GRASS=[
 ];
 const GRASS_TOUCH=.026,GRASS_RECOVERY=1.05;
 const GROUND_STEPS=new Set(['walk','slow','hurry','run','duck','avoid','step']);
+const LEAF_TOUCH=.026,LEAF_SETTLE=.42,FISH_LOOK_RANGE=.205;
 const RAIN_STEPS=[[.48,-1],[1.45,1],[2.48,-1]];
 const RAIN_GESTURES={
  ridley:{crown:[0,-.56],width:.18,shake:.075,tap:.47,step:1},
@@ -317,7 +319,7 @@ class ForestScene {
   const screen=p=>({x:p.x*w*scale+tx,y:p.y*h*scale+ty});
   const view={x0:-tx/(w*scale),y0:-ty/(h*scale),x1:(vw-tx)/(w*scale),y1:(vh-ty)/(h*scale)};
   // On-screen terrain methods are reused with a fixed camera, so the portrait never moves the player's camera.
-  const scene=Object.assign(Object.create(this),{ctx:c,vw,vh,phase:time,camera:{scale,screen},preview:{},objectExpansionPreview:null,_prints:null});
+  const scene=Object.assign(Object.create(this),{ctx:c,vw,vh,phase:time,camera:{scale,screen},preview:{},objectExpansionPreview:null,_prints:null,shoreFish:null});
   const paper=this.assets.garden,region=Forest.World.bounds(s);
   c.fillStyle='#f7f0e2';c.fillRect(0,0,vw,vh);c.drawImage(paper,paper.width*.44,paper.height*.02,paper.width*.16,paper.height*.1,0,0,vw,vh);
   c.save();c.translate(tx,ty);c.scale(scale,scale);c.beginPath();
@@ -332,7 +334,7 @@ class ForestScene {
   const {patches,springs}=Forest.objectDrafts(s,{});
   const visible=patches.filter(p=>overlapsView(view,p.x-.27,p.y-.25,p.x+.27,p.y+.08)).sort((a,b)=>a.y-b.y);
   for(const p of visible)scene.terrain(p);
-  scene.drawFallen();
+  scene.drawFallen(false);
   scene.springFlow(springs.filter(p=>overlapsView(view,p.x-.3,p.y-.16,p.x+.3,p.y+.16)));
   for(const t of trees){
    const type=Forest.Trees.data(t);
@@ -437,9 +439,63 @@ class ForestScene {
  winterAmt(){const c=this.cal();return !c?0:c.id==='winter'?c.blend:c.prev==='winter'?1-c.blend:0;}
  autumnLeaf(){const E=typeof ForestEnvironment!=='undefined'?ForestEnvironment:null,s=this.state();if(!E||!s?.environment)return 0;const c=E.calendar(s);return c.id==='autumn'?.45*c.blend:c.prev==='autumn'&&c.blend<1?.45*(1-c.blend):0;}
  // v2.24 sectors: loose leaves (one each, no compost) and piles (5~12 raw leaves heaped in a low mound, compost beneath).
- drawFallen(){const s=this.state(),L=s.objects?.litter;if(!L)return;const c=this.ctx,w=this.w,h=this.h,size=.23*w*.62;
+ leafFootfalls(s,leaves){
+  if(s.mode!=='game'||s.settings.reducedMotion||this.inspector||this.editing||!leaves.length){
+   this.leafFootfallFrame=null;return null;
+  }
+  const previous=this.leafFootfallFrame;
+  if(previous?.tick===s.worldTick)return previous.hits;
+  const hits=new Map(),ratio=Forest.Space.ASPECT,at=this.tickAt??this.phase,lake=s.world?.lake;
+  const free=leaves.filter(l=>{
+   const h=previous?.hits.get(l.id);
+   if(previous?.tick<s.worldTick&&h?.x===l.x&&h.y===l.y&&h.moved===l.moved){
+    hits.set(l.id,h);return false;
+   }
+   return true;
+  });
+  if(free.length)for(const p of s.individuals){
+   const m=p.motion,stroll=p.stroll,last=p.lastObject;
+   if(!p.active||p.mounted||this.carry?.id===p.id||lake?.boat?.rider===p.id||lake?.swim?.ids.includes(p.id)||
+      m?.tick!==s.worldTick||!m.distance||!(m.path?.length>1)||!GROUND_STEPS.has(m.kind)||
+      m.rainPair||m.rainSip||stroll?.puddle||stroll?.board||stroll?.ice||stroll?.perch||stroll?.shelf||
+      last?.tick===s.worldTick&&last.kind==='rest'&&Forest.Objects.kindOf(last.object)==='crevice')continue;
+   let elapsed=0;
+   for(let j=1;j<m.path.length;j++){
+    const a=m.path[j-1],b=m.path[j],dx=b.x-a.x,dy=(b.y-a.y)*ratio,len=Math.hypot(dx,dy);
+    if(!len)continue;
+    for(const l of free){
+     if(outsideSegment(l.x,a.x,b.x,LEAF_TOUCH)||outsideSegment(l.y,a.y,b.y,LEAF_TOUCH/ratio))continue;
+     const lx=l.x-a.x,ly=(l.y-a.y)*ratio,u=Math.max(0,Math.min(1,(lx*dx+ly*dy)/(len*len)));
+     const gap=Math.hypot(lx-dx*u,ly-dy*u);
+     if(gap>=LEAF_TOUCH||Forest.World.inWater(s,l)||Forest.World.onIce(s,l))continue;
+     const start=at+(elapsed+len*u)/m.distance*(m.duration||1);
+     if(hits.get(l.id)?.start<=start)continue;
+     const side=Math.sign(dx*ly-dy*lx)||(l.id%2?1:-1),push=.018*(1-gap/LEAF_TOUCH);
+     hits.set(l.id,{x:l.x,y:l.y,moved:l.moved,actor:p.id,start,
+      dx:(.28*dx-side*dy)*push/len,dy:(.28*dy+side*dx)*push/(ratio*len),rot:side*push*12});
+    }
+    elapsed+=len;
+   }
+  }
+  this.leafFootfallFrame={tick:s.worldTick,hits};
+  return hits;
+ }
+ drawFallen(footfalls=true){const s=this.state(),L=s.objects?.litter;if(!L)return;const c=this.ctx,w=this.w,h=this.h,size=.23*w*.62;
   const visitor=this.state().recruitment?.visitor;
-  for(const l of L.leaves)if(!visitor?.pet.carriedLeaf||visitor.journey.source!=='leaf:'+l.id)this.drawFallenLeaf(l.x*w,l.y*h,l.rot,size,l.id);
+  const hits=footfalls?this.leafFootfalls(s,L.leaves):null;
+  for(const l of L.leaves){
+   if(visitor?.pet.carriedLeaf&&visitor.journey.source==='leaf:'+l.id)continue;
+   let hit=hits?.get(l.id);
+   if(hit&&hit.actor===this.carry?.id&&this.carry.phaseStart<=hit.start){
+    hits.delete(l.id);hit=null;
+   }
+   if(!hit||hit.x!==l.x||hit.y!==l.y||hit.moved!==l.moved){
+    this.drawFallenLeaf(l.x*w,l.y*h,l.rot,size,l.id);continue;
+   }
+   const u=Math.max(0,Math.min(1,(this.phase-hit.start)/LEAF_SETTLE)),settle=1-(1-u)**3;
+   this.drawFallenLeaf((l.x+hit.dx*settle)*w,(l.y+hit.dy*settle)*h,
+    l.rot+hit.rot*(settle+Math.sin(Math.PI*u)*.25),size,l.id);
+  }
   for(const p of L.piles){const x=p.x*w,y=p.y*h,seed=+p.id.slice(5)||1,n=Math.ceil(p.O-1e-6),R=w*(.03+.02*Math.min(1,(p.O+p.U)/12));
    if(p.U>.01)this.compostStain(x,y+R*.1,R*1.6,R*.6,.45+.55*Math.min(1,p.U/8),seed);
    for(let k=n-1;k>=0;k--){const a=k*2.399+seed*1.7,rad=Math.sqrt((k+.5)/Math.max(n,1))*R,alpha=Math.min(1,p.O-k);this.drawFallenLeaf(x+Math.cos(a)*rad,y+Math.sin(a)*rad*.45-(n-k)/Math.max(n,1)*R*.5,a*1.3,size*(1.1+.12*((k*7+seed)%3)/2),k+seed,Math.max(.25,alpha));}}
@@ -723,7 +779,7 @@ class ForestScene {
   c.save();c.translate(x,y);
   const playerGreeting=glance?.kind==='player';
   if(playerGreeting)c.translate(0,-size*.038*glance.amount);
-  else if(glance?.amount){
+  else if(glance?.amount&&glance.kind!=='medaka'){
    const {side,amount}=glance;
    c.rotate(.32*side*amount);
    c.scale(1+.035*amount,1-(side?.10:.17)*amount);
@@ -750,7 +806,7 @@ class ForestScene {
    if(ride.dew){c.save();c.fillStyle='rgba(172,217,224,.95)';c.beginPath();
     c.arc(face*size*(.18+ride.drop*.12),-size*(.72-ride.drop*.5),1.7,0,Math.PI*2);c.fill();c.restore();}
   }
-  const facing=(!moving&&!p.motion?.distance&&glance?.side)||this.facing?.[p.id];
+  const facing=(!moving&&!p.motion?.distance&&glance?.kind!=='medaka'&&glance?.side)||this.facing?.[p.id];
   if(p.motion?.rainSip==='drink'&&kind==='drink')c.rotate(.085*(facing||1));
   if(kind==='moss'&&!s.settings.reducedMotion)c.rotate(Math.sin(this.phase*1.4)*.025);if(kind==='sniff'&&!s.settings.reducedMotion){const u=((phase%1.1)+1.1)%1.1,nod=u<.45?Math.abs(Math.sin(u/.15*Math.PI))*.09:0;c.rotate(((p.species==='neolbi'||p.species==='superbum'?.07:.14)+nod)*(this.facing?.[p.id]||1));}
   // Young Dico and Madi have left-facing source art.
@@ -847,7 +903,7 @@ class ForestScene {
     rigOpt.expression='happy';rigOpt.vigor=null;rigOpt.itch=false;
     if(p.species==='madi'){rigOpt.madiClip='splash';rigOpt.madiAge=step*1.25/(4*Math.PI);}
    }
-   if(glance?.amount)rigOpt.leafTilt=.13*(glance.side||1)*mirror*glance.amount;
+   if(glance?.amount)rigOpt.leafTilt=(glance.kind==='medaka'?.19:.13)*(glance.side||1)*mirror*glance.amount;
    if(careBreeze)rigOpt.leafTilt=(rigOpt.leafTilt||0)+careBreeze;
    if(stoneBask){
     rigOpt.kind='bask';rigOpt.expression='sleepy';rigOpt.photo=false;rigOpt.baskGlow=false;
@@ -1054,7 +1110,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.drawImage(art,-art.width*scale/2,-art.height*scale/2,art.width*scale,art.height*scale);c.restore();
   }
  }
- drawLakeLife(c,w,h){const s=this.state(),A=this.assets,red=s.settings.reducedMotion,t=red?0:this.phase||0,storm=s.weather.kind==='rain'&&s.weather.intensity>=.4||s.weather.wind>=60;
+ drawLakeLife(c,w,h,view){const s=this.state(),A=this.assets,red=s.settings.reducedMotion,t=red?0:this.phase||0,storm=s.weather.kind==='rain'&&s.weather.intensity>=.4||s.weather.wind>=60;
   const dragonfliesVisible=Forest.World.dragonfliesVisible(s);
   const SZ={strider:24,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8},FPS={strider:4,snail:2,tadpole:6,nymph:3,dragonfly:14,beetle:3,medaka:6,larva:3};
   const sprite=(kind,x,y,frame,face=1,size=SZ[kind],alpha=1)=>{const im=A['life_'+kind];if(!im)return;const n=Math.max(1,Math.round(im.width/im.height)),fw=im.width/n,f=((frame%n)+n)%n,d=size*1.6;c.save();c.globalAlpha*=alpha;c.translate(x,y);if(face<0)c.scale(-1,1);c.drawImage(im,f*fw,0,fw,im.height,-d/2,-d/2,d,d);c.restore();};
@@ -1081,8 +1137,48 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else if(o.kind==='nymph')sprite('nymph',X,Y-6,fr('nymph'));
    else if(o.kind==='dragonfly'){if(!dragonfliesVisible)continue;const a=t*.5+ph;sprite('dragonfly',X+Math.sin(a)*22,Y-18+Math.sin(a*2)*7,fr('dragonfly'));}
    else if(o.kind==='beetle'){const a=t*.2+ph;sprite('beetle',X+Math.cos(a)*6,Y+Math.sin(a)*3,fr('beetle'),moving?mdir:1,SZ.beetle,.85);}
-   else if(o.kind==='medaka'){for(let i=0;i<5;i++){const a=t*.6+ph+i*.5,r=9+i*1.5;sprite('medaka',X+Math.cos(a)*r*(moving?.4:1)-mdir*i*4,Y+Math.sin(a)*r*.5*(moving?.4:1),fr('medaka')+i,moving?-mdir:Math.sin(a)>0?-1:1,SZ.medaka,.85);}}
+   else if(o.kind==='medaka'){
+    for(let i=0;i<5;i++){
+     const a=t*.6+ph+i*.5,r=9+i*1.5;
+     const x=X+Math.cos(a)*r*(moving?.4:1)-mdir*i*4,y=Y+Math.sin(a)*r*.5*(moving?.4:1);
+     sprite('medaka',x,y,fr('medaka')+i,moving?-mdir:Math.sin(a)>0?-1:1,SZ.medaka,.85);
+     const wx=x/w,wy=y/h;
+     if(this.shoreFish&&A.life_medaka&&!red&&!storm&&overlapsView(view,wx,wy,wx,wy)&&Forest.World.inWater(s,{x:wx,y:wy})){
+      this.shoreFish.push({school:o.id,index:i,x:wx,y:wy});
+     }
+    }
+   }
    else if(o.kind==='larva'){for(let i=0;i<3;i++)sprite('larva',X+(i-1)*5,Y+(i%2)*3,fr('larva')+i*2);}}}
+ fishGlance(p,pos,eligible,occupied){
+  const looks=this.fishLooks??=new Map(),now=this.phase,old=looks.get(p.id);
+  if(!eligible){looks.delete(p.id);return null;}
+  // One glance per stop at the bank, following the same fish as its school passes.
+  const arrived=p.stroll.arrivedAt,ratio=Forest.Space.ASPECT;
+  let look=old?.arrived===arrived?old:null;
+  if(occupied){
+   if(look)look.end=now;
+   return null;
+  }
+  let nearest=null,best=FISH_LOOK_RANGE;
+  if(!look)for(const fish of this.shoreFish){
+   const d=Math.hypot(fish.x-pos.x,(fish.y-pos.y)*ratio);
+   if(d<best){best=d;nearest=fish;}
+  }
+  if(nearest){
+   look={arrived,school:nearest.school,index:nearest.index,start:now,end:now+2.4,at:now,turn:0};
+   looks.set(p.id,look);
+  }
+  if(!look||now>=look.end)return null;
+  const fish=nearest??this.shoreFish.find(q=>q.school===look.school&&q.index===look.index);
+  if(fish&&Math.hypot(fish.x-pos.x,(fish.y-pos.y)*ratio)<FISH_LOOK_RANGE+.035){
+   const turn=Math.max(-1,Math.min(1,(fish.x-pos.x)/.10));
+   look.turn+=(turn-look.turn)*(1-Math.exp(-Math.max(0,now-look.at)/.19));
+  }else look.end=Math.min(look.end,now+.40);
+  look.at=now;
+  const u=Math.max(0,Math.min(1,(now-look.start)/.42,(look.end-now)/.40));
+  const amount=Math.abs(look.turn)*u*u*(3-2*u);
+  return amount>.005?{kind:'medaka',side:Math.sign(look.turn),amount}:null;
+ }
  drawLilies(c,w,h){const s=this.state(),W=Forest.World,A=this.assets,tk=Forest.Environment?.timeKey?.(s),t=s.settings.reducedMotion?0:this.phase||0;
   const boat=s.world?.lake?.boat,leaf=A.lily_leaf;
   if(boat&&leaf&&!W.frozen(s)){const rider=boat.rider&&s.individuals.find(p=>p.id===boat.rider),pose=rider&&this.lilyRidePose(rider);const pos=this.boatPosition(boat),x=pos.x*w,y=pos.y*h;c.save();c.translate(x,y);c.rotate(.035*Math.sin(t*1.4)+(pose?.leafTilt||0));if(rider&&['neolbi','superbum'].includes(rider.species))c.scale(1.25,1.25);c.drawImage(leaf,-76,-45,152,76);if(boat.rider){c.strokeStyle='rgba(235,248,244,.62)';c.lineWidth=1;c.beginPath();c.ellipse(0,1,29+Math.sin(t*2)*2,9,0,0,Math.PI);c.stroke();}c.restore();}
@@ -1433,7 +1529,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const ice=Forest.World.frozen(s),lit=!ice&&this.drawLakeLight(c,w,h,s,true);
     if(A.lakeFloor&&!lit)c.drawImage(A.lakeFloor,1.05*w,-.25*h,2.25*w,1.5*h);
     this.drawTreeReflections(c,trees,w,h,s,cal,view);
-    this.drawLilies(c,w,h);if(!ice){this.drawLakeLife(c,w,h);this.drawLakeLeaves(c,w,h,this.lakeLeaves);}
+    this.drawLilies(c,w,h);if(!ice){this.drawLakeLife(c,w,h,view);this.drawLakeLeaves(c,w,h,this.lakeLeaves);}
    }
    for(const [x,y,i,sz,flip] of ForestScene.FERNS){const im=A['fern'+i];if(!im)continue;const k=sz*.55,dw=im.width*k,dh=im.height*k;c.save();c.translate(x*w,y*h);if(flip)c.scale(-1,1);this.seasonal('fern'+i,f=>c.drawImage(f,-dw/2,-dh,dw,dh));c.restore();}}
   else{this.prepareShelter();c.drawImage(this.shelterPaper,0,0,w,h);}}
@@ -1572,6 +1668,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const a=this.camera.world(0,0),b=this.camera.world(this.vw,this.vh),view={x0:a.x,y0:a.y,x1:b.x,y1:b.y};
   const leaves=globalThis.ForestLakeLeaves;
   this.lakeLeaves=[];
+  this.shoreFish=[];
   if(leaves&&Forest.World.mayCrossWater(s,view.x0-.24,view.y0-.24,view.x1+.24,view.y1+.24)){
    const target=leaves.breeze(s);
    const breeze=this.lakeBreeze??={...target,at:this.phase};
@@ -1790,8 +1887,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      walks,s.settings.reducedMotion,together,pass,attentive):null;
     const followingLook=canWatch?shoreWatch.look(this.phase,p.id,pos,watchLeaves,s.settings.reducedMotion):null;
     const helpLook=playerGreeting?{kind:'player',side:0,amount:s.settings.reducedMotion?0:Math.sin(Math.PI*fraction)}:null;
-    const glance=rainLook?{side:s.settings.reducedMotion?0:look.side,
-     amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:quietLook||helpLook||followingLook||replyLook||naturalLook||null;
+    const otherLook=rainLook?{side:s.settings.reducedMotion?0:look.side,
+     amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:quietLook||helpLook||followingLook||replyLook||null;
+    const atBank=s.mode==='game'&&!s.settings.reducedMotion&&!this.inspector&&!this.editing&&!carry&&p!==guest&&
+     !nook&&!perch&&!friendship&&!p.mounted&&!p.skill&&!p.skillHold&&!p.objectTask&&!p.shelterRequest&&
+     !Forest.Shelter.inside(s,p)&&s.world?.lake?.boat?.rider!==p.id&&
+     !p.wetRecovery&&!p.leafRecovery&&!motion?.distance&&!motion?.rainPair&&!motion?.rainSip&&!motion?.firstLife&&
+     paintKind==='rest'&&(stroll?.view||stroll?.cool)&&stroll.arrivedAt!=null&&
+     overlapsView(view,pos.x,pos.y,pos.x,pos.y)&&!Forest.World.inWater(s,pos)&&Forest.World.waterD(pos.x,pos.y)<1.18;
+    const glance=this.fishGlance(p,pos,atBank,otherLook)||otherLook||naturalLook||null;
     const shelfSway=perch?.back&&!s.settings.reducedMotion
      ?quietLook&&(quietLook.kind==='shelf'||quietLook.kind==='shelf-invite')?quietLook.side*quietLook.amount:
       shelfReplay?0:Forest.Objects.shelfGreeting(s,p):0;
