@@ -294,6 +294,7 @@ function litterSpots(s,key,p){
 const SHORE_WALK=Object.freeze({spring:.3,summer:.5,autumn:.25,winter:.15}),STROLL=Object.freeze({reach:.9,chance:.4,min:.25,linger:10,lingerSpread:9,deadline:90});
 const SHELF_LINGER=28,SHELF_RETURN=180,SHELF_ENERGY=1;
 const SHELF_MEMORY_LIMIT=4;
+const SHELF_RECALL_RADIUS=1.05,SHELF_FRIEND_RECALL=.88,SHELF_SOLO_RECALL=.37;
 const AFFINITY=Object.freeze({sharedSeconds:15,interval:180,daily:2,familiar:3,close:8});
 const FIRST_ACTIVITIES=new Set(['walk','shelf','after-rain']);
 const FIRST_HELP_MIN=Object.freeze({mend:5,brush:10,swim:10});
@@ -399,6 +400,9 @@ function shelfWeather(s){
 function shelfVisitors(s,id=World.SHELF_IDS[0]){
  return s.individuals.filter(p=>p.stroll?.shelf&&visitShelfId(p)===id&&p.active&&!p.mounted&&!p.objectTask);
 }
+function knowsShelf(s,p,friend,id){
+ return (s.objects.friendships?.[pairKey(p,friend)]?.shelfRests?.[id]?.count??0)>=2;
+}
 function shelfTarget(s,p,rng){
  const Space=dep('spatial');
  if(!World.southOpen(s)||!shelfWeather(s)||p.shelfAfter>s.worldTick)return null;
@@ -407,15 +411,47 @@ function shelfTarget(s,p,rng){
   .filter(q=>q.distance<=1.65&&q.others.length<2).sort((a,b)=>a.distance-b.distance);
  if(!candidates.length)return null;
  const roll=rng(s,'behavior');
- for(const {shelf,distance,others} of candidates){
-  const companion=distance<.72&&others.find(q=>shelfPose(s,q));
-  const chance=companion?(affinity(s,p,companion)>=AFFINITY.close?.80:.65):.23;
-  if(roll>=chance)continue;
+ const approaches=new Map();
+ function approach({shelf,others}){
+  if(approaches.has(shelf.id))return approaches.get(shelf.id);
   for(const slot of [1,2]){
    if(others.some(q=>q.stroll.shelf===slot))continue;
    const seat=World.shelfSeat(shelf,slot);
-   if(Space.route(s,p,seat,p.id))return {...seat,shelf:slot,far:true,...(shelf.id===World.SHELF_IDS[0]?{}:{shelfId:shelf.id})};
+   const route=Space.route(s,p,seat,p.id);
+   if(!route)continue;
+   const choice={seat:{...seat,shelf:slot,far:true,...(shelf.id===World.SHELF_IDS[0]?{}:{shelfId:shelf.id})},route};
+   approaches.set(shelf.id,choice);
+   return choice;
   }
+  approaches.set(shelf.id,null);
+  return null;
+ }
+ if(s.objects.friendships&&roll<SHELF_FRIEND_RECALL&&!p.shelterRequest&&!p.shelter?.facilityId&&
+  !Object.values(needs(p)).some(Boolean)){
+  let solo=null;
+  for(const candidate of candidates){
+   const {shelf,distance,others}=candidate;
+   if(distance>SHELF_RECALL_RADIUS)break;
+   const friend=others.find(q=>shelfPose(s,q)&&knowsShelf(s,p,q,shelf.id));
+   if(friend){
+    const choice=approach(candidate);
+    if(!choice)continue;
+    const length=choice.route.reduce((total,q,i)=>total+Space.distance(q,i?choice.route[i-1]:p),0);
+    const remaining=friend.stroll.linger-(s.worldTick-friend.stroll.arrivedAt);
+    if(remaining>=length/Space.gait(p,s).speed+2)return {...choice.seat,rememberedShelf:true};
+   }else if(!solo&&!others.length&&roll<SHELF_SOLO_RECALL&&
+    s.individuals.some(q=>q!==p&&q.active&&knowsShelf(s,p,q,shelf.id))){
+    solo=approach(candidate);
+   }
+  }
+  if(solo)return {...solo.seat,rememberedShelf:true};
+ }
+ for(const candidate of candidates){
+  const companion=candidate.distance<.72&&candidate.others.find(q=>shelfPose(s,q));
+  const chance=companion?(affinity(s,p,companion)>=AFFINITY.close?.80:.65):.23;
+  if(roll>=chance)continue;
+  const choice=approach(candidate);
+  if(choice)return choice.seat;
  }
  return null;
 }
@@ -997,7 +1033,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   return p.stroll.arrivedAt==null?name+'의 수태 자리로 가고 있어요':name+spot+'에서 쉬고 있어요';
  }
  if(p.stroll?.shelf&&!t){
-  if(!shelfPose(s,p))return '돌 선반으로 걸어가고 있어요';
+  if(!shelfPose(s,p))return p.stroll.rememberedShelf?'친구와 쉬었던 돌 선반으로 가고 있어요':'돌 선반으로 걸어가고 있어요';
   if(shelfGreeting(s,p))return '익숙한 친구에게 옆자리를 내주고 있어요';
   const together=shelfVisitors(s,visitShelfId(p)).some(q=>q.id!==p.id&&shelfPose(s,q));
   return together?'친구와 나란히 앉아 쉬고 있어요':'돌 선반에 앉아 쉬고 있어요';
@@ -1082,6 +1118,8 @@ function validate(s){
   }
   if(p.shelfAfter!=null&&!f(p.shelfAfter))throw Error('돌 선반 대기 기록을 확인해 주세요.');
   const stroll=p.stroll;
+  if(stroll?.rememberedShelf!==undefined&&(stroll.rememberedShelf!==true||slot==null))
+   throw Error('돌 선반에 다시 가는 기록을 확인해 주세요.');
   if(p.heatSince!==undefined&&(!Number.isSafeInteger(p.heatSince)||p.heatSince<0||p.heatSince>s.worldTick)||
    p.heatAfter!==undefined&&(!Number.isSafeInteger(p.heatAfter)||p.heatAfter<0)||
    stroll?.heat!==undefined&&(!['shade','shore'].includes(stroll.heat)||!Number.isSafeInteger(stroll.layout)||stroll.layout<0||

@@ -172,6 +172,37 @@ test('a familiar pair greets and a close pair takes the free seat more often',()
  assert.equal(O.shelfTarget(s,b,()=>.72).shelf,2);
  assert.equal(O.shelfTarget(s,b,()=>.80),null);
 });
+test('a repeat memory recalls the matching seated friend but leaves an almost finished rest alone',()=>{
+ const s=garden();
+ const [host,guest]=visit(s,7260);
+ visit(s,7460);
+ delete host.shelfAfter;delete guest.shelfAfter;
+ const seat=O.shelfTarget(s,host,()=>0);
+ Object.assign(host,{x:seat.x,y:seat.y,stroll:{...seat,since:s.worldTick,arrivedAt:s.worldTick,linger:28,deadline:s.worldTick+90}});
+ const remembered=O.shelfTarget(s,guest,()=>.84);
+ assert.equal(remembered?.shelf,2);
+ assert.equal(remembered.rememberedShelf,true);
+ const old=F.clone(s);
+ delete old.objects.friendships[O.pairKey(host,guest)].shelfRests;
+ assert.equal(O.shelfTarget(old,old.individuals[1],()=>.84),null);
+ host.stroll.arrivedAt=s.worldTick-27;
+ assert.equal(O.shelfTarget(s,guest,()=>.84),null);
+});
+
+test('an empty remembered shelf is an optional stroll, with the same weather and cooldown limits',()=>{
+ const s=garden();
+ const [host,guest]=visit(s,7260);
+ visit(s,7460);
+ delete guest.shelfAfter;
+ assert.equal(host.stroll,undefined);
+ assert.equal(O.shelfTarget(s,guest,()=>.30)?.rememberedShelf,true);
+ assert.equal(O.shelfTarget(s,guest,()=>.50),null);
+ guest.shelfAfter=s.worldTick+1;
+ assert.equal(O.shelfTarget(s,guest,()=>0),null);
+ delete guest.shelfAfter;
+ Object.assign(s.weather,{kind:'rain',intensity:60});
+ assert.equal(O.shelfTarget(s,guest,()=>0),null);
+});
 
 test('shelf layout survives save and reload, mirrors seat order, and clears the former reservations',()=>{
  const s=garden(),[first,second]=s.individuals;
