@@ -1578,7 +1578,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      ?leaves.interest(glanceLeaves,pos,dialogue?.watching(p.id)):null;
     const inFrame=q=>q.x>view.x0+.024&&q.x<view.x1-.024&&q.y>view.y0+.13&&q.y<dialogueViewY-.02;
     const leaf=interest?.leaf,inView=inFrame(pos);
-    const quietLook=interactions&&inView&&!rainLook&&!carry&&!friendship
+    const quietLook=interactions&&inView&&!rainLook&&!carry&&!friendship&&(motion?.quietLook?.kind!=='shelf'||perch)
      ?ForestQuietSocial.glance(s,p,pos,fraction,s.settings.reducedMotion,inFrame):null;
     const visible=dialogue&&inView,watching=shoreWatch?.watching(p.id);
     const naturalLook=leaves?.glanceAt(interest,pos,s.settings.reducedMotion);
@@ -1623,7 +1623,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:quietLook||followingLook||replyLook||naturalLook||null;
    if(!carry&&seated)this.nookClip(p.objectTask?.object);
    if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);
-    if(!carry&&!(perch?.back&&this.shelfBack(p,pos,s.settings.reducedMotion?0:Forest.Objects.shelfGreeting(s,p))))this.pet(p,pos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance);
+    const shelfSway=perch?.back&&!s.settings.reducedMotion
+     ?quietLook?.kind==='shelf'?quietLook.side*quietLook.amount:Forest.Objects.shelfGreeting(s,p):0;
+    if(!carry&&!(perch?.back&&this.shelfBack(p,pos,shelfSway)))this.pet(p,pos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance);
    if(!carry&&seated)this.ctx.restore();
    if(!carry){
     this.leafNeighbours(p,pos,phase);
