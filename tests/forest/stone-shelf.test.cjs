@@ -136,6 +136,26 @@ test('short overlap, an interrupted partner or a clock jump do not award affinit
  O.stroll(s,a);O.stroll(s,b);
  assert.equal(O.affinity(s,a,b),0);
 });
+test('two completed visits save the same pair and shelf even during the affinity cooldown',()=>{
+ const s=garden();
+ const [a,b]=visit(s,7260);
+ const key=O.pairKey(a,b);
+ const rest=()=>s.objects.friendships[key].shelfRests['stone-shelf'];
+ assert.deepEqual(rest(),{count:1,last:7288});
+ visit(s,7340,{offset:17});
+ assert.equal(rest().count,1);
+ visit(s,7400);
+ assert.equal(O.affinity(s,a,b),1);
+ assert.deepEqual(rest(),{count:2,last:7428});
+ const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
+ assert.deepEqual(loaded.objects.friendships[O.pairKey(b,a)].shelfRests,{'stone-shelf':rest()});
+ const old=F.clone(s);
+ delete old.objects.friendships[key].shelfRests;
+ assert.doesNotThrow(()=>F.migrate(old));
+ const bad=F.clone(s);
+ bad.objects.friendships[key].shelfRests['stone-shelf'].last=s.worldTick+1;
+ assert.throws(()=>F.valid(bad),/함께 쉬었던 돌 선반/);
+});
 
 test('a familiar pair greets and a close pair takes the free seat more often',()=>{
  const s=garden(),[a,b]=s.individuals;
