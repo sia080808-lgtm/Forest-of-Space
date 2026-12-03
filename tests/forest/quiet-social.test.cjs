@@ -53,3 +53,36 @@ test('taking care of a need or leaving the rock ends a quiet sit on the next tic
   assert.equal(next.individuals[1].motion.quietLook,undefined);
  }
 });
+function rainGarden(){
+ let s=F.create(0,5);
+ const host=s.individuals[0],guest={...F.clone(host),id:'ellisii-5',species:'bonbon',name:'엘리시',personality:F.personality('ellisii-5')};
+ s.individuals.push(guest);s.started=true;s.worldTick=250;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ for(const [i,p] of s.individuals.entries()){
+  const [x,y]=[[.44,.52],[.54,.53]][i];
+  Object.assign(p,{x,y,B:52,energy:82,mood:82,nutrition:62,nextObjectChoice:0,socialUntil:0});
+ }
+ Object.assign(s.weather,{kind:'rain',remaining:200,wind:12,intensity:60,transition:0,rainEpoch:1});
+ for(let i=0;i<120;i++)s=step(s);
+ assert.ok(s.individuals.every(p=>F.Shelter.inside(s,p)));
+ Object.assign(s.weather,{kind:'cloud',remaining:160,wind:8,intensity:0,transition:10,lastRainEnd:s.worldTick,lastRainEpoch:1});
+ Object.assign(s.environment,{precipFrom:{rain:.6},windFrom:12,windTarget:8});
+ return s;
+}
+test('friends finishing real exits from the same shelter return a look without stopping in the doorway',()=>{
+ let s=rainGarden();
+ const exited=new Set(),seen=[];
+ for(let i=0;i<23;i++){
+  const prior=s;
+  s=step(s);
+  for(const [index,p] of s.individuals.entries())if(prior.individuals[index].shelter.phase==='exiting'&&p.shelter.phase==='outside')exited.add(p.id);
+  if(s.individuals.some(p=>p.motion.quietLook?.kind==='shelter')){
+   const [a,b]=s.individuals;
+   assert.equal(exited.size,2);
+   assert.equal(a.motion.quietLook.id,b.id);
+   assert.equal(b.motion.quietLook.id,a.id);
+   assert.ok(s.individuals.every(p=>p.shelter.phase==='outside'&&!p.motion.quietSeat));
+   seen.push(s.worldTick);
+  }
+ }
+ assert.ok(seen.length>=1&&seen.length<=2);
+});
