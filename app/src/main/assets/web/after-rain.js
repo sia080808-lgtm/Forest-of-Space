@@ -58,7 +58,10 @@ function readyFriend(s,p,leaving=false,finished=null){
 }
 function forRain(s,rain){
  let scene=scenes.get(s);
- if(scene?.rain!==rain){scene={rain,exits:new Map(),shakes:new Map(),glances:new Map(),steps:new Map(),play:null};scenes.set(s,scene);}
+ if(scene?.rain!==rain){
+  scene={rain,exits:new Map(),departures:new Map(),greeted:new Set(),shakes:new Map(),glances:new Map(),steps:new Map(),play:null};
+  scenes.set(s,scene);
+ }
  return scene;
 }
 function observeExit(s,p,facilityId){
@@ -67,7 +70,38 @@ function observeExit(s,p,facilityId){
  const scene=forRain(s,rain);
  if(p.wetFilm>=SHAKE_WET&&!scene.shakes.has(p.id))
   scene.shakes.set(p.id,{at:Math.max(s.worldTick,rain+FADE),layout:s.layoutRevision});
+ if(age<=45&&!scene.greeted.has(p.id))scene.departures.set(p.id,{facilityId,at:s.worldTick,layout:s.layoutRevision});
  if(s.weather.afterRainPlayedAt!==rain)scene.exits.set(p.id,{facilityId,until:s.worldTick+EXIT_WINDOW,layout:s.layoutRevision});
+}
+function shelterGreeting(s,held,busy){
+ const scene=scenes.get(s);
+ if(!scene?.departures.size||scene.rain!==lastRain(s)||s.worldTick-scene.rain>55||
+  !glanceWeather(s)||s.weather.wind>=35)return null;
+ const S=dep('spatial');
+ const free=p=>p?.active&&p.id!==held&&!busy.has(p.id)&&!p.mounted&&!p.skill&&!p.skillHold&&
+  !p.shelterRequest&&p.shelter?.phase==='outside'&&!p.wetRecovery&&!p.leafRecovery&&!p.motion?.quietLook&&
+  p.motion?.tick===s.worldTick&&['idle','walk','slow','rest'].includes(p.motion.kind)&&!p.motion.rainSip&&
+  !p.motion.rainPair&&!p.motion.firstLife&&!p.motion.hangout&&!p.objectNeeds?.water&&!p.objectNeeds?.nutrition&&
+  scene.play?.actor!==p.id&&scene.play?.reply?.id!==p.id&&!shake(s,p)&&!glance(s,p);
+ const active=scene.doorLook;
+ if(active&&s.worldTick-active.at<2&&s.layoutRevision===active.layout){
+  const friends=active.ids.map(id=>s.individuals.find(p=>p.id===id));
+  if(friends.every(free)&&S.distance(...friends)<=.32)return {friends,at:active.at};
+ }
+ scene.doorLook=null;
+ const candidates=s.individuals.filter(p=>{
+  const d=scene.departures.get(p.id);
+  return d&&d.layout===s.layoutRevision&&s.worldTick-d.at<=10&&!scene.greeted.has(p.id)&&free(p);
+ });
+ for(const [i,a] of candidates.entries())for(const b of candidates.slice(i+1)){
+  const first=scene.departures.get(a.id),second=scene.departures.get(b.id);
+  if(first.facilityId!==second.facilityId||Math.abs(first.at-second.at)>6||
+   s.worldTick-Math.max(first.at,second.at)>5||S.distance(a,b)>.27)continue;
+  scene.greeted.add(a.id);scene.greeted.add(b.id);
+  scene.doorLook={ids:[a.id,b.id],at:s.worldTick,layout:s.layoutRevision};
+  return {friends:[a,b],at:s.worldTick};
+ }
+ return null;
 }
 function shake(s,p){
  const stamp=scenes.get(s)?.shakes.get(p.id);
@@ -710,6 +744,7 @@ function cancel(s,id){
  if(!scene)return;
  if(!id){scenes.delete(s);return;}
  scene.exits.delete(id);
+ scene.departures.delete(id);
  scene.shakes.delete(id);
  const glance=scene.glances.get(id);
  if(glance)scene.glances.set(id,{...glance,tick:null});
@@ -721,11 +756,12 @@ function cancel(s,id){
 }
 function copyForTick(from,to){
  const scene=scenes.get(from);
- if(scene)scenes.set(to,{...scene,exits:new Map(scene.exits),shakes:new Map(scene.shakes),glances:new Map(scene.glances),steps:new Map(scene.steps),
+ if(scene)scenes.set(to,{...scene,exits:new Map(scene.exits),departures:new Map(scene.departures),greeted:new Set(scene.greeted),
+  shakes:new Map(scene.shakes),glances:new Map(scene.glances),steps:new Map(scene.steps),
   play:scene.play&&{...scene.play,reply:scene.play.reply&&{...scene.play.reply}}});
  const layout=basinLayouts.get(from);if(layout)basinLayouts.set(to,layout);
  const drinks=sips.get(from);if(drinks?.size)sips.set(to,new Map([...drinks].map(([id,sip])=>[id,{...sip}])));
  return to;
 }
-return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shake,prepare,sip,offer,offerLocal,canJoin,keepReply,move,observePuddles,observePassers,glance,passRipple,walkRipples,invite,reply,outing,live,cancel,copyForTick};
+return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shelterGreeting,shake,prepare,sip,offer,offerLocal,canJoin,keepReply,move,observePuddles,observePassers,glance,passRipple,walkRipples,invite,reply,outing,live,cancel,copyForTick};
 });
