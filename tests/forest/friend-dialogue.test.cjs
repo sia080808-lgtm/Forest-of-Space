@@ -68,7 +68,7 @@ test('one new copy of a drifting leaf has its own identity and reduced motion st
 });
 test('one tail stays with its speaker when the bubble needs to move to the side',()=>{
  const view={width:385,height:640},speaker={x:147,y:325,foot:{x:150,y:378},radius:20};
- assert.deepEqual(Dialogue.layout(view,speaker,115,[]),{left:89.5,top:290,join:147,side:0});
+ assert.deepEqual(Dialogue.layout(view,speaker,115,[]),{left:89.5,top:295,join:147,side:0});
  const partner={x:147,y:274,foot:{x:148,y:330},radius:25};
  const side=Dialogue.layout(view,speaker,115,[partner]);
  assert.ok(side.side);
@@ -184,6 +184,42 @@ test('following or parallel routes outside greeting distance do not start a pass
  distant[1].pos.y=.825;
  assert.equal(d.advance(0,following,null,true),null);
  assert.equal(d.advance(1,distant,null,true),null);
+});
+function parallelViews(){
+ return passingViews().map((v,i)=>({...v,pos:{x:.4+i*.045,y:.7+i*.08},pass:{dx:.065,dy:0,leisure:true}}));
+}
+test('side-by-side leisure walkers need a steady stretch before an exchange, with no prompt for followers or care trips',()=>{
+ const d=Dialogue.create(),pair=parallelViews();
+ for(const t of [0,.2,.4])assert.equal(d.advance(t,pair,null,true),null);
+ assert.equal(d.advance(.62,pair,null,true).text,'이쪽 길도 좋네.');
+ d.shown(d.advance(.85,pair,null,true));
+ assert.ok(d.gaze(1.3,maria.id,null,true,false,null,pair[1].pass).amount>.08);
+ assert.equal(d.advance(2.2,pair,null,true).text,'응, 천천히 가자.');
+ for(const invalid of ['following','care']){
+  const controller=Dialogue.create(),noGreeting=parallelViews();
+  if(invalid==='following')noGreeting[1].pos={x:.50,y:.70};
+  else noGreeting[1].pass.leisure=false;
+  for(const t of [0,.2,.4,.62,.85,1.1])assert.equal(controller.advance(t,noGreeting,null,true),null);
+ }
+});
+test('two friends can talk at the same shore spot and rearm only after visibly parting',()=>{
+ const d=Dialogue.create(),pair=passingViews().map((v,i)=>({...v,pos:{x:.4+i*.295,y:.7},pass:null,attentive:'idle',place:'shore'}));
+ for(const t of [0,.2,.4,.6])assert.equal(d.advance(t,pair,null,true),null);
+ assert.equal(d.advance(.8,pair,null,true).text,'여기 물가가 좋네.');
+ d.shown(d.advance(1.05,pair,null,true));
+ assert.equal(d.advance(2.4,pair,null,true,undefined,true).text,'응, 조금 더 보고 갈래.');
+ assert.equal(d.advance(4.4,pair,null,true),null);
+ for(const t of [71,71.2,71.4,71.6,71.8])assert.equal(d.advance(t,pair,null,true),null);
+ assert.equal(d.advance(72,[pair[0],{...pair[1],pos:{x:.85,y:.7}}],null,true),null);
+ for(const t of [73,73.2,73.4,73.6])assert.equal(d.advance(t,pair,null,true),null);
+ assert.equal(d.advance(73.8,pair,null,true).id,ridley.id);
+});
+test('a side-by-side reply changes if their routes diverge before the speaking turn',()=>{
+ const d=Dialogue.create(),pair=parallelViews();
+ for(const t of [0,.2,.4,.62])d.advance(t,pair,null,true);
+ d.shown(d.advance(.85,pair,null,true));
+ pair[1].pass.dy=.04;
+ assert.equal(d.advance(2.2,pair,null,true,undefined,true).text,'응, 이따 봐.');
 });
 test('a paired puddle footfall can take the speech turn from a passing greeting',()=>{
  const d=Dialogue.create(),pair=passingViews();
