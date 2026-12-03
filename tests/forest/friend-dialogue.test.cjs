@@ -138,6 +138,33 @@ test('a hurried walker acknowledges the greeting without stopping for a reply',(
  assert.ok(d.gaze(.72,maria.id,null,true,false,null,pair[1].pass).amount>.08);
  assert.equal(d.advance(1.3,pair,null,true),null);
 });
+test('a resting friend turns and answers a nearby walker without sharing an outing',()=>{
+ const d=Dialogue.create(),[walker,friend]=passingViews();
+ const resting={...friend,pos:{x:.53,y:.75},pass:null,attentive:'rest'};
+ assert.equal(d.advance(0,[walker,{...resting,attentive:null}],null,true),null);
+ const pair=[walker,resting];
+ assert.equal(d.advance(.2,pair,null,true).text,'여기서 쉬고 있어?');
+ d.shown(d.advance(.43,pair,null,true));
+ const reaction=d.gaze(.92,friend.pet.id,null,false,false,null,null,'rest');
+ assert.ok(reaction.amount>.4);
+ assert.equal(reaction.side,-1);
+ assert.equal(d.advance(1.8,pair,null,true).text,'응, 잠깐 쉬고 있어.');
+});
+test('attention must persist while two friends linger and other activities can cancel the answer',()=>{
+ const d=Dialogue.create(),pair=passingViews().map(v=>({...v,pass:null,attentive:'idle'}));
+ assert.equal(d.advance(0,pair,null,true),null);
+ assert.equal(d.advance(.4,pair,null,true),null);
+ assert.equal(d.advance(.8,pair,null,true).text,'어, 안녕.');
+ d.shown(d.advance(1.05,pair,null,true));
+ pair[1].attentive=null;
+ assert.equal(d.advance(2.4,pair,null,true,undefined,true),null);
+});
+test('a greeting that could not be drawn does not use the ordinary pair cooldown',()=>{
+ const d=Dialogue.create(),pair=passingViews();
+ assert.equal(d.advance(0,pair,null,true).id,ridley.id);
+ assert.equal(d.advance(1.2,pair,null,true),null);
+ assert.equal(d.advance(5,pair,null,true).id,ridley.id);
+});
 test('the reply names a current spring destination and stays stable once it is on screen',()=>{
  for(const changedBeforeReply of [true,false]){
   const d=Dialogue.create(),pair=passingViews();

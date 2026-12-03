@@ -1584,15 +1584,18 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      p.mounted||perch||seated||p.wetRecovery||p.leafRecovery||s.world?.lake?.boat?.rider===p.id||Forest.Shelter.inside(s,p))
      ?talk.thoughtKind(sipping?'sip':kind,leafCue):null;
     const walks=kind==='walk'||kind==='slow'||kind==='hurry';
-    const pass=visible&&calmTalk&&walks&&travel&&p!==guest&&!nook&&!seated&&!perch&&!rainLook&&!friendship&&
-     !motion?.rainPair&&!motion?.rainSip&&!motion?.firstLife&&!p.skill&&!p.skillHold&&!p.shelterRequest&&!p.mounted&&s.world?.lake?.boat?.rider!==p.id
+    const canGreet=visible&&calmTalk&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
+     !motion?.rainPair&&!motion?.rainSip&&!motion?.firstLife&&!p.skill&&!p.skillHold&&!p.shelterRequest&&!p.mounted&&
+     !p.shelter?.facilityId&&!p.wetRecovery&&!p.leafRecovery&&s.world?.lake?.boat?.rider!==p.id;
+    const pass=canGreet&&walks&&travel
      ?{...travel,busy:kind==='hurry'&&p.B<35,destination:motion?.toSpring?'spring':null}:null;
-    if(visible&&p!==guest&&(leafCue||together||think||pass||pairedIds?.includes(p.id))){
-     observers.push({pet:p,pos,look:leafCue,together,think,pass});
+    const attentive=canGreet&&!motion?.distance&&['idle','rest','sniff','photo','bask'].includes(kind)?kind:null;
+    if(visible&&p!==guest&&(leafCue||together||think||pass||attentive||pairedIds?.includes(p.id))){
+     observers.push({pet:p,pos,look:leafCue,together,think,pass,attentive});
      this.dialogueAnchors.set(p.id,null);
     }
-    const replyLook=visible&&(leafCue||together||pass)?dialogue.gaze(this.phase,p.id,leafCue,
-     walks,s.settings.reducedMotion,together,pass):null;
+    const replyLook=visible&&(leafCue||together||pass||attentive)?dialogue.gaze(this.phase,p.id,leafCue,
+     walks,s.settings.reducedMotion,together,pass,attentive):null;
     const glance=rainLook?{side:s.settings.reducedMotion?0:look.side,
      amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:replyLook||leaves?.glanceAt(interest,pos,s.settings.reducedMotion)||null;
    if(!carry&&seated)this.nookClip(p.objectTask?.object);
