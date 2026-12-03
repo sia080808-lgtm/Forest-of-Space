@@ -44,6 +44,23 @@ const TOGETHER_LINES={
  ]
 };
 const MENTION={cherry:'저 꽃잎',green:'저 초록잎',maple:'저 단풍잎',ginkgo:'저 은행잎'};
+const THOUGHTS={
+ idle:['어디부터 둘러볼까?','가만히 둘러봐야지.','다음엔 어디로 갈까?'],
+ walk:['조금 더 걸어볼까?','천천히 둘러봐야지.','한 바퀴 돌아볼까?'],
+ hurry:['조금 서둘러야지.','얼른 가 봐야겠다.','조금만 더 가면 되겠지.'],
+ rest:['잠깐 쉬었다 가자.','조금만 더 쉬어야지.','여기서 한숨 돌릴까?'],
+ photo:['볕이 잎에 닿네.','조금 더 볕을 쬘까?','잎이 따뜻해졌네.'],
+ groom:['잎 끝도 살펴봐야지.','한 번 더 털어볼까?','다음엔 이쪽 잎을 정리해야지.'],
+ leaf:['저 잎, 어디로 갈까?','물 위를 천천히 가네.','조금 더 보고 싶다.'],
+ sip:['물이 시원하네.','한 모금 더 마실까?','목이 한결 편하네.'],
+};
+function thoughtKind(kind,leaf){
+ if(leaf)return 'leaf';
+ if(['walk','slow'].includes(kind))return 'walk';
+ if(kind==='sniff')return 'idle';
+ if(kind==='bask')return 'photo';
+ return Object.hasOwn(THOUGHTS,kind)?kind:null;
+}
 const clamp=value=>Math.max(0,Math.min(1,value));
 const nearby=(a,b,kind)=>Space.distance(a.pos,b.pos)<=(kind==='walk'?.46:.30);
 const pairKey=(a,b)=>JSON.stringify([a,b].sort());
@@ -78,6 +95,7 @@ function wording(kind,a,b,detail,recent,affinity){
 function create(){
  const history=new Map();
  let active=null,pending=null,quietUntil=0,scanAt=0;
+ let thought=null,thoughtDue=null,thoughtCount=0,lastThought=null;
  function end(now,interrupted){
   if(active.said){
    const pair=history.get(active.pair)??{recent:[]};
@@ -98,7 +116,7 @@ function create(){
    word:wording(kind,a.pet,b.pet,detail,history.get(pair)?.recent??[],affinity(a.pet,b.pet)),
    pos:[a.pos,b.pos]};
  }
- function advance(now,views,rain,allowed,affinity=()=>0,reduced=false){
+ function exchange(now,views,rain,allowed,affinity,reduced){
   if(!allowed){if(active)end(now,true);else pending=null;return null;}
   if(active){
    const {kind,ids,target,since}=active,age=now-since;
@@ -162,6 +180,34 @@ function create(){
   pending=null;
   return null;
  }
+ function advance(now,views,rain,allowed,affinity=()=>0,reduced=false){
+  const line=exchange(now,views,rain,allowed,affinity,reduced);
+  if(!allowed||active||pending||line||rain?.lead||now<quietUntil){
+   thought=null;
+   return line;
+  }
+  if(thought){
+   const view=views.find(v=>v.pet.id===thought.id&&v.think),age=now-thought.since;
+   if(view&&age<2.5&&(view.think===thought.kind||age<.6)){
+    return {id:thought.id,text:thought.text,thought:true,alpha:clamp(Math.min(age/.16,(2.5-age)/.24))};
+   }
+   if(!thought.drawn)thoughtDue=now+1.2;
+   thought=null;
+  }
+  const candidate=views.find(v=>v.think&&v.pet.id!==lastThought?.id)??views.find(v=>v.think);
+  if(!candidate){
+   if(!lastThought)thoughtDue=null;
+   return null;
+  }
+  thoughtDue??=now+3.4;
+  if(now<thoughtDue)return null;
+  const list=THOUGHTS[candidate.think],offset=thoughtCount+(candidate.pet.personality?.e??0)+1;
+  let text=list[offset%list.length];
+  if(text===lastThought?.text)text=list[(offset+1)%list.length];
+  thought={id:candidate.pet.id,text,kind:candidate.think,since:now};
+  thoughtDue=now+1.2;
+  return {id:thought.id,text,thought:true,alpha:.01};
+ }
  function gaze(now,id,look,moving,reduced,together){
   if(!active||active.kind==='rain'||(active.kind==='lake'?look:together)?.key!==active.target||reduced)return null;
   const i=active.ids.indexOf(id);
@@ -175,7 +221,15 @@ function create(){
  }
  return {
   advance,gaze,
-  shown(line){if(active?.ids[0]===line.id&&line.alpha>=.3)active.shownLead=true;},
+  shown(line){
+   if(line.alpha<.3)return;
+   if(active?.ids[0]===line.id)active.shownLead=true;
+   if(line.thought&&thought&&!thought.drawn&&line.id===thought.id){
+    thought.drawn=true;lastThought={id:line.id,text:line.text};
+    thoughtDue=thought.since+23+(thoughtCount%3)*5;
+    thoughtCount++;
+   }
+  },
   watching:id=>active?.kind==='lake'&&active.ids.includes(id)?active.target:null,
  };
 }
@@ -212,7 +266,7 @@ function draw(c,view,anchors,line,reduced){
  if(!position){c.restore();return;}
  const {left,top,join,side}=position,right=left+width,bottom=top+height,r=side?8:10;
  c.globalAlpha*=reduced?1:line.alpha;
- c.fillStyle='#fbf8ed';c.strokeStyle='#b8b29a';c.lineWidth=.85;
+ c.fillStyle=line.thought?'#faf6e8':'#fbf8ed';c.strokeStyle='#b8b29a';c.lineWidth=.85;
  c.beginPath();
  c.moveTo(left+r,top);c.lineTo(right-r,top);c.quadraticCurveTo(right,top,right,top+r);
  if(side<0){
@@ -235,5 +289,5 @@ function draw(c,view,anchors,line,reduced){
  c.restore();
  return true;
 }
-return {create,crown,draw,layout};
+return {create,crown,draw,layout,thoughtKind};
 });

@@ -109,3 +109,43 @@ test('walkers belonging to different outings cannot exchange lines',()=>{
  const d=Dialogue.create(),pair=views().map((v,i)=>({...v,look:null,together:{kind:'walk',key:'walk:'+i}}));
  for(const t of [0,.2,.4,.6,1])assert.equal(d.advance(t,pair,null,true),null);
 });
+test('a lone friend thinks while going about its normal activity and has a gap after a visible thought',()=>{
+ const d=Dialogue.create(),v={pet:ridley,pos:{x:.33,y:.51},think:'hurry'};
+ assert.equal(d.advance(0,[v],null,true),null);
+ assert.equal(d.advance(3.3,[v],null,true),null);
+ const first=d.advance(3.5,[v],null,true);
+ assert.equal(first.id,ridley.id);
+ assert.equal(first.thought,true);
+ d.shown(d.advance(3.8,[v],null,true));
+ assert.equal(d.advance(4.3,[{...v,think:null}],null,true),null);
+ assert.equal(d.advance(25,[v],null,true),null);
+ const again=d.advance(27,[{...v,think:'sip'}],null,true);
+ assert.match(again.text,/물|모금|목/);
+ assert.notEqual(first.text,again.text);
+});
+test('a pair can preempt a thought and reserves the listener pause',()=>{
+ const d=Dialogue.create(),v={...views()[0],look:null,think:'idle'};
+ d.advance(0,[v],null,true);
+ assert.equal(d.advance(3.5,[v],null,true).thought,true);
+ const pair=views().map(z=>({...z,think:'idle'}));
+ assert.equal(d.advance(3.7,pair,null,true),null);
+ d.advance(3.9,pair,null,true);
+ const first=d.advance(4.1,pair,null,true);
+ assert.equal(first.id,ridley.id);
+ assert.equal(first.thought,undefined);
+ d.shown(d.advance(4.4,pair,null,true));
+ assert.equal(d.advance(5.9,pair,null,true),null);
+ assert.equal(d.advance(6,pair,null,false),null);
+});
+test('the optional friend speech preference validates separately from life notices in older saves',()=>{
+ const s=F.create(0,30);
+ s.settings.showSpeech=false;
+ let migrated=F.migrate(F.clone(s));
+ assert.equal(migrated.settings.showSpeech,false);
+ assert.notEqual(migrated.settings.showFriendSpeech,false);
+ s.settings.showFriendSpeech=false;
+ migrated=F.migrate(F.clone(s));
+ assert.equal(migrated.settings.showFriendSpeech,false);
+ s.settings.showFriendSpeech='false';
+ assert.throws(()=>F.valid(s),/설정/);
+});
