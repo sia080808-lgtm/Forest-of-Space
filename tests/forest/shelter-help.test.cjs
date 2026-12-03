@@ -1,8 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine');
 const S=F.Shelter;
-function garden(weather={},condition={}){
- const s=F.create(0,3),p=s.individuals[0],f=s.shelters.facilities[0];
+function garden(weather={},condition={},seed=3){
+ const s=F.create(0,seed),p=s.individuals[0],f=s.shelters.facilities[0];
  s.started=true;s.worldTick=280;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
  Object.assign(s.weather,{kind:'sun',wind:10,intensity:0,transition:0,remaining:220,...weather});
  Object.assign(p,{x:.55,y:.62,B:63,energy:78,nutrition:65,...condition});
@@ -31,10 +31,12 @@ test('shelter help uses the normal weather and individual needs and moves the fr
   assert.equal(S.inside(next,helped),true);
   assert.equal(helped.shelter.facilityId,f.id);
   assert.equal(helped.objectTask.reason,reason);
+  assert.deepEqual(helped.playerShelterHelp,{helpedAt:s.worldTick});
   for(const key of ['B','energy','mood','nutrition','damage'])assert.equal(helped[key],p[key]);
   assert.equal(F.carryPlacement(next,p.id,roof).assist,undefined);
   const reopened=F.migrate(next);
   assert.equal(S.inside(reopened,reopened.individuals[0]),true);
+  assert.deepEqual(reopened.individuals[0].playerShelterHelp,helped.playerShelterHelp);
   F.step(next);
   assert.equal(S.inside(next,helped),true);
  }
@@ -42,6 +44,8 @@ test('shelter help uses the normal weather and individual needs and moves the fr
 test('healthy, already sheltered, full and unsaved drops do not count as help',()=>{
  const healthy=garden();
  assert.equal(F.carryPlacement(healthy.s,healthy.p.id,healthy.roof).assist,undefined);
+ F.relocate(healthy.s,healthy.p.id,{x:.53,y:.72});
+ assert.equal(healthy.p.playerShelterHelp,undefined);
  const {s,p,f,roof}=garden({kind:'rain',intensity:85});
  const place=F.carryPlacement(s,p.id,roof),before=JSON.stringify(s);
  assert.throws(()=>F.transaction(s,q=>F.relocate(q,p.id,place,{assist:true}),()=>false),/저장하지/);
@@ -78,4 +82,38 @@ test('a blocked candidate does not hide another seat in the same shelter',()=>{
  const place=F.carryPlacement(s,p.id,roof);
  assert.equal(place.assist,'safety');
  assert.notEqual(place.y,first.y);
+});
+
+test('a friend remembers a saved rescue and greets once on screen after leaving naturally',()=>{
+ const {s,p,roof}=garden({kind:'rain',intensity:85,remaining:6,rainEpoch:1},{nextObjectChoice:286},10);
+ F.relocate(s,p.id,roof,{assist:true});
+ let remembered=F.migrate(JSON.parse(JSON.stringify(s)));
+ let ordinary=F.migrate(JSON.parse(JSON.stringify(s)));
+ delete ordinary.individuals[0].playerShelterHelp;
+ const onScreen=()=>true;
+ for(let i=0;i<26;i++){
+  const visible=i<19;
+  remembered=F.step(F.copyForTick(remembered),{playerGreetingOnScreen:()=>visible});
+  ordinary=F.step(F.copyForTick(ordinary),{playerGreetingOnScreen:()=>visible});
+  assert.equal(remembered.individuals[0].playerShelterHelp.greetedAt,undefined);
+ }
+ assert.equal(remembered.weather.kind,'sun');
+ assert.equal(remembered.individuals[0].shelter.phase,'outside');
+ F.step(remembered,{playerGreetingOnScreen:onScreen});
+ F.step(ordinary,{playerGreetingOnScreen:onScreen});
+ const friend=remembered.individuals[0];
+ assert.deepEqual(friend.playerShelterHelp,{helpedAt:280,greetedAt:307});
+ assert.equal(friend.motion.playerGreeting,true);
+ const same=F.clone(remembered);
+ delete same.individuals[0].playerShelterHelp;
+ delete same.individuals[0].motion.playerGreeting;
+ assert.deepEqual(same,ordinary);
+ const reopened=F.migrate(JSON.parse(JSON.stringify(remembered)));
+ for(let i=0;i<16;i++){
+  F.step(reopened,{playerGreetingOnScreen:onScreen});
+  assert.equal(reopened.individuals[0].motion.playerGreeting,undefined);
+ }
+ assert.deepEqual(reopened.individuals[0].playerShelterHelp,friend.playerShelterHelp);
+ assert.ok(F.welcomeNeolbi(reopened));
+ assert.equal(reopened.individuals[1].playerShelterHelp,undefined);
 });

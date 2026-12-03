@@ -15,7 +15,7 @@ const F=require(web+'/engine'),Rig=require(web+'/rig');
  const z=s.patches.find(q=>q.id==='crevice');const base=s.individuals[0];Object.assign(base,{xp:115,visualStage:3,energy:30,species:sp,name:sp});
  const o=F.Objects.option(s,base,'crevice','rest','energy');Object.assign(base,{x:o.x,y:o.y,action:'rest',target:'crevice',motion:{kind:'rest',distance:0}});base.objectTask={...o,arrived:true};
  const sc=new ctx.Scene(canvas,()=>s);sc.assets=A;sc.prepareLitter();sc.ready=true;sc.inspector=null;sc.dt=.1;sc.camera.z=3;sc.camera.cx=z.x;sc.camera.cy=z.y;sc.camera.clamp();
- const nook=sc.nookPos.bind(sc);let on=false;sc.nookPos=p=>on?nook(p):null;
+ const creviceStep=sc.creviceStep.bind(sc);let on=false;sc.creviceStep=(...args)=>on?creviceStep(...args):null;
  const crop=(name)=>{const c=createCanvas(240,200),g=c.getContext('2d');const q=sc.camera.screen({x:z.x,y:z.y});g.drawImage(canvas,q.x-120,q.y-130,240,200,0,0,240,200);fs.writeFileSync(out+'/'+name+'.png',c.toBuffer('image/png'));};
  for(let i=0;i<5;i++){sc.phase=2+i*.1;sc.draw();}crop(season+'-'+sp+'-before');
  on=true;for(const t of [0,.4,.8,1.2,1.6,2.4,3.4]){while(sc.phase<2.5+t-1e-9){sc.phase=Math.min(2.5+t,sc.phase+.1);sc.draw();}crop(season+'-'+sp+'-t'+t);}

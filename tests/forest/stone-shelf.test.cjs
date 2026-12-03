@@ -136,6 +136,26 @@ test('short overlap, an interrupted partner or a clock jump do not award affinit
  O.stroll(s,a);O.stroll(s,b);
  assert.equal(O.affinity(s,a,b),0);
 });
+test('two completed visits save the same pair and shelf even during the affinity cooldown',()=>{
+ const s=garden();
+ const [a,b]=visit(s,7260);
+ const key=O.pairKey(a,b);
+ const rest=()=>s.objects.friendships[key].shelfRests['stone-shelf'];
+ assert.deepEqual(rest(),{count:1,last:7288});
+ visit(s,7340,{offset:17});
+ assert.equal(rest().count,1);
+ visit(s,7400);
+ assert.equal(O.affinity(s,a,b),1);
+ assert.deepEqual(rest(),{count:2,last:7428});
+ const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
+ assert.deepEqual(loaded.objects.friendships[O.pairKey(b,a)].shelfRests,{'stone-shelf':rest()});
+ const old=F.clone(s);
+ delete old.objects.friendships[key].shelfRests;
+ assert.doesNotThrow(()=>F.migrate(old));
+ const bad=F.clone(s);
+ bad.objects.friendships[key].shelfRests['stone-shelf'].last=s.worldTick+1;
+ assert.throws(()=>F.valid(bad),/함께 쉬었던 돌 선반/);
+});
 
 test('a familiar pair greets and a close pair takes the free seat more often',()=>{
  const s=garden(),[a,b]=s.individuals;
@@ -146,11 +166,42 @@ test('a familiar pair greets and a close pair takes the free seat more often',()
  assert.equal(O.shelfTarget(s,b,()=>.72),null);
  s.objects.friendships={[key]:{ids,points:3,today:1,day:Math.floor(s.worldTick/1200),last:s.worldTick}};
  assert.notEqual(O.shelfGreeting(s,a),0);
- assert.match(O.reason(s,a),/옆자리/);
+ assert.match(O.reason(s,a),/친구를 바라봐요/);
  assert.equal(O.shelfTarget(s,b,()=>.72),null);
  s.objects.friendships[key].points=8;
  assert.equal(O.shelfTarget(s,b,()=>.72).shelf,2);
  assert.equal(O.shelfTarget(s,b,()=>.80),null);
+});
+test('a repeat memory recalls the matching seated friend but leaves an almost finished rest alone',()=>{
+ const s=garden();
+ const [host,guest]=visit(s,7260);
+ visit(s,7460);
+ delete host.shelfAfter;delete guest.shelfAfter;
+ const seat=O.shelfTarget(s,host,()=>0);
+ Object.assign(host,{x:seat.x,y:seat.y,stroll:{...seat,since:s.worldTick,arrivedAt:s.worldTick,linger:28,deadline:s.worldTick+90}});
+ const remembered=O.shelfTarget(s,guest,()=>.84);
+ assert.equal(remembered?.shelf,2);
+ assert.equal(remembered.rememberedShelf,true);
+ const old=F.clone(s);
+ delete old.objects.friendships[O.pairKey(host,guest)].shelfRests;
+ assert.equal(O.shelfTarget(old,old.individuals[1],()=>.84),null);
+ host.stroll.arrivedAt=s.worldTick-27;
+ assert.equal(O.shelfTarget(s,guest,()=>.84),null);
+});
+
+test('an empty remembered shelf is an optional stroll, with the same weather and cooldown limits',()=>{
+ const s=garden();
+ const [host,guest]=visit(s,7260);
+ visit(s,7460);
+ delete guest.shelfAfter;
+ assert.equal(host.stroll,undefined);
+ assert.equal(O.shelfTarget(s,guest,()=>.30)?.rememberedShelf,true);
+ assert.equal(O.shelfTarget(s,guest,()=>.50),null);
+ guest.shelfAfter=s.worldTick+1;
+ assert.equal(O.shelfTarget(s,guest,()=>0),null);
+ delete guest.shelfAfter;
+ Object.assign(s.weather,{kind:'rain',intensity:60});
+ assert.equal(O.shelfTarget(s,guest,()=>0),null);
 });
 
 test('shelf layout survives save and reload, mirrors seat order, and clears the former reservations',()=>{

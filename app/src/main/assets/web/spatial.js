@@ -110,8 +110,13 @@ function clearFriends(s,p,a,b){
 // 1.1.4: "can it get there" checks (choosing what to do, the shelter queue) ask the same question again and again
 // while a friend stands still. A route that ignores friends depends only on the layout, the friend's size and its
 // shelter, and the two points, so the same question gets the same answer from a small cache (no change in behaviour).
-const routeMemo=new WeakMap();
-function copyForTick(from,to){const memo=routeMemo.get(from);if(memo)routeMemo.set(to,memo);return to;}
+const routeMemo=new WeakMap(),passingMemo=new WeakMap();
+function copyForTick(from,to){
+ const memo=routeMemo.get(from),passing=passingMemo.get(from);
+ if(memo)routeMemo.set(to,memo);
+ if(passing)passingMemo.set(to,passing);
+ return to;
+}
 function layoutKey(s){const o=obstacles(s);let k=o.map(z=>z.id+':'+z.x+','+z.y+','+z.rx+','+z.ry).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+(World.frozen?.(s)?1:0);for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
 function inBounds(q,b){return q.x>b.left&&q.x<b.right&&q.y>b.top&&q.y<b.bottom;}
 function avoidsBounds(a,b,bounds){
@@ -213,6 +218,177 @@ function travel(s,p,destination,replanAfter=0,bounds,pace=1){if(p.species==='neo
  searched again (up to 8 s). A corner it reaches is now dropped from the kept way */const wp=p.walkPlan?.pts;let moved=0;for(const q of plan){const d=distance(p,q),n=Math.min(d,left);if(d){const nx=p.x+(q.x-p.x)*n/d,ny=p.y+(q.y-p.y)*n/d;if(!clearFriends(s,p,p,{x:nx,y:ny}))break;p.x=nx;p.y=ny;}moved+=n;left-=n;path.push({x:p.x,y:p.y});if(n>=d-1e-12&&wp&&wp.length>1&&Math.abs(wp[0].x-q.x)<1e-9&&Math.abs(wp[0].y-q.y)<1e-9)wp.shift();if(left<=1e-9)break;}
  return {kind:moved>1e-8?(pace<1?'slow':g.kind):'idle',path,distance:moved,duration:moved/speed,arrived:distance(p,destination)<.001};
 }
+// Give one outdoor walker room to step aside before normal pathfinding takes over.
+const PASS_SECONDS=4,PASS_COOLDOWN=9;
+function leisureGoal(s,p){
+ const t=p.stroll,previous=p.lastObject;
+ const comingOut=previous?.tick===s.worldTick&&previous.kind==='rest'&&Obj().kindOf(previous.object)==='crevice';
+
+ if(!t||comingOut||p.action!=='wander'||p.objectTask||p.shelterRequest||p.shelter?.phase!=='outside'||p.guideTo||
+    p.drinkCycle||p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=10||
+    t.arrivedAt!=null||t.heat||t.lake||t.puddle||t.perch||t.shelf||t.ice||t.board||
+    Object.values(Obj().needs(p,{...p.objectNeeds})).some(Boolean))return null;
+ return t;
+}
+function travelGoal(s,p){
+ if(Shelter.waitingAtDoor(s,p))return null;
+ const a=p.shelter,f=Shelter.facility(s,a?.facilityId);
+ if(f)return Shelter.doorGoal(f,a,s.worldTick);
+ const t=p.objectTask;
+ if(t)return t.object!=='shelter'&&!t.arrived?t:null;
+ const r=p.stroll;
+ return r?.arrivedAt==null&&!r?.board?r:null;
+}
+function approach(from,to){
+ const length=to?distance(from,to):0;
+ return length>.002?{x:(to.x-from.x)/length,y:(to.y-from.y)*ASPECT/length,length}:null;
+}
+function along(from,to,heading){
+ return (to.x-from.x)*heading.x+(to.y-from.y)*ASPECT*heading.y;
+}
+function advanceAlong(from,heading,n){
+ return {x:from.x+heading.x*n,y:from.y+heading.y*n/ASPECT};
+}
+function atPassage(s,p,q){
+ const O=Obj();
+ return s.patches.some(z=>{
+  if(O.kindOf(z.id)!=='crevice')return false;
+  const front=O.region(s,z.id),near=a=>Math.abs(a.x-front.x)<.17&&a.y>front.y-.025&&a.y<front.y+.11;
+  return near(p)&&near(q);
+ })||s.shelters.facilities.some(f=>{
+  const door=Shelter.entry(f);
+  const near=a=>Math.abs(a.x-door.x)<.24&&a.y>door.y-.085&&a.y<door.y+.145;
+  return near(p)&&near(q);
+ });
+}
+function canOpenLane(s,waiter,passer,side,way,clearance){
+ const step=approach(waiter,side);
+ if(!step)return true;
+ const asideSpeed=gait({...waiter},s).speed,passSpeed=gait({...passer},s).speed;
+ const relative=t=>{
+  const a=advanceAlong(waiter,step,Math.min(step.length,t*asideSpeed));
+  const b=advanceAlong(passer,way,Math.min(way.length,t*passSpeed));
+  return {x:a.x-b.x,y:a.y-b.y};
+ };
+ let start=relative(0);
+ if(distance(waiter,passer)<clearance)return false;
+ // Both sprites animate through the tick. Check the closest approach before and after the first one stops.
+ const stops=[Math.min(1,step.length/asideSpeed),Math.min(1,way.length/passSpeed)].sort((a,b)=>a-b);
+ for(const time of [...stops,1]){
+  const end=relative(time),heading=approach(start,end);
+  const t=heading?Math.max(0,Math.min(heading.length,along(start,{x:0,y:0},heading))):0;
+  const point=heading?advanceAlong(start,heading,t):start;
+  if(distance(point,{x:0,y:0})<clearance+.001)return false;
+  start=end;
+ }
+ return true;
+}
+function sidePoint(s,waiter,passer,way,clearance,span,obs){
+ const stop=Math.min(way.length,span.length+clearance*1.4);
+ const laneEnd=advanceAlong(passer,way,stop),canWait=!!leisureGoal(s,passer);
+ let afterWait=null;
+ for(const side of [1,-1]){
+  const sideWay={x:-way.y*side,y:way.x*side};
+  for(const step of [clearance+.014,clearance+.040]){
+   const q=advanceAlong(waiter,sideWay,step);
+   if(distance(q,advanceAlong(passer,way,Math.min(stop,Math.max(0,along(passer,q,way)))))<clearance+.008||
+      !walkable(s,q,waiter.id,null,obs)||Shelter.cover(s,q)||onRock(s,q)||
+      !segment(s,waiter,q,waiter.id,obs)||!clearFriends(s,waiter,waiter,q))continue;
+   if(canOpenLane(s,waiter,passer,q,way,clearance))return {point:q};
+   if(canWait&&!afterWait){
+    // Two ordinary walkers that meet late can give the moving friend the first beat.
+    const oneStep=advanceAlong(waiter,sideWay,Math.min(step,gait({...waiter},s).speed));
+    const onLane=Math.min(stop,Math.max(0,along(passer,oneStep,way)));
+    if(distance(oneStep,advanceAlong(passer,way,onLane))>=clearance+.008&&
+       segment(s,passer,laneEnd,passer.id,obs))afterWait={point:q,waitAt:s.worldTick};
+   }
+  }
+ }
+ return afterWait;
+}
+function preparePassing(s,actors,held,busy){
+ // Parked friends may hold for a beat, but the lease cannot survive changed goals, weather or a layout edit.
+ const prior=passingMemo.get(s);
+ if(actors.length<2||s.weather.wind>=50||s.environment?.storm||!['sun','cloud'].includes(s.weather.kind)){
+  if(prior)passingMemo.delete(s);
+  return;
+ }
+ const lake=s.world?.lake;
+ const allowed=p=>p.id!==held&&!busy.has(p.id)&&p.id!==lake?.boat?.rider&&!lake?.swim?.ids.includes(p.id)&&
+  !p.mounted&&!p.skill&&!p.skillHold&&!p.warmVisit&&!p.hangout?.visit&&
+  !(p.firstLife?.phase==='pending'&&!(p.firstLife.retryAt>s.worldTick))&&
+  !p.canopyProgress&&!(p.settleUntil>=s.worldTick);
+ const candidates=actors.filter(allowed);
+ const leisure=candidates.filter(p=>leisureGoal(s,p));
+ const recent=new Map([...(prior?.recent||[])].filter(([,until])=>until>s.worldTick));
+ if(!leisure.length){
+  if(recent.size)passingMemo.set(s,{leases:new Map(),recent});else if(prior)passingMemo.delete(s);
+  return;
+ }
+ const goals=new Map(candidates.map(p=>[p.id,travelGoal(s,p)]));
+ const same=(a,b)=>a&&b&&a.x===b.x&&a.y===b.y;
+ const leases=new Map(),claimed=new Set();
+ for(const [id,r] of prior?.leases||[]){
+  const waiter=leisure.find(p=>p.id===id),passer=candidates.find(p=>p.id===r.other);
+  if(!waiter||!passer||s.worldTick>=r.until||s.layoutRevision!==r.layout||
+     !same(goals.get(id),r.goal)||!same(goals.get(r.other),r.otherGoal)||
+     along(r.origin,passer,r.way)>=r.clearance*.35||distance(passer,r.origin)>.25)continue;
+  leases.set(id,r);claimed.add(id);claimed.add(r.other);
+ }
+ let obs;
+ const inOrder=leisure.slice().sort((a,b)=>a.id.localeCompare(b.id));
+ for(const waiter of inOrder){
+  if(claimed.has(waiter.id)||recent.has(waiter.id))continue;
+  const goal=goals.get(waiter.id),heading=approach(waiter,goal);
+  if(!heading)continue;
+  for(const passer of candidates){
+   const id=passer.id;
+   if(id===waiter.id||claimed.has(id)||recent.has(id))continue;
+   const otherGoal=goals.get(id),way=approach(passer,otherGoal),span=approach(passer,waiter);
+   const clearance=.4*(diameter(waiter)+diameter(passer));
+   if(!way||!span||span.length>clearance+2*GU||way.x*heading.x+way.y*heading.y>-.64)continue;
+   const meet=along(passer,waiter,way),back=along(waiter,passer,heading);
+   if(meet<=0||back<=0||way.length<meet-clearance*.25||heading.length<back-clearance*.25||
+      distance(waiter,advanceAlong(passer,way,meet))>clearance*.94||
+      distance(passer,advanceAlong(waiter,heading,back))>clearance*.94||!atPassage(s,waiter,passer))continue;
+   obs??=obstacles(s);
+   // Walls already separating the two paths leave nothing for the side step to solve.
+   if(!segment(s,passer,advanceAlong(passer,way,Math.min(meet,way.length)),passer.id,obs)||
+      !segment(s,waiter,advanceAlong(waiter,heading,Math.min(back,heading.length)),waiter.id,obs))continue;
+   const side=sidePoint(s,waiter,passer,way,clearance,span,obs);
+   if(!side)continue;
+   leases.set(waiter.id,{other:id,side:side.point,waitAt:side.waitAt,origin:{x:waiter.x,y:waiter.y},way,goal,otherGoal,clearance,
+    until:s.worldTick+PASS_SECONDS,layout:s.layoutRevision});
+   claimed.add(waiter.id);claimed.add(id);
+   recent.set(waiter.id,s.worldTick+PASS_COOLDOWN);recent.set(id,s.worldTick+PASS_COOLDOWN);
+   break;
+  }
+ }
+ if(leases.size||recent.size)passingMemo.set(s,{leases,recent});
+ else if(prior)passingMemo.delete(s);
+ // Clear the lane before the passer tries its normal step, even on a rotated engine tick.
+ for(const [id,r] of leases){
+  const index=actors.findIndex(p=>p.id===id),ahead=actors.findIndex(p=>p.id===r.other);
+  if(index>ahead)actors.splice(ahead,0,actors.splice(index,1)[0]);
+ }
+}
+function passageStep(s,p,goal){
+ const leases=passingMemo.get(s)?.leases;
+ if(!leases?.size||!leisureGoal(s,p))return null;
+ const r=leases.get(p.id);
+ if(r&&r.goal.x===goal.x&&r.goal.y===goal.y){
+  if(distance(p,r.side)<.001)return {kind:'idle',distance:0,arrived:false,passageYield:true};
+  const move=stepDirectly(s,p,r.side);
+  return move&&{...move,kind:'avoid',arrived:false,passageYield:true};
+ }
+ for(const [id,lease] of leases){
+  if(lease.other!==p.id||lease.waitAt!==s.worldTick||lease.otherGoal.x!==goal.x||lease.otherGoal.y!==goal.y)continue;
+  const friend=s.individuals.find(q=>q.id===id);
+  if(friend?.motion?.tick===s.worldTick&&friend.motion.passageYield&&friend.motion.distance>0)
+   return {kind:'idle',distance:0,arrived:false,passageWait:true};
+ }
+ return null;
+}
 function canStepDirectly(s,p,to){
  return walkable(s,to,p.id)&&segment(s,p,to,p.id)&&clearFriends(s,p,p,to);
 }
@@ -223,5 +399,5 @@ function stepDirectly(s,p,to){
  p.x+=(to.x-p.x)*moved/d;p.y+=(to.y-p.y)*moved/d;
  return {kind:g.kind,path:[from,{x:p.x,y:p.y}],distance:moved,duration:moved/g.speed,arrived:moved===d};
 }
-return {diameter,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,copyForTick,placement,gait,travel,canStepDirectly,stepDirectly,rockTop,onRock};
+return {diameter,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,copyForTick,placement,gait,travel,preparePassing,passageStep,canStepDirectly,stepDirectly,rockTop,onRock};
 });
