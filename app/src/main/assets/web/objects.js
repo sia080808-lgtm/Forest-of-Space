@@ -426,13 +426,14 @@ function shelfPose(s,p){
  return {back:shelf.y>World.LAKE.cy+World.LAKE.rv,lift:shelf.rise};
 }
 function shelfArrivals(s,held,busy){
+ if(!World.southOpen(s))return [];
  const willing=p=>p.id!==held&&!busy.has(p.id)&&!p.motion?.quietLook&&p.motion?.tick===s.worldTick&&
   !p.shelterRequest&&shelfPose(s,p);
  const seated=s.individuals.filter(p=>p.stroll?.shelf&&p.stroll.arrivedAt!=null&&willing(p));
  const arrivals=[];
  for(const guest of seated){
   const at=guest.stroll.arrivedAt;
-  if(s.worldTick-at>1)continue;
+  if(at>s.worldTick||s.worldTick-at>1)continue;
   const host=seated.find(p=>p.stroll.arrivedAt<at&&p.stroll.shelf!==guest.stroll.shelf&&
    visitShelfId(p)===visitShelfId(guest));
   if(host)arrivals.push({host,guest,at});

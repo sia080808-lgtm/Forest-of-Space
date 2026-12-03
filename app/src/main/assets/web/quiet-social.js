@@ -40,7 +40,8 @@ function sitBesideRock(s,p,frame){
   if(moment&&s.worldTick<moment.after)return null;
   const host=frame.hosts.find(q=>Space.distance(q,p)<=.22&&
    Space.distance(q,p)>=(Space.diameter(q)+Space.diameter(p))*.68);
-  if(!host||Space.onRock(s,p)||!Space.walkable(s,p,p.id))return null;
+  if(!host||Space.onRock(s,p)||!Space.walkable(s,p,p.id)||
+   s.individuals.some(q=>q.active&&q.id!==p.id&&Space.distance(q,p)<.4*(Space.diameter(q)+Space.diameter(p))))return null;
   moment={host:host.id,guest:p.id,spot:{x:p.x,y:p.y},route:p.stroll.since,since:s.worldTick,
    until:s.worldTick+ROCK_SIT,after:s.worldTick+ROCK_GAP};
  }

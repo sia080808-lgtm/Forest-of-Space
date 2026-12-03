@@ -1471,6 +1471,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const dialogueAllowed=!!(talk&&interactions&&s.settings.showFriendSpeech!==false);
   this.dialogueScreenHeight=interactions?Math.min(this.camera.visibleHeight,this.dialogueBottom?.()??this.vh):0;
   const dialogueViewY=interactions?this.camera.world(0,this.dialogueScreenHeight).y:0;
+  const inFrame=q=>q.x>view.x0+.024&&q.x<view.x1-.024&&q.y>view.y0+.13&&q.y<dialogueViewY-.02;
   const watchLeaves=interactions&&glanceLeaves.length&&leaves.calm(s)?glanceLeaves.filter(q=>q.y<dialogueViewY):[];
   const shoreWatch=watchLeaves.length?(this.shoreWatch??=leaves.createWatch()):null;
   const watchActors=shoreWatch?[]:null;
@@ -1576,7 +1577,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const interest=!this.inspector&&!this.editing&&!carry&&(!friendship||leafTalk&&friendship.type==='walk')&&!p.skill&&!p.objectTask&&!p.skillHold&&
      !p.shelterRequest&&(settledLanding||lakeActivity)&&!p.motion?.rainPair&&glanceLeaves.length
      ?leaves.interest(glanceLeaves,pos,dialogue?.watching(p.id)):null;
-    const inFrame=q=>q.x>view.x0+.024&&q.x<view.x1-.024&&q.y>view.y0+.13&&q.y<dialogueViewY-.02;
     const leaf=interest?.leaf,inView=inFrame(pos);
     const quietLook=interactions&&inView&&!rainLook&&!carry&&!friendship&&(motion?.quietLook?.kind!=='shelf'||perch)
      ?ForestQuietSocial.glance(s,p,pos,fraction,s.settings.reducedMotion,inFrame):null;
