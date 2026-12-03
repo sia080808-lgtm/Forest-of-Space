@@ -1621,10 +1621,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const followingLook=canWatch?shoreWatch.look(this.phase,p.id,pos,watchLeaves,s.settings.reducedMotion):null;
     const glance=rainLook?{side:s.settings.reducedMotion?0:look.side,
      amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:quietLook||followingLook||replyLook||naturalLook||null;
-   if(!carry&&seated)this.nookClip(p.objectTask?.object);
-   if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);
     const shelfSway=perch?.back&&!s.settings.reducedMotion
      ?quietLook?.kind==='shelf'?quietLook.side*quietLook.amount:Forest.Objects.shelfGreeting(s,p):0;
+   if(!carry&&seated)this.nookClip(p.objectTask?.object);
+   if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);
     if(!carry&&!(perch?.back&&this.shelfBack(p,pos,shelfSway)))this.pet(p,pos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance);
    if(!carry&&seated)this.ctx.restore();
    if(!carry){
