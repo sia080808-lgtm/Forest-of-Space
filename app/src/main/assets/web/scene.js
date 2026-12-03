@@ -1467,10 +1467,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   };
   const rainScene=moment?moment.rain:globalThis.ForestAfterRain?.live(s);
   const talk=globalThis.ForestFriendDialogue;
-  const dialogueAllowed=!!(talk&&s.mode==='game'&&s.settings.showFriendSpeech!==false&&!this.inspector&&!this.editing&&
-   !this.carry&&this.dialogueEnabled?.());
-  this.dialogueScreenHeight=dialogueAllowed?Math.min(this.camera.visibleHeight,this.dialogueBottom?.()??this.vh):0;
-  const dialogueViewY=dialogueAllowed?this.camera.world(0,this.dialogueScreenHeight).y:0;
+  const interactions=s.mode==='game'&&!this.inspector&&!this.editing&&!this.carry&&this.dialogueEnabled?.();
+  const dialogueAllowed=!!(talk&&interactions&&s.settings.showFriendSpeech!==false);
+  this.dialogueScreenHeight=interactions?Math.min(this.camera.visibleHeight,this.dialogueBottom?.()??this.vh):0;
+  const dialogueViewY=interactions?this.camera.world(0,this.dialogueScreenHeight).y:0;
+  const watchLeaves=interactions&&glanceLeaves.length&&leaves.calm(s)?glanceLeaves.filter(q=>q.y<dialogueViewY):[];
+  const shoreWatch=watchLeaves.length?(this.shoreWatch??=leaves.createWatch()):null;
+  const watchActors=shoreWatch?[]:null;
+  if(!shoreWatch)this.shoreWatch?.clear(this.phase);
   const paired=dialogueAllowed&&rainScene?.paired&&!rainScene.passing&&rainScene.companion&&rainScene.pool&&
    overlapsView({...view,y1:dialogueViewY},rainScene.point.x,rainScene.point.y,rainScene.point.x,rainScene.point.y);
   const pairedIds=paired?[rainScene.pet.id,rainScene.companion.id]:null;
@@ -1572,19 +1576,30 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const interest=!this.inspector&&!this.editing&&!carry&&(!friendship||leafTalk&&friendship.type==='walk')&&!p.skill&&!p.objectTask&&!p.skillHold&&
      !p.shelterRequest&&(settledLanding||lakeActivity)&&!p.motion?.rainPair&&glanceLeaves.length
      ?leaves.interest(glanceLeaves,pos,dialogue?.watching(p.id)):null;
-    const leaf=interest?.leaf,visible=dialogue&&pos.x>view.x0+.024&&pos.x<view.x1-.024&&pos.y>view.y0+.13&&pos.y<dialogueViewY-.02;
+    const leaf=interest?.leaf,inView=pos.x>view.x0+.024&&pos.x<view.x1-.024&&pos.y>view.y0+.13&&pos.y<dialogueViewY-.02;
+    const visible=dialogue&&inView,watching=shoreWatch?.watching(p.id);
+    const naturalLook=leaves?.glanceAt(interest,pos,s.settings.reducedMotion);
+    const canWatch=shoreWatch&&inView&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
+     !motion?.rainPair&&!motion?.rainSip&&!motion?.firstLife&&!motion?.hangout&&s.world?.lake?.boat?.rider!==p.id&&
+     motion?.tick===s.worldTick&&leaves.free(p);
+    if(canWatch){
+     const still=!motion.distance&&lakeActivity;
+     const walker=leaves.strolling(p)&&motion.distance>0&&['walk','slow'].includes(motion.kind);
+     const isLooking=still&&leaf?.alpha>=.52&&leaf.y<dialogueViewY&&interest.distance<=.229;
+     if(still||walker)watchActors.push({id:p.id,pos,still,walker,leaf:isLooking?leaf:null,watching:motion.lakeWatch});
+    }
     const sharedLeaf=leafTalk&&leaf&&!rainLook&&lakeActivity&&leaf.alpha>=.47&&interest.distance<.235&&leaf.y<dialogueViewY&&
      p.energy>=35&&!seated&&!perch&&!p.mounted&&s.world?.lake?.boat?.rider!==p.id&&!p.motion?.firstLife&&!p.wetRecovery&&!p.leafRecovery&&!Forest.Shelter.inside(s,p);
     const together=calmTalk&&!rainLook&&!(p.skill||p.skillHold||p.objectTask||p.shelterRequest||p.mounted||
      s.world?.lake?.boat?.rider===p.id)&&['walk','slow','idle','photo','rest','sniff'].includes(kind)
      ?friendship?.conversation:null;
-    const leafCue=sharedLeaf?{key:leaf.key,type:leaf.sprite.includes('green')?'green':leaf.sprite.split('-')[0]}:null;
+    const leafCue=sharedLeaf&&!watching?{key:leaf.key,type:leaf.sprite.includes('green')?'green':leaf.sprite.split('-')[0]}:null;
     const sipping=motion?.kind==='drink'&&motion.water>0&&this.drinkContact(p);
-    const think=visible&&calmTalk&&p!==guest&&!rainLook&&!p.motion?.rainPair&&!(p.skill||p.skillHold||p.shelterRequest||
+    const think=visible&&!watching&&calmTalk&&p!==guest&&!rainLook&&!p.motion?.rainPair&&!(p.skill||p.skillHold||p.shelterRequest||
      p.mounted||perch||seated||p.wetRecovery||p.leafRecovery||s.world?.lake?.boat?.rider===p.id||Forest.Shelter.inside(s,p))
      ?talk.thoughtKind(sipping?'sip':kind,leafCue):null;
     const walks=kind==='walk'||kind==='slow'||kind==='hurry';
-    const canGreet=visible&&calmTalk&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
+    const canGreet=visible&&!watching&&calmTalk&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
      !motion?.rainPair&&!motion?.rainSip&&!motion?.firstLife&&!p.skill&&!p.skillHold&&!p.shelterRequest&&!p.mounted&&
      !p.shelter?.facilityId&&!p.wetRecovery&&!p.leafRecovery&&s.world?.lake?.boat?.rider!==p.id;
     const stroll=p.stroll,task=p.objectTask;
@@ -1592,7 +1607,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      ?{...travel,busy:kind==='hurry'&&p.B<35,destination:motion?.toSpring?'spring':null,
        leisure:kind!=='hurry'&&!task&&!motion?.hangout&&!stroll?.lake&&!stroll?.puddle&&!stroll?.board&&!stroll?.ice}:null;
     const attentive=canGreet&&motion?.tick===s.worldTick&&!motion.distance&&['idle','rest','sniff','photo','bask'].includes(kind)?kind:null;
-    if(visible&&p!==guest&&(leafCue||together||think||pass||attentive||pairedIds?.includes(p.id))){
+    if(visible&&p!==guest&&(watching||leafCue||together||think||pass||attentive||pairedIds?.includes(p.id))){
      const place=attentive&&(task?.arrived&&task.kind==='rest'?'object:'+task.object:
       stroll?.arrivedAt!=null&&(stroll.view||stroll.cool)?'shore':null);
      observers.push({pet:p,pos,look:leafCue,together,think,pass,attentive,place});
@@ -1600,8 +1615,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
     const replyLook=visible&&(leafCue||together||pass||attentive)?dialogue.gaze(this.phase,p.id,leafCue,
      walks,s.settings.reducedMotion,together,pass,attentive):null;
+    const followingLook=canWatch?shoreWatch.look(this.phase,p.id,pos,watchLeaves,s.settings.reducedMotion):null;
     const glance=rainLook?{side:s.settings.reducedMotion?0:look.side,
-     amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:replyLook||leaves?.glanceAt(interest,pos,s.settings.reducedMotion)||null;
+     amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:followingLook||replyLook||naturalLook||null;
    if(!carry&&seated)this.nookClip(p.objectTask?.object);
    if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);
     if(!carry&&!(perch?.back&&this.shelfBack(p,pos,s.settings.reducedMotion?0:Forest.Objects.shelfGreeting(s,p))))this.pet(p,pos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance);
@@ -1632,11 +1648,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      if(se==='winter'&&!hard)this.footprint(id+':foot:'+step,pos,p);}
    }
   }
+  const joined=shoreWatch?.update(this.phase,s.worldTick,watchActors,watchLeaves,!!pairedIds||dialogue?.inActivity());
+  if(joined)dialogue?.watchedTogether(this.phase,joined.lead,joined.other);
   if(dialogue){
    const rain=pairedIds?{ids:pairedIds,key:JSON.stringify([rainScene.rainEnd,rainScene.started,...pairedIds]),
     lead:s.worldTick-rainScene.started+fraction>=rainGesture(rainScene.pet).tap,
     reply:rainScene.replyAt!==null&&s.worldTick-rainScene.replyAt+fraction>=rainGesture(rainScene.companion).tap}:null;
-   this.dialogueSpeech=dialogue.advance(this.phase,observers,rain,true,(p,q)=>Forest.Objects.affinity(s,p,q),s.settings.reducedMotion);
+   const talkers=shoreWatch?observers.filter(v=>!shoreWatch.reserves(v.pet.id)):observers;
+   this.dialogueSpeech=dialogue.advance(this.phase,talkers,rain,true,(p,q)=>Forest.Objects.affinity(s,p,q),s.settings.reducedMotion)
+    ??shoreWatch?.speech(this.phase);
   }
   if(this.mending)for(const fx of this.mending.actors.values())ForestMendingArt.front(c,fx);
   treesBefore(Infinity);
