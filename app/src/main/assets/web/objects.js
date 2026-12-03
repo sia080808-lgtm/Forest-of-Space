@@ -149,8 +149,7 @@ function effectsValid(s,p,t){
  /* 1.2.4: in rain or wind the crevice is a refuge even when wet (it was refused once rain soaked it, leaving friends out in the storm) */if(type==='crevice'&&['safety','shelterRain'].includes(t.reason))return a<50;
  return a<50&&dry(s,t.object);
 }
-function needs(p){
- const n=p.objectNeeds??{water:false,energy:false,nutrition:false,mood:false};
+function needs(p,n=p.objectNeeds??{water:false,energy:false,nutrition:false,mood:false}){
  // SRS v2.34: drink / feed before leaving the fit band (warning line 5 inside it), up to the middle; 기운 below 40% of the pool
  // rests to 80%. The old mood is folded into 기운, so there is no separate mood need any more.
  const V=dep('vitals').targets(p);n.mood=false;
@@ -434,6 +433,9 @@ function shelfTarget(s,p,rng){
    if(distance>SHELF_RECALL_RADIUS)break;
    const friend=others.find(q=>shelfPose(s,q)&&knowsShelf(s,p,q,shelf.id));
    if(friend){
+    // The seated friend may still be waiting for its turn in prepare().
+    if(friend.shelterRequest||safetyNeed(s,friend)||coldCall(s,friend)||
+     Object.values(needs(friend,{...friend.objectNeeds})).some(Boolean))continue;
     const choice=approach(candidate);
     if(!choice)continue;
     const length=choice.route.reduce((total,q,i)=>total+Space.distance(q,i?choice.route[i-1]:p),0);
