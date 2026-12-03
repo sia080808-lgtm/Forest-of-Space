@@ -211,6 +211,16 @@ function startMoment(id){
  scene.camera.setOverview(false);scene.syncWorld(F.World.bounds(next.state));
  scene.camera.setBottomOcclusion(momentPanel.offsetHeight+28);
  scene.camera.z=1.75;scene.camera.cx=next.point.x;scene.camera.cy=next.point.y;
+ if(clip.kind==='shelf-reunion'){
+  const camera=scene.camera;
+  const points=[clip.point,...clip.frames.flatMap(frame=>frame.people.flatMap(p=>[p,...(Array.isArray(p.motion?.path)?p.motion.path:[])]))]
+   .filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
+  const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+  const left=Math.min(...xs)-.10,right=Math.max(...xs)+.10,top=Math.min(...ys)-.17,bottom=Math.max(...ys)+.08;
+  camera.cx=(left+right)/2;camera.cy=(top+bottom)/2;
+  camera.z=Math.min(camera.z,camera.vw/(camera.fit*camera.width*(right-left)),
+   camera.visibleHeight/(camera.fit*camera.height*(bottom-top)));
+ }
  scene.camera.clamp();scene.cameraChanged();$('moment-close').focus({preventScroll:true});
 }
 function closeMoment(){

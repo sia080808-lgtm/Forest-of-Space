@@ -26,6 +26,89 @@ function localStore(){
  const data=new Map();
  return {getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
 }
+function shelfVisit(at=7380,reverse=false){
+ const s=F.create(0,18),guest=F.clone(s.individuals[0]);
+ s.deviceId='shelf-replay-fixture';
+ s.individuals.push({...guest,id:'ellisii-18',name:'엘리시',species:'bonbon',personality:F.personality('ellisii-18')});
+ s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ s.worldTick=7199;F.World.openLake(s);F.step(s);s.worldTick=at;
+ Object.assign(s.environment,{climate:'C01',climateMode:'fixed'});
+ delete s.environment.climateBlend;delete s.environment.climateFrom;s.climate.T=60;
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ const id='stone-shelf-2';
+ F.layout(s,{[id]:{x:2.03,y:1.54,flip:true}});
+ const [first,second]=[...s.individuals].sort((a,b)=>a.id.localeCompare(b.id));
+ s.objects.friendships={[F.Objects.pairKey(first,second)]:{ids:[first.id,second.id],points:3,day:6,today:1,last:7250}};
+ for(const p of s.individuals){
+  delete p.motion;delete p.walkPlan;delete p.objectTask;delete p.objectWait;
+  Object.assign(p,{B:60,nutrition:65,energy:66,mood:85,action:'wander',target:null,actionSeconds:0,
+   nextObjectChoice:at+60,socialUntil:at+60,shelter:{phase:'outside',since:at-24}});
+ }
+ const [host,walker]=reverse?[first,second]:[second,first];
+ const seat=F.World.shelfSeat(F.World.stoneShelf(s,id),1);
+ Object.assign(host,{...seat,stroll:{...seat,shelf:1,shelfId:id,far:true,since:at-8,arrivedAt:at-3,deadline:at+90,linger:28}});
+ Object.assign(walker,{x:1.63,y:1.665,stroll:{x:2.42,y:1.665,since:at-4,deadline:at+85,linger:21}});
+ return F.valid(s);
+}
+test('shelf replay contains the actual six consecutive approach and reunion frames',()=>{
+ const storage=localStore(),recorder=Moments.create(storage),s0=shelfVisit(),live=new Map();
+ let s=s0;
+ for(let i=0;i<12;i++){
+  s=F.step(F.copyForTick(s));
+  live.set(s.worldTick,F.clone(s.individuals));
+  const before=JSON.stringify(s);
+  recorder.sample(s);
+  assert.equal(JSON.stringify(s),before);
+ }
+ const [clip]=recorder.list(s);
+ assert.equal(clip.kind,'shelf-reunion');
+ const arrival=[...live].find(([,people])=>people[1].motion.quietLook?.kind==='shelf')[0];
+ assert.equal(clip.tick,arrival);
+ assert.deepEqual(clip.frames.map(f=>f.tick),Array.from({length:6},(_,i)=>arrival-3+i));
+ assert.deepEqual(clip.frames[0].people.map(p=>p.motion.quietLook.kind),['shelf-invite','shelf-answer']);
+ assert.deepEqual(clip.frames[3].people.map(p=>p.motion.quietLook.kind),['shelf','shelf']);
+ for(const frame of clip.frames)assert.deepEqual(frame.people,live.get(frame.tick));
+ const playback=Moments.player(clip,false);
+ playback.update(3.55);
+ assert.ok(playback.state.individuals.every(p=>F.Objects.shelfPose(playback.state,p)?.back));
+ assert.deepEqual(playback.momentFrame.people,clip.frames[3].people);
+ playback.update(3);
+ assert.equal(playback.finished,true);
+ playback.restart();
+ assert.equal(playback.state.worldTick,arrival-3);
+ assert.deepEqual(Moments.create(storage).list(s),[clip]);
+});
+test('a shelf clip is once per unordered pair per forest day, even after deletion and reload',()=>{
+ const storage=localStore(),recorder=Moments.create(storage),s=run(shelfVisit(),recorder,12);
+ const [clip]=recorder.list(s);
+ const reversed=run(shelfVisit(7520,true),recorder,22);
+ assert.deepEqual(recorder.list(reversed),[clip]);
+ assert.equal(recorder.remove(reversed,clip.id),true);
+ const reloaded=Moments.create(storage);
+ assert.deepEqual(reloaded.list(reversed),[]);
+ assert.deepEqual(reloaded.list(run(shelfVisit(7600,true),reloaded,22)),[]);
+ const nextDay=shelfVisit(8580,true);
+ assert.deepEqual(reloaded.list(nextDay),[]);
+ assert.equal(reloaded.list(run(nextDay,reloaded,22)).length,1);
+ const finalReload=Moments.create(storage);
+ assert.deepEqual(finalReload.list({...nextDay,worldTick:F.Environment.DAY_SECONDS*8}),[]);
+});
+test('aborted or unobserved shelf approaches do not produce a replay',()=>{
+ const interrupted=Moments.create(),approaching=run(shelfVisit(),interrupted,5);
+ assert.equal(approaching.individuals[1].stroll.shelf,2);
+ F.step(approaching,{held:approaching.individuals[1].id});
+ interrupted.sample(approaching,approaching.individuals[1].id);
+ assert.deepEqual(interrupted.list(run(approaching,interrupted,12)),[]);
+
+ const unseen=Moments.create();
+ let off=F.advance(shelfVisit(),5);
+ for(let i=0;i<8;i++){
+  off=F.step(F.copyForTick(off),{visible:false});
+  unseen.sample(off);
+ }
+ assert.ok(off.individuals.every(p=>F.Objects.shelfPose(off,p)));
+ assert.deepEqual(unseen.list(off),[]);
+});
 test('a real wet shelter exit and finished splash produce ordered, independently playable snapshots',()=>{
  const s0=rainExit(),recorder=Moments.create();
  const s=run(s0,recorder,35);
