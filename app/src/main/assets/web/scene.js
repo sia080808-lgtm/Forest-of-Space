@@ -2,6 +2,15 @@
 const SOUTH_EDGE_OVERLAP=24;
 const LAKE_FLOOR={x0:1.05,y0:-.25,x1:3.3,y1:1.25};
 const overlapsView=(view,x0,y0,x1,y1)=>!view||x1>=view.x0&&x0<=view.x1&&y1>=view.y0&&y0<=view.y1;
+// Small ground plants use the same seasonal art as the forest ferns.
+const FOOTPATH_GRASS=[
+ [.12,.54,4,16], [.26,.56,2,13], [.36,.57,2,18], [.48,.54,2,14], [.54,.58,3,12],
+ [.88,.50,4,18], [.95,.57,3,13], [.38,.711,4,15], [.46,.704,2,14], [.55,.716,3,20],
+ [.64,.699,3,15], [.93,.712,2,17], [.31,.87,2,17], [.37,.93,4,15], [.71,.93,4,16],
+ [.78,1.01,3,13], [.48,1.36,4,17], [.88,1.44,2,18], [1.49,1.39,4,16], [2.51,1.51,4,17]
+];
+const GRASS_TOUCH=.026,GRASS_RECOVERY=1.05;
+const GROUND_STEPS=new Set(['walk','slow','hurry','run','duck','avoid','step']);
 const RAIN_STEPS=[[.48,-1],[1.45,1],[2.48,-1]];
 const RAIN_GESTURES={
  ridley:{crown:[0,-.56],width:.18,shake:.075,tap:.47,step:1},
@@ -1336,6 +1345,86 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   for(const t of willows)this.drawTreeArt(c,t,w,h,cal,true);
   c.restore();
  }
+ grassSites(s){
+  const open=(s.world?.regions??[]).join(',');
+  const cached=this.grassGround;
+  if(cached?.layout===s.layoutRevision&&cached.open===open)return cached.sites;
+  const bounds=Forest.World.bounds(s);
+  const sites=FOOTPATH_GRASS.flatMap(([x,y,fern,width],i)=>{
+   const root={x,y};
+   return Forest.World.inside(s,root,bounds)&&!Forest.World.inWater(s,root)&&!Forest.Shelter.cover(s,root)
+    ?[{i,x,y,fern,width}]:[];
+  });
+  this.grassGround={layout:s.layoutRevision,open,sites};
+  return sites;
+ }
+ grassContacts(s,sites){
+  const frame=this.footpathGrass;
+  if(frame?.tick===s.worldTick&&frame.sites===sites)return frame.events;
+  const at=this.tickAt??this.phase;
+  const events=new Map();
+  if(frame?.tick===s.worldTick-1&&frame.sites===sites){
+   for(const [i,hits] of frame.events){
+    const live=hits.filter(h=>at-h.start<GRASS_RECOVERY);
+    if(live.length)events.set(i,live);
+   }
+  }
+  const ratio=Forest.Space.ASPECT,lake=s.world?.lake;
+  for(const p of s.individuals){
+   const m=p.motion;
+   const released=p.lastObject;
+   if(!p.active||p.mounted||this.carry?.id===p.id||p.id===lake?.boat?.rider||lake?.swim?.ids.includes(p.id)||
+      m?.tick!==s.worldTick||!m.distance||!(m.path?.length>1)||!GROUND_STEPS.has(m.kind)||
+      released?.tick===s.worldTick&&released.kind==='rest'&&Forest.Objects.kindOf(released.object)==='crevice')continue;
+   let elapsed=0;
+   for(let j=1;j<m.path.length;j++){
+    const a=m.path[j-1],b=m.path[j],dx=b.x-a.x,dy=(b.y-a.y)*ratio,len=Math.hypot(dx,dy);
+    if(!len)continue;
+    for(const {i,x,y} of sites){
+     if(x<Math.min(a.x,b.x)-GRASS_TOUCH||x>Math.max(a.x,b.x)+GRASS_TOUCH||
+        y<Math.min(a.y,b.y)-GRASS_TOUCH/ratio||y>Math.max(a.y,b.y)+GRASS_TOUCH/ratio)continue;
+     const u=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*ratio*dy)/(len*len)));
+     const gap=Math.hypot(x-a.x-dx*u,(y-a.y)*ratio-dy*u);
+     if(gap>=GRASS_TOUCH)continue;
+     const start=at+(elapsed+len*u)/m.distance*(m.duration||1);
+     const side=Math.abs(dx)>len*.23?Math.sign(dx):Math.sign(x-a.x-dx*u)||1;
+     const hits=events.get(i)??[];
+     const strength=(1-gap/GRASS_TOUCH)*.64;
+     if(hits.some(h=>h.id===p.id&&Math.abs(h.start-start)<.26))continue;
+     events.set(i,[...hits,{id:p.id,start,side,strength}].slice(-4));
+    }
+    elapsed+=len;
+   }
+  }
+  this.footpathGrass={tick:s.worldTick,sites,events};
+  return events;
+ }
+ drawFootpathGrass(c,s,view){
+  if(s.mode!=='game'||!this.assets.fern4)return;
+  const fixed=s.settings.reducedMotion||this.inspector||this.editing;
+  if(fixed)this.footpathGrass=null;
+  const sites=this.grassSites(s),touches=fixed?null:this.grassContacts(s,sites);
+  const wind=s.weather.wind/100,heading=Math.cos(s.weather.wind_dir||0);
+  const cal=this.cal();
+  for(const {i,x,y,fern,width} of sites){
+   if(!overlapsView(view,x-.07,y-.08,x+.07,y+.02))continue;
+   const name='fern'+fern,art=this.assets[name];
+   if(!art)continue;
+   let bend=0,pressure=0;
+   for(const hit of touches?.get(i)??[]){
+    const age=this.phase-hit.start;
+    if(hit.id===this.carry?.id||age<0||age>=GRASS_RECOVERY)continue;
+    const envelope=age<.10?age/.10:(1-(age-.10)/(GRASS_RECOVERY-.10))**2;
+    const amount=hit.strength*envelope;
+    bend+=hit.side*amount;pressure=Math.max(pressure,amount);
+   }
+   const windBend=fixed?0:wind*(.15*heading+.10*Math.sin(this.phase*2.35+i*1.7));
+   const w=width*this.w/360,h=w*art.height/art.width;
+   c.save();c.translate(x*this.w,y*this.h);c.globalAlpha*=cal?.id==='winter'?.68:.86;
+   c.transform(1,0,-Math.max(-.78,Math.min(.78,windBend+bend)),1-pressure*.37,0,0);
+   this.seasonal(name,f=>c.drawImage(f,-w/2,-h,w,h));c.restore();
+  }
+ }
  drawFloor(c,w,h,trees=[],cal=null,view){const A=this.assets,f=Forest.World?.REGIONS.forest,s=this.state();
   if(A.gardenWide&&f){
    if(overlapsView(view,f.x0,f.y0,f.x1,f.y1))c.drawImage(A.gardenWide,f.x0*w,f.y0*h,(f.x1-f.x0)*w,(f.y1-f.y0)*h);
@@ -1492,7 +1581,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   const glanceLeaves=this.lakeLeaves.filter(q=>overlapsView(view,q.x,q.y,q.x,q.y));
   const cal=this.cal(),trees=Forest.Trees.drafts(s,this.preview).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
-  enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
+  enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
   const groundPools=s.weather.kind==='snow'?[]:globalThis.ForestAfterRain?.groundPools(s)??[];
   for(const pool of groundPools){
