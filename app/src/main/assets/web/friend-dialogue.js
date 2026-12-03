@@ -62,8 +62,20 @@ function thoughtKind(kind,leaf){
  return Object.hasOwn(THOUGHTS,kind)?kind:null;
 }
 const clamp=value=>Math.max(0,Math.min(1,value));
-const nearby=(a,b,kind)=>Space.distance(a.pos,b.pos)<=(kind==='walk'?.46:.30);
+const nearby=(a,b,kind)=>Space.distance(a.pos,b.pos)<=(kind==='walk'||kind==='passing'?.46:.30);
 const pairKey=(a,b)=>JSON.stringify([a,b].sort());
+function meeting(a,b){
+ if(!a.pass||!b.pass||a.pass.busy&&b.pass.busy)return false;
+ const {dx:ax,dy:ay}=a.pass,{dx:bx,dy:by}=b.pass;
+ const ayScaled=ay*Space.ASPECT,byScaled=by*Space.ASPECT;
+ if(ax*bx+ayScaled*byScaled>.65*Math.hypot(ax,ayScaled)*Math.hypot(bx,byScaled))return false;
+ const x=b.pos.x-a.pos.x,y=(b.pos.y-a.pos.y)*Space.ASPECT;
+ if(x*x+y*y>.26**2)return false;
+ const vx=bx-ax,vy=byScaled-ayScaled,closing=-(x*vx+y*vy),speed=vx*vx+vy*vy;
+ if(closing<.0015||closing>1.75*speed)return false;
+ const t=closing/speed;
+ return (x+vx*t)**2+(y+vy*t)**2<=.15**2;
+}
 function wording(kind,a,b,detail,recent,affinity){
  const options=kind==='rain'?WATER_LINES:LAKE_LINES;
  const voice=LEAF_LINES[a.species]??LEAF_LINES.ridley;
@@ -94,16 +106,21 @@ function wording(kind,a,b,detail,recent,affinity){
 }
 function create(){
  const history=new Map();
- let active=null,pending=null,quietUntil=0,scanAt=0;
+ let active=null,pending=null,quietUntil=0,passingQuietUntil=0,scanAt=0;
  let thought=null,thoughtDue=null,thoughtCount=0,lastThought=null;
  function end(now,interrupted){
   if(active.said){
    const pair=history.get(active.pair)??{recent:[]};
-   if(active.word&&!pair.recent.includes(active.word.id))pair.recent=[...pair.recent.slice(-1),active.word.id];
-   pair.until=now+(interrupted?55:27);
+   const passing=active.kind==='passing';
+   if(passing)pair.passingUntil=now+75;
+   else{
+    if(active.word&&!pair.recent.includes(active.word.id))pair.recent=[...pair.recent.slice(-1),active.word.id];
+    pair.until=now+(interrupted?55:27);
+   }
    history.delete(active.pair);history.set(active.pair,pair);
    if(history.size>24)history.delete(history.keys().next().value);
-   quietUntil=now+(interrupted?11:16);
+   if(passing)passingQuietUntil=now+4;
+   else quietUntil=now+(interrupted?11:16);
   }
   active=pending=null;
  }
@@ -118,13 +135,25 @@ function create(){
  }
  function exchange(now,views,rain,allowed,affinity,reduced){
   if(!allowed){if(active)end(now,true);else pending=null;return null;}
+  const rainLead=rain?.lead&&!rain.reply?rain.ids.map(id=>views.find(v=>v.pet.id===id)):null;
+  const rainReady=rainLead?.every(Boolean)&&ready(now,...rainLead);
+  if(rainReady&&active?.kind==='passing')end(now,true);
   if(active){
    const {kind,ids,target,since}=active,age=now-since;
    const a=views.find(v=>v.pet.id===ids[0]),b=views.find(v=>v.pet.id===ids[1]);
-   const field=kind==='lake'?'look':'together';
-   const valid=a&&b&&nearby(a,b,kind)&&(kind==='rain'?rain?.key===target:
+   const passing=kind==='passing',field=kind==='lake'?'look':'together';
+   const valid=a&&b&&nearby(a,b,kind)&&(kind==='rain'?rain?.key===target:passing||
     a[field]?.key===target&&b[field]?.key===target);
    if(!valid){end(now,kind!=='rain'||now-(active.repliedAt??now)<.65);return null;}
+   if(passing){
+    // A render frame at the end of a tick may briefly lack a movement sample.
+    if(!a.pass||!b.pass){
+     active.lastTravel??=since;
+     if(now-active.lastTravel>.14)end(now,true);
+     return null;
+    }
+    active.lastTravel=now;
+   }
    active.pos=[a.pos,b.pos];
    if(kind==='rain'){
     if(rain.reply){
@@ -134,29 +163,34 @@ function create(){
     }
     return {id:ids[0],text:active.word.lines[0],alpha:1};
    }
-   if(age<1.65)return {id:ids[0],text:active.word.lines[0],alpha:clamp(Math.min(age/.13,(1.65-age)/.17))};
+   const firstEnd=passing?1.13:1.65;
+   if(age<firstEnd)return {id:ids[0],text:active.word.lines[0],alpha:clamp(Math.min(age/.13,(firstEnd-age)/.17))};
    if(!active.shownLead){end(now,true);return null;}
+   if(passing&&active.repliedAt==null&&b.pass.busy){end(now,false);return null;}
    const acknowledged=reduced||active.ackAt!=null&&now-active.ackAt>=.24;
-   if(!acknowledged||age<1.95){
-    if(age>3.3)end(now,true);
+   if(!acknowledged||age<(passing?1.26:1.95)){
+    if(age>(passing?1.62:3.3))end(now,true);
     return null;
    }
-   active.repliedAt??=now;
+   if(active.repliedAt==null){
+    active.repliedAt=now;
+    active.replyText=passing&&target==='spring'&&b.pass.destination!==target?'이따 봐.':active.word.lines[1];
+   }
    const u=now-active.repliedAt;
-   if(u>=1.9){end(now,false);return null;}
-   return {id:ids[1],text:active.word.lines[1],alpha:clamp(Math.min(u/.13,(1.9-u)/.17))};
+   const replyEnd=passing?1.35:1.9;
+   if(u>=replyEnd){end(now,false);return null;}
+   return {id:ids[1],text:active.replyText,alpha:clamp(Math.min(u/.13,(replyEnd-u)/.17))};
   }
   if(views.length<2){pending=null;return null;}
-  if(now<quietUntil||now<scanAt)return null;
-  scanAt=now+.14;
-  if(rain?.lead&&!rain.reply){
-   const a=views.find(v=>v.pet.id===rain.ids[0]),b=views.find(v=>v.pet.id===rain.ids[1]);
-   if(a&&b&&ready(now,a,b)){
-    start(now,'rain',a,b,rain.key,null,affinity);
-    active.said=true;
-    return {id:a.pet.id,text:active.word.lines[0],alpha:1};
-   }
+  if(now<quietUntil)return null;
+  if(rainReady){
+   const [a,b]=rainLead;
+   start(now,'rain',a,b,rain.key,null,affinity);
+   active.said=true;
+   return {id:a.pet.id,text:active.word.lines[0],alpha:1};
   }
+  if(now<scanAt)return null;
+  scanAt=now+.14;
   const groups=new Map();
   for(const field of ['look','together'])for(const v of views){
    const cue=v[field];
@@ -178,11 +212,25 @@ function create(){
    }
   }
   pending=null;
+  if(now<passingQuietUntil)return null;
+  const walkers=views.filter(v=>v.pass);
+  for(const [index,a] of walkers.entries())for(let i=index+1;i<walkers.length;i++){
+   const b=walkers[i];
+   if(!meeting(a,b))continue;
+   const pair=pairKey(a.pet.id,b.pet.id);
+   if(now<(history.get(pair)?.passingUntil??0))continue;
+   const [lead,listener]=a.pass.busy||!b.pass.busy&&(b.pet.personality?.e??0)>(a.pet.personality?.e??0)?[b,a]:[a,b];
+   const target=listener.pass.busy?null:listener.pass.destination;
+   const lines=target==='spring'?['어, 어디 가?','샘터 쪽으로. 이따 봐.']:
+    ['어, 안녕.','안녕. 이따 봐.'];
+   active={since:now,kind:'passing',ids:[lead.pet.id,listener.pet.id],pair,target,word:{lines},pos:[lead.pos,listener.pos],said:true};
+   return {id:lead.pet.id,text:lines[0],alpha:.01};
+  }
   return null;
  }
  function advance(now,views,rain,allowed,affinity=()=>0,reduced=false){
   const line=exchange(now,views,rain,allowed,affinity,reduced);
-  if(!allowed||active||pending||line||rain?.lead||now<quietUntil){
+  if(!allowed||active||pending||line||rain?.lead||now<quietUntil||now<passingQuietUntil){
    thought=null;
    return line;
   }
@@ -208,12 +256,14 @@ function create(){
   thoughtDue=now+1.2;
   return {id:thought.id,text,thought:true,alpha:.01};
  }
- function gaze(now,id,look,moving,reduced,together){
-  if(!active||active.kind==='rain'||(active.kind==='lake'?look:together)?.key!==active.target||reduced)return null;
+ function gaze(now,id,look,moving,reduced,together,pass){
+  if(!active||active.kind==='rain'||reduced)return null;
+  const passing=active.kind==='passing';
+  if(passing?!pass:(active.kind==='lake'?look:together)?.key!==active.target)return null;
   const i=active.ids.indexOf(id);
   if(i<0)return null;
-  const t=now-active.since-(i===0?.08:1.5);
-  const amount=clamp(Math.min(t/.25,(2.3-t)/.36))*(moving?.20:.57);
+  const t=now-active.since-(i===0?.08:passing?.4:1.5),length=passing?.57:2.3;
+  const amount=clamp(Math.min(t/.25,(length-t)/(passing?.28:.36)))*(moving?.20:.57);
   if(amount<=0)return null;
   if(i===1&&amount>.08)active.ackAt??=now;
   const dx=active.pos[1-i].x-active.pos[i].x;
@@ -226,7 +276,7 @@ function create(){
    if(active?.ids[0]===line.id)active.shownLead=true;
    if(line.thought&&thought&&!thought.drawn&&line.id===thought.id){
     thought.drawn=true;lastThought={id:line.id,text:line.text};
-    thoughtDue=thought.since+23+(thoughtCount%3)*5;
+    thoughtDue=thought.since+11.5+(thoughtCount%3)*2.5;
     thoughtCount++;
    }
   },

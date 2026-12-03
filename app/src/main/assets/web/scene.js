@@ -1335,7 +1335,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  }
  friendPlacement(s,p,fraction,swim){
   if(swim&&this.carry?.id!==p.id)return {pos:swim,swimming:true};
-  const motion=p.motion,path=motion?.path||[p];let pos={x:p.x,y:p.y},travelDx=0;
+  const motion=p.motion,path=motion?.path||[p];let pos={x:p.x,y:p.y},travelDx=0,travel=null;
   if(motion?.tick===s.worldTick&&motion.distance>0){
    const duration=motion.duration||1;
    let remaining=motion.distance*Math.min(1,fraction/duration);pos={...path[0]};
@@ -1344,7 +1344,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(!d)continue;
     const n=Math.min(d,remaining);
     const dx=to.x-from.x;
-    if(fraction<duration)travelDx=dx;
+    if(fraction<duration){
+     travelDx=dx;
+     const pace=motion.distance/(duration*d);
+     travel={dx:dx*pace,dy:(to.y-from.y)*pace};
+    }
     pos={x:from.x+dx*n/d,y:from.y+(to.y-from.y)*n/d};
     remaining-=n;if(remaining<=0)break;
    }
@@ -1386,7 +1390,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     sphagnum=s.settings.reducedMotion?1:cover*cover*(3-2*cover);
    }
   }
-  return {pos,path,travelDx,nook,seated,behind,nookFacing,pose,perch,treeDepth,sphagnum};
+  return {pos,path,travelDx,travel,nook,seated,behind,nookFacing,pose,perch,treeDepth,sphagnum};
  }
  drawWorld(seconds){this.hoodPasses=[];const s=this.state(),c=this.ctx,w=this.w,h=this.h,phase=s.settings.reducedMotion?0:this.phase;
   if(this.tick!==s.worldTick){this.tick=s.worldTick;this.tickAt=this.phase;}
@@ -1497,7 +1501,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
     continue;
    }
-   const {pos,path,travelDx,nook,seated,behind,perch,treeDepth,sphagnum}=placement,motion=p.motion;
+   const {pos,path,travelDx,travel,nook,seated,behind,perch,treeDepth,sphagnum}=placement,motion=p.motion;
    let kind=motion?.kind||'idle';if(kind==='drink'&&!motion?.rainSip&&p.objectTask?.kind!=='edgeDrink'&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&fraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
    const landing=this.landing?.id===p.id?this.landing:null;
    if(landing&&landing.until>this.phase)kind='land';
@@ -1579,12 +1583,16 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const think=visible&&calmTalk&&p!==guest&&!rainLook&&!p.motion?.rainPair&&!(p.skill||p.skillHold||p.shelterRequest||
      p.mounted||perch||seated||p.wetRecovery||p.leafRecovery||s.world?.lake?.boat?.rider===p.id||Forest.Shelter.inside(s,p))
      ?talk.thoughtKind(sipping?'sip':kind,leafCue):null;
-    if(visible&&p!==guest&&(leafCue||together||think||pairedIds?.includes(p.id))){
-     observers.push({pet:p,pos,look:leafCue,together,think});
+    const walks=kind==='walk'||kind==='slow'||kind==='hurry';
+    const pass=visible&&calmTalk&&walks&&travel&&p!==guest&&!nook&&!seated&&!perch&&!rainLook&&!friendship&&
+     !motion?.rainPair&&!motion?.rainSip&&!motion?.firstLife&&!p.skill&&!p.skillHold&&!p.shelterRequest&&!p.mounted&&s.world?.lake?.boat?.rider!==p.id
+     ?{...travel,busy:kind==='hurry'&&p.B<35,destination:motion?.toSpring?'spring':null}:null;
+    if(visible&&p!==guest&&(leafCue||together||think||pass||pairedIds?.includes(p.id))){
+     observers.push({pet:p,pos,look:leafCue,together,think,pass});
      this.dialogueAnchors.set(p.id,null);
     }
-    const replyLook=visible&&(leafCue||together)?dialogue.gaze(this.phase,p.id,leafCue,
-     kind==='walk'||kind==='slow',s.settings.reducedMotion,together):null;
+    const replyLook=visible&&(leafCue||together||pass)?dialogue.gaze(this.phase,p.id,leafCue,
+     walks,s.settings.reducedMotion,together,pass):null;
     const glance=rainLook?{side:s.settings.reducedMotion?0:look.side,
      amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:replyLook||leaves?.glanceAt(interest,pos,s.settings.reducedMotion)||null;
    if(!carry&&seated)this.nookClip(p.objectTask?.object);

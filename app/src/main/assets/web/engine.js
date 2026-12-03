@@ -24,7 +24,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.2.95', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.2.96', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -198,6 +198,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   }
   if(motion){
    Object.assign(p.motion,motion);
+   if(visitMotion?.distance>0&&visit?.reason==='water'&&Obj.kindOf(visit.object)==='spring')p.motion.toSpring=true;
    if(motion.distance>0)p.energy=clamp(p.energy-1/60);
    // Keep the time lost to a short puddle detour from expiring the original outing.
    const leisure=p.objectTask??p.stroll;

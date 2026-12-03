@@ -109,6 +109,62 @@ test('walkers belonging to different outings cannot exchange lines',()=>{
  const d=Dialogue.create(),pair=views().map((v,i)=>({...v,look:null,together:{kind:'walk',key:'walk:'+i}}));
  for(const t of [0,.2,.4,.6,1])assert.equal(d.advance(t,pair,null,true),null);
 });
+function passingViews(){
+ return [{pet:ridley,pos:{x:.4,y:.7},pass:{dx:.065,dy:0}},
+  {pet:maria,pos:{x:.58,y:.75},pass:{dx:-.065,dy:0}}];
+}
+test('independent walkers greet and respond while moving, with a longer pause before repeating the greeting',()=>{
+ const d=Dialogue.create(),pair=passingViews();
+ assert.deepEqual(d.advance(0,pair,null,true),{id:ridley.id,text:'어, 안녕.',alpha:.01});
+ d.shown(d.advance(.23,pair,null,true));
+ assert.ok(d.gaze(.72,maria.id,null,true,false,null,pair[1].pass).amount>.08);
+ d.advance(.93,pair,null,true);
+ assert.equal(d.advance(.99,[pair[0],{...pair[1],pass:null}],null,true),null);
+ assert.equal(d.advance(1.01,pair,null,true).id,ridley.id);
+ pair[0].pos.x=.51;
+ pair[1].pos.x=.47;
+ assert.equal(d.advance(1.3,pair,null,true).id,maria.id);
+ assert.equal(d.advance(1.6,pair,null,true).text,'안녕. 이따 봐.');
+ assert.equal(d.advance(2.7,pair,null,true),null);
+ assert.equal(d.advance(30,passingViews(),null,true),null);
+ assert.equal(d.advance(80,passingViews(),null,true).id,ridley.id);
+});
+test('a hurried walker acknowledges the greeting without stopping for a reply',()=>{
+ const d=Dialogue.create(),pair=passingViews();
+ pair[1].pass.busy=true;
+ pair[1].pass.destination='spring';
+ assert.equal(d.advance(0,pair,null,true).text,'어, 안녕.');
+ d.shown(d.advance(.23,pair,null,true));
+ assert.ok(d.gaze(.72,maria.id,null,true,false,null,pair[1].pass).amount>.08);
+ assert.equal(d.advance(1.3,pair,null,true),null);
+});
+test('the reply names a current spring destination and stays stable once it is on screen',()=>{
+ for(const changedBeforeReply of [true,false]){
+  const d=Dialogue.create(),pair=passingViews();
+  pair[1].pass.destination='spring';
+  assert.equal(d.advance(0,pair,null,true).text,'어, 어디 가?');
+  d.shown(d.advance(.23,pair,null,true));
+  if(changedBeforeReply)pair[1].pass.destination=null;
+  const expected=changedBeforeReply?'이따 봐.':'샘터 쪽으로. 이따 봐.';
+  assert.equal(d.advance(1.3,pair,null,true,undefined,true).text,expected);
+  pair[1].pass.destination=null;
+  assert.equal(d.advance(1.6,pair,null,true,undefined,true).text,expected);
+ }
+});
+test('following or parallel routes outside greeting distance do not start a passing exchange',()=>{
+ const following=passingViews(),distant=passingViews(),d=Dialogue.create();
+ following[1].pass.dx=.02;
+ distant[1].pos.y=.825;
+ assert.equal(d.advance(0,following,null,true),null);
+ assert.equal(d.advance(1,distant,null,true),null);
+});
+test('a paired puddle footfall can take the speech turn from a passing greeting',()=>{
+ const d=Dialogue.create(),pair=passingViews();
+ const c={pet:{...ridley,id:'rain-a'},pos:{x:.32,y:.6}},e={pet:{...maria,id:'rain-b'},pos:{x:.32,y:.66}};
+ const rain={key:'puddle',ids:[c.pet.id,e.pet.id],lead:true,reply:false};
+ assert.equal(d.advance(0,pair,null,true).id,ridley.id);
+ assert.equal(d.advance(.23,[...pair,c,e],rain,true).id,c.pet.id);
+});
 test('a lone friend thinks while going about its normal activity and has a gap after a visible thought',()=>{
  const d=Dialogue.create(),v={pet:ridley,pos:{x:.33,y:.51},think:'hurry'};
  assert.equal(d.advance(0,[v],null,true),null);
@@ -118,8 +174,8 @@ test('a lone friend thinks while going about its normal activity and has a gap a
  assert.equal(first.thought,true);
  d.shown(d.advance(3.8,[v],null,true));
  assert.equal(d.advance(4.3,[{...v,think:null}],null,true),null);
- assert.equal(d.advance(25,[v],null,true),null);
- const again=d.advance(27,[{...v,think:'sip'}],null,true);
+ assert.equal(d.advance(14.8,[v],null,true),null);
+ const again=d.advance(15.1,[{...v,think:'sip'}],null,true);
  assert.match(again.text,/물|모금|목/);
  assert.notEqual(first.text,again.text);
 });
