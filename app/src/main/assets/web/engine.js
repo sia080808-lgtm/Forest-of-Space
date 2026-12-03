@@ -159,7 +159,9 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  }
  AfterRain.groundStep(s,rainIntensity);
  for(const [to,amount]of transfers)put(s,to,amount);
- const active=rotate(s.individuals.filter(p=>p.active),s.worldTick),requests=[],photoFriends=[];Vit.sunStep(s,light);
+ const active=rotate(s.individuals.filter(p=>p.active),s.worldTick),requests=[],photoFriends=[];
+ Space.preparePassing(s,active,held,busy);
+ Vit.sunStep(s,light);
  for(const p of active){
   p.motion={kind:'idle',path:[{x:p.x,y:p.y}],distance:0,water:0,tick:s.worldTick};
   // species traits (SRS v2.28): water use, strong-light use and root absorption scale by the motif fern's traits
@@ -213,7 +215,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
    !Object.values(Obj.needs(p)).some(Boolean)&&Space.distance(watchLeader,p)<=.35&&Space.distance(leafWatch.point,p)<=.38;
   const pause=!beforeStroll&&!watching?QuietSocial.sitBesideRock(s,p,rockRest):null;
   const stroll=p.stroll,walk=beforeStroll||pause?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
-  const freeWalk=walk?.distance>0&&p.action==='wander'&&
+  const freeWalk=walk?.distance>0&&!walk.passageYield&&p.action==='wander'&&
    !stroll.heat&&!stroll.lake&&!stroll.puddle&&!stroll.perch&&!stroll.shelf&&!stroll.ice&&!stroll.board;
   const freeVisit=visitMotion?.distance>0&&visit.free&&!p.guideTo;
   if((freeWalk||freeVisit)&&p.shelter?.phase==='outside')walkers.push(p);
