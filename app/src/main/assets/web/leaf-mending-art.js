@@ -11,17 +11,17 @@ const ForestMendingArt=(()=>{
   const m=c.getTransform();
   return points.map(([x,y])=>[(m.a*x+m.c*y+m.e)/scale,(m.b*x+m.d*y+m.f)/scale]);
  }
- function silk(c,points,taut=false){
+ function silk(c,points,tension=0,bow=0){
   c.strokeStyle='#827354';c.lineWidth=.37;c.lineCap='round';c.lineJoin='round';
   c.beginPath();c.moveTo(...points[0]);
   for(let i=1;i<points.length;i++){
    const [x,y]=points[i],a=points[i-1];
-   c.quadraticCurveTo((a[0]+x)/2,(a[1]+y)/2+(taut?0:Math.min(2,Math.hypot(x-a[0],y-a[1])*.045)),x,y);
+   c.quadraticCurveTo((a[0]+x)/2+bow,(a[1]+y)/2+Math.min(2,Math.hypot(x-a[0],y-a[1])*.045)*(1-tension),x,y);
   }
   c.stroke();c.strokeStyle='#fff3d3';c.lineWidth=.14;c.stroke();
  }
- function spider(c,[x,y],from,t,size,reduced){
-  c.save();c.translate(x,y);c.rotate(Math.atan2(y-from[1],x-from[0])+Math.PI/2);c.scale(size,size);
+ function spider(c,[x,y],from,t,size,reduced,roll=0){
+  c.save();c.translate(x,y);c.rotate(Math.atan2(y-from[1],x-from[0])+Math.PI/2+roll);c.scale(size,size);
   c.strokeStyle='#574433';c.fillStyle='#574433';c.lineWidth=.42;c.lineCap='round';
   for(const side of [-1,1])for(let i=0;i<4;i++){
    const step=reduced?0:Math.sin(t*34+i*Math.PI/2+side)*.33,y=i*.55-.85;
@@ -54,10 +54,72 @@ const ForestMendingArt=(()=>{
   if(t>=1.04&&t<2.45)line.push(pull,...stitches.slice(0,Math.min(4,i-2)));
   c.save();c.setTransform(scale,0,0,scale,0,0);c.globalAlpha*=.83;
   if(t>=2.45){
-   c.save();c.globalAlpha*=1-ease((t-2.45)/.38);silk(c,stitches,true);c.restore();
+   c.save();c.globalAlpha*=1-ease((t-2.45)/.38);silk(c,stitches,1);c.restore();
   }
-  silk(c,[...line,q],grip>.8);spider(c,q,from===to?edge:from,t,spiderSize,fx.reduced);c.restore();
+  silk(c,[...line,q],grip>.8?1:0);spider(c,q,from===to?edge:from,t,spiderSize,fx.reduced);c.restore();
  }
  function tilt(t){return .055*Math.sin(Math.PI*ease((t-1.76)/.57))-.026*Math.sin(Math.PI*ease((t-.02)/.33));}
- return {project,behind,front,tilt};
+ const YOYO_END=3.54;
+ // These points follow the normal and wilted frond rasters of each age.
+ const yoyoAnchors={
+  adult:{fresh:[[277,104],[237,139]],wilted:[[293,156],[247,157]]},
+  young:{fresh:[[157,54],[126,74]],wilted:[[173,90],[139,84]]}
+ };
+ // Each pull starts in Dico's fronds a moment before the spider responds.
+ const pulse=(t,start,peak,end)=>ease((t-start)/(peak-start))*(1-ease((t-peak)/(end-peak)));
+ function yoyoPose(t,scale){
+  const reach=pulse(t,0,.46,1.10),catching=pulse(t,.90,1.12,1.44);
+  const pull=pulse(t,1.20,1.43,1.86),flick=pulse(t,1.69,1.94,2.28);
+  const rewind=pulse(t,2.10,2.43,2.86),settle=pulse(t,2.70,2.98,3.49);
+  const focus=t>=.15&&t<3.29;
+  const track=ease((t-.12)/.46)*(1-ease((t-2.63)/.35));
+  const down=track*(pulse(t,.49,1.13,1.78)+.65*pulse(t,1.80,2.18,2.63));
+  return {
+   leaf:.18*reach+.13*catching-.15*pull+.14*flick-.18*rewind+.045*settle,
+   lean:.053*reach+.041*down-.049*pull+.031*flick-.050*rewind+.026*settle,
+   lookX:1.55*track,lookY:1.2*down,smile:1.1*settle,focus,
+   draw:(ctx,young,height,dry)=>drawYoyo(ctx,scale,t,young,height,dry)
+  };
+ }
+ function drawYoyo(c,scale,t,young,height,dry){
+  if(t>=3.1)return;
+  const points=yoyoAnchors[young?'young':'adult'];
+  const [tip,hide]=dry?points.wilted:points.fresh;
+  const [grip,root,right]=project(c,scale,[tip,hide,[tip[0]+height,tip[1]]]);
+  const span=Math.hypot(right[0]-grip[0],right[1]-grip[1]);
+  const offset=(x,y)=>[grip[0]+x*span,grip[1]+y*span];
+  const lowX=young?.33:.23,lowY=(young?.85:.75)-(dry?.10:0);
+  const launch=offset(.10,.025),low=offset(lowX,lowY),lift=offset(.14,.13);
+  const swing=offset(.35,.46),caught=offset(.073,.035);
+  let q,tension=0,roll=0;
+  if(t<.46){
+   q=at(root,launch,t,0,.46);
+  }else if(t<1.12){
+   const u=(t-.46)/.66;
+   q=mix(launch,low,u*u);tension=u;
+  }else if(t<1.35){
+   const u=(t-1.12)/.23;
+   const bounce=Math.sin(Math.PI*u);
+   q=offset(lowX+bounce*.015,lowY+bounce*.017);
+   tension=1;roll=.24*Math.sin(Math.PI*u*2);
+  }else if(t<1.80){
+   const u=(t-1.35)/.45;
+   q=mix(low,lift,1-(1-u)**2);tension=1;roll=-.18*Math.sin(Math.PI*u);
+  }else if(t<2.20){
+   const u=(t-1.80)/.40;
+   q=mix(lift,swing,u*u);tension=1-.36*Math.sin(Math.PI*u);roll=.30*Math.sin(Math.PI*u);
+  }else if(t<2.73){
+   const u=(t-2.20)/.53;
+   q=mix(swing,caught,1-(1-u)**2);tension=1;roll=-.23*Math.sin(Math.PI*u);
+  }else{
+   q=at(caught,root,t,2.73,3.10);
+  }
+  c.save();c.setTransform(scale,0,0,scale,0,0);
+  c.globalAlpha*=ease(t/.15)*(1-ease((t-2.87)/.23));
+  const slack=Math.min(span*.065,Math.hypot(q[0]-grip[0],q[1]-grip[1])*.24);
+  silk(c,[grip,q],tension,slack*(1-tension));
+  spider(c,q,grip,t,span*.035,false,roll);
+  c.restore();
+ }
+ return {project,behind,front,tilt,yoyoPose,YOYO_END};
 })();

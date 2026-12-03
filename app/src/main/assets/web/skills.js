@@ -97,9 +97,9 @@ function recordUse(s,p,ctx,text){
  const seen=init(s).seen;
  if(seen[p.species]==null){seen[p.species]=s.worldTick;ctx.discovery?.(s,'skill-'+p.species,FIRST[p.species],ctx.visible!==false);}
 }
-function complete(s,p,ctx,text){
+function complete(s,p,ctx,text,detail){
  recordUse(s,p,ctx,text);
- ctx?.event?.(s,'skill',p.name+' · '+text,{individual:p.id});
+ ctx?.event?.(s,'skill',p.name+' · '+text,{individual:p.id,...detail});
 }
 function updateResult(s,p,text){
  p.skillDay??={d:Math.floor(s.worldTick/DAY),n:0};
@@ -296,7 +296,7 @@ function runMend(s,p,t,walk,ctx){
  r.mendedAt=s.worldTick;
  if(repaired>0){
   dep('objects').awardFirstHelp(s,p,r,'mend',repaired,{fullyMended:!(Leaf.flags(r)&Leaf.TORN)});
-  complete(s,p,ctx,r.name+'의 찢어진 잎을 꿰매 줬어요.');
+  complete(s,p,ctx,r.name+'의 찢어진 잎을 꿰매 줬어요.',{activity:'mend',companion:r.id});
  }
  stop(s,p,true);return {kind:'idle',distance:0};
 }

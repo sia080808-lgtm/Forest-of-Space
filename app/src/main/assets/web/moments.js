@@ -4,17 +4,26 @@
 })(globalThis,function(dep){
 'use strict';
 const MAX_TICKS=6,SHELF_LEAD=3,DAY_TICKS=dep('environment').DAY_SECONDS,SHELF='shelf-reunion';
-const TITLES={puddle:'물장구',shake:'잎에 맺힌 물 털기',dance:'빙글빙글 춤',[SHELF]:'돌선반에서 다시 만났어요'};
+const LITTER_PLAY='litter-play',LEAF_BRUSH='leaf-brush',MAX_LEAF_CLIPS=2;
+const litterKind=kind=>kind===LITTER_PLAY||kind===LEAF_BRUSH;
+const TITLES={[LITTER_PLAY]:'잎 뿌리기',[LEAF_BRUSH]:'낙엽 더미 가장자리 스치기',puddle:'물장구',shake:'잎에 맺힌 물 털기',dance:'빙글빙글 춤',[SHELF]:'돌선반에서 다시 만났어요'};
 const clone=value=>JSON.parse(JSON.stringify(value));
 const keyFor=s=>'forest-moments-v1:'+s.deviceId+':'+s.createdAt;
 const validPoint=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
 const day=tick=>Math.floor(tick/DAY_TICKS);
 const eventKind=e=>e.type==='after-rain'?'puddle':e.type==='friendship'&&e.activity==='dance'?'dance':null;
 function eventId(s,clip){
- if(clip.kind===SHELF)return;
+ if(clip.kind===SHELF||litterKind(clip.kind))return;
  if(clip.eventId)return clip.eventId;
  const actor=clip.frames[0].people[0].id;
  return s.events.find(e=>e.tick===clip.tick&&e.individual===actor&&eventKind(e)===clip.kind)?.id;
+}
+function validBrush(hit,tick){
+ return typeof hit?.key==='string'&&Number.isSafeInteger(hit.count)&&hit.count>0&&
+  Number.isSafeInteger(hit.tick)&&hit.tick===tick&&Number.isSafeInteger(hit.born)&&
+  typeof hit.actor==='string'&&typeof hit.id==='string'&&hit.key.startsWith(hit.id+':')&&
+  Number.isFinite(hit.offset)&&hit.offset>=0&&hit.offset<=1&&
+  [hit.x,hit.y,hit.pileX,hit.pileY,hit.dx,hit.dy,hit.rot].every(Number.isFinite);
 }
 function validClip(c){
  return typeof c?.id==='string'&&Object.hasOwn(TITLES,c.kind)&&Number.isSafeInteger(c.tick)&&validPoint(c.point)&&
@@ -23,14 +32,19 @@ function validClip(c){
   Array.isArray(c.frames)&&c.frames.length>0&&c.frames.length<=MAX_TICKS&&c.frames.every(f=>
    Number.isSafeInteger(f?.tick)&&Array.isArray(f.people)&&f.people.length>0&&f.people.length<=2&&
    f.people.every(p=>typeof p?.id==='string'&&typeof p.species==='string'&&validPoint(p)))&&
+  (!litterKind(c.kind)||c.frames.length>=3&&c.frames[0].tick===c.tick&&
+   c.frames.every((f,i)=>f.people.length===1&&day(f.tick)===day(c.tick)&&f.tick===c.tick+i))&&
+  (c.kind!==LEAF_BRUSH||validBrush(c.leafBrush,c.tick)&&c.leafBrush.actor===c.frames[0].people[0].id)&&
   (c.kind!==SHELF||c.frames.length===MAX_TICKS&&c.names.length===2&&c.frames[0].tick<=c.tick&&c.tick<=c.frames.at(-1).tick&&
    c.frames.every((frame,i)=>frame.people.length===2&&
    day(frame.tick)===day(c.tick)&&frame.tick===c.frames[0].tick+i));
 }
 function create(storage,onStorageError){
  let worldKey,lastTick,lastSample,records=[],deleted=[],shelfVisits=new Map();
- const pending=new Map();
- function discard(){pending.clear();shelfVisits.clear();}
+ const pending=new Map(),leafClips=new Map();
+ let leafStep,previousLeafStep;
+ function forgetLeaves(){leafClips.clear();leafStep=previousLeafStep=undefined;}
+ function discard(){pending.clear();shelfVisits.clear();forgetLeaves();}
  function save(clips=records,removed=deleted){
   try{
    storage?.setItem(worldKey,JSON.stringify({clips,deleted:removed}));
@@ -51,7 +65,7 @@ function create(storage,onStorageError){
   }
   if((lastTick??0)>s.worldTick){lastSample=undefined;discard();}
   if(lastTick===undefined||lastTick>s.worldTick||day(lastTick)!==day(s.worldTick)){
-   shelfVisits.clear();
+   shelfVisits.clear();forgetLeaves();
    const today=item=>item.tick<=s.worldTick&&day(item.tick)===day(s.worldTick);
    const clips=records.filter(today),removed=deleted.filter(today);
    if(clips.length!==records.length||removed.length!==deleted.length){
@@ -108,7 +122,60 @@ function create(storage,onStorageError){
   shelfVisits=next;
   return completed;
  }
- function sample(s,held){
+ function leafAllowed(kind,id){
+  const matches=item=>item.id.startsWith(kind+':');
+  return records.filter(matches).length+deleted.filter(matches).length+
+   [...leafClips.values()].filter(matches).length<MAX_LEAF_CLIPS&&
+   !records.some(c=>c.id===id)&&!deleted.some(c=>c.id===id)&&!leafClips.has(id);
+ }
+ function frame(s,p){return clone({tick:s.worldTick,people:[p],weather:s.weather,climate:s.climate});}
+ function startLeaf(s,p,kind,id,point,leafBrush){
+  const clip={id,kind,point,names:[p.name],tick:s.worldTick,background:background(s),frames:[frame(s,p)]};
+  if(leafBrush)clip.leafBrush=leafBrush;
+  leafClips.set(id,clip);
+  return clip;
+ }
+ function brush(s,hit){
+  switchWorld(s);
+  const step=leafStep?.s.worldTick===hit.tick?leafStep:previousLeafStep;
+  if(!step||step.s.worldTick!==hit.tick||!validBrush(hit,hit.tick)||day(hit.tick)!==day(s.worldTick))return;
+  const p=step.s.individuals.find(p=>p.active&&p.id===hit.actor&&p.id!==step.held);
+  const id=LEAF_BRUSH+':'+hit.tick+':'+hit.actor;
+  if(!p||!leafAllowed(LEAF_BRUSH,id))return;
+  const {start,heard,...contact}=hit;
+  const clip=startLeaf(step.s,p,LEAF_BRUSH,id,{x:hit.x,y:hit.y},contact);
+  if(leafStep?.s.worldTick===hit.tick+1){
+   const next=leafStep.s.individuals.find(q=>q.active&&q.id===p.id&&q.id!==leafStep.held);
+   if(next)clip.frames.push(frame(leafStep.s,next));
+  }
+ }
+ function captureLeaves(s,held,onScreen){
+  if(!onScreen||s.settings.reducedMotion){forgetLeaves();return false;}
+  previousLeafStep=leafStep;
+  leafStep={s,held};
+  let complete=false;
+  for(const [id,clip] of leafClips){
+   const actor=clip.frames[0].people[0].id,p=s.individuals.find(q=>q.active&&q.id===actor&&q.id!==held);
+   const consecutive=clip.frames.at(-1).tick+1===s.worldTick;
+   const playing=clip.kind!==LITTER_PLAY||p?.motion?.kind==='litter'&&p.carriedLeaf?.key===clip.frames[0].people[0].carriedLeaf.key;
+   if(p&&consecutive&&playing&&onScreen(p)){
+    clip.frames.push(frame(s,p));
+    if(clip.frames.length<(clip.kind===LITTER_PLAY?4:3))continue;
+   }
+   leafClips.delete(id);
+   if(clip.frames.length>=3){records=[clip,...records];complete=true;}
+  }
+  for(const p of s.individuals){
+   const task=p.objectTask,contact=p.objectContact;
+   // Start at pickup so the recorded pose contains the complete scoop and toss.
+   if(!p.active||p.id===held||p.motion?.kind!=='litter'||task?.kind!=='litterPlay'||
+      !p.carriedLeaf||contact?.cue!=='pickup'||contact.tick!==s.worldTick||!onScreen(p))continue;
+   const id=LITTER_PLAY+':'+task.serial+':'+p.id;
+   if(leafAllowed(LITTER_PLAY,id))startLeaf(s,p,LITTER_PLAY,id,{x:p.x,y:p.y});
+  }
+  return complete;
+ }
+ function sample(s,held,leafOnScreen){
   switchWorld(s);
   if(!s.started||s.mode!=='game'||s.offline||lastSample===s.worldTick)return;
   lastSample=s.worldTick;
@@ -140,7 +207,8 @@ function create(storage,onStorageError){
   for(const {started,people,point} of D.dances(s)){
    capture('dance',started,people,point,{friendship:Object.fromEntries(people.map(p=>[p.id,D.pose(s,p)]))});
   }
-  let completed=captureShelf(s,held);
+  let completed=captureLeaves(s,held,leafOnScreen);
+  if(captureShelf(s,held))completed=true;
   for(const [id,clip] of pending){
    if(active.has(id))continue;
    pending.delete(id);
@@ -162,13 +230,13 @@ function create(storage,onStorageError){
   switchWorld(s);
   const clip=records.find(r=>r.id===id);
   if(!clip)return true;
-  const next=records.filter(r=>r!==clip),source=clip.kind===SHELF?clip.id:eventId(s,clip);
+  const next=records.filter(r=>r!==clip),source=clip.kind===SHELF||litterKind(clip.kind)?clip.id:eventId(s,clip);
   const removed=source?[...deleted,{id:source,tick:clip.tick}]:deleted;
   if(!save(next,removed))return false;
   records=next;deleted=removed;
   return true;
  }
- return {sample,remove,list(s){switchWorld(s);return records;},
+ return {sample,brush,remove,list(s){switchWorld(s);return records;},
   hiddenEvents(s){switchWorld(s);return new Set([...deleted.map(e=>e.id),...records.map(c=>eventId(s,c)).filter(Boolean)]);},
   discard};
 }
@@ -199,5 +267,13 @@ function player(clip,reduced){
  p.restart();
  return p;
 }
-return {create,player,TITLES};
+function title(clip){
+ if(clip.kind===LITTER_PLAY){
+  const cal=dep('environment').calendar(clip.background);
+  if((cal.blend<.5?cal.prev:cal.id)==='spring')return '벚꽃잎 뿌리기';
+  return '낙엽 뿌리기';
+ }
+ return TITLES[clip.kind];
+}
+return {create,player,TITLES,title};
 });
