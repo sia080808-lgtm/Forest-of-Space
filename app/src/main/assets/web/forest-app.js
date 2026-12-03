@@ -2092,7 +2092,7 @@ function puddleOnScreen(friend,pool){
  const inside=(point,margin)=>point.x>=0&&point.x<=camera.vw&&point.y>=margin&&point.y<=camera.visibleHeight;
  return inside(a,top)&&inside(b,0);
 }
-scene.playerGreetingOnScreen=(friend,position=friend)=>{
+scene.socialGestureOnScreen=(friend,position=friend)=>{
  const camera=scene.camera,point=camera.screen(position);
  const size=scene.petSize(friend)*camera.scale;
  const bottom=Math.min(camera.visibleHeight,scene.dialogueBottom());
@@ -2103,8 +2103,9 @@ function tick(now){requestAnimationFrame(tick);if(inspector){const label=$(inspe
  const start=performance.now();let steps=0;while(acc>=1&&(!steps||performance.now()-start<8)){acc--;steps++;const next=copyForTick(state);if(adminOn&&adminLock){next.weather.remaining=Math.max(next.weather.remaining||0,30);next.weather.strongSeconds=0;}   /* 1.2.11: a locked strong wind keeps blowing (the natural 90 s fade to 45 is skipped) */
  const guest=F.Recruitment.visible(state),guestEngaged=tab==='visit'||!!guest&&tab==='world'&&selected===guest.id&&!$('select-card').hidden&&!editor;
  const leafWatch=scene.dialogueEnabled()&&!scene.paused?scene.shoreWatch?.request(scene.phase,next.worldTick):null;
- const greetOnScreen=scene.ready&&!scene.paused&&!adminOn&&scene.dialogueEnabled()?scene.playerGreetingOnScreen:undefined;
- const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held,shelterCarry:true,guestEngaged,puddleOnScreen,leafWatch,playerGreetingOnScreen:greetOnScreen});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
+ const gestureOnScreen=scene.ready&&!scene.paused&&!adminOn&&scene.dialogueEnabled()?scene.socialGestureOnScreen:null;
+ const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held,shelterCarry:true,guestEngaged,puddleOnScreen,leafWatch,
+  playerGreetingOnScreen:gestureOnScreen,shelfInviteOnScreen:gestureOnScreen});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
  if(carry.held){
   const friend=next.individuals.find(p=>p.id===carry.held);
   if((next.weather.wind>=60||friend?.B<20)&&!F.Objects.shelterNeed(next,friend)){

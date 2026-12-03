@@ -1,7 +1,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestObjects=api;})(globalThis,function(){
 'use strict';
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
-const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{trees:'ForestTrees',recruitment:'ForestRecruitment',friendship:'ForestFriendship',spatial:'ForestSpace',shelter:'ForestShelter','weather-care':'ForestWeatherCare',environment:'ForestEnvironment',social:'ForestSocial',litter:'ForestLitter',creatures:'ForestCreatures',traits:'ForestTraits',world:'ForestWorld',vitals:'ForestVitals',skills:'ForestSkills','lily-boat':'ForestLilyBoat'}[n]];
+const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{trees:'ForestTrees',recruitment:'ForestRecruitment',friendship:'ForestFriendship',spatial:'ForestSpace',shelter:'ForestShelter','weather-care':'ForestWeatherCare',environment:'ForestEnvironment',social:'ForestSocial',litter:'ForestLitter',creatures:'ForestCreatures',traits:'ForestTraits',world:'ForestWorld',vitals:'ForestVitals',skills:'ForestSkills','lily-boat':'ForestLilyBoat','after-rain':'ForestAfterRain'}[n]];
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v)),eps=1e-8;
 const HEAT_WALK=Object.freeze({hot:72,delay:15,drop:5,reach:.45,walk:22,rest:24,retry:25});
 const WELCOME_SHADE=Object.freeze({minDistance:.16,retry:45,attempts:3});
@@ -402,6 +402,15 @@ function shelfVisitors(s,id=World.SHELF_IDS[0]){
 function knowsShelf(s,p,friend,id){
  return (s.objects.friendships?.[pairKey(p,friend)]?.shelfRests?.[id]?.count??0)>=2;
 }
+function availableForShelf(s,p){
+ return p.shelter?.phase==='outside'&&!p.shelterRequest&&!p.shelter.facilityId&&
+  !safetyNeed(s,p)&&!coldCall(s,p)&&!Object.values(needs(p,{...p.objectNeeds})).some(Boolean);
+}
+function shelfWaitsFor(s,p,host,route,spare){
+ const Space=dep('spatial');
+ const length=route.reduce((total,q,i)=>total+Space.distance(q,i?route[i-1]:p),0);
+ return host.stroll.linger-(s.worldTick-host.stroll.arrivedAt)>=length/Space.gait(p,s).speed+spare;
+}
 function shelfTarget(s,p,rng){
  const Space=dep('spatial');
  if(!World.southOpen(s)||!shelfWeather(s)||p.shelfAfter>s.worldTick)return null;
@@ -434,13 +443,9 @@ function shelfTarget(s,p,rng){
    const friend=others.find(q=>shelfPose(s,q)&&knowsShelf(s,p,q,shelf.id));
    if(friend){
     // The seated friend may still be waiting for its turn in prepare().
-    if(friend.shelterRequest||safetyNeed(s,friend)||coldCall(s,friend)||
-     Object.values(needs(friend,{...friend.objectNeeds})).some(Boolean))continue;
+    if(!availableForShelf(s,friend))continue;
     const choice=approach(candidate);
-    if(!choice)continue;
-    const length=choice.route.reduce((total,q,i)=>total+Space.distance(q,i?choice.route[i-1]:p),0);
-    const remaining=friend.stroll.linger-(s.worldTick-friend.stroll.arrivedAt);
-    if(remaining>=length/Space.gait(p,s).speed+2)return {...choice.seat,rememberedShelf:true};
+    if(choice&&shelfWaitsFor(s,p,friend,choice.route,2))return {...choice.seat,rememberedShelf:true};
    }else if(!solo&&!others.length&&roll<SHELF_SOLO_RECALL&&
     s.individuals.some(q=>q!==p&&q.active&&knowsShelf(s,p,q,shelf.id))){
     solo=approach(candidate);
@@ -467,6 +472,34 @@ function shelfPose(s,p){
    Math.hypot(r.x-p.x,r.y-p.y)>.002||!shelfWeather(s))return null;
  return {back:shelf.y>World.LAKE.cy+World.LAKE.rv,lift:shelf.rise};
 }
+function inviteToShelf(s,walkers,held,busy,onScreen){
+ if(!onScreen||!walkers.length||!World.southOpen(s)||!shelfWeather(s))return null;
+ const Space=dep('spatial'),Rain=dep('after-rain'),outing=Rain.outing(s);
+ const free=p=>p.id!==held&&!busy.has(p.id)&&!p.motion?.quietLook&&!p.motion?.playerGreeting&&
+  !p.motion?.rainPair&&!p.motion?.rainSip&&!p.motion?.lakeWatch&&p!==outing?.pet&&p!==outing?.companion&&
+  !Rain.glance(s,p)&&Rain.shake(s,p)==null;
+ for(const host of s.individuals){
+  if(!host.stroll?.shelf||host.stroll.invitedOnce||host.motion?.tick!==s.worldTick||host.motion.kind!=='rest'||
+   !free(host)||!shelfPose(s,host)||!availableForShelf(s,host)||!onScreen(host))continue;
+  const id=visitShelfId(host),slot=host.stroll.shelf===1?2:1;
+  if(s.individuals.some(p=>p!==host&&p.stroll?.shelf&&visitShelfId(p)===id))continue;
+  const seat=World.shelfSeat(World.stoneShelf(s,id),slot);
+  for(const guest of walkers){
+   const t=guest.stroll;
+   if(!t||t.arrivedAt!=null||t.shelf||t.heat||t.lake||t.puddle||t.perch||t.ice||t.board||t.view||t.cool||t.south||t.amble||
+    guest.objectTask||guest.skill||guest.skillHold||guest.shelfAfter>s.worldTick||Space.distance(guest,host)>.34||
+    affinity(s,host,guest)<AFFINITY.familiar||!free(guest)||!availableForShelf(s,guest)||!onScreen(guest))continue;
+   const route=Space.route(s,guest,seat,guest.id);
+   if(!route||!shelfWaitsFor(s,guest,host,route,6))continue;
+   guest.stroll={...seat,shelf:slot,shelfId:id,far:true,since:s.worldTick,deadline:s.worldTick+STROLL.deadline,
+    linger:SHELF_LINGER,invitedBy:host.id};
+   delete guest.walkPlan;
+   host.stroll.invitedOnce=true;
+   return {host,guest,seat};
+  }
+ }
+ return null;
+}
 function shelfArrivals(s,held,busy){
  if(!World.southOpen(s))return [];
  const willing=p=>p.id!==held&&!busy.has(p.id)&&!p.motion?.quietLook&&p.motion?.tick===s.worldTick&&
@@ -483,7 +516,7 @@ function shelfArrivals(s,held,busy){
  return arrivals;
 }
 function shelfGreeting(s,p){
- if(!shelfPose(s,p))return 0;
+ if(p.stroll?.invitedOnce||!shelfPose(s,p))return 0;
  const booked=shelfVisitors(s,visitShelfId(p)).find(q=>q.id!==p.id);
  if(booked&&shelfPose(s,booked))return 0;
  const Space=dep('spatial'),visitor=(booked?[booked]:s.individuals).find(q=>q.id!==p.id&&(!q.stroll?.shelf||visitShelfId(q)===visitShelfId(p))&&q.active&&!q.mounted&&!q.objectTask&&!q.skill&&!q.skillHold&&
@@ -612,6 +645,11 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
  }
  if(t.shelf){
   if(!shelfWeather(s)||!World.stoneShelf(s,visitShelfId(p))||Object.values(needs(p)).some(Boolean)){leaveShelf(s,p);return null;}
+  if(t.invitedBy){
+   const host=s.individuals.find(q=>q.id===t.invitedBy);
+   if(!host||visitShelfId(host)!==visitShelfId(p)||!shelfPose(s,host)||!availableForShelf(s,host)||
+    s.worldTick-host.stroll.arrivedAt>=host.stroll.linger){leaveShelf(s,p);return null;}
+  }
   if(t.arrivedAt!=null){
    if(s.worldTick-t.arrivedAt>=t.linger){
     finishShelfMeeting(s,p,recordMeeting);
@@ -644,7 +682,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   delete t.board;delete p.walkPlan;
  }
  if(t.arrivedAt==null){const m=dep('spatial').travel(s,p,t,0,undefined,pace);if(m.distance>0)t.stalled=0;else if(!m.arrived)t.stalled=(t.stalled||0)+1;
-  if(m.arrived)t.arrivedAt=s.worldTick;else if(t.stalled>=3||s.worldTick>t.deadline){if(t.heat)endHeatWalk(s,p);else{delete p.stroll;p.nextObjectChoice=s.worldTick;}}return m;}
+  if(m.arrived){t.arrivedAt=s.worldTick;delete t.invitedBy;}else if(t.stalled>=3||s.worldTick>t.deadline){if(t.heat)endHeatWalk(s,p);else{delete p.stroll;p.nextObjectChoice=s.worldTick;}}return m;}
  if(t.heat){
   if(s.worldTick-t.arrivedAt<t.linger)return {kind:'rest',distance:0};
   endHeatWalk(s,p);return null;
@@ -1035,10 +1073,12 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   return p.stroll.arrivedAt==null?name+'의 수태 자리로 가고 있어요':name+spot+'에서 쉬고 있어요';
  }
  if(p.stroll?.shelf&&!t){
-  if(!shelfPose(s,p))return p.stroll.rememberedShelf?'친구와 쉬었던 돌 선반으로 가고 있어요':'돌 선반으로 걸어가고 있어요';
-  if(shelfGreeting(s,p))return '익숙한 친구에게 옆자리를 내주고 있어요';
-  const together=shelfVisitors(s,visitShelfId(p)).some(q=>q.id!==p.id&&shelfPose(s,q));
-  return together?'친구와 나란히 앉아 쉬고 있어요':'돌 선반에 앉아 쉬고 있어요';
+  if(!shelfPose(s,p))return p.stroll.invitedBy?'친구가 권한 돌 선반 자리로 가고 있어요':
+   p.stroll.rememberedShelf?'친구와 쉬었던 돌 선반으로 가고 있어요':'돌 선반으로 걸어가고 있어요';
+  const nearby=shelfVisitors(s,visitShelfId(p)).filter(q=>q!==p);
+  if(nearby.some(q=>shelfPose(s,q)))return '친구와 나란히 앉아 쉬고 있어요';
+  if(nearby.some(q=>q.stroll.invitedBy===p.id))return '친구에게 옆자리를 권했어요';
+  return shelfGreeting(s,p)?'근처에 있는 친구를 바라봐요':'돌 선반에 앉아 쉬고 있어요';
  }
  if(p.stroll?.lake&&!t)return p.stroll.arrivedAt==null?'목이 말라 호수 물가로 가고 있어요':'호수 물가에서 물을 마시고 있어요';
  if(p.stroll?.heat&&!t){
@@ -1122,6 +1162,9 @@ function validate(s){
   const stroll=p.stroll;
   if(stroll?.rememberedShelf!==undefined&&(stroll.rememberedShelf!==true||slot==null))
    throw Error('돌 선반에 다시 가는 기록을 확인해 주세요.');
+  if(stroll?.invitedOnce!==undefined&&(stroll.invitedOnce!==true||slot==null||stroll.arrivedAt==null)||
+   stroll?.invitedBy!==undefined&&(typeof stroll.invitedBy!=='string'||!/^[-A-Za-z0-9_]{1,100}$/.test(stroll.invitedBy)||
+    stroll.invitedBy===p.id||slot==null||stroll.arrivedAt!=null))throw Error('돌 선반 빈자리 초대 기록을 확인해 주세요.');
   if(p.heatSince!==undefined&&(!Number.isSafeInteger(p.heatSince)||p.heatSince<0||p.heatSince>s.worldTick)||
    p.heatAfter!==undefined&&(!Number.isSafeInteger(p.heatAfter)||p.heatAfter<0)||
    stroll?.heat!==undefined&&(!['shade','shore'].includes(stroll.heat)||!Number.isSafeInteger(stroll.layout)||stroll.layout<0||
@@ -1132,5 +1175,5 @@ function validate(s){
  for(const p of s.individuals){const r=p.stroll;if(r&&(!Number.isFinite(r.x)||!Number.isFinite(r.y)||!f(r.since)||!f(r.deadline)||!f(r.linger,60)||r.arrivedAt!=null&&!f(r.arrivedAt)||r.stalled!=null&&!f(r.stalled,1e6)||r.lake!=null&&r.lake!=='drink'||r.amble!=null&&r.amble!==true||r.cool!=null&&r.cool!==true||r.view!=null&&r.view!==true||r.south!=null&&(r.south!==true||!World.southOpen(s))))throw Error('산책 기록을 확인해 주세요.');}
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPose,strollTarget,shelfTarget,shelfPose,shelfVisitors,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPose,strollTarget,shelfTarget,shelfPose,shelfVisitors,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate};
 });

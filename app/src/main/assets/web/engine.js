@@ -104,7 +104,8 @@ function greetPlayerAfterHelp(s,held,busy,onScreen){
  });
  if(p){p.playerShelterHelp.greetedAt=s.worldTick;p.motion.playerGreeting=true;}
 }
-function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen}={}){
+function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen,
+ shelfInviteOnScreen=()=>true}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
  s.worldTick++;Env.step(s,rng,event);const w=s.weather;
  if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
@@ -265,7 +266,11 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';
  }
  Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held,recordMeeting);neighborStep(s,visible);Rec.worldStep(s,event,guestEngaged);Rec.tick(s,{Space,Social,rng,event,personality});firstDayGuides(s,visible);World.lakeStep(s,event);Sh.discoverSouth(s,event);
- if(visible)greetPlayerAfterHelp(s,held,busy,playerGreetingOnScreen);
+ if(visible){
+  greetPlayerAfterHelp(s,held,busy,playerGreetingOnScreen);
+  const invitation=Obj.inviteToShelf(s,walkers,held,busy,shelfInviteOnScreen);
+  if(invitation)QuietSocial.markShelfInvitation(invitation,s.worldTick);
+ }
  snapTiny(s);return s;
 }
 function neighborStep(s,visible){

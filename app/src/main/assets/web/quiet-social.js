@@ -52,6 +52,10 @@ function sitBesideRock(s,p,frame){
 function markPair(a,b,kind,tick){
  a.motion.quietLook={id:b.id,kind,tick};b.motion.quietLook={id:a.id,kind,tick};
 }
+function markShelfInvitation({host,guest,seat},tick){
+ host.motion.quietLook={id:guest.id,kind:'shelf-invite',tick,seat};
+ guest.motion.quietLook={id:host.id,kind:'shelf-answer',tick};
+}
 function finishRock(s,frame){
  if(!frame)return;
  const {used,previous}=frame;
@@ -66,11 +70,19 @@ function glance(s,p,pos,fraction,reduced,inView){
  if(!cue)return null;
  const other=s.individuals.find(q=>q.id===cue.id&&q.active&&!q.mounted);
  if(!other||!inView(other))return null;
- const side=Math.sign(other.x-pos.x),age=s.worldTick+fraction-cue.tick;
- const within=age>=0&&age<1.75;
+ const age=s.worldTick+fraction-cue.tick;
+ if(cue.kind==='shelf-invite'){
+  if(age<0||age>=1)return null;
+  const first=age<.42,point=first?other:cue.seat;
+  const phase=first?age/.42:(age-.42)/.58;
+  return {side:Math.sign(point.x-pos.x),amount:reduced?0:Math.sin(Math.PI*phase),kind:cue.kind};
+ }
+ const side=Math.sign(other.x-pos.x);
+ const seconds=cue.kind==='shelf-answer'?1:1.75;
+ const within=age>=0&&age<seconds;
  if(!within)return null;
- const amount=Math.max(0,Math.min(1,age/.24,(1.75-age)/.42))*.72;
+ const amount=Math.max(0,Math.min(1,age/.24,(seconds-age)/.42))*.72;
  return {side,amount:reduced?0:amount,kind:cue.kind};
 }
-return {copyForTick,rockFrame,sitBesideRock,finishRock,markPair,glance};
+return {copyForTick,rockFrame,sitBesideRock,finishRock,markPair,markShelfInvitation,glance};
 });

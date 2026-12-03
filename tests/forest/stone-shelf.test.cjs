@@ -166,7 +166,7 @@ test('a familiar pair greets and a close pair takes the free seat more often',()
  assert.equal(O.shelfTarget(s,b,()=>.72),null);
  s.objects.friendships={[key]:{ids,points:3,today:1,day:Math.floor(s.worldTick/1200),last:s.worldTick}};
  assert.notEqual(O.shelfGreeting(s,a),0);
- assert.match(O.reason(s,a),/옆자리/);
+ assert.match(O.reason(s,a),/친구를 바라봐요/);
  assert.equal(O.shelfTarget(s,b,()=>.72),null);
  s.objects.friendships[key].points=8;
  assert.equal(O.shelfTarget(s,b,()=>.72).shelf,2);
