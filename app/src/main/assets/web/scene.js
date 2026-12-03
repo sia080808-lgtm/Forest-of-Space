@@ -2,6 +2,7 @@
 const SOUTH_EDGE_OVERLAP=24;
 const LAKE_FLOOR={x0:1.05,y0:-.25,x1:3.3,y1:1.25};
 const overlapsView=(view,x0,y0,x1,y1)=>!view||x1>=view.x0&&x0<=view.x1&&y1>=view.y0&&y0<=view.y1;
+const seasonAmount=(cal,season)=>!cal?0:cal.id===season?cal.blend:cal.prev===season?1-cal.blend:0;
 const outsideSegment=(q,a,b,margin)=>q<Math.min(a,b)-margin||q>Math.max(a,b)+margin;
 // Small ground plants use the same seasonal art as the forest ferns.
 const FOOTPATH_GRASS=[
@@ -415,7 +416,27 @@ class ForestScene {
    // A few rotted, darkened leaf fragments show this is where leaves broke down (only when no raw leaves remain).
    if(quantity<.5){const shapes=this.leafShapes;for(let k=0;k<3;k++){const a=k*2.1+.4,pts=shapes[(k*2+1)%shapes.length],cx=pts.reduce((v,q)=>v+q[0],0)/pts.length,cy=pts.reduce((v,q)=>v+q[1],0)/pts.length,ls=size*.95;c.save();c.globalAlpha=.85*Math.min(1,compost+.3);c.translate(Math.cos(a)*size*.16,-size*.24+Math.sin(a)*size*.035);c.scale(1,.55);c.rotate(a*1.7);c.scale(ls/512,ls/512);c.translate(-cx,-cy);{const sp=this.bakeLeaf((k*2+1)%shapes.length,this.leafQ(c,1),{filter:'saturate(.8) brightness(.97)'});c.drawImage(sp.cv,sp.x0,sp.y0,sp.w,sp.h);}c.restore();}}}
   const leaves=this.leafShapes;
-  leaves.forEach((pts,i)=>{const alpha=Math.max(0,Math.min(1,quantity-i));if(!alpha)return;c.save();c.scale(size/512,size/512);c.translate(-768,-896);c.globalAlpha=alpha;const wq=Math.round(wet*20)/20,sp=this.bakeLeaf(i,this.leafQ(c,1),{dy:3,sa:.23,filter:wq>0?`brightness(${1-.18*wq}) saturate(${1+.12*wq})`:''});c.drawImage(sp.cv,sp.x0,sp.y0,sp.w,sp.h);c.restore();});   /* 1.1.6: baked leaf sprites (no blur/filter per frame) */
+  const cal=this.cal(),spring=seasonAmount(cal,'spring'),wq=Math.round(wet*20)/20;
+  const filter=wq>0?`brightness(${1-.18*wq}) saturate(${1+.12*wq})`:'';
+  leaves.forEach((pts,i)=>{
+   const alpha=Math.max(0,Math.min(1,quantity-i));
+   if(!alpha)return;
+   c.save();c.scale(size/512,size/512);c.translate(-768,-896);
+   const petal=spring>0&&this.assets[i%2?'prop_cherry-1':'prop_cherry-2'];
+   if(petal){
+    const x=pts.reduce((total,q)=>total+q[0],0)/pts.length,y=pts.reduce((total,q)=>total+q[1],0)/pts.length;
+    const scale=(59+i%3*9)/Math.max(petal.width,petal.height),w=petal.width*scale,h=petal.height*scale;
+    c.save();c.globalAlpha*=alpha*spring;c.translate(x,y);c.rotate(i*1.8);
+    c.drawImage(petal,-w/2,-h/2,w,h);c.restore();
+   }
+   const raw=alpha*(petal?1-spring:1);
+   if(raw>0){
+    c.globalAlpha*=raw;
+    const sp=this.bakeLeaf(i,this.leafQ(c,1),{dy:3,sa:.23,filter,...this.litterTint(cal,i)});
+    c.drawImage(sp.cv,sp.x0,sp.y0,sp.w,sp.h);
+   }
+   c.restore();
+  });
  }
  // Compost soaked into the ground: a soft, uneven brown stain (no dots), stronger with more compost.
  compostStain(x,y,rx,ry,amount,seed){const c=this.ctx,a=Math.max(0,Math.min(1,amount));if(a<=0)return;c.save();
@@ -423,30 +444,44 @@ class ForestScene {
   c.restore();}
  get leafShapes(){return ForestScene.LEAVES??=[[[594,713],[626,710],[669,704],[706,711],[738,731],[764,742],[755,763],[708,780],[662,774],[632,757],[610,731]],[[746,695],[778,677],[806,678],[835,688],[852,703],[867,704],[848,725],[811,742],[786,739],[765,725]],[[782,773],[826,750],[864,732],[900,734],[934,744],[955,738],[947,754],[919,780],[882,803],[845,806],[817,794]],[[565,820],[598,792],[631,790],[657,788],[679,782],[669,808],[653,828],[621,838],[591,834]],[[692,799],[730,786],[766,785],[796,803],[825,823],[840,829],[815,846],[775,863],[745,858],[717,841]]];}
  // v2.24 sectors: loose leaves (one each, no compost) and piles (5~12 raw leaves + compost) on the ground.
- drawFallenLeaf(x,y,rot,size,idx,alpha=1){const sp=this.springAmt();if(sp>0){const im=idx%3?null:this.assets[idx%2?'prop_cherry-1':'prop_cherry-2'];if(im){const c=this.ctx,k=size*.36/Math.max(im.width,im.height);c.save();c.globalAlpha*=alpha*sp;c.translate(x,y);c.scale(1,.7);c.rotate(rot);c.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);c.restore();}if(sp>=1)return;alpha*=1-sp;}const c=this.ctx,shapes=this.leafShapes,si=idx%shapes.length,pts=shapes[si],cx=pts.reduce((v,q)=>v+q[0],0)/pts.length,cy=pts.reduce((v,q)=>v+q[1],0)/pts.length;
+ drawFallenLeaf(x,y,rot,size,idx,alpha=1){const cal=this.cal(),sp=seasonAmount(cal,'spring');if(sp>0){const im=idx%3?null:this.assets[idx%2?'prop_cherry-1':'prop_cherry-2'];if(im){const c=this.ctx,k=size*.36/Math.max(im.width,im.height);c.save();c.globalAlpha*=alpha*sp;c.translate(x,y);c.scale(1,.7);c.rotate(rot);c.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);c.restore();}if(sp>=1)return;alpha*=1-sp;}const c=this.ctx,shapes=this.leafShapes,si=idx%shapes.length,pts=shapes[si],cx=pts.reduce((v,q)=>v+q[0],0)/pts.length,cy=pts.reduce((v,q)=>v+q[1],0)/pts.length;
   // 1.1.6: every fallen leaf used to run a blur filter for its shadow plus a clipped texture draw each frame (in the browser
   // that was over half a frame with a few dozen leaves). Each leaf shape is now baked once into a small sprite (texture,
   // blurred shadow, winter/autumn tint) at the screen's resolution and drawn with the same transform.
-  const au=Math.round(this.autumnLeaf()*40)/40,sp2=this.bakeLeaf(si,this.leafQ(c,size/512),{dy:4,sa:.2,wi:Math.round(this.winterAmt()*20)/20,au,tint:au>0?idx%4:0});
+  const sp2=this.bakeLeaf(si,this.leafQ(c,size/512),{dy:4,sa:.2,...this.litterTint(cal,idx)});
   c.save();c.globalAlpha*=alpha;c.translate(x,y);c.scale(1,.62);c.rotate(rot);c.scale(size/512,size/512);c.translate(-cx,-cy);c.drawImage(sp2.cv,sp2.x0,sp2.y0,sp2.w,sp2.h);c.restore();}
  // 1.1.6: a leaf shape baked once into a sprite in leaf (512) space at scale q: optional blurred shadow, the terrain
  // texture clipped to the shape (with a one-time filter), winter white and autumn tint. Drawn later with the leaf's transform.
  // 1.1.6: one terrain tile with the damp filter baked in, per source image, tile and wetness step (1/20); null when dry
  wetTile(im,ix,wet,dev){const wq=Math.round(Math.max(0,Math.min(1,wet))*20)/20;if(wq<=0||!im)return null;this.wetTiles??=new WeakMap();let bank=this.wetTiles.get(im);if(!bank)this.wetTiles.set(im,bank=new Map());const sw=im.width/3,sh=im.height/2,px=Math.min(sw,Math.max(16,Math.ceil((dev||sw)/8)*8)),key=ix+'|'+wq+'|'+px;let t=bank.get(key);
   if(!t){/* baked at the size it is drawn on screen (like the old filtered draw, which filtered after scaling down) */t=document.createElement('canvas');t.width=px;t.height=Math.round(px*sh/sw);const g=t.getContext('2d');g.filter=`brightness(${1-.18*wq}) saturate(${1+.12*wq})`;g.drawImage(im,(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh,0,0,t.width,t.height);bank.set(key,t);if(bank.size>24)bank.delete(bank.keys().next().value);}return t;}
- bakeLeaf(si,q,o={}){const terr=this.sa('terrain'),pts=this.leafShapes[si],key=si+'|'+q.toFixed(4)+'|'+(o.dy??'')+'|'+(o.sa??'')+'|'+(o.filter||'')+'|'+(o.wi||0)+'|'+(o.au||0)+'|'+(o.tint||0);
+ bakeLeaf(si,q,o={}){const terr=this.sa('terrain'),pts=this.leafShapes[si],key=si+'|'+q.toFixed(4)+'|'+(o.dy??'')+'|'+(o.sa??'')+'|'+(o.filter||'')+'|'+(o.wi||0)+'|'+(o.au||0)+'|'+(o.su||0)+'|'+(o.tint||0);
   this.leafSprites??=new WeakMap();let bank=this.leafSprites.get(terr);if(!bank)this.leafSprites.set(terr,bank=new Map());let sp=bank.get(key);if(sp)return sp;
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const [px,py] of pts){x0=Math.min(x0,px);y0=Math.min(y0,py);x1=Math.max(x1,px);y1=Math.max(y1,py);}const m=4+8/q;x0-=m;y0-=m;x1+=m;y1+=m+(o.dy||0);
   const cv=document.createElement('canvas');cv.width=Math.max(1,Math.ceil((x1-x0)*q));cv.height=Math.max(1,Math.ceil((y1-y0)*q));const g=cv.getContext('2d');g.scale(q,q);g.translate(-x0,-y0);
   const shape=()=>{g.beginPath();pts.forEach(([px,py],j)=>j?g.lineTo(px,py):g.moveTo(px,py));g.closePath();};
   if(o.sa){g.save();g.translate(0,o.dy||0);g.filter='blur(3px)';shape();g.fillStyle=`rgba(62,48,27,${o.sa})`;g.fill();g.restore();}
-  g.save();shape();g.clip();if(o.filter)g.filter=o.filter;g.drawImage(terr,0,0);g.filter='none';if(o.wi>0){g.save();g.globalAlpha=.6*o.wi;g.fillStyle='rgb(248,248,245)';g.fillRect(-64,-64,640,640);g.restore();}if(o.au>0){g.globalCompositeOperation='multiply';g.globalAlpha=o.au;g.fillStyle=['#C98C66','#B8735A','#D2AC72','#A87A5C'][o.tint||0];g.fillRect(-64,-64,640,640);}g.restore();
+  g.save();shape();g.clip();if(o.filter)g.filter=o.filter;g.drawImage(terr,0,0);g.filter='none';
+  if(o.su>0){
+   g.globalCompositeOperation='color';g.globalAlpha=o.su;
+   g.fillStyle=ForestRig.litterColors('summer',o.tint)[0];g.fillRect(x0,y0,x1-x0,y1-y0);
+  }
+  if(o.au>0){
+   g.globalCompositeOperation='multiply';g.globalAlpha=o.au;
+   g.fillStyle=ForestRig.litterColors('autumn',o.tint)[0];g.fillRect(x0,y0,x1-x0,y1-y0);
+  }
+  if(o.wi>0){
+   g.globalCompositeOperation='source-over';g.globalAlpha=.6*o.wi;
+   g.fillStyle='#f8f8f5';g.fillRect(x0,y0,x1-x0,y1-y0);
+  }
+  g.restore();
   sp={cv,x0,y0,w:x1-x0,h:y1-y0};bank.set(key,sp);if(bank.size>400)bank.delete(bank.keys().next().value);return sp;}
  leafQ(c,scale){const T=c.getTransform(),dev=Math.max(Math.hypot(T.a,T.b),Math.hypot(T.c,T.d))*scale;return Math.pow(1.25,Math.ceil(Math.log(Math.max(.05,dev))/Math.log(1.25)));}
- // 0.8.0: in autumn the fallen leaves turn orange, rust and amber (render only); fades in and out with the season
- springAmt(){const c=this.cal();return !c?0:c.id==='spring'?c.blend:c.prev==='spring'?1-c.blend:0;}
- winterAmt(){const c=this.cal();return !c?0:c.id==='winter'?c.blend:c.prev==='winter'?1-c.blend:0;}
- autumnLeaf(){const E=typeof ForestEnvironment!=='undefined'?ForestEnvironment:null,s=this.state();if(!E||!s?.environment)return 0;const c=E.calendar(s);return c.id==='autumn'?.45*c.blend:c.prev==='autumn'&&c.blend<1?.45*(1-c.blend):0;}
+ springAmt(){return seasonAmount(this.cal(),'spring');}
+ litterTint(cal,index){
+  const su=Math.round(seasonAmount(cal,'summer')*17)/20,au=Math.round(seasonAmount(cal,'autumn')*11)/20;
+  return {su,au,wi:Math.round(seasonAmount(cal,'winter')*20)/20,tint:su||au?index%4:0};
+ }
  // v2.24 sectors: loose leaves (one each, no compost) and piles (5~12 raw leaves heaped in a low mound, compost beneath).
  leafFootfalls(s,{leaves,piles}){
   if(s.mode!=='game'||s.settings.reducedMotion||this.inspector||this.editing||!leaves.length&&!piles.length){
@@ -974,7 +1009,8 @@ class ForestScene {
    const dim=this.dimNext;this.dimNext=false;
    if(recipient)c.onLeafTear=points=>{recipient.tear??=ForestMendingArt.project(c,recipient.scale,points);};
    const beforeFronds=mend?(ctx,young)=>ForestMendingArt.behind(ctx,mend,young):undefined;
-   const go=cx=>ForestRig.draw(cx,this.assets,{...rigOpt,sit:v.sit>0||sitTo?v.sitK:undefined,
+   const litterCalendar=rigOpt.kind==='litter'||rigOpt.madiClip==='litter'?this.cal():null;
+   const go=cx=>ForestRig.draw(cx,this.assets,{...rigOpt,sit:v.sit>0||sitTo?v.sitK:undefined,litterCalendar,
     bodyCover,crownSprout,beforeFronds});
    try{if(dim)this.dimmed(c,go);else go(c);}finally{if(recipient)delete c.onLeafTear;}
   }c.restore();
