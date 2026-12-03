@@ -241,13 +241,15 @@ function pose(s,p){
  const age=s.worldTick-a.started;
  const face=other&&other.x<p.x?-1:1;
  const look=a.type==='watch'?age>=1&&age<4:age<2||a.leg>=a.paths[0].length;
+ const shared=kind=>a.last===s.worldTick?{kind,key:a.key+':'+a.started+':'+kind}:null;
  if(a.tree){
   const seated=a.leg>=a.paths[0].length;
-  if(a.type==='chat')return {type:seated?'chat':'walk',face:seated?face:0,text:seated?'느티나무 그늘에서 친구와 수다를 떨어요':'친구와 느티나무 그늘에 가고 있어요'};
+  if(a.type==='chat')return {type:seated?'chat':'walk',face:seated?face:0,
+   conversation:seated&&a.rest>0?shared('shade'):null,text:seated?'느티나무 그늘에서 친구와 수다를 떨어요':'친구와 느티나무 그늘에 가고 있어요'};
   return {type:seated?'watch':'walk',face:seated&&a.view?(a.view.x<p.x?-1:1):0,text:seated?'수양버들 아래서 함께 송사리를 바라봐요':'함께 송사리를 보러 가고 있어요'};
  }
  const viewFace=a.type==='watch'&&a.view?(a.view.x<p.x?-1:1):0;
- return {type:a.type,face:look?face:viewFace,text:a.type==='watch'?'놀란 친구를 돌아보고 함께 물가를 보고 있어요':
+ return {type:a.type,face:look?face:viewFace,conversation:a.type==='walk'&&a.departed&&a.leg<a.paths[0].length?shared('walk'):null,text:a.type==='watch'?'놀란 친구를 돌아보고 함께 물가를 보고 있어요':
   a.type==='dance'?'친한 친구와 빙글빙글 춤추고 있어요':'친구를 기다리며 함께 산책하고 있어요'};
 }
 return {prepare,tick,cancel,busy,pose,copyForTick,scene,momentText,dances};

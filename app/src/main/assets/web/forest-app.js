@@ -314,8 +314,16 @@ $('select-card').addEventListener('pointerup',e=>{
 $('cancel-carry').onclick=()=>carry.cancel();
 scene.onCarry=active=>{if(active){closeToday();closeCard();if(carry.held){audio.cancelShots(carry.held);audio.marker('pickup:'+performance.now(),'groom',carry.held);}}scene.cameraChanged();targets();};
 const shelterThanks=$('shelter-thanks');
+const dialogueCard=$('select-card');
+let dialogueCardTop=0;
+const dialogueViewport=new ResizeObserver(()=>{
+ dialogueCardTop=dialogueCard.hidden?0:dialogueCard.offsetTop;
+});
+dialogueViewport.observe(dialogueCard);
+dialogueViewport.observe($('garden'));
 scene.dialogueEnabled=()=>tab==='world'&&foreground&&!storySession&&!editor&&!adminOpen&&!carry.session&&
- $('welcome').hidden&&todayPanel.hidden&&$('select-card').hidden&&shelterThanks.hidden&&!$('dialog-root').children.length;
+ $('welcome').hidden&&todayPanel.hidden&&shelterThanks.hidden&&!$('dialog-root').children.length;
+scene.dialogueBottom=()=>dialogueCard.hidden?scene.vh:dialogueCardTop;
 let thankedFriend=null;
 scene.onShelterHelp=id=>{
  const friend=state.individuals.find(p=>p.id===id);

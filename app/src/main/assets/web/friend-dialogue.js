@@ -31,9 +31,21 @@ const WATER_LINES=[
  ['물이 튀었어.','나도 튀겼어.'],
  ['발밑에서 첨벙했어.','내 발밑에서도.']
 ];
+const TOGETHER_LINES={
+ walk:[
+  ['나란히 걸으니까 좋다.','응. 천천히 가자.'],
+  ['이만하면 걷기 딱 좋네.','그러게. 같이 더 걸을까?'],
+  ['같이 걷는 길이네.','응. 나 여기 있어.']
+ ],
+ shade:[
+  ['여기 그늘이 편하다.','응. 조금 더 앉아 있자.'],
+  ['여기선 잎이 가까이 보여.','그러게. 고개만 들면 닿겠어.'],
+  ['여기 조금 더 있을래?','좋아. 나도 좀 쉬고 싶었어.']
+ ]
+};
 const MENTION={cherry:'저 꽃잎',green:'저 초록잎',maple:'저 단풍잎',ginkgo:'저 은행잎'};
 const clamp=value=>Math.max(0,Math.min(1,value));
-const nearby=(a,b)=>Space.distance(a.pos,b.pos)<=.30;
+const nearby=(a,b,kind)=>Space.distance(a.pos,b.pos)<=(kind==='walk'?.46:.30);
 const pairKey=(a,b)=>JSON.stringify([a,b].sort());
 function wording(kind,a,b,detail,recent,affinity){
  const options=kind==='rain'?WATER_LINES:LAKE_LINES;
@@ -48,6 +60,13 @@ function wording(kind,a,b,detail,recent,affinity){
  if(a.species==='bosong')speciesPair[1]='여기선 잘 보여.';
  if(a.species==='maria'||a.species==='madi')speciesPair[1]='응, 나도 봤어.';
  const outgoing=(a.personality?.e??0)>0,quiet=(a.personality?.e??0)<0;
+ if(TOGETHER_LINES[kind]){
+  const lines=TOGETHER_LINES[kind],first=affinity>=8?0:outgoing?1:2;
+  for(let n=0;n<lines.length;n++){
+   const index=(first+n)%lines.length,id=kind+':'+index;
+   if(!recent.includes(id))return {id,lines:lines[index]};
+  }
+ }
  const preferred=affinity>=8?2:outgoing?3:quiet?1:4;
  const order=kind==='rain'?[outgoing?1:0,2,outgoing?0:1]:[4,preferred,0,1,2,3];
  for(const index of order){
@@ -70,8 +89,8 @@ function create(){
   }
   active=pending=null;
  }
- function ready(now,a,b){
-  return nearby(a,b)&&now>=(history.get(pairKey(a.pet.id,b.pet.id))?.until??0);
+ function ready(now,a,b,kind){
+  return nearby(a,b,kind)&&now>=(history.get(pairKey(a.pet.id,b.pet.id))?.until??0);
  }
  function start(now,kind,a,b,target,detail,affinity){
   const pair=pairKey(a.pet.id,b.pet.id);
@@ -84,8 +103,9 @@ function create(){
   if(active){
    const {kind,ids,target,since}=active,age=now-since;
    const a=views.find(v=>v.pet.id===ids[0]),b=views.find(v=>v.pet.id===ids[1]);
-   const valid=a&&b&&nearby(a,b)&&(kind==='rain'?rain?.key===target:
-    a.look?.key===target&&b.look?.key===target);
+   const field=kind==='lake'?'look':'together';
+   const valid=a&&b&&nearby(a,b,kind)&&(kind==='rain'?rain?.key===target:
+    a[field]?.key===target&&b[field]?.key===target);
    if(!valid){end(now,kind!=='rain'||now-(active.repliedAt??now)<.65);return null;}
    active.pos=[a.pos,b.pos];
    if(kind==='rain'){
@@ -120,19 +140,21 @@ function create(){
    }
   }
   const groups=new Map();
-  for(const v of views)if(v.look){
-   const group=groups.get(v.look.key);
-   if(group)group.push(v);else groups.set(v.look.key,[v]);
+  for(const field of ['look','together'])for(const v of views){
+   const cue=v[field];
+   if(!cue)continue;
+   const group=groups.get(cue.key);
+   if(group)group.views.push(v);else groups.set(cue.key,{cue,views:[v]});
   }
-  for(const [key,group] of groups){
+  for(const [key,{cue,views:group}] of groups){
    for(const [index,a] of group.entries())for(let i=index+1;i<group.length;i++){
     const b=group[i];
-    if(!ready(now,a,b))continue;
+    if(!ready(now,a,b,cue.kind))continue;
     const opportunity=JSON.stringify([key,pairKey(a.pet.id,b.pet.id)]);
     if(pending?.key!==opportunity){pending={key:opportunity,since:now};return null;}
     if(now-pending.since<.35)return null;
     const [lead,listener]=(b.pet.personality?.e??0)>(a.pet.personality?.e??0)?[b,a]:[a,b];
-    start(now,'lake',lead,listener,key,a.look.type,affinity);
+    start(now,cue.kind??'lake',lead,listener,key,cue.type,affinity);
     active.said=true;
     return {id:lead.pet.id,text:active.word.lines[0],alpha:.01};
    }
@@ -140,8 +162,8 @@ function create(){
   pending=null;
   return null;
  }
- function gaze(now,id,look,moving,reduced){
-  if(!active||active.kind!=='lake'||look?.key!==active.target||reduced)return null;
+ function gaze(now,id,look,moving,reduced,together){
+  if(!active||active.kind==='rain'||(active.kind==='lake'?look:together)?.key!==active.target||reduced)return null;
   const i=active.ids.indexOf(id);
   if(i<0)return null;
   const t=now-active.since-(i===0?.08:1.5);

@@ -1,6 +1,6 @@
 {
   "name": "forest-of-space",
-  "version": "1.2.93",
+  "version": "1.2.94",
   "private": true,
   "scripts": {
     "test": "node --test tests/forest/*.test.cjs",

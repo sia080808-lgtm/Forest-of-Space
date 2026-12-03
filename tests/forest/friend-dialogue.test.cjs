@@ -85,3 +85,27 @@ test('a reply cannot appear for a first line that was off screen, even with moti
  d.shown(d.advance(63.7,views(),null,true));
  assert.equal(d.advance(65.5,views(),null,true,undefined,true).id,maria.id);
 });
+test('an ordinary engine walk produces a conversation with the lake still locked',()=>{
+ const s=F.create(0,18),a=s.individuals[0],b={...F.clone(a),id:'walk-friend',species:'bonbon',name:'엘리시'};
+ const Friends=require(web+'friendship'),controller=Dialogue.create(),shown=new Set();
+ s.started=true;s.worldTick=180;s.environment.tutorialDone=true;
+ Object.assign(s.weather,{kind:'sun',remaining:100,wind:8});
+ s.individuals.push(b);
+ for(const [p,x] of [[a,.52],[b,.92]])Object.assign(p,{x,y:.88,B:57,energy:82,mood:82,nutrition:67,nextObjectChoice:250});
+ assert.equal(F.World.lakeOpen(s),false);
+ for(let i=0;i<12;i++){
+  F.step(s);
+  for(let frame=0;frame<10;frame++){
+   const t=i+frame*.1,vis=s.individuals.map(p=>({pet:p,pos:p,together:Friends.pose(s,p)?.conversation}));
+   for(const v of vis)controller.gaze(t,v.pet.id,null,!!v.pet.motion.distance,false,v.together);
+   const line=controller.advance(t,vis,null,true);
+   if(line?.alpha>.3){controller.shown(line);shown.add(line.id);}
+  }
+ }
+ assert.deepEqual([...shown].sort(),[a.id,b.id].sort());
+ assert.ok(s.events.some(e=>e.type==='friendship'&&e.activity==='walk'));
+});
+test('walkers belonging to different outings cannot exchange lines',()=>{
+ const d=Dialogue.create(),pair=views().map((v,i)=>({...v,look:null,together:{kind:'walk',key:'walk:'+i}}));
+ for(const t of [0,.2,.4,.6,1])assert.equal(d.advance(t,pair,null,true),null);
+});
