@@ -19,8 +19,21 @@ class Player {
   for(const [id,v]of this.loops){if(!desired.includes(id)&&!v.leaving){v.leaving=true;const t=this.ctx.currentTime,fade=v.group==='music'?6:id==='spring'?2:10;v.gain.gain.cancelAndHoldAtTime(t);v.gain.gain.linearRampToValueAtTime(0,t+fade);v.source.stop(t+fade);}}
   for(const id of desired){const group=MUSIC.includes(id)?'music':'environment';this.loop(id,group,group==='music'?6:id==='spring'?2:10);}
  }
- marker(id,cue,emitter){if(this.seen.has(id))return false;this.seen.add(id);if(this.seen.size>512)this.seen.delete(this.seen.values().next().value);if(!this.active||this.ctx?.state!=='running'||!this.buffers[cue]||this.settings.master===0||this.settings.effects===0||this.shots.length>=6||this.shots.length+this.loops.size>=12)return false;
-  const source=this.ctx.createBufferSource();source.buffer=this.buffers[cue];source.connect(this.groups.effects);const shot={source,emitter};this.shots.push(shot);source.onended=()=>this.shots=this.shots.filter(x=>x!==shot);source.start();return true;
+ marker(id,cue,emitter,{level=1,duration}={}){if(this.seen.has(id))return false;this.seen.add(id);if(this.seen.size>512)this.seen.delete(this.seen.values().next().value);if(!this.active||this.ctx?.state!=='running'||!this.buffers[cue]||this.settings.master===0||this.settings.effects===0||this.shots.length>=6||this.shots.length+this.loops.size>=12)return false;
+  const source=this.ctx.createBufferSource();source.buffer=this.buffers[cue];
+  if(level<1||duration){
+   const gain=this.ctx.createGain();
+   gain.gain.value=level;
+   if(duration){
+    const end=this.ctx.currentTime+duration;
+    gain.gain.setValueAtTime(level,end-Math.min(.08,duration/2));
+    gain.gain.linearRampToValueAtTime(0,end);
+   }
+   source.connect(gain);gain.connect(this.groups.effects);
+  }else source.connect(this.groups.effects);
+  const shot={source,emitter};this.shots.push(shot);source.onended=()=>this.shots=this.shots.filter(x=>x!==shot);
+  if(duration)source.start(0,0,duration);else source.start();
+  return true;
  }
 }
 return {Player,FILES,MUSIC,musicFor};

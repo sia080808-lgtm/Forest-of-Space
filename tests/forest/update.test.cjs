@@ -13,6 +13,18 @@ test('sound files exist, source hashes match and music uses only full mixes',()=
 function audio(){const player=new A.Player(),sources=[];player.ctx={state:'running',currentTime:0,createBufferSource(){const v={connect(){},start(){},stop(){this.onended?.();}};sources.push(v);return v;}};player.groups={effects:{}};player.active=true;player.buffers={drink:{},soil:{}};return {player,sources};}
 test('sound contacts deduplicate repeated frames, cap six one-shots and cancel an emitter',()=>{const {player,sources}=audio();a.equal(player.marker('water:1','drink','p'),true);for(let i=0;i<30;i++)a.equal(player.marker('water:1','drink','p'),false);for(let i=0;i<12;i++)player.marker('step:'+i,'soil','p');a.equal(sources.length,6);player.cancelShots('p');a.equal(player.shots.length,0);});
 test('muted and missing-buffer events are consumed rather than played late',()=>{const {player,sources}=audio();player.settings.master=0;player.marker('water:1','drink','p');player.settings.master=1;a.equal(player.marker('water:1','drink','p'),false);player.marker('later:1','absent','p');player.buffers.absent={};a.equal(player.marker('later:1','absent','p'),false);a.equal(sources.length,0);});
+test('a leaf rustle uses a low effects gain and fades within the first part of the sample',()=>{
+ const {player}=audio(),steps=[],gain={gain:{setValueAtTime:(...args)=>steps.push(args),linearRampToValueAtTime:(...args)=>steps.push(args)},connect:target=>a.equal(target,player.groups.effects)};
+ player.ctx.createGain=()=>gain;
+ player.ctx.createBufferSource=()=>({
+  connect:target=>a.equal(target,gain),start:(...args)=>steps.push(args)
+ });
+ player.buffers.groom={};
+ a.equal(player.marker('leaf-brush:1','groom','p',{level:.32,duration:.43}),true);
+ a.equal(gain.gain.value,.32);near(steps[0][1],.35);
+ a.deepEqual(steps.slice(1),[[0,.43],[0,0,.43]]);
+ a.equal(player.marker('leaf-brush:1','groom','p',{level:.32,duration:.43}),false);
+});
 test('invalid audio settings are rejected without affecting saved biology',()=>{const s=game(),before=F.clone(s);a.throws(()=>F.transaction(s,n=>n.settings.audio.master=2,()=>true));a.deepEqual(s,before);});
 
 test('surface film wets in rain and dries gradually without creating usable water',()=>{const s=game();s.weather.kind='rain';s.weather.remaining=240;const p=s.patches[0];F.advance(s,60);a.ok(p.film>0);const film=p.film,water=F.totalWater(s),ledger=F.clone(s.ledger);s.weather.kind='sun';F.step(s);a.ok(p.film<film&&p.film>0);const l=s.ledger;near(F.totalWater(s),water+(l.rain-ledger.rain)+(l.spring-ledger.spring)-(l.evaporation-ledger.evaporation)-(l.outflow-ledger.outflow)-(l.physiology-ledger.physiology));});

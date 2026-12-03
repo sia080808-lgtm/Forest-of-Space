@@ -24,6 +24,24 @@ const STATIONARY={dx:0,dy:0};
 const canGreet=view=>view.pass||view.attentive;
 const greetingLead=view=>(view.pass?.busy?-4:view.pass?4:0)+(view.pet.personality?.e??0);
 const resting=view=>view.attentive==='rest'||view.attentive==='bask';
+const SHELF_DISTANCE=.36,SHELF_AFTER_REST=30,NOD_SECONDS=.58;
+function shelfRecall(s,shelves,a,b,expected){
+ const walkingTogether=a.together?.kind==='walk'&&a.together.key===b.together?.key&&(a.walking||b.walking);
+ const passing=(a.pass?.leisure||b.pass?.leisure)&&(!a.pass||a.pass.leisure)&&(!b.pass||b.pass.leisure);
+ if(!shelves.length||!expected&&!walkingTogether&&!passing)return null;
+ const rests=s.objects?.friendships?.[pairKey(a.pet.id,b.pet.id)]?.shelfRests;
+ if(!rests)return null;
+ const range=expected?SHELF_DISTANCE+.04:SHELF_DISTANCE;
+ for(const shelf of shelves){
+  if(expected&&shelf.id!==expected)continue;
+  const rest=rests[shelf.id];
+  if(rest?.count>0&&s.worldTick-rest.last>=SHELF_AFTER_REST&&
+     Space.distance(a.pos,shelf)<=range&&Space.distance(b.pos,shelf)<=range){
+   return {id:shelf.id,last:rest.last};
+  }
+ }
+ return null;
+}
 function greetingIntent(target,company,listener){
  if(company==='sideBySide')return ['walkTogether','walkBack'];
  if(company==='shore')return ['shore','shoreBack'];
@@ -72,7 +90,7 @@ function meeting(a,b){
  return (x+vx*t)**2+(y+vy*t)**2<=(bothWalking?.15:.23)**2;
 }
 function create(){
- const history=new Map(),contacts=new Map(),voices=new Map();
+ const history=new Map(),contacts=new Map(),voices=new Map(),listeningTurns=new Map();
  let active=null,pending=null,quietUntil=0,passingQuietUntil=0,scanAt=0;
  let thought=null,thoughtDue=null,thoughtCount=0,lastThought=null;
  function choose(p,intent,detail,familiar=false){
@@ -111,6 +129,10 @@ function create(){
     pair.until=now+(interrupted?55:27);
     if(active.shownLead)pair.passingUntil=Math.max(pair.passingUntil??0,now+34);
    }
+   if(active.shownLead&&active.recall){
+    const recalled=pair.recalled??={};
+    recalled[active.recall.id]=active.recall.last;
+   }
    remember(active.pair,pair);
    if(passing)passingQuietUntil=now+4;
    else quietUntil=now+(interrupted?11:16);
@@ -120,13 +142,19 @@ function create(){
  function ready(now,a,b,kind){
   return nearby(a,b,kind)&&now>=(history.get(pairKey(a.pet.id,b.pet.id))?.until??0);
  }
- function start(now,kind,a,b,target,detail,affinity){
-  const pair=pairKey(a.pet.id,b.pet.id);
-  active={since:now,kind,ids:[a.pet.id,b.pet.id],pair,target,
-   lines:words(a.pet,b.pet,EXCHANGE_INTENT[kind]??EXCHANGE_INTENT.lake,detail,affinity),
-   pos:[a.pos,b.pos]};
+ function unusedRecall(pair,a,b,recallAt){
+  const memory=recallAt?.(a,b);
+  return memory&&history.get(pair)?.recalled?.[memory.id]!==memory.last?memory:null;
  }
- function greeting(now,views,affinity){
+ function start(now,kind,a,b,target,detail,affinity,recallAt){
+  const pair=pairKey(a.pet.id,b.pet.id);
+  const recall=kind==='walk'?unusedRecall(pair,a,b,recallAt):null;
+  const intents=recall?['shelfRecall','shelfRecallBack']:EXCHANGE_INTENT[kind]??EXCHANGE_INTENT.lake;
+  active={since:now,kind,ids:[a.pet.id,b.pet.id],pair,target,
+   lines:words(a.pet,b.pet,intents,detail,affinity),
+   pos:[a.pos,b.pos],recall};
+ }
+ function greeting(now,views,affinity,recallAt){
   const available=views.filter(canGreet);
   let choice=null;
   for(const [index,a] of available.entries())for(let i=index+1;i<available.length;i++){
@@ -154,12 +182,21 @@ function create(){
   const [lead,listener]=greetingLead(b)>greetingLead(a)?[b,a]:[a,b];
   const target=resting(listener)?'rest':listener.pass?.busy?null:listener.pass?.destination;
   const neighbor=!!(company||lead.attentive||listener.attentive);
-  const lines=words(lead.pet,listener.pet,greetingIntent(target,company,listener),null,affinity);
+  const recall=unusedRecall(pair,lead,listener,recallAt);
+  const intents=recall?['shelfRecall','shelfRecallBack']:greetingIntent(target,company,listener);
+  const lines=words(lead.pet,listener.pet,intents,null,affinity);
   active={since:now,kind:'passing',ids:[lead.pet.id,listener.pet.id],pair,target,
-   lines,pos:[lead.pos,listener.pos],company,neighbor};
+   lines,pos:[lead.pos,listener.pos],company,neighbor,recall};
   return {id:lead.pet.id,text:lines[0],alpha:.01};
  }
- function exchange(now,views,rain,allowed,affinity,reduced){
+ function silentTurn(p,reduced){
+  if(reduced||active.lines[0].endsWith('?')||active.replyText!==active.lines[1])return false;
+  const turns=(listeningTurns.get(p.id)??0)+1;
+  listeningTurns.delete(p.id);listeningTurns.set(p.id,turns);
+  if(listeningTurns.size>24)listeningTurns.delete(listeningTurns.keys().next().value);
+  return turns%((p.personality?.e??0)>0?4:3)===0;
+ }
+ function exchange(now,views,rain,allowed,affinity,reduced,recallAt){
   if(!allowed){
    if(active)end(now,true);
    pending=null;contacts.clear();
@@ -182,6 +219,9 @@ function create(){
      return null;
     }
     active.lastContact=now;
+   }
+   if(active.recall&&!active.shownLead&&!recallAt?.(a,b,active.recall.id)){
+    end(now,true);return null;
    }
    active.pos=[a.pos,b.pos];
    if(kind==='rain'){
@@ -208,10 +248,15 @@ function create(){
      if(!a.pass||!b.pass||!walkingTogether(a,b,Space.distance(a.pos,b.pos)))active.replyText=lineFor(b.pet,'bye');
     }else if(active.company==='shore'){
      if(b.place!=='shore')active.replyText=lineFor(b.pet,'leaveShore');
-    }else if(passing&&target==='spring'&&b.pass?.destination!==target)active.replyText=lineFor(b.pet,'bye');
-    else if(passing&&target==='rest'&&!resting(b))active.replyText=lineFor(b.pet,'gotUp');
+    }else if(passing&&!active.recall&&target==='spring'&&b.pass?.destination!==target)active.replyText=lineFor(b.pet,'bye');
+    else if(passing&&!active.recall&&target==='rest'&&!resting(b))active.replyText=lineFor(b.pet,'gotUp');
+    if(silentTurn(b.pet,reduced))active.nodding=true;
    }
    const u=now-active.repliedAt;
+   if(active.nodding&&!reduced){
+    if(u>=NOD_SECONDS)end(now,false);
+    return null;
+   }
    const replyEnd=passing&&!active.neighbor?1.35:1.9;
    if(u>=replyEnd){end(now,false);return null;}
    return {id:ids[1],text:active.replyText,alpha:clamp(Math.min(u/.13,(replyEnd-u)/.17))};
@@ -241,16 +286,16 @@ function create(){
     if(pending?.key!==opportunity){pending={key:opportunity,since:now};return null;}
     if(now-pending.since<.35)return null;
     const [lead,listener]=(b.pet.personality?.e??0)>(a.pet.personality?.e??0)?[b,a]:[a,b];
-    start(now,cue.kind??'lake',lead,listener,key,cue.type,affinity);
+    start(now,cue.kind??'lake',lead,listener,key,cue.type,affinity,recallAt);
     active.said=true;
     return {id:lead.pet.id,text:active.lines[0],alpha:.01};
    }
   }
   pending=null;
-  return greeting(now,views,affinity);
+  return greeting(now,views,affinity,recallAt);
  }
- function advance(now,views,rain,allowed,affinity=()=>0,reduced=false){
-  const line=exchange(now,views,rain,allowed,affinity,reduced);
+ function advance(now,views,rain,allowed,affinity=()=>0,reduced=false,recallAt=null){
+  const line=exchange(now,views,rain,allowed,affinity,reduced,recallAt);
   if(!allowed||active||pending||line||rain?.lead||now<quietUntil||now<passingQuietUntil){
    thought=null;
    return line;
@@ -281,12 +326,21 @@ function create(){
   if(passing?!pass&&!attentive:(active.kind==='lake'?look:together)?.key!==active.target)return null;
   const i=active.ids.indexOf(id);
   if(i<0)return null;
+  const dx=active.pos[1-i].x-active.pos[i].x;
+  if(i===1&&active.nodding){
+   const age=now-active.repliedAt;
+   if(age>=0&&age<NOD_SECONDS){
+    const nod=Math.sin(Math.PI*age/NOD_SECONDS)**2;
+    const turn=clamp(Math.min(age/.12,(NOD_SECONDS-age)/.14));
+    return {kind:'reply-nod',side:Math.sign(dx),amount:(.24+.30*nod)*turn,nod};
+   }
+   return null;
+  }
   const t=now-active.since-(i===0?.08:passing?.4:1.5);
   const length=passing?(attentive||active.company==='sideBySide'?1.5:.57):2.3;
   const amount=clamp(Math.min(t/.25,(length-t)/(passing?.28:.36)))*(moving?.20:.57);
   if(amount<=0)return null;
   if(i===1&&amount>.08)active.ackAt??=now;
-  const dx=active.pos[1-i].x-active.pos[i].x;
   return {side:Math.sign(dx),amount};
  }
  return {
@@ -376,5 +430,5 @@ function draw(c,view,anchors,line,reduced,night=false){
  c.restore();
  return true;
 }
-return {create,crown,draw,layout,thoughtKind};
+return {create,crown,draw,layout,thoughtKind,shelfRecall};
 });

@@ -195,6 +195,53 @@ function passingViews(){
  return [{pet:ridley,pos:{x:.4,y:.7},pass:{dx:.065,dy:0}},
   {pet:maria,pos:{x:.58,y:.75},pass:{dx:-.065,dy:0}}];
 }
+test('a close walking pair recalls a recorded shared shelf, once per rest in this scene',()=>{
+ const d=Dialogue.create(),pair=passingViews(),shelf={id:'stone-shelf-2',x:.49,y:.72};
+ const other={...shelf,id:'stone-shelf-3'};
+ for(const v of pair)v.pass.leisure=true;
+ const [a,b]=pair,ids=F.Objects.pairKey(a.pet,b.pet);
+ const s={worldTick:450,objects:{friendships:{[ids]:{shelfRests:{[shelf.id]:{count:1,last:440}}}}}};
+ const recall=(p,q,expected)=>Dialogue.shelfRecall(s,[other,shelf],p,q,expected);
+ assert.equal(recall(a,b),null,'leaving a shared rest does not immediately repeat it');
+ s.worldTick=500;
+ assert.deepEqual(recall(a,b),{id:shelf.id,last:440});
+ assert.equal(Dialogue.shelfRecall(s,[other],a,b),null);
+ assert.equal(recall(a,{...b,pos:{x:.83,y:.82}}),null);
+ assert.equal(recall(a,{...b,pet:{id:'visitor'}}),null);
+ assert.equal(recall(a,{...b,pass:{...b.pass,leisure:false,busy:true}}),null);
+ const advance=(t,vs=pair)=>d.advance(t,vs,null,true,undefined,false,recall);
+ const first=advance(0);
+ assert.match(first.text,/같이 쉬었던 선반/);
+ d.shown(advance(.26));
+ d.gaze(.74,b.pet.id,null,true,false,null,b.pass);
+ assert.match(advance(1.32).text,/기억/);
+ advance(3,[]);
+ assert.doesNotMatch(advance(80).text,/선반/);
+});
+test('a quiet listener sometimes nods after a visible greeting, with normal text in reduced motion',()=>{
+ const d=Dialogue.create();
+ for(const [i,t] of [0,80,160,240,320,400,480].entries()){
+  const [a,b]=passingViews();
+  a.pet={...ridley,species:'bonbon'};
+  const pair=[a,b],reduced=i===5;
+  d.advance(t,pair,null,true,undefined,reduced);
+  d.shown(d.advance(t+.25,pair,null,true,undefined,reduced));
+  d.gaze(t+.71,b.pet.id,null,true,reduced,null,b.pass);
+  const reply=d.advance(t+1.30,pair,null,true,undefined,reduced);
+  const pose=d.gaze(t+1.58,b.pet.id,null,true,reduced,null,b.pass);
+  if(i===2||i===6){
+   assert.equal(reply,null);
+   assert.equal(pose.kind,'reply-nod');
+   assert.ok(pose.nod>.95);
+   assert.equal(d.advance(t+1.62,pair,null,true),null);
+  }else{
+   assert.equal(reply.id,b.pet.id);
+   assert.notEqual(pose?.kind,'reply-nod');
+   d.shown(d.advance(t+1.58,pair,null,true,undefined,reduced));
+  }
+  d.advance(t+3,[],null,true);
+ }
+});
 test('independent walkers greet and respond while moving, with a longer pause before repeating the greeting',()=>{
  const d=Dialogue.create(),pair=passingViews();
  assert.deepEqual(d.advance(0,pair,null,true),{id:ridley.id,text:'어, 너도 여기 있네.',alpha:.01});
