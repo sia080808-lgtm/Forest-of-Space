@@ -353,7 +353,7 @@ scene.onShelterThanksFrame=now=>{
  shelterThanks.style.left=Math.min(scene.vw-114,Math.max(114,point.x))+'px';
  shelterThanks.style.top=Math.max(43,point.y-scene.petSize(friend)*scene.camera.scale*.8-8)+'px';
 };
-scene.onMarker=(id,cue,emitter)=>{if(!inspector)audio.marker(id,cue,emitter);};
+scene.onMarker=(id,cue,emitter,options)=>{if(!inspector)audio.marker(id,cue,emitter,options);};
 const landed=scene.landed.bind(scene);scene.landed=id=>{landed(id);audio.marker('land:'+performance.now(),'putdown',id);};
 document.addEventListener('pointerdown',()=>audio.unlock(),{passive:true});
 // 1.2.1 (user: "관리자 모드에서 스크롤 내릴 때 특정 항목 눌려져서 불편함"): a finger that moved or scrolled the admin panel

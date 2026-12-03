@@ -404,6 +404,28 @@ test('a foot brushes one visible leaf at the pile edge and the soil and other pi
  a.deepEqual(frame(3),before);
 });
 
+test('a leaf brush emits a single short sound from the first live, visible sliding frame',()=>{
+ const {scene}=sceneFixture(),marks=[],view={x0:0,x1:1,y0:0,y1:1};
+ scene.cal=()=>({id:'summer',prev:'spring',blend:1});
+ scene.drawFallenLeaf=()=>{};
+ scene.paused=false;
+ scene.onMarker=(id,cue,emitter,options)=>marks.push([id,cue,emitter,{...options}]);
+ const hit={key:'pile:1:5',actor:'ridley-1',start:4,tick:20,dx:.011,dy:.01,rot:.1};
+ const frame=(phase,result=hit,area=view)=>{
+  scene.phase=phase;
+  scene.drawBrushedLeaf(.5*scene.w,.6*scene.h,0,40,6,1,result,area);
+ };
+ frame(3.99);frame(4);
+ a.deepEqual(marks,[]);
+ frame(4.08);frame(4.10);frame(4.7);
+ a.deepEqual(marks,[['leaf-brush:ridley-1:20:pile:1:5','groom','ridley-1',{level:.32,duration:.43}]]);
+ const offscreen={...hit,key:2,heard:false};
+ frame(4.03,offscreen,{...view,x1:.3});frame(4.08,offscreen);
+ scene.silentTick=20;
+ frame(4.03,{...hit,key:3,heard:false});
+ a.equal(marks.length,1,'panning back and replaying a saved tick do not add sound');
+});
+
 test('a resting friend tracks the same drawn medaka, then drops the gaze without leaving the bank',()=>{
  const {scene,s}=sceneFixture(),p=s.individuals[0],position={x:2.25,y:.0954},w=scene.w,h=scene.h;
  F.World.openLake(s);
