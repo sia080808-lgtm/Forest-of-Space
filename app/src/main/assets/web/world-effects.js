@@ -19,7 +19,7 @@ function rain(c,s,w,h,t){const p=rainProfile(s);if(!p.count||w<=0||h<=0)return;
   c.strokeStyle='#e8f0eb';c.lineWidth=p.width*depth*(.8+.4*r1);c.globalAlpha=Math.min(1,a);c.stroke();
  }c.restore();
 }
-function particles(c,s,w,h,t,assets,area=1){const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,reduced=s.settings.reducedMotion,factor=reduced?.3:1,rain=E.precipitation(s,'rain'),snowfall=E.precipitation(s,'snow');const nr=Math.round(100*rain*factor),ns=Math.max(0,Math.min(Math.round(70*snowfall*factor*area),Math.round(120*area)-nr));c.save();c.fillStyle='#f7f8ed';for(let i=0;i<ns;i++){const x=((i*79.3+Math.sin(t*.8+i)*8+t*s.weather.wind*.20)%w+w)%w,y=(i*117.7+t*(12+i%13))%h;c.globalAlpha=.5+(i%4)*.1;c.beginPath();c.arc(x,y,.9+(i%3)*.4,0,Math.PI*2);c.fill();}if(s.weather.wind>=40&&assets?.terrain){const count=Math.max(0,Math.min(Math.round((s.weather.wind>=70?12:5)*factor*area),Math.round(120*area)-nr-ns));for(let i=0;i<count;i++){const x=((i*93.7+t*s.weather.wind*.6)%w+w)%w,y=(i*71.3+Math.sin(t+i)*14)%h;c.save();c.translate(x,y);c.rotate(t*(.5+i%3)+i);c.globalAlpha=.35;c.drawImage(assets.terrain,733,689,132,68,-4,-2,8,4);c.restore();}}c.restore();}
+function particles(c,s,w,h,t,assets,area=1){const E=environment(),factor=s.settings.reducedMotion?.3:1,rain=E.precipitation(s,'rain'),snowfall=E.precipitation(s,'snow');const nr=Math.round(100*rain*factor),ns=Math.max(0,Math.min(Math.round(70*snowfall*factor*area),Math.round(120*area)-nr));c.save();if(s.weather.wind>=40&&assets?.terrain){const count=Math.max(0,Math.min(Math.round((s.weather.wind>=70?12:5)*factor*area),Math.round(120*area)-nr-ns));for(let i=0;i<count;i++){const x=((i*93.7+t*s.weather.wind*.6)%w+w)%w,y=(i*71.3+Math.sin(t+i)*14)%h;c.save();c.translate(x,y);c.rotate(t*(.5+i%3)+i);c.globalAlpha=.35;c.drawImage(assets.terrain,733,689,132,68,-4,-2,8,4);c.restore();}}c.restore();}
 // 1.1.4 (렉 줄이기): the whole-frame CSS filter (brightness/saturate) was ~65% of a frame's drawing. The same light is
 // now made with plain composites that the GPU does cheaply: brightness below 1 multiplies by a grey, above 1 adds the
 // picture again with 'lighter' (x·b exactly), and saturation below 1 lays grey with the 'saturation' blend at 1−s.
@@ -70,6 +70,60 @@ function smooth(a,b,t){
  return x*x*(3-2*x);
 }
 const environment=()=>typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
+// Screen-space flakes are readable even when the camera pulls back from the snow-covered forest.
+const MAX_FLAKES=116;
+const snowMotion=new WeakMap();
+const snowflakes=Array.from({length:MAX_FLAKES},(_,i)=>{
+ const depth=frnd(i,31)**1.7;
+ return {x:frnd(i,32),y:frnd(i,33),phase:frnd(i,34)*TWO_PI,
+  size:4.7+4.3*depth,opacity:.71+.23*depth,speed:23+34*depth,
+  sway:3+6*depth,drift:.60+.55*depth};
+});
+let flakeArt;
+function snowflakeArt(){
+ if(flakeArt)return flakeArt;
+ const art=canvas(24,24),c=art.getContext('2d');
+ const edge=c.createRadialGradient(12,12,1,12,12,11);
+ edge.addColorStop(0,'rgba(97,125,146,.67)');
+ edge.addColorStop(.53,'rgba(97,125,146,.47)');
+ edge.addColorStop(1,'rgba(97,125,146,0)');
+ c.fillStyle=edge;c.fillRect(0,0,24,24);
+ c.translate(12,12);c.rotate(-.38);c.scale(.86,1.1);
+ const face=c.createRadialGradient(0,0,0,0,0,8.4);
+ face.addColorStop(.40,'#f6fbff');
+ face.addColorStop(.73,'rgba(241,248,252,.86)');
+ face.addColorStop(1,'rgba(241,248,252,0)');
+ c.fillStyle=face;c.fillRect(-10,-10,20,20);
+ flakeArt=art;
+ return art;
+}
+function snowfall(c,s,w,h,t){
+ const intensity=unit(environment().precipitation(s,'snow'));
+ if(!intensity||w<=0||h<=0){snowMotion.delete(c);return;}
+ const still=s.settings.reducedMotion,time=still?0:t;
+ const screenDensity=Math.max(.7,Math.min(1.15,Math.sqrt(w*h/(393*730))));
+ const amount=Math.min(MAX_FLAKES,104*screenDensity*(intensity**.85)*(still?.3:1));
+ const art=snowflakeArt(),margin=6,spanX=w+2*margin,spanY=h+2*margin;
+ const wind=Math.cos(s.weather.wind_dir||0)*s.weather.wind*.46;
+ let drift=0;
+ if(still)snowMotion.delete(c);
+ else{
+  // Integrate consecutive frames so a change in wind does not shift flakes already in the air.
+  const previous=snowMotion.get(c),elapsed=time-(previous?.time??Infinity);
+  drift=elapsed>=0&&elapsed<=.25?previous.drift+elapsed*(previous.wind+wind)/2:time*wind;
+  snowMotion.set(c,{time,wind,drift});
+ }
+ c.save();
+ for(let i=0;i<Math.ceil(amount);i++){
+  const f=snowflakes[i];
+  const sway=Math.sin(time*.9+f.phase)*f.sway;
+  const x=((f.x*spanX+drift*f.drift+sway)%spanX+spanX)%spanX-margin;
+  const y=(f.y*spanY+time*f.speed)%spanY-margin;
+  c.globalAlpha=f.opacity*Math.min(1,amount-i);
+  c.drawImage(art,x-f.size/2,y-f.size/2,f.size,f.size);
+ }
+ c.restore();
+}
 function lakeLightProfile(s){
  const E=environment();
  const t=E.dayTime(s), forced=s.previewTime;
@@ -202,5 +256,5 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  c.restore();
  return includeFloor;
 }
-return {canvas,snow,mask,rainProfile,rain,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight};
+return {canvas,snow,mask,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight};
 });

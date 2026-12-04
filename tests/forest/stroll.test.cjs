@@ -118,11 +118,53 @@ test('ST-02 night, rain or a need ends the walk at once',()=>{
  a.equal(q.stroll,undefined,'thirst');a.equal(q.objectTask?.reason,'water');
  const bad=game(2);bad.individuals[0].stroll={x:'x',y:.5,since:0,deadline:9,linger:9};a.throws(()=>F.valid(bad));
 });
-test('ST-03 snow and wind-blown leaves fill the whole wide forest (scaled to its area), not only the old garden',()=>{
- const s=game();s.weather.kind='snow';s.weather.intensity=80;s.weather.transition=0;s.environment.precipFrom=null;
- const count=area=>{let n=0;const c={save(){},restore(){},beginPath(){},arc(){n++;},fill(){},set fillStyle(v){},set globalAlpha(v){},translate(){},rotate(){},drawImage(){},createLinearGradient(){return{addColorStop(){}};},fillRect(){}};Fx.particles(c,s,540,864,3,null,area);return n;};
- a.ok(count(2.25)>count(1)*2,'snow flakes '+count(2.25)+' vs '+count(1));
- const src=require('fs').readFileSync(require('path').join(__dirname,'../../app/src/main/assets/web/scene.js'),'utf8');a.match(src,/ForestEffects\.particles\(c,s,bw\*w,bh\*h,phase,this\.assets,bw\*bh\)/);
+test('ST-03 snowfall follows the viewport and precipitation while wind-blown leaves follow world area',()=>{
+ const s=game();
+ const flakes=t=>{
+  const draws=[];
+  const c={save(){},restore(){},drawImage(_art,x,y,w,h){draws.push({x,y,w,h});}};
+  Fx.snowfall(c,s,393,730,t);
+  return draws;
+ };
+ a.deepEqual(flakes(1),[]);
+ Object.assign(s.weather,{kind:'snow',intensity:35,wind:45,transition:0});
+ const before=JSON.stringify(s),light=flakes(1);
+ a.ok(light.length>0);
+ a.notDeepEqual(light,flakes(2));
+ a.equal(JSON.stringify(s),before);
+ s.weather.intensity=60;
+ const strong=flakes(1);
+ a.ok(strong.length>light.length);
+ a.deepEqual(strong.slice(0,light.length),light);
+ s.environment.precipFrom={snow:0};
+ s.weather.transition=10;
+ a.deepEqual(flakes(1),[]);
+ s.weather.transition=5;
+ a.ok(flakes(1).length<strong.length&&flakes(1).length>0);
+ s.weather.transition=0;
+ s.settings.reducedMotion=true;
+ a.deepEqual(flakes(1),flakes(2));
+ a.ok(flakes(1).length<strong.length);
+ s.settings.reducedMotion=false;
+ const positions=[];
+ const screen={save(){},restore(){},drawImage(_art,x){positions.push(x);}};
+ Fx.snowfall(screen,s,393,730,600);
+ s.weather.wind_dir=Math.PI;
+ Fx.snowfall(screen,s,393,730,600.04);
+ for(let i=0;i<strong.length;i++){
+  const dx=Math.abs(positions[i+strong.length]-positions[i]);
+  a.ok(Math.min(dx,405-dx)<3,'flakes move continuously when the wind reverses');
+ }
+ const countLeaves=area=>{
+  let n=0;
+  const c={save(){},restore(){},translate(){},rotate(){},drawImage(){n++;}};
+  Fx.particles(c,s,540,864,3,{terrain:{}},area);
+  return n;
+ };
+ a.ok(countLeaves(2.25)>countLeaves(1)*2);
+ const src=require('fs').readFileSync(require('path').join(__dirname,'../../app/src/main/assets/web/scene.js'),'utf8');
+ a.match(src,/ForestEffects\.particles\(c,s,bw\*w,bh\*h,phase,this\.assets,bw\*bh\)/);
+ a.match(src,/this\.shelterDebug\(\);c\.restore\(\);\s*ForestEffects\.rain\([^;]+;\s*ForestEffects\.snowfall\(c,s,this\.vw,this\.vh,phase\)/);
 });
 test('ST-04 the fern frame can be turned off and on (a setting; old saves keep it on)',()=>{
  const s=game();a.equal(s.settings.showFrame,true);delete s.settings.showFrame;F.valid(s);s.settings.showFrame=false;F.valid(s);s.settings.showFrame='no';a.throws(()=>F.valid(s));

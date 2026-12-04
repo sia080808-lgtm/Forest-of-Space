@@ -1,3 +1,12 @@
+# 2026-12-04 · v1.3.10 겨울 눈송이 시인성
+
+- 작업 ID WINTER-SNOW-VISIBILITY. 담당 Codex. 사용자가 GIF 시안을 확인하고 적용을 승인했다. 기준은 v1.3.9 `main` 커밋 `0a493023fbbf151a025c015ec10b08664856f771`이다. 작업 브랜치는 `fix/winter-snow-visibility`이며 Android v1.3.10(versionCode 196)에 반영한다.
+- `world-effects.js`에서 크기와 속도가 다양한 청회색 가장자리의 눈송이를 만들고, `scene.js`에서 카메라 변환을 복구한 뒤 그린다. 실제 강설량 전환을 따르며 동작 줄이기에서는 적은 수의 눈송이를 정지 상태로 그린다.
+- 동일한 겨울 한낮 저장과 월드 렌더러로 정원·전체 보기의 전후 및 눈 세기 35·60·100을 비교했다. 별도 검토에서 바람이 바뀔 때 눈송이가 옆으로 튀는 현상을 찾았다. 렌더 프레임 사이의 바람 이동량을 누적하도록 수정했고 기존 `ST-03`에서 강도, 바람 반전, 동작 줄이기, 바람에 날리는 잎을 검증한다.
+- GIF는 `Forest-Winter-Snow-Comparison.gif`와 `Forest-Snow-Intensity.gif`다. Android 실기기 검증은 대기한다.
+
+---
+
 # 2026-12-04 · 좁은 길에서 친구끼리 비켜 주기
 
 - 작업 ID NARROW-PASSAGE-YIELD. 담당 Codex. 사용자가 기능 적용과 GitHub PR 등록을 승인했다. 기준은 #216이 병합된 #215의 헤드 `927f3c1235e5bb6c1ffebf95f28028724d8e220b`다. 작업 브랜치는 `feature/narrow-passage-yield`, 기능 커밋은 `f451bd7c53823265a10d8173c7531335208477b8`이다.
