@@ -191,21 +191,24 @@ function momentActions(clip){
   '<button class="moment-delete" data-action="moment-delete" data-id="'+id+'" aria-label="'+title+' 장면 삭제">삭제</button>';
 }
 function updateMoments(clips,inline){
- const recent=clips.filter(clip=>!clip.starred&&!inline.has(clip.id)),saved=clips.filter(clip=>clip.starred);
- const key=JSON.stringify([recent.map(clip=>clip.id),saved.map(clip=>clip.id),inline.size>0]);
+ const recent=clips.filter(clip=>!clip.starred&&!inline.has(clip.id)).sort((a,b)=>b.tick-a.tick);
+ const saved=clips.filter(clip=>clip.starred);
+ const daySeconds=F.Environment.DAY_SECONDS,date=Math.floor(state.worldTick/daySeconds);
+ const key=JSON.stringify([date,recent.map(clip=>clip.id),saved.map(clip=>clip.id),inline.size>0]);
  if(shownMoments===key)return;
  shownMoments=key;
- function row(clip){
+ function row(clip,dateLabel=''){
   const id=escape(clip.id),title=ForestMoments.title(clip);
   return '<li class="today-moment"><button data-action="moment-play" data-id="'+id+'"><span><span class="today-story-text">'+
-   title+'</span><small class="today-time">'+escape(clip.names.join(' · '))+' · '+clip.frames.length+'초</small></span><span class="today-replay-play">▶ 재생</span></button>'+
+   title+'</span><small class="today-time">'+dateLabel+escape(clip.names.join(' · '))+' · '+clip.frames.length+'초</small></span><span class="today-replay-play">▶ 재생</span></button>'+
    momentActions(clip)+'</li>';
  }
  $('recent-moments').hidden=!recent.length&&(saved.length>0||inline.size>0);
  $('today-replays-empty').hidden=recent.length>0;
- $('today-replays').innerHTML=recent.map(row).join('');
+ const labels=['','어제 · ','그제 · '];
+ $('today-replays').innerHTML=recent.map(c=>row(c,labels[date-Math.floor(c.tick/daySeconds)]||'')).join('');
  $('saved-moments').hidden=saved.length===0;
- $('saved-replays').innerHTML=saved.map(row).join('');
+ $('saved-replays').innerHTML=saved.map(c=>row(c)).join('');
 }
 function toggleMomentStar(id){
  if(todayPanel.hidden)return;
@@ -214,7 +217,7 @@ function toggleMomentStar(id){
  if(!moments.toggleStar(state,id)){notice('장면을 보관하지 못했어요. 기기 저장 공간을 확인해 주세요.');return;}
  updateToday(false);
  [...todayPanel.querySelectorAll('[data-action="moment-star"]')].find(b=>b.dataset.id===id)?.focus();
- if(clip.starred&&!ForestMoments.isToday(state,clip))$('today-close').focus({preventScroll:true});
+ if(clip.starred&&!ForestMoments.isRecent(state,clip))$('today-close').focus({preventScroll:true});
 }
 function updateMomentControls(){
  const play=inspector;
@@ -296,7 +299,14 @@ function toggleToday(){
  updateToday(false);todayPanel.scrollTop=0;$('today-close').focus({preventScroll:true});
 }
 function updateToday(keepCompleted=true){
+ const unread=todayPanel.hidden&&moments.hasUnread(state);
+ if(todayLauncher.hasAttribute('data-new-moment')!==unread){
+  todayLauncher.toggleAttribute('data-new-moment',unread);
+  if(unread)todayLauncher.setAttribute('aria-label','오늘의 숲, 새 장면 있음');
+  else todayLauncher.removeAttribute('aria-label');
+ }
  if(todayPanel.hidden)return;
+ if(!moments.markRead(state))notice('새 장면의 읽음 상태를 저장하지 못했어요.');
  const clips=moments.list(state);
  const {now,history}=ForestToday.collect(state,moments.hiddenEvents(state)),live=$('today-live'),list=$('today-history');
  const button=live.querySelector('button');
@@ -419,7 +429,9 @@ scene.onSnowTrail=hit=>{
  if(worldReplayActive()&&todayPanel.hidden)moments.snowTrail(state,hit,carry.held);
 };
 scene.onSharedMoment=(cue,done)=>{
- if(!moments.shared(state,leafReplayOnScreen()?cue:null,done)||!lastSave)return;
+ if(!moments.shared(state,leafReplayOnScreen()?cue:null,done))return;
+ updateToday();
+ if(!lastSave)return;
  lastSave=0;
  if(!write(state))saveFailure();
 };
