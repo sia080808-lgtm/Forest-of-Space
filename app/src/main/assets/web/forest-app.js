@@ -181,8 +181,8 @@ const todayPanel=$('today-panel'),todayLauncher=$('today-open');
 const NEIGHBOR_ZOOM=1.35;
 const moments=ForestMoments.create({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},
  ()=>notice('숲의 장면을 기기에 저장하지 못했어요. 앱을 닫기 전까지 다시 볼 수 있어요.'));
-const momentPanel=$('moment-player');
-let shownMoments;
+const momentPanel=$('moment-player'),momentToggle=$('moment-toggle'),momentPhoto=$('moment-photo');
+let shownMoments,momentPhotoFor;
 $('moment-close').innerHTML=icon('close');
 momentPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeMoment();}});
 function updateMoments(){
@@ -212,6 +212,20 @@ function toggleMomentStar(id){
  [...todayPanel.querySelectorAll('[data-action="moment-star"]')].find(b=>b.dataset.id===id)?.focus();
  if(clip.starred&&!ForestMoments.isToday(state,clip))$('today-close').focus({preventScroll:true});
 }
+function updateMomentControls(){
+ const play=inspector;
+ if(!play?.clip)return;
+ updateText($('moment-status'),play.status());
+ updateText(momentToggle,play.finished?'재생':play.paused?'계속 보기':'일시정지');
+ const disabled=momentPhotoFor===play||!scene.hasMomentImage(play);
+ if(momentPhoto.disabled!==disabled)momentPhoto.disabled=disabled;
+}
+function toggleMoment(){
+ if(!inspector?.clip)return;
+ if(inspector.paused||inspector.finished)inspector.play();
+ else inspector.pause();
+ updateMomentControls();
+}
 function startMoment(id){
  if(todayPanel.hidden||tab!=='world'||editor||rec||inspector)return;
  const clip=moments.list(state).find(item=>item.id===id);
@@ -224,7 +238,7 @@ function startMoment(id){
  $('world').classList.add('playing-moment');
  momentPanel.hidden=false;
  $('moment-title').textContent=ForestMoments.title(clip);
- $('moment-status').textContent=next.status();
+ updateMomentControls();
  scene.camera.setOverview(false);scene.syncWorld(F.World.bounds(next.state));
  scene.camera.setBottomOcclusion(momentPanel.offsetHeight+28);
  scene.camera.z=1.75;scene.camera.cx=next.point.x;scene.camera.cy=next.point.y;
@@ -702,7 +716,7 @@ function stopMotionPreview(){
  if(!inspector)return;
  Object.assign(scene.camera,inspectionCamera);
  if(inspector.clip){
-  momentPanel.hidden=true;$('world').classList.remove('playing-moment');
+  momentPanel.hidden=true;scene.paintedMoment=null;$('world').classList.remove('playing-moment');
   scene.camera.resize(scene.vw,scene.vh);
  }
  inspectionCamera=null;inspector=null;scene.inspector=null;
@@ -1583,16 +1597,42 @@ viewButtons();$('photo').innerHTML=icon('camera');
 $('overview').onclick=()=>{carry.cancel();scene.onManualCamera();if(scene.camera.overview){scene.camera.setOverview(false);scene.camera.reset();}else scene.camera.setOverview(true);viewButtons();scene.cameraChanged();scene.saveCamera();};
 /* 0.8.2 사진 (user: "카메라 버튼 … 줌 하거나 줌 아웃 하면 지금 월드 화면 딱 그 구도가 스샷 … 버튼들은 안 찍히는 구조"): only the world
    canvas is saved (buttons, hints and cards are page elements, not part of it); the selection ring is left out of the photo */
-function takePhoto(){if(!scene.ready||inspector||storySession)return;carry.cancel();const sel=scene.selected;let url='';try{scene.selected=null;scene.draw();url=$('garden').toDataURL('image/png');}catch{url='';}finally{scene.selected=sel;scene.draw();}
- if(!url.startsWith('data:image/png')){notice('사진을 찍지 못했어요.');return;}
+function saveForestPhoto(url,caption,download=false){
+ if(!url.startsWith('data:image/png;base64,')){notice('사진을 찍지 못했어요.');return;}
  $('world').classList.remove('flash');void $('world').offsetWidth;$('world').classList.add('flash');
  const d=new Date(),p2=n=>String(n).padStart(2,'0'),name='여백의숲-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'-'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+'-'+String(d.getMilliseconds()).padStart(3,'0')+'.png';
- const cam=scene.camera,caption=ForestPhotoAlbum.caption(state,cam.world(cam.vw/2,cam.vh/2),cam.overview);
- if(native?.savePhoto){notice(native.savePhoto(url,name,caption)?'사진을 찍었어요. 오늘의 숲에서 앨범을 열 수 있어요.':'사진을 저장하지 못했어요.');return;}
- const link=document.createElement('a');link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();
- ForestPhotoAlbum.save(url,caption,+d).then(
-  ()=>notice('사진을 찍었어요. 오늘의 숲에서 앨범을 열 수 있어요.'),
-  ()=>notice('사진을 내려받았어요. 앨범에는 담지 못했어요.'));
+ const saved='사진을 찍었어요. 오늘의 숲에서 앨범을 열 수 있어요.';
+ const failure='사진을 저장하지 못했어요.';
+ if(native?.savePhoto){
+  try{notice(native.savePhoto(url,name,caption)?saved:failure);}catch{notice(failure);}
+  return;
+ }
+ if(download){
+  const link=document.createElement('a');link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();
+ }
+ return ForestPhotoAlbum.save(url,caption,+d).then(
+  ()=>notice(saved),()=>notice(download?'사진을 내려받았어요. 앨범에는 담지 못했어요.':failure));
+}
+function takePhoto(){
+ if(!scene.ready||inspector||storySession)return;
+ carry.cancel();const sel=scene.selected;let url='';
+ try{scene.selected=null;scene.draw();url=$('garden').toDataURL('image/png');}catch{}finally{scene.selected=sel;scene.draw();}
+ const cam=scene.camera;
+ saveForestPhoto(url,ForestPhotoAlbum.caption(state,cam.world(cam.vw/2,cam.vh/2),cam.overview),true);
+}
+async function takeMomentPhoto(){
+ const play=inspector;
+ if(!play?.clip||momentPhotoFor===play||!scene.hasMomentImage(play))return;
+ play.pause();momentPhotoFor=play;updateMomentControls();
+ try{
+  const cam=scene.camera,point=cam.world(cam.vw/2,cam.visibleHeight/2);
+  const caption=ForestMoments.title(play.clip)+' · '+ForestPhotoAlbum.caption(play.state,point,false);
+  await saveForestPhoto(scene.canvas.toDataURL('image/png'),caption);
+ }catch{notice('사진을 찍지 못했어요.');}
+ finally{
+  if(momentPhotoFor===play)momentPhotoFor=null;
+  if(inspector===play)updateMomentControls();
+ }
 }
 $('photo').onclick=takePhoto;
 
@@ -1875,7 +1915,9 @@ function update(){if(!state)return;updateFriendActivities();updateWaitingGuest()
 function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;const a=b.dataset.action;
  if(inspector){
   if(a==='moment-close')closeMoment();
-  if(a==='moment-restart')inspector.restart();
+  if(a==='moment-toggle')toggleMoment();
+  if(a==='moment-photo')takeMomentPhoto();
+  if(a==='moment-restart'&&inspector.clip){inspector.restart();updateMomentControls();}
   if(a==='admin-motion-close'||a==='admin-toggle'){stopMotionPreview();renderAdmin();}
   if(a==='admin-motion-replay')startMotionPreview(inspector.kind,inspector.species);
   if(a==='admin-motion-next'){try{inspector.next();renderAdmin();}catch(error){notice(error.message);}}
@@ -2138,7 +2180,7 @@ scene.socialGestureOnScreen=(friend,position=friend)=>{
  const bottom=Math.min(camera.visibleHeight,scene.dialogueBottom());
  return point.x>size*.5&&point.x<camera.vw-size*.5&&point.y>size&&point.y<bottom-12;
 };
-function tick(now){requestAnimationFrame(tick);if(inspector){const label=$(inspector.clip?'moment-status':'admin-motion-status'),value=inspector.status();if(label&&label.textContent!==value)label.textContent=value;updateSunlight();last=now;return;}if(!ready||!foreground||storageFailed||!$('welcome').hidden){last=now;return;}const elapsed=(now-last)/1000;last=now;if(tab==='visit')drawVisit(now/1000);if(elapsed>5){F.pause(state,state.savedAt);nativeResume();return;}if(adminAdvanceStep()){adminOverlay(now);return;}acc=Math.min(24,acc+elapsed*(adminOn?adminSpeed:1));
+function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)updateMomentControls();else updateText($('admin-motion-status'),inspector.status());updateSunlight();last=now;return;}if(!ready||!foreground||storageFailed||!$('welcome').hidden){last=now;return;}const elapsed=(now-last)/1000;last=now;if(tab==='visit')drawVisit(now/1000);if(elapsed>5){F.pause(state,state.savedAt);nativeResume();return;}if(adminAdvanceStep()){adminOverlay(now);return;}acc=Math.min(24,acc+elapsed*(adminOn?adminSpeed:1));
  // If a frame falls behind, spread the remaining simulation ticks across frames.
  const start=performance.now();let steps=0;while(acc>=1&&(!steps||performance.now()-start<8)){acc--;steps++;const next=copyForTick(state);if(adminOn&&adminLock){next.weather.remaining=Math.max(next.weather.remaining||0,30);next.weather.strongSeconds=0;}   /* 1.2.11: a locked strong wind keeps blowing (the natural 90 s fade to 45 is skipped) */
  const guest=F.Recruitment.visible(state),guestEngaged=tab==='visit'||!!guest&&tab==='world'&&selected===guest.id&&!$('select-card').hidden&&!editor;

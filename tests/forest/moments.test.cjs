@@ -214,6 +214,42 @@ test('replay time stays accurate even when the canvas skips frames',()=>{
  Scene.prototype.frame.call(scene,1900);
  assert.deepEqual(times,[.45,.1]);
 });
+test('paused replays keep their painted frame, repaint after invalidation and resume without skipping time',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const source=fs.readFileSync(require.resolve(web+'/scene'),'utf8');
+ const Scene=vm.runInNewContext(source+'\nForestScene',{requestAnimationFrame(){}});
+ const recorder=Moments.create(),s=run(shelfVisit(),recorder,12),[clip]=recorder.list(s);
+ const play=Moments.player(clip,false),draws=[];
+ const scene=Object.assign(Object.create(Scene.prototype),{
+  ready:true,w:393,last:1000,inspector:play,draw(){draws.push(this.phase);}
+ });
+ assert.equal(scene.hasMomentImage(play),false);
+ scene.frame(1450);
+ const {time,fraction,momentFrame}=play;
+ assert.equal(scene.hasMomentImage(play),true);
+ play.pause();
+ assert.equal(play.status(),'일시정지');
+ scene.frame(8450);
+ assert.deepEqual(draws,[time]);
+ assert.equal(play.fraction,fraction);
+ assert.equal(play.momentFrame,momentFrame);
+ scene.paintedMoment=null;
+ assert.equal(scene.hasMomentImage(play),false);
+ scene.frame(8500);
+ assert.deepEqual(draws,[time,time]);
+ assert.equal(scene.hasMomentImage(play),true);
+ play.play();
+ assert.equal(play.status(),'재생 중');
+ scene.frame(8550);
+ assert.ok(Math.abs(play.time-time-.05)<1e-9);
+ scene.frame(15000);
+ assert.equal(play.status(),'재생 완료');
+ assert.equal(scene.hasMomentImage(play),true);
+ play.play();
+ assert.equal(play.status(),'재생 중');
+ assert.equal(play.time,clip.frames[0].tick);
+ assert.equal(scene.hasMomentImage(play),false);
+});
 test('autumn lake leaves stay inside the real water, are always present, and allow a read-only glance',()=>{
  const s=F.create(0,3);s.worldTick=7400;
  assert.deepEqual(Leaves.points(s,0),[]);

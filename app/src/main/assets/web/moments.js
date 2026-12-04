@@ -302,10 +302,13 @@ function player(clip,reduced){
  const base=clone(clip.background),frames=clone(clip.frames);
  base.settings.reducedMotion=reduced;
  let elapsed=0,index=-1;
- const p={state:base,clip,point:clip.point,time:0,fraction:0,finished:false,
-  status:()=>p.finished?'재생 완료':'재생 중',
-  restart(){elapsed=0;index=-1;p.update(0);},
+ const p={state:base,clip,point:clip.point,time:0,fraction:0,paused:false,finished:false,
+  status:()=>p.finished?'재생 완료':p.paused?'일시정지':'재생 중',
+  pause(){if(!p.finished)p.paused=true;},
+  play(){if(p.finished)p.restart();else p.paused=false;},
+  restart(){elapsed=0;index=-1;p.paused=p.finished=false;p.update(0);},
   update(dt){
+   if(p.paused||p.finished)return;
    elapsed=Math.min(frames.length-.001,elapsed+dt);
    const at=reduced?Math.min(frames.length-1,Math.floor(frames.length*.55)):Math.floor(elapsed);
    const frame=frames[at];
