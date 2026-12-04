@@ -98,11 +98,11 @@ function create(){
   else pending.set(key,{key,atlas,type,cell,strength,direction,maxWidth,touched});
   fill();
  }
- function draw(c,atlas,{type,cell,wind,bearing,phase,x,y,width,height,anchor,facing,compact,prepare=true,nativeOnly=false}){
+ function draw(c,atlas,{type,cell,stage='main',wind,bearing,phase,x,y,width,height,anchor,facing,compact,prepare=true,nativeOnly=false}){
   const strength=band(wind);
   if(disabled||strength<=LIGHT_WIND_BAND||!available())return false;
   const {direction,index}=windFrame(phase,bearing,x,y);
-  const side=direction*facing,profile=type+':'+cell+':'+strength+':'+side;
+  const side=direction*facing,profile=type+':'+cell+':'+strength+':'+side+(stage==='main'?'':':'+stage);
   const small=profile+':compact';
   let key=compact?small:profile;
   if(!ready.has(key)){
