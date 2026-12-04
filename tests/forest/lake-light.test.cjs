@@ -14,6 +14,22 @@ function state(t){
  return s;
 }
 
+test('thin ice grows inward from the painted shore and spring thaw leaves ice in the middle',async()=>{
+ const art=await loadImage(path.join(web,'assets/forest/lake/lake-ice.png'));
+ const sample=(amount,thawing)=>{
+  const bitmap=FX.partialLakeIce(art,amount,thawing);
+  const ctx=bitmap.getContext('2d');
+  const {data}=ctx.getImageData(0,0,bitmap.width,bitmap.height);
+  let covered=0;for(let i=3;i<data.length;i+=4)covered+=data[i];
+  return {center:data[(Math.floor(bitmap.height*.54)*bitmap.width+Math.floor(bitmap.width*.533))*4+3],covered};
+ };
+ const thin=sample(.22,false),growing=sample(.52,false),thaw=sample(.52,true);
+ assert.ok(thin.covered>0&&thin.covered<growing.covered);
+ assert.ok(thin.center<15&&growing.center<50);
+ assert.ok(thaw.center>200,'the last ice stays in the center');
+ assert.ok(sample(.18,true).covered<thaw.covered);
+});
+
 test('lake illumination fades around the existing morning, dusk and night clock boundaries',()=>{
  const light=t=>FX.lakeLightProfile(state(t));
  assert.equal(light(0).morning,0);assert.equal(light(90).morning,1);

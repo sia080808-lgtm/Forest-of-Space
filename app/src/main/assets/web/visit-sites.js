@@ -40,7 +40,7 @@ const realDry=z=>z.cap>0&&100*z.S/z.cap<60&&z.W<1;
 const rawSpring=z=>z.water>=1;
 
 function shoreWeather(s,{World=dep('world'),Environment=dep('environment')}={}){
- return World.lakeOpen(s)&&!World.frozen(s)&&!s.environment?.storm&&s.weather.wind<30&&
+ return World.liquidLake(s)&&!s.environment?.storm&&s.weather.wind<30&&
   Environment.precipitation(s,'rain')===0&&Environment.precipitation(s,'snow')===0;
 }
 

@@ -214,6 +214,50 @@ function lakePaper(im){
  lakePaperMasks.set(im,art);
  return art;
 }
+const lakeIceEdges=new WeakMap();
+function iceEdges(im){
+ const w=Math.min(368,im.width),h=Math.round(w*im.height/im.width),art=canvas(w,h),c=art.getContext('2d');
+ c.drawImage(im,0,0,w,h);
+ const outline=c.getImageData(0,0,w,h).data;
+ c.clearRect(0,0,w,h);c.drawImage(lakePaper(im),0,0,w,h);c.drawImage(im,0,0,w,h);
+ const pixels=c.getImageData(0,0,w,h),alpha=new Uint8Array(w*h),distance=new Float32Array(w*h);
+ for(let i=0;i<distance.length;i++){alpha[i]=pixels.data[i*4+3];distance[i]=outline[i*4+3]>28?w+h:0;}
+ // Measure inward from the painted shore. The two passes approximate a circular distance without tracing the outline each frame.
+ for(let y=1;y<h;y++)for(let x=1;x<w-1;x++){
+  const i=y*w+x;
+  distance[i]=Math.min(distance[i],distance[i-1]+1,distance[i-w]+1,distance[i-w-1]+1.414,distance[i-w+1]+1.414);
+ }
+ for(let y=h-2;y>=0;y--)for(let x=w-2;x>=1;x--){
+  const i=y*w+x;
+  distance[i]=Math.min(distance[i],distance[i+1]+1,distance[i+w]+1,distance[i+w-1]+1.414,distance[i+w+1]+1.414);
+ }
+ let deepest=1;
+ for(const d of distance)if(d<w+h)deepest=Math.max(deepest,d);
+ for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
+  const u=x/w,v=y/h;
+  const edge=.75*Math.sin(12*u+16*v)+.41*Math.sin(57*u-41*v)+.21*Math.cos(104*u+77*v);
+  distance[i]=distance[i]/deepest-edge*.034-(u-.5)*.06;
+ }
+ return {art,c,pixels,alpha,distance,key:null};
+}
+function partialLakeIce(im,amount,thawing){
+ const amountStep=Math.round(amount*48);
+ if(!im||!amountStep)return null;
+ let tile=lakeIceEdges.get(im);
+ if(!tile){tile=iceEdges(im);lakeIceEdges.set(im,tile);}
+ const key=(thawing?-1:1)*amountStep;
+ if(tile.key===key)return tile.art;
+ tile.key=key;
+ const level=amountStep/48,limit=thawing?1-level:1.10*level;
+ const softness=.052,strength=thawing?smooth(0,.09,level):smooth(0,.15,level);
+ const {distance,pixels,alpha}=tile;
+ for(let i=0;i<distance.length;i++){
+  const inside=smooth(limit-softness,limit+softness,distance[i]);
+  pixels.data[i*4+3]=alpha[i]*strength*(thawing?inside:1-inside);
+ }
+ tile.c.putImageData(pixels,0,0);
+ return tile.art;
+}
 const environment=()=>typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
 // Screen-space flakes are readable even when the camera pulls back from the snow-covered forest.
 const MAX_FLAKES=116;
@@ -401,5 +445,5 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  c.restore();
  return includeFloor;
 }
-return {canvas,snow,leafSnow,mask,groundSnow,groundSnowAt,lakePaper,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight};
+return {canvas,snow,leafSnow,mask,groundSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight};
 });

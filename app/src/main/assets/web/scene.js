@@ -110,10 +110,12 @@ class ForestScene {
   for(const [j,p] of [...(s.patches||[]),...Forest.Objects.springs(s).map(z=>({...z,kind:'spring'}))].entries()){const f=RING[p.kind||Forest.Objects.kindOf(p.id)];if(!f)continue;const [rx,dy,ry]=f,n=7+j%3;
    for(let k=0;k<n;k++){const r=(j*37+k*53)%97/97,a=(k+r*.7)/n*Math.PI*2+j,d=.8+.35*((j*13+k*29)%11)/11;o.push({x:p.x+Math.cos(a)*rx*d,y:p.y+dy+Math.sin(a)*ry*d,size:.026+.008*((j+k)%3),v:(j*3+k)%4,rot:a*1.7+k});}}
   return o.sort((a,b)=>a.y-b.y);}
- seasonProps(c,w,h){const cal=this.cal();if(!cal)return;const s=this.state(),A=this.assets,sets=cal.blend<1?[[cal.prev,1-cal.blend],[cal.id,cal.blend]]:[[cal.id,1]];
+ seasonProps(c,w,h,view){const cal=this.cal();if(!cal)return;const s=this.state(),A=this.assets,sets=cal.blend<1?[[cal.prev,1-cal.blend],[cal.id,cal.blend]]:[[cal.id,1]];
   for(const [se,al] of sets){if(se==='summer'||al<=0)continue;c.save();c.globalAlpha*=al;if(se==='winter'){this.snowCover(c,w,h,s);this.drawPrints(c,w,h);}if(se==='spring'){for(const p of [...(s.patches||[]),...(s.spring?[{x:s.spring.x,y:s.spring.y}]:[])]){const x=p.x*w,y=(p.y+.012)*h,r=.1*w,g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(170,198,132,.13)');g.addColorStop(1,'rgba(170,198,132,0)');c.save();c.translate(x,y);c.scale(1,.42);c.translate(-x,-y);c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();c.restore();}for(const q of this.bloomSpots(s)){const im=A['prop_bloom-'+q.v];if(!im)continue;const dw=q.size*w,dh=dw*im.height/im.width;c.save();c.translate(q.x*w,q.y*h);if(q.flip)c.scale(-1,1);c.drawImage(im,-dw/2,-dh,dw,dh);c.restore();}}
    if(se==='autumn'){const L=['maple-1','ginkgo-1','maple-2','ginkgo-2'];for(const q of this.leafRing(s)){const im=A['prop_'+L[q.v]];if(!im)continue;const sz=q.size*w,kk=sz/Math.max(im.width,im.height);c.save();c.translate(q.x*w,q.y*h);c.scale(1,.6);c.rotate(q.rot);c.drawImage(im,-im.width*kk/2,-im.height*kk/2,im.width*kk,im.height*kk);c.restore();}}
-   c.restore();}}
+   c.restore();}
+  this.winterLake(c,w,h,s,cal,view);
+ }
  // winter: one continuous snow cover over most of the ground (cached), the paper showing through in thawing patches;
  // paper-white with a faint cool grey wash along its edges, like snow left blank in an ink painting
  // 1.0.2 (user: B): in a winter whose lake stays open (마른 숲 건기) the snow still covers the shore; only the open water of
@@ -128,7 +130,7 @@ class ForestScene {
   }
   return this.openWaterCache.get(f);
  }
- // Draw the stored land snow over the paper while leaving the lake's surface to the winter art.
+ // The land follows stored snowfall; the lake surface follows its own freezing and thawing clock.
  snowCover(c,w,h,s){
   const world=Forest.World,b=world.bounds(s);
   const cover=this.groundSnowLayer=ForestEffects.groundSnow(c,s,b,w,h);
@@ -136,14 +138,29 @@ class ForestScene {
   c.save();
   c.fillStyle='rgba(144,151,145,.10)';c.fillRect(x,y,dw,dh);
   if(cover.art)c.drawImage(cover.art,x,y,dw,dh);
-  if(world.lakeOpen(s)){
-   const frozen=world.frozen(s),ice=this.assets.lakeIce,image=frozen?ice:this.openWater();
-   const paper=ForestEffects.lakePaper(ice);
-   if(paper)c.drawImage(paper,1.05*w,-.25*h,2.25*w,1.5*h);
-   if(image)c.drawImage(image,1.05*w,-.25*h,2.25*w,1.5*h);
-   if(!frozen)this.drawLakeLight(c,w,h,s);
-  }
   c.restore();
+ }
+ winterLake(c,w,h,s,cal,view){
+  const W=Forest.World;
+  if(!W.lakeOpen(s)||view&&!W.mayCrossWater(s,view.x0-.10,view.y0-.10,view.x1+.10,view.y1+.10))return;
+  const {stage,amount}=W.iceState(s),winter=seasonAmount(cal,'winter'),ice=this.assets.lakeIce;
+  if(winter<=0&&amount<=0)return;
+  const x=1.05*w,y=-.25*h,dw=2.25*w,dh=1.5*h;
+  if(amount===1){
+   const paper=ForestEffects.lakePaper(ice);
+   if(paper)c.drawImage(paper,x,y,dw,dh);
+   if(ice)c.drawImage(ice,x,y,dw,dh);
+   return;
+  }
+  if(winter>0){
+   c.save();c.globalAlpha*=winter;
+   const paper=ForestEffects.lakePaper(ice),water=this.openWater();
+   if(paper)c.drawImage(paper,x,y,dw,dh);
+   if(water)c.drawImage(water,x,y,dw,dh);
+   this.drawLakeLight(c,w,h,s);c.restore();
+  }
+  const partial=ForestEffects.partialLakeIce(ice,amount,stage==='thawing');
+  if(partial)c.drawImage(partial,x,y,dw,dh);
  }
  snowPrintOpacity(pos){
   return this.groundSnowLayer?Math.max(0,Math.min(1,(ForestEffects.groundSnowAt(this.groundSnowLayer,pos)-.08)*2.4)):1;
@@ -410,7 +427,7 @@ class ForestScene {
   const shelf=Forest.World.stoneShelves(s).find(q=>Forest.World.inside(s,point,Forest.World.shelfBounds(q)));
   if(shelf)return this.onSelect('patch',shelf.id);
   const boat=s.world?.lake?.boat;
-  if(boat&&!Forest.World.frozen(s)&&Forest.dist(boat,point)<.11)return this.onSelect('patch','lily-boat');
+  if(boat&&Forest.World.liquidLake(s)&&Forest.dist(boat,point)<.11)return this.onSelect('patch','lily-boat');
   const tree=Forest.Trees.active(s).find(t=>Forest.dist(t,point)<.085);
   if(tree)return this.onSelect('patch',tree.id);
   const p=s.patches.find(p=>Forest.dist(p,point)<.1)||(s.objects?.litter?.piles||[]).find(p=>Forest.dist(p,point)<.05);
@@ -443,7 +460,7 @@ class ForestScene {
  drawGreeting(canvas,pet,{point=pet,time=0,reactionAge=null}={}){
   if(!this.ready)return;
   const s=this.state(),width=canvas.width,height=canvas.height,c=canvas.getContext('2d'),cal=this.cal();
-  const key=[pet.id,point.x,point.y,width,height,s.layoutRevision,s.world.regions.join(','),cal?.id,cal?.blend<.5,Forest.Environment.timeKey(s),s.weather.kind,Forest.World.frozen(s)].join('|');
+  const key=[pet.id,point.x,point.y,width,height,s.layoutRevision,s.world.regions.join(','),cal?.id,cal?.blend<.5,Forest.Environment.timeKey(s),s.weather.kind,Math.round(Forest.World.iceState(s).amount*48)].join('|');
   if(this.greetingShot?.canvas!==canvas||this.greetingShot.key!==key){
    const scale=width/120,foot={x:width*.50,y:height*.66};
    const tx=foot.x-point.x*this.w*scale,ty=foot.y-point.y*this.h*scale;
@@ -480,7 +497,7 @@ class ForestScene {
   c.rect(region.x0*w,region.y0*h,(region.x1-region.x0)*w,(region.y1-region.y0)*h);c.clip();
   const trees=Forest.Trees.drafts(s,{}).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
   scene.drawFloor(c,w,h,trees,cal,view);
-  scene.seasonProps(c,w,h);
+  scene.seasonProps(c,w,h,view);
   scene.drawSouth(c,w,h,s);
   scene.drawTreeGround(c,s,trees,w,h,cal,view);
   for(const f of s.shelters?.facilities||[])scene.shelterArt(f);
@@ -1638,7 +1655,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  }
  drawLilies(c,w,h){const s=this.state(),W=Forest.World,A=this.assets,tk=Forest.Environment?.timeKey?.(s),t=s.settings.reducedMotion?0:this.phase||0;
   const boat=s.world?.lake?.boat,leaf=A.lily_leaf;
-  if(boat&&leaf&&!W.frozen(s)){const rider=boat.rider&&s.individuals.find(p=>p.id===boat.rider),pose=rider&&this.lilyRidePose(rider);const pos=this.boatPosition(boat),x=pos.x*w,y=pos.y*h;c.save();c.translate(x,y);c.rotate(.035*Math.sin(t*1.4)+(pose?.leafTilt||0));if(rider&&['neolbi','superbum'].includes(rider.species))c.scale(1.25,1.25);c.drawImage(leaf,-76,-45,152,76);if(boat.rider){c.strokeStyle='rgba(235,248,244,.62)';c.lineWidth=1;c.beginPath();c.ellipse(0,1,29+Math.sin(t*2)*2,9,0,0,Math.PI);c.stroke();}c.restore();}
+  if(boat&&leaf&&W.liquidLake(s)){const rider=boat.rider&&s.individuals.find(p=>p.id===boat.rider),pose=rider&&this.lilyRidePose(rider);const pos=this.boatPosition(boat),x=pos.x*w,y=pos.y*h;c.save();c.translate(x,y);c.rotate(.035*Math.sin(t*1.4)+(pose?.leafTilt||0));if(rider&&['neolbi','superbum'].includes(rider.species))c.scale(1.25,1.25);c.drawImage(leaf,-76,-45,152,76);if(boat.rider){c.strokeStyle='rgba(235,248,244,.62)';c.lineWidth=1;c.beginPath();c.ellipse(0,1,29+Math.sin(t*2)*2,9,0,0,Math.PI);c.stroke();}c.restore();}
   for(const l of s.world?.lake?.lilies||[]){let st=W.lilyStage(s,l);if(!st)continue;
    if(st==='full'||st==='half'){if(tk==='night'||tk==='deep'||s.weather.kind==='rain'&&s.weather.intensity>=.6)st='bud';else if(st==='full'&&(tk==='dusk'||tk==='dawn'))st='half';}
    const im=A['lily_'+st];if(!im)continue;let hsh=0;for(const ch of l.id)hsh=(hsh*31+ch.charCodeAt(0))>>>0;const k=.85+(hsh%31)/100,dw=64*k,dh=dw*im.height/im.width,flip=hsh&1;
@@ -2078,7 +2095,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   return {side,glide,push:launch,brake,crouch:.05*glide+.28*launch+.28*brake};
  }
  iceSlipAge(s,p,pos,phase,seed=friendPoseSeed(p.id)){
-  if(!Forest.World.onIce(s,pos))return null;
+  if(!Forest.World.iceEntry(s)||!Forest.World.onIce(s,pos))return null;
   const age=(phase+seed*1.7)%8;
   return age>=0&&age<ICE_SLIP_LENGTH?age:null;
  }
@@ -2258,7 +2275,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const springPetals=seasonAmount(cal,'spring')>.8,trees=Forest.Trees.drafts(s,this.preview).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
   const winter=seasonAmount(cal,'winter')>=.5;
   if(!this.inspector)this.resetSnowTrail(s,winter);
-  enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
+  enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h,view);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
   const groundPools=s.weather.kind==='snow'?[]:globalThis.ForestAfterRain?.groundPools(s)??[];
   for(const pool of groundPools){
@@ -2345,7 +2362,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const riders=[];// friends drawn on top of the sun rock this frame (0.6.31)
   const guest=Forest.Recruitment.visible(s),actors=s.individuals.filter(p=>p.active);
   const placementFor=p=>p===followedFriend?followedPlacement:this.friendPlacement(s,p,fraction,swimFor(p.id));
-  const icePlaces=view.x1>1.25&&s.mode==='game'&&!this.paused&&!this.inspector&&!this.editing&&!this.carry&&!s.settings.reducedMotion&&Forest.World.frozen(s)
+  const icePlaces=view.x1>1.25&&s.mode==='game'&&!this.paused&&!this.inspector&&!this.editing&&!this.carry&&!s.settings.reducedMotion&&Forest.World.iceEntry(s)
    ?new Map(actors.map(p=>[p.id,placementFor(p)])):null;
   const iceCue=this.iceWatch(s,actors,icePlaces,view,fraction);
   if(guest)actors.push(guest);

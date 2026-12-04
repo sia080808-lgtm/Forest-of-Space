@@ -9,7 +9,7 @@ const environment=()=>dep('environment','ForestEnvironment');
 function calm(s){
  const e=environment();
  return vitals().isDay(s)&&!['night','deep'].includes(e.timeKey(s))&&!['rain','snow','storm','typhoon'].includes(s.weather.kind)&&s.weather.wind<30&&
-  e.precipitation(s,'rain')===0&&e.precipitation(s,'snow')===0&&!world().frozen(s)&&e.season(s)!=='winter';
+  e.precipitation(s,'rain')===0&&e.precipitation(s,'snow')===0&&world().liquidLake(s)&&e.season(s)!=='winter';
 }
 function bankSide(point){
  const lake=world().LAKE,dx=point.x-lake.cx;

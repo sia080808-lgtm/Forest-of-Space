@@ -98,7 +98,7 @@ function lakeReady(s){const st=s?.world?.lake;return !!st?.ready&&!lakeOpen(s);}
 const LILY=Object.freeze({check:90,chance:.3,max:12,gap:.08,len:3600,stages:Object.freeze([['leaf',400],['bud',900],['half',1300],['full',2500],['sink',2900],['wither',3300]]),fall:Object.freeze([400,800])});
 const ORDER=['leaf','bud','half','full','sink','wither'];
 function lrnd(s){s.rng.lake??=((s.rng.weather^0x6a09e667)>>>0)||1;let x=s.rng.lake>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;s.rng.lake=x>>>0;return (x>>>0)/4294967296;}
-function seasonAt(s){const el=Math.max(0,s.worldTick-(s.environment?.calendar?.start??0)),n=Math.floor(el/LILY.len);return {i:n%4,into:el-n*LILY.len};}
+function seasonAt(s){const el=Math.max(0,s.worldTick-(s.environment?.calendar?.start??0)),n=Math.floor(el/LILY.len);return {i:n%4,into:el-n*LILY.len,year:Math.floor(n/4)};}
 function lilyStage(s,l){const a=s.worldTick-l.born;let st=null;for(const [n,end] of LILY.stages)if(a<end){st=n;break;}if(!st)return null;
  if(l.fall!=null&&s.worldTick>=l.fall&&ORDER.indexOf(st)<4){const f=s.worldTick-l.fall;return f<LILY.fall[0]?'sink':f<LILY.fall[1]?'wither':null;}return st;}
 function lilyStep(s){const st=s.world.lake??={ready:true,scents:LAKE.scents};st.lilies??=[];const c=seasonAt(s);
@@ -123,6 +123,15 @@ function lakeX(s){const x1=Math.min(bounds(s).x1,REGIONS.lakeshore.x1);return 1.
 // points just outside the water all round the lake (fixed shape), for the nearest shore
 const RING=(()=>{const r=[];for(let k=0;k<144;k++){const a=k/144*Math.PI*2;let d=.3;while(d<2&&waterD(LAKE.cx+Math.cos(a)*LAKE.ru*d,LAKE.cy+Math.sin(a)*LAKE.rv*d)<1.07)d+=.005;r.push({x:Math.round((LAKE.cx+Math.cos(a)*LAKE.ru*d)*1e4)/1e4,y:Math.round((LAKE.cy+Math.sin(a)*LAKE.rv*d)*1e4)/1e4});}return Object.freeze(r);})();
 function nearShore(s,p){const b=bounds(s);let best=null,bd=1e9;for(const q of RING){if(q.x<1.25||q.x>b.x1-.03||q.y<b.y0+.03||q.y>b.y1-.03)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best=q;}}return best;}
+function freeLanding(s,p,free){
+ const distance=q=>(q.x-p.x)**2+(q.y-p.y)**2;
+ return RING.slice().sort((a,b)=>distance(a)-distance(b)).find(free);
+}
+function dryLanding(s,p,space){
+ const usable=q=>space.walkable(s,q,p.id);
+ return freeLanding(s,p,q=>usable(q)&&!s.individuals.some(a=>a!==p&&a.active&&
+  space.distance(q,a)<(space.diameter(p)+space.diameter(a))/2))||freeLanding(s,p,usable);
+}
 function waterSpot(s,lo,hi,away=.06){const L=s.world.lake.life;for(let k=0;k<20;k++){const x=lakeX(s),y=-.15+lrnd(s)*1.3,d=waterD(x,y);if(d>lo&&d<hi&&!L.some(o=>Math.hypot(o.x-x,(o.y-y)*.62)<away))return {x:Math.round(x*1e4)/1e4,y:Math.round(y*1e4)/1e4};}return null;}
 function shoreSpot(s){for(let k=0;k<12;k++){const x=lakeX(s),y=-.1+lrnd(s)*1.2,d=waterD(x,y);if(d>1.06&&d<1.14&&x<bounds(s).x1-.05)return {x:Math.round(x*1e4)/1e4,y:Math.round(y*1e4)/1e4};}return null;}
 // 1.1.2 (user: "현재 호수 생물들 이동 반경 어케댐" → "2번 ㄱㄱ"): lake life used to stay where it was born and only circled
@@ -197,8 +206,51 @@ const FX=Object.freeze({frogNear:.12,watchNear:.3,watchMood:4,fireMood:3,fireCha
 function dayTime(s){return ((s.worldTick%1200)+1200)%1200;}
 // 1.0.1: the lake freezes only in a cold winter (climate base + winter change under 45: 촉촉한·온화한·서늘한 숲). The dry forest's
 // winter stays warm (50), so its lake stays open and a thirsty friend can still drink at the shore (user: "마른 숲에는 호수 안 얼게")
-const ICE_T=45;
-function frozen(s){if(!lakeOpen(s)||seasonAt(s).i!==3)return false;const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,c=s.environment?.climate||'C01',k=E?.CLIMATES?.[c],fx=E?.SEASON_FX?.[c]?.winter;return !k||!fx||k.T+fx.T<ICE_T;}
+const ICE=Object.freeze({temperature:45,freeze:90,leave:60,thaw:180});
+const OPEN_LAKE=Object.freeze({stage:'water',amount:0});
+function freezingClimate(s){
+ const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
+ const c=s.environment?.climate||'C01',k=E?.CLIMATES?.[c],fx=E?.SEASON_FX?.[c]?.winter;
+ return !k||!fx||k.T+fx.T<ICE.temperature;
+}
+function validIce(ice){return ice&&Number.isSafeInteger(ice.year)&&ice.year>=0&&
+ (ice.start===null||Number.isSafeInteger(ice.start)&&ice.start>=-ICE.freeze&&ice.start<LILY.len);}
+function iceState(s){
+ if(!lakeOpen(s))return OPEN_LAKE;
+ const {i,into,year}=seasonAt(s),saved=s.world.lake?.ice;
+ if(i===3){
+  const start=saved?.year===year?saved.start:freezingClimate(s)?0:null;
+  if(start===null||start>into)return OPEN_LAKE;
+  const amount=Math.min(1,(into-start)/ICE.freeze);
+  return {stage:amount===1?'frozen':'forming',amount};
+ }
+ if(i===0&&into<ICE.thaw&&saved?.year===year-1&&saved.start!==null){
+  const peak=Math.min(1,(LILY.len-1-saved.start)/ICE.freeze);
+  const leave=peak===1?ICE.leave:0;
+  if(into<leave)return {stage:'leaving',amount:1};
+  return {stage:'thawing',amount:peak*(1-(into-leave)/(ICE.thaw-leave))};
+ }
+ return OPEN_LAKE;
+}
+function updateIce(s,legacy=false){
+ if(!lakeOpen(s))return;
+ const {i,into,year}=seasonAt(s);
+ if(i!==3)return;
+ const lake=s.world.lake??={ready:true,scents:0},saved=lake.ice;
+ if(saved!==undefined&&!validIce(saved))return;
+ const cold=freezingClimate(s);
+ if(saved?.year!==year||saved.start>into){
+  const occupied=legacy&&cold&&s.individuals.some(p=>p.active&&!p.mounted&&p.id!==lake.boat?.rider&&inWater(s,p));
+  lake.ice={year,start:!cold?null:occupied?-ICE.freeze:0};
+ }else if(saved.start===null&&cold){
+  saved.start=into;
+ }else if(saved.start!==null&&!cold&&into-saved.start<ICE.freeze){
+  saved.start=null;
+ }
+}
+const iceEntry=s=>iceState(s).stage==='frozen';
+const liquidLake=s=>lakeOpen(s)&&iceState(s).stage==='water';
+function frozen(s){const {stage}=iceState(s);return stage==='frozen'||stage==='leaving';}
 function dragonfliesVisible(s){
  const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
  const w=s.weather,time=E.timeKey(s);
@@ -223,8 +275,14 @@ function found(s,event,id,text){s.discoveries??={};if(s.discoveries[id])return;s
 function watchers(s,x,y,mood){const fx=s.world.lake.fx;let n=0;for(const p of s.individuals)if(p.active&&!p.mounted&&Math.hypot(p.x-x,(p.y-y)*.62)<FX.watchNear){p.mood=Math.min(100,p.mood+mood);fx.react[p.id]={k:'watch',at:s.worldTick};n++;}return n;}
 function fxStep(s,event){const st=s.world.lake,fx=st.fx??={},t=s.worldTick,c=seasonAt(s),day=Math.floor(t/1200),tt=dayTime(s),friends=s.individuals.filter(p=>p.active&&!p.mounted);fx.react??={};
  for(const id of Object.keys(fx.react))if(t-fx.react[id].at>30||!friends.some(p=>p.id===id))delete fx.react[id];
- // spring thaw: anyone still standing where the ice was walks out onto the shore
- if(!frozen(s))for(const p of friends)if(p.id!==st.boat?.rider&&inWater(s,p)){const q=nearShore(s,p);if(q){p.x=q.x;p.y=q.y;}}
+ // Recover an interrupted or skipped thaw. Ordinary spring exits use the walking path in the engine.
+ if(!frozen(s))for(const p of friends)if(p.id!==st.boat?.rider&&inWater(s,p)){
+  const space=typeof module==='object'?require('./spatial.js'):globalThis.ForestSpace;
+  const q=space&&dryLanding(s,p,space)||nearShore(s,p);
+  if(q){p.x=q.x;p.y=q.y;delete p.walkPlan;
+   if(p.stroll?.ice||inWater(s,p.stroll??p))delete p.stroll;
+   p.motion={kind:'idle',path:[{...q}],distance:0,water:0,tick:t};}
+ }
  // 개구리 깜짝: a frog close to a friend plops into the water; the friend jumps (once a day for each friend)
  if(c.i===1){fx.frog??={};for(const id of Object.keys(fx.frog))if(fx.frog[id]!==day)delete fx.frog[id];
   for(const o of st.life||[])if(o.kind==='frog'&&!(t-(o.dive??-1e9)<24))for(const p of friends)if(fx.frog[p.id]!==day&&Math.hypot(p.x-o.x,(p.y-o.y)*.62)<FX.frogNear){fx.frog[p.id]=day;o.dive=t;fx.react[p.id]={k:'startle',at:t};event?.(s,'world',p.name+' · 개구리가 퐁 뛰어들어 깜짝 놀랐어요.',{viewPoint:{x:o.x,y:o.y}});break;}}
@@ -234,7 +292,7 @@ function fxStep(s,event){const st=s.world.lake,fx=st.fx??={},t=s.worldTick,c=sea
   if(fx.fire.on&&!fx.fire.seen&&clearCalm(s)){fx.fire.seen=true;for(const p of friends)if(p.x>1.0){p.mood=Math.min(100,p.mood+FX.fireMood);fx.react[p.id]={k:'watch',at:t};}event?.(s,'world','물가에 반딧불이 떠올랐어요.',{viewPoint:{x:LAKE.cx-LAKE.ru,y:LAKE.cy}});found(s,event,'lake-fireflies','여름밤 물가의 반딧불을 보았어요.');}}
  else if(c.i!==1)delete fx.fire;
  // 겨울 얼음 놀이: walking on the frozen lake is a little treat
- if(frozen(s))for(const p of friends)if(onIce(s,p)&&p.mood<FX.iceCap)p.mood=Math.min(FX.iceCap,p.mood+FX.iceMood);}
+ if(iceEntry(s))for(const p of friends)if(onIce(s,p)&&p.mood<FX.iceCap)p.mood=Math.min(FX.iceCap,p.mood+FX.iceMood);}
 // 0.9.4 물가에서 물 마시기: the shore point nearest a friend (just outside the water, walkable is checked by the caller);
 // none while the lake is closed or frozen.
 // 1.2.5 (user: "호수 가는 길에서 멈추는 버그"): two thirsty friends picked the same nearest shore spot; the second could find no
@@ -255,6 +313,8 @@ function lakeStep(s,event){if(!s.world)return;if(lakeOpen(s)){lilyStep(s);lifeSt
 // 관리자: open the shore at once, skipping the growth conditions and the three walks (settings > 개발 검수; user: "관리자 권한으로 해금 조건 푸는 설정")
 function openLake(s){if(!s.world||lakeOpen(s))return false;const st=s.world.lake??={ready:false,scents:0};st.ready=true;st.scents=Math.max(st.scents,LAKE.scents);st.openedAt=s.worldTick;s.world.regions=[...s.world.regions,'lakeshore'];return true;}
 function validate(s){if(s.world===undefined)return;
+ const ice=s.world?.lake?.ice;
+ if(ice!==undefined&&!validIce(ice))throw Error('호수 결빙 기록을 확인해 주세요.');
  const copies=s.world?.shelfCopies;
  if(copies!==undefined&&(!copies||typeof copies!=='object'||Array.isArray(copies)||
   Object.keys(copies).some(id=>!SHELF_IDS.slice(1).includes(id))))throw Error('돌 선반 복사 기록을 확인해 주세요.');
@@ -266,5 +326,5 @@ function validate(s){if(s.world===undefined)return;
   if(boxes.some((box,i)=>boxes.slice(i+1).some(other=>boxesOverlap(box,other))))throw Error('돌 선반끼리 겹쳐 있어요.');
  }
  {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
-return Object.freeze({nearShore,freeLanding:(s,p,free)=>RING.filter(q=>free(q)).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0],fillLake,REGIONS,REGION_NAMES,SIGHTING_KINDS,regionAt,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,SWIM,FX,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere});
+return Object.freeze({nearShore,freeLanding,dryLanding,fillLake,REGIONS,REGION_NAMES,SIGHTING_KINDS,regionAt,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere});
 });

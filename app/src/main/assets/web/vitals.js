@@ -44,7 +44,7 @@ const COOL=Object.freeze({reach:1.2,light:15});
 function nearOpenLake(s,p){
  if(p.x<=1.15)return false;
  const W=dep('world');
- return W.lakeOpen(s)&&!W.frozen(s)&&W.waterD(p.x,p.y)<COOL.reach;
+ return W.liquidLake(s)&&W.waterD(p.x,p.y)<COOL.reach;
 }
 function coolAt(s,p){return isDay(s)&&dep('environment').season(s)==='summer'&&nearOpenLake(s,p);}
 const SNOW_EAT=3/60;

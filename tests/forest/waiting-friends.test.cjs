@@ -85,7 +85,7 @@ test('an eligible requested reunion wins the empty slot but a frozen-lake reques
  arrive(frozen,'maria');
  R.defer(frozen,F.event);
  R.requestReturn(frozen,'maria');
- frozen.worldTick=10800;
+ frozen.worldTick=10800+F.World.ICE.freeze;
  R.startWaiting(frozen,'dico');
  ticks(frozen,R.WAIT_SECONDS);
  assert.equal(F.World.frozen(frozen),true);

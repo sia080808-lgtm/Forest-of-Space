@@ -20,7 +20,7 @@ const ease=t=>{t=clamp(t);return t*t*(3-2*t);};
 const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
 function calm(s){
  const W=dep('world'),E=dep('environment');
- return W.lakeOpen(s)&&!W.frozen(s)&&!s.environment?.storm&&s.weather.wind<30&&
+ return W.liquidLake(s)&&!s.environment?.storm&&s.weather.wind<30&&
   ['morning','noon'].includes(E.timeKey(s))&&
   E.precipitation(s,'rain')===0&&E.precipitation(s,'snow')===0&&
   !['rain','snow'].includes(s.weather.kind);
