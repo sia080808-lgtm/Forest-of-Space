@@ -279,10 +279,11 @@ function tossArt(c,assets,season,index,size,alpha){
 // 0.6.33: the leaves come off the ground. They lie scattered on the ground in front of the friend, are scooped into a
 // little heap at its feet while it crouches, flung up over its head as it hops, flutter down and come to rest on the
 // ground again, where the next scoop picks them up (no leaf appears from or fades into the air).
-function leafToss(c,assets,t,height,calendar){
+function litterClock(species,elapsed){return species==='madi'?elapsed*PLAY/MadiMotion.catalog.litter[0]:elapsed;}
+function leafToss(c,assets,t,height,calendar,passPetal=false){
  const u=mod(t,PLAY),size=Math.max(62,height*.1),season=calendar?.id??'autumn',blend=calendar?.blend??1;
  c.save();c.translate(FEET[0],FEET[1]);
- for(let i=0;i<5;i++){const r=(i*37%11)/11,side=(i%2?1:-1),peak=height*(1.08+.28*((i*53%7)/7));
+ for(let i=0;i<5;i++){if(passPetal&&i===2)continue;const r=(i*37%11)/11,side=(i%2?1:-1),peak=height*(1.08+.28*((i*53%7)/7));
   const heap={x:height*.1*(i-2)/2,y:18+6*(i%3)},ground={x:side*height*(.3+.28*r)+(i===2?height*.12:0),y:10+34*((i*29%5)/5)},rest=i*1.3+(i%2?.4:-.4);
   let x,y,rot,lift;
   if(u<.8){const k=ease(u/.8);x=ground.x+(heap.x-ground.x)*k;y=ground.y+(heap.y-ground.y)*k;rot=rest+k*.5;lift=0;}
@@ -359,8 +360,8 @@ function drawMadi(c,assets,opt){
  if(kind==='photo')motes(c,elapsed,1000,opt.reduced,opt.photo?1.8:1);
  if(kind==='bask'&&opt.baskGlow!==false)warmth(c,elapsed,1000,opt.reduced,true);
  if(kind==='litter'){
-  const tossPhase=opt.reduced?0:elapsed*PLAY/MadiMotion.catalog.litter[0];
-  leafToss(c,assets,tossPhase,1000,opt.litterCalendar);
+  const tossPhase=opt.reduced?0:litterClock('madi',elapsed);
+  leafToss(c,assets,tossPhase,1000,opt.litterCalendar,opt.passPetal&&tossPhase<PLAY);
  }
  return true;
 }
@@ -370,7 +371,7 @@ function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridl
  if(kind==='litter'){
   if(opt.reduced){drawCore(c,assets,{...opt,kind:['ridley','bosong'].includes(sp)?'litter':'idle'});leafToss(c,assets,0,h,opt.litterCalendar);return;}
   const b=playBody(t);c.save();c.translate(FEET[0],FEET[1]);c.scale(1/Math.sqrt(b.sq),b.sq);c.translate(0,b.dy);c.translate(-FEET[0],-FEET[1]);
-  drawCore(c,assets,{...opt,kind:['ridley','superbum','bosong'].includes(sp)?'litter':'idle',litterUp:litterUp(t),expression:opt.expression==='focused'?'happy':opt.expression});c.restore();leafToss(c,assets,t,h,opt.litterCalendar);return;}
+  drawCore(c,assets,{...opt,kind:['ridley','superbum','bosong'].includes(sp)?'litter':'idle',litterUp:litterUp(t),expression:opt.expression==='focused'?'happy':opt.expression});c.restore();leafToss(c,assets,t,h,opt.litterCalendar,opt.passPetal&&t<PLAY);return;}
  // SRS v2.36 코로나 긁어모으기: the body sweeps side to side over the feet (its long leaves sweep the ground)
  if(kind==='rake'){const u=opt.reduced?0:Math.sin(t*4.2);c.save();c.translate(FEET[0],FEET[1]);c.rotate(.09*u);c.translate(-FEET[0]+u*24,-FEET[1]);drawCore(c,assets,{...opt,kind:'idle',expression:opt.expression||'focused'});c.restore();return;}
  if(kind==='photo'){const b=photoBody(t,opt.reduced);c.save();c.translate(FEET[0],FEET[1]);c.rotate(b.rot);c.scale(1/Math.sqrt(b.sy),b.sy);c.translate(-FEET[0],-FEET[1]);
@@ -392,5 +393,5 @@ function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridl
  // 0.6.34: while 베이치 scratches the back of its head (hand hidden behind it, fingertips at the crown) it leans its head into the hand
  if(kind==='groom'&&sp==='bosong'&&!opt.reduced){const u=mod(t,8),q=ease(u/.9)*(1-ease((u-6.7)/1.3));c.save();c.translate(FEET[0],FEET[1]);c.rotate(.07*q);c.translate(-FEET[0],-FEET[1]);drawCore(c,assets,opt);c.restore();return;}
  return drawCore(c,assets,opt);}
-return Object.freeze({files,definition,pose,draw,litterColors,PLAY,GROOM,ITCH,PHOTO,BASK});
+return Object.freeze({files,definition,pose,draw,litterColors,litterClock,PLAY,GROOM,ITCH,PHOTO,BASK});
 });

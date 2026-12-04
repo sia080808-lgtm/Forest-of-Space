@@ -186,14 +186,31 @@ let shownMoments;
 $('moment-close').innerHTML=icon('close');
 momentPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeMoment();}});
 function updateMoments(){
- const list=$('today-replays'),clips=moments.list(state);
- const key=JSON.stringify(clips.map(clip=>clip.id));
+ const clips=moments.list(state),recent=clips.filter(clip=>!clip.starred),saved=clips.filter(clip=>clip.starred);
+ const key=JSON.stringify(clips.map(clip=>[clip.id,!!clip.starred]));
  if(shownMoments===key)return;
  shownMoments=key;
- $('today-replays-empty').hidden=clips.length>0;
- list.innerHTML=clips.map(clip=>'<li class="today-moment"><button data-action="moment-play" data-id="'+escape(clip.id)+'"><span><span class="today-story-text">'+
-  ForestMoments.title(clip)+'</span><small class="today-time">'+escape(clip.names.join(' · '))+' · '+clip.frames.length+'초</small></span><span class="today-replay-play">▶ 재생</span></button>'+
-  '<button class="moment-delete" data-action="moment-delete" data-id="'+escape(clip.id)+'" aria-label="'+ForestMoments.title(clip)+' 장면 삭제">삭제</button></li>').join('');
+ function row(clip){
+  const id=escape(clip.id),title=ForestMoments.title(clip),starred=!!clip.starred;
+  return '<li class="today-moment"><button data-action="moment-play" data-id="'+id+'"><span><span class="today-story-text">'+
+   title+'</span><small class="today-time">'+escape(clip.names.join(' · '))+' · '+clip.frames.length+'초</small></span><span class="today-replay-play">▶ 재생</span></button>'+
+   '<button class="moment-star" data-action="moment-star" data-id="'+id+'" aria-pressed="'+starred+'" aria-label="'+title+' 보관">'+(starred?'★':'☆')+'</button>'+
+   '<button class="moment-delete" data-action="moment-delete" data-id="'+id+'" aria-label="'+title+' 장면 삭제">삭제</button></li>';
+ }
+ $('recent-moments').hidden=!recent.length&&saved.length>0;
+ $('today-replays-empty').hidden=recent.length>0;
+ $('today-replays').innerHTML=recent.map(row).join('');
+ $('saved-moments').hidden=saved.length===0;
+ $('saved-replays').innerHTML=saved.map(row).join('');
+}
+function toggleMomentStar(id){
+ if(todayPanel.hidden)return;
+ const clip=moments.list(state).find(item=>item.id===id);
+ if(!clip)return;
+ if(!moments.toggleStar(state,id)){notice('장면을 보관하지 못했어요. 기기 저장 공간을 확인해 주세요.');return;}
+ updateMoments();
+ [...todayPanel.querySelectorAll('[data-action="moment-star"]')].find(b=>b.dataset.id===id)?.focus();
+ if(clip.starred&&!ForestMoments.isToday(state,clip))$('today-close').focus({preventScroll:true});
 }
 function startMoment(id){
  if(todayPanel.hidden||tab!=='world'||editor||rec||inspector)return;
@@ -211,7 +228,7 @@ function startMoment(id){
  scene.camera.setOverview(false);scene.syncWorld(F.World.bounds(next.state));
  scene.camera.setBottomOcclusion(momentPanel.offsetHeight+28);
  scene.camera.z=1.75;scene.camera.cx=next.point.x;scene.camera.cy=next.point.y;
- if(clip.kind==='shelf-reunion'||clip.kind==='leaf-brush'){
+ if(clip.kind==='shelf-reunion'||clip.kind==='leaf-brush'||clip.shared){
   const camera=scene.camera;
   const points=[clip.point,...clip.frames.flatMap(frame=>frame.people.flatMap(p=>[p,...(Array.isArray(p.motion?.path)?p.motion.path:[])]))]
    .filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
@@ -228,7 +245,7 @@ function closeMoment(){
  const id=inspector.clip.id;
  stopMotionPreview();
  toggleToday();
- [...$('today-replays').querySelectorAll('[data-action="moment-play"]')].find(b=>b.dataset.id===id)?.focus({preventScroll:true});
+ [...todayPanel.querySelectorAll('[data-action="moment-play"]')].find(b=>b.dataset.id===id)?.focus({preventScroll:true});
 }
 function deleteMoment(id){
  if(todayPanel.hidden||!moments.list(state).some(clip=>clip.id===id))return;
@@ -360,6 +377,11 @@ function leafReplayOnScreen(){
 }
 scene.onLeafBrush=hit=>{
  if(leafReplayOnScreen())moments.brush(state,hit);
+};
+scene.onSharedMoment=(cue,done)=>{
+ if(!moments.shared(state,leafReplayOnScreen()?cue:null,done)||!lastSave)return;
+ lastSave=0;
+ if(!write(state))saveFailure();
 };
 const landed=scene.landed.bind(scene);scene.landed=id=>{landed(id);audio.marker('land:'+performance.now(),'putdown',id);};
 document.addEventListener('pointerdown',()=>audio.unlock(),{passive:true});
@@ -1882,6 +1904,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='today-close'){closeToday(true);return;}
  if(a==='moment-play'){startMoment(b.dataset.id);return;}
  if(a==='moment-delete'){deleteMoment(b.dataset.id);return;}
+ if(a==='moment-star'){toggleMomentStar(b.dataset.id);return;}
  if(a==='today-live'||a==='today-story'){followToday(a,b.dataset.id);return;}
  if(a==='show-neighbor'&&tab==='dex'&&dex==='neighbors'){showNeighbor(b.dataset.id);return;}
  if(a==='album-open'){openAlbum();return;}
