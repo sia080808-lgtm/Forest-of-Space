@@ -789,11 +789,10 @@ class ForestScene {
   const left=[[89,299],[98,272],[117,243],[127,219],[151,195],[177,183],[200,168],[218,159],[238,154],
    [273,158],[305,170],[328,193],[344,231],[350,245],[328,251],[308,257],[290,273],[276,285],
    [261,295],[245,306],[232,319],[223,333],[216,345],[190,348],[157,349],[121,337],[94,323]];
-  // Extend the right edge below its stone while tucked in, so toes stay inside the opening.
-  const depth=Math.max(0,(tuck-.65)/.35);
+  // Mask the stone itself, leaving the face and feet visible in front of the lip.
   const right=[[304,258],[298,266],[295,272],[291,278],[289,284],[285,290],[283,296],
-   [283,308],[280,314],[279,320],[278,332],[277,340],[280,350],[300-20*depth,354+86*depth],
-   [452+20*depth,352+88*depth],[464+4*depth,332-32*depth],[468,310-10*depth],
+   [283,308],[280,314],[279,320],[278,332],[277,340],[280,350],[300,354],
+   [452,352],[464,332],[468,310],
    [460,288],[440,268],[410,254],[370,247],[330,249]];
   for(const [outline,top] of [[left,154],[right,246]]){
    // Once the friend reaches the front edge, reveal the body upwards as they step clear.
@@ -813,7 +812,8 @@ class ForestScene {
    if(previous)delete this.nookS[p.id];
    return null;
   }
-  const pocket=tile(246,345),inside={x:pocket.x/this.w,y:pocket.y/this.h};
+  // Rest at the mouth: the fronds tuck behind the arch while the body sits forward of the stones.
+  const mouth=tile(250,418),inside={x:mouth.x/this.w,y:mouth.y/this.h};
   const motion=p.motion?.tick===s.worldTick?p.motion:null;
   const last=previous?.id===id&&previous.layout===s.layoutRevision?previous:null;
   if(resting){
