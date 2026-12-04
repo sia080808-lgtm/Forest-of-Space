@@ -6,6 +6,75 @@ const fed=s=>{for(const p of s.individuals)Object.assign(p,{B:60,energy:80,nutri
 const calm=s=>{s.weather.kind='sun';s.weather.intensity=0;s.weather.wind=5;s.weather.remaining=200;};
 const three=s=>{const b=JSON.stringify(s.individuals[0]);while(s.individuals.filter(p=>p.active).length<3){const q=JSON.parse(b);q.id='lk'+s.individuals.length;q.x=.3+.1*s.individuals.length;q.y=.6;s.individuals.push(q);}};
 
+test('lake ice forms from the winter boundary and persists through changing weather',()=>{
+ const s=game(),p=s.individuals[0],middle={x:W.LAKE.cx,y:W.LAKE.cy};
+ W.openLake(s);s.environment.climate='C03';s.environment.climateMode='fixed';s.worldTick=10799;
+ calm(s);F.step(s);
+ a.deepEqual(W.iceState(s),{stage:'forming',amount:0});
+ a.equal(Sp.walkable(s,middle,p.id),false);
+ a.equal(Sp.placement(s,p.id,middle,false).ok,false);
+ for(let t=0;t<W.ICE.freeze/2;t++)F.step(s);
+ a.deepEqual(W.iceState(s),{stage:'forming',amount:.5});
+ a.equal(Sp.walkable(s,middle,p.id),false);
+ for(let t=0;t<W.ICE.freeze/2;t++)F.step(s);
+ a.equal(W.iceEntry(s),true);
+ a.equal(Sp.walkable(s,middle,p.id),true);
+ s.weather.kind='snow';s.weather.intensity=80;F.step(s);
+ calm(s);F.step(s);
+ a.equal(W.iceState(s).amount,1);
+ F.valid(F.migrate(F.clone(s)));
+ const dry=game();W.openLake(dry);dry.environment.climate='C04';dry.worldTick=10990;
+ a.equal(W.liquidLake(dry),true);
+});
+
+test('during spring thaw only friends already on ice can cross it to the shore',()=>{
+ const s=game();
+ W.openLake(s);three(s);fed(s);
+ s.environment.climate='C03';s.environment.climateMode='fixed';s.worldTick=14398;
+ calm(s);F.step(s);
+ const [first,second,onLand]=s.individuals;
+ Object.assign(first,{x:2.18,y:.55});Object.assign(second,{x:2.34,y:.56});
+ Object.assign(onLand,{x:1.36,y:.56});
+ const middle={x:2.25,y:.56},far={x:3.12,y:.56};
+ F.step(s);
+ a.equal(W.iceState(s).stage,'leaving');
+ a.equal(Sp.walkable(s,middle,onLand.id),false);
+ a.equal(Sp.segment(s,onLand,far,onLand.id),false);
+ a.equal(Sp.placement(s,onLand.id,middle,false).ok,false);
+ a.ok(first.motion.distance>0&&second.motion.distance>0);
+ for(let t=1;t<W.ICE.leave;t++){
+  F.step(s);
+  a.equal(W.inWater(s,onLand),false);
+  if(!W.inWater(s,first)&&!W.inWater(s,second))break;
+ }
+ a.ok(s.worldTick<14400+W.ICE.leave,'both reached land during the exit window');
+ a.ok(!W.inWater(s,first)&&!W.inWater(s,second));
+ s.worldTick=14400+W.ICE.leave+15;
+ a.equal(W.iceState(s).stage,'thawing');
+ a.equal(W.iceEntry(s),false);
+ a.equal(W.liquidLake(s),false);
+ s.worldTick=14400+W.ICE.thaw;
+ a.equal(W.liquidLake(s),true);
+ F.valid(s);
+});
+
+test('legacy saves already on the ice retain a valid position and thin ice redirects a thirsty friend',()=>{
+ const old=game(),middle={x:2.25,y:.56};
+ W.openLake(old);old.worldTick=10818;old.version='1.3.13';
+ Object.assign(old.individuals[0],middle);
+ const loaded=F.migrate(old);
+ a.equal(W.iceEntry(loaded),true);
+ a.equal(loaded.individuals[0].x,middle.x);
+ const fresh=game(),p=fresh.individuals[0];W.openLake(fresh);fed(fresh);calm(fresh);
+ fresh.environment.climate='C03';fresh.environment.climateMode='fixed';fresh.worldTick=10816;
+ Object.assign(p,{x:1.38,y:.55,B:20,nextObjectChoice:0});
+ for(let i=0;i<5;i++)F.step(fresh);
+ a.equal(W.iceState(fresh).stage,'forming');
+ a.equal(p.stroll?.lake,undefined);
+ a.ok(p.x<1.38,'thirsty walker heads away from the frozen shore');
+ F.valid(fresh);
+});
+
 test('LK-01 a save without the lake keeps the forest only; the shore adds x 1.25..3.3 and walking stops at the water',()=>{
  const s=game();a.equal(W.lakeOpen(s),false);a.deepEqual(W.bounds(s),{x0:-.25,y0:-.25,x1:1.25,y1:1.25});a.equal(W.inWater(s,{x:1.7,y:.56}),false);
  s.world.regions=[...s.world.regions,'lakeshore'];a.equal(W.bounds(s).x1,3.3);

@@ -57,7 +57,7 @@ test('the guide finds visible adult lake neighbors at their current coordinates'
  assert.equal(W.sighting(s,'dragonfly'),null);
  Object.assign(s.weather,{kind:'sun',wind:60});
  assert.equal(W.sighting(s,'dragonfly'),null);
- s.environment.climate='C03';s.worldTick=10800;
+ s.environment.climate='C03';s.worldTick=10800+W.ICE.freeze;
  assert.equal(W.frozen(s),true);
  assert.equal(Today.collect(s).now,null);
 });

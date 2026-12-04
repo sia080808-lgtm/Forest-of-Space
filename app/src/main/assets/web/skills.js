@@ -221,7 +221,7 @@ function runBrush(s,p,t,walk,ctx){
 // the spring (with water), a puddle, the open lakeshore — and anywhere on a rain or fog day. Only cheap distance checks.
 function wetBy(s,p){const near=SK.mist.moss;if(dep('objects').patchesOf(s,'moss').some(z=>dist(z,p)<near))return true;
  if(dep('objects').springs(s).some(z=>z.water>0&&dist(z,p)<near))return true;if(puddles(s).some(d=>d.W>0&&dist(d,p)<near))return true;
- const W=dep('world');if(W?.lakeOpen?.(s)&&!W.frozen(s)&&W.waterD(p.x,p.y)<SHORE)return true;
+ const W=dep('world');if(W?.liquidLake(s)&&W.waterD(p.x,p.y)<SHORE)return true;
  const E=dep('environment');return !!s.environment?.storm||!!E&&(E.precipitation(s,'rain')>=.15||E.precipitation(s,'fog')>=.3);}
 const SHORE=1.3;   // lake shape distance: the shore sits at about 1.07, so 1.3 is about 0.2 out on the land
 function misters(s){return s.individuals.filter(p=>p.species===SK.mist.species&&p.active&&!p.mounted&&p.energy>=40&&p.B>=band(p).warnLo&&!dep('shelter').inside?.(s,p)&&wetBy(s,p));}

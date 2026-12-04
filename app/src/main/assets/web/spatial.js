@@ -44,9 +44,13 @@ function socket(s,id,individual){const p=Obj().patch(s,id),type=Obj().kindOf(id)
  const active=s.individuals.filter(p=>p.active).sort((a,b)=>a.id.localeCompare(b.id));if(!individual||active.length<2)return q;const i=active.findIndex(p=>p.id===individual),offset=[0,-1,1,-2,2][Math.max(0,i)];
  const candidate={x:q.x+offset*GU*.92,y:q.y+(Math.abs(offset)>1?.035:0)};return walkable(s,candidate)?candidate:q;
 }
+function iceAccess(s,id){
+ const {stage}=World.iceState(s);
+ return stage==='frozen'||stage==='leaving'&&!!id&&s.individuals.some(p=>p.id===id&&World.inWater(s,p));
+}
 function walkable(s,p,id,skip,obs,w=pad(s,id),walls=true){
  if(walls&&Shelter.blocked(s,p,id))return false;
- if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||!World.inside(s,p)||World.inWater?.(s,p)&&!World.frozen?.(s))return false;   /* 0.9.3: the frozen lake can be walked on */   // 0.9.0: no walking on the lake
+ if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||!World.inside(s,p)||World.inWater(s,p)&&!iceAccess(s,id))return false;
  return !(obs||obstacles(s)).some(z=>!skip?.has(z.id)&&obstacleBlocks(z,p,w));
 }
 function closestFootprintPoint(z,a,dx,dy,w,left,right,top,bottom){
@@ -81,7 +85,7 @@ function segment(s,a,b,id,obs=obstacles(s)){
  }
  const box=World.walk(s),edgeTolerance=1e-9;
  const checkBounds=left<=box.x0+edgeTolerance||right>=box.x1-edgeTolerance||top<=box.y0+edgeTolerance||bottom>=box.y1-edgeTolerance;
- const checkWater=World.mayCrossWater(s,left,top,right,bottom)&&!World.frozen(s);
+ const checkWater=World.mayCrossWater(s,left,top,right,bottom)&&!iceAccess(s,id);
  const checkShelter=Shelter.overlapsPathBounds(s,left,top,right,bottom);
  if(!blockers.length&&!escape.length&&!checkBounds&&!checkWater&&!checkShelter)return true;
  // 0.8.3: the same for a start inside the shelter's walls (a friend dropped or left there): walk out, never back in.
@@ -117,7 +121,7 @@ function copyForTick(from,to){
  if(passing)passingMemo.set(to,passing);
  return to;
 }
-function layoutKey(s){const o=obstacles(s);let k=o.map(z=>z.id+':'+z.x+','+z.y+','+z.rx+','+z.ry).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+(World.frozen?.(s)?1:0);for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
+function layoutKey(s){const o=obstacles(s);let k=o.map(z=>z.id+':'+z.x+','+z.y+','+z.rx+','+z.ry).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage;for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
 function inBounds(q,b){return q.x>b.left&&q.x<b.right&&q.y>b.top&&q.y<b.bottom;}
 function avoidsBounds(a,b,bounds){
  return !bounds?.some(box=>{
@@ -132,7 +136,7 @@ function avoidsBounds(a,b,bounds){
  });
 }
 function route(s,start,end,id,avoidFriends=false,bounds){
- let memo=null,key=null;if(!bounds&&!avoidFriends&&start&&end&&s&&typeof s==='object'){const p=id&&s.individuals?.find(x=>x.id===id);key=(LEGACY?'L':'P')+'|'+(p?diameter(p)+'|'+(p.shelter?.facilityId||'')+'|'+(p.shelter?.phase==='moving'):'-')+'|'+start.x+','+start.y+'|'+end.x+','+end.y;
+ let memo=null,key=null;if(!bounds&&!avoidFriends&&start&&end&&s&&typeof s==='object'){const p=id&&s.individuals?.find(x=>x.id===id);key=(LEGACY?'L':'P')+'|'+(p?diameter(p)+'|'+(p.shelter?.facilityId||'')+'|'+(p.shelter?.phase==='moving'):'-')+'|'+iceAccess(s,id)+'|'+start.x+','+start.y+'|'+end.x+','+end.y;
   const lk=layoutKey(s);memo=routeMemo.get(s);if(!memo||memo.lk!==lk){memo={lk,map:new Map()};routeMemo.set(s,memo);}if(memo.map.has(key)){const r=memo.map.get(key);return r&&r.map(q=>({...q}));}}
  let out=routeOnce(s,start,end,id,avoidFriends,bounds);if(!out&&!LEGACY){LEGACY=true;try{out=routeOnce(s,start,end,id,avoidFriends,bounds);}finally{LEGACY=false;}}
  if(memo){if(memo.map.size>4000)memo.map.clear();memo.map.set(key,out&&out.map(q=>({x:q.x,y:q.y})));}return out;
@@ -143,7 +147,7 @@ function routeOnce(s,start,end,id,avoidFriends,bounds){
  const nodes=[{x:start.x,y:start.y},{x:end.x,y:end.y}];
  // Give the visibility graph corners around open water for trips to and from the far bank.
  const lake=World.LAKE;
- if(Math.max(start.x,end.x)>lake.cx&&World.lakeOpen(s)&&!World.frozen(s)){
+ if(Math.max(start.x,end.x)>lake.cx&&World.lakeOpen(s)&&!iceAccess(s,id)){
   for(let k=0;k<16;k++){
    const angle=k*Math.PI/8;
    const q={x:lake.cx+Math.cos(angle)*lake.ru*1.19,y:lake.cy+Math.sin(angle)*lake.rv*1.19};
@@ -177,11 +181,11 @@ function routeOnce(s,start,end,id,avoidFriends,bounds){
 function placement(s,id,p,correct=true){
  const pet=s.individuals.find(x=>x.id===id);if(!pet||!pet.active||pet.mounted)return {ok:false,message:'지금은 옮길 수 없어요.'};
  if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return {ok:false,message:'정원 안의 자리를 골라주세요.'};
- const usable=q=>{const f=Shelter.cover(s,q);let world=s;if(f){if(!Shelter.fits(f,pet,q)||Shelter.ledger(s,f,id).free<Shelter.units(pet))return false;if(s.individuals.some(z=>z.id!==id&&z.active&&(Shelter.overlap(pet,q,z)||z.shelter?.facilityId===f.id&&Shelter.overlap(pet,q,z,z.shelter))))return false;world={...s,individuals:s.individuals.map(z=>z.id===id?{...z,shelter:{...z.shelter,facilityId:f.id,phase:'entering'}}:z)};}return walkable(world,q,id)&&!s.individuals.some(x=>x.active&&x.id!==id&&distance(x,q)<(diameter(pet)+diameter(x))/2)&&route(world,q,socket(world,'spring'),id)&&route(world,q,socket(world,'shelter'),id);};
+ const usable=q=>{if(World.inWater(s,q)&&!World.iceEntry(s))return false;const f=Shelter.cover(s,q);let world=s;if(f){if(!Shelter.fits(f,pet,q)||Shelter.ledger(s,f,id).free<Shelter.units(pet))return false;if(s.individuals.some(z=>z.id!==id&&z.active&&(Shelter.overlap(pet,q,z)||z.shelter?.facilityId===f.id&&Shelter.overlap(pet,q,z,z.shelter))))return false;world={...s,individuals:s.individuals.map(z=>z.id===id?{...z,shelter:{...z.shelter,facilityId:f.id,phase:'entering'}}:z)};}return walkable(world,q,id)&&!s.individuals.some(x=>x.active&&x.id!==id&&distance(x,q)<(diameter(pet)+diameter(x))/2)&&route(world,q,socket(world,'spring'),id)&&route(world,q,socket(world,'shelter'),id);};
  if(usable(p))return {ok:true,x:p.x,y:p.y,corrected:false};
  if(correct){for(let r=GU/4;r<=GU+1e-9;r+=GU/4)for(let k=0;k<16;k++){const a=k*Math.PI/8,q={x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r/ASPECT};if(usable(q))return {ok:true,...q,corrected:true};}}
  if(!World.inside(s,p))return {ok:false,message:'숲 안쪽의 빈자리를 골라주세요.'};
- if(World.inWater(s,p)&&!World.frozen(s))return {ok:false,message:'물 위에는 놓을 수 없어요. 가까운 땅을 골라주세요.'};
+ if(World.inWater(s,p)&&!World.iceEntry(s))return {ok:false,message:'물 위에는 놓을 수 없어요. 가까운 땅을 골라주세요.'};
  return {ok:false,message:'바위나 친구를 피해 걸어갈 수 있는 자리를 골라주세요.'};
 }
 function gait(p,s){if(s.weather.wind>=60)return {kind:p.energy<40?'walk':'run',speed:GU*(p.energy<40?1:1.6)};
@@ -195,7 +199,7 @@ function gait(p,s){if(s.weather.wind>=60)return {kind:p.energy<40?'walk':'run',s
 // again when that stretch is blocked, the destination changes, the way runs out, or every REPLAN seconds (so a shorter
 // way that opened up is still found). A straight clear line to the destination always wins over the kept way.
 const REPLAN=8,NOWAY=3;   // a failed search (the slowest kind) is not repeated for NOWAY seconds
-function keptPlan(s,p,destination,bounds){const wp=p.walkPlan;if(!wp||!wp.pts||s.worldTick-wp.at>=REPLAN)return null;
+function keptPlan(s,p,destination,bounds,ice){const wp=p.walkPlan;if(!wp||!wp.pts||!!wp.ice!==ice||s.worldTick-wp.at>=REPLAN)return null;
  /* 1.2.19 (user: "우산문제도 pr"): a target that drifts a little every second (the spot next to a friend standing under 엘레판's leaf
     umbrella by the shelter door) missed this cache each time, so the slowest kind of search — one that finds no way — ran every
     second (~60 ms a tick for one friend). A failed search now also covers targets within 0.03 of the one that failed. */
@@ -206,11 +210,11 @@ function keptPlan(s,p,destination,bounds){const wp=p.walkPlan;if(!wp||!wp.pts||s
   if(wp.pts.length>1&&ok(destination))return [destination];
    // travel consumes reached waypoints in the stored plan. Iterate a separate path.
    return ok(wp.pts[0])&&(!bounds||wp.pts.every((q,i)=>!i||avoidsBounds(wp.pts[i-1],q,bounds)))?wp.pts.slice():null;}finally{LEGACY=was;}}
-function planFor(s,p,destination,replanAfter,bounds){const kept=keptPlan(s,p,destination,bounds);if(kept)return kept;if(kept===false)return null;
+function planFor(s,p,destination,replanAfter,bounds){const ice=iceAccess(s,p.id),kept=keptPlan(s,p,destination,bounds,ice);if(kept)return kept;if(kept===false)return null;
  const old=p.walkPlan;
- if(replanAfter&&old?.tx===destination.x&&old.ty===destination.y&&s.worldTick-old.at<replanAfter)return null;
+ if(replanAfter&&old?.tx===destination.x&&old.ty===destination.y&&!!old.ice===ice&&s.worldTick-old.at<replanAfter)return null;
  let legacy=false,plan=routeOnce(s,p,destination,p.id,true,bounds);if(!plan&&!LEGACY){LEGACY=true;try{plan=routeOnce(s,p,destination,p.id,true,bounds);legacy=!!plan;}finally{LEGACY=false;}}
- p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};return plan;}
+ p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};if(ice)p.walkPlan.ice=true;return plan;}
 function travel(s,p,destination,replanAfter=0,bounds,pace=1){if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}delete p.canopyClosing;const plan=planFor(s,p,destination,replanAfter,bounds),g=gait(p,s),path=[{x:p.x,y:p.y}];const speed=g.speed*pace;let left=speed;
  if(!plan)return {kind:'idle',path,distance:0,arrived:false};
  /* 1.2.9 (user: "길을 막고 있으면 그 자리에서 두세 번 서성이다가 지나가더라"): a corner of the kept way that the friend had already

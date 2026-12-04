@@ -151,7 +151,7 @@ function conditions(s,id,Space,Social){
    break;
   }
   case 'maria': {
-   const opened=World.lakeOpen(s),ice=opened&&World.frozen(s);
+   const opened=World.lakeOpen(s),ice=opened&&!World.liquidLake(s);
    const bank=opened&&shore(s);
    gates=[gate(opened,'lakeClosed'),gate(!ice,'lakeFrozen',bank),gate(bank&&route(s,Space,start,bank),'shoreRoute',bank)];
    point=bank;
@@ -244,7 +244,7 @@ function returnStatus(s,v,space=Space(),social=Social()){
   if(!c.ok)return {ok:false,reason:c.reason};
  }
  if(s.weather.wind>=60||s.environment?.storm)return {ok:false,reason:'날씨가 잔잔해지면 다시 만나요.'};
- if(v.species==='maria'&&(!World.lakeOpen(s)||World.frozen(s)))return {ok:false,reason:'열린 호숫가에서 다시 만나요.'};
+ if(v.species==='maria'&&!World.liquidLake(s))return {ok:false,reason:'열린 호숫가에서 다시 만나요.'};
  const point=returnPoint(s,v,space);
  if(!point)return {ok:false,reason:'손님이 잠시 머물 빈자리를 비워주세요.'};
  if(v.journey.activityVersion&&v.species==='maria'&&
@@ -727,7 +727,7 @@ function finishOneLeaf(s,v,event){
 }
 function activityWeather(s,v){
  if(s.weather.wind>=60||s.environment?.storm)return false;
- return v.species!=='maria'||(v.journey.activityVersion?Sites().shoreWeather(s):!World.frozen(s));
+ return v.species!=='maria'||(v.journey.activityVersion?Sites().shoreWeather(s):World.liquidLake(s));
 }
 function explore(s,v,event){
  const w=v.journey,p=v.pet,tasks=visitTasks(v);

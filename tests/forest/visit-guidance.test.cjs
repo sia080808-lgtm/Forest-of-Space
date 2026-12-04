@@ -83,6 +83,9 @@ test('a closed lake, frozen water, and quiet wind give distinct clues without fa
  F.World.openLake(s);
  s.environment.climate='C01';
  s.worldTick=s.environment.calendar.start+F.Environment.SEASON_LEN*3;
+ assert.equal(F.World.iceState(s).stage,'forming');
+ assert.equal(condition(s,'maria').cause,'lakeFrozen');
+ s.worldTick+=F.World.ICE.freeze;
  assert.equal(F.World.frozen(s),true);
  assert.equal(condition(s,'maria').cause,'lakeFrozen');
  assert.match(hint(s,'maria',F).text,/얼음이 녹으면/);

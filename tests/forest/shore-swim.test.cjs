@@ -196,6 +196,10 @@ test('friends with urgent thirst keep their normal water task and nobody swims o
  assert(!s.world.lake.swim);
  assert(p.B<40);
  p.B=45;s.worldTick=10800;
+ assert.equal(F.World.iceState(s).stage,'forming');
+ F.Swim.offer(s,null);
+ assert(!s.world.lake.swim);
+ s.worldTick+=F.World.ICE.freeze;
  assert(F.World.frozen(s));
  F.Swim.offer(s,null);
  assert(!s.world.lake.swim);

@@ -25,7 +25,7 @@ function breeze(s){
 }
 function points(s,time,wind){
  const season=E.calendar(s).id,art=seasonalArt[season];
- if(!art||!W.lakeOpen(s)||W.frozen(s))return [];
+ if(!art||!W.liquidLake(s))return [];
  const {cx,cy,ru,rv}=W.LAKE;
  const still=s.settings.reducedMotion;
  const {x:wx,y:wy}=still?{x:0,y:0}:wind??breeze(s);
@@ -61,7 +61,7 @@ function glance(leaves,position,reduced){
  return glanceAt(interest(leaves,position),position,reduced);
 }
 function calm(s){
- return W.lakeOpen(s)&&!!seasonalArt[E.calendar(s).id]&&!W.frozen(s)&&s.weather.wind<55&&!s.environment?.storm&&E.precipitation(s,'rain')<.35;
+ return W.liquidLake(s)&&!!seasonalArt[E.calendar(s).id]&&s.weather.wind<55&&!s.environment?.storm&&E.precipitation(s,'rain')<.35;
 }
 function free(p){
  return p?.active&&!p.mounted&&p.B>=42&&p.energy>=40&&p.nutrition>=40&&!p.objectTask&&!p.skill&&!p.skillHold&&

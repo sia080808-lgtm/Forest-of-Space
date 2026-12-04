@@ -97,7 +97,7 @@ test('a requested frozen-lake reunion never blocks another natural visit',()=>{
  visitor(s,'maria');
  R.defer(s,F.event);
  R.requestReturn(s,'maria');
- s.worldTick=10800;
+ s.worldTick=10800+F.World.ICE.freeze;
  assert.equal(F.World.frozen(s),true);
  const dico=s.recruitment.progress.dico;
  dico.valid=179;
