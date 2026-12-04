@@ -87,7 +87,7 @@ test('frozen second shore keeps Maria in her record and lets an available guest 
  const v=roll(s,'maria');
  greet(s);until(s,()=>!!s.recruitment.records.maria);
  R.requestReturn(s,'maria');
- s.worldTick=10800;
+ s.worldTick=10800+F.World.ICE.freeze;
  assert.equal(F.World.frozen(s),true);
  const dico=roll(s,'dico');
  assert.equal(s.recruitment.returnSpecies,'maria');
