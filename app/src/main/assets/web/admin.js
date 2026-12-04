@@ -22,10 +22,45 @@ const pick=(F,s,who)=>s.individuals.filter(p=>who==='all'?p.active:p.id===who);
 function water(s,p,next){const d=next-p.B;p.B=next;s.ledger.admin=(s.ledger.admin||0)+d;}
 function root(s,p,next){const d=next-p.Q;p.Q=next;s.ledger.admin=(s.ledger.admin||0)+d;}
 // time: jump forward to the next moment of that time of day (the clock never goes back)
-function time(F,s,key){const t=TIMES[key];if(!t)throw Error('시간을 고를 수 없어요.');const now=((s.worldTick%1200)+1200)%1200;let d=t[0]-now;if(d<=0)d+=1200;s.worldTick+=d;/* 1.2.1 (user: "아침 한낮이런거 누르면 해당 시간으로만 가야하는데 계절 앞뒤로 바뀌는 버그"): the jump only moves the time of day — the season calendar moves with it so the season and its day stay put */if(s.environment?.calendar)s.environment.calendar.start+=d;return ro(t[1])+' 시간을 옮겼어요.';}
+function time(F,s,key){const t=TIMES[key];if(!t)throw Error('시간을 고를 수 없어요.');const now=((s.worldTick%1200)+1200)%1200;let d=t[0]-now;if(d<=0)d+=1200;s.worldTick+=d;/* 1.2.1 (user: "아침 한낮이런거 누르면 해당 시간으로만 가야하는데 계절 앞뒤로 바뀌는 버그"): the jump only moves the time of day — the season calendar moves with it so the season and its day stay put */if(s.environment?.calendar)s.environment.calendar.start+=d;if(Number.isFinite(s.environment?.cherryThawTick))s.environment.cherryThawTick+=d;return ro(t[1])+' 시간을 옮겼어요.';}
 function advance(F,s,seconds){if(![60,600,1200].includes(seconds))throw Error('진행 시간을 고를 수 없어요.');F.advance(s,seconds);return (seconds/60)+'분을 실제로 진행했어요.';}
 // Jump to the first day, just after the gradual season change.
-function season(F,s,i){if(![0,1,2,3].includes(i))throw Error('계절을 고를 수 없어요.');const E=F.Environment;E.init(s);const len=E.SEASON_LEN;s.environment.calendar={...(s.environment.calendar||{}),start:s.worldTick-i*len-E.SEASON_BLEND};return SEASONS[i]+' 첫날로 바꿨어요.';}
+function season(F,s,i){if(![0,1,2,3].includes(i))throw Error('계절을 고를 수 없어요.');const E=F.Environment;E.init(s);const len=E.SEASON_LEN;s.environment.calendar={...(s.environment.calendar||{}),start:s.worldTick-i*len-E.SEASON_BLEND};delete s.environment.cherryThawTick;return SEASONS[i]+' 첫날로 바꿨어요.';}
+// Compare the same garden in daylight without advancing or saving its real calendar.
+function seasonPreview(F,live,index,day){
+ if(!Number.isInteger(index)||!SEASONS[index]||![1,2,3,4].includes(day))throw Error('계절과 일차를 골라 주세요.');
+ const E=F.Environment,s=F.clone(live),end=E.SEASON_LEN-1;
+ E.init(s);
+ const into=[index===3?70:110,E.DAY_SECONDS+260,2*E.DAY_SECONDS+260,end][day-1];
+ s.worldTick=Math.max(E.YEAR*2,Math.floor(s.worldTick/E.DAY_SECONDS)*E.DAY_SECONDS)+E.TIME_START.noon+120;
+ s.environment.calendar.start=s.worldTick-E.YEAR-index*E.SEASON_LEN-into;
+ delete s.environment.cherryThawTick;
+ weather(F,s,'sun');
+ setWind(s,8);
+ const cal=E.calendar(s),climate=E.CLIMATES[s.environment.climate];
+ const coldWinter=climate.T+E.SEASON_FX[s.environment.climate].winter.T<45;
+ Object.assign(s.climate,{T:clamp(climate.T+E.seasonFx(s).T),L:75});
+ const depth=coldWinter?(index===3?[0,.32,.63,.82][day-1]:index===0&&day===1?.30:0):0;
+ for(const p of s.patches){
+  p.snowWater=p.exposure*12*depth;
+  p.roofSnow=p.exposure*12*depth*.81;
+ }
+ if(F.World.lakeOpen(s)){
+  const lake=s.world.lake;
+  lake.ice={year:index===0?cal.year-2:cal.year-1,start:coldWinter?0:null};
+  lake.lilies=[];lake.life=[];
+  if(index!==3){
+   const shown=s.worldTick,first=s.environment.calendar.start+E.YEAR+2*E.DAY_SECONDS;
+   lake.nextLily=first;lake.nextLife=first;
+   for(let t=first;t<=shown;t++){s.worldTick=t;F.World.lakeStep(s);}
+   s.worldTick=shown;
+  }
+ }
+ return {state:s,seasonPreview:true,index,day,time:0,
+  update(seconds){this.time+=seconds;},
+  status(){return SEASONS[index]+' '+day+'일차 미리보기';}
+ };
+}
 // weather: set it now (no 10-second blend) and hold it for 240 seconds; in a snowy season rain falls as snow
 function weather(F,s,key){const w=WEATHER[key];if(!w)throw Error('날씨를 고를 수 없어요.');const E=F.Environment;E.init(s);delete s.environment.storm;
  const snowy=w[0]==='rain'&&(E.SEASON_FX[s.environment.climate]?.[E.season(s)]?.snow??0)>=.5,kind=snowy?'snow':w[0],W=s.weather,e=s.environment;
@@ -426,5 +461,5 @@ function motionPreview(F,kind,species,reducedMotion=false){
  };
  return preview;
 }
-return Object.freeze({ro,TIMES,SEASONS,WEATHER,WEATHER_INTENSITY,STATS,CALL,ACTIONS,run,MOTIONS,RAIN_MOTIONS,motionPreview});
+return Object.freeze({ro,TIMES,SEASONS,WEATHER,WEATHER_INTENSITY,STATS,CALL,ACTIONS,run,MOTIONS,RAIN_MOTIONS,motionPreview,seasonPreview});
 });

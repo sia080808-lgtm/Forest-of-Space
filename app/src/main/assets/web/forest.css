@@ -471,3 +471,7 @@ body:has(#world.playing-moment) #toast{top:calc(100px + env(safe-area-inset-top)
 #story-bar button{min-height:34px;padding:0 7px;border:1px solid var(--line);border-radius:9px;background:var(--panel);font-size:11px;font-weight:600;white-space:nowrap}
 .story-active #world,.story-active #page{top:calc(var(--header-height) + 43px)}
 .story-active :is(#settings,#photo,#record,.today-album){display:none}
+
+.adm .adm-season-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:7px 0}
+.adm .adm-season-options .pill{padding:4px;min-height:40px}
+.adm[data-tab="season-preview"]{height:min(31%,242px);min-height:196px}

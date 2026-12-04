@@ -14,16 +14,16 @@ function wash(c,x,y,rx,ry,color,alpha,seed=0){
 function ground(c,p,x,y,size,wet){
  const seed={rock:1.1,moss:2.8,shade:4.2,crevice:5.6,litter:7.1}[p.id]||0;
  const base=y-size*.035;
- // Warm damp soil stains have broad, feathered edges; a wet surface is not a puddle.
- if(wet>0){wash(c,x-size*.10,base,size*.44,size*.105,'116,97,65',wet*.17,seed);wash(c,x+size*.16,base+size*.015,size*.30,size*.075,'127,107,70',wet*.11,seed+2);}
+ // A thin, warm wash stays inside the wet object’s immediate footprint.
+ if(wet>.04)wash(c,x+size*.035,base,size*.27,size*.048,'125,111,85',wet*.10,seed);
  if(p.id==='shade'){
   // Two dappled leaf footprints, not a uniform disk around the plant.
   wash(c,x-size*.12,base-size*.06,size*.26,size*.105,'72,83,49',.12,seed);
   wash(c,x+size*.17,base-size*.015,size*.28,size*.11,'72,83,49',.10,seed+2);
   wash(c,x+size*.02,base,size*.095,size*.025,'66,61,39',.15,seed);
  }else{
-  const spread=p.id==='litter'?.30:p.id==='moss'?.36:.32;
-  wash(c,x,base,size*spread,size*.040,'68,61,42',p.id==='litter'?.13:.22,seed);
+  const spread=p.id==='litter'?.27:p.id==='moss'?.30:.245;
+  wash(c,x,base,size*spread,size*.028,'94,84,66',.13,seed);
  }
 }
 // Match the exposed inner stone boundary in garden-dry.png (not an ellipse).
@@ -63,15 +63,18 @@ function spring(c,s,x,y,phase){
   }
   c.restore();
  }
- // Source is the gap in the rear stones; no stream when the reservoir is full.
- if(flowing){
-  c.save();c.lineCap='round';const strength=Math.min(1,(s.spring.inflow||0)/(10/60));
-  const impact=y+2+(1-water)*7;
-  const path=()=>{c.beginPath();c.moveTo(x-6,y-23);c.bezierCurveTo(x-7,y-17,x-3,y-8,x-2,impact);};
-  c.strokeStyle='rgba(54,79,68,.20)';c.lineWidth=2.5;path();c.stroke();
-  const g=c.createLinearGradient(x-6,y-23,x-2,y-3);g.addColorStop(0,'rgba(155,182,165,.60)');g.addColorStop(.4,'rgba(207,224,209,.72)');g.addColorStop(1,'rgba(156,193,183,.25)');c.strokeStyle=g;c.lineWidth=.9+.55*strength;path();c.stroke();
-  if(!reduced){for(let i=0;i<3;i++){const f=(t*1.35+i/3)%1,yy=y-22+(impact-y+22)*f,xx=x-6+4*f*f;c.strokeStyle=`rgba(241,246,224,${.4*Math.sin(f*Math.PI)})`;c.lineWidth=.55;c.beginPath();c.moveTo(xx,yy);c.lineTo(xx+.2,yy+1.5);c.stroke();}}
-  wash(c,x-2,impact,3.3,1.1,'222,234,213',.27,1);c.restore();
+ // Sparse droplets descend from the rear stone. Ripples at impact show the inflow.
+ if(flowing&&!reduced){
+  const strength=Math.min(1,(s.spring.inflow||0)/(10/60)),impact=y+2+(1-water)*7;
+  c.save();c.fillStyle='#dbe9df';
+  for(let i=0;i<(strength>.65?2:1);i++){
+   const age=(t*(.86+.60*strength)+i*.43)%1;
+   if(age<.23||age>.89)continue;
+   const fall=((age-.23)/.66)**2;
+   c.globalAlpha=(.32+.22*strength)*Math.sin(Math.PI*(age-.23)/.66);
+   c.beginPath();c.ellipse(x-6+4*fall,y-19+(impact-y+19)*fall,.52,.85+fall*.52,0,0,Math.PI*2);c.fill();
+  }
+  c.restore();
  }
 }
 function puddle(c,p,x,y,size,phase,reduced,raining){

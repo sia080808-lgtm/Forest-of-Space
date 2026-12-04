@@ -29,3 +29,28 @@ test('AD-03 unlocks and objects',()=>{const s=game();A.run(F,s,'openLake');a.ok(
  A.run(F,s,'unlockShelter');a.equal(s.shelters.unlocked,true);A.run(F,s,'unlockObjects');a.ok(Object.values(s.objects.upgrades).every(m=>m.unlocked===3));
  const b0=bal(s);A.run(F,s,'spring',false);a.equal(s.spring.water,0);A.run(F,s,'spring',true);a.ok(Math.abs(bal(s)-b0)<1e-9);A.run(F,s,'compost');A.run(F,s,'leaves');A.run(F,s,'clearCreatures');F.valid(s);
  a.ok(s.events.some(e=>e.type==='admin'));a.throws(()=>A.run(F,s,'nope'),/관리자/);});
+
+test('season preview shows sixteen day selections without rewriting the garden clock or save',()=>{
+ const s=game(),E=F.Environment;
+ F.World.openLake(s);
+ const live=JSON.stringify(s),summer=[];
+ for(let index=0;index<4;index++)for(let day=1;day<=4;day++){
+  const v=A.seasonPreview(F,s,index,day),cal=E.calendar(v.state);
+  a.equal(cal.index,index);
+  a.equal(cal.day,Math.min(day,3));
+  a.equal(v.day,day);
+  a.equal(E.timeKey(v.state),'noon');
+  if(day===4)a.equal(cal.into,E.SEASON_LEN-1);
+  if(index===0&&day===1)a.equal(F.World.iceState(v.state).stage,'thawing');
+  if(index===3&&day===1)a.equal(F.World.iceState(v.state).stage,'forming');
+  if(index===1)summer.push(v.state.world.lake.lilies.map(l=>F.World.lilyStage(v.state,l)).join(','));
+  v.update(.1);a.equal(v.time,.1);
+ }
+ a.ok(new Set(summer).size>2,'lilies follow their usual lifecycle on preview days');
+ a.equal(JSON.stringify(s),live);
+ a.throws(()=>A.seasonPreview(F,s,0,5),/일차/);
+ s.environment.climate='C04';
+ const dry=A.seasonPreview(F,s,3,4).state;
+ a.equal(F.World.iceState(dry).stage,'water');
+ a.ok(dry.patches.every(p=>p.snowWater===0));
+});

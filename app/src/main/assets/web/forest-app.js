@@ -775,6 +775,42 @@ function startMotionPreview(kind,species){
   renderAdmin();scene.camera.cx=next.point.x;scene.camera.cy=next.point.y;scene.camera.clamp();scene.cameraChanged();
  }catch(e){notice(e.message);}
 }
+function seasonPreviewControls(index,day){
+ const chip=(action,value,label,active)=>'<button class="pill'+(active?' go':'')+'" data-action="'+action+
+  '" data-v="'+value+'" aria-pressed="'+active+'">'+label+'</button>';
+ return '<section class="adm-season" aria-label="계절 풍경 미리보기">'+
+  '<div class="adm-season-options" role="group" aria-label="계절">'+window.ForestAdmin.SEASONS.map((name,i)=>
+   chip('admin-preview-season',i,name,index===i)).join('')+'</div>'+
+  '<div class="adm-season-options" role="group" aria-label="일차">'+[1,2,3,4].map(d=>
+   chip('admin-preview-day',d,d+'일차',day===d)).join('')+'</div>'+
+  '<p class="adm-note">현재 숲 배치를 한낮 기준으로 봐요. 4일차는 다음 계절 직전 풍경이에요.</p></section>';
+}
+function startSeasonPreview(index,day){
+ if(!adminOn||!adminOpen||tab!=='world'||editor||rec)return;
+ try{
+  const next=window.ForestAdmin.seasonPreview(F,state,index,day);
+  carry.cancel();audio.cancelShots();audio.pause();closeCard();
+  inspectionCamera??={...scene.camera};
+  inspector=scene.inspector=next;
+  scene.inputLocked=true;scene.tick=null;scene.display={};
+  $('targets').hidden=true;$('admin-view').innerHTML='';
+  displaySeason(next.state,day);updateClock(next.state);updateSunlight();
+  renderAdmin();
+ }catch(e){notice(e.message);}
+}
+function renderSeasonPreview(panel){
+ const v=inspector;
+ panel.dataset.tab='season-preview';
+ panel.innerHTML='<div class="adm-grab"></div><div class="adm-bar"><div class="adm-clock"><b>'+
+  escape(v.status())+'</b>원래 숲의 시간은 멈춰 있어요.</div>'+
+  '<button class="adm-x" data-action="admin-motion-close" aria-label="원래 숲으로 돌아가기">'+icon('close')+'</button></div>'+
+  '<div class="adm-body">'+seasonPreviewControls(v.index,v.day)+
+  '<button class="pill" data-action="admin-motion-close">원래 숲으로</button></div>';
+ scene.camera.setBottomOcclusion(Math.max(0,$('garden').getBoundingClientRect().bottom-panel.getBoundingClientRect().top));
+ const camera=scene.camera;
+ if(camera.overview){camera.z=camera.zMin;camera.clamp();}
+ scene.cameraChanged();
+}
 function renderMotionPreview(panel){
  const A=window.ForestAdmin,v=inspector,button=(action,label)=>'<button class="pill" data-action="'+action+'">'+label+'</button>';
  panel.innerHTML='<div class="adm-grab"></div><div class="adm-bar"><div class="adm-clock"><b>'+escape(A.MOTIONS[v.kind])+'</b>저장에 반영하지 않는 미리보기</div>'
@@ -983,7 +1019,7 @@ function syncAdminWeather(){
 }
 function adminPick(){const list=state.individuals.filter(p=>p.active);if(!list.some(p=>p.id===adminFriend))adminFriend=null;return adminFriend?list.find(p=>p.id===adminFriend):null;}
 function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton();if(storySession||!adminOn||!adminOpen||tab!=='world'){panel.hidden=true;$('admin-view').innerHTML='';if(tab==='world'&&!editor&&!inspector&&focusedFriend===null)scene.camera.setBottomOcclusion(0);return;}panel.hidden=false;closeCard();
- if(inspector){renderMotionPreview(panel);return;}
+ if(inspector){if(inspector.seasonPreview)renderSeasonPreview(panel);else renderMotionPreview(panel);return;}
  const A=window.ForestAdmin,b=(label,args,cls='')=>'<button class="pill '+cls+'" data-action="admin-run" data-args="'+escape(JSON.stringify(args))+'">'+label+'</button>',row=x=>'<div class="adm-row">'+x.join('')+'</div>',lbl=t=>'<div class="adm-lbl">'+t+'</div>';
  const motionButton=(id,label,species)=>'<button class="pill" data-action="admin-motion-play" data-id="'+id+'" data-species="'+species+'">'+escape(label)+'</button>';
  const p=adminPick(),friends=state.individuals.filter(q=>q.active),others=F.SPECIES.filter(([id])=>!state.individuals.some(q=>q.species===id)&&!F.Recruitment.retired.includes(id));
@@ -1022,7 +1058,7 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
     '<button class="pill" data-action="story-start" data-id="first-life">함께 살기 직후</button>',
     '<button class="pill" data-action="story-start" data-id="hangout">단골 자리</button>'])+'</div>';
  }
- else if(adminTab==='time')body=lbl('그 시각으로 (앞으로만)')+row(Object.entries(A.TIMES).map(([k,v])=>b(v[1],['time',k])))+lbl('실제로 진행')+row([b('1분',['advance',60]),b('10분',['advance',600]),b('하루',['advance',1200])])+lbl('계절 첫날로')+row(A.SEASONS.map((n,i)=>b(n,['season',i])))+'<p class="adm-note">위의 ⏸ · 1× · 4× · 16×로 시간을 멈추거나 빨리 감아요. 빨리 감기는 관리자 모드를 끄면 1×로 돌아와요.</p>';
+ else if(adminTab==='time')body=lbl('계절 풍경 미리보기')+seasonPreviewControls(null,null)+lbl('그 시각으로 (앞으로만)')+row(Object.entries(A.TIMES).map(([k,v])=>b(v[1],['time',k])))+lbl('실제로 진행')+row([b('1분',['advance',60]),b('10분',['advance',600]),b('하루',['advance',1200])])+lbl('실제 숲의 계절 바꾸기')+row(A.SEASONS.map((n,i)=>b(n,['season',i])))+'<p class="adm-note">위의 ⏸ · 1× · 4× · 16×로 시간을 멈추거나 빨리 감아요. 빨리 감기는 관리자 모드를 끄면 1×로 돌아와요.</p>';
  else if(adminTab==='weather'){
   body=lbl('날씨')+row(Object.entries(A.WEATHER).map(([k,v])=>b(v[3],['weather',k])))
    +adminWeatherSlider('wind','바람 세기')+adminWeatherSlider('intensity','')
@@ -1851,18 +1887,18 @@ const CLOCK_PHASES={
  deep:['깊은 밤','고요한 깊은 밤','moon'],dawn:['새벽','이슬 맺힌 새벽','horizon']
 };
 const clockKeys=Object.keys(F.Environment.TIME_START);
-function clockDetail(){
- const E=F.Environment,t=E.dayTime(state),key=E.timeKey(state);
+function clockDetail(view=state){
+ const E=F.Environment,t=E.dayTime(view),key=E.timeKey(view);
  const next=clockKeys[clockKeys.indexOf(key)+1]||'morning';
  const left=(next==='morning'?E.DAY_SECONDS:E.TIME_START[next])-t;
  const minutes=Math.floor(left/60),seconds=left%60;
  const remaining=[minutes&&minutes+'분',seconds&&seconds+'초'].filter(Boolean).join(' ');
  return '지금은 '+CLOCK_PHASES[key][0]+'이에요. '+remaining+' 후 '+CLOCK_PHASES[next][0]+' 시간대가 시작돼요.';
 }
-function updateClock(){
- const E=F.Environment,key=E.timeKey(state),[label,,symbol]=CLOCK_PHASES[key],clock=$('forest-clock');
+function updateClock(view=state){
+ const E=F.Environment,key=E.timeKey(view),[label,,symbol]=CLOCK_PHASES[key],clock=$('forest-clock');
  const status=$('clock-phase').parentElement;
- const weather=E.NAMES[E.weatherKey(state)]+' · '+window.ForestVitals.temperature(state).label;
+ const weather=E.NAMES[E.weatherKey(view)]+' · '+window.ForestVitals.temperature(view).label;
  if(clock.dataset.phase!==key||!$('clock-icon').firstElementChild){
   clock.dataset.phase=status.dataset.phase=key;
   $('clock-icon').innerHTML=icon(symbol);
@@ -1870,9 +1906,14 @@ function updateClock(){
   clock.setAttribute('aria-label','숲의 시간, '+label+' · 자세히 보기');
  }
  if($('weather').textContent!==weather)$('weather').textContent=weather;
- clock.style.setProperty('--clock-progress',(100*E.dayTime(state)/E.DAY_SECONDS)+'%');
+ clock.style.setProperty('--clock-progress',(100*E.dayTime(view)/E.DAY_SECONDS)+'%');
  const details=$('forest-clock-detail');
- if(details)details.textContent=clockDetail();
+ if(details)details.textContent=clockDetail(view);
+}
+function displaySeason(view,previewDay){
+ const cal=F.Environment.calendar(view),label=$('season');
+ label.textContent=cal.name+' '+(previewDay?previewDay+'일차':cal.day+'일째');
+ label.dataset.season=cal.id;
 }
 const seenGuestHints=new Set();
 function updateHint(){
@@ -1946,11 +1987,18 @@ function update(){if(!state)return;updateFriendActivities();updateWaitingGuest()
   const p=state.individuals.find(x=>x.id===selected)||state.individuals[0];
   refreshFriendDetail($('page'),p);
  }
- if(adminOpen){const c=$('admin-clock');if(c)c.innerHTML=adminClock();const d=document.querySelector('#admin-panel .doing');const ap=adminPick();if(d&&ap)d.innerHTML=actionReason(ap);const damage=document.querySelector('#admin-panel [data-admin-leaf-damage]');if(damage&&ap){const label='손상 '+leafConditionLabel(ap);if(damage.textContent!==label)damage.textContent=label;}}const night=state.settings.theme==='night';$('shell').classList.toggle('night',night);$('shell').classList.toggle('reduced',state.settings.reducedMotion);{const c=F.Environment.calendar(state);$('season').textContent=c.name+' '+c.day+'일째';$('season').dataset.season=c.id;}updateClock();updateSunlight();
+ if(adminOpen){const c=$('admin-clock');if(c)c.innerHTML=adminClock();const d=document.querySelector('#admin-panel .doing');const ap=adminPick();if(d&&ap)d.innerHTML=actionReason(ap);const damage=document.querySelector('#admin-panel [data-admin-leaf-damage]');if(damage&&ap){const label='손상 '+leafConditionLabel(ap);if(damage.textContent!==label)damage.textContent=label;}}const night=state.settings.theme==='night';$('shell').classList.toggle('night',night);$('shell').classList.toggle('reduced',state.settings.reducedMotion);displaySeason(state);updateClock();updateSunlight();
  if(editor&&editorMode==='shop'&&!shopDraft&&!facilityDraft&&shopKey()!==shopRenderKey)renderEditor();
  updateHint();
  $('world-note').textContent=editor?'배치를 살펴보는 동안에도 게임 시간은 흘러요.':'';if(tab==='visit'&&!state.recruitment.visitor)switchTab('world');showCard();if(native&&!storySession)native.theme(night);}
 function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;const a=b.dataset.action;
+ if((a==='admin-preview-season'||a==='admin-preview-day')&&(!inspector||inspector.seasonPreview)){
+  const cal=F.Environment.calendar(state),value=Number(b.dataset.v);
+  const season=inspector?.index??cal.index,day=inspector?.day??1;
+  startSeasonPreview(a==='admin-preview-season'?value:season,a==='admin-preview-day'?value:day);
+  $('admin-panel').querySelector('[data-action="'+a+'"][aria-pressed="true"]')?.focus({preventScroll:true});
+  return;
+ }
  if(inspector){
   if(a==='moment-close')closeMoment();
   if(a==='moment-toggle')toggleMoment();
@@ -2253,10 +2301,11 @@ F.valid(state);if(!write(state))throw Error('첫 저장을 완료하지 못했�
  scene.silentTick=state.worldTick;
  $('settings').innerHTML=icon('gear');$('settings').onclick=()=>{if(!storySession&&!inspector?.clip)switchTab('settings');};$('nav').innerHTML=[['world','월드','world'],['friends','친구들','friends'],['dex','도감','book'],['decorate','꾸미기','leaf']].map(([key,name,ic])=>'<button data-tab="'+key+'" class="'+(key==='world'?'active':'')+'">'+icon(ic)+'<span>'+name+'</span></button>').join('');document.addEventListener('click',handle);
  $('forest-clock').onclick=()=>{
+  if(inspector?.seasonPreview)return;
   dialog('숲의 시간',clockDetail(),[{label:'닫기',fn:closeDialog}]);
   $('dialog-root').querySelector('.dialog p').id='forest-clock-detail';
  };
- $('season').onclick=()=>{if(!state)return;const E=F.Environment,c=E.calendar(state),fx=E.seasonFx(state),daily={spring:'적게(×0.6)',summer:'조금 적게(×0.8)',autumn:'아주 많이(×2)',winter:'거의 안(×0.3)'}[c.id];
+ $('season').onclick=()=>{if(!state||inspector?.seasonPreview)return;const E=F.Environment,c=E.calendar(state),fx=E.seasonFx(state),daily={spring:'적게(×0.6)',summer:'조금 적게(×0.8)',autumn:'아주 많이(×2)',winter:'거의 안(×0.3)'}[c.id];
   const notes={spring:'새 잎이 돋는 철이에요. 친구들이 1.25배 빨리 자라고, 겨울을 난 개미와 톡토기가 일찍 돌아와요.',summer:'숲이 무성한 철이에요. 촉촉한 숲에는 장마와 폭풍이, 마른 숲에는 가뭄이 와요.',autumn:'낙엽이 쏟아지는 철이에요. 개미가 바쁘게 나르고 톡토기가 낙엽더미를 거름으로 바꿔요.',winter:'숲이 쉬는 철이에요. 개미는 둥지에서 겨울잠을 자고 해충은 새로 오지 않아요. 눈 위의 톡토기는 찾아와요. 친구들은 0.75배로 천천히 자라요.'}[c.id];
   dialog(c.name+' '+c.day+'일째 · '+c.year+'년',notes+' 기온 '+(fx.T>=0?'+':'')+Math.round(fx.T)+', 낙엽은 '+daily+' 떨어져요. 계절은 3일마다 바뀌어요.',[{label:'닫기',fn:closeDialog}]);};
  $('hint').onclick=followHint;
