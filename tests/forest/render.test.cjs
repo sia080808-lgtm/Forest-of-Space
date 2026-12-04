@@ -104,6 +104,26 @@ test('species dispatch uses original species art, with no virtual arms on Elepha
 // A queued reservation must never paint the shelter source-paper over the pet.
 test('shelter foreground does not paint outside, approaching or waiting characters',()=>{const {scene,s,calls}=sceneFixture(),p=s.individuals[0],f=s.shelters.facilities[0];scene.assets.garden={name:'garden'};for(const phase of ['moving','waitingOutside','outside','entering','exiting']){p.shelter={phase,facilityId:f.id};const n=calls.filter(x=>x.k==='drawImage').length;scene.shelterFront(p,require('../../app/src/main/assets/web/shelter.js').entry(f));a.equal(calls.filter(x=>x.k==='drawImage').length,n,phase);}p.shelter={phase:'restingInside',facilityId:f.id};const q=F.Shelter.seat(s,f,p);a.ok(q);scene.shelterFront(p,q);a.ok(calls.some(x=>x.k==='drawImage'));a.ok(calls.filter(x=>x.k==='clip').length>=2);});
 
+test('the winter shelter mouth reveals ground snow while its recessed floor and roof keep their ink',async()=>{
+ const {scene,sandbox}=sceneFixture(),{createCanvas,loadImage}=require('@napi-rs/canvas');
+ sandbox.ForestEffects=require('../../app/src/main/assets/web/world-effects.js');
+ const picture=await loadImage(__dirname+'/../../app/src/main/assets/web/assets/forest/seasons/shelter-art-winter.png');
+ const tile=scene.winterShelterArt(picture);
+ a.equal(scene.winterShelterArt(picture),tile,'shared cached art for repeated draws');
+ const canvas=createCanvas(500,330),c=canvas.getContext('2d');
+ const pixel=(x,y)=>Array.from(c.getImageData(x,y,1,1).data);
+ const ground=(color,art)=>{
+  c.fillStyle=color;c.fillRect(0,0,500,330);c.drawImage(art,0,0);
+  return {lip:pixel(291,242),back:pixel(275,131),roof:pixel(242,76)};
+ };
+ const before=ground('#d2cabb',picture),dry=ground('#d2cabb',tile),snow=ground('#f5f7f6',tile);
+ a.ok(dry.lip[2]+12<before.lip[2],'dry soil reads through the former white strip');
+ a.ok(snow.lip[2]>=dry.lip[2]+30,'the same sprite reveals the live snow under the mouth');
+ a.deepEqual(snow.back,dry.back);
+ a.deepEqual(dry.back,before.back);
+ a.deepEqual(dry.roof,before.roof);
+});
+
 test('lily motion uses every species rig through boarding, paddling, dew, shaking and landing',async()=>{
  const {createCanvas,loadImage}=require('@napi-rs/canvas');
  const {scene,s}=sceneFixture(),p=s.individuals[0];
@@ -727,4 +747,23 @@ test('a nearby ice walker pauses briefly for an ordinary slip and keeps the moti
  actor.stroll={ice:true,gliding:true};
  scene.iceWitnessAfter=0;
  a.equal(scene.iceWatch(s,[actor,watcher],places,view,.45),null);
+});
+
+test('a single remaining spring snow pocket stays on land after the season blend',()=>{
+ const {scene,s,sandbox,calls}=sceneFixture();
+ const effects=require('../../app/src/main/assets/web/world-effects.js');
+ sandbox.ForestEffects=effects;
+ sandbox.ForestSeasonArt=require('../../app/src/main/assets/web/season-art.js');
+ scene.cal=()=>F.Environment.calendar(s);
+ F.World.openLake(s);
+ s.environment.calendar.start=0;
+ s.worldTick=14521;
+ const pocket=s.patches.find(p=>p.id==='shelter');
+ pocket.snowWater=pocket.exposure*12*.65;
+ const oldSave=JSON.stringify(s);
+ scene.seasonProps(scene.ctx,360,576);
+ a.ok(scene.groundSnowLayer.art);
+ a.ok(effects.groundSnowAt(scene.groundSnowLayer,pocket)>.30);
+ a.ok(calls.some(q=>q.k==='clip'&&q.args[0]==='evenodd'),'open water is cut out of the snow layer');
+ a.equal(JSON.stringify(s),oldSave);
 });

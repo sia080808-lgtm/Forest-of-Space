@@ -55,3 +55,28 @@ test('winter ground follows stored patch snow through buildup and thaw without w
  a.equal(ground(thaw).art,null);
  a.equal(fx.groundSnowAt(ground(thaw),crevice),0);
 });
+
+test('tree paintings and shadow density progress within each season and survive calendar boundaries',()=>{
+ const art=require(web+'/season-art'),s=game(),id='cherry-2';
+ const layers=tick=>{s.worldTick=tick;return art.treeFrames(E.calendar(s),id,art.snow(s));};
+ const weights=list=>Object.fromEntries(list.map(([tile,alpha])=>[tile.join(':'),alpha]));
+ const checkSeam=(a,b)=>{
+  const one=weights(layers(a)),two=weights(layers(b));
+  for(const name of new Set([...Object.keys(one),...Object.keys(two)])){
+   const delta=Math.abs((one[name]||0)-(two[name]||0));
+   if(delta>=.002)throw new Error(name+' jumps at '+b+' by '+delta);
+  }
+ };
+ for(const boundary of [3600,7200,10800,14400]){
+  checkSeam(boundary-1,boundary);
+  checkSeam(boundary+119,boundary+120);
+ }
+ a.deepEqual(layers(11400),[[['early',3],1]],'winter clock alone does not paint snow on trees');
+ for(const p of s.patches)p.snowWater=p.exposure*12;
+ a.ok(weights(layers(11401))['main:3']>.85,'winter crown follows stored snow');
+ s.worldTick=300;const early=art.style(E.calendar(s),'shade');
+ s.worldTick=2000;a.ok(art.style(E.calendar(s),'shade')>early);
+ a.notDeepEqual(art.treeFrames(E.calendar(s),'cherry-1',0),art.treeFrames(E.calendar(s),'cherry-2',0));
+ const tree={id,x:.5,y:.6};
+ a.deepEqual(art.groundSites(tree,'cherry'),art.groundSites({...tree},'cherry'));
+});
