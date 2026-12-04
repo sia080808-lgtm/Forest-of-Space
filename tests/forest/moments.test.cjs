@@ -47,6 +47,20 @@ function skillGarden(kind){
  }
  return F.migrate(F.valid(s));
 }
+function repairGarden(tick=420){
+ const s=F.create(0,123),target=s.individuals[0];
+ s.started=true;s.worldTick=tick;s.recruitment.nextAttempt=1e9;
+ Object.assign(s.environment,{tutorialDone:true,climate:'C03',climateMode:'fixed'});
+ Object.assign(s.weather,{kind:'sun',wind:6,intensity:0,remaining:180,transition:0});
+ s.climate.T=55;
+ Object.assign(target,{species:'superbum',x:.45,y:.71,B:60,nutrition:65,energy:65,mood:65,moodSync:65,
+  damage:8,action:'rest',restSelf:true,nextObjectChoice:40999});
+ const dico=F.Recruitment.arrive(s,'dico',F.personality).pet;
+ s.recruitment.visitor=null;
+ s.individuals.push(Object.assign(dico,{id:'mend-dico-123',x:.35,y:.71,B:58,nutrition:60,energy:80,mood:80,
+  moodSync:80,xp:0,visualStage:0,active:true,action:'wander',nextObjectChoice:40999}));
+ return F.migrate(F.valid(s));
+}
 for(const [kind,props,stage] of [['warm-stone','stones','do'],['dug-puddle','puddles','sniff']]){
  test(kind+' records the real cast, birth and aftermath against the same readable history event',()=>{
   const storage=localStore(),recorder=Moments.create(storage),seed=skillGarden(kind);
@@ -84,6 +98,37 @@ for(const [kind,props,stage] of [['warm-stone','stones','do'],['dug-puddle','pud
   assert.ok(!off.list(unseen).some(c=>c.kind===kind));
  });
 }
+test('Dico replays the observed repair and keeps the matching skill history row',()=>{
+ const storage=localStore(),recorder=Moments.create(storage),observed=new Map();
+ let s=repairGarden(F.Environment.DAY_SECONDS-4);
+ for(let i=0;i<9;i++){
+  s=run(s,recorder,1,true);
+  observed.set(s.worldTick,F.clone(s.individuals).reverse());
+ }
+ const clip=Moments.create(storage).list(s).find(c=>c.kind==='leaf-mend');
+ assert.ok(clip);
+ assert.equal(clip.tick,F.Environment.DAY_SECONDS);
+ assert.deepEqual(clip.frames.map(f=>f.tick),Array.from({length:6},(_,i)=>clip.tick-3+i));
+ for(const frame of clip.frames)assert.deepEqual(frame.people,observed.get(frame.tick));
+ const before=clip.frames[0].people,after=clip.frames[3].people;
+ assert.equal(before[0].skill.phase,'do');
+ assert.ok(before[1].damage>after[1].damage);
+ assert.equal(after[1].mendedAt,clip.tick);
+ const event=s.events.find(e=>e.id===clip.eventId);
+ assert.deepEqual([event.tick,event.activity,event.individual,event.companion],
+  [clip.tick,'mend',after[0].id,after[1].id]);
+ const history=require(web+'/today').collect(s,recorder.hiddenEvents(s)).history;
+ assert.equal(history.find(row=>row.eventId===event.id).text,event.text);
+ const playback=Moments.player(clip,false);
+ playback.update(3);
+ assert.equal(playback.state.individuals[1].mendedAt,clip.tick);
+});
+test('a repair without observed lead-in leaves the written skill record only',()=>{
+ const recorder=Moments.create();
+ const s=run(run(repairGarden(),recorder,3,false),recorder,6,true);
+ assert.ok(s.events.some(e=>e.type==='skill'&&e.activity==='mend'));
+ assert.ok(!recorder.list(s).some(c=>c.kind==='leaf-mend'));
+});
 test('two friends settling at the same real warm stone keep their approach and seated poses',()=>{
  const storage=localStore(),recorder=Moments.create(storage);
  const s=run(skillGarden('warm-stone'),recorder,17,true);
@@ -166,7 +211,8 @@ test('a shelf clip is once per unordered pair per forest day, even after deletio
  assert.deepEqual(reloaded.list(nextDay),[]);
  assert.equal(reloaded.list(run(nextDay,reloaded,22)).length,1);
  const finalReload=Moments.create(storage);
- assert.deepEqual(finalReload.list({...nextDay,worldTick:F.Environment.DAY_SECONDS*8}),[]);
+ assert.equal(finalReload.list({...nextDay,worldTick:F.Environment.DAY_SECONDS*9}).length,1);
+ assert.deepEqual(finalReload.list({...nextDay,worldTick:F.Environment.DAY_SECONDS*10}),[]);
 });
 test('aborted or unobserved shelf approaches do not produce a replay',()=>{
  const interrupted=Moments.create(),approaching=run(shelfVisit(),interrupted,5);
@@ -208,7 +254,7 @@ test('a real wet shelter exit and finished splash produce ordered, independently
  assert.equal(still.state.worldTick,tick);
  assert.equal(still.state.settings.reducedMotion,true);
 });
-test('all captured moments from the current forest day survive reload and expire when the day changes',()=>{
+test('unstarred moments survive reload for three forest dates',()=>{
  const storage=localStore(),recorder=Moments.create(storage),before=rainExit(),first=run(before,recorder,35);
  const later=rainExit(45);
  later.deviceId=first.deviceId;later.createdAt=first.createdAt;
@@ -217,12 +263,30 @@ test('all captured moments from the current forest day survive reload and expire
  assert.deepEqual(clips.map(c=>c.kind),['puddle','shake','puddle','shake']);
  assert.deepEqual(Moments.create(storage).list(latest),clips);
  assert.equal(Moments.create(storage).list({...latest,deviceId:'another-forest'}).length,0);
+ assert.equal(Moments.create(storage).list({...first,worldTick:F.Environment.DAY_SECONDS-1}).length,4);
+ for(const date of [1,2])assert.deepEqual(Moments.create(storage).list({...first,worldTick:F.Environment.DAY_SECONDS*date}),clips);
  assert.deepEqual(Moments.create(storage).list(first).map(c=>c.id),clips.slice(2).map(c=>c.id));
- assert.equal(Moments.create(storage).list({...first,worldTick:F.Environment.DAY_SECONDS-1}).length,2);
- const tomorrow={...first,worldTick:F.Environment.DAY_SECONDS};
- assert.deepEqual(Moments.create(storage).list(tomorrow),[]);
+ assert.deepEqual(Moments.create(storage).list({...first,worldTick:F.Environment.DAY_SECONDS*3}),[]);
  assert.deepEqual(Moments.create(storage).list(first),[]);
  assert.deepEqual(Moments.create({getItem:()=>'{broken'}).list(latest),[]);
+});
+test('unread is scoped to the saved forest and clears on acknowledgement or expiry',()=>{
+ const storage=localStore(),recorder=Moments.create(storage),seed=rainExit();
+ assert.equal(recorder.hasUnread(seed),false);
+ const s=run(seed,recorder,35),afterReload=Moments.create(storage);
+ assert.equal(afterReload.hasUnread(s),true);
+ assert.equal(afterReload.hasUnread({...s,deviceId:'another-forest'}),false);
+ assert.equal(afterReload.hasUnread(s),true);
+ const failed=Moments.create({...storage,setItem:()=>{throw Error('storage full');}});
+ assert.equal(failed.markRead(s),false);
+ assert.equal(Moments.create(storage).hasUnread(s),true);
+ assert.equal(afterReload.markRead(s),true);
+ assert.equal(Moments.create(storage).hasUnread(s),false);
+ const another=rainExit(45);
+ another.deviceId=s.deviceId;another.createdAt=s.createdAt;
+ const fresh=run(another,afterReload,35);
+ assert.equal(afterReload.hasUnread(fresh),true);
+ assert.equal(afterReload.hasUnread({...fresh,worldTick:F.Environment.DAY_SECONDS*3}),false);
 });
 test('deleting a recorded scene survives reload and hides its duplicate history without changing the world',()=>{
  const storage=localStore(),recorder=Moments.create(storage);
@@ -236,8 +300,9 @@ test('deleting a recorded scene survives reload and hides its duplicate history 
  assert.deepEqual(reloaded.list(s),[shake]);
  assert.ok(reloaded.hiddenEvents(s).has(clip.eventId));
  assert.equal(JSON.stringify(s),before);
- const tomorrow={...s,worldTick:F.Environment.DAY_SECONDS};
- assert.equal(reloaded.hiddenEvents(tomorrow).size,0);
+ const dayAfterTomorrow={...s,worldTick:F.Environment.DAY_SECONDS*2};
+ assert.ok(reloaded.hiddenEvents(dayAfterTomorrow).has(clip.eventId));
+ assert.equal(reloaded.hiddenEvents({...s,worldTick:F.Environment.DAY_SECONDS*3}).size,0);
 });
 test('an earlier version’s recorded clips from today can still be replayed and removed',()=>{
  const recorder=Moments.create(),s=run(rainExit(),recorder,35);
@@ -464,7 +529,12 @@ test('starred scenes keep their frames across days and do not block a new shelf 
  assert.equal(Moments.isToday(tomorrow,saved),false);
  assert.equal(Moments.player(saved,false).state.worldTick,clip.frames[0].tick);
  assert.ok(reopened.toggleStar(tomorrow,saved.id));
- assert.deepEqual(Moments.create(storage).list(tomorrow),[fresh]);
+ assert.deepEqual(Moments.create(storage).list(tomorrow),[fresh,{...clip,starred:false}]);
+ assert.ok(reopened.toggleStar(tomorrow,clip.id));
+ const muchLater={...tomorrow,worldTick:F.Environment.DAY_SECONDS*20};
+ assert.ok(reopened.list(muchLater).some(c=>c.id===clip.id&&c.starred));
+ assert.ok(reopened.toggleStar(muchLater,clip.id));
+ assert.deepEqual(Moments.create(storage).list(muchLater),[]);
 });
 
 test('a failed star write leaves the previous membership in memory and on disk',()=>{

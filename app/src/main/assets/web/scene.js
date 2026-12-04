@@ -983,6 +983,15 @@ class ForestScene {
   c.globalAlpha*=Math.min(1,age/.13,(CROWN_PETAL_END-age)/.25);
   c.drawImage(art,-width/2,-height/2,width,height);c.restore();
  }
+ mendResponse(s,p,pos,cue,fraction){
+  if(!cue||p.mendedAt!==cue.tick)return null;
+  const by=s.individuals.find(q=>q.id===cue.individual&&q.active);
+  const age=s.worldTick-cue.tick+fraction;
+  if(!by||this.carry?.id===by.id||Forest.Space.distance(p,by)>=.28||age<0||age>=1.75)return null;
+  const side=by.x<pos.x?-1:1;
+  const amount=gentle(age/.46)*(1-gentle((age-1.08)/.67));
+  return {mended:{amount,side,frondSide:cue.frondSide||side}};
+ }
  littleGesture(s,p,pos,kind,{nook,perch},blocked,otherLook,fraction,spring,speaker){
   if(nook||perch||this.paused||this.inspector||this.editing||s.mode!=='game'||s.settings.reducedMotion)return null;
   const rest=kind==='rest'||kind==='moss',quiet=rest||kind==='idle'||kind==='photo';
@@ -994,15 +1003,8 @@ class ForestScene {
   const free=quiet&&!blocked&&!p.motion?.distance&&!p.skill&&!p.skillHold&&!p.shelterRequest&&!p.mounted&&
    !p.carriedLeaf&&!p.wetRecovery&&!p.motion?.rainSip&&this.socialGestureOnScreen?.(p,pos)&&
    !Forest.Shelter.inside(s,p)&&!Forest.World.inWater(s,pos)&&!Forest.World.onIce(s,pos);
-  if(free&&mended&&p.mendedAt===mended.tick){
-   const by=s.individuals.find(q=>q.id===mended.individual&&q.active);
-   const age=s.worldTick-mended.tick+fraction;
-   if(by&&this.carry?.id!==by.id&&Forest.Space.distance(p,by)<.28&&age<1.75){
-    const side=by.x<pos.x?-1:1;
-    const amount=gentle(age/.46)*(1-gentle((age-1.08)/.67));
-    return {mended:{amount,side,frondSide:mended.frondSide||side}};
-   }
-  }
+  const response=free?this.mendResponse(s,p,pos,mended,fraction):null;
+  if(response)return response;
   if(!free||!yoyo&&(otherLook||!petal)){beat.since=null;return null;}
   if(beat.world!==s.deviceId||this.phase-(beat.seen??-Infinity)>1){
    beat.since=null;beat.world=s.deviceId;
@@ -2142,6 +2144,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const observers=dialogue?[]:null,speaker=dialogue?this.dialogueSpeech?.id:null;
   const time=s.worldTick+fraction,sharedLive=interactions&&!this.paused&&!s.settings.reducedMotion;
   const snowReplay=this.inspector?.clip?.snowTrail;
+  const replay=this.inspector?.clip;
+  const mendReplay=replay?.kind==='leaf-mend'&&!s.settings.reducedMotion?
+   {tick:replay.tick,individual:replay.frames[0].people[0].id,companion:replay.frames[0].people[1].id}:null;
   const cue=s.settings.reducedMotion?null:moment?this.inspector.clip.shared:sharedLive?this.sharedMoment:null;
   const age=cue?time-cue.at:-1,views=sharedLive?[]:null;
   const participants=cue?.kind==='petal-pass'?{}:null;
@@ -2309,6 +2314,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      s.world?.lake?.boat?.rider!==p.id;
     const rest=free&&!otherLook&&!motion?.distance&&!p.carriedLeaf&&['idle','rest','photo','moss'].includes(paintKind);
     const strolling=free&&!otherLook&&!p.objectTask&&!p.carriedLeaf&&!p.drinkCycle&&motion?.distance>0&&['walk','slow'].includes(motion.kind);
+    if(rest&&mendReplay?.companion===p.id)little=this.mendResponse(s,p,pos,mendReplay,fraction);
     if(views&&free&&this.socialGestureOnScreen?.(p,pos))views.push({p,pos,kind:paintKind,little,rest,strolling});
     const sharedActive=cue&&age>=0&&free;
     if(sharedActive){
