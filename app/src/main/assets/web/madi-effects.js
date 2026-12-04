@@ -5,7 +5,7 @@
   else root.MadiEffects = effects;
 })(globalThis, function () {
   let glow;
-  function stoneGlow(ctx,x,y,alpha){
+  function stoneGlow(ctx,x,y,alpha,company=false){
     if(typeof document==='undefined')return;
     if(!glow){
       const canvas=document.createElement('canvas');
@@ -18,7 +18,11 @@
       c.fillStyle=gradient;c.fillRect(0,0,96,96);
       glow=canvas;
     }
-    ctx.save();ctx.globalAlpha*=alpha;ctx.drawImage(glow,x-46,y-15,92,30);ctx.restore();
+    ctx.save();ctx.globalAlpha*=alpha;
+    if(company){
+      ctx.save();ctx.globalAlpha*=.48;ctx.drawImage(glow,x-65,y-22,130,44);ctx.restore();
+    }
+    ctx.drawImage(glow,x-46,y-15,92,30);ctx.restore();
   }
   // The three leaves are visual only. Their paint is already loaded with the seasonal props.
   const leaves = [

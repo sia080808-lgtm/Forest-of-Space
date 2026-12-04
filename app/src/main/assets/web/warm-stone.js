@@ -112,6 +112,9 @@ function at(s,p){
  if(!t?.until||t.layout!==s.layoutRevision||t.until<=s.worldTick||Math.abs(p.x-t.x)>.001||Math.abs(p.y-t.y)>.001)return null;
  return get(s,t.stone)??null;
 }
+function visitors(s,stone){
+ return s.individuals.filter(p=>p.active&&p.warmVisit?.stone===stone.id);
+}
 function act(s,p){
  if(!keep(s,p)){leave(s,p);return null;}
  const t=p.warmVisit,S=dep('spatial');
@@ -172,5 +175,5 @@ function validate(s,levels){
   seats.add(key);
  }
 }
-return {RULE,list,get,inRange,full,guest,landing,place,visit,join,keep,at,act,leave,prune,validate};
+return {RULE,list,get,inRange,full,guest,landing,place,visit,join,keep,at,visitors,act,leave,prune,validate};
 });

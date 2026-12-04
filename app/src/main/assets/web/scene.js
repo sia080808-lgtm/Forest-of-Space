@@ -136,13 +136,17 @@ class ForestScene {
   if(this._prints.length>240)this._prints.shift();
  }
  drawPrints(c,w,h){
-  if(this.inspector||this.editing||!this._prints?.length)return;
+  const trail=this.inspector?.clip?.snowTrail;
+  if(this.inspector&&!trail||this.editing||!trail&&!this._prints?.length)return;
   const now=this.phase;
-  this._prints=this._prints.filter(q=>now-q.at<PRINT_LIFE);
+  if(!trail)this._prints=this._prints.filter(q=>now-q.at<PRINT_LIFE);
+  const elapsed=trail?this.inspector.time-trail.tick:0,prints=trail?.marks??this._prints;
   c.save();
-  for(const q of this._prints){
-   const opacity=(1-(now-q.at)/PRINT_LIFE)**2;
-   const press=Math.max(0,1-(now-(q.pressed??-Infinity))/1.5);
+  for(const [i,q] of prints.entries()){
+   const age=trail?q.age+elapsed:now-q.at;
+   const sincePress=trail?elapsed-trail.duration*(.25+.5*i):now-(q.pressed??-Infinity);
+   const opacity=Math.max(0,1-age/PRINT_LIFE)**2;
+   const press=sincePress<0?0:Math.max(0,1-sincePress/1.5);
    const x=q.x*w+q.side*2.6*q.big,y=q.y*h+1;
    if(press>0){
     c.globalAlpha=.24*press;c.fillStyle='#ffffff';c.beginPath();
@@ -201,12 +205,19 @@ class ForestScene {
    if(mark){
     mark.pressed=this.phase;
     this.snowTrailAfter.set(p.id,s.worldTick+TRACK_COOLDOWN);
+    if(i===1&&this.onSnowTrail){
+     this.onSnowTrail({tick:s.worldTick,actor:p.id,leader:mark.owner,duration,contacts:plan.contacts,
+      marks:plan.marks.map(({x,y,side,big,tread,at})=>({x,y,side,big,tread,age:Math.max(0,this.phase-at-fraction)}))});
+    }
    }else this.footprint(p.id+':'+s.worldTick+':foot:'+i,plan.contacts[i],p,tread);
   }
-  const step=Math.min(1,Math.floor(progress*2)),mark=plan.marks?.[step];
-  if(!mark)return {pos,amount:0,contact:plan.pressed-1};
-  const nominal=plan.contacts[step],amount=Math.sin((progress*2-step)*Math.PI)**2;
-  return {pos:{x:pos.x+(mark.x-nominal.x)*amount,y:pos.y+(mark.y-nominal.y)*amount},amount,contact:plan.pressed-1,
+  return this.snowTreadPose(p,pos,progress,plan.contacts,plan.marks,plan.pressed-1);
+ }
+ snowTreadPose(p,pos,progress,contacts,marks,contact){
+  const step=Math.min(1,Math.floor(progress*2)),mark=marks?.[step];
+  if(!mark)return {pos,amount:0,contact};
+  const m=p.motion,nominal=contacts[step],amount=Math.sin((progress*2-step)*Math.PI)**2;
+  return {pos:{x:pos.x+(mark.x-nominal.x)*amount,y:pos.y+(mark.y-nominal.y)*amount},amount,contact,
    side:Math.sign(m.path[1].x-m.path[0].x)||1};
  }
  // a soft patch of lying snow on open ground: paper-white wash with a faint cool grey ink edge (irregular, 3 lobes)
@@ -1091,7 +1102,10 @@ class ForestScene {
   c.save();c.translate(x,y);
   const playerGreeting=glance?.kind==='player',replyNod=glance?.kind==='reply-nod';
   if(playerGreeting)c.translate(0,-size*.038*glance.amount);
-  else if(glance?.amount&&glance.kind!=='medaka'&&!replyNod){
+  else if(glance?.kind==='puddle-guest'){
+   c.rotate(.13*glance.side*glance.amount);
+   c.scale(1,1+.085*glance.amount);
+  }else if(glance?.amount&&glance.kind!=='medaka'&&!replyNod){
    const {side,amount}=glance;
    c.rotate(.32*side*amount);
    c.scale(1+.035*amount,1-(side?.10:.17)*amount);
@@ -1207,7 +1221,7 @@ class ForestScene {
    if(p.species==='madi'){
     const skill=p.skill?.k==='climate'&&p.skill.phase==='do'?p.skill:null;
     const friend=this.inspector?.momentFrame?.friendship?.[p.id]??ForestFriendship.pose(s,p);
-    const frac=Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
+    const frac=this.inspector?.momentFrame?this.inspector.fraction:Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
     const motion=MadiMotion.resolve(kind,{
      swim:swimming,ride:ride&&(ride.hop>0?'hop':ride.paddle>0?'paddle':'sit'),
      shelfFront:!!(p.stroll?.shelf&&p.stroll.arrivedAt!=null&&rest),
@@ -1905,7 +1919,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const g=q.createRadialGradient(cx,cy,0,cx,cy,rr);g.addColorStop(0,'rgba(255,255,255,.42)');g.addColorStop(.55,'rgba(226,236,238,.26)');g.addColorStop(.85,'rgba(170,192,200,.10)');g.addColorStop(1,'rgba(170,192,200,0)');q.fillStyle=g;q.beginPath();q.ellipse(cx,cy,rr*1.3,rr*.6,0,0,7);q.fill();}
   return this.mistImg=cv;}
  dewGlint(c,x,y,a){c.save();c.globalAlpha=a;c.fillStyle='rgba(255,255,255,.95)';c.beginPath();c.ellipse(x,y,1.3,1.6,0,0,7);c.fill();c.strokeStyle='rgba(255,255,255,.8)';c.lineWidth=.6;const L=3*a;c.beginPath();c.moveTo(x-L,y);c.lineTo(x+L,y);c.moveTo(x,y-L);c.lineTo(x,y+L);c.stroke();c.restore();}
- drawWarmStones(s,view,fraction){
+ drawWarmStones(s,view,fraction,winter){
   if(!s.skills?.stones?.length||!this.assets.madiStone)return;
   const stones=ForestWarmStone.list(s);
   const gameTime=s.worldTick+(s.settings.reducedMotion?0:fraction),art=MadiRig.artFor(this.assets);
@@ -1913,9 +1927,28 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   for(const stone of stones){
    if(stone.until<=gameTime||!overlapsView(view,stone.x-.13,stone.y-.075,stone.x+.13,stone.y+.065))continue;
    const x=stone.x*this.w,y=stone.y*this.h,alpha=Math.min(1,stone.until-gameTime);
-   MadiEffects.stoneGlow(this.ctx,x,y,alpha);
+   const visitors=winter?ForestWarmStone.visitors(s,stone):[];
+   const company=visitors.length===2&&visitors.every(p=>p.motion?.kind==='bask'&&ForestWarmStone.at(s,p));
+   MadiEffects.stoneGlow(this.ctx,x,y,alpha,company);
    MadiRig.drawGroundStone(this.ctx,art,{x,y,scale:stone.scale,alpha});
   }
+ }
+ puddleGuestLook(s,owner,pos,time){
+  const puddles=s.skills?.puddles;
+  if(!puddles?.some(p=>p.by===owner.id))return null;
+  let closest=Forest.Space.GU*3.3,look=null;
+  for(const guest of s.individuals){
+   const drink=guest.stroll,m=guest.motion;
+   if(guest.id===owner.id||!guest.active||m?.tick!==s.worldTick||m.kind!=='drink'||!(m.water>0)||!drink?.puddle||
+      !Number.isFinite(drink.arrivedAt)||!puddles.some(p=>p.id===drink.puddle&&p.by===owner.id))continue;
+   const distance=Forest.Space.distance(pos,guest);
+   if(distance>=closest)continue;
+   const amount=.72*softBeat(time-drink.arrivedAt,1,2.35,.4);
+   if(amount<=0)continue;
+   closest=distance;
+   look={kind:'puddle-guest',side:Math.sign(guest.x-pos.x)||1,amount};
+  }
+  return look;
  }
  mendingFrame(s,fraction){
   let frame=null;
@@ -2062,7 +2095,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(age>=0&&age<step.seconds)this.rainSplash(step.point,0,age,s.settings.reducedMotion,[[0,step.side]],step.pool,0,true);
   }
   drips?.contacts(c,dripFrame.contacts);
-  this.drawWarmStones(s,view,fraction);
+  this.drawWarmStones(s,view,fraction,winter);
   this.springFlow(springs);
   this.drawLayoutRoute(c);
   for(const p of s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0)){const g=ForestNeolbi.geometry(p);ForestSurfaces.wash(c,g.cx*w,g.cy*h,g.rx*w,g.ry*h,'71,82,60',.14*p.canopyProgress,1.5);}
@@ -2108,6 +2141,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const dialogue=paired||calmTalk?(this.dialogue??=talk.create()):null;
   const observers=dialogue?[]:null,speaker=dialogue?this.dialogueSpeech?.id:null;
   const time=s.worldTick+fraction,sharedLive=interactions&&!this.paused&&!s.settings.reducedMotion;
+  const snowReplay=this.inspector?.clip?.snowTrail;
   const cue=s.settings.reducedMotion?null:moment?this.inspector.clip.shared:sharedLive?this.sharedMoment:null;
   const age=cue?time-cue.at:-1,views=sharedLive?[]:null;
   const participants=cue?.kind==='petal-pass'?{}:null;
@@ -2303,14 +2337,22 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const mendLook=little?.mended?{kind:'mend-thanks',side:little.mended.side,amount:little.mended.amount*.24}:null;
     const watchingMoment=little?.yoyo!=null||little?.sharedLook?.amount>0,observer=observers?.at(-1);
     if(watchingMoment&&observer?.pet===p)observer.think=null;
-    const glance=little?.yoyo!=null?null:little?.sharedLook||mendLook||this.fishGlance(p,pos,atBank,otherLook)||otherLook||naturalLook||null;
+    const puddleLook=p.species==='bosong'&&free&&!otherLook&&(!little||little.petal!=null)&&
+     !motion?.distance&&!p.carriedLeaf&&!p.drinkCycle&&
+     ['idle','rest','photo','moss'].includes(paintKind)&&s.mode==='game'&&!this.inspector&&!this.editing&&!this.paused&&
+     !s.settings.reducedMotion&&this.socialGestureOnScreen?.(p,pos)?this.puddleGuestLook(s,p,pos,time):null;
+    const glance=little?.yoyo!=null?null:little?.sharedLook||mendLook||this.fishGlance(p,pos,atBank,otherLook)||otherLook||puddleLook||naturalLook||null;
     const snowyWalk=winter&&!s.settings.reducedMotion&&!this.inspector&&!this.editing&&!this.paused&&
      s.mode==='game'&&!carry&&!nook&&!perch&&!creviceExit&&motion?.tick===s.worldTick&&motion.distance>0&&
      ['walk','slow'].includes(motion.kind)&&!p.stroll?.ice&&!p.stroll?.board&&!p.stroll?.puddle&&!p.stroll?.perch&&
      !p.stroll?.shelf&&!Forest.Shelter.inside(s,p)&&!Forest.World.inWater(s,pos)&&!Forest.World.onIce(s,pos);
     const walkFree=snowyWalk&&free&&!little&&!otherLook&&p.action==='wander'&&!p.objectTask&&!p.drinkCycle&&
      !p.carriedLeaf&&!p.warmVisit&&!p.stroll?.heat&&!motion?.hangout&&s.weather.wind<50&&this.socialGestureOnScreen?.(p,pos);
-    const tracks=snowyWalk?this.winterTread(s,p,pos,routeFraction,walkFree):null;
+    let tracks=snowyWalk?this.winterTread(s,p,pos,routeFraction,walkFree):null;
+    if(snowReplay?.actor===p.id&&snowReplay.tick===s.worldTick&&!s.settings.reducedMotion){
+     const progress=Math.min(1,routeFraction/snowReplay.duration);
+     tracks=this.snowTreadPose(p,pos,progress,snowReplay.contacts,snowReplay.marks,Math.floor(progress*2+.5)-1);
+    }
     const paintPos=tracks?.pos??pos;
     if(tracks?.amount>0)little={...little,snowStep:tracks};
     const quietDrip=!little||little.petal!=null&&!little.sharedLook&&!little.snowStep&&!little.mended;

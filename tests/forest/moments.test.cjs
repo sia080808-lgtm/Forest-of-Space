@@ -13,11 +13,11 @@ function rainExit(offset=0){
  Object.assign(s.environment,{precipFrom:{rain:.6},windFrom:12,windTarget:8});
  return s;
 }
-function run(s,store,seconds){
+function run(s,store,seconds,recordSkills){
  for(let i=0;i<seconds;i++){
   s=F.copyForTick(F.step(s));
   const before=JSON.stringify(s);
-  store.sample(s);
+  store.sample(s,null,null,recordSkills);
   assert.equal(JSON.stringify(s),before,'recording is read-only');
  }
  return s;
@@ -26,6 +26,81 @@ function localStore(){
  const data=new Map();
  return {getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
 }
+function skillGarden(kind){
+ const s=F.create(0,2),ridley=s.individuals[0],warm=kind==='warm-stone';
+ s.started=true;s.worldTick=warm?11100:300;s.recruitment.nextAttempt=1e9;
+ Object.assign(s.environment,{tutorialDone:true,climate:'C03',climateMode:'fixed'});
+ Object.assign(s.weather,{kind:warm?'cloud':'sun',wind:warm?4:10,intensity:0,remaining:180,transition:0});
+ s.climate.T=warm?20:55;
+ if(warm){
+  Object.assign(ridley,{x:.57,y:.71,B:60,nutrition:60,energy:61,mood:61,nextObjectChoice:11200});
+  const madi=F.Recruitment.arrive(s,'madi',F.personality).pet;
+  s.recruitment.visitor=null;
+  s.individuals.push(Object.assign(madi,{id:'madi-test',x:.42,y:.74,active:true,xp:150,visualStage:3,nextObjectChoice:11200}));
+ }else{
+  for(const patch of s.patches)patch.S=patch.id==='moss'?5:0;
+  s.spring.water=s.spring.capacity*.2;
+  Object.assign(ridley,{x:.87,y:.63,B:60,nutrition:65,energy:75,mood:85,nextObjectChoice:400});
+  const id='f-bosong-1';
+  s.individuals.push({...F.clone(ridley),id,species:'bosong',name:'베이치',personality:F.personality(id),
+   x:.79,y:.58,xp:115,visualStage:3,energy:80,mood:80,socialUntil:400});
+ }
+ return F.migrate(F.valid(s));
+}
+for(const [kind,props,stage] of [['warm-stone','stones','do'],['dug-puddle','puddles','sniff']]){
+ test(kind+' records the real cast, birth and aftermath against the same readable history event',()=>{
+  const storage=localStore(),recorder=Moments.create(storage),seed=skillGarden(kind);
+  const s=run(F.clone(seed),recorder,17,true);
+  const clip=recorder.list(s).find(c=>c.kind===kind);
+  assert.ok(clip);
+  assert.equal(clip.frames.length,6);
+  const actor=clip.frames[0].people[0],event=s.events.find(e=>e.id===clip.eventId);
+  assert.equal(event.tick,clip.tick);
+  assert.equal(event.individual,actor.id);
+  assert.equal(actor.skill.phase,stage);
+  const appears=clip.frames.findIndex(f=>f.skillProps[props].some(p=>p.by===actor.id&&p.born===clip.tick));
+  assert.equal(clip.frames[appears].tick,clip.tick);
+  assert.ok(appears>=2);
+  if(kind==='warm-stone')assert.ok(clip.frames.at(-1).people.every(p=>p.motion.kind==='bask'));
+  const playback=Moments.player(clip,false);
+  assert.equal(playback.state.skills[props].some(p=>p.born===clip.tick),false);
+  playback.update(appears);
+  assert.deepEqual(playback.state.skills[props],clip.frames[appears].skillProps[props]);
+  playback.restart();
+  assert.equal(playback.state.skills[props].some(p=>p.born===clip.tick),false);
+  const reloaded=Moments.create(storage),Today=require(web+'/today');
+  const history=()=>Today.collect(s,reloaded.hiddenEvents(s)).history.find(row=>row.eventId===event.id);
+  assert.deepEqual(reloaded.list(s).find(c=>c.id===clip.id),clip);
+  assert.equal(history().text,event.text);
+  assert.equal(reloaded.toggleStar(s,clip.id),true);
+  assert.ok(reloaded.list({...s,worldTick:s.worldTick+F.Environment.DAY_SECONDS}).some(c=>c.id===clip.id&&c.starred));
+  const replayed=run(F.clone(seed),reloaded,17,true);
+  assert.equal(reloaded.list(replayed).filter(c=>c.id===clip.id).length,1);
+  assert.equal(reloaded.remove(replayed,clip.id),true);
+  assert.equal(history().text,event.text);
+  const off=Moments.create();
+  const unseen=run(F.clone(seed),off,17,false);
+  assert.ok(unseen.events.some(e=>e.id===event.id));
+  assert.ok(!off.list(unseen).some(c=>c.kind===kind));
+ });
+}
+test('two friends settling at the same real warm stone keep their approach and seated poses',()=>{
+ const storage=localStore(),recorder=Moments.create(storage);
+ const s=run(skillGarden('warm-stone'),recorder,17,true);
+ const [company]=recorder.list(s).filter(c=>c.kind==='warm-company');
+ assert.ok(company);
+ const seated=company.frames.findIndex(frame=>frame.people.every(p=>p.motion.kind==='bask'));
+ assert.ok(seated>0);
+ assert.equal(company.frames[seated].tick,company.tick);
+ assert.equal(company.frames.length,6);
+ const player=Moments.player(company,false),Warm=require(web+'/warm-stone');
+ player.update(seated);
+ assert.ok(player.state.individuals.every(p=>Warm.at(player.state,p)?.id===s.skills.stones[0].id));
+ assert.deepEqual(Moments.create(storage).list(s).find(c=>c.id===company.id),company);
+ const reloaded=Moments.create();
+ run(F.clone(s),reloaded,2,true);
+ assert.ok(!reloaded.list(s).some(c=>c.kind==='warm-company'),'already seated on load is not a new arrival');
+});
 function shelfVisit(at=7380,reverse=false){
  const s=F.create(0,18),guest=F.clone(s.individuals[0]);
  s.deviceId='shelf-replay-fixture';
