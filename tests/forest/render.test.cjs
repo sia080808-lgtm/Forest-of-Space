@@ -509,3 +509,42 @@ test('a resting friend tracks the same drawn medaka, then drops the gaze without
  a.equal(frame(3.1),null,'one glance per shore stop');
  a.equal(JSON.stringify(s),saved);
 });
+
+test('a quiet winter walk presses two consecutive foreign prints and returns to the original stride',()=>{
+ const {scene,s}=sceneFixture(),p=s.individuals[0],friend={...p,id:'previous-walker'};
+ s.worldTick=11038;
+ scene.phase=20;scene.resetSnowTrail(s,true);
+ const from={x:.40,y:.618},to={x:.464,y:.618};
+ p.motion={kind:'walk',tick:s.worldTick,path:[from,to],distance:.064,duration:1};
+ const first={x:.416,y:.612},second={x:.448,y:.612};
+ scene.footprint('first',first,friend,22070);
+ scene.footprint('second',second,friend,22071);
+ const snapshot=JSON.stringify(s);
+ scene.winterTread(s,p,from,0,true);
+ const contact=scene.winterTread(s,p,{x:first.x,y:from.y},.25,true);
+ a.ok(F.Space.distance(contact.pos,first)<1e-10);
+ a.equal(scene._prints[0].pressed,20);
+ const middle={x:.432,y:.618};
+ a.ok(F.Space.distance(scene.winterTread(s,p,middle,.5,true).pos,middle)<1e-10);
+ scene.phase=20.5;
+ a.ok(F.Space.distance(scene.winterTread(s,p,{x:second.x,y:from.y},.75,true).pos,second)<1e-10);
+ a.equal(scene._prints[1].pressed,20.5);
+ a.equal(scene._prints.length,2,'the matched feet reuse the original impressions');
+ a.ok(F.Space.distance(scene.winterTread(s,p,to,1,true).pos,to)<1e-10);
+ a.equal(JSON.stringify(s),snapshot,'the drawing never changes the real route or friends');
+ s.layoutRevision++;
+ scene.resetSnowTrail(s,true);
+ a.equal(scene._prints.length,0);
+});
+
+test('backwards, disconnected and own snowprints are not a followable trail',()=>{
+ const {scene,s}=sceneFixture(),p=s.individuals[0],friend={...p,id:'previous-walker'};
+ s.worldTick=11038;scene.phase=20;
+ const a0={x:.416,y:.612},a1={x:.448,y:.612};
+ for(const [owner,marks,step] of [[p,[a0,a1],1],[friend,[a1,a0],1],[friend,[a0,a1],2]]){
+  scene._prints=[];
+  scene.footprint('first:'+owner.id+':'+step+':'+marks[0].x,marks[0],owner,22070);
+  scene.footprint('second:'+owner.id+':'+step+':'+marks[0].x,marks[1],owner,22070+step);
+  a.equal(scene.findSnowTrail(s,p,[a0,a1]),null);
+ }
+});
