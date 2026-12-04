@@ -105,3 +105,47 @@ test('stronger rain emits drops more often while keeping one airborne drop per s
  }
  assert.ok(releases(rain(80,125))>releases(rain(35,100)));
 });
+
+function wetTouch(){
+ const s=rain();
+ Admin.run(F,s,'weather','cloud');
+ F.advance(s,11);
+ const clock={},active=t=>D.frame(clock,s,{...shape,t,interactive:true});
+ const frame=active(1),tip=frame.tips[1];
+ assert.ok(tip,'a visible wet leaf keeps a bead after the sky clears');
+ const walker={id:'walker',x:tip.from.x,y:tip.from.y+2,rx:4,ry:4,feet:tip.from.y+24,walk:1};
+ return {s,clock,active,frame,tip,walker};
+}
+
+test('a resting crown cannot release a bead; a brushing walker releases it and the swept path touches the second crown',()=>{
+ const {s,clock,active,frame,tip,walker}=wetTouch(),snapshot=F.clone(s);
+ const still=D.brush(clock,frame,[{...walker,walk:0}]);
+ assert.ok(still.air.some(q=>q.bead));
+ assert.ok(!still.air.some(q=>q.from));
+ const flight=flying(D.brush(clock,frame,[walker]));
+ assert.ok(flight);
+ const receiver={id:'friend',x:flight.from.x+2,y:flight.from.y+(flight.end.y-flight.from.y)*.32,
+  rx:5,ry:4,feet:flight.end.y+3,walk:0};
+ const hit=D.brush(clock,active(1.44),[walker,receiver]);
+ assert.ok(hit.air.some(q=>q.burst),'the segment finds the crown between displayed frames');
+ assert.equal(hit.contacts.length,0);
+ assert.equal(D.reaction(clock,walker.id,walker.x),null);
+ assert.equal(D.reaction(clock,receiver.id,receiver.x).blink,true);
+ assert.equal(active(1.8).tips.some(q=>q.key===tip.key),false);
+ assert.deepEqual(s,snapshot);
+});
+
+test('a released bead that misses a crown makes a real ground contact and clears on reduced motion',()=>{
+ const {s,clock,active,frame,walker}=wetTouch();
+ const flight=flying(D.brush(clock,frame,[walker]));
+ assert.ok(flight);
+ const friend={id:'away',x:flight.end.x+25,y:flight.end.y-9,rx:5,ry:5,feet:flight.end.y+10,walk:0};
+ const impact=D.brush(clock,active(1.52),[friend]);
+ assert.equal(impact.contacts.length,1);
+ assert.equal(impact.contacts[0].kind,flight.end.kind);
+ assert.equal(D.reaction(clock,friend.id,friend.x),null);
+ s.settings.reducedMotion=true;
+ const reduced=active(1.55);
+ assert.equal(reduced.tips,undefined);
+ assert.deepEqual(D.brush(clock,reduced,[walker]),{air:[],contacts:[]});
+});
