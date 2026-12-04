@@ -84,6 +84,23 @@ for(const [kind,props,stage] of [['warm-stone','stones','do'],['dug-puddle','pud
   assert.ok(!off.list(unseen).some(c=>c.kind===kind));
  });
 }
+test('two friends settling at the same real warm stone keep their approach and seated poses',()=>{
+ const storage=localStore(),recorder=Moments.create(storage);
+ const s=run(skillGarden('warm-stone'),recorder,17,true);
+ const [company]=recorder.list(s).filter(c=>c.kind==='warm-company');
+ assert.ok(company);
+ const seated=company.frames.findIndex(frame=>frame.people.every(p=>p.motion.kind==='bask'));
+ assert.ok(seated>0);
+ assert.equal(company.frames[seated].tick,company.tick);
+ assert.equal(company.frames.length,6);
+ const player=Moments.player(company,false),Warm=require(web+'/warm-stone');
+ player.update(seated);
+ assert.ok(player.state.individuals.every(p=>Warm.at(player.state,p)?.id===s.skills.stones[0].id));
+ assert.deepEqual(Moments.create(storage).list(s).find(c=>c.id===company.id),company);
+ const reloaded=Moments.create();
+ run(F.clone(s),reloaded,2,true);
+ assert.ok(!reloaded.list(s).some(c=>c.kind==='warm-company'),'already seated on load is not a new arrival');
+});
 function shelfVisit(at=7380,reverse=false){
  const s=F.create(0,18),guest=F.clone(s.individuals[0]);
  s.deviceId='shelf-replay-fixture';

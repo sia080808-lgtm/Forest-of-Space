@@ -537,6 +537,61 @@ test('a quiet winter walk presses two consecutive foreign prints and returns to 
  a.equal(scene._prints.length,0);
 });
 
+test('both real snow contacts record the matching walk and enable replay without live trail state',()=>{
+ const {scene,s,calls}=sceneFixture(),p=s.individuals[0],friend={...p,id:'previous-walker',x:.57,y:.612};
+ const Moments=require('../../app/src/main/assets/web/moments'),recorder=Moments.create();
+ const cues=[];
+ s.started=true;s.worldTick=11038;s.individuals.push(friend);
+ const [from,to]=[{x:.40,y:.618},{x:.464,y:.618}];
+ p.motion={kind:'walk',tick:s.worldTick,path:[from,to],distance:.064,duration:1};
+ scene.phase=20;scene.resetSnowTrail(s,true);
+ scene.onSnowTrail=hit=>{cues.push(hit);recorder.snowTrail(s,hit);};
+ scene.footprint('left',{x:.416,y:.612},friend,22070);
+ scene.footprint('right',{x:.448,y:.612},friend,22071);
+ scene.winterTread(s,p,from,0,true);
+ scene.winterTread(s,p,{x:.416,y:.618},.25,true);
+ a.equal(cues.length,0,'one step does not request a trail replay');
+ scene.winterTread(s,p,{x:.448,y:.618},.75,true);
+ scene.winterTread(s,p,to,1,true);
+ a.equal(cues.length,1,'both contacts emit a single cue');
+ const firstTick=s.worldTick;
+ let next=s;
+ for(let i=0;i<3;i++){
+  next=F.step(F.copyForTick(next));
+  recorder.sample(next,null,null,true);
+ }
+ const [clip]=recorder.list(next);
+ a.equal(clip.kind,'snow-trail');
+ a.equal(clip.tick,firstTick);
+ a.equal(clip.frames.length,4);
+ a.equal(clip.snowTrail.leader,friend.id);
+ const player=Moments.player(clip,false);
+ scene.inspector=player;scene._prints=[];
+ player.update(.75);
+ const pose=scene.snowTreadPose(player.state.individuals[0],{x:.448,y:.618},.75,clip.snowTrail.contacts,clip.snowTrail.marks,1);
+ a.ok(F.Space.distance(pose.pos,clip.snowTrail.marks[1])<1e-10);
+ calls.length=0;scene.drawPrints(scene.ctx,scene.w,scene.h);
+ a.ok(calls.filter(c=>c.k==='ellipse').length>=2);
+ a.deepEqual(scene._prints,[]);
+});
+
+test('Beichi lifts its gaze only for an actual nearby sip at its own dug puddle',()=>{
+ const {scene,s}=sceneFixture(),maker=s.individuals[0];
+ Object.assign(maker,{species:'bosong',x:.70,y:.54});
+ const guest={...maker,id:'drinker',species:'ridley',x:.64,y:.495,
+  motion:{kind:'drink',water:1/6,tick:312,distance:0},stroll:{puddle:'pd:1',arrivedAt:311}};
+ s.worldTick=312;s.individuals.push(guest);
+ s.skills={puddles:[{id:'pd:1',by:maker.id,x:.64,y:.495,W:4}]};
+ const before=JSON.stringify(s);
+ const look=scene.puddleGuestLook(s,maker,maker,312.45);
+ a.equal(look.kind,'puddle-guest');a.equal(look.side,-1);a.ok(look.amount>.5);
+ a.equal(JSON.stringify(s),before);
+ s.skills.puddles[0].by='another-friend';
+ a.equal(scene.puddleGuestLook(s,maker,maker,312.45),null);
+ s.skills.puddles[0].by=maker.id;guest.motion.water=0;
+ a.equal(scene.puddleGuestLook(s,maker,maker,312.45),null);
+});
+
 test('backwards, disconnected and own snowprints are not a followable trail',()=>{
  const {scene,s}=sceneFixture(),p=s.individuals[0],friend={...p,id:'previous-walker'};
  s.worldTick=11038;scene.phase=20;

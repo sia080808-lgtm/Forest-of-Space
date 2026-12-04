@@ -1,16 +1,16 @@
 (function(root,factory){
- const api=factory(n=>typeof module==='object'?require('./'+n+'.js'):root[{'after-rain':'ForestAfterRain',friendship:'ForestFriendship',environment:'ForestEnvironment',objects:'ForestObjects',world:'ForestWorld'}[n]]);
+ const api=factory(n=>typeof module==='object'?require('./'+n+'.js'):root[{'after-rain':'ForestAfterRain',friendship:'ForestFriendship',environment:'ForestEnvironment',objects:'ForestObjects',world:'ForestWorld','warm-stone':'ForestWarmStone'}[n]]);
  if(typeof module==='object')module.exports=api;else root.ForestMoments=api;
 })(globalThis,function(dep){
 'use strict';
 const MAX_TICKS=6,SHELF_LEAD=3,DAY_TICKS=dep('environment').DAY_SECONDS,SHELF='shelf-reunion';
 const LITTER_PLAY='litter-play',LEAF_BRUSH='leaf-brush',MAX_LEAF_CLIPS=2;
 const YOYO='dico-yoyo',PETALS='petal-pass';
-const WARM_STONE='warm-stone',DUG_PUDDLE='dug-puddle',MAX_SKILL_RECENT=3;
+const WARM_STONE='warm-stone',DUG_PUDDLE='dug-puddle',WARM_COMPANY='warm-company',SNOW_TRAIL='snow-trail',MAX_RECENT=3;
 const sharedKind=k=>k===YOYO||k===PETALS;
 const litterKind=kind=>kind===LITTER_PLAY||kind===LEAF_BRUSH;
 const skillKind=k=>k===WARM_STONE||k===DUG_PUDDLE;
-const TITLES={[YOYO]:'디코의 거미 요요',[PETALS]:'벚꽃잎 주고받기',[LITTER_PLAY]:'잎 뿌리기',[LEAF_BRUSH]:'낙엽 더미 가장자리 스치기',puddle:'물장구',shake:'잎에 맺힌 물 털기',dance:'빙글빙글 춤',[SHELF]:'돌선반에서 다시 만났어요',[WARM_STONE]:'마디의 따뜻한 온돌',[DUG_PUDDLE]:'베이치의 작은 웅덩이'};
+const TITLES={[YOYO]:'디코의 거미 요요',[PETALS]:'벚꽃잎 주고받기',[LITTER_PLAY]:'잎 뿌리기',[LEAF_BRUSH]:'낙엽 더미 가장자리 스치기',puddle:'물장구',shake:'잎에 맺힌 물 털기',dance:'빙글빙글 춤',[SHELF]:'돌선반에서 다시 만났어요',[WARM_STONE]:'마디의 따뜻한 온돌',[DUG_PUDDLE]:'베이치의 작은 웅덩이',[WARM_COMPANY]:'온돌 곁에서 나란히',[SNOW_TRAIL]:'발자국을 따라 두 걸음'};
 const clone=value=>JSON.parse(JSON.stringify(value));
 const keyFor=s=>'forest-moments-v1:'+s.deviceId+':'+s.createdAt;
 const validPoint=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
@@ -33,6 +33,17 @@ function validShared(cue){
  return sharedKind(cue?.kind)&&Number.isFinite(cue.at)&&cue.at>=0&&typeof cue.lead==='string'&&
   (cue.friend===null&&cue.kind===YOYO||typeof cue.friend==='string'&&cue.friend!==cue.lead);
 }
+function validTrail(hit){
+ return Number.isSafeInteger(hit?.tick)&&typeof hit.actor==='string'&&typeof hit.leader==='string'&&hit.actor!==hit.leader&&
+  Number.isFinite(hit.duration)&&hit.duration>=.75&&Array.isArray(hit.contacts)&&hit.contacts.length===2&&hit.contacts.every(validPoint)&&
+  Array.isArray(hit.marks)&&hit.marks.length===2&&hit.marks.every(m=>validPoint(m)&&Number.isSafeInteger(m.tread)&&
+   (m.side===-1||m.side===1)&&(m.big===1||m.big===1.4)&&Number.isFinite(m.age)&&m.age>=0)&&
+  hit.marks[0].tread+1===hit.marks[1].tread;
+}
+function consecutive(c,count){
+ return c.frames.every((f,i)=>f.tick===c.frames[0].tick+i&&day(f.tick)===day(c.tick)&&f.people.length===count);
+}
+const hasSkillProps=f=>Array.isArray(f.skillProps?.stones)&&Array.isArray(f.skillProps?.puddles);
 function validClip(c){
  return typeof c?.id==='string'&&Object.hasOwn(TITLES,c.kind)&&Number.isSafeInteger(c.tick)&&validPoint(c.point)&&
   Array.isArray(c.names)&&c.names.length>0&&c.names.length<=2&&c.names.every(n=>typeof n==='string')&&
@@ -48,20 +59,24 @@ function validClip(c){
     frame.people.length===(c.shared.friend?2:1)&&frame.people[0].id===c.shared.lead&&
     (!c.shared.friend||frame.people[1].id===c.shared.friend)))&&
   (!skillKind(c.kind)||typeof c.eventId==='string'&&c.frames.length>=4&&
-   c.frames.some(f=>f.tick===c.tick)&&c.frames.every((f,i)=>f.tick===c.frames[0].tick+i&&
-    day(f.tick)===day(c.tick)&&f.people.length===(c.kind===WARM_STONE?2:1)&&
-    Array.isArray(f.skillProps?.stones)&&Array.isArray(f.skillProps?.puddles)))&&
+   c.frames.some(f=>f.tick===c.tick)&&consecutive(c,c.kind===WARM_STONE?2:1)&&c.frames.every(hasSkillProps))&&
+  (c.kind!==WARM_COMPANY||c.frames.length>=4&&c.frames.some(f=>f.tick===c.tick)&&
+   consecutive(c,2)&&c.frames.every(hasSkillProps))&&
+  (c.kind!==SNOW_TRAIL||validTrail(c.snowTrail)&&c.tick===c.snowTrail.tick&&c.frames.length===4&&
+   c.frames[0].tick===c.tick&&consecutive(c,2)&&
+   c.frames[0].people[0].motion?.path?.length===2&&c.frames[0].people[0].motion.path.every(validPoint)&&
+   c.frames.every(f=>f.people[0].id===c.snowTrail.actor&&f.people[1].id===c.snowTrail.leader))&&
   (c.kind!==SHELF||c.frames.length===MAX_TICKS&&c.names.length===2&&c.frames[0].tick<=c.tick&&c.tick<=c.frames.at(-1).tick&&
    c.frames.every((frame,i)=>frame.people.length===2&&
    day(frame.tick)===day(c.tick)&&frame.tick===c.frames[0].tick+i));
 }
 function create(storage,onStorageError){
- let worldKey,lastTick,lastSample,records=[],deleted=[],shelfVisits=new Map(),skillDrafts=new Map();
- const pending=new Map(),leafClips=new Map();
+ let worldKey,lastTick,lastSample,records=[],deleted=[],shelfVisits=new Map(),skillDrafts=new Map(),warmDrafts=new Map();
+ const pending=new Map(),leafClips=new Map(),snowDrafts=new Map();
  let sharedClip;
  let leafStep,previousLeafStep;
  function forgetLeaves(){leafClips.clear();leafStep=previousLeafStep=undefined;}
- function discard(){pending.clear();shelfVisits.clear();skillDrafts.clear();forgetLeaves();sharedClip=undefined;}
+ function discard(){pending.clear();shelfVisits.clear();skillDrafts.clear();warmDrafts.clear();snowDrafts.clear();forgetLeaves();sharedClip=undefined;}
  function save(clips=records,removed=deleted){
   try{
    storage?.setItem(worldKey,JSON.stringify({clips,deleted:removed}));
@@ -82,7 +97,7 @@ function create(storage,onStorageError){
   }
   if((lastTick??0)>s.worldTick){lastSample=undefined;discard();}
   if(lastTick===undefined||lastTick>s.worldTick||day(lastTick)!==day(s.worldTick)){
-   shelfVisits.clear();skillDrafts.clear();forgetLeaves();sharedClip=undefined;
+   shelfVisits.clear();skillDrafts.clear();warmDrafts.clear();snowDrafts.clear();forgetLeaves();sharedClip=undefined;
    const today=item=>item.tick<=s.worldTick&&day(item.tick)===day(s.worldTick);
    const clips=records.filter(item=>item.starred===true||today(item)),removed=deleted.filter(today);
    if(clips.length!==records.length||removed.length!==deleted.length){
@@ -94,6 +109,20 @@ function create(storage,onStorageError){
  }
  function background(s){
   return clone({...s,individuals:[],events:[],legacy:null,recruitment:{...s.recruitment,visitor:null}});
+ }
+ function recentScene(clip){
+  if(!validClip(clip))return false;
+  // The most recent examples stay easy to find. Any scene the player stars is retained.
+  let recent=1;
+  records=[clip,...records.filter(c=>c.starred||c.kind!==clip.kind||++recent<=MAX_RECENT)];
+  return true;
+ }
+ const recorded=id=>records.some(c=>c.id===id)||deleted.some(c=>c.id===id);
+ function weatherFrame(s,people,extra){
+  return clone({tick:s.worldTick,people,weather:s.weather,climate:s.climate,...extra});
+ }
+ function skillFrame(s,people){
+  return weatherFrame(s,people,{skillProps:{stones:s.skills?.stones??[],puddles:s.skills?.puddles??[]}});
  }
  function captureShelf(s,held){
   if(!s.individuals.some(p=>p.stroll?.shelf)){shelfVisits.clear();return false;}
@@ -244,7 +273,7 @@ function create(storage,onStorageError){
    const companion=companionId&&s.individuals.find(p=>p.id===companionId&&p.active&&p.id!==held);
    if(companionId&&!companion)continue;
    const people=companion?[actor,companion]:[actor];
-   const frame=()=>clone({tick,people,weather:s.weather,climate:s.climate,skillProps:{stones,puddles}});
+   const frame=()=>skillFrame(s,people);
    if(!draft?.clip){
     const prop=draft&&(draft.kind===WARM_STONE?stones:puddles).find(p=>p.by===actor.id&&p.born===tick);
     // A prepared cast is not a replay. Its real object and skill event must both have landed.
@@ -252,7 +281,7 @@ function create(storage,onStorageError){
      s.events.find(e=>e.tick===tick&&e.type==='skill'&&e.individual===actor.id);
     if(event){
      const id=draft.kind+':'+tick+':'+actor.id;
-     if(records.some(c=>c.id===id)||deleted.some(c=>c.id===id))continue;
+     if(recorded(id))continue;
      draft.clip={id,kind:draft.kind,tick,eventId:event.id,
       point:{x:prop.x,y:prop.y},names:people.map(p=>p.name),background:draft.background,frames:draft.frames};
     }else{
@@ -269,14 +298,73 @@ function create(storage,onStorageError){
    if(draft.frames.length<MAX_TICKS&&tick<draft.clip.tick+(draft.kind===WARM_STONE?3:2)){
     next.set(actor.id,draft);continue;
    }
-   const clip=draft.clip;
-   if(!validClip(clip))continue;
-   // Keep a short, recent list of repeatable skills and preserve every starred scene.
-   let recent=1;
-   records=[clip,...records.filter(c=>c.starred||c.kind!==clip.kind||++recent<=MAX_SKILL_RECENT)];
-   completed=true;
+   if(recentScene(draft.clip))completed=true;
   }
   skillDrafts=next;
+  return completed;
+ }
+ function captureWarmCompany(s,held,enabled){
+  if(!enabled||!s.skills?.stones?.length){warmDrafts.clear();return false;}
+  const Warm=dep('warm-stone'),tick=s.worldTick,next=new Map();
+  let completed=false;
+  for(const stone of s.skills.stones){
+   if(stone.until<=tick)continue;
+   const people=Warm.visitors(s,stone);
+   if(people.length!==2||people.some(p=>p.id===held||p.motion?.tick!==tick))continue;
+   const id=WARM_COMPANY+':'+stone.born+':'+stone.id;
+   if(recorded(id))continue;
+   const settled=people.every(p=>p.motion.kind==='bask'&&Warm.at(s,p));
+   const previous=warmDrafts.get(id);
+   const draft=previous?.layout===s.layoutRevision&&previous.frames.at(-1).tick===tick-1&&
+    previous.frames[0].people.every((p,i)=>p.id===people[i].id)?previous:null;
+   if(draft?.clip){
+    if(!settled)continue;
+    draft.frames.push(skillFrame(s,people));
+    if(draft.frames.length===MAX_TICKS){if(recentScene(draft.clip))completed=true;}
+    else next.set(id,draft);
+   }else if(!settled){
+    const approach=draft??{layout:s.layoutRevision,background:background(s),frames:[]};
+    approach.frames.push(skillFrame(s,people));
+    if(approach.frames.length>3)approach.frames.shift();
+    next.set(id,approach);
+   }else if(draft){
+    draft.clip={id,kind:WARM_COMPANY,tick,point:{x:stone.x,y:stone.y},names:people.map(p=>p.name),
+     background:draft.background,frames:draft.frames};
+    draft.frames.push(skillFrame(s,people));
+    next.set(id,draft);
+   }
+  }
+  warmDrafts=next;
+  return completed;
+ }
+ function snowTrail(s,hit,held){
+  if(!s.started||s.mode!=='game'||s.offline||s.settings.reducedMotion||
+     !validTrail(hit)||hit.tick!==s.worldTick||held===hit.actor||held===hit.leader)return;
+  switchWorld(s);
+  const id=SNOW_TRAIL+':'+hit.tick+':'+hit.actor;
+  if(snowDrafts.has(id)||recorded(id))return;
+  const people=[hit.actor,hit.leader].map(id=>s.individuals.find(p=>p.active&&p.id===id));
+  if(!people.every(Boolean))return;
+  const [a,b]=hit.marks;
+  const clip={id,kind:SNOW_TRAIL,tick:hit.tick,point:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},names:people.map(p=>p.name),
+   background:background(s),snowTrail:clone(hit),frames:[weatherFrame(s,people)]};
+  snowDrafts.set(id,clip);
+ }
+ function captureSnowTrails(s,held,enabled){
+  if(!enabled||s.settings.reducedMotion){snowDrafts.clear();return false;}
+  let completed=false;
+  for(const [id,clip] of snowDrafts){
+   if(clip.frames.at(-1).tick===s.worldTick)continue;
+   const {actor,leader}=clip.snowTrail;
+   const people=[actor,leader].map(id=>s.individuals.find(p=>p.active&&p.id===id&&p.id!==held));
+   if(!people.every(Boolean)||clip.background.layoutRevision!==s.layoutRevision||
+      clip.frames.at(-1).tick+1!==s.worldTick){snowDrafts.delete(id);continue;}
+   clip.frames.push(weatherFrame(s,people));
+   if(clip.frames.length===4){
+    snowDrafts.delete(id);
+    if(recentScene(clip))completed=true;
+   }
+  }
   return completed;
  }
  function sample(s,held,leafOnScreen,recordSkills=false){
@@ -314,6 +402,8 @@ function create(storage,onStorageError){
   }
   let completed=captureLeaves(s,held,leafOnScreen);
   if(captureSkills(s,held,recordSkills))completed=true;
+  if(captureWarmCompany(s,held,recordSkills))completed=true;
+  if(captureSnowTrails(s,held,recordSkills))completed=true;
   if(captureShelf(s,held))completed=true;
   for(const [id,clip] of pending){
    if(active.has(id))continue;
@@ -336,7 +426,8 @@ function create(storage,onStorageError){
   switchWorld(s);
   const clip=records.find(r=>r.id===id);
   if(!clip)return true;
-  const next=records.filter(r=>r!==clip),source=clip.kind===SHELF||litterKind(clip.kind)||sharedKind(clip.kind)||skillKind(clip.kind)?clip.id:eventId(s,clip);
+  const next=records.filter(r=>r!==clip),source=clip.kind===SHELF||clip.kind===WARM_COMPANY||clip.kind===SNOW_TRAIL||
+   litterKind(clip.kind)||sharedKind(clip.kind)||skillKind(clip.kind)?clip.id:eventId(s,clip);
   const removed=source&&isToday(s,clip)?[...deleted,{id:source,tick:clip.tick}]:deleted;
   if(!save(next,removed))return false;
   records=next;deleted=removed;
@@ -352,7 +443,7 @@ function create(storage,onStorageError){
   if(!save(kept))return false;
   records=kept;return true;
  }
- return {sample,brush,shared,remove,toggleStar,list(s){switchWorld(s);return records;},
+ return {sample,brush,shared,snowTrail,remove,toggleStar,list(s){switchWorld(s);return records;},
   hiddenEvents(s){switchWorld(s);return new Set([...deleted.map(e=>e.id),...records.map(c=>eventId(s,c)).filter(Boolean)]);},
   discard};
 }

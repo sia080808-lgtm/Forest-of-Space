@@ -247,7 +247,7 @@ function startMoment(id,fromHistory){
  scene.camera.setOverview(false);scene.syncWorld(F.World.bounds(next.state));
  scene.camera.setBottomOcclusion(momentPanel.offsetHeight+28);
  scene.camera.z=1.75;scene.camera.cx=next.point.x;scene.camera.cy=next.point.y;
- if(clip.kind==='shelf-reunion'||clip.kind==='leaf-brush'||clip.shared||ForestMoments.isSkill(clip)){
+ if(clip.kind==='shelf-reunion'||clip.kind==='leaf-brush'||clip.kind==='warm-company'||clip.shared||clip.snowTrail||ForestMoments.isSkill(clip)){
   const camera=scene.camera;
   const points=[clip.point,...clip.frames.flatMap(frame=>frame.people.flatMap(p=>[p,...(Array.isArray(p.motion?.path)?p.motion.path:[])]))]
    .filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
@@ -414,6 +414,9 @@ function leafReplayOnScreen(){
 }
 scene.onLeafBrush=hit=>{
  if(leafReplayOnScreen())moments.brush(state,hit);
+};
+scene.onSnowTrail=hit=>{
+ if(worldReplayActive()&&todayPanel.hidden)moments.snowTrail(state,hit,carry.held);
 };
 scene.onSharedMoment=(cue,done)=>{
  if(!moments.shared(state,leafReplayOnScreen()?cue:null,done)||!lastSave)return;
