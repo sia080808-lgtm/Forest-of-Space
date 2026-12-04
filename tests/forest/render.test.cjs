@@ -327,7 +327,7 @@ test('leaving a copied crevice clears its own stone before following a sideways 
  }
  const seated=scene.friendPlacement(s,p,1);
  a.equal(seated.nook,copy.id);
- a.ok(seated.pos.y<copy.y);
+ a.ok(seated.pos.y>copy.y&&seated.pos.y<ground.y,'the feet settle at the mouth');
  delete p.objectTask;
  s.worldTick++;
  Object.assign(p,destination,{motion:{tick:s.worldTick,kind:'walk',distance:F.Space.distance(ground,destination),
@@ -344,6 +344,17 @@ test('leaving a copied crevice clears its own stone before following a sideways 
  a.ok(walking.pos.x<ground.x&&walking.pos.x>destination.x);
  const end=scene.friendPlacement(s,p,1);
  a.ok(F.Space.distance(end.pos,destination)<1e-9);
+});
+
+test('the crevice masks both rocks without clipping the ground below them',()=>{
+ const {scene}=sceneFixture(),{createCanvas}=require('@napi-rs/canvas');
+ const c=createCanvas(512,512).getContext('2d');
+ scene.ctx=c;scene.creviceGeom=()=>(x,y)=>({x,y});
+ scene.nookClip('crevice',1);c.fillRect(0,0,512,512);c.restore();
+ const alpha=(x,y)=>c.getImageData(x,y,1,1).data[3];
+ a.equal(alpha(160,288),0);
+ a.equal(alpha(350,293),0);
+ a.equal(alpha(320,400),255,'the right stone must not hide the visible ground');
 });
 
 test('the crevice exit yields to reduced motion and layout edits',()=>{
