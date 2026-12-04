@@ -121,6 +121,24 @@ test('drought keeps the crown and hood attached while both outer hood tips sag',
  }
 });
 
+test('Maria wears the cross bandage on her hanging leaf and exposes that tear to Dico',async()=>{
+ const image=await loadImage(path.join(web,R.files.maria));
+ const normal=Leaf.texture(image,'maria',0),injured=Leaf.texture(image,'maria',Leaf.TORN);
+ function at(source,u,v){
+  const canvas=createCanvas(injured.width,injured.height),ctx=canvas.getContext('2d');
+  ctx.drawImage(source,0,0,canvas.width,canvas.height);
+  return [...ctx.getImageData(Math.round(u*canvas.width),Math.round(v*canvas.height),1,1).data];
+ }
+ const band=at(injured,.808,.707),leaf=at(normal,.808,.707);
+ assert.ok(band[0]-leaf[0]>60&&band[1]-leaf[1]>60&&band[3]>230);
+ for(const u of [.53,.59,.64])for(const v of [.655,.69,.73])assert.deepEqual(at(injured,u,v),at(normal,u,v));
+ for(const flags of [Leaf.TORN,Leaf.TORN|Leaf.DRY,Leaf.TORN|Leaf.PALE,Leaf.TORN|Leaf.DRY|Leaf.PALE]){
+  let tear;
+  Leaf.markTear({onLeafTear(value){tear=value;}},Leaf.texture(image,'maria',flags),0,0,656,600);
+  assert.ok(tear?.every(([x,y])=>x>510&&x<610&&y>390&&y<495),'mending follows the right frond in every leaf condition');
+ }
+});
+
 function mendingWorld(damage=24,seed=123){
  const s=F.create(0,seed);s.worldTick=420;s.started=true;s.recruitment.nextAttempt=1e9;
  A.run(F,s,'welcome','dico');
