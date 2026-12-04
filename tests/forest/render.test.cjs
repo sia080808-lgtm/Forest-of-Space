@@ -664,3 +664,32 @@ test('ice skating pushes at the opening of each leg and brakes during the actual
  s.settings.reducedMotion=true;
  a.equal(scene.iceGlidePose(s,p,end,.13),null);
 });
+
+test('grooming makes snow fall at the audio cue only after real snow leaves the friend',()=>{
+ const {scene,s}=sceneFixture(),p=s.individuals[0],patch=s.patches.find(q=>q.id==='moss');
+ Object.assign(p,{x:patch.x,y:patch.y,action:'groom',snowWater:1});
+ s.worldTick=11040;s.climate.T=20;
+ patch.snowWater=12*patch.exposure;
+ F.Environment.water(s,patch,0);
+ a.equal(p.snowWater,1);
+ a.notEqual(p.snowShedTick,s.worldTick,'a full snow patch does not accept snow or emit a cue');
+ patch.snowWater=0;
+ F.Environment.water(s,patch,0);
+ a.equal(p.snowShedTick,s.worldTick);
+ a.ok(p.snowWater<1&&patch.snowWater>0);
+ a.ok(Math.abs(p.snowWater+patch.snowWater-1)<1e-9);
+ const dots=[],c={globalAlpha:1,save(){},restore(){},beginPath(){},fill(){},moveTo(){},quadraticCurveTo(){},closePath(){},ellipse(...args){dots.push(args);}};
+ scene.ctx=c;
+ const render=fraction=>{dots.length=0;scene.shakeSnow(s,p,p,fraction);return dots.slice();};
+ const before=JSON.stringify(s);
+ a.deepEqual(render(.499),[]);
+ const leaf=render(.50),air=render(.72),dust=render(.86);
+ a.ok(leaf.length>0&&air[0][1]>leaf[0][1],'release starts at the leaf and falls');
+ a.ok(dust.some(d=>Math.abs(d[1]-p.y*scene.h)<3),'snow scatters near the feet');
+ a.deepEqual(render(1),[]);
+ a.equal(JSON.stringify(s),before);
+ s.settings.reducedMotion=true;
+ a.deepEqual(render(.5),render(.9),'reduced motion only shows stationary snow at the feet');
+ s.worldTick++;
+ a.deepEqual(render(.6),[]);
+});

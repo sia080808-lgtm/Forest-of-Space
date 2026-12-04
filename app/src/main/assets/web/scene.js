@@ -29,6 +29,9 @@ function pileLeaf(k,count,seed,radius){
  return {dx:Math.cos(angle)*rad,dy:(Math.sin(angle)*rad*.45-(count-k)/count*radius*.5),rot:angle*1.3,art:k+seed};
 }
 const RAIN_STEPS=[[.48,-1],[1.45,1],[2.48,-1]];
+const SNOW_SHED_AT=.5;
+// Leaf edge, release delay, fall time, and size relative to the friend.
+const SNOW_CLUMPS=[[-1,0,.30,.034],[.86,.044,.28,.043],[-.46,.085,.26,.024]];
 const RAIN_GESTURES={
  ridley:{crown:[0,-.56],width:.18,shake:.075,tap:.47,step:1},
  bonbon:{crown:[.01,-.57],width:.14,shake:.06,tap:.51,step:.82},
@@ -1348,6 +1351,44 @@ class ForestScene {
   }
   c.restore();
  }
+ shakeSnow(s,pos,p,fraction){
+  const age=fraction-SNOW_SHED_AT;
+  if(p.snowShedTick!==s.worldTick||age<0||fraction>=1)return;
+  const c=this.ctx,x=pos.x*this.w,y=pos.y*this.h,size=this.petSize(p),{crown,width}=rainGesture(p);
+  const face=this.facing?.[p.id]||1;
+  const facing=p.species==='madi'?-face:p.species==='dico'?1:face;
+  const still=s.settings.reducedMotion,alpha=c.globalAlpha;
+  c.save();
+  for(const [edge,delay,fall,radius] of SNOW_CLUMPS){
+   const time=still?fall+.05:age-delay;
+   if(time<0)continue;
+   const u=Math.min(1,time/fall),r=size*radius;
+   const origin=x+size*facing*(crown[0]+edge*width);
+   const drift=size*facing*edge*.32;
+   const xx=origin+drift*u,yy=y+size*(crown[1]*(1-u*u)+.025*u*u);
+   if(time<fall){
+    c.globalAlpha=alpha*Math.min(1,.44+u*4);
+    c.fillStyle='#c2d0d1';c.beginPath();
+    c.moveTo(xx-r,yy+r*.20);
+    c.quadraticCurveTo(xx-r*1.09,yy-r*.45,xx-r*.38,yy-r*.64);
+    c.quadraticCurveTo(xx+r*.03,yy-r,xx+r*.44,yy-r*.35);
+    c.quadraticCurveTo(xx+r*1.13,yy-r*.27,xx+r*.94,yy+r*.32);
+    c.quadraticCurveTo(xx+r*.35,yy+r*.83,xx-r*.18,yy+r*.62);
+    c.closePath();c.fill();
+    c.fillStyle='#f1f6f3';c.beginPath();c.ellipse(xx,yy-r*.09,r*.77,r*.50,-.16,0,Math.PI*2);c.fill();
+    continue;
+   }
+   const burst=(time-fall)/.15;
+   if(burst>=1)continue;
+   c.globalAlpha=alpha*.69*(1-burst);
+   for(let i=-1;i<=1;i++){
+    const px=xx+i*r*(.7+2*burst),py=yy-Math.abs(i)*r*(.5+burst);
+    c.fillStyle='#a5bac0';c.beginPath();c.ellipse(px,py,r*.56,r*.33,0,0,Math.PI*2);c.fill();
+    c.fillStyle='#f7faf8';c.beginPath();c.ellipse(px,py-r*.20,r*.46,r*.27,0,0,Math.PI*2);c.fill();
+   }
+  }
+  c.restore();
+ }
  rainSplash(pos,size,age,reduced,beats,pool,bank,passing=false){
   const c=this.ctx,footX=pos.x*this.w,y=pos.y*this.h;
   const shape=pool&&ForestSurfaces.rainPoolSize(pool,this.w);
@@ -2440,8 +2481,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(!carry&&nook)this.nookClip(nook,nookTuck);
    if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);
     if(!carry&&!(perch?.back&&this.shelfBack(p,pos,shelfSway)))this.pet(p,paintPos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance,little);
+   const liveMarkers=!carry&&s.mode==='game'&&motion?.tick===s.worldTick&&s.worldTick>(this.silentTick??-1);
+   const snowShed=liveMarkers&&!this.inspector&&!this.editing&&kind!=='held'&&p.snowShedTick===s.worldTick;
    if(!carry){
     this.leafNeighbours(p,paintPos,phase);
+    if(snowShed)this.shakeSnow(s,paintPos,p,fraction);
     if(nook)this.ctx.restore();
      this.interaction(p,pos,kind,phase,tapping||lead&&singleTap);
      if(splashAge!==null&&(!s.settings.reducedMotion||tapping&&(!singleTap||splashAge>=.30)))this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion,beats,rainScene.pool,bank);
@@ -2454,11 +2498,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // it), friends already resting on the rock are drawn again on top, so the rock never covers them (0.6.31)
    if(!carry)for(const z of patches.filter(z=>['rock','crevice','shade'].includes(type(z))&&z.y>pos.y&&Math.abs(z.x-pos.x)<.22&&!(type(z)==='rock'&&this.onRock(pos,z.id))&&z.id!==nook)){this.terrain(z);if(type(z)==='rock')for(const [q,qpos,qkind,qphase,cover,step,shake,look,small] of riders)if(q!==p){this.pet(q,qpos,qkind,qphase,night,qkind==='held',cover,false,step,shake,look,small);this.leafNeighbours(q,qpos,qphase);}}
    const b=document.querySelector('[data-pet="'+p.id+'"]');if(b){const point=this.camera.screen(pos),size=this.petSize(p)*this.camera.scale;b.style.left=point.x+'px';b.style.top=point.y+'px';b.style.width=Math.max(48,size*.8)+'px';b.style.height=Math.max(48,size*.9)+'px';b.hidden=carry||point.x<0||point.x>this.vw||point.y<0||point.y>this.vh;}
-   if(!carry&&s.mode==='game'&&motion?.tick===s.worldTick&&s.worldTick>(this.silentTick??-1)){const id=p.id+':'+s.worldTick;
+   if(liveMarkers){const id=p.id+':'+s.worldTick;
     if(p.objectContact?.tick===s.worldTick&&!this.inspector)this.onMarker?.(p.objectContact.id,p.objectContact.cue,p.id);
     if(this.drinkContact(p)&&motion.water>0&&fraction>=Math.max(.55,motion.duration||0))this.onMarker?.(motion.contact||id+':water','drink',p.id);
     if(p.species==='neolbi'&&fraction>=.55&&(p.motion?.kind==='umbrella'||p.motion?.kind==='shade')&&s.events.some(e=>e.type==='protect'&&e.individual===p.id&&s.worldTick-e.tick===1))this.onMarker?.('protect:'+p.id+':'+s.worldTick,'groom',p.id);
-    if(p.snowShedTick===s.worldTick&&fraction>=.5)this.onMarker?.(id+':snow','snowShake'+(1+s.worldTick%3),p.id);
+    if(snowShed&&fraction>=SNOW_SHED_AT)this.onMarker?.(id+':snow','snowShake'+(1+s.worldTick%3),p.id);
     if(kind==='groom'&&ForestRig.pose(kind,phase).reach>.7&&fraction>=.5&&s.worldTick%3===0)this.onMarker?.(id+':groom','groom',p.id);
     if(motion.distance>0&&routeFraction<(motion.passageYield?motion.duration:1)&&!(nook&&creviceExit)){const step=tracks?.contact??Math.floor(routeFraction*(kind==='run'?4:2));const patch=s.patches.find(z=>Forest.dist(z,pos)<.10);const cal=this.cal(),se=cal?(cal.blend<.5?cal.prev:cal.id):null,indoor=!!Forest.Shelter?.inside?.(s,p),hard=['rock','crevice'].includes(type(patch))||patch?.id==='shelter'||indoor;
      // 0.8.1: in winter every step outdoors crunches snow and leaves a footprint that fades; in autumn steps rustle fallen leaves
