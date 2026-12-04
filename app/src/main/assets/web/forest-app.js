@@ -185,19 +185,23 @@ const momentPanel=$('moment-player'),momentToggle=$('moment-toggle'),momentPhoto
 let shownMoments,momentPhotoFor;
 $('moment-close').innerHTML=icon('close');
 momentPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeMoment();}});
-function updateMoments(){
- const clips=moments.list(state),recent=clips.filter(clip=>!clip.starred),saved=clips.filter(clip=>clip.starred);
- const key=JSON.stringify(clips.map(clip=>[clip.id,!!clip.starred]));
+function momentActions(clip){
+ const id=escape(clip.id),title=ForestMoments.title(clip),starred=!!clip.starred;
+ return '<button class="moment-star" data-action="moment-star" data-id="'+id+'" aria-pressed="'+starred+'" aria-label="'+title+' 보관">'+(starred?'★':'☆')+'</button>'+
+  '<button class="moment-delete" data-action="moment-delete" data-id="'+id+'" aria-label="'+title+' 장면 삭제">삭제</button>';
+}
+function updateMoments(clips,inline){
+ const recent=clips.filter(clip=>!clip.starred&&!inline.has(clip.id)),saved=clips.filter(clip=>clip.starred);
+ const key=JSON.stringify([recent.map(clip=>clip.id),saved.map(clip=>clip.id),inline.size>0]);
  if(shownMoments===key)return;
  shownMoments=key;
  function row(clip){
-  const id=escape(clip.id),title=ForestMoments.title(clip),starred=!!clip.starred;
+  const id=escape(clip.id),title=ForestMoments.title(clip);
   return '<li class="today-moment"><button data-action="moment-play" data-id="'+id+'"><span><span class="today-story-text">'+
    title+'</span><small class="today-time">'+escape(clip.names.join(' · '))+' · '+clip.frames.length+'초</small></span><span class="today-replay-play">▶ 재생</span></button>'+
-   '<button class="moment-star" data-action="moment-star" data-id="'+id+'" aria-pressed="'+starred+'" aria-label="'+title+' 보관">'+(starred?'★':'☆')+'</button>'+
-   '<button class="moment-delete" data-action="moment-delete" data-id="'+id+'" aria-label="'+title+' 장면 삭제">삭제</button></li>';
+   momentActions(clip)+'</li>';
  }
- $('recent-moments').hidden=!recent.length&&saved.length>0;
+ $('recent-moments').hidden=!recent.length&&(saved.length>0||inline.size>0);
  $('today-replays-empty').hidden=recent.length>0;
  $('today-replays').innerHTML=recent.map(row).join('');
  $('saved-moments').hidden=saved.length===0;
@@ -208,7 +212,7 @@ function toggleMomentStar(id){
  const clip=moments.list(state).find(item=>item.id===id);
  if(!clip)return;
  if(!moments.toggleStar(state,id)){notice('장면을 보관하지 못했어요. 기기 저장 공간을 확인해 주세요.');return;}
- updateMoments();
+ updateToday(false);
  [...todayPanel.querySelectorAll('[data-action="moment-star"]')].find(b=>b.dataset.id===id)?.focus();
  if(clip.starred&&!ForestMoments.isToday(state,clip))$('today-close').focus({preventScroll:true});
 }
@@ -226,11 +230,12 @@ function toggleMoment(){
  else inspector.pause();
  updateMomentControls();
 }
-function startMoment(id){
+function startMoment(id,fromHistory){
  if(todayPanel.hidden||tab!=='world'||editor||rec||inspector)return;
  const clip=moments.list(state).find(item=>item.id===id);
  if(!clip)return;
  const next=ForestMoments.player(clip,state.settings.reducedMotion);
+ next.fromHistory=fromHistory;
  carry.cancel();audio.cancelShots();audio.pause();closeCard();
  inspectionCamera={...scene.camera};
  inspector=scene.inspector=next;
@@ -242,7 +247,7 @@ function startMoment(id){
  scene.camera.setOverview(false);scene.syncWorld(F.World.bounds(next.state));
  scene.camera.setBottomOcclusion(momentPanel.offsetHeight+28);
  scene.camera.z=1.75;scene.camera.cx=next.point.x;scene.camera.cy=next.point.y;
- if(clip.kind==='shelf-reunion'||clip.kind==='leaf-brush'||clip.shared){
+ if(clip.kind==='shelf-reunion'||clip.kind==='leaf-brush'||clip.shared||ForestMoments.isSkill(clip)){
   const camera=scene.camera;
   const points=[clip.point,...clip.frames.flatMap(frame=>frame.people.flatMap(p=>[p,...(Array.isArray(p.motion?.path)?p.motion.path:[])]))]
    .filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
@@ -256,10 +261,12 @@ function startMoment(id){
 }
 function closeMoment(){
  if(!inspector?.clip)return;
- const id=inspector.clip.id;
+ const {clip:{id},fromHistory}=inspector;
  stopMotionPreview();
  toggleToday();
- [...todayPanel.querySelectorAll('[data-action="moment-play"]')].find(b=>b.dataset.id===id)?.focus({preventScroll:true});
+ const buttons=[...todayPanel.querySelectorAll('[data-action="moment-play"]')].filter(b=>b.dataset.id===id);
+ const launch=buttons.find(b=>!!b.closest('#today-history')===fromHistory)||buttons[0];
+ launch?.focus({preventScroll:true});
 }
 function deleteMoment(id){
  if(todayPanel.hidden||!moments.list(state).some(clip=>clip.id===id))return;
@@ -290,15 +297,21 @@ function toggleToday(){
 }
 function updateToday(keepCompleted=true){
  if(todayPanel.hidden)return;
- updateMoments();
+ const clips=moments.list(state);
  const {now,history}=ForestToday.collect(state,moments.hiddenEvents(state)),live=$('today-live'),list=$('today-history');
  const button=live.querySelector('button');
  // Keep the pointer target in place through a splash's last frame.
  const completed=keepCompleted&&!live.hidden&&history.find(row=>row.liveId===button.dataset.id);
  const feature=completed||now,stories=completed?history.filter(row=>row!==completed):history;
+ const eventKey=(id,tick,actor)=>JSON.stringify([id,tick,actor]);
+ const byEvent=new Map(clips.filter(ForestMoments.isSkill).map(c=>
+  [eventKey(c.eventId,c.tick,c.frames[0].people[0].id),c]));
+ const linked=new Map(stories.map(item=>[item.id,byEvent.get(eventKey(item.eventId,item.tick,item.individual))]));
+ updateMoments(clips,new Set([...linked.values()].filter(Boolean).map(c=>c.id)));
  live.hidden=!feature;
  if(feature){updateText($('today-live-text'),feature.text);updateText(live.querySelector('.today-time'),completed?'조금 전':'지금');button.dataset.id=completed?completed.liveId:now.id;}
- $('today-empty').hidden=!!feature||stories.length>0;
+ $('today-empty').hidden=!!feature||stories.length>0||clips.length>0;
+ $('today-history-title').hidden=stories.length===0;
  const rows=new Map([...list.children].map(row=>[row.dataset.id,row]));
  for(const [id,row] of rows)if(!stories.some(item=>item.id===id)){row.remove();rows.delete(id);}
  let next=list.firstElementChild;
@@ -306,13 +319,20 @@ function updateToday(keepCompleted=true){
   let row=rows.get(item.id);
   if(!row){
    row=document.createElement('li');row.dataset.id=item.id;
-   row.innerHTML='<button data-action="today-story"><span><small class="today-time"></small><span class="today-story-text"></span></span>'+icon('arrow')+'</button>';
+   row.innerHTML='<button data-action="today-story"><span><small class="today-time"></small><span class="today-story-text"></span></span>'+icon('arrow')+'</button><div class="today-story-actions" hidden></div>';
    row.firstElementChild.dataset.id=item.id;
   }
   if(row!==next)list.insertBefore(row,next);
   next=row.nextElementSibling;
   updateText(row.querySelector('.today-time'),item.label);updateText(row.querySelector('.today-story-text'),item.text);
   row.firstElementChild.disabled=!item.target;
+  const clip=linked.get(item.id),actions=row.lastElementChild,key=clip?JSON.stringify([clip.id,!!clip.starred]):'';
+  if(actions.dataset.key!==key){
+   actions.dataset.key=key;
+   actions.hidden=!clip;
+   row.classList.toggle('today-story-with-clip',!!clip);
+   actions.innerHTML=clip?'<button class="today-replay-play" data-action="moment-play" data-id="'+escape(clip.id)+'" aria-label="'+ForestMoments.title(clip)+' 재생">▶ 재생</button>'+momentActions(clip):'';
+  }
  }
 }
 function followToday(action,id){
@@ -385,9 +405,12 @@ scene.onShelterThanksFrame=now=>{
  shelterThanks.style.top=Math.max(43,point.y-scene.petSize(friend)*scene.camera.scale*.8-8)+'px';
 };
 scene.onMarker=(id,cue,emitter,options)=>{if(!inspector)audio.marker(id,cue,emitter,options);};
+function worldReplayActive(){
+ return tab==='world'&&foreground&&!storySession&&!adminOpen&&!inspector&&!editor&&
+  !scene.paused&&scene.ready&&(!adminOn||adminSpeed===1);
+}
 function leafReplayOnScreen(){
- return tab==='world'&&foreground&&!storySession&&!adminOn&&!inspector&&!editor&&
-  todayPanel.hidden&&!scene.paused&&scene.ready?scene.socialGestureOnScreen:null;
+ return !adminOn&&worldReplayActive()&&todayPanel.hidden?scene.socialGestureOnScreen:null;
 }
 scene.onLeafBrush=hit=>{
  if(leafReplayOnScreen())moments.brush(state,hit);
@@ -1944,7 +1967,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  }
  if(a==='today-toggle'){toggleToday();return;}
  if(a==='today-close'){closeToday(true);return;}
- if(a==='moment-play'){startMoment(b.dataset.id);return;}
+ if(a==='moment-play'){startMoment(b.dataset.id,!!b.closest('#today-history'));return;}
  if(a==='moment-delete'){deleteMoment(b.dataset.id);return;}
  if(a==='moment-star'){toggleMomentStar(b.dataset.id);return;}
  if(a==='today-live'||a==='today-story'){followToday(a,b.dataset.id);return;}
@@ -2198,7 +2221,7 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  }
  lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=balanceChanged||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','first-day','visitor','visitor-activity','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;
  if(!storySession&&(!adminOn||adminSpeed===1)){
-  if(moments.sample(state,carry.held,leafReplayOnScreen())&&lastSave){
+  if(moments.sample(state,carry.held,leafReplayOnScreen(),worldReplayActive())&&lastSave){
    lastSave=0;
    if(!write(state)){saveFailure();break;}
   }

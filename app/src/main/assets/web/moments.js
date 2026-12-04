@@ -6,16 +6,18 @@
 const MAX_TICKS=6,SHELF_LEAD=3,DAY_TICKS=dep('environment').DAY_SECONDS,SHELF='shelf-reunion';
 const LITTER_PLAY='litter-play',LEAF_BRUSH='leaf-brush',MAX_LEAF_CLIPS=2;
 const YOYO='dico-yoyo',PETALS='petal-pass';
+const WARM_STONE='warm-stone',DUG_PUDDLE='dug-puddle',MAX_SKILL_RECENT=3;
 const sharedKind=k=>k===YOYO||k===PETALS;
 const litterKind=kind=>kind===LITTER_PLAY||kind===LEAF_BRUSH;
-const TITLES={[YOYO]:'디코의 거미 요요',[PETALS]:'벚꽃잎 주고받기',[LITTER_PLAY]:'잎 뿌리기',[LEAF_BRUSH]:'낙엽 더미 가장자리 스치기',puddle:'물장구',shake:'잎에 맺힌 물 털기',dance:'빙글빙글 춤',[SHELF]:'돌선반에서 다시 만났어요'};
+const skillKind=k=>k===WARM_STONE||k===DUG_PUDDLE;
+const TITLES={[YOYO]:'디코의 거미 요요',[PETALS]:'벚꽃잎 주고받기',[LITTER_PLAY]:'잎 뿌리기',[LEAF_BRUSH]:'낙엽 더미 가장자리 스치기',puddle:'물장구',shake:'잎에 맺힌 물 털기',dance:'빙글빙글 춤',[SHELF]:'돌선반에서 다시 만났어요',[WARM_STONE]:'마디의 따뜻한 온돌',[DUG_PUDDLE]:'베이치의 작은 웅덩이'};
 const clone=value=>JSON.parse(JSON.stringify(value));
 const keyFor=s=>'forest-moments-v1:'+s.deviceId+':'+s.createdAt;
 const validPoint=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
 const day=tick=>Math.floor(tick/DAY_TICKS);
 const eventKind=e=>e.type==='after-rain'?'puddle':e.type==='friendship'&&e.activity==='dance'?'dance':null;
 function eventId(s,clip){
- if(clip.kind===SHELF||litterKind(clip.kind)||sharedKind(clip.kind))return;
+ if(clip.kind===SHELF||litterKind(clip.kind)||sharedKind(clip.kind)||skillKind(clip.kind))return;
  if(clip.eventId)return clip.eventId;
  const actor=clip.frames[0].people[0].id;
  return s.events.find(e=>e.tick===clip.tick&&e.individual===actor&&eventKind(e)===clip.kind)?.id;
@@ -45,17 +47,21 @@ function validClip(c){
    c.frames.length>=3&&c.frames.every((frame,i)=>frame.tick===c.tick+i&&day(frame.tick)===day(c.tick)&&
     frame.people.length===(c.shared.friend?2:1)&&frame.people[0].id===c.shared.lead&&
     (!c.shared.friend||frame.people[1].id===c.shared.friend)))&&
+  (!skillKind(c.kind)||typeof c.eventId==='string'&&c.frames.length>=4&&
+   c.frames.some(f=>f.tick===c.tick)&&c.frames.every((f,i)=>f.tick===c.frames[0].tick+i&&
+    day(f.tick)===day(c.tick)&&f.people.length===(c.kind===WARM_STONE?2:1)&&
+    Array.isArray(f.skillProps?.stones)&&Array.isArray(f.skillProps?.puddles)))&&
   (c.kind!==SHELF||c.frames.length===MAX_TICKS&&c.names.length===2&&c.frames[0].tick<=c.tick&&c.tick<=c.frames.at(-1).tick&&
    c.frames.every((frame,i)=>frame.people.length===2&&
    day(frame.tick)===day(c.tick)&&frame.tick===c.frames[0].tick+i));
 }
 function create(storage,onStorageError){
- let worldKey,lastTick,lastSample,records=[],deleted=[],shelfVisits=new Map();
+ let worldKey,lastTick,lastSample,records=[],deleted=[],shelfVisits=new Map(),skillDrafts=new Map();
  const pending=new Map(),leafClips=new Map();
  let sharedClip;
  let leafStep,previousLeafStep;
  function forgetLeaves(){leafClips.clear();leafStep=previousLeafStep=undefined;}
- function discard(){pending.clear();shelfVisits.clear();forgetLeaves();sharedClip=undefined;}
+ function discard(){pending.clear();shelfVisits.clear();skillDrafts.clear();forgetLeaves();sharedClip=undefined;}
  function save(clips=records,removed=deleted){
   try{
    storage?.setItem(worldKey,JSON.stringify({clips,deleted:removed}));
@@ -76,7 +82,7 @@ function create(storage,onStorageError){
   }
   if((lastTick??0)>s.worldTick){lastSample=undefined;discard();}
   if(lastTick===undefined||lastTick>s.worldTick||day(lastTick)!==day(s.worldTick)){
-   shelfVisits.clear();forgetLeaves();sharedClip=undefined;
+   shelfVisits.clear();skillDrafts.clear();forgetLeaves();sharedClip=undefined;
    const today=item=>item.tick<=s.worldTick&&day(item.tick)===day(s.worldTick);
    const clips=records.filter(item=>item.starred===true||today(item)),removed=deleted.filter(today);
    if(clips.length!==records.length||removed.length!==deleted.length){
@@ -222,7 +228,58 @@ function create(storage,onStorageError){
   clip.frames.push(clone({tick:s.worldTick,people:friend?[lead,friend]:[lead],weather:s.weather,climate:s.climate}));
   return true;
  }
- function sample(s,held,leafOnScreen){
+ function captureSkills(s,held,enabled){
+  if(!enabled){skillDrafts.clear();return false;}
+  const tick=s.worldTick,stones=s.skills?.stones??[],puddles=s.skills?.puddles??[];
+  const next=new Map();
+  let completed=false;
+  for(const actor of s.individuals){
+   if(!actor.active||actor.id===held)continue;
+   let draft=skillDrafts.get(actor.id);
+   if(draft&&(draft.layout!==s.layoutRevision||draft.frames.at(-1).tick!==tick-1))draft=null;
+   const task=actor.skill;
+   const kind=task?.k==='climate'&&task.phase==='do'&&task.mode==='warmth'&&!task.applied?WARM_STONE:
+    task?.k==='dig'&&task.phase==='sniff'?DUG_PUDDLE:null;
+   const companionId=kind===WARM_STONE?task.target:kind===DUG_PUDDLE?null:draft?.companion??null;
+   const companion=companionId&&s.individuals.find(p=>p.id===companionId&&p.active&&p.id!==held);
+   if(companionId&&!companion)continue;
+   const people=companion?[actor,companion]:[actor];
+   const frame=()=>clone({tick,people,weather:s.weather,climate:s.climate,skillProps:{stones,puddles}});
+   if(!draft?.clip){
+    const prop=draft&&(draft.kind===WARM_STONE?stones:puddles).find(p=>p.by===actor.id&&p.born===tick);
+    // A prepared cast is not a replay. Its real object and skill event must both have landed.
+    const event=prop&&draft.frames.length>=2&&
+     s.events.find(e=>e.tick===tick&&e.type==='skill'&&e.individual===actor.id);
+    if(event){
+     const id=draft.kind+':'+tick+':'+actor.id;
+     if(records.some(c=>c.id===id)||deleted.some(c=>c.id===id))continue;
+     draft.clip={id,kind:draft.kind,tick,eventId:event.id,
+      point:{x:prop.x,y:prop.y},names:people.map(p=>p.name),background:draft.background,frames:draft.frames};
+    }else{
+     if(!kind)continue;
+     if(!draft||draft.kind!==kind||draft.at!==task.at||draft.companion!==companionId)
+      draft={kind,at:task.at,layout:s.layoutRevision,companion:companionId,background:background(s),frames:[]};
+     draft.frames.push(frame());
+     if(draft.frames.length>3)draft.frames.shift();
+     next.set(actor.id,draft);
+     continue;
+    }
+   }
+   draft.frames.push(frame());
+   if(draft.frames.length<MAX_TICKS&&tick<draft.clip.tick+(draft.kind===WARM_STONE?3:2)){
+    next.set(actor.id,draft);continue;
+   }
+   const clip=draft.clip;
+   if(!validClip(clip))continue;
+   // Keep a short, recent list of repeatable skills and preserve every starred scene.
+   let recent=1;
+   records=[clip,...records.filter(c=>c.starred||c.kind!==clip.kind||++recent<=MAX_SKILL_RECENT)];
+   completed=true;
+  }
+  skillDrafts=next;
+  return completed;
+ }
+ function sample(s,held,leafOnScreen,recordSkills=false){
   switchWorld(s);
   if(!s.started||s.mode!=='game'||s.offline||lastSample===s.worldTick)return;
   lastSample=s.worldTick;
@@ -256,6 +313,7 @@ function create(storage,onStorageError){
    capture('dance',started,people,point,{friendship:Object.fromEntries(people.map(p=>[p.id,D.pose(s,p)]))});
   }
   let completed=captureLeaves(s,held,leafOnScreen);
+  if(captureSkills(s,held,recordSkills))completed=true;
   if(captureShelf(s,held))completed=true;
   for(const [id,clip] of pending){
    if(active.has(id))continue;
@@ -278,7 +336,7 @@ function create(storage,onStorageError){
   switchWorld(s);
   const clip=records.find(r=>r.id===id);
   if(!clip)return true;
-  const next=records.filter(r=>r!==clip),source=clip.kind===SHELF||litterKind(clip.kind)||sharedKind(clip.kind)?clip.id:eventId(s,clip);
+  const next=records.filter(r=>r!==clip),source=clip.kind===SHELF||litterKind(clip.kind)||sharedKind(clip.kind)||skillKind(clip.kind)?clip.id:eventId(s,clip);
   const removed=source&&isToday(s,clip)?[...deleted,{id:source,tick:clip.tick}]:deleted;
   if(!save(next,removed))return false;
   records=next;deleted=removed;
@@ -321,6 +379,7 @@ function player(clip,reduced){
    p.state.individuals=frame.people;
    if(frame.weather)p.state.weather=frame.weather;
    if(frame.climate)p.state.climate=frame.climate;
+   if(frame.skillProps)Object.assign(p.state.skills??={},frame.skillProps);
    const rain=frame.rain?{...frame.rain,pet:frame.people.find(q=>q.id===frame.rain.leader),
     companion:frame.people.find(q=>q.id===frame.rain.partner)}:null;
    p.momentFrame={...frame,rain};
@@ -337,5 +396,5 @@ function title(clip){
  }
  return TITLES[clip.kind];
 }
-return {create,player,TITLES,title,isToday};
+return {create,player,TITLES,title,isToday,isSkill:clip=>skillKind(clip.kind)};
 });

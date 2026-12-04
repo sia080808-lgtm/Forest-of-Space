@@ -1207,7 +1207,7 @@ class ForestScene {
    if(p.species==='madi'){
     const skill=p.skill?.k==='climate'&&p.skill.phase==='do'?p.skill:null;
     const friend=this.inspector?.momentFrame?.friendship?.[p.id]??ForestFriendship.pose(s,p);
-    const frac=Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
+    const frac=this.inspector?.momentFrame?this.inspector.fraction:Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
     const motion=MadiMotion.resolve(kind,{
      swim:swimming,ride:ride&&(ride.hop>0?'hop':ride.paddle>0?'paddle':'sit'),
      shelfFront:!!(p.stroll?.shelf&&p.stroll.arrivedAt!=null&&rest),

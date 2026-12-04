@@ -85,7 +85,8 @@ function collect(s,hiddenEvents){
   const row=historyItem(s,event);
   if(!row||seen.has(row.key)||now?.id==='fireflies'&&row.key.startsWith('fireflies:'))continue;
   seen.add(row.key);
-  history.push({id:JSON.stringify([event.id,event.tick,event.type,event.text,event.individual,event.companion]),...row});
+  history.push({id:JSON.stringify([event.id,event.tick,event.type,event.text,event.individual,event.companion]),
+   eventId:event.id,tick:event.tick,individual:event.individual,...row});
  }
  return {now,history};
 }
