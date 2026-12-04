@@ -5,15 +5,17 @@
 'use strict';
 const MAX_TICKS=6,SHELF_LEAD=3,DAY_TICKS=dep('environment').DAY_SECONDS,SHELF='shelf-reunion';
 const LITTER_PLAY='litter-play',LEAF_BRUSH='leaf-brush',MAX_LEAF_CLIPS=2;
+const YOYO='dico-yoyo',PETALS='petal-pass';
+const sharedKind=k=>k===YOYO||k===PETALS;
 const litterKind=kind=>kind===LITTER_PLAY||kind===LEAF_BRUSH;
-const TITLES={[LITTER_PLAY]:'잎 뿌리기',[LEAF_BRUSH]:'낙엽 더미 가장자리 스치기',puddle:'물장구',shake:'잎에 맺힌 물 털기',dance:'빙글빙글 춤',[SHELF]:'돌선반에서 다시 만났어요'};
+const TITLES={[YOYO]:'디코의 거미 요요',[PETALS]:'벚꽃잎 주고받기',[LITTER_PLAY]:'잎 뿌리기',[LEAF_BRUSH]:'낙엽 더미 가장자리 스치기',puddle:'물장구',shake:'잎에 맺힌 물 털기',dance:'빙글빙글 춤',[SHELF]:'돌선반에서 다시 만났어요'};
 const clone=value=>JSON.parse(JSON.stringify(value));
 const keyFor=s=>'forest-moments-v1:'+s.deviceId+':'+s.createdAt;
 const validPoint=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
 const day=tick=>Math.floor(tick/DAY_TICKS);
 const eventKind=e=>e.type==='after-rain'?'puddle':e.type==='friendship'&&e.activity==='dance'?'dance':null;
 function eventId(s,clip){
- if(clip.kind===SHELF||litterKind(clip.kind))return;
+ if(clip.kind===SHELF||litterKind(clip.kind)||sharedKind(clip.kind))return;
  if(clip.eventId)return clip.eventId;
  const actor=clip.frames[0].people[0].id;
  return s.events.find(e=>e.tick===clip.tick&&e.individual===actor&&eventKind(e)===clip.kind)?.id;
@@ -25,6 +27,10 @@ function validBrush(hit,tick){
   Number.isFinite(hit.offset)&&hit.offset>=0&&hit.offset<=1&&
   [hit.x,hit.y,hit.pileX,hit.pileY,hit.dx,hit.dy,hit.rot].every(Number.isFinite);
 }
+function validShared(cue){
+ return sharedKind(cue?.kind)&&Number.isFinite(cue.at)&&cue.at>=0&&typeof cue.lead==='string'&&
+  (cue.friend===null&&cue.kind===YOYO||typeof cue.friend==='string'&&cue.friend!==cue.lead);
+}
 function validClip(c){
  return typeof c?.id==='string'&&Object.hasOwn(TITLES,c.kind)&&Number.isSafeInteger(c.tick)&&validPoint(c.point)&&
   Array.isArray(c.names)&&c.names.length>0&&c.names.length<=2&&c.names.every(n=>typeof n==='string')&&
@@ -35,6 +41,10 @@ function validClip(c){
   (!litterKind(c.kind)||c.frames.length>=3&&c.frames[0].tick===c.tick&&
    c.frames.every((f,i)=>f.people.length===1&&day(f.tick)===day(c.tick)&&f.tick===c.tick+i))&&
   (c.kind!==LEAF_BRUSH||validBrush(c.leafBrush,c.tick)&&c.leafBrush.actor===c.frames[0].people[0].id)&&
+  (!sharedKind(c.kind)||validShared(c.shared)&&c.shared.kind===c.kind&&Math.floor(c.shared.at)===c.tick&&
+   c.frames.length>=3&&c.frames.every((frame,i)=>frame.tick===c.tick+i&&day(frame.tick)===day(c.tick)&&
+    frame.people.length===(c.shared.friend?2:1)&&frame.people[0].id===c.shared.lead&&
+    (!c.shared.friend||frame.people[1].id===c.shared.friend)))&&
   (c.kind!==SHELF||c.frames.length===MAX_TICKS&&c.names.length===2&&c.frames[0].tick<=c.tick&&c.tick<=c.frames.at(-1).tick&&
    c.frames.every((frame,i)=>frame.people.length===2&&
    day(frame.tick)===day(c.tick)&&frame.tick===c.frames[0].tick+i));
@@ -42,9 +52,10 @@ function validClip(c){
 function create(storage,onStorageError){
  let worldKey,lastTick,lastSample,records=[],deleted=[],shelfVisits=new Map();
  const pending=new Map(),leafClips=new Map();
+ let sharedClip;
  let leafStep,previousLeafStep;
  function forgetLeaves(){leafClips.clear();leafStep=previousLeafStep=undefined;}
- function discard(){pending.clear();shelfVisits.clear();forgetLeaves();}
+ function discard(){pending.clear();shelfVisits.clear();forgetLeaves();sharedClip=undefined;}
  function save(clips=records,removed=deleted){
   try{
    storage?.setItem(worldKey,JSON.stringify({clips,deleted:removed}));
@@ -65,9 +76,9 @@ function create(storage,onStorageError){
   }
   if((lastTick??0)>s.worldTick){lastSample=undefined;discard();}
   if(lastTick===undefined||lastTick>s.worldTick||day(lastTick)!==day(s.worldTick)){
-   shelfVisits.clear();forgetLeaves();
+   shelfVisits.clear();forgetLeaves();sharedClip=undefined;
    const today=item=>item.tick<=s.worldTick&&day(item.tick)===day(s.worldTick);
-   const clips=records.filter(today),removed=deleted.filter(today);
+   const clips=records.filter(item=>item.starred===true||today(item)),removed=deleted.filter(today);
    if(clips.length!==records.length||removed.length!==deleted.length){
     records=clips;deleted=removed;
     save();
@@ -90,8 +101,10 @@ function create(storage,onStorageError){
    if(aa===ba)continue;
    const [host,guest]=aa<ba?[a,b]:[b,a];
    if(!O.shelfPose(s,host))continue;
-   const id=SHELF+':'+O.pairKey(host,guest),at=guest.stroll.arrivedAt;
-   if(records.some(c=>c.id===id)||deleted.some(c=>c.id===id))continue;
+   const pair=SHELF+':'+O.pairKey(host,guest),at=guest.stroll.arrivedAt;
+   const id=pair+':'+day(s.worldTick);
+   const recorded=c=>day(c.tick)===day(s.worldTick)&&(c.id===id||c.id===pair);
+   if(records.some(recorded)||deleted.some(recorded))continue;
    const key=JSON.stringify([s.layoutRevision,shelf.id,host.id,host.stroll.arrivedAt,guest.id,guest.stroll.since]);
    let visit=shelfVisits.get(key);
    if(visit?.frames.at(-1)?.tick!==s.worldTick-1)visit=undefined;
@@ -123,7 +136,7 @@ function create(storage,onStorageError){
   return completed;
  }
  function leafAllowed(kind,id){
-  const matches=item=>item.id.startsWith(kind+':');
+  const matches=item=>day(item.tick)===day(lastTick)&&item.id.startsWith(kind+':');
   return records.filter(matches).length+deleted.filter(matches).length+
    [...leafClips.values()].filter(matches).length<MAX_LEAF_CLIPS&&
    !records.some(c=>c.id===id)&&!deleted.some(c=>c.id===id)&&!leafClips.has(id);
@@ -175,10 +188,45 @@ function create(storage,onStorageError){
   }
   return complete;
  }
+ function shared(s,cue,done){
+  if(!cue){sharedClip=undefined;return;}
+  switchWorld(s);
+  if(!validShared(cue)||day(cue.at)!==day(s.worldTick)||s.settings.reducedMotion)return;
+  const tick=Math.floor(cue.at),id=cue.kind+':'+tick+':'+cue.lead;
+  if(!sharedClip||sharedClip.id!==id){
+   if(done||tick!==s.worldTick||!leafAllowed(cue.kind,id))return;
+   const lead=s.individuals.find(p=>p.active&&p.id===cue.lead);
+   const friend=cue.friend&&s.individuals.find(p=>p.active&&p.id===cue.friend);
+   if(!lead||cue.friend&&!friend)return;
+   const point=friend?{x:(lead.x+friend.x)/2,y:(lead.y+friend.y)/2}:{x:lead.x,y:lead.y};
+   sharedClip={id,kind:cue.kind,tick,point,shared:clone(cue),names:friend?[lead.name,friend.name]:[lead.name],
+    background:background(s),frames:[]};
+  }
+  const clip=sharedClip;
+  if(!appendShared(s,clip)){sharedClip=undefined;return;}
+  if(done){
+   sharedClip=undefined;
+   if(!validClip(clip))return;
+   records=[clip,...records];
+   if(!save())onStorageError?.();
+   return true;
+  }
+ }
+ function appendShared(s,clip){
+  const last=clip.frames.at(-1)?.tick;
+  if(last===s.worldTick)return true;
+  if(last!=null&&last!==s.worldTick-1||clip.frames.length>=MAX_TICKS)return false;
+  const cue=clip.shared,lead=s.individuals.find(p=>p.active&&p.id===cue.lead);
+  const friend=cue.friend&&s.individuals.find(p=>p.active&&p.id===cue.friend);
+  if(!lead||cue.friend&&!friend)return false;
+  clip.frames.push(clone({tick:s.worldTick,people:friend?[lead,friend]:[lead],weather:s.weather,climate:s.climate}));
+  return true;
+ }
  function sample(s,held,leafOnScreen){
   switchWorld(s);
   if(!s.started||s.mode!=='game'||s.offline||lastSample===s.worldTick)return;
   lastSample=s.worldTick;
+  if(sharedClip&&(!leafOnScreen||!appendShared(s,sharedClip)))sharedClip=undefined;
   const R=dep('after-rain'),D=dep('friendship'),active=new Set();
   function capture(kind,stamp,people,point,details={}){
    if(!validPoint(point)||!people.length)return;
@@ -219,7 +267,7 @@ function create(storage,onStorageError){
     if(event)clip.eventId=event.id;
     const last=clip.frames.at(-1);
     if(event&&last.people.length>1&&!event.companion)clip.names=clip.names.slice(0,1);
-    records=[clip,...records.filter(r=>r.id!==clip.id)];
+    if(!records.some(r=>r.id===clip.id&&r.starred))records=[clip,...records.filter(r=>r.id!==clip.id)];
     completed=true;
    }
   }
@@ -230,13 +278,23 @@ function create(storage,onStorageError){
   switchWorld(s);
   const clip=records.find(r=>r.id===id);
   if(!clip)return true;
-  const next=records.filter(r=>r!==clip),source=clip.kind===SHELF||litterKind(clip.kind)?clip.id:eventId(s,clip);
-  const removed=source?[...deleted,{id:source,tick:clip.tick}]:deleted;
+  const next=records.filter(r=>r!==clip),source=clip.kind===SHELF||litterKind(clip.kind)||sharedKind(clip.kind)?clip.id:eventId(s,clip);
+  const removed=source&&isToday(s,clip)?[...deleted,{id:source,tick:clip.tick}]:deleted;
   if(!save(next,removed))return false;
   records=next;deleted=removed;
   return true;
  }
- return {sample,brush,remove,list(s){switchWorld(s);return records;},
+ function toggleStar(s,id){
+  switchWorld(s);
+  const clip=records.find(c=>c.id===id);
+  if(!clip)return false;
+  const starred=!clip.starred;
+  const kept=!starred&&!isToday(s,clip)?records.filter(c=>c!==clip):
+   records.map(c=>c===clip?{...c,starred}:c);
+  if(!save(kept))return false;
+  records=kept;return true;
+ }
+ return {sample,brush,shared,remove,toggleStar,list(s){switchWorld(s);return records;},
   hiddenEvents(s){switchWorld(s);return new Set([...deleted.map(e=>e.id),...records.map(c=>eventId(s,c)).filter(Boolean)]);},
   discard};
 }
@@ -244,10 +302,13 @@ function player(clip,reduced){
  const base=clone(clip.background),frames=clone(clip.frames);
  base.settings.reducedMotion=reduced;
  let elapsed=0,index=-1;
- const p={state:base,clip,point:clip.point,time:0,fraction:0,finished:false,
-  status:()=>p.finished?'재생 완료':'재생 중',
-  restart(){elapsed=0;index=-1;p.update(0);},
+ const p={state:base,clip,point:clip.point,time:0,fraction:0,paused:false,finished:false,
+  status:()=>p.finished?'재생 완료':p.paused?'일시정지':'재생 중',
+  pause(){if(!p.finished)p.paused=true;},
+  play(){if(p.finished)p.restart();else p.paused=false;},
+  restart(){elapsed=0;index=-1;p.paused=p.finished=false;p.update(0);},
   update(dt){
+   if(p.paused||p.finished)return;
    elapsed=Math.min(frames.length-.001,elapsed+dt);
    const at=reduced?Math.min(frames.length-1,Math.floor(frames.length*.55)):Math.floor(elapsed);
    const frame=frames[at];
@@ -267,6 +328,7 @@ function player(clip,reduced){
  p.restart();
  return p;
 }
+function isToday(s,clip){return clip.tick<=s.worldTick&&day(clip.tick)===day(s.worldTick);}
 function title(clip){
  if(clip.kind===LITTER_PLAY){
   const cal=dep('environment').calendar(clip.background);
@@ -275,5 +337,5 @@ function title(clip){
  }
  return TITLES[clip.kind];
 }
-return {create,player,TITLES,title};
+return {create,player,TITLES,title,isToday};
 });

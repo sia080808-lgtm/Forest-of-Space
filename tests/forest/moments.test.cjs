@@ -214,6 +214,42 @@ test('replay time stays accurate even when the canvas skips frames',()=>{
  Scene.prototype.frame.call(scene,1900);
  assert.deepEqual(times,[.45,.1]);
 });
+test('paused replays keep their painted frame, repaint after invalidation and resume without skipping time',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const source=fs.readFileSync(require.resolve(web+'/scene'),'utf8');
+ const Scene=vm.runInNewContext(source+'\nForestScene',{requestAnimationFrame(){}});
+ const recorder=Moments.create(),s=run(shelfVisit(),recorder,12),[clip]=recorder.list(s);
+ const play=Moments.player(clip,false),draws=[];
+ const scene=Object.assign(Object.create(Scene.prototype),{
+  ready:true,w:393,last:1000,inspector:play,draw(){draws.push(this.phase);}
+ });
+ assert.equal(scene.hasMomentImage(play),false);
+ scene.frame(1450);
+ const {time,fraction,momentFrame}=play;
+ assert.equal(scene.hasMomentImage(play),true);
+ play.pause();
+ assert.equal(play.status(),'일시정지');
+ scene.frame(8450);
+ assert.deepEqual(draws,[time]);
+ assert.equal(play.fraction,fraction);
+ assert.equal(play.momentFrame,momentFrame);
+ scene.paintedMoment=null;
+ assert.equal(scene.hasMomentImage(play),false);
+ scene.frame(8500);
+ assert.deepEqual(draws,[time,time]);
+ assert.equal(scene.hasMomentImage(play),true);
+ play.play();
+ assert.equal(play.status(),'재생 중');
+ scene.frame(8550);
+ assert.ok(Math.abs(play.time-time-.05)<1e-9);
+ scene.frame(15000);
+ assert.equal(play.status(),'재생 완료');
+ assert.equal(scene.hasMomentImage(play),true);
+ play.play();
+ assert.equal(play.status(),'재생 중');
+ assert.equal(play.time,clip.frames[0].tick);
+ assert.equal(scene.hasMomentImage(play),false);
+});
 test('autumn lake leaves stay inside the real water, are always present, and allow a read-only glance',()=>{
  const s=F.create(0,3);s.worldTick=7400;
  assert.deepEqual(Leaves.points(s,0),[]);
@@ -338,4 +374,52 @@ test('a visible pile brush preserves fractional contact across reload without du
  assert.equal(clip.leafBrush.start,undefined);
  assert.equal(reopened.remove(state,clip.id),true);
  assert.equal(Moments.create(storage).list(state).length,0);
+});
+
+test('starred scenes keep their frames across days and do not block a new shelf visit',()=>{
+ const storage=localStore(),recorder=Moments.create(storage),s=run(shelfVisit(),recorder,12);
+ const [clip]=recorder.list(s);
+ assert.ok(recorder.toggleStar(s,clip.id));
+ assert.equal(recorder.list(s)[0].starred,true);
+ const reopened=Moments.create(storage),tomorrow=run(shelfVisit(8580,true),reopened,22);
+ const [fresh,saved]=reopened.list(tomorrow);
+ assert.notEqual(fresh.id,saved.id);
+ assert.equal(saved.id,clip.id);
+ assert.deepEqual(saved.frames,clip.frames);
+ assert.equal(Moments.isToday(tomorrow,saved),false);
+ assert.equal(Moments.player(saved,false).state.worldTick,clip.frames[0].tick);
+ assert.ok(reopened.toggleStar(tomorrow,saved.id));
+ assert.deepEqual(Moments.create(storage).list(tomorrow),[fresh]);
+});
+
+test('a failed star write leaves the previous membership in memory and on disk',()=>{
+ const storage=localStore(),recorder=Moments.create(storage);
+ const s=run(rainExit(),recorder,35),[clip]=recorder.list(s);
+ const target={...storage,setItem:()=>{throw Error('storage full');}};
+ const full=Moments.create(target);
+ assert.equal(full.toggleStar(s,clip.id),false);
+ assert.equal(full.list(s)[0].starred,undefined);
+ assert.equal(Moments.create(storage).list(s)[0].starred,undefined);
+});
+
+test('shared replays use actual engine frames even when rendering skips ticks and keep the cue across days',()=>{
+ const storage=localStore(),recorder=Moments.create(storage);
+ let s=shelfVisit();
+ const [lead,friend]=s.individuals;
+ const cue={kind:'petal-pass',at:s.worldTick+.63,lead:lead.id,friend:friend.id};
+ const observed=new Map();
+ for(let i=0;i<4;i++){
+  observed.set(s.worldTick,s.individuals.map(p=>[p.id,p.x,p.y]));
+  if(i===0||i===3)assert.equal(!!recorder.shared(s,cue,i===3),i===3);
+  else recorder.sample(s,null,()=>true);
+  if(i<3)s=F.step(F.copyForTick(s));
+ }
+ const [clip]=recorder.list(s);
+ assert.ok(recorder.toggleStar(s,clip.id));
+ const [archived]=Moments.create(storage).list({...s,worldTick:s.worldTick+F.Environment.DAY_SECONDS});
+ assert.deepEqual(archived.shared,cue);
+ for(const f of archived.frames)assert.deepEqual(f.people.map(p=>[p.id,p.x,p.y]),observed.get(f.tick));
+ const replay=Moments.player(archived,false);
+ replay.update(1.2);
+ assert.ok(Math.abs(replay.time-(Math.floor(cue.at)+1.2))<1e-9);
 });

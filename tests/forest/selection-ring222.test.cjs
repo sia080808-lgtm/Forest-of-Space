@@ -7,7 +7,7 @@ test('SEL222-01 selection ring is drawn in the world pass immediately before the
  const ring=src.indexOf('if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);');
  a.ok(ring>=0,'draw the ring for the selected friend');
  const bodyPass=src.slice(ring).split('\n').slice(1,2).join('');
- a.match(bodyPass,/if\(!carry&&.*this\.shelfBack\(p,pos,.*?\)\)\)this\.pet\(p,pos,/, 'draw the rear shelf sprite or the regular pet after the ring');
+ a.match(bodyPass,/if\(!carry&&.*this\.shelfBack\(p,pos,.*?\)\)\)this\.pet\(p,paintPos,/, 'draw the rear shelf sprite or the regular pet after the ring');
  a.ok(!/target\.ellipse\(q\.x,q\.y,23\*this\.camera\.scale/.test(src),'old post-lighting overlay ring removed');});
 test('SEL222-02 ring is stroke-only, scales with body size, and render does not mutate state',()=>{const {scene,s,calls}=fixture();const r=s.individuals[0],n=s.individuals.find(p=>p.species==='neolbi');const before=JSON.stringify(s);
  scene.selectionRing(r,{x:.4,y:.5},1);const rr=scene.ringPass.rx;a.ok(!calls.some(c=>c.k==='fill'),'no filled disc');a.ok(calls.filter(c=>c.k==='stroke').length>=4);

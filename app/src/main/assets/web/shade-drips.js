@@ -7,7 +7,7 @@
 'use strict';
 // Source coordinates in the 512 px original and seasonal shade sprites.
 const tips=[{x:41,y:307,ground:.075},{x:426,y:349,ground:.184}];
-const FORM=.27,FALL=.31,IMPACT=.40;
+const FORM=.27,FALL=.31,IMPACT=.40,TOUCH_FALL=.39,FLINCH=.63;
 const unit=n=>Math.max(0,Math.min(1,n));
 function leafTip(p,tip,t,wind,w,h,size){
  const a=Surfaces.shadeSway(t,wind),cos=Math.cos(a),sin=Math.sin(a),u=tip.x-204,v=tip.y-395;
@@ -41,17 +41,28 @@ function emitter(p,t,wind,w,h,size,clock,rain,mayForm){
 }
 // The clock belongs to the scene. A paused or replaced scene starts fresh and
 // never tallies missed drops; nothing is written to the garden or its RNG.
-function frame(memory,s,{t,w,h,view,groundPools=[],editing=false}){
+function frame(memory,s,{t,w,h,view,groundPools=[],editing=false,interactive=false}){
  const out={stains:[],contacts:[],air:[]};
  const staticOnly=s.settings.reducedMotion;
  const hidden=editing||s.weather.kind==='snow';
  const emitters=memory.emitters??=new Map();
- if(memory.layout!==s.layoutRevision||memory.device!==s.deviceId||t<memory.t||t-memory.t>.75||
-    staticOnly||hidden)emitters.clear();
- Object.assign(memory,{layout:s.layoutRevision,device:s.deviceId,t});
+ const moved=memory.layout!==s.layoutRevision||memory.device!==s.deviceId||memory.created!==s.createdAt;
+ const resumed=t<memory.t||t-memory.t>.75||s.worldTick<memory.tick;
+ if(moved||resumed||staticOnly||hidden)emitters.clear();
+ const rain=unit(Env.precipitation(s,'rain')),size=.34*w,wind=s.weather.wind;
+ const lastRain=s.weather.lastRainEnd,age=s.worldTick-lastRain;
+ if(moved||memory.lastRain!==lastRain||s.worldTick<memory.tick)memory.touched=null;
+ Object.assign(memory,{layout:s.layoutRevision,device:s.deviceId,created:s.createdAt,t,tick:s.worldTick,lastRain});
+ const touch=interactive&&!hidden&&!staticOnly&&s.weather.kind!=='rain'&&rain<.05&&lastRain>=0&&age>=0&&age<=85&&wind<50&&!s.environment.storm;
+ if(!touch||resumed){
+  if(memory.touched){memory.touched.drops.clear();memory.touched.reactions.clear();}
+ }
+ if(touch){
+  memory.touched??={used:new Set(),drops:new Map(),reactions:new Map()};
+  out.tips=[];
+ }
  if(hidden)return out;
 
- const rain=unit(Env.precipitation(s,'rain')),size=.34*w,wind=s.weather.wind;
  const shades=Objects.patchesOf(s,'shade').filter(p=>(p.film||0)>.025&&
   (!view||p.x+.23>=view.x0&&p.x-.23<=view.x1&&p.y+.075>=view.y0&&p.y-.20<=view.y1));
  if(!shades.length){emitters.clear();return out;}
@@ -59,6 +70,7 @@ function frame(memory,s,{t,w,h,view,groundPools=[],editing=false}){
   const pool=AfterRain.rainPool(s,p);
   return pool?[pool]:[];
  })).map(pool=>({...Surfaces.rainPoolSize(pool,w),x:pool.point.x*w,y:pool.point.y*h,seed:pool.point.x*7+pool.point.y*3}));
+ if(touch)out.ground={s,pools,w,h};
  const visible=new Set();
  for(const p of shades){
   visible.add(p.id);
@@ -66,9 +78,19 @@ function frame(memory,s,{t,w,h,view,groundPools=[],editing=false}){
   const landing=tips.map(tip=>{
    const x=p.x*w-size/2+tip.x*size/512;
    const y=p.y*h+size*tip.ground;
-   return {x,y,kind:surface(s,pools,x,y,w,h).kind,wet};
+   return {x,y,...surface(s,pools,x,y,w,h),wet};
   });
   for(const q of landing)if(q.kind==='soil'&&wet>0)out.stains.push(q);
+  if(touch&&wet>.10&&!memory.touched.drops.has(p.id)){
+   for(let i=0;i<tips.length;i++){
+    const key=p.id+':'+i;
+    if(memory.touched.used.has(key)||landing[i].kind==='hidden')continue;
+    const from=leafTip(p,tips[i],t,wind,w,h,size);
+    if(!view||from.x>=view.x0*w&&from.x<=view.x1*w&&from.y>=view.y0*h&&from.y<=view.y1*h){
+     out.tips.push({key,shade:p.id,from,end:landing[i]});
+    }
+   }
+  }
   if(staticOnly)continue;
   let clock=emitters.get(p.id);
   if(!clock){
@@ -91,6 +113,75 @@ function frame(memory,s,{t,w,h,view,groundPools=[],editing=false}){
  }
  for(const id of emitters.keys())if(!visible.has(id))emitters.delete(id);
  return out;
+}
+function along(a,b,u){return {x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u*u};}
+function entry(head,a,b){
+ const x=(a.x-head.x)/head.rx,y=(a.y-head.y)/head.ry;
+ const dx=(b.x-a.x)/head.rx,dy=(b.y-a.y)/head.ry;
+ const k=x*x+y*y-1;
+ if(k<=0)return 0;
+ const d=dx*dx+dy*dy,dot=x*dx+y*dy,gap=dot*dot-d*k;
+ if(!d||gap<0)return Infinity;
+ const u=(-dot-Math.sqrt(gap))/d;
+ return u>=0&&u<=1?u:Infinity;
+}
+function brush(memory,weatherFrame,people){
+ const out={air:[],contacts:[]},state=memory.touched;
+ if(!weatherFrame.tips||!state)return out;
+ const t=memory.t;
+ for(const [id,drop] of state.drops){
+  if(drop.hit){
+   const age=t-drop.hit.at;
+   if(age<.21)out.air.push({burst:drop.hit,progress:age/.21});
+   if(age>=IMPACT)state.drops.delete(id);
+   continue;
+  }
+  const age=t-drop.at,u=unit(age/TOUCH_FALL),point=along(drop.from,drop.end,u);
+  if(age<TOUCH_FALL+IMPACT){
+   if(!drop.landed&&age>=.045){
+    let hit=null,first=Infinity;
+    for(const p of people){
+     if(p.id===drop.by||p.feet<=Math.min(point.y,drop.last.y))continue;
+     const v=entry(p,drop.last,point);
+     if(v<first){first=v;hit=p;}
+    }
+    if(hit){
+     const x=drop.last.x+(point.x-drop.last.x)*first,y=drop.last.y+(point.y-drop.last.y)*first;
+     drop.hit={x,y,at:t};
+     state.reactions.set(hit.id,{x,y,at:t});
+     out.air.push({burst:drop.hit,progress:0});
+     continue;
+    }
+   }
+   if(age<TOUCH_FALL)out.air.push({from:drop.from,end:drop.end,progress:u});
+   else{drop.landed=true;out.contacts.push({...drop.end,age:age-TOUCH_FALL});}
+   drop.last=point;
+  }else state.drops.delete(id);
+ }
+ for(const tip of weatherFrame.tips){
+  const {key,shade,from}=tip,point={x:from.x,y:from.y+2};
+  const walker=!state.drops.has(shade)&&people.find(p=>p.walk&&p.feet>point.y&&entry(p,point,point)===0);
+  if(!walker){
+   if(!state.used.has(key))out.air.push({bead:{...from,progress:.86}});
+   continue;
+  }
+  const {s,pools,w,h}=weatherFrame.ground;
+  const x=tip.end.x+Math.sign(walker.walk)*w*.012,y=tip.end.y,ground=surface(s,pools,x,y,w,h);
+  const end=ground.kind==='hidden'?tip.end:{...tip.end,...ground,x,y};
+  state.used.add(key);
+  state.drops.set(shade,{at:t,by:walker.id,from:point,end,last:point,hit:null});
+  out.air.push({from:point,end,progress:0});
+ }
+ for(const [id,r] of state.reactions)if(t-r.at>=FLINCH)state.reactions.delete(id);
+ return out;
+}
+function reaction(memory,id,x){
+ const hit=memory.touched?.reactions.get(id);
+ if(!hit)return null;
+ const age=memory.t-hit.at;
+ if(age<0||age>=FLINCH)return null;
+ const wobble=Math.sin(Math.PI*age/FLINCH)*Math.sin(age*30);
+ return {blink:age<.24,tilt:wobble*.19*(hit.x<x?-1:1)};
 }
 function stains(c,marks){
  for(const {x,y,wet} of marks){
@@ -135,19 +226,24 @@ function dot(c,x,y,rx,ry){
  c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill();
 }
 function air(c,marks){
- for(const {bead,from,end,progress:u} of marks){
+ for(const {bead,from,end,burst,progress:u} of marks){
   c.save();
-  if(bead){
+  if(burst){
+   c.fillStyle='rgba(142,174,167,'+(.74*(1-u))+')';
+   const rise=Math.sin(Math.PI*u)*3;
+   dot(c,burst.x-1-u*4,burst.y-rise,.72,.75);
+   dot(c,burst.x+1+u*3,burst.y-rise*.73,.62,.73);
+  }else if(bead){
    const k=bead.progress;
    c.fillStyle='rgba(171,196,179,'+(.42+k*.24)+')';
    dot(c,bead.x,bead.y+1.8,1+k*.47,1.1+k*1.57);
   }else{
-   const x=from.x+(end.x-from.x)*u,y=from.y+(end.y-from.y)*u*u;
+   const {x,y}=along(from,end,u);
    c.fillStyle='rgba(144,168,158,.88)';dot(c,x,y,1.03,1.65+1.25*u);
    c.fillStyle='rgba(225,231,206,.59)';dot(c,x-.19,y-.49,.43,1.05);
   }
   c.restore();
  }
 }
-return {frame,stains,contacts,air};
+return {frame,brush,reaction,stains,contacts,air};
 });
