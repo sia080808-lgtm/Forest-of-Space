@@ -693,3 +693,37 @@ test('grooming makes snow fall at the audio cue only after real snow leaves the 
  s.worldTick++;
  a.deepEqual(render(.6),[]);
 });
+
+test('a nearby ice walker pauses briefly for an ordinary slip and keeps the motion endpoints',()=>{
+ const {scene,s}=sceneFixture(),actor=s.individuals[0],watcher={...actor,id:'ice-observer',species:'bonbon'};
+ F.World.openLake(s);s.worldTick=12020;s.environment.climate='C03';
+ s.individuals.push(watcher);
+ for(const [p,x,y] of [[actor,1.86,.59],[watcher,2.01,.57]]){
+  Object.assign(p,{x:x+.05,y,action:'wander',motion:{kind:'walk',tick:s.worldTick,distance:.05,duration:.9,path:[{x,y},{x:x+.05,y}]}});
+ }
+ for(let frame=0;frame<800;frame++){
+  scene.phase=frame/100;
+  const age=scene.iceSlipAge(s,actor,actor,scene.phase);
+  if(age!==null&&age<=.55&&scene.iceSlipAge(s,watcher,watcher,scene.phase)===null&&
+     scene.iceSlipAge(s,watcher,watcher,scene.phase+1.05)===null)break;
+ }
+ const view={x0:1.5,y0:.3,x1:2.6,y1:.9};
+ const snapshot=JSON.stringify(s);
+ const places=new Map(s.individuals.map(p=>[p.id,scene.motionPlacement(s,p,.2)]));
+ const cue=scene.iceWatch(s,[watcher,actor],places,view,.2);
+ a.equal(cue?.observer,watcher.id);a.equal(cue?.actor,actor.id);
+ a.equal(cue.side,-1);
+ const at=fraction=>scene.motionPlacement(s,watcher,scene.iceWatchFraction(cue,s.worldTick,fraction)).pos;
+ a.deepEqual(at(.2),at(.3),'the observer is planted for the look');
+ a.ok(at(.65).x>at(.3).x);
+ a.deepEqual(at(.9),scene.motionPlacement(s,watcher,.9).pos);
+ a.equal(scene.iceWatchFraction(cue,s.worldTick+1,.5),.5);
+ a.equal(JSON.stringify(s),snapshot);
+ watcher.drinkCycle=true;
+ scene.phase+=.25;
+ a.equal(scene.iceWatch(s,[actor,watcher],places,view,.45),null);
+ watcher.drinkCycle=false;
+ actor.stroll={ice:true,gliding:true};
+ scene.iceWitnessAfter=0;
+ a.equal(scene.iceWatch(s,[actor,watcher],places,view,.45),null);
+});

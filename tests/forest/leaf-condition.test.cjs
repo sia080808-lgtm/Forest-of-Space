@@ -43,15 +43,15 @@ test('Dico recruit is valid and the skill preview works for both ages',()=>{
  assert.match(p.status(),/88 → 98/);
 });
 
-test('all eight active species draw three distinct leaf conditions and reuse cached layers',async()=>{
+test('all active species show independent leaf conditions and deepening snow',async()=>{
  const assets=Object.fromEntries(await Promise.all(Object.entries(R.files).map(async([k,v])=>[k,await loadImage(path.join(web,v))])));
  const canvas=createCanvas(152,160),ctx=canvas.getContext('2d');
- const render=(species,leafState,young=false)=>{
+ const render=(species,leafState,young=false,snow=0)=>{
   ctx.resetTransform();ctx.clearRect(0,0,152,160);
   ctx.translate(76,141);ctx.scale(.076,.076);ctx.translate(-627,-1065.9);
   const cuts=[];
   ctx.onLeafTear=points=>cuts.push(points);
-  R.draw(ctx,assets,{species,young,leafState,kind:'idle',phase:1,reduced:true});
+  R.draw(ctx,assets,{species,young,leafState,kind:'idle',phase:1,reduced:true,snow});
   delete ctx.onLeafTear;
   assert.equal(cuts.length>0,Boolean(leafState&Leaf.TORN),species+' exposes the rendered cut for mending');
   assert.ok(cuts.every(points=>points.length===2&&points.flat().every(Number.isFinite)));
@@ -59,6 +59,9 @@ test('all eight active species draw three distinct leaf conditions and reuse cac
  };
  for(const [species] of F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id))){
   const normal=render(species,0);
+  const changed=pixels=>{let n=0;for(let i=0;i<normal.length;i+=4)if(normal[i+3]>200&&pixels[i]-normal[i]>8)n++;return n;};
+  const light=changed(render(species,0,false,.24)),heavy=changed(render(species,0,false,.92));
+  assert.ok(light>0&&heavy>light,species+' shows more snow as it accumulates');
   for(const state of [Leaf.DRY,Leaf.PALE,Leaf.TORN,7]){
    const pixels=render(species,state);
    assert.notDeepEqual(pixels,normal,species+' / '+state);

@@ -15,7 +15,7 @@ jureong:{file:'exec-934c2ffe-237d-42c0-9c88-f18cd5ea9a42.png',body:[52,246,541,2
 };
 function crown(c,k,t,pose={}){const d=cfg[k],b=d.leaf;const rest=pose.rest||0,ang=(pose.leafAngle||0)+(pose.windTilt||0);
  c.save();c.translate(0,-23*d.h*.82);c.rotate(ang+Math.sin(t*d.tempo*1.5-.5)*.012*d.amp+rest*.035);c.scale(pose.spread||1,1-rest*.05);c.translate(0,23*d.h*.82);
- if(k==='ridley')c.drawImage(A.leaves,238,170,793,776,...b);else{const crop=A[k+'Bounds'];c.save();c.translate(b[0],b[1]);c.scale(b[2]/crop[2],b[3]/crop[3]);c.translate(-crop[0],-crop[1]);if(mesh[k])c.clip(mesh[k]);c.drawImage(A[k],0,0);if(A.snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).snow(c,A[k],A.snow,0,0);c.restore();}c.restore();}
+ if(k==='ridley')c.drawImage(A.leaves,238,170,793,776,...b);else{const crop=A[k+'Bounds'];c.save();c.translate(b[0],b[1]);c.scale(b[2]/crop[2],b[3]/crop[3]);c.translate(-crop[0],-crop[1]);if(mesh[k])c.clip(mesh[k]);c.drawImage(A[k],0,0);if(A.snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).leafSnow(c,A[k],A.snow,0,0);c.restore();}c.restore();}
 function limb(c,root,hand,width){const dx=hand.x-root.x,dy=hand.y-root.y,l=Math.hypot(dx,dy);c.save();c.translate(root.x,root.y);c.rotate(Math.atan2(dy,dx)-Math.PI/2);c.drawImage(A.palm,-width/2,-width*.8,width,l+width*1.4);c.restore();}
 function duriActor(c,k,x,y,t,pose={}){
  const d=cfg[k],g=pose.growth??.65,bw=22.736*d.w,bh=23.04*d.h,mode=pose.mode||'idle',p=t*d.tempo,walk=['walk','run','slow','evacuate'].includes(mode),beat=Math.sin(p*(mode==='run'?13:mode==='slow'?5:8)),rest=pose.rest??(['rest','sleep','moss'].includes(mode)?1:0);
@@ -47,7 +47,14 @@ function duriActor(c,k,x,y,t,pose={}){
  if(mode==='drink')ellipse(c,hands[0].x,hands[0].y-.9,.5,.7,'#a8ccd1');
  c.restore();return {hands:hands.map(h=>({x:x+h.x*g,y:y+(h.y+bob-lift+rest*.9)*g})),face:{x:x,y:y+(fy+bob-lift)*g},width:bw*g,height:bh*g};
 }
-function img(c,d,r,x,y,w,h){c.drawImage(d.im,...r,x,y,w,h);if(r===d.leaf&&d.snow>0){const E=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;if(!d.snowLeaf){d.snowLeaf=createCanvas(r[2],r[3]);d.snowLeaf.getContext('2d').drawImage(d.im,...r,0,0,r[2],r[3]);}E.snow(c,d.snowLeaf,d.snow,x,y,w,h);}}
+function crownSnow(c,d,x,y,w,h){
+ const E=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
+ if(d.snowLeafSrc!==d.im){
+  const r=d.leaf;d.snowLeaf=createCanvas(r[2],r[3]);d.snowLeaf.getContext('2d').drawImage(d.im,...r,0,0,r[2],r[3]);d.snowLeafSrc=d.im;
+ }
+ E.leafSnow(c,d.snowLeaf,d.snow,x,y,w,h);
+}
+function img(c,d,r,x,y,w,h){c.drawImage(d.im,...r,x,y,w,h);if(r===d.leaf&&d.snow>0)crownSnow(c,d,x,y,w,h);}
 function hatLayer(c,d,t,p,inside){const held=p.mode==='held',amp=held?.055:.012,phase=0,angle=(p.leafAngle||0)+Math.sin(t*5+phase)*amp;c.save();c.translate(0,-d.h*.83);c.rotate(angle);c.translate(0,d.h*.83);if(inside)c.drawImage(d.hat,243,876,865,338,-14,-22.5,29,12);else c.drawImage(d.hat,85,40,1090,645,-23,-35.5,46,27.2);c.restore();}
 function movingLeafLayer(c,d,t,p){
  if(!p.windTilt)return leafLayer(c,d,t,p);
@@ -61,7 +68,7 @@ function leafLayer(c,d,t,p){
   c.save();c.translate(0,-d.h*.78);c.rotate((p.leafAngle||0)+Math.sin(t*d.tempo*1.5)*.012);c.translate(0,d.h*.78);
   const shade=im===d.im?null:im;
   if(shade){c.drawImage(shade,...f);Leaf.markTear(c,shade,...f);}else img(c,d,d.leaf,...f);
-  if(shade&&d.snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).snow(c,shade,d.snow,...f);
+  if(shade&&d.snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).leafSnow(c,shade,d.snow,...f);
   c.restore();return;
  }
  const dr=p.droop||0;if(dr&&p.mode!=='groom'){const J=d===data.jureong;c.save();c.translate(0,-d.h*.78);c.rotate(dr*(J?0:.1));c.scale(1+dr*(J?.12:.05),1-dr*(J?.1:.15));c.translate(0,d.h*.78+dr*(J?.8:.9));leafLayer(c,d,t,{...p,droop:0});c.restore();return;}if(d===data.bosong){img(c,d,d.leaf,...d.fol);return;}if(d.hat){hatLayer(c,d,t,p,false);return;}
@@ -70,6 +77,7 @@ function leafLayer(c,d,t,p){
  if(d===data.jureong&&p.mode==='groom'&&!p.reduced){const f=d.fol,r=d.leaf,N=72,w=f[2]/N,sw=r[2]/N,env=Math.min(1,(t%6)/.4)*Math.min(1,Math.max(0,(5.6-t%6)/.4));
   for(let i=0;i<N;i++){const u=(i+.5)/N*2-1,side=u<0?0:Math.PI,k=Math.pow(Math.abs(u),1.6),dy=env*k*3.4*Math.max(0,Math.sin(t*10+side)),rot=0;
    c.save();c.translate(f[0]+i*w+w/2,f[1]);c.rotate(rot);c.drawImage(d.im,r[0]+i*sw,r[1],Math.min(sw*1.25,r[2]-i*sw),r[3],-w/2,dy,w*Math.min(1.25,(r[2]-i*sw)/sw),f[3]);c.restore();}
+  if(d.snow>0){c.save();c.beginPath();c.rect(f[0]+f[2]*.26,f[1],f[2]*.48,f[3]*.53);c.clip();crownSnow(c,d,...f);c.restore();}
   return;}
  const f=d.fol,held=p.mode==='held',safe=d===data.bosong?.018:.045,ang=(p.leafAngle||0)+Math.sin(t*(held?5:d.tempo*1.5))*(held?safe:.012);c.save();c.translate(0,-d.h*.78);c.rotate(ang);c.translate(0,d.h*.78);img(c,d,d.leaf,...f);c.restore();}
 // Ellisii (legacy key 'bonbon') is drawn from layers cut out of the user-approved target art (01_APPROVED_Ellisii_TARGET):
@@ -77,7 +85,7 @@ function leafLayer(c,d,t,p){
 const ELLI={rect:[-10.23,-33,24.63,33],frondRect:[-10.23,-34.574,26.202,34.574],pivot:{x:3.33,y:-21.35},leafPivot:{x:3.59,y:-21.35},feet:[{x:-4.28},{x:3.49}],eyes:[[3.84,-13.54],[6.61,-14.9]],eyeR:[1.15,1.8],patch:[238,450,50,70]};
 function ellisiiActor(c,x,y,t,p){const d=data.bonbon,g=p.growth??.65,m=p.mode||'idle',walk=['walk','run','slow'].includes(m),run=m==='run',step=t*d.tempo*(run?12:8),beat=Math.sin(step),rest=Math.max(p.rest??(['sleep','rest','moss'].includes(m)?1:0),(p.droop||0)*.8),bob=walk?-Math.abs(beat)*.5:m==='held'?Math.sin(t*7)*.22:Math.sin(t*1.4)*.09,r=ELLI.rect,still=p.reduced;
  // Snow settles on the exposed upper edges of the fronds and the nest leaf (same mask as other species' leaves).
- const layer=n=>A['ellisii'+n],draw=(im,snowy,rr=r)=>{if(!im)return;c.drawImage(im,...rr);if(snowy&&A.snow>0){const E=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;E.snow(c,im,A.snow,...rr);}};
+ const layer=n=>A['ellisii'+n],draw=(im,snowy,rr=r)=>{if(!im)return;c.drawImage(im,...rr);if(snowy&&A.snow>0){const E=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;E.leafSnow(c,im,A.snow,...rr);}};
  c.save();c.translate(x,y);c.scale(g,g);c.translate(0,-(p.lift||0));
  // Feet stay on the ground while walking: each foot lifts in turn and steps forward a little; when held they dangle.
  const footPose=i=>{if(m==='held')return {dx:0,dy:0,rot:Math.sin(t*9+i*Math.PI)*.35};if(walk&&!still){const ph=Math.sin(step+i*Math.PI);return {dx:ph*.35,dy:-Math.max(0,ph)*(run?1.1:.8),rot:0};}return {dx:0,dy:0,rot:0};};
