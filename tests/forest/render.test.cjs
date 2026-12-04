@@ -630,7 +630,8 @@ test('new snow buries impressions by accumulated snowfall while the same prints 
    scene.phase=n/10;scene.resetSnowTrail(s,true);
    if(n===80)a.equal(scene.findSnowTrail(s,p,contacts)?.length,2);
   }
-  const marks=[],c={globalAlpha:1,save(){},restore(){},beginPath(){},fill(){},ellipse(_x,_y,w){marks.push([this.globalAlpha,w]);}};
+  const marks=[],c={globalAlpha:1,save(){this.savedAlpha=this.globalAlpha;},restore(){this.globalAlpha=this.savedAlpha;},
+   beginPath(){},fill(){},ellipse(_x,_y,w){marks.push([this.globalAlpha,w]);}};
   scene.drawPrints(c,scene.w,scene.h);
   const faded=marks[0];
   Object.assign(s.weather,{kind:'sun',intensity:0});scene.resetSnowTrail(s,true);

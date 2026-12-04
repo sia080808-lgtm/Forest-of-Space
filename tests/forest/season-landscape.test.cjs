@@ -27,3 +27,31 @@ test('SE-18 each season has its own music (summer keeps the original tracks), da
  for(const k of Au.MUSIC){a.ok(Au.FILES[k].endsWith('_FULL.ogg'),k);a.ok(fs.statSync(path.join(web,'assets/audio',Au.FILES[k])).size>100000,k);}
  const save={...game(),environment:undefined};a.equal(Au.musicFor(save,false),'day','no calendar: the original music');
 });
+
+test('winter ground follows stored patch snow through buildup and thaw without writing to the save',()=>{
+ const fx=require(web+'/world-effects'),s=game(),ctx=fx.canvas(1,1).getContext('2d');
+ const b=F.World.bounds(s),ground=state=>fx.groundSnow(ctx,state,b,360,576);
+ const setSnow=(state,amount)=>{for(const p of state.patches)p.snowWater=p.exposure*12*amount;};
+ s.worldTick=12100;
+ for(const p of s.patches)p.roofSnow=p.exposure*12;
+ const before=JSON.stringify(s);
+ a.equal(ground(s).art,null,'a snowy roof does not cover dry ground');
+ a.equal(JSON.stringify(s),before);
+ const shallow=F.clone(s);setSnow(shallow,.43);
+ const view=ground(shallow),partial=view.opacity;
+ const art=view.art;
+ a.ok(partial>.15&&partial<.65);
+ a.equal(ground(shallow).art,art);
+ const packed=F.clone(shallow);setSnow(packed,.96);
+ Object.assign(packed.weather,{kind:'sun',intensity:0});
+ a.ok(ground(packed).opacity>.94,'stored snow survives when the sky clears');
+ const thaw=F.clone(packed);setSnow(thaw,0);
+ const crevice=thaw.patches.find(p=>p.id==='crevice');
+ crevice.snowWater=crevice.exposure*12*.62;
+ a.ok(ground(thaw).opacity<partial,'only the remaining pocket is drawn');
+ const moss=thaw.patches.find(p=>p.id==='moss');
+ a.ok(fx.groundSnowAt(ground(thaw),crevice)>fx.groundSnowAt(ground(thaw),moss));
+ ++thaw.worldTick;setSnow(thaw,0);
+ a.equal(ground(thaw).art,null);
+ a.equal(fx.groundSnowAt(ground(thaw),crevice),0);
+});

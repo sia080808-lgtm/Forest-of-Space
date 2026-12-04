@@ -128,13 +128,29 @@ class ForestScene {
   }
   return this.openWaterCache.get(f);
  }
- // winter: the whole ground lies under snow (paper-white); the objects' winter pictures have snow-white edges
- snowCover(c,w,h,s){const W=(typeof ForestWorld!=='undefined'?ForestWorld:Forest.World)?.bounds?.(s)||{x0:0,y0:0,x1:1,y1:1};c.save();c.fillStyle='rgb(250,250,247)';c.fillRect(W.x0*w,W.y0*h,(W.x1-W.x0)*w,(W.y1-W.y0)*h);{const LW=typeof ForestWorld!=='undefined'?ForestWorld:Forest.World;if(LW?.lakeOpen?.(s)){const img=LW.frozen?.(s)===false?this.openWater():this.assets.lakeIce;if(img)c.drawImage(img,1.05*w,-.25*h,2.25*w,1.5*h);if(!LW.frozen(s))this.drawLakeLight(c,w,h,s);}}   /* 0.9.0: the lake freezes under the snow */
-  // a few very faint, broad grey washes: the gentle rise and fall of the snow (barely visible, no clutter)
-  for(let i=0;i<9;i++){const x=(W.x0+((i*.618034+.21)%1)*(W.x1-W.x0))*w,y=(W.y0+((i*.381966+.13)%1)*(W.y1-W.y0))*h,r=(.18+.08*(i%3))*w,g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(170,178,184,.07)');g.addColorStop(1,'rgba(170,178,184,0)');c.save();c.translate(x,y);c.scale(1,.38);c.translate(-x,-y);c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();c.restore();}
-  c.restore();}
+ // Draw the stored land snow over the paper while leaving the lake's surface to the winter art.
+ snowCover(c,w,h,s){
+  const world=Forest.World,b=world.bounds(s);
+  const cover=this.groundSnowLayer=ForestEffects.groundSnow(c,s,b,w,h);
+  const x=b.x0*w,y=b.y0*h,dw=(b.x1-b.x0)*w,dh=(b.y1-b.y0)*h;
+  c.save();
+  c.fillStyle='rgba(144,151,145,.10)';c.fillRect(x,y,dw,dh);
+  if(cover.art)c.drawImage(cover.art,x,y,dw,dh);
+  if(world.lakeOpen(s)){
+   const frozen=world.frozen(s),ice=this.assets.lakeIce,image=frozen?ice:this.openWater();
+   const paper=ForestEffects.lakePaper(ice);
+   if(paper)c.drawImage(paper,1.05*w,-.25*h,2.25*w,1.5*h);
+   if(image)c.drawImage(image,1.05*w,-.25*h,2.25*w,1.5*h);
+   if(!frozen)this.drawLakeLight(c,w,h,s);
+  }
+  c.restore();
+ }
+ snowPrintOpacity(pos){
+  return this.groundSnowLayer?Math.max(0,Math.min(1,(ForestEffects.groundSnowAt(this.groundSnowLayer,pos)-.08)*2.4)):1;
+ }
  // Winter impressions live with the scene. The simulation keeps its original route and pace.
  footprint(key,pos,p,tread){
+  if(!this.snowPrintOpacity(pos))return;
   this._prints??=[];this._printKeys??=new Set();
   if(this._printKeys.has(key))return;
   this._printKeys.add(key);
@@ -150,7 +166,7 @@ class ForestScene {
   const now=this.phase;
   if(!trail)this._prints=this._prints.filter(q=>now-q.at<PRINT_LIFE);
   const elapsed=trail?this.inspector.time-trail.tick:0,prints=trail?.marks??this._prints;
-  c.save();
+  c.save();const alpha=c.globalAlpha;
   for(const [i,q] of prints.entries()){
    const age=trail?q.age+elapsed:now-q.at;
    const sincePress=trail?elapsed-trail.duration*(.25+.5*i):now-(q.pressed??-Infinity);
@@ -158,15 +174,16 @@ class ForestScene {
    const life=trail?PRINT_REPLAY_LIFE:PRINT_LIFE;
    const remaining=Math.max(0,1-(age+snowfall*PRINT_SNOW_FILL)/life);
    if(!remaining)continue;
-   const opacity=remaining**2;
+   const opacity=remaining**2*(trail?1:this.snowPrintOpacity(q));
+   if(!opacity)continue;
    const width=1-.42*Math.min(1,snowfall*PRINT_SNOW_FILL/life);
    const press=sincePress<0?0:Math.max(0,1-sincePress/1.5);
    const x=q.x*w+q.side*2.6*q.big,y=q.y*h+1;
    if(press>0){
-    c.globalAlpha=.24*press;c.fillStyle='#ffffff';c.beginPath();
+    c.globalAlpha=alpha*.24*press*opacity;c.fillStyle='#ffffff';c.beginPath();
     c.ellipse(x-.85,y+.7,2.85*q.big,1.9*q.big,0,0,Math.PI*2);c.fill();
    }
-   c.globalAlpha=(.4+.32*press)*opacity;c.fillStyle='rgb(140,147,152)';c.beginPath();
+   c.globalAlpha=alpha*(.4+.32*press)*opacity;c.fillStyle='rgb(140,147,152)';c.beginPath();
    c.ellipse(x,y,2.1*q.big*width,1.3*q.big*width,0,0,Math.PI*2);c.fill();
   }
   c.restore();
@@ -194,7 +211,7 @@ class ForestScene {
   const prior=new Map();
   let best=null,score=Infinity;
   for(const q of prints){
-   if(q.owner===p.id||q.tread==null||q.tread>=s.worldTick*2||this.phase-q.at>9)continue;
+   if(q.owner===p.id||q.tread==null||q.tread>=s.worldTick*2||this.phase-q.at>9||this.snowPrintOpacity(q)<.30)continue;
    const a=prior.get(q.owner);prior.set(q.owner,q);
    if(a?.tread!==q.tread-1)continue;
    const first=space.distance(a,contacts[0]),second=space.distance(q,contacts[1]);
@@ -2194,7 +2211,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(this.tick!==s.worldTick){this.tick=s.worldTick;this.tickAt=this.phase;}
   const moment=this.inspector?.momentFrame;
   const fraction=moment?this.inspector.fraction:Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
-  const paper=this.assets.garden;c.drawImage(paper,paper.width*.44,paper.height*.02,paper.width*.16,paper.height*.1,0,0,this.vw,this.vh);/* 0.9.5: the screen backdrop is a plain patch of paper (the old crop held a bit of fern leaf that showed, stretched, at the bottom left: user "노란 조각") */{const cal=this.cal(),snow=!cal?0:cal.id==='winter'?cal.blend:cal.prev==='winter'?1-cal.blend:0;if(snow>0){c.save();c.globalAlpha=snow;c.fillStyle='rgb(250,250,247)';c.fillRect(0,0,this.vw,this.vh);c.restore();}}/* 0.8.1: in winter the area outside the forest is snow too */const wb=Forest.World?Forest.World.bounds(s):{x0:0,y0:0,x1:1,y1:1};this.syncWorld(wb);
+  const paper=this.assets.garden,cal=this.cal(),snow=seasonAmount(cal,'winter'),wb=Forest.World.bounds(s);
+  c.drawImage(paper,paper.width*.44,paper.height*.02,paper.width*.16,paper.height*.1,0,0,this.vw,this.vh);
+  this.groundSnowLayer=snow>0?ForestEffects.groundSnow(c,s,wb,w,h):null;
+  if(this.groundSnowLayer?.opacity>0){
+   c.save();c.globalAlpha=snow*this.groundSnowLayer.opacity;c.fillStyle='#fafaf7';c.fillRect(0,0,this.vw,this.vh);c.restore();
+  }
+  this.syncWorld(wb);
   const swimming=s.world?.lake?.swim?.ids.map(id=>Forest.Swim.pose(s,id,fraction));
   const swimFor=id=>swimming?.[s.world.lake.swim.ids.indexOf(id)];
   let followedFriend,followedPlacement;
@@ -2232,7 +2255,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    this.lakeLeaves=leaves.points(s,this.phase,breeze);
   }
   const glanceLeaves=this.lakeLeaves.filter(q=>overlapsView(view,q.x,q.y,q.x,q.y));
-  const cal=this.cal(),springPetals=seasonAmount(cal,'spring')>.8,trees=Forest.Trees.drafts(s,this.preview).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
+  const springPetals=seasonAmount(cal,'spring')>.8,trees=Forest.Trees.drafts(s,this.preview).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
   const winter=seasonAmount(cal,'winter')>=.5;
   if(!this.inspector)this.resetSnowTrail(s,winter);
   enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}

@@ -110,6 +110,110 @@ function smooth(a,b,t){
  const x=unit((t-a)/(b-a));
  return x*x*(3-2*x);
 }
+const groundSnowMaps=new WeakMap();
+const SNOW_PIXELS=150000, SNOW_LEVELS=64;
+const mix=(a,b,t)=>a+(b-a)*t;
+function snowGrain(x,y){
+ const seed=Math.imul(x,0x9e3779b9)^Math.imul(y,0x85ebca77);
+ const hash=Math.imul(seed^(seed>>>16),0x7feb352d);
+ return ((hash^(hash>>>15))>>>0)/0x100000000;
+}
+function snowNoise(x,y){
+ const ix=Math.floor(x),iy=Math.floor(y),u=smooth(0,1,x-ix),v=smooth(0,1,y-iy);
+ return mix(mix(snowGrain(ix,iy),snowGrain(ix+1,iy),u),mix(snowGrain(ix,iy+1),snowGrain(ix+1,iy+1),u),v);
+}
+function snowPaper(bounds,width,height){
+ const scale=Math.min(.72,Math.sqrt(SNOW_PIXELS/(width*height)));
+ const w=Math.max(1,Math.floor(width*scale)),h=Math.max(1,Math.floor(height*scale));
+ const nx=Math.ceil((bounds.x1-bounds.x0)*20),ny=Math.ceil((bounds.y1-bounds.y0)*30);
+ const art=canvas(w,h),ctx=art.getContext('2d'),pixels=ctx.createImageData(w,h);
+ const powder=new Float32Array(w*h),specks=new Float32Array(w*h),threshold=new Float32Array(w*h);
+ const column=new Uint16Array(w),fraction=new Float32Array(w);
+ for(let i=0;i<w;i++){
+  const x=i*nx/w;column[i]=Math.floor(x);fraction[i]=x-column[i];
+ }
+ for(let j=0,i=0;j<h;j++)for(let k=0;k<w;k++,i++){
+  const x=mix(bounds.x0,bounds.x1,k/w),y=mix(bounds.y0,bounds.y1,j/h);
+  const broad=snowNoise(x*8+4,y*12+9);
+  const brush=.55*snowNoise(x*37+15,y*63)+.30*broad+.15*snowNoise(x*86,y*125);
+  const grain=snowNoise(x*190,y*240);
+  powder[i]=.19+.15*grain;specks[i]=.38*smooth(.67,.86,grain);
+  threshold[i]=.23+.54*brush;
+  const tint=-5+3*grain+3*broad;
+  pixels.data[i*4]=246+tint;pixels.data[i*4+1]=248+tint;pixels.data[i*4+2]=247+tint;
+ }
+ return {art,ctx,pixels,powder,specks,threshold,column,fraction,bounds,nx,ny,depth:new Float32Array((nx+1)*(ny+1))};
+}
+function snowDepth(map,sources){
+ const {bounds,nx,ny,depth}=map;
+ for(let j=0,index=0;j<=ny;j++)for(let i=0;i<=nx;i++,index++){
+  const x=mix(bounds.x0,bounds.x1,i/nx),y=mix(bounds.y0,bounds.y1,j/ny);
+  let amount=0,weight=0,nearest=Infinity,local=0;
+  for(const p of sources){
+   const d=(p.x-x)**2+((p.y-y)*1.55)**2,k=1/(.012+d)**1.65;
+   amount+=p.depth*k;weight+=k;
+   if(d<nearest){nearest=d;local=p.depth;}
+  }
+  depth[index]=mix(amount/weight,local,.22*(1-smooth(.007,.06,nearest)));
+ }
+}
+function paintSnowPaper(map,sources){
+ snowDepth(map,sources);
+ const {art,ctx,pixels,powder,specks,threshold,column,fraction,depth,nx,ny}=map;
+ const w=art.width,h=art.height,stride=nx+1;
+ let opacity=0;
+ for(let j=0,i=0;j<h;j++){
+  const y=j*ny/h,row=Math.floor(y)*stride,dy=y-Math.floor(y);
+  for(let k=0;k<w;k++,i++){
+   const left=row+column[k],dx=fraction[k];
+   const amount=mix(mix(depth[left],depth[left+1],dx),mix(depth[left+stride],depth[left+stride+1],dx),dy);
+   const coverage=smooth(-.08,.18,amount-threshold[i]);
+   const dust=smooth(.10,.50,amount)*powder[i]+smooth(.06,.40,amount)*specks[i];
+   const alpha=coverage*.98+(1-coverage)*dust;
+   pixels.data[i*4+3]=alpha*255;
+   opacity+=alpha;
+  }
+ }
+ ctx.putImageData(pixels,0,0);
+ return opacity/(w*h);
+}
+function groundSnow(c,s,bounds,w,h){
+ const size=[bounds.x0,bounds.y0,bounds.x1,bounds.y1,w,h].join(':');
+ let layer=groundSnowMaps.get(c);
+ if(layer?.size!==size){layer={size,art:null,opacity:0,bounds};groundSnowMaps.set(c,layer);}
+ if(layer.state===s&&layer.tick===s.worldTick&&layer.layout===s.layoutRevision)return layer;
+ layer.state=s;layer.tick=s.worldTick;layer.layout=s.layoutRevision;
+ const sources=(s.patches??[]).filter(p=>p.exposure>0).map(p=>({
+  x:p.x,y:p.y,depth:Math.round(unit((p.snowWater||0)/(12*p.exposure))*SNOW_LEVELS)/SNOW_LEVELS
+ }));
+ const key=sources.map(p=>p.x+':'+p.y+':'+p.depth).join('|');
+ if(key===layer.key)return layer;
+ layer.key=key;
+ if(!sources.some(p=>p.depth>.06)){layer.art=null;layer.opacity=0;return layer;}
+ layer.map??=snowPaper(bounds,(bounds.x1-bounds.x0)*w,(bounds.y1-bounds.y0)*h);
+ layer.art=layer.map.art;layer.opacity=paintSnowPaper(layer.map,sources);
+ return layer;
+}
+function groundSnowAt(layer,p){
+ if(!layer?.art)return 0;
+ const {bounds,art,map}=layer;
+ const x=Math.floor((p.x-bounds.x0)/(bounds.x1-bounds.x0)*art.width);
+ const y=Math.floor((p.y-bounds.y0)/(bounds.y1-bounds.y0)*art.height);
+ if(x<0||x>=art.width||y<0||y>=art.height)return 0;
+ return map.pixels.data[(x+y*art.width)*4+3]/255;
+}
+const lakePaperMasks=new WeakMap();
+function lakePaper(im){
+ if(!im)return null;
+ if(lakePaperMasks.has(im))return lakePaperMasks.get(im);
+ // Ice and winter water share this outline. The backing keeps the original paper color beneath both washes.
+ const w=Math.min(810,im.width),h=Math.round(w*im.height/im.width),mask=canvas(w,h),m=mask.getContext('2d');
+ m.drawImage(im,0,0,w,h);m.globalCompositeOperation='source-in';m.fillStyle='#fafaf7';m.fillRect(0,0,w,h);
+ const art=canvas(w,h),c=art.getContext('2d');
+ for(let i=0;i<5;i++)c.drawImage(mask,0,0);
+ lakePaperMasks.set(im,art);
+ return art;
+}
 const environment=()=>typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
 // Screen-space flakes are readable even when the camera pulls back from the snow-covered forest.
 const MAX_FLAKES=116;
@@ -297,5 +401,5 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  c.restore();
  return includeFloor;
 }
-return {canvas,snow,leafSnow,mask,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight};
+return {canvas,snow,leafSnow,mask,groundSnow,groundSnowAt,lakePaper,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight};
 });
