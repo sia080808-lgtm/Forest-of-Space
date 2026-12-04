@@ -15,7 +15,7 @@ test('0.6.31 a friend resting on the sun rock is not covered by the rock when an
  a.ok(diff/(alone.length/4)<8,'rider area changed by '+(diff/(alone.length/4)).toFixed(1)+' per pixel');
 });
 
-test('0.6.35 a friend resting at the crevice is drawn tucked into the gap (render only), the engine spot and state stay unchanged',async()=>{
+test('a friend sits between the crevice stones and walks out from the same drawn spot',async()=>{
  const {createCanvas,loadImage}=require('@napi-rs/canvas'),A={};for(const n of ['garden','terrain','basin'])A[n]=await loadImage(web+'/assets/forest/'+(n==='garden'?'garden-open':n==='basin'?'garden-dry':n)+'.png');
  for(const n of ['shadePlant','shadeGround'])A[n]=await loadImage(web+'/assets/forest/'+(n==='shadePlant'?'shade-plant':'shade-ground')+'.png');for(const [k,v]of Object.entries(Rig.files))A[k]=await loadImage(web+'/'+v);
  const canvas=createCanvas(393,690);canvas.getBoundingClientRect=()=>({width:393,height:690,left:0,top:0});
@@ -26,7 +26,8 @@ test('0.6.35 a friend resting at the crevice is drawn tucked into the gap (rende
  const sc=new ctx.Scene(canvas,()=>s);sc.assets=A;sc.prepareLitter();sc.ready=true;sc.inspector=null;sc.dt=.1;sc.camera.z=3;sc.camera.cx=z.x;sc.camera.cy=z.y;sc.camera.clamp();let mid=null;for(let i=0;i<35;i++){sc.phase=2+i*.1;sc.draw();if(i===4)mid={...sc.display[p.id]};}
  const shown=sc.display[p.id];
  a.ok(shown.y<mid.y&&mid.y<o.y,'still easing into the opening at 0.4 s');
- a.ok(shown.y>z.y&&shown.y<o.y&&Math.abs(shown.x-z.x)<.03,'drawn between the stone and the outside spot');
+ a.ok(shown.y<z.y&&shown.y<o.y&&Math.abs(shown.x-z.x)<.03,'drawn in the gap behind the small stone');
+ a.equal(sc.visual[p.id].sit,1,'the friend sits after entering the gap');
  a.equal(JSON.stringify(s),before,'render leaves the state alone');
  p.objectTask=null;sc.phase=5.5;sc.draw();const out1=sc.display[p.id].y;a.equal(out1,shown.y,'starts walking from the settled pose');for(let i=1;i<=30;i++){sc.phase=5.5+i*.1;sc.draw();}a.ok(Math.abs(sc.display[p.id].y-o.y)<1e-9,'after walking out it is drawn on its own spot');a.equal(JSON.stringify(s.individuals[0].objectTask),'null');
 });
