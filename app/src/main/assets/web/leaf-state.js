@@ -178,6 +178,11 @@ const damageArt={
  dicoYoung:{
   cuts:[[.638,.035,108,.081,.057],[.320,.178,27,.065,.049]],
   patch:[.556,.472,-6,.135]
+ },
+ maria:{
+  cuts:[[.877,.710,168,.043,.048],[.915,.748,163,.036,.041]],
+  patch:[.808,.707,-6,.077],
+  scuff:[[.823,.767],[.832,.760],[.840,.756]]
  }
 };
 const madiDamage={
@@ -229,6 +234,14 @@ function paintDamage(canvas,art,artHeight=canvas.height){
   c.lineTo(depth*.46,-width*.29);c.lineTo(depth*.61,-width*.33);c.stroke();c.restore();
   points??=[to(depth*.45,-width*.26),to(depth*.45,width*.29)];
  }
+ if(art.scuff){
+  c.save();c.globalCompositeOperation='source-atop';c.strokeStyle='rgba(118,82,68,.82)';
+  c.lineWidth=Math.max(.65,unit*.004);c.lineCap='round';c.beginPath();
+  for(const [i,[u,v]] of art.scuff.entries()){
+   if(i===0)c.moveTo(u*w,v*artHeight);else c.lineTo(u*w,v*artHeight);
+  }
+  c.stroke();c.restore();
+ }
  const [u,v,angle,extent]=art.patch,x=u*w,y=v*artHeight;
  if(alpha(x,y)>215){
   const length=unit*extent,width=length*.32;
@@ -266,8 +279,7 @@ function texture(src,key,state,rect){
  const leaf=apart||state&PALE?layerPixels(canvas,full,!!(state&PALE),apart,dry?shape.topLeaf:0,wetCrown,paleBase):canvas;
  let points=null;
  if(state&TORN){
-  if(damageArt[key])points=paintDamage(leaf,damageArt[key]);
-  else if(leafKey==='maria')points=tear(leaf,1,.23,.34);
+  if(damageArt[key])points=paintDamage(leaf,damageArt[key],artHeight);
   else if(madiDamage[leafKey]){
    const art=madiDamage[leafKey];
    points=tear(leaf,...art.edge);
