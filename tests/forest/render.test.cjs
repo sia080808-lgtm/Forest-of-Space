@@ -617,3 +617,50 @@ test('backwards, disconnected and own snowprints are not a followable trail',()=
   a.equal(scene.findSnowTrail(s,p,[a0,a1]),null);
  }
 });
+
+test('new snow buries impressions by accumulated snowfall while the same prints remain usable for a trail',()=>{
+ const {scene,s}=sceneFixture(),p=s.individuals[0],friend={...p,id:'leader'};
+ const contacts=[{x:.416,y:.612},{x:.448,y:.612}];
+ s.worldTick=11038;
+ const inspect=(intensity)=>{
+  Object.assign(s.weather,{kind:intensity?'snow':'sun',intensity,transition:0});
+  scene.phase=0;scene.resetSnowTrail(s,false);scene.resetSnowTrail(s,true);
+  contacts.forEach((pos,i)=>scene.footprint('mark:'+i,pos,friend,22070+i));
+  for(let n=1;n<=100;n++){
+   scene.phase=n/10;scene.resetSnowTrail(s,true);
+   if(n===80)a.equal(scene.findSnowTrail(s,p,contacts)?.length,2);
+  }
+  const marks=[],c={globalAlpha:1,save(){},restore(){},beginPath(){},fill(){},ellipse(_x,_y,w){marks.push([this.globalAlpha,w]);}};
+  scene.drawPrints(c,scene.w,scene.h);
+  const faded=marks[0];
+  Object.assign(s.weather,{kind:'sun',intensity:0});scene.resetSnowTrail(s,true);
+  marks.length=0;scene.drawPrints(c,scene.w,scene.h);
+  a.deepEqual(marks[0],faded,'once filled, marks do not reappear when the sky clears');
+  return faded;
+ };
+ const clear=inspect(0),weak=inspect(35),heavy=inspect(100);
+ a.ok(clear[0]>weak[0]&&weak[0]>heavy[0]);
+ a.ok(clear[1]>weak[1]&&weak[1]>heavy[1]);
+});
+
+test('ice skating pushes at the opening of each leg and brakes during the actual arrival tick',()=>{
+ const {scene,s}=sceneFixture(),p=s.individuals[0];
+ s.worldTick=12024;F.World.openLake(s);
+ const start={x:2.0,y:.55},end={x:2.05,y:.55};
+ p.stroll={ice:true,gliding:true,glideLeg:1,deadline:s.worldTick+F.Objects.STROLL.deadline};
+ p.motion={kind:'walk',tick:s.worldTick,path:[start,end],distance:.05,duration:1};
+ const before=JSON.stringify(s),push=scene.iceGlidePose(s,p,start,.28);
+ a.ok(push.push>.9&&push.brake===0&&push.side===1);
+ a.equal(JSON.stringify(s),before);
+ p.motion.tick=++s.worldTick;
+ const glide=scene.iceGlidePose(s,p,start,.4);
+ a.equal(glide.push,0);a.equal(glide.brake,0);
+ p.stroll.arrivedAt=s.worldTick;p.motion.duration=.06;
+ const brake=scene.iceGlidePose(s,p,end,.13);
+ a.ok(brake.brake>.8&&brake.push===0,'braking remains visible after the short movement finishes');
+ const settled=scene.iceGlidePose(s,p,end,.8);
+ a.ok(settled&&settled.glide===0&&settled.brake===0&&settled.push===0,'rest of the arrival tick keeps the feet idle');
+ a.equal(scene.iceGlidePose(s,p,{x:.5,y:.5},.13),null);
+ s.settings.reducedMotion=true;
+ a.equal(scene.iceGlidePose(s,p,end,.13),null);
+});

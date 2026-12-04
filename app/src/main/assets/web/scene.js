@@ -12,7 +12,8 @@ const FOOTPATH_GRASS=[
  [.78,1.01,3,13], [.48,1.36,4,17], [.88,1.44,2,18], [1.49,1.39,4,16], [2.51,1.51,4,17]
 ];
 const GRASS_TOUCH=.026,GRASS_RECOVERY=1.05;
-const PRINT_LIFE=30,TRACK_REACH=.015,TRACK_COOLDOWN=14;
+const PRINT_LIFE=60,PRINT_REPLAY_LIFE=30,PRINT_SNOW_FILL=2.8;
+const TRACK_REACH=.015,TRACK_COOLDOWN=14;
 const GROUND_STEPS=new Set(['walk','slow','hurry','run','duck','avoid','step']);
 const LEAF_TOUCH=.026,LEAF_SETTLE=.42,FISH_LOOK_RANGE=.205;
 const CROWN_PETAL_END=2.65,PETAL_PASS_END=2.22;
@@ -135,7 +136,7 @@ class ForestScene {
   if(this._printKeys.size>600)this._printKeys.delete(this._printKeys.values().next().value);
   const big=['neolbi','superbum'].includes(p.species)?1.4:1;
   const side=(tread??this._prints.length)%2?1:-1;
-  this._prints.push({x:pos.x,y:pos.y,side,big,at:this.phase,owner:p.id,tread});
+  this._prints.push({x:pos.x,y:pos.y,side,big,at:this.phase,owner:p.id,tread,snowAt:this.snowPrintfall??0});
   if(this._prints.length>240)this._prints.shift();
  }
  drawPrints(c,w,h){
@@ -148,7 +149,12 @@ class ForestScene {
   for(const [i,q] of prints.entries()){
    const age=trail?q.age+elapsed:now-q.at;
    const sincePress=trail?elapsed-trail.duration*(.25+.5*i):now-(q.pressed??-Infinity);
-   const opacity=Math.max(0,1-age/PRINT_LIFE)**2;
+   const snowfall=trail?0:Math.max(0,(this.snowPrintfall??0)-(q.snowAt??0));
+   const life=trail?PRINT_REPLAY_LIFE:PRINT_LIFE;
+   const remaining=Math.max(0,1-(age+snowfall*PRINT_SNOW_FILL)/life);
+   if(!remaining)continue;
+   const opacity=remaining**2;
+   const width=1-.42*Math.min(1,snowfall*PRINT_SNOW_FILL/life);
    const press=sincePress<0?0:Math.max(0,1-sincePress/1.5);
    const x=q.x*w+q.side*2.6*q.big,y=q.y*h+1;
    if(press>0){
@@ -156,16 +162,26 @@ class ForestScene {
     c.ellipse(x-.85,y+.7,2.85*q.big,1.9*q.big,0,0,Math.PI*2);c.fill();
    }
    c.globalAlpha=(.4+.32*press)*opacity;c.fillStyle='rgb(140,147,152)';c.beginPath();
-   c.ellipse(x,y,2.1*q.big,1.3*q.big,0,0,Math.PI*2);c.fill();
+   c.ellipse(x,y,2.1*q.big*width,1.3*q.big*width,0,0,Math.PI*2);c.fill();
   }
   c.restore();
  }
  resetSnowTrail(s,winter){
   const key=winter?s.deviceId+':'+s.createdAt+':'+s.layoutRevision:null;
   const previous=this.snowTrailTick;this.snowTrailTick=s.worldTick;
-  if(this.snowTrailKey===key&&previous<=s.worldTick)return;
-  this.snowTrailKey=key;
-  this._prints=[];this._printKeys=new Set();this.snowTrailPlans=new Map();this.snowTrailAfter=new Map();
+  if(this.snowTrailKey!==key||!(previous<=s.worldTick)){
+   this.snowTrailKey=key;
+   this._prints=[];this._printKeys=new Set();this.snowTrailPlans=new Map();this.snowTrailAfter=new Map();
+   this.snowPrintfall=0;this.snowPrintWeather=null;
+  }
+  if(!winter||this.paused||this.editing){this.snowPrintWeather=null;return;}
+  // Keep the snow that fell on each impression even after the weather clears.
+  const intensity=Forest.Environment.precipitation(s,'snow'),last=this.snowPrintWeather;
+  if(last){
+   const seconds=Math.max(0,Math.min(.25,this.phase-last.phase));
+   this.snowPrintfall+=seconds*(last.intensity+intensity)/2;
+   last.phase=this.phase;last.intensity=intensity;
+  }else this.snowPrintWeather={phase:this.phase,intensity};
  }
  findSnowTrail(s,p,contacts){
   const prints=this._prints,space=Forest.Space;
@@ -1135,7 +1151,8 @@ class ForestScene {
    }
    c.rotate(dicoYoyo.lean);
   }
-  if(p.stroll?.gliding&&moving&&!held&&!reduced){c.rotate(.065*Math.sin(phase*3));}
+  const skate=gesture?.iceGlide;
+  if(skate)c.rotate(skate.side*(.055*skate.glide+.20*skate.push-.24*skate.brake));
   const ride=!held&&this.lilyRidePose(p);
   if(ride){
    const face=ride.direction||this.facing?.[p.id]||1;
@@ -1174,7 +1191,7 @@ class ForestScene {
   // 0.9.3 호수 이벤트 반응 (user: friends react differently): startle (frog plops in), slip (on the winter ice), watch
   // (dragonfly, fireflies). Each species moves its own way; render only, from World.reaction and the ice.
   let RX=null;if(!ride&&!held&&!reduced&&!mend&&!recipient){const W=Forest.World,R=W?.reaction?.(s,p);if(R){const key=R.kind+(s.worldTick-R.age);if(v.rxKey!==key){v.rxKey=key;v.rxT=phase;}const el=phase-v.rxT,dur=R.kind==='startle'?1.6:5;if(el<dur)RX={k:R.kind,u:el/dur};}
-   if(!RX&&moving&&W?.onIce?.(s,p)){const u=(phase+seed*1.7)%8;if(u<1.4)RX={k:'slip',u:u/1.4};}}
+   if(!RX&&!skate&&moving&&W?.onIce?.(s,p)){const u=(phase+seed*1.7)%8;if(u<1.4)RX={k:'slip',u:u/1.4};}}
   if(RX){const u=RX.u,e=Math.sin(Math.PI*Math.min(1,u)),sp=p.species;
    if(RX.k==='watch')c.rotate(-.05*e);
    else if(RX.k==='startle'){if(sp==='ridley'){c.translate(-size*.14*e,-size*.16*e);c.rotate(-.3*e);}
@@ -1246,6 +1263,12 @@ class ForestScene {
     }else rigOpt.madiAge=skill?MadiRig.castPhase(Math.max(0,s.worldTick-skill.at+frac)):
       RX?RX.u*(MadiMotion.catalog[rigOpt.madiClip]?.[0]??1):rigOpt.litterAge??age;
    }
+   if(skate){
+    rigOpt.kind=skate.push>.01?'walk':'idle';
+    if(skate.push>.01)rigOpt.phase=skate.side*mirror*Math.asin(skate.push)/8;
+    rigOpt.expression='focused';rigOpt.vigor=null;rigOpt.itch=false;
+    if(p.species==='madi'){rigOpt.madiClip=rigOpt.kind;rigOpt.madiAge=skate.push*.23;}
+   }
    if(footfall){
     const step=footfall.side*mirror*Math.asin(Math.min(1,footfall.lift));
     rigOpt.kind=footfall.lift>0?'walk':'idle';rigOpt.phase=step/8;
@@ -1257,6 +1280,7 @@ class ForestScene {
    if(gesture?.sharedLook?.leaf)rigOpt.leafTilt=(rigOpt.leafTilt||0)+gesture.sharedLook.leaf*mirror;
    if(gesture?.shadeDrop)rigOpt.leafTilt=(rigOpt.leafTilt||0)+gesture.shadeDrop.tilt;
    if(gesture?.snowStep)rigOpt.leafTilt=(rigOpt.leafTilt||0)+.067*gesture.snowStep.amount*gesture.snowStep.side*mirror;
+   if(skate)rigOpt.leafTilt=(rigOpt.leafTilt||0)+.14*(skate.brake-skate.push)*skate.side*mirror;
    if(gesture?.mended){
     const {amount,frondSide}=gesture.mended;
     rigOpt.leafTilt=.19*amount*frondSide*mirror;
@@ -1279,7 +1303,8 @@ class ForestScene {
    if(recipient)c.onLeafTear=points=>{recipient.tear??=ForestMendingArt.project(c,recipient.scale,points);};
    const beforeFronds=mend?(ctx,young)=>ForestMendingArt.behind(ctx,mend,young):undefined;
    const litterCalendar=rigOpt.kind==='litter'||rigOpt.madiClip==='litter'?this.cal():null;
-   const go=cx=>ForestRig.draw(cx,this.assets,{...rigOpt,sit:v.sit>0||sitTo?v.sitK:undefined,litterCalendar,
+   const sit=skate?.crouch??(v.sit>0||sitTo?v.sitK:undefined);
+   const go=cx=>ForestRig.draw(cx,this.assets,{...rigOpt,sit,litterCalendar,
     bodyCover,crownSprout,beforeFronds,dicoYoyo,passPetal:gesture?.passPetal});
    try{if(dim)this.dimmed(c,go);else go(c);}finally{if(recipient)delete c.onLeafTear;}
    if(petalAge!=null){
@@ -1971,6 +1996,32 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   return frame;
  }
+ iceGlidePose(s,p,pos,fraction){
+  const t=p.stroll,m=p.motion;
+  if(s.settings.reducedMotion||!t?.ice||!t.gliding||m?.tick!==s.worldTick||!(m.distance>0)||!(m.path?.length>1)||
+     !GROUND_STEPS.has(m.kind)||!Forest.World.onIce(s,pos))return null;
+  const duration=m.duration||1;
+  const elapsed=s.worldTick-(t.deadline-Forest.Objects.STROLL.deadline)+fraction;
+  const launch=elapsed>=0&&elapsed<.56?Math.sin(Math.PI*elapsed/.56):0;
+  const start=Math.max(0,duration-.30),end=Math.min(1,duration+.20);
+  const brake=t.arrivedAt===s.worldTick&&fraction>start&&fraction<end?Math.sin(Math.PI*(fraction-start)/(end-start)):0;
+  const side=Math.sign(m.path.at(-1).x-m.path[0].x)||this.facing?.[p.id]||1;
+  const glide=1-gentle((fraction-duration)/.20);
+  return {side,glide,push:launch,brake,crouch:.05*glide+.28*launch+.28*brake};
+ }
+ iceShavings(c,p,pos,skate){
+  const force=Math.max(skate.push*.72,skate.brake);
+  if(force<.06)return;
+  const size=this.petSize(p),x=pos.x*this.w,y=pos.y*this.h;
+  c.save();c.strokeStyle='#b7ced3';c.lineCap='round';c.lineWidth=.7;
+  c.globalAlpha*=force*.7;c.beginPath();
+  for(let i=0;i<3;i++){
+   const tail=x-skate.side*size*(.02+i*.05);
+   const yy=y-i*size*.038;
+   c.moveTo(tail,yy);c.lineTo(tail-skate.side*size*(.06+force*.10),yy-i*.8);
+  }
+  c.stroke();c.restore();
+ }
  friendPlacement(s,p,fraction,swim){
   if(swim&&this.carry?.id!==p.id){
    if(this.nookS)delete this.nookS[p.id];
@@ -2364,6 +2415,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
     const paintPos=tracks?.pos??pos;
     if(tracks?.amount>0)little={...little,snowStep:tracks};
+    const iceGlide=!carry&&kind!=='land'&&!this.editing?this.iceGlidePose(s,p,paintPos,routeFraction):null;
+    if(iceGlide){little={...little,iceGlide};this.iceShavings(c,p,paintPos,iceGlide);}
     const quietDrip=!little||little.petal!=null&&!little.sharedLook&&!little.snowStep&&!little.mended;
     const dripWalk=travel&&!p.objectTask&&(paintKind==='walk'||paintKind==='slow');
     const calmRest=!p.objectTask||p.objectTask.arrived&&['rest','moss'].includes(p.objectTask.kind);
