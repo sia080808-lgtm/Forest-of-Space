@@ -327,7 +327,9 @@ test('leaving a copied crevice clears its own stone before following a sideways 
  }
  const seated=scene.friendPlacement(s,p,1);
  a.equal(seated.nook,copy.id);
- a.ok(seated.pos.y>copy.y&&seated.pos.y<ground.y,'the feet settle at the mouth');
+ a.ok(seated.pos.y<copy.y&&seated.pos.y<ground.y,'the feet settle behind the small stone');
+ p.visualStage=2;
+ a.deepEqual(scene.friendPlacement(s,p,1).pos,seated.pos,'growth does not move a friend out of its seat');
  delete p.objectTask;
  s.worldTick++;
  Object.assign(p,destination,{motion:{tick:s.worldTick,kind:'walk',distance:F.Space.distance(ground,destination),
@@ -338,7 +340,7 @@ test('leaving a copied crevice clears its own stone before following a sideways 
  a.equal(leaving.nook,copy.id);
  a.equal(leaving.pose,'slow');
  a.equal(leaving.routeFraction,0);
- a.ok(leaving.pos.y>start.pos.y&&leaving.pos.x<ground.x);
+ a.ok(leaving.pos.y>start.pos.y&&leaving.pos.y<ground.y);
  const walking=scene.friendPlacement(s,p,.85);
  a.equal(walking.nook,null);
  a.ok(walking.pos.x<ground.x&&walking.pos.x>destination.x);
@@ -346,15 +348,16 @@ test('leaving a copied crevice clears its own stone before following a sideways 
  a.ok(F.Space.distance(end.pos,destination)<1e-9);
 });
 
-test('the crevice masks both rocks without clipping the ground below them',()=>{
+test('only the small stone masks a friend resting between the rocks',()=>{
  const {scene}=sceneFixture(),{createCanvas}=require('@napi-rs/canvas');
  const c=createCanvas(512,512).getContext('2d');
  scene.ctx=c;scene.creviceGeom=()=>(x,y)=>({x,y});
  scene.nookClip('crevice',1);c.fillRect(0,0,512,512);c.restore();
  const alpha=(x,y)=>c.getImageData(x,y,1,1).data[3];
- a.equal(alpha(160,288),0);
- a.equal(alpha(350,293),0);
- a.equal(alpha(320,400),255,'the right stone must not hide the visible ground');
+ a.equal(alpha(160,288),255,'the large stone stays behind the friend');
+ a.equal(alpha(240,210),255,'the crown keeps its full silhouette');
+ a.equal(alpha(350,293),0,'the small stone covers the overlapping side');
+ a.equal(alpha(320,400),255,'the mask ends at the small stone’s base');
 });
 
 test('the crevice exit yields to reduced motion and layout edits',()=>{

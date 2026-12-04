@@ -54,6 +54,9 @@ function rainStep(age,beats,strength){
  return {side:0,lift:0,press:0};
 }
 const MIST_PARTS=Object.freeze([[-1,0,.9],[1,.15,1],[0,-.25,.7],[-.6,.3,.6],[.6,.35,.6]]);   // 1.2.7 엘리시 물안개 숨결: [side, rise, size] of each cloud
+// The small stone's foot and the seated adult rigs' foot offsets, in crevice atlas pixels.
+const CREVICE_REST_BASE=352;
+const CREVICE_REST_FOOT=Object.freeze({ridley:16,bonbon:6,neolbi:22,bosong:9,jureong:7,duri:16,superbum:40,maria:6,dico:17,madi:6});
 // Blanket bounds in the adult rig's local pixels.
 const PERCH_COVER=Object.freeze({
  ridley:[-17,-14,35,24],bonbon:[-15,-19,32,29],bosong:[-11,-12,23,21],
@@ -783,24 +786,15 @@ class ForestScene {
   const c=this.ctx,px=this.creviceGeom(id);
   c.save();
   if(!px)return;
-  // Tall leaves fit under the arch while the body is in the pocket.
-  const ceiling=px(0,255-750*Math.pow(1-tuck,2.6)).y;
-  c.beginPath();c.rect(-1e4,ceiling,3e4,3e4);c.clip();
-  const left=[[89,299],[98,272],[117,243],[127,219],[151,195],[177,183],[200,168],[218,159],[238,154],
-   [273,158],[305,170],[328,193],[344,231],[350,245],[328,251],[308,257],[290,273],[276,285],
-   [261,295],[245,306],[232,319],[223,333],[216,345],[190,348],[157,349],[121,337],[94,323]];
-  // Mask the stone itself, leaving the face and feet visible in front of the lip.
-  const right=[[304,258],[298,266],[295,272],[291,278],[289,284],[285,290],[283,296],
+  // Only the small foreground stone covers the friend. The tall stone is painted behind them.
+  const foreground=[[304,258],[298,266],[295,272],[291,278],[289,284],[285,290],[283,296],
    [283,308],[280,314],[279,320],[278,332],[277,340],[280,350],[300,354],
    [452,352],[464,332],[468,310],
    [460,288],[440,268],[410,254],[370,247],[330,249]];
-  for(const [outline,top] of [[left,154],[right,246]]){
-   // Once the friend reaches the front edge, reveal the body upwards as they step clear.
-   const reveal=top+(442-top)*Math.min(1,tuck/.29);
-   c.beginPath();c.rect(-1e4,-1e4,3e4,3e4);
-   outline.forEach(([u,v],i)=>{const q=px(u,Math.min(v,reveal));if(i)c.lineTo(q.x,q.y);else c.moveTo(q.x,q.y);});
-   c.closePath();c.clip('evenodd');
-  }
+  const reveal=246+(354-246)*Math.min(1,tuck/.29);
+  c.beginPath();c.rect(-1e4,-1e4,3e4,3e4);
+  foreground.forEach(([u,v],i)=>{const q=px(u,Math.min(v,reveal));if(i)c.lineTo(q.x,q.y);else c.moveTo(q.x,q.y);});
+  c.closePath();c.clip('evenodd');
  }
  creviceStep(s,p,fraction,path){
   const previous=this.nookS?.[p.id],task=p.objectTask,boat=s.world?.lake?.boat;
@@ -812,10 +806,19 @@ class ForestScene {
    if(previous)delete this.nookS[p.id];
    return null;
   }
-  // Rest at the mouth: the fronds tuck behind the arch while the body sits forward of the stones.
-  const mouth=tile(250,418),inside={x:mouth.x/this.w,y:mouth.y/this.h};
   const motion=p.motion?.tick===s.worldTick?p.motion:null;
   const last=previous?.id===id&&previous.layout===s.layoutRevision?previous:null;
+  let seat=last?.seat;
+  if(!seat){
+   const growth=Forest.Shelter.growth(p),smaller=Math.max(0,.9-growth);
+   let u=269+36*smaller;
+   if(p.species==='maria')u=268;
+   else if(p.species==='dico'&&p.visualStage<2)u=263;
+   else if(p.species==='neolbi')u=269+18*growth;
+   const foot=(CREVICE_REST_FOOT[p.species]??CREVICE_REST_FOOT.ridley)*growth;
+   seat=[u,CREVICE_REST_BASE-foot];
+  }
+  const mouth=tile(...seat),inside={x:mouth.x/this.w,y:mouth.y/this.h};
   if(resting){
    const ground={x:p.x,y:p.y},entry=last?.exitTick==null?last:null;
    const dt=entry?Math.max(0,Math.min(.25,this.phase-entry.phase)):0;
@@ -824,7 +827,7 @@ class ForestScene {
    const progress=s.settings.reducedMotion?1:Math.min(1,(entry?.progress??0)+
     (fraction>=arrivalEnd?dt/Math.max(.6,distance/(Forest.Space.GU*.6)):0));
    const tuck=progress*progress*(3-2*progress);
-   (this.nookS??={})[p.id]={id,ground,tuck,progress,phase:this.phase,tick:s.worldTick,layout:s.layoutRevision};
+   (this.nookS??={})[p.id]={id,ground,seat,tuck,progress,phase:this.phase,tick:s.worldTick,layout:s.layoutRevision};
    return {id,inside,tuck,fraction,dir:Math.sign(inside.x-ground.x),approaching:fraction<arrivalEnd};
   }
   const ground=motion?.distance>0?path[0]:p;
@@ -1162,7 +1165,7 @@ class ForestScene {
   // 0.8.7 (user: "앉아 있는 모션 좀 성의가 없는데, 엘리시처럼 다리가 짧아졌다가 일어날 때 원래 길이로"): sitting down at a walk's
   // end, the legs shorten over 0.6 s and grow back when it stands up: the part above the legs moves down, the leg band is
   // kept on the ground while the body settles over them, like 엘리시 (rig option sit). Render only.
-  const sitTo=ride?(ride.sit?1:0):kind==='rest'&&(p.stroll?.arrivedAt!=null||p.motion?.quietSeat)?1:0;v.sit??=sitTo;v.sit+=Math.sign(sitTo-v.sit)*Math.min(Math.abs(sitTo-v.sit),elapsed/.6);if(reduced)v.sit=sitTo;
+  const sitTo=ride?(ride.sit?1:0):kind==='rest'&&(p.stroll?.arrivedAt!=null||p.motion?.quietSeat||gesture?.creviceSeat)?1:0;v.sit??=sitTo;v.sit+=Math.sign(sitTo-v.sit)*Math.min(Math.abs(sitTo-v.sit),elapsed/.6);if(reduced)v.sit=sitTo;
   v.sitK=v.sit>0?v.sit*v.sit*(3-2*v.sit):0;   // 엘리시 uses it as its own rest amount (its sit used to snap in at once)
   const seed=[...p.id].reduce((n,x)=>n+x.charCodeAt(0),0)%47/10;
   const bob=v.rest*1.4*growth+(reduced?0:Math.sin(phase*(rest?1.6:1.5)+seed)*(rest?.4:.14));
@@ -2377,6 +2380,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      const shadeDrop=drips.reaction(this.shadeDripClock,p.id,x);
      if(shadeDrop)little={...little,petal:undefined,shadeDrop};
     }
+    if(nook&&nookTuck===1&&!creviceExit)little={...little,creviceSeat:true};
     const shelfSway=perch?.back&&!s.settings.reducedMotion
      ?quietLook&&(quietLook.kind==='shelf'||quietLook.kind==='shelf-invite')?quietLook.side*quietLook.amount:
       shelfReplay?0:Forest.Objects.shelfGreeting(s,p):0;
