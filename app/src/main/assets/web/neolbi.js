@@ -13,15 +13,23 @@ function roofY(x){for(let i=1;i<roof.length;i++)if(x<=roof[i][0]){const a=roof[i
 function canFit(p,q,guest){const g=geometry(p),half=12*growth(guest)/360,height=36*growth(guest)/576;if(!covers(p,q))return false;for(const t of [-1,-.5,0,.5,1]){const x=127+(q.x+t*half-p.x)/g.k;if(x<175||x>306)return false;const top=q.y-height*(.65+.35*Math.sqrt(1-t*t));if(top<p.y+(roofY(x)-192)*g.k/1.6+.002)return false;}return true;}
 function barrier(p){const g=geometry(p);return {id:'canopy:'+p.id,x:g.cx,y:p.y-100*g.k/1.6,rx:60*g.k,ry:24*g.k/1.6};}
 
-function front(c,im,open,state){
+const snowFrames=new WeakMap();
+function front(c,im,open,state,snow=0){
  const i=Math.round(Math.max(0,Math.min(1,open))*20),r=[i%7*670,Math.floor(i/7)*450,670,450];
- if(state){const leaf=Leaf.texture(im,'neolbiOpen',state,r);c.drawImage(leaf,0,0,335,225);Leaf.markTear(c,leaf,0,0,335,225);}
- else c.drawImage(im,...r,0,0,335,225);
+ if(!state&&!(snow>0)){c.drawImage(im,...r,0,0,335,225);return;}
+ const E=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
+ let leaf=state?Leaf.texture(im,'neolbiOpen',state,r):null;
+ if(!leaf){
+  let tiles=snowFrames.get(im);if(!tiles){tiles=[];snowFrames.set(im,tiles);}
+  if(!tiles[i]){const tile=E.canvas(335,225);tile.getContext('2d').drawImage(im,...r,0,0,335,225);tiles[i]=tile;}
+  leaf=tiles[i];
+ }
+ c.drawImage(leaf,0,0,335,225);Leaf.markTear(c,leaf,0,0,335,225);
+ if(snow>0)E.leafSnow(c,leaf,snow,0,0,335,225);
 }
-const snowFrames=new WeakMap();function frontSnow(c,im,open,amount){if(!amount)return;const E=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects,i=Math.round(Math.max(0,Math.min(1,open))*20);let tiles=snowFrames.get(im);if(!tiles){tiles=[];snowFrames.set(im,tiles);}if(!tiles[i]){const tile=E.canvas(670,450);tile.getContext('2d').drawImage(im,i%7*670,Math.floor(i/7)*450,670,450,0,0,670,450);tiles[i]=tile;}E.snow(c,tiles[i],amount,0,0,335,225);}
 
 function surface(c,open,wet,t,rain,reduced){if(!(wet>.02))return;c.save();c.fillStyle='#b8d3c4';c.globalAlpha=.55*wet;for(let i=0;i<3;i++){const x=183+i*18+(i/2)*72*open,y=74+i*10+16*open;c.beginPath();c.ellipse(x,y,1.1,1.8,0,0,Math.PI*2);c.fill();}if(!reduced){const f=(t*.7)%1,x=229+74*open,y=132-7*open;c.globalAlpha=wet*(1-f)*.7;c.beginPath();c.ellipse(x,y+f*(rain?45:18),1.2,2.2,0,0,Math.PI*2);c.fill();}c.restore();}
-function turn(c,im,x,y,angle,snow=0){c.save();c.translate(x,y);c.rotate(angle);c.translate(-x,-y);c.drawImage(im,0,0,255,208);if(snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).snow(c,im,snow,0,0,255,208);c.restore();}
+function turn(c,im,x,y,angle,snow=0){c.save();c.translate(x,y);c.rotate(angle);c.translate(-x,-y);c.drawImage(im,0,0,255,208);if(snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).leafSnow(c,im,snow,0,0,255,208);c.restore();}
 function drawLocal(c,a,opt={}){
  const raw=opt.clip||opt.kind;const kind=raw==='idle'&&!(opt.canopy>0)&&((opt.phase||0)%18)<5?'hoodpeek':raw;
  const p=Motion.pose(kind,opt.phase||0,opt),t=opt.reduced?0:opt.phase||0;
@@ -36,10 +44,10 @@ function drawLocal(c,a,opt={}){
  opt.cover?.();
  c.save();c.filter=leafFilter;c.translate(90,85);c.rotate(p.front+leafTilt);c.translate(-90,-85);
  const deferred=p.open>0&&opt.deferFront&&typeof opt.onHood==='function'&&opt.onHood(c.getTransform());
- if(!deferred){if(p.open>0){front(c,p.rain?a.neolbiRainCanopy:a.neolbiCanopy,p.open,opt.leafState);frontSnow(c,a.neolbiCanopy,p.open,opt.snow||0);}else {Leaf.draw(c,a.neolbiFront,'neolbiFront',opt.leafState,0,0,255,208);if(opt.snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).snow(c,a.neolbiFront,opt.snow,0,0,255,208);}surface(c,p.open,opt.wetFilm||0,t,opt.rain,opt.reduced);}
+ if(!deferred){if(p.open>0)front(c,p.rain?a.neolbiRainCanopy:a.neolbiCanopy,p.open,opt.leafState,opt.snow);else Leaf.draw(c,a.neolbiFront,'neolbiFront',opt.leafState,0,0,255,208,opt.snow);surface(c,p.open,opt.wetFilm||0,t,opt.rain,opt.reduced);}
  if(p.prop&&opt.hasProp&&a.terrain)c.drawImage(a.terrain,733,689,132,68,40,122,35,18);
  c.restore();c.restore();return p;
 }
 function draw(c,a,opt={}){c.save();c.translate(627,1065.9);c.scale(1254/64*SIZE*.24,1254/64*SIZE*.24);c.translate(-127,-192);drawLocal(c,a,opt);c.restore();}
-return {SIZE,files,growth,geometry,covers,canFit,barrier,draw,drawLocal,frontSnow,front,surface,Motion};
+return {SIZE,files,growth,geometry,covers,canFit,barrier,draw,drawLocal,front,surface,Motion};
 });

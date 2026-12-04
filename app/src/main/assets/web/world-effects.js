@@ -5,6 +5,47 @@ function canvas(w,h){const c=typeof document!=='undefined'?document.createElemen
 // Once per immutable source image, never per animation frame. Only exposed upper edges.
 function mask(image){if(masks.has(image))return masks.get(image);const c=canvas(image.width,image.height),ctx=c.getContext('2d');ctx.drawImage(image,0,0);const raw=ctx.getImageData(0,0,c.width,c.height),d=raw.data,depth=Math.max(2,Math.round(c.height*.014));for(let x=0;x<c.width;x++){let top=-1;for(let y=0;y<c.height;y++){const i=(y*c.width+x)*4,alpha=d[i+3];if(top<0&&alpha>100)top=y;const a=top>=0&&y-top<depth?alpha*(1-(y-top)/depth):0;d[i]=239;d[i+1]=242;d[i+2]=230;d[i+3]=a;}}ctx.putImageData(raw,0,0);masks.set(image,c);return c;}
 function snow(c,im,amount,...args){if(amount<.005||!im)return;c.save();c.globalAlpha*=Math.min(.9,amount);c.drawImage(mask(im),...args);c.restore();}
+// Crown snow follows the painted leaf, and deepens as its stored snow grows.
+// Bound the cached tiles even when an animated canopy uses several source frames.
+const leafSnowMasks=new WeakMap(),leafSnowTiles=new Set(),LEAF_SNOW_TILE_LIMIT=72;
+function leafSnowMask(im,stage){
+ let stages=leafSnowMasks.get(im);
+ if(!stages){stages=new Map();leafSnowMasks.set(im,stages);}
+ const cached=stages.get(stage);
+ if(cached){leafSnowTiles.delete(cached);leafSnowTiles.add(cached);return cached.art;}
+ const scale=Math.min(1,224/Math.max(im.width,im.height));
+ const w=Math.max(1,Math.round(im.width*scale)),h=Math.max(1,Math.round(im.height*scale));
+ const art=canvas(w,h),c=art.getContext('2d');c.drawImage(im,0,0,w,h);
+ const pixels=c.getImageData(0,0,w,h),d=pixels.data;
+ let top=h,bottom=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>120){top=Math.min(top,y);bottom=y;}
+ const height=Math.max(1,bottom-top+1);
+ for(let x=0;x<w;x++){
+  let edge=-1;
+  const depth=Math.max(1.5,height*(.014+.016*stage)*(1+.15*Math.sin(x*.24)+.09*Math.cos(x*.53)));
+  for(let y=0;y<h;y++){
+   const i=(y*w+x)*4,a=d[i+3];
+   if(edge<0&&a>120)edge=y;
+   const u=edge<0?1:(y-edge)/depth;
+   const shade=unit((u-.58)/.37);
+   d[i]=249-30*shade;d[i+1]=250-22*shade;d[i+2]=247-15*shade;
+   d[i+3]=a*(1-unit((u-.75)/.25));
+  }
+ }
+ c.putImageData(pixels,0,0);
+ const tile={art,stages,stage};stages.set(stage,tile);leafSnowTiles.add(tile);
+ if(leafSnowTiles.size>LEAF_SNOW_TILE_LIMIT){
+  const oldest=leafSnowTiles.values().next().value;
+  leafSnowTiles.delete(oldest);oldest.stages.delete(oldest.stage);
+ }
+ return art;
+}
+function leafSnow(c,im,amount,x,y,w=im?.width,h=im?.height){
+ if(!im||!(amount>.008))return;
+ const snow=unit(amount),stage=Math.max(1,Math.ceil(snow*6));
+ c.save();c.globalAlpha*=Math.min(.98,1.05*Math.sqrt(snow));
+ c.drawImage(leafSnowMask(im,stage),x,y,w,h);c.restore();
+}
 // Rain uses viewport CSS pixels, before the shared world lighting pass.
 function rainProfile(s){const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,r=Math.max(0,Math.min(1,E.precipitation(s,'rain')));return {intensity:r,count:Math.round(100*r*(s.settings.reducedMotion?.3:1)),length:9+13*r,width:.8+.8*r,alpha:.38+.24*r,speed:220+160*r};}
 function rain(c,s,w,h,t){const p=rainProfile(s);if(!p.count||w<=0||h<=0)return;
@@ -256,5 +297,5 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  c.restore();
  return includeFloor;
 }
-return {canvas,snow,mask,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight};
+return {canvas,snow,leafSnow,mask,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight};
 });

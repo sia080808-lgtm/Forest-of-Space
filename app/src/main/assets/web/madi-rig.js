@@ -169,17 +169,20 @@
     ctx.restore();
   }
 
-  function drawLeaf(ctx, image, amount, tuck, state) {
+  function drawLeaf(ctx, image, amount, tuck, state, snow) {
     const part = layers.leaf;
     ctx.save();
     ctx.translate(part.x, part.y + tuck * 5.6 - 1.55 * amount);
     ctx.rotate(-.13 * amount);
-    if(state===Leaf.PALE)ctx.drawImage(paleArt(image,1),-part.u*part.w,-part.v*part.h,part.w,part.h);
-    else Leaf.draw(ctx,image,'madiLeaf',state,-part.u*part.w,-part.v*part.h,part.w,part.h);
+    const x=-part.u*part.w,y=-part.v*part.h;
+    if(state===Leaf.PALE){
+      const leaf=paleArt(image,1);ctx.drawImage(leaf,x,y,part.w,part.h);
+      if(snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).leafSnow(ctx,leaf,snow,x,y,part.w,part.h);
+    }else Leaf.draw(ctx,image,'madiLeaf',state,x,y,part.w,part.h,snow);
     ctx.restore();
   }
 
-  function draw(ctx, art, pose, { x = 0, y = 0, scale = 1, flip = false, leafState = 0, bodyCover } = {}) {
+  function draw(ctx, art, pose, { x = 0, y = 0, scale = 1, flip = false, leafState = 0, snow = 0, bodyCover } = {}) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(flip ? -scale : scale, scale);
@@ -203,7 +206,7 @@
       paint(ctx, art.arm, { ...arm, x: 0, y: 0 });
       ctx.restore();
     }
-    const cached=art.tucked&&!reveal&&!pose.leaf&&!(leafState&(Leaf.DRY|Leaf.TORN))&&!bodyCover&&!ctx.onLeafTear;
+    const cached=art.tucked&&!reveal&&!pose.leaf&&!(leafState&(Leaf.DRY|Leaf.TORN))&&!bodyCover&&!ctx.onLeafTear&&!(snow>0);
     if(cached)paint(ctx,leafState&Leaf.PALE?paleArt(art.tucked,.70):art.tucked,layers.tucked);
     else {
       drawShell(ctx, art.core, tuck, leafState);
@@ -219,11 +222,12 @@
       ...eyes, x: eyes.x + (pose.gaze ?? 0), y: mix(-4.8, eyes.y, reveal),
       h: mix(3.5, eyes.h, reveal) * pose.blink
     });
-    if(!cached)drawLeaf(ctx, art.leaf, pose.leaf, tuck, leafState);
+    if(!cached)drawLeaf(ctx, art.leaf, pose.leaf, tuck, leafState, snow);
     ctx.restore();
   }
 
-  function drawBack(ctx, art, { x = 0, y = 0, scale = 1, settle = 1, sway = 0, flip = false, leafState = 0 } = {}) {
+  const backSnowCaps=new WeakMap();
+  function drawBack(ctx, art, { x = 0, y = 0, scale = 1, settle = 1, sway = 0, flip = false, leafState = 0, snow = 0 } = {}) {
     if (!art.backSeat) return;
     const seat = layers.backSeat;
     const lift = 1 - settle;
@@ -241,6 +245,14 @@
       ctx.drawImage(image,0,0,width,seam,left,top+crown*.24,part.w,crown*.76);
       ctx.drawImage(image,0,seam,width,height-seam,left,top+crown,part.w,part.h-crown);
     } else paint(ctx,image,part);
+    if(snow>.008){
+      const E=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
+      const height=Math.floor(image.height*.70),dry=!!(leafState&Leaf.DRY);
+      let cap=backSnowCaps.get(image);
+      if(!cap){cap=E.canvas(image.width,height);cap.getContext('2d').drawImage(image,0,0);backSnowCaps.set(image,cap);}
+      const top=-part.v*part.h+(dry?part.h*Math.floor(image.height*.76)/image.height*.24:0);
+      E.leafSnow(ctx,cap,snow,-part.u*part.w,top,part.w,part.h*height/image.height*(dry?.76:1));
+    }
     ctx.restore();
   }
 

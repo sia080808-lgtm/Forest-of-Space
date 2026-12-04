@@ -300,12 +300,13 @@ function markTear(c,im,x,y,w,h){
  const points=c.onLeafTear&&tearPoints.get(im);
  if(points)c.onLeafTear(points.map(([u,v])=>[x+u*w,y+v*h]));
 }
-function draw(c,src,key,state,x,y,w=src?.width,h=src?.height){
+function draw(c,src,key,state,x,y,w=src?.width,h=src?.height,snow=0){
  if(!src)return;
  const im=texture(src,key,state),pad=wiltShapes[key]?.dryPad;
  const artHeight=pad&&(state&DRY)?Math.max(1,Math.round(src.height*Math.min(1,MAX_SIDE/Math.max(src.width,src.height)))):im.height;
  const drawHeight=h*im.height/artHeight;
  c.drawImage(im,x,y,w,drawHeight);
+ if(snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).leafSnow(c,im,snow,x,y,w,drawHeight);
  markTear(c,im,x,y,w,drawHeight);
 }
 return Object.freeze({DRY,PALE,TORN,DAMAGE_ON,DAMAGE_OFF,flags,update,texture,markTear,draw});
