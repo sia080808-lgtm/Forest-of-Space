@@ -352,7 +352,7 @@ function finishShelfMeeting(s,p,recordMeeting){
  const pair=s.objects.friendships[visit.key],places=pair.shelfRests??={};
  const earlier=places[id];
  places[id]={count:Math.min(SHELF_MEMORY_LIMIT,(earlier?.count??0)+1),last:s.worldTick};
- recordMeeting?.('shelf',p,other,World.stoneShelf(s,id));
+ recordMeeting?.('shelf',p,other,World.stoneShelf(s,id),id,visit.arrival);
 }
 function awardAffinity(s,a,b,{firstHelp,firstActivity}={}){
  if(a.id===b.id||![a,b].every(p=>s.individuals.includes(p)&&p.active))return false;
@@ -471,6 +471,18 @@ function shelfPose(s,p){
  if(!r?.shelf||!shelf||r.arrivedAt==null||!p.active||p.mounted||p.objectTask||p.skill||p.skillHold||
    Math.hypot(r.x-p.x,r.y-p.y)>.002||!shelfWeather(s))return null;
  return {back:shelf.y>World.LAKE.cy+World.LAKE.rv,lift:shelf.rise};
+}
+function shelfDeparture(s,p){
+ const elapsed=s.worldTick-(p.shelfAfter-SHELF_RETURN);
+ if(!(elapsed>=0&&elapsed<=2)||p.stroll?.shelf||!p.active||p.mounted||p.motion?.kind==='land')return null;
+ const origin=p.motion?.tick===s.worldTick?p.motion.path?.[0]??p:p;
+ for(const shelf of World.stoneShelves(s)){
+  for(const slot of [1,2]){
+   const seat=World.shelfSeat(shelf,slot);
+   if(Math.hypot(origin.x-seat.x,origin.y-seat.y)<.003)return {origin,lift:shelf.rise,elapsed};
+  }
+ }
+ return null;
 }
 function inviteToShelf(s,walkers,held,busy,onScreen){
  if(!onScreen||!walkers.length||!World.southOpen(s)||!shelfWeather(s))return null;
@@ -1185,5 +1197,5 @@ function validate(s){
  for(const p of s.individuals){const r=p.stroll;if(r&&(!Number.isFinite(r.x)||!Number.isFinite(r.y)||!f(r.since)||!f(r.deadline)||!f(r.linger,60)||r.arrivedAt!=null&&!f(r.arrivedAt)||r.stalled!=null&&!f(r.stalled,1e6)||r.lake!=null&&r.lake!=='drink'||r.amble!=null&&r.amble!==true||r.cool!=null&&r.cool!==true||r.view!=null&&r.view!==true||r.south!=null&&(r.south!==true||!World.southOpen(s))))throw Error('산책 기록을 확인해 주세요.');}
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPose,strollTarget,shelfTarget,shelfPose,shelfVisitors,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate};
 });

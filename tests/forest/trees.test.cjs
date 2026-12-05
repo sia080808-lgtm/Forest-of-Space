@@ -133,6 +133,12 @@ test('two friends finish chatting, and willow watching requires fish in the wate
  assert(playMeeting(s).some(text=>text.includes('수다')));
  assert.equal(F.Objects.affinity(s,...s.individuals),4);
  assert.match(Today.collect(s).history[0].text,/수다를 떨었어요/);
+ const memory=F.PlaceMemories.latest(s,'zelkova-1');
+ assert.equal(memory.kind,'chat');
+ F.storeObject(s,'zelkova-1');
+ assert.equal(F.PlaceMemories.latest(s,'zelkova-1'),null);
+ F.unstoreObject(s,'zelkova-1');
+ assert.match(F.PlaceMemories.latest(F.migrate(s),'zelkova-1').text,/수다를 떨었어요/);
  const quiet=nearTree('willow');
  assert(!playMeeting(quiet).some(text=>text.includes('송사리')));
  const bank=nearTree('willow');
@@ -185,6 +191,7 @@ test('an adult walks to its assigned cherry, rests on arrival, and leaves with a
  assert.equal(s.worldTick-start,32);
  assert.equal(p.stroll?.perch,undefined);
  assert.equal(p.perchAfter,s.worldTick+240);
+ assert.match(F.PlaceMemories.latest(s,id).text,/나무에 자리 잡고 쉬었어요/);
  F.advance(s,10);assert.equal(p.stroll?.perch,undefined);
  F.valid(s);
 });
@@ -363,6 +370,7 @@ test('purchased trees grow at exactly one and three active game days, keeping ol
  assert.ok(T.visual(tree).height>newHeight,'the art grows during the sapling stage');
  F.step(s);
  assert.equal(tree.growthAge,1200);
+ assert.match(F.PlaceMemories.latest(s,tree.id).text,/어린나무로 자랐어요/);
  assert.equal(T.stage(tree),1);
  assert.equal(T.blossoms(tree),.35);
  const youngHeight=T.visual(tree).height;

@@ -1,6 +1,11 @@
 'use strict';
 const SOUTH_EDGE_OVERLAP=24;
 const LAKE_FLOOR={x0:1.05,y0:-.25,x1:3.3,y1:1.25};
+// Match each rear sprite's visible silhouette to its front-facing seated rig.
+const SHELF_REAR_SCALE={ridley:.98,bonbon:.66,neolbi:.885,bosong:.91,jureong:.875,duri:.95,superbum:.95,maria:.90,dico:.90};
+const shelfTurnWidth=turn=>turn>0&&turn<1?1-.54*Math.sin(turn*Math.PI):1;
+// Widest visible half of each grown sitting rig, including its leaves, in world pixels.
+const SHELF_HALF_WIDTH={ridley:16,bonbon:23,neolbi:32,bosong:9,jureong:23,duri:15,superbum:41,maria:20,dico:12,madi:38};
 const overlapsView=(view,x0,y0,x1,y1)=>!view||x1>=view.x0&&x0<=view.x1&&y1>=view.y0&&y0<=view.y1;
 const seasonAmount=(cal,season)=>!cal?0:cal.id===season?cal.blend:cal.prev===season?1-cal.blend:0;
 const outsideSegment=(q,a,b,margin)=>q<Math.min(a,b)-margin||q>Math.max(a,b)+margin;
@@ -1210,14 +1215,14 @@ class ForestScene {
    drop:reduced?0:Math.min(1,Math.max(0,(age-13)/1.5)),
    direction:b.cross?Math.sign(b.cross.landing.x-b.home.x):0};
  }
- shelfBack(p,pos,greeting=0){
+ shelfBack(p,pos,greeting=0,settle=1,leafSway=0){
   const snow=Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p)));
   if(p.species==='madi'){
    const art=MadiRig.artFor(this.assets);
    if(!art?.backSeat)return false;
    const scale=Forest.Shelter.growth(p),x=pos.x*this.w,y=pos.y*this.h;
    ForestSurfaces.wash(this.ctx,x,y,12*scale,2*scale,'68,61,42',.18,1);
-   MadiRig.drawBack(this.ctx,art,{x,y,scale,sway:greeting*.06,leafState:Forest.Leaf.flags(p),snow});
+   MadiRig.drawBack(this.ctx,art,{x,y,scale,settle,sway:greeting*.06+leafSway,leafState:Forest.Leaf.flags(p),snow});
    return true;
   }
   const extra=p.species==='dico'||p.species==='maria';
@@ -1226,10 +1231,12 @@ class ForestScene {
    ['ridley','bonbon','neolbi','bosong','jureong','duri','superbum'].indexOf(p.species);
   if(!art||index<0)return false;
   const c=this.ctx,scale=Forest.Shelter.growth(p),x=pos.x*this.w,y=pos.y*this.h;
-  const w=92*scale,h=90*scale;
-  ForestSurfaces.wash(c,x,y,9*scale,2*scale,'68,61,42',.18,1);
-  if(greeting){
-   c.save();c.translate(x,y);c.rotate(greeting*.065);c.translate(-x,-y);
+  const seated=scale*SHELF_REAR_SCALE[p.species];
+  const lift=1-settle,w=92*seated*(1-.035*lift),h=90*seated*(1+.12*lift);
+  ForestSurfaces.wash(c,x,y,9*seated,2*seated,'68,61,42',.18,1);
+  if(greeting||leafSway){
+   c.save();c.translate(x,y);c.rotate(greeting*.065);
+   c.transform(1,0,leafSway,1,0,0);c.translate(-x,-y);
   }
   const sx=index%4*160,sy=Math.floor(index/4)*160;
   c.drawImage(art,sx,sy,160,160,x-w/2,y-h,w,h);
@@ -1239,7 +1246,7 @@ class ForestScene {
    if(!caps[index]){const cap=ForestEffects.canvas(160,91);cap.getContext('2d').drawImage(art,sx,sy,160,91,0,0,160,91);caps[index]=cap;}
    ForestEffects.leafSnow(c,caps[index],snow,x-w/2,y-h,w,h*91/160);
   }
-  if(greeting)c.restore();
+  if(greeting||leafSway)c.restore();
   return true;
  }
  drawStoneShelf(c,s,w,h){
@@ -1491,8 +1498,11 @@ class ForestScene {
   // 0.8.7 (user: "앉아 있는 모션 좀 성의가 없는데, 엘리시처럼 다리가 짧아졌다가 일어날 때 원래 길이로"): sitting down at a walk's
   // end, the legs shorten over 0.6 s and grow back when it stands up: the part above the legs moves down, the leg band is
   // kept on the ground while the body settles over them, like 엘리시 (rig option sit). Render only.
-  const sitTo=ride?(ride.sit?1:0):kind==='rest'&&(p.stroll?.arrivedAt!=null||p.motion?.quietSeat||gesture?.creviceSeat)?1:0;v.sit??=sitTo;v.sit+=Math.sign(sitTo-v.sit)*Math.min(Math.abs(sitTo-v.sit),elapsed/.6);if(reduced)v.sit=sitTo;
-  v.sitK=v.sit>0?v.sit*v.sit*(3-2*v.sit):0;   // 엘리시 uses it as its own rest amount (its sit used to snap in at once)
+  const shelfSit=gesture?.shelfSit;
+  const sitTo=shelfSit??(ride?(ride.sit?1:0):kind==='rest'&&(p.stroll?.arrivedAt!=null||p.motion?.quietSeat||gesture?.creviceSeat)?1:0);
+  v.sit??=sitTo;v.sit+=Math.sign(sitTo-v.sit)*Math.min(Math.abs(sitTo-v.sit),elapsed/.6);
+  if(reduced||shelfSit!=null)v.sit=sitTo;
+  v.sitK=shelfSit??gentle(v.sit);   // 엘리시 uses it as its own rest amount (its sit used to snap in at once)
   const seed=friendPoseSeed(p.id);
   const bob=v.rest*1.4*growth+(reduced?0:Math.sin(phase*(rest?1.6:1.5)+seed)*(rest?.4:.14));
   c.translate(0,bob);if(!reduced)c.rotate(held?wiggle*.08:drink?.1+Math.sin(phase*5)*.06:0);
@@ -1598,6 +1608,7 @@ class ForestScene {
    const shake=petalAge>=1.24&&petalAge<1.66?Math.sin((petalAge-1.24)*Math.PI/.42)*Math.sin((petalAge-1.24)*31)*.16:0;
    if(shake)rigOpt.leafTilt=(rigOpt.leafTilt||0)+shake;
    if(careBreeze)rigOpt.leafTilt=(rigOpt.leafTilt||0)+careBreeze;
+   if(gesture?.shelfLeaf)rigOpt.leafTilt=(rigOpt.leafTilt||0)+gesture.shelfLeaf*mirror;
    if(stoneBask){
     rigOpt.kind='bask';rigOpt.expression='sleepy';rigOpt.photo=false;rigOpt.baskGlow=false;
     if(p.species==='madi')rigOpt.madiClip='bask';
@@ -2658,6 +2669,51 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   return {pos,travelDx,travel};
  }
+ shelfSeatMotion(s,p,perch,time){
+  if(s.settings.reducedMotion)return {sit:1,rear:perch.back,width:1,leafSway:0};
+  const r=p.stroll;
+  // The landing tick still has an interpolated walk to finish.
+  const age=time-r.arrivedAt-1,left=r.arrivedAt+r.linger-time;
+  const sit=gentle((age-.12)/.47)*gentle(left/.62);
+  const turn=perch.back?gentle(age/.34)*gentle(left/.36):0;
+  const leafAge=age-.24,leafSettle=leafAge>=0?.044*Math.sin(leafAge*16)*Math.exp(-leafAge*5):0;
+  const leafRise=.025*Math.sin((1-gentle(left/.59))*Math.PI*2);
+  return {sit,rear:perch.back&&turn>=.5,width:shelfTurnWidth(turn),leafSway:leafSettle+leafRise};
+ }
+ shelfSeatOffset(s,p,time){
+  const a=p.stroll,partner=Forest.Objects.shelfVisitors(s,a.shelfId)
+   .find(q=>q.id!==p.id&&q.id!==this.carry?.id&&Forest.Objects.shelfPose(s,q));
+  if(!partner)return 0;
+  const b=partner.stroll;
+  // Legacy visits may have no numbered slot, so use the reserved coordinates for either orientation.
+  const direction=Math.sign(a.x-b.x);
+  if(!direction)return 0;
+  const half=q=>(SHELF_HALF_WIDTH[q.species]??16)*Forest.Shelter.growth(q);
+  const own=half(p),other=half(partner),width=own+other;
+  const additional=Math.max(0,width+14-Math.abs(a.x-b.x)*this.w,(Math.max(own,other)-27)*.28);
+  const start=Math.max(a.arrivedAt,b.arrivedAt)+1,end=Math.min(a.arrivedAt+a.linger,b.arrivedAt+b.linger);
+  const ease=s.settings.reducedMotion?1:gentle((time-start)/.65)*gentle((end-time)/.74);
+  return direction*ease*Math.min(6.5,additional*Math.max(.35,Math.min(.65,own/width)))/this.w;
+ }
+ shelfPresentation(s,p,time,seatMotion,offset,exit){
+  if(s.settings.reducedMotion||this.inspector?.momentFrame)return {seatMotion,offset};
+  const key=s.deviceId+':'+s.createdAt+':'+s.layoutRevision;
+  if(this.shelfVisualKey!==key){this.shelfVisualKey=key;this.shelfVisuals=new Map();}
+  const previous=this.shelfVisuals.get(p.id),elapsed=time-(previous?.time??time);
+  const recent=previous&&elapsed>=0&&elapsed<1.2?previous:null;
+  const seated=seatMotion?{...seatMotion,end:p.stroll.arrivedAt+p.stroll.linger}:recent?.seated;
+  // Ease out from the last visible position if a visitor was called away early.
+  if(offset===0&&recent)offset=recent.offset*Math.exp(-elapsed*12);
+  if(seated||Math.abs(offset)*this.w>.02)this.shelfVisuals.set(p.id,{offset,time,seated});
+  else this.shelfVisuals.delete(p.id);
+  if(exit?.elapsed===0&&seated?.end>s.worldTick){
+   const age=(time-s.worldTick)/(p.motion?.distance>0?.62:1);
+   const turn=seated.rear?1-gentle((age-.12)/.37):0;
+   seatMotion={sit:seated.sit*(1-gentle(age/.54)),rear:turn>=.5,
+    width:shelfTurnWidth(turn),leafSway:.026*Math.sin(gentle(age/.55)*Math.PI*2)};
+  }
+  return {seatMotion,offset};
+ }
  friendPlacement(s,p,fraction,swim){
   if(swim&&this.carry?.id!==p.id){
    if(this.nookS)delete this.nookS[p.id];
@@ -2678,13 +2734,28 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
   }
   const shelf=s.mode==='game'&&p.stroll?.shelf&&this.carry?.id!==p.id&&Forest.World.stoneShelf(s,p.stroll.shelfId);
-  let perch=null;
+  let perch=null,seatMotion=null;
   if(shelf){
    const remaining=Forest.Space.distance(pos,p.stroll);
    if(remaining<.004)perch=Forest.Objects.shelfPose(s,p);
    const lift=perch?.lift??shelf.rise*Math.max(0,1-remaining/.095);
    pos={x:pos.x,y:pos.y-lift/this.h};
-   if(perch)pose='rest';
+   if(perch){
+    const time=s.worldTick+fraction;
+    seatMotion=this.shelfSeatMotion(s,p,perch,time);
+    pose=seatMotion.sit>.05?'rest':'idle';
+    pos.x+=this.shelfPresentation(s,p,time,seatMotion,this.shelfSeatOffset(s,p,time)).offset;
+   }
+  }else if(s.mode==='game'&&this.carry?.id!==p.id&&!s.settings.reducedMotion){
+   const exit=Forest.Objects.shelfDeparture(s,p);
+   if(exit){
+    const step=Forest.Space.distance(pos,exit.origin);
+    const descent=step>0?Math.max(step/.045,fraction/.53):exit.elapsed>=2?fraction:0;
+    const leaving=this.shelfPresentation(s,p,s.worldTick+fraction,null,0,exit);
+    seatMotion=leaving.seatMotion;
+    if(seatMotion?.sit>.05)pose='rest';
+    pos={x:pos.x+leaving.offset,y:pos.y-exit.lift*(1-gentle(descent))/this.h};
+   }
   }
   let sphagnum=0,treeDepth=p.y;
   if(p.stroll?.perch&&p.stroll.arrivedAt!=null&&this.carry?.id!==p.id){
@@ -2700,7 +2771,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     sphagnum=s.settings.reducedMotion?1:cover*cover*(3-2*cover);
    }
   }
-  return {pos,path,travelDx,travel,nook,nookTuck,creviceExit:crevice?.exiting,routeFraction,pose,perch,treeDepth,sphagnum};
+  return {pos,path,travelDx,travel,nook,nookTuck,creviceExit:crevice?.exiting,routeFraction,pose,perch,seatMotion,treeDepth,sphagnum};
  }
  drawWorld(seconds){this.hoodPasses=[];const s=this.state(),c=this.ctx,w=this.w,h=this.h,phase=s.settings.reducedMotion?0:this.phase;
   if(this.tick!==s.worldTick){this.tick=s.worldTick;this.tickAt=this.phase;}
@@ -2883,7 +2954,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
     continue;
    }
-   const {pos,path,travelDx,travel,nook,nookTuck,creviceExit,routeFraction,perch,treeDepth,sphagnum}=placement,motion=p.motion;
+   const {pos,path,travelDx,travel,nook,nookTuck,creviceExit,routeFraction,perch,seatMotion,treeDepth,sphagnum}=placement,motion=p.motion;
    let kind=motion?.kind||'idle';if(kind==='drink'&&!motion?.rainSip&&p.objectTask?.kind!=='edgeDrink'&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&routeFraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
    if(motion?.passageYield&&kind==='avoid'&&routeFraction>=motion.duration)kind='idle';
    const landing=this.landing?.id===p.id?this.landing:null;
@@ -3095,7 +3166,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
       shelfReplay?0:Forest.Objects.shelfGreeting(s,p):0;
    if(!carry&&nook)this.nookClip(nook,nookTuck);
    if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);
-    if(!carry&&!(perch?.back&&this.shelfBack(p,pos,shelfSway)))this.pet(p,paintPos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance,little);
+    if(!carry){
+     const width=seatMotion?.width??1;
+     if(width!==1){c.save();c.translate(pos.x*w,0);c.scale(width,1);c.translate(-pos.x*w,0);}
+     if(!(seatMotion?.rear&&this.shelfBack(p,pos,shelfSway*seatMotion.sit,seatMotion.sit,seatMotion.leafSway))){
+      if(seatMotion)little={...little,shelfSit:seatMotion.sit,shelfLeaf:seatMotion.leafSway};
+      this.pet(p,paintPos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance,little);
+     }
+     if(width!==1)c.restore();
+    }
    const liveMarkers=!carry&&s.mode==='game'&&motion?.tick===s.worldTick&&s.worldTick>(this.silentTick??-1);
    const snowShed=liveMarkers&&!this.inspector&&!this.editing&&kind!=='held'&&p.snowShedTick===s.worldTick;
    if(!carry){

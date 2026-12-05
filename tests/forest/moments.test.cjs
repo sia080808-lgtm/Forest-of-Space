@@ -198,6 +198,46 @@ test('shelf replay contains the actual six consecutive approach and reunion fram
  assert.equal(playback.state.worldTick,arrival-3);
  assert.deepEqual(Moments.create(storage).list(s),[clip]);
 });
+test('a completed shelf memory follows its place after moving and links only the saved matching scene',()=>{
+ const store=localStore(),recorder=Moments.create(store),id='stone-shelf-2';
+ let s=run(shelfVisit(),recorder,48);
+ const memory=F.PlaceMemories.latest(s,id),clip=recorder.placeClip(s,id,memory);
+ assert.ok(clip);
+ assert.match(memory.text,/나란히 앉아 쉬었어요/);
+ assert.equal(memory.arrival,clip.tick);
+ assert.ok(memory.tick>clip.tick);
+ assert.equal(recorder.placeClip(s,'stone-shelf',memory),null);
+ assert.equal(recorder.placeClip(s,id,{...memory,arrival:memory.arrival+1}),null);
+ const original=F.World.stoneShelf(s,id);
+ F.layout(s,{[id]:{x:original.x+.02,y:original.y}});
+ s=F.migrate(s);
+ assert.deepEqual(F.PlaceMemories.latest(s,id),memory);
+ assert.equal(Moments.create(store).placeClip(s,id,memory).id,clip.id);
+ assert.equal(recorder.remove(s,clip.id),true);
+ assert.equal(recorder.placeClip(s,id,memory),null);
+ assert.equal(F.PlaceMemories.latest(s,id).text,memory.text);
+
+ const unwritable=Moments.create({getItem:()=>null,setItem(){throw Error('disk full');}});
+ const failed=run(shelfVisit(),unwritable,48);
+ assert.ok(unwritable.list(failed).some(c=>c.kind==='shelf-reunion'));
+ assert.equal(unwritable.placeClip(failed,id,F.PlaceMemories.latest(failed,id)),null);
+});
+
+test('a shelter memory starts only after a real arrival and survives a save',()=>{
+ const s=F.create(0,17),p=s.individuals[0],id='shelter-0';
+ s.worldTick=250;s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ Object.assign(p,{x:.44,y:.52,B:52,energy:82,mood:82,nutrition:62});
+ Object.assign(s.weather,{kind:'rain',remaining:200,wind:12,intensity:60,transition:0,rainEpoch:1});
+ assert.equal(F.PlaceMemories.latest(s,id),null);
+ for(let i=0;i<120&&!F.Shelter.inside(s,p);i++)F.step(s);
+ assert.ok(F.Shelter.inside(s,p));
+ assert.equal(F.PlaceMemories.latest(s,id),null);
+ F.advance(s,3);
+ const saved=F.PlaceMemories.latest(s,id);
+ assert.match(saved.text,/리들리가 쉼터에서 쉬었어요/);
+ assert.equal(F.PlaceMemories.latest(F.migrate(s),id).tick,saved.tick);
+});
+
 test('a shelf clip is once per unordered pair per forest day, even after deletion and reload',()=>{
  const storage=localStore(),recorder=Moments.create(storage),s=run(shelfVisit(),recorder,12);
  const [clip]=recorder.list(s);

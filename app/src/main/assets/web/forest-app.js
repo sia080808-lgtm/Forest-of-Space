@@ -233,12 +233,13 @@ function toggleMoment(){
  else inspector.pause();
  updateMomentControls();
 }
-function startMoment(id,fromHistory){
- if(todayPanel.hidden||tab!=='world'||editor||rec||inspector)return;
- const clip=moments.list(state).find(item=>item.id===id);
- if(!clip)return;
+function startMoment(id,fromHistory,place){
+ if(tab!=='world'||editor||rec||inspector||place&&patchSelected!==place||!place&&todayPanel.hidden)return;
+ const clip=place?moments.placeClip(state,place,F.PlaceMemories.latest(state,place)):
+  moments.list(state).find(item=>item.id===id);
+ if(clip?.id!==id)return;
  const next=ForestMoments.player(clip,state.settings.reducedMotion);
- next.fromHistory=fromHistory;
+ next.fromHistory=fromHistory;next.returnPlace=place;
  carry.cancel();audio.cancelShots();audio.pause();closeCard();
  inspectionCamera={...scene.camera};
  inspector=scene.inspector=next;
@@ -264,8 +265,14 @@ function startMoment(id,fromHistory){
 }
 function closeMoment(){
  if(!inspector?.clip)return;
- const {clip:{id},fromHistory}=inspector;
+ const {clip:{id},fromHistory,returnPlace}=inspector;
  stopMotionPreview();
+ if(returnPlace){
+  patchSelected=returnPlace;showCard();
+  const card=$('select-card');
+  (card.querySelector('[data-action="place-replay"]')||card.querySelector('[data-action="close-card"]'))?.focus({preventScroll:true});
+  return;
+ }
  toggleToday();
  const buttons=[...todayPanel.querySelectorAll('[data-action="moment-play"]')].filter(b=>b.dataset.id===id);
  const launch=buttons.find(b=>!!b.closest('#today-history')===fromHistory)||buttons[0];
@@ -534,7 +541,11 @@ function guestCard(card,v){
  if(settle)settle.disabled=full;
 }
 function closeCard(){closeToday();releaseFriendFocus();delete $('select-card').dataset.guestKey;delete $('select-card').dataset.key;delete $('select-card').dataset.objectId;delete $('select-card').dataset.objectHtml;$('select-card').classList.remove('object-card');selected=null;patchSelected=null;scene.selected=null;$('select-card').hidden=true;}
-function updateObjectCard(card,id){const html=ForestObjectCards.render(state,id,icon('close'));if(!html){closeCard();return;}
+function updateObjectCard(card,id){
+ const memory=F.PlaceMemories.latest(state,id);
+ const clip=memory&&moments.placeClip(state,id,memory);
+ const html=ForestObjectCards.render(state,id,icon('close'),clip?{...memory,clipId:clip.id}:memory);
+ if(!html){closeCard();return;}
  if(card.dataset.objectId!==id){
   card.innerHTML=html;card.dataset.objectId=id;card.classList.add('object-card');card.scrollTop=0;
  }else if(card.dataset.objectHtml!==html){
@@ -542,7 +553,11 @@ function updateObjectCard(card,id){const html=ForestObjectCards.render(state,id,
   const scroll=card.scrollTop;
   for(const next of fresh.content.querySelectorAll('[data-object-content]')){
    const current=card.querySelector('[data-object-content="'+next.dataset.objectContent+'"]');
-   if(current.innerHTML!==next.innerHTML)current.innerHTML=next.innerHTML;
+   if(current.innerHTML!==next.innerHTML){
+    const focused=current.contains(document.activeElement)&&document.activeElement.dataset.action==='place-replay';
+    current.innerHTML=next.innerHTML;
+    if(focused)(current.querySelector('[data-action="place-replay"]')||card.querySelector('[data-action="close-card"]'))?.focus({preventScroll:true});
+   }
   }
   const actions=card.querySelector('.object-actions'),nextActions=fresh.content.querySelector('.object-actions');
   const buttons=[...actions.children],nextButtons=[...nextActions.children];
@@ -2142,6 +2157,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='today-toggle'){toggleToday();return;}
  if(a==='today-close'){closeToday(true);return;}
  if(a==='moment-play'){startMoment(b.dataset.id,!!b.closest('#today-history'));return;}
+ if(a==='place-replay'&&patchSelected&&!$('select-card').hidden){startMoment(b.dataset.id,false,patchSelected);return;}
  if(a==='moment-delete'){deleteMoment(b.dataset.id);return;}
  if(a==='moment-star'){toggleMomentStar(b.dataset.id);return;}
  if(a==='today-live'||a==='today-story'){followToday(a,b.dataset.id);return;}
@@ -2402,7 +2418,7 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
   }
  }
  const treePromoted=F.Trees.promotedNow(next);
- lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=balanceChanged||treePromoted||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','first-day','visitor','visitor-activity','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;
+ lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=balanceChanged||treePromoted||F.PlaceMemories.updated(next)||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','first-day','visitor','visitor-activity','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;
  if(!storySession&&(!adminOn||adminSpeed===1)){
   if(moments.sample(state,carry.held,leafReplayOnScreen(),worldReplayActive())&&lastSave){
    lastSave=0;

@@ -6,6 +6,73 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
 
+test('stone shelf turns after visible arrival and rises before stepping to the ground',()=>{
+ const {scene,s}=sceneFixture(),p=s.individuals[0];
+ s.started=true;s.recruitment.nextAttempt=1e9;s.worldTick=7199;
+ s.environment.tutorialDone=true;F.World.openLake(s);F.step(s);
+ s.worldTick=7380;
+ Object.assign(s.weather,{kind:'sun',remaining:180,wind:3,intensity:0,transition:0});
+ const id='stone-shelf-2';
+ F.layout(s,{[id]:{x:2.03,y:1.54,flip:true}});
+ const shelf=F.World.stoneShelf(s,id),seat=F.World.shelfSeat(shelf,1),start={x:seat.x-.035,y:seat.y};
+ Object.assign(p,{...seat,active:true,species:'superbum',visualStage:3,xp:123,
+  stroll:{...seat,shelf:1,shelfId:id,arrivedAt:7380,linger:28},
+  motion:{tick:7380,kind:'walk',path:[start,seat],distance:F.Space.distance(start,seat),duration:.65}});
+ a.equal(scene.friendPlacement(s,p,.2).seatMotion,null);
+ a.equal(scene.friendPlacement(s,p,.75).seatMotion.sit,0);
+ s.worldTick++;
+ const turn=scene.friendPlacement(s,p,.17);
+ a.equal(turn.seatMotion.rear,true);
+ a.ok(turn.seatMotion.width<.6&&turn.seatMotion.sit<.1);
+ const settled=scene.friendPlacement(s,p,.6);
+ a.equal(settled.seatMotion.sit,1);
+ a.equal(settled.pos.y,seat.y-shelf.rise/scene.h);
+
+ const partner={...F.clone(p),id:'second-on-shelf',species:'bonbon'};
+ const secondSeat=F.World.shelfSeat(shelf,2);
+ Object.assign(partner,secondSeat,{stroll:{...p.stroll,...secondSeat,shelf:2}});
+ s.individuals.push(partner);
+ const [first,second]=[p,partner].map(q=>scene.friendPlacement(s,q,.9).pos);
+ a.ok(first.x>seat.x&&second.x<secondSeat.x,'spread towards the correct edges of the flipped shelf');
+ a.ok(first.x-seat.x>secondSeat.x-second.x,'the wider sitter gets more of the extra space');
+ s.settings.reducedMotion=true;
+ a.equal(scene.friendPlacement(s,p,0).seatMotion.width,1);
+ a.equal(scene.friendPlacement(s,p,0).seatMotion.leafSway,0);
+ s.settings.reducedMotion=false;
+
+ s.worldTick=7382;
+ delete p.stroll;
+ p.shelfAfter=s.worldTick+180;
+ p.motion={tick:s.worldTick,kind:'idle',path:[seat],distance:0};
+ a.equal(scene.friendPlacement(s,p,0).seatMotion.sit,1,'an interrupted visit starts from the visible seated pose');
+ a.equal(scene.friendPlacement(s,p,.7).seatMotion.sit,0);
+ a.equal(scene.friendPlacement(s,p,.7).pos.y,settled.pos.y);
+ p.motion={tick:s.worldTick,kind:'slow',path:[seat,start],distance:F.Space.distance(seat,start),duration:1};
+ Object.assign(p,start);
+ a.equal(scene.friendPlacement(s,p,.9).seatMotion.sit,0);
+ // Repeat the exit from its first frame, with a visible seated frame on the preceding tick.
+ s.worldTick=7381;
+ delete p.shelfAfter;
+ Object.assign(p,seat,{stroll:{...partner.stroll,...seat,shelf:1}});
+ scene.friendPlacement(s,p,.9);
+ s.worldTick++;
+ delete p.stroll;
+ p.shelfAfter=s.worldTick+180;
+ Object.assign(p,start);
+ const rain=scene.friendPlacement(s,p,0);
+ a.equal(rain.seatMotion.rear,true,'a friend that immediately seeks cover still rises and turns');
+ a.equal(rain.pos.y,settled.pos.y);
+ a.ok(scene.friendPlacement(s,p,.18).seatMotion.width<.7);
+ a.equal(scene.friendPlacement(s,p,.55).pose,null,'gait resumes during the same tick');
+ s.worldTick++;
+ p.motion={tick:s.worldTick,kind:'walk',path:[seat,start],distance:F.Space.distance(seat,start),duration:.65};
+ Object.assign(p,start);
+ a.equal(scene.friendPlacement(s,p,0).pos.y,settled.pos.y,'start the next walk with feet still on the slab');
+ a.equal(scene.friendPlacement(s,p,.6).pos.y,seat.y,'the feet reach the ground during the walk');
+ p.motion.kind='land';
+ a.equal(scene.friendPlacement(s,p,0).pos.y,seat.y,'manual landings ignore a recent shelf cooldown');
+});
+
 test('spring litter play paints cherry petals through both the shared rig and Madi',()=>{
  const {scene,s,calls}=sceneFixture(),p=s.individuals[0],M=require('../../app/src/main/assets/web/madi-rig');
  const petal1=scene.assets['prop_cherry-1']={name:'pink-1',width:31,height:38};
@@ -185,6 +252,26 @@ test('each of the seven friends uses its own rear sprite on the south shelf',asy
   const draw=calls.find(call=>call.k==='drawImage');
   a.deepEqual(draw.args.slice(0,5),[art,slot%4*160,Math.floor(slot/4)*160,160,160]);
  }
+});
+
+test('Ellisii rear sizing follows the life stage and keeps the sitting anchor',async()=>{
+ const {loadImage}=require('@napi-rs/canvas');
+ const {scene,s,calls}=sceneFixture();
+ scene.assets.shelfBacks=await loadImage(__dirname+'/../../app/src/main/assets/web/assets/forest/shelf-backs.webp');
+ const seat={x:2.63,y:1.43},actor={...s.individuals[0],species:'bonbon'};
+ const measurements=[];
+ for(let stage=0;stage<4;stage++){
+  calls.length=0;
+  actor.visualStage=stage;
+  a.equal(scene.shelfBack(actor,seat),true);
+  const [,sx,sy,sw,sh,x,y,w,h]=calls.find(c=>c.k==='drawImage').args;
+  a.deepEqual([sx,sy,sw,sh],[160,0,160,160]);
+  a.ok(Math.abs(x+w/2-seat.x*scene.w)<1e-8);
+  a.ok(Math.abs(y+h-seat.y*scene.h)<1e-8);
+  measurements.push(h);
+ }
+ a.ok(measurements.every((h,i)=>i===0||h>measurements[i-1]));
+ a.ok(measurements[3]>55&&measurements[3]<65,'adult has the calibrated shelf scale rather than the original 90px box');
 });
 
 test('Dico growth stages and Maria use their back sprites on the south shelf',async()=>{
