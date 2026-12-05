@@ -193,17 +193,38 @@ const wp=(type,p,id=1)=>{const q=scene.camera.screen(p);pointer(canvas,type,q.x,
 const original=JSON.parse(JSON.stringify(getState()));
 {
  adminPanel('time');
- const live=JSON.stringify(getState()),stored=JSON.stringify(saved);
+ const doc=win.document,live=JSON.stringify(getState()),stored=JSON.stringify(saved);
  const camera=JSON.stringify(scene.camera.snapshot());
  click('[data-action="admin-preview-season"][data-v="0"]');
  assert.equal(scene.inspector.seasonPreview,true);
  assert.equal(win.document.getElementById('season').textContent,'봄 1일차');
+ const during=JSON.stringify(scene.camera.snapshot());
+ const chooseCondition=(key,value)=>{
+  const select=doc.querySelector('[data-season-condition="'+key+'"]');
+  select.value=value;
+  select.focus();
+  select.dispatchEvent(new win.Event('change',{bubbles:true}));
+  assert.equal(doc.activeElement,select);
+  assert.equal(JSON.stringify(scene.camera.snapshot()),during);
+ };
+ chooseCondition('timeKey','morning');
+ chooseCondition('weatherKey','fog');
+ assert.equal(F.Environment.timeKey(scene.inspector.state),'morning');
+ assert.match(doc.getElementById('weather').textContent,/안개/);
  click('[data-action="admin-preview-day"][data-v="4"]');
  assert.equal(F.Environment.calendar(scene.inspector.state).into,F.Environment.SEASON_LEN-1);
  assert.equal(win.document.getElementById('season').textContent,'봄 4일차');
+ assert.equal(doc.querySelector('[data-season-condition="timeKey"]').value,'morning');
+ assert.equal(doc.querySelector('[data-season-condition="weatherKey"]').value,'fog');
  click('[data-action="admin-preview-season"][data-v="3"]');
  assert.equal(F.Environment.calendar(scene.inspector.state).id,'winter');
  assert.equal(scene.inspector.day,4);
+ assert.equal(scene.inspector.conditions.weatherKey,'fog');
+ chooseCondition('timeKey','night');
+ chooseCondition('weatherKey','snow');
+ assert.equal(F.Environment.timeKey(scene.inspector.state),'deep');
+ assert.match(doc.getElementById('weather').textContent,/눈/);
+ assert.equal(JSON.stringify(scene.camera.snapshot()),during);
  assert.equal(scene.inputLocked,true);
  assert.equal(win.RidleyApp.back(),true);
  assert.equal(scene.inspector,null);
@@ -212,7 +233,7 @@ const original=JSON.parse(JSON.stringify(getState()));
  assert.equal(JSON.stringify(saved),stored);
  assert.equal(JSON.stringify(scene.camera.snapshot()),camera);
  click('[data-action="admin-close"]');
- console.log('PASS: 1–4 season preview switches stages and restores the live garden, save and camera');
+ console.log('PASS: 1–4 season preview keeps the time, weather and shared camera, then restores the live garden');
 }
 // Friend list and detail stay open while the simulation moves on from a litter task.
 {

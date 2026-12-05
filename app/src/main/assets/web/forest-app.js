@@ -801,27 +801,37 @@ function startMotionPreview(kind,species){
   renderAdmin();scene.camera.cx=next.point.x;scene.camera.cy=next.point.y;scene.camera.clamp();scene.cameraChanged();
  }catch(e){notice(e.message);}
 }
-function seasonPreviewControls(index,day){
+function seasonPreviewControls(index,day,conditions){
+ const A=window.ForestAdmin;
  const chip=(action,value,label,active)=>'<button class="pill'+(active?' go':'')+'" data-action="'+action+
   '" data-v="'+value+'" aria-pressed="'+active+'">'+label+'</button>';
+ const picker=(key,label,choices,labelIndex)=>'<label><span>'+label+'</span><select data-season-condition="'+key+'">'+
+  Object.entries(choices).map(([id,option])=>'<option value="'+id+'">'+
+   escape(option[labelIndex])+'</option>').join('')+'</select></label>';
  return '<section class="adm-season" aria-label="계절 풍경 미리보기">'+
-  '<div class="adm-season-options" role="group" aria-label="계절">'+window.ForestAdmin.SEASONS.map((name,i)=>
+  '<div class="adm-season-options" role="group" aria-label="계절">'+A.SEASONS.map((name,i)=>
    chip('admin-preview-season',i,name,index===i)).join('')+'</div>'+
   '<div class="adm-season-options" role="group" aria-label="일차">'+[1,2,3,4].map(d=>
    chip('admin-preview-day',d,d+'일차',day===d)).join('')+'</div>'+
-  '<p class="adm-note">현재 숲 배치를 한낮 기준으로 봐요. 4일차는 다음 계절 직전 풍경이에요.</p></section>';
+  (conditions?'<div class="adm-season-conditions">'+picker('timeKey','시간대',A.TIMES,1)+
+   picker('weatherKey','날씨',A.WEATHER,3)+'</div>':'')+
+  '<p class="adm-note">4일차는 다음 계절이 시작되기 직전이에요.</p></section>';
 }
-function startSeasonPreview(index,day){
+function startSeasonPreview(index,day,changes){
  if(!adminOn||!adminOpen||tab!=='world'||editor||rec)return;
  try{
-  const next=window.ForestAdmin.seasonPreview(F,state,index,day);
-  carry.cancel();audio.cancelShots();audio.pause();closeCard();
-  inspectionCamera??={...scene.camera};
+  const previous=inspector?.seasonPreview?inspector:null;
+  const next=window.ForestAdmin.seasonPreview(F,state,index,day,{...previous?.conditions,...changes});
+  if(previous)next.time=previous.time;
+  else{
+   carry.cancel();audio.cancelShots();audio.pause();closeCard();
+   inspectionCamera??={...scene.camera};
+   $('targets').hidden=true;$('admin-view').innerHTML='';
+  }
   inspector=scene.inspector=next;
   scene.inputLocked=true;scene.tick=null;scene.display={};
-  $('targets').hidden=true;$('admin-view').innerHTML='';
   displaySeason(next.state,day);updateClock(next.state);updateSunlight();
-  renderAdmin();
+  if(!previous||previous.index!==index||previous.day!==day)renderAdmin();
  }catch(e){notice(e.message);}
 }
 function renderSeasonPreview(panel){
@@ -830,8 +840,11 @@ function renderSeasonPreview(panel){
  panel.innerHTML='<div class="adm-grab"></div><div class="adm-bar"><div class="adm-clock"><b>'+
   escape(v.status())+'</b>원래 숲의 시간은 멈춰 있어요.</div>'+
   '<button class="adm-x" data-action="admin-motion-close" aria-label="원래 숲으로 돌아가기">'+icon('close')+'</button></div>'+
-  '<div class="adm-body">'+seasonPreviewControls(v.index,v.day)+
-  '<button class="pill" data-action="admin-motion-close">원래 숲으로</button></div>';
+  '<div class="adm-body">'+seasonPreviewControls(v.index,v.day,v.conditions)+'</div>';
+ for(const select of panel.querySelectorAll('[data-season-condition]')){
+  select.value=v.conditions[select.dataset.seasonCondition];
+  select.onchange=()=>startSeasonPreview(inspector.index,inspector.day,{[select.dataset.seasonCondition]:select.value});
+ }
  scene.camera.setBottomOcclusion(Math.max(0,$('garden').getBoundingClientRect().bottom-panel.getBoundingClientRect().top));
  const camera=scene.camera;
  if(camera.overview){camera.z=camera.zMin;camera.clamp();}

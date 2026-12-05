@@ -242,12 +242,13 @@ function iceEdges(im){
  }
  return {art,c,pixels,alpha,distance,key:null};
 }
-function partialLakeIce(im,amount,thawing){
+function partialLakeIce(im,amount,thawing,thawWash=0){
  const amountStep=Math.round(amount*48);
  if(!im||!amountStep)return null;
  let tile=lakeIceEdges.get(im);
  if(!tile){tile=iceEdges(im);lakeIceEdges.set(im,tile);}
- const key=(thawing?-1:1)*amountStep;
+ const glass=thawing?Math.round(unit(thawWash)*8)/8:0;
+ const key=amountStep+':'+thawing+':'+glass;
  if(tile.key===key)return tile.art;
  tile.key=key;
  const level=amountStep/48,limit=thawing?1-level:1.10*level;
@@ -255,7 +256,9 @@ function partialLakeIce(im,amount,thawing){
  const {distance,pixels,alpha}=tile;
  for(let i=0;i<distance.length;i++){
   const inside=smooth(limit-softness,limit+softness,distance[i]);
-  pixels.data[i*4+3]=alpha[i]*strength*(thawing?inside:1-inside);
+  // Thin spring ice lets the water show through. Keep the edge readable where it meets open water.
+  const clear=glass?glass*.34*smooth(limit-.008,limit+.065,distance[i]):0;
+  pixels.data[i*4+3]=alpha[i]*strength*(thawing?inside:1-inside)*(1-clear);
  }
  tile.c.putImageData(pixels,0,0);
  return tile.art;
