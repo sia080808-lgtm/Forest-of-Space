@@ -21,7 +21,10 @@ class Camera {
  // overview: the whole world at the smallest zoom
  setOverview(on){on=!!on;if(on===!!this.overview)return;if(on)this.previous={z:this.z,cx:this.cx,cy:this.cy};this.overview=on;if(on){this.z=0;this.cx=(this.bounds.x0+this.bounds.x1)/2;this.cy=(this.bounds.y0+this.bounds.y1)/2;}else if(this.previous){Object.assign(this,this.previous);delete this.previous;}this.clamp();}
  setBounds(width,height){if(!(width>0&&height>0))throw Error('Invalid world bounds');this.width=width;this.height=height;this.clamp();}
- setWorld(b){if(!b||![b.x0,b.y0,b.x1,b.y1].every(Number.isFinite)||!(b.x1>b.x0&&b.y1>b.y0))throw Error('Invalid world bounds');this.bounds={x0:b.x0,y0:b.y0,x1:b.x1,y1:b.y1};this.clamp();}
+ setWorld(b){if(!b||![b.x0,b.y0,b.x1,b.y1].every(Number.isFinite)||!(b.x1>b.x0&&b.y1>b.y0))throw Error('Invalid world bounds');this.bounds={x0:b.x0,y0:b.y0,x1:b.x1,y1:b.y1};
+  if(this.overview){this.z=0;this.cx=(b.x0+b.x1)/2;this.cy=(b.y0+b.y1)/2;}
+  this.clamp();
+ }
  resize(w,h){if(!(w>0&&h>0))return;this.vw=w;this.vh=h;this.bottom=Math.min(this.bottom,Math.max(0,h-48));this.measured=true;this.clamp();}
  setBottomOcclusion(pixels){const oldTop=this.ty;this.bottom=Math.max(0,Math.min(Number.isFinite(pixels)?pixels:0,this.vh-48));this.cy=(this.visibleHeight/2-oldTop)/(this.height*this.scale);this.clamp();}
  world(x,y){return {x:(x-this.tx)/(this.width*this.scale),y:(y-this.ty)/(this.height*this.scale)};}

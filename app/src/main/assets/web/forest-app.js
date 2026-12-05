@@ -738,8 +738,8 @@ function regionCards(){
    '수련이 피는 호수와 둘레 물가예요. 친구들이 물가에서 물을 마시고, 추운 겨울에는 언 호수 위를 걸어요.',
    '만난 물가 이웃 '+countSeen(lake)+' / '+lake.length,'첫 봄이 지나면 숲 동쪽에 물가가 열려요.'],
   ['남쪽 숲',F.World.southOpen(state),'assets/forest/south-guide.webp','50% 50%',
-   '이끼의 숲과 동쪽 호수 아래로 이어지는 숲이에요. 이끼 덮인 바위쉼터와 친구 둘이 함께 앉는 돌선반이 있어요.',
-   '','첫 여름이 지나면 숲과 호수 남쪽으로 길이 열려요.']
+   '호수 아래로 바위쉼터와 돌선반을 지나면 넓은 빈터가 나와요. 북쪽 숲길도 함께 이어져요.',
+   '','첫 여름이 지나면 남쪽 숲을 발견하고 북쪽 숲길도 함께 열려요.']
  ];
  return '<p class="sub">발견한 지역 '+regions.filter(([,open])=>open).length+' / '+regions.length+'</p>'
   +regions.map(([name,open,pic,pos,desc,note,hint])=>open
@@ -2075,6 +2075,8 @@ function updateHint(){
   hintKey=key;
   hintUntil=message&&(!visitorMessage||latest||!seenGuestHints.has(key))?now+5000:0;
   hint.textContent=message;
+  if(latest?.guide==='south-expanse'&&tab==='world'&&!editor&&!inspector&&!carry.session&&!adminOpen&&!rec&&!seasonShot&&
+    focusedFriend===null&&!selected&&!patchSelected)showForestOverview();
   if(visitorMessage&&!latest){
    seenGuestHints.add(key);
    if(seenGuestHints.size>32)seenGuestHints.delete(seenGuestHints.values().next().value);
@@ -2098,6 +2100,7 @@ function followHint(){
   if(p){findFriend(p);toggleFriendFollow();}
   return;
  }
+ if(hintAction?.guide==='south-expanse'){showForestOverview();return;}
  if(hintAction?.guide==='sunlight'){startEditor('shop');return;}
  if(hintAction?.guide==='visit-history'){
   switchTab('friends');
@@ -2111,6 +2114,11 @@ function followHint(){
  const point=hintAction?.point;
  if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y))return;
  focusWorld(point);
+}
+function showForestOverview(){
+ closeCard();
+ scene.syncWorld(F.World.bounds(state));
+ scene.camera.setOverview(true);viewButtons();scene.cameraChanged();scene.saveCamera();
 }
 function focusWorld(point,minZoom=0){
  closeCard();

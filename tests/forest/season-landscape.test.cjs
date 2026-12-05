@@ -72,6 +72,19 @@ test('snow fades beyond the outer paper and crosses the southern join while thaw
  a.equal(paint(false).thaw,false,'the cache refreshes if the season look changes on the same save tick');
 });
 
+test('the snowy viewport follows widespread packed ground, not falling snow or a single snowy patch',()=>{
+ const fx=require(web+'/world-effects'),s=game(),ctx=fx.canvas(1,1).getContext('2d');
+ const paint=(spring=false)=>fx.groundSnow(ctx,s,F.World.bounds(s),360,576,spring);
+ s.weather.kind='snow';s.weather.intensity=100;
+ a.equal(paint().blanket,0);
+ s.patches[0].snowWater=12*s.patches[0].exposure;++s.worldTick;
+ a.equal(paint().blanket,0);
+ for(const p of s.patches)p.snowWater=12*p.exposure*.88;
+ ++s.worldTick;a.equal(paint().blanket,1);a.equal(paint(true).blanket,1);
+ for(const p of s.patches)p.snowWater=12*p.exposure*.41;
+ ++s.worldTick;a.equal(paint(true).blanket,0);
+});
+
 test('the spring thaw painting fades in after winter and returns to the usual shore by the second preview',()=>{
  const art=require(web+'/season-art'),Admin=require(web+'/admin'),s=game();
  const shade=tick=>{s.worldTick=tick;return art.thawLandscape(E.calendar(s));};
