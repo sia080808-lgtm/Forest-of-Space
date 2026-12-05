@@ -1416,6 +1416,7 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  assert.match(ed.querySelector(shopCard('zelkova')).textContent,/0[/]5/);
  click(shopCard('zelkova'));
  assert.equal(F.Trees.active(getState()).length,0,'new trees are drafts until saved');
+ assert.match(ed.querySelector('[data-tree-growth]').textContent,/성목까지 자랄 수 있어요/);
  click('[data-action="shop-save"]');
  click('#sunlight-balance');
  click(shopCard('willow'));
@@ -1423,6 +1424,7 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  assert.equal(ed.querySelector('[data-action="shop-save"]').disabled,false);
  click('[data-action="shop-save"]');
  assert.equal(F.Trees.active(saved).length,2);
+ assert.ok(F.Trees.active(saved).every(t=>F.Trees.stage(t)===0),'purchased trees are saplings');
  scene.selectAt(F.Trees.active(getState()).find(t=>t.id==='willow-1'));
  assert.match(win.document.getElementById('select-card').textContent,/수양버들 1/);
  click('[data-tab="decorate"]');
@@ -1454,6 +1456,10 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  assert.equal(F.Trees.active(saved).filter(t=>F.Trees.kind(t.id)==='cherry').length,1);
  const adult=getState().individuals.find(p=>p.active);
  adult.visualStage=3;adult.xp=120;
+ scene.selectAt(F.Trees.active(getState()).find(t=>t.id==='cherry-1'));
+ assert.match(win.document.getElementById('select-card').textContent,/묘목/);
+ assert.equal(win.document.querySelector('#select-card [data-action="tree-assign"]'),null);
+ F.Trees.active(getState()).find(t=>t.id==='cherry-1').growthAge=3600;
  scene.selectAt(F.Trees.active(getState()).find(t=>t.id==='cherry-1'));
  const details=win.document.querySelector('#select-card details');details.open=true;
  now+=1000;

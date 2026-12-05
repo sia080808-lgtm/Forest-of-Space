@@ -182,3 +182,13 @@ test('browsers without the worker path and rejected worker jobs use the original
  for(let i=0;i<15;i++)assert.equal(manager.draw(c,{},input),false);
  assert.equal(attempts,1);
 });
+
+test('a young tree leans with the breeze, follows the wind bearing and rests in still air',()=>{
+ const scene={wind:50,bearing:0,phase:.4,x:144,y:320,height:80,facing:1,stage:0,seed:2};
+ const initial=Wind.growingTip(scene);
+ assert.ok(Math.abs(initial)>.1);
+ assert.equal(Wind.growingTip({...scene,wind:0}),0);
+ assert.equal(Wind.growingTip({...scene,facing:-1}),-initial);
+ assert.notEqual(Wind.growingTip({...scene,phase:2.4}),initial);
+ assert.ok(Math.abs(Wind.growingTip({...scene,stage:1}))<Math.abs(initial));
+});

@@ -1391,7 +1391,8 @@ function openShopPlacement(type){
  let point;
  if(F.Trees.TYPES[p.type]){
   const candidates=F.Trees.candidates(state,p.type,{x:scene.camera.cx,y:scene.camera.cy});
-  point=candidates.find(point=>{try{valid(point);return true;}catch{return false;}});
+  const allowed=point=>{try{valid(point);return true;}catch{return false;}};
+  point=candidates.find(point=>F.Trees.growthStatus(state,p.id,{[p.id]:point}).canMature&&allowed(point))??candidates.find(allowed);
   if(!point){notice('나무를 심을 빈자리가 부족해요. 주변 사물을 옮겨주세요.');return;}
  }else point=adjacentCopyPosition(p.source,valid);
  shopDraft={id:p.id,type:p.type,name:p.name,point};
@@ -1402,6 +1403,14 @@ function openShopPlacement(type){
  syncEditorViewport();
  focusPlacement(point);
 }
+function treeGrowthNote(id,positions){
+ const growth=F.Trees.growthStatus(state,id,positions);
+ if(!growth||growth.stage===2)return '';
+ const text=growth.canMature?'여기서 성목까지 자랄 수 있어요.':growth.paused?
+  '여기 심을 수 있어요. 자라려면 주변 나무와 간격이 더 필요해요.':
+  '어린나무까지 자라요. 성목이 되려면 주변 나무와 간격이 더 필요해요.';
+ return '<p class="ed-impact" data-tree-growth="'+(growth.canMature?'room':'wait')+'">'+escape(text)+'</p>';
+}
 function renderShopPlacement(){
  const {name,type}=shopDraft;
  let error='';
@@ -1410,7 +1419,8 @@ function renderShopPlacement(){
  shopDraft.error=error;
  const cost=F.layoutCost(state,scene.preview),shortage=F.Sunlight.status(state,cost);
  scene.layoutImpact=null;
- const impact=type==='shade'?layoutImpactNote({kind:'shade',id:shopDraft.id,positions:scene.preview,error}):'';
+ const impact=type==='shade'?layoutImpactNote({kind:'shade',id:shopDraft.id,positions:scene.preview,error}):
+  !error&&F.Trees.TYPES[type]?treeGrowthNote(shopDraft.id,scene.preview):'';
  $('editor').innerHTML=placementPanel(name+(F.Trees.TYPES[type]?' 심기':' 추가'),!error,
   error||shortage||'사물을 끌어 위치를 바꿀 수 있어요.','shop-save',editorMenu(editorPad('shop-shift')),cost,impact+shopPlacementDetails(type,cost),!shortage);
 }
@@ -1501,7 +1511,8 @@ function renderEditor(){
  }
  const flip=shelf?'<button class="secondary" data-action="shelf-mirror" aria-pressed="'+!!p.flip+'">좌우 뒤집기</button>':'';
  const more=p?editorMenu('<div class="ed-extra">'+flip+copy+'</div>'+editorPad()):'';
- const impact=type==='shade'?layoutImpactNote({kind:'shade',id:p.id,positions:scene.preview,error}):'';
+ const impact=type==='shade'?layoutImpactNote({kind:'shade',id:p.id,positions:scene.preview,error}):
+  !error&&p&&F.Trees.kind(p.id)?treeGrowthNote(p.id,scene.preview):'';
  ed.innerHTML=editorHeader()+'<div class="ed-body">'+editorModeButtons()+editorGroupButtons(editorCategory)
   +'<div class="ed-rail" aria-label="꾸미기 사물">'+visible.map(card=>editorCard(card,card.id===p?.id)).join('')+'</div>'
   +(error||shortage?'<p class="ed-error" role="status">'+escape(error||shortage)+'</p>':'')
@@ -1556,7 +1567,7 @@ function startRestore(id){
  const draft=scene.restorePreview={...item,...position,name:tree?F.Trees.name(id):item.name};
  scene.editing=false;
  scene.inputLocked=true;
- setupPlacementDrag(draft,point=>Math.abs(point.x-draft.x)<.16&&point.y>draft.y-(tree?F.Trees.data(draft).height:.16)&&point.y<draft.y+.075,renderRestoreEditor);
+ setupPlacementDrag(draft,point=>Math.abs(point.x-draft.x)<.16&&point.y>draft.y-(tree?F.Trees.visual(draft).height:.16)&&point.y<draft.y+.075,renderRestoreEditor);
  renderEditor();
  syncEditorViewport();
  focusPlacement(draft);

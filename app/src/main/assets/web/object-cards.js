@@ -11,6 +11,16 @@ const PERCH_HINT={
  willow:'물을 좋아하는 코로나와 슈퍼범이 물가의 줄기에 자리를 잡아요.'
 };
 function treePerch(s,id,type,m){
+ const growth=F.Trees.growthStatus(s,id);
+ m.rows.unshift(['성장 단계',growth.name]);
+ if(growth.stage<2){
+  const next=growth.stage===0?'어린나무':'성목';
+  m.status=growth.paused?'자라는 데 필요한 자리가 좁아요':(growth.stage===0?'묘목이':'어린나무가')+' 자라고 있어요';
+  m.rows.push(['다음 단계',growth.paused?next+' · 간격 확보 후 성장':next+'까지 게임 시간 약 '+Math.ceil(growth.seconds/60)+'분']);
+  m.effects=['성목이 되면 친구가 착생할 수 있어요.'];
+  m.actions=[];
+  return m;
+ }
  const owner=F.Trees.perchOwner(s,id);
  m.rows.push(['착생 자리',owner?.name||'빈자리']);
  m.effects.push(PERCH_HINT[type],'포자낭이 맺힌 친구는 잔잔한 낮에 찾아와요. 쉬는 동안 기운은 분당 1.5씩, 최대 75까지 차요.');
@@ -43,7 +53,7 @@ function model(s,id){
   return treePerch(s,id,type,{id,name:F.Trees.name(id),description:willow?'호숫가를 덮는 부드러운 그늘이에요.':'남쪽 숲에서 친구들이 나란히 머물 수 있는 그늘이에요.',
    status:willow&&F.World.frozen(s)?'호수가 얼어 수분 흡수 보너스가 쉬고 있어요':'계절에 따라 그늘이 달라져요',
    metrics:[metric('shade','빛 줄임',Math.round(c.shade*100)+'%'),metric('rain','빗방울 줄임',Math.round(c.rain*100)+'%')],
-   rows:[willow?['뿌리 수분 흡수',F.World.frozen(s)?'휴식 중':absorptionLabel(F)]:['바람 줄임',Math.round(c.wind*100)+'%']],
+   rows:[willow?['뿌리 수분 흡수',F.Trees.stage(tree)<2?'성목부터':F.World.frozen(s)?'휴식 중':absorptionLabel(F)]:['바람 줄임',Math.round(c.wind*100)+'%']],
    effects:[willow?'뿌리에 있는 물을 몸으로 더 빨리 옮겨요. 물가에 송사리가 보이면 친한 친구끼리 같이 봐요.':'강한 볕을 누그러뜨려 광합성에 알맞은 빛을 만들 수 있어요. 친한 친구끼리 함께 앉아 수다를 떨어요.'],gauge:null});
  }
  if(id==='lily-boat'){
