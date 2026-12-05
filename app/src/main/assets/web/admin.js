@@ -6,6 +6,7 @@
 // like any other change. Water moved into or out of a friend by a tool is booked in ledger.admin so the water total
 // still balances. Each action returns a short Korean message for the notice.
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
+const MeadowButterfly=typeof module==='object'?require('./meadow-butterfly.js'):globalThis.ForestMeadowButterfly;
 // '로' after a vowel or ㄹ, '으로' after other final consonants (numbers read in Korean)
 function ro(w){const t=String(w),c=t.charCodeAt(t.length-1);if(/[0-9]$/.test(t))return t+('036'.includes(t.slice(-1))?'으로':'로');if(c<0xac00||c>0xd7a3)return t+'로';const j=(c-0xac00)%28;return t+(j===0||j===8?'로':'으로');}
 const TIMES=Object.freeze({morning:[60,'아침'],noon:[400,'한낮'],dusk:[570,'해 질 녘'],night:[1000,'깊은 밤'],dawn:[1170,'새벽']});// 1.2.1: each lands inside its own phase of Environment.timeKey (해 질 녘 540–600, 깊은 밤 900–1140, 새벽 1140–1200)
@@ -22,10 +23,13 @@ const pick=(F,s,who)=>s.individuals.filter(p=>who==='all'?p.active:p.id===who);
 function water(s,p,next){const d=next-p.B;p.B=next;s.ledger.admin=(s.ledger.admin||0)+d;}
 function root(s,p,next){const d=next-p.Q;p.Q=next;s.ledger.admin=(s.ledger.admin||0)+d;}
 // time: jump forward to the next moment of that time of day (the clock never goes back)
-function time(F,s,key){const t=TIMES[key];if(!t)throw Error('시간을 고를 수 없어요.');const now=((s.worldTick%1200)+1200)%1200;let d=t[0]-now;if(d<=0)d+=1200;s.worldTick+=d;/* 1.2.1 (user: "아침 한낮이런거 누르면 해당 시간으로만 가야하는데 계절 앞뒤로 바뀌는 버그"): the jump only moves the time of day — the season calendar moves with it so the season and its day stay put */if(s.environment?.calendar)s.environment.calendar.start+=d;if(Number.isFinite(s.environment?.cherryThawTick))s.environment.cherryThawTick+=d;return ro(t[1])+' 시간을 옮겼어요.';}
+function time(F,s,key){const t=TIMES[key];if(!t)throw Error('시간을 고를 수 없어요.');const now=((s.worldTick%1200)+1200)%1200;let d=t[0]-now;if(d<=0)d+=1200;s.worldTick+=d;/* 1.2.1 (user: "아침 한낮이런거 누르면 해당 시간으로만 가야하는데 계절 앞뒤로 바뀌는 버그"): the jump only moves the time of day — the season calendar moves with it so the season and its day stay put */if(s.environment?.calendar)s.environment.calendar.start+=d;
+ if(s.world?.lake)delete s.world.lake.carpJumpAt;
+ for(const field of ['cherryThawTick','meadowBroodAt'])if(Number.isFinite(s.environment?.[field]))s.environment[field]+=d;
+ return ro(t[1])+' 시간을 옮겼어요.';}
 function advance(F,s,seconds){if(![60,600,1200].includes(seconds))throw Error('진행 시간을 고를 수 없어요.');F.advance(s,seconds);return (seconds/60)+'분을 실제로 진행했어요.';}
 // Jump to the first day, just after the gradual season change.
-function season(F,s,i){if(![0,1,2,3].includes(i))throw Error('계절을 고를 수 없어요.');const E=F.Environment;E.init(s);const len=E.SEASON_LEN;s.environment.calendar={...(s.environment.calendar||{}),start:s.worldTick-i*len-E.SEASON_BLEND};delete s.environment.cherryThawTick;return SEASONS[i]+' 첫날로 바꿨어요.';}
+function season(F,s,i){if(![0,1,2,3].includes(i))throw Error('계절을 고를 수 없어요.');const E=F.Environment;E.init(s);const len=E.SEASON_LEN;s.environment.calendar={...(s.environment.calendar||{}),start:s.worldTick-i*len-E.SEASON_BLEND};delete s.environment.cherryThawTick;delete s.environment.meadowBroodAt;return SEASONS[i]+' 첫날로 바꿨어요.';}
 // Compare the garden using an isolated clock and weather sample.
 function seasonPreview(F,live,index,day,{timeKey='noon',weatherKey='sun'}={}){
  if(!Number.isInteger(index)||!SEASONS[index]||![1,2,3,4].includes(day))throw Error('계절과 일차를 골라 주세요.');
@@ -36,7 +40,7 @@ function seasonPreview(F,live,index,day,{timeKey='noon',weatherKey='sun'}={}){
  const at=timeKey==='noon'?E.TIME_START.noon+120:TIMES[timeKey][0];
  s.worldTick=Math.max(E.YEAR*2,Math.floor(s.worldTick/E.DAY_SECONDS)*E.DAY_SECONDS)+at;
  s.environment.calendar.start=s.worldTick-E.YEAR-index*E.SEASON_LEN-into;
- delete s.previewTime;delete s.environment.cherryThawTick;
+ delete s.previewTime;delete s.environment.cherryThawTick;delete s.environment.meadowBroodAt;
  weather(F,s,'sun');
  setWind(s,8);
  const cal=E.calendar(s),climate=E.CLIMATES[s.environment.climate];
@@ -47,10 +51,11 @@ function seasonPreview(F,live,index,day,{timeKey='noon',weatherKey='sun'}={}){
   p.snowWater=p.exposure*12*depth;
   p.roofSnow=p.exposure*12*depth*.81;
  }
+ if(!depth)MeadowButterfly?.advance(s);
  if(F.World.lakeOpen(s)){
   const lake=s.world.lake;
   lake.ice={year:index===0?cal.year-2:cal.year-1,start:coldWinter?0:null};
-  lake.lilies=[];lake.life=[];
+  lake.lilies=[];lake.life=[];delete lake.carpJumpAt;
   if(index!==3){
    const shown=s.worldTick,first=s.environment.calendar.start+E.YEAR+2*E.DAY_SECONDS;
    lake.nextLily=first;lake.nextLife=first;

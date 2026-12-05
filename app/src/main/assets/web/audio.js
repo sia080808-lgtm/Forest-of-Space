@@ -2,6 +2,8 @@
 'use strict';
 const FILES={snowStep1:'sfx/SFX_STEP_SNOW_v01.wav',snowStep2:'sfx/SFX_STEP_SNOW_v02.wav',snowStep3:'sfx/SFX_STEP_SNOW_v03.wav',snowShake1:'sfx/SFX_SHAKE_SNOW_v01.wav',snowShake2:'sfx/SFX_SHAKE_SNOW_v02.wav',snowShake3:'sfx/SFX_SHAKE_SNOW_v03.wav',day:'bgm/BGM_DAY_FULL.ogg',night:'bgm/BGM_NIGHT_FULL.ogg',springDay:'bgm/BGM_SPRING_DAY_FULL.ogg',springNight:'bgm/BGM_SPRING_NIGHT_FULL.ogg',autumnDay:'bgm/BGM_AUTUMN_DAY_FULL.ogg',autumnNight:'bgm/BGM_AUTUMN_NIGHT_FULL.ogg',winterDay:'bgm/BGM_WINTER_DAY_FULL.ogg',winterNight:'bgm/BGM_WINTER_NIGHT_FULL.ogg',forest:'ambience/AMB_FOREST_DAY.ogg',crickets:'ambience/AMB_FOREST_NIGHT.ogg',rain:'ambience/AMB_RAIN_LEAVES.ogg',wind:'ambience/AMB_WIND_LEAVES.ogg',spring:'ambience/AMB_SPRING_WATER.ogg',drops:'ambience/AMB_POST_RAIN_DROPS.ogg',soil:'sfx/SFX_STEP_SOIL_v01.wav',leaf:'sfx/SFX_STEP_LEAF_v01.wav',stone:'sfx/SFX_STEP_STONE_v01.wav',wood:'sfx/SFX_STEP_WOOD_v01.wav',drink:'sfx/SFX_WATER_DRINK_v01.wav',groom:'sfx/SFX_LEAF_BRUSH_v01.wav',pickup:'sfx/SFX_LEAF_PICKUP_v01.wav',putdown:'sfx/SFX_LEAF_PUTDOWN_v01.wav',click:'sfx/SFX_UI_CLICK_v01.wav'};
 const MUSIC=['day','night','springDay','springNight','autumnDay','autumnNight','winterDay','winterNight'];
+FILES.meadowCricket='sfx/SFX_MEADOW_CRICKET_v01.wav';
+FILES.carpSplash='sfx/SFX_LAKE_CARP_v01.wav';
 function musicFor(s,night){const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,cal=E&&s.environment?E.calendar(s):null,se=cal?(cal.blend<.5?cal.prev:cal.id):'summer';return se==='summer'?(night?'night':'day'):se+(night?'Night':'Day');}
 class Player {
  constructor(){this.ctx=null;this.buffers={};this.loops=new Map();this.shots=[];this.seen=new Set();this.active=false;this.generation=0;this.suspended=false;this.settings={master:.65,music:.35,environment:.45,effects:.55};this.failed=false;}
@@ -19,8 +21,11 @@ class Player {
   for(const [id,v]of this.loops){if(!desired.includes(id)&&!v.leaving){v.leaving=true;const t=this.ctx.currentTime,fade=v.group==='music'?6:id==='spring'?2:10;v.gain.gain.cancelAndHoldAtTime(t);v.gain.gain.linearRampToValueAtTime(0,t+fade);v.source.stop(t+fade);}}
   for(const id of desired){const group=MUSIC.includes(id)?'music':'environment';this.loop(id,group,group==='music'?6:id==='spring'?2:10);}
  }
- marker(id,cue,emitter,{level=1,duration}={}){if(this.seen.has(id))return false;this.seen.add(id);if(this.seen.size>512)this.seen.delete(this.seen.values().next().value);if(!this.active||this.ctx?.state!=='running'||!this.buffers[cue]||this.settings.master===0||this.settings.effects===0||this.shots.length>=6||this.shots.length+this.loops.size>=12)return false;
+ marker(id,cue,emitter,{level=1,duration,pan=0}={}){
+  const group=cue==='meadowCricket'||cue==='carpSplash'?'environment':'effects';
+  if(this.seen.has(id))return false;this.seen.add(id);if(this.seen.size>512)this.seen.delete(this.seen.values().next().value);if(!this.active||this.ctx?.state!=='running'||!this.buffers[cue]||this.settings.master===0||this.settings[group]===0||this.shots.length>=6||this.shots.length+this.loops.size>=12)return false;
   const source=this.ctx.createBufferSource();source.buffer=this.buffers[cue];
+  let signal=source;
   if(level<1||duration){
    const gain=this.ctx.createGain();
    gain.gain.value=level;
@@ -29,8 +34,13 @@ class Player {
     gain.gain.setValueAtTime(level,end-Math.min(.08,duration/2));
     gain.gain.linearRampToValueAtTime(0,end);
    }
-   source.connect(gain);gain.connect(this.groups.effects);
-  }else source.connect(this.groups.effects);
+   signal.connect(gain);signal=gain;
+  }
+  if(pan&&this.ctx.createStereoPanner){
+   const panner=this.ctx.createStereoPanner();panner.pan.value=pan;
+   signal.connect(panner);signal=panner;
+  }
+  signal.connect(this.groups[group]);
   const shot={source,emitter};this.shots.push(shot);source.onended=()=>this.shots=this.shots.filter(x=>x!==shot);
   if(duration)source.start(0,0,duration);else source.start();
   return true;

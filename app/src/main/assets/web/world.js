@@ -330,6 +330,8 @@ function validate(s){if(s.world===undefined)return;
   !Number.isSafeInteger(southWalk.after)||southWalk.after<0||southWalk.until<=0))throw Error('남쪽 숲 산책 기록을 확인해 주세요.');
  const ice=s.world?.lake?.ice;
  if(ice!==undefined&&!validIce(ice))throw Error('호수 결빙 기록을 확인해 주세요.');
+ const jump=s.world?.lake?.carpJumpAt;
+ if(jump!==undefined&&(!lakeOpen(s)||!Number.isSafeInteger(jump)||jump<0||jump>s.worldTick))throw Error('잉어 기록을 확인해 주세요.');
  const copies=s.world?.shelfCopies;
  if(copies!==undefined&&(!copies||typeof copies!=='object'||Array.isArray(copies)||
   Object.keys(copies).some(id=>!SHELF_IDS.slice(1).includes(id))))throw Error('돌 선반 복사 기록을 확인해 주세요.');
