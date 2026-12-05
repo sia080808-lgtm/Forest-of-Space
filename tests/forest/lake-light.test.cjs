@@ -105,3 +105,17 @@ test('moon ripples keep the disk continuous and reuse animation frames',()=>{
  s.settings.reducedMotion=true;
  assert.equal(render(3),first);
 });
+
+test('a water-only sunset overlay leaves the new bank visible even at full dusk',()=>{
+ const s=state(570),view=createCanvas(405,432),scene=view.getContext('2d');
+ const bank=createCanvas(405,432),water=createCanvas(405,432);
+ bank.getContext('2d').fillStyle='#ddd3ad';
+ bank.getContext('2d').fillRect(0,0,405,432);
+ water.getContext('2d').fillStyle='#d4947d';
+ water.getContext('2d').fillRect(120,120,150,200);
+ assert.equal(FX.lakeLightProfile(s).wash,1);
+ scene.translate(-189,72);
+ assert.equal(FX.lakeLight(scene,s,F.World.LAKE,180,288,0,bank,()=>water,true),true);
+ assert.deepEqual([...scene.getImageData(30,35,1,1).data],[221,211,173,255]);
+ assert.ok(scene.getImageData(136,130,1,1).data[1]<180);
+});

@@ -440,7 +440,7 @@ function shimmer(c,kind,x,y,rx,ry,t,amount,still){
 function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  if(!environment()||!floor)return;
  const p=lakeLightProfile(s), strongest=Math.max(p.morning,p.dusk,p.moon);
- const fullDusk=includeFloor&&duskArt&&p.wash>=.995;
+ const fullDusk=includeFloor&&duskArt&&typeof duskArt!=='function'&&p.wash>=.995;
  if(includeFloor)c.drawImage(fullDusk?duskArt:floor,1.05*w,-.25*h,2.25*w,1.5*h);
  if(Math.max(strongest,p.wash)<.01)return includeFloor;
  const x=lake.cx*w,y=lake.cy*h,rx=lake.ru*w,ry=lake.rv*h;
