@@ -1608,6 +1608,55 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  assert.equal(win.RidleyApp.back(),true);assert.equal(doc.activeElement.dataset.action,'album-open');
  assert.equal(JSON.stringify(s),before);
  console.log('PASS: the existing camera labels photos and the album preserves the garden save');
+
+ const savedFrames=[],cam=scene.camera,calendar=s.environment.calendar;
+ s.environment.calendar={...calendar};
+ cam.zoom(1.7);cam.setOverview(true);
+ const mainFrame=()=>[cam.cx,cam.cy,cam.z],overview=mainFrame();
+ scene.draw=()=>{};
+ assert.notEqual(overview[2],cam.previous.z);
+ win.RidleyNative.saveSeasonPhoto=(url,name,caption,season,group)=>{
+  assert.match(url,/^data:image\/png;base64,/);
+  const row={id:String(photos.length+1),season,group,caption,created:Date.now(),recent:true};
+  photos.unshift(row);savedFrames.push({row,frame:mainFrame()});return 1;
+ };
+ click('[data-action="album-open"]');
+ assert.equal(doc.querySelectorAll('.season-tile.empty').length,4);
+ click('[data-action="season-visit"]');
+ assert.equal(doc.getElementById('season-shot').hidden,false);
+ click('#season-shot-save');
+ assert.equal(photos.length,2,'framing does not take a photo');
+ assert.deepEqual(mainFrame(),overview);
+ for(const [index,season] of F.Environment.SEASONS.entries()){
+  s.environment.calendar.start=s.worldTick-index*F.Environment.SEASON_LEN-300;
+  win.__qa.update();
+  if(index>0)click('[data-action="season-visit"]');
+  const beforeShot=JSON.stringify(s);
+  assert.match(doc.getElementById('season-shot-save').textContent,new RegExp(F.Environment.SEASON_NAMES[season]));
+  click('#season-shot-save');
+  await Promise.resolve();
+  assert.ok(savedFrames.length, (doc.getElementById('toast')?.textContent||'')+' '+doc.getElementById('season-shot-note').textContent+' '+JSON.stringify({camera:mainFrame(),overview}));
+  assert.equal(savedFrames.at(-1).row.season,season);
+  assert.deepEqual(savedFrames.at(-1).frame,overview);
+  assert.equal(JSON.stringify(s),beforeShot);
+  assert.ok(doc.querySelector('button[data-season-slot="'+season+'"]'));
+  click('button[data-season-slot="'+season+'"]');
+  assert.equal(win.RidleyApp.back(),true);
+  assert.equal(doc.activeElement.dataset.seasonSlot,season);
+  // Render the next shot only after entering the saved framing.
+  cam.zoom(2.2);cam.pan(40,-10);
+ }
+ assert.equal(new Set(savedFrames.map(item=>item.row.group)).size,1);
+ assert.equal(doc.querySelectorAll('.season-tile.empty').length,0);
+ click('[data-action="season-reframe"]');click('[data-dialog="0"]');
+ assert.equal(doc.querySelectorAll('button.season-tile').length,4);
+ click('[data-action="season-visit"]');
+ assert.equal(win.RidleyApp.back(),true);
+ assert.match(doc.getElementById('page').textContent,/같은 자리, 사계절/);
+ assert.equal(win.RidleyApp.back(),true);
+ click('#today-close');s.environment.calendar=calendar;
+ cam.setOverview(false);cam.reset();scene.draw=draw;
+ console.log('PASS: four seasonal photo actions preserve the overview crop, ordinary pictures and garden save');
 }
 {
  const doc=win.document,s=getState(),W=F.World;
