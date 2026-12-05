@@ -55,6 +55,25 @@ final class PhotoAlbum {
         } catch (Exception ignored) { /* The gallery has already saved the photo. */ }
     }
 
+    static boolean validTag(String season, String group) {
+        return season != null && season.matches("spring|summer|autumn|winter")
+            && group != null && group.matches("[a-z0-9-]{1,48}");
+    }
+
+    private JSONObject pins() {
+        try { return new JSONObject(preferences.getString("season-photos", "{}")); }
+        catch (Exception e) { return new JSONObject(); }
+    }
+
+    synchronized boolean pin(Uri uri, String caption, String season, String group) {
+        try {
+            JSONObject next = pins();
+            next.put(season, new JSONObject().put("id",ContentUris.parseId(uri))
+                .put("caption",caption).put("season",season).put("group",group));
+            return preferences.edit().putString("season-photos",next.toString()).commit();
+        } catch (Exception e) { return false; }
+    }
+
     String list() {
         Map<Long, String> captionsById = new HashMap<>();
         JSONArray saved = captions();
@@ -62,34 +81,66 @@ final class PhotoAlbum {
             JSONObject entry = saved.optJSONObject(i);
             if (entry != null) captionsById.put(entry.optLong("id"), entry.optString("caption"));
         }
+        Map<Long, JSONObject> pinned = new HashMap<>();
+        JSONObject seasonal = pins();
+        for (String season : new String[] {"spring", "summer", "autumn", "winter"}) {
+            JSONObject entry = seasonal.optJSONObject(season);
+            if (entry != null && validTag(season, entry.optString("group")) && entry.optLong("id") > 0)
+                pinned.put(entry.optLong("id"), entry);
+        }
         String idColumn = MediaStore.Images.Media._ID;
         String dateColumn = MediaStore.Images.Media.DATE_ADDED;
-        Bundle query = new Bundle();
-        query.putString(ContentResolver.QUERY_ARG_SQL_SELECTION,
-            MediaStore.Images.Media.RELATIVE_PATH + "=? AND " +
+        String filter = MediaStore.Images.Media.RELATIVE_PATH + "=? AND " +
             MediaStore.Images.Media.OWNER_PACKAGE_NAME + "=? AND " +
             MediaStore.Images.Media.MIME_TYPE + "=? AND " +
-            MediaStore.Images.Media.IS_PENDING + "=0");
-        query.putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
-            new String[] { DIRECTORY, context.getPackageName(), "image/png" });
+            MediaStore.Images.Media.IS_PENDING + "=0";
+        String[] owned = { DIRECTORY, context.getPackageName(), "image/png" };
+        Bundle query = new Bundle();
+        query.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, filter);
+        query.putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, owned);
         query.putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, dateColumn + " DESC, " + idColumn + " DESC");
         query.putInt(ContentResolver.QUERY_ARG_LIMIT, LIMIT);
-        Map<Long, Uri> recent = new HashMap<>();
+        Map<Long, Uri> allowed = new HashMap<>();
         JSONArray photos = new JSONArray();
-        try (Cursor rows = context.getContentResolver().query(COLLECTION, new String[] { idColumn, dateColumn }, query, null)) {
-            if (rows == null) throw new IllegalStateException();
-            while (photos.length() < LIMIT && rows.moveToNext()) {
-                long id = rows.getLong(0);
-                recent.put(id, ContentUris.withAppendedId(COLLECTION, id));
-                photos.put(new JSONObject().put("id", Long.toString(id)).put("created", rows.getLong(1) * 1000)
-                    .put("caption", captionsById.getOrDefault(id, "")));
+        ContentResolver resolver = context.getContentResolver();
+        String[] fields = { idColumn, dateColumn };
+        try {
+            try (Cursor rows = resolver.query(COLLECTION, fields, query, null)) {
+                if (rows == null) throw new IllegalStateException();
+                while (photos.length() < LIMIT && rows.moveToNext()) {
+                    long id = rows.getLong(0);
+                    append(photos, allowed, id, rows.getLong(1), captionsById.getOrDefault(id, ""), pinned.get(id), true);
+                }
             }
-            listed = Collections.unmodifiableMap(recent);
+            // Season picks survive after they fall out of the recent window. Match the same ownership
+            // and path checks before adding them to the WebView's image allowlist.
+            for (Map.Entry<Long, JSONObject> pin : pinned.entrySet()) {
+                long id = pin.getKey();
+                if (allowed.containsKey(id)) continue;
+                query.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, filter + " AND " + idColumn + "=?");
+                query.putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+                    new String[] { owned[0], owned[1], owned[2], Long.toString(id) });
+                query.putInt(ContentResolver.QUERY_ARG_LIMIT, 1);
+                try (Cursor rows = resolver.query(COLLECTION, fields, query, null)) {
+                    if (rows != null && rows.moveToFirst())
+                        append(photos, allowed, id, rows.getLong(1), "", pin.getValue(), false);
+                }
+            }
+            listed = Collections.unmodifiableMap(allowed);
             return photos.toString();
         } catch (Exception e) {
             listed = Collections.emptyMap();
             return null;
         }
+    }
+
+    private static void append(JSONArray photos, Map<Long, Uri> allowed, long id, long date, String caption,
+                               JSONObject pin, boolean recent) throws org.json.JSONException {
+        JSONObject row = new JSONObject().put("id", Long.toString(id)).put("created", date * 1000).put("recent", recent);
+        if (pin != null) row.put("season", pin.optString("season")).put("group", pin.optString("group"));
+        row.put("caption", pin == null ? caption : pin.optString("caption", caption));
+        photos.put(row);
+        allowed.put(id, ContentUris.withAppendedId(COLLECTION, id));
     }
 
     WebResourceResponse open(String path) {

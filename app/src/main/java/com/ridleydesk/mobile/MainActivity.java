@@ -169,8 +169,17 @@ public final class MainActivity extends Activity {
         /** 0.8.2: save a photo of the world (PNG from the game canvas) to Pictures/여백의 숲. MediaStore needs no permission on API 29+. */
         @JavascriptInterface public String listPhotos() { return photoAlbum.list(); }
         @JavascriptInterface public boolean savePhoto(String dataUrl, String name, String caption) {
+            return writePhoto(dataUrl, name, caption) != null;
+        }
+        @JavascriptInterface public int saveSeasonPhoto(String dataUrl, String name, String caption, String season, String group) {
+            if (!PhotoAlbum.validTag(season, group)) return 0;
+            Uri uri = writePhoto(dataUrl, name, caption);
+            if (uri == null) return 0;
+            return photoAlbum.pin(uri, caption, season, group) ? 1 : 2;
+        }
+        private Uri writePhoto(String dataUrl, String name, String caption) {
             final String head = "data:image/png;base64,";
-            if (dataUrl == null || !dataUrl.startsWith(head) || dataUrl.length() > 4 * MAX_BYTES) return false;
+            if (dataUrl == null || !dataUrl.startsWith(head) || dataUrl.length() > 4 * MAX_BYTES) return null;
             String file = (name == null || !name.matches("[\\p{L}\\p{N}._-]{1,80}\\.png")) ? "Forest-of-Space.png" : name;
             Uri uri = null;
             try {
@@ -181,7 +190,7 @@ public final class MainActivity extends Activity {
                 v.put(MediaStore.Images.Media.RELATIVE_PATH, PhotoAlbum.DIRECTORY);
                 v.put(MediaStore.Images.Media.IS_PENDING, 1);
                 uri = getContentResolver().insert(PhotoAlbum.COLLECTION, v);
-                if (uri == null) return false;
+                if (uri == null) return null;
                 try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
                     if (out == null) throw new IllegalStateException();
                     out.write(png);
@@ -190,10 +199,10 @@ public final class MainActivity extends Activity {
                 v.put(MediaStore.Images.Media.IS_PENDING, 0);
                 if (getContentResolver().update(uri, v, null, null) != 1) throw new IllegalStateException();
                 photoAlbum.remember(uri, caption);
-                return true;
+                return uri;
             } catch (Exception e) {
                 if (uri != null) { try { getContentResolver().delete(uri, null, null); } catch (Exception ignored) { } }
-                return false;
+                return null;
             }
         }
         /* 1.1.7 video: the page streams a recording of the world canvas here in pieces (begin, chunk..., end), so a one-minute

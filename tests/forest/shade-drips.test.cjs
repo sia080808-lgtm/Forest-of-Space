@@ -149,3 +149,23 @@ test('a released bead that misses a crown makes a real ground contact and clears
  assert.equal(reduced.tips,undefined);
  assert.deepEqual(D.brush(clock,reduced,[walker]),{air:[],contacts:[]});
 });
+
+test('a wet shade naturally releases a few drops in a live calm spell after rain',()=>{
+ const s=rain(80,125),memory={},released=new Map();
+ Admin.run(F,s,'weather','cloud');
+
+ for(let second=0;second<58;second++){
+  if(second>0)F.step(s);
+  const before=F.clone(s);
+  for(let frame=0;frame<15;frame++){
+   const offscreen=second>=24&&second<26;
+   const view=offscreen?{x0:1.1,x1:1.4,y0:0,y1:1}:shape.view;
+   const shade=D.frame(memory,s,{...shape,view,t:second+frame/15});
+   if(second>=10&&flying(shade))released.set(flying(shade).from,second);
+   if(second>=53)assert.equal(shade.air.length,0);
+  }
+  assert.deepEqual(s,before);
+ }
+ assert.ok(released.size>=1&&released.size<=3);
+ assert.ok([...released.values()].every(age=>age>=10&&age<53));
+});

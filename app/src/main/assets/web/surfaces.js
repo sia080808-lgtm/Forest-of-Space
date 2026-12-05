@@ -89,5 +89,17 @@ function rainPoolSize(pool,w){
  const stone=pool.style==='rock'||pool.style==='crevice';
  return {r,level,stone,wide:r*(.58+.82*level),high:r*(.22+.23*level)*(stone?1:.77)};
 }
-return {outline,wash,ground,basin,spring,puddle,rain,drops,rainPoolSize,shadeSway};
+// Keep a soft damp rim after the last visible water. The pool's gameplay footprint
+// and the water available to drink remain independent of these paint values.
+function rainPoolPaint(pool,w,amountDrying){
+ const {wide,high,level}=rainPoolSize(pool,w);
+ const smooth=(lo,hi)=>{const k=Math.max(0,Math.min(1,(pool.amount-lo)/(hi-lo)));return k*k*(3-2*k);};
+ const residual=smooth(.025,.16);
+ const water=(1-amountDrying)*residual+amountDrying*smooth(.06,.30);
+ const edge=(1-amountDrying)*residual+amountDrying*smooth(.025,.22);
+ const scale=.62+.38*Math.sqrt(water);
+ return {wide:wide*scale,high:high*scale,water,edge,level};
+}
+const RAIN_POOL_PAINT_MIN=.025;
+return {outline,wash,ground,basin,spring,puddle,rain,drops,rainPoolSize,rainPoolPaint,RAIN_POOL_PAINT_MIN,shadeSway};
 });

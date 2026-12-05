@@ -294,7 +294,7 @@ function closeToday(restoreFocus=false){
 todayPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeToday(true);}});
 function toggleToday(){
  if(!todayPanel.hidden){closeToday(true);return;}
- if(tab!=='world'||editor||carry.session||inspector||adminOpen)return;
+ if(tab!=='world'||editor||carry.session||inspector||adminOpen||seasonShot)return;
  closeCard();todayPanel.hidden=false;todayLauncher.setAttribute('aria-expanded','true');
  updateToday(false);todayPanel.scrollTop=0;$('today-close').focus({preventScroll:true});
 }
@@ -613,7 +613,7 @@ const slides=new Map(),slideSel=new Set(),slideCls=n=>typeof n.className==='stri
 function slideKey(el){let k='',n=el;while(n&&n!==document.body){if(n.id){k='#'+n.id+k;break;}const c=slideCls(n),par=n.parentElement,i=par?[...par.children].filter(x=>x.tagName===n.tagName&&slideCls(x).join('.')===c.join('.')).indexOf(n):0;k='>'+n.tagName+(c.length?'.'+c.join('.'):'')+':'+i+k;n=par;}return tab+'|'+k;}
 document.addEventListener('scroll',e=>{const el=e.target;if(!(el instanceof Element)||el.scrollWidth<=el.clientWidth+1)return;slides.set(slideKey(el),el.scrollLeft);const c=slideCls(el);slideSel.add(el.tagName.toLowerCase()+(c.length?'.'+c.map(x=>CSS.escape(x)).join('.'):''));},true);
 new MutationObserver(ms=>{if(!slides.size)return;const sel=[...slideSel].join(',');for(const m of ms)for(const nd of m.addedNodes){if(!(nd instanceof Element))continue;for(const el of [...(nd.matches(sel)?[nd]:[]),...nd.querySelectorAll(sel)]){const v=slides.get(slideKey(el));if(v!=null&&el.scrollLeft!==v&&el.scrollWidth>el.clientWidth+1)el.scrollLeft=v;}}}).observe(document.body,{childList:true,subtree:true});
-function switchTab(next){if(next!==tab)scene.silenceDialogue();if(tab==='visit'&&next!=='visit'){if(state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;clearTimeout(visitTimer);visitReaction=null;}stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=scene.sunlightSeen=state.worldTick;scene.sunlightPulse=null;gainMark.hidden=true;$('sunlight-balance').setAttribute('aria-expanded','false');if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===(next==='detail'?returnPage:next);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();}
+function switchTab(next){closeSeasonShot();if(next!==tab)scene.silenceDialogue();if(tab==='visit'&&next!=='visit'){if(state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;clearTimeout(visitTimer);visitReaction=null;}stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=scene.sunlightSeen=state.worldTick;scene.sunlightPulse=null;gainMark.hidden=true;$('sunlight-balance').setAttribute('aria-expanded','false');if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===(next==='detail'?returnPage:next);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();}
 // 1.2.6: choosing an item on a page (a climate card low in 설정, a friend's switch in 자세히 보기, a 도감 entry) rebuilt the page and
 // sent it back to the top. The same view keeps its scroll; a different tab, 도감 tab or friend starts at the top.
 let pageView='';function renderPage(){const page=$('page'),view=tab+'|'+(tab==='dex'?dex:'')+'|'+(tab==='detail'?selected:''),keep=view===pageView?page.scrollTop:0;renderPageNow();pageView=view;page.scrollTop=keep;}
@@ -1699,27 +1699,36 @@ viewButtons();$('photo').innerHTML=icon('camera');
 $('overview').onclick=()=>{carry.cancel();scene.onManualCamera();if(scene.camera.overview){scene.camera.setOverview(false);scene.camera.reset();}else scene.camera.setOverview(true);viewButtons();scene.cameraChanged();scene.saveCamera();};
 /* 0.8.2 사진 (user: "카메라 버튼 … 줌 하거나 줌 아웃 하면 지금 월드 화면 딱 그 구도가 스샷 … 버튼들은 안 찍히는 구조"): only the world
    canvas is saved (buttons, hints and cards are page elements, not part of it); the selection ring is left out of the photo */
-function saveForestPhoto(url,caption,download=false){
+function saveForestPhoto(url,caption,download=false,tag){
  if(!url.startsWith('data:image/png;base64,')){notice('사진을 찍지 못했어요.');return;}
  $('world').classList.remove('flash');void $('world').offsetWidth;$('world').classList.add('flash');
  const d=new Date(),p2=n=>String(n).padStart(2,'0'),name='여백의숲-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'-'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+'-'+String(d.getMilliseconds()).padStart(3,'0')+'.png';
- const saved='사진을 찍었어요. 오늘의 숲에서 앨범을 열 수 있어요.';
+ const saved=tag?'':'사진을 찍었어요. 오늘의 숲에서 앨범을 열 수 있어요.';
  const failure='사진을 저장하지 못했어요.';
  if(native?.savePhoto){
-  try{notice(native.savePhoto(url,name,caption)?saved:failure);}catch{notice(failure);}
-  return;
+  try{
+   const result=tag?native.saveSeasonPhoto(url,name,caption,tag.season,tag.group):native.savePhoto(url,name,caption);
+   if(result===2){notice('사진은 저장했지만 사계절 칸에 담지 못했어요.');return false;}
+   if(!result||saved)notice(result?saved:failure);
+   return !!result;
+  }catch{notice(failure);return false;}
  }
  if(download){
   const link=document.createElement('a');link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();
  }
- return ForestPhotoAlbum.save(url,caption,+d).then(
-  ()=>notice(saved),()=>notice(download?'사진을 내려받았어요. 앨범에는 담지 못했어요.':failure));
+ return ForestPhotoAlbum.save(url,caption,+d,tag).then(
+  ()=>{if(saved)notice(saved);return true;},
+  ()=>{notice(download?'사진을 내려받았어요. 앨범에는 담지 못했어요.':failure);return false;});
+}
+function captureForestPhoto(){
+ carry.cancel();const sel=scene.selected;
+ try{scene.selected=null;scene.draw();return $('garden').toDataURL('image/png');}
+ catch{return '';}
+ finally{scene.selected=sel;if(sel)try{scene.draw();}catch{}}
 }
 function takePhoto(){
- if(!scene.ready||inspector||storySession)return;
- carry.cancel();const sel=scene.selected;let url='';
- try{scene.selected=null;scene.draw();url=$('garden').toDataURL('image/png');}catch{}finally{scene.selected=sel;scene.draw();}
- const cam=scene.camera;
+ if(!scene.ready||inspector||storySession||seasonShot)return;
+ const cam=scene.camera,url=captureForestPhoto();
  saveForestPhoto(url,ForestPhotoAlbum.caption(state,cam.world(cam.vw/2,cam.vh/2),cam.overview),true);
 }
 async function takeMomentPhoto(){
@@ -1738,12 +1747,11 @@ async function takeMomentPhoto(){
 }
 $('photo').onclick=takePhoto;
 
-let album;
-async function openAlbum(){
- if(storySession)return;
- if(todayPanel.hidden)return;
+let album,seasonShot;
+async function openAlbum(fromCapture=false){
+ if(storySession||!fromCapture&&todayPanel.hidden)return;
  $('toast').classList.remove('show');
- const view={photos:null,preview:null,scroll:0,urls:[]};
+ const view={photos:null,seasonPhotos:[],frame:ForestPhotoAlbum.readFrame(localStorage),preview:null,scroll:0,urls:[]};
  album=view;
  switchTab('album');
  $('album-back').focus();
@@ -1751,7 +1759,7 @@ async function openAlbum(){
   const rows=native?.listPhotos?JSON.parse(native.listPhotos()):await ForestPhotoAlbum.recent();
   if(album!==view)return;
   if(!Array.isArray(rows))throw Error('Album unavailable');
-  view.photos=rows.slice(0,ForestPhotoAlbum.LIMIT).filter(row=>/^\d{1,19}$/.test(row?.id)).map(row=>{
+  const photos=rows.slice(0,ForestPhotoAlbum.LIMIT+4).filter(row=>/^\d{1,19}$/.test(row?.id)).map(row=>{
    const id=String(row.id);
    if(row.photo){
     const url=URL.createObjectURL(row.photo);
@@ -1760,6 +1768,8 @@ async function openAlbum(){
    }
    return {...row,id,thumb:'/forest-album/thumb/'+id,src:'/forest-album/photo/'+id};
   });
+  view.photos=photos.filter(row=>row.recent!==false).slice(0,ForestPhotoAlbum.LIMIT);
+  if(view.frame)view.seasonPhotos=photos.filter(row=>row.group===view.frame.group);
  }catch{
   if(album!==view)return;
   view.failed=true;
@@ -1783,7 +1793,7 @@ function renderAlbum(page){
   img.addEventListener('error',()=>{img.hidden=true;img.nextElementSibling.hidden=false;},{once:true});
   return;
  }
- page.insertAdjacentHTML('beforeend','<h2>숲의 앨범</h2>');
+ page.insertAdjacentHTML('beforeend','<h2>숲의 앨범</h2>'+seasonAlbumMarkup());
  if(!album.photos?.length){
   const message=album.failed?'앨범을 불러오지 못했어요.':album.photos?'아직 사진이 없어요. 월드에서 카메라를 눌러 찍어보세요.':'사진을 불러오고 있어요.';
   page.insertAdjacentHTML('beforeend','<p class="sub" role="status">'+message+'</p>');
@@ -1793,10 +1803,21 @@ function renderAlbum(page){
   '<button class="album-tile" data-action="album-photo" data-id="'+row.id+'"><img src="'+escape(row.thumb)+'" alt="" loading="lazy"><span>'
   +escape(row.caption||date(row.created)||'숲의 사진')+'</span></button>').join('')+'</div>');
 }
-function openAlbumPhoto(id){
- const photo=album.photos?.find(row=>row.id===id);
+function seasonAlbumMarkup(){
+ const slots=F.Environment.SEASONS.map(season=>{
+  const name=F.Environment.SEASON_NAMES[season],photo=album.seasonPhotos.find(row=>row.season===season);
+  return photo?'<button class="season-tile" data-action="album-photo" data-id="'+photo.id+'" data-season-slot="'+season+'" aria-label="'+name+' 사진"><img src="'+escape(photo.thumb)+'" alt="" loading="lazy"><span>'+name+'</span></button>':
+   '<div class="season-tile empty" data-season-slot="'+season+'"><span>'+name+'</span><small>'+ (album.photos?'사진 없음':'—')+'</small></div>';
+ }).join('');
+ return '<section class="season-album" aria-labelledby="season-album-title"><h3 id="season-album-title">같은 자리, 사계절</h3><div class="season-grid">'+slots+'</div>'
+  +'<div class="season-actions"><button class="secondary" data-action="season-visit">'+(album.frame?'저장한 구도로 가기':'구도 정하기')+'</button>'
+  +(album.frame?'<button class="text-button" data-action="season-reframe">구도 바꾸기</button>':'')+'</div></section>';
+}
+function openAlbumPhoto(id,season){
+ const photo=(season?album.seasonPhotos:album.photos)?.find(row=>row.id===id);
  if(!photo)return;
  album.scroll=$('page').scrollTop;
+ album.focusSlot=season;
  album.preview=photo;
  renderPage();
  $('page').scrollTop=0;
@@ -1808,12 +1829,74 @@ function backFromAlbum(){
   album.preview=null;
   renderPage();
   $('page').scrollTop=album.scroll;
-  $('page').querySelector('[data-action="album-photo"][data-id="'+photo.id+'"]')?.focus({preventScroll:true});
+  const selector=album.focusSlot?'[data-season-slot="'+album.focusSlot+'"]':'[data-action="album-photo"][data-id="'+photo.id+'"]:not([data-season-slot])';
+  $('page').querySelector(selector)?.focus({preventScroll:true});
  }else{
   switchTab('world');
   toggleToday();
   todayPanel.querySelector('[data-action="album-open"]').focus({preventScroll:true});
  }
+}
+function closeSeasonShot(){
+ if(!seasonShot)return;
+ seasonShot=null;
+ scene.inputLocked=false;
+ $('season-shot').hidden=true;
+ $('world').classList.remove('season-framing','season-framing-fixed');
+}
+function restoreSeasonFrame(frame){
+ releaseFriendFocus();
+ const camera=scene.camera;
+ scene.syncWorld(F.World.bounds(state));
+ camera.setOverview(!!frame.overview);
+ Object.assign(camera,{cx:frame.cx,cy:frame.cy,z:frame.z});
+ camera.clamp();
+ scene.cameraChanged();
+ return ['cx','cy','z'].every(key=>Math.abs(camera[key]-frame[key])<.00001);
+}
+function beginSeasonShot(reframe=false){
+ if(!scene.ready||storySession||inspector)return;
+ const frame=reframe?null:album.frame;
+ switchTab('world');
+ seasonShot={frame,busy:false,reachable:!frame||restoreSeasonFrame(frame)};
+ scene.inputLocked=true;
+ $('world').classList.add('season-framing');
+ $('season-shot').hidden=false;
+ updateSeasonShot();
+ $('season-shot').querySelector('[data-action="season-cancel"]').focus({preventScroll:true});
+}
+function updateSeasonShot(){
+ if(!seasonShot)return;
+ const shot=seasonShot,{name}=F.Environment.calendar(state);
+ $('world').classList.toggle('season-framing-fixed',!!shot.frame);
+ const text=shot.frame?(shot.reachable?'같은 자리, 사계절':'이 구도로 돌아갈 수 없어요.'):'사진에 담을 위치와 배율을 정해 주세요.';
+ updateText($('season-shot-note'),text);
+ updateText($('season-shot-save'),shot.frame?name+' 사진 찍기':'구도 저장');
+ $('season-shot-save').disabled=shot.busy||!shot.reachable;
+}
+async function captureSeason(){
+ const shot=seasonShot;
+ if(!shot||shot.busy||!shot.reachable||!scene.ready||inspector||storySession)return;
+ if(!shot.frame){
+  try{shot.frame=ForestPhotoAlbum.writeFrame(localStorage,scene.camera);}
+  catch{notice('구도를 저장하지 못했어요.');return;}
+  scene.inputLocked=true;
+  updateSeasonShot();
+  return;
+ }
+ shot.reachable=restoreSeasonFrame(shot.frame);
+ if(!shot.reachable){updateSeasonShot();return;}
+ const {id:season,name}=F.Environment.calendar(state),point={x:shot.frame.cx,y:shot.frame.cy};
+ const caption=ForestPhotoAlbum.caption(state,point,shot.frame.overview);
+ shot.busy=true;
+ updateSeasonShot();
+ try{
+  const ok=await saveForestPhoto(captureForestPhoto(),caption,false,{season,group:shot.frame.group});
+  if(ok&&seasonShot===shot){
+   await openAlbum(true);
+   if(tab==='album')notice(name+' 사진을 앨범에 담았어요.');
+  }
+ }finally{if(seasonShot===shot){shot.busy=false;updateSeasonShot();}}
 }
 /* 1.1.7 영상 (user: "일정시간 월드를 비디오 녹화" → "최대 시간은 1분 … 그 안에서 찍다가 정지"): records the world canvas only, like the photo
    (no buttons, cards or selection ring), with the game's sound when it is on; tap again to stop, it stops by itself at one minute.
@@ -2008,7 +2091,7 @@ function focusWorld(point,minZoom=0){
  cam.z=Math.max(cam.z,minZoom);
  cam.cx=point.x;cam.cy=point.y;cam.clamp();scene.cameraChanged();scene.saveCamera();
 }
-function update(){if(!state)return;updateFriendActivities();updateWaitingGuest();updateWaitingFriends();updateVisitHistory();syncGuestTarget();
+function update(){if(!state)return;updateSeasonShot();updateFriendActivities();updateWaitingGuest();updateWaitingFriends();updateVisitHistory();syncGuestTarget();
  if(adminOpen&&adminTab==='weather')syncAdminWeather();
  if(tab==='dex'&&dex==='neighbors')updateNeighborSightings();
  if(tab==='detail'){
@@ -2064,8 +2147,16 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='today-live'||a==='today-story'){followToday(a,b.dataset.id);return;}
  if(a==='show-neighbor'&&tab==='dex'&&dex==='neighbors'){showNeighbor(b.dataset.id);return;}
  if(a==='album-open'){openAlbum();return;}
- if(tab==='album'&&a==='album-photo'){openAlbumPhoto(b.dataset.id);return;}
+ if(tab==='album'&&a==='album-photo'){openAlbumPhoto(b.dataset.id,b.dataset.seasonSlot);return;}
  if(tab==='album'&&a==='album-back'){backFromAlbum();return;}
+ if(tab==='album'&&a==='season-visit'){beginSeasonShot();return;}
+ if(tab==='album'&&a==='season-reframe'){
+  dialog('구도 바꾸기','사계절 칸을 새로 시작해요. 최근 사진은 앨범에서 계속 볼 수 있어요.',[
+   {label:'취소',fn:closeDialog},{label:'구도 바꾸기',primary:true,fn:()=>{closeDialog();beginSeasonShot(true);}}
+  ]);return;
+ }
+ if(a==='season-cancel'&&seasonShot){openAlbum(true);return;}
+ if(a==='season-capture'){captureSeason();return;}
  if(a==='admin-motion-species'&&adminOpen){motionSpecies=b.dataset.id;renderAdmin();return;}
  if(a==='admin-motion-play'){startMotionPreview(b.dataset.id,b.dataset.species);return;}
  if(a==='spore-collect'){commit(s=>F.Recruitment.collectSpore(s,b.dataset.id),()=>notice('포자를 채집했어요.'));return;}
@@ -2279,7 +2370,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
 function pause(){scene.silenceDialogue();moments.discard();if(inspector){stopMotionPreview();renderAdmin();}stopRecording();if(!state||!ready)return;scene.onManualCamera();carry.cancel();audio.pause();foreground=false;scene.paused=true;F.pause(state);if(!write(state))saveFailure();last=performance.now();acc=0;}
 function nativeResume(){if(!ready)return;foreground=true;audio.unlock();scene.tick=null;const next=F.clone(state),summary=F.resume(next);if(!write(next)){saveFailure();return;}state=next;moments.list(state);for(const p of state.individuals)delete p.motion;last=performance.now();acc=0;scene.paused=tab!=='world'||!$('welcome').hidden;if(summary.seconds>60)notice('쉬는 동안 기운을 천천히 회복했어요.'+(summary.xp?' 성장 +'+summary.xp+' XP':''));update();}
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
-function back(){if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){cancelEditorPlacement();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='admin'){switchTab('settings');return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
+function back(){if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(seasonShot){openAlbum(true);return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){cancelEditorPlacement();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='admin'){switchTab('settings');return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
 window.RidleyApp={nativePause:pause,nativeResume,back,notice,offerImport};
 function puddleOnScreen(friend,pool){
  if(editor)return false;

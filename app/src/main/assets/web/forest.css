@@ -478,3 +478,18 @@ body:has(#world.playing-moment) #toast{top:calc(100px + env(safe-area-inset-top)
 .adm .adm-season-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:7px 0}
 .adm .adm-season-options .pill{padding:4px;min-height:40px}
 .adm[data-tab="season-preview"]{height:min(31%,242px);min-height:196px}
+
+.season-album{margin:10px 0 22px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
+.season-album h3{margin:0 0 12px;font:600 19px Gowun,serif;color:var(--ink)}
+.season-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.season-tile{min-width:0;min-height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-size:14px}
+.season-tile img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain}
+.season-tile.empty{border-style:dashed}
+.season-tile small,.season-shot span{color:var(--muted);font-size:12px}
+.season-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:12px}
+.season-actions button,.season-shot button{min-height:42px}
+.season-shot{position:absolute;z-index:7;inset:auto 10px 10px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;padding:7px 10px;border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:0 3px 14px #1b241415}
+.season-shot[hidden]{display:none}
+.season-shot span{flex:1;min-width:87px}
+#world.season-framing :is(.today-open,.view-buttons,#targets,.hint,#world-note){visibility:hidden}
+#world.season-framing-fixed #garden{pointer-events:none}

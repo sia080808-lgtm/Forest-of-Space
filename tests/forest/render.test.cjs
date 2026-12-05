@@ -856,3 +856,32 @@ test('the spring shelter feathers the white cutout without changing the recessed
  a.ok(a1(275,240)[3]<36);
  a.deepEqual(a1(275,130),a0(275,130));
 });
+
+test('trees use their current crown size and the leaf shade projects ahead of its stem',()=>{
+ const {scene}=sceneFixture(),shade={id:'shade',x:.78,y:.73};
+ const visible={x0:0,x1:1.3,y0:0,y1:1.3};
+ scene.assets.treeGrowth={};
+ const ordered=(tree,restore)=>Array.from(scene.vegetationLayers(tree?[tree]:[],[shade],visible,restore),layer=>layer.p.id);
+ for(const growthAge of [0,1199,1200,3599,3600,undefined]){
+  const tree={id:'zelkova-1',x:shade.x,y:.80,growthAge};
+  a.deepEqual(ordered(tree),['shade',tree.id]);
+  a.deepEqual(ordered({...tree,y:.748}),[tree.id,'shade'],'the resting edge still belongs to the shade');
+  a.deepEqual(ordered(null,{...tree,stored:true}),['shade',tree.id]);
+ }
+ const tall={id:'zelkova-1',x:.78,y:.97,growthAge:3600};
+ const sapling={...tall,growthAge:0};
+ a.deepEqual(ordered(tall),['shade',tall.id]);
+ a.deepEqual(ordered(sapling),[sapling.id,'shade'],'a short sapling does not move a leaf it cannot reach');
+});
+
+test('shade copies and restoration previews keep one foliage pass in perspective order',()=>{
+ const {scene}=sceneFixture(),back={id:'shade',x:.64,y:.72},front={id:'shade-2',x:.78,y:.775};
+ const tree={id:'zelkova-1',x:.78,y:.835,growthAge:3600};
+ const layers=scene.vegetationLayers([tree],[front],{x0:0,x1:1.3,y0:0,y1:1.3},back);
+ a.deepEqual(Array.from(layers,l=>[l.p.id,l.ghost]),[[back.id,true],[back.id,true],[front.id,false],[tree.id,false]]);
+ const rendered=[];
+ scene.canopy=(p,part)=>rendered.push([p.id,part]);
+ scene.drawTreeArt=(c,p)=>rendered.push([p.id,'tree']);
+ for(const layer of layers)scene.paintVegetation(scene.ctx,layer,360,576);
+ a.deepEqual(rendered,[[back.id,'base'],[back.id,'leaves'],[front.id,'leaves'],[tree.id,'tree']]);
+});
