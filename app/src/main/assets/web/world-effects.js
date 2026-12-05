@@ -112,6 +112,7 @@ function smooth(a,b,t){
 }
 const groundSnowMaps=new WeakMap();
 const SNOW_PIXELS=150000, SNOW_LEVELS=64;
+const SNOW_MARGIN_X=.72,SNOW_MARGIN_Y=.45;
 const mix=(a,b,t)=>a+(b-a)*t;
 function snowGrain(x,y){
  const seed=Math.imul(x,0x9e3779b9)^Math.imul(y,0x85ebca77);
@@ -122,10 +123,10 @@ function snowNoise(x,y){
  const ix=Math.floor(x),iy=Math.floor(y),u=smooth(0,1,x-ix),v=smooth(0,1,y-iy);
  return mix(mix(snowGrain(ix,iy),snowGrain(ix+1,iy),u),mix(snowGrain(ix,iy+1),snowGrain(ix+1,iy+1),u),v);
 }
-function snowPaper(bounds,width,height){
+function snowPaper(bounds,extent,width,height){
  const scale=Math.min(.72,Math.sqrt(SNOW_PIXELS/(width*height)));
  const w=Math.max(1,Math.floor(width*scale)),h=Math.max(1,Math.floor(height*scale));
- const nx=Math.ceil((bounds.x1-bounds.x0)*20),ny=Math.ceil((bounds.y1-bounds.y0)*30);
+ const nx=Math.ceil((extent.x1-extent.x0)*20),ny=Math.ceil((extent.y1-extent.y0)*30);
  const art=canvas(w,h),ctx=art.getContext('2d'),pixels=ctx.createImageData(w,h);
  const powder=new Float32Array(w*h),specks=new Float32Array(w*h),threshold=new Float32Array(w*h);
  const column=new Uint16Array(w),fraction=new Float32Array(w),edge=new Uint8Array(w*h);
@@ -133,34 +134,39 @@ function snowPaper(bounds,width,height){
   const x=i*nx/w;column[i]=Math.floor(x);fraction[i]=x-column[i];
  }
  for(let j=0,i=0;j<h;j++)for(let k=0;k<w;k++,i++){
-  const x=mix(bounds.x0,bounds.x1,k/w),y=mix(bounds.y0,bounds.y1,j/h);
+  const x=mix(extent.x0,extent.x1,(k+.5)/w),y=mix(extent.y0,extent.y1,(j+.5)/h);
   const broad=snowNoise(x*8+4,y*12+9);
   const brush=.55*snowNoise(x*37+15,y*63)+.30*broad+.15*snowNoise(x*86,y*125);
   const grain=snowNoise(x*190,y*240);
   powder[i]=.19+.15*grain;specks[i]=.38*smooth(.67,.86,grain);
   threshold[i]=.23+.54*brush;
-  const distance=Math.min(x-bounds.x0,bounds.x1-x,(y-bounds.y0)*1.6,(bounds.y1-y)*1.6);
-  edge[i]=Math.round(255*smooth(.008,.091+brush*.078,distance));
-  const tint=-5+3*grain+3*broad;
-  pixels.data[i*4]=246+tint;pixels.data[i*4+1]=248+tint;pixels.data[i*4+2]=247+tint;
+  // Snow softens past the playable ground, with broad rounded drifts and smaller gaps.
+  const dx=Math.max(bounds.x0-x,x-bounds.x1),dy=1.6*Math.max(bounds.y0-y,y-bounds.y1);
+  const distance=Math.hypot(Math.max(0,dx),Math.max(0,dy))+Math.min(0,Math.max(dx,dy));
+  const drift=snowNoise(x*3.8+11,y*5.7+2);
+  edge[i]=Math.round(255*(1-smooth(-.065+drift*.19,.31+drift*.30,distance+(brush-.5)*.065)));
+  const tint=-6+4*grain+6*broad+6*drift;
+  pixels.data[i*4]=244+tint;pixels.data[i*4+1]=247+tint;pixels.data[i*4+2]=247+tint;
  }
- return {art,ctx,pixels,powder,specks,threshold,column,fraction,edge,bounds,nx,ny,depth:new Float32Array((nx+1)*(ny+1))};
+ return {art,ctx,pixels,powder,specks,threshold,column,fraction,edge,extent,nx,ny,depth:new Float32Array((nx+1)*(ny+1))};
 }
-function snowDepth(map,sources){
- const {bounds,nx,ny,depth}=map;
+function snowDepth(map,sources,thaw){
+ const {extent,nx,ny,depth}=map;
  for(let j=0,index=0;j<=ny;j++)for(let i=0;i<=nx;i++,index++){
-  const x=mix(bounds.x0,bounds.x1,i/nx),y=mix(bounds.y0,bounds.y1,j/ny);
+  const x=mix(extent.x0,extent.x1,i/nx),y=mix(extent.y0,extent.y1,j/ny);
   let amount=0,weight=0,nearest=Infinity,local=0;
   for(const p of sources){
    const d=(p.x-x)**2+((p.y-y)*1.55)**2,k=1/(.012+d)**1.65;
    amount+=p.depth*k;weight+=k;
    if(d<nearest){nearest=d;local=p.depth;}
   }
-  depth[index]=mix(amount/weight,local,.22*(1-smooth(.007,.06,nearest)));
+  const settled=mix(amount/weight,local,.22*(1-smooth(.007,.06,nearest)));
+  const openSoil=thaw ? .22*smooth(.074,.58,nearest)*(1-.5*smooth(.55,.99,settled)) : 0;
+  depth[index]=settled*(1-openSoil);
  }
 }
-function paintSnowPaper(map,sources){
- snowDepth(map,sources);
+function paintSnowPaper(map,sources,thaw){
+ snowDepth(map,sources,thaw);
  const {art,ctx,pixels,powder,specks,threshold,column,fraction,edge,depth,nx,ny}=map;
  const w=art.width,h=art.height,stride=nx+1;
  let opacity=0;
@@ -179,26 +185,30 @@ function paintSnowPaper(map,sources){
  ctx.putImageData(pixels,0,0);
  return opacity/(w*h);
 }
-function groundSnow(c,s,bounds,w,h){
+function groundSnow(c,s,bounds,w,h,thaw=false){
  const size=[bounds.x0,bounds.y0,bounds.x1,bounds.y1,w,h].join(':');
  let layer=groundSnowMaps.get(c);
- if(layer?.size!==size){layer={size,art:null,opacity:0,bounds};groundSnowMaps.set(c,layer);}
- if(layer.state===s&&layer.tick===s.worldTick&&layer.layout===s.layoutRevision)return layer;
- layer.state=s;layer.tick=s.worldTick;layer.layout=s.layoutRevision;
+ if(layer?.size!==size){
+  const extent={x0:bounds.x0-SNOW_MARGIN_X,x1:bounds.x1+SNOW_MARGIN_X,y0:bounds.y0-SNOW_MARGIN_Y,y1:bounds.y1+SNOW_MARGIN_Y};
+  layer={size,art:null,opacity:0,extent};groundSnowMaps.set(c,layer);
+ }
+ if(layer.state===s&&layer.tick===s.worldTick&&layer.layout===s.layoutRevision&&layer.thaw===thaw)return layer;
+ layer.state=s;layer.tick=s.worldTick;layer.layout=s.layoutRevision;layer.thaw=thaw;
  const sources=(s.patches??[]).filter(p=>p.exposure>0).map(p=>({
   x:p.x,y:p.y,depth:Math.round(unit((p.snowWater||0)/(12*p.exposure))*SNOW_LEVELS)/SNOW_LEVELS
  }));
- const key=sources.map(p=>p.x+':'+p.y+':'+p.depth).join('|');
+ const key=(thaw?'spring|':'winter|')+sources.map(p=>p.x+':'+p.y+':'+p.depth).join('|');
  if(key===layer.key)return layer;
  layer.key=key;
  if(!sources.some(p=>p.depth>.06)){layer.art=null;layer.opacity=0;return layer;}
- layer.map??=snowPaper(bounds,(bounds.x1-bounds.x0)*w,(bounds.y1-bounds.y0)*h);
- layer.art=layer.map.art;layer.opacity=paintSnowPaper(layer.map,sources);
+ const b=layer.extent;
+ layer.map??=snowPaper(bounds,b,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
+ layer.art=layer.map.art;layer.opacity=paintSnowPaper(layer.map,sources,thaw);
  return layer;
 }
 function groundSnowAt(layer,p){
  if(!layer?.art)return 0;
- const {bounds,art,map}=layer;
+ const {extent:bounds,art,map}=layer;
  const x=Math.floor((p.x-bounds.x0)/(bounds.x1-bounds.x0)*art.width);
  const y=Math.floor((p.y-bounds.y0)/(bounds.y1-bounds.y0)*art.height);
  if(x<0||x>=art.width||y<0||y>=art.height)return 0;

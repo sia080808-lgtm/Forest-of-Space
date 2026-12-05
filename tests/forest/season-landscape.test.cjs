@@ -56,6 +56,22 @@ test('winter ground follows stored patch snow through buildup and thaw without w
  a.equal(fx.groundSnowAt(ground(thaw),crevice),0);
 });
 
+test('snow fades beyond the outer paper and crosses the southern join while thaw exposes open soil',()=>{
+ const fx=require(web+'/world-effects'),s=game(),ctx=fx.canvas(1,1).getContext('2d');
+ s.world.regions=['forest','lakeshore','south'];
+ for(const p of s.patches)p.snowWater=p.exposure*12*.65;
+ const b=F.World.bounds(s),paint=thaw=>fx.groundSnow(ctx,s,b,360,576,thaw);
+ const winter=paint(false),sample=(l,x,y)=>fx.groundSnowAt(l,{x,y});
+ a.ok(sample(winter,.55,b.y0-.05)>.45,'snow continues past the northern map rectangle');
+ a.ok(sample(winter,.55,b.y1+.05)>.45,'snow continues past the south meadow');
+ a.equal(sample(winter,.55,b.y1+.44),0,'the wash finishes before the edge of the padded canvas');
+ const south=F.World.REGIONS.south.y0;
+ a.ok(Math.abs(sample(winter,.55,south-.016)-sample(winter,.55,south+.016))<.13);
+ const winterOpen=sample(winter,2.75,1.57),spring=paint(true);
+ a.ok(sample(spring,2.75,1.57)<winterOpen-.13,'the same stored snow thaws into irregular patches first on open ground');
+ a.equal(paint(false).thaw,false,'the cache refreshes if the season look changes on the same save tick');
+});
+
 test('the spring thaw painting fades in after winter and returns to the usual shore by the second preview',()=>{
  const art=require(web+'/season-art'),Admin=require(web+'/admin'),s=game();
  const shade=tick=>{s.worldTick=tick;return art.thawLandscape(E.calendar(s));};
@@ -138,12 +154,18 @@ test('mature spring ink does not erase the bare branches and accumulating snow k
    return c.getImageData(0,0,w,h).data;
   };
   const bare=pixels(sheets[0],3),snow=pixels(sheets[1],3);
-  let tint=0;
+  let tint=0,unsupported=0,brightUnsupported=0;
   for(let i=0;i<bare.length;i+=4){
    a.equal(snow[i+3],bare[i+3],'snow sits on the existing painted branch');
    if(bare[i+3]>100&&snow[i]>bare[i]+14)tint++;
+   const below=i+4*w*Math.round(h*.016);
+   if(species==='zelkova'&&below<bare.length&&bare[i+3]>100&&bare[below+3]<55){
+    unsupported++;
+    if(snow[i]>bare[i]+18)brightUnsupported++;
+   }
   }
   a.ok(tint>60,'light snow edges are visible on branches');
+  if(species==='zelkova')a.ok(brightUnsupported<unsupported*.035,'fine twigs without supporting wood keep their ink');
   for(const atlas of sheets){
    const spring=pixels(atlas,0);
    for(let i=3;i<bare.length;i+=4)a.ok(spring[i]>=bare[i],'foliage leaves the branch ink intact');
