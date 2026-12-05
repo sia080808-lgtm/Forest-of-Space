@@ -20,14 +20,16 @@ const Skills=typeof module==='object'?require('./skills.js'):globalThis.ForestSk
 const Friendship=typeof module==='object'?require('./friendship.js'):globalThis.ForestFriendship;
 const PlaceMemories=typeof module==='object'?require('./place-memories.js'):globalThis.ForestPlaceMemories;
 const AfterRain=typeof module==='object'?require('./after-rain.js'):globalThis.ForestAfterRain;
+const LakeFish=typeof module==='object'?require('./lake-fish.js'):globalThis.ForestLakeFish;
 const LakeLeaves=typeof module==='object'?require('./lake-leaves.js'):globalThis.ForestLakeLeaves;
+const MeadowButterfly=typeof module==='object'?require('./meadow-butterfly.js'):globalThis.ForestMeadowButterfly;
 const QuietSocial=typeof module==='object'?require('./quiet-social.js'):globalThis.ForestQuietSocial;
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.ForestSunlight;
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.26', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.27', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -108,7 +110,7 @@ function greetPlayerAfterHelp(s,held,busy,onScreen){
 function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen,
  shelfInviteOnScreen=()=>true}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
- s.worldTick++;Env.step(s,rng,event);World.updateIce(s);Trees.grow(s,s.worldTick);const w=s.weather;
+ s.worldTick++;Env.step(s,rng,event);World.updateIce(s);LakeFish.step(s);Trees.grow(s,s.worldTick);const w=s.weather;
  if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
  const recordMeeting=(activity,a,b,{x,y},place,arrival)=>{
   PlaceMemories.meeting(s,activity,a,b,place,arrival);
@@ -143,6 +145,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   leafWatch.key.startsWith(Env.season(s)+':')&&leafWatch.lead!==held&&
   !busy.has(leafWatch.lead)&&s.individuals.find(p=>p.id===leafWatch.lead&&LakeLeaves.free(p)&&
    (!p.stroll||p.stroll.arrivedAt!=null)&&!Vit.sleepTime(s,p));
+ const splashPoint=visible&&puddleOnScreen?LakeFish.landing(s):null;
  const walkers=[];
  for(const p of s.individuals)if(p.stroll?.perch&&(p.id===rider||participants.has(p.id)||p.skill||p.skillHold||p.shelterRequest||p.shelter?.phase!=='outside'))Trees.leavePerch(s,p);
  const transfers=[];for(const p of s.individuals)p.harvestTick=0;Social.collect(s,held,Env.precipitation(s,'rain'),Env.area);Social.nest(s,held,Env.precipitation(s,'rain'));
@@ -238,7 +241,10 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const watching=!beforeStroll&&watchLeader&&leafWatch.other===p.id&&LakeLeaves.strolling(p)&&
    !Object.values(Obj.needs(p)).some(Boolean)&&Space.distance(watchLeader,p)<=.35&&Space.distance(leafWatch.point,p)<=.38;
   const pause=!beforeStroll&&!watching?QuietSocial.sitBesideRestingFriend(s,p,quietRest):null;
-  const stroll=p.stroll,walk=beforeStroll||pause?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
+  const carpPause=!beforeStroll&&!pause&&!watching&&LakeFish.stopForSplash(s,p,splashPoint)&&
+   !Object.values(Obj.needs(p)).some(Boolean)&&puddleOnScreen(p,splashPoint);
+  const stroll=p.stroll,walk=beforeStroll||pause||carpPause?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
+  if(carpPause)stroll.deadline++;
   const freeWalk=walk?.distance>0&&!walk.passageYield&&p.action==='wander'&&
    !stroll.heat&&!stroll.lake&&!stroll.puddle&&!stroll.perch&&!stroll.shelf&&!stroll.ice&&!stroll.board;
   const freeVisit=visitMotion?.distance>0&&visit.free&&!p.guideTo;
@@ -270,7 +276,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const kind=p.motion.kind;
   const still=kind==='idle'||kind==='moss'&&p.motion.distance===0||
    kind==='rest'&&(Vit.restingAt(p,'rock')||p.stroll?.perch);
-  if(still&&photosynthesis.xp>0){
+  if(still&&!carpPause&&photosynthesis.xp>0){
    photoFriends.push({id:p.id,grade:photosynthesis.grade});
    p.motion.sunlight=true;
   }
@@ -293,6 +299,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  }
  Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held,recordMeeting);neighborStep(s,visible);Rec.worldStep(s,event,guestEngaged);Rec.tick(s,{Space,Social,rng,event,personality});firstDayGuides(s,visible);World.lakeStep(s,event);
  if(Sh.discoverSouth(s,event))s.world.southWalk={until:s.worldTick+Env.DAY_SECONDS-Env.dayTime(s),after:s.worldTick+1};
+ MeadowButterfly?.advance(s);
  if(visible){
   greetPlayerAfterHelp(s,held,busy,playerGreetingOnScreen);
   const invitation=Obj.inviteToShelf(s,walkers,held,busy,shelfInviteOnScreen);
@@ -618,6 +625,8 @@ function valid(s){
  if(!s.ledger||['rain','spring','evaporation','outflow','physiology'].some(k=>!finite(s.ledger[k]))||s.ledger.lake!=null&&!finite(s.ledger.lake)||s.ledger.admin!=null&&!Number.isFinite(s.ledger.admin))throw Error('물 원장이 올바르지 않아요.');
  if(!Array.isArray(s.events)||s.events.length>256||s.events.some(e=>typeof e.text!=='string'||!finite(e.tick))||!s.discoveries||Object.values(s.discoveries).some(d=>typeof d.text!=='string'||!finite(d.tick)))throw Error('관찰 기록이 올바르지 않아요.');
  if(!s.neighbor||!['none','trace','visiting'].includes(s.neighbor.stage)||['validSeconds','visitSeconds','absentSeconds','cooldown','visits'].some(k=>!finite(s.neighbor[k])))throw Error('작은 이웃 기록을 확인해 주세요.');
+ const brood=s.environment.meadowBroodAt;
+ if(brood!==undefined&&(!Number.isSafeInteger(brood)||brood<0||brood>s.worldTick))throw Error('나비의 성장 기록을 확인해 주세요.');
  if(s.offline&&(!finite(s.offline.at)||!finite(s.offline.processed,0,28800)||!['game','landscape'].includes(s.offline.mode)))throw Error('휴식 기록을 확인해 주세요.');
  return s;
 }
