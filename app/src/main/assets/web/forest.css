@@ -493,3 +493,9 @@ body:has(#world.playing-moment) #toast{top:calc(100px + env(safe-area-inset-top)
 .season-shot span{flex:1;min-width:87px}
 #world.season-framing :is(.today-open,.view-buttons,#targets,.hint,#world-note){visibility:hidden}
 #world.season-framing-fixed #garden{pointer-events:none}
+
+.object-memory-wrap:empty{display:none}
+.object-memory{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.object-memory small{color:var(--muted);font-size:11px}
+.object-memory p{margin:3px 0 0;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.object-memory button{flex:none;min-height:38px}

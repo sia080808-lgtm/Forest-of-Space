@@ -18,6 +18,7 @@ const Boat=typeof module==='object'?require('./lily-boat.js'):globalThis.ForestL
 const Swim=typeof module==='object'?require('./shore-swim.js'):globalThis.ForestShoreSwim;
 const Skills=typeof module==='object'?require('./skills.js'):globalThis.ForestSkills;
 const Friendship=typeof module==='object'?require('./friendship.js'):globalThis.ForestFriendship;
+const PlaceMemories=typeof module==='object'?require('./place-memories.js'):globalThis.ForestPlaceMemories;
 const AfterRain=typeof module==='object'?require('./after-rain.js'):globalThis.ForestAfterRain;
 const LakeLeaves=typeof module==='object'?require('./lake-leaves.js'):globalThis.ForestLakeLeaves;
 const QuietSocial=typeof module==='object'?require('./quiet-social.js'):globalThis.ForestQuietSocial;
@@ -26,7 +27,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.20', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.21', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -109,7 +110,10 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  if(s.mode!=='game'||!s.started||s.offline)return s;
  s.worldTick++;Env.step(s,rng,event);World.updateIce(s);Trees.grow(s,s.worldTick);const w=s.weather;
  if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
- const recordMeeting=(activity,a,b,{x,y})=>event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
+ const recordMeeting=(activity,a,b,{x,y},place,arrival)=>{
+  PlaceMemories.meeting(s,activity,a,b,place,arrival);
+  event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
+ };
  Obj.resources(s);Creatures.step(s,event);
  // Conservative transfer: each patch debits one pool, and every external loss is ledgered.
  // Existing riders can land before the planners run. New riders board only after
@@ -289,7 +293,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const invitation=Obj.inviteToShelf(s,walkers,held,busy,shelfInviteOnScreen);
   if(invitation)QuietSocial.markShelfInvitation(invitation,s.worldTick);
  }
- snapTiny(s);return s;
+ snapTiny(s);PlaceMemories.capture(s,held);return s;
 }
 function neighborStep(s,visible){
  const n=s.neighbor,c=s.patches.find(p=>p.id==='crevice'),m=s.patches.find(p=>p.id==='moss');
@@ -603,7 +607,7 @@ function valid(s){
  const firstDay=s.firstDay;
  if(firstDay!==undefined&&(!firstDay||typeof firstDay.followShown!=='boolean'||typeof firstDay.sunlightShown!=='boolean'||
     !Number.isInteger(firstDay.habitatSeconds)||!finite(firstDay.habitatSeconds,0,15)))throw Error('첫날 안내 기록을 확인해 주세요.');
- Sunlight.validate(s);Obj.validate(s);W.validate(s);Vit.validate(s);Skills.validate(s);Social.validate(s);Sh.validate(s);Env.validate(s);Rec.validate(s);FirstLife.validate(s);Hangouts.validate(s);
+ Sunlight.validate(s);Obj.validate(s);W.validate(s);Vit.validate(s);Skills.validate(s);Social.validate(s);Sh.validate(s);Env.validate(s);Rec.validate(s);FirstLife.validate(s);Hangouts.validate(s);PlaceMemories.validate(s);
  if(!s.settings||!['auto','day','night'].includes(s.settings.theme)||['reducedMotion','showName','showLevel','showState','showSpeech'].some(k=>typeof s.settings[k]!=='boolean')||['showFrame','showFriendSpeech'].some(k=>s.settings[k]!==undefined&&typeof s.settings[k]!=='boolean'))throw Error('설정 기록을 확인해 주세요.');
  if(!s.settings.audio||['master','music','environment','effects'].some(k=>!finite(s.settings.audio[k],0,1)))throw Error('소리 설정을 확인해 주세요.');
  if(!s.ledger||['rain','spring','evaporation','outflow','physiology'].some(k=>!finite(s.ledger[k]))||s.ledger.lake!=null&&!finite(s.ledger.lake)||s.ledger.admin!=null&&!Number.isFinite(s.ledger.admin))throw Error('물 원장이 올바르지 않아요.');
@@ -636,5 +640,5 @@ function copyForTick(s){
  return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,QuietSocial.copyForTick(s,next))));
 }
 function transaction(s,change,write){const next=copyForTick(s);change(next);valid(next);if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');return next;}
-return {Sunlight,FirstLife,Hangouts,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,settleVisit,step,advance,pause,resume,offlineStep,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
+return {Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,settleVisit,step,advance,pause,resume,offlineStep,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });

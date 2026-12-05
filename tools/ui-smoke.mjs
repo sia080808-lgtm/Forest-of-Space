@@ -1541,6 +1541,47 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  console.log('PASS: Today follows friends, map locations and tree growth, and preserves stored trees in the journal');
 }
 {
+ const doc=win.document,s=getState(),id='stone-shelf',original={deviceId:s.deviceId,placeMemories:s.placeMemories,regions:s.world.regions};
+ s.deviceId='place-memory-ui';
+ if(!F.World.southOpen(s))s.world.regions=[...s.world.regions,'south'];
+ const point=F.World.stoneShelf(s,id);
+ assert.ok(point);
+ const arrival=Math.floor((s.worldTick-7)/1200)*1200+120;
+ const at=arrival+5<=s.worldTick?arrival:arrival-1200;
+ const people=s.individuals.slice(0,2).map((p,index)=>({...p,...F.World.shelfSeat(point,index+1),stroll:{shelf:index+1,shelfId:id}}));
+ assert.equal(people.length,2);
+ const memory={kind:'shelf',tick:at+5,arrival:at,people:people.map(p=>({id:p.id,name:p.name}))};
+ s.placeMemories={[id]:memory};
+ const clip={id:'qa-place-replay',kind:'shelf-reunion',tick:at,placeId:id,point:{x:point.x,y:point.y},
+  names:people.map(p=>p.name),background:{...F.clone(s),placeMemories:undefined},
+  frames:Array.from({length:6},(_,i)=>({people,tick:at+i}))};
+ const key='forest-moments-v1:'+s.deviceId+':'+s.createdAt;
+ win.localStorage.setItem(key,JSON.stringify({clips:[clip],deleted:[]}));
+ click('[data-tab="world"]');scene.onSelect('patch',id);
+ const card=doc.getElementById('select-card'),replay=card.querySelector('[data-action="place-replay"]');
+ assert.ok(replay);
+ assert.match(card.querySelector('.object-memory').textContent,/이 자리의 기억.*나란히/);
+ const before=JSON.stringify(s);
+ replay.click();
+ assert.equal(doc.getElementById('moment-player').hidden,false);
+ click('#moment-close');
+ assert.equal(card.dataset.objectId,id);
+ assert.equal(doc.activeElement.dataset.action,'place-replay');
+ assert.equal(doc.getElementById('today-panel').hidden,true);
+ assert.equal(JSON.stringify(s),before);
+ s.placeMemories[id]={...memory,arrival:at+1};
+ win.__qa.update();
+ assert.equal(card.querySelector('[data-action="place-replay"]'),null,'another completed visit does not link an older clip');
+ assert.equal(doc.activeElement.dataset.action,'close-card');
+ click('[data-action="close-card"]');
+ win.localStorage.removeItem(key);
+ s.deviceId=original.deviceId;s.world.regions=original.regions;
+ if(original.placeMemories===undefined)delete s.placeMemories;else s.placeMemories=original.placeMemories;
+ win.__qa.update();
+ console.log('PASS: a saved place replay returns to the matching shelf card, preserves the save and rejects the wrong visit');
+}
+
+{
  const s=getState(),[first,second]=s.individuals;
  const friends=s.objects.friendships,ids=[first.id,second.id].sort(),key=JSON.stringify(ids);
  s.objects.friendships={};

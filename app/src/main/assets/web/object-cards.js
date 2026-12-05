@@ -113,15 +113,19 @@ function model(s,id){
  if(!f){const upgrade=O.upgradeStatus(s,id);if(upgrade){if(upgrade.level<3)m.rows.push(['확장까지 실제 이용',Math.floor(upgrade.stageUseSeconds)+' / '+upgrade.requiredSeconds+'초'],['공간·물량 부족 경험',upgrade.pressureEvidence?'충족':'아직 없음']);if(upgrade.level<3)m.actions.push({action:'object-expand',label:upgrade.ready?'넓어질 모습 보기':'확장 조건 확인',disabled:!upgrade.ready});else m.rows.push(['확장 단계','가장 넓은 자리']);}}
  return m;
 }
-function render(s,id,closeIcon='×'){const m=model(s,id);if(!m)return '';const gauge=m.gauge?'<div class="object-gauge" role="img" aria-label="'+escape(m.gauge.label)+'"><div class="object-meter">'+m.gauge.parts.map(p=>'<i class="tone-'+p.tone+'" style="width:'+Math.max(0,Math.min(100,p.value/m.gauge.max*100))+'%"></i>').join('')+'</div><div class="object-legend">'+m.gauge.parts.filter(p=>p.value>0).map(p=>'<span class="tone-'+p.tone+'">'+escape(p.label)+' '+escape(amount(p.value))+'</span>').join('')+'<span>여유 '+escape(amount(m.gauge.free))+'</span></div></div>':'';
+function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelter'?'shelter-0':id)){const m=model(s,id);if(!m)return '';const gauge=m.gauge?'<div class="object-gauge" role="img" aria-label="'+escape(m.gauge.label)+'"><div class="object-meter">'+m.gauge.parts.map(p=>'<i class="tone-'+p.tone+'" style="width:'+Math.max(0,Math.min(100,p.value/m.gauge.max*100))+'%"></i>').join('')+'</div><div class="object-legend">'+m.gauge.parts.filter(p=>p.value>0).map(p=>'<span class="tone-'+p.tone+'">'+escape(p.label)+' '+escape(amount(p.value))+'</span>').join('')+'<span>여유 '+escape(amount(m.gauge.free))+'</span></div></div>':'';
  const metrics=m.metrics.map(v=>'<div data-metric="'+v.id+'"><span>'+escape(v.label)+'</span><strong>'+escape(v.value)+'</strong>'+(v.note?'<small>'+escape(v.note)+'</small>':'')+'</div>').join('');
  const facts=m.rows.map(([k,v])=>'<div><dt>'+escape(k)+'</dt><dd>'+escape(v)+'</dd></div>').join('');
  const effects=m.effects.map(t=>'<p class="sub">'+escape(t)+'</p>').join('');
+ const memoryNote=memory?'<section class="object-memory" aria-label="이 자리의 기억"><div><small>이 자리의 기억 · '+escape(memory.label)+'</small>'
+  +'<p>'+escape(memory.text)+'</p></div>'+(memory.clipId?'<button type="button" class="today-replay-play" data-action="place-replay" data-id="'
+  +escape(memory.clipId)+'" aria-label="이 자리의 장면 재생">▶ 재생</button>':'')+'</section>':'';
  const actions=m.actions.map(a=>'<button class="secondary" data-action="'+a.action+'" data-id="'+escape(m.id)+'" '+(a.friend?'data-friend="'+escape(a.friend)+'" ':'')+(a.disabled?'disabled':'')+'>'+escape(a.label)+'</button>').join('');
  return '<div class="select-head object-head"><div data-object-content="heading"><h2>'+escape(m.name)+'</h2><p>'+escape(m.description)+'</p></div>'+
   '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+closeIcon+'</button></div>'+
   '<div class="object-metrics" data-object-content="metrics">'+metrics+'</div>'+
   '<div data-object-content="gauge">'+gauge+'</div><p class="object-status" data-object-content="status">'+escape(m.status)+'</p>'+
+  '<div class="object-memory-wrap" data-object-content="memory">'+memoryNote+'</div>'+
   '<details data-object-details="conditions"><summary>'+(m.facility?'이용 안내':'이용·보충·확장 조건')+'</summary>'+
   '<dl class="object-facts" data-object-content="facts">'+facts+'</dl><div data-object-content="effects">'+effects+'</div>'+
   '<div class="button-pair object-actions"'+(actions?'':' hidden')+'>'+actions+'</div></details>';

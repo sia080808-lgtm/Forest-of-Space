@@ -79,7 +79,7 @@ function validClip(c){
    day(frame.tick)===day(c.tick)&&frame.tick===c.frames[0].tick+i));
 }
 function create(storage,onStorageError){
- let worldKey,lastTick,lastSample,records=[],deleted=[],shelfVisits=new Map(),skillDrafts=new Map(),warmDrafts=new Map();
+ let worldKey,lastTick,lastSample,records=[],deleted=[],onDisk=new Map(),shelfVisits=new Map(),skillDrafts=new Map(),warmDrafts=new Map();
  const pending=new Map(),leafClips=new Map(),snowDrafts=new Map();
  let sharedClip;
  let leafStep,previousLeafStep;
@@ -88,18 +88,19 @@ function create(storage,onStorageError){
  function save(clips=records,removed=deleted){
   try{
    storage?.setItem(worldKey,JSON.stringify({clips,deleted:removed}));
+   if(storage?.setItem)onDisk=new Map(clips.map(c=>[c.id,c.tick]));
    return true;
   }catch{return false;}
  }
  function switchWorld(s){
   const key=keyFor(s);
   if(key!==worldKey){
-   worldKey=key;lastTick=lastSample=undefined;records=[];deleted=[];discard();
+   worldKey=key;lastTick=lastSample=undefined;records=[];deleted=[];onDisk.clear();discard();
    try{
     const raw=storage?.getItem(key);
     const saved=raw?JSON.parse(raw):null;
     const clips=Array.isArray(saved)?saved:saved?.clips;
-    if(Array.isArray(clips))records=clips.filter(validClip);
+    if(Array.isArray(clips)){records=clips.filter(validClip);onDisk=new Map(records.map(c=>[c.id,c.tick]));}
     if(Array.isArray(saved?.deleted))deleted=saved.deleted.filter(e=>typeof e?.id==='string'&&Number.isSafeInteger(e.tick));
    }catch{}
   }
@@ -116,7 +117,7 @@ function create(storage,onStorageError){
   lastTick=s.worldTick;
  }
  function background(s){
-  return clone({...s,individuals:[],events:[],legacy:null,recruitment:{...s.recruitment,visitor:null}});
+  return clone({...s,individuals:[],events:[],placeMemories:undefined,legacy:null,recruitment:{...s.recruitment,visitor:null}});
  }
  function addScene(clip,keep=c=>c.id!==clip.id){
   const previous=records.find(c=>c.id===clip.id);
@@ -172,7 +173,7 @@ function create(storage,onStorageError){
    const looksAt=(p,q)=>p.motion.quietLook?.kind==='shelf'&&p.motion.quietLook.id===q.id&&p.motion.quietLook.tick===at;
    if(!visit.clip&&looksAt(host,guest)&&looksAt(guest,host)&&(arrivedInMotion||
     visit.frames.some(f=>f.tick<at&&f.people[1].motion.distance>0))){
-    visit.clip={id,kind:SHELF,tick:at,point:{x:shelf.x,y:shelf.y},names:[host.name,guest.name],background:background(s),frames:visit.frames};
+    visit.clip={id,kind:SHELF,tick:at,placeId:shelf.id,point:{x:shelf.x,y:shelf.y},names:[host.name,guest.name],background:background(s),frames:visit.frames};
    }
    if(!visit.clip&&s.worldTick>=at+1)continue;
    visit.frames.push(frame());
@@ -455,6 +456,17 @@ function create(storage,onStorageError){
   if(!save(kept))return false;
   records=kept;return true;
  }
+ function placeClip(s,id,memory){
+  if(memory?.kind!=='shelf'||memory.arrival===undefined)return null;
+  switchWorld(s);
+  const friends=new Set(memory.people.map(p=>p.id)),W=dep('world');
+  return records.find(c=>{
+   if(c.kind!==SHELF||c.tick!==memory.arrival||c.tick>s.worldTick||onDisk.get(c.id)!==c.tick)return false;
+   const people=c.frames.find(f=>f.tick===c.tick)?.people;
+   return people?.length===friends.size&&(!c.placeId||c.placeId===id)&&
+    people.every(p=>friends.has(p.id)&&p.stroll?.shelf&&(p.stroll.shelfId??W.SHELF_IDS[0])===id);
+  })??null;
+ }
  function hasUnread(s){switchWorld(s);return records.some(c=>c.unread===true&&c.tick<=s.worldTick);}
  function markRead(s){
   if(!hasUnread(s))return true;
@@ -465,7 +477,7 @@ function create(storage,onStorageError){
   });
   return save();
  }
- return {sample,brush,shared,snowTrail,remove,toggleStar,list(s){switchWorld(s);return records;},
+ return {sample,brush,shared,snowTrail,remove,toggleStar,placeClip,list(s){switchWorld(s);return records;},
   hiddenEvents(s){switchWorld(s);return new Set([...deleted.map(e=>e.id),...records.map(c=>eventId(s,c)).filter(Boolean)]);},
   hasUnread,markRead,discard};
 }
