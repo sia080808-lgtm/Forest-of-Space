@@ -368,7 +368,7 @@ function followToday(action,id){
   if(tree){focusWorld(tree,1);scene.onSelect('patch',tree.id);}
   return;
  }
- if(item.target.point){focusWorld(item.target.point,item.target.neighbor?NEIGHBOR_ZOOM:0);return;}
+ if(item.target.point){focusWorld(item.target.point,item.target.neighbor?NEIGHBOR_ZOOM:item.target.trail ? .92 : 0);return;}
  const p=state.individuals.find(p=>p.id===item.target.individual);
  if(p?.active)findFriend(p);
  else if(p){returnPage='world';switchTab('detail');selected=p.id;renderPage();}

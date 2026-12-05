@@ -27,7 +27,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.25', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.26', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -121,7 +121,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  const previousRider=s.world?.lake?.boat?.rider;
  if(previousRider)Boat.step(s,held,rng);
  Swim.check(s,held);
- Obj.prepare(s,held,rng,Hangouts.offer,AfterRain);Sh.prepare(s,held,Space);
+ Obj.prepare(s,held,rng,Hangouts.offer,AfterRain,visible);Sh.prepare(s,held,Space);
  const participants=Social.prepare(s,held);
  const aboard=s.world?.lake?.boat?.rider;
  const busy=new Set([...participants,...(s.world?.lake?.swim?.ids||[])]);
@@ -135,7 +135,10 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  const rider=s.world?.lake?.boat?.rider;
  AfterRain.prepare(s,held,busy);
  if(visible)for(const id of Friendship.offerShelfWalks(s,held,busy,recordMeeting)){participants.add(id);busy.add(id);}
- const rockRest=visible?QuietSocial.rockFrame(s,held,busy):null;
+ const quietRest=visible?QuietSocial.restFrame(s,held,busy,()=>[
+  ...AfterRain.groundPools(s),...s.patches.map(p=>AfterRain.rainPool(s,p)).filter(Boolean),
+  ...Skills.puddles(s).filter(p=>p.W>=.5).map(point=>({point,radius:.035}))
+ ]):null;
  const watchLeader=visible&&leafWatch?.tick===s.worldTick-1&&LakeLeaves.calm(s)&&
   leafWatch.key.startsWith(Env.season(s)+':')&&leafWatch.lead!==held&&
   !busy.has(leafWatch.lead)&&s.individuals.find(p=>p.id===leafWatch.lead&&LakeLeaves.free(p)&&
@@ -234,7 +237,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const beforeStroll=earlier||visitMotion||AfterRain.reply(s,p);
   const watching=!beforeStroll&&watchLeader&&leafWatch.other===p.id&&LakeLeaves.strolling(p)&&
    !Object.values(Obj.needs(p)).some(Boolean)&&Space.distance(watchLeader,p)<=.35&&Space.distance(leafWatch.point,p)<=.38;
-  const pause=!beforeStroll&&!watching?QuietSocial.sitBesideRock(s,p,rockRest):null;
+  const pause=!beforeStroll&&!watching?QuietSocial.sitBesideRestingFriend(s,p,quietRest):null;
   const stroll=p.stroll,walk=beforeStroll||pause?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
   const freeWalk=walk?.distance>0&&!walk.passageYield&&p.action==='wander'&&
    !stroll.heat&&!stroll.lake&&!stroll.puddle&&!stroll.perch&&!stroll.shelf&&!stroll.ice&&!stroll.board;
@@ -273,7 +276,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   }
   if(p.personalityClip&&(!Motion.active(s,p)||held===p.id||p.motion.distance>0||p.action!=='groom'&&p.personalityClip.parent==='A02'))delete p.personalityClip;
  }
- QuietSocial.finishRock(s,rockRest);
+ QuietSocial.finishRest(s,quietRest);
  AfterRain.observePassers(s,walkers,held,busy,visible,puddleOnScreen);
  AfterRain.invite(s,held,busy);
  if(visible)AfterRain.observePuddles(s,active,held,busy,puddleOnScreen);
@@ -288,13 +291,14 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   if(p.justDrank){delete p.justDrank;s.environment.tutorialDone=true;p.actionSeconds=0;event(s,'drink',p.name+' · 스스로 샘터에서 물을 마셨어요.',{individual:p.id});if(!p.first.drink){p.first.drink=true;p.xp=Math.min(150,p.xp+2);}discovery(s,'first-drink','샘터에서 처음 물을 마셨어요.',visible);}
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';
  }
- Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held,recordMeeting);neighborStep(s,visible);Rec.worldStep(s,event,guestEngaged);Rec.tick(s,{Space,Social,rng,event,personality});firstDayGuides(s,visible);World.lakeStep(s,event);Sh.discoverSouth(s,event);
+ Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held,recordMeeting);neighborStep(s,visible);Rec.worldStep(s,event,guestEngaged);Rec.tick(s,{Space,Social,rng,event,personality});firstDayGuides(s,visible);World.lakeStep(s,event);
+ if(Sh.discoverSouth(s,event))s.world.southWalk={until:s.worldTick+Env.DAY_SECONDS-Env.dayTime(s),after:s.worldTick+1};
  if(visible){
   greetPlayerAfterHelp(s,held,busy,playerGreetingOnScreen);
   const invitation=Obj.inviteToShelf(s,walkers,held,busy,shelfInviteOnScreen);
   if(invitation)QuietSocial.markShelfInvitation(invitation,s.worldTick);
  }
- snapTiny(s);PlaceMemories.capture(s,held);return s;
+ snapTiny(s);PlaceMemories.capture(s,held,visible);return s;
 }
 function neighborStep(s,visible){
  const n=s.neighbor,c=s.patches.find(p=>p.id==='crevice'),m=s.patches.find(p=>p.id==='moss');

@@ -232,7 +232,7 @@ function leisureGoal(s,p){
     p.drinkCycle||p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=10||
     t.arrivedAt!=null||t.heat||t.lake||t.puddle||t.perch||t.shelf||t.ice||t.board||
     Object.values(Obj().needs(p,{...p.objectNeeds})).some(Boolean))return null;
- return t;
+ return t.shore??t;
 }
 function travelGoal(s,p){
  if(Shelter.waitingAtDoor(s,p))return null;

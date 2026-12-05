@@ -325,6 +325,9 @@ function lakeStep(s,event){if(!s.world)return;if(lakeOpen(s)){lilyStep(s);lifeSt
 // 관리자: open the shore at once, skipping the growth conditions and the three walks (settings > 개발 검수; user: "관리자 권한으로 해금 조건 푸는 설정")
 function openLake(s){if(!s.world||lakeOpen(s))return false;const st=s.world.lake??={ready:false,scents:0};st.ready=true;st.scents=Math.max(st.scents,LAKE.scents);st.openedAt=s.worldTick;s.world.regions=[...s.world.regions,'lakeshore'];return true;}
 function validate(s){if(s.world===undefined)return;
+ const southWalk=s.world?.southWalk;
+ if(southWalk!==undefined&&(!southWalk||!southOpen(s)||!Number.isSafeInteger(southWalk.until)||
+  !Number.isSafeInteger(southWalk.after)||southWalk.after<0||southWalk.until<=0))throw Error('남쪽 숲 산책 기록을 확인해 주세요.');
  const ice=s.world?.lake?.ice;
  if(ice!==undefined&&!validIce(ice))throw Error('호수 결빙 기록을 확인해 주세요.');
  const copies=s.world?.shelfCopies;
