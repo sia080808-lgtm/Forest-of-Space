@@ -80,7 +80,7 @@ function finish(s,a,completed,recordMeeting){
   delete p.walkPlan;p.nextObjectChoice=s.worldTick;
   p.action='wander';p.target=null;p.actionSeconds=0;
  }
- if(completed){
+ if(completed&&!a.shelfExit){
   const [first,second]=a.ids.map(id=>s.individuals.find(p=>p.id===id));
   O.awardAffinity(s,first,second,{firstActivity:a.type});
   recordMeeting?.(a.type,first,second,midpoint(first,second),a.tree);
@@ -194,6 +194,29 @@ function prepare(s,held,rng){
  }
  return new Set(st.sessions.flatMap(a=>a.ids));
 }
+function offerShelfWalks(s,held,busy,recordMeeting){
+ const O=dep('objects'),S=dep('spatial'),W=dep('world'),st=state(s);
+ const ids=[];
+ for(const {friends,shelf} of O.shelfWalkPairs(s)){
+  if(friends.some(p=>busy.has(p.id)||!ready(s,p,held)))continue;
+  let paths;
+  const side=shelf.flip?-1:1;
+  // Try the ground in front first. Both lanes must have room and lead away from the seat.
+  for(const [dx,dy] of [[0,.146],[side*.126,.105],[-side*.126,.105],[side*.154,.05]]){
+   const legs=friends.map(p=>[{x:p.x+dx,y:p.y+dy}]);
+   if(legs.every(([q],i)=>!W.inWater(s,q)&&S.canStepDirectly(s,friends[i],q))){
+    paths=legs;break;
+   }
+  }
+  if(!paths)continue;
+  for(const p of friends)O.finishShelfVisit(s,p,recordMeeting);
+  const pair=friends.map(p=>p.id);
+  ids.push(...pair);
+  st.sessions.push({ids:pair,key:O.pairKey(...friends),type:'walk',paths,leg:0,started:s.worldTick,last:s.worldTick-1,
+   layout:s.layoutRevision,stalled:0,rest:0,shelfExit:true});
+ }
+ return ids;
+}
 function tick(s,held,recordMeeting){
  const S=dep('spatial');
  for(const a of [...state(s).sessions]){
@@ -207,18 +230,22 @@ function tick(s,held,recordMeeting){
    if(age>=6)finish(s,a,true,recordMeeting);
    continue;
   }
-  if(age<2)continue;
+  const firstStep=a.shelfExit?1:2;
+  if(age<firstStep)continue;
   if(a.leg>=a.paths[0].length){
    a.departed=true;
    if(a.tree)for(const p of ps)p.motion.kind='rest';
    if(++a.rest>=(a.type==='chat'?15:a.type==='fish'?8:2))finish(s,a,true,recordMeeting);
    continue;
   }
+  if(a.shelfExit&&(age>9||ps.some((p,i)=>!S.canStepDirectly(s,p,a.paths[i][a.leg])))){
+   finish(s,a,false);continue;
+  }
   const before=ps.map(p=>({x:p.x,y:p.y}));
   const motions=ps.map((p,i)=>{
    // The second friend answers one beat later. At the turn it takes the lead.
-   const wait=a.type==='walk'&&(a.leg===0&&i===1&&age===2||a.leg===1&&i===0&&!a.turnAnswered);
-   return wait?{kind:'idle',distance:0,arrived:false}:S.travel(s,p,a.paths[i][a.leg]);
+   const wait=a.type==='walk'&&(a.leg===0&&i===1&&age===firstStep||a.leg===1&&i===0&&!a.turnAnswered);
+   return wait?{kind:'idle',distance:0,arrived:false}:S.travel(s,p,a.paths[i][a.leg],0,undefined,a.shelfExit?.78:1);
   });
   a.turnAnswered=a.leg===1;
   const overlap=S.distance(...ps)<.45*(S.diameter(ps[0])+S.diameter(ps[1]));
@@ -240,7 +267,8 @@ function pose(s,p){
  const other=s.individuals.find(q=>q.id!==p.id&&a.ids.includes(q.id));
  const age=s.worldTick-a.started;
  const face=other&&other.x<p.x?-1:1;
- const look=a.type==='watch'?age>=1&&age<4:age<2||a.leg>=a.paths[0].length;
+ const lookingBack=age<2&&(!a.shelfExit||!p.motion?.distance);
+ const look=a.type==='watch'?age>=1&&age<4:lookingBack||a.leg>=a.paths[0].length;
  const shared=kind=>a.last===s.worldTick?{kind,key:a.key+':'+a.started+':'+kind}:null;
  if(a.tree){
   const seated=a.leg>=a.paths[0].length;
@@ -252,5 +280,5 @@ function pose(s,p){
  return {type:a.type,face:look?face:viewFace,conversation:a.type==='walk'&&a.departed&&a.leg<a.paths[0].length?shared('walk'):null,text:a.type==='watch'?'놀란 친구를 돌아보고 함께 물가를 보고 있어요':
   a.type==='dance'?'친한 친구와 빙글빙글 춤추고 있어요':'친구를 기다리며 함께 산책하고 있어요'};
 }
-return {prepare,tick,cancel,busy,pose,copyForTick,scene,momentText,dances};
+return {offerShelfWalks,prepare,tick,cancel,busy,pose,copyForTick,scene,momentText,dances};
 });

@@ -25,9 +25,9 @@ const ground={
  winter:{}
 };
 const keys={
- spring:[[0,'early',0],[.42,'main',0],[.80,'late',0],[1,'early',1]],
- summer:[[0,'early',1],[.41,'main',1],[.83,'late',1],[1,'early',2]],
- autumn:[[0,'early',2],[.45,'main',2],[.81,'late',2],[1,'early',3]]
+ spring:[[0,'early',0],[.42,'main',0],[.80,'late',0],[1,'late',0]],
+ summer:[[0,'early',1],[.41,'main',1],[.83,'late',1],[1,'late',1]],
+ autumn:[[0,'early',2],[.45,'main',2],[.81,'late',2],[1,'late',2]]
 };
 
 function between(points,p){
@@ -50,6 +50,11 @@ function style(cal,key){
  if(!Number.isFinite(cal?.into))return 0;
  const current=field(cal.id,key,progress(cal));
  return cal.blend<1?mix(field(cal.prev,key,1),current,ease(cal.blend)):current;
+}
+// The quieter shoreline is specific to the melt at the beginning of spring.
+function thawLandscape(cal){
+ if(cal?.id!=='spring'||!Number.isFinite(cal.into))return 0;
+ return ease(cal.blend)*(1-ease((cal.into-400)/990));
 }
 function seed(id,salt=0){
  let hash=2166136261;
@@ -92,12 +97,18 @@ function treeFrames(cal,id,cover,bloom=1){
  // Individual trees get ahead or lag behind while the shared season boundaries stay continuous.
  const treeTime=clamp(at+(seed(id,17)-.5)*.20*Math.sin(Math.PI*at));
  const [from,to,alpha]=treePair(cal.id,treeTime,cover);
- const thaw=cal.id==='spring'&&id.startsWith('cherry-')?bloom:1;
- if(cal.blend<1||thaw<1){
-  const b=ease(cal.blend)*thaw,[lastA,lastB,winterSnow]=treePair(cal.prev,1,cover);
+ const b=ease(cal.blend),cherrySpring=cal.id==='spring'&&id.startsWith('cherry-');
+ const open=cherrySpring?b*bloom:b;
+ if(open<1){
+  const [lastA,lastB,winterSnow]=treePair(cal.prev,1,cover);
   const layers=cal.prev==='winter'?[[lastA,(1-b)*(1-winterSnow)],[lastB,(1-b)*winterSnow]]:[[lastB,1-b]];
+  if(cherrySpring){
+   // These two tiles carry closed buds on the same dry and snow-covered branches.
+   const bud=b-open;
+   layers.push([['budding',3],bud*(1-winterSnow)],[['budding',2],bud*winterSnow]);
+  }
   // Combine matching tiles so their solid trunk is drawn just once.
-  for(const [tile,weight] of [[from,b*(1-alpha)],[to,b*alpha]]){
+  for(const [tile,weight] of [[from,open*(1-alpha)],[to,open*alpha]]){
    const same=layers.find(([[phase,index]])=>phase===tile[0]&&index===tile[1]);
    if(same)same[1]+=weight;else layers.push([tile,weight]);
   }
@@ -106,6 +117,18 @@ function treeFrames(cal,id,cover,bloom=1){
  if(alpha<=0||from[0]===to[0]&&from[1]===to[1])return [[from,1]];
  if(alpha>=1)return [[to,1]];
  return [[from,1-alpha],[to,alpha]];
+}
+// Different seasonal paintings have different branch outlines. Blend ink only within one outline.
+const treeOutline=([phase,cell])=>phase==='budding'||cell===3||cell===0||cell===2&&phase==='late'?3:cell;
+function treeInk(layers,outline=treeOutline){
+ const totals=new Map();
+ for(const [tile,weight] of layers){
+  const shape=outline(tile);
+  totals.set(shape,(totals.get(shape)||0)+weight);
+ }
+ let selected,weight=0;
+ for(const [shape,total] of totals)if(total>=weight){selected=shape;weight=total;}
+ return layers.filter(([tile])=>outline(tile)===selected).map(([tile,alpha])=>[tile,alpha/weight]);
 }
 function groundSites(tree,kind){
  const id=tree.id,n=kind==='willow'?8:14;
@@ -118,5 +141,5 @@ function groundSites(tree,kind){
    v:i%4,rot:heading,flat:kind==='willow'?.44:.66};
  });
 }
-return {style,seed,snow,springBloom,springPetals,treeFrames,groundSites,ease};
+return {style,thawLandscape,seed,snow,springBloom,springPetals,treeFrames,treeOutline,treeInk,groundSites,ease};
 });

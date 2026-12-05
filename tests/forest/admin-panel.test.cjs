@@ -2,6 +2,39 @@ const {test}=require('node:test'),a=require('node:assert/strict'),F=require('../
 // 1.2.0 관리자 모드 패널: the new admin actions change the real save through a transaction and keep it valid
 const world=()=>{let s=F.create(5,3);s.started=true;for(let i=0;i<300;i++)F.step(s);return s;};
 const run=(s,...args)=>{let msg;const next=F.transaction(s,x=>{msg=A.run(F,x,...args);},()=>true);return [next,msg];};
+test('season previews vary light and exact weather independently of calendar days and the saved garden',()=>{
+ const E=F.Environment,s=world();
+ F.World.openLake(s);
+ s.environment.climate='C03';
+ s.previewTime='dawn';
+ const before=JSON.stringify(s),first=A.seasonPreview(F,s,3,1).state;
+ a.equal(E.dayTime(first),E.TIME_START.noon+120);
+ a.equal(first.weather.kind,'sun');
+ a.equal(first.weather.wind,8);
+ const theme={timeKey:'night',weatherKey:'fog'},into=[70,E.DAY_SECONDS+260,2*E.DAY_SECONDS+260,E.SEASON_LEN-1];
+ for(let day=1;day<=4;day++){
+  const preview=A.seasonPreview(F,s,3,day,theme),sample=preview.state;
+  a.deepEqual(preview.conditions,theme);
+  a.equal(sample.previewTime,undefined);
+  a.equal(E.calendar(sample).id,'winter');
+  a.equal(E.calendar(sample).into,into[day-1]);
+  a.equal(E.timeKey(sample),'deep');
+  a.equal(E.dayTime(sample),A.TIMES.night[0]);
+  a.equal(E.weatherKey(sample),'fog');
+  a.equal(E.precipitation(sample,'fog'),.50);
+ }
+ const rain=A.seasonPreview(F,s,3,1,{weatherKey:'rain'}).state;
+ a.equal(E.precipitation(rain,'rain'),.80,'explicit rain stays rain in a snowy climate');
+ const liveWeather=F.clone(rain);
+ A.run(F,liveWeather,'weather','rain');
+ a.equal(liveWeather.weather.kind,'snow','the separate live weather command keeps seasonal snow');
+ const snow=A.seasonPreview(F,s,3,1,{weatherKey:'snow'}).state;
+ a.equal(E.precipitation(snow,'snow'),.60);
+ a.deepEqual(snow.patches.map(p=>[p.snowWater,p.roofSnow]),first.patches.map(p=>[p.snowWater,p.roofSnow]));
+ a.equal(JSON.stringify(s),before);
+ a.throws(()=>A.seasonPreview(F,s,3,1,{timeKey:'toString'}),/시간대와 날씨/);
+});
+
 test('after-rain previews run real glances, shelter exits, taps and affinity for every selectable friend',()=>{
  const rain=require('../../app/src/main/assets/web/after-rain');
  for(const [species] of F.SPECIES){

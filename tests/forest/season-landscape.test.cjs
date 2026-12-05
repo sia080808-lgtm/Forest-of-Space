@@ -56,6 +56,17 @@ test('winter ground follows stored patch snow through buildup and thaw without w
  a.equal(fx.groundSnowAt(ground(thaw),crevice),0);
 });
 
+test('the spring thaw painting fades in after winter and returns to the usual shore by the second preview',()=>{
+ const art=require(web+'/season-art'),Admin=require(web+'/admin'),s=game();
+ const shade=tick=>{s.worldTick=tick;return art.thawLandscape(E.calendar(s));};
+ a.equal(shade(14400),0);
+ a.ok(shade(14460)>0 && shade(14460)<shade(14520));
+ a.equal(shade(14520),1);
+ a.ok(shade(15300)>0 && shade(15300)<1);
+ for(const day of [2,3,4])a.equal(art.thawLandscape(E.calendar(Admin.seasonPreview(F,s,0,day).state)),0);
+ for(const season of [1,2,3])a.equal(art.thawLandscape(E.calendar(Admin.seasonPreview(F,s,season,1).state)),0);
+});
+
 test('tree paintings and shadow density progress within each season and survive calendar boundaries',()=>{
  const art=require(web+'/season-art'),s=game(),id='cherry-2';
  const layers=tick=>{s.worldTick=tick;return art.treeFrames(E.calendar(s),id,art.snow(s));};
@@ -81,15 +92,79 @@ test('tree paintings and shadow density progress within each season and survive 
  a.deepEqual(art.groundSites(tree,'cherry'),art.groundSites({...tree},'cherry'));
 });
 
+test('all four stage previews use a single seasonal branch outline at full ink',()=>{
+ const art=require(web+'/season-art'),Admin=require(web+'/admin'),s=game();
+ for(let season=0;season<4;season++)for(let day=1;day<=4;day++){
+  const sample=Admin.seasonPreview(F,s,season,day).state,cal=E.calendar(sample);
+  for(const id of ['cherry-1','zelkova-1','willow-1']){
+   const layers=art.treeFrames(cal,id,art.snow(sample),art.springBloom(sample));
+   const ink=art.treeInk(layers);
+   assertSingleOutline(ink);
+   if(day===4) a.equal(ink[0][0][1],season,'the last preview belongs to its own season');
+  }
+ }
+ function assertSingleOutline(ink){
+  a.ok(ink.length>0);
+  a.ok(ink.every(([tile])=>art.treeOutline(tile)===art.treeOutline(ink[0][0])));
+  a.ok(Math.abs(ink.reduce((total,[,opacity])=>total+opacity,0)-1)<1e-6);
+ }
+});
+
+test('spring keeps all its paint weights at the old abrupt crown changes',()=>{
+ const art=require(web+'/season-art'),s=game();
+ for(const [species,point] of [['zelkova',768],['cherry',906],['willow',1102]]){
+  let before;
+  for(const time of [point-1,point]){
+   const cal={id:'spring',prev:'winter',into:time,blend:1};
+   const layers=art.treeFrames(cal,species+'-1',0);
+   const ink=art.treeInk(layers);
+   a.equal(ink.length,2,'both spring stages keep their weight');
+   a.deepEqual(ink.map(([tile])=>art.treeOutline(tile)),[3,3]);
+   if(before)for(const [i,[,weight]] of ink.entries())a.ok(Math.abs(before[i][1]-weight)<.002);
+   before=ink;
+  }
+ }
+});
+
+test('mature spring ink does not erase the bare branches and accumulating snow keeps the winter outline',async()=>{
+ const {createCanvas,loadImage}=require('@napi-rs/canvas');
+ for(const species of ['zelkova','cherry','willow']){
+  const sheets=await Promise.all(['early','aligned','late'].map(phase=>loadImage(web+'/assets/forest/seasons/'+species+'-seasons-'+phase+'.webp')));
+  const w=sheets[0].width/2,h=sheets[0].height/2;
+  const c=createCanvas(w,h).getContext('2d');
+  const pixels=(sheet,cell)=>{
+   c.clearRect(0,0,w,h);
+   c.drawImage(sheet,(cell%2)*w,Math.floor(cell/2)*h,w,h,0,0,w,h);
+   return c.getImageData(0,0,w,h).data;
+  };
+  const bare=pixels(sheets[0],3),snow=pixels(sheets[1],3);
+  let tint=0;
+  for(let i=0;i<bare.length;i+=4){
+   a.equal(snow[i+3],bare[i+3],'snow sits on the existing painted branch');
+   if(bare[i+3]>100&&snow[i]>bare[i]+14)tint++;
+  }
+  a.ok(tint>60,'light snow edges are visible on branches');
+  for(const atlas of sheets){
+   const spring=pixels(atlas,0);
+   for(let i=3;i<bare.length;i+=4)a.ok(spring[i]>=bare[i],'foliage leaves the branch ink intact');
+  }
+ }
+});
+
 test('visible carryover snow keeps cherry trees dormant until the ground clears',()=>{
  const art=require(web+'/season-art'),s=game(),patch=s.patches.find(p=>p.id==='shelter');
  s.worldTick=15100;const cal=E.calendar(s);
  patch.snowWater=patch.exposure*12*.055;
  a.equal(art.springBloom(s),0);
- const draw=id=>art.treeFrames(cal,id,art.snow(s),art.springBloom(s));
- a.ok(draw('cherry-1').every(([[,cell]])=>cell===3));
+ const draw=(id,calendar=cal)=>art.treeFrames(calendar,id,art.snow(s),art.springBloom(s));
+ const halfway={...cal,into:60,blend:.5};
+ a.deepEqual(draw('cherry-1',halfway),[[['early',3],.5],[['budding',3],.5]]);
+ a.deepEqual(draw('cherry-1'),[[['budding',3],1]],'isolated snow on the ground does not snow-cap the buds');
+ for(const p of s.patches)p.snowWater=p.roofSnow=p.exposure*12;
+ ++s.worldTick;
+ a.deepEqual(draw('cherry-1'),[[['budding',2],1]],'heavier ground cover reveals the snowy dormant tile');
  a.ok(draw('zelkova-1').some(([[,cell]])=>cell===0));
- ++s.worldTick;patch.snowWater=0;
+ ++s.worldTick;for(const p of s.patches)p.snowWater=p.roofSnow=0;
  a.equal(art.springBloom(s),1);
  a.ok(draw('cherry-1').some(([[,cell]])=>cell===0));
 });

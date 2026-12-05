@@ -26,15 +26,17 @@ function time(F,s,key){const t=TIMES[key];if(!t)throw Error('시간을 고를 �
 function advance(F,s,seconds){if(![60,600,1200].includes(seconds))throw Error('진행 시간을 고를 수 없어요.');F.advance(s,seconds);return (seconds/60)+'분을 실제로 진행했어요.';}
 // Jump to the first day, just after the gradual season change.
 function season(F,s,i){if(![0,1,2,3].includes(i))throw Error('계절을 고를 수 없어요.');const E=F.Environment;E.init(s);const len=E.SEASON_LEN;s.environment.calendar={...(s.environment.calendar||{}),start:s.worldTick-i*len-E.SEASON_BLEND};delete s.environment.cherryThawTick;return SEASONS[i]+' 첫날로 바꿨어요.';}
-// Compare the same garden in daylight without advancing or saving its real calendar.
-function seasonPreview(F,live,index,day){
+// Compare the garden using an isolated clock and weather sample.
+function seasonPreview(F,live,index,day,{timeKey='noon',weatherKey='sun'}={}){
  if(!Number.isInteger(index)||!SEASONS[index]||![1,2,3,4].includes(day))throw Error('계절과 일차를 골라 주세요.');
+ if(!Object.hasOwn(TIMES,timeKey)||!Object.hasOwn(WEATHER,weatherKey))throw Error('미리 볼 시간대와 날씨를 골라 주세요.');
  const E=F.Environment,s=F.clone(live),end=E.SEASON_LEN-1;
  E.init(s);
  const into=[index===3?70:110,E.DAY_SECONDS+260,2*E.DAY_SECONDS+260,end][day-1];
- s.worldTick=Math.max(E.YEAR*2,Math.floor(s.worldTick/E.DAY_SECONDS)*E.DAY_SECONDS)+E.TIME_START.noon+120;
+ const at=timeKey==='noon'?E.TIME_START.noon+120:TIMES[timeKey][0];
+ s.worldTick=Math.max(E.YEAR*2,Math.floor(s.worldTick/E.DAY_SECONDS)*E.DAY_SECONDS)+at;
  s.environment.calendar.start=s.worldTick-E.YEAR-index*E.SEASON_LEN-into;
- delete s.environment.cherryThawTick;
+ delete s.previewTime;delete s.environment.cherryThawTick;
  weather(F,s,'sun');
  setWind(s,8);
  const cal=E.calendar(s),climate=E.CLIMATES[s.environment.climate];
@@ -56,14 +58,16 @@ function seasonPreview(F,live,index,day){
    s.worldTick=shown;
   }
  }
- return {state:s,seasonPreview:true,index,day,time:0,
+ // Fix the seed scene first, then apply the chosen atmospheric conditions.
+ if(weatherKey!=='sun')weather(F,s,weatherKey,false);
+ return {state:s,seasonPreview:true,index,day,conditions:{timeKey,weatherKey},time:0,
   update(seconds){this.time+=seconds;},
   status(){return SEASONS[index]+' '+day+'일차 미리보기';}
  };
 }
 // weather: set it now (no 10-second blend) and hold it for 240 seconds; in a snowy season rain falls as snow
-function weather(F,s,key){const w=WEATHER[key];if(!w)throw Error('날씨를 고를 수 없어요.');const E=F.Environment;E.init(s);delete s.environment.storm;
- const snowy=w[0]==='rain'&&(E.SEASON_FX[s.environment.climate]?.[E.season(s)]?.snow??0)>=.5,kind=snowy?'snow':w[0],W=s.weather,e=s.environment;
+function weather(F,s,key,seasonal=true){const w=WEATHER[key];if(!w)throw Error('날씨를 고를 수 없어요.');const E=F.Environment;E.init(s);delete s.environment.storm;
+ const snowy=seasonal&&w[0]==='rain'&&(E.SEASON_FX[s.environment.climate]?.[E.season(s)]?.snow??0)>=.5,kind=snowy?'snow':w[0],W=s.weather,e=s.environment;
  if(W.kind!=='rain'&&kind==='rain')W.rainEpoch=(W.rainEpoch||0)+1;if(W.kind==='rain'&&kind!=='rain'){W.lastRainEnd=s.worldTick;W.lastRainEpoch=W.rainEpoch;}
  Object.assign(W,{kind,intensity:w[1],transition:0,remaining:240,streak:1});setWind(s,w[2]);delete e.visualFrom;delete e.precipFrom;
  return (snowy?'겨울이라 '+w[3]+' 대신 '+ro('눈'):ro(w[3]))+' 날씨를 바꿨어요.';}

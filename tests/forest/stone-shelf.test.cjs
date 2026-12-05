@@ -77,6 +77,67 @@ test('the app tick copies retain a shared seat visit through completion',()=>{
  F.valid(s);
 });
 
+function shelfExitGarden(flip=false){
+ const s=garden();
+ s.worldTick=7380;
+ Object.assign(s.environment,{climate:'C01',climateMode:'fixed'});
+ delete s.environment.climateBlend;delete s.environment.climateFrom;s.climate.T=60;
+ const id=flip?'stone-shelf-2':'stone-shelf';
+ if(flip)F.layout(s,{[id]:{x:2.03,y:1.54,flip:true}});
+ const shelf=F.World.stoneShelf(s,id);
+ s.individuals[0].species='bonbon';
+ s.individuals[2].active=false;
+ const friends=s.individuals.slice(0,2);
+ for(const [i,p] of friends.entries()){
+  const seat=F.World.shelfSeat(shelf,i+1);
+  Object.assign(p,seat,{nextObjectChoice:7500,socialUntil:7500,B:63,energy:67,
+   stroll:{...seat,shelf:i+1,shelfId:id,since:7376,arrivedAt:7378+4*i,deadline:7470,linger:28}});
+ }
+ const key=O.pairKey(...friends);
+ s.objects.friendships={[key]:{ids:friends.map(p=>p.id),points:3,day:6,today:1,last:7300}};
+ return {s,id,key,seats:friends.map(({x,y})=>({x,y}))};
+}
+test('familiar shelf companions take a brief parallel walk after a real visit on either shelf orientation',()=>{
+ for(const flip of [false,true]){
+  const fixture=shelfExitGarden(flip),Social=require('../../app/src/main/assets/web/friendship');
+  let {s}=fixture;
+  const tick=()=>{s=F.step(F.copyForTick(s));};
+  const both=()=>s.individuals.slice(0,2);
+  while(s.worldTick<7405)tick();
+  const energy=both().map(p=>p.energy);
+  tick();
+  assert.ok(both().every(p=>!p.stroll&&Social.busy(s,p.id)));
+  assert.ok(both()[0].energy>energy[0]+.8&&both()[1].energy<energy[1]+.2,'only the completed rest earns its usual recovery');
+  assert.deepEqual(s.objects.friendships[fixture.key].shelfRests[fixture.id],{count:1,last:7406});
+  assert.equal(s.events.filter(row=>row.activity==='shelf').length,1);
+  tick();
+  assert.ok(both()[0].motion.distance>0,'first friend walks off the slab');
+  assert.equal(both()[1].motion.distance,0,'second friend follows a beat later');
+  tick();
+  assert.ok(both().every(p=>p.motion.distance>0&&p.y>fixture.seats[0].y));
+  assert.equal(Math.sign(both()[1].x-both()[0].x),Math.sign(fixture.seats[1].x-fixture.seats[0].x));
+  const loaded=F.migrate(F.clone(s));
+  assert.ok(loaded.individuals.slice(0,2).every(p=>!Social.busy(loaded,p.id)));
+  while(s.worldTick<7416&&both().some(p=>Social.busy(s,p.id)))tick();
+  assert.ok(both().every(p=>!Social.busy(s,p.id)));
+  assert.equal(s.events.filter(e=>e.activity==='walk').length,0,'no second reward or memory for the same visit');
+  F.valid(s);
+ }
+});
+test('rain or an urgent need interrupts both friends during the shelf walk',()=>{
+ const Social=require('../../app/src/main/assets/web/friendship');
+ for(const reason of ['rain','water','held']){
+  let {s}=shelfExitGarden();
+  while(s.worldTick<7408)s=F.step(F.copyForTick(s));
+  const [a]=s.individuals;
+  assert.ok(Social.busy(s,a.id));
+  if(reason==='rain')Object.assign(s.weather,{kind:'rain',remaining:180,intensity:65,transition:0});
+  if(reason==='water')a.B=16;
+  s=F.step(F.copyForTick(s),reason==='held'?{held:a.id}:undefined);
+  assert.ok(s.individuals.slice(0,2).every(p=>!Social.busy(s,p.id)),reason);
+ }
+});
+
 function visit(s,start,{offset=0,interruptAt}={}){
  const [a,b,c]=s.individuals;
  c.active=false;

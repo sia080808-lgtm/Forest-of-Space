@@ -477,7 +477,10 @@ body:has(#world.playing-moment) #toast{top:calc(100px + env(safe-area-inset-top)
 
 .adm .adm-season-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:7px 0}
 .adm .adm-season-options .pill{padding:4px;min-height:40px}
-.adm[data-tab="season-preview"]{height:min(31%,242px);min-height:196px}
+.adm .adm-season-conditions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.adm .adm-season-conditions label{display:grid;gap:4px;min-width:0;font-size:12px;color:var(--muted)}
+.adm .adm-season-conditions select{box-sizing:border-box;width:100%;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;background:var(--panel);color:var(--ink);font-size:14px}
+.adm[data-tab="season-preview"]{height:min(39%,272px);min-height:228px}
 
 .season-album{margin:10px 0 22px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
 .season-album h3{margin:0 0 12px;font:600 19px Gowun,serif;color:var(--ink)}
