@@ -28,6 +28,13 @@ function breezeShear({wind,bearing,phase,x,y,facing}){
  const amplitude=.033+.014*Math.min(1,(wind-7)/33);
  return -direction*facing*amplitude*Math.sin((t-.23)*2*Math.PI/PERIOD);
 }
+function growingTip({wind,bearing,phase,x,y,height,facing,stage,seed}){
+ if(wind<=5)return 0;
+ const {direction,t}=windPhase(phase,bearing,x,y);
+ const strength=Math.min(1,(wind-5)/68);
+ const swing=Math.sin(t*1.53+seed*.47)*.62+Math.sin(t*2.73+seed*.81)*.23+.15;
+ return direction*facing*height*(stage===0?.11:.081)*strength*swing;
+}
 function rock(time,lag,returnGain){
  const bend=Math.sin((time-CYCLE.start-.15-lag)*2*Math.PI/PERIOD);
  // The return can be softer while its speed still joins the next bend at the center.
@@ -123,5 +130,5 @@ function create(){
  }
  return {draw};
 }
-return {create,band,windFrame,frameSpec,rock,breezeShear,distantShear};
+return {create,band,windFrame,frameSpec,rock,breezeShear,growingTip,distantShear};
 });

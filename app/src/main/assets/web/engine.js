@@ -26,7 +26,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.16', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.17', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -107,7 +107,7 @@ function greetPlayerAfterHelp(s,held,busy,onScreen){
 function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen,
  shelfInviteOnScreen=()=>true}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
- s.worldTick++;Env.step(s,rng,event);World.updateIce(s);const w=s.weather;
+ s.worldTick++;Env.step(s,rng,event);World.updateIce(s);Trees.grow(s);const w=s.weather;
  if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
  const recordMeeting=(activity,a,b,{x,y})=>event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
  Obj.resources(s);Creatures.step(s,event);
@@ -364,7 +364,7 @@ function objectDrafts(s,positions={}){
  }
  return {patches,springs};
 }
-function layoutPlan(s,positions){
+function layoutPlan(s,positions,seedlings=true){
  const known=new Set(['spring',...s.patches.map(p=>p.id),...Obj.springs(s).slice(1).map(z=>z.id),...World.SHELF_IDS]);
  // A stored copy still occupies its slot and can only return via the storage action.
  for(const id of Object.keys(positions)){
@@ -393,12 +393,12 @@ function layoutPlan(s,positions){
   if(dist(a,b)<(pool?.15:.135))throw Error(pool?'샘터로 가는 길을 비워주세요.':'다른 자리와 겹쳐요. 조금 떨어뜨려 주세요.');
  }
  const shelves=shelfLayout(s,positions,next,springs);
- const trees=Trees.drafts(s,positions),planted=trees.filter(t=>!t.stored);
+ const trees=Trees.drafts(s,positions,seedlings),planted=trees.filter(t=>!t.stored);
  const world={...s,patches:next,spring,objects:{...s.objects,springCopies},world:{...s.world,trees}};
  for(const t of planted){
   const error=Trees.spotError(s,t);if(error)throw Error(error);
   const footprint=Trees.extent(t),trunk=Trees.trunk(t);
-  if(planted.some(q=>q!==t&&World.boxesOverlap(footprint,Trees.extent(q)))||
+  if(planted.some(q=>q!==t&&Trees.plantingOverlap(t,q))||
     objects.some(q=>Math.hypot((q.x-t.x)/(trunk.rx+.10),(q.y-t.y)/(trunk.ry+.045))<1)||
     s.shelters.facilities.some(f=>World.boxesOverlap(footprint,Sh.setupBounds(f)))||
     World.shelfDrafts(s,positions).some(q=>World.boxesOverlap(footprint,World.shelfBounds(q))))
@@ -442,7 +442,7 @@ function purchaseShelter(s,id,kind,point){
  return s;
 }
 function layout(s,positions,{purchase=false}={}){
- const {patches,springs,shelves,trees}=layoutPlan(s,positions);
+ const {patches,springs,shelves,trees}=layoutPlan(s,positions,purchase);
  if(purchase)Sunlight.spend(s,layoutCost(s,positions));
  for(const p of s.individuals){
   if(!p.stroll?.perch)continue;
@@ -482,8 +482,11 @@ function storeObject(s,id){if(Trees.kind(id))return storeTree(s,id);if(!STORABLE
 function validateRestore(s,id,point){
  const tree=Trees.stored(s).find(t=>t.id===id);
  if(tree){
-  const trial={...s,world:{...s.world,trees:Trees.all(s).filter(t=>t.id!==id)}};
-  layoutPlan(trial,{[id]:point});
+  const trees=Trees.all(s).map(t=>t.id===id?{...t,x:point.x,y:point.y,stored:false}:t);
+  const trial={...s,world:{...s.world,trees}};
+  if(s.individuals.some(p=>p.active&&Space.walkable(s,p)&&!Space.walkable(trial,p)))
+   throw Error('친구가 있는 자리를 비워주세요.');
+  layoutPlan(trial,{});
   return;
  }
  const stored=s.objects?.stored?.find(p=>p.id===id);
@@ -628,7 +631,10 @@ function welcomeNeolbi(s){
  s.individuals.push(p);for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])p[k]=0;p.wetRecovery=p.leafRecovery=false;delete p.weatherExposure;delete p.protectedBy;event(s,'welcome','엘레판이 숲에 찾아왔어요. 친구 목록에서 정원에 들일 수 있어요.',{individual:id,arrivalWater:35});return true;
 }
 
-function copyForTick(s){return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,QuietSocial.copyForTick(s,clone(s)))));}
+function copyForTick(s){
+ const next=Trees.copyForTick(s,clone(s));
+ return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,QuietSocial.copyForTick(s,next))));
+}
 function transaction(s,change,write){const next=copyForTick(s);change(next);valid(next);if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');return next;}
 return {Sunlight,FirstLife,Hangouts,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,settleVisit,step,advance,pause,resume,offlineStep,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });
