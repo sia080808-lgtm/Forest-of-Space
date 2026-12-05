@@ -123,7 +123,7 @@ function spring(F,s,full){const cap=F.Objects.capacity(s,'spring'),next=full?cap
 function compost(F,s){const z=s.patches.find(p=>p.id==='litter'),room=Math.max(0,F.Objects.capacity(s,'litter')-z.O-z.U),n=Math.min(30,room);if(n<=0)throw Error('낙엽 자리가 가득 찼어요.');z.U+=n;return '낙엽 자리에 거름을 '+Math.round(n)+'만큼 더했어요.';}
 function leaves(F,s){const z=s.patches.find(p=>p.id==='litter'),room=Math.max(0,F.Objects.capacity(s,'litter')-z.O-z.U),n=Math.floor(Math.min(10,room));if(n<=0)throw Error('낙엽 자리가 가득 찼어요.');z.O+=n;return '낙엽 자리에 낙엽 '+n+'장을 더했어요.';}
 function floorLeaves(F,s){const L=F.Litter;L.init?.(s);const N=L.COLS*L.ROWS;let n=0;
- for(let k=0;k<60&&n<10;k++){if(L.floor(s)+1>L.LCAP)break;const i=(s.worldTick*7+k*11)%N,inSector=L.leaves(s).filter(l=>l.sector===i).length+L.piles(s).filter(p=>p.sector===i).reduce((v,p)=>v+p.O,0);if(inSector>=L.SECTOR)continue;const pile=L.piles(s).find(p=>p.sector===i),q=pile||L.spot(s,i,16);if(!q)continue;L.land(s,i,q);s.objects.ledger.leafInput+=1;n++;}
+ for(let k=0;k<60&&n<10;k++){if(L.floor(s)+1>L.LCAP)break;const i=(s.worldTick*7+k*11)%N;if(L.sectorRaw(s,i)+1>L.SECTOR)continue;const pile=L.piles(s).find(p=>p.sector===i),q=pile||L.spot(s,i,16);if(!q)continue;L.land(s,i,q);s.objects.ledger.leafInput+=1;n++;}
  if(!n)throw Error('숲 바닥에 낙엽을 더 놓을 자리가 없어요.');return '숲 바닥에 낙엽 '+n+'장을 떨어뜨렸어요.';}
 // small neighbours: send every group home except the porter ants (they may be carrying a real leaf)
 function clearCreatures(F,s){const c=s.objects?.creatures;if(!c)throw Error('작은 이웃 기록이 없어요.');const n=c.groups.length;c.groups=c.groups.filter(g=>g.kind==='ant');return '작은 이웃 '+(n-c.groups.length)+'무리를 돌려보냈어요(짐꾼개미는 남겨요).';}

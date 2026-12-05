@@ -433,6 +433,13 @@ scene.onShelterThanksFrame=now=>{
  shelterThanks.style.top=Math.max(43,point.y-scene.petSize(friend)*scene.camera.scale*.8-8)+'px';
 };
 scene.onMarker=(id,cue,emitter,options)=>{if(!inspector)audio.marker(id,cue,emitter,options);};
+let pendingNeighborSightings;
+const canRecordNeighborSightings=()=>worldReplayActive()&&scene.dialogueEnabled()&&(!adminOn||!adminLock);
+scene.onNeighborSighting=id=>{
+ if(!canRecordNeighborSightings()||state.offline||!state.started)return;
+ if(pendingNeighborSightings?.state!==state)pendingNeighborSightings={state,ids:new Set()};
+ pendingNeighborSightings.ids.add(id);
+};
 function worldReplayActive(){
  return tab==='world'&&foreground&&!storySession&&!adminOpen&&!inspector&&!editor&&
   !scene.paused&&scene.ready&&(!adminOn||adminSpeed===1);
@@ -641,11 +648,15 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
  else if(tab==='dex'){page.innerHTML='<h2>숲의 도감</h2><p class="sub">직접 마주친 순간들을 모아요.</p><div class="chips">'+[['species','식물 친구'],['neighbors','작은 이웃'],['regions','지역 발견']].map(([key,label])=>'<button class="chip '+(key===dex?'active':'')+'" data-dex="'+key+'">'+label+'</button>').join('')+'</div>';
   if(dex==='species')page.innerHTML+='<div class="dex-grid">'+F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id)||state.individuals.some(p=>p.species===id)).map(([id,name,latin,desc])=>{const owned=state.individuals.some(p=>p.species===id);return '<button class="dex-card '+(owned?'':'locked')+'" data-action="species" data-species="'+id+'">'+(owned?'<img src="'+portrait(id)+'" data-fit="'+portrait(id)+'" alt="'+name+'">':'<div class="unknown">잎</div>')+'<div>'+name+'</div><small>'+(owned?'우리 정원의 친구':'다음 만남을 기다려요')+'</small></button>';}).join('')+'</div>';
   else if(dex==='neighbors'){
-   const forest=forestNeighbors(),lake=lakeNeighbors();
-   page.innerHTML+='<p class="sub">만난 이웃 '+countSeen(forest)+' / '+forest.length+' · 숲에서 한 번 만나면 기록돼요.</p>'
-    +forest.map(entry=>neighborCard(entry)).join('')+'<h3>물가 이웃</h3><p class="sub">'
+   const forest=forestNeighbors(),lake=lakeNeighbors(),meadow=meadowNeighbors();
+   const all=[...forest,...lake,...meadow];
+   page.innerHTML+='<p class="sub">만난 이웃 '+countSeen(all)+' / '+all.length+'</p>'
+    +'<section class="forest-neighbors"><h3>숲 이웃</h3><p class="sub">만난 숲 이웃 '+countSeen(forest)+' / '+forest.length+'</p>'
+    +forest.map(entry=>neighborCard(entry)).join('')+'</section><section><h3>물가 이웃</h3><p class="sub">'
     +(F.World.lakeOpen(state)?'만난 물가 이웃 '+countSeen(lake)+' / '+lake.length:'숲 동쪽 물가가 열리면 만날 수 있어요.')
-    +'</p>'+lake.map(entry=>neighborCard(entry,true)).join('');
+    +'</p>'+lake.map(entry=>neighborCard(entry,true)).join('')+'</section><section class="meadow-neighbors"><h3>남쪽 빈터 이웃</h3><p class="sub">'
+    +(F.World.southOpen(state)?'만난 빈터 이웃 '+countSeen(meadow)+' / '+meadow.length:'첫 여름이 지나면 남쪽 빈터가 열려요.')
+    +'</p>'+meadow.map(entry=>neighborCard(entry)).join('')+'</section>';
    updateNeighborSightings();
   }else page.innerHTML+=regionCards();
  }
@@ -674,7 +685,7 @@ function forestNeighbors(){
  const seen=state.objects?.creatures?.seen||{},skillSeen=state.skills?.seen;
  const entries=[
   ['돌돌이','pillbug','Armadillidium vulgare · 육상 등각류(갑각류)','비 갠 뒤 촉촉한 이끼 곁, 물이 고이지 않은 바위틈에 쉬러 와요. 머무는 동안 바위틈 근처 낙엽 분해를 조금(×1.1) 도와요. 친구가 가까이 오면 공처럼 말려요.',!!state.discoveries.neighbor],
-  ['짐꾼개미','ant-body','개미 · 곤충','리들리마다 곁 흙더미에 군락을 이뤄(숲에 3군락까지) 낮에 둥지 둘레의 흩어진 낙엽을 낙엽더미로 날라요. 밤이나 비·눈·강풍에는 둥지에서 쉬고, 솜깍지의 감로가 많으면 그 곁을 지켜요.',!!seen.ant],
+  ['짐꾼개미','ant-body','개미 · 곤충','리들리 곁 낙엽이 있는 마른 땅에 군락을 이뤄요. 숲에 세 군락까지 살며, 낮에 둥지 둘레의 낙엽을 모아 더미로 날라요. 밤이나 비·눈·강풍에는 둥지에서 쉬고, 솜깍지의 감로가 많으면 그 곁을 지켜요.',!!seen.ant],
   ['톡토기','springtail-rest','Collembola · 톡토기류','촉촉한 낙엽더미에 머물며 그 더미의 분해를 1.25배 도와요. 엘리시가 가까이 있으면 더 잘 찾아와요.',!!seen.springtail],
   ['잎응애','spidermite','Tetranychus 계열 · 진드기류','덥고 마른 잎(뜨거운 햇살 바위, 목마름)에 자리를 잡고 늘어나면 잎이 지쳐요. 잎이 촉촉해지거나 친구가 잎을 정돈하면 줄어요.',!!seen.mite],
   ['잎지기','predatory-mite','Phytoseiulus persimilis · 진드기류','잎응애가 실제로 있고 잎이 적당히 촉촉할 때 찾아와 잎응애를 먹어요. 먹이가 없으면 떠나요.',!!seen.keeper],
@@ -697,21 +708,44 @@ function lakeNeighbors(){
   ['개구리','frog','봄 물가의 알이 올챙이를 거쳐 개구리가 돼요. 수련 잎이나 물가에 앉았다가 퐁 뛰어들어요.',['eggs','tadpole','frog']],
   ['잠자리','dragonfly','여름 아침 부들 줄기에서 애벌레가 날개를 말리고 날아올라요. 장구벌레를 먹어요.',['nymph','dragonfly']],
   ['물방개','beetle','여름 물속을 천천히 헤엄쳐요. 가끔 올챙이를 먹어요.',['beetle']],
-  ['송사리','medaka','여름 물 위에 작은 떼로 둥글게 헤엄쳐요. 장구벌레를 먹어요.',['medaka']],
-  ['장구벌레','larva','잔잔하고 따뜻한 물에 생겨요. 곁에 서 있으면 성가셔서 기운이 조금 떨어져요.',['larva']]
+  ['송사리','medaka','여름 물 위를 작은 떼로 헤엄치며 장구벌레를 먹어요. 큰 물고기가 다가오면 흩어지고, 때때로 수련 아래에 몸을 숨겨요.',['medaka']],
+  ['장구벌레','larva','잔잔한 여름날 얕은 물가에 두세 마리씩 모여요. 가까이 오래 서 있으면 친구들이 조금 성가셔해요.',['larva']]
  ];
  return [...entries.map(([name,pic,description,kinds])=>({
   kind:pic,name,description,met:kinds.some(kind=>seen[kind]!=null),picture:'assets/forest/lake/life-'+pic+'.png',frames:6
  })),{
   name:'반딧불이',description:'맑고 바람이 잔잔한 여름밤, 호숫가에서 작은 빛을 반짝여요.',
   met:!!state.discoveries['lake-fireflies'],picture:'assets/forest/creatures/firefly.png'
- }];
+ },
+ observedNeighbor('lake-carp','잉어','호수를 넓게 헤엄치며 진흙 속 작은 먹이를 찾아요. 장구벌레가 많이 모이면 한 마리 건져 먹고, 잔잔한 날에는 수면 밖으로 뛰어오르기도 해요.','assets/forest/lake/life-carp.png',12),
+ observedNeighbor('lake-catfish','메기','낮에는 갈대 가까운 물밑에서 쉬어요. 밤에는 호수 안쪽을 돌아다니며 가까이 온 송사리를 사냥해요. 깊이 잠수한 자리에는 작은 기포가 올라와요.','assets/forest/lake/life-catfish.png',12),
+ observedNeighbor('shore-bird','작은 새','바람이 잔잔한 아침에 호수 서쪽 물가의 자갈 위에 앉아 물을 마시고 숲으로 날아가요.','assets/forest/creatures/shore-bird.png')];
+}
+function meadowNeighbors(){
+ return [
+  observedNeighbor('meadow-cricket','귀뚜라미','잔잔한 가을 저녁과 밤, 빈터의 풀 곁에서 잠깐 울어요. 한 번 뛰어오른 뒤 잠시 머물다 풀 안으로 들어가요.','assets/forest/creatures/cricket.png'),
+  observedNeighbor('meadow-butterfly','나비','봄에 풀잎 위 애벌레와 매달린 번데기를 볼 수 있어요. 자란 나비는 잔잔한 봄과 여름에 빈터를 찾아와요.','assets/forest/creatures/butterfly.png')
+ ];
+}
+function observedNeighbor(kind,name,description,picture,frames){
+ return {kind,name,description,picture,frames,met:!!state.discoveries[kind]};
+}
+const neighborStages={
+ frog:[['알','lake/life-eggs.png'],['올챙이','lake/life-tadpole.png',6],['개구리','lake/life-frog.png',6]],
+ dragonfly:[['애벌레','lake/life-nymph.png',6],['잠자리','lake/life-dragonfly.png',6]],
+ 'meadow-butterfly':[['애벌레','creatures/butterfly-larva.png'],['번데기','creatures/butterfly-chrysalis.png'],['나비','creatures/butterfly.png']]
+};
+function neighborArt(picture,label,frames){
+ return '<img src="'+picture+'" data-fit="'+picture+'"'
+  +(frames?' data-frames="'+frames+'" style="object-fit:cover;object-position:0 50%"':'')+' alt="'+label+'">';
 }
 function neighborCard({kind,name,description,met,picture,frames,classification},lake=false){
- return '<div class="panel neighbour-entry'+(lake?' lake-entry':'')+(met?'':' unmet')+'"><img src="'+picture+'" data-fit="'+picture
-  +'"'+(frames?' data-frames="'+frames+'" style="object-fit:cover;object-position:0 50%"':'')
-  +' alt="'+(met?name:'아직 못 만난 이웃')+'"><div><h3>'+name+(met?'':' <span class="badge">아직 못 만났어요</span>')
+ const stages=met&&neighborStages[kind];
+ return '<div class="panel neighbour-entry'+(lake?' lake-entry':'')+(met?'':' unmet')+'">'
+  +neighborArt(picture,met?name:'아직 못 만난 이웃',frames)+'<div><h3>'+name+(met?'':' <span class="badge">아직 못 만났어요</span>')
   +'</h3><p>'+description+'</p>'+(classification?'<p class="sub">'+classification+' · 도감 그림은 확대 표현이에요.</p>':'')
+  +(stages?'<ol class="neighbor-stages" aria-label="성장 단계">'+stages.map(([label,file,frames])=>
+   '<li>'+neighborArt('assets/forest/'+file,'',frames)+'<span>'+label+'</span></li>').join('')+'</ol>':'')
   +(F.World.SIGHTING_KINDS.includes(kind)?'<div class="neighbor-sighting" data-neighbor-sighting="'+kind+'" hidden><p></p><button class="secondary" data-action="show-neighbor" data-id="'+kind+'" aria-label="'+name+' 보러 가기">보러 가기</button></div>':'')
   +'</div></div>';
 }
@@ -729,7 +763,7 @@ function showNeighbor(kind){
  focusWorld(sighting.point,NEIGHBOR_ZOOM);
 }
 function regionCards(){
- const lake=lakeNeighbors();
+ const lake=lakeNeighbors(),meadow=meadowNeighbors();
  const regions=[
   ['이끼의 숲',true,'assets/forest/garden.png','22% 16%;background-size:150%',
    '처음 친구들과 정원을 꾸린 숲이에요. 샘터와 쉼터, 이끼와 바위가 고사리 덤불 사이에 있어요.',
@@ -739,7 +773,7 @@ function regionCards(){
    '만난 물가 이웃 '+countSeen(lake)+' / '+lake.length,'첫 봄이 지나면 숲 동쪽에 물가가 열려요.'],
   ['남쪽 숲',F.World.southOpen(state),'assets/forest/south-guide.webp','50% 50%',
    '호수 아래로 바위쉼터와 돌선반을 지나면 넓은 빈터가 나와요. 북쪽 숲길도 함께 이어져요.',
-   '','첫 여름이 지나면 남쪽 숲을 발견하고 북쪽 숲길도 함께 열려요.']
+   '만난 빈터 이웃 '+countSeen(meadow)+' / '+meadow.length,'첫 여름이 지나면 남쪽 숲을 발견하고 북쪽 숲길도 함께 열려요.']
  ];
  return '<p class="sub">발견한 지역 '+regions.filter(([,open])=>open).length+' / '+regions.length+'</p>'
   +regions.map(([name,open,pic,pos,desc,note,hint])=>open
@@ -2428,10 +2462,13 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  const guest=F.Recruitment.visible(state),guestEngaged=tab==='visit'||!!guest&&tab==='world'&&selected===guest.id&&!$('select-card').hidden&&!editor;
  const leafWatch=scene.dialogueEnabled()&&!scene.paused?scene.shoreWatch?.request(scene.phase,next.worldTick):null;
  const gestureOnScreen=scene.ready&&!scene.paused&&!adminOn&&scene.dialogueEnabled()?scene.socialGestureOnScreen:null;
+ const neighborSightings=pendingNeighborSightings?.state===state&&canRecordNeighborSightings()?
+  pendingNeighborSightings.ids:null;
+ pendingNeighborSightings=null;
  // Leave enough of this second to show both looks before the next simulation tick.
  const shelfInviteOnScreen=acc<.2?gestureOnScreen:null;
  const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held,shelterCarry:true,guestEngaged,puddleOnScreen,leafWatch,
-  playerGreetingOnScreen:gestureOnScreen,shelfInviteOnScreen});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
+  playerGreetingOnScreen:gestureOnScreen,shelfInviteOnScreen,neighborSightings});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
  if(carry.held){
   const friend=next.individuals.find(p=>p.id===carry.held);
   if((next.weather.wind>=60||friend?.B<20)&&!F.Objects.shelterNeed(next,friend)){

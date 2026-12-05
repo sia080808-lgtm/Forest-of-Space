@@ -127,7 +127,14 @@ function lilyStep(s){const st=s.world.lake??={ready:true,scents:LAKE.scents};st.
 //  summer: medaka schools, a diving beetle (eats tadpoles now and then), dragonfly nymphs on the reeds -> dragonflies (900 s),
 //  mosquito larvae (장구벌레, the pest) on calm warm water; medaka, dragonflies and frogs each eat larvae;
 //  a friend standing near larvae is bothered (mood -0.5/min). Autumn thins them out; winter's ice clears everything.
-const LIFE=Object.freeze({check:60,cap:Object.freeze({eggs:2,tadpole:2,frog:3,strider:3,snail:2,medaka:2,beetle:1,nymph:2,dragonfly:3,larva:4}),hatch:600,grow:1800,emerge:900,bother:.5/60,near:.12});
+const LIFE=Object.freeze({check:60,cap:Object.freeze({eggs:2,tadpole:2,frog:3,strider:3,snail:2,medaka:3,beetle:1,nymph:2,dragonfly:3,larva:8}),hatch:600,grow:1800,emerge:900,bother:.5/60,near:.12});
+const LARVA_NURSERIES=[[1.70,.77],[2.85,.37]];
+const LARVA_OFFSETS=[[-.018,-.018],[.016,-.015],[-.012,.019],[.021,.021]];
+const SCHOOL_SIZE=5,SCHOOL_RESERVE=3,SCHOOL_RECOVERY=480,BENTHOS_CAPACITY=4;
+function schoolSize(school){return Math.max(1,Math.min(SCHOOL_SIZE,school.n??SCHOOL_SIZE));}
+function waterDistance2(a,b){return (a.x-b.x)**2+((a.y-b.y)*.62)**2;}
+function livePad(s,l){const stage=lilyStage(s,l);return stage!==null&&stage!=='wither';}
+function schoolCover(s,school){return (s.world.lake.lilies||[]).some(l=>waterDistance2(l,school)<.095**2&&livePad(s,l));}
 const LIFE_KINDS=Object.keys(LIFE.cap);
 const REEDS=Object.freeze([[1.47,.37],[1.5,.29],[1.62,.11],[3.02,.41],[2.9,.14],[2.6,1.01]]);
 // a random x over the open shore region (the lake art and water reach x 3.3)
@@ -153,50 +160,125 @@ function shoreSpot(s){for(let k=0;k<12;k++){const x=lakeX(s),y=-.1+lrnd(s)*1.2,d
 // or a bit of shore. Eggs and the nymph on its reed stay put. The choice uses a hash of the creature id and its move
 // count, not rng.lake, so the lake's arrivals stay the same as before. Positions are saved (tx/ty/rest/mv).
 const SWIM=Object.freeze({strider:{v:.004,r:.5,lo:.4,hi:.95,rest:[4,20]},medaka:{v:.003,r:.45,lo:.3,hi:.92,rest:[2,10]},beetle:{v:.002,r:.3,lo:.3,hi:.85,rest:[6,30]},
- tadpole:{v:.0012,r:.15,lo:.8,hi:.98,rest:[3,15]},larva:{v:.0004,r:.06,lo:.8,hi:.98,rest:[20,60]},snail:{v:.001,r:.08,lo:.9,hi:.995,rest:[30,90],seek:.3},
+ tadpole:{v:.0012,r:.15,lo:.8,hi:.98,rest:[3,15]},larva:{v:.0004,r:.032,lo:.8,hi:.98,rest:[24,65]},snail:{v:.001,r:.08,lo:.9,hi:.995,rest:[30,90],seek:.3},
  dragonfly:{v:.012,r:.6,lo:.75,hi:1.25,rest:[3,12],air:true},frog:{v:.005,r:.35,rest:[90,300]}});
 function hrnd(id,k){let h=2166136261;for(const ch of id+'#'+k)h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;h^=h>>>15;h=Math.imul(h,2246822507)>>>0;h^=h>>>13;return (h>>>0)/4294967296;}
-function swimOk(s,m,a,b){const B=bounds(s),x1=Math.min(B.x1,REGIONS.lakeshore.x1)-.04;for(let i=1;i<=6;i++){const u=i/6,x=a.x+(b.x-a.x)*u,y=a.y+(b.y-a.y)*u,d=waterD(x,y);if(x<1.28||x>x1||y<B.y0+.03||y>B.y1-.03||d>m.hi||(u===1&&d<m.lo))return false;}return true;}
-function swimTarget(s,o,m){const st=s.world.lake,k=o.mv=(o.mv||0)+1;
+function swimOk(B,m,a,b){const x1=Math.min(B.x1,REGIONS.lakeshore.x1)-.04;for(let i=1;i<=6;i++){const u=i/6,x=a.x+(b.x-a.x)*u,y=a.y+(b.y-a.y)*u,d=waterD(x,y);if(x<1.28||x>x1||y<B.y0+.03||y>B.y1-.03||d>m.hi||(u===1&&d<m.lo))return false;}return true;}
+function swimTarget(s,o,m,limits){const st=s.world.lake,k=o.mv=(o.mv||0)+1;
  if(o.kind==='frog'){const pads=(st.lilies||[]).filter(l=>Math.hypot(l.x-o.x,l.y-o.y)<m.r&&Math.hypot(l.x-o.x,l.y-o.y)>.02&&!st.life.some(f=>f!==o&&f.kind==='frog'&&Math.hypot(f.x-l.x,f.y-l.y)<.02));
   if(pads.length&&hrnd(o.id,k)<.7){const l=pads[Math.floor(hrnd(o.id,k+.5)*pads.length)];return {x:l.x,y:l.y};}
-  for(let j=0;j<8;j++){const a=hrnd(o.id,k*9+j)*6.283,r=.05+hrnd(o.id,k*9+j+.3)*m.r,q={x:o.x+Math.cos(a)*r,y:o.y+Math.sin(a)*r*.7},d=waterD(q.x,q.y);if(d>1.06&&d<1.14&&swimOk(s,{lo:0,hi:1.15},o,q))return q;}return null;}
- for(let j=0;j<8;j++){const a=hrnd(o.id,k*9+j)*6.283,r=m.r*(.25+.75*hrnd(o.id,k*9+j+.3)),q={x:o.x+Math.cos(a)*r,y:o.y+Math.sin(a)*r*.7};if(swimOk(s,m,o,q))return q;}return null;}
+  for(let j=0;j<8;j++){const a=hrnd(o.id,k*9+j)*6.283,r=.05+hrnd(o.id,k*9+j+.3)*m.r,q={x:o.x+Math.cos(a)*r,y:o.y+Math.sin(a)*r*.7},d=waterD(q.x,q.y);if(d>1.06&&d<1.14&&swimOk(limits,{lo:0,hi:1.15},o,q))return q;}return null;}
+ if(o.kind==='medaka'&&hrnd(o.id,k+.8)<.28){
+  const pad=(st.lilies||[]).find(l=>waterDistance2(o,l)<m.r*m.r&&livePad(s,l)&&swimOk(limits,m,o,l));
+  if(pad)return pad;
+ }
+ for(let j=0;j<8;j++){const a=hrnd(o.id,k*9+j)*6.283,r=m.r*(.25+.75*hrnd(o.id,k*9+j+.3)),q={x:o.x+Math.cos(a)*r,y:o.y+Math.sin(a)*r*.7};if(swimOk(limits,m,o,q))return q;}return null;}
 function swim(s){const st=s.world.lake,t=s.worldTick,w=s.weather,night=dayTime(s)>=620&&dayTime(s)<1150,storm=w.kind==='rain'&&w.intensity>=.4||w.wind>=60;
+ let limits;
  for(const o of st.life){const m=SWIM[o.kind];if(!m)continue;
   if(o.kind==='dragonfly'&&(night||storm)||o.kind==='strider'&&storm)continue;   // hidden (resting) then
-  if(o.tx==null){if(t<(o.rest??0))continue;const q=swimTarget(s,o,m),k=o.mv||0;o.rest=t+Math.round(m.rest[0]+hrnd(o.id,k+.7)*(m.rest[1]-m.rest[0]));if(q){o.tx=Math.round(q.x*1e4)/1e4;o.ty=Math.round(q.y*1e4)/1e4;}continue;}
+  if(o.tx==null){if(t<(o.rest??0))continue;const q=swimTarget(s,o,m,limits??=bounds(s)),k=o.mv||0;o.rest=t+Math.round(m.rest[0]+hrnd(o.id,k+.7)*(m.rest[1]-m.rest[0]));if(q){o.tx=Math.round(q.x*1e4)/1e4;o.ty=Math.round(q.y*1e4)/1e4;}continue;}
   const dx=o.tx-o.x,dy=o.ty-o.y,d=Math.hypot(dx,dy);
   if(d<=m.v){o.x=o.tx;o.y=o.ty;delete o.tx;delete o.ty;const k=o.mv||0;o.rest=t+Math.round(m.rest[0]+hrnd(o.id,k+.9)*(m.rest[1]-m.rest[0]));}
   else{o.x=Math.round((o.x+dx/d*m.v)*1e5)/1e5;o.y=Math.round((o.y+dy/d*m.v)*1e5)/1e5;}}}
-function lifeStep(s,event){const st=s.world.lake;st.life??=[];const L=st.life,c=seasonAt(s),t=s.worldTick,count=k=>L.filter(o=>o.kind===k).length;
- // the pest bothers friends standing close to it, every tick
- const larvae=L.filter(o=>o.kind==='larva');if(larvae.length)for(const p of s.individuals)if(p.active&&!p.mounted&&larvae.some(o=>Math.hypot(o.x-p.x,(o.y-p.y)*.62)<LIFE.near))p.mood=Math.max(0,p.mood-LIFE.bother);
- swim(s);   // 1.1.2: they move about the lake every second
- if(t<(st.nextLife??0))return;st.nextLife=t+LIFE.check;
- if(c.i===3){if(L.length)st.life=[];return;}
- const add=(kind,q,extra={})=>{if(!q||count(kind)>=LIFE.cap[kind])return null;st.nextLifeId=(st.nextLifeId||0)+1;const o={id:'life'+st.nextLifeId,kind,x:q.x,y:q.y,born:t,...extra};L.push(o);return o;};
- // growth
- for(const o of [...L]){const a=t-o.born;
-  if(o.kind==='eggs'&&a>=LIFE.hatch){o.kind='tadpole';o.born=t;o.n=4;}
-  else if(o.kind==='tadpole'&&a>=LIFE.grow&&count('frog')<LIFE.cap.frog){const lily=(st.lilies||[]).find(l=>!L.some(f=>f.kind==='frog'&&Math.hypot(f.x-l.x,f.y-l.y)<.01));const q=lily?{x:lily.x,y:lily.y}:shoreSpot(s);if(q){o.kind='frog';o.born=t;o.x=q.x;o.y=q.y;delete o.n;event?.(s,'world','올챙이가 개구리가 되었어요.');}}
-  else if(o.kind==='nymph'&&a>=LIFE.emerge&&dayTime(s)<FX.morning&&count('dragonfly')<LIFE.cap.dragonfly){o.kind='dragonfly';o.born=t;event?.(s,'world','잠자리가 날개를 말리고 날아올랐어요.',{viewPoint:{x:o.x,y:o.y}});st.fx??={};st.fx.react??={};if(watchers(s,o.x,o.y,FX.watchMood))found(s,event,'lake-dragonfly','잠자리 날개돋이를 지켜보았어요.');}}
- // eating
- const lily=(st.lilies||[]);for(const sn of L.filter(o=>o.kind==='snail')){const w=lily.find(l=>lilyStage(s,l)==='wither'&&Math.hypot(sn.x-l.x,sn.y-l.y)<SWIM.snail.seek);if(w){if(Math.hypot(sn.x-w.x,sn.y-w.y)<.02){st.lilies=lily.filter(l=>l!==w);}else{sn.tx=w.x;sn.ty=w.y;sn.rest=t;}}}
- for(let k=L.filter(o=>o.kind==='beetle').length;k>0;k--){const tp=L.find(o=>o.kind==='tadpole');if(tp&&lrnd(s)<.12){tp.n=(tp.n||4)-1;if(tp.n<=0)L.splice(L.indexOf(tp),1);}}   // each beetle may take a tadpole
- for(let k=L.filter(o=>['medaka','dragonfly','frog'].includes(o.kind)).length;k>0;k--){const lv=L.findIndex(o=>o.kind==='larva');if(lv>=0&&lrnd(s)<.4)L.splice(lv,1);}   // each larva-eater may take one
- // leaving in autumn
- if(c.i===2&&c.into>=1200)st.life=L.filter(o=>!['medaka','dragonfly','larva','nymph','beetle','eggs','tadpole'].includes(o.kind)||lrnd(s)>=.3);
- // arrivals
- const calm=s.weather.wind<30&&!(s.weather.kind==='rain'&&s.weather.intensity>=.4);
- if(c.i===0&&c.into<2400&&lrnd(s)<.25)add('eggs',waterSpot(s,.86,.98));
- if((c.i===0&&c.into>=1200||c.i===1||c.i===2&&c.into<2400)&&lrnd(s)<.3)add('strider',waterSpot(s,.4,.95));
- if((c.i===0&&c.into>=1200||c.i===1||c.i===2)&&lrnd(s)<.15)add('snail',waterSpot(s,.9,1.0));
- if((c.i===0&&c.into>=2400||c.i===1)&&lrnd(s)<.2)add('medaka',waterSpot(s,.3,.92,.08));
- if(c.i===1){if(lrnd(s)<.08)add('beetle',waterSpot(s,.3,.8));
-  if(c.into<2400&&lrnd(s)<.15){const r=REEDS[Math.floor(lrnd(s)*REEDS.length)];if(!L.some(o=>o.kind==='nymph'&&o.x===r[0]))add('nymph',{x:r[0],y:r[1]});}
-  if(calm&&lrnd(s)<.35)add('larva',waterSpot(s,.8,.98,.04));}
- st.seen??={};for(const o of st.life)st.seen[o.kind]??=t;}   // 0.9.4: 물가 이웃 도감 — which kinds have been at the lake
+function larvaBatch(s,life,add,cap){
+ const count=[0,0];
+ for(const o of life)if(o.kind==='larva')count[o.x<LAKE.cx?0:1]++;
+ const slot=count[0]===count[1]?Math.floor(lrnd(s)*2):count[0]<count[1]?0:1;
+ const [x,y]=LARVA_NURSERIES[slot],missing=cap-count[0]-count[1];
+ let left=Math.min(missing,4-count[slot],2+(lrnd(s)<.5?1:0));
+ for(const [dx,dy] of LARVA_OFFSETS){
+  if(left<=0)break;
+  const q={x:x+dx,y:y+dy};
+  if(waterD(q.x,q.y)>=.98||life.some(o=>o.kind==='larva'&&waterDistance2(o,q)<.018**2))continue;
+  add('larva',q);left--;
+ }
+}
+function naturalFeeding(s,life,counts,remove){
+ const t=s.worldTick,round=Math.floor(t/LIFE.check);
+ const canFly=dragonfliesVisible(s);
+ let eaten=0;
+ const predators=life.filter(o=>['medaka','frog','dragonfly','nymph','beetle'].includes(o.kind));
+ for(const hunter of predators){
+  if(hunter.kind==='beetle'&&hrnd(hunter.id,round)<.24){
+   const group=life.find(o=>o.kind==='tadpole'&&(o.n??4)>2&&waterDistance2(hunter,o)<.19**2);
+   if(group)group.n=(group.n??4)-1;
+   continue;
+  }
+  if(eaten>=2||(counts.larva??0)<=2||hunter.kind==='beetle'||hunter.kind==='dragonfly'&&!canFly||hrnd(hunter.id,round)>=.55)continue;
+  const range=hunter.kind==='dragonfly'?.25:.21;
+  const prey=life.find(o=>o.kind==='larva'&&t-o.born>=30&&waterDistance2(hunter,o)<range**2);
+  if(prey){remove(prey);eaten++;}
+ }
+}
+function lifeStep(s,event){
+ const st=s.world.lake,t=s.worldTick,c=seasonAt(s),L=st.life??=[];
+ if(c.i===3||frozen(s)){
+  if(L.length)st.life=[];
+  return;
+ }
+ // One nuisance per friend, irrespective of how many larvae share a patch.
+ if(L.some(o=>o.kind==='larva'))for(const p of s.individuals){
+  if(p.active&&!p.mounted&&L.some(o=>o.kind==='larva'&&waterDistance2(o,p)<LIFE.near**2))p.mood=Math.max(0,p.mood-LIFE.bother);
+ }
+ swim(s);
+ if(t<(st.nextLife??0))return;
+ st.nextLife=t+LIFE.check;
+ const counts=Object.create(null);
+ for(const o of L)counts[o.kind]=(counts[o.kind]??0)+1;
+ const count=k=>counts[k]??0;
+ const change=(o,kind)=>{counts[o.kind]--;o.kind=kind;counts[kind]=count(kind)+1;o.born=t;};
+ const remove=o=>{L.splice(L.indexOf(o),1);counts[o.kind]--;};
+ const add=(kind,q)=>{
+  if(!q||count(kind)>=LIFE.cap[kind]||L.length>=30)return;
+  st.nextLifeId=(st.nextLifeId||0)+1;L.push({id:'life'+st.nextLifeId,kind,x:q.x,y:q.y,born:t});counts[kind]=count(kind)+1;
+ };
+ // Growing cohorts wait for a slot. A predator cannot remove the last tadpoles in a school.
+ for(const o of L){
+  const age=t-o.born;
+  if(o.kind==='eggs'&&age>=LIFE.hatch&&count('tadpole')<LIFE.cap.tadpole){change(o,'tadpole');o.n=4;}
+  else if(o.kind==='tadpole'&&age>=LIFE.grow&&count('frog')<LIFE.cap.frog){
+   const pad=(st.lilies||[]).find(l=>!L.some(f=>f.kind==='frog'&&waterDistance2(f,l)<.01**2));
+   const p=pad||shoreSpot(s);
+   if(p){change(o,'frog');o.x=p.x;o.y=p.y;delete o.tx;delete o.ty;delete o.n;event?.(s,'world','올챙이가 개구리가 되었어요.');}
+  }else if(o.kind==='nymph'&&age>=LIFE.emerge&&dayTime(s)<FX.morning&&count('dragonfly')<LIFE.cap.dragonfly){
+   change(o,'dragonfly');event?.(s,'world','잠자리가 날개를 말리고 날아올랐어요.',{viewPoint:{x:o.x,y:o.y}});
+   st.fx??={};st.fx.react??={};
+   if(watchers(s,o.x,o.y,FX.watchMood))found(s,event,'lake-dragonfly','잠자리 날개돋이를 지켜보았어요.');
+  }else if(o.kind==='medaka'&&o.regrowAt!=null&&t>=o.regrowAt&&c.i===1){
+   o.n=Math.min(SCHOOL_SIZE,schoolSize(o)+1);
+   if(o.n===SCHOOL_SIZE)delete o.regrowAt;
+   else o.regrowAt=t+SCHOOL_RECOVERY;
+  }
+ }
+ for(const o of L)if(o.kind==='snail'){
+  const pad=(st.lilies||[]).find(l=>lilyStage(s,l)==='wither'&&waterDistance2(o,l)<SWIM.snail.seek**2);
+  if(!pad)continue;
+  if(waterDistance2(o,pad)<.02**2)st.lilies.splice(st.lilies.indexOf(pad),1);
+  else{o.tx=pad.x;o.ty=pad.y;o.rest=t;}
+ }
+ naturalFeeding(s,L,counts,remove);
+ const retiring=['medaka','dragonfly','larva','nymph','beetle','eggs','tadpole'];
+ if(c.i===2&&c.into>=1200)for(let i=L.length-1;i>=0;i--){
+  const o=L[i];if(retiring.includes(o.kind)&&lrnd(s)<.3)remove(o);
+ }
+ const calm=!s.environment?.storm&&s.weather.wind<30&&['sun','cloud'].includes(s.weather.kind);
+ if(c.i===0&&c.into<2400&&count('eggs')<LIFE.cap.eggs&&lrnd(s)<.25)add('eggs',waterSpot(s,.86,.98));
+ if((c.i===0&&c.into>=1200||c.i===1||c.i===2&&c.into<2400)&&count('strider')<LIFE.cap.strider&&lrnd(s)<.3)add('strider',waterSpot(s,.4,.95));
+ if((c.i===0&&c.into>=1200||c.i===1||c.i===2)&&count('snail')<LIFE.cap.snail&&lrnd(s)<.15)add('snail',waterSpot(s,.9,1.0));
+ if((c.i===0&&c.into>=2400||c.i===1)&&count('medaka')<(c.i===1?LIFE.cap.medaka:2)&&lrnd(s)<.23)add('medaka',waterSpot(s,.3,.92,.08));
+ if(c.i===1){
+  if(count('beetle')<LIFE.cap.beetle&&lrnd(s)<.08)add('beetle',waterSpot(s,.3,.8));
+  if(c.into<2400&&count('nymph')<LIFE.cap.nymph&&lrnd(s)<.15){
+   const r=REEDS[Math.floor(lrnd(s)*REEDS.length)];
+   if(!L.some(o=>o.kind==='nymph'&&o.x===r[0]))add('nymph',{x:r[0],y:r[1]});
+  }
+  const cap=calm&&s.climate.T>=50?LIFE.cap.larva:4;
+  if(count('larva')>cap)remove(L.find(o=>o.kind==='larva'));
+  else if(calm&&count('larva')<cap&&(count('larva')<3||lrnd(s)<.70))larvaBatch(s,L,add,cap);
+ }
+ st.seen??={};for(const o of L)st.seen[o.kind]??=t;
+}
 // 1.1.1 관리자 '호수 생명 채우기' (user: "2번"): the season jump leaves the lake as empty as the first minute of that
 // season (in play lilies and lake life come slowly, from late spring). This admin-only button fills the lake with what
 // that season would hold by now: lilies at mixed ages (spring's last day, summer, autumn) and the season's neighbours up
@@ -206,11 +288,12 @@ function fillLake(s){if(!lakeOpen(s))return null;const st=s.world.lake;st.lilies
   st.nextId=(st.nextId||0)+1;const l={id:'lily'+st.nextId,x:Math.round(x*1e4)/1e4,y:Math.round(y*1e4)/1e4,born:t-Math.floor(lrnd(s)*2800)};if(c.i===2)l.fall=t+Math.floor(lrnd(s)*600);st.lilies.push(l);n++;}
  const L=st.life,count=k=>L.filter(o=>o.kind===k).length,add=(kind,q,extra={})=>{if(!q||count(kind)>=LIFE.cap[kind])return;st.nextLifeId=(st.nextLifeId||0)+1;L.push({id:'life'+st.nextLifeId,kind,x:q.x,y:q.y,born:t,...extra});n++;};
  const want=c.i===0?[['eggs',2],['strider',c.into>=1200?2:0],['snail',c.into>=1200?1:0],['medaka',c.into>=2400?1:0]]
-  :c.i===1?[['tadpole',1],['frog',2],['strider',3],['snail',2],['medaka',2],['beetle',1],['nymph',1],['dragonfly',2],['larva',2]]
+  :c.i===1?[['tadpole',1],['frog',2],['strider',3],['snail',2],['medaka',3],['beetle',1],['nymph',1],['dragonfly',2]]
   :[['frog',2],['strider',c.into<2400?2:0],['snail',2]];
  for(const [kind,k] of want)for(let i=0;i<k;i++){if(kind==='nymph'){const r=REEDS[Math.floor(lrnd(s)*REEDS.length)];if(!L.some(o=>o.kind==='nymph'&&o.x===r[0]))add('nymph',{x:r[0],y:r[1]});}
   else if(kind==='frog')add('frog',shoreSpot(s));else if(kind==='tadpole')add('tadpole',waterSpot(s,.86,.98),{n:4});else if(kind==='eggs')add('eggs',waterSpot(s,.86,.98));
-  else add(kind,waterSpot(s,{strider:.4,snail:.9,medaka:.3,beetle:.3,dragonfly:.6,larva:.8}[kind],{strider:.95,snail:1,medaka:.92,beetle:.8,dragonfly:1,larva:.98}[kind]));}
+  else add(kind,waterSpot(s,{strider:.4,snail:.9,medaka:.3,beetle:.3,dragonfly:.6}[kind],{strider:.95,snail:1,medaka:.92,beetle:.8,dragonfly:1}[kind]));}
+ if(c.i===1){larvaBatch(s,L,add,LIFE.cap.larva);larvaBatch(s,L,add,LIFE.cap.larva);}
  st.seen??={};for(const o of L)st.seen[o.kind]??=t;return n;}
 // 0.9.3 호수 이벤트 (SRS v2.33 LK-07, user "4개 다 넣어줘"): frog surprise, dragonfly emergence watched, summer-night
 // fireflies, winter ice play. All friends take part; how each one reacts is drawn per species (scene.js, render only).
@@ -332,6 +415,12 @@ function validate(s){if(s.world===undefined)return;
  if(ice!==undefined&&!validIce(ice))throw Error('호수 결빙 기록을 확인해 주세요.');
  const jump=s.world?.lake?.carpJumpAt;
  if(jump!==undefined&&(!lakeOpen(s)||!Number.isSafeInteger(jump)||jump<0||jump>s.worldTick))throw Error('잉어 기록을 확인해 주세요.');
+ const lake=s.world?.lake,benthos=lake?.benthos;
+ if(benthos!==undefined&&(!Array.isArray(benthos)||benthos.length!==2||benthos.some(n=>!Number.isInteger(n)||n<0||n>BENTHOS_CAPACITY)))throw Error('호수 먹이 기록을 확인해 주세요.');
+ for(const name of ['carpMeal','catfishMeal']){
+  const meal=lake?.[name];
+  if(meal!==undefined&&(!meal||!Number.isSafeInteger(meal.tick)||meal.tick<0||!Number.isFinite(meal.x)||!Number.isFinite(meal.y)||waterD(meal.x,meal.y)>=1||name==='catfishMeal'&&typeof meal.school!=='string'))throw Error('호수 먹이 기록을 확인해 주세요.');
+ }
  const copies=s.world?.shelfCopies;
  if(copies!==undefined&&(!copies||typeof copies!=='object'||Array.isArray(copies)||
   Object.keys(copies).some(id=>!SHELF_IDS.slice(1).includes(id))))throw Error('돌 선반 복사 기록을 확인해 주세요.');
@@ -342,6 +431,6 @@ function validate(s){if(s.world===undefined)return;
   const boxes=stoneShelves(s).map(shelfBounds);
   if(boxes.some((box,i)=>boxes.slice(i+1).some(other=>boxesOverlap(box,other))))throw Error('돌 선반끼리 겹쳐 있어요.');
  }
- {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
-return Object.freeze({nearShore,freeLanding,dryLanding,fillLake,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,regionAt,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere});
+ {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive)||q?.regrowAt!=null&&(!Number.isSafeInteger(q.regrowAt)||q.regrowAt<0))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
+return Object.freeze({nearShore,freeLanding,dryLanding,fillLake,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,regionAt,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere});
 });
