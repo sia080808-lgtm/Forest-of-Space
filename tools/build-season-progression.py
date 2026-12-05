@@ -142,10 +142,17 @@ def snow_caps(bare, y, texture, name):
     tile = np.asarray(bare, dtype=np.float32).copy()
     height = tile.shape[0]
     alpha = tile[..., 3] / 255
-    depth = max(2, round(height * (.017 if name == 'zelkova' else .014)))
+    depth = max(2, round(height * (.011 if name == 'zelkova' else .014)))
     above = np.zeros_like(alpha)
     above[depth:] = alpha[:-depth]
     upper = ease(.04, .66, alpha - above) * (1 - ease(.67, .88, y))
+    if name == 'zelkova':
+        # Only limbs with wood below the rim can hold a cap. Fine twigs keep their original ink.
+        support = max(2, round(height * .016))
+        below = np.zeros_like(alpha)
+        core = np.asarray(bare.getchannel('A').filter(ImageFilter.MinFilter(5)), dtype=np.float32) / 255
+        below[:-support] = core[support:]
+        upper *= ease(.22, .70, np.minimum(alpha, below))
     settled = upper * (.62 + .38 * ease(.32, .71, texture))
     # The cool underside separates the light dusting from a pale snowy background.
     shade = np.zeros_like(settled)
