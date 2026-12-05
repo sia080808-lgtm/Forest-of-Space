@@ -80,3 +80,37 @@ test('tree paintings and shadow density progress within each season and survive 
  const tree={id,x:.5,y:.6};
  a.deepEqual(art.groundSites(tree,'cherry'),art.groundSites({...tree},'cherry'));
 });
+
+test('visible carryover snow keeps cherry trees dormant until the ground clears',()=>{
+ const art=require(web+'/season-art'),s=game(),patch=s.patches.find(p=>p.id==='shelter');
+ s.worldTick=15100;const cal=E.calendar(s);
+ patch.snowWater=patch.exposure*12*.055;
+ a.equal(art.springBloom(s),0);
+ const draw=id=>art.treeFrames(cal,id,art.snow(s),art.springBloom(s));
+ a.ok(draw('cherry-1').every(([[,cell]])=>cell===3));
+ a.ok(draw('zelkova-1').some(([[,cell]])=>cell===0));
+ ++s.worldTick;patch.snowWater=0;
+ a.equal(art.springBloom(s),1);
+ a.ok(draw('cherry-1').some(([[,cell]])=>cell===0));
+});
+
+test('flowers come out before petals fall after a late snowmelt',()=>{
+ const art=require(web+'/season-art'),s=game();
+ s.worldTick=15900;s.weather.remaining=30;
+ const patch=s.patches.find(p=>p.id==='shelter');
+ patch.snowWater=patch.exposure*12*.54;
+ E.step(s,()=>.5);
+ a.equal(s.environment.cherryThawTick,null);
+ a.equal(art.springBloom(s),0);
+ patch.snowWater=0;++s.worldTick;
+ a.equal(art.springBloom(s),0,'melt during the tick does not cause an early flash');
+ a.equal(art.springPetals(s),0);
+ ++s.worldTick;E.step(s,()=>.5);
+ a.equal(s.environment.cherryThawTick,s.worldTick);
+ a.equal(art.springBloom(s),0);
+ s.worldTick+=110;
+ a.equal(art.springBloom(s),1);
+ a.equal(art.springPetals(s),0);
+ s.worldTick+=170;
+ a.equal(art.springPetals(s),1);
+});

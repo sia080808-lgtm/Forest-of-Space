@@ -108,8 +108,8 @@ test('the winter shelter mouth reveals ground snow while its recessed floor and 
  const {scene,sandbox}=sceneFixture(),{createCanvas,loadImage}=require('@napi-rs/canvas');
  sandbox.ForestEffects=require('../../app/src/main/assets/web/world-effects.js');
  const picture=await loadImage(__dirname+'/../../app/src/main/assets/web/assets/forest/seasons/shelter-art-winter.png');
- const tile=scene.winterShelterArt(picture);
- a.equal(scene.winterShelterArt(picture),tile,'shared cached art for repeated draws');
+ const tile=scene.shelterThresholdArt(picture,true);
+ a.equal(scene.shelterThresholdArt(picture,true),tile,'shared cached art for repeated draws');
  const canvas=createCanvas(500,330),c=canvas.getContext('2d');
  const pixel=(x,y)=>Array.from(c.getImageData(x,y,1,1).data);
  const ground=(color,art)=>{
@@ -766,4 +766,18 @@ test('a single remaining spring snow pocket stays on land after the season blend
  a.ok(effects.groundSnowAt(scene.groundSnowLayer,pocket)>.30);
  a.ok(calls.some(q=>q.k==='clip'&&q.args[0]==='evenodd'),'open water is cut out of the snow layer');
  a.equal(JSON.stringify(s),oldSave);
+});
+
+test('the spring shelter feathers the white cutout without changing the recessed wall',async()=>{
+ const {scene,sandbox}=sceneFixture(),{loadImage}=require('@napi-rs/canvas');
+ sandbox.ForestEffects=require('../../app/src/main/assets/web/world-effects.js');
+ const picture=await loadImage(__dirname+'/../../app/src/main/assets/web/assets/forest/seasons/shelter-art-spring.png');
+ const {canvas}=sandbox.ForestEffects,paper=canvas(500,330),c=paper.getContext('2d');
+ c.drawImage(picture,0,0);
+ const a0=(x,y)=>Array.from(c.getImageData(x,y,1,1).data);
+ const result=scene.shelterThresholdArt(picture,false).getContext('2d');
+ const a1=(x,y)=>Array.from(result.getImageData(x,y,1,1).data);
+ a.ok(a0(275,240)[3]>200);
+ a.ok(a1(275,240)[3]<36);
+ a.deepEqual(a1(275,130),a0(275,130));
 });

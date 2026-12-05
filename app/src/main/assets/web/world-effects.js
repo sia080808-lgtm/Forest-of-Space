@@ -128,7 +128,7 @@ function snowPaper(bounds,width,height){
  const nx=Math.ceil((bounds.x1-bounds.x0)*20),ny=Math.ceil((bounds.y1-bounds.y0)*30);
  const art=canvas(w,h),ctx=art.getContext('2d'),pixels=ctx.createImageData(w,h);
  const powder=new Float32Array(w*h),specks=new Float32Array(w*h),threshold=new Float32Array(w*h);
- const column=new Uint16Array(w),fraction=new Float32Array(w);
+ const column=new Uint16Array(w),fraction=new Float32Array(w),edge=new Uint8Array(w*h);
  for(let i=0;i<w;i++){
   const x=i*nx/w;column[i]=Math.floor(x);fraction[i]=x-column[i];
  }
@@ -139,10 +139,12 @@ function snowPaper(bounds,width,height){
   const grain=snowNoise(x*190,y*240);
   powder[i]=.19+.15*grain;specks[i]=.38*smooth(.67,.86,grain);
   threshold[i]=.23+.54*brush;
+  const distance=Math.min(x-bounds.x0,bounds.x1-x,(y-bounds.y0)*1.6,(bounds.y1-y)*1.6);
+  edge[i]=Math.round(255*smooth(.008,.091+brush*.078,distance));
   const tint=-5+3*grain+3*broad;
   pixels.data[i*4]=246+tint;pixels.data[i*4+1]=248+tint;pixels.data[i*4+2]=247+tint;
  }
- return {art,ctx,pixels,powder,specks,threshold,column,fraction,bounds,nx,ny,depth:new Float32Array((nx+1)*(ny+1))};
+ return {art,ctx,pixels,powder,specks,threshold,column,fraction,edge,bounds,nx,ny,depth:new Float32Array((nx+1)*(ny+1))};
 }
 function snowDepth(map,sources){
  const {bounds,nx,ny,depth}=map;
@@ -159,7 +161,7 @@ function snowDepth(map,sources){
 }
 function paintSnowPaper(map,sources){
  snowDepth(map,sources);
- const {art,ctx,pixels,powder,specks,threshold,column,fraction,depth,nx,ny}=map;
+ const {art,ctx,pixels,powder,specks,threshold,column,fraction,edge,depth,nx,ny}=map;
  const w=art.width,h=art.height,stride=nx+1;
  let opacity=0;
  for(let j=0,i=0;j<h;j++){
@@ -170,7 +172,7 @@ function paintSnowPaper(map,sources){
    const coverage=smooth(-.08,.18,amount-threshold[i]);
    const dust=smooth(.10,.50,amount)*powder[i]+smooth(.06,.40,amount)*specks[i];
    const alpha=coverage*.98+(1-coverage)*dust;
-   pixels.data[i*4+3]=alpha*255;
+   pixels.data[i*4+3]=alpha*edge[i];
    opacity+=alpha;
   }
  }

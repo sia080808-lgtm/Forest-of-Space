@@ -16,11 +16,11 @@ const shade={
  winter:[[0,.15],[1,.15]]
 };
 const ground={
- spring:{damp:[[0,.86],[.35,.22],[.70,0]],green:[[0,.15],[.50,.70],[1,.79]],
+ spring:{green:[[0,.15],[.50,.70],[1,.79]],
   growth:[[0,.20],[.39,.94],[1,.79]],petals:[[0,0],[.20,.03],[.47,.44],[.77,.98],[1,.20]],
   flying:[[0,0],[.30,.20],[.60,1],[.89,.32],[1,0]]},
  summer:{green:[[0,.79],[.40,.90],[1,.60]],growth:[[0,.79],[.53,1],[1,.62]]},
- autumn:{dry:[[0,.12],[.50,.73],[1,.89]],leaves:[[0,.06],[.48,.54],[.80,.95],[1,.85]],
+ autumn:{leaves:[[0,.06],[.48,.54],[.80,.95],[1,.85]],
   flying:[[0,.10],[.45,1],[.73,.66],[1,.12]]},
  winter:{}
 };
@@ -58,29 +58,43 @@ function seed(id,salt=0){
  return ((hash^(hash>>>16))>>>0)/4294967296;
 }
 const snowReadings=new WeakMap();
-function snow(s){
+function snowReading(s){
  const patches=s.patches??[];
  const stored=snowReadings.get(s);
- if(stored?.tick===s.worldTick&&stored.patches===patches)return stored.value;
- let ground=0,roof=0,area=0;
+ if(stored?.tick===s.worldTick&&stored.patches===patches)return stored;
+ let ground=0,roof=0,area=0,maxDepth=0;
  for(const p of patches){
-  ground+=p.snowWater||0;roof+=p.roofSnow||0;area+=Math.max(0,p.exposure||0)*12;
+  const capacity=Math.max(0,p.exposure||0)*12,amount=p.snowWater||0;
+  ground+=amount;roof+=p.roofSnow||0;area+=capacity;
+  if(capacity)maxDepth=Math.max(maxDepth,amount/capacity);
  }
- const value=area?clamp((roof*.45+ground*.55)/area):0;
- snowReadings.set(s,{tick:s.worldTick,patches,value});
- return value;
+ const cover=area?clamp((roof*.45+ground*.55)/area):0;
+ // The snow layer starts at four rounded 1/64 steps. Keep blooms dormant at that depth.
+ const bloom=1-ease((maxDepth-.020)/(E.VISIBLE_GROUND_SNOW-.020));
+ const result={tick:s.worldTick,patches,cover,bloom};
+ snowReadings.set(s,result);
+ return result;
 }
+const snow=s=>snowReading(s).cover;
+const justThawed=(s,delay,duration)=>{
+ const tick=s.environment?.cherryThawTick;
+ if(tick===null)return 0;
+ return Number.isFinite(tick)?ease((s.worldTick-tick-delay)/duration):1;
+};
+const springBloom=s=>snowReading(s).bloom*justThawed(s,0,110);
+const springPetals=s=>snowReading(s).bloom*justThawed(s,125,140);
 function treePair(season,at,cover){
  return season==='winter'?[['early',3],['main',3],ease((cover-.04)/.63)]:between(keys[season],at);
 }
-function treeFrames(cal,id,cover){
+function treeFrames(cal,id,cover,bloom=1){
  if(!Number.isFinite(cal?.into))return null;
  const at=progress(cal);
  // Individual trees get ahead or lag behind while the shared season boundaries stay continuous.
  const treeTime=clamp(at+(seed(id,17)-.5)*.20*Math.sin(Math.PI*at));
  const [from,to,alpha]=treePair(cal.id,treeTime,cover);
- if(cal.blend<1){
-  const b=ease(cal.blend),[lastA,lastB,winterSnow]=treePair(cal.prev,1,cover);
+ const thaw=cal.id==='spring'&&id.startsWith('cherry-')?bloom:1;
+ if(cal.blend<1||thaw<1){
+  const b=ease(cal.blend)*thaw,[lastA,lastB,winterSnow]=treePair(cal.prev,1,cover);
   const layers=cal.prev==='winter'?[[lastA,(1-b)*(1-winterSnow)],[lastB,(1-b)*winterSnow]]:[[lastB,1-b]];
   // Combine matching tiles so their solid trunk is drawn just once.
   for(const [tile,weight] of [[from,b*(1-alpha)],[to,b*alpha]]){
@@ -104,5 +118,5 @@ function groundSites(tree,kind){
    v:i%4,rot:heading,flat:kind==='willow'?.44:.66};
  });
 }
-return {style,seed,snow,treeFrames,groundSites,ease};
+return {style,seed,snow,springBloom,springPetals,treeFrames,groundSites,ease};
 });
