@@ -648,10 +648,16 @@ function strollTarget(s,p,rng){const W=dep('world'),Space=dep('spatial'),b=W.wal
    if(W.onIce(s,q)&&Math.hypot(q.x-p.x,q.y-p.y)>=STROLL.min&&Space.walkable(s,q,p.id))return {...q,ice:true,far:true};
   }
  }
- // A morning outing to the new meadow leaves time to turn back for other needs.
+ // In the morning there is time to visit the north path or the south meadow before other needs.
  if(W.southOpen(s)&&dep('environment').dayTime(s)<400&&strollWeather(s)&&s.weather.wind<40&&rng(s,'behavior')<.18){
-  const spots=[{x:1.30,y:1.66},{x:2.23,y:1.70}],first=Math.floor(rng(s,'behavior')*spots.length);
-  for(const q of [spots[first],spots[1-first]])if(Math.hypot(q.x-p.x,q.y-p.y)>=STROLL.min&&Space.route(s,p,q,p.id))return {...q,far:true,south:true};
+  const nearX=Math.max(.20,Math.min(2.86,p.x));
+  const spots=[{x:nearX,y:-.48},{x:1.30,y:1.66},{x:nearX,y:2.15},{x:2.23,y:1.70}];
+  const first=spots[Math.floor(rng(s,'behavior')*spots.length)];
+  const nearer=spots.filter(q=>q!==first).sort((a,b)=>Space.distance(p,a)-Space.distance(p,b));
+  for(const q of [first,...nearer]){
+   const distance=Space.distance(p,q);
+   if(distance>=STROLL.min&&distance<=2.6&&Space.route(s,p,q,p.id))return {...q,far:true,south:true};
+  }
  }
  const shelf=shelfTarget(s,p,rng);
  if(shelf)return shelf;
@@ -1127,7 +1133,10 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
    (shore?'호숫가에 앉아 더위를 식히고 있어요':'그늘에 앉아 더위를 식히고 있어요');
  }
  if(p.stroll?.amble&&!t)return w?.reason==='empty_water'?'샘터에 물이 모이길 기다리며 주변을 거닐고 있어요':w?.object==='spring'?'샘터 자리가 나길 기다리며 주변을 거닐고 있어요':'자리가 나길 기다리며 주변을 거닐고 있어요';
- if(p.stroll&&!t){if(p.stroll.board)return '물가에 떠 있는 연잎으로 걸어가고 있어요';if(p.stroll.ice)return p.stroll.arrivedAt!=null?'얼음 위에서 쉬고 있어요':p.stroll.gliding?'얼음 위에서 스케이트를 타고 있어요':'언 호수로 산책 가고 있어요';if(p.stroll.south)return p.stroll.arrivedAt==null?'남쪽 숲으로 산책 가고 있어요':'남쪽 숲을 둘러보고 있어요';if(p.stroll.cool)return p.stroll.arrivedAt==null?'더위를 식히러 물가로 가고 있어요':'물가에서 더위를 식히고 있어요';if(p.stroll.view)return p.stroll.arrivedAt==null?'호수 물가로 산책 가고 있어요':'물가에서 호수를 구경하고 있어요';if(p.stroll.arrivedAt==null)return '숲 가장자리로 산책 가고 있어요';if(p.stroll.scent)return '동쪽에서 물 냄새를 맡고 있어요';return ({look:'숲 가장자리를 두리번거리고 있어요',sniff:'고개를 숙여 풀 냄새를 맡고 있어요',sit:'숲 가장자리에 잠깐 앉아 쉬고 있어요'})[strollPose(s,p)?.pose]||'숲 가장자리를 천천히 둘러보고 있어요';}
+ if(p.stroll&&!t){if(p.stroll.board)return '물가에 떠 있는 연잎으로 걸어가고 있어요';if(p.stroll.ice)return p.stroll.arrivedAt!=null?'얼음 위에서 쉬고 있어요':p.stroll.gliding?'얼음 위에서 스케이트를 타고 있어요':'언 호수로 산책 가고 있어요';if(p.stroll.south){
+ const north=World.regionAt(s,p.stroll)==='north';
+ return p.stroll.arrivedAt==null?(north?'북쪽 숲길로 산책 가고 있어요':'남쪽 숲으로 산책 가고 있어요'):(north?'북쪽 숲길을 둘러보고 있어요':'남쪽 숲을 둘러보고 있어요');
+ }if(p.stroll.cool)return p.stroll.arrivedAt==null?'더위를 식히러 물가로 가고 있어요':'물가에서 더위를 식히고 있어요';if(p.stroll.view)return p.stroll.arrivedAt==null?'호수 물가로 산책 가고 있어요':'물가에서 호수를 구경하고 있어요';if(p.stroll.arrivedAt==null)return '숲 가장자리로 산책 가고 있어요';if(p.stroll.scent)return '동쪽에서 물 냄새를 맡고 있어요';return ({look:'숲 가장자리를 두리번거리고 있어요',sniff:'고개를 숙여 풀 냄새를 맡고 있어요',sit:'숲 가장자리에 잠깐 앉아 쉬고 있어요'})[strollPose(s,p)?.pose]||'숲 가장자리를 천천히 둘러보고 있어요';}
  if(w)return ({empty_water:'비가 와서 물이 모이길 기다려요',no_play_leaves:'낙엽이 더 모이길 기다려요',no_nutrients:'낙엽이 천천히 거름이 되고 있어요',capacity:'편히 머물 빈 자리를 찾고 있어요',shape:'몸에 맞는 자리를 찾고 있어요',blocked_path:'오브젝트로 갈 수 있는 길을 찾고 있어요',sleep_here:'쉴 자리가 없어 그 자리에서 잠들었어요',brace_here:'바람이 세서 그 자리에 몸을 낮추고 있어요',unsafe_weather:'안전하게 머물 곳을 찾고 있어요'})[w.reason]||'필요한 자원이 있는 자리를 찾고 있어요';
  if(!t)return null;
  if(t.object==='shelter')return dep('shelter').label(s,p);

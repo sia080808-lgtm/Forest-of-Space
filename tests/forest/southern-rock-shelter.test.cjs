@@ -28,6 +28,8 @@ test('an existing lake save opens the south once and preserves all three ordinar
  F.step(s);
  assert.equal(F.World.southOpen(s),false);
  assert.equal(F.Space.walkable(s,{x:2,y:1.60}),false);
+ assert.equal(F.Space.walkable(s,{x:.67,y:-.53}),false);
+ assert.equal(F.Space.walkable(s,{x:1.54,y:2.21}),false);
  F.step(s);
  const f=s.shelters.facilities.find(Sh.isRock);
  assert.equal(s.shelters.facilities.length,4);
@@ -36,10 +38,27 @@ test('an existing lake save opens the south once and preserves all three ordinar
  assert.deepEqual(F.World.entrance(s),entrance);
  assert.ok(F.Space.route(s,F.Space.socket(s,'spring'),Sh.entry(f)));
  assert.ok(F.Space.route(s,{x:1.03,y:1.05},{x:2.23,y:1.70}));
+ assert.equal(F.World.regionAt(s,{x:.67,y:-.53}),'north');
+ assert.ok(F.Space.route(s,{x:.67,y:-.53},{x:1.54,y:2.21}));
  assert.match(s.events.at(-1).text,/남쪽 숲.*바위쉼터/);
  F.advance(s,6);
  assert.equal(s.events.filter(e=>e.discovery==='south-rock-shelter').length,1);
  F.valid(s);
+});
+
+test('the south flag in an existing save opens both strips without moving any scenery or friends',()=>{
+ const s=garden();discover(s);
+ const before={regions:[...s.world.regions],shelters:s.shelters.facilities,positions:s.individuals.map(p=>[p.x,p.y])};
+ const loaded=F.migrate(F.clone(s));
+ assert.deepEqual({regions:loaded.world.regions,shelters:loaded.shelters.facilities,positions:loaded.individuals.map(p=>[p.x,p.y])},before);
+ const north={x:.67,y:-.53},meadow={x:1.54,y:2.21};
+ F.layout(loaded,{'cherry-1':north,'zelkova-1':meadow});
+ F.valid(loaded);
+ const opened=F.migrate(F.clone(loaded));
+ for(const [id,point] of [['cherry-1',north],['zelkova-1',meadow]]){
+  const tree=opened.world.trees.find(t=>t.id===id);
+  assert.deepEqual({x:tree.x,y:tree.y},point);
+ }
 });
 
 test('rock shelter keeps its identity, mirror and upgrades through moving, storage, reload and selected restoration',()=>{

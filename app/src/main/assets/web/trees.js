@@ -161,7 +161,8 @@ function spotError(s,t){
  if(type!=='willow'){
   const inForest=World.inside(s,t,World.REGIONS.forest);
   const inSouth=World.southOpen(s)&&t.y>=World.REGIONS.south.y0+.025;
-  return inForest||inSouth?null:TYPES[type].name+'는 이끼 숲이나 남쪽 숲에 심어주세요.';
+  const inNorth=World.southOpen(s)&&World.inside(s,t,World.NORTH_PATH);
+  return inForest||inSouth||inNorth?null:TYPES[type].name+'는 이끼 숲이나 남쪽 숲, 북쪽 숲길에 심어주세요.';
  }
  const d=World.waterD(t.x,t.y);
  return d<World.LAKE.edge+.07||d>World.LAKE.edge+.32?'수양버들은 호숫가의 땅에 심어주세요.':null;
@@ -177,7 +178,12 @@ function candidates(s,type,view){
    :[[1.65,1.58]];
   const south=preferred.map(([x,y])=>({x,y}));
   for(const y of [1.44,1.72,1.56,1.34,1.78])for(const x of [.05,.36,.67,.98,1.29,1.60,1.91,2.22,2.53,2.84,3.12])south.push({x,y});
-  return World.inside(s,view,World.REGIONS.forest)?[...forest,...south]:[...south,...forest];
+  const north=[.14,.66,1.24,1.84,2.51,2.94].map((x,i)=>({x,y:i%2?-.54:-.42}));
+  const meadow=[.21,.74,1.36,1.94,2.56,3.01].map((x,i)=>({x,y:i%2?2.17:2.29}));
+  const region=World.regionAt(s,view);
+  if(region==='north')return [...north,...forest,...south,...meadow];
+  if(view?.y>2)return [...meadow,...south,...forest,...north];
+  return region==='forest'?[...forest,...south,...north,...meadow]:[...south,...forest,...north,...meadow];
  }
  const {cx,cy,ru,rv}=World.LAKE,points=[];
  for(const r of [1.21,1.31])for(const degrees of [126,48,170,14,90,212,320,267,148,32,242,296,0,180,68,108]){

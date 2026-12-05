@@ -190,17 +190,21 @@ function groundSnow(c,s,bounds,w,h,thaw=false){
  let layer=groundSnowMaps.get(c);
  if(layer?.size!==size){
   const extent={x0:bounds.x0-SNOW_MARGIN_X,x1:bounds.x1+SNOW_MARGIN_X,y0:bounds.y0-SNOW_MARGIN_Y,y1:bounds.y1+SNOW_MARGIN_Y};
-  layer={size,art:null,opacity:0,extent};groundSnowMaps.set(c,layer);
+  layer={size,art:null,opacity:0,blanket:0,extent};groundSnowMaps.set(c,layer);
  }
  if(layer.state===s&&layer.tick===s.worldTick&&layer.layout===s.layoutRevision&&layer.thaw===thaw)return layer;
  layer.state=s;layer.tick=s.worldTick;layer.layout=s.layoutRevision;layer.thaw=thaw;
  const sources=(s.patches??[]).filter(p=>p.exposure>0).map(p=>({
-  x:p.x,y:p.y,depth:Math.round(unit((p.snowWater||0)/(12*p.exposure))*SNOW_LEVELS)/SNOW_LEVELS
+  x:p.x,y:p.y,exposure:p.exposure,depth:Math.round(unit((p.snowWater||0)/(12*p.exposure))*SNOW_LEVELS)/SNOW_LEVELS
  }));
- const key=(thaw?'spring|':'winter|')+sources.map(p=>p.x+':'+p.y+':'+p.depth).join('|');
+ const key=(thaw?'spring|':'winter|')+sources.map(p=>p.x+':'+p.y+':'+p.exposure+':'+p.depth).join('|');
  if(key===layer.key)return layer;
  layer.key=key;
- if(!sources.some(p=>p.depth>.06)){layer.art=null;layer.opacity=0;return layer;}
+ if(!sources.some(p=>p.depth>.06)){layer.art=null;layer.opacity=0;layer.blanket=0;return layer;}
+ // Packed ground whitens the viewport paper beyond the drifts. Falling flakes and roof snow do not.
+ const exposed=sources.reduce((sum,p)=>sum+p.exposure,0);
+ const settled=sources.reduce((sum,p)=>sum+p.depth*p.exposure,0)/exposed;
+ layer.blanket=smooth(.60,.82,settled);
  const b=layer.extent;
  layer.map??=snowPaper(bounds,b,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
  layer.art=layer.map.art;layer.opacity=paintSnowPaper(layer.map,sources,thaw);
