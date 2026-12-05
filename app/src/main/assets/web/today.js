@@ -1,9 +1,9 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'),require('./friendship'),require('./after-rain'))
-  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim,root.ForestFriendship,root.ForestAfterRain);
+  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'),require('./friendship'),require('./after-rain'),require('./trees'))
+  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim,root.ForestFriendship,root.ForestAfterRain,root.ForestTrees);
  if(typeof module==='object')module.exports=api;else root.ForestToday=api;
-})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship,AfterRain){
+})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship,AfterRain,Trees){
 'use strict';
 const RECENT_LIMIT=3;
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
@@ -76,6 +76,23 @@ function historyItem(s,event){
  };
 }
 
+function growthStories(s,day){
+ const rows=[];
+ for(const tree of Trees.all(s))for(const [tick,stage,phrase] of
+  [[tree.youngAt,1,'어린나무로'],[tree.matureAt,2,'성목으로']]){
+  if(tick===undefined||tick>s.worldTick)continue;
+  const daysAgo=day-Math.floor(tick/Env.DAY_SECONDS);
+  if(daysAgo>2)continue;
+  rows.push({
+   id:'tree-growth:'+tree.id+':'+stage,tick,
+   label:daysAgo===0&&s.worldTick-tick<60?'조금 전':['오늘','어제','이틀 전'][daysAgo]+' '+PHASES[Env.timeKey({worldTick:tick})],
+   text:Trees.name(tree.id)+' · '+phrase+' 자랐어요.',
+   target:tree.stored?null:{tree:tree.id}
+  });
+ }
+ return rows.sort((a,b)=>b.tick-a.tick).slice(0,RECENT_LIMIT);
+}
+
 function collect(s,hiddenEvents){
  const now=liveScene(s),history=[],seen=new Set();
  const day=Math.floor(s.worldTick/Env.DAY_SECONDS),events=s.events;
@@ -88,7 +105,7 @@ function collect(s,hiddenEvents){
   history.push({id:JSON.stringify([event.id,event.tick,event.type,event.text,event.individual,event.companion]),
    eventId:event.id,tick:event.tick,individual:event.individual,...row});
  }
- return {now,history};
+ return {now,history,growth:growthStories(s,day)};
 }
 return {collect};
 });

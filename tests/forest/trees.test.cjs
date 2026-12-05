@@ -407,3 +407,28 @@ test('close saplings wait in planting order, keep age through move, save and sto
  assert.equal(T.active(s).find(t=>t.id===b).growthAge,49);
  assert.deepEqual(T.active(s).map(t=>t.id),[a,b]);
 });
+
+test('the placement guide shows the actual mature reservation and blocking trees without editing the save',()=>{
+ const s=F.create(0,65),a='zelkova-1',b='cherry-1',older={x:.42,y:.94},near={x:.49,y:.94},far={x:.82,y:.94};
+ s.sunlight.balance=1000;
+ F.layout(s,{[a]:older},{purchase:true});
+ const before=JSON.stringify(s);
+ const blocked=T.growthGuide(s,b,{[b]:near});
+ assert.equal(blocked.room.y,near.y-.014);
+ assert.deepEqual(blocked.blockers.map(t=>t.id),[a]);
+ assert.equal(blocked.paused,true);
+ assert.equal(T.growthGuide(s,b,{[b]:far}).canMature,true);
+ assert.equal(JSON.stringify(s),before);
+ F.layout(s,{[b]:near},{purchase:true});
+ F.storeObject(s,a);
+ assert.equal(T.growthGuide(s,b).canMature,true);
+ const restored=T.growthGuide(s,a,undefined,older);
+ assert.equal(restored.canMature,true,'the older stored tree retains planting priority on restore');
+ assert.equal(T.active(s).length,1);
+ const cx=F.World.LAKE.cx;
+ for(const side of [-1,1]){
+  const point={x:cx+side*.5,y:.8};
+  const guide=T.growthGuide(s,'willow-1',{'willow-1':point});
+  assert.equal(guide.room.x,point.x-side*.069,'the guide mirrors the mature willow reservation');
+ }
+});

@@ -547,6 +547,26 @@ class ForestScene {
   c.strokeStyle='#3e6344b0';c.lineWidth=1.15*px;c.setLineDash([4*px,5*px]);c.stroke();
   c.restore();
  }
+ drawLayoutGrowth(c){
+  const growth=this.layoutGrowth;
+  if(!growth||!this.editing&&!this.shopPreview&&!this.restorePreview)return;
+  const {room,blockers,canMature}=growth,w=this.w,h=this.h,px=1/this.camera.scale;
+  const ink=canMature?'#56785c':'#985b46';
+  c.save();
+  c.beginPath();c.ellipse(room.x*w,room.y*h,room.rx*w,room.ry*h,0,0,Math.PI*2);
+  c.fillStyle=canMature?'#6d977b26':'#b77b6529';c.fill();
+  c.setLineDash([4*px,3*px]);
+  c.strokeStyle='#fff8e8d4';c.lineWidth=3.1*px;c.stroke();
+  c.strokeStyle=ink;c.lineWidth=1.3*px;c.stroke();
+  c.setLineDash([]);
+  for(const tree of blockers){
+   c.beginPath();c.ellipse(tree.x*w,tree.y*h,11*px,4.8*px,0,0,Math.PI*2);
+   c.fillStyle='#d9a68d7a';c.fill();
+   c.strokeStyle='#fff8e8d4';c.lineWidth=2.8*px;c.stroke();
+   c.strokeStyle=ink;c.lineWidth=1.2*px;c.stroke();
+  }
+  c.restore();
+ }
  drawLayoutRoute(c){
   const impact=this.layoutImpact;
   if((!this.editing&&!this.shopPreview&&!this.restorePreview&&!this.facilityPreview)||!impact)return;
@@ -2686,7 +2706,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const springPetals=this.springAmt(cal)>.35,trees=Forest.Trees.drafts(s,this.preview).filter(t=>!t.stored).sort((a,b)=>a.y-b.y);
   const winter=seasonAmount(cal,'winter')>=.5;
   if(!this.inspector)this.resetSnowTrail(s,winter);
-  enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h,view,trees);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
+  enter();this.drawFloor(c,w,h,trees,cal,view);this.seasonProps(c,w,h,view,trees);this.drawSouth(c,w,h,s);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
   const groundPools=s.weather.kind==='snow'?[]:globalThis.ForestAfterRain?.groundPools(s)??[];
   for(const pool of groundPools){

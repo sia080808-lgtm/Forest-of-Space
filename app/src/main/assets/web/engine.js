@@ -26,7 +26,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.18', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.19', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -107,7 +107,7 @@ function greetPlayerAfterHelp(s,held,busy,onScreen){
 function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen,
  shelfInviteOnScreen=()=>true}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
- s.worldTick++;Env.step(s,rng,event);World.updateIce(s);Trees.grow(s);const w=s.weather;
+ s.worldTick++;Env.step(s,rng,event);World.updateIce(s);Trees.grow(s,s.worldTick);const w=s.weather;
  if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
  const recordMeeting=(activity,a,b,{x,y})=>event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
  Obj.resources(s);Creatures.step(s,event);
@@ -482,7 +482,7 @@ function storeObject(s,id){if(Trees.kind(id))return storeTree(s,id);if(!STORABLE
 function validateRestore(s,id,point){
  const tree=Trees.stored(s).find(t=>t.id===id);
  if(tree){
-  const trees=Trees.all(s).map(t=>t.id===id?{...t,x:point.x,y:point.y,stored:false}:t);
+  const trees=Trees.restoreDrafts(s,id,point);
   const trial={...s,world:{...s.world,trees}};
   if(s.individuals.some(p=>p.active&&Space.walkable(s,p)&&!Space.walkable(trial,p)))
    throw Error('친구가 있는 자리를 비워주세요.');
