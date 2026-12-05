@@ -87,26 +87,67 @@ class ForestScene {
  // 0.8.1: the same seasonal palette also on the object atlas (moss, rocks, crevice, litter), the shelter, the leaf-shade
  // ground and the spring's stone basin; the paper background never changes. Season props (sprouts, fallen maple and ginkgo
  // leaves, snow drifts, plum petals) are drawn by seasonProps / seasonFall below.
- static PROPS=['sprout-1','sprout-2','sprout-3','blossom','cherry-1','cherry-2','cherry-pile','bloom-1','bloom-2','bloom-3','maple-1','maple-2','ginkgo-1','ginkgo-2','snow-1','snow-2'];
+ static PROPS=['sprout-1','sprout-2','blossom','cherry-1','cherry-2','cherry-pile','bloom-1','bloom-2','bloom-3','maple-1','maple-2','ginkgo-1','ginkgo-2','snow-1','snow-2'];
  static seasonFiles(){const o={},file={frame:'frame',shadePlant:'shade-plant',terrain:'terrain',shelterArt:'shelter-art',springArt:'spring-art',shadeGround:'shade-ground'};for(let i=1;i<=6;i++)file['fern'+i]='fern-'+i;for(const [k,f] of Object.entries(file))for(const se of ['spring','autumn','winter'])o[k+'_'+se]='assets/forest/seasons/'+f+'-'+se+'.png';
   for(const se of ['spring','autumn','winter'])o['basin_'+se]='assets/forest/seasons/garden-dry-'+se+'.jpg';for(const n of ForestScene.PROPS)o['prop_'+n]='assets/forest/seasons/props/'+n+'.png';
    for(const tree of ['zelkova','cherry','willow'])for(const stage of ['early','late'])
    o[tree+'Seasons_'+stage]='assets/forest/seasons/'+tree+'-seasons-'+stage+'.webp';
   o['prop_lake-green-leaf']='assets/forest/species/ellisii-leaf.png';
+  for(const [key,name] of Object.entries({terrain:'terrain',shelterArt:'shelter-art',shadePlant:'shade-plant',springArt:'spring-art'}))
+   o[key+'_springBase']='assets/forest/seasons/'+name+'-spring-base.webp';
   o.treeGrowth='assets/forest/seasons/tree-growth.webp';return o;}
  cal(){const E=typeof ForestEnvironment!=='undefined'?ForestEnvironment:null,s=this.state();return E&&s?.environment?E.calendar(s):null;}
- // whole-picture swap for pictures drawn many times a frame (no cross-fade): the new season's picture from halfway through the blend
- sa(name){const A=this.assets,c=this.cal();if(!c)return A[name];const id=c.blend<.5?c.prev:c.id;return id==='summer'?A[name]:A[name+'_'+id]||A[name];}
- seasonal(base,draw){const A=this.assets,E=typeof ForestEnvironment!=='undefined'?ForestEnvironment:null,s=this.state(),c=E&&s?.environment?E.calendar(s):null,pick=id=>id==='summer'?A[base]:A[base+'_'+id]||A[base];
+ seasonPicture(name,season,cal){
+  const A=this.assets,painted=season==='summer'?A[name]:A[name+'_'+season]||A[name];
+  const bare=season==='spring'&&A[name+'_springBase'];
+  if(!bare||!painted)return painted;
+  const step=Math.max(0,Math.min(8,Math.round(this.springAmt(cal)*8)));
+  if(!step)return bare;
+  if(step===8)return painted;
+  const cache=this.springSurfaceTiles??=new Map(),last=cache.get(name);
+  if(last?.step===step)return last.tile;
+  // Fresh source identity prevents already-cached wet tiles and shelter mouths from keeping the old color.
+  const tile=ForestEffects.canvas(painted.width,painted.height),c=tile.getContext('2d');
+  c.globalCompositeOperation='lighter';
+  c.globalAlpha=1-step/8;c.drawImage(bare,0,0);
+  c.globalAlpha=step/8;c.drawImage(painted,0,0);
+  cache.set(name,{step,tile});
+  return tile;
+ }
+ // A whole-picture seasonal swap happens halfway through the season blend.
+ sa(name){const c=this.cal();return c?this.seasonPicture(name,c.blend<.5?c.prev:c.id,c):this.assets[name];}
+ seasonal(base,draw){const A=this.assets,E=typeof ForestEnvironment!=='undefined'?ForestEnvironment:null,s=this.state(),c=E&&s?.environment?E.calendar(s):null,pick=id=>this.seasonPicture(base,id,c);
   if(!c){if(A[base])draw(A[base]);return;}const cur=pick(c.id);if(c.blend<1){const prev=pick(c.prev);if(prev)draw(prev);const g=this.ctx;g.save();g.globalAlpha*=c.blend;if(cur)draw(cur);g.restore();}else if(cur)draw(cur);}
- // 0.8.1 봄: flowering tufts grow against the foot of each object (user: "잡초들은 오브젝트들 주위에 좀 자연스럽게"):
- // one or two at the sides of its base, sometimes a small one in front; the stone or leaf covers their back. Open ground stays empty.
- bloomSpots(s){const FOOT={rock:[.075,.012],crevice:[.072,.014],moss:[.07,.03],shade:[.04,.02],spring:[.085,.04]},o=[];
-  for(const [j,p] of [...(s.patches||[]),...Forest.Objects.springs(s).map(z=>({...z,kind:'spring'}))].entries()){const f=FOOT[p.kind||Forest.Objects.kindOf(p.id)];if(!f)continue;const [hw,dy]=f,h=(j*7+3)%5;
-   o.push({x:p.x-hw*(.85+.1*(h%2)),y:p.y+dy,size:.062+.01*(h%3),v:1+h%3,flip:h%2});
-   if(h!==2)o.push({x:p.x+hw*(.8+.12*((h+1)%2)),y:p.y+dy+.004,size:.052+.01*((h+1)%3),v:1+(h+1)%3,flip:!(h%2)});
-   if(h%2===0)o.push({x:p.x-hw*.4,y:p.y+dy+.012,size:.04,v:2,flip:true});}
-  return o.sort((a,b)=>a.y-b.y);}
+ // Spring seedlings use open soil beside each painted footprint so foreground art cannot cut off their leaves.
+ bloomSpots(s){
+  const W=Forest.World,O=Forest.Objects;
+  const feet={rock:[.137,.019],crevice:[.125,.016],moss:[.142,.017],shade:[.089,.023],spring:[.181,.043]};
+  const {patches,springs}=Forest.objectDrafts(s,this.preview);
+  const sites=[...patches,...springs].flatMap(p=>{
+   const id=O.objectId(p),type=O.kindOf(id),foot=feet[type];
+   if(!foot)return [];
+   const preview=this.objectExpansionPreview;
+   const [rx,dy]=foot,scale=preview?.id===(type==='spring'?'spring':id)?preview.scale:O.scale(s,id);
+   return [{id,x:p.x,y:p.y,rx:rx*scale,dy:dy*scale}];
+  });
+  const shelterBounds=(s.shelters?.facilities??[]).map(Forest.Shelter.setupBounds);
+  const spots=[];
+  for(const [i,p] of sites.entries()){
+   const seed=globalThis.ForestSeasonArt?.seed(p.id,45)??((i*7+3)%5)/5;
+   const side=seed<.5?-1:1;
+   const root=(direction,small)=>{
+    const q={x:p.x+direction*(p.rx+.007+(small?.007:0)),y:p.y+p.dy+(small?.007:0),
+     size:small?.030:.044,leaf:!small&&seed>.63?2:1,v:1+Math.floor(seed*3),flip:direction<0};
+    if(!W.inside(s,q)||W.inWater(s,q)||shelterBounds.some(b=>W.inside(s,q,b)))return false;
+    if(sites.some(other=>other!==p&&Math.hypot((q.x-other.x)/(other.rx+.014),(q.y-other.y)/(other.dy+.029))<1))return false;
+    spots.push(q);
+    return true;
+   };
+   if(!root(side,false))root(-side,false);
+   else if(seed>.68)root(-side,true);
+  }
+  return spots.sort((a,b)=>a.y-b.y);
+ }
  // 0.8.1 가을: fallen leaves lie around each object (user: "떨어진 단풍잎 … 오브젝트들 주위로"): scattered on an ellipse round
  // its foot, a little uneven, the ones at the back half hidden by the object; open ground stays empty.
  leafRing(s){const RING={rock:[.07,.006,.016],crevice:[.068,.008,.016],moss:[.072,.02,.018],shade:[.045,.014,.014],spring:[.085,.034,.02]},o=[];
@@ -167,10 +208,13 @@ class ForestScene {
   const growth=style('growth',spring),petals=style('petals',0)*(art?.springPetals(s)??1),leaves=style('leaves',autumn);
   for(const q of growth>0?this.bloomSpots(s):[]){
    if(!overlapsView(view,q.x-.06,q.y-.11,q.x+.06,q.y+.014)||Forest.World.inWater(s,q))continue;
+   const snow=globalThis.ForestEffects?.groundSnowAt(this.groundSnowLayer,q)??0;
+   const exposed=1-gentle((snow-.23)/.44);
+   if(!exposed)continue;
    const sprout=Math.min(1,1.8*growth),bloom=art?.ease((growth-.36)/.45)??1;
-   this.seasonProp(c,w,h,q,'sprout-'+q.v,sprout*(1-bloom)*.58);
-   if(spring)this.seasonProp(c,w,h,q,'bloom-'+q.v,spring*bloom*.90*thawed);
-   this.seasonProp(c,w,h,q,'sprout-'+q.v,growth*.47*bloom*(1-spring));
+   this.seasonProp(c,w,h,q,'sprout-'+q.leaf,sprout*(1-bloom)*.58*exposed);
+   if(spring)this.seasonProp(c,w,h,q,'bloom-'+q.v,spring*bloom*.90*thawed*exposed);
+   this.seasonProp(c,w,h,q,'sprout-'+q.leaf,growth*.47*bloom*(1-spring)*exposed);
   }
   const fallArt=['maple-1','ginkgo-1','maple-2','ginkgo-2'];
   const leafOpacity=q=>art?.ease((leaves-(q.rank??art.seed(q.x+':'+q.y,31))+.15)/.27)??leaves;
@@ -590,7 +634,7 @@ class ForestScene {
   if(!this.ready)return;
   const s=this.state(),width=canvas.width,height=canvas.height,c=canvas.getContext('2d'),cal=this.cal();
   const treeStages=Forest.Trees.active(s).map(Forest.Trees.stage).join('');
-  const key=[pet.id,point.x,point.y,width,height,s.layoutRevision,treeStages,s.world.regions.join(','),cal?.id,cal?.blend<.5,Math.floor((cal?.into??0)/90),Math.round((globalThis.ForestSeasonArt?.springBloom(s)??1)*6),Math.round((globalThis.ForestSeasonArt?.springPetals(s)??1)*6),Forest.Environment.timeKey(s),s.weather.kind,Math.round(Forest.World.iceState(s).amount*48)].join('|');
+  const key=[pet.id,point.x,point.y,width,height,s.layoutRevision,treeStages,s.world.regions.join(','),cal?.id,cal?.blend<.5,Math.floor((cal?.into??0)/90),Math.round((globalThis.ForestSeasonArt?.springBloom(s)??1)*6),Math.round(this.springAmt(cal)*8),Forest.Environment.timeKey(s),s.weather.kind,Math.round(Forest.World.iceState(s).amount*48)].join('|');
   if(this.greetingShot?.canvas!==canvas||this.greetingShot.key!==key){
    const scale=width/120,foot={x:width*.50,y:height*.66};
    const tx=foot.x-point.x*this.w*scale,ty=foot.y-point.y*this.h*scale;
@@ -1703,7 +1747,9 @@ class ForestScene {
   else{
    const picture=this.sa('shelterArt');
    const winter=picture===this.assets.shelterArt_winter;
-   const art=picture&&(winter||picture===this.assets.shelterArt_spring)?this.shelterThresholdArt(picture,winter):picture;
+   const spring=picture===this.assets.shelterArt_spring||picture===this.assets.shelterArt_springBase||
+    picture===this.springSurfaceTiles?.get('shelterArt')?.tile;
+   const art=picture&&(winter||spring)?this.shelterThresholdArt(picture,winter):picture;
    if(art)c.drawImage(art,0,0,500,330,t.x,t.y,220+t.extra,330*t.sy);
    else c.drawImage(im,0,190,500,330,t.x,t.y,220+t.extra,330*t.sy);
   }
@@ -1902,8 +1948,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   ec.globalCompositeOperation='destination-in';ec.fillStyle=fade;ec.fillRect(0,0,width,edge.height);
   c.drawImage(edge,0,0);
  }
- drawSouthDetails(c,w,h,season){
-  const art=name=>this.assets[name+'_'+season]||this.assets[name];
+ drawSouthDetails(c,w,h,season,cal){
+  const art=name=>this.seasonPicture(name,season,cal);
   for(const [x,y,i,width] of [[-.03,1.37,2,72],[.29,1.48,4,96],[.48,1.75,3,80],[.89,1.86,5,64],
    [1.56,1.36,2,48],[2.44,1.41,2,54],[2.67,1.62,6,84],[2.92,1.75,3,60],[3.13,1.52,4,70]]){
    const fern=art('fern'+i);
@@ -1927,7 +1973,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const cal=this.cal();
   const draw=season=>{
    c.drawImage(this.southLandscape(r,w,h,season),r.x0*w,r.y0*h-SOUTH_EDGE_OVERLAP,(r.x1-r.x0)*w,(r.y1-r.y0)*h+SOUTH_EDGE_OVERLAP);
-   this.drawSouthDetails(c,w,h,season);
+   this.drawSouthDetails(c,w,h,season,cal);
   };
   if(cal&&cal.blend<1){
    c.save();c.globalAlpha*=1-cal.blend;draw(cal.prev);c.restore();

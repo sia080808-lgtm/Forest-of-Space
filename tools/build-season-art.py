@@ -11,12 +11,12 @@
 # Leaf pixels: hue 22~170 with some saturation (the painting's leaves are olive / yellow-green). Stems, outlines, stones
 # and water keep their hue and only take the paper/season grade.
 # Output: <out>/<name>-<season>.(png|jpg). Usage: python3 tools/build-season-art.py [outDir]
-import numpy as np, os, sys
+import argparse
+import numpy as np, os
 from PIL import Image
 from scipy import ndimage
 
 ROOT = os.path.join(os.path.dirname(__file__), '..', 'app/src/main/assets/web/assets/forest')
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'seasons'); os.makedirs(OUT, exist_ok=True)
 # name: (file, kind) kind: 'sprite' (alpha, objects drawn on the floor), 'floor' (opaque ground), 'flora' (ferns: blossoms)
 SRC = {'frame': ('frame.png', 'flora'), 'shade-plant': ('shade-plant.png', 'sprite'), 'shade-ground': ('shade-ground.png', 'sprite'),
        'terrain': ('terrain.png', 'sprite'), 'shelter-art': ('shelter-art.png', 'sprite'),
@@ -77,7 +77,7 @@ FRESH = np.array([178, 190, 150], np.float32)
 AUTUMN_LEAVES = np.array([[200, 120, 88], [178, 96, 72], [190, 140, 92], [214, 176, 108], [168, 118, 80]], np.float32)
 BLOSSOM = np.array([244, 206, 204], np.float32); BLOSSOM_IN = np.array([214, 142, 146], np.float32)   # 벚꽃
 
-def spring_growth(res, al, solid, T, seed, bias=0.0, autumn=False):
+def spring_growth(res, al, solid, T, seed, bias=0.0, autumn=False, decorate=True):
     """Spring on the sky-facing surfaces, found the same way as the winter snow (perspective, not the outline): a light
     fresh wash of new moss, and cherry petals that have fallen on those surfaces (user: "다른 오브젝트들도 적당히 벚꽃잎들이
     퍼스펙티브 고려해서 벚꽃이 덮혔으면"). The petals are small, outline-less pale-pink touches with a deeper base, lying
@@ -88,6 +88,8 @@ def spring_growth(res, al, solid, T, seed, bias=0.0, autumn=False):
     a, run, frac, lit, solid = surface(res, solid, T, seed, bias)
     w = (a * (0 if autumn else .35))[..., None]
     out = res * (1 - w) + (res * .4 + FRESH * .6) * w   # (autumn: AUTUMN_LEAVES fall on the same surfaces, a little fewer)
+    if not decorate:
+        return out, al
     H, W = solid.shape
     rng = np.random.default_rng(seed + 7)
     cand = np.argwhere(a > .3)
@@ -144,7 +146,7 @@ def heavy_snow(res, al, solid, T, seed, bias=0.0):
     out = out * (1 - .3 * rim[..., None]) + RIM * (.3 * rim[..., None])
     return out, al
 
-def season(name, im, kind, se):
+def season(name, im, kind, se, *, decorate=True):
     a = np.asarray(im.convert('RGBA')).astype(np.float32); rgb, al = a[..., :3].copy(), a[..., 3].copy()
     H, W = al.shape
     h, s, v = hsv(rgb); hd = h * 360
@@ -196,7 +198,7 @@ def season(name, im, kind, se):
     if se in ('spring', 'autumn') and kind != 'flora':
         solid = (paperish[..., 0] > .6) & (al > 200)
         solid = ndimage.binary_fill_holes(ndimage.binary_closing(ndimage.binary_opening(solid, iterations=1), iterations=2)) & (al > 30)
-        res, al = spring_growth(res, al, solid, THICK.get(name, 8), 31 + len(name), BIAS.get(name, 0.0), autumn=se == 'autumn')
+        res, al = spring_growth(res, al, solid, THICK.get(name, 8), 31 + len(name), BIAS.get(name, 0.0), autumn=se == 'autumn', decorate=decorate)
     if se == 'spring' and kind == 'flora':
         # a few plum-blossom dabs at frond tips (soft, pale, like a light brush touch)
         rng = np.random.default_rng(5 + len(name)); tips = np.argwhere((edge > .5) & (leaf > .5) & (al > 80))
@@ -215,12 +217,39 @@ def season(name, im, kind, se):
         return Image.fromarray(out.astype(np.uint8), 'RGB')
     return Image.fromarray(np.dstack([out, al]).astype(np.uint8), 'RGBA')
 
-for name, (f, kind) in SRC.items():
-    im = Image.open(os.path.join(ROOT, f))
-    for se in ('spring', 'autumn', 'winter'):
-        o = season(name, im, kind, se)
-        if kind == 'floor':
-            o.save(os.path.join(OUT, f'{name}-{se}.jpg'), quality=90)
-        else:
-            o.save(os.path.join(OUT, f'{name}-{se}.png'), optimize=True)
-    print(name, flush=True)
+def spring_bases(out_dir):
+    # Keep the cut alpha from the shipped sprite, including feathered shelter and basin edges.
+    for name in ('terrain', 'shelter-art', 'shade-plant', 'spring-art'):
+        source_name = 'garden-dry' if name == 'spring-art' else name
+        filename, kind = SRC[source_name]
+        clean = season(source_name, Image.open(os.path.join(ROOT, filename)), kind, 'spring', decorate=False)
+        if name == 'spring-art':
+            clean = clean.crop((0, 980, 420, 1250)).convert('RGBA')
+        full = Image.open(os.path.join(ROOT, 'seasons', f'{name}-spring.png')).convert('RGBA')
+        if clean.size != full.size:
+            raise ValueError(f'{name}: inconsistent spring art geometry')
+        clean.putalpha(full.getchannel('A'))
+        clean.save(os.path.join(out_dir, f'{name}-spring-base.webp'), lossless=True, method=6)
+        print(name, flush=True)
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('out_dir', nargs='?', default=os.path.join(ROOT, 'seasons'))
+    parser.add_argument('--spring-base', action='store_true', help='build only the petal-free spring object variants')
+    args = parser.parse_args()
+    os.makedirs(args.out_dir, exist_ok=True)
+    if args.spring_base:
+        spring_bases(args.out_dir)
+        return
+    for name, (file, kind) in SRC.items():
+        im = Image.open(os.path.join(ROOT, file))
+        for se in ('spring', 'autumn', 'winter'):
+            o = season(name, im, kind, se)
+            if kind == 'floor':
+                o.save(os.path.join(args.out_dir, f'{name}-{se}.jpg'), quality=90)
+            else:
+                o.save(os.path.join(args.out_dir, f'{name}-{se}.png'), optimize=True)
+        print(name, flush=True)
+
+if __name__ == '__main__':
+    main()
