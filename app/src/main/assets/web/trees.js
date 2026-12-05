@@ -61,6 +61,9 @@ function drafts(s,positions={},seedlings=true){
  }
  return records;
 }
+function restoreDrafts(s,id,point){
+ return all(s).map(t=>t.id===id&&t.stored?{...t,x:point.x,y:point.y,stored:false}:t);
+}
 const willowOffset=x=>x>World.LAKE.cx?-.047:.047;
 const direction=t=>kind(t.id)==='willow'&&t.x>World.LAKE.cx?-1:1;
 function canopy(t){
@@ -82,18 +85,24 @@ function growthRoom(t,nextStage){
  const type=kind(t.id),[rx,ry]=ROOM[type],m=nextStage===1?.55:1;
  return {x:t.x+(type==='willow'?direction(t)*.069*m:0),y:t.y-.014*m,rx:rx*m,ry:ry*m};
 }
+function roomOverlap(a,b){
+ return ((a.x-b.x)/(a.rx+b.rx))**2+((a.y-b.y)/(a.ry+b.ry))**2<1;
+}
+function reservation(t,nextStage){
+ return {id:t.id,x:t.x,y:t.y,room:growthRoom(t,nextStage)};
+}
 function growthLimits(records){
  const planted=records.filter(t=>!t.stored);
- const reserved=planted.filter(t=>stage(t)===2).map(t=>growthRoom(t,2));
+ const reserved=planted.filter(t=>stage(t)===2).map(t=>reservation(t,2));
  const limits=new Map();
  // The record order is the planting order. Mature trees and earlier eligible trees get the available space.
  for(const t of planted){
   const now=stage(t);
   if(now===2)continue;
-  const fits=room=>!reserved.some(q=>((room.x-q.x)/(room.rx+q.rx))**2+((room.y-q.y)/(room.ry+q.ry))**2<1);
-  const full=growthRoom(t,2),young=growthRoom(t,1);
-  const limit=fits(full)?2:now===1||fits(young)?1:0;
-  limits.set(t.id,limit);
+  const full=reservation(t,2),young=reservation(t,1);
+  const blockers=reserved.filter(q=>roomOverlap(full.room,q.room));
+  const limit=blockers.length===0?2:now===1||!reserved.some(q=>roomOverlap(young.room,q.room))?1:0;
+  limits.set(t.id,{limit,room:full.room,blockers});
   if(limit>0)reserved.push(limit===2?full:young);
  }
  return limits;
@@ -111,24 +120,40 @@ function copyForTick(from,to){
   GROWTH_LIMITS.set(to.world,{...cached,records:to.world.trees});
  return to;
 }
-function grow(s){
+function grow(s,tick){
  const records=s.world?.trees;
  if(!records?.some(t=>!t.stored&&stage(t)<2))return;
  const limits=currentLimits(s);
  for(const t of records){
   if(t.stored||stage(t)===2)continue;
-  const next=[0,YOUNG_AGE,MATURE_AGE][limits.get(t.id)];
-  if(t.growthAge<next)t.growthAge++;
+  const next=[0,YOUNG_AGE,MATURE_AGE][limits.get(t.id).limit];
+  if(t.growthAge>=next)continue;
+  t.growthAge++;
+  if(tick!==undefined){
+   if(t.growthAge===YOUNG_AGE)t.youngAt=tick;
+   if(t.growthAge===MATURE_AGE)t.matureAt=tick;
+  }
  }
+}
+function stageStatus(t,limit){
+ const current=stage(t),age=t.growthAge??MATURE_AGE;
+ return {stage:current,name:STAGE_NAMES[current],canMature:limit===2,paused:current<2&&limit<=current,
+  seconds:Math.max(0,(current===0?YOUNG_AGE:MATURE_AGE)-age)};
 }
 function growthStatus(s,id,positions){
  const records=positions?drafts(s,positions):all(s),t=records.find(q=>q.id===id&&!q.stored);
  if(!t)return null;
- const current=stage(t),limit=current===2?2:(positions?growthLimits(records):currentLimits(s)).get(id);
- const age=t.growthAge??MATURE_AGE;
- return {stage:current,name:STAGE_NAMES[current],canMature:limit===2,paused:current<2&&limit<=current,
-  seconds:Math.max(0,(current===0?YOUNG_AGE:MATURE_AGE)-age)};
+ const limit=stage(t)===2?2:(positions?growthLimits(records):currentLimits(s)).get(id).limit;
+ return stageStatus(t,limit);
 }
+function growthGuide(s,id,positions,restorePoint){
+ const records=restorePoint?restoreDrafts(s,id,restorePoint):positions?drafts(s,positions):all(s);
+ const tree=records.find(t=>t.id===id&&!t.stored);
+ if(!tree||stage(tree)===2)return null;
+ const {limit,room,blockers}=(positions||restorePoint?growthLimits(records):currentLimits(s)).get(id);
+ return {...stageStatus(tree,limit),room,blockers};
+}
+const promotedNow=s=>all(s).some(t=>t.youngAt===s.worldTick||t.matureAt===s.worldTick);
 function spotError(s,t){
  const type=kind(t.id),r=World.walk(s);
  if(!unlocked(s,type))return '호수가 열리면 수양버들을 심을 수 있어요.';
@@ -281,8 +306,12 @@ function validate(s){
   if(!t||!kind(t.id)||ids.has(t.id)||t.stored!==undefined&&typeof t.stored!=='boolean'||spotError(s,t))throw Error('나무 기록을 확인해 주세요.');
   if(t.growthAge!==undefined&&(!Number.isInteger(t.growthAge)||t.growthAge<0||t.growthAge>MATURE_AGE))
    throw Error('나무 성장 기록을 확인해 주세요.');
+  const validTick=tick=>Number.isSafeInteger(tick)&&tick>0&&tick<=s.worldTick;
+  if(t.youngAt!==undefined&&(!validTick(t.youngAt)||stage(t)<1)||
+     t.matureAt!==undefined&&(!validTick(t.matureAt)||stage(t)<2||t.youngAt>=t.matureAt))
+   throw Error('나무 성장 시점을 확인해 주세요.');
   ids.add(t.id);
  }
 }
-return Object.freeze({YOUNG_AGE,MATURE_AGE,PERCH_RETURN,perchEntry,perchSeat,perchOwner,canAssign,fitsPerch,leavePerch,assignPerch,migratePerches,TYPES,ABSORPTION,kind,data,stage,visual,coverScale,blossoms,grow,growthStatus,copyForTick,all,active,stored,number,name,unlocked,count,nextId,drafts,direction,canopy,inside,trunk,extent,plantingOverlap,spotError,candidates,season,leafiness,protection,effects,absorption,validate});
+return Object.freeze({YOUNG_AGE,MATURE_AGE,PERCH_RETURN,perchEntry,perchSeat,perchOwner,canAssign,fitsPerch,leavePerch,assignPerch,migratePerches,TYPES,ABSORPTION,kind,data,stage,visual,coverScale,blossoms,grow,growthStatus,growthGuide,promotedNow,copyForTick,all,active,stored,number,name,unlocked,count,nextId,drafts,restoreDrafts,direction,canopy,inside,trunk,extent,plantingOverlap,spotError,candidates,season,leafiness,protection,effects,absorption,validate});
 });

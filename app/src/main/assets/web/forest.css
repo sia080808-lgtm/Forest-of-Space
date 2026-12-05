@@ -215,6 +215,9 @@
 .editor .ed-extra button{min-height:36px;margin:0;padding:0 8px;font-size:12px}
 .editor .ed-placement-tip{color:var(--muted);font-size:12px;line-height:1.4;margin:3px 0 7px}
 .editor .ed-impact{min-width:0;margin:5px 0 7px;padding-inline-start:8px;border-inline-start:2px solid var(--line);color:var(--muted);font-size:12px;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+.editor .ed-impact[data-tree-growth="room"]{border-inline-start-color:var(--green)}
+.editor .ed-impact[data-tree-growth="wait"]{border-inline-start-color:#aa785f}
+.editor .ed-impact[data-tree-growth="wait"] span{color:var(--ink)}
 .editor .ed-impact[data-status="blocked"],.editor .ed-impact[data-status="invalid"]{border-inline-start-color:currentColor;color:#8e4d3d}
 .night .editor .ed-impact[data-status="blocked"],.night .editor .ed-impact[data-status="invalid"]{color:#efad99}
 #world.editing-layout #editor[data-mode="owned"]:has(.ed-impact):not(.folded){max-height:min(320px,60%);overflow-y:auto}

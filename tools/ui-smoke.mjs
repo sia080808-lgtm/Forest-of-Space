@@ -1417,7 +1417,9 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  click(shopCard('zelkova'));
  assert.equal(F.Trees.active(getState()).length,0,'new trees are drafts until saved');
  assert.match(ed.querySelector('[data-tree-growth]').textContent,/성목까지 자랄 수 있어요/);
+ assert.equal(scene.layoutGrowth.canMature,true);
  click('[data-action="shop-save"]');
+ assert.equal(scene.layoutGrowth,null,'the guide clears after planting');
  click('#sunlight-balance');
  click(shopCard('willow'));
  assert.ok(scene.preview['willow-1']);
@@ -1436,6 +1438,7 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  click('[data-action="editor-mode"][data-id="owned"]');
  click('[data-action="unstore-object"][data-id="willow-1"]');
  assert.equal(F.Trees.stored(saved).length,1,'tree remains stored during preview');
+ assert.ok(scene.layoutGrowth?.room,'restoring a juvenile shows its growth space');
  click('[data-action="restore-object-save"]');
  assert.equal(F.Trees.stored(saved).length,0);
  assert.equal(F.Trees.active(saved).length,2);
@@ -1512,7 +1515,30 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  const destination=[...panel.querySelectorAll('[data-action="today-story"]')].find(b=>b.textContent.includes('반딧불이'));
  destination.click();
  assert.equal(panel.hidden,true);assert.ok(scene.camera.cx>1.25);
- console.log('PASS: Today history opens without saving, retains controls across ticks, and follows friends or map locations');
+ const tree=F.Trees.active(s).find(t=>t.id==='cherry-1');
+ Object.assign(tree,{growthAge:F.Trees.YOUNG_AGE,youngAt:s.worldTick});
+ click('#today-open');
+ const growth=panel.querySelector('#today-growth-list button');
+ assert.match(growth.textContent,/산벚나무 1.*어린나무/);
+ tree.stored=true;win.__qa.update();
+ assert.equal(growth.disabled,true);
+ tree.stored=false;
+ const relocated=F.Trees.candidates(s,'cherry',tree).find(point=>{
+  if(point.x<.2||point.x>.9||Math.abs(point.x-tree.x)<.2)return false;
+  try{F.validateLayout(s,{[tree.id]:point});return true;}catch{return false;}
+ });
+ assert.ok(relocated,'a free spot is available for the recorded tree');
+ F.layout(s,{[tree.id]:relocated});
+ win.__qa.update();
+ scene.camera.zoom(2);
+ scene.camera.follow({x:2.75,y:.6});
+ const snapshot=JSON.stringify(s);
+ growth.click();
+ assert.equal(panel.hidden,true);
+ assert.equal(scene.camera.cx,relocated.x,'the journal follows the moved tree');
+ assert.match(doc.getElementById('select-card').textContent,/산벚나무 1/);
+ assert.equal(JSON.stringify(s),snapshot);
+ console.log('PASS: Today follows friends, map locations and tree growth, and preserves stored trees in the journal');
 }
 {
  const s=getState(),[first,second]=s.individuals;

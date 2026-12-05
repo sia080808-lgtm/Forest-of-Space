@@ -41,3 +41,37 @@ test('today keeps up to three recent stories, with usable targets and legacy swi
  s.worldTick=2400;
  a.deepEqual(Today.collect(s).history,[]);
 });
+
+test('tree growth records actual live milestones, lasts three days and survives loading and storing',()=>{
+ let s=F.create(0,65);
+ s.started=true;s.sunlight.balance=1000;s.worldTick=1200;
+ const id='cherry-1',point={x:.42,y:.94};
+ F.layout(s,{[id]:point},{purchase:true});
+ const active=()=>F.Trees.active(s).find(t=>t.id===id);
+ active().growthAge=F.Trees.YOUNG_AGE-1;
+ F.pause(s,0);F.resume(s,90000);
+ a.deepEqual(Today.collect(s).growth,[]);
+ a.equal(active().growthAge,F.Trees.YOUNG_AGE-1);
+ s.worldTick+=1200;
+ a.deepEqual(Today.collect(s).growth,[]);
+ F.step(s,{visible:false});
+ const promoted=s.worldTick;
+ a.equal(active().youngAt,promoted);
+ a.equal(F.Trees.promotedNow(s),true);
+ F.step(s);
+ a.equal(F.Trees.promotedNow(s),false);
+ a.equal(active().youngAt,promoted);
+ active().growthAge=F.Trees.MATURE_AGE-1;
+ s.worldTick=3600;
+ F.step(s);
+ s=F.migrate(s);
+ a.deepEqual(Today.collect(s).growth.map(r=>r.id),['tree-growth:cherry-1:2','tree-growth:cherry-1:1']);
+ F.storeObject(s,id);
+ a.equal(Today.collect(s).growth[0].target,null);
+ F.unstoreObject(s,id,{x:.82,y:.94});
+ a.deepEqual(Today.collect(s).growth[0].target,{tree:id});
+ s.worldTick=4800;
+ a.match(Today.collect(s).growth[1].label,/이틀 전/);
+ s.worldTick=6000;
+ a.deepEqual(Today.collect(s).growth.map(r=>r.id),['tree-growth:cherry-1:2']);
+});
