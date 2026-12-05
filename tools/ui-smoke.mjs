@@ -1559,7 +1559,18 @@ console.log('PASS: discovery guide tracks the southern forest, mending spider, f
  assert.equal(scene.camera.cx,relocated.x,'the journal follows the moved tree');
  assert.match(doc.getElementById('select-card').textContent,/산벚나무 1/);
  assert.equal(JSON.stringify(s),snapshot);
- console.log('PASS: Today follows friends, map locations and tree growth, and preserves stored trees in the journal');
+ const trailPoint={x:1.65,y:.88},current=getState(),previousWalks=current.trailMemories;
+ current.trailMemories={shore:{tick:current.worldTick,point:trailPoint,individual:pet.id,name:pet.name}};
+ scene.camera.setOverview(true);
+ click('#today-open');
+ const trail=[...panel.querySelectorAll('[data-action="today-story"]')].find(b=>b.textContent.includes('물결을 바라봤어요'));
+ assert.ok(trail);
+ trail.click();
+ assert.equal(panel.hidden,true);
+ assert.ok(scene.camera.z>=.92&&Math.abs(scene.camera.cx-trailPoint.x)<.02&&Math.abs(scene.camera.cy-trailPoint.y)<.02);
+ if(previousWalks)current.trailMemories=previousWalks;
+ else delete current.trailMemories;
+ console.log('PASS: Today follows friends, map locations, trail memories and tree growth');
 }
 {
  const doc=win.document,s=getState(),id='stone-shelf',original={deviceId:s.deviceId,placeMemories:s.placeMemories,regions:s.world.regions};

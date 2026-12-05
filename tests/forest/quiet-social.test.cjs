@@ -1,6 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine');
+const Skills=require('../../app/src/main/assets/web/skills');
 
 function rockGarden(){
  const s=F.create(0,66),host=s.individuals[0];
@@ -52,6 +53,67 @@ test('taking care of a need or leaving the rock ends a quiet sit on the next tic
   assert.equal(next.individuals[1].motion.quietSeat,undefined);
   assert.equal(next.individuals[1].motion.quietLook,undefined);
  }
+});
+
+function meadowGarden(){
+ const s=rockGarden(),[host,guest]=s.individuals;
+ s.worldTick=7199;
+ F.World.openLake(s);
+ F.step(s,{visible:false});
+ delete s.world.southWalk;
+ s.worldTick=7400;
+ Object.assign(s.weather,{kind:'sun',remaining:180,wind:8,intensity:0,transition:0});
+ for(const p of [host,guest]){
+  F.Objects.release(s,p);
+  delete p.walkPlan;
+  Object.assign(p,{B:59,energy:70,nutrition:65,action:'wander',nextObjectChoice:7450,socialUntil:7450,
+   shelter:{phase:'outside',since:0}});
+ }
+ Object.assign(host,{x:1.58,y:1.79,stroll:{x:1.58,y:1.79,south:true,arrivedAt:7395,since:7380,deadline:7460,linger:17}});
+ Object.assign(guest,{x:1.74,y:1.80,stroll:{x:2.10,y:1.91,south:true,since:7390,deadline:7460,linger:12}});
+ return s;
+}
+test('a nearby leisure walker sits in the meadow for three ticks without losing its route',()=>{
+ let s=meadowGarden();
+ const route={...s.individuals[1].stroll};
+ const Today=require('../../app/src/main/assets/web/today');
+ for(let i=1;i<=3;i++){
+  s=step(s);
+  const [host,guest]=s.individuals;
+  assert.equal(guest.motion.quietSeat,true);
+  assert.equal(host.motion.quietLook?.kind,'meadow');
+  assert.equal(guest.motion.quietLook?.id,host.id);
+  assert.deepEqual([guest.x,guest.y],[1.74,1.80]);
+  assert.deepEqual(guest.stroll,{...route,deadline:route.deadline+i});
+  assert.match(Today.collect(s).now?.text,/빈터에 잠깐 함께 앉았어요/);
+  assert.equal(F.Objects.affinity(s,host,guest),0);
+ }
+ s=step(s);
+ assert.ok(s.individuals[1].motion.distance>0);
+ assert.equal(s.individuals[1].stroll.x,route.x);
+ assert.equal(s.individuals[1].motion.quietSeat,undefined);
+});
+test('first-time walkers keep walking and new care needs cut a meadow pause short',()=>{
+ const s=meadowGarden(),guest=s.individuals[1];
+ guest.stroll.firstSouth=true;
+ guest.stroll.layout=s.layoutRevision;
+ assert.notEqual(step(s).individuals[1].motion.quietSeat,true);
+ delete guest.stroll.firstSouth;
+ const resting=step(s);
+ assert.equal(resting.individuals[1].motion.quietSeat,true);
+ resting.individuals[1].B=15;
+ const thirsty=step(resting).individuals[1];
+ assert.equal(thirsty.motion.quietSeat,undefined);
+ assert.equal(thirsty.action,'drink');
+});
+test('friends do not take a meadow seat in a puddle left by a friend',()=>{
+ const s=meadowGarden(),p=s.individuals[1];
+ const skills=Skills.init(s);
+ skills.puddles.push({id:'pd:1',x:p.x,y:p.y,W:2,from:'moss',born:s.worldTick,by:p.id});
+ skills.nextId=2;
+ const next=step(s);
+ assert.notEqual(next.individuals[1].motion.quietSeat,true);
+ assert.ok(next.individuals[1].motion.distance>0);
 });
 function rainGarden(){
  let s=F.create(0,5);

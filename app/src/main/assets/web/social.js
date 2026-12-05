@@ -97,7 +97,7 @@ function prepare(s,held){init(s);const participants=new Set();for(const p of s.i
   const r=recipients.find(p=>rested(s,socialKey('A04',[d.id,p.id]),[d,p])&&Space.route(s,d,p));
   if(r)start(s,'A04',[d,r]).ids.forEach(id=>participants.add(id));
  }
- const shadeFriends=free.filter(p=>!bedtime(s,p)&&!p.stroll?.lake&&!p.stroll?.puddle&&!p.stroll?.shelf);
+ const shadeFriends=free.filter(p=>!bedtime(s,p)&&!p.stroll?.firstSouth&&!p.stroll?.lake&&!p.stroll?.puddle&&!p.stroll?.shelf);
  const ns=shadeFriends.filter(p=>p.species==='neolbi'&&(safe(p,s)||W.leafFit(s,p)&&s.weather.wind<60)&&available(s,p)).sort((a,b)=>a.id.localeCompare(b.id));
  if(ns.length>=2){const pair=ns.slice(0,2),d=Space.distance(...pair);if(d>.055&&d<R*1.8&&expanded(pair)){const r=shadeFriends.filter(p=>!pair.includes(p)&&safe(p,s)&&available(s,p)).sort((a,b)=>Space.distance(a,pair[0])-Space.distance(b,pair[0]))[0];if(r){const seat=restPoint(s,pair,r);const a=seat&&start(s,'A12',[...pair,r]);if(a){a.seat=seat;a.ids.forEach(id=>participants.add(id));pair.forEach(p=>p.canopy=true);}}}}
  if(['rain','snow'].includes(s.weather.kind)||s.climate.L>=70||s.weather.wind>=50){for(const h of ns.filter(p=>available(s,p)&&!p.canopyClosing)){

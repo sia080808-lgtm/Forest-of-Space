@@ -42,6 +42,38 @@ test('today keeps up to three recent stories, with usable targets and legacy swi
  a.deepEqual(Today.collect(s).history,[]);
 });
 
+test('the last walk at each place keeps its camera point through reload and the rest of the day',()=>{
+ const s=F.create(0,18),p=s.individuals[0];
+ s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ F.World.openLake(s);s.worldTick=7199;F.step(s);
+ const visit=(point,flags,tick,age=3,visible=true)=>{
+  s.worldTick=tick;
+  delete p.objectTask;
+  Object.assign(p,point,{stroll:{...point,...flags,linger:17,since:tick-20,arrivedAt:tick-age,deadline:tick+60},
+   motion:{kind:'idle',tick,distance:0}});
+  F.PlaceMemories.capture(s,null,visible);
+ };
+ const north={x:.43,y:-.48},west={x:1.58,y:.82},east={x:2.92,y:.23},meadow={x:1.58,y:1.79};
+ visit(north,{south:true},7300,3,false);
+ a.equal(s.trailMemories,undefined);
+ visit(north,{south:true},7330,6);
+ a.equal(F.Objects.strollPose(s,p).pose,'sniff');
+ a.match(F.Objects.reason(s,p),/고사리/);
+ visit(west,{view:true},7360);
+ a.equal(F.Objects.strollPose(s,p).face,1);
+ visit(east,{view:true},7390,11);
+ a.deepEqual(F.Objects.strollPose(s,p),{pose:'sit',face:-1,place:'shore'});
+ visit(east,{view:true},7420);
+ a.deepEqual(s.trailMemories.shore.point,west);
+ visit(meadow,{south:true},7450,5);
+ a.ok(F.PlaceMemories.updated(s));
+ s.worldTick=8170;s.events=[];
+ const loaded=F.migrate(s),rows=Today.collect(loaded).history;
+ a.deepEqual(rows.map(row=>row.target),[meadow,west,north].map(point=>({point,trail:true})));
+ loaded.worldTick=8400;
+ a.deepEqual(Today.collect(loaded).history,[]);
+});
+
 test('tree growth records actual live milestones, lasts three days and survives loading and storing',()=>{
  let s=F.create(0,65);
  s.started=true;s.sunlight.balance=1000;s.worldTick=1200;

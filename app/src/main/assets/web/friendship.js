@@ -173,7 +173,7 @@ function prepare(s,held,rng){
   st.next=s.worldTick+10;
   for(const [key,until] of st.pairAfter)if(until<=s.worldTick)st.pairAfter.delete(key);
   const free=s.individuals.filter(p=>!(p.socialUntil>s.worldTick)&&ready(s,p,held)&&!busy(s,p.id)&&!(st.after[p.id]>s.worldTick)&&
-   p.action==='wander'&&!p.stroll?.perch&&!p.stroll?.shelf&&!p.stroll?.board&&!p.stroll?.lake&&!p.stroll?.puddle)
+   p.action==='wander'&&!p.stroll?.firstSouth&&!p.stroll?.perch&&!p.stroll?.shelf&&!p.stroll?.board&&!p.stroll?.lake&&!p.stroll?.puddle)
    .sort((a,b)=>a.id.localeCompare(b.id));
   // Keep the previous upper bound on route planning per scan.
   let plansLeft=free.length-1;

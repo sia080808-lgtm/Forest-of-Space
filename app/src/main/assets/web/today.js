@@ -1,13 +1,13 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'),require('./friendship'),require('./after-rain'),require('./trees'))
-  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim,root.ForestFriendship,root.ForestAfterRain,root.ForestTrees);
+  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'),require('./friendship'),require('./after-rain'),require('./trees'),require('./place-memories'))
+  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim,root.ForestFriendship,root.ForestAfterRain,root.ForestTrees,root.ForestPlaceMemories);
  if(typeof module==='object')module.exports=api;else root.ForestToday=api;
-})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship,AfterRain,Trees){
+})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship,AfterRain,Trees,PlaceMemories){
 'use strict';
 const RECENT_LIMIT=3;
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
-const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship','after-rain','favorite-place']);
+const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship','after-rain','favorite-place','trail']);
 const lakePoint={x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy};
 const SIGHTING_TEXT={
  dragonfly:'잠자리가 동쪽 호수 위를 날고 있어요.',
@@ -47,6 +47,15 @@ function liveScene(s){
  const shared=Friendship.scene(s);
  const target=shared&&location(s,shared.point);
  if(target)return {id:shared.id,text:shared.text,target};
+ const walker=s.individuals.find(p=>p.active&&p.stroll?.firstSouth&&!p.mounted&&
+  p.motion?.tick===s.worldTick&&['idle','walk','slow','hurry'].includes(p.motion.kind));
+ if(walker)return {id:'first-south:'+walker.stroll.since,text:Recruitment.josa(walker.name,'이','가')+
+  (walker.stroll.arrivedAt==null?' 호숫가를 돌아 남쪽 숲으로 가고 있어요.':' 남쪽 빈터를 둘러보고 있어요.'),
+  target:{individual:walker.id}};
+ const visitor=s.individuals.find(p=>p.active&&p.motion?.tick===s.worldTick&&p.motion.quietSeat&&p.motion.quietLook?.kind==='meadow');
+ const sitter=visitor&&s.individuals.find(p=>p.active&&p.id===visitor.motion.quietLook.id);
+ if(sitter){const spot=location(s,sitter);if(spot)return {id:'meadow:'+visitor.motion.quietLook.tick,
+  text:pair(sitter,visitor)+' 남쪽 빈터에 잠깐 함께 앉았어요.',target:{...spot,trail:true}};}
  if(World.lakeOpen(s)&&World.fireflies(s))return {id:'fireflies',text:'물가에서 반딧불이가 반짝이고 있어요.',target:location(s,lakePoint)};
  for(const kind of World.SIGHTING_KINDS){
   const sighting=World.sighting(s,kind);
@@ -66,12 +75,14 @@ function historyItem(s,event){
  const view=event.viewPoint||(fireflies&&World.lakeOpen(s)?lakePoint:discovery==='neighbor'?Objects.patch(s,'crevice'):null);
  if(type==='swim'&&!event.completed&&!text.includes('수영을 마치고'))return null;
  const buddy=type==='swim'&&s.individuals.find(q=>q.id===event.companion);
+ const spot=location(s,view);
+ if(spot&&type==='trail')spot.trail=true;
  return {
   key:fireflies?'fireflies:'+tick:type==='friendship'
    ?JSON.stringify([type,event.activity,...[individual,event.companion].sort()]):text,
   label:s.worldTick-tick<60?'조금 전':'오늘 '+PHASES[Env.timeKey({worldTick:tick})],
   text:p&&buddy?pair(p,buddy)+' 함께 수영했어요.':text,
-  target:location(s,view)||(p?{individual:p.id}:null),
+  target:spot||(p?{individual:p.id}:null),
   ...(type==='after-rain'&&Number.isSafeInteger(event.rainEnd)&&s.worldTick-tick<4?{liveId:'after-rain:'+event.rainEnd+(event.paired?':pair':'')}:{})
  };
 }
@@ -95,7 +106,8 @@ function growthStories(s,day){
 
 function collect(s,hiddenEvents){
  const now=liveScene(s),history=[],seen=new Set();
- const day=Math.floor(s.worldTick/Env.DAY_SECONDS),events=s.events;
+ const day=Math.floor(s.worldTick/Env.DAY_SECONDS),walks=PlaceMemories.trailStories(s);
+ const events=walks.length?[...s.events,...walks].sort((a,b)=>a.tick-b.tick):s.events;
  for(let i=events.length-1;i>=0&&history.length<RECENT_LIMIT;i--){
   const event=events[i];
   if(event.tick>s.worldTick||Math.floor(event.tick/Env.DAY_SECONDS)!==day||hiddenEvents?.has(event.id))continue;

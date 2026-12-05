@@ -1,12 +1,36 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./world'),require('./trees'),require('./shelter'),require('./environment'),require('./recruitment'))
-  :factory(root.ForestWorld,root.ForestTrees,root.ForestShelter,root.ForestEnvironment,root.ForestRecruitment);
+  ?factory(require('./world'),require('./trees'),require('./shelter'),require('./environment'),require('./recruitment'),require('./objects'))
+  :factory(root.ForestWorld,root.ForestTrees,root.ForestShelter,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects);
  if(typeof module==='object')module.exports=api;else root.ForestPlaceMemories=api;
-})(globalThis,function(World,Trees,Shelter,Env,Recruitment){
+})(globalThis,function(World,Trees,Shelter,Env,Recruitment,Objects){
 'use strict';
 const TREE_KINDS=new Set(['perch','chat','fish']);
 const DAY=Env.DAY_SECONDS,SETTLED=3;
+const WALK_NOTES={
+ 'first-south':'처음으로 호숫가를 돌아 남쪽 빈터에 닿았어요.',
+ fern:'북쪽 숲길에서 고사리 냄새를 맡았어요.',
+ shore:'호숫가에 멈춰 물결을 바라봤어요.',
+ meadow:'남쪽 빈터에 앉아 잠시 쉬었어요.'
+};
+function rememberWalk(s,p){
+ if(p.motion?.tick!==s.worldTick||!['idle','rest'].includes(p.motion.kind)||p.motion.distance||
+  p.motion.quietSeat||p.motion.hangout)return;
+ const place=Objects.strollPlace(s,p);
+ if(!place)return;
+ const age=s.worldTick-p.stroll.arrivedAt;
+ if(age<SETTLED||age>=p.stroll.linger-1)return;
+ if(place==='meadow'&&!Objects.strollPose(s,p)?.meadow)return;
+ const saved=s.trailMemories?.[place];
+ if(saved&&(place==='first-south'||Math.floor(saved.tick/DAY)===Math.floor(s.worldTick/DAY)))return;
+ (s.trailMemories??={})[place]={tick:s.worldTick,point:{x:p.x,y:p.y},individual:p.id,name:p.name};
+}
+function trailStories(s){
+ const day=Math.floor(s.worldTick/DAY);
+ return Object.entries(s.trailMemories??{}).filter(([,m])=>Math.floor(m.tick/DAY)===day)
+  .map(([place,m])=>({id:'trail:'+place+':'+m.tick,type:'trail',tick:m.tick,individual:m.individual,
+   viewPoint:m.point,text:Recruitment.josa(m.name,'이','가')+' '+WALK_NOTES[place]}));
+}
 function group(s,id){
  if(World.SHELF_IDS.includes(id)&&World.stoneShelf(s,id))return 'shelf';
  if(Trees.kind(id)&&Trees.all(s).some(tree=>tree.id===id))return 'tree';
@@ -25,10 +49,11 @@ function meeting(s,activity,a,b,place,arrival){
   remember(s,place,activity,[a,b],activity==='shelf'?arrival:undefined);
  }
 }
-function capture(s,held){
+function capture(s,held,visible){
  const shelters=new Set();
  for(const p of s.individuals){
   if(!p.active||p.mounted||p.id===held)continue;
+  if(visible)rememberWalk(s,p);
   const visit=p.stroll;
   if(visit?.perch&&visit.arrivedAt===s.worldTick-SETTLED&&p.motion?.kind==='rest'&&
      p.perchTree===visit.perch&&Trees.active(s).some(t=>t.id===visit.perch&&Trees.stage(t)===2)){
@@ -81,6 +106,13 @@ function latest(s,id){
  return {...row,label};
 }
 function validate(s){
+ const trail=s.trailMemories;
+ if(trail!==undefined&&(!trail||typeof trail!=='object'||Array.isArray(trail)||
+  Object.entries(trail).some(([place,m])=>!Object.hasOwn(WALK_NOTES,place)||!m||
+   !Number.isSafeInteger(m.tick)||m.tick<0||m.tick>s.worldTick||
+   typeof m.individual!=='string'||!/^[-A-Za-z0-9_]{1,100}$/.test(m.individual)||
+   typeof m.name!=='string'||m.name.length>40||
+   !World.inside(s,m.point,World.bounds(s)))))throw Error('산책의 기억을 확인해 주세요.');
  const all=s.placeMemories;
  if(all===undefined)return;
  const invalid=()=>{throw Error('장소의 기억을 확인해 주세요.');};
@@ -94,6 +126,7 @@ function validate(s){
      m.arrival!==undefined&&(m.kind!=='shelf'||!Number.isSafeInteger(m.arrival)||m.arrival<0||m.arrival>m.tick))invalid();
  }
 }
-const updated=s=>Object.values(s.placeMemories??{}).some(m=>m.tick===s.worldTick);
-return {meeting,capture,latest,validate,updated};
+const updated=s=>Object.values(s.placeMemories??{}).some(m=>m.tick===s.worldTick)||
+ Object.values(s.trailMemories??{}).some(m=>m.tick===s.worldTick);
+return {meeting,capture,latest,validate,updated,trailStories};
 });

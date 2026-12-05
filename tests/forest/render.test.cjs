@@ -6,6 +6,33 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
 
+test('a meadow seat leaves one snow impression that fills in and cannot guide a footstep',()=>{
+ const {scene,s,calls,sandbox}=sceneFixture(),p=s.individuals[0],point={x:1.54,y:1.86};
+ sandbox.ForestEffects={groundSnowAt:layer=>layer.depth};
+ scene.phase=10;
+ scene.footprint('seat',point,p,undefined,true);
+ a.equal(scene._prints,undefined);
+ scene.groundSnowLayer={depth:.17};
+ scene.footprint('seat',point,p,undefined,true);
+ a.equal(scene._prints,undefined);
+ scene.groundSnowLayer.depth=.9;
+ scene.footprint('seat',point,p,undefined,true);
+ scene.footprint('seat',point,p,undefined,true);
+ a.equal(scene._prints.length,1);
+ a.equal(scene._prints[0].tread,undefined);
+ a.equal(scene.findSnowTrail(s,{id:'visitor'},[point,point]),null);
+ scene.phase=14;
+ scene.drawPrints(scene.ctx,360,576);
+ a.ok(calls.some(c=>c.k==='fill'));
+ scene.snowPrintfall=23;
+ calls.length=0;
+ scene.drawPrints(scene.ctx,360,576);
+ a.equal(calls.some(c=>c.k==='fill'),false);
+ scene.phase=71;
+ scene.drawPrints(scene.ctx,360,576);
+ a.equal(scene._prints.length,0);
+});
+
 test('stone shelf turns after visible arrival and rises before stepping to the ground',()=>{
  const {scene,s}=sceneFixture(),p=s.individuals[0];
  s.started=true;s.recruitment.nextAttempt=1e9;s.worldTick=7199;

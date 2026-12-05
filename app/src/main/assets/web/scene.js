@@ -349,15 +349,16 @@ class ForestScene {
   return this.groundSnowLayer?Math.max(0,Math.min(1,(ForestEffects.groundSnowAt(this.groundSnowLayer,pos)-.08)*2.4)):1;
  }
  // Winter impressions live with the scene. The simulation keeps its original route and pace.
- footprint(key,pos,p,tread){
-  if(!this.snowPrintOpacity(pos))return;
+ footprint(key,pos,p,tread,seated=false){
+  const cover=this.snowPrintOpacity(pos);
+  if(!cover||seated&&(!this.groundSnowLayer||cover<.35))return;
   this._prints??=[];this._printKeys??=new Set();
   if(this._printKeys.has(key))return;
   this._printKeys.add(key);
   if(this._printKeys.size>600)this._printKeys.delete(this._printKeys.values().next().value);
   const big=['neolbi','superbum'].includes(p.species)?1.4:1;
   const side=(tread??this._prints.length)%2?1:-1;
-  this._prints.push({x:pos.x,y:pos.y,side,big,at:this.phase,owner:p.id,tread,snowAt:this.snowPrintfall??0});
+  this._prints.push({x:pos.x,y:pos.y,side,big,at:this.phase,owner:p.id,tread,seated,snowAt:this.snowPrintfall??0});
   if(this._prints.length>240)this._prints.shift();
  }
  drawPrints(c,w,h,opacity=1){
@@ -377,6 +378,13 @@ class ForestScene {
    const opacity=remaining**2*(trail?1:this.snowPrintOpacity(q));
    if(!opacity)continue;
    const width=1-.42*Math.min(1,snowfall*PRINT_SNOW_FILL/life);
+   if(q.seated){
+    const x=q.x*w,y=q.y*h+1;
+    c.globalAlpha=alpha*opacity;
+    ForestSurfaces.wash(c,x,y,9*q.big*width,4.4*q.big,'151,170,181',.37,2.4);
+    ForestSurfaces.wash(c,x-.5,y+2.1,7.5*q.big*width,2.3*q.big,'251,251,248',.64,3.1);
+    continue;
+   }
    const press=sincePress<0?0:Math.max(0,1-sincePress/1.5);
    const x=q.x*w+q.side*2.6*q.big,y=q.y*h+1;
    if(press>0){
@@ -3124,13 +3132,17 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     kind='idle';
    }
    if(kind==='rest'&&p.species==='maria'&&motion?.hangout)(this.facing??={})[p.id]=Forest.World.LAKE.cx>=pos.x?1:-1;
-   {const sp=kind==='idle'&&s.mode==='game'?Forest.Objects.strollPose?.(s,p,s.worldTick+fraction):null;if(sp){kind=sp.pose==='sniff'?'sniff':sp.pose==='sit'?'rest':'idle';if(sp.face&&!s.settings.reducedMotion){this.facing=this.facing||{};this.facing[p.id]=sp.face;}}}   // 0.8.7 stroll poses (render only)
+   const strollPose=kind==='idle'&&s.mode==='game'?Forest.Objects.strollPose?.(s,p,s.worldTick+fraction):null;
+   if(strollPose){
+    kind=strollPose.pose==='sniff'?'sniff':strollPose.pose==='sit'?'rest':'idle';
+    if(strollPose.face&&!s.settings.reducedMotion)(this.facing??={})[p.id]=strollPose.face;
+   }
    // 1.0.3 광합성 / 볕 쬐기 (render only): a friend standing still by day where it photosynthesises well shows the 광합성
    // pose; one resting on the sun rock while it holds sun shows 볕 쬐기 (with the bigger light motes when it also photosynthesises)
    let photoOnRock=false;{const V=typeof ForestVitals!=='undefined'?ForestVitals:null;if(V&&p!==guest&&s.mode==='game'){const g=V.photoGrade(s,p,Forest.light(s,p),Forest.Shelter.inside(s,p));
     // on the rock: 볕 쬐기 only when the rock warms it (a cold day), 슈퍼 광합성 (big motes) whenever it photosynthesises there
     if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s)?'bask':photoOnRock?'photo':'rest';}
-    else if(kind==='idle'&&(g==='good'||g==='near'||motion?.sunlight)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.hangout&&!motion.distance)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
+    else if(kind==='idle'&&!(strollPose?.pose==='look'&&(p.stroll?.south||strollPose.place==='shore'))&&(g==='good'||g==='near'||motion?.sunlight)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.hangout&&!motion.distance)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
    if(placement.pose)kind=placement.pose;
    const friendship=moment?moment.friendship?.[p.id]:globalThis.ForestFriendship?.pose(s,p);
    if(friendship?.face&&(p.species!=='madi'||Math.abs(travelDx)<=1e-6)){
@@ -3287,6 +3299,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      !s.settings.reducedMotion&&this.socialGestureOnScreen?.(p,pos)?this.puddleGuestLook(s,p,pos,time):null;
     const iceGlance=iceObserver&&{side:iceObserver.side,amount:.68*softBeat(this.phase-iceObserver.at,0,.62,.35),iceWitness:true};
     const glance=little?.yoyo!=null?null:little?.sharedLook||mendLook||iceGlance||this.fishGlance(p,pos,atBank,otherLook)||otherLook||puddleLook||naturalLook||null;
+    const meadowSeat=strollPose?.meadow?p.stroll.arrivedAt:
+     motion?.quietSeat&&quietKind==='meadow'?motion.quietLook.tick:null;
+    if(winter&&paintKind==='rest'&&meadowSeat!=null&&p!==guest&&!carry&&!this.inspector&&!this.editing&&!this.paused&&!this.onRock(pos))
+     this.footprint(p.id+':meadow-seat:'+meadowSeat,pos,p,undefined,true);
     const snowyWalk=winter&&!s.settings.reducedMotion&&!this.inspector&&!this.editing&&!this.paused&&
      s.mode==='game'&&!carry&&!nook&&!perch&&!creviceExit&&motion?.tick===s.worldTick&&motion.distance>0&&
      ['walk','slow'].includes(motion.kind)&&!p.stroll?.ice&&!p.stroll?.board&&!p.stroll?.puddle&&!p.stroll?.perch&&

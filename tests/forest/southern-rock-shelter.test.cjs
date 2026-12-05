@@ -143,6 +143,123 @@ test('a free morning walk can reach the southern meadow and yields when the frie
  assert.equal(p.action,'drink');
 });
 
+function discoveryWalkGarden(){
+ const s=garden(),p=s.individuals[0];
+ Object.assign(s.environment,{climate:'C01',climateMode:'fixed'});
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ Object.assign(p,{x:.86,y:.94,B:59,energy:76,nutrition:61,action:'wander',target:null,nextObjectChoice:7300});
+ discover(s);
+ p.nextObjectChoice=0;
+ return s;
+}
+
+test('only one friend walks via the shore on discovery day, including across a save and a hidden preview',()=>{
+ let s=discoveryWalkGarden();
+ const p=s.individuals[0],second={...F.clone(p),id:'forest-walk-friend',x:1.05,y:.35};
+ s.individuals.push(second);
+ assert.equal(s.world.southWalk.until,8400);
+ F.step(s,{visible:false});
+ assert.ok(s.world.southWalk);
+ assert.ok(s.individuals.every(q=>!q.stroll?.firstSouth));
+ const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
+ for(const q of loaded.individuals){
+  F.Objects.release(loaded,q);
+  delete q.stroll;
+  q.nextObjectChoice=0;
+ }
+ s=F.step(F.copyForTick(loaded));
+ const walkers=s.individuals.filter(q=>q.stroll?.firstSouth);
+ assert.equal(walkers.length,1);
+ const id=walkers[0].id,shore={...walkers[0].stroll.shore};
+ assert.equal(s.world.southWalk,undefined);
+ assert.match(F.Objects.reason(s,walkers[0]),/호숫가를 돌아/);
+ s=F.migrate(JSON.parse(JSON.stringify(s)));
+ let crossedShore=false;
+ for(let i=0;i<110;i++){
+  s=F.step(F.copyForTick(s));
+  const walker=s.individuals.find(q=>q.id===id);
+  assert.ok(s.individuals.every(q=>q.id===id||!q.stroll?.firstSouth));
+  assert.ok(walker.motion.path.every(q=>!F.World.inWater(s,q)));
+  if(!walker.stroll?.shore&&!crossedShore){
+   assert.ok(F.Space.distance(shore,walker)<.001);
+   crossedShore=true;
+  }
+  if(walker.stroll?.arrivedAt!=null){
+   assert.ok(crossedShore);
+   assert.equal(F.World.regionAt(s,walker),'south');
+   assert.equal(F.Objects.strollPose(s,walker,s.worldTick+5).pose,'look');
+   F.advance(s,10);
+   assert.ok(s.individuals.every(q=>!q.stroll?.firstSouth));
+   assert.equal(s.trailMemories?.['first-south']?.individual,id);
+   F.valid(s);
+   return;
+  }
+ }
+ assert.fail('the selected friend should reach the southern meadow');
+});
+
+test('the first walk yields immediately to care and an unused discovery expires at the next dawn',()=>{
+ for(const interruptedBy of ['water','snow','held']){
+  const s=discoveryWalkGarden(),p=s.individuals[0];
+  F.step(s);
+  assert.ok(p.stroll?.firstSouth);
+  assert.ok(p.nextObjectChoice>s.worldTick+1);
+  if(interruptedBy==='water')p.B=15;
+  if(interruptedBy==='snow')Object.assign(s.weather,{kind:'snow',intensity:75,transition:0});
+  F.step(s,{held:interruptedBy==='held'?p.id:null});
+  assert.equal(p.stroll?.firstSouth,undefined);
+  if(interruptedBy==='water')assert.equal(p.action,'drink');
+  assert.equal(s.world.southWalk,undefined);
+ }
+ const expired=discoveryWalkGarden();
+ expired.worldTick=expired.world.southWalk.until-1;
+ F.step(expired);
+ assert.equal(expired.world.southWalk,undefined);
+ assert.ok(expired.individuals.every(q=>!q.stroll?.firstSouth));
+ const old=discoveryWalkGarden();
+ delete old.world.southWalk;
+ const loaded=F.migrate(JSON.parse(JSON.stringify(old)));
+ for(let i=0;i<95;i++){
+  F.step(loaded);
+  assert.ok(loaded.individuals.every(q=>!q.stroll?.firstSouth));
+ }
+});
+
+test('nearby leaf shade does not replace the first walk in its departure tick',()=>{
+ const s=discoveryWalkGarden(),p=s.individuals[0];
+ s.individuals.push({...F.clone(p),id:'z-host',species:'neolbi',B:57,x:.90,y:.93});
+ F.step(s);
+ assert.ok(p.stroll?.firstSouth);
+ assert.ok(p.motion.distance>0);
+ assert.ok(s.social.sessions.every(q=>!q.ids.includes(p.id)));
+});
+
+test('fern-side leisure walks slow down locally and only longer meadow visits sit',()=>{
+ const s=discoveryWalkGarden(),p=s.individuals[0],O=F.Objects;
+ delete s.world.southWalk;
+ const target={x:.39,y:-.59};
+ const record=q=>({...q,south:true,since:s.worldTick,deadline:s.worldTick+90,linger:16});
+ Object.assign(p,{x:.35,y:-.344,stroll:record(target)});
+ const slow=O.stroll(s,p);
+ assert.equal(slow.kind,'slow');
+ Object.assign(p,{x:.35,y:-.344,stroll:{...record(target),south:undefined}});
+ delete p.walkPlan;
+ const ordinary=O.stroll(s,p);
+ assert.ok(slow.distance<ordinary.distance*.85);
+ Object.assign(p,{x:.35,y:-.53,stroll:record(target)});
+ delete p.walkPlan;
+ const farther=O.stroll(s,p);
+ assert.ok(farther.distance>slow.distance);
+ const end=q=>Object.assign(record(q),{arrivedAt:s.worldTick});
+ p.stroll=end(target);
+ assert.equal(O.strollPose(s,p,s.worldTick+8).pose,'look');
+ const meadow={x:1.62,y:1.84};
+ Object.assign(p,meadow,{stroll:end(meadow)});
+ assert.deepEqual(O.strollPose(s,p,s.worldTick+8),{pose:'sit',meadow:true});
+ p.stroll.linger=12;
+ assert.equal(O.strollPose(s,p,s.worldTick+8).pose,'look');
+});
+
 test('shelter copies retain the source level and direction and cap each type at three including stored copies',()=>{
  const s=garden(),rock=discover(s),base=s.shelters.facilities[0];
  s.shelters.unlocked=true;
