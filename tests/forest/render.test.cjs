@@ -768,6 +768,81 @@ test('a single remaining spring snow pocket stays on land after the season blend
  a.equal(JSON.stringify(s),oldSave);
 });
 
+test('spring sprouts stay on open soil beside moved and copied objects and use leafy art',()=>{
+ const {scene,s,sandbox}=sceneFixture();
+ const art=require('../../app/src/main/assets/web/season-art.js');
+ sandbox.ForestSeasonArt=art;
+ const moss=s.patches.find(p=>p.id==='moss');
+ s.patches=[moss];
+ const old=JSON.stringify(s);
+ const plantsNear=(point,spots)=>spots.filter(q=>Math.abs(q.x-point.x)<.225&&Math.abs(q.y-point.y)<.026);
+ const originals=plantsNear(moss,scene.bloomSpots(s));
+ a.ok(originals.length);
+ a.ok(originals.every(q=>Math.abs(q.x-moss.x)>=.142));
+ const moved={x:.31,y:.66},copy={x:.31,y:.93};
+ scene.preview={moss:moved,'moss-2':copy};
+ const drafts=scene.bloomSpots(s);
+ a.equal(plantsNear(moss,drafts).length,0);
+ a.ok(plantsNear(moved,drafts).length);
+ a.ok(plantsNear(copy,drafts).length);
+ const paint=[];
+ scene.snowCover=()=>{};
+ scene.drawSeasonSoil=()=>{};
+ scene.seasonProp=(c,w,h,q,name,alpha)=>{if(alpha>0)paint.push(name);};
+ scene.cal=()=>({id:'spring',prev:'winter',into:260,blend:1});
+ scene.seasonProps(scene.ctx,360,576);
+ a.ok(paint.includes('sprout-1'));
+ a.ok(!paint.includes('sprout-3'));
+ a.equal(JSON.stringify(s),old);
+ F.World.openLake(s);
+ const lake=F.World.LAKE,water={x:lake.cx,y:lake.cy};
+ scene.preview={moss:water};
+ a.equal(plantsNear(water,scene.bloomSpots(s)).length,0);
+});
+
+test('spring object petals follow real cherry fall, with exact cutout alpha and refreshed source identity',async()=>{
+ const {scene,s,sandbox}=sceneFixture(),{loadImage}=require('@napi-rs/canvas');
+ const path=require('node:path'),base=path.resolve(__dirname,'../../app/src/main/assets/web/assets/forest/seasons');
+ const fx=sandbox.ForestEffects=require('../../app/src/main/assets/web/world-effects.js');
+ sandbox.ForestSeasonArt=require('../../app/src/main/assets/web/season-art.js');
+ scene.cal=()=>F.Environment.calendar(s);
+ const alpha=(im,x,y)=>{const c=fx.canvas(im.width,im.height).getContext('2d');c.drawImage(im,0,0);return c.getImageData(x,y,1,1).data[3];};
+ for(const [name,stem] of [['terrain','terrain'],['shadePlant','shade-plant'],['springArt','spring-art'],['shelterArt','shelter-art']]){
+  const bare=scene.assets[name+'_springBase']=await loadImage(path.join(base,stem+'-spring-base.webp'));
+  const full=scene.assets[name+'_spring']=await loadImage(path.join(base,stem+'-spring.png'));
+  a.equal(bare.width,full.width);a.equal(bare.height,full.height);
+ }
+ s.world.trees=[{id:'cherry-1',x:.4,y:.45}];
+ s.worldTick=16800;
+ s.environment.cherryThawTick=null;
+ const bare=scene.assets.shelterArt_springBase,full=scene.assets.shelterArt_spring;
+ a.equal(scene.sa('shelterArt'),bare,'the same spring shelter stays petal-free while waiting for thaw');
+ s.environment.cherryThawTick=s.worldTick-150;
+ const first=scene.sa('shelterArt');
+ a.notEqual(first,bare);
+ a.equal(scene.sa('shelterArt'),first);
+ s.worldTick+=90;
+ const next=scene.sa('shelterArt');
+ a.notEqual(first,next,'a new step must invalidate cached wet art and thresholds by source identity');
+ a.equal(alpha(next,275,240),alpha(full,275,240));
+ s.world.trees[0].growthAge=0;++s.worldTick;
+ a.equal(scene.sa('shelterArt'),bare,'saplings do not put petals on nearby objects');
+});
+
+test('spring ground cover hides sprouts locally under deep snow and restores them on exposed soil',()=>{
+ const {scene,s,sandbox}=sceneFixture();
+ sandbox.ForestSeasonArt=require('../../app/src/main/assets/web/season-art.js');
+ sandbox.ForestEffects={groundSnowAt:(_layer,q)=>q.x<.5?.86:0};
+ scene.cal=()=>({id:'spring',prev:'winter',into:260,blend:1});
+ scene.snowCover=()=>{};
+ scene.drawSeasonSoil=()=>{};
+ scene.bloomSpots=()=>[{x:.35,y:.4,leaf:1,v:1},{x:.63,y:.4,leaf:1,v:1}];
+ const painted=[];
+ scene.seasonProp=(_c,_w,_h,q,name,alpha)=>{if(alpha>0)painted.push([q.x,name]);};
+ scene.seasonProps(scene.ctx,360,576);
+ a.deepEqual(painted,[[.63,'sprout-1']]);
+});
+
 test('the spring shelter feathers the white cutout without changing the recessed wall',async()=>{
  const {scene,sandbox}=sceneFixture(),{loadImage}=require('@napi-rs/canvas');
  sandbox.ForestEffects=require('../../app/src/main/assets/web/world-effects.js');
