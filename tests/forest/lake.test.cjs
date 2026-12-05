@@ -121,6 +121,32 @@ test('LK-06 lake neighbours: spring eggs grow into tadpoles and frogs, summer br
  s.worldTick=c0+10800+5;s.world.lake.nextLife=0;W.lakeStep(s);a.equal(s.world.lake.life.length,0,'winter clears them');
  const bad=game();bad.world.regions=['forest','lakeshore'];bad.world.lake={ready:true,scents:3,life:[{id:'x',kind:'shark',x:1.5,y:.5,born:0}]};a.throws(()=>F.valid(bad),/호수/);
 });
+test('warm summer larvae hatch in batches across both shallows and settle to a lower storm cap',()=>{
+ const s=game(18);W.openLake(s);calm(s);s.climate.T=65;s.worldTick=3600;
+ const larvae=()=>s.world.lake.life.filter(o=>o.kind==='larva');
+ W.lakeStep(s);
+ a.ok(larvae().length>=2&&larvae().length<=3,'the first birth is a batch');
+ a.equal(new Set(larvae().map(o=>o.x<W.LAKE.cx)).size,1);
+ for(let t=3601;t<=4200;t++){s.worldTick=t;W.lakeStep(s);a.ok(larvae().length<=8);}
+ a.ok(larvae().length>4);
+ a.equal(new Set(larvae().map(o=>o.x<W.LAKE.cx)).size,2);
+ a.ok(larvae().every(o=>W.waterD(o.x,o.y)>=.8&&W.waterD(o.x,o.y)<1));
+ Object.assign(s.weather,{kind:'rain',intensity:.9,wind:65});
+ for(let t=4201;t<=4800;t++){s.worldTick=t;W.lakeStep(s);}
+ a.ok(larvae().length>=2&&larvae().length<=4);
+ a.equal(larvae().some(o=>o.born>4200),false);
+ F.valid(F.migrate(F.clone(s)));
+});
+test('nearby hunters feed locally and leave a reserve of larvae and tadpoles',()=>{
+ const s=game(18);W.openLake(s);s.worldTick=3600;s.weather.wind=45;
+ const lake=s.world.lake,at=(id,kind,x,y,n)=>({id,kind,x,y,n,born:3300,rest:1e9});
+ lake.life=[at('a','medaka',1.76,.74),at('b','beetle',1.76,.74),at('c','tadpole',1.69,.75,4),
+  at('d','larva',1.70,.77),at('e','larva',1.73,.77),at('f','larva',2.85,.37),at('g','larva',2.84,.39)];
+ const ids=()=>lake.life.filter(o=>o.kind==='larva').map(o=>o.id);
+ for(let t=3600;t<4800;t+=60){s.worldTick=t;W.lakeStep(s);}
+ a.deepEqual(ids(),['f','g']);
+ a.equal(lake.life.find(o=>o.id==='c').n,2);
+});
 test('LK-07 lake events: frog surprise once a day, dragonfly emergence watched in the morning, summer-night fireflies, walking on winter ice',()=>{
  const s=game(4);s.world.regions=[...s.world.regions,'lakeshore'];const c0=s.environment.calendar?.start??0,p=s.individuals[0];p.active=true;
  // frog surprise (summer)

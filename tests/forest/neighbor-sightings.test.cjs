@@ -5,6 +5,24 @@ const Today=require('../../app/src/main/assets/web/today');
 const Album=require('../../app/src/main/assets/web/photo-album');
 const W=F.World;
 
+test('live neighbor observations persist once and do not register in hidden or inactive worlds',()=>{
+ const s=F.create(0,18);
+ const observed=['lake-carp','lake-catfish','shore-bird','meadow-cricket','meadow-butterfly','constructor'];
+ const found=()=>Object.keys(s.discoveries).filter(id=>observed.includes(id));
+ F.step(s,{neighborSightings:observed});
+ assert.deepEqual(found(),[]);
+ s.started=true;
+ F.step(s,{visible:false,neighborSightings:observed});
+ assert.deepEqual(found(),[]);
+ F.step(s,{neighborSightings:observed});
+ const tick=s.worldTick;
+ assert.deepEqual(found(),observed.slice(0,-1));
+ F.step(s,{neighborSightings:observed});
+ assert.equal(s.events.filter(e=>observed.includes(e.discovery)).length,5);
+ const loaded=F.migrate(JSON.parse(JSON.stringify(s)),s.savedAt);
+ for(const id of found())assert.equal(loaded.discoveries[id].tick,tick);
+});
+
 test('album captions use the real season, open region and whole forest view',()=>{
  const s=F.create();
  assert.equal(Album.caption(s,{x:.5,y:.5},false),'봄 1일째 · 이끼의 숲');

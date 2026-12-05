@@ -130,7 +130,13 @@ class ForestScene {
   o.cherrySeasons_budding='assets/forest/seasons/cherry-seasons-budding.webp';
   o.lakeFloorThaw='assets/forest/lake/lake-floor-early-spring.webp';
   o.meadowPlants='assets/forest/meadow-plants.webp';
-  o.carp='assets/forest/lake/life-carp.png';o.catfish='assets/forest/lake/life-catfish.png';return o;}
+  o.meadowButterfly='assets/forest/creatures/butterfly.png';
+  o.meadowCaterpillar='assets/forest/creatures/butterfly-larva.png';
+  o.meadowChrysalis='assets/forest/creatures/butterfly-chrysalis.png';
+  o.meadowCricket='assets/forest/creatures/cricket.png';
+  o.carp='assets/forest/lake/life-carp.png';o.catfish='assets/forest/lake/life-catfish.png';
+  o.shoreBird='assets/forest/lake/life-shore-bird.webp';o.shoreBirdStone='assets/forest/forage/river-stone.png';
+  return o;}
  cal(){const E=typeof ForestEnvironment!=='undefined'?ForestEnvironment:null,s=this.state();return E&&s?.environment?E.calendar(s):null;}
  seasonPicture(name,season,cal){
   const A=this.assets,painted=season==='summer'?A[name]:A[name+'_'+season]||A[name];
@@ -1076,7 +1082,10 @@ class ForestScene {
     continue;}
    if(g.kind==='ant'){const n=g.nest;Art.nestSprite(c,A,{x:n.x*w,y:n.y*h,size:w*.11});
     // two workers patrol around the nest by day in dry, calm weather; at night, in rain, snow or strong wind they stay inside (0.7.1)
-    if(Forest.Creatures?.antActive?.(s)!==false)for(let k=0;k<2;k++){const a=t*.35+k*Math.PI,x=n.x*w+Math.cos(a)*w*.06,y=n.y*h+w*.006+Math.sin(a)*w*.02,dir=-Math.sin(a)>=0?1:-1;Art.antSprite(c,A,{x,y,size:w*.03,dir,phase:t+k*.4,still:s.settings.reducedMotion});}
+    if(Forest.Creatures?.antActive?.(s)!==false)for(let k=0;k<2;k++){
+     const a=t*.35+k*Math.PI,x=n.x*w+Math.cos(a)*w*.06,y=n.y*h+w*.006+Math.sin(a)*w*.02,dir=-Math.sin(a)>=0?1:-1;
+     if(!Forest.World.inWater(s,{x:x/w,y:y/h}))Art.antSprite(c,A,{x,y,size:w*.03,dir,phase:t+k*.4,still:s.settings.reducedMotion});
+    }
     if(g.carry){// walk out from the nest to the leaf (the leaf still lies there), then carry it to the destination
      const q=g.carry,u=Math.min(1,Math.max(0,(s.worldTick-q.start+frac)/Math.max(1,q.arrive-q.start))),d1=Math.hypot(q.fromX-n.x,q.fromY-n.y),d2=Math.hypot(q.to.x-q.fromX,q.to.y-q.fromY),split=d1/Math.max(1e-6,d1+d2);
      if(u<split){const v=u/split,x=(n.x+(q.fromX-n.x)*v)*w,y=(n.y+(q.fromY-n.y)*v)*h;this.drawFallenLeaf(q.fromX*w,q.fromY*h,q.rot,.23*w*.62,q.leafId);Art.antSprite(c,A,{x,y,size:w*.03,dir:q.fromX>=n.x?1:-1,phase:t,still:s.settings.reducedMotion});}
@@ -1933,7 +1942,7 @@ class ForestScene {
 // 0.9.3 여름밤 반딧불: soft lights drifting over the lake shore, drawn after grading so they glow at night. Render only.
 fireflies(c){const s=this.state();if(!Forest.World?.fireflies?.(s))return;const t=s.settings.reducedMotion?0:this.phase||0,hs=q=>{const x=Math.sin(q*127.1+311.7)*43758.5453;return x-Math.floor(x);};c.save();
  for(let i=0;i<30;i++){const x=1.2+hs(i+1)*1.9+Math.sin(t*.13+i)*.025,y=-.05+hs(i+7)*1.1+Math.sin(t*.17+i*2)*.03,q=this.camera.screen({x,y}),b=Math.max(0,Math.sin(t*(.6+hs(i+3)*.7)+i*1.9)),r=(2.4+b*2.2)*this.camera.scale;if(b<.05)continue;
-  const g=c.createRadialGradient(q.x,q.y,0,q.x,q.y,r*2.4);g.addColorStop(0,`rgba(246,240,170,${.9*b})`);g.addColorStop(.3,`rgba(226,232,140,${.35*b})`);g.addColorStop(1,'rgba(220,230,140,0)');c.fillStyle=g;c.beginPath();c.arc(q.x,q.y,r*2.4,0,Math.PI*2);c.fill();}
+  const g=c.createRadialGradient(q.x,q.y,0,q.x,q.y,r*2.4);g.addColorStop(0,`rgba(254,224,129,${.92*b})`);g.addColorStop(.16,`rgba(242,202,100,${.72*b})`);g.addColorStop(.47,`rgba(229,184,80,${.28*b})`);g.addColorStop(1,'rgba(211,165,67,0)');c.fillStyle=g;c.beginPath();c.arc(q.x,q.y,r*2.4,0,Math.PI*2);c.fill();}
  c.restore();}
 ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.58))):0;if(!n)return;// Night: add light after grading, only on the near half of the ring so the body still covers the back half.
   t.save();t.translate(this.camera.tx,this.camera.ty);t.scale(this.camera.scale,this.camera.scale);t.globalCompositeOperation='lighter';t.lineCap='round';
@@ -1970,26 +1979,53 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.drawImage(art,-art.width*scale/2,-art.height*scale/2,art.width*scale,art.height*scale);c.restore();
   }
  }
- drawLakeLife(c,w,h,view){const s=this.state(),A=this.assets,red=s.settings.reducedMotion,t=red?0:this.phase||0,storm=s.weather.kind==='rain'&&s.weather.intensity>=.4||s.weather.wind>=60;
+ drawLakeLife(c,w,h,view,carpBite){const s=this.state(),A=this.assets,red=s.settings.reducedMotion,t=red?0:this.phase||0,storm=s.weather.kind==='rain'&&s.weather.intensity>=.4||s.weather.wind>=60;
   const dragonfliesVisible=Forest.World.dragonfliesVisible(s);
-  const SZ={strider:24,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8},FPS={strider:4,snail:2,tadpole:6,nymph:3,dragonfly:14,beetle:3,medaka:6,larva:3};
-  const sprite=(kind,x,y,frame,face=1,size=SZ[kind],alpha=1)=>{const im=A['life_'+kind];if(!im)return;const n=Math.max(1,Math.round(im.width/im.height)),fw=im.width/n,f=((frame%n)+n)%n,d=size*1.6;c.save();c.globalAlpha*=alpha;c.translate(x,y);if(face<0)c.scale(-1,1);c.drawImage(im,f*fw,0,fw,im.height,-d/2,-d/2,d,d);c.restore();};
+  const SZ={strider:16,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8},FPS={strider:4,snail:2,tadpole:6,nymph:3,dragonfly:14,beetle:3,medaka:6,larva:3};
+  const sprite=(kind,x,y,frame,face=1,size=SZ[kind],alpha=1)=>{
+   const im=A['life_'+kind];if(!im)return;
+   const n=Math.max(1,Math.round(im.width/im.height)),fw=im.width/n,sx=((frame%n+n)%n)*fw,d=size*1.6;
+   if(view&&!overlapsView(view,(x-d/2)/w,(y-d/2)/h,(x+d/2)/w,(y+d/2)/h))return;
+   const opacity=c.globalAlpha;c.globalAlpha=opacity*alpha;
+   if(face<0){c.save();c.translate(x,y);c.scale(-1,1);c.drawImage(im,sx,0,fw,im.height,-d/2,-d/2,d,d);c.restore();}
+   else c.drawImage(im,sx,0,fw,im.height,x-d/2,y-d/2,d,d);
+   c.globalAlpha=opacity;
+  };
   // 0.9.3 (user "비 올 때 호수에도 빗방울 파형 적용"): raindrop rings on open water while it rains (not on the ice). Render only.
   {const W=Forest.World,rain=Forest.Environment?.precipitation?.(s,'rain')||0;if(rain>0&&!W.frozen?.(s)){const hs=q=>{const x=Math.sin(q*127.1+311.7)*43758.5453;return x-Math.floor(x);},L=W.LAKE,bx=L.cx-L.ru*1.06,by=L.cy-L.rv*1.06,bw=L.ru*2.12,bh=L.rv*2.12,n=Math.round((40+rain*120)*2.2);/* 1.2.14 (user: "비 올때 호수 전체에 빗방울 떨어지지 않음"): drops were scattered only over x 1.36~1.86 (the 0.9.3 shore strip); the lake grew to x 1.5~3.0 in 0.9.5, so they now cover the whole lake at the same density */c.save();c.strokeStyle='rgba(244,249,247,.9)';c.lineWidth=.8;
-   for(let i=0;i<n;i++){const per=.9+hs(i+.5)*.8,ph2=t/per+hs(i+2),cyc=Math.floor(ph2),uu=ph2-cyc,x=bx+hs(i*7.1+cyc*1.3)*bw,y=by+hs(i*3.7+cyc*2.9)*bh;if(W.waterD(x,y)>=.99)continue;const r=1.5+uu*(5+rain*5);c.globalAlpha=(1-uu)*.85;c.beginPath();c.ellipse(x*w,y*h,r,r*.38,0,0,Math.PI*2);c.stroke();if(uu>.3){c.globalAlpha=(1-uu)*.35;c.beginPath();c.ellipse(x*w,y*h,r*.55,r*.2,0,0,Math.PI*2);c.stroke();}}
+   for(let i=0;i<n;i++){const per=.9+hs(i+.5)*.8,ph2=t/per+hs(i+2),cyc=Math.floor(ph2),uu=ph2-cyc,x=bx+hs(i*7.1+cyc*1.3)*bw,y=by+hs(i*3.7+cyc*2.9)*bh;if(view&&!overlapsView(view,x-12/w,y-5/h,x+12/w,y+5/h)||W.waterD(x,y)>=.99)continue;const r=1.5+uu*(5+rain*5);c.globalAlpha=(1-uu)*.85;c.beginPath();c.ellipse(x*w,y*h,r,r*.38,0,0,Math.PI*2);c.stroke();if(uu>.3){c.globalAlpha=(1-uu)*.35;c.beginPath();c.ellipse(x*w,y*h,r*.55,r*.2,0,0,Math.PI*2);c.stroke();}}
    c.restore();}}
-  const LP=this._lifePos??={},now=this.phase||0;   // 1.1.2: the engine moves them once a second — ease the drawn spot after it
-  for(const o of s.world?.lake?.life||[]){let hsh=0;for(const ch of o.id)hsh=(hsh*31+ch.charCodeAt(0))>>>0;let q=LP[o.id];if(!q||red||Math.hypot(o.x-q.x,o.y-q.y)>.1)q=LP[o.id]={x:o.x,y:o.y,t:now};else{const k=Math.min(1,Math.max(0,now-q.t)*2.5);q.x+=(o.x-q.x)*k;q.y+=(o.y-q.y)*k;q.t=now;}
+  const lake=s.world?.lake,life=lake?.life||[],now=this.phase||0;
+  const worldTime=s.worldTick+Math.max(0,Math.min(1,now-(this.tickAt??now)));
+  if(!this._lifePos||this._lifeCacheWorld!==s.deviceId||this._lifeCacheCreated!==s.createdAt){
+   this._lifePos=Object.create(null);this._lifeCacheWorld=s.deviceId;this._lifeCacheCreated=s.createdAt;
+   this._lifeCacheTick=null;
+  }
+  const LP=this._lifePos;
+  if(this._lifeCacheTick!==s.worldTick){
+   const live=new Set(life.map(o=>o.id));
+   for(const id of Object.keys(LP))if(!live.has(id))delete LP[id];
+   this._lifeCacheTick=s.worldTick;
+  }
+  for(const o of life){
+   // Include the stroke and wingbeat plus the interpolation from the previous position.
+   if(view&&!overlapsView(view,o.x-60/w,o.y-48/h,o.x+60/w,o.y+48/h))continue;
+   let q=LP[o.id];
+   if(!q){let hash=0;for(const ch of o.id)hash=(hash*31+ch.charCodeAt(0))>>>0;q=LP[o.id]={x:o.x,y:o.y,t:now,hash};}
+   else if(red||Math.hypot(o.x-q.x,o.y-q.y)>.1){q.x=o.x;q.y=o.y;q.t=now;}
+   else{const k=Math.min(1,Math.max(0,now-q.t)*2.5);q.x+=(o.x-q.x)*k;q.y+=(o.y-q.y)*k;q.t=now;}
+   const hsh=q.hash;
    const moving=o.tx!=null,mdir=moving?(o.tx>=o.x?1:-1):0;
    const ph=(hsh%100)/100*6.283,X=q.x*w,Y=q.y*h,fr=k=>Math.floor(t*(FPS[k]||4)+hsh);
    if(o.kind==='strider'){if(storm)continue;const a=t*.35+ph,r=7;sprite('strider',X+Math.cos(a)*r,Y+Math.sin(a)*r*.5,fr('strider'),moving?-mdir:Math.sin(a)>0?-1:1);}
    else if(o.kind==='snail'){const dx=Math.sin(t*.05+ph)*4;sprite('snail',moving?X:X+dx,Y,fr('snail'),moving?mdir:Math.cos(t*.05+ph)>0?1:-1);}
    else if(o.kind==='eggs')sprite('eggs',X,Y+Math.sin(t*.8+ph)*.4,0);
-   else if(o.kind==='tadpole'){for(let i=0;i<(o.n||4);i++){const a=t*.9+ph+i*1.57,r=5+i;sprite('tadpole',X+Math.cos(a)*r,Y+Math.sin(a)*r*.6,fr('tadpole')+i,moving?-mdir:Math.sin(a)>0?-1:1);}}
+   else if(o.kind==='tadpole'){for(let i=0;i<Math.min(4,o.n??4);i++){const a=t*.9+ph+i*1.57,r=5+i;sprite('tadpole',X+Math.cos(a)*r,Y+Math.sin(a)*r*.6,fr('tadpole')+i,moving?-mdir:Math.sin(a)>0?-1:1);}}
    else if(o.kind==='frog'){   // a 24 s round: sit, leap into the water, swim a slow loop, swim back and climb out, sit again
-    if(moving&&o.dive==null){sprite('frogswim',X,Y,Math.floor(t*5+hsh),mdir,18,.9);continue;}   // 1.1.2 swimming to another pad
+    const elapsed=worldTime-(o.dive??-Infinity),startled=!red&&elapsed>=0&&elapsed<12.5;
+    if(moving&&!startled){sprite('frogswim',X,Y,Math.floor(t*5+hsh),mdir,18,.9);continue;}   // 1.1.2 swimming to another pad
     let u=(t+ph*4)%24;const face=hsh&1?1:-1;
-    if(o.dive!=null&&!red){const D=this._dive??={};if(D[o.id]?.at!==o.dive)D[o.id]={at:o.dive,t0:t};const el=t-D[o.id].t0;if(el<12.5){u=8+el;if(el>1&&el<3.2){const q=(el-1)/2.2;c.save();c.strokeStyle='rgba(236,244,240,.8)';c.lineWidth=.6;for(let r=0;r<2;r++){const k=Math.max(0,q-r*.25);c.globalAlpha=(1-k)*.9;c.beginPath();c.ellipse(X+face*10,Y+1,2+k*10,.8+k*3.5,0,0,Math.PI*2);c.stroke();}c.restore();}}}   // 0.9.3 개구리 깜짝: it plops straight in, with a splash
+    if(startled){u=8+elapsed;if(elapsed>1&&elapsed<3.2){const q=(elapsed-1)/2.2;c.save();c.strokeStyle='rgba(236,244,240,.8)';c.lineWidth=.6;for(let r=0;r<2;r++){const k=Math.max(0,q-r*.25);c.globalAlpha=(1-k)*.9;c.beginPath();c.ellipse(X+face*10,Y+1,2+k*10,.8+k*3.5,0,0,Math.PI*2);c.stroke();}c.restore();}}
     if(u<8)sprite('frog',X,Y,0,face);
     else if(u<9.2)sprite('frog',X+face*(u-8)*8,Y,Math.floor((u-8)/1.2*5),face);
     else if(u<20.5){const v=(u-9.2)/11.3,a=v*6.283,rx=16,ry=7,sx=X+face*10+Math.sin(a)*rx*face,sy=Y+(1-Math.cos(a))*ry,dirx=Math.cos(a)*face;sprite('frogswim',sx,sy,Math.floor(t*5+hsh),dirx>=0?1:-1,18,.9);}
@@ -2003,9 +2039,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else if(o.kind==='dragonfly'){if(!dragonfliesVisible)continue;const a=t*.5+ph;sprite('dragonfly',X+Math.sin(a)*22,Y-18+Math.sin(a*2)*7,fr('dragonfly'));}
    else if(o.kind==='beetle'){const a=t*.2+ph;sprite('beetle',X+Math.cos(a)*6,Y+Math.sin(a)*3,fr('beetle'),moving?mdir:1,SZ.beetle,.85);}
    else if(o.kind==='medaka'){
-    for(let i=0;i<5;i++){
+    const meal=lake.catfishMeal,age=worldTime-(meal?.tick??-Infinity);
+    const scatter=!red&&meal?.school===o.id&&age>=0&&age<2.4?Math.sin(Math.PI*age/2.4):0;
+    const size=Forest.World.schoolSize(o),space=(moving?.4:1)+scatter*.75;
+    for(let i=0;i<size;i++){
      const a=t*.6+ph+i*.5,r=9+i*1.5;
-     const x=X+Math.cos(a)*r*(moving?.4:1)-mdir*i*4,y=Y+Math.sin(a)*r*.5*(moving?.4:1);
+     const x=X+Math.cos(a)*r*space-mdir*i*4,y=Y+Math.sin(a)*r*.5*space;
      sprite('medaka',x,y,fr('medaka')+i,moving?-mdir:Math.sin(a)>0?-1:1,SZ.medaka,.85);
      const wx=x/w,wy=y/h;
      if(this.shoreFish&&A.life_medaka&&!red&&!storm&&overlapsView(view,wx,wy,wx,wy)&&Forest.World.inWater(s,{x:wx,y:wy})){
@@ -2013,7 +2052,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      }
     }
    }
-   else if(o.kind==='larva'){for(let i=0;i<3;i++)sprite('larva',X+(i-1)*5,Y+(i%2)*3,fr('larva')+i*2);}}}
+   else if(o.kind==='larva')sprite('larva',X,Y,fr('larva'));
+  }
+  if(carpBite?.age<0){
+   const {x,y}=carpBite.meal;
+   sprite('larva',x*w,y*h,Math.floor(t*FPS.larva));
+  }
+ }
  fishGlance(p,pos,eligible,occupied){
   const looks=this.fishLooks??=new Map(),now=this.phase,old=looks.get(p.id);
   if(!eligible){looks.delete(p.id);return null;}
@@ -2683,9 +2728,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(!regular&&!ice)this.drawLakeLight(c,w,h,s,false,floor);
     this.drawTreeReflections(c,trees,w,h,s,cal,view);
     const inView=q=>overlapsView(view,q.x-.12,q.y-.10,q.x+.12,q.y+.07);
-    if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,false);
-    this.drawLilies(c,w,h);if(!ice){this.drawLakeLife(c,w,h,view);this.drawLakeLeaves(c,w,h,this.lakeLeaves);}
-    if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,true);
+    if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,false,ForestEffects.canvas);
+    this.drawLilies(c,w,h);if(!ice){this.drawLakeLife(c,w,h,view,fish?.carpBite);this.drawLakeLeaves(c,w,h,this.lakeLeaves);}
+    if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,true,ForestEffects.canvas);
    }
    for(const [x,y,i,sz,flip] of ForestScene.FERNS){const im=A['fern'+i];if(!im)continue;const k=sz*.55,dw=im.width*k,dh=im.height*k;c.save();c.translate(x*w,y*h);if(flip)c.scale(-1,1);this.seasonal('fern'+i,f=>c.drawImage(f,-dw/2,-dh,dw,dh));c.restore();}}
   else{this.prepareShelter();c.drawImage(this.shelterPaper,0,0,w,h);}}
@@ -3024,9 +3069,21 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.meadowTracks=!this.inspector&&!this.editing?
    meadowSeasons?.winterFrame(this.meadowTrackClock??={},s,cal,this.snowPrintfall??0):null;
   const cricketStart=this.meadowCricketStart=!this.inspector&&!this.editing?meadowSeasons?.cricketTime(s,cal)??null:null;
+  const shoreBirdArt=globalThis.ForestShoreBird;
+  let shorePerch=null;
+  if(shoreBirdArt&&!this.editing&&Forest.World.lakeOpen(s)&&overlapsView(view,1.04,.39,1.70,.87)){
+   const key=s.deviceId+':'+s.createdAt+':'+s.layoutRevision+':'+Math.floor(s.worldTick/8);
+   if(this.shorePerch?.key!==key)this.shorePerch={key,site:shoreBirdArt.site(s)};
+   shorePerch=this.shorePerch.site;
+  }
+  const shoreBird=shoreBirdArt?.visit(s,s.worldTick+fraction,shorePerch);
   this.butterflyPerch=null;this.butterflyHost=null;this.meadowCricketSite=null;
   enter(false);this.drawLandscape(c,w,h,s,trees,cal,view,lakeFish);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
+  if(shorePerch){
+   shoreBirdArt.stone(c,this.assets.shoreBirdStone,shorePerch,w,h);
+   shoreBirdArt.water(c,shoreBird,w,h);
+  }
   const groundPools=s.weather.kind==='snow'?[]:globalThis.ForestAfterRain?.groundPools(s)??[];
   const poolPaint=s.weather.kind==='rain'||s.weather.kind==='snow'?groundPools:
    globalThis.ForestAfterRain?.groundPools(s,ForestSurfaces.RAIN_POOL_PAINT_MIN)??[];
@@ -3076,9 +3133,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const vegetationBefore=depth=>{
    while(vegetationIndex<vegetation.length&&vegetation[vegetationIndex].at<=depth){
     const layer=vegetation[vegetationIndex++];
-    if(layer.butterfly)ForestMeadowButterfly.paint(c,layer.butterfly,w,h,ForestEffects.canvas);
-    else if(layer.youngButterfly)ForestMeadowButterfly.paintYoung(c,layer.youngButterfly,w,h);
-    else if(layer.cricket)ForestMeadowSeasons.paintCricket(c,layer.cricket,w,h);
+    if(layer.butterfly)ForestMeadowButterfly.paint(c,layer.butterfly,w,h,this.assets.meadowButterfly);
+    else if(layer.youngButterfly)ForestMeadowButterfly.paintYoung(c,layer.youngButterfly,w,h,
+     layer.youngButterfly.kind==='chrysalis'?this.assets.meadowChrysalis:this.assets.meadowCaterpillar);
+    else if(layer.cricket)ForestMeadowSeasons.paintCricket(c,layer.cricket,w,h,this.assets.meadowCricket);
+    else if(layer.shoreBird)shoreBirdArt.paint(c,this.assets.shoreBird,layer.shoreBird,w,h);
     else if(layer.leaf&&Number.isFinite(layer.at)){
      // Keep an umbrella that is physically underneath this shade below its leaves.
      this.hoodPasses=this.hoodPasses.filter(pass=>{
@@ -3155,10 +3214,30 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const cricketPose=interactions&&!this.paused&&cricketGround?
    meadowSeasons?.cricketPose(cricketStart,time,cricketGround,s.settings.reducedMotion):null;
   const cricket=cricketPose&&inFrame(cricketPose)?cricketPose:null;
+  if(this.onNeighborSighting&&interactions&&!this.paused&&!this.camera.overview){
+   const observe=(id,point,lift=0)=>{
+    if(!point||s.discoveries[id])return;
+    const screen=this.camera.screen({x:point.x,y:point.y-lift/h});
+    if(screen.x>6&&screen.x<this.vw-6&&screen.y>6&&screen.y<this.dialogueScreenHeight-6){
+     this.onNeighborSighting(id);
+    }
+   };
+   if(lakeFish&&this.assets.gardenWide){
+    if(this.assets.carp&&lakeFish.carp.alpha>.30)observe('lake-carp',lakeFish.carp,32*lakeFish.carp.lift);
+    if(this.assets.catfish&&lakeFish.catfish.alpha>.30)observe('lake-catfish',lakeFish.catfish);
+   }
+   if(this.assets.shoreBird&&shoreBird?.alpha>.4)observe('shore-bird',shoreBird,shoreBird.lift);
+   if(cricket?.opacity>.4)observe('meadow-cricket',cricket);
+   observe('meadow-butterfly',butterfly?.opacity>.4?butterfly:youngButterfly?.point);
+  }
   if(butterfly||youngButterfly||cricket){
    const depth=butterfly?.depth??youngButterfly?.depth??cricket.y;
    const next=vegetation.findIndex(q=>q.at>depth);
    vegetation.splice(next<0?vegetation.length:next,0,{at:depth,butterfly,youngButterfly,cricket});
+  }
+  if(shoreBird&&overlapsView(view,shoreBird.x-.12,shoreBird.y-.20,shoreBird.x+.12,shoreBird.y+.05)){
+   const next=vegetation.findIndex(q=>q.at>shoreBird.y);
+   vegetation.splice(next<0?vegetation.length:next,0,{at:shoreBird.y,shoreBird});
   }
   const icePlaces=view.x1>1.25&&s.mode==='game'&&!this.paused&&!this.inspector&&!this.editing&&!this.carry&&!s.settings.reducedMotion&&Forest.World.iceEntry(s)
    ?new Map(actors.map(p=>[p.id,placementFor(p)])):null;

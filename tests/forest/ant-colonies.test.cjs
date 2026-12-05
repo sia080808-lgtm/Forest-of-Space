@@ -69,3 +69,65 @@ test('honeydew is tended by the nearest colony; an old single ant group is kept 
  const old=F.create(0,6);old.started=true;const rr=ridley(old);rr.x=.7;rr.y=.6;old.objects.creatures.groups.push({id:'cr:o1',kind:'ant',since:0,bad:0,lastWork:0,carry:null,nest:{x:.72,y:.62}});
  const back=F.migrate(JSON.parse(JSON.stringify(old)));const og=C.colonies(back)[0];a.equal(og.id,'cr:o1');a.equal(og.host,rr.id);a.equal(og.away,0);a.equal(og.hungry,0);F.valid(back);
 });
+
+test('natural litter supports dry nests and carrying along the expanded shores and trails',()=>{
+ for(const [label,x,y] of [['east shore',3.10,.65],['southern meadow',.64,1.77],['north path',.78,-.48],
+  ['central south',2.00,1.78],['central north',1.85,-.38]]){
+  const s=game(31);
+  F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});delete s.world.southWalk;
+  Object.assign(s.weather,{kind:'sun',wind:9,intensity:0,transition:0});s.climate.T=59;
+  const r=ridley(s);
+  Object.assign(r,{x,y,B:70,energy:76});
+  delete r.stroll;delete r.walkPlan;
+  const sector=L.sectorOf(r),start=O.storedLeaf(s),ledger={...s.objects.ledger};
+  a.ok(L.extended(sector)&&L.open(s,sector));
+  let nest=null,carried=false,loaded=false,piled=false;
+  for(let tick=1200;tick<6000;tick++){
+   if(tick%1200===0)s.objects.arrivedToday=0;
+   s.worldTick=tick;
+   L.step(s);C.step(s);
+   const g=C.colonies(s)[0];
+   if(g?.host===r.id)nest??=g.nest;
+   piled||=L.piles(s).some(p=>L.extended(p.sector)&&Math.hypot(p.x-x,p.y-y)<.40);
+   if(g?.carry){
+    carried=true;
+    const from={x:g.carry.fromX,y:g.carry.fromY};
+    for(const q of [g.nest,from,g.carry.to])a.equal(F.World.inWater(s,q),false);
+    a.ok(F.Space.segment(s,g.nest,from)&&F.Space.segment(s,from,g.carry.to));
+    a.ok(L.sectorRaw(s,g.carry.fromSector)>=1,'the displaced leaf keeps room at the source');
+    if(!loaded){
+     const copy=F.migrate(JSON.parse(JSON.stringify(s)),0);
+     a.deepEqual(C.colonies(copy)[0].carry,g.carry);
+     a.equal(L.floor(copy),L.floor(s));
+     F.valid(copy);loaded=true;
+    }
+   }
+   if(tick%600===0){
+    F.valid(s);
+    a.ok(L.floor(s)<=L.LCAP+1e-8);
+    a.ok(s.objects.arrivedToday<=s.objects.dayQuota);
+   }
+  }
+  a.ok(nest&&Math.hypot(nest.x-x,nest.y-y)<=.15,label+' nest');
+  a.ok(carried&&s.objects.creatures.log.carried>0,label+' carry');
+  a.ok(piled,label+' local litter pile');
+  const now=s.objects.ledger;
+  a.ok(Math.abs(O.storedLeaf(s)-start+now.absorbed-ledger.absorbed+(now.soil||0)-(ledger.soil||0)-now.leafInput+ledger.leafInput)<1e-6);
+ }
+});
+
+test('opening additional leaf sectors preserves the exact legacy edges and old saves',()=>{
+ const s=game(31);
+ const before=F.clone(s),edge=F.World.walk(s);
+ for(const p of [{x:edge.x1,y:.4},{x:.5,y:edge.y1},{x:edge.x1,y:edge.y1}]){
+  const cell=L.sectorOf(p);
+  a.ok(cell<L.COLS*L.ROWS&&L.open(s,cell));
+ }
+ a.equal(L.open(s,L.sectorOf({x:3.1,y:.65})),false);
+ a.equal(L.spot(s,L.sectorOf({x:3.1,y:.65})),null);
+ F.World.openLake(s);
+ a.equal(L.open(s,L.sectorOf({x:3.1,y:.65})),true);
+ a.equal(L.open(s,L.sectorOf({x:.64,y:1.77})),false);
+ a.deepEqual(L.leaves(F.migrate(before,0)),L.leaves(before));
+ F.valid(F.migrate(s,0));
+});

@@ -72,3 +72,39 @@ test('all seven species can feed at a crowded compost edge, without distant feed
   a.ok(!O.fits(s,p,pile.id,{x:pile.x+.3,y:pile.y},'nutrition'));F.valid(s);
  }
 });
+
+test('opened shores and trails get the same natural litter with or without Ridley',()=>{
+ const s=F.create(0,31);
+ s.started=true;F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});
+ delete s.world.southWalk;
+ Object.assign(s.weather,{kind:'sun',wind:9,intensity:0,transition:0});
+ const ridley=s.individuals[0];
+ Object.assign(ridley,{x:3.10,y:.65});
+ const northRidley=F.clone(s),without=F.clone(s);
+ Object.assign(northRidley.individuals[0],{x:.78,y:-.48});
+ Object.assign(without.individuals[0],{species:'maria',x:.43,y:.61});
+ const variants=[s,northRidley,without];
+ for(let t=7200;t<9600;t++){
+  for(const x of variants){
+   x.worldTick=t;
+   if(t%1200===0)x.objects.arrivedToday=0;
+   L.step(x);
+  }
+ }
+ for(const x of variants.slice(1)){
+  a.deepEqual(x.objects.litter,s.objects.litter);
+  a.equal(x.objects.ledger.leafInput,s.objects.ledger.leafInput);
+ }
+ const outside=[...L.leaves(without),...L.piles(without)].filter(p=>L.extended(p.sector));
+ a.ok(outside.length>0);
+ a.ok(outside.every(p=>!F.World.inWater(without,p)));
+ a.deepEqual(new Set(outside.map(p=>F.World.regionAt(without,p))),new Set(['lakeshore','north','south']));
+ const fallen=without.objects.litter.fallen;
+ for(let t=0;t<1200*12;t++){
+  if(t%1200===0)without.objects.arrivedToday=0;
+  without.worldTick++;
+  L.step(without);
+ }
+ a.ok(without.objects.litter.fallen>fallen+30,'decomposing piles keep room for later falls');
+ a.ok(L.floor(without)<=L.LCAP+1e-8);
+});

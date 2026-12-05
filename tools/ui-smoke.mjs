@@ -29,7 +29,7 @@ win.HTMLCanvasElement.prototype.getContext=function(){return new Proxy({
 },{get:(o,k)=>o[k]??(k.startsWith('create')?()=>({addColorStop(){}}):()=>{}),set:()=>true});};
 win.Image=class {set src(src){this.width=1280;this.height=1280;setTimeout(()=>this.onload?.(),0);}};
 win.document.write(fs.readFileSync(web+'index.html','utf8').replace(/<script[^>]*><\/script>/g,''));
-for(const {src} of win.document.createRange().createContextualFragment(fs.readFileSync(web+'index.html','utf8')).querySelectorAll('script[src]')){const f=new URL(src).pathname.slice(1);let code=fs.readFileSync(web+f,'utf8');if(f==='forest-app.js')code=code.replace('boot();','window.__qa={scene,carry,getState:()=>state,update};boot();');win.eval(code+(f==='scene.js'?'\nglobalThis.ForestScene=ForestScene;':f==='carry.js'?'\nglobalThis.ForestCarry=ForestCarry;':''));}
+for(const {src} of win.document.createRange().createContextualFragment(fs.readFileSync(web+'index.html','utf8')).querySelectorAll('script[src]')){const f=new URL(src).pathname.slice(1);let code=fs.readFileSync(web+f,'utf8');if(f==='forest-app.js')code=code.replace('boot();','window.__qa={scene,carry,getState:()=>state,update,tick};boot();');win.eval(code+(f==='scene.js'?'\nglobalThis.ForestScene=ForestScene;':f==='carry.js'?'\nglobalThis.ForestCarry=ForestCarry;':''));}
 await new Promise(r=>setTimeout(r,50));
 const {scene,carry,getState}=win.__qa;
 assert.ok(win.RidleyApp,'boot');assert.equal(win.document.getElementById('world').hidden,false);
@@ -1197,13 +1197,14 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  const entry=(type,name)=>[...page.querySelectorAll(type)].find(card=>card.querySelector('h3').textContent.startsWith(name));
  st.objects.creatures.seen={ant:1};
  click('[data-tab="dex"]');click('[data-dex="neighbors"]');
- const forest=[...page.querySelectorAll('.neighbour-entry:not(.lake-entry)')];
+ const forest=[...page.querySelectorAll('.forest-neighbors .neighbour-entry')];
  assert.equal(forest.length,11);
  assert.equal(forest.filter(card=>!card.classList.contains('unmet')).length,1);
  assert.ok(forest.every(card=>card.querySelector('img')));
- assert.match(page.textContent,/만난 이웃 1 \/ 11/);
+ assert.match(page.textContent,/만난 이웃 1 \/ 24/);
  assert.ok(entry('.neighbour-entry','작은 거미').classList.contains('unmet'));
  assert.ok(entry('.lake-entry','반딧불이').classList.contains('unmet'));
+ assert.equal(entry('.lake-entry','개구리').querySelector('.neighbor-stages'),null);
  click('[data-dex="regions"]');
  assert.match(page.textContent,/발견한 지역 1 \/ 3/);
  assert.ok(entry('.region-entry','남쪽 숲').classList.contains('unmet'));
@@ -1217,18 +1218,79 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  click('[data-tab="dex"]');click('[data-dex="regions"]');
  assert.match(page.textContent,/발견한 지역 3 \/ 3/);
  assert.match(page.textContent,/만난 작은 이웃 2종/);
- assert.match(page.textContent,/만난 물가 이웃 1 \/ 8/);
+ assert.match(page.textContent,/만난 물가 이웃 1 \/ 11/);
+ assert.match(page.textContent,/만난 빈터 이웃 0 \/ 2/);
  assert.ok(!entry('.region-entry','남쪽 숲').classList.contains('unmet'));
  assert.match(entry('.region-entry','남쪽 숲').querySelector('.region-art').style.backgroundImage,/south-guide.webp/);
  click('[data-dex="neighbors"]');
  assert.equal(entry('.neighbour-entry','작은 거미').querySelector('img').alt,'작은 거미');
  assert.equal(entry('.lake-entry','반딧불이').querySelector('img').alt,'반딧불이');
- assert.match(page.textContent,/만난 이웃 2 \/ 11/);
- assert.match(page.textContent,/만난 물가 이웃 1 \/ 8/);
+ assert.match(page.textContent,/만난 이웃 3 \/ 24/);
+ assert.match(page.textContent,/만난 물가 이웃 1 \/ 11/);
+ const newNeighbors=['잉어','메기','작은 새','귀뚜라미','나비'];
+ for(const name of newNeighbors){
+  const card=entry('.neighbour-entry',name);
+  assert.ok(card.classList.contains('unmet'),name);
+  assert.ok(fs.existsSync(web+card.querySelector('img').dataset.fit),name);
+ }
+ const restoreAdmin=!win.document.getElementById('admin-tool').hidden;
+ if(restoreAdmin){click('#settings');click('[data-action="admin-mode"]');}
+ click('[data-tab="world"]');
+ win.RidleyApp.nativeResume();
+ const calm={kind:'sun',wind:8,remaining:240,transition:0,intensity:0};
+ const live=getState();
+ live.worldTick=7296;
+ Object.assign(live.weather,calm);
+ const drawNear=point=>{
+  assert.ok(scene.dialogueEnabled(),'ordinary live world is open');
+  scene.syncWorld(F.World.bounds(getState()));
+  scene.camera.zoom(1.1);scene.camera.follow(point);
+  scene.phase=getState().worldTick+.55;scene.tick=getState().worldTick;scene.tickAt=getState().worldTick;
+  scene.draw(1/24);
+ };
+ live.worldTick=7339;
+ const hidden=win.ForestLakeFish.frame(live,live.worldTick+.55);
+ assert.equal(hidden.carp.alpha,0);
+ assert.ok(hidden.bubbles.length>0,'a deep fish can produce surface bubbles');
+ drawNear(hidden.carp);
+ win.__qa.tick(now+=1000);
+ assert.equal(getState().discoveries['lake-carp'],undefined,'a bubble does not discover its hidden fish');
+ const shallow=getState();shallow.worldTick=7296;
+ const fish=win.ForestLakeFish.frame(shallow,shallow.worldTick+.55);
+ for(const point of [win.ForestShoreBird.site(shallow),fish.carp,fish.catfish])drawNear(point);
+ assert.equal(shallow.discoveries['shore-bird'],undefined,'drawing does not write observations into the save');
+ win.__qa.tick(now+=1000);
+ for(const id of ['lake-carp','lake-catfish','shore-bird'])assert.ok(saved.discoveries[id],id);
+ const autumn=getState();autumn.worldTick=7882;Object.assign(autumn.weather,calm);
+ drawNear({x:.59,y:1.775});win.__qa.tick(now+=1000);
+ assert.ok(saved.discoveries['meadow-cricket']);
+ const spring=getState();spring.worldTick=14824;delete spring.environment.cherryThawTick;
+ F.step(spring);Object.assign(spring.weather,calm);
+ drawNear({x:.585,y:1.766});win.__qa.tick(now+=1000);
+ assert.ok(saved.discoveries['meadow-butterfly']);
+ importSave(saved);
+ click('[data-tab="dex"]');click('[data-dex="neighbors"]');
+ for(const name of newNeighbors)assert.equal(entry('.neighbour-entry',name).querySelector('img').alt,name);
+ assert.match(page.textContent,/만난 이웃 8 \/ 24/);
+ assert.match(page.textContent,/만난 물가 이웃 4 \/ 11/);
+ assert.match(page.textContent,/만난 빈터 이웃 2 \/ 2/);
+ const stages=(name,labels)=>{
+  const row=entry('.neighbour-entry',name).querySelector('.neighbor-stages');
+  assert.deepEqual([...row.querySelectorAll('li span')].map(item=>item.textContent),labels);
+  assert.ok([...row.querySelectorAll('img')].every(img=>fs.existsSync(web+img.dataset.fit)),name);
+ };
+ stages('나비',['애벌레','번데기','나비']);
+ const withLakeStages=F.clone(saved);
+ Object.assign(withLakeStages.world.lake.seen,{eggs:14824,nymph:14824});
+ importSave(withLakeStages);
+ click('[data-tab="dex"]');click('[data-dex="neighbors"]');
+ stages('개구리',['알','올챙이','개구리']);
+ stages('잠자리',['애벌레','잠자리']);
  importSave(st);
+ if(restoreAdmin){click('#settings');click('[data-action="admin-mode"]');}
  click('[data-tab="world"]');
 }
-console.log('PASS: discovery guide tracks the southern forest, mending spider, fireflies, and old saves');
+console.log('PASS: discovery guide tracks old saves, new encounters and painted life stages');
 {
  const s=getState(),stage=s.objects.upgrades.spring,unlocked=stage.unlocked,water=s.spring.water;
  stage.unlocked=2;
