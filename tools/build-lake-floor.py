@@ -1,5 +1,5 @@
-"""0.9.0 동쪽 호수 물가: the lake region's floor (paper continued from the forest, damp shore, soft ink-wash water, reeds,
-grass tufts) and its winter ice layer. Usage: python3 tools/build-lake-floor.py
+"""Paint the lake floor (paper, damp banks, ink-wash water) and its winter ice layer.
+Usage: python3 tools/build-lake-floor.py [--early-spring]
 The water shape is the same formula as world.js waterD() (ellipse + three sines) so what is drawn is what blocks walking;
 the drawing adds a soft wash around it. The images cover x 1.05..3.3, y -0.25..1.25 (0.9.5: the whole lake and the land
 east of it, user: "호수는 확장시켜 놓자")."""
@@ -64,41 +64,13 @@ for _ in range(30):
     if not water[int(y),int(x)]: continue
     L=random.uniform(30,70)*K/2; dr.arc([x-L,y-L*.18,x+L,y+L*.18],200,340,fill=(238,244,240,150),width=K)
 img.alpha_composite(ov.filter(ImageFilter.GaussianBlur(1.0)))
-ov=Image.new('RGBA',(W,H),(0,0,0,0)); dr=ImageDraw.Draw(ov)
-def stroke(x0,y0,x1,y1,w0,col,steps=10):
-    for i in range(steps):
-        t0,t1=i/steps,(i+1)/steps
-        dr.line([(x0+(x1-x0)*t0,y0+(y1-y0)*t0),(x0+(x1-x0)*t1,y0+(y1-y0)*t1)],fill=col,width=max(1,int(w0*(1-t0)+.4)))
-def tuft(u,v,s=1.0):
-    x,y=P(u,v)
-    for k in range(random.randint(5,9)):
-        a=random.uniform(-.7,.7); L=random.uniform(9,17)*K*s
-        stroke(x+random.uniform(-3,3)*K,y,x+math.sin(a)*L,y-math.cos(a)*L,2.2*K*s,(random.randint(120,150),random.randint(140,160),random.randint(96,112),200),8)
-for _ in range(280 if early else 520):
-    u=random.uniform(1.12,3.28); v=random.uniform(-.2,1.2); x,y=P(u,v)
-    if x<0 or y<0 or x>=W or y>=H: continue
-    dd=d[int(y),int(x)]
-    if dd<1.22: continue
-    grouped=1 if not early else np.clip((bank[int(y),int(x)]-.25)*1.6,0,.8)
-    if random.random()<np.clip(1-(dd-1.22)/.5,0,1)*.9*grouped:
-        tuft(u,v,random.uniform(.50,.82) if early else random.uniform(.6,1.1))
-def reeds(u,v,n=12,h=1.0):
-    x,y=P(u,v)
-    for k in range(n):
-        bx=x+random.uniform(-14,14)*K; L=random.uniform(40,70)*K*h; lean=random.uniform(-10,10)*K
-        stroke(bx,y+random.uniform(-3,3)*K,bx+lean,y-L,2.6*K,(110,122,82,215),16)
-        if random.random()<(.10 if early else .55): tx,ty=bx+lean*.95,y-L*.95; dr.ellipse([tx-2.4*K,ty-9*K,tx+2.4*K,ty+2*K],fill=(128,98,64,220))
-        if random.random()<.5: stroke(bx,y-L*.3,bx+random.choice([-1,1])*random.uniform(12,24)*K,y-L*.55,1.8*K,(126,138,92,190),8)
-for (u,v,n,h) in [(1.47,.38,14,1.0),(1.50,.30,9,.8),(1.95,.98,16,1.1),(1.62,.12,10,.85),(3.02,.42,13,1.0),(2.9,.15,10,.85),(2.6,1.02,12,1.0)]:
-    if early:
-        n,h=max(3,n//2),h*.48
-    reeds(u,v,n,h)
-img.alpha_composite(ov.filter(ImageFilter.GaussianBlur(.6)))
+# Shore plants are separate scenery so shallow water, snow, and dusk can share the same layout.
 if early:
     img.save(os.path.join(ROOT,'lake','lake-floor-early-spring.webp'),quality=88,method=6)
     sys.exit()
 img.save(os.path.join(ROOT,'lake','lake-floor.png'),optimize=True)
-# --- winter ice: drawn over the snow cover; pale grey-blue ice on the water, a few fine cracks ---
+# The ice shape shares the water mask. Its fine cracks have their own seed.
+random.seed(31)
 ice=np.array([222,230,230],np.float32)*(1-inner[...,None])+np.array([206,218,220],np.float32)*inner[...,None]
 ice=ice*(0.98+0.03*noise(120,2,3)[...,None])
 ia=Image.fromarray(np.dstack([np.clip(ice,0,255),wm*.92*255]).astype(np.uint8),'RGBA')
