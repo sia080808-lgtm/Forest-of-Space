@@ -38,6 +38,7 @@ const GROUND=Object.freeze({
  squirrel:[[.79,1.86,1.08,1.925],[1.31,2.16,1.59,2.20],[2.63,1.60,2.89,1.69]],
  salamander:[[.37,1.733,.265,1.706],[2.73,1.552,2.82,1.515]]
 });
+const HEDGE_REST_END=20.7;
 const DURATIONS={grasshopper:46,'land-snail':76,hedgehog:33,squirrel:CLIMB_END,salamander:35};
 const clamp=u=>Math.max(0,Math.min(1,u));
 const ease=u=>{const k=clamp(u);return k*k*(3-2*k);};
@@ -283,7 +284,7 @@ function groundPose(kind,route,age,still){
  const habitat=site?.kind,habitatId=site?.id,seedHome=route.seedHome??site;
  const workFace=stop?Math.sign(seedHome.x-stop.x)||face:face;
  if(kind==='hedgehog'&&site){
-  const tucked=between(to,site,.21),rest=includes(age,12.4,20.7);
+  const tucked=between(to,site,.21),rest=includes(age,12.4,HEDGE_REST_END);
   const at=age<5?between(from,to,ease(age/5)):age<10?to:
    age<12.4?between(to,tucked,ease((age-10)/2.4)):age<22.1?tucked:
    age<24?between(tucked,to,ease((age-22.1)/1.9)):between(to,from,ease((age-24)/9));
@@ -437,5 +438,5 @@ function paint(c,q,w,h,art){
  c.restore();
 }
 
-return Object.freeze({SPECIES,CLIMB_ART,visits,frame,paint,sightingId,imagePath,seedStep,validateSeeds,paintBuriedSeed});
+return Object.freeze({SPECIES,CLIMB_ART,HEDGE_REST_END,visits,frame,paint,sightingId,imagePath,seedStep,validateSeeds,paintBuriedSeed});
 });

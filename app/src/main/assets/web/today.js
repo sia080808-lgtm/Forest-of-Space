@@ -5,7 +5,12 @@
  if(typeof module==='object')module.exports=api;else root.ForestToday=api;
 })(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship,AfterRain,Trees,PlaceMemories){
 'use strict';
-const RECENT_LIMIT=3;
+const RECENT_LIMIT=3,LIVE_RECENT_SECONDS=12;
+const LIVE_HABITATS={
+ 'hedgehog-leaf-rest':['고슴도치가 낙엽더미 옆에서 쉬고 있어요.','고슴도치가 낙엽더미 옆에서 쉬었어요.'],
+ 'shore-bird-bath':['작은 새가 얕은 물가에서 목욕하고 있어요.','작은 새가 얕은 물가에서 목욕했어요.'],
+ 'ant-leaf-carry':['짐꾼개미가 낙엽을 옮기고 있어요.','짐꾼개미가 낙엽을 옮겼어요.']
+};
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
 const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship','after-rain','favorite-place','trail']);
 const lakePoint={x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy};
@@ -134,5 +139,37 @@ function collect(s,hiddenEvents){
  }
  return {now,history,growth:growthStories(s,day),habitats:habitatStories(s)};
 }
-return {collect};
+function firstPhotoFriend(s){
+ if(!s.started||!s.firstDay||s.worldTick<15||s.worldTick>World.FIRST_PHOTO_END||s.discoveries?.[World.FIRST_PHOTO])return null;
+ return s.individuals.find(p=>p.species==='ridley'&&p.active&&!p.mounted)??null;
+}
+function createLiveHabitats(){
+ let world=null,last=-Infinity,rows=[];
+ const worldKey=s=>[s.deviceId,s.createdAt,s.layoutRevision].join(':');
+ function status(list){return list.map(row=>row.id+':'+row.label).join('|');}
+ function observe(s,at,frames){
+  const key=worldKey(s),previous=rows;
+  if(!frames){world=null;last=-Infinity;rows=[];return previous.length>0;}
+  if(key!==world||at<last||at-last>2){world=key;rows=[];}
+  last=at;
+  if(!frames.length&&!rows.length)return previous.length>0;
+  const active=new Map();
+  for(const frame of frames){
+   if(active.has(frame.kind)||!Object.hasOwn(LIVE_HABITATS,frame.kind)||!World.regionAt(s,frame.point))continue;
+   const [text]=LIVE_HABITATS[frame.kind];
+   active.set(frame.kind,{kind:frame.kind,id:'habitat-live:'+frame.kind+':'+frame.episode,label:'지금',text,target:{point:frame.point,neighbor:true}});
+  }
+  const next=[...active.values()];
+  for(const row of rows){
+   if(active.has(row.kind))continue;
+   const endedAt=row.endedAt??at;
+   if(at-endedAt>=LIVE_RECENT_SECONDS)continue;
+   next.push(row.endedAt===undefined?{...row,endedAt,label:'조금 전',text:LIVE_HABITATS[row.kind][1]}:row);
+  }
+  rows=next;
+  return status(previous)!==status(rows);
+ }
+ return {observe,list:s=>worldKey(s)===world&&s.worldTick>=Math.floor(last)&&s.worldTick<=last+2?rows:[]};
+}
+return {collect,firstPhotoFriend,createLiveHabitats};
 });

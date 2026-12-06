@@ -107,3 +107,52 @@ test('tree growth records actual live milestones, lasts three days and survives 
  s.worldTick=6000;
  a.deepEqual(Today.collect(s).growth.map(r=>r.id),['tree-growth:cherry-1:2']);
 });
+
+test('a live habitat keeps its key and last real point briefly after the scene ends',()=>{
+ const s=F.create(0,41);s.started=true;F.World.openLake(s);s.worldTick=50;
+ const tracker=Today.createLiveHabitats(),water={x:1.58,y:.57};
+ const cue={kind:'shore-bird-bath',episode:40,point:water};
+ a.equal(tracker.observe(s,50,[cue]),true);
+ const now=tracker.list(s)[0];
+ a.equal(now.label,'지금');
+ const updated={...water,y:.59};
+ a.equal(tracker.observe(s,50.7,[{...cue,point:updated}]),false);
+ a.deepEqual(tracker.list(s)[0].target.point,updated);
+ s.worldTick=51;
+ a.equal(tracker.observe(s,51,[]),true);
+ a.equal(tracker.list(s)[0].id,now.id);
+ a.equal(tracker.list(s)[0].label,'조금 전');
+ a.deepEqual(tracker.list(s)[0].target.point,updated);
+ a.deepEqual(s.discoveries,{});
+ for(let tick=52;tick<63;tick++){s.worldTick=tick;tracker.observe(s,tick,[]);}
+ a.equal(tracker.list(s).length,1);
+ s.worldTick=63;a.equal(tracker.observe(s,63,[]),true);
+ a.deepEqual(tracker.list(s),[]);
+ tracker.observe(s,63,[cue]);
+ const replaced=F.create(0,42);replaced.worldTick=63;
+ a.deepEqual(tracker.list(replaced),[]);
+ tracker.observe(s,63.2,null);a.deepEqual(tracker.list(s),[]);
+});
+
+test('the first photo is offered only in the first garden and the engine keeps a single observed pin',()=>{
+ const s=F.firstGarden(0);s.started=true;
+ const id=F.World.FIRST_PHOTO,point={x:.30,y:.76};
+ a.equal(Today.firstPhotoFriend(s),null);
+ for(let i=0;i<15;i++)F.step(s);
+ const ridley=s.individuals[0];
+ a.equal(Today.firstPhotoFriend(s)?.id,ridley.id);
+ a.equal(ridley.motion.kind,'drink');a.ok(ridley.motion.water>0);
+ a.equal(s.discoveries[id],undefined);
+ F.step(s,{habitatSightings:new Map([[id,point]])});
+ a.deepEqual(s.discoveries[id].viewPoint,point);
+ a.equal(Today.firstPhotoFriend(s),null);
+ a.equal(Today.collect(s).habitats[0].sighting,id);
+ const old=F.create(0);old.started=true;old.worldTick=15;
+ a.equal(Today.firstPhotoFriend(old),null);
+ F.step(old,{habitatSightings:new Map([[id,point]])});
+ a.equal(old.discoveries[id],undefined);
+ const late=F.firstGarden(0);late.started=true;late.worldTick=181;
+ a.equal(Today.firstPhotoFriend(late),null);
+ F.step(late,{habitatSightings:new Map([[id,point]])});
+ a.equal(late.discoveries[id],undefined);
+});

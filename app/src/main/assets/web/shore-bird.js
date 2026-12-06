@@ -13,7 +13,7 @@ const BRANCH_LAND=8.95,BRANCH_LEAVE=13.3,VISIT=14.8,SONG=[9.9,10.62,11.7],CALL_L
 // Contact points on the thick branches of the aligned mature art, measured within a tile.
 const BRANCH={willow:[.58,.297],zelkova:[.68,.528],cherry:[.68,.477]};
 const BOW=[0,6,7,8,9,1];
-const BATH_START=5.84,BATH_END=10.0,BATH_EXTRA=3.8,BATH_BEATS=[7.08,7.82];
+const BATH_START=5.84,BATH_WET_END=8.41,BATH_END=10.0,BATH_EXTRA=3.8,BATH_BEATS=[7.08,7.82];
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{const u=clamp(x);return u*u*(3-2*u);};
 
@@ -72,8 +72,9 @@ function site(s,day=Math.floor(s.worldTick/Env.DAY_SECONDS)){
   }
   return {...bank,branch};
  });
- const byTree=routes.filter(route=>route.branch);
- const choices=byTree.length?byTree:routes;
+ const byTree=routes.filter(route=>route.branch),reeds=World.Reeds.mature(s);
+ const byReeds=reeds.length?routes.filter(route=>reeds.some(reed=>World.waterDistance2(reed,route)<.215**2)):[];
+ const choices=byReeds.length&&day%2===0?byReeds:byTree.length?byTree:routes;
  let salt=0;
  for(const char of String(s.deviceId??'forest'))salt=(Math.imul(salt,31)+char.charCodeAt(0))>>>0;
  const daily=(day*.61803398875+salt/0x100000000)%1;
@@ -109,7 +110,7 @@ function perched(t){
 
 function bathPose(elapsed,rest,point,reduced){
  const enter=smooth((elapsed-BATH_START)/.87),leave=smooth((elapsed-8.37)/1.0);
- const wet=elapsed>=6.78&&elapsed<8.41;
+ const wet=elapsed>=6.78&&elapsed<BATH_WET_END;
  const shallow=reduced?Number(wet):enter*(1-leave);
  const ages=BATH_BEATS.map(hit=>elapsed-hit).filter(age=>age>=0&&age<.80);
  const flap=wet&&BATH_BEATS.some(hit=>Math.abs(elapsed-hit)<.24);
@@ -225,5 +226,5 @@ function paint(c,atlas,pose,w,h){
  c.restore();
 }
 
-return {site,start,visit,songCue,soundCue,water,paint};
+return {site,start,visit,songCue,soundCue,water,paint,BATH_WET_END};
 });
