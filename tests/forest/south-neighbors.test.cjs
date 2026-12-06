@@ -57,24 +57,58 @@ test('close friends cue one grasshopper hop and reduced motion holds each specie
  assert.equal(held.lift,0);
 
  const autumn=garden(7276),squirrel=visits(autumn).find(q=>q.kind==='squirrel');
+ const planted={id:'zelkova-1',x:1.06,y:2.32,growthAge:1800};
+ autumn.world.trees=[planted];
  const atAge=age=>South.frame({},autumn,squirrel,squirrel.at+age,[],false);
  const landing=atAge(21.98),grip=atAge(22.02);
  assert.equal(landing.climb,undefined);
  assert.ok(landing.lift<.2);
  assert.equal(grip.frame,0);
- assert.ok(grip.climb&&grip.depth>South.EDGE_TREE.y);
- assert.ok(Math.abs(grip.x-South.EDGE_TREE.x)<.02);
+ assert.ok(grip.climb&&grip.depth>planted.y);
+ assert.ok(Math.abs(grip.x-planted.x)<.02);
  const strides=[22.36,22.66,23,23.27,23.55,23.84,24.1].map(atAge);
  assert.deepEqual(strides.map(q=>q.frame),[1,2,3,2,1,2,4]);
  assert.ok(strides.every((q,i)=>q.y<(i?strides[i-1]:grip).y&&!q.behindTree));
  const behind=atAge(24.42);
  assert.equal(behind.frame,5);
- assert.ok(behind.behindTree&&behind.depth<South.EDGE_TREE.y&&behind.opacity>.95);
+ assert.ok(behind.behindTree&&behind.depth<planted.y&&behind.opacity>.95);
  assert.equal(atAge(24.91),null);
  const resting=South.frame({},autumn,squirrel,squirrel.at+23,[],true);
  assert.equal(resting.lift,0);
  assert.equal(resting.frame,1);
  assert.equal(resting.climb,undefined);
+});
+
+test('squirrels use planted trees, finish on the ground without them and stop using a moved or stored tree',()=>{
+ const s=garden(7276),event=visits(s).find(q=>q.kind==='squirrel');
+ const at=(age,memo={})=>South.frame(memo,s,event,event.at+age,[],false);
+ const empty=at(23);
+ assert.ok(empty&&empty.climb===undefined&&W.regionAt(s,empty)==='south');
+ const t={id:'zelkova-1',x:1.06,y:2.32,growthAge:1800};
+ s.world.trees=[t];
+ F.valid(s);
+ const memo={},grip=at(22.1,memo);
+ assert.ok(grip.climb&&Math.abs(grip.x-t.x)<.06);
+ F.layout(s,{[t.id]:{x:2.05,y:1.78}});
+ assert.equal(at(22.35,memo),null,'a live visit never jumps to a tree that was moved');
+ const relocated=at(22.1);
+ assert.ok(relocated.climb&&Math.abs(relocated.x-2.05)<.06);
+ const saved=F.migrate(F.clone(s));F.valid(saved);
+
+ const storeMemo={};
+ assert.ok(at(22.1,storeMemo).climb);
+ F.storeObject(s,t.id);
+ assert.equal(at(22.35,storeMemo),null,'a stored tree cannot keep drawing a climb');
+ assert.ok(at(22.45).climb===undefined);
+
+ for(const tree of [{id:'cherry-1',x:2.05,y:1.78,growthAge:4000},
+  {id:'zelkova-2',x:-.06,y:1.85,growthAge:4000},{id:'zelkova-3',x:.65,y:1.28,growthAge:1800}]){
+  s.world.trees=[tree];
+  const pose=at(22.25);
+  assert.ok(pose?.climb&&Math.abs(pose.x-tree.x)<.12,tree.id);
+ }
+ s.world.trees=[{id:'cherry-2',x:1.06,y:2.32,growthAge:300}];
+ assert.equal(at(22.15).climb,undefined,'seedlings remain on the ground encounter');
 });
 
 test('new observations are saved once through the ordinary world and absent in older saves until seen',()=>{
