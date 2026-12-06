@@ -55,7 +55,7 @@ function seasonPreview(F,live,index,day,{timeKey='noon',weatherKey='sun'}={}){
  if(F.World.lakeOpen(s)){
   const lake=s.world.lake;
   lake.ice={year:index===0?cal.year-2:cal.year-1,start:coldWinter?0:null};
-  lake.lilies=[];lake.life=[];delete lake.carpJumpAt;
+  lake.lilies=[];lake.life=[];delete lake.carpJumpAt;delete lake.mosquitoHunt;
   if(index!==3){
    const shown=s.worldTick,first=s.environment.calendar.start+E.YEAR+2*E.DAY_SECONDS;
    lake.nextLily=first;lake.nextLife=first;

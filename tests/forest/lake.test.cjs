@@ -216,3 +216,63 @@ test('1.2.5 two thirsty friends pick different shore spots and both reach the wa
  const s=F.create(5,4);s.started=true;s.environment.tutorialDone=true;W.openLake(s);const [p]=s.individuals;const q={...F.clone(p),id:'p-two',name:'둘',x:p.x+.02,y:p.y+.02,active:true};s.individuals.push(q);
  const first=W.shorePoint(s,p);p.stroll={x:first.x,y:first.y,since:0,deadline:999,linger:60,lake:'drink'};const second=W.shorePoint(s,q);
  a.ok(Math.hypot(first.x-second.x,first.y-second.y)>=.08,'second spot is apart');p.x=first.x;p.y=first.y;a.ok(Math.hypot(W.shorePoint(s,q).x-first.x,W.shorePoint(s,q).y-first.y)>=.08,'a friend standing at the spot also counts');});
+
+test('mosquito metamorphosis preserves prey for the lake and a saved dragonfly chase resolves once',()=>{
+ const old=game(6);W.openLake(old);calm(old);
+ old.worldTick=3660;old.climate.T=65;
+ const lake=old.world.lake;
+ lake.life=Array.from({length:6},(_,i)=>({id:'larva-'+i,kind:'larva',x:1.70+i*.006,y:.77,born:3300,rest:4000}));
+ lake.life.push({id:'patrol',kind:'dragonfly',x:1.82,y:.77,born:3500,rest:4000});
+ const s=F.migrate(JSON.parse(JSON.stringify(old)));
+ const L=s.world.lake,life=L.life,events=[];
+ const tick=()=>W.lakeStep(s,(_state,type,message)=>events.push({type,message}));
+ tick();
+ const pupa=life.find(o=>o.kind==='pupa');
+ a.ok(pupa&&W.inWater(s,pupa));
+ a.equal(pupa.rest,undefined);
+ a.ok(life.filter(o=>o.kind==='larva').length>=5);
+ for(let i=0;i<120;i++){s.worldTick++;tick();}
+ a.equal(pupa.kind,'mosquito');
+ a.ok(L.seen.larva!=null&&L.seen.pupa!=null&&L.seen.mosquito!=null);
+ for(let i=0;i<4;i++){s.worldTick++;tick();}
+ const start=W.mosquitoChase(s,s.worldTick);
+ a.equal(start.hunter,'patrol');
+ a.equal(start.prey,pupa.id);
+ const middle=W.mosquitoChase(s,s.worldTick+1.5),end=W.mosquitoChase(s,s.worldTick+3);
+ const target=W.mosquitoFlight(pupa,s.worldTick+3);
+ a.notEqual(middle.x,start.x);
+ a.deepEqual({x:end.x,y:end.y},{x:target.x,y:target.y});
+ const saved=F.migrate(JSON.parse(JSON.stringify(s)));F.valid(saved);
+ const caught=[];
+ for(let i=0;i<7;i++){
+  saved.worldTick++;
+  W.lakeStep(saved,(_state,type,message)=>{if(type==='lake-feeding')caught.push(message);});
+ }
+ a.ok(life.some(o=>o.id===pupa.id));
+ a.ok(!saved.world.lake.life.some(o=>o.id===pupa.id));
+ a.deepEqual(caught,['잠자리가 물 위로 날아오른 모기를 낚아챘어요.']);
+ a.equal(events.filter(e=>e.type==='lake-feeding').length,0);
+ F.valid(saved);
+});
+
+test('adult mosquitoes leave without a hunter and active pursuits stop when the weather turns',()=>{
+ const s=game(6);W.openLake(s);calm(s);
+ s.worldTick=3700;s.climate.T=65;
+ const lake=s.world.lake;
+ const adult={id:'adult',kind:'mosquito',x:1.70,y:.77,born:3700};
+ lake.life=[adult];lake.nextLife=4000;
+ const mood=s.individuals[0].mood;
+ for(let i=0;i<27;i++){s.worldTick++;W.lakeStep(s);}
+ a.equal(lake.life.length,0);
+ a.equal(s.individuals[0].mood,mood);
+ lake.life=[{...adult,born:s.worldTick-4},{id:'patrol',kind:'dragonfly',x:1.82,y:.77,born:3500}];
+ W.lakeStep(s);
+ a.ok(W.mosquitoChase(s,s.worldTick));
+ s.weather.kind='rain';
+ a.equal(W.mosquitoesVisible(s),false);
+ a.equal(W.mosquitoChase(s,s.worldTick),null);
+ s.worldTick++;W.lakeStep(s);
+ a.deepEqual(lake.life.map(o=>o.kind),['dragonfly']);
+ a.equal(lake.mosquitoHunt,undefined);
+ F.valid(s);
+});

@@ -1281,11 +1281,12 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  };
  stages('나비',['애벌레','번데기','나비']);
  const withLakeStages=F.clone(saved);
- Object.assign(withLakeStages.world.lake.seen,{eggs:14824,nymph:14824});
+ Object.assign(withLakeStages.world.lake.seen,{eggs:14824,nymph:14824,pupa:14824});
  importSave(withLakeStages);
  click('[data-tab="dex"]');click('[data-dex="neighbors"]');
  stages('개구리',['알','올챙이','개구리']);
  stages('잠자리',['애벌레','잠자리']);
+ stages('장구벌레',['장구벌레','번데기','모기']);
  importSave(st);
  if(restoreAdmin){click('#settings');click('[data-action="admin-mode"]');}
  click('[data-tab="world"]');
