@@ -3135,7 +3135,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   const shoreBird=shoreBirdArt?.visit(s,s.worldTick+fraction,shorePerch);
   const south=globalThis.ForestSouthNeighbors;
-  const southVisits=south&&!this.editing&&!this.inspector&&overlapsView(view,.16,1.39,2.96,2.48)?south.visits(s,cal):[];
+  const southVisits=south&&!this.editing&&!this.inspector&&overlapsView(view,-.37,.85,3.42,2.59)?south.visits(s,cal):[];
   this.butterflyPerch=null;this.butterflyHost=null;this.meadowCricketSite=null;
   this.southPerches=southVisits.some(event=>event.kind==='grasshopper')?[]:null;
   enter(false);this.drawLandscape(c,w,h,s,trees,cal,view,lakeFish);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
@@ -3193,10 +3193,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const next=vegetation.findIndex(q=>q.at>layer.at);
    vegetation.splice(next<0?vegetation.length:next,0,layer);
   };
-  const edgeTree=south?.EDGE_TREE;
-  if(edgeTree&&Forest.World.southOpen(s)&&overlapsView(view,edgeTree.x-.28,edgeTree.y-.30,edgeTree.x+.28,edgeTree.y)){
-   insertLayer({at:edgeTree.y,southTree:edgeTree});
-  }
   let vegetationIndex=0;
   const vegetationBefore=depth=>{
    while(vegetationIndex<vegetation.length&&vegetation[vegetationIndex].at<=depth){
@@ -3206,7 +3202,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      layer.youngButterfly.kind==='chrysalis'?this.assets.meadowChrysalis:this.assets.meadowCaterpillar);
     else if(layer.cricket)ForestMeadowSeasons.paintCricket(c,layer.cricket,w,h,this.assets.meadowCricket);
     else if(layer.shoreBird)shoreBirdArt.paint(c,this.assets.shoreBird,layer.shoreBird,w,h);
-    else if(layer.southTree)this.paintTreeArt(c,layer.southTree,w,h,cal);
     else if(layer.southNeighbor){
      const pose=layer.southNeighbor;
      south.paint(c,pose,w,h,this.assets[pose.climb?'squirrelClimb':south.sightingId(pose.kind)]);
