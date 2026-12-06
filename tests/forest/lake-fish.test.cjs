@@ -3,6 +3,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const F=require('../../app/src/main/assets/web/engine');
 const Fish=require('../../app/src/main/assets/web/lake-fish');
+const Effects=require('../../app/src/main/assets/web/world-effects');
+const Admin=require('../../app/src/main/assets/web/admin');
 const Audio=require('../../app/src/main/assets/web/audio');
 const {createCanvas}=require('@napi-rs/canvas');
 
@@ -171,7 +173,7 @@ test('one rare jump joins both swim poses continuously and lands near the dry ba
    assert.equal(Fish.frame(s,t+.44).carp.depth,0);
   }
  }
- assert.deepEqual(starts,[1680]);
+ assert.deepEqual(starts,[1710]);
  s.worldTick=2520;Object.assign(s.weather,{kind:'rain',intensity:80});
  Fish.step(s);assert.equal(Fish.landing(s),null);
  s.weather.kind='sun';s.weather.wind=55;
@@ -217,4 +219,74 @@ test('the splash plays once while observed and old saves stay valid',()=>{
  assert.deepEqual(Fish.landing(saved),point);
  saved.world.lake.carpJumpAt='120';
  assert.throws(()=>F.valid(saved),/잉어/);
+});
+
+test('an actual west-shore landing sends a crest to one reed and draws out a hidden frog',()=>{
+ const s=garden(),R=F.World.Reeds,lake=s.world.lake;
+ s.worldTick=1710;Fish.step(s);
+ assert.equal(Fish.frame(s,1710.50).reedWave,null);
+ s.worldTick++;Fish.step(s);Fish.step(s);
+ const host=R.at(s,'reed-7');
+ assert.deepEqual(lake.carpReedWave,{id:host.id,x:host.x,y:host.y});
+ const approach=Fish.frame(s,1712).reedWave;
+ assert.equal(approach.brush,0);
+ assert.ok(F.World.inWater(s,approach.to));
+ const time=approach.arrival+.48,crest=Fish.frame(s,time).reedWave;
+ assert.ok(Math.abs(Fish.frame(s,approach.arrival+.22).reedWave.brush)>.05);
+ assert.ok(crest.arrival>crest.from.at+1.5);
+ const frog={id:'life6',kind:'frog',x:host.x+.06,y:host.y,born:1700,rest:1880,reedVisit:{...lake.carpReedWave,at:1711}};
+ lake.life=[frog];s.worldTick=Math.floor(time);
+ assert.equal(R.frogPose(s,frog,time).alpha,0);
+ assert.ok(R.frogPose(s,frog,time,crest.arrival).alpha>.95);
+ assert.equal(Fish.frame(s,crest.arrival+2).reedWave,null);
+ const loaded=F.migrate(JSON.parse(JSON.stringify(s)),0);
+ assert.deepEqual(Fish.frame(loaded,time).reedWave,crest);
+ s.settings.reducedMotion=true;
+ assert.equal(Fish.frame(s,time).reedWave,null);
+ s.settings.reducedMotion=false;
+ F.layout(s,{[host.id]:R.candidates(s,{x:2.3,y:1.02})[0]});
+ assert.equal(Fish.frame(s,time).reedWave,null);
+ Admin.run(F,loaded,'time','noon');
+ assert.equal(loaded.world.lake.carpReedWave,undefined);
+ F.valid(loaded);
+});
+
+test('one moonlit pass bends smoothly through the reflection while living lilies shelter the same school',()=>{
+ const s=garden(),lake=s.world.lake,moon=Effects.moonReflection(F.World.LAKE);
+ s.worldTick=4324;
+ const fish={id:'life1',kind:'medaka',x:moon.x+.1,y:moon.y+.03,born:3800,n:5};
+ const pad={id:'lily1',x:moon.x+.19,y:moon.y+.11,born:4300};
+ lake.life=[fish,{id:'life2',kind:'medaka',x:moon.x+.31,y:moon.y+.20,born:3800,n:5}];lake.lilies=[pad];
+ const storm=F.clone(s);storm.weather.wind=65;Fish.step(storm);
+ const newMoon=F.clone(s);newMoon.environment.calendar.start=-(4*1200);Fish.step(newMoon);
+ assert.ok(!storm.world.lake.catfishMoonPass&&!newMoon.world.lake.catfishMoonPass);
+ const alone=F.clone(s);alone.world.lake.lilies=[];Fish.step(alone);
+ assert.equal(alone.world.lake.catfishMoonPass,undefined);
+ alone.worldTick=4624;Fish.step(alone);
+ assert.deepEqual(alone.world.lake.catfishMoonPass,{at:4624});
+ Fish.step(s);
+ assert.deepEqual(lake.catfishMoonPass,{at:4324,refuge:{school:fish.id,pad:pad.id}});
+ const before=F.clone(s),at=Fish.frame(s,4333);
+ assert.ok(Math.hypot(at.catfish.x-moon.x,at.catfish.y-moon.y)<.001&&at.catfish.moonGlow>.8);
+ assert.ok(at.moonPass.wake>.8&&at.moonPass.refuge.pull>.9);
+ assert.equal(at.moonPass.refuge.pad.id,pad.id);
+ assert.equal(Fish.frame(s,4327).moonPass.refuge,null);
+ assert.equal(Fish.frame(s,4343).moonPass.refuge,null);
+ assert.equal(Fish.frame(s,4344).moonPass,null);
+ for(let t=4324;t<4344;t+=.025){
+  const a=Fish.frame(s,t).catfish,b=Fish.frame(s,t+.025).catfish;
+  assert.ok(F.World.inWater(s,a)&&Math.acos(Math.cos(b.heading-a.heading))<.12);
+ }
+ assert.deepEqual(s,before,'rendered sheltering does not move or eat any fish');
+ s.worldTick=4330;Fish.step(s);
+ assert.equal(lake.catfishMeal,undefined);
+ assert.equal(fish.n,5);
+ const loaded=F.migrate(F.clone(s));
+ assert.deepEqual(loaded.world.lake.catfishMoonPass,lake.catfishMoonPass);
+ loaded.settings.reducedMotion=true;
+ assert.equal(Fish.frame(loaded,4333).moonPass,null);
+ s.worldTick=4424;Fish.step(s);
+ assert.equal(lake.catfishMoonPass.at,4324);
+ lake.lilies=[];
+ assert.equal(Fish.frame(s,4333).moonPass.refuge,null);
 });

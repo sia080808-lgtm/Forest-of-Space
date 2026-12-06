@@ -13,8 +13,9 @@ const DIVE_CYCLE=100;
 const CARP_BITE_TIME=.62;
 const join=(a,b,u)=>a+(b-a)*u;
 const cycleTime=(time,length)=>((time%length)+length)%length;
+const effects=()=>typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
 const DIVES={
- // The carp jumps at cycle seconds 20 or 80. Leave clear water and a shallow approach at both times.
+ // Both scheduled leaps land outside the dive windows.
  carp:{starts:[30,34,38],down:3.8,hold:7.2,up:4.2,inward:.22,breaths:[.85,4.5]},
  catfish:{starts:[63,69,65],down:4.6,hold:10.8,up:4.8,breaths:[1.3,6.8]}
 };
@@ -82,6 +83,108 @@ function calm(s){
   ['sun','cloud'].includes(s.weather.kind)&&Env.precipitation(s,'rain')+Env.precipitation(s,'snow')<.04;
 }
 
+const RIPPLE_ASPECT=.60,RIPPLE_Y=576/360/RIPPLE_ASPECT,RIPPLE_SPEED=.11,RIPPLE_START=.24;
+const rippleDistance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*RIPPLE_Y);
+function reedContact(from,reed){
+ if(World.waterD(reed.x,reed.y)<.994)return reed;
+ let lo=0,hi=1;
+ for(let i=0;i<12;i++){
+  const u=(lo+hi)/2;
+  if(World.waterD(join(from.x,reed.x,u),join(from.y,reed.y,u))<.994)lo=u;
+  else hi=u;
+ }
+ return {x:join(from.x,reed.x,lo),y:join(from.y,reed.y,lo)};
+}
+function setReedWave(s,lake){
+ if(lake.carpReedWave)return;
+ const from=landing(s);
+ if(!from)return;
+ let target=null,distance=.46;
+ for(const r of World.Reeds.mature(s)){
+  const d=rippleDistance(from,r);
+  if(d<distance){target=r;distance=d;}
+ }
+ if(target)lake.carpReedWave={id:target.id,x:target.x,y:target.y};
+}
+function reedWave(s,time,from){
+ const saved=s.world.lake?.carpReedWave;
+ if(!saved||!from)return null;
+ const host=World.Reeds.at(s,saved.id);
+ if(!host||host.x!==saved.x||host.y!==saved.y)return null;
+ const age=time-from.at;
+ if(age<RIPPLE_START)return null;
+ const to=reedContact(from,host),distance=rippleDistance(from,to);
+ const arrival=from.at+RIPPLE_START+distance/RIPPLE_SPEED,contact=time-arrival;
+ if(contact>=1.9)return null;
+ const brush=contact<0?0:-(Math.sign(host.x-from.x)||1)*Math.sin(contact*6.3)*Math.exp(-contact*2.4)*.15;
+ return {from,to,host:host.id,age,arrival,contact,brush};
+}
+
+const MOON_CROSS=9,MOON_LENGTH=20,MOON_THRESHOLD=.37,MOON_LAST_PASS=1024;
+const activeMoon=(lake,t)=>lake.catfishMoonPass&&t>=lake.catfishMoonPass.at&&t<lake.catfishMoonPass.at+MOON_LENGTH;
+function clearRoute(a,b){
+ for(let i=1;i<=8;i++)if(World.waterD(join(a.x,b.x,i/8),join(a.y,b.y,i/8))>=.98)return false;
+ return true;
+}
+function alivePad(s,pad){
+ const stage=World.lilyStage(s,pad);
+ return stage&&stage!=='sink'&&stage!=='wither';
+}
+function findRefuge(s,lake,moon){
+ const pads=(lake.lilies||[]).filter(p=>alivePad(s,p));
+ let best=null,nearest=Infinity;
+ for(const school of lake.life||[]){
+  if(school.kind!=='medaka')continue;
+  const nearMoon=World.waterDistance2(school,moon);
+  if(nearMoon>.34**2)continue;
+  for(const pad of pads){
+   const leg=World.waterDistance2(school,pad),score=nearMoon+leg;
+   if(leg<.045**2||leg>.32**2||score>=nearest||!clearRoute(school,pad))continue;
+   best={school:school.id,pad:pad.id};nearest=score;
+  }
+ }
+ return best;
+}
+function setMoonPass(s,lake,t,day){
+ if(t%DIVE_CYCLE!==24||Env.dayTime(s)<648||Env.dayTime(s)>1100||
+  Math.floor((lake.catfishMoonPass?.at??-1200)/Env.DAY_SECONDS)===day||
+  t-(lake.catfishMeal?.tick??-Infinity)<3||!calm(s))return;
+ const lights=effects();
+ if(lights.lakeLightProfile(s).moon<MOON_THRESHOLD)return;
+ const refuge=findRefuge(s,lake,lights.moonReflection(World.LAKE));
+ // Give a nearby school time to meet a living pad before scheduling the quiet solo pass.
+ if(!refuge&&Env.dayTime(s)<MOON_LAST_PASS)return;
+ lake.catfishMoonPass=refuge?{at:t,refuge}:{at:t};
+}
+function moonRoute(time,pass,origin,goal){
+ const age=time-pass.at,route=catRoute(time);
+ const bend=ease(age/MOON_CROSS)*ease((MOON_LENGTH-age)/(MOON_LENGTH-MOON_CROSS));
+ return {x:route.x+(goal.x-origin.x)*bend,y:route.y+(goal.y-origin.y)*bend};
+}
+function moonFrame(s,time,cat){
+ const lake=s.world.lake;
+ if(!lake||!activeMoon(lake,time))return null;
+ const pass=lake.catfishMoonPass,age=time-pass.at,lights=effects();
+ const moon=lights.moonReflection(World.LAKE),center=catRoute(pass.at+MOON_CROSS);
+ const target=moonRoute(time,pass,center,moon);
+ const ahead=moonRoute(time+2,pass,center,moon),back=moonRoute(time-2,pass,center,moon);
+ const heading=Math.atan2((ahead.y-back.y)*1.6,ahead.x-back.x),turn=heading-cat.heading;
+ cat.x=target.x;cat.y=target.y;
+ cat.heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*ease(age/4)*ease((MOON_LENGTH-age)/4);
+ const distance=Math.hypot((cat.x-moon.x)*360,(cat.y-moon.y)*576);
+ const light=lights.lakeLightProfile(s).moon;
+ const glow=ease(1-distance/72)*light;
+ cat.depth=join(cat.depth,.14,glow);
+ cat.alpha=Math.min(1,cat.alpha+.37*glow);
+ cat.moonGlow=glow;
+ const wake=ease((age-2.5)/3)*ease((17-age)/3)*light;
+ const saved=pass.refuge;
+ const pad=saved&&lake.lilies?.find(p=>p.id===saved.pad&&alivePad(s,p));
+ const pull=ease((age-4.5)/3.1)*ease((18-age)/4.5);
+ const refuge=pad&&pull>0?{school:saved.school,pad,pull,returning:age>13.5}:null;
+ return {wake,refuge};
+}
+
 function feed(s,lake,hunting,event){
  const t=s.worldTick,L=lake.life||[];
  if(!lake.benthos)lake.benthos=[World.BENTHOS_CAPACITY,World.BENTHOS_CAPACITY];
@@ -119,11 +222,14 @@ function step(s,event){
  const lake=s.world?.lake;
  if(!lake||!World.lakeOpen(s))return;
  const at=lake.carpJumpAt, tick=s.worldTick;
- if(at!=null&&(tick<at||tick-at>=END||!World.liquidLake(s)))delete lake.carpJumpAt;
+ if(at!=null&&(tick<at||tick-at>=END||!World.liquidLake(s))){delete lake.carpJumpAt;delete lake.carpReedWave;}
  // One circuit is 120 forest seconds. There is only one scheduled leap per forest day.
  const day=Math.floor(tick/Env.DAY_SECONDS);
- if(Env.dayTime(s)===(day%2?480:120)&&calm(s))lake.carpJumpAt=tick;
- const hunting=tick%5===0&&(lake.catfishMeal?.tick??-1)<day*Env.DAY_SECONDS&&nightActivity(tick)>=.65;
+ // Alternating afternoon landings use the existing route near the western reeds.
+ if(Env.dayTime(s)===(day%2?510:120)&&calm(s))lake.carpJumpAt=tick;
+ if(tick===lake.carpJumpAt+Math.ceil(LAND))setReedWave(s,lake);
+ setMoonPass(s,lake,tick,day);
+ const hunting=tick%5===0&&(lake.catfishMeal?.tick??-1)<day*Env.DAY_SECONDS&&nightActivity(tick)>=.65&&!activeMoon(lake,tick);
  if(lake.benthos&&tick%BENTHOS_REGROWTH!==0&&tick%DIVE_CYCLE!==64&&!hunting)return;
  if(s.mode==='game'&&World.liquidLake(s)&&Env.calendar(s).id!=='winter')feed(s,lake,hunting,event);
 }
@@ -200,11 +306,13 @@ function frame(s,time){
   const pull=.62*ease(strikeAge/.24)*ease((1.25-strikeAge)/.74);
   approach(catfish,catRoute(meal.tick),meal,pull);
  }
+ const into=active?landing(s):null;
  return {
   carp,catfish,bubbles,benthos:s.world.lake?.benthos,
   carpBite:biteAge>=0&&biteAge<1.6?{meal:carpMeal,age:biteAge-CARP_BITE_TIME}:null,
   strike:strikeAge>=0&&strikeAge<1.25?{meal,age:strikeAge}:null,
-  leap:active&&age<LAND+1.65?{age,from:carpRoute(at),into:landing(s)}:null
+  leap:into&&age<LAND+1.65?{age,from:carpRoute(at),into}:null,
+  reedWave:reedWave(s,time,into),moonPass:still?null:moonFrame(s,time,catfish)
  };
 }
 
@@ -299,6 +407,12 @@ function paintBody(c,w,h,p,sheet,cat,canvas){
  if(alpha>0){
   c.globalAlpha*=alpha;
   c.drawImage(sheet,p.frame*sw,0,sw,sh,-d/2,-d/2,d,d);
+  if(cat&&p.moonGlow>.01){
+   c.globalAlpha*=p.moonGlow;
+   c.strokeStyle='#d4e6db';c.lineWidth=.79;c.lineCap='round';
+   c.beginPath();c.moveTo(d*.29,-2.5);c.quadraticCurveTo(d*.37,-6,d*.43,-11);
+   c.moveTo(d*.29,2.5);c.quadraticCurveTo(d*.42,5,d*.45,10);c.stroke();
+  }
  }
  c.restore();
 }
@@ -345,9 +459,53 @@ function spray(c,x,y,age,power){
  c.restore();
 }
 
+function paintReedWave(c,w,h,wave){
+ const {from,to,age,contact}=wave,reach=rippleDistance(from,to);
+ if(contact>1.2||reach<.006)return;
+ const angle=Math.atan2((to.y-from.y)*RIPPLE_Y,to.x-from.x),sx=from.x*w,sy=from.y*h;
+ c.save();c.lineCap='round';
+ for(let i=0;i<2;i++){
+  const radius=(age-RIPPLE_START-i*.23)*RIPPLE_SPEED;
+  if(radius<=0||radius>reach+.035)continue;
+  const spread=.74-i*.12,fade=ease((age-RIPPLE_START)/.34)*ease((reach+.035-radius)/.05);
+  for(let side=0;side<2;side++){
+   let pen=false;c.beginPath();
+   for(let k=0;k<=24;k++){
+    const a=angle+spread*(k/12-1),x=Math.cos(a)*radius,y=Math.sin(a)*radius/RIPPLE_Y;
+    if(World.waterD(from.x+x,from.y+y)>.995){pen=false;continue;}
+    const X=sx+x*w,Y=sy+y*h+side*1.2;
+    if(pen)c.lineTo(X,Y);else c.moveTo(X,Y);
+    pen=true;
+   }
+   c.lineWidth=side?.78:1.3;
+   c.strokeStyle=side?`rgba(93,135,134,${fade*.30})`:`rgba(250,249,232,${fade*(.74-i*.21)})`;
+   c.stroke();
+  }
+ }
+ c.restore();
+}
+
+function paintMoonWake(c,w,h,moon,cat){
+ if(moon.wake<=.01)return;
+ const angle=cat.heading;
+ c.save();c.translate(cat.x*w,cat.y*h);c.rotate(angle);c.lineCap='round';
+ for(let i=0;i<2;i++){
+  const tip=7-i*13,tail=tip-41-i*7,width=8+i*4.5;
+  c.globalAlpha*=i?.54:1;
+  const fade=c.createLinearGradient(tip,0,tail,0);
+  fade.addColorStop(0,`rgba(234,248,252,${moon.wake*.55})`);
+  fade.addColorStop(.50,`rgba(199,227,233,${moon.wake*.38})`);
+  fade.addColorStop(1,'rgba(199,227,233,0)');
+  c.strokeStyle=fade;c.lineWidth=i?.8:1.22;
+  c.beginPath();c.moveTo(tail,-width);c.quadraticCurveTo(tip-12,-width*.34,tip,-1.1);
+  c.moveTo(tip,1.1);c.quadraticCurveTo(tip-12,width*.34,tail,width);c.stroke();
+ }
+ c.restore();
+}
+
 function paint(c,w,h,frames,assets,inView,surface,canvas){
  if(!frames)return;
- const {carp,catfish,leap,bubbles,benthos,strike,carpBite}=frames;
+ const {carp,catfish,leap,bubbles,benthos,strike,carpBite,reedWave,moonPass}=frames;
  if(!surface){
   if(benthos)for(const [i,bed] of BEDS.entries()){
    if(!benthos[i]||!inView(bed))continue;
@@ -359,12 +517,14 @@ function paint(c,w,h,frames,assets,inView,surface,canvas){
    c.fill();c.restore();
   }
   if(inView(catfish))paintBody(c,w,h,catfish,assets.catfish,true,canvas);
+  if(moonPass&&inView(catfish))paintMoonWake(c,w,h,moonPass,catfish);
   if(!carp.lift&&inView(carp))paintBody(c,w,h,carp,assets.carp,false,canvas);
   return;
  }
  for(const bubble of bubbles)if(inView(bubble))paintBubble(c,w,h,bubble);
  if(strike&&inView(strike.meal))rings(c,strike.meal.x*w,strike.meal.y*h,strike.age,.22);
  if(carpBite&&carpBite.age>=0&&inView(carpBite.meal))rings(c,carpBite.meal.x*w,carpBite.meal.y*h,carpBite.age,.16);
+ if(reedWave)paintReedWave(c,w,h,reedWave);
  if(!leap)return;
  const {age,from,into}=leap;
  if(inView(from)){rings(c,from.x*w,from.y*h,age,.52);spray(c,from.x*w,from.y*h,age,.58);}

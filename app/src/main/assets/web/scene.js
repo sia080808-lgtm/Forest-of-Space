@@ -1,6 +1,7 @@
 'use strict';
 const LANDSCAPE_OVERLAP=36;
 const LAKE_LIFE_SPRITES=['strider','snail','eggs','tadpole','frog','frogswim','nymph','dragonfly','beetle','medaka','larva','pupa','mosquito'];
+const LAKE_LIFE_SIZE={strider:16,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8,pupa:9,mosquito:12};
 const LAKE_FLOOR={x0:1.05,y0:-.25,x1:3.3,y1:1.25};
 const DUCKWEED_BEDS=[
  [[1.62,.69,0,13],[1.66,.70,1,11],[1.69,.68,2,16],[1.68,.73,3,12],[1.72,.72,4,10]],
@@ -771,6 +772,29 @@ class ForestScene {
   c.beginPath();c.arc(0,0,5,0,Math.PI*2);c.fillStyle='#fff9e8';c.fill();c.stroke();
   c.beginPath();c.moveTo(-2,0);c.lineTo(2,0);c.moveTo(0,-2);c.lineTo(0,2);c.stroke();
   c.restore();
+ }
+ drawReedGuide(c,s,view){
+  const W=Forest.World,R=W.Reeds,id=this.shopPreview?.id??(this.editing?this.selectedPatch:null);
+  if(!R.is(id)||!W.lakeOpen(s)||W.frozen(s)||this.shopPreview&&!W.liquidLake(s))return;
+  const placed=R.drafts(s,this.preview).filter(r=>r.id!==id);
+  const key=[id,...placed.map(r=>r.id+','+r.x+','+r.y)].join('|');
+  if(this.reedGuide?.key!==key){
+   const rows=R.guide(s,id,placed),step=rows[0]?.height;
+   this.reedGuide={key};
+   if(step){
+    const area=W.REGIONS.lakeshore,x=area.x0-step/2,y=area.y0-step/2;
+    const canvas=ForestEffects.canvas(Math.ceil((area.x1-area.x0)/step),Math.ceil((area.y1-area.y0)/step));
+    const brush=canvas.getContext('2d');
+    brush.fillStyle='#348f8440';
+    for(const row of rows)brush.fillRect(Math.round((row.x-x)/step),Math.round((row.y-y)/step),Math.round(row.width/step),1);
+    Object.assign(this.reedGuide,{canvas,x,y,width:canvas.width*step,height:canvas.height*step});
+   }
+  }
+  const {canvas,x,y,width,height}=this.reedGuide;
+  if(canvas&&overlapsView(view,x,y,x+width,y+height)){
+   c.save();c.imageSmoothingEnabled=true;c.imageSmoothingQuality='medium';
+   c.drawImage(canvas,x*this.w,y*this.h,width*this.w,height*this.h);c.restore();
+  }
  }
  drawLayoutShade(c){
   const impact=this.layoutImpact;
@@ -2471,11 +2495,16 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   else{const k=Math.min(1,Math.max(0,now-q.t)*2.5);q.x+=(o.x-q.x)*k;q.y+=(o.y-q.y)*k;q.t=now;}
   return q;
  }
+ reedFrog(s,o,time,rippleAt){
+  if(o.kind!=='frog'||!o.reedVisit||this.preview?.[o.reedVisit.id])return null;
+  return Forest.World.Reeds.frogPose(s,o,time,rippleAt);
+ }
  lakeFrogs(s,w,h,view){
   const result=new Map(),life=s.world?.lake?.life||[],now=this.phase||0,still=s.settings.reducedMotion;
   const positions=this.lakeLifePositions(s,life),t=still?0:now,worldTime=this.lakeLifeTime(s,now);
   for(const o of life){
    if(o.kind!=='frog'||!overlapsView(view,o.x-68/w,o.y-54/h,o.x+68/w,o.y+54/h))continue;
+   if(this.reedFrog(s,o,worldTime))continue;
    const q=this.lakeLifePoint(positions,o,now,still),X=q.x*w,Y=q.y*h,face=q.hash&1?1:-1;
    const elapsed=worldTime-(o.dive??-Infinity),startled=!still&&elapsed>=0&&elapsed<12.5;
    const swim=(x,y,dx,dy)=>({kind:'frogswim',x,y,dx,dy,face:dx>=0?1:-1,frame:Math.floor(t*5+q.hash)});
@@ -2524,10 +2553,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   c.restore();
  }
- drawLakeLife(c,w,h,view,carpBite,frogs){const s=this.state(),A=this.assets,red=s.settings.reducedMotion,t=red?0:this.phase||0,storm=s.weather.kind==='rain'&&s.weather.intensity>=.4||s.weather.wind>=60;
-  const dragonfliesVisible=Forest.World.dragonfliesVisible(s);
-  const SZ={strider:16,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8,pupa:9,mosquito:12},FPS={strider:4,snail:2,tadpole:6,nymph:3,dragonfly:14,beetle:3,medaka:6,larva:3,pupa:2,mosquito:16};
-  const sprite=(kind,x,y,frame,face=1,size=SZ[kind],alpha=1,angle=0,stretch=1)=>{
+ lakeSprite(c,w,h,view){
+  const A=this.assets;
+  return (kind,x,y,frame,face=1,size=LAKE_LIFE_SIZE[kind],alpha=1,angle=0,stretch=1)=>{
    const im=A['life_'+kind];if(!im)return;
    const n=Math.max(1,Math.round(im.width/im.height)),fw=im.width/n,sx=((frame%n+n)%n)*fw,d=size*1.6;
    if(view&&!overlapsView(view,(x-d/2)/w,(y-d/2)/h,(x+d/2)/w,(y+d/2)/h))return;
@@ -2536,6 +2564,40 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else c.drawImage(im,sx,0,fw,im.height,x-d/2,y-d/2,d,d);
    c.globalAlpha=opacity;
   };
+ }
+ drawMedaka(s,o,q,t,time,w,h,view,sprite,refuge){
+  const W=Forest.World,meal=s.world.lake.catfishMeal,age=time-(meal?.tick??-Infinity);
+  const red=s.settings.reducedMotion,storm=s.weather.kind==='rain'&&s.weather.intensity>=.4||s.weather.wind>=60;
+  const scatter=!red&&meal?.school===o.id&&age>=0&&age<2.4?Math.sin(Math.PI*age/2.4):0;
+  const moving=o.tx!=null,mdir=moving?(o.tx>=o.x?1:-1):0;
+  const ph=(q.hash%100)/100*6.283,pull=refuge?.pull??0,pad=refuge?.pad;
+  const X=(q.x+(pad?(pad.x-q.x)*pull:0))*w,Y=(q.y+(pad?(pad.y-q.y)*pull:0))*h;
+  const size=W.schoolSize(o),space=((moving?.4:1)+scatter*.75)*(1-.72*pull);
+  for(let i=0;i<size;i++){
+   const a=t*.6+ph+i*.5,r=9+i*1.5;
+   const x=X+Math.cos(a)*r*space-mdir*i*4*(1-pull),y=Y+Math.sin(a)*r*.5*space;
+   const toward=pad&&(pad.x>=q.x?1:-1);
+   const heading=pull>.12?(refuge.returning?-toward:toward):moving?-mdir:Math.sin(a)>0?-1:1;
+   const wx=x/w,wy=y/h;
+   if(pull&&!W.inWater(s,{x:wx,y:wy}))continue;
+   sprite('medaka',x,y,Math.floor(t*6+q.hash)+i,heading,LAKE_LIFE_SIZE.medaka,.85-.22*pull);
+   if(pull<.45&&this.shoreFish&&this.assets.life_medaka&&!red&&!storm&&overlapsView(view,wx,wy,wx,wy)&&W.inWater(s,{x:wx,y:wy})){
+    this.shoreFish.push({school:o.id,index:i,x:wx,y:wy});
+   }
+  }
+ }
+ drawShelteringMedaka(c,s,w,h,view,refuge){
+  const life=s.world.lake.life||[],school=life.find(o=>o.id===refuge.school&&o.kind==='medaka');
+  if(!school)return;
+  const now=this.phase||0,positions=this.lakeLifePositions(s,life);
+  const q=this.lakeLifePoint(positions,school,now,false);
+  this.drawMedaka(s,school,q,now,this.lakeLifeTime(s,now),w,h,view,this.lakeSprite(c,w,h,view),refuge);
+ }
+ drawLakeLife(c,w,h,view,carpBite,frogs,refuge){
+  const s=this.state(),red=s.settings.reducedMotion,t=red?0:this.phase||0;
+  const storm=s.weather.kind==='rain'&&s.weather.intensity>=.4||s.weather.wind>=60;
+  const dragonfliesVisible=Forest.World.dragonfliesVisible(s),sprite=this.lakeSprite(c,w,h,view);
+  const SZ=LAKE_LIFE_SIZE,FPS={strider:4,snail:2,tadpole:6,nymph:3,dragonfly:14,beetle:3,larva:3,pupa:2,mosquito:16};
   const rain=Forest.Environment.precipitation(s,'rain')||0;
   if(rain>0&&!Forest.World.frozen(s))this.drawLakeRain(c,w,h,view,rain,t);
   const lake=s.world?.lake,life=lake?.life||[],now=this.phase||0;
@@ -2601,18 +2663,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    else if(o.kind==='beetle'){const a=t*.2+ph;sprite('beetle',X+Math.cos(a)*6,Y+Math.sin(a)*3,fr('beetle'),moving?mdir:1,SZ.beetle,.85);}
    else if(o.kind==='medaka'){
-    const meal=lake.catfishMeal,age=worldTime-(meal?.tick??-Infinity);
-    const scatter=!red&&meal?.school===o.id&&age>=0&&age<2.4?Math.sin(Math.PI*age/2.4):0;
-    const size=Forest.World.schoolSize(o),space=(moving?.4:1)+scatter*.75;
-    for(let i=0;i<size;i++){
-     const a=t*.6+ph+i*.5,r=9+i*1.5;
-     const x=X+Math.cos(a)*r*space-mdir*i*4,y=Y+Math.sin(a)*r*.5*space;
-     sprite('medaka',x,y,fr('medaka')+i,moving?-mdir:Math.sin(a)>0?-1:1,SZ.medaka,.85);
-     const wx=x/w,wy=y/h;
-     if(this.shoreFish&&A.life_medaka&&!red&&!storm&&overlapsView(view,wx,wy,wx,wy)&&Forest.World.inWater(s,{x:wx,y:wy})){
-      this.shoreFish.push({school:o.id,index:i,x:wx,y:wy});
-     }
-    }
+    if(refuge?.school!==o.id)this.drawMedaka(s,o,q,t,worldTime,w,h,view,sprite);
    }
    else if(o.kind==='larva'||o.kind==='pupa')sprite(o.kind,X,Y,fr(o.kind));
   }
@@ -3307,10 +3358,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.seasonProps(c,w,h,view,trees);
   this.drawOuterLand(c,w,h,s,cal,view,true);
   this.drawMeadowPlants(c,w,h,s,cal,view);
-  if(reedCover)this.drawReeds(c,s,w,h,view,cal,W.frozen(s));
+  if(reedCover)this.drawReeds(c,s,w,h,view,cal,W.frozen(s),fish?.reedWave);
   this.drawThawGround(c,w,h,s,trees,cal,view);
  }
- drawReeds(c,s,w,h,view,cal,ice=false){
+ drawReeds(c,s,w,h,view,cal,ice=false,wave){
   const R=Forest.World.Reeds,art=this.assets.meadowPlants;
   if(!art)return;
   const plants=this.editing||this.shopPreview?R.drafts(s,this.preview):R.all(s);
@@ -3323,13 +3374,25 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const layers=seasonal&&cal?.blend<1?[layer(cal.prev,1-cal.blend),layer(cal.id,cal.blend)]:[layer(cal?.id??'summer',1)];
   const cell=art.width/4,winter=seasonAmount(cal,'winter'),thaw=globalThis.ForestSeasonArt?.thawLandscape(cal)??0;
   const cover=cal?.id==='spring'||cal?.id==='winter'?1:winter;
+  const frogs=new Map(),time=this.lakeLifeTime(s,this.phase||0);
+  if(!ice&&this.assets.life_frog)for(const o of s.world?.lake?.life||[]){
+   const contact=wave&&wave.host===o.reedVisit?.id?wave.arrival:undefined;
+   const pose=this.reedFrog(s,o,time,contact);
+   if(pose)frogs.set(pose.id,pose);
+  }
   for(const p of plants){
    if(!overlapsView(view,p.x-.12,p.y-.16,p.x+.12,p.y+.03))continue;
    const x=p.x*w,y=p.y*h,stage=R.stage(p),size=[13,28,47][stage],native=R.art(p.id);
    const snow=native&&cover?ForestEffects.groundSnowAt(this.groundSnowLayer,p)*cover:0;
    c.save();c.translate(x,y);
    if(!ice&&!native)ForestSurfaces.wash(c,0,1,13,3.4,'65,94,73',.17,1);
-   if(!s.settings.reducedMotion)c.transform(1,0,.045*Math.sin((this.phase||0)*1.55+x*.051)*Math.min(1,s.weather.wind/26),1,0,0);
+   const frog=frogs.get(p.id);
+   if(frog?.alpha)this.drawFrogUnderReed(c,frog,frog.x*w-x,frog.y*h-y);
+   if(!s.settings.reducedMotion){
+    const sway=.045*Math.sin((this.phase||0)*1.55+x*.051)*Math.min(1,s.weather.wind/26);
+    const ripple=wave?.host===p.id&&!this.preview?.[p.id]?wave.brush:0;
+    c.transform(1,0,sway+.13*(frog?.brush??0)+ripple,1,0,0);
+   }
    if(ice&&!native)c.globalAlpha*=.72;
    if(stage===2){
     const height=native?native.width*(1-.44*thaw)*(1-.42*snow):size;
@@ -3366,6 +3429,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.restore();
    if(snow>.13)this.drawSnowDrift(c,x,y,native.width,snow-.13);
   }
+ }
+ drawFrogUnderReed(c,pose,x,y){
+  const art=this.assets.life_frog,frames=Math.max(1,Math.round(art.width/art.height)),cell=art.width/frames,size=29;
+  c.save();c.globalAlpha*=pose.alpha;c.translate(x,y);c.scale(pose.face,1);
+  c.drawImage(art,(pose.step%frames)*cell,0,cell,art.height,-size/2,-size/2,size,size);c.restore();
  }
  drawReedShell(c,stem,alpha){
   c.save();c.globalAlpha*=alpha;c.translate(2,-stem+2);c.rotate(.28);
@@ -3440,7 +3508,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,false,ForestEffects.canvas);
     const frogs=ice?null:this.lakeFrogs(s,w,h,view);
     if(!ice)this.drawLakeDuckweed(c,w,h,s,cal,view,frogs);
-    this.drawLilies(c,w,h);if(!ice){if(!reedCover)this.drawReeds(c,s,w,h,view,cal);this.drawLakeLife(c,w,h,view,fish?.carpBite,frogs);this.drawLakeLeaves(c,w,h,this.lakeLeaves);}
+    const refuge=fish?.moonPass?.refuge;
+    if(!ice&&refuge)this.drawShelteringMedaka(c,s,w,h,view,refuge);
+    this.drawLilies(c,w,h);if(!ice){if(!reedCover)this.drawReeds(c,s,w,h,view,cal,false,fish?.reedWave);this.drawLakeLife(c,w,h,view,fish?.carpBite,frogs,refuge);this.drawLakeLeaves(c,w,h,this.lakeLeaves);}
     if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,true,ForestEffects.canvas);
    }
    for(const [x,y,i,sz,flip] of ForestScene.FERNS){const im=A['fern'+i];if(!im)continue;const k=sz*.55,dw=im.width*k,dh=im.height*k;c.save();c.translate(x*w,y*h);if(flip)c.scale(-1,1);this.seasonal('fern'+i,f=>c.drawImage(f,-dw/2,-dh,dw,dh));c.restore();}}
@@ -3804,7 +3874,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      tracePoint:this.shoreBirdRoute.site,face:shoreBird.face,completesAt:birdStart+shoreBirdArt.BATH_WET_END});
   }
   this.southPerches=southInView&&southVisits.some(event=>event.kind==='grasshopper')?[]:null;
-  enter(false);this.drawLandscape(c,w,h,s,trees,cal,view,lakeFish);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
+  enter(false);this.drawLandscape(c,w,h,s,trees,cal,view,lakeFish);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
   const birdWater=shoreBird?.waterPoint??shoreBird?.bill;
   if(shoreBird?.rings.length&&overlapsView(view,birdWater.x-.03,birdWater.y-.02,birdWater.x+.03,birdWater.y+.02))

@@ -414,6 +414,9 @@ const lakeShimmer={
  dusk:{ink:'#fff1be',speed:.90,len:24,x:-.08,width:1,strokes:64},
  moon:{ink:'#f0fbff',speed:.76,len:22,x:-.19,width:.85,strokes:68}
 };
+function moonReflection(lake,height=576){
+ return {x:lake.cx+lake.ru*lakeShimmer.moon.x,y:lake.cy-18/height};
+}
 function shimmer(c,kind,x,y,rx,ry,t,amount,still){
  const spec=lakeShimmer[kind], moonWidth=kind==='moon'?.68+.36*amount:1;
  c.strokeStyle=spec.ink;c.lineCap='round';
@@ -456,7 +459,8 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
   c.globalCompositeOperation='screen';
   if(p.moon>=.01){
    c.globalAlpha=base*p.moon;
-   c.drawImage(moonRipple(p.phase,time),x-rx*.19-48,y-66);
+   const moon=moonReflection(lake,h);
+   c.drawImage(moonRipple(p.phase,time),moon.x*w-48,moon.y*h-48);
   }
   const layers=[['morning',p.morning],['dusk',p.dusk],['moon',p.moon]];
   for(const [kind,amount] of layers)if(amount>=.01)shimmer(c,kind,x,y,rx,ry,time,base*amount,still);
@@ -464,5 +468,5 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  c.restore();
  return includeFloor;
 }
-return {canvas,snow,leafSnow,mask,groundSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight};
+return {canvas,snow,leafSnow,mask,groundSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection};
 });

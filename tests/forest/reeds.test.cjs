@@ -30,7 +30,7 @@ test('the old shore clumps join a save once without consuming purchased slots or
  assert.deepEqual(r,{id:'reed-8',x:1.505,y:.358,age:3600});
  assert.equal(east.x,2.955);
  assert.deepEqual(R.at(s,'reed-1'),paid);
- assert.equal(R.ids.filter(id=>!R.at(s,id)).length,5);
+ assert.equal(R.ids.filter(id=>!R.at(s,id)).length,15);
  assert.equal(R.all(s).length,5);
  assert.equal(R.all(previous).length,1);
  assert.equal(s.sunlight.balance,previous.sunlight.balance);
@@ -43,6 +43,31 @@ test('the old shore clumps join a save once without consuming purchased slots or
  const reopened=F.migrate(s);
  assert.deepEqual(R.all(reopened),R.all(s));
  assert.ok(!R.all(reopened).some(q=>q.id==='reed-8'&&q.x===r.x));
+});
+
+test('four native clumps and sixteen purchased clumps fill the twenty slots across save and reload',()=>{
+ const s=lakeshore(),initial=F.clone(R.all(s));
+ const ids=Array.from({length:20},(_,i)=>`reed-${i+1}`).filter(id=>!initial.some(r=>r.id===id));
+ s.sunlight.balance=500;
+ assert.equal(R.limit,20);
+ assert.deepEqual(R.ids,ids);
+ const near={x:1.48,y:.35};
+ for(const id of ids){
+  const [position]=R.candidates(s,near);
+  F.layout(s,{[id]:position},{purchase:true});
+ }
+ assert.equal(R.all(s).length,20);
+ assert.deepEqual(R.all(s).slice(0,4),initial);
+ assert.equal(F.Sunlight.balance(s),500-16*F.Sunlight.prices.reed);
+ const reopened=F.migrate(JSON.parse(JSON.stringify(s)));
+ assert.deepEqual(R.all(reopened),R.all(s));
+ const [free]=R.candidates(reopened,near);
+ assert.throws(()=>F.validateLayout(reopened,{'reed-21':free}));
+ const existing=R.at(reopened,'reed-20');
+ F.layout(reopened,{'reed-20':free},{purchase:true});
+ assert.deepEqual(R.at(reopened,'reed-20'),{...existing,...free});
+ assert.equal(F.Sunlight.balance(reopened),F.Sunlight.balance(s));
+ F.valid(reopened);
 });
 
 test('normal and admin unlock seed the same shoreline, and summer fill uses those actual stems',()=>{
@@ -72,6 +97,65 @@ test('the ordinary placement band and size-based spacing include each native ree
  assert.throws(()=>F.validateLayout(s,{'reed-1':{x:3.22,y:.25}}),/얕은 물가/);
  assert.equal(F.Sunlight.balance(s),100);
  F.valid(s);
+});
+
+test('the placement guide samples the same shore and spacing rules as layout',()=>{
+ const s=lakeshore(),p=plant(s);
+ const midpoint=({x,y,width,height})=>({x:x+width/2,y:y+height/2});
+ const before=R.guide(s,'reed-2'),moving=R.guide(s,p.id);
+ assert.ok(before.length>0);
+ for(const row of before)F.validateLayout(s,{'reed-2':midpoint(row)});
+ for(const row of moving)F.validateLayout(s,{[p.id]:midpoint(row)});
+ const covers=(row,q)=>q.x>row.x&&q.x<row.x+row.width&&q.y>row.y&&q.y<row.y+row.height;
+ assert.equal(before.some(row=>covers(row,p)),false);
+ assert.equal(moving.some(row=>covers(row,p)),true);
+ s.worldTick=10800+F.World.ICE.freeze+1;
+ assert.deepEqual(R.guide(s,'reed-2'),[]);
+});
+
+test('a frog swims to a mature clump, hides, peeks, and resumes after a saved visit',()=>{
+ const s=lakeshore(),host=R.at(s,'reed-9');
+ s.worldTick=3600;
+ Object.assign(s.world.lake,{nextLife:999999,nextLily:999999,
+  life:[{id:'life3',kind:'frog',x:host.x-.17,y:host.y+.04,born:3500}]});
+ const frog=s.world.lake.life[0],rng=s.rng.lake;
+ F.World.lakeStep(s);
+ assert.equal(frog.reedVisit.id,host.id);
+ assert.equal(R.frogPose(s,frog,s.worldTick),null);
+ for(let i=0;i<60&&frog.reedVisit.at===undefined;i++){
+  s.worldTick++;F.World.lakeStep(s);
+ }
+ assert.ok(Number.isSafeInteger(frog.reedVisit.at));
+ assert.equal(s.rng.lake,rng);
+ const at=s.worldTick;
+ const pose=time=>R.frogPose(s,frog,at+time);
+ assert.ok(Math.abs(pose(.85).brush)>.1);
+ assert.equal(pose(2).alpha,0);
+ assert.equal(pose(2).x,host.x);
+ assert.ok(Math.abs(pose(5).x-host.x)>0);
+ assert.equal(pose(5).alpha,1);
+ assert.equal(pose(0).face,-pose(5).face);
+ assert.equal(pose(8).x,frog.x);
+ assert.equal(pose(8).step,0);
+ s.settings.reducedMotion=true;
+ assert.deepEqual(pose(2),pose(5));
+ assert.equal(pose(2).brush,0);
+ s.settings.reducedMotion=false;
+ s.worldTick=at+3;
+ assert.equal(F.World.sighting(s,'frog'),null);
+ const reopened=F.migrate(JSON.parse(JSON.stringify(s))),saved=reopened.world.lake.life[0];
+ assert.deepEqual(saved.reedVisit,frog.reedVisit);
+ const next=R.candidates(s,{x:2.3,y:.91})[0];
+ F.layout(s,{[host.id]:next});
+ assert.equal(R.frogPose(s,frog,s.worldTick),null);
+ F.World.lakeStep(s);
+ assert.equal(frog.reedVisit,undefined);
+ assert.equal(frog.x,saved.x);
+ reopened.worldTick=saved.rest;
+ reopened.weather.kind='rain';
+ F.World.lakeStep(reopened);
+ assert.equal(saved.reedVisit,undefined);
+ F.valid(reopened);
 });
 
 test('reeds occupy shallow shoreline, grow by game time, and can move without interrupting friends',()=>{
