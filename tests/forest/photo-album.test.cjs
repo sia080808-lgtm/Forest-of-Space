@@ -27,3 +27,15 @@ test('a composition keeps one picture per season alongside the newest 24 picture
  a.deepEqual(next.filter(([,kept])=>kept.pinned).map(([row])=>row.id),[101,1,2,3]);
  a.equal(evaluate([...recent,...picks],'a-new-view').filter(([,kept])=>kept.pinned).length,0);
 });
+
+
+test('observation photos cannot be shared across worlds, changed pins or earlier saves',()=>{
+ const s={deviceId:'forest',createdAt:1,discoveries:{'ant-leaf-carry':{tick:33,viewPoint:{x:.3,y:.5}}}};
+ const key=Album.observationKey(s,'ant-leaf-carry');
+ a.equal(Album.observationKey(structuredClone(s),'ant-leaf-carry'),key);
+ a.notEqual(Album.observationKey({...s,createdAt:2},'ant-leaf-carry'),key);
+ a.equal(Album.observationKey({...s,discoveries:{}},'ant-leaf-carry'),null);
+ a.equal(Album.observationKey(s,'not-a-habitat'),null);
+ s.discoveries['ant-leaf-carry'].viewPoint.x=.4;
+ a.notEqual(Album.observationKey(s,'ant-leaf-carry'),key);
+});

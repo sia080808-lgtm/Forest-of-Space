@@ -681,9 +681,10 @@ class ForestScene {
   if(this.drawingPicks&&image)this.rememberPick(c,kind,id,rect,ctx=>ctx.drawImage(image,...(source??[]),...rect));
  }
  // Replay nearby hit shapes only on a press, from the front of the last painted frame.
- pickAt(point,editor=false){
+ pickAt(point,editor=false,choices){
   const margin=7,size=margin*2+1,{x,y}=this.camera.screen(point);
   let close=null,closest=margin*margin+1;
+  const covered=choices?new Uint8Array(size*size):null;
   for(let i=this.pickFrame.length-1;i>=0;i--){
    const hit=this.pickFrame[i];
    if(editor&&(hit.kind==='pet'||hit.id==='lily-boat'||String(hit.id).startsWith('pile')))continue;
@@ -701,14 +702,25 @@ class ForestScene {
     transform(hit.m);hit.paint(ctx);
    }finally{ctx.restore();}
    const rgba=ctx.getImageData(0,0,size,size).data;
-   if(rgba[(margin*size+margin)*4+3]>=85)return hit;
+   const exact=rgba[(margin*size+margin)*4+3]>=85;
+   if(exact&&!choices)return hit;
+   let exposed=false;
+   if(covered)for(let pixel=0;pixel<covered.length;pixel++)if(rgba[pixel*4+3]>=105){
+    if(!covered[pixel])exposed=true;
+    covered[pixel]=1;
+   }
+   if(exact&&(choices.length===0||exposed)&&!choices.some(item=>item.kind===hit.kind&&item.id===hit.id)){
+    choices.push({kind:hit.kind,id:hit.id});
+    if(choices.length===4)return choices[0];
+   }
+   if(choices?.length)continue;
    for(let dy=-margin;dy<=margin;dy++)for(let dx=-margin;dx<=margin;dx++){
     const distance=dx*dx+dy*dy;
     if(distance>=closest||rgba[((dy+margin)*size+dx+margin)*4+3]<105)continue;
     closest=distance;close=hit;
    }
   }
-  return close;
+  return choices?.[0]??close;
  }
  editorItems(){
   const s=this.state(),O=Forest.Objects,{patches,springs}=Forest.objectDrafts(s,this.preview);
@@ -846,11 +858,12 @@ class ForestScene {
   const facility=this.facilityAt(point);
   if(facility)this.onSelect('facility',facility.id);
  }
- selectAt(point,hit=this.targetAt(point)){
+ selectAt(point,hit=this.targetAt(point),choices){
+  if(choices?.length>1&&this.onOverlap?.(point,choices))return;
   this.onSelect(hit?.kind??null,hit?.id??null);
  }
- targetAt(point){
-  if(this.pickFrame)return this.pickAt(point);
+ targetAt(point,choices){
+  if(this.pickFrame)return this.pickAt(point,false,choices);
   const s=this.state(),pet=this.petAt(point);
   if(pet)return {kind:'pet',id:pet.id};
   const f=this.facilityAt(point);
@@ -2285,7 +2298,7 @@ class ForestScene {
  shelterDebug(){if(!this.inspector?.scenario?.startsWith('SH'))return;const c=this.ctx,s=this.state(),Sh=Forest.Shelter;c.save();c.font='8px sans-serif';for(const f of s.shelters.facilities){const poly=Sh.polygon(f),a=Sh.ledger(s,f);c.strokeStyle='#4b8169';c.beginPath();poly.forEach((q,i)=>i?c.lineTo(q.x*360,q.y*576):c.moveTo(q.x*360,q.y*576));c.closePath();c.stroke();const t=Sh.transform(f);c.fillStyle='#334d40';c.fillText((a.used/4)+' used / '+(a.reserved/4)+' reserved / '+a.total/4,t.x+25,t.y+184);}for(const p of s.individuals){const b=Sh.bounds(p);c.strokeStyle=Sh.inside(s,p)?'#538661':'#b37a4d';c.strokeRect(b.left*360,b.top*576,(b.right-b.left)*360,(b.bottom-b.top)*576);}c.restore();}
 
  silenceDialogue(){this.dialogue?.advance(performance.now()/1000,[],null,false);this.dialogueSpeech=null;}
- draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;this.drawingPicks=this.inspector||this.recording?null:[];
+ draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;this.habitatFrames=null;this.drawingPicks=this.inspector||this.recording?null:[];
   try{this.drawWorld(seconds);this.pickFrame=this.drawingPicks;}finally{this.drawingPicks=null;this.pickClip=null;this.ctx=target;target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),period=Forest.Environment.timeKey(s),night=['night','deep','dawn'].includes(period);if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);this.ringGlow(target);
   if(this.dialogueSpeech){
    const view={width:this.vw,height:this.dialogueScreenHeight};
@@ -2293,6 +2306,7 @@ class ForestScene {
     this.dialogue.shown(this.dialogueSpeech);
   }
   target.restore();
+  if(this.habitatFrames)for(const {id,location,screen} of this.habitatFrames)this.onNeighborSighting(id,location,screen);
  }
 // 0.9.3 여름밤 반딧불: soft lights drifting over the lake shore, drawn after grading so they glow at night. Render only.
 fireflies(c){const s=this.state();if(!Forest.World?.fireflies?.(s))return;const t=s.settings.reducedMotion?0:this.phase||0,hs=q=>{const x=Math.sin(q*127.1+311.7)*43758.5453;return x-Math.floor(x);};c.save();
@@ -2382,6 +2396,34 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   return result;
  }
+ drawLakeRain(c,w,h,view,rain,time){
+  const W=Forest.World,L=W.LAKE,count=Math.round((40+rain*120)*2.2);
+  const seed=value=>{const mixed=Math.sin(value*127.1+311.7)*43758.5453;return mixed-Math.floor(mixed);};
+  const left=L.cx-L.ru*1.06,top=L.cy-L.rv*1.06,width=L.ru*2.12,height=L.rv*2.12;
+  const drops=this.lakeRainDrops??=[];
+  c.save();c.strokeStyle='rgba(244,249,247,.9)';c.lineWidth=.8;
+  for(let i=0;i<count;i++){
+   const drop=drops[i]??={period:.9+seed(i+.5)*.8,phase:seed(i+2)};
+   const phase=time/drop.period+drop.phase,cycle=Math.floor(phase),age=phase-cycle;
+   // A raindrop's center and water contact are fixed until its ring ends.
+   if(drop.cycle!==cycle){
+    drop.cycle=cycle;
+    drop.x=left+seed(i*7.1+cycle*1.3)*width;
+    drop.y=top+seed(i*3.7+cycle*2.9)*height;
+    drop.wet=undefined;
+   }
+   const {x,y}=drop;
+   if(view&&!overlapsView(view,x-12/w,y-5/h,x+12/w,y+5/h))continue;
+   drop.wet??=W.waterD(x,y)<.99;
+   if(!drop.wet)continue;
+   const radius=1.5+age*(5+rain*5);
+   c.globalAlpha=(1-age)*.85;c.beginPath();c.ellipse(x*w,y*h,radius,radius*.38,0,0,Math.PI*2);c.stroke();
+   if(age>.3){
+    c.globalAlpha=(1-age)*.35;c.beginPath();c.ellipse(x*w,y*h,radius*.55,radius*.2,0,0,Math.PI*2);c.stroke();
+   }
+  }
+  c.restore();
+ }
  drawLakeLife(c,w,h,view,carpBite,frogs){const s=this.state(),A=this.assets,red=s.settings.reducedMotion,t=red?0:this.phase||0,storm=s.weather.kind==='rain'&&s.weather.intensity>=.4||s.weather.wind>=60;
   const dragonfliesVisible=Forest.World.dragonfliesVisible(s);
   const SZ={strider:16,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8,pupa:9,mosquito:12},FPS={strider:4,snail:2,tadpole:6,nymph:3,dragonfly:14,beetle:3,medaka:6,larva:3,pupa:2,mosquito:16};
@@ -2394,10 +2436,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else c.drawImage(im,sx,0,fw,im.height,x-d/2,y-d/2,d,d);
    c.globalAlpha=opacity;
   };
-  // 0.9.3 (user "비 올 때 호수에도 빗방울 파형 적용"): raindrop rings on open water while it rains (not on the ice). Render only.
-  {const W=Forest.World,rain=Forest.Environment?.precipitation?.(s,'rain')||0;if(rain>0&&!W.frozen?.(s)){const hs=q=>{const x=Math.sin(q*127.1+311.7)*43758.5453;return x-Math.floor(x);},L=W.LAKE,bx=L.cx-L.ru*1.06,by=L.cy-L.rv*1.06,bw=L.ru*2.12,bh=L.rv*2.12,n=Math.round((40+rain*120)*2.2);/* 1.2.14 (user: "비 올때 호수 전체에 빗방울 떨어지지 않음"): drops were scattered only over x 1.36~1.86 (the 0.9.3 shore strip); the lake grew to x 1.5~3.0 in 0.9.5, so they now cover the whole lake at the same density */c.save();c.strokeStyle='rgba(244,249,247,.9)';c.lineWidth=.8;
-   for(let i=0;i<n;i++){const per=.9+hs(i+.5)*.8,ph2=t/per+hs(i+2),cyc=Math.floor(ph2),uu=ph2-cyc,x=bx+hs(i*7.1+cyc*1.3)*bw,y=by+hs(i*3.7+cyc*2.9)*bh;if(view&&!overlapsView(view,x-12/w,y-5/h,x+12/w,y+5/h)||W.waterD(x,y)>=.99)continue;const r=1.5+uu*(5+rain*5);c.globalAlpha=(1-uu)*.85;c.beginPath();c.ellipse(x*w,y*h,r,r*.38,0,0,Math.PI*2);c.stroke();if(uu>.3){c.globalAlpha=(1-uu)*.35;c.beginPath();c.ellipse(x*w,y*h,r*.55,r*.2,0,0,Math.PI*2);c.stroke();}}
-   c.restore();}}
+  const rain=Forest.Environment.precipitation(s,'rain')||0;
+  if(rain>0&&!Forest.World.frozen(s))this.drawLakeRain(c,w,h,view,rain,t);
   const lake=s.world?.lake,life=lake?.life||[],now=this.phase||0;
   const worldTime=this.lakeLifeTime(s,now),chase=red?null:Forest.World.mosquitoChase(s,worldTime);
   const LP=this.lakeLifePositions(s,life);
@@ -3769,7 +3809,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(!point||s.discoveries[id])return;
     const screen=this.camera.screen({x:point.x,y:point.y-lift/h});
     if(screen.x>6&&screen.x<this.vw-6&&screen.y>6&&screen.y<this.dialogueScreenHeight-6){
-     this.onNeighborSighting(id,location);
+     if(location)(this.habitatFrames??=[]).push({id,location,screen});
+     else this.onNeighborSighting(id);
     }
    };
    if(lakeFish&&this.assets.gardenWide){
@@ -3778,7 +3819,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    if(this.assets.shoreBird&&shoreBird?.alpha>.4){
     observe('shore-bird',shoreBird,shoreBird.lift);
-    if(shoreBird.bathing)observe('shore-bird-bath',shoreBird,shoreBird.lift,shoreBird.waterPoint);
+    if(shoreBird.bathing&&(s.settings.reducedMotion||shoreBird.rings.some(age=>age>=.16&&age<.40)))
+     observe('shore-bird-bath',shoreBird,shoreBird.lift,shoreBird.waterPoint);
    }
    for(const carrier of this.antCarriers??[])observe('ant-leaf-carry',carrier,0,carrier);
    if(cricket?.opacity>.4)observe('meadow-cricket',cricket);

@@ -98,3 +98,17 @@ test('habitat observations store the first real point per scene and Today retain
  const loaded=F.migrate(JSON.parse(JSON.stringify(s)),s.savedAt);
  assert.deepEqual(Today.collect(loaded).habitats[0].target,{point,neighbor:true});
 });
+
+
+test('first observation keeps the time and weather of the frame before the engine advances',()=>{
+ const s=F.create(0,18);s.started=true;s.worldTick=179;
+ Object.assign(s.weather,{kind:'cloud',wind:1,remaining:200,transition:0});
+ const spot={x:.4,y:.52};
+ F.step(s,{habitatSightings:new Map([['ant-leaf-carry',spot]])});
+ const entry=s.discoveries['ant-leaf-carry'];
+ assert.equal(s.worldTick,180);
+ assert.deepEqual(entry.viewContext,{phase:'morning',weather:'cloud',season:'spring',day:1});
+ assert.match(Today.collect(s).habitats[0].label,/봄 1일째 · 아침 · 흐림/);
+ delete entry.viewContext;
+ assert.equal(Today.collect(s).habitats[0].label,'처음 본 자리');
+});

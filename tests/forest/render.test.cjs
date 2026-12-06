@@ -1042,9 +1042,31 @@ test('world picking follows visible pixels and paint order, with a small nearest
  a.equal(tap(140,112),'rock','a near miss under seven CSS pixels is forgiven');
  a.equal(tap(146,112),undefined,'bare ground never selects a remote centre');
  a.equal(tap(110,103,true),'rock','layout mode only targets scenery');
+ const choicesAt=(x,y)=>{
+  const choices=[];scene.pickAt(scene.camera.world(x,y),false,choices);
+  return Array.from(choices,hit=>hit.id);
+ };
+ a.deepEqual(choicesAt(106,103),['front','rock','behind'],'the visibly exposed edge is a genuine alternative');
+ a.deepEqual(choicesAt(113,107),['front'],'the rear object cannot be offered through an opaque center');
+ a.deepEqual(choicesAt(140,112),[],'the forgiving edge does not create a choice');
  scene.drawingPicks=scene.pickFrame;
  scene.clipForPick(ctx,p=>p.rect(108,90,30,11));
  scene.rememberPick(ctx,'pet','partly-submerged',[105,90,28,40],filled(105,90,28,40));
  a.equal(tap(115,96),'partly-submerged','an exposed pixel remains selectable');
  a.equal(tap(124,111),'rock','a clipped-out pixel cannot steal a visible object');
+});
+
+
+test('rain rings keep identical positions when the camera moves or the render clock rewinds',()=>{
+ const {scene,calls}=sceneFixture(),fresh=sceneFixture();
+ const view={x0:1.46,x1:2.13,y0:.23,y1:.94};
+ const draw=(current,log,time,wet,viewport)=>{
+  log.length=0;current.drawLakeRain(current.ctx,360,576,viewport,wet,time);
+  return log.filter(call=>call.k==='ellipse').map(call=>call.args);
+ };
+ for(const [time,wet,v] of [[.01,.82,view],[.03,.82,null],[.065,.82,view],[1.5,.13,view],[1.57,.72,null],[.03,.82,view]]){
+  fresh.scene.lakeRainDrops=null;
+  a.deepEqual(draw(scene,calls,time,wet,v),draw(fresh.scene,fresh.calls,time,wet,v));
+ }
+ a.ok(scene.lakeRainDrops.length>200);
 });

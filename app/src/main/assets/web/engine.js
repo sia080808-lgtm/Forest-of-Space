@@ -30,7 +30,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.36', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.37', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -119,6 +119,8 @@ function greetPlayerAfterHelp(s,held,busy,onScreen){
 function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen,
  shelfInviteOnScreen=()=>true,neighborSightings,habitatSightings,allowSquirrelSeeds=true}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
+ const observed=visible&&habitatSightings?.size?Env.calendar(s):null;
+ const viewContext=observed&&{phase:Env.timeKey(s),weather:Env.weatherKey(s),season:observed.id,day:observed.day};
  s.worldTick++;Env.step(s,rng,event);World.updateIce(s);LakeFish.step(s,event);Trees.grow(s,s.worldTick);const w=s.weather;
  // These sightings were visible in the live scene before this tick began.
  if(visible&&neighborSightings)for(const id of neighborSightings){
@@ -131,7 +133,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   if(!kind||s.discoveries[id]||!World.inside(s,point,World.bounds(s)))continue;
   const region=World.regionAt(s,point);
   if(!region||kind.region&&region!==kind.region)continue;
-  discovery(s,id,kind.text,true,{viewPoint:{x:point.x,y:point.y}});
+  discovery(s,id,kind.text,true,{viewPoint:{x:point.x,y:point.y},viewContext});
  }
  if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
  const recordMeeting=(activity,a,b,{x,y},place,arrival)=>{

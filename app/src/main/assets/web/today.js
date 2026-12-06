@@ -108,7 +108,14 @@ function habitatStories(s){
  return Object.keys(World.HABITAT_SIGHTINGS).flatMap(id=>{
   const entry=s.discoveries?.[id],point=entry?.viewPoint;
   if(!World.inside(s,point,World.bounds(s)))return [];
-  return [{id:'habitat:'+id,tick:entry.tick,label:'처음 본 자리',text:entry.text,target:{point,neighbor:true}}];
+  const c=entry.viewContext;
+  const season=Object.hasOwn(Env.SEASON_NAMES,c?.season)&&Number.isInteger(c.day)&&c.day>=1&&c.day<=3
+   ?Env.SEASON_NAMES[c.season]+' '+c.day+'일째':null;
+  const weather=Object.hasOwn(Env.NAMES,c?.weather)?Env.NAMES[c.weather]:null;
+  const phase=Object.hasOwn(PHASES,c?.phase)?PHASES[c.phase]:null;
+  const place=World.REGION_NAMES[World.regionAt(s,point)];
+  const label=c?[place,season,phase,weather].filter(Boolean).join(' · '):'처음 본 자리';
+  return [{id:'habitat:'+id,sighting:id,tick:entry.tick,label,text:entry.text,target:{point,neighbor:true}}];
  }).sort((a,b)=>b.tick-a.tick);
 }
 
