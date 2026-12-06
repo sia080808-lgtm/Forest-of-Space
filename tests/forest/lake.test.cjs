@@ -111,7 +111,7 @@ test('LK-05 the admin switch opens the shore at once (no growth conditions, no w
  const s=game();a.equal(W.openLake(s),true);a.equal(W.lakeOpen(s),true);a.equal(s.world.lake.scents,3);a.equal(W.openLake(s),false);a.equal(s.world.regions.filter(r=>r==='lakeshore').length,1);F.valid(s);
 });
 test('LK-06 lake neighbours: spring eggs grow into tadpoles and frogs, summer brings the pest and those that eat it, winter clears them',()=>{
- const s=game(3);s.world.regions=[...s.world.regions,'lakeshore'];const c0=s.environment.calendar?.start??0,kinds=new Set();
+ const s=game(3);W.openLake(s);const c0=s.environment.calendar?.start??0,kinds=new Set();
  for(let t=0;t<7200;t++){s.worldTick=c0+t;s.weather.wind=5;s.weather.kind='sun';W.lakeStep(s);for(const o of s.world.lake.life)kinds.add(o.kind);}
  for(const k of ['eggs','tadpole','frog','strider','snail','medaka','larva','dragonfly'])a.ok(kinds.has(k),'saw '+k+' ('+[...kinds]+')');
  for(const o of s.world.lake.life){if(['frog','nymph','dragonfly'].includes(o.kind))continue;a.ok(W.inWater(s,o),o.kind+' on the water');}

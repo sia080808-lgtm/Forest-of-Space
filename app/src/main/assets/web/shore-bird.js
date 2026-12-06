@@ -74,7 +74,8 @@ function site(s,day=Math.floor(s.worldTick/Env.DAY_SECONDS)){
  });
  const byTree=routes.filter(route=>route.branch),reeds=World.Reeds.mature(s);
  const byReeds=reeds.length?routes.filter(route=>reeds.some(reed=>World.waterDistance2(reed,route)<.215**2)):[];
- const choices=byReeds.length&&day%2===0?byReeds:byTree.length?byTree:routes;
+ const reedPerches=byReeds.filter(route=>route.branch);
+ const choices=day%2===0&&byReeds.length?(reedPerches.length?reedPerches:byReeds):byTree.length?byTree:routes;
  let salt=0;
  for(const char of String(s.deviceId??'forest'))salt=(Math.imul(salt,31)+char.charCodeAt(0))>>>0;
  const daily=(day*.61803398875+salt/0x100000000)%1;

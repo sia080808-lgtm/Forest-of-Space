@@ -1,6 +1,7 @@
 """Paint a transparent atlas of meadow grasses and shoreline reeds."""
 from pathlib import Path
 import random
+import sys
 
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -52,9 +53,71 @@ def paint(seed, reed):
     return art.filter(ImageFilter.GaussianBlur(.65))
 
 
+def seasonal_reeds(seed, season):
+    """Keep the summer tile's root line and scale with a silhouette for each season."""
+    rng = random.Random(seed)
+    art = Image.new('RGBA', (CELL, CELL))
+    draw = ImageDraw.Draw(art, 'RGBA')
+
+    def blade(x, root, tip, reach, width, color, bend):
+        sides = ([], [])
+        for step in range(13):
+            t = step / 12
+            mid = min(91, max(35, x + (tip - x) * t ** bend))
+            y = root - reach * t
+            half = width * (1 - .91 * t) / 2
+            sides[0].append((mid - half, y))
+            sides[1].append((mid + half, y))
+        draw.polygon(sides[0] + sides[1][::-1], fill=color)
+
+    def stalk(i, height, color, head=None):
+        x = 41 + (47 * i / 7) + rng.uniform(-2, 2)
+        root = ROOT_Y + rng.uniform(-4, 4)
+        tip = min(89, max(37, x + rng.uniform(-13, 12)))
+        blade(x, root, tip, height, rng.uniform(1.7, 2.8), color, 1.48)
+        if head:
+            y = root - height
+            draw.rounded_rectangle((tip - 2.5, y - 6, tip + 2.0, y + 3), radius=1.7, fill=head)
+            draw.line((tip - .9, y - 4, tip - .75, y + 1), fill=(196, 158, 103, 133), width=1)
+
+    if season == 'winter':
+        for i, height in enumerate((63, 43, 74, 35, 56, 74, 48, 64)):
+            stalk(i, height + rng.uniform(-5, 5), (126, 111, 85, rng.randint(150, 197)),
+                  (106, 87, 68, 184) if i in (0, 2, 5, 7) else None)
+        for i in range(6):
+            blade(rng.uniform(41, 85), rng.uniform(99, 109), rng.uniform(35, 93),
+                  rng.uniform(9, 23), 2.1, (162, 143, 108, 130), 1.8)
+    elif season == 'spring':
+        for i in (0, 3, 6):
+            stalk(i, rng.uniform(28, 53), (146, 125, 92, 145))
+        for i in range(14):
+            x = rng.uniform(49, 78)
+            tip = x + rng.uniform(-26, 25)
+            green = rng.choice(((95, 132, 78), (116, 148, 94), (150, 166, 94), (83, 119, 77)))
+            blade(x, rng.uniform(99, 108), tip, rng.uniform(19, 57), rng.uniform(3.2, 5.5),
+                  (*green, rng.randint(159, 210)), 1.5)
+    else:
+        for i, height in enumerate((69, 48, 78, 52, 70, 76, 49, 63)):
+            stalk(i, height + rng.uniform(-4, 4), (153, 126, 78, rng.randint(155, 200)),
+                  (126, 86, 58, 222) if i in (0, 2, 4, 5, 7) else None)
+        for i in range(11):
+            x = rng.uniform(42, 84)
+            gold = rng.choice(((173, 133, 73), (154, 127, 82), (190, 158, 98), (128, 128, 87)))
+            blade(x, rng.uniform(99, 109), x + rng.uniform(-27, 23), rng.uniform(14, 53),
+                  rng.uniform(2.2, 4.1), (*gold, rng.randint(140, 186)), 2.05)
+
+    return art.filter(ImageFilter.GaussianBlur(.66))
+
+
 if __name__ == '__main__':
-    atlas = Image.new('RGBA', (4 * CELL, CELL))
-    for i, seed in enumerate((38, 91, 28, 62)):
-        atlas.paste(paint(seed, i >= 2), (i * CELL, 0))
     root = Path(__file__).resolve().parents[1] / 'app/src/main/assets/web/assets/forest'
-    atlas.save(root / 'meadow-plants.webp', lossless=True, method=6)
+    if '--reed-seasons' not in sys.argv:
+        atlas = Image.new('RGBA', (4 * CELL, CELL))
+        for i, seed in enumerate((38, 91, 28, 62)):
+            atlas.paste(paint(seed, i >= 2), (i * CELL, 0))
+        atlas.save(root / 'meadow-plants.webp', lossless=True, method=6)
+    atlas = Image.new('RGBA', (6 * CELL, CELL))
+    for i, season in enumerate(('spring', 'autumn', 'winter')):
+        for j, seed in enumerate((28, 62)):
+            atlas.paste(seasonal_reeds(seed, season), ((i * 2 + j) * CELL, 0))
+    atlas.save(root / 'seasons' / 'reed-seasons.webp', lossless=True, method=6)

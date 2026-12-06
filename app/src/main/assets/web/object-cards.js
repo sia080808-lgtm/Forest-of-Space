@@ -48,8 +48,10 @@ function model(s,id){
  const reed=F.World.Reeds.at(s,id);
  if(reed){
   const status=F.World.Reeds.status(s,reed),ready=status.stage===2;
+  const shell=F.World.Reeds.shell(s,reed)>0,E=F.Environment;
+  const morning=shell&&Math.floor(reed.shellAt/E.DAY_SECONDS)===Math.floor(s.worldTick/E.DAY_SECONDS)&&reed.shellAt%E.DAY_SECONDS<E.TIME_START.noon;
   return {id,name:F.World.Reeds.name(id),description:'호수 얕은 물가에 뿌리내린 갈대예요.',
-   status:ready?'물가 생물이 쉴 수 있어요':status.winter?'추운 계절에는 성장이 쉬어가요':'따뜻한 계절에 자라요',
+   status:shell?(morning?'오늘 아침':'조금 전')+' 여기서 잠자리가 날아갔어요.':ready?'물가 생물이 쉴 수 있어요':status.winter?'추운 계절에는 성장이 쉬어가요':'따뜻한 계절에 자라요',
    rows:[['성장 단계',status.name],...(!ready?[['다음 단계까지','게임 시간 약 '+Math.ceil(status.seconds/60)+'분']]:[])],
    effects:['다 자란 갈대는 여름 아침 잠자리가 날개를 펴는 자리가 되고, 바람이 잔잔한 아침에는 작은 새가 곁을 찾을 수 있어요.'],metrics:[],actions:[],gauge:null};
  }
