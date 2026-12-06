@@ -1,0 +1,108 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const web=path.resolve(__dirname,'../../app/src/main/assets/web');
+const F=require(web+'/engine');
+const South=require(web+'/south-neighbors');
+const W=F.World,E=F.Environment;
+
+function garden(tick,rainAge){
+ const s=F.create(0,18);s.started=true;s.environment.tutorialDone=true;
+ s.worldTick=Math.max(7201,tick);W.openLake(s);F.Shelter.discoverSouth(s);
+ s.worldTick=tick;s.environment.calendar.start=0;s.climate.T=58;
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,transition:0});
+ if(rainAge!==undefined)s.weather.lastRainEnd=tick-rainAge;
+ return s;
+}
+const visits=s=>South.visits(s,E.calendar(s));
+const meadow=[{x:.375,y:1.688,depth:1.704},{x:.484,y:1.731,depth:1.748}];
+
+test('south visits use unlock, season, rain end, and daylight without changing RNG or the save',()=>{
+ for(const [kind,s] of [
+  ['grasshopper',garden(19640)],
+  ['land-snail',garden(17360,96)],
+  ['hedgehog',garden(16159)],
+  ['squirrel',garden(7276)],
+  ['salamander',garden(17274,29)]
+ ]){
+  const before=F.clone(s),event=visits(s).find(q=>q.kind===kind);
+  assert.ok(event,kind);
+  const cache={},pose=South.frame(cache,s,event,s.worldTick+.2,meadow,false);
+  assert.ok(pose&&pose.opacity>.45,kind);
+  assert.equal(W.regionAt(s,pose),'south');
+  assert.equal(W.inWater(s,pose),false);
+  assert.deepEqual(s,before);
+  s.weather.kind='rain';s.weather.intensity=100;
+  assert.deepEqual(visits(s),[]);
+  s.weather.kind='sun';s.world.regions=['forest','lakeshore'];
+  assert.deepEqual(visits(s),[]);
+ }
+});
+
+test('close friends cue one grasshopper hop and reduced motion holds each species in a visible pose',()=>{
+ const s=garden(19640),event=visits(s).find(q=>q.kind==='grasshopper'),memo={};
+ Object.assign(s.individuals[0],{x:meadow[0].x,y:meadow[0].depth});
+ const at=event.at+6;
+ const begin=South.frame(memo,s,event,at,meadow,false);
+ const air=South.frame(memo,s,event,at+.32,meadow,false);
+ const landed=South.frame(memo,s,event,at+2,meadow,false);
+ assert.equal(begin.x,meadow[0].x);
+ assert.ok(air.lift>=8&&air.x>begin.x);
+ assert.equal(landed.x,meadow[1].x);
+ assert.equal(South.frame(memo,s,event,at+6,meadow,false).x,landed.x);
+ const held=South.frame({},s,event,at+6,meadow,true);
+ assert.equal(held.x,meadow[0].x);
+ assert.equal(held.lift,0);
+
+ const autumn=garden(7276),squirrel=visits(autumn).find(q=>q.kind==='squirrel');
+ const climbing=South.frame({},autumn,squirrel,squirrel.at+27,[],false);
+ assert.equal(climbing.frame,5);
+ assert.ok(climbing.lift>20);
+ assert.ok(climbing.depth>South.EDGE_TREE.y);
+ assert.ok(Math.abs(climbing.x-South.EDGE_TREE.x)<.035);
+ const resting=South.frame({},autumn,squirrel,squirrel.at+27,[],true);
+ assert.equal(resting.lift,0);
+ assert.equal(resting.frame,1);
+});
+
+test('new observations are saved once through the ordinary world and absent in older saves until seen',()=>{
+ const source=garden(7276),s=F.migrate(F.clone(source)),ids=Object.keys(South.SPECIES).map(South.sightingId);
+ assert.ok(ids.every(id=>!s.discoveries[id]));
+ F.step(s,{visible:false,neighborSightings:ids});
+ assert.ok(ids.every(id=>!s.discoveries[id]));
+ F.step(s,{neighborSightings:ids});
+ F.step(s,{neighborSightings:ids});
+ for(const id of ids)assert.equal(s.events.filter(e=>e.discovery===id).length,1,id);
+ const copy=F.migrate(F.clone(s));
+ F.valid(copy);
+ assert.ok(ids.every(id=>copy.discoveries[id]?.tick===s.discoveries[id].tick));
+});
+
+test('all five atlases are transparent six-frame strips and duckweed stays on open water',()=>{
+ for(const file of [...Object.keys(South.SPECIES).map(South.imagePath),'assets/forest/lake/duckweed.png']){
+  const png=fs.readFileSync(path.join(web,file));
+  assert.equal(png.readUInt32BE(16),960,file);
+  assert.equal(png.readUInt32BE(20),160,file);
+  assert.equal(png[25],6,file);
+ }
+ const context={Forest:F};
+ vm.runInNewContext(fs.readFileSync(web+'/scene.js','utf8')+'\nthis.scene=ForestScene.prototype;',context);
+ const duckweed=context.scene.drawLakeDuckweed,s=garden(4800),phase={assets:{duckweed:{width:960,height:160}},phase:9};
+ const paint=(state,view={x0:1.5,x1:3.0,y0:.3,y1:1.0})=>{
+  const drawn=[],c={save(){},restore(){},globalAlpha:1,drawImage(...args){drawn.push(args);}};
+  duckweed.call(phase,c,360,576,state,E.calendar(state),view);
+  return drawn;
+ };
+ const before=F.clone(s),drawn=paint(s);
+ assert.ok(drawn.length>=12&&drawn.length<=15);
+ for(const args of drawn)assert.ok(W.inWater(s,{x:(args[5]+args[7]/2)/360,y:(args[6]+args[8]/2)/576}));
+ assert.deepEqual(s,before);
+ assert.equal(paint(s,{x0:-.2,x1:.8,y0:-.2,y1:.8}).length,0);
+ const winter=garden(10850);
+ assert.equal(paint(winter).length,0);
+ s.settings.reducedMotion=true;
+ const still=paint(s);phase.phase=19;
+ assert.deepEqual(paint(s),still);
+});

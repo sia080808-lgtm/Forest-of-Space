@@ -2,6 +2,11 @@
 const LANDSCAPE_OVERLAP=36;
 const LAKE_LIFE_SPRITES=['strider','snail','eggs','tadpole','frog','frogswim','nymph','dragonfly','beetle','medaka','larva','pupa','mosquito'];
 const LAKE_FLOOR={x0:1.05,y0:-.25,x1:3.3,y1:1.25};
+const DUCKWEED_BEDS=[
+ [[1.62,.69,0,13],[1.66,.70,1,11],[1.69,.68,2,16],[1.68,.73,3,12],[1.72,.72,4,10]],
+ [[2.88,.45,5,15],[2.90,.48,0,10],[2.86,.49,1,13],[2.92,.52,2,11],[2.86,.53,4,14]],
+ [[2.56,.91,3,12],[2.61,.92,2,10],[2.61,.87,4,14],[2.67,.88,5,11],[2.64,.89,0,16]]
+];
 // Match each rear sprite's visible silhouette to its front-facing seated rig.
 const SHELF_REAR_SCALE={ridley:.98,bonbon:.66,neolbi:.885,bosong:.91,jureong:.875,duri:.95,superbum:.95,maria:.90,dico:.90};
 const shelfTurnWidth=turn=>turn>0&&turn<1?1-.54*Math.sin(turn*Math.PI):1;
@@ -135,8 +140,11 @@ class ForestScene {
   o.meadowCaterpillar='assets/forest/creatures/butterfly-larva.png';
   o.meadowChrysalis='assets/forest/creatures/butterfly-chrysalis.png';
   o.meadowCricket='assets/forest/creatures/cricket.png';
+  const south=globalThis.ForestSouthNeighbors;
+  if(south)for(const kind of Object.keys(south.SPECIES))o[south.sightingId(kind)]=south.imagePath(kind);
   o.carp='assets/forest/lake/life-carp.png';o.catfish='assets/forest/lake/life-catfish.png';
   o.shoreBird='assets/forest/lake/life-shore-bird.webp';o.shoreBirdStone='assets/forest/forage/river-stone.png';
+  o.duckweed='assets/forest/lake/duckweed.png';
   return o;}
  cal(){const E=typeof ForestEnvironment!=='undefined'?ForestEnvironment:null,s=this.state();return E&&s?.environment?E.calendar(s):null;}
  seasonPicture(name,season,cal){
@@ -2220,11 +2228,18 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const draw=plant=>{
    const [x,y,cell,width,height]=plant;
    const q={x,y};
-   if(!overlapsView(view,x-.12,y-.16,x+.12,y+.03)||W.inWater(s,q)||Forest.Shelter.cover(s,q))return;
+   const visible=overlapsView(view,x-.12,y-.16,x+.12,y+.03);
+   const perch=plant===MEADOW_PLANTS[0]?0:plant===MEADOW_PLANTS[1]?1:-1;
+   const keepPerch=perch>=0&&this.southPerches;
+   if((!visible&&!keepPerch)||W.inWater(s,q)||Forest.Shelter.cover(s,q))return;
    const snow=ForestEffects.groundSnowAt(this.groundSnowLayer,q)*cover;
    const opacity=1-gentle((snow-height)/.76);
    const growth=cell>=2?1-.44*thaw:1-.18*thaw;
    const top=width*growth*(1-.42*snow);
+   if(keepPerch&&snow<.12){
+    this.southPerches[perch]={x:x+([74,69][perch]/128-.5)*width/w,y:y+(79-104)/128*top/h,depth:y};
+   }
+   if(!visible)return;
    c.save();c.globalAlpha*=opacity*(1-.23*winter);
    // The painted roots sit at 104/128 of the tile; snow buries the stems at that foot.
    c.drawImage(atlas,cell*size,0,size,atlas.height,x*w-width/2,y*h-top*104/128,width,top);
@@ -2736,6 +2751,24 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawMeadowPlants(c,w,h,s,cal,view);
   this.drawThawGround(c,w,h,s,trees,cal,view);
  }
+ drawLakeDuckweed(c,w,h,s,cal,view){
+  const art=this.assets.duckweed,W=Forest.World;
+  if(!art||!cal||cal.id==='winter'||!W.liquidLake(s))return;
+  const season=cal.id==='spring'?.62*gentle((cal.into-550)/900):
+   cal.id==='autumn'?.91-.69*gentle(cal.into/Forest.Environment.SEASON_LEN):.82+.18*gentle(cal.into/240);
+  if(season<=0)return;
+  const time=s.settings.reducedMotion?0:this.phase||0,cell=art.width/6;
+  const wind=s.settings.reducedMotion?0:Math.min(1,s.weather.wind/50);
+  c.save();c.globalAlpha*=season*.84;
+  for(const bed of DUCKWEED_BEDS)for(const [x,y,tile,size] of bed){
+   if(!overlapsView(view,x-.035,y-.024,x+.035,y+.024))continue;
+   const a=time*.32+tile+bed[0][0]*3,dx=.007*Math.sin(a)+.003*wind*Math.cos(a*1.27),dy=.004*Math.sin(a*1.13);
+   const px=x+dx,py=y+dy;
+   if(W.waterD(px,py)>=.98)continue;
+   c.drawImage(art,tile*cell,0,cell,art.height,px*w-size/2,py*h-size*.31,size,size*.62);
+  }
+  c.restore();
+ }
  drawFloor(c,w,h,trees=[],cal=null,view,fish){const A=this.assets,f=Forest.World?.REGIONS.forest,s=this.state();
   if(A.gardenWide&&f){
    const lakeOpen=Forest.World.lakeOpen(s);
@@ -2749,6 +2782,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     this.drawTreeReflections(c,trees,w,h,s,cal,view);
     const inView=q=>overlapsView(view,q.x-.12,q.y-.10,q.x+.12,q.y+.07);
     if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,false,ForestEffects.canvas);
+    if(!ice)this.drawLakeDuckweed(c,w,h,s,cal,view);
     this.drawLilies(c,w,h);if(!ice){this.drawLakeLife(c,w,h,view,fish?.carpBite);this.drawLakeLeaves(c,w,h,this.lakeLeaves);}
     if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,true,ForestEffects.canvas);
    }
@@ -3097,7 +3131,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    shorePerch=this.shorePerch.site;
   }
   const shoreBird=shoreBirdArt?.visit(s,s.worldTick+fraction,shorePerch);
+  const south=globalThis.ForestSouthNeighbors;
+  const southVisits=south&&!this.editing&&!this.inspector&&overlapsView(view,.16,1.39,2.96,2.48)?south.visits(s,cal):[];
   this.butterflyPerch=null;this.butterflyHost=null;this.meadowCricketSite=null;
+  this.southPerches=southVisits.some(event=>event.kind==='grasshopper')?[]:null;
   enter(false);this.drawLandscape(c,w,h,s,trees,cal,view,lakeFish);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
   if(shorePerch){
@@ -3149,6 +3186,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else{const x=bx*w,y=by*h;c.fillStyle='#777a69';c.beginPath();c.ellipse(x,y,5,3.6,-.2,0,Math.PI*2);c.fill();}}
   const drawOrder=p=>swimFor(p.id)?.y??p.y;
   const vegetation=this.vegetationLayers(trees,patches,view,restore),paintedDrops=new Set();
+  const insertLayer=layer=>{
+   const next=vegetation.findIndex(q=>q.at>layer.at);
+   vegetation.splice(next<0?vegetation.length:next,0,layer);
+  };
+  const edgeTree=south?.EDGE_TREE;
+  if(edgeTree&&Forest.World.southOpen(s)&&overlapsView(view,edgeTree.x-.28,edgeTree.y-.30,edgeTree.x+.28,edgeTree.y)){
+   insertLayer({at:edgeTree.y,southTree:edgeTree});
+  }
   let vegetationIndex=0;
   const vegetationBefore=depth=>{
    while(vegetationIndex<vegetation.length&&vegetation[vegetationIndex].at<=depth){
@@ -3158,6 +3203,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      layer.youngButterfly.kind==='chrysalis'?this.assets.meadowChrysalis:this.assets.meadowCaterpillar);
     else if(layer.cricket)ForestMeadowSeasons.paintCricket(c,layer.cricket,w,h,this.assets.meadowCricket);
     else if(layer.shoreBird)shoreBirdArt.paint(c,this.assets.shoreBird,layer.shoreBird,w,h);
+    else if(layer.southTree)this.paintTreeArt(c,layer.southTree,w,h,cal);
+    else if(layer.southNeighbor)south.paint(c,layer.southNeighbor,w,h,this.assets[south.sightingId(layer.southNeighbor.kind)]);
     else if(layer.leaf&&Number.isFinite(layer.at)){
      // Keep an umbrella that is physically underneath this shade below its leaves.
      this.hoodPasses=this.hoodPasses.filter(pass=>{
@@ -3234,6 +3281,19 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const cricketPose=interactions&&!this.paused&&cricketGround?
    meadowSeasons?.cricketPose(cricketStart,time,cricketGround,s.settings.reducedMotion):null;
   const cricket=cricketPose&&inFrame(cricketPose)?cricketPose:null;
+  const southPoses=[];
+  if(southVisits.length){
+   for(const event of southVisits){
+    const id=south.sightingId(event.kind);
+    if(!this.assets[id])continue;
+    const pose=south.frame(this.southVisitMemo??={},s,event,time,this.southPerches??[],s.settings.reducedMotion);
+    if(!pose)continue;
+    const y=pose.y-pose.lift/h;
+    if(!overlapsView(view,pose.x-.10,y-.12,pose.x+.10,y+.04))continue;
+    southPoses.push(pose);
+    insertLayer({at:pose.depth??pose.y,southNeighbor:pose});
+   }
+  }
   if(this.onNeighborSighting&&interactions&&!this.paused&&!this.camera.overview){
    const observe=(id,point,lift=0)=>{
     if(!point||s.discoveries[id])return;
@@ -3249,15 +3309,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(this.assets.shoreBird&&shoreBird?.alpha>.4)observe('shore-bird',shoreBird,shoreBird.lift);
    if(cricket?.opacity>.4)observe('meadow-cricket',cricket);
    observe('meadow-butterfly',butterfly?.opacity>.4?butterfly:youngButterfly?.point);
+   for(const pose of southPoses)if(pose.opacity>.45)observe(south.sightingId(pose.kind),pose,pose.lift+south.SPECIES[pose.kind].size*.24);
   }
   if(butterfly||youngButterfly||cricket){
    const depth=butterfly?.depth??youngButterfly?.depth??cricket.y;
-   const next=vegetation.findIndex(q=>q.at>depth);
-   vegetation.splice(next<0?vegetation.length:next,0,{at:depth,butterfly,youngButterfly,cricket});
+   insertLayer({at:depth,butterfly,youngButterfly,cricket});
   }
   if(shoreBird&&overlapsView(view,shoreBird.x-.12,shoreBird.y-.20,shoreBird.x+.12,shoreBird.y+.05)){
-   const next=vegetation.findIndex(q=>q.at>shoreBird.y);
-   vegetation.splice(next<0?vegetation.length:next,0,{at:shoreBird.y,shoreBird});
+   insertLayer({at:shoreBird.y,shoreBird});
   }
   const icePlaces=view.x1>1.25&&s.mode==='game'&&!this.paused&&!this.inspector&&!this.editing&&!this.carry&&!s.settings.reducedMotion&&Forest.World.iceEntry(s)
    ?new Map(actors.map(p=>[p.id,placementFor(p)])):null;

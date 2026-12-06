@@ -1201,7 +1201,7 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  assert.equal(forest.length,11);
  assert.equal(forest.filter(card=>!card.classList.contains('unmet')).length,1);
  assert.ok(forest.every(card=>card.querySelector('img')));
- assert.match(page.textContent,/만난 이웃 1 \/ 24/);
+ assert.match(page.textContent,/만난 이웃 1 \/ 29/);
  assert.ok(entry('.neighbour-entry','작은 거미').classList.contains('unmet'));
  assert.ok(entry('.lake-entry','반딧불이').classList.contains('unmet'));
  assert.equal(entry('.lake-entry','개구리').querySelector('.neighbor-stages'),null);
@@ -1219,16 +1219,16 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  assert.match(page.textContent,/발견한 지역 3 \/ 3/);
  assert.match(page.textContent,/만난 작은 이웃 2종/);
  assert.match(page.textContent,/만난 물가 이웃 1 \/ 11/);
- assert.match(page.textContent,/만난 빈터 이웃 0 \/ 2/);
+ assert.match(page.textContent,/만난 남쪽 숲 이웃 0 \/ 7/);
  assert.ok(!entry('.region-entry','남쪽 숲').classList.contains('unmet'));
  assert.match(entry('.region-entry','남쪽 숲').querySelector('.region-art').style.backgroundImage,/south-guide.webp/);
  click('[data-dex="neighbors"]');
  assert.equal(entry('.neighbour-entry','작은 거미').querySelector('img').alt,'작은 거미');
  assert.equal(entry('.lake-entry','반딧불이').querySelector('img').alt,'반딧불이');
- assert.match(page.textContent,/만난 이웃 3 \/ 24/);
+ assert.match(page.textContent,/만난 이웃 3 \/ 29/);
  assert.match(page.textContent,/만난 물가 이웃 1 \/ 11/);
  const newNeighbors=['잉어','메기','작은 새','귀뚜라미','나비'];
- for(const name of newNeighbors){
+ for(const name of [...newNeighbors,'방아깨비','육지달팽이','고슴도치','청설모','도롱뇽']){
   const card=entry('.neighbour-entry',name);
   assert.ok(card.classList.contains('unmet'),name);
   assert.ok(fs.existsSync(web+card.querySelector('img').dataset.fit),name);
@@ -1271,9 +1271,9 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  importSave(saved);
  click('[data-tab="dex"]');click('[data-dex="neighbors"]');
  for(const name of newNeighbors)assert.equal(entry('.neighbour-entry',name).querySelector('img').alt,name);
- assert.match(page.textContent,/만난 이웃 8 \/ 24/);
+ assert.match(page.textContent,/만난 이웃 8 \/ 29/);
  assert.match(page.textContent,/만난 물가 이웃 4 \/ 11/);
- assert.match(page.textContent,/만난 빈터 이웃 2 \/ 2/);
+ assert.match(page.textContent,/만난 남쪽 숲 이웃 2 \/ 7/);
  const stages=(name,labels)=>{
   const row=entry('.neighbour-entry',name).querySelector('.neighbor-stages');
   assert.deepEqual([...row.querySelectorAll('li span')].map(item=>item.textContent),labels);
