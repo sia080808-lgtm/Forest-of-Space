@@ -3,7 +3,7 @@
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 // ECO24-L01~L06 / N01~N05 step 1 (0.6.20): natural leaf fall into 12 fixed world sectors, loose leaves, piles,
 // pile decomposition, and the one-time move of an old save's raw leaves into real piles. No creatures yet.
-const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills'}[n]];
+const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills',trees:'ForestTrees'}[n]];
 // 0.7.0 넓은 숲: 6x5 sectors over the forest's walkable ground (cells about as big as the old 4x3 garden cells); the floor
 // leaf cap grows with the area (40 -> 90). Old saves are re-sectored once on load (grid 2), see regrid().
 const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2;
@@ -142,17 +142,73 @@ function fall(s){
  if(bed)bed.O+=1;else land(s,i,q);
  o.arrivedToday+=1;o.ledger.leafInput+=1;st.fallen++;
 }
-// L06: strong wind (>=60) moves loose leaves, at most once per leaf per 10 s with a 30 s cooldown. Piles stay.
-// Edge sectors only move inward (no loss off the map).
+// Loose leaves lose momentum on the sheltered side of real tree and rock footprints.
+function windBreaks(s,obstacles,angle){
+ const dx=Math.cos(angle),dy=Math.sin(angle),aspect=dep('spatial').ASPECT;
+ const T=dep('trees'),sizes=new Map(T.active(s).filter(t=>T.stage(t)>=1).map(t=>[t.id,T.visual(t).width]));
+ return obstacles.flatMap(o=>{
+  if(o.type!=='rock'&&!sizes.has(o.id))return [];
+  const face=Math.hypot(o.rx*dx,o.ry*aspect*dy);
+  const width=o.type==='rock'?.115:Math.max(.072,Math.min(.16,sizes.get(o.id)*.24));
+  return [{x:o.x,y:o.y,dx,dy,aspect,face,width}];
+ });
+}
+function leeVector(p,q){
+ const x=p.x-q.x,y=(p.y-q.y)*q.aspect;
+ return {forward:x*q.dx+y*q.dy,side:y*q.dx-x*q.dy};
+}
+function leeDestination(s,leaf,breaks,obstacles){
+ const S=dep('spatial');
+ let best=null,reach=.23;
+ for(const q of breaks){
+  const {forward,side}=leeVector(leaf,q);
+  if(forward<-.09||forward>q.face+.28||Math.abs(side)>q.width+.12)continue;
+  const sideSign=Math.sign(side)||(leaf.id%2?1:-1);
+  for(const edge of [.60,.34]){
+   const lateral=sideSign*q.width*edge;
+   const ahead=q.face+.067+(leaf.id%3)*.012;
+   const p={x:q.x+q.dx*ahead-q.dy*lateral,y:q.y+(q.dy*ahead+q.dx*lateral)/q.aspect};
+   const i=sectorOf(p),pile=piles(s).find(p=>p.sector===i);
+   const goal=pile??p,gap=S.distance(leaf,goal);
+   const target=leeVector(goal,q);
+   if(target.forward<forward-.009||target.forward>q.face+.22||Math.abs(target.side)>q.width||gap<.018||gap>=reach||!open(s,i)||sectorRaw(s,i)+(i===leaf.sector?0:1)>SECTOR+eps||
+    World.inWater(s,goal)||(!pile&&blocked(s,goal))||!S.segment(s,leaf,goal,undefined,obstacles))continue;
+   reach=gap;best={i,q:goal};
+  }
+ }
+ return best;
+}
+// Leaf movement keeps the existing per-sector limit and respects the windbreak.
 function blow(s){
- const st=state(s),w=s.weather.wind;if(w<60||s.worldTick%10)return;
- const a=s.weather.wind_dir||0,dc=Math.abs(Math.cos(a))>=Math.abs(Math.sin(a))?Math.sign(Math.cos(a)):0,dr=dc?0:Math.sign(Math.sin(a)),chance=w>=70?.3:.18;
+ const st=state(s),w=s.weather;
+ if(w.wind<34||s.worldTick%10)return;
+ const autumn=dep('environment').calendar(s).id==='autumn';
+ if(w.wind<60&&(!autumn||w.kind==='snow'))return;
+ const a=w.wind_dir||0,dx=Math.cos(a),dy=Math.sin(a),dc=Math.abs(dx)>=Math.abs(dy)?Math.sign(dx):0,dr=dc?0:Math.sign(dy);
+ const obstacles=autumn?dep('spatial').obstacles(s):[],breaks=autumn?windBreaks(s,obstacles,a):[];
+ if(w.wind<60&&!breaks.length)return;
+ const chance=w.wind>=70?.30:w.wind>=60?.18:.14;
  for(const l of [...st.leaves].sort((p,q)=>p.id-q.id)){
-  if(!st.leaves.includes(l)||s.worldTick-l.moved<30)continue;if(rnd(s)>=chance)continue;
-  const i=neighbor(l.sector,dc,dr);
-  if(!open(s,i)||sectorRaw(s,i)+1>SECTOR+eps)continue;
-  const q=piles(s).find(p=>p.sector===i)||spot(s,i,4);if(!q)continue;
-  st.leaves=st.leaves.filter(x=>x!==l);const kind=land(s,i,q);const moved=kind==='loose'?st.leaves.at(-1):null;if(moved){moved.id=l.id;moved.rot=l.rot;moved.moved=s.worldTick;}st.moves++;
+  if(!st.leaves.includes(l)||s.worldTick-l.moved<30)continue;
+  const covered=breaks.some(q=>{
+   const v=leeVector(l,q);
+   return v.forward>=q.face+.013&&v.forward<q.face+.21&&Math.abs(v.side)<q.width;
+  });
+  const roll=rnd(s);
+  if(roll>=chance*(covered ? .18 : 1))continue;
+  const target=leeDestination(s,l,breaks,obstacles);
+  if(!target&&w.wind<60)continue;
+  const i=target?.i??neighbor(l.sector,dc,dr);
+  if(!open(s,i)||sectorRaw(s,i)+(i===l.sector?0:1)>SECTOR+eps)continue;
+  const q=target?.q??(piles(s).find(p=>p.sector===i)||spot(s,i,4));
+  if(!q)continue;
+  st.leaves=st.leaves.filter(x=>x!==l);
+  const kind=land(s,i,q),moved=kind==='loose'?st.leaves.at(-1):null;
+  if(moved){
+   moved.id=l.id;moved.rot=l.rot;moved.moved=s.worldTick;
+   if(target)moved.drift={x:l.x,y:l.y};
+  }
+  st.moves++;
  }
 }
 // Pile moisture follows the forest-floor litter soil (the old litter spot's M and standing water W). 0.6.25: the nearest
@@ -171,6 +227,7 @@ function tidy(s){const st=state(s);st.piles=st.piles.filter(p=>p.O>eps||p.U>eps|
 function step(s){fall(s);blow(s);decompose(s);tidy(s);}
 // Layout changes may cover a leaf or pile with a stone or the spring: move it to the nearest open spot in its sector.
 function relocate(s){
+ for(const l of leaves(s))delete l.drift;
  for(const l of leaves(s))if(blocked(s,l,0)){const q=spot(s,l.sector,12);if(q){l.x=q.x;l.y=q.y;}}
  for(const p of piles(s)){const others=piles(s).filter(x=>x!==p);const stuck=!dep('spatial').walkable(s,p)||Obj().springs(s).some(z=>Math.hypot(p.x-z.x,(p.y-z.y)*1.6)<.16)||s.patches.some(z=>z.id!=='shelter'&&Math.hypot(p.x-z.x,(p.y-z.y)*1.6)<.11);if(stuck){const st=state(s);st.piles=others;const q=spot(s,p.sector,12);st.piles.push(p);if(q){p.x=q.x;p.y=q.y;}}}
 }
@@ -211,7 +268,7 @@ function validate(s){
  const st=state(s),f=(v,max=1e15)=>Number.isFinite(v)&&v>=-eps&&v<=max;if(!st)return;
  if(st.version!==1||(st.grid!==undefined&&st.grid!==GRID)||!Array.isArray(st.leaves)||!Array.isArray(st.piles)||!Number.isSafeInteger(st.nextLeaf)||!Number.isSafeInteger(st.nextPile)||!Number.isInteger(s.rng.litter))throw Error('낙엽 구역 기록을 확인해 주세요.');
  const seen=new Set();
- for(const l of st.leaves){if(!Number.isInteger(l.sector)||!open(s,l.sector)||!World.inside(s,l,World.bounds(s))||!Number.isFinite(l.rot)||seen.has('l'+l.id))throw Error('낙엽 구역 기록을 확인해 주세요.');seen.add('l'+l.id);}
+ for(const l of st.leaves){if(!Number.isInteger(l.sector)||!open(s,l.sector)||!World.inside(s,l,World.bounds(s))||!Number.isFinite(l.rot)||seen.has('l'+l.id)||l.drift&&(!Number.isSafeInteger(l.moved)||l.moved>s.worldTick||!Number.isFinite(l.drift.x)||!Number.isFinite(l.drift.y)||!World.inside(s,l.drift,World.bounds(s))))throw Error('낙엽 구역 기록을 확인해 주세요.');seen.add('l'+l.id);}
  for(const p of st.piles){if(typeof p.id!=='string'||!p.id.startsWith('pile:')||seen.has(p.id)||!Number.isInteger(p.sector)||!open(s,p.sector)||!World.inside(s,p,World.bounds(s))||!f(p.O,SECTOR)||!f(p.U)||!f(p.S,100)||!f(p.W)||!f(p.playBoostUntil))throw Error('낙엽더미 기록을 확인해 주세요.');seen.add(p.id);}
  const occupied=new Set();
  for(const p of st.piles){

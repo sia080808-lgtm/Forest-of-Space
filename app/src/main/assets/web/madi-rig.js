@@ -182,15 +182,19 @@
     ctx.restore();
   }
 
-  function draw(ctx, art, pose, { x = 0, y = 0, scale = 1, flip = false, leafState = 0, snow = 0, bodyCover } = {}) {
+  function draw(ctx, art, pose, { x = 0, y = 0, scale = 1, flip = false, leafState = 0, snow = 0, bodyCover, tap } = {}) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(flip ? -scale : scale, scale);
     const reveal = pose.reveal;
     const tuck = 1 - reveal;
     if (reveal > 0) {
-      drawFoot(ctx, art, -1, pose.left, reveal);
-      drawFoot(ctx, art, 1, pose.right, reveal);
+      for(const [side,foot] of [[-1,pose.left],[1,pose.right]]){
+        ctx.save();
+        const fx=(side*9+foot.x)*reveal,fy=1.3+foot.y*reveal-7.8*(1-reveal);
+        tap?.(ctx,side,fx,fy,fy-6.2*reveal);
+        drawFoot(ctx,art,side,foot,reveal);ctx.restore();
+      }
     }
 
     ctx.translate(pose.bodyX, pose.bodyY);

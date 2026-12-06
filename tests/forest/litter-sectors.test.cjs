@@ -108,3 +108,30 @@ test('opened shores and trails get the same natural litter with or without Ridle
  a.ok(without.objects.litter.fallen>fallen+30,'decomposing piles keep room for later falls');
  a.ok(L.floor(without)<=L.LCAP+1e-8);
 });
+
+test('autumn wind deposits a loose leaf in a real rock wake while preserving the leaf budget',()=>{
+ const s=game(),point={x:.78691,y:1.66363};
+ s.worldTick=7290;
+ F.World.openLake(s);F.Shelter.discoverSouth(s);
+ F.layout(s,{rock:{x:.69027,y:1.71372}});
+ s.objects.litter.leaves=[];s.objects.litter.piles=[];
+ L.land(s,L.sectorOf(point),point);
+ const [leaf]=L.leaves(s);
+ leaf.id=833;s.objects.litter.nextLeaf=834;s.objects.arrivedToday=s.objects.dayQuota;
+ Object.assign(s.weather,{kind:'sun',wind:45,wind_dir:3*Math.PI/2,transition:0});
+ s.rng.litter=1;
+ const bare=F.clone(s);F.storeObject(bare,'rock');
+ const before=O.storedLeaf(s),quota=s.objects.arrivedToday;
+ L.step(s);L.step(bare);
+ const [carried]=L.leaves(s);
+ a.equal(carried.id,leaf.id);
+ a.ok(carried.y<point.y&&F.Space.distance(carried,point)<.23);
+ a.ok(F.Space.walkable(s,carried));
+ a.deepEqual(carried.drift,point);
+ a.deepEqual({x:L.leaves(bare)[0].x,y:L.leaves(bare)[0].y},point);
+ near(O.storedLeaf(s),before);
+ a.equal(s.objects.arrivedToday,quota);
+ F.valid(s);
+ F.layout(s,{rock:{x:.72,y:1.76}});
+ a.equal(L.leaves(s)[0].drift,undefined);
+});

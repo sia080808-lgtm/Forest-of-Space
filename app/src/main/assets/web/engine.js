@@ -30,7 +30,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.33', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.34', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -462,7 +462,7 @@ function plantWildTree(s,id,point){
  const plan=wildTreePlan(s,id,point);
  if(!plan)return false;
  // Existing paths check new trunks as they walk. Leave active care and social plans in place.
- s.world.trees=plan.trees.map(t=>t.id===id?{...t,origin:'squirrel'}:t);
+ s.world.trees=plan.trees.map(t=>t.id===id?{...t,origin:'squirrel',seedHistory:{x:point.x,y:point.y,buriedAt:point.buriedAt,emergedAt:s.worldTick}}:t);
  return true;
 }
 function layoutCost(s,positions){
