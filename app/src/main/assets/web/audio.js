@@ -4,6 +4,7 @@ const FILES={snowStep1:'sfx/SFX_STEP_SNOW_v01.wav',snowStep2:'sfx/SFX_STEP_SNOW_
 const MUSIC=['day','night','springDay','springNight','autumnDay','autumnNight','winterDay','winterNight'];
 FILES.meadowCricket='sfx/SFX_MEADOW_CRICKET_v01.wav';
 FILES.carpSplash='sfx/SFX_LAKE_CARP_v01.wav';
+FILES.shoreBirdSong='sfx/SFX_SHORE_BIRD_v01.wav';
 function musicFor(s,night){const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,cal=E&&s.environment?E.calendar(s):null,se=cal?(cal.blend<.5?cal.prev:cal.id):'summer';return se==='summer'?(night?'night':'day'):se+(night?'Night':'Day');}
 class Player {
  constructor(){this.ctx=null;this.buffers={};this.loops=new Map();this.shots=[];this.seen=new Set();this.active=false;this.generation=0;this.suspended=false;this.settings={master:.65,music:.35,environment:.45,effects:.55};this.failed=false;}
@@ -22,7 +23,7 @@ class Player {
   for(const id of desired){const group=MUSIC.includes(id)?'music':'environment';this.loop(id,group,group==='music'?6:id==='spring'?2:10);}
  }
  marker(id,cue,emitter,{level=1,duration,pan=0}={}){
-  const group=cue==='meadowCricket'||cue==='carpSplash'?'environment':'effects';
+  const group=['meadowCricket','carpSplash','shoreBirdSong'].includes(cue)?'environment':'effects';
   if(this.seen.has(id))return false;this.seen.add(id);if(this.seen.size>512)this.seen.delete(this.seen.values().next().value);if(!this.active||this.ctx?.state!=='running'||!this.buffers[cue]||this.settings.master===0||this.settings[group]===0||this.shots.length>=6||this.shots.length+this.loops.size>=12)return false;
   const source=this.ctx.createBufferSource();source.buffer=this.buffers[cue];
   let signal=source;

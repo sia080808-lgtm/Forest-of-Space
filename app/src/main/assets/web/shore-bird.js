@@ -1,47 +1,92 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./world.js'),require('./environment.js'),require('./spatial.js'),require('./shelter.js'))
-  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestSpace,root.ForestShelter);
+  ?factory(require('./world.js'),require('./environment.js'),require('./spatial.js'),require('./shelter.js'),require('./trees.js'))
+  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestSpace,root.ForestShelter,root.ForestTrees);
  if(typeof module==='object')module.exports=api;else root.ForestShoreBird=api;
-})(globalThis,function(World,Env,Space,Shelter){
+})(globalThis,function(World,Env,Space,Shelter,Trees){
 'use strict';
 
 const WIDTH=360,HEIGHT=576,CELL_W=176,CELL_H=156,SCALE=.4;
 const TOE={x:88,y:100},BILL={x:136,y:106};
-const VISIT=8.8,LAND=1.14,LEAVE=7.40,SIPS=[2.72,4.48];
+const BANK_VISIT=8.8,LAND=1.14,LEAVE=7.40,SIPS=[2.72,4.48];
+const BRANCH_LAND=8.95,BRANCH_LEAVE=13.3,VISIT=14.8,SONG=[9.9,10.62,11.7],CALL_LENGTH=.22;
+// Contact points on the thick branches of the aligned mature art, measured within a tile.
+const BRANCH={willow:[.58,.297],zelkova:[.68,.528],cherry:[.68,.477]};
 const BOW=[0,6,7,8,9,1];
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{const u=clamp(x);return u*u*(3-2*u);};
 
-function contactAt(x,y){
- return {x:x+(BILL.x-TOE.x)*SCALE/WIDTH,y:y+(BILL.y-TOE.y)*SCALE/HEIGHT};
+function contactAt(x,y,face){
+ return {x:x+face*(BILL.x-TOE.x)*SCALE/WIDTH,y:y+(BILL.y-TOE.y)*SCALE/HEIGHT};
 }
 
-// The stone's upper face stays on the bank. The lowest bill is beyond its edge in open water.
-const PERCHES=[.735,.660,.830].map(y=>{
- for(let x=1.39;x<1.67;x+=.002){
-  const bill=contactAt(x,y);
-  if(World.waterD(x,y)>=1.044&&World.waterD(bill.x,bill.y)<=.998) return {x,y,bill};
+// Sample the static outline once. Each landing faces water with dry toes and a submerged bill tip.
+const BANKS=[];
+for(let i=0;i<=28;i++){
+ const y=.12+i*.032;
+ for(const face of [1,-1]){
+  let dry=World.LAKE.cx-face*.96,wet=World.LAKE.cx;
+  if(World.waterD(wet,y)>1)continue;
+  for(let n=0;n<12;n++){
+   const x=(dry+wet)/2;
+   if(World.waterD(x,y)>=1.046)dry=x;
+   else wet=x;
+  }
+  const bill=contactAt(dry,y,face);
+  if(World.waterD(bill.x,bill.y)<=.998)BANKS.push({x:dry,y,face,bill});
  }
- return null;
-}).filter(Boolean);
+}
 
-function site(s){
- if(!World.lakeOpen(s))return null;
+function branchSeat(tree){
+ const shape=Trees.data(tree),[u,v]=BRANCH[Trees.kind(tree.id)];
+ return {tree,x:tree.x+Trees.direction(tree)*(u-shape.anchor)*shape.width,
+  y:tree.y-(1-v)*shape.height,depth:tree.y+.001};
+}
+
+function treeCovers(bank,tree){
+ if(tree.y<=bank.y)return false;
+ const shape=Trees.visual(tree);
+ const height=(tree.y-bank.y+.034)/shape.height;
+ if(height<=0||height>.95)return false;
+ const x=(bank.x-bank.face*.026-tree.x)*Trees.direction(tree)/shape.width+shape.anchor;
+ return height<.28?Math.abs(x-shape.anchor)<.17:x>.11&&x<.92;
+}
+
+function site(s,day=Math.floor(s.worldTick/Env.DAY_SECONDS)){
+ if(!World.liquidLake(s))return null;
  const obstacles=Space.obstacles(s).filter(o=>['rock','crevice','shade','spring','tree'].includes(o.type));
  const shelves=World.stoneShelves(s).map(World.shelfBounds);
- return PERCHES.find(p=>!World.inWater(s,p)&&World.inWater(s,p.bill)&&!Shelter.cover(s,p)&&
-  !Space.onRock(s,p)&&Space.walkable(s,p,undefined,undefined,obstacles,.014)&&
-  !shelves.some(b=>World.boxesOverlap(b,{x0:p.x-.042,x1:p.x+.042,y0:p.y-.018,y1:p.y+.018})))??null;
+ const trees=Trees.active(s);
+ const occupied=new Set(s.individuals.map(p=>p.perchTree));
+ const branches=trees.filter(tree=>Trees.stage(tree)===2&&!occupied.has(tree.id)).map(branchSeat);
+ const free=BANKS.filter(p=>!Shelter.cover(s,p)&&!Space.onRock(s,p)&&Space.walkable(s,p,undefined,undefined,obstacles,.021)&&
+  !trees.some(tree=>treeCovers(p,tree))&&
+  !shelves.some(b=>World.boxesOverlap(b,{x0:p.x-.047,x1:p.x+.047,y0:p.y-.019,y1:p.y+.019})));
+ if(!free.length)return null;
+ const routes=free.map(bank=>{
+  let branch=null,nearest=.67;
+  for(const seat of branches){
+   const distance=Space.distance(bank,seat);
+   if(distance<nearest){branch=seat;nearest=distance;}
+  }
+  return {...bank,branch};
+ });
+ const byTree=routes.filter(route=>route.branch);
+ const choices=byTree.length?byTree:routes;
+ let salt=0;
+ for(const char of String(s.deviceId??'forest'))salt=(Math.imul(salt,31)+char.charCodeAt(0))>>>0;
+ const daily=(day*.61803398875+salt/0x100000000)%1;
+ return {...choices[Math.floor(daily*choices.length)],calls:day%2===0?2:3};
 }
 
 function start(s){
+ const day=Math.floor(s.worldTick/Env.DAY_SECONDS);
+ const at=day*Env.DAY_SECONDS+76+(day*17)%28;
+ if(s.worldTick<at||s.worldTick>=at+VISIT)return null;
  if(s.mode!=='game'||!World.liquidLake(s)||Env.timeKey(s)!=='morning'||s.environment?.storm||
   !['sun','cloud'].includes(s.weather.kind)||s.weather.wind>=27||
   Env.precipitation(s,'rain')+Env.precipitation(s,'snow')>=.04)return null;
- const day=Math.floor(s.worldTick/Env.DAY_SECONDS);
- const at=day*Env.DAY_SECONDS+76+(day*17)%28;
- return s.worldTick>=at&&s.worldTick<at+VISIT?at:null;
+ return at;
 }
 
 function perched(t){
@@ -57,31 +102,52 @@ function perched(t){
   squash:1-.06*Math.exp(-11*(t-LAND))+.011*Math.sin(t*4.9)};
 }
 
-function visit(s,time,perch){
- const at=perch?start(s):null;
- if(at==null||time<at||time>=at+VISIT)return null;
+function visit(s,time,perch,at=start(s),branchShift=0){
+ if(!perch||at==null||time<at||time>=at+(perch.branch?VISIT:BANK_VISIT))return null;
  const t=time-at;
- const {x,y,bill}=perch;
- if(s.settings.reducedMotion)return {x,y,bill,cell:0,face:1,lift:0,tilt:0,squash:1,alpha:1,rings:[]};
+ const {x,y,bill,face,branch,calls}=perch;
+ const reduced=s.settings.reducedMotion;
+ const rest={x,y,bill,cell:0,face,lift:0,tilt:0,squash:1,alpha:1,rings:[]};
+ if(branch&&t>=LEAVE){
+  const target=branch.x+branchShift;
+  const turn=Math.sign(target-x)||face;
+  if(!reduced&&t<BRANCH_LAND){
+   const u=(t-LEAVE)/(BRANCH_LAND-LEAVE),travel=smooth(u);
+   return {...rest,x:x+(target-x)*travel,y:y+(branch.y-y)*travel,face:turn,
+    cell:u>.94?0:4+Math.floor(t*14)%2,lift:16*Math.sin(Math.PI*u),tilt:-.18*(1-u),castShadow:false,
+    depth:u>.55?branch.depth:Math.max(y,branch.depth)};
+  }
+  if(!reduced&&t>=BRANCH_LEAVE){
+   const u=(t-BRANCH_LEAVE)/(VISIT-BRANCH_LEAVE),travel=smooth(u);
+   return {...rest,x:target+turn*.31*travel,y:branch.y-.055*travel,face:turn,
+    cell:4+Math.floor(t*14)%2,lift:32*u,tilt:-.16*u,alpha:smooth((1-u)/.23),castShadow:false,depth:branch.depth};
+  }
+  const song=SONG.slice(0,calls).findIndex(note=>t>=note&&t<note+CALL_LENGTH);
+  const settle=Math.max(0,1-(t-BRANCH_LAND)/.28);
+  return {...rest,x:target,y:branch.y,face:turn,cell:reduced?0:song>=0?2:0,
+   squash:reduced?1:1-.07*settle,castShadow:false,depth:branch.depth,song};
+ }
+ if(reduced)return rest;
  const arriving=t<LAND,departing=t>=LEAVE;
  if(arriving||departing){
-  const u=arriving?t/LAND:(t-LEAVE)/(VISIT-LEAVE);
+  const u=arriving?t/LAND:(t-LEAVE)/(BANK_VISIT-LEAVE);
   const away=arriving?1-u:u, travel=arriving?away**1.33:smooth(away);
   const feather=Math.floor(t*(arriving?13:15))%2;
-  return {x:x-.305*travel,y:y-.064*away,bill,cell:arriving&&u>.94?0:4+feather,
-   face:arriving?1:-1,lift:(arriving?37:51)*away**(arriving?1.48:.75),
+  return {x:x-face*.305*travel,y:y-.064*away,bill,cell:arriving&&u>.94?0:4+feather,
+   face:arriving?face:-face,lift:(arriving?37:51)*away**(arriving?1.48:.75),
    tilt:arriving?.20*(1-u)-.12:-.09-.17*away,squash:1,
    alpha:smooth((arriving?u:1-u)/.22),rings:[]};
  }
  const pose=perched(t);
- return {x,y,bill,...pose,face:t>7.14?-1:1,lift:0,alpha:1,
+ return {x,y,bill,...pose,face:!branch&&t>7.14?-face:face,lift:0,alpha:1,
   rings:SIPS.map(at=>t-at).filter(age=>age>=0&&age<.81)};
 }
 
-function stone(c,image,perch,w,h){
- if(!image)return;
- const width=27,height=width*image.height/image.width;
- c.drawImage(image,perch.x*w-width*.53,perch.y*h-height*.40,width,height);
+function songCue(pose,ears,at){
+ if(!(pose?.song>=0)||!ears)return null;
+ const dx=pose.x-ears.x,distance=Space.distance(pose,ears);
+ const level=.36*Math.max(0,1-distance/.48);
+ return level>.025?{id:`shore-bird:${at}:${pose.song}`,level,pan:.78*(clamp(dx*2.1+.5)*2-1)}:null;
 }
 
 function water(c,pose,w,h){
@@ -107,12 +173,14 @@ function paint(c,atlas,pose,w,h){
  const x=pose.x*w,y=pose.y*h;
  const left=(pose.cell%3)*CELL_W,top=Math.floor(pose.cell/3)*CELL_H;
  c.save();c.globalAlpha*=pose.alpha;
- c.fillStyle=`rgba(76,75,59,${.19*Math.max(0,1-pose.lift/50)})`;
- c.beginPath();c.ellipse(x-1,y+2,8+pose.lift*.045,2.0+pose.lift*.025,0,0,Math.PI*2);c.fill();
+ if(pose.castShadow!==false){
+  c.fillStyle=`rgba(76,75,59,${.19*Math.max(0,1-pose.lift/50)})`;
+  c.beginPath();c.ellipse(x-1,y+2,8+pose.lift*.045,2.0+pose.lift*.025,0,0,Math.PI*2);c.fill();
+ }
  c.translate(x,y-pose.lift);c.scale(pose.face,pose.squash);c.rotate(pose.tilt);
  c.drawImage(atlas,left,top,CELL_W,CELL_H,-TOE.x*SCALE,-TOE.y*SCALE,CELL_W*SCALE,CELL_H*SCALE);
  c.restore();
 }
 
-return {site,start,visit,stone,water,paint};
+return {site,start,visit,songCue,water,paint};
 });

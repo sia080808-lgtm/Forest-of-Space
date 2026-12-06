@@ -1019,3 +1019,32 @@ test('the dipping foot shares the ripple contact and keeps its root in place',()
  a.ok(Math.abs(a1*9+c*14+e-15)<1e-9);a.ok(Math.abs(b*9+d*14+f-17)<1e-9);
  a.ok(Math.abs(a1*9+c*4+e-9)<1e-9);a.ok(Math.abs(b*9+d*4+f-4)<1e-9);
 });
+
+test('world picking follows visible pixels and paint order, with a small nearest-edge margin',()=>{
+ const {scene,sandbox}=sceneFixture();
+ const {createCanvas}=require('@napi-rs/canvas');
+ const canvas=createCanvas(420,690);
+ const ctx=canvas.getContext('2d');
+ sandbox.document.createElement=()=>createCanvas(15,15);
+ scene.ctx=ctx;scene.canvas=canvas;
+ scene.drawingPicks=[];
+ const filled=(x,y,w,h)=>probe=>probe.fillRect(x,y,w,h);
+ scene.rememberPick(ctx,'pet','behind',[92,90,25,28],filled(92,90,25,28));
+ scene.rememberPick(ctx,'patch','rock',[100,98,38,32],filled(100,98,35,29));
+ const icon=createCanvas(42,44),ink=icon.getContext('2d');
+ ink.fillRect(9,12,16,18);
+ scene.rememberSprite(ctx,'pet','front',icon,[97,87,42,44]);
+ scene.pickFrame=scene.drawingPicks;scene.drawingPicks=null;
+ const tap=(x,y,editor=false)=>scene.pickAt(scene.camera.world(x,y),editor)?.id;
+ a.equal(tap(110,103),'front','opaque pet in front of rock');
+ a.equal(tap(132,110),'rock','a transparent corner of the pet cannot steal the rock');
+ a.equal(tap(97,104),'behind','only the visible part of the rear character is picked');
+ a.equal(tap(140,112),'rock','a near miss under seven CSS pixels is forgiven');
+ a.equal(tap(146,112),undefined,'bare ground never selects a remote centre');
+ a.equal(tap(110,103,true),'rock','layout mode only targets scenery');
+ scene.drawingPicks=scene.pickFrame;
+ scene.clipForPick(ctx,p=>p.rect(108,90,30,11));
+ scene.rememberPick(ctx,'pet','partly-submerged',[105,90,28,40],filled(105,90,28,40));
+ a.equal(tap(115,96),'partly-submerged','an exposed pixel remains selectable');
+ a.equal(tap(124,111),'rock','a clipped-out pixel cannot steal a visible object');
+});

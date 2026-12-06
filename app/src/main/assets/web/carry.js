@@ -39,8 +39,12 @@ class ForestCarry {
   if(this.scene.placementGrab?.(point)){this.scene.drag='placement';return;}   /* The placement preview follows the finger. */
   if(this.scene.editing){const p=this.scene.patchAt(point);if(p?.id===this.scene.selectedPatch&&this.scene.handleHit(point,p))this.scene.drag=p.id;return;}
   if(this.session?.mode==='choose')return;
-  if(this.scene.inputLocked)return;const pet=b?this.getState().individuals.find(p=>p.id===b.dataset.pet):this.scene.petAt(point);if(!pet||pet.id===this.getState().recruitment.visitor?.id)return;
-  const c=this.candidate={id:pet.id,target:b};c.feedback=setTimeout(()=>b?.classList.add('pressing'),100);c.timer=setTimeout(()=>{if(this.candidate!==c||this.pointers.size!==1)return;this.clearCandidate();this.begin(c.id,'drag',e.pointerId);this.preview(e);this.suppressUntil=performance.now()+700;},350);
+  if(this.scene.inputLocked)return;
+  const hit=this.start.hit=b?{kind:'pet',id:b.dataset.pet}:this.scene.targetAt(point);
+  const pet=hit?.kind==='pet'&&this.getState().individuals.find(p=>p.id===hit.id&&p.active);
+  if(!pet||pet.mounted)return;
+  const target=b??document.getElementById('targets')?.querySelector('[data-pet="'+pet.id+'"]');
+  const c=this.candidate={id:pet.id,target};c.feedback=setTimeout(()=>target?.classList.add('pressing'),100);c.timer=setTimeout(()=>{if(this.candidate!==c||this.pointers.size!==1)return;this.clearCandidate();this.begin(c.id,'drag',e.pointerId);this.preview(e);this.suppressUntil=performance.now()+700;},350);
  }
  startPinch(){const pts=[...this.pointers.values()];if(pts.length!==2)return;this.scene.onManualCamera?.();const r=this.scene.canvas.getBoundingClientRect(),x=(pts[0].x+pts[1].x)/2-r.left,y=(pts[0].y+pts[1].y)/2-r.top;this.pinch={distance:Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),z:this.scene.camera.z,anchor:this.scene.camera.world(x,y)};this.start=null;}
  preview(e){if(!this.session)return;const point=this.scene.point(e),r=this.scene.canvas.getBoundingClientRect();this.session.result=Forest.carryPlacement(this.getState(),this.session.id,point);this.session.pointerPoint=point;
@@ -56,7 +60,7 @@ class ForestCarry {
  up(e){if(!this.pointers.has(e.pointerId))return;this.clearCandidate();const held=this.held,pinch=this.pinch,start=this.start;this.pointers.delete(e.pointerId);
   if(this.blocked||pinch){this.blocked=this.pointers.size>0;this.pinch=null;this.start=null;this.consume(e);}
   else if(held&&this.session.pointer===e.pointerId){this.preview(e);this.finish();this.consume(e);}
-  else if(start&&!start.moved&&this.scene.drag!=='placement'){const p=this.scene.point(e);if(this.session?.mode==='choose'){this.preview(e);this.finish();}else if(this.scene.editing)this.scene.selectLayoutAt(p);else if(!this.scene.inputLocked)this.scene.selectAt(p);this.consume(e);}else this.consume(e);
+  else if(start&&!start.moved&&this.scene.drag!=='placement'){const p=this.scene.point(e);if(this.session?.mode==='choose'){this.preview(e);this.finish();}else if(this.scene.editing)this.scene.selectLayoutAt(p);else if(!this.scene.inputLocked)this.scene.selectAt(p,start.hit??null);this.consume(e);}else this.consume(e);
   if(this.session?.mode==='choose')this.resetTimeout();
   this.scene.drag=null;this.start=null;this.scene.saveCamera();if(this.world.hasPointerCapture?.(e.pointerId))this.world.releasePointerCapture(e.pointerId);
  }
