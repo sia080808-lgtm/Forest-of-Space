@@ -315,7 +315,7 @@ function updateToday(keepCompleted=true){
  if(todayPanel.hidden)return;
  if(!moments.markRead(state))notice('새 장면의 읽음 상태를 저장하지 못했어요.');
  const clips=moments.list(state);
- const {now,history,growth}=ForestToday.collect(state,moments.hiddenEvents(state)),live=$('today-live');
+ const {now,history,growth,habitats}=ForestToday.collect(state,moments.hiddenEvents(state)),live=$('today-live');
  const button=live.querySelector('button');
  // Keep the pointer target in place through a splash's last frame.
  const completed=keepCompleted&&!live.hidden&&history.find(row=>row.liveId===button.dataset.id);
@@ -327,11 +327,13 @@ function updateToday(keepCompleted=true){
  updateMoments(clips,new Set([...linked.values()].filter(Boolean).map(c=>c.id)));
  live.hidden=!feature;
  if(feature){updateText($('today-live-text'),feature.text);updateText(live.querySelector('.today-time'),completed?'조금 전':'지금');button.dataset.id=completed?completed.liveId:now.id;}
- $('today-empty').hidden=!!feature||stories.length>0||clips.length>0||growth.length>0;
+ $('today-empty').hidden=!!feature||stories.length>0||clips.length>0||growth.length>0||habitats.length>0;
  $('today-history-title').hidden=stories.length===0;
  $('today-growth').hidden=growth.length===0;
  renderTodayStories($('today-history'),stories,linked);
  renderTodayStories($('today-growth-list'),growth);
+ $('today-habitats').hidden=habitats.length===0;
+ renderTodayStories($('today-habitats-list'),habitats);
 }
 function renderTodayStories(list,stories,linked){
  const rows=new Map([...list.children].map(row=>[row.dataset.id,row]));
@@ -359,9 +361,9 @@ function renderTodayStories(list,stories,linked){
 }
 function followToday(action,id){
  if(todayPanel.hidden)return;
- const {now,history,growth}=ForestToday.collect(state,moments.hiddenEvents(state));
+ const {now,history,growth,habitats}=ForestToday.collect(state,moments.hiddenEvents(state));
  const item=action==='today-live'?(now?.id===id?now:history.find(row=>row.liveId===id)):
-  history.find(row=>row.id===id)||growth.find(row=>row.id===id);
+  history.find(row=>row.id===id)||growth.find(row=>row.id===id)||habitats.find(row=>row.id===id);
  if(!item?.target){updateToday();return;}
  if(item.target.tree){
   const tree=F.Trees.active(state).find(t=>t.id===item.target.tree);
@@ -435,10 +437,11 @@ scene.onShelterThanksFrame=now=>{
 scene.onMarker=(id,cue,emitter,options)=>{if(!inspector)audio.marker(id,cue,emitter,options);};
 let pendingNeighborSightings;
 const canRecordNeighborSightings=()=>worldReplayActive()&&scene.dialogueEnabled()&&(!adminOn||!adminLock);
-scene.onNeighborSighting=id=>{
+scene.onNeighborSighting=(id,point)=>{
  if(!canRecordNeighborSightings()||state.offline||!state.started)return;
- if(pendingNeighborSightings?.state!==state)pendingNeighborSightings={state,ids:new Set()};
- pendingNeighborSightings.ids.add(id);
+ if(pendingNeighborSightings?.state!==state)pendingNeighborSightings={state,ids:new Set(),habitats:new Map()};
+ if(!point)pendingNeighborSightings.ids.add(id);
+ else if(!pendingNeighborSightings.habitats.has(id))pendingNeighborSightings.habitats.set(id,{x:point.x,y:point.y});
 };
 function worldReplayActive(){
  return tab==='world'&&foreground&&!storySession&&!adminOpen&&!inspector&&!editor&&
@@ -750,7 +753,7 @@ function lakeNeighbors(){
  },
  observedNeighbor('lake-carp','잉어','호수를 넓게 헤엄치며 진흙 속 작은 먹이를 찾아요. 장구벌레가 많이 모이면 한 마리 건져 먹고, 잔잔한 날에는 수면 밖으로 뛰어오르기도 해요.','assets/forest/lake/life-carp.png',12),
  observedNeighbor('lake-catfish','메기','낮에는 갈대 가까운 물밑에서 쉬어요. 밤에는 호수 안쪽을 돌아다니며 가까이 온 송사리를 사냥해요. 깊이 잠수한 자리에는 작은 기포가 올라와요.','assets/forest/lake/life-catfish.png',12),
- observedNeighbor('shore-bird','작은 새','바람이 잔잔한 아침이면 호숫가 여기저기에 내려앉아 물을 마셔요. 근처에 앉을 만한 가지가 있으면 잠시 쉬며 지저귀어요.','assets/forest/creatures/shore-bird.png')];
+ observedNeighbor('shore-bird','작은 새','바람이 잔잔한 아침이면 호숫가 여기저기에 내려앉아 물을 마셔요. 가끔 얕은 물에서 날개를 적셔요. 근처에 앉을 만한 가지가 있으면 잠시 쉬며 지저귀어요.','assets/forest/creatures/shore-bird.png')];
 }
 function meadowNeighbors(){
  return [
@@ -2497,13 +2500,12 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  const guest=F.Recruitment.visible(state),guestEngaged=tab==='visit'||!!guest&&tab==='world'&&selected===guest.id&&!$('select-card').hidden&&!editor;
  const leafWatch=scene.dialogueEnabled()&&!scene.paused?scene.shoreWatch?.request(scene.phase,next.worldTick):null;
  const gestureOnScreen=scene.ready&&!scene.paused&&!adminOn&&scene.dialogueEnabled()?scene.socialGestureOnScreen:null;
- const neighborSightings=pendingNeighborSightings?.state===state&&canRecordNeighborSightings()?
-  pendingNeighborSightings.ids:null;
+ const sightings=pendingNeighborSightings?.state===state&&canRecordNeighborSightings()?pendingNeighborSightings:null;
  pendingNeighborSightings=null;
  // Leave enough of this second to show both looks before the next simulation tick.
  const shelfInviteOnScreen=acc<.2?gestureOnScreen:null;
  const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held,shelterCarry:true,guestEngaged,puddleOnScreen,leafWatch,
-  playerGreetingOnScreen:gestureOnScreen,shelfInviteOnScreen,neighborSightings,allowSquirrelSeeds:!editor});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
+  playerGreetingOnScreen:gestureOnScreen,shelfInviteOnScreen,neighborSightings:sightings?.ids,habitatSightings:sightings?.habitats,allowSquirrelSeeds:!editor});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
  if(carry.held){
   const friend=next.individuals.find(p=>p.id===carry.held);
   if((next.weather.wind>=60||friend?.B<20)&&!F.Objects.shelterNeed(next,friend)){

@@ -12,7 +12,7 @@ const SPECIES=Object.freeze({
  'land-snail':{name:'육지달팽이',size:19,still:2,text:'비 갠 남쪽 숲길에서 육지달팽이를 만났어요.',
   guide:'비가 갠 뒤 촉촉한 이끼와 돌 가장자리를 찾아가요. 길게 더듬이를 내밀고 지나간 자리에 잠깐 은빛 자국을 남겨요.'},
  hedgehog:{name:'고슴도치',size:36,still:1,text:'해 질 녘 남쪽 숲의 덤불에서 고슴도치를 만났어요.',
-  guide:'잔잔한 저녁에 남쪽 숲의 낙엽더미를 킁킁거리다가 덤불로 돌아가요.'},
+  guide:'잔잔한 저녁, 남쪽 숲의 낙엽더미를 코로 밀고 둥글게 몸을 말아 쉬어요. 일어나면 등에 얹힌 잎을 털고 덤불로 돌아가요.'},
  squirrel:{name:'청설모',size:38,still:1,text:'남쪽 숲에서 씨앗을 쥔 청설모를 만났어요.',
   guide:'가을 아침에 자란 나무의 씨앗을 낙엽 아래 숨겨요. 다시 찾아 먹기도 하고, 남겨진 씨앗은 비가 지난 뒤 같은 나무의 묘목으로 자라요.'},
  salamander:{name:'도롱뇽',size:24,still:1,text:'봄비 갠 남쪽 숲에서 도롱뇽을 만났어요.',
@@ -38,7 +38,7 @@ const GROUND=Object.freeze({
  squirrel:[[.79,1.86,1.08,1.925],[1.31,2.16,1.59,2.20],[2.63,1.60,2.89,1.69]],
  salamander:[[.37,1.733,.265,1.706],[2.73,1.552,2.82,1.515]]
 });
-const DURATIONS={grasshopper:46,'land-snail':76,hedgehog:27,squirrel:CLIMB_END,salamander:35};
+const DURATIONS={grasshopper:46,'land-snail':76,hedgehog:33,squirrel:CLIMB_END,salamander:35};
 const clamp=u=>Math.max(0,Math.min(1,u));
 const ease=u=>{const k=clamp(u);return k*k*(3-2*k);};
 const point=(x,y)=>({x,y});
@@ -282,6 +282,20 @@ function groundPose(kind,route,age,still){
  const {from,to,stop,site}=route,first=stop??to,face=Math.sign(first.x-from.x)||1;
  const habitat=site?.kind,habitatId=site?.id,seedHome=route.seedHome??site;
  const workFace=stop?Math.sign(seedHome.x-stop.x)||face:face;
+ if(kind==='hedgehog'&&site){
+  const tucked=between(to,site,.21),rest=includes(age,12.4,20.7);
+  const at=age<5?between(from,to,ease(age/5)):age<10?to:
+   age<12.4?between(to,tucked,ease((age-10)/2.4)):age<22.1?tucked:
+   age<24?between(tucked,to,ease((age-22.1)/1.9)):between(to,from,ease((age-24)/9));
+  const curl=ease((age-11.1)/1.3)*(1-ease((age-20.7)/1.45));
+  const stable=age<5||age>=24?from:rest?tucked:to;
+  return {...(still?stable:at),habitat,habitatId,face:age<24?face:-face,
+   frame:still?(rest?5:1):age<5||age>=24?2+Math.floor(age*3.2)%2:age<10?4:5,
+   lift:0,curl:still?Number(rest):curl,resting:rest,restPoint:{x:site.x,y:site.y},leafAge:still?null:age,
+   sniff:still?0:includes(age,5,9.9)?Math.max(0,Math.sin((age-5)*5.2)):0,
+   breath:still?0:Math.sin(age*3.1)*curl,
+   shake:still?0:Math.sin((age-22.1)*21)*ease((age-22.1)/.18)*(1-ease((age-22.52)/.64))};
+ }
  if(still)return {...(site?first:between(from,to,.34)),habitat,habitatId,face:workFace,frame:SPECIES[kind].still,lift:0};
  if(kind==='hedgehog'){
   if(age<5)return {...between(from,to,ease(age/5)),face,frame:age<1.5?0:2+Math.floor(age*3)%2,lift:0};
@@ -345,8 +359,10 @@ function frame(memo,s,event,time,perches,still){
   if(!live||live.stored||live.x!==tree.x||live.y!==tree.y||Trees.stage(live)!==tree.stage)state.route=null;
  }
  state.last=time;
+ const end=event.kind==='hedgehog'&&!site?27:event.duration;
+ if(age>=end)return null;
  const fade=tree&&!still ? .24 : 2.6;
- const opacity=ease(age/.75)*ease((event.duration-age)/fade);
+ const opacity=ease(age/.75)*ease((end-age)/fade);
  const q=event.kind==='grasshopper'?grasshopper(s,state,event,time,perches,still):
   state.route&&groundPose(event.kind,state.route,age,still);
  return q?{...q,kind:event.kind,opacity}:null;
@@ -377,13 +393,47 @@ function paint(c,q,w,h,art){
   c.restore();c.save();
  }
  c.globalAlpha*=q.opacity;c.translate(x,y+(q.sniff||0)*.45);c.scale(q.face,1);
+ if(q.kind==='hedgehog'){
+  c.fillStyle='rgba(71,52,39,.15)';c.beginPath();c.ellipse(0,.5,7.2-(q.curl||0)*1.5,1.2,0,0,2*Math.PI);c.fill();
+ }
  if(q.seed!=null){
   const u=ease(q.seed),destX=(q.seedHome.x-q.x)*w*q.face,destY=(q.seedHome.y-q.y)*h;
   const sx=px*.20+(destX-px*.20)*u,sy=-px*.23+(destY+px*.23)*u;
   c.save();c.globalAlpha*=ease((1-q.seed)/.22);c.fillStyle='#86633c';
   c.beginPath();c.ellipse(sx,sy,1.9,1.25,-.38,0,Math.PI*2);c.fill();c.restore();
  }
- c.drawImage(art,q.frame*n,0,n,art.height,-anchorX,-anchorY,px,px);
+ if(q.curl){
+  const fur=q.curl,alpha=c.globalAlpha;
+  c.save();
+  c.rotate((q.shake||0)*.04);
+  c.scale(1-.16*fur,1-.04*fur+(q.breath||0)*.013);
+  c.globalAlpha=alpha*(1-fur);
+  c.drawImage(art,q.frame*n,0,n,art.height,-anchorX,-anchorY,px,px);
+  c.globalAlpha=alpha*fur;
+  // Wrap the existing painted spine coat around the curled silhouette. The eye and feet are tucked inside.
+  const k=px/160;
+  c.translate(-3*k,0);c.scale(k,k);
+  c.beginPath();c.moveTo(-54,-10);c.bezierCurveTo(-65,-34,-60,-65,-40,-76);
+  c.bezierCurveTo(-23,-91,12,-88,31,-69);c.bezierCurveTo(51,-53,54,-26,39,-10);
+  c.bezierCurveTo(23,3,-33,5,-54,-10);c.closePath();c.clip();
+  c.fillStyle='#78604d';c.fillRect(-65,-91,120,97);
+  c.drawImage(art,5*n+37,58,59,49,-65,-91,120,97);
+  const shade=c.createLinearGradient(0,-76,0,1);
+  shade.addColorStop(0,'rgba(232,206,168,.15)');shade.addColorStop(.56,'rgba(121,91,67,0)');
+  shade.addColorStop(1,'rgba(59,42,29,.42)');c.fillStyle=shade;c.fillRect(-65,-91,120,97);
+  // Turn the same cheek and ear inward. Cover the open eye with adjoining cheek
+  // texture and add the single closed lid from the resting angle.
+  c.save();c.translate(18,-16);c.rotate(-.25);c.scale(-1,1);
+  c.drawImage(art,5*n+89,89,42,34,-20,-16,41,33);
+  c.save();c.beginPath();c.ellipse(3,4,6,5,0,0,2*Math.PI);c.clip();
+  c.drawImage(art,5*n+102,101,7,6,-3,-1,12,10);c.restore();
+  c.strokeStyle='#654c3c';c.lineWidth=1.7;c.lineCap='round';
+  c.beginPath();c.moveTo(-.4,3.1);c.quadraticCurveTo(3,5.7,6.8,2.9);c.stroke();
+  c.restore();c.restore();
+ }else{
+  if(q.shake)c.rotate(q.shake*.055);
+  c.drawImage(art,q.frame*n,0,n,art.height,-anchorX,-anchorY,px,px);
+ }
  c.restore();
 }
 

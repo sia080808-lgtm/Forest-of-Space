@@ -121,3 +121,25 @@ test('the atlas key poses and bow transitions draw with real alpha',async()=>{
  assert.ok(pixels.some((n,i)=>i%4===3&&n>150));
  assert.equal(JSON.stringify(s),before);
 });
+
+test('the occasional bath uses real shallow water, two timed drops, and the normal exit',()=>{
+ const s=lake(),base=1200+76+17;
+ s.worldTick=base;s.climate.T=60;
+ const route=Bird.site(s);
+ assert.ok(route.bath&&F.World.waterD(route.bath.x,route.bath.y)<1);
+ assert.equal(Bird.site(s,0).bath,null);
+ for(const age of [7.14,7.87]){
+  const q=Bird.visit(s,base+age,route,base);
+  assert.ok(q.bathing&&q.rings.length);
+  assert.deepEqual(q.waterPoint,route.bath);
+  assert.equal(Bird.soundCue(q,q,base).cue,'shoreBirdBath');
+  assert.equal(Bird.soundCue(q,{x:-1,y:0},base),null);
+ }
+ assert.equal(Bird.visit(s,base+8,route,base).bathing,true);
+ assert.equal(Bird.visit(s,base+9.7,route,base).x,route.x);
+ assert.equal(Bird.visit(s,base+13,route,base),null);
+ s.settings.reducedMotion=true;
+ assert.deepEqual(Bird.visit(s,base+7.14,route,base).rings,[]);
+ s.climate.T=30;
+ assert.equal(Bird.site(s).bath,null);
+});

@@ -137,11 +137,15 @@ test('actual southern leaf piles draw the morning squirrel and evening hedgehog 
  assert.equal(returning.climb,undefined);
 
  const evening=garden(16159),hedge=visits(evening).find(q=>q.kind==='hedgehog'),leaves=makePile(evening),memo={};
- const sniff=South.frame(memo,evening,hedge,hedge.at+11,[],false);
+ const sniff=South.frame(memo,evening,hedge,hedge.at+6.5,[],false);
  assert.equal(sniff.habitatId,leaves.id);
  assert.ok(sniff.sniff>0&&F.Space.distance(sniff,leaves)<.075);
+ const resting=South.frame(memo,evening,hedge,hedge.at+16,[],false);
+ assert.ok(resting.resting&&resting.curl>.99&&F.Space.distance(resting,leaves)<.075);
+ assert.deepEqual(resting.restPoint,{x:leaves.x,y:leaves.y});
+ assert.equal(South.frame({},evening,hedge,hedge.at+16,[],true).leafAge,null);
  leaves.O=0;leaves.U=4;
- assert.equal(South.frame(memo,evening,hedge,hedge.at+12,[],false),null);
+ assert.equal(South.frame(memo,evening,hedge,hedge.at+17,[],false),null);
  const next=South.frame({},evening,hedge,hedge.at+12,[],false);
  assert.equal(next.habitatId,undefined,'compost alone must never be treated as a leaf pile');
 });

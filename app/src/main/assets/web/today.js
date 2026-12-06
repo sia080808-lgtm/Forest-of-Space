@@ -69,7 +69,7 @@ function liveScene(s){
 
 function historyItem(s,event){
  const {type,text,individual,discovery,tick}=event;
- if(!STORIES.has(type)||typeof text!=='string'||!text.trim()||discovery?.startsWith?.('skill-'))return null;
+ if(!STORIES.has(type)||typeof text!=='string'||!text.trim()||discovery?.startsWith?.('skill-')||Object.hasOwn(World.HABITAT_SIGHTINGS,discovery))return null;
  const p=individual&&s.individuals.find(q=>q.id===individual);
  const fireflies=discovery==='lake-fireflies'||type==='world'&&text.includes('반딧불');
  const view=event.viewPoint||(fireflies&&World.lakeOpen(s)?lakePoint:discovery==='neighbor'?Objects.patch(s,'crevice'):null);
@@ -104,6 +104,14 @@ function growthStories(s,day){
  return rows.sort((a,b)=>b.tick-a.tick).slice(0,RECENT_LIMIT);
 }
 
+function habitatStories(s){
+ return Object.keys(World.HABITAT_SIGHTINGS).flatMap(id=>{
+  const entry=s.discoveries?.[id],point=entry?.viewPoint;
+  if(!World.inside(s,point,World.bounds(s)))return [];
+  return [{id:'habitat:'+id,tick:entry.tick,label:'처음 본 자리',text:entry.text,target:{point,neighbor:true}}];
+ }).sort((a,b)=>b.tick-a.tick);
+}
+
 function collect(s,hiddenEvents){
  const now=liveScene(s),history=[],seen=new Set();
  const day=Math.floor(s.worldTick/Env.DAY_SECONDS),walks=PlaceMemories.trailStories(s);
@@ -117,7 +125,7 @@ function collect(s,hiddenEvents){
   history.push({id:JSON.stringify([event.id,event.tick,event.type,event.text,event.individual,event.companion]),
    eventId:event.id,tick:event.tick,individual:event.individual,...row});
  }
- return {now,history,growth:growthStories(s,day)};
+ return {now,history,growth:growthStories(s,day),habitats:habitatStories(s)};
 }
 return {collect};
 });
