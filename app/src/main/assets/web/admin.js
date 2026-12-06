@@ -22,9 +22,13 @@ const STATS=Object.freeze({
 const pick=(F,s,who)=>s.individuals.filter(p=>who==='all'?p.active:p.id===who);
 function water(s,p,next){const d=next-p.B;p.B=next;s.ledger.admin=(s.ledger.admin||0)+d;}
 function root(s,p,next){const d=next-p.Q;p.Q=next;s.ledger.admin=(s.ledger.admin||0)+d;}
+function clearFishScene(lake){
+ if(!lake)return;
+ delete lake.carpJumpAt;delete lake.carpReedWave;delete lake.catfishMoonPass;
+}
 // time: jump forward to the next moment of that time of day (the clock never goes back)
 function time(F,s,key){const t=TIMES[key];if(!t)throw Error('시간을 고를 수 없어요.');const now=((s.worldTick%1200)+1200)%1200;let d=t[0]-now;if(d<=0)d+=1200;s.worldTick+=d;/* 1.2.1 (user: "아침 한낮이런거 누르면 해당 시간으로만 가야하는데 계절 앞뒤로 바뀌는 버그"): the jump only moves the time of day — the season calendar moves with it so the season and its day stay put */if(s.environment?.calendar)s.environment.calendar.start+=d;
- if(s.world?.lake)delete s.world.lake.carpJumpAt;
+ clearFishScene(s.world?.lake);
  for(const field of ['cherryThawTick','meadowBroodAt'])if(Number.isFinite(s.environment?.[field]))s.environment[field]+=d;
  return ro(t[1])+' 시간을 옮겼어요.';}
 function advance(F,s,seconds){if(![60,600,1200].includes(seconds))throw Error('진행 시간을 고를 수 없어요.');F.advance(s,seconds);return (seconds/60)+'분을 실제로 진행했어요.';}
@@ -55,7 +59,7 @@ function seasonPreview(F,live,index,day,{timeKey='noon',weatherKey='sun'}={}){
  if(F.World.lakeOpen(s)){
   const lake=s.world.lake;
   lake.ice={year:index===0?cal.year-2:cal.year-1,start:coldWinter?0:null};
-  lake.lilies=[];lake.life=[];delete lake.carpJumpAt;delete lake.mosquitoHunt;
+  lake.lilies=[];lake.life=[];clearFishScene(lake);delete lake.mosquitoHunt;
   if(index!==3){
    const shown=s.worldTick,first=s.environment.calendar.start+E.YEAR+2*E.DAY_SECONDS;
    lake.nextLily=first;lake.nextLife=first;

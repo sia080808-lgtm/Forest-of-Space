@@ -1825,6 +1825,46 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(doc.getElementById('today-panel').hidden,true);
  console.log('PASS: the guide and Today follow living neighbors at their latest positions');
 }
+{
+ const garden=F.clone(initialSave),R=F.World.Reeds;
+ F.World.openLake(garden);
+ garden.sunlight.balance=28;
+ importSave(garden);
+ const ed=win.document.getElementById('editor'),measureEditor=ed.getBoundingClientRect;
+ ed.getBoundingClientRect=()=>({top:550,bottom:762,left:0,right:420,width:420,height:212});
+ click('#sunlight-balance');
+ click(shopCard('reed'));
+ const camera=scene.camera.snapshot(),firstPoint={...scene.shopPreview.point};
+ const next='[data-action="shop-save-next"]';
+ failed=true;
+ click(next);
+ assert.equal(R.all(getState()).length,4);
+ assert.equal(getState().sunlight.balance,28);
+ assert.deepEqual({...scene.shopPreview.point},firstPoint);
+ failed=false;
+ click(next);
+ assert.equal(R.all(saved).length,5);
+ assert.equal(saved.sunlight.balance,14);
+ const stayed=scene.camera.snapshot();
+ assert.equal(stayed.z,camera.z);
+ assert.ok(Math.abs(stayed.cx-camera.cx)<1e-9&&Math.abs(stayed.cy-camera.cy)<1e-9);
+ assert.equal(scene.shopPreview.id,'reed-2');
+ assert.deepEqual({...scene.shopPreview.point},R.candidates(getState(),firstPoint)[0]);
+ click('[data-action="cancel-layout"]');
+ assert.equal(R.all(saved).length,5);
+ assert.equal(getState().sunlight.balance,14);
+ assert.equal(scene.shopPreview,null);
+ click(shopCard('reed'));
+ click(next);
+ assert.equal(R.all(saved).length,6);
+ assert.equal(saved.sunlight.balance,0);
+ assert.equal(scene.shopPreview,null);
+ assert.match(win.document.querySelector(shopCard('reed')).textContent,/6\/20.*부족/);
+ click('[data-action="cancel-layout"]');
+ ed.getBoundingClientRect=measureEditor;
+ importSave(initialSave);
+ console.log('PASS: reed repeat placement keeps the camera, writes once, and stops when sunlight runs out');
+}
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');
