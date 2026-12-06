@@ -104,7 +104,7 @@ function drawSet(c,a,set,p,opt,t,part){
  const sit=opt.sit||0,lift=()=>bodyPose(c,p,sit);
  if(part!=='leaves'){
  c.save();lift();img('body');eyes(c,set,m,p,a,opt,t);c.restore();
- for(const i of [0,1]){const f=p.feet[i],[fx,fy]=m.feet[i];c.save();c.translate(f.dx,f.dy+p.bob+p.sink*(1-sit));c.translate(fx,fy);c.rotate(f.rot);c.translate(-fx,-fy);img(i?'foot-right':'foot-left');c.restore();}
+ for(const i of [0,1]){const f=p.feet[i],[fx,fy]=m.feet[i];c.save();opt.tap?.(c,i?1:-1,fx,ANCHOR[1],fy-6);c.translate(f.dx,f.dy+p.bob+p.sink*(1-sit));c.translate(fx,fy);c.rotate(f.rot);c.translate(-fx,-fy);img(i?'foot-right':'foot-left');c.restore();}
  if(part==='base')return;
  }
  c.save();lift();

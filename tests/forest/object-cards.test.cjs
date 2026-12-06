@@ -51,3 +51,20 @@ test('shelter counts quarter spaces separately from occupants and respects Eleph
 test('shade, rock and crevice expose their own effects and directional wind, not common filler',()=>{const s=F.create();a.equal(metric(C.model(s,'shade'),'shade'),'35%');a.equal(metric(C.model(s,'shade'),'rain'),'50%');a.equal(metric(C.model(s,'rock'),'drain'),'최대 6 / 분');s.weather.wind=40;s.weather.wind_dir=Math.PI;let m=C.model(s,'crevice');a.equal(metric(m,'wind'),'20 / 100');a.equal(metric(m,'reduction'),'50%');s.weather.wind_dir=0;a.equal(metric(C.model(s,'crevice'),'reduction'),'0%');});
 test('litter status follows the same decomposition calculation and shared budget as the engine',()=>{const s=F.create(),z=F.Objects.patch(s,'litter');z.O=70;z.S=z.cap*.5;s.worldTick=10;s.objects.playBoostUntil=130;let m=C.model(s,'litter');a.equal(m.rows.find(x=>x[0]==='거름이 되는 속도')[1],'1.5 / 분');z.O=0;m=C.model(s,'litter');a.equal(m.rows.find(x=>x[0]==='거름이 되는 속도')[1],'0 / 분');a.match(m.status,/거름은 흡수/);});
 test('rendering all seven cards does not alter RNG, resources or task state; names are escaped',()=>{const s=F.create();s.patches.find(x=>x.id==='moss').name='<script>test</script>';const before=JSON.stringify(s);for(const id of ['litter','moss','spring','shade','rock','crevice','shelter-0'])a.match(C.render(s,id),/data-metric/);a.equal(JSON.stringify(s),before);a.ok(!C.render(s,'moss').includes('<script>test</script>'));a.equal(C.model(s,'missing'),null);});
+
+test('a squirrel-grown cherry keeps its recorded place and actual growth dates through a move',()=>{
+ const s=F.create(0,2);
+ s.worldTick=15000;
+ F.World.openLake(s);F.Shelter.discoverSouth(s);
+ s.world.trees=[{id:'cherry-1',x:1.92,y:1.83,origin:'squirrel',growthAge:3600,youngAt:10900,matureAt:13300,
+  seedHistory:{x:1.92,y:1.83,buriedAt:7400,emergedAt:9700}}];
+ const old=C.treeHistory(s,'cherry-1');
+ a.equal(old.place,'남쪽 숲');
+ a.equal(old.frames[0].stamp,'가을 3일째');
+ a.equal(old.frames[1].stamp,'겨울 3일째');
+ F.layout(s,{'cherry-1':{x:1.92,y:1.89}});
+ a.deepEqual(C.treeHistory(F.migrate(F.clone(s),0),'cherry-1'),old);
+ a.match(C.render(s,'cherry-1'),/성장 사진 저장/);
+ F.storeObject(s,'cherry-1');
+ a.equal(C.treeHistory(s,'cherry-1'),null);
+});

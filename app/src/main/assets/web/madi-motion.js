@@ -248,14 +248,15 @@
   }
 
   function draw(ctx, art, clip, seconds, options = {}) {
-    const p = options.pose ?? poseAt(clip,seconds,options);
+    const base = options.pose ?? poseAt(clip,seconds,options);
+    const p = options.tap ? {...base,reveal:options.tapReveal} : base;
     const scale = options.scale ?? 1, x = options.x ?? 0, y = options.y ?? 0;
     ctx.save();
     ctx.translate(x + p.rootX*scale,y + p.rootY*scale);
     ctx.scale(1,p.squash);
     if (p.rear) rig.drawBack(ctx, art, { scale,settle:p.seated,sway:p.sway,flip:options.flip,leafState:options.leafState,snow:options.snow });
     else rig.draw(ctx, art, options.leafTilt ? {...p,leaf:p.leaf-options.leafTilt*3} : p,
-      { scale,flip:options.flip,leafState:options.leafState,snow:options.snow,bodyCover:options.bodyCover });
+      { scale,flip:options.flip,leafState:options.leafState,snow:options.snow,bodyCover:options.bodyCover,tap:options.tap });
     ctx.restore();
     return p;
   }

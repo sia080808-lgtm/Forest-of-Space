@@ -314,6 +314,10 @@ function validate(s){
   if(t.growthAge!==undefined&&(!Number.isInteger(t.growthAge)||t.growthAge<0||t.growthAge>MATURE_AGE))
    throw Error('나무 성장 기록을 확인해 주세요.');
   const validTick=tick=>Number.isSafeInteger(tick)&&tick>0&&tick<=s.worldTick;
+  const story=t.seedHistory;
+  if(story!==undefined&&(t.origin!=='squirrel'||!story||!validTick(story.buriedAt)||
+   !validTick(story.emergedAt)||story.emergedAt<story.buriedAt||!Number.isFinite(story.x)||!Number.isFinite(story.y)||
+   !World.inside(s,story)))throw Error('나무가 싹튼 자리 기록을 확인해 주세요.');
   if(t.youngAt!==undefined&&(!validTick(t.youngAt)||stage(t)<1)||
      t.matureAt!==undefined&&(!validTick(t.matureAt)||stage(t)<2||t.youngAt>=t.matureAt))
    throw Error('나무 성장 시점을 확인해 주세요.');

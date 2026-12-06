@@ -999,3 +999,23 @@ test('shade copies and restoration previews keep one foliage pass in perspective
  for(const layer of layers)scene.paintVegetation(scene.ctx,layer,360,576);
  a.deepEqual(rendered,[[back.id,'base'],[back.id,'leaves'],[front.id,'leaves'],[tree.id,'tree']]);
 });
+
+test('the dipping foot shares the ripple contact and keeps its root in place',()=>{
+ const {scene,calls,sandbox}=sceneFixture();
+ const play=vm.runInContext('({rainStep,rainContact,positionRainFoot})',sandbox);
+ const pos={x:.31,y:.78},pool={point:{x:.33,y:.78},radius:.04,amount:.8,cap:1};
+ const {x,y}=play.rainContact(pos,42,1,pool,-1,scene.w,scene.h,false);
+ scene.rainSplash(pos,42,.50,false,[[.52,1]],pool,-1);
+ a.equal(calls.some(call=>call.k==='ellipse'),false);
+ scene.rainSplash(pos,42,.52,false,[[.52,1]],pool,-1);
+ a.ok(calls.some(call=>call.k==='ellipse'&&call.args[0]===x&&call.args[1]===y));
+ const stroke=play.rainStep(.52,[[.52,1]],1);
+ a.equal(stroke.lift,0);a.equal(stroke.reach,1);
+ a.ok(play.rainStep(.35,[[.52,1]],1).lift>.5);
+ a.equal(play.rainStep(1.1,[[.52,1]],1),null);
+ calls.length=0;
+ play.positionRainFoot(scene.ctx,1,1,9,14,4,{x:15,y:17},1);
+ const {args:[a1,b,c,d,e,f]}=calls.find(call=>call.k==='transform');
+ a.ok(Math.abs(a1*9+c*14+e-15)<1e-9);a.ok(Math.abs(b*9+d*14+f-17)<1e-9);
+ a.ok(Math.abs(a1*9+c*4+e-9)<1e-9);a.ok(Math.abs(b*9+d*4+f-4)<1e-9);
+});

@@ -548,6 +548,31 @@ function guestCard(card,v){
  if(settle)settle.disabled=full;
 }
 function closeCard(){closeToday();releaseFriendFocus();delete $('select-card').dataset.guestKey;delete $('select-card').dataset.key;delete $('select-card').dataset.objectId;delete $('select-card').dataset.objectHtml;$('select-card').classList.remove('object-card');selected=null;patchSelected=null;scene.selected=null;$('select-card').hidden=true;}
+function treeHistoryPhoto(id){
+ const history=ForestObjectCards.treeHistory(state,id);
+ if(!history)return null;
+ const key=JSON.stringify(history);
+ if(scene.treeHistoryCache?.key===key)return scene.treeHistoryCache;
+ const canvas=document.createElement('canvas'),columns=history.frames.length;
+ canvas.width=columns*272;canvas.height=222;
+ const c=canvas.getContext('2d'),T=F.Trees,type=history.type;
+ c.fillStyle='#f4eddf';c.fillRect(0,0,canvas.width,canvas.height);
+ for(const [i,frame] of history.frames.entries()){
+  const center=i*272+136,stage=frame.stage,img=stage===0?scene.assets.treeGrowth:scene.assets[type+'Seasons'];
+  if(!img)return null;
+  const col=F.Environment.SEASONS.indexOf(frame.season),cols=stage===0?6:2,rows=stage===0?6:2;
+  const x=stage===0?col:col%2,y=stage===0?({cherry:0,zelkova:2,willow:4}[type]):Math.floor(col/2);
+  const sw=img.width/cols,sh=img.height/rows;
+  const image=T.visual({id,growthAge:stage===0?0:T.MATURE_AGE});
+  const w=image.width*226,h=image.height*340;
+  c.fillStyle='#e6dfcc';c.beginPath();c.ellipse(center,159,24+w*.20,4+h*.05,0,0,Math.PI*2);c.fill();
+  c.drawImage(img,x*sw,y*sh,sw,sh,center-w*image.anchor,158-h*.96,w,h);
+  c.textAlign='center';c.fillStyle='#48513a';c.font='600 15px sans-serif';c.fillText(frame.title,center,181);
+  if(frame.stamp){c.font='12px sans-serif';c.fillStyle='#766c5a';c.fillText(frame.stamp,center,201);}
+  if(i){c.fillStyle='#e1d9c8';c.fillRect(i*272,15,1,192);}
+ }
+ return scene.treeHistoryCache={key,url:canvas.toDataURL('image/png'),caption:history.name+' · 청설모가 심은 나무의 성장 기록'};
+}
 function updateObjectCard(card,id){
  const memory=F.PlaceMemories.latest(state,id);
  const clip=memory&&moments.placeClip(state,id,memory);
@@ -579,6 +604,12 @@ function updateObjectCard(card,id){
   card.scrollTop=scroll;
  }
  card.dataset.objectHtml=html;
+ const treeImage=card.querySelector('[data-tree-history-image]');
+ if(treeImage){
+  const photo=treeHistoryPhoto(id);
+  if(photo&&treeImage.src!==photo.url)treeImage.src=photo.url;
+  treeImage.hidden=!photo;
+ }
 }
 function previewObjectUpgrade(id){try{const next=F.Objects.planUpgrade(state,id),u=F.Objects.upgradeStatus(state,id);dialog('자리를 넓힐까요?','보유량 '+u.capacity+' → '+u.nextCapacity+'. 지금 남아 있는 양은 그대로이고 비용은 없어요.',[{label:'취소',fn:closeDialog},{label:'넓히기',fn:()=>commit(s=>{F.Objects.upgrade(s,id);F.event(s,'object-upgrade','자리를 넓혔어요.',{object:id});},()=>{closeDialog();showCard();})}]);scene.objectExpansionPreview={id,scale:F.Objects.scale(next,id)};}catch(e){notice(e.message);}}
 function hangoutRow(p){
@@ -1865,7 +1896,7 @@ function renderAlbum(page){
   return;
  }
  page.insertAdjacentHTML('beforeend','<div class="album-grid">'+album.photos.map(row=>
-  '<button class="album-tile" data-action="album-photo" data-id="'+row.id+'"><img src="'+escape(row.thumb)+'" alt="" loading="lazy"><span>'
+  '<button class="album-tile'+(row.caption?.endsWith('청설모가 심은 나무의 성장 기록')?' album-tree-growth':'')+'" data-action="album-photo" data-id="'+row.id+'"><img src="'+escape(row.thumb)+'" alt="" loading="lazy"><span>'
   +escape(row.caption||date(row.created)||'숲의 사진')+'</span></button>').join('')+'</div>');
 }
 function seasonAlbumMarkup(){
@@ -2240,6 +2271,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
    selected=child.id;renderPage();targets();notice(child.generation+'세 친구가 자라났어요.');
   });return;
  }
+ if(a==='tree-history-photo'){const photo=treeHistoryPhoto(b.dataset.id);if(photo)saveForestPhoto(photo.url,photo.caption);return;}
  if(a==='tree-assign'||a==='tree-unassign'){commit(s=>{F.Trees.assignPerch(s,b.dataset.id,b.dataset.friend);},showCard);return;}
  if(a==='object-expand'){previewObjectUpgrade(b.dataset.id);return;}
  if(a==='facility-expand'&&facilityDraft?.kind==='move'){startFacilityEdit(facilityDraft.id,'expand');return;}

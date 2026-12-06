@@ -10,8 +10,21 @@ const PERCH_HINT={
  zelkova:'엘레판과 슈퍼범은 굵은 줄기에, 작은 성체 친구는 낮은 가지에 자리를 잡아요.',
  willow:'물을 좋아하는 코로나와 슈퍼범이 물가의 줄기에 자리를 잡아요.'
 };
+function treeHistory(s,id){
+ const tree=F.Trees.active(s).find(t=>t.id===id);
+ if(tree?.origin!=='squirrel')return null;
+ const season=tick=>F.Environment.calendar({...s,worldTick:tick??s.worldTick});
+ const stamp=tick=>tick!=null?season(tick).name+' '+season(tick).day+'일째':'';
+ const type=F.Trees.kind(id),story=tree.seedHistory;
+ const place=story?F.World.REGION_NAMES[F.World.regionAt(s,story)]:'';
+ const first=story?.emergedAt;
+ return {id,type,name:F.Trees.TYPES[type].name,place,
+  frames:[{stage:0,title:'묘목',season:season(first).id,stamp:stamp(first)},
+   ...(F.Trees.stage(tree)===2?[{stage:2,title:'성목',season:season(tree.matureAt).id,stamp:stamp(tree.matureAt)}]:[])]};
+}
 function treePerch(s,id,type,m){
  const growth=F.Trees.growthStatus(s,id);
+ m.treeHistory=treeHistory(s,id);
  m.rows.unshift(['성장 단계',growth.name]);
  if(growth.stage<2){
   const next=growth.stage===0?'어린나무':'성목';
@@ -120,15 +133,19 @@ function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelte
  const memoryNote=memory?'<section class="object-memory" aria-label="이 자리의 기억"><div><small>이 자리의 기억 · '+escape(memory.label)+'</small>'
   +'<p>'+escape(memory.text)+'</p></div>'+(memory.clipId?'<button type="button" class="today-replay-play" data-action="place-replay" data-id="'
   +escape(memory.clipId)+'" aria-label="이 자리의 장면 재생">▶ 재생</button>':'')+'</section>':'';
+ const history=m.treeHistory,treeRecord=history?'<section class="object-tree-history" aria-label="나무 성장 기록"><p>청설모가 '+(history.place?escape(history.place)+'에 ':'')+'묻은 씨앗에서 자랐어요.</p>'
+  +'<img data-tree-history-image alt="묘목과 성목 성장 기록" hidden>'
+  +(history.frames.length>1?'<button type="button" class="secondary" data-action="tree-history-photo" data-id="'+escape(id)+'">성장 사진 저장</button>':'')+'</section>':'';
  const actions=m.actions.map(a=>'<button class="secondary" data-action="'+a.action+'" data-id="'+escape(m.id)+'" '+(a.friend?'data-friend="'+escape(a.friend)+'" ':'')+(a.disabled?'disabled':'')+'>'+escape(a.label)+'</button>').join('');
  return '<div class="select-head object-head"><div data-object-content="heading"><h2>'+escape(m.name)+'</h2><p>'+escape(m.description)+'</p></div>'+
   '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+closeIcon+'</button></div>'+
   '<div class="object-metrics" data-object-content="metrics">'+metrics+'</div>'+
   '<div data-object-content="gauge">'+gauge+'</div><p class="object-status" data-object-content="status">'+escape(m.status)+'</p>'+
   '<div class="object-memory-wrap" data-object-content="memory">'+memoryNote+'</div>'+
+  '<div class="object-tree-history-wrap" data-object-content="treeHistory">'+treeRecord+'</div>'+
   '<details data-object-details="conditions"><summary>'+(m.facility?'이용 안내':'이용·보충·확장 조건')+'</summary>'+
   '<dl class="object-facts" data-object-content="facts">'+facts+'</dl><div data-object-content="effects">'+effects+'</div>'+
   '<div class="button-pair object-actions"'+(actions?'':' hidden')+'>'+actions+'</div></details>';
 }
-return {model,render,usage,number,amount};
+return {model,render,usage,number,amount,treeHistory};
 });
