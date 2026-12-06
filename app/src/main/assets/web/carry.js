@@ -4,7 +4,7 @@ class ForestCarry {
  constructor(world,scene,getState,commit,notice){Object.assign(this,{world,scene,getState,commit,notice});this.pointers=new Map();this.session=null;this.candidate=null;this.blocked=false;this.suppressUntil=0;
   for(const [event,method]of [['pointerdown','down'],['pointermove','move'],['pointerup','up'],['pointercancel','abort']])world.addEventListener(event,e=>this[method](e),true);
   world.addEventListener('lostpointercapture',e=>{if(this.pointers.has(e.pointerId))this.abort(e);});
-  /* 1.2.15: a tap on a friend near the bottom opens its card under the finger on pointerup; the click that follows (some WebViews send it to whatever is under the finger, not the captured world) then pressed the card's 자세히 보기 — swallow it on the card too (and the hint that sits in the same spot) */world.addEventListener('click',e=>{if(performance.now()<this.suppressUntil&&(e.target===scene.canvas||e.target.closest('[data-pet],#select-card,#hint'))){e.preventDefault();e.stopImmediatePropagation();}},true);
+  /* 1.2.15: a tap on a friend near the bottom opens its card under the finger on pointerup; the click that follows (some WebViews send it to whatever is under the finger, not the captured world) then pressed the card's 자세히 보기 — swallow it on the card too (and the hint that sits in the same spot) */world.addEventListener('click',e=>{if(performance.now()<this.suppressUntil&&(e.target===scene.canvas||e.target.closest('[data-pet],#select-card,#hint,#overlap-picker'))){e.preventDefault();e.stopImmediatePropagation();}},true);
   document.addEventListener('pointerdown',e=>{if(e.isPrimary===false&&this.pointers.size&&e.target!==scene.canvas&&!e.target.closest('[data-pet]')){this.cancel(false);this.blocked=true;this.start=null;this.pinch=null;this.scene.drag=null;this.suppressUntil=performance.now()+700;}},true);
   document.addEventListener('keydown',e=>{if(e.key==='Escape')this.cancel();});
  }
@@ -27,7 +27,7 @@ class ForestCarry {
  }
  down(e){
   // A fresh press on the card is intentional, even just after the card moved.
-  if(e.isPrimary!==false&&!this.pointers.size&&e.target.closest('#select-card button:not(:disabled)')){
+  if(e.isPrimary!==false&&!this.pointers.size&&e.target.closest(':is(#select-card,#overlap-picker) button:not(:disabled)')){
    this.suppressUntil=0;return;
   }
   const b=e.target.closest('[data-pet]');if(e.target!==this.scene.canvas&&!b)return;
@@ -40,7 +40,8 @@ class ForestCarry {
   if(this.scene.editing){const p=this.scene.patchAt(point);if(p?.id===this.scene.selectedPatch&&this.scene.handleHit(point,p))this.scene.drag=p.id;return;}
   if(this.session?.mode==='choose')return;
   if(this.scene.inputLocked)return;
-  const hit=this.start.hit=b?{kind:'pet',id:b.dataset.pet}:this.scene.targetAt(point);
+  if(!b&&this.scene.onOverlap)this.start.choices=[];
+  const hit=this.start.hit=b?{kind:'pet',id:b.dataset.pet}:this.scene.targetAt(point,this.start.choices);
   const pet=hit?.kind==='pet'&&this.getState().individuals.find(p=>p.id===hit.id&&p.active);
   if(!pet||pet.mounted)return;
   const target=b??document.getElementById('targets')?.querySelector('[data-pet="'+pet.id+'"]');
@@ -60,7 +61,7 @@ class ForestCarry {
  up(e){if(!this.pointers.has(e.pointerId))return;this.clearCandidate();const held=this.held,pinch=this.pinch,start=this.start;this.pointers.delete(e.pointerId);
   if(this.blocked||pinch){this.blocked=this.pointers.size>0;this.pinch=null;this.start=null;this.consume(e);}
   else if(held&&this.session.pointer===e.pointerId){this.preview(e);this.finish();this.consume(e);}
-  else if(start&&!start.moved&&this.scene.drag!=='placement'){const p=this.scene.point(e);if(this.session?.mode==='choose'){this.preview(e);this.finish();}else if(this.scene.editing)this.scene.selectLayoutAt(p);else if(!this.scene.inputLocked)this.scene.selectAt(p,start.hit??null);this.consume(e);}else this.consume(e);
+  else if(start&&!start.moved&&this.scene.drag!=='placement'){const p=this.scene.point(e);if(this.session?.mode==='choose'){this.preview(e);this.finish();}else if(this.scene.editing)this.scene.selectLayoutAt(p);else if(!this.scene.inputLocked)this.scene.selectAt(p,start.hit??null,start.choices);this.consume(e);}else this.consume(e);
   if(this.session?.mode==='choose')this.resetTimeout();
   this.scene.drag=null;this.start=null;this.scene.saveCamera();if(this.world.hasPointerCapture?.(e.pointerId))this.world.releasePointerCapture(e.pointerId);
  }

@@ -514,3 +514,15 @@ body:has(#world.playing-moment) #toast{top:calc(100px + env(safe-area-inset-top)
 .object-tree-history button{margin-top:8px}
 
 .album-tree-growth img{object-fit:contain;background:#f4eddf}
+
+#today-habitats-list button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;padding:9px 6px 12px}
+.today-observation-photo{grid-column:1/-1;display:block;width:100%;height:auto;aspect-ratio:7/4;object-fit:cover;border:1px solid var(--line);border-radius:12px}
+.today-habitat-hints{margin:10px 4px 5px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+.today-habitat-hints summary{display:list-item;padding:9px 3px;cursor:pointer}
+.today-habitat-hints ul{margin:0 0 9px;padding-inline-start:20px;line-height:1.65}
+#overlap-picker{position:absolute;z-index:6;min-width:165px;width:max-content;max-width:min(225px,calc(100% - 20px));border:1px solid var(--line);border-radius:18px;padding:4px 8px 7px;background:var(--panel);color:var(--ink);box-shadow:0 7px 24px #242c2533}
+#overlap-picker>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-inline-start:7px}
+#overlap-heading{font:600 14px Gowun,sans-serif;margin:0;color:var(--muted)}
+#overlap-picker ul{list-style:none;margin:0;padding:0}
+#overlap-picker li button{width:100%;min-height:44px;text-align:start;padding:7px 10px;border-radius:9px;background:var(--wash);color:var(--ink);white-space:normal}
+#overlap-picker li+li{margin-top:3px}

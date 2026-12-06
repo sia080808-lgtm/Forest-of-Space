@@ -39,18 +39,26 @@ function caption(s,point,overview){
 
 let database,saving=Promise.resolve();
 function open(){
- if(!database)database=new Promise((resolve,reject)=>{
-  const request=indexedDB.open('forest-photo-album',1);
-  request.onupgradeneeded=()=>request.result.createObjectStore('photos',{keyPath:'id',autoIncrement:true});
-  request.onsuccess=()=>resolve(request.result);
+ if(!database)database=Promise.resolve().then(()=>new Promise((resolve,reject)=>{
+  const request=indexedDB.open('forest-photo-album',2);
+  request.onupgradeneeded=()=>{
+   const db=request.result;
+   if(!db.objectStoreNames.contains('photos'))db.createObjectStore('photos',{keyPath:'id',autoIncrement:true});
+   if(!db.objectStoreNames.contains('observations'))db.createObjectStore('observations',{keyPath:'key'}).createIndex('created','created');
+  };
+  request.onsuccess=()=>{
+   const db=request.result;
+   db.onversionchange=()=>{db.close();database=null;};
+   resolve(db);
+  };
   request.onerror=()=>reject(request.error);
- });
+ })).catch(error=>{database=null;throw error;});
  return database;
 }
-function withPhotos(mode,work){
+function withPhotos(mode,work,store='photos'){
  return open().then(db=>new Promise((resolve,reject)=>{
-  const transaction=db.transaction('photos',mode);
-  const result=work(transaction.objectStore('photos'));
+  const transaction=db.transaction(store,mode);
+  const result=work(transaction.objectStore(store));
   transaction.oncomplete=()=>resolve(result);
   transaction.onabort=()=>reject(transaction.error);
  }));
@@ -91,5 +99,28 @@ async function recent(){
   return items;
  });
 }
-return {LIMIT,caption,save,recent,readFrame,writeFrame,retention};
+function observationKey(s,id){
+ const entry=Object.hasOwn(World.HABITAT_SIGHTINGS,id)?s.discoveries?.[id]:null;
+ const point=entry?.viewPoint;
+ return point?JSON.stringify([s.deviceId,s.createdAt,id,entry.tick,point.x,point.y]):null;
+}
+function saveObservation(key,photo){
+ if(!key||!photo?.size||photo.size>180000||!['image/webp','image/jpeg','image/png'].includes(photo.type))return Promise.resolve(false);
+ return withPhotos('readwrite',store=>{
+  store.put({key,photo,created:Date.now()});
+  let count=0;
+  const cursor=store.index('created').openCursor(null,'prev');
+  cursor.onsuccess=()=>{
+   const row=cursor.result;
+   if(!row)return;
+   if(++count>LIMIT)row.delete();
+   row.continue();
+  };
+  return true;
+ },'observations');
+}
+function observation(key){
+ return withPhotos('readonly',store=>store.get(key),'observations').then(req=>req.result?.photo??null);
+}
+return {LIMIT,caption,save,recent,readFrame,writeFrame,retention,observationKey,saveObservation,observation};
 });

@@ -7,9 +7,9 @@
 const REGION_NAMES=Object.freeze({south:'남쪽 숲',lakeshore:'동쪽 호수',forest:'이끼의 숲',north:'북쪽 숲길'});
 const SIGHTING_KINDS=Object.freeze(['dragonfly','pillbug','frog']);
 const HABITAT_SIGHTINGS=Object.freeze({
- 'hedgehog-leaf-rest':Object.freeze({region:'south',text:'고슴도치가 낙엽더미 옆에서 몸을 말고 쉬었어요.'}),
- 'ant-leaf-carry':Object.freeze({region:null,text:'개미가 낙엽 한 장을 옮기는 모습을 봤어요.'}),
- 'shore-bird-bath':Object.freeze({region:'lakeshore',text:'작은 새가 얕은 물가에서 날개를 적셨어요.'})
+ 'hedgehog-leaf-rest':Object.freeze({region:'south',text:'고슴도치가 낙엽더미 옆에서 몸을 말고 쉬었어요.',hint:'바람이 잔잔한 해질녘, 남쪽 숲에 쌓인 낙엽을 살펴봐요.'}),
+ 'ant-leaf-carry':Object.freeze({region:null,text:'개미가 낙엽 한 장을 옮기는 모습을 봤어요.',hint:'개미 둥지 근처에 낙엽이 모인 곳을 살펴봐요.'}),
+ 'shore-bird-bath':Object.freeze({region:'lakeshore',text:'작은 새가 얕은 물가에서 날개를 적셨어요.',hint:'따뜻하고 바람이 약한 아침, 동쪽 호수의 얕은 물가에 가끔 찾아와요.'})
 });
 // 0.9.0 동쪽 호수 물가 (SRS v2.33, user: "일단 물가만 열고, 나중을 대비해서 연장 영역은 염두"): the lake shore opens east of
 // the forest; the water itself runs on past its east edge (one lake in world coordinates, waterD below) so a later region
