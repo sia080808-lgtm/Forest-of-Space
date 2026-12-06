@@ -1,20 +1,20 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./world'),require('./environment'),require('./spatial'),require('./shelter'),require('./trees'))
-  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestSpace,root.ForestShelter,root.ForestTrees);
+  ?factory(require('./world'),require('./environment'),require('./spatial'),require('./shelter'),require('./trees'),require('./litter'),require('./objects'))
+  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestSpace,root.ForestShelter,root.ForestTrees,root.ForestLitter,root.ForestObjects);
  if(typeof module==='object')module.exports=api;else root.ForestSouthNeighbors=api;
-})(globalThis,function(World,Env,Space,Shelter,Trees){
+})(globalThis,function(World,Env,Space,Shelter,Trees,Litter,Objects){
 'use strict';
 
 const SPECIES=Object.freeze({
  grasshopper:{name:'방아깨비',size:21,still:0,text:'남쪽 빈터의 풀줄기에 매달린 방아깨비를 만났어요.',
   guide:'늦여름과 따뜻한 초가을 낮에 빈터의 풀에 매달려요. 가까이 다가가면 옆 풀로 폴짝 옮겨 한동안 머물러요.'},
  'land-snail':{name:'육지달팽이',size:19,still:2,text:'비 갠 남쪽 숲길에서 육지달팽이를 만났어요.',
-  guide:'비가 갠 뒤 이끼 낀 돌 곁에 나와요. 길게 더듬이를 내밀고 지나간 자리에 은빛 자국을 남겨요.'},
+  guide:'비가 갠 뒤 촉촉한 이끼와 돌 가장자리를 찾아가요. 길게 더듬이를 내밀고 지나간 자리에 잠깐 은빛 자국을 남겨요.'},
  hedgehog:{name:'고슴도치',size:36,still:1,text:'해 질 녘 남쪽 숲의 덤불에서 고슴도치를 만났어요.',
-  guide:'잔잔한 저녁에 낙엽 덤불에서 코를 내밀어요. 잠깐 나와 낙엽을 킁킁거리다가 덤불로 돌아가요.'},
+  guide:'잔잔한 저녁에 남쪽 숲의 낙엽더미를 킁킁거리다가 덤불로 돌아가요.'},
  squirrel:{name:'청설모',size:38,still:1,text:'남쪽 숲에서 씨앗을 쥔 청설모를 만났어요.',
-  guide:'가을 아침에 낙엽 밑의 씨앗을 찾아 두 앞발로 쥐어요. 근처에 심어 둔 나무가 자라 있으면 줄기를 타고 올라가요.'},
+  guide:'가을 아침에 씨앗을 찾아 두 앞발로 쥐어요. 낙엽더미가 있으면 그 아래 숨기고, 근처에 자란 나무가 있으면 줄기를 타고 올라가요.'},
  salamander:{name:'도롱뇽',size:24,still:1,text:'봄비 갠 남쪽 숲에서 도롱뇽을 만났어요.',
   guide:'봄비가 그치면 젖은 낙엽 아래에서 고개를 내밀어요. 꼬리를 살랑이며 이끼 사이를 지나 돌 틈에 숨어요.'}
 });
@@ -82,7 +82,7 @@ function trunkPoint(tree,height){
  return point(tree.x+tree.direction*tree.shape.width*offset,tree.y-height);
 }
 
-function squirrelTree(s,at,usable){
+function squirrelTree(s,at,usable,caches){
  const candidates=Trees.active(s).filter(t=>Trees.stage(t)>=1&&World.regionAt(s,t)==='south')
   .sort((a,b)=>a.id.localeCompare(b.id));
  if(!candidates.length)return null;
@@ -95,6 +95,11 @@ function squirrelTree(s,at,usable){
     shape,direction,face,gripHeight:Math.min(.061,shape.height*.30)};
    const grip=trunkPoint(tree,tree.gripHeight);
    const to=point(grip.x-face*.035,tree.y+(front ? .037:-.034));
+   if(caches){
+    const cache=caches.find(({to:stop})=>(to.x-stop.x)*face>.018&&Space.distance(stop,to)<.34&&usable(stop,to));
+    if(cache)return {from:cache.from,stop:cache.to,to,tree,grip,site:cache.site};
+    continue;
+   }
    for(const dx of [.22,.16,.11]){
     const from=point(to.x-face*dx,to.y+(front ? .035:-.041));
     if(usable(from,to))return {from,to,tree,grip};
@@ -102,6 +107,20 @@ function squirrelTree(s,at,usable){
   }
  }
  return null;
+}
+
+function margins(sites,at,usable,offsets,walk){
+ const first=sites.length?Math.floor(at/70)%sites.length:0;
+ const routes=[];
+ for(let i=0;i<sites.length;i++){
+  const site=sites[(first+i)%sites.length];
+  for(const [dx,dy] of offsets){
+   const to=point(site.x+dx,site.y+dy),face=Math.sign(dx);
+   const from=point(to.x+face*walk,to.y+.013);
+   if(usable(from,to))routes.push({from,to,site});
+  }
+ }
+ return routes;
 }
 
 function habitat(s,kind,at){
@@ -113,9 +132,31 @@ function habitat(s,kind,at){
   !shelves.some(b=>q.x>b.x0-.015&&q.x<b.x1+.015&&q.y>b.y0-.010&&q.y<b.y1+.010);
  const usable=(from,to)=>Space.segment(s,from,to,undefined,obstacles)&&
   [0,.2,.4,.6,.8,1].every(u=>clear(between(from,to,u)));
- if(kind==='squirrel'){
-  const route=squirrelTree(s,at,usable);
-  if(route)return route;
+ if(kind==='hedgehog'||kind==='squirrel'){
+  const sites=Litter.piles(s).filter(p=>p.O>=1&&World.regionAt(s,p)==='south')
+   .map(p=>({id:p.id,x:p.x,y:p.y,kind:'pile'}));
+  const routes=margins(sites,at,usable,[[-.050,.019],[.050,.019],[-.044,-.016],[.044,-.016]],.12);
+  if(kind==='hedgehog'&&routes.length)return routes[0];
+  if(kind==='squirrel'){
+   const linked=routes.length&&squirrelTree(s,at,usable,routes);
+   if(linked)return linked;
+   // On the first morning visit the squirrel can cache and retreat. On the
+   // second it can still climb a tree that is beyond reach of the leaf pile.
+   if(routes.length&&at%Env.DAY_SECONDS<110)return {...routes[0],stop:routes[0].to};
+   const treeRoute=squirrelTree(s,at,usable);
+   if(treeRoute)return treeRoute;
+   if(routes.length)return {...routes[0],stop:routes[0].to};
+  }
+ }
+ if(kind==='land-snail'){
+  const sites=[...Objects.patchesOf(s,'moss'),...Objects.patchesOf(s,'rock')]
+   .filter(z=>World.regionAt(s,z)==='south'&&(z.W>0||z.S>=z.cap*.18))
+   .map(z=>({id:z.id,x:z.x,y:z.y,kind:Objects.kindOf(z.id)}));
+  for(const kind of ['moss','rock']){
+   const dy=kind==='moss' ? .009 : .029;
+   const routes=margins(sites.filter(q=>q.kind===kind),at,usable,[[-.054,dy],[.054,dy],[-.035,dy+.017],[.035,dy+.017]],.092);
+   if(routes.length)return routes[0];
+  }
  }
  for(const [ax,ay,bx,by] of GROUND[kind]){
   const from=point(ax,ay),to=point(bx,by);
@@ -156,31 +197,41 @@ function climbPose(age,tree){
 }
 
 function groundPose(kind,route,age,still){
- const {from,to}=route,face=Math.sign(to.x-from.x)||1;
- if(still)return {...between(from,to,.34),face,frame:SPECIES[kind].still,lift:0};
+ const {from,to,stop,site}=route,first=stop??to,face=Math.sign(first.x-from.x)||1;
+ const habitat=site?.kind,habitatId=site?.id;
+ if(still)return {...(site?first:between(from,to,.34)),habitat,habitatId,face,frame:SPECIES[kind].still,lift:0};
  if(kind==='hedgehog'){
   if(age<5)return {...between(from,to,ease(age/5)),face,frame:age<1.5?0:2+Math.floor(age*3)%2,lift:0};
-  if(age<19)return {...to,face,frame:Math.floor(age*1.2)%4===0?1:4,lift:0};
+  if(age<19)return {...to,habitat,habitatId,face,frame:Math.floor(age*1.2)%4===0?1:4,lift:0,
+   sniff:site?Math.max(0,Math.sin(age*4.2))*(1-ease((age-16)/3)):0};
   return {...between(to,from,ease((age-19)/8)),face:-face,frame:age>25?5:2+Math.floor(age*3)%2,lift:0};
  }
  if(kind==='squirrel'){
-  if(age<17)return {...between(from,to,.10*ease(age/2)),face,frame:age<3?0:age<7?1:1+Math.floor(age*1.6)%2,lift:0};
+  if(age<17){
+   if(!stop)return {...between(from,to,.10*ease(age/2)),face,frame:age<3?0:age<7?1:1+Math.floor(age*1.6)%2,lift:0};
+   const at=ease(age/5.2),cacheAge=age-10;
+   return {...between(from,stop,at),habitat,habitatId,face,frame:age<.9?0:age<5.2?3:age<10?1:age<14?2:1,lift:0,
+    seed:cacheAge>=0&&cacheAge<3.2?cacheAge/3.2:null,seedHome:site};
+  }
+  if(stop&&!route.tree)return {...between(stop,from,ease((age-17)/5.8)),face:-face,frame:age<22?3:4,lift:0};
   const end=route.tree?CLIMB_START:CLIMB_END;
   if(age<end){
    if(route.tree&&age>=CLIMB_START-.42){
-    const u=ease((age-CLIMB_START+.42)/.42),touch=point(route.grip.x-face*.032,route.grip.y+.027);
-    return {...between(to,touch,u),depth:route.tree.y+.001,face,frame:3,lift:6*Math.sin(Math.PI*u)};
+    const u=ease((age-CLIMB_START+.42)/.42),touch=point(route.grip.x-route.tree.face*.032,route.grip.y+.027);
+    return {...between(to,touch,u),depth:route.tree.y+.001,face:route.tree.face,frame:3,lift:6*Math.sin(Math.PI*u)};
    }
    const walkEnd=route.tree?end-.42:end;
-   return {...between(between(from,to,.10),to,ease((age-17)/(walkEnd-17))),face,frame:3,
+   return {...between(stop??between(from,to,.10),to,ease((age-17)/(walkEnd-17))),face:route.tree?.face??face,frame:3,
     lift:4*Math.abs(Math.sin((age-17)*7))*ease((walkEnd-age)/.76)};
   }
   return climbPose(age,route.tree);
  }
  if(kind==='land-snail'){
   const progress=ease((age-4)/68);
-  return {...between(from,to,progress),face,frame:age<2?0:age<5?1:age<9?2:3+Math.floor(age*1.65)%3,lift:0,
-   trail:progress>0?between(from,to,Math.max(0,progress-.27)):null};
+  const q=between(from,to,progress);
+  const trail=between(from,to,Math.max(0,progress-.36));
+  return {...q,habitat,habitatId,face,frame:age<2?0:age<5?1:age<9?2:3+Math.floor(age*1.65)%3,lift:0,
+   trail:progress>.012?trail:null};
  }
  const progress=ease((age-4)/31);
  return {...between(from,to,progress),face,frame:age<2?0:age<4?1:age<28?2+Math.floor(age*2.8)%2:age<32?4:5,lift:0};
@@ -197,6 +248,11 @@ function frame(memo,s,event,time,perches,still){
   // A move or storage edit ends the current squirrel visit instead of moving it with the tree.
   state.layout=s.layoutRevision;
   state.route=null;
+ }
+ const site=state.route?.site;
+ if(site?.kind==='pile'){
+  const p=Litter.pile(s,site.id);
+  if(!p||p.O<1||p.x!==site.x||p.y!==site.y)state.route=null;
  }
  const tree=state.route?.tree;
  if(tree){
@@ -217,12 +273,23 @@ function paint(c,q,w,h,art){
  const anchorX=(q.climb?134:80)/160*px,anchorY=(q.climb?55:q.origin??122)/160*px;
  c.save();
  if(q.trail){
-  c.globalAlpha*=q.opacity*.34;c.strokeStyle='#e4e8d4';c.lineWidth=.62;c.lineCap='round';
-  c.beginPath();c.moveTo(q.trail.x*w,q.trail.y*h);
-  c.quadraticCurveTo((q.trail.x*w+x)/2,y+1,x-q.face*2,y-.2);c.stroke();
+  const tx=q.trail.x*w,ty=q.trail.y*h,tip=x-q.face*2;
+  const gleam=c.createLinearGradient(tx,ty,tip,y);
+  gleam.addColorStop(0,'rgba(235,242,230,0)');gleam.addColorStop(.55,'rgba(235,242,230,.44)');gleam.addColorStop(1,'rgba(246,246,232,.78)');
+  c.globalAlpha*=q.opacity;c.lineCap='round';
+  c.beginPath();c.moveTo(tx,ty);
+  c.quadraticCurveTo((tx+x)/2,(ty+y)/2+1.5,tip,y-.25);
+  c.strokeStyle='rgba(102,118,105,.12)';c.lineWidth=1.55;c.stroke();
+  c.strokeStyle=gleam;c.lineWidth=.82;c.stroke();
   c.restore();c.save();
  }
- c.globalAlpha*=q.opacity;c.translate(x,y);c.scale(q.face,1);
+ c.globalAlpha*=q.opacity;c.translate(x,y+(q.sniff||0)*.45);c.scale(q.face,1);
+ if(q.seed!=null){
+  const u=ease(q.seed),destX=(q.seedHome.x-q.x)*w*q.face,destY=(q.seedHome.y-q.y)*h;
+  const sx=px*.20+(destX-px*.20)*u,sy=-px*.23+(destY+px*.23)*u;
+  c.save();c.globalAlpha*=ease((1-q.seed)/.22);c.fillStyle='#86633c';
+  c.beginPath();c.ellipse(sx,sy,1.9,1.25,-.38,0,Math.PI*2);c.fill();c.restore();
+ }
  c.drawImage(art,q.frame*n,0,n,art.height,-anchorX,-anchorY,px,px);
  c.restore();
 }
