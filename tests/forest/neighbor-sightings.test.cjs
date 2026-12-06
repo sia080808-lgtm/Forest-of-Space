@@ -79,3 +79,22 @@ test('the guide finds visible adult lake neighbors at their current coordinates'
  assert.equal(W.frozen(s),true);
  assert.equal(Today.collect(s).now,null);
 });
+
+test('habitat observations store the first real point per scene and Today retains it after event pruning',()=>{
+ const s=F.create(0,18);s.started=true;s.worldTick=7270;W.openLake(s);
+ F.Shelter.discoverSouth(s);
+ const point={x:1.76,y:1.92};
+ const observation=new Map([['hedgehog-leaf-rest',point],['shore-bird-bath',{x:.40,y:.56}],['ant-leaf-carry',null]]);
+ F.step(s,{visible:false,habitatSightings:observation});
+ assert.equal(s.discoveries['hedgehog-leaf-rest'],undefined);
+ F.step(s,{habitatSightings:observation});
+ assert.deepEqual(s.discoveries['hedgehog-leaf-rest'].viewPoint,point);
+ assert.equal(s.discoveries['shore-bird-bath'],undefined);
+ assert.equal(s.discoveries['ant-leaf-carry'],undefined);
+ const savedAt=s.discoveries['hedgehog-leaf-rest'].tick;
+ F.step(s,{habitatSightings:new Map([['hedgehog-leaf-rest',{x:2.05,y:1.92}]])});
+ assert.equal(s.discoveries['hedgehog-leaf-rest'].tick,savedAt);
+ s.events=[];s.worldTick+=1200;
+ const loaded=F.migrate(JSON.parse(JSON.stringify(s)),s.savedAt);
+ assert.deepEqual(Today.collect(loaded).habitats[0].target,{point,neighbor:true});
+});

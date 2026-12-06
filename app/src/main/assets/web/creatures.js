@@ -154,6 +154,19 @@ function nestSpot(s,host){
  return null;
 }
 // The scout visits the lead eligible host shortly before the normal colony check.
+// Use the same transport pose for the painted worker and for a nearby friend's gaze.
+function antCarryPose(group,time){
+ const q=group.carry;
+ if(!q)return null;
+ const n=group.nest,u=Math.max(0,Math.min(1,(time-q.start)/Math.max(1,q.arrive-q.start)));
+ const from={x:q.fromX,y:q.fromY},d1=Math.hypot(from.x-n.x,from.y-n.y),d2=Math.hypot(q.to.x-from.x,q.to.y-from.y);
+ const split=d1/Math.max(1e-6,d1+d2),loaded=u>=split&&d2>1e-6;
+ const a=loaded?from:n,b=loaded?q.to:from;
+ const v=loaded?(u-split)/Math.max(1e-6,1-split):u/Math.max(1e-6,split);
+ return {x:a.x+(b.x-a.x)*v,y:a.y+(b.y-a.y)*v,face:b.x>=a.x?1:-1,loaded,
+  key:group.id+':'+q.start+':'+q.leafId,trip:q};
+}
+
 function antScout(s,memo,time,still){
  const t=s.worldTick,st=s.objects?.creatures;
  if(!st||s.mode!=='game'||!s.started||!antActive(s)||s.climate.T<ANT.T_MIN||st.ready.ant<STABLE-24)return null;
@@ -475,5 +488,5 @@ function onLeaf(s,host){const g=groups(s);return {mite:miteOn(s,host),keeper:g.f
 function inSoil(s,siteId){const g=groups(s);return {gnat:gnatAt(s,siteId),soilmite:g.find(x=>x.kind==='soilmite'&&x.site===siteId)||null,rove:g.find(x=>x.kind==='rove'&&x.site===siteId)||null};}
 function rootPressure(s,p){return groups(s).some(g=>g.kind==='gnat'&&g.rootExposure?.[p.id]>=GNAT.LONG_EXPOSURE);}
 function rootsNear(s,p){return sites(s).map(z=>({z,g:gnatAt(s,z.id)})).find(o=>o.g&&Math.hypot(p.x-o.z.x,p.y-o.z.y)<GNAT.NEAR)||null;}
-return {arrive,brush,SEASONAL,winter,ANT,antActive,antScout,antSites,colonies,nestSpot,candidates,harm,TOUCH,FLY,contactStep,flyStep,PROTECT,CHECK,COOLDOWN,STABLE,LEAVE,ANT_EVERY,CARRY_SECONDS,SPRING,MITE,KEEPER,GNAT,SOIL,MEALY,LADY,TEND,HARM_MAX,PEST_TYPES,ROVE,ZONE_EAT,PILL,hideout,roveFit,pillNear,canopy,pressure,init,step,carried,decomposeBoost,relocate,validate,info,onLeaf,inSoil,rootsNear,rootPressure,groups,antOk,springOk,leaf,miteFit,keeperFit,gnatFit,soilFit,mealyFit,leafGap,sites,site,pestKinds,tendedBy};
+return {arrive,brush,SEASONAL,winter,ANT,antActive,antCarryPose,antScout,antSites,colonies,nestSpot,candidates,harm,TOUCH,FLY,contactStep,flyStep,PROTECT,CHECK,COOLDOWN,STABLE,LEAVE,ANT_EVERY,CARRY_SECONDS,SPRING,MITE,KEEPER,GNAT,SOIL,MEALY,LADY,TEND,HARM_MAX,PEST_TYPES,ROVE,ZONE_EAT,PILL,hideout,roveFit,pillNear,canopy,pressure,init,step,carried,decomposeBoost,relocate,validate,info,onLeaf,inSoil,rootsNear,rootPressure,groups,antOk,springOk,leaf,miteFit,keeperFit,gnatFit,soilFit,mealyFit,leafGap,sites,site,pestKinds,tendedBy};
 });

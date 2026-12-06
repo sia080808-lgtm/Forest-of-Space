@@ -204,3 +204,15 @@ test('friends with urgent thirst keep their normal water task and nobody swims o
  F.Swim.offer(s,null);
  assert(!s.world.lake.swim);
 });
+
+test('Maria has two water contacts on the existing swim entry with no extra rewards',()=>{
+ const {s,m}=game(),a=started(s),markers=new Map();
+ const before=F.clone(s);
+ for(let t=0;t<3;t++)for(const fraction of [.1,.3,.5,.7,.9]){
+  const q=F.Swim.pose({...s,worldTick:a.started+1+t},m.id,fraction);
+  for(const impact of q.entrySplashes??[])markers.set(impact.key,impact);
+ }
+ assert.equal(markers.size,2);
+ for(const {point} of markers.values())assert.ok(F.World.waterD(point.x,point.y)<1);
+ assert.deepEqual(s,before);
+});

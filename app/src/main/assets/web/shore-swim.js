@@ -182,7 +182,21 @@ function pose(s,id,fraction){
  const local=age-lane.delay;
  const glance=i===0&&local>1&&local<2.7;
  const drying=clamp((local-ENTRY-seconds-EXIT)/SHAKE);
- return {...point,i,dx,dy,speed,glance,swimPhase:local<ENTRY?'entry':local<ENTRY+seconds?'stroke':'exit',face:glance?(lane.nx<0?1:-1):speed>.012&&Math.abs(dx)>.00004?(dx<0?-1:1):(local>ENTRY+seconds?-Math.sign(lane.nx):Math.sign(lane.nx))||1,
+ let entrySplashes,entryTap;
+ if(i===0&&local>=.7&&local<ENTRY+.72){
+  const World=dep('world');
+  const first=[.78,.92,1.06,1.20,1.34,1.48].find(t=>{
+   const tip=bodyPoint(lane,t,seconds);return World.waterD(tip.x,tip.y)<.996;
+  });
+  if(first!==undefined){
+   const beats=[first,Math.min(1.94,first+.43)].map((at,beat)=>({
+    point:bodyPoint(lane,at,seconds),age:local-at,beat,key:'maria-entry:'+a.started+':'+beat
+   }));
+   entrySplashes=beats.filter(q=>q.age>=0&&q.age<.73);
+   entryTap=beats.find(q=>q.age>=-.27&&q.age<.36);
+  }
+ }
+ return {...point,i,dx,dy,speed,glance,entrySplashes,entryTap,swimPhase:local<ENTRY?'entry':local<ENTRY+seconds?'stroke':'exit',face:glance?(lane.nx<0?1:-1):speed>.012&&Math.abs(dx)>.00004?(dx<0?-1:1):(local>ENTRY+seconds?-Math.sign(lane.nx):Math.sign(lane.nx))||1,
   shake:drying>0&&drying<1?drying:0};
 }
 function reason(s,p){

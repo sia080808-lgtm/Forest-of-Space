@@ -30,7 +30,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.35', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.36', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -87,7 +87,7 @@ function health(p){return p.active&&!p.mounted&&p.B>=35&&p.B<=80&&p.energy>=40&&
 function moisture(p){return 100*p.S/p.cap;}
 function totalWater(s){return AfterRain.groundWater(s)+Skills.water(s)+Obj.springs(s).reduce((n,z)=>n+z.water+(z.snowWater||0),0)+[...s.patches,...(s.objects?.stored||[])].reduce((n,p)=>n+p.S+p.W+(p.rainPocket||0)+(p.snowWater||0)+(p.roofSnow||0),0)+s.individuals.reduce((n,p)=>n+p.B+p.Q+p.V+(p.snowWater||0),0);}
 function event(s,type,text,detail={}){s.events.push({id:s.worldTick+'-'+s.events.length,type,text,tick:s.worldTick,layout:s.layoutRevision,...detail});s.events=s.events.filter(e=>s.worldTick-e.tick<=600).slice(-256);}
-function discovery(s,id,text,visible,detail={}){if(visible&&!s.discoveries[id]){s.discoveries[id]={tick:s.worldTick,text,layout:s.layoutRevision,...detail};event(s,'discovery',text,{discovery:id});}}
+function discovery(s,id,text,visible,detail={}){if(visible&&!s.discoveries[id]){s.discoveries[id]={tick:s.worldTick,text,layout:s.layoutRevision,...detail};event(s,'discovery',text,{discovery:id,...(detail.viewPoint?{viewPoint:detail.viewPoint}:{})});}}
 const NEIGHBOR_SIGHTING_TEXT={
  'lake-carp':'호수에서 잉어를 만났어요.',
  'lake-catfish':'호수에서 메기를 만났어요.',
@@ -117,7 +117,7 @@ function greetPlayerAfterHelp(s,held,busy,onScreen){
  if(p){p.playerShelterHelp.greetedAt=s.worldTick;p.motion.playerGreeting=true;}
 }
 function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen,
- shelfInviteOnScreen=()=>true,neighborSightings,allowSquirrelSeeds=true}={}){
+ shelfInviteOnScreen=()=>true,neighborSightings,habitatSightings,allowSquirrelSeeds=true}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
  s.worldTick++;Env.step(s,rng,event);World.updateIce(s);LakeFish.step(s,event);Trees.grow(s,s.worldTick);const w=s.weather;
  // These sightings were visible in the live scene before this tick began.
@@ -125,6 +125,13 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   if(Object.hasOwn(NEIGHBOR_SIGHTING_TEXT,id)&&(!id.startsWith('south-')||World.southOpen(s))){
    discovery(s,id,NEIGHBOR_SIGHTING_TEXT[id],true);
   }
+ }
+ if(visible&&habitatSightings)for(const [id,point] of habitatSightings){
+  const kind=Object.hasOwn(World.HABITAT_SIGHTINGS,id)&&World.HABITAT_SIGHTINGS[id];
+  if(!kind||s.discoveries[id]||!World.inside(s,point,World.bounds(s)))continue;
+  const region=World.regionAt(s,point);
+  if(!region||kind.region&&region!==kind.region)continue;
+  discovery(s,id,kind.text,true,{viewPoint:{x:point.x,y:point.y}});
  }
  if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
  const recordMeeting=(activity,a,b,{x,y},place,arrival)=>{
