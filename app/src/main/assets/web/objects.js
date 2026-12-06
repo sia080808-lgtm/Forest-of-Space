@@ -798,7 +798,17 @@ function lakeDrink(s,p,current,forced=false){
   if(p.stroll?.lake==='drink'){delete p.stroll;delete p.walkPlan;}
   return false;
  }
- if(p.stroll?.lake&&(p.stroll.arrivedAt!=null||s.worldTick<=p.stroll.deadline))return true;if(p.stroll?.lake)delete p.stroll;/* 1.2.9 (user: "리들리는 영양이랑 수분이 적정치 아래인데 자고 있더라"): a friend in the shelter never went to the lake, so with the spring dry it stayed thirsty all night and on into the morning. A friend really thirsty (under its band) with no water in the spring now walks out to the lake; otherwise the shelter still holds it */if(p.shelter?.phase&&p.shelter.phase!=='outside'&&!(p.shelter.phase==='restingInside'&&p.B<dep('vitals').band(p).lo&&springs(s).every(z=>z.water<2)))return false;const Space=dep('spatial'),q=World.shorePoint(s,p);if(!q||!Space.walkable(s,q,p.id))return false;
+ const Space=dep('spatial'),obstacles=Space.obstacles(s);
+ const free=q=>Space.walkable(s,q,p.id,undefined,obstacles);
+ if(p.stroll?.lake){
+  if((p.stroll.arrivedAt!=null||s.worldTick<=p.stroll.deadline)&&free(p.stroll))return true;
+  delete p.stroll;delete p.walkPlan;
+ }
+ // A thirsty friend can leave the shelter at night when the spring is dry.
+ if(p.shelter?.phase&&p.shelter.phase!=='outside'&&!(p.shelter.phase==='restingInside'&&
+  p.B<dep('vitals').band(p).lo&&springs(s).every(z=>z.water<2)))return false;
+ const q=World.shorePoint(s,p,free);
+ if(!q)return false;
  const sp=nearestSpring(s,p),dl=Math.hypot(q.x-p.x,q.y-p.y),ds=Math.hypot(sp.x-p.x,sp.y-p.y);if(!forced&&!(sp.water<2||dl<ds*.8))return false;
  if(current)release(s,p,'replace');delete p.objectWait;p.stroll={x:q.x,y:q.y,since:s.worldTick,deadline:s.worldTick+LAKE_DRINK.deadline,linger:LAKE_DRINK.linger,lake:'drink'};p.action='drink';p.target=null;p.nextObjectChoice=s.worldTick+5;return true;}
 // SRS v2.36 SK-03: drink from a puddle 베이치 dug up (same pace as the spring, up to 50) when it was shown to this friend,

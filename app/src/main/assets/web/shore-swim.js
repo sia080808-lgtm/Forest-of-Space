@@ -55,10 +55,11 @@ function plan(s,maria,buddy,near){
  const dx=L.cx-near.x,dy=L.cy-near.y,d=Math.hypot(dx,dy*S.ASPECT);
  if(!d)return null;
  const nx=dx/d,ny=dy/d,tx=-ny*S.ASPECT,ty=nx/S.ASPECT;
+ const obstacles=S.obstacles(s);
+ const free=(q,p)=>q&&!W.inWater(s,q)&&S.walkable(s,q,p.id,undefined,obstacles)&&
+  !s.individuals.some(z=>z.active&&z!==p&&z!==maria&&z!==buddy&&S.distance(q,z)<(S.diameter(p)+S.diameter(z))/2);
  for(const sign of [1,-1]){
-  const banks=[near,W.nearShore(s,{x:near.x+tx*.17*sign,y:near.y+ty*.17*sign})];
-  const free=(q,p)=>q&&!W.inWater(s,q)&&S.walkable(s,q,p.id)&&
-   !s.individuals.some(z=>z.active&&z!==p&&z!==maria&&z!==buddy&&S.distance(q,z)<(S.diameter(p)+S.diameter(z))/2);
+  const banks=[near,W.nearShore(s,{x:near.x+tx*.17*sign,y:near.y+ty*.17*sign},q=>free(q,buddy))];
   if(!free(banks[0],maria)||!free(banks[1],buddy)||S.distance(...banks)<.125||S.distance(...banks)>.32)continue;
   if(S.distance(buddy,banks[1])>.45)continue;
   const lanes=banks.map((bank,i)=>({
@@ -106,7 +107,7 @@ function offer(s,held){
      maria.stroll?.perch||maria.stroll?.shelf||maria.stroll?.board||maria.stroll?.lake)continue;
   if(maria.x<W.LAKE.cx-W.LAKE.ru-.35||maria.x>W.LAKE.cx+W.LAKE.ru+.35||
      Math.abs(maria.y-W.LAKE.cy)>W.LAKE.rv+.24||W.inWater(s,maria))continue;
-  const near=W.nearShore(s,maria);
+  const obstacles=S.obstacles(s),near=W.nearShore(s,maria,q=>S.walkable(s,q,maria.id,undefined,obstacles));
   if(!near||S.distance(maria,near)>.22)continue;
   // Prefer a nearby free friend who will benefit, regardless of their species.
   const candidates=s.individuals.filter(p=>p!==maria&&!(p.swimAfter>s.worldTick)&&!(p.socialUntil>s.worldTick)&&

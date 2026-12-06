@@ -113,6 +113,61 @@ test('the placement guide samples the same shore and spacing rules as layout',()
  assert.deepEqual(R.guide(s,'reed-2'),[]);
 });
 
+test('close roots permit overlapping blades sideways and in rows across a save round trip',()=>{
+ const s=lakeshore(),a={x:2.42,y:1.025},b={x:2.472,y:1.025},behind={x:2.42,y:1.048};
+ F.layout(s,{'reed-1':a,'reed-2':b,'reed-3':behind},{purchase:true});
+ const reopened=F.migrate(JSON.parse(JSON.stringify(s)));
+ assert.deepEqual(R.all(reopened),R.all(s));
+ assert.ok((b.x-a.x)*360<24&&(behind.y-a.y)*576<24);
+ assert.throws(()=>F.validateLayout(reopened,{'reed-4':a}),/간격/);
+});
+
+test('a dry reed root diverts a walk while a friend saved inside can leave',()=>{
+ const s=lakeshore(),p=s.individuals[0],S=F.Space;
+ const start={x:1.45,y:.325},end={x:1.45,y:.505},root=R.at(s,'reed-7');
+ assert.ok(S.walkable(s,start,p.id)&&S.walkable(s,end,p.id));
+ assert.equal(S.walkable(s,root,p.id),false);
+ assert.equal(S.segment(s,start,end,p.id),false);
+ const route=S.route(s,start,end,p.id);
+ assert.ok(route.length>1);
+ assert.ok(route.every((q,i)=>S.segment(s,i?route[i-1]:start,q,p.id)));
+ Object.assign(p,{x:root.x,y:root.y});
+ s.version='1.3.45';
+ const saved=F.migrate(JSON.parse(JSON.stringify(s))),friend=saved.individuals[0];
+ assert.deepEqual({x:friend.x,y:friend.y},{x:root.x,y:root.y});
+ assert.ok(S.travel(saved,friend,end).distance>0);
+ assert.ok(S.walkable(saved,friend,friend.id));
+});
+
+test('a newly placed reed on the nearest shore reroutes a thirsty friend',()=>{
+ const s=lakeshore(),p=s.individuals[0];
+ s.worldTick=3800;
+ Object.assign(p,{x:2.42,y:1.15,B:17,energy:80,nutrition:70,shelter:{phase:'outside',since:0}});
+ s.spring.water=0;
+ const previous=F.World.shorePoint(s,p);
+ assert.ok(F.Space.walkable(s,previous,p.id));
+ F.layout(s,{'reed-1':previous});
+ p.stroll={...previous,since:3780,deadline:3900,linger:60,lake:'drink'};
+ F.step(s);
+ assert.equal(p.stroll?.lake,'drink');
+ assert.notDeepEqual({x:p.stroll.x,y:p.stroll.y},previous);
+ assert.ok(F.Space.walkable(s,p.stroll,p.id));
+});
+
+test('an unoccupied lily boat drifts to a clear dock when its bank gets a new reed',()=>{
+ const s=lakeshore();s.worldTick=3800;
+ const home=F.World.nearShore(s,{x:1.53,y:.57});
+ const boat=s.world.lake.boat={...home,dock:0,nextDrift:4000};
+ F.layout(s,{'reed-1':home});
+ F.Boat.step(s,null,()=>.5);
+ assert.deepEqual({x:boat.x,y:boat.y},home);
+ const to=boat.drift.to;
+ assert.notDeepEqual(to,home);
+ assert.ok(F.Space.walkable(s,to));
+ s.worldTick+=60;F.Boat.step(s,null,()=>.5);
+ assert.deepEqual({x:boat.x,y:boat.y},to);
+});
+
 test('a frog swims to a mature clump, hides, peeks, and resumes after a saved visit',()=>{
  const s=lakeshore(),host=R.at(s,'reed-9');
  s.worldTick=3600;
