@@ -111,6 +111,57 @@ test('squirrels use planted trees, finish on the ground without them and stop us
  assert.equal(at(22.15).climb,undefined,'seedlings remain on the ground encounter');
 });
 
+test('actual southern leaf piles draw the morning squirrel and evening hedgehog without spending leaves',()=>{
+ const pileAt={x:1.73,y:1.92};
+ function makePile(s){
+  for(let i=0;i<5;i++)F.Litter.land(s,F.Litter.sectorOf(pileAt),pileAt);
+  return F.Litter.piles(s)[0];
+ }
+ const morning=garden(7276),event=visits(morning).find(q=>q.kind==='squirrel');
+ const pile=makePile(morning);
+ const tree={id:'cherry-1',x:2.05,y:1.78,growthAge:4000};
+ morning.world.trees=[tree];
+ const at=(age,memo={})=>South.frame(memo,morning,event,event.at+age,[],false);
+ const before=F.clone(morning),session={};
+ const cache=at(11,session);
+ assert.equal(cache.habitatId,pile.id);
+ assert.ok(cache.seed>0&&cache.seed<1&&F.Space.distance(cache,pile)<.075);
+ const grip=at(22.1,session);
+ assert.ok(grip.climb&&Math.abs(grip.x-tree.x)<.05);
+ assert.deepEqual(morning,before);
+
+ morning.world.trees=[];
+ const ground=at(11),returning=at(21);
+ assert.equal(ground.habitatId,pile.id);
+ assert.equal(returning.face,-ground.face);
+ assert.equal(returning.climb,undefined);
+
+ const evening=garden(16159),hedge=visits(evening).find(q=>q.kind==='hedgehog'),leaves=makePile(evening),memo={};
+ const sniff=South.frame(memo,evening,hedge,hedge.at+11,[],false);
+ assert.equal(sniff.habitatId,leaves.id);
+ assert.ok(sniff.sniff>0&&F.Space.distance(sniff,leaves)<.075);
+ leaves.O=0;leaves.U=4;
+ assert.equal(South.frame(memo,evening,hedge,hedge.at+12,[],false),null);
+ const next=South.frame({},evening,hedge,hedge.at+12,[],false);
+ assert.equal(next.habitatId,undefined,'compost alone must never be treated as a leaf pile');
+});
+
+test('rain snails follow active moss or rock edges and leave a trail on safe ground',()=>{
+ for(const id of ['moss','rock']){
+  const s=garden(17360,96),event=visits(s).find(q=>q.kind==='land-snail');
+  F.layout(s,{[id]:{x:1.9,y:1.83}});
+  const before=F.clone(s),at=(age,still=false)=>South.frame({},s,event,event.at+age,[],still);
+  const q=at(62);
+  assert.equal(q.habitatId,id);
+  assert.ok(F.Space.distance(q,F.Objects.patch(s,id))<.10);
+  assert.ok(q.trail&&q.trail.x<q.x&&F.Space.walkable(s,q)&&F.Space.walkable(s,q.trail));
+  assert.equal(at(62,true).trail,undefined);
+  assert.deepEqual(s,before);
+  F.storeObject(s,id);
+  assert.equal(at(62).habitatId,undefined);
+ }
+});
+
 test('new observations are saved once through the ordinary world and absent in older saves until seen',()=>{
  const source=garden(7276),s=F.migrate(F.clone(source)),ids=Object.keys(South.SPECIES).map(South.sightingId);
  assert.ok(ids.every(id=>!s.discoveries[id]));
@@ -134,19 +185,27 @@ test('wildlife atlases are transparent six-frame strips and duckweed stays on op
  const context={Forest:F};
  vm.runInNewContext(fs.readFileSync(web+'/scene.js','utf8')+'\nthis.scene=ForestScene.prototype;',context);
  const duckweed=context.scene.drawLakeDuckweed,s=garden(4800),phase={assets:{duckweed:{width:960,height:160}},phase:9};
- const paint=(state,view={x0:1.5,x1:3.0,y0:.3,y1:1.0})=>{
+ const paint=(state,view={x0:1.5,x1:3.0,y0:.3,y1:1.0},frogs)=>{
   const drawn=[],c={save(){},restore(){},globalAlpha:1,drawImage(...args){drawn.push(args);}};
-  duckweed.call(phase,c,360,576,state,E.calendar(state),view);
+  duckweed.call(phase,c,360,576,state,E.calendar(state),view,frogs);
   return drawn;
  };
  const before=F.clone(s),drawn=paint(s);
  assert.ok(drawn.length>=12&&drawn.length<=15);
  for(const args of drawn)assert.ok(W.inWater(s,{x:(args[5]+args[7]/2)/360,y:(args[6]+args[8]/2)/576}));
+ const swimmers=new Map([['frog',{kind:'frogswim',x:1.68*360,y:.704*576,dx:0,dy:1}]]);
+ const parted=paint(s,undefined,swimmers);
+ assert.equal(parted.length,drawn.length);
+ assert.ok(parted.some((args,i)=>Math.hypot(args[5]-drawn[i][5],args[6]-drawn[i][6])>4));
+ for(const args of parted)assert.ok(W.inWater(s,{x:(args[5]+args[7]/2)/360,y:(args[6]+args[8]/2)/576}));
+ swimmers.get('frog').y=.83*576;
+ assert.deepEqual(paint(s,undefined,swimmers),drawn,'clumps return after the frog has moved away');
  assert.deepEqual(s,before);
  assert.equal(paint(s,{x0:-.2,x1:.8,y0:-.2,y1:.8}).length,0);
  const winter=garden(10850);
  assert.equal(paint(winter).length,0);
  s.settings.reducedMotion=true;
  const still=paint(s);phase.phase=19;
- assert.deepEqual(paint(s),still);
+ swimmers.get('frog').y=.704*576;
+ assert.deepEqual(paint(s,undefined,swimmers),still);
 });
