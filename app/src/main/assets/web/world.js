@@ -74,7 +74,7 @@ function inWater(s,p){
  return p.x>1.25&&Math.abs(p.x-LAKE.cx)<LAKE.ru*WATER_BOUND&&Math.abs(p.y-LAKE.cy)<LAKE.rv*WATER_BOUND&&lakeOpen(s)&&waterD(p.x,p.y)<LAKE.edge;
 }
 const GARDEN=Object.freeze({x0:0,y0:0,x1:1,y1:1});
-function init(s){if(!s)return s;s.world??={version:1,regions:['forest']};if(!Array.isArray(s.world.regions)||!s.world.regions.length)s.world.regions=['forest'];return s;}
+function init(s){if(!s)return s;s.world??={version:1,regions:['forest']};if(!Array.isArray(s.world.regions)||!s.world.regions.length)s.world.regions=['forest'];initShoreReeds(s);return s;}
 // bounding box of every open region (a missing world record means a save from before 0.7.0: the forest is open)
 // cached per world record (not saved: a WeakMap); a changed region list rebuilds it
 const cache=new WeakMap();
@@ -144,47 +144,77 @@ function waterDistance2(a,b){return (a.x-b.x)**2+((a.y-b.y)*.62)**2;}
 function livePad(s,l){const stage=lilyStage(s,l);return stage!==null&&stage!=='wither';}
 function schoolCover(s,school){return (s.world.lake.lilies||[]).some(l=>waterDistance2(l,school)<.095**2&&livePad(s,l));}
 const LIFE_KINDS=Object.keys(LIFE.cap);
-const REEDS=Object.freeze([[1.47,.37],[1.5,.29],[1.62,.11],[3.02,.41],[2.9,.14],[2.6,1.01]]);
 // a random x over the open shore region (the lake art and water reach x 3.3)
 function lakeX(s){const x1=Math.min(bounds(s).x1,REGIONS.lakeshore.x1);return 1.3+lrnd(s)*(x1-1.35);}
 // points just outside the water all round the lake (fixed shape), for the nearest shore
 const RING=(()=>{const r=[];for(let k=0;k<144;k++){const a=k/144*Math.PI*2;let d=.3;while(d<2&&waterD(LAKE.cx+Math.cos(a)*LAKE.ru*d,LAKE.cy+Math.sin(a)*LAKE.rv*d)<1.07)d+=.005;r.push({x:Math.round((LAKE.cx+Math.cos(a)*LAKE.ru*d)*1e4)/1e4,y:Math.round((LAKE.cy+Math.sin(a)*LAKE.rv*d)*1e4)/1e4});}return Object.freeze(r);})();
 function nearShore(s,p){const b=bounds(s);let best=null,bd=1e9;for(const q of RING){if(q.x<1.25||q.x>b.x1-.03||q.y<b.y0+.03||q.y>b.y1-.03)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best=q;}}return best;}
 const REED_IDS=Object.freeze(Array.from({length:6},(_,i)=>'reed-'+(i+1)));
-const REED_YOUNG=1200,REED_MATURE=3600,REED_TAKEOFF=6;
+const REED_YOUNG=1200,REED_MATURE=3600,REED_TAKEOFF=6,REED_SHELL_LIFE=120;
+const SHORE_REEDS=Object.freeze({
+ 'reed-7':Object.freeze({x:1.45,y:.415,cell:2,width:63,snowHeight:.75}),
+ 'reed-8':Object.freeze({x:1.505,y:.358,cell:3,width:43,snowHeight:.65}),
+ 'reed-9':Object.freeze({x:2.88,y:.202,cell:2,width:73,snowHeight:.81}),
+ 'reed-10':Object.freeze({x:2.955,y:.248,cell:3,width:40,snowHeight:.53})
+});
+const reedArt=id=>Object.hasOwn(SHORE_REEDS,id)?SHORE_REEDS[id]:undefined;
+const reedId=id=>REED_IDS.includes(id)||Object.hasOwn(SHORE_REEDS,id);
 const reeds=s=>s.world?.reeds??[];
 const reedStage=r=>r.age>=REED_MATURE?2:r.age>=REED_YOUNG?1:0;
 const reedName=id=>'갈대 군락 '+id.slice(5);
 const reedAt=(s,id)=>reeds(s).find(r=>r.id===id);
 const matureReeds=s=>reeds(s).filter(r=>reedStage(r)===2);
+const sameReedSpot=(a,b)=>!!b&&a.x===b.x&&a.y===b.y;
+const originalReedSpot=r=>sameReedSpot(r,reedArt(r.id));
+function initShoreReeds(s){
+ if(!lakeOpen(s)||s.world.reeds!==undefined&&!Array.isArray(s.world.reeds))return;
+ const placements=s.world.reeds??=[];
+ for(const [id,{x,y}] of Object.entries(SHORE_REEDS))if(!placements.some(r=>r?.id===id))placements.push({id,x,y,age:REED_MATURE});
+}
 function reedSpot(s,p){
  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||regionAt(s,p)!=='lakeshore')return false;
  const d=waterD(p.x,p.y);
- return p.x>1.29&&p.x<REGIONS.lakeshore.x1-.06&&p.y>REGIONS.lakeshore.y0+.045&&p.y<REGIONS.lakeshore.y1-.045&&d>=.89&&d<=1.10;
+ return p.x>1.29&&p.x<REGIONS.lakeshore.x1-.06&&p.y>REGIONS.lakeshore.y0+.045&&p.y<REGIONS.lakeshore.y1-.045&&d>=.89&&d<=1.16;
 }
-const reedGap=(a,b)=>waterDistance2(a,b)<.122**2;
+// Measured on the opaque part of the art; native tufts are narrower than a three-tuft planted clump.
+const reedRadius=r=>{const art=reedArt(r.id);return art?art.width*.21/360:.061;};
+const reedGap=(a,b)=>waterDistance2(a,b)<(reedRadius(a)+reedRadius(b))**2;
 function reedDrafts(s,positions={}){
- const before=reeds(s),next=before.map(r=>positions[r.id]?{...r,x:positions[r.id].x,y:positions[r.id].y}:r);
+ const before=reeds(s),next=before.map(r=>{
+  const p=positions[r.id];
+  if(!p||sameReedSpot(r,p))return r;
+  const {shellAt,...record}=r;
+  return {...record,x:p.x,y:p.y};
+ });
  for(const [id,p] of Object.entries(positions))if(REED_IDS.includes(id)&&!before.some(r=>r.id===id))next.push({id,x:p.x,y:p.y,age:0});
  return next;
 }
 function reedPlan(s,positions){
  const next=reedDrafts(s,positions);
- if(Object.keys(positions).some(id=>REED_IDS.includes(id))&&frozen(s))throw Error('호수가 녹으면 갈대 군락을 놓을 수 있어요.');
+ const ids=Object.keys(positions).filter(reedId);
+ if(ids.length&&frozen(s))throw Error('호수가 녹으면 갈대 군락을 놓을 수 있어요.');
+ if(ids.some(id=>!next.some(r=>r.id===id)))throw Error('호숫가에 있는 갈대 군락을 골라주세요.');
  if(next.some(r=>!reedSpot(s,r)))throw Error('동쪽 호수의 얕은 물가에 갈대를 심어주세요.');
- if(next.some((r,i)=>next.slice(i+1).some(q=>reedGap(r,q))))throw Error('갈대 군락 사이에 조금 더 간격을 두세요.');
+ // Older saves can already have a planted reed beside a painted stand. Check spacing when a stand actually moves.
+ const moved=r=>!sameReedSpot(r,reedAt(s,r.id));
+ if(next.some((r,i)=>next.slice(i+1).some(q=>reedGap(r,q)&&(moved(r)||moved(q)))))throw Error('갈대 군락 사이에 조금 더 간격을 두세요.');
  return next;
 }
 function reedCandidates(s,point){
  if(!liquidLake(s))return [];
  const existing=reeds(s);
- return RING.map(q=>({x:LAKE.cx+(q.x-LAKE.cx)*.962,y:LAKE.cy+(q.y-LAKE.cy)*.962}))
+ return [.962,1.077].flatMap(k=>RING.map(q=>({x:LAKE.cx+(q.x-LAKE.cx)*k,y:LAKE.cy+(q.y-LAKE.cy)*k})))
   .filter(p=>reedSpot(s,p)&&!existing.some(r=>reedGap(p,r)))
   .sort((a,b)=>waterDistance2(a,point)-waterDistance2(b,point));
 }
 function reedGrow(s){
- if(!reeds(s).length||frozen(s)||seasonAt(s).i===3)return;
- for(const r of reeds(s))if(r.age<REED_MATURE)r.age++;
+ const plants=reeds(s);
+ if(!plants.length)return;
+ const growing=!frozen(s)&&seasonAt(s).i!==3;
+ for(const r of plants){
+  if(growing&&r.age<REED_MATURE)r.age++;
+  if(r.shellAt!==undefined&&s.worldTick-r.shellAt>=REED_SHELL_LIFE)delete r.shellAt;
+ }
 }
 function reedStatus(s,r){
  const stage=reedStage(r),name=['새순','어린 갈대','다 자란 갈대'][stage];
@@ -192,19 +222,38 @@ function reedStatus(s,r){
 }
 function reedHost(s,o){
  const r=o.reed&&reedAt(s,o.reed);
- return r&&reedStage(r)===2&&o.x===r.x&&o.y===r.y?r:null;
+ return r&&reedStage(r)===2&&sameReedSpot(o,r)?r:null;
 }
+function reedShell(s,r){
+ const age=s.worldTick-r.shellAt;
+ return age>=0&&age<REED_SHELL_LIFE?Math.min(1,(REED_SHELL_LIFE-age)/24):0;
+}
+function leaveReedShells(s,life){
+ const t=s.worldTick,time=dayTime(s);
+ if(s.environment?.storm||time>=620&&time<1150)return;
+ for(const o of life){
+  const ready=o.born+REED_TAKEOFF;
+  if(o.kind!=='dragonfly'||t<ready||o.rest!==ready||o.tx!=null)continue;
+  const host=reedHost(s,o);
+  if(host&&dragonfliesVisible(s))host.shellAt=t;
+ }
+}
+const availableReeds=(s,life)=>matureReeds(s).filter(r=>!life.some(o=>o.kind==='nymph'&&waterDistance2(o,r)<.078**2));
+function nymphReed(s,life){const roll=lrnd(s),sites=availableReeds(s,life);return sites[Math.floor(roll*sites.length)];}
 function validateReeds(s){
  const records=s.world.reeds;
- if(records!==undefined&&(!Array.isArray(records)||records.length>REED_IDS.length||
-  records.some((r,i)=>!r||!REED_IDS.includes(r.id)||!Number.isSafeInteger(r.age)||r.age<0||r.age>REED_MATURE||
-   !reedSpot(s,r)||records.slice(i+1).some(q=>q&&(r.id===q.id||reedGap(r,q))))))throw Error('갈대 군락 기록을 확인해 주세요.');
+ if(records!==undefined&&(!Array.isArray(records)||records.length>REED_IDS.length+Object.keys(SHORE_REEDS).length||
+  records.some((r,i)=>!r||!reedId(r.id)||!Number.isSafeInteger(r.age)||r.age<0||r.age>REED_MATURE||
+   (reedArt(r.id)&&r.age!==REED_MATURE)||!reedSpot(s,r)||
+   r.shellAt!==undefined&&(!Number.isSafeInteger(r.shellAt)||r.shellAt<0||r.shellAt>s.worldTick||reedStage(r)!==2)||
+   records.slice(i+1).some(q=>q&&(r.id===q.id||
+    !originalReedSpot(r)&&!originalReedSpot(q)&&reedGap(r,q))))))throw Error('갈대 군락 기록을 확인해 주세요.');
  const tagged=s.world?.lake?.life;
- if(Array.isArray(tagged)&&tagged.some(o=>o?.reed!==undefined&&(!REED_IDS.includes(o.reed)||!['nymph','dragonfly'].includes(o.kind))))
+ if(Array.isArray(tagged)&&tagged.some(o=>o?.reed!==undefined&&(!reedId(o.reed)||!['nymph','dragonfly'].includes(o.kind))))
   throw Error('갈대의 잠자리 기록을 확인해 주세요.');
 }
-const Reeds=Object.freeze({ids:REED_IDS,is:id=>REED_IDS.includes(id),all:reeds,at:reedAt,name:reedName,stage:reedStage,
- mature:matureReeds,drafts:reedDrafts,plan:reedPlan,candidates:reedCandidates,grow:reedGrow,status:reedStatus,host:reedHost,takeoff:REED_TAKEOFF});
+const Reeds=Object.freeze({ids:REED_IDS,is:reedId,art:reedArt,all:reeds,at:reedAt,name:reedName,stage:reedStage,
+ mature:matureReeds,drafts:reedDrafts,plan:reedPlan,candidates:reedCandidates,grow:reedGrow,status:reedStatus,host:reedHost,shell:reedShell,takeoff:REED_TAKEOFF});
 function freeLanding(s,p,free){
  const distance=q=>(q.x-p.x)**2+(q.y-p.y)**2;
  return RING.slice().sort((a,b)=>distance(a)-distance(b)).find(free);
@@ -336,6 +385,7 @@ function lifeStep(s,event){
  if(L.some(o=>o.kind==='larva'))for(const p of s.individuals){
   if(p.active&&!p.mounted&&L.some(o=>o.kind==='larva'&&waterDistance2(o,p)<LIFE.near**2))p.mood=Math.max(0,p.mood-LIFE.bother);
  }
+ leaveReedShells(s,L);
  stepMosquitoFlight(s,L,event);
  swim(s);
  if(t<(st.nextLife??0))return;
@@ -345,9 +395,9 @@ function lifeStep(s,event){
  const count=k=>counts[k]??0;
  const change=(o,kind)=>{counts[o.kind]--;o.kind=kind;counts[kind]=count(kind)+1;o.born=t;};
  const remove=o=>{L.splice(L.indexOf(o),1);counts[o.kind]--;};
- const add=(kind,q)=>{
+ const add=(kind,q,extra={})=>{
   if(!q||count(kind)>=LIFE.cap[kind]||L.length>=30)return;
-  st.nextLifeId=(st.nextLifeId||0)+1;L.push({id:'life'+st.nextLifeId,kind,x:q.x,y:q.y,born:t});counts[kind]=count(kind)+1;
+  st.nextLifeId=(st.nextLifeId||0)+1;L.push({id:'life'+st.nextLifeId,kind,x:q.x,y:q.y,born:t,...extra});counts[kind]=count(kind)+1;
  };
  // Growing cohorts wait for a slot. A predator cannot remove the last tadpoles in a school.
  for(const o of L){
@@ -401,13 +451,8 @@ function lifeStep(s,event){
   }
   if(count('beetle')<LIFE.cap.beetle&&lrnd(s)<.08)add('beetle',waterSpot(s,.3,.8));
   if(c.into<2400&&count('nymph')<LIFE.cap.nymph&&lrnd(s)<.15){
-   const roll=lrnd(s),r=REEDS[Math.floor(roll*REEDS.length)];
-   const usable=matureReeds(s).filter(p=>!L.some(o=>o.kind==='nymph'&&waterDistance2(o,p)<.078**2));
-   const planted=usable[Math.floor(roll*usable.length)];
-   if(planted){
-    const before=L.length;add('nymph',planted);
-    if(L.length>before)L.at(-1).reed=planted.id;
-   }else if(!L.some(o=>o.kind==='nymph'&&o.x===r[0]))add('nymph',{x:r[0],y:r[1]});
+   const reed=nymphReed(s,L);
+   if(reed)add('nymph',reed,{reed:reed.id});
   }
   const cap=calm&&s.climate.T>=50?LIFE.cap.larva:4;
   if(count('larva')>cap)remove(L.find(o=>o.kind==='larva'));
@@ -426,7 +471,7 @@ function fillLake(s){if(!lakeOpen(s))return null;const st=s.world.lake;st.lilies
  const want=c.i===0?[['eggs',2],['strider',c.into>=1200?2:0],['snail',c.into>=1200?1:0],['medaka',c.into>=2400?1:0]]
   :c.i===1?[['tadpole',1],['frog',2],['strider',3],['snail',2],['medaka',3],['beetle',1],['nymph',1],['dragonfly',2]]
   :[['frog',2],['strider',c.into<2400?2:0],['snail',2]];
- for(const [kind,k] of want)for(let i=0;i<k;i++){if(kind==='nymph'){const r=REEDS[Math.floor(lrnd(s)*REEDS.length)];if(!L.some(o=>o.kind==='nymph'&&o.x===r[0]))add('nymph',{x:r[0],y:r[1]});}
+ for(const [kind,k] of want)for(let i=0;i<k;i++){if(kind==='nymph'){const reed=nymphReed(s,L);if(reed)add('nymph',reed,{reed:reed.id});}
   else if(kind==='frog')add('frog',shoreSpot(s));else if(kind==='tadpole')add('tadpole',waterSpot(s,.86,.98),{n:4});else if(kind==='eggs')add('eggs',waterSpot(s,.86,.98));
   else add(kind,waterSpot(s,{strider:.4,snail:.9,medaka:.3,beetle:.3,dragonfly:.6}[kind],{strider:.95,snail:1,medaka:.92,beetle:.8,dragonfly:1}[kind]));}
  if(c.i===1){larvaBatch(s,L,add,LIFE.cap.larva);larvaBatch(s,L,add,LIFE.cap.larva);}
@@ -543,14 +588,14 @@ function shorePoint(s,p){if(!lakeOpen(s)||frozen(s))return null;const taken=(s.i
  let best=null,bd=1e9;for(const q of free){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best=q;}}if(!best)best=nearShore(s,p);return best&&{x:best.x,y:best.y};}
 /* 1.2.18 (user: "왜 친구들이 호수가로 산책을 안 가냐" → "왜 동쪽 끝까지 안가?" → "ㄱㄱ"): a free shore spot anywhere around the lake, picked with the behaviour stream — for the occasional long walk to the far shore */
 function shoreAnywhere(s,p,r){if(!lakeOpen(s)||frozen(s))return null;const b=bounds(s),free=RING.filter(q=>q.x>=1.25&&q.x<=b.x1-.03&&q.y>=b.y0+.03&&q.y<=b.y1-.03&&Math.hypot(q.x-p.x,q.y-p.y)>.6);return free.length?{...free[Math.min(free.length-1,Math.floor(r*free.length))]}:null;}
-function lakeStep(s,event){if(!s.world)return;if(lakeOpen(s)){lilyStep(s);lifeStep(s,event);fxStep(s,event);return;}const st=s.world.lake??={ready:false,scents:0};
+function lakeStep(s,event){if(!s.world)return;if(lakeOpen(s)){lilyStep(s);lifeStep(s,event);fxStep(s,event);return;}s.world.lake??={ready:false,scents:0};
  // 1.0.1 (user: "봄 1시간 보낸 뒤 호수지역은 해금"): the shore opens by itself when the first spring is over (one season
  // after the calendar began), with no friend count or east-edge walks, so every forest has open water before its first
  // summer and winter. Old saves still waiting for the walks open at once.
  if(s.worldTick-(s.environment?.calendar?.start??0)<LAKE.season)return;
- st.ready=true;st.scents=Math.max(st.scents||0,LAKE.scents);s.world.regions=[...s.world.regions,'lakeshore'];st.openedAt=s.worldTick;event?.(s,'world','봄이 지나고 숲 동쪽에 물가가 열렸어요.',{viewPoint:{x:LAKE.cx-LAKE.ru,y:LAKE.cy}});}
+ if(openLake(s))event?.(s,'world','봄이 지나고 숲 동쪽에 물가가 열렸어요.',{viewPoint:{x:LAKE.cx-LAKE.ru,y:LAKE.cy}});}
 // 관리자: open the shore at once, skipping the growth conditions and the three walks (settings > 개발 검수; user: "관리자 권한으로 해금 조건 푸는 설정")
-function openLake(s){if(!s.world||lakeOpen(s))return false;const st=s.world.lake??={ready:false,scents:0};st.ready=true;st.scents=Math.max(st.scents,LAKE.scents);st.openedAt=s.worldTick;s.world.regions=[...s.world.regions,'lakeshore'];return true;}
+function openLake(s){if(!s.world||lakeOpen(s))return false;const st=s.world.lake??={ready:false,scents:0};st.ready=true;st.scents=Math.max(st.scents||0,LAKE.scents);st.openedAt=s.worldTick;s.world.regions=[...s.world.regions,'lakeshore'];initShoreReeds(s);return true;}
 function validate(s){if(s.world===undefined)return;
  if(s.world)validateReeds(s);
  const southWalk=s.world?.southWalk;

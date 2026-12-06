@@ -1588,8 +1588,8 @@ function shopProducts(){
  for(const [type,tree] of Object.entries(T.TYPES)){
   products.push({type,name:tree.name,id:T.nextId(state,type),count:T.count(state,type),limit:tree.limit,locked:T.unlocked(state,type)?'':'호수 발견 후'});
  }
- const reeds=W.Reeds.all(state);
- products.push({type:'reed',name:'갈대 군락',id:W.Reeds.ids.find(id=>!W.Reeds.at(state,id)),count:reeds.length,limit:W.Reeds.ids.length,
+ const reedSlots=W.Reeds.ids.filter(id=>!W.Reeds.at(state,id));
+ products.push({type:'reed',name:'갈대 군락',id:reedSlots[0],count:W.Reeds.ids.length-reedSlots.length,limit:W.Reeds.ids.length,
   locked:!W.lakeOpen(state)?'호수 발견 후':W.frozen(state)?'호수가 녹은 뒤':''});
  const owned=[...state.shelters.facilities,...state.shelters.stored];
  const keptStandard=Sh.storedFor(state,'add');
