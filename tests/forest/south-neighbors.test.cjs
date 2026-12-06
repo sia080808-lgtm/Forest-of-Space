@@ -57,14 +57,24 @@ test('close friends cue one grasshopper hop and reduced motion holds each specie
  assert.equal(held.lift,0);
 
  const autumn=garden(7276),squirrel=visits(autumn).find(q=>q.kind==='squirrel');
- const climbing=South.frame({},autumn,squirrel,squirrel.at+27,[],false);
- assert.equal(climbing.frame,5);
- assert.ok(climbing.lift>20);
- assert.ok(climbing.depth>South.EDGE_TREE.y);
- assert.ok(Math.abs(climbing.x-South.EDGE_TREE.x)<.035);
- const resting=South.frame({},autumn,squirrel,squirrel.at+27,[],true);
+ const atAge=age=>South.frame({},autumn,squirrel,squirrel.at+age,[],false);
+ const landing=atAge(21.98),grip=atAge(22.02);
+ assert.equal(landing.climb,undefined);
+ assert.ok(landing.lift<.2);
+ assert.equal(grip.frame,0);
+ assert.ok(grip.climb&&grip.depth>South.EDGE_TREE.y);
+ assert.ok(Math.abs(grip.x-South.EDGE_TREE.x)<.02);
+ const strides=[22.36,22.66,23,23.27,23.55,23.84,24.1].map(atAge);
+ assert.deepEqual(strides.map(q=>q.frame),[1,2,3,2,1,2,4]);
+ assert.ok(strides.every((q,i)=>q.y<(i?strides[i-1]:grip).y&&!q.behindTree));
+ const behind=atAge(24.42);
+ assert.equal(behind.frame,5);
+ assert.ok(behind.behindTree&&behind.depth<South.EDGE_TREE.y&&behind.opacity>.95);
+ assert.equal(atAge(24.91),null);
+ const resting=South.frame({},autumn,squirrel,squirrel.at+23,[],true);
  assert.equal(resting.lift,0);
  assert.equal(resting.frame,1);
+ assert.equal(resting.climb,undefined);
 });
 
 test('new observations are saved once through the ordinary world and absent in older saves until seen',()=>{
@@ -80,8 +90,8 @@ test('new observations are saved once through the ordinary world and absent in o
  assert.ok(ids.every(id=>copy.discoveries[id]?.tick===s.discoveries[id].tick));
 });
 
-test('all five atlases are transparent six-frame strips and duckweed stays on open water',()=>{
- for(const file of [...Object.keys(South.SPECIES).map(South.imagePath),'assets/forest/lake/duckweed.png']){
+test('wildlife atlases are transparent six-frame strips and duckweed stays on open water',()=>{
+ for(const file of [...Object.keys(South.SPECIES).map(South.imagePath),South.CLIMB_ART,'assets/forest/lake/duckweed.png']){
   const png=fs.readFileSync(path.join(web,file));
   assert.equal(png.readUInt32BE(16),960,file);
   assert.equal(png.readUInt32BE(20),160,file);

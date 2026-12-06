@@ -20,12 +20,22 @@ const SPECIES=Object.freeze({
 });
 // The tree is painted at the edge of the scenery, beyond the walking area.
 const EDGE_TREE=Object.freeze({id:'zelkova-5',x:1.06,y:2.46,growthAge:1800});
+const CLIMB_ART='assets/forest/south-neighbors/squirrel-climb.png';
+const CLIMB_START=22,CLIMB_END=24.9;
+// The coordinates follow the painted bark from the left of the roots to the fork.
+// Each drawing is registered to the forepaw so it can hold a grip as the body changes.
+const CLIMB_STEPS=[
+ [0,-.013,-.061,0],[.30,-.013,-.064,1],[.61,-.013,-.073,2],
+ [.93,-.012,-.081,3],[1.21,-.010,-.092,2],[1.50,-.006,-.104,1],
+ [1.78,-.005,-.113,2],[2.07,-.003,-.124,4],[2.32,.014,-.137,5],
+ [2.90,.049,-.151,5]
+];
 const GROUND=Object.freeze({
  'land-snail':[[.47,1.776,.55,1.778],[.69,1.824,.77,1.826]],
  hedgehog:[[.615,1.805,.766,1.865],[.441,1.695,.314,1.755]],
  salamander:[[.37,1.733,.265,1.706],[2.73,1.552,2.82,1.515]]
 });
-const DURATIONS={grasshopper:46,'land-snail':76,hedgehog:27,squirrel:31,salamander:35};
+const DURATIONS={grasshopper:46,'land-snail':76,hedgehog:27,squirrel:CLIMB_END,salamander:35};
 const clamp=u=>Math.max(0,Math.min(1,u));
 const ease=u=>{const k=clamp(u);return k*k*(3-2*k);};
 const point=(x,y)=>({x,y});
@@ -70,7 +80,7 @@ function habitat(s,kind){
  const usable=(from,to)=>Space.segment(s,from,to,undefined,obstacles)&&
   [0,.2,.4,.6,.8,1].every(u=>clear(between(from,to,u)));
  if(kind==='squirrel'){
-  const to=point(EDGE_TREE.x-.05,EDGE_TREE.y-.034);
+  const to=point(EDGE_TREE.x-.050,EDGE_TREE.y-.034);
   for(const dx of [-.26,-.20,-.14]){
    const from=point(EDGE_TREE.x+dx,EDGE_TREE.y-.075);
    if(usable(from,to))return {from,to};
@@ -103,6 +113,17 @@ function grasshopper(s,memo,event,time,perches,still){
  return {...q,frame,depth,face:1,lift:9*4*u*(1-u),origin:106};
 }
 
+function climbPose(age){
+ const elapsed=age-CLIMB_START;
+ const next=CLIMB_STEPS.findIndex(step=>step[0]>elapsed);
+ if(next<1)return null;
+ const [at,x,y,frame]=CLIMB_STEPS[next-1], [until,toX,toY]=CLIMB_STEPS[next];
+ const progress=ease((elapsed-at)/(until-at));
+ const behindTree=elapsed>=2.32;
+ return {x:EDGE_TREE.x+x+(toX-x)*progress,y:EDGE_TREE.y+y+(toY-y)*progress,
+  depth:EDGE_TREE.y+(behindTree?-.001:.001),behindTree,face:1,frame,climb:true,lift:0};
+}
+
 function groundPose(kind,route,age,still){
  const {from,to}=route,face=Math.sign(to.x-from.x)||1;
  if(still)return {...between(from,to,.34),face,frame:SPECIES[kind].still,lift:0};
@@ -113,10 +134,9 @@ function groundPose(kind,route,age,still){
  }
  if(kind==='squirrel'){
   if(age<17)return {...between(from,to,.10*ease(age/2)),face,frame:age<3?0:age<7?1:1+Math.floor(age*1.6)%2,lift:0};
-  if(age<22)return {...between(between(from,to,.10),to,ease((age-17)/5)),face,frame:3,lift:4*Math.abs(Math.sin((age-17)*7))*ease((22-age)/.7)};
-  const u=ease((age-22)/9),climbing=age>=23.4;
-  return {x:to.x+.036*u,y:to.y,depth:EDGE_TREE.y+.001,face,frame:climbing?5:4,
-   origin:climbing?96:122,lift:53*u};
+  if(age<CLIMB_START)return {...between(between(from,to,.10),to,ease((age-17)/5)),face,frame:3,
+   lift:4*Math.abs(Math.sin((age-17)*7))*ease((CLIMB_START-age)/.76)};
+  return climbPose(age);
  }
  if(kind==='land-snail'){
   const progress=ease((age-4)/68);
@@ -128,7 +148,8 @@ function groundPose(kind,route,age,still){
 }
 
 function frame(memo,s,event,time,perches,still){
- const age=time-event.at,opacity=ease(age/.75)*ease((event.duration-age)/2.6);
+ const age=time-event.at,fade=event.kind==='squirrel'&&!still ? .24 : 2.6;
+ const opacity=ease(age/.75)*ease((event.duration-age)/fade);
  if(!opacity)return null;
  const key=[s.deviceId,s.createdAt,s.layoutRevision,event.kind,event.at].join(':');
  let state=memo[event.kind];
@@ -141,7 +162,8 @@ function frame(memo,s,event,time,perches,still){
 
 function paint(c,q,w,h,art){
  if(!art)return;
- const x=q.x*w,y=q.y*h-q.lift,n=art.width/6,px=SPECIES[q.kind].size,origin=(q.origin??122)/160*px;
+ const x=q.x*w,y=q.y*h-q.lift,n=art.width/6,px=SPECIES[q.kind].size;
+ const anchorX=(q.climb?134:80)/160*px,anchorY=(q.climb?55:q.origin??122)/160*px;
  c.save();
  if(q.trail){
   c.globalAlpha*=q.opacity*.34;c.strokeStyle='#e4e8d4';c.lineWidth=.62;c.lineCap='round';
@@ -150,9 +172,9 @@ function paint(c,q,w,h,art){
   c.restore();c.save();
  }
  c.globalAlpha*=q.opacity;c.translate(x,y);c.scale(q.face,1);
- c.drawImage(art,q.frame*n,0,n,art.height,-px/2,-origin,px,px);
+ c.drawImage(art,q.frame*n,0,n,art.height,-anchorX,-anchorY,px,px);
  c.restore();
 }
 
-return Object.freeze({SPECIES,EDGE_TREE,visits,frame,paint,sightingId,imagePath});
+return Object.freeze({SPECIES,EDGE_TREE,CLIMB_ART,visits,frame,paint,sightingId,imagePath});
 });

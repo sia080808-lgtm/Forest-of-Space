@@ -141,7 +141,10 @@ class ForestScene {
   o.meadowChrysalis='assets/forest/creatures/butterfly-chrysalis.png';
   o.meadowCricket='assets/forest/creatures/cricket.png';
   const south=globalThis.ForestSouthNeighbors;
-  if(south)for(const kind of Object.keys(south.SPECIES))o[south.sightingId(kind)]=south.imagePath(kind);
+  if(south){
+   for(const kind of Object.keys(south.SPECIES))o[south.sightingId(kind)]=south.imagePath(kind);
+   o.squirrelClimb=south.CLIMB_ART;
+  }
   o.carp='assets/forest/lake/life-carp.png';o.catfish='assets/forest/lake/life-catfish.png';
   o.shoreBird='assets/forest/lake/life-shore-bird.webp';o.shoreBirdStone='assets/forest/forage/river-stone.png';
   o.duckweed='assets/forest/lake/duckweed.png';
@@ -3204,7 +3207,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     else if(layer.cricket)ForestMeadowSeasons.paintCricket(c,layer.cricket,w,h,this.assets.meadowCricket);
     else if(layer.shoreBird)shoreBirdArt.paint(c,this.assets.shoreBird,layer.shoreBird,w,h);
     else if(layer.southTree)this.paintTreeArt(c,layer.southTree,w,h,cal);
-    else if(layer.southNeighbor)south.paint(c,layer.southNeighbor,w,h,this.assets[south.sightingId(layer.southNeighbor.kind)]);
+    else if(layer.southNeighbor){
+     const pose=layer.southNeighbor;
+     south.paint(c,pose,w,h,this.assets[pose.climb?'squirrelClimb':south.sightingId(pose.kind)]);
+    }
     else if(layer.leaf&&Number.isFinite(layer.at)){
      // Keep an umbrella that is physically underneath this shade below its leaves.
      this.hoodPasses=this.hoodPasses.filter(pass=>{
@@ -3309,7 +3315,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(this.assets.shoreBird&&shoreBird?.alpha>.4)observe('shore-bird',shoreBird,shoreBird.lift);
    if(cricket?.opacity>.4)observe('meadow-cricket',cricket);
    observe('meadow-butterfly',butterfly?.opacity>.4?butterfly:youngButterfly?.point);
-   for(const pose of southPoses)if(pose.opacity>.45)observe(south.sightingId(pose.kind),pose,pose.lift+south.SPECIES[pose.kind].size*.24);
+   for(const pose of southPoses)if(pose.opacity>.45&&!pose.behindTree)observe(south.sightingId(pose.kind),pose,pose.lift+south.SPECIES[pose.kind].size*.24);
   }
   if(butterfly||youngButterfly||cricket){
    const depth=butterfly?.depth??youngButterfly?.depth??cricket.y;
