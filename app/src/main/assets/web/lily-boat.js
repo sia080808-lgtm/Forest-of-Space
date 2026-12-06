@@ -22,6 +22,14 @@ function landingFree(s,p,q){
 function bankLanding(s,p,goal,side){
  return world().freeLanding(s,goal,q=>bankSide(q)===side&&landingFree(s,p,q));
 }
+function dockClear(s,q){
+ const roots=world().Reeds.roots(s);
+ return !roots.length||dep('spatial','ForestSpace').walkable(s,q,undefined,undefined,roots,0,false);
+}
+function dockPoint(s,near){
+ const W=world();
+ return W.nearShore(s,near,q=>dockClear(s,q))??W.nearShore(s,near);
+}
 function roll(s,rng){
  // A boat offer must not consume another friend's next behaviour roll.
  s.rng.boat??=s.rng.behavior||1;
@@ -126,7 +134,7 @@ function step(s,held,rng){
  if(!W.lakeOpen(s)||!s.world.lake)return;
  const lake=s.world.lake,center=W.LAKE;
  const west={x:center.cx-center.ru,y:center.cy};
- const b=lake.boat??={...W.nearShore(s,west),nextDrift:s.worldTick+240,dock:0};
+ const b=lake.boat??={...dockPoint(s,west),nextDrift:s.worldTick+240,dock:0};
  if(b.rider){
   const p=s.individuals.find(q=>q.id===b.rider);
   if(!p){release(s,b,null,b.home);return;}
@@ -163,6 +171,10 @@ function step(s,held,rng){
   b.x=d.x+(d.to.x-d.x)*t;b.y=d.y+(d.to.y-d.y)*t;
   if(t===1){delete b.drift;b.nextDrift=s.worldTick+240;}return;
  }
+ if(!dockClear(s,b)){
+  const to=dockPoint(s,b);
+  if(to&&(to.x!==b.x||to.y!==b.y)){b.drift={x:b.x,y:b.y,to,start:s.worldTick};return;}
+ }
  for(const p of s.individuals){
   const r=p.stroll;
   if(r?.board&&s.worldTick<r.deadline&&r.board.x===b.x&&r.board.y===b.y&&Math.hypot(p.x-b.x,p.y-b.y)<.025&&canRide(s,p,held)){
@@ -181,7 +193,7 @@ function step(s,held,rng){
  }
  if(s.worldTick>=b.nextDrift&&!approaching(s,b)){
   b.dock=(b.dock+1)%3;
-  const to=W.nearShore(s,[west,{x:center.cx,y:center.cy-center.rv},{x:center.cx+center.ru,y:center.cy}][b.dock]);
+  const to=dockPoint(s,[west,{x:center.cx,y:center.cy-center.rv},{x:center.cx+center.ru,y:center.cy}][b.dock]);
   b.drift={x:b.x,y:b.y,to,start:s.worldTick};
  }
 }

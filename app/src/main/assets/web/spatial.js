@@ -17,7 +17,7 @@ function obstacles(s){
   const t=STONE[type],shape=t?(LEGACY?{rx:.09,ry:.042}:{x:p.x+t.dx,y:p.y+t.dy,rx:t.rx,ry:t.ry}):{x:p.x-.034,y:p.y+.004,rx:.024,ry:.012};
   return [{...p,...shape,type,...(type==='rock'?{top:rockSurface(p)}:{})}];
  });
- return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).map(Trees.trunk)];
+ return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).map(Trees.trunk),...World.Reeds.roots(s)];
 }
 // Stone footprints follow the drawn art, which sits above the patch anchor (terrain cell drawn at -0.75..+0.25 of its size).
 // Routes try these first. If no route exists, the pre-0.6.15 footprint (centred on the anchor) is used so that saved
@@ -75,6 +75,10 @@ function segment(s,a,b,id,obs=obstacles(s)){
   if(t<0)continue;
   if(z.top&&(onRockTop(z.top,a)||onRockTop(z.top,b)))continue;
   if(solid(z,a,w)){escape.push(z);continue;}
+  if(z.type==='reed'){
+   if(inside(z,{x:a.x+dx*t,y:a.y+dy*t}))return false;
+   continue;
+  }
   // Distance to the ellipse centre in normalized coordinates is quadratic along the line.
   // Only the two samples bracketing its minimum can be the closest. Test those with
   // the same footprint and interpolation as before.
@@ -156,8 +160,11 @@ function routeOnce(s,start,end,id,avoidFriends,bounds){
  }
  // Expanded corners around fixed footprints form a small deterministic visibility graph.
  for(const z of obs){
-  const rx=z.rx+.018,ry=z.ry+.018;
-  for(const [dx,dy]of [[-rx,-ry],[rx,-ry],[-rx,ry],[rx,ry],[0,-ry],[0,ry],[-rx,0],[rx,0]]){const p={x:z.x+dx,y:z.y+dy};if(walkable(s,p,id,null,obs))nodes.push(p);}
+  if(z.type==='reed'&&Math.max(start.x,end.x)<1.25)continue;
+  const rx=z.rx+.018,ry=z.ry+(z.type==='reed'?.009:.018);
+  const corners=[[-rx,-ry],[rx,-ry],[-rx,ry],[rx,ry]];
+  if(z.type!=='reed')corners.push([0,-ry],[0,ry],[-rx,0],[rx,0]);
+  for(const [dx,dy]of corners){const p={x:z.x+dx,y:z.y+dy};if(walkable(s,p,id,null,obs))nodes.push(p);}
  }
  for(const f of s.shelters?.facilities||[]){const t=Shelter.transform(f);for(const [x,y]of [[15,10],[210+t.extra,10],[15,190],[210+t.extra,190]]){const q={x:(t.x+x)/360,y:(t.y+y)/576};if(walkable(s,q,id,null,obs))nodes.push(q);}}
  for(const b of bounds||[])for(const x of [b.left-.012,b.right+.012])for(const y of [b.top-.01,b.bottom+.01]){
@@ -199,7 +206,7 @@ function gait(p,s){if(s.weather.wind>=60)return {kind:p.energy<40?'walk':'run',s
 // again when that stretch is blocked, the destination changes, the way runs out, or every REPLAN seconds (so a shorter
 // way that opened up is still found). A straight clear line to the destination always wins over the kept way.
 const REPLAN=8,NOWAY=3;   // a failed search (the slowest kind) is not repeated for NOWAY seconds
-function keptPlan(s,p,destination,bounds,ice){const wp=p.walkPlan;if(!wp||!wp.pts||!!wp.ice!==ice||s.worldTick-wp.at>=REPLAN)return null;
+function keptPlan(s,p,destination,bounds,ice){const wp=p.walkPlan;if(!wp||!wp.pts||wp.layout!==s.layoutRevision||!!wp.ice!==ice||s.worldTick-wp.at>=REPLAN)return null;
  /* 1.2.19 (user: "우산문제도 pr"): a target that drifts a little every second (the spot next to a friend standing under 엘레판's leaf
     umbrella by the shelter door) missed this cache each time, so the slowest kind of search — one that finds no way — ran every
     second (~60 ms a tick for one friend). A failed search now also covers targets within 0.03 of the one that failed. */
@@ -212,9 +219,9 @@ function keptPlan(s,p,destination,bounds,ice){const wp=p.walkPlan;if(!wp||!wp.pt
    return ok(wp.pts[0])&&(!bounds||wp.pts.every((q,i)=>!i||avoidsBounds(wp.pts[i-1],q,bounds)))?wp.pts.slice():null;}finally{LEGACY=was;}}
 function planFor(s,p,destination,replanAfter,bounds){const ice=iceAccess(s,p.id),kept=keptPlan(s,p,destination,bounds,ice);if(kept)return kept;if(kept===false)return null;
  const old=p.walkPlan;
- if(replanAfter&&old?.tx===destination.x&&old.ty===destination.y&&!!old.ice===ice&&s.worldTick-old.at<replanAfter)return null;
+ if(replanAfter&&old?.tx===destination.x&&old.ty===destination.y&&old.layout===s.layoutRevision&&!!old.ice===ice&&s.worldTick-old.at<replanAfter)return null;
  let legacy=false,plan=routeOnce(s,p,destination,p.id,true,bounds);if(!plan&&!LEGACY){LEGACY=true;try{plan=routeOnce(s,p,destination,p.id,true,bounds);legacy=!!plan;}finally{LEGACY=false;}}
- p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};if(ice)p.walkPlan.ice=true;return plan;}
+ p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};p.walkPlan.layout=s.layoutRevision;if(ice)p.walkPlan.ice=true;return plan;}
 function travel(s,p,destination,replanAfter=0,bounds,pace=1){if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}delete p.canopyClosing;const plan=planFor(s,p,destination,replanAfter,bounds),g=gait(p,s),path=[{x:p.x,y:p.y}];const speed=g.speed*pace;let left=speed;
  if(!plan)return {kind:'idle',path,distance:0,arrived:false};
  /* 1.2.9 (user: "길을 막고 있으면 그 자리에서 두세 번 서성이다가 지나가더라"): a corner of the kept way that the friend had already

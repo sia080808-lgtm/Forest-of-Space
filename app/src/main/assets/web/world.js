@@ -148,7 +148,7 @@ const LIFE_KINDS=Object.keys(LIFE.cap);
 function lakeX(s){const x1=Math.min(bounds(s).x1,REGIONS.lakeshore.x1);return 1.3+lrnd(s)*(x1-1.35);}
 // points just outside the water all round the lake (fixed shape), for the nearest shore
 const RING=(()=>{const r=[];for(let k=0;k<144;k++){const a=k/144*Math.PI*2;let d=.3;while(d<2&&waterD(LAKE.cx+Math.cos(a)*LAKE.ru*d,LAKE.cy+Math.sin(a)*LAKE.rv*d)<1.07)d+=.005;r.push({x:Math.round((LAKE.cx+Math.cos(a)*LAKE.ru*d)*1e4)/1e4,y:Math.round((LAKE.cy+Math.sin(a)*LAKE.rv*d)*1e4)/1e4});}return Object.freeze(r);})();
-function nearShore(s,p){const b=bounds(s);let best=null,bd=1e9;for(const q of RING){if(q.x<1.25||q.x>b.x1-.03||q.y<b.y0+.03||q.y>b.y1-.03)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best=q;}}return best;}
+function nearShore(s,p,usable){const b=bounds(s);let best=null,bd=1e9;for(const q of RING){if(q.x<1.25||q.x>b.x1-.03||q.y<b.y0+.03||q.y>b.y1-.03)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd&&(!usable||usable(q))){bd=d;best=q;}}return best;}
 const REED_YOUNG=1200,REED_MATURE=3600,REED_TAKEOFF=6,REED_SHELL_LIFE=120;
 const SHORE_REEDS=Object.freeze({
  'reed-7':Object.freeze({x:1.45,y:.415,cell:2,width:63,snowHeight:.75}),
@@ -178,9 +178,23 @@ function reedSpot(s,p){
  const d=waterD(p.x,p.y);
  return p.x>1.29&&p.x<REGIONS.lakeshore.x1-.06&&p.y>REGIONS.lakeshore.y0+.045&&p.y<REGIONS.lakeshore.y1-.045&&d>=.89&&d<=1.16;
 }
-// Measured on the opaque part of the art; native tufts are narrower than a three-tuft planted clump.
-const reedRadius=r=>{const art=reedArt(r.id);return art?art.width*.21/360:.061;};
-const reedGap=(a,b)=>waterDistance2(a,b)<(reedRadius(a)+reedRadius(b))**2;
+// Keep the roots distinct while the blades above them can form one continuous reed bed.
+const REED_ROOT_DEPTH=.010;
+const reedRadius=r=>{const art=reedArt(r.id);return art?art.width*.13/360:.025;};
+const reedGap=(a,b)=>((a.x-b.x)/(reedRadius(a)+reedRadius(b)))**2+((a.y-b.y)/(2*REED_ROOT_DEPTH))**2<1;
+const reedFootprints=new WeakMap();
+function reedRoots(s){
+ const planted=s.world?.reeds;
+ if(!Array.isArray(planted)||!planted.length)return [];
+ let cached=reedFootprints.get(planted);
+ if(!cached||cached.count!==planted.length){
+  const roots=planted.filter(r=>r&&reedId(r.id)&&Number.isFinite(r.x)&&Number.isFinite(r.y))
+   .map(r=>({id:r.id,x:r.x,y:r.y,rx:reedRadius(r),ry:REED_ROOT_DEPTH,type:'reed'}));
+  cached={count:planted.length,roots};
+  reedFootprints.set(planted,cached);
+ }
+ return cached.roots;
+}
 function reedFree(p,id,placed){
  const candidate={id,x:p.x,y:p.y};
  return !placed.some(r=>r.id!==id&&reedGap(candidate,r));
@@ -209,7 +223,7 @@ function reedPlan(s,positions){
 function reedCandidates(s,point){
  if(!liquidLake(s))return [];
  const existing=reeds(s);
- return [.962,1.077].flatMap(k=>RING.map(q=>({x:LAKE.cx+(q.x-LAKE.cx)*k,y:LAKE.cy+(q.y-LAKE.cy)*k})))
+ return [.962,1.02,1.077].flatMap(k=>RING.map(q=>({x:LAKE.cx+(q.x-LAKE.cx)*k,y:LAKE.cy+(q.y-LAKE.cy)*k})))
   .filter(p=>reedSpot(s,p)&&reedFree(p,undefined,existing))
   .sort((a,b)=>waterDistance2(a,point)-waterDistance2(b,point));
 }
@@ -316,7 +330,7 @@ function validateReeds(s){
  }))throw Error('갈대의 개구리 기록을 확인해 주세요.');
 }
 const Reeds=Object.freeze({ids:REED_IDS,limit:REED_LIMIT,is:reedId,art:reedArt,all:reeds,at:reedAt,name:reedName,stage:reedStage,
- mature:matureReeds,drafts:reedDrafts,plan:reedPlan,candidates:reedCandidates,guide:reedGuide,grow:reedGrow,status:reedStatus,
+ mature:matureReeds,drafts:reedDrafts,plan:reedPlan,candidates:reedCandidates,guide:reedGuide,roots:reedRoots,grow:reedGrow,status:reedStatus,
  host:reedHost,shell:reedShell,takeoff:REED_TAKEOFF,frogPose:frogReedPose});
 function freeLanding(s,p,free){
  const distance=q=>(q.x-p.x)**2+(q.y-p.y)**2;
@@ -682,9 +696,12 @@ function fxStep(s,event){const st=s.world.lake,fx=st.fx??={},t=s.worldTick,c=sea
 // way into a spot the first was standing on and stood still on the way until it left (2+ minutes). A spot another friend
 // stands on or is already walking to is now skipped for the next nearest free one.
 const SHORE_GAP=.08;
-function shorePoint(s,p){if(!lakeOpen(s)||frozen(s))return null;const taken=(s.individuals||[]).filter(z=>z.active&&z.id!==p.id).flatMap(z=>[{x:z.x,y:z.y},...(z.stroll?.lake?[{x:z.stroll.x,y:z.stroll.y}]:[])]);
- const b=bounds(s),free=RING.filter(q=>q.x>=1.25&&q.x<=b.x1-.03&&q.y>=b.y0+.03&&q.y<=b.y1-.03&&!taken.some(t=>Math.hypot(t.x-q.x,t.y-q.y)<SHORE_GAP));
- let best=null,bd=1e9;for(const q of free){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best=q;}}if(!best)best=nearShore(s,p);return best&&{x:best.x,y:best.y};}
+function shorePoint(s,p,usable){
+ if(!lakeOpen(s)||frozen(s))return null;
+ const taken=(s.individuals||[]).filter(z=>z.active&&z.id!==p.id).flatMap(z=>[{x:z.x,y:z.y},...(z.stroll?.lake?[{x:z.stroll.x,y:z.stroll.y}]:[])]);
+ const best=nearShore(s,p,q=>(!usable||usable(q))&&!taken.some(t=>Math.hypot(t.x-q.x,t.y-q.y)<SHORE_GAP))??nearShore(s,p,usable);
+ return best&&{x:best.x,y:best.y};
+}
 /* 1.2.18 (user: "왜 친구들이 호수가로 산책을 안 가냐" → "왜 동쪽 끝까지 안가?" → "ㄱㄱ"): a free shore spot anywhere around the lake, picked with the behaviour stream — for the occasional long walk to the far shore */
 function shoreAnywhere(s,p,r){if(!lakeOpen(s)||frozen(s))return null;const b=bounds(s),free=RING.filter(q=>q.x>=1.25&&q.x<=b.x1-.03&&q.y>=b.y0+.03&&q.y<=b.y1-.03&&Math.hypot(q.x-p.x,q.y-p.y)>.6);return free.length?{...free[Math.min(free.length-1,Math.floor(r*free.length))]}:null;}
 function lakeStep(s,event){if(!s.world)return;if(lakeOpen(s)){lilyStep(s);lifeStep(s,event);fxStep(s,event);return;}s.world.lake??={ready:false,scents:0};

@@ -113,6 +113,8 @@ test('1.2.19 a shelter door shut by friends standing still (under the leaf umbre
 });
 test('1.2.19 a failed search also covers a target that drifts a little (no search every second)',()=>{
  const F=require('../../app/src/main/assets/web/engine'),Sp=require('../../app/src/main/assets/web/spatial');const s=F.create(0,4);s.started=true;const p=s.individuals[0];
- p.walkPlan={tx:.5,ty:.5,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};
+ p.walkPlan={tx:.5,ty:.5,at:s.worldTick,layout:s.layoutRevision,legacy:false,pts:[],fx:p.x,fy:p.y};
  const x=p.x,y=p.y,r=Sp.travel(s,p,{x:.52,y:.51});a.equal(r.distance,0,'within 0.03 and 3 s: not searched again, stays put');a.equal(p.x,x);a.equal(p.y,y);a.equal(p.walkPlan.tx,.5,'the kept failure is untouched');
+ s.layoutRevision++;
+ a.ok(Sp.travel(s,p,{x:.52,y:.51}).distance>0,'a layout change prompts a fresh search');
 });
