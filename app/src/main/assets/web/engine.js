@@ -30,7 +30,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.37', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.40', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -68,7 +68,7 @@ function firstDayGuides(s,visible){
  if(!guide||!visible||s.recruitment.visitor||s.individuals.some(p=>p.species==='bonbon'))return;
  if(!guide.followShown&&s.worldTick>=15){
   guide.followShown=true;
-  event(s,'first-day','리들리가 어디로 갈까요? · 따라보기',{guide:'follow'});
+  event(s,'first-day','리들리 따라보기 · 첫 사진 남기기',{guide:'follow'});
  }else if(!guide.sunlightShown&&Sunlight.balance(s)>=Sunlight.prices.moss){
   guide.sunlightShown=true;
   event(s,'first-day','햇볕이 모였어요 · 새로 놓기',{guide:'sunlight'});
@@ -121,7 +121,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  if(s.mode!=='game'||!s.started||s.offline)return s;
  const observed=visible&&habitatSightings?.size?Env.calendar(s):null;
  const viewContext=observed&&{phase:Env.timeKey(s),weather:Env.weatherKey(s),season:observed.id,day:observed.day};
- s.worldTick++;Env.step(s,rng,event);World.updateIce(s);LakeFish.step(s,event);Trees.grow(s,s.worldTick);const w=s.weather;
+ s.worldTick++;Env.step(s,rng,event);World.updateIce(s);World.Reeds.grow(s);LakeFish.step(s,event);Trees.grow(s,s.worldTick);const w=s.weather;
  // These sightings were visible in the live scene before this tick began.
  if(visible&&neighborSightings)for(const id of neighborSightings){
   if(Object.hasOwn(NEIGHBOR_SIGHTING_TEXT,id)&&(!id.startsWith('south-')||World.southOpen(s))){
@@ -131,6 +131,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  if(visible&&habitatSightings)for(const [id,point] of habitatSightings){
   const kind=Object.hasOwn(World.HABITAT_SIGHTINGS,id)&&World.HABITAT_SIGHTINGS[id];
   if(!kind||s.discoveries[id]||!World.inside(s,point,World.bounds(s)))continue;
+  if(id===World.FIRST_PHOTO&&(!s.firstDay||s.worldTick>World.FIRST_PHOTO_END+1))continue;
   const region=World.regionAt(s,point);
   if(!region||kind.region&&region!==kind.region)continue;
   discovery(s,id,kind.text,true,{viewPoint:{x:point.x,y:point.y},viewContext});
@@ -405,11 +406,14 @@ function objectDrafts(s,positions={}){
  }
  return {patches,springs};
 }
+const onlyReeds=positions=>Object.keys(positions).length>0&&Object.keys(positions).every(World.Reeds.is);
 function layoutPlan(s,positions,seedlings=true){
+ const reeds=World.Reeds.plan(s,positions);
+ if(onlyReeds(positions))return {...objectDrafts(s),shelves:[],trees:Trees.all(s),reeds};
  const known=new Set(['spring',...s.patches.map(p=>p.id),...Obj.springs(s).slice(1).map(z=>z.id),...World.SHELF_IDS]);
  // A stored copy still occupies its slot and can only return via the storage action.
  for(const id of Object.keys(positions)){
-  if(id.startsWith('stone-shelf'))continue;
+  if(id.startsWith('stone-shelf')||World.Reeds.is(id))continue;
   if(Trees.kind(id)){
    if(Trees.stored(s).some(t=>t.id===id))throw Error('보관함에서 나무를 먼저 꺼내주세요.');
    continue;
@@ -455,7 +459,7 @@ function layoutPlan(s,positions,seedlings=true){
  }
  for(const id of [...springs.map(Obj.objectId),'shelter',...next.map(p=>p.id)])if(!Space.route(world,Space.socket(world,'shelter'),Space.socket(world,id)))throw Error('샘터와 쉼터로 이어지는 길을 비워주세요.');
  for(const pet of s.individuals)if(pet.active&&Space.walkable(s,pet)&&!Space.walkable(world,pet))throw Error('친구가 있는 자리를 비워주세요.');
- return {patches:next,springs,shelves,trees};
+ return {patches:next,springs,shelves,trees,reeds};
 }
 function validateLayout(s,positions){return layoutPlan(s,positions).patches;}
 function wildTreePlan(s,id,{x,y}){
@@ -478,7 +482,8 @@ function layoutCost(s,positions){
  let cost=0;
  for(const id of Object.keys(positions)){
   const tree=Trees.kind(id);
-  if(tree&&!Trees.all(s).some(t=>t.id===id))cost+=Sunlight.prices[tree];
+  if(World.Reeds.is(id)&&!World.Reeds.at(s,id))cost+=Sunlight.prices.reed;
+  else if(tree&&!Trees.all(s).some(t=>t.id===id))cost+=Sunlight.prices[tree];
   else if(World.SHELF_IDS.includes(id)&&!World.stoneShelf(s,id))
    cost+=Sunlight.prices['stone-shelf'];
   else if(Obj.isCopy(id)&&!Obj.patch(s,id)&&!s.objects.stored?.some(p=>p.id===id))
@@ -499,8 +504,14 @@ function purchaseShelter(s,id,kind,point){
  return s;
 }
 function layout(s,positions,{purchase=false}={}){
- const {patches,springs,shelves,trees}=layoutPlan(s,positions,purchase);
+ const {patches,springs,shelves,trees,reeds}=layoutPlan(s,positions,purchase);
  if(purchase)Sunlight.spend(s,layoutCost(s,positions));
+ if(reeds.length)s.world.reeds=reeds;
+ if(onlyReeds(positions)){
+  s.layoutRevision++;
+  event(s,'layout','호숫가 갈대 군락의 자리를 정했어요.');
+  return s;
+ }
  for(const p of s.individuals){
   if(!p.stroll?.perch)continue;
   const t=trees.find(t=>t.id===p.perchTree),q=t&&Trees.perchEntry(t);

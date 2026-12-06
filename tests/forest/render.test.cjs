@@ -1070,3 +1070,40 @@ test('rain rings keep identical positions when the camera moves or the render cl
  }
  a.ok(scene.lakeRainDrops.length>200);
 });
+
+test('a nearby trace remains selectable if the current paint frame has just been invalidated',()=>{
+ const {scene}=sceneFixture(),point={x:-.1,y:-.1};
+ scene.camera.z=1.8;scene.camera.clamp();
+ scene.tracePicks=[];
+ scene.liveHabitatEnabled=()=>true;
+ scene.habitatTraceList=()=>[{kind:'ant-leaf-carry',alpha:1,points:[point]}];
+ scene.pickFrame=null;
+ a.equal(scene.targetAt(point)?.kind,'trace');
+ a.equal(scene.targetAt(point)?.id,'ant-leaf-carry');
+ scene.camera.z=1;
+ a.equal(scene.targetAt(point),null,'the distant trace has no touch target');
+});
+
+test('only one resting friend follows Ridley to the same loaded ant without changing the save',()=>{
+ const {scene,s}=sceneFixture();
+ F.welcomeNeolbi(s);
+ const [ridley,friend]=s.individuals;
+ Object.assign(ridley,{x:.40,y:.50});
+ Object.assign(friend,{active:true,x:.52,y:.50,motion:{kind:'rest',tick:s.worldTick,distance:0}});
+ const other={...F.clone(friend),id:'other',x:.54};
+ s.individuals.push(other);
+ const snapshot=F.clone(s);
+ scene.socialGestureOnScreen=()=>true;
+ scene.antCarriers=[{key:'loaded-1',x:.46,y:.51}];
+ scene.activeAntLooks=new Set();
+ a.equal(scene.antCarrierLook(s,ridley,ridley,0,true),null);
+ a.equal(scene.antCarrierLook(s,ridley,ridley,.5,true).side,1);
+ scene.priorAntLooks=scene.activeAntLooks;
+ scene.activeAntLooks=new Set();
+ a.equal(scene.antCarrierLook(s,friend,friend,.5,true).side,-1);
+ a.equal(scene.antCarrierLook(s,other,other,.5,true),null);
+ a.equal(scene.antCarrierLook(s,friend,friend,.5,false),null);
+ scene.antCarriers=[{key:'loaded-2',x:.46,y:.51}];
+ a.equal(scene.antCarrierLook(s,friend,friend,.5,true),null);
+ a.deepEqual(s,snapshot);
+});

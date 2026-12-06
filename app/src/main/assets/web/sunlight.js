@@ -11,7 +11,7 @@
  const maxBalance=999999;
  const prices=Object.freeze({
   moss:8, shade:10, rock:12, crevice:12, litter:12, spring:16,
-  'stone-shelf':14, zelkova:16, willow:20, cherry:18, shelter:20, expansion:16
+  'stone-shelf':14, zelkova:16, willow:20, cherry:18, reed:14, shelter:20, expansion:16
  });
 
  function init(s){

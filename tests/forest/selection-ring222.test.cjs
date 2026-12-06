@@ -4,7 +4,7 @@ function fixture(){const calls=[],ctx=new Proxy({},{get:(_,k)=>k.startsWith('cre
  vm.createContext(sandbox);vm.runInContext(fs.readFileSync(web+'scene.js','utf8')+'\nthis.Scene=ForestScene;',sandbox);const s=F.create(0,88);F.welcomeNeolbi(s);const canvas={getContext:()=>ctx,getBoundingClientRect:()=>({width:420,height:690}),addEventListener(){}};const scene=new sandbox.Scene(canvas,()=>s);return {scene,s,calls};}
 const src=fs.readFileSync(web+'scene.js','utf8');
 test('SEL222-01 selection ring is drawn in the world pass immediately before the selected body',()=>{
- const ring=src.indexOf('if(!carry&&!this.recording&&this.selected===p.id)this.selectionRing(p,pos,phase);');
+ const ring=src.indexOf('if(!carry&&!this.recording&&!firstPhoto&&this.selected===p.id)this.selectionRing(p,pos,phase);');
  a.ok(ring>=0,'draw the ring for the selected friend');
  const bodyPass=src.slice(ring,src.indexOf('const liveMarkers=',ring));
  a.match(bodyPass,/\n\s*if\(!carry\)\{/, 'paint a friend who is not being carried');

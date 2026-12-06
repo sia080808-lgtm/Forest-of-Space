@@ -45,6 +45,14 @@ function treePerch(s,id,type,m){
  return m;
 }
 function model(s,id){
+ const reed=F.World.Reeds.at(s,id);
+ if(reed){
+  const status=F.World.Reeds.status(s,reed),ready=status.stage===2;
+  return {id,name:F.World.Reeds.name(id),description:'호수 얕은 물가에 뿌리내린 갈대예요.',
+   status:ready?'물가 생물이 쉴 수 있어요':status.winter?'추운 계절에는 성장이 쉬어가요':'따뜻한 계절에 자라요',
+   rows:[['성장 단계',status.name],...(!ready?[['다음 단계까지','게임 시간 약 '+Math.ceil(status.seconds/60)+'분']]:[])],
+   effects:['다 자란 갈대는 여름 아침 잠자리가 날개를 펴는 자리가 되고, 바람이 잔잔한 아침에는 작은 새가 곁을 찾을 수 있어요.'],metrics:[],actions:[],gauge:null};
+ }
  if(F.World.SHELF_IDS.includes(id)){
   if(!F.World.stoneShelf(s,id))return null;
   const visitors=O.shelfVisitors(s,id),seated=visitors.filter(p=>O.shelfPose(s,p));

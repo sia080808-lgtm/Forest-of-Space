@@ -296,6 +296,7 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 .today-open{position:absolute;z-index:9;top:10px;left:12px;display:flex;align-items:center;gap:8px;min-height:40px;padding:8px 13px;border:1px solid var(--line);border-radius:100px;background:var(--panel);color:var(--green);font-size:13px;box-shadow:0 3px 10px #32382a15}
 .today-open svg{width:18px;height:18px}
 .today-open[data-new-moment]::after{content:'';width:7px;height:7px;flex:none;border-radius:50%;background:#b36c32}
+#world:has(#today-panel:not([hidden])) #hint{visibility:hidden}
 #world.editing-layout .today-open,#world.carrying .today-open,#world:has(#admin-panel:not([hidden])) .today-open{display:none}
 .today-panel.select-card{bottom:14px;max-height:min(62dvh,calc(100% - 62px));padding:12px 14px 8px;overscroll-behavior:contain;touch-action:pan-y}
 .today-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 5px 4px}
@@ -526,3 +527,12 @@ body:has(#world.playing-moment) #toast{top:calc(100px + env(safe-area-inset-top)
 #overlap-picker ul{list-style:none;margin:0;padding:0}
 #overlap-picker li button{width:100%;min-height:44px;text-align:start;padding:7px 10px;border-radius:9px;background:var(--wash);color:var(--ink);white-space:normal}
 #overlap-picker li+li{margin-top:3px}
+
+.dialog-backdrop:has(.observation-preview){padding:9px}
+.observation-preview{max-width:620px;padding:12px 10px 15px}
+.observation-preview h2{margin:2px 5px 9px;font:600 21px Gowun,sans-serif}
+.observation-preview img{display:block;width:100%;height:auto;aspect-ratio:7/4;border:1px solid var(--line);border-radius:13px}
+.observation-preview p{margin:10px 5px 13px;color:var(--muted);line-height:1.45}
+.observation-preview .button-pair{padding-inline:4px}
+.observation-preview button{min-height:44px}
+.ed-thumb.ed-reed-thumb{background-image:url(assets/forest/meadow-plants.webp);background-size:400% 100%;background-position:100% center}
