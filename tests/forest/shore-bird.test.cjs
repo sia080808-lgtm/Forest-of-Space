@@ -13,22 +13,23 @@ function lake(){
  return s;
 }
 
-test('the stone, toes and bill register across the western shore',()=>{
- const s=lake(),stone=Bird.site(s);
- assert.ok(stone&&!F.World.inWater(s,stone)&&F.World.inWater(s,stone.bill));
- assert.ok(stone.bill.x>stone.x&&F.World.waterD(stone.bill.x,stone.bill.y)<1);
+test('daily bank positions vary on both sides while toes stay dry and the bill reaches water',()=>{
+ const s=lake();
+ const sites=Array.from({length:30},(_,day)=>Bird.site(s,day));
+ assert.ok(new Set(sites.map(p=>p.x)).size>12);
+ assert.deepEqual([...new Set(sites.map(p=>p.face))].sort(),[-1,1]);
+ for(const p of sites){
+  assert.ok(!F.World.inWater(s,p)&&F.World.waterD(p.bill.x,p.bill.y)<1);
+  assert.equal(Math.sign(p.bill.x-p.x),p.face);
+ }
  assert.equal(Bird.site(F.create(0,18)),null);
+ assert.deepEqual(Bird.site(s),Bird.site(s));
+ const bank=Bird.site(s);
  const rock=s.patches.find(p=>p.id==='rock');
- Object.assign(rock,{x:stone.x-.01,y:stone.y+.04});
+ Object.assign(rock,{x:bank.x-.01,y:bank.y+.028});
  const fallback=Bird.site(s);
- assert.ok(fallback&&(fallback.x!==stone.x||fallback.y!==stone.y));
- assert.ok(!F.Space.onRock(s,fallback)&&F.World.inWater(s,fallback.bill));
- const withShelf=lake();
- withShelf.world.regions.push('south');
- withShelf.world.shelf={x:1.285,y:.695,flip:false};
- assert.ok(F.World.shelfOnLand(withShelf,withShelf.world.shelf));
- const shifted=Bird.site(withShelf);
- assert.ok(shifted&&(shifted.x!==stone.x||shifted.y!==stone.y));
+ assert.notDeepEqual([fallback.x,fallback.y],[bank.x,bank.y]);
+ assert.ok(!F.Space.onRock(s,fallback));
 });
 
 test('one visit is visible on a calm morning with liquid water',()=>{
@@ -56,7 +57,7 @@ test('one visit is visible on a calm morning with liquid water',()=>{
 test('the bird lands, drinks twice from one connected point, and takes off',()=>{
  const s=lake(),q=Bird.site(s);
  const pose=t=>{s.worldTick=Math.floor(76+t);return Bird.visit(s,76+t,q);};
- assert.ok(pose(.46).lift>0&&pose(.46).x<q.x);
+ assert.ok(pose(.46).lift>0&&Math.sign(q.x-pose(.46).x)===q.face);
  assert.equal(pose(1.40).lift,0);
  for(const t of [2.77,4.53]){
   const dip=pose(t);
@@ -68,7 +69,8 @@ test('the bird lands, drinks twice from one connected point, and takes off',()=>
  assert.ok([6,7,8,9].includes(pose(2.99).cell));
  assert.equal(pose(3.32).cell,2);
  const flight=pose(7.92);
- assert.ok(flight.lift>0&&flight.face===-1&&flight.x<q.x);
+ assert.ok(flight.lift>0&&flight.face===-q.face&&Math.sign(q.x-flight.x)===q.face);
+ assert.ok(pose(8.76).alpha<.15);
  assert.equal(pose(8.8),null);
  const raw=JSON.stringify(s);
  Bird.visit(s,84,q);
@@ -76,6 +78,32 @@ test('the bird lands, drinks twice from one connected point, and takes off',()=>
  s.settings.reducedMotion=true;
  assert.deepEqual(pose(.46),pose(2.77));
  assert.deepEqual(pose(2.77).rings,[]);
+});
+
+test('a nearby mature tree extends the drinking visit with a branch landing and local song',()=>{
+ const s=lake();
+ s.world.trees=[{id:'willow-1',x:1.43,y:.67}];
+ const start=Bird.start(s),route=Bird.site(s);
+ assert.equal(route.branch.tree.id,'willow-1');
+ const pose=t=>Bird.visit(s,start+t,route,start);
+ assert.ok(pose(8).lift>0);
+ assert.equal(pose(9.2).y,route.branch.y);
+ assert.equal(pose(9.2).castShadow,false);
+ assert.ok(pose(9.2).depth>route.branch.tree.y);
+ assert.equal(pose(9.98).cell,2);
+ assert.equal(pose(10.69).song,1);
+ assert.equal(pose(11.78).song,-1);
+ assert.equal(Bird.site(s,1).calls,3);
+ const call=Bird.songCue(pose(9.98),route.branch,start);
+ assert.ok(call.level>0&&call.pan===0);
+ assert.equal(Bird.songCue(pose(9.98),{x:-1,y:0},start),null);
+ assert.equal(Bird.songCue(pose(9.2),route.branch,start),null);
+ assert.equal(pose(14.8),null);
+ s.settings.reducedMotion=true;
+ assert.equal(pose(8).lift,0);
+ assert.equal(pose(9.98).cell,0);
+ s.world.trees[0].growthAge=0;
+ assert.equal(Bird.site(s).branch,null);
 });
 
 test('the atlas key poses and bow transitions draw with real alpha',async()=>{

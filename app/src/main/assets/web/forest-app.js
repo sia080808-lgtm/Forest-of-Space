@@ -750,7 +750,7 @@ function lakeNeighbors(){
  },
  observedNeighbor('lake-carp','잉어','호수를 넓게 헤엄치며 진흙 속 작은 먹이를 찾아요. 장구벌레가 많이 모이면 한 마리 건져 먹고, 잔잔한 날에는 수면 밖으로 뛰어오르기도 해요.','assets/forest/lake/life-carp.png',12),
  observedNeighbor('lake-catfish','메기','낮에는 갈대 가까운 물밑에서 쉬어요. 밤에는 호수 안쪽을 돌아다니며 가까이 온 송사리를 사냥해요. 깊이 잠수한 자리에는 작은 기포가 올라와요.','assets/forest/lake/life-catfish.png',12),
- observedNeighbor('shore-bird','작은 새','바람이 잔잔한 아침에 호수 서쪽 물가의 자갈 위에 앉아 물을 마시고 숲으로 날아가요.','assets/forest/creatures/shore-bird.png')];
+ observedNeighbor('shore-bird','작은 새','바람이 잔잔한 아침이면 호숫가 여기저기에 내려앉아 물을 마셔요. 근처에 앉을 만한 가지가 있으면 잠시 쉬며 지저귀어요.','assets/forest/creatures/shore-bird.png')];
 }
 function meadowNeighbors(){
  return [
