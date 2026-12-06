@@ -162,6 +162,77 @@ test('rain snails follow active moss or rock edges and leave a trail on safe gro
  }
 });
 
+test('a squirrel cache survives reload and sprouts the source tree only after rain',()=>{
+ const s=garden(7276),pile={x:1.73,y:1.92};
+ Object.assign(s.weather,{remaining:220});
+ for(let i=0;i<5;i++)F.Litter.land(s,F.Litter.sectorOf(pile),pile);
+ s.world.trees=[{id:'cherry-1',x:2.05,y:1.78,growthAge:F.Trees.MATURE_AGE}];
+ const first=visits(s).find(q=>q.kind==='squirrel');
+ s.worldTick=first.at-1;
+ while(s.worldTick<first.at+11)F.step(s);
+ const burying=South.frame({},s,first,s.worldTick,[],false);
+ assert.equal(burying.face,Math.sign(burying.seedHome.x-burying.x));
+ while(s.worldTick<first.at+14)F.step(s);
+ const seed=s.world.squirrelSeed;
+ assert.ok(seed&&seed.type==='cherry');
+ assert.ok(F.Space.distance(seed,pile)<.08);
+ assert.equal(s.world.trees.length,1);
+
+ const loaded=F.migrate(F.clone(s),s.savedAt);
+ assert.deepEqual(loaded.world.squirrelSeed,seed);
+ // Game days pass while the seed keeps the species of the original tree.
+ loaded.worldTick=seed.buriedAt+2*E.DAY_SECONDS-1;
+ F.step(loaded);
+ assert.equal(loaded.world.trees.length,1,'an older rain does not sprout the seed');
+ loaded.weather.lastRainEnd=loaded.worldTick-2;
+ while(loaded.worldTick<seed.buriedAt+2*E.DAY_SECONDS+20)F.step(loaded,{allowSquirrelSeeds:false});
+ assert.equal(loaded.world.trees.length,1,'no tree ID can be allocated during a decoration draft');
+ for(let i=0;i<20;i++)F.step(loaded);
+ const sprouted=loaded.world.trees.find(t=>t.origin==='squirrel');
+ assert.ok(sprouted);
+ assert.equal(F.Trees.kind(sprouted.id),'cherry');
+ assert.deepEqual({x:sprouted.x,y:sprouted.y},{x:seed.x,y:seed.y});
+ assert.ok(F.Space.walkable(loaded,pile),'the existing leaf pile stays accessible');
+ assert.equal(F.Trees.stage(sprouted),0);
+ assert.equal(loaded.world.squirrelSeed,undefined);
+ F.valid(loaded);
+ F.storeObject(loaded,sprouted.id);
+ assert.equal(F.Trees.stored(loaded)[0].id,sprouted.id);
+ const restored=F.migrate(F.clone(loaded),0);
+ assert.equal(F.Trees.stored(restored)[0].origin,'squirrel');
+});
+
+test('a new decoration can postpone germination without losing or moving the seed',()=>{
+ const s=garden(9680),point={x:1.9,y:1.83};
+ Object.assign(s.weather,{remaining:220,lastRainEnd:9650});
+ s.world.squirrelSeed={type:'zelkova',...point,buriedAt:7280,reclaim:false};
+ F.layout(s,{moss:point});
+ F.step(s);
+ for(let i=0;i<19;i++)F.step(s);
+ assert.equal(F.Trees.all(s).length,0);
+ assert.ok(s.world.squirrelSeed);
+ F.storeObject(s,'moss');
+ for(let i=0;i<20;i++)F.step(s);
+ const [tree]=F.Trees.all(s);
+ assert.equal(tree.origin,'squirrel');
+ assert.deepEqual({x:tree.x,y:tree.y},point);
+ F.valid(s);
+});
+
+test('a returned squirrel retrieves a marked cache instead of sprouting it',()=>{
+ const s=garden(9666);
+ Object.assign(s.weather,{remaining:220});
+ s.world.squirrelSeed={type:'zelkova',x:1.73,y:1.92,buriedAt:8500,reclaim:true};
+ const morning=visits(s).find(q=>q.kind==='squirrel');
+ assert.ok(morning);
+ s.worldTick=morning.at-1;
+ F.step(s);assert.equal(s.world.squirrelVisit?.reclaim,true);
+ while(s.worldTick<morning.at+14)F.step(s);
+ assert.equal(s.world.squirrelSeed,undefined);
+ assert.equal(F.Trees.all(s).length,0);
+ assert.ok(s.events.some(e=>e.tick===s.worldTick&&e.text.includes('다시 찾아 먹었어요')));
+});
+
 test('new observations are saved once through the ordinary world and absent in older saves until seen',()=>{
  const source=garden(7276),s=F.migrate(F.clone(source)),ids=Object.keys(South.SPECIES).map(South.sightingId);
  assert.ok(ids.every(id=>!s.discoveries[id]));

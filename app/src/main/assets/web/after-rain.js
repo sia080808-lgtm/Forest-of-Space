@@ -114,8 +114,8 @@ function source(s,kind,id){
 }
 function basinLayout(s){
  const old=basinLayouts.get(s);
- const open=s.world.regions.length;
- if(old?.layout===s.layoutRevision&&old.open===open)return old;
+ const open=s.world.regions.length,trees=s.world.trees?.length??0;
+ if(old?.layout===s.layoutRevision&&old.open===open&&old.trees===trees)return old;
  const S=dep('spatial'),Sh=dep('shelter'),W=dep('world'),O=dep('objects'),points=new Map(),ground=new Map(),sectors=new Set();
  const obstacles=S.obstacles(s).filter(z=>!z.id.startsWith('canopy:'));
  const shelves=W.stoneShelves(s).map(W.shelfBounds);
@@ -135,7 +135,7 @@ function basinLayout(s){
      site.region==='lakeshore'&&W.waterD(p.x,p.y)<1.18)continue;
   ground.set(id,site);sectors.add(sector(p));
  }
- const result={layout:s.layoutRevision,open,points,ground};
+ const result={layout:s.layoutRevision,open,trees,points,ground};
  basinLayouts.set(s,result);
  return result;
 }

@@ -776,7 +776,7 @@ class ForestScene {
   const screen=p=>({x:p.x*w*scale+tx,y:p.y*h*scale+ty});
   const view={x0:-tx/(w*scale),y0:-ty/(h*scale),x1:(vw-tx)/(w*scale),y1:(vh-ty)/(h*scale)};
   // On-screen terrain methods are reused with a fixed camera, so the portrait never moves the player's camera.
-  const scene=Object.assign(Object.create(this),{ctx:c,vw,vh,phase:time,camera:{scale,screen},preview:{},objectExpansionPreview:null,_prints:null,shoreFish:null,treeStageChanges:null,_lifePos:null});
+  const scene=Object.assign(Object.create(this),{ctx:c,vw,vh,phase:time,camera:{scale,screen},preview:{},objectExpansionPreview:null,_prints:null,shoreFish:null,treeStageChanges:null,_lifePos:null,antScoutMemo:null});
   const region=Forest.World.bounds(s);
   this.drawPaper(c,vw,vh,cal);
   c.save();c.translate(tx,ty);c.scale(scale,scale);
@@ -828,13 +828,15 @@ class ForestScene {
  landed(id){this.landing={id,until:this.phase+.8};const p=this.state().individuals.find(p=>p.id===id);this.display[id]={x:p.x,y:p.y};}
  // A friend standing on (or climbing) the sun rock is drawn over it, not hidden by the rock's occlusion pass.
  onRock(pos,id){return Forest.Space.obstacles(this.state()).some(t=>t.type==='rock'&&(!id||t.id===id)&&((pos.x-t.x)/t.rx)**2+((pos.y-t.y)/t.ry)**2<1);}
- rainPuddle(pool){
+ rainPuddle(pool,reflection){
   const c=this.ctx,s=this.state(),x=pool.point.x*this.w,y=pool.point.y*this.h;
   const rain=Forest.Environment.precipitation(s,'rain'),drying=s.weather.kind==='rain'?0:1-Math.min(1,rain/.22);
   const {level,wide,high,edge,water}=ForestSurfaces.rainPoolPaint(pool,this.w,drying);
   const depth=Math.min(1,Math.max(level,pool.amount/1.35)),seed=pool.point.x*7+pool.point.y*3;
   ForestSurfaces.wash(c,x,y,wide*1.08,high*1.12,'133,126,104',.075*Math.sqrt(level)*edge,seed);
   if(water>0)ForestSurfaces.wash(c,x,y,wide,high,'119,154,150',.57*Math.sqrt(depth)*water,seed);
+  if(reflection&&s.weather.kind!=='rain'&&s.weather.kind!=='snow'&&rain<.12&&water>.04)
+   this.puddleReflection(c,pool,{x,y,wide,high,seed,strength:water*gentle(1-rain/.12)},reflection);
   if(rain>.05&&water>.025&&!s.settings.reducedMotion){
    c.save();
    ForestSurfaces.outline(c,x,y,wide,high,seed);c.clip();
@@ -849,13 +851,55 @@ class ForestScene {
    c.restore();
   }
  }
- terrain(p,foreground=false,paintShadeBase=true){const type=Forest.Objects.kindOf(p.id),c=this.ctx,im=this.sa('terrain'),ix={rock:0,moss:1,shade:2,crevice:3,litter:4}[type];if(ix===undefined)return;
+ puddleReflection(c,pool,paint,{trees,cal,steps,time,still}){
+  const {x,y,wide,high,seed,strength}=paint;
+  const colour=cal.id==='winter'?'180,197,206':cal.id==='autumn'?'216,220,199':'193,222,219';
+  const hit=still?null:steps.find(step=>(step.id===pool.id||step.pool?.point.x===pool.point.x&&step.pool?.point.y===pool.point.y)&&
+   time>=step.tick+step.fraction&&time<step.tick+step.fraction+step.seconds);
+  const age=hit?time-hit.tick-hit.fraction:0;
+  const wave=hit?Math.sin(age*15)*(1-age/hit.seconds):0;
+  c.save();ForestSurfaces.outline(c,x,y,wide,high,seed);c.clip();
+  const sky=c.createLinearGradient(x,y-high,x,y+high);
+  sky.addColorStop(0,'rgba('+colour+','+(.49*strength)+')');
+  sky.addColorStop(.46,'rgba('+colour+','+(.30*strength)+')');
+  sky.addColorStop(1,'rgba('+colour+',0)');
+  c.fillStyle=sky;c.fillRect(x-wide*1.2,y-high*1.2,wide*2.4,high*2.4);
+
+  const T=Forest.Trees;
+  let tree=null,reach=.27;
+  for(const t of trees){
+   if(T.stage(t)<1)continue;
+   const distance=Forest.Space.distance(t,pool.point);
+   if(distance<reach){tree=t;reach=distance;}
+  }
+  if(tree){
+   const type=T.kind(tree.id),atlas=this.assets[type+'Seasons'];
+   if(atlas){
+    const cell=Math.max(0,Forest.Environment.SEASONS.indexOf(cal.id));
+    const sw=atlas.width/2,sh=atlas.height/2,d=T.visual(tree);
+    const width=wide*2.15,height=high*2.6,dir=T.direction(tree);
+    const offset=Math.max(-.85,Math.min(.85,(tree.x-pool.point.x)*5))*wide;
+    c.save();c.translate(x+offset+wave*wide*.075,y-high*.96);c.transform(dir,0,wave*.17,-1,0,0);
+    c.globalAlpha*=strength*(.58-.30*reach/.27);
+    c.drawImage(atlas,(cell%2)*sw,Math.floor(cell/2)*sh,sw,sh,-width*d.anchor,-height,width,height);
+    c.restore();
+   }
+  }
+  if(hit){
+   // A bright crease travels from the foot's actual contact through the reflected ink.
+   const spread=age/hit.seconds;
+   c.beginPath();c.ellipse(hit.point.x*this.w,hit.point.y*this.h,wide*(.14+spread*1.3),high*(.16+spread*.83),0,0,Math.PI*2);
+   c.strokeStyle='rgba(241,247,234,'+(.47*strength*(1-spread))+')';c.lineWidth=.55;c.stroke();
+  }
+  c.restore();
+ }
+ terrain(p,foreground=false,paintShadeBase=true,reflection){const type=Forest.Objects.kindOf(p.id),c=this.ctx,im=this.sa('terrain'),ix={rock:0,moss:1,shade:2,crevice:3,litter:4}[type];if(ix===undefined)return;
   const s=this.state(),size={rock:.28,moss:.3,shade:.34,crevice:.25,litter:.23}[type]*this.w*(this.objectExpansionPreview?.id===p.id?this.objectExpansionPreview.scale:Forest.Objects.scale(s,p.id)),sh=im.height/2,sw=im.width/3,x=p.x*this.w,y=p.y*this.h;
   const wet=Math.max((p.film||0)*.65,Math.max(0,Math.min(1,(Forest.moisture(p)-20)/60)));
   if(!foreground){
    ForestSurfaces.ground(c,type===p.id?p:{...p,id:type},x,y,size,p.film||0);
    const pool=globalThis.ForestAfterRain?.rainPool(s,p,s.weather.kind==='rain'?undefined:ForestSurfaces.RAIN_POOL_PAINT_MIN);
-   if(pool&&s.weather.kind!=='snow')this.rainPuddle(pool);
+   if(pool&&s.weather.kind!=='snow')this.rainPuddle({...pool,id:p.id},reflection);
   }
   if(type==='shade'){if(paintShadeBase&&this.assets.shadePlant)this.canopy(p,'base');return;}
   c.save();c.translate(x,y);if(type==='shade'){c.beginPath();c.rect(-size/2,-size*.11,size,size*.36);c.clip();}
@@ -1055,7 +1099,7 @@ class ForestScene {
      Math.max(.25,Math.min(1,p.O-k)),samePile(hit,p,n)?hit:null,view);
    }
   }
-  this.drawCreatures();
+  this.drawCreatures(view);
  }
  // v2.24 6a small neighbours (state is only read here): ant nest + workers, a carrier with its real leaf, springtails on a pile.
  // spider mites and 잎지기 on a friend's leaves: a few tiny mites in the upper leaf area (count follows real density), fine
@@ -1076,8 +1120,14 @@ class ForestScene {
    if(on.mealy.honey>=10)Art.honeydew(c,cx-2*k,cy-11*k,2.6*k,on.mealy.honey);}
   if(on.lady){const a=t*.4,x=cx+Math.cos(a)*8*k,y=cy+(-12+Math.sin(a)*3)*k;Art.neighbour(c,this.assets,on.lady.stage==='larva'?'ladybirdLarva':'ladybird',{x,y,size:(on.lady.stage==='larva'?6:6)*k,dir:-Math.sin(a)>=0?1:-1,phase:t,still});}
   if(on.ant){const a=t*.6;Art.antSprite(c,this.assets,{x:cx+(14+Math.cos(a)*3)*k,y:cy-1*k,size:9*k,dir:Math.cos(a)>0?-1:1,phase:t,still});}}
- drawCreatures(){const s=this.state(),C=s.objects?.creatures,Art=typeof ForestCreatureArt!=='undefined'?ForestCreatureArt:null;if(!C||!Art||!C.groups.length)return;
+ drawCreatures(view){const s=this.state(),C=s.objects?.creatures,Art=typeof ForestCreatureArt!=='undefined'?ForestCreatureArt:null;if(!C||!Art)return;
   const c=this.ctx,w=this.w,h=this.h,A=this.assets,t=s.settings.reducedMotion?0:this.phase,frac=Math.min(1,Math.max(0,this.phase-(this.tickAt||this.phase)));
+  const scout=!this.editing&&!this.inspector?Forest.Creatures.antScout(s,this.antScoutMemo??={},s.worldTick+(frac||0),s.settings.reducedMotion):null;
+  if(scout&&overlapsView(view,scout.x-.022,scout.y-.014,scout.x+.022,scout.y+.014)){
+   c.save();c.globalAlpha*=scout.alpha;
+   Art.antSprite(c,A,{x:scout.x*w,y:scout.y*h,size:w*.027,dir:scout.face,phase:t,still:scout.still});
+   c.restore();
+  }
   for(const g of C.groups){
    // 뿌리날파리 (adults hover low over the wet litter, larvae show at its edge) and 흙지기 crawling in the soil
    if(g.kind==='gnat'||g.kind==='soilmite'||g.kind==='rove'){const z=Forest.Creatures.site(s,g.site);if(!z)continue;const zx=z.x*w,zy=(z.y-(g.site==='litter'?.03:0))*h,still=s.settings.reducedMotion;
@@ -3212,12 +3262,16 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    shoreBirdArt.stone(c,this.assets.shoreBirdStone,shorePerch,w,h);
    shoreBirdArt.water(c,shoreBird,w,h);
   }
-  const groundPools=s.weather.kind==='snow'?[]:globalThis.ForestAfterRain?.groundPools(s)??[];
+  const rain=globalThis.ForestAfterRain,pass=moment?moment.pass:rain?.passRipple(s),steps=rain?.walkRipples(s)??[];
+  if(pass)steps.push(pass);
+  const reflection=cal?{trees,cal,steps:steps.filter(step=>step.walker!==this.carry?.id),
+   time:s.worldTick+fraction,still:s.settings.reducedMotion}:null;
+  const groundPools=s.weather.kind==='snow'?[]:rain?.groundPools(s)??[];
   const poolPaint=s.weather.kind==='rain'||s.weather.kind==='snow'?groundPools:
    globalThis.ForestAfterRain?.groundPools(s,ForestSurfaces.RAIN_POOL_PAINT_MIN)??[];
   for(const pool of poolPaint){
    const {x,y}=pool.point,r=pool.radius*1.7;
-   if(overlapsView(view,x-r,y-r,x+r,y+r))this.rainPuddle(pool);
+   if(overlapsView(view,x-r,y-r,x+r,y+r))this.rainPuddle(pool,reflection);
   }
   const drips=globalThis.ForestShadeDrips;
   const dripFrame=drips?.frame(this.shadeDripClock??={},s,{t:this.phase,w,h,view,groundPools,
@@ -3228,11 +3282,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   drips?.stains(c,dripFrame.stains);
   const {patches,springs}=Forest.objectDrafts(s,this.preview);const type=p=>Forest.Objects.kindOf(p?.id);
   const restore=this.restorePreview,restoreShade=type(restore)==='shade';
-  patches.sort((a,b)=>a.y-b.y).forEach(p=>this.terrain(p));
+  patches.sort((a,b)=>a.y-b.y).forEach(p=>this.terrain(p,false,true,reflection));
   if(restoreShade){c.save();c.globalAlpha*=.72;this.terrain(restore,false,false);c.restore();}
   this.drawFallen(true,view);this.drawSkillGround(c,w,h,phase);
-  const rain=globalThis.ForestAfterRain,pass=moment?moment.pass:rain?.passRipple(s),steps=rain?.walkRipples(s)??[];
-  if(pass)steps.push(pass);
+  const seedSpot=s.world.squirrelSeed;
+  if(seedSpot&&overlapsView(view,seedSpot.x-.018,seedSpot.y-.012,seedSpot.x+.018,seedSpot.y+.012))
+   south.paintBuriedSeed(c,seedSpot,w,h);
   for(const step of steps){
    if(this.carry?.id===step.walker||!overlapsView(view,step.point.x-.05,step.point.y-.05,step.point.x+.05,step.point.y+.05))continue;
    const age=s.worldTick-step.tick+fraction-step.fraction;

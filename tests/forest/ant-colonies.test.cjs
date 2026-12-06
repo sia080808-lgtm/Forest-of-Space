@@ -28,6 +28,30 @@ test('a colony settles only near a healthy ridley on a warm dry day with 3 loose
  const q=C.nestSpot(s,far);a.ok(q&&Math.hypot(q.x-g.nest.x,q.y-g.nest.y)>=C.ANT.SPACING&&Math.hypot(q.x-far.x,q.y-far.y)<=.15);
 });
 
+test('scouting preserves the save and only a settled colony can be located',()=>{
+ const s=game(),r=ridley(s);
+ r.x=.3;r.y=.5;
+ s.objects.litter.leaves=[];
+ s.worldTick=1244;
+ s.objects.creatures.ready.ant=C.STABLE;
+ const memo={};
+ a.equal(C.antScout(s,memo,s.worldTick+.4,false),null);
+ leavesAround(s,r,3);
+ s.worldTick++;
+ const before=F.clone(s),scout=C.antScout(s,memo,s.worldTick+.4,false);
+ a.ok(scout&&F.Space.walkable(s,scout));
+ a.equal(F.World.sighting(s,'ant-nest'),null);
+ a.deepEqual(s,before);
+ const still=C.antScout(s,memo,s.worldTick+.4,true);
+ a.deepEqual(C.antScout(s,memo,s.worldTick+.8,true),still);
+ const g=colony(s,r.id,.37,.58);
+ s.weather.kind='rain';
+ a.equal(C.antScout(s,memo,s.worldTick+.8,false),null);
+ a.deepEqual(F.World.sighting(s,'ant-nest'),{id:g.id,point:g.nest,region:'forest'});
+ s.objects.creatures.groups=[];
+ a.equal(F.World.sighting(s,'ant-nest'),null);
+});
+
 test('at most 3 colonies in the forest, counted apart from the 8-group limit of the other small neighbours',()=>{
  const s=game();const spots=[[-.1,.0],[.6,.0],[1.1,.4],[.2,.8]];spots.forEach(([x,y],i)=>{const r=addRidley(s,x,y,'r'+i);leavesAround(s,r,4);});
  s.individuals=s.individuals.filter(p=>p.id.startsWith('r')&&p.id.length===2);

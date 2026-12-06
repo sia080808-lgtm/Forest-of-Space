@@ -153,6 +153,42 @@ function nestSpot(s,host){
  for(const {k} of ks){const q=L.spot(s,k,10);if(q&&Math.hypot(q.x-host.x,q.y-host.y)<=.15&&room(q))return q;}
  return null;
 }
+// The scout visits the lead eligible host shortly before the normal colony check.
+function antScout(s,memo,time,still){
+ const t=s.worldTick,st=s.objects?.creatures;
+ if(!st||s.mode!=='game'||!s.started||!antActive(s)||s.climate.T<ANT.T_MIN||st.ready.ant<STABLE-24)return null;
+ const next=t+CHECK-t%CHECK,age=time-next+24;
+ if(age<0||age>=24||next<PROTECT||next-(st.antLast??-1e9)<COOLDOWN)return null;
+ const key=[s.deviceId,s.createdAt,s.layoutRevision,next].join(':');
+ if(memo.key!==key||!memo.route&&memo.tick!==t){
+  memo.key=key;memo.tick=t;memo.route=null;
+  const host=antSites(s)[0];
+  if(host){
+   const L=dep('litter'),S=dep('spatial'),W=dep('world'),Sh=dep('shelter'),obstacles=S.obstacles(s);
+   const dry=p=>!W.inWater(s,p)&&!Sh.cover(s,p)&&!S.onRock(s,p)&&S.walkable(s,p,undefined,undefined,obstacles);
+   const leaves=L.leaves(s).filter(l=>Math.hypot(l.x-host.x,l.y-host.y)<ANT.RANGE&&W.regionAt(s,l)===W.regionAt(s,host))
+    .sort((a,b)=>S.distance(host,a)-S.distance(host,b)||a.id-b.id);
+   for(const leaf of leaves){
+    const to={x:leaf.x,y:leaf.y+.013};
+    if(!dry(to))continue;
+    for(const dx of [-.065,.065,-.044,.044]){
+     const from={x:to.x+dx,y:to.y+.026};
+     if(dry(from)&&S.segment(s,from,to,undefined,obstacles)){
+      memo.route={from,to,host:host.id};break;
+     }
+    }
+    if(memo.route)break;
+   }
+  }
+ }
+ const route=memo.route;
+ if(!route||!s.individuals.some(p=>p.id===route.host&&antHealthy(p))||colonies(s).some(g=>g.host===route.host))return null;
+ const {from,to}=route,face=Math.sign(to.x-from.x);
+ const progress=still ? .76 : age<8?age/8:age<16?1:1-(age-16)/8;
+ const u=progress*progress*(3-2*progress);
+ return {x:from.x+(to.x-from.x)*u,y:from.y+(to.y-from.y)*u,face:age<16||still?face:-face,
+  alpha:still ? .95 : Math.min(1,age/1.1,(24-age)/1.1),still:still||age>=8&&age<16};
+}
 // colonies arrive on their own (apart from the 8-group limit): one check per 180 s after the 600 s protection, 20% for the
 // first ridley that can host one, at most one new colony per 600 s
 function antArrivals(s,event){const st=state(s);if(s.worldTick<PROTECT||s.worldTick%CHECK||st.ready.ant<STABLE||s.climate.T<ANT.T_MIN||!antActive(s)||s.worldTick-(st.antLast??-1e9)<COOLDOWN)return;
@@ -439,5 +475,5 @@ function onLeaf(s,host){const g=groups(s);return {mite:miteOn(s,host),keeper:g.f
 function inSoil(s,siteId){const g=groups(s);return {gnat:gnatAt(s,siteId),soilmite:g.find(x=>x.kind==='soilmite'&&x.site===siteId)||null,rove:g.find(x=>x.kind==='rove'&&x.site===siteId)||null};}
 function rootPressure(s,p){return groups(s).some(g=>g.kind==='gnat'&&g.rootExposure?.[p.id]>=GNAT.LONG_EXPOSURE);}
 function rootsNear(s,p){return sites(s).map(z=>({z,g:gnatAt(s,z.id)})).find(o=>o.g&&Math.hypot(p.x-o.z.x,p.y-o.z.y)<GNAT.NEAR)||null;}
-return {arrive,brush,SEASONAL,winter,ANT,antActive,antSites,colonies,nestSpot,candidates,harm,TOUCH,FLY,contactStep,flyStep,PROTECT,CHECK,COOLDOWN,STABLE,LEAVE,ANT_EVERY,CARRY_SECONDS,SPRING,MITE,KEEPER,GNAT,SOIL,MEALY,LADY,TEND,HARM_MAX,PEST_TYPES,ROVE,ZONE_EAT,PILL,hideout,roveFit,pillNear,canopy,pressure,init,step,carried,decomposeBoost,relocate,validate,info,onLeaf,inSoil,rootsNear,rootPressure,groups,antOk,springOk,leaf,miteFit,keeperFit,gnatFit,soilFit,mealyFit,leafGap,sites,site,pestKinds,tendedBy};
+return {arrive,brush,SEASONAL,winter,ANT,antActive,antScout,antSites,colonies,nestSpot,candidates,harm,TOUCH,FLY,contactStep,flyStep,PROTECT,CHECK,COOLDOWN,STABLE,LEAVE,ANT_EVERY,CARRY_SECONDS,SPRING,MITE,KEEPER,GNAT,SOIL,MEALY,LADY,TEND,HARM_MAX,PEST_TYPES,ROVE,ZONE_EAT,PILL,hideout,roveFit,pillNear,canopy,pressure,init,step,carried,decomposeBoost,relocate,validate,info,onLeaf,inSoil,rootsNear,rootPressure,groups,antOk,springOk,leaf,miteFit,keeperFit,gnatFit,soilFit,mealyFit,leafGap,sites,site,pestKinds,tendedBy};
 });

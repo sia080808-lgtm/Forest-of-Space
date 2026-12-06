@@ -14,7 +14,7 @@ const SPECIES=Object.freeze({
  hedgehog:{name:'고슴도치',size:36,still:1,text:'해 질 녘 남쪽 숲의 덤불에서 고슴도치를 만났어요.',
   guide:'잔잔한 저녁에 남쪽 숲의 낙엽더미를 킁킁거리다가 덤불로 돌아가요.'},
  squirrel:{name:'청설모',size:38,still:1,text:'남쪽 숲에서 씨앗을 쥔 청설모를 만났어요.',
-  guide:'가을 아침에 씨앗을 찾아 두 앞발로 쥐어요. 낙엽더미가 있으면 그 아래 숨기고, 근처에 자란 나무가 있으면 줄기를 타고 올라가요.'},
+  guide:'가을 아침에 자란 나무의 씨앗을 낙엽 아래 숨겨요. 다시 찾아 먹기도 하고, 남겨진 씨앗은 비가 지난 뒤 같은 나무의 묘목으로 자라요.'},
  salamander:{name:'도롱뇽',size:24,still:1,text:'봄비 갠 남쪽 숲에서 도롱뇽을 만났어요.',
   guide:'봄비가 그치면 젖은 낙엽 아래에서 고개를 내밀어요. 꼬리를 살랑이며 이끼 사이를 지나 돌 틈에 숨어요.'}
 });
@@ -82,8 +82,8 @@ function trunkPoint(tree,height){
  return point(tree.x+tree.direction*tree.shape.width*offset,tree.y-height);
 }
 
-function squirrelTree(s,at,usable,caches){
- const candidates=Trees.active(s).filter(t=>Trees.stage(t)>=1&&World.regionAt(s,t)==='south')
+function squirrelTree(s,at,usable,caches,source,mature=false){
+ const candidates=Trees.active(s).filter(t=>Trees.stage(t)>=(source||mature?2:1)&&World.regionAt(s,t)==='south'&&(!source||source===t.id))
   .sort((a,b)=>a.id.localeCompare(b.id));
  if(!candidates.length)return null;
  const first=(Math.floor(at/70)+Math.floor(at/Env.DAY_SECONDS))%candidates.length;
@@ -123,7 +123,7 @@ function margins(sites,at,usable,offsets,walk){
  return routes;
 }
 
-function habitat(s,kind,at){
+function habitat(s,kind,at,plan){
  if(kind==='grasshopper')return null;
  const obstacles=Space.obstacles(s).filter(o=>['rock','crevice','spring','tree','shade'].includes(o.type));
  const shelves=World.stoneShelves(s).map(World.shelfBounds);
@@ -132,13 +132,20 @@ function habitat(s,kind,at){
   !shelves.some(b=>q.x>b.x0-.015&&q.x<b.x1+.015&&q.y>b.y0-.010&&q.y<b.y1+.010);
  const usable=(from,to)=>Space.segment(s,from,to,undefined,obstacles)&&
   [0,.2,.4,.6,.8,1].every(u=>clear(between(from,to,u)));
+ if(plan?.reclaim){
+  const seed=plan.point;
+  const route=margins([{...seed,kind:'seed'}],at,usable,[[-.047,.019],[.047,.019],[-.046,-.015],[.046,-.015]],.13)[0];
+  return route?{...route,stop:route.to,seedHome:seed,reclaim:true}:null;
+ }
  if(kind==='hedgehog'||kind==='squirrel'){
-  const sites=Litter.piles(s).filter(p=>p.O>=1&&World.regionAt(s,p)==='south')
+  const sites=Litter.piles(s).filter(p=>p.O>=1&&World.regionAt(s,p)==='south'&&(!plan?.pile||plan.pile===p.id))
    .map(p=>({id:p.id,x:p.x,y:p.y,kind:'pile'}));
   const routes=margins(sites,at,usable,[[-.050,.019],[.050,.019],[-.044,-.016],[.044,-.016]],.12);
   if(kind==='hedgehog'&&routes.length)return routes[0];
   if(kind==='squirrel'){
-   const linked=routes.length&&squirrelTree(s,at,usable,routes);
+   const linked=routes.length&&squirrelTree(s,at,usable,routes,plan?.tree,plan?.mature);
+   if(plan?.mature)return linked||null;
+   if(plan)return linked?{...linked,from:linked.to,seedHome:plan.point,carryingSeed:true}:null;
    if(linked)return linked;
    // On the first morning visit the squirrel can cache and retreat. On the
    // second it can still climb a tree that is beyond reach of the leaf pile.
@@ -163,6 +170,81 @@ function habitat(s,kind,at){
   if(usable(from,to))return {from,to};
  }
  return null;
+}
+
+const SEED_DAY=Env.DAY_SECONDS;
+const SEED_READY=2*SEED_DAY,SEED_EXPIRES=10*SEED_DAY,BURY_AT=14;
+const squirrelYoung=s=>Trees.all(s).some(t=>t.origin==='squirrel'&&Trees.stage(t)===0);
+function seedStep(s,plantable,plant,event){
+ if(!World.southOpen(s)||s.mode!=='game')return;
+ const w=s.world,t=s.worldTick,cal=Env.calendar(s);
+ const seed=w.squirrelSeed,visit=w.squirrelVisit;
+ if(visit&&(t>=visit.at+CLIMB_END||visit.revision!==s.layoutRevision))delete w.squirrelVisit;
+ if(seed){
+  const age=t-seed.buriedAt;
+  if(age>=SEED_EXPIRES)delete w.squirrelSeed;
+  else if(!seed.reclaim&&age>=SEED_READY&&cal.id!=='winter'&&!squirrelYoung(s)&&
+   t%20===seed.buriedAt%20&&s.weather.lastRainEnd>seed.buriedAt&&Env.precipitation(s,'rain')<.03){
+   // A temporary obstruction may clear. Recheck after the layout changes, or on the next game day.
+   const tried=seed.checked;
+   if(!tried||tried.revision!==s.layoutRevision||tried.day!==Math.floor(t/SEED_DAY)){
+    seed.checked={revision:s.layoutRevision,day:Math.floor(t/SEED_DAY)};
+    const id=Trees.nextId(s,seed.type);
+    if(id&&plant(id,seed)){
+     delete w.squirrelSeed;
+     event?.(s,'world','청설모가 묻은 씨앗에서 '+Trees.TYPES[seed.type].name+' 묘목이 싹텄어요.',{viewPoint:{x:seed.x,y:seed.y}});
+    }
+   }
+  }
+ }
+ const time=Env.dayTime(s);
+ if(cal.id!=='autumn'||time<55||time>=160)return;
+ const morning=visits(s,cal).find(q=>q.kind==='squirrel');
+ if(!morning)return;
+ if(w.squirrelVisit?.at===morning.at&&t===morning.at+BURY_AT){
+  const plan=w.squirrelVisit,route=habitat(s,'squirrel',plan.at,plan);
+  if(!route)return;
+  if(plan.reclaim){
+   const home=w.squirrelSeed;
+   if(home){
+    delete w.squirrelSeed;
+    event?.(s,'world','청설모가 전에 숨긴 씨앗을 다시 찾아 먹었어요.',{viewPoint:{x:home.x,y:home.y}});
+   }
+  }else if(!w.squirrelSeed){
+   const type=Trees.kind(plan.tree);
+   w.squirrelSeed={type,x:plan.point.x,y:plan.point.y,buriedAt:t,reclaim:cal.day===2};
+   event?.(s,'world','청설모가 '+Trees.TYPES[type].name+' 씨앗을 낙엽 아래 묻었어요.',{viewPoint:plan.point});
+  }
+  return;
+ }
+ if(t!==morning.at)return;
+ if(w.squirrelSeed?.reclaim&&t-w.squirrelSeed.buriedAt>=SEED_DAY*.8){
+  const plan={at:t,revision:s.layoutRevision,reclaim:true,point:point(w.squirrelSeed.x,w.squirrelSeed.y)};
+  if(habitat(s,'squirrel',t,plan))w.squirrelVisit=plan;
+  return;
+ }
+ if(w.squirrelSeed||squirrelYoung(s))return;
+ const route=habitat(s,'squirrel',t,{mature:true});
+ if(!route)return;
+ const tree=route.tree,site=route.site,id=Trees.nextId(s,tree.kind);
+ if(!id)return;
+ for(const [dx,dy] of [[0,.035],[0,-.035],[-.041,.032],[.041,.032],[-.055,0],[.055,0]]){
+  const candidate=point(site.x+dx,site.y+dy);
+  if(World.regionAt(s,candidate)!=='south'||!plantable(id,candidate))continue;
+  w.squirrelVisit={at:t,revision:s.layoutRevision,pile:site.id,tree:tree.id,point:candidate};
+  return;
+ }
+}
+function validateSeeds(s){
+ const {squirrelSeed:seed,squirrelVisit:visit}=s.world;
+ const tick=t=>Number.isSafeInteger(t)&&t>=0&&t<=s.worldTick;
+ const legal=q=>Number.isFinite(q?.x)&&Number.isFinite(q?.y)&&World.regionAt(s,q)==='south'&&!World.inWater(s,q);
+ if(seed!==undefined&&(!legal(seed)||!Object.hasOwn(Trees.TYPES,seed.type)||!tick(seed.buriedAt)||typeof seed.reclaim!=='boolean'||
+  seed.checked!==undefined&&(!Number.isSafeInteger(seed.checked?.day)||seed.checked.day<0||seed.checked.day>Math.floor(s.worldTick/SEED_DAY)||
+   !Number.isSafeInteger(seed.checked.revision)||seed.checked.revision<0||seed.checked.revision>s.layoutRevision)))throw Error('청설모 씨앗 기록을 확인해 주세요.');
+ if(visit!==undefined&&(!visit||!tick(visit.at)||!Number.isSafeInteger(visit.revision)||visit.revision<0||visit.revision>s.layoutRevision||
+  !legal(visit.point)||(visit.reclaim!==true&&(!Trees.kind(visit.tree)||typeof visit.pile!=='string'||!visit.pile.startsWith('pile:')))))
+  throw Error('청설모 방문 기록을 확인해 주세요.');
 }
 
 function grasshopper(s,memo,event,time,perches,still){
@@ -198,8 +280,9 @@ function climbPose(age,tree){
 
 function groundPose(kind,route,age,still){
  const {from,to,stop,site}=route,first=stop??to,face=Math.sign(first.x-from.x)||1;
- const habitat=site?.kind,habitatId=site?.id;
- if(still)return {...(site?first:between(from,to,.34)),habitat,habitatId,face,frame:SPECIES[kind].still,lift:0};
+ const habitat=site?.kind,habitatId=site?.id,seedHome=route.seedHome??site;
+ const workFace=stop?Math.sign(seedHome.x-stop.x)||face:face;
+ if(still)return {...(site?first:between(from,to,.34)),habitat,habitatId,face:workFace,frame:SPECIES[kind].still,lift:0};
  if(kind==='hedgehog'){
   if(age<5)return {...between(from,to,ease(age/5)),face,frame:age<1.5?0:2+Math.floor(age*3)%2,lift:0};
   if(age<19)return {...to,habitat,habitatId,face,frame:Math.floor(age*1.2)%4===0?1:4,lift:0,
@@ -210,8 +293,8 @@ function groundPose(kind,route,age,still){
   if(age<17){
    if(!stop)return {...between(from,to,.10*ease(age/2)),face,frame:age<3?0:age<7?1:1+Math.floor(age*1.6)%2,lift:0};
    const at=ease(age/5.2),cacheAge=age-10;
-   return {...between(from,stop,at),habitat,habitatId,face,frame:age<.9?0:age<5.2?3:age<10?1:age<14?2:1,lift:0,
-    seed:cacheAge>=0&&cacheAge<3.2?cacheAge/3.2:null,seedHome:site};
+   return {...between(from,stop,at),habitat,habitatId,face:age<5.2?face:workFace,frame:age<.9?0:age<5.2?3:age<10?1:age<14?2:1,lift:0,
+    seed:cacheAge>=0&&cacheAge<3.2?(route.reclaim?1-cacheAge/3.2:cacheAge/3.2):route.carryingSeed&&age<10?0:null,seedHome};
   }
   if(stop&&!route.tree)return {...between(stop,from,ease((age-17)/5.8)),face:-face,frame:age<22?3:4,lift:0};
   const end=route.tree?CLIMB_START:CLIMB_END;
@@ -240,10 +323,12 @@ function groundPose(kind,route,age,still){
 function frame(memo,s,event,time,perches,still){
  const age=time-event.at;
  if(age<=0||age>=event.duration)return null;
- const key=[s.deviceId,s.createdAt,event.kind,event.at].join(':');
+ const planned=s.world.squirrelVisit;
+ const plan=event.kind==='squirrel'&&planned?.at===event.at&&planned.revision===s.layoutRevision?planned:null;
+ const key=[s.deviceId,s.createdAt,event.kind,event.at,plan?.reclaim??plan?.tree].join(':');
  let state=memo[event.kind];
  if(state?.key!==key||time<state?.last||event.kind!=='squirrel'&&state.layout!==s.layoutRevision){
-  state=memo[event.kind]={key,layout:s.layoutRevision,route:habitat(s,event.kind,event.at)};
+  state=memo[event.kind]={key,layout:s.layoutRevision,route:habitat(s,event.kind,event.at,plan)};
  }else if(state.layout!==s.layoutRevision){
   // A move or storage edit ends the current squirrel visit instead of moving it with the tree.
   state.layout=s.layoutRevision;
@@ -267,6 +352,14 @@ function frame(memo,s,event,time,perches,still){
  return q?{...q,kind:event.kind,opacity}:null;
 }
 
+function paintBuriedSeed(c,seed,w,h){
+ const x=seed.x*w,y=seed.y*h;
+ c.save();c.globalAlpha*=.62;
+ c.fillStyle='#9a8062';c.beginPath();c.ellipse(x,y,5.1,1.65,-.1,0,Math.PI*2);c.fill();
+ c.fillStyle='#bfaa71';c.beginPath();c.ellipse(x-2.5,y-1.6,3.2,1.25,-.42,0,Math.PI*2);c.fill();
+ c.fillStyle='#ac8851';c.beginPath();c.ellipse(x+2.1,y-1.1,2.4,1.05,.43,0,Math.PI*2);c.fill();
+ c.restore();
+}
 function paint(c,q,w,h,art){
  if(!art)return;
  const x=q.x*w,y=q.y*h-q.lift,n=art.width/6,px=SPECIES[q.kind].size;
@@ -294,5 +387,5 @@ function paint(c,q,w,h,art){
  c.restore();
 }
 
-return Object.freeze({SPECIES,CLIMB_ART,visits,frame,paint,sightingId,imagePath});
+return Object.freeze({SPECIES,CLIMB_ART,visits,frame,paint,sightingId,imagePath,seedStep,validateSeeds,paintBuriedSeed});
 });

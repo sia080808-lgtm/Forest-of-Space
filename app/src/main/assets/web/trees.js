@@ -310,6 +310,7 @@ function validate(s){
  const ids=new Set();
  for(const t of records){
   if(!t||!kind(t.id)||ids.has(t.id)||t.stored!==undefined&&typeof t.stored!=='boolean'||spotError(s,t))throw Error('나무 기록을 확인해 주세요.');
+  if(t.origin!==undefined&&t.origin!=='squirrel')throw Error('나무 씨앗 기록을 확인해 주세요.');
   if(t.growthAge!==undefined&&(!Number.isInteger(t.growthAge)||t.growthAge<0||t.growthAge>MATURE_AGE))
    throw Error('나무 성장 기록을 확인해 주세요.');
   const validTick=tick=>Number.isSafeInteger(tick)&&tick>0&&tick<=s.worldTick;

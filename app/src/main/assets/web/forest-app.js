@@ -685,7 +685,7 @@ function forestNeighbors(){
  const seen=state.objects?.creatures?.seen||{},skillSeen=state.skills?.seen;
  const entries=[
   ['돌돌이','pillbug','Armadillidium vulgare · 육상 등각류(갑각류)','비 갠 뒤 촉촉한 이끼 곁, 물이 고이지 않은 바위틈에 쉬러 와요. 머무는 동안 바위틈 근처 낙엽 분해를 조금(×1.1) 도와요. 친구가 가까이 오면 공처럼 말려요.',!!state.discoveries.neighbor],
-  ['짐꾼개미','ant-body','개미 · 곤충','리들리 곁 낙엽이 있는 마른 땅에 군락을 이뤄요. 숲에 세 군락까지 살며, 낮에 둥지 둘레의 낙엽을 모아 더미로 날라요. 밤이나 비·눈·강풍에는 둥지에서 쉬고, 솜깍지의 감로가 많으면 그 곁을 지켜요.',!!seen.ant],
+  ['짐꾼개미','ant-body','개미 · 곤충','리들리 곁 낙엽이 있는 마른 땅을 정찰한 뒤 군락을 이뤄요. 숲에 세 군락까지 살며, 낮에 둥지 둘레의 낙엽을 모아 더미로 날라요. 밤이나 비·눈·강풍에는 둥지에서 쉬고, 솜깍지의 감로가 많으면 그 곁을 지켜요.',!!seen.ant],
   ['톡토기','springtail-rest','Collembola · 톡토기류','촉촉한 낙엽더미에 머물며 그 더미의 분해를 1.25배 도와요. 엘리시가 가까이 있으면 더 잘 찾아와요.',!!seen.springtail],
   ['잎응애','spidermite','Tetranychus 계열 · 진드기류','덥고 마른 잎(뜨거운 햇살 바위, 목마름)에 자리를 잡고 늘어나면 잎이 지쳐요. 잎이 촉촉해지거나 친구가 잎을 정돈하면 줄어요.',!!seen.mite],
   ['잎지기','predatory-mite','Phytoseiulus persimilis · 진드기류','잎응애가 실제로 있고 잎이 적당히 촉촉할 때 찾아와 잎응애를 먹어요. 먹이가 없으면 떠나요.',!!seen.keeper],
@@ -743,20 +743,20 @@ function neighborArt(picture,label,frames){
   +(frames?' data-frames="'+frames+'" style="object-fit:cover;object-position:0 50%"':'')+' alt="'+label+'">';
 }
 function neighborCard({kind,name,description,met,picture,frames,classification},lake=false){
- const stages=met&&neighborStages[kind];
+ const stages=met&&neighborStages[kind],sightingKind=kind==='ant-body'?'ant-nest':kind;
  return '<div class="panel neighbour-entry'+(lake?' lake-entry':'')+(met?'':' unmet')+'">'
   +neighborArt(picture,met?name:'아직 못 만난 이웃',frames)+'<div><h3>'+name+(met?'':' <span class="badge">아직 못 만났어요</span>')
   +'</h3><p>'+description+'</p>'+(classification?'<p class="sub">'+classification+' · 도감 그림은 확대 표현이에요.</p>':'')
   +(stages?'<ol class="neighbor-stages" aria-label="성장 단계">'+stages.map(([label,file,frames])=>
    '<li>'+neighborArt('assets/forest/'+file,'',frames)+'<span>'+label+'</span></li>').join('')+'</ol>':'')
-  +(F.World.SIGHTING_KINDS.includes(kind)?'<div class="neighbor-sighting" data-neighbor-sighting="'+kind+'" hidden><p></p><button class="secondary" data-action="show-neighbor" data-id="'+kind+'" aria-label="'+name+' 보러 가기">보러 가기</button></div>':'')
+  +(sightingKind==='ant-nest'||F.World.SIGHTING_KINDS.includes(sightingKind)?'<div class="neighbor-sighting" data-neighbor-sighting="'+sightingKind+'" hidden><p></p><button class="secondary" data-action="show-neighbor" data-id="'+sightingKind+'" aria-label="'+name+(sightingKind==='ant-nest'?' 둥지':'')+' 보러 가기">'+(sightingKind==='ant-nest'?'둥지 보러 가기':'보러 가기')+'</button></div>':'')
   +'</div></div>';
 }
 function updateNeighborSightings(){
  for(const row of $('page').querySelectorAll('[data-neighbor-sighting]')){
   const sighting=F.World.sighting(state,row.dataset.neighborSighting);
   row.hidden=!sighting;
-  if(sighting)updateText(row.querySelector('p'),'지금 '+F.World.REGION_NAMES[sighting.region]+'에 있어요');
+  if(sighting)updateText(row.querySelector('p'),'지금 '+F.World.REGION_NAMES[sighting.region]+(row.dataset.neighborSighting==='ant-nest'?'에 둥지가 있어요':'에 있어요'));
  }
 }
 function showNeighbor(kind){
@@ -2471,15 +2471,15 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  // Leave enough of this second to show both looks before the next simulation tick.
  const shelfInviteOnScreen=acc<.2?gestureOnScreen:null;
  const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held,shelterCarry:true,guestEngaged,puddleOnScreen,leafWatch,
-  playerGreetingOnScreen:gestureOnScreen,shelfInviteOnScreen,neighborSightings});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
+  playerGreetingOnScreen:gestureOnScreen,shelfInviteOnScreen,neighborSightings,allowSquirrelSeeds:!editor});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
  if(carry.held){
   const friend=next.individuals.find(p=>p.id===carry.held);
   if((next.weather.wind>=60||friend?.B<20)&&!F.Objects.shelterNeed(next,friend)){
    carry.cancel();carry.suppressUntil=performance.now()+700;notice('안전을 위해 원래 자리에서 대피해요.');
   }
  }
- const treePromoted=F.Trees.promotedNow(next);
- lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=balanceChanged||treePromoted||F.PlaceMemories.updated(next)||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','first-day','visitor','visitor-activity','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;
+ const treePromoted=F.Trees.promotedNow(next),seedChanged=next.world.squirrelSeed?.buriedAt!==state.world.squirrelSeed?.buriedAt;
+ lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=balanceChanged||treePromoted||seedChanged||F.PlaceMemories.updated(next)||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','first-day','visitor','visitor-activity','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;
  if(!storySession&&(!adminOn||adminSpeed===1)){
   if(moments.sample(state,carry.held,leafReplayOnScreen(),worldReplayActive())&&lastSave){
    lastSave=0;
