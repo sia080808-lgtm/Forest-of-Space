@@ -30,7 +30,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.32', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.33', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -117,7 +117,7 @@ function greetPlayerAfterHelp(s,held,busy,onScreen){
  if(p){p.playerShelterHelp.greetedAt=s.worldTick;p.motion.playerGreeting=true;}
 }
 function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen,
- shelfInviteOnScreen=()=>true,neighborSightings}={}){
+ shelfInviteOnScreen=()=>true,neighborSightings,allowSquirrelSeeds=true}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
  s.worldTick++;Env.step(s,rng,event);World.updateIce(s);LakeFish.step(s,event);Trees.grow(s,s.worldTick);const w=s.weather;
  // These sightings were visible in the live scene before this tick began.
@@ -132,6 +132,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
  };
  Obj.resources(s);Creatures.step(s,event);
+ if(allowSquirrelSeeds)SouthNeighbors.seedStep(s,(id,point)=>!!wildTreePlan(s,id,point),(id,point)=>plantWildTree(s,id,point),event);
  // Conservative transfer: each patch debits one pool, and every external loss is ledgered.
  // Existing riders can land before the planners run. New riders board only after
  // shelter, social and species-specific skills have had their ordinary turn.
@@ -448,6 +449,22 @@ function layoutPlan(s,positions,seedlings=true){
  return {patches:next,springs,shelves,trees};
 }
 function validateLayout(s,positions){return layoutPlan(s,positions).patches;}
+function wildTreePlan(s,id,{x,y}){
+ const positions={[id]:{x,y}};
+ if(Trees.spotError(s,{id,x,y})||!Trees.growthStatus(s,id,positions)?.canMature)return null;
+ // Keep the existing ground life accessible as the new trunk appears.
+ const trunk=Trees.trunk({id,x,y}),near=q=>Math.hypot((q.x-x)/(trunk.rx+.012),(q.y-y)/(trunk.ry+.008))<1;
+ if(Creatures.colonies(s).some(g=>near(g.nest))||s.objects.litter?.piles.some(p=>p.O>=1&&near(p))||
+  AfterRain.groundPools(s).some(pool=>dist(pool.point,{x,y})<pool.radius+.06))return null;
+ try{return layoutPlan(s,positions,true);}catch{return null;}
+}
+function plantWildTree(s,id,point){
+ const plan=wildTreePlan(s,id,point);
+ if(!plan)return false;
+ // Existing paths check new trunks as they walk. Leave active care and social plans in place.
+ s.world.trees=plan.trees.map(t=>t.id===id?{...t,origin:'squirrel'}:t);
+ return true;
+}
 function layoutCost(s,positions){
  let cost=0;
  for(const id of Object.keys(positions)){
@@ -604,7 +621,7 @@ function relocate(s,id,point,{assist=false}={}){
 function valid(s){
  if(!s||s.schema!==1||s.app!=='ForestOfSpace'||s.rules!==RULES)throw Error('이 버전에서 읽을 수 있는 여백의 숲 백업이 아니에요.');
  const finite=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max;
- World.validate(s);Trees.validate(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);const wb=World.bounds(s);
+ World.validate(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);const wb=World.bounds(s);
  if(!finite(s.savedAt)||!finite(s.worldTick)||!Number.isInteger(s.worldTick)||!finite(s.layoutRevision)||!['game','landscape'].includes(s.mode)||typeof s.started!=='boolean')throw Error('시계 또는 모드 기록이 올바르지 않아요.');
  if(!s.weather||!['sun','cloud','rain','fog','snow'].includes(s.weather.kind)||!finite(s.weather.remaining,0,240)||!finite(s.weather.streak,1,2)||!finite(s.weather.intensity,0,100)||!finite(s.weather.wind,0,100)||!finite(s.weather.strongSeconds)||!finite(s.weather.transition,0,10)||!Number.isFinite(s.weather.lastRainEnd))throw Error('날씨 기록을 확인해 주세요.');
  for(const key of ['afterRainPlayedAt','afterRainSharedAt']){

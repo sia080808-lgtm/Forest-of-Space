@@ -417,6 +417,14 @@ function dragonfliesVisible(s){
  return time!=='night'&&time!=='deep'&&w.wind<60&&!(w.kind==='rain'&&w.intensity>=.4);
 }
 function sighting(s,kind){
+ if(kind==='ant-nest'){
+  for(const g of s.objects?.creatures?.groups??[]){
+   if(g.kind!=='ant'||!g.nest)continue;
+   const region=regionAt(s,g.nest);
+   if(region)return {id:g.id,point:{x:g.nest.x,y:g.nest.y},region};
+  }
+  return null;
+ }
  if(kind==='pillbug'){
   const point=pillbugPoint(s),region=point&&regionAt(s,point);
   return region?{id:'pillbug:'+s.neighbor.visits,point,region}:null;
