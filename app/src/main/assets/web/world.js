@@ -125,11 +125,12 @@ function lilyStep(s){const st=s.world.lake??={ready:true,scents:LAKE.scents};st.
 //  spring: frog eggs near the shore -> tadpoles (600 s) -> frogs (1,800 s) that sit on lily leaves or the shore;
 //  late spring-autumn: water striders, pond snails (a snail eats a withered lily it reaches);
 //  summer: medaka schools, a diving beetle (eats tadpoles now and then), dragonfly nymphs on the reeds -> dragonflies (900 s),
-//  mosquito larvae (장구벌레, the pest) on calm warm water; medaka, dragonflies and frogs each eat larvae;
+//  mosquito larvae share the warm shallows with fish and frogs. A few pupate and fly off; dragonflies hunt them in the air.
 //  a friend standing near larvae is bothered (mood -0.5/min). Autumn thins them out; winter's ice clears everything.
-const LIFE=Object.freeze({check:60,cap:Object.freeze({eggs:2,tadpole:2,frog:3,strider:3,snail:2,medaka:3,beetle:1,nymph:2,dragonfly:3,larva:8}),hatch:600,grow:1800,emerge:900,bother:.5/60,near:.12});
+const LIFE=Object.freeze({check:60,cap:Object.freeze({eggs:2,tadpole:2,frog:3,strider:3,snail:2,medaka:3,beetle:1,nymph:2,dragonfly:3,larva:8,pupa:2,mosquito:1}),hatch:600,grow:1800,emerge:900,bother:.5/60,near:.12});
 const LARVA_NURSERIES=[[1.70,.77],[2.85,.37]];
 const LARVA_OFFSETS=[[-.018,-.018],[.016,-.015],[-.012,.019],[.021,.021]];
+const MOSQUITO=Object.freeze({pupate:360,emerge:120,flight:27,approach:3,settle:2,range:.24,pause:120});
 const SCHOOL_SIZE=5,SCHOOL_RESERVE=3,SCHOOL_RECOVERY=480,BENTHOS_CAPACITY=4;
 function schoolSize(school){return Math.max(1,Math.min(SCHOOL_SIZE,school.n??SCHOOL_SIZE));}
 function waterDistance2(a,b){return (a.x-b.x)**2+((a.y-b.y)*.62)**2;}
@@ -174,8 +175,10 @@ function swimTarget(s,o,m,limits){const st=s.world.lake,k=o.mv=(o.mv||0)+1;
  }
  for(let j=0;j<8;j++){const a=hrnd(o.id,k*9+j)*6.283,r=m.r*(.25+.75*hrnd(o.id,k*9+j+.3)),q={x:o.x+Math.cos(a)*r,y:o.y+Math.sin(a)*r*.7};if(swimOk(limits,m,o,q))return q;}return null;}
 function swim(s){const st=s.world.lake,t=s.worldTick,w=s.weather,night=dayTime(s)>=620&&dayTime(s)<1150,storm=w.kind==='rain'&&w.intensity>=.4||w.wind>=60;
+ const hunt=st.mosquitoHunt,intercepting=hunt&&t<hunt.at+MOSQUITO.approach+MOSQUITO.settle?hunt.hunter:null;
  let limits;
  for(const o of st.life){const m=SWIM[o.kind];if(!m)continue;
+  if(o.id===intercepting)continue;
   if(o.kind==='dragonfly'&&(night||storm)||o.kind==='strider'&&storm)continue;   // hidden (resting) then
   if(o.tx==null){if(t<(o.rest??0))continue;const q=swimTarget(s,o,m,limits??=bounds(s)),k=o.mv||0;o.rest=t+Math.round(m.rest[0]+hrnd(o.id,k+.7)*(m.rest[1]-m.rest[0]));if(q){o.tx=Math.round(q.x*1e4)/1e4;o.ty=Math.round(q.y*1e4)/1e4;}continue;}
   const dx=o.tx-o.x,dy=o.ty-o.y,d=Math.hypot(dx,dy);
@@ -194,20 +197,69 @@ function larvaBatch(s,life,add,cap){
   add('larva',q);left--;
  }
 }
+function mosquitoesVisible(s){
+ return seasonAt(s).i===1&&!s.environment?.storm&&clearCalm(s)&&dragonfliesVisible(s);
+}
+function mosquitoFlight(o,time){
+ const age=Math.max(0,Math.min(MOSQUITO.flight,time-o.born)),face=o.x<LAKE.cx?1:-1;
+ const takeoff=Math.max(0,Math.min(1,age/2));
+ return {x:o.x+face*(age*.004+Math.sin(age*.95)*.008*takeoff),
+  y:o.y+Math.sin(age*.72)*.028*takeoff,lift:takeoff,face,
+  alpha:Math.min(1,(MOSQUITO.flight-age)/3)};
+}
+function mosquitoChase(s,time){
+ const hunt=s.world?.lake?.mosquitoHunt,age=time-(hunt?.at??-Infinity);
+ if(age<0||age>=MOSQUITO.approach+MOSQUITO.settle||!mosquitoesVisible(s))return null;
+ const progress=Math.min(1,age/MOSQUITO.approach),ease=progress*progress*(3-2*progress);
+ const settle=Math.max(0,(age-MOSQUITO.approach)/MOSQUITO.settle);
+ return {hunter:hunt.hunter,prey:hunt.prey,progress,settle,dx:hunt.toX-hunt.x,dy:hunt.toY-hunt.y,
+  x:hunt.x+(hunt.toX-hunt.x)*ease,y:hunt.y+(hunt.toY-hunt.y)*ease-Math.sin(Math.PI*progress)*.025};
+}
+function stepMosquitoFlight(s,life,event){
+ const st=s.world.lake,t=s.worldTick,hunt=st.mosquitoHunt;
+ const prey=life.find(o=>o.kind==='mosquito');
+ const intercepting=hunt&&t<=hunt.at+MOSQUITO.approach+MOSQUITO.settle;
+ if(!prey&&!intercepting)return;
+ if(!mosquitoesVisible(s)){
+  if(prey)life.splice(life.indexOf(prey),1);
+  if(intercepting)delete st.mosquitoHunt;
+  return;
+ }
+ if(intercepting){
+  const hunter=life.find(o=>o.id===hunt.hunter&&o.kind==='dragonfly');
+  if(t===hunt.at+MOSQUITO.approach&&hunter&&prey?.id===hunt.prey){
+   hunter.x=hunt.toX;hunter.y=hunt.toY;delete hunter.tx;delete hunter.ty;
+   hunter.rest=t+MOSQUITO.settle;
+   life.splice(life.indexOf(prey),1);
+   event?.(s,'lake-feeding','잠자리가 물 위로 날아오른 모기를 낚아챘어요.',{viewPoint:{x:hunter.x,y:hunter.y}});
+  }
+  return;
+ }
+ if(!prey)return;
+ const age=t-prey.born;
+ if(age>=MOSQUITO.flight){life.splice(life.indexOf(prey),1);return;}
+ if(age<4||age>MOSQUITO.flight-MOSQUITO.approach-3||t-(hunt?.at??-Infinity)<MOSQUITO.pause)return;
+ const target=mosquitoFlight(prey,t+MOSQUITO.approach);
+ let hunter=null,nearest=MOSQUITO.range**2;
+ for(const o of life){
+  if(o.kind!=='dragonfly')continue;
+  const d=waterDistance2(o,target);
+  if(d<nearest){hunter=o;nearest=d;}
+ }
+ if(hunter)st.mosquitoHunt={at:t,hunter:hunter.id,prey:prey.id,x:hunter.x,y:hunter.y,toX:target.x,toY:target.y};
+}
 function naturalFeeding(s,life,counts,remove){
  const t=s.worldTick,round=Math.floor(t/LIFE.check);
- const canFly=dragonfliesVisible(s);
  let eaten=0;
- const predators=life.filter(o=>['medaka','frog','dragonfly','nymph','beetle'].includes(o.kind));
+ const predators=life.filter(o=>['medaka','frog','nymph','beetle'].includes(o.kind));
  for(const hunter of predators){
   if(hunter.kind==='beetle'&&hrnd(hunter.id,round)<.24){
    const group=life.find(o=>o.kind==='tadpole'&&(o.n??4)>2&&waterDistance2(hunter,o)<.19**2);
    if(group)group.n=(group.n??4)-1;
    continue;
   }
-  if(eaten>=2||(counts.larva??0)<=2||hunter.kind==='beetle'||hunter.kind==='dragonfly'&&!canFly||hrnd(hunter.id,round)>=.55)continue;
-  const range=hunter.kind==='dragonfly'?.25:.21;
-  const prey=life.find(o=>o.kind==='larva'&&t-o.born>=30&&waterDistance2(hunter,o)<range**2);
+  if(eaten>=2||(counts.larva??0)<=2||hunter.kind==='beetle'||hrnd(hunter.id,round)>=.55)continue;
+  const prey=life.find(o=>o.kind==='larva'&&t-o.born>=30&&waterDistance2(hunter,o)<.21**2);
   if(prey){remove(prey);eaten++;}
  }
 }
@@ -215,12 +267,14 @@ function lifeStep(s,event){
  const st=s.world.lake,t=s.worldTick,c=seasonAt(s),L=st.life??=[];
  if(c.i===3||frozen(s)){
   if(L.length)st.life=[];
+  delete st.mosquitoHunt;
   return;
  }
  // One nuisance per friend, irrespective of how many larvae share a patch.
  if(L.some(o=>o.kind==='larva'))for(const p of s.individuals){
   if(p.active&&!p.mounted&&L.some(o=>o.kind==='larva'&&waterDistance2(o,p)<LIFE.near**2))p.mood=Math.max(0,p.mood-LIFE.bother);
  }
+ stepMosquitoFlight(s,L,event);
  swim(s);
  if(t<(st.nextLife??0))return;
  st.nextLife=t+LIFE.check;
@@ -258,16 +312,27 @@ function lifeStep(s,event){
   else{o.tx=pad.x;o.ty=pad.y;o.rest=t;}
  }
  naturalFeeding(s,L,counts,remove);
+ if(c.i!==1)for(let i=L.length-1;i>=0;i--)if(L[i].kind==='pupa')remove(L[i]);
  const retiring=['medaka','dragonfly','larva','nymph','beetle','eggs','tadpole'];
  if(c.i===2&&c.into>=1200)for(let i=L.length-1;i>=0;i--){
   const o=L[i];if(retiring.includes(o.kind)&&lrnd(s)<.3)remove(o);
  }
- const calm=!s.environment?.storm&&s.weather.wind<30&&['sun','cloud'].includes(s.weather.kind);
+ const calm=!s.environment?.storm&&clearCalm(s);
  if(c.i===0&&c.into<2400&&count('eggs')<LIFE.cap.eggs&&lrnd(s)<.25)add('eggs',waterSpot(s,.86,.98));
  if((c.i===0&&c.into>=1200||c.i===1||c.i===2&&c.into<2400)&&count('strider')<LIFE.cap.strider&&lrnd(s)<.3)add('strider',waterSpot(s,.4,.95));
  if((c.i===0&&c.into>=1200||c.i===1||c.i===2)&&count('snail')<LIFE.cap.snail&&lrnd(s)<.15)add('snail',waterSpot(s,.9,1.0));
  if((c.i===0&&c.into>=2400||c.i===1)&&count('medaka')<(c.i===1?LIFE.cap.medaka:2)&&lrnd(s)<.23)add('medaka',waterSpot(s,.3,.92,.08));
  if(c.i===1){
+  if(calm&&s.climate.T>=50){
+   if(count('mosquito')<LIFE.cap.mosquito&&mosquitoesVisible(s)){
+    const pupa=L.find(o=>o.kind==='pupa'&&t-o.born>=MOSQUITO.emerge);
+    if(pupa)change(pupa,'mosquito');
+   }
+   if(count('pupa')<LIFE.cap.pupa&&count('larva')>=6){
+    const larva=L.find(o=>o.kind==='larva'&&t-o.born>=MOSQUITO.pupate);
+    if(larva){change(larva,'pupa');delete larva.tx;delete larva.ty;delete larva.rest;delete larva.mv;}
+   }
+  }
   if(count('beetle')<LIFE.cap.beetle&&lrnd(s)<.08)add('beetle',waterSpot(s,.3,.8));
   if(c.into<2400&&count('nymph')<LIFE.cap.nymph&&lrnd(s)<.15){
    const r=REEDS[Math.floor(lrnd(s)*REEDS.length)];
@@ -286,7 +351,7 @@ function lifeStep(s,event){
 function fillLake(s){if(!lakeOpen(s))return null;const st=s.world.lake;st.lilies??=[];st.life??=[];const c=seasonAt(s),t=s.worldTick;if(c.i===3||frozen(s))return 0;let n=0;
  if(c.i===1||c.i===2||c.i===0&&c.into>=2400)for(let k=0;k<40&&st.lilies.length<8;k++){const x=lakeX(s),y=-.15+lrnd(s)*1.3,d=waterD(x,y);if(d<=.55||d>=.94||st.lilies.some(l=>Math.hypot(l.x-x,(l.y-y)*.62)<LILY.gap))continue;
   st.nextId=(st.nextId||0)+1;const l={id:'lily'+st.nextId,x:Math.round(x*1e4)/1e4,y:Math.round(y*1e4)/1e4,born:t-Math.floor(lrnd(s)*2800)};if(c.i===2)l.fall=t+Math.floor(lrnd(s)*600);st.lilies.push(l);n++;}
- const L=st.life,count=k=>L.filter(o=>o.kind===k).length,add=(kind,q,extra={})=>{if(!q||count(kind)>=LIFE.cap[kind])return;st.nextLifeId=(st.nextLifeId||0)+1;L.push({id:'life'+st.nextLifeId,kind,x:q.x,y:q.y,born:t,...extra});n++;};
+ const L=st.life,count=k=>L.filter(o=>o.kind===k).length,add=(kind,q,extra={})=>{if(!q||L.length>=30||count(kind)>=LIFE.cap[kind])return;st.nextLifeId=(st.nextLifeId||0)+1;L.push({id:'life'+st.nextLifeId,kind,x:q.x,y:q.y,born:t,...extra});n++;};
  const want=c.i===0?[['eggs',2],['strider',c.into>=1200?2:0],['snail',c.into>=1200?1:0],['medaka',c.into>=2400?1:0]]
   :c.i===1?[['tadpole',1],['frog',2],['strider',3],['snail',2],['medaka',3],['beetle',1],['nymph',1],['dragonfly',2]]
   :[['frog',2],['strider',c.into<2400?2:0],['snail',2]];
@@ -416,6 +481,9 @@ function validate(s){if(s.world===undefined)return;
  const jump=s.world?.lake?.carpJumpAt;
  if(jump!==undefined&&(!lakeOpen(s)||!Number.isSafeInteger(jump)||jump<0||jump>s.worldTick))throw Error('잉어 기록을 확인해 주세요.');
  const lake=s.world?.lake,benthos=lake?.benthos;
+ const hunt=lake?.mosquitoHunt;
+ if(hunt!==undefined&&(!hunt||!Number.isSafeInteger(hunt.at)||hunt.at<0||hunt.at>s.worldTick||
+  typeof hunt.hunter!=='string'||typeof hunt.prey!=='string'||![hunt.x,hunt.y,hunt.toX,hunt.toY].every(Number.isFinite)))throw Error('물가 곤충 기록을 확인해 주세요.');
  if(benthos!==undefined&&(!Array.isArray(benthos)||benthos.length!==2||benthos.some(n=>!Number.isInteger(n)||n<0||n>BENTHOS_CAPACITY)))throw Error('호수 먹이 기록을 확인해 주세요.');
  for(const name of ['carpMeal','catfishMeal']){
   const meal=lake?.[name];
@@ -432,5 +500,5 @@ function validate(s){if(s.world===undefined)return;
   if(boxes.some((box,i)=>boxes.slice(i+1).some(other=>boxesOverlap(box,other))))throw Error('돌 선반끼리 겹쳐 있어요.');
  }
  {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive)||q?.regrowAt!=null&&(!Number.isSafeInteger(q.regrowAt)||q.regrowAt<0))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
-return Object.freeze({nearShore,freeLanding,dryLanding,fillLake,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,regionAt,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere});
+return Object.freeze({nearShore,freeLanding,dryLanding,fillLake,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,regionAt,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
 });

@@ -23,13 +23,14 @@ const AfterRain=typeof module==='object'?require('./after-rain.js'):globalThis.F
 const LakeFish=typeof module==='object'?require('./lake-fish.js'):globalThis.ForestLakeFish;
 const LakeLeaves=typeof module==='object'?require('./lake-leaves.js'):globalThis.ForestLakeLeaves;
 const MeadowButterfly=typeof module==='object'?require('./meadow-butterfly.js'):globalThis.ForestMeadowButterfly;
+const SouthNeighbors=typeof module==='object'?require('./south-neighbors.js'):globalThis.ForestSouthNeighbors;
 const QuietSocial=typeof module==='object'?require('./quiet-social.js'):globalThis.ForestQuietSocial;
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.ForestSunlight;
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.28', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.30', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -92,7 +93,8 @@ const NEIGHBOR_SIGHTING_TEXT={
  'lake-catfish':'호수에서 메기를 만났어요.',
  'shore-bird':'물가에서 작은 새를 만났어요.',
  'meadow-cricket':'남쪽 빈터에서 귀뚜라미를 만났어요.',
- 'meadow-butterfly':'남쪽 빈터에서 나비를 관찰했어요.'
+ 'meadow-butterfly':'남쪽 빈터에서 나비를 관찰했어요.',
+ ...Object.fromEntries(Object.entries(SouthNeighbors?.SPECIES??{}).map(([kind,entry])=>[SouthNeighbors.sightingId(kind),entry.text]))
 };
 function light(s,p){return s.climate.L*(1-Social.shadeFactor(s,p));}
 function safe(p){return p.B>=35&&p.energy>=40&&p.burden<60;}
@@ -120,7 +122,9 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  s.worldTick++;Env.step(s,rng,event);World.updateIce(s);LakeFish.step(s,event);Trees.grow(s,s.worldTick);const w=s.weather;
  // These sightings were visible in the live scene before this tick began.
  if(visible&&neighborSightings)for(const id of neighborSightings){
-  if(Object.hasOwn(NEIGHBOR_SIGHTING_TEXT,id))discovery(s,id,NEIGHBOR_SIGHTING_TEXT[id],true);
+  if(Object.hasOwn(NEIGHBOR_SIGHTING_TEXT,id)&&(!id.startsWith('south-')||World.southOpen(s))){
+   discovery(s,id,NEIGHBOR_SIGHTING_TEXT[id],true);
+  }
  }
  if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
  const recordMeeting=(activity,a,b,{x,y},place,arrival)=>{

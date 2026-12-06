@@ -654,8 +654,8 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
     +'<section class="forest-neighbors"><h3>숲 이웃</h3><p class="sub">만난 숲 이웃 '+countSeen(forest)+' / '+forest.length+'</p>'
     +forest.map(entry=>neighborCard(entry)).join('')+'</section><section><h3>물가 이웃</h3><p class="sub">'
     +(F.World.lakeOpen(state)?'만난 물가 이웃 '+countSeen(lake)+' / '+lake.length:'숲 동쪽 물가가 열리면 만날 수 있어요.')
-    +'</p>'+lake.map(entry=>neighborCard(entry,true)).join('')+'</section><section class="meadow-neighbors"><h3>남쪽 빈터 이웃</h3><p class="sub">'
-    +(F.World.southOpen(state)?'만난 빈터 이웃 '+countSeen(meadow)+' / '+meadow.length:'첫 여름이 지나면 남쪽 빈터가 열려요.')
+    +'</p>'+lake.map(entry=>neighborCard(entry,true)).join('')+'</section><section class="meadow-neighbors"><h3>남쪽 숲 이웃</h3><p class="sub">'
+    +(F.World.southOpen(state)?'만난 남쪽 숲 이웃 '+countSeen(meadow)+' / '+meadow.length:'첫 여름이 지나면 남쪽 숲이 열려요.')
     +'</p>'+meadow.map(entry=>neighborCard(entry)).join('')+'</section>';
    updateNeighborSightings();
   }else page.innerHTML+=regionCards();
@@ -706,10 +706,10 @@ function lakeNeighbors(){
   ['소금쟁이','strider','긴 다리로 물 위를 미끄러지듯 맴돌아요. 큰비와 강풍에는 숨어요.',['strider']],
   ['물달팽이','snail','물가 가까이 기어 다니다가 시든 수련을 먹어 치워요.',['snail']],
   ['개구리','frog','봄 물가의 알이 올챙이를 거쳐 개구리가 돼요. 수련 잎이나 물가에 앉았다가 퐁 뛰어들어요.',['eggs','tadpole','frog']],
-  ['잠자리','dragonfly','여름 아침 부들 줄기에서 애벌레가 날개를 말리고 날아올라요. 장구벌레를 먹어요.',['nymph','dragonfly']],
+  ['잠자리','dragonfly','여름 아침 부들 줄기에서 애벌레가 날개를 말리고 날아올라요. 물가를 돌다가 가까이 날아오른 모기를 공중에서 낚아채요.',['nymph','dragonfly']],
   ['물방개','beetle','여름 물속을 천천히 헤엄쳐요. 가끔 올챙이를 먹어요.',['beetle']],
   ['송사리','medaka','여름 물 위를 작은 떼로 헤엄치며 장구벌레를 먹어요. 큰 물고기가 다가오면 흩어지고, 때때로 수련 아래에 몸을 숨겨요.',['medaka']],
-  ['장구벌레','larva','잔잔한 여름날 얕은 물가에 두세 마리씩 모여요. 가까이 오래 서 있으면 친구들이 조금 성가셔해요.',['larva']]
+  ['장구벌레','larva','잔잔한 여름날 얕은 물가에 모여요. 일부는 잉어와 송사리의 먹이가 되고, 살아남은 장구벌레는 물속 번데기를 거쳐 모기로 자라요. 성충은 잠깐 물 위를 날아요.',['larva','pupa','mosquito']]
  ];
  return [...entries.map(([name,pic,description,kinds])=>({
   kind:pic,name,description,met:kinds.some(kind=>seen[kind]!=null),picture:'assets/forest/lake/life-'+pic+'.png',frames:6
@@ -724,7 +724,9 @@ function lakeNeighbors(){
 function meadowNeighbors(){
  return [
   observedNeighbor('meadow-cricket','귀뚜라미','잔잔한 가을 저녁과 밤, 빈터의 풀 곁에서 잠깐 울어요. 한 번 뛰어오른 뒤 잠시 머물다 풀 안으로 들어가요.','assets/forest/creatures/cricket.png'),
-  observedNeighbor('meadow-butterfly','나비','봄에 풀잎 위 애벌레와 매달린 번데기를 볼 수 있어요. 자란 나비는 잔잔한 봄과 여름에 빈터를 찾아와요.','assets/forest/creatures/butterfly.png')
+  observedNeighbor('meadow-butterfly','나비','봄에 풀잎 위 애벌레와 매달린 번데기를 볼 수 있어요. 자란 나비는 잔잔한 봄과 여름에 빈터를 찾아와요.','assets/forest/creatures/butterfly.png'),
+  ...Object.entries(ForestSouthNeighbors.SPECIES).map(([kind,entry])=>
+   observedNeighbor(ForestSouthNeighbors.sightingId(kind),entry.name,entry.guide,ForestSouthNeighbors.imagePath(kind),6))
  ];
 }
 function observedNeighbor(kind,name,description,picture,frames){
@@ -733,6 +735,7 @@ function observedNeighbor(kind,name,description,picture,frames){
 const neighborStages={
  frog:[['알','lake/life-eggs.png'],['올챙이','lake/life-tadpole.png',6],['개구리','lake/life-frog.png',6]],
  dragonfly:[['애벌레','lake/life-nymph.png',6],['잠자리','lake/life-dragonfly.png',6]],
+ larva:[['장구벌레','lake/life-larva.png',6],['번데기','lake/life-pupa.png',6],['모기','lake/life-mosquito.png',6]],
  'meadow-butterfly':[['애벌레','creatures/butterfly-larva.png'],['번데기','creatures/butterfly-chrysalis.png'],['나비','creatures/butterfly.png']]
 };
 function neighborArt(picture,label,frames){
@@ -769,11 +772,11 @@ function regionCards(){
    '처음 친구들과 정원을 꾸린 숲이에요. 샘터와 쉼터, 이끼와 바위가 고사리 덤불 사이에 있어요.',
    '함께 지내는 친구 '+state.individuals.filter(p=>p.active).length+'명 · 만난 작은 이웃 '+countSeen(forestNeighbors())+'종',''],
   ['동쪽 호수',F.World.lakeOpen(state),'assets/forest/lake/lake-floor.png','50% 50%',
-   '수련이 피는 호수와 둘레 물가예요. 친구들이 물가에서 물을 마시고, 추운 겨울에는 언 호수 위를 걸어요.',
+   '수련이 피고 얕은 물가에는 작은 개구리밥이 떠요. 친구들이 물을 마시고, 추운 겨울에는 언 호수 위를 걸어요.',
    '만난 물가 이웃 '+countSeen(lake)+' / '+lake.length,'첫 봄이 지나면 숲 동쪽에 물가가 열려요.'],
   ['남쪽 숲',F.World.southOpen(state),'assets/forest/south-guide.webp','50% 50%',
    '호수 아래로 바위쉼터와 돌선반을 지나면 넓은 빈터가 나와요. 북쪽 숲길도 함께 이어져요.',
-   '만난 빈터 이웃 '+countSeen(meadow)+' / '+meadow.length,'첫 여름이 지나면 남쪽 숲을 발견하고 북쪽 숲길도 함께 열려요.']
+   '만난 남쪽 숲 이웃 '+countSeen(meadow)+' / '+meadow.length,'첫 여름이 지나면 남쪽 숲을 발견하고 북쪽 숲길도 함께 열려요.']
  ];
  return '<p class="sub">발견한 지역 '+regions.filter(([,open])=>open).length+' / '+regions.length+'</p>'
   +regions.map(([name,open,pic,pos,desc,note,hint])=>open
