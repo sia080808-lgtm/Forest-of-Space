@@ -108,7 +108,7 @@ test('all adult species can walk into the level-one rock shelter',()=>{
   for(let n=0;n<45&&!Sh.inside(s,p);n++)F.step(s);
   assert.equal(p.shelter.facilityId,f.id,species);
   assert.ok(Sh.inside(s,p),species);
-  assert.throws(()=>Sh.build(s,f.id,'store'),/모두 나온 뒤/);
+  assert.throws(()=>Sh.build(s,f.id,'store'),/쉼터 안이나 입구/);
   if(species==='superbum'){
    s.worldTick=8400;
    p.energy=80;

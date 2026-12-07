@@ -48,17 +48,34 @@ function leafSnow(c,im,amount,x,y,w=im?.width,h=im?.height){
 }
 // Rain uses viewport CSS pixels, before the shared world lighting pass.
 function rainProfile(s){const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,r=Math.max(0,Math.min(1,E.precipitation(s,'rain')));return {intensity:r,count:Math.round(100*r*(s.settings.reducedMotion?.3:1)),length:9+13*r,width:.8+.8*r,alpha:.38+.24*r,speed:220+160*r};}
-function rain(c,s,w,h,t){const p=rainProfile(s);if(!p.count||w<=0||h<=0)return;
- // 0.8.1 (user: "비도 지금 너무 정갈하게 떨어져"): every streak has its own speed, length and ink; each time a streak
- // starts over it comes down at a new place; the slant sways with the gusts. Deterministic from the time (no RNG state).
- const time=s.settings.reducedMotion?0:t,hs=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);},cw=Math.cos(s.weather.wind_dir||0),dx0=(3+s.weather.wind*.08)*cw,drift=(20+s.weather.wind*.6)*cw,gust=1+.35*Math.sin(time*.7)+.2*Math.sin(time*1.9+1.3);
+function rainGrain(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);}
+const rainSeeds=Array.from({length:100},(_,i)=>({
+ speed:rainGrain(i+1),drift:rainGrain(i+2.5),depth:.74+.26*rainGrain(i+4.2),
+ length:.55+.8*rainGrain(i+7.7),offset:rainGrain(i+9.1),ink:rainGrain(i+5.3)
+}));
+function rain(c,s,w,h,t){
+ const p=rainProfile(s);if(!p.count||w<=0||h<=0)return;
+ const time=s.settings.reducedMotion?0:t,cw=Math.cos(s.weather.wind_dir||0);
+ const dx0=(3+s.weather.wind*.08)*cw,drift=(20+s.weather.wind*.6)*cw,gust=1+.35*Math.sin(time*.7)+.2*Math.sin(time*1.9+1.3);
+ const bands=[[],[],[],[]];
+ for(let i=0;i<p.count;i++){
+  const seed=rainSeeds[i],L=p.length*seed.depth*seed.length,period=h+L+40;
+  const pos=seed.offset*period+time*p.speed*seed.depth*(.78+.44*seed.speed),cyc=Math.floor(pos/period),y=pos-cyc*period-L-20;
+  if(y+L<0||y>h)continue;
+  const x=((rainGrain(i*3.7+cyc*17.3)*w+time*drift*(.8+.4*seed.drift))%w+w)%w;
+  const dx=dx0*seed.depth*gust*(.75+.5*seed.drift),band=Math.min(3,Math.floor(seed.ink*4));
+  bands[band].push([x,y,x-dx,y+L]);
+ }
  c.save();c.lineCap='round';
- for(let i=0;i<p.count;i++){const r1=hs(i+1),r2=hs(i+2.5),depth=.74+.26*hs(i+4.2),L=p.length*depth*(.55+.8*hs(i+7.7)),period=h+L+40,pos=hs(i+9.1)*period+time*p.speed*depth*(.78+.44*r1),cyc=Math.floor(pos/period),y=pos-cyc*period-L-20;
-  const x=((hs(i*3.7+cyc*17.3)*w+time*drift*(.8+.4*r2))%w+w)%w,dx=dx0*depth*gust*(.75+.5*r2);
-  c.beginPath();c.moveTo(x,y);c.lineTo(x-dx,y+L);const a=p.alpha*depth*(.55+.6*hs(i+5.3));
-  c.strokeStyle='#527b83';c.lineWidth=p.width*depth+.65;c.globalAlpha=Math.min(1,a)*.32;c.stroke();
-  c.strokeStyle='#e8f0eb';c.lineWidth=p.width*depth*(.8+.4*r1);c.globalAlpha=Math.min(1,a);c.stroke();
- }c.restore();
+ for(const [i,lines] of bands.entries()){
+  if(!lines.length)continue;
+  c.beginPath();
+  for(const [x,y,endX,endY] of lines){c.moveTo(x,y);c.lineTo(endX,endY);}
+  const strength=(i+.5)/4,alpha=p.alpha*(.48+.52*strength),width=p.width*(.77+.22*strength);
+  c.strokeStyle='#527b83';c.lineWidth=width+.65;c.globalAlpha=alpha*.32;c.stroke();
+  c.strokeStyle='#e8f0eb';c.lineWidth=width;c.globalAlpha=alpha;c.stroke();
+ }
+ c.restore();
 }
 function particles(c,s,w,h,t,assets,area=1){const E=environment(),factor=s.settings.reducedMotion?.3:1,rain=E.precipitation(s,'rain'),snowfall=E.precipitation(s,'snow');const nr=Math.round(100*rain*factor),ns=Math.max(0,Math.min(Math.round(70*snowfall*factor*area),Math.round(120*area)-nr));c.save();if(s.weather.wind>=40&&assets?.terrain){const count=Math.max(0,Math.min(Math.round((s.weather.wind>=70?12:5)*factor*area),Math.round(120*area)-nr-ns));for(let i=0;i<count;i++){const x=((i*93.7+t*s.weather.wind*.6)%w+w)%w,y=(i*71.3+Math.sin(t+i)*14)%h;c.save();c.translate(x,y);c.rotate(t*(.5+i%3)+i);c.globalAlpha=.35;c.drawImage(assets.terrain,733,689,132,68,-4,-2,8,4);c.restore();}}c.restore();}
 // 1.1.4 (렉 줄이기): the whole-frame CSS filter (brightness/saturate) was ~65% of a frame's drawing. The same light is

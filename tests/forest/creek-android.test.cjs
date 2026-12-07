@@ -290,26 +290,48 @@ function decoratedCreek(){
  return s;
 }
 
-test('Today keeps crossing history at the transition location even after the bridge goes into storage',()=>{
- const s=decoratedCreek(),Today=require(path.join(web,'today'));
+test('the map card shows live crossing status while the saved transition locations persist',()=>{
+ const s=decoratedCreek(),Cards=require(path.join(web,'object-cards'));
  const [bridge]=F.World.streamGeometry(s).crossings,point={x:bridge.x,y:bridge.y};
- assert.equal(Today.creekPassage(s).status,'open');
- assert.deepEqual(Today.creekPassage(s).bridges[0].target.point,point);
+ assert.equal(Cards.model(s,bridge.id).passage,'open');
  s.world.streamWater={rise:.71,closed:false};
  Object.assign(s.weather,{kind:'rain',intensity:100,wind:10,transition:0,remaining:200});
  F.step(s,{visible:false});
- assert.equal(Today.creekPassage(s).status,'closed');
- assert.match(Today.creekPassage(s).changes[0].text,/잠겼어요/);
+ assert.equal(Cards.model(s,bridge.id).passage,'closed');
+ assert.match(Cards.render(s,bridge.id),/물에 잠김 · 통행 불가/);
  s.world.streamWater={rise:.465,closed:true};
  Object.assign(s.weather,{kind:'sun',intensity:0,wind:10,transition:0,remaining:200});
  F.step(s,{visible:false});
- assert.equal(Today.creekPassage(s).status,'open');
- assert.match(Today.creekPassage(s).changes[0].text,/다시 건널/);
+ assert.equal(Cards.model(s,bridge.id).passage,'open');
+ assert.match(Cards.render(s,bridge.id),/통행 가능/);
  F.storeStreamCrossing(s,bridge.id);
- const restored=F.migrate(F.clone(s)),passage=Today.creekPassage(restored);
- assert.equal(passage.status,'none');
- assert.deepEqual(passage.bridges,[]);
- assert.deepEqual(passage.changes.map(row=>row.target.point),[point,point]);
+ const restored=F.migrate(F.clone(s));
+ assert.equal(Cards.model(restored,bridge.id),null);
+ assert.deepEqual(restored.world.streamPassages.map(row=>row.point),[point,point]);
+});
+
+test('regional observation journals keep the latest visible location and pre-tick conditions per region',()=>{
+ const s=decoratedCreek();
+ const first=[['pillbug',{x:.37,y:.48}],['medaka',{x:2.2,y:.50}],['south-squirrel',{x:1.5,y:1.82}],
+  ['ant-body',{x:.4,y:-.5}],['strider',{x:80,y:80}],['unknown',{x:.5,y:.5}]];
+ Object.assign(s.weather,{kind:'cloud',wind:10,transition:0,remaining:200});
+ F.step(s,{visible:false,journalSightings:first});
+ assert.equal(s.world.neighborObservations,undefined);
+ s.worldTick=14579;
+ F.step(s,{journalSightings:first});
+ let rows=s.world.neighborObservations;
+ assert.deepEqual(Object.keys(rows),['forest','lakeshore','south','north']);
+ assert.equal(rows.forest.pillbug.phase,'morning');
+ assert.equal(rows.forest.pillbug.weather,'cloud');
+ assert.deepEqual(rows.north['ant-body'].point,first[3][1]);
+ assert.equal(rows.lakeshore.strider,undefined);
+ const later={x:2.3,y:.56};
+ F.step(s,{journalSightings:[['medaka',later],['ant-body',{x:.5,y:.7}]]});
+ rows=F.migrate(F.clone(s)).world.neighborObservations;
+ assert.equal(rows.lakeshore.medaka.phase,'noon');
+ assert.deepEqual(rows.lakeshore.medaka.point,later);
+ assert.ok(rows.forest['ant-body']);
+ assert.deepEqual(rows.north['ant-body'].point,first[3][1]);
 });
 
 test('the creek journal updates a known species with the latest visible pre-tick time and weather',()=>{
@@ -330,7 +352,7 @@ test('the creek journal updates a known species with the latest visible pre-tick
  F.step(s,{creekSightings:new Map([[id,later]])});
  const loaded=F.migrate(F.clone(s)),row=loaded.world.creekObservations[id];
  assert.deepEqual(row.point,later);assert.equal(row.tick,14580);assert.equal(row.phase,'noon');assert.equal(row.weather,'sun');
- assert.match(Today.creekObservationLabel(row),/낮 · 맑음/);
+ assert.match(Today.observationLabel(row),/낮 · 맑음/);
  assert.equal(loaded.discoveries[id].tick,14475);
 });
 
@@ -529,6 +551,30 @@ test('new controls change the curve horizontally and vertically beyond the old e
  const start=old.points[4].x;
  old.points[4].x=.37;
  assert.equal(waterway.limits(4,old.points,start)[1],start);
+});
+
+test('bend count and edits near both margins survive preset and garden reload',()=>{
+ const s=decoratedCreek(),W=F.World,Waterway=require(path.join(web,'waterway'));
+ const base=W.streamLayout(s),count=Waterway.bendCount(base.points);
+ const points=Waterway.resizeBends(base.points,count+1);
+ const left=Waterway.bendIndex(0),right=Waterway.bendIndex(count);
+ assert.equal(points.length,base.points.length+1);
+ const small=Waterway.resizeBends(points,3);
+ assert.equal(Waterway.bendCount(small),3);
+ assert.deepEqual(small[1],points[1]);
+ assert.deepEqual(small.at(-2),points.at(-2));
+ points[left]={...points[left],x:points[left].x-.025,y:points[left].y+.01};
+ points[right]={...points[right],x:points[right].x+.025,y:points[right].y-.01};
+ F.saveWaterwayPreset(s,'1',{points});
+ F.buyWaterwayKit(s);
+ F.setWaterway(s,{points});
+ const loaded=F.migrate(F.clone(s)),saved=W.streamLayout(loaded);
+ assert.deepEqual(saved.points,points);
+ assert.deepEqual(saved.points[0],base.points[0]);
+ assert.deepEqual(saved.points.at(-1),base.points.at(-1));
+ assert.deepEqual(loaded.world.waterwayPresets['1'].points,points);
+ assert.equal(W.streamCrossings(loaded).length,1);
+ assert.equal(W.streamKits(loaded),0);
 });
 
 test('a draft that covers the edge of an installed rock keeps the rock, layout and unused kit',()=>{
