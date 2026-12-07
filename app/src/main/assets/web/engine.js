@@ -32,7 +32,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.50', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.51', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -854,11 +854,18 @@ function storeCreekProp(s,id){
  return s;
 }
 
-function waterwayObstruction(s,checkWillow=false){
+function waterwayObstruction(s,previous=null){
+ const geometry=World.streamGeometry(s),old=previous&&World.streamGeometry(previous);
+ const footprints=old&&new Map(Space.obstacles(s).map(p=>[p.id,p]));
  for(const p of [...s.patches,...Obj.springs(s),...Trees.active(s)]){
-  const tree=Trees.kind(p.id);
-  if(World.inStream(s,p)||checkWillow&&tree==='willow'&&Trees.spotError(s,p))
-   return {point:p,name:tree?Trees.name(p.id):Obj.nameOf(Obj.objectId(p))};
+  const id=Obj.objectId(p),tree=Trees.kind(id),kind=Obj.kindOf(id);
+  const groundScale=footprints&&['moss','litter'].includes(kind)?Obj.scale(s,id):0;
+  const footprint=footprints&&(footprints.get(id)??(groundScale?{...p,rx:.10*groundScale,ry:.035*groundScale}:null));
+  if(World.inStream(s,p)||
+    footprint&&Waterway.coversFootprint(geometry,footprint)&&!Waterway.coversFootprint(old,footprint))
+   return {point:p,name:tree?Trees.name(id):Obj.nameOf(id)};
+  if(previous&&tree==='willow'&&Trees.spotError(s,p))
+   return {point:p,message:'수양버들이 물가에서 멀어져요. 물길을 가까이 두거나 수양버들을 먼저 옮겨 주세요.'};
  }
  for(const p of s.shelters.facilities)if(World.streamCovers(s,Sh.setupBounds(p)))return {point:Sh.entry(p),name:Sh.name(p)};
  for(const p of World.stoneShelves(s))if(World.streamCovers(s,World.shelfBounds(p)))return {point:p,name:'돌 선반'};
@@ -885,23 +892,27 @@ function checkCreekRoutes(s,next){
 
 function checkedWaterway(s,draft,fixtureId){
  s=World.streamDryState(s);
- const layout=Waterway.snap(draft);
+ const previous=World.streamLayout(s),sameCurve=Waterway.samePoints(draft,previous);
+ const proposed=Waterway.geometry(draft);
+ if(!sameCurve&&Waterway.crossedBank(proposed))throw Error('굽이가 너무 급해 물가 선이 겹쳐요. 가까운 표시 사이를 벌려 주세요.');
+ const layout=Waterway.snap(draft,proposed);
  if(!layout){
-  const proposed=Waterway.geometry(draft);
   const conflict=draft.objects.find(p=>!proposed.fixtures.some(f=>f.id===p.id))??
    proposed.fixtures.find((p,i)=>proposed.fixtures.slice(0,i).some(q=>Space.distance(p,q)<.20));
   throw placementIssue('징검다리와 폭포가 겹치지 않고 양쪽 둑에 닿도록 놓아 주세요.',conflict);
  }
- const previous=World.streamLayout(s),sameCurve=Waterway.samePoints(layout,previous);
  if(sameCurve)layout.points=previous.points;
  const next={...s,world:{...s.world,waterway:layout},layoutRevision:s.layoutRevision+1};
  const geometry=World.streamGeometry(next);
- World.Reeds.plan(next,{});
+ try{World.Reeds.plan(next,{});}catch(error){
+  if(!sameCurve&&error.point)throw placementIssue('갈대 군락이 얕은 물을 벗어나거나 징검다리와 겹쳐요. 물길이나 갈대를 옮겨 주세요.',error.point);
+  throw error;
+ }
  const wet=s.individuals.find(p=>p.active&&!p.mounted&&World.inStream(next,p)&&!World.streamStep(next,p));
  if(wet)throw placementIssue('친구가 서 있는 물가나 징검다리를 비워 주세요.',wet);
  if(!sameCurve){
-  const blocked=waterwayObstruction(next,true);
-  if(blocked)throw placementIssue(Rec.josa(blocked.name,'과','와')+' 물길이 겹쳐요. 굴곡을 조금 옮겨 주세요.',blocked.point);
+  const blocked=waterwayObstruction(next,s);
+  if(blocked)throw placementIssue(blocked.message??Rec.josa(blocked.name,'과','와')+' 물길이 겹쳐요. 물길을 옮기거나 사물을 먼저 옮겨 주세요.',blocked.point);
   const habitat=CreekNeighbors.curveConflict(s,next);
   if(habitat)throw placementIssue(CreekNeighbors.collisionText(habitat),habitat);
  }else if(fixtureId){

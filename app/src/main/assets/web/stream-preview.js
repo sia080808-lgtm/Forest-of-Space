@@ -123,9 +123,18 @@
   return {image,x,y};
  }
 
- function blitSurface(c,surface,originX,originY){
+ function blitSurface(c,surface,originX,originY,view,w,h){
   const {image,x,y}=surface;
-  c.drawImage(image,originX+x,originY+y,image.width/RESOLUTION,image.height/RESOLUTION);
+  const left=originX+x,top=originY+y;
+  if(!view){c.drawImage(image,left,top,image.width/RESOLUTION,image.height/RESOLUTION);return;}
+  // Leave room for the image filter so a pan cannot expose the source crop edge.
+  const x0=Math.max(0,Math.floor((view.x0*w-left)*RESOLUTION)-4);
+  const y0=Math.max(0,Math.floor((view.y0*h-top)*RESOLUTION)-4);
+  const x1=Math.min(image.width,Math.ceil((view.x1*w-left)*RESOLUTION)+4);
+  const y1=Math.min(image.height,Math.ceil((view.y1*h-top)*RESOLUTION)+4);
+  const width=x1-x0,height=y1-y0;
+  if(width<=0||height<=0)return;
+  c.drawImage(image,x0,y0,width,height,left+x0/RESOLUTION,top+y0/RESOLUTION,width/RESOLUTION,height/RESOLUTION);
  }
 
  const grain=n=>{const v=Math.sin(n*127.1+17.3)*43758.5453;return v-Math.floor(v);};
@@ -401,18 +410,18 @@
     target=>crossingStones(target,art,crossing,w,h,rise));
   }
 
-  drawPathDraft(c,w,h,art,watercolor){
+  drawPathDraft(c,w,h,art,watercolor,view){
    const guide=this.guide;
    if(!guide)return;
    const polygon=this.draftPaint?.guide===guide?this.draftPaint.polygon:paintedWaterway(guide).outlines[0],originX=track.x*w,originY=track.y*h;
    if(this.draftPaint?.guide!==guide)this.draftPaint={guide,polygon};
-   const still=!this.drag;
+   const still=!this.drag?.moved;
    if(still&&this.draftSurface?.guide!==guide){
     this.paintTile??=paperBlend(watercolor);
     this.draftSurface={guide,paint:makeSurface(this.paintTile,polygon,paintedSections(polygon,w,h),w,h)};
    }
    if(still&&this.draftSurface){
-    blitSurface(c,this.draftSurface.paint,originX,originY);
+    blitSurface(c,this.draftSurface.paint,originX,originY,view,w,h);
    }
    c.save();c.translate(originX,originY);
    c.beginPath();shape(c,polygon,w,h);
@@ -429,7 +438,7 @@
    const scene=this.scene,watercolor=scene.assets.southernWatercolor,art=scene.sa('terrain');
    const layout=Forest.World.streamLayout(s),g=Forest.World.streamGeometry(s);
    if(!watercolor||!art||!g)return;
-   if(this.mode==='path'){this.drawPathDraft(c,w,h,art,watercolor);return;}
+   if(this.mode==='path'){this.drawPathDraft(c,w,h,art,watercolor,view);return;}
    if(this.surfacePoints!==layout.points){
     if(!this.paintGeometry||!W.samePoints(layout,{points:this.surfacePoints})){
      this.paintGeometry=paintedWaterway(g);
@@ -465,7 +474,7 @@
    if(!still)motion.clock+=delta*(1+.7*rise)*(1-.78*ice);
    motion.last=time;
    const paths=weatherPaths(motion,world.streamSpread(s),ice),originX=track.x*w,originY=track.y*h;
-   blitSurface(c,this.surface,originX,originY);
+   blitSurface(c,this.surface,originX,originY,view,w,h);
    if(ice>0&&!this.icePaint)this.icePaint=icePattern(c,scene.assets.lakeIce);
    coverWater(c,paths,originX,originY,rise,ice,this.icePaint,w,h);
    if(creekWater.length){
@@ -512,7 +521,11 @@
    const camera=this.scene.camera;
    this.previousOcclusion=camera.bottom;
    this.updatePathGuide();
-   if(camera.overview){camera.z=camera.zMin;camera.clamp();this.scene.cameraChanged();}
+   camera.setOverview(false);
+   const width=camera.bounds.x1-camera.bounds.x0;
+   camera.zoom((camera.vw-12)/(camera.width*camera.fit*width));
+   camera.follow({x:(camera.bounds.x0+camera.bounds.x1)/2,y:W.maxY-.45});
+   this.scene.cameraChanged();
    this.cancelButton.focus({preventScroll:true});
   }
 
@@ -557,17 +570,17 @@
    this.sync();
   }
 
-  updatePlacement(point){
+  updatePlacement(point,dragging=false){
    const target=this.target;
    point={x:point.x,y:point.y,flip:target.flip};
    this.propPoint=point;this.requestedPoint=point;this.previewProp=null;this.propError='';
-   this.propChecking=!!(this.drag&&target.kind==='crossing'&&target.id&&!target.stored);
+   this.propChecking=dragging;
    try{
-    if(this.propChecking){
-     // While the finger is moving, show the snapped drawing and defer the route check until release.
-     const layout=this.saved,objects=layout.objects.map(p=>p.id===target.id?{...p,x:point.x,y:point.y}:p);
-     if(W.projection(Forest.World.streamGeometry(this.scene.state()).main,point)?.d<=.14)
-      this.previewProp=W.geometry(W.normalise({...layout,objects})).crossings.find(p=>p.id===target.id);
+    if(dragging&&target.kind!=='bank'){
+     const s=this.scene.state(),geometry=Forest.World.streamGeometry(s),anchor=W.projection(geometry.main,point);
+     if(anchor?.d<=.14){
+      this.previewProp=target.kind==='fall'?anchor:W.crossingAt(geometry,anchor,target.id??Forest.World.nextStreamCrossing(s));
+     }
     }else this.previewProp=this.checkPlacement(point,target);
     if(this.previewProp){
      this.previewProp={...this.previewProp,flip:target.flip};
@@ -575,6 +588,17 @@
     }
    }catch(error){this.propError=error.message;}
    this.sync();
+  }
+
+  queueDrag(mode){
+   const drag=this.drag;
+   if(drag.frame)return;
+   drag.frame=requestAnimationFrame(()=>{
+    drag.frame=0;
+    if(this.drag!==drag||this.mode!==mode)return;
+    if(mode==='path')this.updatePathGuide(false);
+    else this.updatePlacement(drag.point,true);
+   });
   }
 
   mount(parent){
@@ -630,26 +654,43 @@
     if(mode==='prop')handle.classList.add('stream-prop-point');
     handle.setAttribute('aria-label',label);handle.title=label;
     handle.onpointerdown=e=>{
-     if(this.mode!==mode||this.drag)return;
+     if(this.mode!==mode||this.drag||e.isPrimary===false)return;
+     const pointer=this.scene.point(e);
+     if(mode==='path'){
+      const nearest=this.handles.reduce((best,q)=>{
+       if(q.mode!=='path'||q.handle.hidden)return best;
+       const p=q.point(),d=Math.hypot(p.x-pointer.x,(p.y-pointer.y)*1.6);
+       return !best||d<best.d?{handle:q.handle,d}:best;
+      },null);
+      if(nearest&&nearest.handle!==handle){e.preventDefault();nearest.handle.focus({preventScroll:true});nearest.handle.onpointerdown(e);return;}
+     }
      const start=(mode==='prop'?this.requestedPoint:null)??point();
-     this.drag={handle,id:e.pointerId,start:{...start}};
+     this.drag={handle,id:e.pointerId,start:{...start},pointer,point:start};
      handle.setPointerCapture(e.pointerId);e.stopPropagation();
+    };
+    const position=e=>{
+     const p=this.scene.point(e),{start,pointer}=this.drag;
+     return mode==='path'?{x:p.x+start.x-pointer.x,y:p.y+start.y-pointer.y}:p;
     };
     handle.onpointermove=e=>{
      if(this.drag?.handle!==handle||this.drag.id!==e.pointerId)return;
-     const box=this.scene.canvas.getBoundingClientRect();
-     move(this.scene.camera.world(e.clientX-box.left,e.clientY-box.top));e.stopPropagation();
+     this.drag.moved=true;
+     this.saveButton.disabled=true;
+     this.resetButton.disabled=true;
+     if(this.status.textContent!=='배치 확인 중')this.status.textContent='배치 확인 중';
+     move(position(e),this.drag.start);e.stopPropagation();
     };
     handle.onpointerup=e=>{
-     if(this.drag?.id!==e.pointerId)return;
+     if(this.drag?.handle!==handle||this.drag.id!==e.pointerId)return;
+     const {moved,start}=this.drag,p=moved&&position(e);
      this.drag=null;
-     if(mode==='path')this.updatePathGuide();
-     else if(this.propChecking)this.updatePlacement(this.requestedPoint);
+     if(moved)move(p,start);
     };
     handle.onpointercancel=e=>{
-     if(this.drag?.id!==e.pointerId)return;
-     const {start}=this.drag;this.drag=null;move(start);
+     if(this.drag?.handle!==handle||this.drag.id!==e.pointerId)return;
+     const {start}=this.drag;this.drag=null;move(start,start);
     };
+    handle.onlostpointercapture=handle.onpointercancel;
     handle.onkeydown=e=>{
      const delta={ArrowUp:[0,-.025],ArrowDown:[0,.025],ArrowLeft:[-.04,0],ArrowRight:[.04,0]}[e.key];
      if(!delta||this.mode!==mode)return;
@@ -659,17 +700,16 @@
     };
     parent.append(handle);return {point,handle,mode};
    };
-   this.handles=W.editable.map((i,k)=>handleFor(`물길 굴곡 ${k+1}`,()=>this.draft.points[i],p=>{
-    this.draft.points[i].x=clamp(p.x,...W.limits(i));
-    this.draft.points[i].y=clamp(p.y,W.minY,W.maxY);
-    if(!this.drag){this.updatePathGuide();return;}
-    const draft=this.draft;
-    if(!this.pathFrame)this.pathFrame=requestAnimationFrame(()=>{
-     this.pathFrame=0;
-     if(this.mode==='path'&&this.draft===draft&&this.drag)this.updatePathGuide(false);
-    });
+   this.handles=W.editable.map((i,k)=>handleFor(`물길 굴곡 ${k+1}`,()=>this.draft.points[i],(p,start)=>{
+    p.x=clamp(p.x,...W.limits(i,this.draft.points,start?.x));
+    p.y=clamp(p.y,W.minY,W.maxY);
+    if(this.drag){this.draft.points[i]={...this.draft.points[i],...p};this.queueDrag('path');}
+    else{Object.assign(this.draft.points[i],p);this.updatePathGuide();}
    },'path'));
-   this.handles.push(handleFor('시냇가 사물 위치',()=>this.propPoint,p=>this.updatePlacement(p),'prop'));
+   this.handles.push(handleFor('시냇가 사물 위치',()=>this.propPoint,p=>{
+    if(this.drag){this.drag.point=p;this.queueDrag('prop');}
+    else this.updatePlacement(p);
+   },'prop'));
    parent.append(ui);this.sync();
   }
 
@@ -680,6 +720,7 @@
    this.ui.classList.toggle('stream-placement',this.active);
    this.title.parentElement.hidden=!this.active;
    this.resetButton.hidden=!path;
+   this.resetButton.disabled=!!this.drag?.moved;
    this.storeButton.hidden=!prop||this.target.stored||this.target.purchase||!(this.target.storable||this.target.kind==='crossing'&&this.target.id);
    this.storeButton.disabled=!!this.drag;
    this.mirrorButton.hidden=!prop;
@@ -689,12 +730,12 @@
     (this.target?.planting?'심기':'놓기')+' · 햇볕 '+(this.target?.price??Forest.Sunlight.prices['stream-crossing']);
    const unchanged=this.original&&this.previewProp&&
     this.original.flip===this.previewProp.flip&&Math.hypot(this.original.x-this.previewProp.x,(this.original.y-this.previewProp.y)*1.6)<.0005;
-   const checking=path?this.pathChecking:this.propChecking;
+   const checking=!!this.drag?.moved||(path?this.pathChecking:this.propChecking);
    const valid=!checking&&(path?!this.pathError&&!W.samePoints(this.draft,this.saved):!!this.previewProp&&!unchanged);
    const invalid=Boolean(path?this.pathError:this.propError);
    this.saveButton.disabled=!valid;
    const surface=this.target?.water?'얕은 물':this.target?.kind==='bank'?'마른 둑':'물길 위';
-   const note=path?(this.pathError||'표시를 끌어 물길과 징검다리 위치를 살펴보세요.'):
+   const note=path?(this.pathError||'초록색 표시를 상하좌우로 끌어 물길의 굽이를 바꿔요.'):
     prop?(this.propError||'표시를 끌어 '+surface+'에 놓을 자리를 골라요.'):'';
    if(this.note.textContent!==note)this.note.textContent=note;
    if(this.active){

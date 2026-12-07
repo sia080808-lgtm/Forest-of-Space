@@ -9,7 +9,7 @@ const channel=[
 ].map(([x,y,r])=>Object.freeze({x,y,r}));
 // Keep legacy decorations on the original bank if the usual channel would cover them.
 const outerBank=[1.87,2.28,2.68,2.72,2.70,2.69,2.71,2.70,2.72,2.73,2.76,2.82,2.99,3.31];
-const editable=Object.freeze([4,5,7,9,11]);
+const editable=Object.freeze([3,4,5,6,7,8,9,10,11]);
 const waterfall=Object.freeze({id:'stream-fall',kind:'waterfall',x:.30,y:2.31});
 const bankPropIds=Object.freeze(['creek-moss-log','creek-riffle-stone']);
 const crossingIds=Object.freeze(['stream-stones','stream-ford','stream-stones-3']);
@@ -21,7 +21,13 @@ const legacyDefaults=()=>normalise({objects:[
 ]});
 const minY=1.65,maxY=2.86,minX=-.12,maxX=3.13;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
-const limits=i=>[(channel[i-1].x+channel[i].x)*.5+.022,(channel[i].x+channel[i+1].x)*.5-.022];
+const EDIT_LEFT=-.18,EDIT_RIGHT=3.26,EDIT_GAP=.15;
+// Old layouts could place two neighbouring handles just .044 apart. Preserve those positions on load.
+const SAVE_GAP=.04;
+function limits(i,points=channel,x=points[i].x){
+ return [Math.min(x,Math.max(EDIT_LEFT,points[i-1].x+EDIT_GAP)),
+  Math.max(x,Math.min(EDIT_RIGHT,points[i+1].x-EDIT_GAP))];
+}
 const distance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*ASPECT);
 const mid=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,r:(a.r+b.r)*.5});
 const offset=(p,n,amount)=>({x:p.x+n.x*amount,y:p.y+n.y*amount/ASPECT});
@@ -44,9 +50,10 @@ function normalise(input){
  if(outer)layout.bank='outer';
  if(input?.points?.length===channel.length){
   for(const i of editable){const p=input.points[i];
+   const left=Math.max(EDIT_LEFT,points[i-1].x+SAVE_GAP),right=EDIT_RIGHT-(editable.at(-1)-i)*SAVE_GAP;
+   points[i].x=clamp(Number.isFinite(p?.x)?p.x:points[i].x,left,right);
    if(Number.isFinite(p?.x)&&Number.isFinite(p?.y)){
-    layout.points[i].x=clamp(p.x,...limits(i));
-    layout.points[i].y=clamp(p.y,minY,maxY);
+    points[i].y=clamp(p.y,minY,maxY);
    }
   }
  }
@@ -102,7 +109,6 @@ function bankGeometry(main,spread=1){
  for(const [index,polygon] of outlines.entries()){
   for(let i=0;i<polygon.length;i++){
    const a=polygon[i],b=polygon[(i+1)%polygon.length];
-   if(a.x===b.x)continue;
    const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x);
    for(let k=Math.floor((left+1)/BIN);k<=Math.floor((right+1)/BIN);k++)(bins[k]??=[]).push({a,b,index,left,right});
   }
@@ -182,6 +188,7 @@ function makeCrossing(g,prop,anchor){
  }));
  return {...prop,x:anchor.x,y:anchor.y,stones,nodes:[ends[0],...stones,ends[1]]};
 }
+const crossingAt=(g,anchor,id)=>id&&makeCrossing(g,{id,kind:'stepping-stones'},anchor);
 
 function onLink(p,a,b){
  const dx=b.x-a.x,dy=(b.y-a.y)*ASPECT,len=dx*dx+dy*dy;
@@ -192,6 +199,67 @@ function onLink(p,a,b){
 function onStep(g,p){return g.crossings.some(c=>c.nodes.some((b,i)=>i>0&&onLink(p,c.nodes[i-1],b)));}
 function stepLink(g,a,b){return g.crossings.some(c=>c.nodes.some((q,i)=>i>0&&onLink(a,c.nodes[i-1],q)&&onLink(b,c.nodes[i-1],q)));}
 function overlaps(g,left,top,right,bottom){return right>=g.box.x0&&left<=g.box.x1&&bottom>=g.box.y0&&top<=g.box.y1;}
+
+function crossedBank(g){
+ const turn=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+ return g.bins.some(edges=>edges.some(({a,b},i)=>{
+  for(let j=i+1;j<edges.length;j++){
+   const {a:c,b:d}=edges[j];
+   if(a===c||a===d||b===c||b===d)continue;
+   if(turn(a,b,c)*turn(a,b,d)<0&&turn(c,d,a)*turn(c,d,b)<0)return true;
+  }
+  return false;
+ }));
+}
+
+function coversFootprint(g,{x,y,rx,ry}){
+ const left=x-rx,right=x+rx,top=y-ry,bottom=y+ry;
+ if(!overlaps(g,left,top,right,bottom))return false;
+ if(contains(g,{x,y}))return true;
+ for(let bin=Math.floor((left+1)/BIN);bin<=Math.floor((right+1)/BIN);bin++){
+  for(const {a,b,left:minX,right:maxX} of g.bins[bin]||[]){
+   if(maxX<left||minX>right||Math.max(a.y,b.y)<top||Math.min(a.y,b.y)>bottom)continue;
+   const ax=(a.x-x)/rx,ay=(a.y-y)/ry,dx=(b.x-a.x)/rx,dy=(b.y-a.y)/ry;
+   const t=clamp(-(ax*dx+ay*dy)/(dx*dx+dy*dy||1),0,1);
+   if((ax+t*dx)**2+(ay+t*dy)**2<1)return true;
+  }
+ }
+ return false;
+}
+
+// A closed creek separates its banks if the centre line spans the whole walking area
+// and has enough water around it that a walking sample cannot jump across it.
+function partition(g,box,stride){
+ const line=g.main;
+ if(line[0].x>=box.x0||line.at(-1).x<=box.x1||line.some((p,i)=>i&&p.x<=line[i-1].x))return null;
+ for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i],start=Math.max(box.x0,a.x),end=Math.min(box.x1,b.x);
+  if(start>end)continue;
+  const slope=(b.y-a.y)/(b.x-a.x),y=x=>a.y+(x-a.x)*slope;
+  const left=start-stride,right=end+stride,mid=(start+end)/2;
+  const top=Math.min(y(start),y(end))-stride/ASPECT,bottom=Math.max(y(start),y(end))+stride/ASPECT;
+  if(!contains(g,{x:mid,y:y(mid)}))return null;
+  // Compare the straight banks against this section's expanded centre line.
+  const allowance=stride/ASPECT+Math.abs(slope)*stride;
+  for(let k=Math.floor((left+1)/BIN);k<=Math.floor((right+1)/BIN);k++){
+   for(const edge of g.bins[k]||[]){
+    if(edge.right<left||edge.left>right)continue;
+    if(Math.max(edge.a.y,edge.b.y)<top||Math.min(edge.a.y,edge.b.y)>bottom)continue;
+    if(edge.left===edge.right)return null;
+    const x0=Math.max(edge.left,left),x1=Math.min(edge.right,right);
+    const gap=x=>edge.a.y+(edge.b.y-edge.a.y)*(x-edge.a.x)/(edge.b.x-edge.a.x)-y(x);
+    const v0=gap(x0),v1=gap(x1);
+    if(Math.min(v0,v1)<=allowance&&Math.max(v0,v1)>=-allowance)return null;
+   }
+  }
+ }
+ return p=>{
+  let lo=0,hi=line.length-1;
+  while(hi-lo>1){const mid=(lo+hi)>>1;if(line[mid].x<=p.x)lo=mid;else hi=mid;}
+  const a=line[lo],b=line[hi];
+  return Math.sign((p.y-a.y)*(b.x-a.x)-(p.x-a.x)*(b.y-a.y));
+ };
+}
 
 function covers(g,box){
  if(!overlaps(g,box.x0,box.y0,box.x1,box.y1))return false;
@@ -211,8 +279,7 @@ function covers(g,box){
  return false;
 }
 
-function snap(layout){
- const g=geometry(layout);
+function snap(layout,g=geometry(layout)){
  if(g.fixtures.length!==layout.objects.length)return null;
  if(g.fixtures.some(p=>p.x<minX||p.x>maxX||p.y<minY||p.y>maxY))return null;
  if(g.fixtures.some((p,i)=>g.fixtures.slice(0,i).some(q=>distance(p,q)<.20)))return null;
@@ -233,5 +300,5 @@ function withPoints(saved,points){
  return layout;
 }
 
-return Object.freeze({defaultLayout,defaults,legacyDefaults,crossingIds,bankPropIds,bankPins,editable,limits,minX,maxX,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,covers,projection,snap,samePoints,withPoints});
+return Object.freeze({defaultLayout,defaults,legacyDefaults,crossingIds,bankPropIds,bankPins,editable,limits,minX,maxX,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints});
 });
