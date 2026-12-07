@@ -427,6 +427,10 @@
    c.beginPath();shape(c,polygon,w,h);
    if(!still){c.fillStyle='rgba(123,166,167,.47)';c.fill();}
    c.lineWidth=1.5;c.strokeStyle=this.pathError?'#9a4a3a':'#567367';c.setLineDash([5,5]);c.stroke();c.restore();
+   this.drawPathFixtures(c,guide,art,w,h);
+  }
+
+  drawPathFixtures(c,guide,art,w,h){
    for(const p of guide.fixtures){
     const flip=ForestCreekNeighbors.flipped(this.scene.state(),p.id);
     if(p.kind==='waterfall')waterfall(c,art,p.x*w,p.y*h,0,true,0,flip);
@@ -438,7 +442,7 @@
    const scene=this.scene,watercolor=scene.assets.southernWatercolor,art=scene.sa('terrain');
    const layout=Forest.World.streamLayout(s),g=Forest.World.streamGeometry(s);
    if(!watercolor||!art||!g)return;
-   if(this.mode==='path'){this.drawPathDraft(c,w,h,art,watercolor,view);return;}
+   if(this.mode==='path'&&!this.comparing){this.drawPathDraft(c,w,h,art,watercolor,view);return;}
    if(this.surfacePoints!==layout.points){
     if(!this.paintGeometry||!W.samePoints(layout,{points:this.surfacePoints})){
      this.paintGeometry=paintedWaterway(g);
@@ -456,6 +460,11 @@
    }
    c.save();
    c.beginPath();c.rect(track.x*w,track.y*h,(track.x1-track.x)*w,(track.y1-track.y)*h);c.clip();
+   if(this.comparing){
+    blitSurface(c,this.surface,track.x*w,track.y*h,view,w,h);
+    this.drawPathFixtures(c,g,art,w,h);
+    c.restore();return;
+   }
    const world=Forest.World,rise=world.streamWater(s).rise,ice=world.streamIce(s),time=scene.phase||0;
    const motion=this.motion,still=s.settings.reducedMotion;
    if(motion.crossings!==g.crossings){
@@ -517,7 +526,7 @@
 
   beginPath(){
    if(!Forest.World.streamPreviewOpen(this.scene.state())||!Forest.World.streamKits(this.scene.state()))return;
-   this.mode='path';this.draft=W.normalise(this.saved);
+   this.mode='path';this.draft=W.normalise(this.saved);this.pathHistory=[];this.comparing=false;
    const camera=this.scene.camera;
    this.previousOcclusion=camera.bottom;
    this.updatePathGuide();
@@ -544,13 +553,23 @@
    if(!this.active)return false;
    const onClose=this.onClose;
    this.scene.camera.setBottomOcclusion(this.previousOcclusion);
-   this.mode=null;this.draft=null;this.guide=null;this.drag=null;this.target=null;
+   this.mode=null;this.draft=null;this.guide=null;this.drag=null;this.target=null;this.pathHistory=null;this.comparing=false;
    this.onClose=null;this.previousOcclusion=null;
    this.draftSurface=null;this.draftPaint=null;this.pathError='';this.pathConflict=null;this.pathChecking=false;this.propChecking=false;
    this.original=null;this.propPoint=null;this.requestedPoint=null;this.previewProp=null;this.propError='';
    this.sync();
    if(restoreEditor)onClose?.();
    return true;
+  }
+
+  snapshotPath(){return this.draft.points.map(point=>({...point}));}
+
+  finishPathChange(before){
+   if(!W.samePoints({points:before},this.draft)){
+    this.pathHistory.push(before);
+    if(this.pathHistory.length>30)this.pathHistory.shift();
+   }
+   this.updatePathGuide();
   }
 
   updatePathGuide(validate=true){
@@ -607,8 +626,9 @@
    this.title=document.createElement('h2');this.status=document.createElement('span');
    heading.append(this.title,this.status);
    this.note=document.createElement('div');this.note.className='stream-note';this.note.setAttribute('role','status');
+   this.pathTools=document.createElement('div');this.pathTools.className='stream-path-tools';
    const actions=document.createElement('div');actions.className='stream-actions';
-   ui.append(heading,this.note,actions);
+   ui.append(heading,this.note,this.pathTools,actions);
    let handledTouch=null;
    parent.addEventListener('pointerdown',()=>{handledTouch=null;},true);
    parent.addEventListener('click',e=>{
@@ -616,7 +636,7 @@
      Math.hypot(e.clientX-handledTouch.x,e.clientY-handledTouch.y)>12)return;
     handledTouch=null;e.preventDefault();e.stopImmediatePropagation();
    },true);
-   const button=(label,act)=>{
+   const button=(label,act,group=actions)=>{
     const b=document.createElement('button');b.type='button';b.textContent=label;
     let touch=null;
     b.onpointerdown=e=>{
@@ -633,10 +653,23 @@
      e.preventDefault();act();
     };
     b.onclick=()=>{if(!b.disabled)act();};
-    actions.append(b);return b;
+    group.append(b);return b;
    };
+   this.undoButton=button('되돌리기',()=>{
+    const points=this.pathHistory.pop();
+    if(points){this.draft.points=points;this.updatePathGuide();}
+   },this.pathTools);
+   this.compareButton=button('원래 물길 보기',()=>{this.comparing=!this.comparing;this.sync();},this.pathTools);
+   this.conflictButton=button('겹치는 자리',()=>{
+    if(!this.pathConflict)return;
+    const camera=this.scene.camera;
+    camera.zoom(Math.max(.8,camera.z));camera.follow(this.pathConflict);this.scene.cameraChanged();
+   },this.pathTools);
    this.cancelButton=button('취소',()=>this.cancel());
-   this.resetButton=button('기본 굴곡',()=>{this.draft=W.normalise({bank:this.saved.bank});this.updatePathGuide();});
+   this.resetButton=button('기본 굴곡',()=>{
+    const before=this.snapshotPath();
+    this.draft=W.normalise({bank:this.saved.bank});this.finishPathChange(before);
+   });
    this.storeButton=button('보관하기',()=>{if(this.storePlacement(this.target))this.cancel();});
    this.mirrorButton=button('좌우 뒤집기',()=>{
     this.target.flip=!this.target.flip;
@@ -654,7 +687,7 @@
     if(mode==='prop')handle.classList.add('stream-prop-point');
     handle.setAttribute('aria-label',label);handle.title=label;
     handle.onpointerdown=e=>{
-     if(this.mode!==mode||this.drag||e.isPrimary===false)return;
+     if(this.mode!==mode||this.drag||this.comparing||e.isPrimary===false)return;
      const pointer=this.scene.point(e);
      if(mode==='path'){
       const nearest=this.handles.reduce((best,q)=>{
@@ -665,46 +698,52 @@
       if(nearest&&nearest.handle!==handle){e.preventDefault();nearest.handle.focus({preventScroll:true});nearest.handle.onpointerdown(e);return;}
      }
      const start=(mode==='prop'?this.requestedPoint:null)??point();
-     this.drag={handle,id:e.pointerId,start:{...start},pointer,point:start};
+     this.drag={handle,id:e.pointerId,start:{...start},pointer,point:start,pathBefore:mode==='path'?this.snapshotPath():null};
      handle.setPointerCapture(e.pointerId);e.stopPropagation();
     };
     const position=e=>{
      const p=this.scene.point(e),{start,pointer}=this.drag;
-     return mode==='path'?{x:p.x+start.x-pointer.x,y:p.y+start.y-pointer.y}:p;
+     return mode==='path'?{x:start.x+(p.x-pointer.x),y:start.y+(p.y-pointer.y)}:p;
     };
     handle.onpointermove=e=>{
      if(this.drag?.handle!==handle||this.drag.id!==e.pointerId)return;
      this.drag.moved=true;
      this.saveButton.disabled=true;
      this.resetButton.disabled=true;
+     this.undoButton.disabled=this.compareButton.disabled=this.conflictButton.disabled=true;
      if(this.status.textContent!=='배치 확인 중')this.status.textContent='배치 확인 중';
      move(position(e),this.drag.start);e.stopPropagation();
     };
     handle.onpointerup=e=>{
      if(this.drag?.handle!==handle||this.drag.id!==e.pointerId)return;
-     const {moved,start}=this.drag,p=moved&&position(e);
+     const {moved,start,pathBefore}=this.drag,p=moved&&position(e);
      this.drag=null;
-     if(moved)move(p,start);
+     if(moved)move(p,start,pathBefore);
     };
     handle.onpointercancel=e=>{
      if(this.drag?.handle!==handle||this.drag.id!==e.pointerId)return;
-     const {start}=this.drag;this.drag=null;move(start,start);
+     const {start,pathBefore}=this.drag;this.drag=null;
+     if(mode==='path'){this.draft.points=pathBefore;this.updatePathGuide();}
+     else move(start,start);
     };
     handle.onlostpointercapture=handle.onpointercancel;
     handle.onkeydown=e=>{
      const delta={ArrowUp:[0,-.025],ArrowDown:[0,.025],ArrowLeft:[-.04,0],ArrowRight:[.04,0]}[e.key];
-     if(!delta||this.mode!==mode)return;
+     if(!delta||this.mode!==mode||this.drag||this.comparing)return;
      e.preventDefault();
      const p=(mode==='prop'?this.requestedPoint:null)??point();
      move({x:p.x+delta[0],y:p.y+delta[1]});
     };
     parent.append(handle);return {point,handle,mode};
    };
-   this.handles=W.editable.map((i,k)=>handleFor(`물길 굴곡 ${k+1}`,()=>this.draft.points[i],(p,start)=>{
+   this.handles=W.editable.map((i,k)=>handleFor(`물길 굴곡 ${k+1}`,()=>this.draft.points[i],(p,start,before)=>{
     p.x=clamp(p.x,...W.limits(i,this.draft.points,start?.x));
     p.y=clamp(p.y,W.minY,W.maxY);
     if(this.drag){this.draft.points[i]={...this.draft.points[i],...p};this.queueDrag('path');}
-    else{Object.assign(this.draft.points[i],p);this.updatePathGuide();}
+    else{
+     const previous=before??this.snapshotPath();
+     Object.assign(this.draft.points[i],p);this.finishPathChange(previous);
+    }
    },'path'));
    this.handles.push(handleFor('시냇가 사물 위치',()=>this.propPoint,p=>{
     if(this.drag){this.drag.point=p;this.queueDrag('prop');}
@@ -719,8 +758,16 @@
    this.ui.hidden=!this.active;
    this.ui.classList.toggle('stream-placement',this.active);
    this.title.parentElement.hidden=!this.active;
+   this.pathTools.hidden=!path;
+   const changed=path&&!W.samePoints(this.draft,this.saved),busy=!!this.drag?.moved;
+   this.undoButton.disabled=!this.pathHistory?.length||busy||this.comparing;
+   this.compareButton.disabled=!changed||busy;
+   this.compareButton.textContent=this.comparing?'편집한 물길 보기':'원래 물길 보기';
+   this.compareButton.setAttribute('aria-pressed',String(this.comparing));
+   this.conflictButton.hidden=!path||!this.pathConflict||this.comparing;
+   this.conflictButton.disabled=busy;
    this.resetButton.hidden=!path;
-   this.resetButton.disabled=!!this.drag?.moved;
+   this.resetButton.disabled=busy||this.comparing;
    this.storeButton.hidden=!prop||this.target.stored||this.target.purchase||!(this.target.storable||this.target.kind==='crossing'&&this.target.id);
    this.storeButton.disabled=!!this.drag;
    this.mirrorButton.hidden=!prop;
@@ -730,17 +777,17 @@
     (this.target?.planting?'심기':'놓기')+' · 햇볕 '+(this.target?.price??Forest.Sunlight.prices['stream-crossing']);
    const unchanged=this.original&&this.previewProp&&
     this.original.flip===this.previewProp.flip&&Math.hypot(this.original.x-this.previewProp.x,(this.original.y-this.previewProp.y)*1.6)<.0005;
-   const checking=!!this.drag?.moved||(path?this.pathChecking:this.propChecking);
-   const valid=!checking&&(path?!this.pathError&&!W.samePoints(this.draft,this.saved):!!this.previewProp&&!unchanged);
-   const invalid=Boolean(path?this.pathError:this.propError);
+   const checking=busy||(path?this.pathChecking:this.propChecking);
+   const valid=!checking&&(path?!this.comparing&&!this.pathError&&changed:!!this.previewProp&&!unchanged);
+   const invalid=Boolean(path?!this.comparing&&this.pathError:this.propError);
    this.saveButton.disabled=!valid;
    const surface=this.target?.water?'얕은 물':this.target?.kind==='bank'?'마른 둑':'물길 위';
-   const note=path?(this.pathError||'초록색 표시를 상하좌우로 끌어 물길의 굽이를 바꿔요.'):
+   const note=path?(this.comparing?'저장된 물길을 보고 있어요.':this.pathError||'초록색 표시를 상하좌우로 끌어 물길의 굽이를 바꿔요.'):
     prop?(this.propError||'표시를 끌어 '+surface+'에 놓을 자리를 골라요.'):'';
    if(this.note.textContent!==note)this.note.textContent=note;
    if(this.active){
     this.title.textContent=path?'물길 바꾸기':this.target.name+(this.target.stored?' 꺼내기':this.target.id&&!this.target.purchase?' 옮기기':this.target.planting?' 심기':' 놓기');
-    this.status.textContent=checking?'배치 확인 중':invalid?'배치 불가':valid?'배치 가능':'위치 선택';
+    this.status.textContent=this.comparing?'비교 중':checking?'배치 확인 중':invalid?'배치 불가':valid?'배치 가능':'위치 선택';
     this.ui.dataset.invalid=String(invalid);
     const bottom=Math.min(Math.max(0,this.scene.vh-48),Math.max(this.previousOcclusion,this.ui.offsetHeight+18));
     if(camera.bottom!==bottom){
@@ -749,7 +796,7 @@
     }
    }
    for(const {point,handle,mode} of this.handles){
-    if(mode!==this.mode){handle.hidden=true;continue;}
+    if(mode!==this.mode||this.comparing){handle.hidden=true;continue;}
     if(mode==='prop')handle.setAttribute('aria-label',this.target.name+' 위치');
     const p=camera.screen(point()),captured=this.drag?.handle===handle;
     const limit=camera.visibleHeight;

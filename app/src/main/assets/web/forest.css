@@ -309,6 +309,17 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 .today-live .today-time{color:var(--green)}
 .today-live p{margin:3px 0 0;font-size:13px;line-height:1.4}
 .today-live button{min-height:44px;padding:6px 12px;font-size:13px;white-space:nowrap}
+#today-creek[data-passage=closed] #today-creek-status{color:#9a4a3a}
+.night #today-creek[data-passage=closed] #today-creek-status{color:#f0aa96}
+.creek-journal{margin:14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.creek-journal h4{margin:0 0 4px;font:600 16px Gowun,sans-serif}
+.creek-journal ul{list-style:none;margin:0;padding:0}
+.creek-journal li+li{border-top:1px solid var(--line)}
+.creek-journal li>div,.creek-journal button{padding:7px 3px}
+.creek-journal button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;text-align:left}
+.creek-journal strong,.creek-journal small{display:block}
+.creek-journal small{margin-top:2px;color:var(--muted);font-size:12px}
+.creek-journal svg{flex:none;width:16px;height:16px;color:var(--green)}
 .today-history{margin:3px 4px 0;padding:0;list-style:none}
 .today-history li+li,.today-live:not([hidden])+.today-history li:first-child{border-top:1px solid var(--line)}
 .today-history button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:47px;text-align:start;padding:6px 7px;color:var(--ink);background:none;border:0}
@@ -554,6 +565,9 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .stream-placement .stream-actions:has(.stream-mirror:not([hidden])) button{min-width:0;padding:6px 7px;white-space:nowrap}
 .stream-placement .stream-actions .stream-mirror[aria-pressed=true]{background:var(--green);color:var(--button-ink)}
 .stream-placement .stream-actions .stream-confirm{flex:1;background:var(--green);border-color:transparent;color:var(--button-ink);font-weight:700}
+.stream-path-tools:not([hidden]){display:flex;gap:6px;margin:4px 0 8px}
+.stream-placement .stream-path-tools button{flex:1;min-width:0;min-height:44px;padding:5px 4px;border-radius:10px;background:var(--panel);color:var(--ink);border-color:var(--line)}
+.stream-placement .stream-path-tools button[aria-pressed=true]{background:var(--green);color:var(--button-ink)}
 .stream-point{position:absolute;z-index:16;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;transform:translate(-50%,-50%);border:0;border-radius:50%;background:transparent;cursor:grab;touch-action:none;box-shadow:none}
 .stream-point::before{content:'';width:20px;height:20px;border:2px solid #f7f3e7;border-radius:50%;background:#547c78;box-shadow:0 0 0 1px #547c78}
 .stream-prop-point::before{width:29px;height:23px;background:transparent;border:2px solid #f7f3e7;box-shadow:0 0 0 2px #526443}

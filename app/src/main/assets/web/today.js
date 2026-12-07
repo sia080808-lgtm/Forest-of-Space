@@ -129,6 +129,25 @@ function habitatStories(s){
  }).sort((a,b)=>b.tick-a.tick);
 }
 
+function creekPassage(s){
+ const geometry=World.streamGeometry(s);
+ if(!geometry)return null;
+ const status=geometry.crossings.length?(World.streamClosed(s)?'closed':'open'):'none';
+ const bridges=geometry.crossings.map((bridge,i)=>({id:bridge.id,text:'징검다리'+(geometry.crossings.length>1?' '+(i+1):'')+' 보기',label:'',target:location(s,bridge)}));
+ const day=Math.floor(s.worldTick/Env.DAY_SECONDS);
+ const changes=(s.world.streamPassages??[]).slice().reverse().map(({tick,closed,point})=>{
+  const daysAgo=day-Math.floor(tick/Env.DAY_SECONDS);
+  const date=daysAgo===0?'오늘':daysAgo===1?'어제':daysAgo+'일 전';
+  return {id:'stream-passage:'+tick,label:s.worldTick-tick<60?'조금 전':date+' '+PHASES[Env.timeKey({worldTick:tick})],
+   text:closed?'시냇물이 불어나 징검다리가 잠겼어요.':'물이 빠져 다시 건널 수 있게 됐어요.',target:location(s,point)};
+ });
+ return {status,text:{open:'통행 가능',closed:'징검다리 잠김',none:'놓인 징검다리가 없어요'}[status],bridges,changes};
+}
+
+function creekObservationLabel(row){
+ return `${row.year}년차 ${Env.SEASON_NAMES[row.season]} ${row.day}일째 · ${PHASES[row.phase]} · ${Env.NAMES[row.weather]}`;
+}
+
 function collect(s,hiddenEvents){
  const now=liveScene(s),history=[],seen=new Set();
  const day=Math.floor(s.worldTick/Env.DAY_SECONDS),walks=PlaceMemories.trailStories(s);
@@ -176,5 +195,5 @@ function createLiveHabitats(){
  }
  return {observe,list:s=>worldKey(s)===world&&s.worldTick>=Math.floor(last)&&s.worldTick<=last+2?rows:[]};
 }
-return {collect,firstPhotoFriend,createLiveHabitats};
+return {collect,creekPassage,creekObservationLabel,firstPhotoFriend,createLiveHabitats};
 });

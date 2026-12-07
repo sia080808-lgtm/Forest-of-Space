@@ -290,6 +290,50 @@ function decoratedCreek(){
  return s;
 }
 
+test('Today keeps crossing history at the transition location even after the bridge goes into storage',()=>{
+ const s=decoratedCreek(),Today=require(path.join(web,'today'));
+ const [bridge]=F.World.streamGeometry(s).crossings,point={x:bridge.x,y:bridge.y};
+ assert.equal(Today.creekPassage(s).status,'open');
+ assert.deepEqual(Today.creekPassage(s).bridges[0].target.point,point);
+ s.world.streamWater={rise:.71,closed:false};
+ Object.assign(s.weather,{kind:'rain',intensity:100,wind:10,transition:0,remaining:200});
+ F.step(s,{visible:false});
+ assert.equal(Today.creekPassage(s).status,'closed');
+ assert.match(Today.creekPassage(s).changes[0].text,/잠겼어요/);
+ s.world.streamWater={rise:.465,closed:true};
+ Object.assign(s.weather,{kind:'sun',intensity:0,wind:10,transition:0,remaining:200});
+ F.step(s,{visible:false});
+ assert.equal(Today.creekPassage(s).status,'open');
+ assert.match(Today.creekPassage(s).changes[0].text,/다시 건널/);
+ F.storeStreamCrossing(s,bridge.id);
+ const restored=F.migrate(F.clone(s)),passage=Today.creekPassage(restored);
+ assert.equal(passage.status,'none');
+ assert.deepEqual(passage.bridges,[]);
+ assert.deepEqual(passage.changes.map(row=>row.target.point),[point,point]);
+});
+
+test('the creek journal updates a known species with the latest visible pre-tick time and weather',()=>{
+ const s=decoratedCreek(),Today=require(path.join(web,'today'));
+ const id='creek-minnow',point={x:1.59,y:2.42},later={x:1.60,y:2.43};
+ s.worldTick=14579;
+ s.discoveries[id]={tick:14475,text:'버들치를 만났어요.'};
+ Object.assign(s.weather,{kind:'cloud',wind:10,transition:0,remaining:200});
+ F.step(s,{visible:false,creekSightings:new Map([[id,point]])});
+ assert.equal(s.world.creekObservations,undefined);
+ s.worldTick=14579;
+ F.step(s,{creekSightings:new Map([[id,point],['creek-crayfish',{x:80,y:80}],['untrusted',point]])});
+ assert.equal(F.Environment.timeKey(s),'noon');
+ const first=s.world.creekObservations[id];
+ assert.deepEqual(Object.keys(s.world.creekObservations),[id]);
+ assert.equal(first.tick,14579);assert.equal(first.phase,'morning');assert.equal(first.weather,'cloud');
+ Object.assign(s.weather,{kind:'sun',wind:10,transition:0,remaining:200});
+ F.step(s,{creekSightings:new Map([[id,later]])});
+ const loaded=F.migrate(F.clone(s)),row=loaded.world.creekObservations[id];
+ assert.deepEqual(row.point,later);assert.equal(row.tick,14580);assert.equal(row.phase,'noon');assert.equal(row.weather,'sun');
+ assert.match(Today.creekObservationLabel(row),/낮 · 맑음/);
+ assert.equal(loaded.discoveries[id].tick,14475);
+});
+
 test('a flooded creek rejects far-bank walks before searching and reopens them when the water recedes',()=>{
  const s=decoratedCreek(),W=F.World,S=F.Space,[pet]=s.individuals;
  const start={x:1.59,y:2.58},sameBank={x:1.69,y:2.65},home=S.socket(s,'shelter');
