@@ -102,7 +102,6 @@ function bankGeometry(main,spread=1){
  for(const [index,polygon] of outlines.entries()){
   for(let i=0;i<polygon.length;i++){
    const a=polygon[i],b=polygon[(i+1)%polygon.length];
-   if(a.x===b.x)continue;
    const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x);
    for(let k=Math.floor((left+1)/BIN);k<=Math.floor((right+1)/BIN);k++)(bins[k]??=[]).push({a,b,index,left,right});
   }
@@ -193,6 +192,40 @@ function onStep(g,p){return g.crossings.some(c=>c.nodes.some((b,i)=>i>0&&onLink(
 function stepLink(g,a,b){return g.crossings.some(c=>c.nodes.some((q,i)=>i>0&&onLink(a,c.nodes[i-1],q)&&onLink(b,c.nodes[i-1],q)));}
 function overlaps(g,left,top,right,bottom){return right>=g.box.x0&&left<=g.box.x1&&bottom>=g.box.y0&&top<=g.box.y1;}
 
+// A closed creek separates its banks if the centre line spans the whole walking area
+// and has enough water around it that a walking sample cannot jump across it.
+function partition(g,box,stride){
+ const line=g.main;
+ if(line[0].x>=box.x0||line.at(-1).x<=box.x1||line.some((p,i)=>i&&p.x<=line[i-1].x))return null;
+ for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i],start=Math.max(box.x0,a.x),end=Math.min(box.x1,b.x);
+  if(start>end)continue;
+  const slope=(b.y-a.y)/(b.x-a.x),y=x=>a.y+(x-a.x)*slope;
+  const left=start-stride,right=end+stride,mid=(start+end)/2;
+  const top=Math.min(y(start),y(end))-stride/ASPECT,bottom=Math.max(y(start),y(end))+stride/ASPECT;
+  if(!contains(g,{x:mid,y:y(mid)}))return null;
+  // Compare the straight banks against this section's expanded centre line.
+  const allowance=stride/ASPECT+Math.abs(slope)*stride;
+  for(let k=Math.floor((left+1)/BIN);k<=Math.floor((right+1)/BIN);k++){
+   for(const edge of g.bins[k]||[]){
+    if(edge.right<left||edge.left>right)continue;
+    if(Math.max(edge.a.y,edge.b.y)<top||Math.min(edge.a.y,edge.b.y)>bottom)continue;
+    if(edge.left===edge.right)return null;
+    const x0=Math.max(edge.left,left),x1=Math.min(edge.right,right);
+    const gap=x=>edge.a.y+(edge.b.y-edge.a.y)*(x-edge.a.x)/(edge.b.x-edge.a.x)-y(x);
+    const v0=gap(x0),v1=gap(x1);
+    if(Math.min(v0,v1)<=allowance&&Math.max(v0,v1)>=-allowance)return null;
+   }
+  }
+ }
+ return p=>{
+  let lo=0,hi=line.length-1;
+  while(hi-lo>1){const mid=(lo+hi)>>1;if(line[mid].x<=p.x)lo=mid;else hi=mid;}
+  const a=line[lo],b=line[hi];
+  return Math.sign((p.y-a.y)*(b.x-a.x)-(p.x-a.x)*(b.y-a.y));
+ };
+}
+
 function covers(g,box){
  if(!overlaps(g,box.x0,box.y0,box.x1,box.y1))return false;
  if(contains(g,{x:box.x0,y:box.y0}))return true;
@@ -233,5 +266,5 @@ function withPoints(saved,points){
  return layout;
 }
 
-return Object.freeze({defaultLayout,defaults,legacyDefaults,crossingIds,bankPropIds,bankPins,editable,limits,minX,maxX,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,covers,projection,snap,samePoints,withPoints});
+return Object.freeze({defaultLayout,defaults,legacyDefaults,crossingIds,bankPropIds,bankPins,editable,limits,minX,maxX,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,partition,covers,projection,snap,samePoints,withPoints});
 });

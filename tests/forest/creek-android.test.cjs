@@ -290,6 +290,37 @@ function decoratedCreek(){
  return s;
 }
 
+test('a flooded creek rejects far-bank walks before searching and reopens them when the water recedes',()=>{
+ const s=decoratedCreek(),W=F.World,S=F.Space,[pet]=s.individuals;
+ const start={x:1.59,y:2.58},sameBank={x:1.69,y:2.65},home=S.socket(s,'shelter');
+ Object.assign(pet,start);
+ assert.ok(S.route(s,pet,home,pet.id));
+ s.world.streamWater={rise:.95,closed:true};
+ assert.deepEqual(S.route(s,pet,sameBank,pet.id),[sameBank]);
+ const detour=S.route(s,pet,sameBank,pet.id,true,[{left:1.63,right:1.66,top:2.55,bottom:2.69}]);
+ assert.ok(detour?.length>1);
+ assert.deepEqual(detour.at(-1),sameBank);
+ let reads=0;
+ const patches=s.patches;
+ Object.defineProperty(s,'patches',{configurable:true,get(){reads++;return patches;}});
+ assert.equal(S.route(s,pet,home,pet.id,true),null);
+ assert.equal(S.travel(s,pet,home).distance,0);
+ assert.equal(reads,0,'a far-bank destination needs no obstacle search');
+ assert.deepEqual({x:pet.x,y:pet.y},start);
+ Object.defineProperty(s,'patches',{configurable:true,writable:true,value:patches});
+ s.world.streamWater={rise:.45,closed:false};
+ s.layoutRevision++;
+ assert.ok(S.route(s,pet,home,pet.id));
+ assert.ok(S.travel(s,pet,home).distance>0);
+});
+
+test('a narrow or incomplete creek never qualifies for the flooded-bank shortcut',()=>{
+ const s=decoratedCreek(),W=F.World,waterway=require(path.join(web,'waterway'));
+ const {main}=W.streamGeometry(s),box=W.walk(s);
+ assert.equal(waterway.partition(waterway.bankGeometry(main,.1),box,.012),null);
+ assert.equal(waterway.partition(waterway.bankGeometry(main.filter(p=>p.x>box.x0)),box,.012),null);
+});
+
 test('mirroring a fixture or stream plant preserves the placement and survives storage',()=>{
  const s=decoratedCreek(),W=F.World;
  const bridge=W.streamCrossings(s)[0],pin=F.clone(W.streamLayout(s)),balance=s.sunlight.balance;
