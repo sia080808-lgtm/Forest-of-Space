@@ -11,7 +11,8 @@ const FORM=.27,FALL=.31,IMPACT=.40,TOUCH_FALL=.39,FLINCH=.63;
 const unit=n=>Math.max(0,Math.min(1,n));
 function leafTip(p,tip,t,wind,w,h,size){
  const a=Surfaces.shadeSway(t,wind),cos=Math.cos(a),sin=Math.sin(a),u=tip.x-204,v=tip.y-395;
- return {x:p.x*w-size/2+(204+u*cos-v*sin)*size/512,y:p.y*h-size*.75+(395+u*sin+v*cos)*size/512};
+ const dx=((204+u*cos-v*sin)/512-.5)*size;
+ return {x:p.x*w+(p.flip?-dx:dx),y:p.y*h-size*.75+(395+u*sin+v*cos)*size/512};
 }
 function surface(s,pools,x,y,w,h){
  const q={x:x/w,y:y/h};
@@ -78,7 +79,7 @@ function frame(memory,s,{t,w,h,view,groundPools=[],editing=false,interactive=fal
   visible.add(p.id);
   const wet=unit(((p.film||0)-.04)/.73);
   const landing=tips.map(tip=>{
-   const x=p.x*w-size/2+tip.x*size/512;
+   const dx=(tip.x/512-.5)*size,x=p.x*w+(p.flip?-dx:dx);
    const y=p.y*h+size*tip.ground;
    return {x,y,...surface(s,pools,x,y,w,h),wet};
   });

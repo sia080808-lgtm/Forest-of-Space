@@ -105,15 +105,16 @@ function region(s,id,kind='rest'){
  if(type==='moss')return {x:z.x,y:z.y-.03,rx:.12*g,ry:.038*g};
  if(isPile(id))return {x:z.x,y:z.y,rx:.06,ry:.026};
  if(type==='litter')return {x:z.x,y:z.y-.035,rx:.10*g,ry:.034*g};
- if(type==='spring')return kind==='edgeDrink'?{x:z.x+.105*g,y:z.y+.038*g,rx:.04*g,ry:.027*g}:{x:z.x,y:z.y+.017*g,rx:.067*g,ry:.027*g};
+ const direction=z.flip?-1:1;
+ if(type==='spring')return kind==='edgeDrink'?{x:z.x+.105*g*direction,y:z.y+.038*g,rx:.04*g,ry:.027*g}:{x:z.x,y:z.y+.017*g,rx:.067*g,ry:.027*g};
  // 0.6.30: rest under the leaves, just in front of the stem (the drawn leaves span about -.15..+.13 of the anchor);
  // before, the spot was below the plant and mostly inside its own obstacle, so friends rested far out by the side.
- if(type==='shade')return {x:z.x+.035,y:z.y+.02,rx:.075,ry:.018};
+ if(type==='shade')return {x:z.x+.035*direction,y:z.y+.02,rx:.075,ry:.018};
  if(type==='rock')return dep('spatial').rockTop(s,id);
  // 0.6.35: rest right in front of the crevice stones (their footprint ends about .004 below the anchor, plus the friend's
  // body padding). Before, the spot was .07 below the anchor, well away from the stones, so a friend resting "at the
  // crevice" could be standing on whatever was placed below it (a user's layout had the moss patch there).
- if(type==='crevice')return {x:z.x+.003,y:z.y+.03,rx:.07,ry:.015};
+ if(type==='crevice')return {x:z.x+.003*direction,y:z.y+.03,rx:.07,ry:.015};
  return {x:z.x,y:z.y+.070,rx:.067,ry:.026};
 }
 function fits(s,p,id,q,kind){

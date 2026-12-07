@@ -161,7 +161,7 @@ function regionAt(s,point){
 function pillbugPoint(s){
  if(s.neighbor?.stage!=='visiting')return null;
  const crevice=s.patches.find(p=>p.id==='crevice');
- return crevice?{x:crevice.x+.04,y:crevice.y+.02}:null;
+ return crevice?{x:crevice.x+(crevice.flip?-.04:.04),y:crevice.y+.02}:null;
 }
 // Visitors still arrive at the established entrance when the southern meadow opens.
 function entrance(s){const b=bounds(s);return {x:(b.x0+b.x1)/2,y:(southOpen(s)?REGIONS.lakeshore.y1:b.y1)-.10};}
@@ -278,18 +278,22 @@ function reedFree(p,id,placed){
 function reedDrafts(s,positions={}){
  const before=reeds(s),next=before.map(r=>{
   const p=positions[r.id];
-  if(!p||sameReedSpot(r,p))return r;
+  if(!p)return r;
+  const facing=p.flip===undefined?{}:{flip:p.flip};
+  if(sameReedSpot(r,p))return p.flip===undefined?r:{...r,...facing};
   const {shellAt,...record}=r;
-  return {...record,x:p.x,y:p.y};
+  return {...record,x:p.x,y:p.y,...facing};
  });
- for(const [id,p] of Object.entries(positions))if(REED_IDS.includes(id)&&!before.some(r=>r.id===id))next.push({id,x:p.x,y:p.y,age:0});
+ for(const [id,p] of Object.entries(positions))if(REED_IDS.includes(id)&&!before.some(r=>r.id===id))
+  next.push({id,x:p.x,y:p.y,age:0,...(p.flip===undefined?{}:{flip:p.flip})});
  return next;
 }
 function reedPlan(s,positions){
  const next=reedDrafts(s,positions);
  const ids=Object.keys(positions).filter(reedId);
  if(ids.some(id=>!next.some(r=>r.id===id)))throw Error('물가에 있는 갈대 군락을 골라주세요.');
- const edited=next.filter(r=>ids.includes(r.id));
+ const edited=next.filter(r=>ids.includes(r.id)&&!sameReedSpot(r,reedAt(s,r.id)));
+ if(next.some(r=>r.flip!==undefined&&typeof r.flip!=='boolean'))throw Error('갈대 방향을 확인해 주세요.');
  if(edited.some(r=>creekReedArea(r)&&!creekReedReady(s)))
   throw Error('시냇물이 얼거나 불어나면 갈대를 놓을 수 없어요.');
  if(lakeOpen(s)&&edited.some(r=>!creekReedArea(r)&&!lakeReedReady(s,r.id)))
@@ -421,6 +425,7 @@ function validateReeds(s){
  const records=s.world.reeds;
  if(records!==undefined&&(!Array.isArray(records)||records.length>REED_LIMIT||
   records.some((r,i)=>!r||!reedId(r.id)||!Number.isSafeInteger(r.age)||r.age<0||r.age>REED_MATURE||
+   r.flip!==undefined&&typeof r.flip!=='boolean'||
    (reedArt(r.id)&&r.age!==REED_MATURE)||!reedSpot(s,r)||
    r.shellAt!==undefined&&(!Number.isSafeInteger(r.shellAt)||r.shellAt<0||r.shellAt>s.worldTick||reedStage(r)!==2)||
    records.slice(i+1).some(q=>q&&(r.id===q.id||

@@ -62,6 +62,7 @@ const kind=id=>typeIds.get(id);
 const artKey=id=>kind(id)??id;
 const artPath=id=>'assets/forest/creek-neighbors/'+artKey(id).slice(6)+'.webp';
 const records=s=>s.world?.creekDecor??[];
+const flipped=(s,id)=>s.world.creekFlips?.[id]===true;
 const isPlant=id=>Object.hasOwn(PLANTS,kind(id));
 const spacing=(a,b)=>isPlant(a)||isPlant(b)?.112:.23;
 const isPurchasedId=id=>{
@@ -84,7 +85,11 @@ function growth(s,record){
  return {age,stage,flower:stage===2&&flowerSeason(Env.calendar(s)),remaining:stage===0?600-age:stage===1?1800-age:0};
 }
 function validateDecor(s){
- const list=s.world.creekDecor;
+ const list=s.world.creekDecor,flips=s.world.creekFlips;
+ if(flips!==undefined&&(!flips||typeof flips!=='object'||Array.isArray(flips)||!World.southOpen(s)||
+  Object.entries(flips).some(([id,value])=>value!==true||
+   !(id===FALL||Waterway.crossingIds.includes(id)||Object.hasOwn(HABITATS,id)||Array.isArray(list)&&list.some(p=>p?.id===id)))))
+  throw Error('시냇가 사물 방향을 확인해 주세요.');
  if(list===undefined)return;
  if(!World.southOpen(s)||!Array.isArray(list)||list.length>28||new Set(list.map(p=>p?.id)).size!==list.length||
   list.some(p=>!p||!isPurchasedId(p.id)||!Number.isFinite(p.x)||p.x<Waterway.minX||p.x>Waterway.maxX||
@@ -305,16 +310,23 @@ function floraSites(s,g,places){
  return poses;
 }
 
+function plantPose(s,p,record,now,still){
+ const phase=record&&kind(p.id)===BALSAM?growth(s,record):null;
+ const sway=still?0:Math.sin(now*(p.submerged?1.5:1.12)+(p.seed??p.x)*3)*(p.submerged?.095:.045);
+ const angle=p.submerged?p.angle+.19+sway:sway-.08*p.face;
+ return {...p,angle,phase,opacity:p.submerged?.76:.92,anchor:p.submerged?[.14,.82]:[.49,.97]};
+}
+function placementPose(s,p,record){
+ const pose=record&&isPlant(p.id)?plantPose(s,p,record,s.worldTick,true):p;
+ return {...pose,opacity:1};
+}
 function vegetation(s,g,places,cal,now,still){
  const ice=World.streamIce(s);
  const flowers=flowerSeason(cal);
  return [...floraSites(s,g,places),...planted(s)].flatMap(p=>{
   const record=records(s).find(q=>q.id===p.id);
   if(p.submerged?(ice>.48||!cal||cal.id==='winter'):(!record&&!flowers||World.streamFlooded(s,p)))return [];
-  const phase=record&&kind(p.id)===BALSAM?growth(s,record):null;
-  const sway=still?0:Math.sin(now*(p.submerged?1.5:1.12)+(p.seed??p.x)*3)*(p.submerged?.095:.045);
-  const angle=p.submerged?p.angle+.19+sway:sway-.08*p.face;
-  return [{...p,angle,phase,opacity:p.submerged?.76:.92,anchor:p.submerged?[.14,.82]:[.49,.97]}];
+  return [plantPose(s,p,record,now,still)];
  });
 }
 
@@ -510,7 +522,7 @@ function validateRest(s,p){
 
 function paintYoung(c,p,w,h){
  const stage=p.phase.stage;
- c.save();c.globalAlpha*=p.opacity;c.translate(p.x*w,p.y*h);c.rotate(p.angle||0);
+ c.save();c.globalAlpha*=p.opacity;c.translate(p.x*w,p.y*h);if(p.flip)c.scale(-1,1);c.rotate(p.angle||0);
  c.lineWidth=.85;c.lineCap='round';c.strokeStyle='#606e48';
  const stems=stage===0?[-3,2]:stage===1?[-6,-3,1,5]:[-8,-5,-2,1,4,7],scale=[.66,1,1.18][stage];
  for(const [i,tip] of stems.entries()){
@@ -521,6 +533,15 @@ function paintYoung(c,p,w,h){
  }
  c.restore();
 }
+function spriteBounds(p,asset){
+ const height=p.width*asset.height/asset.width,[ax,ay]=p.anchor??[.5,.78];
+ return [-p.width*ax,-height*ay,p.width,height];
+}
+function placeSprite(c,p,w,h){
+ c.translate(p.x*w,p.y*h-(p.lift||0));
+ c.scale(p.flip?-p.face:p.face,1);
+ if(p.angle)c.rotate(p.angle);
+}
 function paint(c,p,w,h,asset){
  if(!asset||p.opacity<=0)return;
  if(p.phase&&!p.phase.flower){paintYoung(c,p,w,h);return;}
@@ -530,13 +551,10 @@ function paint(c,p,w,h,asset){
   c.beginPath();c.ellipse(p.water.x*w,p.water.y*h,r,r*.56,0,0,Math.PI*2);c.stroke();
   c.restore();
  }
- const height=p.width*asset.height/asset.width;
- c.save();c.globalAlpha*=p.opacity*(p.wet?.73:1);c.translate(p.x*w,p.y*h-(p.lift||0));c.scale(p.face,1);
- if(p.angle)c.rotate(p.angle);
- const [ax,ay]=p.anchor??[.5,.78];
- c.drawImage(asset,-p.width*ax,-height*ay,p.width,height);
+ c.save();c.globalAlpha*=p.opacity*(p.wet?.73:1);placeSprite(c,p,w,h);
+ c.drawImage(asset,...spriteBounds(p,asset));
  c.restore();
 }
 
-return {HABITATS,PLANTS,SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,kind,artKey,artPath,records,stock,nextId,isPurchasedId,isPlant,caption,growth,validateDecor,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,frame,observations,strollSafe,strollSite,strollDestination,watchTarget,rest,validateRest,paint};
+return {HABITATS,PLANTS,SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,kind,artKey,artPath,records,flipped,stock,nextId,isPurchasedId,isPlant,caption,growth,validateDecor,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,placementPose,frame,observations,strollSafe,strollSite,strollDestination,watchTarget,rest,validateRest,spriteBounds,placeSprite,paint};
 });

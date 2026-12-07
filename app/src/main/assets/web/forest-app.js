@@ -92,7 +92,7 @@ if(F.World.STREAM_ENABLED){
   savePath:layout=>commit(next=>F.setWaterway(next,layout),()=>notice('물길을 저장했어요. 키트 1개를 사용했어요.')),
   savePlacement:(point,target)=>commit(next=>target.kind==='crossing'
    ?F.placeStreamCrossing(next,point,target.id):F.moveCreekProp(next,point,target.id),
-   ()=>notice(target.purchase||target.stored||!target.id?F.Recruitment.josa(target.name,'을','를')+' 놓았어요.':target.name+' 위치를 바꿨어요.')),
+   ()=>notice(target.purchase||target.stored||!target.id?F.Recruitment.josa(target.name,'을','를')+' 놓았어요.':target.name+' 배치를 저장했어요.')),
   storePlacement:target=>commit(next=>target.kind==='crossing'?F.storeStreamCrossing(next,target.id):F.storeCreekProp(next,target.id),
    ()=>notice(F.Recruitment.josa(target.name,'을','를')+' 보관했어요.')),
   checkPlacement:(point,target)=>{
@@ -1850,8 +1850,9 @@ function renderShopPlacement(){
  const impact=type==='shade'?layoutImpactNote({kind:'shade',id:shopDraft.id,positions:scene.preview,error}):
   !error&&F.Trees.TYPES[type]?treeGrowthNote(shopDraft.id,scene.preview):'';
  const hint=reed?'청록색으로 칠해진 물가에 심을 수 있어요.':'사물을 끌어 위치를 바꿀 수 있어요.';
+ const more=editorMenu('<div class="ed-extra">'+mirrorButton('shop-mirror',{id:shopDraft.id,...shopDraft.point})+'</div>'+editorPad('shop-shift'));
  $('editor').innerHTML=placementPanel(name+(reed||F.Trees.TYPES[type]?' 심기':' 추가'),!error,
-  error||shortage||hint,'shop-save',editorMenu(editorPad('shop-shift')),cost,impact+shopPlacementDetails(type,cost),!shortage,reed);
+  error||shortage||hint,'shop-save',more,cost,impact+shopPlacementDetails(type,cost),!shortage,reed);
 }
 function shopPlacementDetails(type,cost){
  const remaining=F.Sunlight.balance(state)-cost;
@@ -1873,7 +1874,7 @@ function finishShopPurchase(name,cost,continueAt){
   const allowed=point=>{try{F.validateLayout(state,{[p.id]:point});return true;}catch{return false;}};
   const next=candidates.find(point=>placementInView(point)&&allowed(point))??candidates.find(allowed);
   if(next){
-   startShopPlacement(p,next);
+   startShopPlacement(p,{...next,...(continueAt.flip===undefined?{}:{flip:continueAt.flip})});
    $('editor').querySelector('[data-action="shop-save-next"]').focus({preventScroll:true});
    return;
   }
@@ -1926,6 +1927,8 @@ function layoutImpactNote(request){
  }
  return message?'<p class="ed-impact" data-layout-impact="'+result.kind+'" data-status="'+status+'">'+escape(message)+'</p>':'';
 }
+const mirrored=p=>F.Trees.kind(p.id)?F.Trees.direction(p)<0:!!p.flip;
+const mirrorButton=(action,p)=>'<button class="secondary" data-action="'+action+'" aria-pressed="'+mirrored(p)+'">좌우 뒤집기</button>';
 function renderEditor(){
  scene.layoutImpact=scene.layoutGrowth=scene.creekPlacementConflict=null;
  $('editor').dataset.mode=shopDraft||facilityDraft||scene.restorePreview?'placement':editorMode;
@@ -1953,8 +1956,7 @@ function renderEditor(){
   const count=cards.filter(x=>x.kind===type).length;
   copy='<button class="secondary" data-action="'+(shelf?'shelf-copy':'object-add')+'" '+(id?'':'disabled')+'>복사 · '+count+'/3 '+sunlightLabel(F.Sunlight.prices[type])+'</button>';
  }
- const flip=shelf||type==='willow'?'<button class="secondary" data-action="'+(shelf?'shelf-mirror':'willow-mirror')
-  +'" aria-pressed="'+(shelf?!!p.flip:F.Trees.direction(p)<0)+'">좌우 뒤집기</button>':'';
+ const flip=p?mirrorButton(shelf?'shelf-mirror':type==='willow'?'willow-mirror':'object-mirror',p):'';
  const more=p?editorMenu('<div class="ed-extra">'+flip+copy+'</div>'+editorPad()):'';
  const impact=type==='shade'?layoutImpactNote({kind:'shade',id:p.id,positions:scene.preview,error}):
   !error&&p&&F.Trees.kind(p.id)?treeGrowthNote(p.id,Object.keys(scene.preview).length?scene.preview:undefined):'';
@@ -2041,7 +2043,8 @@ function renderRestoreEditor(){
  scene.layoutImpact=scene.layoutGrowth=null;
  const impact=editKind(d.id)==='shade'?layoutImpactNote({kind:'shade',id:d.id,restore:{x:d.x,y:d.y},error}):
   !error&&F.Trees.kind(d.id)?treeGrowthNote(d.id,undefined,d):'';
- $('editor').innerHTML=placementPanel(d.name+' 배치',!error,error||'사물을 끌어 위치를 고르세요.','restore-object-save',editorMenu(editorPad('restore-shift')),0,impact);
+ const more=editorMenu('<div class="ed-extra">'+mirrorButton('restore-mirror',d)+'</div>'+editorPad('restore-shift'));
+ $('editor').innerHTML=placementPanel(d.name+' 배치',!error,error||'사물을 끌어 위치를 고르세요.','restore-object-save',more,0,impact);
 }
 function adjacentCopyPosition(subject,tryPlacement){
  for(const [dx,dy] of [[.55,0],[-.55,0],[0,.18],[0,-.18],[.35,.21],[-.35,.21],[.75,0],[-.75,0],[1,0],[-1,0],[0,.32],[0,-.32]]){
@@ -2596,6 +2599,10 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='move-stream-crossing'&&editor){openStreamCrossing(b.dataset.id);return;}
  if(a==='move-creek-prop'&&editor){openCreekProp(b.dataset.id);return;}
  if(a==='shop-place'&&editor&&editorMode==='shop'&&!shopDraft&&!facilityDraft){openShopPlacement(b.dataset.id);return;}
+ if(a==='shop-mirror'&&shopDraft){
+  shopDraft.point.flip=!mirrored({id:shopDraft.id,...shopDraft.point});
+  renderShopPlacement();return;
+ }
  if(shopDraft&&(a==='shop-save'||a==='shop-save-next'&&shopDraft.type==='reed')){
   const cost=F.layoutCost(state,scene.preview),name=shopDraft.name;
   const continueAt=a==='shop-save-next'?{...shopDraft.point}:null;
@@ -2684,9 +2691,12 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='unstore-shelter'){editFacility(b.dataset.id,'restore');return;}
  if(a==='store-object'){const id=b.dataset.id;commit(s=>F.storeObject(s,id),()=>{delete scene.preview[id];renderEditor();notice('보관했어요. 보관 중 카드를 눌러 다시 배치할 수 있어요.');});return;}
  if(a==='unstore-object'){startRestore(b.dataset.id);return;}
+ if(a==='restore-mirror'&&scene.restorePreview){
+  scene.restorePreview.flip=!mirrored(scene.restorePreview);renderRestoreEditor();return;
+ }
  if(a==='restore-object-save'&&scene.restorePreview){
-  const {id,x,y}=scene.restorePreview;
-  commit(s=>F.unstoreObject(s,id,{x,y}),()=>{resumeEditor(id);notice('숲에 다시 놓았어요.');});
+  const {id,x,y,flip}=scene.restorePreview;
+  commit(s=>F.unstoreObject(s,id,{x,y,flip}),()=>{resumeEditor(id);notice('숲에 다시 놓았어요.');});
   if(scene.restorePreview)renderRestoreEditor();
   return;
  }
@@ -2708,22 +2718,19 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   }
   return;
  }
- if(a==='willow-mirror'&&scene.editing){
-  const p=scene.editorItems().find(item=>item.id===scene.selectedPatch&&F.Trees.kind(item.id)==='willow');
+ if(['willow-mirror','shelf-mirror','object-mirror'].includes(a)&&scene.editing){
+  const p=scene.editorItems().find(item=>item.id===scene.selectedPatch);
   if(!p)return;
-  scene.preview[p.id]={x:p.x,y:p.y,flip:F.Trees.direction(p)>0};
+  scene.preview[p.id]={x:p.x,y:p.y,flip:!mirrored(p)};
   renderEditor();revealEditorCard(p.id);return;
  }
- if((a==='shelf-mirror'||a==='shelf-copy')&&scene.editing){
+ if(a==='shelf-copy'&&scene.editing){
   const item=scene.editorItems().find(p=>p.id===scene.selectedPatch&&F.World.SHELF_IDS.includes(p.id));
   if(!item)return;
-  if(a==='shelf-mirror')scene.preview[item.id]={x:item.x,y:item.y,flip:!item.flip};
-  else{
-   const id=F.World.SHELF_IDS.find(id=>!F.World.stoneShelf(state,id)&&!scene.preview[id]);
-   if(!id)return;
-   scene.preview[id]=adjacentCopyPosition(item,p=>F.validateLayout(state,{...scene.preview,[id]:p}));
-   scene.selectedPatch=id;
-  }
+  const id=F.World.SHELF_IDS.find(id=>!F.World.stoneShelf(state,id)&&!scene.preview[id]);
+  if(!id)return;
+  scene.preview[id]=adjacentCopyPosition(item,p=>F.validateLayout(state,{...scene.preview,[id]:p}));
+  scene.selectedPatch=id;
   renderEditor();revealEditorCard(scene.selectedPatch);return;
  }
  if(b.dataset.move&&scene.editing){

@@ -334,16 +334,17 @@
   c.drawImage(art,0,cluster?sh:0,sw,sh,-size/2,-size*.51,size,size);c.restore();
  }
 
- function waterfall(c,art,x,y,t,still,ice){
+ function waterfall(c,art,x,y,t,still,ice,flip=false){
+  c.save();
+  if(flip){c.translate(2*x,0);c.scale(-1,1);}
   stone(c,art,x-13,y-12,51,false,true);
   stone(c,art,x+14,y-12,39,true);
   if(ice>=.98){
-   c.save();c.strokeStyle='#e6f0ed';c.lineWidth=1.4;c.lineCap='round';
+   c.strokeStyle='#e6f0ed';c.lineWidth=1.4;c.lineCap='round';
    c.beginPath();c.moveTo(x-6,y-13);c.quadraticCurveTo(x-2,y-9,x+1,y+1);
    c.moveTo(x+1,y-11);c.quadraticCurveTo(x+4,y-7,x+4,y-3);c.stroke();
    c.restore();return;
   }
-  c.save();
   const mist=c.createLinearGradient(x-5,y-14,x+4,y+4);
   mist.addColorStop(0,'rgba(184,207,196,.58)');
   mist.addColorStop(.3,'rgba(239,244,229,.80)');
@@ -370,11 +371,12 @@
 
  function crossingStones(c,art,crossing,w,h,rise){
   c.save();
+  const alpha=c.globalAlpha;
   for(const [i,p] of crossing.stones.entries()){
    const depth=1-Math.abs(2*i/(crossing.stones.length-1)-1);
    const underwater=clamp((rise-(.69-.25*depth))/.32,0,1);
-   c.globalAlpha=1-underwater*.88;
-   stone(c,art,p.x*w,p.y*h,p.size,i%2===1);
+   c.globalAlpha=alpha*(1-underwater*.88);
+   stone(c,art,p.x*w,p.y*h,p.size,(i%2===1)!==!!crossing.flip);
   }
   c.restore();
  }
@@ -390,12 +392,13 @@
   hidesProp(id){return this.target?.id===id&&!!this.previewProp;}
 
   drawCrossing(c,art,prop,w,h,rise){
-   crossingStones(c,art,prop,w,h,rise);
+   const crossing={...prop,flip:ForestCreekNeighbors.flipped(this.scene.state(),prop.id)};
+   crossingStones(c,art,crossing,w,h,rise);
    if(!this.scene.editing)return;
    const xs=prop.stones.map(p=>p.x*w),ys=prop.stones.map(p=>p.y*h);
    const x=Math.min(...xs)-16,y=Math.min(...ys)-16;
    this.scene.rememberPick(c,'stream-crossing',prop.id,[x,y,Math.max(...xs)-x+16,Math.max(...ys)-y+16],
-    target=>crossingStones(target,art,prop,w,h,rise));
+    target=>crossingStones(target,art,crossing,w,h,rise));
   }
 
   drawPathDraft(c,w,h,art,watercolor){
@@ -416,8 +419,9 @@
    if(!still){c.fillStyle='rgba(123,166,167,.47)';c.fill();}
    c.lineWidth=1.5;c.strokeStyle=this.pathError?'#9a4a3a':'#567367';c.setLineDash([5,5]);c.stroke();c.restore();
    for(const p of guide.fixtures){
-    if(p.kind==='waterfall')waterfall(c,art,p.x*w,p.y*h,0,true,0);
-    else crossingStones(c,art,p,w,h,0);
+    const flip=ForestCreekNeighbors.flipped(this.scene.state(),p.id);
+    if(p.kind==='waterfall')waterfall(c,art,p.x*w,p.y*h,0,true,0,flip);
+    else crossingStones(c,art,{...p,flip},w,h,0);
    }
   }
 
@@ -465,8 +469,10 @@
    if(ice>0&&!this.icePaint)this.icePaint=icePattern(c,scene.assets.lakeIce);
    coverWater(c,paths,originX,originY,rise,ice,this.icePaint,w,h);
    if(creekWater.length){
-    c.save();c.translate(originX,originY);c.clip(paths.liquid);c.translate(-originX,-originY);
+    const pickClip=scene.pickClip;
+    c.save();c.translate(originX,originY);scene.clipForPick(c,paths.liquid);c.translate(-originX,-originY);
     for(const pose of creekWater)scene.paintCreek(c,pose,w,h);
+    scene.pickClip=pickClip;
     c.restore();
    }
    for(const prop of g.fixtures){
@@ -483,18 +489,18 @@
     if(this.hidesProp(prop.id))continue;
     if(view&&(x+.22<view.x0||x-.22>view.x1||y+.18<view.y0||y-.18>view.y1))continue;
     if(prop.kind==='waterfall'){
-     const px=x*w,py=y*h;
-     waterfall(c,art,px,py,time,still,ice);
-     scene.rememberPick(c,'creek-prop',prop.id,[px-39,py-39,74,54],
-      target=>waterfall(target,art,px,py,time,still,ice));
+     const px=x*w,py=y*h,flip=ForestCreekNeighbors.flipped(s,prop.id);
+     waterfall(c,art,px,py,time,still,ice,flip);
+     scene.rememberPick(c,'creek-prop',prop.id,[px-42,py-39,84,54],
+      target=>waterfall(target,art,px,py,time,still,ice,flip));
     }
     else if(rise<=.5)this.drawCrossing(c,art,prop,w,h,rise);
    }
    if(this.previewProp&&this.target.kind!=='bank'){
     c.save();c.globalAlpha=.75;
     const p=this.previewProp;
-    if(this.target.kind==='fall')waterfall(c,art,p.x*w,p.y*h,time,still,ice);
-    else for(const [i,q] of p.stones.entries())stone(c,art,q.x*w,q.y*h,q.size,i%2===1);
+    if(this.target.kind==='fall')waterfall(c,art,p.x*w,p.y*h,time,still,ice,p.flip);
+    else crossingStones(c,art,p,w,h,0);
     c.restore();
    }
    c.restore();
@@ -512,10 +518,10 @@
 
   beginPlacement(point,target,onClose){
    if(!Forest.World.streamPreviewOpen(this.scene.state()))return;
-   this.mode='prop';this.target=target;this.propPoint=point;
+   this.mode='prop';this.target={...target,flip:ForestCreekNeighbors.flipped(this.scene.state(),target.id)};this.propPoint=point;
    this.onClose=onClose;
    this.previousOcclusion=this.scene.camera.bottom;
-   this.original=target.id&&!target.stored&&!target.purchase?{x:point.x,y:point.y}:null;
+   this.original=target.id&&!target.stored&&!target.purchase?{x:point.x,y:point.y,flip:this.target.flip}:null;
    if(this.original)this.sync();
    else this.updatePlacement(point);
    this.cancelButton.focus({preventScroll:true});
@@ -552,8 +558,9 @@
   }
 
   updatePlacement(point){
-   this.propPoint=point;this.requestedPoint=point;this.previewProp=null;this.propError='';
    const target=this.target;
+   point={x:point.x,y:point.y,flip:target.flip};
+   this.propPoint=point;this.requestedPoint=point;this.previewProp=null;this.propError='';
    this.propChecking=!!(this.drag&&target.kind==='crossing'&&target.id&&!target.stored);
    try{
     if(this.propChecking){
@@ -562,7 +569,10 @@
      if(W.projection(Forest.World.streamGeometry(this.scene.state()).main,point)?.d<=.14)
       this.previewProp=W.geometry(W.normalise({...layout,objects})).crossings.find(p=>p.id===target.id);
     }else this.previewProp=this.checkPlacement(point,target);
-    if(this.previewProp)this.propPoint={x:this.previewProp.x,y:this.previewProp.y};
+    if(this.previewProp){
+     this.previewProp={...this.previewProp,flip:target.flip};
+     this.propPoint={x:this.previewProp.x,y:this.previewProp.y};
+    }
    }catch(error){this.propError=error.message;}
    this.sync();
   }
@@ -604,6 +614,11 @@
    this.cancelButton=button('취소',()=>this.cancel());
    this.resetButton=button('기본 굴곡',()=>{this.draft=W.normalise({bank:this.saved.bank});this.updatePathGuide();});
    this.storeButton=button('보관하기',()=>{if(this.storePlacement(this.target))this.cancel();});
+   this.mirrorButton=button('좌우 뒤집기',()=>{
+    this.target.flip=!this.target.flip;
+    this.updatePlacement(this.requestedPoint??this.propPoint);
+   });
+   this.mirrorButton.className='stream-mirror';
    this.saveButton=button('물길 저장',()=>{
     if(this.saveButton.disabled)return;
     const saved=this.mode==='path'?this.savePath(this.draft):this.savePlacement(this.requestedPoint,this.target);
@@ -667,10 +682,13 @@
    this.resetButton.hidden=!path;
    this.storeButton.hidden=!prop||this.target.stored||this.target.purchase||!(this.target.storable||this.target.kind==='crossing'&&this.target.id);
    this.storeButton.disabled=!!this.drag;
-   this.saveButton.textContent=path?'저장 · 키트 1개':this.target?.stored?'꺼내 놓기':this.target?.id&&!this.target.purchase?'위치 저장':
+   this.mirrorButton.hidden=!prop;
+   this.mirrorButton.disabled=!!this.drag;
+   this.mirrorButton.setAttribute('aria-pressed',String(!!this.target?.flip));
+   this.saveButton.textContent=path?'저장 · 키트 1개':this.target?.stored?'꺼내 놓기':this.target?.id&&!this.target.purchase?'배치 저장':
     (this.target?.planting?'심기':'놓기')+' · 햇볕 '+(this.target?.price??Forest.Sunlight.prices['stream-crossing']);
    const unchanged=this.original&&this.previewProp&&
-    Math.hypot(this.original.x-this.previewProp.x,(this.original.y-this.previewProp.y)*1.6)<.0005;
+    this.original.flip===this.previewProp.flip&&Math.hypot(this.original.x-this.previewProp.x,(this.original.y-this.previewProp.y)*1.6)<.0005;
    const checking=path?this.pathChecking:this.propChecking;
    const valid=!checking&&(path?!this.pathError&&!W.samePoints(this.draft,this.saved):!!this.previewProp&&!unchanged);
    const invalid=Boolean(path?this.pathError:this.propError);

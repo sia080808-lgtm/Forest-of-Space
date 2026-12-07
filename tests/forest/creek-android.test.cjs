@@ -290,6 +290,73 @@ function decoratedCreek(){
  return s;
 }
 
+test('mirroring a fixture or stream plant preserves the placement and survives storage',()=>{
+ const s=decoratedCreek(),W=F.World;
+ const bridge=W.streamCrossings(s)[0],pin=F.clone(W.streamLayout(s)),balance=s.sunlight.balance;
+ F.placeStreamCrossing(s,{...bridge,flip:true},bridge.id);
+ assert.deepEqual(W.streamLayout(s),pin);
+ assert.deepEqual(W.streamCrossings(s)[0].nodes,bridge.nodes);
+ F.storeStreamCrossing(s,bridge.id);
+ F.placeStreamCrossing(s,bridge,bridge.id);
+ assert.equal(s.sunlight.balance,balance);
+ for(const id of [Creek.FALL,'creek-moss-log','creek-riffle-stone']){
+  const pose=id===Creek.FALL?W.streamGeometry(s).fixtures.find(q=>q.id===id):Creek.at(s,id);
+  F.moveCreekProp(s,{...pose,flip:true},id);
+  const after=id===Creek.FALL?W.streamGeometry(s).fixtures.find(q=>q.id===id):Creek.at(s,id);
+  assert.deepEqual(after,pose);
+ }
+ for(const type of Object.keys(Creek.DECOR)){
+  const id=Creek.nextId(s,type),point=creekSpotFor(s,id),balance=s.sunlight.balance;
+  assert.ok(point);
+  F.moveCreekProp(s,{...point,flip:true},id);
+  assert.equal(s.sunlight.balance,balance-F.Sunlight.prices[type]);
+  F.storeCreekProp(s,id);
+  F.moveCreekProp(s,point,id);
+  assert.equal(s.sunlight.balance,balance-F.Sunlight.prices[type]);
+  assert.equal(Creek.flipped(F.migrate(F.clone(s)),id),true);
+ }
+ const mirror=F.migrate(F.clone(s));
+ for(const id of [bridge.id,Creek.FALL,'creek-moss-log','creek-riffle-stone'])assert.equal(Creek.flipped(mirror,id),true);
+ F.placeStreamCrossing(s,{...W.streamCrossings(s)[0],flip:false},bridge.id);
+ assert.equal(Creek.flipped(s,bridge.id),false);
+});
+
+test('tree and reed mirroring preserve growth and accept restores in either direction',()=>{
+ const s=decoratedCreek(),T=F.Trees,R=F.World.Reeds;
+ for(const type of ['zelkova','cherry']){
+  const id=T.nextId(s,type),p=T.candidates(s,type).find(point=>{
+   try{F.validateLayout(s,{[id]:point});return true;}catch{return false;}
+  });
+  F.layout(s,{[id]:{...p,flip:true}});
+  const flipped=T.active(s).find(q=>q.id===id),friend=s.individuals[0];
+  assert.equal(T.direction(flipped),-1);
+  assert.ok(Math.abs(T.perchSeat(flipped,friend).x+T.perchSeat({...flipped,flip:false},friend).x-2*p.x)<1e-10);
+  F.storeObject(s,id);
+  F.unstoreObject(s,id,{...p,flip:false});
+  assert.equal(T.direction(T.active(s).find(q=>q.id===id)),1);
+ }
+ const reed=R.all(s)[0];
+ F.layout(s,{[reed.id]:{...reed,flip:true}});
+ const restored=R.at(F.migrate(F.clone(s)),reed.id);
+ assert.deepEqual(restored,{...reed,flip:true});
+});
+
+test('a creek reed can mirror in place beside an existing watermilfoil',()=>{
+ const s=decoratedCreek(),R=F.World.Reeds,id=R.ids.find(key=>!R.at(s,key));
+ F.layout(s,{[id]:{x:1.1825206611570256,y:2.3991538842975206}});
+ const milfoil=Creek.nextId(s,Creek.MILFOIL),at={x:1.1030165289256197,y:2.4129834710743805};
+ F.moveCreekProp(s,at,milfoil);
+ const before=R.at(s,id);
+ F.layout(s,{[id]:{...before,flip:true}});
+ assert.deepEqual(R.at(s,id),{...before,flip:true});
+ const preview=F.previewCreekProp(s,{...Creek.at(s,milfoil),flip:true},milfoil).pose;
+ s.settings.reducedMotion=true;
+ const live=Creek.frame(s,F.Environment.calendar(s)).flora.find(q=>q.id===milfoil);
+ assert.deepEqual(preview.anchor,live?.anchor);
+ assert.equal(preview.angle,live?.angle);
+ F.valid(s);
+});
+
 test('a rock shelter preview starts at the closer reachable spring across the creek',()=>{
  const s=decoratedCreek(),Sh=F.Shelter,Space=F.Space,{preview}=require(path.join(web,'layout-impact'));
  const id=s.shelters.facilities.find(Sh.isRock).id,draft={x:1.12,y:2.78};
