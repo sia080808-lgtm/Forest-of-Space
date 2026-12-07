@@ -192,7 +192,7 @@
 .editor .ed-head h2{font:21px/1.25 Gowun,sans-serif;margin:0;flex:1;min-width:0}
 .editor .ed-icon{display:grid;place-items:center;width:36px;height:38px;min-height:38px;padding:0;border:0;background:none;color:var(--muted);font-size:18px}
 .editor .ed-icon svg{width:18px;height:18px}
-.editor .ed-tabs{display:flex;gap:4px;margin-bottom:6px}
+.editor .ed-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
 .editor .ed-tabs button{border:0;border-radius:999px;background:none;color:var(--muted);font-size:13px;min-height:36px;padding:0 10px;white-space:nowrap}
 .editor .ed-tabs button[aria-pressed=true]{background:var(--wash);color:var(--ink);font-weight:700}
 .editor .ed-rail{display:grid;grid-auto-flow:column;grid-auto-columns:max(70px,calc((100% - 18px)/4));gap:6px;overflow-x:auto;overscroll-behavior-inline:contain;touch-action:pan-x;scrollbar-width:thin;padding:1px 0 5px}
@@ -309,17 +309,19 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 .today-live .today-time{color:var(--green)}
 .today-live p{margin:3px 0 0;font-size:13px;line-height:1.4}
 .today-live button{min-height:44px;padding:6px 12px;font-size:13px;white-space:nowrap}
-#today-creek[data-passage=closed] #today-creek-status{color:#9a4a3a}
-.night #today-creek[data-passage=closed] #today-creek-status{color:#f0aa96}
-.creek-journal{margin:14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
-.creek-journal h4{margin:0 0 4px;font:600 16px Gowun,sans-serif}
-.creek-journal ul{list-style:none;margin:0;padding:0}
-.creek-journal li+li{border-top:1px solid var(--line)}
-.creek-journal li>div,.creek-journal button{padding:7px 3px}
-.creek-journal button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;text-align:left}
-.creek-journal strong,.creek-journal small{display:block}
-.creek-journal small{margin-top:2px;color:var(--muted);font-size:12px}
-.creek-journal svg{flex:none;width:16px;height:16px;color:var(--green)}
+.crossing-status{display:inline-block;margin-bottom:4px;font-size:16px;font-weight:700}
+.crossing-status[data-passage=closed]{color:#9a4a3a}
+.night .crossing-status[data-passage=closed]{color:#f0aa96}
+.observation-journal{margin:14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.observation-journal>p{margin:6px 3px}
+.observation-journal h4{margin:0 0 4px;font:600 16px Gowun,sans-serif}
+.observation-journal ul{list-style:none;margin:0;padding:0}
+.observation-journal li+li{border-top:1px solid var(--line)}
+.observation-journal li>div,.observation-journal button{padding:7px 3px}
+.observation-journal button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;text-align:left}
+.observation-journal strong,.observation-journal small{display:block}
+.observation-journal small{margin-top:2px;color:var(--muted);font-size:12px}
+.observation-journal svg{flex:none;width:16px;height:16px;color:var(--green)}
 .today-history{margin:3px 4px 0;padding:0;list-style:none}
 .today-history li+li,.today-live:not([hidden])+.today-history li:first-child{border-top:1px solid var(--line)}
 .today-history button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:47px;text-align:start;padding:6px 7px;color:var(--ink);background:none;border:0}
@@ -566,6 +568,8 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .stream-placement .stream-actions .stream-mirror[aria-pressed=true]{background:var(--green);color:var(--button-ink)}
 .stream-placement .stream-actions .stream-confirm{flex:1;background:var(--green);border-color:transparent;color:var(--button-ink);font-weight:700}
 .stream-path-tools:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.stream-bend-count{display:flex;align-items:center;gap:6px;padding-inline:2px;font-size:12px}
+.stream-bend-count select{min-height:44px;padding:4px 8px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
 .stream-placement .stream-path-tools button{flex:1;min-width:0;min-height:44px;padding:5px 4px;border-radius:10px;background:var(--panel);color:var(--ink);border-color:var(--line)}
 .stream-placement .stream-path-tools button[aria-pressed=true]{background:var(--green);color:var(--button-ink)}
 .stream-point{position:absolute;z-index:16;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;transform:translate(-50%,-50%);border:0;border-radius:50%;background:transparent;cursor:grab;touch-action:none;box-shadow:none}

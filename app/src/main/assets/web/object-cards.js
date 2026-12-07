@@ -67,6 +67,13 @@ function creekModel(s,id){
   rows:[['배치',habitat],...(phase?[[phase.remaining?'다음 성장 단계':'개화 시기',phase.remaining?'게임 시간 약 '+Math.ceil(phase.remaining/60)+'분 뒤':'늦여름~가을']]:[])],effects};
 }
 function model(s,id){
+ if(F.World.streamCrossings(s).some(p=>p.id===id)){
+  const closed=F.World.streamClosed(s);
+  return {id,name:'징검다리',description:'',passage:closed?'closed':'open',
+   status:closed?'물에 잠김 · 통행 불가':'물 위로 드러남 · 통행 가능',
+   passageNote:closed?'물이 빠지면 다시 건널 수 있어요.':'친구들이 징검다리를 건널 수 있어요.',
+   rows:[],effects:[],metrics:[],actions:[]};
+ }
  const creek=creekModel(s,id);
  if(creek)return creek;
  const reed=F.World.Reeds.at(s,id);
@@ -170,14 +177,15 @@ function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelte
  const history=m.treeHistory,treeRecord=history?'<section class="object-tree-history" aria-label="나무 성장 기록"><p>청설모가 '+(history.place?escape(history.place)+'에 ':'')+'묻은 씨앗에서 자랐어요.</p>'
   +'<img data-tree-history-image alt="묘목과 성목 성장 기록" hidden>'
   +(history.frames.length>1?'<button type="button" class="secondary" data-action="tree-history-photo" data-id="'+escape(id)+'">성장 사진 저장</button>':'')+'</section>':'';
+ const status=m.passage?'<strong class="crossing-status" data-passage="'+m.passage+'">'+escape(m.status)+'</strong><br>'+escape(m.passageNote):escape(m.status);
  const actions=m.actions.map(a=>'<button class="secondary" data-action="'+a.action+'" data-id="'+escape(m.id)+'" '+(a.friend?'data-friend="'+escape(a.friend)+'" ':'')+(a.disabled?'disabled':'')+'>'+escape(a.label)+'</button>').join('');
- return '<div class="select-head object-head"><div data-object-content="heading"><h2>'+escape(m.name)+'</h2><p>'+escape(m.description)+'</p></div>'+
+ return '<div class="select-head object-head"><div data-object-content="heading"><h2>'+escape(m.name)+'</h2>'+(m.description?'<p>'+escape(m.description)+'</p>':'')+'</div>'+
   '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+closeIcon+'</button></div>'+
   '<div class="object-metrics" data-object-content="metrics">'+metrics+'</div>'+
-  '<div data-object-content="gauge">'+gauge+'</div><p class="object-status" data-object-content="status">'+escape(m.status)+'</p>'+
+  '<div data-object-content="gauge">'+gauge+'</div><p class="object-status" data-object-content="status"'+(m.passage?' role="status"':'')+'>'+status+'</p>'+
   '<div class="object-memory-wrap" data-object-content="memory">'+memoryNote+'</div>'+
   '<div class="object-tree-history-wrap" data-object-content="treeHistory">'+treeRecord+'</div>'+
-  '<details data-object-details="conditions"><summary>'+(m.facility?'이용 안내':'이용·보충·확장 조건')+'</summary>'+
+  '<details data-object-details="conditions"'+(m.passage?' hidden':'')+'><summary>'+(m.facility?'이용 안내':'이용·보충·확장 조건')+'</summary>'+
   '<dl class="object-facts" data-object-content="facts">'+facts+'</dl><div data-object-content="effects">'+effects+'</div>'+
   '<div class="button-pair object-actions"'+(actions?'':' hidden')+'>'+actions+'</div></details>';
 }

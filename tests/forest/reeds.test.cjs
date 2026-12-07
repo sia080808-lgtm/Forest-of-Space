@@ -245,6 +245,29 @@ test('reeds occupy shallow shoreline, grow by game time, and can move without in
  F.valid(s);
 });
 
+test('stored reeds keep their slot, age and facing through save migration and restore without sunlight',()=>{
+ const s=lakeshore(),reed=plant(s),balance=F.Sunlight.balance(s),builtIn=R.at(s,'reed-7');
+ reed.age=1430;reed.flip=true;
+ F.storeObject(s,reed.id);F.storeObject(s,builtIn.id);
+ assert.equal(R.at(s,reed.id),undefined);
+ assert.equal(R.roots(s).some(root=>root.id===reed.id),false);
+ assert.throws(()=>F.validateLayout(s,{[reed.id]:reed}),/골라주세요/);
+ const loaded=F.migrate(F.clone(s));
+ assert.equal(R.at(loaded,builtIn.id),undefined);
+ assert.deepEqual(R.stored(loaded),[reed,builtIn]);
+ R.grow(loaded);
+ assert.equal(R.stored(loaded)[0].age,1430);
+ assert.throws(()=>F.unstoreObject(loaded,reed.id,{x:.4,y:.4}),/얕은 물가/);
+ assert.equal(R.stored(loaded).length,2);
+ F.unstoreObject(loaded,reed.id);
+ F.unstoreObject(loaded,builtIn.id);
+ assert.deepEqual(R.at(loaded,reed.id),reed);
+ assert.deepEqual(R.at(loaded,builtIn.id),builtIn);
+ assert.equal(R.stored(loaded).length,0);
+ assert.equal(F.Sunlight.balance(loaded),balance);
+ F.valid(loaded);
+});
+
 test('a summer nymph uses a mature planted stem and waits for calm before opening its wings',()=>{
  const s=lakeshore(),r=plant(s);
  r.age=3600;

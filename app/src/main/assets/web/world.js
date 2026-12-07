@@ -230,6 +230,7 @@ const REED_IDS=Object.freeze(Array.from({length:REED_LIMIT},(_,i)=>'reed-'+(i+1)
 const reedArt=id=>Object.hasOwn(SHORE_REEDS,id)?SHORE_REEDS[id]:undefined;
 const reedId=id=>REED_IDS.includes(id)||Object.hasOwn(SHORE_REEDS,id);
 const reeds=s=>s.world?.reeds??[];
+const storedReeds=s=>s.world?.storedReeds??[];
 const reedStage=r=>r.age>=REED_MATURE?2:r.age>=REED_YOUNG?1:0;
 const reedName=id=>'갈대 군락 '+id.slice(5);
 const reedAt=(s,id)=>reeds(s).find(r=>r.id===id);
@@ -237,9 +238,9 @@ const matureReeds=s=>reeds(s).filter(r=>reedStage(r)===2&&lakeReedSpot(s,r));
 const sameReedSpot=(a,b)=>!!b&&a.x===b.x&&a.y===b.y;
 const originalReedSpot=r=>sameReedSpot(r,reedArt(r.id));
 function initShoreReeds(s){
- if(!lakeOpen(s)||s.world.reeds!==undefined&&!Array.isArray(s.world.reeds))return;
+ if(!lakeOpen(s)||s.world.reeds!==undefined&&!Array.isArray(s.world.reeds)||s.world.storedReeds!==undefined&&!Array.isArray(s.world.storedReeds))return;
  const placements=s.world.reeds??=[];
- for(const [id,{x,y}] of Object.entries(SHORE_REEDS))if(!placements.some(r=>r?.id===id))placements.push({id,x,y,age:REED_MATURE});
+ for(const [id,{x,y}] of Object.entries(SHORE_REEDS))if(![...placements,...storedReeds(s)].some(r=>r?.id===id))placements.push({id,x,y,age:REED_MATURE});
 }
 function lakeReedSpot(s,p){
  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||regionAt(s,p)!=='lakeshore')return false;
@@ -283,7 +284,7 @@ function reedFree(p,id,placed){
  const candidate={id,x:p.x,y:p.y};
  return !placed.some(r=>r.id!==id&&reedGap(candidate,r));
 }
-function reedDrafts(s,positions={}){
+function reedDrafts(s,positions={},restore){
  const before=reeds(s),next=before.map(r=>{
   const p=positions[r.id];
   if(!p)return r;
@@ -292,12 +293,14 @@ function reedDrafts(s,positions={}){
   const {shellAt,...record}=r;
   return {...record,x:p.x,y:p.y,...facing};
  });
- for(const [id,p] of Object.entries(positions))if(REED_IDS.includes(id)&&!before.some(r=>r.id===id))
-  next.push({id,x:p.x,y:p.y,age:0,...(p.flip===undefined?{}:{flip:p.flip})});
+ for(const [id,p] of Object.entries(positions))if((REED_IDS.includes(id)||restore?.id===id)&&!before.some(r=>r.id===id)&&
+  (restore?.id===id||!storedReeds(s).some(r=>r.id===id)))
+  next.push({id,x:p.x,y:p.y,age:restore?.id===id?restore.age:0,
+   ...(p.flip!==undefined?{flip:p.flip}:restore?.id===id&&restore.flip!==undefined?{flip:restore.flip}:{})});
  return next;
 }
-function reedPlan(s,positions){
- const next=reedDrafts(s,positions);
+function reedPlan(s,positions,restore){
+ const next=reedDrafts(s,positions,restore);
  const ids=Object.keys(positions).filter(reedId);
  if(ids.some(id=>!next.some(r=>r.id===id)))throw Error('물가에 있는 갈대 군락을 골라주세요.');
  const edited=next.filter(r=>ids.includes(r.id)&&!sameReedSpot(r,reedAt(s,r.id)));
@@ -431,7 +434,14 @@ function frogReedPose(s,o,time,rippleAt){
  return {id:r.id,x:r.x+(o.x-r.x)*extend,y:r.y+(o.y-r.y)*extend,face:entering?-side:side,alpha,brush,step:Math.floor(step*6)};
 }
 function validateReeds(s){
- const records=s.world.reeds;
+ const records=s.world.reeds,stored=s.world.storedReeds;
+ if(stored!==undefined&&(!Array.isArray(stored)||!lakeOpen(s)||stored.length>REED_LIMIT||
+  (Array.isArray(records)&&records.length+stored.length>REED_LIMIT)||
+  new Set(stored.map(r=>r?.id)).size!==stored.length||
+  stored.some(r=>!r||!reedId(r.id)||!Number.isSafeInteger(r.age)||r.age<0||r.age>REED_MATURE||
+   reedArt(r.id)&&r.age!==REED_MATURE||r.flip!==undefined&&typeof r.flip!=='boolean'||
+   !regionAt(s,r)||Array.isArray(records)&&records.some(p=>p?.id===r.id))))
+  throw Error('보관한 갈대 군락 기록을 확인해 주세요.');
  if(records!==undefined&&(!Array.isArray(records)||records.length>REED_LIMIT||
   records.some((r,i)=>!r||!reedId(r.id)||!Number.isSafeInteger(r.age)||r.age<0||r.age>REED_MATURE||
    r.flip!==undefined&&typeof r.flip!=='boolean'||
@@ -448,7 +458,7 @@ function validateReeds(s){
    (v.at===undefined?o.tx==null:(!Number.isSafeInteger(v.at)||v.at<0||v.at>s.worldTick||o.tx!=null)));
  }))throw Error('갈대의 개구리 기록을 확인해 주세요.');
 }
-const Reeds=Object.freeze({ids:REED_IDS,limit:REED_LIMIT,is:reedId,art:reedArt,all:reeds,at:reedAt,name:reedName,stage:reedStage,
+const Reeds=Object.freeze({ids:REED_IDS,limit:REED_LIMIT,is:reedId,art:reedArt,all:reeds,stored:storedReeds,at:reedAt,name:reedName,stage:reedStage,
  mature:matureReeds,ready:reedReady,readyAt:reedReadyAt,creekArea:creekReedArea,drafts:reedDrafts,plan:reedPlan,candidates:reedCandidates,guide:reedGuide,roots:reedRoots,grow:reedGrow,status:reedStatus,
  host:reedHost,shell:reedShell,takeoff:REED_TAKEOFF,frogPose:frogReedPose});
 function freeLanding(s,p,free){

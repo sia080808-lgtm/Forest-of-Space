@@ -16,3 +16,32 @@ test('SHF-04 the base shelter can be mirrored in place and friends still rest in
  Sh.build(s,'shelter-0','flip',{flip:true,x:.5,y:.5});const b=s.shelters.facilities[0];a.equal(b.flip,true);a.equal(b.x,.23);a.equal(b.y,.29);a.doesNotThrow(()=>Sh.validate(s));
  for(let t=0;t<60;t++)F.step(s);a.equal(s.individuals.filter(p=>Sh.inside(s,p)).length,3);});
 test('SHF-05 a shelter record with a non-boolean flip is rejected',()=>{const s=world([]);s.shelters.facilities[0].flip='yes';a.throws(()=>Sh.validate(s));});
+
+test('moving an empty shelter clears distant bookings without moving the friends',()=>{
+ const s=world([R,R]),f=s.shelters.facilities[0];
+ for(const [i,p] of s.individuals.entries()){
+  Object.assign(p,{x:.48+i*.1,y:.60});
+  p.shelter={phase:i?'exiting':'moving',facilityId:f.id,x:.24,y:.22,units:Sh.units(p),since:0,revision:f.revision};
+  p.walkPlan={old:true};
+ }
+ const positions=s.individuals.map(p=>[p.x,p.y]);
+ a.ok(Sh.ledger(s,f).reserved>0);
+ a.ok(Sh.ledger(s,f).used>0);
+ a.equal(Sh.editBlocked(s,f.id,'move'),false);
+ Sh.build(s,f.id,'move',{x:.17,y:.28});
+ a.equal(f.x,.17);
+ a.deepEqual(s.individuals.map(p=>[p.x,p.y]),positions);
+ a.ok(s.individuals.every(p=>p.shelter.phase==='outside'&&!p.walkPlan));
+ F.valid(s);
+});
+
+test('a friend actually in the old shelter still blocks moving or storing it',()=>{
+ const s=world([R]),[p]=s.individuals,[f]=s.shelters.facilities;
+ const q=Sh.seat(s,f,p);
+ a.ok(q);Object.assign(p,q);
+ p.shelter={phase:'entering',facilityId:f.id,...q,units:Sh.units(p),since:0,revision:f.revision};
+ a.equal(Sh.editBlocked(s,f.id,'move'),true);
+ a.throws(()=>Sh.build(s,f.id,'move',{x:.17,y:.28}),/쉼터 안이나 입구/);
+ a.equal(Sh.editBlocked(s,f.id,'copy'),false);
+ a.equal(f.x,.23);
+});
