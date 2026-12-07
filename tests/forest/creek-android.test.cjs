@@ -281,3 +281,100 @@ test('the twentieth zelkova slot is available and only occupied slots count towa
  assert.equal(F.Trees.count(F.migrate(s),'zelkova'),20);
  assert.throws(()=>F.layout(s,{'zelkova-21':point}));
 });
+
+function decoratedCreek(){
+ const s=F.create(0,18);
+ s.started=true;s.worldTick=14475;s.sunlight.balance=200;s.environment.tutorialDone=true;
+ assert.ok(F.World.openLake(s));assert.ok(F.Shelter.discoverSouth(s));
+ F.placeStreamCrossing(s,{x:1.59,y:2.42});
+ return s;
+}
+
+test('a layout cannot push a pinned creek habitat away and the next draft is evaluated afresh',()=>{
+ const s=decoratedCreek(),id='creek-moss-log';
+ F.moveCreekProp(s,{x:1.26,y:2.30},id);
+ const spot=Creek.sites(s).find(p=>p.id===id),snapshot=F.clone(s);
+ assert.throws(()=>F.layout(s,{rock:{x:spot.x,y:spot.y}}),error=>{
+  assert.match(error.message,/이끼 통나무/);assert.deepEqual(error.point,{x:spot.x,y:spot.y});return true;
+ });
+ assert.deepEqual(s,snapshot);
+ assert.doesNotThrow(()=>F.validateLayout(s,{rock:{x:s.patches.find(p=>p.id==='rock').x,y:s.patches.find(p=>p.id==='rock').y}}));
+ assert.deepEqual(Creek.sites(s).find(p=>p.id===id),spot);
+});
+
+test('storing and restoring a crossing is free, retains its ID, and protects a route to the far bank',()=>{
+ const s=decoratedCreek(),W=F.World,[bridge]=W.streamCrossings(s),[pet]=s.individuals;
+ const original={x:pet.x,y:pet.y},home=F.Space.socket(s,'shelter');
+ Object.assign(pet,{x:1.59,y:2.59});
+ assert.ok(F.Space.route(s,pet,home,pet.id));
+ const blocked=F.clone(s);
+ assert.throws(()=>F.storeStreamCrossing(s,bridge.id),/친구가 돌아올 길/);
+ assert.deepEqual(s,blocked);
+ Object.assign(pet,original);
+ F.layout(s,{litter:{x:1.50,y:2.56}});
+ assert.throws(()=>F.storeStreamCrossing(s,bridge.id),/낙엽 자리까지 오갈 길/);
+ const litter=decoratedCreek().patches.find(p=>p.id==='litter');
+ F.layout(s,{litter:{x:litter.x,y:litter.y}});
+ const balance=s.sunlight.balance;
+ F.storeStreamCrossing(s,bridge.id);
+ assert.equal(W.streamCrossings(s).length,0);
+ assert.notEqual(W.nextStreamCrossing(s),bridge.id);
+ const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
+ assert.deepEqual(W.storedStreamCrossings(loaded),[{id:bridge.id,x:bridge.x,y:bridge.y}]);
+ F.placeStreamCrossing(loaded,bridge,bridge.id);
+ assert.equal(W.streamCrossings(loaded)[0].id,bridge.id);
+ assert.equal(W.storedStreamCrossings(loaded).length,0);
+ assert.equal(loaded.sunlight.balance,balance);
+ F.valid(loaded);
+});
+
+test('a path preview reports the obstructing object and charges a kit only for a committed curve',()=>{
+ const s=decoratedCreek(),W=F.World;
+ F.buyWaterwayKit(s);F.layout(s,{moss:{x:.30,y:2.06}});
+ const draft=F.clone(W.streamLayout(s)),snapshot=F.clone(s);
+ draft.points[4].y=2.06;
+ assert.throws(()=>F.previewWaterway(s,draft),error=>{
+  assert.match(error.message,/이끼 자리와 물길/);assert.deepEqual(error.point,{x:.30,y:2.06});return true;
+ });
+ assert.deepEqual(s,snapshot);
+ draft.points[4].y=2.28;
+ const accepted=F.previewWaterway(s,draft);
+ assert.notDeepEqual(accepted.points,s.world.waterway.points);
+ assert.deepEqual(accepted.objects.map(p=>p.id),s.world.waterway.objects.map(p=>p.id));
+ assert.deepEqual(s,snapshot);
+ F.setWaterway(s,draft);
+ assert.deepEqual(W.streamLayout(s),accepted);assert.equal(W.streamKits(s),0);
+});
+
+test('a calm morning stroll actively chooses a creek bank, sits briefly, and yields to care or high water',()=>{
+ const s=localFriends(false),[pet]=s.individuals;
+ Object.assign(pet,{x:1.03,y:2.10,B:62,energy:73,nutrition:67,objectNeeds:{}});
+ const rolls=[.95,.05],target=F.Objects.strollTarget(s,pet,()=>rolls.shift()??.95);
+ assert.equal(target.creek,'creek-moss-log');
+ assert.ok(F.Space.route(s,pet,target,pet.id));
+ assert.ok(!F.World.inStream(s,target));
+ const since=s.worldTick;
+ pet.stroll={...target,arrivedAt:since,since,deadline:since+90,linger:12};
+ Object.assign(pet,{x:target.x,y:target.y});
+ assert.equal(F.Objects.strollPose(s,pet,since+5).pose,'sit');
+ const loaded=F.migrate(F.clone(s));
+ assert.equal(loaded.individuals[0].stroll.creek,target.creek);
+ for(const prepare of [trial=>{trial.individuals[0].B=12;},trial=>{trial.world.streamWater={rise:.95,closed:true};}]){
+  const trial=F.clone(s),friend=trial.individuals[0];prepare(trial);
+  assert.equal(F.Objects.stroll(trial,friend),null);
+  assert.equal(friend.stroll,undefined);
+ }
+});
+
+test('Today follows the kingfisher’s visible dive or reduced-motion perch without recording a sighting',()=>{
+ const s=localFriends(false),Today=require(path.join(web,'today'));
+ s.worldTick=2*F.Environment.SEASON_LEN+65;
+ const now=F.Environment.calendar(s),live=Today.createLiveHabitats(),before=F.clone(s);
+ const frames=Creek.observations(s,now,.25);
+ assert.equal(frames[0]?.kind,'creek-kingfisher-dive');
+ assert.equal(live.observe(s,s.worldTick+.25,frames),true);
+ assert.deepEqual(live.list(s)[0].target,{point:frames[0].point,neighbor:true});
+ assert.deepEqual(s,before);
+ s.settings.reducedMotion=true;
+ assert.equal(Creek.observations(s,now)[0]?.kind,'creek-kingfisher-perch');
+});

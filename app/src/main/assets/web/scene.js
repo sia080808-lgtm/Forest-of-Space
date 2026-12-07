@@ -706,7 +706,7 @@ class ForestScene {
   for(let i=this.pickFrame.length-1;i>=0;i--){
    const hit=this.pickFrame[i];
    if(editor&&(hit.kind==='pet'||hit.id==='lily-boat'||String(hit.id).startsWith('pile')))continue;
-   if(!editor&&hit.kind==='creek-prop')continue;
+   if(!editor&&(hit.kind==='creek-prop'||hit.kind==='stream-crossing'))continue;
    if(Math.abs(x-hit.centerX)>hit.rx+margin||Math.abs(y-hit.centerY)>hit.ry+margin)continue;
    if(!this.pickProbe){
     const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
@@ -894,7 +894,7 @@ class ForestScene {
  selectLayoutAt(point){
   if(this.pickFrame){
    const hit=this.pickAt(point,true);
-   if(hit?.kind==='facility'||hit?.kind==='creek-prop')return this.onSelect(hit.kind,hit.id);
+   if(hit?.kind==='facility'||hit?.kind==='creek-prop'||hit?.kind==='stream-crossing')return this.onSelect(hit.kind,hit.id);
    if(hit)return this.onMove(hit.id);
    return;
   }
@@ -3900,7 +3900,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    shoreBird=shoreBirdArt.visit(s,s.worldTick+fraction,route,birdStart,this.shoreBirdBranchShift(route?.branch,s,cal));
   }
   const creek=globalThis.ForestCreekNeighbors;
-  const creekFrame=view.y1>=1.65&&Forest.World.streamPreviewOpen(s)?creek.frame(s,cal,fraction,(this.creekSchoolMotion??={})):null;
+  const creekFrame=view.y1>=1.65&&Forest.World.streamPreviewOpen(s)?
+   this.streamPreview?.mode==='path'?{sites:creek.sites(s),flora:[],neighbors:[]}:
+    creek.frame(s,cal,fraction,(this.creekSchoolMotion??={})):null;
   const creekVisible=creekFrame?[...creekFrame.sites,...creekFrame.flora,...creekFrame.neighbors].filter(p=>this.assets[p.id]&&
    overlapsView(view,p.x-.13,p.y-.11,p.x+.13,p.y+.04)):[];
   const south=globalThis.ForestSouthNeighbors;
@@ -3910,6 +3912,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const hedgehog=hedgeVisit&&south.frame(this.southVisitMemo??={},s,hedgeVisit,s.worldTick+fraction,[],s.settings.reducedMotion);
   this.butterflyPerch=null;this.butterflyHost=null;this.meadowCricketSite=null;
   if(this.liveHabitatFrames){
+   if(this.assets['creek-kingfisher'])this.liveHabitatFrames.push(...creek.observations(s,cal,fraction,creekFrame?.neighbors));
    if(this.assets['south-hedgehog']&&hedgehog?.resting&&hedgehog.opacity>.45)
     this.liveHabitatFrames.push({kind:'hedgehog-leaf-rest',episode:hedgeVisit.at,point:hedgehog.restPoint,
      tracePoint:{x:hedgehog.x,y:hedgehog.y},pile:hedgehog.habitatId,completesAt:hedgeVisit.at+south.HEDGE_REST_END});
@@ -4207,7 +4210,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    let photoOnRock=false;{const V=typeof ForestVitals!=='undefined'?ForestVitals:null;if(V&&p!==guest&&s.mode==='game'){const g=V.photoGrade(s,p,Forest.light(s,p),Forest.Shelter.inside(s,p));
     // on the rock: 볕 쬐기 only when the rock warms it (a cold day), 슈퍼 광합성 (big motes) whenever it photosynthesises there
     if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s)?'bask':photoOnRock?'photo':'rest';}
-    else if(kind==='idle'&&!(strollPose?.pose==='look'&&(p.stroll?.south||strollPose.place==='shore'))&&(g==='good'||g==='near'||motion?.sunlight)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.hangout&&!motion.distance)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
+    else if(kind==='idle'&&!(strollPose?.pose==='look'&&(p.stroll?.south||strollPose.place==='shore'||strollPose.place==='creek'))&&(g==='good'||g==='near'||motion?.sunlight)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.hangout&&!motion.distance)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
    if(placement.pose)kind=placement.pose;
    const friendship=moment?moment.friendship?.[p.id]:globalThis.ForestFriendship?.pose(s,p);
    if(friendship?.face&&(p.species!=='madi'||Math.abs(travelDx)<=1e-6)){
@@ -4528,6 +4531,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     });
    }
   }else if(this.facilityPreview)this.drawShelterEditLabels(c);
+  const creekConflict=this.streamPreview?.pathConflict??this.creekPlacementConflict;
+  if(creekConflict)this.drawEditMarker(c,creekConflict,false);
   this.seasonFall(c,w,h,base);{/* Wind-blown leaves are anchored to the world. */const B=(typeof ForestWorld!=='undefined'?ForestWorld:null)?.bounds?.(s)||{x0:0,y0:0,x1:1,y1:1},bw=B.x1-B.x0,bh=B.y1-B.y0;c.save();c.translate(B.x0*w,B.y0*h);ForestEffects.particles(c,s,bw*w,bh*h,phase,this.assets,bw*bh);c.restore();}this.shelterDebug();c.restore();
   ForestEffects.rain(c,s,this.vw,this.vh,phase);
   ForestEffects.snowfall(c,s,this.vw,this.vh,phase);

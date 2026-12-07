@@ -22,12 +22,14 @@ function momentText(type,a,b,complete=false){
  const {josa}=dep('recruitment');
  return josa(a.name,'과','와')+' '+josa(b.name,'이','가')+' '+moments[type][Number(complete)];
 }
-function scene(s){
+function scene(s,type){
  for(const a of states.get(s)?.sessions||[]){
+  if(type&&a.type!==type)continue;
   if(a.last!==s.worldTick||s.worldTick-a.started<2||a.tree&&a.leg<a.paths[0].length)continue;
   const [first,second]=a.ids.map(id=>s.individuals.find(p=>p.id===id&&p.active&&!p.mounted));
-  if(first&&second)return {id:'friends:'+a.started+':'+a.ids.join(':'),text:momentText(a.type,first,second),point:midpoint(first,second)};
+  if(first&&second)return {id:'friends:'+a.started+':'+a.ids.join(':'),text:momentText(a.type,first,second),point:a.type==='creek-watch'?a.view:midpoint(first,second)};
  }
+ if(type)return null;
  const O=dep('objects');
  for(const shelf of dep('world').stoneShelves(s)){
   const pair=O.shelfVisitors(s,shelf.id).filter(p=>O.shelfPose(s,p));

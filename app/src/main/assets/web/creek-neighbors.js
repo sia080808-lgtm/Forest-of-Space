@@ -54,6 +54,7 @@ const clamp=t=>Math.max(0,Math.min(1,t));
 const smooth=t=>{const v=clamp(t);return v*v*(3-2*v);};
 const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
 const spots=new WeakMap();
+const fixedObstacles=s=>Space.obstacles(s).filter(o=>!o.id.startsWith('canopy:'));
 
 function bankSite(ground,g,id,center,normal,side,obstacles){
  const def=HABITATS[id],edge=center.r*Space.ASPECT;
@@ -72,13 +73,13 @@ function siteAt(ground,g,id,x,side,obstacles){
  return bankSite(ground,g,id,anchor,anchor.normal,side,obstacles);
 }
 
-function sites(s){
+function sites(s,cached=true){
  const g=World.streamGeometry(s);
  if(!g)return [];
- let cache=spots.get(g);
+ let cache=cached&&spots.get(g);
  if(cache?.revision===s.layoutRevision&&cache.world===s.deviceId)return cache.sites;
  const pins=s.world.creekBanks??{};
- const ground=World.streamDryState(s),obstacles=Space.obstacles(ground),placed=[];
+ const ground=World.streamDryState(s),obstacles=fixedObstacles(ground),placed=[];
  const ids=Object.keys(HABITATS);
  const fits=point=>point&&!placed.some(q=>Space.distance(q,point)<.23);
  for(const id of ids){
@@ -106,8 +107,38 @@ function sites(s){
  }
  const ordered=ids.map(id=>placed.find(p=>p.id===id)).filter(Boolean);
  cache={world:s.deviceId,revision:s.layoutRevision,sites:ordered};
- spots.set(g,cache);
+ if(cached)spots.set(g,cache);
  return ordered;
+}
+
+function displaced(s,next){
+ if(!World.streamPreviewOpen(next))return null;
+ const current=sites(s);
+ if(!current.length)return null;
+ const proposed=sites(next,false);
+ return current.find(p=>{
+  const q=proposed.find(t=>t.id===p.id);
+  return !q||Space.distance(p,q)>.0005;
+ })??null;
+}
+
+function curveConflict(s,next){
+ const g=World.streamGeometry(next),current=sites(s);
+ if(!g||!current.length)return null;
+ const dry=World.streamDryState(next),obstacles=fixedObstacles(dry),proposed=sites(dry,false);
+ for(const p of current){
+  const pin=s.world.creekBanks?.[p.id],q=proposed.find(t=>t.id===p.id);
+  if(!q)return p;
+  if(pin){
+   const exact=siteAt(dry,g,p.id,pin.x,pin.side,obstacles);
+   if(!exact||Space.distance(exact,q)>.0005)return p;
+  }
+ }
+ return null;
+}
+
+function collisionText(site){
+ return HABITATS[site.id].name+' 자리를 비워 주세요.';
 }
 
 function bankPlacement(s,id,point){
@@ -117,7 +148,7 @@ function bankPlacement(s,id,point){
  const side=(point.x-anchor.x)*anchor.normal.x+(point.y-anchor.y)*Space.ASPECT*anchor.normal.y<0?-1:1;
  const pin={x:anchor.x,side};
  const ground=World.streamDryState(s);
- const pose=siteAt(ground,g,id,pin.x,pin.side,Space.obstacles(ground));
+ const pose=siteAt(ground,g,id,pin.x,pin.side,fixedObstacles(ground));
  if(!pose||sites(s).some(p=>p.id!==id&&Space.distance(p,pose)<.23))
   throw Error('다른 사물과 겹치지 않는 마른 둑을 골라 주세요.');
  return {pin,pose};
@@ -268,25 +299,59 @@ function wildlifeWeather(s,cal){
   !s.environment.storm&&s.weather.wind<38&&Env.precipitation(s,'rain')<=.09;
 }
 
+function riversideVisits(s,places,fraction){
+ const now=s.worldTick+fraction,still=s.settings.reducedMotion;
+ return ['creek-kingfisher','creek-crayfish'].flatMap(id=>{
+  const def=SPECIES[id],site=places.find(p=>p.id===def.host);
+  const at=site&&visitStart(s,id,def);
+  if(at===undefined||!site)return [];
+  const age=now-at,pose=id==='creek-kingfisher'?bird(site,age,still):crayfish(site,age,still);
+  return [{...pose,id,width:def.width,episode:at,age}];
+ });
+}
+
+function observations(s,cal,fraction=0,poses){
+ if(!World.streamPreviewOpen(s)||s.mode!=='game'||!wildlifeWeather(s,cal))return [];
+ const visits=poses??riversideVisits(s,sites(s),fraction);
+ return visits.flatMap(p=>{
+  if(p.id!=='creek-kingfisher'||p.opacity<.35)return [];
+  if(s.settings.reducedMotion)return [{kind:'creek-kingfisher-perch',episode:p.episode,point:{x:p.x,y:p.y}}];
+  if(p.age<10.6||p.age>13.2)return [];
+  return [{kind:'creek-kingfisher-dive',episode:p.episode,point:{x:p.x,y:p.y}}];
+ });
+}
+
 function frame(s,cal,fraction=0,visual){
  const g=s.mode==='game'&&World.streamGeometry(s);
  if(!g)return {sites:[],flora:[],neighbors:[]};
- const places=sites(s),neighbors=[],now=s.worldTick+fraction,still=s.settings.reducedMotion;
- const flora=vegetation(s,g,places,cal,now,still);
- if(!wildlifeWeather(s,cal))return {sites:places,flora,neighbors};
- for(const id of ['creek-kingfisher','creek-crayfish']){
-  const def=SPECIES[id],site=places.find(p=>p.id===def.host);
-  if(!site)continue;
-  const at=visitStart(s,id,def);
-  if(at===undefined)continue;
-  const age=now-at;
-  const pose=id==='creek-kingfisher'?bird(site,age,still):crayfish(site,age,still);
-  neighbors.push({...pose,id,width:def.width});
- }
+ const places=sites(s),flora=vegetation(s,g,places,cal,s.worldTick+fraction,s.settings.reducedMotion);
+ if(!wildlifeWeather(s,cal))return {sites:places,flora,neighbors:[]};
+ const now=s.worldTick+fraction,still=s.settings.reducedMotion,neighbors=riversideVisits(s,places,fraction);
  if(Env.dayTime(s)<Env.TIME_START.dusk)neighbors.push(...minnows(s,g,now,fraction,still,visual));
  const riverSnail=snail(s,places.find(p=>p.id===SPECIES['creek-river-snail'].host),now,still);
  if(riverSnail)neighbors.push(riverSnail);
  return {sites:places,flora,neighbors};
+}
+
+function strollSafe(s,p){
+ return World.streamPreviewOpen(s)&&!World.streamClosed(s)&&World.streamIce(s)<.98&&s.weather.wind<35&&
+  !s.environment.storm&&Env.precipitation(s,'rain')+Env.precipitation(s,'snow')<=.08&&!Vit.sleepTime(s,p);
+}
+
+function strollDestination(s,p){
+ const nearby=sites(s).filter(q=>Space.distance(p,q)>=.16&&Space.distance(p,q)<=1.15)
+  .sort((a,b)=>Space.distance(p,a)-Space.distance(p,b));
+ for(const site of nearby){
+  const dx=site.x-site.water.x,dy=site.y-site.water.y,d=Space.distance(site,site.water);
+  for(const side of [1,-1]){
+   const spot={x:site.x+(dx+dy*1.6*side*.65)*.066/d,y:site.y+(dy-dx/1.6*side*.65)*.066/d};
+   if(World.streamFlooded(s,spot)||!Space.walkable(s,spot,p.id)||
+    s.individuals.some(other=>other!==p&&other.active&&!other.mounted&&
+     (Space.distance(other,spot)<.078||other.stroll?.creek===site.id&&Space.distance(other.stroll,spot)<.078)))continue;
+   if(Space.route(s,p,spot,p.id))return {...spot,creek:site.id,layout:s.layoutRevision};
+  }
+ }
+ return null;
 }
 
 function watchTarget(s){
@@ -351,5 +416,5 @@ function paint(c,p,w,h,asset){
  c.restore();
 }
 
-return {HABITATS,PLANTS,SPECIES,CATALOG,artPath,sites,bankPlacement,frame,watchTarget,rest,validateRest,paint};
+return {HABITATS,PLANTS,SPECIES,CATALOG,artPath,sites,displaced,curveConflict,collisionText,bankPlacement,frame,observations,strollSafe,strollDestination,watchTarget,rest,validateRest,paint};
 });

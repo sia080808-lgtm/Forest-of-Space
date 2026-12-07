@@ -9,7 +9,9 @@ const RECENT_LIMIT=3,LIVE_RECENT_SECONDS=12;
 const LIVE_HABITATS={
  'hedgehog-leaf-rest':['고슴도치가 낙엽더미 옆에서 쉬고 있어요.','고슴도치가 낙엽더미 옆에서 쉬었어요.'],
  'shore-bird-bath':['작은 새가 얕은 물가에서 목욕하고 있어요.','작은 새가 얕은 물가에서 목욕했어요.'],
- 'ant-leaf-carry':['짐꾼개미가 낙엽을 옮기고 있어요.','짐꾼개미가 낙엽을 옮겼어요.']
+ 'ant-leaf-carry':['짐꾼개미가 낙엽을 옮기고 있어요.','짐꾼개미가 낙엽을 옮겼어요.'],
+ 'creek-kingfisher-dive':['물총새가 시냇물에 뛰어들고 있어요.','물총새가 시냇물에 뛰어들었어요.'],
+ 'creek-kingfisher-perch':['물총새가 이끼 통나무에 앉아 있어요.','물총새가 이끼 통나무에 앉아 있었어요.']
 };
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
 const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship','after-rain','favorite-place','trail']);
@@ -23,6 +25,9 @@ const pair=(a,b)=>Recruitment.josa(a.name,'과','와')+' '+Recruitment.josa(b.na
 const location=(s,point)=>World.inside(s,point)?{point:{x:point.x,y:point.y}}:null;
 
 function liveScene(s){
+ const creekWatch=Friendship.scene(s,'creek-watch');
+ const creekSpot=creekWatch&&location(s,creekWatch.point);
+ if(creekSpot)return {id:creekWatch.id,text:creekWatch.text,target:{...creekSpot,neighbor:true}};
  const splash=AfterRain.outing(s);
  if(splash)return {id:'after-rain:'+splash.rainEnd+(splash.paired?':pair':''),
   text:splash.passing&&splash.companion&&splash.replyAt<s.worldTick?

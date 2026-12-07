@@ -1917,7 +1917,27 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.ok(stream.ui.hidden);
  assert.equal(W.streamGeometry(saved).crossings.length,1);
  assert.equal(saved.sunlight.balance,balance-cost);
- console.log('PASS: creek placement opens from the map, preserves other drafts, saves a flipped willow and charges once for a valid crossing');
+ const [bridge]=W.streamCrossings(saved);
+ const bridgeCard='[data-action="move-stream-crossing"][data-id="'+bridge.id+'"]';
+ click('[data-tab="decorate"]');click(bridgeCard);
+ assert.equal(stream.storeButton.hidden,false);
+ stream.storeButton.click();
+ assert.equal(W.streamCrossings(saved).length,0);
+ assert.match(win.document.querySelector(bridgeCard).textContent,/보관 중/);
+ click(bridgeCard);
+ assert.equal(stream.saveButton.textContent,'꺼내 놓기');
+ const touch=(target,type)=>target.dispatchEvent(new win.PointerEvent(type,{
+  bubbles:true,cancelable:true,pointerType:'touch',pointerId:11,isPrimary:true,clientX:260,clientY:638
+ }));
+ touch(stream.saveButton,'pointerdown');touch(stream.saveButton,'pointerup');
+ const underlying=win.document.querySelector('[data-action="save-layout"]');
+ assert.ok(underlying,'restoring goes back to the editor');
+ underlying.dispatchEvent(new win.MouseEvent('click',{bubbles:true,cancelable:true,detail:1,clientX:260,clientY:638}));
+ assert.equal(scene.editing,true,'a compatibility click cannot close the underlying editor');
+ assert.equal(W.streamCrossings(saved)[0].id,bridge.id);
+ assert.equal(W.storedStreamCrossings(saved).length,0);
+ assert.equal(saved.sunlight.balance,balance-cost);
+ console.log('PASS: creek placement opens from the map, preserves drafts, saves a flipped willow and restores the same crossing without a second charge');
 }
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
