@@ -1,3 +1,12 @@
+# 2026-12-08 · v1.3.52 시냇가와 배치 경로 Android 배포
+
+- 작업 ID RELEASE-1.3.52, Codex. 사용자 요청으로 PR #267의 시냇가 기록·관찰 수첩·되돌리기와 PR #268의 친구 목적지·배치 통행 확인·물길 배치안·단골 자리를 함께 배포한다.
+- 기준 운영 커밋 `2c75525b93201190405c9e8f9fdc1728637690e4`. 시냇가 기능 커밋 `ac1ba0019744dac6958819c68e993cdb246fc249`, 친구와 배치 미리보기 기능 커밋 `a17beb1d1f73535ac0ec55d499b736f3ab4c9e19`.
+- Android와 게임 버전을 1.3.52, Android versionCode를 238로 올린다. 기존 설치를 갱신할 수 있도록 패키지 ID와 배포 서명 절차를 유지한다.
+- PR #267을 먼저 main에 병합하고 PR #268의 대상을 main으로 바꿔 한 번 배포한다. 서명된 APK와 체크섬, main의 서명 확인 결과를 v1.3.52 릴리스에서 확인한다. Android 실기기 설치는 미확인이다.
+
+---
+
 # 2026-12-08 · 친구 목적지, 배치 통행 확인, 물길 배치안, 시냇가 단골 자리
 
 - 작업 ID FOREST-ROUTES-CREEK-PLACES. 07:02 KST, Codex. `feature/forest-routes-and-creek-places`, 기준 `ac1ba0019744dac6958819c68e993cdb246fc249`(PR #267). 기능 커밋 `a17beb1d1f73535ac0ec55d499b736f3ab4c9e19`, 검토용 [PR #268](https://github.com/sia080808-lgtm/Forest-of-Space/pull/268).
