@@ -1,3 +1,11 @@
+# 2026-12-08 · v1.3.51 물길 편집과 꾸미기 성능 릴리스
+
+- 작업 ID RELEASE-1.3.51, Codex. 사용자 승인으로 PR #266의 물길 편집, 사물 충돌 방지, 꾸미기 드래그와 폭우 길찾기 개선을 Android 설치본으로 배포한다. 기능 기준 커밋 `de272073248be95165c5c7f5add000d7271641d3`.
+- Android와 게임 버전을 1.3.51, Android versionCode를 237로 올린다. 기존 설치 위에 업데이트할 수 있도록 패키지 ID와 배포 서명 절차를 유지한다.
+- 배포는 병합 직후 기존 Android 릴리스 워크플로에서 실행한다. 완료 여부는 `v1.3.51` 릴리스의 APK와 체크섬, main 빌드의 서명 검사 결과에서 확인한다. Android 실기기 설치는 미확인이다.
+
+---
+
 # 2026-12-08 · 물길 굽이 편집과 꾸미기 끌기 성능
 
 - 작업 ID CREEK-COURSE-DRAG, Codex. GitHub PR #266 `fix/wide-map-performance`의 범람 성능 수정에 이어 작업했다. 기준 `846ea7a3b740ac7fe65f68919aefcc04d5bc56dd`, 로컬 기능 커밋 `cabebc502d313c7c6ec7a206e2b43cf2b505c537`.
