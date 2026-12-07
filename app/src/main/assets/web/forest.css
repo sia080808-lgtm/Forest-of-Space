@@ -540,9 +540,20 @@ body:has(#world.playing-moment) #toast{top:calc(100px + env(safe-area-inset-top)
 /* Waterway and creek object controls. */
 .stream-controls{position:absolute;left:12px;top:56px;z-index:15;display:flex;flex-wrap:wrap;gap:6px;right:64px;pointer-events:none}
 .stream-controls button{pointer-events:auto;touch-action:manipulation;background:#f7f3e7;color:#414c3b;border:1px solid #cec7b5;border-radius:17px;padding:6px 10px;font:inherit;font-size:12px}
+.stream-actions{display:flex;gap:6px;order:-1}
+.stream-controls.stream-placement{inset:auto 10px 8px;z-index:17;display:block;padding:10px 12px;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--ink);pointer-events:auto;box-shadow:0 4px 18px #29312324}
+.stream-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.stream-heading h2{margin:0;font:20px/1.25 Gowun,sans-serif}
+.stream-heading span{flex:none;color:var(--green);font-size:11px;font-weight:700}
+.stream-placement .stream-note:not(:empty){min-height:2.8em;width:100%;margin:4px 0;padding:0;background:transparent;color:var(--muted);word-break:keep-all;overflow-wrap:anywhere}
+.stream-placement[data-invalid=true] :is(.stream-note,.stream-heading span){color:#9a4a3a}
+.night .stream-placement[data-invalid=true] :is(.stream-note,.stream-heading span){color:#f0aa96}
+.stream-placement .stream-actions button{min-width:70px;min-height:44px;border-radius:11px;background:var(--panel);color:var(--ink);border-color:var(--line);font-size:14px}
+.stream-placement .stream-actions .stream-confirm{flex:1;background:var(--green);border-color:transparent;color:var(--button-ink);font-weight:700}
 .stream-point{position:absolute;z-index:16;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;transform:translate(-50%,-50%);border:0;border-radius:50%;background:transparent;cursor:grab;touch-action:none;box-shadow:none}
 .stream-point::before{content:'';width:20px;height:20px;border:2px solid #f7f3e7;border-radius:50%;background:#547c78;box-shadow:0 0 0 1px #547c78}
-.stream-prop-point::before{border-radius:5px;background:#837953;box-shadow:0 0 0 1px #837953}
+.stream-prop-point::before{width:29px;height:23px;background:transparent;border:2px solid #f7f3e7;box-shadow:0 0 0 2px #526443}
+.stream-prop-point[data-invalid=true]::before{border-style:dashed;box-shadow:0 0 0 2px #a14e3d}
 .stream-point:focus-visible{outline-offset:-5px}
 .stream-point:active{cursor:grabbing}
 

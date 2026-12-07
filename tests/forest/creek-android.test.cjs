@@ -244,6 +244,29 @@ test('the willow is plantable on the dry creek bank and its perch is farther awa
  assert.deepEqual({x:t.x,y:t.y},bank);
 });
 
+test('a creek willow keeps its chosen facing through a move, save and restore',()=>{
+ const s=localFriends(false),T=F.Trees,id='willow-1';
+ const sites=T.candidates(s,'willow',{x:.7,y:2.4}).filter(p=>p.y>1.65).filter(p=>{
+  try{F.validateLayout(s,{[id]:p});return true;}catch{return false;}
+ });
+ const [point,nextPoint]=sites;
+ assert.ok(nextPoint);
+ F.layout(s,{[id]:point});
+ const tree=T.active(s)[0],direction=T.direction(tree),entry=T.perchEntry(tree,s);
+ const flip=direction>0,draft=T.drafts(s,{[id]:{...point,flip}})[0];
+ assert.equal(T.direction(draft),-direction);
+ assert.equal(T.direction(tree),direction,'the draft does not change the live tree');
+ assert.ok(Math.abs(T.canopy(draft).x+T.canopy(tree).x-2*tree.x)<1e-10);
+ assert.deepEqual(T.perchEntry(draft,s),entry);
+ F.layout(s,{[id]:{...point,flip}});
+ F.layout(s,{[id]:nextPoint});
+ const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
+ assert.equal(T.direction(T.active(loaded)[0]),-direction);
+ F.storeObject(loaded,id);
+ F.unstoreObject(loaded,id);
+ assert.equal(T.direction(T.active(loaded)[0]),-direction);
+});
+
 test('the twentieth zelkova slot is available and only occupied slots count toward the cap',()=>{
  const s=localFriends(false);
  const tree={x:.55,y:.67,stored:true};

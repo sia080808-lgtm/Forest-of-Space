@@ -428,7 +428,12 @@
     const {x,y}=prop;
     if(this.hidesProp(prop.id))continue;
     if(view&&(x+.22<view.x0||x-.22>view.x1||y+.18<view.y0||y-.18>view.y1))continue;
-    if(prop.kind==='waterfall')waterfall(c,art,x*w,y*h,time,still,ice);
+    if(prop.kind==='waterfall'){
+     const px=x*w,py=y*h;
+     waterfall(c,art,px,py,time,still,ice);
+     if(scene.editing)scene.rememberPick(c,'creek-prop',prop.id,[px-39,py-39,74,54],
+      target=>waterfall(target,art,px,py,time,still,ice));
+    }
     else if(rise<=.5)crossingStones(c,art,prop,w,h,rise);
    }
    if(this.previewProp&&this.target.kind!=='bank'){
@@ -453,20 +458,26 @@
    this.cancelButton.focus({preventScroll:true});
   }
 
-  beginPlacement(point,target){
+  beginPlacement(point,target,onClose){
    if(!Forest.World.streamPreviewOpen(this.scene.state()))return;
    this.mode='prop';this.target=target;this.propPoint=point;
+   this.onClose=onClose;
+   this.previousOcclusion=this.scene.camera.bottom;
    this.original=target.id?{x:point.x,y:point.y}:null;
    if(this.original)this.sync();
    else this.updatePlacement(point);
    this.cancelButton.focus({preventScroll:true});
   }
 
-  cancel(){
+  cancel(restoreEditor=true){
    if(!this.active)return false;
+   const onClose=this.onClose;
+   if(this.mode==='prop')this.scene.camera.setBottomOcclusion(this.previousOcclusion);
    this.mode=null;this.draft=null;this.guide=null;this.drag=null;this.target=null;
+   this.onClose=null;this.previousOcclusion=null;
    this.original=null;this.propPoint=null;this.requestedPoint=null;this.previewProp=null;this.propError='';
    this.sync();
+   if(restoreEditor)onClose?.();
    return true;
   }
 
@@ -486,6 +497,12 @@
 
   mount(parent){
    const ui=this.ui=document.createElement('div');ui.className='stream-controls';
+   const heading=document.createElement('div');heading.className='stream-heading';
+   this.title=document.createElement('h2');this.status=document.createElement('span');
+   heading.append(this.title,this.status);
+   this.note=document.createElement('div');this.note.className='stream-note';this.note.setAttribute('role','status');
+   const actions=document.createElement('div');actions.className='stream-actions';
+   ui.append(heading,this.note,actions);
    const button=(label,act)=>{
     const b=document.createElement('button');b.type='button';b.textContent=label;
     let touch=null,touchHandled=-Infinity;
@@ -504,7 +521,7 @@
     b.onclick=e=>{
      if(!b.disabled&&(!e.detail||e.timeStamp-touchHandled>400))act();
     };
-    ui.append(b);return b;
+    actions.append(b);return b;
    };
    this.cancelButton=button('취소',()=>this.cancel());
    this.resetButton=button('기본 굴곡',()=>{this.draft=W.normalise({bank:this.saved.bank});this.updatePathGuide();});
@@ -512,7 +529,7 @@
     const saved=this.mode==='path'?this.savePath(this.draft):this.savePlacement(this.requestedPoint,this.target);
     if(saved)this.cancel();
    });
-   this.note=document.createElement('div');this.note.className='stream-note';this.note.setAttribute('role','status');ui.append(this.note);
+   this.saveButton.className='stream-confirm';
    const handleFor=(label,point,move,mode)=>{
     const handle=document.createElement('button');handle.type='button';handle.className='stream-point';
     if(mode==='prop')handle.classList.add('stream-prop-point');
@@ -553,24 +570,36 @@
 
   sync(){
    if(!this.ui)return;
-   const path=this.mode==='path',prop=this.mode==='prop';
+   const path=this.mode==='path',prop=this.mode==='prop',camera=this.scene.camera;
    this.ui.hidden=!this.active;
+   this.ui.classList.toggle('stream-placement',prop);
+   this.title.parentElement.hidden=!prop;
    this.resetButton.hidden=!path;
-   this.saveButton.textContent=path?'물길 저장':this.target?.id?'위치 저장':'햇볕 '+Forest.Sunlight.prices['stream-crossing']+'에 놓기';
+   this.saveButton.textContent=path?'물길 저장':this.target?.id?'위치 저장':'놓기 · 햇볕 '+Forest.Sunlight.prices['stream-crossing'];
    const unchanged=this.original&&this.previewProp&&
     Math.hypot(this.original.x-this.previewProp.x,(this.original.y-this.previewProp.y)*1.6)<.0005;
-   this.saveButton.disabled=path?W.samePoints(this.draft,this.saved):!this.previewProp||Boolean(unchanged);
+   const valid=!!this.previewProp&&!unchanged;
+   this.saveButton.disabled=path?W.samePoints(this.draft,this.saved):!valid;
    const surface=this.target?.kind==='bank'?'마른 둑':'물길 위';
    const note=path?'점들을 끌어 굴곡을 바꿔요. 저장하면 키트 1개를 사용해요.':
-    prop?(this.propError||this.target.name+'의 점을 끌어 '+surface+'의 자리를 골라요.'):'';
+    prop?(this.propError||'표시를 끌어 '+surface+'에 놓을 자리를 골라요.'):'';
    if(this.note.textContent!==note)this.note.textContent=note;
+   if(prop){
+    this.title.textContent=this.target.name+(this.target.id?' 옮기기':' 놓기');
+    this.status.textContent=this.propError?'배치 불가':valid?'배치 가능':'위치 선택';
+    this.ui.dataset.invalid=String(!!this.propError);
+    const bottom=Math.min(Math.max(0,this.scene.vh-48),Math.max(this.previousOcclusion,this.ui.offsetHeight+18));
+    if(camera.bottom!==bottom)camera.setBottomOcclusion(bottom);
+   }
    for(const {point,handle,mode} of this.handles){
     if(mode!==this.mode){handle.hidden=true;continue;}
     if(mode==='prop')handle.setAttribute('aria-label',this.target.name+' 위치');
-    const p=this.scene.camera.screen(point()),captured=this.drag?.handle===handle;
-    handle.hidden=!captured&&(p.x<14||p.x>this.scene.vw-14||p.y<14||p.y>this.scene.vh-14);
+    const p=camera.screen(point()),captured=this.drag?.handle===handle;
+    const limit=prop?camera.visibleHeight:this.scene.vh;
+    handle.dataset.invalid=String(prop&&!!this.propError);
+    handle.hidden=!captured&&(p.x<14||p.x>this.scene.vw-14||p.y<14||p.y>limit-14);
     handle.style.left=`${clamp(p.x,14,this.scene.vw-14)}px`;
-    handle.style.top=`${clamp(p.y,14,this.scene.vh-14)}px`;
+    handle.style.top=`${clamp(p.y,14,limit-14)}px`;
    }
   }
  }
