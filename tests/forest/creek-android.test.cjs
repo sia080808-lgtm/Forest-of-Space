@@ -466,6 +466,55 @@ test('a path preview reports the obstructing object and charges a kit only for a
  assert.deepEqual(W.streamLayout(s),accepted);assert.equal(W.streamKits(s),0);
 });
 
+test('new controls change the curve horizontally and vertically beyond the old editable slots',()=>{
+ const s=decoratedCreek(),W=F.World,waterway=require(path.join(web,'waterway'));
+ F.buyWaterwayKit(s);
+ const draft=F.clone(W.streamLayout(s));
+ draft.points[3].x=.06;
+ draft.points[4].x=.59;
+ draft.points[8].y=2.30;
+ const layout=F.previewWaterway(s,draft);
+ assert.deepEqual(layout.points,draft.points);
+ assert.deepEqual(layout.objects.map(p=>p.id),draft.objects.map(p=>p.id));
+ F.setWaterway(s,draft);
+ assert.deepEqual(F.migrate(F.clone(s)).world.waterway.points,draft.points);
+ assert.equal(W.streamKits(s),0);
+ // Older neighbouring controls were allowed to sit closer together than new drags.
+ const old=waterway.defaults();old.points[4].x=.51;old.points[5].x=.56;
+ assert.deepEqual(waterway.normalise(old).points,old.points);
+ const start=old.points[4].x;
+ old.points[4].x=.37;
+ assert.equal(waterway.limits(4,old.points,start)[1],start);
+});
+
+test('a draft that covers the edge of an installed rock keeps the rock, layout and unused kit',()=>{
+ const s=decoratedCreek(),W=F.World,waterway=require(path.join(web,'waterway'));
+ F.buyWaterwayKit(s);
+ const rock={x:.25,y:2.125};
+ F.layout(s,{rock});
+ const before=F.clone(s),draft=F.clone(W.streamLayout(s));
+ draft.points[4].y=2.015;
+ const geometry=waterway.geometry(draft);
+ assert.equal(waterway.contains(geometry,rock),false);
+ assert.equal(waterway.coversFootprint(geometry,F.Space.obstacles(s).find(p=>p.id==='rock')),true);
+ assert.throws(()=>F.setWaterway(s,draft),error=>{
+  assert.match(error.message,/햇살 바위와 물길/);
+  assert.deepEqual(error.point,rock);
+  return true;
+ });
+ assert.deepEqual(s,before);
+});
+
+test('a bend whose banks cross is refused before any waterway or kit changes',()=>{
+ const s=decoratedCreek(),W=F.World,[bridge]=W.streamCrossings(s);
+ F.storeStreamCrossing(s,bridge.id);
+ F.buyWaterwayKit(s);
+ const before=F.clone(s),draft=F.clone(W.streamLayout(s));
+ draft.points[9].y=1.66;
+ assert.throws(()=>F.setWaterway(s,draft),/굽이가 너무 급해/);
+ assert.deepEqual(s,before);
+});
+
 test('a calm morning stroll actively chooses a creek bank, sits briefly, and yields to care or high water',()=>{
  const s=localFriends(false),[pet]=s.individuals;
  Object.assign(pet,{x:1.03,y:2.10,B:62,energy:73,nutrition:67,objectNeeds:{}});

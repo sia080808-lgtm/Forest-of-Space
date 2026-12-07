@@ -1908,7 +1908,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const center=scene.camera.screen(stream.propPoint);
  pointer(marker,'pointerdown',center.x,center.y+72);
  pointer(marker,'pointermove',wrong.x,wrong.y+72);
- assert.equal(stream.status.textContent,'배치 불가');
+ assert.equal(stream.status.textContent,'배치 확인 중');
  assert.equal(stream.saveButton.disabled,true);
  pointer(marker,'pointercancel',wrong.x,wrong.y+72);
  assert.equal(stream.status.textContent,'배치 가능');
@@ -1937,6 +1937,24 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(W.streamCrossings(saved)[0].id,bridge.id);
  assert.equal(W.storedStreamCrossings(saved).length,0);
  assert.equal(saved.sunlight.balance,balance-cost);
+ // A regular object follows the pointer using the same draft and panel. The final point is checked on release.
+ click('[data-patch="rock"]');
+ const rock=scene.editorItems().find(p=>p.id==='rock');
+ const action='[data-action="save-layout"]',beforeDrag=win.document.querySelector(action);
+ const validate=native.validateLayout;
+ let checks=0;
+ native.validateLayout=(...args)=>{checks++;return validate(...args);};
+ wp('pointerdown',rock);
+ wp('pointermove',{x:rock.x+.12,y:rock.y+.04});
+ assert.equal(checks,0);
+ assert.equal(win.document.querySelector(action),beforeDrag);
+ assert.equal(beforeDrag.disabled,true);
+ wp('pointerup',{x:rock.x+.13,y:rock.y+.04});
+ native.validateLayout=validate;
+ assert.equal(checks,1);
+ assert.notEqual(win.document.querySelector(action),beforeDrag);
+ assert.ok(Math.abs(scene.preview.rock.x-rock.x-.13)<1e-6);
+ assert.equal(saved.patches.find(p=>p.id==='rock').x,rock.x);
  console.log('PASS: creek placement opens from the map, preserves drafts, saves a flipped willow and restores the same crossing without a second charge');
 }
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');

@@ -298,9 +298,10 @@ function reedPlan(s,positions){
   throw Error('시냇물이 얼거나 불어나면 갈대를 놓을 수 없어요.');
  if(lakeOpen(s)&&edited.some(r=>!creekReedArea(r)&&!lakeReedReady(s,r.id)))
   throw Error('호수가 녹으면 갈대 군락을 놓을 수 있어요.');
- if(next.some(r=>!reedSpot(s,r)))throw Error(streamPreviewOpen(s)
+ const misplaced=next.find(r=>!reedSpot(s,r));
+ if(misplaced)throw Object.assign(Error(streamPreviewOpen(s)
   ?'호숫가나 시냇가의 얕은 물에 갈대를 심어주세요. 징검다리 양끝을 비워주세요.'
-  :'동쪽 호수의 얕은 물가에 갈대를 심어주세요.');
+  :'동쪽 호수의 얕은 물가에 갈대를 심어주세요.'),{point:{x:misplaced.x,y:misplaced.y}});
  // Older saves can already have a planted reed beside a painted stand. Check spacing when a stand actually moves.
  const moved=r=>!sameReedSpot(r,reedAt(s,r.id));
  if(next.some((r,i)=>next.slice(i+1).some(q=>reedGap(r,q)&&(moved(r)||moved(q)))))throw Error('갈대 군락 사이에 조금 더 간격을 두세요.');
