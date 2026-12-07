@@ -1,5 +1,6 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestWorld=api;})(globalThis,function(){
 'use strict';
+const Waterway=typeof module==='object'?require('./waterway.js'):globalThis.ForestWaterway;
 // 0.7.0 넓은 숲 (SRS v2.29). The world is the union of the open regions. The original garden keeps its 0..1 coordinates
 // (one unit = 360 x 576 world px, as before), so no saved position and no distance rule changes; the forest region adds a
 // ring of 0.25 around it (1.5x per side). Later regions (lake to the east, sea to the south, mountain to the west, snow
@@ -19,6 +20,11 @@ const HABITAT_SIGHTINGS=Object.freeze({
 const REGIONS=Object.freeze({forest:Object.freeze({x0:-.25,y0:-.25,x1:1.25,y1:1.25}),lakeshore:Object.freeze({x0:1.25,y0:-.25,x1:3.3,y1:1.25}),south:Object.freeze({x0:-.25,y0:1.25,x1:3.3,y1:2.53})});
 // Discovering the south connects this path too, including in saves that already have the south flag.
 const NORTH_PATH=Object.freeze({x0:-.25,y0:-.83,x1:3.3,y1:-.25});
+// The browser preview keeps a separate save. Android enables the same creek after the southern forest opens.
+const STREAM_PREVIEW=!globalThis.RidleyNative&&new URLSearchParams(globalThis.location?.search).get('preview')==='southern-stream';
+const STREAM_ENABLED=!!globalThis.RidleyNative||STREAM_PREVIEW;
+// Continue the southern creek to the edge of the overview.
+const SOUTH_STREAM=Object.freeze({x:-.72,y:1.91,width:4.50,end:3.02});
 // 0.9.5 (user: "호수는 확장시켜 놓자"): the shore region now holds the whole lake and the land around it (north, south and
 // east shores are walkable), so friends can walk round the water; saves that opened the 0.9.0 shore get the wider area.
 // the lake's shape (tools/build-lake-floor.py draws the same formula): water where waterD < 1; walking stops a little
@@ -27,6 +33,50 @@ const LAKE=Object.freeze({cx:2.25,cy:.56,ru:.74,rv:.46,edge:1.04,east:1.08,scent
 function waterD(x,y){return Math.hypot((x-LAKE.cx)/LAKE.ru,(y-LAKE.cy)/LAKE.rv)+.045*Math.sin(y*11+1.3)+.03*Math.sin(y*23+.4)+.02*Math.sin(x*19+2.1);}
 const lakeOpen=s=>!!s?.world?.regions?.includes('lakeshore');
 const southOpen=s=>!!s?.world?.regions?.includes('south');
+const streamPreviewOpen=s=>STREAM_ENABLED&&southOpen(s);
+const streamKits=s=>s?.world?.streamKits??0;
+const streamLayout=s=>streamPreviewOpen(s)?(Array.isArray(s.world.waterway?.points)?s.world.waterway:Waterway.defaultLayout):null;
+const STREAM_WATER=Object.freeze({close:.72,reopen:.46,base:Object.freeze({rise:0,closed:false})});
+const streamWater=s=>s.world?.streamWater??STREAM_WATER.base;
+const streamClosed=s=>streamPreviewOpen(s)&&streamWater(s).closed;
+function streamDryState(s){
+ return streamClosed(s)?{...s,world:{...s.world,streamWater:STREAM_WATER.base}}:s;
+}
+function updateStreamWater(s,rain){
+ if(!streamPreviewOpen(s))return false;
+ const {rise,closed}=streamWater(s);
+ const runoff=(rain-.46)/.54;
+ const delta=runoff>0&&streamIce(s)<.98?runoff/32:-(1-Math.min(.8,rain))*.018;
+ const next=Math.max(0,Math.min(1,rise+delta));
+ const blocked=next>=(closed?STREAM_WATER.reopen:STREAM_WATER.close);
+ if(next!==rise||blocked!==closed)s.world.streamWater={rise:next,closed:blocked};
+ return blocked!==closed;
+}
+const streamCache=new WeakMap();
+function streamGeometry(s){
+ const layout=streamLayout(s);if(!layout)return null;
+ if(!streamCache.has(layout))streamCache.set(layout,Waterway.geometry(layout));
+ return streamCache.get(layout);
+}
+function inStream(s,p){const g=streamGeometry(s);return !!g&&Waterway.contains(g,p);}
+const streamBanks=new WeakMap();
+const streamSpread=s=>Math.round(streamWater(s).rise*16)/16;
+function streamFloodGeometry(g,spread){
+ let levels=streamBanks.get(g);
+ if(!levels)streamBanks.set(g,levels=new Map());
+ if(!levels.has(spread))levels.set(spread,{...g,...Waterway.bankGeometry(g.main,1+.20*spread)});
+ return levels.get(spread);
+}
+function streamRouteGeometry(s){
+ const g=streamGeometry(s);
+ return g&&streamClosed(s)?streamFloodGeometry(g,streamSpread(s)):g;
+}
+function streamFlooded(s,p){
+ const g=streamRouteGeometry(s);
+ return !!g&&Waterway.contains(g,p);
+}
+function streamStep(s,p){const g=streamGeometry(s);return !streamClosed(s)&&!!g&&Waterway.onStep(g,p);}
+function streamCovers(s,box){const g=streamGeometry(s);return !!g&&Waterway.covers(g,box);}
 const SHELF_IDS=Object.freeze(['stone-shelf','stone-shelf-2','stone-shelf-3']);
 const STONE_SHELF=Object.freeze({x:2.63,y:1.38,rise:10});
 function stoneShelf(s,id=SHELF_IDS[0]){
@@ -57,8 +107,10 @@ const boxesOverlap=(a,b)=>a.x0<b.x1&&b.x0<a.x1&&a.y0<b.y1&&b.y0<a.y1;
 function shelfOnLand(s,shelf){
  const box=shelfBounds(shelf);
  if(!inside(s,{x:box.x0,y:box.y0})||!inside(s,{x:box.x1,y:box.y1}))return false;
+ if(streamCovers(s,box))return false;
  for(let x=0;x<=10;x++)for(let y=0;y<=3;y++){
-  if(inWater(s,{x:box.x0+(box.x1-box.x0)*x/10,y:box.y0+(box.y1-box.y0)*y/3}))return false;
+  const p={x:box.x0+(box.x1-box.x0)*x/10,y:box.y0+(box.y1-box.y0)*y/3};
+  if(inWater(s,p))return false;
  }
  return true;
 }
@@ -87,6 +139,7 @@ function boundsSlow(s){
   b=b?{x0:Math.min(b.x0,r.x0),y0:Math.min(b.y0,r.y0),x1:Math.max(b.x1,r.x1),y1:Math.max(b.y1,r.y1)}:{...r};
  }
  if(southOpen(s))b.y0=NORTH_PATH.y0;
+ if(streamPreviewOpen(s))b.y1=SOUTH_STREAM.end;
  return b||{...REGIONS.forest};
 }
 // the world rectangle shrunk by the same margins the 0..1 garden used to have against its own edges (l, t, r, b)
@@ -96,6 +149,7 @@ const walk=s=>{const c=s?.world&&cache.get(s.world);if(c&&c.ids===s.world.region
 function inside(s,p,box=walk(s)){return Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&p.x>=box.x0&&p.x<=box.x1&&p.y>=box.y0&&p.y<=box.y1;}
 function regionAt(s,point){
  if(southOpen(s)&&point?.y<NORTH_PATH.y1&&inside(s,point,NORTH_PATH))return 'north';
+ if(streamPreviewOpen(s)&&point?.y>REGIONS.south.y1&&inside(s,point,bounds(s)))return 'south';
  return Object.keys(REGIONS).reverse().find(id=>s?.world?.regions?.includes(id)&&inside(s,point,REGIONS[id]));
 }
 function pillbugPoint(s){
@@ -621,6 +675,15 @@ function iceState(s){
  }
  return OPEN_LAKE;
 }
+function streamIce(s){
+ if(!streamPreviewOpen(s))return 0;
+ if(lakeOpen(s))return iceState(s).amount**1.35;
+ if(!freezingClimate(s))return 0;
+ const {i,into,year}=seasonAt(s);
+ if(i===3)return Math.min(1,into/ICE.freeze)**1.35;
+ if(i===0&&year>0)return Math.max(0,1-into/ICE.thaw)**1.35;
+ return 0;
+}
 function updateIce(s,legacy=false){
  if(!lakeOpen(s))return;
  const {i,into,year}=seasonAt(s);
@@ -713,6 +776,18 @@ function lakeStep(s,event){if(!s.world)return;if(lakeOpen(s)){lilyStep(s);lifeSt
 // 관리자: open the shore at once, skipping the growth conditions and the three walks (settings > 개발 검수; user: "관리자 권한으로 해금 조건 푸는 설정")
 function openLake(s){if(!s.world||lakeOpen(s))return false;const st=s.world.lake??={ready:false,scents:0};st.ready=true;st.scents=Math.max(st.scents||0,LAKE.scents);st.openedAt=s.worldTick;s.world.regions=[...s.world.regions,'lakeshore'];initShoreReeds(s);return true;}
 function validate(s){if(s.world===undefined)return;
+ if(streamPreviewOpen(s)&&s.world.waterway!==undefined){
+  const layout=s.world.waterway;
+  if(!Array.isArray(layout?.points)||!Array.isArray(layout.objects)||
+   JSON.stringify(layout)!==JSON.stringify(Waterway.normalise(layout))||streamGeometry(s).fixtures.length!==layout.objects.length)
+   throw Error('물길 배치 기록을 확인해 주세요.');
+ }
+ const water=s.world.streamWater;
+ if(water!==undefined&&(!water||!Number.isFinite(water.rise)||water.rise<0||water.rise>1||
+  typeof water.closed!=='boolean'||water.rise>=STREAM_WATER.close&&!water.closed||water.rise<STREAM_WATER.reopen&&water.closed))
+  throw Error('남쪽 시냇물 수위 기록을 확인해 주세요.');
+ if(s.world.streamKits!==undefined&&(!Number.isSafeInteger(s.world.streamKits)||s.world.streamKits<0))
+  throw Error('물길 커스텀 키트 기록을 확인해 주세요.');
  if(s.world)validateReeds(s);
  const southWalk=s.world?.southWalk;
  if(southWalk!==undefined&&(!southWalk||!southOpen(s)||!Number.isSafeInteger(southWalk.until)||
@@ -747,5 +822,5 @@ function validate(s){if(s.world===undefined)return;
   if(boxes.some((box,i)=>boxes.slice(i+1).some(other=>boxesOverlap(box,other))))throw Error('돌 선반끼리 겹쳐 있어요.');
  }
  {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive)||q?.regrowAt!=null&&(!Number.isSafeInteger(q.regrowAt)||q.regrowAt<0))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
-return Object.freeze({Reeds,nearShore,freeLanding,dryLanding,fillLake,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
+return Object.freeze({Reeds,nearShore,freeLanding,dryLanding,fillLake,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,streamKits,streamLayout,streamGeometry,streamRouteGeometry,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,streamIce,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
 });

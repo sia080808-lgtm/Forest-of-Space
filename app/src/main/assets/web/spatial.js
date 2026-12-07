@@ -4,6 +4,7 @@ const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorl
 const Trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
 const Shelter=typeof module==='object'?require('./shelter.js'):globalThis.ForestShelter;
 const Neolbi=typeof module==='object'?require('./neolbi.js'):globalThis.ForestNeolbi;
+const Waterway=typeof module==='object'?require('./waterway.js'):globalThis.ForestWaterway;
 // One adult body diameter, in a fixed world coordinate system, independent of DPI.
 const GU=.10*2/3, ASPECT=1.6, distance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*ASPECT);
 const diameter=p=>GU*(p?.species==='neolbi'?Neolbi.SIZE:p?.species==='superbum'?1.7:1);
@@ -39,7 +40,7 @@ function solid(z,p,w){return w&&STONES.includes(z.type||z.id)?Math.hypot((p.x-z.
 function obstacleBlocks(z,p,w){
  return solid(z,p,w)&&!(z.top&&onRockTop(z.top,p))&&!(z.type==='spring'&&p.y>=z.y+.008&&Math.abs(p.x-z.x)<z.rx/3);
 }
-function context(s,p){const z=s.patches.find(z=>Obj().kindOf(z.id)==='shade'&&distance(z,p)<.145);if(z)return 'duck';if(s.patches.some(z=>['moss','litter'].includes(Obj().kindOf(z.id))&&distance(z,p)<.13))return 'step';if(obstacles(s).some(z=>distance(z,p)<.18))return 'avoid';return null;}
+function context(s,p){if(World.streamStep(s,p))return 'step';const z=s.patches.find(z=>Obj().kindOf(z.id)==='shade'&&distance(z,p)<.145);if(z)return 'duck';if(s.patches.some(z=>['moss','litter'].includes(Obj().kindOf(z.id))&&distance(z,p)<.13))return 'step';if(obstacles(s).some(z=>distance(z,p)<.18))return 'avoid';return null;}
 function socket(s,id,individual){const p=Obj().patch(s,id),type=Obj().kindOf(id);if(!p)return null;if(id==='shelter'&&s.shelters)return Shelter.entry(s.shelters.facilities[0]);const q={x:p.x,y:p.y+(type==='moss'?-.025:type==='litter'?-.033:type==='shelter'?.07:type==='shade'?.09:type==='spring'?.017:['rock','crevice'].includes(type)?.085:0)};
  const active=s.individuals.filter(p=>p.active).sort((a,b)=>a.id.localeCompare(b.id));if(!individual||active.length<2)return q;const i=active.findIndex(p=>p.id===individual),offset=[0,-1,1,-2,2][Math.max(0,i)];
  const candidate={x:q.x+offset*GU*.92,y:q.y+(Math.abs(offset)>1?.035:0)};return walkable(s,candidate)?candidate:q;
@@ -51,6 +52,8 @@ function iceAccess(s,id){
 function walkable(s,p,id,skip,obs,w=pad(s,id),walls=true){
  if(walls&&Shelter.blocked(s,p,id))return false;
  if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||!World.inside(s,p)||World.inWater(s,p)&&!iceAccess(s,id))return false;
+ const stream=World.streamRouteGeometry(s);
+ if(stream&&Waterway.contains(stream,p)&&(World.streamClosed(s)||!Waterway.onStep(stream,p)))return false;
  return !(obs||obstacles(s)).some(z=>!skip?.has(z.id)&&obstacleBlocks(z,p,w));
 }
 function closestFootprintPoint(z,a,dx,dy,w,left,right,top,bottom){
@@ -90,8 +93,10 @@ function segment(s,a,b,id,obs=obstacles(s)){
  const box=World.walk(s),edgeTolerance=1e-9;
  const checkBounds=left<=box.x0+edgeTolerance||right>=box.x1-edgeTolerance||top<=box.y0+edgeTolerance||bottom>=box.y1-edgeTolerance;
  const checkWater=World.mayCrossWater(s,left,top,right,bottom)&&!iceAccess(s,id);
+ const stream=World.streamRouteGeometry(s);
+ const checkStream=stream&&Waterway.overlaps(stream,left,top,right,bottom)&&(World.streamClosed(s)||!Waterway.stepLink(stream,a,b));
  const checkShelter=Shelter.overlapsPathBounds(s,left,top,right,bottom);
- if(!blockers.length&&!escape.length&&!checkBounds&&!checkWater&&!checkShelter)return true;
+ if(!blockers.length&&!escape.length&&!checkBounds&&!checkWater&&!checkStream&&!checkShelter)return true;
  // 0.8.3: the same for a start inside the shelter's walls (a friend dropped or left there): walk out, never back in.
  const out=escape.map(()=>false);let walls=checkShelter&&Shelter.blocked(s,a,id);
  for(let i=1;i<=n;i++){
@@ -102,6 +107,7 @@ function segment(s,a,b,id,obs=obstacles(s)){
    walls=blocked;
   }
   if(checkBounds&&!World.inside(s,q,box)||checkWater&&World.inWater(s,q))return false;
+  if(checkStream&&Waterway.contains(stream,q))return false;
   for(const z of blockers)if(obstacleBlocks(z,q,w))return false;
   for(let k=0;k<escape.length;k++){const inz=solid(escape[k],q,w);if(inz&&out[k])return false;if(!inz)out[k]=true;}}
  return true;}
@@ -125,7 +131,7 @@ function copyForTick(from,to){
  if(passing)passingMemo.set(to,passing);
  return to;
 }
-function layoutKey(s){const o=obstacles(s);let k=o.map(z=>z.id+':'+z.x+','+z.y+','+z.rx+','+z.ry).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage;for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
+function layoutKey(s){const o=obstacles(s);let k=o.map(z=>z.id+':'+z.x+','+z.y+','+z.rx+','+z.ry).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage;if(World.streamPreviewOpen(s))k+='|'+s.layoutRevision+':'+(World.streamClosed(s)?World.streamSpread(s):'open');for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
 function inBounds(q,b){return q.x>b.left&&q.x<b.right&&q.y>b.top&&q.y<b.bottom;}
 function avoidsBounds(a,b,bounds){
  return !bounds?.some(box=>{
@@ -149,6 +155,18 @@ function routeOnce(s,start,end,id,avoidFriends,bounds){
  const obs=obstacles(s),actor=avoidFriends&&s.individuals.find(p=>p.id===id),clear=(a,b)=>avoidsBounds(a,b,bounds)&&(!actor||clearFriends(s,actor,a,b))&&segment(s,a,b,id,obs);
  if(!end||bounds?.some(box=>inBounds(end,box))||!walkable(s,end,id,null,obs))return null;if(clear(start,end))return [end];
  const nodes=[{x:start.x,y:start.y},{x:end.x,y:end.y}];
+ const stream=World.streamRouteGeometry(s);
+ if(stream&&Math.max(start.y,end.y)>=stream.box.y0){
+  if(!World.streamClosed(s))for(const crossing of stream.crossings)for(const q of crossing.nodes)if(walkable(s,q,id,null,obs))nodes.push(q);
+  // A bend can hide a dry approach from the crossing. Keep a few guide points along its banks.
+  for(const polygon of stream.outlines)for(let i=4;i<polygon.length-4;i+=12){
+   const p=polygon[i],a=polygon[i-1],b=polygon[i+1],length=Math.max(.001,distance(a,b));
+   for(const side of [-1,1]){
+    const q={x:p.x-side*(b.y-a.y)*.024/length,y:p.y+side*(b.x-a.x)*.024/length};
+    if(walkable(s,q,id,null,obs))nodes.push(q);
+   }
+  }
+ }
  // Give the visibility graph corners around open water for trips to and from the far bank.
  const lake=World.LAKE;
  if(Math.max(start.x,end.x)>lake.cx&&World.lakeOpen(s)&&!iceAccess(s,id)){
@@ -192,7 +210,7 @@ function placement(s,id,p,correct=true){
  if(usable(p))return {ok:true,x:p.x,y:p.y,corrected:false};
  if(correct){for(let r=GU/4;r<=GU+1e-9;r+=GU/4)for(let k=0;k<16;k++){const a=k*Math.PI/8,q={x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r/ASPECT};if(usable(q))return {ok:true,...q,corrected:true};}}
  if(!World.inside(s,p))return {ok:false,message:'숲 안쪽의 빈자리를 골라주세요.'};
- if(World.inWater(s,p)&&!World.iceEntry(s))return {ok:false,message:'물 위에는 놓을 수 없어요. 가까운 땅을 골라주세요.'};
+ if(World.inStream(s,p)||World.inWater(s,p)&&!World.iceEntry(s))return {ok:false,message:'물 위에는 놓을 수 없어요. 가까운 땅을 골라주세요.'};
  return {ok:false,message:'바위나 친구를 피해 걸어갈 수 있는 자리를 골라주세요.'};
 }
 function gait(p,s){if(s.weather.wind>=60)return {kind:p.energy<40?'walk':'run',speed:GU*(p.energy<40?1:1.6)};

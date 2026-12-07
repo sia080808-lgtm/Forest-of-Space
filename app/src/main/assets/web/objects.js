@@ -297,7 +297,7 @@ const SHELF_LINGER=28,SHELF_RETURN=180,SHELF_ENERGY=1;
 const SHELF_MEMORY_LIMIT=4;
 const SHELF_RECALL_RADIUS=1.05,SHELF_FRIEND_RECALL=.88,SHELF_SOLO_RECALL=.37;
 const AFFINITY=Object.freeze({sharedSeconds:15,interval:180,daily:2,familiar:3,close:8});
-const FIRST_ACTIVITIES=new Set(['walk','shelf','after-rain']);
+const FIRST_ACTIVITIES=new Set(['walk','shelf','after-rain','creek-watch']);
 const FIRST_HELP_MIN=Object.freeze({mend:5,brush:10,swim:10});
 const shelfMeetings=new WeakMap();
 function copyForTick(from,to){
@@ -1254,6 +1254,7 @@ function validate(s){
     (v.firstHelp!==undefined&&(!v.firstHelp||!Object.hasOwn(FIRST_HELP_MIN,v.firstHelp.kind)||!v.ids.includes(v.firstHelp.by)))||
     (v.firstMetAt!==undefined&&(!Number.isSafeInteger(v.firstMetAt)||v.firstMetAt<0||v.firstMetAt>v.last))||
     (v.firstActivity!==undefined&&(!FIRST_ACTIVITIES.has(v.firstActivity)||v.firstHelp!==undefined))||
+    (v.creekWatchDay!==undefined&&(!Number.isSafeInteger(v.creekWatchDay)||v.creekWatchDay<0||v.creekWatchDay>Math.floor(s.worldTick/dep('environment').DAY_SECONDS)))||
     !Number.isInteger(v.today)||v.today<1||v.today>AFFINITY.daily||(!v.sporeHost&&v.today>v.points)||
     !Number.isSafeInteger(v.last)||v.last<0||v.last>s.worldTick||
     v.day!==Math.floor(v.last/dep('environment').DAY_SECONDS))throw Error('친밀도 기록을 확인해 주세요.');

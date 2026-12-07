@@ -724,6 +724,11 @@ function reply(s,p,paired=false){
  answer.tapped=answer.last=s.worldTick;
  return {kind:'splash',distance:0,...(paired?{rainPair:true}:{})};
 }
+function reserved(s,id){
+ const play=scenes.get(s)?.play,tick=s.worldTick-1;
+ return sips.get(s)?.get(id)?.last===tick||
+  play?.last===tick&&(play.actor===id||play.reply?.id===id&&play.reply.tapped===null);
+}
 function outing(s){
  const scene=scenes.get(s),play=scene?.play;
  if(!play||play.last!==s.worldTick||s.offline||play.layout!==s.layoutRevision)return null;
@@ -763,5 +768,5 @@ function copyForTick(from,to){
  const drinks=sips.get(from);if(drinks?.size)sips.set(to,new Map([...drinks].map(([id,sip])=>[id,{...sip}])));
  return to;
 }
-return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shelterGreeting,shake,prepare,sip,offer,offerLocal,canJoin,keepReply,move,observePuddles,observePassers,glance,passRipple,walkRipples,invite,reply,outing,live,cancel,copyForTick};
+return {pocketCapacity,collectRunoff,rainPool,groundStep,groundWater,validateGround,groundPools,observeExit,shelterGreeting,shake,prepare,sip,offer,offerLocal,canJoin,keepReply,move,observePuddles,observePassers,glance,passRipple,walkRipples,invite,reply,reserved,outing,live,cancel,copyForTick};
 });
