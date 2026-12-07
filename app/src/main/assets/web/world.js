@@ -867,6 +867,11 @@ function validate(s){if(s.world===undefined)return;
   throw Error('징검다리 통행 기록을 확인해 주세요.');
  if(s.world.streamKits!==undefined&&(!Number.isSafeInteger(s.world.streamKits)||s.world.streamKits<0))
   throw Error('물길 커스텀 키트 기록을 확인해 주세요.');
+ const presets=s.world.waterwayPresets;
+ if(presets!==undefined&&(!southOpen(s)||!presets||typeof presets!=='object'||Array.isArray(presets)||
+  Object.entries(presets).some(([slot,shape])=>!Waterway.presetSlots.includes(slot)||!shape||
+   JSON.stringify(shape)!==JSON.stringify(Waterway.presetShape(shape.points,shape.bank)))))
+  throw Error('물길 배치안 기록을 확인해 주세요.');
  if(s.world)validateReeds(s);
  const southWalk=s.world?.southWalk;
  if(southWalk!==undefined&&(!southWalk||!southOpen(s)||!Number.isSafeInteger(southWalk.until)||

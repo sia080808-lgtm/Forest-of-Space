@@ -44,7 +44,8 @@ function obstacleBlocks(z,p,w){
 }
 function context(s,p){if(World.streamStep(s,p))return 'step';const z=s.patches.find(z=>Obj().kindOf(z.id)==='shade'&&distance(z,p)<.145);if(z)return 'duck';if(s.patches.some(z=>['moss','litter'].includes(Obj().kindOf(z.id))&&distance(z,p)<.13))return 'step';if(obstacles(s).some(z=>distance(z,p)<.18))return 'avoid';return null;}
 function socket(s,id,individual){const p=Obj().patch(s,id),type=Obj().kindOf(id);if(!p)return null;if(id==='shelter'&&s.shelters)return Shelter.entry(s.shelters.facilities[0]);const q={x:p.x,y:p.y+(type==='moss'?-.025:type==='litter'?-.033:type==='shelter'?.07:type==='shade'?.09:type==='spring'?.017:['rock','crevice'].includes(type)?.085:0)};
- const active=s.individuals.filter(p=>p.active).sort((a,b)=>a.id.localeCompare(b.id));if(!individual||active.length<2)return q;const i=active.findIndex(p=>p.id===individual),offset=[0,-1,1,-2,2][Math.max(0,i)];
+ if(!individual)return q;
+ const active=s.individuals.filter(p=>p.active).sort((a,b)=>a.id.localeCompare(b.id));if(active.length<2)return q;const i=active.findIndex(p=>p.id===individual),offset=[0,-1,1,-2,2][Math.max(0,i)];
  const candidate={x:q.x+offset*GU*.92,y:q.y+(Math.abs(offset)>1?.035:0)};return walkable(s,candidate)?candidate:q;
 }
 function iceAccess(s,id){
@@ -263,14 +264,17 @@ function planFor(s,p,destination,replanAfter,bounds){const ice=iceAccess(s,p.id)
   plan=routeOnce(s,p,destination,p.id,true,bounds,bank);
   if(!plan&&!LEGACY){LEGACY=true;try{plan=routeOnce(s,p,destination,p.id,true,bounds,bank);legacy=!!plan;}finally{LEGACY=false;}}
  }
- p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};p.walkPlan.layout=s.layoutRevision;if(ice)p.walkPlan.ice=true;return plan;}
+ p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};
+ if(bank===false)p.walkPlan.floodBlocked=true;
+ p.walkPlan.layout=s.layoutRevision;if(ice)p.walkPlan.ice=true;return plan;}
 function travel(s,p,destination,replanAfter=0,bounds,pace=1){if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}delete p.canopyClosing;const plan=planFor(s,p,destination,replanAfter,bounds),g=gait(p,s),path=[{x:p.x,y:p.y}];const speed=g.speed*pace;let left=speed;
- if(!plan)return {kind:'idle',path,distance:0,arrived:false};
+ if(!plan)return {kind:'idle',path,distance:0,arrived:false,...(World.streamClosed(s)&&p.walkPlan?.floodBlocked?{floodBlocked:true}:{})};
  /* 1.2.9 (user: "길을 막고 있으면 그 자리에서 두세 번 서성이다가 지나가더라"): a corner of the kept way that the friend had already
  walked through was kept as its next point, so the next second it turned back to it and paced to and fro until the way was
  searched again (up to 8 s). A corner it reaches is now dropped from the kept way */const wp=p.walkPlan?.pts;let moved=0;for(const q of plan){const d=distance(p,q),n=Math.min(d,left);if(d){const nx=p.x+(q.x-p.x)*n/d,ny=p.y+(q.y-p.y)*n/d;if(!clearFriends(s,p,p,{x:nx,y:ny}))break;p.x=nx;p.y=ny;}moved+=n;left-=n;path.push({x:p.x,y:p.y});if(n>=d-1e-12&&wp&&wp.length>1&&Math.abs(wp[0].x-q.x)<1e-9&&Math.abs(wp[0].y-q.y)<1e-9)wp.shift();if(left<=1e-9)break;}
- return {kind:moved>1e-8?(pace<1?'slow':g.kind):'idle',path,distance:moved,duration:moved/speed,arrived:distance(p,destination)<.001};
+ return {kind:moved>1e-8?(pace<1?'slow':g.kind):'idle',path,distance:moved,duration:moved/speed,arrived:distance(p,destination)<.001,destination:{x:destination.x,y:destination.y}};
 }
+const floodSeparates=(s,from,to)=>floodRouteBank(s,from,to)===false;
 // Give one outdoor walker room to step aside before normal pathfinding takes over.
 const PASS_SECONDS=4,PASS_COOLDOWN=9;
 function leisureGoal(s,p){
@@ -452,5 +456,5 @@ function stepDirectly(s,p,to){
  p.x+=(to.x-p.x)*moved/d;p.y+=(to.y-p.y)*moved/d;
  return {kind:g.kind,path:[from,{x:p.x,y:p.y}],distance:moved,duration:moved/g.speed,arrived:moved===d};
 }
-return {diameter,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,copyForTick,placement,gait,travel,preparePassing,passageStep,canStepDirectly,stepDirectly,rockTop,onRock};
+return {diameter,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,copyForTick,placement,gait,travel,floodSeparates,preparePassing,passageStep,canStepDirectly,stepDirectly,rockTop,onRock};
 });

@@ -289,6 +289,11 @@ function snap(layout,g=geometry(layout)){
 function samePoints(a,b){
  return a.points.every((p,i)=>p.x===b.points[i].x&&p.y===b.points[i].y);
 }
+const presetSlots=Object.freeze(['1','2','3']);
+function presetShape(points,bank){
+ const layout=normalise({points,bank});
+ return {points:layout.points,...(layout.bank?{bank:layout.bank}:{})};
+}
 function withPoints(saved,points){
  const layout=normalise({...saved,points});
  if(samePoints(saved,layout))return layout;
@@ -300,5 +305,5 @@ function withPoints(saved,points){
  return layout;
 }
 
-return Object.freeze({defaultLayout,defaults,legacyDefaults,crossingIds,bankPropIds,bankPins,editable,limits,minX,maxX,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints});
+return Object.freeze({defaultLayout,defaults,legacyDefaults,crossingIds,bankPropIds,bankPins,editable,limits,minX,maxX,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints,presetShape,presetSlots});
 });

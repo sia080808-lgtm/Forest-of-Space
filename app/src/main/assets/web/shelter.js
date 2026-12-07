@@ -350,7 +350,11 @@ function placementError(s,f,replaceId){
  const approaches=springApproaches(candidate,Space);
  for(const z of candidate.shelters.facilities){
   const door=entry(z);
-  if(!approaches.some(({point})=>Space.route(candidate,door,point)))return '입구에서 샘터까지 이어지는 통로를 비워주세요.';
+  if(!Space.walkable(candidate,door)||!approaches.some(({point})=>Space.route(candidate,door,point))){
+   return Object.assign(Error('입구에서 샘터까지 이어지는 통로를 비워주세요.'),{
+    routeImpact:{kind:'passage',status:'blocked',label:name(z)+' 입구',blockedEntrance:door}
+   });
+  }
  }
  return null;
 }
