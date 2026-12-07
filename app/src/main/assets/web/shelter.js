@@ -319,7 +319,7 @@ function plan(s,id,kind,point){
  if(kind!=='flip'&&point&&Number.isFinite(point.x)){f.x=point.x;f.y=point.y;}
  if(point&&'flip' in point){if(point.flip)f.flip=true;else delete f.flip;}
  const error=placementError(s,f,copying?undefined:old?.id);
- if(error)throw Error(error);
+ if(error)throw typeof error==='string'?Error(error):error;
  return f;
 }
 function setupBounds(f){
@@ -337,7 +337,12 @@ function placementError(s,f,replaceId){
  for(const z of s.shelters.facilities.filter(z=>z.id!==replaceId)){const q=transform(z);if(box.l<q.x+210+q.extra&&box.r>q.x+20&&box.t<q.y+318*q.sy&&box.b>q.y+20)return '다른 쉼터와 입구가 겹쳐요.';}
  const O=typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
  for(const z of [...s.patches.filter(z=>z.id!=='shelter'),...O.springs(s)]){const x=z.x*360,y=z.y*576;if(x>box.l-20&&x<box.r+20&&y>box.t-5&&y<box.b+18)return '주변 지형을 조금 옮겨 쉼터와 출입 공간을 비워주세요.';}
- if(s.individuals.some(p=>p.active&&p.x*360>box.l&&p.x*360<box.r&&p.y*576>box.t&&p.y*576<box.b))return '친구가 있는 자리를 비워주세요.';const candidate=World.streamDryState({...s,shelters:{...s.shelters,facilities:s.shelters.facilities.filter(z=>z.id!==replaceId).concat(f)}});const Space=typeof module==='object'?require('./spatial.js'):globalThis.ForestSpace;for(const z of candidate.shelters.facilities)if(!Space.route(candidate,entry(z),Space.socket(candidate,'spring')))return '입구에서 샘터까지 이어지는 통로를 비워주세요.';return null;}
+ if(s.individuals.some(p=>p.active&&p.x*360>box.l&&p.x*360<box.r&&p.y*576>box.t&&p.y*576<box.b))return '친구가 있는 자리를 비워주세요.';const candidate=World.streamDryState({...s,shelters:{...s.shelters,facilities:s.shelters.facilities.filter(z=>z.id!==replaceId).concat(f)}});if(World.streamPreviewOpen(s)){
+  const Creek=typeof module==='object'?require('./creek-neighbors.js'):globalThis.ForestCreekNeighbors;
+  const conflict=Creek.sites(s).find(p=>World.inside(s,p,setupBounds(f)))??Creek.displaced(s,candidate);
+  if(conflict)return Object.assign(Error(Creek.collisionText(conflict)),{point:{x:conflict.x,y:conflict.y}});
+ }
+ const Space=typeof module==='object'?require('./spatial.js'):globalThis.ForestSpace;for(const z of candidate.shelters.facilities)if(!Space.route(candidate,entry(z),Space.socket(candidate,'spring')))return '입구에서 샘터까지 이어지는 통로를 비워주세요.';return null;}
 function build(s,id,kind,point){const f=plan(s,id,kind,point);/* 1.2.13 (user: "쉼터 옮길 때 교감, 물 … 확인 필요하면서 안되는 거임?"): moving, flipping, storing or adding a shelter changes the layout, so running friend-to-friend sessions (엘레판 그늘·물 나눔) and object tasks are ended first, the same as moving any other object; otherwise the save check refused the change with "교감·물 출처 기록을 확인해 주세요" */const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{social:'ForestSocial',objects:'ForestObjects'}[n]];if(s.social)dep('social').invalidate(s);if(s.objects)dep('objects').invalidate(s);if(kind==='store'){s.shelters.stored.push({...facility(s,id)});s.shelters.facilities=s.shelters.facilities.filter(f=>f.id!==id);}else if(kind==='add'||kind==='restore'||kind==='copy'){s.shelters.facilities.push(f);const kept=s.shelters.stored.findIndex(z=>z.id===f.id);if(kept>=0)s.shelters.stored.splice(kept,1);else s.shelters.nextId++;}else{const t=facility(s,id);Object.assign(t,f,{revision:f.revision+1});if(!f.flip)delete t.flip;}s.layoutRevision++;return s;}
 function discoverSouth(s,event){
  if(!World.southReady(s))return false;

@@ -1867,6 +1867,78 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  importSave(initialSave);
  console.log('PASS: reed repeat placement keeps the camera, writes once, and stops when sunlight runs out');
 }
+{
+ const native=win.Forest,W=native.World,garden=native.clone(initialSave);
+ garden.worldTick=14475;garden.sunlight.balance=80;
+ native.World.openLake(garden);assert.ok(native.Shelter.discoverSouth(garden));
+ const treeId='willow-1',bank=W.streamGeometry(garden).main.find(p=>p.x>2.1);
+ const willow=native.Trees.candidates(garden,'willow',bank).find(point=>{
+  if(point.y<1.65)return false;
+  try{native.validateLayout(garden,{[treeId]:point});return true;}catch{return false;}
+ });
+ native.layout(garden,{[treeId]:willow});
+ importSave(garden);
+ const t=native.Trees.active(getState())[0],dir=native.Trees.direction(t),stream=scene.streamPreview;
+ click('[data-tab="decorate"]');click('[data-patch="willow-1"]');
+ openEditorMenu();click('[data-action="willow-mirror"]');
+ assert.equal(native.Trees.direction(scene.editorItems().find(p=>p.id===treeId)),-dir);
+ const pickAt=scene.pickAt;
+ for(const id of ['stream-fall','creek-moss-log','creek-riffle-stone']){
+  const spot=[...W.streamGeometry(getState()).fixtures,...win.ForestCreekNeighbors.sites(getState())].find(p=>p.id===id);
+  scene.pickFrame=[];
+  scene.pickAt=()=>({kind:'creek-prop',id});
+  wp('pointerdown',spot);wp('pointerup',spot);
+  assert.equal(stream.target.id,id);
+  assert.equal(stream.saveButton.disabled,true);
+  stream.cancelButton.click();
+  assert.equal(scene.editing,true);
+  assert.equal(native.Trees.direction(scene.editorItems().find(p=>p.id===treeId)),-dir);
+ }
+ scene.pickAt=pickAt;scene.pickFrame=null;
+ click('[data-action="save-layout"]');
+ assert.equal(native.Trees.direction(native.Trees.active(saved)[0]),-dir);
+ click('#sunlight-balance');click(shopCard('stream-crossing'));
+ assert.ok(stream.ui.classList.contains('stream-placement'));
+ assert.equal(stream.title.textContent,'징검다리 놓기');
+ assert.equal(stream.status.textContent,'배치 가능');
+ assert.equal(stream.saveButton.disabled,false);
+ const marker=stream.handles.find(entry=>entry.mode==='prop').handle;
+ assert.equal(marker.hidden,false);
+ const good={...stream.requestedPoint},wrong=scene.camera.screen({x:good.x,y:good.y-.55});
+ const center=scene.camera.screen(stream.propPoint);
+ pointer(marker,'pointerdown',center.x,center.y+72);
+ pointer(marker,'pointermove',wrong.x,wrong.y+72);
+ assert.equal(stream.status.textContent,'배치 불가');
+ assert.equal(stream.saveButton.disabled,true);
+ pointer(marker,'pointercancel',wrong.x,wrong.y+72);
+ assert.equal(stream.status.textContent,'배치 가능');
+ const cost=native.Sunlight.prices['stream-crossing'],balance=saved.sunlight.balance;
+ stream.saveButton.click();
+ assert.ok(stream.ui.hidden);
+ assert.equal(W.streamGeometry(saved).crossings.length,1);
+ assert.equal(saved.sunlight.balance,balance-cost);
+ const [bridge]=W.streamCrossings(saved);
+ const bridgeCard='[data-action="move-stream-crossing"][data-id="'+bridge.id+'"]';
+ click('[data-tab="decorate"]');click(bridgeCard);
+ assert.equal(stream.storeButton.hidden,false);
+ stream.storeButton.click();
+ assert.equal(W.streamCrossings(saved).length,0);
+ assert.match(win.document.querySelector(bridgeCard).textContent,/보관 중/);
+ click(bridgeCard);
+ assert.equal(stream.saveButton.textContent,'꺼내 놓기');
+ const touch=(target,type)=>target.dispatchEvent(new win.PointerEvent(type,{
+  bubbles:true,cancelable:true,pointerType:'touch',pointerId:11,isPrimary:true,clientX:260,clientY:638
+ }));
+ touch(stream.saveButton,'pointerdown');touch(stream.saveButton,'pointerup');
+ const underlying=win.document.querySelector('[data-action="save-layout"]');
+ assert.ok(underlying,'restoring goes back to the editor');
+ underlying.dispatchEvent(new win.MouseEvent('click',{bubbles:true,cancelable:true,detail:1,clientX:260,clientY:638}));
+ assert.equal(scene.editing,true,'a compatibility click cannot close the underlying editor');
+ assert.equal(W.streamCrossings(saved)[0].id,bridge.id);
+ assert.equal(W.storedStreamCrossings(saved).length,0);
+ assert.equal(saved.sunlight.balance,balance-cost);
+ console.log('PASS: creek placement opens from the map, preserves drafts, saves a flipped willow and restores the same crossing without a second charge');
+}
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');

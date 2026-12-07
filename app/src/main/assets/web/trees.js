@@ -54,9 +54,14 @@ const unlocked=(s,type)=>Object.hasOwn(TYPES,type)&&(type!=='willow'||World.lake
 const count=(s,type,positions={})=>new Set([...all(s).map(t=>t.id),...Object.keys(positions)].filter(id=>kind(id)===type)).size;
 const nextId=(s,type,positions={})=>Object.keys(IDS).find(id=>kind(id)===type&&!Object.hasOwn(positions,id)&&!all(s).some(t=>t.id===id));
 function drafts(s,positions={},seedlings=true){
- const records=all(s).map(t=>!t.stored&&Object.hasOwn(positions,t.id)?{...t,x:positions[t.id].x,y:positions[t.id].y}:t);
+ const records=all(s).map(t=>{
+  if(t.stored||!Object.hasOwn(positions,t.id))return t;
+  const {x,y,flip}=positions[t.id];
+  return {...t,x,y,...(flip===undefined?{}:{flip})};
+ });
  for(const [id,p] of Object.entries(positions))if(kind(id)&&!records.some(t=>t.id===id)){
   const tree={id,x:p.x,y:p.y};
+  if(p.flip!==undefined)tree.flip=p.flip;
   if(seedlings)tree.growthAge=0;
   records.push(tree);
  }
@@ -65,12 +70,11 @@ function drafts(s,positions={},seedlings=true){
 function restoreDrafts(s,id,point){
  return all(s).map(t=>t.id===id&&t.stored?{...t,x:point.x,y:point.y,stored:false}:t);
 }
-const willowOffset=x=>x>World.LAKE.cx?-.047:.047;
-const direction=t=>kind(t.id)==='willow'&&t.x>World.LAKE.cx?-1:1;
+const direction=t=>kind(t.id)==='willow'&&(t.flip??(t.x>World.LAKE.cx))?-1:1;
 function canopy(t){
  const type=kind(t.id),d=TYPES[type];
  const m=coverScale(t);
- return {x:t.x+(type==='willow'?willowOffset(t.x)*m:0),y:t.y+.043*m,rx:d.rx*m,ry:d.ry*m};
+ return {x:t.x+(type==='willow'?direction(t)*.047*m:0),y:t.y+.043*m,rx:d.rx*m,ry:d.ry*m};
 }
 const inside=(ellipse,p)=>Math.hypot((p.x-ellipse.x)/ellipse.rx,(p.y-ellipse.y)/ellipse.ry)<1;
 const trunk=t=>({id:t.id,type:'tree',x:t.x,y:t.y,rx:kind(t.id)==='zelkova'?.05:.035,ry:.022});
@@ -167,6 +171,7 @@ function creekBank(s,t){
 }
 function spotError(s,t){
  const type=kind(t.id),r=World.walk(s);
+ if(t.flip!==undefined&&(type!=='willow'||typeof t.flip!=='boolean'))return '수양버들 방향을 확인해 주세요.';
  if(!unlocked(s,type))return '호수가 열리면 수양버들을 심을 수 있어요.';
  if(!Number.isFinite(t.x)||!Number.isFinite(t.y)||t.x<r.x0+.10||t.x>r.x1-.10||t.y<r.y0+.055||t.y>r.y1-.08)return '나무를 숲 가장자리 안쪽에 심어주세요.';
  if(t.stored)return null;
@@ -243,7 +248,7 @@ function effects(s,p){
   const type=kind(t.id),d=TYPES[type],m=coverScale(t);
   const dy=p.y-(t.y+.043*m),ry=d.ry*m;
   if(Math.abs(dy)>=ry)continue;
-  const dx=p.x-(t.x+(type==='willow'?willowOffset(t.x)*m:0)),rx=d.rx*m;
+  const dx=p.x-(t.x+(type==='willow'?direction(t)*.047*m:0)),rx=d.rx*m;
   if(Math.abs(dx)>=rx||Math.hypot(dx/rx,dy/ry)>=1)continue;
   cover??={shade:0,rain:0,wind:0,willow:false};
   cover.shade=Math.max(cover.shade,d.shade*m);

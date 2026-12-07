@@ -706,6 +706,7 @@ class ForestScene {
   for(let i=this.pickFrame.length-1;i>=0;i--){
    const hit=this.pickFrame[i];
    if(editor&&(hit.kind==='pet'||hit.id==='lily-boat'||String(hit.id).startsWith('pile')))continue;
+   if(!editor&&(hit.kind==='creek-prop'||hit.kind==='stream-crossing'))continue;
    if(Math.abs(x-hit.centerX)>hit.rx+margin||Math.abs(y-hit.centerY)>hit.ry+margin)continue;
    if(!this.pickProbe){
     const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
@@ -893,7 +894,7 @@ class ForestScene {
  selectLayoutAt(point){
   if(this.pickFrame){
    const hit=this.pickAt(point,true);
-   if(hit?.kind==='facility')return this.onSelect(hit.kind,hit.id);
+   if(hit?.kind==='facility'||hit?.kind==='creek-prop'||hit?.kind==='stream-crossing')return this.onSelect(hit.kind,hit.id);
    if(hit)return this.onMove(hit.id);
    return;
   }
@@ -2457,16 +2458,19 @@ fireflies(c){const s=this.state();if(!Forest.World?.fireflies?.(s))return;const 
 ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.58))):0;if(!n)return;// Night: add light after grading, only on the near half of the ring so the body still covers the back half.
   t.save();t.translate(this.camera.tx,this.camera.ty);t.scale(this.camera.scale,this.camera.scale);t.globalCompositeOperation='lighter';t.lineCap='round';
   for(const [wd,al] of [[5,.10],[3,.18],[1.6,.32],[.7,.5]]){t.strokeStyle=`rgba(255,${wd<1?236:196},${wd<1?170:80},${al*n*(.8+.4*r.pulse)})`;t.lineWidth=wd*r.lw;t.beginPath();t.ellipse(r.x,r.y,r.rx,r.ry,0,.05,Math.PI-.05);t.stroke();}t.restore();}
- // 0.7.0 넓은 숲: the world rectangle follows the open regions; the camera is told when it changes
+ // The creek painting continues past the walkable sides. Fit the scenery, including overhanging crowns.
  syncWorld(b){
-  const k=[b.x0,b.y0,b.x1,b.y1].join();
-  if(this.worldKey===k)return;
-  this.worldKey=k;this.camera.setWorld(b);
+  const W=Forest.World,stream=W.streamPreviewOpen(this.state())?W.SOUTH_STREAM:null;
+  const x0=stream?.x??b.x0,x1=stream?stream.x+stream.width:b.x1;
+  const k=[x0,b.y0,x1,b.y1].join();
+  if(this.worldKey===k)return this.camera.bounds;
+  this.worldKey=k;this.camera.setWorld(stream?{...b,x0,x1}:b);
   if(this.initialCamera){
    const {z,cx,cy}=this.initialCamera;
    delete this.initialCamera;
    Object.assign(this.camera,{z,cx,cy});this.camera.clamp();
   }
+  return this.camera.bounds;
  }
  // the floor: the wide forest floor (garden-wide.png, baked shelter already erased) over the forest region, plus the fern
  // clumps on the new ground. Without the wide floor (old asset set) the garden floor is drawn as before.
@@ -3833,9 +3837,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(this.tick!==s.worldTick){this.tick=s.worldTick;this.tickAt=this.phase;}
   const moment=this.inspector?.momentFrame;
   const fraction=moment?this.inspector.fraction:Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
-  const cal=this.cal(),wb=Forest.World.bounds(s);
+  const cal=this.cal(),wb=this.syncWorld(Forest.World.bounds(s));
   this.drawPaper(c,this.vw,this.vh,cal);
-  this.syncWorld(wb);
   const swimming=s.world?.lake?.swim?.ids.map(id=>Forest.Swim.pose(s,id,fraction));
   const swimFor=id=>swimming?.[s.world.lake.swim.ids.indexOf(id)];
   let followedFriend,followedPlacement;
@@ -3897,7 +3900,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    shoreBird=shoreBirdArt.visit(s,s.worldTick+fraction,route,birdStart,this.shoreBirdBranchShift(route?.branch,s,cal));
   }
   const creek=globalThis.ForestCreekNeighbors;
-  const creekFrame=view.y1>=1.65&&Forest.World.streamPreviewOpen(s)?creek.frame(s,cal,fraction,(this.creekSchoolMotion??={})):null;
+  const creekFrame=view.y1>=1.65&&Forest.World.streamPreviewOpen(s)?
+   this.streamPreview?.mode==='path'?{sites:creek.sites(s),flora:[],neighbors:[]}:
+    creek.frame(s,cal,fraction,(this.creekSchoolMotion??={})):null;
   const creekVisible=creekFrame?[...creekFrame.sites,...creekFrame.flora,...creekFrame.neighbors].filter(p=>this.assets[p.id]&&
    overlapsView(view,p.x-.13,p.y-.11,p.x+.13,p.y+.04)):[];
   const south=globalThis.ForestSouthNeighbors;
@@ -3907,6 +3912,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const hedgehog=hedgeVisit&&south.frame(this.southVisitMemo??={},s,hedgeVisit,s.worldTick+fraction,[],s.settings.reducedMotion);
   this.butterflyPerch=null;this.butterflyHost=null;this.meadowCricketSite=null;
   if(this.liveHabitatFrames){
+   if(this.assets['creek-kingfisher'])this.liveHabitatFrames.push(...creek.observations(s,cal,fraction,creekFrame?.neighbors));
    if(this.assets['south-hedgehog']&&hedgehog?.resting&&hedgehog.opacity>.45)
     this.liveHabitatFrames.push({kind:'hedgehog-leaf-rest',episode:hedgeVisit.at,point:hedgehog.restPoint,
      tracePoint:{x:hedgehog.x,y:hedgehog.y},pile:hedgehog.habitatId,completesAt:hedgeVisit.at+south.HEDGE_REST_END});
@@ -4001,7 +4007,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      layer.youngButterfly.kind==='chrysalis'?this.assets.meadowChrysalis:this.assets.meadowCaterpillar);
     else if(layer.cricket)ForestMeadowSeasons.paintCricket(c,layer.cricket,w,h,this.assets.meadowCricket);
     else if(layer.shoreBird)shoreBirdArt.paint(c,this.assets.shoreBird,layer.shoreBird,w,h);
-    else if(layer.creekPose)creek.paint(c,layer.creekPose,w,h,this.assets[layer.creekPose.id]);
+    else if(layer.creekPose){
+     const pose=layer.creekPose,art=this.assets[pose.id];
+     creek.paint(c,pose,w,h,art);
+     if(this.editing&&art&&Object.hasOwn(creek.HABITATS,pose.id)){
+      const x=pose.x*w,y=pose.y*h,height=pose.width*art.height/art.width;
+      this.rememberPick(c,'creek-prop',pose.id,[x-pose.width/2,y-height,pose.width,height*1.25],
+       target=>creek.paint(target,pose,w,h,art));
+     }
+    }
     else if(layer.southNeighbor){
      const pose=layer.southNeighbor;
      south.paint(c,pose,w,h,this.assets[pose.climb?'squirrelClimb':south.sightingId(pose.kind)]);
@@ -4196,7 +4210,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    let photoOnRock=false;{const V=typeof ForestVitals!=='undefined'?ForestVitals:null;if(V&&p!==guest&&s.mode==='game'){const g=V.photoGrade(s,p,Forest.light(s,p),Forest.Shelter.inside(s,p));
     // on the rock: 볕 쬐기 only when the rock warms it (a cold day), 슈퍼 광합성 (big motes) whenever it photosynthesises there
     if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s)?'bask':photoOnRock?'photo':'rest';}
-    else if(kind==='idle'&&!(strollPose?.pose==='look'&&(p.stroll?.south||strollPose.place==='shore'))&&(g==='good'||g==='near'||motion?.sunlight)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.hangout&&!motion.distance)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
+    else if(kind==='idle'&&!(strollPose?.pose==='look'&&(p.stroll?.south||strollPose.place==='shore'||strollPose.place==='creek'))&&(g==='good'||g==='near'||motion?.sunlight)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.hangout&&!motion.distance)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
    if(placement.pose)kind=placement.pose;
    const friendship=moment?moment.friendship?.[p.id]:globalThis.ForestFriendship?.pose(s,p);
    if(friendship?.face&&(p.species!=='madi'||Math.abs(travelDx)<=1e-6)){
@@ -4517,6 +4531,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     });
    }
   }else if(this.facilityPreview)this.drawShelterEditLabels(c);
+  const creekConflict=this.streamPreview?.pathConflict??this.creekPlacementConflict;
+  if(creekConflict)this.drawEditMarker(c,creekConflict,false);
   this.seasonFall(c,w,h,base);{/* Wind-blown leaves are anchored to the world. */const B=(typeof ForestWorld!=='undefined'?ForestWorld:null)?.bounds?.(s)||{x0:0,y0:0,x1:1,y1:1},bw=B.x1-B.x0,bh=B.y1-B.y0;c.save();c.translate(B.x0*w,B.y0*h);ForestEffects.particles(c,s,bw*w,bh*h,phase,this.assets,bw*bh);c.restore();}this.shelterDebug();c.restore();
   ForestEffects.rain(c,s,this.vw,this.vh,phase);
   ForestEffects.snowfall(c,s,this.vw,this.vh,phase);
