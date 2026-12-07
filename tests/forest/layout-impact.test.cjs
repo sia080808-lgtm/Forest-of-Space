@@ -104,3 +104,25 @@ test('the editor can pass its already verified draft and avoid repeating the ful
  const independent={...F,Shelter:{...F.Shelter,plan(){throw Error('unnecessary repeated validation');}}};
  assert.equal(preview(independent,s,{kind:'shelter',id:'shelter-0',facility}).status,'open');
 });
+
+test('moving an object identifies its blocked destination without applying the draft',()=>{
+ const s=F.create(1,88),before=F.clone(s),draft={shade:{x:.27,y:.58}};
+ assert.throws(()=>F.validateLayout(s,draft),error=>{
+  assert.match(error.message,/길을 비워주세요/);
+  assert.equal(error.routeImpact.kind,'passage');
+  assert.equal(error.routeImpact.label,'잎 그늘');
+  assert.equal(error.routeImpact.blockedEntrance.x,.27);
+  assert.ok(Math.abs(error.routeImpact.blockedEntrance.y-.67)<1e-9);
+  return true;
+ });
+ assert.deepEqual(s,before);
+});
+
+test('the old base shelter doorway stays walkable when a route could otherwise escape from it',()=>{
+ const s=F.create(0,18),draft={rock:{x:.2311111111111111,y:.3789930555555556}};
+ assert.throws(()=>F.validateLayout(s,draft),error=>{
+  assert.equal(error.routeImpact.label,'기본 쉼터 입구');
+  assert.deepEqual(error.routeImpact.blockedEntrance,F.Space.socket(s,'shelter'));
+  return true;
+ });
+});

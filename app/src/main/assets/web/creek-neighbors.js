@@ -523,14 +523,62 @@ function rest(s,p){
  Vit.energyPts(p,gain);
  p.creekRest={last:s.worldTick,left:ongoing?before.left-1:LOG_REST.seconds-1,
   after:ongoing?before.after:s.worldTick+LOG_REST.interval};
+ if(p.creekRest.left===0)rememberRest(s,p,log.id);
  if(p.stroll){
   if(p.stroll.arrivedAt!=null)p.stroll.arrivedAt++;
   else p.stroll.deadline++;
  }
- return {kind:'rest',distance:0,quietSeat:true,creekLog:true};
+ return {kind:'rest',distance:0,quietSeat:true,creekLog:true,creekLogId:log.id};
 }
 
+const FAVORITE_VISITS=2,PAIR_MIN=3,PAIR_DURATION=5,PAIR_COOLDOWN=120;
+function favoriteId(s,id){
+ return World.southOpen(s)&&(id===FALL||Object.hasOwn(HABITATS,id)||
+  Object.hasOwn(HABITATS,kind(id))&&records(s).some(r=>r.id===id));
+}
+function rememberRest(s,p,id){
+ if(!favoriteId(s,id))return;
+ const list=p.creekFavorites??=[],row=list.find(r=>r.id===id);
+ if(row){row.visits=Math.min(999,row.visits+1);row.tick=s.worldTick;}
+ else list.push({id,visits:1,tick:s.worldTick});
+}
+function favorite(s,p){
+ const list=(p?.creekFavorites??[]).filter(r=>r.visits>=FAVORITE_VISITS)
+  .sort((a,b)=>b.visits-a.visits||b.tick-a.tick||a.id.localeCompare(b.id));
+ for(const row of list){
+  const spot=row.id===FALL?waterfallBanks(s).sort((a,b)=>Space.distance(a,p)-Space.distance(b,p))[0]:sites(s).find(q=>q.id===row.id);
+  if(spot)return {id:row.id,label:caption(row.id),point:{x:spot.x,y:spot.y}};
+ }
+ return null;
+}
+function captureMeetings(s,held,remember){
+ if(!World.streamPreviewOpen(s))return;
+ const byPlace=new Map();
+ for(const p of s.individuals){
+  const m=p.motion,t=p.stroll;
+  if(!p.active||p.id===held||p.mounted||m?.tick!==s.worldTick||m.distance!==0||
+   p.shelter?.phase!=='outside'||p.objectTask||p.shelterRequest)continue;
+  const log=m.creekLogId;
+  const id=log??m.creekRestSpot;
+  const age=log?LOG_REST.seconds-1-p.creekRest.left:s.worldTick-t?.arrivedAt;
+  if(!id||age<PAIR_MIN||!strollSafe(s,p,id)||favorite(s,p)?.id!==id||World.streamFlooded(s,p))continue;
+  const nearby=byPlace.get(id)??[],saved=s.placeMemories?.[id];
+  const cooling=saved&&s.worldTick-saved.tick<PAIR_COOLDOWN;
+  if(cooling&&(s.worldTick-saved.tick>=PAIR_DURATION||!saved.people.some(q=>q.id===p.id)))continue;
+  const first=nearby.find(q=>Space.distance(p,q)<=.24&&Space.segment(s,p,q,p.id));
+  if(!first){nearby.push(p);byPlace.set(id,nearby);continue;}
+  if(!cooling)remember(id,first,p);
+  p.motion.creekTogether=first.motion.creekTogether=id;
+  byPlace.delete(id);
+ }
+}
 function validateRest(s,p){
+ const favorites=p.creekFavorites;
+ if(favorites!==undefined&&(!Array.isArray(favorites)||favorites.length>7||
+  new Set(favorites.map(row=>row?.id)).size!==favorites.length||
+  favorites.some(row=>!row||!favoriteId(s,row.id)||!Number.isSafeInteger(row.visits)||
+   row.visits<1||row.visits>999||!Number.isSafeInteger(row.tick)||row.tick<0||row.tick>s.worldTick)))
+  throw Error('시냇가 단골 자리 기록을 확인해 주세요.');
  const r=p.creekRest;
  if(r===undefined)return;
  if(!r||!Number.isSafeInteger(r.last)||r.last<0||r.last>s.worldTick||!Number.isSafeInteger(r.left)||
@@ -574,5 +622,5 @@ function paint(c,p,w,h,asset){
  c.restore();
 }
 
-return {HABITATS,PLANTS,SPECIES,JOURNAL_SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,kind,artKey,artPath,records,flipped,stock,nextId,isPurchasedId,isPlant,caption,growth,validateDecor,recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,placementPose,frame,observations,strollSafe,strollSite,strollDestination,watchTarget,rest,validateRest,spriteBounds,placeSprite,paint};
+return {HABITATS,PLANTS,SPECIES,JOURNAL_SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,kind,artKey,artPath,records,flipped,stock,nextId,isPurchasedId,isPlant,caption,growth,validateDecor,recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,placementPose,frame,observations,strollSafe,strollSite,strollDestination,watchTarget,rest,validateRest,favoriteId,rememberRest,favorite,captureMeetings,spriteBounds,placeSprite,paint};
 });

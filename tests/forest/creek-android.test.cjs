@@ -705,3 +705,84 @@ test('a finished waterfall visit gives one energy point and high water prevents 
  assert.equal(p.energy,72+100/maxEnergy);
  assert.equal(p.stroll,undefined);
 });
+
+test('three private waterway slots keep shapes without a kit and preserve live bridges when used',()=>{
+ const s=decoratedCreek(),W=F.World,baseline=F.clone(W.streamLayout(s)),balance=s.sunlight.balance;
+ const draft=F.clone(baseline);
+ draft.points[4].y=2.28;
+ assert.ok(F.previewWaterway(s,draft));
+ assert.throws(()=>F.setWaterway(s,draft),/키트/);
+ F.saveWaterwayPreset(s,'1',draft);
+ F.saveWaterwayPreset(s,'2',baseline);
+ assert.throws(()=>F.saveWaterwayPreset(s,'4',draft),/배치안/);
+ assert.throws(()=>F.saveWaterwayPreset(s,'3',{points:{length:draft.points.length}}),/배치안/);
+ assert.equal(s.sunlight.balance,balance);
+ assert.equal(W.streamKits(s),0);
+ assert.deepEqual(W.streamLayout(s),baseline);
+ const preset=F.migrate(F.clone(s)).world.waterwayPresets['1'];
+ assert.deepEqual(preset.points,draft.points);
+ assert.equal(preset.bank,baseline.bank);
+ const bridge=W.streamCrossings(s)[0];
+ F.storeStreamCrossing(s,bridge.id);
+ F.buyWaterwayKit(s);
+ F.setWaterway(s,preset);
+ assert.equal(W.streamKits(s),0);
+ assert.equal(W.streamCrossings(s).length,0);
+ assert.equal(W.storedStreamCrossings(s)[0].id,bridge.id);
+ F.valid(s);
+});
+
+test('a friend travel note uses the actual shortcut goal and distinguishes blocked crossings from waiting',()=>{
+ const s=decoratedCreek(),[p]=s.individuals,S=F.Space;
+ F.layout(s,{'spring-2':{x:1.95,y:2.79}});
+ Object.assign(p,{x:1.63,y:2.7});
+ const point=S.socket(s,'spring-2',p.id);
+ p.objectTask={object:'spring-2',...point};
+ p.motion={...S.travel(s,p,point),tick:s.worldTick};
+ assert.deepEqual(F.friendTravelInfo(s,p),{point,label:'샘터 2',note:''});
+ p.motion={kind:'idle',tick:s.worldTick,shelterQueue:true};
+ assert.match(F.friendTravelInfo(s,p).note,/쉼터 입구/);
+ s.world.streamWater={rise:.95,closed:true};
+ p.motion={...S.travel(s,p,S.socket(s,'spring')),tick:s.worldTick};
+ const blocked=F.friendTravelInfo(s,p);
+ assert.match(blocked.note,/징검다리가 잠겨/);
+ assert.equal(blocked.point,null);
+ p.motion.tick--;
+ assert.equal(F.friendTravelInfo(s,p),null);
+});
+
+test('repeated creek rests follow stable purchased IDs and shared rest records only actual overlap',()=>{
+ const s=decoratedCreek(),id=Creek.nextId(s,'creek-riffle-stone'),[a]=s.individuals;
+ const point=creekSpotFor(s,id);
+ F.moveCreekProp(s,point,id);
+ Creek.rememberRest(s,a,id);
+ assert.equal(Creek.favorite(s,a),null);
+ Creek.rememberRest(s,a,id);
+ assert.equal(Creek.favorite(s,a)?.id,id);
+ F.storeCreekProp(s,id);
+ assert.equal(Creek.favorite(s,a),null);
+ const loaded=F.migrate(F.clone(s));
+ F.moveCreekProp(loaded,point,id);
+ assert.equal(Creek.favorite(loaded,loaded.individuals[0])?.id,id);
+ loaded.environment.calendar.start=loaded.worldTick-100;
+ Object.assign(loaded.weather,{kind:'sun',wind:5,intensity:0,transition:0});
+ const spot=Creek.at(loaded,id),p=loaded.individuals[0],q={...F.clone(p),id:'another',name:'친구'};
+ loaded.individuals.push(q);
+ for(const friend of [p,q]){
+  Object.assign(friend,{x:spot.x,y:spot.y,shelter:{phase:'outside'},
+   stroll:{creek:id,arrivedAt:loaded.worldTick-4},motion:{tick:loaded.worldTick,kind:'idle',distance:0,creekRestSpot:id}});
+ }
+ q.x+=.04;
+ const record=(place,x,y)=>F.PlaceMemories.creekMeeting(loaded,place,x,y);
+ const needs=[p.energy,q.energy];
+ Creek.captureMeetings(loaded,q.id,record);
+ assert.equal(F.PlaceMemories.latest(loaded,id),null);
+ Creek.captureMeetings(loaded,null,record);
+ assert.match(F.PlaceMemories.latest(loaded,id)?.text,/단골 물가/);
+ assert.equal(p.motion.creekTogether,id);
+ assert.deepEqual([p.energy,q.energy],needs);
+ delete p.motion.creekTogether;
+ q.motion={tick:loaded.worldTick,kind:'walk',distance:.011};
+ Creek.captureMeetings(loaded,null,()=>assert.fail('a moving friend is not resting'));
+ assert.equal(p.motion.creekTogether,undefined);
+});

@@ -5,6 +5,7 @@
  if(typeof module==='object')module.exports=api;else root.ForestPlaceMemories=api;
 })(globalThis,function(World,Trees,Shelter,Env,Recruitment,Objects){
 'use strict';
+const Creek=()=>typeof module==='object'?require('./creek-neighbors'):globalThis.ForestCreekNeighbors;
 const TREE_KINDS=new Set(['perch','chat','fish']);
 const DAY=Env.DAY_SECONDS,SETTLED=3;
 const WALK_NOTES={
@@ -35,12 +36,17 @@ function group(s,id){
  if(World.SHELF_IDS.includes(id)&&World.stoneShelf(s,id))return 'shelf';
  if(Trees.kind(id)&&Trees.all(s).some(tree=>tree.id===id))return 'tree';
  if(Shelter.facility(s,id)||s.shelters?.stored?.some(f=>f.id===id))return 'shelter';
+ if(Creek().favoriteId(s,id))return 'creek';
  return '';
 }
 function remember(s,id,kind,friends,arrival){
  const memory={kind,tick:s.worldTick,people:friends.map(p=>({id:p.id,name:p.name}))};
  if(arrival!==undefined)memory.arrival=arrival;
  (s.placeMemories??={})[id]=memory;
+}
+function creekMeeting(s,id,a,b){
+ remember(s,id,'creek',[a,b]);
+ return latest(s,id).text;
 }
 function meeting(s,activity,a,b,place,arrival){
  if(!place)return;
@@ -82,7 +88,8 @@ const verbs={
  chat:'그늘에서 수다를 떨었어요.',
  fish:'물가에서 같이 송사리를 봤어요.',
  shelf:'돌선반에 나란히 앉아 쉬었어요.',
- shelter:'쉼터에서 쉬었어요.'
+ shelter:'쉼터에서 쉬었어요.',
+ creek:'같은 단골 물가에서 잠깐 나란히 쉬었어요.'
 };
 function latest(s,id){
  const type=group(s,id),stored=s.placeMemories?.[id];
@@ -122,11 +129,11 @@ function validate(s){
   if(!validKind||!Number.isSafeInteger(m.tick)||m.tick<0||m.tick>s.worldTick||!Array.isArray(m.people)||
      m.people.length<1||m.people.length>2||m.people.some(p=>typeof p?.id!=='string'||!/^[-A-Za-z0-9_]{1,100}$/.test(p.id)||
       typeof p.name!=='string'||p.name.length>40)||new Set(m.people.map(p=>p.id)).size!==m.people.length||
-     (m.kind==='shelf'||m.kind==='chat'||m.kind==='fish')&&m.people.length!==2||
+     (m.kind==='shelf'||m.kind==='chat'||m.kind==='fish'||m.kind==='creek')&&m.people.length!==2||
      m.arrival!==undefined&&(m.kind!=='shelf'||!Number.isSafeInteger(m.arrival)||m.arrival<0||m.arrival>m.tick))invalid();
  }
 }
 const updated=s=>Object.values(s.placeMemories??{}).some(m=>m.tick===s.worldTick)||
  Object.values(s.trailMemories??{}).some(m=>m.tick===s.worldTick);
-return {meeting,capture,latest,validate,updated,trailStories};
+return {meeting,creekMeeting,capture,latest,validate,updated,trailStories};
 });

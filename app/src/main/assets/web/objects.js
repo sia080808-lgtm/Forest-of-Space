@@ -808,13 +808,15 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
  if(t.puddle){const d=dep('skills').puddles(s).find(x=>x.id===t.puddle),n=d?Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B,d.W)):0;if(d){d.W-=n;p.B+=n;}
   if(!d||d.W<=eps||p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){delete p.stroll;if(p.guideTo?.id===t.puddle)delete p.guideTo;p.objectNeeds??=needs(p);p.objectNeeds.water=p.B<LAKE_DRINK.target-eps;p.justDrank=p.B>=LAKE_DRINK.target-eps;p.drinkCycle=false;p.nextObjectChoice=s.worldTick;}return {kind:n>0?'drink':'idle',water:n,distance:0};}
  if(s.worldTick-t.arrivedAt>=t.linger){
-  if(t.creek===dep('creek-neighbors').FALL&&p.energy<80){
+  const Creek=dep('creek-neighbors');
+  if(t.creek)Creek.rememberRest(s,p,t.creek);
+  if(t.creek===Creek.FALL&&p.energy<80){
    const V=dep('vitals');
    V.energyPts(p,Math.min(1,(80-p.energy)*V.band(p).max/100));
   }
   delete p.stroll;p.nextObjectChoice=s.worldTick;
  }
- else if(t.creek)return {kind:'idle',distance:0};
+ else if(t.creek)return {kind:'idle',distance:0,creekRestSpot:t.creek};
  return null;}
 // 0.9.4 물가에서 물 마시기 (SRS v2.33 LK-07): once the shore is open (not frozen), a thirsty friend walks to the water's edge
 // to drink when it is nearer than the spring or the spring is nearly empty. The lake never runs dry; what a friend drinks

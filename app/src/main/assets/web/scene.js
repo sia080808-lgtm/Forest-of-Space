@@ -874,9 +874,9 @@ class ForestScene {
   c.restore();
  }
  drawLayoutRoute(c){
-  const impact=this.layoutImpact;
+  const impact=this.layoutBlockedRoute??this.layoutImpact;
   if((!this.editing&&!this.shopPreview&&!this.restorePreview&&!this.facilityPreview)||!impact)return;
-  const shelter=impact.kind==='shelter',blocked=shelter&&impact.status==='blocked';
+  const shelter=impact.kind==='shelter'||impact.kind==='passage',blocked=shelter&&impact.status==='blocked';
   if(!impact.valid&&!blocked)return;
   const path=shelter?(blocked?impact.blockedPath:impact.path):impact.elephan?.path;
   const point=shelter?(blocked?impact.blockedPoint??impact.blockedEntrance??impact.entrance:impact.entrance):path?.at(-1);
@@ -887,13 +887,13 @@ class ForestScene {
   if(path?.length>1){
    c.beginPath();path.forEach(({x,y},i)=>i?c.lineTo(x*w,y*h):c.moveTo(x*w,y*h));
    c.lineWidth=4*px;c.strokeStyle='#fff9e8dc';c.stroke();
-   c.lineWidth=1.8*px;c.strokeStyle='#4c6a48';c.setLineDash([6*px,5*px]);c.stroke();c.setLineDash([]);
+   c.lineWidth=1.8*px;c.strokeStyle=ink;c.setLineDash([6*px,5*px]);c.stroke();c.setLineDash([]);
   }
   if(point){
    c.translate(point.x*w,point.y*h);c.scale(px,px);
    c.beginPath();c.arc(0,0,6,0,Math.PI*2);
    c.fillStyle='#fff9e8';c.fill();c.lineWidth=1.5;c.strokeStyle=ink;c.stroke();
-   if(blocked&&impact.blockedPoint){
+   if(blocked){
     c.beginPath();c.moveTo(-2,-2);c.lineTo(2,2);c.moveTo(2,-2);c.lineTo(-2,2);c.stroke();
    }
   }
@@ -4558,6 +4558,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }else if(this.facilityPreview)this.drawShelterEditLabels(c);
   const creekConflict=this.streamPreview?.comparing?null:this.streamPreview?.pathConflict??this.creekPlacementConflict;
   if(creekConflict)this.drawEditMarker(c,creekConflict,false);
+  if(this.destinationMark){
+   if(this.phase>=this.destinationMark.until)this.destinationMark=null;
+   else if(!this.inspector&&!this.editing&&!this.streamPreview?.active)this.drawEditMarker(c,this.destinationMark.point);
+  }
   this.seasonFall(c,w,h,base);{/* Wind-blown leaves are anchored to the world. */const B=(typeof ForestWorld!=='undefined'?ForestWorld:null)?.bounds?.(s)||{x0:0,y0:0,x1:1,y1:1},bw=B.x1-B.x0,bh=B.y1-B.y0;c.save();c.translate(B.x0*w,B.y0*h);ForestEffects.particles(c,s,bw*w,bh*h,phase,this.assets,bw*bh);c.restore();}this.shelterDebug();c.restore();
   ForestEffects.rain(c,s,this.vw,this.vh,phase);
   ForestEffects.snowfall(c,s,this.vw,this.vh,phase);

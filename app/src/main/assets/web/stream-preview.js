@@ -391,8 +391,8 @@
  }
 
  class StreamPreview{
-  constructor(scene,{checkPath,savePath,savePlacement,checkPlacement,storePlacement}){
-   Object.assign(this,{scene,checkPath,savePath,savePlacement,checkPlacement,storePlacement});
+  constructor(scene,{checkPath,savePath,openPresets,savePlacement,checkPlacement,storePlacement}){
+   Object.assign(this,{scene,checkPath,savePath,openPresets,savePlacement,checkPlacement,storePlacement});
   }
 
   get saved(){return Forest.World.streamLayout(this.scene.state())||W.defaultLayout;}
@@ -525,7 +525,7 @@
   }
 
   beginPath(){
-   if(!Forest.World.streamPreviewOpen(this.scene.state())||!Forest.World.streamKits(this.scene.state()))return;
+   if(!Forest.World.streamPreviewOpen(this.scene.state()))return;
    this.mode='path';this.draft=W.normalise(this.saved);this.pathHistory=[];this.comparing=false;
    const camera=this.scene.camera;
    this.previousOcclusion=camera.bottom;
@@ -563,6 +563,14 @@
   }
 
   snapshotPath(){return this.draft.points.map(point=>({...point}));}
+
+  loadPreset(preset){
+   if(this.mode!=='path'||this.drag)return;
+   const before=this.snapshotPath();
+   this.comparing=false;
+   this.draft.points=W.presetShape(preset.points,this.saved.bank).points;
+   this.finishPathChange(before);
+  }
 
   finishPathChange(before){
    if(!W.samePoints({points:before},this.draft)){
@@ -660,6 +668,7 @@
     if(points){this.draft.points=points;this.updatePathGuide();}
    },this.pathTools);
    this.compareButton=button('원래 물길 보기',()=>{this.comparing=!this.comparing;this.sync();},this.pathTools);
+   this.presetButton=button('배치안',()=>this.openPresets(),this.pathTools);
    this.conflictButton=button('겹치는 자리',()=>{
     if(!this.pathConflict)return;
     const camera=this.scene.camera;
@@ -711,6 +720,7 @@
      this.saveButton.disabled=true;
      this.resetButton.disabled=true;
      this.undoButton.disabled=this.compareButton.disabled=this.conflictButton.disabled=true;
+     this.presetButton.disabled=true;
      if(this.status.textContent!=='배치 확인 중')this.status.textContent='배치 확인 중';
      move(position(e),this.drag.start);e.stopPropagation();
     };
@@ -764,6 +774,7 @@
    this.compareButton.disabled=!changed||busy;
    this.compareButton.textContent=this.comparing?'편집한 물길 보기':'원래 물길 보기';
    this.compareButton.setAttribute('aria-pressed',String(this.comparing));
+   this.presetButton.disabled=busy||this.comparing;
    this.conflictButton.hidden=!path||!this.pathConflict||this.comparing;
    this.conflictButton.disabled=busy;
    this.resetButton.hidden=!path;
@@ -773,14 +784,15 @@
    this.mirrorButton.hidden=!prop;
    this.mirrorButton.disabled=!!this.drag;
    this.mirrorButton.setAttribute('aria-pressed',String(!!this.target?.flip));
-   this.saveButton.textContent=path?'저장 · 키트 1개':this.target?.stored?'꺼내 놓기':this.target?.id&&!this.target.purchase?'배치 저장':
+   const hasKit=path&&Forest.World.streamKits(this.scene.state())>0;
+   this.saveButton.textContent=path?(hasKit?'저장 · 키트 1개':'키트 필요'):this.target?.stored?'꺼내 놓기':this.target?.id&&!this.target.purchase?'배치 저장':
     (this.target?.planting?'심기':'놓기')+' · 햇볕 '+(this.target?.price??Forest.Sunlight.prices['stream-crossing']);
    const unchanged=this.original&&this.previewProp&&
     this.original.flip===this.previewProp.flip&&Math.hypot(this.original.x-this.previewProp.x,(this.original.y-this.previewProp.y)*1.6)<.0005;
    const checking=busy||(path?this.pathChecking:this.propChecking);
    const valid=!checking&&(path?!this.comparing&&!this.pathError&&changed:!!this.previewProp&&!unchanged);
    const invalid=Boolean(path?!this.comparing&&this.pathError:this.propError);
-   this.saveButton.disabled=!valid;
+   this.saveButton.disabled=!valid||path&&!hasKit;
    const surface=this.target?.water?'얕은 물':this.target?.kind==='bank'?'마른 둑':'물길 위';
    const note=path?(this.comparing?'저장된 물길을 보고 있어요.':this.pathError||'초록색 표시를 상하좌우로 끌어 물길의 굽이를 바꿔요.'):
     prop?(this.propError||'표시를 끌어 '+surface+'에 놓을 자리를 골라요.'):'';
