@@ -47,13 +47,13 @@ function treePerch(s,id,type,m){
 function model(s,id){
  const reed=F.World.Reeds.at(s,id);
  if(reed){
-  const status=F.World.Reeds.status(s,reed),ready=status.stage===2;
+  const status=F.World.Reeds.status(s,reed),ready=status.stage===2,creek=F.World.Reeds.creekArea(reed);
   const shell=F.World.Reeds.shell(s,reed)>0,E=F.Environment;
   const morning=shell&&Math.floor(reed.shellAt/E.DAY_SECONDS)===Math.floor(s.worldTick/E.DAY_SECONDS)&&reed.shellAt%E.DAY_SECONDS<E.TIME_START.noon;
-  return {id,name:F.World.Reeds.name(id),description:'호수 얕은 물가에 뿌리내린 갈대예요.',
-   status:shell?(morning?'오늘 아침':'조금 전')+' 여기서 잠자리가 날아갔어요.':ready?'물가 생물이 쉴 수 있어요':status.winter?'추운 계절에는 성장이 쉬어가요':'따뜻한 계절에 자라요',
+  return {id,name:F.World.Reeds.name(id),description:(creek?'시냇가':'호숫가')+'의 얕은 물에 뿌리내린 갈대예요.',
+   status:shell?(morning?'오늘 아침':'조금 전')+' 여기서 잠자리가 날아갔어요.':ready?(creek?'다 자랐어요':'물가 생물이 쉴 수 있어요'):status.winter?'추운 계절에는 성장이 쉬어가요':'따뜻한 계절에 자라요',
    rows:[['성장 단계',status.name],...(!ready?[['다음 단계까지','게임 시간 약 '+Math.ceil(status.seconds/60)+'분']]:[])],
-   effects:['다 자란 갈대는 여름 아침 잠자리가 날개를 펴는 자리가 되고, 바람이 잔잔한 아침에는 작은 새가 곁을 찾을 수 있어요.'],metrics:[],actions:[],gauge:null};
+   effects:creek?[]:['다 자란 갈대는 여름 아침 잠자리가 날개를 펴는 자리가 되고, 바람이 잔잔한 아침에는 작은 새가 곁을 찾을 수 있어요.'],metrics:[],actions:[],gauge:null};
  }
  if(F.World.SHELF_IDS.includes(id)){
   if(!F.World.stoneShelf(s,id))return null;
@@ -73,7 +73,7 @@ function model(s,id){
     effects:['잎과 꽃이 무성할수록 그늘이 짙어져요.'],gauge:null});
   }
   const willow=type==='willow';
-  return treePerch(s,id,type,{id,name:F.Trees.name(id),description:willow?'호숫가를 덮는 부드러운 그늘이에요.':'남쪽 숲에서 친구들이 나란히 머물 수 있는 그늘이에요.',
+  return treePerch(s,id,type,{id,name:F.Trees.name(id),description:willow?'물가를 덮는 부드러운 그늘이에요.':'남쪽 숲에서 친구들이 나란히 머물 수 있는 그늘이에요.',
    status:willow&&F.World.frozen(s)?'호수가 얼어 수분 흡수 보너스가 쉬고 있어요':'계절에 따라 그늘이 달라져요',
    metrics:[metric('shade','빛 줄임',Math.round(c.shade*100)+'%'),metric('rain','빗방울 줄임',Math.round(c.rain*100)+'%')],
    rows:[willow?['뿌리 수분 흡수',F.Trees.stage(tree)<2?'성목부터':F.World.frozen(s)?'휴식 중':absorptionLabel(F)]:['바람 줄임',Math.round(c.wind*100)+'%']],

@@ -537,9 +537,9 @@ body:has(#world.playing-moment) #toast{top:calc(100px + env(safe-area-inset-top)
 .observation-preview button{min-height:44px}
 .ed-thumb.ed-reed-thumb{background-image:url(assets/forest/meadow-plants.webp);background-size:400% 100%;background-position:100% center}
 
-/* Browser-only waterway preview controls. */
+/* Waterway and creek object controls. */
 .stream-controls{position:absolute;left:12px;top:56px;z-index:15;display:flex;flex-wrap:wrap;gap:6px;right:64px;pointer-events:none}
-.stream-controls button{pointer-events:auto;background:#f7f3e7;color:#414c3b;border:1px solid #cec7b5;border-radius:17px;padding:6px 10px;font:inherit;font-size:12px}
+.stream-controls button{pointer-events:auto;touch-action:manipulation;background:#f7f3e7;color:#414c3b;border:1px solid #cec7b5;border-radius:17px;padding:6px 10px;font:inherit;font-size:12px}
 .stream-point{position:absolute;z-index:16;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;transform:translate(-50%,-50%);border:0;border-radius:50%;background:transparent;cursor:grab;touch-action:none;box-shadow:none}
 .stream-point::before{content:'';width:20px;height:20px;border:2px solid #f7f3e7;border-radius:50%;background:#547c78;box-shadow:0 0 0 1px #547c78}
 .stream-prop-point::before{border-radius:5px;background:#837953;box-shadow:0 0 0 1px #837953}
@@ -549,6 +549,7 @@ body:has(#world.playing-moment) #toast{top:calc(100px + env(safe-area-inset-top)
 .editor .ed-stream-kit-thumb{background-image:url(assets/forest/southern-watercolor.webp);background-size:170% auto;background-position:50% 53%}
 .editor .ed-stream-crossing-thumb{position:relative;background:none}
 .editor .ed-stream-crossing-thumb i{position:absolute;width:53%;height:53%;background:url(assets/forest/terrain.png) 0 0/300% 200% no-repeat}
+.editor .ed-thumb.ed-creek-thumb{background-size:contain;background-position:center}
 .editor .ed-stream-crossing-thumb i:nth-child(1){top:1%;left:46%}
 .editor .ed-stream-crossing-thumb i:nth-child(2){top:23%;left:27%;transform:scaleX(-1)}
 .editor .ed-stream-crossing-thumb i:nth-child(3){top:45%;left:0%}

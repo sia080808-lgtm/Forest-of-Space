@@ -55,29 +55,72 @@ const smooth=t=>{const v=clamp(t);return v*v*(3-2*v);};
 const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
 const spots=new WeakMap();
 
+function bankSite(ground,g,id,center,normal,side,obstacles){
+ const def=HABITATS[id],edge=center.r*Space.ASPECT;
+ const shift=d=>({x:center.x+normal.x*d,y:center.y+normal.y*d/Space.ASPECT});
+ const point=shift(side*(edge+def.pad)),water=shift(side*edge*.42);
+ if(World.regionAt(ground,point)!=='south'||World.inStream(ground,point)||!World.inStream(ground,water)||
+  !Space.walkable(ground,point,undefined,undefined,obstacles)||
+  g.fixtures.some(q=>Space.distance(q,point)<.15))return null;
+ return {...point,id,water,depth:point.y,width:def.width,opacity:1,face:1};
+}
+
+function siteAt(ground,g,id,x,side,obstacles){
+ const p=creekPoint(g,x);
+ if(!p)return null;
+ const anchor=Waterway.projection(g.main,p);
+ return bankSite(ground,g,id,anchor,anchor.normal,side,obstacles);
+}
+
 function sites(s){
  const g=World.streamGeometry(s);
  if(!g)return [];
  let cache=spots.get(g);
  if(cache?.revision===s.layoutRevision&&cache.world===s.deviceId)return cache.sites;
- const ground=World.streamDryState(s),obstacles=Space.obstacles(ground),sites=[];
- for(const [id,def] of Object.entries(HABITATS)){
-  for(const slide of [0,-.15,.15,-.30,.30]){
-   const center=g.main.find(p=>p.x>=def.x+slide);
-   if(!center)continue;
-   const {normal}=Waterway.projection(g.main,center);
-   const shift=d=>({x:center.x+normal.x*d,y:center.y+normal.y*d/Space.ASPECT});
-   const edge=center.r*Space.ASPECT,point=shift(def.side*(edge+def.pad));
-   const water=shift(def.side*edge*.42);
-   if(World.regionAt(s,point)!=='south'||!World.inStream(s,water)||!Space.walkable(ground,point,undefined,undefined,obstacles)||
-    g.fixtures.some(q=>Space.distance(q,point)<.15)||sites.some(q=>Space.distance(q,point)<.23))continue;
-   sites.push({...point,id,water,depth:point.y,width:def.width,opacity:1,face:1});
-   break;
+ const pins=s.world.creekBanks??{};
+ const ground=World.streamDryState(s),obstacles=Space.obstacles(ground),placed=[];
+ const ids=Object.keys(HABITATS);
+ const fits=point=>point&&!placed.some(q=>Space.distance(q,point)<.23);
+ for(const id of ids){
+  const pin=pins[id];
+  if(!pin)continue;
+  const point=siteAt(ground,g,id,pin.x,pin.side,obstacles);
+  if(fits(point))placed.push(point);
+ }
+ for(const id of ids){
+  if(placed.some(p=>p.id===id))continue;
+  const def=HABITATS[id],pin=pins[id];
+  const steps=[0,-.15,.15,-.30,.30];
+  const alternatives=pin?steps.slice(1).map(dx=>({x:pin.x+dx,side:pin.side,exact:true})): [];
+  for(const {x,side,exact} of [...alternatives,...steps.map(dx=>({x:def.x+dx,side:def.side}))]){
+   let point;
+   if(exact)point=siteAt(ground,g,id,x,side,obstacles);
+   else{
+    const center=g.main.find(p=>p.x>=x);
+    if(!center)continue;
+    const {normal}=Waterway.projection(g.main,center);
+    point=bankSite(ground,g,id,center,normal,side,obstacles);
+   }
+   if(fits(point)){placed.push(point);break;}
   }
  }
- cache={world:s.deviceId,revision:s.layoutRevision,sites};
+ const ordered=ids.map(id=>placed.find(p=>p.id===id)).filter(Boolean);
+ cache={world:s.deviceId,revision:s.layoutRevision,sites:ordered};
  spots.set(g,cache);
- return sites;
+ return ordered;
+}
+
+function bankPlacement(s,id,point){
+ const g=World.streamGeometry(s),anchor=Waterway.projection(g.main,point);
+ if(!anchor||anchor.d>.28||anchor.x<Waterway.minX||anchor.x>Waterway.maxX)
+  throw Error('시냇물 가까운 둑을 골라 주세요.');
+ const side=(point.x-anchor.x)*anchor.normal.x+(point.y-anchor.y)*Space.ASPECT*anchor.normal.y<0?-1:1;
+ const pin={x:anchor.x,side};
+ const ground=World.streamDryState(s);
+ const pose=siteAt(ground,g,id,pin.x,pin.side,Space.obstacles(ground));
+ if(!pose||sites(s).some(p=>p.id!==id&&Space.distance(p,pose)<.23))
+  throw Error('다른 사물과 겹치지 않는 마른 둑을 골라 주세요.');
+ return {pin,pose};
 }
 
 function visitStart(s,id,def){
@@ -308,5 +351,5 @@ function paint(c,p,w,h,asset){
  c.restore();
 }
 
-return {HABITATS,PLANTS,SPECIES,CATALOG,artPath,sites,frame,watchTarget,rest,validateRest,paint};
+return {HABITATS,PLANTS,SPECIES,CATALOG,artPath,sites,bankPlacement,frame,watchTarget,rest,validateRest,paint};
 });

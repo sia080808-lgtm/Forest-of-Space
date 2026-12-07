@@ -11,6 +11,7 @@ const channel=[
 const outerBank=[1.87,2.28,2.68,2.72,2.70,2.69,2.71,2.70,2.72,2.73,2.76,2.82,2.99,3.31];
 const editable=Object.freeze([4,5,7,9,11]);
 const waterfall=Object.freeze({id:'stream-fall',kind:'waterfall',x:.30,y:2.31});
+const bankPropIds=Object.freeze(['creek-moss-log','creek-riffle-stone']);
 const crossingIds=Object.freeze(['stream-stones','stream-ford','stream-stones-3']);
 const defaultLayout=Object.freeze({points:Object.freeze(channel),objects:Object.freeze([waterfall])});
 const defaults=()=>normalise();
@@ -25,6 +26,16 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*ASPECT);
 const mid=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,r:(a.r+b.r)*.5});
 const offset=(p,n,amount)=>({x:p.x+n.x*amount,y:p.y+n.y*amount/ASPECT});
 function unit(a,b){const len=distance(a,b)||1;return {x:-(b.y-a.y)*ASPECT/len,y:(b.x-a.x)/len};}
+
+function bankPins(input){
+ const pins={};
+ for(const id of bankPropIds){
+  const pin=input?.[id];
+  if(Number.isFinite(pin?.x)&&(pin.side===-1||pin.side===1))
+   pins[id]={x:clamp(pin.x,minX,maxX),side:pin.side};
+ }
+ return pins;
+}
 
 function normalise(input){
  const outer=input?.bank==='outer';
@@ -222,5 +233,5 @@ function withPoints(saved,points){
  return layout;
 }
 
-return Object.freeze({defaultLayout,defaults,legacyDefaults,crossingIds,editable,limits,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,covers,projection,snap,samePoints,withPoints});
+return Object.freeze({defaultLayout,defaults,legacyDefaults,crossingIds,bankPropIds,bankPins,editable,limits,minX,maxX,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,covers,projection,snap,samePoints,withPoints});
 });

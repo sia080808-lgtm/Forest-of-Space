@@ -65,6 +65,12 @@ test('a creek edit can be saved while friends are in an ongoing social activity'
  s.individuals.push(canopy);
  F.Social.prepare(s);
  assert.ok(s.social.sessions.some(session=>session.type==='CANOPY'));
+ const reeds=F.World.Reeds;
+ const id=reeds.ids.find(id=>!reeds.at(s,id));
+ const [point]=reeds.candidates(s,{x:.9,y:2.42});
+ const planted=F.transaction(s,trial=>F.layout(trial,{[id]:point},{purchase:true}),()=>true);
+ assert.equal(planted.social.sessions.length,0);
+ assert.ok(reeds.creekArea(reeds.at(planted,id)));
  const next=F.transaction(s,trial=>F.placeStreamCrossing(trial,{x:1.59,y:2.42}),()=>true);
  assert.equal(next.social.sessions.length,0);
  assert.equal(F.World.streamGeometry(next).crossings.length,1);
@@ -83,6 +89,35 @@ function localFriends(watch){
  if(watch)s.individuals.push({...structuredClone(p),id:'observer-two',name:'방울이',x:site.x+.08});
  return s;
 }
+
+test('creek reeds grow on the shallow banks without blocking crossings or hosting lake wildlife',()=>{
+ const s=localFriends(false),W=F.World,R=W.Reeds;
+ s.sunlight.balance=80;
+ F.placeStreamCrossing(s,{x:1.59,y:2.42});
+ const [bridge]=W.streamGeometry(s).crossings;
+ const id=R.ids.find(id=>!R.at(s,id));
+ for(const node of bridge.nodes)assert.throws(()=>F.validateLayout(s,{[id]:node}),/징검다리/);
+ const [p]=R.candidates(s,{x:.9,y:2.42});
+ assert.ok(W.inStream(s,p));
+ const balance=s.sunlight.balance;
+ const planted=F.transaction(s,trial=>F.layout(trial,{[id]:p},{purchase:true}),()=>true);
+ const reed=R.at(planted,id);
+ assert.equal(planted.sunlight.balance,balance-F.Sunlight.prices.reed);
+ assert.equal(R.limit,20);
+ R.grow(planted);
+ assert.equal(reed.age,1);
+ assert.ok(bridge.nodes.every(node=>F.Space.walkable(planted,node)));
+ reed.age=3600;
+ assert.ok(!R.mature(planted).includes(reed));
+ const loaded=F.migrate(JSON.parse(JSON.stringify(planted)));
+ assert.deepEqual(R.at(loaded,id),reed);
+ loaded.world.streamWater={rise:.95,closed:true};
+ const nextId=R.ids.find(id=>!R.at(loaded,id));
+ const newReed=R.candidates(planted,{x:.8,y:2.42}).find(q=>R.creekArea(q));
+ assert.throws(()=>F.validateLayout(loaded,{[nextId]:newReed}),/불어나면/);
+ assert.ok(R.candidates(loaded,{x:.8,y:2.42}).every(q=>!R.creekArea(q)));
+ F.valid(loaded);
+});
 
 test('a friend rests at the log for eight ticks, gains two energy points and consumes no extra water',()=>{
  const s=localFriends(false),control=F.clone(s);
@@ -166,4 +201,60 @@ test('minnows move with actual bridge crossings and rain snails emerge only afte
  assert.ok(!frame().neighbors.some(p=>p.id==='creek-river-snail'));
  s.world.streamWater={rise:.85,closed:true};
  assert.deepEqual(frame().neighbors,[]);
+});
+
+test('waterfall, moss log and riffle stone move free and preserve their rendered positions after loading',()=>{
+ const s=localFriends(false);
+ s.sunlight.balance=44;
+ const before=()=>[...F.World.streamGeometry(s).fixtures,...Creek.sites(s)];
+ for(const id of ['stream-fall','creek-moss-log','creek-riffle-stone']){
+  const old=before().find(p=>p.id===id);
+  assert.throws(()=>F.moveCreekProp(s,old,id),/바뀐 위치/);
+  const positions=F.World.streamGeometry(s).main.flatMap(p=>
+   id==='stream-fall'?[p]:[{x:p.x,y:p.y-.115},{x:p.x,y:p.y+.115}]);
+  const target=positions.find(point=>{
+   try{return F.Space.distance(old,F.previewCreekProp(s,point,id).pose)>.25;}
+   catch{return false;}
+  });
+  assert.ok(target,id);
+  const expected=F.previewCreekProp(s,target,id).pose;
+  F.moveCreekProp(s,target,id);
+  assert.ok(F.Space.distance(before().find(p=>p.id===id),expected)<.0005);
+  const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
+  const recovered=[...F.World.streamGeometry(loaded).fixtures,...Creek.sites(loaded)].find(p=>p.id===id);
+  assert.ok(F.Space.distance(recovered,expected)<.0005);
+ }
+ assert.equal(s.sunlight.balance,44);
+});
+
+test('the willow is plantable on the dry creek bank and its perch is farther away from the current',()=>{
+ const s=localFriends(false);
+ const geometry=F.World.streamGeometry(s),water=geometry.main.find(p=>p.x>2.17);
+ assert.throws(()=>F.layout(s,{'willow-1':water}),/시냇물 밖/);
+ const bank=F.Trees.candidates(s,'willow',water).find(p=>{
+  if(p.y<1.65)return false;
+  try{F.validateLayout(s,{'willow-1':p});return true;}catch{return false;}
+ });
+ assert.ok(bank);
+ F.layout(s,{'willow-1':bank});
+ const t=F.Trees.active(F.migrate(s))[0],entry=F.Trees.perchEntry(t,s);
+ const W=require(path.join(web,'waterway'));
+ assert.ok(W.projection(geometry.main,entry).d>W.projection(geometry.main,t).d);
+ assert.ok(!F.World.inStream(s,entry));
+ assert.deepEqual({x:t.x,y:t.y},bank);
+});
+
+test('the twentieth zelkova slot is available and only occupied slots count toward the cap',()=>{
+ const s=localFriends(false);
+ const tree={x:.55,y:.67,stored:true};
+ s.world.trees=Array.from({length:19},(_,i)=>({...tree,id:'zelkova-'+(i+1)}));
+ assert.equal(F.Trees.nextId(s,'zelkova'),'zelkova-20');
+ const point=F.Trees.candidates(s,'zelkova').find(p=>{
+  try{F.validateLayout(s,{'zelkova-20':p});return true;}catch{return false;}
+ });
+ F.layout(s,{'zelkova-20':point});
+ assert.equal(F.Trees.count(s,'zelkova'),20);
+ assert.equal(F.Trees.nextId(s,'zelkova'),undefined);
+ assert.equal(F.Trees.count(F.migrate(s),'zelkova'),20);
+ assert.throws(()=>F.layout(s,{'zelkova-21':point}));
 });

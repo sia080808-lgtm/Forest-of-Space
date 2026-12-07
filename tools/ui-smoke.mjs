@@ -1498,7 +1498,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const ed=win.document.getElementById('editor');
  click('[data-tab="decorate"]');
  click('[data-action="editor-mode"][data-id="shop"]');
- assert.match(ed.querySelector(shopCard('zelkova')).textContent,/0[/]5/);
+ assert.match(ed.querySelector(shopCard('zelkova')).textContent,/0[/]20/);
  click(shopCard('zelkova'));
  assert.equal(F.Trees.active(getState()).length,0,'new trees are drafts until saved');
  assert.match(ed.querySelector('[data-tree-growth]').textContent,/성목까지 자랄 수 있어요/);
@@ -1608,12 +1608,12 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  tree.stored=true;win.__qa.update();
  assert.equal(growth.disabled,true);
  tree.stored=false;
- const relocated=F.Trees.candidates(s,'cherry',tree).find(point=>{
+ const relocated=win.Forest.Trees.candidates(s,'cherry',tree).find(point=>{
   if(point.x<.2||point.x>.9||Math.abs(point.x-tree.x)<.2)return false;
-  try{F.validateLayout(s,{[tree.id]:point});return true;}catch{return false;}
+  try{win.Forest.validateLayout(s,{[tree.id]:point});return true;}catch{return false;}
  });
  assert.ok(relocated,'a free spot is available for the recorded tree');
- F.layout(s,{[tree.id]:relocated});
+ win.Forest.layout(s,{[tree.id]:relocated});
  win.__qa.update();
  scene.camera.zoom(2);
  scene.camera.follow({x:2.75,y:.6});

@@ -1,10 +1,11 @@
 (function(root,factory){
- const api=factory(typeof module==='object'?require('./world.js'):root.ForestWorld);
+ const api=typeof module==='object'?factory(require('./world.js'),require('./waterway.js')):
+  factory(root.ForestWorld,root.ForestWaterway);
  if(typeof module==='object')module.exports=api;else root.ForestTrees=api;
-})(globalThis,function(World){
+})(globalThis,function(World,Waterway){
 'use strict';
 const TYPES=Object.freeze({
- zelkova:Object.freeze({name:'느티나무',limit:5,shade:.28,rain:.30,wind:.25,rx:.23,ry:.11,width:1.02,height:.38,anchor:.51}),
+ zelkova:Object.freeze({name:'느티나무',limit:20,shade:.28,rain:.30,wind:.25,rx:.23,ry:.11,width:1.02,height:.38,anchor:.51}),
  willow:Object.freeze({name:'수양버들',limit:20,shade:.22,rain:.55,wind:0,rx:.19,ry:.095,width:.38,height:.25,anchor:.16}),
  cherry:Object.freeze({name:'산벚나무',limit:20,shade:.23,rain:0,wind:0,rx:.205,ry:.10,width:.45,height:.217,anchor:.445})
 });
@@ -154,10 +155,21 @@ function growthGuide(s,id,positions,restorePoint){
  return {...stageStatus(tree,limit),room,blockers};
 }
 const promotedNow=s=>all(s).some(t=>t.youngAt===s.worldTick||t.matureAt===s.worldTick);
+function creekBank(s,t){
+ if(t.y<World.REGIONS.south.y0)return null;
+ const g=World.streamGeometry(s);
+ if(!g)return null;
+ const anchor=Waterway.projection(g.main,t);
+ if(!anchor||anchor.d<anchor.r*1.6+.034||anchor.d>anchor.r*1.6+.23||World.inStream(s,t))return null;
+ const {normal}=anchor;
+ const side=(t.x-anchor.x)*normal.x+(t.y-anchor.y)*1.6*normal.y>=0?1:-1;
+ return {normal,side};
+}
 function spotError(s,t){
  const type=kind(t.id),r=World.walk(s);
  if(!unlocked(s,type))return '호수가 열리면 수양버들을 심을 수 있어요.';
  if(!Number.isFinite(t.x)||!Number.isFinite(t.y)||t.x<r.x0+.10||t.x>r.x1-.10||t.y<r.y0+.055||t.y>r.y1-.08)return '나무를 숲 가장자리 안쪽에 심어주세요.';
+ if(t.stored)return null;
  if(World.inStream(s,t))return '시냇물 밖에 나무를 심어주세요.';
  if(type!=='willow'){
   const inForest=World.inside(s,t,World.REGIONS.forest);
@@ -165,8 +177,10 @@ function spotError(s,t){
   const inNorth=World.southOpen(s)&&World.inside(s,t,World.NORTH_PATH);
   return inForest||inSouth||inNorth?null:TYPES[type].name+'는 이끼 숲이나 남쪽 숲, 북쪽 숲길에 심어주세요.';
  }
+ if(creekBank(s,t))return null;
  const d=World.waterD(t.x,t.y);
- return d<World.LAKE.edge+.07||d>World.LAKE.edge+.32?'수양버들은 호숫가의 땅에 심어주세요.':null;
+ if(d>=World.LAKE.edge+.07&&d<=World.LAKE.edge+.32)return null;
+ return World.streamPreviewOpen(s)?'수양버들은 호숫가나 시냇가의 마른 둑에 심어주세요.':'수양버들은 호숫가의 땅에 심어주세요.';
 }
 function candidates(s,type,view){
  if(!unlocked(s,type))return [];
@@ -194,7 +208,21 @@ function candidates(s,type,view){
  for(const r of [1.16,1.27,1.34])for(let i=0;i<24;i++){
   const a=(i+.5)*Math.PI/12;points.push({x:cx+ru*r*Math.cos(a),y:cy+rv*r*Math.sin(a)});
  }
- return points;
+ const creek=World.streamGeometry(s),banks=[];
+ if(creek)for(const [i,p] of creek.main.entries()){
+  if(i%6!==0||p.x<0||p.x>3.05||p.y<1.58)continue;
+  const {normal}=Waterway.projection(creek.main,p);
+  for(const side of [-1,1]){
+   const offset=(p.r*1.6+.11)*side;
+   const bank={x:p.x+normal.x*offset,y:p.y+normal.y*offset/1.6};
+   if(!spotError(s,{...bank,id:'willow-1'}))banks.push(bank);
+  }
+ }
+ if(view&&World.regionAt(s,view)==='south'){
+  banks.sort((a,b)=>Math.hypot(a.x-view.x,1.6*(a.y-view.y))-Math.hypot(b.x-view.x,1.6*(b.y-view.y)));
+  return [...banks,...points];
+ }
+ return [...points,...banks];
 }
 function season(s){const Env=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;return Env?.calendar(s).id||'spring';}
 const leafiness=id=>LEAVES[id]??1;
@@ -221,7 +249,7 @@ function effects(s,p){
   cover.shade=Math.max(cover.shade,d.shade*m);
   cover.rain=Math.max(cover.rain,d.rain*m);
   cover.wind=Math.max(cover.wind,d.wind*m);
-  cover.willow||=type==='willow'&&stage(t)===2&&!World.frozen(s);
+  cover.willow||=type==='willow'&&stage(t)===2&&(creekBank(s,t)?World.streamIce(s)<.98:!World.frozen(s));
  }
  if(!cover)return NO_COVER;
  return Object.assign(cover,seasonalCover(s,cover));
@@ -229,8 +257,10 @@ function effects(s,p){
 const absorption=(s,p,onMoss)=>onMoss||effects(s,p).willow?ABSORPTION:1;
 // The friend's physical position stays at the accessible foot of the tree during a visit.
 const PERCH_RETURN=240;
-function perchEntry(t){
+function perchEntry(t,s){
  if(kind(t.id)!=='willow')return {x:t.x,y:t.y+.065};
+ const bank=s&&creekBank(s,t);
+ if(bank)return {x:t.x+bank.normal.x*.067*bank.side,y:t.y+bank.normal.y*.067*bank.side/1.6};
  const {cx,cy,ru,rv}=World.LAKE;
  const dx=(t.x-cx)/ru**2,dy=(t.y-cy)/rv**2,length=Math.hypot(dx,dy);
  // Approach the trunk from the landward side, including when there is ice.
@@ -298,7 +328,7 @@ function validatePerches(s){
   if(!t||used.has(t.id))throw Error('착생 나무 기록을 확인해 주세요.');
   used.add(t.id);
   if(p.stroll?.perch){
-   const q=perchEntry(t),v=p.stroll;
+   const q=perchEntry(t,s),v=p.stroll;
    if(v.perch!==t.id||v.x!==q.x||v.y!==q.y||!p.active||p.mounted||p.objectTask||v.arrivedAt!=null&&Math.hypot(p.x-q.x,p.y-q.y)>.004)throw Error('착생 자리 기록을 확인해 주세요.');
   }
  }
