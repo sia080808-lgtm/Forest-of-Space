@@ -120,15 +120,19 @@ function greetPlayerAfterHelp(s,held,busy,onScreen){
  if(p){p.playerShelterHelp.greetedAt=s.worldTick;p.motion.playerGreeting=true;}
 }
 function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen,
- shelfInviteOnScreen=()=>true,neighborSightings,habitatSightings,allowSquirrelSeeds=true}={}){
+ shelfInviteOnScreen=()=>true,neighborSightings,habitatSightings,creekSightings,allowSquirrelSeeds=true}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
- const observed=visible&&habitatSightings?.size?Env.calendar(s):null;
+ const observed=visible&&(habitatSightings?.size||creekSightings?.size)?Env.calendar(s):null;
  const viewContext=observed&&{phase:Env.timeKey(s),weather:Env.weatherKey(s),season:observed.id,day:observed.day};
+ if(visible&&creekSightings?.size)CreekNeighbors.recordSightings(s,creekSightings,s.worldTick,{...viewContext,year:observed.year});
  s.worldTick++;Env.step(s,rng,event);World.updateIce(s);
  if(World.updateStreamWater(s,Env.precipitation(s,'rain'))){
   for(const p of s.individuals)delete p.walkPlan;
-  if(World.streamGeometry(s)?.crossings.length)event(s,'waterway',World.streamClosed(s)
-   ?'시냇물이 불어나 징검다리가 잠겼어요.':'물이 빠져 징검다리가 다시 드러났어요.');
+  const crossing=World.streamGeometry(s)?.crossings[0];
+  if(crossing){
+   World.recordStreamPassage(s,crossing);
+   event(s,'waterway',World.streamClosed(s)?'시냇물이 불어나 징검다리가 잠겼어요.':'물이 빠져 징검다리가 다시 드러났어요.');
+  }
  }
  World.Reeds.grow(s);LakeFish.step(s,event);Trees.grow(s,s.worldTick);const w=s.weather;
  // These sightings were visible in the live scene before this tick began.
@@ -987,7 +991,7 @@ function recoverStreamPosition(s,p,flood=false){
 function valid(s){
  if(!s||s.schema!==1||s.app!=='ForestOfSpace'||s.rules!==RULES)throw Error('이 버전에서 읽을 수 있는 여백의 숲 백업이 아니에요.');
  const finite=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max;
- World.validate(s);CreekNeighbors.validateDecor(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);const wb=World.bounds(s);
+ World.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);const wb=World.bounds(s);
  if(!finite(s.savedAt)||!finite(s.worldTick)||!Number.isInteger(s.worldTick)||!finite(s.layoutRevision)||!['game','landscape'].includes(s.mode)||typeof s.started!=='boolean')throw Error('시계 또는 모드 기록이 올바르지 않아요.');
  if(!s.weather||!['sun','cloud','rain','fog','snow'].includes(s.weather.kind)||!finite(s.weather.remaining,0,240)||!finite(s.weather.streak,1,2)||!finite(s.weather.intensity,0,100)||!finite(s.weather.wind,0,100)||!finite(s.weather.strongSeconds)||!finite(s.weather.transition,0,10)||!Number.isFinite(s.weather.lastRainEnd))throw Error('날씨 기록을 확인해 주세요.');
  for(const key of ['afterRainPlayedAt','afterRainSharedAt']){

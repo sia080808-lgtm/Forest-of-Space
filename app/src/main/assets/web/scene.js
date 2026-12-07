@@ -4148,16 +4148,20 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
   }
   if(this.onNeighborSighting&&interactions&&!this.paused&&!this.camera.overview){
-   const observe=(id,point,lift=0,location)=>{
-    if(!point||s.discoveries[id])return;
+   const observe=(id,point,lift=0,location,journal=false)=>{
+    if(!point||s.discoveries[id]&&!journal)return;
     const screen=this.camera.screen({x:point.x,y:point.y-lift/h});
     if(screen.x>6&&screen.x<this.vw-6&&screen.y>6&&screen.y<this.dialogueScreenHeight-6){
+     if(journal)this.onCreekObservation?.(id,point);
+     if(s.discoveries[id])return;
      if(location)(this.habitatFrames??=[]).push({id,location,screen});
      else this.onNeighborSighting(id);
     }
    };
-   if(!this.streamPreview?.active)for(const pose of creekVisible)if(pose.opacity>.52&&pose.discoverable!==false)
-    observe(creek.artKey(pose.id),pose,pose.submerged?0:(pose.lift||0)+12);
+   if(!this.streamPreview?.active)for(const pose of creekVisible)if(pose.opacity>.52&&pose.discoverable!==false){
+    const id=creek.artKey(pose.id);
+    observe(id,pose,pose.submerged?0:(pose.lift||0)+12,undefined,creek.JOURNAL_SPECIES.includes(id));
+   }
    if(lakeFish&&this.assets.gardenWide){
     if(this.assets.carp&&lakeFish.carp.alpha>.30)observe('lake-carp',lakeFish.carp,32*lakeFish.carp.lift);
     if(this.assets.catfish&&lakeFish.catfish.alpha>.30)observe('lake-catfish',lakeFish.catfish);
@@ -4552,7 +4556,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     });
    }
   }else if(this.facilityPreview)this.drawShelterEditLabels(c);
-  const creekConflict=this.streamPreview?.pathConflict??this.creekPlacementConflict;
+  const creekConflict=this.streamPreview?.comparing?null:this.streamPreview?.pathConflict??this.creekPlacementConflict;
   if(creekConflict)this.drawEditMarker(c,creekConflict,false);
   this.seasonFall(c,w,h,base);{/* Wind-blown leaves are anchored to the world. */const B=(typeof ForestWorld!=='undefined'?ForestWorld:null)?.bounds?.(s)||{x0:0,y0:0,x1:1,y1:1},bw=B.x1-B.x0,bh=B.y1-B.y0;c.save();c.translate(B.x0*w,B.y0*h);ForestEffects.particles(c,s,bw*w,bh*h,phase,this.assets,bw*bh);c.restore();}this.shelterDebug();c.restore();
   ForestEffects.rain(c,s,this.vw,this.vh,phase);
