@@ -92,8 +92,9 @@ if(F.World.STREAM_ENABLED){
   savePath:layout=>commit(next=>F.setWaterway(next,layout),()=>notice('물길을 저장했어요. 키트 1개를 사용했어요.')),
   savePlacement:(point,target)=>commit(next=>target.kind==='crossing'
    ?F.placeStreamCrossing(next,point,target.id):F.moveCreekProp(next,point,target.id),
-   ()=>notice(target.stored||!target.id?'징검다리를 놓았어요.':target.name+' 위치를 바꿨어요.')),
-  storeCrossing:id=>commit(next=>F.storeStreamCrossing(next,id),()=>notice('징검다리를 보관했어요.')),
+   ()=>notice(target.purchase||target.stored||!target.id?F.Recruitment.josa(target.name,'을','를')+' 놓았어요.':target.name+' 위치를 바꿨어요.')),
+  storePlacement:target=>commit(next=>target.kind==='crossing'?F.storeStreamCrossing(next,target.id):F.storeCreekProp(next,target.id),
+   ()=>notice(F.Recruitment.josa(target.name,'을','를')+' 보관했어요.')),
   checkPlacement:(point,target)=>{
    if(target.kind!=='crossing')return F.previewCreekProp(state,point,target.id).pose;
    const draft=F.previewStreamCrossing(state,point,target.id);
@@ -630,7 +631,7 @@ document.addEventListener('pointerdown',()=>audio.unlock(),{passive:true});
  document.addEventListener('click',e=>{if(moved&&inPanel(e)){e.stopPropagation();e.preventDefault();}moved=false;},true);}
 document.addEventListener('keydown',()=>audio.unlock(),{passive:true});
 document.addEventListener('click',e=>{if(!inspector&&foreground&&e.target.closest('button'))audio.marker('ui:'+performance.now(),'click','ui');},{passive:true});
-scene.onSelect=(kind,id)=>{closeOverlap();closeToday();if(editor&&!facilityDraft){if(kind==='creek-prop'){openCreekProp(id);return;}if(kind==='stream-crossing'){openStreamCrossing(id);return;}}if(kind==='trace'){closeCard();notice(ForestHabitatTraces.text(id));return;}if(kind==='pet'&&F.Recruitment.visible(state)?.id===id){closeCard();selected=id;scene.selected=id;showCard();return;}if(kind==='pet'&&adminOpen&&adminOn){/* 1.2.1: tapping a friend picks it without leaving the open tab (보기 · 스킬 범위 stays put) */adminFriend=id;scene.selected=id;adminFocus(id);renderAdmin();return;}if(focusedFriend!==id||kind!=='pet')releaseFriendFocus();if(kind==='pet'){selected=id;patchSelected=null;scene.selected=id;showCard();}else if(editor&&!facilityDraft&&kind==='facility'){editFacility(id,'move');}else if(editor&&!facilityDraft&&(kind==='patch'||kind==='spring')&&!String(id).startsWith('pile')){scene.selectedPatch=id;renderEditor();}else if(kind==='patch'||kind==='spring'||kind==='facility'){selected=null;scene.selected=null;patchSelected=id;showCard();}else closeCard();};
+scene.onSelect=(kind,id)=>{closeOverlap();closeToday();if(editor&&!facilityDraft){if(kind==='creek-prop'){openCreekProp(id);return;}if(kind==='stream-crossing'){openStreamCrossing(id);return;}}if(kind==='trace'){closeCard();notice(ForestHabitatTraces.text(id));return;}if(kind==='pet'&&F.Recruitment.visible(state)?.id===id){closeCard();selected=id;scene.selected=id;showCard();return;}if(kind==='pet'&&adminOpen&&adminOn){/* 1.2.1: tapping a friend picks it without leaving the open tab (보기 · 스킬 범위 stays put) */adminFriend=id;scene.selected=id;adminFocus(id);renderAdmin();return;}if(focusedFriend!==id||kind!=='pet')releaseFriendFocus();if(kind==='pet'){selected=id;patchSelected=null;scene.selected=id;showCard();}else if(editor&&!facilityDraft&&kind==='facility'){editFacility(id,'move');}else if(editor&&!facilityDraft&&(kind==='patch'||kind==='spring')&&!String(id).startsWith('pile')){scene.selectedPatch=id;renderEditor();}else if(kind==='patch'||kind==='spring'||kind==='facility'||kind==='creek-prop'){selected=null;scene.selected=null;patchSelected=id;showCard();}else closeCard();};
 scene.onMove=id=>{
  scene.selectedPatch=id;
  if(editorCategory!=='all'&&editorCategory!==editGroup(id))editorCategory='all';
@@ -1540,7 +1541,7 @@ function syncEditorViewport(){if(!editor&&focusedFriend!==null)return;const canv
 const editorViewportObserver=new ResizeObserver(syncEditorViewport);editorViewportObserver.observe($('editor'));editorViewportObserver.observe($('garden'));
 let editorCategory='all',editorMore=false,editorReturn=null,editorMode='owned';
 let shopCategory='all',shopDraft=null,shopScroll=0,shopRenderKey='';
-const SHOP_FIRST=['moss','shade','rock','zelkova','cherry','willow','reed','stream-kit','stream-crossing'];
+const SHOP_FIRST=['moss','shade','rock','zelkova','cherry','willow','reed','stream-kit','stream-crossing','creek-moss-log','creek-riffle-stone','creek-touch-me-not','creek-watermilfoil'];
 const SHOP_BENEFITS={
  moss:'물을 머금고 쉬는 친구의 기운을 채워줘요.',
  shade:'햇빛과 빗방울을 덜 맞는 그늘을 만들어요.',
@@ -1552,6 +1553,10 @@ const SHOP_BENEFITS={
  zelkova:'그늘을 만들고 큰 친구도 착생할 수 있어요.',
  willow:'호숫가와 시냇가에서 친구의 뿌리 수분 흡수를 도와요.',
  reed:'호숫가나 시냇가의 얕은 물에 심을 수 있어요.',
+ 'creek-moss-log':'친구가 쉬고 물총새가 찾아오는 둑의 자리예요.',
+ 'creek-riffle-stone':'가재와 다슬기가 찾아오는 둑의 자리예요.',
+ 'creek-touch-me-not':'마른 둑에 심으면 잎이 자라고 제철에 꽃이 피어요.',
+ 'creek-watermilfoil':'얕은 물에 심으면 버들치가 잎 사이에 숨어요.',
  cherry:'계절마다 꽃과 잎이 바뀌고 착생 자리가 생겨요.',
  shelter:'비와 바람을 피하고 기운을 회복해요.'
 };
@@ -1574,7 +1579,7 @@ function editThumb(kind){
  if(kind==='stream-kit')return '<span class="ed-thumb ed-stream-kit-thumb" aria-hidden="true"></span>';
  if(kind==='stream-crossing')return '<span class="ed-thumb ed-stream-crossing-thumb" aria-hidden="true"><i></i><i></i><i></i></span>';
  if(kind==='stream-fall')return '<span class="ed-thumb ed-stream-crossing-thumb" aria-hidden="true"><i></i><i></i></span>';
- if(Object.hasOwn(ForestCreekNeighbors.HABITATS,kind))
+ if(ForestCreekNeighbors.kind(kind))
   return '<span class="ed-thumb ed-creek-thumb" style="background-image:url('+ForestCreekNeighbors.artPath(kind)+')" aria-hidden="true"></span>';
  const index=EDIT_ART.indexOf(kind);
  return '<span class="ed-thumb" aria-hidden="true" style="background-position:'+((index%4)*100/3)+'% '+(Math.floor(index/4)*50)+'%"></span>';
@@ -1601,10 +1606,14 @@ function editorCards(items){
   id:p.id,name:'징검다리 '+(ForestWaterway.crossingIds.indexOf(p.id)+1),kind:'stream-crossing',action:'move-stream-crossing',
   kept:F.World.storedStreamCrossings(state).some(q=>q.id===p.id)
  })):[];
- if(stream)streamItems.unshift({id:'stream-fall',name:'작은 폭포',kind:'stream-fall',action:'move-creek-prop'},
-  ...ForestCreekNeighbors.sites(state).map(p=>({
-   id:p.id,name:ForestCreekNeighbors.HABITATS[p.id].name,kind:p.id,action:'move-creek-prop'
-  })));
+ if(stream){
+  const C=ForestCreekNeighbors,base=C.sites(state).filter(p=>C.kind(p.id)===p.id);
+  streamItems.unshift({id:C.FALL,name:C.caption(C.FALL),kind:C.FALL,action:'move-creek-prop'},
+   ...[...base,...C.records(state)].map(p=>({
+    id:p.id,name:C.caption(p.id)+(C.isPurchasedId(p.id)?' '+p.id.split('-').at(-1):''),
+    kind:C.kind(p.id),action:'move-creek-prop',kept:!!p.stored
+   })));
+ }
  if(stream&&kits)streamItems.unshift({id:'stream-kit',name:'물길 키트 · '+kits+'개',kind:'stream-kit',action:'use-stream-kit'});
  const cards=[...objects,...stored,...shelters,...keptShelters,...streamItems];
  const first=['moss','shade','crevice','shelter-0'];
@@ -1657,6 +1666,9 @@ function shopProducts(){
   const locked=W.southOpen(state)?'':'남쪽 숲 발견 후';
   products.push({type:'stream-kit',name:'물길 커스텀 키트',id:'stream-kit',count:W.streamKits(state),locked},
    {type:'stream-crossing',name:'징검다리',id:'stream-crossing',count:streamCrossingCount(),limit:ForestWaterway.crossingIds.length,locked});
+  const C=ForestCreekNeighbors;
+  for(const [type,{limit}] of Object.entries(C.DECOR))
+   products.push({type,name:C.caption(type),id:C.nextId(state,type),count:C.stock(state,type),limit,locked});
  }
  return products;
 }
@@ -1703,6 +1715,7 @@ function openShopPlacement(type){
  shopScroll=$('editor').querySelector('.ed-catalog').scrollTop;
  if(type==='stream-kit'){openWaterwayKit();return;}
  if(type==='stream-crossing'){openStreamCrossing();return;}
+ if(ForestCreekNeighbors.kind(type)){openCreekProp(p.id,true);return;}
  if(p.facility){startFacilityEdit(p.facility==='add'?null:p.id,p.facility);return;}
  const valid=point=>F.validateLayout(state,{[p.id]:point});
  const allowed=point=>{try{valid(point);return true;}catch{return false;}};
@@ -1779,13 +1792,24 @@ function openStreamCrossing(id){
  focusStreamPlacement(point,{id,kind:'crossing',name:'징검다리',stored:!!stored});
 }
 
-function openCreekProp(id){
- const fall=id==='stream-fall',g=F.World.streamGeometry(state);
+function openCreekProp(id,purchase=false){
+ const C=ForestCreekNeighbors,fall=id===C.FALL,g=F.World.streamGeometry(state);
  if(!g)return;
- const point=(fall?g.fixtures:ForestCreekNeighbors.sites(state)).find(p=>p.id===id);
- if(point)focusStreamPlacement(point,{
-  id,kind:fall?'fall':'bank',name:fall?'작은 폭포':ForestCreekNeighbors.HABITATS[id].name
- });
+ const record=C.records(state).find(p=>p.id===id);
+ const existing=fall?g.fixtures.find(p=>p.id===id):C.at(state,id);
+ const water=C.kind(id)===C.MILFOIL;
+ const near=record?.x??(scene.camera.world(0,scene.camera.visibleHeight).y>=g.box.y0?scene.camera.cx:1.5);
+ const sides=record?.side===1?[1,-1]:[-1,1];
+ const candidates=()=>g.main.filter((p,i)=>i%3===0).sort((a,b)=>Math.abs(a.x-near)-Math.abs(b.x-near))
+  .flatMap(p=>sides.map(side=>({x:p.x,y:p.y+side*(water?.015:.11)})));
+ const point=existing||((purchase||record?.stored)&&[C.storedSite(state,record),...candidates()].find(p=>{
+  if(!p)return false;
+  try{F.previewCreekProp(state,p,id);return true;}catch{return false;}
+ }));
+ if(!point){notice('시냇가에 놓을 수 있는 빈자리가 없어요.');return;}
+ const price=purchase?F.Sunlight.prices[C.kind(id)]:0;
+ focusStreamPlacement(point,{id,kind:fall?'fall':'bank',name:C.caption(id),purchase,price,water,
+  planting:C.isPlant(id),storable:!!record,stored:!!record?.stored});
 }
 
 function startShopPlacement(p,point){

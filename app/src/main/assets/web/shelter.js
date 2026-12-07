@@ -339,7 +339,7 @@ function placementError(s,f,replaceId){
  for(const z of [...s.patches.filter(z=>z.id!=='shelter'),...O.springs(s)]){const x=z.x*360,y=z.y*576;if(x>box.l-20&&x<box.r+20&&y>box.t-5&&y<box.b+18)return '주변 지형을 조금 옮겨 쉼터와 출입 공간을 비워주세요.';}
  if(s.individuals.some(p=>p.active&&p.x*360>box.l&&p.x*360<box.r&&p.y*576>box.t&&p.y*576<box.b))return '친구가 있는 자리를 비워주세요.';const candidate=World.streamDryState({...s,shelters:{...s.shelters,facilities:s.shelters.facilities.filter(z=>z.id!==replaceId).concat(f)}});if(World.streamPreviewOpen(s)){
   const Creek=typeof module==='object'?require('./creek-neighbors.js'):globalThis.ForestCreekNeighbors;
-  const conflict=Creek.sites(s).find(p=>World.inside(s,p,setupBounds(f)))??Creek.displaced(s,candidate);
+  const conflict=Creek.fixedSites(s).find(p=>World.inside(s,p,setupBounds(f)))??Creek.displaced(s,candidate);
   if(conflict)return Object.assign(Error(Creek.collisionText(conflict)),{point:{x:conflict.x,y:conflict.y}});
  }
  const Space=typeof module==='object'?require('./spatial.js'):globalThis.ForestSpace;for(const z of candidate.shelters.facilities)if(!Space.route(candidate,entry(z),Space.socket(candidate,'spring')))return '입구에서 샘터까지 이어지는 통로를 비워주세요.';return null;}

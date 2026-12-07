@@ -719,9 +719,10 @@ function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null
  const place=strollPlace(s,p);
  if(place==='fern'&&e<6.5)return {pose:e>=2?'sniff':'look',face:p.x>.26?-1:1,place};
  if(place==='creek'){
-  const site=dep('creek-neighbors').sites(s).find(q=>q.id===r.creek);
-  const face=site&&Math.abs(site.water.x-p.x)>.006?(site.water.x<p.x?-1:1):1;
-  return {pose:e<4?'look':'sit',face,place};
+  const C=dep('creek-neighbors'),site=C.strollSite(s,r.creek);
+  const center=C.kind(r.creek)===C.BALSAM?site:site?.water;
+  const face=center&&Math.abs(center.x-p.x)>.006?(center.x<p.x?-1:1):1;
+  return {pose:C.kind(r.creek)===C.BALSAM?(e>=2&&e<7?'sniff':'look'):e<4?'look':'sit',face,place};
  }
  if(place==='shore')return {pose:e>=sit?'sit':'look',face:p.x<World.LAKE.cx?1:-1,place};
  if(r.south){
@@ -733,7 +734,7 @@ function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null
 function cancelCreekStroll(s,p,n){
  const t=p.stroll;
  if(!t?.creek)return false;
- if(t.layout===s.layoutRevision&&dep('creek-neighbors').strollSafe(s,p)&&!World.streamFlooded(s,t)&&
+ if(t.layout===s.layoutRevision&&dep('creek-neighbors').strollSafe(s,p,t.creek)&&!World.streamFlooded(s,t)&&
   !Object.values(n).some(Boolean)&&!coldCall(s,p)&&!safetyNeed(s,p)&&!p.shelterRequest&&
   p.shelter?.phase==='outside'&&!p.skill&&!p.skillHold)return false;
  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return true;
@@ -805,7 +806,13 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   if(p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){delete p.stroll;p.objectNeeds??=needs(p);p.objectNeeds.water=false;p.justDrank=p.B>=LAKE_DRINK.target-eps;p.drinkCycle=false;p.nextObjectChoice=s.worldTick;}return {kind:n>0?'drink':'idle',water:n,distance:0};}
  if(t.puddle){const d=dep('skills').puddles(s).find(x=>x.id===t.puddle),n=d?Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B,d.W)):0;if(d){d.W-=n;p.B+=n;}
   if(!d||d.W<=eps||p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){delete p.stroll;if(p.guideTo?.id===t.puddle)delete p.guideTo;p.objectNeeds??=needs(p);p.objectNeeds.water=p.B<LAKE_DRINK.target-eps;p.justDrank=p.B>=LAKE_DRINK.target-eps;p.drinkCycle=false;p.nextObjectChoice=s.worldTick;}return {kind:n>0?'drink':'idle',water:n,distance:0};}
- if(s.worldTick-t.arrivedAt>=t.linger){delete p.stroll;p.nextObjectChoice=s.worldTick;}
+ if(s.worldTick-t.arrivedAt>=t.linger){
+  if(t.creek===dep('creek-neighbors').FALL&&p.energy<80){
+   const V=dep('vitals');
+   V.energyPts(p,Math.min(1,(80-p.energy)*V.band(p).max/100));
+  }
+  delete p.stroll;p.nextObjectChoice=s.worldTick;
+ }
  else if(t.creek)return {kind:'idle',distance:0};
  return null;}
 // 0.9.4 물가에서 물 마시기 (SRS v2.33 LK-07): once the shore is open (not frozen), a thirsty friend walks to the water's edge
@@ -1220,8 +1227,10 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   return shelfGreeting(s,p)?'근처에 있는 친구를 바라봐요':'돌 선반에 앉아 쉬고 있어요';
  }
  if(p.stroll?.creek&&!t){
-  const name=dep('creek-neighbors').HABITATS[p.stroll.creek].name;
-  return p.stroll.arrivedAt==null?name+' 곁으로 산책 가고 있어요':name+' 곁에서 시냇물을 바라봐요';
+  const C=dep('creek-neighbors'),id=p.stroll.creek,name=C.caption(id);
+  if(p.stroll.arrivedAt==null)return name+' 곁으로 산책 가고 있어요';
+  if(C.kind(id)===C.BALSAM)return '꽃핀 물봉선을 가까이에서 살펴봐요';
+  return id===C.FALL?'작은 폭포 곁에서 물소리를 들으며 쉬어요':name+' 곁에서 시냇물을 바라봐요';
  }
  if(p.stroll?.lake&&!t)return p.stroll.arrivedAt==null?'목이 말라 호수 물가로 가고 있어요':'호수 물가에서 물을 마시고 있어요';
  if(p.stroll?.heat&&!t){
@@ -1330,7 +1339,7 @@ function validate(s){
     !Number.isSafeInteger(stroll.since)||!Number.isSafeInteger(stroll.deadline)||stroll.deadline<=stroll.since))
    throw Error('더위를 식히는 산책 기록을 확인해 주세요.');
  }
- for(const p of s.individuals){const r=p.stroll;if(r&&(!Number.isFinite(r.x)||!Number.isFinite(r.y)||!f(r.since)||!f(r.deadline)||!f(r.linger,60)||r.arrivedAt!=null&&!f(r.arrivedAt)||r.stalled!=null&&!f(r.stalled,1e6)||r.lake!=null&&r.lake!=='drink'||r.amble!=null&&r.amble!==true||r.cool!=null&&r.cool!==true||r.view!=null&&r.view!==true||r.south!=null&&(r.south!==true||!World.southOpen(s))||r.creek!=null&&(!World.southOpen(s)||!Object.hasOwn(dep('creek-neighbors').HABITATS,r.creek)||!f(r.layout))))throw Error('산책 기록을 확인해 주세요.');}
+ for(const p of s.individuals){const r=p.stroll;if(r&&(!Number.isFinite(r.x)||!Number.isFinite(r.y)||!f(r.since)||!f(r.deadline)||!f(r.linger,60)||r.arrivedAt!=null&&!f(r.arrivedAt)||r.stalled!=null&&!f(r.stalled,1e6)||r.lake!=null&&r.lake!=='drink'||r.amble!=null&&r.amble!==true||r.cool!=null&&r.cool!==true||r.view!=null&&r.view!==true||r.south!=null&&(r.south!==true||!World.southOpen(s))||r.creek!=null&&(!World.southOpen(s)||!dep('creek-neighbors').caption(r.creek)||!f(r.layout))))throw Error('산책 기록을 확인해 주세요.');}
  for(const p of s.individuals){
   const at=p.objectTask?.splashAt;
   if(at!==undefined&&(p.objectTask.kind!=='splash'||!Number.isSafeInteger(at)||at<0||at>s.worldTick))

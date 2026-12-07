@@ -706,7 +706,7 @@ class ForestScene {
   for(let i=this.pickFrame.length-1;i>=0;i--){
    const hit=this.pickFrame[i];
    if(editor&&(hit.kind==='pet'||hit.id==='lily-boat'||String(hit.id).startsWith('pile')))continue;
-   if(!editor&&(hit.kind==='creek-prop'||hit.kind==='stream-crossing'))continue;
+   if(!editor&&hit.kind==='stream-crossing')continue;
    if(Math.abs(x-hit.centerX)>hit.rx+margin||Math.abs(y-hit.centerY)>hit.ry+margin)continue;
    if(!this.pickProbe){
     const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
@@ -777,6 +777,14 @@ class ForestScene {
    c.fillStyle=selected?'#fffcf5':'#43513b';c.fillText(name,cx,cy);
   }
   c.restore();
+ }
+ paintCreek(c,pose,w,h){
+  const creek=globalThis.ForestCreekNeighbors,art=this.assets[creek.artKey(pose.id)];
+  creek.paint(c,pose,w,h,art);
+  if(!art||!creek.kind(pose.id)||this.editing&&!creek.isPurchasedId(pose.id)&&creek.isPlant(pose.id))return;
+  const x=pose.x*w,y=pose.y*h,height=pose.width*art.height/art.width;
+  this.rememberPick(c,'creek-prop',pose.id,[x-pose.width/2,y-height,pose.width,height*1.25],
+   target=>creek.paint(target,pose,w,h,art));
  }
  drawEditMarker(c,p,valid=true){
   const x=p.x*this.w,y=p.y*this.h,scale=this.camera.scale,stroke=valid?'#526d48':'#9a4a3a';
@@ -3903,7 +3911,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const creekFrame=view.y1>=1.65&&Forest.World.streamPreviewOpen(s)?
    this.streamPreview?.mode==='path'?{sites:creek.sites(s),flora:[],neighbors:[]}:
     creek.frame(s,cal,fraction,(this.creekSchoolMotion??={})):null;
-  const creekVisible=creekFrame?[...creekFrame.sites,...creekFrame.flora,...creekFrame.neighbors].filter(p=>this.assets[p.id]&&
+  const creekDraft=this.streamPreview?.bankDraft;
+  const creekVisible=creekFrame?[...creekFrame.sites,...creekFrame.neighbors,...creekFrame.flora].filter(p=>this.assets[creek.artKey(p.id)]&&
+   !this.streamPreview?.hidesProp(p.id)&&
    overlapsView(view,p.x-.13,p.y-.11,p.x+.13,p.y+.04)):[];
   const south=globalThis.ForestSouthNeighbors;
   const southInView=overlapsView(view,-.37,.85,3.42,2.59);
@@ -3922,7 +3932,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   this.southPerches=southInView&&southVisits.some(event=>event.kind==='grasshopper')?[]:null;
   const reedLayers=[];
-  enter(false);this.drawLandscape(c,w,h,s,trees,cal,view,lakeFish,reedLayers,creekVisible.filter(p=>p.submerged));c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
+  enter(false);this.drawLandscape(c,w,h,s,trees,cal,view,lakeFish,reedLayers,[...creekVisible.filter(p=>p.submerged),...(creekDraft?.submerged?[{...creekDraft,opacity:.75}]:[])]);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
   const birdWater=shoreBird?.waterPoint??shoreBird?.bill;
   if(shoreBird?.rings.length&&overlapsView(view,birdWater.x-.03,birdWater.y-.02,birdWater.x+.03,birdWater.y+.02))
@@ -3993,10 +4003,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    vegetation.splice(next<0?vegetation.length:next,0,layer);
   };
   for(const layer of reedLayers)insertLayer(layer);
-  const creekDraft=this.streamPreview?.bankDraft;
   for(const pose of creekVisible)if(!pose.submerged&&!this.streamPreview?.hidesProp(pose.id)&&
    (!creekDraft||creek.SPECIES[pose.id]?.host!==creekDraft.id))insertLayer({at:pose.depth,creekPose:pose});
-  if(creekDraft)insertLayer({at:creekDraft.depth,creekPose:{...creekDraft,opacity:.75}});
+  if(creekDraft&&!creekDraft.submerged)insertLayer({at:creekDraft.depth,creekPose:{...creekDraft,opacity:.75}});
   let vegetationIndex=0;
   const vegetationBefore=depth=>{
    while(vegetationIndex<vegetation.length&&vegetation[vegetationIndex].at<=depth){
@@ -4007,15 +4016,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      layer.youngButterfly.kind==='chrysalis'?this.assets.meadowChrysalis:this.assets.meadowCaterpillar);
     else if(layer.cricket)ForestMeadowSeasons.paintCricket(c,layer.cricket,w,h,this.assets.meadowCricket);
     else if(layer.shoreBird)shoreBirdArt.paint(c,this.assets.shoreBird,layer.shoreBird,w,h);
-    else if(layer.creekPose){
-     const pose=layer.creekPose,art=this.assets[pose.id];
-     creek.paint(c,pose,w,h,art);
-     if(this.editing&&art&&Object.hasOwn(creek.HABITATS,pose.id)){
-      const x=pose.x*w,y=pose.y*h,height=pose.width*art.height/art.width;
-      this.rememberPick(c,'creek-prop',pose.id,[x-pose.width/2,y-height,pose.width,height*1.25],
-       target=>creek.paint(target,pose,w,h,art));
-     }
-    }
+    else if(layer.creekPose)this.paintCreek(c,layer.creekPose,w,h);
     else if(layer.southNeighbor){
      const pose=layer.southNeighbor;
      south.paint(c,pose,w,h,this.assets[pose.climb?'squirrelClimb':south.sightingId(pose.kind)]);
@@ -4136,7 +4137,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
    };
    if(!this.streamPreview?.active)for(const pose of creekVisible)if(pose.opacity>.52&&pose.discoverable!==false)
-    observe(pose.id,pose,pose.submerged?0:(pose.lift||0)+12);
+    observe(creek.artKey(pose.id),pose,pose.submerged?0:(pose.lift||0)+12);
    if(lakeFish&&this.assets.gardenWide){
     if(this.assets.carp&&lakeFish.carp.alpha>.30)observe('lake-carp',lakeFish.carp,32*lakeFish.carp.lift);
     if(this.assets.catfish&&lakeFish.catfish.alpha>.30)observe('lake-catfish',lakeFish.catfish);

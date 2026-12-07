@@ -378,3 +378,117 @@ test('Today follows the kingfisher’s visible dive or reduced-motion perch with
  s.settings.reducedMotion=true;
  assert.equal(Creek.observations(s,now)[0]?.kind,'creek-kingfisher-perch');
 });
+
+function creekSpotFor(s,id,around=1.4){
+ const wet=Creek.kind(id)===Creek.MILFOIL,g=F.World.streamGeometry(s);
+ return [...g.main].sort((a,b)=>Math.abs(a.x-around)-Math.abs(b.x-around))
+  .flatMap(p=>wet?[p]:[{x:p.x,y:p.y-.12},{x:p.x,y:p.y+.12}])
+  .find(p=>{try{F.previewCreekProp(s,p,id);return true;}catch{return false;}});
+}
+
+test('purchased creek scenery is charged once and retains its ID and planting date through storage',()=>{
+ const s=decoratedCreek(),start=s.sunlight.balance;
+ for(const type of Object.keys(Creek.DECOR)){
+  const id=Creek.nextId(s,type),point=creekSpotFor(s,id),cost=F.Sunlight.prices[type],prior=s.sunlight.balance;
+  assert.ok(point,type);
+  const copy=F.clone(s),draft=F.previewCreekProp(copy,point,id);
+  assert.equal(draft.purchase,true);
+  assert.equal(copy.sunlight.balance,prior);
+  F.moveCreekProp(s,point,id);
+  assert.equal(s.sunlight.balance,prior-cost);
+  assert.ok(Creek.at(s,id));
+  const plantedAt=Creek.records(s).find(p=>p.id===id).plantedAt;
+  F.storeCreekProp(s,id);
+  assert.equal(Creek.at(s,id),undefined);
+  const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
+  assert.equal(Creek.records(loaded).find(p=>p.id===id).stored,true);
+  F.moveCreekProp(loaded,point,id);
+  assert.ok(Creek.at(loaded,id));assert.equal(loaded.sunlight.balance,prior-cost);
+  assert.equal(Creek.records(loaded).find(p=>p.id===id).plantedAt,plantedAt);
+  F.moveCreekProp(s,point,id);
+ }
+ assert.equal(s.sunlight.balance,start-38);
+ assert.ok(Creek.sites(s).some(p=>p.id==='creek-moss-log'));
+ assert.ok(Creek.sites(s).some(p=>p.id==='creek-riffle-stone'));
+ F.valid(s);
+});
+
+test('the balsam keeps three growth stages and flowers only in season',()=>{
+ const s=decoratedCreek(),id=Creek.nextId(s,Creek.BALSAM);
+ F.moveCreekProp(s,creekSpotFor(s,id),id);
+ const record=Creek.records(s).find(p=>p.id===id),start=record.plantedAt;
+ const cards=require(path.join(web,'object-cards'));
+ for(const [age,stage,label] of [[0,0,'어린 싹'],[600,1,'잎이 자라는 포기'],[1800,2,'성숙한 포기']]){
+  s.worldTick=start+age;
+  s.environment.calendar.start=s.worldTick;
+  const visible=Creek.frame(s,F.Environment.calendar(s)).flora.find(p=>p.id===id);
+  assert.equal(visible?.phase.stage,stage);
+  assert.ok(Number.isFinite(visible.angle));
+  assert.equal(visible.phase.flower,false);
+  assert.match(cards.render(s,id),new RegExp(label));
+ }
+ s.environment.calendar.start=s.worldTick-2*F.Environment.SEASON_LEN-200;
+ const blooming=Creek.frame(s,F.Environment.calendar(s)).flora.find(p=>p.id===id);
+ assert.equal(blooming.phase.flower,true);
+ assert.match(cards.render(s,id),/꽃이 피었어요/);
+ assert.equal(Creek.records(F.migrate(F.clone(s))).find(p=>p.id===id).plantedAt,start);
+});
+
+test('a planted milfoil shelters the same school during a quiet water cycle',()=>{
+ const s=decoratedCreek(),E=F.Environment,school=F.World.streamGeometry(s).crossings[0]?.x??1.46;
+ s.worldTick=8;
+ s.environment.calendar.start=s.worldTick;
+ Object.assign(s.weather,{kind:'sun',remaining:230,wind:7,intensity:0,transition:0});
+ const fish=()=>Creek.frame(s,E.calendar(s)).neighbors.filter(p=>p.id==='creek-minnow');
+ const before=fish(),id=Creek.nextId(s,Creek.MILFOIL);
+ F.moveCreekProp(s,creekSpotFor(s,id,school),id);
+ const after=fish(),cover=Creek.frame(s,E.calendar(s)).flora.find(p=>p.id===id);
+ assert.ok(cover?.submerged&&Number.isFinite(cover.angle));
+ assert.equal(after.length,before.length);
+ assert.ok(after.length>0);
+ assert.ok(F.Space.distance(after[1],cover)<F.Space.distance(before[1],cover));
+ assert.ok(after.every(p=>F.World.inStream(s,p)));
+ F.storeCreekProp(s,id);
+ assert.deepEqual(fish(),before);
+});
+
+test('extra habitats offer alternative perches without spawning extra kingfishers',()=>{
+ const s=decoratedCreek(),C=Creek,E=F.Environment;
+ Object.assign(s.weather,{kind:'sun',remaining:240,wind:8,transition:0,intensity:0});
+ for(let i=0;i<2;i++){
+  const id=C.nextId(s,'creek-moss-log');
+  F.moveCreekProp(s,creekSpotFor(s,id,1.3+i*.85),id);
+ }
+ const w=C.sites(s).filter(p=>C.kind(p.id)==='creek-moss-log');
+ assert.equal(w.length,3);assert.equal(C.nextId(s,'creek-moss-log'),null);
+ const chosen=new Set();
+ for(let day=12;day<18;day++){
+  s.worldTick=day*E.DAY_SECONDS+60;
+  s.environment.calendar.start=s.worldTick-2*E.SEASON_LEN-200;
+  const birds=C.frame(s,E.calendar(s)).neighbors.filter(q=>q.id==='creek-kingfisher');
+  assert.equal(birds.length,1);
+  const host=w.find(p=>Math.abs(birds[0].x-p.x)<.01);
+  assert.ok(host);chosen.add(host.id);
+ }
+ assert.equal(chosen.size,3);
+});
+
+test('a finished waterfall visit gives one energy point and high water prevents the visit',()=>{
+ const s=decoratedCreek(),p=s.individuals[0],C=Creek,E=F.Environment;
+ s.worldTick=2*E.SEASON_LEN+160;
+ Object.assign(s.weather,{kind:'sun',remaining:230,wind:7,intensity:0,transition:0});
+ const bank=C.strollSite(s,C.FALL);
+ Object.assign(p,{x:bank.x,y:bank.y,B:62,energy:72,nutrition:65,mood:60,objectNeeds:{}});
+ p.stroll={x:p.x,y:p.y,creek:C.FALL,layout:s.layoutRevision,
+  since:s.worldTick-30,arrivedAt:s.worldTick-12,deadline:s.worldTick+40,linger:12};
+ const interrupted=F.clone(s),other=interrupted.individuals[0];
+ interrupted.world.streamWater={rise:.55,closed:false};
+ assert.equal(F.Objects.stroll(interrupted,other),null);
+ assert.equal(other.energy,72);
+ assert.equal(other.stroll,undefined);
+ assert.match(require(path.join(web,'object-cards')).render(s,C.FALL),/기운 최대 1/);
+ assert.equal(F.Objects.stroll(s,p),null);
+ const maxEnergy=require(path.join(web,'vitals')).band(p).max;
+ assert.equal(p.energy,72+100/maxEnergy);
+ assert.equal(p.stroll,undefined);
+});
