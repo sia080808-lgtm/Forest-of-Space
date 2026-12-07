@@ -1,0 +1,226 @@
+(function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestWaterway=api;})(globalThis,function(){
+'use strict';
+const ASPECT=1.6, STEP_MARGIN=.008, BIN=.16;
+const channel=[
+ [-.72,1.30,.033],[-.52,1.55,.037],[-.37,1.83,.028],[-.10,2.10,.044],
+ [.30,2.32,.064],[.77,2.42,.035],[1.20,2.43,.046],[1.65,2.42,.032],
+ [2.05,2.45,.046],[2.46,2.54,.041],[2.82,2.66,.033],[3.14,2.81,.042],
+ [3.42,2.99,.033],[3.78,3.31,.034]
+].map(([x,y,r])=>Object.freeze({x,y,r}));
+// Keep legacy decorations on the original bank if the usual channel would cover them.
+const outerBank=[1.87,2.28,2.68,2.72,2.70,2.69,2.71,2.70,2.72,2.73,2.76,2.82,2.99,3.31];
+const editable=Object.freeze([4,5,7,9,11]);
+const waterfall=Object.freeze({id:'stream-fall',kind:'waterfall',x:.30,y:2.31});
+const crossingIds=Object.freeze(['stream-stones','stream-ford','stream-stones-3']);
+const defaultLayout=Object.freeze({points:Object.freeze(channel),objects:Object.freeze([waterfall])});
+const defaults=()=>normalise();
+const legacyDefaults=()=>normalise({objects:[
+ {id:crossingIds[0],x:1.59,y:2.42},
+ {id:crossingIds[1],x:2.77,y:2.64}
+]});
+const minY=1.65,maxY=2.86,minX=-.12,maxX=3.13;
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
+const limits=i=>[(channel[i-1].x+channel[i].x)*.5+.022,(channel[i].x+channel[i+1].x)*.5-.022];
+const distance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*ASPECT);
+const mid=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,r:(a.r+b.r)*.5});
+const offset=(p,n,amount)=>({x:p.x+n.x*amount,y:p.y+n.y*amount/ASPECT});
+function unit(a,b){const len=distance(a,b)||1;return {x:-(b.y-a.y)*ASPECT/len,y:(b.x-a.x)/len};}
+
+function normalise(input){
+ const outer=input?.bank==='outer';
+ const points=channel.map((p,i)=>({...p,y:outer?outerBank[i]:p.y}));
+ const layout={points,objects:[{...waterfall,y:outer?outerBank[4]:waterfall.y}]};
+ if(outer)layout.bank='outer';
+ if(input?.points?.length===channel.length){
+  for(const i of editable){const p=input.points[i];
+   if(Number.isFinite(p?.x)&&Number.isFinite(p?.y)){
+    layout.points[i].x=clamp(p.x,...limits(i));
+    layout.points[i].y=clamp(p.y,minY,maxY);
+   }
+  }
+ }
+ if(Array.isArray(input?.objects))for(const id of [waterfall.id,...crossingIds]){
+  const q=input.objects.find(p=>p?.id===id);
+  if(!Number.isFinite(q?.x)||!Number.isFinite(q?.y))continue;
+  const position={x:clamp(q.x,minX,maxX),y:clamp(q.y,minY,maxY)};
+  if(id===waterfall.id)Object.assign(layout.objects[0],position);
+  else layout.objects.push({id,kind:'stepping-stones',...position});
+ }
+ return layout;
+}
+
+// Sample one shared bank outline for both the painted water and the walkable ground.
+function smooth(points){
+ const line=[points[0]];
+ for(let i=1;i<points.length-1;i++){
+  const a=line.at(-1),b=points[i],c=mid(b,points[i+1]);
+  const steps=Math.max(2,Math.ceil((distance(a,b)+distance(b,c))/.042));
+  for(let k=1;k<=steps;k++){
+   const t=k/steps,u=1-t;
+   line.push({x:u*u*a.x+2*u*t*b.x+t*t*c.x,y:u*u*a.y+2*u*t*b.y+t*t*c.y,r:u*u*a.r+2*u*t*b.r+t*t*c.r});
+  }
+ }
+ line.push(points.at(-1));return line;
+}
+
+function projection(line,p){
+ let best=null;
+ for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i],dx=b.x-a.x,dy=(b.y-a.y)*ASPECT,len=dx*dx+dy*dy;
+  if(!len)continue;
+  const t=clamp(((p.x-a.x)*dx+(p.y-a.y)*ASPECT*dy)/len,0,1);
+  const q={x:a.x+dx*t,y:a.y+(b.y-a.y)*t,r:a.r+(b.r-a.r)*t};
+  const d=distance(p,q);
+  if(!best||d<best.d)best={...q,d,normal:unit(a,b)};
+ }
+ return best;
+}
+
+function outline(line,spread){
+ const sides=[[],[]];
+ for(const [i,p] of line.entries()){
+  const n=unit(line[Math.max(0,i-1)],line[Math.min(line.length-1,i+1)]);
+  const width=(p.r+.0015*Math.sin(p.x*35+p.y*29))*ASPECT*spread;
+  sides[0].push(offset(p,n,width));sides[1].push(offset(p,n,-width));
+ }
+ return [...sides[0],...sides[1].reverse()];
+}
+
+function bankGeometry(main,spread=1){
+ const outlines=[outline(main,spread)],bins=[];
+ for(const [index,polygon] of outlines.entries()){
+  for(let i=0;i<polygon.length;i++){
+   const a=polygon[i],b=polygon[(i+1)%polygon.length];
+   if(a.x===b.x)continue;
+   const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x);
+   for(let k=Math.floor((left+1)/BIN);k<=Math.floor((right+1)/BIN);k++)(bins[k]??=[]).push({a,b,index,left,right});
+  }
+ }
+ const box=outlines.flat().reduce((v,p)=>({x0:Math.min(v.x0,p.x),x1:Math.max(v.x1,p.x),y0:Math.min(v.y0,p.y),y1:Math.max(v.y1,p.y)}),{x0:Infinity,x1:-Infinity,y0:Infinity,y1:-Infinity});
+ return {main,outlines,bins,box};
+}
+
+function geometry(layout){
+ const g={...bankGeometry(smooth(layout.points)),crossings:[],fixtures:[]};
+ for(const p of layout.objects){
+  const anchor=projection(g.main,p);
+  if(anchor.d>.17)continue;
+  if(p.kind==='waterfall'){g.fixtures.push({...p,x:anchor.x,y:anchor.y,normal:anchor.normal});continue;}
+  const crossing=makeCrossing(g,p,anchor);
+  if(crossing){g.crossings.push(crossing);g.fixtures.push(crossing);}
+ }
+ return g;
+}
+
+function contains(g,p){
+ if(p.x<g.box.x0||p.x>g.box.x1||p.y<g.box.y0||p.y>g.box.y1)return false;
+ let parity=0;
+ for(const {a,b,index,left,right} of g.bins[Math.floor((p.x+1)/BIN)]||[]){
+  if(p.x>=left&&p.x<right&&p.y<a.y+(p.x-a.x)*(b.y-a.y)/(b.x-a.x))parity^=1<<index;
+ }
+ return parity!==0;
+}
+
+function shortestCrossing(g,anchor){
+ const polygon=g.outlines[0],half=polygon.length/2,reach=.27,edges=[];
+ for(const [i,a] of polygon.entries()){
+  const b=polygon[(i+1)%polygon.length],dx=a.x-anchor.x,ex=b.x-anchor.x;
+  const dy=(a.y-anchor.y)*ASPECT,ey=(b.y-anchor.y)*ASPECT;
+  if(Math.min(dx,ex)>reach||Math.max(dx,ex)<-reach||Math.min(dy,ey)>reach||Math.max(dy,ey)<-reach)continue;
+  const side=i===half-1||i===polygon.length-1?-1:i<half?0:1;
+  edges.push({dx,dy,sx:ex-dx,sy:ey-dy,side});
+ }
+ let best=null;
+ function tryAngle(degrees){
+  const angle=degrees*Math.PI/180,co=Math.cos(angle),si=Math.sin(angle),base=anchor.normal;
+  const n={x:base.x*co-base.y*si,y:base.x*si+base.y*co};
+  let lo=-Infinity,hi=Infinity,left=-1,right=-1;
+  for(const {dx,dy,sx,sy,side} of edges){
+   const den=n.x*sy-n.y*sx;
+   if(Math.abs(den)<1e-10)continue;
+   const u=(dx*n.y-dy*n.x)/den;
+   if(u<0||u>1)continue;
+   const t=(dx*sy-dy*sx)/den;
+   if(t<0&&t>lo){lo=t;left=side;}
+   if(t>0&&t<hi){hi=t;right=side;}
+  }
+  const width=hi-lo;
+  if(left<0||right<0||left===right||width<.034||width>.198)return;
+  if(best&&width>=best.width-1e-7)return;
+  const ends=[offset(anchor,n,lo-.033),offset(anchor,n,hi+.033)];
+  if(ends.some(p=>contains(g,p)||p.x<-.15||p.x>3.20||p.y<1.47||p.y>2.89))return;
+  best={degrees,n,lo,width,ends};
+ }
+ // Find a short chord through the placement point that meets opposite banks.
+ tryAngle(0);
+ for(let degrees=-90;degrees<90;degrees+=7.5)tryAngle(degrees);
+ if(!best)return null;
+ const coarse=best.degrees;
+ for(let degrees=coarse-7;degrees<=coarse+7;degrees++)tryAngle(degrees);
+ const fine=best.degrees;
+ for(let degrees=fine-1;degrees<=fine+1;degrees+=.125)tryAngle(degrees);
+ return best;
+}
+
+function makeCrossing(g,prop,anchor){
+ const path=shortestCrossing(g,anchor);
+ if(!path)return null;
+ const {width,n,lo,ends}=path,count=width>.116?5:4;
+ const stones=Array.from({length:count},(_,i)=>({
+  ...offset(anchor,n,lo+width*i/(count-1)),size:[31,27,33,28,26][i]
+ }));
+ return {...prop,x:anchor.x,y:anchor.y,stones,nodes:[ends[0],...stones,ends[1]]};
+}
+
+function onLink(p,a,b){
+ const dx=b.x-a.x,dy=(b.y-a.y)*ASPECT,len=dx*dx+dy*dy;
+ const t=len?clamp(((p.x-a.x)*dx+(p.y-a.y)*ASPECT*dy)/len,0,1):0;
+ return Math.hypot(p.x-a.x-dx*t,(p.y-a.y)*ASPECT-dy*t)<=STEP_MARGIN;
+}
+
+function onStep(g,p){return g.crossings.some(c=>c.nodes.some((b,i)=>i>0&&onLink(p,c.nodes[i-1],b)));}
+function stepLink(g,a,b){return g.crossings.some(c=>c.nodes.some((q,i)=>i>0&&onLink(a,c.nodes[i-1],q)&&onLink(b,c.nodes[i-1],q)));}
+function overlaps(g,left,top,right,bottom){return right>=g.box.x0&&left<=g.box.x1&&bottom>=g.box.y0&&top<=g.box.y1;}
+
+function covers(g,box){
+ if(!overlaps(g,box.x0,box.y0,box.x1,box.y1))return false;
+ if(contains(g,{x:box.x0,y:box.y0}))return true;
+ for(const polygon of g.outlines)for(let i=0;i<polygon.length;i++){
+  const a=polygon[i],b=polygon[(i+1)%polygon.length];
+  if(a.x>=box.x0&&a.x<=box.x1&&a.y>=box.y0&&a.y<=box.y1)return true;
+  for(const x of [box.x0,box.x1])if(x>Math.min(a.x,b.x)&&x<=Math.max(a.x,b.x)){
+   const y=a.y+(x-a.x)*(b.y-a.y)/(b.x-a.x);
+   if(y>=box.y0&&y<=box.y1)return true;
+  }
+  for(const y of [box.y0,box.y1])if(y>Math.min(a.y,b.y)&&y<=Math.max(a.y,b.y)){
+   const x=a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y);
+   if(x>=box.x0&&x<=box.x1)return true;
+  }
+ }
+ return false;
+}
+
+function snap(layout){
+ const g=geometry(layout);
+ if(g.fixtures.length!==layout.objects.length)return null;
+ if(g.fixtures.some(p=>p.x<minX||p.x>maxX||p.y<minY||p.y>maxY))return null;
+ if(g.fixtures.some((p,i)=>g.fixtures.slice(0,i).some(q=>distance(p,q)<.20)))return null;
+ return {...layout,objects:layout.objects.map(p=>{const q=g.fixtures.find(q=>q.id===p.id);return {...p,x:q.x,y:q.y};})};
+}
+
+function samePoints(a,b){
+ return a.points.every((p,i)=>p.x===b.points[i].x&&p.y===b.points[i].y);
+}
+function withPoints(saved,points){
+ const layout=normalise({...saved,points});
+ if(samePoints(saved,layout))return layout;
+ const line=smooth(layout.points);
+ for(const p of layout.objects){
+  const i=line.findIndex(q=>q.x>=p.x),a=line[i-1],b=line[i];
+  p.y=a.y+(b.y-a.y)*(p.x-a.x)/(b.x-a.x);
+ }
+ return layout;
+}
+
+return Object.freeze({defaultLayout,defaults,legacyDefaults,crossingIds,editable,limits,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,covers,projection,snap,samePoints,withPoints});
+});

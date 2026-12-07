@@ -158,6 +158,7 @@ function spotError(s,t){
  const type=kind(t.id),r=World.walk(s);
  if(!unlocked(s,type))return '호수가 열리면 수양버들을 심을 수 있어요.';
  if(!Number.isFinite(t.x)||!Number.isFinite(t.y)||t.x<r.x0+.10||t.x>r.x1-.10||t.y<r.y0+.055||t.y>r.y1-.08)return '나무를 숲 가장자리 안쪽에 심어주세요.';
+ if(World.inStream(s,t))return '시냇물 밖에 나무를 심어주세요.';
  if(type!=='willow'){
   const inForest=World.inside(s,t,World.REGIONS.forest);
   const inSouth=World.southOpen(s)&&t.y>=World.REGIONS.south.y0+.025;

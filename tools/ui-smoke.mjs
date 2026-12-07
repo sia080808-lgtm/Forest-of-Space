@@ -22,6 +22,7 @@ win.RidleyNative={read:()=>JSON.stringify(saved),save:text=>{if(failed)return fa
 win.performance.now=()=>now;win.requestAnimationFrame=()=>1;
 win.HTMLCanvasElement.prototype.getBoundingClientRect=()=>({width:420,height:690,left:0,top:72,right:420,bottom:762});
 win.HTMLElement.prototype.setPointerCapture=function(id){this.capture=id;};win.HTMLElement.prototype.hasPointerCapture=function(id){return this.capture===id;};win.HTMLElement.prototype.releasePointerCapture=function(){this.capture=null;};
+win.Path2D=class {moveTo(){} lineTo(){} closePath(){}};
 const blankPixels=()=>({data:new Uint8ClampedArray(0)});
 win.HTMLCanvasElement.prototype.getContext=function(){return new Proxy({
  measureText:()=>({width:80}),getTransform:()=>({a:1,b:0,c:0,d:1,e:0,f:0}),
@@ -1201,7 +1202,7 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  assert.equal(forest.length,11);
  assert.equal(forest.filter(card=>!card.classList.contains('unmet')).length,1);
  assert.ok(forest.every(card=>card.querySelector('img')));
- assert.match(page.textContent,/만난 이웃 1 \/ 29/);
+ assert.match(page.textContent,/만난 이웃 1 \/ 33/);
  assert.ok(entry('.neighbour-entry','작은 거미').classList.contains('unmet'));
  assert.ok(entry('.lake-entry','반딧불이').classList.contains('unmet'));
  assert.equal(entry('.lake-entry','개구리').querySelector('.neighbor-stages'),null);
@@ -1225,7 +1226,7 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  click('[data-dex="neighbors"]');
  assert.equal(entry('.neighbour-entry','작은 거미').querySelector('img').alt,'작은 거미');
  assert.equal(entry('.lake-entry','반딧불이').querySelector('img').alt,'반딧불이');
- assert.match(page.textContent,/만난 이웃 3 \/ 29/);
+ assert.match(page.textContent,/만난 이웃 3 \/ 33/);
  assert.match(page.textContent,/만난 물가 이웃 1 \/ 11/);
  const newNeighbors=['잉어','메기','작은 새','귀뚜라미','나비'];
  for(const name of [...newNeighbors,'방아깨비','육지달팽이','고슴도치','청설모','도롱뇽']){
@@ -1271,7 +1272,7 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  importSave(saved);
  click('[data-tab="dex"]');click('[data-dex="neighbors"]');
  for(const name of newNeighbors)assert.equal(entry('.neighbour-entry',name).querySelector('img').alt,name);
- assert.match(page.textContent,/만난 이웃 8 \/ 29/);
+ assert.match(page.textContent,/만난 이웃 8 \/ 33/);
  assert.match(page.textContent,/만난 물가 이웃 4 \/ 11/);
  assert.match(page.textContent,/만난 남쪽 숲 이웃 2 \/ 7/);
  const stages=(name,labels)=>{
@@ -1749,6 +1750,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  s.environment.calendar={...calendar};
  cam.zoom(1.7);cam.setOverview(true);
  const mainFrame=()=>[cam.cx,cam.cy,cam.z],overview=mainFrame();
+ const sameFrame=frame=>frame.every((v,i)=>Math.abs(v-overview[i])<1e-9);
  scene.draw=()=>{};
  assert.notEqual(overview[2],cam.previous.z);
  win.RidleyNative.saveSeasonPhoto=(url,name,caption,season,group)=>{
@@ -1762,7 +1764,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(doc.getElementById('season-shot').hidden,false);
  click('#season-shot-save');
  assert.equal(photos.length,2,'framing does not take a photo');
- assert.deepEqual(mainFrame(),overview);
+ assert.ok(sameFrame(mainFrame()));
  for(const [index,season] of F.Environment.SEASONS.entries()){
   s.environment.calendar.start=s.worldTick-index*F.Environment.SEASON_LEN-300;
   win.__qa.update();
@@ -1773,7 +1775,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
   await Promise.resolve();
   assert.ok(savedFrames.length, (doc.getElementById('toast')?.textContent||'')+' '+doc.getElementById('season-shot-note').textContent+' '+JSON.stringify({camera:mainFrame(),overview}));
   assert.equal(savedFrames.at(-1).row.season,season);
-  assert.deepEqual(savedFrames.at(-1).frame,overview);
+  assert.ok(sameFrame(savedFrames.at(-1).frame));
   assert.equal(JSON.stringify(s),beforeShot);
   assert.ok(doc.querySelector('button[data-season-slot="'+season+'"]'));
   click('button[data-season-slot="'+season+'"]');

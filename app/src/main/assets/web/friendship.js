@@ -1,6 +1,6 @@
 (function(root,factory){
  const api=factory(n=>typeof module==='object'?require('./'+n+'.js'):root[{
-  objects:'ForestObjects',spatial:'ForestSpace',vitals:'ForestVitals',environment:'ForestEnvironment',world:'ForestWorld',trees:'ForestTrees',recruitment:'ForestRecruitment'
+  objects:'ForestObjects',spatial:'ForestSpace',vitals:'ForestVitals',environment:'ForestEnvironment',world:'ForestWorld',trees:'ForestTrees',recruitment:'ForestRecruitment','creek-neighbors':'ForestCreekNeighbors','after-rain':'ForestAfterRain'
  }[n]]);
  if(typeof module==='object')module.exports=api;else root.ForestFriendship=api;
 })(globalThis,function(dep){
@@ -14,7 +14,8 @@ const moments={
  dance:['함께 빙글빙글 춤추고 있어요.','함께 춤췄어요.'],
  chat:['느티나무 그늘에서 수다를 떨고 있어요.','느티나무 그늘에서 수다를 떨었어요.'],
  fish:['수양버들 아래서 송사리를 바라보고 있어요.','수양버들 아래서 함께 송사리를 봤어요.'],
- watch:['나란히 물가를 바라보고 있어요.','함께 물가를 바라봤어요.']
+ watch:['나란히 물가를 바라보고 있어요.','함께 물가를 바라봤어요.'],
+ 'creek-watch':['여울에서 가재를 보고 있어요.','여울에서 함께 가재를 봤어요.']
 };
 const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 function momentText(type,a,b,complete=false){
@@ -73,6 +74,17 @@ function finish(s,a,completed,recordMeeting){
  const st=state(s),O=dep('objects'),tookPlace=completed||a.departed;
  st.sessions=st.sessions.filter(q=>q!==a);
  if(tookPlace)st.pairAfter.set(a.key,s.worldTick+O.AFFINITY.interval);
+ if(a.type==='creek-watch'){
+  for(const id of a.ids)st.after[id]=s.worldTick+(completed?OTHER_FRIEND_WAIT:EARLY_CANCEL_WAIT);
+  if(completed){
+   const [first,second]=a.ids.map(id=>s.individuals.find(p=>p.id===id));
+   if(O.awardAffinity(s,first,second,{firstActivity:a.type})){
+    s.objects.friendships[a.key].creekWatchDay=Math.floor(s.worldTick/dep('environment').DAY_SECONDS);
+    recordMeeting?.(a.type,first,second,a.view);
+   }
+  }
+  return;
+ }
  for(const id of a.ids){
   st.after[id]=s.worldTick+(tookPlace?OTHER_FRIEND_WAIT:EARLY_CANCEL_WAIT);
   const p=s.individuals.find(q=>q.id===id);
@@ -162,11 +174,39 @@ function candidates(s,free,pairAfter){
  }
  return pairs.sort((a,b)=>b.newcomers-a.newcomers||Number(b.familiar)-Number(a.familiar)||a.distance-b.distance);
 }
+function creekWatchFits(s,p,stone){
+ const S=dep('spatial'),W=dep('world');
+ if(!p||S.distance(p,stone)>.20||p.action!=='wander'||p.guideTo||p.stroll?.firstSouth||
+  p.stroll?.shelf||p.stroll?.perch||p.stroll?.heat||p.stroll?.puddle||p.stroll?.lake||
+  p.carriedLeaf||p.firstLife?.phase==='pending'||p.hangout?.visit||W.streamFlooded(s,p)||
+  dep('after-rain').reserved(s,p.id))return false;
+ const needs=dep('objects').needs(p,{...p.objectNeeds});
+ return !needs.water&&!needs.nutrition&&!needs.energy&&S.segment(s,p,stone,p.id);
+}
+function offerCreekWatch(s,st,pairs){
+ if(!pairs.length||!dep('world').streamPreviewOpen(s)||
+  !pairs.some(({a,b})=>a.y>=1.8&&b.y>=1.8))return;
+ const target=dep('creek-neighbors').watchTarget(s);
+ if(!target)return;
+ const O=dep('objects'),day=Math.floor(s.worldTick/dep('environment').DAY_SECONDS);
+ for(const {a,b,key} of pairs){
+  const memory=s.objects?.friendships?.[key];
+  if(memory?.points>=O.AFFINITY.close||memory?.creekWatchDay===day||memory?.day===day&&memory.today>=O.AFFINITY.daily||
+   !creekWatchFits(s,a,target.stone)||!creekWatchFits(s,b,target.stone))continue;
+  st.sessions.push({ids:[a.id,b.id],key,type:'creek-watch',started:s.worldTick,last:s.worldTick-1,
+   layout:s.layoutRevision,view:target.crayfish});
+  return;
+ }
+}
 function prepare(s,held,rng){
  const st=state(s),O=dep('objects'),S=dep('spatial'),W=dep('world'),T=dep('trees');
  for(const a of [...st.sessions]){
   if(a.type==='fish'){const tree=T.active(s).find(t=>t.id===a.tree);a.view=tree?nearbyFish(s,tree):null;}
-  if(a.type==='fish'&&!a.view||a.last!==s.worldTick-1||a.layout!==s.layoutRevision||s.worldTick-a.started>40||
+  if(a.type==='creek-watch'){
+   const target=dep('creek-neighbors').watchTarget(s);
+   a.view=target&&a.ids.every(id=>creekWatchFits(s,s.individuals.find(p=>p.id===id),target.stone))?target.crayfish:null;
+  }
+  if((a.type==='fish'||a.type==='creek-watch')&&!a.view||a.last!==s.worldTick-1||a.layout!==s.layoutRevision||s.worldTick-a.started>40||
    a.ids.some(id=>!ready(s,s.individuals.find(p=>p.id===id),held)))finish(s,a,false);
  }
  if(s.worldTick>=st.next){
@@ -177,7 +217,9 @@ function prepare(s,held,rng){
    .sort((a,b)=>a.id.localeCompare(b.id));
   // Keep the previous upper bound on route planning per scan.
   let plansLeft=free.length-1;
-  for(const {a,b,key,points,familiar} of candidates(s,free,st.pairAfter)){
+  const pairs=candidates(s,free,st.pairAfter);
+  offerCreekWatch(s,st,pairs);
+  for(const {a,b,key,points,familiar} of pairs){
    if(plansLeft<=0)break;
    if(busy(s,a.id)||busy(s,b.id))continue;
    const watching=familiar&&[a,b].some(p=>W.reaction(s,p)?.kind==='startle');
@@ -225,6 +267,15 @@ function tick(s,held,recordMeeting){
   if(ps.some(p=>!ready(s,p,held))){finish(s,a,false);continue;}
   a.last=s.worldTick;
   const age=s.worldTick-a.started;
+  if(a.type==='creek-watch'){
+   for(const p of ps){
+    p.motion.creekWatch=true;
+    if(p.stroll?.arrivedAt!=null)p.stroll.arrivedAt++;
+    else if(p.stroll)p.stroll.deadline++;
+   }
+   if(age>=5)finish(s,a,true,recordMeeting);
+   continue;
+  }
   if(a.type==='watch'){
    if(age>=2)a.departed=true;
    if(age>=6)finish(s,a,true,recordMeeting);
@@ -266,6 +317,8 @@ function pose(s,p){
  if(!a)return null;
  const other=s.individuals.find(q=>q.id!==p.id&&a.ids.includes(q.id));
  const age=s.worldTick-a.started;
+ if(a.type==='creek-watch')return {type:'watch',face:a.view?(a.view.x<p.x?-1:1):0,
+  text:'여울 바위 곁에서 친구와 가재를 바라봐요'};
  const face=other&&other.x<p.x?-1:1;
  const lookingBack=age<2&&(!a.shelfExit||!p.motion?.distance);
  const look=a.type==='watch'?age>=1&&age<4:lookingBack||a.leg>=a.paths[0].length;

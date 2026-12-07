@@ -1,0 +1,312 @@
+(function(root,factory){
+ const api=typeof module==='object'
+  ?factory(require('./world'),require('./environment'),require('./spatial'),require('./waterway'),require('./vitals'))
+  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestSpace,root.ForestWaterway,root.ForestVitals);
+ if(typeof module==='object')module.exports=api;else root.ForestCreekNeighbors=api;
+})(globalThis,function(World,Env,Space,Waterway,Vit){
+'use strict';
+
+const HABITATS=Object.freeze({
+ 'creek-moss-log':{
+  name:'이끼 통나무',text:'시냇가에서 이끼가 덮인 통나무를 발견했어요.',
+  guide:'친구가 곁에서 8초 쉬면 기운이 최대 2 올라요. 맑고 잔잔한 아침에는 물총새도 여기 앉아요.',
+  width:73,x:.96,side:-1,pad:.070
+ },
+ 'creek-riffle-stone':{
+  name:'여울 바위',text:'얕은 여울에서 물결이 감싸는 납작한 바위를 발견했어요.',
+  guide:'가재가 나오면 가까이 있던 친구 둘이 함께 관찰해요. 함께 관찰을 마치면 친밀도가 1 올라요. 같은 두 친구는 하루 한 번 받을 수 있어요.',
+  width:60,x:1.91,side:1,pad:.050
+ }
+});
+const PLANTS=Object.freeze({
+ 'creek-touch-me-not':{
+  name:'물봉선',text:'물가에 모여 핀 분홍빛 물봉선을 발견했어요.',
+  guide:'늦여름부터 가을까지 시냇물 옆 마른 둑에 작은 분홍 꽃이 모여 피어요.'
+ },
+ 'creek-watermilfoil':{
+  name:'물수세미',text:'얕은 시냇물 밑에서 흔들리는 물수세미를 발견했어요.',
+  guide:'얼지 않은 시냇물 아래에서 가느다란 잎이 흐름을 따라 흔들려요.'
+ }
+});
+const SPECIES=Object.freeze({
+ 'creek-kingfisher':{
+  name:'물총새',host:'creek-moss-log',width:32,duration:25,
+  text:'이끼 통나무에 앉아 시냇물을 내려다보는 물총새를 만났어요.',
+  guide:'잔잔한 아침에 이끼 통나무에 앉아요. 물을 바라보다 얕은 물로 퐁 뛰어들고, 다시 통나무로 올라와요.'
+ },
+ 'creek-crayfish':{
+  name:'가재',host:'creek-riffle-stone',width:27,duration:28,
+  text:'여울 바위 틈에서 집게를 내미는 가재를 만났어요.',
+  guide:'잔잔한 아침, 해 질 무렵이나 비가 갠 뒤 여울 바위 밑에서 기어 나와요. 얕은 물에서 잠시 머물다가 뒷걸음으로 틈에 숨어요.'
+ },
+ 'creek-minnow':{
+  name:'버들치',width:19,text:'시냇물 아래에서 나란히 헤엄치는 버들치를 만났어요.',
+  guide:'잔잔한 낮에는 작은 떼가 여울을 돌아다녀요. 친구가 징검다리를 건너면 잠깐 흩어졌다 다시 모여요.'
+ },
+ 'creek-river-snail':{
+  name:'다슬기',host:'creek-riffle-stone',width:14,text:'비가 갠 여울 바위에서 천천히 기어가는 다슬기를 만났어요.',
+  guide:'비가 그치고 수위가 내려가면 여울 바위 위로 나와 천천히 기어가요.'
+ }
+});
+const CATALOG=Object.freeze({...HABITATS,...PLANTS,...SPECIES});
+const artPath=id=>'assets/forest/creek-neighbors/'+id.slice(6)+'.webp';
+const clamp=t=>Math.max(0,Math.min(1,t));
+const smooth=t=>{const v=clamp(t);return v*v*(3-2*v);};
+const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+const spots=new WeakMap();
+
+function sites(s){
+ const g=World.streamGeometry(s);
+ if(!g)return [];
+ let cache=spots.get(g);
+ if(cache?.revision===s.layoutRevision&&cache.world===s.deviceId)return cache.sites;
+ const ground=World.streamDryState(s),obstacles=Space.obstacles(ground),sites=[];
+ for(const [id,def] of Object.entries(HABITATS)){
+  for(const slide of [0,-.15,.15,-.30,.30]){
+   const center=g.main.find(p=>p.x>=def.x+slide);
+   if(!center)continue;
+   const {normal}=Waterway.projection(g.main,center);
+   const shift=d=>({x:center.x+normal.x*d,y:center.y+normal.y*d/Space.ASPECT});
+   const edge=center.r*Space.ASPECT,point=shift(def.side*(edge+def.pad));
+   const water=shift(def.side*edge*.42);
+   if(World.regionAt(s,point)!=='south'||!World.inStream(s,water)||!Space.walkable(ground,point,undefined,undefined,obstacles)||
+    g.fixtures.some(q=>Space.distance(q,point)<.15)||sites.some(q=>Space.distance(q,point)<.23))continue;
+   sites.push({...point,id,water,depth:point.y,width:def.width,opacity:1,face:1});
+   break;
+  }
+ }
+ cache={world:s.deviceId,revision:s.layoutRevision,sites};
+ spots.set(g,cache);
+ return sites;
+}
+
+function visitStart(s,id,def){
+ const now=s.worldTick,day=Env.dayTime(s),base=now-day,seen=s.discoveries[def.host];
+ const first=seen?.tick+2;
+ const bird=id==='creek-kingfisher';
+ const firstHours=bird?day<Env.TIME_START.noon:day<Env.TIME_START.noon||
+  day>=Env.TIME_START.dusk&&day<Env.TIME_START.night||now>=s.weather.lastRainEnd&&now-s.weather.lastRainEnd<90;
+ const starts=bird?[base+54,base+129]:[base+139,base+553,s.weather.lastRainEnd+35];
+ if(firstHours&&Number.isFinite(first))starts.push(first);
+ return starts.find(at=>now>=at&&now<at+def.duration);
+}
+
+function perched(site){
+ return {x:site.x,y:site.y-.012,lift:6,depth:site.y+.001};
+}
+
+function bird(site,age,still){
+ const home=perched(site),direction=site.water.x>=home.x?1:-1;
+ if(still)return {...home,face:direction,opacity:1};
+ const opacity=clamp(Math.min(age,25-age)/1.15);
+ if(age<10.6||age>13.2)return {...home,face:direction,opacity,lift:home.lift+Math.sin(age*3)*.5};
+ const down=age<11.45,diving=down?smooth((age-10.6)/.85):1-smooth((age-11.72)/1.48);
+ const p=mix(home,site.water,diving),ring=age-11.34;
+ return {...p,depth:p.y+.002,lift:(1-diving)*(home.lift+Math.sin(diving*Math.PI)*9),
+  face:down?direction:-direction,angle:(down?.48:-.58)*diving,
+  opacity:opacity*(1-.64*smooth((diving-.85)/.15)),
+  ring:ring>=0&&ring<1.35?ring/1.35:undefined,water:site.water};
+}
+
+function crayfish(site,age,still){
+ const mouth=mix(site,site.water,.30),shallows=mix(site,site.water,.86);
+ const exposed=smooth((age-1)/7)*(1-smooth((age-19)/8));
+ const reach=still?.60:exposed;
+ const p=mix(mouth,shallows,reach);
+ const opacity=still?1:clamp(Math.min(age,28-age)/1.3);
+ return {...p,face:shallows.x>=mouth.x?1:-1,depth:p.y+.002,opacity,lift:0,
+  angle:still?0:Math.sin(age*7)*.045,wet:reach>.57,discoverable:reach>=.50,exposed:exposed>=.50};
+}
+
+// Both the decorative banks and the fish sample the same centerline as the playable crossing.
+function creekPoint(g,x,lane=0){
+ const i=g.main.findIndex(q=>q.x>=x);
+ if(i<=0)return null;
+ const a=g.main[i-1],b=g.main[i],t=(x-a.x)/(b.x-a.x);
+ const dy=(b.y-a.y)*Space.ASPECT,dx=b.x-a.x,angle=Math.atan2(dy,dx);
+ const edge=(a.r+(b.r-a.r)*t)*Space.ASPECT;
+ return {x:x-Math.sin(angle)*lane*edge,y:a.y+(b.y-a.y)*t+Math.cos(angle)*lane*edge/Space.ASPECT,angle};
+}
+
+const floraCache=new WeakMap();
+function floraSites(s,g,places){
+ const cached=floraCache.get(g);
+ if(cached?.revision===s.layoutRevision&&cached.world===s.deviceId)return cached.poses;
+ const dry=World.streamDryState(s),obstacles=Space.obstacles(dry),poses=[];
+ for(const [count,x] of [.57,1.29,2.19,2.43].entries()){
+  const side=count%2===0?-1:1;
+  const bank=creekPoint(g,x,1.7*side);
+  if(!bank||World.regionAt(s,bank)!=='south'||World.inStream(s,bank)||
+   !Space.walkable(dry,bank,undefined,undefined,obstacles)||
+   places.some(q=>Space.distance(q,bank)<.13)||g.fixtures.some(q=>Space.distance(q,bank)<.14))continue;
+  for(const [i,offset] of [-.035,.026].entries()){
+   const p=creekPoint(g,x+offset,(1.68+i*.17)*side);
+   if(!p||World.inStream(s,p)||!Space.walkable(dry,p,undefined,undefined,obstacles))continue;
+   poses.push({...p,id:'creek-touch-me-not',width:i?23:27,face:i?-1:1,seed:count+i*.45,depth:p.y});
+  }
+ }
+ for(const [i,x] of [.78,1.21,1.75,2.24].entries()){
+  const p=creekPoint(g,x,i%2?.34:-.35);
+  if(p&&World.inStream(s,p)&&!g.fixtures.some(q=>Space.distance(q,p)<.12))
+   poses.push({...p,id:'creek-watermilfoil',width:i%2?31:36,seed:i+.25,face:1,depth:p.y,submerged:true});
+ }
+ floraCache.set(g,{revision:s.layoutRevision,world:s.deviceId,poses});
+ return poses;
+}
+
+function vegetation(s,g,places,cal,now,still){
+ const ice=World.streamIce(s);
+ const flowers=cal&&(cal.id==='summer'&&cal.day>=2||cal.id==='autumn');
+ return floraSites(s,g,places).flatMap(p=>{
+  if(p.submerged?(ice>.48||!cal||cal.id==='winter'):(!flowers||World.streamFlooded(s,p)))return [];
+  const sway=still?0:Math.sin(now*(p.submerged?1.5:1.12)+p.seed*3)*(p.submerged?.095:.045);
+  const angle=p.submerged?p.angle+.19+sway:sway-.08*p.face;
+  return [{...p,angle,opacity:p.submerged?.76:.92,anchor:p.submerged?[.14,.82]:[.49,.97]}];
+ });
+}
+
+function crossingActivity(s,g,crossing,fraction){
+ const path={crossings:[crossing]};
+ let force=0;
+ for(const p of s.individuals){
+  const motion=p.motion;
+  if(!p.active||p.mounted||motion?.tick!==s.worldTick||motion.distance<=0||
+   Space.distance(p,crossing)>.25||!motion.path?.some(q=>Waterway.onStep(path,q)&&Waterway.contains(g,q)))continue;
+  const pos=mix(motion.path[0],p,clamp(fraction/(motion.duration||1)));
+  force=Math.max(force,smooth(1-Space.distance(pos,crossing)/.20));
+ }
+ return force;
+}
+
+function schoolStir(s,g,crossing,now,fraction,visual){
+ if(!crossing)return 0;
+ const target=crossingActivity(s,g,crossing,fraction);
+ if(!visual)return target;
+ if(visual.geometry!==g){visual.geometry=g;visual.schools=new Map();}
+ const last=visual.schools.get(crossing.id);
+ const dt=last&&now>=last.now&&now-last.now<2?Math.min(.12,now-last.now):0;
+ const before=dt?last.force:last?.now===now?last.force:0;
+ const force=before+(target-before)*(1-Math.exp(-dt*(target>before?7:2.6)));
+ visual.schools.set(crossing.id,{now,force});
+ return force;
+}
+
+function minnows(s,g,now,fraction,still,visual){
+ const schools=g.crossings.length?g.crossings:[null];
+ return schools.flatMap((bridge,index)=>{
+  const center=bridge?.x??1.46,stir=still?0:schoolStir(s,g,bridge,now,fraction,visual);
+  return [-1,0,1].flatMap((slot,i)=>{
+   const phase=now*(.79+i*.02)+i*.37+index;
+   const drift=still?0:.065*Math.sin(phase);
+   const direction=still||Math.cos(phase)>=0?1:-1;
+   const x=center+slot*(.067+.12*stir)-.08+drift+.07*stir;
+   const lane=(i-1)*(.24+.21*stir)+(still?0:.09*Math.sin(phase+i));
+   const point=creekPoint(g,x,lane);
+   if(!point||World.regionAt(s,point)!=='south'||!World.inStream(s,point))return [];
+   const face=stir>.30&&slot?Math.sign(slot):direction;
+   const length=SPECIES['creek-minnow'].width;
+   return [{...point,id:'creek-minnow',width:length-i,face,submerged:true,opacity:.72+(i===0?.06:0),
+    depth:point.y,angle:(point.angle+(still?0:.08*Math.sin(phase*3)))*face,anchor:[.5,.52]}];
+  });
+ });
+}
+
+function snail(s,site,now,still){
+ const age=s.worldTick-s.weather.lastRainEnd;
+ if(!site||age<14||age>135||World.streamWater(s).rise>.30||['rain','snow'].includes(s.weather.kind))return null;
+ const pace=still?.42:smooth((now-s.weather.lastRainEnd-14)/121);
+ const p=mix(site,site.water,.065+.21*pace);
+ return {...p,id:'creek-river-snail',depth:site.y+.004,face:site.water.x>=site.x?1:-1,angle:-.10,
+  width:SPECIES['creek-river-snail'].width,opacity:.9,anchor:[.5,.83]};
+}
+
+function wildlifeWeather(s,cal){
+ return cal&&cal.id!=='winter'&&!World.streamClosed(s)&&World.streamIce(s)<=.25&&
+  !s.environment.storm&&s.weather.wind<38&&Env.precipitation(s,'rain')<=.09;
+}
+
+function frame(s,cal,fraction=0,visual){
+ const g=s.mode==='game'&&World.streamGeometry(s);
+ if(!g)return {sites:[],flora:[],neighbors:[]};
+ const places=sites(s),neighbors=[],now=s.worldTick+fraction,still=s.settings.reducedMotion;
+ const flora=vegetation(s,g,places,cal,now,still);
+ if(!wildlifeWeather(s,cal))return {sites:places,flora,neighbors};
+ for(const id of ['creek-kingfisher','creek-crayfish']){
+  const def=SPECIES[id],site=places.find(p=>p.id===def.host);
+  if(!site)continue;
+  const at=visitStart(s,id,def);
+  if(at===undefined)continue;
+  const age=now-at;
+  const pose=id==='creek-kingfisher'?bird(site,age,still):crayfish(site,age,still);
+  neighbors.push({...pose,id,width:def.width});
+ }
+ if(Env.dayTime(s)<Env.TIME_START.dusk)neighbors.push(...minnows(s,g,now,fraction,still,visual));
+ const riverSnail=snail(s,places.find(p=>p.id===SPECIES['creek-river-snail'].host),now,still);
+ if(riverSnail)neighbors.push(riverSnail);
+ return {sites:places,flora,neighbors};
+}
+
+function watchTarget(s){
+ const stone=sites(s).find(p=>p.id==='creek-riffle-stone');
+ if(!stone||s.mode!=='game'||!wildlifeWeather(s,Env.calendar(s)))return null;
+ const def=SPECIES['creek-crayfish'],at=visitStart(s,'creek-crayfish',def);
+ if(at===undefined)return null;
+ const pose=crayfish(stone,s.worldTick-at,s.settings.reducedMotion);
+ return pose.exposed?{stone,crayfish:pose}:null;
+}
+
+const LOG_REST=Object.freeze({seconds:8,points:2,interval:180,start:68,limit:80,reach:.125});
+
+function rest(s,p){
+ if(!World.streamPreviewOpen(s)||p.y<1.8||p.action!=='wander'||p.objectTask||p.shelterRequest||
+  p.shelter?.phase!=='outside'||p.guideTo||p.skill||p.skillHold||p.warmVisit||p.carriedLeaf||p.wetRecovery||
+  p.leafRecovery||p.braceHere||p.sleepHere||p.restSelf||p.wetSlow||p.stroll?.firstSouth||
+  p.stroll?.perch||p.stroll?.shelf||p.stroll?.board||p.stroll?.lake||p.stroll?.puddle||p.stroll?.ice||
+  p.stroll?.heat||World.streamClosed(s)||s.environment.storm||s.weather.wind>=35||
+  Env.precipitation(s,'rain')+Env.precipitation(s,'snow')>.08||Vit.sleepTime(s,p))return null;
+ const before=p.creekRest,ongoing=before?.last===s.worldTick-1&&before.left>0;
+ if(p.energy<40||p.energy>=(ongoing?LOG_REST.limit:LOG_REST.start)||
+  !ongoing&&before?.after>s.worldTick)return null;
+ const band=Vit.band(p);
+ if(p.B<band.warnLo||p.nutrition<band.warnLo)return null;
+ const log=sites(s).find(site=>site.id==='creek-moss-log');
+ if(!log||World.inStream(s,p)||Space.distance(p,log)>LOG_REST.reach||
+  !Space.canStepDirectly(s,p,log)||s.individuals.some(q=>q!==p&&q.active&&q.creekRest?.left>0&&
+   q.creekRest.last>=s.worldTick-1&&Space.distance(q,log)<=LOG_REST.reach))return null;
+ const gain=Math.min(LOG_REST.points/LOG_REST.seconds,(LOG_REST.limit-p.energy)*band.max/100);
+ Vit.energyPts(p,gain);
+ p.creekRest={last:s.worldTick,left:ongoing?before.left-1:LOG_REST.seconds-1,
+  after:ongoing?before.after:s.worldTick+LOG_REST.interval};
+ if(p.stroll){
+  if(p.stroll.arrivedAt!=null)p.stroll.arrivedAt++;
+  else p.stroll.deadline++;
+ }
+ return {kind:'rest',distance:0,quietSeat:true,creekLog:true};
+}
+
+function validateRest(s,p){
+ const r=p.creekRest;
+ if(r===undefined)return;
+ if(!r||!Number.isSafeInteger(r.last)||r.last<0||r.last>s.worldTick||!Number.isSafeInteger(r.left)||
+  r.left<0||r.left>=LOG_REST.seconds||!Number.isSafeInteger(r.after)||r.after<r.last||
+  r.after>r.last+LOG_REST.interval)throw Error('시냇가 쉼 기록을 확인해 주세요.');
+}
+
+function paint(c,p,w,h,asset){
+ if(!asset||p.opacity<=0)return;
+ if(p.ring!==undefined){
+  const q=p.ring,r=2.5+q*12;
+  c.save();c.strokeStyle='#f0f5e8';c.lineWidth=1;c.globalAlpha=(1-q)*.52;
+  c.beginPath();c.ellipse(p.water.x*w,p.water.y*h,r,r*.56,0,0,Math.PI*2);c.stroke();
+  c.restore();
+ }
+ const height=p.width*asset.height/asset.width;
+ c.save();c.globalAlpha*=p.opacity*(p.wet?.73:1);c.translate(p.x*w,p.y*h-(p.lift||0));c.scale(p.face,1);
+ if(p.angle)c.rotate(p.angle);
+ const [ax,ay]=p.anchor??[.5,.78];
+ c.drawImage(asset,-p.width*ax,-height*ay,p.width,height);
+ c.restore();
+}
+
+return {HABITATS,PLANTS,SPECIES,CATALOG,artPath,sites,frame,watchTarget,rest,validateRest,paint};
+});
