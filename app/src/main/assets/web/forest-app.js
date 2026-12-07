@@ -1920,7 +1920,8 @@ function layoutImpactNote(request){
   }
  }else if(result.kind==='shelter'&&(result.valid||result.status==='blocked')){
   status=result.status;
-  message=status==='open'?'쉼터 입구로 가는 길이 열려 있어요.':
+  const source=result.sourceId==='spring'?'기본 샘터':'샘터 '+result.sourceId.slice(-1);
+  message=status==='open'?source+'에서 쉼터 입구까지 걸을 수 있어요.':
    result.blockedShelterId===result.id?'쉼터 입구로 가는 길이 막혀요.':'다른 쉼터 입구로 가는 길이 막혀요.';
  }
  return message?'<p class="ed-impact" data-layout-impact="'+result.kind+'" data-status="'+status+'">'+escape(message)+'</p>':'';

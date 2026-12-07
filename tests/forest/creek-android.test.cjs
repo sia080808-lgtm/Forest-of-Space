@@ -290,6 +290,28 @@ function decoratedCreek(){
  return s;
 }
 
+test('a rock shelter preview starts at the closer reachable spring across the creek',()=>{
+ const s=decoratedCreek(),Sh=F.Shelter,Space=F.Space,{preview}=require(path.join(web,'layout-impact'));
+ const id=s.shelters.facilities.find(Sh.isRock).id,draft={x:1.12,y:2.78};
+ F.layout(s,{'spring-2':{x:1.95,y:2.79}});
+ const before=F.clone(s),result=preview(F,s,{kind:'shelter',id,facility:{action:'move',draft}});
+ assert.equal(result.valid,true);
+ assert.equal(result.sourceId,'spring-2');
+ assert.deepEqual(result.path[0],Space.socket(s,'spring-2'));
+ assert.deepEqual(result.path.at(-1),result.entrance);
+ assert.ok(result.path.every(p=>!F.World.inStream(s,p)));
+ assert.deepEqual(s,before);
+ const flooded=F.clone(s);
+ flooded.world.streamWater={rise:.95,closed:true};
+ assert.equal(Space.route(flooded,Space.socket(flooded,'spring'),result.entrance),null);
+ const fallback=preview(F,flooded,{kind:'shelter',id,facility:{action:'move',draft}});
+ assert.equal(fallback.status,'open');
+ assert.equal(fallback.sourceId,'spring-2');
+ Sh.build(s,id,'move',draft);
+ F.valid(s);
+ assert.deepEqual(Sh.entry(Sh.facility(F.migrate(F.clone(s)),id)),result.entrance);
+});
+
 test('a layout cannot push a pinned creek habitat away and the next draft is evaluated afresh',()=>{
  const s=decoratedCreek(),id='creek-moss-log';
  F.moveCreekProp(s,{x:1.26,y:2.30},id);

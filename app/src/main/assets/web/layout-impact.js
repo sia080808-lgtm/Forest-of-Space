@@ -88,6 +88,20 @@ function blockingTrace(Space,s,start,end){
  }
  return {};
 }
+function shortestSpringPath(Space,s,approaches,entrance){
+ const candidates=approaches.filter(q=>usable(q.point)).map(q=>({...q,distance:Space.distance(q.point,entrance)}))
+  .sort((a,b)=>a.distance-b.distance);
+ let best=candidates[0],length=Infinity;
+ for(const source of candidates){
+  if(source.distance>=length)break;
+  const route=Space.route(s,source.point,entrance);
+  if(!route)continue;
+  const path=[source.point,...route];
+  const distance=route.reduce((sum,q,i)=>sum+Space.distance(path[i],q),0);
+  if(distance<length){best={...source,path};length=distance;}
+ }
+ return best;
+}
 function shelterPreview(F,s,request){
  const {id,facility}=request,{action,draft,preview}=facility??{},Sh=F.Shelter,Space=F.Space;
  if(!action||action==='store')return null;
@@ -99,19 +113,22 @@ function shelterPreview(F,s,request){
  if(!usable(f))return null;
  const facilities=s.shelters.facilities.filter(q=>!replaces(action)||q.id!==id).concat(f);
  const next={...s,shelters:{...s.shelters,facilities},layoutRevision:s.layoutRevision+1};
- const entrance=Sh.entry(f),approach=Space.socket(next,'spring');
- if(!usable(entrance)||!usable(approach))return null;
- const result={kind:'shelter',id:f.id,point:point(f),valid:!error,entrance:point(entrance),approach:point(approach)};
+ const entrance=Sh.entry(f);
+ if(!usable(entrance))return null;
+ const approaches=Sh.springApproaches(next,Space),selected=shortestSpringPath(Space,next,approaches,entrance);
+ if(!selected)return null;
+ const result={kind:'shelter',id:f.id,point:point(f),valid:!error,entrance:point(entrance),
+  approach:point(selected.point),sourceId:selected.id};
  if(error)result.error=error;
  // The edited entrance is the destination of this preview. Invalid drafts may also cut off another shelter.
- const selectedRoute=Space.route(next,approach,entrance);
- const blocked=!selectedRoute?f:error&&facilities.find(q=>q!==f&&!Space.route(next,approach,Sh.entry(q)));
- if(blocked){
-  const blockedEntrance=Sh.entry(blocked);
-  return {...result,status:'blocked',blockedShelterId:blocked.id,blockedEntrance:point(blockedEntrance),
-   ...blockingTrace(Space,next,approach,blockedEntrance)};
+ let blocked=selected.path?null:{id:f.id,entrance,source:selected};
+ if(!blocked&&error)for(const other of facilities.filter(q=>q!==f)){
+  const door=Sh.entry(other),source=shortestSpringPath(Space,next,approaches,door);
+  if(source&&!source.path){blocked={id:other.id,entrance:door,source};break;}
  }
- return {...result,status:'open',path:[approach,...selectedRoute].map(point)};
+ if(blocked)return {...result,status:'blocked',blockedShelterId:blocked.id,blockedEntrance:point(blocked.entrance),
+  ...blockingTrace(Space,next,blocked.source.point,blocked.entrance)};
+ return {...result,status:'open',path:selected.path.map(point)};
 }
 function preview(F,s,request){
  if(request?.kind==='shade')return shadePreview(F,s,request);
