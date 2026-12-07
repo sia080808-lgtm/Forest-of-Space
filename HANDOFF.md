@@ -1,3 +1,12 @@
+# 2026-12-08 · v1.3.53 꾸미기와 물길 Android 배포
+
+- 작업 ID RELEASE-1.3.53, 2026-12-08 08:35 KST, Codex. 사용자 승인으로 꾸미기·우천 렉 개선, 빈 쉼터 이동, 굽이점 개수와 양끝 편집, 징검다리 상태, 작은 식물 보관, 지역 관찰 수첩을 Android 릴리스로 배포한다.
+- 기능 기준 커밋 `79b862c71be8e3d37a433810e4425a027ae725ac`. 배포 브랜치 `feature/stone-crossing-small-plants`, 이전 운영 커밋 `93bcaadc64a805e387eb39628453c762e9958fe4`.
+- Android와 게임 버전 1.3.53, Android versionCode 239. 기존 설치를 갱신할 수 있도록 패키지 ID와 인증서 체계를 사용한다.
+- 저장소의 기능 테스트 및 CodeQL 결과를 확인하고 main에 병합한다. 배포 완료 여부는 v1.3.53 릴리스의 APK, 체크섬과 서명 확인 결과로 판단한다. Android 실기기 설치와 프레임 측정은 미확인이다.
+
+---
+
 # 2026-12-08 · 꾸미기, 징검다리, 지역 관찰 수첩
 
 - 작업 ID FOREST-DECOR-RAIN, Codex. `feature/stone-crossing-small-plants`, 기준 `93bcaadc64a805e387eb39628453c762e9958fe4`(v1.3.52).
