@@ -109,6 +109,10 @@ test('the placement guide samples the same shore and spacing rules as layout',()
  const covers=(row,q)=>q.x>row.x&&q.x<row.x+row.width&&q.y>row.y&&q.y<row.y+row.height;
  assert.equal(before.some(row=>covers(row,p)),false);
  assert.equal(moving.some(row=>covers(row,p)),true);
+ s.worldTick=10815;
+ assert.equal(F.World.iceState(s).stage,'forming');
+ assert.deepEqual(R.guide(s,'reed-2'),[]);
+ assert.deepEqual(R.guide(s,p.id),moving);
  s.worldTick=10800+F.World.ICE.freeze+1;
  assert.deepEqual(R.guide(s,'reed-2'),[]);
 });

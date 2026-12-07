@@ -829,7 +829,7 @@ function perchTarget(s,p){
     p.shelterRequest||p.shelter?.phase!=='outside'||p.skill||p.skillHold||p.canopyProgress||p.sleepHere||p.braceHere)return null;
  const tree=dep('trees').active(s).find(t=>t.id===p.perchTree);
  if(!tree)return null;
- const q=dep('trees').perchEntry(tree),space=dep('spatial');
+ const q=dep('trees').perchEntry(tree,s),space=dep('spatial');
  if(World.inWater(s,q)||!space.walkable(s,q,p.id)||s.individuals.some(other=>other.active&&other.id!==p.id&&space.distance(other,q)<(space.diameter(other)+space.diameter(p))/2)){
   p.perchAfter=s.worldTick+30;return null;
  }

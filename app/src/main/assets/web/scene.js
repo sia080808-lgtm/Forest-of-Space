@@ -791,15 +791,16 @@ class ForestScene {
  }
  drawReedGuide(c,s,view){
   const W=Forest.World,R=W.Reeds,id=this.shopPreview?.id??(this.editing?this.selectedPatch:null);
-  if(!R.is(id)||!W.lakeOpen(s)||W.frozen(s)||this.shopPreview&&!W.liquidLake(s))return;
+  if(!R.is(id)||!R.ready(s,id))return;
   const placed=R.drafts(s,this.preview).filter(r=>r.id!==id);
-  const key=[id,...placed.map(r=>r.id+','+r.x+','+r.y)].join('|');
+  const key=[s.deviceId,id,s.layoutRevision,W.iceState(s).stage,W.streamPreviewOpen(s),W.streamClosed(s),W.streamIce(s)>.25,...placed.map(r=>r.id+','+r.x+','+r.y)].join('|');
   if(this.reedGuide?.key!==key){
    const rows=R.guide(s,id,placed),step=rows[0]?.height;
    this.reedGuide={key};
    if(step){
-    const area=W.REGIONS.lakeshore,x=area.x0-step/2,y=area.y0-step/2;
-    const canvas=ForestEffects.canvas(Math.ceil((area.x1-area.x0)/step),Math.ceil((area.y1-area.y0)/step));
+    const x=Math.min(...rows.map(r=>r.x)),y=Math.min(...rows.map(r=>r.y));
+    const width=Math.max(...rows.map(r=>r.x+r.width))-x,height=Math.max(...rows.map(r=>r.y+r.height))-y;
+    const canvas=ForestEffects.canvas(Math.ceil(width/step)+1,Math.ceil(height/step)+1);
     const brush=canvas.getContext('2d');
     brush.fillStyle='#348f8440';
     for(const row of rows)brush.fillRect(Math.round((row.x-x)/step),Math.round((row.y-y)/step),Math.round(row.width/step),1);
@@ -3369,12 +3370,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawOuterLand(c,w,h,s,cal,view,true);
   this.drawMeadowPlants(c,w,h,s,cal,view);
   if(reedCover)this.drawReeds(c,s,w,h,view,cal,W.frozen(s),fish?.reedWave,reedLayers);
+  if(W.streamPreviewOpen(s)&&(!view||view.y1>=W.REGIONS.south.y0))
+   this.drawReeds(c,s,w,h,view,cal,W.streamIce(s)>.25,null,reedLayers,true);
   this.drawThawGround(c,w,h,s,trees,cal,view);
  }
- drawReeds(c,s,w,h,view,cal,ice=false,wave,reedLayers){
+ drawReeds(c,s,w,h,view,cal,ice=false,wave,reedLayers,creek=false){
   const R=Forest.World.Reeds,art=this.assets.meadowPlants;
   if(!art)return;
-  const plants=this.editing||this.shopPreview?R.drafts(s,this.preview):R.all(s);
+  const plants=(this.editing||this.shopPreview?R.drafts(s,this.preview):R.all(s)).filter(p=>R.creekArea(p)===creek);
   if(!plants.length)return;
   const seasonal=this.assets.reedSeasons,seasonOffsets={spring:0,autumn:2,winter:4};
   const layer=(season,alpha)=>{
@@ -3385,7 +3388,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const cell=art.width/4,winter=seasonAmount(cal,'winter'),thaw=globalThis.ForestSeasonArt?.thawLandscape(cal)??0;
   const cover=cal?.id==='spring'||cal?.id==='winter'?1:winter;
   const frogs=new Map(),takingOff=new Map(),phase=this.phase||0,time=this.lakeLifeTime(s,phase);
-  if(!ice){
+  if(!ice&&!creek){
    const life=s.world?.lake?.life||[],visible=Forest.World.dragonfliesVisible(s);
    for(const o of life){
     const contact=wave&&wave.host===o.reedVisit?.id?wave.arrival:undefined;
@@ -3984,7 +3987,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    vegetation.splice(next<0?vegetation.length:next,0,layer);
   };
   for(const layer of reedLayers)insertLayer(layer);
-  for(const pose of creekVisible)if(!pose.submerged)insertLayer({at:pose.depth,creekPose:pose});
+  const creekDraft=this.streamPreview?.bankDraft;
+  for(const pose of creekVisible)if(!pose.submerged&&!this.streamPreview?.hidesProp(pose.id)&&
+   (!creekDraft||creek.SPECIES[pose.id]?.host!==creekDraft.id))insertLayer({at:pose.depth,creekPose:pose});
+  if(creekDraft)insertLayer({at:creekDraft.depth,creekPose:{...creekDraft,opacity:.75}});
   let vegetationIndex=0;
   const vegetationBefore=depth=>{
    while(vegetationIndex<vegetation.length&&vegetation[vegetationIndex].at<=depth){

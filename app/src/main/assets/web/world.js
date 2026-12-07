@@ -219,7 +219,7 @@ const reeds=s=>s.world?.reeds??[];
 const reedStage=r=>r.age>=REED_MATURE?2:r.age>=REED_YOUNG?1:0;
 const reedName=id=>'갈대 군락 '+id.slice(5);
 const reedAt=(s,id)=>reeds(s).find(r=>r.id===id);
-const matureReeds=s=>reeds(s).filter(r=>reedStage(r)===2);
+const matureReeds=s=>reeds(s).filter(r=>reedStage(r)===2&&lakeReedSpot(s,r));
 const sameReedSpot=(a,b)=>!!b&&a.x===b.x&&a.y===b.y;
 const originalReedSpot=r=>sameReedSpot(r,reedArt(r.id));
 function initShoreReeds(s){
@@ -227,11 +227,26 @@ function initShoreReeds(s){
  const placements=s.world.reeds??=[];
  for(const [id,{x,y}] of Object.entries(SHORE_REEDS))if(!placements.some(r=>r?.id===id))placements.push({id,x,y,age:REED_MATURE});
 }
-function reedSpot(s,p){
+function lakeReedSpot(s,p){
  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||regionAt(s,p)!=='lakeshore')return false;
  const d=waterD(p.x,p.y);
  return p.x>1.29&&p.x<REGIONS.lakeshore.x1-.06&&p.y>REGIONS.lakeshore.y0+.045&&p.y<REGIONS.lakeshore.y1-.045&&d>=.89&&d<=1.16;
 }
+const creekReedArea=p=>!!p&&p.y>=REGIONS.south.y0;
+function creekReedSpot(s,p){
+ const g=streamGeometry(s);
+ if(!g||!creekReedArea(p)||!inside(s,p)||!Waterway.contains(g,p))return false;
+ const anchor=Waterway.projection(g.main,p);
+ const fraction=anchor?.d/(anchor?.r*1.6);
+ if(!(fraction>=.56&&fraction<=.90))return false;
+ return !g.crossings.some(bridge=>bridge.nodes.some(node=>
+  Math.hypot(node.x-p.x,(node.y-p.y)*1.6)<.095));
+}
+const reedSpot=(s,p)=>creekReedArea(p)?creekReedSpot(s,p):lakeReedSpot(s,p);
+const creekReedReady=s=>streamPreviewOpen(s)&&!streamClosed(s)&&streamIce(s)<=.25;
+const lakeReedReady=(s,id)=>liquidLake(s)||(id!==undefined&&lakeOpen(s)&&!frozen(s)&&!!reedAt(s,id));
+const reedReady=(s,id)=>lakeReedReady(s,id)||creekReedReady(s);
+const reedReadyAt=(s,p)=>creekReedArea(p)?creekReedReady(s):liquidLake(s);
 // Keep the roots distinct while the blades above them can form one continuous reed bed.
 const REED_ROOT_DEPTH=.010;
 const reedRadius=r=>{const art=reedArt(r.id);return art?art.width*.13/360:.025;};
@@ -242,7 +257,8 @@ function reedRoots(s){
  if(!Array.isArray(planted)||!planted.length)return [];
  let cached=reedFootprints.get(planted);
  if(!cached||cached.count!==planted.length){
-  const roots=planted.filter(r=>r&&reedId(r.id)&&Number.isFinite(r.x)&&Number.isFinite(r.y))
+  // Creek stems stand in water, clear of every stepping-stone approach.
+  const roots=planted.filter(r=>r&&!creekReedArea(r)&&reedId(r.id)&&Number.isFinite(r.x)&&Number.isFinite(r.y))
    .map(r=>({id:r.id,x:r.x,y:r.y,rx:reedRadius(r),ry:REED_ROOT_DEPTH,type:'reed'}));
   cached={count:planted.length,roots};
   reedFootprints.set(planted,cached);
@@ -266,57 +282,86 @@ function reedDrafts(s,positions={}){
 function reedPlan(s,positions){
  const next=reedDrafts(s,positions);
  const ids=Object.keys(positions).filter(reedId);
- if(ids.length&&frozen(s))throw Error('호수가 녹으면 갈대 군락을 놓을 수 있어요.');
- if(ids.some(id=>!next.some(r=>r.id===id)))throw Error('호숫가에 있는 갈대 군락을 골라주세요.');
- if(next.some(r=>!reedSpot(s,r)))throw Error('동쪽 호수의 얕은 물가에 갈대를 심어주세요.');
+ if(ids.some(id=>!next.some(r=>r.id===id)))throw Error('물가에 있는 갈대 군락을 골라주세요.');
+ const edited=next.filter(r=>ids.includes(r.id));
+ if(edited.some(r=>creekReedArea(r)&&!creekReedReady(s)))
+  throw Error('시냇물이 얼거나 불어나면 갈대를 놓을 수 없어요.');
+ if(lakeOpen(s)&&edited.some(r=>!creekReedArea(r)&&!lakeReedReady(s,r.id)))
+  throw Error('호수가 녹으면 갈대 군락을 놓을 수 있어요.');
+ if(next.some(r=>!reedSpot(s,r)))throw Error(streamPreviewOpen(s)
+  ?'호숫가나 시냇가의 얕은 물에 갈대를 심어주세요. 징검다리 양끝을 비워주세요.'
+  :'동쪽 호수의 얕은 물가에 갈대를 심어주세요.');
  // Older saves can already have a planted reed beside a painted stand. Check spacing when a stand actually moves.
  const moved=r=>!sameReedSpot(r,reedAt(s,r.id));
  if(next.some((r,i)=>next.slice(i+1).some(q=>reedGap(r,q)&&(moved(r)||moved(q)))))throw Error('갈대 군락 사이에 조금 더 간격을 두세요.');
  return next;
 }
-function reedCandidates(s,point){
- if(!liquidLake(s))return [];
- const existing=reeds(s);
- return [.962,1.02,1.077].flatMap(k=>RING.map(q=>({x:LAKE.cx+(q.x-LAKE.cx)*k,y:LAKE.cy+(q.y-LAKE.cy)*k})))
-  .filter(p=>reedSpot(s,p)&&reedFree(p,undefined,existing))
-  .sort((a,b)=>waterDistance2(a,point)-waterDistance2(b,point));
-}
-const REED_GUIDE_STEP=.008;
-let reedBand;
-function reedGuide(s,id,placed=reeds(s)){
- if(!lakeOpen(s)||frozen(s))return [];
- const step=REED_GUIDE_STEP,area=REGIONS.lakeshore;
- reedBand??=Array.from({length:Math.ceil((area.y1-area.y0)/step)},(_,row)=>{
-  const y=area.y0+row*step;
-  return Array.from({length:Math.ceil((area.x1-area.x0)/step)},(_,col)=>({x:area.x0+col*step,y,col})).filter(p=>reedSpot(s,p));
- });
- const ranges=[];
- for(const row of reedBand){
-  let range,last=-2;
-  for(const p of row){
-   if(!reedFree(p,id,placed))continue;
-   if(p.col!==last+1){range={x:p.x-step/2,y:p.y-step/2,width:0,height:step};ranges.push(range);}
-   range.width+=step;last=p.col;
+const REED_GUIDE_STEP=.008,creekReedBands=new WeakMap();
+function creekReedBand(s){
+ if(!creekReedReady(s))return [];
+ const g=streamGeometry(s),prior=creekReedBands.get(g);
+ if(prior)return prior;
+ const spots=[];
+ for(let i=1;i<g.main.length;i++){
+  const a=g.main[i-1],b=g.main[i],dx=b.x-a.x,dy=(b.y-a.y)*1.6,len=Math.hypot(dx,dy);
+  if(!len)continue;
+  const steps=Math.ceil(len/.010);
+  for(let j=0;j<steps;j++){
+   const t=j/steps,x=a.x+dx*t,y=a.y+(b.y-a.y)*t,r=(a.r+(b.r-a.r)*t)*1.6;
+   for(const lane of [-.84,-.66,.66,.84]){
+    const p={x:x-dy/len*r*lane,y:y+dx/len*r*lane/1.6};
+    if(creekReedSpot(s,p))spots.push(p);
+   }
   }
  }
+ creekReedBands.set(g,spots);
+ return spots;
+}
+function reedCandidates(s,point){
+ const lake=liquidLake(s)?[.962,1.02,1.077].flatMap(k=>RING.map(q=>({x:LAKE.cx+(q.x-LAKE.cx)*k,y:LAKE.cy+(q.y-LAKE.cy)*k})))
+  .filter(p=>lakeReedSpot(s,p)):[];
+ const existing=reeds(s);
+ return [...lake,...creekReedBand(s)].filter(p=>reedFree(p,undefined,existing))
+  .sort((a,b)=>waterDistance2(a,point)-waterDistance2(b,point));
+}
+let reedBand;
+function reedGuide(s,id,placed=reeds(s)){
+ const step=REED_GUIDE_STEP,area=REGIONS.lakeshore;
+ const ranges=[];
+ if(lakeReedReady(s,id)){
+  reedBand??=Array.from({length:Math.ceil((area.y1-area.y0)/step)},(_,row)=>{
+   const y=area.y0+row*step;
+   return Array.from({length:Math.ceil((area.x1-area.x0)/step)},(_,col)=>({x:area.x0+col*step,y,col})).filter(p=>lakeReedSpot(s,p));
+  });
+  for(const row of reedBand){
+   let range,last=-2;
+   for(const p of row){
+    if(!reedFree(p,id,placed))continue;
+    if(p.col!==last+1){range={x:p.x-step/2,y:p.y-step/2,width:0,height:step};ranges.push(range);}
+    range.width+=step;last=p.col;
+   }
+  }
+ }
+ for(const p of creekReedBand(s))if(reedFree(p,id,placed))
+  ranges.push({x:p.x-step/2,y:p.y-step/2,width:step,height:step});
  return ranges;
 }
 function reedGrow(s){
  const plants=reeds(s);
  if(!plants.length)return;
- const growing=!frozen(s)&&seasonAt(s).i!==3;
+ const summerGrowth=seasonAt(s).i!==3,lakeGrowth=summerGrowth&&!frozen(s),creekGrowth=summerGrowth&&creekReedReady(s);
  for(const r of plants){
-  if(growing&&r.age<REED_MATURE)r.age++;
+  if((creekReedArea(r)?creekGrowth:lakeGrowth)&&r.age<REED_MATURE)r.age++;
   if(r.shellAt!==undefined&&s.worldTick-r.shellAt>=REED_SHELL_LIFE)delete r.shellAt;
  }
 }
 function reedStatus(s,r){
  const stage=reedStage(r),name=['새순','어린 갈대','다 자란 갈대'][stage];
- return {stage,name,seconds:Math.max(0,(stage===0?REED_YOUNG:REED_MATURE)-r.age),winter:frozen(s)||seasonAt(s).i===3};
+ return {stage,name,seconds:Math.max(0,(stage===0?REED_YOUNG:REED_MATURE)-r.age),winter:(creekReedArea(r)?streamIce(s)>.25:frozen(s))||seasonAt(s).i===3};
 }
 function reedHost(s,o){
  const r=o.reed&&reedAt(s,o.reed);
- return r&&reedStage(r)===2&&sameReedSpot(o,r)?r:null;
+ return r&&lakeReedSpot(s,r)&&reedStage(r)===2&&sameReedSpot(o,r)?r:null;
 }
 function reedShell(s,r){
  const age=s.worldTick-r.shellAt;
@@ -338,7 +383,7 @@ const FROG_REED_HIDE=Object.freeze({enter:1.4,peek:4.2,leave:6.5,end:8});
 const frogUsingReed=(o,t)=>o.reedVisit&&(o.reedVisit.at===undefined||t-o.reedVisit.at<FROG_REED_HIDE.end);
 function frogReedHost(s,o){
  const visit=o.reedVisit,r=visit&&reedAt(s,visit.id);
- return r&&reedStage(r)===2&&sameReedSpot(r,visit)?r:null;
+ return r&&lakeReedSpot(s,r)&&reedStage(r)===2&&sameReedSpot(r,visit)?r:null;
 }
 function frogReedPose(s,o,time,rippleAt){
  const age=time-(o.reedVisit?.at??Infinity),timing=FROG_REED_HIDE;
@@ -379,12 +424,12 @@ function validateReeds(s){
   throw Error('갈대의 잠자리 기록을 확인해 주세요.');
  if(Array.isArray(tagged)&&tagged.some(o=>{
   const v=o?.reedVisit;
-  return v!==undefined&&(!v||o.kind!=='frog'||!reedId(v.id)||!reedSpot(s,v)||
+  return v!==undefined&&(!v||o.kind!=='frog'||!reedId(v.id)||!lakeReedSpot(s,v)||
    (v.at===undefined?o.tx==null:(!Number.isSafeInteger(v.at)||v.at<0||v.at>s.worldTick||o.tx!=null)));
  }))throw Error('갈대의 개구리 기록을 확인해 주세요.');
 }
 const Reeds=Object.freeze({ids:REED_IDS,limit:REED_LIMIT,is:reedId,art:reedArt,all:reeds,at:reedAt,name:reedName,stage:reedStage,
- mature:matureReeds,drafts:reedDrafts,plan:reedPlan,candidates:reedCandidates,guide:reedGuide,roots:reedRoots,grow:reedGrow,status:reedStatus,
+ mature:matureReeds,ready:reedReady,readyAt:reedReadyAt,creekArea:creekReedArea,drafts:reedDrafts,plan:reedPlan,candidates:reedCandidates,guide:reedGuide,roots:reedRoots,grow:reedGrow,status:reedStatus,
  host:reedHost,shell:reedShell,takeoff:REED_TAKEOFF,frogPose:frogReedPose});
 function freeLanding(s,p,free){
  const distance=q=>(q.x-p.x)**2+(q.y-p.y)**2;
@@ -782,6 +827,9 @@ function validate(s){if(s.world===undefined)return;
    JSON.stringify(layout)!==JSON.stringify(Waterway.normalise(layout))||streamGeometry(s).fixtures.length!==layout.objects.length)
    throw Error('물길 배치 기록을 확인해 주세요.');
  }
+ const pins=s.world.creekBanks;
+ if(pins!==undefined&&JSON.stringify(pins)!==JSON.stringify(Waterway.bankPins(pins)))
+  throw Error('시냇가 둑 배치 기록을 확인해 주세요.');
  const water=s.world.streamWater;
  if(water!==undefined&&(!water||!Number.isFinite(water.rise)||water.rise<0||water.rise>1||
   typeof water.closed!=='boolean'||water.rise>=STREAM_WATER.close&&!water.closed||water.rise<STREAM_WATER.reopen&&water.closed))
@@ -798,7 +846,7 @@ function validate(s){if(s.world===undefined)return;
  if(jump!==undefined&&(!lakeOpen(s)||!Number.isSafeInteger(jump)||jump<0||jump>s.worldTick))throw Error('잉어 기록을 확인해 주세요.');
  const lake=s.world?.lake,benthos=lake?.benthos;
  const wave=lake?.carpReedWave;
- if(wave!==undefined&&(!wave||jump===undefined||!reedId(wave.id)||!reedSpot(s,wave)))throw Error('잉어의 갈대 물결 기록을 확인해 주세요.');
+ if(wave!==undefined&&(!wave||jump===undefined||!reedId(wave.id)||!lakeReedSpot(s,wave)))throw Error('잉어의 갈대 물결 기록을 확인해 주세요.');
  const moon=lake?.catfishMoonPass,refuge=moon?.refuge;
  if(moon!==undefined&&(!moon||!lakeOpen(s)||!Number.isSafeInteger(moon.at)||moon.at<0||moon.at>s.worldTick||
   refuge!==undefined&&(!refuge||typeof refuge.school!=='string'||typeof refuge.pad!=='string')))

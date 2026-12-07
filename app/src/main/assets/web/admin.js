@@ -357,7 +357,7 @@ function motionPreview(F,kind,species,reducedMotion=false){
   if(perch&&!T.fitsPerch(tree.id,{species}))throw Error('이 친구는 수양버들에 착생할 수 없어요.');
   F.layout(s,{[tree.id]:tree});
  }
- const shade=tree&&T.canopy(tree),entry=perch&&T.perchEntry(tree);
+ const shade=tree&&T.canopy(tree),entry=perch&&T.perchEntry(tree,s);
  const spot=perch?{x:entry.x,y:entry.y+.065}:shade?{x:shade.x-.14,y:shade.y+.01}:
   meeting?{x:1.10,y:.86}:{x:.40,y:.65};
  Object.assign(p,spot,{id:'preview-a',species,name,xp:150,visualStage:3,B:60,nutrition:65,energy:75,

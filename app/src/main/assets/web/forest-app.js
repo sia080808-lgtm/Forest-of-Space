@@ -89,8 +89,15 @@ const scene=new ForestScene($('garden'),()=>inspector?.state||state),audio=new F
 if(F.World.STREAM_ENABLED){
  scene.streamPreview=new ForestStreamPreview(scene,{
   savePath:layout=>commit(next=>F.setWaterway(next,layout),()=>notice('물길을 저장했어요. 키트 1개를 사용했어요.')),
-  saveCrossing:(point,id)=>commit(next=>F.placeStreamCrossing(next,point,id),()=>notice(id?'징검다리 위치를 바꿨어요.':'징검다리를 놓았어요.')),
-  checkCrossing:(point,id)=>F.previewStreamCrossing(state,point,id)
+  savePlacement:(point,target)=>commit(next=>target.kind==='crossing'
+   ?F.placeStreamCrossing(next,point,target.id):F.moveCreekProp(next,point,target.id),
+   ()=>notice(target.id?target.name+' 위치를 바꿨어요.':'징검다리를 놓았어요.')),
+  checkPlacement:(point,target)=>{
+   if(target.kind!=='crossing')return F.previewCreekProp(state,point,target.id).pose;
+   const draft=F.previewStreamCrossing(state,point,target.id);
+   const id=target.id||ForestWaterway.crossingIds.find(id=>!streamCrossings().some(p=>p.id===id));
+   return ForestWaterway.geometry(draft).crossings.find(c=>c.id===id);
+  }
  });
  scene.streamPreview.mount($('world'));
 }
@@ -1541,8 +1548,8 @@ const SHOP_BENEFITS={
  spring:'처음에는 비어 있고 비나 녹은 눈으로 차요.',
  'stone-shelf':'두 친구가 나란히 앉아 쉬는 자리예요.',
  zelkova:'그늘을 만들고 큰 친구도 착생할 수 있어요.',
- willow:'호숫가에서 친구의 뿌리 수분 흡수를 도와요.',
- reed:'다 자라면 잠자리와 작은 새가 찾아올 수 있어요.',
+ willow:'호숫가와 시냇가에서 친구의 뿌리 수분 흡수를 도와요.',
+ reed:'호숫가나 시냇가의 얕은 물에 심을 수 있어요.',
  cherry:'계절마다 꽃과 잎이 바뀌고 착생 자리가 생겨요.',
  shelter:'비와 바람을 피하고 기운을 회복해요.'
 };
@@ -1564,6 +1571,9 @@ function editThumb(kind){
  if(kind==='reed')return '<span class="ed-thumb ed-reed-thumb" aria-hidden="true"></span>';
  if(kind==='stream-kit')return '<span class="ed-thumb ed-stream-kit-thumb" aria-hidden="true"></span>';
  if(kind==='stream-crossing')return '<span class="ed-thumb ed-stream-crossing-thumb" aria-hidden="true"><i></i><i></i><i></i></span>';
+ if(kind==='stream-fall')return '<span class="ed-thumb ed-stream-crossing-thumb" aria-hidden="true"><i></i><i></i></span>';
+ if(Object.hasOwn(ForestCreekNeighbors.HABITATS,kind))
+  return '<span class="ed-thumb ed-creek-thumb" style="background-image:url('+ForestCreekNeighbors.artPath(kind)+')" aria-hidden="true"></span>';
  const index=EDIT_ART.indexOf(kind);
  return '<span class="ed-thumb" aria-hidden="true" style="background-position:'+((index%4)*100/3)+'% '+(Math.floor(index/4)*50)+'%"></span>';
 }
@@ -1586,6 +1596,10 @@ function editorCards(items){
  const stream=F.World.streamPreviewOpen(state);
  const kits=F.World.streamKits(state);
  const streamItems=stream?streamCrossings().map((p,i)=>({id:p.id,name:'징검다리 '+(i+1),kind:'stream-crossing',action:'move-stream-crossing'})):[];
+ if(stream)streamItems.unshift({id:'stream-fall',name:'작은 폭포',kind:'stream-fall',action:'move-creek-prop'},
+  ...ForestCreekNeighbors.sites(state).map(p=>({
+   id:p.id,name:ForestCreekNeighbors.HABITATS[p.id].name,kind:p.id,action:'move-creek-prop'
+  })));
  if(stream&&kits)streamItems.unshift({id:'stream-kit',name:'물길 키트 · '+kits+'개',kind:'stream-kit',action:'use-stream-kit'});
  const cards=[...objects,...stored,...shelters,...keptShelters,...streamItems];
  const first=['moss','shade','crevice','shelter-0'];
@@ -1624,7 +1638,7 @@ function shopProducts(){
  }
  const reedSlot=W.Reeds.ids.find(id=>!W.Reeds.at(state,id));
  products.push({type:'reed',name:'갈대 군락',id:reedSlot,count:W.Reeds.all(state).length,limit:W.Reeds.limit,
-  locked:!W.lakeOpen(state)?'호수 발견 후':!W.liquidLake(state)?'호수가 녹은 뒤':''});
+  locked:!W.lakeOpen(state)?'호수 발견 후':!W.Reeds.ready(state)?'물가가 열리면 심을 수 있어요':''});
  const owned=[...state.shelters.facilities,...state.shelters.stored];
  const keptStandard=Sh.storedFor(state,'add');
  const rock=state.shelters.facilities.find(Sh.isRock);
@@ -1674,7 +1688,7 @@ function renderShop(){
  if(focused)ed.querySelector('[data-action="shop-place"][data-id="'+focused+'"]')?.focus({preventScroll:true});
 }
 function shopKey(){
- return [F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.liquidLake(state),F.World.streamKits(state),streamCrossings().length].join(':');
+ return [F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.Reeds.ready(state),F.World.streamKits(state),streamCrossings().length].join(':');
 }
 function openShopPlacement(type){
  const p=shopProducts().find(x=>x.type===type);
@@ -1727,15 +1741,34 @@ function openWaterwayKit(){
  dialog('물길 커스텀 키트','보유 '+count+'개. 남쪽 숲의 시냇물 굴곡을 조정하고 저장할 때 1개를 사용해요.',buttons);
 }
 
+function focusStreamPlacement(point,target){
+ endEditor();
+ $('world-note').textContent='';
+ const camera=scene.camera;
+ camera.setOverview(false);
+ camera.zoom(Math.min(1,Math.max(.82,camera.z)));
+ camera.follow(point);
+ viewButtons();scene.cameraChanged();
+ scene.streamPreview.beginPlacement(point,target);
+}
+
 function openStreamCrossing(id){
  if(!F.World.streamPreviewOpen(state))return;
- const existing=streamCrossings().find(p=>p.id===id);
- const main=F.World.streamGeometry(state).main;
- const candidates=main.filter((p,i)=>i%3===0&&p.x>.1&&p.x<3)
+ const g=F.World.streamGeometry(state),existing=g.crossings.find(p=>p.id===id);
+ const candidates=g.main.filter((p,i)=>i%3===0&&p.x>.1&&p.x<3)
   .sort((a,b)=>Math.abs(a.x-1.6)-Math.abs(b.x-1.6));
  const point=existing||candidates.find(p=>{try{F.previewStreamCrossing(state,p,id);return true;}catch{return false;}});
  if(!point){notice('지금 물길에는 징검다리를 놓을 자리가 없어요.');return;}
- withSouthernOverview(()=>scene.streamPreview.beginCrossing(point,id));
+ focusStreamPlacement(point,{id,kind:'crossing',name:'징검다리'});
+}
+
+function openCreekProp(id){
+ const fall=id==='stream-fall',g=F.World.streamGeometry(state);
+ if(!g)return;
+ const point=(fall?g.fixtures:ForestCreekNeighbors.sites(state)).find(p=>p.id===id);
+ if(point)focusStreamPlacement(point,{
+  id,kind:fall?'fall':'bank',name:fall?'작은 폭포':ForestCreekNeighbors.HABITATS[id].name
+ });
 }
 
 function startShopPlacement(p,point){
@@ -1765,12 +1798,9 @@ function treeGrowthNote(id,positions,restorePoint){
 function renderShopPlacement(){
  const {name,type}=shopDraft;
  const reed=type==='reed';
+ if(reed)shopDraft.reedOpen=F.World.Reeds.readyAt(state,shopDraft.point);
  let error='';
  try{F.validateLayout(state,scene.preview);}catch(e){error=e.message;}
- if(reed){
-  shopDraft.liquid=F.World.liquidLake(state);
-  if(!shopDraft.liquid)error='호수가 녹으면 갈대 군락을 심을 수 있어요.';
- }
  shopDraft.valid=!error;
  shopDraft.error=error;
  const cost=F.layoutCost(state,scene.preview),shortage=F.Sunlight.status(state,cost);
@@ -2482,7 +2512,7 @@ function update(){if(!state)return;updateSeasonShot();updateFriendActivities();u
  }
  if(adminOpen){const c=$('admin-clock');if(c)c.innerHTML=adminClock();const d=document.querySelector('#admin-panel .doing');const ap=adminPick();if(d&&ap)d.innerHTML=actionReason(ap);const damage=document.querySelector('#admin-panel [data-admin-leaf-damage]');if(damage&&ap){const label='손상 '+leafConditionLabel(ap);if(damage.textContent!==label)damage.textContent=label;}}const night=state.settings.theme==='night';$('shell').classList.toggle('night',night);$('shell').classList.toggle('reduced',state.settings.reducedMotion);displaySeason(state);updateClock();updateSunlight();
  if(editor&&editorMode==='shop'&&!shopDraft&&!facilityDraft&&shopKey()!==shopRenderKey)renderEditor();
- if(shopDraft?.type==='reed'&&shopDraft.liquid!==F.World.liquidLake(state))renderEditor();
+ if(shopDraft?.type==='reed'&&shopDraft.reedOpen!==F.World.Reeds.readyAt(state,shopDraft.point))renderEditor();
  updateHint();
  $('world-note').textContent=editor?'배치를 살펴보는 동안에도 게임 시간은 흘러요.':'';if(tab==='visit'&&!state.recruitment.visitor)switchTab('world');showCard();if(native&&!storySession)native.theme(night);}
 function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;const a=b.dataset.action;
@@ -2517,9 +2547,9 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='editor-mode'&&editor){showEditorMode(b.dataset.id);return;}
  if(a==='use-stream-kit'&&editor){useWaterwayKit();return;}
  if(a==='move-stream-crossing'&&editor){openStreamCrossing(b.dataset.id);return;}
+ if(a==='move-creek-prop'&&editor){openCreekProp(b.dataset.id);return;}
  if(a==='shop-place'&&editor&&editorMode==='shop'&&!shopDraft&&!facilityDraft){openShopPlacement(b.dataset.id);return;}
  if(shopDraft&&(a==='shop-save'||a==='shop-save-next'&&shopDraft.type==='reed')){
-  if(shopDraft.type==='reed'&&!F.World.liquidLake(state)){renderEditor();return;}
   const cost=F.layoutCost(state,scene.preview),name=shopDraft.name;
   const continueAt=a==='shop-save-next'?{...shopDraft.point}:null;
   if(!commit(s=>applyGardenLayout(s,scene.preview),()=>finishShopPurchase(name,cost,continueAt)))renderEditor();
