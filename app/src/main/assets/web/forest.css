@@ -216,6 +216,7 @@
 .editor .ed-extra{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
 .editor .ed-extra:empty{display:none}
 .editor .ed-extra button{min-height:36px;margin:0;padding:0 8px;font-size:12px}
+.editor .ed-extra button[aria-pressed=true]{background:var(--green);color:var(--button-ink)}
 .editor .ed-placement-tip{color:var(--muted);font-size:12px;line-height:1.4;margin:3px 0 7px}
 .editor .ed-impact{min-width:0;margin:5px 0 7px;padding-inline-start:8px;border-inline-start:2px solid var(--line);color:var(--muted);font-size:12px;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
 .editor .ed-impact[data-tree-growth="room"]{border-inline-start-color:var(--green)}
@@ -339,7 +340,7 @@ nav button[data-guest-waiting]:before{content:'';position:absolute;top:4px;left:
 .moment-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .moment-actions button{padding-inline:4px;font-size:13px;white-space:nowrap}
 #world.playing-moment .view-buttons,#world.playing-moment #today-open,#world.playing-moment #hint,#world.playing-moment #world-note,#world.playing-moment #sunlight-gain,#world.playing-moment #admin-view{visibility:hidden}
-body:has(#world.playing-moment) #toast{top:calc(100px + env(safe-area-inset-top));bottom:auto}
+body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:calc(100px + env(safe-area-inset-top));bottom:auto}
 @media(max-width:350px){.today-panel.select-card{left:8px;right:8px;padding-inline:11px}.today-live{gap:7px;padding-inline:9px}.today-live button{padding-inline:8px}}
 #page.friend-detail-page{padding-top:12px}
 .friend-detail-page .detail-hero img{height:116px;width:126px}
@@ -549,6 +550,9 @@ body:has(#world.playing-moment) #toast{top:calc(100px + env(safe-area-inset-top)
 .stream-placement[data-invalid=true] :is(.stream-note,.stream-heading span){color:#9a4a3a}
 .night .stream-placement[data-invalid=true] :is(.stream-note,.stream-heading span){color:#f0aa96}
 .stream-placement .stream-actions button{min-width:70px;min-height:44px;border-radius:11px;background:var(--panel);color:var(--ink);border-color:var(--line);font-size:14px}
+.stream-placement .stream-actions:has(.stream-mirror:not([hidden])){flex-wrap:wrap}
+.stream-placement .stream-actions:has(.stream-mirror:not([hidden])) button{min-width:0;padding:6px 7px;white-space:nowrap}
+.stream-placement .stream-actions .stream-mirror[aria-pressed=true]{background:var(--green);color:var(--button-ink)}
 .stream-placement .stream-actions .stream-confirm{flex:1;background:var(--green);border-color:transparent;color:var(--button-ink);font-weight:700}
 .stream-point{position:absolute;z-index:16;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;transform:translate(-50%,-50%);border:0;border-radius:50%;background:transparent;cursor:grab;touch-action:none;box-shadow:none}
 .stream-point::before{content:'';width:20px;height:20px;border:2px solid #f7f3e7;border-radius:50%;background:#547c78;box-shadow:0 0 0 1px #547c78}

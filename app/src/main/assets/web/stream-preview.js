@@ -1,11 +1,19 @@
 'use strict';
 (() => {
  const W=ForestWaterway;
- const track={x:-.78,y:.79,x1:3.83,y1:3.47};
+ const track={x:-1.48,y:.38,x1:4.54,y1:4.17};
  const RESOLUTION=1.2, TEXTURE_LENGTH=760;
  // The painted banks sit around 36% and 64% of the source image.
  const BANK_SPREAD=1/.28;
  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
+
+ function paintedWaterway(g){
+  const main=g.main;
+  const extend=(a,b,dx,r)=>({x:a.x+dx,y:a.y+dx*(a.y-b.y)/(a.x-b.x),r:a.r*r});
+  const first=main[0],second=main[1],last=main.at(-1),before=main.at(-2);
+  return W.bankGeometry([extend(first,second,-.59,.045),extend(first,second,-.26,.90),...main,
+   extend(last,before,.26,.90),extend(last,before,.59,.045)]);
+ }
 
  function shape(ctx,polygon,w,h){
   for(const [i,p] of polygon.entries()){
@@ -105,11 +113,19 @@
  }
 
  function makeSurface(art,polygon,sections,w,h){
-  const width=Math.ceil((track.x1-track.x)*w*RESOLUTION),height=Math.ceil((track.y1-track.y)*h*RESOLUTION);
-  const surface=ForestEffects.canvas(width,height),c=surface.getContext('2d');
-  c.scale(RESOLUTION,RESOLUTION);c.imageSmoothingQuality='high';
+  const x=Math.floor(Math.min(...sections.map(p=>p.x-Math.abs(p.nx))))-4;
+  const y=Math.floor(Math.min(...sections.map(p=>p.y-Math.abs(p.ny))))-4;
+  const right=Math.ceil(Math.max(...sections.map(p=>p.x+Math.abs(p.nx))))+4;
+  const bottom=Math.ceil(Math.max(...sections.map(p=>p.y+Math.abs(p.ny))))+4;
+  const image=ForestEffects.canvas(Math.ceil((right-x)*RESOLUTION),Math.ceil((bottom-y)*RESOLUTION)),c=image.getContext('2d');
+  c.scale(RESOLUTION,RESOLUTION);c.translate(-x,-y);c.imageSmoothingQuality='high';
   paintStrip(c,art,sections,polygon,w,h);
-  return surface;
+  return {image,x,y};
+ }
+
+ function blitSurface(c,surface,originX,originY){
+  const {image,x,y}=surface;
+  c.drawImage(image,originX+x,originY+y,image.width/RESOLUTION,image.height/RESOLUTION);
  }
 
  const grain=n=>{const v=Math.sin(n*127.1+17.3)*43758.5453;return v-Math.floor(v);};
@@ -318,16 +334,17 @@
   c.drawImage(art,0,cluster?sh:0,sw,sh,-size/2,-size*.51,size,size);c.restore();
  }
 
- function waterfall(c,art,x,y,t,still,ice){
+ function waterfall(c,art,x,y,t,still,ice,flip=false){
+  c.save();
+  if(flip){c.translate(2*x,0);c.scale(-1,1);}
   stone(c,art,x-13,y-12,51,false,true);
   stone(c,art,x+14,y-12,39,true);
   if(ice>=.98){
-   c.save();c.strokeStyle='#e6f0ed';c.lineWidth=1.4;c.lineCap='round';
+   c.strokeStyle='#e6f0ed';c.lineWidth=1.4;c.lineCap='round';
    c.beginPath();c.moveTo(x-6,y-13);c.quadraticCurveTo(x-2,y-9,x+1,y+1);
    c.moveTo(x+1,y-11);c.quadraticCurveTo(x+4,y-7,x+4,y-3);c.stroke();
    c.restore();return;
   }
-  c.save();
   const mist=c.createLinearGradient(x-5,y-14,x+4,y+4);
   mist.addColorStop(0,'rgba(184,207,196,.58)');
   mist.addColorStop(.3,'rgba(239,244,229,.80)');
@@ -354,18 +371,19 @@
 
  function crossingStones(c,art,crossing,w,h,rise){
   c.save();
+  const alpha=c.globalAlpha;
   for(const [i,p] of crossing.stones.entries()){
    const depth=1-Math.abs(2*i/(crossing.stones.length-1)-1);
    const underwater=clamp((rise-(.69-.25*depth))/.32,0,1);
-   c.globalAlpha=1-underwater*.88;
-   stone(c,art,p.x*w,p.y*h,p.size,i%2===1);
+   c.globalAlpha=alpha*(1-underwater*.88);
+   stone(c,art,p.x*w,p.y*h,p.size,(i%2===1)!==!!crossing.flip);
   }
   c.restore();
  }
 
  class StreamPreview{
-  constructor(scene,{checkPath,savePath,savePlacement,checkPlacement,storeCrossing}){
-   Object.assign(this,{scene,checkPath,savePath,savePlacement,checkPlacement,storeCrossing});
+  constructor(scene,{checkPath,savePath,savePlacement,checkPlacement,storePlacement}){
+   Object.assign(this,{scene,checkPath,savePath,savePlacement,checkPlacement,storePlacement});
   }
 
   get saved(){return Forest.World.streamLayout(this.scene.state())||W.defaultLayout;}
@@ -374,34 +392,36 @@
   hidesProp(id){return this.target?.id===id&&!!this.previewProp;}
 
   drawCrossing(c,art,prop,w,h,rise){
-   crossingStones(c,art,prop,w,h,rise);
+   const crossing={...prop,flip:ForestCreekNeighbors.flipped(this.scene.state(),prop.id)};
+   crossingStones(c,art,crossing,w,h,rise);
    if(!this.scene.editing)return;
    const xs=prop.stones.map(p=>p.x*w),ys=prop.stones.map(p=>p.y*h);
    const x=Math.min(...xs)-16,y=Math.min(...ys)-16;
    this.scene.rememberPick(c,'stream-crossing',prop.id,[x,y,Math.max(...xs)-x+16,Math.max(...ys)-y+16],
-    target=>crossingStones(target,art,prop,w,h,rise));
+    target=>crossingStones(target,art,crossing,w,h,rise));
   }
 
   drawPathDraft(c,w,h,art,watercolor){
    const guide=this.guide;
    if(!guide)return;
-   const polygon=guide.outlines[0],originX=track.x*w,originY=track.y*h;
+   const polygon=this.draftPaint?.guide===guide?this.draftPaint.polygon:paintedWaterway(guide).outlines[0],originX=track.x*w,originY=track.y*h;
+   if(this.draftPaint?.guide!==guide)this.draftPaint={guide,polygon};
    const still=!this.drag;
    if(still&&this.draftSurface?.guide!==guide){
     this.paintTile??=paperBlend(watercolor);
-    this.draftSurface={guide,image:makeSurface(this.paintTile,polygon,paintedSections(polygon,w,h),w,h)};
+    this.draftSurface={guide,paint:makeSurface(this.paintTile,polygon,paintedSections(polygon,w,h),w,h)};
    }
    if(still&&this.draftSurface){
-    const image=this.draftSurface.image;
-    c.drawImage(image,originX,originY,image.width/RESOLUTION,image.height/RESOLUTION);
+    blitSurface(c,this.draftSurface.paint,originX,originY);
    }
    c.save();c.translate(originX,originY);
    c.beginPath();shape(c,polygon,w,h);
    if(!still){c.fillStyle='rgba(123,166,167,.47)';c.fill();}
    c.lineWidth=1.5;c.strokeStyle=this.pathError?'#9a4a3a':'#567367';c.setLineDash([5,5]);c.stroke();c.restore();
    for(const p of guide.fixtures){
-    if(p.kind==='waterfall')waterfall(c,art,p.x*w,p.y*h,0,true,0);
-    else crossingStones(c,art,p,w,h,0);
+    const flip=ForestCreekNeighbors.flipped(this.scene.state(),p.id);
+    if(p.kind==='waterfall')waterfall(c,art,p.x*w,p.y*h,0,true,0,flip);
+    else crossingStones(c,art,{...p,flip},w,h,0);
    }
   }
 
@@ -410,19 +430,23 @@
    const layout=Forest.World.streamLayout(s),g=Forest.World.streamGeometry(s);
    if(!watercolor||!art||!g)return;
    if(this.mode==='path'){this.drawPathDraft(c,w,h,art,watercolor);return;}
-   if(view&&(view.y1<g.box.y0-.15||view.y0>g.box.y1+.15))return;
-   if(this.surfacePoints!==layout.points||!this.surface){
-    if(!this.surface||!W.samePoints(layout,{points:this.surfacePoints})){
-     this.paintTile??=paperBlend(watercolor);
-     const polygon=g.outlines[0],sections=paintedSections(polygon,w,h);
-     this.surface=makeSurface(this.paintTile,polygon,sections,w,h);
-     this.motion=makeMotion(polygon,sections,w,h);
+   if(this.surfacePoints!==layout.points){
+    if(!this.paintGeometry||!W.samePoints(layout,{points:this.surfacePoints})){
+     this.paintGeometry=paintedWaterway(g);
+     this.surface=null;
     }
     this.surfacePoints=layout.points;
    }
+   const {box,outlines}=this.paintGeometry;
+   if(view&&(view.y1<box.y0-.16||view.y0>box.y1+.16||view.x1<box.x0-.22||view.x0>box.x1+.22))return;
+   if(!this.surface){
+    this.paintTile??=paperBlend(watercolor);
+    const polygon=outlines[0],sections=paintedSections(polygon,w,h);
+    this.surface=makeSurface(this.paintTile,polygon,sections,w,h);
+    this.motion=makeMotion(polygon,sections,w,h);
+   }
    c.save();
-   const south=Forest.World.REGIONS.south;
-   c.beginPath();c.rect(track.x*w,south.y0*h,(track.x1-track.x)*w,(track.y1-south.y0)*h);c.clip();
+   c.beginPath();c.rect(track.x*w,track.y*h,(track.x1-track.x)*w,(track.y1-track.y)*h);c.clip();
    const world=Forest.World,rise=world.streamWater(s).rise,ice=world.streamIce(s),time=scene.phase||0;
    const motion=this.motion,still=s.settings.reducedMotion;
    if(motion.crossings!==g.crossings){
@@ -441,12 +465,14 @@
    if(!still)motion.clock+=delta*(1+.7*rise)*(1-.78*ice);
    motion.last=time;
    const paths=weatherPaths(motion,world.streamSpread(s),ice),originX=track.x*w,originY=track.y*h;
-   c.drawImage(this.surface,originX,originY,this.surface.width/RESOLUTION,this.surface.height/RESOLUTION);
+   blitSurface(c,this.surface,originX,originY);
    if(ice>0&&!this.icePaint)this.icePaint=icePattern(c,scene.assets.lakeIce);
    coverWater(c,paths,originX,originY,rise,ice,this.icePaint,w,h);
    if(creekWater.length){
-    c.save();c.translate(originX,originY);c.clip(paths.liquid);c.translate(-originX,-originY);
-    for(const pose of creekWater)ForestCreekNeighbors.paint(c,pose,w,h,scene.assets[pose.id]);
+    const pickClip=scene.pickClip;
+    c.save();c.translate(originX,originY);scene.clipForPick(c,paths.liquid);c.translate(-originX,-originY);
+    for(const pose of creekWater)scene.paintCreek(c,pose,w,h);
+    scene.pickClip=pickClip;
     c.restore();
    }
    for(const prop of g.fixtures){
@@ -463,18 +489,18 @@
     if(this.hidesProp(prop.id))continue;
     if(view&&(x+.22<view.x0||x-.22>view.x1||y+.18<view.y0||y-.18>view.y1))continue;
     if(prop.kind==='waterfall'){
-     const px=x*w,py=y*h;
-     waterfall(c,art,px,py,time,still,ice);
-     if(scene.editing)scene.rememberPick(c,'creek-prop',prop.id,[px-39,py-39,74,54],
-      target=>waterfall(target,art,px,py,time,still,ice));
+     const px=x*w,py=y*h,flip=ForestCreekNeighbors.flipped(s,prop.id);
+     waterfall(c,art,px,py,time,still,ice,flip);
+     scene.rememberPick(c,'creek-prop',prop.id,[px-42,py-39,84,54],
+      target=>waterfall(target,art,px,py,time,still,ice,flip));
     }
     else if(rise<=.5)this.drawCrossing(c,art,prop,w,h,rise);
    }
    if(this.previewProp&&this.target.kind!=='bank'){
     c.save();c.globalAlpha=.75;
     const p=this.previewProp;
-    if(this.target.kind==='fall')waterfall(c,art,p.x*w,p.y*h,time,still,ice);
-    else for(const [i,q] of p.stones.entries())stone(c,art,q.x*w,q.y*h,q.size,i%2===1);
+    if(this.target.kind==='fall')waterfall(c,art,p.x*w,p.y*h,time,still,ice,p.flip);
+    else crossingStones(c,art,p,w,h,0);
     c.restore();
    }
    c.restore();
@@ -492,10 +518,10 @@
 
   beginPlacement(point,target,onClose){
    if(!Forest.World.streamPreviewOpen(this.scene.state()))return;
-   this.mode='prop';this.target=target;this.propPoint=point;
+   this.mode='prop';this.target={...target,flip:ForestCreekNeighbors.flipped(this.scene.state(),target.id)};this.propPoint=point;
    this.onClose=onClose;
    this.previousOcclusion=this.scene.camera.bottom;
-   this.original=target.id&&!target.stored?{x:point.x,y:point.y}:null;
+   this.original=target.id&&!target.stored&&!target.purchase?{x:point.x,y:point.y,flip:this.target.flip}:null;
    if(this.original)this.sync();
    else this.updatePlacement(point);
    this.cancelButton.focus({preventScroll:true});
@@ -507,7 +533,7 @@
    this.scene.camera.setBottomOcclusion(this.previousOcclusion);
    this.mode=null;this.draft=null;this.guide=null;this.drag=null;this.target=null;
    this.onClose=null;this.previousOcclusion=null;
-   this.draftSurface=null;this.pathError='';this.pathConflict=null;this.pathChecking=false;this.propChecking=false;
+   this.draftSurface=null;this.draftPaint=null;this.pathError='';this.pathConflict=null;this.pathChecking=false;this.propChecking=false;
    this.original=null;this.propPoint=null;this.requestedPoint=null;this.previewProp=null;this.propError='';
    this.sync();
    if(restoreEditor)onClose?.();
@@ -532,8 +558,9 @@
   }
 
   updatePlacement(point){
-   this.propPoint=point;this.requestedPoint=point;this.previewProp=null;this.propError='';
    const target=this.target;
+   point={x:point.x,y:point.y,flip:target.flip};
+   this.propPoint=point;this.requestedPoint=point;this.previewProp=null;this.propError='';
    this.propChecking=!!(this.drag&&target.kind==='crossing'&&target.id&&!target.stored);
    try{
     if(this.propChecking){
@@ -542,7 +569,10 @@
      if(W.projection(Forest.World.streamGeometry(this.scene.state()).main,point)?.d<=.14)
       this.previewProp=W.geometry(W.normalise({...layout,objects})).crossings.find(p=>p.id===target.id);
     }else this.previewProp=this.checkPlacement(point,target);
-    if(this.previewProp)this.propPoint={x:this.previewProp.x,y:this.previewProp.y};
+    if(this.previewProp){
+     this.previewProp={...this.previewProp,flip:target.flip};
+     this.propPoint={x:this.previewProp.x,y:this.previewProp.y};
+    }
    }catch(error){this.propError=error.message;}
    this.sync();
   }
@@ -583,7 +613,12 @@
    };
    this.cancelButton=button('취소',()=>this.cancel());
    this.resetButton=button('기본 굴곡',()=>{this.draft=W.normalise({bank:this.saved.bank});this.updatePathGuide();});
-   this.storeButton=button('보관하기',()=>{if(this.storeCrossing(this.target.id))this.cancel();});
+   this.storeButton=button('보관하기',()=>{if(this.storePlacement(this.target))this.cancel();});
+   this.mirrorButton=button('좌우 뒤집기',()=>{
+    this.target.flip=!this.target.flip;
+    this.updatePlacement(this.requestedPoint??this.propPoint);
+   });
+   this.mirrorButton.className='stream-mirror';
    this.saveButton=button('물길 저장',()=>{
     if(this.saveButton.disabled)return;
     const saved=this.mode==='path'?this.savePath(this.draft):this.savePlacement(this.requestedPoint,this.target);
@@ -645,21 +680,25 @@
    this.ui.classList.toggle('stream-placement',this.active);
    this.title.parentElement.hidden=!this.active;
    this.resetButton.hidden=!path;
-   this.storeButton.hidden=!prop||this.target.kind!=='crossing'||!this.target.id||this.target.stored;
+   this.storeButton.hidden=!prop||this.target.stored||this.target.purchase||!(this.target.storable||this.target.kind==='crossing'&&this.target.id);
    this.storeButton.disabled=!!this.drag;
-   this.saveButton.textContent=path?'저장 · 키트 1개':this.target?.stored?'꺼내 놓기':this.target?.id?'위치 저장':'놓기 · 햇볕 '+Forest.Sunlight.prices['stream-crossing'];
+   this.mirrorButton.hidden=!prop;
+   this.mirrorButton.disabled=!!this.drag;
+   this.mirrorButton.setAttribute('aria-pressed',String(!!this.target?.flip));
+   this.saveButton.textContent=path?'저장 · 키트 1개':this.target?.stored?'꺼내 놓기':this.target?.id&&!this.target.purchase?'배치 저장':
+    (this.target?.planting?'심기':'놓기')+' · 햇볕 '+(this.target?.price??Forest.Sunlight.prices['stream-crossing']);
    const unchanged=this.original&&this.previewProp&&
-    Math.hypot(this.original.x-this.previewProp.x,(this.original.y-this.previewProp.y)*1.6)<.0005;
+    this.original.flip===this.previewProp.flip&&Math.hypot(this.original.x-this.previewProp.x,(this.original.y-this.previewProp.y)*1.6)<.0005;
    const checking=path?this.pathChecking:this.propChecking;
    const valid=!checking&&(path?!this.pathError&&!W.samePoints(this.draft,this.saved):!!this.previewProp&&!unchanged);
    const invalid=Boolean(path?this.pathError:this.propError);
    this.saveButton.disabled=!valid;
-   const surface=this.target?.kind==='bank'?'마른 둑':'물길 위';
+   const surface=this.target?.water?'얕은 물':this.target?.kind==='bank'?'마른 둑':'물길 위';
    const note=path?(this.pathError||'표시를 끌어 물길과 징검다리 위치를 살펴보세요.'):
     prop?(this.propError||'표시를 끌어 '+surface+'에 놓을 자리를 골라요.'):'';
    if(this.note.textContent!==note)this.note.textContent=note;
    if(this.active){
-    this.title.textContent=path?'물길 바꾸기':this.target.name+(this.target.stored?' 꺼내기':this.target.id?' 옮기기':' 놓기');
+    this.title.textContent=path?'물길 바꾸기':this.target.name+(this.target.stored?' 꺼내기':this.target.id&&!this.target.purchase?' 옮기기':this.target.planting?' 심기':' 놓기');
     this.status.textContent=checking?'배치 확인 중':invalid?'배치 불가':valid?'배치 가능':'위치 선택';
     this.ui.dataset.invalid=String(invalid);
     const bottom=Math.min(Math.max(0,this.scene.vh-48),Math.max(this.previousOcclusion,this.ui.offsetHeight+18));

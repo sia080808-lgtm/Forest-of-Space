@@ -124,7 +124,7 @@ function basinLayout(s){
   !Sh.cover(s,point)&&![...points.values(),...ground.values()].some(q=>S.distance(q.point,point)<.20);
  for(const [type,shape] of Object.entries(BASINS)){
   for(const z of O.patchesOf(s,type)){
-   const point={x:z.x+shape.x,y:z.y+shape.y};
+   const point={x:z.x+(z.flip?-shape.x:shape.x),y:z.y+shape.y};
    if(W.regionAt(s,point)!=='forest'||!clear(point))continue;
    points.set(z.id,{...shape,point,style:type});sectors.add(sector(point));break;
   }

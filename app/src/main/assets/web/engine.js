@@ -32,7 +32,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.49', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.50', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -420,15 +420,19 @@ function shelfLayout(s,positions,patches,springs){
  });
 }
 function objectDrafts(s,positions={}){
- const moved=z=>positions[Obj.objectId(z)]?{...z,x:positions[Obj.objectId(z)].x,y:positions[Obj.objectId(z)].y}:z;
+ const moved=z=>{
+  const p=positions[Obj.objectId(z)];
+  return p?{...z,x:p.x,y:p.y,...(p.flip===undefined?{}:{flip:p.flip})}:z;
+ };
  const patches=s.patches.map(moved),springs=Obj.springs(s).map(moved);
  for(const [id,point] of Object.entries(positions)){
   if(!Obj.isCopy(id)||Obj.patch(s,id)||(s.objects.stored||[]).some(z=>z.id===id))continue;
   const {x,y}=point,type=Obj.kindOf(id);
-  if(type==='spring')springs.push({id,x,y,capacity:Obj.capacity(s,id),water:0,snowWater:0,inflow:0});
+  const facing=point.flip===undefined?{}:{flip:point.flip};
+  if(type==='spring')springs.push({id,x,y,...facing,capacity:Obj.capacity(s,id),water:0,snowWater:0,inflow:0});
   else{
    const def=PATCHES.find(p=>p.id===type);
-   patches.push({...def,id,x,y,cap:type==='moss'?Obj.capacity(s,id):def.cap,S:0,W:0,O:0,U:0,rainTotal:0,film:0,snowWater:0,roofSnow:0});
+   patches.push({...def,id,x,y,...facing,cap:type==='moss'?Obj.capacity(s,id):def.cap,S:0,W:0,O:0,U:0,rainTotal:0,film:0,snowWater:0,roofSnow:0});
   }
  }
  return {patches,springs};
@@ -439,7 +443,11 @@ function layoutPlan(s,positions,seedlings=true){
  s=World.streamDryState(s);
  if(onlyReeds(positions)){
   const next={...s,world:{...s.world,reeds}};
-  checkCreekHabitat(s,next,Object.values(positions));
+  const moved=Object.entries(positions).filter(([id,p])=>{
+   const old=World.Reeds.at(s,id);
+   return !old||old.x!==p.x||old.y!==p.y;
+  }).map(([,p])=>p);
+  checkCreekHabitat(s,next,moved);
   return {...objectDrafts(s),shelves:[],trees:Trees.all(s),reeds};
  }
  const known=new Set(['spring',...s.patches.map(p=>p.id),...Obj.springs(s).slice(1).map(z=>z.id),...World.SHELF_IDS]);
@@ -456,6 +464,7 @@ function layoutPlan(s,positions,seedlings=true){
  const objects=[...next,...springs];
  for(const q of objects){
   const id=Obj.objectId(q),pool=Obj.kindOf(id)==='spring';
+  if(q.flip!==undefined&&typeof q.flip!=='boolean')throw Error('사물 방향을 확인해 주세요.');
   if(!Number.isFinite(q.x)||!Number.isFinite(q.y)||!World.inside(s,q,pool?World.inner(s,.14,.18,.14,.16):World.inner(s,.12,.16,.12,.12)))
    throw Error(pool?'샘터를 정원 안쪽에 놓아주세요.':'숲 가장자리 안쪽에 놓아주세요.');
   if(World.lakeOpen(s)&&q.x>1.2&&World.waterD(q.x,q.y)<1.2)throw Error('물가에서 조금 떨어진 땅에 놓아주세요.');
@@ -474,7 +483,7 @@ function layoutPlan(s,positions,seedlings=true){
  const trees=Trees.drafts(s,positions,seedlings),planted=trees.filter(t=>!t.stored);
  const world={...s,patches:next,spring,objects:{...s.objects,springCopies},world:{...s.world,trees,...(reeds.length?{reeds}:{})}};
  if(Object.keys(positions).length)checkCreekHabitat(s,world,Object.entries(positions).filter(([id,p])=>{
-  const old=Obj.patch(s,id)??Trees.active(s).find(t=>t.id===id)??World.stoneShelf(s,id);
+  const old=Obj.patch(s,id)??Trees.active(s).find(t=>t.id===id)??World.stoneShelf(s,id)??World.Reeds.at(s,id);
   return !old||p.x!==old.x||p.y!==old.y;
  }).map(([,p])=>p),shelves);
  for(const t of planted){
@@ -506,7 +515,7 @@ function placementIssue(text,point){
 
 function checkCreekHabitat(s,next,points=[],shelves=[]){
  if(!World.streamPreviewOpen(s))return;
- const conflict=CreekNeighbors.sites(s).find(site=>
+ const conflict=CreekNeighbors.fixedSites(s).find(site=>
   points.some(p=>Space.distance(site,p)<.11)||
   shelves.some(shelf=>World.inside(s,site,World.shelfBounds(shelf))))??CreekNeighbors.displaced(s,next);
  if(conflict)throw placementIssue(CreekNeighbors.collisionText(conflict),conflict);
@@ -573,7 +582,7 @@ function layout(s,positions,{purchase=false}={}){
  // Release active tasks before applying positions so returned water and leaves stay in their original pools.
  const place=z=>{
   const saved=Obj.patch(s,Obj.objectId(z));
-  return saved?Object.assign(saved,{x:z.x,y:z.y}):z;
+  return saved?Object.assign(saved,{x:z.x,y:z.y,...(z.flip===undefined?{}:{flip:z.flip})}):z;
  };
  s.patches=patches.map(place);
  const copies=springs.slice(1).map(place);
@@ -614,7 +623,7 @@ function validateRestore(s,id,point){
  if(!stored)throw Error('보관함에 없는 자리예요.');
  if(!World.inside(s,point))throw Error('숲 가장자리 안쪽에 놓아주세요.');
  if(s.shelters.facilities.some(f=>World.inside(s,point,Sh.setupBounds(f))))throw Error('쉼터와 출입 공간을 비워주세요.');
- const trial={...s,patches:[...s.patches,{...stored,x:point.x,y:point.y}]};
+ const trial={...s,patches:[...s.patches,{...stored,x:point.x,y:point.y,...(point.flip===undefined?{}:{flip:point.flip})}]};
  checkCreekHabitat(s,trial,[point]);
  if(s.individuals.some(p=>p.active&&Space.walkable(s,p)&&!Space.walkable(trial,p)))throw Error('친구가 있는 자리를 비워주세요.');
  shelfLayout(s,{},trial.patches,Obj.springs(s));
@@ -636,9 +645,10 @@ function restoreSpot(s,id){
 }
 function unstoreObject(s,id,point=restoreSpot(s,id)){
  validateRestore(s,id,point);
- const {x,y}=point,tree=Trees.stored(s).find(t=>t.id===id);
+ const {x,y,flip}=point,tree=Trees.stored(s).find(t=>t.id===id);
+ const facing=flip===undefined?{}:{flip};
  if(tree){
-  Object.assign(tree,{x,y});delete tree.stored;
+  Object.assign(tree,{x,y,...facing});delete tree.stored;
   Friendship.cancel(s);s.layoutRevision++;
   event(s,'layout',Trees.name(id)+' · 보관함에서 꺼냈어요.');
   return {x,y};
@@ -647,7 +657,7 @@ function unstoreObject(s,id,point=restoreSpot(s,id)){
  Social.invalidate(s);Obj.invalidate(s);
  const [p]=stored.splice(index,1);
  if(!stored.length)delete s.objects.stored;
- s.patches.push({...p,x,y});
+ s.patches.push({...p,x,y,...facing});
  for(const z of s.individuals)delete z.motion;
  s.layoutRevision++;Obj.relayout(s);
  event(s,'layout',p.name+' · 보관함에서 꺼냈어요.');
@@ -733,8 +743,24 @@ function crossingLayout(s,point,id){
  return {slot,layout:{...saved,objects:[...objects.filter(p=>p.id!==slot),{id:slot,kind:'stepping-stones',x:point.x,y:point.y}]}};
 }
 
+function sameCreekPosition(a,b){return !!a&&!!b&&Space.distance(a,b)<.0005;}
+function creekFacing(s,id,flip){
+ if(flip===undefined||CreekNeighbors.flipped(s,id)===flip)return s;
+ const flips={...s.world.creekFlips};
+ if(flip)flips[id]=true;else delete flips[id];
+ if(Object.keys(flips).length)s.world.creekFlips=flips;else delete s.world.creekFlips;
+ return s;
+}
+function checkCreekFacing(point){
+ if(point.flip!==undefined&&typeof point.flip!=='boolean')throw Error('시냇가 사물 방향을 확인해 주세요.');
+}
+
 function previewStreamCrossing(s,point,id){
  if(!Number.isFinite(point?.x)||!Number.isFinite(point?.y))throw Error('물길 위에 징검다리를 놓아주세요.');
+ checkCreekFacing(point);
+ needSouthernStream(s);
+ const before=World.streamCrossings(s).find(p=>p.id===id);
+ if(point.flip!==undefined&&sameCreekPosition(before,point))return World.streamLayout(s);
  const {layout,slot}=crossingLayout(s,point,id);
  if(Waterway.projection(World.streamGeometry(s).main,point)?.d>.14)
   throw Error('물길 가까이에 징검다리를 놓아주세요.');
@@ -743,14 +769,19 @@ function previewStreamCrossing(s,point,id){
 
 function placeStreamCrossing(s,point,id){
  const fitted=previewStreamCrossing(s,point,id);
+ const slot=id??World.nextStreamCrossing(s);
  if(!id)Sunlight.spend(s,Sunlight.prices['stream-crossing']);
  else{
   const before=World.streamGeometry(s).crossings.find(p=>p.id===id),after=fitted.objects.find(p=>p.id===id);
-  if(before&&Space.distance(after,before)<.0005)throw Error('바뀐 위치가 없어요.');
+  if(sameCreekPosition(before,after)){
+   if(point.flip!==undefined&&point.flip!==CreekNeighbors.flipped(s,id))return creekFacing(s,id,point.flip);
+   throw Error('바뀐 위치가 없어요.');
+  }
   const stored=World.storedStreamCrossings(s);
   if(stored.some(p=>p.id===id))s.world.storedCrossings=stored.filter(p=>p.id!==id);
  }
- return applyWaterway(s,fitted);
+ applyWaterway(s,fitted);
+ return creekFacing(s,slot,point.flip);
 }
 
 function storeStreamCrossing(s,id){
@@ -765,9 +796,23 @@ function storeStreamCrossing(s,id){
 function previewCreekProp(s,point,id){
  needSouthernStream(s);
  if(!Number.isFinite(point?.x)||!Number.isFinite(point?.y))throw Error('옮길 위치를 골라 주세요.');
+ checkCreekFacing(point);
+ const before=id===CreekNeighbors.FALL?World.streamGeometry(s).fixtures.find(p=>p.id===id):CreekNeighbors.at(s,id);
+ if(point.flip!==undefined&&sameCreekPosition(before,point)){
+  const record=CreekNeighbors.records(s).find(p=>p.id===id);
+  return {pose:CreekNeighbors.placementPose(s,before,record),facingOnly:true};
+ }
  const saved=World.streamLayout(s);
- if(Object.hasOwn(CreekNeighbors.HABITATS,id)){
+ if(CreekNeighbors.kind(id)){
   const {pin,pose}=CreekNeighbors.bankPlacement(s,id,point);
+  if(CreekNeighbors.isPurchasedId(id)){
+   const type=CreekNeighbors.kind(id),records=CreekNeighbors.records(s),old=records.find(p=>p.id===id);
+   if(!old&&CreekNeighbors.nextId(s,type)!==id)throw Error('이 시냇가 사물은 더 놓을 자리가 없어요.');
+   const record={id,...pin,...(type===CreekNeighbors.BALSAM?{plantedAt:old?.plantedAt??s.worldTick}:{})};
+   return {decor:old?records.map(p=>p.id===id?record:p):[...records,record],
+    pose:CreekNeighbors.placementPose(s,pose,record),purchase:!old};
+  }
+  if(!Object.hasOwn(CreekNeighbors.HABITATS,id))throw Error('꾸미기에서 새로 심을 포기를 골라 주세요.');
   const banks=Waterway.bankPins({...s.world.creekBanks,[id]:pin});
   return {banks,pose};
  }
@@ -781,17 +826,32 @@ function previewCreekProp(s,point,id){
 }
 
 function moveCreekProp(s,point,id){
- const {layout,banks,pose}=previewCreekProp(s,point,id);
- const before=id==='stream-fall'?World.streamGeometry(s).fixtures.find(p=>p.id===id):
-  CreekNeighbors.sites(s).find(p=>p.id===id);
- if(before&&Space.distance(before,pose)<.0005)throw Error('바뀐 위치가 없어요.');
- if(banks){
-  Social.invalidate(s);
-  s.world.creekBanks=banks;
-  s.layoutRevision++;
-  return s;
+ const {layout,banks,decor,pose,purchase,facingOnly}=previewCreekProp(s,point,id);
+ const before=id==='stream-fall'?World.streamGeometry(s).fixtures.find(p=>p.id===id):CreekNeighbors.at(s,id);
+ if(facingOnly||sameCreekPosition(before,pose)){
+  if(point.flip!==undefined&&point.flip!==CreekNeighbors.flipped(s,id))return creekFacing(s,id,point.flip);
+  throw Error('바뀐 위치가 없어요.');
  }
- return applyWaterway(s,layout);
+ if(banks||decor){
+  if(purchase)Sunlight.spend(s,Sunlight.prices[CreekNeighbors.kind(id)]);
+  Social.invalidate(s);
+  if(banks)s.world.creekBanks=banks;
+  else s.world.creekDecor=decor;
+  s.layoutRevision++;
+  return creekFacing(s,id,point.flip);
+ }
+ applyWaterway(s,layout);
+ return creekFacing(s,id,point.flip);
+}
+
+function storeCreekProp(s,id){
+ needSouthernStream(s);
+ const items=CreekNeighbors.records(s);
+ if(!items.some(p=>p.id===id&&!p.stored))throw Error('보관할 시냇가 사물을 찾지 못했어요.');
+ Social.invalidate(s);
+ s.world.creekDecor=items.map(p=>p.id===id?{...p,stored:true}:p);
+ s.layoutRevision++;
+ return s;
 }
 
 function waterwayObstruction(s,checkWillow=false){
@@ -848,7 +908,7 @@ function checkedWaterway(s,draft,fixtureId){
   const habitat=CreekNeighbors.displaced(s,next);
   if(habitat)throw placementIssue(CreekNeighbors.collisionText(habitat),habitat);
   const fixture=geometry.fixtures.find(p=>p.id===fixtureId);
-  const close=fixture&&CreekNeighbors.sites(s).find(p=>Space.distance(p,fixture)<.15);
+  const close=fixture&&CreekNeighbors.fixedSites(s).find(p=>Space.distance(p,fixture)<.15);
   if(close)throw placementIssue(CreekNeighbors.collisionText(close),close);
  }
  for(const bridge of geometry.crossings){
@@ -916,7 +976,7 @@ function recoverStreamPosition(s,p,flood=false){
 function valid(s){
  if(!s||s.schema!==1||s.app!=='ForestOfSpace'||s.rules!==RULES)throw Error('이 버전에서 읽을 수 있는 여백의 숲 백업이 아니에요.');
  const finite=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max;
- World.validate(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);const wb=World.bounds(s);
+ World.validate(s);CreekNeighbors.validateDecor(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);const wb=World.bounds(s);
  if(!finite(s.savedAt)||!finite(s.worldTick)||!Number.isInteger(s.worldTick)||!finite(s.layoutRevision)||!['game','landscape'].includes(s.mode)||typeof s.started!=='boolean')throw Error('시계 또는 모드 기록이 올바르지 않아요.');
  if(!s.weather||!['sun','cloud','rain','fog','snow'].includes(s.weather.kind)||!finite(s.weather.remaining,0,240)||!finite(s.weather.streak,1,2)||!finite(s.weather.intensity,0,100)||!finite(s.weather.wind,0,100)||!finite(s.weather.strongSeconds)||!finite(s.weather.transition,0,10)||!Number.isFinite(s.weather.lastRainEnd))throw Error('날씨 기록을 확인해 주세요.');
  for(const key of ['afterRainPlayedAt','afterRainSharedAt']){
@@ -929,6 +989,7 @@ function valid(s){
  for(const p of allPatches){const def=PATCHES.find(x=>x.id===Obj.kindOf(p.id));if(!def||Object.keys(def).filter(k=>!['id','x','y','name'].includes(k)).some(k=>p[k]!==((def.id==='moss'&&k==='cap')?Obj.capacity(s,'moss'):def[k]))||!finite(p.S,0,p.cap)||!finite(p.W,0,p.pool)||!finite(p.O)||!finite(p.U)||!finite(p.rainTotal)||!finite(p.film,0,1))throw Error('정원 자원 기록이 올바르지 않아요.');}
  if(allPatches.some(p=>p.rainPocket!==undefined&&!finite(p.rainPocket,0,AfterRain.pocketCapacity(p.id)??-1)))throw Error('고인 빗물 기록을 확인해 주세요.');
  if(!s.spring||!finite(s.spring.x,.14,.86)||!finite(s.spring.y,.18,.84)||!finite(s.spring.water,0,Obj.capacity(s,'spring')))throw Error('샘터 기록을 확인해 주세요.');
+ if(allPatches.some(q=>q.flip!==undefined&&typeof q.flip!=='boolean'))throw Error('사물 방향을 확인해 주세요.');
  validateLayout(s,{});
  if(!Array.isArray(s.individuals)||s.individuals.length<1||s.individuals.length>50||s.individuals.filter(p=>p.active).length>50||new Set(s.individuals.map(p=>p.id)).size!==s.individuals.length)throw Error('친구의 식별 기록이 올바르지 않아요.');
  for(const p of s.individuals){if(typeof p.id!=='string'||!/^[-A-Za-z0-9_]{1,100}$/.test(p.id)||typeof p.name!=='string'||p.name.length>40||!Social.supported.includes(p.species)||typeof p.active!=='boolean'||typeof p.mounted!=='boolean'||typeof p.drinkCycle!=='boolean'||!['wander','drink','rest','groom','feed','play'].includes(p.action)||!finite(p.x,wb.x0,wb.x1)||!finite(p.y,wb.y0,wb.y1)||!finite(p.actionSeconds,-10,1000)||!finite(p.wetSeconds)||!p.first)throw Error('친구 기록을 확인해 주세요.');
@@ -1017,5 +1078,5 @@ function copyForTick(s){
  return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,QuietSocial.copyForTick(s,next))));
 }
 function transaction(s,change,write){const next=copyForTick(s);change(next);valid(next);if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');return next;}
-return {Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,previewWaterway,setWaterway,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
+return {Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,previewWaterway,setWaterway,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });

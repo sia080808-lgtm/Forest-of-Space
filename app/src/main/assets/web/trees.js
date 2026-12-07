@@ -68,9 +68,10 @@ function drafts(s,positions={},seedlings=true){
  return records;
 }
 function restoreDrafts(s,id,point){
- return all(s).map(t=>t.id===id&&t.stored?{...t,x:point.x,y:point.y,stored:false}:t);
+ const {x,y,flip}=point;
+ return all(s).map(t=>t.id===id&&t.stored?{...t,x,y,...(flip===undefined?{}:{flip}),stored:false}:t);
 }
-const direction=t=>kind(t.id)==='willow'&&(t.flip??(t.x>World.LAKE.cx))?-1:1;
+const direction=t=>(t.flip??(kind(t.id)==='willow'&&t.x>World.LAKE.cx))?-1:1;
 function canopy(t){
  const type=kind(t.id),d=TYPES[type];
  const m=coverScale(t);
@@ -171,7 +172,7 @@ function creekBank(s,t){
 }
 function spotError(s,t){
  const type=kind(t.id),r=World.walk(s);
- if(t.flip!==undefined&&(type!=='willow'||typeof t.flip!=='boolean'))return '수양버들 방향을 확인해 주세요.';
+ if(t.flip!==undefined&&typeof t.flip!=='boolean')return '나무 방향을 확인해 주세요.';
  if(!unlocked(s,type))return '호수가 열리면 수양버들을 심을 수 있어요.';
  if(!Number.isFinite(t.x)||!Number.isFinite(t.y)||t.x<r.x0+.10||t.x>r.x1-.10||t.y<r.y0+.055||t.y>r.y1-.08)return '나무를 숲 가장자리 안쪽에 심어주세요.';
  if(t.stored)return null;
@@ -287,17 +288,17 @@ function fitsPerch(id,p){
 const canAssign=(p,id)=>p.active&&!p.mounted&&p.visualStage===3&&!p.perchTree&&fitsPerch(id,p);
 const CHERRY_SEATS={ridley:.012,bonbon:-.011,bosong:.024,duri:.007,jureong:.033};
 function perchSeat(t,p){
- const type=kind(t.id);
+ const type=kind(t.id),dir=direction(t);
  if(type==='zelkova'){
-  if(p.species==='superbum')return {x:t.x-.096,y:t.y-.046};
-  if(p.species==='neolbi')return {x:t.x+.062,y:t.y-.072};
-  return {x:t.x-.086,y:t.y-.114};
+  if(p.species==='superbum')return {x:t.x-.096*dir,y:t.y-.046};
+  if(p.species==='neolbi')return {x:t.x+.062*dir,y:t.y-.072};
+  return {x:t.x-.086*dir,y:t.y-.114};
  }
  if(type==='willow'){
   const large=largePerch(p);
-  return {x:t.x+direction(t)*(large?.015:.043),y:t.y-(large?.019:.079)};
+  return {x:t.x+dir*(large?.015:.043),y:t.y-(large?.019:.079)};
  }
- return {x:t.x+(CHERRY_SEATS[p.species]??.012),y:t.y-(p.species==='jureong'?.068:.075)};
+ return {x:t.x+dir*(CHERRY_SEATS[p.species]??.012),y:t.y-(p.species==='jureong'?.068:.075)};
 }
 function leavePerch(s,p){
  if(!p.stroll?.perch)return;

@@ -15,7 +15,8 @@ function obstacles(s){
  const terrain=s.patches.flatMap(p=>{
   const type=O.kindOf(p.id);
   if(!['rock','crevice','shade'].includes(type))return [];
-  const t=STONE[type],shape=t?(LEGACY?{rx:.09,ry:.042}:{x:p.x+t.dx,y:p.y+t.dy,rx:t.rx,ry:t.ry}):{x:p.x-.034,y:p.y+.004,rx:.024,ry:.012};
+  const t=STONE[type],direction=p.flip?-1:1;
+  const shape=t?(LEGACY?{rx:.09,ry:.042}:{x:p.x+t.dx*direction,y:p.y+t.dy,rx:t.rx,ry:t.ry}):{x:p.x-.034*direction,y:p.y+.004,rx:.024,ry:.012};
   return [{...p,...shape,type,...(type==='rock'?{top:rockSurface(p)}:{})}];
  });
  return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).map(Trees.trunk),...World.Reeds.roots(s)];
@@ -28,7 +29,7 @@ let LEGACY=false;
 const DETOUR=.3,NEAR_FRIENDS=10;
 // Sun-rock resting happens on the rock's upper face; only a route that starts or ends there may climb over the rock body.
 function rockTop(s,id='rock'){const r=Obj().patch(s,id);return r?rockSurface(r):null;}
-const rockSurface=r=>({x:r.x+.01,y:r.y-.04,rx:.075,ry:.016});
+const rockSurface=r=>({x:r.x+(r.flip?-.01:.01),y:r.y-.04,rx:.075,ry:.016});
 function onRock(s,p){return !!p&&s.patches.some(r=>Obj().kindOf(r.id)==='rock'&&onRockTop(rockSurface(r),p));}
 function onRockTop(t,p){return ((p.x-t.x)/t.rx)**2+((p.y-t.y)/t.ry)**2<=1+1e-9;}
 function inside(z,p){return Math.hypot((p.x-z.x)/z.rx,(p.y-z.y)/z.ry)<1;}

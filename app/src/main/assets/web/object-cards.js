@@ -1,4 +1,4 @@
-(function(root,factory){const api=factory(typeof module==='object'?require('./engine.js'):root.Forest);if(typeof module==='object')module.exports=api;else root.ForestObjectCards=api;})(globalThis,function(F){
+(function(root,factory){const api=factory(typeof module==='object'?require('./engine.js'):root.Forest,typeof module==='object'?require('./creek-neighbors.js'):root.ForestCreekNeighbors);if(typeof module==='object')module.exports=api;else root.ForestObjectCards=api;})(globalThis,function(F,Creek){
 'use strict';
 const O=F.Objects,Sh=F.Shelter,escape=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=v=>Number(Math.max(0,v).toFixed(2)).toString(),amount=v=>v>0&&v<.1?'0.1 미만':Number(Math.max(0,v).toFixed(1)).toString();
@@ -44,7 +44,31 @@ function treePerch(s,id,type,m){
  }else m.actions=s.individuals.filter(p=>F.Trees.canAssign(p,id)).map(p=>({action:'tree-assign',friend:p.id,label:p.name+' 자리 잡기'}));
  return m;
 }
+function creekModel(s,id){
+ if(!F.World.streamPreviewOpen(s))return null;
+ const name=Creek.caption(id),type=Creek.kind(id);
+ if(!name)return null;
+ const record=Creek.records(s).find(p=>p.id===id);
+ if(Creek.isPurchasedId(id)&&(!record||record.stored))return null;
+ if(id===Creek.FALL)return {id,name,description:'물보라가 가볍게 퍼지는 시냇가의 작은 폭포',
+  status:F.World.streamIce(s)>=.25?'물이 얼어 쉬러 오지 않아요.':F.World.streamWater(s).rise>=.5?'물이 불어나 친구들이 가까이 오지 않아요.':'잔잔한 아침에 친구가 마른 둑으로 쉬러 와요.',
+  rows:[['배치','물길 위 · 기본 1개'],['휴식','12초를 마치면 기운 최대 1 회복']],
+  effects:['비가 내리거나 물이 불고 얼음이 생기면 산책을 멈춰요.'],metrics:[],actions:[],facility:true};
+ const def=Creek.CATALOG[type],plant=Creek.isPlant(id),phase=record&&type===Creek.BALSAM?Creek.growth(s,record):null;
+ const stage=phase?['어린 싹','잎이 자라는 포기','성숙한 포기'][phase.stage]:null;
+ const habitat=type===Creek.MILFOIL?'시냇가의 얕은 물':type===Creek.BALSAM?'시냇가의 마른 둑':'물가의 마른 둑';
+ const effects=type===Creek.BALSAM?['꽃이 피면 친구가 가까이에서 살펴봐요.']:type===Creek.MILFOIL?
+  ['버들치 떼가 잎 사이에 잠깐 숨었다 나와요.']:[def.guide];
+ if(type==='creek-moss-log')effects.push('시냇가 통나무에서는 한 번에 한 친구가 쉬어요.');
+ if(type==='creek-riffle-stone')effects.push('비가 그치고 물이 잦아들면 다슬기가 바위 위에 올라와요.');
+ const status=phase?(phase.flower?'꽃이 피었어요.':phase.stage===2?'늦여름부터 가을 사이에 꽃이 피어요.':'물이 가까운 둑에서 자라고 있어요.'):
+  plant?(record?'꾸미기에서 심은 포기예요.':'시냇가에 자연스럽게 자란 포기예요.'):'시냇가에서 친구와 작은 이웃이 쓰는 자리예요.';
+ return {id,name,description:def.text,status,metrics:stage?[metric('growth','성장 단계',stage)]:[],actions:[],facility:true,
+  rows:[['배치',habitat],...(phase?[[phase.remaining?'다음 성장 단계':'개화 시기',phase.remaining?'게임 시간 약 '+Math.ceil(phase.remaining/60)+'분 뒤':'늦여름~가을']]:[])],effects};
+}
 function model(s,id){
+ const creek=creekModel(s,id);
+ if(creek)return creek;
  const reed=F.World.Reeds.at(s,id);
  if(reed){
   const status=F.World.Reeds.status(s,reed),ready=status.stage===2,creek=F.World.Reeds.creekArea(reed);

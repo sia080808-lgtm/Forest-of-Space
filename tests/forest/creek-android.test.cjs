@@ -290,6 +290,95 @@ function decoratedCreek(){
  return s;
 }
 
+test('mirroring a fixture or stream plant preserves the placement and survives storage',()=>{
+ const s=decoratedCreek(),W=F.World;
+ const bridge=W.streamCrossings(s)[0],pin=F.clone(W.streamLayout(s)),balance=s.sunlight.balance;
+ F.placeStreamCrossing(s,{...bridge,flip:true},bridge.id);
+ assert.deepEqual(W.streamLayout(s),pin);
+ assert.deepEqual(W.streamCrossings(s)[0].nodes,bridge.nodes);
+ F.storeStreamCrossing(s,bridge.id);
+ F.placeStreamCrossing(s,bridge,bridge.id);
+ assert.equal(s.sunlight.balance,balance);
+ for(const id of [Creek.FALL,'creek-moss-log','creek-riffle-stone']){
+  const pose=id===Creek.FALL?W.streamGeometry(s).fixtures.find(q=>q.id===id):Creek.at(s,id);
+  F.moveCreekProp(s,{...pose,flip:true},id);
+  const after=id===Creek.FALL?W.streamGeometry(s).fixtures.find(q=>q.id===id):Creek.at(s,id);
+  assert.deepEqual(after,pose);
+ }
+ for(const type of Object.keys(Creek.DECOR)){
+  const id=Creek.nextId(s,type),point=creekSpotFor(s,id),balance=s.sunlight.balance;
+  assert.ok(point);
+  F.moveCreekProp(s,{...point,flip:true},id);
+  assert.equal(s.sunlight.balance,balance-F.Sunlight.prices[type]);
+  F.storeCreekProp(s,id);
+  F.moveCreekProp(s,point,id);
+  assert.equal(s.sunlight.balance,balance-F.Sunlight.prices[type]);
+  assert.equal(Creek.flipped(F.migrate(F.clone(s)),id),true);
+ }
+ const mirror=F.migrate(F.clone(s));
+ for(const id of [bridge.id,Creek.FALL,'creek-moss-log','creek-riffle-stone'])assert.equal(Creek.flipped(mirror,id),true);
+ F.placeStreamCrossing(s,{...W.streamCrossings(s)[0],flip:false},bridge.id);
+ assert.equal(Creek.flipped(s,bridge.id),false);
+});
+
+test('tree and reed mirroring preserve growth and accept restores in either direction',()=>{
+ const s=decoratedCreek(),T=F.Trees,R=F.World.Reeds;
+ for(const type of ['zelkova','cherry']){
+  const id=T.nextId(s,type),p=T.candidates(s,type).find(point=>{
+   try{F.validateLayout(s,{[id]:point});return true;}catch{return false;}
+  });
+  F.layout(s,{[id]:{...p,flip:true}});
+  const flipped=T.active(s).find(q=>q.id===id),friend=s.individuals[0];
+  assert.equal(T.direction(flipped),-1);
+  assert.ok(Math.abs(T.perchSeat(flipped,friend).x+T.perchSeat({...flipped,flip:false},friend).x-2*p.x)<1e-10);
+  F.storeObject(s,id);
+  F.unstoreObject(s,id,{...p,flip:false});
+  assert.equal(T.direction(T.active(s).find(q=>q.id===id)),1);
+ }
+ const reed=R.all(s)[0];
+ F.layout(s,{[reed.id]:{...reed,flip:true}});
+ const restored=R.at(F.migrate(F.clone(s)),reed.id);
+ assert.deepEqual(restored,{...reed,flip:true});
+});
+
+test('a creek reed can mirror in place beside an existing watermilfoil',()=>{
+ const s=decoratedCreek(),R=F.World.Reeds,id=R.ids.find(key=>!R.at(s,key));
+ F.layout(s,{[id]:{x:1.1825206611570256,y:2.3991538842975206}});
+ const milfoil=Creek.nextId(s,Creek.MILFOIL),at={x:1.1030165289256197,y:2.4129834710743805};
+ F.moveCreekProp(s,at,milfoil);
+ const before=R.at(s,id);
+ F.layout(s,{[id]:{...before,flip:true}});
+ assert.deepEqual(R.at(s,id),{...before,flip:true});
+ const preview=F.previewCreekProp(s,{...Creek.at(s,milfoil),flip:true},milfoil).pose;
+ s.settings.reducedMotion=true;
+ const live=Creek.frame(s,F.Environment.calendar(s)).flora.find(q=>q.id===milfoil);
+ assert.deepEqual(preview.anchor,live?.anchor);
+ assert.equal(preview.angle,live?.angle);
+ F.valid(s);
+});
+
+test('a rock shelter preview starts at the closer reachable spring across the creek',()=>{
+ const s=decoratedCreek(),Sh=F.Shelter,Space=F.Space,{preview}=require(path.join(web,'layout-impact'));
+ const id=s.shelters.facilities.find(Sh.isRock).id,draft={x:1.12,y:2.78};
+ F.layout(s,{'spring-2':{x:1.95,y:2.79}});
+ const before=F.clone(s),result=preview(F,s,{kind:'shelter',id,facility:{action:'move',draft}});
+ assert.equal(result.valid,true);
+ assert.equal(result.sourceId,'spring-2');
+ assert.deepEqual(result.path[0],Space.socket(s,'spring-2'));
+ assert.deepEqual(result.path.at(-1),result.entrance);
+ assert.ok(result.path.every(p=>!F.World.inStream(s,p)));
+ assert.deepEqual(s,before);
+ const flooded=F.clone(s);
+ flooded.world.streamWater={rise:.95,closed:true};
+ assert.equal(Space.route(flooded,Space.socket(flooded,'spring'),result.entrance),null);
+ const fallback=preview(F,flooded,{kind:'shelter',id,facility:{action:'move',draft}});
+ assert.equal(fallback.status,'open');
+ assert.equal(fallback.sourceId,'spring-2');
+ Sh.build(s,id,'move',draft);
+ F.valid(s);
+ assert.deepEqual(Sh.entry(Sh.facility(F.migrate(F.clone(s)),id)),result.entrance);
+});
+
 test('a layout cannot push a pinned creek habitat away and the next draft is evaluated afresh',()=>{
  const s=decoratedCreek(),id='creek-moss-log';
  F.moveCreekProp(s,{x:1.26,y:2.30},id);
@@ -377,4 +466,118 @@ test('Today follows the kingfisher’s visible dive or reduced-motion perch with
  assert.deepEqual(s,before);
  s.settings.reducedMotion=true;
  assert.equal(Creek.observations(s,now)[0]?.kind,'creek-kingfisher-perch');
+});
+
+function creekSpotFor(s,id,around=1.4){
+ const wet=Creek.kind(id)===Creek.MILFOIL,g=F.World.streamGeometry(s);
+ return [...g.main].sort((a,b)=>Math.abs(a.x-around)-Math.abs(b.x-around))
+  .flatMap(p=>wet?[p]:[{x:p.x,y:p.y-.12},{x:p.x,y:p.y+.12}])
+  .find(p=>{try{F.previewCreekProp(s,p,id);return true;}catch{return false;}});
+}
+
+test('purchased creek scenery is charged once and retains its ID and planting date through storage',()=>{
+ const s=decoratedCreek(),start=s.sunlight.balance;
+ for(const type of Object.keys(Creek.DECOR)){
+  const id=Creek.nextId(s,type),point=creekSpotFor(s,id),cost=F.Sunlight.prices[type],prior=s.sunlight.balance;
+  assert.ok(point,type);
+  const copy=F.clone(s),draft=F.previewCreekProp(copy,point,id);
+  assert.equal(draft.purchase,true);
+  assert.equal(copy.sunlight.balance,prior);
+  F.moveCreekProp(s,point,id);
+  assert.equal(s.sunlight.balance,prior-cost);
+  assert.ok(Creek.at(s,id));
+  const plantedAt=Creek.records(s).find(p=>p.id===id).plantedAt;
+  F.storeCreekProp(s,id);
+  assert.equal(Creek.at(s,id),undefined);
+  const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
+  assert.equal(Creek.records(loaded).find(p=>p.id===id).stored,true);
+  F.moveCreekProp(loaded,point,id);
+  assert.ok(Creek.at(loaded,id));assert.equal(loaded.sunlight.balance,prior-cost);
+  assert.equal(Creek.records(loaded).find(p=>p.id===id).plantedAt,plantedAt);
+  F.moveCreekProp(s,point,id);
+ }
+ assert.equal(s.sunlight.balance,start-38);
+ assert.ok(Creek.sites(s).some(p=>p.id==='creek-moss-log'));
+ assert.ok(Creek.sites(s).some(p=>p.id==='creek-riffle-stone'));
+ F.valid(s);
+});
+
+test('the balsam keeps three growth stages and flowers only in season',()=>{
+ const s=decoratedCreek(),id=Creek.nextId(s,Creek.BALSAM);
+ F.moveCreekProp(s,creekSpotFor(s,id),id);
+ const record=Creek.records(s).find(p=>p.id===id),start=record.plantedAt;
+ const cards=require(path.join(web,'object-cards'));
+ for(const [age,stage,label] of [[0,0,'어린 싹'],[600,1,'잎이 자라는 포기'],[1800,2,'성숙한 포기']]){
+  s.worldTick=start+age;
+  s.environment.calendar.start=s.worldTick;
+  const visible=Creek.frame(s,F.Environment.calendar(s)).flora.find(p=>p.id===id);
+  assert.equal(visible?.phase.stage,stage);
+  assert.ok(Number.isFinite(visible.angle));
+  assert.equal(visible.phase.flower,false);
+  assert.match(cards.render(s,id),new RegExp(label));
+ }
+ s.environment.calendar.start=s.worldTick-2*F.Environment.SEASON_LEN-200;
+ const blooming=Creek.frame(s,F.Environment.calendar(s)).flora.find(p=>p.id===id);
+ assert.equal(blooming.phase.flower,true);
+ assert.match(cards.render(s,id),/꽃이 피었어요/);
+ assert.equal(Creek.records(F.migrate(F.clone(s))).find(p=>p.id===id).plantedAt,start);
+});
+
+test('a planted milfoil shelters the same school during a quiet water cycle',()=>{
+ const s=decoratedCreek(),E=F.Environment,school=F.World.streamGeometry(s).crossings[0]?.x??1.46;
+ s.worldTick=8;
+ s.environment.calendar.start=s.worldTick;
+ Object.assign(s.weather,{kind:'sun',remaining:230,wind:7,intensity:0,transition:0});
+ const fish=()=>Creek.frame(s,E.calendar(s)).neighbors.filter(p=>p.id==='creek-minnow');
+ const before=fish(),id=Creek.nextId(s,Creek.MILFOIL);
+ F.moveCreekProp(s,creekSpotFor(s,id,school),id);
+ const after=fish(),cover=Creek.frame(s,E.calendar(s)).flora.find(p=>p.id===id);
+ assert.ok(cover?.submerged&&Number.isFinite(cover.angle));
+ assert.equal(after.length,before.length);
+ assert.ok(after.length>0);
+ assert.ok(F.Space.distance(after[1],cover)<F.Space.distance(before[1],cover));
+ assert.ok(after.every(p=>F.World.inStream(s,p)));
+ F.storeCreekProp(s,id);
+ assert.deepEqual(fish(),before);
+});
+
+test('extra habitats offer alternative perches without spawning extra kingfishers',()=>{
+ const s=decoratedCreek(),C=Creek,E=F.Environment;
+ Object.assign(s.weather,{kind:'sun',remaining:240,wind:8,transition:0,intensity:0});
+ for(let i=0;i<2;i++){
+  const id=C.nextId(s,'creek-moss-log');
+  F.moveCreekProp(s,creekSpotFor(s,id,1.3+i*.85),id);
+ }
+ const w=C.sites(s).filter(p=>C.kind(p.id)==='creek-moss-log');
+ assert.equal(w.length,3);assert.equal(C.nextId(s,'creek-moss-log'),null);
+ const chosen=new Set();
+ for(let day=12;day<18;day++){
+  s.worldTick=day*E.DAY_SECONDS+60;
+  s.environment.calendar.start=s.worldTick-2*E.SEASON_LEN-200;
+  const birds=C.frame(s,E.calendar(s)).neighbors.filter(q=>q.id==='creek-kingfisher');
+  assert.equal(birds.length,1);
+  const host=w.find(p=>Math.abs(birds[0].x-p.x)<.01);
+  assert.ok(host);chosen.add(host.id);
+ }
+ assert.equal(chosen.size,3);
+});
+
+test('a finished waterfall visit gives one energy point and high water prevents the visit',()=>{
+ const s=decoratedCreek(),p=s.individuals[0],C=Creek,E=F.Environment;
+ s.worldTick=2*E.SEASON_LEN+160;
+ Object.assign(s.weather,{kind:'sun',remaining:230,wind:7,intensity:0,transition:0});
+ const bank=C.strollSite(s,C.FALL);
+ Object.assign(p,{x:bank.x,y:bank.y,B:62,energy:72,nutrition:65,mood:60,objectNeeds:{}});
+ p.stroll={x:p.x,y:p.y,creek:C.FALL,layout:s.layoutRevision,
+  since:s.worldTick-30,arrivedAt:s.worldTick-12,deadline:s.worldTick+40,linger:12};
+ const interrupted=F.clone(s),other=interrupted.individuals[0];
+ interrupted.world.streamWater={rise:.55,closed:false};
+ assert.equal(F.Objects.stroll(interrupted,other),null);
+ assert.equal(other.energy,72);
+ assert.equal(other.stroll,undefined);
+ assert.match(require(path.join(web,'object-cards')).render(s,C.FALL),/기운 최대 1/);
+ assert.equal(F.Objects.stroll(s,p),null);
+ const maxEnergy=require(path.join(web,'vitals')).band(p).max;
+ assert.equal(p.energy,72+100/maxEnergy);
+ assert.equal(p.stroll,undefined);
 });

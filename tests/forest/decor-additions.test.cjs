@@ -4,6 +4,32 @@ const F=require('../../app/src/main/assets/web/engine');
 const Cards=require('../../app/src/main/assets/web/object-cards');
 const O=F.Objects;
 const second={x:.98,y:.55},third={x:.10,y:.90};
+test('terrain mirrors in place, keeps its stock and survives storage or reloading',()=>{
+ for(const kind of O.COPY_KINDS){
+  const s=F.create(0,18),item=O.patch(s,kind),before=F.clone(item),balance=s.sunlight.balance;
+  assert.equal(item.flip,undefined);
+  const p={x:item.x,y:item.y,flip:true};
+  F.layout(s,{[kind]:p},{purchase:true});
+  assert.deepEqual(item,{...before,flip:true});
+  assert.equal(s.sunlight.balance,balance);
+  if(F.STORABLE.includes(kind)){
+   F.storeObject(s,kind);
+   assert.equal(s.objects.stored.find(q=>q.id===kind).flip,true);
+   F.unstoreObject(s,kind,{...p,flip:false});
+   assert.deepEqual(O.patch(s,kind),{...before,flip:false});
+  }
+  F.layout(s,{[kind+'-2']:{...second,flip:true}});
+  const loaded=F.migrate(F.clone(s));
+  assert.equal(O.patch(loaded,kind+'-2').flip,true);
+ }
+});
+test('a mirrored basin and rock put their interaction spots on the mirrored side',()=>{
+ const s=F.create(0,18),rock=O.patch(s,'rock'),spring=O.patch(s,'spring');
+ const top=F.Space.rockTop(s),edge=O.region(s,'spring','edgeDrink');
+ F.layout(s,{rock:{...rock,flip:true},spring:{...spring,flip:true}});
+ assert.equal(F.Space.rockTop(s).x,2*rock.x-top.x);
+ assert.ok(Math.abs(O.region(s,'spring','edgeDrink').x-(2*spring.x-edge.x))<1e-10);
+});
 test('each terrain type permits two additional placements and preserves old saves',()=>{
  const old=F.create(0,18);
  for(const kind of O.COPY_KINDS){
