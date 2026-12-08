@@ -96,6 +96,7 @@ jobs:
           const device = process.env.FOREST_DEVICE || 'emulator-5558';
           const pkg = 'com.ridleydesk.mobile';
           const port = 9236;
+          const softwareGuest = device === 'emulator-5558';
           const [mode = 'normal', saveFile = './synthetic-winter.json', normal = '13', overview = '16'] = process.argv.slice(2);
           if (!/^[a-z-]+$/.test(mode)) throw Error('Invalid test mode');
           const wait = delay => new Promise(resolve => setTimeout(resolve, delay));
@@ -153,7 +154,7 @@ jobs:
           function send(method, params = {}) {
             const id = ++sequence;
             return new Promise((resolve, reject) => {
-              const timer = setTimeout(() => {callbacks.delete(id); reject(Error(`${method} timed out`));}, 12_000);
+              const timer = setTimeout(() => {callbacks.delete(id); reject(Error(`${method} timed out`));}, softwareGuest ? 30_000 : 12_000);
               callbacks.set(id, {resolve, reject, timer});
               ws.send(JSON.stringify({id, method, params}));
             });
@@ -165,7 +166,7 @@ jobs:
           }
           try {
             await send('Runtime.enable');
-            const scene = await until(() => evaluate('forestAndroidLab?.ready && forestAndroidLab.info()'), 75, 'forest scene');
+            const scene = await until(() => evaluate('forestAndroidLab?.ready && forestAndroidLab.info()'), softwareGuest ? 210 : 75, 'forest scene');
             console.log('ready', JSON.stringify(scene));
             const entered = await evaluate(`forestAndroidLab.begin(${JSON.stringify(mode)})`);
             console.log('entered', JSON.stringify(entered));
@@ -233,8 +234,8 @@ jobs:
         with:
           api-level: 36
           arch: x86_64
-          target: google_apis
-          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -memory 4096 -cores 4 -no-snapshot -noaudio -no-boot-anim
+          target: default
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -memory 3072 -cores 4 -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: |
             adb shell wm size 1080x2340
