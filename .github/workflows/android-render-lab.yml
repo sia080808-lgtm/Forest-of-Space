@@ -184,11 +184,13 @@ jobs:
           }
           MJS
           cat > synthetic.cjs <<'CJS'
+          globalThis.RidleyNative={};
           const F=require('./app/src/main/assets/web/engine.js');
           const fixture=require('./app/src/main/assets/web/stage2-fixtures.js');
           const s=F.create(0,778);
           s.started=true;
           s.worldTick=11880;
+          s.sunlight.balance=250;
           s.environment.tutorialDone=true;
           s.recruitment.nextAttempt=1e9;
           F.World.openLake(s);
