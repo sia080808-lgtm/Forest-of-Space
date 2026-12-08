@@ -88,9 +88,6 @@ function hexHtml(p){const T=window.ForestTraits,h=T.hex(p.species,T.level(p.xp))
 const scene=new ForestScene($('garden'),()=>inspector?.state||state),audio=new ForestAudio.Player();
 if(F.World.STREAM_ENABLED){
  scene.streamPreview=new ForestStreamPreview(scene,{
-  checkPath:layout=>F.previewWaterway(state,layout),
-  openPresets:showWaterwayPresets,
-  savePath:layout=>commit(next=>F.setWaterway(next,layout),()=>notice('물길을 저장했어요. 키트 1개를 사용했어요.')),
   savePlacement:(point,target)=>commit(next=>target.kind==='crossing'
    ?F.placeStreamCrossing(next,point,target.id):F.moveCreekProp(next,point,target.id),
    ()=>notice(target.purchase||target.stored||!target.id?F.Recruitment.josa(target.name,'을','를')+' 놓았어요.':target.name+' 배치를 저장했어요.')),
@@ -1632,7 +1629,7 @@ function syncEditorViewport(){
 const editorViewportObserver=new ResizeObserver(syncEditorViewport);editorViewportObserver.observe($('editor'));editorViewportObserver.observe($('garden'));
 let editorCategory='all',editorMore=false,editorReturn=null,editorMode='owned',placementChecking=false;
 let shopCategory='all',shopDraft=null,shopScroll=0,shopRenderKey='';
-const SHOP_FIRST=['moss','shade','rock','zelkova','cherry','willow','reed','stream-kit','stream-crossing','creek-moss-log','creek-riffle-stone','creek-touch-me-not','creek-watermilfoil'];
+const SHOP_FIRST=['moss','shade','rock','zelkova','cherry','willow','reed','stream-crossing','creek-moss-log','creek-riffle-stone','creek-touch-me-not','creek-watermilfoil'];
 const SHOP_BENEFITS={
  moss:'물을 머금고 쉬는 친구의 기운을 채워줘요.',
  shade:'햇빛과 빗방울을 덜 맞는 그늘을 만들어요.',
@@ -1669,7 +1666,6 @@ function editorMenu(content){
 }
 function editThumb(kind){
  if(kind==='reed')return '<span class="ed-thumb ed-reed-thumb" aria-hidden="true"></span>';
- if(kind==='stream-kit')return '<span class="ed-thumb ed-stream-kit-thumb" aria-hidden="true"></span>';
  if(kind==='stream-crossing')return '<span class="ed-thumb ed-stream-crossing-thumb" aria-hidden="true"><i></i><i></i><i></i></span>';
  if(kind==='stream-fall')return '<span class="ed-thumb ed-stream-crossing-thumb" aria-hidden="true"><i></i><i></i></span>';
  if(ForestCreekNeighbors.kind(kind))
@@ -1695,7 +1691,6 @@ function editorCards(items){
   id:f.id,name:F.Shelter.name(f),kind:F.Shelter.isRock(f)?'rock-shelter':'shelter',action:'unstore-shelter',kept:true
  }));
  const stream=F.World.streamPreviewOpen(state);
- const kits=F.World.streamKits(state);
  const streamItems=stream?[...F.World.streamCrossings(state),...F.World.storedStreamCrossings(state)].map(p=>({
   id:p.id,name:'징검다리 '+(ForestWaterway.crossingIds.indexOf(p.id)+1),kind:'stream-crossing',action:'move-stream-crossing',
   kept:F.World.storedStreamCrossings(state).some(q=>q.id===p.id)
@@ -1709,7 +1704,6 @@ function editorCards(items){
     kind:C.kind(p.id),action:'move-creek-prop',kept:!!p.stored
    })));
  }
- if(stream)streamItems.unshift({id:'stream-kit',name:'물길 편집 · 키트 '+kits+'개',kind:'stream-kit',action:'use-stream-kit'});
  const cards=[...objects,...stored,...shelters,...keptShelters,...streamItems];
  const first=['moss','shade','crevice','shelter-0'];
  const order=id=>first.includes(id)?first.indexOf(id):first.length;
@@ -1760,8 +1754,7 @@ function shopProducts(){
  );
  if(W.STREAM_ENABLED&&!storySession){
   const locked=W.southOpen(state)?'':'남쪽 숲 발견 후';
-  products.push({type:'stream-kit',name:'물길 커스텀 키트',id:'stream-kit',count:W.streamKits(state),locked},
-   {type:'stream-crossing',name:'징검다리',id:'stream-crossing',count:streamCrossingCount(),limit:ForestWaterway.crossingIds.length,locked});
+  products.push({type:'stream-crossing',name:'징검다리',id:'stream-crossing',count:streamCrossingCount(),limit:ForestWaterway.crossingIds.length,locked});
   const C=ForestCreekNeighbors;
   for(const [type,{limit}] of Object.entries(C.DECOR))
    products.push({type,name:C.caption(type),id:C.nextId(state,type),count:C.stock(state,type),limit,locked});
@@ -1774,7 +1767,6 @@ function shopPrice(p){
 function shopAvailability(p){
  if(p.count>=p.limit)return '보유 한도 도달';
  if(p.locked)return p.locked;
- if(p.type==='stream-kit'&&p.count)return '';
  if(!p.id)return '추가할 자리가 없어요.';
  const missing=F.Sunlight.shortfall(state,shopPrice(p));
  return missing?'햇볕 '+missing.toLocaleString('ko-KR')+' 부족':'';
@@ -1801,7 +1793,7 @@ function renderShop(){
  if(focused)ed.querySelector('[data-action="shop-place"][data-id="'+focused+'"]')?.focus({preventScroll:true});
 }
 function shopKey(){
- return [F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.Reeds.ready(state),F.World.streamKits(state),streamCrossingCount()].join(':');
+ return [F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.Reeds.ready(state),streamCrossingCount()].join(':');
 }
 function openShopPlacement(type){
  const p=shopProducts().find(x=>x.type===type);
@@ -1809,7 +1801,6 @@ function openShopPlacement(type){
  const error=shopAvailability(p);
  if(error){notice(error);return;}
  shopScroll=$('editor').querySelector('.ed-catalog').scrollTop;
- if(type==='stream-kit'){openWaterwayKit();return;}
  if(type==='stream-crossing'){openStreamCrossing();return;}
  if(ForestCreekNeighbors.kind(type)){openCreekProp(p.id,true);return;}
  if(p.facility){startFacilityEdit(p.facility==='add'?null:p.id,p.facility);return;}
@@ -1826,46 +1817,6 @@ function openShopPlacement(type){
  }else point=adjacentCopyPosition(p.source,valid);
  startShopPlacement(p,point);
 }
-function useWaterwayKit(){
- if(!F.World.streamPreviewOpen(state))return;
- closeDialog();
- endEditor();closeCard();
- $('world-note').textContent='';
- scene.syncWorld(F.World.bounds(state));
- scene.streamPreview.beginPath();
-}
-
-function showWaterwayPresets(){
- const stream=scene.streamPreview;
- const slots=ForestWaterway.presetSlots;
- dialog('물길 배치안','배치안을 보관하거나 편집 화면에 불러올 수 있어요. 숲의 물길을 바꿀 때 키트 1개를 사용해요.',[
-  ...slots.map(slot=>({label:'배치안 '+slot+(state.world.waterwayPresets?.[slot]?'':' · 빈칸'),fn:()=>{
-   const preset=state.world.waterwayPresets?.[slot];
-   const buttons=[{label:'뒤로',fn:showWaterwayPresets}];
-   if(preset)buttons.push({label:'편집 화면에 불러오기',fn:()=>{closeDialog();stream.loadPreset(preset);}});
-   buttons.push({label:preset?'현재 편집안으로 덮어쓰기':'현재 편집안 보관',fn:()=>{
-    if(commit(next=>F.saveWaterwayPreset(next,slot,stream.draft),()=>notice('물길 배치안을 보관했어요.')))closeDialog();
-   }});
-   dialog('물길 배치안 '+slot,preset?'보관 중인 물길이에요.':'비어 있는 보관 자리예요.',buttons);
-  }})),{label:'닫기',fn:closeDialog}
- ]);
-}
-
-function openWaterwayKit(){
- const count=F.World.streamKits(state),cost=F.Sunlight.prices['stream-kit'];
- const buttons=[{label:'닫기',fn:closeDialog},{label:count?'키트 사용':'물길 살펴보기',fn:useWaterwayKit}];
- if(!F.Sunlight.shortfall(state,cost))buttons.push({
-  label:'햇볕 '+cost+'에 구매',
-  fn:()=>commit(F.buyWaterwayKit,()=>{
-   renderEditor();
-   dialog('키트를 구입했어요','남쪽 숲에서 물길을 바꾼 뒤 저장하면 키트 1개를 사용해요.',[
-    {label:'닫기',fn:closeDialog},{label:'키트 사용',fn:useWaterwayKit}
-   ]);
-  })
- });
- dialog('물길 커스텀 키트','보유 '+count+'개. 남쪽 숲의 시냇물 굴곡을 조정하고 저장할 때 1개를 사용해요.',buttons);
-}
-
 function focusStreamPlacement(point,target){
  const returnToEditor=editor&&editorMode==='owned';
  if(returnToEditor)saveEditorReturn();
@@ -2736,7 +2687,6 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   return;
  }
  if(a==='editor-mode'&&editor){showEditorMode(b.dataset.id);return;}
- if(a==='use-stream-kit'&&editor){useWaterwayKit();return;}
  if(a==='move-stream-crossing'&&editor){openStreamCrossing(b.dataset.id);return;}
  if(a==='move-creek-prop'&&editor){openCreekProp(b.dataset.id);return;}
  if(a==='shop-place'&&editor&&editorMode==='shop'&&!shopDraft&&!facilityDraft){openShopPlacement(b.dataset.id);return;}
@@ -3070,7 +3020,7 @@ function welcomeSkip(e){if(e.target.closest('#enter'))return;$('welcome').classL
 function streamPreviewGarden(){
  const garden=F.create(Date.now(),18);garden.started=true;garden.worldTick=14475;
  garden.environment.tutorialDone=true;garden.recruitment.serial=1;
- garden.world.streamKits=0;garden.sunlight.balance=52;
+ garden.sunlight.balance=52;
  F.World.openLake(garden);F.Shelter.discoverSouth(garden);
  Object.assign(garden.weather,{kind:'sun',wind:8,remaining:240,intensity:0,transition:0});
  return garden;
@@ -3084,7 +3034,7 @@ function migratePreviewSave(saved){
  }
  return F.migrate(saved);
 }
-async function boot(){try{const raw=rawRead();if(raw){const parsed=JSON.parse(raw);state=migratePreviewSave(parsed);/* 1.2.3: 목부작으로 쉬기 is gone from the screen, so a friend left mounted is brought back */for(const p of state.individuals)if(p.mounted)p.mounted=false;if((parsed.app!=='ForestOfSpace'||parsed.rules!==F.RULES)&&!archive(raw))throw Error('이전 기록을 백업하지 못했어요.');if(state.started){if(!state.offline)F.pause(state,state.savedAt);F.resume(state);}}else if(F.World.STREAM_PREVIEW){
+async function boot(){try{const raw=rawRead();if(raw){const parsed=JSON.parse(raw);state=migratePreviewSave(parsed);/* 1.2.3: 목부작으로 쉬기 is gone from the screen, so a friend left mounted is brought back */for(const p of state.individuals)if(p.mounted)p.mounted=false;if((parsed.app!=='ForestOfSpace'||parsed.rules!==F.RULES||state.world?.fixedWaterwayMigrated&&!parsed.world?.fixedWaterwayMigrated)&&!archive(raw))throw Error('이전 기록을 백업하지 못했어요.');if(state.started){if(!state.offline)F.pause(state,state.savedAt);F.resume(state);}}else if(F.World.STREAM_PREVIEW){
   try{const previous=localStorage.getItem('forest-of-space-stream-preview-v4');state=migratePreviewSave(previous?JSON.parse(previous):streamPreviewGarden());}
   catch{state=streamPreviewGarden();notice('기존 미리보기 기록은 보관했어요. 새 물길 배치를 열었어요.');}
  }else state=F.firstGarden();if(state.mode==='landscape')state.mode='game';

@@ -567,11 +567,6 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .stream-placement .stream-actions:has(.stream-mirror:not([hidden])) button{min-width:0;padding:6px 7px;white-space:nowrap}
 .stream-placement .stream-actions .stream-mirror[aria-pressed=true]{background:var(--green);color:var(--button-ink)}
 .stream-placement .stream-actions .stream-confirm{flex:1;background:var(--green);border-color:transparent;color:var(--button-ink);font-weight:700}
-.stream-path-tools:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
-.stream-bend-count{display:flex;align-items:center;gap:6px;padding-inline:2px;font-size:12px}
-.stream-bend-count select{min-height:44px;padding:4px 8px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
-.stream-placement .stream-path-tools button{flex:1;min-width:0;min-height:44px;padding:5px 4px;border-radius:10px;background:var(--panel);color:var(--ink);border-color:var(--line)}
-.stream-placement .stream-path-tools button[aria-pressed=true]{background:var(--green);color:var(--button-ink)}
 .stream-point{position:absolute;z-index:16;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;transform:translate(-50%,-50%);border:0;border-radius:50%;background:transparent;cursor:grab;touch-action:none;box-shadow:none}
 .stream-point::before{content:'';width:20px;height:20px;border:2px solid #f7f3e7;border-radius:50%;background:#547c78;box-shadow:0 0 0 1px #547c78}
 .stream-prop-point::before{width:29px;height:23px;background:transparent;border:2px solid #f7f3e7;box-shadow:0 0 0 2px #526443}
@@ -579,7 +574,6 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .stream-point:focus-visible{outline-offset:-5px}
 .stream-point:active{cursor:grabbing}
 
-.editor .ed-stream-kit-thumb{background-image:url(assets/forest/southern-watercolor.webp);background-size:170% auto;background-position:50% 53%}
 .editor .ed-stream-crossing-thumb{position:relative;background:none}
 .editor .ed-stream-crossing-thumb i{position:absolute;width:53%;height:53%;background:url(assets/forest/terrain.png) 0 0/300% 200% no-repeat}
 .editor .ed-thumb.ed-creek-thumb{background-size:contain;background-position:center}

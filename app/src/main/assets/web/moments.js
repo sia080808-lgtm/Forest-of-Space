@@ -1,5 +1,5 @@
 (function(root,factory){
- const api=factory(n=>typeof module==='object'?require('./'+n+'.js'):root[{'after-rain':'ForestAfterRain',friendship:'ForestFriendship',environment:'ForestEnvironment',objects:'ForestObjects',world:'ForestWorld','warm-stone':'ForestWarmStone'}[n]]);
+ const api=factory(n=>typeof module==='object'?require('./'+n+'.js'):root[{'after-rain':'ForestAfterRain',friendship:'ForestFriendship',environment:'ForestEnvironment',objects:'ForestObjects',world:'ForestWorld',waterway:'ForestWaterway','warm-stone':'ForestWarmStone'}[n]]);
  if(typeof module==='object')module.exports=api;else root.ForestMoments=api;
 })(globalThis,function(dep){
 'use strict';
@@ -483,6 +483,7 @@ function create(storage,onStorageError){
 }
 function player(clip,reduced){
  const base=clone(clip.background),frames=clone(clip.frames);
+ if(base.world?.waterway)base.world.waterway=dep('waterway').fixedLayout(base.world.waterway).layout;
  base.settings.reducedMotion=reduced;
  let elapsed=0,index=-1;
  const p={state:base,clip,point:clip.point,time:0,fraction:0,paused:false,finished:false,

@@ -224,21 +224,6 @@ function displaced(s,next){
  })??null;
 }
 
-function curveConflict(s,next){
- const g=World.streamGeometry(next),current=fixedSites(s);
- if(!g||!current.length)return null;
- const dry=World.streamDryState(next),obstacles=fixedObstacles(dry),proposed=fixedSites(dry,false);
- for(const p of current){
-  const pin=s.world.creekBanks?.[p.id],q=proposed.find(t=>t.id===p.id);
-  if(!q||proposed.some(other=>other!==q&&Space.distance(q,other)<spacing(q.id,other.id)))return p;
-  if(pin){
-   const exact=siteAt(dry,g,p.id,pin.x,pin.side,obstacles);
-   if(!exact||Space.distance(exact,q)>.0005)return p;
-  }
- }
- return null;
-}
-
 function collisionText(site){
  return caption(site.id)+' 자리를 비워 주세요.';
 }
@@ -627,5 +612,5 @@ function paint(c,p,w,h,asset){
  c.restore();
 }
 
-return {HABITATS,PLANTS,SPECIES,JOURNAL_SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,kind,artKey,artPath,records,storedBanks,flipped,stock,nextId,isPurchasedId,isPlant,caption,growth,validateDecor,recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,placementPose,frame,observations,strollSafe,strollSite,strollDestination,watchTarget,rest,validateRest,favoriteId,rememberRest,favorite,captureMeetings,spriteBounds,placeSprite,paint};
+return {HABITATS,PLANTS,SPECIES,JOURNAL_SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,kind,artKey,artPath,records,storedBanks,flipped,stock,nextId,isPurchasedId,isPlant,caption,growth,validateDecor,recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,collisionText,bankPlacement,placementPose,frame,observations,strollSafe,strollSite,strollDestination,watchTarget,rest,validateRest,favoriteId,rememberRest,favorite,captureMeetings,spriteBounds,placeSprite,paint};
 });
