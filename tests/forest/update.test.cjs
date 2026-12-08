@@ -43,6 +43,38 @@ test('unchanged audio skips gain scheduling and music follows each storm transit
  p.sync(s,true);
  a.deepEqual(targets,[['music',s.settings.audio.music,.5]]);
 });
+test('audio startup loads one current loop at a time and crossfades when the next track is ready',async()=>{
+ const player=new A.Player(),s=game(),requests=[],resolvers=new Map();
+ const gain=()=>({connect(){},gain:{setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){},cancelAndHoldAtTime(){}}});
+ player.ctx={state:'running',currentTime:1,decodeAudioData(){},createGain:gain,
+  createBufferSource:()=>({connect(){},start(){},stop(){}})};
+ player.master=gain();
+ player.groups={music:gain(),environment:gain(),effects:gain()};
+ player.load=id=>new Promise(resolve=>{requests.push(id);resolvers.set(id,resolve);});
+ const decoded=async id=>{resolvers.get(id)({id});await new Promise(resolve=>setImmediate(resolve));};
+ s.worldTick=11040;
+ player.sync(s,true,false);
+ player.sync(s,true,false);
+ a.deepEqual(requests,['winterDay']);
+ await decoded('winterDay');
+ a.deepEqual(requests,['winterDay','forest']);
+ a.equal(player.loops.get('winterDay').leaving,false);
+
+ s.worldTick=11640;
+ player.sync(s,true,false);
+ await decoded('forest');
+ a.equal(player.buffers.forest,undefined,'a completed but obsolete ambient decode is discarded');
+ a.equal(requests.at(-1),'winterNight');
+ a.equal(player.loops.get('winterDay').leaving,false);
+ await decoded('winterNight');
+ a.equal(player.loops.get('winterDay').leaving,true);
+ a.equal(player.loops.get('winterNight').leaving,false);
+ player.loops.get('winterDay').source.onended();
+ a.equal(player.buffers.winterDay,undefined);
+ a.equal(requests.at(-1),'crickets');
+ await decoded('crickets');
+ a.deepEqual(Object.keys(player.buffers),['winterNight','crickets']);
+});
 test('invalid audio settings are rejected without affecting saved biology',()=>{const s=game(),before=F.clone(s);a.throws(()=>F.transaction(s,n=>n.settings.audio.master=2,()=>true));a.deepEqual(s,before);});
 
 test('surface film wets in rain and dries gradually without creating usable water',()=>{const s=game();s.weather.kind='rain';s.weather.remaining=240;const p=s.patches[0];F.advance(s,60);a.ok(p.film>0);const film=p.film,water=F.totalWater(s),ledger=F.clone(s.ledger);s.weather.kind='sun';F.step(s);a.ok(p.film<film&&p.film>0);const l=s.ledger;near(F.totalWater(s),water+(l.rain-ledger.rain)+(l.spring-ledger.spring)-(l.evaporation-ledger.evaporation)-(l.outflow-ledger.outflow)-(l.physiology-ledger.physiology));});
