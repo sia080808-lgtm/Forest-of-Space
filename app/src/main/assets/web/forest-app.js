@@ -1489,14 +1489,15 @@ function adminOverlay(now){const svg=$('admin-view');if(!svg)return;const any=ad
  if(adminView.perf){adminPerf.frames++;if(now-adminPerf.since>1000){adminPerf.fps=Math.round(adminPerf.frames*1000/(now-adminPerf.since));adminPerf.frames=0;adminPerf.since=now;}out.push((()=>{const t='화면 '+adminPerf.fps+'장/초 · 엔진 '+adminPerf.tick.toFixed(1)+'ms · '+adminSpeed+'×',w=tw(t)+16;return '<g class="tag perf" transform="translate(12,26)"><rect x="0" y="-15" width="'+w.toFixed(1)+'" height="18" rx="8"/><text x="'+(w/2).toFixed(1)+'" y="-2">'+t+'</text></g>';})());}
  svg.innerHTML=out.join('');}
 function recruitmentPanel(){
- return '<section id="recruitments" class="panel" aria-labelledby="recruitments-title"><h3 id="recruitments-title">숲에 찾아오는 친구</h3>'
-  +'<p class="sub">먼저 만나고 싶은 친구를 한 명 기다릴 수 있어요.</p><div id="recruitment-list"></div></section>';
+ const first=F.Recruitment.pendingStarter(state);
+ return '<section id="recruitments" class="panel" aria-labelledby="recruitments-title"><h3 id="recruitments-title">'+(first?'첫 손님 맞이하기':'숲에 찾아오는 친구')+'</h3>'
+  +'<p class="sub">'+(first?'엘리시나 디코를 골라요. 좋아하는 자리를 무료로 마련할 수 있어요.':'먼저 만나고 싶은 친구를 한 명 기다릴 수 있어요.')+'</p><div id="recruitment-list"></div></section>';
 }
 const visitClue=(s,id)=>globalThis.ForestVisitGuidance.hint(s,id,F);
 function updateWaitingFriends(){
  const box=$('waiting-friend'),list=$('recruitment-list');
  if(tab!=='friends'||!box||!list)return;
- const r=state.recruitment,wait=r.waiting,visitor=r.visitor?.species;
+ const r=state.recruitment,wait=r.waiting,visitor=r.visitor?.species,first=F.Recruitment.pendingStarter(state);
  const status=wait&&F.Recruitment.waitingStatus(state);
  box.hidden=!status;
  if(status){
@@ -1506,12 +1507,13 @@ function updateWaitingFriends(){
   const name=F.SPECIES.find(([id])=>id===wait.species)[1];
   const text=!status.eligible?(status.cause==='arrival'?status.reason:clue?.text??status.reason):
    status.firstDayPending?'첫 손님이 먼저 찾아오는 동안 숲을 둘러봐도 좋아요.':
-   !status.ready?'이 친구가 들르기 좋은 자리예요.':
+   !status.ready?(first?'첫 손님이 오기까지 '+status.remaining+'초':'이 친구가 들르기 좋은 자리예요.'):
    visitor?'지금 손님의 만남이 끝나면 들를 수 있어요.':
    reunion?'다시 만나기로 한 손님이 먼저 들러요.':'숲에 들를 준비가 됐어요.';
   updateText($('waiting-friend-name'),name);
   updateText($('waiting-friend-status'),text);
   box.querySelector('[data-action="waiting-focus"]').hidden=!clue?.point;
+  box.querySelector('[data-action="waiting-cancel"]').hidden=!!first;
   const prepare=box.querySelector('[data-action="story-prepare"]');
   if(prepare){
    prepare.hidden=status.eligible||wait.species!==storySession.species;
@@ -1519,13 +1521,14 @@ function updateWaitingFriends(){
   }
  }
  const owned=new Set(state.individuals.map(p=>p.species));
- const rows=F.SPECIES.filter(([id])=>!owned.has(id)&&!F.Recruitment.retired.includes(id)&&!r.records[id]&&id!==visitor);
- const key=JSON.stringify([wait?.species,r.target,rows.map(([id])=>id)]);
+ const rows=F.SPECIES.filter(([id])=>!owned.has(id)&&!F.Recruitment.retired.includes(id)&&!r.records[id]&&id!==visitor&&
+  (!first||Object.hasOwn(F.Recruitment.STARTER_SETS,id)&&(!first.species||first.species===id)));
+ const key=JSON.stringify([wait?.species,r.target,first?.species,rows.map(([id])=>id)]);
  if(list.dataset.rows!==key){
   list.dataset.rows=key;
-  list.innerHTML=rows.map(([id,name])=>'<div class="recruit-row" data-recruit-species="'+id+'"><strong>'+escape(name)+'</strong>'
+  list.innerHTML=(first?.species&&wait?'<button class="secondary" data-action="open-sunlight-shop">첫 손님 자리 마련하기</button>':'')+rows.map(([id,name])=>'<div class="recruit-row" data-recruit-species="'+id+'"><strong>'+escape(name)+'</strong>'
    +'<p class="recruit-clue"></p><div class="recruit-actions">'
-   +(wait?.species===id?'':'<button class="text-button" data-action="recruit-wait" data-species="'+id+'" aria-label="'+escape(name)+' 기다리기">기다리기</button>')
+   +(wait?.species===id?'':'<button class="text-button" data-action="recruit-wait" data-species="'+id+'" aria-label="'+escape(name)+' 기다리기">'+(first?'첫 손님으로 정하기':'기다리기')+'</button>')
    +(r.target===id?'<button class="text-button" data-action="recruit-unmark" data-species="'+id+'">관심 표시 해제</button>':'')
    +'</div></div>').join('');
   delete list.dataset.clues;
@@ -1533,7 +1536,7 @@ function updateWaitingFriends(){
  const timingKey=[Math.floor(state.worldTick/5),state.layoutRevision,state.weather.kind,F.World.frozen(state)].join('|');
  if(list.dataset.clues===timingKey)return;
  list.dataset.clues=timingKey;
- for(const row of list.children){
+ for(const row of list.querySelectorAll('[data-recruit-species]')){
   const clue=visitClue(state,row.dataset.recruitSpecies);
   updateText(row.querySelector('.recruit-clue'),clue?.text??'숲이 편안해지면 찾아와요.');
  }
@@ -1751,12 +1754,14 @@ function shopProducts(){
  return products;
 }
 function shopPrice(p){
+ if(p.id&&F.Recruitment.starterGift(state,p.id))return 0;
  return p.facility?F.Sunlight.prices.shelter:F.Sunlight.prices[p.type];
 }
 function shopAvailability(p){
  if(p.count>=p.limit)return '보유 한도 도달';
  if(p.locked)return p.locked;
  if(p.type==='stream-kit'&&p.count)return '';
+ if(F.Recruitment.chooseStarterBeforePlacing(state,p.id))return '친구들에서 첫 손님을 먼저 골라주세요.';
  if(!p.id)return '추가할 자리가 없어요.';
  const missing=F.Sunlight.shortfall(state,shopPrice(p));
  return missing?'햇볕 '+missing.toLocaleString('ko-KR')+' 부족':'';
@@ -1776,7 +1781,7 @@ function renderShop(){
     '<small class="ed-count" aria-label="보유 '+p.count+'개">'+p.count+'개</small>';
    return '<button class="ed-card ed-product" data-action="shop-place" data-id="'+p.type+'" '+(reason?'disabled':'')+'>'
     +stock
-    +editThumb(p.type)+'<span class="ed-card-name">'+p.name+'</span>'+sunlightLabel(shopPrice(p))
+    +editThumb(p.type)+'<span class="ed-card-name">'+p.name+'</span>'+(shopPrice(p)===0?'<small>첫 꾸미기 무료</small>':sunlightLabel(shopPrice(p)))
     +(reason?'<small class="ed-product-reason">'+escape(reason)+'</small>':'')+'</button>';
   }).join('')+'</div></div>';
  ed.querySelector('.ed-catalog').scrollTop=shopScroll;
@@ -1805,7 +1810,12 @@ function openShopPlacement(type){
   const candidates=F.Trees.candidates(state,p.type,{x:scene.camera.cx,y:scene.camera.cy});
   point=candidates.find(point=>F.Trees.growthStatus(state,p.id,{[p.id]:point}).canMature&&allowed(point))??candidates.find(allowed);
   if(!point){notice('나무를 심을 빈자리가 부족해요. 주변 사물을 옮겨주세요.');return;}
- }else point=adjacentCopyPosition(p.source,valid);
+ }else if(p.source)point=adjacentCopyPosition(p.source,valid);
+ else{
+  const defaultPoints={moss:{x:.64,y:.52},crevice:{x:.37,y:.48},rock:{x:.73,y:.32},shade:{x:.78,y:.73},litter:{x:.54,y:.83}};
+  const origin=defaultPoints[type]??{x:.52,y:.6};
+  point=allowed(origin)?origin:adjacentCopyPosition(origin,valid);
+ }
  startShopPlacement(p,point);
 }
 function useWaterwayKit(){
@@ -3060,7 +3070,7 @@ function migratePreviewSave(saved){
 async function boot(){try{const raw=rawRead();if(raw){const parsed=JSON.parse(raw);state=migratePreviewSave(parsed);/* 1.2.3: 목부작으로 쉬기 is gone from the screen, so a friend left mounted is brought back */for(const p of state.individuals)if(p.mounted)p.mounted=false;if((parsed.app!=='ForestOfSpace'||parsed.rules!==F.RULES)&&!archive(raw))throw Error('이전 기록을 백업하지 못했어요.');if(state.started){if(!state.offline)F.pause(state,state.savedAt);F.resume(state);}}else if(F.World.STREAM_PREVIEW){
   try{const previous=localStorage.getItem('forest-of-space-stream-preview-v4');state=migratePreviewSave(previous?JSON.parse(previous):streamPreviewGarden());}
   catch{state=streamPreviewGarden();notice('기존 미리보기 기록은 보관했어요. 새 물길 배치를 열었어요.');}
- }else state=F.firstGarden();if(state.mode==='landscape')state.mode='game';
+ }else state=F.firstGarden(Date.now(),{starterVisit:true});if(state.mode==='landscape')state.mode='game';
 // Launch returns to the garden. A saved encounter can be reopened with its progress intact.
 F.Recruitment.close(state);
 F.valid(state);if(!write(state))throw Error('첫 저장을 완료하지 못했어요.');

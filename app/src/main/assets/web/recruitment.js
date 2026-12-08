@@ -10,7 +10,12 @@ const goals={madi:'인사를 건네고 조용히 20초 기다리기',dico:'인�
 const retired=['duri'];
 const UNATTENDED_SECONDS=90;
 const ELEPHAN_LIGHT=50;
-const WAIT_SECONDS=60;
+const WAIT_SECONDS=60, STARTER_WAIT_SECONDS=10;
+const STARTER_SETS=Object.freeze({bonbon:Object.freeze(['moss','crevice']),dico:Object.freeze(['crevice'])});
+const starterVisit=s=>s.firstDay?.starter;
+const pendingStarter=s=>{const visit=starterVisit(s);return visit&&!visit.complete?visit:null;};
+const starterGift=(s,id)=>STARTER_SETS[pendingStarter(s)?.species]?.includes(id)===true;
+const chooseStarterBeforePlacing=(s,id)=>pendingStarter(s)?.species===null&&STARTER_SETS.bonbon.includes(id);
 const Space=()=>typeof module==='object'?require('./spatial.js'):globalThis.ForestSpace;
 const Litter=()=>typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Social=()=>typeof module==='object'?require('./social.js'):globalThis.ForestSocial;
@@ -256,13 +261,15 @@ function returnStatus(s,v,space=Space(),social=Social()){
  return {ok:true,point,reason:'숲에서 다시 만날 수 있어요.'};
 }
 function canWait(s,species){
- const r=s.recruitment;
+ const r=s.recruitment,starter=pendingStarter(s);
+ if(starter&&(!Object.hasOwn(STARTER_SETS,species)||starter.species&&starter.species!==species))return false;
  return ids.includes(species)&&!retired.includes(species)&&!r.records[species]&&
   r.visitor?.species!==species&&!s.individuals.some(p=>p.species===species);
 }
 function startWaiting(s,species){
  if(!canWait(s,species))throw Error('새로 기다릴 수 있는 친구를 골라주세요.');
- const r=s.recruitment;
+ const r=s.recruitment,starter=pendingStarter(s);
+ if(starter)starter.species=species;
  if(r.waiting?.species!==species)r.waiting={species,seconds:0};
  return r.waiting;
 }
@@ -293,15 +300,19 @@ function waitingStatus(s,space=Space(),social=Social()){
  const r=s.recruitment,w=r.waiting;
  if(!w||!canWait(s,w.species))return null;
  const {eligible,reason,cause}=waitingEligibility(s,w.species,space,social);
- return {species:w.species,seconds:w.seconds,ready:w.seconds>=WAIT_SECONDS,eligible,reason,cause,
-  slotOccupied:!!r.visitor,firstDayPending:!firstSlot(s,w.species)};
+ const starter=pendingStarter(s);
+ const remaining=(starter?STARTER_WAIT_SECONDS:WAIT_SECONDS)-w.seconds;
+ return {species:w.species,seconds:w.seconds,remaining,ready:remaining<=0,eligible,reason,cause,
+  slotOccupied:!!r.visitor,firstDayPending:!starter&&!firstSlot(s,w.species)};
 }
 function advanceWaiting(s,space,social){
  const r=s.recruitment,w=r.waiting;
  if(!w)return null;
  if(!canWait(s,w.species)){cancelWaiting(s);return null;}
  const gate=waitingEligibility(s,w.species,space,social);
- if(gate.eligible&&w.seconds<WAIT_SECONDS)w.seconds++;
+ const limit=pendingStarter(s)?STARTER_WAIT_SECONDS:WAIT_SECONDS;
+ if(gate.eligible&&w.seconds<limit)w.seconds++;
+ else if(!gate.eligible&&pendingStarter(s))w.seconds=0;
  return gate;
 }
 function tick(s,{Space,Social,rng,event,personality}){
@@ -309,6 +320,19 @@ function tick(s,{Space,Social,rng,event,personality}){
  const r=s.recruitment;
  const waiting=advanceWaiting(s,Space,Social);
  if(r.visitor)return;
+ const starter=pendingStarter(s);
+ if(starter){
+  const species=starter.species;
+  if(!species)return;
+  const returning=r.returnSpecies===species&&r.records[species];
+  if(returning){
+   const status=returnStatus(s,returning,Space,Social);
+   if(status.ok)recall(s,returning,event,status.point);
+  }else if(waiting?.eligible&&r.waiting.seconds>=STARTER_WAIT_SECONDS){
+   arrive(s,species,personality,event,{point:waiting.point,source:'selected'});
+  }
+  return;
+ }
  const owned=new Set(s.individuals.map(p=>p.species));
  const available=id=>!owned.has(id)&&!retired.includes(id)&&!r.records[id]&&(id!=='maria'||World.lakeOpen(s));
  const firstDay=r.serial===0&&available('bonbon')?s.firstDay:null;
@@ -440,7 +464,8 @@ function arrive(s,species,personality,event,options={}){
  Object.assign(r.progress[species],{actions:{},rest:0,comfortable:0});
  const v=r.visitor={id,species,pet:makePet(s,species,id,personality),open:false,ready:false,
   arrivedAt:s.worldTick,unattended:0,journey:{phase:'intro',index:0,seconds:0,activityVersion:1,activitySource:source}};
- if(s.firstDay&&species==='bonbon'&&!s.individuals.some(p=>p.species==='bonbon'))v.firstDay=true;
+ if(species==='bonbon'&&s.firstDay&&(!starterVisit(s)||pendingStarter(s)?.species===species)&&
+    !s.individuals.some(p=>p.species==='bonbon'))v.firstDay=true;
  Object.assign(v.pet,point??spawn(s,v));
  if(r.waiting?.species===species)cancelWaiting(s);
  if(r.pending.includes(species))r.pending=r.pending.filter(id=>id!==species);
@@ -701,7 +726,7 @@ function worldStep(s,event,guestEngaged=false){
  if(!v)return;
  const moving=v.journey.phase==='explore'&&explore(s,v,event);
  if(s.recruitment.visitor!==v)return;
- if(moving||v.open||guestEngaged){v.unattended=0;return;}
+ if(moving||v.open||guestEngaged||pendingStarter(s)?.species===v.species){v.unattended=0;return;}
  v.unattended=(v.unattended??0)+1;
  if(v.unattended>=UNATTENDED_SECONDS)defer(s,event);
 }
@@ -801,6 +826,8 @@ function settle(s,event,join){
  s.individuals.push(p);
  join?.(p);
  r.settled.push(v.id);
+ const starter=pendingStarter(s);
+ if(starter?.species===v.species)starter.complete=true;
  if(r.target===v.species)r.target=null;
  r.visitor=null;
  event?.(s,'welcome',josa(p.name,'이','가')+(p.active?' 정원에 들어왔어요.':' 함께 살기로 했어요. 친구 목록에서 정원에 들여주세요.'),{individual:p.id,arrivalWater:p.B});
@@ -843,5 +870,5 @@ function validate(s){
  if(r.visitor)validateVisit(r.visitor);
 }
 
-return {SPORE_SECONDS,UNATTENDED_SECONDS,WAIT_SECONDS,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,startWaiting,cancelWaiting,waitingStatus,validate,ids,names,needs,goals};
+return {SPORE_SECONDS,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,startWaiting,cancelWaiting,waitingStatus,validate,ids,names,needs,goals};
 });

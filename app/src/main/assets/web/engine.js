@@ -32,7 +32,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.53', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.64', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -60,14 +60,26 @@ function create(now=Date.now(),seed=3172026){const id='ridley-'+seed;
   settings:{audio:{master:.65,music:.35,environment:.45,effects:.55},reducedMotion:false,showName:false,showLevel:false,showState:true,showSpeech:true,showFrame:true,theme:'auto'},
   ledger:{rain:0,spring:0,evaporation:0,outflow:0,physiology:0},events:[],discoveries:{},neighbor:{observed:0,validSeconds:0,visitSeconds:0,absentSeconds:0,cooldown:0,visits:0,stage:'none'},offline:null,legacy:null}))))));
 }
-function firstGarden(now=Date.now()){
+function firstGarden(now=Date.now(),{starterVisit=false}={}){
  const s=create(now);
  s.firstDay={followShown:false,sunlightShown:false,habitatSeconds:0};
+ if(starterVisit){
+  s.firstDay.starter={species:null,complete:false};
+  s.patches=s.patches.filter(p=>p.id==='shelter');
+  Obj.relayout(s);
+ }
  return s;
 }
 function firstDayGuides(s,visible){
  const guide=s.firstDay;
  if(!guide||!visible||s.recruitment.visitor||s.individuals.some(p=>p.species==='bonbon'))return;
+ if(guide.starter){
+  if(!guide.followShown&&s.worldTick>=15){
+   guide.followShown=true;
+   event(s,'first-day','친구들에서 첫 손님을 골라요 · 첫 꾸미기',{guide:'starter'});
+  }
+  return;
+ }
  if(!guide.followShown&&s.worldTick>=15){
   guide.followShown=true;
   event(s,'first-day','리들리 따라보기 · 첫 사진 남기기',{guide:'follow'});
@@ -408,7 +420,7 @@ function neighborStep(s,visible){
  if(n.stage==='visiting'){
   n.visitSeconds++;n.absentSeconds=habitat?0:n.absentSeconds+1;
   if(n.visitSeconds>=180||n.absentSeconds>=30){n.stage='none';n.observed=0;n.cooldown=600;n.visitSeconds=0;n.absentSeconds=0;event(s,'neighbor','돌돌이가 바위 틈 너머로 돌아갔어요.');}
-  else if(visible){discovery(s,'neighbor','작은 이웃, 돌돌이를 만났어요.',true);const r=s.patches.find(p=>p.id==='rock');if(r&&Env.precipitation(s,'rain')===0&&s.weather.lastRainEnd>=0&&s.worldTick-s.weather.lastRainEnd<=600&&s.weather.lastRainEpoch>0&&m.rainEpoch===s.weather.lastRainEpoch&&r.rainEpoch===s.weather.lastRainEpoch&&habitat&&moisture(m)-moisture(r)>=15){n.observed=(n.observed||0)+1;if(n.observed>=20)discovery(s,'EC01','비가 그친 뒤에도 이끼에는 물기가 남아 있었어요.',true,{moss:moisture(m),rock:moisture(r),neighbor:'돌돌이'});}else n.observed=0;}else n.observed=0;
+  else if(visible){discovery(s,'neighbor','작은 이웃, 돌돌이를 만났어요.',true);const r=s.patches.find(p=>p.id==='rock');if(habitat&&r&&Env.precipitation(s,'rain')===0&&s.weather.lastRainEnd>=0&&s.worldTick-s.weather.lastRainEnd<=600&&s.weather.lastRainEpoch>0&&m.rainEpoch===s.weather.lastRainEpoch&&r.rainEpoch===s.weather.lastRainEpoch&&moisture(m)-moisture(r)>=15){n.observed=(n.observed||0)+1;if(n.observed>=20)discovery(s,'EC01','비가 그친 뒤에도 이끼에는 물기가 남아 있었어요.',true,{moss:moisture(m),rock:moisture(r),neighbor:'돌돌이'});}else n.observed=0;}else n.observed=0;
   return;
  }
  if(habitat){n.validSeconds++;if(n.validSeconds>=60)n.stage='trace';if(n.validSeconds>=120){const nook=s.individuals.some(p=>Social.ellisiiHabitat(s,p));const success=n.visits===0||rng(s,'neighbor')<(nook?.45:.3)||(n.failures||0)>=2;if(success){n.stage='visiting';n.visits++;n.validSeconds=0;n.failures=0;event(s,'neighbor','돌돌이가 촉촉한 바위 틈에서 쉬고 있어요.');}else{n.validSeconds-=60;n.failures=(n.failures||0)+1;}}}
@@ -460,6 +472,10 @@ function shelfLayout(s,positions,patches,springs){
   return proposal?[{id,x,y,flip}]:[];
  });
 }
+function unplacedOriginal(s,id){
+ return s.firstDay?.starter&&id!=='shelter'&&PATCHES.some(p=>p.id===id)&&
+  !Obj.patch(s,id)&&!s.objects.stored?.some(p=>p.id===id);
+}
 function objectDrafts(s,positions={}){
  const moved=z=>{
   const p=positions[Obj.objectId(z)];
@@ -467,13 +483,13 @@ function objectDrafts(s,positions={}){
  };
  const patches=s.patches.map(moved),springs=Obj.springs(s).map(moved);
  for(const [id,point] of Object.entries(positions)){
-  if(!Obj.isCopy(id)||Obj.patch(s,id)||(s.objects.stored||[]).some(z=>z.id===id))continue;
+  if(!(Obj.isCopy(id)||unplacedOriginal(s,id))||Obj.patch(s,id)||(s.objects.stored||[]).some(z=>z.id===id))continue;
   const {x,y}=point,type=Obj.kindOf(id);
   const facing=point.flip===undefined?{}:{flip:point.flip};
   if(type==='spring')springs.push({id,x,y,...facing,capacity:Obj.capacity(s,id),water:0,snowWater:0,inflow:0});
   else{
    const def=PATCHES.find(p=>p.id===type);
-   patches.push({...def,id,x,y,...facing,cap:type==='moss'?Obj.capacity(s,id):def.cap,S:0,W:0,O:0,U:0,rainTotal:0,film:0,snowWater:0,roofSnow:0});
+   patches.push({...def,id,x,y,...facing,cap:type==='moss'?Obj.capacity(s,id):def.cap,S:id==='moss'&&Rec.starterGift(s,id)?Obj.capacity(s,id)*.8:0,W:0,O:0,U:0,rainTotal:0,film:0,snowWater:0,roofSnow:0});
   }
  }
  return {patches,springs};
@@ -495,11 +511,12 @@ function layoutPlan(s,positions,seedlings=true,previewRouteFor=null){
  // A stored copy still occupies its slot and can only return via the storage action.
  for(const id of Object.keys(positions)){
   if(id.startsWith('stone-shelf')||World.Reeds.is(id))continue;
+  if(!known.has(id)&&Rec.chooseStarterBeforePlacing(s,id))throw Error('친구들에서 첫 손님을 먼저 골라주세요.');
   if(Trees.kind(id)){
    if(Trees.stored(s).some(t=>t.id===id))throw Error('보관함에서 나무를 먼저 꺼내주세요.');
    continue;
   }
-  if(!known.has(id)&&(!Obj.isCopy(id)||(s.objects.stored||[]).some(p=>p.id===id)))throw Error('같은 오브젝트는 최대 3개까지 놓을 수 있어요.');
+  if(!known.has(id)&&!unplacedOriginal(s,id)&&(!Obj.isCopy(id)||(s.objects.stored||[]).some(p=>p.id===id)))throw Error('같은 오브젝트는 최대 3개까지 놓을 수 있어요.');
  }
  const {patches:next,springs}=objectDrafts(s,positions),[spring,...springCopies]=springs;
  const objects=[...next,...springs];
@@ -512,7 +529,7 @@ function layoutPlan(s,positions,seedlings=true,previewRouteFor=null){
   if(World.inStream(s,q))throw Error('시냇물 밖에 오브젝트를 놓아주세요.');
   if(id==='shelter'&&(q.x!==.23||q.y!==.22))throw Error('기본 쉼터는 옮길 수 없어요.');
   const old=Obj.patch(s,id);
-  if((!old||q.x!==old.x||q.y!==old.y)&&(Obj.isCopy(id)||objects.length>7)){
+  if((!old||q.x!==old.x||q.y!==old.y)&&(Obj.isCopy(id)||unplacedOriginal(s,id)||objects.length>7)){
    if(s.shelters.facilities.some(f=>World.inside(s,q,Sh.setupBounds(f))))throw Error('쉼터와 출입 공간을 비워주세요.');
   }
  }
@@ -618,7 +635,7 @@ function layoutCost(s,positions){
   else if(tree&&!Trees.all(s).some(t=>t.id===id))cost+=Sunlight.prices[tree];
   else if(World.SHELF_IDS.includes(id)&&!World.stoneShelf(s,id))
    cost+=Sunlight.prices['stone-shelf'];
-  else if(Obj.isCopy(id)&&!Obj.patch(s,id)&&!s.objects.stored?.some(p=>p.id===id))
+  else if((Obj.isCopy(id)||unplacedOriginal(s,id))&&!Obj.patch(s,id)&&!s.objects.stored?.some(p=>p.id===id)&&!Rec.starterGift(s,id))
    cost+=Sunlight.prices[Obj.kindOf(id)];
  }
  return cost;
@@ -656,6 +673,8 @@ function layout(s,positions,{purchase=false}={}){
   const saved=Obj.patch(s,Obj.objectId(z));
   return saved?Object.assign(saved,{x:z.x,y:z.y,...(z.flip===undefined?{}:{flip:z.flip})}):z;
  };
+ const giftWater=Rec.starterGift(s,'moss')&&!Obj.patch(s,'moss')?patches.find(p=>p.id==='moss')?.S:0;
+ if(giftWater)s.ledger.starterWater=(s.ledger.starterWater||0)+giftWater;
  s.patches=patches.map(place);
  const copies=springs.slice(1).map(place);
  place(springs[0]);
@@ -666,7 +685,7 @@ function layout(s,positions,{purchase=false}={}){
   else (s.world.shelfCopies??={})[id]=placement;
  }
  for(const p of s.individuals)delete p.motion;
- s.layoutRevision++;Obj.relayout(s);event(s,'layout','정원의 자리를 바꿨어요. 물과 생활 기록은 그대로예요.');return s;
+ s.layoutRevision++;Obj.relayout(s);event(s,'layout',giftWater?'정원에 촉촉한 이끼를 놓았어요.':'정원의 자리를 바꿨어요. 물과 생활 기록은 그대로예요.');return s;
 }
 // 1.2.6 보관함 (user: "꾸미공간 오브젝트들 보관하기(월드에서 없애기) 기능 추가", "꾸미기 창에 보관함 기능"): moss, the sun rock, the leaf shade
 // and the crevice can be put away and brought back. Put away, the object leaves the world (nobody uses it, nothing is drawn, no rain falls
@@ -1132,7 +1151,7 @@ function valid(s){
  }
  if(!s.climate||['T','H','L'].some(k=>!finite(s.climate[k],0,100)))throw Error('기후 기록을 확인해 주세요.');
  if(!s.rng||['weather','behavior','neighbor'].some(k=>!finite(s.rng[k],0,4294967295)||!Number.isInteger(s.rng[k])))throw Error('난수 기록을 확인해 주세요.');
- /* 1.2.6 보관함: an object put away lives in s.objects.stored (with its water) instead of s.patches */const allPatches=[...(s.patches||[]),...(s.objects?.stored||[])];if(!s.patches||PATCHES.some(z=>!allPatches.some(p=>p.id===z.id))||new Set(allPatches.map(p=>p.id)).size!==allPatches.length||(s.objects?.stored||[]).some(p=>!STORABLE.includes(Obj.kindOf(p.id))))throw Error('정원 구역이 누락되었어요.');
+ /* 1.2.6 보관함: an object put away lives in s.objects.stored (with its water) instead of s.patches */const allPatches=[...(s.patches||[]),...(s.objects?.stored||[])];if(!s.patches||PATCHES.some(z=>(!s.firstDay?.starter||z.id==='shelter')&&!allPatches.some(p=>p.id===z.id))||new Set(allPatches.map(p=>p.id)).size!==allPatches.length||(s.objects?.stored||[]).some(p=>!STORABLE.includes(Obj.kindOf(p.id))))throw Error('정원 구역이 누락되었어요.');
  for(const p of allPatches){const def=PATCHES.find(x=>x.id===Obj.kindOf(p.id));if(!def||Object.keys(def).filter(k=>!['id','x','y','name'].includes(k)).some(k=>p[k]!==((def.id==='moss'&&k==='cap')?Obj.capacity(s,'moss'):def[k]))||!finite(p.S,0,p.cap)||!finite(p.W,0,p.pool)||!finite(p.O)||!finite(p.U)||!finite(p.rainTotal)||!finite(p.film,0,1))throw Error('정원 자원 기록이 올바르지 않아요.');}
  if(allPatches.some(p=>p.rainPocket!==undefined&&!finite(p.rainPocket,0,AfterRain.pocketCapacity(p.id)??-1)))throw Error('고인 빗물 기록을 확인해 주세요.');
  if(!s.spring||!finite(s.spring.x,.14,.86)||!finite(s.spring.y,.18,.84)||!finite(s.spring.water,0,Obj.capacity(s,'spring')))throw Error('샘터 기록을 확인해 주세요.');
@@ -1158,10 +1177,14 @@ function valid(s){
  const firstDay=s.firstDay;
  if(firstDay!==undefined&&(!firstDay||typeof firstDay.followShown!=='boolean'||typeof firstDay.sunlightShown!=='boolean'||
     !Number.isInteger(firstDay.habitatSeconds)||!finite(firstDay.habitatSeconds,0,15)))throw Error('첫날 안내 기록을 확인해 주세요.');
+ const starter=firstDay?.starter;
+ if(starter!==undefined&&(!starter||typeof starter.complete!=='boolean'||
+    starter.species!==null&&(typeof starter.species!=='string'||!Object.hasOwn(Rec.STARTER_SETS,starter.species))||starter.complete&&!starter.species))
+  throw Error('첫 손님 기록을 확인해 주세요.');
  Sunlight.validate(s);Obj.validate(s);W.validate(s);Vit.validate(s);Skills.validate(s);Social.validate(s);Sh.validate(s);Env.validate(s);Rec.validate(s);FirstLife.validate(s);Hangouts.validate(s);PlaceMemories.validate(s);
  if(!s.settings||!['auto','day','night'].includes(s.settings.theme)||['reducedMotion','showName','showLevel','showState','showSpeech'].some(k=>typeof s.settings[k]!=='boolean')||['showFrame','showFriendSpeech'].some(k=>s.settings[k]!==undefined&&typeof s.settings[k]!=='boolean'))throw Error('설정 기록을 확인해 주세요.');
  if(!s.settings.audio||['master','music','environment','effects'].some(k=>!finite(s.settings.audio[k],0,1)))throw Error('소리 설정을 확인해 주세요.');
- if(!s.ledger||['rain','spring','evaporation','outflow','physiology'].some(k=>!finite(s.ledger[k]))||s.ledger.lake!=null&&!finite(s.ledger.lake)||s.ledger.admin!=null&&!Number.isFinite(s.ledger.admin))throw Error('물 원장이 올바르지 않아요.');
+ if(!s.ledger||['rain','spring','evaporation','outflow','physiology'].some(k=>!finite(s.ledger[k]))||s.ledger.lake!=null&&!finite(s.ledger.lake)||s.ledger.starterWater!=null&&!finite(s.ledger.starterWater)||s.ledger.admin!=null&&!Number.isFinite(s.ledger.admin))throw Error('물 원장이 올바르지 않아요.');
  if(!Array.isArray(s.events)||s.events.length>256||s.events.some(e=>typeof e.text!=='string'||!finite(e.tick))||!s.discoveries||Object.values(s.discoveries).some(d=>typeof d.text!=='string'||!finite(d.tick)))throw Error('관찰 기록이 올바르지 않아요.');
  if(!s.neighbor||!['none','trace','visiting'].includes(s.neighbor.stage)||['validSeconds','visitSeconds','absentSeconds','cooldown','visits'].some(k=>!finite(s.neighbor[k])))throw Error('작은 이웃 기록을 확인해 주세요.');
  const brood=s.environment.meadowBroodAt;
