@@ -1,0 +1,249 @@
+name: Android render reproduction
+on:
+  push:
+    branches: ['qa/android-render-repro']
+    paths: ['.github/workflows/android-render-lab.yml']
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build a private fixture-free debug package and generate a synthetic save
+        run: |
+          set -euo pipefail
+          cat > browser-probe.js <<'JS'
+          const androidLab = window.forestAndroidLab = {
+           get ready(){return ready && scene.ready;},
+           frames:[],
+           stages:null,
+           begin(mode='normal'){
+            this.frames=[];
+            this.started=performance.now();
+            this.mode=mode;
+            frameArmed=true;
+            $('enter').click();
+            scene.camera.setOverview(false);
+            Object.assign(scene.camera,{z:1.65,cx:1.18,cy:1.55});
+            scene.camera.clamp();
+            scene.cameraChanged();
+            return this.info();
+           },
+           overview(){ $('overview').click();return this.info(); },
+           info(){return {ready:this.ready,tick:state.worldTick,season:F.Environment.calendar(state).id,
+            ice:F.World.streamIce(state),crossings:F.World.streamGeometry(state)?.crossings.length,
+            friends:state.individuals.filter(p=>p.active).length,overview:scene.camera.overview,
+            canvas:[scene.canvas.width,scene.canvas.height],webView:navigator.userAgent};},
+           finish(){finishFrameCapture('lab');return {info:this.info(),frames:this.frames,report:JSON.parse(lastFrameReport)};}
+          };
+          const actualPaper=scene.groundPaper;
+          scene.groundPaper=function(c,base){
+           if(androidLab.mode==='flat-tone')return `rgb(${base.join(',')})`;
+           return actualPaper.call(this,c,base);
+          };
+          function profileLabStage(owner,key,label=key){
+           const original=owner[key];
+           if(typeof original!=='function')return;
+           owner[key]=function(...args){
+            const data=androidLab.stages;
+            if(!data)return original.apply(this,args);
+            const start=performance.now();
+            try{return original.apply(this,args);}
+            finally{data[label]=(data[label]||0)+performance.now()-start;}
+           };
+          }
+          for(const phase of ['drawWorld','drawPaper','drawFloor','drawOuterLand','drawReeds','drawTreeArt','drawFallen','shelterArt','drawLandscape','pet','winterLake','drawFrame','paintVegetation','drawPrints','groundPaper'])profileLabStage(scene,phase);
+          for(const phase of ['gradeOver','fog','rain','snowfall','particles','groundSnow'])profileLabStage(ForestEffects,phase);
+          profileLabStage(scene.streamPreview,'draw','creek');
+          const labDraw=scene.draw;
+          scene.draw=function(...args){
+           if(androidLab.started===undefined)return labDraw.apply(this,args);
+           const started=performance.now(),stages=androidLab.stages={};
+           try{return labDraw.apply(this,args);}
+           finally{
+            androidLab.frames.push({at:started-androidLab.started,ms:performance.now()-started,overview:this.camera.overview,stages});
+            androidLab.stages=null;
+           }
+          };
+          JS
+          cat > run-lab.mjs <<'MJS'
+          import fs from 'node:fs';
+          import {spawnSync} from 'node:child_process';
+          import {fileURLToPath} from 'node:url';
+          import path from 'node:path';
+
+          const lab = path.dirname(fileURLToPath(import.meta.url));
+          const adb = process.env.FOREST_ADB || path.join(lab, 'sdk/platform-tools/adb');
+          const device = process.env.FOREST_DEVICE || 'emulator-5558';
+          const pkg = 'com.ridleydesk.mobile';
+          const port = 9236;
+          const [mode = 'normal', saveFile = './synthetic-winter.json', normal = '13', overview = '16'] = process.argv.slice(2);
+          if (!/^[a-z-]+$/.test(mode)) throw Error('Invalid test mode');
+          const wait = delay => new Promise(resolve => setTimeout(resolve, delay));
+
+          function command(args, input) {
+            const result = spawnSync(adb, ['-s', device, ...args], {input, encoding: 'utf8', timeout: 45_000});
+            if (result.status !== 0) throw Error(`${args.join(' ')}: ${result.error || result.stderr || result.stdout}`);
+            return result.stdout.trim();
+          }
+
+          async function until(probe, seconds, label) {
+            let last;
+            for (let end = Date.now() + seconds * 1000; Date.now() < end;) {
+              try {
+                const value = await probe();
+                if (value) return value;
+              } catch (error) { last = error; }
+              await wait(700);
+            }
+            throw Error(`${label} timed out${last ? ` (${last.message})` : ''}`);
+          }
+
+          const raw = JSON.parse(fs.readFileSync(saveFile, 'utf8'));
+          raw.savedAt = Date.now();
+          command(['shell', 'am', 'force-stop', pkg]);
+          command(['shell', 'run-as', pkg, 'mkdir', '-p', 'files']);
+          command(['shell', 'run-as', pkg, 'rm', '-f', 'files/forest-of-space.json.bak', 'files/forest-of-space.json.new']);
+          command(['shell', '-T', `run-as ${pkg} sh -c 'cat > files/forest-of-space.json'`], JSON.stringify(raw));
+          command(['shell', 'am', 'start', '-n', `${pkg}/.MainActivity`]);
+          const pid = await until(() => command(['shell', 'pidof', '-s', pkg]), 30, 'app process');
+          command(['forward', `tcp:${port}`, `localabstract:webview_devtools_remote_${pid}`]);
+          const inspector = await until(async () => {
+            const response = await fetch(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(3000)});
+            return (await response.json()).find(t => t.type === 'page' && t.url.includes('appassets.androidplatform.net'));
+          }, 100, 'Android WebView target');
+          const ws = new WebSocket(inspector.webSocketDebuggerUrl);
+          await new Promise((resolve, reject) => {
+            ws.addEventListener('open', resolve, {once:true});
+            ws.addEventListener('error', reject, {once:true});
+          });
+          const callbacks = new Map();
+          let sequence = 0;
+          const errors = [];
+          ws.addEventListener('message', event => {
+            const data = JSON.parse(event.data);
+            if (data.method === 'Runtime.exceptionThrown') errors.push(data.params.exceptionDetails.text + ' ' + (data.params.exceptionDetails.exception?.description || ''));
+            const callback = callbacks.get(data.id);
+            if (!callback) return;
+            callbacks.delete(data.id);
+            clearTimeout(callback.timer);
+            if (data.error) callback.reject(Error(data.error.message));
+            else callback.resolve(data.result);
+          });
+          function send(method, params = {}) {
+            const id = ++sequence;
+            return new Promise((resolve, reject) => {
+              const timer = setTimeout(() => {callbacks.delete(id); reject(Error(`${method} timed out`));}, 12_000);
+              callbacks.set(id, {resolve, reject, timer});
+              ws.send(JSON.stringify({id, method, params}));
+            });
+          }
+          async function evaluate(expression) {
+            const result = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true});
+            if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+            return result.result.value;
+          }
+          try {
+            await send('Runtime.enable');
+            const scene = await until(() => evaluate('forestAndroidLab?.ready && forestAndroidLab.info()'), 160, 'forest scene');
+            console.log('ready', JSON.stringify(scene));
+            const entered = await evaluate(`forestAndroidLab.begin(${JSON.stringify(mode)})`);
+            console.log('entered', JSON.stringify(entered));
+            await wait(Number(normal) * 1000);
+            const wide = await evaluate('forestAndroidLab.overview()');
+            console.log('overview', JSON.stringify(wide));
+            await wait(Number(overview) * 1000);
+            const result = await evaluate('forestAndroidLab.finish()');
+            result.errors = errors;
+            fs.writeFileSync(path.join(lab, `${mode}.json`), JSON.stringify(result));
+            const screenshot = spawnSync(adb, ['-s', device, 'exec-out', 'screencap', '-p'], {timeout:15000, maxBuffer:16 * 1024 * 1024});
+            if (screenshot.status === 0) fs.writeFileSync(path.join(lab, `${mode}.png`), screenshot.stdout);
+            console.log('finish', JSON.stringify({info:result.info, frames:result.frames.length, native:result.report.android?.available, errors}));
+          } finally {
+            ws.close();
+            command(['forward', '--remove', `tcp:${port}`]);
+          }
+          MJS
+          cat > synthetic.cjs <<'CJS'
+          const F=require('./app/src/main/assets/web/engine.js');
+          const fixture=require('./app/src/main/assets/web/stage2-fixtures.js');
+          const s=F.create(0,778);
+          s.started=true;
+          s.worldTick=11880;
+          s.environment.tutorialDone=true;
+          s.recruitment.nextAttempt=1e9;
+          F.World.openLake(s);
+          F.Shelter.discoverSouth(s);
+          F.placeStreamCrossing(s,{x:1.59,y:2.42});
+          F.placeStreamCrossing(s,{x:2.77,y:2.64});
+          const species=['dico','maria','bonbon','neolbi','superbum','ridley','bosong','jureong'];
+          for(const [i,[x,y]] of [[.8,.75],[.61,.86],[1.4,1.58],[.8,1.89],[2.6,1.88],[1.86,1.9],[1.3,2.37],[1.55,2.48]].entries()){
+           const pet=fixture.pet(s,'lab-friend-'+i,species[i],x,y);
+           Object.assign(pet,{action:'wander',actionSeconds:1});
+           s.individuals.push(pet);
+          }
+          Object.assign(s.weather,{kind:'cloud',wind:8,remaining:240,intensity:0,transition:0});
+          F.World.updateIce(s);
+          F.valid(s);
+          require('node:fs').writeFileSync('synthetic-winter.json',JSON.stringify(s));
+          console.log({friends:s.individuals.length,season:F.Environment.calendar(s).id,ice:F.World.streamIce(s),crossings:F.World.streamGeometry(s)?.crossings.length});
+          CJS
+          node synthetic.cjs
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          activity = Path('app/src/main/java/com/ridleydesk/mobile/MainActivity.java')
+          text = activity.read_text()
+          marker = '        web = new WebView(this);'
+          assert text.count(marker) == 1
+          activity.write_text(text.replace(marker, '        WebView.setWebContentsDebuggingEnabled(true);\n' + marker))
+          app = Path('app/src/main/assets/web/forest-app.js')
+          text = app.read_text().rstrip()
+          marker = '\nboot();\n})();'
+          assert text.endswith(marker)
+          app.write_text(text.removesuffix(marker) + '\n' + Path('browser-probe.js').read_text() + marker + '\n')
+          PYTHON
+          gradle --no-daemon :app:assembleDebug
+      - name: Measure the real Android WebView before and after bypassing the paper texture
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            adb shell wm size 1080x2340
+            adb shell wm density 450
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs normal ./synthetic-winter.json 13 16
+            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs flat-tone ./synthetic-winter.json 13 16
+      - name: Store synthetic results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-render-observations
+          path: |
+            normal.json
+            flat-tone.json
+            normal.png
+            flat-tone.png
+          if-no-files-found: ignore
