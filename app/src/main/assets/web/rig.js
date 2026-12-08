@@ -55,7 +55,7 @@ function mariaSnowCap(c,leaf,image,snow,join){
 function mariaWithoutFace(image){
  const cached=mariaSkin.get(image);
  if(cached)return cached;
- const canvas=effects().canvas(image.width,image.height),c=canvas.getContext('2d');
+ const canvas=effects().canvas(image.width,image.height),c=canvas.getContext('2d',{willReadFrequently:true});
  c.drawImage(image,0,0);
  const data=c.getImageData(0,0,canvas.width,canvas.height);
  eraseFace(data,[[321,360,352,419],[416,359,441,418],[377,413,400,427]]);
@@ -150,7 +150,7 @@ function splitDico(image,spec){
  const E=effects(),w=image.width,h=image.height,top=spec.leafHeight;
  // The original leaf pixels extend behind the rim of the head wrap so
  // resampling the two layers cannot uncover a hairline across the stem.
- const stemOverlap=4,body=E.canvas(w,h-top),ctx=body.getContext('2d'),fronds=E.canvas(w,top+stemOverlap);
+ const stemOverlap=4,body=E.canvas(w,h-top),ctx=body.getContext('2d',{willReadFrequently:true}),fronds=E.canvas(w,top+stemOverlap);
  ctx.drawImage(image,0,top,w,h-top,0,0,w,h-top);
  fronds.getContext('2d').drawImage(image,0,0,w,fronds.height,0,0,w,fronds.height);
  const data=ctx.getImageData(0,0,w,h-top);
@@ -159,6 +159,20 @@ function splitDico(image,spec){
  ctx.putImageData(data,0,0);
  const layers={body,fronds,feet};
  dicoLayers.set(image,layers);return layers;
+}
+function prepare(assets,friends){
+ for(const p of friends){
+  if(!p.active)continue;
+  const condition=Leaf.flags(p);
+  if(p.species==='maria'&&assets.maria){
+   Leaf.texture(assets.maria,'maria',condition);
+   Leaf.texture(mariaWithoutFace(assets.maria),'maria',condition);
+  }
+  if(p.species==='dico'){
+   const spec=p.visualStage<2&&assets.dicoYoung?DICO.young:DICO.adult,image=assets[spec.key];
+   if(image)Leaf.texture(splitDico(image,spec).fronds,spec.key,condition);
+  }
+ }
 }
 function dicoFace(c,spec,closed,gesture){
  c.save();c.strokeStyle='#f0e5ca';c.lineCap='round';
@@ -405,5 +419,5 @@ function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridl
  // 0.6.34: while 베이치 scratches the back of its head (hand hidden behind it, fingertips at the crown) it leans its head into the hand
  if(kind==='groom'&&sp==='bosong'&&!opt.reduced){const u=mod(t,8),q=ease(u/.9)*(1-ease((u-6.7)/1.3));c.save();c.translate(FEET[0],FEET[1]);c.rotate(.07*q);c.translate(-FEET[0],-FEET[1]);drawCore(c,assets,opt);c.restore();return;}
  return drawCore(c,assets,opt);}
-return Object.freeze({files,definition,pose,draw,litterColors,litterClock,PLAY,GROOM,ITCH,PHOTO,BASK});
+return Object.freeze({files,definition,pose,draw,prepare,litterColors,litterClock,PLAY,GROOM,ITCH,PHOTO,BASK});
 });

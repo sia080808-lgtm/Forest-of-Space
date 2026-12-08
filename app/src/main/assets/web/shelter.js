@@ -87,16 +87,46 @@ function occupied(a){return ['restingInside','exiting'].includes(a?.phase);}
 function ledger(s,f,exclude){let used=0,reserved=0,friends=0;for(const p of s.individuals){const a=p.shelter;if(p.id===exclude||!p.active||p.mounted||a?.facilityId!==f.id)continue;if(occupied(a)){used+=a.units||0;friends++;}else if(['moving','entering','held'].includes(a.phase)){reserved+=a.units||0;friends++;}}return {used,reserved,free:capacity(f)-used-reserved,total:capacity(f),friends,seats:seats(f)};}
 function entry(f,seat){const t=transform(f);return {x:seat?.x??(t.x+(f.flip?98:122)+t.extra/2)/360,y:(t.y+330*t.sy+24)/576};}
 const seatCache=new Map();
-function candidates(f,p){const key=[f.level,f.x,f.y,p.species,stage(p)].join(':');if(seatCache.has(key))return seatCache.get(key);const t=transform(f),qs=[],xs=[];for(let x=t.x+54;x<=t.x+185+t.extra;x+=2)xs.push(x);/* 0.6.17: Elephan no longer prefers the centre of the base shelter; a side seat leaves a contiguous seat for a regular friend (12 units = Elephan 8 + friend 4). */for(const x of xs)for(let y=t.y+145*t.sy/.55;y>=t.y+94*t.sy/.55;y-=2){const q={x:x/360,y:y/576};if(fits(f,p,q))qs.push(q);}if(seatCache.size>100)seatCache.clear();seatCache.set(key,qs);return qs;}
+function* seatGrid(t){
+ // Prefer seats along the side so a large friend leaves room for a second one.
+ for(let x=t.x+54;x<=t.x+185+t.extra;x+=2)
+  for(let y=t.y+145*t.sy/.55;y>=t.y+94*t.sy/.55;y-=2)
+   yield {x:x/360,y:y/576};
+}
+function* candidates(f,p){
+ const key=[f.kind,f.level,f.x,f.y,!!f.flip,p.species,stage(p)].join(':');
+ let cache=seatCache.get(key);
+ if(!cache){
+  if(seatCache.size>=100)seatCache.delete(seatCache.keys().next().value);
+  cache={grid:seatGrid(transform(f)),seats:[],done:false};
+  seatCache.set(key,cache);
+ }
+ for(let i=0;;i++){
+  while(i>=cache.seats.length&&!cache.done){
+   const {value,done}=cache.grid.next();
+   cache.done=done;
+   if(!done&&fits(f,p,value))cache.seats.push(value);
+  }
+  if(i>=cache.seats.length)return;
+  yield cache.seats[i];
+ }
+}
 function room(s,f,p,next=p){const v=ledger(s,f,p.id);return v.free>=units(next)&&v.friends<seats(f);}
-function seat(s,f,p,reachable=()=>true){if(!room(s,f,p))return null;return candidates(f,p).find(q=>!s.individuals.some(z=>z.id!==p.id&&z.active&&!z.mounted&&(z.shelter?.facilityId===f.id?overlap(p,q,z,z.shelter):overlap(p,q,z)))&&reachable(q))||null;}
+function seat(s,f,p,reachable=()=>true){
+ if(!room(s,f,p))return null;
+ for(const q of candidates(f,p)){
+  if(!s.individuals.some(z=>z.id!==p.id&&z.active&&!z.mounted&&overlap(p,q,z,z.shelter?.facilityId===f.id?z.shelter:z))&&reachable(q))return q;
+ }
+ return null;
+}
 
 function reachableSeat(s,f,p,Space,allows=()=>true){
  const entrances=new Map();
+ const canReach=Space.reachability?Space.reachability(s,p,p.id,Space.route):q=>!!Space.route(s,p,q,p.id);
  return seat(s,f,p,q=>{
   if(!allows(q))return false;
   // Seats in different rows can share the same doorway point.
-  if(!entrances.has(q.x))entrances.set(q.x,!!Space.route(s,p,entry(f,q),p.id));
+  if(!entrances.has(q.x))entrances.set(q.x,canReach(entry(f,q)));
   return entrances.get(q.x);
  });
 }
@@ -117,7 +147,7 @@ function reserve(s,p,Space){
   p.shelter={phase:fits(f,p)?'entering':'moving',facilityId:f.id,...q,units:units(p),since:p.shelter?.since??s.worldTick,expires:s.worldTick+Math.min(60,Math.ceil(1.5*(Space.distance(p,e)+Space.distance(e,q))/Space.gait(p,s).speed)+10),revision:f.revision,stalled:0};
   delete p.walkPlan;return true;
  }
- p.shelter.waitReason=s.shelters.facilities.some(f=>seat(s,f,p))?'path':s.shelters.facilities.every(f=>ledger(s,f,p.id).free<units(p))?'capacity':s.shelters.facilities.every(f=>!room(s,f,p))?'crowd':s.shelters.facilities.every(f=>!candidates(f,p).length)?'shape':'traffic';return false;}
+ p.shelter.waitReason=s.shelters.facilities.some(f=>seat(s,f,p))?'path':s.shelters.facilities.every(f=>ledger(s,f,p.id).free<units(p))?'capacity':s.shelters.facilities.every(f=>!room(s,f,p))?'crowd':s.shelters.facilities.every(f=>candidates(f,p).next().done)?'shape':'traffic';return false;}
 function projectedNeed(s){const live=s.individuals.filter(p=>p.active&&!p.mounted),planned=[...new Set([...live,...s.shelters.plannedRoster.map(id=>s.individuals.find(p=>p.id===id)||s.recruitment?.visitor?.pet).filter(Boolean)])].slice(0,50);   /* 0.8.2: every friend in the garden is planned for at adult size (the roster screen is gone) */return Math.max(live.reduce((n,p)=>n+units(p),0),...([live,planned].map(a=>a.reduce((n,p)=>n+((p.species==='superbum'||p.species==='neolbi')?8:4),0))));}
 function setPlanned(s,ids){if(!Array.isArray(ids)||ids.length>50||new Set(ids).size!==ids.length||ids.some(id=>!s.individuals.some(p=>p.id===id)&&!(s.recruitment?.visitor?.ready&&s.recruitment.visitor.pet.id===id)))throw Error('함께 지낼 친구를 다시 골라주세요.');s.shelters.plannedRoster=ids.slice();if(projectedNeed(s)>s.shelters.facilities.reduce((n,f)=>n+capacity(f),0))s.shelters.unlocked=true;}
 function intersects(f,p,q=p){const poly=polygon(f),out=outline(p,q);if(out.some(a=>inPoly(a,poly))||poly.some(a=>inPoly(a,out)))return true;for(let i=0;i<out.length;i++){const a=out[i],b=out[(i+1)%out.length],n=Math.ceil(Math.hypot((a.x-b.x)*360,(a.y-b.y)*576));for(let j=0;j<=n;j++)if(inPoly({x:a.x+(b.x-a.x)*j/Math.max(1,n),y:a.y+(b.y-a.y)*j/Math.max(1,n)},poly))return true;}return false;}
@@ -202,7 +232,7 @@ function prepare(s,held,Space){init(s);if(projectedNeed(s)>s.shelters.facilities
  const pending=s.individuals.filter(p=>!s.world?.lake?.swim?.ids.includes(p.id)&&wants(s,p)&&p.id!==held&&!p.shelter.facilityId).sort((a,b)=>priority(s,a)-priority(s,b)||(b.shelterRequest?.waited||0)-(a.shelterRequest?.waited||0)||(a.shelterRequest?.id||0)-(b.shelterRequest?.id||0)||a.id.localeCompare(b.id));
  if(s.shelters.nextGuest&&!pending.some(p=>p.id===s.shelters.nextGuest))delete s.shelters.nextGuest;
  const target=pending[0];if(target){for(const p of s.individuals.filter(p=>inside(s,p)&&p.recoveredSeconds>=10&&!holds(p))){const a=p.shelter,emergency=priority(s,target)===0,ordinary=(s.worldTick-(a.entered??s.worldTick)>=30&&(target.shelterRequest?.waited||0)>=60);if(!emergency&&!ordinary)continue;const q=safeExit(s,p,Space);if(q){a.phase='exiting';a.exitPoint=q;a.yielding=true;s.shelters.nextGuest=target.id;break;}}}
- let blockedNormal=false;for(const p of pending){if((blockedNormal||s.shelters.nextGuest&&s.shelters.nextGuest!==p.id)&&priority(s,p)===2){p.shelter.phase='waitingOutside';p.shelter.waitReason='turn';continue;}if(reserve(s,p,Space)){if(s.shelters.nextGuest===p.id)delete s.shelters.nextGuest;p.shapeFailures=0;}else{p.shelter.phase='waitingOutside';const geometric=s.shelters.facilities.every(f=>!candidates(f,p).length);p.shapeFailures=geometric?(p.shapeFailures||0)+1:0;if(p.shapeFailures>=10)s.shelters.unlocked=true;blockedNormal=p.shelter.waitReason!=='path';}}
+ let blockedNormal=false;for(const p of pending){if((blockedNormal||s.shelters.nextGuest&&s.shelters.nextGuest!==p.id)&&priority(s,p)===2){p.shelter.phase='waitingOutside';p.shelter.waitReason='turn';continue;}if(reserve(s,p,Space)){if(s.shelters.nextGuest===p.id)delete s.shelters.nextGuest;p.shapeFailures=0;}else{p.shelter.phase='waitingOutside';const geometric=s.shelters.facilities.every(f=>candidates(f,p).next().done);p.shapeFailures=geometric?(p.shapeFailures||0)+1:0;if(p.shapeFailures>=10)s.shelters.unlocked=true;blockedNormal=p.shelter.waitReason!=='path';}}
  stageDoorQueues(s,pending,held,Space);
 }
 function waitPoint(s,p,Space){
@@ -288,6 +318,18 @@ function pathOverlap(t,left,top,right,bottom){
  const margin=1e-7;
  return right*360+margin>=t.x&&left*360-margin<=t.x+220+t.extra&&bottom*576+margin>=t.y&&top*576-margin<=t.y+280*t.sy;
 }
+function pathCrosses(t,a,b){
+ const span=(start,end,left,right)=>{
+  const margin=1e-7;
+  if(start===end)return start+margin>=left&&start-margin<=right?[0,1]:null;
+  const u=(left-margin-start)/(end-start),v=(right+margin-start)/(end-start);
+  return [Math.min(u,v),Math.max(u,v)];
+ };
+ const x=span(a.x*360,b.x*360,t.x,t.x+220+t.extra);
+ if(!x)return false;
+ const y=span(a.y*576,b.y*576,t.y,t.y+280*t.sy);
+ return !!y&&Math.max(0,x[0],y[0])<=Math.min(1,x[1],y[1]);
+}
 function blocked(s,q,id){
  const assigned=s.individuals.find(p=>p.id===id)?.shelter;
  const x=q.x*360,y=q.y*576;
@@ -309,7 +351,7 @@ function wallHit(f,t,q,x,y,assigned){
 function pathWalls(s,assigned){
  const rooms=(s.shelters?.facilities||[]).map(f=>({f,t:transform(f)}));
  return {
-  overlaps(left,top,right,bottom){return rooms.some(({t})=>pathOverlap(t,left,top,right,bottom));},
+  crosses(a,b){return rooms.some(({t})=>pathCrosses(t,a,b));},
   blocked(q){
    const x=q.x*360,y=q.y*576;
    return rooms.some(({f,t})=>wallHit(f,t,q,x,y,assigned));

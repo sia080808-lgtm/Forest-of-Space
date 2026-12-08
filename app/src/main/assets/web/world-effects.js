@@ -3,7 +3,7 @@
 const masks=new WeakMap();
 function canvas(w,h){const c=typeof document!=='undefined'?document.createElement('canvas'):require('@napi-rs/canvas').createCanvas(w,h);c.width=w;c.height=h;return c;}
 // Once per immutable source image, never per animation frame. Only exposed upper edges.
-function mask(image){if(masks.has(image))return masks.get(image);const c=canvas(image.width,image.height),ctx=c.getContext('2d');ctx.drawImage(image,0,0);const raw=ctx.getImageData(0,0,c.width,c.height),d=raw.data,depth=Math.max(2,Math.round(c.height*.014));for(let x=0;x<c.width;x++){let top=-1;for(let y=0;y<c.height;y++){const i=(y*c.width+x)*4,alpha=d[i+3];if(top<0&&alpha>100)top=y;const a=top>=0&&y-top<depth?alpha*(1-(y-top)/depth):0;d[i]=239;d[i+1]=242;d[i+2]=230;d[i+3]=a;}}ctx.putImageData(raw,0,0);masks.set(image,c);return c;}
+function mask(image){if(masks.has(image))return masks.get(image);const c=canvas(image.width,image.height),ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);const raw=ctx.getImageData(0,0,c.width,c.height),d=raw.data,depth=Math.max(2,Math.round(c.height*.014));for(let x=0;x<c.width;x++){let top=-1;for(let y=0;y<c.height;y++){const i=(y*c.width+x)*4,alpha=d[i+3];if(top<0&&alpha>100)top=y;const a=top>=0&&y-top<depth?alpha*(1-(y-top)/depth):0;d[i]=239;d[i+1]=242;d[i+2]=230;d[i+3]=a;}}ctx.putImageData(raw,0,0);masks.set(image,c);return c;}
 function snow(c,im,amount,...args){if(amount<.005||!im)return;c.save();c.globalAlpha*=Math.min(.9,amount);c.drawImage(mask(im),...args);c.restore();}
 // Crown snow follows the painted leaf, and deepens as its stored snow grows.
 // Bound the cached tiles even when an animated canopy uses several source frames.
@@ -15,7 +15,7 @@ function leafSnowMask(im,stage){
  if(cached){leafSnowTiles.delete(cached);leafSnowTiles.add(cached);return cached.art;}
  const scale=Math.min(1,224/Math.max(im.width,im.height));
  const w=Math.max(1,Math.round(im.width*scale)),h=Math.max(1,Math.round(im.height*scale));
- const art=canvas(w,h),c=art.getContext('2d');c.drawImage(im,0,0,w,h);
+ const art=canvas(w,h),c=art.getContext('2d',{willReadFrequently:true});c.drawImage(im,0,0,w,h);
  const pixels=c.getImageData(0,0,w,h),d=pixels.data;
  let top=h,bottom=-1;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>120){top=Math.min(top,y);bottom=y;}
@@ -249,7 +249,7 @@ function lakePaper(im){
 }
 const lakeIceEdges=new WeakMap();
 function iceEdges(im){
- const w=Math.min(368,im.width),h=Math.round(w*im.height/im.width),art=canvas(w,h),c=art.getContext('2d');
+ const w=Math.min(368,im.width),h=Math.round(w*im.height/im.width),art=canvas(w,h),c=art.getContext('2d',{willReadFrequently:true});
  c.drawImage(im,0,0,w,h);
  const outline=c.getImageData(0,0,w,h).data;
  c.clearRect(0,0,w,h);c.drawImage(lakePaper(im),0,0,w,h);c.drawImage(im,0,0,w,h);
