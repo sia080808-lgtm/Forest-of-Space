@@ -40,6 +40,16 @@ jobs:
             this.frames=[];
             this.started=performance.now();
             this.mode=mode;
+            if(mode==='no-today'){
+             moments.sample=()=>false;
+             updateToday=()=>{};
+             scene.liveHabitatEnabled=()=>false;
+             scene.onLiveHabitats=undefined;
+             scene.onLeafBrush=undefined;
+             scene.onSnowTrail=undefined;
+             scene.onSharedMoment=undefined;
+             observationPhoto=()=>null;
+            }
             frameArmed=true;
             $('enter').click();
             scene.camera.setOverview(false);
@@ -54,6 +64,11 @@ jobs:
             friends:state.individuals.filter(p=>p.active).length,overview:scene.camera.overview,
             canvas:[scene.canvas.width,scene.canvas.height],webView:navigator.userAgent};},
            finish(){finishFrameCapture('lab');return {info:this.info(),frames:this.frames,report:JSON.parse(lastFrameReport)};}
+          };
+          const cachedPaper=scene.paintGroundPaper;
+          scene.paintGroundPaper=function(c,w,h,base){
+           if(androidLab.mode==='paper-cache')return cachedPaper.call(this,c,w,h,base);
+           c.fillStyle=this.groundPaper(c,base);c.fillRect(0,0,w,h);
           };
           const actualPaper=scene.groundPaper;
           scene.groundPaper=function(c,base){
@@ -80,7 +95,7 @@ jobs:
            const started=performance.now(),stages=androidLab.stages={};
            try{return labDraw.apply(this,args);}
            finally{
-            androidLab.frames.push({at:started-androidLab.started,ms:performance.now()-started,overview:this.camera.overview,stages});
+            androidLab.frames.push({at:started-androidLab.started,ms:performance.now()-started,overview:!!this.camera.overview,stages});
             androidLab.stages=null;
            }
           };
@@ -214,7 +229,39 @@ jobs:
           require('node:fs').writeFileSync('synthetic-winter.json',JSON.stringify(s));
           console.log({friends:s.individuals.length,season:F.Environment.calendar(s).id,ice:F.World.streamIce(s),crossings:F.World.streamGeometry(s)?.crossings.length});
           CJS
+          cat > paper-method.txt <<'PAPER'
+           paintGroundPaper(c,w,h,base){
+            if(c!==this.ctx||w!==this.vw||h!==this.vh){
+             c.fillStyle=this.groundPaper(c,base);c.fillRect(0,0,w,h);
+             return;
+            }
+            const {width,height}=this.canvas,scale=width/w;
+            const key=[width,height,w,h,...base].join(',');
+            const cache=this.groundPaperLayer??={image:ForestEffects.canvas(width,height)};
+            if(cache.key!==key){
+             const paper=cache.image;
+             if(paper.width!==width)paper.width=width;
+             if(paper.height!==height)paper.height=height;
+             const ink=paper.getContext('2d',{alpha:false});
+             ink.setTransform(scale,0,0,scale,0,0);
+             ink.fillStyle=this.groundPaper(ink,base);ink.fillRect(0,0,w,height/scale);
+             cache.key=key;
+            }
+            c.drawImage(cache.image,0,0,w,height/scale);
+           }
+          PAPER
           node synthetic.cjs
+          python3 - <<'PAPERPY'
+          from pathlib import Path
+          scene = Path('app/src/main/assets/web/scene.js')
+          text = scene.read_text()
+          start = text.index(' drawPaper(c,w,h,cal){')
+          end = text.index(' drawLandscape(',start)
+          body = text[start:end]
+          marker = 'c.fillStyle=this.groundPaper(c,base);c.fillRect(0,0,w,h);'
+          assert body.count(marker) == 1
+          scene.write_text(text[:start] + Path('paper-method.txt').read_text() + body.replace(marker, 'this.paintGroundPaper(c,w,h,base);') + text[end:])
+          PAPERPY
           python3 - <<'PYTHON'
           from pathlib import Path
           activity = Path('app/src/main/java/com/ridleydesk/mobile/MainActivity.java')
@@ -229,7 +276,7 @@ jobs:
           app.write_text(text.removesuffix(marker) + '\n' + Path('browser-probe.js').read_text() + marker + '\n')
           PYTHON
           gradle --no-daemon :app:assembleDebug
-      - name: Measure the real Android WebView before and after bypassing the paper texture
+      - name: Compare the original and cached paper in Android WebView
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 36
@@ -244,7 +291,9 @@ jobs:
             adb shell dumpsys webviewupdate
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs normal ./synthetic-winter.json 13 16
-            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs flat-tone ./synthetic-winter.json 13 16
+            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs paper-cache ./synthetic-winter.json 13 16
+            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs no-today ./synthetic-winter.json 13 16
+            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs normal-repeat ./synthetic-winter.json 13 16
       - name: Store synthetic results
         if: always()
         uses: actions/upload-artifact@v4
@@ -252,8 +301,12 @@ jobs:
           name: android-render-observations
           path: |
             normal.json
-            flat-tone.json
+            paper-cache.json
+            no-today.json
+            normal-repeat.json
             normal.png
-            flat-tone.png
+            paper-cache.png
+            no-today.png
+            normal-repeat.png
             android-log.txt
           if-no-files-found: ignore
