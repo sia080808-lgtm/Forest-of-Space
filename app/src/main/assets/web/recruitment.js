@@ -10,7 +10,7 @@ const goals={madi:'인사를 건네고 조용히 20초 기다리기',dico:'인�
 const retired=['duri'];
 const UNATTENDED_SECONDS=90;
 const ELEPHAN_LIGHT=50;
-const WAIT_SECONDS=60, STARTER_WAIT_SECONDS=10;
+const WAIT_SECONDS=60, STARTER_WAIT_SECONDS=20;
 const STARTER_SETS=Object.freeze({bonbon:Object.freeze(['moss','crevice']),dico:Object.freeze(['crevice'])});
 const starterVisit=s=>s.firstDay?.starter;
 const pendingStarter=s=>{const visit=starterVisit(s);return visit&&!visit.complete?visit:null;};
@@ -305,32 +305,34 @@ function waitingStatus(s,space=Space(),social=Social()){
  return {species:w.species,seconds:w.seconds,remaining,ready:remaining<=0,eligible,reason,cause,
   slotOccupied:!!r.visitor,firstDayPending:!starter&&!firstSlot(s,w.species)};
 }
-function advanceWaiting(s,space,social){
+function advanceWaiting(s,space,social,guestPresent){
  const r=s.recruitment,w=r.waiting;
  if(!w)return null;
  if(!canWait(s,w.species)){cancelWaiting(s);return null;}
+ const guided=starterVisit(s);
+ if(guided&&(guestPresent||r.visitor)){w.seconds=0;return null;}
  const gate=waitingEligibility(s,w.species,space,social);
  const limit=pendingStarter(s)?STARTER_WAIT_SECONDS:WAIT_SECONDS;
  if(gate.eligible&&w.seconds<limit)w.seconds++;
- else if(!gate.eligible&&pendingStarter(s))w.seconds=0;
+ else if(!gate.eligible&&guided)w.seconds=0;
  return gate;
 }
-function tick(s,{Space,Social,rng,event,personality}){
+function tick(s,{Space,Social,rng,event,personality,guestPresent}){
  init(s);
  const r=s.recruitment;
- const waiting=advanceWaiting(s,Space,Social);
+ const waiting=advanceWaiting(s,Space,Social,guestPresent);
  if(r.visitor)return;
- const starter=pendingStarter(s);
- if(starter){
-  const species=starter.species;
-  if(!species)return;
-  const returning=r.returnSpecies===species&&r.records[species];
-  if(returning){
+ if(starterVisit(s)){
+  const starter=pendingStarter(s);
+  const returning=r.returnSpecies&&r.records[r.returnSpecies];
+  if(returning&&(!starter||starter.species===returning.species)&&
+     !s.individuals.some(p=>p.species===returning.species)){
    const status=returnStatus(s,returning,Space,Social);
-   if(status.ok)recall(s,returning,event,status.point);
-  }else if(waiting?.eligible&&r.waiting.seconds>=STARTER_WAIT_SECONDS){
-   arrive(s,species,personality,event,{point:waiting.point,source:'selected'});
+   if(status.ok){recall(s,returning,event,status.point);return;}
   }
+  const limit=starter?STARTER_WAIT_SECONDS:WAIT_SECONDS;
+  if(waiting?.eligible&&r.waiting.seconds>=limit)
+   arrive(s,r.waiting.species,personality,event,{point:waiting.point,source:'selected'});
   return;
  }
  const owned=new Set(s.individuals.map(p=>p.species));
@@ -450,6 +452,7 @@ function recall(s,v,event,point){
  clearRoute(v);
  Object.assign(v.pet,point??spawn(s,v));
  r.visitor=v;
+ if(starterVisit(s)&&r.waiting)r.waiting.seconds=0;
  event?.(s,'visitor-return',josa(v.pet.name,'이','가')+' 다시 숲에 들렀어요.',{species:v.species,individual:v.id});
  return v;
 }

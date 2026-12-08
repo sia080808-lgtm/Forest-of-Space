@@ -392,7 +392,11 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   if(p.justDrank){delete p.justDrank;s.environment.tutorialDone=true;p.actionSeconds=0;event(s,'drink',p.name+' · 스스로 샘터에서 물을 마셨어요.',{individual:p.id});if(!p.first.drink){p.first.drink=true;p.xp=Math.min(150,p.xp+2);}discovery(s,'first-drink','샘터에서 처음 물을 마셨어요.',visible);}
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';
  }
- Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held,recordMeeting);neighborStep(s,visible);Rec.worldStep(s,event,guestEngaged);Rec.tick(s,{Space,Social,rng,event,personality});firstDayGuides(s,visible);World.lakeStep(s,event);
+ Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held,recordMeeting);neighborStep(s,visible);
+ const guestPresent=!!s.recruitment.visitor;
+ Rec.worldStep(s,event,guestEngaged);
+ Rec.tick(s,{Space,Social,rng,event,personality,guestPresent});
+ firstDayGuides(s,visible);World.lakeStep(s,event);
  if(Sh.discoverSouth(s,event)){
   s.world.southWalk={until:s.worldTick+Env.DAY_SECONDS-Env.dayTime(s),after:s.worldTick+1};
   if(World.streamPreviewOpen(s)){

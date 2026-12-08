@@ -1491,7 +1491,8 @@ function adminOverlay(now){const svg=$('admin-view');if(!svg)return;const any=ad
 function recruitmentPanel(){
  const first=F.Recruitment.pendingStarter(state);
  return '<section id="recruitments" class="panel" aria-labelledby="recruitments-title"><h3 id="recruitments-title">'+(first?'첫 손님 맞이하기':'숲에 찾아오는 친구')+'</h3>'
-  +'<p class="sub">'+(first?'엘리시나 디코를 골라요. 좋아하는 자리를 무료로 마련할 수 있어요.':'먼저 만나고 싶은 친구를 한 명 기다릴 수 있어요.')+'</p><div id="recruitment-list"></div></section>';
+  +'<p class="sub">'+(first?'엘리시나 디코를 골라요. 좋아하는 자리를 무료로 마련할 수 있어요.':
+   state.firstDay?.starter?.complete?'만나고 싶은 친구를 고르고, 그 친구가 좋아하는 환경을 60초 동안 유지해요.':'먼저 만나고 싶은 친구를 한 명 기다릴 수 있어요.')+'</p><div id="recruitment-list"></div></section>';
 }
 const visitClue=(s,id)=>globalThis.ForestVisitGuidance.hint(s,id,F);
 function updateWaitingFriends(){
@@ -1505,9 +1506,9 @@ function updateWaitingFriends(){
   const returning=r.returnSpecies&&r.records[r.returnSpecies];
   const reunion=returning&&!visitor&&status.ready&&status.eligible&&F.Recruitment.returnStatus(state,returning).ok;
   const name=F.SPECIES.find(([id])=>id===wait.species)[1];
-  const text=!status.eligible?(status.cause==='arrival'?status.reason:clue?.text??status.reason):
+  const text=visitor&&state.firstDay?.starter?'지금 손님의 만남이 끝나면 기다리기 시작해요.':!status.eligible?(status.cause==='arrival'?status.reason:clue?.text??status.reason):
    status.firstDayPending?'첫 손님이 먼저 찾아오는 동안 숲을 둘러봐도 좋아요.':
-   !status.ready?(first?'첫 손님이 오기까지 '+status.remaining+'초':'이 친구가 들르기 좋은 자리예요.'):
+   !status.ready?(state.firstDay?.starter?(first?'첫 손님이':'친구가')+' 오기까지 '+status.remaining+'초':'이 친구가 들르기 좋은 자리예요.'):
    visitor?'지금 손님의 만남이 끝나면 들를 수 있어요.':
    reunion?'다시 만나기로 한 손님이 먼저 들러요.':'숲에 들를 준비가 됐어요.';
   updateText($('waiting-friend-name'),name);

@@ -58,8 +58,8 @@ test('new saves require the chosen first guest’s habitat and charge no 햇볕 
   a.ok(F.layoutCost(s,{[F.Objects.nextCopyId(s,'crevice')]:crevice})>0);
   const restored=F.migrate(F.clone(s));
   a.equal(restored.firstDay.starter.species,species);
-  a.equal(R.waitingStatus(restored).remaining,10);
-  F.advance(restored,9);
+  a.equal(R.waitingStatus(restored).remaining,20);
+  F.advance(restored,19);
   a.equal(restored.recruitment.visitor,null);
   a.equal(R.waitingStatus(restored).remaining,1);
   F.step(restored);
@@ -72,7 +72,43 @@ test('new saves require the chosen first guest’s habitat and charge no 햇볕 
   a.ok(restored.recruitment.visitor.ready);
   F.settleVisit(restored);
   a.equal(R.pendingStarter(restored),null);
+  const recruit=seconds=>{
+   for(let i=0;i<seconds;i++)
+    R.tick(restored,{Space:F.Space,Social:F.Social,rng:()=>0,event:F.event,personality:F.personality});
+  };
+  restored.weather.wind=10;
+  recruit(600);
+  a.equal(restored.recruitment.visitor,null,'suitable habitat alone cannot trigger an unselected visitor');
   a.equal(R.startWaiting(restored,'madi').species,'madi');
+  restored.weather.wind=50;
+  recruit(65);
+  a.equal(R.waitingStatus(restored).remaining,60);
+  restored.weather.wind=10;
+  recruit(30);
+  a.equal(R.waitingStatus(restored).remaining,30);
+  restored.weather.wind=50;
+  recruit(1);
+  a.equal(R.waitingStatus(restored).remaining,60);
+  restored.weather.wind=10;
+  recruit(59);
+  a.equal(restored.recruitment.visitor,null);
+  recruit(1);
+  a.equal(restored.recruitment.visitor.species,'madi');
+  R.startWaiting(restored,'superbum');
+  restored.spring.water=restored.spring.capacity;
+  recruit(65);
+  a.equal(R.waitingStatus(restored).remaining,60,'an occupied visit slot cannot build a wait');
+  R.defer(restored);
+  recruit(15);
+  a.equal(R.waitingStatus(restored).remaining,45);
+  R.requestReturn(restored,'madi');
+  recruit(1);
+  a.equal(restored.recruitment.visitor.species,'madi');
+  a.equal(R.waitingStatus(restored).remaining,60,'a returning guest resets the wait');
+  restored.recruitment.visitor.unattended=R.UNATTENDED_SECONDS-1;
+  F.step(restored);
+  a.equal(restored.recruitment.visitor,null);
+  a.equal(R.waitingStatus(restored).remaining,60,'the second in which a guest leaves is still occupied');
   F.valid(restored);
  }
 });
