@@ -7,9 +7,30 @@ function outline(c,x,y,rx,ry,seed=0){
  c.beginPath();c.moveTo((pts[17][0]+pts[0][0])/2,(pts[17][1]+pts[0][1])/2);
  for(let i=0;i<18;i++){const p=pts[i],q=pts[(i+1)%18];c.quadraticCurveTo(p[0],p[1],(p[0]+q[0])/2,(p[1]+q[1])/2);}c.closePath();
 }
+const washes=new Map();
 function wash(c,x,y,rx,ry,color,alpha,seed=0){
- if(alpha<=0)return;c.save();c.translate(x,y);c.scale(rx,ry);outline(c,0,0,1,1,seed);
- const g=c.createRadialGradient(-.12,-.12,0,0,0,1.18);g.addColorStop(0,`rgba(${color},${alpha})`);g.addColorStop(.45,`rgba(${color},${alpha*.62})`);g.addColorStop(.8,`rgba(${color},${alpha*.17})`);g.addColorStop(1,`rgba(${color},0)`);c.fillStyle=g;c.fill();c.restore();
+ if(alpha<=0||rx<=0||ry<=0)return;
+ // Ground shadows share their outline and ink even when their size or opacity changes.
+ const key=color+'|'+seed;
+ let tile=washes.get(key);
+ const radius=1.24;
+ if(!tile){
+  const E=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
+  const pixels=96;
+  tile=E.canvas(pixels,pixels);
+  const ctx=tile.getContext('2d'),scale=pixels/(2*radius);
+  ctx.translate(pixels/2,pixels/2);ctx.scale(scale,scale);
+  outline(ctx,0,0,1,1,seed);
+  const gradient=ctx.createRadialGradient(-.12,-.12,0,0,0,1.18);
+  for(const [offset,opacity] of [[0,1],[.45,.62],[.8,.17],[1,0]])
+   gradient.addColorStop(offset,`rgba(${color},${opacity})`);
+  ctx.fillStyle=gradient;ctx.fill();
+  if(washes.size>=48)washes.delete(washes.keys().next().value);
+  washes.set(key,tile);
+ }
+ c.save();c.globalAlpha*=alpha;
+ c.drawImage(tile,x-rx*radius,y-ry*radius,2*rx*radius,2*ry*radius);
+ c.restore();
 }
 function ground(c,p,x,y,size,wet){
  const seed={rock:1.1,moss:2.8,shade:4.2,crevice:5.6,litter:7.1}[p.id]||0;

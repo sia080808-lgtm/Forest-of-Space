@@ -292,6 +292,47 @@ test('the willow is plantable on the dry creek bank and its perch is farther awa
  assert.deepEqual({x:t.x,y:t.y},bank);
 });
 
+test('built-in creek props stay in storage across waterway edits and restore without spending sunlight',()=>{
+ const s=decoratedCreek(),W=F.World,ids=[Creek.FALL,...Object.keys(Creek.HABITATS)];
+ const point=(state,id)=>id===Creek.FALL?W.streamGeometry(state).fixtures.find(p=>p.id===id):Creek.at(state,id);
+ const original=ids.map(id=>point(s,id));
+ assert.ok(original.every(Boolean));
+ for(const [i,id] of ids.entries())F.moveCreekProp(s,{...original[i],flip:true},id);
+ const before=F.clone(s);
+ assert.throws(()=>F.transaction(s,next=>F.storeCreekProp(next,Creek.FALL),()=>false),/저장하지 못했어요/);
+ assert.deepEqual(s,before);
+ for(const id of ids)F.storeCreekProp(s,id);
+ assert.ok(ids.every(id=>!point(s,id)));
+ assert.deepEqual(Creek.storedBanks(s).map(p=>p.id),ids.slice(1));
+ const loaded=F.migrate(F.clone(s));
+ assert.ok(ids.every(id=>!point(loaded,id)));
+ F.buyWaterwayKit(loaded);
+ const draft=F.clone(W.streamLayout(loaded));
+ draft.points[6].y+=.012;
+ F.setWaterway(loaded,draft);
+ assert.ok(ids.every(id=>!point(loaded,id)));
+ const balance=loaded.sunlight.balance;
+ for(const [i,id] of ids.entries())F.moveCreekProp(loaded,original[i],id);
+ assert.equal(loaded.sunlight.balance,balance);
+ assert.ok(ids.every(id=>point(loaded,id)&&Creek.flipped(loaded,id)));
+ assert.deepEqual(Creek.storedBanks(loaded),[]);
+ F.valid(loaded);
+});
+
+test('bending the creek past the placement limits leaves a stored waterfall anchor intact',()=>{
+ const s=F.create(0,2);
+ s.worldTick=8100;
+ F.World.openLake(s);assert.ok(F.Shelter.discoverSouth(s));
+ F.storeCreekProp(s,Creek.FALL);
+ const saved=F.World.streamLayout(s);
+ const points=saved.points.map(p=>p.x>-.2&&p.x<1.2?{...p,y:2.89}:p);
+ s.world.streamKits=1;
+ F.setWaterway(s,{points});
+ const loaded=F.migrate(F.clone(s));
+ assert.deepEqual(loaded.world.waterway.objects[0],saved.objects[0]);
+ assert.equal(F.World.streamGeometry(loaded).fixtures.some(p=>p.id===Creek.FALL),false);
+});
+
 test('a creek willow keeps its chosen facing through a move, save and restore',()=>{
  const s=localFriends(false),T=F.Trees,id='willow-1';
  const sites=T.candidates(s,'willow',{x:.7,y:2.4}).filter(p=>p.y>1.65).filter(p=>{

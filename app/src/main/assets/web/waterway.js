@@ -19,7 +19,7 @@ const defaultLayout=Object.freeze({points:Object.freeze(channel),objects:Object.
 const defaults=()=>normalise();
 const previousDefaults=()=>normalise({points:previousChannel,objects:[oldWaterfall]});
 const isPreviousDefault=layout=>{
- if(layout.bank||layout.objects.length!==1||layout.objects[0].id!==oldWaterfall.id||
+ if(layout.bank||layout.objects.length!==1||layout.objects[0].id!==oldWaterfall.id||layout.objects[0].stored||
   !samePoints({points:previousChannel},layout))return false;
  const fall=layout.objects[0],snapped=geometry(previousDefaults()).fixtures[0];
  return [oldWaterfall,snapped].some(p=>p&&distance(p,fall)<.0005);
@@ -77,8 +77,10 @@ function normalise(input){
   const q=input.objects.find(p=>p?.id===id);
   if(!Number.isFinite(q?.x)||!Number.isFinite(q?.y))continue;
   const position={x:clamp(q.x,minX,maxX),y:clamp(q.y,minY,maxY)};
-  if(id===waterfall.id)Object.assign(layout.objects[0],position);
-  else layout.objects.push({id,kind:'stepping-stones',...position});
+  if(id===waterfall.id){
+   Object.assign(layout.objects[0],position);
+   if(q.stored===true)layout.objects[0].stored=true;
+  }else layout.objects.push({id,kind:'stepping-stones',...position});
  }
  return layout;
 }
@@ -136,6 +138,7 @@ function bankGeometry(main,spread=1){
 function geometry(layout){
  const g={...bankGeometry(smooth(layout.points)),crossings:[],fixtures:[]};
  for(const p of layout.objects){
+  if(p.stored)continue;
   const anchor=projection(g.main,p);
   if(anchor.d>.17)continue;
   if(p.kind==='waterfall'){g.fixtures.push({...p,x:anchor.x,y:anchor.y,normal:anchor.normal});continue;}
@@ -296,10 +299,14 @@ function covers(g,box){
 }
 
 function snap(layout,g=geometry(layout)){
- if(g.fixtures.length!==layout.objects.length)return null;
+ if(g.fixtures.length!==layout.objects.filter(p=>!p.stored).length)return null;
  if(g.fixtures.some(p=>p.x<minX||p.x>maxX||p.y<minY||p.y>maxY))return null;
  if(g.fixtures.some((p,i)=>g.fixtures.slice(0,i).some(q=>distance(p,q)<.20)))return null;
- return {...layout,objects:layout.objects.map(p=>{const q=g.fixtures.find(q=>q.id===p.id);return {...p,x:q.x,y:q.y};})};
+ return {...layout,objects:layout.objects.map(p=>{
+  if(p.stored)return p;
+  const q=g.fixtures.find(q=>q.id===p.id);
+  return {...p,x:q.x,y:q.y};
+ })};
 }
 
 function samePoints(a,b){
@@ -339,6 +346,7 @@ function withPoints(saved,points){
  if(samePoints(saved,layout))return layout;
  const line=smooth(layout.points);
  for(const p of layout.objects){
+  if(p.stored)continue;
   const i=line.findIndex(q=>q.x>=p.x),a=line[i-1],b=line[i];
   p.y=a.y+(b.y-a.y)*(p.x-a.x)/(b.x-a.x);
  }

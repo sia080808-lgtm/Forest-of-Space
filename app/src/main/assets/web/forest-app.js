@@ -1685,8 +1685,9 @@ function editorCards(items){
  })):[];
  if(stream){
   const C=ForestCreekNeighbors,base=C.sites(state).filter(p=>C.kind(p.id)===p.id);
-  streamItems.unshift({id:C.FALL,name:C.caption(C.FALL),kind:C.FALL,action:'move-creek-prop'},
-   ...[...base,...C.records(state)].map(p=>({
+  const falls=F.World.streamLayout(state).objects.find(p=>p.id===C.FALL);
+  streamItems.unshift({id:C.FALL,name:C.caption(C.FALL),kind:C.FALL,action:'move-creek-prop',kept:!!falls?.stored},
+   ...[...base,...C.storedBanks(state).map(p=>({...p,stored:true})),...C.records(state)].map(p=>({
     id:p.id,name:C.caption(p.id)+(C.isPurchasedId(p.id)?' '+p.id.split('-').at(-1):''),
     kind:C.kind(p.id),action:'move-creek-prop',kept:!!p.stored
    })));
@@ -1885,20 +1886,29 @@ function openCreekProp(id,purchase=false){
  const C=ForestCreekNeighbors,fall=id===C.FALL,g=F.World.streamGeometry(state);
  if(!g)return;
  const record=C.records(state).find(p=>p.id===id);
+ const storedBank=C.storedBanks(state).find(p=>p.id===id);
+ const storedFall=fall&&F.World.streamLayout(state).objects.find(p=>p.id===id&&p.stored);
+ const stored=Boolean(record?.stored||storedBank||storedFall);
  const existing=fall?g.fixtures.find(p=>p.id===id):C.at(state,id);
  const water=C.kind(id)===C.MILFOIL;
- const near=record?.x??(scene.camera.world(0,scene.camera.visibleHeight).y>=g.box.y0?scene.camera.cx:1.5);
+ const creekX=scene.camera.world(0,scene.camera.visibleHeight).y>=g.box.y0?scene.camera.cx:1.5;
+ const near=(record??storedBank??storedFall)?.x??creekX;
  const sides=record?.side===1?[1,-1]:[-1,1];
- const candidates=()=>g.main.filter((p,i)=>i%3===0).sort((a,b)=>Math.abs(a.x-near)-Math.abs(b.x-near))
-  .flatMap(p=>sides.map(side=>({x:p.x,y:p.y+side*(water?.015:.11)})));
- const point=existing||((purchase||record?.stored)&&[C.storedSite(state,record),...candidates()].find(p=>{
+ const candidates=()=>g.main.filter((p,i)=>i%3===0&&p.x>=ForestWaterway.minX&&p.x<=ForestWaterway.maxX)
+  .sort((a,b)=>Math.abs(a.x-near)-Math.abs(b.x-near))
+  .flatMap(p=>fall?[p]:sides.map(side=>({x:p.x,y:p.y+side*(water?.015:.11)})));
+ const start=storedBank||storedFall||C.storedSite(state,record);
+ const available=p=>{
   if(!p)return false;
   try{F.previewCreekProp(state,p,id);return true;}catch{return false;}
- }));
+ };
+ const frozenOrFlooded=C.isPlant(id)&&(F.World.streamClosed(state)||water&&F.World.streamIce(state)>.48);
+ const point=existing||((purchase||stored)&&!frozenOrFlooded&&
+  (available(start)?start:candidates().find(available)))||start||(record&&g.main.find(p=>p.x>=record.x));
  if(!point){notice('시냇가에 놓을 수 있는 빈자리가 없어요.');return;}
  const price=purchase?F.Sunlight.prices[C.kind(id)]:0;
  focusStreamPlacement(point,{id,kind:fall?'fall':'bank',name:C.caption(id),purchase,price,water,
-  planting:C.isPlant(id),storable:!!record,stored:!!record?.stored,pose:!fall&&existing?C.placementPose(state,existing,record):null});
+  planting:C.isPlant(id),storable:!purchase,stored,pose:!fall&&existing?C.placementPose(state,existing,record):null});
 }
 
 function startShopPlacement(p,point){
@@ -2471,7 +2481,7 @@ function recButton(){const b=$('record');if(!rec){b.classList.remove('recording'
 /* 1.1.7.1: the data URL's type can itself hold a comma ("video/mp4;codecs=avc1,mp4a.40.2"), so the data is what follows ";base64," */
 function toBase64(blob){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const t=String(r.result),i=t.indexOf(';base64,');i<0?no(Error('no data')):ok(t.slice(i+8));};r.onerror=no;r.readAsDataURL(blob);});}
 function startRecording(){if(rec||!scene.ready||inspector||storySession)return;const f=recFormat(),canvas=$('garden');if(!f||!canvas.captureStream){notice('이 기기에서는 영상을 찍을 수 없어요.');return;}
- carry.cancel();let stream;try{stream=canvas.captureStream(30);const sound=audio.stream?.();if(sound)for(const t of sound.getAudioTracks())stream.addTrack(t);}catch{notice('영상을 찍지 못했어요.');return;}
+ carry.cancel();let stream;try{scene.resizeBacking(true);scene.draw();stream=canvas.captureStream(30);const sound=audio.stream?.();if(sound)for(const t of sound.getAudioTracks())stream.addTrack(t);}catch{notice('영상을 찍지 못했어요.');return;}
  const d=new Date(),p2=n=>String(n).padStart(2,'0'),name='여백의숲-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'-'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+'.'+f.ext;
  const toGallery=!!(native&&native.videoBegin);if(toGallery&&!native.videoBegin(name,f.mime)){notice('영상을 저장할 수 없어요.');return;}
  let mr;try{mr=new MediaRecorder(stream,{mimeType:f.type,videoBitsPerSecond:2500000});}catch{if(toGallery)native.videoEnd(false);notice('영상을 찍지 못했어요.');return;}
