@@ -678,45 +678,20 @@ class ForestScene {
   this.camera?.resize(r.width,r.height);this.resizeBacking();
   this.pickFrame=null;this.paintedMoment=null;this.cameraChanged();
  }
- resizeBacking(full=false){
-  full=full||this.recording;
-  // Only the backing image changes size. Camera coordinates and hit areas stay in CSS pixels.
-  const busy=this.editing||this.inputLocked||this.streamPreview?.active||this.heavyRain;
-  const native=!!globalThis.RidleyNative;
-  const maximum=full?2:busy?1:native?1.5:2;
-  const d=Math.min(devicePixelRatio||1,maximum)*(full?1:(this.liveResolution??1));
+ resizeBacking(){
+  const d=Math.min(devicePixelRatio||1,2);
   const width=Math.max(1,Math.round(this.vw*d)),height=Math.max(1,Math.round(this.vh*d));
   if(this.canvas.width!==width||this.canvas.height!==height){
-   this.canvas.width=width;this.canvas.height=height;
-   this.pickFrame=null;this.paintedMoment=null;
-  }
- }
-
- // Use both drawing time and frame delivery to catch slow rasterization in the WebView.
- adjustLiveResolution(drawMs,elapsed){
-  if(this.inspector||this.recording)return;
-  const scale=this.liveResolution??1;
-  const slow=drawMs>24||(elapsed>=.047&&elapsed<.25);
-  if(slow){
-   this.goodFrames=0;
-   this.slowFrames=(this.slowFrames??0)+1;
-   if(this.slowFrames>=6){
-    this.liveResolution=Math.max(.72,scale-.14);
-    this.slowFrames=0;
-   }
-  }else{
-   this.slowFrames=Math.max(0,(this.slowFrames??0)-1);
-   this.goodFrames=drawMs<14&&elapsed<.042?(this.goodFrames??0)+1:0;
-   if(this.goodFrames>=120){
-    this.liveResolution=Math.min(1,scale+.14);
-    this.goodFrames=0;
-   }
+   this.canvas.width=width;
+   this.canvas.height=height;
+   this.pickFrame=null;
+   this.paintedMoment=null;
   }
  }
 
  point(e){const r=this.canvas.getBoundingClientRect();return this.camera.world(e.clientX-r.left,e.clientY-r.top);}
  cameraChanged(){this.onCamera?.(this.camera);this.streamPreview?.sync();}
- saveCamera(){if(this.temporaryCamera||this.inspector||this.followFrame)return;try{localStorage.setItem(this.cameraKey,JSON.stringify(this.camera.snapshot()));}catch{}}
+ saveCamera(){if(this.temporaryCamera||this.inspector||this.followFrame||this.streamPreview?.mode==='path')return;try{localStorage.setItem(this.cameraKey,JSON.stringify(this.camera.snapshot()));}catch{}}
  petSize(p){return 48*Forest.Shelter.growth(p)*(p.species==='neolbi'?ForestNeolbi.SIZE:p.species==='superbum'?ForestSuperbum.SIZE:1);}
  petAt(point){
   const s=this.state(),guest=Forest.Recruitment.visible(s);
@@ -1019,14 +994,7 @@ class ForestScene {
   if(player?.clip&&(player.paused||player.finished)&&this.hasMomentImage(player))return;
   if(player){player.update(player.clip?elapsed:this.dt);this.phase=player.time;}
   else this.phase=t/1000;
-  if(this.canvas){
-   const rain=player?0:Forest.Environment.precipitation(this.state(),'rain');
-   this.heavyRain=rain>=(this.heavyRain ? .32 : .46);
-   this.resizeBacking(!!player);
-  }
-  const measure=!player&&!this.recording,start=measure?performance.now():0;
   this.draw(this.dt);
-  if(measure)this.adjustLiveResolution(performance.now()-start,elapsed);
   this.paintedMoment=player?.clip?{player,time:player.time}:null;
   if(this.onSunlightGain)this.presentSunlight(t/1000);
   this.onShelterThanksFrame?.(t);

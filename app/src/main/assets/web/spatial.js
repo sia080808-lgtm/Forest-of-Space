@@ -129,9 +129,11 @@ function clearFriends(s,p,a,b){
 // shelter, and the two points, so the same question gets the same answer from a small cache (no change in behaviour).
 const routeMemo=new WeakMap(),passingMemo=new WeakMap();
 const streamPartitions=new WeakMap();
-function floodRouteBank(s,start,end){
- if(!World.streamClosed(s)||!start||!end)return;
- const stream=World.streamRouteGeometry(s),box=World.walk(s);
+function streamRouteBank(s,start,end){
+ if(!start||!end)return;
+ const stream=World.streamRouteGeometry(s);
+ if(!stream||(!World.streamClosed(s)&&stream.crossings.length))return;
+ const box=World.walk(s);
  if(!World.inside(s,start,box)||!World.inside(s,end,box)||Waterway.contains(stream,start))return;
  let banks=streamPartitions.get(stream);
  if(!banks||banks.x0!==box.x0||banks.x1!==box.x1){
@@ -164,7 +166,7 @@ function avoidsBounds(a,b,bounds){
  });
 }
 function route(s,start,end,id,avoidFriends=false,bounds){
- const bank=floodRouteBank(s,start,end);
+ const bank=streamRouteBank(s,start,end);
  if(bank===false)return null;
  let memo=null,key=null;if(!bounds&&!avoidFriends&&start&&end&&s&&typeof s==='object'){const p=id&&s.individuals?.find(x=>x.id===id);key=(LEGACY?'L':'P')+'|'+(p?diameter(p)+'|'+(p.shelter?.facilityId||'')+'|'+(p.shelter?.phase==='moving'):'-')+'|'+iceAccess(s,id)+'|'+start.x+','+start.y+'|'+end.x+','+end.y;
   const lk=layoutKey(s);memo=routeMemo.get(s);if(!memo||memo.lk!==lk){memo={lk,map:new Map()};routeMemo.set(s,memo);}if(memo.map.has(key)){const r=memo.map.get(key);return r&&r.map(q=>({...q}));}}
@@ -259,13 +261,13 @@ function keptPlan(s,p,destination,bounds,ice){const wp=p.walkPlan;if(!wp||!wp.pt
 function planFor(s,p,destination,replanAfter,bounds){const ice=iceAccess(s,p.id),kept=keptPlan(s,p,destination,bounds,ice);if(kept)return kept;if(kept===false)return null;
  const old=p.walkPlan;
  if(replanAfter&&old?.tx===destination.x&&old.ty===destination.y&&old.layout===s.layoutRevision&&!!old.ice===ice&&s.worldTick-old.at<replanAfter)return null;
- const bank=floodRouteBank(s,p,destination);let legacy=false,plan=null;
+ const bank=streamRouteBank(s,p,destination);let legacy=false,plan=null;
  if(bank!==false){
   plan=routeOnce(s,p,destination,p.id,true,bounds,bank);
   if(!plan&&!LEGACY){LEGACY=true;try{plan=routeOnce(s,p,destination,p.id,true,bounds,bank);legacy=!!plan;}finally{LEGACY=false;}}
  }
  p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};
- if(bank===false)p.walkPlan.floodBlocked=true;
+ if(bank===false&&World.streamClosed(s))p.walkPlan.floodBlocked=true;
  p.walkPlan.layout=s.layoutRevision;if(ice)p.walkPlan.ice=true;return plan;}
 function travel(s,p,destination,replanAfter=0,bounds,pace=1){if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}delete p.canopyClosing;const plan=planFor(s,p,destination,replanAfter,bounds),g=gait(p,s),path=[{x:p.x,y:p.y}];const speed=g.speed*pace;let left=speed;
  if(!plan)return {kind:'idle',path,distance:0,arrived:false,...(World.streamClosed(s)&&p.walkPlan?.floodBlocked?{floodBlocked:true}:{})};
@@ -274,7 +276,7 @@ function travel(s,p,destination,replanAfter=0,bounds,pace=1){if(p.species==='neo
  searched again (up to 8 s). A corner it reaches is now dropped from the kept way */const wp=p.walkPlan?.pts;let moved=0;for(const q of plan){const d=distance(p,q),n=Math.min(d,left);if(d){const nx=p.x+(q.x-p.x)*n/d,ny=p.y+(q.y-p.y)*n/d;if(!clearFriends(s,p,p,{x:nx,y:ny}))break;p.x=nx;p.y=ny;}moved+=n;left-=n;path.push({x:p.x,y:p.y});if(n>=d-1e-12&&wp&&wp.length>1&&Math.abs(wp[0].x-q.x)<1e-9&&Math.abs(wp[0].y-q.y)<1e-9)wp.shift();if(left<=1e-9)break;}
  return {kind:moved>1e-8?(pace<1?'slow':g.kind):'idle',path,distance:moved,duration:moved/speed,arrived:distance(p,destination)<.001,destination:{x:destination.x,y:destination.y}};
 }
-const floodSeparates=(s,from,to)=>floodRouteBank(s,from,to)===false;
+const floodSeparates=(s,from,to)=>World.streamClosed(s)&&streamRouteBank(s,from,to)===false;
 // Give one outdoor walker room to step aside before normal pathfinding takes over.
 const PASS_SECONDS=4,PASS_COOLDOWN=9;
 function leisureGoal(s,p){

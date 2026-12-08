@@ -26,27 +26,18 @@ test('shared ground paper shows through dry paintings while water and ink keep t
  a.equal(scene.featherTerrain(lakePainting,true,true),lake);
 });
 
-test('sustained slow frames reduce live raster size while capture remains full resolution',()=>{
+test('live play, waterway editing, rain and capture keep the same canvas resolution',()=>{
  const {scene,sandbox}=sceneFixture();
  sandbox.devicePixelRatio=2.5;
  sandbox.RidleyNative={};
  const size=()=>[scene.canvas.width,scene.canvas.height];
  scene.resizeBacking();
- a.deepEqual(size(),[630,1035]);
- for(let i=0;i<18;i++)scene.adjustLiveResolution(28,.053);
+ a.deepEqual(size(),[840,1380]);
+ scene.streamPreview={active:true,mode:'path'};scene.editing=true;
  scene.resizeBacking();
- a.deepEqual(size(),[454,745]);
- scene.editing=true;
- scene.resizeBacking();
- a.deepEqual(size(),[302,497]);
- scene.resizeBacking(true);
  a.deepEqual(size(),[840,1380]);
  scene.recording=true;scene.resizeBacking();
  a.deepEqual(size(),[840,1380]);
- scene.recording=false;
- for(let i=0;i<240;i++)scene.adjustLiveResolution(5,.034);
- scene.resizeBacking();
- a.deepEqual(size(),[420,690]);
 });
 
 test('a meadow seat leaves one snow impression that fills in and cannot guide a footstep',()=>{
