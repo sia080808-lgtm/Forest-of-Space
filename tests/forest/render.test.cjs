@@ -692,6 +692,27 @@ test('a resting friend tracks the same drawn medaka, then drops the gaze without
  a.equal(JSON.stringify(s),saved);
 });
 
+test('walking on the frost of a dry winter leaves a faint visible print',()=>{
+ const {scene,s,calls,sandbox}=sceneFixture(),p=s.individuals[0];
+ sandbox.ForestEffects={groundSnowAt:()=>0};
+ const point={x:.55,y:.62};
+ scene.groundSnowLayer={art:null};
+ scene.phase=10;
+ scene.footprint('before-winter',point,p);
+ a.equal(scene._prints,undefined);
+ Object.assign(scene,{snowPrintFrost:.48});
+ scene.footprint('outside-frost',point,p,0);
+ scene.footprint('seat-on-frost',point,p,undefined,true);
+ a.equal(scene._prints.length,1);
+ const before=JSON.stringify(s);
+ scene.drawPrints(scene.ctx,360,576,1,{x0:.1,y0:.1,x1:.9,y1:.9});
+ a.ok(calls.some(c=>c.k==='ellipse'));
+ calls.length=0;
+ scene.drawPrints(scene.ctx,360,576,1,{x0:1,y0:1,x1:2,y1:2});
+ a.equal(calls.some(c=>c.k==='ellipse'),false);
+ a.equal(JSON.stringify(s),before);
+});
+
 test('a quiet winter walk presses two consecutive foreign prints and returns to the original stride',()=>{
  const {scene,s}=sceneFixture(),p=s.individuals[0],friend={...p,id:'previous-walker'};
  s.worldTick=11038;
