@@ -62,13 +62,8 @@ jobs:
            info(){return {ready:this.ready,tick:state.worldTick,season:F.Environment.calendar(state).id,
             ice:F.World.streamIce(state),crossings:F.World.streamGeometry(state)?.crossings.length,
             friends:state.individuals.filter(p=>p.active).length,overview:scene.camera.overview,
-            canvas:[scene.canvas.width,scene.canvas.height],webView:navigator.userAgent};},
+            canvas:[scene.canvas.width,scene.canvas.height],context:scene.ctx.getContextAttributes(),webView:navigator.userAgent};},
            finish(){finishFrameCapture('lab');return {info:this.info(),frames:this.frames,report:JSON.parse(lastFrameReport)};}
-          };
-          const cachedPaper=scene.paintGroundPaper;
-          scene.paintGroundPaper=function(c,w,h,base){
-           if(androidLab.mode==='paper-cache')return cachedPaper.call(this,c,w,h,base);
-           c.fillStyle=this.groundPaper(c,base);c.fillRect(0,0,w,h);
           };
           const actualPaper=scene.groundPaper;
           scene.groundPaper=function(c,base){
@@ -140,7 +135,7 @@ jobs:
           command(['shell', 'run-as', pkg, 'mkdir', '-p', 'files']);
           command(['shell', 'run-as', pkg, 'rm', '-f', 'files/forest-of-space.json.bak', 'files/forest-of-space.json.new']);
           command(['shell', '-T', `run-as ${pkg} sh -c 'cat > files/forest-of-space.json'`], JSON.stringify(raw));
-          command(['shell', 'am', 'start', '-n', `${pkg}/.MainActivity`]);
+          command(['shell', 'am', 'start', '-n', `${pkg}/.MainActivity`, '--es', 'forestLabMode', mode]);
           const pid = await until(() => command(['shell', 'pidof', '-s', pkg]), 30, 'app process');
           command(['forward', `tcp:${port}`, `localabstract:webview_devtools_remote_${pid}`]);
           const inspector = await until(async () => {
@@ -229,39 +224,7 @@ jobs:
           require('node:fs').writeFileSync('synthetic-winter.json',JSON.stringify(s));
           console.log({friends:s.individuals.length,season:F.Environment.calendar(s).id,ice:F.World.streamIce(s),crossings:F.World.streamGeometry(s)?.crossings.length});
           CJS
-          cat > paper-method.txt <<'PAPER'
-           paintGroundPaper(c,w,h,base){
-            if(c!==this.ctx||w!==this.vw||h!==this.vh){
-             c.fillStyle=this.groundPaper(c,base);c.fillRect(0,0,w,h);
-             return;
-            }
-            const {width,height}=this.canvas,scale=width/w;
-            const key=[width,height,w,h,...base].join(',');
-            const cache=this.groundPaperLayer??={image:ForestEffects.canvas(width,height)};
-            if(cache.key!==key){
-             const paper=cache.image;
-             if(paper.width!==width)paper.width=width;
-             if(paper.height!==height)paper.height=height;
-             const ink=paper.getContext('2d',{alpha:false});
-             ink.setTransform(scale,0,0,scale,0,0);
-             ink.fillStyle=this.groundPaper(ink,base);ink.fillRect(0,0,w,height/scale);
-             cache.key=key;
-            }
-            c.drawImage(cache.image,0,0,w,height/scale);
-           }
-          PAPER
           node synthetic.cjs
-          python3 - <<'PAPERPY'
-          from pathlib import Path
-          scene = Path('app/src/main/assets/web/scene.js')
-          text = scene.read_text()
-          start = text.index(' drawPaper(c,w,h,cal){')
-          end = text.index(' drawLandscape(',start)
-          body = text[start:end]
-          marker = 'c.fillStyle=this.groundPaper(c,base);c.fillRect(0,0,w,h);'
-          assert body.count(marker) == 1
-          scene.write_text(text[:start] + Path('paper-method.txt').read_text() + body.replace(marker, 'this.paintGroundPaper(c,w,h,base);') + text[end:])
-          PAPERPY
           python3 - <<'PYTHON'
           from pathlib import Path
           activity = Path('app/src/main/java/com/ridleydesk/mobile/MainActivity.java')
@@ -269,6 +232,15 @@ jobs:
           marker = '        web = new WebView(this);'
           assert text.count(marker) == 1
           activity.write_text(text.replace(marker, '        WebView.setWebContentsDebuggingEnabled(true);\n' + marker))
+          text = activity.read_text()
+          marker = '        web.loadUrl(ORIGIN);'
+          assert text.count(marker) == 1
+          activity.write_text(text.replace(marker, '        String labMode = getIntent().getStringExtra("forestLabMode");\n        web.loadUrl(ORIGIN + "?lab=" + Uri.encode(labMode == null ? "normal" : labMode));'))
+          scene = Path('app/src/main/assets/web/scene.js')
+          text = scene.read_text()
+          marker = "this.ctx=canvas.getContext('2d',{alpha:false});"
+          assert text.count(marker) == 1
+          scene.write_text(text.replace(marker, "const labMode=new URLSearchParams(location.search).get('lab');this.ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:labMode==='cpu-canvas',desynchronized:labMode==='desync-canvas'});"))
           app = Path('app/src/main/assets/web/forest-app.js')
           text = app.read_text().rstrip()
           marker = '\nboot();\n})();'
@@ -276,7 +248,7 @@ jobs:
           app.write_text(text.removesuffix(marker) + '\n' + Path('browser-probe.js').read_text() + marker + '\n')
           PYTHON
           gradle --no-daemon :app:assembleDebug
-      - name: Compare the original and cached paper in Android WebView
+      - name: Compare the Android WebView Canvas2D presentation paths
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 36
@@ -290,10 +262,9 @@ jobs:
             adb logcat -v brief > android-log.txt 2>&1 &
             adb shell dumpsys webviewupdate
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs normal ./synthetic-winter.json 13 16
-            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs paper-cache ./synthetic-winter.json 13 16
-            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs no-today ./synthetic-winter.json 13 16
-            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs normal-repeat ./synthetic-winter.json 13 16
+            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs normal ./synthetic-winter.json 10 12
+            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs cpu-canvas ./synthetic-winter.json 10 12
+            FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs desync-canvas ./synthetic-winter.json 10 12
       - name: Store synthetic results
         if: always()
         uses: actions/upload-artifact@v4
@@ -301,12 +272,10 @@ jobs:
           name: android-render-observations
           path: |
             normal.json
-            paper-cache.json
-            no-today.json
-            normal-repeat.json
+            cpu-canvas.json
+            desync-canvas.json
             normal.png
-            paper-cache.png
-            no-today.png
-            normal-repeat.png
+            cpu-canvas.png
+            desync-canvas.png
             android-log.txt
           if-no-files-found: ignore
