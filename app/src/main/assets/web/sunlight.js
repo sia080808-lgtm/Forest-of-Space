@@ -11,7 +11,7 @@
  const maxBalance=999999;
  const prices=Object.freeze({
   moss:8, shade:10, rock:12, crevice:12, litter:12, spring:16,
-  'stone-shelf':14, 'stream-kit':12, 'stream-crossing':14,
+  'stone-shelf':14, 'stream-crossing':14,
   'creek-moss-log':10, 'creek-riffle-stone':12, 'creek-touch-me-not':8, 'creek-watermilfoil':8, zelkova:16, willow:20, cherry:18, reed:14, shelter:20, expansion:16
  });
 
@@ -67,5 +67,5 @@
   }
  }
 
- return Object.freeze({init,balance,validate,spend,status,shortfall,earn,prices,unitsPerCoin});
+ return Object.freeze({init,balance,validate,spend,status,shortfall,earn,prices,unitsPerCoin,maxBalance});
 });

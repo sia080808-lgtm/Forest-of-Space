@@ -375,7 +375,7 @@ function springApproaches(s,Space){
  const O=typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
  return O.springs(s).map(O.objectId).map(id=>({id,point:Space.socket(s,id)}));
 }
-function placementError(s,f,replaceId){
+function placementFootprintError(s,f,replaceId){
  const Trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
  if(Trees.active(s).some(t=>World.boxesOverlap(setupBounds(f),Trees.extent(t))))return '나무 줄기와 쉼터 입구를 떨어뜨려 놓아주세요.';
  if(![f.x,f.y].every(Number.isFinite))return '쉼터 배치를 확인해 주세요.';
@@ -386,7 +386,13 @@ function placementError(s,f,replaceId){
  for(const z of s.shelters.facilities.filter(z=>z.id!==replaceId)){const q=transform(z);if(box.l<q.x+210+q.extra&&box.r>q.x+20&&box.t<q.y+318*q.sy&&box.b>q.y+20)return '다른 쉼터와 입구가 겹쳐요.';}
  const O=typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
  for(const z of [...s.patches.filter(z=>z.id!=='shelter'),...O.springs(s)]){const x=z.x*360,y=z.y*576;if(x>box.l-20&&x<box.r+20&&y>box.t-5&&y<box.b+18)return '주변 지형을 조금 옮겨 쉼터와 출입 공간을 비워주세요.';}
- if(s.individuals.some(p=>p.active&&p.x*360>box.l&&p.x*360<box.r&&p.y*576>box.t&&p.y*576<box.b))return '친구가 있는 자리를 비워주세요.';const candidate=World.streamDryState({...s,shelters:{...s.shelters,facilities:s.shelters.facilities.filter(z=>z.id!==replaceId).concat(f)}});if(World.streamPreviewOpen(s)){
+ if(s.individuals.some(p=>p.active&&p.x*360>box.l&&p.x*360<box.r&&p.y*576>box.t&&p.y*576<box.b))return '친구가 있는 자리를 비워주세요.';
+ return null;
+}
+function placementError(s,f,replaceId){
+ const error=placementFootprintError(s,f,replaceId);
+ if(error)return error;
+ const candidate=World.streamDryState({...s,shelters:{...s.shelters,facilities:s.shelters.facilities.filter(z=>z.id!==replaceId).concat(f)}});if(World.streamPreviewOpen(s)){
   const Creek=typeof module==='object'?require('./creek-neighbors.js'):globalThis.ForestCreekNeighbors;
   const conflict=Creek.fixedSites(s).find(p=>World.inside(s,p,setupBounds(f)))??Creek.displaced(s,candidate);
   if(conflict)return Object.assign(Error(Creek.collisionText(conflict)),{point:{x:conflict.x,y:conflict.y}});
@@ -450,5 +456,5 @@ function validate(s){const sh=s.shelters;if(!sh||sh.version!==1||!Number.isSafeI
  if((World.southOpen(s)?rocks<1||rocks>MAX_PER_TYPE:rocks!==0)||all.length-rocks>MAX_PER_TYPE)throw Error('쉼터 기록을 확인해 주세요.');
  const ids=new Set();for(const f of all){if(f.kind!==undefined&&(!isRock(f)||f.base)||ids.has(f.id)||(f.flip!==undefined&&typeof f.flip!=='boolean')||!/^shelter-\d+$/.test(f.id)||![1,2,3].includes(f.level)||!Number.isInteger(f.revision)||f.revision<0||!Number.isFinite(f.x)||!Number.isFinite(f.y)||!World.inside(s,f,World.inner(s,.08,.23,.15,.15))||Number(f.id.slice(8))>=sh.nextId)throw Error('쉼터 위치와 크기를 확인해 주세요.');ids.add(f.id);if(ledger(s,f).free<0)throw Error('쉼터 공간이 겹쳐요.');}if(sh.facilities.filter(f=>f.base).length!==1||!sh.facilities.some(f=>f.base&&f.id==='shelter-0'&&Number.isFinite(f.x)&&Number.isFinite(f.y)))   /* 1.2.6: the base shelter can be moved in 꾸미기 */throw Error('기본 쉼터 기록을 확인해 주세요.');for(const p of s.individuals){const a=p.shelter;if(!a||!PHASES.concat('held').includes(a.phase)||![0,1,2,3].includes(p.visualStage)||!Number.isFinite(a.since))throw Error('쉼터 상태를 확인해 주세요.');if(a.facilityId&&(!facility(s,a.facilityId)||![a.x,a.y,a.units].every(Number.isFinite)||a.units!==units(p)||!Number.isInteger(a.revision)))throw Error('쉼터 예약을 확인해 주세요.');}}
 function rebuild(s){init(s);const old=new Map(s.individuals.map(p=>[p.id,{...p.shelter}]));for(const p of s.individuals)p.shelter={phase:'outside',since:old.get(p.id)?.since??s.worldTick};for(const p of s.individuals.filter(p=>p.active&&!p.mounted).sort((a,b)=>a.id.localeCompare(b.id)))for(const f of s.shelters.facilities){if(fits(f,p)&&room(s,f,p)&&!s.individuals.some(z=>z.id!==p.id&&inside(s,z)&&overlap(p,p,z))){p.shelter={phase:'restingInside',facilityId:f.id,x:p.x,y:p.y,units:units(p),since:old.get(p.id)?.since??s.worldTick,revision:f.revision};break;}}return s;}
-return {canCopy,editBlocked,setupBounds,springApproaches,discoverSouth,isRock,name,standardRoom,storedFor,projectedNeed,seats,room,setPlanned,intersects,safeExit,recovered,outline,plan,build,init,stage,desiredStage,growth,units,capacity,shape,transform,sourceX,polygon,inPoly,bounds,outdoorBounds,fits,overlap,facility,inside,cover,underArt,ledger,entry,seat,reachableSeat,priority,wants,release,reserve,prepare,doorGoal,waitingAtDoor,move,pathWalls,overlapsPathBounds,blocked,label,validate,rebuild};
+return {canCopy,editBlocked,setupBounds,placementFootprintError,springApproaches,discoverSouth,isRock,name,standardRoom,storedFor,projectedNeed,seats,room,setPlanned,intersects,safeExit,recovered,outline,plan,build,init,stage,desiredStage,growth,units,capacity,shape,transform,sourceX,polygon,inPoly,bounds,outdoorBounds,fits,overlap,facility,inside,cover,underArt,ledger,entry,seat,reachableSeat,priority,wants,release,reserve,prepare,doorGoal,waitingAtDoor,move,pathWalls,overlapsPathBounds,blocked,label,validate,rebuild};
 });

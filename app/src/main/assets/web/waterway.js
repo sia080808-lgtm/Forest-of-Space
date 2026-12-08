@@ -19,12 +19,6 @@ const crossingIds=Object.freeze(['stream-stones','stream-ford','stream-stones-3'
 const defaultLayout=Object.freeze({points:Object.freeze(channel),objects:Object.freeze([waterfall])});
 const defaults=()=>normalise();
 const previousDefaults=()=>normalise({points:previousChannel,objects:[oldWaterfall]});
-const isPreviousDefault=layout=>{
- if(layout.bank||layout.objects.length!==1||layout.objects[0].id!==oldWaterfall.id||layout.objects[0].stored||
-  !samePoints({points:previousChannel},layout))return false;
- const fall=layout.objects[0],snapped=geometry(previousDefaults()).fixtures[0];
- return [oldWaterfall,snapped].some(p=>p&&distance(p,fall)<.0005);
-};
 const legacyDefaults=()=>normalise({points:previousChannel,objects:[
  oldWaterfall,
  {id:crossingIds[0],x:1.59,y:2.42},
@@ -32,19 +26,14 @@ const legacyDefaults=()=>normalise({points:previousChannel,objects:[
 ]});
 const minY=1.65,maxY=2.86,minX=-.12,maxX=3.13;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
-const EDIT_LEFT=-.61,EDIT_RIGHT=3.60,EDIT_GAP=.15;
+const EDIT_LEFT=-.61,EDIT_RIGHT=3.60;
 const editMinY=1.45,editMaxY=3.10,minBends=3,maxBends=17;
 const FIRST_BEND=1,FIXED_POINTS=2;
 const bendCount=points=>points.length-FIXED_POINTS;
-const bendIndex=index=>FIRST_BEND+index;
 const selectablePoints=points=>Array.isArray(points)&&bendCount(points)>=minBends&&bendCount(points)<=maxBends&&
  points.every(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
 // Old layouts could place two neighbouring handles just .044 apart. Preserve those positions on load.
 const SAVE_GAP=.04;
-function limits(i,points=channel,x=points[i].x){
- return [Math.min(x,Math.max(EDIT_LEFT,points[i-1].x+EDIT_GAP)),
-  Math.max(x,Math.min(EDIT_RIGHT,points[i+1].x-EDIT_GAP))];
-}
 const distance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*ASPECT);
 const mid=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,r:(a.r+b.r)*.5});
 const offset=(p,n,amount)=>({x:p.x+n.x*amount,y:p.y+n.y*amount/ASPECT});
@@ -314,34 +303,6 @@ function samePoints(a,b){
  return a.points.length===b.points?.length&&a.points.every((p,i)=>p.x===b.points[i].x&&p.y===b.points[i].y&&p.r===b.points[i].r);
 }
 
-function resizeBends(points,count){
- const resized=points.slice();
- if(!selectablePoints(points)||!Number.isInteger(count)||count<minBends||count>maxBends)return resized;
- while(bendCount(resized)<count){
-  let split=FIRST_BEND+1,span=0;
-  for(let i=FIRST_BEND+1;i<resized.length-1;i++){
-   const gap=resized[i].x-resized[i-1].x;
-   if(gap>span){span=gap;split=i;}
-  }
-  resized.splice(split,0,mid(resized[split-1],resized[split]));
- }
- while(bendCount(resized)>count){
-  let remove=FIRST_BEND+1,impact=Infinity;
-  for(let i=FIRST_BEND+1;i<resized.length-2;i++){
-   const a=resized[i-1],p=resized[i],b=resized[i+1];
-   const offset=projection([a,b],p).d*(b.x-a.x);
-   if(offset<impact){impact=offset;remove=i;}
-  }
-  resized.splice(remove,1);
- }
- return resized;
-}
-
-const presetSlots=Object.freeze(['1','2','3']);
-function presetShape(points,bank){
- const layout=normalise({points,bank});
- return {points:layout.points,...(layout.bank?{bank:layout.bank}:{})};
-}
 function withPoints(saved,points){
  const layout=normalise({...saved,points});
  if(samePoints(saved,layout))return layout;
@@ -354,5 +315,25 @@ function withPoints(saved,points){
  return layout;
 }
 
-return Object.freeze({defaultLayout,defaults,previousDefaults,isPreviousDefault,legacyDefaults,crossingIds,bankPropIds,bankPins,bendCount,bendIndex,selectablePoints,resizeBends,minBends,maxBends,limits,minX,maxX,minY,maxY,editMinY,editMaxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints,presetShape,presetSlots});
+// Used once for old saves and for the scenery in recorded moments.
+function fixedLayout(input){
+ const saved=normalise(input);
+ const same=!saved.bank&&samePoints(saved,defaultLayout);
+ const moved=same?saved:withPoints({...saved,bank:undefined},defaultLayout.points);
+ const fitted=snap(moved);
+ if(fitted)return {layout:fitted,storedCrossings:[]};
+ const layout=snap({...moved,objects:moved.objects.slice(0,1)})??snap(defaults());
+ const storedCrossings=[];
+ for(const crossing of moved.objects.slice(1)){
+  const next=snap({...layout,objects:[...layout.objects,crossing]});
+  if(next)layout.objects=next.objects;
+  else{
+   const {id,x,y}=saved.objects.find(p=>p.id===crossing.id);
+   storedCrossings.push({id,x,y});
+  }
+ }
+ return {layout,storedCrossings};
+}
+
+return Object.freeze({defaultLayout,fixedLayout,defaults,previousDefaults,legacyDefaults,crossingIds,bankPropIds,bankPins,minX,maxX,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints});
 });
