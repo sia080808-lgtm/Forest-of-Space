@@ -232,8 +232,11 @@ function findFriend(p,center){
 const todayPanel=$('today-panel'),todayLauncher=$('today-open'),liveHabitats=ForestToday.createLiveHabitats(),habitatTraces=ForestHabitatTraces.create();
 let observationPhotoReturn=null;
 const NEIGHBOR_ZOOM=1.35;
-const moments=ForestMoments.create({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},
- ()=>notice('숲의 장면을 기기에 저장하지 못했어요. 앱을 닫기 전까지 다시 볼 수 있어요.'));
+const legacyMoments={getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)};
+const momentStorage=typeof globalThis.indexedDB?.open==='function'?
+ ForestMomentStorage.create(globalThis.indexedDB,legacyMoments):legacyMoments;
+const moments=ForestMoments.create(momentStorage,()=>notice('숲의 장면 저장소를 열거나 기록하지 못했어요. 저장 공간을 확인해 주세요.'),
+ ()=>{if(ready)updateToday();});
 const momentPanel=$('moment-player'),momentToggle=$('moment-toggle'),momentPhoto=$('moment-photo');
 let shownMoments,momentPhotoFor;
 $('moment-close').innerHTML=icon('close');
