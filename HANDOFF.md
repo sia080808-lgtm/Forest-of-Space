@@ -1,3 +1,12 @@
+# 2026-12-08 · v1.3.54 사계절 바닥과 물길 Android 배포
+
+- 작업 ID RELEASE-1.3.54, Codex. 사용자 승인으로 [PR #270](https://github.com/sia080808-lgtm/Forest-of-Space/pull/270)의 사계절 바닥과 1번 물길을 기존 Android 배포 절차로 릴리스한다.
+- 배포 브랜치 `feature/season-ground-river`, 이전 운영 커밋 `fdcb7608e6a9c701dfcdfe240041345ad4469fe5`, 기능 기준 커밋 `effe19fccc6a45a2eea37248470ed3dcd8603831`. 기능 기준 커밋의 GitHub 테스트와 CodeQL이 통과했다. 버전 갱신 커밋도 PR 검사 통과 후 병합한다.
+- Android와 게임 버전을 1.3.54, Android versionCode를 240으로 갱신한다. 패키지 ID와 서명 체계는 기존 설치 위에서 업데이트할 수 있도록 유지한다.
+- main 병합 후 v1.3.54 APK와 체크섬, 서명 검사를 확인한다. Android 실기기 설치와 프레임 측정은 미확인이다.
+
+---
+
 # 2026-12-08 · 사계절 월드 바닥과 1번 물길
 
 - 작업 ID FOREST-SEASON-GROUND, 11:54 KST, Codex. 사용자가 고른 1번 물길 시안과 사계절 바닥 보정. 브랜치 `feature/season-ground-river`, 기준 `fdcb7608e6a9c701dfcdfe240041345ad4469fe5`(v1.3.53), 로컬 기능 커밋 `c7623027edc65e51202f593d37ccd696e4d8f5a0`.
