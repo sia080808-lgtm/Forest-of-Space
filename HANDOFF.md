@@ -1,3 +1,12 @@
+# 2026-12-08 · v1.3.61 오늘의 숲 저장 지연
+
+- 작업 ID FOREST-TODAY-STORAGE, Codex. 여백의 숲의 `fix/today-clip-storage`에서 v1.3.60 `667bc0493219541b0ba7bdfd81a44e72a24ab62a`를 기준으로 작업했다. 로컬 기능 커밋은 `3c462bd8afe83107f63dc1e7042cfe315e13a0b2`. 사용자가 플레이 도중 심해지는 끊김을 제보했고, 오늘의 숲 기능을 유지한 수정과 검증 후 서명 APK 배포를 승인했다.
+- 장면이 끝날 때 기존 장면 전부를 동기 저장하던 방식을 건별 IndexedDB 저장으로 바꿨다. 읽음·즐겨찾기 변경은 메타데이터만 기록한다. 진행 중인 쓰기 이후에 바뀐 기록을 이어 쓰며, 실패하면 다음 쓰기에서 함께 재시도한다. 기존 장면, 읽음 상태, 즐겨찾기 및 삭제 기록은 한 트랜잭션으로 이전하며 이전 파일은 보존한다.
+- 같은 겨울 월드, 1배속 Chromium 전체 보기, 786×1226에서 오늘의 숲을 닫고 새 장면을 하나 기록했다. 기존 장면 120개를 쌓은 상황에서 쓰기 페이로드가 885,736바이트에서 12,108바이트로 줄었다. 재실행 후 기존 장면·즐겨찾기·읽음 상태·삭제 기록 보존을 확인했다. 로컬 QA 기록은 `/tmp/forest-moment-browser.log`, 비교 화면은 `/tmp/forest-moment-world-before.png`와 `/tmp/forest-moment-world-after.png`에 있다.
+- 장면·Android 패키지 회귀 검사 35개와 DOM UI 검사 통과. Android 실기에서 프레임 시간은 미측정이다. 앱 버전 1.3.61, versionCode 247. PR 검사, main CodeQL, APK 서명 및 체크섬을 확인한 뒤 배포 여부를 판단한다.
+
+---
+
 # 2026-12-08 · v1.3.60 Android 자동저장과 첫 진입 끊김
 
 - 작업 ID FOREST-ANDROID-CHECKPOINT, Codex. 기준 v1.3.59 `8bc9ea1407d6d2b95ff1e789d837017c77378a6c`, 브랜치 `fix/winter-tracks-frame`. 발자국 `28d5115bc291a07b41ce25913bab7004bed403c9`, 저장·렌더 `134202bfa2c12561130018f245e9c9839d913f39`. 사용자가 멈춤을 직접 고쳐 달라고 했고 v1.3.60 APK 배포를 승인했다.
