@@ -52,32 +52,33 @@ function iceAccess(s,id){
  const {stage}=World.iceState(s);
  return stage==='frozen'||stage==='leaving'&&!!id&&s.individuals.some(p=>p.id===id&&World.inWater(s,p));
 }
-function walkable(s,p,id,skip,obs,w=pad(s,id),walls=true){
- if(walls&&Shelter.blocked(s,p,id))return false;
- if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||!World.inside(s,p)||World.inWater(s,p)&&!iceAccess(s,id))return false;
- const stream=World.streamRouteGeometry(s);
- if(stream&&Waterway.contains(stream,p)&&(World.streamClosed(s)||!Waterway.onStep(stream,p)))return false;
+function walkable(s,p,id,skip,obs,w=pad(s,id),walls=true,search){
+ if(walls&&(search?search.walls.blocked(p):Shelter.blocked(s,p,id)))return false;
+ if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||!World.inside(s,p,search?.box)||World.inWater(s,p)&&!(search?.ice??iceAccess(s,id)))return false;
+ const stream=search?search.stream:World.streamRouteGeometry(s);
+ if(stream&&Waterway.contains(stream,p)&&((search?.closed??World.streamClosed(s))||!Waterway.onStep(stream,p)))return false;
  return !(obs||obstacles(s)).some(z=>!skip?.has(z.id)&&obstacleBlocks(z,p,w));
 }
-function closestFootprintPoint(z,a,dx,dy,w,left,right,top,bottom){
- const margin=1e-9,extra=w&&STONES.includes(z.type||z.id)?w:0;
- const rx=z.rx+extra,ry=z.ry+extra*.2;
+function closestFootprintPoint(z,a,dx,dy,rx,ry,left,right,top,bottom){
+ const margin=1e-9;
  if(z.x+rx+margin<left||z.x-rx-margin>right||z.y+ry+margin<top||z.y-ry-margin>bottom)return -1;
  const x=(a.x-z.x)/rx,y=(a.y-z.y)/ry,vx=dx/rx,vy=dy/ry;
  const t=Math.max(0,Math.min(1,-(x*vx+y*vy)/(vx*vx+vy*vy)));
  const closest=Number.isNaN(t)?0:t;
  return Math.hypot(x+vx*closest,y+vy*closest)<1+margin?closest:-1;
 }
-function segment(s,a,b,id,obs=obstacles(s)){
+function segment(s,a,b,id,obs=obstacles(s),search){
  // Climbing on/off the sun rock ignores its body. A start already inside a stone (old save, drop) may walk out of it,
  // but once outside the segment must not enter it again.
  // Obstacles are built once per segment (not per sample point): 0.6.15 rebuilt them for every sample.
  const dx=b.x-a.x,dy=b.y-a.y,n=Math.ceil(distance(a,b)/ROUTE_SAMPLE);
  if(!n)return true;
- const w=pad(s,id),left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),top=Math.min(a.y,b.y),bottom=Math.max(a.y,b.y);
+ const w=search?.pad??pad(s,id),left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),top=Math.min(a.y,b.y),bottom=Math.max(a.y,b.y);
  const blockers=[],escape=[];
- for(const z of obs){
-  const t=closestFootprintPoint(z,a,dx,dy,w,left,right,top,bottom);
+ for(let i=0;i<obs.length;i++){
+  const z=obs[i],extra=search?0:(w&&STONES.includes(z.type||z.id)?w:0);
+  const rx=search?search.footprints[i].rx:z.rx+extra,ry=search?search.footprints[i].ry:z.ry+extra*.2;
+  const t=closestFootprintPoint(z,a,dx,dy,rx,ry,left,right,top,bottom);
   if(t<0)continue;
   if(z.top&&(onRockTop(z.top,a)||onRockTop(z.top,b)))continue;
   if(solid(z,a,w)){escape.push(z);continue;}
@@ -88,24 +89,24 @@ function segment(s,a,b,id,obs=obstacles(s)){
   // Distance to the ellipse centre in normalized coordinates is quadratic along the line.
   // Only the two samples bracketing its minimum can be the closest. Test those with
   // the same footprint and interpolation as before.
-  const i=Math.max(1,Math.floor(t*n)),j=Math.min(n,i+1);
-  if(!solid(z,{x:a.x+dx*i/n,y:a.y+dy*i/n},w)&&!solid(z,{x:a.x+dx*j/n,y:a.y+dy*j/n},w))continue;
+  const lo=Math.max(1,Math.floor(t*n)),hi=Math.min(n,lo+1);
+  if(!solid(z,{x:a.x+dx*lo/n,y:a.y+dy*lo/n},w)&&!solid(z,{x:a.x+dx*hi/n,y:a.y+dy*hi/n},w))continue;
   if(!z.top&&z.type!=='spring')return false;
   blockers.push(z);
  }
- const box=World.walk(s),edgeTolerance=1e-9;
+ const box=search?.box??World.walk(s),edgeTolerance=1e-9;
  const checkBounds=left<=box.x0+edgeTolerance||right>=box.x1-edgeTolerance||top<=box.y0+edgeTolerance||bottom>=box.y1-edgeTolerance;
- const checkWater=World.mayCrossWater(s,left,top,right,bottom)&&!iceAccess(s,id);
- const stream=World.streamRouteGeometry(s);
- const checkStream=stream&&Waterway.overlaps(stream,left,top,right,bottom)&&(World.streamClosed(s)||!Waterway.stepLink(stream,a,b));
- const checkShelter=Shelter.overlapsPathBounds(s,left,top,right,bottom);
+ const checkWater=World.mayCrossWater(s,left,top,right,bottom)&&!(search?.ice??iceAccess(s,id));
+ const stream=search?search.stream:World.streamRouteGeometry(s);
+ const checkStream=stream&&Waterway.overlaps(stream,left,top,right,bottom)&&((search?.closed??World.streamClosed(s))||!Waterway.stepLink(stream,a,b));
+ const checkShelter=search?search.walls.overlaps(left,top,right,bottom):Shelter.overlapsPathBounds(s,left,top,right,bottom);
  if(!blockers.length&&!escape.length&&!checkBounds&&!checkWater&&!checkStream&&!checkShelter)return true;
  // 0.8.3: the same for a start inside the shelter's walls (a friend dropped or left there): walk out, never back in.
- const out=escape.map(()=>false);let walls=checkShelter&&Shelter.blocked(s,a,id);
+ const out=escape.map(()=>false);let walls=checkShelter&&(search?search.walls.blocked(a):Shelter.blocked(s,a,id));
  for(let i=1;i<=n;i++){
   const q={x:a.x+dx*i/n,y:a.y+dy*i/n};
   if(checkShelter){
-   const blocked=Shelter.blocked(s,q,id);
+   const blocked=search?search.walls.blocked(q):Shelter.blocked(s,q,id);
    if(blocked&&!walls)return false;
    walls=blocked;
   }
@@ -127,7 +128,7 @@ function clearFriends(s,p,a,b){
 // 1.1.4: "can it get there" checks (choosing what to do, the shelter queue) ask the same question again and again
 // while a friend stands still. A route that ignores friends depends only on the layout, the friend's size and its
 // shelter, and the two points, so the same question gets the same answer from a small cache (no change in behaviour).
-const routeMemo=new WeakMap(),passingMemo=new WeakMap();
+const routeMemo=new WeakMap(),passingMemo=new WeakMap(),edgeMemo=new WeakMap();
 const streamPartitions=new WeakMap();
 function streamRouteBank(s,start,end){
  if(!start||!end)return;
@@ -146,12 +147,39 @@ function streamRouteBank(s,start,end){
  return point=>banks.side(point)===side;
 }
 function copyForTick(from,to){
- const memo=routeMemo.get(from),passing=passingMemo.get(from);
+ const memo=routeMemo.get(from),passing=passingMemo.get(from),edges=edgeMemo.get(from);
  if(memo)routeMemo.set(to,memo);
  if(passing)passingMemo.set(to,passing);
+ if(edges)edgeMemo.set(to,edges);
  return to;
 }
-function layoutKey(s){const o=obstacles(s);let k=o.map(z=>z.id+':'+z.x+','+z.y+','+z.rx+','+z.ry).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage;if(World.streamPreviewOpen(s))k+='|'+s.layoutRevision+':'+(World.streamClosed(s)?World.streamSpread(s):'open');for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
+function shapeKey(z){const t=z.top;return [z.id,z.type,z.x,z.y,z.rx,z.ry,t?.x,t?.y,t?.rx,t?.ry].join(',');}
+function layoutKey(s,obs=obstacles(s)){let k=obs.map(shapeKey).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage;if(World.streamPreviewOpen(s))k+='|'+s.layoutRevision+':'+(World.streamClosed(s)?World.streamSpread(s):'open');for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
+const EDGE_POINTS=4096,EDGE_LIMIT=36000;
+// Fixed waypoints meet the same obstacles on later routes. The crowd and caller's temporary bounds
+// are still checked for every candidate; a link can differ by direction when a friend can walk out.
+function edgeChecks(s,obs,search,assigned,nodes,stableEnd){
+ if(stableEnd<40)return null;
+ let saved=edgeMemo.get(s);
+ if(!saved){saved=[];edgeMemo.set(s,saved);}
+ const {x0,y0,x1,y1}=search.box;
+ const pass=LEGACY?1:0,layout=layoutKey(s,obs)+'|'+[x0,y0,x1,y1].join(',');
+ let cache=saved[pass];
+ if(!cache||cache.layout!==layout||cache.stream!==search.stream||cache.closed!==search.closed||cache.points.size+stableEnd>=EDGE_POINTS){
+  cache={layout,stream:search.stream,closed:search.closed,points:new Map(),profiles:new Map(),edges:new Map()};
+  saved[pass]=cache;
+ }
+ const actor=[search.pad,search.ice,assigned?.facilityId,assigned?.phase==='moving'].join(':');
+ if(!cache.profiles.has(actor))cache.profiles.set(actor,cache.profiles.size);
+ const base=cache.profiles.get(actor)*EDGE_POINTS*EDGE_POINTS;
+ const points=[];
+ for(let i=2;i<stableEnd;i++){
+  const q=nodes[i],key=q.x+','+q.y;
+  if(!cache.points.has(key))cache.points.set(key,cache.points.size);
+  points[i]=cache.points.get(key);
+ }
+ return {edges:cache.edges,base,points};
+}
 function inBounds(q,b){return q.x>b.left&&q.x<b.right&&q.y>b.top&&q.y<b.bottom;}
 function avoidsBounds(a,b,bounds){
  return !bounds?.some(box=>{
@@ -174,13 +202,27 @@ function route(s,start,end,id,avoidFriends=false,bounds){
  if(memo){if(memo.map.size>4000)memo.map.clear();memo.map.set(key,out&&out.map(q=>({x:q.x,y:q.y})));}return out;
 }
 function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
- const obs=obstacles(s),actor=avoidFriends&&s.individuals.find(p=>p.id===id),clear=(a,b)=>avoidsBounds(a,b,bounds)&&(!actor||clearFriends(s,actor,a,b))&&segment(s,a,b,id,obs);
- if(!end||bounds?.some(box=>inBounds(end,box))||!walkable(s,end,id,null,obs))return null;if(clear(start,end))return [end];
- const nodes=[{x:start.x,y:start.y},{x:end.x,y:end.y}];
- const usable=q=>(!bank||bank(q))&&walkable(s,q,id,null,obs);
+ if(!end||bounds?.some(box=>inBounds(end,box)))return null;
+ const obs=obstacles(s),friend=s.individuals.find(p=>p.id===id),actor=avoidFriends&&friend;
+ // No detour can enter another friend's footprint. Still let a friend that starts
+ // in contact with them use the same overlap escape checks as every other route.
+ if(actor&&s.individuals.some(p=>{
+  if(!p.active||p.id===id)return false;
+  const r=.4*(diameter(actor)+diameter(p));
+  return distance(p,end)<r-2e-8&&distance(p,start)>r;
+ }))return null;
  const stream=World.streamRouteGeometry(s);
+ const size=friend?diameter(friend)*.55:0;
+ const footprints=obs.map(z=>{const extra=size&&STONES.includes(z.type||z.id)?size:0;return {rx:z.rx+extra,ry:z.ry+extra*.2};});
+ const search={pad:size,footprints,box:World.walk(s),ice:iceAccess(s,id),stream,closed:!!stream&&World.streamClosed(s),walls:Shelter.pathWalls(s,friend?.shelter)};
+ const walk=q=>walkable(s,q,id,null,obs,search.pad,true,search);
+ const clearDynamic=(a,b)=>avoidsBounds(a,b,bounds)&&(!actor||clearFriends(s,actor,a,b));
+ const clear=(a,b)=>clearDynamic(a,b)&&segment(s,a,b,id,obs,search);
+ if(!walk(end))return null;if(clear(start,end))return [end];
+ const nodes=[{x:start.x,y:start.y},{x:end.x,y:end.y}];
+ const usable=q=>(!bank||bank(q))&&walk(q);
  if(stream&&Math.max(start.y,end.y)>=stream.box.y0){
-  if(!World.streamClosed(s))for(const crossing of stream.crossings)for(const q of crossing.nodes)if(usable(q))nodes.push(q);
+  if(!search.closed)for(const crossing of stream.crossings)for(const q of crossing.nodes)if(usable(q))nodes.push(q);
   // A bend can hide a dry approach from the crossing. Keep a few guide points along its banks.
   for(const polygon of stream.outlines)for(let i=4;i<polygon.length-4;i+=12){
    const p=polygon[i],a=polygon[i-1],b=polygon[i+1],length=Math.max(.001,distance(a,b));
@@ -192,7 +234,7 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
  }
  // Give the visibility graph corners around open water for trips to and from the far bank.
  const lake=World.LAKE;
- if(Math.max(start.x,end.x)>lake.cx&&World.lakeOpen(s)&&!iceAccess(s,id)){
+ if(Math.max(start.x,end.x)>lake.cx&&World.lakeOpen(s)&&!search.ice){
   for(let k=0;k<16;k++){
    const angle=k*Math.PI/8;
    const q={x:lake.cx+Math.cos(angle)*lake.ru*1.19,y:lake.cy+Math.sin(angle)*lake.rv*1.19};
@@ -208,6 +250,7 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
   for(const [dx,dy]of corners){const p={x:z.x+dx,y:z.y+dy};if(usable(p))nodes.push(p);}
  }
  for(const f of s.shelters?.facilities||[]){const t=Shelter.transform(f);for(const [x,y]of [[15,10],[210+t.extra,10],[15,190],[210+t.extra,190]]){const q={x:(t.x+x)/360,y:(t.y+y)/576};if(usable(q))nodes.push(q);}}
+ const fixedEdges=edgeChecks(s,obs,search,friend?.shelter,nodes,nodes.length);
  for(const b of bounds||[])for(const x of [b.left-.012,b.right+.012])for(const y of [b.top-.01,b.bottom+.01]){
   const q={x,y};
   if(usable(q)&&!bounds.some(box=>inBounds(q,box)))nodes.push(q);
@@ -219,11 +262,23 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
  const toLine=z=>{const dx=end.x-start.x,dy=(end.y-start.y)*ASPECT,len=dx*dx+dy*dy,u=len?Math.max(0,Math.min(1,((z.x-start.x)*dx+(z.y-start.y)*ASPECT*dy)/len)):0;return distance(z,{x:start.x+u*dx,y:start.y+u*dy/ASPECT});};
  const crowd=actor?s.individuals.filter(p=>p.active&&p.id!==id&&near(p)).map(z=>[toLine(z),z]).sort((a,b)=>a[0]-b[0]||a[1].id.localeCompare(b[1].id)).slice(0,NEAR_FRIENDS).map(x=>x[1]).sort((a,b)=>a.id.localeCompare(b.id)):[];
  if(actor)for(const z of crowd){const r=.4*(diameter(actor)+diameter(z))+.014;for(let k=0;k<12;k++){const angle=k*Math.PI/6,q={x:z.x+Math.cos(angle)*r,y:z.y+Math.sin(angle)*r/ASPECT};if(usable(q))nodes.push(q);}}
+ function canLink(i,j){
+  const a=nodes[i],b=nodes[j],from=fixedEdges?.points[i],to=fixedEdges?.points[j];
+  if(from===undefined||to===undefined)return clear(a,b);
+  if(!clearDynamic(a,b))return false;
+  const {edges,base}=fixedEdges,key=base+from*EDGE_POINTS+to;
+  const known=edges.get(key);
+  if(known!==undefined)return known;
+  const ok=segment(s,a,b,id,obs,search);
+  if(edges.size>=EDGE_LIMIT)edges.clear();
+  edges.set(key,ok);
+  return ok;
+ }
  // 0.7.0 (many friends): A* instead of plain Dijkstra. The heuristic is the straight distance to the end (never more than
  // the true remaining cost), so the shortest path is the same; far fewer nodes are opened, so far fewer segment checks.
  const cost=nodes.map(()=>Infinity),prev=[],done=new Set(),h=nodes.map(q=>distance(q,end));cost[0]=0;
  while(done.size<nodes.length){let i=-1;for(let j=0;j<nodes.length;j++)if(!done.has(j)&&Number.isFinite(cost[j])&&(i<0||cost[j]+h[j]<cost[i]+h[i]))i=j;if(i<0||!Number.isFinite(cost[i]))break;if(i===1){const path=[];for(let k=1;k!==0;k=prev[k])path.unshift(nodes[k]);return path;}done.add(i);
-  for(let j=1;j<nodes.length;j++)if(!done.has(j)){const c=cost[i]+distance(nodes[i],nodes[j]);if(c<cost[j]&&c+h[j]<=cost[1]+1e-9&&clear(nodes[i],nodes[j])){cost[j]=c;prev[j]=i;}}
+  for(let j=1;j<nodes.length;j++)if(!done.has(j)){const c=cost[i]+distance(nodes[i],nodes[j]);if(c<cost[j]&&c+h[j]<=cost[1]+1e-9&&canLink(i,j)){cost[j]=c;prev[j]=i;}}
  }return null;
 }
 function placement(s,id,p,correct=true){
