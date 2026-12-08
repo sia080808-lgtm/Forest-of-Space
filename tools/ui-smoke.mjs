@@ -1318,7 +1318,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: back and cancel both clear the expansion preview without committing');
 }
 // 1.2.0 설정 화면·관리자 모드: grouped settings, the admin switch, the panel over the world, real actions saved, reset behind a dialog
-{click('#settings');const caps=[...win.document.querySelectorAll('#page .st-cap')].map(h=>h.textContent);assert.deepEqual(caps,['화면','소리','숲의 기후','기록','더 보기']);
+{click('#settings');const caps=[...win.document.querySelectorAll('#page .st-cap')].map(h=>h.textContent);assert.deepEqual(caps,['프레임 측정','화면','소리','숲의 기후','기록','더 보기']);
  assert.equal(win.document.querySelector('[data-action="facility-home"]'),null,'no shelter row in settings');
  click('[data-action="theme-set"][data-v="night"]');assert.equal(saved.settings.theme,'night');click('[data-action="theme-set"][data-v="day"]');assert.equal(saved.settings.theme,'day');assert.equal(win.document.querySelector('[data-action="theme-set"][data-v="auto"]'),null,'only light and dark modes');
  getState().individuals[0].first.drink=true;
@@ -2049,6 +2049,34 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(win.document.querySelector('#dialog-root').children.length,0);
  delete win.RidleyNative.saveInBackground;
  console.log('PASS: Android checkpoints coalesce, keep pause durable and surface genuine write failures');
+}
+{
+ let nativeStarts=0,nativeStops=0,exported;
+ win.RidleyNative.beginFrameMeasurement=()=>{nativeStarts++;return true;};
+ win.RidleyNative.finishFrameMeasurement=()=>{nativeStops++;return JSON.stringify({available:true,windowFrames:[[10,16]]});};
+ win.RidleyNative.exportFrameReport=text=>{exported=JSON.parse(text);};
+ click('#settings');click('[data-action="frame-arm"]');
+ assert.equal(win.document.getElementById('welcome').hidden,false);
+ assert.equal(nativeStarts,0,'preparing does not measure the title screen');
+ click('#enter');
+ assert.equal(nativeStarts,1);
+ assert.equal(win.document.getElementById('frame-measure').hidden,false);
+ click('[data-action="frame-mark"]');
+ win.__qa.tick(now+=1000);scene.onMeasuredDraw(now+=10,4.2);
+ click('[data-action="frame-stop"]');
+ assert.equal(nativeStops,1);
+ click('#frame-measure [data-action="frame-export"]');
+ assert.equal(exported.type,'forest-frame-trace');
+ assert.ok(exported.callbacks.length&&exported.draws.length&&exported.ticks.length);
+ assert.equal(exported.draws[0][1],4.2);
+ assert.deepEqual(exported.markers.map(mark=>mark[1]),['enter','visible-stutter']);
+ assert.deepEqual(exported.android.windowFrames,[[10,16]]);
+ assert.equal(exported.individuals,undefined);
+ assert.equal(exported.deviceId,undefined);
+ click('[data-action="frame-dismiss"]');
+ click('#settings');click('[data-action="frame-export"]');
+ assert.equal(nativeStarts,1);
+ console.log('PASS: frame measurement starts on world entry, joins native frames and exports without the world save');
 }
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');

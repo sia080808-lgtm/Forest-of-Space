@@ -98,8 +98,8 @@ function segment(s,a,b,id,obs=obstacles(s),search){
  const checkBounds=left<=box.x0+edgeTolerance||right>=box.x1-edgeTolerance||top<=box.y0+edgeTolerance||bottom>=box.y1-edgeTolerance;
  const checkWater=World.mayCrossWater(s,left,top,right,bottom)&&!(search?.ice??iceAccess(s,id));
  const stream=search?search.stream:World.streamRouteGeometry(s);
- const checkStream=stream&&Waterway.overlaps(stream,left,top,right,bottom)&&((search?.closed??World.streamClosed(s))||!Waterway.stepLink(stream,a,b));
- const checkShelter=search?search.walls.overlaps(left,top,right,bottom):Shelter.overlapsPathBounds(s,left,top,right,bottom);
+ const checkStream=stream&&Waterway.overlapsSegment(stream,a,b,left,top,right,bottom)&&((search?.closed??World.streamClosed(s))||!Waterway.stepLink(stream,a,b));
+ const checkShelter=search?search.walls.crosses(a,b):Shelter.overlapsPathBounds(s,left,top,right,bottom);
  if(!blockers.length&&!escape.length&&!checkBounds&&!checkWater&&!checkStream&&!checkShelter)return true;
  // 0.8.3: the same for a start inside the shelter's walls (a friend dropped or left there): walk out, never back in.
  const out=escape.map(()=>false);let walls=checkShelter&&(search?search.walls.blocked(a):Shelter.blocked(s,a,id));
@@ -117,7 +117,12 @@ function segment(s,a,b,id,obs=obstacles(s),search){
  return true;}
 function clearFriends(s,p,a,b){
  const dx=b.x-a.x,dy=(b.y-a.y)*ASPECT,len=dx*dx+dy*dy;
- return !s.individuals.some(z=>{if(!z.active||z.id===p.id)return false;const r=.4*(diameter(p)+diameter(z)),start=distance(z,a);
+ const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),top=Math.min(a.y,b.y),bottom=Math.max(a.y,b.y),body=diameter(p);
+ return !s.individuals.some(z=>{
+  if(!z.active||z.id===p.id)return false;
+  const r=.4*(body+diameter(z)),ry=r/ASPECT;
+  if(z.x<left-r||z.x>right+r||z.y<top-ry||z.y>bottom+ry)return false;
+  const start=distance(z,a);
   // Old saves or held drops may begin too close. Allow only a continuous escape,
   // never a step through the other character to the far side.
   if(start<r-1e-8)return (a.x-z.x)*dx+(a.y-z.y)*ASPECT*dy<-1e-10||distance(z,b)<start-1e-8;
@@ -155,7 +160,22 @@ function copyForTick(from,to){
 }
 function shapeKey(z){const t=z.top;return [z.id,z.type,z.x,z.y,z.rx,z.ry,t?.x,t?.y,t?.rx,t?.ry].join(',');}
 function layoutKey(s,obs=obstacles(s)){let k=obs.map(shapeKey).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage;if(World.streamPreviewOpen(s))k+='|'+s.layoutRevision+':'+(World.streamClosed(s)?World.streamSpread(s):'open');for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
-const EDGE_POINTS=4096,EDGE_LIMIT=36000;
+const EDGE_POINTS=4096,EDGE_PAGE_SIZE=256,EDGE_PAGE_LIMIT=4096;
+// Adjacent destination IDs share a small byte array. Evict a page at a time
+// so a busy route cannot discard the visibility work of the whole forest.
+function cachedEdge(edges,key){
+ return edges.get(Math.floor(key/EDGE_PAGE_SIZE))?.[key%EDGE_PAGE_SIZE]||0;
+}
+function rememberEdge(edges,key,allowed){
+ const index=Math.floor(key/EDGE_PAGE_SIZE);
+ let page=edges.get(index);
+ if(!page){
+  if(edges.size>=EDGE_PAGE_LIMIT)edges.delete(edges.keys().next().value);
+  page=new Uint8Array(EDGE_PAGE_SIZE);
+  edges.set(index,page);
+ }
+ page[key%EDGE_PAGE_SIZE]=allowed?2:1;
+}
 // Fixed waypoints meet the same obstacles on later routes. The crowd and caller's temporary bounds
 // are still checked for every candidate; a link can differ by direction when a friend can walk out.
 function edgeChecks(s,obs,search,assigned,nodes,stableEnd){
@@ -173,7 +193,9 @@ function edgeChecks(s,obs,search,assigned,nodes,stableEnd){
  if(!cache.profiles.has(actor))cache.profiles.set(actor,cache.profiles.size);
  const base=cache.profiles.get(actor)*EDGE_POINTS*EDGE_POINTS;
  const points=[];
- for(let i=2;i<stableEnd;i++){
+ // A friend often asks about several objects before moving. Its starting
+ // point and previously checked destinations are reusable in the same layout.
+ for(let i=0;i<stableEnd;i++){
   const q=nodes[i],key=q.x+','+q.y;
   if(!cache.points.has(key))cache.points.set(key,cache.points.size);
   points[i]=cache.points.get(key);
@@ -193,15 +215,19 @@ function avoidsBounds(a,b,bounds){
   return Math.max(l,t,0)<Math.min(r,d,1);
  });
 }
-function route(s,start,end,id,avoidFriends=false,bounds){
+function route(s,start,end,id,avoidFriends=false,bounds,reach){
  const bank=streamRouteBank(s,start,end);
  if(bank===false)return null;
  let memo=null,key=null;if(!bounds&&!avoidFriends&&start&&end&&s&&typeof s==='object'){const p=id&&s.individuals?.find(x=>x.id===id);key=(LEGACY?'L':'P')+'|'+(p?diameter(p)+'|'+(p.shelter?.facilityId||'')+'|'+(p.shelter?.phase==='moving'):'-')+'|'+iceAccess(s,id)+'|'+start.x+','+start.y+'|'+end.x+','+end.y;
   const lk=layoutKey(s);memo=routeMemo.get(s);if(!memo||memo.lk!==lk){memo={lk,map:new Map()};routeMemo.set(s,memo);}if(memo.map.has(key)){const r=memo.map.get(key);return r&&r.map(q=>({...q}));}}
- let out=routeOnce(s,start,end,id,avoidFriends,bounds,bank);if(!out&&!LEGACY){LEGACY=true;try{out=routeOnce(s,start,end,id,avoidFriends,bounds,bank);}finally{LEGACY=false;}}
- if(memo){if(memo.map.size>4000)memo.map.clear();memo.map.set(key,out&&out.map(q=>({x:q.x,y:q.y})));}return out;
+ let out=routeOnce(s,start,end,id,avoidFriends,bounds,bank,reach);if(!out&&!LEGACY){LEGACY=true;try{out=routeOnce(s,start,end,id,avoidFriends,bounds,bank,reach);}finally{LEGACY=false;}}
+ if(memo&&out!==true){if(memo.map.size>4000)memo.map.clear();memo.map.set(key,out&&out.map(q=>({x:q.x,y:q.y})));}return out;
 }
-function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
+function reachability(s,start,id,find=route){
+ const exhausted=new Map();
+ return end=>!!find(s,start,end,id,false,undefined,exhausted);
+}
+function routeOnce(s,start,end,id,avoidFriends,bounds,bank,reach){
  if(!end||bounds?.some(box=>inBounds(end,box)))return null;
  const obs=obstacles(s),friend=s.individuals.find(p=>p.id===id),actor=avoidFriends&&friend;
  // No detour can enter another friend's footprint. Still let a friend that starts
@@ -219,9 +245,19 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
  const clearDynamic=(a,b)=>avoidsBounds(a,b,bounds)&&(!actor||clearFriends(s,actor,a,b));
  const clear=(a,b)=>clearDynamic(a,b)&&segment(s,a,b,id,obs,search);
  if(!walk(end))return null;if(clear(start,end))return [end];
+ const lake=World.LAKE,farX=Math.max(start.x,end.x);
+ const creekNodes=stream&&Math.max(start.y,end.y)>=stream.box.y0;
+ const lakeNodes=farX>lake.cx&&World.lakeOpen(s)&&!search.ice;
+ const reedNodes=farX>=1.25;
+ // A failed search fully visits everything reachable from the same start.
+ // For a nearby alternative doorway with the same waypoint rules, only its
+ // incoming links need testing. Callers that need a path still run A*.
+ const graph=reach&&[LEGACY,!!bank,!!creekNodes,lakeNodes,reedNodes].join(':');
+ const visited=reach?.get(graph);
+ if(visited)return visited.some(q=>clear(q,end))||null;
  const nodes=[{x:start.x,y:start.y},{x:end.x,y:end.y}];
  const usable=q=>(!bank||bank(q))&&walk(q);
- if(stream&&Math.max(start.y,end.y)>=stream.box.y0){
+ if(creekNodes){
   if(!search.closed)for(const crossing of stream.crossings)for(const q of crossing.nodes)if(usable(q))nodes.push(q);
   // A bend can hide a dry approach from the crossing. Keep a few guide points along its banks.
   for(const polygon of stream.outlines)for(let i=4;i<polygon.length-4;i+=12){
@@ -233,8 +269,7 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
   }
  }
  // Give the visibility graph corners around open water for trips to and from the far bank.
- const lake=World.LAKE;
- if(Math.max(start.x,end.x)>lake.cx&&World.lakeOpen(s)&&!search.ice){
+ if(lakeNodes){
   for(let k=0;k<16;k++){
    const angle=k*Math.PI/8;
    const q={x:lake.cx+Math.cos(angle)*lake.ru*1.19,y:lake.cy+Math.sin(angle)*lake.rv*1.19};
@@ -243,7 +278,7 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
  }
  // Expanded corners around fixed footprints form a small deterministic visibility graph.
  for(const z of obs){
-  if(z.type==='reed'&&Math.max(start.x,end.x)<1.25)continue;
+  if(z.type==='reed'&&!reedNodes)continue;
   const rx=z.rx+.018,ry=z.ry+(z.type==='reed'?.009:.018);
   const corners=[[-rx,-ry],[rx,-ry],[-rx,ry],[rx,ry]];
   if(z.type!=='reed')corners.push([0,-ry],[0,ry],[-rx,0],[rx,0]);
@@ -265,13 +300,12 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
  function canLink(i,j){
   const a=nodes[i],b=nodes[j],from=fixedEdges?.points[i],to=fixedEdges?.points[j];
   if(from===undefined||to===undefined)return clear(a,b);
-  if(!clearDynamic(a,b))return false;
   const {edges,base}=fixedEdges,key=base+from*EDGE_POINTS+to;
-  const known=edges.get(key);
-  if(known!==undefined)return known;
+  const known=cachedEdge(edges,key);
+  if(known===1||!clearDynamic(a,b))return false;
+  if(known===2)return true;
   const ok=segment(s,a,b,id,obs,search);
-  if(edges.size>=EDGE_LIMIT)edges.clear();
-  edges.set(key,ok);
+  rememberEdge(edges,key,ok);
   return ok;
  }
  // 0.7.0 (many friends): A* instead of plain Dijkstra. The heuristic is the straight distance to the end (never more than
@@ -279,7 +313,9 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
  const cost=nodes.map(()=>Infinity),prev=[],done=new Set(),h=nodes.map(q=>distance(q,end));cost[0]=0;
  while(done.size<nodes.length){let i=-1;for(let j=0;j<nodes.length;j++)if(!done.has(j)&&Number.isFinite(cost[j])&&(i<0||cost[j]+h[j]<cost[i]+h[i]))i=j;if(i<0||!Number.isFinite(cost[i]))break;if(i===1){const path=[];for(let k=1;k!==0;k=prev[k])path.unshift(nodes[k]);return path;}done.add(i);
   for(let j=1;j<nodes.length;j++)if(!done.has(j)){const c=cost[i]+distance(nodes[i],nodes[j]);if(c<cost[j]&&c+h[j]<=cost[1]+1e-9&&canLink(i,j)){cost[j]=c;prev[j]=i;}}
- }return null;
+ }
+ if(reach)reach.set(graph,[...done].slice(1).map(i=>nodes[i]));
+ return null;
 }
 function placement(s,id,p,correct=true){
  const pet=s.individuals.find(x=>x.id===id);if(!pet||!pet.active||pet.mounted)return {ok:false,message:'지금은 옮길 수 없어요.'};
@@ -513,5 +549,5 @@ function stepDirectly(s,p,to){
  p.x+=(to.x-p.x)*moved/d;p.y+=(to.y-p.y)*moved/d;
  return {kind:g.kind,path:[from,{x:p.x,y:p.y}],distance:moved,duration:moved/g.speed,arrived:moved===d};
 }
-return {diameter,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,copyForTick,placement,gait,travel,floodSeparates,preparePassing,passageStep,canStepDirectly,stepDirectly,rockTop,onRock};
+return {diameter,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,reachability,copyForTick,placement,gait,travel,floodSeparates,preparePassing,passageStep,canStepDirectly,stepDirectly,rockTop,onRock};
 });

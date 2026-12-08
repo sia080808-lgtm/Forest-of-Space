@@ -484,6 +484,32 @@ test('a narrow or incomplete creek never qualifies for the flooded-bank shortcut
  assert.equal(waterway.partition(waterway.bankGeometry(main.filter(p=>p.x>box.x0)),box,.012),null);
 });
 
+test('the creek route shortcut skips dry segments without skipping any wet samples',()=>{
+ const base=Waterway.geometry(Waterway.defaultLayout);
+ let wet=0,dry=0;
+ for(const spread of [1,1.08,1.2]){
+  const channel=Waterway.bankGeometry(base.main,spread);
+  for(let i=0;i<55;i++){
+   for(let j=0;j<15;j++){
+    const a={x:-.28+i*.055,y:1.65+j*.075};
+    const b={x:a.x+((i*7+j)%11-5)*.098,y:a.y+((i+j*3)%11-5)*.071};
+    const {min,max}=Math;
+    const left=min(a.x,b.x),top=min(a.y,b.y),right=max(a.x,b.x),bottom=max(a.y,b.y);
+    const possible=Waterway.overlapsSegment(channel,a,b,left,top,right,bottom);
+    const n=Math.max(1,Math.ceil(F.Space.distance(a,b)/.012));
+    for(let k=0;k<=n;k++){
+     const q={x:a.x+(b.x-a.x)*k/n,y:a.y+(b.y-a.y)*k/n};
+     if(!Waterway.contains(channel,q))continue;
+     wet++;
+     assert.equal(possible,true);
+    }
+    if(!possible&&Waterway.overlaps(channel,left,top,right,bottom))dry++;
+   }
+  }
+ }
+ assert(wet>1000&&dry>1000,'test both wet samples and the dry segments that used to be sampled');
+});
+
 test('mirroring a fixture or stream plant preserves the placement and survives storage',()=>{
  const s=decoratedCreek(),W=F.World;
  const bridge=W.streamCrossings(s)[0],pin=F.clone(W.streamLayout(s)),balance=s.sunlight.balance;

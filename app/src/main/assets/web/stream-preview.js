@@ -10,6 +10,8 @@
   [960,960],[960,1200],[1200,960],[1200,1200],[1440,960],[1440,1200],
   [1680,1200],[1440,1440],[1680,1440],[1920,1440],[1680,1680],[1920,1680],[1920,1920]
  ];
+ const bankRight=Math.max(...bankTiles.map(([x])=>x))+TILE_SIZE;
+ const bankBottom=Math.max(...bankTiles.map(([,y])=>y))+TILE_SIZE;
  // The painted banks sit around 36% and 64% of the source image.
  const BANK_SPREAD=1/.28;
  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
@@ -374,6 +376,31 @@
    this.scene.rememberSprite(c,'stream-crossing',prop.id,dry,box);
   }
 
+  drawBankPaper(c,image,originX,originY,view,w,h){
+   if(c!==this.scene.ctx||!view){drawBanks(c,image,originX,originY,view,w,h);return;}
+   const {a,d,e,f}=c.getTransform(),canvas=c.canvas;
+   const key=[a,d,e,f,w,h,canvas.width,canvas.height].join(':');
+   const last=this.bankPaper;
+   if(last?.key!==key||last.image!==image){
+    this.bankPaper={key,image};
+    drawBanks(c,image,originX,originY,view,w,h);
+    return;
+   }
+   if(!last.layer){
+    const x=Math.max(0,Math.floor(originX*a+e));
+    const y=Math.max(0,Math.floor(originY*d+f));
+    const right=Math.min(canvas.width,Math.ceil((originX+bankRight)*a+e));
+    const bottom=Math.min(canvas.height,Math.ceil((originY+bankBottom)*d+f));
+    if(right<=x||bottom<=y)return;
+    const layer=ForestEffects.canvas(right-x,bottom-y),ink=layer.getContext('2d');
+    ink.setTransform(a,0,0,d,e-x,f-y);
+    ink.imageSmoothingQuality=c.imageSmoothingQuality;
+    drawBanks(ink,image,originX,originY,view,w,h);
+    Object.assign(last,{layer,x,y});
+   }
+   c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(last.layer,last.x,last.y);c.restore();
+  }
+
   draw(c,w,h,s,view,creekWater=[]){
    const scene=this.scene,banks=scene.assets.southernWatercolor,art=scene.sa('terrain');
    const g=Forest.World.streamGeometry(s);
@@ -388,7 +415,7 @@
    const bakedIce=ice===1&&spread===0&&scene.assets.streamIceBanks;
    const originX=track.x*w,originY=track.y*h;
    let paths;
-   drawBanks(c,bakedIce||banks,originX,originY,view,w,h);
+   this.drawBankPaper(c,bakedIce||banks,originX,originY,view,w,h);
    if(!bakedIce){
     if(!this.motion){
      const polygon=outlines[0];

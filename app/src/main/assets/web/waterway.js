@@ -113,16 +113,22 @@ function outline(line,spread){
 }
 
 function bankGeometry(main,spread=1){
- const outlines=[outline(main,spread)],bins=[];
+ const outlines=[outline(main,spread)],bins=[],bands=[];
  for(const [index,polygon] of outlines.entries()){
   for(let i=0;i<polygon.length;i++){
    const a=polygon[i],b=polygon[(i+1)%polygon.length];
    const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x);
-   for(let k=Math.floor((left+1)/BIN);k<=Math.floor((right+1)/BIN);k++)(bins[k]??=[]).push({a,b,index,left,right});
+   const top=Math.min(a.y,b.y),bottom=Math.max(a.y,b.y);
+   for(let k=Math.floor((left+1)/BIN);k<=Math.floor((right+1)/BIN);k++){
+    (bins[k]??=[]).push({a,b,index,left,right});
+    const band=bands[k]??={top,bottom};
+    band.top=Math.min(band.top,top);
+    band.bottom=Math.max(band.bottom,bottom);
+   }
   }
  }
  const box=outlines.flat().reduce((v,p)=>({x0:Math.min(v.x0,p.x),x1:Math.max(v.x1,p.x),y0:Math.min(v.y0,p.y),y1:Math.max(v.y1,p.y)}),{x0:Infinity,x1:-Infinity,y0:Infinity,y1:-Infinity});
- return {main,outlines,bins,box};
+ return {main,outlines,bins,box,bands};
 }
 
 function geometry(layout){
@@ -208,6 +214,23 @@ function onLink(p,a,b){
 function onStep(g,p){return g.crossings.some(c=>c.nodes.some((b,i)=>i>0&&onLink(p,c.nodes[i-1],b)));}
 function stepLink(g,a,b){return g.crossings.some(c=>c.nodes.some((q,i)=>i>0&&onLink(a,c.nodes[i-1],q)&&onLink(b,c.nodes[i-1],q)));}
 function overlaps(g,left,top,right,bottom){return right>=g.box.x0&&left<=g.box.x1&&bottom>=g.box.y0&&top<=g.box.y1;}
+
+// Inside every x-bin, the channel is between the lowest and highest bank edges.
+// A segment outside those bands cannot hit water at any of the route samples.
+function overlapsSegment(g,a,b,left,top,right,bottom){
+ if(!overlaps(g,left,top,right,bottom))return false;
+ const slope=b.x===a.x?0:(b.y-a.y)/(b.x-a.x),margin=1e-9;
+ const first=Math.floor((Math.max(left,g.box.x0)+1)/BIN),last=Math.floor((Math.min(right,g.box.x1)+1)/BIN);
+ for(let k=first;k<=last;k++){
+  const band=g.bands[k];
+  if(!band||bottom+margin<band.top||top-margin>band.bottom)continue;
+  if(a.x===b.x)return true;
+  const x0=Math.max(left,k*BIN-1-margin),x1=Math.min(right,(k+1)*BIN-1+margin);
+  const y0=a.y+(x0-a.x)*slope,y1=a.y+(x1-a.x)*slope;
+  if(Math.max(y0,y1)+margin>=band.top&&Math.min(y0,y1)-margin<=band.bottom)return true;
+ }
+ return false;
+}
 
 function crossedBank(g){
  const turn=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
@@ -335,5 +358,5 @@ function fixedLayout(input){
  return {layout,storedCrossings};
 }
 
-return Object.freeze({defaultLayout,fixedLayout,defaults,previousDefaults,legacyDefaults,crossingIds,bankPropIds,bankPins,minX,maxX,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints});
+return Object.freeze({defaultLayout,fixedLayout,defaults,previousDefaults,legacyDefaults,crossingIds,bankPropIds,bankPins,minX,maxX,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,overlapsSegment,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints});
 });

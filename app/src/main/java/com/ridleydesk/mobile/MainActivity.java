@@ -40,11 +40,12 @@ import java.util.concurrent.Executors;
 /** Offline Android shell. The bridge is reachable only by bundled assets. */
 public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net/";
-    private static final int EXPORT = 40, IMPORT = 41;
+    private static final int EXPORT = 40, IMPORT = 41, EXPORT_FRAME_REPORT = 42;
     private static final int MAX_BYTES = 16 * 1024 * 1024;
     private WebView web;
     private AtomicFile state;
     private PhotoAlbum photoAlbum;
+    private final AndroidFrameTrace frameTrace = new AndroidFrameTrace();
     private String pendingExport;
     private boolean loaded, foreground;
     private static long lastCheckpointArchive = 0;
@@ -178,12 +179,20 @@ public final class MainActivity extends Activity {
             return "";
         }
         @JavascriptInterface public void exportBackup(String json) {
-            if (json.length() > MAX_BYTES) { message("백업 크기가 너무 큽니다."); return; }
+            exportDocument(json, "Forest-of-Space-", EXPORT, MAX_BYTES);
+        }
+        @JavascriptInterface public boolean beginFrameMeasurement() { return frameTrace.start(getWindow()); }
+        @JavascriptInterface public String finishFrameMeasurement() { return frameTrace.finish(); }
+        @JavascriptInterface public void exportFrameReport(String json) {
+            exportDocument(json, "Forest-Frame-Trace-", EXPORT_FRAME_REPORT, 4 * 1024 * 1024);
+        }
+        private void exportDocument(String json, final String prefix, final int request, int maxBytes) {
+            if (json == null || json.length() > maxBytes) { message("내보낼 파일 크기가 너무 큽니다."); return; }
             pendingExport = json;
             runOnUiThread(new Runnable() { @Override public void run() {
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE);
-                i.putExtra(Intent.EXTRA_TITLE, "Forest-of-Space-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".json");
-                try { startActivityForResult(i, EXPORT); } catch (Exception e) { message("파일 저장 앱을 열 수 없습니다."); }
+                i.putExtra(Intent.EXTRA_TITLE, prefix + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".json");
+                try { startActivityForResult(i, request); } catch (Exception e) { pendingExport = null; message("파일 저장 앱을 열 수 없습니다."); }
             } });
         }
         @JavascriptInterface public void importBackup() {
@@ -343,12 +352,12 @@ public final class MainActivity extends Activity {
         if (result != RESULT_OK || data == null || data.getData() == null) { pendingExport = null; return; }
         Uri uri = data.getData();
         try {
-            if (request == EXPORT && pendingExport != null) {
+            if ((request == EXPORT || request == EXPORT_FRAME_REPORT) && pendingExport != null) {
                 try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
                     if (out == null) throw new IllegalStateException();
                     out.write(pendingExport.getBytes(StandardCharsets.UTF_8));
                 }
-                pendingExport = null; message("백업 파일을 저장했어요.");
+                pendingExport = null; message(request == EXPORT_FRAME_REPORT ? "프레임 기록 파일을 저장했어요." : "백업 파일을 저장했어요.");
             } else if (request == IMPORT) {
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                 try (InputStream in = getContentResolver().openInputStream(uri)) {
@@ -372,5 +381,5 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume() { super.onResume(); foreground = true; if (web != null) { web.onResume(); if (loaded) web.evaluateJavascript("RidleyApp.nativeResume()", null); } }
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); /* No large backup payload in Bundle. */ }
-    @Override protected void onDestroy() { if (web != null) { web.removeJavascriptInterface("RidleyNative"); web.destroy(); web = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { frameTrace.close(); if (web != null) { web.removeJavascriptInterface("RidleyNative"); web.destroy(); web = null; } super.onDestroy(); }
 }

@@ -24,7 +24,7 @@ const make=(w,h)=>{
 const earthyPale=new Set(['dico','dicoYoung','madiLeaf','madiBakedLeaf']);
 function layerPixels(canvas,full,recolor,split,topLeaf,preserveWater,paleBase){
  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
- const src=c.getImageData(0,0,w,h),leaf=split?make(w,h):canvas,lc=leaf.getContext('2d');
+ const src=c.getImageData(0,0,w,h),leaf=split?make(w,h):canvas,lc=leaf.getContext('2d',{willReadFrequently:true});
  const art=split?lc.createImageData(w,h):src;
  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i+=4){
   const r=src.data[i],g=src.data[i+1],b=src.data[i+2],a=src.data[i+3];
@@ -272,7 +272,7 @@ function texture(src,key,state,rect){
  const w=Math.max(1,Math.round(r[2]*k)),artHeight=Math.max(1,Math.round(r[3]*k));
  // A low frond needs transparent room below it to bend without moving its attachment.
  const padding=dry?Math.round(artHeight*(shape.dryPad||0)):0;
- const h=artHeight+padding,canvas=make(w,h),c=canvas.getContext('2d');
+ const h=artHeight+padding,canvas=make(w,h),c=canvas.getContext('2d',{willReadFrequently:true});
  c.drawImage(src,...r,0,0,w,artHeight);
  const apart=full||dry;
  const paleBase=earthyPale.has(key)?171:206;

@@ -90,9 +90,16 @@ function drawSet(c,a,set,p,opt,t,part){
  // The pendant leaves hang from the cheeks: their top stays attached and only the lower part swings (drawn in thin
  // horizontal strips, each shifted more the further it hangs), so a leaf bends instead of coming apart from the face.
  const bend=(k,py,ang,lift,snowy)=>{const im=L(k);if(!im)return;if(Math.abs(ang)<1e-4&&Math.abs(lift)<1e-4){img(k,snowy);return;}
-  // each strip is clipped on the canvas and the whole layer is drawn shifted inside it: no resampled strip edges
-  const top=Math.max(0,Math.floor(py-40)),span=420-py;c.save();c.beginPath();c.rect(-60,-60,600,top+60);c.clip();c.drawImage(im,0,0,480,420);c.restore();
-  for(let y=top;y<420;y+=STRIP){const h=Math.min(STRIP,420-y),f=Math.max(0,(y+h/2-py)/span),w=f*f*(3-2*f),dx=-ang*span*w,dy=-lift*span*.35*w;c.save();c.beginPath();c.rect(-60,y+dy-.75,600,h+1.5);c.clip();c.drawImage(im,dx,dy,480,420);c.restore();}
+  // Draw just the sampled rows of each strip, with the original overlapping edges.
+  const sx=im.width/480,sy=im.height/420,top=Math.max(0,Math.floor(py-40)),span=420-py;
+  if(top>0)c.drawImage(im,0,0,im.width,top*sy,0,0,480,top);
+  for(let y=top;y<420;y+=STRIP){
+   const h=Math.min(STRIP,420-y),f=Math.max(0,(y+h/2-py)/span),w=f*f*(3-2*f);
+   const dx=-ang*span*w,dy=-lift*span*.35*w;
+   const left=Math.max(0,-60-dx),right=Math.min(480,540-dx);
+   const start=Math.max(0,y-.75),height=Math.min(420,y+h+.75)-start,width=right-left;
+   c.drawImage(im,left*sx,start*sy,width*sx,height*sy,left+dx,start+dy,width,height);
+  }
   if(snowy&&E)E.snow(c,im,snow,0,0,480,420);};
  const bentLive=bend;
  const bendCached=(k,py,ang,lift,snowy)=>{const im=L(k);if(!im)return;if(Math.abs(ang)<1e-4&&Math.abs(lift)<1e-4||Math.abs(ang)>BAKE_SMALL||Math.abs(lift)>BAKE_SMALL)return bentLive(k,py,ang,lift,snowy);
@@ -138,10 +145,13 @@ function drawLocal(c,a,opt={}){
  const paint=part=>{
   for(const [set,alpha] of sets){
    if(alpha<1){
-    const cv=layerBuffer(),cc=cv.getContext('2d');cc.setTransform(1,0,0,1,0,0);cc.clearRect(0,0,cv.width,cv.height);cc.translate(0,60);
+    const matrix=c.getTransform();
+    const scale=Math.min(1,Math.ceil(Math.max(Math.hypot(matrix.a,matrix.b),Math.hypot(matrix.c,matrix.d))*6)/4)||1;
+    const cv=layerBuffer(scale),cc=cv.getContext('2d');cc.setTransform(1,0,0,1,0,0);cc.clearRect(0,0,cv.width,cv.height);
+    cc.setTransform(scale,0,0,scale,0,60*scale);
     const M=drawSet(cc,a,set,p,{...opt,kind},t,part);
     if(part!=='base')water(cc,M,set,p,t,opt);
-    c.save();c.globalAlpha*=alpha;c.drawImage(cv,0,-60);c.restore();
+    c.save();c.globalAlpha*=alpha;c.drawImage(cv,0,-60,480,540);c.restore();
    }else{
     const M=drawSet(c,a,set,p,{...opt,kind},t,part);
     if(part!=='base')water(c,M,set,p,t,opt);
@@ -157,7 +167,11 @@ function drawLocal(c,a,opt={}){
  }
  c.restore();return p;
 }
-let buffer=null;function layerBuffer(){if(!buffer){buffer=typeof document!=='undefined'?document.createElement('canvas'):require('@napi-rs/canvas').createCanvas(480,540);buffer.width=480;buffer.height=540;}return buffer;}
+const layerBuffers=new Map();
+function layerBuffer(scale){
+ if(!layerBuffers.has(scale))layerBuffers.set(scale,makeCanvas(480*scale,540*scale));
+ return layerBuffers.get(scale);
+}
 // draw in the common 1254-px rig frame (feet at 627,1065.9), the same frame every friend uses
 function draw(c,a,opt={}){c.save();c.translate(627,1065.9);c.scale(K,K);drawLocal(c,a,opt);c.restore();}
 return {SIZE,K,HUDDLE,files,META,LAYERS,WET_ON,WET_FULL,pose,wetness,draw,drawLocal};
