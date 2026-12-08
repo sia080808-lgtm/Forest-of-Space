@@ -1,10 +1,9 @@
-// 0.8.1 계절 풍경 (SRS v2.31 SE-16~): the paper background stays, the objects take the season's ink-wash pictures, season
-// props, winter snow cover and footprints, seasonal footsteps and music. Render/audio only: the state never changes.
+// Seasonal ink-wash art, ground paper, snow cover, seasonal footsteps and music are render/audio only.
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const web=path.resolve(__dirname,'../../app/src/main/assets/web'),F=require(web+'/engine'),E=F.Environment,Au=require(web+'/audio');
 const game=()=>{const s=F.create(0,6);s.started=true;s.environment.calendar={start:0};return s;};
 
-test('SE-16 the paper background never changes with the season (no seasonal colour over the world)',()=>{
+test('SE-16 weather and time use the same lighting in every season',()=>{
  const s=game(),grade=t=>{s.worldTick=t;return JSON.stringify(E.lighting(s));};
  // same time of day and weather in every season gives the same world grade
  for(const t of [600+3600,600+7200,600+10800])a.equal(grade(t),grade(600));

@@ -1,5 +1,8 @@
 'use strict';
 const LANDSCAPE_OVERLAP=36;
+const GROUND_TONES={
+ spring:[244,244,231],summer:[236,240,223],autumn:[243,232,216],winter:[241,244,246]
+};
 const LAKE_LIFE_SPRITES=['strider','snail','eggs','tadpole','frog','frogswim','nymph','dragonfly','beetle','medaka','larva','pupa','mosquito'];
 const LAKE_JOURNAL_KIND={eggs:'frog',tadpole:'frog',frogswim:'frog',nymph:'dragonfly',pupa:'larva',mosquito:'larva'};
 const LAKE_LIFE_SIZE={strider:16,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8,pupa:9,mosquito:12};
@@ -2833,7 +2836,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   for(const [x,y,rx,ry,opacity] of OUTER_SCENERY[id].washes){
    c.save();c.translate(((x-region.x0)*w+pad)*.5,((y-region.y0)*h+pad)*.5);c.scale(1,ry/rx);
    const wash=c.createRadialGradient(0,0,0,0,0,rx);
-   wash.addColorStop(0,'rgba('+tint+','+opacity+')');wash.addColorStop(1,'rgba('+tint+',0)');
+   wash.addColorStop(0,'rgba('+tint+','+(opacity*.18)+')');wash.addColorStop(1,'rgba('+tint+',0)');
    c.fillStyle=wash;c.fillRect(-rx,-rx,rx*2,rx*2);c.restore();
   }
   this.outerFloors.set(key,floor);
@@ -3414,9 +3417,24 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(cached?.connected===connected)return cached.image;
   const scale=Math.min(1,1080/source.width,1152/source.height);
   const w=Math.round(source.width*scale),h=Math.round(source.height*scale);
-  const image=ForestEffects.canvas(w,h),c=image.getContext('2d');
+  const image=ForestEffects.canvas(w,h),c=image.getContext('2d',{willReadFrequently:true});
+  let shore;
+  if(lake&&this.assets.lakeIce){
+   c.drawImage(this.assets.lakeIce,0,0,w,h);
+   shore=c.getImageData(0,0,w,h).data;
+   c.clearRect(0,0,w,h);
+  }
   c.drawImage(source,0,0,w,h);
-  // The forest and lake overlap along their shared side. Feather only the surrounding paper.
+  const pixels=c.getImageData(0,0,w,h),{data}=pixels;
+  // Keep the painted features and water while letting the common paper show through the dry ground.
+  for(let i=0;i<data.length;i+=4){
+   const light=.2126*data[i]+.7152*data[i+1]+.0722*data[i+2];
+   const detail=Math.max(0,Math.min(1,(224-light)/53));
+   const water=shore?Math.min(1,shore[i+3]/145):0;
+   data[i+3]*=Math.max(detail,water);
+  }
+  c.putImageData(pixels,0,0);
+  // Soften any remaining brushwork at the edge of each painting.
   const fade=(width,height,first,last)=>{
    const g=c.createLinearGradient(0,0,width,height);
    if(first){g.addColorStop(0,'transparent');g.addColorStop(first*.35,'rgba(0,0,0,.27)');g.addColorStop(first,'black');}
@@ -3429,24 +3447,43 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.terrainEdges.set(source,{connected,image});
   return image;
  }
+ paperGrain(c){
+  if(!this.groundGrain){
+   const size=128,tile=ForestEffects.canvas(size,size),g=tile.getContext('2d');
+   const grain=g.createImageData(size,size);
+   let seed=829;
+   for(let i=0;i<grain.data.length;i+=4){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const tone=seed>>>28;
+    grain.data[i]=grain.data[i+1]=grain.data[i+2]=tone<8?0:255;
+    grain.data[i+3]=Math.abs(tone-8)*.5;
+   }
+   g.putImageData(grain,0,0);
+   this.groundGrain=c.createPattern(tile,'repeat');
+  }
+  return this.groundGrain;
+ }
  drawPaper(c,w,h,cal){
-  const paper=this.assets.garden;
-  c.drawImage(paper,paper.width*.44,paper.height*.02,paper.width*.16,paper.height*.1,0,0,w,h);
-  const cold=seasonAmount(cal,'winter');
-  if(cold){c.fillStyle='rgba(155,172,178,'+(.14*cold)+')';c.fillRect(0,0,w,h);}
-  const thaw=cal?.id==='spring';
+  const tone=GROUND_TONES[cal?.id]??GROUND_TONES.spring;
+  const prior=GROUND_TONES[cal?.prev]??tone,blend=cal?.blend??1;
+  const cold=seasonAmount(cal,'winter'),thaw=cal?.id==='spring';
+  let snowTint=0;
   if(cold||thaw){
    const s=this.state(),snow=ForestEffects.groundSnow(c,s,Forest.World.bounds(s),this.w,this.h,thaw);
-   const wash=snow.blanket*(thaw||cal.id==='winter'?1:cold);
-   if(wash>.005){c.fillStyle='rgba(245,248,247,'+(.92*wash)+')';c.fillRect(0,0,w,h);}
+   snowTint=snow.blanket*(thaw||cal.id==='winter'?1:cold)*.64;
   }
+  const snowPaper=[246,248,249];
+  const base=tone.map((value,i)=>Math.round((prior[i]+(value-prior[i])*blend)*(1-snowTint)+snowPaper[i]*snowTint));
+  c.fillStyle='rgb('+base.join(',')+')';c.fillRect(0,0,w,h);
+  const grain=this.paperGrain(c);
+  if(grain){c.fillStyle=grain;c.fillRect(0,0,w,h);}
  }
  drawLandscape(c,w,h,s,trees,cal,view,fish,reedLayers,creekWater){
   const W=Forest.World,reedCover=W.lakeOpen(s)&&(cal?.id==='spring'||seasonAmount(cal,'winter')>0||W.iceState(s).amount>0);
   this.drawFloor(c,w,h,trees,cal,view,fish,reedCover,reedLayers);
   this.drawOuterLand(c,w,h,s,cal,view,false);
-  if(W.streamPreviewOpen(s))this.streamPreview?.draw(c,w,h,s,view,creekWater);
   this.seasonProps(c,w,h,view,trees);
+  if(W.streamPreviewOpen(s))this.streamPreview?.draw(c,w,h,s,view,creekWater);
   this.drawOuterLand(c,w,h,s,cal,view,true);
   this.drawMeadowPlants(c,w,h,s,cal,view);
   if(reedCover)this.drawReeds(c,s,w,h,view,cal,W.frozen(s),fish?.reedWave,reedLayers);
