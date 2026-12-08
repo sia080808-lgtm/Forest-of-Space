@@ -1986,6 +1986,20 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.match(win.document.querySelector(stored).textContent,/보관 중/);
  click(stored);click('[data-action="restore-object-save"]');
  assert.ok(W.Reeds.at(saved,'reed-7'));
+ click(category('all'));
+ const builtIn='[data-action="move-creek-prop"][data-id="stream-fall"]';
+ const creekEditor=scene.streamPreview;
+ const sun=saved.sunlight.balance;
+ click(builtIn);
+ assert.equal(creekEditor.storeButton.hidden,false);
+ creekEditor.storeButton.click();
+ assert.ok(!W.streamGeometry(saved).fixtures.some(p=>p.id==='stream-fall'));
+ assert.match(win.document.querySelector(builtIn).textContent,/보관 중/);
+ click(builtIn);
+ assert.equal(creekEditor.saveButton.disabled,false);
+ creekEditor.saveButton.click();
+ assert.ok(W.streamGeometry(saved).fixtures.some(p=>p.id==='stream-fall'));
+ assert.equal(saved.sunlight.balance,sun);
  click('[data-action="editor-mode"][data-id="shop"]');click(category('plant'));
  for(const kind of ['reed','creek-touch-me-not','creek-watermilfoil'])assert.ok(win.document.querySelector(shopCard(kind)));
  assert.equal(win.document.querySelector(shopCard('willow')),null);
@@ -2048,7 +2062,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(stream.saveButton.disabled,true);
  stream.cancelButton.click();
  assert.equal(W.streamKits(saved),kits);
- console.log('PASS: Crossing card tracks water level, plants store and restore, regional journals open, and waterway undo preserves the kit');
+ console.log('PASS: Crossing card tracks water level, plants and waterfall store and restore, regional journals open, and waterway undo preserves the kit');
 }
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');

@@ -63,6 +63,7 @@ const kind=id=>typeIds.get(id);
 const artKey=id=>kind(id)??id;
 const artPath=id=>'assets/forest/creek-neighbors/'+artKey(id).slice(6)+'.webp';
 const records=s=>s.world?.creekDecor??[];
+const storedBanks=s=>s.world?.storedCreekBanks??[];
 const flipped=(s,id)=>s.world.creekFlips?.[id]===true;
 const isPlant=id=>Object.hasOwn(PLANTS,kind(id));
 const spacing=(a,b)=>isPlant(a)||isPlant(b)?.112:.23;
@@ -86,7 +87,11 @@ function growth(s,record){
  return {age,stage,flower:stage===2&&flowerSeason(Env.calendar(s)),remaining:stage===0?600-age:stage===1?1800-age:0};
 }
 function validateDecor(s){
- const list=s.world.creekDecor,flips=s.world.creekFlips;
+ const list=s.world.creekDecor,flips=s.world.creekFlips,stored=s.world.storedCreekBanks;
+ if(stored!==undefined&&(!World.southOpen(s)||!Array.isArray(stored)||
+  new Set(stored.map(p=>p?.id)).size!==stored.length||
+  stored.some(p=>!p||!Object.hasOwn(HABITATS,p.id)||!Number.isFinite(p.x)||!Number.isFinite(p.y)||
+   !World.creekRegionPoint(s,p))))throw Error('보관한 시냇가 둑 사물을 확인해 주세요.');
  if(flips!==undefined&&(!flips||typeof flips!=='object'||Array.isArray(flips)||!World.southOpen(s)||
   Object.entries(flips).some(([id,value])=>value!==true||
    !(id===FALL||Waterway.crossingIds.includes(id)||Object.hasOwn(HABITATS,id)||Array.isArray(list)&&list.some(p=>p?.id===id)))))
@@ -145,7 +150,7 @@ function sites(s,cached=true){
  if(cache?.revision===s.layoutRevision&&cache.world===s.deviceId)return cache.sites;
  const pins=s.world.creekBanks??{};
  const ground=World.streamDryState(s),obstacles=fixedObstacles(ground),placed=[];
- const ids=Object.keys(HABITATS);
+ const ids=Object.keys(HABITATS).filter(id=>!storedBanks(s).some(p=>p.id===id));
  const fits=point=>point&&!placed.some(q=>Space.distance(q,point)<.23);
  for(const id of ids){
   const pin=pins[id];
@@ -622,5 +627,5 @@ function paint(c,p,w,h,asset){
  c.restore();
 }
 
-return {HABITATS,PLANTS,SPECIES,JOURNAL_SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,kind,artKey,artPath,records,flipped,stock,nextId,isPurchasedId,isPlant,caption,growth,validateDecor,recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,placementPose,frame,observations,strollSafe,strollSite,strollDestination,watchTarget,rest,validateRest,favoriteId,rememberRest,favorite,captureMeetings,spriteBounds,placeSprite,paint};
+return {HABITATS,PLANTS,SPECIES,JOURNAL_SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,kind,artKey,artPath,records,storedBanks,flipped,stock,nextId,isPurchasedId,isPlant,caption,growth,validateDecor,recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,placementPose,frame,observations,strollSafe,strollSite,strollDestination,watchTarget,rest,validateRest,favoriteId,rememberRest,favorite,captureMeetings,spriteBounds,placeSprite,paint};
 });

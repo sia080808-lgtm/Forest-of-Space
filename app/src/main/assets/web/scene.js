@@ -340,7 +340,10 @@ class ForestScene {
   if(green<.02)return;
   const plants=(s.patches??[]).filter(p=>Forest.Objects.kindOf(p.id)==='moss');
   const image=this.seasonalGroundInk();
-  c.save();this.clipLakeLand(c,s,w,h);c.globalAlpha*=green*.14;
+  c.save();
+  if(!view||Forest.World.mayCrossWater(s,view.x0-.1,view.y0-.1,view.x1+.1,view.y1+.1))
+   this.clipLakeLand(c,s,w,h);
+  c.globalAlpha*=green*.14;
   for(const site of [...trees,...plants]){
    const {x,y}=site,q={x,y:y+.008},kind=Forest.Trees.kind(site.id);
    const scale=kind?Forest.Trees.coverScale(site):1,rx=(kind==='zelkova'?.093:.058)*scale,ry=.019*scale;
@@ -676,13 +679,38 @@ class ForestScene {
   this.pickFrame=null;this.paintedMoment=null;this.cameraChanged();
  }
  resizeBacking(full=false){
-  // Draw directly at one pixel per CSS pixel while decorating or in sustained rain.
-  // Leave the world coordinates and the touch target sizes in CSS pixels.
-  const d=!full&&(this.editing||this.inputLocked||this.streamPreview?.active||this.heavyRain)?1:Math.min(devicePixelRatio||1,2);
+  full=full||this.recording;
+  // Only the backing image changes size. Camera coordinates and hit areas stay in CSS pixels.
+  const busy=this.editing||this.inputLocked||this.streamPreview?.active||this.heavyRain;
+  const native=!!globalThis.RidleyNative;
+  const maximum=full?2:busy?1:native?1.5:2;
+  const d=Math.min(devicePixelRatio||1,maximum)*(full?1:(this.liveResolution??1));
   const width=Math.max(1,Math.round(this.vw*d)),height=Math.max(1,Math.round(this.vh*d));
   if(this.canvas.width!==width||this.canvas.height!==height){
    this.canvas.width=width;this.canvas.height=height;
    this.pickFrame=null;this.paintedMoment=null;
+  }
+ }
+
+ // Use both drawing time and frame delivery to catch slow rasterization in the WebView.
+ adjustLiveResolution(drawMs,elapsed){
+  if(this.inspector||this.recording)return;
+  const scale=this.liveResolution??1;
+  const slow=drawMs>24||(elapsed>=.047&&elapsed<.25);
+  if(slow){
+   this.goodFrames=0;
+   this.slowFrames=(this.slowFrames??0)+1;
+   if(this.slowFrames>=6){
+    this.liveResolution=Math.max(.72,scale-.14);
+    this.slowFrames=0;
+   }
+  }else{
+   this.slowFrames=Math.max(0,(this.slowFrames??0)-1);
+   this.goodFrames=drawMs<14&&elapsed<.042?(this.goodFrames??0)+1:0;
+   if(this.goodFrames>=120){
+    this.liveResolution=Math.min(1,scale+.14);
+    this.goodFrames=0;
+   }
   }
  }
 
@@ -996,7 +1024,9 @@ class ForestScene {
    this.heavyRain=rain>=(this.heavyRain ? .32 : .46);
    this.resizeBacking(!!player);
   }
+  const measure=!player&&!this.recording,start=measure?performance.now():0;
   this.draw(this.dt);
+  if(measure)this.adjustLiveResolution(performance.now()-start,elapsed);
   this.paintedMoment=player?.clip?{player,time:player.time}:null;
   if(this.onSunlightGain)this.presentSunlight(t/1000);
   this.onShelterThanksFrame?.(t);
@@ -2515,7 +2545,7 @@ class ForestScene {
   this.onJournalObservation(id,{x:point.x,y:point.y});
  }
  silenceDialogue(){this.dialogue?.advance(performance.now()/1000,[],null,false);this.dialogueSpeech=null;}
- draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;this.habitatFrames=null;this.liveHabitatFrames=this.liveHabitatEnabled?.()?[]:null;this.drawingPicks=this.inspector||this.recording?null:[];
+ draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;this.habitatFrames=null;this.liveHabitatFrames=this.liveHabitatEnabled?.()?[]:null;this.drawingPicks=this.inspector||this.recording?null:[];
   try{this.drawWorld(seconds);this.pickFrame=this.drawingPicks;}finally{this.drawingPicks=null;this.pickClip=null;this.ctx=target;target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),period=Forest.Environment.timeKey(s),night=['night','deep','dawn'].includes(period);if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);this.ringGlow(target);
   if(this.dialogueSpeech){
    const view={width:this.vw,height:this.dialogueScreenHeight};
@@ -3417,15 +3447,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(cached?.connected===connected)return cached.image;
   const scale=Math.min(1,1080/source.width,1152/source.height);
   const w=Math.round(source.width*scale),h=Math.round(source.height*scale);
-  const image=ForestEffects.canvas(w,h),c=image.getContext('2d',{willReadFrequently:true});
+  const scratch=ForestEffects.canvas(w,h),read=scratch.getContext('2d',{willReadFrequently:true});
   let shore;
   if(lake&&this.assets.lakeIce){
-   c.drawImage(this.assets.lakeIce,0,0,w,h);
-   shore=c.getImageData(0,0,w,h).data;
-   c.clearRect(0,0,w,h);
+   read.drawImage(this.assets.lakeIce,0,0,w,h);
+   shore=read.getImageData(0,0,w,h).data;
+   read.clearRect(0,0,w,h);
   }
-  c.drawImage(source,0,0,w,h);
-  const pixels=c.getImageData(0,0,w,h),{data}=pixels;
+  read.drawImage(source,0,0,w,h);
+  const pixels=read.getImageData(0,0,w,h),{data}=pixels;
   // Keep the painted features and water while letting the common paper show through the dry ground.
   for(let i=0;i<data.length;i+=4){
    const light=.2126*data[i]+.7152*data[i+1]+.0722*data[i+2];
@@ -3433,6 +3463,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const water=shore?Math.min(1,shore[i+3]/145):0;
    data[i+3]*=Math.max(detail,water);
   }
+  const image=ForestEffects.canvas(w,h),c=image.getContext('2d');
   c.putImageData(pixels,0,0);
   // Soften any remaining brushwork at the edge of each painting.
   const fade=(width,height,first,last)=>{
@@ -3447,21 +3478,22 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.terrainEdges.set(source,{connected,image});
   return image;
  }
- paperGrain(c){
-  if(!this.groundGrain){
-   const size=128,tile=ForestEffects.canvas(size,size),g=tile.getContext('2d');
-   const grain=g.createImageData(size,size);
-   let seed=829;
-   for(let i=0;i<grain.data.length;i+=4){
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    const tone=seed>>>28;
-    grain.data[i]=grain.data[i+1]=grain.data[i+2]=tone<8?0:255;
-    grain.data[i+3]=Math.abs(tone-8)*.5;
-   }
-   g.putImageData(grain,0,0);
-   this.groundGrain=c.createPattern(tile,'repeat');
+ groundPaper(c,base){
+  const color=base.join(',');
+  if(this.paperTile?.color===color)return this.paperTile.paint;
+  const size=128,tile=ForestEffects.canvas(size,size),g=tile.getContext('2d');
+  const grain=g.createImageData(size,size);
+  let seed=829;
+  for(let i=0;i<grain.data.length;i+=4){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   const tone=seed>>>28,ink=tone<8?0:255,alpha=Math.round(Math.abs(tone-8)*.5)/255;
+   for(let channel=0;channel<3;channel++)grain.data[i+channel]=base[channel]+(ink-base[channel])*alpha;
+   grain.data[i+3]=255;
   }
-  return this.groundGrain;
+  g.putImageData(grain,0,0);
+  const paint=c.createPattern(tile,'repeat')||'rgb('+color+')';
+  this.paperTile={color,paint};
+  return paint;
  }
  drawPaper(c,w,h,cal){
   const tone=GROUND_TONES[cal?.id]??GROUND_TONES.spring;
@@ -3474,9 +3506,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   const snowPaper=[246,248,249];
   const base=tone.map((value,i)=>Math.round((prior[i]+(value-prior[i])*blend)*(1-snowTint)+snowPaper[i]*snowTint));
-  c.fillStyle='rgb('+base.join(',')+')';c.fillRect(0,0,w,h);
-  const grain=this.paperGrain(c);
-  if(grain){c.fillStyle=grain;c.fillRect(0,0,w,h);}
+  c.fillStyle=this.groundPaper(c,base);c.fillRect(0,0,w,h);
  }
  drawLandscape(c,w,h,s,trees,cal,view,fish,reedLayers,creekWater){
   const W=Forest.World,reedCover=W.lakeOpen(s)&&(cal?.id==='spring'||seasonAmount(cal,'winter')>0||W.iceState(s).amount>0);

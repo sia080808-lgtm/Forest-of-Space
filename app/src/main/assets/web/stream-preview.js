@@ -300,21 +300,31 @@
 
  function drawCurrent(c,motion,paths,offscreen,time,rain){
   const {stations,length,clock}=motion,wetWidth=paths.width*(1-paths.freeze);
-  c.strokeStyle='#f0f5e7';c.lineCap='round';c.lineWidth=1.2;
+  // Keep a few ink densities and batch the paths so wide views do not stroke each ripple separately.
+  const alphas=[.07,.16,.25,.36,.49,.62],streaks=alphas.map(()=>[]),rings=alphas.map(()=>[]);
+  const band=alpha=>clamp(Math.round((alpha-.05)*8.7),0,alphas.length-1);
   for(const {start,speed,side,span,opacity,seed} of motion.streaks){
    const d=(start+clock*speed)%length;
    if(d<span)continue;
    const across=wetWidth*(side+.09*Math.sin(time*.9+seed));
    const head=currentPoint(stations,d,across);
    if(offscreen(head))continue;
+   const fade=Math.min(1,(d-span)/14,(length-d)/14),alpha=fade*opacity*(.86+.14*Math.sin(time*1.35+seed));
+   if(alpha<.035)continue;
    const middle=currentPoint(stations,d-span*.58,across-.055);
    const tail=currentPoint(stations,d-span,across);
-   const fade=Math.min(1,(d-span)/14,(length-d)/14);
-   c.globalAlpha=fade*opacity*(.86+.14*Math.sin(time*1.35+seed));
-   c.beginPath();c.moveTo(tail.x,tail.y);c.quadraticCurveTo(middle.x,middle.y,head.x,head.y);c.stroke();
+   streaks[band(alpha)].push({tail,middle,head});
+  }
+  c.strokeStyle='#f0f5e7';c.lineCap='round';c.lineWidth=1.2;
+  for(const [i,lines] of streaks.entries()){
+   if(!lines.length)continue;
+   c.globalAlpha=alphas[i];c.beginPath();
+   for(const {tail,middle,head} of lines){
+    c.moveTo(tail.x,tail.y);c.quadraticCurveTo(middle.x,middle.y,head.x,head.y);
+   }
+   c.stroke();
   }
   if(rain>.005){
-   c.strokeStyle='#edf4e9';c.lineWidth=1;
    for(const {start,seed,period,delay,density} of motion.drops){
     const strength=clamp((rain-density*.88)/.23,0,1);
     if(!strength)continue;
@@ -325,13 +335,20 @@
     if(d>=length)continue;
     const p=currentPoint(stations,d,(grain(impact+1)-.5)*1.6*wetWidth);
     if(offscreen(p))continue;
-    const ease=age/.9,spread=1.4+8*ease;
-    c.globalAlpha=strength*.68*(1-ease)**1.5;
-    c.beginPath();c.ellipse(p.x,p.y,spread,spread*.59,0,0,Math.PI*2);c.stroke();
-    if(age>.16&&rain>.38){
-     const echo=1.3+8*(age-.16)/.9;
-     c.globalAlpha*=.48;c.beginPath();c.ellipse(p.x,p.y,echo,echo*.59,0,0,Math.PI*2);c.stroke();
+    const ease=age/.9,spread=1.4+8*ease,alpha=strength*.68*(1-ease)**1.5;
+    if(alpha<.035)continue;
+    rings[band(alpha)].push({...p,spread});
+    if(age>.16&&rain>.38&&alpha*.48>=.035)
+     rings[band(alpha*.48)].push({...p,spread:1.3+8*(age-.16)/.9});
+   }
+   c.strokeStyle='#edf4e9';c.lineWidth=1;
+   for(const [i,drops] of rings.entries()){
+    if(!drops.length)continue;
+    c.globalAlpha=alphas[i];c.beginPath();
+    for(const {x,y,spread} of drops){
+     c.moveTo(x+spread,y);c.ellipse(x,y,spread,spread*.59,0,0,Math.PI*2);
     }
+    c.stroke();
    }
   }
   c.globalAlpha=1;
