@@ -28,7 +28,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Build a private fixture-free debug package and generate a synthetic save
+      - name: Build the debug package and a synthetic winter save
         run: |
           set -euo pipefail
           cat > browser-probe.js <<'JS'
@@ -131,6 +131,7 @@ jobs:
             const response = await fetch(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(3000)});
             return (await response.json()).find(t => t.type === 'page' && t.url.includes('appassets.androidplatform.net'));
           }, 100, 'Android WebView target');
+          console.log('attached Android WebView');
           const ws = new WebSocket(inspector.webSocketDebuggerUrl);
           await new Promise((resolve, reject) => {
             ws.addEventListener('open', resolve, {once:true});
@@ -164,7 +165,7 @@ jobs:
           }
           try {
             await send('Runtime.enable');
-            const scene = await until(() => evaluate('forestAndroidLab?.ready && forestAndroidLab.info()'), 160, 'forest scene');
+            const scene = await until(() => evaluate('forestAndroidLab?.ready && forestAndroidLab.info()'), 75, 'forest scene');
             console.log('ready', JSON.stringify(scene));
             const entered = await evaluate(`forestAndroidLab.begin(${JSON.stringify(mode)})`);
             console.log('entered', JSON.stringify(entered));
@@ -178,9 +179,12 @@ jobs:
             const screenshot = spawnSync(adb, ['-s', device, 'exec-out', 'screencap', '-p'], {timeout:15000, maxBuffer:16 * 1024 * 1024});
             if (screenshot.status === 0) fs.writeFileSync(path.join(lab, `${mode}.png`), screenshot.stdout);
             console.log('finish', JSON.stringify({info:result.info, frames:result.frames.length, native:result.report.android?.available, errors}));
+          } catch (error) {
+            console.error('Browser runtime errors', errors);
+            throw error;
           } finally {
             ws.close();
-            command(['forward', '--remove', `tcp:${port}`]);
+            try { command(['forward', '--remove', `tcp:${port}`]); } catch (error) { console.error(error.message); }
           }
           MJS
           cat > synthetic.cjs <<'CJS'
@@ -230,11 +234,13 @@ jobs:
           api-level: 36
           arch: x86_64
           target: google_apis
-          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -memory 4096 -cores 4 -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: |
             adb shell wm size 1080x2340
             adb shell wm density 450
+            adb logcat -v brief > android-log.txt 2>&1 &
+            adb shell dumpsys webviewupdate
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs normal ./synthetic-winter.json 13 16
             FOREST_ADB=$(command -v adb) FOREST_DEVICE=emulator-5554 node run-lab.mjs flat-tone ./synthetic-winter.json 13 16
@@ -248,4 +254,5 @@ jobs:
             flat-tone.json
             normal.png
             flat-tone.png
+            android-log.txt
           if-no-files-found: ignore
