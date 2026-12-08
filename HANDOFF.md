@@ -1,3 +1,12 @@
+# 2026-12-08 · v1.3.62 월드 진입 오디오 로딩
+
+- 작업 ID FOREST-ENTRY-AUDIO, Codex. `fix/audio-entry-loading`, 기준 v1.3.61 `0ef10b8a3802db7e0af46b6e9af367bcf8708518`, 로컬 기능 커밋 `5938f4d3121db374d6d1c5aa1f58e5b4ec43a094`. 사용자는 실제 월드 진입 약 5~10초 뒤 큰 끊김을 제보했고 검증 후 서명 APK 배포를 승인했다.
+- `audio.js`에서 효과음만 시작 때 준비한다. 반복 음악·환경음은 현재 계절·시간·날씨에 필요한 것만 한 번에 하나씩 디코딩한다. 계절이나 시간 전환 때는 다음 곡이 준비된 뒤 페이드하고, 끝난 반복음의 PCM 버퍼를 해제한다. 새 효과음과 볼륨 설정은 기존 재생 경로를 사용한다.
+- 같은 친구 15명 겨울 저장, 터치 진입, 1배속 전체 보기, 786×1226 Chromium 소프트웨어 렌더에 CPU 3배 제한을 적용해 20초간 비교했다. 오디오 디코딩 결과는 223,524,932바이트에서 31,601,788바이트로 감소했다. 5~10초 구간 최장 프레임 간격은 832ms에서 299ms로 줄었고, 10~20초 구간의 전체 프레임 수는 두 버전 모두 71이었다. 5초와 10초 자동저장 호출만으로 뚜렷한 멈춤을 재현하지 못했다. Android 실기기와 사용자 저장의 프레임은 미측정이다.
+- 오디오·계절·APK 표적 검사 39개 통과. 비교 로그는 `/tmp/forest-entry-compare.log`, 20초 시점의 프레임은 `/tmp/forest-performance-qa/entry-v2-before-dry-dense.png`, `/tmp/forest-performance-qa/entry-v2-after-dry-dense.png`. 버전 1.3.62, versionCode 248. PR 검사와 main CodeQL, APK 서명 및 체크섬 확인을 거쳐 배포한다.
+
+---
+
 # 2026-12-08 · v1.3.61 오늘의 숲 저장 지연
 
 - 작업 ID FOREST-TODAY-STORAGE, Codex. 여백의 숲의 `fix/today-clip-storage`에서 v1.3.60 `667bc0493219541b0ba7bdfd81a44e72a24ab62a`를 기준으로 작업했다. 로컬 기능 커밋은 `3c462bd8afe83107f63dc1e7042cfe315e13a0b2`. 사용자가 플레이 도중 심해지는 끊김을 제보했고, 오늘의 숲 기능을 유지한 수정과 검증 후 서명 APK 배포를 승인했다.
