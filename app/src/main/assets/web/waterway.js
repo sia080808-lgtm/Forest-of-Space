@@ -246,7 +246,7 @@ function coversFootprint(g,{x,y,rx,ry}){
  return false;
 }
 
-// A closed creek separates its banks if the centre line spans the whole walking area
+// A creek with no passable crossing separates its banks if the centre line spans the walking area
 // and has enough water around it that a walking sample cannot jump across it.
 function partition(g,box,stride){
  const line=g.main;

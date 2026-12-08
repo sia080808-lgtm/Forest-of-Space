@@ -2,7 +2,7 @@
 (() => {
  const W=ForestWaterway;
  const track={x:-1.48,y:.38,x1:4.54,y1:4.17};
- const RESOLUTION=1.2, TEXTURE_LENGTH=760;
+ const RESOLUTION=1.2, TEXTURE_LENGTH=760, TILE_SIZE=240, TILE_MARGIN=10;
  // The painted banks sit around 36% and 64% of the source image.
  const BANK_SPREAD=1/.28;
  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
@@ -78,7 +78,7 @@
  const pointOnBank=(p,side)=>({x:p.x+p.nx*side,y:p.y+p.ny*side});
  const area=(a,b,d)=>(b.x-a.x)*(d.y-a.y)-(b.y-a.y)*(d.x-a.x);
 
- function paintStrip(c,art,sections,polygon,w,h){
+ function stripSegments(artWidth,sections){
   let phase=0,reverse=false;
   const segments=[];
   let folded=false;
@@ -89,9 +89,9 @@
     const end=Math.min(length,step+TEXTURE_LENGTH-phase),span=end-step;
     if(span<1e-5)break;
     const left=blend(a,b,step/length),right=blend(a,b,end/length);
-    const u0=art.width*(reverse?1-phase/TEXTURE_LENGTH:phase/TEXTURE_LENGTH);
+    const u0=artWidth*(reverse?1-phase/TEXTURE_LENGTH:phase/TEXTURE_LENGTH);
     phase+=span;
-    const u1=art.width*(reverse?1-phase/TEXTURE_LENGTH:phase/TEXTURE_LENGTH);
+    const u1=artWidth*(reverse?1-phase/TEXTURE_LENGTH:phase/TEXTURE_LENGTH);
     const lt=pointOnBank(left,-1),lb=pointOnBank(left,1);
     const rt=pointOnBank(right,-1),rb=pointOnBank(right,1);
     const upper=area(lt,rt,lb)>0,lower=area(rb,lb,rt)>0;
@@ -101,40 +101,59 @@
     step=end;
    }
   }
-  // Very tight player bends can fold the outer art. Cover only the walk-blocking
-  // outline first, then place the correctly oriented artwork over its water.
-  if(folded){
-   c.fillStyle='rgba(194,203,183,.92)';c.beginPath();shape(c,polygon,w,h);c.fill('evenodd');
-  }
-  for(const {lt,lb,rt,rb,u0,u1,upper,lower} of segments){
-   if(upper)triangle(c,art,lt,rt,lb,u0,u1,0,art.height);
-   if(lower)triangle(c,art,rb,lb,rt,u1,u0,art.height,0);
-  }
+  return {segments,folded};
  }
 
- function makeSurface(art,polygon,sections,w,h){
-  const x=Math.floor(Math.min(...sections.map(p=>p.x-Math.abs(p.nx))))-4;
-  const y=Math.floor(Math.min(...sections.map(p=>p.y-Math.abs(p.ny))))-4;
-  const right=Math.ceil(Math.max(...sections.map(p=>p.x+Math.abs(p.nx))))+4;
-  const bottom=Math.ceil(Math.max(...sections.map(p=>p.y+Math.abs(p.ny))))+4;
-  const image=ForestEffects.canvas(Math.ceil((right-x)*RESOLUTION),Math.ceil((bottom-y)*RESOLUTION)),c=image.getContext('2d');
-  c.scale(RESOLUTION,RESOLUTION);c.translate(-x,-y);c.imageSmoothingQuality='high';
-  paintStrip(c,art,sections,polygon,w,h);
-  return {image,x,y};
+ function makeSurface(image,polygon,sections,w,h){
+  const {segments,folded}=stripSegments(image.width,sections),tiles=new Map();
+  const outline=new Path2D();
+  shape(outline,polygon,w,h);
+  for(const segment of segments){
+   const points=[segment.lt,segment.lb,segment.rt,segment.rb];
+   const left=Math.floor((Math.min(...points.map(p=>p.x))-3)/TILE_SIZE);
+   const right=Math.floor((Math.max(...points.map(p=>p.x))+3)/TILE_SIZE);
+   const top=Math.floor((Math.min(...points.map(p=>p.y))-3)/TILE_SIZE);
+   const bottom=Math.floor((Math.max(...points.map(p=>p.y))+3)/TILE_SIZE);
+   for(let row=top;row<=bottom;row++)for(let column=left;column<=right;column++){
+    const key=column+':'+row;
+    let tile=tiles.get(key);
+    if(!tile){tile={x:column*TILE_SIZE,y:row*TILE_SIZE,segments:[]};tiles.set(key,tile);}
+    tile.segments.push(segment);
+   }
+  }
+  return {outline,folded,tiles:[...tiles.values()]};
  }
 
- function blitSurface(c,surface,originX,originY,view,w,h){
-  const {image,x,y}=surface;
-  const left=originX+x,top=originY+y;
-  if(!view){c.drawImage(image,left,top,image.width/RESOLUTION,image.height/RESOLUTION);return;}
-  // Leave room for the image filter so a pan cannot expose the source crop edge.
-  const x0=Math.max(0,Math.floor((view.x0*w-left)*RESOLUTION)-4);
-  const y0=Math.max(0,Math.floor((view.y0*h-top)*RESOLUTION)-4);
-  const x1=Math.min(image.width,Math.ceil((view.x1*w-left)*RESOLUTION)+4);
-  const y1=Math.min(image.height,Math.ceil((view.y1*h-top)*RESOLUTION)+4);
-  const width=x1-x0,height=y1-y0;
-  if(width<=0||height<=0)return;
-  c.drawImage(image,x0,y0,width,height,left+x0/RESOLUTION,top+y0/RESOLUTION,width/RESOLUTION,height/RESOLUTION);
+ function paintTile(surface,tile,texture){
+  const size=(TILE_SIZE+2*TILE_MARGIN)*RESOLUTION;
+  const image=ForestEffects.canvas(size,size),c=image.getContext('2d');
+  c.scale(RESOLUTION,RESOLUTION);
+  c.translate(TILE_MARGIN-tile.x,TILE_MARGIN-tile.y);
+  c.imageSmoothingQuality='high';
+  if(surface.folded){c.fillStyle='rgba(194,203,183,.92)';c.fill(surface.outline,'evenodd');}
+  for(const {lt,lb,rt,rb,u0,u1,upper,lower} of tile.segments){
+   if(upper)triangle(c,texture,lt,rt,lb,u0,u1,0,texture.height);
+   if(lower)triangle(c,texture,rb,lb,rt,u1,u0,texture.height,0);
+  }
+  tile.image=image;
+ }
+
+ function blitSurface(c,surface,originX,originY,view,w,h,texture){
+  const visible=surface.tiles.filter(t=>!view||
+   t.x+originX+TILE_SIZE>=view.x0*w&&t.x+originX<=view.x1*w&&
+   t.y+originY+TILE_SIZE>=view.y0*h&&t.y+originY<=view.y1*h);
+  const next=visible.find(tile=>!tile.image);
+  if(next)paintTile(surface,next,texture());
+  const pending=visible.filter(tile=>!tile.image);
+  if(pending.length){
+   // Keep already painted sections visible while the newly exposed tiles come in.
+   c.save();c.translate(originX,originY);c.beginPath();
+   for(const tile of pending)c.rect(tile.x,tile.y,TILE_SIZE,TILE_SIZE);
+   c.clip();c.fillStyle='rgba(143,181,176,.64)';c.fill(surface.outline,'evenodd');c.restore();
+  }
+  const margin=TILE_MARGIN*RESOLUTION,size=TILE_SIZE*RESOLUTION;
+  for(const tile of visible)if(tile.image)c.drawImage(tile.image,margin,margin,size,size,
+   originX+tile.x,originY+tile.y,TILE_SIZE,TILE_SIZE);
  }
 
  const grain=n=>{const v=Math.sin(n*127.1+17.3)*43758.5453;return v-Math.floor(v);};
@@ -460,23 +479,18 @@
    this.scene.rememberSprite(c,'stream-crossing',prop.id,dry,box);
   }
 
-  drawPathDraft(c,w,h,art,watercolor,view){
+  drawPathDraft(c,w,h,art){
    const guide=this.guide;
    if(!guide)return;
-   const polygon=this.draftPaint?.guide===guide?this.draftPaint.polygon:paintedWaterway(guide).outlines[0],originX=track.x*w,originY=track.y*h;
-   if(this.draftPaint?.guide!==guide)this.draftPaint={guide,polygon};
-   const still=!this.drag?.moved;
-   if(still&&this.draftSurface?.guide!==guide){
-    this.paintTile??=paperBlend(watercolor);
-    this.draftSurface={guide,paint:makeSurface(this.paintTile,polygon,paintedSections(polygon,w,h),w,h)};
+   if(this.draftPaint?.guide!==guide){
+    const outline=new Path2D();
+    shape(outline,guide.outlines[0],w,h);
+    this.draftPaint={guide,outline};
    }
-   if(still&&this.draftSurface){
-    blitSurface(c,this.draftSurface.paint,originX,originY,view,w,h);
-   }
-   c.save();c.translate(originX,originY);
-   c.beginPath();shape(c,polygon,w,h);
-   if(!still){c.fillStyle='rgba(123,166,167,.47)';c.fill();}
-   c.lineWidth=1.5;c.strokeStyle=this.pathError?'#9a4a3a':'#567367';c.setLineDash([5,5]);c.stroke();c.restore();
+   const {outline}=this.draftPaint;
+   c.save();c.translate(track.x*w,track.y*h);
+   c.fillStyle='rgba(123,166,167,.47)';c.fill(outline,'evenodd');
+   c.lineWidth=1.5;c.strokeStyle=this.pathError?'#9a4a3a':'#567367';c.setLineDash([5,5]);c.stroke(outline);c.restore();
    this.drawPathFixtures(c,guide,art,w,h);
   }
 
@@ -492,7 +506,7 @@
    const scene=this.scene,watercolor=scene.assets.southernWatercolor,art=scene.sa('terrain');
    const layout=Forest.World.streamLayout(s),g=Forest.World.streamGeometry(s);
    if(!watercolor||!art||!g)return;
-   if(this.mode==='path'&&!this.comparing){this.drawPathDraft(c,w,h,art,watercolor,view);return;}
+   if(this.mode==='path'&&!this.comparing){this.drawPathDraft(c,w,h,art);return;}
    if(this.surfacePoints!==layout.points){
     if(!this.paintGeometry||!W.samePoints(layout,{points:this.surfacePoints})){
      this.paintGeometry=paintedWaterway(g);
@@ -503,15 +517,15 @@
    const {box,outlines}=this.paintGeometry;
    if(view&&(view.y1<box.y0-.16||view.y0>box.y1+.16||view.x1<box.x0-.22||view.x0>box.x1+.22))return;
    if(!this.surface){
-    this.paintTile??=paperBlend(watercolor);
     const polygon=outlines[0],sections=paintedSections(polygon,w,h);
-    this.surface=makeSurface(this.paintTile,polygon,sections,w,h);
+    this.surface=makeSurface(watercolor,polygon,sections,w,h);
     this.motion=makeMotion(polygon,sections,w,h);
    }
    c.save();
    c.beginPath();c.rect(track.x*w,track.y*h,(track.x1-track.x)*w,(track.y1-track.y)*h);c.clip();
+   const texture=()=>this.paintTile??=paperBlend(watercolor);
    if(this.comparing){
-    blitSurface(c,this.surface,track.x*w,track.y*h,view,w,h);
+    blitSurface(c,this.surface,track.x*w,track.y*h,view,w,h,texture);
     this.drawPathFixtures(c,g,art,w,h);
     c.restore();return;
    }
@@ -533,7 +547,7 @@
    if(!still)motion.clock+=delta*(1+.7*rise)*(1-.78*ice);
    motion.last=time;
    const paths=weatherPaths(motion,world.streamSpread(s),ice),originX=track.x*w,originY=track.y*h;
-   blitSurface(c,this.surface,originX,originY,view,w,h);
+   blitSurface(c,this.surface,originX,originY,view,w,h,texture);
    if(ice>0&&!this.icePaint)this.icePaint=icePattern(c,scene.assets.lakeIce);
    coverWater(c,paths,originX,originY,rise,ice,this.icePaint,w,h);
    if(creekWater.length){
@@ -576,9 +590,11 @@
 
   beginPath(){
    if(!Forest.World.streamPreviewOpen(this.scene.state()))return;
+   const camera=this.scene.camera;
+   const {z,cx,cy}=camera.overview&&camera.previous?camera.previous:camera;
+   this.previousView={overview:!!camera.overview,view:{z,cx,cy}};
    this.mode='path';this.draft=W.normalise(this.saved);this.pathHistory=[];this.comparing=false;
    this.scene.syncWorld(Forest.World.bounds(this.scene.state()));
-   const camera=this.scene.camera;
    this.previousOcclusion=camera.bottom;
    this.updatePathGuide();
    camera.setOverview(false);
@@ -604,14 +620,21 @@
 
   cancel(restoreEditor=true){
    if(!this.active)return false;
-   const onClose=this.onClose;
-   this.scene.camera.setBottomOcclusion(this.previousOcclusion);
+   const onClose=this.onClose,previous=this.previousView,camera=this.scene.camera;
+   camera.setBottomOcclusion(this.previousOcclusion);
+   if(this.drag?.frame)cancelAnimationFrame(this.drag.frame);
    this.mode=null;this.draft=null;this.guide=null;this.guideLayout=null;this.guideDragging=false;this.drag=null;this.target=null;this.pathHistory=null;this.comparing=false;
-   this.onClose=null;this.previousOcclusion=null;
+   this.onClose=null;this.previousOcclusion=null;this.previousView=null;
    this.scene.syncWorld(Forest.World.bounds(this.scene.state()));
-   this.draftSurface=null;this.draftPaint=null;this.pathError='';this.pathConflict=null;this.pathChecking=false;this.propChecking=false;
+   if(previous){
+    camera.setOverview(false);
+    Object.assign(camera,previous.view);
+    camera.clamp();
+    if(previous.overview)camera.setOverview(true);
+   }
+   this.draftPaint=null;this.pathError='';this.pathConflict=null;this.pathChecking=false;this.propChecking=false;
    this.original=null;this.propPoint=null;this.requestedPoint=null;this.previewProp=null;this.propError='';
-   this.sync();
+   if(previous)this.scene.cameraChanged();else this.sync();
    if(restoreEditor)onClose?.();
    return true;
   }
@@ -635,24 +658,32 @@
   }
 
   updatePathGuide(validate=true){
-   const saved=this.saved;
+   const saved=this.saved,changed=!W.samePoints(saved,this.draft),dragging=!validate;
    this.pathError='';this.pathConflict=null;
-   let layout=W.withPoints(saved,this.draft.points);
-   const changed=!W.samePoints(saved,layout);
-   this.pathChecking=changed&&!validate;
-   if(changed&&validate){
-    try{layout=this.checkPath(this.draft);}
-    catch(error){this.pathError=error.message;this.pathConflict=error.point??null;}
+   this.pathChecking=changed&&dragging;
+   let layout=saved;
+   if(changed){
+    if(dragging)layout=W.normalise({points:this.draft.points,bank:saved.bank});
+    else{
+     try{layout=this.checkPath(this.draft);}
+     catch(error){
+      this.pathError=error.message;this.pathConflict=error.point??null;
+      layout=W.withPoints(saved,this.draft.points);
+     }
+    }
    }
-   const dragging=!validate;
    if(!this.guide||this.guideDragging!==dragging||!W.samePoints(layout,this.guideLayout)||
     layout.objects.some((p,i)=>p.x!==this.guideLayout.objects[i]?.x||p.y!==this.guideLayout.objects[i]?.y)){
     const fixtures=this.guide?.fixtures??[];
     this.guideLayout=layout;this.guideDragging=dragging;
-    this.guide=W.geometry(dragging?{...layout,objects:[]}:layout);
-    if(dragging)this.guide.fixtures=fixtures;
+    this.guide=dragging?{...W.geometry({...layout,objects:[]}),fixtures}:
+     changed?W.geometry(layout):Forest.World.streamGeometry(this.scene.state());
    }
-   this.sync();
+   if(dragging&&this.drag?.positioned)this.positionHandles(false);
+   else{
+    if(dragging&&this.drag)this.drag.positioned=true;
+    this.sync();
+   }
   }
 
   updatePlacement(point,dragging=false){
@@ -888,6 +919,11 @@
      if(path&&camera.overview){camera.z=camera.zMin;camera.clamp();}
     }
    }
+   this.positionHandles(invalid);
+  }
+
+  positionHandles(invalid){
+   const camera=this.scene.camera,limit=camera.visibleHeight;
    for(const {point,handle,mode} of this.handles){
     if(mode!==this.mode||this.comparing){handle.hidden=true;continue;}
     if(mode==='path'){
@@ -898,7 +934,6 @@
     const position=point();
     if(!position){handle.hidden=true;continue;}
     const p=camera.screen(position),captured=this.drag?.handle===handle;
-    const limit=camera.visibleHeight;
     handle.dataset.invalid=String(invalid);
     const margin=mode==='path'?0:14;
     handle.hidden=!captured&&(p.x<margin||p.x>this.scene.vw-margin||p.y<margin||p.y>limit-margin);

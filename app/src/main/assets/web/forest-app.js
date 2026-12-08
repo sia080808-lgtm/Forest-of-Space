@@ -529,7 +529,7 @@ const dialogueViewport=new ResizeObserver(()=>{
 });
 dialogueViewport.observe(dialogueCard);
 dialogueViewport.observe($('garden'));
-scene.dialogueEnabled=()=>tab==='world'&&foreground&&!storySession&&!editor&&!adminOpen&&!carry.session&&
+scene.dialogueEnabled=()=>tab==='world'&&foreground&&!storySession&&!editor&&!scene.streamPreview?.active&&!adminOpen&&!carry.session&&
  $('welcome').hidden&&todayPanel.hidden&&shelterThanks.hidden&&!$('dialog-root').children.length;
 scene.dialogueBottom=()=>dialogueCard.hidden?scene.vh:dialogueCardTop;
 let thankedFriend=null;
@@ -2296,7 +2296,7 @@ function saveForestPhoto(url,caption,download=false,tag){
 }
 function captureForestPhoto(){
  carry.cancel();const sel=scene.selected;
- try{scene.selected=null;scene.resizeBacking(true);scene.draw();return $('garden').toDataURL('image/png');}
+ try{scene.selected=null;scene.resizeBacking();scene.draw();return $('garden').toDataURL('image/png');}
  catch{return '';}
  finally{scene.selected=sel;scene.resizeBacking();try{scene.draw();}catch{}}
 }
@@ -2481,7 +2481,7 @@ function recButton(){const b=$('record');if(!rec){b.classList.remove('recording'
 /* 1.1.7.1: the data URL's type can itself hold a comma ("video/mp4;codecs=avc1,mp4a.40.2"), so the data is what follows ";base64," */
 function toBase64(blob){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const t=String(r.result),i=t.indexOf(';base64,');i<0?no(Error('no data')):ok(t.slice(i+8));};r.onerror=no;r.readAsDataURL(blob);});}
 function startRecording(){if(rec||!scene.ready||inspector||storySession)return;const f=recFormat(),canvas=$('garden');if(!f||!canvas.captureStream){notice('이 기기에서는 영상을 찍을 수 없어요.');return;}
- carry.cancel();let stream;try{scene.resizeBacking(true);scene.draw();stream=canvas.captureStream(30);const sound=audio.stream?.();if(sound)for(const t of sound.getAudioTracks())stream.addTrack(t);}catch{notice('영상을 찍지 못했어요.');return;}
+ carry.cancel();let stream;try{scene.resizeBacking();scene.draw();stream=canvas.captureStream(30);const sound=audio.stream?.();if(sound)for(const t of sound.getAudioTracks())stream.addTrack(t);}catch{notice('영상을 찍지 못했어요.');return;}
  const d=new Date(),p2=n=>String(n).padStart(2,'0'),name='여백의숲-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'-'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+'.'+f.ext;
  const toGallery=!!(native&&native.videoBegin);if(toGallery&&!native.videoBegin(name,f.mime)){notice('영상을 저장할 수 없어요.');return;}
  let mr;try{mr=new MediaRecorder(stream,{mimeType:f.type,videoBitsPerSecond:2500000});}catch{if(toGallery)native.videoEnd(false);notice('영상을 찍지 못했어요.');return;}

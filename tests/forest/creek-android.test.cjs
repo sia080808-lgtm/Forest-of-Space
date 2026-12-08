@@ -469,6 +469,28 @@ test('a flooded creek rejects far-bank walks before searching and reopens them w
  assert.ok(S.travel(s,pet,home).distance>0);
 });
 
+test('an open creek with no crossing rejects proved far-bank routes without searching',()=>{
+ const s=F.create(0,2),S=F.Space,W=F.World;
+ s.worldTick=8100;
+ W.openLake(s);assert.ok(F.Shelter.discoverSouth(s));
+ const [pet]=s.individuals;
+ Object.assign(pet,{x:1.59,y:2.58});
+ const goal=S.socket(s,'shelter'),patches=s.patches;
+ assert.equal(W.streamClosed(s),false);
+ assert.equal(W.streamGeometry(s).crossings.length,0);
+ let reads=0;
+ Object.defineProperty(s,'patches',{configurable:true,get(){reads++;return patches;}});
+ assert.equal(S.route(s,pet,goal,pet.id),null);
+ assert.equal(S.travel(s,pet,goal).distance,0);
+ assert.equal(reads,0);
+ assert.equal(S.floodSeparates(s,pet,goal),false);
+ assert.notEqual(pet.walkPlan.floodBlocked,true);
+ Object.defineProperty(s,'patches',{configurable:true,writable:true,value:patches});
+ s.sunlight.balance=100;
+ F.placeStreamCrossing(s,{x:1.59,y:2.42});
+ assert.ok(S.route(s,pet,goal,pet.id));
+});
+
 test('a narrow or incomplete creek never qualifies for the flooded-bank shortcut',()=>{
  const s=decoratedCreek(),W=F.World,waterway=require(path.join(web,'waterway'));
  const {main}=W.streamGeometry(s),box=W.walk(s);
