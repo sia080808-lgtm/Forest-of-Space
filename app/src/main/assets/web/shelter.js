@@ -399,6 +399,10 @@ function build(s,id,kind,point){
 function discoverSouth(s,event){
  if(!World.southReady(s))return false;
  const world={...s.world,regions:[...s.world.regions,'south']},candidate={...s,world};
+ if(World.streamPreviewOpen(candidate)&&!world.waterway){
+  const waterway=World.streamLayout(candidate);
+  world.waterway={points:waterway.points,objects:waterway.objects};
+ }
  // This is newly accessible ground. No existing object, reservation or path is edited.
  const f=[.73,.10,1.50,2.40].map(x=>({id:'shelter-'+s.shelters.nextId,kind:'stone',level:1,x,y:1.62,base:false,revision:0}))
   .find(f=>!placementError(candidate,f));

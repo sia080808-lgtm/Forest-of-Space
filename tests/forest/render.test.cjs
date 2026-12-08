@@ -6,6 +6,26 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
 
+test('shared ground paper shows through dry paintings while water and ink keep their color',()=>{
+ const {scene,sandbox}=sceneFixture(),fx=sandbox.ForestEffects=require('../../app/src/main/assets/web/world-effects');
+ const source=fx.canvas(80,64),c=source.getContext('2d'),ice=fx.canvas(80,64),mask=ice.getContext('2d');
+ c.fillStyle='#ede5d6';c.fillRect(0,0,80,64);
+ c.fillStyle='#627069';c.fillRect(16,18,12,28);
+ c.fillStyle='#dfefef';c.fillRect(48,18,14,28);
+ mask.fillStyle='#fff';mask.fillRect(48,18,14,28);
+ scene.assets.lakeIce=ice;
+ const sample=(im,x)=>[...im.getContext('2d').getImageData(x,32,1,1).data];
+ const lakePainting=fx.canvas(80,64);
+ lakePainting.getContext('2d').drawImage(source,0,0);
+ const forest=scene.featherTerrain(source,false,true),lake=scene.featherTerrain(lakePainting,true,true);
+ a.equal(sample(forest,38)[3],0);
+ a.deepEqual(sample(forest,22),sample(source,22));
+ a.equal(sample(forest,54)[3],0);
+ a.equal(sample(lake,38)[3],0);
+ a.deepEqual(sample(lake,54),sample(lakePainting,54));
+ a.equal(scene.featherTerrain(lakePainting,true,true),lake);
+});
+
 test('a meadow seat leaves one snow impression that fills in and cannot guide a footstep',()=>{
  const {scene,s,calls,sandbox}=sceneFixture(),p=s.individuals[0],point={x:1.54,y:1.86};
  sandbox.ForestEffects={groundSnowAt:layer=>layer.depth};

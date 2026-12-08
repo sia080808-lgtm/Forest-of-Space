@@ -17,6 +17,7 @@ globalThis.RidleyNative={};
 globalThis.location={search:''};
 const F=require(path.join(web,'engine'));
 const Creek=require(path.join(web,'creek-neighbors'));
+const Waterway=require(path.join(web,'waterway'));
 
 test('Android enables the creek after the usual southern unlock without preview data or free bridges',()=>{
  const first=F.firstGarden();
@@ -28,6 +29,53 @@ test('Android enables the creek after the usual southern unlock without preview 
  assert.equal(F.World.streamKits(first),0);
  assert.equal(F.World.streamGeometry(first).crossings.length,0);
  assert.equal(Creek.sites(first).length,2);
+ assert.deepEqual(F.World.streamLayout(first).points,Waterway.defaultLayout.points);
+ assert.equal(Waterway.crossedBank(F.World.streamGeometry(first)),false);
+});
+
+test('the prior untouched creek adopts the new course without spending a kit',()=>{
+ const s=F.create(0,2);
+ s.worldTick=8100;
+ F.World.openLake(s);assert.ok(F.Shelter.discoverSouth(s));
+ s.world.streamKits=2;
+ const prior=Waterway.previousDefaults();
+ for(const stored of [undefined,Waterway.snap(prior)]){
+  s.world.waterway=stored;
+  const loaded=F.migrate(F.clone(s));
+  assert.deepEqual(loaded.world.waterway.points,Waterway.defaultLayout.points);
+  assert.deepEqual(loaded.world.waterway.objects.map(p=>p.id),['stream-fall']);
+  assert.equal(loaded.world.streamKits,2);
+  assert.equal(loaded.layoutRevision,s.layoutRevision+1);
+  assert.deepEqual(F.migrate(loaded).world.waterway,loaded.world.waterway);
+ }
+});
+
+test('an edited bend, an installed crossing and a dry fixture each preserve the prior waterway',()=>{
+ const s=F.create(0,2);
+ s.worldTick=8100;
+ F.World.openLake(s);assert.ok(F.Shelter.discoverSouth(s));
+ s.world.streamKits=0;
+ const edited=Waterway.previousDefaults();
+ edited.points[5].y+=.023;
+ const bridged=Waterway.previousDefaults();
+ bridged.objects.push({id:'stream-stones',x:1.59,y:2.42});
+ for(const layout of [edited,bridged]){
+  s.world.waterway=Waterway.snap(layout);
+  assert.ok(s.world.waterway);
+  const loaded=F.migrate(F.clone(s));
+  assert.deepEqual(loaded.world.waterway.points,layout.points);
+  assert.deepEqual(loaded.world.waterway.objects.map(p=>p.id),layout.objects.map(p=>p.id));
+  assert.equal(loaded.layoutRevision,s.layoutRevision);
+ }
+ delete s.world.waterway;
+ const moss={x:.32,y:2.19};
+ s.world.waterway=Waterway.previousDefaults();
+ F.layout(s,{moss});
+ delete s.world.waterway;
+ const loaded=F.migrate(F.clone(s));
+ assert.deepEqual(loaded.world.waterway.points,Waterway.previousDefaults().points);
+ assert.deepEqual(loaded.patches.find(p=>p.id==='moss'),s.patches.find(p=>p.id==='moss'));
+ assert.equal(F.World.inStream(loaded,moss),false);
 });
 
 test('Android upgrades a populated south save without moving friends or putting valuables in water',()=>{
@@ -440,6 +488,7 @@ test('tree and reed mirroring preserve growth and accept restores in either dire
 
 test('a creek reed can mirror in place beside an existing watermilfoil',()=>{
  const s=decoratedCreek(),R=F.World.Reeds,id=R.ids.find(key=>!R.at(s,key));
+ s.world.waterway=Waterway.previousDefaults();
  F.layout(s,{[id]:{x:1.1825206611570256,y:2.3991538842975206}});
  const milfoil=Creek.nextId(s,Creek.MILFOIL),at={x:1.1030165289256197,y:2.4129834710743805};
  F.moveCreekProp(s,at,milfoil);
@@ -579,6 +628,7 @@ test('bend count and edits near both margins survive preset and garden reload',(
 
 test('a draft that covers the edge of an installed rock keeps the rock, layout and unused kit',()=>{
  const s=decoratedCreek(),W=F.World,waterway=require(path.join(web,'waterway'));
+ s.world.waterway=waterway.previousDefaults();
  F.buyWaterwayKit(s);
  const rock={x:.25,y:2.125};
  F.layout(s,{rock});

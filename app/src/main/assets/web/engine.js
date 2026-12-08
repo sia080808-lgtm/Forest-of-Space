@@ -1177,16 +1177,15 @@ function walkableBeforeReeds(s,p){
 function migrateWaterway(s){
  if(!World.streamPreviewOpen(s))return;
  const stored=s.world.waterway;
- if(stored||s.world.streamKits===undefined){
-  const layout=stored?Waterway.normalise(stored):World.STREAM_PREVIEW?Waterway.legacyDefaults():Waterway.defaults();
-  const fitted=Waterway.snap(layout);
-  if(fitted)s.world.waterway=fitted;
-  else{
-   const fixtures=Waterway.geometry(layout).fixtures;
-   layout.objects=layout.objects.filter(p=>p.kind==='waterfall'||fixtures.some(f=>f.id===p.id));
-   s.world.waterway=Waterway.snap(layout)||Waterway.normalise({...layout,objects:[]});
-   if(!Waterway.snap(s.world.waterway))s.world.waterway=Waterway.defaults();
-  }
+ const layout=stored?Waterway.normalise(stored):
+  World.STREAM_PREVIEW&&s.world.streamKits===undefined?Waterway.legacyDefaults():Waterway.previousDefaults();
+ const fitted=Waterway.snap(layout);
+ if(fitted)s.world.waterway=fitted;
+ else{
+  const fixtures=Waterway.geometry(layout).fixtures;
+  layout.objects=layout.objects.filter(p=>p.kind==='waterfall'||fixtures.some(f=>f.id===p.id));
+  s.world.waterway=Waterway.snap(layout)||Waterway.normalise({...layout,objects:[]});
+  if(!Waterway.snap(s.world.waterway))s.world.waterway=Waterway.defaults();
  }
  if(!stored&&!World.STREAM_PREVIEW){
   const dry=World.streamDryState(s);
@@ -1199,6 +1198,14 @@ function migrateWaterway(s){
   }catch{
    s.world.waterway=Waterway.snap(Waterway.normalise({bank:'outer'}));
   }
+ }
+ // Upgrade only the old untouched channel. Retain any installed fixtures or saved edits.
+ if(Waterway.isPreviousDefault(s.world.waterway)&&!Object.keys(s.world.creekBanks??{}).length&&
+  !s.world.creekDecor?.length&&!Object.keys(s.world.creekFlips??{}).length){
+  try{
+   const next=Waterway.withPoints(s.world.waterway,Waterway.defaultLayout.points);
+   applyWaterway(s,checkedWaterway(s,next));
+  }catch{/* Existing layouts take precedence when the new banks would interfere. */}
  }
  s.world.streamKits??=0;
 }

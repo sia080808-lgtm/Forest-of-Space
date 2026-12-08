@@ -1,20 +1,31 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestWaterway=api;})(globalThis,function(){
 'use strict';
 const ASPECT=1.6, STEP_MARGIN=.008, BIN=.16;
-const channel=[
+const previousChannel=[
  [-.72,1.30,.033],[-.52,1.55,.037],[-.37,1.83,.028],[-.10,2.10,.044],
  [.30,2.32,.064],[.77,2.42,.035],[1.20,2.43,.046],[1.65,2.42,.032],
  [2.05,2.45,.046],[2.46,2.54,.041],[2.82,2.66,.033],[3.14,2.81,.042],
  [3.42,2.99,.033],[3.78,3.31,.034]
 ].map(([x,y,r])=>Object.freeze({x,y,r}));
+const bendHeights=[1.30,1.51,1.67,1.98,2.21,2.37,2.47,2.44,2.39,2.44,2.57,2.74,2.98,3.31];
+const channel=previousChannel.map((p,i)=>Object.freeze({...p,y:bendHeights[i]}));
 // Keep legacy decorations on the original bank if the usual channel would cover them.
 const outerBank=[1.87,2.28,2.68,2.72,2.70,2.69,2.71,2.70,2.72,2.73,2.76,2.82,2.99,3.31];
-const waterfall=Object.freeze({id:'stream-fall',kind:'waterfall',x:.30,y:2.31});
+const oldWaterfall=Object.freeze({id:'stream-fall',kind:'waterfall',x:.30,y:2.31});
+const waterfall=Object.freeze({...oldWaterfall,y:2.20});
 const bankPropIds=Object.freeze(['creek-moss-log','creek-riffle-stone']);
 const crossingIds=Object.freeze(['stream-stones','stream-ford','stream-stones-3']);
 const defaultLayout=Object.freeze({points:Object.freeze(channel),objects:Object.freeze([waterfall])});
 const defaults=()=>normalise();
-const legacyDefaults=()=>normalise({objects:[
+const previousDefaults=()=>normalise({points:previousChannel,objects:[oldWaterfall]});
+const isPreviousDefault=layout=>{
+ if(layout.bank||layout.objects.length!==1||layout.objects[0].id!==oldWaterfall.id||
+  !samePoints({points:previousChannel},layout))return false;
+ const fall=layout.objects[0],snapped=geometry(previousDefaults()).fixtures[0];
+ return [oldWaterfall,snapped].some(p=>p&&distance(p,fall)<.0005);
+};
+const legacyDefaults=()=>normalise({points:previousChannel,objects:[
+ oldWaterfall,
  {id:crossingIds[0],x:1.59,y:2.42},
  {id:crossingIds[1],x:2.77,y:2.64}
 ]});
@@ -50,7 +61,7 @@ function bankPins(input){
 
 function normalise(input){
  const outer=input?.bank==='outer';
- const defaults=channel.map((p,i)=>({...p,y:outer?outerBank[i]:p.y}));
+ const defaults=outer?previousChannel.map((p,i)=>({...p,y:outerBank[i]})):channel;
  const raw=selectablePoints(input?.points)?input.points:defaults;
  const points=defaults.slice(0,FIRST_BEND);
  for(let i=FIRST_BEND;i<raw.length-1;i++){
@@ -334,5 +345,5 @@ function withPoints(saved,points){
  return layout;
 }
 
-return Object.freeze({defaultLayout,defaults,legacyDefaults,crossingIds,bankPropIds,bankPins,bendCount,bendIndex,selectablePoints,resizeBends,minBends,maxBends,limits,minX,maxX,minY,maxY,editMinY,editMaxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints,presetShape,presetSlots});
+return Object.freeze({defaultLayout,defaults,previousDefaults,isPreviousDefault,legacyDefaults,crossingIds,bankPropIds,bankPins,bendCount,bendIndex,selectablePoints,resizeBends,minBends,maxBends,limits,minX,maxX,minY,maxY,editMinY,editMaxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints,presetShape,presetSlots});
 });
