@@ -1024,9 +1024,9 @@ class ForestScene {
    this.heavyRain=rain>=(this.heavyRain ? .32 : .46);
    this.resizeBacking(!!player);
   }
-  const start=performance.now();
+  const measure=!player&&!this.recording,start=measure?performance.now():0;
   this.draw(this.dt);
-  this.adjustLiveResolution(performance.now()-start,elapsed);
+  if(measure)this.adjustLiveResolution(performance.now()-start,elapsed);
   this.paintedMoment=player?.clip?{player,time:player.time}:null;
   if(this.onSunlightGain)this.presentSunlight(t/1000);
   this.onShelterThanksFrame?.(t);
