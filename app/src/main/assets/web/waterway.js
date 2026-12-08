@@ -1,6 +1,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestWaterway=api;})(globalThis,function(){
 'use strict';
-const ASPECT=1.6, STEP_MARGIN=.008, BIN=.16;
+// Narrow x-bins keep visibility searches from scanning unrelated sections of a bend.
+const ASPECT=1.6, STEP_MARGIN=.008, BIN=.04;
 const previousChannel=[
  [-.72,1.30,.033],[-.52,1.55,.037],[-.37,1.83,.028],[-.10,2.10,.044],
  [.30,2.32,.064],[.77,2.42,.035],[1.20,2.43,.046],[1.65,2.42,.032],

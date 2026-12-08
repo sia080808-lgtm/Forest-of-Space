@@ -995,6 +995,7 @@ class ForestScene {
   if(player){player.update(player.clip?elapsed:this.dt);this.phase=player.time;}
   else this.phase=t/1000;
   this.draw(this.dt);
+  if(!player)this.onLiveFrame?.(t);
   this.paintedMoment=player?.clip?{player,time:player.time}:null;
   if(this.onSunlightGain)this.presentSunlight(t/1000);
   this.onShelterThanksFrame?.(t);
