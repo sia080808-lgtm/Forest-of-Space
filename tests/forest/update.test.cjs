@@ -25,6 +25,24 @@ test('a leaf rustle uses a low effects gain and fades within the first part of t
  a.deepEqual(steps.slice(1),[[0,.43],[0,0,.43]]);
  a.equal(player.marker('leaf-brush:1','groom','p',{level:.32,duration:.43}),false);
 });
+test('unchanged audio skips gain scheduling and music follows each storm transition',()=>{
+ const p=new A.Player(),s=game(),targets=[];
+ const gain=channel=>({gain:{setTargetAtTime:(value,at,duration)=>targets.push([channel,value,duration])}});
+ p.ctx={state:'running',currentTime:1};p.master=gain('master');
+ p.groups={music:gain('music'),environment:gain('environment'),effects:gain('effects')};
+ p.sync(s,true);
+ a.equal(targets.length,4);
+ targets.length=0;
+ for(let i=0;i<120;i++)p.sync(s,true);
+ a.deepEqual(targets,[]);
+ s.environment.storm={phase:'peak'};
+ p.sync(s,true);p.sync(s,true);
+ a.deepEqual(targets,[['music',s.settings.audio.music*.56,.5]]);
+ targets.length=0;
+ s.environment.storm=null;
+ p.sync(s,true);
+ a.deepEqual(targets,[['music',s.settings.audio.music,.5]]);
+});
 test('invalid audio settings are rejected without affecting saved biology',()=>{const s=game(),before=F.clone(s);a.throws(()=>F.transaction(s,n=>n.settings.audio.master=2,()=>true));a.deepEqual(s,before);});
 
 test('surface film wets in rain and dries gradually without creating usable water',()=>{const s=game();s.weather.kind='rain';s.weather.remaining=240;const p=s.patches[0];F.advance(s,60);a.ok(p.film>0);const film=p.film,water=F.totalWater(s),ledger=F.clone(s.ledger);s.weather.kind='sun';F.step(s);a.ok(p.film<film&&p.film>0);const l=s.ledger;near(F.totalWater(s),water+(l.rain-ledger.rain)+(l.spring-ledger.spring)-(l.evaporation-ledger.evaporation)-(l.outflow-ledger.outflow)-(l.physiology-ledger.physiology));});

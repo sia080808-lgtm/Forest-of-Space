@@ -460,7 +460,13 @@ function followToday(action,id){
 
 /* 0.8.2: two small see-through icons (user: "작고 투명한 아이콘으로 전체모드, 원래 화면 배율") */
 /* 0.8.2: one button (user: "두 개로 나누지 말고 한 개 버튼"): in the overview it brings the default scale back, otherwise it shows the whole forest */
-const viewButtons=()=>{const o=!!scene.camera.overview;$('overview').innerHTML=icon(o?'home':'expand');$('overview').setAttribute('aria-label',o?'기본 화면 배율로':'월드 전체 보기');$('overview').title=o?'기본 배율':'전체 보기';};
+const viewButtons=()=>{
+ const button=$('overview'),overview=!!scene.camera.overview,label=overview?'기본 화면 배율로':'월드 전체 보기';
+ if(button.firstElementChild&&button.getAttribute('aria-label')===label)return;
+ button.innerHTML=icon(overview?'home':'expand');
+ button.setAttribute('aria-label',label);
+ button.title=overview?'기본 배율':'전체 보기';
+};
 scene.onCamera=viewButtons;
 scene.onManualCamera=()=>{closeOverlap();if(scene.followFrame)releaseFriendFocus();};
 const carry=new ForestCarry($('world'),scene,()=>state,commit,notice);

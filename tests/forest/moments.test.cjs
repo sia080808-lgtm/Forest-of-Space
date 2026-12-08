@@ -394,6 +394,17 @@ test('replay time stays accurate even when the canvas skips frames',()=>{
  Scene.prototype.frame.call(scene,1900);
  assert.deepEqual(times,[.45,.1]);
 });
+test('the live view keeps its 30 fps cadence through small display timestamp variations',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const source=fs.readFileSync(require.resolve(web+'/scene'),'utf8');
+ const Scene=vm.runInNewContext(source+'\nForestScene',{requestAnimationFrame(){}});
+ const frames=[];
+ const scene={ready:true,w:393,last:0,draw(){},onLiveFrame(time){frames.push(time);}};
+ for(const t of [16.1,32.8,49.7,66.8,83.2,99.7,116.8,133,1000,1016.8,1033.2]){
+  Scene.prototype.frame.call(scene,t);
+ }
+ assert.deepEqual(frames,[32.8,66.8,99.7,133,1000,1033.2]);
+});
 test('paused replays keep their painted frame, repaint after invalidation and resume without skipping time',()=>{
  const fs=require('node:fs'),vm=require('node:vm');
  const source=fs.readFileSync(require.resolve(web+'/scene'),'utf8');
