@@ -2019,6 +2019,37 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(JSON.stringify(W.streamLayout(saved).points),JSON.stringify(win.ForestWaterway.defaultLayout.points));
  console.log('PASS: Crossing card tracks water level, plants and waterfall store and restore, regional journals open, and the shop keeps only creek decorations');
 }
+{
+ click('[data-tab="world"]');
+ win.RidleyApp.nativeResume();
+ const requests=[];
+ win.RidleyNative.saveInBackground=(text,id)=>{requests.push({save:JSON.parse(text),id});return true;};
+ const progress=seconds=>{for(let i=0;i<seconds;i++)win.__qa.tick(now+=1000);};
+ const durableTick=saved.worldTick;
+ progress(10);
+ assert.equal(requests.length,1,'only one routine checkpoint is in flight');
+ assert.equal(saved.worldTick,durableTick,'automatic saves do not use the synchronous bridge');
+ assert.ok(getState().worldTick>requests[0].save.worldTick);
+ saved=requests[0].save;
+ win.RidleyApp.checkpointFinished(requests[0].id,true);
+ assert.equal(requests.length,2,'changes during the write coalesce into the next checkpoint');
+ assert.equal(requests[1].save.worldTick,getState().worldTick);
+ win.RidleyApp.nativePause();
+ assert.ok(saved.offline,'pausing still waits for the current state to be safely written');
+ win.RidleyApp.checkpointFinished(requests[1].id,false);
+ assert.ok(!win.document.querySelector('#dialog-root').children.length,'late results cannot alter a newer successful save');
+ win.RidleyApp.nativeResume();
+ progress(6);
+ assert.ok(requests.length>=3);
+ win.RidleyApp.checkpointFinished(requests.at(-1).id,false);
+ assert.match(win.document.querySelector('#dialog-root').textContent,/저장하지 못했어요/);
+ const retry=Array.from(win.document.querySelectorAll('#dialog-root button')).find(b=>b.textContent==='다시 저장');
+ retry.click();
+ assert.equal(saved.worldTick,getState().worldTick);
+ assert.equal(win.document.querySelector('#dialog-root').children.length,0);
+ delete win.RidleyNative.saveInBackground;
+ console.log('PASS: Android checkpoints coalesce, keep pause durable and surface genuine write failures');
+}
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');

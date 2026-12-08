@@ -8,7 +8,43 @@ const native=window.RidleyNative,KEY=F.World.STREAM_PREVIEW?'forest-of-space-str
 function notice(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5500);}
 function rawRead(){return native?native.read():localStorage.getItem(KEY)||'';}
 function copyForTick(s){return F.Space.copyForTick(s,F.copyForTick(s));}
-function write(s){if(storySession)return true;try{const next=F.clone(s);next.savedAt=Math.max(next.savedAt,Date.now());const text=JSON.stringify(next);if(native){if(!native.save(text))return false;}else localStorage.setItem(KEY,text);s.savedAt=next.savedAt;return true;}catch{return false;}}
+let checkpointId=0,pendingCheckpoint=null;
+function write(s){
+ if(storySession)return true;
+ try{
+  const savedAt=Math.max(s.savedAt,Date.now());
+  const text=JSON.stringify({...s,savedAt});
+  if(native){if(!native.save(text))return false;}else localStorage.setItem(KEY,text);
+  s.savedAt=savedAt;
+  pendingCheckpoint=null;
+  lastSave=0;
+  return true;
+ }catch{return false;}
+}
+function checkpoint(s){
+ if(!native?.saveInBackground||storySession){lastSave=0;return write(s);}
+ if(pendingCheckpoint){lastSave=Math.max(5,lastSave);return true;}
+ try{
+  const savedAt=Math.max(s.savedAt,Date.now()),id=++checkpointId;
+  if(!native.saveInBackground(JSON.stringify({...s,savedAt}),id))return false;
+  pendingCheckpoint={id,savedAt};
+  lastSave=0;
+  return true;
+ }catch{return false;}
+}
+function checkpointFinished(id,saved){
+ if(pendingCheckpoint?.id!==id)return;
+ const {savedAt}=pendingCheckpoint;
+ pendingCheckpoint=null;
+ if(!saved){
+  if(!storySession)saveFailure();
+  return;
+ }
+ if(!storySession){
+  state.savedAt=Math.max(state.savedAt,savedAt);
+  if(lastSave>=5&&foreground&&ready&&!storageFailed&&!checkpoint(state))saveFailure();
+ }
+}
 function archive(s){const text=typeof s==='string'?s:JSON.stringify(s);try{if(native)return native.archive(text);const previous=JSON.parse(localStorage.getItem(KEY+'-history')||'[]');previous.unshift({at:Date.now(),text});localStorage.setItem(KEY+'-history',JSON.stringify(previous.slice(0,10)));return true;}catch{return false;}}
 function archiveRead(){return native?native.readArchive():(JSON.parse(localStorage.getItem(KEY+'-history')||'[]')[0]?.text||'');}
 function commit(fn,after){if(inspector){notice('검수 화면에서는 실제 기록을 바꾸지 않아요.');return false;}try{state=F.transaction(state,fn,write);storageFailed=false;after?.();update();return true;}catch(e){notice(e.message);return false;}}
@@ -633,9 +669,7 @@ scene.onSnowTrail=hit=>{
 scene.onSharedMoment=(cue,done)=>{
  if(!moments.shared(state,leafReplayOnScreen()?cue:null,done))return;
  updateToday();
- if(!lastSave)return;
- lastSave=0;
- if(!write(state))saveFailure();
+ if(lastSave&&!checkpoint(state))saveFailure();
 };
 const landed=scene.landed.bind(scene);scene.landed=id=>{landed(id);audio.marker('land:'+performance.now(),'putdown',id);};
 document.addEventListener('pointerdown',()=>audio.unlock(),{passive:true});
@@ -2968,7 +3002,7 @@ function pause(){scene.silenceDialogue();moments.discard();if(inspector){stopMot
 function nativeResume(){if(!ready)return;foreground=true;audio.unlock();scene.tick=null;const next=F.clone(state),summary=F.resume(next);if(!write(next)){saveFailure();return;}state=next;moments.list(state);for(const p of state.individuals)delete p.motion;last=performance.now();acc=0;scene.paused=tab!=='world'||!$('welcome').hidden;if(summary.seconds>60)notice('쉬는 동안 기운을 천천히 회복했어요.'+(summary.xp?' 성장 +'+summary.xp+' XP':''));update();}
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
 function back(){if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){cancelEditorPlacement();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='admin'){switchTab('settings');return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
-window.RidleyApp={nativePause:pause,nativeResume,back,notice,offerImport};
+window.RidleyApp={nativePause:pause,nativeResume,back,notice,offerImport,checkpointFinished};
 function puddleOnScreen(friend,pool){
  if(editor)return false;
  const camera=scene.camera,a=camera.screen(friend),b=camera.screen(pool);
@@ -3003,14 +3037,13 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  const streamChange=F.World.streamClosed(state)!==F.World.streamClosed(next);
  const streamEvent=streamChange&&next.events.find(e=>e.type==='waterway'&&e.tick===next.worldTick);
  const treePromoted=F.Trees.promotedNow(next),seedChanged=next.world.squirrelSeed?.buriedAt!==state.world.squirrelSeed?.buriedAt;
- lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=streamChange||balanceChanged||treePromoted||seedChanged||F.PlaceMemories.updated(next)||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','first-day','visitor','visitor-activity','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if(lastSave>=5||important){lastSave=0;if(!write(next)){saveFailure();break;}}state=next;
+ lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=streamChange||balanceChanged||treePromoted||seedChanged||F.PlaceMemories.updated(next)||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','first-day','visitor','visitor-activity','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if((lastSave>=5||important)&&!checkpoint(next)){saveFailure();break;}state=next;
  if(streamEvent&&tab==='world'&&!editor&&!scene.streamPreview?.active&&
   scene.camera.world(0,scene.camera.visibleHeight).y>=F.World.REGIONS.south.y0)notice(streamEvent.text);
  if(sightings)saveObservationPhotos(state,sightings);
  if(!storySession&&(!adminOn||adminSpeed===1)){
-  if(moments.sample(state,carry.held,leafReplayOnScreen(),worldReplayActive())&&lastSave){
-   lastSave=0;
-   if(!write(state)){saveFailure();break;}
+  if(moments.sample(state,carry.held,leafReplayOnScreen(),worldReplayActive())&&lastSave&&!checkpoint(state)){
+   saveFailure();break;
   }
  }else moments.discard();
  update();if(editor&&!placementChecking&&(treePromoted&&scene.layoutGrowth||balanceChanged&&(facilityDraft||Object.keys(scene.preview).length)||shopDraft?.error==='친구가 있는 자리를 비워주세요.'||facilityDraft&&facilityDraft.shelterBlocked!==F.Shelter.editBlocked(state,facilityDraft.id,facilityDraft.kind)||editorMode==='shop'&&facilityDraft?.placementError==='친구가 있는 자리를 비워주세요.'))renderEditor();}adminFollowStep();adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible());}
