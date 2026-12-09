@@ -94,7 +94,8 @@ test('new saves require the chosen first guest’s habitat and charge no 햇볕 
   a.equal(restored.recruitment.visitor,null);
   recruit(1);
   a.equal(restored.recruitment.visitor.species,'madi');
-  R.startWaiting(restored,'superbum');
+  R.startWaiting(restored,'bosong');
+  Object.assign(F.Objects.patch(restored,'crevice'),{W:0,S:0});
   restored.spring.water=restored.spring.capacity;
   recruit(65);
   a.equal(R.waitingStatus(restored).remaining,60,'an occupied visit slot cannot build a wait');
