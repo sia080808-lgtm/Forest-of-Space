@@ -2,25 +2,76 @@
 'use strict';
 const FILES={snowStep1:'sfx/SFX_STEP_SNOW_v01.wav',snowStep2:'sfx/SFX_STEP_SNOW_v02.wav',snowStep3:'sfx/SFX_STEP_SNOW_v03.wav',snowShake1:'sfx/SFX_SHAKE_SNOW_v01.wav',snowShake2:'sfx/SFX_SHAKE_SNOW_v02.wav',snowShake3:'sfx/SFX_SHAKE_SNOW_v03.wav',day:'bgm/BGM_DAY_FULL.ogg',night:'bgm/BGM_NIGHT_FULL.ogg',springDay:'bgm/BGM_SPRING_DAY_FULL.ogg',springNight:'bgm/BGM_SPRING_NIGHT_FULL.ogg',autumnDay:'bgm/BGM_AUTUMN_DAY_FULL.ogg',autumnNight:'bgm/BGM_AUTUMN_NIGHT_FULL.ogg',winterDay:'bgm/BGM_WINTER_DAY_FULL.ogg',winterNight:'bgm/BGM_WINTER_NIGHT_FULL.ogg',forest:'ambience/AMB_FOREST_DAY.ogg',crickets:'ambience/AMB_FOREST_NIGHT.ogg',rain:'ambience/AMB_RAIN_LEAVES.ogg',wind:'ambience/AMB_WIND_LEAVES.ogg',spring:'ambience/AMB_SPRING_WATER.ogg',drops:'ambience/AMB_POST_RAIN_DROPS.ogg',soil:'sfx/SFX_STEP_SOIL_v01.wav',leaf:'sfx/SFX_STEP_LEAF_v01.wav',stone:'sfx/SFX_STEP_STONE_v01.wav',wood:'sfx/SFX_STEP_WOOD_v01.wav',drink:'sfx/SFX_WATER_DRINK_v01.wav',groom:'sfx/SFX_LEAF_BRUSH_v01.wav',pickup:'sfx/SFX_LEAF_PICKUP_v01.wav',putdown:'sfx/SFX_LEAF_PUTDOWN_v01.wav',click:'sfx/SFX_UI_CLICK_v01.wav'};
 const MUSIC=['day','night','springDay','springNight','autumnDay','autumnNight','winterDay','winterNight'];
+const VOLUME_CHANNELS=['master','music','environment','effects'];
 FILES.meadowCricket='sfx/SFX_MEADOW_CRICKET_v01.wav';
 FILES.carpSplash='sfx/SFX_LAKE_CARP_v01.wav';
 FILES.shoreBirdSong='sfx/SFX_SHORE_BIRD_v01.wav';
 FILES.shoreBirdBath='sfx/SFX_SHORE_BATH_v01.wav';
+const EFFECTS=Object.keys(FILES).filter(id=>FILES[id].startsWith('sfx/'));
 function musicFor(s,night){const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,cal=E&&s.environment?E.calendar(s):null,se=cal?(cal.blend<.5?cal.prev:cal.id):'summer';return se==='summer'?(night?'night':'day'):se+(night?'Night':'Day');}
 class Player {
- constructor(){this.ctx=null;this.buffers={};this.loops=new Map();this.shots=[];this.seen=new Set();this.active=false;this.generation=0;this.suspended=false;this.settings={master:.65,music:.35,environment:.45,effects:.55};this.failed=false;}
- async unlock(){try{if(!this.ctx){this.ctx=new (window.AudioContext||window.webkitAudioContext)();this.master=this.ctx.createGain();this.master.connect(this.ctx.destination);this.groups={};for(const k of ['music','environment','effects']){const g=this.ctx.createGain();g.connect(this.master);this.groups[k]=g;}this.volume(this.settings);this.loading=Promise.all(Object.entries(FILES).map(async([id,file])=>{try{const response=await fetch('assets/audio/'+file);if(!response.ok)throw Error('audio');this.buffers[id]=await this.ctx.decodeAudioData(await response.arrayBuffer());}catch{this.failed=true;}}));}if(!this.suspended)await this.ctx.resume();}catch{this.failed=true;}}
+ constructor(){this.ctx=null;this.buffers={};this.loops=new Map();this.shots=[];this.seen=new Set();this.active=false;this.generation=0;this.suspended=false;this.settings={master:.65,music:.35,environment:.45,effects:.55};this.failed=false;this.unavailable=new Set();this.desiredLoops=[];this.loadingLoop=false;}
+ async unlock(){try{if(!this.ctx){this.ctx=new (window.AudioContext||window.webkitAudioContext)();this.master=this.ctx.createGain();this.master.connect(this.ctx.destination);this.groups={};for(const k of ['music','environment','effects']){const g=this.ctx.createGain();g.connect(this.master);this.groups[k]=g;}this.volume(this.settings);this.loading=Promise.all(EFFECTS.map(async id=>{const buffer=await this.load(id);if(buffer)this.buffers[id]=buffer;}));}if(!this.suspended)await this.ctx.resume();}catch{this.failed=true;}}
+ async load(id){
+  try{
+   const response=await fetch('assets/audio/'+FILES[id]);
+   if(!response.ok)throw Error('audio');
+   return await this.ctx.decodeAudioData(await response.arrayBuffer());
+  }catch{this.failed=true;this.unavailable.add(id);return null;}
+ }
+ async loadNextLoop(){
+  if(this.loadingLoop||!this.active||typeof this.ctx.decodeAudioData!=='function')return;
+  const id=this.desiredLoops.find(id=>!this.buffers[id]&&!this.unavailable.has(id));
+  if(!id)return;
+  // Decode one long clip at a time. A season or weather change can make it obsolete.
+  this.loadingLoop=true;
+  const buffer=await this.load(id);
+  this.loadingLoop=false;
+  if(buffer&&this.desiredLoops.includes(id))this.buffers[id]=buffer;
+  if(this.active){this.refreshLoops();this.loadNextLoop();}
+ }
  /* 1.1.7: the game sound as a media track for the world video (same mix the player hears; null before sound is unlocked) */
  stream(){if(!this.ctx||!this.ctx.createMediaStreamDestination)return null;if(!this.tap){this.tap=this.ctx.createMediaStreamDestination();this.master.connect(this.tap);}return this.tap.stream;}
- volume(settings){this.settings={...settings};if(this.ctx){this.master.gain.setTargetAtTime(settings.master,this.ctx.currentTime,.03);for(const k of Object.keys(this.groups))this.groups[k].gain.setTargetAtTime(settings[k],this.ctx.currentTime,.03);}}
+ volume(settings,musicFade=.03){
+  if(VOLUME_CHANNELS.some(k=>this.settings[k]!==settings[k]))this.settings={...settings};
+  if(!this.ctx)return;
+  const applied=this.gainTargets??={};
+  for(const k of VOLUME_CHANNELS){
+   const value=k==='music'?settings.music*(this.musicDuck??1):settings[k];
+   if(applied[k]===value)continue;
+   const {gain}=k==='master'?this.master:this.groups[k],now=this.ctx.currentTime;
+   gain.cancelAndHoldAtTime?.(now);
+   gain.setTargetAtTime(value,now,k==='music'?musicFade:.03);
+   applied[k]=value;
+  }
+ }
  pause(){this.suspended=true;this.active=false;this.generation++;for(const [,v]of this.loops){try{v.source.stop();}catch{}}this.loops.clear();this.cancelShots();this.ctx?.suspend();}
  cancelShots(emitter){for(const v of this.shots)if(!emitter||v.emitter===emitter){try{v.source.stop();}catch{}}this.shots=this.shots.filter(v=>emitter&&v.emitter!==emitter);}
- loop(id,group,fade){if(this.loops.has(id)&&!this.loops.get(id).leaving)return;if(this.loops.has(id)){this.loops.get(id).source.stop();this.loops.delete(id);}const buffer=this.buffers[id];if(!buffer||!this.active)return;const cap=group==='music'?2:4,existing=[...this.loops].filter(([,v])=>v.group===group);if(existing.length>=cap){const [key,v]=existing.find(([,v])=>v.leaving)||existing[0];v.source.stop();this.loops.delete(key);}
-  const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();source.buffer=buffer;source.loop=true;source.connect(gain);gain.connect(this.groups[group]);gain.gain.setValueAtTime(0,this.ctx.currentTime);gain.gain.linearRampToValueAtTime(1,this.ctx.currentTime+fade);source.start();this.loops.set(id,{source,gain,group,leaving:false});source.onended=()=>{if(this.loops.get(id)?.source===source)this.loops.delete(id);};
+ loop(id,group,fade){const buffer=this.buffers[id];if(!buffer||!this.active)return;if(this.loops.has(id)&&!this.loops.get(id).leaving)return;if(this.loops.has(id)){this.loops.get(id).source.stop();this.loops.delete(id);}const cap=group==='music'?2:4,existing=[...this.loops].filter(([,v])=>v.group===group);if(existing.length>=cap){const [key,v]=existing.find(([,v])=>v.leaving)||existing[0];v.source.stop();this.loops.delete(key);}
+  const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();source.buffer=buffer;source.loop=true;source.connect(gain);gain.connect(this.groups[group]);gain.gain.setValueAtTime(0,this.ctx.currentTime);gain.gain.linearRampToValueAtTime(1,this.ctx.currentTime+fade);source.start();this.loops.set(id,{source,gain,group,leaving:false});
+  source.onended=()=>{
+   if(this.loops.get(id)?.source===source)this.loops.delete(id);
+   if(!this.loops.has(id)&&!this.desiredLoops.includes(id))delete this.buffers[id];
+  };
  }
- sync(s,visible,springVisible=true){this.volume(s.settings.audio);if(visible&&this.suspended){this.suspended=false;this.ctx?.resume().catch(()=>{});}if(!this.ctx||this.ctx.state!=='running'||!visible){if(!visible&&this.active)this.pause();return;}this.active=true;if(this.groups?.music?.gain?.setTargetAtTime)this.groups.music.gain.setTargetAtTime(s.settings.audio.music*(s.environment?.storm?.phase==='peak'?.56:1),this.ctx.currentTime,.5);const night=Math.floor(s.worldTick/600)%2===1,rain=s.weather.kind==='rain';// 0.8.1: each season has its own music (summer keeps the original day/night tracks); a season change crossfades in 6 s
+ sync(s,visible,springVisible=true){const duck=s.environment?.storm?.phase==='peak'?.56:1,changed=duck!==(this.musicDuck??1);this.musicDuck=duck;this.volume(s.settings.audio,changed?.5:.03);if(visible&&this.suspended){this.suspended=false;this.ctx?.resume().catch(()=>{});}if(!this.ctx||this.ctx.state!=='running'||!visible){if(!visible&&this.active)this.pause();return;}this.active=true;const night=Math.floor(s.worldTick/600)%2===1,rain=s.weather.kind==='rain';// 0.8.1: each season has its own music (summer keeps the original day/night tracks); a season change crossfades in 6 s
   const desired=[musicFor(s,night),night?'crickets':'forest'];if(rain)desired.push('rain');else if(s.worldTick-s.weather.lastRainEnd<60&&s.patches.some(p=>p.S/p.cap>.2))desired.push('drops');if(s.weather.wind>=45)desired.push('wind');if(s.mode==='game'&&springVisible&&(s.spring.inflow||0)>0)desired.push('spring');
-  for(const [id,v]of this.loops){if(!desired.includes(id)&&!v.leaving){v.leaving=true;const t=this.ctx.currentTime,fade=v.group==='music'?6:id==='spring'?2:10;v.gain.gain.cancelAndHoldAtTime(t);v.gain.gain.linearRampToValueAtTime(0,t+fade);v.source.stop(t+fade);}}
+  if(this.desiredLoops.length!==desired.length||desired.some((id,i)=>id!==this.desiredLoops[i])){
+   for(const id of this.desiredLoops)if(!desired.includes(id)&&!this.loops.has(id))delete this.buffers[id];
+   this.desiredLoops=desired;
+  }
+  this.refreshLoops();
+  this.loadNextLoop();
+ }
+ refreshLoops(){
+  const desired=this.desiredLoops,music=desired[0];
+  const waitingForMusic=!this.buffers[music]&&!this.unavailable.has(music);
+  for(const [id,v]of this.loops){
+   if(desired.includes(id)||v.leaving||v.group==='music'&&waitingForMusic)continue;
+   v.leaving=true;
+   const t=this.ctx.currentTime,fade=v.group==='music'?6:id==='spring'?2:10;
+   v.gain.gain.cancelAndHoldAtTime(t);v.gain.gain.linearRampToValueAtTime(0,t+fade);v.source.stop(t+fade);
+  }
   for(const id of desired){const group=MUSIC.includes(id)?'music':'environment';this.loop(id,group,group==='music'?6:id==='spring'?2:10);}
  }
  marker(id,cue,emitter,{level=1,duration,pan=0}={}){

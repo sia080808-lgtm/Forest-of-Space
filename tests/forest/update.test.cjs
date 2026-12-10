@@ -25,6 +25,85 @@ test('a leaf rustle uses a low effects gain and fades within the first part of t
  a.deepEqual(steps.slice(1),[[0,.43],[0,0,.43]]);
  a.equal(player.marker('leaf-brush:1','groom','p',{level:.32,duration:.43}),false);
 });
+test('unchanged audio skips gain scheduling and music follows each storm transition',()=>{
+ const p=new A.Player(),s=game(),targets=[];
+ const gain=channel=>({gain:{setTargetAtTime:(value,at,duration)=>targets.push([channel,value,duration])}});
+ p.ctx={state:'running',currentTime:1};p.master=gain('master');
+ p.groups={music:gain('music'),environment:gain('environment'),effects:gain('effects')};
+ p.sync(s,true);
+ a.equal(targets.length,4);
+ targets.length=0;
+ for(let i=0;i<120;i++)p.sync(s,true);
+ a.deepEqual(targets,[]);
+ s.environment.storm={phase:'peak'};
+ p.sync(s,true);p.sync(s,true);
+ a.deepEqual(targets,[['music',s.settings.audio.music*.56,.5]]);
+ targets.length=0;
+ s.environment.storm=null;
+ p.sync(s,true);
+ a.deepEqual(targets,[['music',s.settings.audio.music,.5]]);
+});
+test('audio startup loads one current loop at a time and crossfades when the next track is ready',async()=>{
+ const player=new A.Player(),s=game(),requests=[],resolvers=new Map();
+ const gain=()=>({connect(){},gain:{setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){},cancelAndHoldAtTime(){}}});
+ player.ctx={state:'running',currentTime:1,decodeAudioData(){},createGain:gain,
+  createBufferSource:()=>({connect(){},start(){},stop(){}})};
+ player.master=gain();
+ player.groups={music:gain(),environment:gain(),effects:gain()};
+ player.load=id=>new Promise(resolve=>{requests.push(id);resolvers.set(id,resolve);});
+ const decoded=async id=>{resolvers.get(id)({id});await new Promise(resolve=>setImmediate(resolve));};
+ s.worldTick=11040;
+ player.sync(s,true,false);
+ player.sync(s,true,false);
+ a.deepEqual(requests,['winterDay']);
+ await decoded('winterDay');
+ a.deepEqual(requests,['winterDay','forest']);
+ a.equal(player.loops.get('winterDay').leaving,false);
+
+ s.worldTick=11640;
+ player.sync(s,true,false);
+ await decoded('forest');
+ a.equal(player.buffers.forest,undefined,'a completed but obsolete ambient decode is discarded');
+ a.equal(requests.at(-1),'winterNight');
+ a.equal(player.loops.get('winterDay').leaving,false);
+ await decoded('winterNight');
+ a.equal(player.loops.get('winterDay').leaving,true);
+ a.equal(player.loops.get('winterNight').leaving,false);
+ player.loops.get('winterDay').source.onended();
+ a.equal(player.buffers.winterDay,undefined);
+ a.equal(requests.at(-1),'crickets');
+ await decoded('crickets');
+ a.deepEqual(Object.keys(player.buffers),['winterNight','crickets']);
+});
+test('unlock only preloads effects and the first visible world adds its current loops',async()=>{
+ const previousWindow=globalThis.window,previousFetch=globalThis.fetch,requests=[];
+ const gain=()=>({connect(){},gain:{setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){}}});
+ globalThis.window={AudioContext:class {
+  constructor(){this.state='suspended';this.currentTime=0;}
+  createGain(){return gain();}
+  createBufferSource(){return {connect(){},start(){},stop(){}};}
+  async resume(){this.state='running';}
+  async decodeAudioData(bytes){return bytes;}
+ }};
+ globalThis.fetch=async url=>{requests.push(url);return {ok:true,arrayBuffer:async()=>({url})};};
+ try{
+  const player=new A.Player(),s=game();
+  s.worldTick=11040;
+  await player.unlock();
+  await player.loading;
+  const effects=Object.values(A.FILES).filter(file=>file.startsWith('sfx/'));
+  a.deepEqual(requests,effects.map(file=>'assets/audio/'+file));
+  player.sync(s,false,false);
+  a.equal(requests.length,effects.length);
+  player.sync(s,true,false);
+  await new Promise(resolve=>setImmediate(resolve));
+  a.deepEqual(requests.slice(effects.length),['assets/audio/'+A.FILES.winterDay,'assets/audio/'+A.FILES.forest]);
+  a.deepEqual([...player.loops.keys()],['winterDay','forest']);
+ }finally{
+  if(previousWindow===undefined)delete globalThis.window;else globalThis.window=previousWindow;
+  globalThis.fetch=previousFetch;
+ }
+});
 test('invalid audio settings are rejected without affecting saved biology',()=>{const s=game(),before=F.clone(s);a.throws(()=>F.transaction(s,n=>n.settings.audio.master=2,()=>true));a.deepEqual(s,before);});
 
 test('surface film wets in rain and dries gradually without creating usable water',()=>{const s=game();s.weather.kind='rain';s.weather.remaining=240;const p=s.patches[0];F.advance(s,60);a.ok(p.film>0);const film=p.film,water=F.totalWater(s),ledger=F.clone(s.ledger);s.weather.kind='sun';F.step(s);a.ok(p.film<film&&p.film>0);const l=s.ledger;near(F.totalWater(s),water+(l.rain-ledger.rain)+(l.spring-ledger.spring)-(l.evaporation-ledger.evaporation)-(l.outflow-ledger.outflow)-(l.physiology-ledger.physiology));});
