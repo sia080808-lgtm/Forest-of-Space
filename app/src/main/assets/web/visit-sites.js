@@ -38,6 +38,7 @@ function alongPath(Space,from,path){
 }
 const realDry=z=>z.cap>0&&100*z.S/z.cap<60&&z.W<1;
 const rawSpring=z=>z.water>=1;
+const beychiDry=z=>z?.id!=='shelter'&&z?.cap>0&&realDry(z);
 
 function shoreWeather(s,{World=dep('world'),Environment=dep('environment')}={}){
  return World.liquidLake(s)&&!s.environment?.storm&&s.weather.wind<30&&
@@ -184,15 +185,25 @@ function options(s,visitor,task,deps={}){
 
  if(visitor.species==='bosong'){
   const watered=Objects.springs(s).filter(rawSpring);
-  if(requested==='dry'){
-   return sorted(s.patches.filter(z=>z.id!=='shelter'&&realDry(z)).map(z=>{
-    const point=find(positions(socket(z),OUTSIDE),from,q=>outdoor(q)&&
-     watered.some(spring=>find(positions(socket(spring),OUTSIDE),q)));
-    return point&&make(z.id,objectName(z.id)+'의 마른 쪽',point,z.id);
-   }));
+  const waterSites=watered.map(z=>({z,points:positions(socket(z),OUTSIDE).filter(q=>clear(q,outdoor))}));
+  if(requested==='dry'&&waterSites.some(({points})=>points.length)){
+   const places=[];
+   for(const z of s.patches.filter(beychiDry)){
+    let pair;
+    const point=find(positions(socket(z),OUTSIDE),from,q=>{
+     if(!outdoor(q))return false;
+     pair=waterSites.find(({points})=>points.some(water=>reachable(q,water)));
+     return !!pair;
+    });
+    if(!point)continue;
+    const place={...make(z.id,objectName(z.id)+'의 마른 쪽',point,z.id),waterSite:Objects.objectId(pair.z)};
+    if(deps.firstOnly)return [place];
+    places.push(place);
+   }
+   return sorted(places);
   }
   if(requested==='water'){
-   return sorted(watered.map(z=>siteOption(z,positions(socket(z),OUTSIDE),outdoor)));
+   return sorted(waterSites.map(({z,points})=>siteOption(z,points,outdoor)));
   }
  }
 
@@ -268,5 +279,5 @@ function options(s,visitor,task,deps={}){
  }
  return [];
 }
-return {options,shoreWeather,shoreBends:Object.freeze({'shore-a':BENDS.a,'shore-b':BENDS.b})};
+return {options,shoreWeather,beychiDry,shoreBends:Object.freeze({'shore-a':BENDS.a,'shore-b':BENDS.b})};
 });

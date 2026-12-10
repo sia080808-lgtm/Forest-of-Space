@@ -595,3 +595,12 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 
 #creek-trail{position:absolute;z-index:5;margin:0;transform:translate(-50%,-50%);min-height:34px;white-space:nowrap;padding:5px 12px;box-shadow:0 2px 8px #403d2430}
 #world.editing-layout #creek-trail,#world.playing-moment #creek-trail,#world.season-framing #creek-trail{display:none}
+
+.recruit-readiness{margin-inline-start:8px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:12px}
+.recruit-readiness[data-ready=true]{color:var(--ink)}
+.recruit-conditions{font-size:13px;color:var(--muted);margin-top:5px}
+.recruit-conditions summary{min-height:36px;display:flex;align-items:center;cursor:pointer}
+.recruit-conditions summary::after{content:'＋';margin-inline-start:7px}
+.recruit-conditions[open] summary::after{content:'−'}
+.recruit-conditions ul{list-style:none;margin:0;padding:0}
+.recruit-conditions li{display:flex;justify-content:space-between;gap:10px;padding:3px 0}

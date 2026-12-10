@@ -1,7 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine.js');
-const {hint}=require('../../app/src/main/assets/web/visit-guidance.js');
+const {hint,availability}=require('../../app/src/main/assets/web/visit-guidance.js');
 const condition=(s,id)=>F.Recruitment.conditions(s,id,F.Space,F.Social);
 const spot=(s,id)=>F.Objects.patch(s,id);
 const point=({x,y})=>({x,y});
@@ -107,4 +107,42 @@ test('Elephan waits for daylight before a layout clue, and finds the same path w
  s.climate.L=80;
  assert.equal(condition(s,'neolbi').ok,true);
  assert.deepEqual(hint(s,'neolbi',F).point,point(shade));
+});
+
+
+test('a shelter alone cannot be Veitchii’s dry activity and the card shows what is missing',()=>{
+ const s=F.firstGarden(0,{starterVisit:true});
+ s.started=true;
+ s.firstDay.starter={species:'dico',complete:true};
+ const before=JSON.stringify(s);
+ assert.equal(condition(s,'bosong').cause,'dryMissing');
+ const card=availability(s,'bosong',F);
+ assert.equal(card.badge,'부족함');
+ assert.equal(card.checks.find(c=>c.label==='쉼터 밖의 마른 자리').ok,false);
+ assert.equal(card.checks.find(c=>c.label==='물이 있는 샘터').ok,true);
+ assert.equal(JSON.stringify(s),before);
+ F.Recruitment.startWaiting(s,'bosong');
+ F.advance(s,61);
+ assert.equal(s.recruitment.visitor,null);
+ assert.equal(F.Recruitment.waitingStatus(s).seconds,0);
+ s.sunlight.balance=12;
+ F.layout(s,{rock:{x:.73,y:.32}},{purchase:true});
+ assert.equal(availability(s,'bosong',F).badge,'준비됨');
+ F.advance(s,60);
+ assert.equal(s.recruitment.visitor?.species,'bosong');
+ F.Recruitment.open(s);
+ F.Recruitment.greet(s);
+ for(let i=0;i<160&&!s.recruitment.visitor.ready;i++)F.step(s,{guestEngaged:true});
+ assert.equal(F.settleVisit(s).species,'bosong');
+});
+
+test('region locks stay visible in bad weather, and an open lake still needs calm weather',()=>{
+ const s=F.firstGarden(0,{starterVisit:true});
+ Object.assign(s.weather,{kind:'rain',wind:50,intensity:45,transition:0});
+ assert.equal(availability(s,'maria',F).badge,'지역 잠김');
+ assert.equal(availability(s,'superbum',F).badge,'지역 잠김');
+ F.World.openLake(s);
+ const card=availability(s,'maria',F);
+ assert.equal(card.badge,'부족함');
+ assert.ok(card.checks.some(c=>/잔잔한 호숫가/.test(c.label)&&!c.ok));
 });

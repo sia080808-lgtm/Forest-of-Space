@@ -110,7 +110,7 @@ function conditions(s,id,Space,Social){
  const safe=s.weather.wind<60&&!s.environment?.storm,base=safe&&shelter&&route(s,Space,start,shelter);
  const gate=(ok,cause,point)=>({ok:!!ok,cause,point});
  const dry=s.patches.find(isDrySpot),litter=patch('litter');
- let gates=[],checks=[],point;
+ let gates=[],checks=[],point,arrival;
  switch(id){
   case 'ridley':
    gates=[gate(rawLeaves(s)>=1,'leavesMissing',litter),gate(accessible(litter),'litterRoute',litter)];
@@ -147,11 +147,13 @@ function conditions(s,id,Space,Social){
    break;
   }
   case 'bosong': {
-   const springs=stockedSprings(s);
-   const spring=springs.find(accessible);
-   gates=[gate(dry,'dryMissing'),gate(accessible(dry),'dryRoute',dry),
-    gate(springs.length>0,'waterMissing',s.spring),gate(spring,'springRoute',springs[0])];
-   point=spring;
+   const site=Sites(),dryPatch=s.patches.find(site.beychiDry),spring=stockedSprings(s)[0];
+   const visitor=prospectiveVisitor(s,id);
+   arrival=dryPatch&&spring?arrivalSpot(s,visitor,Space):null;
+   const place=arrival&&site.options(s,visitor,'dry',{Space,Social,Objects:O,World,from:arrival,firstOnly:true})[0];
+   gates=[gate(dryPatch,'dryMissing'),gate(spring,'waterMissing',s.spring)];
+   if(dryPatch&&spring)gates.push(arrival?gate(place,'drySpringRoute',dryPatch):gate(false,'arrival',start));
+   point=place&&patch(place.waterSite);
    break;
   }
   case 'jureong': {
@@ -168,7 +170,8 @@ function conditions(s,id,Space,Social){
     const from=visitEntrance(s,id);
     const visitor={species:id,pet:{id:'creek-visitor',species:id,active:false,...from},journey:{activityVersion:1}};
     const lookout=open&&siteOptions(s,visitor,'spring',from,Space,Social)[0];
-    gates=[gate(open,'creekClosed'),gate(lookout,'creekLookout',from)];
+    gates=[gate(open,'creekClosed')];
+    if(open)gates.push(gate(lookout,'creekLookout',from));
     point=lookout?.point;
     break;
    }
@@ -182,7 +185,8 @@ function conditions(s,id,Space,Social){
   case 'maria': {
    const opened=World.lakeOpen(s),ice=opened&&!World.liquidLake(s);
    const bank=opened&&shore(s);
-   gates=[gate(opened,'lakeClosed'),gate(!ice,'lakeFrozen',bank),gate(bank&&route(s,Space,start,bank),'shoreRoute',bank)];
+   gates=[gate(opened,'lakeClosed')];
+   if(opened)gates.push(gate(!ice,'lakeFrozen',bank),gate(bank&&route(s,Space,start,bank),'shoreRoute',bank));
    point=bank;
    break;
   }
@@ -207,10 +211,11 @@ function conditions(s,id,Space,Social){
  const blocked=!safe?gate(false,'weather'):!base?gate(false,'entrance',shelter):habitatFailure;
  const need=id==='superbum'&&World.guidedRegions(s)?'걸어서 닿을 수 있는 물가와 하늘이 트인 자리':
   id==='jureong'&&World.guidedRegions(s)?'남쪽 숲에서 옮길 낙엽과 마른 자리':needs[id];
- return {ok:!blocked,safe,habitat:!habitatFailure,checks,text:need,cause:blocked?.cause??null,
+ return {ok:!blocked,safe,habitat:!habitatFailure,checks,gates,arrival,text:need,cause:blocked?.cause??null,
   point:blocked?blocked.point:point,
   reason:blocked?.cause==='southClosed'?'남쪽 숲을 발견하면 코로나를 만날 수 있어요.':
    blocked?.cause==='creekClosed'?'시냇가를 발견하면 슈퍼범을 만날 수 있어요.':
+   blocked?.cause==='arrival'?'손님이 잠시 머물 빈자리를 비워주세요.':
    blocked?.cause==='creekLookout'?'시냇물 곁에 하늘이 트이고 걸어갈 수 있는 자리를 비워주세요.':!safe?'날씨가 잔잔해지면 찾아와요.':!base?'쉼터로 이어지는 길을 비워주세요.':
    habitatFailure?josa(need,'을','를')+' 마련해 주세요.':'환경이 준비됐어요.'};
 }
@@ -309,28 +314,32 @@ function cancelWaiting(s){
 function firstSlot(s,species){
  return s.recruitment.serial>0||species==='bonbon'||s.worldTick>=1200||s.individuals.some(p=>p.species==='bonbon');
 }
-function newArrivalPoint(s,species,space,social){
+function prospectiveVisitor(s,species){
  const id='visit-'+(s.recruitment.serial+1)+'-'+species;
- const v={id,species,pet:{id,species,active:false},journey:{activityVersion:1}};
+ return {id,species,pet:{id,species,active:false},journey:{activityVersion:1}};
+}
+function newArrivalPoint(s,species,space,social){
+ const v=prospectiveVisitor(s,species);
  const point=arrivalSpot(s,v,space);
  if(species==='maria'&&point&&!siteOptions(s,v,'shoreFirst',point,space,social).length)return null;
  return point;
 }
-function waitingEligibility(s,species,space,social){
+function waitingEligibility(s,species,space=Space(),social=Social()){
  const c=conditions(s,species,space,social);
- if(!c.ok)return {eligible:false,reason:c.reason,cause:c.cause};
- if(species==='maria'&&!Sites().shoreWeather(s))return {eligible:false,reason:'물가 날씨가 잔잔해지면 찾아와요.',cause:'weather'};
- const point=newArrivalPoint(s,species,space,social);
- if(!point)return {eligible:false,reason:'손님이 잠시 머물 빈자리를 비워주세요.',cause:'arrival'};
- return {eligible:true,reason:c.reason,cause:c.cause,point};
+ if(!c.ok)return {eligible:false,reason:c.reason,cause:c.cause,conditions:c};
+ if(species==='maria'&&!Sites().shoreWeather(s))
+  return {eligible:false,reason:'물가 날씨가 잔잔해지면 찾아와요.',cause:'shoreWeather',conditions:c};
+ const point=c.arrival??newArrivalPoint(s,species,space,social);
+ if(!point)return {eligible:false,reason:'손님이 잠시 머물 빈자리를 비워주세요.',cause:'arrival',conditions:c};
+ return {eligible:true,reason:c.reason,cause:c.cause,point,conditions:c};
 }
 function waitingStatus(s,space=Space(),social=Social()){
  const r=s.recruitment,w=r.waiting;
  if(!w||!canWait(s,w.species))return null;
- const {eligible,reason,cause}=waitingEligibility(s,w.species,space,social);
+ const {eligible,reason,cause,conditions}=waitingEligibility(s,w.species,space,social);
  const starter=pendingStarter(s);
  const remaining=(starter?STARTER_WAIT_SECONDS:WAIT_SECONDS)-w.seconds;
- return {species:w.species,seconds:w.seconds,remaining,ready:remaining<=0,eligible,reason,cause,
+ return {species:w.species,seconds:w.seconds,remaining,ready:remaining<=0,eligible,reason,cause,conditions,
   slotOccupied:!!r.visitor,firstDayPending:!starter&&!firstSlot(s,w.species)};
 }
 function advanceWaiting(s,space,social,guestPresent){
@@ -386,7 +395,7 @@ function tick(s,{Space,Social,rng,event,personality,guestPresent}){
  }
  const candidates=ids.filter(id=>available(id)&&firstSlot(s,id)&&(id!==selected||waiting.eligible))
   .sort((a,b)=>(b===r.target)-(a===r.target)||r.progress[b].valid-r.progress[a].valid||ids.indexOf(a)-ids.indexOf(b));
- let mariaArrival;
+ let mariaArrival,beychiArrival;
  for(const id of candidates){
   if(id==='bonbon'&&firstDay)continue;
   const p=r.progress[id];
@@ -407,13 +416,18 @@ function tick(s,{Space,Social,rng,event,personality,guestPresent}){
  r.pending=r.pending.filter(available);
  const next=r.pending.findIndex(id=>{
   if(id===selected)return waiting.eligible;
+  if(id==='bosong'){
+   const current=waitingEligibility(s,id,Space,Social);
+   beychiArrival=current.point;
+   return current.eligible;
+  }
   if(id!=='maria')return true;
   mariaArrival??=newArrivalPoint(s,id,Space,Social);
   return !!mariaArrival;
  });
  if(next>=0){
   const [id]=r.pending.splice(next,1);
-  arrive(s,id,personality,event,id===selected?{point:waiting.point,source:'selected'}:{point:id==='maria'?mariaArrival:undefined,source:'natural'});
+  arrive(s,id,personality,event,id===selected?{point:waiting.point,source:'selected'}:{point:id==='maria'?mariaArrival:beychiArrival,source:'natural'});
  }
 }
 function shore(s,offset=0){
@@ -715,7 +729,9 @@ function leafCanBePlaced(s,v){
 }
 function destination(s,v,nav,task){
  const p=v.pet,w=v.journey,space=Space();
- if(w.layout===s.layoutRevision&&w.goal&&space.walkable(nav,w.goal,p.id))return w.goal;
+ const site=v.species==='bosong'&&w.goalSite?Objects().patch(s,w.goalSite):null;
+ const usable=v.species!=='bosong'||!w.goalSite||(task==='dry'?Sites().beychiDry(site)&&stockedSprings(s).length>0:site?.water>=1);
+ if(usable&&w.layout===s.layoutRevision&&w.goal&&space.walkable(nav,w.goal,p.id))return w.goal;
  if(w.layout===s.layoutRevision&&w.retry>s.worldTick)return null;
  delete p.walkPlan;
  delete w.goal;
@@ -904,5 +920,5 @@ function validate(s){
  if(r.visitor)validateVisit(s,r.visitor);
 }
 
-return {SPORE_SECONDS,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,startWaiting,cancelWaiting,waitingStatus,validate,ids,names,needs,goals};
+return {SPORE_SECONDS,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
 });
