@@ -125,16 +125,18 @@
 
  function blitSurface(c,surface,originX,originY,view,w,h){
   const {image,x,y}=surface;
-  const left=originX+x,top=originY+y;
-  if(!view){c.drawImage(image,left,top,image.width/RESOLUTION,image.height/RESOLUTION);return;}
+  const left=originX+x,top=originY+y,width=image.width/RESOLUTION,height=image.height/RESOLUTION;
+  const sample=ForestEffects.staticTexture(c,image,width,height);
+  if(!view){c.drawImage(sample,left,top,width,height);return;}
   // Leave room for the image filter so a pan cannot expose the source crop edge.
-  const x0=Math.max(0,Math.floor((view.x0*w-left)*RESOLUTION)-4);
-  const y0=Math.max(0,Math.floor((view.y0*h-top)*RESOLUTION)-4);
-  const x1=Math.min(image.width,Math.ceil((view.x1*w-left)*RESOLUTION)+4);
-  const y1=Math.min(image.height,Math.ceil((view.y1*h-top)*RESOLUTION)+4);
-  const width=x1-x0,height=y1-y0;
-  if(width<=0||height<=0)return;
-  c.drawImage(image,x0,y0,width,height,left+x0/RESOLUTION,top+y0/RESOLUTION,width/RESOLUTION,height/RESOLUTION);
+  const sx=sample.width/width,sy=sample.height/height;
+  const x0=Math.max(0,Math.floor((view.x0*w-left)*sx)-4);
+  const y0=Math.max(0,Math.floor((view.y0*h-top)*sy)-4);
+  const x1=Math.min(sample.width,Math.ceil((view.x1*w-left)*sx)+4);
+  const y1=Math.min(sample.height,Math.ceil((view.y1*h-top)*sy)+4);
+  const sw=x1-x0,sh=y1-y0;
+  if(sw<=0||sh<=0)return;
+  c.drawImage(sample,x0,y0,sw,sh,left+x0/sx,top+y0/sy,sw/sx,sh/sy);
  }
 
  const grain=n=>{const v=Math.sin(n*127.1+17.3)*43758.5453;return v-Math.floor(v);};

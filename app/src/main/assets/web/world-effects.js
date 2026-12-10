@@ -2,6 +2,22 @@
 'use strict';
 const masks=new WeakMap();
 function canvas(w,h){const c=typeof document!=='undefined'?document.createElement('canvas'):require('@napi-rs/canvas').createCanvas(w,h);c.width=w;c.height=h;return c;}
+// Keep one smaller sampling texture per immutable image for wide camera views.
+const staticTextures=new WeakMap();
+function staticTexture(c,image,dw,dh){
+ const m=c.getTransform();
+ const width=Math.ceil(dw*Math.hypot(m.a,m.b)),height=Math.ceil(dh*Math.hypot(m.c,m.d));
+ if(width<1||height<1)return image;
+ let level=1;
+ while(image.width/(level*2)>=width&&image.height/(level*2)>=height)level*=2;
+ if(level===1)return image;
+ const cached=staticTextures.get(image);
+ if(cached?.level===level)return cached.tile;
+ const tile=canvas(Math.ceil(image.width/level),Math.ceil(image.height/level)),ink=tile.getContext('2d');
+ ink.drawImage(image,0,0,tile.width,tile.height);
+ staticTextures.set(image,{level,tile});
+ return tile;
+}
 // Once per immutable source image, never per animation frame. Only exposed upper edges.
 function mask(image){if(masks.has(image))return masks.get(image);const c=canvas(image.width,image.height),ctx=c.getContext('2d');ctx.drawImage(image,0,0);const raw=ctx.getImageData(0,0,c.width,c.height),d=raw.data,depth=Math.max(2,Math.round(c.height*.014));for(let x=0;x<c.width;x++){let top=-1;for(let y=0;y<c.height;y++){const i=(y*c.width+x)*4,alpha=d[i+3];if(top<0&&alpha>100)top=y;const a=top>=0&&y-top<depth?alpha*(1-(y-top)/depth):0;d[i]=239;d[i+1]=242;d[i+2]=230;d[i+3]=a;}}ctx.putImageData(raw,0,0);masks.set(image,c);return c;}
 function snow(c,im,amount,...args){if(amount<.005||!im)return;c.save();c.globalAlpha*=Math.min(.9,amount);c.drawImage(mask(im),...args);c.restore();}
@@ -485,5 +501,5 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  c.restore();
  return includeFloor;
 }
-return {canvas,snow,leafSnow,mask,groundSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection};
+return {canvas,staticTexture,snow,leafSnow,mask,groundSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection};
 });

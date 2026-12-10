@@ -1124,3 +1124,52 @@ test('winter frost takes footprints before settled snow, and only visible marks 
  scene.drawPrints(scene.ctx,360,576,1,{x0:.2,x1:.7,y0:.3,y1:.9});
  a.equal(calls.filter(c=>c.k==='ellipse').length,1);
 });
+
+test('world frames keep the same backing resolution through zoom, rain and decoration',()=>{
+ const {scene,s,sandbox}=sceneFixture();
+ sandbox.devicePixelRatio=2;
+ scene.ready=true;
+ scene.draw=()=>{};
+ const size=()=>[scene.canvas.width,scene.canvas.height];
+ const expected=[scene.vw*2,scene.vh*2];
+ let time=100;
+ const frame=()=>{
+  scene.frame(time);
+  time+=40;
+  a.deepEqual(size(),expected);
+ };
+ frame();
+ scene.camera.zoom(.65);
+ frame();
+ scene.camera.setOverview(true);
+ frame();
+ Object.assign(s.weather,{kind:'rain',intensity:90,transition:0});
+ frame();
+ scene.editing=true;
+ frame();
+ scene.editing=false;
+ scene.streamPreview={active:true};
+ frame();
+ scene.streamPreview.active=false;
+ scene.inputLocked=true;
+ frame();
+});
+
+test('overview reuses static texture samples without using them at a closer zoom',()=>{
+ const {createCanvas}=require('@napi-rs/canvas');
+ const FX=require('../../app/src/main/assets/web/world-effects.js');
+ const source=createCanvas(1024,512);
+ const ink=source.getContext('2d');
+ ink.fillStyle='#405040';ink.fillRect(0,0,512,512);
+ const c=createCanvas(786,1330).getContext('2d');
+ c.setTransform(.5,0,0,.5,0,0);
+ const wide=FX.staticTexture(c,source,640,320);
+ a.deepEqual([wide.width,wide.height],[512,256]);
+ a.equal(FX.staticTexture(c,source,642,324),wide);
+ a.equal(wide.getContext('2d').getImageData(32,32,1,1).data[3],255);
+ a.equal(wide.getContext('2d').getImageData(400,32,1,1).data[3],0);
+ c.setTransform(2,0,0,2,0,0);
+ a.equal(FX.staticTexture(c,source,640,320),source);
+ c.setTransform(.5,0,0,.5,0,0);
+ a.equal(FX.staticTexture(c,source,640,320),wide);
+});
