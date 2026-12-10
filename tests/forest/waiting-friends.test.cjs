@@ -223,6 +223,7 @@ test('all nine recruitable friends can arrive by waiting, explore their real hab
    s.individuals.shift();
   }
   if(id==='maria')F.World.openLake(s);
+  if(id==='bonbon')A.run(F,s,'weather','fog');
   R.startWaiting(s,id);
   F.advance(s,R.WAIT_SECONDS-1);
   assert.equal(s.recruitment.visitor,null,name);
