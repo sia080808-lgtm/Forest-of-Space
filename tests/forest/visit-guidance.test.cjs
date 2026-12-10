@@ -21,6 +21,7 @@ test('every eligible species gets its own read-only, in-world clue; retired and 
  for(const [i,entry] of hints.entries()){
   assert.ok(condition(s,candidates[i]).ok,candidates[i]);
   assert.ok(F.World.inside(s,entry.point,F.World.bounds(s)));
+  assert.deepEqual(availability(s,candidates[i],F).location?.point,entry.point);
  }
  assert.equal(JSON.stringify(s),before);
 });
@@ -145,4 +146,45 @@ test('region locks stay visible in bad weather, and an open lake still needs cal
  const card=availability(s,'maria',F);
  assert.equal(card.badge,'부족함');
  assert.ok(card.checks.some(c=>/잔잔한 호숫가/.test(c.label)&&!c.ok));
+});
+
+
+test('visit links reflect the current blocker and never invite or change the garden',()=>{
+ const s=F.create(1),moss=spot(s,'moss');
+ F.World.openLake(s);
+ s.recruitment.serial=1;
+ assert.match(availability(s,'bonbon',F).guidance,/자리 준비 완료.*안개/);
+ assert.equal(availability(s,'bonbon',F).location,null);
+ Object.assign(s.weather,{kind:'rain',wind:10,intensity:10,transition:0});
+ const maria=availability(s,'maria',F);
+ assert.equal(F.Recruitment.waitingEligibility(s,'maria').cause,'shoreWeather');
+ assert.equal(maria.location,null);
+ assert.match(maria.guidance,/날씨/);
+ Object.assign(s.weather,{kind:'sun',intensity:0});
+ assert.deepEqual(availability(s,'maria',F).location.point,hint(s,'maria',F).point);
+ Object.assign(moss,{x:.53,y:.29});
+ const before=JSON.stringify(s);
+ const mossLink=availability(s,'bonbon',F).location;
+ assert.deepEqual(mossLink.point,point(moss));
+ assert.equal(mossLink.editId,'moss');
+ assert.equal(JSON.stringify(s),before);
+ moss.S=0;
+ assert.equal(availability(s,'bonbon',F).location.editId,null,'dry moss can be inspected without moving it');
+ assert.equal(availability(s,'ridley',F).location,null,'resident');
+ assert.equal(availability(s,'duri',F).location,null,'retired');
+ s.recruitment.records.neolbi={};
+ assert.equal(availability(s,'neolbi',F).location,null,'recorded guest');
+});
+
+test('the Superbum card points to the creek discovery marker once that trail is available',()=>{
+ const s=F.firstGarden(1,{starterVisit:true}),W=F.World;
+ s.firstDay.starter={species:'bonbon',complete:true};
+ s.worldTick=2*W.LAKE.season;
+ assert.equal(availability(s,'superbum',F).location,null);
+ assert.equal(availability(s,'jureong',F).location,null);
+ assert.equal(W.openLake(s),true);
+ assert.equal(F.Shelter.discoverSouth(s),true);
+ const card=availability(s,'superbum',F);
+ assert.equal(card.badge,'지역 잠김');
+ assert.deepEqual(card.location?.point,W.CREEK_TRAIL);
 });
