@@ -2103,6 +2103,29 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(F.Sunlight.balance(getState()),19);
  console.log('PASS: visit checklist before waiting, restart cancellation, archive and save failures, new forest, and restoration');
 }
+{
+ const fresh=F.firstGarden(Date.now(),{starterVisit:true});
+ fresh.started=true;
+ fresh.firstDay.starter={species:'bonbon',complete:true};
+ fresh.individuals[0].damage=6;
+ importSave(fresh);
+ const button=id=>win.document.querySelector('[data-action="recruit-wait"][data-species="'+id+'"]');
+ const row=id=>win.document.querySelector('[data-recruit-species="'+id+'"]');
+ click('[data-tab="friends"]');
+ assert.equal(button('dico').disabled,true);
+ assert.equal(button('madi').disabled,true);
+ assert.match(row('dico').querySelector('.recruit-conditions').textContent,/잎이 찢어진 친구의 상태 확인.*필요/);
+ assert.match(row('madi').querySelector('.recruit-conditions').textContent,/첫 정착 뒤 친구가 쉼터에서 쉼.*필요/);
+ assert.equal(getState().firstDay.starter.leafDamageSeen,undefined,'rendering the list does not inspect a friend');
+ const id=getState().individuals[0].id;
+ click('[data-action="detail"][data-id="'+id+'"]');
+ assert.equal(saved.firstDay.starter.leafDamageSeen,true);
+ click('[data-tab="friends"]');
+ assert.equal(button('dico').disabled,false,'the milestone permits selecting Dico before the habitat is complete');
+ assert.match(row('dico').querySelector('.recruit-conditions').textContent,/잎이 찢어진 친구의 상태 확인.*충족/);
+ assert.equal(button('madi').disabled,true);
+ console.log('PASS: guided guest milestones appear before choosing and leaf inspection unlocks Dico');
+}
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');
