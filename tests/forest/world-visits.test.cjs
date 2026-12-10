@@ -81,3 +81,29 @@ test('an old visitor partly finished in the greeting room keeps completed tasks 
  assert.ok(restored.recruitment.progress.superbum.actions.sky);
  F.valid(restored);
 });
+
+test('an invited Ellisii leaves the greeting spot even if the moss dries after her arrival',()=>{
+ const s=F.create(0,5);
+ s.started=true;
+ s.worldTick=900;
+ s.firstDay={starter:{species:'dico',complete:true}};
+ Object.assign(s.weather,{kind:'fog',intensity:75,wind:10,remaining:240,transition:0});
+ const moss=F.Objects.patch(s,'moss');
+ moss.S=moss.cap;
+ R.startWaiting(s,'bonbon');
+ for(let i=0;i<R.WAIT_SECONDS;i++)R.tick(s,{Space:F.Space,Social:F.Social,event:F.event,personality:F.personality});
+ const v=s.recruitment.visitor,position={x:v.pet.x,y:v.pet.y};
+ F.advance(s,5);
+ assert.equal(v.journey.phase,'intro');
+ assert.deepEqual({x:v.pet.x,y:v.pet.y},position);
+ moss.S=0;
+ R.open(s);R.greet(s);
+ let moved=false;
+ for(let i=0;i<65&&!v.ready;i++){
+  moss.S=0;
+  F.step(s,{guestEngaged:true});
+  moved ||= v.pet.motion?.distance>0;
+ }
+ assert.ok(moved);
+ assert.ok(v.ready,R.status(v));
+});

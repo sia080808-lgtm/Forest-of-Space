@@ -1245,7 +1245,7 @@ function storyGarden(start,species){
    garden.individuals.shift();
    garden.events.length=0;
   }
-  if(habitat||firstLife)window.ForestAdmin.run(F,garden,'weather','sun');
+  if(habitat||firstLife)window.ForestAdmin.run(F,garden,'weather',habitat&&species==='bonbon'?'fog':'sun');
   if(habitat)habitat.setup?.(garden);
   else if(species==='maria')F.World.openLake(garden);
   if(firstLife){

@@ -19,6 +19,13 @@ const VISIT_MILESTONES={
  madi:{field:'shelterRested',cause:'shelterRestUnseen',message:'첫 손님이 정착한 뒤 친구가 쉼터에서 쉬면 마디를 기다릴 수 있어요.'},
  dico:{field:'leafDamageSeen',cause:'leafDamageUnseen',message:'잎이 찢어진 친구의 상태를 확인하면 디코를 기다릴 수 있어요.'}
 };
+const ELLISII_FOG_HINT='안개가 끼면 엘리시가 찾아와요.';
+const hasFog=s=>s.weather.kind==='fog'&&s.weather.intensity>0;
+function ellisiiNeedsFog(s){
+ if(ownOrVisiting(s,'bonbon'))return false;
+ const first=starterVisit(s);
+ return first?first.complete:s.recruitment.serial>0||s.individuals.some(p=>p.active&&p.species!=='ridley');
+}
 function visitMilestone(s,id){
  const first=starterVisit(s),milestone=Object.hasOwn(VISIT_MILESTONES,id)&&VISIT_MILESTONES[id];
  if(!first?.complete||!milestone||first.species===id||ownOrVisiting(s,id))return null;
@@ -243,6 +250,11 @@ function conditions(s,id,Space,Social){
   default:
    gates=[gate(false,'habitat')];
  }
+ if(id==='bonbon'&&ellisiiNeedsFog(s)){
+  const fog=gate(hasFog(s),'ellisiiFog');
+  gates.push(fog);
+  if(checks.length)checks.push({label:'날씨',need:'안개',ok:fog.ok});
+ }
  const milestone=visitMilestone(s,id);
  if(milestone)gates.unshift(gate(milestone.met,milestone.cause,id==='madi'?shelter:undefined));
  const habitatFailure=gates.find(g=>!g.ok);
@@ -254,6 +266,7 @@ function conditions(s,id,Space,Social){
   reason:blocked?.cause==='southClosed'?'남쪽 숲을 발견하면 코로나를 만날 수 있어요.':
    blocked?.cause==='creekClosed'?'시냇가를 발견하면 슈퍼범을 만날 수 있어요.':
    milestone&&blocked?.cause===milestone.cause?milestone.message:
+   blocked?.cause==='ellisiiFog'?ELLISII_FOG_HINT:
    blocked?.cause==='arrival'?'손님이 잠시 머물 빈자리를 비워주세요.':
    blocked?.cause==='creekLookout'?'시냇물 곁에 하늘이 트이고 걸어갈 수 있는 자리를 비워주세요.':!safe?'날씨가 잔잔해지면 찾아와요.':!base?'쉼터로 이어지는 길을 비워주세요.':
    habitatFailure?josa(need,'을','를')+' 마련해 주세요.':'환경이 준비됐어요.'};
@@ -321,6 +334,7 @@ function returnStatus(s,v,space=Space(),social=Social()){
   if(!c.ok)return {ok:false,reason:c.reason};
  }
  if(s.weather.wind>=60||s.environment?.storm)return {ok:false,reason:'날씨가 잔잔해지면 다시 만나요.'};
+ if(v.species==='bonbon'&&!hasFog(s))return {ok:false,reason:'안개가 끼면 엘리시가 다시 찾아와요.'};
  if(v.species==='maria'&&!World.liquidLake(s))return {ok:false,reason:'열린 호숫가에서 다시 만나요.'};
  const point=returnPoint(s,v,space);
  if(!point)return {ok:false,reason:'손님이 잠시 머물 빈자리를 비워주세요.'};
@@ -462,6 +476,7 @@ function tick(s,{Space,Social,rng,event,personality,guestPresent}){
    beychiArrival=current.point;
    return current.eligible;
   }
+  if(id==='bonbon'&&ellisiiNeedsFog(s))return conditions(s,id,Space,Social).ok;
   if(id!=='maria')return true;
   mariaArrival??=newArrivalPoint(s,id,Space,Social);
   return !!mariaArrival;

@@ -90,11 +90,11 @@ function options(s,visitor,task,deps={}){
   const label=same.length>1?name+' '+(same.indexOf(f)+1):name;
   return {f,door:Shelter.entry(f),label};
  });
- const pairedMoss=()=>{
+ const pairedMoss=(allowDry=false)=>{
   const cover=terrain('crevice').filter(z=>z.W<5);
   const pairs=[];
   for(const moss of terrain('moss')){
-   if(moss.S/moss.cap<.4)continue;
+   if(!allowDry&&moss.S/moss.cap<.4)continue;
    const p=find(positions(socket(moss),OUTSIDE),from,q=>Objects.fits(nav,pet,moss.id,q,'rest'));
    if(!p)continue;
    for(const crevice of cover){
@@ -152,12 +152,16 @@ function options(s,visitor,task,deps={}){
  }
 
  if(visitor.species==='bonbon'){
-  if(requested==='moss'){
-   return sorted(pairedMoss().map(({moss,p})=>make(moss.id,objectName(moss.id),p,moss.id)));
-  }
-  if(requested==='leafNook'){
-   const used=earlier(visitor,'moss'),moss=Objects.patch(s,used);
-   if(!moss)return sorted(pairedMoss().map(({crevice,q})=>make(crevice.id,objectName(crevice.id),q,crevice.id)));
+  if(requested==='moss'||requested==='leafNook'){
+   const moss=requested==='leafNook'&&Objects.patch(s,earlier(visitor,'moss'));
+   if(!moss){
+    const wetPairs=pairedMoss();
+    // Once greeted, Ellisii can still look around if the moss dried while waiting.
+    const pairs=wetPairs.length||visitor.journey.phase!=='explore'?wetPairs:pairedMoss(true);
+    return sorted(requested==='moss'
+     ?pairs.map(({moss,p})=>make(moss.id,objectName(moss.id),p,moss.id))
+     :pairs.map(({crevice,q})=>make(crevice.id,objectName(crevice.id),q,crevice.id)));
+   }
    return sorted(terrain('crevice').filter(z=>z.W<5&&Space.distance(moss,z)<ELLISII_VISIT_DISTANCE)
     .map(z=>siteOption(z,creviceSpots(z),outdoor)));
   }
