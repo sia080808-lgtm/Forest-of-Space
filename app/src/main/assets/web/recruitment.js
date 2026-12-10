@@ -113,15 +113,18 @@ function init(s){s.recruitment??={version:1,serial:0,target:null,visitor:null,pr
  if(swap&&!owned&&!r.pending.includes('bonbon'))r.pending.unshift('bonbon');
  return s;}
 const routeCache=new Map();
-function route(s,Space,a,b){const key=JSON.stringify([s.layoutRevision,s.patches.map(p=>[p.x,p.y]),s.shelters.facilities,s.spring.x,s.spring.y,Space.obstacles(s).map(o=>[o.id,o.x,o.y,o.rx,o.ry]),a,b]);if(routeCache.has(key))return routeCache.get(key);const result=Space.route(s,a,b);if(routeCache.size>128)routeCache.clear();routeCache.set(key,result);return result;}
+function route(s,Space,a,b){const key=JSON.stringify([s.layoutRevision,s.world?.regions,World.iceState(s).stage,World.streamClosed(s),s.patches.map(p=>[p.x,p.y]),s.shelters.facilities,s.spring.x,s.spring.y,Space.obstacles(s).map(o=>[o.id,o.x,o.y,o.rx,o.ry]),a,b]);if(routeCache.has(key))return routeCache.get(key);const result=Space.route(s,a,b);if(routeCache.size>128)routeCache.clear();routeCache.set(key,result);return result;}
 const Objects=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const rawLeaves=s=>(typeof module==='object'?require('./litter.js'):globalThis.ForestLitter).floor(s,true);
-function elephanHabitat(s,Space,Social,preferredSun){
- const start=World.entrance(s),shades=Objects().patchesOf(s,'shade');
+const elephanSunlight=s=>s.climate.L>=ELEPHAN_LIGHT;
+function elephanHabitat(s,Space,Social,preferredSun,shadeId){
+ if(!elephanSunlight(s))return null;
+ const start=World.entrance(s);
+ const shades=Objects().patchesOf(s,'shade').filter(shade=>!shadeId||shade.id===shadeId);
  const spots=s.patches.slice().sort((a,b)=>(b.id===preferredSun)-(a.id===preferredSun));
  for(const sun of spots){
   const point=Space.socket(s,sun.id);
-  if(!point||shades.includes(sun))continue;
+  if(!point||Objects().kindOf(sun.id)==='shade')continue;
   const sunShade=Social.shadeFactor(s,point);
   if(s.climate.L*(1-sunShade)<ELEPHAN_LIGHT)continue;
   for(const shade of shades){
@@ -173,7 +176,7 @@ function conditions(s,id,Space,Social){
    break;
   }
   case 'neolbi': {
-   const lit=s.climate.L>=ELEPHAN_LIGHT,shade=O.patchesOf(s,'shade')[0];
+   const lit=elephanSunlight(s),shade=O.patchesOf(s,'shade')[0];
    const pair=lit&&shade&&elephanHabitat(s,Space,Social);
    gates=[gate(lit,'lightLow'),gate(shade,'shadeMissing'),gate(pair,'lightShadeRoute',shade)];
    point=pair?.shade;
@@ -963,5 +966,5 @@ function validate(s){
  if(r.visitor)validateVisit(s,r.visitor);
 }
 
-return {SPORE_SECONDS,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
+return {SPORE_SECONDS,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
 });
