@@ -31,20 +31,28 @@ function create(indexedDB,legacy){
    try{work(tx,value=>{result=value;});}catch(error){tx.abort();reject(error);}
   }));
  }
+ function putClip(clips,world,{starred,unread,...clip}){
+  clips.put({world,id:clip.id,clip});
+ }
+ function putWorld(worlds,world,clips,deleted){
+  worlds.put({world,legacyMerged:true,ids:clips.map(c=>c.id),deleted,
+   flags:clips.map(c=>[c.starred??null,c.unread??null])});
+ }
  function load(world,decode){
   return transaction((tx,result)=>{
    const worlds=tx.objectStore('worlds'),clips=tx.objectStore('clips');
    const metadata=worlds.get(world);
    metadata.onsuccess=()=>{
     const row=metadata.result;
-    if(!row){
-     // The metadata and every legacy scene are committed together. Keep the
-     // previous save intact if the transaction fails or the app is closed.
-     let previous;
+    // Older releases could have written to IndexedDB before a rollback sent
+    // new scenes to local storage. Reconcile the two once, in this transaction.
+    let previous;
+    if(!row?.legacyMerged){
      try{previous=decode(legacy.getItem(world));}catch{tx.abort();return;}
-     for(const {starred,unread,...clip} of previous.clips)clips.put({world,id:clip.id,clip});
-     worlds.put({world,ids:previous.clips.map(c=>c.id),deleted:previous.deleted,
-      flags:previous.clips.map(c=>[c.starred??null,c.unread??null])});
+    }
+    if(!row){
+     for(const clip of previous.clips)putClip(clips,world,clip);
+     putWorld(worlds,world,previous.clips,previous.deleted);
      result(previous);
      return;
     }
@@ -59,7 +67,19 @@ function create(indexedDB,legacy){
       if(unread!==null)clip.unread=unread;
       return [clip];
      });
-     result({clips:ordered,deleted:row.deleted});
+     if(!previous){result({clips:ordered,deleted:row.deleted});return;}
+     const removed=new Map([...row.deleted,...previous.deleted].map(clip=>[clip.id,clip]));
+     const merged=ordered.filter(clip=>!removed.has(clip.id));
+     for(const id of removed.keys())if(byId.has(id))clips.delete([world,id]);
+     for(const clip of previous.clips){
+      if(byId.has(clip.id)||removed.has(clip.id))continue;
+      putClip(clips,world,clip);
+      merged.push(clip);
+     }
+     merged.sort((a,b)=>b.tick-a.tick);
+     const deleted=[...removed.values()];
+     putWorld(worlds,world,merged,deleted);
+     result({clips:merged,deleted});
     };
    };
   });
@@ -67,9 +87,9 @@ function create(indexedDB,legacy){
  function write(world,{put,remove,metadata}){
   return transaction(tx=>{
    const clips=tx.objectStore('clips');
-   for(const {starred,unread,...clip} of put)clips.put({world,id:clip.id,clip});
+   for(const clip of put)putClip(clips,world,clip);
    for(const id of remove)clips.delete([world,id]);
-   if(metadata)tx.objectStore('worlds').put({world,...metadata});
+   if(metadata)tx.objectStore('worlds').put({world,...metadata,legacyMerged:true});
   });
  }
  return {load,write};
