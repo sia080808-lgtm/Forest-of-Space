@@ -74,8 +74,11 @@ function canRide(s,p,held){
  const n=objects.needs(p);
  return !n.water&&!n.energy&&!n.nutrition;
 }
-function release(s,b,p,spot,finishLoop=false){
- Object.assign(b,{x:spot.x,y:spot.y,nextDrift:s.worldTick+240});
+function release(s,b,p,spot,finishLoop=false,from=spot){
+ const {x,y}=from;
+ Object.assign(b,{x,y,nextDrift:s.worldTick+240});
+ // The friend can reach safety immediately while the empty leaf returns from its last water position.
+ if(x!==spot.x||y!==spot.y)b.drift={x,y,to:spot,start:s.worldTick};
  delete b.cross;delete b.rider;delete b.home;delete b.start;delete b.duration;
  if(!p)return;
  const walk=p.stroll;
@@ -90,15 +93,34 @@ function release(s,b,p,spot,finishLoop=false){
 // A successful manual drop owns the friend's position, even between simulation ticks.
 function leaveForMove(s,p){
  const b=s.world?.lake?.boat;
- if(b?.rider===p.id)release(s,b,p,b.home);
+ if(b?.rider===p.id)release(s,b,p,b.home,false,b);
 }
 // Sample the same route for the simulation tick and the frames between ticks.
 function ridePoint(b,age){
  const t=Math.min(1,Math.max(0,age/b.duration)),home=b.home;
+ if(t===0)return home;
+ if(t===1)return b.cross?.landing??home;
  if(b.cross)return {x:home.x+(b.cross.landing.x-home.x)*t,y:home.y+(b.cross.landing.y-home.y)*t};
  const center=world().LAKE,dx=center.cx-home.x,dy=center.cy-home.y,phase=t*Math.PI*2;
  const depth=.13*(1-Math.cos(phase)),sway=.10*Math.sin(phase);
  return {x:home.x+dx*depth-dy*sway,y:home.y+dy*depth+dx*sway};
+}
+const DRIFT_SECONDS=60;
+function driftPoint(d,tick){
+ const t=Math.min(1,Math.max(0,(tick-d.start)/DRIFT_SECONDS));
+ if(t===1)return d.to;
+ return {x:d.x+(d.to.x-d.x)*t,y:d.y+(d.to.y-d.y)*t};
+}
+function driftActive(s){return calm(s)&&!s.world.lake.swim;}
+function rebaseDrift(s){
+ const boat=s.world?.lake?.boat,d=boat?.drift;
+ if(!d)return;
+ // Older saves may have waited in rain while the drift clock kept counting.
+ const dx=d.to.x-d.x,dy=d.to.y-d.y,length=dx*dx+dy*dy;
+ if(!length)return;
+ const progress=((boat.x-d.x)*dx+(boat.y-d.y)*dy)/length;
+ const elapsed=Math.round(DRIFT_SECONDS*Math.min(1,Math.max(0,progress)));
+ d.start=s.worldTick-elapsed;
 }
 const MAX_CROSS_SECONDS=35;
 function board(s,p,b,r,rng){
@@ -137,7 +159,7 @@ function step(s,held,rng){
  const b=lake.boat??={...dockPoint(s,west),nextDrift:s.worldTick+240,dock:0};
  if(b.rider){
   const p=s.individuals.find(q=>q.id===b.rider);
-  if(!p){release(s,b,null,b.home);return;}
+  if(!p){release(s,b,null,b.home,false,b);return;}
   const age=s.worldTick-b.start,interrupted=!calm(s)||!canRide(s,p,held);
   if(age>=b.duration||interrupted){
    const free=q=>landingFree(s,p,q);
@@ -148,7 +170,7 @@ function step(s,held,rng){
    // releases the seat, so the ordinary sleep/safety planner can run this tick.
    const spot=arrival||(!cross&&!interrupted&&free(b.home)?b.home:W.freeLanding(s,p,free))||
     W.freeLanding(s,p,q=>dep('spatial','ForestSpace').walkable(s,q,p.id))||W.nearShore(s,p);
-   release(s,b,p,spot,!cross&&!interrupted);
+   release(s,b,p,spot,!cross&&!interrupted,ridePoint(b,age));
    if(p.active&&!p.mounted){p.x=spot.x;p.y=spot.y;}
    if(arrival){
     const g=cross.goal;
@@ -165,12 +187,15 @@ function step(s,held,rng){
    for(const group of [leaf.mite,leaf.mealy])if(group)group.density=Math.max(0,group.density-2);}
   return;
  }
- if(!calm(s)||lake.swim)return;
+ const drifting=driftActive(s);
  if(b.drift){
-  const d=b.drift,t=Math.min(1,(s.worldTick-d.start)/60);
-  b.x=d.x+(d.to.x-d.x)*t;b.y=d.y+(d.to.y-d.y)*t;
-  if(t===1){delete b.drift;b.nextDrift=s.worldTick+240;}return;
+  if(!drifting){b.drift.start++;return;}
+  const pos=driftPoint(b.drift,s.worldTick);
+  b.x=pos.x;b.y=pos.y;
+  if(s.worldTick-b.drift.start>=DRIFT_SECONDS){delete b.drift;b.nextDrift=s.worldTick+240;}
+  return;
  }
+ if(!drifting)return;
  if(!dockClear(s,b)){
   const to=dockPoint(s,b);
   if(to&&(to.x!==b.x||to.y!==b.y)){b.drift={x:b.x,y:b.y,to,start:s.worldTick};return;}
@@ -213,5 +238,5 @@ function validate(s){
     !tick(b.duration)||b.duration<30||b.duration>45||!s.individuals.some(p=>p.id===b.rider)))
   throw Error('연잎 배 기록을 확인해 주세요.');
 }
-return {step,reason,destination,validate,offerCrossing,offerLoop,calm,canRide,leaveForMove,ridePoint};
+return {step,reason,destination,validate,offerCrossing,offerLoop,calm,canRide,leaveForMove,ridePoint,driftPoint,driftActive,rebaseDrift};
 });

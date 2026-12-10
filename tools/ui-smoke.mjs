@@ -25,7 +25,7 @@ win.RidleyNative={read:()=>JSON.stringify(saved),save:text=>{if(failed)return fa
 win.performance.now=()=>now;win.requestAnimationFrame=()=>1;
 win.HTMLCanvasElement.prototype.getBoundingClientRect=()=>({width:420,height:690,left:0,top:72,right:420,bottom:762});
 win.HTMLElement.prototype.setPointerCapture=function(id){this.capture=id;};win.HTMLElement.prototype.hasPointerCapture=function(id){return this.capture===id;};win.HTMLElement.prototype.releasePointerCapture=function(){this.capture=null;};
-win.Path2D=class {moveTo(){} lineTo(){} closePath(){}};
+win.Path2D=class {moveTo(){} lineTo(){} closePath(){} rect(){}};
 const blankPixels=()=>({data:new Uint8ClampedArray(0)});
 win.HTMLCanvasElement.prototype.getContext=function(){return new Proxy({
  measureText:()=>({width:80}),getTransform:()=>({a:1,b:0,c:0,d:1,e:0,f:0}),
