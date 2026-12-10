@@ -77,6 +77,10 @@ test('a safe return waits for the live slot and preserves the same ready identit
  tick(s);
  assert.equal(s.recruitment.visitor.id,dico.id);
  R.defer(s,F.event);
+ Object.assign(s.weather,{kind:'sun',intensity:35,transition:0});
+ tick(s);
+ assert.equal(s.recruitment.visitor,null);
+ Object.assign(s.weather,{kind:'fog',intensity:75});
  tick(s);
  const again=s.recruitment.visitor;
  assert.equal(again.id,id);

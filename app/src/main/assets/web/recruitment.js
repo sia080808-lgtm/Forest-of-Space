@@ -20,6 +20,7 @@ const VISIT_MILESTONES={
  dico:{field:'leafDamageSeen',cause:'leafDamageUnseen',message:'잎이 찢어진 친구의 상태를 확인하면 디코를 기다릴 수 있어요.'}
 };
 const ELLISII_FOG_HINT='안개가 끼면 엘리시가 찾아와요.';
+const hasFog=s=>s.weather.kind==='fog'&&s.weather.intensity>0;
 function ellisiiNeedsFog(s){
  if(ownOrVisiting(s,'bonbon'))return false;
  const first=starterVisit(s);
@@ -250,7 +251,7 @@ function conditions(s,id,Space,Social){
    gates=[gate(false,'habitat')];
  }
  if(id==='bonbon'&&ellisiiNeedsFog(s)){
-  const fog=gate(s.weather.kind==='fog'&&s.weather.intensity>0,'ellisiiFog');
+  const fog=gate(hasFog(s),'ellisiiFog');
   gates.push(fog);
   if(checks.length)checks.push({label:'날씨',need:'안개',ok:fog.ok});
  }
@@ -333,6 +334,7 @@ function returnStatus(s,v,space=Space(),social=Social()){
   if(!c.ok)return {ok:false,reason:c.reason};
  }
  if(s.weather.wind>=60||s.environment?.storm)return {ok:false,reason:'날씨가 잔잔해지면 다시 만나요.'};
+ if(v.species==='bonbon'&&!hasFog(s))return {ok:false,reason:'안개가 끼면 엘리시가 다시 찾아와요.'};
  if(v.species==='maria'&&!World.liquidLake(s))return {ok:false,reason:'열린 호숫가에서 다시 만나요.'};
  const point=returnPoint(s,v,space);
  if(!point)return {ok:false,reason:'손님이 잠시 머물 빈자리를 비워주세요.'};

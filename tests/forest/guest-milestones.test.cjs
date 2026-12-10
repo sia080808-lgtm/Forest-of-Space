@@ -90,7 +90,7 @@ test('Dico can still be the first guest, and old queued or remembered visits rem
  assert.equal(oldGuided.recruitment.visitor,visitor);
 });
 
-test('Ellisii waits for fog only on a later first visit, and the visitor can return without fog',()=>{
+test('Ellisii needs fog for a later first visit and for both intro and mid-walk reunions',()=>{
  const s=F.create(0,5),moss=s.patches.find(p=>p.id==='moss');
  s.started=true;
  s.firstDay={starter:{species:'bonbon',complete:false}};
@@ -120,10 +120,20 @@ test('Ellisii waits for fog only on a later first visit, and the visitor can ret
  s.weather.kind='fog';
  advanceWaiting(s,R.WAIT_SECONDS);
  assert.equal(s.recruitment.visitor.species,'bonbon');
- R.defer(s,F.event);
- s.weather.kind='sun';
- assert.ok(R.returnStatus(s,s.recruitment.records.bonbon).ok);
- R.requestReturn(s,'bonbon');
- advanceWaiting(s,1);
- assert.equal(s.recruitment.visitor.species,'bonbon');
+ for(const phase of ['intro','explore']){
+  assert.equal(s.recruitment.visitor.journey.phase,phase);
+  R.defer(s,F.event);
+  s.weather.kind='sun';
+  const record=s.recruitment.records.bonbon;
+  assert.match(R.returnStatus(s,record).reason,/안개가 끼면/);
+  R.requestReturn(s,'bonbon');
+  advanceWaiting(s,1);
+  assert.equal(s.recruitment.visitor,null);
+  assert.equal(s.recruitment.returnSpecies,'bonbon');
+  s.weather.kind='fog';
+  advanceWaiting(s,1);
+  assert.equal(s.recruitment.visitor,record);
+  assert.equal(s.recruitment.visitor.journey.phase,phase);
+  if(phase==='intro'){R.open(s);R.greet(s);}
+ }
 });
