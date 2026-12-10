@@ -230,9 +230,9 @@ class ForestScene {
   o.lakeFloorThaw='assets/forest/lake/lake-floor-early-spring.webp';
   o.meadowPlants='assets/forest/meadow-plants.webp';
   o.reedSeasons='assets/forest/seasons/reed-seasons.webp';
-  if(Forest.World.STREAM_ENABLED){
+  const creek=globalThis.ForestCreekNeighbors;
+  if(creek){
    o.southernWatercolor='assets/forest/southern-watercolor.webp';
-   const creek=globalThis.ForestCreekNeighbors;
    for(const id of Object.keys(creek.CATALOG))o[id]=creek.artPath(id);
   }
   o.meadowButterfly='assets/forest/creatures/butterfly.png';

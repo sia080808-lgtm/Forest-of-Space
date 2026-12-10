@@ -65,6 +65,7 @@ function firstGarden(now=Date.now(),{starterVisit=false}={}){
  s.firstDay={followShown:false,sunlightShown:false,habitatSeconds:0};
  if(starterVisit){
   s.firstDay.starter={species:null,complete:false};
+  s.world.creekDiscovered=false;
   s.patches=s.patches.filter(p=>p.id==='shelter');
   Obj.relayout(s);
  }
@@ -87,6 +88,15 @@ function firstDayGuides(s,visible){
   guide.sunlightShown=true;
   event(s,'first-day','햇볕이 모였어요 · 새로 놓기',{guide:'sunlight'});
  }
+}
+function discoverCreek(s){
+ if(!World.openCreek(s))throw Error('남쪽 숲에서 물소리가 나는 길을 찾아주세요.');
+ s.world.waterway=Waterway.snap(Waterway.defaults());
+ s.world.streamKits??=0;
+ Social.invalidate(s);
+ Obj.relayout(s);
+ const log=CreekNeighbors.sites(s)[0];
+ event(s,'world','물소리를 따라 시냇가를 발견했어요.',{viewPoint:log?{x:log.x,y:log.y}:World.CREEK_TRAIL});
 }
 function settleVisit(s){
  return Rec.settle(s,event,pet=>{
@@ -832,7 +842,7 @@ function relocate(s,id,point,{assist=false}={}){
  event(s,'move',p.name+' · 새로운 자리를 살펴봐요.',{individual:id});return s;
 }
 function needSouthernStream(s){
- if(!World.streamPreviewOpen(s))throw Error('남쪽 숲이 열리면 물길을 편집할 수 있어요.');
+ if(!World.streamPreviewOpen(s))throw Error('시냇가를 발견하면 물길을 편집할 수 있어요.');
 }
 
 function buyWaterwayKit(s){
@@ -1255,5 +1265,5 @@ function copyForTick(s){
  return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,QuietSocial.copyForTick(s,next))));
 }
 function transaction(s,change,write){const next=copyForTick(s);change(next);valid(next);if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');return next;}
-return {Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
+return {Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter:typeof module==='object'?require('./litter.js'):globalThis.ForestLitter,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });

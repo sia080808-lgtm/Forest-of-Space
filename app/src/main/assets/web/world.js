@@ -34,8 +34,21 @@ const LAKE=Object.freeze({cx:2.25,cy:.56,ru:.74,rv:.46,edge:1.04,east:1.08,scent
 function waterD(x,y){return Math.hypot((x-LAKE.cx)/LAKE.ru,(y-LAKE.cy)/LAKE.rv)+.045*Math.sin(y*11+1.3)+.03*Math.sin(y*23+.4)+.02*Math.sin(x*19+2.1);}
 const lakeOpen=s=>!!s?.world?.regions?.includes('lakeshore');
 const southOpen=s=>!!s?.world?.regions?.includes('south');
-const streamPreviewOpen=s=>STREAM_ENABLED&&southOpen(s);
-const creekRegionPoint=(s,point)=>southOpen(s)&&inside(s,point,SOUTH_CREEK_BOUNDS);
+const guidedRegions=s=>s.world?.creekDiscovered!==undefined;
+const streamPreviewOpen=s=>southOpen(s)&&(guidedRegions(s)?s.world.creekDiscovered:STREAM_ENABLED);
+const SOUTH_BEFORE_CREEK_EDGE=1.86;
+const CREEK_TRAIL=Object.freeze({x:1.76,y:1.71});
+const SOUTH_TRAIL=Object.freeze({x:1.36,y:1.44});
+const creekDiscoverable=s=>southOpen(s)&&s.world.creekDiscovered===false;
+const regionTrees=()=>typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
+function openCreek(s){
+ if(!creekDiscoverable(s))return false;
+ s.world.creekDiscovered=true;
+ cache.delete(s.world);
+ regionTrees().seedRegion(s,'creek');
+ return true;
+}
+const creekRegionPoint=(s,point)=>southOpen(s)&&s.world.creekDiscovered!==false&&inside(s,point,SOUTH_CREEK_BOUNDS);
 const streamKits=s=>s?.world?.streamKits??0;
 const streamLayout=s=>streamPreviewOpen(s)?(Array.isArray(s.world.waterway?.points)?s.world.waterway:Waterway.defaultLayout):null;
 const streamCrossings=s=>streamLayout(s)?.objects.filter(p=>p.kind==='stepping-stones')??[];
@@ -154,6 +167,7 @@ function boundsSlow(s){
  }
  if(southOpen(s))b.y0=NORTH_PATH.y0;
  if(streamPreviewOpen(s))b.y1=SOUTH_STREAM.end;
+ else if(southOpen(s)&&s.world.creekDiscovered===false)b.y1=SOUTH_BEFORE_CREEK_EDGE;
  return b||{...REGIONS.forest};
 }
 // the world rectangle shrunk by the same margins the 0..1 garden used to have against its own edges (l, t, r, b)
@@ -162,6 +176,7 @@ function inner(s,l,t,r,bm){const b=bounds(s);return {x0:b.x0+l,y0:b.y0+t,x1:b.x1
 const walk=s=>{const c=s?.world&&cache.get(s.world);if(c&&c.ids===s.world.regions&&c.n===s.world.regions.length&&c.walk)return c.walk;const r=inner(s,.08,.15,.08,.09);const c2=s?.world&&cache.get(s.world);if(c2)c2.walk=r;return r;};
 function inside(s,p,box=walk(s)){return Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&p.x>=box.x0&&p.x<=box.x1&&p.y>=box.y0&&p.y<=box.y1;}
 function regionAt(s,point){
+ if(s.world?.creekDiscovered===false&&point?.y>SOUTH_BEFORE_CREEK_EDGE)return;
  if(southOpen(s)&&point?.y<NORTH_PATH.y1&&inside(s,point,NORTH_PATH))return 'north';
  if(streamPreviewOpen(s)&&point?.y>REGIONS.south.y1&&inside(s,point,bounds(s)))return 'south';
  return Object.keys(REGIONS).reverse().find(id=>s?.world?.regions?.includes(id)&&inside(s,point,REGIONS[id]));
@@ -849,8 +864,10 @@ function lakeStep(s,event){if(!s.world)return;if(lakeOpen(s)){lilyStep(s);lifeSt
  if(s.worldTick-(s.environment?.calendar?.start??0)<LAKE.season)return;
  if(openLake(s))event?.(s,'world','봄이 지나고 숲 동쪽에 물가가 열렸어요.',{viewPoint:{x:LAKE.cx-LAKE.ru,y:LAKE.cy}});}
 // 관리자: open the shore at once, skipping the growth conditions and the three walks (settings > 개발 검수; user: "관리자 권한으로 해금 조건 푸는 설정")
-function openLake(s){if(!s.world||lakeOpen(s))return false;const st=s.world.lake??={ready:false,scents:0};st.ready=true;st.scents=Math.max(st.scents||0,LAKE.scents);st.openedAt=s.worldTick;s.world.regions=[...s.world.regions,'lakeshore'];initShoreReeds(s);return true;}
+function openLake(s){if(!s.world||lakeOpen(s))return false;const st=s.world.lake??={ready:false,scents:0};st.ready=true;st.scents=Math.max(st.scents||0,LAKE.scents);st.openedAt=s.worldTick;s.world.regions=[...s.world.regions,'lakeshore'];initShoreReeds(s);regionTrees().seedRegion(s,'lakeshore');return true;}
 function validate(s){if(s.world===undefined)return;
+ if(guidedRegions(s)&&(typeof s.world.creekDiscovered!=='boolean'||s.world.creekDiscovered&&!southOpen(s)))
+  throw Error('시냇가 발견 기록을 확인해 주세요.');
  if(streamPreviewOpen(s)&&s.world.waterway!==undefined){
   const layout=s.world.waterway;
   if(!Array.isArray(layout?.points)||!Array.isArray(layout.objects)||
@@ -916,5 +933,5 @@ function validate(s){if(s.world===undefined)return;
   if(boxes.some((box,i)=>boxes.slice(i+1).some(other=>boxesOverlap(box,other))))throw Error('돌 선반끼리 겹쳐 있어요.');
  }
  {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive)||q?.regrowAt!=null&&(!Number.isSafeInteger(q.regrowAt)||q.regrowAt<0))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
-return Object.freeze({Reeds,nearShore,freeLanding,dryLanding,fillLake,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
+return Object.freeze({guidedRegions,openCreek,creekDiscoverable,CREEK_TRAIL,SOUTH_TRAIL,Reeds,nearShore,freeLanding,dryLanding,fillLake,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
 });
