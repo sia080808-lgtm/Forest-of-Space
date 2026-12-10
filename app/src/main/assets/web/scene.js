@@ -55,10 +55,6 @@ const SHORE_PLANTS=[
  [1.392,.384,0,27,.30],[1.423,.445,1,21,.22],[1.49,.46,1,19,.20],
  [2.921,.226,0,29,.36],[3.01,.275,1,20,.23]
 ];
-const MEADOW_PLANTS=[
- [.36,1.704,0,48,.48],[.48,1.748,1,34,.53],[.575,1.782,0,50,.61],[.675,1.839,1,25,.23],
- [2.747,1.429,0,45,.49],[2.915,1.487,1,33,.64]
-];
 const GRASS_TOUCH=.026,GRASS_RECOVERY=1.05;
 const PRINT_LIFE=60,PRINT_REPLAY_LIFE=30,PRINT_SNOW_FILL=2.8;
 const TRACK_REACH=.015,TRACK_COOLDOWN=14;
@@ -2899,8 +2895,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   c.drawImage(this.snowDriftInk,x-width*.47,y-width*.15,width,width*.375);c.restore();
  }
  drawMeadowPlants(c,w,h,s,cal,view){
-  const atlas=this.assets.meadowPlants;
-  if(!atlas)return;
+  const atlas=this.assets.meadowPlants,meadowPlants=globalThis.ForestMeadowSeasons?.meadowPlants;
+  if(!atlas||!meadowPlants)return;
   const W=Forest.World,shore=W.lakeOpen(s),meadow=W.southOpen(s);
   const winter=seasonAmount(cal,'winter'),thaw=globalThis.ForestSeasonArt?.thawLandscape(cal)??0;
   const cover=cal?.id==='spring'||cal?.id==='winter'?1:winter,size=atlas.width/4;
@@ -2908,7 +2904,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const [x,y,cell,width,height]=plant;
    const q={x,y};
    const visible=overlapsView(view,x-.12,y-.16,x+.12,y+.03);
-   const perch=plant===MEADOW_PLANTS[0]?0:plant===MEADOW_PLANTS[1]?1:-1;
+   const perch=plant===meadowPlants[0]?0:plant===meadowPlants[1]?1:-1;
    const keepPerch=perch>=0&&this.southPerches;
    if((!visible&&!keepPerch)||W.inWater(s,q)||Forest.Shelter.cover(s,q))return;
    const snow=ForestEffects.groundSnowAt(this.groundSnowLayer,q)*cover;
@@ -2924,7 +2920,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.drawImage(atlas,cell*size,0,size,atlas.height,x*w-width/2,y*h-top*104/128,width,top);
    c.restore();
    // The butterfly rests on a seed head at (48.5, 58) in this painted 128 px tile.
-   if(plant===MEADOW_PLANTS[2]&&snow<.12){
+   if(plant===meadowPlants[2]&&snow<.12){
     this.butterflyPerch={x:x+(48.5/128-.5)*width/w,y:y+(58-104)/128*top/h,rootY:y};
     if(this.meadowBrood){
      // Cell 0's two right-hand stalks support the leaf and the silk attachment.
@@ -2944,7 +2940,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    this.drawSnowDrift(c,x*w,y*h,width,Math.max(0,snow-.13));
   };
   if(shore)SHORE_PLANTS.forEach(draw);
-  if(meadow)MEADOW_PLANTS.forEach(draw);
+  if(meadow)meadowPlants.forEach(draw);
  }
  treeBlendTile(name,atlas,layers,compact){
   const cache=this.treeSeasonTiles??=new Map(),size=24;

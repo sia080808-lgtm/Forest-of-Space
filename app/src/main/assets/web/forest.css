@@ -416,6 +416,7 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .album-view small{display:block;margin-top:4px;color:var(--muted)}
 .neighbor-sighting:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:8px}
 .neighbor-sighting p{margin:0;color:var(--green);font-size:12px}
+.neighbor-availability p{color:var(--muted)}
 .neighbor-sighting button{min-height:44px;margin:0;padding:6px 10px;font-size:12px;white-space:nowrap}
 
 /* 햇볕 */

@@ -49,7 +49,7 @@ const SPECIES=Object.freeze({
  }
 });
 const CATALOG=Object.freeze({...HABITATS,...PLANTS,...SPECIES});
-const JOURNAL_SPECIES=Object.freeze(['creek-kingfisher','creek-minnow','creek-crayfish']);
+const JOURNAL_SPECIES=Object.freeze([...Object.keys(SPECIES),...Object.keys(PLANTS)]);
 const FALL='stream-fall',BALSAM='creek-touch-me-not',MILFOIL='creek-watermilfoil';
 const DECOR=Object.freeze({
  'creek-moss-log':{limit:3},
@@ -107,7 +107,7 @@ function recordSightings(s,sightings,tick,context){
  if(!World.streamPreviewOpen(s))return;
  for(const [id,point] of sightings){
   if(!JOURNAL_SPECIES.includes(id)||!World.creekRegionPoint(s,point))continue;
-  (s.world.creekObservations??={})[id]={tick,point:{x:point.x,y:point.y},...context};
+  World.rememberObservation(s.world.creekObservations??={},id,tick,point,context);
  }
 }
 
@@ -115,9 +115,7 @@ function validateJournal(s){
  const journal=s.world.creekObservations;
  if(journal===undefined)return;
  if(!journal||typeof journal!=='object'||Array.isArray(journal)||!World.southOpen(s)||Object.entries(journal).some(([id,row])=>
-  !JOURNAL_SPECIES.includes(id)||!row||!World.creekRegionPoint(s,row.point)||!Number.isSafeInteger(row.tick)||row.tick<0||row.tick>s.worldTick||
-  !Object.hasOwn(Env.SEASON_NAMES,row.season)||!Object.hasOwn(Env.TIME_START,row.phase)||!Object.hasOwn(Env.NAMES,row.weather)||
-  !Number.isSafeInteger(row.year)||row.year<1||![1,2,3].includes(row.day)))throw Error('시냇가 관찰 수첩 기록을 확인해 주세요.');
+  !JOURNAL_SPECIES.includes(id)||!World.validObservation(row,s.worldTick,Env,point=>World.creekRegionPoint(s,point))))throw Error('시냇가 관찰 수첩 기록을 확인해 주세요.');
 }
 
 const clamp=t=>Math.max(0,Math.min(1,t));

@@ -2008,6 +2008,11 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(win.document.querySelector(shopCard('willow')),null);
  click('[data-tab="dex"]');click('[data-dex="neighbors"]');
  for(const region of ['forest','lakeshore','south','north','creek'])assert.ok(win.document.getElementById('observation-journal-'+region));
+ const doc=win.document;
+ const entries=doc.querySelectorAll('[data-observation-guide]');
+ assert.equal(entries.length,37,'all 33 animals, two plants, and two creek habitat cards get guidance');
+ for(const name of ['다슬기','물봉선','물수세미'])assert.match(doc.getElementById('observation-journal-creek').parentElement.textContent,new RegExp(name));
+ assert.match(doc.querySelector('[data-observation-guide="creek-moss-log"] [data-action="show-neighbor"]').getAttribute('aria-label'),/이끼 통나무/);
  const observation=win.document.querySelector('[data-action="neighbor-observation"][data-id="creek-minnow"]');
  assert.match(observation.textContent,/버들치.*아침 · 흐림/);
  observation.click();

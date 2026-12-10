@@ -387,12 +387,14 @@ test('the creek journal updates a known species with the latest visible pre-tick
  F.step(s,{creekSightings:new Map([[id,point],['creek-crayfish',{x:80,y:80}],['untrusted',point]])});
  assert.equal(F.Environment.timeKey(s),'noon');
  const first=s.world.creekObservations[id];
+ assert.deepEqual(first.first.point,point);
  assert.deepEqual(Object.keys(s.world.creekObservations),[id]);
  assert.equal(first.tick,14579);assert.equal(first.phase,'morning');assert.equal(first.weather,'cloud');
  Object.assign(s.weather,{kind:'sun',wind:10,transition:0,remaining:200});
  F.step(s,{creekSightings:new Map([[id,later]])});
  const loaded=F.migrate(F.clone(s)),row=loaded.world.creekObservations[id];
- assert.deepEqual(row.point,later);assert.equal(row.tick,14580);assert.equal(row.phase,'noon');assert.equal(row.weather,'sun');
+ assert.deepEqual(row.point,later);assert.equal(row.tick,14580);assert.equal(row.phase,'noon');
+ assert.deepEqual(row.first.point,point);assert.equal(row.first.phase,'morning');assert.equal(row.weather,'sun');
  assert.match(Today.observationLabel(row),/낮 · 맑음/);
  assert.equal(loaded.discoveries[id].tick,14475);
 });
@@ -953,4 +955,16 @@ test('a legacy stored waterfall and bank props stay stored when loading the old 
  assert.equal(F.World.streamGeometry(loaded).fixtures.some(p=>p.id===Creek.FALL),false);
  assert.equal(Creek.at(loaded,bank),undefined);
  assert.deepEqual(Creek.storedBanks(loaded),Creek.storedBanks(s));
+});
+
+
+test('creek snails and both plants retain genuinely observed positions across a reload',()=>{
+ const s=decoratedCreek();
+ const ids=['creek-river-snail','creek-touch-me-not','creek-watermilfoil'];
+ const sightings=new Map(ids.map((id,index)=>[id,{x:1.59+.01*index,y:2.42}]));
+ F.step(s,{visible:false,creekSightings:sightings});
+ assert.equal(s.world.creekObservations,undefined);
+ F.step(s,{creekSightings:sightings});
+ const loaded=F.migrate(F.clone(s));
+ for(const [id,point] of sightings)assert.deepEqual(loaded.world.creekObservations[id].first.point,point);
 });

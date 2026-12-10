@@ -9,6 +9,10 @@ const clamp=n=>Math.max(0,Math.min(1,n));
 const ease=n=>{const u=clamp(n);return u*u*(3-2*u);};
 const dayOf=s=>Math.floor(s.worldTick/Env.DAY_SECONDS);
 const keyFor=(s,event)=>[s.deviceId,s.createdAt,s.layoutRevision,event].join(':');
+const meadowPlants=Object.freeze([
+ [.36,1.704,0,48,.48],[.48,1.748,1,34,.53],[.575,1.782,0,50,.61],[.675,1.839,1,25,.23],
+ [2.747,1.429,0,45,.49],[2.915,1.487,1,33,.64]
+]);
 const CRICKET_HOP_AT=1.02,CRICKET_HOP_TIME=.28;
 const CRICKET_TURN_AT=2.19,CRICKET_WALK_AT=2.45,CRICKET_WALK_TIME=1.02,CRICKET_END=3.68;
 
@@ -154,5 +158,5 @@ function paintTracks(c,frame,w,h,depth,view){
  }
 }
 
-return {cricketTime,cricketFrame,cricketLook,cricketLane,cricketPose,paintCricket,winterTime,winterFrame,paintTracks};
+return {meadowPlants,cricketTime,cricketFrame,cricketLook,cricketLane,cricketPose,paintCricket,winterTime,winterFrame,paintTracks};
 });
