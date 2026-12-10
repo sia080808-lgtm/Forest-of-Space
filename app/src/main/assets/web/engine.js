@@ -989,7 +989,7 @@ function previewCreekProp(s,point,id){
  if(id!=='stream-fall')throw Error('옮길 시냇가 사물을 찾지 못했어요.');
  const anchor=Waterway.projection(World.streamGeometry(s).main,point);
  if(!anchor||anchor.d>.14)throw Error('폭포는 물길 위에 놓아 주세요.');
- const draft={...saved,objects:saved.objects.map(p=>p.id===id?{...p,x:anchor.x,y:anchor.y}:p)};
+ const draft={...saved,objects:saved.objects.map(p=>p.id===id?{id,kind:p.kind,x:anchor.x,y:anchor.y}:p)};
  const layout=checkedWaterway(s,Waterway.normalise(draft),id);
  const pose=Waterway.geometry(layout).fixtures.find(p=>p.id===id);
  return {layout,pose};
@@ -1005,8 +1005,13 @@ function moveCreekProp(s,point,id){
  if(banks||decor){
   if(purchase)Sunlight.spend(s,Sunlight.prices[CreekNeighbors.kind(id)]);
   Social.invalidate(s);
-  if(banks)s.world.creekBanks=banks;
-  else s.world.creekDecor=decor;
+  if(banks){
+   s.world.creekBanks=banks;
+   if(s.world.storedCreekBanks?.some(p=>p.id===id)){
+    const stored=s.world.storedCreekBanks.filter(p=>p.id!==id);
+    if(stored.length)s.world.storedCreekBanks=stored;else delete s.world.storedCreekBanks;
+   }
+  }else s.world.creekDecor=decor;
   s.layoutRevision++;
   return creekFacing(s,id,point.flip);
  }
@@ -1017,9 +1022,18 @@ function moveCreekProp(s,point,id){
 function storeCreekProp(s,id){
  needSouthernStream(s);
  const items=CreekNeighbors.records(s);
- if(!items.some(p=>p.id===id&&!p.stored))throw Error('보관할 시냇가 사물을 찾지 못했어요.');
+ if(id===CreekNeighbors.FALL){
+  const layout=World.streamLayout(s);
+  if(layout.objects.some(p=>p.id===id&&!p.stored)){
+   return applyWaterway(s,{...layout,objects:layout.objects.map(p=>p.id===id?{...p,stored:true}:p)});
+  }
+ }
+ const bank=Object.hasOwn(CreekNeighbors.HABITATS,id)&&CreekNeighbors.at(s,id);
+ const item=items.find(p=>p.id===id&&!p.stored);
+ if(!bank&&!item)throw Error('보관할 시냇가 사물을 찾지 못했어요.');
  Social.invalidate(s);
- s.world.creekDecor=items.map(p=>p.id===id?{...p,stored:true}:p);
+ if(bank)s.world.storedCreekBanks=[...CreekNeighbors.storedBanks(s),{id,x:bank.x,y:bank.y}];
+ else s.world.creekDecor=items.map(p=>p.id===id?{...p,stored:true}:p);
  s.layoutRevision++;
  return s;
 }
@@ -1067,7 +1081,7 @@ function checkedWaterway(s,draft,fixtureId){
  if(!sameCurve&&Waterway.crossedBank(proposed))throw Error('굽이가 너무 급해 물가 선이 겹쳐요. 가까운 표시 사이를 벌려 주세요.');
  const layout=Waterway.snap(draft,proposed);
  if(!layout){
-  const conflict=draft.objects.find(p=>!proposed.fixtures.some(f=>f.id===p.id))??
+  const conflict=draft.objects.find(p=>!p.stored&&!proposed.fixtures.some(f=>f.id===p.id))??
    proposed.fixtures.find((p,i)=>proposed.fixtures.slice(0,i).some(q=>Space.distance(p,q)<.20));
   throw placementIssue('징검다리와 폭포가 겹치지 않고 양쪽 둑에 닿도록 놓아 주세요.',conflict);
  }
@@ -1222,7 +1236,8 @@ function submergesLitter(s,before,after){
 }
 function updateUntouchedWaterway(s){
  const current=s.world.waterway;
- if(!World.streamPreviewOpen(s)||!current||current.bank||current.objects.length!==1)return;
+ if(!World.streamPreviewOpen(s)||!current||current.bank||current.objects.length!==1||
+    current.objects[0].stored||s.world.storedCreekBanks?.length)return;
  const old=Waterway.snap(Waterway.previousDefaults());
  if(!Waterway.samePoints(current,old)||!sameCreekPosition(current.objects[0],old.objects[0]))return;
  // Some gardens have placed objects or friends along the old bank. Keep their saved layout if the new bank would cut them off.

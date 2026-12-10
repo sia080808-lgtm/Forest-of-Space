@@ -35,6 +35,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executors;
 
 /** Offline Android shell. The bridge is reachable only by bundled assets. */
 public final class MainActivity extends Activity {
@@ -46,7 +47,8 @@ public final class MainActivity extends Activity {
     private PhotoAlbum photoAlbum;
     private String pendingExport;
     private boolean loaded, foreground;
-    private long lastCheckpointArchive = 0;
+    private static long lastCheckpointArchive = 0;
+    private static final ForestSaveQueue SAVE_QUEUE = new ForestSaveQueue(Executors.newSingleThreadExecutor());
     // No lambdas: the APK must run even when built with a dexer that does not desugar invokedynamic (0.6.12 crash).
     private static final java.io.FilenameFilter JSON_FILES = new java.io.FilenameFilter() { @Override public boolean accept(File d, String name) { return name.endsWith(".json"); } };
     private static final java.util.Comparator<File> NEWEST_FIRST = new java.util.Comparator<File>() { @Override public int compare(File x, File y) { return Long.compare(y.lastModified(), x.lastModified()); } };
@@ -104,7 +106,10 @@ public final class MainActivity extends Activity {
     private void message(String text) { js("window.RidleyApp && RidleyApp.notice(" + JSONObject.quote(text) + ")"); }
 
     public final class LocalBridge {
-        @JavascriptInterface public synchronized String read() {
+        @JavascriptInterface public String read() {
+            synchronized (SAVE_QUEUE) { return readState(); }
+        }
+        private String readState() {
             if (!state.getBaseFile().exists() && !new File(state.getBaseFile()+".bak").exists()) {
                 try { File legacy = new File(getFilesDir(), "ridleydesk-mobile.json");
                     return legacy.exists() ? new String(new AtomicFile(legacy).readFully(), StandardCharsets.UTF_8) : "";
@@ -113,14 +118,29 @@ public final class MainActivity extends Activity {
             try { return new String(state.readFully(), StandardCharsets.UTF_8); }
             catch (Exception e) { return "{\"storageError\":true}"; }
         }
-        @JavascriptInterface public synchronized boolean save(String json) {
+        private final ForestSaveQueue.Writer stateWriter = new ForestSaveQueue.Writer() {
+            @Override public boolean write(String json) { return writeState(json); }
+        };
+        @JavascriptInterface public boolean save(String json) {
+            return SAVE_QUEUE.save(json, stateWriter);
+        }
+        @JavascriptInterface public boolean saveInBackground(String json, final int request) {
+            if (json == null || json.length() > MAX_BYTES) return false;
+            SAVE_QUEUE.enqueue(json, stateWriter, new ForestSaveQueue.Completion() {
+                @Override public void finished(boolean saved) {
+                    js("window.RidleyApp && RidleyApp.checkpointFinished(" + request + "," + saved + ")");
+                }
+            });
+            return true;
+        }
+        private boolean writeState(String json) {
             FileOutputStream out = null;
             try {
                 byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
                 if (bytes.length > MAX_BYTES || new JSONObject(json).optInt("schema") != 1) return false;
                 long now = System.currentTimeMillis();
                 if (now - lastCheckpointArchive >= 60000 && state.getBaseFile().exists()) {
-                    if (!archive(new String(state.readFully(), StandardCharsets.UTF_8))) return false;
+                    if (!writeArchive(new String(state.readFully(), StandardCharsets.UTF_8))) return false;
                     lastCheckpointArchive = now;
                 }
                 out = state.startWrite(); out.write(bytes); state.finishWrite(out); return true;
@@ -135,7 +155,10 @@ public final class MainActivity extends Activity {
                 return true;
             } catch (Exception e) { if (out != null) backup.failWrite(out); return false; }
         }
-        @JavascriptInterface public synchronized boolean archive(String json) {
+        @JavascriptInterface public boolean archive(String json) {
+            synchronized (SAVE_QUEUE) { return writeArchive(json); }
+        }
+        private boolean writeArchive(String json) {
             File dir = new File(getFilesDir(), "forest-backups");
             if (!dir.exists() && !dir.mkdirs()) return false;
             AtomicFile backup = new AtomicFile(new File(dir, "backup-" + System.currentTimeMillis() + "-" + System.nanoTime() + ".json"));
@@ -150,15 +173,22 @@ public final class MainActivity extends Activity {
         private AtomicFile restartBackup(int slot) {
             return new AtomicFile(new File(getFilesDir(), "forest-before-restart-" + slot + ".json"));
         }
-        @JavascriptInterface public synchronized boolean archiveBeforeRestart(int slot, String json) {
-            return (slot == 0 || slot == 1) && writeBackup(restartBackup(slot), json);
+        @JavascriptInterface public boolean archiveBeforeRestart(int slot, String json) {
+            synchronized (SAVE_QUEUE) {
+                return (slot == 0 || slot == 1) && writeBackup(restartBackup(slot), json);
+            }
         }
-        @JavascriptInterface public synchronized String readRestartArchive(int slot) {
-            if (slot != 0 && slot != 1) return "";
-            try { return new String(restartBackup(slot).readFully(), StandardCharsets.UTF_8); }
-            catch (Exception e) { return ""; }
+        @JavascriptInterface public String readRestartArchive(int slot) {
+            synchronized (SAVE_QUEUE) {
+                if (slot != 0 && slot != 1) return "";
+                try { return new String(restartBackup(slot).readFully(), StandardCharsets.UTF_8); }
+                catch (Exception e) { return ""; }
+            }
         }
-        @JavascriptInterface public synchronized String readArchive() {
+        @JavascriptInterface public String readArchive() {
+            synchronized (SAVE_QUEUE) { return readLatestArchive(); }
+        }
+        private String readLatestArchive() {
             File dir = new File(getFilesDir(), "forest-backups");
             File[] files = dir.listFiles(JSON_FILES);
             if (files == null) return "";
