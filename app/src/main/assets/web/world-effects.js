@@ -3,7 +3,7 @@
 const masks=new WeakMap();
 function canvas(w,h){const c=typeof document!=='undefined'?document.createElement('canvas'):require('@napi-rs/canvas').createCanvas(w,h);c.width=w;c.height=h;return c;}
 // Once per immutable source image, never per animation frame. Only exposed upper edges.
-function mask(image){if(masks.has(image))return masks.get(image);const c=canvas(image.width,image.height),ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);const raw=ctx.getImageData(0,0,c.width,c.height),d=raw.data,depth=Math.max(2,Math.round(c.height*.014));for(let x=0;x<c.width;x++){let top=-1;for(let y=0;y<c.height;y++){const i=(y*c.width+x)*4,alpha=d[i+3];if(top<0&&alpha>100)top=y;const a=top>=0&&y-top<depth?alpha*(1-(y-top)/depth):0;d[i]=239;d[i+1]=242;d[i+2]=230;d[i+3]=a;}}ctx.putImageData(raw,0,0);masks.set(image,c);return c;}
+function mask(image){if(masks.has(image))return masks.get(image);const c=canvas(image.width,image.height),ctx=c.getContext('2d');ctx.drawImage(image,0,0);const raw=ctx.getImageData(0,0,c.width,c.height),d=raw.data,depth=Math.max(2,Math.round(c.height*.014));for(let x=0;x<c.width;x++){let top=-1;for(let y=0;y<c.height;y++){const i=(y*c.width+x)*4,alpha=d[i+3];if(top<0&&alpha>100)top=y;const a=top>=0&&y-top<depth?alpha*(1-(y-top)/depth):0;d[i]=239;d[i+1]=242;d[i+2]=230;d[i+3]=a;}}ctx.putImageData(raw,0,0);masks.set(image,c);return c;}
 function snow(c,im,amount,...args){if(amount<.005||!im)return;c.save();c.globalAlpha*=Math.min(.9,amount);c.drawImage(mask(im),...args);c.restore();}
 // Crown snow follows the painted leaf, and deepens as its stored snow grows.
 // Bound the cached tiles even when an animated canopy uses several source frames.
@@ -15,7 +15,7 @@ function leafSnowMask(im,stage){
  if(cached){leafSnowTiles.delete(cached);leafSnowTiles.add(cached);return cached.art;}
  const scale=Math.min(1,224/Math.max(im.width,im.height));
  const w=Math.max(1,Math.round(im.width*scale)),h=Math.max(1,Math.round(im.height*scale));
- const art=canvas(w,h),c=art.getContext('2d',{willReadFrequently:true});c.drawImage(im,0,0,w,h);
+ const art=canvas(w,h),c=art.getContext('2d');c.drawImage(im,0,0,w,h);
  const pixels=c.getImageData(0,0,w,h),d=pixels.data;
  let top=h,bottom=-1;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>120){top=Math.min(top,y);bottom=y;}
@@ -79,11 +79,11 @@ function rain(c,s,w,h,t){
 }
 function particles(c,s,w,h,t,assets,area=1){const E=environment(),factor=s.settings.reducedMotion?.3:1,rain=E.precipitation(s,'rain'),snowfall=E.precipitation(s,'snow');const nr=Math.round(100*rain*factor),ns=Math.max(0,Math.min(Math.round(70*snowfall*factor*area),Math.round(120*area)-nr));c.save();if(s.weather.wind>=40&&assets?.terrain){const count=Math.max(0,Math.min(Math.round((s.weather.wind>=70?12:5)*factor*area),Math.round(120*area)-nr-ns));for(let i=0;i<count;i++){const x=((i*93.7+t*s.weather.wind*.6)%w+w)%w,y=(i*71.3+Math.sin(t+i)*14)%h;c.save();c.translate(x,y);c.rotate(t*(.5+i%3)+i);c.globalAlpha=.35;c.drawImage(assets.terrain,733,689,132,68,-4,-2,8,4);c.restore();}}c.restore();}
 // 1.1.4 (렉 줄이기): the whole-frame CSS filter (brightness/saturate) was ~65% of a frame's drawing. The same light is
-// now made with canvas composites: brightness below 1 overlays black, above 1 adds the
+// now made with plain composites that the GPU does cheaply: brightness below 1 multiplies by a grey, above 1 adds the
 // picture again with 'lighter' (x·b exactly), and saturation below 1 lays grey with the 'saturation' blend at 1−s.
 // Saturation above 1 (at most 1.05, a summer noon) is left as it is.
 function light(c,s,w,h,src){const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,p=E.lighting(s),b=p.brightness,sat=p.saturation;c.save();
- if(b<.995){c.fillStyle=`rgba(0,0,0,${1-Math.round(255*b)/255})`;c.fillRect(0,0,w,h);}
+ if(b<.995){const v=Math.round(255*b);c.globalCompositeOperation='multiply';c.fillStyle=`rgb(${v},${v},${v})`;c.fillRect(0,0,w,h);}
  else if(b>1.005&&src){c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(1,b-1);c.drawImage(src,0,0,w,h);c.globalAlpha=1;}
  if(sat<.995){c.globalCompositeOperation='saturation';c.globalAlpha=1-sat;c.fillStyle='#808080';c.fillRect(0,0,w,h);c.globalAlpha=1;}
  c.globalCompositeOperation='source-over';for(const t of p.tints){if(t.alpha<=0)continue;c.fillStyle=`rgba(${t.color.map(Math.round).join(',')},${t.alpha})`;c.fillRect(0,0,w,h);}c.restore();}
@@ -249,7 +249,7 @@ function lakePaper(im){
 }
 const lakeIceEdges=new WeakMap();
 function iceEdges(im){
- const w=Math.min(368,im.width),h=Math.round(w*im.height/im.width),art=canvas(w,h),c=art.getContext('2d',{willReadFrequently:true});
+ const w=Math.min(368,im.width),h=Math.round(w*im.height/im.width),art=canvas(w,h),c=art.getContext('2d');
  c.drawImage(im,0,0,w,h);
  const outline=c.getImageData(0,0,w,h).data;
  c.clearRect(0,0,w,h);c.drawImage(lakePaper(im),0,0,w,h);c.drawImage(im,0,0,w,h);

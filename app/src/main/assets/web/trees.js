@@ -50,7 +50,29 @@ const active=s=>all(s).filter(t=>!t.stored);
 const stored=s=>all(s).filter(t=>t.stored);
 const number=id=>Number(id.slice(id.lastIndexOf('-')+1));
 const name=id=>TYPES[kind(id)].name+' '+number(id);
-const unlocked=(s,type)=>Object.hasOwn(TYPES,type)&&(type!=='willow'||World.lakeOpen(s));
+function unlockReason(s,type){
+ if(type==='willow'&&!World.lakeOpen(s))return '동쪽 호수 발견 후';
+ if(World.guidedRegions(s)){
+  if(type==='cherry'&&!World.southOpen(s))return '남쪽 숲 발견 후';
+  if(type==='zelkova'&&!World.streamPreviewOpen(s))return '시냇가 발견 후';
+ }
+ return '';
+}
+const unlocked=(s,type)=>Object.hasOwn(TYPES,type)&&!unlockReason(s,type);
+const REGIONAL_TREES={
+ lakeshore:['willow',[[1.4907,.265],[2.20,.004],[2.849,.974]]],
+ south:['cherry',[[.08,1.49],[.39,1.65],[1.29,1.52],[1.94,1.66],[2.99,1.54]]],
+ creek:['zelkova',[[2.37,2.31]]]
+};
+function seedRegion(s,region){
+ if(!World.guidedRegions(s))return;
+ const [type,points]=REGIONAL_TREES[region];
+ s.world.trees??=[];
+ for(const [x,y] of points){
+  s.world.trees.push({id:nextId(s,type),x,y});
+ }
+ s.layoutRevision++;
+}
 const count=(s,type,positions={})=>new Set([...all(s).map(t=>t.id),...Object.keys(positions)].filter(id=>kind(id)===type)).size;
 const nextId=(s,type,positions={})=>Object.keys(IDS).find(id=>kind(id)===type&&!Object.hasOwn(positions,id)&&!all(s).some(t=>t.id===id));
 function drafts(s,positions={},seedlings=true){
@@ -173,7 +195,7 @@ function creekBank(s,t){
 function spotError(s,t){
  const type=kind(t.id),r=World.walk(s);
  if(t.flip!==undefined&&typeof t.flip!=='boolean')return '나무 방향을 확인해 주세요.';
- if(!unlocked(s,type))return '호수가 열리면 수양버들을 심을 수 있어요.';
+ if(!unlocked(s,type))return type==='willow'?'호수가 열리면 수양버들을 심을 수 있어요.':unlockReason(s,type)+' 심을 수 있어요.';
  if(!Number.isFinite(t.x)||!Number.isFinite(t.y)||t.x<r.x0+.10||t.x>r.x1-.10||t.y<r.y0+.055||t.y>r.y1-.08)return '나무를 숲 가장자리 안쪽에 심어주세요.';
  if(t.stored)return null;
  if(World.inStream(s,t))return '시냇물 밖에 나무를 심어주세요.';
@@ -361,5 +383,5 @@ function validate(s){
   ids.add(t.id);
  }
 }
-return Object.freeze({YOUNG_AGE,MATURE_AGE,PERCH_RETURN,perchEntry,perchSeat,perchOwner,canAssign,fitsPerch,leavePerch,assignPerch,migratePerches,TYPES,ABSORPTION,kind,data,stage,visual,coverScale,blossoms,grow,growthStatus,growthGuide,promotedNow,copyForTick,all,active,stored,number,name,unlocked,count,nextId,drafts,restoreDrafts,direction,canopy,inside,trunk,extent,plantingOverlap,spotError,candidates,season,leafiness,protection,effects,absorption,validate});
+return Object.freeze({YOUNG_AGE,MATURE_AGE,PERCH_RETURN,perchEntry,perchSeat,perchOwner,canAssign,fitsPerch,leavePerch,assignPerch,migratePerches,TYPES,ABSORPTION,kind,data,stage,visual,coverScale,blossoms,grow,growthStatus,growthGuide,promotedNow,copyForTick,all,active,stored,number,name,unlocked,unlockReason,seedRegion,count,nextId,drafts,restoreDrafts,direction,canopy,inside,trunk,extent,plantingOverlap,spotError,candidates,season,leafiness,protection,effects,absorption,validate});
 });

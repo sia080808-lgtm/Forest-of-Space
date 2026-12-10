@@ -37,6 +37,7 @@ const scale=(s,id)=>!isPile(id)&&capacities[kindOf(id)]?1+(level(s,kindOf(id))-1
 function nextCopyId(s,id,drafts={}){
  const kind=kindOf(id);
  if(!COPY_KINDS.includes(kind))return null;
+ if(s.firstDay?.starter&&!patch(s,kind)&&!stash(s,kind)&&!Object.hasOwn(drafts,kind))return kind;
  return [kind+'-2',kind+'-3'].find(key=>!patch(s,key)&&!stash(s,key)&&!Object.hasOwn(drafts,key))||null;
 }
 const moist=z=>z?.cap?100*z.S/z.cap:0;
@@ -234,8 +235,7 @@ function goalsDone(s,p,t){const n=needs(p);if(t.complete)return true;if(t.free)r
 }
 function points(s,p,id,kind){
  if(id==='shelter'){if(p.restCooldown>s.worldTick)return [];const Sh=dep('shelter');if(Sh.inside(s,p))return [{x:p.x,y:p.y}];/* 1.2.10 (user: "쉼터 찾으러 가다가 쉼터 차 있으면 … 다시 쉴 곳 찾다가 차 있던 쉼터 갔다가 … 무한 뺑뺑이"): friends that had already picked the shelter but were not seated or booked yet were not counted, so at nightfall or in rain everyone picked it, walked to the door, waited 8 s, gave up and came back two minutes later. A full shelter (seats taken, booked or already chosen by others) is now not picked at all, except when the wind is dangerous, where waiting at the door is still the safest */const danger=dep('weather-care').wind(s,p)>=60,pend=danger?[]:s.individuals.filter(q=>q.id!==p.id&&q.active&&!q.mounted&&q.objectTask?.object==='shelter'&&!q.shelter?.facilityId),open=f=>Sh.room(s,f,p)&&(danger||(()=>{const v=Sh.ledger(s,f,p.id);return v.friends+pend.length<v.seats&&v.free-pend.reduce((n,q)=>n+Sh.units(q),0)>=Sh.units(p);})());
-  const Space=dep('spatial');
-  return s.shelters.facilities.filter(open).flatMap(f=>{const q=Sh.reachableSeat(s,f,p,Space);return q?[Sh.entry(f,q)]:[];});}
+  return s.shelters.facilities.filter(open).flatMap(f=>{const q=Sh.seat(s,f,p,q=>!!dep('spatial').route(s,p,Sh.entry(f,q),p.id));return q?[Sh.entry(f,q)]:[];});}
  const r=region(s,id,kind),g=scale(s,id),large=dep('shelter').units(p)>4;
  const offsets=kind==='edgeDrink'?[[0,0]]:large?[[0,0],[-.015,0],[.015,0]]:[[0,0],[-.035,0],[.035,0],[-.065,0],[.065,0],[0,.014],[0,-.014]];
  const spots=offsets.map(([x,y])=>({x:r.x+x*g,y:r.y+y*g}));
@@ -1280,7 +1280,7 @@ function validate(s){
  if(copies!==undefined&&(!Array.isArray(copies)||copies.length>2||new Set(copies.map(z=>z?.id)).size!==copies.length||
   copies.some(z=>!z||!['spring-2','spring-3'].includes(z.id))))throw Error('샘터 추가 기록을 확인해 주세요.');
  if(springs(s).some(z=>z.capacity!==capacity(s,'spring')||!f(z.water,z.capacity+eps)||!f(z.snowWater,36+eps))||
-  (patch(s,'moss')||stash(s,'moss')).cap!==capacity(s,'moss'))throw Error('오브젝트 용량 기록을 확인해 주세요.');
+  [...patchesOf(s,'moss'),...((st?.stored||[]).filter(z=>kindOf(z.id)==='moss'))].some(z=>z.cap!==capacity(s,'moss')))throw Error('오브젝트 용량 기록을 확인해 주세요.');
  if(!st||st.version!==1||!Number.isSafeInteger(st.nextSession)||st.nextSession<1||!Number.isInteger(st.dayIndex)||!f(st.dayIndex)||!f(st.arrivedToday,st.dayQuota+eps)||!daily.includes(st.dayQuota)||!f(st.playBoostUntil)||!f(st.decomposedTotal))throw Error('오브젝트 순환 기록을 확인해 주세요.');
  for(const [id,m]of Object.entries(st.upgrades)){if(!capacities[id]||![1,2,3].includes(m.level)||![1,2,3].includes(m.unlocked)||m.unlocked<m.level||!f(m.useSeconds)||!f(m.stageUseSeconds)||!f(m.pressureSeconds,10)||typeof m.pressureEvidence!=='boolean')throw Error('확장 기록을 확인해 주세요.');}
  if(Object.keys(st.upgrades).length!==3||!f(st.ledger.leafInput)||!f(st.ledger.absorbed)||!f(s.spring.water,s.spring.capacity+eps)||!f(s.spring.snowWater,36+eps))throw Error('자원 원장을 확인해 주세요.');

@@ -33,3 +33,94 @@ test('first meeting leads to world exploration after greeting and reports status
  for(let i=0;i<120&&!guest.ready;i++)F.step(s);
  a.equal(guest.ready,true);a.match(R.status(guest),/머물고 싶어/);
 });
+
+test('new saves require the chosen first guest’s habitat and charge no 햇볕 for one starter set',()=>{
+ const R=F.Recruitment,crevice={x:.37,y:.48},moss={x:.64,y:.52};
+ for(const [species,gift] of [['bonbon',{crevice,moss}],['dico',{crevice}]]){
+  const s=F.firstGarden(0,{starterVisit:true});
+  s.started=true;
+  a.deepEqual(s.patches.map(p=>p.id),['shelter']);
+  a.ok(s.spring);
+  a.deepEqual(s.individuals.map(p=>p.species),['ridley']);
+  a.throws(()=>F.layout(s,{crevice},{purchase:true}),/첫 손님을 먼저/);
+  a.throws(()=>R.startWaiting(s,'madi'),/골라주세요/);
+  F.advance(s,190);
+  a.equal(s.recruitment.visitor,null);
+  Object.assign(s.weather,{kind:'sun',remaining:120,intensity:35,wind:20,transition:0});
+  R.startWaiting(s,species);
+  F.advance(s,15);
+  a.equal(R.waitingStatus(s).seconds,0);
+  a.equal(F.layoutCost(s,gift),0);
+  const balance=F.Sunlight.balance(s),water=F.totalWater(s);
+  F.layout(s,gift,{purchase:true});
+  a.equal(F.Sunlight.balance(s),balance);
+  a.equal(F.totalWater(s)-water,s.ledger.starterWater??0);
+  a.ok(F.layoutCost(s,{[F.Objects.nextCopyId(s,'crevice')]:crevice})>0);
+  const restored=F.migrate(F.clone(s));
+  a.equal(restored.firstDay.starter.species,species);
+  a.equal(R.waitingStatus(restored).remaining,20);
+  F.advance(restored,19);
+  a.equal(restored.recruitment.visitor,null);
+  a.equal(R.waitingStatus(restored).remaining,1);
+  F.step(restored);
+  a.equal(restored.recruitment.visitor.species,species);
+  F.advance(restored,95);
+  a.equal(restored.recruitment.visitor.species,species);
+  R.open(restored);
+  R.greet(restored);
+  for(let i=0;i<160&&!restored.recruitment.visitor.ready;i++)F.step(restored,{guestEngaged:true});
+  a.ok(restored.recruitment.visitor.ready);
+  F.settleVisit(restored);
+  a.equal(R.pendingStarter(restored),null);
+  const recruit=seconds=>{
+   for(let i=0;i<seconds;i++)
+    R.tick(restored,{Space:F.Space,Social:F.Social,rng:()=>0,event:F.event,personality:F.personality});
+  };
+  restored.weather.wind=10;
+  recruit(600);
+  a.equal(restored.recruitment.visitor,null,'suitable habitat alone cannot trigger an unselected visitor');
+  a.equal(R.startWaiting(restored,'madi').species,'madi');
+  restored.weather.wind=50;
+  recruit(65);
+  a.equal(R.waitingStatus(restored).remaining,60);
+  restored.weather.wind=10;
+  recruit(30);
+  a.equal(R.waitingStatus(restored).remaining,30);
+  restored.weather.wind=50;
+  recruit(1);
+  a.equal(R.waitingStatus(restored).remaining,60);
+  restored.weather.wind=10;
+  recruit(59);
+  a.equal(restored.recruitment.visitor,null);
+  recruit(1);
+  a.equal(restored.recruitment.visitor.species,'madi');
+  R.startWaiting(restored,'bosong');
+  Object.assign(F.Objects.patch(restored,'crevice'),{W:0,S:0});
+  restored.spring.water=restored.spring.capacity;
+  recruit(65);
+  a.equal(R.waitingStatus(restored).remaining,60,'an occupied visit slot cannot build a wait');
+  R.defer(restored);
+  recruit(15);
+  a.equal(R.waitingStatus(restored).remaining,45);
+  R.requestReturn(restored,'madi');
+  recruit(1);
+  a.equal(restored.recruitment.visitor.species,'madi');
+  a.equal(R.waitingStatus(restored).remaining,60,'a returning guest resets the wait');
+  restored.recruitment.visitor.unattended=R.UNATTENDED_SECONDS-1;
+  F.step(restored);
+  a.equal(restored.recruitment.visitor,null);
+  a.equal(R.waitingStatus(restored).remaining,60,'the second in which a guest leaves is still occupied');
+  F.valid(restored);
+ }
+});
+
+test('a v1.3.53 garden preserves its old layout and first-visitor rules on import',()=>{
+ const old=F.firstGarden(0);
+ old.version='1.3.53';
+ old.started=true;
+ const imported=F.migrate(F.clone(old));
+ a.deepEqual(imported.patches.map(p=>p.id),old.patches.map(p=>p.id));
+ a.equal(imported.firstDay.starter,undefined);
+ F.advance(imported,180);
+ a.equal(imported.recruitment.visitor.species,'bonbon');
+});
