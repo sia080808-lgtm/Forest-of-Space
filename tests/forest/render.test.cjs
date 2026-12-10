@@ -1107,3 +1107,20 @@ test('only one resting friend follows Ridley to the same loaded ant without chan
  a.equal(scene.antCarrierLook(s,friend,friend,.5,true),null);
  a.deepEqual(s,snapshot);
 });
+
+test('winter frost takes footprints before settled snow, and only visible marks are painted',()=>{
+ const {scene,s,calls,sandbox}=sceneFixture(),p=s.individuals[0],point={x:.47,y:.63};
+ sandbox.ForestEffects={groundSnowAt:()=>0};
+ scene.groundSnowLayer={};
+ scene.phase=4;
+ scene.footprint('bare',point,p,1);
+ a.equal(scene._prints,undefined);
+ scene.snowPrintFrost=.48;
+ scene.footprint('frost-step',point,p,1);
+ scene.footprint('frost-seat',point,p,undefined,true);
+ a.equal(scene._prints.length,1);
+ scene.drawPrints(scene.ctx,360,576,1,{x0:0,x1:.1,y0:0,y1:.1});
+ a.equal(calls.filter(c=>c.k==='ellipse').length,0);
+ scene.drawPrints(scene.ctx,360,576,1,{x0:.2,x1:.7,y0:.3,y1:.9});
+ a.equal(calls.filter(c=>c.k==='ellipse').length,1);
+});

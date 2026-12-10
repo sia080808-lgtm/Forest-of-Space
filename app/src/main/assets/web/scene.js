@@ -375,17 +375,19 @@ class ForestScene {
  }
  seasonProps(c,w,h,view,trees=[]){
   this.groundSnowLayer=null;
+  this.snowPrintFrost=0;
   const cal=this.cal();if(!cal)return;
   const s=this.state(),T=Forest.Trees,art=globalThis.ForestSeasonArt;
   const style=(key,fallback)=>art&&Number.isFinite(cal.into)?art.style(cal,key):fallback;
   this.drawSeasonSoil(c,w,h,s,trees,view,art,cal);
   const winter=seasonAmount(cal,'winter'),spring=seasonAmount(cal,'spring'),autumn=seasonAmount(cal,'autumn');
+  this.snowPrintFrost=.48*winter;
   if(winter||cal.id==='spring'){
    const thaw=cal.id==='spring';
    this.snowCover(c,w,h,s,thaw||cal.id==='winter'?1:winter,thaw);
    if(this.meadowTracks&&this.groundSnowLayer)
     ForestMeadowSeasons.paintTracks(c,this.meadowTracks,w,h,q=>ForestEffects.groundSnowAt(this.groundSnowLayer,q),view);
-   if(winter)this.drawPrints(c,w,h,winter);
+   if(winter)this.drawPrints(c,w,h,winter,view);
   }
   const thawed=art?.springBloom(s)??1;
   const growth=style('growth',spring),petals=style('petals',0)*(art?.springPetals(s)??1),leaves=style('leaves',autumn);
@@ -465,12 +467,15 @@ class ForestScene {
   const partial=ForestEffects.partialLakeIce(ice,amount,stage==='thawing',thaw);
   if(partial)c.drawImage(partial,x,y,dw,dh);
  }
- snowPrintOpacity(pos){
-  return this.groundSnowLayer?Math.max(0,Math.min(1,(ForestEffects.groundSnowAt(this.groundSnowLayer,pos)-.08)*2.4)):1;
+ snowPrintOpacity(pos,seated=false){
+  if(!this.groundSnowLayer)return 1;
+  const snow=Math.min(1,(ForestEffects.groundSnowAt(this.groundSnowLayer,pos)-.08)*2.4);
+  // Steps can scuff the visible winter frost before the first snowfall.
+  return Math.max(seated?0:this.snowPrintFrost??0,snow);
  }
  // Winter impressions live with the scene. The simulation keeps its original route and pace.
  footprint(key,pos,p,tread,seated=false){
-  const cover=this.snowPrintOpacity(pos);
+  const cover=this.snowPrintOpacity(pos,seated);
   if(!cover||seated&&(!this.groundSnowLayer||cover<.35))return;
   this._prints??=[];this._printKeys??=new Set();
   if(this._printKeys.has(key))return;
@@ -481,7 +486,7 @@ class ForestScene {
   this._prints.push({x:pos.x,y:pos.y,side,big,at:this.phase,owner:p.id,tread,seated,snowAt:this.snowPrintfall??0});
   if(this._prints.length>240)this._prints.shift();
  }
- drawPrints(c,w,h,opacity=1){
+ drawPrints(c,w,h,opacity=1,view){
   const trail=this.inspector?.clip?.snowTrail;
   if(this.inspector&&!trail||this.editing||!trail&&!this._prints?.length)return;
   const now=this.phase;
@@ -489,13 +494,14 @@ class ForestScene {
   const elapsed=trail?this.inspector.time-trail.tick:0,prints=trail?.marks??this._prints;
   c.save();const alpha=c.globalAlpha*opacity;
   for(const [i,q] of prints.entries()){
+   if(!overlapsView(view,q.x-.04,q.y-.02,q.x+.04,q.y+.02))continue;
    const age=trail?q.age+elapsed:now-q.at;
    const sincePress=trail?elapsed-trail.duration*(.25+.5*i):now-(q.pressed??-Infinity);
    const snowfall=trail?0:Math.max(0,(this.snowPrintfall??0)-(q.snowAt??0));
    const life=trail?PRINT_REPLAY_LIFE:PRINT_LIFE;
    const remaining=Math.max(0,1-(age+snowfall*PRINT_SNOW_FILL)/life);
    if(!remaining)continue;
-   const opacity=remaining**2*(trail?1:this.snowPrintOpacity(q));
+   const opacity=remaining**2*(trail?1:this.snowPrintOpacity(q,q.seated));
    if(!opacity)continue;
    const width=1-.42*Math.min(1,snowfall*PRINT_SNOW_FILL/life);
    if(q.seated){
@@ -561,7 +567,7 @@ class ForestScene {
   if(plan?.tick!==s.worldTick){
    const [from,to]=m.path;
    const contacts=[.25,.75].map(u=>({x:from.x+(to.x-from.x)*u,y:from.y+(to.y-from.y)*u}));
-   const usable=contacts.every(q=>!Forest.World.inWater(s,q)&&!Forest.World.onIce(s,q)&&!this.onRock(q));
+   const usable=contacts.every(q=>!Forest.World.inWater(s,q)&&!Forest.World.onIce(s,q)&&!Forest.World.inStream(s,q)&&!this.onRock(q));
    const ready=canFollow&&progress<.25&&s.worldTick>=(this.snowTrailAfter.get(p.id)??0);
    const marks=usable&&ready?this.findSnowTrail(s,p,contacts):null;
    plan={tick:s.worldTick,contacts,marks,usable,pressed:0};
@@ -4561,7 +4567,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      // 0.8.1: in winter every step outdoors crunches snow and leaves a footprint that fades; in autumn steps rustle fallen leaves
      const cue=(se==='winter'&&!hard)||(patch?.snowWater||0)>.01?'snowStep'+(1+(s.worldTick+step)%3):['rock','crevice'].includes(type(patch))?'stone':patch?.id==='shelter'?'wood':(se==='autumn'&&!hard)||['litter','moss','shade'].includes(type(patch))?'leaf':'soil';if(step>=0)this.onMarker?.(id+':foot:'+step,cue,p.id);
      if(se==='winter'&&!hard&&!tracks&&!this.inspector&&!this.editing&&!this.paused&&
-        !Forest.World.inWater(s,pos)&&!Forest.World.onIce(s,pos))this.footprint(id+':foot:'+step,pos,p);}
+        !Forest.World.inWater(s,pos)&&!Forest.World.onIce(s,pos)&&!Forest.World.inStream(s,pos))this.footprint(id+':foot:'+step,pos,p);}
    }
   }
   if(participants?.lead&&participants.friend){

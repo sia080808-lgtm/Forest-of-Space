@@ -440,6 +440,8 @@ test('tree and reed mirroring preserve growth and accept restores in either dire
 
 test('a creek reed can mirror in place beside an existing watermilfoil',()=>{
  const s=decoratedCreek(),R=F.World.Reeds,id=R.ids.find(key=>!R.at(s,key));
+ const W=require(path.join(web,'waterway'));
+ s.world.waterway=W.snap(W.normalise({...F.World.streamLayout(s),points:W.previousDefaults().points}));
  F.layout(s,{[id]:{x:1.1825206611570256,y:2.3991538842975206}});
  const milfoil=Creek.nextId(s,Creek.MILFOIL),at={x:1.1030165289256197,y:2.4129834710743805};
  F.moveCreekProp(s,at,milfoil);
@@ -580,6 +582,7 @@ test('bend count and edits near both margins survive preset and garden reload',(
 test('a draft that covers the edge of an installed rock keeps the rock, layout and unused kit',()=>{
  const s=decoratedCreek(),W=F.World,waterway=require(path.join(web,'waterway'));
  F.buyWaterwayKit(s);
+ s.world.waterway=waterway.snap(waterway.normalise({...W.streamLayout(s),points:waterway.previousDefaults().points}));
  const rock={x:.25,y:2.125};
  F.layout(s,{rock});
  const before=F.clone(s),draft=F.clone(W.streamLayout(s));
@@ -831,4 +834,65 @@ test('repeated creek rests follow stable purchased IDs and shared rest records o
  q.motion={tick:loaded.worldTick,kind:'walk',distance:.011};
  Creek.captureMeetings(loaded,null,()=>assert.fail('a moving friend is not resting'));
  assert.equal(p.motion.creekTogether,undefined);
+});
+
+test('the approved A curve replaces a safe untouched creek and leaves kit edits and presets intact',()=>{
+ const W=require(path.join(web,'waterway'));
+ const s=F.firstGarden();
+ s.worldTick=7500;
+ F.World.openLake(s); F.Shelter.discoverSouth(s);
+ s.sunlight.balance=37;
+ s.world.waterway=W.snap(W.previousDefaults());
+ const restored=F.migrate(s);
+ assert.deepEqual(restored.world.waterway.points.map(p=>p.y),[1.30,1.51,1.67,1.98,2.21,2.37,2.47,2.44,2.39,2.44,2.57,2.74,2.98,3.31]);
+ assert.ok(W.samePoints(F.migrate(restored).world.waterway,restored.world.waterway));
+ F.buyWaterwayKit(s);
+ const edited=F.clone(s.world.waterway);
+ edited.points[5].y+=.03;
+ F.saveWaterwayPreset(s,'1',edited);
+ F.setWaterway(s,edited);
+ const loaded=F.migrate(s);
+ assert.ok(W.samePoints(loaded.world.waterway,s.world.waterway));
+ assert.ok(F.Space.distance(loaded.world.waterway.objects[0],s.world.waterway.objects[0])<1e-9);
+ assert.deepEqual(loaded.world.waterwayPresets,s.world.waterwayPresets);
+ assert.equal(F.World.streamKits(loaded),0);
+});
+
+test('winter closes the creek even when the dry forest lake stays open and spring thaws it gradually',()=>{
+ const world={regions:['south','lakeshore'],creekDiscovered:true};
+ for(const climate of ['C01','C04']){
+  const s={world,environment:{climate},worldTick:10800};
+  assert.equal(F.World.streamIce(s),0);
+  s.worldTick+=45;
+  assert.ok(F.World.streamIce(s)>0&&F.World.streamIce(s)<1);
+  s.worldTick+=45;
+  assert.equal(F.World.streamIce(s),1);
+  assert.equal(F.World.iceState(s).stage,climate==='C04'?'water':'frozen');
+ }
+ const dry={world,environment:{climate:'C04'},worldTick:14400};
+ assert.equal(F.World.streamIce(dry),1);
+ dry.worldTick+=120;
+ assert.ok(F.World.streamIce(dry)>0&&F.World.streamIce(dry)<1);
+ dry.worldTick+=60;
+ assert.equal(F.World.streamIce(dry),0);
+});
+
+test('a dry leaf on the old bank keeps its position and prevents an unsafe A migration',()=>{
+ const W=require(path.join(web,'waterway'));
+ const s=F.firstGarden(),point={x:.05,y:2.01};
+ s.worldTick=7500;
+ F.World.openLake(s); F.Shelter.discoverSouth(s);
+ s.world.waterway=W.snap(W.previousDefaults());
+ assert.equal(F.World.inStream(s,point),false);
+ assert.equal(W.contains(W.geometry(W.defaults()),point),true);
+ F.Litter.land(s,F.Litter.sectorOf(point),point);
+ const leaf=s.objects.litter.leaves.at(-1);
+ for(const explicit of [true,false]){
+  const save=F.clone(s);
+  if(!explicit)delete save.world.waterway;
+  const loaded=F.migrate(save);
+  assert.equal(F.World.inStream(loaded,point),false);
+  assert.ok(W.samePoints(s.world.waterway,loaded.world.waterway));
+  assert.deepEqual(loaded.objects.litter.leaves.find(p=>p.id===leaf.id),leaf);
+ }
 });
