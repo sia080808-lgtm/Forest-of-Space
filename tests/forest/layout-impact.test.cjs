@@ -39,6 +39,40 @@ test('a leaf shade copy detects overlapping leaf shade circles without stacking 
  assert.equal(F.Objects.patch(s,'shade-2'),undefined);
 });
 
+test('a shade purchase checks the drafted shade even if another shade already serves Elephan',()=>{
+ const s=F.create(1);
+ assert.equal(s.recruitment.waiting,null);
+ const existing=F.Recruitment.elephanHabitat(s,F.Space,F.Social);
+ assert.equal(existing.shade.id,'shade');
+ const id='shade-2';
+ const near={x:.98,y:.25},far={x:1.08,y:.04};
+ const check=pos=>assertReadOnly(s,{...shade(id,pos),purchase:true});
+ const result=check(near);
+ assert.equal(result.purchaseShade.status,'open');
+ assert.equal(result.purchaseShade.path.at(-1).x,near.x);
+ assert.notDeepEqual(result.purchaseShade.path.at(-1),F.Space.socket(s,'shade'));
+ assert.equal(check(far).valid,true);
+ assert.deepEqual(check(far).purchaseShade,{status:'blocked'});
+ s.climate.L=40;
+ assert.deepEqual(check(near).purchaseShade,{status:'low-light'});
+ assert.equal(F.Sunlight.balance(s),0);
+ assert.equal(F.Objects.patch(s,id),undefined);
+});
+
+test('the first shade in a guided garden previews the same habitat checked after purchase',()=>{
+ const s=F.firstGarden(1,{starterVisit:true});
+ F.Recruitment.startWaiting(s,'bonbon');
+ F.layout(s,{moss:{x:.64,y:.52},crevice:{x:.37,y:.48}},{purchase:true});
+ const location={x:.78,y:.73};
+ const result=assertReadOnly(s,{...shade('shade',location),purchase:true});
+ assert.equal(result.purchaseShade.status,'open');
+ s.sunlight.balance=10;
+ F.layout(s,{shade:location},{purchase:true});
+ assert.ok(F.Recruitment.conditions(s,'neolbi',F.Space,F.Social).ok);
+ assert.deepEqual(result.purchaseShade.path.at(-1),F.Space.socket(s,'shade'));
+ assert.equal(F.Sunlight.balance(s),0);
+});
+
 test('returning a stored leaf shade previews it, with the active Elephan wait seeing the actual sunny route',()=>{
  const s=F.create(1),old=spot(F.Objects.patch(s,'shade'));
  F.storeObject(s,'shade');
