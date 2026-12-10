@@ -1124,3 +1124,33 @@ test('winter frost takes footprints before settled snow, and only visible marks 
  scene.drawPrints(scene.ctx,360,576,1,{x0:.2,x1:.7,y0:.3,y1:.9});
  a.equal(calls.filter(c=>c.k==='ellipse').length,1);
 });
+
+test('world frames keep the same backing resolution through zoom, rain and decoration',()=>{
+ const {scene,s,sandbox}=sceneFixture();
+ sandbox.devicePixelRatio=2;
+ scene.ready=true;
+ scene.draw=()=>{};
+ const size=()=>[scene.canvas.width,scene.canvas.height];
+ const expected=[scene.vw*2,scene.vh*2];
+ let time=100;
+ const frame=()=>{
+  scene.frame(time);
+  time+=40;
+  a.deepEqual(size(),expected);
+ };
+ frame();
+ scene.camera.zoom(.65);
+ frame();
+ scene.camera.setOverview(true);
+ frame();
+ Object.assign(s.weather,{kind:'rain',intensity:90,transition:0});
+ frame();
+ scene.editing=true;
+ frame();
+ scene.editing=false;
+ scene.streamPreview={active:true};
+ frame();
+ scene.streamPreview.active=false;
+ scene.inputLocked=true;
+ frame();
+});

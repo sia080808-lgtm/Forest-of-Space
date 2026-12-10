@@ -678,10 +678,8 @@ class ForestScene {
   this.camera?.resize(r.width,r.height);this.resizeBacking();
   this.pickFrame=null;this.paintedMoment=null;this.cameraChanged();
  }
- resizeBacking(full=false){
-  // Draw directly at one pixel per CSS pixel while decorating or in sustained rain.
-  // Leave the world coordinates and the touch target sizes in CSS pixels.
-  const d=!full&&(this.editing||this.inputLocked||this.streamPreview?.active||this.heavyRain)?1:Math.min(devicePixelRatio||1,2);
+ resizeBacking(){
+  const d=Math.min(devicePixelRatio||1,2);
   const width=Math.max(1,Math.round(this.vw*d)),height=Math.max(1,Math.round(this.vh*d));
   if(this.canvas.width!==width||this.canvas.height!==height){
    this.canvas.width=width;this.canvas.height=height;
@@ -998,11 +996,7 @@ class ForestScene {
   if(player?.clip&&(player.paused||player.finished)&&this.hasMomentImage(player))return;
   if(player){player.update(player.clip?elapsed:this.dt);this.phase=player.time;}
   else this.phase=t/1000;
-  if(this.canvas){
-   const rain=player?0:Forest.Environment.precipitation(this.state(),'rain');
-   this.heavyRain=rain>=(this.heavyRain ? .32 : .46);
-   this.resizeBacking(!!player);
-  }
+  this.resizeBacking();
   this.draw(this.dt);
   this.paintedMoment=player?.clip?{player,time:player.time}:null;
   if(this.onSunlightGain)this.presentSunlight(t/1000);

@@ -2339,9 +2339,9 @@ function saveForestPhoto(url,caption,download=false,tag){
 }
 function captureForestPhoto(){
  carry.cancel();const sel=scene.selected;
- try{scene.selected=null;scene.resizeBacking(true);scene.draw();return $('garden').toDataURL('image/png');}
+ try{scene.selected=null;scene.resizeBacking();scene.draw();return $('garden').toDataURL('image/png');}
  catch{return '';}
- finally{scene.selected=sel;scene.resizeBacking();try{scene.draw();}catch{}}
+ finally{scene.selected=sel;try{scene.draw();}catch{}}
 }
 function takePhoto(){
  if(!scene.ready||inspector||storySession||seasonShot)return;
