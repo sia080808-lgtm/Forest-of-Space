@@ -126,22 +126,37 @@ public final class MainActivity extends Activity {
                 out = state.startWrite(); out.write(bytes); state.finishWrite(out); return true;
             } catch (Exception e) { if (out != null) state.failWrite(out); return false; }
         }
-        @JavascriptInterface public synchronized boolean archive(String json) {
-            File dir = new File(getFilesDir(), "forest-backups");
-            if (!dir.exists() && !dir.mkdirs()) return false;
-            AtomicFile backup = new AtomicFile(new File(dir, "backup-" + System.currentTimeMillis() + "-" + System.nanoTime() + ".json"));
+        private boolean writeBackup(AtomicFile backup, String json) {
             FileOutputStream out = null;
             try {
                 byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
                 if (bytes.length > MAX_BYTES || new JSONObject(json).optInt("schema") != 1) return false;
                 out = backup.startWrite(); out.write(bytes); backup.finishWrite(out);
-                File[] files = dir.listFiles(JSON_FILES);
-                if (files != null) {
-                    java.util.Arrays.sort(files, NEWEST_FIRST);
-                    for (int i=10; i<files.length; i++) files[i].delete();
-                }
                 return true;
             } catch (Exception e) { if (out != null) backup.failWrite(out); return false; }
+        }
+        @JavascriptInterface public synchronized boolean archive(String json) {
+            File dir = new File(getFilesDir(), "forest-backups");
+            if (!dir.exists() && !dir.mkdirs()) return false;
+            AtomicFile backup = new AtomicFile(new File(dir, "backup-" + System.currentTimeMillis() + "-" + System.nanoTime() + ".json"));
+            if (!writeBackup(backup, json)) return false;
+            File[] files = dir.listFiles(JSON_FILES);
+            if (files != null) {
+                java.util.Arrays.sort(files, NEWEST_FIRST);
+                for (int i=10; i<files.length; i++) files[i].delete();
+            }
+            return true;
+        }
+        private AtomicFile restartBackup(int slot) {
+            return new AtomicFile(new File(getFilesDir(), "forest-before-restart-" + slot + ".json"));
+        }
+        @JavascriptInterface public synchronized boolean archiveBeforeRestart(int slot, String json) {
+            return (slot == 0 || slot == 1) && writeBackup(restartBackup(slot), json);
+        }
+        @JavascriptInterface public synchronized String readRestartArchive(int slot) {
+            if (slot != 0 && slot != 1) return "";
+            try { return new String(restartBackup(slot).readFully(), StandardCharsets.UTF_8); }
+            catch (Exception e) { return ""; }
         }
         @JavascriptInterface public synchronized String readArchive() {
             File dir = new File(getFilesDir(), "forest-backups");

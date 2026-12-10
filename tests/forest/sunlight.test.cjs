@@ -78,3 +78,55 @@ test('a friend photosynthesizing on moss can save up for a second decoration',()
  F.advance(s,90);
  assert.equal(Sunlight.balance(s),atNight);
 });
+
+test('each starter earns a one-time settlement reward and can buy the next plant',()=>{
+ const R=F.Recruitment;
+ for(const [species,plant] of [['bonbon','shade'],['dico','moss']]){
+  const s=F.firstGarden(1000,{starterVisit:true});
+  s.started=true;
+  R.startWaiting(s,species);
+  const positions={crevice:{x:.37,y:.48}};
+  if(species==='bonbon')positions.moss={x:.64,y:.52};
+  F.layout(s,positions,{purchase:true});
+  F.advance(s,20);
+  assert.equal(s.recruitment.visitor?.species,species);
+  assert.equal(s.events.some(e=>e.type==='starter-sunlight'),false);
+  R.open(s);
+  R.greet(s);
+  for(let i=0;i<120&&!s.recruitment.visitor.ready;i++)F.step(s,{guestEngaged:true});
+  assert.ok(s.recruitment.visitor.ready);
+  const before=F.clone(s);
+  assert.throws(()=>F.transaction(s,F.settleVisit,()=>false),/저장하지 못했어요/);
+  assert.deepEqual(s,before);
+  const loaded=F.migrate(F.transaction(s,F.settleVisit,()=>true));
+  assert.equal(Sunlight.balance(loaded),Sunlight.balance(before)+7);
+  assert.equal(loaded.sunlight.units,before.sunlight.units);
+  assert.equal(loaded.firstDay.starter.complete,true);
+  assert.equal(loaded.events.filter(e=>e.type==='starter-sunlight').length,1);
+  assert.throws(()=>F.settleVisit(loaded),/서로 익숙해질/);
+  const money=Sunlight.balance(loaded);
+  const point=plant==='moss'?{x:.64,y:.52}:{x:.78,y:.73};
+  F.layout(loaded,{[plant]:point},{purchase:true});
+  assert.equal(Sunlight.balance(loaded),money-Sunlight.prices[plant]);
+  const subsequent=R.arrive(loaded,'madi',F.personality,F.event);
+  subsequent.ready=true;
+  F.settleVisit(loaded);
+  assert.equal(Sunlight.balance(loaded),money-Sunlight.prices[plant]);
+  assert.equal(loaded.events.filter(e=>e.type==='starter-sunlight').length,1);
+  F.valid(loaded);
+ }
+});
+
+test('starter settlement caps the wallet and leaves the natural gain record intact',()=>{
+ const s=F.firstGarden(0,{starterVisit:true}),R=F.Recruitment;
+ R.startWaiting(s,'dico');
+ const v=R.arrive(s,'dico',F.personality,F.event);
+ v.ready=true;
+ s.sunlight={balance:999998,units:23,gain:{id:s.individuals[0].id,tick:0,amount:1}};
+ F.settleVisit(s);
+ assert.equal(Sunlight.balance(s),999999);
+ assert.equal(s.sunlight.units,23);
+ assert.equal(s.sunlight.gain.amount,1);
+ assert.equal(s.events.find(e=>e.type==='starter-sunlight').amount,1);
+ F.valid(s);
+});

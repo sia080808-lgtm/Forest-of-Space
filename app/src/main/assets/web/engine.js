@@ -371,6 +371,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   // Nutrition is metabolism, never a remotely supplied shelter service.
   p.nutrition=clamp(p.nutrition-NUTR_USE);
   const resting=!firstMotion&&!hangoutMotion&&!motion?.rainSip&&!motion?.rainPair&&Obj.receive(s,p,requests);
+  if(resting&&p.objectTask?.object==='shelter')Rec.firstShelterRest(s,event);
   if(!shMotion&&!rainMotion&&!hangoutMotion)Hangouts.learn(s,p,event);
   Obj.rootRequests(s,p,requests);
   if(resting&&p.B>=40&&p.energy>=40&&p.nutrition>=40&&p.burden<40&&!weatherDamage){
@@ -1154,6 +1155,8 @@ function recoverStreamPosition(s,p,flood=false){
 }
 
 function valid(s){
+ if(s?.restartBackupSlot!==undefined&&s.restartBackupSlot!==0&&s.restartBackupSlot!==1)
+  throw Error('다시 시작 전 숲 기록을 확인해 주세요.');
  if(!s||s.schema!==1||s.app!=='ForestOfSpace'||s.rules!==RULES)throw Error('이 버전에서 읽을 수 있는 여백의 숲 백업이 아니에요.');
  const finite=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max;
  World.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);const wb=World.bounds(s);
@@ -1193,7 +1196,9 @@ function valid(s){
     !Number.isInteger(firstDay.habitatSeconds)||!finite(firstDay.habitatSeconds,0,15)))throw Error('첫날 안내 기록을 확인해 주세요.');
  const starter=firstDay?.starter;
  if(starter!==undefined&&(!starter||typeof starter.complete!=='boolean'||
-    starter.species!==null&&(typeof starter.species!=='string'||!Object.hasOwn(Rec.STARTER_SETS,starter.species))||starter.complete&&!starter.species))
+    starter.species!==null&&(typeof starter.species!=='string'||!Object.hasOwn(Rec.STARTER_SETS,starter.species))||starter.complete&&!starter.species||
+    starter.shelterRested!==undefined&&(starter.shelterRested!==true||!starter.complete)||
+    starter.leafDamageSeen!==undefined&&starter.leafDamageSeen!==true))
   throw Error('첫 손님 기록을 확인해 주세요.');
  Sunlight.validate(s);Obj.validate(s);W.validate(s);Vit.validate(s);Skills.validate(s);Social.validate(s);Sh.validate(s);Env.validate(s);Rec.validate(s);FirstLife.validate(s);Hangouts.validate(s);PlaceMemories.validate(s);
  if(!s.settings||!['auto','day','night'].includes(s.settings.theme)||['reducedMotion','showName','showLevel','showState','showSpeech'].some(k=>typeof s.settings[k]!=='boolean')||['showFrame','showFriendSpeech'].some(k=>s.settings[k]!==undefined&&typeof s.settings[k]!=='boolean'))throw Error('설정 기록을 확인해 주세요.');

@@ -894,7 +894,7 @@ class ForestScene {
   if((!this.editing&&!this.shopPreview&&!this.restorePreview&&!this.facilityPreview)||!impact)return;
   const shelter=impact.kind==='shelter'||impact.kind==='passage',blocked=shelter&&impact.status==='blocked';
   if(!impact.valid&&!blocked)return;
-  const path=shelter?(blocked?impact.blockedPath:impact.path):impact.elephan?.path;
+  const path=shelter?(blocked?impact.blockedPath:impact.path):(impact.purchaseShade??impact.elephan)?.path;
   const point=shelter?(blocked?impact.blockedPoint??impact.blockedEntrance??impact.entrance:impact.entrance):path?.at(-1);
   if(!point&&!path?.length)return;
   const px=1/this.camera.scale,w=this.w,h=this.h,ink=blocked?'#9a4a3a':'#4c6a48';
@@ -904,6 +904,10 @@ class ForestScene {
    c.beginPath();path.forEach(({x,y},i)=>i?c.lineTo(x*w,y*h):c.moveTo(x*w,y*h));
    c.lineWidth=4*px;c.strokeStyle='#fff9e8dc';c.stroke();
    c.lineWidth=1.8*px;c.strokeStyle=ink;c.setLineDash([6*px,5*px]);c.stroke();c.setLineDash([]);
+   if(impact.purchaseShade){
+    c.beginPath();c.arc(path[0].x*w,path[0].y*h,5*px,0,Math.PI*2);
+    c.fillStyle='#ffe0a0';c.fill();c.lineWidth=1.25*px;c.strokeStyle='#805b32';c.stroke();
+   }
   }
   if(point){
    c.translate(point.x*w,point.y*h);c.scale(px,px);

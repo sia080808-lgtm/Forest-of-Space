@@ -19,7 +19,9 @@ const CAUSES={
  shadeMissing:'볕이 드는 자리 가까이에 잎 그늘을 마련해 주세요.',
  lightShadeRoute:'볕 드는 자리와 잎 그늘 사이에 걸어갈 길을 만들어 보세요.',
  dryMissing:'발밑이 마른 자리가 필요해요. 물기가 줄어들면 주위를 살펴보세요.',
- dryRoute:'입구에서 마른 자리까지 걸어갈 수 있게 길을 비워 주세요.',
+ drySpringRoute:'숲 입구에서 마른 자리를 거쳐 물이 있는 샘터까지 걸어갈 수 있게 길을 비워 주세요.',
+ arrival:'숲 입구에 손님이 잠시 머물 빈자리를 비워 주세요.',
+ shoreWeather:'호숫가의 비나 눈이 그치고 바람이 잦아들면 찾아와요.',
  waterMissing:'물이 조금 찬 샘터가 필요해요. 샘터에 물이 차면 살펴보세요.',
  springRoute:'물이 있는 샘터까지 걸어갈 수 있게 길을 비워 주세요.',
  leafDelivery:'낙엽 한 장을 내려놓을 빈 마른 자리를 살펴보세요.',
@@ -32,23 +34,25 @@ const CAUSES={
  southClosed:'첫 여름이 지나 남쪽 숲이 열리면 만날 수 있어요.',
  creekClosed:'남쪽 숲 끝에서 물소리를 따라 시냇가를 발견해 주세요.',
  creekLookout:'시냇물 가장자리와 하늘이 트인 자리까지 길을 비워 주세요.',
+ leafDamageUnseen:'잎이 찢어진 친구의 자세히 보기에서 잎 상태를 확인해 주세요.',
+ shelterRestUnseen:'첫 손님이 정착한 뒤 친구가 쉼터에서 한 번 쉬면 마디를 기다릴 수 있어요.',
  quietWind:'바람이 잦아들면 마디가 쉼터 곁을 둘러볼 수 있어요.'
 };
 const READY={
  ridley:'낙엽과 쉼터로 가는 길이 마련됐어요.',
  bonbon:'이끼에 물기가 있고 바위틈까지 걸어갈 수 있어요.',
  neolbi:'볕 드는 자리에서 잎 그늘까지 길이 이어졌어요.',
- bosong:'마른 자리가 있고, 물이 있는 샘터에도 걸어갈 수 있어요.',
+ bosong:'마른 자리를 거쳐 물이 있는 샘터까지 걸어갈 수 있어요.',
  jureong:'옮길 낙엽과 그 낙엽을 내려놓을 마른 자리가 있어요.',
  superbum:'샘터에 물이 차 있고 그곳까지 걸어갈 수 있어요.',
  maria:'호수가 열려 있고 호숫가까지 걸어갈 수 있어요.',
  dico:'입구에서 바위틈까지 걸어갈 수 있어요.',
  madi:'바람이 잔잔하고 쉼터까지 걸어갈 수 있어요.'
 };
-function hint(s,species,F){
+function hint(s,species,F,existing){
  const R=F.Recruitment;
  if(!R.ids.includes(species)||R.retired.includes(species)||s.individuals.some(p=>p.species===species))return null;
- const {ok,cause,point,reason}=R.conditions(s,species,F.Space,F.Social);
+ const {ok,cause,point,reason}=existing??R.conditions(s,species,F.Space,F.Social);
  const regional=F.World.guidedRegions(s);
  if(regional&&species==='superbum'&&ok)return {text:'시냇물 곁에 하늘이 트인 자리가 있어요.',point};
  if(regional&&species==='jureong'&&!ok&&cause==='leavesMissing')return {text:'남쪽 숲에 옮길 낙엽이 떨어지면 찾아와요.'};
@@ -57,5 +61,34 @@ function hint(s,species,F){
  if(species==='jureong'&&cause==='leavesMissing')text='옮길 수 있는 낙엽이 숲에 떨어지면 찾아올 수 있어요.';
  return point&&F.World.inside(s,point,F.World.bounds(s))?{text,point:{x:point.x,y:point.y}}:{text};
 }
-return {hint};
+const LABELS={
+ weather:'잔잔한 날씨',entrance:'입구에서 쉼터로 가는 길',leavesMissing:'옮길 낙엽',litterRoute:'낙엽 자리로 가는 길',
+ mossMissing:'이끼 자리',creviceMissing:'바위틈',creviceRoute:'바위틈으로 가는 길',lightLow:'볕이 드는 시간',
+ shadeMissing:'잎 그늘',lightShadeRoute:'볕 드는 자리에서 그늘로 이어지는 길',dryMissing:'쉼터 밖의 마른 자리',
+ waterMissing:'물이 있는 샘터',drySpringRoute:'입구 → 마른 자리 → 샘터로 이어지는 길',leafDelivery:'낙엽을 옮겨 놓을 마른 자리와 길',
+ lakeClosed:'동쪽 호수 발견',lakeFrozen:'얼음이 녹은 호수',shoreRoute:'호숫가로 가는 길',shoreWeather:'비·눈이 없고 바람이 잔잔한 호숫가',
+ southClosed:'남쪽 숲 발견',creekClosed:'시냇가 발견',creekLookout:'걸어갈 수 있고 하늘이 트인 시냇물가',
+ leafDamageUnseen:'잎이 찢어진 친구의 상태 확인',shelterRestUnseen:'첫 정착 뒤 친구가 쉼터에서 쉼',
+ quietWind:'바람 수치 35 미만',arrival:'입구의 빈자리',habitat:'머물 자리'
+};
+const REGIONS=new Set(['lakeClosed','southClosed','creekClosed']);
+function availability(s,species,F){
+ const status=F.Recruitment.waitingEligibility(s,species,F.Space,F.Social);
+ const c=status.conditions;
+ const locked=c.gates.find(g=>!g.ok&&REGIONS.has(g.cause));
+ const checks=[{label:LABELS.weather,ok:c.safe}];
+ if(c.safe)checks.push({label:LABELS.entrance,ok:c.cause!=='entrance'});
+ if(c.checks.length){
+  checks.push(...c.checks.map(({label,need,ok})=>({label:label+' · '+need,ok})));
+ }else{
+  checks.push(...c.gates.map(({cause,ok})=>({label:LABELS[cause],ok})).filter(({label})=>label));
+ }
+ if(!status.eligible&&c.ok&&LABELS[status.cause])
+  checks.push({label:LABELS[status.cause],ok:false});
+ const badge=locked?'지역 잠김':status.eligible?'준비됨':'부족함';
+ const guidance=locked?CAUSES[locked.cause]:!status.eligible&&c.ok?status.reason:
+  status.eligible&&s.recruitment.visitor?'지금 손님이 다녀간 뒤 기다릴 수 있어요.':hint(s,species,F,c)?.text;
+ return {badge,guidance,checks,canInvite:c.milestone?.met!==false};
+}
+return {hint,availability};
 });
