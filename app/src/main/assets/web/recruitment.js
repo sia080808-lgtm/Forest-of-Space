@@ -10,7 +10,26 @@ const goals={madi:'인사를 건네고 조용히 20초 기다리기',dico:'인�
 const retired=['duri'];
 const UNATTENDED_SECONDS=90;
 const ELEPHAN_LIGHT=50;
-const WAIT_SECONDS=60;
+const WAIT_SECONDS=60, STARTER_WAIT_SECONDS=20;
+const STARTER_SETS=Object.freeze({bonbon:Object.freeze(['moss','crevice']),dico:Object.freeze(['crevice'])});
+const starterVisit=s=>s.firstDay?.starter;
+const southLeaf=(s,p)=>!World.guidedRegions(s)||World.regionAt(s,p)==='south';
+function arrivalLabel(s,species){
+ if(species==='maria'&&shore(s))return '호숫가';
+ if(World.guidedRegions(s)){
+  if(species==='jureong')return '남쪽 숲';
+  if(species==='superbum')return '시냇가 입구';
+ }
+ return '숲 입구';
+}
+function visitEntrance(s,species){
+ if(World.guidedRegions(s)&&World.southOpen(s)&&['jureong','superbum'].includes(species))
+  return species==='superbum'?World.CREEK_TRAIL:World.SOUTH_TRAIL;
+ return World.entrance(s);
+}
+const pendingStarter=s=>{const visit=starterVisit(s);return visit&&!visit.complete?visit:null;};
+const starterGift=(s,id)=>STARTER_SETS[pendingStarter(s)?.species]?.includes(id)===true;
+const chooseStarterBeforePlacing=(s,id)=>pendingStarter(s)?.species===null&&STARTER_SETS.bonbon.includes(id);
 const Space=()=>typeof module==='object'?require('./spatial.js'):globalThis.ForestSpace;
 const Litter=()=>typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Social=()=>typeof module==='object'?require('./social.js'):globalThis.ForestSocial;
@@ -47,7 +66,7 @@ const VISIT_STATUS={moss:'이끼 자리를 살펴봐요.',leafNook:'바위틈을
  sky:'둥지잎을 펼쳐 하늘을 봐요.',shore:'호숫가를 살펴봐요.',shelter:'쉼터 곁에서 조용히 쉬어요.'};
 const goal=(_s,species)=>({
  ridley:'입구 곁에서 잠시 쉬기',bonbon:'이끼와 바위틈을 살핀 뒤 쉬기',neolbi:'햇빛과 그늘을 살펴보기',
- bosong:'마른 자리에서 물이 있는 자리로 가기',jureong:'낙엽을 마른 자리로 옮기기',superbum:'샘터를 살피고 하늘 올려다보기',
+ bosong:'마른 자리에서 물이 있는 자리로 가기',jureong:'낙엽을 마른 자리로 옮기기',superbum:World.guidedRegions(_s)?'시냇물을 살피고 하늘 올려다보기':'샘터를 살피고 하늘 올려다보기',
  maria:'서쪽 갈대와 다른 물가 굽이 살피기',dico:'바위틈과 앞의 조용한 자리 살피기',madi:'쉼터 앞에서 바람이 덜 닿는 자리로 가기'
 })[species]??goals[species];
 function init(s){s.recruitment??={version:1,serial:0,target:null,visitor:null,progress:{},settled:[],pending:[]};for(const id of ids)s.recruitment.progress[id]??={valid:0,failures:0,comfortable:0,actions:{},rest:0};s.rng.recruitment??=(s.rng.neighbor^0x51f15e5d)>>>0||1;
@@ -136,13 +155,23 @@ function conditions(s,id,Space,Social){
    break;
   }
   case 'jureong': {
+   if(World.guidedRegions(s)&&!World.southOpen(s)){gates=[gate(false,'southClosed')];break;}
    const sources=leafSources(s);
-   const pair=coronaHabitat(s,Space,start,sources);
+   const pair=coronaHabitat(s,Space,visitEntrance(s,id),sources);
    gates=[gate(sources.length>0,'leavesMissing',litter),gate(pair,'leafDelivery',dry??litter)];
    point=pair?.drop;
    break;
   }
   case 'superbum': {
+   if(World.guidedRegions(s)){
+    const open=World.streamPreviewOpen(s);
+    const from=visitEntrance(s,id);
+    const visitor={species:id,pet:{id:'creek-visitor',species:id,active:false,...from},journey:{activityVersion:1}};
+    const lookout=open&&siteOptions(s,visitor,'spring',from,Space,Social)[0];
+    gates=[gate(open,'creekClosed'),gate(lookout,'creekLookout',from)];
+    point=lookout?.point;
+    break;
+   }
    const spring=s.spring,cap=spring.capacity||100,pct=Math.round(100*spring.water/cap);
    gates=[gate(pct>=30,'springAmount',spring),gate(accessible(spring),'springRoute',spring)];
    checks=[{label:'샘터 물 '+pct+'%',need:'30% 이상',ok:gates[0].ok},
@@ -176,10 +205,14 @@ function conditions(s,id,Space,Social){
  }
  const habitatFailure=gates.find(g=>!g.ok);
  const blocked=!safe?gate(false,'weather'):!base?gate(false,'entrance',shelter):habitatFailure;
- return {ok:!blocked,safe,habitat:!habitatFailure,checks,text:needs[id],cause:blocked?.cause??null,
+ const need=id==='superbum'&&World.guidedRegions(s)?'걸어서 닿을 수 있는 물가와 하늘이 트인 자리':
+  id==='jureong'&&World.guidedRegions(s)?'남쪽 숲에서 옮길 낙엽과 마른 자리':needs[id];
+ return {ok:!blocked,safe,habitat:!habitatFailure,checks,text:need,cause:blocked?.cause??null,
   point:blocked?blocked.point:point,
-  reason:!safe?'날씨가 잔잔해지면 찾아와요.':!base?'쉼터로 이어지는 길을 비워주세요.':
-   habitatFailure?josa(needs[id],'을','를')+' 마련해 주세요.':'환경이 준비됐어요.'};
+  reason:blocked?.cause==='southClosed'?'남쪽 숲을 발견하면 코로나를 만날 수 있어요.':
+   blocked?.cause==='creekClosed'?'시냇가를 발견하면 슈퍼범을 만날 수 있어요.':
+   blocked?.cause==='creekLookout'?'시냇물 곁에 하늘이 트이고 걸어갈 수 있는 자리를 비워주세요.':!safe?'날씨가 잔잔해지면 찾아와요.':!base?'쉼터로 이어지는 길을 비워주세요.':
+   habitatFailure?josa(need,'을','를')+' 마련해 주세요.':'환경이 준비됐어요.'};
 }
 function makePet(s,species,id,personality){return {id,species,name:names[ids.indexOf(species)],B:50,Q:0,V:0,snowWater:0,energy:75,mood:75,nutrition:50,vit:2,damage:0,burden:0,wetSeconds:0,x:.5,y:.65,xp:0,growthSeconds:0,mounted:false,active:false,action:'wander',actionSeconds:0,target:null,drinkCycle:false,first:{},personality:species==='madi'?{version:1,a:-1,c:0,e:-1}:species==='maria'&&id.startsWith('visit-')?{version:1,a:-1,c:1,e:-1}:species==='dico'&&id.startsWith('visit-')?{version:1,a:0,c:1,e:-1}:personality(id),sources:{rain:0,other:0,unknown:0},visualStage:0,shelter:{phase:'outside',since:s.worldTick},gustExposure:0,braceSeconds:0,windCalmSeconds:0,wet85Seconds:0,wetFilm:0,wetRecovery:false,leafRecovery:false};}
 const SPORE_SECONDS=90;
@@ -256,13 +289,15 @@ function returnStatus(s,v,space=Space(),social=Social()){
  return {ok:true,point,reason:'숲에서 다시 만날 수 있어요.'};
 }
 function canWait(s,species){
- const r=s.recruitment;
+ const r=s.recruitment,starter=pendingStarter(s);
+ if(starter&&(!Object.hasOwn(STARTER_SETS,species)||starter.species&&starter.species!==species))return false;
  return ids.includes(species)&&!retired.includes(species)&&!r.records[species]&&
   r.visitor?.species!==species&&!s.individuals.some(p=>p.species===species);
 }
 function startWaiting(s,species){
  if(!canWait(s,species))throw Error('새로 기다릴 수 있는 친구를 골라주세요.');
- const r=s.recruitment;
+ const r=s.recruitment,starter=pendingStarter(s);
+ if(starter)starter.species=species;
  if(r.waiting?.species!==species)r.waiting={species,seconds:0};
  return r.waiting;
 }
@@ -293,22 +328,41 @@ function waitingStatus(s,space=Space(),social=Social()){
  const r=s.recruitment,w=r.waiting;
  if(!w||!canWait(s,w.species))return null;
  const {eligible,reason,cause}=waitingEligibility(s,w.species,space,social);
- return {species:w.species,seconds:w.seconds,ready:w.seconds>=WAIT_SECONDS,eligible,reason,cause,
-  slotOccupied:!!r.visitor,firstDayPending:!firstSlot(s,w.species)};
+ const starter=pendingStarter(s);
+ const remaining=(starter?STARTER_WAIT_SECONDS:WAIT_SECONDS)-w.seconds;
+ return {species:w.species,seconds:w.seconds,remaining,ready:remaining<=0,eligible,reason,cause,
+  slotOccupied:!!r.visitor,firstDayPending:!starter&&!firstSlot(s,w.species)};
 }
-function advanceWaiting(s,space,social){
+function advanceWaiting(s,space,social,guestPresent){
  const r=s.recruitment,w=r.waiting;
  if(!w)return null;
  if(!canWait(s,w.species)){cancelWaiting(s);return null;}
+ const guided=starterVisit(s);
+ if(guided&&(guestPresent||r.visitor)){w.seconds=0;return null;}
  const gate=waitingEligibility(s,w.species,space,social);
- if(gate.eligible&&w.seconds<WAIT_SECONDS)w.seconds++;
+ const limit=pendingStarter(s)?STARTER_WAIT_SECONDS:WAIT_SECONDS;
+ if(gate.eligible&&w.seconds<limit)w.seconds++;
+ else if(!gate.eligible&&guided)w.seconds=0;
  return gate;
 }
-function tick(s,{Space,Social,rng,event,personality}){
+function tick(s,{Space,Social,rng,event,personality,guestPresent}){
  init(s);
  const r=s.recruitment;
- const waiting=advanceWaiting(s,Space,Social);
+ const waiting=advanceWaiting(s,Space,Social,guestPresent);
  if(r.visitor)return;
+ if(starterVisit(s)){
+  const starter=pendingStarter(s);
+  const returning=r.returnSpecies&&r.records[r.returnSpecies];
+  if(returning&&(!starter||starter.species===returning.species)&&
+     !s.individuals.some(p=>p.species===returning.species)){
+   const status=returnStatus(s,returning,Space,Social);
+   if(status.ok){recall(s,returning,event,status.point);return;}
+  }
+  const limit=starter?STARTER_WAIT_SECONDS:WAIT_SECONDS;
+  if(waiting?.eligible&&r.waiting.seconds>=limit)
+   arrive(s,r.waiting.species,personality,event,{point:waiting.point,source:'selected'});
+  return;
+ }
  const owned=new Set(s.individuals.map(p=>p.species));
  const available=id=>!owned.has(id)&&!retired.includes(id)&&!r.records[id]&&(id!=='maria'||World.lakeOpen(s));
  const firstDay=r.serial===0&&available('bonbon')?s.firstDay:null;
@@ -375,7 +429,7 @@ function nearby(point){
 function navigation(s,p){return {...s,individuals:[...s.individuals,p]};}
 function arrivalSpot(s,v,space=Space()){
  const nav=navigation(s,v.pet);
- const point=v.species==='maria'&&shore(s,v.journey?.activityVersion?-.28:-.12)||World.entrance(s);
+ const point=v.species==='maria'&&shore(s,v.journey?.activityVersion?-.28:-.12)||visitEntrance(s,v.species);
  return nearby(point).find(q=>space.walkable(nav,q,v.id)&&
   s.individuals.every(p=>!p.active||space.distance(p,q)>.08));
 }
@@ -426,6 +480,7 @@ function recall(s,v,event,point){
  clearRoute(v);
  Object.assign(v.pet,point??spawn(s,v));
  r.visitor=v;
+ if(starterVisit(s)&&r.waiting)r.waiting.seconds=0;
  event?.(s,'visitor-return',josa(v.pet.name,'이','가')+' 다시 숲에 들렀어요.',{species:v.species,individual:v.id});
  return v;
 }
@@ -440,11 +495,12 @@ function arrive(s,species,personality,event,options={}){
  Object.assign(r.progress[species],{actions:{},rest:0,comfortable:0});
  const v=r.visitor={id,species,pet:makePet(s,species,id,personality),open:false,ready:false,
   arrivedAt:s.worldTick,unattended:0,journey:{phase:'intro',index:0,seconds:0,activityVersion:1,activitySource:source}};
- if(s.firstDay&&species==='bonbon'&&!s.individuals.some(p=>p.species==='bonbon'))v.firstDay=true;
+ if(species==='bonbon'&&s.firstDay&&(!starterVisit(s)||pendingStarter(s)?.species===species)&&
+    !s.individuals.some(p=>p.species==='bonbon'))v.firstDay=true;
  Object.assign(v.pet,point??spawn(s,v));
  if(r.waiting?.species===species)cancelWaiting(s);
  if(r.pending.includes(species))r.pending=r.pending.filter(id=>id!==species);
- event?.(s,'visitor',josa(v.pet.name,'이','가')+(species==='maria'&&shore(s)?' 호숫가에 찾아왔어요.':' 숲 입구에 찾아왔어요.'));
+ event?.(s,'visitor',josa(v.pet.name,'이','가')+' '+arrivalLabel(s,species)+'에 찾아왔어요.');
  return v;
 }
 function migrate(s){
@@ -490,7 +546,8 @@ function greet(s){
 function leafSources(s){
  const l=Litter();
  return [...l.leaves(s).map(q=>({key:'leaf:'+q.id,point:q})),
-  ...[...l.piles(s),...Objects().patchesOf(s,'litter')].filter(q=>q.O>=1).map(q=>({key:q.id,point:q}))];
+  ...[...l.piles(s),...Objects().patchesOf(s,'litter')].filter(q=>q.O>=1).map(q=>({key:q.id,point:q}))]
+  .filter(q=>southLeaf(s,q.point));
 }
 const isDrySpot=q=>100*q.S/q.cap<60&&q.W<1;
 const stockedSprings=s=>Objects().springs(s).filter(q=>q.water>=1);
@@ -498,7 +555,7 @@ function dryLeafBases(s,space){
  const beds=Objects().patchesOf(s,'litter').filter(isDrySpot);
  const dry=s.patches.filter(q=>q.id!=='shelter'&&isDrySpot(q))
   .map(q=>space.socket(s,q.id)).filter(Boolean);
- return [...beds,...dry];
+ return [...beds,...dry].filter(p=>southLeaf(s,p));
 }
 function dryLeafSpots(s,source,from,points=dryLeafBases(s,Space()),space=Space()){
  const l=Litter(),sector=l.sectorOf(from);
@@ -526,7 +583,7 @@ function coronaHabitat(s,space,start,sources=leafSources(s),sector){
  for(const {key:source,point:from} of nearest){
   const sourceSector=l.sectorOf(from);
   const options=dryLeafSpots(s,source,from,points,space).flatMap(nearby)
-   .filter(q=>l.sectorOf(q)!==sourceSector&&(sector===undefined||l.sectorOf(q)===sector)&&open.get(l.sectorOf(q)));
+   .filter(q=>southLeaf(s,q)&&l.sectorOf(q)!==sourceSector&&(sector===undefined||l.sectorOf(q)===sector)&&open.get(l.sectorOf(q)));
   if(!options.length)continue;
   const pick=nearby(from).find(q=>canWalk(start,q));
   if(!pick)continue;
@@ -544,7 +601,7 @@ function remainingLeaves(s,v){
  if(!first)return [];
  // Existing loose leaf identities survive wind until they are absorbed into a pile. A leaf rematerialized by the
  // delivery, another creature or later weather receives a newer ID and is never counted as the second delivery.
- return Litter().leaves(s).filter(l=>l.id<first.beforeLeafId&&l.sector!==first.sector)
+ return Litter().leaves(s).filter(l=>southLeaf(s,l)&&l.id<first.beforeLeafId&&l.sector!==first.sector)
   .map(l=>({key:'leaf:'+l.id,point:l}));
 }
 function coronaContinuation(s,v,space){
@@ -596,11 +653,13 @@ function activityInfo(s){
  const activity=currentActivity(s);
  if(!activity)return null;
  const {v,task}=activity,w=v.journey;
- if(!activityWeather(s,v))return {title:ACTIVITY_TITLES[task],text:v.species==='maria'?'물가 날씨가 잔잔해지면 이어가요.':'날씨가 잔잔해지면 이어가요.'};
- if(w.blocked)return {title:ACTIVITY_TITLES[task],text:task==='shoreSecond'?'호숫가 굽이에 이어진 길을 살펴봐요.':ACTIVITY_TITLES[task]+'에 걸어서 닿을 길을 살피고 있어요.'};
+ const regionalWater=v.species==='superbum'&&World.guidedRegions(s)&&task==='spring';
+ const title=regionalWater?'시냇물 가장자리':ACTIVITY_TITLES[task];
+ if(!activityWeather(s,v))return {title,text:v.species==='maria'?'물가 날씨가 잔잔해지면 이어가요.':'날씨가 잔잔해지면 이어가요.'};
+ if(w.blocked)return {title,text:task==='shoreSecond'?'호숫가 굽이에 이어진 길을 살펴봐요.':title+'에 걸어서 닿을 길을 살피고 있어요.'};
  const options=!w.goal&&!leafTask(task)?siteOptions(s,v,task):[];
  const option=options.find(o=>o.id===w.optionId)??options[0];
- return {title:ACTIVITY_TITLES[task],text:ACTIVITY_TEXT[task]??VISIT_STATUS[task],point:w.goal??option?.point,optionId:w.optionId};
+ return {title,text:regionalWater?'시냇물 흐름을 살펴봐요.':ACTIVITY_TEXT[task]??VISIT_STATUS[task],point:w.goal??option?.point,optionId:w.optionId};
 }
 function target(s,v,task){
  const p=v.pet,O=Objects(),space=Space();
@@ -680,7 +739,7 @@ function destination(s,v,nav,task){
   destinations.sort((a,b)=>Number(l.sectorOf(b)===sector)-Number(l.sectorOf(a)===sector));
  }
  for(const q of destinations){
-  if((!source||openLeafSector(s,source,q))&&space.walkable(nav,q,p.id)&&
+  if((!source||southLeaf(s,q)&&openLeafSector(s,source,q))&&space.walkable(nav,q,p.id)&&
    (!shade||Math.hypot(q.x-shade.x,q.y-shade.y)<.16)&&
    nav.individuals.every(other=>other===p||!other.active||space.distance(other,q)>.07)&&space.route(nav,p,q,p.id,true)){
    w.goal={x:q.x,y:q.y};return w.goal;
@@ -701,7 +760,7 @@ function worldStep(s,event,guestEngaged=false){
  if(!v)return;
  const moving=v.journey.phase==='explore'&&explore(s,v,event);
  if(s.recruitment.visitor!==v)return;
- if(moving||v.open||guestEngaged){v.unattended=0;return;}
+ if(moving||v.open||guestEngaged||pendingStarter(s)?.species===v.species){v.unattended=0;return;}
  v.unattended=(v.unattended??0)+1;
  if(v.unattended>=UNATTENDED_SECONDS)defer(s,event);
 }
@@ -801,12 +860,14 @@ function settle(s,event,join){
  s.individuals.push(p);
  join?.(p);
  r.settled.push(v.id);
+ const starter=pendingStarter(s);
+ if(starter?.species===v.species)starter.complete=true;
  if(r.target===v.species)r.target=null;
  r.visitor=null;
  event?.(s,'welcome',josa(p.name,'이','가')+(p.active?' 정원에 들어왔어요.':' 함께 살기로 했어요. 친구 목록에서 정원에 들여주세요.'),{individual:p.id,arrivalWater:p.B});
  return p;
 }
-function validateVisit(v){
+function validateVisit(s,v){
  const w=v.journey,limit=visitTasks(v).length;
  const point=q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y);
  const tick=n=>Number.isSafeInteger(n)&&n>=0;
@@ -825,7 +886,7 @@ function validateVisit(v){
     w.oneLeaf!==undefined&&(v.species!=='jureong'||w.oneLeaf!==true||!v.ready)||
     w.inspectLeaf!==undefined&&(v.species!=='jureong'||w.inspectLeaf!==true||!w.shortFinished||!w.firstLeaf)||
     w.firstLeaf!==undefined&&(v.species!=='jureong'||!w.firstLeaf||!tick(w.firstLeaf.beforeLeafId)||
-     !tick(w.firstLeaf.sector)||w.firstLeaf.sector>=Litter().COLS*Litter().ROWS||w.firstLeaf.point!==undefined&&!point(w.firstLeaf.point)))throw Error('방문 중인 친구 기록을 확인해 주세요.');
+     !tick(w.firstLeaf.sector)||!Litter().open(s,w.firstLeaf.sector)||w.firstLeaf.point!==undefined&&!point(w.firstLeaf.point)))throw Error('방문 중인 친구 기록을 확인해 주세요.');
 }
 function validate(s){
  validateLineage(s);
@@ -838,10 +899,10 @@ function validate(s){
  if(w!==null&&(!w||!canWait(s,w.species)||!Number.isInteger(w.seconds)||w.seconds<0||w.seconds>WAIT_SECONDS))throw Error('기다리는 친구 기록을 확인해 주세요.');
  for(const [key,v] of Object.entries(records)){
   if(!v||key!==v.species||v.open||!Number.isSafeInteger(v.deferredAt)||v.deferredAt<v.arrivedAt||r.visitor?.species===key||r.settled.includes(v.id))throw Error('다시 만날 친구 기록을 확인해 주세요.');
-  validateVisit(v);
+  validateVisit(s,v);
  }
- if(r.visitor)validateVisit(r.visitor);
+ if(r.visitor)validateVisit(s,r.visitor);
 }
 
-return {SPORE_SECONDS,UNATTENDED_SECONDS,WAIT_SECONDS,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,startWaiting,cancelWaiting,waitingStatus,validate,ids,names,needs,goals};
+return {SPORE_SECONDS,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,startWaiting,cancelWaiting,waitingStatus,validate,ids,names,needs,goals};
 });

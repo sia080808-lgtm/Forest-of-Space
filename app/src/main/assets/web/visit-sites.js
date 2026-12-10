@@ -6,7 +6,7 @@
 'use strict';
 const dep=name=>typeof module==='object'?require('./'+name+'.js'):globalThis[{
  spatial:'ForestSpace',social:'ForestSocial',objects:'ForestObjects',world:'ForestWorld',
- shelter:'ForestShelter',environment:'ForestEnvironment'
+ shelter:'ForestShelter',environment:'ForestEnvironment',waterway:'ForestWaterway'
 }[name]];
 const BENDS=Object.freeze({
  a:Object.freeze({x:1.4747,y:.3846}),
@@ -197,6 +197,28 @@ function options(s,visitor,task,deps={}){
  }
 
  if(visitor.species==='superbum'){
+  if(World.guidedRegions(s)){
+   const geometry=World.streamGeometry(s);
+   if(!geometry)return [];
+   const open=q=>outdoor(q)&&!World.inStream(s,q)&&Social.shadeFactor(s,q)<.2;
+   const waterway=dep('waterway');
+   const offsets=[.055,.09,.13];
+   for(const x of [1.65,2.05,1.25,2.45,.85]){
+    const center=geometry.main.find(p=>p.x>=x);
+    if(!center)continue;
+    const {normal}=waterway.projection(geometry.main,center);
+    const bank=offset=>xy(center.x+normal.x*offset,center.y+normal.y*offset/1.6);
+    const side=(from.x-center.x)*normal.x+(from.y-center.y)*Space.ASPECT*normal.y>=0?1:-1;
+    const near=offsets.map(offset=>bank(side*(center.r*1.6+offset)));
+    const bankPoint=requested==='spring'?find(near,from,outdoor):null;
+    if(requested==='spring'&&!bankPoint)continue;
+    const look=find(near.slice(1),bankPoint??from,open);
+    if(!look)continue;
+    const name='creek-'+x+'-'+side;
+    return [make(name,requested==='spring'?'시냇물 가장자리':'하늘이 트인 시냇가',bankPoint??look,name)];
+   }
+   return [];
+  }
   const springs=Objects.springs(s);
   if(requested==='spring'){
    return sorted(springs.filter(rawSpring).map(z=>siteOption(z,positions(socket(z),OUTSIDE),outdoor)));

@@ -404,6 +404,8 @@ function discoverSouth(s,event){
   .find(f=>!placementError(candidate,f));
  if(!f)return false;
  s.world=world;s.shelters.facilities.push(f);s.shelters.nextId++;
+ const trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
+ trees.seedRegion(s,'south');
  s.discoveries[ROCK_SITE]={tick:s.worldTick,text:DISCOVERY,layout:s.layoutRevision};
  event?.(s,'world',DISCOVERY,{discovery:ROCK_SITE,guide:'south-expanse',viewPoint:{x:f.x,y:f.y}});
  return true;
