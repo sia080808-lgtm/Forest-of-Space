@@ -3623,12 +3623,18 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  drawFloor(c,w,h,trees=[],cal=null,view,fish,reedCover=false,reedLayers){const A=this.assets,f=Forest.World?.REGIONS.forest,s=this.state();
   if(A.gardenWide&&f){
    const lakeOpen=Forest.World.lakeOpen(s);
-   if(overlapsView(view,f.x0,f.y0,f.x1,f.y1))c.drawImage(this.featherTerrain(A.gardenWide,false,lakeOpen),f.x0*w,f.y0*h,(f.x1-f.x0)*w,(f.y1-f.y0)*h);
+   if(overlapsView(view,f.x0,f.y0,f.x1,f.y1)){
+    const image=this.featherTerrain(A.gardenWide,false,lakeOpen),width=(f.x1-f.x0)*w,height=(f.y1-f.y0)*h;
+    c.drawImage(ForestEffects.staticTexture(c,image,width,height),f.x0*w,f.y0*h,width,height);
+   }
    // 0.9.0 동쪽 호수 물가 (0.9.5: the whole lake, art x 1.05..3.3) (fading in over the forest's east edge); only the open part shows (world clip)
    if(lakeOpen&&overlapsView(view,LAKE_FLOOR.x0-.24,LAKE_FLOOR.y0-.15,LAKE_FLOOR.x1+.24,LAKE_FLOOR.y1+.15)){
     const ice=Forest.World.frozen(s),floor=this.lakeFloorFor(cal),regular=floor===A.lakeFloor;
     const lit=regular&&!ice&&this.drawLakeLight(c,w,h,s,true);
-    if(floor&&!lit)c.drawImage(this.featherTerrain(floor,true,true),1.05*w,-.25*h,2.25*w,1.5*h);
+    if(floor&&!lit){
+     const image=this.featherTerrain(floor,true,true);
+     c.drawImage(ForestEffects.staticTexture(c,image,2.25*w,1.5*h),1.05*w,-.25*h,2.25*w,1.5*h);
+    }
     if(!regular&&!ice)this.drawLakeLight(c,w,h,s,false,floor);
     this.drawTreeReflections(c,trees,w,h,s,cal,view);
     const inView=q=>overlapsView(view,q.x-.12,q.y-.10,q.x+.12,q.y+.07);
