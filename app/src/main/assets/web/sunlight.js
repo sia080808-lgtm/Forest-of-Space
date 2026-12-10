@@ -47,6 +47,13 @@
   s.sunlight.balance-=cost;
  }
 
+ function award(s,amount){
+  init(s);
+  const added=Math.min(amount,maxBalance-s.sunlight.balance);
+  s.sunlight.balance+=added;
+  return added;
+ }
+
  function earn(s,contributors,visible=true){
   init(s);
   const w=s.sunlight;
@@ -67,5 +74,5 @@
   }
  }
 
- return Object.freeze({init,balance,validate,spend,status,shortfall,earn,prices,unitsPerCoin});
+ return Object.freeze({init,balance,validate,spend,award,status,shortfall,earn,prices,unitsPerCoin});
 });

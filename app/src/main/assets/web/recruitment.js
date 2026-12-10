@@ -10,7 +10,7 @@ const goals={madi:'인사를 건네고 조용히 20초 기다리기',dico:'인�
 const retired=['duri'];
 const UNATTENDED_SECONDS=90;
 const ELEPHAN_LIGHT=50;
-const WAIT_SECONDS=60, STARTER_WAIT_SECONDS=20;
+const WAIT_SECONDS=60, STARTER_WAIT_SECONDS=20, STARTER_SETTLEMENT_SUNLIGHT=7;
 const STARTER_SETS=Object.freeze({bonbon:Object.freeze(['moss','crevice']),dico:Object.freeze(['crevice'])});
 const starterVisit=s=>s.firstDay?.starter;
 const ownOrVisiting=(s,id)=>s.recruitment.records[id]||s.recruitment.visitor?.species===id||
@@ -915,7 +915,12 @@ function settle(s,event,join){
  join?.(p);
  r.settled.push(v.id);
  const starter=pendingStarter(s);
- if(starter?.species===v.species)starter.complete=true;
+ if(starter?.species===v.species){
+  const sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.ForestSunlight;
+  starter.complete=true;
+  const amount=sunlight.award(s,STARTER_SETTLEMENT_SUNLIGHT);
+  if(amount)event?.(s,'starter-sunlight','첫 손님 정착 보상 · 햇볕 +'+amount,{individual:p.id,amount});
+ }
  if(r.target===v.species)r.target=null;
  r.visitor=null;
  event?.(s,'welcome',josa(p.name,'이','가')+(p.active?' 정원에 들어왔어요.':' 함께 살기로 했어요. 친구 목록에서 정원에 들여주세요.'),{individual:p.id,arrivalWater:p.B});

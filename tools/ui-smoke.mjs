@@ -2126,6 +2126,22 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(button('madi').disabled,true);
  console.log('PASS: guided guest milestones appear before choosing and leaf inspection unlocks Dico');
 }
+{
+ const current=F.firstGarden(Date.now(),{starterVisit:true});
+ current.started=true;
+ F.Recruitment.startWaiting(current,'dico');
+ F.layout(current,{crevice:{x:.37,y:.48}},{purchase:true});
+ current.sunlight.balance=3;
+ const v=F.Recruitment.arrive(current,'dico',F.personality,F.event);
+ Object.assign(v.journey,{phase:'ready',index:2});v.ready=true;
+ importSave(current);
+ scene.onSelect('pet',v.id);
+ now=Math.max(now,carry.suppressUntil);
+ click('[data-action="visit-settle"]');
+ assert.equal(F.Sunlight.balance(saved),10);
+ assert.match(win.document.getElementById('toast').textContent,/첫 손님 정착 보상 햇볕 \+7/);
+ console.log('PASS: settling the first guest saves the seven 햇볕 reward and shows a notice');
+}
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');

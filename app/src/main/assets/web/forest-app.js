@@ -3040,11 +3040,14 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  }
  if(a==='visit-settle'){
   let pet;
+  const before=F.Sunlight.balance(state);
   commit(s=>{pet=F.settleVisit(s);},()=>{
+   const added=F.Sunlight.balance(state)-before;
+   const reward=added?' · 첫 손님 정착 보상 햇볕 +'+added:'';
    if(pet.active){
-    switchTab('world');targets();notice(F.Recruitment.josa(pet.name,'이','가')+' 정원에 들어왔어요.');
+    switchTab('world');targets();notice(F.Recruitment.josa(pet.name,'이','가')+' 정원에 들어왔어요.'+reward);
    }else{
-    switchTab('friends');targets();notice('새 친구가 함께 살기로 했어요. 정원에 들여주세요.');
+    switchTab('friends');targets();notice('새 친구가 함께 살기로 했어요. 정원에 들여주세요.'+reward);
    }
   });
   return;
