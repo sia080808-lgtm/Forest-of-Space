@@ -767,11 +767,12 @@ function iceState(s){
 }
 function streamIce(s){
  if(!streamPreviewOpen(s))return 0;
- if(lakeOpen(s))return iceState(s).amount**1.35;
- if(!freezingClimate(s))return 0;
+ // The creek follows the lake in cold climates. The shallow creek
+ // has its own winter cover even in the dry forest, whose lake stays open.
+ if(lakeOpen(s)&&freezingClimate(s))return iceState(s).amount**1.35;
  const {i,into,year}=seasonAt(s);
  if(i===3)return Math.min(1,into/ICE.freeze)**1.35;
- if(i===0&&year>0)return Math.max(0,1-into/ICE.thaw)**1.35;
+ if(i===0&&year>0)return into<ICE.leave?1:Math.max(0,1-(into-ICE.leave)/(ICE.thaw-ICE.leave))**1.35;
  return 0;
 }
 function updateIce(s,legacy=false){

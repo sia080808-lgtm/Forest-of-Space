@@ -207,7 +207,10 @@
   }
   if(freeze){
    frozen=new Path2D();
-   if(freeze===1)channelBand(frozen,stations,-width,width);
+   if(freeze===1){
+    channelBand(frozen,stations,-width,width);
+    liquid=null;
+   }
    else{
     const middle=width*(1-freeze);
     channelBand(frozen,stations,-width,-middle);
@@ -242,15 +245,15 @@
   }
   if(paths.frozen){
    c.save();c.clip(paths.frozen,'evenodd');
-   c.fillStyle='#dfe9e8';c.globalAlpha=.65+.31*ice;
+   c.fillStyle='#c9dddf';c.globalAlpha=.65+.35*ice;
    c.fillRect(0,0,(track.x1-track.x)*w,(track.y1-track.y)*h);
    if(pattern){
     c.fillStyle=pattern;c.globalAlpha=.56+.21*ice;
     c.fillRect(0,0,(track.x1-track.x)*w,(track.y1-track.y)*h);
    }
-   c.strokeStyle='#f5f9f8';c.lineWidth=.9;c.globalAlpha=.43*ice;c.stroke(paths.cracks);
+   c.strokeStyle='#f5f9f8';c.lineWidth=1.15;c.globalAlpha=.59*ice;c.stroke(paths.cracks);
    c.restore();
-   c.strokeStyle='#ebf4f2';c.lineWidth=.85;c.globalAlpha=.40*ice;c.stroke(paths.frozen);
+   c.strokeStyle='#ebf4f2';c.lineWidth=1.2;c.globalAlpha=.61*ice;c.stroke(paths.frozen);
   }
   c.restore();
  }
@@ -513,13 +516,13 @@
     });
    }
    const delta=clamp(time-(motion.last??time),0,.14);
-   if(!still)motion.clock+=delta*(1+.7*rise)*(1-.78*ice);
+   if(!still&&ice<.975)motion.clock+=delta*(1+.7*rise)*(1-.78*ice);
    motion.last=time;
    const paths=weatherPaths(motion,world.streamSpread(s),ice),originX=track.x*w,originY=track.y*h;
    blitSurface(c,this.surface,originX,originY,view,w,h);
    if(ice>0&&!this.icePaint)this.icePaint=icePattern(c,scene.assets.lakeIce);
    coverWater(c,paths,originX,originY,rise,ice,this.icePaint,w,h);
-   if(creekWater.length){
+   if(paths.liquid&&creekWater.length){
     const pickClip=scene.pickClip;
     c.save();c.translate(originX,originY);scene.clipForPick(c,paths.liquid);c.translate(-originX,-originY);
     for(const pose of creekWater)scene.paintCreek(c,pose,w,h);
