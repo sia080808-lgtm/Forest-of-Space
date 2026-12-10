@@ -42,6 +42,15 @@ function elephanImpact(F,s,next){
  }
  return result;
 }
+function purchaseShadeRoute(F,s,id){
+ const {Recruitment:R,Space,Social}=F;
+ if(!R.elephanSunlight(s))return {status:'low-light'};
+ const pair=R.elephanHabitat(s,Space,Social,undefined,id);
+ if(!pair)return {status:'blocked'};
+ const sun=Space.socket(s,pair.sun.id),shade=Space.socket(s,pair.shade.id);
+ const route=Space.route(s,sun,shade);
+ return route?{status:'open',path:[sun,...route].map(point)}:{status:'blocked'};
+}
 function shadePreview(F,s,request){
  const {id,positions={},restore}=request,O=F.Objects;
  if(O.kindOf(id)!=='shade')return null;
@@ -57,8 +66,12 @@ function shadePreview(F,s,request){
  const next=restore||Object.keys(positions).length?shadeLayout(F,s,positions,item&&{...item,...point(location)}):s;
  result.overlap=O.patchesOf(next,'shade').filter(z=>z.id!==id&&
   Math.hypot(z.x-location.x,z.y-location.y)<2*SHADE_RADIUS).map(z=>({id:z.id,...shadeCircle(z)}));
- const elephan=elephanImpact(F,s,next);
- if(elephan)result.elephan=elephan;
+ if(request.purchase){
+  if(!s.individuals.some(p=>p.species==='neolbi'))result.purchaseShade=purchaseShadeRoute(F,next,id);
+ }else{
+  const elephan=elephanImpact(F,s,next);
+  if(elephan)result.elephan=elephan;
+ }
  return result;
 }
 const replaces=action=>['move','flip','expand'].includes(action);

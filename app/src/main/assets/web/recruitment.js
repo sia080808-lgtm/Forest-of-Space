@@ -10,9 +10,42 @@ const goals={madi:'인사를 건네고 조용히 20초 기다리기',dico:'인�
 const retired=['duri'];
 const UNATTENDED_SECONDS=90;
 const ELEPHAN_LIGHT=50;
-const WAIT_SECONDS=60, STARTER_WAIT_SECONDS=20;
+const WAIT_SECONDS=60, STARTER_WAIT_SECONDS=20, STARTER_SETTLEMENT_SUNLIGHT=7;
 const STARTER_SETS=Object.freeze({bonbon:Object.freeze(['moss','crevice']),dico:Object.freeze(['crevice'])});
 const starterVisit=s=>s.firstDay?.starter;
+const ownOrVisiting=(s,id)=>s.recruitment.records[id]||s.recruitment.visitor?.species===id||
+ s.individuals.some(p=>p.species===id);
+const VISIT_MILESTONES={
+ madi:{field:'shelterRested',cause:'shelterRestUnseen',message:'첫 손님이 정착한 뒤 친구가 쉼터에서 쉬면 마디를 기다릴 수 있어요.'},
+ dico:{field:'leafDamageSeen',cause:'leafDamageUnseen',message:'잎이 찢어진 친구의 상태를 확인하면 디코를 기다릴 수 있어요.'}
+};
+function visitMilestone(s,id){
+ const first=starterVisit(s),milestone=Object.hasOwn(VISIT_MILESTONES,id)&&VISIT_MILESTONES[id];
+ if(!first?.complete||!milestone||first.species===id||ownOrVisiting(s,id))return null;
+ return {...milestone,met:first[milestone.field]===true};
+}
+function firstShelterRest(s,event){
+ const first=starterVisit(s);
+ if(!first?.complete||first.shelterRested||ownOrVisiting(s,'madi'))return false;
+ first.shelterRested=true;
+ event?.(s,'visit-milestone','친구가 쉼터에서 쉬었어요. 이제 마디를 기다릴 수 있어요.');
+ return true;
+}
+function canObserveLeaf(s,p){
+ const first=starterVisit(s);
+ if(!first||first.species==='dico'||first.leafDamageSeen||!p?.active||ownOrVisiting(s,'dico'))return false;
+ const leaves=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
+ return !!(leaves.flags(p)&leaves.TORN);
+}
+function observeLeaf(s,id,event){
+ const p=s.individuals.find(p=>p.id===id);
+ if(!canObserveLeaf(s,p))return false;
+ const first=starterVisit(s);
+ first.leafDamageSeen=true;
+ event?.(s,'visit-milestone',first.complete?'친구의 잎 손상을 발견했어요. 이제 디코를 기다릴 수 있어요.':
+  '친구의 잎 손상을 발견해서 기억해 뒀어요.',{individual:p.id});
+ return true;
+}
 const southLeaf=(s,p)=>!World.guidedRegions(s)||World.regionAt(s,p)==='south';
 function arrivalLabel(s,species){
  if(species==='maria'&&shore(s))return '호숫가';
@@ -80,15 +113,18 @@ function init(s){s.recruitment??={version:1,serial:0,target:null,visitor:null,pr
  if(swap&&!owned&&!r.pending.includes('bonbon'))r.pending.unshift('bonbon');
  return s;}
 const routeCache=new Map();
-function route(s,Space,a,b){const key=JSON.stringify([s.layoutRevision,s.patches.map(p=>[p.x,p.y]),s.shelters.facilities,s.spring.x,s.spring.y,Space.obstacles(s).map(o=>[o.id,o.x,o.y,o.rx,o.ry]),a,b]);if(routeCache.has(key))return routeCache.get(key);const result=Space.route(s,a,b);if(routeCache.size>128)routeCache.clear();routeCache.set(key,result);return result;}
+function route(s,Space,a,b){const key=JSON.stringify([s.layoutRevision,s.world?.regions,World.iceState(s).stage,World.streamClosed(s),s.patches.map(p=>[p.x,p.y]),s.shelters.facilities,s.spring.x,s.spring.y,Space.obstacles(s).map(o=>[o.id,o.x,o.y,o.rx,o.ry]),a,b]);if(routeCache.has(key))return routeCache.get(key);const result=Space.route(s,a,b);if(routeCache.size>128)routeCache.clear();routeCache.set(key,result);return result;}
 const Objects=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const rawLeaves=s=>(typeof module==='object'?require('./litter.js'):globalThis.ForestLitter).floor(s,true);
-function elephanHabitat(s,Space,Social,preferredSun){
- const start=World.entrance(s),shades=Objects().patchesOf(s,'shade');
+const elephanSunlight=s=>s.climate.L>=ELEPHAN_LIGHT;
+function elephanHabitat(s,Space,Social,preferredSun,shadeId){
+ if(!elephanSunlight(s))return null;
+ const start=World.entrance(s);
+ const shades=Objects().patchesOf(s,'shade').filter(shade=>!shadeId||shade.id===shadeId);
  const spots=s.patches.slice().sort((a,b)=>(b.id===preferredSun)-(a.id===preferredSun));
  for(const sun of spots){
   const point=Space.socket(s,sun.id);
-  if(!point||shades.includes(sun))continue;
+  if(!point||Objects().kindOf(sun.id)==='shade')continue;
   const sunShade=Social.shadeFactor(s,point);
   if(s.climate.L*(1-sunShade)<ELEPHAN_LIGHT)continue;
   for(const shade of shades){
@@ -140,7 +176,7 @@ function conditions(s,id,Space,Social){
    break;
   }
   case 'neolbi': {
-   const lit=s.climate.L>=ELEPHAN_LIGHT,shade=O.patchesOf(s,'shade')[0];
+   const lit=elephanSunlight(s),shade=O.patchesOf(s,'shade')[0];
    const pair=lit&&shade&&elephanHabitat(s,Space,Social);
    gates=[gate(lit,'lightLow'),gate(shade,'shadeMissing'),gate(pair,'lightShadeRoute',shade)];
    point=pair?.shade;
@@ -207,14 +243,17 @@ function conditions(s,id,Space,Social){
   default:
    gates=[gate(false,'habitat')];
  }
+ const milestone=visitMilestone(s,id);
+ if(milestone)gates.unshift(gate(milestone.met,milestone.cause,id==='madi'?shelter:undefined));
  const habitatFailure=gates.find(g=>!g.ok);
  const blocked=!safe?gate(false,'weather'):!base?gate(false,'entrance',shelter):habitatFailure;
  const need=id==='superbum'&&World.guidedRegions(s)?'걸어서 닿을 수 있는 물가와 하늘이 트인 자리':
   id==='jureong'&&World.guidedRegions(s)?'남쪽 숲에서 옮길 낙엽과 마른 자리':needs[id];
- return {ok:!blocked,safe,habitat:!habitatFailure,checks,gates,arrival,text:need,cause:blocked?.cause??null,
+ return {ok:!blocked,safe,habitat:!habitatFailure,checks,gates,arrival,milestone,text:need,cause:blocked?.cause??null,
   point:blocked?blocked.point:point,
   reason:blocked?.cause==='southClosed'?'남쪽 숲을 발견하면 코로나를 만날 수 있어요.':
    blocked?.cause==='creekClosed'?'시냇가를 발견하면 슈퍼범을 만날 수 있어요.':
+   milestone&&blocked?.cause===milestone.cause?milestone.message:
    blocked?.cause==='arrival'?'손님이 잠시 머물 빈자리를 비워주세요.':
    blocked?.cause==='creekLookout'?'시냇물 곁에 하늘이 트이고 걸어갈 수 있는 자리를 비워주세요.':!safe?'날씨가 잔잔해지면 찾아와요.':!base?'쉼터로 이어지는 길을 비워주세요.':
    habitatFailure?josa(need,'을','를')+' 마련해 주세요.':'환경이 준비됐어요.'};
@@ -301,6 +340,8 @@ function canWait(s,species){
 }
 function startWaiting(s,species){
  if(!canWait(s,species))throw Error('새로 기다릴 수 있는 친구를 골라주세요.');
+ const milestone=visitMilestone(s,species);
+ if(milestone&&!milestone.met)throw Error(milestone.message);
  const r=s.recruitment,starter=pendingStarter(s);
  if(starter)starter.species=species;
  if(r.waiting?.species!==species)r.waiting={species,seconds:0};
@@ -877,7 +918,12 @@ function settle(s,event,join){
  join?.(p);
  r.settled.push(v.id);
  const starter=pendingStarter(s);
- if(starter?.species===v.species)starter.complete=true;
+ if(starter?.species===v.species){
+  const sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.ForestSunlight;
+  starter.complete=true;
+  const amount=sunlight.award(s,STARTER_SETTLEMENT_SUNLIGHT);
+  if(amount)event?.(s,'starter-sunlight','첫 손님 정착 보상 · 햇볕 +'+amount,{individual:p.id,amount});
+ }
  if(r.target===v.species)r.target=null;
  r.visitor=null;
  event?.(s,'welcome',josa(p.name,'이','가')+(p.active?' 정원에 들어왔어요.':' 함께 살기로 했어요. 친구 목록에서 정원에 들여주세요.'),{individual:p.id,arrivalWater:p.B});
@@ -920,5 +966,5 @@ function validate(s){
  if(r.visitor)validateVisit(s,r.visitor);
 }
 
-return {SPORE_SECONDS,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
+return {SPORE_SECONDS,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
 });

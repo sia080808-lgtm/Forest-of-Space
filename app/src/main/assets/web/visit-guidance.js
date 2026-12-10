@@ -34,6 +34,8 @@ const CAUSES={
  southClosed:'첫 여름이 지나 남쪽 숲이 열리면 만날 수 있어요.',
  creekClosed:'남쪽 숲 끝에서 물소리를 따라 시냇가를 발견해 주세요.',
  creekLookout:'시냇물 가장자리와 하늘이 트인 자리까지 길을 비워 주세요.',
+ leafDamageUnseen:'잎이 찢어진 친구의 자세히 보기에서 잎 상태를 확인해 주세요.',
+ shelterRestUnseen:'첫 손님이 정착한 뒤 친구가 쉼터에서 한 번 쉬면 마디를 기다릴 수 있어요.',
  quietWind:'바람이 잦아들면 마디가 쉼터 곁을 둘러볼 수 있어요.'
 };
 const READY={
@@ -66,6 +68,7 @@ const LABELS={
  waterMissing:'물이 있는 샘터',drySpringRoute:'입구 → 마른 자리 → 샘터로 이어지는 길',leafDelivery:'낙엽을 옮겨 놓을 마른 자리와 길',
  lakeClosed:'동쪽 호수 발견',lakeFrozen:'얼음이 녹은 호수',shoreRoute:'호숫가로 가는 길',shoreWeather:'비·눈이 없고 바람이 잔잔한 호숫가',
  southClosed:'남쪽 숲 발견',creekClosed:'시냇가 발견',creekLookout:'걸어갈 수 있고 하늘이 트인 시냇물가',
+ leafDamageUnseen:'잎이 찢어진 친구의 상태 확인',shelterRestUnseen:'첫 정착 뒤 친구가 쉼터에서 쉼',
  quietWind:'바람 수치 35 미만',arrival:'입구의 빈자리',habitat:'머물 자리'
 };
 const REGIONS=new Set(['lakeClosed','southClosed','creekClosed']);
@@ -85,7 +88,7 @@ function availability(s,species,F){
  const badge=locked?'지역 잠김':status.eligible?'준비됨':'부족함';
  const guidance=locked?CAUSES[locked.cause]:!status.eligible&&c.ok?status.reason:
   status.eligible&&s.recruitment.visitor?'지금 손님이 다녀간 뒤 기다릴 수 있어요.':hint(s,species,F,c)?.text;
- return {badge,guidance,checks};
+ return {badge,guidance,checks,canInvite:c.milestone?.met!==false};
 }
 return {hint,availability};
 });

@@ -79,6 +79,7 @@ test('new saves require the chosen first guest’s habitat and charge no 햇볕 
   restored.weather.wind=10;
   recruit(600);
   a.equal(restored.recruitment.visitor,null,'suitable habitat alone cannot trigger an unselected visitor');
+  restored.firstDay.starter.shelterRested=true;
   a.equal(R.startWaiting(restored,'madi').species,'madi');
   restored.weather.wind=50;
   recruit(65);
