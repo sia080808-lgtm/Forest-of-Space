@@ -872,7 +872,7 @@ function validate(s){if(s.world===undefined)return;
  if(streamPreviewOpen(s)&&s.world.waterway!==undefined){
   const layout=s.world.waterway;
   if(!Array.isArray(layout?.points)||!Array.isArray(layout.objects)||
-   JSON.stringify(layout)!==JSON.stringify(Waterway.normalise(layout))||streamGeometry(s).fixtures.length!==layout.objects.length)
+   JSON.stringify(layout)!==JSON.stringify(Waterway.normalise(layout))||streamGeometry(s).fixtures.length!==layout.objects.filter(p=>!p.stored).length)
    throw Error('물길 배치 기록을 확인해 주세요.');
  }
  const stored=s.world.storedCrossings;

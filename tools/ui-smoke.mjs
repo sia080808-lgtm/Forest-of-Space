@@ -1989,6 +1989,20 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.match(win.document.querySelector(stored).textContent,/보관 중/);
  click(stored);click('[data-action="restore-object-save"]');
  assert.ok(W.Reeds.at(saved,'reed-7'));
+ click(category('all'));
+ const builtIn='[data-action="move-creek-prop"][data-id="stream-fall"]';
+ const creekEditor=scene.streamPreview;
+ const sun=saved.sunlight.balance;
+ click(builtIn);
+ assert.equal(creekEditor.storeButton.hidden,false);
+ creekEditor.storeButton.click();
+ assert.ok(!W.streamGeometry(saved).fixtures.some(p=>p.id==='stream-fall'));
+ assert.match(win.document.querySelector(builtIn).textContent,/보관 중/);
+ click(builtIn);
+ assert.equal(creekEditor.saveButton.disabled,false);
+ creekEditor.saveButton.click();
+ assert.ok(W.streamGeometry(saved).fixtures.some(p=>p.id==='stream-fall'));
+ assert.equal(saved.sunlight.balance,sun);
  click('[data-action="editor-mode"][data-id="shop"]');click(category('plant'));
  for(const kind of ['reed','creek-touch-me-not','creek-watermilfoil'])assert.ok(win.document.querySelector(shopCard(kind)));
  assert.equal(win.document.querySelector(shopCard('willow')),null);
@@ -2174,6 +2188,37 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="cancel-layout"]');
  assert.equal(scene.layoutImpact,null);
  console.log('PASS: unpaid Elephan shade preview shows actual draft path and updates when light changes');
+}
+{
+ click('[data-tab="world"]');
+ win.RidleyApp.nativeResume();
+ const requests=[];
+ win.RidleyNative.saveInBackground=(text,id)=>{requests.push({save:JSON.parse(text),id});return true;};
+ const progress=seconds=>{for(let i=0;i<seconds;i++)win.__qa.tick(now+=1000);};
+ const durableTick=saved.worldTick;
+ progress(10);
+ assert.equal(requests.length,1,'only one routine checkpoint is in flight');
+ assert.equal(saved.worldTick,durableTick,'automatic saves do not use the synchronous bridge');
+ assert.ok(getState().worldTick>requests[0].save.worldTick);
+ saved=requests[0].save;
+ win.RidleyApp.checkpointFinished(requests[0].id,true);
+ assert.equal(requests.length,2,'changes during the write coalesce into the next checkpoint');
+ assert.equal(requests[1].save.worldTick,getState().worldTick);
+ win.RidleyApp.nativePause();
+ assert.ok(saved.offline,'pausing still waits for the current state to be safely written');
+ win.RidleyApp.checkpointFinished(requests[1].id,false);
+ assert.ok(!win.document.querySelector('#dialog-root').children.length,'late results cannot alter a newer successful save');
+ win.RidleyApp.nativeResume();
+ progress(6);
+ assert.ok(requests.length>=3);
+ win.RidleyApp.checkpointFinished(requests.at(-1).id,false);
+ assert.match(win.document.querySelector('#dialog-root').textContent,/저장하지 못했어요/);
+ const retry=Array.from(win.document.querySelectorAll('#dialog-root button')).find(b=>b.textContent==='다시 저장');
+ retry.click();
+ assert.equal(saved.worldTick,getState().worldTick);
+ assert.equal(win.document.querySelector('#dialog-root').children.length,0);
+ delete win.RidleyNative.saveInBackground;
+ console.log('PASS: Android checkpoints coalesce, keep pause durable and surface genuine write failures');
 }
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');

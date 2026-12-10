@@ -55,3 +55,13 @@ test('a kept route toward compost uses the rest of the walking step after reachi
  assert(Math.abs(step.distance-stride)<1e-9);
  assert.equal(p.walkPlan.pts.length,1);
 });
+
+test('a crowded destination is unreachable, but overlapping friends can still walk apart',()=>{
+ const s=F.create(0,19),p=s.individuals[0];
+ Object.assign(p,{x:.13,y:.75});
+ const blocker={...F.clone(p),id:'path-blocker',x:.45,y:.75};
+ s.individuals.push(blocker);
+ assert.equal(S.route(s,p,blocker,p.id,true),null);
+ const safe={x:.31,y:.75};
+ assert.deepEqual(S.route(s,{x:.44,y:.75},safe,p.id,true),[safe]);
+});
