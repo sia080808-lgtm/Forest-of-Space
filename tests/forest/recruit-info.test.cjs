@@ -16,7 +16,12 @@ test('두리 is retired: Ellisii is the first visitor of a new forest; a waiting
  for(const seed of [1,2,3,4]){const s=F.create(0,seed);s.started=true;s.environment.tutorialDone=true;let first=null;for(let t=0;t<600&&!first;t++){F.step(s);if(s.recruitment.visitor)first=s.recruitment.visitor.species;}a.equal(first,'bonbon');}
  const s=F.create(0,9);s.started=true;s.environment.tutorialDone=true;for(let t=0;t<200;t++)F.step(s);s.recruitment.serial=1;s.recruitment.target='duri';
  s.recruitment.visitor={id:'visit-1-duri',species:'duri',pet:{},seconds:5,open:false,ready:false,water:20,leaves:3,phase:'adapt',x:.5,y:.77,companion:null};
- const m=F.migrate(JSON.parse(JSON.stringify(s)));a.equal(m.recruitment.visitor,null);a.deepEqual(m.recruitment.pending,['bonbon']);a.equal(m.recruitment.target,null);F.step(m);a.equal(m.recruitment.visitor.species,'bonbon');
+ const m=F.migrate(JSON.parse(JSON.stringify(s)));a.equal(m.recruitment.visitor,null);a.deepEqual(m.recruitment.pending,['bonbon']);a.equal(m.recruitment.target,null);
+ const moss=m.patches.find(p=>p.id==='moss');moss.S=moss.cap;
+ Object.assign(m.weather,{kind:'sun',remaining:120,intensity:35,wind:20,transition:0});
+ F.step(m);a.equal(m.recruitment.visitor,null);a.ok(m.recruitment.pending.includes('bonbon'));
+ Object.assign(m.weather,{kind:'fog',remaining:120,intensity:75,wind:20,transition:0});
+ F.step(m);a.equal(m.recruitment.visitor.species,'bonbon');
  const q=F.create(0,10);q.recruitment.pending=['duri'];R.init(q);a.deepEqual(q.recruitment.pending,['bonbon']);
  // a 두리 that already lives in the forest is kept as is
  const o=F.create(0,11);o.individuals.push({...o.individuals[0],id:'duri-1',species:'duri',name:'두리'});const om=F.migrate(JSON.parse(JSON.stringify(o)));a.ok(om.individuals.some(p=>p.species==='duri'));

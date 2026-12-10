@@ -63,7 +63,7 @@ function hint(s,species,F,existing){
 }
 const LABELS={
  weather:'잔잔한 날씨',entrance:'입구에서 쉼터로 가는 길',leavesMissing:'옮길 낙엽',litterRoute:'낙엽 자리로 가는 길',
- mossMissing:'이끼 자리',creviceMissing:'바위틈',creviceRoute:'바위틈으로 가는 길',lightLow:'볕이 드는 시간',
+ ellisiiFog:'안개 날씨',mossMissing:'이끼 자리',creviceMissing:'바위틈',creviceRoute:'바위틈으로 가는 길',lightLow:'볕이 드는 시간',
  shadeMissing:'잎 그늘',lightShadeRoute:'볕 드는 자리에서 그늘로 이어지는 길',dryMissing:'쉼터 밖의 마른 자리',
  waterMissing:'물이 있는 샘터',drySpringRoute:'입구 → 마른 자리 → 샘터로 이어지는 길',leafDelivery:'낙엽을 옮겨 놓을 마른 자리와 길',
  lakeClosed:'동쪽 호수 발견',lakeFrozen:'얼음이 녹은 호수',shoreRoute:'호숫가로 가는 길',shoreWeather:'비·눈이 없고 바람이 잔잔한 호숫가',
