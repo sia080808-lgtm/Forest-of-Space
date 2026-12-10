@@ -29,6 +29,9 @@ const CAUSES={
  shoreRoute:'입구에서 호숫가까지 걸어갈 수 있게 길을 비워 주세요.',
  creviceMissing:'숲에 바위틈을 마련해 주세요.',
  creviceRoute:'입구에서 바위틈까지 걸어갈 수 있게 길을 비워 주세요.',
+ southClosed:'첫 여름이 지나 남쪽 숲이 열리면 만날 수 있어요.',
+ creekClosed:'남쪽 숲 끝에서 물소리를 따라 시냇가를 발견해 주세요.',
+ creekLookout:'시냇물 가장자리와 하늘이 트인 자리까지 길을 비워 주세요.',
  quietWind:'바람이 잦아들면 마디가 쉼터 곁을 둘러볼 수 있어요.'
 };
 const READY={
@@ -46,6 +49,9 @@ function hint(s,species,F){
  const R=F.Recruitment;
  if(!R.ids.includes(species)||R.retired.includes(species)||s.individuals.some(p=>p.species===species))return null;
  const {ok,cause,point,reason}=R.conditions(s,species,F.Space,F.Social);
+ const regional=F.World.guidedRegions(s);
+ if(regional&&species==='superbum'&&ok)return {text:'시냇물 곁에 하늘이 트인 자리가 있어요.',point};
+ if(regional&&species==='jureong'&&!ok&&cause==='leavesMissing')return {text:'남쪽 숲에 옮길 낙엽이 떨어지면 찾아와요.'};
  let text=ok?READY[species]:CAUSES[cause]??reason;
  if(species==='bonbon'&&cause==='creviceMissing')text='이끼 자리 근처에 바위틈을 마련해 주세요.';
  if(species==='jureong'&&cause==='leavesMissing')text='옮길 수 있는 낙엽이 숲에 떨어지면 찾아올 수 있어요.';

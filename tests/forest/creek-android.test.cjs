@@ -17,7 +17,6 @@ globalThis.RidleyNative={};
 globalThis.location={search:''};
 const F=require(path.join(web,'engine'));
 const Creek=require(path.join(web,'creek-neighbors'));
-const Waterway=require(path.join(web,'waterway'));
 
 test('Android enables the creek after the usual southern unlock without preview data or free bridges',()=>{
  const first=F.firstGarden();
@@ -26,78 +25,32 @@ test('Android enables the creek after the usual southern unlock without preview 
  first.worldTick=oldSave.worldTick;
  assert.ok(F.World.openLake(first));
  assert.ok(F.Shelter.discoverSouth(first));
- assert.equal(first.world.streamKits,undefined);
+ assert.equal(F.World.streamKits(first),0);
  assert.equal(F.World.streamGeometry(first).crossings.length,0);
  assert.equal(Creek.sites(first).length,2);
- assert.deepEqual(F.World.streamLayout(first).points,Waterway.defaultLayout.points);
- assert.equal(Waterway.crossedBank(F.World.streamGeometry(first)),false);
 });
 
-test('old default, outer and custom courses all adopt A and refund unused kits once',()=>{
- const s=F.create(0,2);
- s.worldTick=8100;s.sunlight.balance=37;
- F.World.openLake(s);assert.ok(F.Shelter.discoverSouth(s));
- const prior=Waterway.previousDefaults(),edited=F.clone(prior);
- edited.points[5].y+=.023;
- for(const old of [undefined,prior,edited,Waterway.normalise({bank:'outer'})]){
-  const saved=F.clone(s);
-  saved.world.waterway=old;
-  saved.world.streamKits=2;
-  saved.world.waterwayPresets={'1':{points:edited.points}};
-  const loaded=F.migrate(saved);
-  assert.deepEqual(loaded.world.waterway.points,Waterway.defaultLayout.points);
-  assert.deepEqual(loaded.world.waterway.objects.map(p=>p.id),['stream-fall']);
-  assert.equal(loaded.world.waterway.bank,undefined);
-  assert.equal(loaded.world.streamKits,undefined);
-  assert.equal(loaded.world.waterwayPresets,undefined);
-  assert.equal(loaded.sunlight.balance,61);
-  assert.equal(loaded.world.fixedWaterwayMigrated,true);
-  const reopened=F.migrate(loaded);
-  assert.deepEqual(reopened.world.waterway,loaded.world.waterway);
-  assert.equal(reopened.sunlight.balance,61);
-  assert.equal(reopened.layoutRevision,loaded.layoutRevision);
- }
-});
-
-test('Android upgrades a populated south save and preserves friends and object ownership',()=>{
+test('Android upgrades a populated south save without moving friends or putting valuables in water',()=>{
  const s=F.migrate(oldSave);
  assert.equal(s.version,F.VERSION);
  assert.equal(s.sunlight.balance,oldSave.sunlight.balance);
- const owned=[...s.patches,...s.objects.stored];
- assert.deepEqual(owned.find(p=>p.id==='moss'),oldSave.patches.find(p=>p.id==='moss'));
+ assert.deepEqual(s.patches.find(p=>p.id==='moss'),oldSave.patches.find(p=>p.id==='moss'));
  const pet=s.individuals[0],prior=oldSave.individuals[0];
- assert.equal(pet.id,prior.id);
- assert.ok(!F.World.inStream(s,pet));
+ assert.deepEqual({x:pet.x,y:pet.y},{x:prior.x,y:prior.y});
  assert.ok(F.Space.route(s,pet,F.Space.socket(s,'spring'),pet.id));
- assert.deepEqual(s.world.waterway.points,Waterway.defaultLayout.points);
+ assert.ok(s.shelters.facilities.some(site=>F.Space.route(s,pet,F.Shelter.entry(site),pet.id)));
+ assert.equal(s.world.waterway.bank,'outer');
+ assert.equal(F.World.streamGeometry(s).crossings.length,0);
+ assert.equal(Creek.sites(s).length,2);
  assert.deepEqual(F.migrate(s).world.waterway,s.world.waterway);
+ F.buyWaterwayKit(s);
+ const draft=F.clone(s.world.waterway);
+ draft.points[5].y+=.03;
+ F.setWaterway(s,draft);
+ assert.equal(s.world.waterway.bank,'outer');
+ assert.equal(F.World.streamKits(s),0);
+ assert.equal(F.World.streamGeometry(s).crossings.length,0);
  F.valid(s);
-});
-
-
-test('adopting A preserves a friend resting inside an unaffected southern shelter',()=>{
- const s=F.create(0,2),Sh=F.Shelter;
- s.worldTick=8100;F.World.openLake(s);assert.ok(Sh.discoverSouth(s));
- s.world.waterway=Waterway.snap(Waterway.previousDefaults());
- const f=s.shelters.facilities.find(Sh.isRock),p=s.individuals[0],seat=Sh.seat(s,f,p);
- Object.assign(p,seat,{shelter:{...seat,phase:'restingInside',facilityId:f.id,
-  units:Sh.units(p),since:s.worldTick,revision:f.revision}});
- const loaded=F.migrate(F.valid(s)),resting=loaded.individuals[0];
- assert.deepEqual({x:resting.x,y:resting.y},seat);
- assert.deepEqual(resting.shelter,p.shelter);
-});
-
-test('a base shelter covered by A moves to an accessible spot clear of other shelters',()=>{
- const s=F.create(0,2),Sh=F.Shelter,W=F.World;
- s.worldTick=8100;W.openLake(s);assert.ok(Sh.discoverSouth(s));
- s.world.waterway=Waterway.snap(Waterway.normalise({bank:'outer'}));
- const base=s.shelters.facilities[0],neighbor={...base,id:'shelter-'+s.shelters.nextId++,base:false,x:2,y:1.975};
- Object.assign(base,{x:2,y:2.34});
- s.shelters.facilities.push(neighbor);
- const loaded=F.migrate(F.valid(s)),moved=loaded.shelters.facilities[0];
- assert.deepEqual(Sh.facility(loaded,neighbor.id),neighbor);
- assert.equal(Sh.placementFootprintError(loaded,moved,moved.id),null);
- assert.ok(F.Space.route(loaded,Sh.entry(moved),F.Space.socket(loaded,'spring')));
 });
 
 test('a creek edit can be saved while friends are in an ongoing social activity',()=>{
@@ -199,13 +152,20 @@ test('a completed crayfish watch earns one affinity point and persists its once-
  }
 });
 
-test('only aquatic creek plants sit under the surface and winter hides seasonal plants',()=>{
+test('creek plants follow a revised riverbank and only the aquatic plants sit under the surface',()=>{
  const s=localFriends(false);
  s.sunlight.balance=20;
  const before=Creek.frame(s,F.Environment.calendar(s)).flora;
  assert.ok(before.some(p=>p.id==='creek-touch-me-not'));
  assert.ok(before.some(p=>p.id==='creek-watermilfoil'));
  for(const p of before)assert.equal(F.World.inStream(s,p),!!p.submerged);
+ F.buyWaterwayKit(s);
+ const draft=F.clone(F.World.streamLayout(s));
+ draft.points[7].y-=.12;
+ F.setWaterway(s,draft);
+ const after=Creek.frame(s,F.Environment.calendar(s)).flora;
+ assert.notDeepEqual(after,before);
+ for(const p of after)assert.equal(F.World.inStream(s,p),!!p.submerged);
  const winter=Creek.frame(s,{...F.Environment.calendar(s),id:'winter'});
  assert.deepEqual(winter.flora,[]);
  assert.deepEqual(winter.neighbors,[]);
@@ -282,41 +242,6 @@ test('the willow is plantable on the dry creek bank and its perch is farther awa
  assert.ok(W.projection(geometry.main,entry).d>W.projection(geometry.main,t).d);
  assert.ok(!F.World.inStream(s,entry));
  assert.deepEqual({x:t.x,y:t.y},bank);
-});
-
-test('built-in creek props stay in storage across reload and restore without spending sunlight',()=>{
- const s=decoratedCreek(),W=F.World,ids=[Creek.FALL,...Object.keys(Creek.HABITATS)];
- const point=(state,id)=>id===Creek.FALL?W.streamGeometry(state).fixtures.find(p=>p.id===id):Creek.at(state,id);
- const original=ids.map(id=>point(s,id));
- assert.ok(original.every(Boolean));
- for(const [i,id] of ids.entries())F.moveCreekProp(s,{...original[i],flip:true},id);
- const before=F.clone(s);
- assert.throws(()=>F.transaction(s,next=>F.storeCreekProp(next,Creek.FALL),()=>false),/저장하지 못했어요/);
- assert.deepEqual(s,before);
- for(const id of ids)F.storeCreekProp(s,id);
- assert.ok(ids.every(id=>!point(s,id)));
- assert.deepEqual(Creek.storedBanks(s).map(p=>p.id),ids.slice(1));
- const loaded=F.migrate(F.clone(s));
- assert.ok(ids.every(id=>!point(loaded,id)));
- const balance=loaded.sunlight.balance;
- for(const [i,id] of ids.entries())F.moveCreekProp(loaded,original[i],id);
- assert.equal(loaded.sunlight.balance,balance);
- assert.ok(ids.every(id=>point(loaded,id)&&Creek.flipped(loaded,id)));
- assert.deepEqual(Creek.storedBanks(loaded),[]);
- F.valid(loaded);
-});
-
-test('adopting A leaves a stored waterfall anchor intact',()=>{
- const s=F.create(0,2);
- s.worldTick=8100;
- F.World.openLake(s);assert.ok(F.Shelter.discoverSouth(s));
- F.storeCreekProp(s,Creek.FALL);
- const saved=F.World.streamLayout(s);
- const points=saved.points.map(p=>p.x>-.2&&p.x<1.2?{...p,y:2.89}:p);
- s.world.waterway=Waterway.withPoints(saved,points);
- const loaded=F.migrate(F.clone(s));
- assert.deepEqual(loaded.world.waterway.objects[0],saved.objects[0]);
- assert.equal(F.World.streamGeometry(loaded).fixtures.some(p=>p.id===Creek.FALL),false);
 });
 
 test('a creek willow keeps its chosen facing through a move, save and restore',()=>{
@@ -455,59 +380,11 @@ test('a flooded creek rejects far-bank walks before searching and reopens them w
  assert.ok(S.travel(s,pet,home).distance>0);
 });
 
-test('an open creek with no crossing rejects proved far-bank routes without searching',()=>{
- const s=F.create(0,2),S=F.Space,W=F.World;
- s.worldTick=8100;
- W.openLake(s);assert.ok(F.Shelter.discoverSouth(s));
- const [pet]=s.individuals;
- Object.assign(pet,{x:1.59,y:2.58});
- const goal=S.socket(s,'shelter'),patches=s.patches;
- assert.equal(W.streamClosed(s),false);
- assert.equal(W.streamGeometry(s).crossings.length,0);
- let reads=0;
- Object.defineProperty(s,'patches',{configurable:true,get(){reads++;return patches;}});
- assert.equal(S.route(s,pet,goal,pet.id),null);
- assert.equal(S.travel(s,pet,goal).distance,0);
- assert.equal(reads,0);
- assert.equal(S.floodSeparates(s,pet,goal),false);
- assert.notEqual(pet.walkPlan.floodBlocked,true);
- Object.defineProperty(s,'patches',{configurable:true,writable:true,value:patches});
- s.sunlight.balance=100;
- F.placeStreamCrossing(s,{x:1.59,y:2.42});
- assert.ok(S.route(s,pet,goal,pet.id));
-});
-
 test('a narrow or incomplete creek never qualifies for the flooded-bank shortcut',()=>{
  const s=decoratedCreek(),W=F.World,waterway=require(path.join(web,'waterway'));
  const {main}=W.streamGeometry(s),box=W.walk(s);
  assert.equal(waterway.partition(waterway.bankGeometry(main,.1),box,.012),null);
  assert.equal(waterway.partition(waterway.bankGeometry(main.filter(p=>p.x>box.x0)),box,.012),null);
-});
-
-test('the creek route shortcut skips dry segments without skipping any wet samples',()=>{
- const base=Waterway.geometry(Waterway.defaultLayout);
- let wet=0,dry=0;
- for(const spread of [1,1.08,1.2]){
-  const channel=Waterway.bankGeometry(base.main,spread);
-  for(let i=0;i<55;i++){
-   for(let j=0;j<15;j++){
-    const a={x:-.28+i*.055,y:1.65+j*.075};
-    const b={x:a.x+((i*7+j)%11-5)*.098,y:a.y+((i+j*3)%11-5)*.071};
-    const {min,max}=Math;
-    const left=min(a.x,b.x),top=min(a.y,b.y),right=max(a.x,b.x),bottom=max(a.y,b.y);
-    const possible=Waterway.overlapsSegment(channel,a,b,left,top,right,bottom);
-    const n=Math.max(1,Math.ceil(F.Space.distance(a,b)/.012));
-    for(let k=0;k<=n;k++){
-     const q={x:a.x+(b.x-a.x)*k/n,y:a.y+(b.y-a.y)*k/n};
-     if(!Waterway.contains(channel,q))continue;
-     wet++;
-     assert.equal(possible,true);
-    }
-    if(!possible&&Waterway.overlaps(channel,left,top,right,bottom))dry++;
-   }
-  }
- }
- assert(wet>1000&&dry>1000,'test both wet samples and the dry segments that used to be sampled');
 });
 
 test('mirroring a fixture or stream plant preserves the placement and survives storage',()=>{
@@ -563,7 +440,6 @@ test('tree and reed mirroring preserve growth and accept restores in either dire
 
 test('a creek reed can mirror in place beside an existing watermilfoil',()=>{
  const s=decoratedCreek(),R=F.World.Reeds,id=R.ids.find(key=>!R.at(s,key));
- s.world.waterway=Waterway.previousDefaults();
  F.layout(s,{[id]:{x:1.1825206611570256,y:2.3991538842975206}});
  const milfoil=Creek.nextId(s,Creek.MILFOIL),at={x:1.1030165289256197,y:2.4129834710743805};
  F.moveCreekProp(s,at,milfoil);
@@ -638,49 +514,96 @@ test('storing and restoring a crossing is free, retains its ID, and protects a r
  F.valid(loaded);
 });
 
-test('migration keeps a dry bridge and stores a reed left out of the shallows',()=>{
- const s=decoratedCreek(),W=F.World,R=W.Reeds;
- s.world.waterway=Waterway.snap(Waterway.withPoints(W.streamLayout(s),Waterway.previousDefaults().points));
- const reed=R.ids.find(key=>!R.at(s,key));
- F.layout(s,{[reed]:{x:1.1825206611570256,y:2.3991538842975206,flip:true}});
- const bridge=W.streamCrossings(s)[0];
- s.world.creekFlips={[bridge.id]:true};
- const prior=F.clone(R.at(s,reed));
- const loaded=F.migrate(s);
- assert.deepEqual(W.streamLayout(loaded).points,Waterway.defaultLayout.points);
- assert.equal(W.streamCrossings(loaded)[0].id,bridge.id);
- assert.ok(Creek.flipped(loaded,bridge.id));
- assert.deepEqual(R.stored(loaded).find(p=>p.id===reed),prior);
- assert.equal(R.at(loaded,reed),undefined);
- F.valid(loaded);
-});
-
-test('migration preserves the resources of a ground prop covered by A',()=>{
+test('a path preview reports the obstructing object and charges a kit only for a committed curve',()=>{
  const s=decoratedCreek(),W=F.World;
- s.world.waterway=Waterway.snap(Waterway.withPoints(W.streamLayout(s),Waterway.previousDefaults().points));
- F.layout(s,{moss:{x:.30,y:2.20,flip:true}});
- const moss=F.clone(s.patches.find(p=>p.id==='moss'));
- assert.ok(!W.inStream(s,moss));
- const loaded=F.migrate(s);
- assert.ok(W.inStream(loaded,moss));
- assert.deepEqual(loaded.objects.stored.find(p=>p.id==='moss'),moss);
- assert.equal(loaded.patches.some(p=>p.id==='moss'),false);
- F.valid(loaded);
+ F.buyWaterwayKit(s);F.layout(s,{moss:{x:.30,y:2.06}});
+ const draft=F.clone(W.streamLayout(s)),snapshot=F.clone(s);
+ draft.points[4].y=2.06;
+ assert.throws(()=>F.previewWaterway(s,draft),error=>{
+  assert.match(error.message,/이끼 자리와 물길/);assert.deepEqual(error.point,{x:.30,y:2.06});return true;
+ });
+ assert.deepEqual(s,snapshot);
+ draft.points[4].y=2.28;
+ const accepted=F.previewWaterway(s,draft);
+ assert.notDeepEqual(accepted.points,s.world.waterway.points);
+ assert.deepEqual(accepted.objects.map(p=>p.id),s.world.waterway.objects.map(p=>p.id));
+ assert.deepEqual(s,snapshot);
+ F.setWaterway(s,draft);
+ assert.deepEqual(W.streamLayout(s),accepted);assert.equal(W.streamKits(s),0);
 });
 
-test('creek ice forms, holds and thaws with lake ice',()=>{
- const s=decoratedCreek(),W=F.World,winter=F.Environment.SEASON_LEN*3;
- s.worldTick=winter;
- W.updateIce(s);
- for(const [offset,amount] of [[0,0],[45,.5],[90,1],[F.Environment.SEASON_LEN+30,1],
-  [F.Environment.SEASON_LEN+120,.5],[F.Environment.SEASON_LEN+180,0]]){
-  s.worldTick=winter+offset;
-  assert.equal(W.iceState(s).amount,amount);
-  assert.equal(W.streamIce(s),amount);
- }
- assert.equal(W.streamIce(F.firstGarden()),0);
+test('new controls change the curve horizontally and vertically beyond the old editable slots',()=>{
+ const s=decoratedCreek(),W=F.World,waterway=require(path.join(web,'waterway'));
+ F.buyWaterwayKit(s);
+ const draft=F.clone(W.streamLayout(s));
+ draft.points[3].x=.06;
+ draft.points[4].x=.59;
+ draft.points[8].y=2.30;
+ const layout=F.previewWaterway(s,draft);
+ assert.deepEqual(layout.points,draft.points);
+ assert.deepEqual(layout.objects.map(p=>p.id),draft.objects.map(p=>p.id));
+ F.setWaterway(s,draft);
+ assert.deepEqual(F.migrate(F.clone(s)).world.waterway.points,draft.points);
+ assert.equal(W.streamKits(s),0);
+ // Older neighbouring controls were allowed to sit closer together than new drags.
+ const old=waterway.defaults();old.points[4].x=.51;old.points[5].x=.56;
+ assert.deepEqual(waterway.normalise(old).points,old.points);
+ const start=old.points[4].x;
+ old.points[4].x=.37;
+ assert.equal(waterway.limits(4,old.points,start)[1],start);
 });
 
+test('bend count and edits near both margins survive preset and garden reload',()=>{
+ const s=decoratedCreek(),W=F.World,Waterway=require(path.join(web,'waterway'));
+ const base=W.streamLayout(s),count=Waterway.bendCount(base.points);
+ const points=Waterway.resizeBends(base.points,count+1);
+ const left=Waterway.bendIndex(0),right=Waterway.bendIndex(count);
+ assert.equal(points.length,base.points.length+1);
+ const small=Waterway.resizeBends(points,3);
+ assert.equal(Waterway.bendCount(small),3);
+ assert.deepEqual(small[1],points[1]);
+ assert.deepEqual(small.at(-2),points.at(-2));
+ points[left]={...points[left],x:points[left].x-.025,y:points[left].y+.01};
+ points[right]={...points[right],x:points[right].x+.025,y:points[right].y-.01};
+ F.saveWaterwayPreset(s,'1',{points});
+ F.buyWaterwayKit(s);
+ F.setWaterway(s,{points});
+ const loaded=F.migrate(F.clone(s)),saved=W.streamLayout(loaded);
+ assert.deepEqual(saved.points,points);
+ assert.deepEqual(saved.points[0],base.points[0]);
+ assert.deepEqual(saved.points.at(-1),base.points.at(-1));
+ assert.deepEqual(loaded.world.waterwayPresets['1'].points,points);
+ assert.equal(W.streamCrossings(loaded).length,1);
+ assert.equal(W.streamKits(loaded),0);
+});
+
+test('a draft that covers the edge of an installed rock keeps the rock, layout and unused kit',()=>{
+ const s=decoratedCreek(),W=F.World,waterway=require(path.join(web,'waterway'));
+ F.buyWaterwayKit(s);
+ const rock={x:.25,y:2.125};
+ F.layout(s,{rock});
+ const before=F.clone(s),draft=F.clone(W.streamLayout(s));
+ draft.points[4].y=2.015;
+ const geometry=waterway.geometry(draft);
+ assert.equal(waterway.contains(geometry,rock),false);
+ assert.equal(waterway.coversFootprint(geometry,F.Space.obstacles(s).find(p=>p.id==='rock')),true);
+ assert.throws(()=>F.setWaterway(s,draft),error=>{
+  assert.match(error.message,/햇살 바위와 물길/);
+  assert.deepEqual(error.point,rock);
+  return true;
+ });
+ assert.deepEqual(s,before);
+});
+
+test('a bend whose banks cross is refused before any waterway or kit changes',()=>{
+ const s=decoratedCreek(),W=F.World,[bridge]=W.streamCrossings(s);
+ F.storeStreamCrossing(s,bridge.id);
+ F.buyWaterwayKit(s);
+ const before=F.clone(s),draft=F.clone(W.streamLayout(s));
+ draft.points[9].y=1.66;
+ assert.throws(()=>F.setWaterway(s,draft),/굽이가 너무 급해/);
+ assert.deepEqual(s,before);
+});
 
 test('a calm morning stroll actively chooses a creek bank, sits briefly, and yields to care or high water',()=>{
  const s=localFriends(false),[pet]=s.individuals;
@@ -829,20 +752,31 @@ test('a finished waterfall visit gives one energy point and high water prevents 
  assert.equal(p.stroll,undefined);
 });
 
-test('fixed stream leaves stored and placed decorations editable without a kit',()=>{
+test('three private waterway slots keep shapes without a kit and preserve live bridges when used',()=>{
  const s=decoratedCreek(),W=F.World,baseline=F.clone(W.streamLayout(s)),balance=s.sunlight.balance;
+ const draft=F.clone(baseline);
+ draft.points[4].y=2.28;
+ assert.ok(F.previewWaterway(s,draft));
+ assert.throws(()=>F.setWaterway(s,draft),/키트/);
+ F.saveWaterwayPreset(s,'1',draft);
+ F.saveWaterwayPreset(s,'2',baseline);
+ assert.throws(()=>F.saveWaterwayPreset(s,'4',draft),/배치안/);
+ assert.throws(()=>F.saveWaterwayPreset(s,'3',{points:{length:draft.points.length}}),/배치안/);
+ assert.equal(s.sunlight.balance,balance);
+ assert.equal(W.streamKits(s),0);
+ assert.deepEqual(W.streamLayout(s),baseline);
+ const preset=F.migrate(F.clone(s)).world.waterwayPresets['1'];
+ assert.deepEqual(preset.points,draft.points);
+ assert.equal(preset.bank,baseline.bank);
  const bridge=W.streamCrossings(s)[0];
  F.storeStreamCrossing(s,bridge.id);
+ F.buyWaterwayKit(s);
+ F.setWaterway(s,preset);
+ assert.equal(W.streamKits(s),0);
+ assert.equal(W.streamCrossings(s).length,0);
  assert.equal(W.storedStreamCrossings(s)[0].id,bridge.id);
- const loaded=F.migrate(s);
- F.placeStreamCrossing(loaded,bridge,bridge.id);
- assert.equal(loaded.sunlight.balance,balance);
- assert.equal(W.streamCrossings(loaded)[0].id,bridge.id);
- assert.deepEqual(W.streamLayout(loaded).points,baseline.points);
- for(const entry of ['buyWaterwayKit','setWaterway','previewWaterway','saveWaterwayPreset'])assert.equal(F[entry],undefined);
- F.valid(loaded);
+ F.valid(s);
 });
-
 
 test('a friend travel note uses the actual shortcut goal and distinguishes blocked crossings from waiting',()=>{
  const s=decoratedCreek(),[p]=s.individuals,S=F.Space;

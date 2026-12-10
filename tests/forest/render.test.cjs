@@ -6,40 +6,6 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
 
-test('shared ground paper shows through dry paintings while water and ink keep their color',()=>{
- const {scene,sandbox}=sceneFixture(),fx=sandbox.ForestEffects=require('../../app/src/main/assets/web/world-effects');
- const source=fx.canvas(80,64),c=source.getContext('2d'),ice=fx.canvas(80,64),mask=ice.getContext('2d');
- c.fillStyle='#ede5d6';c.fillRect(0,0,80,64);
- c.fillStyle='#627069';c.fillRect(16,18,12,28);
- c.fillStyle='#dfefef';c.fillRect(48,18,14,28);
- mask.fillStyle='#fff';mask.fillRect(48,18,14,28);
- scene.assets.lakeIce=ice;
- const sample=(im,x)=>[...im.getContext('2d').getImageData(x,32,1,1).data];
- const lakePainting=fx.canvas(80,64);
- lakePainting.getContext('2d').drawImage(source,0,0);
- const forest=scene.featherTerrain(source,false,true),lake=scene.featherTerrain(lakePainting,true,true);
- a.equal(sample(forest,38)[3],0);
- a.deepEqual(sample(forest,22),sample(source,22));
- a.equal(sample(forest,54)[3],0);
- a.equal(sample(lake,38)[3],0);
- a.deepEqual(sample(lake,54),sample(lakePainting,54));
- a.equal(scene.featherTerrain(lakePainting,true,true),lake);
-});
-
-test('live play, waterway editing, rain and capture keep the same canvas resolution',()=>{
- const {scene,sandbox}=sceneFixture();
- sandbox.devicePixelRatio=2.5;
- sandbox.RidleyNative={};
- const size=()=>[scene.canvas.width,scene.canvas.height];
- scene.resizeBacking();
- a.deepEqual(size(),[840,1380]);
- scene.streamPreview={active:true,mode:'path'};scene.editing=true;
- scene.resizeBacking();
- a.deepEqual(size(),[840,1380]);
- scene.recording=true;scene.resizeBacking();
- a.deepEqual(size(),[840,1380]);
-});
-
 test('a meadow seat leaves one snow impression that fills in and cannot guide a footstep',()=>{
  const {scene,s,calls,sandbox}=sceneFixture(),p=s.individuals[0],point={x:1.54,y:1.86};
  sandbox.ForestEffects={groundSnowAt:layer=>layer.depth};
@@ -57,11 +23,11 @@ test('a meadow seat leaves one snow impression that fills in and cannot guide a 
  a.equal(scene.findSnowTrail(s,{id:'visitor'},[point,point]),null);
  scene.phase=14;
  scene.drawPrints(scene.ctx,360,576);
- a.ok(calls.some(c=>c.k==='drawImage'));
+ a.ok(calls.some(c=>c.k==='fill'));
  scene.snowPrintfall=23;
  calls.length=0;
  scene.drawPrints(scene.ctx,360,576);
- a.equal(calls.some(c=>c.k==='drawImage'),false);
+ a.equal(calls.some(c=>c.k==='fill'),false);
  scene.phase=71;
  scene.drawPrints(scene.ctx,360,576);
  a.equal(scene._prints.length,0);
@@ -224,7 +190,7 @@ test('trees start to sway at wind seven in both camera views and respect reduced
  s.settings.reducedMotion=true;
  a.equal(shear(27,1.2),0);
 });
-test('damp soil without standing water draws no oval pools',()=>{const {scene,s,calls}=sceneFixture();const p=s.patches.find(x=>x.id==='moss');p.S=p.cap;p.W=0;p.film=1;s.weather.kind='rain';scene.terrain(p);a.equal(calls.filter(x=>x.k==='ellipse').length,0);a.ok(calls.some(x=>x.k==='drawImage'&&x.args.length===5));});
+test('damp soil without standing water draws no oval pools',()=>{const {scene,s,calls}=sceneFixture();const p=s.patches.find(x=>x.id==='moss');p.S=p.cap;p.W=0;p.film=1;s.weather.kind='rain';scene.terrain(p);a.equal(calls.filter(x=>x.k==='ellipse').length,0);a.ok(calls.some(x=>x.k==='quadraticCurveTo'));});
 test('sleep recovery gives no remote water or drink contact; actual spring drinking emits one',()=>{const {scene,s}=sceneFixture();s.started=true;const p=s.individuals[0];Object.assign(p,F.Shelter.seat(s,s.shelters.facilities[0],p));F.Shelter.rebuild(s);p.B=50;p.Q=0;p.action='rest';p.target='shelter';p.drinkCycle=false;p.actionSeconds=30;const start=p.B;F.step(s);a.ok(p.B<start);a.equal(p.motion.kind,'rest');a.equal(scene.drinkContact(p),false);F.Shelter.release(p,s.worldTick);Object.assign(p,F.Space.socket(s,'spring'));F.Objects.release(s,p);p.B=30;p.drinkCycle=true;F.step(s);a.equal(scene.drinkContact(p),true);});
 
 test('species dispatch uses original species art, with no virtual arms on Elephan, Jureong or Ellisii',async()=>{const {loadImage}=require('@napi-rs/canvas');for(const species of ['ridley','bonbon','neolbi','bosong','jureong','duri','superbum']){const {scene,s,calls}=sceneFixture();for(const [key,file]of Object.entries(require('../../app/src/main/assets/web/rig.js').files))scene.assets[key]=await loadImage(require('path').resolve(__dirname,'../../app/src/main/assets/web',file));Object.assign(s.individuals[0],{species,B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'groom',1.4,false);const draws=calls.filter(x=>x.k==='drawImage');if(['neolbi','jureong'].includes(species)){a.equal(draws.filter(x=>x.args[0]===scene.assets.rigBody).length,0);a.equal(draws.filter(x=>x.args[0]===scene.assets.rigPalm).length,0);}if(['bosong','jureong'].includes(species))a.ok(draws.some(x=>x.args[0]===scene.assets['species_'+species]));if(species==='bonbon'){a.ok(draws.some(x=>x.args[0]===scene.assets.ellisiiBody));a.ok(draws.some(x=>[scene.assets.ellisiiFronds,scene.assets.ellisiiFrondLeft].includes(x.args[0])),'fronds (one layer, or the two frond layers while grooming)');a.equal(draws.filter(x=>x.args[0]===scene.assets.rigPalm).length,0);a.equal(draws.filter(x=>x.args[0]===scene.assets.species_bonbon).length,0,'Ellisii uses the approved target art, not the old Bonbon atlas');}if(species==='superbum'){for(const k of ['body','crown','foot-left','foot-right'])a.ok(draws.some(x=>x.args[0]===scene.assets['superbum_dry_'+k]),k);/* 1.1.6: a gently swaying side leaf is drawn from a bent copy baked from its layer */for(const k of ['skirt-left','skirt-right'])a.ok(draws.some(x=>x.args[0]===scene.assets['superbum_dry_'+k])||draws.some(x=>x.args[0]&&typeof x.args[0].getContext==='function'),k);a.equal(draws.filter(x=>x.args[0]===scene.assets.rigPalm).length,0,'no arms');a.equal(draws.filter(x=>x.args[0]===scene.assets.rigBody).length,0);}if(species==='ridley'){a.equal(draws.filter(x=>x.args[0]===scene.assets.rigBody).length,1);a.equal(draws.filter(x=>x.args[0]===scene.assets.rigPalm).length,2);}}});
@@ -310,7 +276,7 @@ test('each of the seven friends uses its own rear sprite on the south shelf',asy
   calls.length=0;
   const p={...s.individuals[0],species};
   a.equal(scene.shelfBack(p,{x:2.63,y:1.43}),true);
-  const draw=calls.find(call=>call.k==='drawImage'&&call.args[0]===art);
+  const draw=calls.find(call=>call.k==='drawImage');
   a.deepEqual(draw.args.slice(0,5),[art,slot%4*160,Math.floor(slot/4)*160,160,160]);
  }
 });
@@ -325,7 +291,7 @@ test('Ellisii rear sizing follows the life stage and keeps the sitting anchor',a
   calls.length=0;
   actor.visualStage=stage;
   a.equal(scene.shelfBack(actor,seat),true);
-  const [,sx,sy,sw,sh,x,y,w,h]=calls.find(c=>c.k==='drawImage'&&c.args[0]===scene.assets.shelfBacks).args;
+  const [,sx,sy,sw,sh,x,y,w,h]=calls.find(c=>c.k==='drawImage').args;
   a.deepEqual([sx,sy,sw,sh],[160,0,160,160]);
   a.ok(Math.abs(x+w/2-seat.x*scene.w)<1e-8);
   a.ok(Math.abs(y+h-seat.y*scene.h)<1e-8);
@@ -345,7 +311,7 @@ test('Dico growth stages and Maria use their back sprites on the south shelf',as
   calls.length=0;
   const p={...s.individuals[0],species,visualStage};
   a.equal(scene.shelfBack(p,{x:2.63,y:1.43}),true);
-  a.deepEqual(calls.find(call=>call.k==='drawImage'&&call.args[0]===art).args.slice(0,5),[art,sprite*160,0,160,160]);
+  a.deepEqual(calls.find(call=>call.k==='drawImage').args.slice(0,5),[art,sprite*160,0,160,160]);
   c.clearRect(0,0,160,160);
   c.drawImage(art,sprite*160,0,160,160,0,0,160,160);
   a.ok(c.getImageData(32,88,96,72).data.some((value,i)=>i%4===3&&value>200));
@@ -690,27 +656,6 @@ test('a resting friend tracks the same drawn medaka, then drops the gaze without
  a.equal(frame(2.24),null);
  a.equal(frame(3.1),null,'one glance per shore stop');
  a.equal(JSON.stringify(s),saved);
-});
-
-test('walking on the frost of a dry winter leaves a faint visible print',()=>{
- const {scene,s,calls,sandbox}=sceneFixture(),p=s.individuals[0];
- sandbox.ForestEffects={groundSnowAt:()=>0};
- const point={x:.55,y:.62};
- scene.groundSnowLayer={art:null};
- scene.phase=10;
- scene.footprint('before-winter',point,p);
- a.equal(scene._prints,undefined);
- Object.assign(scene,{snowPrintFrost:.48});
- scene.footprint('outside-frost',point,p,0);
- scene.footprint('seat-on-frost',point,p,undefined,true);
- a.equal(scene._prints.length,1);
- const before=JSON.stringify(s);
- scene.drawPrints(scene.ctx,360,576,1,{x0:.1,y0:.1,x1:.9,y1:.9});
- a.ok(calls.some(c=>c.k==='ellipse'));
- calls.length=0;
- scene.drawPrints(scene.ctx,360,576,1,{x0:1,y0:1,x1:2,y1:2});
- a.equal(calls.some(c=>c.k==='ellipse'),false);
- a.equal(JSON.stringify(s),before);
 });
 
 test('a quiet winter walk presses two consecutive foreign prints and returns to the original stride',()=>{

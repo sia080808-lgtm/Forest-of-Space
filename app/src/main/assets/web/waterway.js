@@ -1,39 +1,38 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestWaterway=api;})(globalThis,function(){
 'use strict';
-// Narrow x-bins keep visibility searches from scanning unrelated sections of a bend.
-const ASPECT=1.6, STEP_MARGIN=.008, BIN=.04;
-const previousChannel=[
+const ASPECT=1.6, STEP_MARGIN=.008, BIN=.16;
+const channel=[
  [-.72,1.30,.033],[-.52,1.55,.037],[-.37,1.83,.028],[-.10,2.10,.044],
  [.30,2.32,.064],[.77,2.42,.035],[1.20,2.43,.046],[1.65,2.42,.032],
  [2.05,2.45,.046],[2.46,2.54,.041],[2.82,2.66,.033],[3.14,2.81,.042],
  [3.42,2.99,.033],[3.78,3.31,.034]
 ].map(([x,y,r])=>Object.freeze({x,y,r}));
-const bendHeights=[1.30,1.51,1.67,1.98,2.21,2.37,2.47,2.44,2.39,2.44,2.57,2.74,2.98,3.31];
-const channel=previousChannel.map((p,i)=>Object.freeze({...p,y:bendHeights[i]}));
 // Keep legacy decorations on the original bank if the usual channel would cover them.
 const outerBank=[1.87,2.28,2.68,2.72,2.70,2.69,2.71,2.70,2.72,2.73,2.76,2.82,2.99,3.31];
-const oldWaterfall=Object.freeze({id:'stream-fall',kind:'waterfall',x:.30,y:2.31});
-const waterfall=Object.freeze({...oldWaterfall,y:2.20});
+const waterfall=Object.freeze({id:'stream-fall',kind:'waterfall',x:.30,y:2.31});
 const bankPropIds=Object.freeze(['creek-moss-log','creek-riffle-stone']);
 const crossingIds=Object.freeze(['stream-stones','stream-ford','stream-stones-3']);
 const defaultLayout=Object.freeze({points:Object.freeze(channel),objects:Object.freeze([waterfall])});
 const defaults=()=>normalise();
-const previousDefaults=()=>normalise({points:previousChannel,objects:[oldWaterfall]});
-const legacyDefaults=()=>normalise({points:previousChannel,objects:[
- oldWaterfall,
+const legacyDefaults=()=>normalise({objects:[
  {id:crossingIds[0],x:1.59,y:2.42},
  {id:crossingIds[1],x:2.77,y:2.64}
 ]});
 const minY=1.65,maxY=2.86,minX=-.12,maxX=3.13;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
-const EDIT_LEFT=-.61,EDIT_RIGHT=3.60;
+const EDIT_LEFT=-.61,EDIT_RIGHT=3.60,EDIT_GAP=.15;
 const editMinY=1.45,editMaxY=3.10,minBends=3,maxBends=17;
 const FIRST_BEND=1,FIXED_POINTS=2;
 const bendCount=points=>points.length-FIXED_POINTS;
+const bendIndex=index=>FIRST_BEND+index;
 const selectablePoints=points=>Array.isArray(points)&&bendCount(points)>=minBends&&bendCount(points)<=maxBends&&
  points.every(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
 // Old layouts could place two neighbouring handles just .044 apart. Preserve those positions on load.
 const SAVE_GAP=.04;
+function limits(i,points=channel,x=points[i].x){
+ return [Math.min(x,Math.max(EDIT_LEFT,points[i-1].x+EDIT_GAP)),
+  Math.max(x,Math.min(EDIT_RIGHT,points[i+1].x-EDIT_GAP))];
+}
 const distance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*ASPECT);
 const mid=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,r:(a.r+b.r)*.5});
 const offset=(p,n,amount)=>({x:p.x+n.x*amount,y:p.y+n.y*amount/ASPECT});
@@ -51,7 +50,7 @@ function bankPins(input){
 
 function normalise(input){
  const outer=input?.bank==='outer';
- const defaults=outer?previousChannel.map((p,i)=>({...p,y:outerBank[i]})):channel;
+ const defaults=channel.map((p,i)=>({...p,y:outer?outerBank[i]:p.y}));
  const raw=selectablePoints(input?.points)?input.points:defaults;
  const points=defaults.slice(0,FIRST_BEND);
  for(let i=FIRST_BEND;i<raw.length-1;i++){
@@ -67,10 +66,8 @@ function normalise(input){
   const q=input.objects.find(p=>p?.id===id);
   if(!Number.isFinite(q?.x)||!Number.isFinite(q?.y))continue;
   const position={x:clamp(q.x,minX,maxX),y:clamp(q.y,minY,maxY)};
-  if(id===waterfall.id){
-   Object.assign(layout.objects[0],position);
-   if(q.stored===true)layout.objects[0].stored=true;
-  }else layout.objects.push({id,kind:'stepping-stones',...position});
+  if(id===waterfall.id)Object.assign(layout.objects[0],position);
+  else layout.objects.push({id,kind:'stepping-stones',...position});
  }
  return layout;
 }
@@ -113,28 +110,21 @@ function outline(line,spread){
 }
 
 function bankGeometry(main,spread=1){
- const outlines=[outline(main,spread)],bins=[],bands=[];
+ const outlines=[outline(main,spread)],bins=[];
  for(const [index,polygon] of outlines.entries()){
   for(let i=0;i<polygon.length;i++){
    const a=polygon[i],b=polygon[(i+1)%polygon.length];
    const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x);
-   const top=Math.min(a.y,b.y),bottom=Math.max(a.y,b.y);
-   for(let k=Math.floor((left+1)/BIN);k<=Math.floor((right+1)/BIN);k++){
-    (bins[k]??=[]).push({a,b,index,left,right});
-    const band=bands[k]??={top,bottom};
-    band.top=Math.min(band.top,top);
-    band.bottom=Math.max(band.bottom,bottom);
-   }
+   for(let k=Math.floor((left+1)/BIN);k<=Math.floor((right+1)/BIN);k++)(bins[k]??=[]).push({a,b,index,left,right});
   }
  }
  const box=outlines.flat().reduce((v,p)=>({x0:Math.min(v.x0,p.x),x1:Math.max(v.x1,p.x),y0:Math.min(v.y0,p.y),y1:Math.max(v.y1,p.y)}),{x0:Infinity,x1:-Infinity,y0:Infinity,y1:-Infinity});
- return {main,outlines,bins,box,bands};
+ return {main,outlines,bins,box};
 }
 
 function geometry(layout){
  const g={...bankGeometry(smooth(layout.points)),crossings:[],fixtures:[]};
  for(const p of layout.objects){
-  if(p.stored)continue;
   const anchor=projection(g.main,p);
   if(anchor.d>.17)continue;
   if(p.kind==='waterfall'){g.fixtures.push({...p,x:anchor.x,y:anchor.y,normal:anchor.normal});continue;}
@@ -215,23 +205,6 @@ function onStep(g,p){return g.crossings.some(c=>c.nodes.some((b,i)=>i>0&&onLink(
 function stepLink(g,a,b){return g.crossings.some(c=>c.nodes.some((q,i)=>i>0&&onLink(a,c.nodes[i-1],q)&&onLink(b,c.nodes[i-1],q)));}
 function overlaps(g,left,top,right,bottom){return right>=g.box.x0&&left<=g.box.x1&&bottom>=g.box.y0&&top<=g.box.y1;}
 
-// Inside every x-bin, the channel is between the lowest and highest bank edges.
-// A segment outside those bands cannot hit water at any of the route samples.
-function overlapsSegment(g,a,b,left,top,right,bottom){
- if(!overlaps(g,left,top,right,bottom))return false;
- const slope=b.x===a.x?0:(b.y-a.y)/(b.x-a.x),margin=1e-9;
- const first=Math.floor((Math.max(left,g.box.x0)+1)/BIN),last=Math.floor((Math.min(right,g.box.x1)+1)/BIN);
- for(let k=first;k<=last;k++){
-  const band=g.bands[k];
-  if(!band||bottom+margin<band.top||top-margin>band.bottom)continue;
-  if(a.x===b.x)return true;
-  const x0=Math.max(left,k*BIN-1-margin),x1=Math.min(right,(k+1)*BIN-1+margin);
-  const y0=a.y+(x0-a.x)*slope,y1=a.y+(x1-a.x)*slope;
-  if(Math.max(y0,y1)+margin>=band.top&&Math.min(y0,y1)-margin<=band.bottom)return true;
- }
- return false;
-}
-
 function crossedBank(g){
  const turn=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
  return g.bins.some(edges=>edges.some(({a,b},i)=>{
@@ -259,7 +232,7 @@ function coversFootprint(g,{x,y,rx,ry}){
  return false;
 }
 
-// A creek with no passable crossing separates its banks if the centre line spans the walking area
+// A closed creek separates its banks if the centre line spans the whole walking area
 // and has enough water around it that a walking sample cannot jump across it.
 function partition(g,box,stride){
  const line=g.main;
@@ -312,51 +285,54 @@ function covers(g,box){
 }
 
 function snap(layout,g=geometry(layout)){
- if(g.fixtures.length!==layout.objects.filter(p=>!p.stored).length)return null;
+ if(g.fixtures.length!==layout.objects.length)return null;
  if(g.fixtures.some(p=>p.x<minX||p.x>maxX||p.y<minY||p.y>maxY))return null;
  if(g.fixtures.some((p,i)=>g.fixtures.slice(0,i).some(q=>distance(p,q)<.20)))return null;
- return {...layout,objects:layout.objects.map(p=>{
-  if(p.stored)return p;
-  const q=g.fixtures.find(q=>q.id===p.id);
-  return {...p,x:q.x,y:q.y};
- })};
+ return {...layout,objects:layout.objects.map(p=>{const q=g.fixtures.find(q=>q.id===p.id);return {...p,x:q.x,y:q.y};})};
 }
 
 function samePoints(a,b){
  return a.points.length===b.points?.length&&a.points.every((p,i)=>p.x===b.points[i].x&&p.y===b.points[i].y&&p.r===b.points[i].r);
 }
 
+function resizeBends(points,count){
+ const resized=points.slice();
+ if(!selectablePoints(points)||!Number.isInteger(count)||count<minBends||count>maxBends)return resized;
+ while(bendCount(resized)<count){
+  let split=FIRST_BEND+1,span=0;
+  for(let i=FIRST_BEND+1;i<resized.length-1;i++){
+   const gap=resized[i].x-resized[i-1].x;
+   if(gap>span){span=gap;split=i;}
+  }
+  resized.splice(split,0,mid(resized[split-1],resized[split]));
+ }
+ while(bendCount(resized)>count){
+  let remove=FIRST_BEND+1,impact=Infinity;
+  for(let i=FIRST_BEND+1;i<resized.length-2;i++){
+   const a=resized[i-1],p=resized[i],b=resized[i+1];
+   const offset=projection([a,b],p).d*(b.x-a.x);
+   if(offset<impact){impact=offset;remove=i;}
+  }
+  resized.splice(remove,1);
+ }
+ return resized;
+}
+
+const presetSlots=Object.freeze(['1','2','3']);
+function presetShape(points,bank){
+ const layout=normalise({points,bank});
+ return {points:layout.points,...(layout.bank?{bank:layout.bank}:{})};
+}
 function withPoints(saved,points){
  const layout=normalise({...saved,points});
  if(samePoints(saved,layout))return layout;
  const line=smooth(layout.points);
  for(const p of layout.objects){
-  if(p.stored)continue;
   const i=line.findIndex(q=>q.x>=p.x),a=line[i-1],b=line[i];
   p.y=a.y+(b.y-a.y)*(p.x-a.x)/(b.x-a.x);
  }
  return layout;
 }
 
-// Used once for old saves and for the scenery in recorded moments.
-function fixedLayout(input){
- const saved=normalise(input);
- const same=!saved.bank&&samePoints(saved,defaultLayout);
- const moved=same?saved:withPoints({...saved,bank:undefined},defaultLayout.points);
- const fitted=snap(moved);
- if(fitted)return {layout:fitted,storedCrossings:[]};
- const layout=snap({...moved,objects:moved.objects.slice(0,1)})??snap(defaults());
- const storedCrossings=[];
- for(const crossing of moved.objects.slice(1)){
-  const next=snap({...layout,objects:[...layout.objects,crossing]});
-  if(next)layout.objects=next.objects;
-  else{
-   const {id,x,y}=saved.objects.find(p=>p.id===crossing.id);
-   storedCrossings.push({id,x,y});
-  }
- }
- return {layout,storedCrossings};
-}
-
-return Object.freeze({defaultLayout,fixedLayout,defaults,previousDefaults,legacyDefaults,crossingIds,bankPropIds,bankPins,minX,maxX,minY,maxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,overlapsSegment,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints});
+return Object.freeze({defaultLayout,defaults,legacyDefaults,crossingIds,bankPropIds,bankPins,bendCount,bendIndex,selectablePoints,resizeBends,minBends,maxBends,limits,minX,maxX,minY,maxY,editMinY,editMaxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints,presetShape,presetSlots});
 });

@@ -89,19 +89,13 @@ function step(s,rng,event){init(s);const w=s.weather,e=s.environment,cal=calenda
 function area(p){return .04*(p.species==='neolbi'?2.25:p.species==='superbum'?2.89:p.species==='jureong'?2:1)*([.65,.78,.9,1][p.visualStage||0]**2);}
 function nearest(s,p){return s.patches.reduce((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)<Math.hypot(b.x-p.x,b.y-p.y)?a:b);}
 function water(s,p,coverFraction){const W=typeof module==='object'?require('./weather-care.js'):globalThis.ForestWeatherCare,Sh=typeof module==='object'?require('./shelter.js'):globalThis.ForestShelter;
- const falling=precipitation(s,'snow'),snow=12/60*falling*p.exposure,fog=0;s.ledger.snow+=snow;s.ledger.condensation+=fog;
+ const snow=12/60*precipitation(s,'snow')*p.exposure,fog=0;s.ledger.snow+=snow;s.ledger.condensation+=fog;
  let roof=snow*clamp(coverFraction,0,1),ground=snow-roof;const cap=12*p.exposure;
- if(snow>0){
-  const heads=s.individuals.filter(q=>q.active&&!q.mounted&&nearest(s,q).id===p.id&&!Sh.inside(s,q)).sort((a,b)=>a.id.localeCompare(b.id));
-  for(const q of heads){const sheltered=q.species==='neolbi'&&W.live(s,q),budget=sheltered?roof:ground,amount=Math.min(budget,12/60*falling*area(q)*(1-W.rainCover(s,q)),Math.max(0,12*area(q)-q.snowWater));q.snowWater+=amount;if(sheltered)roof-=amount;else ground-=amount;}
- }
+ const heads=s.individuals.filter(q=>q.active&&!q.mounted&&!Sh.inside(s,q)&&nearest(s,q).id===p.id).sort((a,b)=>a.id.localeCompare(b.id));
+ for(const q of heads){const budget=q.species==='neolbi'&&W.live(s,q)?roof:ground,amount=Math.min(budget,12/60*precipitation(s,'snow')*area(q)*(1-W.rainCover(s,q)),Math.max(0,12*area(q)-q.snowWater));q.snowWater+=amount;if(q.species==='neolbi'&&W.live(s,q))roof-=amount;else ground-=amount;}
  for(const [key,input]of [['roofSnow',roof],['snowWater',ground]]){const stored=Math.min(input,Math.max(0,cap-p[key]));p[key]+=stored;s.ledger.outflow+=input-stored;}
  let melt=0,roofMelt=0;if(s.climate.T>30){const rate=p.exposure*(.2+1.8*clamp((s.climate.T-30)/40,0,1))/60;const total=p.snowWater+p.roofSnow;if(total>0){const amount=Math.min(total,rate);roofMelt=amount*p.roofSnow/total;melt=amount-roofMelt;p.roofSnow=Math.max(0,p.roofSnow-roofMelt);p.snowWater=Math.max(0,p.snowWater-melt);}}
- for(const q of s.individuals){
-  if(!q.snowWater||nearest(s,q).id!==p.id)continue;
-  if(s.climate.T>30){const amount=Math.min(q.snowWater,area(q)*(.2+1.8*clamp((s.climate.T-30)/40,0,1))/60);q.snowWater-=amount;melt+=amount;}
-  if(q.active&&q.action==='groom'&&q.snowWater>.001){const shed=Math.min(q.snowWater,area(q)*.25,Math.max(0,cap-p.snowWater));if(shed>0){q.snowWater-=shed;p.snowWater+=shed;q.snowShedTick=s.worldTick;}}
- }
+ for(const q of s.individuals.filter(q=>nearest(s,q).id===p.id)){if(s.climate.T>30){const amount=Math.min(q.snowWater,area(q)*(.2+1.8*clamp((s.climate.T-30)/40,0,1))/60);q.snowWater-=amount;melt+=amount;}if(q.active&&q.action==='groom'&&q.snowWater>.001){const shed=Math.min(q.snowWater,area(q)*.25,Math.max(0,cap-p.snowWater));if(shed>0){q.snowWater-=shed;p.snowWater+=shed;q.snowShedTick=s.worldTick;}}}
  return {ground:fog+melt,roofMelt,rootRain:precipitation(s,'rain')};}
 
 function validate(s){const e=s.environment;if(!e||e.version!==1||!CLIMATES[e.climate]||e.climateMode!==undefined&&!['season','fixed'].includes(e.climateMode)||!Number.isFinite(e.lastStormEnd)||!Number.isFinite(e.seasonStart)||e.calendar!==undefined&&!Number.isFinite(e.calendar?.start))throw Error('환경 기록을 확인해 주세요.');if(e.cherryThawTick!=null&&(!Number.isSafeInteger(e.cherryThawTick)||e.cherryThawTick<0||e.cherryThawTick>s.worldTick))throw Error('해빙 기록을 확인해 주세요.');if(e.storm&&(!['prelude','peak','tail'].includes(e.storm.phase)||!Number.isFinite(e.storm.remaining)||e.storm.remaining<0||e.storm.remaining>60))throw Error('폭풍 기록을 확인해 주세요.');for(const p of s.individuals)if(!Number.isFinite(p.snowWater)||p.snowWater<0||p.snowWater>12*area(p)+1e-6)throw Error('친구의 적설 기록을 확인해 주세요.');for(const p of s.patches)for(const key of ['snowWater','roofSnow'])if(!Number.isFinite(p[key])||p[key]<0||p[key]>12*p.exposure+1e-6)throw Error('적설 기록을 확인해 주세요.');for(const k of ['snow','condensation'])if(!Number.isFinite(s.ledger[k])||s.ledger[k]<0)throw Error('환경 물 원장을 확인해 주세요.');}

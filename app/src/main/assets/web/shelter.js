@@ -55,26 +55,10 @@ function outdoorBounds(f,p){
   top:(t.y+(rock?0:8)*t.sy)/576-b.bottom,bottom:(t.y+(rock?330:302)*t.sy)/576-b.top};
 }
 
-function fits(f,p,q=p){return fitsOutline(polygon(f),p,q);}
-function fitsOutline(poly,p,q){const points=outline(p,q);return points.every((a,i)=>{const b=points[(i+1)%points.length],n=Math.ceil(Math.hypot((b.x-a.x)*360,(b.y-a.y)*576));for(let j=0;j<=n;j++)if(!inPoly({x:a.x+(b.x-a.x)*j/Math.max(1,n),y:a.y+(b.y-a.y)*j/Math.max(1,n)},poly))return false;return true;});}
+function fits(f,p,q=p){const poly=polygon(f),points=outline(p,q);return points.every((a,i)=>{const b=points[(i+1)%points.length],n=Math.ceil(Math.hypot((b.x-a.x)*360,(b.y-a.y)*576));for(let j=0;j<=n;j++)if(!inPoly({x:a.x+(b.x-a.x)*j/Math.max(1,n),y:a.y+(b.y-a.y)*j/Math.max(1,n)},poly))return false;return true;});}
 function overlap(p,q,r,z=r){const a=bounds(p,q),b=bounds(r,z),gap=1/360;return a.left<b.right+gap&&a.right+gap>b.left&&a.top<b.bottom&&a.bottom>b.top;}
 function facility(s,id){return s.shelters?.facilities.find(f=>f.id===id);}
-// The polygon is shared by copies of the same room. Seated friends keep the same outline across ticks.
-const occupiedFits=new WeakMap();
-function inside(s,p){
- const a=p.shelter;
- if(!p.active||p.mounted||a?.phase!=='restingInside'||!(Math.hypot((p.x-a.x)*360,(p.y-a.y)*576)<.5))return false;
- const f=facility(s,a.facilityId);
- if(!f)return false;
- const poly=polygon(f),key=[p.species,stage(p),p.x,p.y].join(':');
- let fitsByPose=occupiedFits.get(poly);
- if(!fitsByPose){fitsByPose=new Map();occupiedFits.set(poly,fitsByPose);}
- if(fitsByPose.has(key))return fitsByPose.get(key);
- if(fitsByPose.size>=100)fitsByPose.clear();
- const fits=fitsOutline(poly,p,p);
- fitsByPose.set(key,fits);
- return fits;
-}
+function inside(s,p){const a=p.shelter,f=facility(s,a?.facilityId);return !!(p.active&&!p.mounted&&a?.phase==='restingInside'&&f&&fits(f,p)&&Math.hypot((p.x-a.x)*360,(p.y-a.y)*576)<.5);}
 function cover(s,q){return s.shelters?.facilities.find(f=>inPoly(q,polygon(f)))||null;}
 function underArt(s,q){
  const x=q.x*360,y=q.y*576;
@@ -87,49 +71,10 @@ function occupied(a){return ['restingInside','exiting'].includes(a?.phase);}
 function ledger(s,f,exclude){let used=0,reserved=0,friends=0;for(const p of s.individuals){const a=p.shelter;if(p.id===exclude||!p.active||p.mounted||a?.facilityId!==f.id)continue;if(occupied(a)){used+=a.units||0;friends++;}else if(['moving','entering','held'].includes(a.phase)){reserved+=a.units||0;friends++;}}return {used,reserved,free:capacity(f)-used-reserved,total:capacity(f),friends,seats:seats(f)};}
 function entry(f,seat){const t=transform(f);return {x:seat?.x??(t.x+(f.flip?98:122)+t.extra/2)/360,y:(t.y+330*t.sy+24)/576};}
 const seatCache=new Map();
-function* seatGrid(t){
- // Prefer seats along the side so a large friend leaves room for a second one.
- for(let x=t.x+54;x<=t.x+185+t.extra;x+=2)
-  for(let y=t.y+145*t.sy/.55;y>=t.y+94*t.sy/.55;y-=2)
-   yield {x:x/360,y:y/576};
-}
-function* candidates(f,p){
- const key=[f.kind,f.level,f.x,f.y,!!f.flip,p.species,stage(p)].join(':');
- let cache=seatCache.get(key);
- if(!cache){
-  if(seatCache.size>=100)seatCache.delete(seatCache.keys().next().value);
-  cache={grid:seatGrid(transform(f)),seats:[],done:false};
-  seatCache.set(key,cache);
- }
- for(let i=0;;i++){
-  while(i>=cache.seats.length&&!cache.done){
-   const {value,done}=cache.grid.next();
-   cache.done=done;
-   if(!done&&fits(f,p,value))cache.seats.push(value);
-  }
-  if(i>=cache.seats.length)return;
-  yield cache.seats[i];
- }
-}
+function candidates(f,p){const key=[f.level,f.x,f.y,p.species,stage(p)].join(':');if(seatCache.has(key))return seatCache.get(key);const t=transform(f),qs=[],xs=[];for(let x=t.x+54;x<=t.x+185+t.extra;x+=2)xs.push(x);/* 0.6.17: Elephan no longer prefers the centre of the base shelter; a side seat leaves a contiguous seat for a regular friend (12 units = Elephan 8 + friend 4). */for(const x of xs)for(let y=t.y+145*t.sy/.55;y>=t.y+94*t.sy/.55;y-=2){const q={x:x/360,y:y/576};if(fits(f,p,q))qs.push(q);}if(seatCache.size>100)seatCache.clear();seatCache.set(key,qs);return qs;}
 function room(s,f,p,next=p){const v=ledger(s,f,p.id);return v.free>=units(next)&&v.friends<seats(f);}
-function seat(s,f,p,reachable=()=>true){
- if(!room(s,f,p))return null;
- for(const q of candidates(f,p)){
-  if(!s.individuals.some(z=>z.id!==p.id&&z.active&&!z.mounted&&overlap(p,q,z,z.shelter?.facilityId===f.id?z.shelter:z))&&reachable(q))return q;
- }
- return null;
-}
+function seat(s,f,p,reachable=()=>true){if(!room(s,f,p))return null;return candidates(f,p).find(q=>!s.individuals.some(z=>z.id!==p.id&&z.active&&!z.mounted&&(z.shelter?.facilityId===f.id?overlap(p,q,z,z.shelter):overlap(p,q,z)))&&reachable(q))||null;}
 
-function reachableSeat(s,f,p,Space,allows=()=>true){
- const entrances=new Map();
- const canReach=Space.reachability?Space.reachability(s,p,p.id,Space.route):q=>!!Space.route(s,p,q,p.id);
- return seat(s,f,p,q=>{
-  if(!allows(q))return false;
-  // Seats in different rows can share the same doorway point.
-  if(!entrances.has(q.x))entrances.set(q.x,canReach(entry(f,q)));
-  return entrances.get(q.x);
- });
-}
 function exposure(s,p){const W=typeof module==='object'?require('./weather-care.js'):globalThis.ForestWeatherCare;return W.wind(s,p);}
 function priority(s,p){return exposure(s,p)>=60||p.burden>=60||p.B<20?0:p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=10||p.energy<40||p.nutrition<40?1:2;}
 function wants(s,p){if(s.objects)return p.active&&!p.mounted&&!(p.restCooldown>s.worldTick)&&(p.objectTask?p.objectTask.object==='shelter':p.action==='rest'&&p.target==='shelter');const session=s.social?.sessions.find(a=>a.type==='CANOPY'&&a.phase==='rest'&&a.ids.includes(p.id)),host=session&&s.individuals.find(z=>z.id===session.ids[0]);if(session&&host&&s.weather.wind<70&&host.braceSeconds<10&&p.B>=35&&p.energy>=40&&p.nutrition>=40&&p.burden<40&&!p.wetRecovery&&!p.leafRecovery&&p.damage<30)return false;return p.active&&!p.mounted&&(priority(s,p)<2||!(p.restCooldown>s.worldTick)&&p.action==='rest'&&p.target==='shelter');}
@@ -138,7 +83,7 @@ function reserve(s,p,Space){
  const avoid=(p.shelterAvoid||[]).filter(v=>v.until>s.worldTick);
  if(avoid.length)p.shelterAvoid=avoid;else delete p.shelterAvoid;
  const options=s.shelters.facilities.flatMap(f=>{
-  const q=reachableSeat(s,f,p,Space,q=>!avoid.some(v=>(!v.facilityId||v.facilityId===f.id)&&Math.hypot(v.x-q.x,v.y-q.y)<.035));
+  const q=seat(s,f,p,q=>!avoid.some(v=>(!v.facilityId||v.facilityId===f.id)&&Math.hypot(v.x-q.x,v.y-q.y)<.035)&&!!Space.route(s,p,entry(f,q),p.id));
   return q?[{f,q,recent:avoid.some(v=>v.facilityId===f.id)}]:[];
  }).sort((a,b)=>Number(a.recent)-Number(b.recent)||Space.distance(p,entry(a.f,a.q))-Space.distance(p,entry(b.f,b.q))||a.f.id.localeCompare(b.f.id));
  if(options.length){
@@ -147,7 +92,7 @@ function reserve(s,p,Space){
   p.shelter={phase:fits(f,p)?'entering':'moving',facilityId:f.id,...q,units:units(p),since:p.shelter?.since??s.worldTick,expires:s.worldTick+Math.min(60,Math.ceil(1.5*(Space.distance(p,e)+Space.distance(e,q))/Space.gait(p,s).speed)+10),revision:f.revision,stalled:0};
   delete p.walkPlan;return true;
  }
- p.shelter.waitReason=s.shelters.facilities.some(f=>seat(s,f,p))?'path':s.shelters.facilities.every(f=>ledger(s,f,p.id).free<units(p))?'capacity':s.shelters.facilities.every(f=>!room(s,f,p))?'crowd':s.shelters.facilities.every(f=>candidates(f,p).next().done)?'shape':'traffic';return false;}
+ p.shelter.waitReason=s.shelters.facilities.some(f=>seat(s,f,p))?'path':s.shelters.facilities.every(f=>ledger(s,f,p.id).free<units(p))?'capacity':s.shelters.facilities.every(f=>!room(s,f,p))?'crowd':s.shelters.facilities.every(f=>!candidates(f,p).length)?'shape':'traffic';return false;}
 function projectedNeed(s){const live=s.individuals.filter(p=>p.active&&!p.mounted),planned=[...new Set([...live,...s.shelters.plannedRoster.map(id=>s.individuals.find(p=>p.id===id)||s.recruitment?.visitor?.pet).filter(Boolean)])].slice(0,50);   /* 0.8.2: every friend in the garden is planned for at adult size (the roster screen is gone) */return Math.max(live.reduce((n,p)=>n+units(p),0),...([live,planned].map(a=>a.reduce((n,p)=>n+((p.species==='superbum'||p.species==='neolbi')?8:4),0))));}
 function setPlanned(s,ids){if(!Array.isArray(ids)||ids.length>50||new Set(ids).size!==ids.length||ids.some(id=>!s.individuals.some(p=>p.id===id)&&!(s.recruitment?.visitor?.ready&&s.recruitment.visitor.pet.id===id)))throw Error('함께 지낼 친구를 다시 골라주세요.');s.shelters.plannedRoster=ids.slice();if(projectedNeed(s)>s.shelters.facilities.reduce((n,f)=>n+capacity(f),0))s.shelters.unlocked=true;}
 function intersects(f,p,q=p){const poly=polygon(f),out=outline(p,q);if(out.some(a=>inPoly(a,poly))||poly.some(a=>inPoly(a,out)))return true;for(let i=0;i<out.length;i++){const a=out[i],b=out[(i+1)%out.length],n=Math.ceil(Math.hypot((a.x-b.x)*360,(a.y-b.y)*576));for(let j=0;j<=n;j++)if(inPoly({x:a.x+(b.x-a.x)*j/Math.max(1,n),y:a.y+(b.y-a.y)*j/Math.max(1,n)},poly))return true;}return false;}
@@ -232,7 +177,7 @@ function prepare(s,held,Space){init(s);if(projectedNeed(s)>s.shelters.facilities
  const pending=s.individuals.filter(p=>!s.world?.lake?.swim?.ids.includes(p.id)&&wants(s,p)&&p.id!==held&&!p.shelter.facilityId).sort((a,b)=>priority(s,a)-priority(s,b)||(b.shelterRequest?.waited||0)-(a.shelterRequest?.waited||0)||(a.shelterRequest?.id||0)-(b.shelterRequest?.id||0)||a.id.localeCompare(b.id));
  if(s.shelters.nextGuest&&!pending.some(p=>p.id===s.shelters.nextGuest))delete s.shelters.nextGuest;
  const target=pending[0];if(target){for(const p of s.individuals.filter(p=>inside(s,p)&&p.recoveredSeconds>=10&&!holds(p))){const a=p.shelter,emergency=priority(s,target)===0,ordinary=(s.worldTick-(a.entered??s.worldTick)>=30&&(target.shelterRequest?.waited||0)>=60);if(!emergency&&!ordinary)continue;const q=safeExit(s,p,Space);if(q){a.phase='exiting';a.exitPoint=q;a.yielding=true;s.shelters.nextGuest=target.id;break;}}}
- let blockedNormal=false;for(const p of pending){if((blockedNormal||s.shelters.nextGuest&&s.shelters.nextGuest!==p.id)&&priority(s,p)===2){p.shelter.phase='waitingOutside';p.shelter.waitReason='turn';continue;}if(reserve(s,p,Space)){if(s.shelters.nextGuest===p.id)delete s.shelters.nextGuest;p.shapeFailures=0;}else{p.shelter.phase='waitingOutside';const geometric=s.shelters.facilities.every(f=>candidates(f,p).next().done);p.shapeFailures=geometric?(p.shapeFailures||0)+1:0;if(p.shapeFailures>=10)s.shelters.unlocked=true;blockedNormal=p.shelter.waitReason!=='path';}}
+ let blockedNormal=false;for(const p of pending){if((blockedNormal||s.shelters.nextGuest&&s.shelters.nextGuest!==p.id)&&priority(s,p)===2){p.shelter.phase='waitingOutside';p.shelter.waitReason='turn';continue;}if(reserve(s,p,Space)){if(s.shelters.nextGuest===p.id)delete s.shelters.nextGuest;p.shapeFailures=0;}else{p.shelter.phase='waitingOutside';const geometric=s.shelters.facilities.every(f=>!candidates(f,p).length);p.shapeFailures=geometric?(p.shapeFailures||0)+1:0;if(p.shapeFailures>=10)s.shelters.unlocked=true;blockedNormal=p.shelter.waitReason!=='path';}}
  stageDoorQueues(s,pending,held,Space);
 }
 function waitPoint(s,p,Space){
@@ -312,51 +257,30 @@ function move(s,p,Space){
  return {...m,arrived:inside(s,p),kind:inside(s,p)?'rest':m.kind};
 }
 function overlapsPathBounds(s,left,top,right,bottom){
- return (s.shelters?.facilities||[]).some(f=>pathOverlap(transform(f),left,top,right,bottom));
-}
-function pathOverlap(t,left,top,right,bottom){
  const margin=1e-7;
- return right*360+margin>=t.x&&left*360-margin<=t.x+220+t.extra&&bottom*576+margin>=t.y&&top*576-margin<=t.y+280*t.sy;
-}
-function pathCrosses(t,a,b){
- const span=(start,end,left,right)=>{
-  const margin=1e-7;
-  if(start===end)return start+margin>=left&&start-margin<=right?[0,1]:null;
-  const u=(left-margin-start)/(end-start),v=(right+margin-start)/(end-start);
-  return [Math.min(u,v),Math.max(u,v)];
- };
- const x=span(a.x*360,b.x*360,t.x,t.x+220+t.extra);
- if(!x)return false;
- const y=span(a.y*576,b.y*576,t.y,t.y+280*t.sy);
- return !!y&&Math.max(0,x[0],y[0])<=Math.min(1,x[1],y[1]);
+ for(const f of s.shelters?.facilities||[]){
+  const t=transform(f);
+  if(right*360+margin>=t.x&&left*360-margin<=t.x+220+t.extra&&bottom*576+margin>=t.y&&top*576-margin<=t.y+280*t.sy)return true;
+ }
+ return false;
 }
 function blocked(s,q,id){
  const assigned=s.individuals.find(p=>p.id===id)?.shelter;
  const x=q.x*360,y=q.y*576;
  for(const f of s.shelters?.facilities||[]){
-  if(wallHit(f,transform(f),q,x,y,assigned))return true;
+  const t=transform(f);
+  // The room, walls and projected rock surface are all inside this art-space box.
+  if(x<t.x||x>t.x+220+t.extra||y<t.y||y>t.y+280*t.sy)continue;
+  const inRoom=inPoly(q,polygon(f));
+  const usesDoor=assigned?.facilityId===f.id&&assigned.phase!=='moving';
+  if(isRock(f)&&!usesDoor){
+   const artX=(x-t.x)*500/(220+t.extra),artY=(y-t.y)/t.sy;
+   if(inPoly({x:f.flip?500-artX:artX,y:artY},ROCK_SURFACE))return true;
+   if(inRoom)return true;
+  }else if(inRoom&&assigned?.facilityId!==f.id)return true;
+  if(x>t.x+25&&x<t.x+200+t.extra&&y>t.y+20&&y<t.y+200*t.sy&&!inRoom)return true;
  }
  return false;
-}
-function wallHit(f,t,q,x,y,assigned){
- // The room, walls and projected rock surface are all inside this art-space box.
- if(x<t.x||x>t.x+220+t.extra||y<t.y||y>t.y+280*t.sy)return false;
- const inRoom=inPoly(q,polygon(f)),ownRoom=assigned?.facilityId===f.id;
- if(isRock(f)&&!(ownRoom&&assigned.phase!=='moving')){
-  const artX=(x-t.x)*500/(220+t.extra),artY=(y-t.y)/t.sy;
-  if(inPoly({x:f.flip?500-artX:artX,y:artY},ROCK_SURFACE)||inRoom)return true;
- }else if(inRoom&&!ownRoom)return true;
- return x>t.x+25&&x<t.x+200+t.extra&&y>t.y+20&&y<t.y+200*t.sy&&!inRoom;
-}
-function pathWalls(s,assigned){
- const rooms=(s.shelters?.facilities||[]).map(f=>({f,t:transform(f)}));
- return {
-  crosses(a,b){return rooms.some(({t})=>pathCrosses(t,a,b));},
-  blocked(q){
-   const x=q.x*360,y=q.y*576;
-   return rooms.some(({f,t})=>wallHit(f,t,q,x,y,assigned));
-  }
- };
 }
 function label(s,p){
  const a=p.shelter,rock=isRock(facility(s,a?.facilityId)),name=rock?'바위쉼터':'쉼터';
@@ -417,7 +341,7 @@ function springApproaches(s,Space){
  const O=typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
  return O.springs(s).map(O.objectId).map(id=>({id,point:Space.socket(s,id)}));
 }
-function placementFootprintError(s,f,replaceId){
+function placementError(s,f,replaceId){
  const Trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
  if(Trees.active(s).some(t=>World.boxesOverlap(setupBounds(f),Trees.extent(t))))return '나무 줄기와 쉼터 입구를 떨어뜨려 놓아주세요.';
  if(![f.x,f.y].every(Number.isFinite))return '쉼터 배치를 확인해 주세요.';
@@ -428,13 +352,7 @@ function placementFootprintError(s,f,replaceId){
  for(const z of s.shelters.facilities.filter(z=>z.id!==replaceId)){const q=transform(z);if(box.l<q.x+210+q.extra&&box.r>q.x+20&&box.t<q.y+318*q.sy&&box.b>q.y+20)return '다른 쉼터와 입구가 겹쳐요.';}
  const O=typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
  for(const z of [...s.patches.filter(z=>z.id!=='shelter'),...O.springs(s)]){const x=z.x*360,y=z.y*576;if(x>box.l-20&&x<box.r+20&&y>box.t-5&&y<box.b+18)return '주변 지형을 조금 옮겨 쉼터와 출입 공간을 비워주세요.';}
- if(s.individuals.some(p=>p.active&&p.x*360>box.l&&p.x*360<box.r&&p.y*576>box.t&&p.y*576<box.b))return '친구가 있는 자리를 비워주세요.';
- return null;
-}
-function placementError(s,f,replaceId){
- const error=placementFootprintError(s,f,replaceId);
- if(error)return error;
- const candidate=World.streamDryState({...s,shelters:{...s.shelters,facilities:s.shelters.facilities.filter(z=>z.id!==replaceId).concat(f)}});if(World.streamPreviewOpen(s)){
+ if(s.individuals.some(p=>p.active&&p.x*360>box.l&&p.x*360<box.r&&p.y*576>box.t&&p.y*576<box.b))return '친구가 있는 자리를 비워주세요.';const candidate=World.streamDryState({...s,shelters:{...s.shelters,facilities:s.shelters.facilities.filter(z=>z.id!==replaceId).concat(f)}});if(World.streamPreviewOpen(s)){
   const Creek=typeof module==='object'?require('./creek-neighbors.js'):globalThis.ForestCreekNeighbors;
   const conflict=Creek.fixedSites(s).find(p=>World.inside(s,p,setupBounds(f)))??Creek.displaced(s,candidate);
   if(conflict)return Object.assign(Error(Creek.collisionText(conflict)),{point:{x:conflict.x,y:conflict.y}});
@@ -481,15 +399,13 @@ function build(s,id,kind,point){
 function discoverSouth(s,event){
  if(!World.southReady(s))return false;
  const world={...s.world,regions:[...s.world.regions,'south']},candidate={...s,world};
- if(World.streamPreviewOpen(candidate)&&!world.waterway){
-  const waterway=World.streamLayout(candidate);
-  world.waterway={points:waterway.points,objects:waterway.objects};
- }
  // This is newly accessible ground. No existing object, reservation or path is edited.
  const f=[.73,.10,1.50,2.40].map(x=>({id:'shelter-'+s.shelters.nextId,kind:'stone',level:1,x,y:1.62,base:false,revision:0}))
   .find(f=>!placementError(candidate,f));
  if(!f)return false;
  s.world=world;s.shelters.facilities.push(f);s.shelters.nextId++;
+ const trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
+ trees.seedRegion(s,'south');
  s.discoveries[ROCK_SITE]={tick:s.worldTick,text:DISCOVERY,layout:s.layoutRevision};
  event?.(s,'world',DISCOVERY,{discovery:ROCK_SITE,guide:'south-expanse',viewPoint:{x:f.x,y:f.y}});
  return true;
@@ -498,5 +414,5 @@ function validate(s){const sh=s.shelters;if(!sh||sh.version!==1||!Number.isSafeI
  if((World.southOpen(s)?rocks<1||rocks>MAX_PER_TYPE:rocks!==0)||all.length-rocks>MAX_PER_TYPE)throw Error('쉼터 기록을 확인해 주세요.');
  const ids=new Set();for(const f of all){if(f.kind!==undefined&&(!isRock(f)||f.base)||ids.has(f.id)||(f.flip!==undefined&&typeof f.flip!=='boolean')||!/^shelter-\d+$/.test(f.id)||![1,2,3].includes(f.level)||!Number.isInteger(f.revision)||f.revision<0||!Number.isFinite(f.x)||!Number.isFinite(f.y)||!World.inside(s,f,World.inner(s,.08,.23,.15,.15))||Number(f.id.slice(8))>=sh.nextId)throw Error('쉼터 위치와 크기를 확인해 주세요.');ids.add(f.id);if(ledger(s,f).free<0)throw Error('쉼터 공간이 겹쳐요.');}if(sh.facilities.filter(f=>f.base).length!==1||!sh.facilities.some(f=>f.base&&f.id==='shelter-0'&&Number.isFinite(f.x)&&Number.isFinite(f.y)))   /* 1.2.6: the base shelter can be moved in 꾸미기 */throw Error('기본 쉼터 기록을 확인해 주세요.');for(const p of s.individuals){const a=p.shelter;if(!a||!PHASES.concat('held').includes(a.phase)||![0,1,2,3].includes(p.visualStage)||!Number.isFinite(a.since))throw Error('쉼터 상태를 확인해 주세요.');if(a.facilityId&&(!facility(s,a.facilityId)||![a.x,a.y,a.units].every(Number.isFinite)||a.units!==units(p)||!Number.isInteger(a.revision)))throw Error('쉼터 예약을 확인해 주세요.');}}
 function rebuild(s){init(s);const old=new Map(s.individuals.map(p=>[p.id,{...p.shelter}]));for(const p of s.individuals)p.shelter={phase:'outside',since:old.get(p.id)?.since??s.worldTick};for(const p of s.individuals.filter(p=>p.active&&!p.mounted).sort((a,b)=>a.id.localeCompare(b.id)))for(const f of s.shelters.facilities){if(fits(f,p)&&room(s,f,p)&&!s.individuals.some(z=>z.id!==p.id&&inside(s,z)&&overlap(p,p,z))){p.shelter={phase:'restingInside',facilityId:f.id,x:p.x,y:p.y,units:units(p),since:old.get(p.id)?.since??s.worldTick,revision:f.revision};break;}}return s;}
-return {canCopy,editBlocked,setupBounds,placementFootprintError,springApproaches,discoverSouth,isRock,name,standardRoom,storedFor,projectedNeed,seats,room,setPlanned,intersects,safeExit,recovered,outline,plan,build,init,stage,desiredStage,growth,units,capacity,shape,transform,sourceX,polygon,inPoly,bounds,outdoorBounds,fits,overlap,facility,inside,cover,underArt,ledger,entry,seat,reachableSeat,priority,wants,release,reserve,prepare,doorGoal,waitingAtDoor,move,pathWalls,overlapsPathBounds,blocked,label,validate,rebuild};
+return {canCopy,editBlocked,setupBounds,springApproaches,discoverSouth,isRock,name,standardRoom,storedFor,projectedNeed,seats,room,setPlanned,intersects,safeExit,recovered,outline,plan,build,init,stage,desiredStage,growth,units,capacity,shape,transform,sourceX,polygon,inPoly,bounds,outdoorBounds,fits,overlap,facility,inside,cover,underArt,ledger,entry,seat,priority,wants,release,reserve,prepare,doorGoal,waitingAtDoor,move,overlapsPathBounds,blocked,label,validate,rebuild};
 });

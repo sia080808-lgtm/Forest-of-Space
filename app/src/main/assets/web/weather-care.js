@@ -1,7 +1,6 @@
 (function(root,factory){const api=factory(typeof module==='object'?require('./neolbi.js'):root.ForestNeolbi);if(typeof module==='object')module.exports=api;else root.ForestWeatherCare=api;})(globalThis,function(N){
 'use strict';
 const Trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
-const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 const Sh=typeof module==='object'?require('./shelter.js'):globalThis.ForestShelter;
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
@@ -44,32 +43,7 @@ function rainRestoresWater(s,p,rain){
 function wind(s,p){const inside=p.mounted||Sh.inside(s,p);let a=s.weather.wind*(inside?.2:1);const h=host(s,p);if(h){const g=N.geometry(h),dir=s.weather.wind_dir||0,dx=p.x-h.x,dy=(p.y-h.y)*1.6;const downstream=dx*Math.cos(dir)+dy*Math.sin(dir)>0; if(downstream&&N.covers(h,p)&&g.rx>0)a*=1-U(h).wind;}if(s.objects&&!inside){const O=Obj();if(Math.cos(s.weather.wind_dir||0)<-.5&&O.patchesOf(s,'crevice').some(z=>O.fits(s,p,z.id,p,'rest')))a*=.5;}return clamp(inside?a:Math.min(a,s.weather.wind*(1-Trees.effects(s,p).wind)));}
 // Midpoint quadrature over each fixed logical patch footprint, independent of camera/FPS.
 const coverCache=new WeakMap();
-function copyForTick(from,to){
- const cache=coverCache.get(from);
- if(cache)coverCache.set(to,cache);
- return to;
-}
-function rainFraction(s,patch){
- const trees=Trees.active(s),hosts=s.individuals.filter(h=>h.species==='neolbi'&&live(s,h));
- // Get the live cover before each patch. A friend can gain enough water to open shelter for the next patch.
- const key=[
-  Trees.season(s),World.lakeOpen(s),
-  ...trees.flatMap(t=>[t.id,t.x,t.y,Trees.direction(t),Trees.coverScale(t)]),
-  ...(s.shelters?.facilities||[]).flatMap(f=>[f.id,f.level,f.x,f.y,!!f.flip]),
-  ...hosts.flatMap(h=>[h.id,h.x,h.y,N.growth(h),U(h).rain]),
-  ...Obj().patchesOf(s,'shade').flatMap(z=>[z.id,z.x,z.y])
- ].join(':');
- let cache=coverCache.get(s);
- if(!cache||cache.key!==key){cache={key,values:new Map()};coverCache.set(s,cache);}
- const patchKey=patch.x+':'+patch.y;
- if(cache.values.has(patchKey))return cache.values.get(patchKey);
- let sum=0;const n=12;
- for(let j=0;j<n;j++)for(let i=0;i<n;i++)sum+=rainCover(s,{x:patch.x+((i+.5)/n-.5)*.18,y:patch.y+((j+.5)/n-.5)*.18/1.6});
- if(cache.values.size>=128)cache.values.clear();
- const fraction=sum/(n*n);
- cache.values.set(patchKey,fraction);
- return fraction;
-}
+function rainFraction(s,patch){const hosts=s.individuals.filter(h=>h.species==='neolbi'&&live(s,h));const key=[...(Trees.all(s).length?[s.layoutRevision,Trees.season(s)]:[]),...(s.shelters?.facilities||[]).flatMap(f=>[f.id,f.level,f.x,f.y]),...hosts.flatMap(h=>[h.id,h.x,h.y,h.xp]),...s.patches.flatMap(z=>[z.x,z.y])].join(':');let cache=coverCache.get(s);if(!cache||cache.key!==key){cache={key,values:{}};coverCache.set(s,cache);}if(cache.values[patch.id]!==undefined)return cache.values[patch.id];let sum=0;const n=12;for(let j=0;j<n;j++)for(let i=0;i<n;i++)sum+=rainCover(s,{x:patch.x+((i+.5)/n-.5)*.18,y:patch.y+((j+.5)/n-.5)*.18/1.6});return cache.values[patch.id]=sum/(n*n);}
 function counters(s,p,a){const before=p.gustExposure;p.gustExposure=a>=60?Math.min(10,before+1):a<50?Math.max(0,before-2):before;p.windCalmSeconds=s.weather.wind<50?Math.min(20,p.windCalmSeconds+1):0;if(p.windCalmSeconds>=20)p.braceSeconds=0;return before;}
 function physiology(s,p,{safeCare=false,rootPressure=false}={}){const r=Math.max(p.Q*5,p.B),   /* SRS v2.34: 수분 includes root wetness */wet=p.wetSeconds||0;
  p.wetSeconds=r>=80?wet+1:0;p.wet85Seconds=r>=85?p.wet85Seconds+1:0;
@@ -88,5 +62,5 @@ function physiology(s,p,{safeCare=false,rootPressure=false}={}){const r=Math.max
 function offline(p){p.gustExposure=Math.max(0,p.gustExposure-2);p.windCalmSeconds=Math.min(20,p.windCalmSeconds+1);if(p.windCalmSeconds>=20)p.braceSeconds=0;if(p.Q<16)p.wetSeconds=0;if(p.Q<17)p.wet85Seconds=0;if(p.Q<12&&p.burden<30)p.wetRecovery=false;if(p.damage<20)p.leafRecovery=false;p.wetFilm=Math.max(0,p.wetFilm-.003);delete p.weatherExposure;}
 function validate(s){if(!Number.isFinite(s.weather.wind_dir)||Math.abs(s.weather.wind_dir)>Math.PI*2)throw Error('바람 방향 기록을 확인해 주세요.');for(const p of s.individuals){for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])if(!Number.isFinite(p[k])||p[k]<0||p[k]>(k==='gustExposure'||k==='braceSeconds'?10:k==='windCalmSeconds'?20:k==='wetFilm'?1:1e15))throw Error('날씨 노출 기록을 확인해 주세요.');for(const k of ['wetRecovery','leafRecovery'])if(typeof p[k]!=='boolean')throw Error('회복 기록을 확인해 주세요.');}}
 const limit=h=>U(h).limit;
-return {limit,init,healthy,leafFit,live,host,covered,rainCover,rainFraction,patchRain,rainReceipts,rainRestoresWater,wind,physiology,offline,validate,copyForTick};
+return {limit,init,healthy,leafFit,live,host,covered,rainCover,rainFraction,patchRain,rainReceipts,rainRestoresWater,wind,physiology,offline,validate};
 });

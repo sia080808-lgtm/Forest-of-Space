@@ -35,21 +35,18 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.Executors;
 
 /** Offline Android shell. The bridge is reachable only by bundled assets. */
 public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net/";
-    private static final int EXPORT = 40, IMPORT = 41, EXPORT_FRAME_REPORT = 42;
+    private static final int EXPORT = 40, IMPORT = 41;
     private static final int MAX_BYTES = 16 * 1024 * 1024;
     private WebView web;
     private AtomicFile state;
     private PhotoAlbum photoAlbum;
-    private final AndroidFrameTrace frameTrace = new AndroidFrameTrace();
     private String pendingExport;
     private boolean loaded, foreground;
-    private static long lastCheckpointArchive = 0;
-    private static final ForestSaveQueue SAVE_QUEUE = new ForestSaveQueue(Executors.newSingleThreadExecutor());
+    private long lastCheckpointArchive = 0;
     // No lambdas: the APK must run even when built with a dexer that does not desugar invokedynamic (0.6.12 crash).
     private static final java.io.FilenameFilter JSON_FILES = new java.io.FilenameFilter() { @Override public boolean accept(File d, String name) { return name.endsWith(".json"); } };
     private static final java.util.Comparator<File> NEWEST_FIRST = new java.util.Comparator<File>() { @Override public int compare(File x, File y) { return Long.compare(y.lastModified(), x.lastModified()); } };
@@ -107,10 +104,7 @@ public final class MainActivity extends Activity {
     private void message(String text) { js("window.RidleyApp && RidleyApp.notice(" + JSONObject.quote(text) + ")"); }
 
     public final class LocalBridge {
-        @JavascriptInterface public String read() {
-            synchronized (SAVE_QUEUE) { return readState(); }
-        }
-        private String readState() {
+        @JavascriptInterface public synchronized String read() {
             if (!state.getBaseFile().exists() && !new File(state.getBaseFile()+".bak").exists()) {
                 try { File legacy = new File(getFilesDir(), "ridleydesk-mobile.json");
                     return legacy.exists() ? new String(new AtomicFile(legacy).readFully(), StandardCharsets.UTF_8) : "";
@@ -119,38 +113,20 @@ public final class MainActivity extends Activity {
             try { return new String(state.readFully(), StandardCharsets.UTF_8); }
             catch (Exception e) { return "{\"storageError\":true}"; }
         }
-        private final ForestSaveQueue.Writer stateWriter = new ForestSaveQueue.Writer() {
-            @Override public boolean write(String json) { return writeState(json); }
-        };
-        @JavascriptInterface public boolean save(String json) {
-            return SAVE_QUEUE.save(json, stateWriter);
-        }
-        @JavascriptInterface public boolean saveInBackground(String json, final int request) {
-            if (json == null || json.length() > MAX_BYTES) return false;
-            SAVE_QUEUE.enqueue(json, stateWriter, new ForestSaveQueue.Completion() {
-                @Override public void finished(boolean saved) {
-                    js("window.RidleyApp && RidleyApp.checkpointFinished(" + request + "," + saved + ")");
-                }
-            });
-            return true;
-        }
-        private boolean writeState(String json) {
+        @JavascriptInterface public synchronized boolean save(String json) {
             FileOutputStream out = null;
             try {
                 byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
                 if (bytes.length > MAX_BYTES || new JSONObject(json).optInt("schema") != 1) return false;
                 long now = System.currentTimeMillis();
                 if (now - lastCheckpointArchive >= 60000 && state.getBaseFile().exists()) {
-                    if (!writeArchive(new String(state.readFully(), StandardCharsets.UTF_8))) return false;
+                    if (!archive(new String(state.readFully(), StandardCharsets.UTF_8))) return false;
                     lastCheckpointArchive = now;
                 }
                 out = state.startWrite(); out.write(bytes); state.finishWrite(out); return true;
             } catch (Exception e) { if (out != null) state.failWrite(out); return false; }
         }
-        @JavascriptInterface public boolean archive(String json) {
-            synchronized (SAVE_QUEUE) { return writeArchive(json); }
-        }
-        private boolean writeArchive(String json) {
+        @JavascriptInterface public synchronized boolean archive(String json) {
             File dir = new File(getFilesDir(), "forest-backups");
             if (!dir.exists() && !dir.mkdirs()) return false;
             AtomicFile backup = new AtomicFile(new File(dir, "backup-" + System.currentTimeMillis() + "-" + System.nanoTime() + ".json"));
@@ -167,10 +143,7 @@ public final class MainActivity extends Activity {
                 return true;
             } catch (Exception e) { if (out != null) backup.failWrite(out); return false; }
         }
-        @JavascriptInterface public String readArchive() {
-            synchronized (SAVE_QUEUE) { return readLatestArchive(); }
-        }
-        private String readLatestArchive() {
+        @JavascriptInterface public synchronized String readArchive() {
             File dir = new File(getFilesDir(), "forest-backups");
             File[] files = dir.listFiles(JSON_FILES);
             if (files == null) return "";
@@ -179,20 +152,12 @@ public final class MainActivity extends Activity {
             return "";
         }
         @JavascriptInterface public void exportBackup(String json) {
-            exportDocument(json, "Forest-of-Space-", EXPORT, MAX_BYTES);
-        }
-        @JavascriptInterface public boolean beginFrameMeasurement() { return frameTrace.start(getWindow()); }
-        @JavascriptInterface public String finishFrameMeasurement() { return frameTrace.finish(); }
-        @JavascriptInterface public void exportFrameReport(String json) {
-            exportDocument(json, "Forest-Frame-Trace-", EXPORT_FRAME_REPORT, 4 * 1024 * 1024);
-        }
-        private void exportDocument(String json, final String prefix, final int request, int maxBytes) {
-            if (json == null || json.length() > maxBytes) { message("내보낼 파일 크기가 너무 큽니다."); return; }
+            if (json.length() > MAX_BYTES) { message("백업 크기가 너무 큽니다."); return; }
             pendingExport = json;
             runOnUiThread(new Runnable() { @Override public void run() {
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE);
-                i.putExtra(Intent.EXTRA_TITLE, prefix + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".json");
-                try { startActivityForResult(i, request); } catch (Exception e) { pendingExport = null; message("파일 저장 앱을 열 수 없습니다."); }
+                i.putExtra(Intent.EXTRA_TITLE, "Forest-of-Space-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".json");
+                try { startActivityForResult(i, EXPORT); } catch (Exception e) { message("파일 저장 앱을 열 수 없습니다."); }
             } });
         }
         @JavascriptInterface public void importBackup() {
@@ -352,12 +317,12 @@ public final class MainActivity extends Activity {
         if (result != RESULT_OK || data == null || data.getData() == null) { pendingExport = null; return; }
         Uri uri = data.getData();
         try {
-            if ((request == EXPORT || request == EXPORT_FRAME_REPORT) && pendingExport != null) {
+            if (request == EXPORT && pendingExport != null) {
                 try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
                     if (out == null) throw new IllegalStateException();
                     out.write(pendingExport.getBytes(StandardCharsets.UTF_8));
                 }
-                pendingExport = null; message(request == EXPORT_FRAME_REPORT ? "프레임 기록 파일을 저장했어요." : "백업 파일을 저장했어요.");
+                pendingExport = null; message("백업 파일을 저장했어요.");
             } else if (request == IMPORT) {
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                 try (InputStream in = getContentResolver().openInputStream(uri)) {
@@ -381,5 +346,5 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume() { super.onResume(); foreground = true; if (web != null) { web.onResume(); if (loaded) web.evaluateJavascript("RidleyApp.nativeResume()", null); } }
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); /* No large backup payload in Bundle. */ }
-    @Override protected void onDestroy() { frameTrace.close(); if (web != null) { web.removeJavascriptInterface("RidleyNative"); web.destroy(); web = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { if (web != null) { web.removeJavascriptInterface("RidleyNative"); web.destroy(); web = null; } super.onDestroy(); }
 }

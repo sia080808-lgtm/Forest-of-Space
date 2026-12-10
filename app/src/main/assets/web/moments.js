@@ -1,5 +1,5 @@
 (function(root,factory){
- const api=factory(n=>typeof module==='object'?require('./'+n+'.js'):root[{'after-rain':'ForestAfterRain',friendship:'ForestFriendship',environment:'ForestEnvironment',objects:'ForestObjects',world:'ForestWorld',waterway:'ForestWaterway','warm-stone':'ForestWarmStone'}[n]]);
+ const api=factory(n=>typeof module==='object'?require('./'+n+'.js'):root[{'after-rain':'ForestAfterRain',friendship:'ForestFriendship',environment:'ForestEnvironment',objects:'ForestObjects',world:'ForestWorld','warm-stone':'ForestWarmStone'}[n]]);
  if(typeof module==='object')module.exports=api;else root.ForestMoments=api;
 })(globalThis,function(dep){
 'use strict';
@@ -78,77 +78,14 @@ function validClip(c){
    c.frames.every((frame,i)=>frame.people.length===2&&
    day(frame.tick)===day(c.tick)&&frame.tick===c.frames[0].tick+i));
 }
-function decodeSaved(raw){
- let saved;try{saved=raw?JSON.parse(raw):null;}catch{}
- const clips=Array.isArray(saved)?saved:saved?.clips;
- return {clips:Array.isArray(clips)?clips.filter(validClip):[],
-  deleted:Array.isArray(saved?.deleted)?saved.deleted.filter(e=>typeof e?.id==='string'&&Number.isSafeInteger(e.tick)):[]};
-}
-function create(storage,onStorageError,onLoad){
- const incremental=!!(storage?.load&&storage?.write),worlds=new Map();
- let current;
+function create(storage,onStorageError){
  let worldKey,lastTick,lastSample,records=[],deleted=[],onDisk=new Map(),shelfVisits=new Map(),skillDrafts=new Map(),warmDrafts=new Map();
  const pending=new Map(),leafClips=new Map(),snowDrafts=new Map();
  let sharedClip;
  let leafStep,previousLeafStep;
  function forgetLeaves(){leafClips.clear();leafStep=previousLeafStep=undefined;}
  function discard(){pending.clear();shelfVisits.clear();skillDrafts.clear();warmDrafts.clear();snowDrafts.clear();forgetLeaves();sharedClip=undefined;}
- function dropIdle(view){
-  if(view!==current&&!view.request&&!view.dirty)worlds.delete(view.key);
- }
- function storageError(view){
-  view.request=null;
-  view.retryAt=Date.now()+5000;
-  if(!view.failed){view.failed=true;onStorageError?.();}
-  dropIdle(view);
- }
- function flush(view){
-  if(!view.loaded||!view.dirty||view.request||Date.now()<view.retryAt)return;
-  const {clips,deleted}=view,byId=new Map(clips.map(c=>[c.id,c]));
-  const put=clips.filter(c=>{
-   const previous=view.saved.get(c.id);
-   // Read and star actions reuse the immutable scene payload.
-   return previous?.frames!==c.frames||previous?.background!==c.background;
-  });
-  const remove=[...view.saved.keys()].filter(id=>!byId.has(id));
-  const orderChanged=clips.length!==view.ids.length||clips.some((c,i)=>c.id!==view.ids[i]);
-  const flagsChanged=clips.some(c=>{
-   const previous=view.saved.get(c.id);
-   return previous?.starred!==c.starred||previous?.unread!==c.unread;
-  });
-  const ids=orderChanged?clips.map(c=>c.id):view.ids;
-  const metadata=orderChanged||flagsChanged||deleted!==view.savedDeleted?
-   {ids,deleted,flags:clips.map(c=>[c.starred??null,c.unread??null])}:null;
-  view.dirty=false;
-  if(!put.length&&!remove.length&&!metadata){dropIdle(view);return;}
-  view.request=Promise.resolve().then(()=>storage.write(view.key,{put,remove,metadata})).then(()=>{
-   Object.assign(view,{request:null,saved:byId,ids,savedDeleted:deleted,failed:false,retryAt:0});
-   flush(view);
-   dropIdle(view);
-  },()=>{
-   view.dirty=true;
-   storageError(view);
-  });
- }
- function load(view){
-  if(view.loaded||view.request||Date.now()<view.retryAt)return;
-  view.request=Promise.resolve().then(()=>storage.load(view.key,decodeSaved)).then(data=>{
-   const clips=data.clips.filter(validClip),removed=data.deleted;
-   Object.assign(view,{loaded:true,request:null,clips,deleted:removed,saved:new Map(clips.map(c=>[c.id,c])),
-    ids:clips.map(c=>c.id),savedDeleted:removed,failed:false,retryAt:0});
-   if(view===current){
-    records=clips;deleted=removed;
-    onLoad?.();
-   }else dropIdle(view);
-  },()=>storageError(view));
- }
  function save(clips=records,removed=deleted){
-  if(incremental){
-   if(!current.loaded)return false;
-   Object.assign(current,{clips,deleted:removed,dirty:true});
-   flush(current);
-   return true;
-  }
   try{
    storage?.setItem(worldKey,JSON.stringify({clips,deleted:removed}));
    if(storage?.setItem)onDisk=new Map(clips.map(c=>[c.id,c.tick]));
@@ -159,24 +96,13 @@ function create(storage,onStorageError,onLoad){
   const key=keyFor(s);
   if(key!==worldKey){
    worldKey=key;lastTick=lastSample=undefined;records=[];deleted=[];onDisk.clear();discard();
-   if(incremental){
-    const previous=current;
-    current=worlds.get(key)??{key,retryAt:0};
-    worlds.set(key,current);
-    if(current.loaded){records=current.clips;deleted=current.deleted;}
-    if(previous)dropIdle(previous);
-   }else{
-    try{
-     const saved=decodeSaved(storage?.getItem(key));
-     records=saved.clips;deleted=saved.deleted;
-     onDisk=new Map(records.map(c=>[c.id,c.tick]));
-    }catch{}
-   }
-  }
-  if(incremental){
-   load(current);
-   if(!current.loaded)return false;
-   flush(current);
+   try{
+    const raw=storage?.getItem(key);
+    const saved=raw?JSON.parse(raw):null;
+    const clips=Array.isArray(saved)?saved:saved?.clips;
+    if(Array.isArray(clips)){records=clips.filter(validClip);onDisk=new Map(records.map(c=>[c.id,c.tick]));}
+    if(Array.isArray(saved?.deleted))deleted=saved.deleted.filter(e=>typeof e?.id==='string'&&Number.isSafeInteger(e.tick));
+   }catch{}
   }
   if((lastTick??0)>s.worldTick){lastSample=undefined;discard();}
   if(lastTick===undefined||lastTick>s.worldTick||day(lastTick)!==day(s.worldTick)){
@@ -189,7 +115,6 @@ function create(storage,onStorageError,onLoad){
    }
   }
   lastTick=s.worldTick;
-  return true;
  }
  function background(s){
   return clone({...s,individuals:[],events:[],placeMemories:undefined,legacy:null,recruitment:{...s.recruitment,visitor:null}});
@@ -272,7 +197,7 @@ function create(storage,onStorageError,onLoad){
   return clip;
  }
  function brush(s,hit){
-  if(!switchWorld(s))return;
+  switchWorld(s);
   const step=leafStep?.s.worldTick===hit.tick?leafStep:previousLeafStep;
   if(!step||step.s.worldTick!==hit.tick||!validBrush(hit,hit.tick)||day(hit.tick)!==day(s.worldTick))return;
   const p=step.s.individuals.find(p=>p.active&&p.id===hit.actor&&p.id!==step.held);
@@ -313,7 +238,7 @@ function create(storage,onStorageError,onLoad){
  }
  function shared(s,cue,done){
   if(!cue){sharedClip=undefined;return;}
-  if(!switchWorld(s))return;
+  switchWorld(s);
   if(!validShared(cue)||day(cue.at)!==day(s.worldTick)||s.settings.reducedMotion)return;
   const tick=Math.floor(cue.at),id=cue.kind+':'+tick+':'+cue.lead;
   if(!sharedClip||sharedClip.id!==id){
@@ -428,7 +353,7 @@ function create(storage,onStorageError,onLoad){
  function snowTrail(s,hit,held){
   if(!s.started||s.mode!=='game'||s.offline||s.settings.reducedMotion||
      !validTrail(hit)||hit.tick!==s.worldTick||held===hit.actor||held===hit.leader)return;
-  if(!switchWorld(s))return;
+  switchWorld(s);
   const id=SNOW_TRAIL+':'+hit.tick+':'+hit.actor;
   if(snowDrafts.has(id)||recorded(id))return;
   const people=[hit.actor,hit.leader].map(id=>s.individuals.find(p=>p.active&&p.id===id));
@@ -456,7 +381,7 @@ function create(storage,onStorageError,onLoad){
   return completed;
  }
  function sample(s,held,leafOnScreen,recordSkills=false){
-  if(!switchWorld(s))return;
+  switchWorld(s);
   if(!s.started||s.mode!=='game'||s.offline||lastSample===s.worldTick)return;
   lastSample=s.worldTick;
   if(sharedClip&&(!leafOnScreen||!appendShared(s,sharedClip)))sharedClip=undefined;
@@ -536,7 +461,7 @@ function create(storage,onStorageError,onLoad){
   switchWorld(s);
   const friends=new Set(memory.people.map(p=>p.id)),W=dep('world');
   return records.find(c=>{
-   if(c.kind!==SHELF||c.tick!==memory.arrival||c.tick>s.worldTick||(incremental?current.saved?.get(c.id)?.tick:onDisk.get(c.id))!==c.tick)return false;
+   if(c.kind!==SHELF||c.tick!==memory.arrival||c.tick>s.worldTick||onDisk.get(c.id)!==c.tick)return false;
    const people=c.frames.find(f=>f.tick===c.tick)?.people;
    return people?.length===friends.size&&(!c.placeId||c.placeId===id)&&
     people.every(p=>friends.has(p.id)&&p.stroll?.shelf&&(p.stroll.shelfId??W.SHELF_IDS[0])===id);
@@ -558,7 +483,6 @@ function create(storage,onStorageError,onLoad){
 }
 function player(clip,reduced){
  const base=clone(clip.background),frames=clone(clip.frames);
- if(base.world?.waterway)base.world.waterway=dep('waterway').fixedLayout(base.world.waterway).layout;
  base.settings.reducedMotion=reduced;
  let elapsed=0,index=-1;
  const p={state:base,clip,point:clip.point,time:0,fraction:0,paused:false,finished:false,
