@@ -32,7 +32,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.69', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.70', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -132,7 +132,7 @@ function recordNeighborObservations(s,sightings,context){
   if(!region)continue;
   const journal=s.world.neighborObservations??={};
   const rows=journal[region]??={};
-  rows[id]={tick:s.worldTick,point:{x:point.x,y:point.y},...context};
+  World.rememberObservation(rows,id,s.worldTick,point,context);
  }
 }
 function validateNeighborObservations(s){
@@ -140,10 +140,7 @@ function validateNeighborObservations(s){
  if(journal===undefined)return;
  const isRecord=value=>value&&typeof value==='object'&&!Array.isArray(value);
  if(!isRecord(journal)||Object.entries(journal).some(([region,rows])=>!Object.hasOwn(World.REGION_NAMES,region)||
-  !isRecord(rows)||Object.entries(rows).some(([id,row])=>!JOURNAL_IDS.has(id)||!row||World.regionAt(s,row.point)!==region||
-   !Number.isSafeInteger(row.tick)||row.tick<0||row.tick>s.worldTick||!Object.hasOwn(Env.SEASON_NAMES,row.season)||
-   !Object.hasOwn(Env.TIME_START,row.phase)||!Object.hasOwn(Env.NAMES,row.weather)||
-   !Number.isSafeInteger(row.year)||row.year<1||![1,2,3].includes(row.day))))
+  !isRecord(rows)||Object.entries(rows).some(([id,row])=>!JOURNAL_IDS.has(id)||!World.validObservation(row,s.worldTick,Env,point=>World.regionAt(s,point)===region))))
   throw Error('지역 관찰 수첩 기록을 확인해 주세요.');
 }
 function light(s,p){return s.climate.L*(1-Social.shadeFactor(s,p));}

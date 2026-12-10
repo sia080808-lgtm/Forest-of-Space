@@ -935,12 +935,12 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
     +'<section class="forest-neighbors"><h3>숲 이웃</h3><p class="sub">만난 숲 이웃 '+countSeen(forest)+' / '+forest.length+'</p>'
     +observationJournal('forest','이끼의 숲',forest,neighbors)+forest.map(entry=>neighborCard(entry)).join('')+'</section><section><h3>물가 이웃</h3><p class="sub">'
     +(F.World.lakeOpen(state)?'만난 물가 이웃 '+countSeen(lake)+' / '+lake.length:'숲 동쪽 물가가 열리면 만날 수 있어요.')
-    +'</p>'+(F.World.lakeOpen(state)?observationJournal('lakeshore','동쪽 호수',lake,neighbors):'')+lake.map(entry=>neighborCard(entry,true)).join('')+'</section><section class="meadow-neighbors"><h3>남쪽 숲 이웃</h3><p class="sub">'
+    +'</p>'+(F.World.lakeOpen(state)?observationJournal('lakeshore','동쪽 호수',lake,neighbors):'')+lake.map(entry=>neighborCard(entry,'lakeshore')).join('')+'</section><section class="meadow-neighbors"><h3>남쪽 숲 이웃</h3><p class="sub">'
     +(F.World.southOpen(state)?'만난 남쪽 숲 이웃 '+countSeen(meadow)+' / '+meadow.length:'첫 여름이 지나면 남쪽 숲이 열려요.')
     +'</p>'+(F.World.southOpen(state)?observationJournal('south','남쪽 숲',meadow,neighbors):'')
-    +meadow.map(entry=>neighborCard(entry)).join('')+'</section>'
+    +meadow.map(entry=>neighborCard(entry,'south')).join('')+'</section>'
     +(F.World.southOpen(state)?observationJournal('north','북쪽 숲길',[],neighbors):'')+creek.html;
-   updateNeighborSightings();
+   guideMemo={};updateNeighborSightings();
   }else page.innerHTML+=regionCards();
  }
  else if(tab==='settings')settingsPage(page);
@@ -1022,9 +1022,9 @@ function creekCards(){
  const found=open?'발견한 사물 '+countSeen(habitats)+' / '+habitats.length+' · 발견한 식물 '+countSeen(plants)+' / '+plants.length+' · 만난 이웃 '+countSeen(animals)+' / '+animals.length
   :F.World.creekDiscoverable(state)?'남쪽 숲 끝에서 들리는 물소리를 따라가 보세요.':'남쪽 숲이 열리면 시냇가로 이어지는 길을 찾을 수 있어요.';
  const html='<section><h3>시냇가 발견</h3><p class="sub">'+found+'</p>'
-  +(open?'<button class="secondary" data-action="show-creek">시냇가 둘러보기</button>'+observationJournal('creek','시냇가',animals.filter(entry=>creek.JOURNAL_SPECIES.includes(entry.kind))):F.World.creekDiscoverable(state)?creekTrailButton:'')
-  +[...habitats,...plants].map(entry=>neighborCard({...entry,unseenLabel:'아직 발견하지 못했어요'},true)).join('')
-  +animals.map(entry=>neighborCard(entry,true)).join('')+'</section>';
+  +(open?'<button class="secondary" data-action="show-creek">시냇가 둘러보기</button>'+observationJournal('creek','시냇가',[...animals,...plants]):F.World.creekDiscoverable(state)?creekTrailButton:'')
+  +[...habitats,...plants].map(entry=>neighborCard({...entry,unseenLabel:'아직 발견하지 못했어요'},'creek')).join('')
+  +animals.map(entry=>neighborCard(entry,'creek')).join('')+'</section>';
  return {animals,html};
 }
 function observationRows(region){
@@ -1039,8 +1039,14 @@ function observationJournal(region,place,entries,neighbors=entries){
    const note=met?'다시 만나면 본 자리가 기록돼요.':'아직 관찰 기록이 없어요.';
    return '<li><div><strong>'+escape(name)+'</strong><small>'+note+'</small></div></li>';
   }
-  const label=escape(ForestToday.observationLabel(row));
-  return '<li><button type="button" data-action="neighbor-observation" data-region="'+region+'" data-id="'+kind+'" aria-label="'+escape(name)+' 마지막으로 본 자리 보기 · '+label+'"><span><strong>'+escape(name)+'</strong><small>마지막으로 본 때 · '+label+'</small></span>'+icon('arrow')+'</button></li>';
+  const link=(visit,caption,first=false)=>{
+   const label=escape(ForestToday.observationLabel(visit));
+   return '<button type="button" data-action="neighbor-observation" data-region="'+region+'" data-id="'+kind+'"'+
+    (first?' data-first="true"':'')+' aria-label="'+escape(name)+' '+caption+' 자리 보기 · '+label+'">'+
+    '<span>'+(first?'':'<strong>'+escape(name)+'</strong>')+'<small>'+caption+' · '+label+'</small></span>'+icon('arrow')+'</button>';
+  };
+  return '<li>'+link(row,row.first?.tick===row.tick?'첫 관찰':'마지막 관찰')+
+   (row.first&&row.first.tick!==row.tick?link(row.first,'첫 관찰',true):'')+'</li>';
  });
  const heading='observation-journal-'+region;
  return '<section class="observation-journal" aria-labelledby="'+heading+'"><h4 id="'+heading+'">'+place+' 관찰 수첩</h4>'
@@ -1059,28 +1065,71 @@ function neighborArt(picture,label,frames){
  return '<img src="'+picture+'" data-fit="'+picture+'"'
   +(frames?' data-frames="'+frames+'" style="object-fit:cover;object-position:0 50%"':'')+' alt="'+label+'">';
 }
-function neighborCard({kind,name,description,met,picture,frames,classification,unseenLabel='아직 못 만났어요'},lake=false){
- const stages=met&&neighborStages[kind],sightingKind=kind==='ant-body'?'ant-nest':kind;
- return '<div class="panel neighbour-entry'+(lake?' lake-entry':'')+(met?'':' unmet')+'">'
+function neighborCard({kind,name,description,met,picture,frames,classification,unseenLabel='아직 못 만났어요'},region='forest'){
+ const stages=met&&neighborStages[kind];
+ return '<div class="panel neighbour-entry'+(['lakeshore','creek'].includes(region)?' lake-entry':'')+(met?'':' unmet')+'">'
   +neighborArt(picture,met?name:'아직 못 만난 이웃',frames)+'<div><h3>'+name+(met?'':' <span class="badge">'+unseenLabel+'</span>')
   +'</h3><p>'+description+'</p>'+(classification?'<p class="sub">'+classification+' · 도감 그림은 확대 표현이에요.</p>':'')
   +(stages?'<ol class="neighbor-stages" aria-label="성장 단계">'+stages.map(([label,file,frames])=>
    '<li>'+neighborArt('assets/forest/'+file,'',frames)+'<span>'+label+'</span></li>').join('')+'</ol>':'')
-  +(sightingKind==='ant-nest'||F.World.SIGHTING_KINDS.includes(sightingKind)?'<div class="neighbor-sighting" data-neighbor-sighting="'+sightingKind+'" hidden><p></p><button class="secondary" data-action="show-neighbor" data-id="'+sightingKind+'" aria-label="'+name+(sightingKind==='ant-nest'?' 둥지':'')+' 보러 가기">'+(sightingKind==='ant-nest'?'둥지 보러 가기':'보러 가기')+'</button></div>':'')
-  +'</div></div>';
+  +'<div data-observation-guide="'+kind+'" data-region="'+region+'" data-name="'+escape(name)+'">'
+  +'<div class="neighbor-sighting" data-neighbor-sighting="'+kind+'" hidden><p></p>'
+  +'<button class="secondary" data-action="show-neighbor" data-id="'+kind+'" aria-label="'+escape(name)+' 지금 보러 가기">지금 보러 가기</button></div>'
+  +'<div class="neighbor-sighting neighbor-availability" hidden><p></p>'
+  +'<button class="secondary" data-action="show-observation-area" data-id="'+kind+'" hidden></button></div>'
+  +'</div></div></div>';
 }
-function updateNeighborSightings(){
- for(const row of $('page').querySelectorAll('[data-neighbor-sighting]')){
-  const sighting=F.World.sighting(state,row.dataset.neighborSighting);
-  row.hidden=!sighting;
-  if(sighting)updateText(row.querySelector('p'),'지금 '+F.World.REGION_NAMES[sighting.region]+(row.dataset.neighborSighting==='ant-nest'?'에 둥지가 있어요':'에 있어요'));
+let guideMemo={};
+const liveObservationGuide=()=>ForestObservationGuide.live(state,F,guideMemo);
+function updateNeighborSightings(sightings=liveObservationGuide()){
+ for(const row of $('page').querySelectorAll('[data-observation-guide]')){
+  const guide=ForestObservationGuide.guide(state,F,row.dataset.observationGuide,row.dataset.region,sightings);
+  const live=row.firstElementChild,waiting=row.lastElementChild;
+  live.hidden=!guide.live;
+  waiting.hidden=!!guide.live;
+  const visible=guide.live?live:waiting;
+  updateText(visible.firstElementChild,guide.text);
+  const button=visible.lastElementChild;
+  button.hidden=!guide.point;
+  if(guide.point){
+   updateText(button,guide.action);
+   const label=row.dataset.name+' · '+guide.action;
+   if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
+  }
  }
 }
-function showNeighbor(kind){
- const sighting=F.World.sighting(state,kind);
- if(!sighting){updateNeighborSightings();return;}
- switchTab('world');
- focusWorld(sighting.point,NEIGHBOR_ZOOM);
+function showNeighbor(button,active){
+ const row=button.closest('[data-observation-guide]');
+ if(!row)return;
+ const sightings=liveObservationGuide();
+ const guide=ForestObservationGuide.guide(state,F,button.dataset.id,row.dataset.region,sightings);
+ if(!guide.point||active!==!!guide.live){updateNeighborSightings(sightings);return;}
+ showObservationPoint(guide.point);
+}
+function showObservationPoint(point){
+ switchTab('world');focusWorld(point,NEIGHBOR_ZOOM);
+ scene.destinationMark={point,until:scene.phase+3};
+}
+function showSpeciesGuide(id){
+ const species=F.SPECIES.find(x=>x[0]===id);
+ if(!species)return;
+ const own=state.individuals.filter(p=>p.species===id);
+ const visitor=()=>state.recruitment.visitor?.species===id?F.Recruitment.visible(state):null;
+ const active=()=>state.individuals.find(p=>p.species===id&&p.active)??visitor();
+ const availability=()=>globalThis.ForestVisitGuidance.availability(state,id,F);
+ const present=active(),known=own.length||present;
+ const advice=known?null:availability();
+ const clue=present?visitor()?'지금 숲에 손님으로 와 있어요.':'지금 숲에서 지내고 있어요.':
+  own.length?'친구들 탭에서 정원에 들이면 볼 수 있어요.':
+  advice.guidance??F.Recruitment.conditions(state,id,F.Space,F.Social).reason;
+ const buttons=[{label:'닫기',fn:closeDialog}];
+ const go=()=>{
+  const pt=active()??availability().location?.point;
+  if(pt){closeDialog();showObservationPoint({x:pt.x,y:pt.y});}
+ };
+ if(present||advice?.location)buttons.push({label:'숲에서 자리 보기',fn:go});
+ dialog(species[1],species[2]+'\n\n'+species[3]+skillText(id)+traitText(id)+'\n\n'+clue+
+  (known?'':'\n'+F.Recruitment.goal(state,id)),buttons);
 }
 function regionCards(){
  const lake=lakeNeighbors(),meadow=meadowNeighbors();
@@ -2905,9 +2954,10 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='today-observation-photo'){openObservationPhoto(b);return;}
  if(a==='today-live'||a==='today-story'||a==='today-habitat-live'){followToday(a,b.dataset.id);return;}
  if(a==='neighbor-observation'&&tab==='dex'&&dex==='neighbors'){
-  const region=b.dataset.region,point=observationRows(region)[b.dataset.id]?.point;
+  const region=b.dataset.region,row=observationRows(region)[b.dataset.id];
+  const point=(b.dataset.first?row?.first:row)?.point;
   const valid=region==='creek'?F.World.creekRegionPoint(state,point):F.World.regionAt(state,point)===region;
-  if(valid){switchTab('world');focusWorld(point,NEIGHBOR_ZOOM);}
+  if(valid)showObservationPoint(point);
   return;
  }
  if(a==='find-creek-trail'){
@@ -2935,7 +2985,9 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   viewButtons();scene.cameraChanged();scene.saveCamera();
   return;
  }
- if(a==='show-neighbor'&&tab==='dex'&&dex==='neighbors'){showNeighbor(b.dataset.id);return;}
+ if((a==='show-neighbor'||a==='show-observation-area')&&tab==='dex'&&dex==='neighbors'){
+  showNeighbor(b,a==='show-neighbor');return;
+ }
  if((a==='friend-destination'||a==='friend-favorite')&&tab==='world'){
   const p=state.individuals.find(p=>p.id===selected);
   const point=(a==='friend-destination'?F.friendTravelInfo(state,p):globalThis.ForestCreekNeighbors.favorite(state,p))?.point;
@@ -3173,7 +3225,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   });
  }
  if(a==='cancel-layout')cancelEditorPlacement();
- if(a==='species'){const species=F.SPECIES.find(x=>x[0]===b.dataset.species);dialog(species[1],species[2]+'\n\n'+species[3]+skillText(species[0])+traitText(species[0])+(!state.individuals.some(p=>p.species===species[0])?'\n\n'+F.Recruitment.conditions(state,species[0],F.Space,F.Social).reason+'\n'+F.Recruitment.goal(state,species[0]):''),[{label:'닫기',fn:closeDialog}]);}
+ if(a==='species'){showSpeciesGuide(b.dataset.species);return;}
  if(a==='export')exportData(state);
  if(a==='export-legacy')exportData(state.legacy);
  if(a==='new-forest')confirmNewForest();

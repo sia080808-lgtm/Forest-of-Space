@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine');
 const Today=require('../../app/src/main/assets/web/today');
 const Album=require('../../app/src/main/assets/web/photo-album');
+const Guide=require('../../app/src/main/assets/web/observation-guide');
 const W=F.World;
 
 test('live neighbor observations persist once and do not register in hidden or inactive worlds',()=>{
@@ -111,4 +112,35 @@ test('first observation keeps the time and weather of the frame before the engin
  assert.match(Today.collect(s).habitats[0].label,/봄 1일째 · 아침 · 흐림/);
  delete entry.viewContext;
  assert.equal(Today.collect(s).habitats[0].label,'처음 본 자리');
+});
+
+
+test('encyclopedia reads actual lake stages and timed meadow and shore neighbors without making a discovery',()=>{
+ const s=F.create(0,18),sightings=()=>Guide.live(s,F);
+ s.started=true;
+ assert.match(Guide.guide(s,F,'frog','lakeshore',sightings()).text,/첫 봄/);
+ assert.match(Guide.guide(s,F,'meadow-cricket','south',sightings()).text,/첫 여름/);
+ s.worldTick=7296;
+ assert.ok(W.openLake(s));
+ assert.ok(F.Shelter.discoverSouth(s));
+ Object.assign(s.weather,{kind:'sun',intensity:0,transition:0,wind:8,remaining:240});
+ s.world.lake.life=[{kind:'eggs',id:'test-eggs',x:2.05,y:.5,born:7290}];
+ const before=JSON.stringify(s),water=sightings();
+ assert.deepEqual(water.get('frog').point,{x:2.05,y:.5});
+ assert.ok(water.has('shore-bird'));
+ assert.ok(water.has('lake-carp'));
+ assert.equal(JSON.stringify(s),before);
+ s.weather.wind=50;
+ const absent=Guide.guide(s,F,'shore-bird','lakeshore',sightings());
+ assert.equal(absent.live,undefined);
+ assert.equal(absent.action,'주로 나타나는 지역 보기');
+ s.worldTick=7883;
+ s.weather.wind=8;
+ assert.ok(sightings().has('meadow-cricket'));
+ s.worldTick=14824;
+ delete s.environment.cherryThawTick;
+ F.step(s);
+ assert.ok(sightings().has('meadow-butterfly'));
+ assert.equal(s.discoveries['meadow-cricket'],undefined);
+ assert.equal(s.world.neighborObservations,undefined);
 });
