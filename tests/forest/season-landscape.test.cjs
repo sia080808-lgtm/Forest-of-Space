@@ -224,3 +224,62 @@ test('flowers come out before petals fall after a late snowmelt',()=>{
  s.worldTick+=170;
  a.equal(art.springPetals(s),1);
 });
+
+
+test('the shelter entrance follows measured snow accumulation instead of the season switch',async()=>{
+ const vm=require('node:vm'),fx=require(web+'/world-effects'),{loadImage}=require('@napi-rs/canvas');
+ const context={Forest:F,ForestEffects:fx,ForestEnvironment:E};
+ vm.runInNewContext(fs.readFileSync(web+'/scene.js','utf8')+'\nthis.Scene=ForestScene;',context);
+ const autumn=await loadImage(web+'/assets/forest/seasons/shelter-art-autumn.png');
+ const winter=await loadImage(web+'/assets/forest/seasons/shelter-art-winter.png');
+ const s=game(),f=s.shelters.facilities[0],ctx=fx.canvas(1,1).getContext('2d');
+ const scene=Object.assign(Object.create(context.Scene.prototype),{state:()=>s,assets:{shelterArt_autumn:autumn,shelterArt_winter:winter}});
+ const ground=(tick,depth)=>{
+  s.worldTick=tick;
+  for(const p of s.patches){p.snowWater=12*p.exposure*depth;p.roofSnow=12*p.exposure;}
+  scene.groundSnowLayer=fx.groundSnow(ctx,s,F.World.bounds(s),360,576);
+  return scene.baseShelterPicture(f);
+ };
+ const dry=ground(10859,0);
+ a.equal(ground(10860,0),dry,'the calendar and a snowy roof do not whiten the surrounding soil');
+ const dust=ground(10861,.46);
+ a.notEqual(dust,dry);
+ a.ok(scene.baseShelterBlends.get(f.id).step>0&&scene.baseShelterBlends.get(f.id).step<24);
+ a.equal(scene.baseShelterPicture(f),dust,'a stable snow amount reuses the same frame');
+ a.notEqual(scene.baseShelterPicture({...f,id:'shelter-1'}),dust,'each hut caches its own paint');
+ a.equal(ground(10930,1),scene.shelterThresholdArt(winter,true));
+});
+
+
+test('winter ground snow avoids the painted creek during partial and full ice but still covers its bank',async()=>{
+ const vm=require('node:vm'),fx=require(web+'/world-effects');
+ const {Path2D,loadImage}=require('@napi-rs/canvas');
+ const context={Forest:F,ForestEffects:fx,ForestEnvironment:E,ForestWaterway:require(web+'/waterway'),
+  ForestCreekNeighbors:require(web+'/creek-neighbors'),Path2D};
+ vm.runInNewContext(fs.readFileSync(web+'/scene.js','utf8')+'\nthis.Scene=ForestScene;',context);
+ vm.runInNewContext(fs.readFileSync(web+'/stream-preview.js','utf8'),context);
+ const s=F.firstGarden(0,{starterVisit:true});
+ s.started=true;s.worldTick=10845;s.environment.climate='C04';
+ F.World.openLake(s);a.ok(F.Shelter.discoverSouth(s));F.discoverCreek(s);a.ok(F.World.streamPreviewOpen(s));
+ for(const p of s.patches)p.snowWater=12*p.exposure;
+ const files=['southern-watercolor.webp','terrain.png','lake/lake-ice.png'];
+ const [southernWatercolor,terrain,lakeIce]=await Promise.all(files.map(file=>loadImage(web+'/assets/forest/'+file)));
+ const scene=Object.assign(Object.create(context.Scene.prototype),{
+  state:()=>s,assets:{southernWatercolor,terrain,lakeIce},phase:0,rememberPick(){},rememberSprite(){}
+ });
+ const preview=scene.streamPreview=new context.ForestStreamPreview(scene,{});
+ const line=F.World.streamGeometry(s).main,water=line.reduce((best,p)=>Math.abs(p.x-1.6)<Math.abs(best.x-1.6)?p:best);
+ const bank={x:water.x,y:water.y-.22},w=360,h=576;
+ const ctx=fx.canvas(1300,1740).getContext('2d');
+ const sample=({x,y})=>Array.from(ctx.getImageData(Math.round(x*w),Math.round(y*h),1,1).data);
+ for(const tick of [10800,10845,10950]){
+  s.worldTick=tick;
+  ctx.fillStyle='#807166';ctx.fillRect(0,0,1300,1740);
+  const mask=preview.draw(ctx,w,h,s);
+  a.ok(mask);
+  const beforeWater=sample(water),beforeBank=sample(bank);
+  scene.snowCover(ctx,w,h,s,1,false,mask);
+  a.deepEqual(sample(water),beforeWater,'water and ice are untouched at tick '+tick);
+  a.ok(sample(bank)[0]>beforeBank[0]+40,'snow still paints the nearby bank');
+ }
+});

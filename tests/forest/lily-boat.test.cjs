@@ -194,3 +194,66 @@ test('a newly occupied leisure landing is replaced on the same bank, including i
  assert.equal(p.stroll.x,p.x);assert.equal(p.stroll.y,p.y);
  assert.ok(!F.World.inWater(s,p));F.valid(s);
 });
+
+
+test('a weather interruption leaves the boat on its continuous path while the friend reaches a safe bank',()=>{
+ const {s,p,b}=setup();
+ const xy=({x,y})=>({x,y});
+ F.Boat.step(s,null,()=>.65);
+ assert.ok(b.cross);
+ for(let i=0;i<16;i++){s.worldTick++;F.Boat.step(s,null,()=>0);}
+ const lastFrame=F.Boat.ridePoint(b,s.worldTick-b.start+1);
+ s.weather.wind=30;s.worldTick++;F.Boat.step(s,null,()=>0);
+ assert.deepEqual(xy(b),xy(lastFrame));
+ assert.ok(!F.World.inWater(s,p));
+ assert.deepEqual(xy(b.drift.to),xy(p));
+ for(let i=0;i<80;i++){s.worldTick++;F.Boat.step(s,null,()=>0);}
+ assert.deepEqual(xy(b),xy(lastFrame));
+ const saved=F.migrate(F.clone(s)),boat=saved.world.lake.boat;
+ saved.weather.wind=0;saved.worldTick++;
+ const midpoint=F.Boat.driftPoint(boat.drift,saved.worldTick-.5);
+ F.Boat.step(saved,null,()=>0);
+ assert.ok(F.Space.distance(lastFrame,midpoint)>0);
+ assert.ok(F.Space.distance(lastFrame,midpoint)<F.Space.distance(lastFrame,boat));
+ assert.ok(F.Space.distance(lastFrame,boat)<F.Space.distance(lastFrame,boat.drift.to)/30);
+});
+
+test('loading an older empty leaf paused by a storm continues from its saved coordinate',()=>{
+ const {s,b}=setup(),to=F.World.nearShore(s,{x:3,y:.56});
+ b.drift={x:b.x,y:b.y,to,start:s.worldTick-100};
+ const origin={x:b.x,y:b.y};
+ const loaded=F.migrate(F.clone(s)),boat=loaded.world.lake.boat;
+ assert.equal(boat.drift.start,loaded.worldTick);
+ loaded.worldTick++;F.Boat.step(loaded,null,()=>0);
+ assert.ok(F.Space.distance(origin,boat)<F.Space.distance(origin,to)/30);
+ assert.ok(F.Space.distance(origin,boat)>0);
+});
+
+
+test('empty leaf rendering joins each tick, pauses without rollback, and draws the last dock segment',()=>{
+ const {readFileSync}=require('node:fs'),{runInNewContext}=require('node:vm');
+ const context={Forest:F};
+ const file=require('node:path').join(__dirname,'../../app/src/main/assets/web/scene.js');
+ runInNewContext(readFileSync(file,'utf8')+'\nthis.Scene=ForestScene;',context);
+ const {s,p,b}=setup(),xy=({x,y})=>({x,y});
+ p.B=20;b.nextDrift=s.worldTick;F.Boat.step(s,null,()=>0);
+ const scene=Object.assign(Object.create(context.Scene.prototype),{state:()=>s});
+ const pose=u=>{
+  scene.tickAt=10;scene.phase=10+u;
+  return xy(scene.boatPosition(b));
+ };
+ s.worldTick++;F.Boat.step(s,null,()=>0);
+ assert.notDeepEqual(pose(0),pose(1));
+ const beforeWind=pose(1);
+ s.weather.wind=30;s.worldTick++;F.Boat.step(s,null,()=>0);
+ assert.deepEqual(pose(0),beforeWind);
+ assert.deepEqual(pose(1),beforeWind);
+ s.weather.wind=0;s.worldTick++;F.Boat.step(s,null,()=>0);
+ assert.deepEqual(pose(0),beforeWind);
+ while(s.worldTick-b.drift.start<59){s.worldTick++;F.Boat.step(s,null,()=>0);}
+ const last=pose(1),dock=b.drift.to;
+ s.worldTick++;F.Boat.step(s,null,()=>0);
+ assert.equal(b.drift,undefined);
+ assert.deepEqual(pose(0),last);
+ assert.deepEqual(pose(1),xy(dock));
+});

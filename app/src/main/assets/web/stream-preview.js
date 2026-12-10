@@ -452,7 +452,10 @@
    const guide=this.guide;
    if(!guide)return;
    const polygon=this.draftPaint?.guide===guide?this.draftPaint.polygon:paintedWaterway(guide).outlines[0],originX=track.x*w,originY=track.y*h;
-   if(this.draftPaint?.guide!==guide)this.draftPaint={guide,polygon};
+   if(this.draftPaint?.guide!==guide){
+    const water=new Path2D();shape(water,polygon,w,h);
+    this.draftPaint={guide,polygon,water};
+   }
    const still=!this.drag?.moved;
    if(still&&this.draftSurface?.guide!==guide){
     this.paintTile??=paperBlend(watercolor);
@@ -462,10 +465,11 @@
     blitSurface(c,this.draftSurface.paint,originX,originY,view,w,h);
    }
    c.save();c.translate(originX,originY);
-   c.beginPath();shape(c,polygon,w,h);
-   if(!still){c.fillStyle='rgba(123,166,167,.47)';c.fill();}
-   c.lineWidth=1.5;c.strokeStyle=this.pathError?'#9a4a3a':'#567367';c.setLineDash([5,5]);c.stroke();c.restore();
+   const water=this.draftPaint.water;
+   if(!still){c.fillStyle='rgba(123,166,167,.47)';c.fill(water);}
+   c.lineWidth=1.5;c.strokeStyle=this.pathError?'#9a4a3a':'#567367';c.setLineDash([5,5]);c.stroke(water);c.restore();
    this.drawPathFixtures(c,guide,art,w,h);
+   return this.draftPaint.water;
   }
 
   drawPathFixtures(c,guide,art,w,h){
@@ -476,11 +480,22 @@
    }
   }
 
+  clipSnowToBanks(c,w,h,bounds,water){
+   const x=track.x*w,y=track.y*h;
+   const cached=this.snowLand;
+   if(cached?.water!==water||cached.bounds!==bounds){
+    const path=new Path2D(water);
+    path.rect(bounds.x0*w-x,bounds.y0*h-y,(bounds.x1-bounds.x0)*w,(bounds.y1-bounds.y0)*h);
+    this.snowLand={water,bounds,path};
+   }
+   c.translate(x,y);c.clip(this.snowLand.path,'evenodd');c.translate(-x,-y);
+  }
+
   draw(c,w,h,s,view,creekWater=[]){
    const scene=this.scene,watercolor=scene.assets.southernWatercolor,art=scene.sa('terrain');
    const layout=Forest.World.streamLayout(s),g=Forest.World.streamGeometry(s);
    if(!watercolor||!art||!g)return;
-   if(this.mode==='path'&&!this.comparing){this.drawPathDraft(c,w,h,art,watercolor,view);return;}
+   if(this.mode==='path'&&!this.comparing)return this.drawPathDraft(c,w,h,art,watercolor,view);
    if(this.surfacePoints!==layout.points){
     if(!this.paintGeometry||!W.samePoints(layout,{points:this.surfacePoints})){
      this.paintGeometry=paintedWaterway(g);
@@ -501,7 +516,7 @@
    if(this.comparing){
     blitSurface(c,this.surface,track.x*w,track.y*h,view,w,h);
     this.drawPathFixtures(c,g,art,w,h);
-    c.restore();return;
+    c.restore();return this.motion.mask;
    }
    const world=Forest.World,rise=world.streamWater(s).rise,ice=world.streamIce(s),time=scene.phase||0;
    const motion=this.motion,still=s.settings.reducedMotion;
@@ -560,6 +575,7 @@
     c.restore();
    }
    c.restore();
+   return paths.water;
   }
 
   beginPath(){
