@@ -2068,6 +2068,44 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: Crossing card tracks water level, plants store and restore, regional journals open, and waterway undo preserves the kit');
 }
 {
+ const garden=F.create(Date.now());
+ garden.started=true;
+ garden.recruitment.serial=1;
+ Object.assign(garden.weather,{kind:'sun',intensity:0,wind:10,transition:0});
+ const moss=F.Objects.patch(garden,'moss');
+ Object.assign(moss,{x:.53,y:.29,S:moss.cap});
+ importSave(garden);
+ const button=id=>'[data-recruit-species="'+id+'"] [data-action="visit-place"]';
+ const waitingButton='#waiting-friend [data-action="visit-place"]';
+ const editor=win.document.getElementById('editor');
+ click('[data-tab="friends"]');
+ assert.equal(win.document.querySelector(button('maria')).hidden,true);
+ assert.equal(win.document.querySelector(button('dico')).hidden,false);
+ const before=JSON.stringify(getState().recruitment);
+ click(button('dico'));
+ assert.equal(editor.hidden,true);
+ assert.equal(win.document.getElementById('world').hidden,false);
+ assert.deepEqual(F.clone(scene.destinationMark.point),{x:F.Objects.patch(garden,'crevice').x,y:F.Objects.patch(garden,'crevice').y});
+ assert.equal(JSON.stringify(getState().recruitment),before);
+ click('[data-tab="friends"]');
+ click('[data-action="recruit-wait"][data-species="bonbon"]');
+ assert.match(win.document.querySelector(waitingButton).textContent,/꾸미기에서 이끼/);
+ const layout=JSON.stringify(getState().patches);
+ click(waitingButton);
+ assert.equal(editor.hidden,false);
+ assert.equal(scene.selectedPatch,'moss');
+ assert.equal(JSON.stringify(getState().patches),layout);
+ assert.equal(getState().recruitment.waiting.species,'bonbon');
+ click('[data-tab="friends"]');
+ const liveMoss=F.Objects.patch(getState(),'moss');
+ liveMoss.x=F.Objects.patch(getState(),'crevice').x+.1;
+ liveMoss.y=F.Objects.patch(getState(),'crevice').y;
+ click(waitingButton);
+ assert.equal(win.document.querySelector(waitingButton).hidden,true,'a stale link is reevaluated before opening the world');
+ assert.equal(win.document.getElementById('page').hidden,false);
+ console.log('PASS: Friend cards navigate to their own sites, select movable moss in the editor, and suppress stale and locked destinations');
+}
+{
  const current=F.firstGarden(Date.now(),{starterVisit:true});
  current.started=true;
  current.firstDay.starter={species:'dico',complete:true};

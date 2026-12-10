@@ -950,7 +950,7 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
    +'<h3 id="waiting-friend-title">기다리는 친구</h3><strong id="waiting-friend-name"></strong><p id="waiting-friend-status" tabindex="-1" aria-live="polite"></p>'
    +'<div class="waiting-friend-actions">'
    +(storySession?.start==='habitat'?'<button class="text-button" data-action="story-prepare" hidden></button>':'')
-   +'<button class="text-button" data-action="waiting-focus" hidden>정원에서 보기</button>'
+   +'<button class="text-button" data-action="visit-place" hidden></button>'
    +'<button class="text-button" data-action="waiting-cancel">기다리기 취소</button></div></section>');
   page.querySelector('.section-title').insertAdjacentHTML('beforebegin','<section id="visit-history" hidden aria-labelledby="visit-history-title"><h3 id="visit-history-title">다녀간 친구</h3><ul class="visit-history-list"></ul></section>');
   updateWaitingGuest();updateWaitingFriends();updateVisitHistory();
@@ -1537,26 +1537,30 @@ function recruitmentPanel(){
   +'<p class="sub">'+(first?'엘리시나 디코를 골라요. 좋아하는 자리를 무료로 마련할 수 있어요.':
    state.firstDay?.starter?.complete?'만나고 싶은 친구를 고르고, 그 친구가 좋아하는 환경을 60초 동안 유지해요.':'먼저 만나고 싶은 친구를 한 명 기다릴 수 있어요.')+'</p><div id="recruitment-list"></div></section>';
 }
-const visitClue=(s,id)=>globalThis.ForestVisitGuidance.hint(s,id,F);
+function updateVisitPlace(button,location){
+ if(!button)return;
+ button.hidden=!location;
+ if(location)updateText(button,location.label);
+}
 function updateWaitingFriends(){
  const box=$('waiting-friend'),list=$('recruitment-list');
  if(tab!=='friends'||!box||!list)return;
  const r=state.recruitment,wait=r.waiting,visitor=r.visitor?.species,first=F.Recruitment.pendingStarter(state);
  const status=wait&&F.Recruitment.waitingStatus(state);
+ const waitingInfo=status&&globalThis.ForestVisitGuidance.availability(state,wait.species,F,status);
  box.hidden=!status;
  if(status){
-  const clue=globalThis.ForestVisitGuidance.hint(state,wait.species,F,status.conditions);
   const returning=r.returnSpecies&&r.records[r.returnSpecies];
   const reunion=returning&&!visitor&&status.ready&&status.eligible&&F.Recruitment.returnStatus(state,returning).ok;
   const name=F.SPECIES.find(([id])=>id===wait.species)[1];
-  const text=visitor&&state.firstDay?.starter?'지금 손님의 만남이 끝나면 기다리기 시작해요.':!status.eligible?(status.conditions.ok?status.reason:clue?.text??status.reason):
+  const text=visitor&&state.firstDay?.starter?'지금 손님의 만남이 끝나면 기다리기 시작해요.':!status.eligible?(waitingInfo.guidance??status.reason):
    status.firstDayPending?'첫 손님이 먼저 찾아오는 동안 숲을 둘러봐도 좋아요.':
    !status.ready?(state.firstDay?.starter?(first?'첫 손님이':'친구가')+' 오기까지 '+status.remaining+'초':'이 친구가 들르기 좋은 자리예요.'):
    visitor?'지금 손님의 만남이 끝나면 들를 수 있어요.':
    reunion?'다시 만나기로 한 손님이 먼저 들러요.':'숲에 들를 준비가 됐어요.';
   updateText($('waiting-friend-name'),name);
   updateText($('waiting-friend-status'),text);
-  box.querySelector('[data-action="waiting-focus"]').hidden=!clue?.point;
+  updateVisitPlace(box.querySelector('[data-action="visit-place"]'),waitingInfo.location);
   box.querySelector('[data-action="waiting-cancel"]').hidden=!!first;
   const prepare=box.querySelector('[data-action="story-prepare"]');
   if(prepare){
@@ -1564,16 +1568,15 @@ function updateWaitingFriends(){
    updateText(prepare,storyHabitats[storySession.species].label);
   }
  }
- const owned=new Set(state.individuals.map(p=>p.species));
- const rows=F.SPECIES.filter(([id])=>!owned.has(id)&&!F.Recruitment.retired.includes(id)&&!r.records[id]&&id!==visitor&&
-  (!first||Object.hasOwn(F.Recruitment.STARTER_SETS,id)&&(!first.species||first.species===id)));
+ const rows=F.SPECIES.filter(([id])=>F.Recruitment.canWait(state,id));
  const key=JSON.stringify([wait?.species,r.target,first?.species,rows.map(([id])=>id)]);
  if(list.dataset.rows!==key){
   list.dataset.rows=key;
   list.innerHTML=(first?.species&&wait?'<button class="secondary" data-action="open-sunlight-shop">첫 손님 자리 마련하기</button>':'')+rows.map(([id,name])=>'<div class="recruit-row" data-recruit-species="'+id+'"><strong>'+escape(name)+'</strong>'
    +'<span class="recruit-readiness"></span><p class="recruit-clue"></p>'
    +'<details class="recruit-conditions"><summary>방문 조건</summary><ul></ul></details><div class="recruit-actions">'
-   +(wait?.species===id?'':'<button class="text-button" data-action="recruit-wait" data-species="'+id+'" aria-label="'+escape(name)+' 기다리기">'+(first?'첫 손님으로 정하기':'기다리기')+'</button>')
+   +(wait?.species===id?'':'<button class="text-button" data-action="visit-place" data-species="'+id+'" hidden></button>'
+    +'<button class="text-button" data-action="recruit-wait" data-species="'+id+'" aria-label="'+escape(name)+' 기다리기">'+(first?'첫 손님으로 정하기':'기다리기')+'</button>')
    +(r.target===id?'<button class="text-button" data-action="recruit-unmark" data-species="'+id+'">관심 표시 해제</button>':'')
    +'</div></div>').join('');
   delete list.dataset.clues;
@@ -1582,7 +1585,10 @@ function updateWaitingFriends(){
  if(list.dataset.clues===timingKey)return;
  list.dataset.clues=timingKey;
  for(const row of list.querySelectorAll('[data-recruit-species]')){
-  const {badge,guidance,checks,canInvite}=globalThis.ForestVisitGuidance.availability(state,row.dataset.recruitSpecies,F);
+  const species=row.dataset.recruitSpecies;
+  const {badge,guidance,checks,canInvite,location}=species===status?.species?waitingInfo:
+   globalThis.ForestVisitGuidance.availability(state,species,F);
+  updateVisitPlace(row.querySelector('[data-action="visit-place"]'),location);
   const invite=row.querySelector('[data-action="recruit-wait"]');
   if(invite)invite.disabled=!canInvite;
   const readiness=row.querySelector('.recruit-readiness');
@@ -1615,7 +1621,7 @@ function applyGardenLayout(s,positions){
  const before=id&&canVisit();
  F.layout(s,positions,{purchase:true});
  if(!id||before||!canVisit())return false;
- const clue=visitClue(s,id);
+ const clue=globalThis.ForestVisitGuidance.hint(s,id,F);
  const text=id==='neolbi'?'볕 드는 자리에서 그늘까지 길이 이어졌어요.':'친구가 들를 자리가 마련됐어요.';
  F.event(s,id==='neolbi'?'elephan-shade-path':'waiting-habitat',text,clue?.point?{viewPoint:clue.point}:{});
  return true;
@@ -2324,11 +2330,11 @@ function markDecorating(active){
   if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  }
 }
-function startEditor(mode='owned'){
+function startEditor(mode='owned',selection='moss'){
  if(tab==='visit'&&state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;
  adminOpen=false;
  switchTab('world');$('world').classList.add('editing-layout');
- editor=true;editorMode=mode;scene.editing=mode==='owned';scene.inputLocked=mode==='shop';scene.preview={};scene.selectedPatch='moss';
+ editor=true;editorMode=mode;scene.editing=mode==='owned';scene.inputLocked=mode==='shop';scene.preview={};scene.selectedPatch=selection;
  editorCategory=shopCategory='all';shopScroll=0;
  $('editor').classList.remove('folded');$('editor').hidden=false;$('targets').hidden=true;
  renderEditor();markDecorating(true);syncEditorViewport();
@@ -3143,10 +3149,17 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   if(state.recruitment.target===b.dataset.species)commit(s=>{s.recruitment.target=null;});
   return;
  }
- if(a==='waiting-focus'){
-  const species=state.recruitment.waiting?.species;
-  const point=species&&visitClue(state,species)?.point;
-  if(point){switchTab('world');focusWorld(point,1.2);}
+ if(a==='visit-place'){
+  const species=b.dataset.species||state.recruitment.waiting?.species;
+  if(!F.Recruitment.canWait(state,species))return;
+  const place=globalThis.ForestVisitGuidance.availability(state,species,F).location;
+  if(!place){updateVisitPlace(b,null);return;}
+  const {point,editId}=place;
+  if(editId)startEditor('owned',editId);
+  else switchTab('world');
+  focusWorld(point,1.2);
+  if(editId)revealEditorCard(editId);
+  scene.destinationMark={point,until:scene.phase+3};
   return;
  }
 
