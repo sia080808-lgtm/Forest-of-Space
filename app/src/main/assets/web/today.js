@@ -14,7 +14,7 @@ const LIVE_HABITATS={
  'creek-kingfisher-perch':['물총새가 이끼 통나무에 앉아 있어요.','물총새가 이끼 통나무에 앉아 있었어요.']
 };
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
-const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship','after-rain','favorite-place','trail']);
+const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship','after-rain','rain-nutrition','favorite-place','trail']);
 const lakePoint={x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy};
 const SIGHTING_TEXT={
  dragonfly:'잠자리가 동쪽 호수 위를 날고 있어요.',
