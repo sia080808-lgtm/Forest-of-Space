@@ -42,6 +42,28 @@
   return tile;
  }
 
+ function winterPigments(source){
+  const tile=ForestEffects.canvas(source.width,source.height),c=tile.getContext('2d',{willReadFrequently:true});
+  c.drawImage(source,0,0);
+  const pixels=c.getImageData(0,0,tile.width,tile.height),rgba=pixels.data;
+  for(let y=0;y<tile.height;y++){
+   const bank=clamp((Math.abs(y/tile.height-.5)-.108)/.09,0,1);
+   for(let i=y*tile.width*4,end=i+tile.width*4;i<end;i+=4){
+    if(!rgba[i+3])continue;
+    const r=rgba[i],g=rgba[i+1],b=rgba[i+2],light=.22*r+.58*g+.20*b;
+    // Convert the sand and reeds to snow pigments while retaining the watercolor grain and stones below the ice.
+    const snow=bank*clamp((r-b+3)/21,0,1);
+    const depth=(light-178)*.91;
+    rgba[i]=151+depth+snow*39;
+    rgba[i+1]=178+depth*.83+snow*25;
+    rgba[i+2]=185+depth*.75+snow*19;
+    if(bank)rgba[i+3]*=1-bank*clamp((light-211)/42,0,.92);
+   }
+  }
+  c.putImageData(pixels,0,0);
+  return tile;
+ }
+
  function paintedSections(polygon,w,h){
   const sections=[];
   for(let i=0;i<polygon.length/2;i++){
@@ -124,8 +146,8 @@
  }
 
  function blitSurface(c,surface,originX,originY,view,w,h){
-  const {image,x,y}=surface;
-  const left=originX+x,top=originY+y,width=image.width/RESOLUTION,height=image.height/RESOLUTION;
+  const {image,x,y,resolution=RESOLUTION}=surface;
+  const left=originX+x,top=originY+y,width=image.width/resolution,height=image.height/resolution;
   const sample=ForestEffects.staticTexture(c,image,width,height);
   if(!view){c.drawImage(sample,left,top,width,height);return;}
   // Leave room for the image filter so a pan cannot expose the source crop edge.
@@ -272,10 +294,10 @@
   const rims=[-1,1].map(side=>stations.map(p=>({
    x:p.x+p.nx*side*width/BANK_SPREAD,y:p.y+p.ny*side*width/BANK_SPREAD,
    dx:p.nx*side*width/BANK_SPREAD,dy:p.ny*side*width/BANK_SPREAD,
-   spread:1+.16*Math.sin(p.d*.057+side*2.1)+.09*Math.sin(p.d*.119-side)
+    spread:1+.28*Math.sin(p.d*.041+side*2.4)+.17*Math.sin(p.d*.106-side*.8)
   })));
   return Array.from({length:count},(_,i)=>{
-   const t=i/count,reach=.52*(1-t),path=new Path2D();
+   const t=i/count,reach=.37*(1-t),path=new Path2D();
    for(const rim of rims){
     const first=rim[0];path.moveTo(first.x,first.y);
     for(const p of rim)path.lineTo(p.x,p.y);
@@ -285,16 +307,73 @@
     }
     path.closePath();
    }
-   const opacity=(.58+.58*t)/count;
+   const opacity=(.16+.30*t)/count;
    return {path,color:'rgba(242,247,244,'+opacity+')'};
   });
  }
 
- function icePattern(c,art){
-  if(!art)return null;
-  const tile=ForestEffects.canvas(221,193),ctx=tile.getContext('2d');
-  ctx.drawImage(art,art.width*.33,art.height*.33,art.width*.31,art.height*.31,0,0,tile.width,tile.height);
-  return c.createPattern(tile,'repeat');
+ // Cross-section from the shadow on the ice to the shoulder that fades into the snow on land.
+ const snowRidgeInk=[
+  [-.43,.36,'rgba(102,133,147,.11)'],[-.29,.22,'rgba(102,133,147,.13)'],
+  [-.14,1.14,'rgba(195,216,223,.22)'],[-.13,.94,'rgba(224,237,240,.39)'],
+  [-.10,.75,'rgba(240,247,246,.53)'],[-.055,.60,'rgba(247,251,248,.58)'],
+  [.025,.44,'rgba(252,253,249,.73)']
+ ];
+
+ function snowRidge(motion,width,cover,w,h){
+  const {stations,length}=motion,{groundSnowAt}=ForestEffects;
+  const originX=track.x*w,originY=track.y*h;
+  const rims=[];
+  for(const side of [-1,1]){
+   const raw=[];
+   const samples=Math.ceil(length/4);
+   for(let i=0;i<=samples;i++){
+    const d=i*length/samples;
+    const center=currentPoint(stations,d,0),shore=currentPoint(stations,d,side*width);
+    const halfWidth=Math.hypot(shore.x-center.x,shore.y-center.y);
+    const nx=(shore.x-center.x)/(halfWidth||1),ny=(shore.y-center.y)/(halfWidth||1);
+    const snow=groundSnowAt(cover,{x:(originX+shore.x+nx*10)/w,y:(originY+shore.y+ny*10)/h});
+    raw.push({x:shore.x,y:shore.y,nx,ny,halfWidth,snow,d});
+   }
+   const rim=raw.map(({x,y,nx,ny,halfWidth,d},i)=>{
+    // Read past the fine grains in the ground mask so small drifts rise and sink smoothly.
+    const sample=k=>raw[clamp(i+k,0,samples)].snow;
+    const snow=(sample(-4)+2*sample(-2)+3*sample(0)+2*sample(2)+sample(4))/9;
+    const depth=clamp((snow-.15)/.75,0,1),taper=clamp(halfWidth/8,0,1);
+    const drift=1+.37*Math.sin(d*.040+side*2.5)+.14*Math.sin(d*.096+side*.8);
+    const shape=taper*depth*drift;
+    return {x,y,nx,ny,land:(side<0?24:18)*shape,ice:Math.min(22,halfWidth*.70)*shape};
+   });
+   if(rim.some(p=>p.land>.01))rims.push(rim);
+  }
+  if(!rims.length)return null;
+  const points=rims.flat(),pad=52,resolution=.44;
+  const x=Math.floor(Math.min(...points.map(p=>p.x))-pad);
+  const y=Math.floor(Math.min(...points.map(p=>p.y))-pad);
+  const right=Math.ceil(Math.max(...points.map(p=>p.x))+pad);
+  const bottom=Math.ceil(Math.max(...points.map(p=>p.y))+pad);
+  const sw=Math.ceil((right-x)*resolution),sh=Math.ceil((bottom-y)*resolution);
+  const ink=ForestEffects.canvas(sw,sh),c=ink.getContext('2d');
+  c.setTransform(resolution,0,0,resolution,-x*resolution,-y*resolution);
+  for(const [near,far,fill] of snowRidgeInk){
+   const path=new Path2D();
+   // An inward reach scaled by the channel width always leaves the midstream ice exposed.
+   const edge=(p,u)=>u*(u<0?p.ice:p.land);
+   const point=(p,u,first)=>{
+    const d=edge(p,u);
+    if(first)path.moveTo(p.x+p.nx*d,p.y+p.ny*d);
+    else path.lineTo(p.x+p.nx*d,p.y+p.ny*d);
+   };
+   for(const rim of rims){
+    for(const [i,p] of rim.entries())point(p,near,i===0);
+    for(let i=rim.length-1;i>=0;i--)point(rim[i],far,false);
+    path.closePath();
+   }
+   c.fillStyle=fill;c.fill(path,'evenodd');
+  }
+  const image=ForestEffects.canvas(sw,sh),wash=image.getContext('2d');
+  wash.filter='blur(1px)';wash.drawImage(ink,0,0);
+  return {image,x,y,resolution};
  }
 
  function bankPowder(){
@@ -307,7 +386,7 @@
   return tile;
  }
 
- function coverWater(c,paths,originX,originY,rise,ice,motion,grain,powder,close){
+ function coverWater(c,paths,rise,ice,motion,{originX,originY,paint,powder,close,w,h,view}){
   if(!paths.fringe&&!paths.frozen)return;
   c.save();c.translate(originX,originY);
   const opacity=c.globalAlpha;
@@ -316,23 +395,31 @@
    c.fillStyle='#96b5aa';c.globalAlpha=opacity*.24*rise;c.fill(paths.water,'evenodd');
   }
   if(paths.frozen){
-   c.save();c.clip(paths.frozen,'evenodd');
-   c.fillStyle='#a1bbc3';c.globalAlpha=opacity*(.65+.35*ice);c.fill(paths.frozen,'evenodd');
-   if(grain){
-    c.fillStyle=grain;c.globalAlpha=opacity*.30;c.fill(paths.frozen,'evenodd');
+   if(paths.liquid||paths.fringe){
+    c.fillStyle='#9ab8c1';c.globalAlpha=opacity*(.55+.45*ice);c.fill(paths.frozen,'evenodd');
    }
-   // The same lake grain shows through at the centre. Frost geometry depends only on the bank width.
+   c.save();
+   // Keep the painted banks while an open channel is still visible.
+   if(paths.liquid)c.clip(paths.frozen,'evenodd');
+   c.globalAlpha=opacity;
+   c.translate(-originX,-originY);
+   blitSurface(c,paint,originX,originY,view,w,h);
+   c.restore();
+   c.save();c.clip(paths.frozen,'evenodd');
+   // Frost geometry depends only on the bank width.
    const detail=motion.iceDetails?.width===paths.width?motion.iceDetails:
     (motion.iceDetails=iceDetails(motion,paths.width));
-   // At wide zoom the ramp spans a few pixels. Reserve the finer ramp for closer views.
-   const frost=close?(detail.closeFrost??=frostBands(motion.stations,paths.width,16)):
-    (detail.wideFrost??=frostBands(motion.stations,paths.width,5));
    c.globalAlpha=opacity;
-   for(const {path,color} of frost){c.fillStyle=color;c.fill(path,'evenodd');}
+   if(paths.liquid||paths.fringe){
+    // Fully frozen banks already have a painted snow edge.
+    const frost=close?(detail.closeFrost??=frostBands(motion.stations,paths.width,16)):
+     (detail.wideFrost??=frostBands(motion.stations,paths.width,5));
+    for(const {path,color} of frost){c.fillStyle=color;c.fill(path,'evenodd');}
+   }
    if(paths.freeze>=.75){
     for(const {x,y,size} of detail.dust)c.drawImage(powder,x,y,size,size);
-    c.lineCap='round';c.lineJoin='round';c.lineWidth=.55;
-    c.strokeStyle='rgba(88,127,140,.39)';c.stroke(detail.hairlines);
+    c.lineCap='round';c.lineJoin='round';c.lineWidth=.65;
+    c.strokeStyle='rgba(70,110,126,.42)';c.stroke(detail.hairlines);
     c.translate(0,.24);
     c.lineWidth=.36;c.strokeStyle='rgba(246,250,247,.65)';c.stroke(detail.hairlines);
     c.lineWidth=.24;c.strokeStyle='rgba(246,250,247,.44)';c.stroke(detail.tips);
@@ -439,17 +526,66 @@
   c.drawImage(tiles[index],-size/2,-size*.51,size,size);c.restore();
  }
 
+ let frozenFallTile;
+ function frozenFall(){
+  if(frozenFallTile)return frozenFallTile;
+  const tile=ForestEffects.canvas(168,108),c=tile.getContext('2d');
+  c.setTransform(2,0,0,2,84,78);
+  const apron=c.createRadialGradient(1,4,1,1,4,16);
+  apron.addColorStop(0,'rgba(220,236,235,.9)');
+  apron.addColorStop(.48,'rgba(174,204,213,.67)');
+  apron.addColorStop(1,'rgba(169,201,211,0)');
+  c.save();c.translate(1,4);c.scale(1,.46);c.translate(-1,-4);
+  c.fillStyle=apron;c.fillRect(-15,-12,32,32);c.restore();
+  c.fillStyle='rgba(190,218,224,.48)';c.beginPath();
+  c.moveTo(-9,3);c.lineTo(-5,1);c.lineTo(2,1);c.lineTo(9,3);c.lineTo(14,6);
+  c.lineTo(6,8);c.lineTo(1,7);c.lineTo(-4,8);c.closePath();c.fill();
+  c.strokeStyle='rgba(235,244,242,.59)';c.lineWidth=.55;c.beginPath();
+  c.moveTo(-7,5);c.lineTo(-4,7);c.lineTo(1,6.5);
+  c.moveTo(5,7);c.lineTo(12,5.8);c.stroke();
+  const ice=c.createLinearGradient(-10,-15,10,-7);
+  ice.addColorStop(0,'#b1c8cc');
+  ice.addColorStop(.26,'#e3eeee');
+  ice.addColorStop(.59,'#8caeb9');
+  ice.addColorStop(.83,'#c7dee0');
+  ice.addColorStop(1,'rgba(192,215,218,.66)');
+  c.fillStyle=ice;c.beginPath();
+  c.moveTo(-12,-14);c.bezierCurveTo(-9,-17,-4,-16,0,-13);
+  c.bezierCurveTo(4,-10,3,-5,7,-1);c.quadraticCurveTo(9,1,12,2);
+  c.lineTo(6,4);c.lineTo(3,2.5);c.lineTo(1,6.5);c.lineTo(-1,4);
+  c.lineTo(-3,4.5);c.lineTo(-4,1);c.bezierCurveTo(-9,-2,-6,-10,-12,-14);
+  c.closePath();c.fill();
+  c.fillStyle='rgba(234,245,243,.44)';c.beginPath();
+  c.moveTo(-8,-14.5);c.lineTo(-3,-12);c.lineTo(-2,-6);c.lineTo(1,-1);c.lineTo(1,4.5);
+  c.lineTo(-2,1);c.lineTo(-4,-5);c.lineTo(-5,-10);c.closePath();c.fill();
+  c.lineJoin='round';c.lineWidth=.56;c.strokeStyle='rgba(249,251,246,.73)';
+  c.beginPath();c.moveTo(-9,-14);c.lineTo(-6,-12.5);c.lineTo(-4,-9);
+  c.moveTo(-3,-6.5);c.lineTo(-2,-2);c.lineTo(0,1);
+  c.moveTo(2,-8);c.lineTo(2.5,-4);c.lineTo(5.5,-.5);c.stroke();
+  c.strokeStyle='rgba(83,129,148,.46)';c.beginPath();
+  c.moveTo(-6,-8);c.lineTo(-3.5,-7);c.lineTo(-1.5,-8);c.lineTo(1,-7);
+  c.moveTo(-3.5,-7);c.lineTo(-3.7,-5.8);c.stroke();
+  return frozenFallTile=tile;
+ }
+
  function waterfall(c,art,x,y,t,still,ice,flip=false){
   c.save();
   if(flip){c.translate(2*x,0);c.scale(-1,1);}
   stone(c,art,x-13,y-12,51,false,true);
   stone(c,art,x+14,y-12,39,true);
-  if(ice>=.98){
-   c.strokeStyle='#e6f0ed';c.lineWidth=1.4;c.lineCap='round';
-   c.beginPath();c.moveTo(x-6,y-13);c.quadraticCurveTo(x-2,y-9,x+1,y+1);
-   c.moveTo(x+1,y-11);c.quadraticCurveTo(x+4,y-7,x+4,y-3);c.stroke();
-   c.restore();return;
+  const frozen=clamp((ice-.59)/.39,0,1),alpha=c.globalAlpha;
+  if(frozen<1){
+   c.globalAlpha=alpha*(1-frozen);
+   flowingFall(c,x,y,t,still);
   }
+  if(frozen){
+   c.globalAlpha=alpha*frozen;
+   c.drawImage(frozenFall(),x-42,y-39,84,54);
+  }
+  c.restore();
+ }
+
+ function flowingFall(c,x,y,t,still){
   const mist=c.createLinearGradient(x-5,y-14,x+4,y+4);
   mist.addColorStop(0,'rgba(184,207,196,.58)');
   mist.addColorStop(.3,'rgba(239,244,229,.80)');
@@ -471,7 +607,6 @@
    c.strokeStyle=`rgba(244,246,234,${.42*(1-p)})`;c.lineWidth=.7;
    c.beginPath();c.ellipse(x+4+p*2,y+2+p*3,3+p*9,1+p*3,.08,.12,Math.PI*1.26);c.stroke();
   }
-  c.restore();
  }
 
  function crossingStones(c,art,crossing,w,h,rise){
@@ -587,6 +722,24 @@
    this.clipToBanks(c,w,h,this.frameClipBounds,water);
   }
 
+  drawSnowBanks(c,w,h,cover,water,amount,view){
+   const motion=this.motion,paths=motion?.weather;
+   if(!paths||paths.water!==water||paths.liquid||this.mode==='path'||this.comparing)return;
+   if(!cover.art||!amount){motion.snowRidge=null;return;}
+   const source=[paths.width,cover.layout,cover.key].join(':');
+   if(motion.snowRidge?.source!==source){
+    // Tiny changes in snow on the ground need no new bank painting.
+    const depth=cover.state.patches.map(p=>p.exposure>0?Math.round(clamp((p.snowWater||0)/(12*p.exposure),0,1)*8):0);
+    const key=[paths.width,cover.layout,cover.thaw,...depth].join(':');
+    if(motion.snowRidge?.key!==key)motion.snowRidge={key,paint:snowRidge(motion,paths.width,cover,w,h)};
+    motion.snowRidge.source=source;
+   }
+   if(!motion.snowRidge.paint)return;
+   c.save();c.globalAlpha*=amount;
+   blitSurface(c,motion.snowRidge.paint,track.x*w,track.y*h,view,w,h);
+   c.restore();
+  }
+
   draw(c,w,h,s,view,creekWater=[]){
    const scene=this.scene,watercolor=scene.assets.southernWatercolor,art=scene.sa('terrain');
    const layout=Forest.World.streamLayout(s),g=Forest.World.streamGeometry(s);
@@ -596,16 +749,20 @@
     if(!this.paintGeometry||!W.samePoints(layout,{points:this.surfacePoints})){
      this.paintGeometry=paintedWaterway(g);
      this.surface=null;
+     this.winterSurface=null;
+     this.motion=null;
     }
     this.surfacePoints=layout.points;
    }
    const {box,outlines}=this.paintGeometry;
    if(view&&(view.y1<box.y0-.16||view.y0>box.y1+.16||view.x1<box.x0-.22||view.x0>box.x1+.22))return;
-   if(!this.surface){
+   const polygon=outlines[0];
+   this.motion??=makeMotion(polygon,paintedSections(polygon,w,h),w,h);
+   const motion=this.motion;
+   const world=Forest.World,ice=world.streamIce(s);
+   if(!this.surface&&(this.comparing||ice<1)){
     this.paintTile??=paperBlend(watercolor);
-    const polygon=outlines[0],sections=paintedSections(polygon,w,h);
-    this.surface=makeSurface(this.paintTile,polygon,sections,w,h);
-    this.motion=makeMotion(polygon,sections,w,h);
+    this.surface=makeSurface(this.paintTile,polygon,motion.stations,w,h);
    }
    c.save();
    c.beginPath();c.rect(track.x*w,track.y*h,(track.x1-track.x)*w,(track.y1-track.y)*h);c.clip();
@@ -614,8 +771,7 @@
     this.drawPathFixtures(c,g,art,w,h);
     c.restore();return this.motion.mask;
    }
-   const world=Forest.World,rise=world.streamWater(s).rise,ice=world.streamIce(s),time=scene.phase||0;
-   const motion=this.motion,still=s.settings.reducedMotion;
+   const rise=world.streamWater(s).rise,time=scene.phase||0,still=s.settings.reducedMotion;
    if(motion.crossings!==g.crossings){
     motion.crossings=g.crossings;
     motion.eddies=g.crossings.map(q=>{
@@ -639,11 +795,18 @@
     blitSurface(c,this.surface,originX,originY,view,w,h);
     c.globalAlpha=opacity;
    }
-   if(paths.frozen){
-    this.icePaint??=icePattern(c,scene.assets.lakeIce);
+   if(paths.frozen&&!this.winterSurface){
+    const pigments=winterPigments(this.paintTile??paperBlend(watercolor));
+    this.winterSurface=makeSurface(pigments,polygon,motion.stations,w,h);
     this.icePowder??=bankPowder();
    }
-   coverWater(c,paths,originX,originY,rise,ice,motion,this.icePaint,this.icePowder,scene.camera?.z>1.3);
+   // Only the freeze/thaw transition needs both large painted surfaces.
+   if(ice===1){this.surface=null;this.paintTile=null;this.draftSurface=null;}
+   if(!paths.frozen)this.winterSurface=null;
+   if(paths.liquid)motion.snowRidge=null;
+   coverWater(c,paths,rise,ice,motion,{
+    originX,originY,paint:this.winterSurface,powder:this.icePowder,close:scene.camera?.z>1.3,w,h,view
+   });
    if(paths.liquid&&creekWater.length){
     const pickClip=scene.pickClip;
     c.save();c.translate(originX,originY);scene.clipForPick(c,paths.liquid);c.translate(-originX,-originY);
