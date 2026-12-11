@@ -145,6 +145,7 @@ function windAt(s,p,q,id){
 }
 function effectsValid(s,p,t){
  const z=patch(s,t.object);if(!z)return false;const type=kindOf(t.object),a=t.object==='shelter'?s.weather.wind*.2:windAt(s,p,t,t.object);
+ if(t.reason==='rainCompost')return a<50&&p.rainCompostEpoch!==s.weather.lastRainEpoch&&dep('litter').rainCompostReady(s,z);
  if(t.object==='shelter')return true;
  if(type==='moss')return (!isCopy(t.object)||t.reason!=='water'||z.S>=1||t.arrived)&&a<60&&dep('environment').precipitation(s,'rain')<.6&&p.burden<40&&!p.wetRecovery&&p.wet85Seconds<30&&!s.patches.some(z=>kindOf(z.id)!=='moss'&&z.W>1&&Math.hypot(p.x-z.x,p.y-z.y)<.06);
  if(t.kind==='drink'||t.kind==='edgeDrink')return !!springDrinkSource(z,springSip(p))&&a<60;
@@ -1019,6 +1020,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  else if(!current&&p.action==='rest'&&p.target==='shelter'){add('shelter','rest','free',true);}
  else {
   // Free visits preserve species expression without competing with actual needs.
+  if(valid&&current.reason==='rainCompost'){p.nextObjectChoice=s.worldTick+5;return;}
   if(p.stroll&&!current){
    if(finishedStroll&&rain?.offer(s,p,walk))return;
    p.nextObjectChoice=s.worldTick+5;return;
@@ -1039,23 +1041,29 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
     current.object!=='shelter'&&goalsDone(s,p,current);
    const roll=rng(s,'behavior'),groomUp=P.leaf?.55:.25;const doneFree=!current||current.free&&!valid;if(roll<groomUp&&doneFree){if(current)release(s,p,'complete');startGroom(s,p);return;}
    if((!current||finishedVisit)&&rain?.offer(s,p,finishedVisit?current:null))return;
-   const winterOuting=s.weather.kind==='sun'&&iceWeather(s);
-   const walkChance=winterOuting ? .65 : STROLL.chance;
-   if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
-    const q=strollTarget(s,p,rng);
-    if(q){
-     if(current)release(s,p,'complete');
-     delete p.objectWait;
-     p.stroll={...q,since:s.worldTick,deadline:s.worldTick+STROLL.deadline*(q.far?2.5:1),
-      linger:q.shelf?SHELF_LINGER:q.creek?12:STROLL.linger+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
-     const boat=dep('lily-boat');
-     if(!q.south&&!q.shelf&&!q.creek){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
-     p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
+   const litter=dep('litter');
+   const rainCompost=!current&&!P.leaf&&!n.water&&!n.nutrition&&!n.energy&&litter.rainCompostVisits(s,p)
+    .map(id=>option(s,p,id,'rest','rainCompost',true)).find(o=>!o.fail&&litter.canFinishRainCompost(s,o.travelSeconds));
+   if(rainCompost)options.push(rainCompost);
+   else {
+    const winterOuting=s.weather.kind==='sun'&&iceWeather(s);
+    const walkChance=winterOuting ? .65 : STROLL.chance;
+    if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
+     const q=strollTarget(s,p,rng);
+     if(q){
+      if(current)release(s,p,'complete');
+      delete p.objectWait;
+      p.stroll={...q,since:s.worldTick,deadline:s.worldTick+STROLL.deadline*(q.far?2.5:1),
+       linger:q.shelf?SHELF_LINGER:q.creek?12:STROLL.linger+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
+      const boat=dep('lily-boat');
+      if(!q.south&&!q.shelf&&!q.creek){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
+      p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
+     }
     }
+    if(!current&&offerHangout?.(s,p))return;
+    const play=clean(litterSpots(s,'O',p))[0],free=[['moss','moss'],...(play?[[play,'litterPlay']]:[]),['spring','splash'],['shade','rest'],['rock','rest'],['crevice','rest'],...(Math.floor(roll*1000)%2?[]:[['shelter','rest']])];if(P.mite){free.unshift(['shade','rest'],['spring','splash']);}const first=P.mite?0:Math.floor(roll*free.length)%free.length;
+    for(let j=0;j<free.length;j++){const [id,k]=free[(j+first)%free.length];add(id,k,'free',true);}
    }
-   if(!current&&offerHangout?.(s,p))return;
-   const play=clean(litterSpots(s,'O',p))[0],free=[['moss','moss'],...(play?[[play,'litterPlay']]:[]),['spring','splash'],['shade','rest'],['rock','rest'],['crevice','rest'],...(Math.floor(roll*1000)%2?[]:[['shelter','rest']])];if(P.mite){free.unshift(['shade','rest'],['spring','splash']);}const first=P.mite?0:Math.floor(roll*free.length)%free.length;
-   for(let j=0;j<free.length;j++){const [id,k]=free[(j+first)%free.length];add(id,k,'free',true);}
   }
  }
  for(const d of definitions){const o=option(s,p,...d);options.push(o);if(d[3]&&!o.fail)break;}p.objectDebug=options.map(o=>({object:o.object,kind:o.kind,...(o.score!=null?{score:o.score}:{}),reason:o.fail||'eligible'}));
@@ -1225,6 +1233,7 @@ function planUpgrade(s,id){
 }
 function upgrade(s,id){planUpgrade(s,id);const m=s.objects.upgrades[id];m.level++;m.stageUseSeconds=0;m.pressureSeconds=0;m.pressureEvidence=false;init(s);s.layoutRevision++;}
 function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return friend.text;
+ if(p.motion?.tick===s.worldTick&&p.motion.rainCompost)return '비에 젖은 거름에서 뿌리로 영양을 흡수하고 있어요';
  const rainSip=p.motion?.tick===s.worldTick?p.motion.rainSip:null;
  if(rainSip)return rainSip==='walk'?'가까운 빗물 웅덩이로 가고 있어요':'웅덩이에서 빗물을 조금 마시고 있어요';
  const t=p.objectTask,w=p.objectWait;
@@ -1281,6 +1290,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   return place+'로 갈 준비를 하고 있어요';
  }
  if(t.reason==='welcomeShade')return '처음 살핀 잎 그늘에서 쉬고 있어요';
+ if(t.reason==='rainCompost')return '비에 젖은 거름 곁에서 쉬고 있어요';
  if(kindOf(t.object)==='moss')return (patch(s,t.object)?.S||0)<=eps?'이끼는 말랐지만 포근하게 쉬고 있어요':'포근한 이끼에서 놀며 천천히 쉬고 있어요';
  if(t.kind==='splash')return p.motion?.water>0?'샘터에서 물장구를 치며 물도 마시고 있어요':'샘터에서 살짝 물장구를 치고 있어요';
  return ({nutrition:'분해된 낙엽에서 영양을 얻고 있어요',litterPlay:'낙엽을 가지고 놀고 있어요',splash:'샘터에서 물장구를 치며 물도 마시고 있어요',drink:'물가에서 천천히 물을 마시고 있어요',edgeDrink:'마른 가장자리에서 물을 마시고 있어요',rootDrink:'바위틈에 남은 물기를 느끼고 있어요'})[t.kind]||nameOf(t.object)+'에서 쉬고 있어요';

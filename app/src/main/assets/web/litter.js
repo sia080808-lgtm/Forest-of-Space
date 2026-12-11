@@ -3,10 +3,11 @@
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 // ECO24-L01~L06 / N01~N05 step 1 (0.6.20): natural leaf fall into 12 fixed world sectors, loose leaves, piles,
 // pile decomposition, and the one-time move of an old save's raw leaves into real piles. No creatures yet.
-const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills',trees:'ForestTrees'}[n]];
+const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills',trees:'ForestTrees',shelter:'ForestShelter',vitals:'ForestVitals',traits:'ForestTraits'}[n]];
 // 0.7.0 넓은 숲: 6x5 sectors over the forest's walkable ground (cells about as big as the old 4x3 garden cells); the floor
 // leaf cap grows with the area (40 -> 90). Old saves are re-sectored once on load (grid 2), see regrid().
 const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2;
+const RAIN_COMPOST=Object.freeze({window:150,dwell:12,rich:22,reserve:4,rootReach:.12,visitReach:.65,uptake:28,overfit:3});
 const BASE=COLS*ROWS,DX=(WB.x1-WB.x0)/COLS,DY=(WB.y1-WB.y0)/ROWS;
 const MIN_ROW=Math.floor((World.NORTH_PATH.y0-WB.y0)/DY);
 const MAX_ROW=Math.ceil((World.REGIONS.south.y1-WB.y0)/DY)-1;
@@ -214,13 +215,60 @@ function blow(s){
 // Pile moisture follows the forest-floor litter soil (the old litter spot's M and standing water W). 0.6.25: the nearest
 // terrain patch (rock, shade, crevice…) gave only 0% or 100% and starved decomposition; the litter soil moves with rain.
 function soak(s,p){const local=beds(s);const z=local.reduce((nearest,z)=>!nearest||Math.hypot(z.x-p.x,z.y-p.y)<Math.hypot(nearest.x-p.x,nearest.y-p.y)?z:nearest,null)||s.patches.filter(z=>z.id!=='shelter').sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y)||a.id.localeCompare(b.id))[0];if(!z)return;p.S=z.cap?100*z.S/z.cap:0;p.cap=100;p.W=z.W;}
+function rainCompostEpoch(s){
+ const w=s.weather,E=dep('environment');
+ if(!(w.lastRainEpoch>0)||w.lastRainEnd<0||s.worldTick-w.lastRainEnd<=0||
+    s.worldTick-w.lastRainEnd>RAIN_COMPOST.window||w.kind==='rain'||w.kind==='snow'||
+    s.environment.storm||E.precipitation(s,'rain')>0||E.precipitation(s,'snow')>0)return 0;
+ return w.lastRainEpoch;
+}
+function rainCompostReady(s,z,epoch=rainCompostEpoch(s)){
+ return !!(epoch&&z&&z.rainEpoch===epoch&&z.rainFedEpoch!==epoch&&z.U>=RAIN_COMPOST.rich&&z.W<=1&&!dep('shelter').cover(s,z));
+}
+function rainCompostNear(s,p,reach,epoch){
+ const distance=z=>Math.hypot(z.x-p.x,(z.y-p.y)*1.6);
+ return [...beds(s),...piles(s)].filter(z=>distance(z)<=reach&&rainCompostReady(s,z,epoch)).sort((a,b)=>distance(a)-distance(b));
+}
+function rainCompostVisits(s,p){
+ const epoch=rainCompostEpoch(s),V=dep('vitals');
+ if(!epoch||p.rainCompostEpoch===epoch||p.nutrition>V.band(p).hi||p.damage>=10||p.wetRecovery||p.leafRecovery)return [];
+ return rainCompostNear(s,p,RAIN_COMPOST.visitReach,epoch).slice(0,2).map(Obj().objectId);
+}
+function canFinishRainCompost(s,travelSeconds){
+ return s.worldTick-s.weather.lastRainEnd+Math.ceil(travelSeconds)+RAIN_COMPOST.dwell<RAIN_COMPOST.window;
+}
+// Settle after ordinary meals. The short pulse can only use compost still left in its source.
+function absorbRainCompost(s,p,unavailable){
+ const epoch=rainCompostEpoch(s);
+ const still=!unavailable&&p.motion?.distance===0&&['idle','rest','moss','groom','sleep'].includes(p.motion.kind);
+ const hi=dep('vitals').band(p).hi;
+ const ready=epoch&&still&&p.rainCompostEpoch!==epoch&&p.nutrition<=hi&&
+  p.shelter?.phase==='outside'&&!p.stroll?.perch;
+ const source=ready?rainCompostNear(s,p,RAIN_COMPOST.rootReach,epoch)[0]:null;
+ if(!source){delete p.rainCompostExposure;return 0;}
+ const id=Obj().objectId(source),prior=p.rainCompostExposure;
+ const seconds=prior?.id===id&&prior.epoch===epoch&&prior.tick===s.worldTick-1?prior.seconds+1:1;
+ if(seconds<RAIN_COMPOST.dwell){p.rainCompostExposure={id,epoch,seconds,tick:s.worldTick};return 0;}
+ const amount=Math.min(source.U-RAIN_COMPOST.reserve,RAIN_COMPOST.uptake*dep('traits').ofPet(p).nutr,hi+RAIN_COMPOST.overfit-p.nutrition);
+ source.U-=amount;
+ s.objects.ledger.absorbed+=amount;
+ source.rainFedEpoch=p.rainCompostEpoch=epoch;
+ p.nutrition+=amount;
+ delete p.rainCompostExposure;
+ return amount;
+}
 function rates(s,z){const M=z.cap?100*z.S/z.cap:0,factor=z.W>1||M>85?.2:M<20?.2:M<35?.5:M<=70?1:.5,until=z.id==='litter'?s.objects.playBoostUntil:z.playBoostUntil,boost=until>0&&until>=s.worldTick?3:1;const spring=s.objects?.creatures?dep('creatures').decomposeBoost(s,z.id):1,mult=Math.min(3.75,boost*spring);return {factor,boost,spring,perMinute:.5*factor*mult};}
 function decompose(s){
  // N01/P0-1: only piles and the old litter spot decompose; loose leaves do not. Compost above the level's capacity
  // soaks into the soil (recorded outflow), so a full compost store never stops leaves from breaking down and falling.
  const o=s.objects;let room=Math.max(0,ucap(s)-compost(s));
  const go=q=>{const n=Math.min(q.O,rates(s,q).perMinute/60);if(n<=0)return;const keep=Math.min(n,room);q.O-=n;q.U+=keep;room-=keep;o.decomposedTotal+=n;o.ledger.soil=(o.ledger.soil||0)+n-keep;};
- for(const p of [...piles(s)].sort((a,b)=>a.id.localeCompare(b.id))){soak(s,p);go(p);}
+ const wetRain=s.weather.kind==='rain'&&s.weather.rainEpoch>0&&dep('environment').precipitation(s,'rain')>=.15;
+ for(const p of [...piles(s)].sort((a,b)=>a.id.localeCompare(b.id))){
+  soak(s,p);
+  if(wetRain&&!dep('shelter').cover(s,p))p.rainEpoch=s.weather.rainEpoch;
+  go(p);
+ }
  for(const bed of beds(s))go(bed);
 }
 function tidy(s){const st=state(s);st.piles=st.piles.filter(p=>p.O>eps||p.U>eps||s.individuals.some(q=>q.objectTask?.object===p.id||q.carriedLeaf?.pile===p.id));}
@@ -270,6 +318,19 @@ function validate(s){
  const seen=new Set();
  for(const l of st.leaves){if(!Number.isInteger(l.sector)||!open(s,l.sector)||!World.inside(s,l,World.bounds(s))||!Number.isFinite(l.rot)||seen.has('l'+l.id)||l.drift&&(!Number.isSafeInteger(l.moved)||l.moved>s.worldTick||!Number.isFinite(l.drift.x)||!Number.isFinite(l.drift.y)||!World.inside(s,l.drift,World.bounds(s))))throw Error('낙엽 구역 기록을 확인해 주세요.');seen.add('l'+l.id);}
  for(const p of st.piles){if(typeof p.id!=='string'||!p.id.startsWith('pile:')||seen.has(p.id)||!Number.isInteger(p.sector)||!open(s,p.sector)||!World.inside(s,p,World.bounds(s))||!f(p.O,SECTOR)||!f(p.U)||!f(p.S,100)||!f(p.W)||!f(p.playBoostUntil))throw Error('낙엽더미 기록을 확인해 주세요.');seen.add(p.id);}
+ const validEpoch=k=>Number.isSafeInteger(k)&&k>0&&k<=(s.weather.rainEpoch||0);
+ for(const z of [...beds(s),...st.piles]){
+  if(z.rainFedEpoch!==undefined&&!validEpoch(z.rainFedEpoch))throw Error('비 맞은 거름 기록을 확인해 주세요.');
+ }
+ for(const p of s.individuals){
+  const exposure=p.rainCompostExposure;
+  const invalidEpoch=p.rainCompostEpoch!==undefined&&!validEpoch(p.rainCompostEpoch);
+  const invalidExposure=exposure!==undefined&&(!exposure||typeof exposure.id!=='string'||!validEpoch(exposure.epoch)||
+   !Number.isSafeInteger(exposure.tick)||exposure.tick<0||exposure.tick>s.worldTick||
+   !Number.isSafeInteger(exposure.seconds)||exposure.seconds<1||exposure.seconds>=RAIN_COMPOST.dwell);
+  if(invalidEpoch||invalidExposure)
+   throw Error('비 맞은 거름의 영양 흡수 기록을 확인해 주세요.');
+ }
  const occupied=new Set();
  for(const p of st.piles){
   if(occupied.has(p.sector))throw Error('낙엽더미 기록을 확인해 주세요.');
@@ -285,5 +346,5 @@ function validate(s){
  if(floor(s)>Math.max(LCAP,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
  if(compost(s)>ucap(s)+(s.objects.overflow||0)+1e-6)throw Error('부식층 영양이 상한을 넘었어요.');
 }
-return {gather,land,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw};
+return {gather,land,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
 });
