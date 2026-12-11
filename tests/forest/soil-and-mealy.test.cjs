@@ -7,9 +7,16 @@ function tick(s,{T=60,kind='cloud',M,W}={}){s.climate.T=T;s.climate.H=60;s.weath
 const add=(s,g)=>{const st=s.objects.creatures;g={id:'cr:'+st.nextId++,since:s.worldTick,bad:0,lastWork:s.worldTick,carry:null,...g};st.groups.push(g);return g;};
 const gnat=(s,o={})=>add(s,{kind:'gnat',site:'litter',adults:12,eggs:0,larvae:0,low:0,fit:0,...o});
 
-test('AC-05/P01 root flies need wet decaying litter (moisture 70+, organic 4+, T 45~80) for 120 s before they are a candidate',()=>{
+test('root fly arrivals qualify after 75 continuous wet ticks at the higher chance',()=>{
  const s=game();const z=wetSpot(s,60);for(let t=0;t<300;t++)tick(s,{M:60});a.equal(s.objects.creatures.gnatReady.litter||0,0);a.equal(C.gnatFit(s,z),false);
- for(let t=0;t<120;t++)tick(s,{M:90});a.ok(s.objects.creatures.gnatReady.litter>=120);z.O=0;z.U=1;a.equal(C.gnatFit(s,z),false,'needs organic matter');z.O=5;s.climate.T=40;a.equal(C.gnatFit(s,z),false);
+ const candidate=()=>C.candidates(s).find(c=>c.kind==='gnat'&&c.site==='litter');
+ for(let t=0;t<74;t++)tick(s,{M:90});
+ a.equal(candidate(),undefined);
+ tick(s,{M:90});
+ a.equal(candidate()?.chance,.38);
+ tick(s,{M:69});
+ a.equal(candidate(),undefined,'drying interrupts readiness');
+ z.O=0;z.U=1;a.equal(C.gnatFit(s,z),false,'needs organic matter');z.O=5;s.climate.T=40;a.equal(C.gnatFit(s,z),false);
 });
 
 test('ECO-11 adults lay eggs only after 120 s on a fitting site; eggs hatch to larvae, larvae become adults; density moves between stages and stays <= 100',()=>{
