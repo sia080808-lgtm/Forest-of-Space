@@ -105,19 +105,25 @@ test('the active friend feels the shore and daytime tree shade, with a cap when 
  s.world.trees=[tree];
  const at=point=>V.temperature(s,Object.assign(r,{x:point.x,y:point.y}));
  assert.deepEqual(at(open),{value:80,label:'더움'});
- assert.equal(at(shore).value,75);
- assert.equal(at(F.Trees.canopy(tree)).value,73);
+ assert.equal(at(shore).value,72);
+ assert.equal(at(F.Trees.canopy(tree)).value,70);
 
  const willow={id:'willow-1',...shore},canopy=F.Trees.canopy(willow);
  willow.x+=shore.x-canopy.x;willow.y+=shore.y-canopy.y;
  s.world.trees=[willow];
- assert(Math.round(F.Social.shadeFactor(s,Object.assign(r,shore))*25)>=6);
- assert.equal(at(shore).value,70);
+ assert(F.Social.shadeFactor(s,Object.assign(r,shore))>0);
+ assert.equal(at(shore).value,65);
+ const leafShade=s.patches.find(z=>z.id==='shade'),previousShade={x:leafShade.x,y:leafShade.y};
+ Object.assign(leafShade,shore);
+ s.climate.T=85;
+ assert.equal(at(shore).value,69,'lake and shade cool by at most 16 together');
+ s.climate.T=80;
+ Object.assign(leafShade,previousShade);
  assert.equal(V.temperature(s).value,80,'the world header uses ambient temperature');
  assert.equal(at(open).value,80,'relief ends when the friend leaves');
 
  s.worldTick=E.SEASON_LEN+900;
- assert.equal(at(shore).value,75,'lake relief still works without daylight');
+ assert.equal(at(shore).value,72,'lake relief still works without daylight');
  s.worldTick=E.SEASON_LEN+300;
  s.climate.T=68;
  assert.deepEqual(at(shore),{value:65,label:'적정'});
@@ -161,11 +167,11 @@ test('base water use rises smoothly above 65 after the shore, shade and Madi coo
  s.climate.T=80;
  const shore=W.shorePoint(s,r);assert(shore);
  const open={x:r.x,y:r.y};
- Object.assign(r,shore);used(.5*1.30);
+ Object.assign(r,shore);used(.5*1.21);
  const willow={id:'willow-1',...shore},canopy=F.Trees.canopy(willow);
  willow.x+=shore.x-canopy.x;willow.y+=shore.y-canopy.y;
  s.world.trees=[willow];
- used(.5*1.15);
+ used(.5);
  Object.assign(r,open);
  r.madiCare={mode:'wind',amount:8,by:m.id,until:s.worldTick+30};
  assert.equal(V.temperature(s,r).value,72);

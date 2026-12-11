@@ -26,7 +26,9 @@
   if(s.sunlight===undefined)return;
   const w=s.sunlight;
   const integer=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
-  if(!w||!integer(w.balance,maxBalance)||!integer(w.units,unitsPerCoin-1))
+  // Earlier review saves can still contain unused fractions of a unit.
+  if(!w||!integer(w.balance,maxBalance)||!integer(w.units,unitsPerCoin-1)||
+     w.quarters!==undefined&&!integer(w.quarters,3))
    throw Error('햇볕 기록을 확인해 주세요.');
   if(w.gain!==undefined&&(!w.gain||!integer(w.gain.tick,s.worldTick)||
      !integer(w.gain.amount,1)||!w.gain.amount||!s.individuals.some(p=>p.id===w.gain.id)))

@@ -104,8 +104,10 @@ function stats(p){
  const temperature=p.active?rangeStat('온도',temp.value,V.TEMPERATURE_BAND,tempReadout,tempReadout,'temperature'):
   '<div class="stat two temperature"><span>온도</span><div class="track" aria-hidden="true"></div><b>—</b></div>';
  const vigor='<div class="stat"><span>기운</span><progress max="100" value="'+p.energy+'" aria-label="기운"></progress><b>'+energy.now+' / '+energy.max+'</b></div>';
+ const {halted,cause}=V.photoStatus(p,band);
+ const debuff=p.active&&cause?'<div class="condition-effect">'+cause+' · '+(halted?'광합성 정지':'성장·햇볕 적립 중지')+'</div>':'';
  return '<div class="stats">'+vigor+care('수분',p.B,'마름','과습',needsWater)+
-  leafDamageStat(p)+care('영양',p.nutrition,'결핍','과잉')+growthStat(p)+temperature+'</div>';
+  leafDamageStat(p)+care('영양',p.nutrition,'결핍','과잉')+growthStat(p)+temperature+debuff+'</div>';
 }
 function refreshStats(container,p){
  const current=container.querySelector('.stats');

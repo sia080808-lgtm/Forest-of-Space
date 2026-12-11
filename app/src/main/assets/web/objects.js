@@ -3,7 +3,7 @@
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{trees:'ForestTrees',recruitment:'ForestRecruitment',friendship:'ForestFriendship',spatial:'ForestSpace',shelter:'ForestShelter','weather-care':'ForestWeatherCare',environment:'ForestEnvironment',social:'ForestSocial',litter:'ForestLitter',creatures:'ForestCreatures',traits:'ForestTraits',world:'ForestWorld',vitals:'ForestVitals',skills:'ForestSkills','lily-boat':'ForestLilyBoat','after-rain':'ForestAfterRain','creek-neighbors':'ForestCreekNeighbors'}[n]];
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v)),eps=1e-8;
-const HEAT_WALK=Object.freeze({hot:72,delay:15,drop:5,reach:.45,walk:22,rest:24,retry:25});
+const HEAT_WALK=Object.freeze({hot:72,summerHot:68,delay:15,drop:5,reach:.45,walk:22,rest:24,retry:25});
 const WELCOME_SHADE=Object.freeze({minDistance:.16,retry:45,attempts:3});
 const LITTER_PATH_RETRY=45,LITTER_PROGRESS_SECONDS=8,LITTER_PROGRESS_DISTANCE=.02,MEALY_FEED_BREAK=180;
 const capacities={moss:[5,7,9],spring:[60,90,120],litter:[100,150,200]},BASE_DAILY=[45,68,90],OLD_DAILY=[20,30,40];
@@ -565,9 +565,11 @@ function shelfGreeting(s,p){
  return visitor?(visitor.x<p.x?-1:1):0;
 }
 
+function heatWalkThreshold(s){return dep('environment').season(s)==='summer'?HEAT_WALK.summerHot:HEAT_WALK.hot;}
 function trackHeat(s,p){
  const V=dep('vitals');
- if(s.climate.T<HEAT_WALK.hot||!p.active||p.mounted||p.shelter?.facilityId||V.temperature(s,p).value<HEAT_WALK.hot){
+ const hot=heatWalkThreshold(s);
+ if(s.climate.T<hot||!p.active||p.mounted||p.shelter?.facilityId||V.temperature(s,p).value<hot){
   delete p.heatSince;
  }else p.heatSince??=s.worldTick;
 }
@@ -581,7 +583,7 @@ function endHeatWalk(s,p){
 }
 function heatDestination(s,p){
  const V=dep('vitals'),S=dep('spatial'),T=dep('trees');
- const coolerThan=V.temperature(s,p).value-HEAT_WALK.drop,spots=[];
+ const coolerThan=Math.max(V.TEMPERATURE_BAND.hi,V.temperature(s,p).value-HEAT_WALK.drop),spots=[];
  const add=(x,y,heat)=>{
   const q={x,y},distance=S.distance(p,q);
   if(distance>.025&&distance<=HEAT_WALK.reach)spots.push({...q,heat,distance});
@@ -908,7 +910,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
   const interrupted=t.layout!==s.layoutRevision||!heatWeather(s,p)||n.water||n.nutrition||n.energy||
    p.skill||p.skillHold||p.shelter?.facilityId||p.shelterRequest||p.objectTask||
    p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=10||p.B>V.band(p).hi;
-  const noLongerHot=t.arrivedAt==null&&(s.climate.T<HEAT_WALK.hot||
+  const noLongerHot=t.arrivedAt==null&&(s.climate.T<heatWalkThreshold(s)||
    V.careActive(s,p,'wind')&&V.temperature(s,p).value<=V.TEMPERATURE_BAND.hi);
   if(!interrupted&&!noLongerHot)return;
   endHeatWalk(s,p);
