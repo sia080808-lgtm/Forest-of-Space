@@ -146,8 +146,8 @@
  }
 
  function blitSurface(c,surface,originX,originY,view,w,h){
-  const {image,x,y}=surface;
-  const left=originX+x,top=originY+y,width=image.width/RESOLUTION,height=image.height/RESOLUTION;
+  const {image,x,y,resolution=RESOLUTION}=surface;
+  const left=originX+x,top=originY+y,width=image.width/resolution,height=image.height/resolution;
   const sample=ForestEffects.staticTexture(c,image,width,height);
   if(!view){c.drawImage(sample,left,top,width,height);return;}
   // Leave room for the image filter so a pan cannot expose the source crop edge.
@@ -310,6 +310,70 @@
    const opacity=(.16+.30*t)/count;
    return {path,color:'rgba(242,247,244,'+opacity+')'};
   });
+ }
+
+ // Cross-section from the shadow on the ice to the shoulder that fades into the snow on land.
+ const snowRidgeInk=[
+  [-.43,.36,'rgba(102,133,147,.11)'],[-.29,.22,'rgba(102,133,147,.13)'],
+  [-.14,1.14,'rgba(195,216,223,.22)'],[-.13,.94,'rgba(224,237,240,.39)'],
+  [-.10,.75,'rgba(240,247,246,.53)'],[-.055,.60,'rgba(247,251,248,.58)'],
+  [.025,.44,'rgba(252,253,249,.73)']
+ ];
+
+ function snowRidge(motion,width,cover,w,h){
+  const {stations,length}=motion,{groundSnowAt}=ForestEffects;
+  const originX=track.x*w,originY=track.y*h;
+  const rims=[];
+  for(const side of [-1,1]){
+   const raw=[];
+   const samples=Math.ceil(length/4);
+   for(let i=0;i<=samples;i++){
+    const d=i*length/samples;
+    const center=currentPoint(stations,d,0),shore=currentPoint(stations,d,side*width);
+    const halfWidth=Math.hypot(shore.x-center.x,shore.y-center.y);
+    const nx=(shore.x-center.x)/(halfWidth||1),ny=(shore.y-center.y)/(halfWidth||1);
+    const snow=groundSnowAt(cover,{x:(originX+shore.x+nx*10)/w,y:(originY+shore.y+ny*10)/h});
+    raw.push({x:shore.x,y:shore.y,nx,ny,halfWidth,snow,d});
+   }
+   const rim=raw.map(({x,y,nx,ny,halfWidth,d},i)=>{
+    // Read past the fine grains in the ground mask so small drifts rise and sink smoothly.
+    const sample=k=>raw[clamp(i+k,0,samples)].snow;
+    const snow=(sample(-4)+2*sample(-2)+3*sample(0)+2*sample(2)+sample(4))/9;
+    const depth=clamp((snow-.15)/.75,0,1),taper=clamp(halfWidth/8,0,1);
+    const drift=1+.37*Math.sin(d*.040+side*2.5)+.14*Math.sin(d*.096+side*.8);
+    const shape=taper*depth*drift;
+    return {x,y,nx,ny,land:(side<0?24:18)*shape,ice:Math.min(22,halfWidth*.70)*shape};
+   });
+   if(rim.some(p=>p.land>.01))rims.push(rim);
+  }
+  if(!rims.length)return null;
+  const points=rims.flat(),pad=52,resolution=.44;
+  const x=Math.floor(Math.min(...points.map(p=>p.x))-pad);
+  const y=Math.floor(Math.min(...points.map(p=>p.y))-pad);
+  const right=Math.ceil(Math.max(...points.map(p=>p.x))+pad);
+  const bottom=Math.ceil(Math.max(...points.map(p=>p.y))+pad);
+  const sw=Math.ceil((right-x)*resolution),sh=Math.ceil((bottom-y)*resolution);
+  const ink=ForestEffects.canvas(sw,sh),c=ink.getContext('2d');
+  c.setTransform(resolution,0,0,resolution,-x*resolution,-y*resolution);
+  for(const [near,far,fill] of snowRidgeInk){
+   const path=new Path2D();
+   // An inward reach scaled by the channel width always leaves the midstream ice exposed.
+   const edge=(p,u)=>u*(u<0?p.ice:p.land);
+   const point=(p,u,first)=>{
+    const d=edge(p,u);
+    if(first)path.moveTo(p.x+p.nx*d,p.y+p.ny*d);
+    else path.lineTo(p.x+p.nx*d,p.y+p.ny*d);
+   };
+   for(const rim of rims){
+    for(const [i,p] of rim.entries())point(p,near,i===0);
+    for(let i=rim.length-1;i>=0;i--)point(rim[i],far,false);
+    path.closePath();
+   }
+   c.fillStyle=fill;c.fill(path,'evenodd');
+  }
+  const image=ForestEffects.canvas(sw,sh),wash=image.getContext('2d');
+  wash.filter='blur(1px)';wash.drawImage(ink,0,0);
+  return {image,x,y,resolution};
  }
 
  function bankPowder(){
@@ -658,6 +722,24 @@
    this.clipToBanks(c,w,h,this.frameClipBounds,water);
   }
 
+  drawSnowBanks(c,w,h,cover,water,amount,view){
+   const motion=this.motion,paths=motion?.weather;
+   if(!paths||paths.water!==water||paths.liquid||this.mode==='path'||this.comparing)return;
+   if(!cover.art||!amount){motion.snowRidge=null;return;}
+   const source=[paths.width,cover.layout,cover.key].join(':');
+   if(motion.snowRidge?.source!==source){
+    // Tiny changes in snow on the ground need no new bank painting.
+    const depth=cover.state.patches.map(p=>p.exposure>0?Math.round(clamp((p.snowWater||0)/(12*p.exposure),0,1)*8):0);
+    const key=[paths.width,cover.layout,cover.thaw,...depth].join(':');
+    if(motion.snowRidge?.key!==key)motion.snowRidge={key,paint:snowRidge(motion,paths.width,cover,w,h)};
+    motion.snowRidge.source=source;
+   }
+   if(!motion.snowRidge.paint)return;
+   c.save();c.globalAlpha*=amount;
+   blitSurface(c,motion.snowRidge.paint,track.x*w,track.y*h,view,w,h);
+   c.restore();
+  }
+
   draw(c,w,h,s,view,creekWater=[]){
    const scene=this.scene,watercolor=scene.assets.southernWatercolor,art=scene.sa('terrain');
    const layout=Forest.World.streamLayout(s),g=Forest.World.streamGeometry(s);
@@ -721,6 +803,7 @@
    // Only the freeze/thaw transition needs both large painted surfaces.
    if(ice===1){this.surface=null;this.paintTile=null;this.draftSurface=null;}
    if(!paths.frozen)this.winterSurface=null;
+   if(paths.liquid)motion.snowRidge=null;
    coverWater(c,paths,rise,ice,motion,{
     originX,originY,paint:this.winterSurface,powder:this.icePowder,close:scene.camera?.z>1.3,w,h,view
    });

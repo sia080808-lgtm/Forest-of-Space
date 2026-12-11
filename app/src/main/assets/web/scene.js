@@ -380,7 +380,7 @@ class ForestScene {
   this.snowPrintFrost=.48*winter;
   if(winter||cal.id==='spring'){
    const thaw=cal.id==='spring';
-   this.snowCover(c,w,h,s,thaw||cal.id==='winter'?1:winter,thaw,creekWaterPath);
+   this.snowCover(c,w,h,s,thaw||cal.id==='winter'?1:winter,thaw,creekWaterPath,view);
    if(this.meadowTracks&&this.groundSnowLayer)
     ForestMeadowSeasons.paintTracks(c,this.meadowTracks,w,h,q=>ForestEffects.groundSnowAt(this.groundSnowLayer,q),view);
    if(winter)this.drawPrints(c,w,h,winter,view);
@@ -430,16 +430,18 @@ class ForestScene {
   return this.openWaterCache.get(f);
  }
  // The land follows stored snowfall; the lake surface follows its own freezing and thawing clock.
- snowCover(c,w,h,s,amount,thaw,creekWaterPath){
+ snowCover(c,w,h,s,amount,thaw,creekWaterPath,view){
   const cover=this.groundSnowLayer=ForestEffects.groundSnow(c,s,Forest.World.bounds(s),w,h,thaw);
-  if(!cover.art||!amount)return;
-  const b=cover.extent;
-  c.save();
-  this.clipLakeLand(c,s,w,h,b);
-  if(creekWaterPath)this.streamPreview.clipToBanks(c,w,h,b,creekWaterPath);
-  c.globalAlpha*=amount;
-  c.drawImage(cover.art,b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
-  c.restore();
+  if(cover.art&&amount){
+   const b=cover.extent;
+   c.save();
+   this.clipLakeLand(c,s,w,h,b);
+   if(creekWaterPath)this.streamPreview.clipToBanks(c,w,h,b,creekWaterPath);
+   c.globalAlpha*=amount;
+   c.drawImage(cover.art,b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
+   c.restore();
+  }
+  if(creekWaterPath)this.streamPreview.drawSnowBanks(c,w,h,cover,creekWaterPath,amount,view);
  }
  winterLake(c,w,h,s,cal,view){
   const W=Forest.World;
