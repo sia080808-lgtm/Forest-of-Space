@@ -57,10 +57,19 @@ function spring(c,s,x,y,phase){
   glints(c,x+2,y+1,25,9,t,.37);
   if(!reduced){
    if(flowing)rings(c,x-2,y+2+(1-water)*7,t,11,3.5,.36);
-   const drinking=s.individuals.some(p=>p.motion?.kind==='drink'&&p.target==='spring'&&p.motion.water>0);
+   const springId=s.spring.id??'spring';
+   const drinking=s.individuals.some(p=>p.motion?.kind==='drink'&&p.target===springId&&p.motion.water>0&&!p.motion.springSnow);
    if(drinking)rings(c,x+12,y+5,t+1.3,7,2.3,.23);
    if(s.weather.kind==='rain')for(let i=0;i<2;i++)rings(c,x-12+i*20,y+1+i*2,t+i*.37,7,2.4,.22);
   }
+  c.restore();
+ }
+ const snow=clamp((s.spring.snowWater||0)/36);
+ if(snow>0){
+  const drift=Math.sqrt(snow);
+  c.save();basin(c,x,y,1);c.clip();
+  wash(c,x-15,y+7,6+12*drift,2+4*drift,'232,238,233',Math.min(1,drift*2),.7);
+  wash(c,x+9,y+3,4+10*drift,2+3*drift,'242,245,235',Math.min(.93,drift*1.8),1.7);
   c.restore();
  }
  // Sparse droplets descend from the rear stone. Ripples at impact show the inflow.

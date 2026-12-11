@@ -149,7 +149,8 @@ function model(s,id){
   m.gauge=meter('샘터 잔량',z.water,cap);
   if(z.water<=0&&!(z.snowWater>0))m.status='샘터가 비었어요. 비나 녹은 눈이 들어오면 다시 물이 모여요.';
   else if(!weatherSafe)m.status='바람이 잦아든 뒤 이용할 수 있어요.';
-  else m.status=z.water<=0?'남아 있는 눈으로 수분을 보충할 수 있어요.':'물을 마시면 남아 있는 양이 줄어요.';
+  else if(z.water<drinkRate/60)m.status=z.snowWater>0?'남아 있는 눈으로 수분을 보충할 수 있어요.':'물이 조금씩 모이고 있어요.';
+  else m.status='물을 마시면 남아 있는 양이 줄어요.';
   m.rows=[['남아 있는 눈',amount(z.snowWater||0)],['현재 이용',u.count+'명'],['이동 중',u.moving+'명']];m.effects=['보충: 실제 비와 저장된 눈이 녹은 물. 시간만 지나서는 차지 않아요.','물장구: 수분 +'+splashRate+'/분('+targetWater+'까지). 마신 만큼 샘물이 줄어요. 물이 적거나 뿌리가 많이 젖으면 가장자리에서 마셔요.'];
  }else if(type==='shade'){
   m.description='넓은 잎 아래에서 햇빛과 빗방울을 덜 맞아요.';

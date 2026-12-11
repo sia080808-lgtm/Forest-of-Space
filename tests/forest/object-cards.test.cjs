@@ -27,11 +27,38 @@ test('a spring with just snow offers hydration even without liquid water',()=>{
  O.receive(s,p,requests);O.grant(requests);
  a.equal(p.B,50);
  a.ok(s.spring.snowWater<10);
+ a.equal(p.motion.springSnow,true);
  const card=C.model(s,'spring');
  a.match(card.status,/남아 있는 눈으로 수분을 보충/);
  a.equal(metric(card,'splash'),'물 부족');
  s.spring.snowWater=0;
  a.match(C.model(s,'spring').status,/샘터가 비었어요/);
+});
+test('a trickle of snowmelt is allowed to collect instead of triggering continuous water sips',()=>{
+ const s=F.create(0,2),O=F.Objects,p=s.individuals[0];
+ Object.assign(s.spring,{water:0,snowWater:10});
+ Object.assign(s.climate,{T:32,L:0});
+ Object.assign(s.weather,{kind:'clear',wind:10,intensity:0,transition:0});
+ const point=O.region(s,'spring','edgeDrink');
+ Object.assign(p,point,{B:35,motion:{kind:'idle'},objectTask:{...point,object:'spring',kind:'edgeDrink',reason:'water'}});
+ const before=F.totalWater(s),evap=s.ledger.evaporation;
+ for(let i=0;i<12;i++){
+  ++s.worldTick;O.resources(s);
+  const requests=[];
+  p.motion={kind:'idle'};O.receive(s,p,requests);O.grant(requests);
+  a.equal(p.motion.springSnow,true);
+  a.equal(p.motion.water,O.SPRING_USE.drinkRate/60);
+ }
+ a.ok(Math.abs(s.spring.inflow*60-.87)<1e-8);
+ a.ok(s.spring.water>0&&s.spring.water<O.SPRING_USE.drinkRate/60);
+ a.ok(Math.abs(F.totalWater(s)-(before-(s.ledger.evaporation-evap)))<1e-8);
+
+ s.spring.snowWater=0;
+ p.motion={kind:'idle'};const requests=[];
+ O.receive(s,p,requests);O.grant(requests);
+ a.equal(requests.length,0);
+ a.equal(O.option(s,p,'spring','edgeDrink','water').fail,'empty_water');
+ a.match(C.model(s,'spring').status,/물이 조금씩 모이고/);
 });
 test('shelter summary matches the normal and cold rest recovery rates',()=>{
  const s=F.create(0,2),p=s.individuals[0],f=s.shelters.facilities[0];
