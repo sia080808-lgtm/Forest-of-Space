@@ -436,7 +436,7 @@ class ForestScene {
   const b=cover.extent;
   c.save();
   this.clipLakeLand(c,s,w,h,b);
-  if(creekWaterPath)this.streamPreview.clipSnowToBanks(c,w,h,b,creekWaterPath);
+  if(creekWaterPath)this.streamPreview.clipToBanks(c,w,h,b,creekWaterPath);
   c.globalAlpha*=amount;
   c.drawImage(cover.art,b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
   c.restore();
@@ -3517,6 +3517,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(W.streamPreviewOpen(s)&&(!view||view.y1>=W.REGIONS.south.y0))
    this.drawReeds(c,s,w,h,view,cal,W.streamIce(s)>.25,null,reedLayers,true);
   this.drawThawGround(c,w,h,s,trees,cal,view);
+  return creekWaterPath;
  }
  drawReeds(c,s,w,h,view,cal,ice=false,wave,reedLayers,creek=false){
   const R=Forest.World.Reeds,art=this.assets.meadowPlants;
@@ -4079,7 +4080,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   this.southPerches=southInView&&southVisits.some(event=>event.kind==='grasshopper')?[]:null;
   const reedLayers=[];
-  enter(false);this.drawLandscape(c,w,h,s,trees,cal,view,lakeFish,reedLayers,[...creekVisible.filter(p=>p.submerged),...(creekDraft?.submerged?[{...creekDraft,opacity:.75}]:[])]);c.restore();this.drawFrame(c,base);enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
+  enter(false);
+  const creekWaterPath=this.drawLandscape(c,w,h,s,trees,cal,view,lakeFish,reedLayers,[...creekVisible.filter(p=>p.submerged),...(creekDraft?.submerged?[{...creekDraft,opacity:.75}]:[])]);
+  if(creekWaterPath&&this.assets.frame&&s.settings?.showFrame!==false&&Forest.World.streamIce(s)>=.975)
+   this.streamPreview.clipFrameToBanks(c,w,h,view,creekWaterPath);
+  this.drawFrame(c,base);c.restore();
+  enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);for(const f of s.shelters?.facilities||[])this.shelterArt(this.facilityPreview?.id===f.id?this.facilityPreview:f);if(this.facilityPreview&&!s.shelters.facilities.some(f=>f.id===this.facilityPreview.id)){c.save();c.globalAlpha=.65;this.shelterArt(this.facilityPreview);c.restore();}
   this.drawStoneShelf(c,s,w,h);
   const birdWater=shoreBird?.waterPoint??shoreBird?.bill;
   if(shoreBird?.rings.length&&overlapsView(view,birdWater.x-.03,birdWater.y-.02,birdWater.x+.03,birdWater.y+.02))
