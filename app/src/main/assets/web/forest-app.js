@@ -969,7 +969,7 @@ const countSeen=entries=>entries.filter(entry=>entry.met).length;
 function forestNeighbors(){
  const seen=state.objects?.creatures?.seen||{},skillSeen=state.skills?.seen;
  const entries=[
-  ['돌돌이','pillbug','Armadillidium vulgare · 육상 등각류(갑각류)','비 갠 뒤 촉촉한 이끼 곁, 물이 고이지 않은 바위틈에 쉬러 와요. 머무는 동안 바위틈 근처 낙엽 분해를 조금(×1.1) 도와요. 친구가 가까이 오면 공처럼 말려요.',!!state.discoveries.neighbor],
+  ['돌돌이','pillbug','Armadillidium vulgare · 육상 등각류(갑각류)','그늘진 바위틈이 촉촉하거나 곁에 촉촉한 이끼가 있으면 쉬러 와요. 머무는 동안 바위틈 근처 낙엽 분해를 조금(×1.1) 도와요. 친구가 가까이 오면 공처럼 말려요.',!!state.discoveries.neighbor],
   ['짐꾼개미','ant-body','개미 · 곤충','리들리 곁 낙엽이 있는 마른 땅을 정찰한 뒤 군락을 이뤄요. 숲에 세 군락까지 살며, 낮에 둥지 둘레의 낙엽을 모아 더미로 날라요. 밤이나 비·눈·강풍에는 둥지에서 쉬고, 솜깍지의 감로가 많으면 그 곁을 지켜요.',!!seen.ant],
   ['톡토기','springtail-rest','Collembola · 톡토기류','촉촉한 낙엽더미에 머물며 그 더미의 분해를 1.25배 도와요. 엘리시가 가까이 있으면 더 잘 찾아와요.',!!seen.springtail],
   ['잎응애','spidermite','Tetranychus 계열 · 진드기류','덥고 마른 잎(뜨거운 햇살 바위, 목마름)에 자리를 잡고 늘어나면 잎이 지쳐요. 잎이 촉촉해지거나 친구가 잎을 정돈하면 줄어요.',!!seen.mite],

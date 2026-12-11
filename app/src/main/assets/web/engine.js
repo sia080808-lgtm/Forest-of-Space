@@ -33,7 +33,7 @@ const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.F
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.77', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.78', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -453,17 +453,53 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  });
  return s;
 }
+const PILLBUG={light:55,mossMoisture:35,creviceMoisture:40,mossDistance:.36,visit:240,cooldown:480,revisit:.45,nookRevisit:.60};
+function pillbugHabitat(s,crevice){
+ if(!crevice||crevice.W>=5||s.weather.wind>=60||light(s,crevice)>PILLBUG.light)return null;
+ const moss=Obj.patchesOf(s,'moss').find(m=>dist(crevice,m)<PILLBUG.mossDistance&&moisture(m)>=PILLBUG.mossMoisture);
+ if(!moss&&moisture(crevice)<PILLBUG.creviceMoisture)return null;
+ return {crevice,moss};
+}
 function neighborStep(s,visible){
- const n=s.neighbor,c=s.patches.find(p=>p.id==='crevice'),m=s.patches.find(p=>p.id==='moss');
- const habitat=!!c&&!!m&&dist(c,m)<.32&&moisture(m)>=40&&moisture(m)<=100&&light(s,c)<=45&&c.W<5&&s.weather.wind<60;
+ const n=s.neighbor;
  if(n.cooldown>0){n.cooldown--;return;}
+ const current=World.pillbugCrevice(s);
+ let habitat=pillbugHabitat(s,current);
  if(n.stage==='visiting'){
   n.visitSeconds++;n.absentSeconds=habitat?0:n.absentSeconds+1;
-  if(n.visitSeconds>=180||n.absentSeconds>=30){n.stage='none';n.observed=0;n.cooldown=600;n.visitSeconds=0;n.absentSeconds=0;event(s,'neighbor','돌돌이가 바위 틈 너머로 돌아갔어요.');}
-  else if(visible){discovery(s,'neighbor','작은 이웃, 돌돌이를 만났어요.',true);const r=s.patches.find(p=>p.id==='rock');if(habitat&&r&&Env.precipitation(s,'rain')===0&&s.weather.lastRainEnd>=0&&s.worldTick-s.weather.lastRainEnd<=600&&s.weather.lastRainEpoch>0&&m.rainEpoch===s.weather.lastRainEpoch&&r.rainEpoch===s.weather.lastRainEpoch&&moisture(m)-moisture(r)>=15){n.observed=(n.observed||0)+1;if(n.observed>=20)discovery(s,'EC01','비가 그친 뒤에도 이끼에는 물기가 남아 있었어요.',true,{moss:moisture(m),rock:moisture(r),neighbor:'돌돌이'});}else n.observed=0;}else n.observed=0;
+  if(n.visitSeconds>=PILLBUG.visit||n.absentSeconds>=30){n.stage='none';n.observed=0;n.cooldown=PILLBUG.cooldown;n.visitSeconds=0;n.absentSeconds=0;event(s,'neighbor','돌돌이가 바위 틈 너머로 돌아갔어요.');}
+  else if(visible&&current){
+   discovery(s,'neighbor','작은 이웃, 돌돌이를 만났어요.',true,{viewPoint:World.pillbugPoint(s)});
+   const m=habitat?.moss,r=s.patches.find(p=>p.id==='rock');
+   if(m&&r&&Env.precipitation(s,'rain')===0&&s.weather.lastRainEnd>=0&&s.worldTick-s.weather.lastRainEnd<=600&&s.weather.lastRainEpoch>0&&m.rainEpoch===s.weather.lastRainEpoch&&r.rainEpoch===s.weather.lastRainEpoch&&moisture(m)-moisture(r)>=15){
+    n.observed=(n.observed||0)+1;
+    if(n.observed>=20)discovery(s,'EC01','비가 그친 뒤에도 이끼에는 물기가 남아 있었어요.',true,{moss:moisture(m),rock:moisture(r),neighbor:'돌돌이'});
+   }else n.observed=0;
+  }else n.observed=0;
   return;
  }
- if(habitat){n.validSeconds++;if(n.validSeconds>=60)n.stage='trace';if(n.validSeconds>=120){const nook=s.individuals.some(p=>Social.ellisiiHabitat(s,p));const success=n.visits===0||rng(s,'neighbor')<(nook?.45:.3)||(n.failures||0)>=2;if(success){n.stage='visiting';n.visits++;n.validSeconds=0;n.failures=0;event(s,'neighbor','돌돌이가 촉촉한 바위 틈에서 쉬고 있어요.');}else{n.validSeconds-=60;n.failures=(n.failures||0)+1;}}}
+ if(!habitat){
+  for(const crevice of Obj.patchesOf(s,'crevice')){
+   if(crevice===current)continue;
+   habitat=pillbugHabitat(s,crevice);
+   if(habitat)break;
+  }
+ }
+ if(!habitat)return;
+ if(habitat.crevice!==current){
+  const id=habitat.crevice.id;
+  if(id==='crevice')delete n.site;
+  else n.site=id;
+  n.validSeconds=0;n.failures=0;n.stage='none';
+ }
+ n.validSeconds++;
+ if(n.validSeconds>=60)n.stage='trace';
+ if(n.validSeconds<120)return;
+ const nook=s.individuals.some(p=>Social.ellisiiHabitat(s,p));
+ if(n.visits===0||rng(s,'neighbor')<(nook?PILLBUG.nookRevisit:PILLBUG.revisit)||(n.failures||0)>=2){
+  n.stage='visiting';n.visits++;n.validSeconds=0;n.failures=0;
+  event(s,'neighbor','돌돌이가 촉촉한 바위 틈에서 쉬고 있어요.',{viewPoint:World.pillbugPoint(s)});
+ }else{n.validSeconds-=60;n.failures=(n.failures||0)+1;}
 }
 // 1.2.6: taking water out of a patch can leave a rounding crumb below zero (−7e-18 in a leaf shade after 300 s); the save check rejects
 // any negative amount, so the garden could fail to save or open ("정원 자원 기록이 올바르지 않아요"). Crumbs this small are set to zero
@@ -1244,7 +1280,8 @@ function valid(s){
  if(!s.settings.audio||['master','music','environment','effects'].some(k=>!finite(s.settings.audio[k],0,1)))throw Error('소리 설정을 확인해 주세요.');
  if(!s.ledger||['rain','spring','evaporation','outflow','physiology'].some(k=>!finite(s.ledger[k]))||s.ledger.lake!=null&&!finite(s.ledger.lake)||s.ledger.starterWater!=null&&!finite(s.ledger.starterWater)||s.ledger.admin!=null&&!Number.isFinite(s.ledger.admin))throw Error('물 원장이 올바르지 않아요.');
  if(!Array.isArray(s.events)||s.events.length>256||s.events.some(e=>typeof e.text!=='string'||!finite(e.tick))||!s.discoveries||Object.values(s.discoveries).some(d=>typeof d.text!=='string'||!finite(d.tick)))throw Error('관찰 기록이 올바르지 않아요.');
- if(!s.neighbor||!['none','trace','visiting'].includes(s.neighbor.stage)||['validSeconds','visitSeconds','absentSeconds','cooldown','visits'].some(k=>!finite(s.neighbor[k])))throw Error('작은 이웃 기록을 확인해 주세요.');
+ if(!s.neighbor||!['none','trace','visiting'].includes(s.neighbor.stage)||['validSeconds','visitSeconds','absentSeconds','cooldown','visits'].some(k=>!finite(s.neighbor[k]))||
+  s.neighbor.site!==undefined&&!['crevice-2','crevice-3'].includes(s.neighbor.site))throw Error('작은 이웃 기록을 확인해 주세요.');
  const brood=s.environment.meadowBroodAt;
  if(brood!==undefined&&(!Number.isSafeInteger(brood)||brood<0||brood>s.worldTick))throw Error('나비의 성장 기록을 확인해 주세요.');
  if(s.offline&&(!finite(s.offline.at)||!finite(s.offline.processed,0,28800)||!['game','landscape'].includes(s.offline.mode)))throw Error('휴식 기록을 확인해 주세요.');

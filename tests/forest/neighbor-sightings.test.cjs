@@ -50,6 +50,50 @@ test('pillbugs follow the crevice and stop appearing when it is stored',()=>{
  assert.equal(Today.collect(s).now,null);
 });
 
+test('pillbugs visit a damp spare crevice and keep the same spot across a save',()=>{
+ const s=F.create(0,8);
+ s.started=true;
+ s.environment.tutorialDone=true;
+ s.recruitment.nextAttempt=1e9;
+ F.layout(s,{'crevice-2':{x:.85,y:.58}});
+ F.storeObject(s,'crevice');
+ F.storeObject(s,'moss');
+ const crevice=F.Objects.patch(s,'crevice-2');
+ s.worldTick=660;
+ s.climate.L=24;
+ s.weather.kind='rain';
+ s.weather.remaining=240;
+ const advance=(world,ticks)=>{
+  const refuge=F.Objects.patch(world,'crevice-2');
+  for(let i=0;i<ticks;i++){
+   if(world.weather.remaining<2)world.weather.remaining=240;
+   refuge.S=refuge.cap*.7;
+   refuge.W=0;
+   F.step(world,{visible:false});
+  }
+ };
+ advance(s,119);
+ assert.equal(W.pillbugPoint(s),null);
+ advance(s,1);
+ assert.equal(s.neighbor.site,crevice.id);
+ const point=W.pillbugPoint(s);
+ assert.deepEqual(point,{x:crevice.x+.04,y:crevice.y+.02});
+ assert.deepEqual(s.events.find(e=>e.viewPoint?.x===point.x&&e.viewPoint?.y===point.y)?.viewPoint,point);
+ const loaded=F.migrate(F.clone(s));
+ assert.deepEqual(W.sighting(loaded,'pillbug'),W.sighting(s,'pillbug'));
+ assert.ok(F.Creatures.pillNear(loaded,crevice));
+ F.step(loaded);
+ assert.deepEqual(loaded.discoveries.neighbor?.viewPoint,point);
+ advance(loaded,179);
+ assert.deepEqual(W.pillbugPoint(loaded),point,'the longer visit is still in progress');
+ advance(loaded,60);
+ assert.equal(W.pillbugPoint(loaded),null);
+ assert.equal(loaded.neighbor.cooldown,480);
+ F.storeObject(s,crevice.id);
+ assert.equal(W.pillbugPoint(s),null);
+ assert.equal(F.Creatures.pillNear(s,crevice),false);
+});
+
 test('the guide finds visible adult lake neighbors at their current coordinates',()=>{
  const s=F.create();
  W.openLake(s);

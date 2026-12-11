@@ -23,7 +23,7 @@ const MITE={START:12,MAX:100,GROW:4,DECLINE:6,CLEAN:4,GONE:5,GONE_SECONDS:60,PAU
 // 0.6.27 patch 6c: root fly P01 (뿌리날파리) in wet decaying litter, its soil predator 흙지기 (Stratiolaelaps), mealybug P03
 // (솜깍지) between leaves with honeydew, the conditional ant relation (X04) and its predator 점박이 (Cryptolaemus).
 // SRS v2.22 S05.05·S05.06·S05.09 (ECO-05/07/08/11/12/14/15). A friend's pest harm is capped at 2/min in total.
-const GNAT={START:12,MAX:100,BREED:4,DECLINE:6,EGG:90,LARVA:180,ADULT_LIFE:600,FIT_M:70,HOLD_M:50,ORGANIC:4,T_MIN:45,T_MAX:80,HURT:2,NEAR:.12,LONG_EXPOSURE:120,LONG_MULTIPLIER:3,GONE:5,GONE_SECONDS:60,PAUSE:300},
+const GNAT={START:12,MAX:100,BREED:4,DECLINE:6,EGG:90,LARVA:180,ADULT_LIFE:600,FIT_M:70,HOLD_M:50,ORGANIC:4,T_MIN:45,T_MAX:80,ARRIVAL_SECONDS:75,ARRIVAL_CHANCE:.38,HURT:2,NEAR:.12,LONG_EXPOSURE:120,LONG_MULTIPLIER:3,GONE:5,GONE_SECONDS:60,PAUSE:300},
  SOIL={MIN_PREY:5,M_MIN:35,M_MAX:65,W_MAX:10,EAT:8,U:1},
  MEALY={START:12,MAX:100,GROW:4,DECLINE:6,CLEAN:4,T_MIN:50,T_MAX:80,SAC:20,HONEY:8,HONEY_DECAY:.6,HONEY_MAX:100,HURT:2,GONE:5,GONE_SECONDS:60,PAUSE:300,GAP_FADE:600,GAP_MAX:240},
  LADY={MIN_PREY:20,NOTICE:120,EAT:8,TENDED:.625,HOP:.2},TEND={ON:10,ON_SECONDS:30,OFF:5,OFF_SECONDS:60},HARM_MAX=2,PEST_TYPES=2;
@@ -136,7 +136,7 @@ const mealyOn=(s,host)=>groups(s).find(g=>g.kind==='mealy'&&g.host===host)||null
 function candidates(s){const st=state(s),out=[];
  if(groups(s).filter(g=>g.kind==='springtail').length<2)for(const p of [...dep('litter').piles(s)].sort((a,b)=>a.id.localeCompare(b.id)))if(!springOn(s,p.id)&&(st.pileReady[p.id]||0)>=STABLE)out.push({kind:'springtail',pile:p.id,chance:winter(s)?SEASONAL.WINTER_SPRING_CHANCE:ellisiiNear(s,p)?.4:.3});
  for(const p of [...s.individuals].sort((a,b)=>a.id.localeCompare(b.id)))if(live(p)&&!miteOn(s,p.id)&&!(st.pause[p.id]>s.worldTick)&&(st.miteReady[p.id]||0)>=STABLE&&pestRoom(s,'mite'))out.push({kind:'mite',host:p.id,chance:.2*trait(p).mite});
- if(groups(s).filter(g=>g.kind==='gnat').length<2)for(const z of sites(s))if(!gnatAt(s,z.id)&&!(st.pause['site:'+z.id]>s.worldTick)&&(st.gnatReady[z.id]||0)>=STABLE&&pestRoom(s,'gnat'))out.push({kind:'gnat',site:z.id,chance:.2});
+ if(groups(s).filter(g=>g.kind==='gnat').length<2)for(const z of sites(s))if(!gnatAt(s,z.id)&&!(st.pause['site:'+z.id]>s.worldTick)&&(st.gnatReady[z.id]||0)>=GNAT.ARRIVAL_SECONDS&&pestRoom(s,'gnat'))out.push({kind:'gnat',site:z.id,chance:GNAT.ARRIVAL_CHANCE});
  for(const p of [...s.individuals].sort((a,b)=>a.id.localeCompare(b.id)))if(live(p)&&!mealyOn(s,p.id)&&!(st.pause['mealy:'+p.id]>s.worldTick)&&(st.mealyReady[p.id]||0)>=STABLE&&pestRoom(s,'mealy'))out.push({kind:'mealy',host:p.id,chance:.2*trait(p).mealy});
  return winter(s)?out.filter(c=>!PESTS.includes(c.kind)):out;}
 // a nest spot near the host ridley (within 0.15), at least 0.5 from every other nest
@@ -443,7 +443,7 @@ function step(s,event){if(!s.objects)return;init(s);const st=state(s),L=dep('lit
  for(const fam of [false,true]){if(small(st)>=MAXG||s.worldTick-last(fam)<COOLDOWN)continue;for(const c of candidates(s).filter(c=>pest(c)===fam)){if(rnd(s)<c.chance&&arrive(s,c,event)){break;}}}
 }
 function carried(s){return groups(s).filter(g=>g.carry).length;}
-function pillNear(s,z){if(s.neighbor?.stage!=='visiting')return false;const c=s.patches.find(q=>q.id==='crevice');return !!c&&!!z&&Math.hypot(c.x-z.x,c.y-z.y)<PILL.NEAR;}
+function pillNear(s,z){if(s.neighbor?.stage!=='visiting')return false;const c=dep('world').pillbugCrevice(s);return !!c&&!!z&&Math.hypot(c.x-z.x,c.y-z.y)<PILL.NEAR;}
 function decomposeBoost(s,pileId){const z=site(s,pileId);return (springOn(s,pileId)?SPRING:1)*(pillNear(s,z)?PILL.BOOST:1);}
 function relocate(s){
  const L=dep('litter'),Space=dep('spatial'),W=dep('world');
