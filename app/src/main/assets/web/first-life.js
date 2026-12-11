@@ -14,6 +14,7 @@ const STUDY={
  neolbi:{activity:'shade-rest',task:'shade',kind:'rest',time:5,walk:'큰 잎을 접고 쉴 그늘로 가요.',label:'잎 그늘 아래에서 큰 잎을 접고 쉬어요.'},
  bosong:{activity:'spring-look',task:'water',kind:'sniff',time:3,walk:'샘터 곁 마른 발판으로 가요.',label:'샘터에 가만히 고개를 기울여요.'},
  jureong:{activity:'leaf-inspection',kind:'sniff',time:4,walk:'낙엽이 모이는 자리로 가요.',label:'낙엽이 모이는 자리를 살펴봐요.'},
+ duri:{activity:'shelter-rest',task:'restCalm',kind:'rest',time:4,walk:'쉼터 앞의 조용한 자리로 가요.',label:'쉼터 앞에서 곱슬잎을 내려놓고 쉬어요.'},
  superbum:{activity:'sky-look',task:'sky',kind:'collect',time:4,walk:'하늘이 보이는 자리로 가요.',label:'둥지잎을 들어 하늘을 올려다봐요.'},
  maria:{activity:'shore-look',task:'shoreSecond',kind:'rest',time:4,walk:'물결이 보이는 마른 물가로 가요.',label:'마른 물가에 멈춰 물결을 바라봐요.'},
  dico:{activity:'frond-inspection',task:'repairSpot',kind:'inspect-frond',time:4,walk:'잎을 살펴보기 좋은 바위틈으로 가요.',label:'바위틈 곁에서 자기 잎 가장자리를 살펴봐요.'},
@@ -66,7 +67,8 @@ function dicoGoals(s,p,preferred){
 }
 const shelterBounds=(s,p)=>s.shelters.facilities.map(f=>dep('shelter').outdoorBounds(f,p));
 const clearShelters=(q,bounds)=>!bounds.some(b=>q.x>b.left&&q.x<b.right&&q.y>b.top&&q.y<b.bottom);
-function madiGoals(s,p,preferred,bounds){
+const shelterStudy=p=>p.species==='madi'||p.species==='duri';
+function shelterGoals(s,p,preferred,bounds){
  const Sh=dep('shelter'),Space=dep('spatial');
  return s.shelters.facilities.slice().sort((a,b)=>Number(b.id===preferred)-Number(a.id===preferred)||
   Space.distance(p,Sh.entry(a))-Space.distance(p,Sh.entry(b))).flatMap(f=>{
@@ -77,15 +79,15 @@ function madiGoals(s,p,preferred,bounds){
  });
 }
 function arrivalPlacement(s,p){
- if(p.species!=='madi')return undefined;
+ if(!shelterStudy(p))return undefined;
  const bounds=shelterBounds(s,p);
- return {preferred:madiGoals(s,p,p.firstLife.site,bounds).map(({point})=>point),accept:q=>clearShelters(q,bounds)};
+ return {preferred:shelterGoals(s,p,p.firstLife.site,bounds).map(({point})=>point),accept:q=>clearShelters(q,bounds)};
 }
 function outdoorGoals(s,p,preferred,bounds){
- return p.species==='dico'?dicoGoals(s,p,preferred):madiGoals(s,p,preferred,bounds);
+ return p.species==='dico'?dicoGoals(s,p,preferred):shelterGoals(s,p,preferred,bounds);
 }
 function goalCandidates(s,p,bounds){
- if(p.species==='dico'||p.species==='madi')return outdoorGoals(s,p,p.firstLife.site,bounds);
+ if(p.species==='dico'||shelterStudy(p))return outdoorGoals(s,p,p.firstLife.site,bounds);
  const Space=dep('spatial'),O=dep('objects'),W=dep('world'),f=p.firstLife,cfg=STUDY[p.species];
  if(p.species==='jureong'){
   const L=dep('litter'),near=f.anchor??p,loose=L.leaves(s),piles=L.piles(s);
@@ -117,8 +119,8 @@ function clearGoal(p){
 function act(s,p,event){
  const f=p.firstLife,study=STUDY[p.species];
  if(!f||f.phase!=='pending'||!study)return null;
- const dico=p.species==='dico',madi=p.species==='madi';
- if(s.worldTick<=f.at+(dico||madi?0:1))return null;
+ const dico=p.species==='dico',nearShelter=shelterStudy(p);
+ if(s.worldTick<=f.at+(dico||nearShelter?0:1))return null;
  const O=dep('objects'),Space=dep('spatial'),W=dep('world'),Sites=dep('visit-sites'),Sh=dep('shelter');
  if(!available(s,p)||p.species==='maria'&&!Sites.shoreWeather(s)){
   if(f.goal)clearGoal(p);
@@ -130,8 +132,8 @@ function act(s,p,event){
   const crevice=O.patch(s,f.goalSite);
   if(!crevice||f.goal.y>crevice.y+.053)clearGoal(p);
  }
- const bounds=madi?shelterBounds(s,p):undefined;
- if(madi&&f.goal&&(!Sh.facility(s,f.goalSite)||!clearShelters(f.goal,bounds)))clearGoal(p);
+ const bounds=nearShelter?shelterBounds(s,p):undefined;
+ if(nearShelter&&f.goal&&(!Sh.facility(s,f.goalSite)||!clearShelters(f.goal,bounds)))clearGoal(p);
  if(!f.goal){
   if(f.retryAt>s.worldTick)return null;
   const live=point=>Space.walkable(s,point,p.id)&&!W.inWater(s,point)&&

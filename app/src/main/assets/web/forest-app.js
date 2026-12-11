@@ -1264,6 +1264,10 @@ function renderMotionPreview(panel){
   +button('admin-motion-replay','다시 보기')+(v.nextLabel()?button('admin-motion-next',v.nextLabel()):'')+'</div></div>';
  scene.camera.setBottomOcclusion(Math.max(0,$('garden').getBoundingClientRect().bottom-panel.getBoundingClientRect().top));
 }
+const windStory=title=>({title,label:'바람 잦아들게 하기',setup:s=>{
+ s.weather.wind=45;
+ s.environment.windTarget=s.environment.windFrom=45;
+},command:['weather','sun']});
 const storyHabitats={
  ridley:{title:'낙엽과 쉼터 길',label:'숲 바닥에 낙엽 놓기',setup:clearStoryLeaves,command:['floorLeaves']},
  bonbon:{title:'이끼와 바위틈',label:'이끼 자리 옮기기',setup:s=>F.layout(s,{moss:{x:.65,y:.58}}),patch:'moss'},
@@ -1273,10 +1277,8 @@ const storyHabitats={
  superbum:{title:'물이 찬 샘터',label:'샘터에 물 채우기',setup:s=>window.ForestAdmin.run(F,s,'spring',false),command:['spring',true]},
  maria:{title:'호수와 물가 길',label:'동쪽 호수 열기',command:['openLake']},
  dico:{title:'바위틈으로 가는 길',label:'바위틈 꺼내기',setup:s=>F.storeObject(s,'crevice'),stored:'crevice'},
- madi:{title:'바람이 잔잔한 쉼터',label:'바람 잦아들게 하기',setup:s=>{
-  s.weather.wind=45;
-  s.environment.windTarget=s.environment.windFrom=45;
- },command:['weather','sun']}
+ duri:windStory('조용한 쉼터 앞'),
+ madi:windStory('바람이 잔잔한 쉼터')
 };
 function clearStoryLeaves(s){
  F.Litter.leaves(s).length=0;
@@ -1309,13 +1311,18 @@ function storyGarden(start,species){
   garden.recruitment.serial=1;
   const A=window.ForestAdmin;
   A.run(F,garden,'weather','sun');
-  if(species==='maria')F.World.openLake(garden);
+  if(species==='maria'||species==='duri')F.World.openLake(garden);
   if(species==='jureong')A.run(F,garden,'leaves');
   if(species!=='ridley'){
    A.run(F,garden,'welcome',species);
    F.roster(garden,garden.individuals[0].id,false);
   }
   const pet=garden.individuals.find(p=>p.species===species);
+  if(species==='duri'){
+   garden.worldTick=7*F.Environment.DAY_SECONDS+110;
+   if(!F.Shelter.discoverSouth(garden))throw Error('돌 선반이 있는 남쪽 숲을 열지 못했어요.');
+   F.relocate(garden,pet.id,{x:2.84,y:1.53});
+  }
   A.run(F,garden,'stats',pet.id,'full');
   if(!F.Hangouts.preview(garden,pet))throw Error('단골 자리를 준비하지 못했어요.');
   return F.valid(garden);

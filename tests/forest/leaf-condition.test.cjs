@@ -123,13 +123,14 @@ test('Ridley curls the crown and the hooked front fork on actual overflow and re
   assert.equal(Leaf.flags(p)&Leaf.RICH,0);
   p.nutrition=hi+.001;
   assert.ok(Leaf.flags(p)&Leaf.RICH);
-  assert.equal(Leaf.flags({...p,species:'duri'})&Leaf.RICH,0);
+  assert.equal(Leaf.flags({...p,species:'duri'})&Leaf.RICH,Leaf.RICH);
   p.nutrition=hi;
   assert.equal(Leaf.flags(p)&Leaf.RICH,0);
  }
  const src=await loadImage(path.join(web,R.files.rigLeaves)),curled=Leaf.texture(src,'ridley',Leaf.RICH);
  assert.equal(Leaf.texture(src,'ridley',Leaf.RICH),curled);
- assert.equal(Leaf.texture(src,'duri',Leaf.RICH),src);
+ const willinckii=await loadImage(path.join(web,R.files.willinckiiFronds));
+ assert.notEqual(Leaf.texture(willinckii,'willinckiiFronds',Leaf.RICH),willinckii);
  const w=curled.width,h=curled.height,normal=createCanvas(w,h).getContext('2d');
  normal.drawImage(src,0,0,w,h);
  const current=curled.getContext('2d');
