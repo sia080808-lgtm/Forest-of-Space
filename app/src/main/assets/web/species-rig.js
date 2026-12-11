@@ -63,7 +63,8 @@ function movingLeafLayer(c,d,t,p){
  leafLayer(c,d,t,p);c.restore();
 }
 function leafLayer(c,d,t,p){
- if(p.leafState){
+ const grooming=d===data.jureong&&p.mode==='groom'&&!p.reduced;
+ if(p.leafState&&(!grooming||(p.leafState&~Leaf.RICH))){
   const k=d===data.bosong?'bosong':'jureong',f=d.fol,im=Leaf.texture(d.im,k,p.leafState,d.leaf);
   c.save();c.translate(0,-d.h*.78);c.rotate((p.leafAngle||0)+Math.sin(t*d.tempo*1.5)*.012);c.translate(0,d.h*.78);
   const shade=im===d.im?null:im;
@@ -74,9 +75,12 @@ function leafLayer(c,d,t,p){
  const dr=p.droop||0;if(dr&&p.mode!=='groom'){const J=d===data.jureong;c.save();c.translate(0,-d.h*.78);c.rotate(dr*(J?0:.1));c.scale(1+dr*(J?.12:.05),1-dr*(J?.1:.15));c.translate(0,d.h*.78+dr*(J?.8:.9));leafLayer(c,d,t,{...p,droop:0});c.restore();return;}if(d===data.bosong){img(c,d,d.leaf,...d.fol);return;}if(d.hat){hatLayer(c,d,t,p,false);return;}
  // 0.6.34: 코로나 grooms by nodding its many drooping fronds: the leaf is drawn in vertical strips, the outer ends bob quickly,
  // left and right side in turn, while the crown over the head stays put.
- if(d===data.jureong&&p.mode==='groom'&&!p.reduced){const f=d.fol,r=d.leaf,N=72,w=f[2]/N,sw=r[2]/N,env=Math.min(1,(t%6)/.4)*Math.min(1,Math.max(0,(5.6-t%6)/.4));
+ if(grooming){
+  const image=Leaf.texture(d.im,'jureong',p.leafState&Leaf.RICH,d.leaf);
+  const r=image===d.im?d.leaf:[0,0,image.width,image.height];
+  const f=d.fol,N=72,w=f[2]/N,sw=r[2]/N,env=Math.min(1,(t%6)/.4)*Math.min(1,Math.max(0,(5.6-t%6)/.4));
   for(let i=0;i<N;i++){const u=(i+.5)/N*2-1,side=u<0?0:Math.PI,k=Math.pow(Math.abs(u),1.6),dy=env*k*3.4*Math.max(0,Math.sin(t*10+side)),rot=0;
-   c.save();c.translate(f[0]+i*w+w/2,f[1]);c.rotate(rot);c.drawImage(d.im,r[0]+i*sw,r[1],Math.min(sw*1.25,r[2]-i*sw),r[3],-w/2,dy,w*Math.min(1.25,(r[2]-i*sw)/sw),f[3]);c.restore();}
+   c.save();c.translate(f[0]+i*w+w/2,f[1]);c.rotate(rot);c.drawImage(image,r[0]+i*sw,r[1],Math.min(sw*1.25,r[2]-i*sw),r[3],-w/2,dy,w*Math.min(1.25,(r[2]-i*sw)/sw),f[3]);c.restore();}
   if(d.snow>0){c.save();c.beginPath();c.rect(f[0]+f[2]*.26,f[1],f[2]*.48,f[3]*.53);c.clip();crownSnow(c,d,...f);c.restore();}
   return;}
  const f=d.fol,held=p.mode==='held',safe=d===data.bosong?.018:.045,ang=(p.leafAngle||0)+Math.sin(t*(held?5:d.tempo*1.5))*(held?safe:.012);c.save();c.translate(0,-d.h*.78);c.rotate(ang);c.translate(0,d.h*.78);img(c,d,d.leaf,...f);c.restore();}

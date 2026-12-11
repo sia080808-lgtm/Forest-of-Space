@@ -15,6 +15,149 @@ test('leaf looks use independent thresholds, compose, and turn off with recovery
  assert.equal(Leaf.flags(p),0);
 });
 
+test('Madi darkens the front leaf and raises its right lip without changing the eye opening',async()=>{
+ for(const [asset,key] of [['madiLeaf','madiLeaf'],['madiTucked','madiTuckedLeaf']]){
+  const source=await loadImage(path.join(web,R.files[asset]));
+  const lifted=Leaf.texture(source,key,Leaf.RICH),w=lifted.width,h=lifted.height;
+  const before=createCanvas(w,h).getContext('2d'),after=lifted.getContext('2d');
+  before.drawImage(source,0,0,w,h);
+  const x=Math.ceil(w*.84),width=Math.floor(w*.97)-x;
+  const lipBottom=ctx=>{
+   const pixels=ctx.getImageData(x,0,width,h).data;
+   for(let i=pixels.length-1;i>0;i-=4)if(pixels[i]>180)return Math.floor(i/(width*4));
+   return -1;
+  };
+  assert.ok(lipBottom(before)-lipBottom(after)>=h*.03,asset+' raises the free rim');
+  const left=[0,0,Math.floor(w*.60),h];
+  const intact=before.getImageData(...left).data,dyed=after.getImageData(...left).data;
+  let darkened=0;
+  for(let i=0;i<intact.length;i+=4){
+   assert.equal(dyed[i+3],intact[i+3],asset+' keeps the left edge and opening intact');
+   if(intact[i+3]>240&&intact[i]>dyed[i]+22)darkened++;
+  }
+  assert.ok(darkened>w*h*.07,asset+' pigments the width of the front leaf');
+ }
+});
+
+test('Elephan shades the brim and folds the right tip while keeping the rear outline',async()=>{
+ const front=await loadImage(path.join(web,R.files.neolbiFront));
+ const rear=await loadImage(path.join(web,R.files.neolbiRear));
+ const sample=(source,key,state)=>{
+  const painted=Leaf.texture(source,key,state);
+  const scale=Math.min(1,256/Math.max(source.width,source.height));
+  const width=Math.round(source.width*scale),height=Math.round(source.height*scale);
+  const ctx=createCanvas(width,height).getContext('2d');
+  ctx.drawImage(painted,0,0,width,height);
+  return {width,height,pixels:ctx.getImageData(0,0,width,height).data};
+ };
+ const base=sample(front,'neolbiFront',0),folded=sample(front,'neolbiFront',Leaf.RICH);
+ const edge=[0,0];
+ for(let y=0;y<base.height;y++)for(let x=0;x<base.width;x++){
+  const i=(y*base.width+x)*4+3;
+  if(Math.abs(base.pixels[i]-folded.pixels[i])>70){
+   if(x<base.width*.33)edge[0]++;
+   if(x>base.width*.74)edge[1]++;
+  }
+ }
+ assert.equal(edge[0],0,'the left edge keeps its outline');
+ assert.ok(edge[1]>60,'the exposed right end bends');
+ const middle=Math.floor(base.height*.33)*base.width*4+Math.floor(base.width*.57)*4;
+ assert.equal(folded.pixels[middle+3],base.pixels[middle+3]);
+ assert.ok(base.pixels[middle]-folded.pixels[middle]>20,'the centre of the brim picks up pigment');
+ for(const state of [0,Leaf.DRY,Leaf.TORN]){
+  const original=sample(rear,'neolbiRear',state).pixels;
+  const colored=sample(rear,'neolbiRear',state|Leaf.RICH).pixels;
+  assert.notDeepEqual(colored,original);
+  for(let i=3;i<original.length;i+=4)assert.equal(colored[i],original[i]);
+ }
+});
+
+test('Veitchii bends all four exposed forks while preserving the leaf below them',async()=>{
+ const source=await loadImage(path.join(web,R.files.species_bosong));
+ const rect=[770,29,342,617],curled=Leaf.texture(source,'bosong',Leaf.RICH,rect);
+ const {width:w,height:h}=curled,ctx=createCanvas(w,h).getContext('2d');
+ ctx.drawImage(source,...rect,0,0,w,h);
+ const a=ctx.getImageData(0,0,w,h).data,b=curled.getContext('2d').getImageData(0,0,w,h).data;
+ for(const [left,right,top,bottom] of [[.04,.22,.17,.33],[.23,.39,.19,.34],[.53,.76,0,.16],[.78,.99,0,.16]]){
+  let changed=0;
+  for(let y=Math.ceil(top*h);y<bottom*h;y++)for(let x=Math.ceil(left*w);x<right*w;x++){
+   const i=(y*w+x)*4+3;
+   if(Math.abs(a[i]-b[i])>70)changed++;
+  }
+  assert.ok(changed>60,'each of the four fork silhouettes bends');
+ }
+ const lower=Math.ceil(h*.4)*w*4;
+ assert.deepEqual(a.slice(lower),b.slice(lower),'the long leaf and lower stem remain fixed');
+});
+
+test('Superbum, Maria and Dico tint both outer fronds when overfed',async()=>{
+ for(const [asset,key,leafHeight,bands] of [
+  ['superbum_dry_crown','superbumCrown',null,[[0,.27,.15,.48],[.73,1,.15,.48]]],
+  ['superbum_wet_crown','superbumWetCrown',null,[[0,.26,.10,.33],[.74,1,.10,.33]]],
+  ['maria','maria',null,[[.15,.46,.07,.32],[.55,.84,.07,.32]]],
+  ['dico','dico',286,[[.13,.47,.06,.32],[.64,.94,.28,.49]]]
+ ]){
+  const source=await loadImage(path.join(web,R.files[asset]));
+  const rect=[0,0,source.width,leafHeight??source.height];
+  const rich=Leaf.texture(source,key,Leaf.RICH,rect),w=rich.width,h=rich.height;
+  const ctx=createCanvas(w,h).getContext('2d');
+  ctx.drawImage(source,...rect,0,0,w,h);
+  const base=ctx.getImageData(0,0,w,h).data,dyed=rich.getContext('2d').getImageData(0,0,w,h).data;
+  for(const [left,right,top,bottom] of bands){
+   let shaded=0;
+   for(let y=Math.ceil(h*top);y<h*bottom;y++)for(let x=Math.ceil(w*left);x<w*right;x++){
+    const i=(y*w+x)*4;
+    if(base[i+3]>230&&dyed[i+3]>230&&base[i]-dyed[i]>12)shaded++;
+   }
+   assert.ok(shaded>w*h*.006,key+' visibly changes each outer leaf');
+  }
+ }
+});
+
+test('Ridley curls the crown and the hooked front fork on actual overflow and recovers at the level-specific limit',async()=>{
+ const s=F.create(0),p=s.individuals[0],V=require(web+'/vitals.js');
+ for(const xp of [0,150]){
+  p.xp=xp;
+  const {hi}=V.band(p);
+  p.nutrition=hi;
+  assert.equal(Leaf.flags(p)&Leaf.RICH,0);
+  p.nutrition=hi+.001;
+  assert.ok(Leaf.flags(p)&Leaf.RICH);
+  assert.equal(Leaf.flags({...p,species:'duri'})&Leaf.RICH,0);
+  p.nutrition=hi;
+  assert.equal(Leaf.flags(p)&Leaf.RICH,0);
+ }
+ const src=await loadImage(path.join(web,R.files.rigLeaves)),curled=Leaf.texture(src,'ridley',Leaf.RICH);
+ assert.equal(Leaf.texture(src,'ridley',Leaf.RICH),curled);
+ assert.equal(Leaf.texture(src,'duri',Leaf.RICH),src);
+ const w=curled.width,h=curled.height,normal=createCanvas(w,h).getContext('2d');
+ normal.drawImage(src,0,0,w,h);
+ const current=curled.getContext('2d');
+ const a=normal.getImageData(0,0,w,h).data,b=current.getImageData(0,0,w,h).data;
+ const hoodStart=Math.floor(h*.44)*w*4;
+ assert.deepEqual(a.slice(hoodStart),b.slice(hoodStart),'the broad leaf over the face retains its original pixels');
+ const edges=[0,0];
+ for(let y=0;y<Math.floor(h*.33);y++)for(let x=0;x<Math.floor(w*.65);x++){
+  const i=(y*w+x)*4;
+  if(Math.abs(a[i+3]-b[i+3])>80)edges[Number(x>w*.42)]++;
+ }
+ assert.ok(edges.every(n=>n>30),'both outside prongs change shape');
+ let tipEdges=0;
+ for(let y=Math.floor(h*.27);y<Math.ceil(h*.44);y++)for(let x=Math.floor(w*.68);x<Math.ceil(w*.85);x++){
+  const i=(y*w+x)*4;
+  if(Math.abs(a[i+3]-b[i+3])>80)tipEdges++;
+ }
+ assert.ok(tipEdges>30,'the fork used by the brush motion also changes shape');
+ const contactX=Math.floor(965*w/src.width),contactY=Math.floor(445*h/src.height);
+ for(let y=contactY-1;y<=contactY+1;y++)for(let x=contactX-1;x<=contactX+1;x++){
+  assert.ok(b[(y*w+x)*4+3]>225,'the brush contact stays on the leaf');
+ }
+ const marked=Leaf.texture(src,'ridley',Leaf.RICH|Leaf.TORN|Leaf.DRY);
+ let cuts;
+ Leaf.markTear({onLeafTear:points=>{cuts=points;}},marked,0,0,w,h);
+ assert.ok(cuts?.length===2&&cuts.flat().every(Number.isFinite));
+});
+
 test('gale damage uses the ten-second grace period and a single species resistance',()=>{
  for(const [species,expected] of [['ridley',7.5],['maria',9],['neolbi',4.5]]){
   const s=F.create(0),p=s.individuals[0];
@@ -58,11 +201,13 @@ test('all active species show independent leaf conditions and deepening snow',as
   return Buffer.from(ctx.getImageData(0,0,152,160).data);
  };
  for(const [species] of F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id))){
+  const p={species,B:50,xp:0,nutrition:66};
+  assert.equal(Leaf.flags(p),Leaf.RICH,species+' derives the visual state from its actual nutrition');
   const normal=render(species,0);
   const changed=pixels=>{let n=0;for(let i=0;i<normal.length;i+=4)if(normal[i+3]>200&&pixels[i]-normal[i]>8)n++;return n;};
   const light=changed(render(species,0,false,.24)),heavy=changed(render(species,0,false,.92));
   assert.ok(light>0&&heavy>light,species+' shows more snow as it accumulates');
-  for(const state of [Leaf.DRY,Leaf.PALE,Leaf.TORN,7]){
+  for(const state of [Leaf.DRY,Leaf.PALE,Leaf.TORN,Leaf.DRY|Leaf.PALE|Leaf.TORN,Leaf.RICH,Leaf.RICH|Leaf.TORN|Leaf.DRY]){
    const pixels=render(species,state);
    assert.notDeepEqual(pixels,normal,species+' / '+state);
    assert.deepEqual(render(species,state),pixels,species+' / repeat '+state);
@@ -86,7 +231,7 @@ test('all active species show independent leaf conditions and deepening snow',as
  assert.notDeepEqual(render('dico',0,true),render('dico',0));
  for(const young of [false,true]){
   const intact=render('dico',0,young),belowFronds=119*152*4;
-  for(const state of [Leaf.DRY,Leaf.PALE,Leaf.TORN,7]){
+  for(const state of [Leaf.DRY,Leaf.PALE,Leaf.TORN,7,Leaf.RICH]){
    const altered=render('dico',state,young);
    assert.notDeepEqual(altered.subarray(0,belowFronds),intact.subarray(0,belowFronds));
    assert.deepEqual(altered.subarray(belowFronds),intact.subarray(belowFronds),'Dico body and feet · '+young+' / '+state);
@@ -403,6 +548,7 @@ test('nutrition fades Superbum foliage but keeps its water and fades both sides 
  const [wet,maria]=await Promise.all(['superbum_wet_crown','maria'].map(k=>loadImage(path.join(web,R.files[k]))));
  const pale=Leaf.texture(wet,'superbumWetCrown',Leaf.PALE);
  const damaged=Leaf.texture(wet,'superbumWetCrown',Leaf.TORN);
+ const rich=Leaf.texture(wet,'superbumWetCrown',Leaf.RICH);
  const base=createCanvas(pale.width,pale.height),c=base.getContext('2d');
  c.drawImage(wet,0,0,pale.width,pale.height);
  const sample=(im,src,x,y)=>Array.from(im.getContext('2d').getImageData(
@@ -411,6 +557,7 @@ test('nutrition fades Superbum foliage but keeps its water and fades both sides 
  assert.notDeepEqual(sample(pale,wet,160,80),sample(base,wet,160,80),'the leaf itself fades');
  const waterBand=im=>im.getContext('2d').getImageData(80,82,93,22).data;
  assert.deepEqual(waterBand(damaged),waterBand(base),'tears and bandage stay clear of the water');
+ assert.deepEqual(waterBand(rich),waterBand(base),'the two curled edges leave the water intact');
 
  const c2=createCanvas(656,600).getContext('2d'),scale=594/309;
  for(const cover of [undefined,()=>{}]){

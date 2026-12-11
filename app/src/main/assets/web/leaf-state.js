@@ -1,13 +1,15 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestLeafState=api;})(globalThis,function(){
 'use strict';
 const V=()=>typeof module==='object'?require('./vitals.js'):globalThis.ForestVitals;
-const DRY=1,PALE=2,TORN=4;
+const DRY=1,PALE=2,TORN=4,RICH=8;
 const DAMAGE_ON=5,DAMAGE_OFF=4;
+const richSpecies=new Set(['ridley','bonbon','neolbi','bosong','jureong','superbum','maria','dico','madi']);
 
 function flags(p){
  const fit=V().band(p),damage=p.damage||0;
  return (p.B<fit.lo?DRY:0)|(p.nutrition<fit.lo?PALE:0)|
-  (damage>=DAMAGE_ON||p.tornLeaves&&damage>=DAMAGE_OFF?TORN:0);
+  (damage>=DAMAGE_ON||p.tornLeaves&&damage>=DAMAGE_OFF?TORN:0)|
+  (richSpecies.has(p.species)&&p.nutrition>fit.hi?RICH:0);
 }
 function update(p){
  if((p.damage||0)>=DAMAGE_ON)p.tornLeaves=true;
@@ -90,6 +92,191 @@ const wiltShapes={
  dicoYoung:{base:[.36,.62],tips:[.20,.79],drop:[.14,.18],stem:[.84,.20,.095]}
 };
 const smooth=x=>{const u=Math.max(0,Math.min(1,x));return u*u*(3-2*u);};
+const curlShapes={
+ // Rotate Ridley's hooked fork about the brush contact in its 1254px rig.
+ ridley:[[.284,.273,.119,.096,1.24,-1],[.492,.246,.100,.088,-1.18,1],[965/1254,445/1254,.070,.054,.65,1]],
+ bosong:[[.135,.252,.095,.072,.92,-1],[.312,.270,.078,.059,-.95,1],[.649,.073,.112,.079,1.13,-1],[.887,.069,.109,.071,-.94,1]],
+ jureong:[[.713,.812,.085,.119,-.75,1],[.902,.861,.086,.109,.84,1]],
+ dicoYoung:[[.636,.113,.126,.109,-.77,1]],
+ madiLeaf:[[.827,.817,.151,.157,.89,1]],
+ madiTuckedLeaf:[[.813,.822,.137,.117,.92,1]],
+ madiBackLeaf:[[.835,.835,.118,.100,.72,1]],
+ ridleyBack:[[.402,.692,.053,.055,1.05,-1],[.525,.686,.053,.056,-1.05,1]],
+ bonbonBack:[[.458,.549,.085,.080,.75,-1]],
+ bosongBack:[[.409,.654,.055,.048,.57,-1],[.569,.596,.059,.063,.89,1]],
+ jureongBack:[[.320,.897,.070,.081,-.90,-1],[.757,.897,.078,.076,.85,1]],
+ superbumBack:[[.135,.466,.089,.103,.73,-1],[.815,.470,.097,.096,-.72,1]],
+ mariaBack:[[.392,.627,.062,.079,.72,-1],[.560,.632,.067,.077,-.74,1]],
+ dicoBack:[[.499,.629,.069,.073,.85,-1]],
+ dicoYoungBack:[[.483,.644,.072,.072,-.88,1]]
+};
+const tintedRearTips={neolbiRear:[.112,.431,.097,.086,-1],neolbiBack:[.231,.598,.112,.099,-1]};
+const raisedLips={
+ madiLeaf:{hinge:.49,start:.65,width:.24,amount:.177},
+ madiTuckedLeaf:{hinge:.59,start:.65,width:.24,amount:.145}
+};
+const ellisiiEdge=[[1,.64,.13,.047,.052,.082,.206,.06]];
+const upturnedEdges={
+ ellisiiFronds:ellisiiEdge,
+ ellisiiFrondLeft:ellisiiEdge,
+ neolbiFront:[[1,.74,.16,.195,.16,.17]],
+ superbumCrown:[[-1,.82,.18,.086,.20,.18],[1,.82,.16,.104,.20,.18]],
+ superbumWetCrown:[[-1,.83,.17,.062,.17,.13],[1,.83,.17,.072,.17,.13]],
+ maria:[[-1,.67,.13,.045,.12,.09,.40,.12],[1,.67,.13,.052,.12,.09,.40,.12]],
+ dico:[[-1,.50,.22,.041,.02,.066,.34,.16],[1,.73,.20,.051,.20,.094,.63,.18]]
+};
+// The broad pigment follows each frond into the curved tip. The underlying
+// grain and veins remain visible through the colour.
+const lens=(u,v,x,y,rx,ry)=>smooth(1-((u-x)/rx)**2-((v-y)/ry)**2);
+const wings=(u,v,top,depth)=>smooth((Math.abs(u-.5)-.11)/.29)*smooth((top-v)/depth);
+const ellisiiInk=(u,v)=>smooth((.44-.34*u-v)/.17);
+const dryCrownInk=(u,v)=>wings(u,v,.51,.20);
+const wetCrownInk=(u,v)=>wings(u,v,.34,.15);
+const dicoInk=(u,v)=>{
+ const tall=smooth((.64-v)/.58),short=smooth((.76-v)/.44);
+ const side=smooth((u-.49)/.26);
+ return tall*(1-side)+short*side;
+};
+const olive=(r,g,b)=>smooth((g-b-38)/12)*smooth((g-87)/26);
+const richPigment={
+ ellisiiFronds: [[.29,.27,.39],ellisiiInk],
+ ellisiiFrondLeft: [[.29,.27,.39],ellisiiInk],
+ neolbiFront: [[.38,.36,.59],(u,v)=>.34+.30*smooth((u-.22)/.68)+.36*smooth((u-.75)/.15)],
+ neolbiOpen: [[.27,.25,.40],(u,v)=>.45+.55*smooth((u-.17)/.76)],
+ neolbiRear: [[.13,.12,.21],(u,v)=>.25+.75*lens(u,v,.16,.41,.45,.40)],
+ bosong: [[.24,.22,.40],(u,v)=>smooth((.41-v)/.29)],
+ jureong: [[.37,.34,.61],(u,v)=>smooth(1-((u-.425-.34*v)/.26)**2)*smooth((.94-v)/.30)],
+ jureongBack: [[.29,.26,.46],(u,v)=>lens(u,v,.51,.69,.49,.43)],
+ superbumCrown: [[.27,.24,.44],dryCrownInk],
+ superbumWetCrown: [[.27,.24,.44],wetCrownInk],
+ superbumBack: [[.24,.21,.37],(u,v)=>wings(u,v,.61,.22)],
+ maria: [[.21,.25,.46],(u,v)=>(.32+.68*smooth(Math.abs(u-.50)/.22))*smooth((.38-v)/.22)],
+ mariaBack: [[.18,.22,.37],(u,v)=>lens(u,v,.50,.62,.23,.22)],
+ dico: [[.23,.32,.47],dicoInk],
+ dicoYoung: [[.22,.29,.36],(u,v)=>lens(u,v,.51,.17,.38,.37)],
+ dicoBack: [[.20,.27,.40],(u,v)=>lens(u,v,.50,.62,.14,.16)],
+ dicoYoungBack: [[.18,.23,.31],(u,v)=>lens(u,v,.50,.65,.15,.15)],
+ madiLeaf: [[.34,.31,.52],(u)=>.65+.35*smooth((u-.36)/.55)],
+ madiTuckedLeaf: [[.34,.31,.52],(u,v,r,g,b)=>(.65+.35*smooth((u-.36)/.55))*
+  smooth((v-.42)/.14)*smooth((.91-v)/.09)*olive(r,g,b)],
+ madiBackLeaf: [[.24,.21,.39],(u,v,r,g,b)=>lens(u,v,.52,.69,.61,.31)*olive(r,g,b)]
+};
+function tintFronds(canvas,[strength,mask]){
+ const {width:w,height:h}=canvas,c=canvas.getContext('2d'),image=c.getImageData(0,0,w,h);
+ const pixels=image.data;
+ for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i+=4){
+  if(!pixels[i+3])continue;
+  const coverage=mask((x+.5)/w,(y+.5)/h,pixels[i],pixels[i+1],pixels[i+2]);
+  for(let k=0;k<3;k++)pixels[i+k]*=1-strength[k]*coverage;
+ }
+ c.putImageData(image,0,0);
+}
+function curlPoint(x,y,tips,reversed){
+ for(const [cx,cy,rx,ry,turn,side] of tips){
+  const dx=(x-cx)/rx,dy=(y-cy)/ry,radius=Math.hypot(dx,dy);
+  if(radius>=1)continue;
+  const falloff=smooth((1-radius)*2.8),angle=turn*falloff*(reversed?-1:1);
+  const u=dx*Math.cos(angle)-dy*Math.sin(angle),v=dx*Math.sin(angle)+dy*Math.cos(angle);
+  return [cx+u*rx,cy+v*ry,side*u,radius];
+ }
+ return null;
+}
+// Shade the turned underside and leave a restrained highlight along the fold.
+function foldInk(pixels,i,edge,radius,ridley=false){
+ const taper=smooth((1-radius)*4);
+ if(ridley){
+  const olive=smooth((edge+.30)/.86)*taper;
+  pixels[i]*=1-.41*olive;pixels[i+1]*=1-.25*olive;pixels[i+2]*=1-.35*olive;
+  return;
+ }
+ const underside=smooth((edge-.04)/.56)*taper;
+ const ridge=(smooth((edge+.34)/.26)-smooth((edge+.05)/.32))*taper;
+ for(let channel=0;channel<3;channel++){
+  const value=pixels[i+channel];
+  pixels[i+channel]=value*(1-.16*underside)+(255-value)*.14*ridge;
+ }
+}
+function curl(canvas,tips,points,ridley){
+ const {width:w,height:h}=canvas,c=canvas.getContext('2d'),image=c.getImageData(0,0,w,h),dst=image.data,src=dst.slice();
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const tip=curlPoint((x+.5)/w,(y+.5)/h,tips,true);
+  if(!tip)continue;
+  const [u,v,edge,radius]=tip,i=(y*w+x)*4;
+  dst[i+3]=0;
+  interpolate(src,dst,w,h,u*w-.5,v*h-.5,i);
+  if(dst[i+3])foldInk(dst,i,edge,radius,ridley);
+ }
+ c.putImageData(image,0,0);
+ return points?.map(([x,y])=>{
+  const tip=curlPoint(x/w,y/h,tips,false);
+  return tip?[tip[0]*w,tip[1]*h]:[x,y];
+ });
+}
+function tintRearTip(canvas,[cx,cy,rx,ry,side]){
+ const {width:w,height:h}=canvas,c=canvas.getContext('2d'),image=c.getImageData(0,0,w,h);
+ const pixels=image.data;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=(y*w+x)*4;
+  if(!pixels[i+3])continue;
+  const dx=((x+.5)/w-cx)/rx,dy=((y+.5)/h-cy)/ry,radius=Math.hypot(dx,dy);
+  if(radius<1)foldInk(pixels,i,side*dx+dy*.38,radius);
+ }
+ c.putImageData(image,0,0);
+}
+function turnUpEdges(canvas,edges,points){
+ const {width:w,height:h}=canvas,c=canvas.getContext('2d'),image=c.getImageData(0,0,w,h);
+ const dst=image.data,src=dst.slice();
+ for(const [side,start,span,height,base,blend,end=2,falloff=1] of edges){
+  const foldAt=v=>smooth((v-base)/blend)*smooth((end-v)/falloff);
+  for(let x=0;x<w;x++){
+   const u=(x+.5)/w,tip=smooth(((side>0?u:1-u)-start)/span);
+   if(!tip)continue;
+   for(let y=Math.ceil(base*h-.5);y<h;y++){
+    const v=(y+.5)/h,fold=foldAt(v),i=(y*w+x)*4;
+    if(!fold)continue;
+    dst[i+3]=0;
+    interpolate(src,dst,w,h,x,y+h*height*tip*fold,i);
+    if(dst[i+3]){
+     const shadow=tip*fold;
+     dst[i]*=1-.25*shadow;dst[i+1]*=1-.24*shadow;dst[i+2]*=1-.31*shadow;
+    }
+   }
+  }
+  // A tear stitches to the same point on the turned leaf.
+  points=points?.map(([x,y])=>{
+   const u=x/w,shift=height*smooth(((side>0?u:1-u)-start)/span),original=y/h;
+   let lo=original-shift,hi=original;
+   for(let i=0;i<10;i++){
+    const v=(lo+hi)/2;
+    if(v+shift*foldAt(v)<original)lo=v;
+    else hi=v;
+   }
+   return [x,h*(lo+hi)/2];
+  });
+ }
+ c.putImageData(image,0,0);
+ return points;
+}
+function liftLips(canvas,{hinge,start,width,amount},points){
+ const {width:w,height:h}=canvas,c=canvas.getContext('2d'),image=c.getImageData(0,0,w,h);
+ const dst=image.data,src=dst.slice(),span=1-hinge;
+ // The free right edge rises about its attachment, leaving the eye arch intact.
+ const lift=x=>amount*smooth((x-start)/width);
+ for(let x=0;x<w;x++){
+  const shift=lift((x+.5)/w);
+  if(!shift)continue;
+  for(let y=Math.ceil(hinge*h-.5);y<h;y++){
+   const dy=(y+.5)/h-hinge,i=(y*w+x)*4;
+   dst[i+3]=0;
+   if(dy>=span-shift)continue;
+   // Invert dy = span*t - shift*t² so the new contour never leaves a gap in the leaf.
+   const t=2*dy/(span+Math.sqrt(span*span-4*shift*dy));
+   interpolate(src,dst,w,h,x,(hinge+t*span)*h-.5,i);
+  }
+ }
+ c.putImageData(image,0,0);
+ return points?.map(([x,y])=>[x,y-h*lift(x/w)*Math.pow(Math.max(0,y/h-hinge)/span,2)]);
+}
 function wilt(canvas,leaf,shape,points){
  const w=leaf.width,h=leaf.height,c=canvas.getContext('2d');
  const src=leaf.getContext('2d').getImageData(0,0,w,h).data,out=c.createImageData(w,h);
@@ -262,6 +449,7 @@ function paintDamage(canvas,art,artHeight=canvas.height){
 }
 function texture(src,key,state,rect){
  if(unchangedWhenTorn.has(key))state&=~TORN;
+ if(!curlShapes[key]&&!upturnedEdges[key]&&!tintedRearTips[key]&&!richPigment[key])state&=~RICH;
  if(!src||!state)return src;
  const id=key+'|'+state+(rect?'|'+rect.join(','):'');
  let entries=cache.get(src);if(!entries){entries=new Map();cache.set(src,entries);}
@@ -278,6 +466,7 @@ function texture(src,key,state,rect){
  const paleBase=earthyPale.has(key)?171:206;
  const leaf=apart||state&PALE?layerPixels(canvas,full,!!(state&PALE),apart,dry?shape.topLeaf:0,wetCrown,paleBase):canvas;
  let points=null;
+ if(state&RICH&&richPigment[key])tintFronds(leaf,richPigment[key]);
  if(state&TORN){
   if(damageArt[key])points=paintDamage(leaf,damageArt[key],artHeight);
   else if(madiDamage[leafKey]){
@@ -285,6 +474,12 @@ function texture(src,key,state,rect){
    points=tear(leaf,...art.edge);
    paintDamage(leaf,art,artHeight);
   }
+ }
+ if(state&RICH){
+  if(curlShapes[key])points=curl(leaf,curlShapes[key],points,key==='ridley'||key==='ridleyBack');
+  if(upturnedEdges[key])points=turnUpEdges(leaf,upturnedEdges[key],points);
+  if(tintedRearTips[key])tintRearTip(leaf,tintedRearTips[key]);
+  if(raisedLips[key])points=liftLips(leaf,raisedLips[key],points);
  }
  if(apart){
   if(dry)points=wilt(canvas,leaf,shape,points);
@@ -309,5 +504,5 @@ function draw(c,src,key,state,x,y,w=src?.width,h=src?.height,snow=0){
  if(snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).leafSnow(c,im,snow,x,y,w,drawHeight);
  markTear(c,im,x,y,w,drawHeight);
 }
-return Object.freeze({DRY,PALE,TORN,DAMAGE_ON,DAMAGE_OFF,flags,update,texture,markTear,draw});
+return Object.freeze({DRY,PALE,TORN,RICH,DAMAGE_ON,DAMAGE_OFF,flags,update,texture,markTear,draw});
 });

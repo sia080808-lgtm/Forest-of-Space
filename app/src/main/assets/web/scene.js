@@ -11,6 +11,7 @@ const DUCKWEED_BEDS=[
 ];
 // Match each rear sprite's visible silhouette to its front-facing seated rig.
 const SHELF_REAR_SCALE={ridley:.98,bonbon:.66,neolbi:.885,bosong:.91,jureong:.875,duri:.95,superbum:.95,maria:.90,dico:.90};
+const SHELF_REAR_SNOW={ridley:[94,32],bonbon:[73,34],neolbi:[66,48],bosong:[85,34],jureong:[95,39],superbum:[37,58],maria:[80,40],dico:[94,40]};
 const shelfTurnWidth=turn=>turn>0&&turn<1?1-.54*Math.sin(turn*Math.PI):1;
 // Widest visible half of each grown sitting rig, including its leaves, in world pixels.
 const SHELF_HALF_WIDTH={ridley:16,bonbon:23,neolbi:32,bosong:9,jureong:23,duri:15,superbum:41,maria:20,dico:12,madi:38};
@@ -1837,13 +1838,22 @@ class ForestScene {
    c.transform(1,0,leafSway,1,0,0);c.translate(-x,-y);
   }
   const sx=index%4*160,sy=Math.floor(index/4)*160;
-  this.rememberSprite(c,'pet',p.id,art,[x-w/2,y-h,w,h],[sx,sy,160,160]);
-  c.drawImage(art,sx,sy,160,160,x-w/2,y-h,w,h);
+  const leaves=Forest.Leaf;
+  const key=p.species==='dico'&&p.visualStage<2?'dicoYoungBack':p.species+'Back';
+  const image=leaves.texture(art,key,leaves.flags(p)&leaves.RICH,[sx,sy,160,160]);
+  const source=image===art?[sx,sy,160,160]:[0,0,160,160],destination=[x-w/2,y-h,w,h];
+  this.rememberSprite(c,'pet',p.id,image,destination,source);
+  c.drawImage(image,...source,...destination);
   if(snow>.008){
-   this.shelfSnowCaps??=new WeakMap();let caps=this.shelfSnowCaps.get(art);
-   if(!caps){caps=[];this.shelfSnowCaps.set(art,caps);}
-   if(!caps[index]){const cap=ForestEffects.canvas(160,91);cap.getContext('2d').drawImage(art,sx,sy,160,91,0,0,160,91);caps[index]=cap;}
-   ForestEffects.leafSnow(c,caps[index],snow,x-w/2,y-h,w,h*91/160);
+   this.shelfSnowCaps??=new WeakMap();let caps=this.shelfSnowCaps.get(image);
+   if(!caps){caps=[];this.shelfSnowCaps.set(image,caps);}
+   const [top,capHeight]=image===art?[0,91]:SHELF_REAR_SNOW[p.species]??[0,91];
+   if(!caps[index]){
+    const cap=ForestEffects.canvas(160,capHeight);
+    cap.getContext('2d').drawImage(image,source[0],source[1]+top,160,capHeight,0,0,160,capHeight);
+    caps[index]=cap;
+   }
+   ForestEffects.leafSnow(c,caps[index],snow,x-w/2,y-h+h*top/160,w,h*capHeight/160);
   }
   if(greeting||leafSway)c.restore();
   return true;
