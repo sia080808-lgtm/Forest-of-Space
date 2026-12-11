@@ -2,12 +2,10 @@
 'use strict';
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 const josa=(w,a,b)=>{const c=String(w).charCodeAt(String(w).length-1)-0xac00;return w+(c>=0&&c<11172&&c%28?a:b);};
-const ids=['ridley','bonbon','neolbi','bosong','jureong','duri','superbum','maria','dico','madi'],names=['리들리','엘리시','엘레판','베이치','코로나','두리','슈퍼범','마리아','디코','마디'];
+const ids=['ridley','bonbon','neolbi','bosong','jureong','duri','superbum','maria','dico','madi'],names=['리들리','엘리시','엘레판','베이치','코로나','윌링키','슈퍼범','마리아','디코','마디'];
 const needs={madi:'걸어갈 수 있는 쉼터 곁의 고요한 자리',dico:'걸어서 갈 수 있는 바위틈',maria:'열린 호수와 걸어갈 수 있는 물가',ridley:'쉼터와 주울 낙엽 1개',bonbon:'촉촉하고 물이 고이지 않는 이끼와 바위 틈',neolbi:'가까이 이어진 밝은 자리와 넓은 그늘',bosong:'건조하고 고요한 자리, 마실 물',jureong:'주울 낙엽과 마른 정리 자리',duri:'통로가 열린 조용한 쉼터',superbum:'물이 3할 넘게 찬 샘터와 그곳으로 가는 길'};
-const goals={madi:'인사를 건네고 조용히 20초 기다리기',dico:'인사를 나누고 조용히 20초 쉬기',maria:'물가에서 인사를 건네고 잠깐 기다리기',ridley:'편안하게 120초 머물고 인사하기',bonbon:'잎틈을 살핀 뒤 편안하게 120초 머물기',neolbi:'햇빛과 그늘을 살핀 뒤 20초 쉬기',bosong:'마실 물을 찾아보기',jureong:'낙엽 한 장을 주워 옮기기',duri:'친구와 20초 또는 혼자 60초 쉬기',superbum:'샘터를 살피고 하늘을 올려다본 뒤 20초 쉬기'};
-// 0.6.23: 두리 is retired from visits (no approved design). Ellisii takes its place as the first visitor. Friends who
-// already live in the forest stay; a waiting or queued 두리 visit becomes an Ellisii visit (nothing else is created).
-const retired=['duri'];
+const goals={madi:'인사를 건네고 조용히 20초 기다리기',dico:'인사를 나누고 조용히 20초 쉬기',maria:'물가에서 인사를 건네고 잠깐 기다리기',ridley:'편안하게 120초 머물고 인사하기',bonbon:'잎틈을 살핀 뒤 편안하게 120초 머물기',neolbi:'햇빛과 그늘을 살핀 뒤 20초 쉬기',bosong:'마실 물을 찾아보기',jureong:'낙엽 한 장을 주워 옮기기',duri:'쉼터 앞을 살피고 조용히 쉬기',superbum:'샘터를 살피고 하늘을 올려다본 뒤 20초 쉬기'};
+const retired=[];
 const UNATTENDED_SECONDS=90;
 const ELEPHAN_LIGHT=50;
 const WAIT_SECONDS=60, STARTER_WAIT_SECONDS=20, STARTER_SETTLEMENT_SUNLIGHT=7;
@@ -78,14 +76,14 @@ const VISIT_TASKS={
  ridley:[['rest',12]],bonbon:[['moss',3],['leafNook',3],['rest',12]],
  neolbi:[['sun',3],['shade',12]],bosong:[['water',5]],
  jureong:[['pick',2],['carry',2]],superbum:[['spring',4],['sky',10]],
- maria:[['shore',4],['rest',12]],dico:[['leafNook',12]],madi:[['shelter',12]]
+ maria:[['shore',4],['rest',12]],dico:[['leafNook',12]],madi:[['shelter',12]],duri:[['shelter',12]]
 };
 const ACTIVITIES={
  ridley:[['entry',2],['restSafe',4]],bonbon:[['moss',3],['leafNook',3],['rest',12]],
  neolbi:[['sun',3],['shade',12]],bosong:[['dry',3],['water',5]],
  jureong:[['pick',2],['carry',2],['secondPick',2],['secondCarry',2]],superbum:[['spring',4],['sky',10]],
  maria:[['shoreFirst',4],['shoreSecond',8]],dico:[['leafNook',4],['repairSpot',8]],
- madi:[['shelter',4],['restCalm',8]]
+ madi:[['shelter',4],['restCalm',8]],duri:[['shelter',4],['restCalm',8]]
 };
 const VISIT_SOURCES=['natural','selected','direct'];
 const CORONA_INSPECTION=[...ACTIVITIES.jureong.slice(0,2),['inspectLeaf',4]];
@@ -114,7 +112,11 @@ function init(s){s.recruitment??={version:1,serial:0,target:null,visitor:null,pr
  r.records??={};
  r.returnSpecies??=null;
  r.waiting??=null;
- if(r.visitor&&retired.includes(r.visitor.species)){r.visitor=null;swap=true;}
+ const oldDuri=r.visitor?.species==='duri'&&(!r.visitor.pet?.id||r.visitor.pet.species!=='duri');
+ if(oldDuri||r.visitor&&retired.includes(r.visitor.species)){
+  r.visitor=null;swap=true;
+  if(oldDuri&&r.target==='duri')r.target=null;
+ }
  if(r.pending.some(x=>retired.includes(x))){r.pending=r.pending.filter(x=>!retired.includes(x));swap=true;}
  if(retired.includes(r.target))r.target=null;
  if(swap&&!owned&&!r.pending.includes('bonbon'))r.pending.unshift('bonbon');
@@ -245,7 +247,8 @@ function conditions(s,id,Space,Social){
    point=shelter;
    break;
   case 'duri':
-   gates=[gate(s.shelters.facilities.some(f=>s.individuals.filter(p=>p.shelter?.facilityId===f.id&&p.active).length===0),'habitat')];
+   gates=[gate(s.weather.wind<35,'willinckiiWind',shelter)];
+   point=shelter;
    break;
   default:
    gates=[gate(false,'habitat')];
@@ -267,6 +270,7 @@ function conditions(s,id,Space,Social){
    blocked?.cause==='creekClosed'?'시냇가를 발견하면 슈퍼범을 만날 수 있어요.':
    milestone&&blocked?.cause===milestone.cause?milestone.message:
    blocked?.cause==='ellisiiFog'?ELLISII_FOG_HINT:
+   blocked?.cause==='willinckiiWind'?'바람이 잦아들면 윌링키가 쉼터 앞을 둘러볼 수 있어요.':
    blocked?.cause==='arrival'?'손님이 잠시 머물 빈자리를 비워주세요.':
    blocked?.cause==='creekLookout'?'시냇물 곁에 하늘이 트이고 걸어갈 수 있는 자리를 비워주세요.':!safe?'날씨가 잔잔해지면 찾아와요.':!base?'쉼터로 이어지는 길을 비워주세요.':
    habitatFailure?josa(need,'을','를')+' 마련해 주세요.':'환경이 준비됐어요.'};
@@ -377,6 +381,7 @@ function newArrivalPoint(s,species,space,social){
  const v=prospectiveVisitor(s,species);
  const point=arrivalSpot(s,v,space);
  if(species==='maria'&&point&&!siteOptions(s,v,'shoreFirst',point,space,social).length)return null;
+ if(species==='duri'&&point&&!siteOptions(s,v,'shelter',point,space,social).length)return null;
  return point;
 }
 function waitingEligibility(s,species,space=Space(),social=Social()){
@@ -583,6 +588,7 @@ function migrateVisit(s,v){
  v.unattended??=0;
  if(v.species==='bosong'&&v.pet?.name==='보송')v.pet.name='베이치';
  if(v.species==='jureong'&&v.pet?.name==='주렁')v.pet.name='코로나';
+ if(v.species==='duri'&&['두리','여울이'].includes(v.pet?.name)&&!v.pet.customName)v.pet.name='윌링키';
  if(v.journey){delete v.pet.motion;delete v.pet.walkPlan;return;}
  const actions=s.recruitment.progress[v.species].actions;
  const completed={moss:actions.leafNook,leafNook:actions.leafNook,water:actions.water,
@@ -857,7 +863,7 @@ function finishOneLeaf(s,v,event){
  return finishActivity(s,v,event);
 }
 function activityWeather(s,v){
- if(s.weather.wind>=60||s.environment?.storm)return false;
+ if(s.weather.wind>=60||s.environment?.storm||v.species==='duri'&&s.weather.wind>=35)return false;
  return v.species!=='maria'||(v.journey.activityVersion?Sites().shoreWeather(s):World.liquidLake(s));
 }
 function explore(s,v,event){

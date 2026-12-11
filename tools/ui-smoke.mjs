@@ -392,7 +392,7 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  adminPanel('motion');
  const panel=win.document.getElementById('admin-panel'),before=JSON.stringify(getState()),stored=JSON.stringify(saved);
  assert.equal(panel.querySelectorAll('[data-action="admin-motion-species"]').length,F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id)).length);
- assert.equal(panel.querySelector('[data-action="admin-motion-species"][data-id="duri"]'),null);
+ assert.match(panel.querySelector('[data-action="admin-motion-species"][data-id="duri"]').textContent,/윌링키/);
  const oldBalance=F.Sunlight.balance(getState());
  const storedWallet=JSON.stringify(saved.sunlight);
  click('[data-action="admin-motion-play"][data-id="sunlight"]');
@@ -696,7 +696,8 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
   ['superbum','springAmount','물이 찬 샘터'],
   ['maria','lakeClosed','호수와 물가 길'],
   ['dico','creviceMissing','바위틈으로 가는 길'],
-  ['madi','quietWind','바람이 잔잔한 쉼터']
+  ['madi','quietWind','바람이 잔잔한 쉼터'],
+  ['duri','willinckiiWind','조용한 쉼터 앞']
  ];
  const prep='[data-action="story-prepare"]';
  for(const [species,cause,title] of scenarioCases){
@@ -732,7 +733,7 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
   assert.equal(getState(),original);
   assert.equal(scene.camera,originalCamera);
  }
- console.log('PASS: all nine story pickers show their own habitat and reach a real waiting arrival after preparation');
+ console.log('PASS: all ten story pickers show their own habitat and reach a real waiting arrival after preparation');
 
  for(const [species] of scenarioCases){
   const pick=q('#story-friend');
@@ -782,7 +783,7 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
   assert.equal(scene.camera,originalCamera);
   assert.equal(JSON.stringify(saved),realSave);
  }
- console.log('PASS: all nine favorite-place story scenes complete a normal walk and leave the real save unchanged');
+ console.log('PASS: all ten favorite-place story scenes complete a normal walk and leave the real save unchanged');
 
  const elephanPicker=q('#story-friend');
  elephanPicker.value='neolbi';elephanPicker.dispatchEvent(new win.Event('change'));
@@ -1155,7 +1156,7 @@ assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster
  assert.ok(q('#visit-history [data-action="visit-return"][data-species="dico"]'));
  assert.equal(canWait('ridley'),false);
  assert.equal(canWait('neolbi'),false,'a friend in the roster cannot be selected even while inactive');
- assert.equal(canWait('duri'),false);
+ assert.equal(canWait('duri'),true);
  assert.equal(canWait('madi'),true);
  importSave(previous);
  console.log('PASS: optional first-visit waiting replaces and cancels requests, keeps other candidates, and migrates old interest without starting a wait');

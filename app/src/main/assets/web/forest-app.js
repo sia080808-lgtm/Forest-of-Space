@@ -76,7 +76,7 @@ function skillHtml(p){
 }
 function skillText(id){const K=window.ForestSkills,i=K?.INFO[id];if(!i)return '';const a=K.levelLines?.({species:id,xp:0}),b=K.levelLines?.({species:id,xp:150});return '\n\n고유 스킬 · '+i.name+'\n'+i.line+(a&&b?'\nLv1 · '+a.now+'\nLv10 · '+b.now:'');}
 function traitHtml(id){const t=globalThis.ForestTraits?.text(id);if(!t||!t.good.length)return '';const li=a=>a.map(x=>'<li>'+escape(x)+'</li>').join('');return '<div class="panel traits"><h3>타고난 특성</h3><div class="trait-cols"><div><small>강한 점</small><ul>'+li(t.good)+'</ul></div><div><small>약한 점</small><ul>'+li(t.bad)+'</ul></div></div></div>';}
-function actionReason(p){const swim=F.Swim.reason(state,p);if(swim)return swim;const boat=F.Boat.reason(state,p);if(boat)return boat;const canopy=F.Social.canopyReason(state,p);if(canopy)return canopy;if(!p.active)return '정원 밖에서 쉬고 있어요 · 친구들 화면에서 정원에 들일 수 있어요';if(p.motion?.tick===state.worldTick&&p.motion.creekTogether)return '친구와 단골 물가에서 나란히 쉬고 있어요';if(p.motion?.creekLog)return '이끼 통나무 곁에서 기운을 채우고 있어요';if(p.motion?.creekWatch)return '여울 바위 곁에서 친구와 가재를 보고 있어요';if(p.motion?.firstLife){const moment=F.FirstLife.info(state,p);if(moment)return moment.label;}if(p.motion?.hangout){const label=F.Hangouts.info(state,p)?.label;if(label)return label;}if(p.mounted||(p.shelter?.phase&&p.shelter.phase!=='outside')||p.action==='rest'&&p.target==='shelter'&&!p.protectedBy)return F.Shelter.label(state,p);{const k=window.ForestSkills?.status(state,p);if(k&&(p.skill||p.skillHold||p.guideTo||!F.Objects.reason(state,p)))return k;}if(p.species==='superbum'&&p.restSelf&&p.motion?.kind==='rest')return '둥지잎을 접고 제자리에서 쉬어요';{const splash=globalThis.ForestAfterRain.outing(state);if(splash?.pet===p)return splash.started===null?'비가 갠 뒤 웅덩이로 걸어가고 있어요':!splash.passing&&splash.replyAt!==null&&splash.companion?'친구와 함께 물장구를 치고 있어요':'비가 갠 뒤 웅덩이에서 물장구를 치고 있어요';if(!splash?.passing&&splash?.companion===p){if(splash.replyMoving)return '물장구 소리를 듣고 웅덩이로 다가가요';if(splash.replyAt===state.worldTick)return '친구의 물장구를 따라 해요';}}if(p.motion?.sunlight)return p.motion.kind==='moss'?'이끼 자리에서 쉬며 햇볕을 모아요':'햇볕을 쬐고 있어요';if(F.Objects.reason(state,p))return F.Objects.reason(state,p);if(p.protectedBy)return '엘레판의 잎 아래서 비와 바람을 피하고 있어요';if(p.wetRecovery)return '뿌리가 오래 젖어 마른 자리로 가요';if(p.leafRecovery||p.damage>=10)return '잎이 지쳐 안전한 곳에서 쉬어요';if(p.motion?.kind==='umbrella')return '큰 잎으로 친구의 빗방울을 덜어줘요';if(p.species==='bonbon'&&F.Social.ellisiiHabitat(state,p))return '잎틈에서 작은 이웃이 쉬기 좋은 자리를 살펴요';if(p.motion?.kind==='share')return '모아 둔 물을 친구에게 나눠요';if(p.species==='superbum'&&p.harvestTick>0)return '둥지잎에 빗물을 모으고 있어요';if(p.motion?.kind==='receive')return '친구가 건넨 물을 마셔요';if(p.motion?.kind==='shade')return '큰 잎으로 그늘을 만들어요';if(p.mounted)return '목부작 자리에서 쉬고 있어요';if(p.action==='drink')return p.motion?.water>0?'물가에서 천천히 물을 마시고 있어요':'목이 말라 샘터로 가고 있어요';if(p.motion?.kind==='run')return '바람을 피해 쉼터로 달려가요';if(p.action==='rest')return p.protectedBy?'잎 그늘 아래서 쉬고 있어요':F.Shelter.label(state,p);if(p.action==='groom')return '자기 잎을 살며시 정돈하고 있어요';return '정원의 작은 변화를 살피고 있어요';}
+function actionReason(p){const bundle=F.Bundle?.status?.(state,p);if(bundle)return bundle;const swim=F.Swim.reason(state,p);if(swim)return swim;const boat=F.Boat.reason(state,p);if(boat)return boat;const canopy=F.Social.canopyReason(state,p);if(canopy)return canopy;if(!p.active)return '정원 밖에서 쉬고 있어요 · 친구들 화면에서 정원에 들일 수 있어요';if(p.motion?.tick===state.worldTick&&p.motion.creekTogether)return '친구와 단골 물가에서 나란히 쉬고 있어요';if(p.motion?.creekLog)return '이끼 통나무 곁에서 기운을 채우고 있어요';if(p.motion?.creekWatch)return '여울 바위 곁에서 친구와 가재를 보고 있어요';if(p.motion?.firstLife){const moment=F.FirstLife.info(state,p);if(moment)return moment.label;}if(p.motion?.hangout){const label=F.Hangouts.info(state,p)?.label;if(label)return label;}if(p.mounted||(p.shelter?.phase&&p.shelter.phase!=='outside')||p.action==='rest'&&p.target==='shelter'&&!p.protectedBy)return F.Shelter.label(state,p);{const k=window.ForestSkills?.status(state,p);if(k&&(p.skill||p.skillHold||p.guideTo||!F.Objects.reason(state,p)))return k;}if(p.species==='superbum'&&p.restSelf&&p.motion?.kind==='rest')return '둥지잎을 접고 제자리에서 쉬어요';{const splash=globalThis.ForestAfterRain.outing(state);if(splash?.pet===p)return splash.started===null?'비가 갠 뒤 웅덩이로 걸어가고 있어요':!splash.passing&&splash.replyAt!==null&&splash.companion?'친구와 함께 물장구를 치고 있어요':'비가 갠 뒤 웅덩이에서 물장구를 치고 있어요';if(!splash?.passing&&splash?.companion===p){if(splash.replyMoving)return '물장구 소리를 듣고 웅덩이로 다가가요';if(splash.replyAt===state.worldTick)return '친구의 물장구를 따라 해요';}}if(p.motion?.sunlight)return p.motion.kind==='moss'?'이끼 자리에서 쉬며 햇볕을 모아요':'햇볕을 쬐고 있어요';if(F.Objects.reason(state,p))return F.Objects.reason(state,p);if(p.protectedBy)return '엘레판의 잎 아래서 비와 바람을 피하고 있어요';if(p.wetRecovery)return '뿌리가 오래 젖어 마른 자리로 가요';if(p.leafRecovery||p.damage>=10)return '잎이 지쳐 안전한 곳에서 쉬어요';if(p.motion?.kind==='umbrella')return '큰 잎으로 친구의 빗방울을 덜어줘요';if(p.species==='bonbon'&&F.Social.ellisiiHabitat(state,p))return '잎틈에서 작은 이웃이 쉬기 좋은 자리를 살펴요';if(p.motion?.kind==='share')return '모아 둔 물을 친구에게 나눠요';if(p.species==='superbum'&&p.harvestTick>0)return '둥지잎에 빗물을 모으고 있어요';if(p.motion?.kind==='receive')return '친구가 건넨 물을 마셔요';if(p.motion?.kind==='shade')return '큰 잎으로 그늘을 만들어요';if(p.mounted)return '목부작 자리에서 쉬고 있어요';if(p.action==='drink')return p.motion?.water>0?'물가에서 천천히 물을 마시고 있어요':'목이 말라 샘터로 가고 있어요';if(p.motion?.kind==='run')return '바람을 피해 쉼터로 달려가요';if(p.action==='rest')return p.protectedBy?'잎 그늘 아래서 쉬고 있어요':F.Shelter.label(state,p);if(p.action==='groom')return '자기 잎을 살며시 정돈하고 있어요';return '정원의 작은 변화를 살피고 있어요';}
 function leafCondition(p){return 100-clampPct(p.damage||0);}
 function leafConditionLabel(p){return Math.floor(leafCondition(p)*10)/10+' / 100';}
 function leafDamageStat(p){
@@ -1264,6 +1264,10 @@ function renderMotionPreview(panel){
   +button('admin-motion-replay','다시 보기')+(v.nextLabel()?button('admin-motion-next',v.nextLabel()):'')+'</div></div>';
  scene.camera.setBottomOcclusion(Math.max(0,$('garden').getBoundingClientRect().bottom-panel.getBoundingClientRect().top));
 }
+const windStory=title=>({title,label:'바람 잦아들게 하기',setup:s=>{
+ s.weather.wind=45;
+ s.environment.windTarget=s.environment.windFrom=45;
+},command:['weather','sun']});
 const storyHabitats={
  ridley:{title:'낙엽과 쉼터 길',label:'숲 바닥에 낙엽 놓기',setup:clearStoryLeaves,command:['floorLeaves']},
  bonbon:{title:'이끼와 바위틈',label:'이끼 자리 옮기기',setup:s=>F.layout(s,{moss:{x:.65,y:.58}}),patch:'moss'},
@@ -1273,10 +1277,8 @@ const storyHabitats={
  superbum:{title:'물이 찬 샘터',label:'샘터에 물 채우기',setup:s=>window.ForestAdmin.run(F,s,'spring',false),command:['spring',true]},
  maria:{title:'호수와 물가 길',label:'동쪽 호수 열기',command:['openLake']},
  dico:{title:'바위틈으로 가는 길',label:'바위틈 꺼내기',setup:s=>F.storeObject(s,'crevice'),stored:'crevice'},
- madi:{title:'바람이 잔잔한 쉼터',label:'바람 잦아들게 하기',setup:s=>{
-  s.weather.wind=45;
-  s.environment.windTarget=s.environment.windFrom=45;
- },command:['weather','sun']}
+ duri:windStory('조용한 쉼터 앞'),
+ madi:windStory('바람이 잔잔한 쉼터')
 };
 function clearStoryLeaves(s){
  F.Litter.leaves(s).length=0;
@@ -1309,13 +1311,18 @@ function storyGarden(start,species){
   garden.recruitment.serial=1;
   const A=window.ForestAdmin;
   A.run(F,garden,'weather','sun');
-  if(species==='maria')F.World.openLake(garden);
+  if(species==='maria'||species==='duri')F.World.openLake(garden);
   if(species==='jureong')A.run(F,garden,'leaves');
   if(species!=='ridley'){
    A.run(F,garden,'welcome',species);
    F.roster(garden,garden.individuals[0].id,false);
   }
   const pet=garden.individuals.find(p=>p.species===species);
+  if(species==='duri'){
+   garden.worldTick=7*F.Environment.DAY_SECONDS+110;
+   if(!F.Shelter.discoverSouth(garden))throw Error('돌 선반이 있는 남쪽 숲을 열지 못했어요.');
+   F.relocate(garden,pet.id,{x:2.84,y:1.53});
+  }
   A.run(F,garden,'stats',pet.id,'full');
   if(!F.Hangouts.preview(garden,pet))throw Error('단골 자리를 준비하지 못했어요.');
   return F.valid(garden);
@@ -3282,7 +3289,7 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  const streamChange=F.World.streamClosed(state)!==F.World.streamClosed(next);
  const streamEvent=streamChange&&next.events.find(e=>e.type==='waterway'&&e.tick===next.worldTick);
  const treePromoted=F.Trees.promotedNow(next),seedChanged=next.world.squirrelSeed?.buriedAt!==state.world.squirrelSeed?.buriedAt;
- lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=streamChange||balanceChanged||treePromoted||seedChanged||F.PlaceMemories.updated(next)||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','rain-nutrition','first-day','visitor','visitor-activity','visit-milestone','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if((lastSave>=5||important)&&!checkpoint(next)){saveFailure();break;}state=next;
+ lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const important=streamChange||balanceChanged||treePromoted||seedChanged||F.PlaceMemories.updated(next)||next.events.some(e=>['transfer','object-upgrade','spore','friendship','after-rain','rain-nutrition','first-day','visitor','visitor-activity','visit-milestone','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat','bundle-pickup','bundle-place','bundle-eat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if((lastSave>=5||important)&&!checkpoint(next)){saveFailure();break;}state=next;
  if(streamEvent&&tab==='world'&&!editor&&!scene.streamPreview?.active&&
   scene.camera.world(0,scene.camera.visibleHeight).y>=F.World.REGIONS.south.y0)notice(streamEvent.text);
  if(sightings)saveObservationPhotos(state,sightings);

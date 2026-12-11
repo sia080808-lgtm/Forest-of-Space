@@ -372,7 +372,7 @@ test('the cherry cocoon sits over the body and feet, under front foliage layers'
   ['ridley','rigBody','rigLeaves'],
   ['bonbon','ellisiiBody','ellisiiFronds','ellisiiLeaf'],
   ['bosong','species_bosong','species_bosong'],
-  ['duri','rigBody','species_duri'],
+  ['duri','willinckiiBody','willinckiiFronds','willinckiiCurl'],
   ['jureong','species_jureong','species_jureong'],
   ['neolbi','neolbiBody','neolbiFront'],
   ['superbum','superbum_dry_body','superbum_dry_skirt-left','superbum_dry_crown']

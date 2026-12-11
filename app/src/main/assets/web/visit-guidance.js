@@ -37,6 +37,7 @@ const CAUSES={
  creekLookout:'시냇물 가장자리와 하늘이 트인 자리까지 길을 비워 주세요.',
  leafDamageUnseen:'잎이 찢어진 친구의 자세히 보기에서 잎 상태를 확인해 주세요.',
  shelterRestUnseen:'첫 손님이 정착한 뒤 친구가 쉼터에서 한 번 쉬면 마디를 기다릴 수 있어요.',
+ willinckiiWind:'바람이 잦아들면 윌링키가 쉼터 앞을 둘러볼 수 있어요.',
  quietWind:'바람이 잦아들면 마디가 쉼터 곁을 둘러볼 수 있어요.'
 };
 const READY={
@@ -48,6 +49,7 @@ const READY={
  superbum:'샘터에 물이 차 있고 그곳까지 걸어갈 수 있어요.',
  maria:'호수가 열려 있고 호숫가까지 걸어갈 수 있어요.',
  dico:'입구에서 바위틈까지 걸어갈 수 있어요.',
+ duri:'쉼터 앞에 윌링키가 걸어갈 수 있는 고요한 자리가 있어요.',
  madi:'바람이 잔잔하고 쉼터까지 걸어갈 수 있어요.'
 };
 function hint(s,species,F,existing){
@@ -70,10 +72,10 @@ const LABELS={
  lakeClosed:'동쪽 호수 발견',lakeFrozen:'얼음이 녹은 호수',shoreRoute:'호숫가로 가는 길',shoreWeather:'비·눈이 없고 바람이 잔잔한 호숫가',
  southClosed:'남쪽 숲 발견',creekClosed:'시냇가 발견',creekLookout:'걸어갈 수 있고 하늘이 트인 시냇물가',
  leafDamageUnseen:'잎이 찢어진 친구의 상태 확인',shelterRestUnseen:'첫 정착 뒤 친구가 쉼터에서 쉼',
- quietWind:'바람 수치 35 미만',arrival:'입구의 빈자리',habitat:'머물 자리'
+ willinckiiWind:'바람 수치 35 미만',quietWind:'바람 수치 35 미만',arrival:'입구의 빈자리',habitat:'머물 자리'
 };
 const REGIONS=new Set(['lakeClosed','southClosed','creekClosed']);
-const WAIT_CAUSES=new Set(['weather','leavesMissing','heavyRain','ellisiiFog','lightLow','lakeFrozen','shoreWeather','quietWind']);
+const WAIT_CAUSES=new Set(['weather','leavesMissing','heavyRain','ellisiiFog','lightLow','lakeFrozen','shoreWeather','quietWind','willinckiiWind']);
 function location(s,species,F,status,clue,locked){
  if(!F.Recruitment.canWait(s,species))return null;
  if(locked){

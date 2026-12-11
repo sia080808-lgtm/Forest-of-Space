@@ -3,7 +3,7 @@
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 // ECO24-L01~L06 / N01~N05 step 1 (0.6.20): natural leaf fall into 12 fixed world sectors, loose leaves, piles,
 // pile decomposition, and the one-time move of an old save's raw leaves into real piles. No creatures yet.
-const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills',trees:'ForestTrees',shelter:'ForestShelter',vitals:'ForestVitals',traits:'ForestTraits'}[n]];
+const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills',trees:'ForestTrees',shelter:'ForestShelter',vitals:'ForestVitals',traits:'ForestTraits','compost-bundle':'ForestCompostBundle'}[n]];
 // 0.7.0 넓은 숲: 6x5 sectors over the forest's walkable ground (cells about as big as the old 4x3 garden cells); the floor
 // leaf cap grows with the area (40 -> 90). Old saves are re-sectored once on load (grid 2), see regrid().
 const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2;
@@ -57,7 +57,7 @@ function carried(s,from){return s.individuals.reduce((v,p)=>v+(p.carriedLeaf&&(f
 function floor(s,withSpot=false){return leaves(s).length+piles(s).reduce((v,p)=>v+p.O,0)+carried(s)+antCarry(s)+(withSpot?beds(s).reduce((v,z)=>v+z.O,0):0);}
 // leaves an ant is carrying right now (each L=1, between two sectors)
 function antCarry(s){return (s.objects?.creatures?dep('creatures').carried(s):0)+(dep('skills')?.carried?.(s)||0);}   // + leaves 코로나 is carrying (SRS v2.36 SK-04)
-function compost(s){return [...piles(s),...beds(s)].reduce((v,p)=>v+p.U,0);}
+function compost(s){return [...piles(s),...beds(s)].reduce((v,p)=>v+p.U,dep('compost-bundle').stored(s));}
 function sectorRaw(s,i){
  const p=piles(s).find(p=>p.sector===i);
  // A new shoreline carry may have to return its leaf if the destination changes.
@@ -271,7 +271,7 @@ function decompose(s){
  }
  for(const bed of beds(s))go(bed);
 }
-function tidy(s){const st=state(s);st.piles=st.piles.filter(p=>p.O>eps||p.U>eps||s.individuals.some(q=>q.objectTask?.object===p.id||q.carriedLeaf?.pile===p.id));}
+function tidy(s){const st=state(s);st.piles=st.piles.filter(p=>p.O>eps||p.U>eps||s.individuals.some(q=>q.objectTask?.object===p.id||q.carriedLeaf?.pile===p.id||q.bundleTrip?.source===p.id));}
 function step(s){fall(s);blow(s);decompose(s);tidy(s);}
 // Layout changes may cover a leaf or pile with a stone or the spring: move it to the nearest open spot in its sector.
 function relocate(s){

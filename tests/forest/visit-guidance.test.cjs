@@ -9,15 +9,15 @@ const point=({x,y})=>({x,y});
 test('every eligible species gets its own read-only, in-world clue; retired and resident species are excluded',()=>{
  const s=F.create(1);
  assert.equal(hint(s,'ridley',F),null);
- assert.equal(hint(s,'duri',F),null);
+ assert.match(hint(s,'duri',F).text,/윌링키/);
  assert.equal(hint(s,'unknown',F),null);
  s.individuals=[];
  F.World.openLake(s);
  const before=JSON.stringify(s);
  const candidates=F.Recruitment.ids.filter(id=>!F.Recruitment.retired.includes(id));
  const hints=candidates.map(id=>hint(s,id,F));
- assert.equal(hints.length,9);
- assert.equal(new Set(hints.map(x=>x.text)).size,9);
+ assert.equal(hints.length,10);
+ assert.equal(new Set(hints.map(x=>x.text)).size,10);
  for(const [i,entry] of hints.entries()){
   assert.ok(condition(s,candidates[i]).ok,candidates[i]);
   assert.ok(F.World.inside(s,entry.point,F.World.bounds(s)));
@@ -171,7 +171,10 @@ test('visit links reflect the current blocker and never invite or change the gar
  moss.S=0;
  assert.equal(availability(s,'bonbon',F).location.editId,null,'dry moss can be inspected without moving it');
  assert.equal(availability(s,'ridley',F).location,null,'resident');
- assert.equal(availability(s,'duri',F).location,null,'retired');
+ assert.ok(availability(s,'duri',F).location,'reachable shelter');
+ s.weather.wind=35;
+ assert.equal(availability(s,'duri',F).location,null,'wait for calm wind');
+ assert.match(availability(s,'duri',F).guidance,/윌링키/);
  s.recruitment.records.neolbi={};
  assert.equal(availability(s,'neolbi',F).location,null,'recorded guest');
 });
