@@ -1,3 +1,12 @@
+# 2026-12-11 · 겨울 시냇물의 수채화 질감과 작은 폭포
+
+- 작업 ID WINTER-CREEK-WATERCOLOR, Codex. 사용자가 v1.3.72의 작은 폭포 형태와 타계절보다 단순한 겨울 시냇물을 지적했다. 브랜치 `style/winter-creek-waterfall`, 기준 `6ab9c30de583036256e341dba86604bacea6add4`.
+- `app/src/main/assets/web/stream-preview.js`에서 기존 시냇물 그림의 물속 돌, 붓결, 둑의 형태를 겨울 색으로 다시 칠했다. 완전히 얼면 그림의 눈 가장자리를 그대로 사용한다. 작은 폭포는 계절별 바위 위에 내부 균열과 아래 얼음판이 연결된 결빙 그림을 얹고, 녹을 때 기존 물줄기와 섞는다. 완전히 언 상태와 녹은 상태에서 해당 계절의 큰 캔버스만 보관한다.
+- Chromium 일반 월드의 동일 저장·카메라로 v1.3.72와 전체 보기, 2배·3배 확대를 비교했다. 부분 해빙과 폭포 좌우 반전·선택을 확인했고 봄 화면은 비교한 3개 구도에서 픽셀 단위로 같았다. 시냇가·계절·연잎 배·패키지 테스트 85개, DOM UI 및 JS 구문 검사 통과. Android 실기기 설치·성능 미검증.
+- 디자인 검토 단계이며 버전 번호와 Android 배포 상태는 v1.3.72다.
+
+---
+
 # 2026-12-11 · v1.3.72 겨울 시냇물과 Android 배포
 
 - 작업 ID FROZEN-CREEK-1.3.72, Codex. [PR #295](https://github.com/sia080808-lgtm/Forest-of-Space/pull/295), 브랜치 `style/frozen-creek`, 기준 `74dbdb1c36a0b7002825799a44a8beeaeeb90b82`. 사용자가 main 병합과 서명 APK 배포를 승인했다.
