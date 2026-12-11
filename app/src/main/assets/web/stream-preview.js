@@ -562,15 +562,29 @@
    }
   }
 
-  clipSnowToBanks(c,w,h,bounds,water){
+  clipToBanks(c,w,h,bounds,water){
    const x=track.x*w,y=track.y*h;
-   const cached=this.snowLand;
-   if(cached?.water!==water||cached.bounds!==bounds){
+   const landMasks=this.landMasks??=new WeakMap();
+   let cached=landMasks.get(bounds);
+   if(cached?.water!==water){
     const path=new Path2D(water);
     path.rect(bounds.x0*w-x,bounds.y0*h-y,(bounds.x1-bounds.x0)*w,(bounds.y1-bounds.y0)*h);
-    this.snowLand={water,bounds,path};
+    cached={water,path};
+    landMasks.set(bounds,cached);
    }
-   c.translate(x,y);c.clip(this.snowLand.path,'evenodd');c.translate(-x,-y);
+   c.translate(x,y);c.clip(cached.path,'evenodd');c.translate(-x,-y);
+  }
+
+  clipFrameToBanks(c,w,h,view,water){
+   const b=this.frameClipBounds;
+   // Include the painted creek extensions and keep the clip stable when the camera pans.
+   if(!b||view.x0<b.x0||view.y0<b.y0||view.x1>b.x1||view.y1>b.y1){
+    this.frameClipBounds={
+     x0:Math.min(track.x,view.x0)-1,y0:Math.min(track.y,view.y0)-1,
+     x1:Math.max(track.x1,view.x1)+1,y1:Math.max(track.y1,view.y1)+1
+    };
+   }
+   this.clipToBanks(c,w,h,this.frameClipBounds,water);
   }
 
   draw(c,w,h,s,view,creekWater=[]){
@@ -618,7 +632,13 @@
    if(!still&&ice<.975)motion.clock+=delta*(1+.7*rise)*(1-.78*ice);
    motion.last=time;
    const paths=weatherPaths(motion,world.streamSpread(s),ice),originX=track.x*w,originY=track.y*h;
-   blitSurface(c,this.surface,originX,originY,view,w,h);
+   // When the last liquid channel closes, let the frost cover the painted sand and reeds.
+   if(ice<1){
+    const opacity=c.globalAlpha;
+    c.globalAlpha*=Math.min(1,(1-ice)/.025);
+    blitSurface(c,this.surface,originX,originY,view,w,h);
+    c.globalAlpha=opacity;
+   }
    if(paths.frozen){
     this.icePaint??=icePattern(c,scene.assets.lakeIce);
     this.icePowder??=bankPowder();
