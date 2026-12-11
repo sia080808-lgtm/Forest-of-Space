@@ -19,7 +19,7 @@ function front(c,im,open,state,snow=0){
  if(!state&&!(snow>0)){c.drawImage(im,...r,0,0,335,225);return;}
  const E=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
  let leaf=state?Leaf.texture(im,'neolbiOpen',state,r):null;
- if(!leaf){
+ if(!leaf||leaf===im){
   let tiles=snowFrames.get(im);if(!tiles){tiles=[];snowFrames.set(im,tiles);}
   if(!tiles[i]){const tile=E.canvas(335,225);tile.getContext('2d').drawImage(im,...r,0,0,335,225);tiles[i]=tile;}
   leaf=tiles[i];

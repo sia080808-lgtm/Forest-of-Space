@@ -33,7 +33,7 @@ const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.F
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.76', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.77', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},

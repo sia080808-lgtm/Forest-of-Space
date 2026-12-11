@@ -211,7 +211,10 @@
       ctx.restore();
     }
     const cached=art.tucked&&!reveal&&!pose.leaf&&!(leafState&(Leaf.DRY|Leaf.TORN))&&!bodyCover&&!ctx.onLeafTear&&!(snow>0);
-    if(cached)paint(ctx,leafState&Leaf.PALE?paleArt(art.tucked,.70):art.tucked,layers.tucked);
+    if(cached){
+      const tucked=leafState&Leaf.PALE?paleArt(art.tucked,.70):art.tucked;
+      paint(ctx,Leaf.texture(tucked,'madiTuckedLeaf',leafState&Leaf.RICH),layers.tucked);
+    }
     else {
       drawShell(ctx, art.core, tuck, leafState);
       const body = layers.body;
@@ -241,7 +244,7 @@
     ctx.rotate(sway);
     const part = { ...seat, w: seat.w * (1 - lift * .035), h: seat.h * (1 + lift * .095) };
     const dyed = leafState & Leaf.PALE ? paleArt(art.backSeat,.80) : art.backSeat;
-    const image = leafState & Leaf.TORN ? Leaf.texture(dyed,'madiBackLeaf',Leaf.TORN) : dyed;
+    const image = Leaf.texture(dyed,'madiBackLeaf',leafState&(Leaf.TORN|Leaf.RICH));
     if (leafState & Leaf.DRY) {
       // Everything below this seam stays in place, including the lower leaf lip and the feet.
       const {width,height} = image, seam = Math.floor(height * .76);
