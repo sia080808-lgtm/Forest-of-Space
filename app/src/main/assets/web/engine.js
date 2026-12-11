@@ -397,7 +397,13 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  if(shelterGreeting)QuietSocial.markPair(...shelterGreeting.friends,'shelter',shelterGreeting.at);
  if(visible)for(const {host,guest,at} of Obj.shelfArrivals(s,held,busy))QuietSocial.markPair(host,guest,'shelf',at);
  for(const p of active){
-  if(p.justDrank){delete p.justDrank;s.environment.tutorialDone=true;p.actionSeconds=0;event(s,'drink',p.name+' · 스스로 샘터에서 물을 마셨어요.',{individual:p.id});if(!p.first.drink){p.first.drink=true;p.xp=Math.min(150,p.xp+2);}discovery(s,'first-drink','샘터에서 처음 물을 마셨어요.',visible);}
+  if(p.justDrank){
+   delete p.justDrank;s.environment.tutorialDone=true;p.actionSeconds=0;
+   const snow=p.motion.springSnow;
+   event(s,'drink',p.name+(snow?' · 샘터에 남은 눈으로 수분을 보충했어요.':' · 스스로 샘터에서 물을 마셨어요.'),{individual:p.id});
+   if(!p.first.drink){p.first.drink=true;p.xp=Math.min(150,p.xp+2);}
+   discovery(s,'first-drink',snow?'샘터에서 처음 눈으로 수분을 보충했어요.':'샘터에서 처음 물을 마셨어요.',visible);
+  }
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';
  }
  Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held,recordMeeting);neighborStep(s,visible);

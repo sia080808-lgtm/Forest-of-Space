@@ -18,6 +18,11 @@ const quota=s=>seasonDaily(BASE_DAILY[level(s,'litter')-1],envSeason(s));// 0.7.
 const rates={rock:1,moss:2,shade:1.5,crevice:1,shelter:3};   // SRS v2.34: shelter 4 -> 3 (photosynthesis shares the work of 기운)
 const REST_ENERGY_LIMIT=80;
 const SPRING_USE=Object.freeze({drinkRate:10,splashRate:6,targetWater:50});
+const springSip=p=>Math.min(SPRING_USE.drinkRate/60,Math.max(0,SPRING_USE.targetWater-p.B));
+function springDrinkSource(z,amount){
+ if(z.water>eps&&z.water>=amount-eps)return 'water';
+ return z.snowWater>eps?'snowWater':null;
+}
 const shelterRestRate=s=>rates.shelter+(dep('vitals').isCold(s)?2:0);
 const names={moss:'이끼 자리',spring:'샘터',litter:'낙엽 자리',rock:'햇살 바위',shade:'잎 그늘',crevice:'바위틈',shelter:'쉼터'};
 const isPile=id=>typeof id==='string'&&id.startsWith('pile:');
@@ -72,7 +77,10 @@ function release(s,p,reason='complete'){
  if(p.stroll?.heat)endHeatWalk(s,p);
  if(p.stroll?.perch)dep('trees').leavePerch(s,p);
  if(p.carriedLeaf){const z=patch(s,p.carriedLeaf.pile)||patch(s,'litter');if(!z)throw Error('낙엽의 원래 자리를 찾지 못했어요.');z.O+=p.carriedLeaf.amount;p.objectContact={id:p.carriedLeaf.key+':put',cue:'putdown',tick:s.worldTick};delete p.carriedLeaf;}
- if(p.objectTask){p.lastObject={object:p.objectTask.object,kind:p.objectTask.kind,tick:s.worldTick};delete p.objectTask;}
+ if(p.objectTask){
+  if(['drink','edgeDrink'].includes(p.objectTask.kind))p.drinkCycle=false;
+  p.lastObject={object:p.objectTask.object,kind:p.objectTask.kind,tick:s.worldTick};delete p.objectTask;
+ }
  if(p.stroll?.shelf&&(reason==='interrupt'||reason==='layout'||reason==='move'))leaveShelf(s,p);
  delete p.objectWait;delete p.objectArrived;delete p.objectDebug;
  if(reason!=='replace'){delete p.nextObjectChoice;p.target=null;p.action='wander';p.actionSeconds=0;}
@@ -142,7 +150,7 @@ function effectsValid(s,p,t){
  const z=patch(s,t.object);if(!z)return false;const type=kindOf(t.object),a=t.object==='shelter'?s.weather.wind*.2:windAt(s,p,t,t.object);
  if(t.object==='shelter')return true;
  if(type==='moss')return (!isCopy(t.object)||t.reason!=='water'||z.S>=1||t.arrived)&&a<60&&dep('environment').precipitation(s,'rain')<.6&&p.burden<40&&!p.wetRecovery&&p.wet85Seconds<30&&!s.patches.some(z=>kindOf(z.id)!=='moss'&&z.W>1&&Math.hypot(p.x-z.x,p.y-z.y)<.06);
- if(t.kind==='drink'||t.kind==='edgeDrink')return (z.water>eps||(z.snowWater||0)>eps)&&a<60;
+ if(t.kind==='drink'||t.kind==='edgeDrink')return !!springDrinkSource(z,springSip(p))&&a<60;
  if(t.kind==='splash')return z.water>=z.capacity*.2&&a<60&&p.energy>=30&&p.burden<40&&!p.wetRecovery;
  if(t.kind==='litterPlay')return (z.O>=.5||p.carriedLeaf?.amount>=.5)&&p.energy>=30&&p.burden<40&&!p.wetRecovery&&a<60&&z.W<=1;
  if(t.kind==='nutrition')return z.U>eps&&a<60&&z.W<=1;
@@ -247,7 +255,7 @@ function points(s,p,id,kind){
 }
 function litterPathCooling(s,p,id){return p?.litterRouteRetry?.some(r=>r.object===id&&r.until>s.worldTick);}
 function option(s,p,id,kind,reason,free=false,avoidFriends=false){
- const Space=dep('spatial'),Sh=dep('shelter');if(!patch(s,id))return {fail:'stored',object:id,kind};   /* 1.2.6: put away in the 보관함 */
+ const Space=dep('spatial'),Sh=dep('shelter'),z=patch(s,id);if(!z)return {fail:'stored',object:id,kind};   /* 1.2.6: put away in the 보관함 */
  // 0.6.37: the crevice gap holds one friend at a time (its rest spot is a narrow strip right in front of the stones since
  // 0.6.35, and the friend tucks into the gap). A second friend used to get a spot beside the first, was blocked by its
  // body on the way, gave up and chose the crevice again, so it looked frozen "heading to the crevice".
@@ -257,7 +265,7 @@ function option(s,p,id,kind,reason,free=false,avoidFriends=false){
  let fail='shape',best;
  for(const q of points(s,p,id,kind)){
   const t={...q,object:id,kind,reason,free};
-  if(!effectsValid(s,p,t)){fail=type==='spring'&&patch(s,id).water<=eps&&!((patch(s,id).snowWater||0)>eps)?'empty_water':kind==='litterPlay'&&patch(s,id).O<.5?'no_play_leaves':kind==='nutrition'&&patch(s,id).U<=eps?'no_nutrients':'unsafe_weather';continue;}
+  if(!effectsValid(s,p,t)){fail=type==='spring'&&!springDrinkSource(z,springSip(p))?'empty_water':kind==='litterPlay'&&z.O<.5?'no_play_leaves':kind==='nutrition'&&z.U<=eps?'no_nutrients':'unsafe_weather';continue;}
   // 1.0: eating compost only needs the friend beside it, so a big friend (grown 슈퍼범) is not shut out of 영양
   if(id!=='shelter'&&!fits(s,p,id,q,kind))continue;
   if(id!=='shelter'&&s.individuals.some(z=>z.id!==p.id&&z.active&&(z.objectTask?.object===id&&Space.distance(z.objectTask,q)<.4*(Space.diameter(p)+Space.diameter(z))||Space.distance(z,q)<.4*(Space.diameter(p)+Space.diameter(z))))){fail='capacity';continue;}
@@ -1122,7 +1130,7 @@ function move(s,p){
  // 0.6.37: a friend that reaches its spot while the spot has become unusable (the crevice turned wet or windy, the spring
  // ran dry, ...) used to count as arrived, so the stuck timeout above never fired and it stood there for good, still
  // "heading to" the object. After 5 s it now lets the task go and waits with the real reason, then chooses again.
- if(m.arrived&&p.objectTask===t&&!at(s,p)){t.unfit=(t.unfit||0)+1;if(t.unfit>=5){const why=!effectsValid(s,p,t)?(kindOf(t.object)==='spring'&&patch(s,t.object)?.water<=eps?'empty_water':'unsafe_weather'):'shape';release(s,p,'blocked');p.objectWait={reason:why,object:t.object,since:t.since};p.nextObjectChoice=s.worldTick+5;}}
+ if(m.arrived&&p.objectTask===t&&!at(s,p)){t.unfit=(t.unfit||0)+1;if(t.unfit>=5){const z=patch(s,t.object);const why=!effectsValid(s,p,t)?(z&&kindOf(t.object)==='spring'&&!springDrinkSource(z,springSip(p))?'empty_water':'unsafe_weather'):'shape';release(s,p,'blocked');p.objectWait={reason:why,object:t.object,since:t.since};p.nextObjectChoice=s.worldTick+5;}}
  else if(t.unfit)t.unfit=0;
  return m;
 }
@@ -1149,15 +1157,19 @@ function receive(s,p,requests){
   p.motion.kind='rest';
  }
  else if(t.kind==='drink'||t.kind==='edgeDrink'){
-  const {drinkRate,targetWater}=SPRING_USE;
+  const {targetWater}=SPRING_USE;
   const finishDrink=()=>{t.complete=true;p.drinkCycle=false;(p.objectNeeds??=needs(p)).water=false;p.justDrank=true;};
   // root water can lift 수분 past the target between ticks: finish the drink then too
   if(p.B>=targetWater-eps)finishDrink();
-  // 1.0.1 눈 먹기: when the spring is empty but snow lies on it (too cold to melt), the friend eats the snow instead
-  else add(z,z.water<=eps&&(z.snowWater||0)>eps?'snowWater':'water',Math.min(drinkRate/60,targetWater-p.B),n=>{
-   p.B+=n;p.motion.water=n;p.motion.kind=n>0?'drink':'idle';
-   if(p.B>=targetWater-eps)finishDrink();
-  });
+  else{
+   // Let meltwater collect when it is too shallow for a sip. Packed snow is a separate source.
+   const amount=springSip(p),source=springDrinkSource(z,amount);
+   add(z,source,amount,n=>{
+    p.B+=n;p.motion.water=n;p.motion.kind=n>0?'drink':'idle';
+    if(n>0&&source==='snowWater')p.motion.springSnow=true;
+    if(p.B>=targetWater-eps)finishDrink();
+   });
+  }
  }else if(t.kind==='splash'){
   t.splashAt??=s.worldTick;
   recover('mood',2,80);p.energy=clamp(p.energy-1/60);p.motion.kind='splash';
