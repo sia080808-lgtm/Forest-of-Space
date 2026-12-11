@@ -32,7 +32,7 @@ const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.Fore
 const FirstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
 const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.ForestHangouts;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.74', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.75', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -249,8 +249,8 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   let receiving=rain;const redirected=rain*cover;receiving-=redirected;
   const edge=s.patches.filter(z=>z.id!==p.id&&z.y>p.y&&dist(z,p)<.42).sort((a,b)=>dist(a,p)-dist(b,p))[0];if(redirected+weatherWater.roofMelt>0){if(edge)transfers.push([edge,redirected+weatherWater.roofMelt]);else s.ledger.outflow+=redirected+weatherWater.roofMelt;}
   receiving=Social.rain(s,p,receiving,held);
-  // SRS v2.34: rain lands on the friend's body (수분) at up to 6/min in heavy rain, faster for friends weak to water;
-  // shelters, leaf shade and 엘레판's leaf cut it (rainCover). Taken from this patch's real rainfall (conserved).
+  // Rain reaches body water. Prolonged unprotected rain increases uptake within the patch's actual rainfall;
+  // shelters, leaf shade, and 엘레판's leaf still cut the rain that reaches each friend.
   for(const [friend,water] of W.rainReceipts(s,p,receiving,rainIntensity)){friend.B+=water;receiving-=water;}
   receiving=AfterRain.collectRunoff(s,p,receiving,rainIntensity);
   receiving+=weatherWater.ground+p.W;p.W=0;const infiltration=Math.min(receiving,p.infiltration/60,p.cap-p.S);p.S+=infiltration;receiving-=infiltration;
@@ -260,7 +260,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  }
  AfterRain.groundStep(s,rainIntensity);
  for(const [to,amount]of transfers)put(s,to,amount);
- const active=rotate(s.individuals.filter(p=>p.active),s.worldTick),requests=[],photoFriends=[];
+ const active=rotate(s.individuals.filter(p=>p.active),s.worldTick),requests=[],photoWork=[];
  const leavingIce=World.iceState(s).stage==='leaving';
  Space.preparePassing(s,active,held,busy);
  Vit.sunStep(s,light);
@@ -282,6 +282,8 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
    if(p.species==='neolbi'&&p.mood<Traits.TANK_MOOD_MAX&&s.social?.sessions?.some(a=>a.type==='CANOPY'&&a.ids[0]===p.id&&a.phase==='rest'))p.mood=Math.min(Traits.TANK_MOOD_MAX,p.mood+Traits.TANK_MOOD/60);}
   // SRS v2.34 능력치: bands, photosynthesis growth, drying, compost, mood and leaf damage folded into 기운 (vitals.js)
   const photosynthesis=Vit.step(s,p,{light:light(s,p),inside:Sh.inside(s,p),moving:!!(p.objectTask&&!p.objectArrived||p.stroll&&!p.stroll.arrivedAt||p.warmVisit&&!p.warmVisit.until||p.firstLife?.goal&&Space.distance(p,p.firstLife.goal)>.001||p.hangout?.visit?.lastTick===s.worldTick-1&&Space.distance(p,p.hangout.visit.point)>.001),held:held===p.id||participants.has(p.id)||Swim.busy(s,p.id),ledger:s.ledger});
+  const photo={p,photosynthesis};
+  photoWork.push(photo);
   if((p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=30)&&participants.has(p.id)){Social.cancel(s,p.id);participants.delete(p.id);}
   if(Swim.act(s,p,event)){p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}
   if(p.id===rider){p.motion.kind='rest';p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}
@@ -324,13 +326,13 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
    // 1.1.1: every 20 s it looks again for a real spot (a shelter seat held by a friend still walking frees up, the rain stops),
    // instead of sleeping out in the open for the rest of the night
    if(!still||s.worldTick>=p.nextObjectChoice||p.B<Vit.band(p).warnLo||p.nutrition<Vit.band(p).warnLo||p.objectTask||p.shelterRequest||p.shelter?.facilityId||s.weather.wind>=60||p.mounted||!p.active){delete p.sleepHere;if(p.objectWait?.reason==='sleep_here')delete p.objectWait;p.nextObjectChoice=s.worldTick;}
-   else{p.motion.kind='sleep';p.motion.distance=0;p.action='rest';p.energy=Math.min(80,p.energy+1.5/60);p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}}
+   else{p.motion.kind='sleep';p.motion.distance=0;p.action='rest';p.energy=Math.min(80,p.energy+1.5/60);p.nutrition=clamp(p.nutrition-NUTR_USE);Vit.restNutrition(s,p);continue;}}
   if(p.braceHere){if(s.weather.wind<60||p.objectTask||p.shelterRequest||p.shelter?.facilityId||p.mounted||!p.active){delete p.braceHere;if(p.objectWait?.reason==='brace_here')delete p.objectWait;p.nextObjectChoice=s.worldTick;}
    else{p.motion.kind='rest';p.motion.distance=0;p.action='rest';continue;}}
   // SRS v2.34: resting where it stands never hides thirst or hunger (water or 영양 under the warning line ends it)
   const vNeed=p.B<Vit.band(p).warnLo||p.nutrition<Vit.band(p).warnLo;
   if(p.species==='superbum'){if(p.energy<40&&!vNeed&&!p.objectTask&&!p.shelterRequest&&!p.shelter?.facilityId&&s.weather.wind<60)p.restSelf=true;if(p.restSelf&&(p.energy>=75||vNeed||p.objectTask||p.shelterRequest||s.weather.wind>=60))delete p.restSelf;
-   if(p.restSelf){p.motion.kind='rest';p.motion.distance=0;p.action='rest';p.energy=Math.min(80,p.energy+1.5/60);p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}}
+   if(p.restSelf){p.motion.kind='rest';p.motion.distance=0;p.action='rest';p.energy=Math.min(80,p.energy+1.5/60);p.nutrition=clamp(p.nutrition-NUTR_USE);Vit.restNutrition(s,p);continue;}}
   const exit=p.shelter?.phase==='exiting'&&p.shelter.facilityId;
   const shMotion=Sh.move(s,p,Space);
   if(exit&&p.shelter.phase==='outside')AfterRain.observeExit(s,p,exit);
@@ -352,9 +354,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const freeVisit=visitMotion?.distance>0&&visit.free&&!p.guideTo;
   if((freeWalk||freeVisit)&&p.shelter?.phase==='outside')walkers.push(p);
   const motion=beforeStroll||pause||walk;
-  if(motion?.kind==='rest'&&p.stroll?.perch&&Rec.growSpore(p,photosynthesis)){
-   event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id});
-  }
+  photo.perched=motion?.kind==='rest'&&p.stroll?.perch;
   if(motion){
    Object.assign(p.motion,motion);
    if(watching&&walk?.distance>0){p.motion.lakeWatch=leafWatch.id;if(!walk.arrived)stroll.deadline++;}
@@ -368,6 +368,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   // Nutrition is metabolism, never a remotely supplied shelter service.
   p.nutrition=clamp(p.nutrition-NUTR_USE);
   const resting=!firstMotion&&!hangoutMotion&&!motion?.rainSip&&!motion?.rainPair&&Obj.receive(s,p,requests);
+  if(resting||p.motion.distance===0&&['rest','sleep'].includes(p.motion.kind))Vit.restNutrition(s,p);
   if(resting&&p.objectTask?.object==='shelter')Rec.firstShelterRest(s,event);
   if(!shMotion&&!rainMotion&&!hangoutMotion)Hangouts.learn(s,p,event);
   Obj.rootRequests(s,p,requests);
@@ -379,19 +380,33 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const kind=p.motion.kind;
   const still=kind==='idle'||kind==='moss'&&p.motion.distance===0||
    kind==='rest'&&(Vit.restingAt(p,'rock')||p.stroll?.perch);
-  if(still&&!carpPause&&photosynthesis.xp>0){
-   photoFriends.push({id:p.id,grade:photosynthesis.grade});
-   p.motion.sunlight=true;
-  }
+  photo.still=still&&!carpPause;
   if(p.personalityClip&&(!Motion.active(s,p)||held===p.id||p.motion.distance>0||p.action!=='groom'&&p.personalityClip.parent==='A02'))delete p.personalityClip;
  }
  QuietSocial.finishRest(s,quietRest);
  AfterRain.observePassers(s,walkers,held,busy,visible,puddleOnScreen);
  AfterRain.invite(s,held,busy);
  if(visible)AfterRain.observePuddles(s,active,held,busy,puddleOnScreen);
- Sunlight.earn(s,photoFriends,visible);
  Swim.begin(s,event);
- Obj.grant(requests);Obj.progress(s);
+ Obj.grant(requests);
+ // Read the finished tick's condition after water, nutrition and recovery have settled.
+ const photoFriends=[];
+ for(const {p,photosynthesis,perched,still} of photoWork){
+  const status=Vit.photoStatus(p);
+  if(held!==p.id&&!p.mounted)Vit.loseConditionEnergy(p,status);
+  if(!photosynthesis.xp||status.halted)continue;
+  if(perched&&Rec.growSpore(p,photosynthesis))
+   event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id});
+  if(still)p.motion.photosynthesizing=true;
+  if(status.cause)continue;
+  Vit.awardPhotoGrowth(p,photosynthesis.xp);
+  if(still){
+   photoFriends.push({id:p.id,grade:photosynthesis.grade});
+   p.motion.sunlight=true;
+  }
+ }
+ Sunlight.earn(s,photoFriends,visible);
+ Obj.progress(s);
  AfterRain.offerLocal(s,active,held,busy);
  const shelterGreeting=visible?AfterRain.shelterGreeting(s,held,busy):null;
  if(shelterGreeting)QuietSocial.markPair(...shelterGreeting.friends,'shelter',shelterGreeting.at);

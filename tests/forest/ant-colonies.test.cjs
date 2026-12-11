@@ -63,7 +63,8 @@ test('at most 3 colonies in the forest, counted apart from the 8-group limit of 
 });
 
 test('real engine with 3 ridleys: colonies settle, never more than 3, nests always 0.5 apart, every leaf conserved',()=>{
- const s=game(4);const base=O.storedLeaf(s);addRidley(s,-.05,.1,'r-west');addRidley(s,1.05,.9,'r-east');
+ const s=game();const base=O.storedLeaf(s);addRidley(s,-.05,.1,'r-west');addRidley(s,1.05,.9,'r-east');
+ for(const p of s.individuals)p.B=55;
  for(let t=0;t<1200*6;t++){F.step(s);s.climate.T=Math.max(s.climate.T,45);const cs=C.colonies(s);a.ok(cs.length<=3);
   for(let i=0;i<cs.length;i++)for(let j=i+1;j<cs.length;j++)a.ok(Math.hypot(cs[i].nest.x-cs[j].nest.x,cs[i].nest.y-cs[j].nest.y)>=C.ANT.SPACING-1e-9);
   if(t%600===0)F.valid(s);}

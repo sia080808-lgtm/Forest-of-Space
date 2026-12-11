@@ -20,10 +20,17 @@ function host(s,p){const a=s.social?.sessions.find(a=>a.type==='CANOPY'&&a.phase
 function rainCover(s,q){if(q.species?Sh.inside(s,q):Sh.cover(s,q))return .9;return Math.max(covered(s,q).reduce((v,h)=>Math.max(v,U(h).rain),0),Obj().patchesOf(s,'shade').some(z=>Math.hypot(z.x-q.x,z.y-q.y)<.16)?.5:0,Trees.effects(s,q).rain);}
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const rainPatch=(s,p)=>s.patches.reduce((a,b)=>distance(a,p)<=distance(b,p)?a:b);
+function bodyRainRate(s,p,rain){
+ const exposed=rain*(1-rainCover(s,p));
+ const steadyRain=clamp((exposed-.23)/.27,0,1);
+ const wetLeaves=clamp(((p.wetFilm||0)-.20)/.40,0,1);
+ // Leaves that stay exposed in strong rain intercept more of the patch's finite rainfall.
+ return (6+12*steadyRain*wetLeaves)/60*exposed*trait(p).wet;
+}
 function rainReceipts(s,patch,receiving,rain){
  if(receiving<=0)return [];
  const receipts=s.individuals.filter(p=>p.active&&!p.mounted&&p.B<100&&rainPatch(s,p)===patch)
-  .map(p=>[p,Math.min(100-p.B,6/60*rain*(1-rainCover(s,p))*trait(p).wet)]);
+  .map(p=>[p,Math.min(100-p.B,bodyRainRate(s,p,rain))]);
  const total=receipts.reduce((sum,[,water])=>sum+water,0);
  const fraction=total>receiving?receiving/total:1;
  return receipts.map(([p,water])=>[p,water*fraction]);

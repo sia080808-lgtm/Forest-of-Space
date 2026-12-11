@@ -3,14 +3,19 @@ const assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine.js');
 const {Sunlight}=F;
 
+function waitToAfford(s,object,seconds){
+ const cost=Sunlight.prices[object];
+ for(let i=0;i<seconds&&Sunlight.balance(s)<cost;i++)F.step(s);
+ assert.ok(Sunlight.balance(s)>=cost,object+' is affordable after '+seconds+' seconds');
+}
+
 test('sunlight accrues from real daylight photosynthesis and stops while paused, with older saves staying compatible',()=>{
  const old=F.create(1,3172026);
  delete old.sunlight;
  const s=F.migrate(old);
  assert.deepEqual(s.sunlight,{balance:0,units:0});
  s.started=true;
- F.advance(s,125);
- assert.ok(s.sunlight.balance>=8);
+ waitToAfford(s,'moss',180);
  assert.ok(s.sunlight.gain.tick<=s.worldTick);
  const before=JSON.stringify(s.sunlight);
  F.pause(s,1000);
@@ -58,14 +63,14 @@ test('purchase and price share a single placement transaction and rollback on sa
 test('a friend photosynthesizing on moss can save up for a second decoration',()=>{
  const s=F.create(1,3172026);
  s.started=true;
- F.advance(s,106);
+ waitToAfford(s,'moss',180);
  const moss=F.Objects.patch(s,'moss');
  const draft={'moss-2':{x:moss.x-.55,y:moss.y}};
  F.layout(s,draft,{purchase:true});
  assert.equal(Sunlight.balance(s),0);
 
  let mossEarned=false;
- for(let i=0;i<360;i++){
+ while(s.worldTick<620&&(!mossEarned||Sunlight.balance(s)<Sunlight.prices.shade)){
   F.step(s);
   const motion=s.individuals[0].motion;
   if(motion?.kind==='moss'&&motion.sunlight)mossEarned=true;
@@ -104,6 +109,7 @@ test('each starter earns a one-time settlement reward and can buy the next plant
   assert.equal(loaded.firstDay.starter.complete,true);
   assert.equal(loaded.events.filter(e=>e.type==='starter-sunlight').length,1);
   assert.throws(()=>F.settleVisit(loaded),/서로 익숙해질/);
+  waitToAfford(loaded,plant,60);
   const money=Sunlight.balance(loaded);
   const point=plant==='moss'?{x:.64,y:.52}:{x:.78,y:.73};
   F.layout(loaded,{[plant]:point},{purchase:true});

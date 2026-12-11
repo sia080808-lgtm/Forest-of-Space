@@ -378,6 +378,7 @@ function drawMadi(c,assets,opt){
  return true;
 }
 function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridley',t=opt.phase||0,h=H[sp]||1000;
+ if(sp==='madi'&&opt.tiredWalk&&!opt.vigorDone)return vigor(c,assets,opt,kind,sp,t,h);
  if(sp==='madi'&&drawMadi(c,assets,opt))return;
  if(opt.vigor&&!opt.vigorDone&&VIGOR_KINDS.includes(kind))return vigor(c,assets,opt,kind,sp,t,h);
  if(kind==='litter'){

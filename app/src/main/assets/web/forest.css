@@ -156,6 +156,7 @@
 .adm-prog{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;padding:8px 10px;border-radius:12px;background:var(--wash);font-size:13px}
 /* Friend card: fill bars on the left and condition ranges on the right. */
 .stats{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(10px,4vw,24px)}
+.condition-effect{grid-column:1/-1;color:#88513e;font-size:12px;line-height:1.4}
 .stats .stat{display:grid;grid-template-columns:3.3em minmax(0,1fr) 56px;column-gap:clamp(4px,1.6vw,9px);align-items:center}
 .stats .stat.two{grid-template-columns:2em minmax(0,1fr) 56px}.stats .stat.two b{white-space:nowrap}
 .stats .stat span{width:auto;white-space:nowrap}

@@ -163,8 +163,8 @@ test('1.2.6 스킬 보기 runs every friend\'s skill',()=>{const F=require('../.
    Object.assign(moss,seat,{S:moss.cap*.6});
    assert.throws(()=>A.run(F,wet,'skillShow',p.id),/젖은 이끼/);
   }
-  if(p.species==='ridley'){
-   // The skill needs a nearby friend. Rain can now send the natural partner to a spring.
+  if(['ridley','superbum'].includes(p.species)){
+   // Set up a nearby partner for the brush and nest-water previews.
    const guest=t.individuals.find(z=>z.species==='bonbon');
    for(const [friend,x,y] of [[me(),.47,.38],[guest,.56,.40]]){
     Object.assign(friend,{x,y,shelter:{phase:'outside',since:t.worldTick}});

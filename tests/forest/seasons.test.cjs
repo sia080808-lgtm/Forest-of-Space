@@ -30,6 +30,28 @@ test('SE-04 climate x season: temperature offsets, rain/fog weights and snow fol
  const k=game();k.environment.climate='C03';k.worldTick=10800;k.environment.calendar={start:0};for(let t=0;t<600;t++)F.step(k);a.ok(k.climate.T<25,'winter T '+k.climate.T);
 });
 
+test('a clear summer day peaks in the dry forest and cools at night before autumn begins',()=>{
+ const s=F.firstGarden(0,{starterVisit:true});
+ s.started=true;s.recruitment.nextAttempt=1e9;
+ Object.assign(s.environment,{climate:'C04',climateMode:'fixed'});
+ s.worldTick=E.SEASON_LEN+240;
+ const advanceTo=tick=>{
+  while(s.worldTick<tick){
+   Object.assign(s.weather,{kind:'sun',wind:12,remaining:100,transition:0});
+   F.step(s);
+  }
+  return s.climate.T;
+ };
+ a.equal(advanceTo(E.SEASON_LEN+300),77);
+ a.equal(advanceTo(E.SEASON_LEN+900),64);
+ a.equal(advanceTo(2*E.SEASON_LEN-1),64);
+ let warmestDawn=0;
+ while(s.worldTick<2*E.SEASON_LEN+120)warmestDawn=Math.max(warmestDawn,advanceTo(s.worldTick+1));
+ a.ok(warmestDawn<68,'autumn dawn avoids a heat surge during the season blend: '+warmestDawn);
+ a.equal(s.climate.T,65);
+ F.valid(s);
+});
+
 test('SE-05 leaves per day follow the season (x0.6 / x0.8 / x2 / x0.3) under the 90-leaf floor cap, and leaves are conserved',()=>{
  const s=game();const quotas={};const base=O.storedLeaf(s);
  for(let t=0;t<14400;t++){F.step(s);if(s.worldTick%1200===5)quotas[E.calendar(s).id]=s.objects.dayQuota;a.ok(L.floor(s)<=L.LCAP+1e-9);if(t%1200===0)F.valid(s);}

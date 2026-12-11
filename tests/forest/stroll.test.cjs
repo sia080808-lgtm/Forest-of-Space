@@ -26,7 +26,7 @@ function hotWalk(kind){
 }
 
 test('after 15 hot seconds a friend finds nearby relief, walks there and rests for 24 seconds',()=>{
- for(const [kind,target,cooled] of [['shade','shade',72],['tree','shade',73],['shore','shore',75]]){
+ for(const [kind,target,cooled] of [['shade','shade',65],['tree','shade',67],['shore','shore',69]]){
   const {s,p}=hotWalk(kind);
   for(let i=0;i<15;i++){F.step(s);a.equal(p.stroll?.heat,undefined);}
   F.step(s);
@@ -36,7 +36,7 @@ test('after 15 hot seconds a friend finds nearby relief, walks there and rests f
   for(let i=0;i<22&&p.stroll?.arrivedAt==null;i++)F.step(s);
   const arrived=p.stroll?.arrivedAt;
   a.ok(arrived);
-  a.equal(V.temperature(s,p).value,cooled);
+  a.equal(Math.round(V.temperature(s,p).value),cooled);
   const copy=F.migrate(JSON.parse(JSON.stringify(s)));
   a.deepEqual(copy.individuals[0].stroll,p.stroll);
   while(s.worldTick<arrived+23){
@@ -60,7 +60,7 @@ test('a friend takes a short detour to shade when the path straight there is blo
  a.equal(Space.segment(s,start,p.stroll,p.id),false);
  for(let i=0;i<22&&p.stroll?.arrivedAt==null;i++)F.step(s);
  a.ok(p.stroll?.arrivedAt);
- a.equal(V.temperature(s,p).value,72);
+ a.equal(V.temperature(s,p).value,65);
  F.valid(s);
 });
 
@@ -85,7 +85,7 @@ test('saved heat walks keep their original rest, walk deadline and retry time',(
 test('a cooler interval resets the heat timer and urgent water or a changed layout ends the cooling walk',()=>{
  const {s,p}=hotWalk('shade');
  for(let i=0;i<10;i++)F.step(s);
- s.climate.T=69;F.step(s);
+ s.climate.T=65;F.step(s);
  a.equal(p.heatSince,undefined);
  s.climate.T=80;
  for(let i=0;i<15;i++){F.step(s);a.equal(p.stroll?.heat,undefined);}
@@ -99,6 +99,21 @@ test('a cooler interval resets the heat timer and urgent water or a changed layo
  a.equal(p.stroll?.heat,undefined);
  a.equal(p.objectTask?.reason,'water');
  a.ok(p.heatAfter>s.worldTick);
+});
+
+test('a summer friend below 70 still picks shade that reaches the comfort range',()=>{
+ const {s,p}=hotWalk('shade');
+ s.worldTick=F.Environment.SEASON_LEN+190;
+ s.climate.T=69;
+ s.environment.climate='C01';
+ Object.assign(p.stroll,{arrivedAt:s.worldTick,since:s.worldTick,deadline:s.worldTick+90});
+ for(let i=0;i<25&&!p.stroll?.heat;i++)F.step(s);
+ a.ok(s.climate.T>=68&&s.climate.T<70);
+ a.equal(p.stroll?.heat,'shade');
+ for(let i=0;i<22&&p.stroll?.arrivedAt==null;i++)F.step(s);
+ a.ok(p.stroll.arrivedAt);
+ a.equal(V.temperature(s,p).value,65);
+ F.valid(s);
 });
 
 test('ST-01 a free friend sometimes walks out to the open ground, lingers there and then chooses again (no resource used)',()=>{

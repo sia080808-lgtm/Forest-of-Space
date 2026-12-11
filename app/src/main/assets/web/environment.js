@@ -82,7 +82,14 @@ function step(s,rng,event){init(s);const w=s.weather,e=s.environment,cal=calenda
  if(s.worldTick>e.calendar.start&&(s.worldTick-e.calendar.start)%SEASON_LEN===0){if(e.climateMode!=='fixed'&&!e.pendingClimate){const next=seasonClimate(s,rng,cal.id);if(next!==e.climate){e.climateFrom={T:s.climate.T,H:s.climate.H,L:s.climate.L};e.climate=next;e.climateBlend=60;}}const flavor=e.climateMode!=='fixed'?' 이번 '+cal.name+'은 '+FLAVOR[cal.id][e.climate]+'.':'';event?.(s,'season',{spring:'봄이 왔어요. 새 잎이 돋는 철이에요.',summer:'여름이 왔어요. 숲이 무성해져요.',autumn:'가을이 왔어요. 낙엽이 많이 떨어지는 철이에요.',winter:'겨울이 왔어요. 숲이 조용히 쉬는 철이에요.'}[cal.id]+flavor,{season:cal.id,climate:e.climate});}
  const c=CLIMATES[e.climate],kind=w.kind,dayL={sun:80,cloud:50,rain:30,fog:25,snow:45}[kind],t=s.worldTick%1200;
  let L=t>=600&&t<1140?15:t>=1140?15+(dayL-15)*(t-1140)/60:t>=540?dayL+(15-dayL)*(t-540)/60:dayL;
- let targets={T:clamp(c.T+({sun:5,cloud:0,rain:-5,fog:-3,snow:-8}[kind])+seasonFx(s).T),H:clamp(c.H+({sun:-5,cloud:0,rain:15,fog:20,snow:10}[kind])),L};
+ let T=c.T+({sun:5,cloud:0,rain:-5,fog:-3,snow:-8}[kind])+seasonFx(s).T;
+ const summerWeight=cal.id==='summer'?cal.blend:cal.prev==='summer'?1-cal.blend:0;
+ if(summerWeight>0){
+  // Give warm summer days a midday peak and cool evenings without cooling an already cool climate.
+  const dayWarmth=Math.sin(Math.PI*Math.min(t,TIME_START.night)/TIME_START.night);
+  T-=Math.min(Math.max(0,T-60),16-13*dayWarmth)*summerWeight;
+ }
+ let targets={T:clamp(T),H:clamp(c.H+({sun:-5,cloud:0,rain:15,fog:20,snow:10}[kind])),L};
  if(e.climateBlend>0){const blend=1-(--e.climateBlend)/60;for(const k of ['T','H','L'])targets[k]=e.climateFrom[k]+(targets[k]-e.climateFrom[k])*blend;}for(const k of ['T','H','L'])s.climate[k]+=clamp(targets[k]-s.climate[k],-1,1);
 }
 // Disjoint ground-area budgets: intercepted snow stays on its cover, not counted twice.
