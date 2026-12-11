@@ -77,10 +77,7 @@ function release(s,p,reason='complete'){
  if(p.stroll?.heat)endHeatWalk(s,p);
  if(p.stroll?.perch)dep('trees').leavePerch(s,p);
  if(p.carriedLeaf){const z=patch(s,p.carriedLeaf.pile)||patch(s,'litter');if(!z)throw Error('낙엽의 원래 자리를 찾지 못했어요.');z.O+=p.carriedLeaf.amount;p.objectContact={id:p.carriedLeaf.key+':put',cue:'putdown',tick:s.worldTick};delete p.carriedLeaf;}
- if(p.objectTask){
-  if(['drink','edgeDrink'].includes(p.objectTask.kind))p.drinkCycle=false;
-  p.lastObject={object:p.objectTask.object,kind:p.objectTask.kind,tick:s.worldTick};delete p.objectTask;
- }
+ if(p.objectTask){p.lastObject={object:p.objectTask.object,kind:p.objectTask.kind,tick:s.worldTick};delete p.objectTask;}
  if(p.stroll?.shelf&&(reason==='interrupt'||reason==='layout'||reason==='move'))leaveShelf(s,p);
  delete p.objectWait;delete p.objectArrived;delete p.objectDebug;
  if(reason!=='replace'){delete p.nextObjectChoice;p.target=null;p.action='wander';p.actionSeconds=0;}
