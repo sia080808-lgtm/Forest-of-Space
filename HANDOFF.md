@@ -1,3 +1,12 @@
+# 2026-12-11 · v1.3.72 겨울 시냇물과 Android 배포
+
+- 작업 ID FROZEN-CREEK-1.3.72, Codex. [PR #295](https://github.com/sia080808-lgtm/Forest-of-Space/pull/295), 브랜치 `style/frozen-creek`, 기준 `74dbdb1c36a0b7002825799a44a8beeaeeb90b82`. 사용자가 main 병합과 서명 APK 배포를 승인했다.
+- 물길의 폭과 결빙 범위를 유지하면서 푸른 얼음, 둑에서 번지는 서리, 굽이의 가는 균열을 적용했다. 완전히 얼었을 때 물길 양 끝의 베이지색 얼룩과 고사리 겹침을 제거했다. 이전 세션에서 같은 겨울 저장과 카메라를 사용해 Chromium 화면을 v1.3.71과 비교했다.
+- Android와 게임 버전은 1.3.72, versionCode는 258이다. 이전 버전을 기대하던 `tests/forest/package.test.cjs`의 단언을 수정했다. 수정 커밋은 `213b3b86aced5f8ac6bad3e687a7c0c96ed0123f`이다.
+- 최종 검사와 병합은 PR에서, 서명 APK와 SHA-256은 [v1.3.72 배포 페이지](https://github.com/sia080808-lgtm/Forest-of-Space/releases/tag/v1.3.72)에서 확인한다. Android 실기기 설치와 프레임은 미검증이다.
+
+---
+
 # 2026-12-08 · v1.3.62 월드 진입 오디오 로딩
 
 - 작업 ID FOREST-ENTRY-AUDIO, Codex. `fix/audio-entry-loading`, 기준 v1.3.61 `0ef10b8a3802db7e0af46b6e9af367bcf8708518`, 로컬 기능 커밋 `5938f4d3121db374d6d1c5aa1f58e5b4ec43a094`. 사용자는 실제 월드 진입 약 5~10초 뒤 큰 끊김을 제보했고 검증 후 서명 APK 배포를 승인했다.
