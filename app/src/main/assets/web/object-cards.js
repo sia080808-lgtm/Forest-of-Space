@@ -125,6 +125,7 @@ function model(s,id){
   m.metrics=[metric('used','사용 중',number(v.used/4)+'공간','퇴실 중인 공간 포함'),metric('free','빈 공간',number(v.free/4)+'공간'),metric('reserved','예약 중',number(v.reserved/4)+'공간'),metric('recovery','이용 시 기운','+'+O.shelterRestRate(s)+'%p / 분','최대 기운의 '+O.REST_ENERGY_LIMIT+'%까지')];
   m.gauge={label:'쉼터 공간',max:v.total/4,parts:[{label:'사용',value:v.used/4,tone:'moss'},{label:'예약',value:v.reserved/4,tone:'raw'}],free:v.free/4};
   m.rows=[['함께 쉬는 친구',v.seats+'명까지'],['성체 리들리','1공간'],['성체 엘레판','2공간'],['성체가 되면 필요한 공간',number(Sh.projectedNeed(s)/4)+'공간'],['빗방울 차단','90%'],['바람 줄임','80%']];
+  if(f.compostMeal?.amount>0)m.rows.push(['윌링키가 챙긴 거름',f.compostMeal.eater?'친구가 먹는 중':'한 끼 있어요']);
   m.effects=['쉬거나 자는 동안 기운을 회복해요. 추운 날에는 더 빠르게 회복해요. 비·바람을 막고, 과습한 친구는 안에서 수분이 −1.5/분씩 말라요. 어두워서 광합성은 안 돼요.','빈 공간이 있어도 몸과 잎이 맞고 입구가 열려 있어야 들어갈 수 있어요.'];
  }else if(type==='litter'||O.isPile(id)){
   // v2.24 step 1: the floor-leaf budget (loose leaves + piles) gates the natural fall; compost has its own cap.

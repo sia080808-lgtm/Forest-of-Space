@@ -3,7 +3,7 @@
 const V=()=>typeof module==='object'?require('./vitals.js'):globalThis.ForestVitals;
 const DRY=1,PALE=2,TORN=4,RICH=8;
 const DAMAGE_ON=5,DAMAGE_OFF=4;
-const richSpecies=new Set(['ridley','bonbon','neolbi','bosong','jureong','superbum','maria','dico','madi']);
+const richSpecies=new Set(['ridley','bonbon','neolbi','bosong','jureong','duri','superbum','maria','dico','madi']);
 
 function flags(p){
  const fit=V().band(p),damage=p.damage||0;
@@ -87,6 +87,7 @@ const wiltShapes={
  'skirt-left':{base:[.25,.37],tips:[.08,.36],drop:[.24,0],sag:[.57,.13,.07]},
  'skirt-right':{base:[.63,.74],tips:[.63,.93],drop:[0,.24],sag:[.57,.13,.07]},
  bosong:{base:[.38,.57],tips:[.06,.95],drop:[.18,.20],stem:[.49,.24,-.125]},
+ willinckiiFronds:{base:[.40,.73],tips:[.12,.92],drop:[.13,.07]},
  maria:{base:[.44,.59],tips:[.06,.96],drop:[.25,.20],stem:[.46,.20,.04],sag:[.45,.15,.15],topLeaf:.37},
  dico:{base:[.37,.62],tips:[.19,.89],drop:[.19,.23],stem:[.86,.18,.073]},
  dicoYoung:{base:[.36,.62],tips:[.20,.79],drop:[.14,.18],stem:[.84,.20,.095]}
@@ -97,6 +98,7 @@ const curlShapes={
  ridley:[[.284,.273,.119,.096,1.24,-1],[.492,.246,.100,.088,-1.18,1],[965/1254,445/1254,.070,.054,.65,1]],
  bosong:[[.135,.252,.095,.072,.92,-1],[.312,.270,.078,.059,-.95,1],[.649,.073,.112,.079,1.13,-1],[.887,.069,.109,.071,-.94,1]],
  jureong:[[.713,.812,.085,.119,-.75,1],[.902,.861,.086,.109,.84,1]],
+ willinckiiFronds:[[.16,.80,.08,.10,.66,-1],[.87,.69,.07,.08,-.62,1]],
  dicoYoung:[[.636,.113,.126,.109,-.77,1]],
  madiLeaf:[[.827,.817,.151,.157,.89,1]],
  madiTuckedLeaf:[[.813,.822,.137,.117,.92,1]],
@@ -147,6 +149,9 @@ const richPigment={
  bosong: [[.24,.22,.40],(u,v)=>smooth((.41-v)/.29)],
  jureong: [[.37,.34,.61],(u,v)=>smooth(1-((u-.425-.34*v)/.26)**2)*smooth((.94-v)/.30)],
  jureongBack: [[.29,.26,.46],(u,v)=>lens(u,v,.51,.69,.49,.43)],
+ willinckiiFronds: [[.30,.33,.43],(u,v)=>Math.max(lens(u,v,.16,.76,.33,.47),lens(u,v,.88,.64,.32,.46))],
+ willinckiiCurl: [[.27,.29,.39],(u,v)=>lens(u,v,.87,.87,.32,.32)],
+ duriBack: [[.25,.28,.40],(u,v)=>Math.max(lens(u,v,.19,.72,.36,.39),lens(u,v,.82,.66,.35,.40))],
  superbumCrown: [[.27,.24,.44],dryCrownInk],
  superbumWetCrown: [[.27,.24,.44],wetCrownInk],
  superbumBack: [[.24,.21,.37],(u,v)=>wings(u,v,.61,.22)],
@@ -349,6 +354,10 @@ const damageArt={
  jureong:{
   cuts:[[.439,.031,74,.078,.058],[.504,.073,112,.069,.044],[.595,.211,153,.054,.042]],
   patch:[.535,.299,10,.111]
+ },
+ willinckiiFronds:{
+  cuts:[[.442,.101,73,.046,.042],[.49,.091,98,.059,.045],[.63,.081,104,.051,.040]],
+  patch:[.625,.215,12,.112]
  },
  superbumCrown:{
   cuts:[[.166,.171,39,.099,.061],[.201,.123,62,.056,.040],[.641,.091,112,.060,.035],[.878,.324,146,.097,.063]],

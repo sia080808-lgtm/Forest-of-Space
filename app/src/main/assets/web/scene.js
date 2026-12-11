@@ -14,7 +14,7 @@ const SHELF_REAR_SCALE={ridley:.98,bonbon:.66,neolbi:.885,bosong:.91,jureong:.87
 const SHELF_REAR_SNOW={ridley:[94,32],bonbon:[73,34],neolbi:[66,48],bosong:[85,34],jureong:[95,39],superbum:[37,58],maria:[80,40],dico:[94,40]};
 const shelfTurnWidth=turn=>turn>0&&turn<1?1-.54*Math.sin(turn*Math.PI):1;
 // Widest visible half of each grown sitting rig, including its leaves, in world pixels.
-const SHELF_HALF_WIDTH={ridley:16,bonbon:23,neolbi:32,bosong:9,jureong:23,duri:15,superbum:41,maria:20,dico:12,madi:38};
+const SHELF_HALF_WIDTH={ridley:16,bonbon:23,neolbi:32,bosong:9,jureong:23,duri:26,superbum:41,maria:20,dico:12,madi:38};
 const overlapsView=(view,x0,y0,x1,y1)=>!view||x1>=view.x0&&x0<=view.x1&&y1>=view.y0&&y0<=view.y1;
 const seasonAmount=(cal,season)=>!cal?0:cal.id===season?cal.blend:cal.prev===season?1-cal.blend:0;
 const outsideSegment=(q,a,b,margin)=>q<Math.min(a,b)-margin||q>Math.max(a,b)+margin;
@@ -1825,8 +1825,9 @@ class ForestScene {
    return true;
   }
   const extra=p.species==='dico'||p.species==='maria';
-  const art=extra?this.assets.shelfDicoMariaBacks:this.assets.shelfBacks;
-  const index=extra?(p.species==='maria'?2:p.visualStage<2?1:0):
+  const willinckii=p.species==='duri'&&this.assets.willinckiiBack;
+  const art=willinckii||(extra?this.assets.shelfDicoMariaBacks:this.assets.shelfBacks);
+  const index=willinckii?0:extra?(p.species==='maria'?2:p.visualStage<2?1:0):
    ['ridley','bonbon','neolbi','bosong','jureong','duri','superbum'].indexOf(p.species);
   if(!art||index<0)return false;
   const c=this.ctx,scale=Forest.Shelter.growth(p),x=pos.x*this.w,y=pos.y*this.h;
@@ -2116,7 +2117,10 @@ class ForestScene {
    if(ride.dew){c.save();c.fillStyle='rgba(172,217,224,.95)';c.beginPath();
     c.arc(face*size*(.18+ride.drop*.12),-size*(.72-ride.drop*.5),1.7,0,Math.PI*2);c.fill();c.restore();}
   }
-  const facing=(!moving&&!p.motion?.distance&&glance?.kind!=='medaka'&&glance?.kind!=='cricket'&&glance?.side)||this.facing?.[p.id];
+  const bundle=!held&&!swimming&&p.motion?.tick===s.worldTick?p.motion.bundle:null;
+  const bundleAge=bundle?this.bundleAge(s,bundle):0;
+  const bundleLook=bundle?.phase!=='carry'&&Number.isFinite(bundle?.x)?Math.sign(bundle.x-pos.x):0;
+  const facing=bundleLook||(!moving&&!p.motion?.distance&&glance?.kind!=='medaka'&&glance?.kind!=='cricket'&&glance?.side)||this.facing?.[p.id];
   if(p.motion?.rainSip==='drink'&&kind==='drink')c.rotate(.085*(facing||1));
   if(kind==='moss'&&!s.settings.reducedMotion)c.rotate(Math.sin(this.phase*1.4)*.025);if(kind==='sniff'&&!s.settings.reducedMotion){const u=((phase%1.1)+1.1)%1.1,nod=u<.45?Math.abs(Math.sin(u/.15*Math.PI))*.09:0;c.rotate(((p.species==='neolbi'||p.species==='superbum'?.07:.14)+nod)*(this.facing?.[p.id]||1));}
   // Young Dico and Madi have left-facing source art.
@@ -2125,6 +2129,9 @@ class ForestScene {
    p.species==='madi'?-direction:
    ride?.direction||(p.species==='neolbi'&&(p.canopy||(p.canopyProgress||0)>0||p.canopyClosing)?1:direction);
   c.scale(mirror,1);
+  const eating=bundle?.phase==='eat'&&p.motion.nutrition>0;
+  const bite=eating?(reduced?.55:Math.pow(Math.sin(bundleAge*Math.PI/1.28),2)):0;
+  if(eating){c.translate(0,size*.035*bite);c.rotate(.10*bite*direction*mirror);}
   const drink=kind==='drink'||kind==='splash'&&p.motion?.water>0&&Math.sin(phase*3)>.35,rest=kind==='rest'||kind==='moss',groom=kind==='groom',land=kind==='land';
   const heldAge=held?Math.max(0,this.inspector?phase%3:phase-(this.carry?.phaseStart??phase)):0,wriggleAge=heldAge-.2,wiggle=held&&!reduced&&wriggleAge>=0&&wriggleAge<.8?Math.sin(wriggleAge*Math.PI*5)*Math.sin(wriggleAge*Math.PI/.8):0;
   const context=held||swimming?null:Forest.Space.context(s,pos);if(moving&&!reduced){if(context==='duck'||kind==='duck'){c.translate(0,1.5*growth);c.rotate(-.10);}if(context==='step'||kind==='step')c.translate(0,-Math.abs(stride)*2*growth);if(context==='avoid'||kind==='avoid')c.rotate(stride*.045);}
@@ -2191,6 +2198,10 @@ class ForestScene {
     rigOpt.vigor=p.energy<15?'faint':'low';
     if(!this.inspector?.expression||this.inspector.expression==='auto')rigOpt.expression='sad';
    }
+   if(p.species==='duri'&&bundle&&!eating){
+    rigOpt.bundle={phase:bundle.phase==='wrap'?'gather':bundle.phase,progress:Math.min(1,bundleAge/Forest.Bundle.ACTION_SECONDS)};
+   }
+   if(eating){rigOpt.expression='focused';rigOpt.itch=false;}
    if(playerGreeting)rigOpt.expression='happy';
    if(gesture?.mended){rigOpt.expression='focused';rigOpt.itch=false;}
    if(dicoYoyo||gesture?.sharedLook)rigOpt.itch=false;
@@ -2210,7 +2221,7 @@ class ForestScene {
      swim:swimming,ride:ride&&(ride.hop>0?'hop':ride.paddle>0?'paddle':'sit'),
      shelfFront:!!(p.stroll?.shelf&&p.stroll.arrivedAt!=null&&rest),
      shelterPhase:p.shelter?.phase,perch:sphagnum>0,
-     feeding:p.objectTask?.kind==='nutrition'&&kind==='groom',
+     feeding:eating||p.objectTask?.kind==='nutrition'&&kind==='groom',
      carryingLeaf:!!p.carriedLeaf,friendship:friend?.type,
      reaction:RX?.k||(p.braceHere?'fold':kind==='idle'&&s.weather.kind==='rain'?'rainLook':null),skill:skill?.mode
     });
@@ -2294,6 +2305,13 @@ class ForestScene {
    const x=size*.04,y=-size*.17;
    c.fillStyle=p.motion?.springSnow?'#f7f5ed':'#a8ccd1';c.beginPath();c.arc(x,y,1.2,0,Math.PI*2);c.fill();
    if(p.motion?.springSnow){c.beginPath();c.arc(x+.95,y-.3,.95,0,Math.PI*2);c.fill();}
+  }
+  if(eating){
+   c.save();c.fillStyle='#a37c48';c.globalAlpha=.68*bite;
+   for(let i=0;i<3;i++){
+    c.beginPath();c.ellipse(size*(.14+.031*i),size*(-.16+.065*i-.025*bite),1.08-i*.17,.75,0,0,Math.PI*2);c.fill();
+   }
+   c.restore();
   }
   c.restore();
  }
@@ -2553,7 +2571,9 @@ class ForestScene {
   // Only the shelter roof and sides may cover an admitted character. The entrance
   // ground and the rectangular source-image paper always stay below every pet.
   const c=this.ctx,t=Sh.transform(f),poly=Sh.polygon(f),b=Sh.bounds(p,pos);c.save();
-  this.clipForPick(c,ctx=>ctx.rect(b.left*360-2,b.top*576-2,(b.right-b.left)*360+4,(b.bottom-b.top)*576+4));
+  const foliageMargin=p.species==='duri'?16*Sh.growth(p):0;
+  this.clipForPick(c,ctx=>ctx.rect(b.left*360-2-foliageMargin,b.top*576-2-foliageMargin,
+   (b.right-b.left)*360+4+2*foliageMargin,(b.bottom-b.top)*576+4+foliageMargin));
   c.beginPath();const arch=Sh.isRock(f)?[[18,454],[18,210],[482,210],[482,454],[377,454],[387,390],[403,377],[338,360],[272,338],[219,324],[172,320],[146,331],[135,367],[128,420],[144,454]]:[[35,470],[25,380],[70,315],[150,257],[240,238],[340,255],[415,310],[455,405],[410,398],[400,364],[372,328],[326,300],[276,292],[218,307],[171,345],[143,396],[149,447]];
   this.clipForPick(c,ctx=>{
    arch.forEach(([x,y],i)=>{
@@ -3740,6 +3760,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  // SRS v2.36 고유 스킬 (render only): 베이치's puddles (wash ellipse, smaller as the water goes) and the faint mist round
  // a 엘리시 keeping the leaves near it moist
  drawSkillGround(c,w,h,t){const s=this.state(),K=typeof ForestSkills!=='undefined'?ForestSkills:null;if(!K)return;
+  this.drawBundleMeals(c,w,h,t,s);
   for(const d of K.puddles(s)){const k=Math.sqrt(Math.max(0,d.W)/K.SK.dig.amount),rx=.05*w*(.45+.55*k),ry=rx*.42,x=d.x*w,y=d.y*h;c.save();
    const g=c.createRadialGradient(x,y,0,x,y,rx);g.addColorStop(0,'rgba(150,186,190,.62)');g.addColorStop(.7,'rgba(160,192,192,.42)');g.addColorStop(1,'rgba(170,196,190,0)');c.fillStyle=g;c.beginPath();c.ellipse(x,y,rx,ry,0,0,7);c.fill();
    c.strokeStyle='rgba(236,244,240,.55)';c.lineWidth=.6;c.beginPath();c.ellipse(x-rx*.15,y-ry*.2,rx*.45,ry*.3,0,Math.PI*1.1,Math.PI*1.8);c.stroke();
@@ -3749,6 +3770,31 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      dew glint shows on each friend it keeps moist. The mist is one cloud picture baked once (no blur filter per frame):
      five drawImage calls per 엘리시. Reduced motion: a faint still mist. */
   }
+ drawBundleMeals(c,w,h,t,s){
+  const Bundle=Forest.Bundle,meal=this.assets.willinckiiMeal;
+  if(!Bundle||!meal)return;
+  const draw=(p,size,alpha=1)=>{
+   const x=p.x*w,y=p.y*h;c.save();c.globalAlpha*=alpha;
+   ForestSurfaces.wash(c,x,y+1,6*size,1.8*size,'74,59,35',.30,1);
+   c.drawImage(meal,x-9*size,y-7*size,18*size,11*size);c.restore();
+  };
+  for(const f of s.shelters.facilities){
+   const portion=f.compostMeal;
+   if(portion?.amount>0)draw(Bundle.point(f),.65+.35*Math.sqrt(Math.min(1,portion.amount/Bundle.MEAL)));
+  }
+  for(const p of s.individuals){
+   const b=p.motion?.bundle;
+   if(p.active&&p.motion?.tick===s.worldTick&&b?.phase==='wrap'&&Number.isFinite(b.x)&&Number.isFinite(b.y)){
+    const age=this.bundleAge(s,b,t);
+    const opacity=s.settings.reducedMotion?(age<1.1?1:0):1-gentle((age-.9)/.4);
+    if(opacity>0)draw(b,.86,opacity);
+   }
+  }
+ }
+ bundleAge(s,b,phase=this.phase){
+  const fraction=this.inspector?.momentFrame?this.inspector.fraction:Math.min(1,Math.max(0,phase-(this.tickAt??phase)));
+  return Math.max(0,s.worldTick+fraction-b.at);
+ }
  // drawn over the friends (after the leaf-shade canopy), under weather and lighting
  drawMist(c,w,h,t){const s=this.state(),K=typeof ForestSkills!=='undefined'?ForestSkills:null;if(!K)return;
   const ms=K.misters(s);if(!ms.length)return;const cl=this.mistCloud();if(!cl)return;const still=!!s.settings.reducedMotion;

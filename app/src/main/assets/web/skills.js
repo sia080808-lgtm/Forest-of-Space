@@ -42,6 +42,7 @@ function share(d){return {total:lv(d,'share','total'),nest:lv(d,'share','nest')}
 const NEXT=[3,6,9,10];
 const MEND=Object.freeze({time:3,rest:5,repeat:30,reach:.30,go:30});
 const INFO=Object.freeze({
+ duri:{name:'돌돌 보따리',line:'쉼터로 돌아가는 길에 곱슬잎으로 익은 거름 한 끼를 싸 와요. 쉼터에 남은 거름은 영양이 부족한 친구가 안에서 먹어요.'},
  madi:{name:'온기와 산들바람',line:'추운 친구 곁에 온돌을 굴려 두면 가까운 친구 두 명이 앉아 체감온도 35까지 몸을 녹일 수 있어요. 더운 친구에게는 체감온도 65까지 산들바람을 보내고 기본 수분 소모를 줄여요.'},
  dico:{name:'잎 수선',line:'작은 거미와 함께 찢어진 친구의 잎을 3초 동안 꿰매요. 수선 시작부터 5초마다 쓸 수 있고, 같은 친구는 수선 성공 후 30초가 지나야 다시 도와줘요.'},
  maria:{name:'같이 수영할래?',line:'잔잔한 낮에 친구를 호수로 이끌어 함께 헤엄쳐요. 10초 동안 각자 수분 적정 상한까지 채워요.'},
@@ -572,6 +573,7 @@ function status(s,p){const t=p.skill;if(p.skillHold){const h=s.individuals.find(
  return null;}
 // 1.1.3 card text for the 고유 스킬 칸: what this friend's level gives now, and what the next step adds (UI only)
 const LINE=Object.freeze({
+ duri:()=> '한 번에 한 끼 · 쉼터마다 한 끼까지',
  madi:p=>'온도 ±'+lv(p,'climate','amount')+' · 기운 +'+lv(p,'climate','energy')+
   ' · '+lv(p,'climate','seconds')+'초 지속 · 온돌 30초마다, 돌당 2자리, 최대 2개 · 바람 다른 친구 10초 / 같은 친구 90초',
  dico:p=>'손상 바 +'+lv(p,'mend','amount')+' · 5초마다 · 같은 친구는 30초 뒤',

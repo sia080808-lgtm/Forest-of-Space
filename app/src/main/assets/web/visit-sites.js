@@ -265,7 +265,7 @@ function options(s,visitor,task,deps={}){
   }
  }
 
- if(visitor.species==='madi'){
+ if(visitor.species==='madi'||visitor.species==='duri'){
   if(requested==='shelter'){
    return sorted(facilities().map(({f,door,label})=>{
     const point=find(patio(door,[[0,.04],[-.08,.05],[.08,.05]]),from,outdoor);

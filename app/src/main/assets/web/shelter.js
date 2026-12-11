@@ -1,6 +1,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestShelter=api;})(globalThis,function(){
 'use strict';
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
+const Bundle=()=>typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const PROFILES={"ridley":[[-16.5,-23],[-15.5,-30.5],[-15,-31.5],[-14.5,-32],[-8.7,-35.5],[5,-35.5],[8.5,-33.5],[14.3,-30],[14.8,-29.5],[15.3,-28.5],[16.3,-21],[16.3,-20],[15.3,-3.5],[15,-3],[14.5,-2.5],[8.8,2.5],[8,3],[5.3,3],[-8.2,1],[-9,0.5],[-14.7,-4.5],[-15.2,-5],[-15.5,-5.5],[-16.5,-22]],"neolbi":[[-31.7,-31],[-31.5,-32.5],[-30,-35.5],[-29.2,-36.5],[-26.7,-39],[-23.7,-41],[-22.7,-41.5],[-21.5,-42],[-1.2,-49.5],[0.5,-50],[2.5,-50],[9.5,-47.5],[10.8,-47],[13,-45.5],[15.5,-43],[24,-33],[25.3,-31.5],[26.5,-29.5],[27,-28.5],[27.8,-26.5],[28,-25.5],[28,-21],[26.5,-14],[22,-4.5],[21.3,-3],[20.3,-2],[12.3,3],[11.8,3],[2,2.5],[-12.5,1],[-13.2,0.5],[-19.7,-4],[-20.7,-5],[-28.2,-18],[-28.7,-19],[-31.2,-26],[-31.7,-29]]};
 Object.assign(PROFILES,{"bonbon":[[-12.5,-22.25],[-12.25,-23],[-11.75,-24],[-9.75,-26],[-2.5,-31.75],[-1.5,-32.5],[-1,-32.75],[0.5,-33.25],[3,-33.25],[4.5,-32.5],[5.25,-31.75],[5.5,-31.25],[5.75,-30.5],[8.25,-22],[9.5,-8],[9.5,-6.25],[9,-5.25],[5.25,-0.75],[5,-0.5],[4.25,-0.25],[-4.5,-0.25],[-5.25,-0.5],[-5.5,-0.75],[-9.25,-5.25],[-9.75,-6],[-12,-10.75],[-12.5,-20.25]],"bosong":[[-8.75,-14.5],[-8.25,-33.25],[-7.5,-34],[2.75,-40.25],[3.25,-40.5],[4.25,-40.5],[9.25,-40],[10,-39.25],[10,-37.5],[7.25,-5],[7,-4.5],[5.25,-1.25],[4.75,-0.5],[4.25,0],[-3.5,0.25],[-4.5,0],[-5,-0.5],[-5.5,-1.25],[-7.5,-4.75],[-8.75,-13]],"jureong":[[-26.25,-9],[-25.75,-10.5],[-18.75,-25.25],[-18.5,-25.75],[-17.5,-27.25],[-16,-28.75],[-15,-29.5],[-14.5,-29.75],[-13.25,-30.25],[-4.75,-32.75],[-1,-32.75],[0,-32.5],[2.5,-31.25],[19.75,-20.25],[20.5,-19.75],[22.25,-18],[22.75,-17.25],[23.5,-15.75],[24,-14.25],[24.25,-13.25],[26.25,-5],[26,-4.25],[25.5,-3.75],[10.25,-0.25],[-9.5,0],[-10,0],[-19.75,-2],[-20.25,-2.25],[-25.25,-5.25],[-26,-6],[-26.25,-6.5]],"duri":[[-13.5,-20.75],[-8,-32.25],[-7.5,-32.75],[-0.75,-36.5],[-0.25,-36.75],[7.25,-37.5],[8,-37.5],[13.75,-31.25],[14,-22],[14,-21.25],[13,-14],[10.5,-4.75],[7.25,-1],[6,0.25],[5.5,0.5],[-5.75,0.5],[-6.25,0.25],[-7.5,-1],[-10.75,-4.5],[-11,-5],[-13.5,-18.75]]});
 Object.assign(PROFILES,{"superbum":[[-42.5,-42.5],[-42,-43.5],[-34.5,-55.5],[-33,-57],[-30.5,-59],[-29,-60],[-23.5,-63.5],[-21.5,-64.5],[-19,-65.5],[-16.5,-66],[17.5,-65.5],[20,-65],[24,-63],[25.5,-62],[32.5,-55.5],[34,-54],[34.5,-53],[39,-43],[39,-39.5],[35.5,-8],[35,-7],[31.5,-0.5],[30,1],[29,1.5],[27.5,2],[-28,2],[-29.5,1.5],[-30.5,1],[-32,-0.5],[-38.5,-7.5],[-42.5,-40]]});
@@ -107,8 +108,11 @@ function release(p,tick){p.shelter={phase:'outside',since:tick};p.visualStage=de
 function reserve(s,p,Space){
  const avoid=(p.shelterAvoid||[]).filter(v=>v.until>s.worldTick);
  if(avoid.length)p.shelterAvoid=avoid;else delete p.shelterAvoid;
+ const forMeal=p.objectTask?.reason==='bundleMeal';
  const options=s.shelters.facilities.flatMap(f=>{
-  const q=reachableSeat(s,f,p,Space,q=>!avoid.some(v=>(!v.facilityId||v.facilityId===f.id)&&Math.hypot(v.x-q.x,v.y-q.y)<.035));
+  if(forMeal&&!Bundle().available(f,p))return [];
+  const q=reachableSeat(s,f,p,Space,q=>(!forMeal||Bundle().inReach(f,q))&&
+   !avoid.some(v=>(!v.facilityId||v.facilityId===f.id)&&Math.hypot(v.x-q.x,v.y-q.y)<.035));
   return q?[{f,q,recent:avoid.some(v=>v.facilityId===f.id)}]:[];
  }).sort((a,b)=>Number(a.recent)-Number(b.recent)||Space.distance(p,entry(a.f,a.q))-Space.distance(p,entry(b.f,b.q))||a.f.id.localeCompare(b.f.id));
  if(options.length){
@@ -360,7 +364,7 @@ function plan(s,id,kind,point){
  if(kind==='expand'&&old.level===3)throw Error('가장 넓은 쉼터예요.');
  const f={...(stored||old||{id:'shelter-'+s.shelters.nextId,level:1,x:.45,y:.70,base:false,revision:0})};
  if(kind==='expand')f.level++;
- if(copying)Object.assign(f,{id:'shelter-'+s.shelters.nextId,base:false,revision:0});
+ if(copying){Object.assign(f,{id:'shelter-'+s.shelters.nextId,base:false,revision:0});delete f.compostMeal;}
  if(kind!=='flip'&&point&&Number.isFinite(point.x)){f.x=point.x;f.y=point.y;}
  if(point&&'flip' in point){if(point.flip)f.flip=true;else delete f.flip;}
  const error=placementError(s,f,copying?undefined:old?.id);

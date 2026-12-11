@@ -194,7 +194,7 @@ test('older interest stays separate, pause and reload preserve progress, and rep
 test('natural and administrator arrivals fulfill a pending selection once, and unavailable species cannot be selected',()=>{
  const s=garden();
  assert.throws(()=>R.startWaiting(s,'ridley'),/친구를 골라주세요/);
- assert.throws(()=>R.startWaiting(s,'duri'),/친구를 골라주세요/);
+ assert.equal(R.startWaiting(s,'duri').species,'duri');
  R.startWaiting(s,'dico');
  const dico=s.recruitment.progress.dico;
  dico.valid=179;
@@ -212,9 +212,9 @@ test('natural and administrator arrivals fulfill a pending selection once, and u
  F.valid(s);
 });
 
-test('all nine recruitable friends can arrive by waiting, explore their real habitat and settle',()=>{
+test('all ten recruitable friends can arrive by waiting, explore their real habitat and settle',()=>{
  const species=F.SPECIES.filter(([id])=>!R.retired.includes(id));
- assert.equal(species.length,9);
+ assert.equal(species.length,10);
  for(const [id,name] of species){
   const s=garden();
   if(id==='ridley'){
