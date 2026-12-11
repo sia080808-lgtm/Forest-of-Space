@@ -201,7 +201,7 @@
   const key=spread+':'+freeze;
   if(motion.weather?.key===key)return motion.weather;
   const {stations}=motion,width=1+.20*spread,water=spread?new Path2D():motion.mask;
-  let fringe,frozen,liquid=water,cracks;
+  let fringe,frozen,liquid=water;
   if(spread){
    channelBand(water,stations,-width,width);
    fringe=new Path2D();
@@ -220,15 +220,74 @@
     liquid=new Path2D();
     channelBand(liquid,stations,-middle,middle);
    }
-   cracks=new Path2D();
-   for(let pos=30;pos<motion.length-30;pos+=43){
-    const side=(grain(pos)-.5)*1.8;
-    const a=currentPoint(stations,pos-9,side+.27),b=currentPoint(stations,pos,side),d=currentPoint(stations,pos+12,side-.36);
-    cracks.moveTo(a.x,a.y);cracks.lineTo(b.x,b.y);cracks.lineTo(d.x,d.y);
-    cracks.moveTo(b.x,b.y);cracks.lineTo(b.x+4,b.y+3);
-   }
+
   }
-  return motion.weather={key,water,fringe,frozen,liquid,cracks,width,freeze};
+  return motion.weather={key,water,fringe,frozen,liquid,width,freeze};
+ }
+
+
+ function iceBends(motion){
+  const {stations,length}=motion;
+  // Pick a bend from each stretch so the fine details stay sparse on both long and edited creeks.
+  return [.29,.53,.75].map((portion,index)=>{
+   let best={distance:portion*length,side:index===1?-1:1},strength=-1;
+   for(const p of stations){
+    if(Math.abs(p.d-portion*length)>.085*length)continue;
+    const a=currentPoint(stations,p.d-20,0),b=currentPoint(stations,p.d+20,0);
+    const ax=p.x-a.x,ay=p.y-a.y,bx=b.x-p.x,by=b.y-p.y;
+    const turn=(ax*by-ay*bx)/(Math.hypot(ax,ay)*Math.hypot(bx,by)||1);
+    const score=Math.hypot(p.nx,p.ny)*(.1+Math.abs(turn));
+    if(score>strength){strength=score;best={distance:p.d,side:turn<0?-1:1};}
+   }
+   return best;
+  });
+ }
+
+
+ function iceDetails(motion,width){
+  const {stations}=motion;
+  const bends=motion.iceBends??=iceBends(motion);
+  const hairlines=new Path2D(),tips=new Path2D(),dust=[];
+  for(const [i,{distance,side}] of bends.entries()){
+   if(i!==1){
+    const bank=currentPoint(stations,distance,side*width*.97);
+    const inner=currentPoint(stations,distance,side*width*.21);
+    const r=clamp(Math.hypot(bank.x-inner.x,bank.y-inner.y)*1.35,5,15);
+    dust.push({x:bank.x-r,y:bank.y-r,size:r*2});
+   }
+   const trace=(path,points)=>{
+    for(const [j,[along,across]] of points.entries()){
+     const q=currentPoint(stations,distance+along,side*width*across);
+     if(j)path.lineTo(q.x,q.y);else path.moveTo(q.x,q.y);
+    }
+   };
+   trace(hairlines,[[-8,.86],[-6,.75],[-7,.67],[-3.5,.54],[-2,.42],[1,.30],[.5,.21],[5,.05]]);
+   trace(tips,[[5,.05],[6,-.04],[8,-.13]]);
+   trace(tips,[[-3.5,.54],[-.5,.60],[1,.60],[3,.66]]);
+  }
+  return {width,hairlines,tips,dust};
+ }
+
+ function frostBands(stations,width,count){
+  const rims=[-1,1].map(side=>stations.map(p=>({
+   x:p.x+p.nx*side*width/BANK_SPREAD,y:p.y+p.ny*side*width/BANK_SPREAD,
+   dx:p.nx*side*width/BANK_SPREAD,dy:p.ny*side*width/BANK_SPREAD,
+   spread:1+.16*Math.sin(p.d*.057+side*2.1)+.09*Math.sin(p.d*.119-side)
+  })));
+  return Array.from({length:count},(_,i)=>{
+   const t=i/count,reach=.52*(1-t),path=new Path2D();
+   for(const rim of rims){
+    const first=rim[0];path.moveTo(first.x,first.y);
+    for(const p of rim)path.lineTo(p.x,p.y);
+    for(let j=rim.length-1;j>=0;j--){
+     const p=rim[j],fade=reach*p.spread;
+     path.lineTo(p.x-p.dx*fade,p.y-p.dy*fade);
+    }
+    path.closePath();
+   }
+   const opacity=(.58+.58*t)/count;
+   return {path,color:'rgba(242,247,244,'+opacity+')'};
+  });
  }
 
  function icePattern(c,art){
@@ -238,24 +297,47 @@
   return c.createPattern(tile,'repeat');
  }
 
- function coverWater(c,paths,originX,originY,rise,ice,pattern,w,h){
+ function bankPowder(){
+  const tile=ForestEffects.canvas(32,32),c=tile.getContext('2d');
+  const dust=c.createRadialGradient(16,16,0,16,16,16);
+  dust.addColorStop(0,'rgba(247,248,241,.78)');
+  dust.addColorStop(.42,'rgba(242,245,240,.35)');
+  dust.addColorStop(1,'rgba(239,244,241,0)');
+  c.fillStyle=dust;c.fillRect(0,0,32,32);
+  return tile;
+ }
+
+ function coverWater(c,paths,originX,originY,rise,ice,motion,grain,powder,close){
   if(!paths.fringe&&!paths.frozen)return;
   c.save();c.translate(originX,originY);
+  const opacity=c.globalAlpha;
   if(paths.fringe){
-   c.fillStyle='#b0c7bb';c.globalAlpha=.17*rise;c.fill(paths.fringe,'evenodd');
-   c.fillStyle='#96b5aa';c.globalAlpha=.24*rise;c.fill(paths.water,'evenodd');
+   c.fillStyle='#b0c7bb';c.globalAlpha=opacity*.17*rise;c.fill(paths.fringe,'evenodd');
+   c.fillStyle='#96b5aa';c.globalAlpha=opacity*.24*rise;c.fill(paths.water,'evenodd');
   }
   if(paths.frozen){
    c.save();c.clip(paths.frozen,'evenodd');
-   c.fillStyle='#c9dddf';c.globalAlpha=.65+.35*ice;
-   c.fillRect(0,0,(track.x1-track.x)*w,(track.y1-track.y)*h);
-   if(pattern){
-    c.fillStyle=pattern;c.globalAlpha=.56+.21*ice;
-    c.fillRect(0,0,(track.x1-track.x)*w,(track.y1-track.y)*h);
+   c.fillStyle='#a1bbc3';c.globalAlpha=opacity*(.65+.35*ice);c.fill(paths.frozen,'evenodd');
+   if(grain){
+    c.fillStyle=grain;c.globalAlpha=opacity*.30;c.fill(paths.frozen,'evenodd');
    }
-   c.strokeStyle='#f5f9f8';c.lineWidth=1.15;c.globalAlpha=.59*ice;c.stroke(paths.cracks);
+   // The same lake grain shows through at the centre. Frost geometry depends only on the bank width.
+   const detail=motion.iceDetails?.width===paths.width?motion.iceDetails:
+    (motion.iceDetails=iceDetails(motion,paths.width));
+   // At wide zoom the ramp spans a few pixels. Reserve the finer ramp for closer views.
+   const frost=close?(detail.closeFrost??=frostBands(motion.stations,paths.width,16)):
+    (detail.wideFrost??=frostBands(motion.stations,paths.width,5));
+   c.globalAlpha=opacity;
+   for(const {path,color} of frost){c.fillStyle=color;c.fill(path,'evenodd');}
+   if(paths.freeze>=.75){
+    for(const {x,y,size} of detail.dust)c.drawImage(powder,x,y,size,size);
+    c.lineCap='round';c.lineJoin='round';c.lineWidth=.55;
+    c.strokeStyle='rgba(88,127,140,.39)';c.stroke(detail.hairlines);
+    c.translate(0,.24);
+    c.lineWidth=.36;c.strokeStyle='rgba(246,250,247,.65)';c.stroke(detail.hairlines);
+    c.lineWidth=.24;c.strokeStyle='rgba(246,250,247,.44)';c.stroke(detail.tips);
+   }
    c.restore();
-   c.strokeStyle='#ebf4f2';c.lineWidth=1.2;c.globalAlpha=.61*ice;c.stroke(paths.frozen);
   }
   c.restore();
  }
@@ -537,8 +619,11 @@
    motion.last=time;
    const paths=weatherPaths(motion,world.streamSpread(s),ice),originX=track.x*w,originY=track.y*h;
    blitSurface(c,this.surface,originX,originY,view,w,h);
-   if(ice>0&&!this.icePaint)this.icePaint=icePattern(c,scene.assets.lakeIce);
-   coverWater(c,paths,originX,originY,rise,ice,this.icePaint,w,h);
+   if(paths.frozen){
+    this.icePaint??=icePattern(c,scene.assets.lakeIce);
+    this.icePowder??=bankPowder();
+   }
+   coverWater(c,paths,originX,originY,rise,ice,motion,this.icePaint,this.icePowder,scene.camera?.z>1.3);
    if(paths.liquid&&creekWater.length){
     const pickClip=scene.pickClip;
     c.save();c.translate(originX,originY);scene.clipForPick(c,paths.liquid);c.translate(-originX,-originY);
