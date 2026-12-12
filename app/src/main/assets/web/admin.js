@@ -199,7 +199,7 @@ function area(F,s,id,on){
 function southScrollPreview(F,s,open){
  if(typeof open!=='boolean')throw Error('남쪽 숲길 설정을 확인해 주세요.');
  // Once the meadow has a customized layout, closing it must preserve ownership.
- if(s.world.meadowRuin||F.Trees.all(s).some(t=>F.World.inside(s,t,F.World.meadowTreeBounds)))
+ if(s.world.meadowRuin||s.world.meadowPuddles||F.Trees.all(s).some(t=>F.World.inside(s,t,F.World.meadowTreeBounds)))
   return area(F,s,'meadow',open);
  if(open&&!F.World.streamPreviewOpen(s))throw Error('먼저 시냇가를 열어 주세요.');
  if(open){

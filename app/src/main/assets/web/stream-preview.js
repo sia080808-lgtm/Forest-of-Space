@@ -656,6 +656,9 @@
   get saved(){return Forest.World.streamLayout(this.scene.state())||W.defaultLayout;}
   get active(){return !!this.mode;}
   get bankDraft(){return this.target?.kind==='bank'?this.previewProp:null;}
+  get meadowPuddleDraft(){
+   return this.target?.kind==='meadow-puddle'?(this.previewProp??(!this.requestedPoint?this.target.pose:null)):null;
+  }
   get meadowRuinDraft(){return this.target?.kind==='meadow-ruin'?this.previewProp:null;}
   hidesProp(id){return this.target?.id===id&&!!this.previewProp;}
 
@@ -935,7 +938,7 @@
    this.propPoint=point;this.requestedPoint=point;this.previewProp=null;this.propError='';
    this.propChecking=dragging;
    try{
-    if(dragging&&(target.kind==='bank'||target.kind==='meadow-ruin')){
+    if(dragging&&(target.kind==='bank'||target.kind==='meadow-ruin'||target.kind==='meadow-puddle')){
      const pose=this.drag?.pose;
      if(pose)this.previewProp={...pose,x:point.x,y:point.y,depth:point.y};
     }else if(dragging){
@@ -1136,7 +1139,7 @@
    this.resetButton.disabled=busy||this.comparing;
    this.storeButton.hidden=!prop||this.target.stored||this.target.purchase||!(this.target.storable||this.target.kind==='crossing'&&this.target.id);
    this.storeButton.disabled=!!this.drag;
-   this.mirrorButton.hidden=!prop;
+   this.mirrorButton.hidden=!prop||this.target?.kind==='meadow-puddle';
    this.mirrorButton.disabled=!!this.drag;
    this.mirrorButton.setAttribute('aria-pressed',String(!!this.target?.flip));
    const hasKit=path&&Forest.World.streamKits(this.scene.state())>0;
@@ -1148,7 +1151,7 @@
    const valid=!checking&&(path?!this.comparing&&!this.pathError&&changed:!!this.previewProp&&!unchanged);
    const invalid=Boolean(path?!this.comparing&&this.pathError:this.propError);
    this.saveButton.disabled=!valid||path&&!hasKit;
-   const surface=this.target?.kind==='meadow-ruin'?'바람 들판':this.target?.water?'얕은 물':this.target?.kind==='bank'?'마른 둑':'물길 위';
+   const surface=['meadow-ruin','meadow-puddle'].includes(this.target?.kind)?'바람 들판':this.target?.water?'얕은 물':this.target?.kind==='bank'?'마른 둑':'물길 위';
    const note=path?(this.comparing?'저장된 물길을 보고 있어요.':this.pathError||'초록색 표시를 상하좌우로 끌어 물길의 굽이를 바꿔요.'):
     prop?(this.propError||'표시를 끌어 '+surface+'에 놓을 자리를 골라요.'):'';
    if(this.note.textContent!==note)this.note.textContent=note;
