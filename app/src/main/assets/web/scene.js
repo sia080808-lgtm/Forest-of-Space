@@ -245,6 +245,7 @@ class ForestScene {
   for(const key of ['wall','steps'])o['fortress-'+key]='assets/forest/fortress-'+key+'.webp';
   o.windMeadowBunting='assets/forest/wind-meadow-bunting.webp';
   o.windMeadowLizard='assets/forest/wind-meadow-lizard-rig.webp';
+  o.meadowGobi='assets/forest/gobi-watercolor.png';
   o.reedSeasons='assets/forest/seasons/reed-seasons.webp';
   const creek=globalThis.ForestCreekNeighbors;
   if(creek){
@@ -3780,69 +3781,48 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   tiles.set(sprout,tile);return tile;
  }
 
- meadowGobiArt(){
-  if(this.gobiArt)return this.gobiArt;
-  const card=(w,h,paint)=>{
-   const canvas=document.createElement('canvas');canvas.width=w*2;canvas.height=h*2;
-   const c=canvas.getContext('2d');c.scale(2,2);paint(c);
-   return canvas;
-  };
-  let seed=491;
+ meadowGobiMoundArt(){
+  if(this.gobiMoundArt)return this.gobiMoundArt;
+  const mound=document.createElement('canvas');mound.width=150;mound.height=52;
+  const c=mound.getContext('2d');c.scale(2,2);
+  ForestSurfaces.wash(c,37,20,34,5.3,'115,90,65',.38,2);
+  c.beginPath();c.moveTo(7,20);c.quadraticCurveTo(10,15,17,15);c.quadraticCurveTo(19,8,27,9);
+  c.quadraticCurveTo(32,2,40,6);c.quadraticCurveTo(47,4,51,11);c.quadraticCurveTo(59,10,63,16);
+  c.quadraticCurveTo(72,20,66,22);c.quadraticCurveTo(33,25,7,20);c.closePath();
+  const soil=c.createLinearGradient(0,6,0,23);soil.addColorStop(0,'#a58d6d');soil.addColorStop(.66,'#a08160');
+  soil.addColorStop(1,'rgba(154,127,95,.26)');c.fillStyle=soil;c.fill();
+  // Retain the original nutrient-mound texture after removing the old body painter.
+  let seed=2972743097;
   const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  const silt=(c,w,h,count)=>{
-   for(let i=0;i<count;i++){
-    c.fillStyle=i%3?'rgba(248,221,168,.22)':'rgba(71,53,35,.21)';
-    c.beginPath();c.ellipse(rnd()*w,rnd()*h,.25+rnd()*.90,.20+rnd()*.54,rnd()*3,0,Math.PI*2);c.fill();
-   }
-  };
-  const body=card(38,34,c=>{
-   const soil=c.createRadialGradient(14,8,2,19,21,21);
-   soil.addColorStop(0,'#b89c72');soil.addColorStop(.68,'#967952');soil.addColorStop(1,'#795f45');
-   c.beginPath();c.moveTo(4,27);c.bezierCurveTo(2,22,6,11,10,7);c.bezierCurveTo(14,2,21,2,26,5);
-   c.bezierCurveTo(31,7,34,15,34,22);c.bezierCurveTo(35,28,31,32,25,32);
-   c.bezierCurveTo(17,34,8,33,4,27);c.closePath();c.fillStyle=soil;c.fill();
-   c.save();c.clip();silt(c,38,34,174);c.restore();
-   c.fillStyle='#fff1cc';
-   for(const [x,y,r] of [[13,19,1.62],[22,18,1.37]]){c.beginPath();c.ellipse(x,y,r,r*1.13,0,0,Math.PI*2);c.fill();}
-  });
-  const frond=card(39,34,c=>{
-   c.strokeStyle='#8e8b59';c.lineWidth=1.35;c.lineCap='round';c.beginPath();c.moveTo(3,33);
-   c.quadraticCurveTo(10,15,32,5);c.stroke();
-   const leaf=(x,y,w,h,a,color)=>{
-    c.save();c.translate(x,y);c.rotate(a);c.fillStyle=color;c.beginPath();c.ellipse(0,0,w,h,0,0,Math.PI*2);c.fill();c.restore();
-   };
-   for(const [i,[x,y]] of [[9,23],[14,17],[20,12],[26,8]].entries()){
-    leaf(x-1.4,y-3.4,1.9,4.4-i*.35,-.42,i%2?'#a5a36e':'#a4a674');
-    leaf(x+3.2,y+.9,4.6-i*.48,1.75,-.12,i%2?'#93945e':'#9d9b69');
-   }
-   leaf(32,5,4,1.82,-.40,'#a2a36c');
-  });
-  const mound=card(75,26,c=>{
-   ForestSurfaces.wash(c,37,20,34,5.3,'115,90,65',.38,2);
-   c.beginPath();c.moveTo(7,20);c.quadraticCurveTo(10,15,17,15);c.quadraticCurveTo(19,8,27,9);
-   c.quadraticCurveTo(32,2,40,6);c.quadraticCurveTo(47,4,51,11);c.quadraticCurveTo(59,10,63,16);
-   c.quadraticCurveTo(72,20,66,22);c.quadraticCurveTo(33,25,7,20);c.closePath();
-   const soil=c.createLinearGradient(0,6,0,23);soil.addColorStop(0,'#a58d6d');soil.addColorStop(.66,'#a08160');
-   soil.addColorStop(1,'rgba(154,127,95,.26)');c.fillStyle=soil;c.fill();
-   c.save();c.clip();silt(c,75,26,280);c.restore();
-   for(const [x,y,r] of [[14,19,1.4],[32,8,1.6],[47,14,1.9],[67,20,1.5],[7,23,1.1],[56,24,1.25]]){
-    c.fillStyle='#b49c7b';c.beginPath();c.ellipse(x,y,r*1.5,r,-.3,0,Math.PI*2);c.fill();
-   }
-   c.fillStyle='#bb9d65';c.beginPath();c.moveTo(29,14);c.quadraticCurveTo(33,12,36,16);c.quadraticCurveTo(34,18,29,14);c.fill();
-  });
-  return this.gobiArt={body,frond,mound};
+  c.save();c.clip();
+  for(let i=0;i<280;i++){
+   c.fillStyle=i%3?'rgba(248,221,168,.22)':'rgba(71,53,35,.21)';
+   c.beginPath();c.ellipse(rnd()*75,rnd()*26,.25+rnd()*.90,.20+rnd()*.54,rnd()*3,0,Math.PI*2);c.fill();
+  }
+  c.restore();
+  for(const [x,y,r] of [[14,19,1.4],[32,8,1.6],[47,14,1.9],[67,20,1.5],[7,23,1.1],[56,24,1.25]]){
+   c.fillStyle='#b49c7b';c.beginPath();c.ellipse(x,y,r*1.5,r,-.3,0,Math.PI*2);c.fill();
+  }
+  c.fillStyle='#bb9d65';c.beginPath();c.moveTo(29,14);c.quadraticCurveTo(33,12,36,16);c.quadraticCurveTo(34,18,29,14);c.fill();
+  return this.gobiMoundArt=mound;
  }
  paintMeadowGobi(c,w,h,g){
-  const {body,frond}=this.meadowGobiArt();
+  const atlas=this.assets.meadowGobi;
+  if(!atlas)return;
+  // The cells contain the original watercolor. Scale both uniformly to a level-one Ellisii torso.
+  const scale=.056,sink=g.depth*13;
   c.save();c.translate(g.x*w,g.y*h);
-  ForestSurfaces.wash(c,0,-1,13-g.depth*5,3.1,'113,94,60',.21-g.hop*.012,1);
+  ForestSurfaces.wash(c,0,-.5,5.5-g.depth*2.1,1.6,'113,94,60',.14-g.hop*.009,1);
   if(g.depth>0)ForestSurfaces.wash(c,0,0,15,3.9,'128,95,65',.22*g.depth,1);
-  c.save();c.beginPath();c.rect(-46,-80,92,82);c.clip();
-  c.translate(0,g.depth*33-g.hop);
-  if(g.depth<.994)c.drawImage(body,-19,-33,38,34);
+  if(g.depth<.994){
+   c.save();c.beginPath();c.rect(-20,-44,40,45);c.clip();
+   c.drawImage(atlas,0,0,256,256,-124*scale,-243*scale+sink-g.hop,256*scale,256*scale);
+   c.restore();
+  }
+  c.save();c.translate(14.5*scale,Math.min(-1,-222*scale+sink)-g.hop);
+  c.scale(g.face,1);c.rotate(g.sway+g.flutter);
+  c.drawImage(atlas,256,0,288,256,-28.5*scale,-227*scale,288*scale,256*scale);
   c.restore();
-  c.save();c.translate(g.face*1.8,-g.hop-Math.max(2,30*(1-g.depth)));
-  c.scale(g.face,1);c.rotate(g.sway);c.drawImage(frond,-3,-30,35,31);c.restore();
   if(g.scatter>.05)for(let i=0;i<5;i++){
    c.fillStyle=i%2?'#b39772':'#ab916d';c.globalAlpha=g.scatter*.65;
    c.beginPath();c.ellipse((i-2)*(4+g.scatter*4),-g.scatter*(3+i%3*3),1.15,.71,-.3,0,Math.PI*2);c.fill();
@@ -3850,7 +3830,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   c.restore();
  }
  paintGobiMound(c,w,h,p,time){
-  const {mound}=this.meadowGobiArt(),amount=Math.min(1,p.U/1.55),size=.24+.76*Math.sqrt(amount);
+  const mound=this.meadowGobiMoundArt(),amount=Math.min(1,p.U/1.55),size=.24+.76*Math.sqrt(amount);
   c.save();c.globalAlpha*=gentle(time-p.born+.15)*gentle(amount/.22);
   c.translate(p.x*w,p.y*h);c.scale(size,.36+.64*size);
   c.drawImage(mound,-37.5,-21,75,26);c.restore();
