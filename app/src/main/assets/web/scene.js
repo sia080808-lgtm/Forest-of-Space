@@ -17,38 +17,6 @@ const WIND_MEADOW_WASHES=[
  [1.74,4.10,1.08,.58,'217,193,126',.22],[2.82,4.52,1.13,.55,'196,180,115',.27],
  [.79,4.80,1.28,.45,'210,186,117',.24]
 ];
-// x, y, horizontal spread, depth spread, tuft count, typical width.
-const WIND_MEADOW_BEDS=[
- [.78,2.50,.27,.09,8,.135],[1.26,2.57,.19,.09,7,.153],[1.92,2.61,.18,.075,7,.155],
- [2.27,2.77,.22,.10,8,.16],[.26,2.71,.35,.14,9,.17],[1.12,2.82,.30,.16,12,.21],
- [1.98,2.93,.22,.18,12,.22],[2.86,2.99,.39,.18,12,.22],[.38,3.08,.56,.23,15,.25],
- [1.22,3.23,.23,.24,15,.32],[2.13,3.30,.32,.28,19,.30],[2.92,3.47,.48,.29,15,.32],
- [.42,3.54,.61,.25,19,.32],[1.00,3.73,.37,.22,17,.32],[1.89,3.72,.28,.28,16,.35],
- [2.62,3.96,.59,.34,20,.31],[.47,4.12,.56,.25,19,.32],[1.20,4.20,.29,.21,17,.31],
- [1.96,4.31,.26,.21,17,.35],[2.89,4.49,.49,.35,18,.33],[.38,4.69,.62,.35,21,.34],
- [1.15,4.82,.42,.19,16,.34],[1.95,4.87,.35,.28,19,.35],[2.65,4.95,.52,.22,18,.32]
-];
-const WIND_MEADOW_TAIL=[
- [.94,5.10,.32,.13,9,.23],[1.96,5.12,.31,.13,9,.24],[2.70,5.14,.40,.16,8,.22],
- [1.23,5.30,.19,.11,6,.15],[2.02,5.36,.28,.10,5,.15],[.65,5.41,.28,.11,5,.13],
- [1.21,5.56,.16,.08,3,.12],[2.25,5.66,.14,.08,3,.10]
-];
-function meadowTufts({rest},end,lower){
- const tufts=[];
- let seed=0;
- const beds=lower?[...WIND_MEADOW_BEDS,...WIND_MEADOW_TAIL]:WIND_MEADOW_BEDS;
- for(const [cx,cy,rx,ry,count,size] of beds)for(let i=0;i<count;i++){
-  seed++;
-  const a=i*2.39996+cy*9.57,r=Math.sqrt((i+.4)/count);
-  const x=cx+Math.cos(a)*rx*r+.043*Math.sin(seed*1.83);
-  const y=cy+Math.sin(a)*ry*r+.028*Math.cos(seed*2.57);
-  const variation=.5+.5*Math.cos(seed*1.81),width=size*(.69+.57*variation);
-  if(y>=end||Math.abs(x-windMeadowPath(y-.045))<.047+width*.34)continue;
-  if(Math.abs(y-rest.y)<.11&&Math.abs(x-(rest.x-.12))<.23)continue;
-  tufts.push({x,y,width,seed,opacity:.77+.23*variation,low:seed%4===0||(cy<2.61||cy>5.27)&&seed%3!==0});
- }
- return tufts.sort((a,b)=>a.y-b.y);
-}
 const DUCKWEED_BEDS=[
  [[1.62,.69,0,13],[1.66,.70,1,11],[1.69,.68,2,16],[1.68,.73,3,12],[1.72,.72,4,10]],
  [[2.88,.45,5,15],[2.90,.48,0,10],[2.86,.49,1,13],[2.92,.52,2,11],[2.86,.53,4,14]],
@@ -274,6 +242,7 @@ class ForestScene {
   o.windMeadowGrass='assets/forest/wind-meadow-silvergrass.webp';
   o.windMeadowGrassLow='assets/forest/wind-meadow-silvergrass-low.webp';
   o.windMeadowArch='assets/forest/wind-meadow-ruined-arch.webp';
+  for(const key of ['wall','steps'])o['fortress-'+key]='assets/forest/fortress-'+key+'.webp';
   o.windMeadowBunting='assets/forest/wind-meadow-bunting.webp';
   o.windMeadowLizard='assets/forest/wind-meadow-lizard-rig.webp';
   o.reedSeasons='assets/forest/seasons/reed-seasons.webp';
@@ -1009,7 +978,7 @@ class ForestScene {
  selectLayoutAt(point){
   if(this.pickFrame){
    const hit=this.pickAt(point,true);
-   if(hit?.kind==='facility'||hit?.kind==='creek-prop'||hit?.kind==='stream-crossing'||hit?.kind==='meadow-ruin'||hit?.kind==='meadow-puddle')return this.onSelect(hit.kind,hit.id);
+   if(hit?.kind==='facility'||hit?.kind==='creek-prop'||hit?.kind==='stream-crossing'||hit?.kind==='meadow-ruin'||hit?.kind==='fortress-ruin'||hit?.kind==='meadow-puddle'||hit?.kind==='silvergrass')return this.onSelect(hit.kind,hit.id);
    if(hit)return this.onMove(hit.id);
    return;
   }
@@ -3719,6 +3688,36 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const art={dry,liquid,frozen,snow};cache.set(seed,art);return art;
  }
 
+ paintFortressStone(c,s,id,art,rect,cal=this.cal()){
+  const season=cal?.blend<.5?cal.prev:cal?.id;
+  const edge=globalThis.ForestFortressVines;
+  if(!this.pickClip)edge?.drawFringe(c,id,season,rect);
+  const rockArt=this.fortressStoneArt??=new WeakMap();
+  if(!rockArt.has(art)){
+   const tile=ForestEffects.canvas(art.width,art.height),ink=tile.getContext('2d');
+   ink.filter='saturate(.83) contrast(.95) brightness(1.025)';
+   ink.drawImage(art,0,0);
+   ink.filter='none';
+   ink.globalCompositeOperation='source-atop';
+   const base=ink.createLinearGradient(0,art.height*.29,0,art.height);
+   base.addColorStop(0,'rgba(192,178,149,.08)');
+   base.addColorStop(1,'rgba(183,168,136,.21)');
+   ink.fillStyle=base;ink.fillRect(0,0,art.width,art.height);
+   rockArt.set(art,tile);
+  }
+  c.drawImage(rockArt.get(art),...rect);
+  edge?.draw(c,id,season,Forest.Ruins.vineStage(s,id),rect);
+  if(this.meadowSnowLayer){
+   const snow=this.groundSnowLayer?.settled??0;
+   if(id===Forest.World.MEADOW_RUIN.id)ForestEffects.ruinSnow(c,snow,...rect);
+   else edge?.drawSnow(c,id,snow,rect);
+  }
+  if(!this.pickClip){
+   const low=this.assets.windMeadowGrassLow;
+   if(low)edge?.drawTufts(c,id,rect,this.silvergrassArt(low));
+   edge?.drawFringe(c,id,season,rect,true);
+  }
+ }
  drawMeadowPuddles(c,w,h,s,view,pools){
   if(!pools.length)return;
   const ice=Forest.World.streamIce(s),rain=Forest.Environment.precipitation(s,'rain');
@@ -3750,7 +3749,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
    }
    c.restore();
-   if(this.editing)this.rememberPick(c,'meadow-puddle',p.id,[x-rx,y-ry,rx*2,ry*2],hit=>{
+   this.rememberPick(c,'meadow-puddle',p.id,[x-rx,y-ry,rx*2,ry*2],hit=>{
     ForestSurfaces.outline(hit,x,y,rx*.91,ry*.86,p.seed);hit.fillStyle='#fff';hit.fill();
    });
    if(picked){
@@ -3760,22 +3759,72 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
  }
 
+ silvergrassArt(image,sprout=false){
+  const cache=this.silvergrassArtCache??=new WeakMap();
+  const tiles=cache.get(image)??new Map();
+  if(!cache.has(image))cache.set(image,tiles);
+  if(tiles.has(sprout))return tiles.get(sprout);
+  const cut=sprout?Math.floor(image.height*.46):0;
+  const width=320,height=Math.round((image.height-cut)*width/image.width);
+  const tile=ForestEffects.canvas(width,height),ink=tile.getContext('2d');
+  ink.drawImage(image,0,cut,image.width,image.height-cut,0,0,width,height);
+  if(cut){
+   ink.globalCompositeOperation='destination-in';
+   const edge=ink.createLinearGradient(0,0,0,height*.22);
+   edge.addColorStop(0,'#0000');edge.addColorStop(1,'#000');
+   ink.fillStyle=edge;ink.fillRect(0,0,width,height);
+  }
+  ink.globalCompositeOperation='source-atop';
+  ink.fillStyle='rgba(187,164,121,.17)';
+  ink.fillRect(0,0,width,height);
+  tiles.set(sprout,tile);return tile;
+ }
+
  drawSouthScrollPreview(c,w,h,s,cal,view,layers,pools=[]){
   const W=Forest.World;
   if(!W.areaOpen(s,'meadow')){this.windMeadowFlock=this.windMeadowLizard=null;return;}
+  if(!Number.isFinite(cal?.year)||!Number.isFinite(cal?.into))cal={...Forest.Environment.calendar(s),...cal};
   const lower=W.areaOpen(s,'lower'),end=lower?W.LOWER_SCROLL_END:W.SOUTH_SCROLL_END;
   const life=globalThis.ForestWindMeadowLife,phase=this.phase||0;
   const time=s.worldTick+Math.min(1,Math.max(0,phase-(this.tickAt??phase)));
-  const tuftSets=this.windMeadowTufts??=new Map();
-  if(!tuftSets.has(end))tuftSets.set(end,meadowTufts(W.WIND_MEADOW,end,lower));
-  const grassBed=tuftSets.get(end),puddleLayout=pools.map(p=>p.x+','+p.y).join(';');
-  if(this.meadowDryTufts?.bed!==grassBed||this.meadowDryTufts.layout!==puddleLayout){
-   this.meadowDryTufts={bed:grassBed,layout:puddleLayout,tufts:grassBed.filter(plant=>
-    !pools.some(p=>((plant.x-p.x)/p.rx)**2+((plant.y-p.y-.012)/p.ry)**2<.74))};
+  const G=Forest.Silvergrass,year=cal.year;
+  const layoutKey=[s.deviceId,year,lower,s.layoutRevision,s.world.silvergrassWind?.[year]?.slot].join(':');
+  if(this.silvergrassLayout?.key!==layoutKey){
+   const rows=G.layout(G.meadowAnchors(lower),year,s.world.silvergrassWind,end);
+   this.silvergrassLayout={key:layoutKey,roots:G.withReplanted(rows,s,cal)};
   }
-  const tufts=this.meadowDryTufts.tufts,playing=!this.inspector&&!this.editing&&!this.streamPreview?.active&&
+  const ruinDraft=this.streamPreview?.meadowRuinDraft,arch=ruinDraft??W.meadowRuin(s);
+  const fortressDraft=this.streamPreview?.fortressDraft;
+  const grassDraft=this.streamPreview?.silvergrassDraft;
+  const owned=G.active(s).filter(p=>p.id!==grassDraft?.id);
+  if(grassDraft)owned.push(grassDraft);
+  const layoutStamp=[layoutKey,cal.id,Math.floor(cal.into/48),
+   pools.map(p=>p.x+','+p.y).join(';'),arch?.x,arch?.y,arch?.flip,grassDraft?.x,grassDraft?.y,fortressDraft?.x,fortressDraft?.y].join(':');
+  if(this.silvergrassPaint?.key!==layoutStamp){
+   const blocks=Forest.meadowObstructions(s,pools,arch).filter(q=>q.id!==fortressDraft?.id);
+   if(fortressDraft)blocks.push(Forest.Ruins.footprint(fortressDraft));
+   const roots=this.silvergrassLayout.roots.filter(p=>
+    !owned.some(q=>Math.hypot(p.x-q.x,(p.y-q.y)*1.6)<.12));
+   const plantRows=owned.map((p,i)=>({...p,planted:true,seed:520+(Number(p.id?.split('-').at(-1))||i),
+    width:.31,opacity:p===grassDraft?.72:1,low:false,growthStart:p.growthStart??G.growthClock(cal)}));
+   const rendered=[];
+   for(const plant of [...roots,...plantRows]){
+    const contact=plant.planted?null:G.contact(plant,blocks);
+    if(contact==='behind')continue;
+    const style=G.appearance(plant,cal);
+    const front=contact==='front';
+    rendered.push({...plant,style:{...style,height:style.height*(front?.66:1)},front,low:plant.low||front});
+   }
+   const cover=rendered.flatMap(p=>{
+    const width=p.width*p.style.width*p.style.opacity*p.style.height;
+    return !p.low&&width>=.20?[{...p,width}]:[];
+   });
+   this.silvergrassPaint={key:layoutStamp,rendered,cover};
+  }
+  const {rendered:tufts,cover}=this.silvergrassPaint;
+  const playing=!this.inspector&&!this.editing&&!this.streamPreview?.active&&
    !this.shopPreview&&!this.restorePreview&&!this.facilityPreview;
-  if(playing&&life)this.windMeadowFlock=life.update(this.windMeadowFlock,s,tufts,cal?.id,end,this.carry?.id);
+  if(playing&&life)this.windMeadowFlock=life.update(this.windMeadowFlock,s,cover,cal.id,end,this.carry?.id);
   if(playing&&life&&this.windMeadowLizardRig)this.windMeadowLizard=life.updateLizard(this.windMeadowLizard,s,
    (this.groundSnowLayer?.settled??0)>.12,this.carry?.id);
   if(!overlapsView(view,W.MAP_SIDES.x0,2.29,W.MAP_SIDES.x1,end))return;
@@ -3784,16 +3833,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(!grass||!lowGrass||!stonework)return;
   const meadowLayers=layers??[];
   const drawAt=(at,paintMeadow)=>meadowLayers.push({at,paintMeadow});
-  const ruinDraft=this.streamPreview?.meadowRuinDraft,arch=ruinDraft??W.meadowRuin(s);
-  const archWidth=.77,archHeight=archWidth*w*stonework.height/stonework.width/h;
-  const archLeft=arch&&arch.x-archWidth*(arch.flip?.411:.589);
+  const archWidth=.77,openingAnchor=.589,archHeight=archWidth*w*stonework.height/stonework.width/h;
+  const archLeft=arch&&arch.x-archWidth*(arch.flip?1-openingAnchor:openingAnchor);
   const drawArch=()=>{
    c.save();c.translate(arch.x*w,arch.y*h);
    if(arch.flip)c.scale(-1,1);
    if(ruinDraft)c.globalAlpha*=.8;
-   const artRect=[-archWidth*.589*w,-archHeight*h,archWidth*w,archHeight*h];
-   c.drawImage(stonework,...artRect);
-   if(this.meadowSnowLayer)ForestEffects.ruinSnow(c,this.groundSnowLayer.settled,...artRect);
+   const artRect=[-archWidth*openingAnchor*w,-archHeight*h,archWidth*w,archHeight*h];
+   this.paintFortressStone(c,s,W.MEADOW_RUIN.id,stonework,artRect,cal);
    if(this.editing)this.rememberSprite(c,'meadow-ruin',W.MEADOW_RUIN.id,stonework,artRect);
    c.restore();
   };
@@ -3801,6 +3848,25 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(archInView){
    ForestSurfaces.wash(c,(archLeft+archWidth*(arch.flip?.57:.43))*w,arch.y*h,archWidth*w*.45,8,'92,87,67',.26,2.2);
    drawAt(arch.y,drawArch);
+  }
+  const ruins=Forest.Ruins,draft=fortressDraft,draftId=this.streamPreview?.target?.kind==='fortress-ruin'?this.streamPreview.target.id:null;
+  const placed=ruins.placed(s).filter(p=>p.id!==draftId||!draft);
+  if(draft)placed.push(draft);
+  for(const stone of placed){
+   const art=this.assets[stone.id];if(!art)continue;
+   const width=stone.width*w,height=width*art.height/art.width;
+   if(!overlapsView(view,stone.x-width*.51/w,stone.y-height/h,stone.x+width*.51/w,stone.y+.025))continue;
+   const isSteps=stone.id===ruins.STEPS,depth=isSteps?ruins.top(stone).y-.003:stone.y;
+   ForestSurfaces.wash(c,stone.x*w,stone.y*h,width*.43,8,'92,87,67',.18,2.2);
+   drawAt(depth,()=>{
+    c.save();c.translate(stone.x*w,stone.y*h);
+    if(stone.flip)c.scale(-1,1);
+    if(stone===draft)c.globalAlpha*=.8;
+    const rect=[-width/2,-height+5,width,height];
+    this.paintFortressStone(c,s,stone.id,art,rect,cal);
+    this.rememberSprite(c,'fortress-ruin',stone.id,art,rect);
+    c.restore();
+   });
   }
   const terrain=this.seasonPicture('terrain',cal?.blend<.5?cal.prev:cal?.id,cal);
   if(terrain&&overlapsView(view,restRock.x-.15,restRock.y-.11,restRock.x+.15,restRock.y+.026)){
@@ -3814,12 +3880,16 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const t=Sh.transform(f),contour=Sh.isRock(f)?ROCK_SHELTER_OPENING:BASE_SHELTER_OPENING;
    return contour.map(([x,y])=>({x:(t.x+Sh.sourceX(x,f))/360,y:(t.y+(y-190)*t.sy)/576}));
   });
+  let seedMarks=0;
   for(const plant of tufts){
    // Keep a gap through the arch, with shorter grass around its threshold.
    const fromDoor=arch&&Math.abs(plant.x-arch.x),depth=arch&&plant.y-arch.y;
    if(arch&&depth>=-.09&&depth<=.16&&fromDoor<.071)continue;
    const nearThreshold=arch&&depth>=0&&depth<=.18&&fromDoor<.065+plant.width*.36;
-   const art=plant.low||nearThreshold?lowGrass:grass,width=plant.width*w,height=width*art.height/art.width;
+   const source=plant.low||nearThreshold?lowGrass:grass,style=plant.style;
+   const width=plant.width*w*style.width;
+   const height=plant.width*w*source.height/source.width*style.height;
+   const art=this.silvergrassArt(source,style.stage===1);
    const exposure=.16+.84*gentle((plant.y-2.62)/.86);
    // Cull using the wind envelope, but only remove grass rooted inside the opening.
    const lean=(.13+.13+.045+.34)*exposure*height/w;
@@ -3830,9 +3900,27 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const gust=playing&&breeze&&life?life.gust(plant,time,direction,s.weather.wind):0;
    const sway=exposure*(gust+breeze*(.13*heading+.13*Math.sin(wave)+.045*Math.sin(wave*2+plant.seed*.71)));
    const rootSnow=this.meadowSnowLayer?ForestEffects.groundSnowAt(this.meadowSnowLayer,plant):0;
+   const seedFlight=cal.id==='autumn'&&style.stage===3&&playing&&breeze>.47&&plant.seed%17===0&&seedMarks<10;
+   if(seedFlight)seedMarks++;
    drawAt(plant.y,()=>{
     c.save();c.globalAlpha*=plant.opacity;c.transform(1,0,-sway,1,plant.x*w,plant.y*h);
-    c.drawImage(art,-width*.55,-height,width,height);c.restore();
+    c.globalAlpha*=style.opacity;
+    if(style.opacity>.01)c.drawImage(art,-width*.55,-height,width,height);
+    c.restore();
+    if(this.editing&&plant.planted){
+     this.rememberPick(c,'silvergrass',plant.id,[plant.x*w-width*.60,plant.y*h-height,width*1.2,Math.max(16,height)],hit=>{
+      hit.fillStyle='#fff';hit.fillRect(plant.x*w-width*.28,plant.y*h-Math.max(16,height*.65),width*.56,Math.max(16,height*.65));
+     });
+    }
+    if(seedFlight){
+     const age=(phase*.71+plant.seed*.113)%1;
+     if(age>.08&&age<.92){
+      c.save();c.globalAlpha*=gentle(age/.19)*gentle((1-age)/.27)*.58;
+      c.fillStyle='#ead9ad';c.beginPath();
+      c.ellipse(plant.x*w+height*(.10+heading*age*.83),plant.y*h-height*(.84+age*.34),
+       1.35,.62,.55,0,Math.PI*2);c.fill();c.restore();
+     }
+    }
     if(rootSnow>.31){
      const driftWidth=width*(.62+.21*Math.sin(plant.seed*2.15)**2);
      this.drawSnowDrift(c,(plant.x+.014*Math.cos(plant.seed*1.13))*w,plant.y*h+2,driftWidth,rootSnow);
@@ -4760,7 +4848,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // pose; one resting on the sun rock while it holds sun shows 볕 쬐기 (with the bigger light motes when it also photosynthesises)
    let photoOnRock=false;{const V=typeof ForestVitals!=='undefined'?ForestVitals:null;if(V&&p!==guest&&s.mode==='game'){const g=V.photoGrade(s,p,Forest.light(s,p),Forest.Shelter.inside(s,p));
     // on the rock: 볕 쬐기 only when the rock warms it (a cold day), 슈퍼 광합성 (big motes) whenever it photosynthesises there
-    if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s)?'bask':photoOnRock?'photo':'rest';}
+    if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask?.object)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s)?'bask':photoOnRock?'photo':'rest';}
     else if(kind==='idle'&&!(strollPose?.pose==='look'&&(p.stroll?.south||strollPose.place==='shore'||strollPose.place==='creek'))&&(g==='good'||g==='near'||g==='strong'&&motion?.photosynthesizing)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.hangout&&!motion.distance)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
    if(placement.pose)kind=placement.pose;
    const friendship=moment?moment.friendship?.[p.id]:globalThis.ForestFriendship?.pose(s,p);

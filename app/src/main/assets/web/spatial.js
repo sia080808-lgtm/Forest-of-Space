@@ -1,6 +1,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestSpace=api;})(globalThis,function(){
 'use strict';
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
+const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const Trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
 const Shelter=typeof module==='object'?require('./shelter.js'):globalThis.ForestShelter;
 const Neolbi=typeof module==='object'?require('./neolbi.js'):globalThis.ForestNeolbi;
@@ -20,7 +21,7 @@ function obstacles(s){
   const shape=t?(LEGACY?{rx:.09,ry:.042}:{x:p.x+t.dx*direction,y:p.y+t.dy,rx:t.rx,ry:t.ry}):{x:p.x-.034*direction,y:p.y+.004,rx:.024,ry:.012};
   return [{...p,...shape,type,...(type==='rock'?{top:rockSurface(p)}:{})}];
  });
- return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).filter(t=>World.areaContains(s,t)).map(Trees.trunk),...World.Reeds.roots(s).filter(p=>World.areaContains(s,p)),...World.meadowRuinWalls(World.meadowRuin(s))];
+ return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).filter(t=>World.areaContains(s,t)).map(Trees.trunk),...World.Reeds.roots(s).filter(p=>World.areaContains(s,p)),...World.meadowRuinWalls(World.meadowRuin(s)),...Ruins.obstacles(s)];
 }
 // Stone footprints follow the drawn art, which sits above the patch anchor (terrain cell drawn at -0.75..+0.25 of its size).
 // Routes try these first. If no route exists, the pre-0.6.15 footprint (centred on the anchor) is used so that saved
@@ -30,9 +31,10 @@ let LEGACY=false;
 const DETOUR=.3,NEAR_FRIENDS=10;
 const ROUTE_SAMPLE=.012;
 // Sun-rock resting happens on the rock's upper face; only a route that starts or ends there may climb over the rock body.
-function rockTop(s,id='rock'){const r=Obj().patch(s,id);return r?rockSurface(r):null;}
+function rockTop(s,id='rock'){const r=Obj().patch(s,id);return r?id===Ruins.STEPS?Ruins.top(r):rockSurface(r):null;}
 const rockSurface=r=>({x:r.x+(r.flip?-.01:.01),y:r.y-.04,rx:.075,ry:.016});
-function onRock(s,p){return !!p&&s.patches.some(r=>Obj().kindOf(r.id)==='rock'&&onRockTop(rockSurface(r),p));}
+function onRock(s,p){return !!p&&Obj().patchesOf(s,'rock').some(r=>onRockTop(r.id===Ruins.STEPS?Ruins.top(r):rockSurface(r),p));}
+const onRaised=(z,p)=>onRockTop(z.top,p)||z.steps?.some(q=>distance(p,q)<.058);
 function onRockTop(t,p){return ((p.x-t.x)/t.rx)**2+((p.y-t.y)/t.ry)**2<=1+1e-9;}
 function inside(z,p){return Math.hypot((p.x-z.x)/z.rx,(p.y-z.y)/z.ry)<1;}
 // 0.6.29: a friend is not a point. Against the sun rock and the crevice stones the footprint grows by half the friend's
@@ -41,7 +43,7 @@ const STONES=['rock','crevice','tree','meadow-wall'];
 function pad(s,id){const p=id&&s.individuals?.find(x=>x.id===id);return p?diameter(p)*.55:0;}
 function solid(z,p,w){return w&&STONES.includes(z.type||z.id)?Math.hypot((p.x-z.x)/(z.rx+w),(p.y-z.y)/(z.ry+w*.2))<1:inside(z,p);}
 function obstacleBlocks(z,p,w){
- return solid(z,p,w)&&!(z.top&&onRockTop(z.top,p))&&!(z.type==='spring'&&p.y>=z.y+.008&&Math.abs(p.x-z.x)<z.rx/3);
+ return solid(z,p,w)&&!(z.top&&onRaised(z,p))&&!(z.type==='spring'&&p.y>=z.y+.008&&Math.abs(p.x-z.x)<z.rx/3);
 }
 function context(s,p){if(World.areaOpen(s,'creek')&&World.streamStep(s,p))return 'step';const z=s.patches.find(z=>Obj().kindOf(z.id)==='shade'&&distance(z,p)<.145);if(z)return 'duck';if(s.patches.some(z=>['moss','litter'].includes(Obj().kindOf(z.id))&&distance(z,p)<.13))return 'step';if(obstacles(s).some(z=>distance(z,p)<.18))return 'avoid';return null;}
 function socket(s,id,individual){const p=Obj().patch(s,id),type=Obj().kindOf(id);if(!p)return null;if(id==='shelter'&&s.shelters)return Shelter.entry(s.shelters.facilities[0]);const q={x:p.x,y:p.y+(type==='moss'?-.025:type==='litter'?-.033:type==='shelter'?.07:type==='shade'?.09:type==='spring'?.017:['rock','crevice'].includes(type)?.085:0)};
@@ -81,7 +83,7 @@ function segment(s,a,b,id,obs=obstacles(s),search){
   const rx=search?search.footprints[i].rx:z.rx+extra,ry=search?search.footprints[i].ry:z.ry+extra*.2;
   const t=closestFootprintPoint(z,a,dx,dy,rx,ry,left,right,top,bottom);
   if(t<0)continue;
-  if(z.top&&(onRockTop(z.top,a)||onRockTop(z.top,b)))continue;
+  if(z.top&&(onRaised(z,a)||onRaised(z,b)))continue;
   if(solid(z,a,w)){escape.push(z);continue;}
   if(z.type==='reed'){
    if(inside(z,{x:a.x+dx*t,y:a.y+dy*t}))return false;

@@ -33,7 +33,7 @@ function time(F,s,key){const t=TIMES[key];if(!t)throw Error('시간을 고를 �
  return ro(t[1])+' 시간을 옮겼어요.';}
 function advance(F,s,seconds){if(![60,600,1200].includes(seconds))throw Error('진행 시간을 고를 수 없어요.');F.advance(s,seconds);return (seconds/60)+'분을 실제로 진행했어요.';}
 // Jump to the first day, just after the gradual season change.
-function season(F,s,i){if(![0,1,2,3].includes(i))throw Error('계절을 고를 수 없어요.');const E=F.Environment;E.init(s);const len=E.SEASON_LEN;s.environment.calendar={...(s.environment.calendar||{}),start:s.worldTick-i*len-E.SEASON_BLEND};delete s.environment.cherryThawTick;delete s.environment.meadowBroodAt;return SEASONS[i]+' 첫날로 바꿨어요.';}
+function season(F,s,i){if(![0,1,2,3].includes(i))throw Error('계절을 고를 수 없어요.');const E=F.Environment;E.init(s);const len=E.SEASON_LEN,year=E.calendar(s).year;s.environment.calendar={...(s.environment.calendar||{}),start:s.worldTick-(year-1)*E.YEAR-i*len-E.SEASON_BLEND};delete s.environment.cherryThawTick;delete s.environment.meadowBroodAt;return SEASONS[i]+' 첫날로 바꿨어요.';}
 // Compare the garden using an isolated clock and weather sample.
 function seasonPreview(F,live,index,day,{timeKey='noon',weatherKey='sun'}={}){
  if(!Number.isInteger(index)||!SEASONS[index]||![1,2,3,4].includes(day))throw Error('계절과 일차를 골라 주세요.');
@@ -43,7 +43,9 @@ function seasonPreview(F,live,index,day,{timeKey='noon',weatherKey='sun'}={}){
  const into=[index===3?70:110,E.DAY_SECONDS+260,2*E.DAY_SECONDS+260,end][day-1];
  const at=timeKey==='noon'?E.TIME_START.noon+120:TIMES[timeKey][0];
  s.worldTick=Math.max(E.YEAR*2,Math.floor(s.worldTick/E.DAY_SECONDS)*E.DAY_SECONDS)+at;
- s.environment.calendar.start=s.worldTick-E.YEAR-index*E.SEASON_LEN-into;
+ const previewYear=Math.max(2,E.calendar(live).year);
+ const previewStart=s.worldTick-index*E.SEASON_LEN-into;
+ s.environment.calendar.start=previewStart-(previewYear-1)*E.YEAR;
  delete s.previewTime;delete s.environment.cherryThawTick;delete s.environment.meadowBroodAt;
  weather(F,s,'sun');
  setWind(s,8);
@@ -61,7 +63,7 @@ function seasonPreview(F,live,index,day,{timeKey='noon',weatherKey='sun'}={}){
   lake.ice={year:index===0?cal.year-2:cal.year-1,start:coldWinter?0:null};
   lake.lilies=[];lake.life=[];clearFishScene(lake);delete lake.mosquitoHunt;
   if(index!==3){
-   const shown=s.worldTick,first=s.environment.calendar.start+E.YEAR+2*E.DAY_SECONDS;
+   const shown=s.worldTick,first=previewStart+2*E.DAY_SECONDS;
    lake.nextLily=first;lake.nextLife=first;
    for(let t=first;t<=shown;t++){s.worldTick=t;F.World.lakeStep(s);}
    s.worldTick=shown;
@@ -191,6 +193,7 @@ function area(F,s,id,on){
  if(closed.size)next.world.adminClosedAreas=W.ADMIN_AREAS.filter(key=>closed.has(key));
  else delete next.world.adminClosedAreas;
  if(!on)settleClosedAreas(F,s,next);
+ if(on&&id==='meadow')F.ensureFortress(next);
  F.valid(next);
  Object.assign(s,next);
  if(on&&id==='meadow'&&!W.streamCrossings(s).length)return '바람 들판을 열었어요. 징검다리를 놓으면 친구가 건널 수 있어요.';
@@ -199,11 +202,12 @@ function area(F,s,id,on){
 function southScrollPreview(F,s,open){
  if(typeof open!=='boolean')throw Error('남쪽 숲길 설정을 확인해 주세요.');
  // Once the meadow has a customized layout, closing it must preserve ownership.
- if(s.world.meadowRuin||s.world.meadowPuddles||F.Trees.all(s).some(t=>F.World.inside(s,t,F.World.meadowTreeBounds)))
+ if(s.world.fortressRuins||s.world.meadowRuin||s.world.meadowPuddles||s.world.silvergrassPlants||s.world.silvergrassReplanted||F.Trees.all(s).some(t=>F.World.inside(s,t,F.World.meadowTreeBounds)))
   return area(F,s,'meadow',open);
  if(open&&!F.World.streamPreviewOpen(s))throw Error('먼저 시냇가를 열어 주세요.');
  if(open){
   s.world.southScrollPreview=true;
+  F.ensureFortress(s);
   return F.World.streamCrossings(s).length?'남쪽 숲길을 열었어요. 시냇가 아래로 내려가 보세요.':
    '남쪽 숲길을 열었어요. 징검다리를 놓으면 친구도 시냇가를 건널 수 있어요.';
  }

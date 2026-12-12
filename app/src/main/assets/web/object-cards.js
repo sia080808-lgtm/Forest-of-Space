@@ -67,6 +67,17 @@ function creekModel(s,id){
   rows:[['배치',habitat],...(phase?[[phase.remaining?'다음 성장 단계':'개화 시기',phase.remaining?'게임 시간 약 '+Math.ceil(phase.remaining/60)+'분 뒤':'늦여름~가을']]:[])],effects};
 }
 function model(s,id){
+ const pool=F.MeadowPuddles.find(s,id);
+ if(pool){
+  const ice=F.MeadowPuddles.frozen(s);
+  return {id,name:F.MeadowPuddles.label(id),description:'비가 내리면 물이 고이는 얕은 늪 웅덩이예요.',
+   status:ice?'물 표면이 얼었어요.':pool.water>0?'친구가 가장자리에서 물을 마셔요.':'바닥이 말랐어요. 비가 오면 다시 물이 고여요.',
+   metrics:[metric('water','담수량',amount(pool.water)+' / '+amount(pool.capacity))],rows:[],effects:['친구가 마시는 만큼 담수량이 줄어들어요.'],actions:[]};
+ }
+ const ruin=F.Ruins.active(s,id);
+ if(ruin&&id!==F.Ruins.STEPS)return {id,name:ruin.name,description:'덩굴이 돌 틈을 타고 자라는 오래된 성벽이에요.',
+  status:'바람이 부는 방향에 따라 뒤쪽 바람이 약해져요.',metrics:[],rows:[],
+  effects:['뒤편에 느티나무를 심을 수 있어요. 맑고 따뜻한 날에는 돌 틈에서 도마뱀이 나와요.'],actions:[]};
  if(F.World.streamCrossings(s).some(p=>p.id===id)){
   const closed=F.World.streamClosed(s);
   return {id,name:'징검다리',description:'',passage:closed?'closed':'open',
@@ -157,6 +168,12 @@ function model(s,id){
   m.description='넓은 잎 아래에서 햇빛과 빗방울을 덜 맞아요.';
   m.metrics=[metric('shade','빛 줄임','35%','이 잎이 만드는 그늘'),metric('rain','빗방울 차단','50%','잎에 가려진 범위'),metric('light','현재 그늘의 빛',light+' / 100'),metric('energy','이용 시 기운','+1.5 / 분','기운 80%까지')];
   m.status='이용 중 '+u.count+'명 · 이동 중 '+u.moving+'명';m.rows=[['잎 표면의 물기',Math.round((z.film||0)*100)+'%'],['현재 유효 바람',wind+' / 100']];m.effects=['잎 아래에서는 수분이 덜 마르고(기본 소모 절반) 비를 반쯤 막아요. 그늘을 좋아하는 친구(엘리시·코로나)의 볕 자리예요.','강풍이나 침수, 과습 상태에서는 다른 안전한 자리를 찾아요.'];
+ }else if(id===F.Ruins.STEPS){
+  m.description='친구가 세 단을 올라가 쉬는 고성 계단이에요.';
+  m.metrics=[metric('sun','모아 둔 볕',Math.round(z.sun)+' / 100'),metric('light','현재 햇빛',light+' / 100')];
+  m.status=O.dry(s,id)&&weatherSafe?'계단 위에 올라가 쉬기 좋아요.':'비나 강풍이 잦아든 뒤 이용해요.';
+  m.rows=[['계단 위에서 쉬는 친구',u.count+'명'],['오르는 중인 친구',u.moving+'명']];
+  m.effects=['햇살바위와 같은 자리예요. 볕을 모아 두었다가 광합성에 쓰고, 추운 날에는 몸을 녹여요.','돌계단 뒤에서 바람을 피하거나 느티나무를 심을 수 있어요.'];
  }else if(type==='rock'){
   m.description='맑은 날 볕을 모아 두는 바위예요. 위에 오른 친구는 모아 둔 볕으로 광합성하고 몸을 말려요.';
   m.metrics=[metric('wet','바위 표면의 젖음',Math.round(F.moisture(z))+'%'),metric('light','현재 햇빛',light+' / 100'),metric('drain','물 빠짐','최대 '+number(z.drain)+' / 분'),metric('energy','이용 시 기운','+1 / 분','기운 80%까지')];

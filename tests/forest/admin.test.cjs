@@ -55,10 +55,10 @@ test('admin can open the south walk and return friends safely when closing it',(
  a.equal(saved.individuals[0].y,W.WIND_MEADOW.rest.y);
  const water=F.totalWater(saved);
  A.run(F,saved,'southScrollPreview',false);
- a.equal(W.southScrollOpen(saved),false);
+ a.equal(W.areaOpen(saved,'meadow'),false);
  a.ok(W.streamPreviewOpen(saved));
  a.deepEqual(W.bounds(saved),bounds);
- a.deepEqual(W.travelBounds(saved),bounds);
+ a.deepEqual(W.accessTravelBounds(saved),{...bounds,y0:W.NORTH_PATH.y0});
  a.equal(F.Space.walkable(saved,point),false);
  a.ok(F.Space.walkable(saved,saved.individuals[0],saved.individuals[0].id));
  a.equal(F.totalWater(saved),water);

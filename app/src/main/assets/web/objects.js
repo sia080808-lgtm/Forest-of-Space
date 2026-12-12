@@ -1,7 +1,9 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestObjects=api;})(globalThis,function(){
 'use strict';
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
+const MeadowPuddles=typeof module==='object'?require('./meadow-puddles.js'):globalThis.ForestMeadowPuddles;
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{trees:'ForestTrees',recruitment:'ForestRecruitment',friendship:'ForestFriendship',spatial:'ForestSpace',shelter:'ForestShelter','weather-care':'ForestWeatherCare',environment:'ForestEnvironment',social:'ForestSocial',litter:'ForestLitter',creatures:'ForestCreatures',traits:'ForestTraits',world:'ForestWorld',vitals:'ForestVitals',skills:'ForestSkills','lily-boat':'ForestLilyBoat','after-rain':'ForestAfterRain','creek-neighbors':'ForestCreekNeighbors'}[n]];
+const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const Bundle=()=>typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v)),eps=1e-8;
 const HEAT_WALK=Object.freeze({hot:72,summerHot:68,delay:15,drop:5,reach:.45,walk:22,rest:24,retry:25});
@@ -32,11 +34,16 @@ const copyKinds=new Map(COPY_KINDS.flatMap(id=>[[id+'-2',id],[id+'-3',id]]));
 const stash=(s,id)=>(s.objects?.stored||[]).find(p=>p.id===id);
 const springs=s=>[s.spring,...(s.objects?.springCopies||[])];
 const objectId=z=>z.id??'spring';
-const kindOf=id=>isPile(id)?'litter':copyKinds.get(id)??id;
+const kindOf=id=>isPile(id)?'litter':id===Ruins.STEPS?'rock':copyKinds.get(id)??id;
 const isCopy=id=>copyKinds.has(id);
-const patch=(s,id)=>kindOf(id)==='spring'?springs(s).find(z=>objectId(z)===id):isPile(id)?dep('litter').pile(s,id):s.patches.find(p=>p.id===id);
-const patchesOf=(s,kind)=>kind==='spring'?springs(s):s.patches.filter(z=>kindOf(z.id)===kind);
-const nameOf=id=>isPile(id)?'낙엽더미':names[kindOf(id)];
+const patch=(s,id)=>kindOf(id)==='spring'?springs(s).find(z=>objectId(z)===id):isPile(id)?dep('litter').pile(s,id):id===Ruins.STEPS?Ruins.rock(s):s.patches.find(p=>p.id===id);
+const patchesOf=(s,kind)=>{
+ if(kind==='spring')return springs(s);
+ const found=s.patches.filter(z=>kindOf(z.id)===kind);
+ if(kind==='rock'){const steps=Ruins.rock(s);if(steps)found.push(steps);}
+ return found;
+};
+const nameOf=id=>isPile(id)?'낙엽더미':Ruins.DESIGNS[id]?.name??names[kindOf(id)];
 const level=(s,id)=>s.objects?.upgrades?.[id]?.level||1;
 const capacity=(s,id)=>(capacities[kindOf(id)]||[0])[level(s,kindOf(id))-1];
 const scale=(s,id)=>!isPile(id)&&capacities[kindOf(id)]?1+(level(s,kindOf(id))-1)*.15:1;
@@ -140,7 +147,11 @@ function groundAt(s,p){
 }
 function spaceCapacity(s,id){return kindOf(id)==='moss'?(level(s,'moss')+1)*4:kindOf(id)==='spring'?12:isPile(id)?4:8;}
 function used(s,id,exclude){const Sh=dep('shelter');return s.individuals.filter(p=>p.id!==exclude&&p.active&&p.objectTask?.object===id).reduce((n,p)=>n+Sh.units(p),0);}
-function dry(s,id){const z=patch(s,id);return z&&moist(z)<40&&z.W<=.5;}
+function dry(s,id){
+ const z=patch(s,id);
+ if(id===Ruins.STEPS)return !!z&&dep('environment').precipitation(s,'rain')+dep('environment').precipitation(s,'snow')<.15;
+ return z&&moist(z)<40&&z.W<=.5;
+}
 function windAt(s,p,q,id){
  const W=dep('weather-care'),probe={...p,...q,shelter:{phase:'outside'}};
  if(id==='shelter')return s.weather.wind*.2;
@@ -277,15 +288,18 @@ function option(s,p,id,kind,reason,free=false,avoidFriends=false){
   if(id!=='shelter'&&!fits(s,p,id,q,kind))continue;
   if(id!=='shelter'&&s.individuals.some(z=>z.id!==p.id&&z.active&&(z.objectTask?.object===id&&Space.distance(z.objectTask,q)<.4*(Space.diameter(p)+Space.diameter(z))||Space.distance(z,q)<.4*(Space.diameter(p)+Space.diameter(z))))){fail='capacity';continue;}
   if(!Space.walkable(s,q,p.id)){fail='blocked_path';continue;}
-  const route=Space.route(s,p,q,p.id,avoidFriends);if(!route){fail='blocked_path';continue;}
-  const seconds=route.reduce((a,z,i)=>a+Space.distance(i?route[i-1]:p,z),0)/Space.gait(p,s).speed;
+  const ascending=id===Ruins.STEPS&&!Space.onRock(s,p),start=ascending?Ruins.stairApproach(z):q;
+  const route=Space.route(s,p,start,p.id,avoidFriends);if(!route){fail='blocked_path';continue;}
+  const stairs=ascending?[start,...Ruins.stairTreads(z),q]:[];
+  if(stairs.slice(1).some((point,j)=>!Space.segment(s,stairs[j],point,p.id))){fail='blocked_path';continue;}
+  const seconds=[...route,...stairs.slice(1)].reduce((a,z,i,all)=>a+Space.distance(i?all[i-1]:p,z),0)/Space.gait(p,s).speed;
   const target={water:50,energy:80,nutrition:50,mood:80},key={water:'B',energy:'energy',nutrition:'nutrition',mood:'mood'};
   let score=reason==='safety'?100:100*clamp(((target[reason]||75)-(p[key[reason]]||0))/(target[reason]||75),0,1);
   if(id==='moss'&&needs(p).energy&&needs(p).mood)score+=20*Math.max((75-p.energy)/75,(80-p.mood)/80);
   if(reason==='energy')score+=(rates[type]||0)*8;/* 1.0.1: a friend that feels the cold rests in the warm shelter on a cold day */if(['energy','sleep','warm'].includes(reason)&&dep('traits').ofPet(p).cold<0&&dep('vitals').isCold(s))score+=id==='shelter'?60:type==='rock'&&dep('vitals').rockSun(s,id)>5?30+dep('vitals').rockSun(s,id)*.5:0;/* 1.0.2: a sun rock that holds a lot of sun (over 60) is chosen before the shelter */if(!p.objectTask&&p.action==='rest'&&p.target==='shelter'&&id==='shelter'&&reason==='energy')score+=35;if(reason==='safety'&&dry(s,id))score+=20;if(reason==='water')score+=type==='spring'?45:type==='moss'&&dep('traits').ofPet(p).hex.water<=2&&p.B>=dep('vitals').band(p).lo?60:-30;if((reason==='sleep'||reason==='shelterRain')&&id==='shelter')score+=40;if(reason==='dry')score+=type==='rock'&&dep('vitals').rockSun(s,id)>5?60:id==='shelter'?40:20;
   if(free)score=30+(type==='moss'?(p.personality.c||0)*3:kindOf(id)==='litter'?(p.personality.a||0)*3:0);
   score-=seconds*2+(p.lastObject?.object===id&&s.worldTick-p.lastObject.tick<60?20:0);
-  const option={...t,score,travelSeconds:seconds};
+  const option={...t,score,travelSeconds:seconds,...(ascending?{stairLeg:0}:{})};
   if(id!=='shelter'||!World.southOpen(s))return option;
   if(!best||score>best.score)best=option;
  }
@@ -789,8 +803,18 @@ function cancelCreekStroll(s,p,n){
  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return true;
 }
 function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(p.objectTask||!p.active||p.mounted){delete p.stroll;return null;}
+ if(t.windbreak&&(t.layout!==s.layoutRevision||Ruins.windCover(s,t)<.22||s.weather.wind<50||
+  dep('weather-care').wind(s,{...p,...t})>=50||(t.arrivedAt!=null&&s.worldTick-t.arrivedAt>=t.linger))){
+  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return null;
+ }
+ if(t.windbreak&&t.arrivedAt!=null)return {kind:'rest',distance:0};
  if(t.creek&&cancelCreekStroll(s,p,needs(p,{...p.objectNeeds})))return null;
  if(t.lake==='drink'&&!World.liquidLake(s)){delete p.stroll;p.nextObjectChoice=s.worldTick;return null;}
+ const meadow=MeadowPuddles.isId(t.puddle);
+ const basin=meadow?MeadowPuddles.liquid(s,t.puddle):null;
+ if(meadow&&(!basin||t.layout!==s.layoutRevision)){
+  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return null;
+ }
  if(t.arrivedAt!=null&&(t.lake==='drink'||t.puddle)&&Math.hypot(p.x-t.x,p.y-t.y)>.002){
   delete p.stroll;p.nextObjectChoice=s.worldTick;return null;
  }
@@ -870,8 +894,19 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
  }
  if(t.lake==='drink'){const n=Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B));p.B+=n;s.ledger.lake=(s.ledger.lake||0)+n;
   if(p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){delete p.stroll;p.objectNeeds??=needs(p);p.objectNeeds.water=false;p.justDrank=p.B>=LAKE_DRINK.target-eps;p.drinkCycle=false;p.nextObjectChoice=s.worldTick;}return {kind:n>0?'drink':'idle',water:n,distance:0};}
- if(t.puddle){const d=dep('skills').puddles(s).find(x=>x.id===t.puddle),n=d?Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B,d.W)):0;if(d){d.W-=n;p.B+=n;}
-  if(!d||d.W<=eps||p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){delete p.stroll;if(p.guideTo?.id===t.puddle)delete p.guideTo;p.objectNeeds??=needs(p);p.objectNeeds.water=p.B<LAKE_DRINK.target-eps;p.justDrank=p.B>=LAKE_DRINK.target-eps;p.drinkCycle=false;p.nextObjectChoice=s.worldTick;}return {kind:n>0?'drink':'idle',water:n,distance:0};}
+ if(t.puddle){
+  const d=meadow?basin:dep('skills').puddles(s).find(x=>x.id===t.puddle),key=meadow?'water':'W';
+  const n=d?Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B,d[key])):0;
+  if(d){d[key]-=n;p.B+=n;}
+  if(!d||d[key]<=eps||p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){
+   delete p.stroll;
+   if(p.guideTo?.id===t.puddle)delete p.guideTo;
+   p.objectNeeds??=needs(p);p.objectNeeds.water=p.B<LAKE_DRINK.target-eps;
+   if(!meadow)p.justDrank=p.B>=LAKE_DRINK.target-eps;
+   p.drinkCycle=false;p.nextObjectChoice=s.worldTick;
+  }
+  return {kind:n>0?'drink':'idle',water:n,distance:0,...(meadow&&n>0?{rainSip:'drink',sipX:d.x}:{})};
+ }
  if(s.worldTick-t.arrivedAt>=t.linger){
   const Creek=dep('creek-neighbors');
   if(t.creek)Creek.rememberRest(s,p,t.creek);
@@ -912,10 +947,36 @@ function lakeDrink(s,p,current,forced=false){
  if(current)release(s,p,'replace');delete p.objectWait;p.stroll={x:q.x,y:q.y,since:s.worldTick,deadline:s.worldTick+LAKE_DRINK.deadline,linger:LAKE_DRINK.linger,lake:'drink'};p.action='drink';p.target=null;p.nextObjectChoice=s.worldTick+5;return true;}
 // SRS v2.36 SK-03: drink from a puddle 베이치 dug up (same pace as the spring, up to 50) when it was shown to this friend,
 // or is nearer than the spring (0.8 of its distance), or the spring is nearly empty. Uses the walk record (p.stroll.puddle).
-function puddleDrink(s,p,current,forced){if(p.stroll?.puddle&&(p.stroll.arrivedAt!=null||s.worldTick<=p.stroll.deadline))return true;if(p.stroll?.puddle)delete p.stroll;if(p.shelter?.phase&&p.shelter.phase!=='outside')return false;
- const Space=dep('spatial'),list=dep('skills').puddles(s).filter(d=>d.W>=.5&&(!forced||d.id===forced)).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y)||a.id.localeCompare(b.id)),d=list[0];if(!d)return false;
- const sp=nearestSpring(s,p),dd=Math.hypot(d.x-p.x,d.y-p.y),ds=Math.hypot(sp.x-p.x,sp.y-p.y);if(!forced&&!(sp.water<2||dd<ds*.8))return false;if(!Space.route(s,p,d))return false;
- if(current)release(s,p,'replace');delete p.objectWait;p.stroll={x:d.x,y:d.y,since:s.worldTick,deadline:s.worldTick+LAKE_DRINK.deadline,linger:LAKE_DRINK.linger,puddle:d.id};p.action='drink';p.target=null;p.nextObjectChoice=s.worldTick+5;return true;}
+function puddleDrink(s,p,current,forced){
+ const walk=p.stroll;
+ if(walk?.puddle){
+  const retained=!MeadowPuddles.isId(walk.puddle)||walk.layout===s.layoutRevision&&MeadowPuddles.liquid(s,walk.puddle);
+  if(retained&&(walk.arrivedAt!=null||s.worldTick<=walk.deadline))return true;
+  delete p.stroll;delete p.walkPlan;
+ }
+ if(p.shelter?.phase&&p.shelter.phase!=='outside')return false;
+ const Space=dep('spatial'),sp=nearestSpring(s,p),springDistance=Math.hypot(sp.x-p.x,sp.y-p.y);
+ const pools=dep('skills').puddles(s).filter(d=>d.W>=.5&&(!forced||d.id===forced));
+ if(!forced&&p.y>=World.SOUTH_STREAM.end-.10&&!MeadowPuddles.frozen(s))
+  pools.push(...MeadowPuddles.active(s).filter(d=>d.water>=.35&&Space.distance(p,d)<.68));
+ const sites=pools.flatMap(d=>{
+  const meadow=MeadowPuddles.isId(d.id);
+  if(!meadow)return [{id:d.id,point:{x:d.x,y:d.y}}];
+  return [{x:d.x-d.rx*.62,y:d.y+d.ry*.86},{x:d.x+d.rx*.62,y:d.y+d.ry*.86},
+   {x:d.x-d.rx*.62,y:d.y-d.ry*.86},{x:d.x+d.rx*.62,y:d.y-d.ry*.86}]
+   .map(point=>({id:d.id,point,meadow}));
+ }).map(site=>({...site,distance:Math.hypot(site.point.x-p.x,site.point.y-p.y)}))
+  .sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
+ const reachable=sites.find(({point,distance})=>
+  (forced||sp.water<2||distance<springDistance*.8)&&Space.route(s,p,point,p.id));
+ if(!reachable)return false;
+ if(current)release(s,p,'replace');
+ delete p.objectWait;
+ p.stroll={...reachable.point,since:s.worldTick,deadline:s.worldTick+LAKE_DRINK.deadline,
+  linger:LAKE_DRINK.linger,puddle:reachable.id,...(reachable.meadow?{layout:s.layoutRevision}:{})};
+ p.action='drink';p.target=null;p.nextObjectChoice=s.worldTick+5;
+ return true;
+}
 function ambleSpot(s,p,rng,blocked=false){const Space=dep('spatial');for(let k=0;k<6;k++){const a=rng(s,'behavior')*6.283,r=.06+rng(s,'behavior')*.08,q={x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r*.7};if(Space.walkable(s,q,p.id)&&(!blocked||Space.route(s,p,q,p.id,true)))return q;}return null;}
 // 1.0.2: a started task is held at most 5 minutes; after that the friend chooses again (a feed that cannot reach its
 // target, e.g. while mealybugs drain 영양 faster than it eats, must not block grooming forever)
@@ -992,6 +1053,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  // elsewhere instead of waiting all night (sleep, rain, a free visit); a tired friend or one sheltering from a storm keeps waiting.
  {const c=p.objectTask;if(c&&c.object==='shelter'&&['sleep','shelterRain','free','warm','safety'].includes(c.reason)&&(p.shelter?.phase==='waitingOutside'&&['crowd','capacity'].includes(p.shelter.waitReason)||blockedDoor(p))){c.fullWait=(c.fullWait||0)+1;if(c.fullWait>=8){const door=blockedDoor(p);release(s,p,'full');p.restCooldown=s.worldTick+(door?300:120);p.nextObjectChoice=0;}}}
  const danger=safetyNeed(s,p);
+ if(p.stroll?.windbreak)return;
  let current=p.objectTask;
  if(current?.reason==='welcomeShade'&&!current.complete){
   if(!danger&&canReturnToWelcomeShade(s,p,n)&&effectsValid(s,p,current)&&
@@ -1035,6 +1097,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  const definitions=[],options=[];
  const add=(id,k,r,free=false,exact=false)=>{
   const all=exact||!COPY_KINDS.includes(id)?[]:patchesOf(s,id).map(objectId);
+  if(id==='rock'&&!exact&&p.y<3.09){const i=all.indexOf(Ruins.STEPS);if(i>=0)all.splice(i,1);}
   if(all.length>1)all.sort((a,b)=>dep('spatial').distance(p,patch(s,a))-dep('spatial').distance(p,patch(s,b)));
   for(const target of all.length?all:[id])definitions.push([target,k,r,free]);
  };
@@ -1055,7 +1118,16 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
   const z=patch(s,p.guideTo.id??p.guideTo.kind);
   if(p.guideTo.kind==='spring'?!(z?.water>=1):!(z?.W>0))delete p.guideTo;
  }
- if(danger){for(const id of ['shelter','rock','crevice'])add(id,'rest','safety');}
+ if(danger){
+  const Space=dep('spatial');
+  const pocket=!current&&W.wind(s,p)>=60&&p.burden<60&&!heavyRain(s,p)&&!coldCall(s,p)&&World.areaOpen(s,'meadow')&&
+   Ruins.windPocket(s,p,q=>Space.walkable(s,q,p.id)&&Space.route(s,p,q,p.id));
+  if(pocket){
+   p.stroll={...pocket,layout:s.layoutRevision,since:s.worldTick,deadline:s.worldTick+30,linger:15};
+   p.action='wander';p.target=null;delete p.objectWait;return;
+  }
+  for(const id of ['shelter','rock','crevice'])add(id,'rest','safety');
+ }
  // SRS v2.36 SK-03: a friend 베이치 showed water to goes only there (no wasted walk to an empty spring)
  else if(n.water&&!deferDrink&&p.guideTo&&p.guideTo.until>s.worldTick&&(p.guideTo.kind==='puddle'?puddleDrink(s,p,current,p.guideTo.id):p.guideTo.kind==='lake'?lakeDrink(s,p,current,true):false))return;
  else if(n.water&&!deferDrink&&p.guideTo&&p.guideTo.until>s.worldTick&&['crevice','spring'].includes(p.guideTo.kind)){const id=p.guideTo.id??p.guideTo.kind;if(p.guideTo.kind==='crevice')add(id,'rootDrink','water',false,true);else{add(id,'drink','water',false,true);add(id,'edgeDrink','water',false,true);}}
@@ -1178,7 +1250,13 @@ function litterWalkStalled(s,p,t,Space){
 }
 function move(s,p){
  const t=p.objectTask;if(!t)return null;const Space=dep('spatial');if(t.object==='shelter')return null;
- const m=Space.travel(s,p,t);
+ const stairs=t.object===Ruins.STEPS&&t.stairLeg!=null&&Ruins.active(s,Ruins.STEPS);
+ const leg=stairs&&[Ruins.stairApproach(stairs),...Ruins.stairTreads(stairs)][t.stairLeg];
+ const m=Space.travel(s,p,leg||t);
+ if(leg&&m.arrived){
+  t.stairLeg++;if(t.stairLeg>=3)delete t.stairLeg;
+  delete p.walkPlan;return {...m,arrived:false};
+ }
  if(p.canopyClosing)return m;
  const litter=kindOf(t.object)==='litter';
  const pacing=litter&&!m.arrived&&litterWalkStalled(s,p,t,Space);
@@ -1303,8 +1381,10 @@ function planUpgrade(s,id){
    throw Error('주변 오브젝트를 옮겨 넓어질 공간을 비워주세요.');
   if(next.individuals.some(p=>p.active&&fits(next,p,key,p,'rest')))throw Error('친구가 있는 자리를 비워주세요.');
  }
- for(const f of next.shelters.facilities)for(const z of springs(next))
-  if(!Space.route(next,dep('shelter').entry(f),Space.socket(next,objectId(z))))throw Error('샘터와 쉼터를 잇는 길을 비워주세요.');
+ for(const f of next.shelters.facilities)for(const z of springs(next)){
+  const Sh=dep('shelter'),door=Sh.entry(f),id=objectId(z);
+  if(!Space.route(next,door,Space.socket(next,id)))throw Error('샘터와 쉼터를 잇는 길을 비워주세요.');
+ }
  return next;
 }
 function upgrade(s,id){planUpgrade(s,id);const m=s.objects.upgrades[id];m.level++;m.stageUseSeconds=0;m.pressureSeconds=0;m.pressureEvidence=false;init(s);s.layoutRevision++;}
@@ -1313,6 +1393,8 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  const rainSip=p.motion?.tick===s.worldTick?p.motion.rainSip:null;
  if(rainSip)return rainSip==='walk'?'가까운 빗물 웅덩이로 가고 있어요':'웅덩이에서 빗물을 조금 마시고 있어요';
  const t=p.objectTask,w=p.objectWait;
+ if(p.stroll?.windbreak&&!t)return p.stroll.arrivedAt==null?'돌담 뒤로 바람을 피해 가고 있어요':'고성 잔해 뒤에서 바람을 피하고 있어요';
+ if(t?.object===Ruins.STEPS)return !p.objectArrived?'고성 계단을 올라가고 있어요':dep('vitals').isCold(s)&&dep('vitals').rockSun(s,Ruins.STEPS)>0?'따뜻한 돌계단 위에서 몸을 녹이고 있어요':'고성 계단 위에서 볕을 쬐고 있어요';
  if(p.stroll?.perch&&!t){
   const trees=dep('trees'),type=trees.kind(p.stroll.perch),name=trees.TYPES[type].name;
   const spot=type==='cherry'?' 낮은 가지':' 줄기';
@@ -1332,6 +1414,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   if(C.kind(id)===C.BALSAM)return '꽃핀 물봉선을 가까이에서 살펴봐요';
   return id===C.FALL?'작은 폭포 곁에서 물소리를 들으며 쉬어요':name+' 곁에서 시냇물을 바라봐요';
  }
+ if(MeadowPuddles.isId(p.stroll?.puddle)&&!t)return '가까운 빗물 웅덩이로 가고 있어요';
  if(p.stroll?.lake&&!t)return p.stroll.arrivedAt==null?'목이 말라 호수 물가로 가고 있어요':'호수 물가에서 물을 마시고 있어요';
  if(p.stroll?.windMeadow&&!t){
   const r=p.stroll;

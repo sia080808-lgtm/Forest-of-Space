@@ -48,10 +48,10 @@ test('moving a basin preserves its water, checks the footprint and survives relo
  let s=meadow();
  weather(s,'rain');
  advance(s,60);
- const [p,other]=P.active(s),point={x:.58,y:3.42};
+ const [p,other]=P.active(s),point={x:.58,y:3.32};
  const original=F.clone(s);
  assert.throws(()=>F.previewMeadowPuddle(s,other,p.id),/겹치지 않게/);
- assert.throws(()=>F.previewMeadowRuin(s,other),/잔해와 웅덩이/);
+ assert.throws(()=>F.previewMeadowRuin(s,other),/아치와 웅덩이/);
  assert.throws(()=>F.previewMeadowPuddle(s,{x:1.58,y:3.70},p.id),/흙길/);
  assert.throws(()=>F.previewMeadowPuddle(s,{x:.70,y:2.72},p.id),/들판 안/);
  assert.throws(()=>F.transaction(s,next=>F.moveMeadowPuddle(next,point,p.id),()=>false),/저장하지 못했어요/);
