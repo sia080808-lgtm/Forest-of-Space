@@ -77,6 +77,7 @@ function release(s,p,reason='complete'){
  if(p.bundleTrip)Bundle().cancel(s,p);
  if(p.warmVisit)Warm.leave(s,p);
  if(p.stroll?.heat)endHeatWalk(s,p);
+ if(p.stroll?.windMeadow&&['inactive','interrupt','move'].includes(reason)){delete p.stroll;delete p.walkPlan;}
  if(p.stroll?.perch)dep('trees').leavePerch(s,p);
  if(p.carriedLeaf){const z=patch(s,p.carriedLeaf.pile)||patch(s,'litter');if(!z)throw Error('낙엽의 원래 자리를 찾지 못했어요.');z.O+=p.carriedLeaf.amount;p.objectContact={id:p.carriedLeaf.key+':put',cue:'putdown',tick:s.worldTick};delete p.carriedLeaf;}
  if(p.objectTask){p.lastObject={object:p.objectTask.object,kind:p.objectTask.kind,tick:s.worldTick};delete p.objectTask;}
@@ -179,7 +180,7 @@ function strollWeather(s){
 }
 function iceWeather(s){
  const e=dep('environment');
- return World.iceEntry(s)&&strollWeather(s)&&s.weather.wind<30&&
+ return World.areaOpen(s,'lakeshore')&&World.iceEntry(s)&&strollWeather(s)&&s.weather.wind<30&&
   e.precipitation(s,'snow')===0&&e.precipitation(s,'rain')===0;
 }
 function sunnyIceBreak(s,p){
@@ -652,7 +653,7 @@ function startHeatWalk(s,p){
 
 function firstSouthWalk(s,p,n){
  const pending=s.world.southWalk,Sh=dep('shelter'),Space=dep('spatial');
- if(!pending||s.worldTick>=pending.until||s.worldTick<pending.after||p.y>World.REGIONS.south.y0||
+ if(!pending||!World.areaOpen(s,'south')||s.worldTick>=pending.until||s.worldTick<pending.after||p.y>World.REGIONS.south.y0||
   World.frozen(s)||World.inWater(s,p)||!strollWeather(s)||s.weather.wind>=40||
   Object.values(n).some(Boolean)||p.shelter?.phase!=='outside'||Sh.cover(s,p)||p.shelterRequest||
   p.skill||p.skillHold||p.guideTo||p.carriedLeaf||p.restSelf||p.sleepHere||p.braceHere||
@@ -673,7 +674,15 @@ function firstSouthWalk(s,p,n){
  return false;
 }
 
-function strollTarget(s,p,rng){const W=dep('world'),Space=dep('spatial'),b=W.walk(s),G=W.GARDEN;
+function strollTarget(s,p,rng){const W=dep('world'),Space=dep('spatial'),b=W.accessWalk(s),G=W.GARDEN;
+ const {approach,bank,northBank,rest}=W.WIND_MEADOW;
+ if(W.areaOpen(s,'meadow')&&p.y>b.y1)return Space.route(s,p,bank,p.id)?{...bank,south:true,far:true}:null;
+ // This is an optional turn on a normal walk, available to friends already visiting the creek.
+ if(W.areaOpen(s,'meadow')&&!W.streamClosed(s)&&p.y>=2.1&&p.y<=bank.y&&Math.abs(p.x-bank.x)<.75&&
+  dep('environment').dayTime(s)<420&&strollWeather(s)&&s.weather.wind<40&&!coldCall(s,p)&&
+  !s.individuals.some(q=>q.active&&q.stroll?.windMeadow)&&rng(s,'behavior')<.27&&
+  Space.route(s,p,approach,p.id)&&Space.walkable(s,rest,p.id)&&Space.route(s,bank,northBank,p.id))
+  return {...rest,windMeadow:1,far:true};
  // 0.9.0: while the lake shore waits to be found, about a third of the walks head for the forest's east edge
  if(W.lakeReady?.(s)&&rng(s,'behavior')<.35){for(let i=0;i<6;i++){const q={x:W.LAKE.east+(b.x1-W.LAKE.east)*rng(s,'behavior'),y:b.y0+(b.y1-b.y0)*rng(s,'behavior')};if(Math.hypot(q.x-p.x,q.y-p.y)>=STROLL.min&&Space.walkable(s,q,p.id))return q;}}
  // 1.0.1 물가 시원함: on a summer day half of the walks go to cool off by the open lake (only when it is reachable)
@@ -682,7 +691,7 @@ function strollTarget(s,p,rng){const W=dep('world'),Space=dep('spatial'),b=W.wal
  // free shore; in the morning (before 400 of the 1,200 s day, so it is back well before dusk) a quarter of these go to any shore around the
  // lake, the far east end included. 1.0.1 had kept walks within 0.9 because a friend far east re-planned very long paths every choice;
  // 1.1.4 keeps found paths, so an occasional far walk is cheap now (measured in the release note).
- {const V=dep('vitals'),E=dep('environment'),season=E.season(s),share=p.species==='maria'?Math.min(.80,(SHORE_WALK[season]??0)+.25):SHORE_WALK[season]??0;if(V.isDay(s)&&W.shorePoint&&share>0&&W.lakeOpen(s)&&!W.frozen(s)&&strollWeather(s)&&rng(s,'behavior')<share){const t=((s.worldTick%1200)+1200)%1200,far=t<400&&W.shoreAnywhere&&rng(s,'behavior')<.25;const q0=far?W.shoreAnywhere(s,p,rng(s,'behavior')):W.shorePoint(s,p);if(q0)for(let i=0;i<6;i++){const q={x:q0.x-.06+.12*rng(s,'behavior'),y:q0.y-.06+.12*rng(s,'behavior')};if(!W.inWater(s,q)&&Math.hypot(q.x-p.x,q.y-p.y)>=STROLL.min&&Space.walkable(s,q,p.id))return {...q,...(season==='summer'?{cool:true}:{view:true}),...(far?{far:true}:{})};}}}
+ {const V=dep('vitals'),E=dep('environment'),season=E.season(s),share=p.species==='maria'?Math.min(.80,(SHORE_WALK[season]??0)+.25):SHORE_WALK[season]??0;if(V.isDay(s)&&W.shorePoint&&share>0&&W.areaOpen(s,'lakeshore')&&!W.frozen(s)&&strollWeather(s)&&rng(s,'behavior')<share){const t=((s.worldTick%1200)+1200)%1200,far=t<400&&W.shoreAnywhere&&rng(s,'behavior')<.25;const q0=far?W.shoreAnywhere(s,p,rng(s,'behavior')):W.shorePoint(s,p);if(q0)for(let i=0;i<6;i++){const q={x:q0.x-.06+.12*rng(s,'behavior'),y:q0.y-.06+.12*rng(s,'behavior')};if(!W.inWater(s,q)&&Math.hypot(q.x-p.x,q.y-p.y)>=STROLL.min&&Space.walkable(s,q,p.id))return {...q,...(season==='summer'?{cool:true}:{view:true}),...(far?{far:true}:{})};}}}
  // 0.9.3 겨울 얼음 놀이: when the lake is frozen, some walks go out onto the ice
  if(iceWeather(s)&&!coldCall(s,p)&&rng(s,'behavior')<(s.weather.kind==='sun'?.85:.60)){
   const lake=W.LAKE;
@@ -691,7 +700,7 @@ function strollTarget(s,p,rng){const W=dep('world'),Space=dep('spatial'),b=W.wal
    if(W.onIce(s,q)&&Math.hypot(q.x-p.x,q.y-p.y)>=STROLL.min&&Space.walkable(s,q,p.id))return {...q,ice:true,far:true};
   }
  }
- if(W.streamPreviewOpen(s)&&p.y>=1.15&&dep('environment').dayTime(s)<320&&strollWeather(s)&&!coldCall(s,p)){
+ if(W.areaOpen(s,'creek')&&p.y>=1.15&&dep('environment').dayTime(s)<320&&strollWeather(s)&&!coldCall(s,p)){
   const creek=dep('creek-neighbors');
   if(creek.strollSafe(s,p)&&rng(s,'behavior')<.22){
    const destination=creek.strollDestination(s,p);
@@ -699,7 +708,7 @@ function strollTarget(s,p,rng){const W=dep('world'),Space=dep('spatial'),b=W.wal
   }
  }
  // In the morning there is time to visit the north path or the south meadow before other needs.
- if(W.southOpen(s)&&dep('environment').dayTime(s)<400&&strollWeather(s)&&s.weather.wind<40&&rng(s,'behavior')<.18){
+ if(W.areaOpen(s,'south')&&dep('environment').dayTime(s)<400&&strollWeather(s)&&s.weather.wind<40&&rng(s,'behavior')<.18){
   const nearX=Math.max(.20,Math.min(2.86,p.x));
   const spots=[{x:p.x<1.3?.43:nearX,y:-.48},{x:1.30,y:1.66},{x:nearX,y:2.15},{x:2.23,y:1.70}];
   const first=spots[Math.floor(rng(s,'behavior')*spots.length)];
@@ -805,7 +814,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   delete t.board;delete p.walkPlan;
  }
  if(t.arrivedAt==null){
-  const Space=dep('spatial'),goal=t.shore??t,givingWay=Space.passageStep(s,p,goal);
+  const Space=dep('spatial'),goal=World.strollGoal(t),givingWay=Space.passageStep(s,p,goal);
   if(givingWay){t.stalled=0;t.deadline++;return givingWay;}
   // The lower fronds sit beside the trail, so only leisure walkers near their roots slow down.
   if(t.south&&!t.firstSouth&&p.y<World.NORTH_PATH.y1){
@@ -815,7 +824,18 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   const m=Space.travel(s,p,goal,0,undefined,pace);
   if(m.distance>0)t.stalled=0;else if(!m.arrived)t.stalled=(t.stalled||0)+1;
   if(m.arrived&&t.shore){delete t.shore;delete p.walkPlan;t.stalled=0;m.arrived=false;return m;}
+  if(m.arrived&&t.windMeadow&&t.windMeadow!==3){
+   delete p.walkPlan;
+   if(t.windMeadow===5){delete p.stroll;p.nextObjectChoice=s.worldTick;}
+   else {t.windMeadow++;t.stalled=0;m.arrived=false;}
+   return m;
+  }
   if(m.arrived){t.arrivedAt=s.worldTick;delete t.invitedBy;}else if(t.stalled>=3||s.worldTick>t.deadline){if(t.heat)endHeatWalk(s,p);else{delete p.stroll;p.nextObjectChoice=s.worldTick;}}return m;}
+ if(t.windMeadow){
+  if(s.worldTick-t.arrivedAt<t.linger)return {kind:'rest',distance:0};
+  t.windMeadow=4;t.deadline=s.worldTick+STROLL.deadline;delete t.arrivedAt;delete p.walkPlan;
+  return {kind:'idle',distance:0};
+ }
  if(t.heat){
   if(s.worldTick-t.arrivedAt<t.linger)return {kind:'rest',distance:0};
   endHeatWalk(s,p);return null;
@@ -925,6 +945,10 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
   endHeatWalk(s,p);
  }
  if(p.stroll?.creek)cancelCreekStroll(s,p,n);
+ if(p.stroll?.windMeadow&&(!World.areaOpen(s,'meadow')||World.streamClosed(s)||!strollWeather(s)||s.weather.wind>=40||
+  Object.values(n).some(Boolean)||coldCall(s,p)||sleepTime(s,p)||safetyNeed(s,p)||p.shelterRequest||p.skill||p.skillHold)){
+  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;
+ }
  // 1.0: a walk that has run past its deadline before arriving always ends (it may have been held up by another move)
  if((p.stroll?.board||p.stroll?.view||p.stroll?.cool||p.stroll?.ice||p.stroll?.south)&&(!strollWeather(s)||p.stroll.south&&s.weather.wind>=40)){
   delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;
@@ -1064,9 +1088,9 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
       if(current)release(s,p,'complete');
       delete p.objectWait;
       p.stroll={...q,since:s.worldTick,deadline:s.worldTick+STROLL.deadline*(q.far?2.5:1),
-       linger:q.shelf?SHELF_LINGER:q.creek?12:STROLL.linger+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
+       linger:q.shelf?SHELF_LINGER:q.creek?12:q.windMeadow?14:STROLL.linger+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
       const boat=dep('lily-boat');
-      if(!q.south&&!q.shelf&&!q.creek){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
+      if(!q.south&&!q.shelf&&!q.creek&&!q.windMeadow){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
       p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
      }
     }
@@ -1273,6 +1297,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   return id===C.FALL?'작은 폭포 곁에서 물소리를 들으며 쉬어요':name+' 곁에서 시냇물을 바라봐요';
  }
  if(p.stroll?.lake&&!t)return p.stroll.arrivedAt==null?'목이 말라 호수 물가로 가고 있어요':'호수 물가에서 물을 마시고 있어요';
+ if(p.stroll?.windMeadow&&!t)return p.stroll.windMeadow>3?'바람 들판에서 돌아오고 있어요':p.stroll.arrivedAt==null?'바람 들판으로 산책 가고 있어요':'돌 아치를 지나 햇살 바위 곁에서 쉬고 있어요';
  if(p.stroll?.heat&&!t){
   const shore=p.stroll.heat==='shore';
   return p.stroll.arrivedAt==null?(shore?'더위를 식히러 호숫가로 가고 있어요':'더위를 식히러 그늘로 가고 있어요'):
@@ -1363,6 +1388,9 @@ function validate(s){
   }
   if(p.shelfAfter!=null&&!f(p.shelfAfter))throw Error('돌 선반 대기 기록을 확인해 주세요.');
   const stroll=p.stroll;
+  if(stroll?.windMeadow!==undefined&&(!World.southScrollOpen(s)||![1,2,3,4,5].includes(stroll.windMeadow)||
+   stroll.x!==World.WIND_MEADOW.rest.x||stroll.y!==World.WIND_MEADOW.rest.y||stroll.arrivedAt!=null&&stroll.windMeadow!==3))
+   throw Error('바람 들판 산책 기록을 확인해 주세요.');
   if(stroll?.firstSouth!==undefined&&(stroll.firstSouth!==true||!stroll.south||
    !World.inside(s,stroll,World.REGIONS.south)||!Number.isSafeInteger(stroll.layout)||
    stroll.layout<0||stroll.layout>s.layoutRevision)||

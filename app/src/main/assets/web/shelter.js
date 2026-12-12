@@ -76,7 +76,7 @@ function inside(s,p){
  fitsByPose.set(key,fits);
  return fits;
 }
-function cover(s,q){return s.shelters?.facilities.find(f=>inPoly(q,polygon(f)))||null;}
+function cover(s,q){return s.shelters?.facilities.find(f=>World.areaContains(s,f)&&inPoly(q,polygon(f)))||null;}
 function underArt(s,q){
  const x=q.x*360,y=q.y*576;
  return s.shelters?.facilities.find(f=>{
@@ -110,7 +110,7 @@ function reserve(s,p,Space){
  if(avoid.length)p.shelterAvoid=avoid;else delete p.shelterAvoid;
  const forMeal=p.objectTask?.reason==='bundleMeal';
  const options=s.shelters.facilities.flatMap(f=>{
-  if(forMeal&&!Bundle().available(f,p))return [];
+  if(!World.areaContains(s,f)||forMeal&&!Bundle().available(f,p))return [];
   const q=reachableSeat(s,f,p,Space,q=>(!forMeal||Bundle().inReach(f,q))&&
    !avoid.some(v=>(!v.facilityId||v.facilityId===f.id)&&Math.hypot(v.x-q.x,v.y-q.y)<.035));
   return q?[{f,q,recent:avoid.some(v=>v.facilityId===f.id)}]:[];
@@ -286,7 +286,7 @@ function move(s,p,Space){
  return {...m,arrived:inside(s,p),kind:inside(s,p)?'rest':m.kind};
 }
 function overlapsPathBounds(s,left,top,right,bottom){
- return (s.shelters?.facilities||[]).some(f=>pathOverlap(transform(f),left,top,right,bottom));
+ return (s.shelters?.facilities||[]).some(f=>World.areaContains(s,f)&&pathOverlap(transform(f),left,top,right,bottom));
 }
 function pathOverlap(t,left,top,right,bottom){
  const margin=1e-7;
@@ -296,7 +296,7 @@ function blocked(s,q,id){
  const assigned=s.individuals.find(p=>p.id===id)?.shelter;
  const x=q.x*360,y=q.y*576;
  for(const f of s.shelters?.facilities||[]){
-  if(wallHit(f,transform(f),q,x,y,assigned))return true;
+  if(World.areaContains(s,f)&&wallHit(f,transform(f),q,x,y,assigned))return true;
  }
  return false;
 }
@@ -311,7 +311,7 @@ function wallHit(f,t,q,x,y,assigned){
  return x>t.x+25&&x<t.x+200+t.extra&&y>t.y+20&&y<t.y+200*t.sy&&!inRoom;
 }
 function pathWalls(s,assigned){
- const rooms=(s.shelters?.facilities||[]).map(f=>({f,t:transform(f)}));
+ const rooms=(s.shelters?.facilities||[]).filter(f=>World.areaContains(s,f)).map(f=>({f,t:transform(f)}));
  return {
   overlaps(left,top,right,bottom){return rooms.some(({t})=>pathOverlap(t,left,top,right,bottom));},
   blocked(q){
@@ -355,6 +355,7 @@ function plan(s,id,kind,point){
  if(!['add','restore','move','expand','store','flip','copy'].includes(kind))throw Error('쉼터 배치를 확인해 주세요.');
  const copying=kind==='copy',adding=kind==='add'||kind==='restore',stored=adding?storedFor(s,kind,id):null,old=adding?null:facility(s,id);
  if(!adding&&!old||kind==='restore'&&!stored)throw Error('쉼터를 찾지 못했어요.');
+ if(!World.areaContains(s,old))throw Error('쉼터가 있는 구역을 먼저 열어 주세요.');
  if(adding&&!isRock(stored)&&!standardRoom(s))throw Error('일반 쉼터는 최대 3동까지 놓을 수 있어요.');
  if((kind==='expand'||kind==='add'&&!stored)&&!s.shelters.unlocked)throw Error('공간이 부족해지면 확장과 추가 쉼터가 열려요.');
  if(copying&&!canCopy(s,old))throw Error(ownedCount(s,old)>=MAX_PER_TYPE?'같은 쉼터는 최대 3개까지 만들 수 있어요.':'쉼터 추가를 열면 복사할 수 있어요.');
@@ -367,7 +368,8 @@ function plan(s,id,kind,point){
  if(copying){Object.assign(f,{id:'shelter-'+s.shelters.nextId,base:false,revision:0});delete f.compostMeal;}
  if(kind!=='flip'&&point&&Number.isFinite(point.x)){f.x=point.x;f.y=point.y;}
  if(point&&'flip' in point){if(point.flip)f.flip=true;else delete f.flip;}
- const error=placementError(s,f,copying?undefined:old?.id);
+ if(!World.areaContains(s,f))throw Error('닫힌 구역에는 쉼터를 놓을 수 없어요.');
+ const error=placementError(World.withOwnedAreas(s),f,copying?undefined:old?.id);
  if(error)throw typeof error==='string'?Error(error):error;
  return f;
 }

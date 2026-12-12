@@ -847,7 +847,7 @@
   }
 
   beginPath(){
-   if(!Forest.World.streamPreviewOpen(this.scene.state()))return;
+   if(!Forest.World.areaOpen(this.scene.state(),'creek'))return;
    this.mode='path';this.draft=W.normalise(this.saved);this.pathHistory=[];this.comparing=false;
    this.scene.syncWorld(Forest.World.bounds(this.scene.state()));
    const camera=this.scene.camera;
@@ -864,7 +864,7 @@
   }
 
   beginPlacement(point,target,onClose){
-   if(!Forest.World.streamPreviewOpen(this.scene.state()))return;
+   if(!Forest.World.areaOpen(this.scene.state(),'creek'))return;
    this.mode='prop';this.target={...target,flip:ForestCreekNeighbors.flipped(this.scene.state(),target.id)};this.propPoint=point;
    this.onClose=onClose;
    this.previousOcclusion=this.scene.camera.bottom;

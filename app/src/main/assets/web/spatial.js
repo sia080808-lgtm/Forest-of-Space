@@ -9,17 +9,18 @@ const Waterway=typeof module==='object'?require('./waterway.js'):globalThis.Fore
 const GU=.10*2/3, ASPECT=1.6, distance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*ASPECT);
 const diameter=p=>GU*(p?.species==='neolbi'?Neolbi.SIZE:p?.species==='superbum'?1.7:1);
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
+const activeStream=s=>World.areaOpen(s,'creek')?World.streamRouteGeometry(s):null;
 function obstacles(s){
  const O=Obj(),g=O.scale(s,'spring');
- const springs=O.springs(s).map(z=>({...z,id:O.objectId(z),type:'spring',rx:.12*g,ry:.065*g}));
+ const springs=O.springs(s).filter(z=>World.areaContains(s,z)).map(z=>({...z,id:O.objectId(z),type:'spring',rx:.12*g,ry:.065*g}));
  const terrain=s.patches.flatMap(p=>{
   const type=O.kindOf(p.id);
-  if(!['rock','crevice','shade'].includes(type))return [];
+  if(!World.areaContains(s,p)||!['rock','crevice','shade'].includes(type))return [];
   const t=STONE[type],direction=p.flip?-1:1;
   const shape=t?(LEGACY?{rx:.09,ry:.042}:{x:p.x+t.dx*direction,y:p.y+t.dy,rx:t.rx,ry:t.ry}):{x:p.x-.034*direction,y:p.y+.004,rx:.024,ry:.012};
   return [{...p,...shape,type,...(type==='rock'?{top:rockSurface(p)}:{})}];
  });
- return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).map(Trees.trunk),...World.Reeds.roots(s)];
+ return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).filter(t=>World.areaContains(s,t)).map(Trees.trunk),...World.Reeds.roots(s).filter(p=>World.areaContains(s,p)),...(World.areaOpen(s,'meadow')?World.WIND_MEADOW.walls:[])];
 }
 // Stone footprints follow the drawn art, which sits above the patch anchor (terrain cell drawn at -0.75..+0.25 of its size).
 // Routes try these first. If no route exists, the pre-0.6.15 footprint (centred on the anchor) is used so that saved
@@ -36,13 +37,13 @@ function onRockTop(t,p){return ((p.x-t.x)/t.rx)**2+((p.y-t.y)/t.ry)**2<=1+1e-9;}
 function inside(z,p){return Math.hypot((p.x-z.x)/z.rx,(p.y-z.y)/z.ry)<1;}
 // 0.6.29: a friend is not a point. Against the sun rock and the crevice stones the footprint grows by half the friend's
 // body width (and a little in depth), so the body never sinks into the side of the stone art.
-const STONES=['rock','crevice','tree'];
+const STONES=['rock','crevice','tree','meadow-wall'];
 function pad(s,id){const p=id&&s.individuals?.find(x=>x.id===id);return p?diameter(p)*.55:0;}
 function solid(z,p,w){return w&&STONES.includes(z.type||z.id)?Math.hypot((p.x-z.x)/(z.rx+w),(p.y-z.y)/(z.ry+w*.2))<1:inside(z,p);}
 function obstacleBlocks(z,p,w){
  return solid(z,p,w)&&!(z.top&&onRockTop(z.top,p))&&!(z.type==='spring'&&p.y>=z.y+.008&&Math.abs(p.x-z.x)<z.rx/3);
 }
-function context(s,p){if(World.streamStep(s,p))return 'step';const z=s.patches.find(z=>Obj().kindOf(z.id)==='shade'&&distance(z,p)<.145);if(z)return 'duck';if(s.patches.some(z=>['moss','litter'].includes(Obj().kindOf(z.id))&&distance(z,p)<.13))return 'step';if(obstacles(s).some(z=>distance(z,p)<.18))return 'avoid';return null;}
+function context(s,p){if(World.areaOpen(s,'creek')&&World.streamStep(s,p))return 'step';const z=s.patches.find(z=>Obj().kindOf(z.id)==='shade'&&distance(z,p)<.145);if(z)return 'duck';if(s.patches.some(z=>['moss','litter'].includes(Obj().kindOf(z.id))&&distance(z,p)<.13))return 'step';if(obstacles(s).some(z=>distance(z,p)<.18))return 'avoid';return null;}
 function socket(s,id,individual){const p=Obj().patch(s,id),type=Obj().kindOf(id);if(!p)return null;if(id==='shelter'&&s.shelters)return Shelter.entry(s.shelters.facilities[0]);const q={x:p.x,y:p.y+(type==='moss'?-.025:type==='litter'?-.033:type==='shelter'?.07:type==='shade'?.09:type==='spring'?.017:['rock','crevice'].includes(type)?.085:0)};
  if(!individual)return q;
  const active=s.individuals.filter(p=>p.active).sort((a,b)=>a.id.localeCompare(b.id));if(active.length<2)return q;const i=active.findIndex(p=>p.id===individual),offset=[0,-1,1,-2,2][Math.max(0,i)];
@@ -54,8 +55,8 @@ function iceAccess(s,id){
 }
 function walkable(s,p,id,skip,obs,w=pad(s,id),walls=true,search){
  if(walls&&(search?search.walls.blocked(p):Shelter.blocked(s,p,id)))return false;
- if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||!World.inside(s,p,search?.box)||World.inWater(s,p)&&!(search?.ice??iceAccess(s,id)))return false;
- const stream=search?search.stream:World.streamRouteGeometry(s);
+ if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||!World.inside(s,p,search?.box??World.accessTravel(s))||World.inWater(s,p)&&!(search?.ice??iceAccess(s,id)))return false;
+ const stream=search?search.stream:activeStream(s);
  if(stream&&Waterway.contains(stream,p)&&((search?.closed??World.streamClosed(s))||!Waterway.onStep(stream,p)))return false;
  return !(obs||obstacles(s)).some(z=>!skip?.has(z.id)&&obstacleBlocks(z,p,w));
 }
@@ -94,10 +95,10 @@ function segment(s,a,b,id,obs=obstacles(s),search){
   if(!z.top&&z.type!=='spring')return false;
   blockers.push(z);
  }
- const box=search?.box??World.walk(s),edgeTolerance=1e-9;
+ const box=search?.box??World.accessTravel(s),edgeTolerance=1e-9;
  const checkBounds=left<=box.x0+edgeTolerance||right>=box.x1-edgeTolerance||top<=box.y0+edgeTolerance||bottom>=box.y1-edgeTolerance;
  const checkWater=World.mayCrossWater(s,left,top,right,bottom)&&!(search?.ice??iceAccess(s,id));
- const stream=search?search.stream:World.streamRouteGeometry(s);
+ const stream=search?search.stream:activeStream(s);
  const checkStream=stream&&Waterway.overlaps(stream,left,top,right,bottom)&&((search?.closed??World.streamClosed(s))||!Waterway.stepLink(stream,a,b));
  const checkShelter=search?search.walls.overlaps(left,top,right,bottom):Shelter.overlapsPathBounds(s,left,top,right,bottom);
  if(!blockers.length&&!escape.length&&!checkBounds&&!checkWater&&!checkStream&&!checkShelter)return true;
@@ -132,11 +133,12 @@ const routeMemo=new WeakMap(),passingMemo=new WeakMap(),edgeMemo=new WeakMap();
 const streamPartitions=new WeakMap();
 function floodRouteBank(s,start,end){
  if(!World.streamClosed(s)||!start||!end)return;
- const stream=World.streamRouteGeometry(s),box=World.walk(s);
+ const stream=activeStream(s),box=World.accessTravel(s);
+ if(!stream)return;
  if(!World.inside(s,start,box)||!World.inside(s,end,box)||Waterway.contains(stream,start))return;
  let banks=streamPartitions.get(stream);
- if(!banks||banks.x0!==box.x0||banks.x1!==box.x1){
-  banks={x0:box.x0,x1:box.x1,side:Waterway.partition(stream,box,ROUTE_SAMPLE)};
+ if(!banks||banks.x0!==box.x0||banks.x1!==box.x1||banks.y1!==box.y1){
+  banks={x0:box.x0,x1:box.x1,y1:box.y1,side:Waterway.partition(stream,box,ROUTE_SAMPLE)};
   streamPartitions.set(stream,banks);
  }
  if(!banks.side)return;
@@ -152,7 +154,7 @@ function copyForTick(from,to){
  return to;
 }
 function shapeKey(z){const t=z.top;return [z.id,z.type,z.x,z.y,z.rx,z.ry,t?.x,t?.y,t?.rx,t?.ry].join(',');}
-function layoutKey(s,obs=obstacles(s)){let k=obs.map(shapeKey).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage;if(World.streamPreviewOpen(s))k+='|'+s.layoutRevision+':'+(World.streamClosed(s)?World.streamSpread(s):'open');for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
+function layoutKey(s,obs=obstacles(s)){let k=obs.map(shapeKey).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage;if(Array.isArray(s.world?.adminClosedAreas)&&s.world.adminClosedAreas.length)k+='|'+s.world.adminClosedAreas.join(',');if(World.streamPreviewOpen(s))k+='|'+s.layoutRevision+':'+(World.streamClosed(s)?World.streamSpread(s):'open');for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
 const EDGE_POINTS=4096,EDGE_LIMIT=36000;
 // Fixed waypoints meet the same obstacles on later routes. The crowd and caller's temporary bounds
 // are still checked for every candidate; a link can differ by direction when a friend can walk out.
@@ -209,10 +211,10 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
   const r=.4*(diameter(actor)+diameter(p));
   return distance(p,end)<r-2e-8&&distance(p,start)>r;
  }))return null;
- const stream=World.streamRouteGeometry(s);
+ const stream=activeStream(s);
  const size=friend?diameter(friend)*.55:0;
  const footprints=obs.map(z=>{const extra=size&&STONES.includes(z.type||z.id)?size:0;return {rx:z.rx+extra,ry:z.ry+extra*.2};});
- const search={pad:size,footprints,box:World.walk(s),ice:iceAccess(s,id),stream,closed:!!stream&&World.streamClosed(s),walls:Shelter.pathWalls(s,friend?.shelter)};
+ const search={pad:size,footprints,box:World.accessTravel(s),ice:iceAccess(s,id),stream,closed:!!stream&&World.streamClosed(s),walls:Shelter.pathWalls(s,friend?.shelter)};
  const walk=q=>walkable(s,q,id,null,obs,search.pad,true,search);
  const clearDynamic=(a,b)=>avoidsBounds(a,b,bounds)&&(!actor||clearFriends(s,actor,a,b));
  const clear=(a,b)=>clearDynamic(a,b)&&segment(s,a,b,id,obs,search);
@@ -282,11 +284,14 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
 function placement(s,id,p,correct=true){
  const pet=s.individuals.find(x=>x.id===id);if(!pet||!pet.active||pet.mounted)return {ok:false,message:'지금은 옮길 수 없어요.'};
  if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return {ok:false,message:'정원 안의 자리를 골라주세요.'};
- const usable=q=>{if(World.inWater(s,q)&&!World.iceEntry(s))return false;const f=Shelter.cover(s,q);let world=s;if(f){if(!Shelter.fits(f,pet,q)||Shelter.ledger(s,f,id).free<Shelter.units(pet))return false;if(s.individuals.some(z=>z.id!==id&&z.active&&(Shelter.overlap(pet,q,z)||z.shelter?.facilityId===f.id&&Shelter.overlap(pet,q,z,z.shelter))))return false;world={...s,individuals:s.individuals.map(z=>z.id===id?{...z,shelter:{...z.shelter,facilityId:f.id,phase:'entering'}}:z)};}return walkable(world,q,id)&&!s.individuals.some(x=>x.active&&x.id!==id&&distance(x,q)<(diameter(pet)+diameter(x))/2)&&route(world,q,socket(world,'spring'),id)&&route(world,q,socket(world,'shelter'),id);};
+ const box=World.accessWalk(s);
+ const facilities=s.shelters?.facilities||[];
+ const doors=World.areaContains(s,facilities[0])?[socket(s,'shelter')]:facilities.filter(f=>World.areaContains(s,f)).map(f=>Shelter.entry(f));
+ const usable=q=>{if(!World.inside(s,q,box)||World.inWater(s,q)&&!World.iceEntry(s))return false;const f=Shelter.cover(s,q);let world=s;if(f){if(!Shelter.fits(f,pet,q)||Shelter.ledger(s,f,id).free<Shelter.units(pet))return false;if(s.individuals.some(z=>z.id!==id&&z.active&&(Shelter.overlap(pet,q,z)||z.shelter?.facilityId===f.id&&Shelter.overlap(pet,q,z,z.shelter))))return false;world={...s,individuals:s.individuals.map(z=>z.id===id?{...z,shelter:{...z.shelter,facilityId:f.id,phase:'entering'}}:z)};}return walkable(world,q,id)&&!s.individuals.some(x=>x.active&&x.id!==id&&distance(x,q)<(diameter(pet)+diameter(x))/2)&&route(world,q,socket(world,'spring'),id)&&(!doors.length||doors.some(door=>route(world,q,door,id)));};
  if(usable(p))return {ok:true,x:p.x,y:p.y,corrected:false};
  if(correct){for(let r=GU/4;r<=GU+1e-9;r+=GU/4)for(let k=0;k<16;k++){const a=k*Math.PI/8,q={x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r/ASPECT};if(usable(q))return {ok:true,...q,corrected:true};}}
- if(!World.inside(s,p))return {ok:false,message:'숲 안쪽의 빈자리를 골라주세요.'};
- if(World.inStream(s,p)||World.inWater(s,p)&&!World.iceEntry(s))return {ok:false,message:'물 위에는 놓을 수 없어요. 가까운 땅을 골라주세요.'};
+ if(!World.inside(s,p,box))return {ok:false,message:'숲 안쪽의 빈자리를 골라주세요.'};
+ if(World.areaOpen(s,'creek')&&World.inStream(s,p)||World.inWater(s,p)&&!World.iceEntry(s))return {ok:false,message:'물 위에는 놓을 수 없어요. 가까운 땅을 골라주세요.'};
  return {ok:false,message:'바위나 친구를 피해 걸어갈 수 있는 자리를 골라주세요.'};
 }
 function gait(p,s){if(s.weather.wind>=60)return {kind:p.energy<40?'walk':'run',speed:GU*(p.energy<40?1:1.6)};
@@ -340,7 +345,7 @@ function leisureGoal(s,p){
     p.drinkCycle||p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=10||
     t.arrivedAt!=null||t.heat||t.lake||t.puddle||t.perch||t.shelf||t.ice||t.board||
     Object.values(Obj().needs(p,{...p.objectNeeds})).some(Boolean))return null;
- return t.shore??t;
+ return World.strollGoal(t);
 }
 function travelGoal(s,p){
  if(Shelter.waitingAtDoor(s,p))return null;
@@ -349,7 +354,7 @@ function travelGoal(s,p){
  const t=p.objectTask;
  if(t)return t.object!=='shelter'&&!t.arrived?t:null;
  const r=p.stroll;
- return r?.arrivedAt==null&&!r?.board?r:null;
+ return r?.arrivedAt==null&&!r?.board?(r?.windMeadow?World.strollGoal(r):r):null;
 }
 function approach(from,to){
  const length=to?distance(from,to):0;

@@ -192,7 +192,7 @@ function validate(s){
   if(!phases.includes(a.phase)||typeof a.id!=='string'||!/^social-\d+$/.test(a.id)||Number(a.id.slice(7))>v.serial||sessionIds.has(a.id)||a.key!==a.type+':'+[...a.ids].sort().join(':')||a.layout!==s.layoutRevision)fail();
   if(a.countAtEffect!==undefined&&(a.countAtEffect!==true||a.type==='A12'))fail();
   const ps=a.ids.map(id=>s.individuals.find(p=>p.id===id));
-  if(a.type==='A04'?!['bonbon','superbum'].includes(ps[0].species):a.type==='CANOPY'?ps[0].species!=='neolbi':ps.slice(0,2).some(p=>p.species!=='neolbi'))fail();if(a.seat&&(!World.inside(s,a.seat,World.bounds(s))))fail();
+  if(a.type==='A04'?!['bonbon','superbum'].includes(ps[0].species):a.type==='CANOPY'?ps[0].species!=='neolbi':ps.slice(0,2).some(p=>p.species!=='neolbi'))fail();if(a.seat&&(!World.inside(s,a.seat,World.travelBounds(s))))fail();
   for(const k of ['elapsed','started','steps','total','rain'])if(!finite(a[k]))fail();
   if(a.started>s.worldTick||!Number.isInteger(a.steps)||a.steps>(a.type==='A04'?5:20)||a.total>10||a.rain>a.total||!finite(a.lastTick,-1,s.worldTick)||(a.processedTick!==undefined&&!finite(a.processedTick,0,s.worldTick))||(a.observed!==undefined&&!finite(a.observed,0,20)))fail();
   a.ids.forEach(id=>used.add(id));sessionIds.add(a.id);

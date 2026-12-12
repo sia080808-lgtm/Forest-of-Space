@@ -47,8 +47,9 @@ test('the scrolling map keeps its width through unlocks and isolates the creek e
  assertWidth();
 });
 
-test('the south scroll preview extends the camera and reclamps it when closed',()=>{
- const {scene,s,calls}=sceneFixture(),W=F.World;
+test('the south scroll preview draws independent scenery and reclamps the camera when closed',()=>{
+ const {scene,s,calls,sandbox}=sceneFixture(),W=F.World;
+ sandbox.ForestEffects={canvas:()=>sandbox.document.createElement('canvas')};
  const admin=require('../../app/src/main/assets/web/admin.js');
  admin.run(F,s,'openCreek');
  const cam=scene.camera,world=W.bounds(s);
@@ -60,11 +61,18 @@ test('the south scroll preview extends the camera and reclamps it when closed',(
  cam.pan(0,-10000);
  a.ok(cam.cy>world.y1);
  const view={x0:1,y0:3.4,x1:2.3,y1:5},cal={id:'summer',blend:1};
- scene.assets['prop_maple-1']={width:40,height:40};
- scene.assets['prop_ginkgo-1']={width:40,height:40};
+ const tall={width:640,height:421},low={width:640,height:199},arch={width:1000,height:356};
+ Object.assign(scene.assets,{windMeadowGrass:tall,windMeadowGrassLow:low,windMeadowArch:arch});
  calls.length=0;
- scene.drawSouthScrollPreview(scene.ctx,scene.w,scene.h,s,cal,view);
- a.equal(calls.filter(x=>x.k==='drawImage').length,4);
+ const before=JSON.stringify(s),layers=[];
+ scene.drawSouthScrollPreview(scene.ctx,scene.w,scene.h,s,cal,view,layers);
+ a.equal(calls.filter(x=>x.k==='drawImage').length,0);
+ for(const layer of layers)layer.paintMeadow();
+ const draws=calls.filter(x=>x.k==='drawImage').map(x=>x.args[0]);
+ a.equal(draws.filter(image=>image===arch).length,1);
+ a.equal(layers[draws.indexOf(arch)].at,W.WIND_MEADOW.arch.y);
+ a.ok(draws.includes(tall)&&draws.includes(low));
+ a.equal(JSON.stringify(s),before);
 
  admin.run(F,s,'southScrollPreview',false);
  scene.syncWorld(world);

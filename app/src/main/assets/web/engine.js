@@ -34,7 +34,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.83', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.84', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -580,6 +580,11 @@ function objectDrafts(s,positions={}){
 }
 const onlyReeds=positions=>Object.keys(positions).length>0&&Object.keys(positions).every(World.Reeds.is);
 function layoutPlan(s,positions,seedlings=true,previewRouteFor=null){
+ if(s.world?.adminClosedAreas?.length){
+  if(Object.values(positions).some(p=>!World.areaContains(s,p)))throw Error('닫힌 구역에는 사물을 놓을 수 없어요.');
+  // Validate the complete owned layout, including furniture that is hidden in the admin preview.
+  s=World.withOwnedAreas(s);
+ }
  const reeds=World.Reeds.plan(s,positions);
  s=World.streamDryState(s);
  if(onlyReeds(positions)){
@@ -667,6 +672,7 @@ function routeIssue(text,label,point){
  return error;
 }
 function checkShelterAccess(s,next,approaches=Sh.springApproaches(next,Space)){
+ s=World.withOwnedAreas(s);next=World.withOwnedAreas(next);
  let before;
  for(const f of next.shelters.facilities){
   if(f.base)continue;
@@ -778,12 +784,14 @@ const STORABLE=Object.freeze(['moss','rock','shade','crevice']);
 function storeTree(s,id){
  const t=Trees.active(s).find(q=>q.id===id);
  if(!t)throw Error('숲에 놓인 나무가 아니에요.');
+ if(!World.areaContains(s,t))throw Error('나무가 있는 구역을 먼저 열어 주세요.');
  Trees.assignPerch(s,id,null);
  t.stored=true;Friendship.cancel(s);s.layoutRevision++;event(s,'layout',Trees.name(id)+' · 보관함에 넣었어요.');return s;
 }
 function storeReed(s,id){
  const R=World.Reeds,reed=R.at(s,id);
  if(!reed)throw Error('숲에 심은 갈대 군락이 아니에요.');
+ if(!World.areaContains(s,reed))throw Error('갈대가 있는 구역을 먼저 열어 주세요.');
  const {shellAt,...record}=reed;
  s.world.reeds=R.all(s).filter(r=>r.id!==id);
  s.world.storedReeds=[...R.stored(s),record];
@@ -794,6 +802,8 @@ function storeReed(s,id){
 }
 const storedReed=(s,id)=>World.Reeds.stored(s).find(r=>r.id===id);
 function restoreReedPlan(s,reed,point){
+ if(!World.areaContains(s,point))throw Error('닫힌 구역에는 갈대를 심을 수 없어요.');
+ s=World.withOwnedAreas(s);
  const reeds=World.Reeds.plan(s,{[reed.id]:point},reed);
  const dry=World.streamDryState(s),next={...dry,world:{...dry.world,reeds}};
  checkCreekHabitat(dry,next,[point]);
@@ -802,8 +812,11 @@ function restoreReedPlan(s,reed,point){
  return reeds;
 }
 function storeObject(s,id){if(Trees.kind(id))return storeTree(s,id);if(World.Reeds.is(id))return storeReed(s,id);if(!STORABLE.includes(Obj.kindOf(id)))throw Error(id==='spring'?'샘터는 숲에 꼭 있어야 해요.':id==='litter'?'낙엽 자리는 거름이 모이는 곳이라 숲에 두어요.':'보관할 수 없는 자리예요.');const i=s.patches.findIndex(p=>p.id===id);if(i<0)throw Error('이미 보관함에 있어요.');
+ if(!World.areaContains(s,s.patches[i]))throw Error('사물이 있는 구역을 먼저 열어 주세요.');
  Social.invalidate(s);Obj.invalidate(s);const [p]=s.patches.splice(i,1);(s.objects.stored??=[]).push(p);for(const q of s.individuals)delete q.motion;s.layoutRevision++;Obj.relayout(s);event(s,'layout',p.name+' · 보관함에 넣었어요. 물은 그대로 남아 있어요.');return s;}
 function validateRestore(s,id,point){
+ if(!World.areaContains(s,point))throw Error('닫힌 구역에는 사물을 놓을 수 없어요.');
+ s=World.withOwnedAreas(s);
  const reed=storedReed(s,id);
  if(reed){restoreReedPlan(s,reed,point);return;}
  const tree=Trees.stored(s).find(t=>t.id===id);
@@ -912,7 +925,7 @@ function relocate(s,id,point,{assist=false}={}){
  event(s,'move',p.name+' · 새로운 자리를 살펴봐요.',{individual:id});return s;
 }
 function needSouthernStream(s){
- if(!World.streamPreviewOpen(s))throw Error('시냇가를 발견하면 물길을 편집할 수 있어요.');
+ if(!World.areaOpen(s,'creek'))throw Error('시냇가를 열면 물길을 편집할 수 있어요.');
 }
 
 function buyWaterwayKit(s){
@@ -936,7 +949,7 @@ function previewWaterway(s,draft){
 function friendTravelInfo(s,p){
  if(!p?.active||p.mounted||p.motion?.tick!==s.worldTick||['held','land'].includes(p.motion.kind))return null;
  const motion=p.motion,goal=motion.destination,f=Sh.facility(s,p.shelter?.facilityId),task=p.objectTask,stroll=p.stroll;
- const point=World.inside(s,goal,World.bounds(s))&&!motion.arrived&&!motion.shelterQueue&&Space.distance(p,goal)>.001?goal:null;
+ const point=World.inside(s,goal,World.accessTravelBounds(s))&&!motion.arrived&&!motion.shelterQueue&&Space.distance(p,goal)>.001?goal:null;
  let note='';
  if(motion.shelterQueue)note='쉼터 입구가 비길 기다려요.';
  else if(World.streamClosed(s)&&(motion.floodBlocked||point&&p.creekRouteChange)){
@@ -949,7 +962,7 @@ function friendTravelInfo(s,p){
  const object=task?.object;
  const name=f?(p.shelter.phase==='exiting'?'쉼터 바깥':Sh.name(f)):
   object&&Space.distance(task,goal??task)<.02?(object==='spring'?'기본 샘터':Obj.kindOf(object)==='spring'?'샘터 '+object.at(-1):Obj.nameOf(object)):
-   stroll?.creek?CreekNeighbors.caption(stroll.creek):stroll?.lake?'호숫가':stroll?.shelf?'돌 선반':stroll?.perch?Trees.name(stroll.perch):null;
+   stroll?.creek?CreekNeighbors.caption(stroll.creek):stroll?.windMeadow?'바람 들판':stroll?.lake?'호숫가':stroll?.shelf?'돌 선반':stroll?.perch?Trees.name(stroll.perch):null;
  return note||point?{note,point,label:name||'목적지'}:null;
 }
 
@@ -1242,7 +1255,7 @@ function valid(s){
   throw Error('다시 시작 전 숲 기록을 확인해 주세요.');
  if(!s||s.schema!==1||s.app!=='ForestOfSpace'||s.rules!==RULES)throw Error('이 버전에서 읽을 수 있는 여백의 숲 백업이 아니에요.');
  const finite=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max;
- World.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);const wb=World.bounds(s);
+ World.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);const travel=World.travelBounds(s);
  if(!finite(s.savedAt)||!finite(s.worldTick)||!Number.isInteger(s.worldTick)||!finite(s.layoutRevision)||!['game','landscape'].includes(s.mode)||typeof s.started!=='boolean')throw Error('시계 또는 모드 기록이 올바르지 않아요.');
  if(!s.weather||!['sun','cloud','rain','fog','snow'].includes(s.weather.kind)||!finite(s.weather.remaining,0,240)||!finite(s.weather.streak,1,2)||!finite(s.weather.intensity,0,100)||!finite(s.weather.wind,0,100)||!finite(s.weather.strongSeconds)||!finite(s.weather.transition,0,10)||!Number.isFinite(s.weather.lastRainEnd))throw Error('날씨 기록을 확인해 주세요.');
  for(const key of ['afterRainPlayedAt','afterRainSharedAt']){
@@ -1258,7 +1271,7 @@ function valid(s){
  if(allPatches.some(q=>q.flip!==undefined&&typeof q.flip!=='boolean'))throw Error('사물 방향을 확인해 주세요.');
  validateLayout(s,{});
  if(!Array.isArray(s.individuals)||s.individuals.length<1||s.individuals.length>50||s.individuals.filter(p=>p.active).length>50||new Set(s.individuals.map(p=>p.id)).size!==s.individuals.length)throw Error('친구의 식별 기록이 올바르지 않아요.');
- for(const p of s.individuals){if(typeof p.id!=='string'||!/^[-A-Za-z0-9_]{1,100}$/.test(p.id)||typeof p.name!=='string'||p.name.length>40||!Social.supported.includes(p.species)||typeof p.active!=='boolean'||typeof p.mounted!=='boolean'||typeof p.drinkCycle!=='boolean'||!['wander','drink','rest','groom','feed','play'].includes(p.action)||!finite(p.x,wb.x0,wb.x1)||!finite(p.y,wb.y0,wb.y1)||!finite(p.actionSeconds,-10,1000)||!finite(p.wetSeconds)||!p.first)throw Error('친구 기록을 확인해 주세요.');
+ for(const p of s.individuals){if(typeof p.id!=='string'||!/^[-A-Za-z0-9_]{1,100}$/.test(p.id)||typeof p.name!=='string'||p.name.length>40||!Social.supported.includes(p.species)||typeof p.active!=='boolean'||typeof p.mounted!=='boolean'||typeof p.drinkCycle!=='boolean'||!['wander','drink','rest','groom','feed','play'].includes(p.action)||!finite(p.x,travel.x0,travel.x1)||!finite(p.y,travel.y0,travel.y1)||!finite(p.actionSeconds,-10,1000)||!finite(p.wetSeconds)||!p.first)throw Error('친구 기록을 확인해 주세요.');
   if(p.target!==null&&p.target!=='spring'&&!PATCHES.some(z=>z.id===p.target)&&!((Obj.isCopy(p.target)||Obj.isPile(p.target))&&Obj.patch(s,p.target)))throw Error('이동 목적지가 올바르지 않아요.');
   for(const k of ['B','energy','mood','nutrition','damage','burden'])if(!finite(p[k],0,100))throw Error('생활 상태가 범위를 벗어났어요.');
   if(p.tornLeaves!==undefined&&typeof p.tornLeaves!=='boolean')throw Error('잎손상 외형 기록을 확인해 주세요.');
@@ -1268,7 +1281,7 @@ function valid(s){
    throw Error('쉼터에 데려다준 기억을 확인해 주세요.');
   CreekNeighbors.validateRest(s,p);
   const routeChange=p.creekRouteChange;
-  if(routeChange!==undefined&&(!routeChange||!Number.isSafeInteger(routeChange.tick)||routeChange.tick<0||routeChange.tick>s.worldTick||!World.inside(s,routeChange.point,wb)))
+  if(routeChange!==undefined&&(!routeChange||!Number.isSafeInteger(routeChange.tick)||routeChange.tick<0||routeChange.tick>s.worldTick||!World.inside(s,routeChange.point,travel)))
    throw Error('시냇가 이동 기록을 확인해 주세요.');
   if(p.rainSipAfter!==undefined&&(!Number.isSafeInteger(p.rainSipAfter)||!finite(p.rainSipAfter)))throw Error('빗물 마시기 대기 기록을 확인해 주세요.');
   if(p.next_personality_tick!==undefined&&!finite(p.next_personality_tick))throw Error('성격 연출 대기 기록을 확인해 주세요.');
@@ -1306,7 +1319,7 @@ function submergesLitter(s,before,after){
 }
 function updateUntouchedWaterway(s){
  const current=s.world.waterway;
- if(!World.streamPreviewOpen(s)||!current||current.bank||current.objects.length!==1||
+ if(!World.areaOpen(s,'creek')||!current||current.bank||current.objects.length!==1||
     current.objects[0].stored||s.world.storedCreekBanks?.length)return;
  const old=Waterway.snap(Waterway.previousDefaults());
  if(!Waterway.samePoints(current,old)||!sameCreekPosition(current.objects[0],old.objects[0]))return;
