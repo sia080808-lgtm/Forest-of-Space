@@ -13,6 +13,7 @@ const clamp=(x,min=0,max=1)=>Math.max(min,Math.min(max,x));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const smooth=t=>t*t*(3-2*t);
 const point=p=>({x:p.x,y:p.y});
+const faceAlong=(dx,previous)=>Math.abs(dx)>1e-6?Math.sign(dx):previous;
 const state=s=>s.world?.meadowGobi;
 const isPile=id=>typeof id==='string'&&/^gobi-soil-[1-9]\d*$/.test(id);
 function active(s){
@@ -55,7 +56,7 @@ function routeStep(s,a,goal,obs,basins){
   const q={x:a.x+step*Math.cos(angle),y:a.y+step*Math.sin(angle)/1.6};
   const half={x:(a.x+q.x)*.5,y:(a.y+q.y)*.5};
   if(!onLand(s,q,obs,basins)||!onLand(s,half,obs,basins)||!Space.segment(s,a,q,null,obs))continue;
-  if(Math.abs(q.x-a.x)>.008)a.facing=Math.sign(q.x-a.x);
+  a.facing=faceAlong(q.x-a.x,a.facing);
   a.x=q.x;a.y=q.y;
   return true;
  }
@@ -250,7 +251,7 @@ function poses(s,time,reduced){
    a.mode==='out'?1-smooth(clamp(age/1.23)):0;
   const hop=moving&&!reduced&&!depth?Math.pow(Math.max(0,Math.sin(phase*Math.PI*2)),1.35)*(a.mode==='play'?5.9:3.6):0;
   return {id:a.id,x:lerp(from.x,a.x,fraction),y:lerp(from.y,a.y,fraction),depth,
-   face:a.facing,hop,sway:reduced?0:Math.sin(phase*Math.PI)*(.065+hop*.017),
+   face:faceAlong(a.x-from.x,a.facing),hop,sway:reduced?0:Math.sin(phase*Math.PI)*(.065+hop*.017),
    flutter:reduced?0:playFlutter(g.play,a,time),
    scatter:reduced?0:['down','out'].includes(a.mode)?Math.sin(clamp(age/1.35)*Math.PI):0};
  });
