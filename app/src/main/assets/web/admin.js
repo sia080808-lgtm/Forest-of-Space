@@ -115,7 +115,7 @@ function summon(F,s,species){const R=F.Recruitment;R.init(s);if(!R.ids.includes(
 function welcome(F,s,species){summon(F,s,species);const v=s.recruitment.visitor;v.ready=true;const p=F.Recruitment.settle(s,F.event);p.active=true;return F.Recruitment.josa(p.name,'이','가')+' 바로 정원에 들어왔어요.';}
 function dismiss(F,s){if(!s.recruitment?.visitor)throw Error('기다리는 손님이 없어요.');F.Recruitment.defer(s,F.event);return '입구의 손님을 돌려보냈어요.';}
 // unlocks
-function fillLake(F,s){const n=F.World.fillLake(s);if(n===null)throw Error('호수 물가가 아직 열리지 않았어요.');if(n===0)throw Error('지금은 더 채울 게 없어요(겨울이거나 이미 가득해요).');return '호수에 연꽃과 물가 이웃을 '+n+'개 채웠어요.';}
+function fillLake(F,s){if(!F.World.areaOpen(s,'lakeshore'))throw Error('호수 물가가 아직 열리지 않았어요.');const n=F.World.fillLake(s);if(n===0)throw Error('지금은 더 채울 게 없어요(겨울이거나 이미 가득해요).');return '호수에 연꽃과 물가 이웃을 '+n+'개 채웠어요.';}
 function openLake(F,s){if(!F.World.openLake(s))throw Error('호수 물가는 이미 열려 있어요.');return '숲 동쪽에 물가가 열렸어요.';}
 function openCreek(F,s){
  const W=F.World;
@@ -127,12 +127,88 @@ function openCreek(F,s){
  F.discoverCreek(s);
  return '시냇가를 열었어요.';
 }
+const AREA_NAMES=Object.freeze({lakeshore:'동쪽 호수',south:'남쪽 숲',creek:'시냇가',meadow:'바람 들판',lower:'들판 아래'});
+function settleClosedAreas(F,s,next){
+ const W=F.World,oldBox=W.accessTravelBounds(s),box=W.accessTravelBounds(next);
+ if(oldBox.x1===box.x1&&oldBox.y0===box.y0&&oldBox.y1===box.y1)return;
+ const outside=q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&!W.inside(next,q,box);
+ const walk=W.accessTravel(next);
+ const candidates=[];
+ for(let y=walk.y0+.07;y<walk.y1-.03;y+=.09)
+  for(let x=walk.x0+.07;x<walk.x1-.03;x+=.11)candidates.push({x,y});
+ if(!W.areaOpen(next,'lakeshore'))F.Swim.cancel(next);
+ const visit=next.recruitment?.visitor;
+ if(outside(visit?.pet)||outside(visit?.journey?.goal))F.Recruitment.defer(next,F.event);
+ for(const session of [...next.social.sessions])if(outside(session.seat))F.Social.cancel(next,session.ids[0]);
+ for(const p of next.individuals){
+  const r=p.stroll,goal=W.strollGoal(r);
+  const lostStroll=outside(r)||outside(goal)||r?.windMeadow&&!W.areaOpen(next,'meadow')||
+   r?.creek&&!W.areaOpen(next,'creek')||r?.south&&!W.areaOpen(next,'south')||
+   (r?.lake||r?.ice||r?.board)&&!W.areaOpen(next,'lakeshore');
+  if(lostStroll){F.Objects.release(next,p,'interrupt');delete p.stroll;p.nextObjectChoice=next.worldTick;}
+  const facility=F.Shelter.facility(next,p.shelterRequest?.facilityId??p.shelter?.facilityId);
+  const object=F.Objects.patch(next,p.objectTask?.object);
+  if(outside(p.objectTask)||outside(object)||outside(facility)){
+   F.Objects.release(next,p,'layout');delete p.shelterRequest;delete p.walkPlan;
+   if(outside(facility))F.Shelter.release(p,next.worldTick);
+   if(next.shelters.nextGuest===p.id)delete next.shelters.nextGuest;
+  }
+  if(lostStroll||p.walkPlan?.pts?.some(outside)||outside({x:p.walkPlan?.tx,y:p.walkPlan?.ty}))delete p.walkPlan;
+  if(outside(p.creekRouteChange?.point))delete p.creekRouteChange;
+  if(outside(p.guideTo))delete p.guideTo;
+  if(lostStroll||outside(p.motion?.destination)||p.motion?.path?.some(outside))delete p.motion;
+  if(!outside(p))continue;
+  if(!p.active){Object.assign(p,{x:.5,y:.55});delete p.motion;continue;}
+  // A mounted friend keeps its status but needs a dry anchor on the part of the map that is open.
+  const mounted=p.mounted;
+  if(mounted)p.mounted=false;
+  const ordered=candidates.map(q=>[F.Space.distance(p,q),q]).sort((a,b)=>a[0]-b[0]);
+  const landing=ordered.find(([,q])=>F.Space.placement(next,p.id,q,false).ok)?.[1];
+  if(!landing)throw Error('친구가 돌아갈 빈자리가 생기면 구역을 닫을 수 있어요.');
+  F.relocate(next,p.id,landing);
+  p.mounted=mounted;
+ }
+}
+function area(F,s,id,on){
+ const W=F.World,index=W.ADMIN_AREAS.indexOf(id);
+ if(index<0||typeof on!=='boolean')throw Error('관리자 구역 설정을 확인해 주세요.');
+ if(on&&!W.areaReady(s,id))throw Error(AREA_NAMES[W.ADMIN_AREAS[index-1]]+'부터 열어 주세요.');
+ const next=F.copyForTick(s),closed=new Set(next.world.adminClosedAreas??[]);
+ if(on){
+  closed.delete(id);
+  next.world.adminClosedAreas=[...closed];
+  if(id==='lakeshore')W.openLake(next);
+  if(id==='south'&&!W.southOpen(next)){
+   next.world.creekDiscovered??=false;
+   if(!F.Shelter.discoverSouth(next,F.event,{skipTime:true}))throw Error('남쪽 숲에 바위쉼터를 둘 자리가 없어요.');
+  }
+  if(id==='creek'&&!W.streamPreviewOpen(next)){next.world.creekDiscovered??=false;F.discoverCreek(next);}
+  if(id==='meadow')next.world.southScrollPreview=true;
+  if(id==='lower')next.world.lowerScrollPreview=true;
+ }else if(W.areaOpen(s,id))closed.add(id);
+ if(closed.size)next.world.adminClosedAreas=W.ADMIN_AREAS.filter(key=>closed.has(key));
+ else delete next.world.adminClosedAreas;
+ if(!on)settleClosedAreas(F,s,next);
+ F.valid(next);
+ Object.assign(s,next);
+ if(on&&id==='meadow'&&!W.streamCrossings(s).length)return '바람 들판을 열었어요. 징검다리를 놓으면 친구가 건널 수 있어요.';
+ return AREA_NAMES[id]+' 구역을 '+(on?'열었어요.':'닫았어요.');
+}
 function southScrollPreview(F,s,open){
  if(typeof open!=='boolean')throw Error('남쪽 숲길 설정을 확인해 주세요.');
  if(open&&!F.World.streamPreviewOpen(s))throw Error('먼저 시냇가를 열어 주세요.');
- if(open)s.world.southScrollPreview=true;
- else delete s.world.southScrollPreview;
- return open?'남쪽 숲길을 열었어요. 시냇가 아래로 내려가 보세요.':'남쪽 숲길을 닫았어요.';
+ if(open){
+  s.world.southScrollPreview=true;
+  return F.World.streamCrossings(s).length?'남쪽 숲길을 열었어요. 시냇가 아래로 내려가 보세요.':
+   '남쪽 숲길을 열었어요. 징검다리를 놓으면 친구도 시냇가를 건널 수 있어요.';
+ }
+ if(!F.World.southScrollOpen(s))return '남쪽 숲길을 닫았어요.';
+ const next=F.copyForTick(s);
+ delete next.world.southScrollPreview;
+ delete next.world.lowerScrollPreview;
+ settleClosedAreas(F,s,next);
+ Object.assign(s,next);
+ return '남쪽 숲길을 닫았어요.';
 }
 function unlockShelter(F,s){F.Shelter.init?.(s);s.shelters.unlocked=true;return '쉼터 넓히기·더 짓기를 열었어요.';}
 function unlockObjects(F,s){for(const m of Object.values(s.objects.upgrades))m.unlocked=3;return '샘터·이끼·낙엽 자리 넓히기를 3단계까지 열었어요.';}
@@ -198,8 +274,8 @@ function skillShow(F,s,id){const S=typeof module==='object'?require('./skills.js
 function rockSun(F,s,full){const z=s.patches.find(p=>p.id==='rock');if(!z)throw Error('햇살 바위가 없어요.');z.sun=full?100:0;return full?'햇살 바위에 볕을 가득 채웠어요.':'햇살 바위의 볕을 비웠어요.';}
 function climateAuto(F,s){delete s.environment.climateMode;delete s.environment.pendingClimate;return '기후가 다시 계절마다 바뀌어요.';}
 // fireflies right away: the first summer night, clear and calm, and the fireflies out
-function fireflies(F,s){if(!F.World.lakeOpen(s))throw Error('호수 물가가 아직 열리지 않았어요.');const E=F.Environment;if(E.season(s)!=='summer')season(F,s,1);time(F,s,'night');weather(F,s,'sun');s.world.lake.fx??={};s.world.lake.fx.fire={night:Math.floor((s.worldTick-620)/1200),on:true,seen:false};return '여름 밤으로 옮기고 반딧불을 띄웠어요.';}
-const ACTIONS=Object.freeze({skillShow,time,advance,season,weather,wind,intensity,climate,climateAuto,level,resetLevels,stats,set,skillReady,summon,welcome,dismiss,openLake,openCreek,southScrollPreview,fillLake,fireflies,unlockShelter,unlockObjects,spring,compost,leaves,floorLeaves,rockSun,creature,clearCreatures});
+function fireflies(F,s){if(!F.World.areaOpen(s,'lakeshore'))throw Error('호수 물가가 아직 열리지 않았어요.');const E=F.Environment;if(E.season(s)!=='summer')season(F,s,1);time(F,s,'night');weather(F,s,'sun');s.world.lake.fx??={};s.world.lake.fx.fire={night:Math.floor((s.worldTick-620)/1200),on:true,seen:false};return '여름 밤으로 옮기고 반딧불을 띄웠어요.';}
+const ACTIONS=Object.freeze({skillShow,time,advance,season,weather,wind,intensity,climate,climateAuto,level,resetLevels,stats,set,skillReady,summon,welcome,dismiss,openLake,openCreek,southScrollPreview,area,fillLake,fireflies,unlockShelter,unlockObjects,spring,compost,leaves,floorLeaves,rockSun,creature,clearCreatures});
 function run(F,s,name,...args){const fn=ACTIONS[name];if(!fn)throw Error('알 수 없는 관리자 기능이에요.');const msg=fn(F,s,...args);F.event(s,'admin','관리자 · '+msg);return msg;}
 const RAIN_MOTIONS=Object.freeze({
  rainLook:'웅덩이 살펴보기',rainSolo:'혼자 물장구',rainPair:'함께 물장구',rainShake:'잎 물방울 털기'

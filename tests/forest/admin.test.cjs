@@ -30,7 +30,7 @@ test('AD-03 unlocks and objects',()=>{const s=game();A.run(F,s,'openLake');a.ok(
  const b0=bal(s);A.run(F,s,'spring',false);a.equal(s.spring.water,0);A.run(F,s,'spring',true);a.ok(Math.abs(bal(s)-b0)<1e-9);A.run(F,s,'compost');A.run(F,s,'leaves');A.run(F,s,'clearCreatures');F.valid(s);
  a.ok(s.events.some(e=>e.type==='admin'));a.throws(()=>A.run(F,s,'nope'),/관리자/);});
 
-test('admin can prepare the creek and toggle the saved south scroll without extending playable ground',()=>{
+test('admin can open the south walk and return friends safely when closing it',()=>{
  const s=game(),W=F.World,tick=s.worldTick;
  a.equal(W.southScrollOpen(s),false);
  a.throws(()=>A.run(F,s,'southScrollPreview',true),/시냇가/);
@@ -44,14 +44,24 @@ test('admin can prepare the creek and toggle the saved south scroll without exte
  A.run(F,s,'southScrollPreview',true);
  a.ok(W.southScrollOpen(s));
  a.deepEqual(W.bounds(s),bounds);
- a.equal(F.Space.walkable(s,point),false);
+ a.equal(W.travelBounds(s).y1,W.SOUTH_SCROLL_END);
+ a.equal(F.Space.walkable(s,point),true);
+ a.equal(F.Space.placement(s,s.individuals[0].id,point,false).ok,false);
  a.equal(W.regionAt(s,point),undefined);
+ Object.assign(s.individuals[0],W.WIND_MEADOW.rest);
+ F.valid(s);
  const saved=F.migrate(JSON.parse(JSON.stringify(s)),0);
  a.ok(W.southScrollOpen(saved));
+ a.equal(saved.individuals[0].y,W.WIND_MEADOW.rest.y);
+ const water=F.totalWater(saved);
  A.run(F,saved,'southScrollPreview',false);
  a.equal(W.southScrollOpen(saved),false);
  a.ok(W.streamPreviewOpen(saved));
  a.deepEqual(W.bounds(saved),bounds);
+ a.deepEqual(W.travelBounds(saved),bounds);
+ a.equal(F.Space.walkable(saved,point),false);
+ a.ok(F.Space.walkable(saved,saved.individuals[0],saved.individuals[0].id));
+ a.equal(F.totalWater(saved),water);
  F.valid(saved);
 });
 
@@ -78,4 +88,72 @@ test('season preview shows sixteen day selections without rewriting the garden c
  const dry=A.seasonPreview(F,s,3,4).state;
  a.equal(F.World.iceState(dry).stage,'water');
  a.ok(dry.patches.every(p=>p.snowWater===0));
+});
+
+test('admin area switches preserve ownership, save their child choices, and return friends to open ground',()=>{
+ const s=F.create(0,14),W=F.World;
+ s.sunlight.balance=500;
+ a.throws(()=>A.run(F,s,'area','lower',true),/바람 들판/);
+ const ends=[1.25,1.86,3.02,5.02,6.16];
+ for(const [index,id] of W.ADMIN_AREAS.entries()){
+  a.equal(W.areaReady(s,id),true);
+  A.run(F,s,'area',id,true);
+  a.deepEqual(W.ADMIN_AREAS.map(key=>W.areaOpen(s,key)),W.ADMIN_AREAS.map((_,i)=>i<=index));
+  a.equal(W.viewBounds(s).y1,ends[index]);
+ }
+ a.equal(W.accessTravelBounds(s).y1,W.SOUTH_SCROLL_END);
+ a.equal(F.Space.walkable(s,{x:1.58,y:5.7}),false);
+ F.placeStreamCrossing(s,{x:1.58,y:2.44});
+ F.layout(s,{moss:{x:.17,y:1.94}});
+ Object.assign(s.individuals[0],W.WIND_MEADOW.rest);
+ const owned=()=>({regions:s.world.regions,waterway:s.world.waterway,trees:s.world.trees,
+  patches:s.patches,facilities:s.shelters.facilities,water:F.totalWater(s)});
+ const prior=F.clone(owned());
+ A.run(F,s,'area','lower',false);
+ a.equal(s.individuals[0].y,W.WIND_MEADOW.rest.y);
+ A.run(F,s,'area','lakeshore',false);
+ a.ok(W.ADMIN_AREAS.every(id=>!W.areaOpen(s,id)));
+ a.equal(W.areaContains(s,{x:.17,y:1.94}),false);
+ a.equal(W.lakeOpen(s)&&W.southScrollOpen(s),true);
+ a.equal(W.inside(s,s.individuals[0],W.accessTravel(s)),true);
+ a.deepEqual(owned(),prior);
+ a.throws(()=>A.run(F,s,'fillLake'),/호수/);
+ a.throws(()=>F.storeObject(s,'moss'),/구역/);
+ a.throws(()=>F.layout(s,{rock:{x:.17,y:1.94}}),/닫힌 구역/);
+ const saved=F.migrate(JSON.parse(JSON.stringify(s)),0);
+ a.ok(W.ADMIN_AREAS.every(id=>!W.areaOpen(saved,id)));
+ a.ok(F.Shelter.plan(saved,'shelter-0','move',{x:.255,y:.29}));
+ A.run(F,saved,'area','lakeshore',true);
+ a.ok(W.ADMIN_AREAS.slice(0,-1).every(id=>W.areaOpen(saved,id)));
+ a.equal(W.areaOpen(saved,'lower'),false);
+ A.run(F,saved,'area','lower',true);
+ a.equal(W.viewBounds(saved).y1,W.LOWER_SCROLL_END);
+ a.deepEqual(saved.world.waterway.points,prior.waterway.points);
+ for(const [i,p] of saved.world.waterway.objects.entries()){
+  const old=prior.waterway.objects[i];
+  a.equal(p.id,old.id);
+  a.ok(F.Space.distance(p,old)<1e-9);
+ }
+ F.valid(saved);
+});
+
+test('closing individual bands blocks new routes and restores without changing stored content',()=>{
+ const s=F.create(0,14),W=F.World,start={x:.93,y:.59},geo={lakeshore:{x:1.36,y:-.01},south:{x:.17,y:1.4},creek:{x:.17,y:1.94},meadow:{x:1.6,y:4.49}};
+ s.sunlight.balance=500;
+ for(const id of W.ADMIN_AREAS)A.run(F,s,'area',id,true);
+ F.placeStreamCrossing(s,{x:1.58,y:2.44});
+ F.storeObject(s,'moss');
+ for(const [id,point] of Object.entries(geo)){
+  const copy=F.clone(s);
+  a.ok(F.Space.route(copy,start,point));
+  A.run(F,copy,'area',id,false);
+  a.equal(F.Space.route(copy,start,point),null);
+  a.throws(()=>F.unstoreObject(copy,'moss',point),/닫힌 구역/);
+  a.ok(copy.objects.stored.some(p=>p.id==='moss'));
+  A.run(F,copy,'area',id,true);
+  a.ok(F.Space.route(copy,start,point));
+  F.valid(copy);
+ }
+ const invalid=F.clone(s);invalid.world.adminClosedAreas=['south','south'];
+ a.throws(()=>F.migrate(invalid,0),/관리자 구역/);
 });

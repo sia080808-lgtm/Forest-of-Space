@@ -25,6 +25,74 @@ function hotWalk(kind){
  return {s,p};
 }
 
+test('a normal wind-meadow stroll uses a real bridge and the arch, rests, then returns',()=>{
+ const A=require('../../app/src/main/assets/web/admin'),s=game(3),p=s.individuals[0],W=F.World;
+ const {approach,arch,rest,northBank,walls}=W.WIND_MEADOW;
+ A.run(F,s,'openCreek');
+ A.run(F,s,'southScrollPreview',true);
+ A.run(F,s,'season',2);A.run(F,s,'time','morning');A.run(F,s,'weather','sun');A.run(F,s,'stats','all','full');
+ Object.assign(p,{x:arch.x,y:2.30,action:'wander',target:null});
+ a.equal(Space.route(s,p,approach,p.id),null);
+ a.equal(O.strollTarget(s,p,()=>0)?.windMeadow,undefined);
+ s.sunlight.balance=500;
+ F.placeStreamCrossing(s,{x:arch.x,y:2.44});
+ const walker={...p,species:'superbum'};
+ s.individuals[0]=walker;
+ a.ok(Space.walkable(s,arch,walker.id),'the largest friend fits the gap');
+ a.ok(Space.segment(s,approach,arch,walker.id));
+ a.ok(walls.every(wall=>!Space.walkable(s,wall,walker.id)));
+ s.individuals[0]=p;
+ const rolls=[.3,0];
+ O.choose(s,p,()=>rolls.shift()??.99);
+ a.equal(p.stroll?.windMeadow,1);
+ const flood=F.clone(s);
+ F.step(flood);
+ A.run(F,flood,'weather','rain');
+ flood.world.streamWater={rise:.719,closed:false};
+ F.step(flood);
+ a.equal(W.streamClosed(flood),true);
+ a.deepEqual(flood.individuals[0].creekRouteChange.point,approach);
+ F.valid(flood);
+ A.run(F,flood,'southScrollPreview',false);
+ a.equal(flood.individuals[0].creekRouteChange,undefined);
+ F.valid(flood);
+ const seen=new Map();
+ let rested=0;
+ for(let i=0;i<140&&p.stroll?.windMeadow;i++){
+  const before=p.stroll.windMeadow;
+  F.step(s);
+  if(before!==p.stroll?.windMeadow)seen.set(before,{x:p.x,y:p.y});
+  if(p.motion?.kind==='rest'&&p.stroll?.windMeadow===3){
+   rested++;
+   a.deepEqual({x:p.x,y:p.y},rest);
+   if(rested===1){
+    a.throws(()=>F.storeStreamCrossing(s,W.streamCrossings(s)[0].id),/돌아올 길이 막혀요/);
+    const saved=F.migrate(JSON.parse(JSON.stringify(s)),0);
+    a.deepEqual(saved.individuals[0].stroll,p.stroll);
+    const roster=F.clone(saved);
+    A.run(F,roster,'welcome','maria');
+    F.roster(roster,p.id,false);
+    a.equal(roster.individuals[0].stroll,undefined);
+    F.roster(roster,p.id,true);
+    a.ok(W.inside(roster,roster.individuals[0]));
+    F.valid(roster);
+    const thirsty=saved.individuals[0];
+    thirsty.B=8;
+    F.step(saved);
+    a.notEqual(thirsty.stroll?.windMeadow,3);
+    a.ok(thirsty.objectTask?.reason==='water'||thirsty.stroll?.lake==='drink');
+   }
+  }
+ }
+ a.equal(rested,13);
+ a.deepEqual(seen.get(1),approach);
+ a.deepEqual(seen.get(2),arch);
+ a.deepEqual(seen.get(4),arch);
+ a.ok(Space.distance(seen.get(5),northBank)<.001);
+ a.equal(O.strollTarget(s,p,()=>0)?.windMeadow,undefined);
+ F.valid(s);
+});
+
 test('after 15 hot seconds a friend finds nearby relief, walks there and rests for 24 seconds',()=>{
  for(const [kind,target,cooled] of [['shade','shade',65],['tree','shade',67],['shore','shore',69]]){
   const {s,p}=hotWalk(kind);
