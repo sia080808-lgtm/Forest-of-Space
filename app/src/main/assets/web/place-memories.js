@@ -12,13 +12,14 @@ const WALK_NOTES={
  'first-south':'처음으로 호숫가를 돌아 남쪽 빈터에 닿았어요.',
  fern:'북쪽 숲길에서 고사리 냄새를 맡았어요.',
  shore:'호숫가에 멈춰 물결을 바라봤어요.',
- meadow:'남쪽 빈터에 앉아 잠시 쉬었어요.'
+ meadow:'남쪽 빈터에 앉아 잠시 쉬었어요.',
+ creek:'시냇가에 머물며 잠시 쉬었어요.'
 };
 function rememberWalk(s,p){
  if(p.motion?.tick!==s.worldTick||!['idle','rest'].includes(p.motion.kind)||p.motion.distance||
   p.motion.quietSeat||p.motion.hangout)return;
  const place=Objects.strollPlace(s,p);
- if(!place)return;
+ if(!Object.hasOwn(WALK_NOTES,place))return;
  const age=s.worldTick-p.stroll.arrivedAt;
  if(age<SETTLED||age>=p.stroll.linger-1)return;
  if(place==='meadow'&&!Objects.strollPose(s,p)?.meadow)return;

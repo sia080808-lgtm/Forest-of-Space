@@ -671,6 +671,31 @@ test('a calm morning stroll actively chooses a creek bank, sits briefly, and yie
  }
 });
 
+test('a recorded creek walk can reopen the latest Android save with its progress and journal intact',()=>{
+ const s=F.migrate(localFriends(false)),[pet]=s.individuals;
+ s.sunlight.balance=338;
+ Object.assign(pet,{x:1.03,y:2.10,B:62,energy:73,nutrition:67,objectNeeds:{}});
+ const rolls=[.95,.05],target=F.Objects.strollTarget(s,pet,()=>rolls.shift()??.95);
+ assert.equal(target.creek,'creek-moss-log');
+ const since=s.worldTick;
+ pet.stroll={...target,arrivedAt:since,since,deadline:since+90,linger:12};
+ Object.assign(pet,{x:target.x,y:target.y});
+ F.advance(s,4);
+ const saved=JSON.parse(JSON.stringify(s));
+ const memory=saved.trailMemories?.creek;
+ assert.equal(memory?.individual,pet.id);
+ assert.deepEqual(memory.point,{x:target.x,y:target.y});
+ const loaded=F.migrate(saved,saved.savedAt);
+ assert.deepEqual(loaded.trailMemories,saved.trailMemories);
+ assert.deepEqual(loaded.world.regions,saved.world.regions);
+ assert.deepEqual(loaded.world.waterway.points,saved.world.waterway.points);
+ assert.deepEqual(loaded.patches,saved.patches);
+ assert.equal(loaded.worldTick,saved.worldTick);
+ assert.equal(loaded.sunlight.balance,338);
+ assert.match(F.PlaceMemories.trailStories(loaded).find(row=>row.id.startsWith('trail:creek:'))?.text??'',/시냇가/);
+ F.valid(loaded);
+});
+
 test('Today follows the kingfisher’s visible dive or reduced-motion perch without recording a sighting',()=>{
  const s=localFriends(false),Today=require(path.join(web,'today'));
  s.worldTick=2*F.Environment.SEASON_LEN+65;
