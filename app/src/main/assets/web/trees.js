@@ -192,10 +192,14 @@ function creekBank(s,t){
  const side=(t.x-anchor.x)*normal.x+(t.y-anchor.y)*1.6*normal.y>=0?1:-1;
  return {normal,side};
 }
-function spotError(s,t){
+function spotError(s,t,established=false){
  const type=kind(t.id),r=World.walk(s);
  if(t.flip!==undefined&&typeof t.flip!=='boolean')return '나무 방향을 확인해 주세요.';
  if(!unlocked(s,type))return type==='willow'?'호수가 열리면 수양버들을 심을 수 있어요.':unlockReason(s,type)+' 심을 수 있어요.';
+ if(type==='zelkova'&&World.southScrollOpen(s)&&World.inside(s,t,World.meadowTreeBounds)){
+  if(established||World.meadowTreeSite(s,t))return null;
+  return '고원에서는 시냇가에서 넘어오는 길목이나 고성 잔해 뒤편에 느티나무를 심어주세요.';
+ }
  if(!Number.isFinite(t.x)||!Number.isFinite(t.y)||t.x<r.x0+.10||t.x>r.x1-.10||t.y<r.y0+.055||t.y>r.y1-.08)return '나무를 숲 가장자리 안쪽에 심어주세요.';
  if(t.stored)return null;
  if(World.inStream(s,t))return '시냇물 밖에 나무를 심어주세요.';
@@ -223,10 +227,20 @@ function candidates(s,type,view){
   for(const y of [1.44,1.72,1.56,1.34,1.78])for(const x of [.05,.36,.67,.98,1.29,1.60,1.91,2.22,2.53,2.84,3.12])south.push({x,y});
   const north=[.14,.66,1.24,1.84,2.51,2.94].map((x,i)=>({x,y:i%2?-.54:-.42}));
   const meadow=[.21,.74,1.36,1.94,2.56,3.01].map((x,i)=>({x,y:i%2?2.17:2.29}));
+  const highland=[];
+  if(type==='zelkova'&&World.areaOpen(s,'meadow')){
+   const ruin=World.meadowRuin(s);
+   if(ruin)for(const dy of [-.15,-.23,-.29])for(const dx of [-.26,.26,0,-.39,.39])
+    highland.push({x:ruin.x+dx,y:ruin.y+dy});
+   for(const y of [3.14,3.31,3.44])for(const dx of [-.33,.33,-.58,.58])
+    highland.push({x:World.WIND_MEADOW.bank.x+dx,y});
+   if(view)highland.sort((a,b)=>Math.hypot(a.x-view.x,1.6*(a.y-view.y))-Math.hypot(b.x-view.x,1.6*(b.y-view.y)));
+  }
   const region=World.regionAt(s,view);
-  if(region==='north')return [...north,...forest,...south,...meadow];
-  if(view?.y>2)return [...meadow,...south,...forest,...north];
-  return region==='forest'?[...forest,...south,...north,...meadow]:[...south,...forest,...north,...meadow];
+  if(region==='north')return [...north,...forest,...south,...meadow,...highland];
+  if(view?.y>=3.03)return [...highland,...meadow,...south,...forest,...north];
+  if(view?.y>2)return [...meadow,...south,...forest,...north,...highland];
+  return region==='forest'?[...forest,...south,...north,...meadow,...highland]:[...south,...forest,...north,...meadow,...highland];
  }
  const {cx,cy,ru,rv}=World.LAKE,points=[];
  for(const r of [1.21,1.31])for(const degrees of [126,48,170,14,90,212,320,267,148,32,242,296,0,180,68,108]){
@@ -368,7 +382,7 @@ function validate(s){
  if(!Array.isArray(records)||records.length>Object.keys(IDS).length)throw Error('나무 기록을 확인해 주세요.');
  const ids=new Set();
  for(const t of records){
-  if(!t||!kind(t.id)||ids.has(t.id)||t.stored!==undefined&&typeof t.stored!=='boolean'||spotError(s,t))throw Error('나무 기록을 확인해 주세요.');
+  if(!t||!kind(t.id)||ids.has(t.id)||t.stored!==undefined&&typeof t.stored!=='boolean'||spotError(s,t,true))throw Error('나무 기록을 확인해 주세요.');
   if(t.origin!==undefined&&t.origin!=='squirrel')throw Error('나무 씨앗 기록을 확인해 주세요.');
   if(t.growthAge!==undefined&&(!Number.isInteger(t.growthAge)||t.growthAge<0||t.growthAge>MATURE_AGE))
    throw Error('나무 성장 기록을 확인해 주세요.');

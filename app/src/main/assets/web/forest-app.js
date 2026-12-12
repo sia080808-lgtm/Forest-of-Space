@@ -129,12 +129,14 @@ const scene=new ForestScene($('garden'),()=>inspector?.state||state),audio=new F
   checkPath:layout=>F.previewWaterway(state,layout),
   openPresets:showWaterwayPresets,
   savePath:layout=>commit(next=>F.setWaterway(next,layout),()=>notice('물길을 저장했어요. 키트 1개를 사용했어요.')),
-  savePlacement:(point,target)=>commit(next=>target.kind==='crossing'
+  savePlacement:(point,target)=>commit(next=>target.kind==='meadow-ruin'?F.moveMeadowRuin(next,point):target.kind==='crossing'
    ?F.placeStreamCrossing(next,point,target.id):F.moveCreekProp(next,point,target.id),
    ()=>notice(target.purchase||target.stored||!target.id?F.Recruitment.josa(target.name,'을','를')+' 놓았어요.':target.name+' 배치를 저장했어요.')),
-  storePlacement:target=>commit(next=>target.kind==='crossing'?F.storeStreamCrossing(next,target.id):F.storeCreekProp(next,target.id),
+  storePlacement:target=>commit(next=>target.kind==='meadow-ruin'?F.storeMeadowRuin(next):target.kind==='crossing'
+   ?F.storeStreamCrossing(next,target.id):F.storeCreekProp(next,target.id),
    ()=>notice(F.Recruitment.josa(target.name,'을','를')+' 보관했어요.')),
   checkPlacement:(point,target)=>{
+   if(target.kind==='meadow-ruin')return F.previewMeadowRuin(state,point);
    if(target.kind!=='crossing')return F.previewCreekProp(state,point,target.id).pose;
    const draft=F.previewStreamCrossing(state,point,target.id);
    const id=target.id||F.World.nextStreamCrossing(state);
@@ -693,7 +695,7 @@ function inspectLeafDamage(id){
  const resident=state.individuals.find(p=>p.id===id);
  if(F.Recruitment.canObserveLeaf(state,resident))commit(s=>F.Recruitment.observeLeaf(s,id,F.event));
 }
-scene.onSelect=(kind,id)=>{closeOverlap();closeToday();if(editor&&!facilityDraft){if(kind==='creek-prop'){openCreekProp(id);return;}if(kind==='stream-crossing'){openStreamCrossing(id);return;}}if(kind==='trace'){closeCard();notice(ForestHabitatTraces.text(id));return;}if(kind==='pet'&&F.Recruitment.visible(state)?.id===id){closeCard();selected=id;scene.selected=id;showCard();return;}if(kind==='pet'&&adminOpen&&adminOn){/* 1.2.1: tapping a friend picks it without leaving the open tab (보기 · 스킬 범위 stays put) */adminFriend=id;scene.selected=id;adminFocus(id);renderAdmin();return;}if(focusedFriend!==id||kind!=='pet')releaseFriendFocus();if(kind==='pet'){selected=id;patchSelected=null;scene.selected=id;showCard();}else if(editor&&!facilityDraft&&kind==='facility'){editFacility(id,'move');}else if(editor&&!facilityDraft&&(kind==='patch'||kind==='spring')&&!String(id).startsWith('pile')){scene.selectedPatch=id;renderEditor();}else if(kind==='patch'||kind==='spring'||kind==='facility'||kind==='creek-prop'||kind==='stream-crossing'){selected=null;scene.selected=null;patchSelected=id;showCard();}else closeCard();};
+scene.onSelect=(kind,id)=>{closeOverlap();closeToday();if(editor&&!facilityDraft){if(kind==='meadow-ruin'){openMeadowRuin();return;}if(kind==='creek-prop'){openCreekProp(id);return;}if(kind==='stream-crossing'){openStreamCrossing(id);return;}}if(kind==='trace'){closeCard();notice(ForestHabitatTraces.text(id));return;}if(kind==='pet'&&F.Recruitment.visible(state)?.id===id){closeCard();selected=id;scene.selected=id;showCard();return;}if(kind==='pet'&&adminOpen&&adminOn){/* 1.2.1: tapping a friend picks it without leaving the open tab (보기 · 스킬 범위 stays put) */adminFriend=id;scene.selected=id;adminFocus(id);renderAdmin();return;}if(focusedFriend!==id||kind!=='pet')releaseFriendFocus();if(kind==='pet'){selected=id;patchSelected=null;scene.selected=id;showCard();}else if(editor&&!facilityDraft&&kind==='facility'){editFacility(id,'move');}else if(editor&&!facilityDraft&&(kind==='patch'||kind==='spring')&&!String(id).startsWith('pile')){scene.selectedPatch=id;renderEditor();}else if(kind==='patch'||kind==='spring'||kind==='facility'||kind==='creek-prop'||kind==='stream-crossing'){selected=null;scene.selected=null;patchSelected=id;showCard();}else closeCard();};
 scene.onMove=id=>{
  scene.selectedPatch=id;
  if(editorCategory!=='all'&&editorCategory!==editGroup(id))editorCategory='all';
@@ -1190,7 +1192,7 @@ const ADMIN_MAP_AREAS={
  south:['남쪽 숲','북쪽 숲길도 함께 열려요.','동쪽 호수를 먼저 열어 주세요.'],
  creek:['시냇가','시냇물과 징검다리 구간','남쪽 숲을 먼저 열어 주세요.'],
  meadow:['바람 들판','억새밭과 돌 아치 산책길','시냇가를 먼저 열어 주세요.'],
- lower:['들판 아래 구간','쉼돌 아래로 이어지는 미리보기','바람 들판을 먼저 열어 주세요.']
+ lower:['들판 아래 구간','쉼돌 아래로 이어지는 산책길','바람 들판을 먼저 열어 주세요.']
 };
 let motionSpecies=null;
 function stopMotionPreview(){
@@ -1800,6 +1802,7 @@ function editThumb(kind){
  if(kind==='stream-kit')return '<span class="ed-thumb ed-stream-kit-thumb" aria-hidden="true"></span>';
  if(kind==='stream-crossing')return '<span class="ed-thumb ed-stream-crossing-thumb" aria-hidden="true"><i></i><i></i><i></i></span>';
  if(kind==='stream-fall')return '<span class="ed-thumb ed-stream-crossing-thumb" aria-hidden="true"><i></i><i></i></span>';
+ if(kind==='meadow-ruin')return '<span class="ed-thumb ed-creek-thumb" style="background-image:url(assets/forest/wind-meadow-ruined-arch.webp)" aria-hidden="true"></span>';
  if(ForestCreekNeighbors.kind(kind))
   return '<span class="ed-thumb ed-creek-thumb" style="background-image:url('+ForestCreekNeighbors.artPath(kind)+')" aria-hidden="true"></span>';
  const index=EDIT_ART.indexOf(kind);
@@ -1839,6 +1842,10 @@ function editorCards(items){
  }
  if(stream)streamItems.unshift({id:'stream-kit',name:'물길 편집 · 키트 '+kits+'개',kind:'stream-kit',action:'use-stream-kit'});
  const cards=[...objects,...stored,...shelters,...keptShelters,...streamItems];
+ if(F.World.areaOpen(state,'meadow')){
+  const {id,name}=F.World.MEADOW_RUIN;
+  cards.push({id,name,kind:'meadow-ruin',action:'move-meadow-ruin',kept:!!F.World.meadowRuinRecord(state).stored});
+ }
  const first=['moss','shade','crevice','shelter-0'];
  const order=id=>first.includes(id)?first.indexOf(id):first.length;
  return cards.sort((a,b)=>order(a.id)-order(b.id));
@@ -2064,6 +2071,13 @@ function openCreekProp(id,purchase=false){
  const price=purchase?F.Sunlight.prices[C.kind(id)]:0;
  focusStreamPlacement(point,{id,kind:fall?'fall':'bank',name:C.caption(id),purchase,price,water,
   planting:C.isPlant(id),storable:!purchase,stored,pose:!fall&&existing?C.placementPose(state,existing,record):null});
+}
+
+function openMeadowRuin(){
+ const W=F.World;
+ if(!W.areaOpen(state,'meadow'))return;
+ const ruin=W.meadowRuinRecord(state),{id,name}=W.MEADOW_RUIN;
+ focusStreamPlacement(ruin,{id,name,kind:'meadow-ruin',storable:true,stored:!!ruin.stored,flip:!!ruin.flip,pose:ruin});
 }
 
 function startShopPlacement(p,point){
@@ -2967,6 +2981,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='use-stream-kit'&&editor){useWaterwayKit();return;}
  if(a==='move-stream-crossing'&&editor){openStreamCrossing(b.dataset.id);return;}
  if(a==='move-creek-prop'&&editor){openCreekProp(b.dataset.id);return;}
+ if(a==='move-meadow-ruin'&&editor){openMeadowRuin();return;}
  if(a==='shop-place'&&editor&&editorMode==='shop'&&!shopDraft&&!facilityDraft){openShopPlacement(b.dataset.id);return;}
  if(a==='shop-mirror'&&shopDraft){
   shopDraft.point.flip=!mirrored({id:shopDraft.id,...shopDraft.point});

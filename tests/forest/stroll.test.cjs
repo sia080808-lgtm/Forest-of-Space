@@ -33,7 +33,9 @@ test('a normal wind-meadow stroll uses a real bridge and the arch, rests, then r
  A.run(F,s,'season',2);A.run(F,s,'time','morning');A.run(F,s,'weather','sun');A.run(F,s,'stats','all','full');
  Object.assign(p,{x:arch.x,y:2.30,action:'wander',target:null});
  a.equal(Space.route(s,p,approach,p.id),null);
- a.equal(O.strollTarget(s,p,()=>0)?.windMeadow,undefined);
+ const noBridge=F.clone(s);
+ O.choose(noBridge,noBridge.individuals[0],()=>0);
+ a.equal(noBridge.individuals[0].stroll?.windMeadow,undefined);
  s.sunlight.balance=500;
  F.placeStreamCrossing(s,{x:arch.x,y:2.44});
  const walker={...p,species:'superbum'};
@@ -89,7 +91,9 @@ test('a normal wind-meadow stroll uses a real bridge and the arch, rests, then r
  a.deepEqual(seen.get(2),arch);
  a.deepEqual(seen.get(4),arch);
  a.ok(Space.distance(seen.get(5),northBank)<.001);
- a.equal(O.strollTarget(s,p,()=>0)?.windMeadow,undefined);
+ a.ok(p.windMeadowAfter>s.worldTick);
+ O.choose(s,p,()=>0);
+ a.equal(p.stroll?.windMeadow,undefined);
  F.valid(s);
 });
 

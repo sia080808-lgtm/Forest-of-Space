@@ -62,6 +62,41 @@ function leafSnow(c,im,amount,x,y,w=im?.width,h=im?.height){
  c.save();c.globalAlpha*=Math.min(.98,1.05*Math.sqrt(snow));
  c.drawImage(leafSnowMask(im,stage),x,y,w,h);c.restore();
 }
+
+// Snow settles on the stone ledges in the ruin sprite's original coordinates.
+const RUIN_SNOW_LEDGES=[
+ [19,61,'M437 64 Q432 56 441 44 Q447 30 465 25 Q480 19 494 30 Q502 37 494 45 Q486 46 477 55 Q459 62 451 65 Q442 69 437 64Z'],
+ [1,58,'M517 55 Q516 43 526 34 Q533 22 550 17 Q571 8 594 9 Q616 0 635 8 Q645 13 639 22 Q628 30 622 41 Q608 51 590 47 Q572 54 558 51 Q544 58 530 55 Q523 61 517 55Z'],
+ [39,85,'M632 58 Q646 41 656 44 Q664 46 669 55 Q672 64 685 66 Q692 61 707 54 Q722 47 731 55 Q737 60 728 68 Q718 72 705 80 Q692 86 682 80 Q668 79 656 74 Q643 73 632 58Z'],
+ [57,106,'M719 91 Q724 76 739 70 Q758 59 776 61 Q791 60 801 70 Q811 81 799 89 Q787 91 779 97 Q760 101 747 99 Q728 109 719 91Z'],
+ [101,135,'M371 129 Q380 117 398 113 Q408 105 424 107 Q436 114 429 125 Q423 131 410 132 Q391 132 384 137 Q376 136 371 129Z'],
+ [180,209,'M244 201 Q249 192 261 187 Q274 182 294 185 Q308 187 306 197 Q299 203 285 203 Q268 209 257 206 Q245 211 244 201Z'],
+ [156,188,'M797 175 Q799 163 815 160 Q826 154 837 162 Q847 172 838 179 Q818 178 809 184 Q799 187 797 175Z'],
+ [176,207,'M820 194 Q825 184 844 180 Q859 176 874 181 Q886 185 879 196 Q870 201 855 202 Q838 208 826 201 Q820 202 820 194Z'],
+ [230,262,'M106 270 Q115 249 138 243 Q156 230 169 235 Q178 239 177 246 Q164 249 156 258 Q139 264 127 265 Q116 275 106 270Z'],
+ [229,252,'M888 248 Q891 236 907 234 Q918 226 932 231 Q943 233 942 243 Q940 252 929 251 Q913 250 904 255 Q893 256 888 248Z']
+];
+let ruinSnowTile;
+function ruinSnow(c,amount,x,y,w,h){
+ if(amount<=.025)return;
+ if(!ruinSnowTile){
+  const Path=typeof Path2D==='undefined'?require('@napi-rs/canvas').Path2D:Path2D;
+  const tile=canvas(1000,365),ink=tile.getContext('2d');
+  for(const [top,bottom,outline] of RUIN_SNOW_LEDGES){
+   const path=new Path(outline),fade=ink.createLinearGradient(0,top,0,bottom);
+   fade.addColorStop(0,'#fcfcf5');fade.addColorStop(.61,'#f4f7f1');fade.addColorStop(1,'#b5c2c2');
+   ink.fillStyle=fade;ink.fill(path);
+  }
+  const pixels=ink.getImageData(0,0,tile.width,tile.height),d=pixels.data;
+  for(let j=0,i=0;j<tile.height;j++)for(let k=0;k<tile.width;k++,i+=4)if(d[i+3]){
+   const grain=4*(snowGrain(k,j)-.5)+7*(snowNoise(k*.06,j*.093)-.5);
+   d[i]+=grain;d[i+1]+=grain;d[i+2]+=grain;
+  }
+  ink.putImageData(pixels,0,0);ruinSnowTile=tile;
+ }
+ c.save();c.globalAlpha*=Math.min(.98,smooth(.07,.86,amount));
+ c.drawImage(ruinSnowTile,x,y,w,h);c.restore();
+}
 // Rain uses viewport CSS pixels, before the shared world lighting pass.
 function rainProfile(s){const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,r=Math.max(0,Math.min(1,E.precipitation(s,'rain')));return {intensity:r,count:Math.round(100*r*(s.settings.reducedMotion?.3:1)),length:9+13*r,width:.8+.8*r,alpha:.38+.24*r,speed:220+160*r};}
 function rainGrain(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);}
@@ -143,7 +178,7 @@ function smooth(a,b,t){
  const x=unit((t-a)/(b-a));
  return x*x*(3-2*x);
 }
-const groundSnowMaps=new WeakMap();
+const groundSnowMaps=new WeakMap(),meadowSnowMaps=new WeakMap();
 const SNOW_PIXELS=150000, SNOW_LEVELS=64;
 const SNOW_MARGIN_X=.72,SNOW_MARGIN_Y=.45;
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -198,8 +233,7 @@ function snowDepth(map,sources,thaw){
   depth[index]=settled*(1-openSoil);
  }
 }
-function paintSnowPaper(map,sources,thaw){
- snowDepth(map,sources,thaw);
+function paintSnowPaper(map){
  const {art,ctx,pixels,powder,specks,threshold,column,fraction,edge,depth,nx,ny}=map;
  const w=art.width,h=art.height,stride=nx+1;
  let opacity=0;
@@ -233,14 +267,40 @@ function groundSnow(c,s,bounds,w,h,thaw=false){
  const key=(thaw?'spring|':'winter|')+sources.map(p=>p.x+':'+p.y+':'+p.exposure+':'+p.depth).join('|');
  if(key===layer.key)return layer;
  layer.key=key;
- if(!sources.some(p=>p.depth>.06)){layer.art=null;layer.opacity=0;layer.blanket=0;return layer;}
+ if(!sources.some(p=>p.depth>.06)){layer.art=null;layer.opacity=0;layer.blanket=0;layer.settled=0;return layer;}
  // Packed ground whitens the viewport paper beyond the drifts. Falling flakes and roof snow do not.
  const exposed=sources.reduce((sum,p)=>sum+p.exposure,0);
- const settled=sources.reduce((sum,p)=>sum+p.depth*p.exposure,0)/exposed;
+ const settled=layer.settled=sources.reduce((sum,p)=>sum+p.depth*p.exposure,0)/exposed;
  layer.blanket=smooth(.60,.82,settled);
  const b=layer.extent;
  layer.map??=snowPaper(bounds,b,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
- layer.art=layer.map.art;layer.opacity=paintSnowPaper(layer.map,sources,thaw);
+ snowDepth(layer.map,sources,thaw);
+ layer.art=layer.map.art;layer.opacity=paintSnowPaper(layer.map);
+ return layer;
+}
+function meadowSnow(c,bounds,w,h,settled,trail){
+ const level=Math.round(settled*32);
+ if(!level)return null;
+ const size=[bounds.x0,bounds.y0,bounds.x1,bounds.y1,w,h].join(':');
+ let layer=meadowSnowMaps.get(c);
+ if(layer?.size!==size){
+  const map=snowPaper(bounds,bounds,(bounds.x1-bounds.x0)*w,(bounds.y1-bounds.y0)*h);
+  layer={size,extent:bounds,map,art:map.art};meadowSnowMaps.set(c,layer);
+ }
+ if(layer.level===level)return layer;
+ layer.level=level;
+ const {nx,ny,depth}=layer.map;
+ for(let j=0,i=0;j<=ny;j++){
+  const y=mix(bounds.y0,bounds.y1,j/ny),center=trail(y);
+  const bank=smooth(bounds.y0,bounds.y0+.52,y);
+  for(let k=0;k<=nx;k++,i++){
+   const x=mix(bounds.x0,bounds.x1,k/nx);
+   const drift=snowNoise(x*4.3+y*.8,y*5.4),scour=snowNoise(x*8.8,y*2.9+3.4);
+   const trailCover=.83+.17*smooth(.035,.22,Math.abs(x-center));
+   depth[i]=unit((level/32)*bank*trailCover*(.74+.34*drift+.14*scour));
+  }
+ }
+ paintSnowPaper(layer.map);
  return layer;
 }
 function groundSnowAt(layer,p){
@@ -501,5 +561,5 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  c.restore();
  return includeFloor;
 }
-return {canvas,staticTexture,snow,leafSnow,mask,groundSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection};
+return {canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection};
 });
