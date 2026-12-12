@@ -12,3 +12,15 @@ test('rain and drinking ripples remain inside the water mask',()=>{const s=state
 test('moist soil with W=0 cannot create a pool',()=>{const s=state(),p=s.patches[0],can=createCanvas(200,100);p.W=0;p.film=1;S.puddle(can.getContext('2d'),p,100,50,100,1,false,true);a.ok(pixels(can).every(v=>v===0));});
 
 test('half-full water is lower and smaller than full, with both inside the rim',()=>{const stats=can=>{const d=pixels(can);let n=0,ySum=0;for(let i=3;i<d.length;i+=4)if(d[i]>10){n++;ySum+=Math.floor((i/4)/240);}return {n,y:ySum/n};};const half=stats(draw(state(30))),full=stats(draw(state(60)));a.ok(full.n>half.n*1.25);a.ok(half.y>full.y+2);const halfPixels=pixels(draw(state(30))),fullPixels=pixels(draw(state(60)));for(let i=3;i<halfPixels.length;i+=4)if(halfPixels[i]>10)a.ok(fullPixels[i]>0);});
+
+test('after rain, a shrinking pool leaves a diffuse damp rim below its gameplay visibility threshold',()=>{
+ const pool={cap:.78,radius:.032,amount:.16},volume=pool.amount;
+ const full=S.rainPoolPaint({...pool,amount:.65},360,1),low=S.rainPoolPaint(pool,360,1);
+ const rim=S.rainPoolPaint({...pool,amount:.05},360,1),dry=S.rainPoolPaint({...pool,amount:.025},360,1);
+ a.ok(full.wide>low.wide&&low.wide>rim.wide);
+ a.ok(low.water>0&&low.water<full.water);
+ a.equal(rim.water,0);a.ok(rim.edge>0&&rim.edge<low.edge);
+ a.equal(dry.edge,0);
+ a.equal(pool.amount,volume);
+ a.equal(S.rainPoolPaint(pool,360,0).wide,S.rainPoolSize(pool,360).wide);
+});

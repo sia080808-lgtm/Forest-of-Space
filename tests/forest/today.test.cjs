@@ -1,0 +1,158 @@
+const {test}=require('node:test'),a=require('node:assert/strict');
+const F=require('../../app/src/main/assets/web/engine');
+const Today=require('../../app/src/main/assets/web/today');
+const Warm=require('../../app/src/main/assets/web/warm-stone');
+const Skills=require('../../app/src/main/assets/web/skills');
+
+test('show a shared warm stone only while both friends are actually sitting there',()=>{
+ const s=F.create(0,2),ridley=s.individuals[0];
+ const madi=F.Recruitment.arrive(s,'madi',F.personality).pet;
+ madi.active=true;s.individuals.push(madi);
+ s.worldTick=11000;
+ Skills.init(s);
+ const stone=Warm.place(s,madi,{x:.53,y:.71},24,75,1);
+ for(const [seat,p] of [madi,ridley].entries()){
+  const x=stone.x+(seat?1:-1)*Warm.RULE.seatGap,y=stone.y+.006;
+  Object.assign(p,{x,y,warmVisit:{stone:stone.id,seat,x,y,layout:s.layoutRevision,deadline:s.worldTick,stalled:0,until:s.worldTick+10}});
+ }
+ a.match(Today.collect(s).now.text,/마디와 리들리가 온돌/);
+ a.deepEqual(Today.collect(s).now.target.point,{x:stone.x,y:stone.y});
+ delete ridley.warmVisit.until;
+ a.equal(Today.collect(s).now,null);
+});
+
+test('today keeps up to three recent stories, with usable targets and legacy swim results',()=>{
+ const s=F.create(0,2),p=s.individuals[0];
+ F.World.openLake(s);
+ s.worldTick=1199;F.event(s,'skill','어제 쓰던 스킬',{individual:p.id});
+ s.worldTick=1290;F.event(s,'discovery','작은 이웃, 돌돌이를 만났어요.',{discovery:'neighbor'});
+ F.event(s,'world','물가에 반딧불이 떠올랐어요.',{viewPoint:{x:1.51,y:.56}});
+ F.event(s,'discovery','여름밤 물가의 반딧불을 보았어요.',{discovery:'lake-fireflies'});
+ s.worldTick=1450;F.event(s,'swim','마리아가 친구를 물가로 이끌었어요.',{individual:p.id});
+ F.event(s,'swim','마리아와 친구가 수영을 마치고 돌아왔어요.',{individual:p.id});
+ F.event(s,'drink','리들리가 물을 마셨어요.',{individual:p.id});
+ s.worldTick=1480;
+ const past=Today.collect(s).history;
+ a.deepEqual(past.map(x=>x.label),['조금 전','오늘 아침','오늘 아침']);
+ a.match(past[0].text,/수영을 마치고/);
+ a.deepEqual(past[0].target,{individual:p.id});
+ a.deepEqual(past[1].target,{point:{x:F.World.LAKE.cx-F.World.LAKE.ru,y:F.World.LAKE.cy}});
+ a.ok(past[2].target.point);
+ s.worldTick=2400;
+ a.deepEqual(Today.collect(s).history,[]);
+});
+
+test('the last walk at each place keeps its camera point through reload and the rest of the day',()=>{
+ const s=F.create(0,18),p=s.individuals[0];
+ s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ F.World.openLake(s);s.worldTick=7199;F.step(s);
+ const visit=(point,flags,tick,age=3,visible=true)=>{
+  s.worldTick=tick;
+  delete p.objectTask;
+  Object.assign(p,point,{stroll:{...point,...flags,linger:17,since:tick-20,arrivedAt:tick-age,deadline:tick+60},
+   motion:{kind:'idle',tick,distance:0}});
+  F.PlaceMemories.capture(s,null,visible);
+ };
+ const north={x:.43,y:-.48},west={x:1.58,y:.82},east={x:2.92,y:.23},meadow={x:1.58,y:1.79};
+ visit(north,{south:true},7300,3,false);
+ a.equal(s.trailMemories,undefined);
+ visit(north,{south:true},7330,6);
+ a.equal(F.Objects.strollPose(s,p).pose,'sniff');
+ a.match(F.Objects.reason(s,p),/고사리/);
+ visit(west,{view:true},7360);
+ a.equal(F.Objects.strollPose(s,p).face,1);
+ visit(east,{view:true},7390,11);
+ a.deepEqual(F.Objects.strollPose(s,p),{pose:'sit',face:-1,place:'shore'});
+ visit(east,{view:true},7420);
+ a.deepEqual(s.trailMemories.shore.point,west);
+ visit(meadow,{south:true},7450,5);
+ a.ok(F.PlaceMemories.updated(s));
+ s.worldTick=8170;s.events=[];
+ const loaded=F.migrate(s),rows=Today.collect(loaded).history;
+ a.deepEqual(rows.map(row=>row.target),[meadow,west,north].map(point=>({point,trail:true})));
+ loaded.worldTick=8400;
+ a.deepEqual(Today.collect(loaded).history,[]);
+});
+
+test('tree growth records actual live milestones, lasts three days and survives loading and storing',()=>{
+ let s=F.create(0,65);
+ s.started=true;s.sunlight.balance=1000;s.worldTick=1200;
+ const id='cherry-1',point={x:.42,y:.94};
+ F.layout(s,{[id]:point},{purchase:true});
+ const active=()=>F.Trees.active(s).find(t=>t.id===id);
+ active().growthAge=F.Trees.YOUNG_AGE-1;
+ F.pause(s,0);F.resume(s,90000);
+ a.deepEqual(Today.collect(s).growth,[]);
+ a.equal(active().growthAge,F.Trees.YOUNG_AGE-1);
+ s.worldTick+=1200;
+ a.deepEqual(Today.collect(s).growth,[]);
+ F.step(s,{visible:false});
+ const promoted=s.worldTick;
+ a.equal(active().youngAt,promoted);
+ a.equal(F.Trees.promotedNow(s),true);
+ F.step(s);
+ a.equal(F.Trees.promotedNow(s),false);
+ a.equal(active().youngAt,promoted);
+ active().growthAge=F.Trees.MATURE_AGE-1;
+ s.worldTick=3600;
+ F.step(s);
+ s=F.migrate(s);
+ a.deepEqual(Today.collect(s).growth.map(r=>r.id),['tree-growth:cherry-1:2','tree-growth:cherry-1:1']);
+ F.storeObject(s,id);
+ a.equal(Today.collect(s).growth[0].target,null);
+ F.unstoreObject(s,id,{x:.82,y:.94});
+ a.deepEqual(Today.collect(s).growth[0].target,{tree:id});
+ s.worldTick=4800;
+ a.match(Today.collect(s).growth[1].label,/이틀 전/);
+ s.worldTick=6000;
+ a.deepEqual(Today.collect(s).growth.map(r=>r.id),['tree-growth:cherry-1:2']);
+});
+
+test('a live habitat keeps its key and last real point briefly after the scene ends',()=>{
+ const s=F.create(0,41);s.started=true;F.World.openLake(s);s.worldTick=50;
+ const tracker=Today.createLiveHabitats(),water={x:1.58,y:.57};
+ const cue={kind:'shore-bird-bath',episode:40,point:water};
+ a.equal(tracker.observe(s,50,[cue]),true);
+ const now=tracker.list(s)[0];
+ a.equal(now.label,'지금');
+ const updated={...water,y:.59};
+ a.equal(tracker.observe(s,50.7,[{...cue,point:updated}]),false);
+ a.deepEqual(tracker.list(s)[0].target.point,updated);
+ s.worldTick=51;
+ a.equal(tracker.observe(s,51,[]),true);
+ a.equal(tracker.list(s)[0].id,now.id);
+ a.equal(tracker.list(s)[0].label,'조금 전');
+ a.deepEqual(tracker.list(s)[0].target.point,updated);
+ a.deepEqual(s.discoveries,{});
+ for(let tick=52;tick<63;tick++){s.worldTick=tick;tracker.observe(s,tick,[]);}
+ a.equal(tracker.list(s).length,1);
+ s.worldTick=63;a.equal(tracker.observe(s,63,[]),true);
+ a.deepEqual(tracker.list(s),[]);
+ tracker.observe(s,63,[cue]);
+ const replaced=F.create(0,42);replaced.worldTick=63;
+ a.deepEqual(tracker.list(replaced),[]);
+ tracker.observe(s,63.2,null);a.deepEqual(tracker.list(s),[]);
+});
+
+test('the first photo is offered only in the first garden and the engine keeps a single observed pin',()=>{
+ const s=F.firstGarden(0);s.started=true;
+ const id=F.World.FIRST_PHOTO,point={x:.30,y:.76};
+ a.equal(Today.firstPhotoFriend(s),null);
+ for(let i=0;i<15;i++)F.step(s);
+ const ridley=s.individuals[0];
+ a.equal(Today.firstPhotoFriend(s)?.id,ridley.id);
+ a.equal(ridley.motion.kind,'drink');a.ok(ridley.motion.water>0);
+ a.equal(s.discoveries[id],undefined);
+ F.step(s,{habitatSightings:new Map([[id,point]])});
+ a.deepEqual(s.discoveries[id].viewPoint,point);
+ a.equal(Today.firstPhotoFriend(s),null);
+ a.equal(Today.collect(s).habitats[0].sighting,id);
+ const old=F.create(0);old.started=true;old.worldTick=15;
+ a.equal(Today.firstPhotoFriend(old),null);
+ F.step(old,{habitatSightings:new Map([[id,point]])});
+ a.equal(old.discoveries[id],undefined);
+ const late=F.firstGarden(0);late.started=true;late.worldTick=181;
+ a.equal(Today.firstPhotoFriend(late),null);
+ F.step(late,{habitatSightings:new Map([[id,point]])});
+ a.equal(late.discoveries[id],undefined);
+});
