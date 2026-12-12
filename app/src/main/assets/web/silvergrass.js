@@ -36,11 +36,10 @@ function observeAutumn(s,cal){
 }
 
 function dryGround(p,end,padding=0){
- const {x0,x1}=World.MAP_SIDES,{restRock,arch}=World.WIND_MEADOW;
+ const {x0,x1}=World.MAP_SIDES,{arch}=World.WIND_MEADOW;
  return p.x>=x0+.10+padding&&p.x<=x1-.10-padding&&
   p.y>=World.SOUTH_STREAM.end+.09&&p.y<=end-.09&&
   Math.abs(p.x-Puddles.trailX(p.y-.04))>.14+padding&&
-  (Math.abs(p.x-restRock.x)>.24+padding||Math.abs(p.y-restRock.y)>.115)&&
   (Math.abs(p.x-arch.x)>.42+padding||Math.abs(p.y-arch.y)>.10);
 }
 
@@ -179,7 +178,7 @@ const WIND_MEADOW_TAIL=[
  [1.21,5.56,.16,.08,3,.12],[2.25,5.66,.14,.08,3,.10]
 ];
 function anchors(lower){
- const {rest}=World.WIND_MEADOW,end=lower?World.LOWER_SCROLL_END:World.SOUTH_SCROLL_END;
+ const end=lower?World.LOWER_SCROLL_END:World.SOUTH_SCROLL_END;
  const tufts=[];
  let seed=0;
  const beds=lower?[...WIND_MEADOW_BEDS,...WIND_MEADOW_TAIL]:WIND_MEADOW_BEDS;
@@ -190,7 +189,6 @@ function anchors(lower){
   const y=cy+Math.sin(a)*ry*r+.028*Math.cos(seed*2.57);
   const variation=.5+.5*Math.cos(seed*1.81),width=size*(.69+.57*variation);
   if(y>=end||Math.abs(x-Puddles.trailX(y-.045))<.047+width*.34)continue;
-  if(Math.abs(y-rest.y)<.11&&Math.abs(x-(rest.x-.12))<.23)continue;
   tufts.push({x,y,width,seed,opacity:.77+.23*variation,low:seed%4===0||(cy<2.61||cy>5.27)&&seed%3!==0});
  }
  return tufts.sort((a,b)=>a.y-b.y);

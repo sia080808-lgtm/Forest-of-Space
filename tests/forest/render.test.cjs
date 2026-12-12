@@ -71,6 +71,7 @@ test('the south scroll preview draws independent scenery and reclamps the camera
  const draws=calls.filter(x=>x.k==='drawImage').map(x=>x.args[0]);
  const gateArt=scene.fortressStoneArt.get(arch);
  a.equal(draws.filter(image=>image===gateArt).length,1);
+ a.ok(!draws.includes(scene.assets.terrain),'no separate terrain rock is drawn in the meadow');
  a.ok(layers.some(layer=>layer.at===W.WIND_MEADOW.arch.y));
  a.ok(draws.includes(scene.silvergrassArt(tall))&&draws.includes(scene.silvergrassArt(low)));
  a.equal(JSON.stringify(s),before);

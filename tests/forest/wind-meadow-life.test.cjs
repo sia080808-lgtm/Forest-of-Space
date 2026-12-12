@@ -86,6 +86,8 @@ test('a sunlit lizard uses different real ruin edges and hides at the same rock 
  a.equal(Life.lizard(visit,s.worldTick+1),null);
  F.storeMeadowRuin(s);
  a.equal(Life.updateLizard(memory,s,false).visit,undefined);
+ for(const ruin of F.Ruins.placed(s))F.storeFortressRuin(s,ruin.id);
+ a.deepEqual(Life.lizardSites(s),[],'there is no separate lizard den after storing the ruins');
  a.equal(Life.updateLizard(memory,s,true),null);
  A.run(F,s,'weather','rain');
  a.equal(Life.updateLizard(memory,s,false),null);
