@@ -31,6 +31,33 @@ test('five wild Gobi emerge on existing meadow saves and play together before sc
  F.valid(s);
 });
 
+test('Gobi faces each step including small turns during group play and after loading',()=>{
+ const s=meadow(),directions=new Set();
+ let shortTurn,playStep=false;
+ for(let i=0;i<20;i++){
+  advance(s,1);
+  for(const a of s.world.meadowGobi.actors){
+   const dx=a.x-a.from.x;
+   if(Math.abs(dx)<=1e-6)continue;
+   const direction=Math.sign(dx);
+   directions.add(direction);
+   assert.equal(a.facing,direction);
+   playStep||=a.mode==='play';
+   if(!shortTurn&&Math.abs(dx)<.008){
+    const legacy=structuredClone(s);
+    legacy.world.meadowGobi.actors[a.id].facing=-direction;
+    shortTurn={legacy,id:a.id,direction};
+   }
+  }
+ }
+ assert.deepEqual(directions,new Set([-1,1]));
+ assert.ok(playStep&&shortTurn);
+ const {legacy,id,direction}=shortTurn,loaded=F.migrate(legacy,0);
+ for(const reduced of [false,true]){
+  assert.equal(G.poses(loaded,loaded.worldTick+.5,reduced).find(p=>p.id===id).face,direction);
+ }
+});
+
 test('during group play two Gobi briefly wave their fronds in turn',()=>{
  const s=meadow(),wavers=new Set();
  advance(s,8);

@@ -3814,14 +3814,17 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   c.save();c.translate(g.x*w,g.y*h);
   ForestSurfaces.wash(c,0,-.5,5.5-g.depth*2.1,1.6,'113,94,60',.14-g.hop*.009,1);
   if(g.depth>0)ForestSurfaces.wash(c,0,0,15,3.9,'128,95,65',.22*g.depth,1);
+  // The original face looks left. Flip the whole sprite around its feet.
+  c.save();c.scale(-g.face,1);
   if(g.depth<.994){
    c.save();c.beginPath();c.rect(-20,-44,40,45);c.clip();
    c.drawImage(atlas,0,0,256,256,-124*scale,-243*scale+sink-g.hop,256*scale,256*scale);
    c.restore();
   }
   c.save();c.translate(14.5*scale,Math.min(-1,-222*scale+sink)-g.hop);
-  c.scale(g.face,1);c.rotate(g.sway+g.flutter);
+  c.rotate(g.sway+g.flutter);
   c.drawImage(atlas,256,0,288,256,-28.5*scale,-227*scale,288*scale,256*scale);
+  c.restore();
   c.restore();
   if(g.scatter>.05)for(let i=0;i<5;i++){
    c.fillStyle=i%2?'#b39772':'#ab916d';c.globalAlpha=g.scatter*.65;
