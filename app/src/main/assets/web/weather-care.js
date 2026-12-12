@@ -2,6 +2,7 @@
 'use strict';
 const Trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
 const Sh=typeof module==='object'?require('./shelter.js'):globalThis.ForestShelter;
+const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
@@ -47,7 +48,7 @@ function rainRestoresWater(s,p,rain){
  const net=water-loss,horizon=Math.min(120,s.weather.remaining);
  return net>0&&p.B+net*horizon>=V.band(p).lo;
 }
-function wind(s,p){const inside=p.mounted||Sh.inside(s,p);let a=s.weather.wind*(inside?.2:1);const h=host(s,p);if(h){const g=N.geometry(h),dir=s.weather.wind_dir||0,dx=p.x-h.x,dy=(p.y-h.y)*1.6;const downstream=dx*Math.cos(dir)+dy*Math.sin(dir)>0; if(downstream&&N.covers(h,p)&&g.rx>0)a*=1-U(h).wind;}if(s.objects&&!inside){const O=Obj();if(Math.cos(s.weather.wind_dir||0)<-.5&&O.patchesOf(s,'crevice').some(z=>O.fits(s,p,z.id,p,'rest')))a*=.5;}return clamp(inside?a:Math.min(a,s.weather.wind*(1-Trees.effects(s,p).wind)));}
+function wind(s,p){const inside=p.mounted||Sh.inside(s,p);let a=s.weather.wind*(inside?.2:1);const h=host(s,p);if(h){const g=N.geometry(h),dir=s.weather.wind_dir||0,dx=p.x-h.x,dy=(p.y-h.y)*1.6;const downstream=dx*Math.cos(dir)+dy*Math.sin(dir)>0; if(downstream&&N.covers(h,p)&&g.rx>0)a*=1-U(h).wind;}if(s.objects&&!inside){const O=Obj();if(Math.cos(s.weather.wind_dir||0)<-.5&&O.patchesOf(s,'crevice').some(z=>O.fits(s,p,z.id,p,'rest')))a*=.5;}return clamp(inside?a:Math.min(a,s.weather.wind*(1-Trees.effects(s,p).wind),s.weather.wind*(1-Ruins.windCover(s,p))));}
 // Midpoint quadrature over each fixed logical patch footprint, independent of camera/FPS.
 const coverCache=new WeakMap();
 function rainFraction(s,patch){const hosts=s.individuals.filter(h=>h.species==='neolbi'&&live(s,h));const key=[...(Trees.all(s).length?[s.layoutRevision,Trees.season(s)]:[]),...(s.shelters?.facilities||[]).flatMap(f=>[f.id,f.level,f.x,f.y]),...hosts.flatMap(h=>[h.id,h.x,h.y,h.xp]),...s.patches.flatMap(z=>[z.x,z.y])].join(':');let cache=coverCache.get(s);if(!cache||cache.key!==key){cache={key,values:{}};coverCache.set(s,cache);}if(cache.values[patch.id]!==undefined)return cache.values[patch.id];let sum=0;const n=12;for(let j=0;j<n;j++)for(let i=0;i<n;i++)sum+=rainCover(s,{x:patch.x+((i+.5)/n-.5)*.18,y:patch.y+((j+.5)/n-.5)*.18/1.6});return cache.values[patch.id]=sum/(n*n);}

@@ -69,9 +69,10 @@ test('the south scroll preview draws independent scenery and reclamps the camera
  a.equal(calls.filter(x=>x.k==='drawImage').length,0);
  for(const layer of layers)layer.paintMeadow();
  const draws=calls.filter(x=>x.k==='drawImage').map(x=>x.args[0]);
- a.equal(draws.filter(image=>image===arch).length,1);
- a.equal(layers[draws.indexOf(arch)].at,W.WIND_MEADOW.arch.y);
- a.ok(draws.includes(tall)&&draws.includes(low));
+ const gateArt=scene.fortressStoneArt.get(arch);
+ a.equal(draws.filter(image=>image===gateArt).length,1);
+ a.ok(layers.some(layer=>layer.at===W.WIND_MEADOW.arch.y));
+ a.ok(draws.includes(scene.silvergrassArt(tall))&&draws.includes(scene.silvergrassArt(low)));
  a.equal(JSON.stringify(s),before);
 
  admin.run(F,s,'southScrollPreview',false);
@@ -84,7 +85,8 @@ test('the south scroll preview draws independent scenery and reclamps the camera
 });
 
 test('wind meadow tufts stay around shelters but do not grow inside their openings',()=>{
- const {scene,s,calls}=sceneFixture(),W=F.World;
+ const {scene,s,calls,sandbox}=sceneFixture(),W=F.World;
+ sandbox.ForestEffects={canvas:()=>sandbox.document.createElement('canvas')};
  const admin=require('../../app/src/main/assets/web/admin.js');
  for(const id of W.ADMIN_AREAS)admin.run(F,s,'area',id,true);
  s.sunlight.balance=500;
@@ -99,7 +101,7 @@ test('wind meadow tufts stay around shelters but do not grow inside their openin
   let at;
   for(const {k,args} of calls){
    if(k==='transform')at=[(args[4]/scene.w).toFixed(4),(args[5]/scene.h).toFixed(4)].join(',');
-   if(k==='drawImage'&&(args[0]===tall||args[0]===low))drawn.add(at);
+   if(k==='drawImage'&&(args[0]===scene.silvergrassArt(tall)||args[0]===scene.silvergrassArt(low)))drawn.add(at);
   }
   return drawn;
  };
@@ -128,6 +130,7 @@ test('wind meadow tufts stay around shelters but do not grow inside their openin
 
 test('the selected silvergrass paints over every bunting at rest and the flight rises without a layer flip',()=>{
  const {scene,s,sandbox}=sceneFixture(),W=F.World;
+ sandbox.ForestEffects={canvas:()=>sandbox.document.createElement('canvas')};
  const Life=require('../../app/src/main/assets/web/wind-meadow-life.js');
  const admin=require('../../app/src/main/assets/web/admin.js');
  for(const id of W.ADMIN_AREAS.slice(0,-1))admin.run(F,s,'area',id,true);

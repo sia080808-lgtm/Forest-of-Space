@@ -129,16 +129,23 @@ const scene=new ForestScene($('garden'),()=>inspector?.state||state),audio=new F
   checkPath:layout=>F.previewWaterway(state,layout),
   openPresets:showWaterwayPresets,
   savePath:layout=>commit(next=>F.setWaterway(next,layout),()=>notice('물길을 저장했어요. 키트 1개를 사용했어요.')),
-  savePlacement:(point,target)=>commit(next=>target.kind==='meadow-puddle'?F.moveMeadowPuddle(next,point,target.id):
-   target.kind==='meadow-ruin'?F.moveMeadowRuin(next,point):target.kind==='crossing'
+  savePlacement:(point,target)=>commit(next=>target.kind==='silvergrass'?F.placeSilvergrass(next,point,target.id):
+   target.kind==='meadow-puddle'?F.moveMeadowPuddle(next,point,target.id):
+   target.kind==='meadow-ruin'?F.moveMeadowRuin(next,point):target.kind==='fortress-ruin'?F.moveFortressRuin(next,point,target.id):target.kind==='crossing'
    ?F.placeStreamCrossing(next,point,target.id):F.moveCreekProp(next,point,target.id),
    ()=>notice(target.purchase||target.stored||!target.id?F.Recruitment.josa(target.name,'을','를')+' 놓았어요.':target.name+' 배치를 저장했어요.')),
-  storePlacement:target=>commit(next=>target.kind==='meadow-ruin'?F.storeMeadowRuin(next):target.kind==='crossing'
+  storePlacement:target=>commit(next=>target.kind==='meadow-ruin'?F.storeMeadowRuin(next):target.kind==='fortress-ruin'?F.storeFortressRuin(next,target.id):target.kind==='crossing'
    ?F.storeStreamCrossing(next,target.id):F.storeCreekProp(next,target.id),
    ()=>notice(F.Recruitment.josa(target.name,'을','를')+' 보관했어요.')),
   checkPlacement:(point,target)=>{
+   if(target.kind==='silvergrass'){
+    const cost=target.purchase?F.Sunlight.status(state,F.Sunlight.prices.silvergrass):'';
+    if(cost)throw Error(cost);
+    return F.previewSilvergrass(state,point,target.id);
+   }
    if(target.kind==='meadow-puddle')return F.previewMeadowPuddle(state,point,target.id);
    if(target.kind==='meadow-ruin')return F.previewMeadowRuin(state,point);
+   if(target.kind==='fortress-ruin')return F.previewFortressRuin(state,point,target.id);
    if(target.kind!=='crossing')return F.previewCreekProp(state,point,target.id).pose;
    const draft=F.previewStreamCrossing(state,point,target.id);
    const id=target.id||F.World.nextStreamCrossing(state);
@@ -697,7 +704,7 @@ function inspectLeafDamage(id){
  const resident=state.individuals.find(p=>p.id===id);
  if(F.Recruitment.canObserveLeaf(state,resident))commit(s=>F.Recruitment.observeLeaf(s,id,F.event));
 }
-scene.onSelect=(kind,id)=>{closeOverlap();closeToday();if(editor&&!facilityDraft){if(kind==='meadow-ruin'){openMeadowRuin();return;}if(kind==='meadow-puddle'){openMeadowPuddle(id);return;}if(kind==='creek-prop'){openCreekProp(id);return;}if(kind==='stream-crossing'){openStreamCrossing(id);return;}}if(kind==='trace'){closeCard();notice(ForestHabitatTraces.text(id));return;}if(kind==='pet'&&F.Recruitment.visible(state)?.id===id){closeCard();selected=id;scene.selected=id;showCard();return;}if(kind==='pet'&&adminOpen&&adminOn){/* 1.2.1: tapping a friend picks it without leaving the open tab (보기 · 스킬 범위 stays put) */adminFriend=id;scene.selected=id;adminFocus(id);renderAdmin();return;}if(focusedFriend!==id||kind!=='pet')releaseFriendFocus();if(kind==='pet'){selected=id;patchSelected=null;scene.selected=id;showCard();}else if(editor&&!facilityDraft&&kind==='facility'){editFacility(id,'move');}else if(editor&&!facilityDraft&&(kind==='patch'||kind==='spring')&&!String(id).startsWith('pile')){scene.selectedPatch=id;renderEditor();}else if(kind==='patch'||kind==='spring'||kind==='facility'||kind==='creek-prop'||kind==='stream-crossing'){selected=null;scene.selected=null;patchSelected=id;showCard();}else closeCard();};
+scene.onSelect=(kind,id)=>{closeOverlap();closeToday();if(editor&&!facilityDraft){if(kind==='meadow-ruin'){openMeadowRuin();return;}if(kind==='fortress-ruin'){openFortressRuin(id);return;}if(kind==='meadow-puddle'){openMeadowPuddle(id);return;}if(kind==='silvergrass'){openSilvergrass(id);return;}if(kind==='creek-prop'){openCreekProp(id);return;}if(kind==='stream-crossing'){openStreamCrossing(id);return;}}if(kind==='trace'){closeCard();notice(ForestHabitatTraces.text(id));return;}if(kind==='pet'&&F.Recruitment.visible(state)?.id===id){closeCard();selected=id;scene.selected=id;showCard();return;}if(kind==='pet'&&adminOpen&&adminOn){/* 1.2.1: tapping a friend picks it without leaving the open tab (보기 · 스킬 범위 stays put) */adminFriend=id;scene.selected=id;adminFocus(id);renderAdmin();return;}if(focusedFriend!==id||kind!=='pet')releaseFriendFocus();if(kind==='pet'){selected=id;patchSelected=null;scene.selected=id;showCard();}else if(editor&&!facilityDraft&&kind==='facility'){editFacility(id,'move');}else if(editor&&!facilityDraft&&(kind==='patch'||kind==='spring')&&!String(id).startsWith('pile')){scene.selectedPatch=id;renderEditor();}else if(kind==='patch'||kind==='spring'||kind==='facility'||kind==='creek-prop'||kind==='stream-crossing'||kind==='meadow-puddle'||kind==='fortress-ruin'){selected=null;scene.selected=null;patchSelected=id;showCard();}else closeCard();};
 scene.onMove=id=>{
  scene.selectedPatch=id;
  if(editorCategory!=='all'&&editorCategory!==editGroup(id))editorCategory='all';
@@ -1786,7 +1793,7 @@ const SHOP_BENEFITS={
 const EDIT_GROUPS=[['all','전체'],['object','사물'],['tree','나무'],['plant','작은 식물'],['shelter','쉼터']];
 const EDIT_ART=['moss','shade','crevice','shelter','rock','spring','litter','stone-shelf','rock-shelter','zelkova','willow','cherry'];
 const editGroup=id=>F.Trees.kind(id)||Object.hasOwn(F.Trees.TYPES,id)?'tree':
- id==='reed'||F.World.Reeds.is(id)||ForestCreekNeighbors.isPlant(id)?'plant':
+ id==='reed'||id==='silvergrass'||id.startsWith('silvergrass-')||F.World.Reeds.is(id)||ForestCreekNeighbors.isPlant(id)?'plant':
  id==='shelter'||id==='rock-shelter'||id.startsWith('shelter-')?'shelter':'object';
 const editKind=id=>F.World.Reeds.is(id)?'reed':F.Trees.kind(id)||(F.World.SHELF_IDS.includes(id)?'stone-shelf':F.Objects.kindOf(id));
 const SHIFT={left:[-.025,0],right:[.025,0],up:[0,-.025],down:[0,.025]};
@@ -1799,12 +1806,14 @@ function editorMenu(content){
  return '<button class="ed-menu secondary" data-action="editor-more" aria-label="더 많은 배치 조작" aria-expanded="'+editorMore+'">···</button>'
   +(editorMore?'<div class="ed-options">'+content+'</div>':'');
 }
-function editThumb(kind){
+function editThumb(kind,id){
  if(kind==='reed')return '<span class="ed-thumb ed-reed-thumb" aria-hidden="true"></span>';
  if(kind==='stream-kit')return '<span class="ed-thumb ed-stream-kit-thumb" aria-hidden="true"></span>';
  if(kind==='stream-crossing')return '<span class="ed-thumb ed-stream-crossing-thumb" aria-hidden="true"><i></i><i></i><i></i></span>';
  if(kind==='stream-fall')return '<span class="ed-thumb ed-stream-crossing-thumb" aria-hidden="true"><i></i><i></i></span>';
  if(kind==='meadow-puddle')return '<span class="ed-thumb" style="background:radial-gradient(ellipse at 46% 56%,#a7bfc0 19%,#8ea9a5 32%,#d6c39e 39%,transparent 52%)" aria-hidden="true"></span>';
+ if(kind==='silvergrass')return '<span class="ed-thumb ed-creek-thumb" style="background-image:url(assets/forest/wind-meadow-silvergrass.webp)" aria-hidden="true"></span>';
+ if(kind==='fortress-ruin')return '<span class="ed-thumb ed-creek-thumb" style="background-image:url(assets/forest/'+id+'.webp)" aria-hidden="true"></span>';
  if(kind==='meadow-ruin')return '<span class="ed-thumb ed-creek-thumb" style="background-image:url(assets/forest/wind-meadow-ruined-arch.webp)" aria-hidden="true"></span>';
  if(ForestCreekNeighbors.kind(kind))
   return '<span class="ed-thumb ed-creek-thumb" style="background-image:url('+ForestCreekNeighbors.artPath(kind)+')" aria-hidden="true"></span>';
@@ -1814,7 +1823,7 @@ function editThumb(kind){
 function editorCard({id,name,kind,action,kept},selected){
  return '<button class="ed-card'+(kept?' kept':'')+'" '+(action?'data-action="'+action+'" data-id':'data-patch')+'="'+id
   +'"'+(!action?' aria-pressed="'+selected+'"':'')+'>'+(kept?'<small>보관 중</small>':'')
-  +editThumb(kind)+'<span class="ed-card-name">'+escape(name)+'</span></button>';
+  +editThumb(kind,id)+'<span class="ed-card-name">'+escape(name)+'</span></button>';
 }
 function editorCards(items){
  const objects=items.map(p=>({...p,kind:editKind(p.id)}));
@@ -1848,8 +1857,11 @@ function editorCards(items){
  if(F.World.areaOpen(state,'meadow')){
   const {id,name}=F.World.MEADOW_RUIN;
   cards.push({id,name,kind:'meadow-ruin',action:'move-meadow-ruin',kept:!!F.World.meadowRuinRecord(state).stored});
+  for(const key of F.Ruins.types){const p=F.Ruins.pose(state,key);cards.push({id:key,name:p.name,kind:'fortress-ruin',action:'move-fortress-ruin',kept:!!p.stored});}
   for(const p of F.MeadowPuddles.active(state))
    cards.push({id:p.id,name:F.MeadowPuddles.label(p.id),kind:'meadow-puddle',action:'move-meadow-puddle'});
+  for(const p of F.Silvergrass.active(state))
+   cards.push({id:p.id,name:F.Silvergrass.label(p.id),kind:'silvergrass',action:'move-silvergrass'});
  }
  const first=['moss','shade','crevice','shelter-0'];
  const order=id=>first.includes(id)?first.indexOf(id):first.length;
@@ -1889,6 +1901,9 @@ function shopProducts(){
  const reedSlot=W.Reeds.ids.find(id=>!reeds.some(r=>r.id===id));
  products.push({type:'reed',name:'갈대 군락',id:reedSlot,count:reeds.length,limit:W.Reeds.limit,
   locked:!W.areaOpen(state,'lakeshore')?'호수 물가가 열리면 심을 수 있어요.':!W.Reeds.ready(state)?'물가가 열리면 심을 수 있어요':''});
+ if(W.STREAM_ENABLED||W.guidedRegions(state))
+  products.push({type:'silvergrass',name:F.Silvergrass.label(),id:'silvergrass',count:F.Silvergrass.plants(state).length,
+   limit:F.Silvergrass.LIMIT,locked:W.areaOpen(state,'meadow')?'':'바람 들판이 열리면 심을 수 있어요.'});
  const owned=[...state.shelters.facilities,...state.shelters.stored];
  const keptStandard=Sh.storedFor(state,'add');
  const rock=state.shelters.facilities.find(Sh.isRock);
@@ -1946,7 +1961,7 @@ function renderShop(){
  if(focused)ed.querySelector('[data-action="shop-place"][data-id="'+focused+'"]')?.focus({preventScroll:true});
 }
 function shopKey(){
- return [F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.Reeds.ready(state),F.World.streamKits(state),streamCrossingCount()].join(':');
+ return [F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.Reeds.ready(state),F.World.streamKits(state),streamCrossingCount(),F.World.areaOpen(state,'meadow'),F.Silvergrass.plants(state).length].join(':');
 }
 function openShopPlacement(type){
  const p=shopProducts().find(x=>x.type===type);
@@ -1956,6 +1971,7 @@ function openShopPlacement(type){
  shopScroll=$('editor').querySelector('.ed-catalog').scrollTop;
  if(type==='stream-kit'){openWaterwayKit();return;}
  if(type==='stream-crossing'){openStreamCrossing();return;}
+ if(type==='silvergrass'){openSilvergrass();return;}
  if(ForestCreekNeighbors.kind(type)){openCreekProp(p.id,true);return;}
  if(p.facility){startFacilityEdit(p.facility==='add'?null:p.id,p.facility);return;}
  const valid=point=>F.validateLayout(state,{[p.id]:point});
@@ -2018,6 +2034,7 @@ function openWaterwayKit(){
 
 function focusStreamPlacement(point,target){
  const returnToEditor=editor&&editorMode==='owned';
+ const returnToShop=editor&&editorMode==='shop'&&target.kind==='silvergrass';
  if(returnToEditor)saveEditorReturn();
  const previousEdit=returnToEditor?editorReturn:null;
  endEditor();
@@ -2028,7 +2045,7 @@ function focusStreamPlacement(point,target){
  scene.streamPreview.beginPlacement(point,target,previousEdit?()=>{
   editorReturn=previousEdit;
   resumeEditor();markDecorating(true);
- }:undefined);
+ }:returnToShop?()=>startEditor('shop'):undefined);
  camera.follow(point);
  viewButtons();scene.cameraChanged();
 }
@@ -2078,9 +2095,29 @@ function openCreekProp(id,purchase=false){
   planting:C.isPlant(id),storable:!purchase,stored,pose:!fall&&existing?C.placementPose(state,existing,record):null});
 }
 
+function openSilvergrass(id){
+ if(!F.World.areaOpen(state,'meadow'))return;
+ const existing=id&&F.Silvergrass.active(state).find(q=>q.id===id);
+ const available=p=>{try{F.previewSilvergrass(state,p,id);return true;}catch{return false;}};
+ const candidates=existing?[existing]:F.Silvergrass.meadowAnchors(false).filter(p=>p.y>=3.2&&p.y<=4.8)
+  .sort((a,b)=>{
+   const camera=scene.camera,near=camera.cy>3?camera:{cx:.8,cy:3.65};
+   return Math.hypot(a.x-near.cx,a.y-near.cy)-Math.hypot(b.x-near.cx,b.y-near.cy);
+  });
+ const p=candidates.find(available);
+ if(!p){notice('들판에 억새 군락을 심을 빈자리가 없어요.');return;}
+ focusStreamPlacement(p,{id,name:F.Silvergrass.label(id),kind:'silvergrass',flip:false,pose:{...p,id},
+  purchase:!id,planting:true,price:F.Sunlight.prices.silvergrass});
+}
+
 function openMeadowPuddle(id){
  const p=F.MeadowPuddles.active(state).find(p=>p.id===id);
  if(p)focusStreamPlacement(p,{id,name:F.MeadowPuddles.label(id),kind:'meadow-puddle',flip:false,pose:p});
+}
+
+function openFortressRuin(id){
+ const p=F.Ruins.pose(state,id);
+ if(p)focusStreamPlacement(p,{id,name:p.name,kind:'fortress-ruin',storable:true,stored:!!p.stored,flip:!!p.flip,pose:p});
 }
 
 function openMeadowRuin(){
@@ -2992,7 +3029,9 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='move-stream-crossing'&&editor){openStreamCrossing(b.dataset.id);return;}
  if(a==='move-creek-prop'&&editor){openCreekProp(b.dataset.id);return;}
  if(a==='move-meadow-ruin'&&editor){openMeadowRuin();return;}
+ if(a==='move-fortress-ruin'&&editor){openFortressRuin(b.dataset.id);return;}
  if(a==='move-meadow-puddle'&&editor){openMeadowPuddle(b.dataset.id);return;}
+ if(a==='move-silvergrass'&&editor){openSilvergrass(b.dataset.id);return;}
  if(a==='shop-place'&&editor&&editorMode==='shop'&&!shopDraft&&!facilityDraft){openShopPlacement(b.dataset.id);return;}
  if(a==='shop-mirror'&&shopDraft){
   shopDraft.point.flip=!mirrored({id:shopDraft.id,...shopDraft.point});

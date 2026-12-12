@@ -46,7 +46,7 @@ const WIND_MEADOW=Object.freeze({
   Object.freeze({id:'wind-meadow-wall-right',type:'meadow-wall',x:1.778,y:4.18,rx:.118,ry:.043})
  ])
 });
-const MEADOW_RUIN=Object.freeze({id:'wind-meadow-ruin',name:'고성 잔해',...WIND_MEADOW.arch});
+const MEADOW_RUIN=Object.freeze({id:'wind-meadow-ruin',name:'고성 아치',...WIND_MEADOW.arch});
 const MEADOW_RUIN_BOUNDS=Object.freeze({x0:.37,x1:2.78,y0:3.34,y1:4.74});
 const meadowRuinRecord=s=>s.world?.meadowRuin??MEADOW_RUIN;
 function meadowRuin(s){
@@ -59,12 +59,12 @@ function meadowRuinWalls(ruin){
  return WIND_MEADOW.walls.map(w=>({...w,x:ruin.x+(ruin.flip?-1:1)*(w.x-MEADOW_RUIN.x),y:ruin.y}));
 }
 const meadowRuinFootprint=ruin=>({x0:ruin.x-(ruin.flip?.30:.45),x1:ruin.x+(ruin.flip?.45:.30),y0:ruin.y-.060,y1:ruin.y+.052});
+const Fortress=()=>typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const meadowTreeBounds=Object.freeze({x0:MAP_SIDES.x0+.21,x1:MAP_SIDES.x1-.21,y0:3.03,y1:MEADOW_RUIN_BOUNDS.y1-.10});
 function meadowTreeSite(s,p){
  if(!areaOpen(s,'meadow')||!inside(s,p,meadowTreeBounds))return false;
- const dx=Math.abs(p.x-WIND_MEADOW.bank.x),ruin=meadowRuin(s);
- return p.y<=3.47&&dx>=.23&&dx<=.69||
-  !!ruin&&Math.abs(p.x-ruin.x)<=.40&&p.y>=ruin.y-.30&&p.y<=ruin.y-.115;
+ const dx=Math.abs(p.x-WIND_MEADOW.bank.x),ruins=Fortress();
+ return p.y<=3.47&&dx>=.23&&dx<=.69||ruins.treeSites(s).some(host=>ruins.behind(p,host));
 }
 const MEADOW_TRAVEL_BOUNDS=Object.freeze({...MAP_SIDES,y0:NORTH_PATH.y0,y1:SOUTH_SCROLL_END});
 const MEADOW_TRAVEL=Object.freeze({x0:MAP_SIDES.x0+.08,x1:MAP_SIDES.x1-.08,y0:NORTH_PATH.y0+.15,y1:SOUTH_SCROLL_END-.09});
@@ -992,7 +992,7 @@ function validate(s){if(s.world===undefined)return;
  const ruin=s.world.meadowRuin;
  if(ruin!==undefined&&(!southScrollOpen(s)||ruin?.id!==MEADOW_RUIN.id||!inside(s,ruin,MEADOW_RUIN_BOUNDS)||
   ruin.stored!==undefined&&typeof ruin.stored!=='boolean'||ruin.flip!==undefined&&typeof ruin.flip!=='boolean'))
-  throw Error('고성 잔해 배치 기록을 확인해 주세요.');
+  throw Error('고성 아치 배치 기록을 확인해 주세요.');
  if(streamPreviewOpen(s)&&s.world.waterway!==undefined){
   const layout=s.world.waterway;
   if(!Array.isArray(layout?.points)||!Array.isArray(layout.objects)||

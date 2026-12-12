@@ -229,8 +229,8 @@ function candidates(s,type,view){
   const meadow=[.21,.74,1.36,1.94,2.56,3.01].map((x,i)=>({x,y:i%2?2.17:2.29}));
   const highland=[];
   if(type==='zelkova'&&World.areaOpen(s,'meadow')){
-   const ruin=World.meadowRuin(s);
-   if(ruin)for(const dy of [-.15,-.23,-.29])for(const dx of [-.26,.26,0,-.39,.39])
+   const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
+   for(const ruin of Ruins.treeSites(s))for(const dy of [-.15,-.23,-.29])for(const dx of [-.23,.23,0,-.34,.34])
     highland.push({x:ruin.x+dx,y:ruin.y+dy});
    for(const y of [3.14,3.31,3.44])for(const dx of [-.33,.33,-.58,.58])
     highland.push({x:World.WIND_MEADOW.bank.x+dx,y});

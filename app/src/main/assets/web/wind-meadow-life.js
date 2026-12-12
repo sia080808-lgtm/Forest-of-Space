@@ -9,6 +9,7 @@ const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{const t=clamp(x);return t*t*(3-2*t);};
 const distance=(a,b)=>Math.hypot(a.x-b.x,1.6*(a.y-b.y));
 const lerp=(a,b,t)=>a+(b-a)*t;
+const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const START=3.12,WAIT=14,FLIGHT=1.9;
 
 function seed(id,tick){
@@ -114,18 +115,22 @@ const BASK_AT=3.25,RETREAT_AT=10,RETREAT_TIME=1.15;
 
 function lizardSites(s){
  const ruin=World.meadowRuin(s),rock=World.WIND_MEADOW.restRock,sites=[];
+ const Space=typeof module==='object'?require('./spatial.js'):globalThis.ForestSpace;
  const add=(host,edge,side,key)=>{
   const den={x:host.x+side*(edge-.085),y:host.y-.013};
   const bask={x:host.x+side*(edge+.116),y:host.y+.008};
   if(bask.x<World.MAP_SIDES.x0+.12||bask.x>World.MAP_SIDES.x1-.12)return;
   if(ruin&&host===rock&&World.inside(s,bask,World.meadowRuinFootprint(ruin)))return;
-  sites.push({key,side,den,bask,depth:host.y-.001});
+  if(key.startsWith('fortress-')&&!Space.walkable(s,bask))return;
+  const steps=host.id===Ruins.STEPS;
+  sites.push({key,side,den,bask,depth:steps?Ruins.top(host).y-.001:host.y-.001});
  };
  for(const side of [-1,1])add(rock,.088,side,'rock:'+side);
  if(ruin)for(const side of [-1,1]){
   const left=(side<0)!==!!ruin.flip;
   add(ruin,left?.415:.292,side,`ruin:${ruin.x}:${ruin.y}:${Boolean(ruin.flip)}:${side}`);
  }
+ for(const host of Ruins.placed(s))for(const side of [-1,1])add(host,host.rx,side,`${host.id}:${host.x}:${host.y}:${Boolean(host.flip)}:${side}`);
  return sites;
 }
 
@@ -154,7 +159,8 @@ function updateLizard(memory,s,snowy,held){
    return separation>.28&&separation<.73;
   })&&Trees.effects(s,site.bask).shade<.12);
   const key=seed(s.deviceId,tick)^0x602cdad9;
-  const site=pick(candidates,key);
+  const fortress=candidates.filter(site=>site.key.startsWith('fortress-')||site.key.startsWith('ruin:'));
+  const site=pick(fortress.length?fortress:candidates,key);
   if(site){memory.visit={site,start:tick};memory.next=tick+65+(key>>>0)%51;}
  }
  return memory;
@@ -195,5 +201,5 @@ function paintLizard(c,atlas,rig,pose,w,h){
  c.restore();
 }
 
-return {update,birds,gust,paint,updateLizard,lizard,paintLizard};
+return {update,birds,gust,paint,lizardSites,updateLizard,lizard,paintLizard};
 });
