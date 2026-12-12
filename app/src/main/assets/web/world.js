@@ -14,16 +14,20 @@ const HABITAT_SIGHTINGS=Object.freeze({
  'ant-leaf-carry':Object.freeze({region:null,text:'개미가 낙엽 한 장을 옮기는 모습을 봤어요.',hint:'개미 둥지 근처에 낙엽이 모인 곳을 살펴봐요.'}),
  'shore-bird-bath':Object.freeze({region:'lakeshore',text:'작은 새가 얕은 물가에서 날개를 적셨어요.',hint:'따뜻하고 바람이 약한 아침, 동쪽 호수의 얕은 물가에 가끔 찾아와요.'})
 });
-// 0.9.0 동쪽 호수 물가 (SRS v2.33, user: "일단 물가만 열고, 나중을 대비해서 연장 영역은 염두"): the lake shore opens east of
-// the forest; the water itself runs on past its east edge (one lake in world coordinates, waterD below) so a later region
-// further east only widens the world and the same lake continues.
-const REGIONS=Object.freeze({forest:Object.freeze({x0:-.25,y0:-.25,x1:1.25,y1:1.25}),lakeshore:Object.freeze({x0:1.25,y0:-.25,x1:3.3,y1:1.25}),south:Object.freeze({x0:-.25,y0:1.25,x1:3.3,y1:2.53})});
+// The existing forest and lake define the scrolling map's lateral edges.
+// The lake remains a separate unlock within those edges.
+const MAP_SIDES=Object.freeze({x0:-.25,x1:3.3});
+const REGIONS=Object.freeze({
+ forest:Object.freeze({x0:MAP_SIDES.x0,y0:-.25,x1:1.25,y1:1.25}),
+ lakeshore:Object.freeze({x0:1.25,y0:-.25,x1:MAP_SIDES.x1,y1:1.25}),
+ south:Object.freeze({...MAP_SIDES,y0:1.25,y1:2.53})
+});
 // Discovering the south connects this path too, including in saves that already have the south flag.
-const NORTH_PATH=Object.freeze({x0:-.25,y0:-.83,x1:3.3,y1:-.25});
+const NORTH_PATH=Object.freeze({...MAP_SIDES,y0:-.83,y1:-.25});
 // The browser preview keeps a separate save. Android enables the same creek after the southern forest opens.
 const STREAM_PREVIEW=!globalThis.RidleyNative&&new URLSearchParams(globalThis.location?.search).get('preview')==='southern-stream';
 const STREAM_ENABLED=!!globalThis.RidleyNative||STREAM_PREVIEW;
-// Continue the southern creek to the edge of the overview.
+// Source bounds for the creek paint and its editing handles.
 const SOUTH_STREAM=Object.freeze({x:-.72,y:1.91,width:4.50,end:3.02});
 const SOUTH_SCROLL_END=SOUTH_STREAM.end+2;
 const SOUTH_CREEK_BOUNDS=Object.freeze({...REGIONS.south,y1:SOUTH_STREAM.end});
@@ -167,6 +171,7 @@ function boundsSlow(s){
   const r=REGIONS[id];if(!r)continue;
   b=b?{x0:Math.min(b.x0,r.x0),y0:Math.min(b.y0,r.y0),x1:Math.max(b.x1,r.x1),y1:Math.max(b.y1,r.y1)}:{...r};
  }
+ if(b){b.x0=Math.max(b.x0,MAP_SIDES.x0);b.x1=Math.min(b.x1,MAP_SIDES.x1);}
  if(southOpen(s))b.y0=NORTH_PATH.y0;
  if(streamPreviewOpen(s))b.y1=SOUTH_STREAM.end;
  else if(southOpen(s)&&s.world.creekDiscovered===false)b.y1=SOUTH_BEFORE_CREEK_EDGE;
@@ -952,5 +957,5 @@ function validate(s){if(s.world===undefined)return;
   if(boxes.some((box,i)=>boxes.slice(i+1).some(other=>boxesOverlap(box,other))))throw Error('돌 선반끼리 겹쳐 있어요.');
  }
  {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive)||q?.regrowAt!=null&&(!Number.isSafeInteger(q.regrowAt)||q.regrowAt<0))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
-return Object.freeze({guidedRegions,openCreek,creekDiscoverable,CREEK_TRAIL,SOUTH_TRAIL,Reeds,nearShore,freeLanding,dryLanding,fillLake,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,rememberObservation,validObservation,pillbugCrevice,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,SOUTH_SCROLL_END,southScrollOpen,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
+return Object.freeze({guidedRegions,openCreek,creekDiscoverable,CREEK_TRAIL,SOUTH_TRAIL,Reeds,nearShore,freeLanding,dryLanding,fillLake,MAP_SIDES,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,rememberObservation,validObservation,pillbugCrevice,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,inner,walk,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,SOUTH_SCROLL_END,southScrollOpen,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
 });
