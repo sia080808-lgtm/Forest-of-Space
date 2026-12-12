@@ -1580,6 +1580,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    const {pos,path,travelDx,travel,nook,nookTuck,creviceExit,routeFraction,perch,treeDepth,sphagnum}=placement,motion=p.motion;
    let kind=motion?.kind||'idle';if(kind==='drink'&&!motion?.rainSip&&p.objectTask?.kind!=='edgeDrink'&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&routeFraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
+   if(motion?.passageYield&&kind==='avoid'&&routeFraction>=motion.duration)kind='idle';
    const landing=this.landing?.id===p.id?this.landing:null;
    if(landing&&landing.until>this.phase)kind='land';
    if(kind==='look'&&p.motion?.hangout){
@@ -1682,6 +1683,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      ?talk.thoughtKind(sipping?'sip':kind,leafCue):null;
     const walks=kind==='walk'||kind==='slow'||kind==='hurry';
     const canGreet=visible&&!watching&&!quietLook&&!playerGreeting&&calmTalk&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
+     !motion?.passageYield&&!motion?.passageWait&&
      !motion?.rainPair&&!motion?.rainSip&&!motion?.firstLife&&!p.skill&&!p.skillHold&&!p.shelterRequest&&!p.mounted&&
      !p.shelter?.facilityId&&!p.wetRecovery&&!p.leafRecovery&&s.world?.lake?.boat?.rider!==p.id;
     const stroll=p.stroll,task=p.objectTask;
@@ -1727,7 +1729,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(p.species==='neolbi'&&fraction>=.55&&(p.motion?.kind==='umbrella'||p.motion?.kind==='shade')&&s.events.some(e=>e.type==='protect'&&e.individual===p.id&&s.worldTick-e.tick===1))this.onMarker?.('protect:'+p.id+':'+s.worldTick,'groom',p.id);
     if(p.snowShedTick===s.worldTick&&fraction>=.5)this.onMarker?.(id+':snow','snowShake'+(1+s.worldTick%3),p.id);
     if(kind==='groom'&&ForestRig.pose(kind,phase).reach>.7&&fraction>=.5&&s.worldTick%3===0)this.onMarker?.(id+':groom','groom',p.id);
-    if(motion.distance>0&&routeFraction<1&&!(nook&&creviceExit)){const step=Math.floor(routeFraction*(kind==='run'?4:2));const patch=s.patches.find(z=>Forest.dist(z,pos)<.10);const cal=this.cal(),se=cal?(cal.blend<.5?cal.prev:cal.id):null,indoor=!!Forest.Shelter?.inside?.(s,p),hard=['rock','crevice'].includes(type(patch))||patch?.id==='shelter'||indoor;
+    if(motion.distance>0&&routeFraction<(motion.passageYield?motion.duration:1)&&!(nook&&creviceExit)){const step=Math.floor(routeFraction*(kind==='run'?4:2));const patch=s.patches.find(z=>Forest.dist(z,pos)<.10);const cal=this.cal(),se=cal?(cal.blend<.5?cal.prev:cal.id):null,indoor=!!Forest.Shelter?.inside?.(s,p),hard=['rock','crevice'].includes(type(patch))||patch?.id==='shelter'||indoor;
      // 0.8.1: in winter every step outdoors crunches snow and leaves a footprint that fades; in autumn steps rustle fallen leaves
      const cue=(se==='winter'&&!hard)||(patch?.snowWater||0)>.01?'snowStep'+(1+(s.worldTick+step)%3):['rock','crevice'].includes(type(patch))?'stone':patch?.id==='shelter'?'wood':(se==='autumn'&&!hard)||['litter','moss','shade'].includes(type(patch))?'leaf':'soil';this.onMarker?.(id+':foot:'+step,cue,p.id);
      if(se==='winter'&&!hard)this.footprint(id+':foot:'+step,pos,p);}
