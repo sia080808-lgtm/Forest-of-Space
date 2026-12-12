@@ -72,6 +72,39 @@ test('snow fades beyond the outer paper and crosses the southern join while thaw
  a.equal(paint(false).thaw,false,'the cache refreshes if the season look changes on the same save tick');
 });
 
+test('the wind meadow snow uses settled cover, fades in past the creek and clears with thaw',()=>{
+ const fx=require(web+'/world-effects'),s=game(),ctx=fx.canvas(1,1).getContext('2d');
+ const bounds={...F.World.MAP_SIDES,y0:2.62,y1:F.World.SOUTH_SCROLL_END};
+ const layer=()=>fx.meadowSnow(ctx,bounds,360,576,fx.groundSnow(ctx,s,F.World.bounds(s),360,576).settled,()=>1.58);
+ Object.assign(s.weather,{kind:'snow',intensity:100});
+ a.equal(layer(),null,'falling flakes alone do not cover the meadow');
+ for(const p of s.patches)p.snowWater=p.exposure*12*.90;
+ ++s.worldTick;
+ Object.assign(s.weather,{kind:'sun',intensity:0});
+ const meadow=layer(),nearGate={x:1.58,y:4.18};
+ a.ok(fx.groundSnowAt(meadow,nearGate)>.55,'the gate has snow after the sky clears');
+ a.ok(fx.groundSnowAt(meadow,{x:1.58,y:2.66})<.1,'no hard white edge at the northern join');
+ a.equal(layer().art,meadow.art);
+ for(const p of s.patches)p.snowWater=0;
+ ++s.worldTick;
+ a.equal(layer(),null);
+});
+
+test('the ruin winter overlay remains on ledges and leaves the passage clear, including when mirrored',()=>{
+ const fx=require(web+'/world-effects'),width=300,height=110,ctx=fx.canvas(width,height).getContext('2d');
+ const alpha=(x,y)=>ctx.getImageData(x,y,1,1).data[3];
+ fx.ruinSnow(ctx,0,0,0,width,height);
+ a.equal(alpha(176,8),0);
+ fx.ruinSnow(ctx,.96,0,0,width,height);
+ a.ok(alpha(176,8)>210);
+ a.equal(alpha(176,62),0,'no white panel in the opening');
+ ctx.clearRect(0,0,width,height);
+ ctx.translate(width,0);ctx.scale(-1,1);
+ fx.ruinSnow(ctx,.96,0,0,width,height);
+ a.ok(alpha(width-176,8)>210);
+ a.equal(alpha(width-176,62),0);
+});
+
 test('the snowy viewport follows widespread packed ground, not falling snow or a single snowy patch',()=>{
  const fx=require(web+'/world-effects'),s=game(),ctx=fx.canvas(1,1).getContext('2d');
  const paint=(spring=false)=>fx.groundSnow(ctx,s,F.World.bounds(s),360,576,spring);

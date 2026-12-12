@@ -101,8 +101,10 @@ test('admin area switches preserve ownership, save their child choices, and retu
   a.deepEqual(W.ADMIN_AREAS.map(key=>W.areaOpen(s,key)),W.ADMIN_AREAS.map((_,i)=>i<=index));
   a.equal(W.viewBounds(s).y1,ends[index]);
  }
- a.equal(W.accessTravelBounds(s).y1,W.SOUTH_SCROLL_END);
- a.equal(F.Space.walkable(s,{x:1.58,y:5.7}),false);
+ const lowerPoint={x:1.58,y:5.7};
+ a.equal(W.accessTravelBounds(s).y1,W.LOWER_SCROLL_END);
+ a.equal(F.Space.walkable(s,lowerPoint),true);
+ a.equal(F.Space.placement(s,s.individuals[0].id,lowerPoint,false).ok,false);
  F.placeStreamCrossing(s,{x:1.58,y:2.44});
  F.layout(s,{moss:{x:.17,y:1.94}});
  Object.assign(s.individuals[0],W.WIND_MEADOW.rest);
@@ -111,6 +113,8 @@ test('admin area switches preserve ownership, save their child choices, and retu
  const prior=F.clone(owned());
  A.run(F,s,'area','lower',false);
  a.equal(s.individuals[0].y,W.WIND_MEADOW.rest.y);
+ a.equal(W.accessTravelBounds(s).y1,W.SOUTH_SCROLL_END);
+ a.equal(F.Space.walkable(s,lowerPoint),false);
  A.run(F,s,'area','lakeshore',false);
  a.ok(W.ADMIN_AREAS.every(id=>!W.areaOpen(s,id)));
  a.equal(W.areaContains(s,{x:.17,y:1.94}),false);

@@ -20,7 +20,7 @@ function obstacles(s){
   const shape=t?(LEGACY?{rx:.09,ry:.042}:{x:p.x+t.dx*direction,y:p.y+t.dy,rx:t.rx,ry:t.ry}):{x:p.x-.034*direction,y:p.y+.004,rx:.024,ry:.012};
   return [{...p,...shape,type,...(type==='rock'?{top:rockSurface(p)}:{})}];
  });
- return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).filter(t=>World.areaContains(s,t)).map(Trees.trunk),...World.Reeds.roots(s).filter(p=>World.areaContains(s,p)),...(World.areaOpen(s,'meadow')?World.WIND_MEADOW.walls:[])];
+ return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).filter(t=>World.areaContains(s,t)).map(Trees.trunk),...World.Reeds.roots(s).filter(p=>World.areaContains(s,p)),...World.meadowRuinWalls(World.meadowRuin(s))];
 }
 // Stone footprints follow the drawn art, which sits above the patch anchor (terrain cell drawn at -0.75..+0.25 of its size).
 // Routes try these first. If no route exists, the pre-0.6.15 footprint (centred on the anchor) is used so that saved
@@ -154,7 +154,14 @@ function copyForTick(from,to){
  return to;
 }
 function shapeKey(z){const t=z.top;return [z.id,z.type,z.x,z.y,z.rx,z.ry,t?.x,t?.y,t?.rx,t?.ry].join(',');}
-function layoutKey(s,obs=obstacles(s)){let k=obs.map(shapeKey).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage;if(Array.isArray(s.world?.adminClosedAreas)&&s.world.adminClosedAreas.length)k+='|'+s.world.adminClosedAreas.join(',');if(World.streamPreviewOpen(s))k+='|'+s.layoutRevision+':'+(World.streamClosed(s)?World.streamSpread(s):'open');for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;return k;}
+function layoutKey(s,obs=obstacles(s)){
+ const {x0,y0,x1,y1}=World.accessTravel(s);
+ let k=obs.map(shapeKey).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage+'|'+[x0,y0,x1,y1].join(',');
+ if(Array.isArray(s.world?.adminClosedAreas)&&s.world.adminClosedAreas.length)k+='|'+s.world.adminClosedAreas.join(',');
+ if(World.streamPreviewOpen(s))k+='|'+s.layoutRevision+':'+(World.streamClosed(s)?World.streamSpread(s):'open');
+ for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;
+ return k;
+}
 const EDGE_POINTS=4096,EDGE_LIMIT=36000;
 // Fixed waypoints meet the same obstacles on later routes. The crowd and caller's temporary bounds
 // are still checked for every candidate; a link can differ by direction when a friend can walk out.
@@ -345,7 +352,7 @@ function leisureGoal(s,p){
     p.drinkCycle||p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=10||
     t.arrivedAt!=null||t.heat||t.lake||t.puddle||t.perch||t.shelf||t.ice||t.board||
     Object.values(Obj().needs(p,{...p.objectNeeds})).some(Boolean))return null;
- return World.strollGoal(t);
+ return World.strollGoal(s,t);
 }
 function travelGoal(s,p){
  if(Shelter.waitingAtDoor(s,p))return null;
@@ -354,7 +361,7 @@ function travelGoal(s,p){
  const t=p.objectTask;
  if(t)return t.object!=='shelter'&&!t.arrived?t:null;
  const r=p.stroll;
- return r?.arrivedAt==null&&!r?.board?(r?.windMeadow?World.strollGoal(r):r):null;
+ return r?.arrivedAt==null&&!r?.board?(r?.windMeadow?World.strollGoal(s,r):r):null;
 }
 function approach(from,to){
  const length=to?distance(from,to):0;

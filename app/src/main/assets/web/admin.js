@@ -133,6 +133,7 @@ function settleClosedAreas(F,s,next){
  if(oldBox.x1===box.x1&&oldBox.y0===box.y0&&oldBox.y1===box.y1)return;
  const outside=q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&!W.inside(next,q,box);
  const walk=W.accessTravel(next);
+ const lowerClosed=W.areaOpen(s,'lower')&&!W.areaOpen(next,'lower');
  const candidates=[];
  for(let y=walk.y0+.07;y<walk.y1-.03;y+=.09)
   for(let x=walk.x0+.07;x<walk.x1-.03;x+=.11)candidates.push({x,y});
@@ -141,11 +142,12 @@ function settleClosedAreas(F,s,next){
  if(outside(visit?.pet)||outside(visit?.journey?.goal))F.Recruitment.defer(next,F.event);
  for(const session of [...next.social.sessions])if(outside(session.seat))F.Social.cancel(next,session.ids[0]);
  for(const p of next.individuals){
-  const r=p.stroll,goal=W.strollGoal(r);
-  const lostStroll=outside(r)||outside(goal)||r?.windMeadow&&!W.areaOpen(next,'meadow')||
+  const r=p.stroll,goal=W.strollGoal(s,r);
+  const lostStroll=outside(r)||outside(goal)||r?.windMeadow&&!W.areaOpen(next,'meadow')||lowerClosed&&r?.windMeadow>=6||
    r?.creek&&!W.areaOpen(next,'creek')||r?.south&&!W.areaOpen(next,'south')||
    (r?.lake||r?.ice||r?.board)&&!W.areaOpen(next,'lakeshore');
   if(lostStroll){F.Objects.release(next,p,'interrupt');delete p.stroll;p.nextObjectChoice=next.worldTick;}
+  else if(lowerClosed&&r?.belowMeadow)delete r.belowMeadow;
   const facility=F.Shelter.facility(next,p.shelterRequest?.facilityId??p.shelter?.facilityId);
   const object=F.Objects.patch(next,p.objectTask?.object);
   if(outside(p.objectTask)||outside(object)||outside(facility)){
@@ -157,7 +159,7 @@ function settleClosedAreas(F,s,next){
   if(outside(p.creekRouteChange?.point))delete p.creekRouteChange;
   if(outside(p.guideTo))delete p.guideTo;
   if(lostStroll||outside(p.motion?.destination)||p.motion?.path?.some(outside))delete p.motion;
-  if(!outside(p))continue;
+  if(!outside(p)&&!(lowerClosed&&p.y>walk.y1))continue;
   if(!p.active){Object.assign(p,{x:.5,y:.55});delete p.motion;continue;}
   // A mounted friend keeps its status but needs a dry anchor on the part of the map that is open.
   const mounted=p.mounted;
@@ -196,6 +198,9 @@ function area(F,s,id,on){
 }
 function southScrollPreview(F,s,open){
  if(typeof open!=='boolean')throw Error('남쪽 숲길 설정을 확인해 주세요.');
+ // Once the meadow has a customized layout, closing it must preserve ownership.
+ if(s.world.meadowRuin||F.Trees.all(s).some(t=>F.World.inside(s,t,F.World.meadowTreeBounds)))
+  return area(F,s,'meadow',open);
  if(open&&!F.World.streamPreviewOpen(s))throw Error('먼저 시냇가를 열어 주세요.');
  if(open){
   s.world.southScrollPreview=true;

@@ -37,6 +37,8 @@ const WIND_MEADOW=Object.freeze({
  approach:Object.freeze({x:1.58,y:3.88}),
  arch:Object.freeze({x:1.58,y:4.18}),
  rest:Object.freeze({x:1.60,y:4.49}),
+ restRock:Object.freeze({x:1.40,y:4.51}),
+ lower:Object.freeze({x:1.58,y:5.48}),
  bank:Object.freeze({x:1.58,y:2.79}),
  northBank:Object.freeze({x:1.58,y:2.06}),
  walls:Object.freeze([
@@ -44,10 +46,35 @@ const WIND_MEADOW=Object.freeze({
   Object.freeze({id:'wind-meadow-wall-right',type:'meadow-wall',x:1.778,y:4.18,rx:.118,ry:.043})
  ])
 });
+const MEADOW_RUIN=Object.freeze({id:'wind-meadow-ruin',name:'고성 잔해',...WIND_MEADOW.arch});
+const MEADOW_RUIN_BOUNDS=Object.freeze({x0:.37,x1:2.78,y0:3.34,y1:4.74});
+const meadowRuinRecord=s=>s.world?.meadowRuin??MEADOW_RUIN;
+function meadowRuin(s){
+ const ruin=meadowRuinRecord(s);
+ return areaOpen(s,'meadow')&&!ruin.stored?ruin:null;
+}
+function meadowRuinWalls(ruin){
+ if(!ruin)return [];
+ if(ruin===MEADOW_RUIN)return WIND_MEADOW.walls;
+ return WIND_MEADOW.walls.map(w=>({...w,x:ruin.x+(ruin.flip?-1:1)*(w.x-MEADOW_RUIN.x),y:ruin.y}));
+}
+const meadowRuinFootprint=ruin=>({x0:ruin.x-(ruin.flip?.30:.45),x1:ruin.x+(ruin.flip?.45:.30),y0:ruin.y-.060,y1:ruin.y+.052});
+const meadowTreeBounds=Object.freeze({x0:MAP_SIDES.x0+.21,x1:MAP_SIDES.x1-.21,y0:3.03,y1:MEADOW_RUIN_BOUNDS.y1-.10});
+function meadowTreeSite(s,p){
+ if(!areaOpen(s,'meadow')||!inside(s,p,meadowTreeBounds))return false;
+ const dx=Math.abs(p.x-WIND_MEADOW.bank.x),ruin=meadowRuin(s);
+ return p.y<=3.47&&dx>=.23&&dx<=.69||
+  !!ruin&&Math.abs(p.x-ruin.x)<=.40&&p.y>=ruin.y-.30&&p.y<=ruin.y-.115;
+}
 const MEADOW_TRAVEL_BOUNDS=Object.freeze({...MAP_SIDES,y0:NORTH_PATH.y0,y1:SOUTH_SCROLL_END});
 const MEADOW_TRAVEL=Object.freeze({x0:MAP_SIDES.x0+.08,x1:MAP_SIDES.x1-.08,y0:NORTH_PATH.y0+.15,y1:SOUTH_SCROLL_END-.09});
-const meadowLegs=Object.freeze([WIND_MEADOW.approach,WIND_MEADOW.arch,WIND_MEADOW.rest,WIND_MEADOW.arch,WIND_MEADOW.northBank]);
-const strollGoal=t=>t?.windMeadow?meadowLegs[t.windMeadow-1]:t?.shore??t;
+const LOWER_TRAVEL_BOUNDS=Object.freeze({...MEADOW_TRAVEL_BOUNDS,y1:LOWER_SCROLL_END});
+const LOWER_TRAVEL=Object.freeze({...MEADOW_TRAVEL,y1:LOWER_SCROLL_END-.09});
+const meadowLegs=Object.freeze([WIND_MEADOW.approach,WIND_MEADOW.arch,WIND_MEADOW.rest,WIND_MEADOW.arch,
+ WIND_MEADOW.northBank,WIND_MEADOW.lower,WIND_MEADOW.rest]);
+const strollGoal=(s,t)=>t?.windMeadow===2?meadowRuin(s)??WIND_MEADOW.rest:
+ t?.windMeadow===4?meadowRuin(s)??WIND_MEADOW.approach:
+ t?.windMeadow?meadowLegs[t.windMeadow-1]:t?.shore??t;
 // 0.9.5 (user: "호수는 확장시켜 놓자"): the shore region now holds the whole lake and the land around it (north, south and
 // east shores are walkable), so friends can walk round the water; saves that opened the 0.9.0 shore get the wider area.
 // the lake's shape (tools/build-lake-floor.py draws the same formula): water where waterD < 1; walking stops a little
@@ -217,13 +244,12 @@ function boundsSlow(s){
 function inner(s,l,t,r,bm){const b=bounds(s);return {x0:b.x0+l,y0:b.y0+t,x1:b.x1-r,y1:b.y1-bm};}
 // walkable ground: 0.08 from the sides, 0.15 from the top and 0.09 from the bottom (the garden's old .08~.92 / .15~.91)
 const walk=s=>{const c=s?.world&&cache.get(s.world);if(c&&c.ids===s.world.regions&&c.n===s.world.regions.length&&c.walk)return c.walk;const r=inner(s,.08,.15,.08,.09);const c2=s?.world&&cache.get(s.world);if(c2)c2.walk=r;return r;};
-// Friends can explore the preview; the furniture editor keeps its current boundary.
-const travelBounds=s=>southScrollOpen(s)?MEADOW_TRAVEL_BOUNDS:bounds(s);
-const travel=s=>southScrollOpen(s)?MEADOW_TRAVEL:walk(s);
+// Travel has a wider envelope than the editable garden. Owned-area bounds also validate saves while masked.
+const travelBounds=s=>southScrollOpen(s)?s.world.lowerScrollPreview===true?LOWER_TRAVEL_BOUNDS:MEADOW_TRAVEL_BOUNDS:bounds(s);
+const travel=s=>southScrollOpen(s)?s.world.lowerScrollPreview===true?LOWER_TRAVEL:MEADOW_TRAVEL:walk(s);
 const LAKE_ACCESS=Object.freeze({...REGIONS.forest,x1:MAP_SIDES.x1});
 const SOUTH_ACCESS=Object.freeze({...MAP_SIDES,y0:NORTH_PATH.y0,y1:SOUTH_BEFORE_CREEK_EDGE});
 const CREEK_ACCESS=Object.freeze({...SOUTH_CREEK_BOUNDS,y0:NORTH_PATH.y0});
-const LOWER_VIEW=Object.freeze({...MEADOW_TRAVEL_BOUNDS,y1:LOWER_SCROLL_END});
 const trimAccess=b=>Object.freeze({x0:b.x0+.08,x1:b.x1-.08,y0:b.y0+.15,y1:b.y1-.09});
 const WALK_ACCESS=new Map([REGIONS.forest,LAKE_ACCESS,SOUTH_ACCESS,CREEK_ACCESS].map(b=>[b,trimAccess(b)]));
 const areaMasked=s=>Array.isArray(s.world?.adminClosedAreas)&&s.world.adminClosedAreas.length>0;
@@ -235,10 +261,10 @@ function accessGroundBounds(s){
  if(areaOpen(s,'lakeshore'))return LAKE_ACCESS;
  return REGIONS.forest;
 }
-const accessTravelBounds=s=>areaMasked(s)?areaOpen(s,'meadow')?MEADOW_TRAVEL_BOUNDS:accessGroundBounds(s):travelBounds(s);
+const accessTravelBounds=s=>areaMasked(s)?areaOpen(s,'lower')?LOWER_TRAVEL_BOUNDS:areaOpen(s,'meadow')?MEADOW_TRAVEL_BOUNDS:accessGroundBounds(s):travelBounds(s);
 const accessWalk=s=>areaMasked(s)?WALK_ACCESS.get(accessGroundBounds(s)):walk(s);
-const accessTravel=s=>areaMasked(s)?areaOpen(s,'meadow')?MEADOW_TRAVEL:accessWalk(s):travel(s);
-const viewBounds=s=>areaOpen(s,'lower')?LOWER_VIEW:accessTravelBounds(s);
+const accessTravel=s=>areaMasked(s)?areaOpen(s,'lower')?LOWER_TRAVEL:areaOpen(s,'meadow')?MEADOW_TRAVEL:accessWalk(s):travel(s);
+const viewBounds=accessTravelBounds;
 function areaContains(s,p){
  if(!areaMasked(s)||!p)return true;
  const owned=travelBounds(s),open=accessTravelBounds(s);
@@ -958,6 +984,10 @@ function validate(s){if(s.world===undefined)return;
  const southScroll=s.world?.southScrollPreview;
  if(southScroll!==undefined&&(typeof southScroll!=='boolean'||southScroll&&(!southOpen(s)||s.world.creekDiscovered===false)))
   throw Error('남쪽 숲길 검수 설정을 확인해 주세요.');
+ const ruin=s.world.meadowRuin;
+ if(ruin!==undefined&&(!southScrollOpen(s)||ruin?.id!==MEADOW_RUIN.id||!inside(s,ruin,MEADOW_RUIN_BOUNDS)||
+  ruin.stored!==undefined&&typeof ruin.stored!=='boolean'||ruin.flip!==undefined&&typeof ruin.flip!=='boolean'))
+  throw Error('고성 잔해 배치 기록을 확인해 주세요.');
  if(streamPreviewOpen(s)&&s.world.waterway!==undefined){
   const layout=s.world.waterway;
   if(!Array.isArray(layout?.points)||!Array.isArray(layout.objects)||
@@ -1023,5 +1053,5 @@ function validate(s){if(s.world===undefined)return;
   if(boxes.some((box,i)=>boxes.slice(i+1).some(other=>boxesOverlap(box,other))))throw Error('돌 선반끼리 겹쳐 있어요.');
  }
  {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive)||q?.regrowAt!=null&&(!Number.isSafeInteger(q.regrowAt)||q.regrowAt<0))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
-return Object.freeze({guidedRegions,openCreek,creekDiscoverable,CREEK_TRAIL,SOUTH_TRAIL,Reeds,nearShore,freeLanding,dryLanding,fillLake,MAP_SIDES,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,rememberObservation,validObservation,pillbugCrevice,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,travelBounds,inner,walk,travel,accessGroundBounds,accessWalk,accessTravel,accessTravelBounds,viewBounds,areaOpen,areaReady,areaContains,withOwnedAreas,ADMIN_AREAS,LOWER_SCROLL_END,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,SOUTH_SCROLL_END,southScrollOpen,WIND_MEADOW,strollGoal,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
+return Object.freeze({guidedRegions,openCreek,creekDiscoverable,CREEK_TRAIL,SOUTH_TRAIL,Reeds,nearShore,freeLanding,dryLanding,fillLake,MAP_SIDES,REGIONS,NORTH_PATH,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,rememberObservation,validObservation,pillbugCrevice,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,travelBounds,inner,walk,travel,accessGroundBounds,accessWalk,accessTravel,accessTravelBounds,viewBounds,areaOpen,areaReady,areaContains,withOwnedAreas,ADMIN_AREAS,LOWER_SCROLL_END,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,SOUTH_SCROLL_END,southScrollOpen,WIND_MEADOW,MEADOW_RUIN,MEADOW_RUIN_BOUNDS,meadowRuinRecord,meadowRuin,meadowRuinWalls,meadowRuinFootprint,meadowTreeBounds,meadowTreeSite,strollGoal,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
 });

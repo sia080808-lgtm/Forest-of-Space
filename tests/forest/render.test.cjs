@@ -83,6 +83,77 @@ test('the south scroll preview draws independent scenery and reclamps the camera
  a.equal(calls.length,0);
 });
 
+test('wind meadow tufts stay around shelters but do not grow inside their openings',()=>{
+ const {scene,s,calls}=sceneFixture(),W=F.World;
+ const admin=require('../../app/src/main/assets/web/admin.js');
+ for(const id of W.ADMIN_AREAS)admin.run(F,s,'area',id,true);
+ s.sunlight.balance=500;
+ F.placeStreamCrossing(s,{x:1.58,y:2.44});
+ const tall={width:640,height:421},low={width:640,height:199};
+ Object.assign(scene.assets,{windMeadowGrass:tall,windMeadowGrassLow:low,windMeadowArch:{width:1000,height:356}});
+ const view={x0:.64,y0:2.4,x1:2.98,y1:3.33},cal={id:'summer',blend:1};
+ const roots=()=>{
+  calls.length=0;
+  scene.drawSouthScrollPreview(scene.ctx,scene.w,scene.h,s,cal,view);
+  const drawn=new Set();
+  let at;
+  for(const {k,args} of calls){
+   if(k==='transform')at=[(args[4]/scene.w).toFixed(4),(args[5]/scene.h).toFixed(4)].join(',');
+   if(k==='drawImage'&&(args[0]===tall||args[0]===low))drawn.add(at);
+  }
+  return drawn;
+ };
+ const open=roots();
+ F.Shelter.build(s,'shelter-1','move',{x:2.15,y:2.80,flip:false});
+ s.weather.wind=65;
+ const before=JSON.stringify(s),saved=roots();
+ const covered=[...open].filter(key=>!saved.has(key));
+ a.ok(open.has('2.2343,2.7228')&&!saved.has('2.2343,2.7228'),'tuft rooted inside the rock shelter mouth');
+ a.ok(saved.has('2.0879,2.7820'),'tuft against the side of the shelter');
+ a.ok(saved.has('2.1563,2.8004'),'foreground tuft overlaps the shelter art');
+ a.equal(JSON.stringify(s),before);
+ s.settings.reducedMotion=true;
+ a.deepEqual(roots(),saved);
+
+ const target={...F.Shelter.facility(s,'shelter-1'),x:1.02,y:2.80,flip:true};
+ scene.facilityPreview=target;
+ const moved=roots();
+ a.ok(covered.some(key=>moved.has(key)));
+ a.ok([...saved].some(key=>!moved.has(key)));
+ scene.facilityPreview={...target,id:'new-preview'};
+ const added=roots();
+ a.ok(added.size>0&&added.size<saved.size);
+ a.ok([...covered].every(key=>!added.has(key)));
+});
+
+test('the selected silvergrass paints over every bunting at rest and the flight rises without a layer flip',()=>{
+ const {scene,s,sandbox}=sceneFixture(),W=F.World;
+ const Life=require('../../app/src/main/assets/web/wind-meadow-life.js');
+ const admin=require('../../app/src/main/assets/web/admin.js');
+ for(const id of W.ADMIN_AREAS.slice(0,-1))admin.run(F,s,'area',id,true);
+ const from={x:1.26,y:3.32,width:.29,seed:1,opacity:1},to={x:.84,y:3.46,width:.32,seed:2,opacity:1};
+ const visit={from,to,start:5,flushed:8,count:4};
+ scene.windMeadowTufts=new Map([[W.SOUTH_SCROLL_END,[from,to]]]);
+ Object.assign(scene.assets,{windMeadowGrass:{width:640,height:421},windMeadowGrassLow:{width:640,height:199},
+  windMeadowArch:{width:1000,height:356},windMeadowBunting:{width:352,height:312}});
+ const painted=[];
+ sandbox.ForestWindMeadowLife={...Life,update:()=>({visit}),paint:(_c,_art,bird)=>painted.push(bird)};
+ const depths=tick=>{
+  s.worldTick=tick;
+  const layers=[],view={x0:.45,y0:2.8,x1:1.7,y1:3.8};
+  scene.drawSouthScrollPreview(scene.ctx,scene.w,scene.h,s,{id:'autumn',blend:1},view,layers);
+  return layers.filter(layer=>{
+   const n=painted.length;
+   layer.paintMeadow();
+   return painted.length>n;
+  }).map(layer=>layer.at);
+ };
+ a.deepEqual(depths(7),Array(4).fill(from.y-.001));
+ a.ok(depths(9).every(y=>y>=from.y-.001&&y<to.y));
+ a.ok(painted.some(bird=>bird.flying&&bird.lift>80));
+ a.deepEqual(depths(11),Array(4).fill(to.y-.001));
+});
+
 test('a meadow seat leaves one snow impression that fills in and cannot guide a footstep',()=>{
  const {scene,s,calls,sandbox}=sceneFixture(),p=s.individuals[0],point={x:1.54,y:1.86};
  sandbox.ForestEffects={groundSnowAt:layer=>layer.depth};
