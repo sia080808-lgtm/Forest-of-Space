@@ -41,6 +41,7 @@ const COMMON={
  leaf:['저 잎, 어디로 갈까?','물 위를 천천히 가네.','조금 더 보고 싶다.'],
  sip:['물이 시원하네.','한 모금 더 마실까?','목이 한결 편하네.'],
  snowSip:['샘터에 눈이 남았네.','눈을 조금 먹어 볼까?','입안에서 사르르 녹네.'],
+ gobiMeal:['고비가 파 놓은 흙이네.','여기 양분이 남아 있네.'],
 };
 
 const VOICES={
@@ -186,7 +187,7 @@ const VOICES={
  },
 };
 
-const THOUGHTS=new Set(['idle','walk','hurry','rest','photo','groom','leaf','sip','snowSip']);
+const THOUGHTS=new Set(['idle','walk','hurry','rest','photo','groom','leaf','sip','snowSip','gobiMeal']);
 function candidates(p,intent,detail,familiar){
  const entries=pool=>(pool[intent]??[]).map(entry=>{
   const [line,reply]=Array.isArray(entry)?entry:[entry];

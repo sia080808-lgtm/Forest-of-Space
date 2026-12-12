@@ -3780,6 +3780,82 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   tiles.set(sprout,tile);return tile;
  }
 
+ meadowGobiArt(){
+  if(this.gobiArt)return this.gobiArt;
+  const card=(w,h,paint)=>{
+   const canvas=document.createElement('canvas');canvas.width=w*2;canvas.height=h*2;
+   const c=canvas.getContext('2d');c.scale(2,2);paint(c);
+   return canvas;
+  };
+  let seed=491;
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const silt=(c,w,h,count)=>{
+   for(let i=0;i<count;i++){
+    c.fillStyle=i%3?'rgba(248,221,168,.22)':'rgba(71,53,35,.21)';
+    c.beginPath();c.ellipse(rnd()*w,rnd()*h,.25+rnd()*.90,.20+rnd()*.54,rnd()*3,0,Math.PI*2);c.fill();
+   }
+  };
+  const body=card(38,34,c=>{
+   const soil=c.createRadialGradient(14,8,2,19,21,21);
+   soil.addColorStop(0,'#b89c72');soil.addColorStop(.68,'#967952');soil.addColorStop(1,'#795f45');
+   c.beginPath();c.moveTo(4,27);c.bezierCurveTo(2,22,6,11,10,7);c.bezierCurveTo(14,2,21,2,26,5);
+   c.bezierCurveTo(31,7,34,15,34,22);c.bezierCurveTo(35,28,31,32,25,32);
+   c.bezierCurveTo(17,34,8,33,4,27);c.closePath();c.fillStyle=soil;c.fill();
+   c.save();c.clip();silt(c,38,34,174);c.restore();
+   c.fillStyle='#fff1cc';
+   for(const [x,y,r] of [[13,19,1.62],[22,18,1.37]]){c.beginPath();c.ellipse(x,y,r,r*1.13,0,0,Math.PI*2);c.fill();}
+  });
+  const frond=card(39,34,c=>{
+   c.strokeStyle='#8e8b59';c.lineWidth=1.35;c.lineCap='round';c.beginPath();c.moveTo(3,33);
+   c.quadraticCurveTo(10,15,32,5);c.stroke();
+   const leaf=(x,y,w,h,a,color)=>{
+    c.save();c.translate(x,y);c.rotate(a);c.fillStyle=color;c.beginPath();c.ellipse(0,0,w,h,0,0,Math.PI*2);c.fill();c.restore();
+   };
+   for(const [i,[x,y]] of [[9,23],[14,17],[20,12],[26,8]].entries()){
+    leaf(x-1.4,y-3.4,1.9,4.4-i*.35,-.42,i%2?'#a5a36e':'#a4a674');
+    leaf(x+3.2,y+.9,4.6-i*.48,1.75,-.12,i%2?'#93945e':'#9d9b69');
+   }
+   leaf(32,5,4,1.82,-.40,'#a2a36c');
+  });
+  const mound=card(75,26,c=>{
+   ForestSurfaces.wash(c,37,20,34,5.3,'115,90,65',.38,2);
+   c.beginPath();c.moveTo(7,20);c.quadraticCurveTo(10,15,17,15);c.quadraticCurveTo(19,8,27,9);
+   c.quadraticCurveTo(32,2,40,6);c.quadraticCurveTo(47,4,51,11);c.quadraticCurveTo(59,10,63,16);
+   c.quadraticCurveTo(72,20,66,22);c.quadraticCurveTo(33,25,7,20);c.closePath();
+   const soil=c.createLinearGradient(0,6,0,23);soil.addColorStop(0,'#a58d6d');soil.addColorStop(.66,'#a08160');
+   soil.addColorStop(1,'rgba(154,127,95,.26)');c.fillStyle=soil;c.fill();
+   c.save();c.clip();silt(c,75,26,280);c.restore();
+   for(const [x,y,r] of [[14,19,1.4],[32,8,1.6],[47,14,1.9],[67,20,1.5],[7,23,1.1],[56,24,1.25]]){
+    c.fillStyle='#b49c7b';c.beginPath();c.ellipse(x,y,r*1.5,r,-.3,0,Math.PI*2);c.fill();
+   }
+   c.fillStyle='#bb9d65';c.beginPath();c.moveTo(29,14);c.quadraticCurveTo(33,12,36,16);c.quadraticCurveTo(34,18,29,14);c.fill();
+  });
+  return this.gobiArt={body,frond,mound};
+ }
+ paintMeadowGobi(c,w,h,g){
+  const {body,frond}=this.meadowGobiArt();
+  c.save();c.translate(g.x*w,g.y*h);
+  ForestSurfaces.wash(c,0,-1,13-g.depth*5,3.1,'113,94,60',.21-g.hop*.012,1);
+  if(g.depth>0)ForestSurfaces.wash(c,0,0,15,3.9,'128,95,65',.22*g.depth,1);
+  c.save();c.beginPath();c.rect(-46,-80,92,82);c.clip();
+  c.translate(0,g.depth*33-g.hop);
+  if(g.depth<.994)c.drawImage(body,-19,-33,38,34);
+  c.restore();
+  c.save();c.translate(g.face*1.8,-g.hop-Math.max(2,30*(1-g.depth)));
+  c.scale(g.face,1);c.rotate(g.sway);c.drawImage(frond,-3,-30,35,31);c.restore();
+  if(g.scatter>.05)for(let i=0;i<5;i++){
+   c.fillStyle=i%2?'#b39772':'#ab916d';c.globalAlpha=g.scatter*.65;
+   c.beginPath();c.ellipse((i-2)*(4+g.scatter*4),-g.scatter*(3+i%3*3),1.15,.71,-.3,0,Math.PI*2);c.fill();
+  }
+  c.restore();
+ }
+ paintGobiMound(c,w,h,p,time){
+  const {mound}=this.meadowGobiArt(),amount=Math.min(1,p.U/1.55),size=.24+.76*Math.sqrt(amount);
+  c.save();c.globalAlpha*=gentle(time-p.born+.15)*gentle(amount/.22);
+  c.translate(p.x*w,p.y*h);c.scale(size,.36+.64*size);
+  c.drawImage(mound,-37.5,-21,75,26);c.restore();
+ }
+
  drawSouthScrollPreview(c,w,h,s,cal,view,layers,pools=[]){
   const W=Forest.World;
   if(!W.areaOpen(s,'meadow')){this.windMeadowFlock=this.windMeadowLizard=null;return;}
@@ -3873,6 +3949,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const t=Sh.transform(f),contour=Sh.isRock(f)?ROCK_SHELTER_OPENING:BASE_SHELTER_OPENING;
    return contour.map(([x,y])=>({x:(t.x+Sh.sourceX(x,f))/360,y:(t.y+(y-190)*t.sy)/576}));
   });
+  const gobiPiles=Forest.MeadowGobi.piles(s),gobiPoses=Forest.MeadowGobi.poses(s,time,s.settings.reducedMotion);
+  const dugGround=[...gobiPiles,...gobiPoses.filter(g=>g.depth>.04)];
   let seedMarks=0;
   for(const plant of tufts){
    // Keep a gap through the arch, with shorter grass around its threshold.
@@ -3880,8 +3958,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(arch&&depth>=-.09&&depth<=.16&&fromDoor<.071)continue;
    const nearThreshold=arch&&depth>=0&&depth<=.18&&fromDoor<.065+plant.width*.36;
    const source=plant.low||nearThreshold?lowGrass:grass,style=plant.style;
-   const width=plant.width*w*style.width;
-   const height=plant.width*w*source.height/source.width*style.height;
+   let part=0,leanAside=0;
+   if(!plant.planted)for(const ground of dugGround){
+    const dx=plant.x-ground.x,dy=plant.y-ground.y;
+    if(dy<-.03||dy>.17||Math.abs(dx)>.26)continue;
+    const pressure=gentle(2-Math.abs(dx)/.135-Math.max(0,dy-.06)/.09)*(ground.depth??Math.min(1,ground.U/.40));
+    if(pressure>part){part=pressure;leanAside=Math.sign(dx||1)*part*.05;}
+   }
+   const width=plant.width*w*style.width*(1-.28*part);
+   const height=plant.width*w*source.height/source.width*style.height*(1-.84*part);
    const art=this.silvergrassArt(source,style.stage===1);
    const exposure=.16+.84*gentle((plant.y-2.62)/.86);
    // Cull using the wind envelope, but only remove grass rooted inside the opening.
@@ -3896,7 +3981,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const seedFlight=cal.id==='autumn'&&style.stage===3&&playing&&breeze>.47&&plant.seed%17===0&&seedMarks<10;
    if(seedFlight)seedMarks++;
    drawAt(plant.y,()=>{
-    c.save();c.globalAlpha*=plant.opacity;c.transform(1,0,-sway,1,plant.x*w,plant.y*h);
+    c.save();c.globalAlpha*=plant.opacity;c.transform(1,0,-sway,1,(plant.x+leanAside)*w,plant.y*h);
     c.globalAlpha*=style.opacity;
     if(style.opacity>.01)c.drawImage(art,-width*.55,-height,width,height);
     c.restore();
@@ -3930,6 +4015,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const pose=life.lizard(this.windMeadowLizard?.visit,time,s.settings.reducedMotion);
    if(pose&&overlapsView(view,pose.x-.12,pose.y-.07,pose.x+.12,pose.y+.02))
     drawAt(pose.depth,()=>life.paintLizard(c,this.assets.windMeadowLizard,this.windMeadowLizardRig,pose,w,h));
+  }
+  for(const p of gobiPiles){
+   if(overlapsView(view,p.x-.12,p.y-.035,p.x+.12,p.y+.025))
+    drawAt(p.y-.002,()=>this.paintGobiMound(c,w,h,p,time));
+  }
+  for(const gobi of gobiPoses){
+   if(overlapsView(view,gobi.x-.08,gobi.y-.12,gobi.x+.08,gobi.y+.02))
+    drawAt(gobi.y,()=>this.paintMeadowGobi(c,w,h,gobi));
   }
   if(!layers)for(const layer of meadowLayers.sort((a,b)=>a.at-b.at))layer.paintMeadow();
  }
@@ -4928,9 +5021,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      ?friendship?.conversation:null;
     const leafCue=sharedLeaf&&!watching?{key:leaf.key,type:leaf.sprite.includes('green')?'green':leaf.sprite.split('-')[0]}:null;
     const sipping=motion?.kind==='drink'&&motion.water>0&&this.drinkContact(p);
+    const eatingGobiSoil=motion?.nutrition>0&&Forest.MeadowGobi.isPile(p.objectTask?.object);
     const think=visible&&!watching&&!quietLook&&!playerGreeting&&calmTalk&&p!==guest&&!rainLook&&!p.motion?.rainPair&&!(p.skill||p.skillHold||p.shelterRequest||
      p.mounted||perch||nook||p.wetRecovery||p.leafRecovery||s.world?.lake?.boat?.rider===p.id||Forest.Shelter.inside(s,p))
-     ?talk.thoughtKind(sipping?(motion.springSnow?'snowSip':'sip'):kind,leafCue):null;
+     ?talk.thoughtKind(eatingGobiSoil?'gobiMeal':sipping?(motion.springSnow?'snowSip':'sip'):kind,leafCue):null;
     const walks=kind==='walk'||kind==='slow'||kind==='hurry';
     const canGreet=visible&&!watching&&!quietLook&&!playerGreeting&&calmTalk&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
      !motion?.passageYield&&!motion?.passageWait&&
