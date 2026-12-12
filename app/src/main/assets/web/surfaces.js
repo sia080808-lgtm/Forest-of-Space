@@ -14,16 +14,16 @@ function wash(c,x,y,rx,ry,color,alpha,seed=0){
 function ground(c,p,x,y,size,wet){
  const seed={rock:1.1,moss:2.8,shade:4.2,crevice:5.6,litter:7.1}[p.id]||0;
  const base=y-size*.035;
- // Warm damp soil stains have broad, feathered edges; a wet surface is not a puddle.
- if(wet>0){wash(c,x-size*.10,base,size*.44,size*.105,'116,97,65',wet*.17,seed);wash(c,x+size*.16,base+size*.015,size*.30,size*.075,'127,107,70',wet*.11,seed+2);}
+ // A thin, warm wash stays inside the wet object’s immediate footprint.
+ if(wet>.04)wash(c,x+size*.035,base,size*.27,size*.048,'125,111,85',wet*.10,seed);
  if(p.id==='shade'){
   // Two dappled leaf footprints, not a uniform disk around the plant.
   wash(c,x-size*.12,base-size*.06,size*.26,size*.105,'72,83,49',.12,seed);
   wash(c,x+size*.17,base-size*.015,size*.28,size*.11,'72,83,49',.10,seed+2);
   wash(c,x+size*.02,base,size*.095,size*.025,'66,61,39',.15,seed);
  }else{
-  const spread=p.id==='litter'?.30:p.id==='moss'?.36:.32;
-  wash(c,x,base,size*spread,size*.040,'68,61,42',p.id==='litter'?.13:.22,seed);
+  const spread=p.id==='litter'?.27:p.id==='moss'?.30:.245;
+  wash(c,x,base,size*spread,size*.028,'94,84,66',.13,seed);
  }
 }
 // Match the exposed inner stone boundary in garden-dry.png (not an ellipse).
@@ -57,21 +57,33 @@ function spring(c,s,x,y,phase){
   glints(c,x+2,y+1,25,9,t,.37);
   if(!reduced){
    if(flowing)rings(c,x-2,y+2+(1-water)*7,t,11,3.5,.36);
-   const drinking=s.individuals.some(p=>p.motion?.kind==='drink'&&p.target==='spring'&&p.motion.water>0);
+   const springId=s.spring.id??'spring';
+   const drinking=s.individuals.some(p=>p.motion?.kind==='drink'&&p.target===springId&&p.motion.water>0&&!p.motion.springSnow);
    if(drinking)rings(c,x+12,y+5,t+1.3,7,2.3,.23);
    if(s.weather.kind==='rain')for(let i=0;i<2;i++)rings(c,x-12+i*20,y+1+i*2,t+i*.37,7,2.4,.22);
   }
   c.restore();
  }
- // Source is the gap in the rear stones; no stream when the reservoir is full.
- if(flowing){
-  c.save();c.lineCap='round';const strength=Math.min(1,(s.spring.inflow||0)/(10/60));
-  const impact=y+2+(1-water)*7;
-  const path=()=>{c.beginPath();c.moveTo(x-6,y-23);c.bezierCurveTo(x-7,y-17,x-3,y-8,x-2,impact);};
-  c.strokeStyle='rgba(54,79,68,.20)';c.lineWidth=2.5;path();c.stroke();
-  const g=c.createLinearGradient(x-6,y-23,x-2,y-3);g.addColorStop(0,'rgba(155,182,165,.60)');g.addColorStop(.4,'rgba(207,224,209,.72)');g.addColorStop(1,'rgba(156,193,183,.25)');c.strokeStyle=g;c.lineWidth=.9+.55*strength;path();c.stroke();
-  if(!reduced){for(let i=0;i<3;i++){const f=(t*1.35+i/3)%1,yy=y-22+(impact-y+22)*f,xx=x-6+4*f*f;c.strokeStyle=`rgba(241,246,224,${.4*Math.sin(f*Math.PI)})`;c.lineWidth=.55;c.beginPath();c.moveTo(xx,yy);c.lineTo(xx+.2,yy+1.5);c.stroke();}}
-  wash(c,x-2,impact,3.3,1.1,'222,234,213',.27,1);c.restore();
+ const snow=clamp((s.spring.snowWater||0)/36);
+ if(snow>0){
+  const drift=Math.sqrt(snow);
+  c.save();basin(c,x,y,1);c.clip();
+  wash(c,x-15,y+7,6+12*drift,2+4*drift,'232,238,233',Math.min(1,drift*2),.7);
+  wash(c,x+9,y+3,4+10*drift,2+3*drift,'242,245,235',Math.min(.93,drift*1.8),1.7);
+  c.restore();
+ }
+ // Sparse droplets descend from the rear stone. Ripples at impact show the inflow.
+ if(flowing&&!reduced){
+  const strength=Math.min(1,(s.spring.inflow||0)/(10/60)),impact=y+2+(1-water)*7;
+  c.save();c.fillStyle='#dbe9df';
+  for(let i=0;i<(strength>.65?2:1);i++){
+   const age=(t*(.86+.60*strength)+i*.43)%1;
+   if(age<.23||age>.89)continue;
+   const fall=((age-.23)/.66)**2;
+   c.globalAlpha=(.32+.22*strength)*Math.sin(Math.PI*(age-.23)/.66);
+   c.beginPath();c.ellipse(x-6+4*fall,y-19+(impact-y+19)*fall,.52,.85+fall*.52,0,0,Math.PI*2);c.fill();
+  }
+  c.restore();
  }
 }
 function puddle(c,p,x,y,size,phase,reduced,raining){
@@ -80,5 +92,23 @@ function puddle(c,p,x,y,size,phase,reduced,raining){
  const g=c.createLinearGradient(x,y-ry,x,y+ry);g.addColorStop(0,'rgba(94,116,91,.07)');g.addColorStop(.7,'rgba(134,155,130,.12)');g.addColorStop(1,'rgba(170,178,143,.025)');c.fillStyle=g;c.fillRect(x-rx,y-ry*1.4,rx*3,ry*3);
  glints(c,x+size*.13,y,rx,ry,reduced?0:phase,.22);if(raining&&!reduced)rings(c,x+size*.13,y,phase,rx*.7,ry*.6,.22);c.restore();
 }
-return {outline,wash,ground,basin,spring,puddle,rain,drops};
+const shadeSway=(t,wind)=>Math.sin(t*2.25)*(wind>=60?13:wind>=40?7:2)*Math.PI/180;
+function rainPoolSize(pool,w){
+ const r=pool.radius*w,level=Math.min(1,pool.amount/pool.cap);
+ const stone=pool.style==='rock'||pool.style==='crevice';
+ return {r,level,stone,wide:r*(.58+.82*level),high:r*(.22+.23*level)*(stone?1:.77)};
+}
+// Keep a soft damp rim after the last visible water. The pool's gameplay footprint
+// and the water available to drink remain independent of these paint values.
+function rainPoolPaint(pool,w,amountDrying){
+ const {wide,high,level}=rainPoolSize(pool,w);
+ const smooth=(lo,hi)=>{const k=Math.max(0,Math.min(1,(pool.amount-lo)/(hi-lo)));return k*k*(3-2*k);};
+ const residual=smooth(.025,.16);
+ const water=(1-amountDrying)*residual+amountDrying*smooth(.06,.30);
+ const edge=(1-amountDrying)*residual+amountDrying*smooth(.025,.22);
+ const scale=.62+.38*Math.sqrt(water);
+ return {wide:wide*scale,high:high*scale,water,edge,level};
+}
+const RAIN_POOL_PAINT_MIN=.025;
+return {outline,wash,ground,basin,spring,puddle,rain,drops,rainPoolSize,rainPoolPaint,RAIN_POOL_PAINT_MIN,shadeSway};
 });

@@ -12,17 +12,124 @@ test('Ellisii can actually arrive: with Ridley and Elephan settled and other vis
  for(const seed of [1,2,3,4]){const s=F.create(0,seed);s.started=true;s.environment.tutorialDone=true;F.welcomeNeolbi(s);s.recruitment.target='bonbon';
   for(let t=0;t<3600;t++){F.step(s);const v=s.recruitment.visitor;if(v){if(v.species==='bonbon'){arrived++;break;}s.recruitment.visitor=null;s.recruitment.settled.push(v.id);}}}
  a.ok(arrived>=3,'arrived in '+arrived+'/4');});
-test('두리 is retired: Ellisii is the first visitor of a new forest; a waiting or queued 두리 visit becomes an Ellisii visit; a 두리 already living stays',()=>{const R=F.Recruitment;a.deepEqual(R.retired,['duri']);
+test('Willinckii keeps the legacy Duri ID, without displacing the first guest or reviving incomplete visitor records',()=>{const R=F.Recruitment;a.ok(!R.retired.includes('duri'));
  for(const seed of [1,2,3,4]){const s=F.create(0,seed);s.started=true;s.environment.tutorialDone=true;let first=null;for(let t=0;t<600&&!first;t++){F.step(s);if(s.recruitment.visitor)first=s.recruitment.visitor.species;}a.equal(first,'bonbon');}
  const s=F.create(0,9);s.started=true;s.environment.tutorialDone=true;for(let t=0;t<200;t++)F.step(s);s.recruitment.serial=1;s.recruitment.target='duri';
  s.recruitment.visitor={id:'visit-1-duri',species:'duri',pet:{},seconds:5,open:false,ready:false,water:20,leaves:3,phase:'adapt',x:.5,y:.77,companion:null};
- const m=F.migrate(JSON.parse(JSON.stringify(s)));a.equal(m.recruitment.visitor,null);a.deepEqual(m.recruitment.pending,['bonbon']);a.equal(m.recruitment.target,null);F.step(m);a.equal(m.recruitment.visitor.species,'bonbon');
- const q=F.create(0,10);q.recruitment.pending=['duri'];R.init(q);a.deepEqual(q.recruitment.pending,['bonbon']);
- // a 두리 that already lives in the forest is kept as is
- const o=F.create(0,11);o.individuals.push({...o.individuals[0],id:'duri-1',species:'duri',name:'두리'});const om=F.migrate(JSON.parse(JSON.stringify(o)));a.ok(om.individuals.some(p=>p.species==='duri'));
+ const m=F.migrate(JSON.parse(JSON.stringify(s)));a.equal(m.recruitment.visitor,null);a.deepEqual(m.recruitment.pending,['bonbon']);a.equal(m.recruitment.target,null);
+ const moss=m.patches.find(p=>p.id==='moss');moss.S=moss.cap;
+ Object.assign(m.weather,{kind:'sun',remaining:120,intensity:35,wind:20,transition:0});
+ F.step(m);a.equal(m.recruitment.visitor,null);a.ok(m.recruitment.pending.includes('bonbon'));
+ Object.assign(m.weather,{kind:'fog',remaining:120,intensity:75,wind:20,transition:0});
+ F.step(m);a.equal(m.recruitment.visitor.species,'bonbon');
+ const q=F.create(0,10);q.recruitment.pending=['duri'];R.init(q);a.deepEqual(q.recruitment.pending,['duri']);
+ const o=F.create(0,11);o.individuals.push({...o.individuals[0],id:'duri-1',species:'duri',name:'두리'});
+ o.individuals.push({...o.individuals[0],id:'duri-2',species:'duri',name:'여울이',customName:true});
+ const om=F.migrate(JSON.parse(JSON.stringify(o)));
+ a.equal(om.individuals.find(p=>p.id==='duri-1').name,'윌링키');
+ a.equal(om.individuals.find(p=>p.id==='duri-2').name,'여울이');
  for(let t=0;t<2000;t++){F.step(om);const v=om.recruitment.visitor;if(v){a.notEqual(v.species,'duri');om.recruitment.visitor=null;}}});
-test('first-meeting card lists what the visitor is waiting for, with live values, and only the buttons that visitor needs',()=>{const R=F.Recruitment,s=F.create(0,3);s.started=true;s.environment.tutorialDone=true;
- while(!s.recruitment.visitor)F.step(s);a.equal(s.recruitment.visitor.species,'bonbon');R.open(s);let st=R.steps(s);a.deepEqual(st.list.map(k=>k.done),[false,false,false]);a.deepEqual(st.buttons,{greet:false,guide:false});a.equal(st.leaveIn,600);
- const before=JSON.stringify(s);R.steps(s);a.equal(JSON.stringify(s),before,'read-only');
- let ready=null;for(let i=0;i<300&&ready===null;i++){F.step(s);if(s.recruitment.visitor.ready)ready=s.recruitment.visitor.seconds;}
- st=R.steps(s);a.ok(ready!==null&&ready<=180,'ready at '+ready);a.ok(st.list.every(k=>k.done));a.equal(st.leaveIn,null);a.match(st.list[2].value,/120 \/ 120초/);});
+test('first meeting leads to world exploration after greeting and reports status read-only',()=>{
+ const s=F.firstGarden(0),R=F.Recruitment;s.started=true;F.advance(s,180);
+ const guest=s.recruitment.visitor;
+ a.equal(guest.species,'bonbon');
+ R.open(s);const tick=s.worldTick;
+ F.advance(s,5);a.equal(s.worldTick,tick+5);a.equal(guest.journey.index,0);
+ a.match(R.status(guest),/첫인사/);
+ const before=JSON.stringify(s);R.status(guest);a.equal(JSON.stringify(s),before);
+ R.greet(s);a.equal(guest.open,false);
+ for(let i=0;i<120&&!guest.ready;i++)F.step(s);
+ a.equal(guest.ready,true);a.match(R.status(guest),/머물고 싶어/);
+});
+
+test('new saves require the chosen first guest’s habitat and charge no 햇볕 for one starter set',()=>{
+ const R=F.Recruitment,crevice={x:.37,y:.48},moss={x:.64,y:.52};
+ for(const [species,gift] of [['bonbon',{crevice,moss}],['dico',{crevice}]]){
+  const s=F.firstGarden(0,{starterVisit:true});
+  s.started=true;
+  a.deepEqual(s.patches.map(p=>p.id),['shelter']);
+  a.ok(s.spring);
+  a.deepEqual(s.individuals.map(p=>p.species),['ridley']);
+  a.throws(()=>F.layout(s,{crevice},{purchase:true}),/첫 손님을 먼저/);
+  a.throws(()=>R.startWaiting(s,'madi'),/골라주세요/);
+  F.advance(s,190);
+  a.equal(s.recruitment.visitor,null);
+  Object.assign(s.weather,{kind:'sun',remaining:120,intensity:35,wind:20,transition:0});
+  R.startWaiting(s,species);
+  F.advance(s,15);
+  a.equal(R.waitingStatus(s).seconds,0);
+  a.equal(F.layoutCost(s,gift),0);
+  const balance=F.Sunlight.balance(s),water=F.totalWater(s);
+  F.layout(s,gift,{purchase:true});
+  a.equal(F.Sunlight.balance(s),balance);
+  a.equal(F.totalWater(s)-water,s.ledger.starterWater??0);
+  a.ok(F.layoutCost(s,{[F.Objects.nextCopyId(s,'crevice')]:crevice})>0);
+  const restored=F.migrate(F.clone(s));
+  a.equal(restored.firstDay.starter.species,species);
+  a.equal(R.waitingStatus(restored).remaining,20);
+  F.advance(restored,19);
+  a.equal(restored.recruitment.visitor,null);
+  a.equal(R.waitingStatus(restored).remaining,1);
+  F.step(restored);
+  a.equal(restored.recruitment.visitor.species,species);
+  F.advance(restored,95);
+  a.equal(restored.recruitment.visitor.species,species);
+  R.open(restored);
+  R.greet(restored);
+  for(let i=0;i<160&&!restored.recruitment.visitor.ready;i++)F.step(restored,{guestEngaged:true});
+  a.ok(restored.recruitment.visitor.ready);
+  F.settleVisit(restored);
+  a.equal(R.pendingStarter(restored),null);
+  const recruit=seconds=>{
+   for(let i=0;i<seconds;i++)
+    R.tick(restored,{Space:F.Space,Social:F.Social,rng:()=>0,event:F.event,personality:F.personality});
+  };
+  restored.weather.wind=10;
+  recruit(600);
+  a.equal(restored.recruitment.visitor,null,'suitable habitat alone cannot trigger an unselected visitor');
+  restored.firstDay.starter.shelterRested=true;
+  a.equal(R.startWaiting(restored,'madi').species,'madi');
+  restored.weather.wind=50;
+  recruit(65);
+  a.equal(R.waitingStatus(restored).remaining,60);
+  restored.weather.wind=10;
+  recruit(30);
+  a.equal(R.waitingStatus(restored).remaining,30);
+  restored.weather.wind=50;
+  recruit(1);
+  a.equal(R.waitingStatus(restored).remaining,60);
+  restored.weather.wind=10;
+  recruit(59);
+  a.equal(restored.recruitment.visitor,null);
+  recruit(1);
+  a.equal(restored.recruitment.visitor.species,'madi');
+  R.startWaiting(restored,'bosong');
+  Object.assign(F.Objects.patch(restored,'crevice'),{W:0,S:0});
+  restored.spring.water=restored.spring.capacity;
+  recruit(65);
+  a.equal(R.waitingStatus(restored).remaining,60,'an occupied visit slot cannot build a wait');
+  R.defer(restored);
+  recruit(15);
+  a.equal(R.waitingStatus(restored).remaining,45);
+  R.requestReturn(restored,'madi');
+  recruit(1);
+  a.equal(restored.recruitment.visitor.species,'madi');
+  a.equal(R.waitingStatus(restored).remaining,60,'a returning guest resets the wait');
+  restored.recruitment.visitor.unattended=R.UNATTENDED_SECONDS-1;
+  F.step(restored);
+  a.equal(restored.recruitment.visitor,null);
+  a.equal(R.waitingStatus(restored).remaining,60,'the second in which a guest leaves is still occupied');
+  F.valid(restored);
+ }
+});
+
+test('a v1.3.53 garden preserves its old layout and first-visitor rules on import',()=>{
+ const old=F.firstGarden(0);
+ old.version='1.3.53';
+ old.started=true;
+ const imported=F.migrate(F.clone(old));
+ a.deepEqual(imported.patches.map(p=>p.id),old.patches.map(p=>p.id));
+ a.equal(imported.firstDay.starter,undefined);
+ F.advance(imported,180);
+ a.equal(imported.recruitment.visitor.species,'bonbon');
+});

@@ -6,6 +6,7 @@
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{litter:'ForestLitter',spatial:'ForestSpace',shelter:'ForestShelter',neolbi:'ForestNeolbi',traits:'ForestTraits',world:'ForestWorld',environment:'ForestEnvironment',vitals:'ForestVitals',skills:'ForestSkills'}[n]];
 // SRS v2.34: the pest stat (and level) sets arrival and harm; a friend fed too rich (영양 과잉) has soft leaves that draw
 // spider mites and mealybugs x1.5
+const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const trait=p=>{const t=p?dep('traits').ofPet(p):dep('traits').of(undefined);if(p&&Number.isFinite(p.nutrition)&&p.nutrition>dep('vitals').band(p).hi){t.mite*=1.5;t.mealy*=1.5;}return t;};
 const PROTECT=600,CHECK=180,COOLDOWN=600,STABLE=120,LEAVE=120,MAXG=8,ANT_EVERY=90,CARRY_SECONDS=25,SPRING=1.25;
 // 0.7.1 짐꾼개미 군락 (SRS v2.30): like the real ant fern P. ridleyi, each healthy 리들리 can host one colony. Colonies keep
@@ -22,10 +23,10 @@ const MITE={START:12,MAX:100,GROW:4,DECLINE:6,CLEAN:4,GONE:5,GONE_SECONDS:60,PAU
 // 0.6.27 patch 6c: root fly P01 (뿌리날파리) in wet decaying litter, its soil predator 흙지기 (Stratiolaelaps), mealybug P03
 // (솜깍지) between leaves with honeydew, the conditional ant relation (X04) and its predator 점박이 (Cryptolaemus).
 // SRS v2.22 S05.05·S05.06·S05.09 (ECO-05/07/08/11/12/14/15). A friend's pest harm is capped at 2/min in total.
-const GNAT={START:12,MAX:100,BREED:4,DECLINE:6,EGG:90,LARVA:180,ADULT_LIFE:600,FIT_M:70,HOLD_M:50,ORGANIC:4,T_MIN:45,T_MAX:80,HURT:2,NEAR:.12,GONE:5,GONE_SECONDS:60,PAUSE:300},
+const GNAT={START:12,MAX:100,BREED:4,DECLINE:6,EGG:90,LARVA:180,ADULT_LIFE:600,FIT_M:70,HOLD_M:50,ORGANIC:4,T_MIN:45,T_MAX:80,ARRIVAL_SECONDS:75,ARRIVAL_CHANCE:.38,HURT:2,NEAR:.12,LONG_EXPOSURE:120,LONG_MULTIPLIER:3,GONE:5,GONE_SECONDS:60,PAUSE:300},
  SOIL={MIN_PREY:5,M_MIN:35,M_MAX:65,W_MAX:10,EAT:8,U:1},
  MEALY={START:12,MAX:100,GROW:4,DECLINE:6,CLEAN:4,T_MIN:50,T_MAX:80,SAC:20,HONEY:8,HONEY_DECAY:.6,HONEY_MAX:100,HURT:2,GONE:5,GONE_SECONDS:60,PAUSE:300,GAP_FADE:600,GAP_MAX:240},
- LADY={MIN_PREY:20,NOTICE:120,EAT:8,TENDED:.5,HOP:.2},TEND={ON:10,ON_SECONDS:30,OFF:5,OFF_SECONDS:60},HARM_MAX=2,PEST_TYPES=2;
+ LADY={MIN_PREY:20,NOTICE:120,EAT:8,TENDED:.625,HOP:.2},TEND={ON:10,ON_SECONDS:30,OFF:5,OFF_SECONDS:60},HARM_MAX=2,PEST_TYPES=2;
 const PESTS=['mite','gnat','mealy'];
 // 0.6.28: 쏙쏙이 (Dalotia coriaria, rove beetle) — a second root-zone predator. Needs real root-fly larvae/eggs (>= 5) at a
 // site whose soil is moist but drained AND a hideout (바위틈 or 햇살 바위 within 0.3) for 120 s; ECO-07 arrival. Eats up to
@@ -81,8 +82,8 @@ function canopy(s,p){const N=dep('neolbi');return s.individuals.some(q=>q!==p&&q
 // leaf micro-climate of one friend: sun on bare ground and a hot sun rock dry the leaves; water, moss, shade and the
 // shelter keep them moist. Wet weather never dries them. (Game model; not a pest-control prescription.)
 function leaf(s,p){const Space=dep('spatial'),T=s.climate.T,H=s.climate.H,kind=s.weather.kind,wet=['rain','fog','snow'].includes(kind)||(s.weather.precipitation||0)>0;
- const near=(id,r)=>s.patches.some(z=>z.id===id&&Math.hypot(z.x-p.x,z.y-p.y)<r)||(id==='shade'&&canopy(s,p)),inside=!!dep('shelter').inside?.(s,p),rock=Space.onRock(s,p);
- const ds=Math.hypot(s.spring.x-p.x,s.spring.y-p.y),dm=Math.min(...s.patches.filter(z=>z.id==='moss').map(z=>Math.hypot(z.x-p.x,z.y-p.y)),9);
+ const near=(id,r)=>s.patches.some(z=>Obj().kindOf(z.id)===id&&Math.hypot(z.x-p.x,z.y-p.y)<r)||(id==='shade'&&canopy(s,p)),inside=!!dep('shelter').inside?.(s,p),rock=Space.onRock(s,p);
+ const ds=Math.min(...Obj().springs(s).map(z=>Math.hypot(z.x-p.x,z.y-p.y))),dm=Math.min(...Obj().patchesOf(s,'moss').map(z=>Math.hypot(z.x-p.x,z.y-p.y)),9);
  let h=H,t=T;if(!wet&&kind==='sun'&&!near('shade',.145)&&!inside){h-=10;if(rock){h-=25;t+=6;}}if(!wet&&p.B<35)h-=10;
  if(ds<.2||dm<.13)h+=10;else if(!wet&&ds>.35&&dm>.3)h-=5;if(inside)h+=10;
  // SRS v2.36 SK-06 엘리시 촉촉한 잎 곁: beside moss a well 엘리시 keeps the leaves near it moist (+15)
@@ -93,40 +94,117 @@ function miteFit(s,p){const l=leaf(s,p);return live(p)&&!l.inside&&!l.wet&&l.T>=
 function keeperFit(s,p){const l=leaf(s,p);return live(p)&&l.H>=KEEPER.H_MIN&&l.H<=KEEPER.H_MAX;}
 const miteOn=(s,host)=>groups(s).find(g=>g.kind==='mite'&&g.host===host)||null;
 const springOn=(s,pileId)=>groups(s).some(g=>g.kind==='springtail'&&g.pile===pileId);
-// one shared pest-harm budget per friend per second (ECO-05: extra burden from pests at most 2/min in total)
-function harm(s,p,key,amount){if(key==='damage')amount*=trait(p).leaf;const st=state(s),used=st._harm?.[p.id]||0,room=Math.max(0,HARM_MAX/60-used),a=Math.min(room,Math.max(0,amount));if(!a)return 0;(st._harm??={})[p.id]=used+a;p[key]=Math.min(100,Math.max(0,p[key]+(key==='nutrition'?-a:a)));return a;}
+// Share the 2/min cap among the stresses the pests requested this second.
+function applyHarm(p,requested){
+ const total=Object.values(requested).reduce((sum,amount)=>sum+amount,0);
+ const share=total>HARM_MAX/60?(HARM_MAX/60)/total:1;
+ for(const [key,amount] of Object.entries(requested)){
+  const signed=key==='nutrition'?-amount:amount;
+  p[key]=Math.min(100,Math.max(0,p[key]+signed*share));
+ }
+ return total*share;
+}
+function harm(s,p,key,amount){
+ const scaled=amount*(key==='damage'?trait(p).leaf:1);
+ if(!(scaled>0))return 0;
+ const pending=state(s)._harm;
+ if(!pending)return applyHarm(p,{[key]:scaled});
+ if(!pending.has(p))pending.set(p,{});
+ const request=pending.get(p);
+ request[key]=(request[key]||0)+scaled;
+}
 const pestKinds=s=>new Set(groups(s).filter(g=>PESTS.includes(g.kind)).map(g=>g.kind));
 const pestRoom=(s,kind)=>{const k=pestKinds(s);return k.has(kind)||k.size<PEST_TYPES;};
 // root-fly sites: the old litter spot and leaf piles (wet decaying leaves). Moisture is the litter soil M/W (0.6.25).
-function sites(s){const L=dep('litter'),z=s.patches.find(q=>q.id==='litter');return [...(z?[z]:[]),...L.piles(s)];}
+function sites(s){return [...Obj().patchesOf(s,'litter'),...dep('litter').piles(s)];}
 const site=(s,id)=>sites(s).find(z=>z.id===id)||null;
 const siteM=z=>z.cap?100*z.S/z.cap:0;
 function gnatFit(s,z){const T=s.climate.T;return siteM(z)>=GNAT.FIT_M&&(z.O||0)+(z.U||0)>=GNAT.ORGANIC&&T>=GNAT.T_MIN&&T<=GNAT.T_MAX&&s.weather.kind!=='snow';}
 // SRS M 35~65: the litter soil saturates at 100 easily (like the moss fix in 0.6.22), so 'moist but drained' = M>=35, W<10
 function soilFit(s,z){const M=siteM(z);return M>=SOIL.M_MIN&&z.W<SOIL.W_MAX;}
 const gnatAt=(s,id)=>groups(s).find(g=>g.kind==='gnat'&&g.site===id)||null;
-function hideout(s,z){return s.patches.filter(q=>['crevice','rock'].includes(q.id)).sort((a,b)=>Math.hypot(a.x-z.x,a.y-z.y)-Math.hypot(b.x-z.x,b.y-z.y)).find(q=>Math.hypot(q.x-z.x,q.y-z.y)<ROVE.HIDE)||null;}
+function hideout(s,z){return s.patches.filter(q=>['crevice','rock'].includes(Obj().kindOf(q.id))).sort((a,b)=>Math.hypot(a.x-z.x,a.y-z.y)-Math.hypot(b.x-z.x,b.y-z.y)).find(q=>Math.hypot(q.x-z.x,q.y-z.y)<ROVE.HIDE)||null;}
 function roveFit(s,z){return soilFit(s,z)&&!!hideout(s,z);}
 // ECO-08: predators at one site share one budget per second
 function zoneBite(s,siteId,want){const st=state(s),used=(st._zone??={})[siteId]||0,a=Math.max(0,Math.min(want,ZONE_EAT/60-used));st._zone[siteId]=used+a;return a;}
 const gnatTotal=g=>g.eggs+g.larvae+g.adults;
 // mealybug: warm (T 50~80) and a 'between leaves' place — in a leaf shade or with leaves touching another friend
-function leafGap(s,p){return s.patches.some(z=>z.id==='shade'&&Math.hypot(z.x-p.x,z.y-p.y)<.145)||s.individuals.some(q=>q!==p&&live(q)&&Math.hypot(q.x-p.x,q.y-p.y)<.08);}
+function leafGap(s,p){return s.patches.some(z=>Obj().kindOf(z.id)==='shade'&&Math.hypot(z.x-p.x,z.y-p.y)<.145)||s.individuals.some(q=>q!==p&&live(q)&&Math.hypot(q.x-p.x,q.y-p.y)<.08);}
 function mealyFit(s,p){const T=s.climate.T;return live(p)&&!dep('shelter').inside?.(s,p)&&T>=MEALY.T_MIN&&T<=MEALY.T_MAX&&leafGap(s,p);}
 const mealyOn=(s,host)=>groups(s).find(g=>g.kind==='mealy'&&g.host===host)||null;
 // ----- arrival (B01: 600 s protection, a check every 180 s, at most one new group per 600 s, 8 groups max) ----------
 function candidates(s){const st=state(s),out=[];
  if(groups(s).filter(g=>g.kind==='springtail').length<2)for(const p of [...dep('litter').piles(s)].sort((a,b)=>a.id.localeCompare(b.id)))if(!springOn(s,p.id)&&(st.pileReady[p.id]||0)>=STABLE)out.push({kind:'springtail',pile:p.id,chance:winter(s)?SEASONAL.WINTER_SPRING_CHANCE:ellisiiNear(s,p)?.4:.3});
  for(const p of [...s.individuals].sort((a,b)=>a.id.localeCompare(b.id)))if(live(p)&&!miteOn(s,p.id)&&!(st.pause[p.id]>s.worldTick)&&(st.miteReady[p.id]||0)>=STABLE&&pestRoom(s,'mite'))out.push({kind:'mite',host:p.id,chance:.2*trait(p).mite});
- if(groups(s).filter(g=>g.kind==='gnat').length<2)for(const z of sites(s))if(!gnatAt(s,z.id)&&!(st.pause['site:'+z.id]>s.worldTick)&&(st.gnatReady[z.id]||0)>=STABLE&&pestRoom(s,'gnat'))out.push({kind:'gnat',site:z.id,chance:.2});
+ if(groups(s).filter(g=>g.kind==='gnat').length<2)for(const z of sites(s))if(!gnatAt(s,z.id)&&!(st.pause['site:'+z.id]>s.worldTick)&&(st.gnatReady[z.id]||0)>=GNAT.ARRIVAL_SECONDS&&pestRoom(s,'gnat'))out.push({kind:'gnat',site:z.id,chance:GNAT.ARRIVAL_CHANCE});
  for(const p of [...s.individuals].sort((a,b)=>a.id.localeCompare(b.id)))if(live(p)&&!mealyOn(s,p.id)&&!(st.pause['mealy:'+p.id]>s.worldTick)&&(st.mealyReady[p.id]||0)>=STABLE&&pestRoom(s,'mealy'))out.push({kind:'mealy',host:p.id,chance:.2*trait(p).mealy});
  return winter(s)?out.filter(c=>!PESTS.includes(c.kind)):out;}
 // a nest spot near the host ridley (within 0.15), at least 0.5 from every other nest
-function nestSpot(s,host){const L=dep('litter'),others=colonies(s);const ks=[...Array(L.COLS*L.ROWS).keys()].map(k=>{const b=L.bounds(k);return {k,d:Math.hypot((b.x0+b.x1)/2-host.x,(b.y0+b.y1)/2-host.y)};}).sort((a,b)=>a.d-b.d||a.k-b.k).slice(0,4);
- for(const {k} of ks){const q=L.spot(s,k,10);if(q&&Math.hypot(q.x-host.x,q.y-host.y)<=.15&&others.every(g=>Math.hypot(g.nest.x-q.x,g.nest.y-q.y)>=ANT.SPACING))return q;}return null;}
+function nestSpot(s,host){
+ const L=dep('litter'),others=colonies(s),W=dep('world');
+ const room=q=>others.every(g=>Math.hypot(g.nest.x-q.x,g.nest.y-q.y)>=ANT.SPACING);
+ if(L.extended(L.sectorOf(host))){
+  const Space=dep('spatial'),obstacles=Space.obstacles(s),shelves=W.stoneShelves(s).map(W.shelfBounds);
+  if(W.inWater(s,host))return null;
+  return L.nearbySpot(s,host,.15,q=>room(q)&&!shelves.some(b=>W.boxesOverlap(b,{x0:q.x-.025,x1:q.x+.025,y0:q.y-.015,y1:q.y+.015}))&&
+   Space.segment(s,host,q,undefined,obstacles));
+ }
+ const ks=[...Array(L.COLS*L.ROWS).keys()].map(k=>{const b=L.bounds(k);return {k,d:Math.hypot(b.cx-host.x,b.cy-host.y)};}).sort((a,b)=>a.d-b.d||a.k-b.k).slice(0,4);
+ for(const {k} of ks){const q=L.spot(s,k,10);if(q&&Math.hypot(q.x-host.x,q.y-host.y)<=.15&&room(q))return q;}
+ return null;
+}
+// The scout visits the lead eligible host shortly before the normal colony check.
+// Use the same transport pose for the painted worker and for a nearby friend's gaze.
+function antCarryPose(group,time){
+ const q=group.carry;
+ if(!q)return null;
+ const n=group.nest,u=Math.max(0,Math.min(1,(time-q.start)/Math.max(1,q.arrive-q.start)));
+ const from={x:q.fromX,y:q.fromY},d1=Math.hypot(from.x-n.x,from.y-n.y),d2=Math.hypot(q.to.x-from.x,q.to.y-from.y);
+ const split=d1/Math.max(1e-6,d1+d2),loaded=u>=split&&d2>1e-6;
+ const a=loaded?from:n,b=loaded?q.to:from;
+ const v=loaded?(u-split)/Math.max(1e-6,1-split):u/Math.max(1e-6,split);
+ return {x:a.x+(b.x-a.x)*v,y:a.y+(b.y-a.y)*v,face:b.x>=a.x?1:-1,loaded,
+  key:group.id+':'+q.start+':'+q.leafId,trip:q};
+}
+
+function antScout(s,memo,time,still){
+ const t=s.worldTick,st=s.objects?.creatures;
+ if(!st||s.mode!=='game'||!s.started||!antActive(s)||s.climate.T<ANT.T_MIN||st.ready.ant<STABLE-24)return null;
+ const next=t+CHECK-t%CHECK,age=time-next+24;
+ if(age<0||age>=24||next<PROTECT||next-(st.antLast??-1e9)<COOLDOWN)return null;
+ const key=[s.deviceId,s.createdAt,s.layoutRevision,next].join(':');
+ if(memo.key!==key||!memo.route&&memo.tick!==t){
+  memo.key=key;memo.tick=t;memo.route=null;
+  const host=antSites(s)[0];
+  if(host){
+   const L=dep('litter'),S=dep('spatial'),W=dep('world'),Sh=dep('shelter'),obstacles=S.obstacles(s);
+   const dry=p=>!W.inWater(s,p)&&!Sh.cover(s,p)&&!S.onRock(s,p)&&S.walkable(s,p,undefined,undefined,obstacles);
+   const leaves=L.leaves(s).filter(l=>Math.hypot(l.x-host.x,l.y-host.y)<ANT.RANGE&&W.regionAt(s,l)===W.regionAt(s,host))
+    .sort((a,b)=>S.distance(host,a)-S.distance(host,b)||a.id-b.id);
+   for(const leaf of leaves){
+    const to={x:leaf.x,y:leaf.y+.013};
+    if(!dry(to))continue;
+    for(const dx of [-.065,.065,-.044,.044]){
+     const from={x:to.x+dx,y:to.y+.026};
+     if(dry(from)&&S.segment(s,from,to,undefined,obstacles)){
+      memo.route={from,to,host:host.id};break;
+     }
+    }
+    if(memo.route)break;
+   }
+  }
+ }
+ const route=memo.route;
+ if(!route||!s.individuals.some(p=>p.id===route.host&&antHealthy(p))||colonies(s).some(g=>g.host===route.host))return null;
+ const {from,to}=route,face=Math.sign(to.x-from.x);
+ const progress=still ? .76 : age<8?age/8:age<16?1:1-(age-16)/8;
+ const u=progress*progress*(3-2*progress);
+ return {x:from.x+(to.x-from.x)*u,y:from.y+(to.y-from.y)*u,face:age<16||still?face:-face,
+  alpha:still ? .95 : Math.min(1,age/1.1,(24-age)/1.1),still:still||age>=8&&age<16};
+}
 // colonies arrive on their own (apart from the 8-group limit): one check per 180 s after the 600 s protection, 20% for the
 // first ridley that can host one, at most one new colony per 600 s
-function antArrivals(s,event){const st=state(s);if(s.worldTick<PROTECT||s.worldTick%CHECK||st.ready.ant<STABLE||!antActive(s)||s.worldTick-(st.antLast??-1e9)<COOLDOWN)return;
+function antArrivals(s,event){const st=state(s);if(s.worldTick<PROTECT||s.worldTick%CHECK||st.ready.ant<STABLE||s.climate.T<ANT.T_MIN||!antActive(s)||s.worldTick-(st.antLast??-1e9)<COOLDOWN)return;
  const host=antSites(s)[0];if(!host||rnd(s)>=ANT.CHANCE)return;const q=nestSpot(s,host);if(!q)return;
  st.groups.push({id:'cr:'+st.nextId++,kind:'ant',since:s.worldTick,bad:0,lastWork:s.worldTick,carry:null,nest:q,host:host.id,away:0,hungry:0});st.antLast=s.worldTick;st.seen.ant=1;st.log.arrived++;
  event?.(s,'creature',`짐꾼개미가 ${host.name} 곁에 둥지를 틀었어요.`);}
@@ -137,19 +215,72 @@ function arrive(s,c,event){const st=state(s),g={id:'cr:'+st.nextId++,kind:c.kind
  else{g.pile=c.pile;event?.(s,'creature','톡토기가 촉촉한 낙엽더미에 찾아왔어요.');}
  st.groups.push(g);st.seen[c.kind]=1;if(PESTS.includes(c.kind))st.lastPest=s.worldTick;else st.lastArrival=s.worldTick;st.log.arrived++;return true;}
 // ----- ant work (A01): one real loose leaf per 90 s, toward a pile with room or a gathering of loose leaves -----------
-function antTarget(s,leaf){const L=dep('litter'),from=leaf.sector,cols=L.COLS,dist=i=>Math.abs(i%cols-from%cols)+Math.abs(Math.floor(i/cols)-Math.floor(from/cols));
- const opts=[];for(let i=0;i<cols*L.ROWS;i++){if(i===from||dist(i)>1)continue;const p=L.piles(s).find(z=>z.sector===i),loose=L.leaves(s).filter(l=>l.sector===i).length;if(L.sectorRaw(s,i)+1>L.SECTOR)continue;
-  if(p)opts.push({i,score:3,q:{x:p.x,y:p.y}});else if(loose>=2)opts.push({i,score:loose,q:{...L.leaves(s).find(l=>l.sector===i)}});}
- opts.sort((a,b)=>b.score-a.score||a.i-b.i);return opts[0]||null;}
+function dryRoute(s,a,b,obstacles){
+ const W=dep('world');
+ return !W.inWater(s,a)&&!W.inWater(s,b)&&dep('spatial').segment(s,a,b,undefined,obstacles);
+}
+function antTarget(s,g,leaf,obstacles){
+ const L=dep('litter'),nest=g.nest,outer=L.extended(leaf.sector)||L.extended(L.sectorOf(nest));
+ const close=q=>Math.hypot(q.x-leaf.x,q.y-leaf.y)<=.36&&dryRoute(s,leaf,q,obstacles);
+ if(outer&&!dryRoute(s,nest,leaf,obstacles))return null;
+ const stock=g.stockpile;
+ if(stock&&L.sectorRaw(s,stock.sector)+1<=L.SECTOR&&close(stock))
+  return {i:stock.sector,q:stock};
+ const opts=[],sourceCount=L.leaves(s).filter(l=>l.sector===leaf.sector).length;
+ for(const i of L.adjacent(leaf.sector)){
+  if(!L.open(s,i)||L.sectorRaw(s,i)+1>L.SECTOR)continue;
+  const pile=L.piles(s).find(z=>z.sector===i),loose=L.leaves(s).filter(l=>l.sector===i);
+  const expanded=outer||L.extended(i);
+  if(expanded&&!outer&&!dryRoute(s,nest,leaf,obstacles))continue;
+  const q=pile||(loose.length>=(expanded?sourceCount:2)?loose[0]:null);
+  if(q&&(!expanded||close(q)))opts.push({i,score:pile?3:loose.length,q});
+ }
+ opts.sort((a,b)=>b.score-a.score||a.i-b.i);
+ return opts[0]||null;
+}
+// On newly opened land there may be no pile or other leaves to walk toward yet.
+function firstStockpile(s,g,leaves,obstacles){
+ const L=dep('litter');
+ for(const l of leaves){
+  if(!dryRoute(s,g.nest,l,obstacles))continue;
+  for(const i of L.adjacent(l.sector)){
+   if(!L.open(s,i)||L.sectorRaw(s,i)+1>L.SECTOR||L.piles(s).some(p=>p.sector===i))continue;
+   const q=L.spot(s,i,4);
+   if(!q||Math.hypot(q.x-g.nest.x,q.y-g.nest.y)>ANT.RANGE||!dryRoute(s,l,q,obstacles))continue;
+   g.stockpile={...q,sector:i};
+   return {l,t:{i,q}};
+  }
+ }
+ return null;
+}
 function antStep(s,g){const L=dep('litter'),st=state(s);
- if(g.carry){if(s.worldTick>=g.carry.arrive){const to=g.carry.to,room=L.sectorRaw(s,to.sector)+1<=L.SECTOR;const sec=room?to.sector:g.carry.fromSector;const q=room?to:{x:g.carry.fromX,y:g.carry.fromY};
-   g.carry=null;L.land(s,sec,{x:q.x+(rnd(s)-.5)*.02,y:q.y+(rnd(s)-.5)*.012});st.log.carried++;g.lastWork=s.worldTick;}return;}
+ if(g.carry){if(s.worldTick>=g.carry.arrive){
+   const {to,fromSector,fromX:x,fromY:y}=g.carry,from={x,y};
+   const expanded=L.extended(fromSector)||L.extended(to.sector)||L.extended(L.sectorOf(g.nest));
+   const room=L.sectorRaw(s,to.sector)+1<=L.SECTOR&&(!expanded||dryRoute(s,from,to));
+   const sec=room?to.sector:fromSector,q=room?to:from;
+   g.carry=null;
+   L.land(s,sec,expanded?q:{x:q.x+(rnd(s)-.5)*.02,y:q.y+(rnd(s)-.5)*.012});
+   st.log.carried++;g.lastWork=s.worldTick;
+  }return;}
  if(g.tend||!antActive(s)||s.worldTick-g.lastWork<ANT_EVERY)return;
- // the loosest leaf: in a sector with the fewest loose leaves and no pile, nearest to the nest
- const cands=L.leaves(s).filter(l=>Math.hypot(l.x-g.nest.x,l.y-g.nest.y)<ANT.RANGE&&!L.piles(s).some(p=>p.sector===l.sector)).map(l=>({l,t:antTarget(s,l)})).filter(x=>x.t).sort((a,b)=>Math.hypot(a.l.x-g.nest.x,a.l.y-g.nest.y)-Math.hypot(b.l.x-g.nest.x,b.l.y-g.nest.y)||a.l.id-b.l.id);
- const pick=cands[0];if(!pick){g.lastWork=s.worldTick;return;}
- s.objects.litter.leaves=s.objects.litter.leaves.filter(l=>l!==pick.l);
- g.carry={leafId:pick.l.id,rot:pick.l.rot,fromSector:pick.l.sector,fromX:pick.l.x,fromY:pick.l.y,to:{sector:pick.t.i,x:pick.t.q.x,y:pick.t.q.y},start:s.worldTick,arrive:s.worldTick+Math.max(CARRY_SECONDS,Math.round((Math.hypot(pick.l.x-g.nest.x,pick.l.y-g.nest.y)+Math.hypot(pick.t.q.x-pick.l.x,pick.t.q.y-pick.l.y))/.012))};}
+ const Space=dep('spatial'),W=dep('world'),outer=L.extended(L.sectorOf(g.nest));
+ const obstacles=W.lakeOpen(s)?Space.obstacles(s):undefined;
+ if(g.stockpile&&(!Space.walkable(s,g.stockpile,undefined,undefined,obstacles)||
+   W.inWater(s,g.stockpile)||Math.hypot(g.stockpile.x-g.nest.x,g.stockpile.y-g.nest.y)>ANT.RANGE))delete g.stockpile;
+ const distance=p=>Math.hypot(p.x-g.nest.x,p.y-g.nest.y);
+ const sources=L.leaves(s).filter(l=>distance(l)<ANT.RANGE&&l.sector!==g.stockpile?.sector&&
+  !L.piles(s).some(p=>p.sector===l.sector)).sort((a,b)=>distance(a)-distance(b)||a.id-b.id);
+ let pick=null;
+ for(const l of sources){const t=antTarget(s,g,l,obstacles);if(t){pick={l,t};break;}}
+ if(!pick&&outer&&!g.stockpile)pick=firstStockpile(s,g,sources,obstacles);
+ if(!pick){g.lastWork=s.worldTick;return;}
+ const {l,t}=pick;
+ s.objects.litter.leaves=s.objects.litter.leaves.filter(leaf=>leaf!==l);
+ g.carry={leafId:l.id,rot:l.rot,fromSector:l.sector,fromX:l.x,fromY:l.y,to:{sector:t.i,x:t.q.x,y:t.q.y},
+  start:s.worldTick,arrive:s.worldTick+Math.max(CARRY_SECONDS,Math.round((distance(l)+Math.hypot(t.q.x-l.x,t.q.y-l.y))/.012))};
+ if(outer||L.extended(l.sector)||L.extended(t.i))g.carry.reserve=true;
+}
 // ----- spider mite (P02): density 12 on arrival, +4/min on dry hot leaves, steady on mildly dry leaves, -6/min when the
 // leaf is moist again; -4/min while the friend tidies its leaves or rests in the shelter (no growth there). Leaf burden
 // 2/min x density/100 (ECO-14). Under 5 for 60 s = recovered; that friend gets 300 s before a new arrival.
@@ -178,7 +309,16 @@ function gnatStep(s,g,event){const st=state(s),z=site(s,g.site);if(!z){st.groups
  if(fit&&g.fit>=STABLE&&!winter(s)){const room=Math.max(0,GNAT.MAX-gnatTotal(g));g.eggs+=Math.min(room,GNAT.BREED/60*Math.min(1,g.adults/4));}
  const e2l=g.eggs/GNAT.EGG,l2a=g.larvae/GNAT.LARVA;g.eggs-=e2l;g.larvae+=e2l-l2a;g.adults+=l2a-g.adults/GNAT.ADULT_LIFE;
  if(down||winter(s)){const tot=gnatTotal(g);if(tot>0){const k=Math.max(0,1-GNAT.DECLINE/60/tot);g.eggs*=k;g.larvae*=k;g.adults*=k;}}
- for(const p of s.individuals)if(live(p)&&Math.hypot(p.x-z.x,p.y-z.y)<GNAT.NEAR)harm(s,p,'burden',Math.min(GNAT.HURT,GNAT.HURT*g.larvae/100)/60);
+ const exposure=Object.create(null),wet=M>=GNAT.FIT_M&&g.larvae>=3;
+ for(const p of s.individuals){
+  if(!live(p)||Math.hypot(p.x-z.x,p.y-z.y)>=GNAT.NEAR)continue;
+  if(wet&&!dep('shelter').inside(s,p)){
+   exposure[p.id]=Math.min(GNAT.LONG_EXPOSURE,(g.rootExposure?.[p.id]||0)+1);
+  }
+  const multiplier=exposure[p.id]>=GNAT.LONG_EXPOSURE?GNAT.LONG_MULTIPLIER:1;
+  harm(s,p,'burden',GNAT.HURT*g.larvae*multiplier/6000);
+ }
+ g.rootExposure=exposure;
  // a group that flew in (0.6.38) gets one egg-to-adult cycle (270 s) before the 'almost gone' check counts
  g.low=gnatTotal(g)<GNAT.GONE&&!(g.from&&s.worldTick-g.since<GNAT.EGG+GNAT.LARVA)?g.low+1:0;if(g.low>=GNAT.GONE_SECONDS){st.groups=st.groups.filter(x=>x!==g);st.pause['site:'+g.site]=s.worldTick+GNAT.PAUSE;st.log.cleared++;event?.(s,'creature','낙엽 자리가 말라 뿌리날파리가 거의 사라졌어요.');}}
 // ----- 흙지기 (ECO-07/08/12): root-fly larvae (or eggs) >= 5 at a site whose soil is moist but drained (M 35~65, W<10)
@@ -193,13 +333,13 @@ function soilStep(s,g,event){const st=state(s),z=site(s,g.site),f=z&&gnatAt(s,g.
 // growth there. Nutrition burden 2/min x density/100 (shared cap). Honeydew density/100 x 4/min, -2/min, max 100 (ECO-15).
 // Egg sacs (density >= 20) let 점박이 come. Under 5 for 60 s = recovered, 300 s before a new arrival on that friend.
 function mealyStep(s,g,event){const st=state(s),p=s.individuals.find(q=>q.id===g.host);if(!p||!live(p))return;const T=s.climate.T,inside=!!dep('shelter').inside?.(s,p);
- const wet=['rain','fog','snow'].includes(s.weather.kind);let d=g.density;if(winter(s))d-=WINTER_REST/60;else if(inside)d-=MEALY.CLEAN/60;else if(T<MEALY.T_MIN||T>MEALY.T_MAX)d-=MEALY.DECLINE/60;else if(!wet)d+=MEALY.GROW/60;
+ const wet=['rain','fog','snow'].includes(s.weather.kind);let d=g.density;if(winter(s))d-=WINTER_REST/60;else if(inside)d-=MEALY.CLEAN/60;else if(T<MEALY.T_MIN||T>MEALY.T_MAX)d-=MEALY.DECLINE/60;else if(!wet&&p.action!=='groom')d+=MEALY.GROW/60;
  if(p.action==='groom')d-=MEALY.CLEAN/60;g.density=Math.max(0,Math.min(MEALY.MAX,d));
  g.honey=Math.max(0,Math.min(MEALY.HONEY_MAX,g.honey+(MEALY.HONEY*g.density/100-MEALY.HONEY_DECAY)/60));
  harm(s,p,'nutrition',Math.min(MEALY.HURT,MEALY.HURT*g.density/100)/60);
  g.low=g.density<MEALY.GONE?g.low+1:0;if(g.low>=MEALY.GONE_SECONDS){st.groups=st.groups.filter(x=>x!==g);st.pause['mealy:'+p.id]=s.worldTick+MEALY.PAUSE;st.log.cleared++;event?.(s,'creature',`${p.name}의 잎 사이가 깨끗해졌어요. 솜깍지가 거의 사라졌어요.`);}}
 // ----- 점박이 (Cryptolaemus): egg sacs (mealybug >= 20) on a reachable friend for 120 s, then 30%/60 s, sure at 300 s.
-// The adult looks around for 120 s (notice), then the larval stage eats up to 8/min (x0.5 while ants tend the honeydew).
+// The adult looks around for 120 s (notice), then the larval stage eats up to 8/min (5/min while ants tend the honeydew).
 function ladyStep(s,g,event){const st=state(s),p=s.individuals.find(q=>q.id===g.host),m=mealyOn(s,g.host);if(!p){st.groups=st.groups.filter(x=>x!==g);return;}if(!live(p))return;
  if(g.stage==='adult'&&s.worldTick-g.since>=LADY.NOTICE){g.stage='larva';event?.(s,'creature','점박이 유충이 솜깍지를 먹기 시작했어요.');}
  if(g.stage==='larva'&&m&&m.density>0){const k=tendedBy(s,g.host)?LADY.TENDED:1,bite=Math.min(m.density,LADY.EAT*k/60);m.density-=bite;g.eaten=(g.eaten||0)+bite;st.log.eaten+=bite;}
@@ -246,7 +386,8 @@ function colonyStay(s,g,event){const st=state(s),host=s.individuals.find(p=>p.id
  if(g.away<ANT.ABSENT&&g.hungry<ANT.HUNGRY)return;
  drop(s,g);st.groups=st.groups.filter(x=>x!==g);st.log.left++;st.antPause.push({x:g.nest.x,y:g.nest.y,until:s.worldTick+ANT.RETURN});
  event?.(s,'creature',g.away>=ANT.ABSENT?'함께 지내던 리들리가 보이지 않아 짐꾼개미가 둥지를 떠났어요.':'둥지 둘레에 나를 낙엽이 없어 짐꾼개미가 먹이를 찾아 떠났어요.');}
-function drop(s,g){if(!g.carry)return;const L=dep('litter');L.land(s,g.carry.fromSector,{x:g.carry.fromX,y:g.carry.fromY});g.carry=null;}
+function drop(s,g){if(!g.carry)return;const L=dep('litter'),{fromSector,fromX,fromY}=g.carry;
+ g.carry=null;L.land(s,fromSector,{x:fromX,y:fromY});}
 // ----- step -------------------------------------------------------------------------------------------------------
 const pairKey=(a,b)=>a.id<b.id?a.id+'|'+b.id:b.id+'|'+a.id;
 function touching(s,a,b){const Sh=dep('shelter');return live(a)&&live(b)&&!Sh.inside?.(s,a)&&!Sh.inside?.(s,b)&&Math.hypot(a.x-b.x,a.y-b.y)<TOUCH.NEAR;}
@@ -279,7 +420,7 @@ function step(s,event){if(!s.objects)return;init(s);const st=state(s),L=dep('lit
  for(const id of Object.keys(st.miteReady))if(!s.individuals.some(p=>p.id===id))delete st.miteReady[id];
  for(const p of s.individuals)if(live(p))st.miteReady[p.id]=miteFit(s,p)?Math.min(MITE.DRY_MAX,(st.miteReady[p.id]||0)+1):Math.max(0,(st.miteReady[p.id]||0)-1/MITE.DRY_FADE);
  st.groups=st.groups.filter(g=>!['mite','keeper','mealy','lady'].includes(g.kind)||s.individuals.some(p=>p.id===g.host));
- st._harm={};st._zone={};
+ st._harm=new Map();st._zone={};
  for(const id of Object.keys(st.roveReady))if(!sites(s).some(z=>z.id===id))delete st.roveReady[id];
  const siteIds=new Set(sites(s).map(z=>z.id));for(const k of ['gnatReady','soilReady'])for(const id of Object.keys(st[k]))if(!siteIds.has(id))delete st[k][id];
  for(const z of sites(s))st.gnatReady[z.id]=gnatFit(s,z)?Math.min(600,(st.gnatReady[z.id]||0)+1):0;
@@ -289,6 +430,7 @@ function step(s,event){if(!s.objects)return;init(s);const st=state(s),L=dep('lit
  for(const g of [...st.groups]){if(g.kind==='mite'){miteStep(s,g,event);continue;}if(g.kind==='keeper'){keeperStep(s,g,event);continue;}if(g.kind==='gnat'){gnatStep(s,g,event);continue;}if(g.kind==='soilmite'){soilStep(s,g,event);continue;}if(g.kind==='rove'){roveStep(s,g,event);continue;}if(g.kind==='mealy'){mealyStep(s,g,event);continue;}if(g.kind==='lady'){ladyStep(s,g,event);continue;}if(g.kind==='ant'){colonyStay(s,g,event);continue;}const ok=!!L.pile(s,g.pile)&&springOk(s,L.pile(s,g.pile));g.bad=ok?0:g.bad+1;
   if(g.kind==='springtail'&&!L.pile(s,g.pile))g.bad=LEAVE;
   if(g.bad>=LEAVE){drop(s,g);st.groups=st.groups.filter(x=>x!==g);st.log.left++;event?.(s,'creature','톡토기가 더 촉촉한 곳을 찾아 떠났어요.');}}
+ for(const [p,requested] of st._harm)applyHarm(p,requested);
  for(const g of st.groups)if(g.kind==='ant')antStep(s,g);
  contactStep(s,event);flyStep(s,event);
  keeperArrivals(s,event);soilArrivals(s,event);roveArrivals(s,event);tendStep(s,event);antArrivals(s,event);
@@ -301,21 +443,36 @@ function step(s,event){if(!s.objects)return;init(s);const st=state(s),L=dep('lit
  for(const fam of [false,true]){if(small(st)>=MAXG||s.worldTick-last(fam)<COOLDOWN)continue;for(const c of candidates(s).filter(c=>pest(c)===fam)){if(rnd(s)<c.chance&&arrive(s,c,event)){break;}}}
 }
 function carried(s){return groups(s).filter(g=>g.carry).length;}
-function pillNear(s,z){if(s.neighbor?.stage!=='visiting')return false;const c=s.patches.find(q=>q.id==='crevice');return !!c&&!!z&&Math.hypot(c.x-z.x,c.y-z.y)<PILL.NEAR;}
+function pillNear(s,z){if(s.neighbor?.stage!=='visiting')return false;const c=dep('world').pillbugCrevice(s);return !!c&&!!z&&Math.hypot(c.x-z.x,c.y-z.y)<PILL.NEAR;}
 function decomposeBoost(s,pileId){const z=site(s,pileId);return (springOn(s,pileId)?SPRING:1)*(pillNear(s,z)?PILL.BOOST:1);}
-function relocate(s){const L=dep('litter');for(const g of groups(s))if(g.nest&&!dep('spatial').walkable(s,g.nest)){const q=L.spot(s,L.sectorOf(g.nest),12);if(q)g.nest=q;}}
+function relocate(s){
+ const L=dep('litter'),Space=dep('spatial'),W=dep('world');
+ for(const g of colonies(s)){
+  const sector=L.sectorOf(g.nest);
+  if(Space.walkable(s,g.nest)&&!W.inWater(s,g.nest))continue;
+  const q=L.extended(sector)?L.nearbySpot(s,g.nest,.15,p=>
+   colonies(s).every(other=>other===g||Math.hypot(other.nest.x-p.x,other.nest.y-p.y)>=ANT.SPACING)
+  ):L.spot(s,sector,12);
+  if(q)g.nest=q;
+ }
+}
 function validate(s){const st=state(s);if(!st)return;const f=v=>Number.isFinite(v);
  for(const k of ['touch','touchRest'])if(st[k]!==undefined&&(typeof st[k]!=='object'||Array.isArray(st[k])||Object.values(st[k]).some(v=>!f(v)||v<0)))throw Error('작은 이웃 기록을 확인해 주세요.');
  if(st.version!==1||!Array.isArray(st.groups)||small(st)>MAXG||!Number.isSafeInteger(st.nextId)||!Number.isInteger(s.rng.creatures))throw Error('작은 이웃 기록을 확인해 주세요.');
  if(st.groups.filter(g=>g.kind==='ant').length>ANT.COLONIES||!Array.isArray(st.antPause??[])||st.groups.filter(g=>g.kind==='springtail').length>2||['mite','keeper','mealy','lady'].some(k=>{const h=st.groups.filter(g=>g.kind===k).map(g=>g.host);return new Set(h).size!==h.length;})||['gnat','soilmite','rove'].some(k=>{const h=st.groups.filter(g=>g.kind===k).map(g=>g.site);return new Set(h).size!==h.length;})||st.groups.filter(g=>g.kind==='rove').length>2||pestKinds(s).size>PEST_TYPES||st.groups.filter(g=>g.kind==='gnat').length>2)throw Error('작은 이웃 기록을 확인해 주세요.');
  for(const g of st.groups){if(!['ant','springtail','mite','keeper','gnat','soilmite','mealy','lady','rove'].includes(g.kind)||typeof g.id!=='string'||!f(g.since)||!f(g.bad))throw Error('작은 이웃 기록을 확인해 주세요.');
-  if(g.kind==='ant'&&(!g.nest||!f(g.nest.x)||!f(g.nest.y)))throw Error('개미 둥지 기록을 확인해 주세요.');
+  if(g.kind==='ant'&&(!g.nest||!f(g.nest.x)||!f(g.nest.y)||
+    g.stockpile&&(!f(g.stockpile.x)||!f(g.stockpile.y)||!dep('litter').open(s,g.stockpile.sector))))throw Error('개미 둥지 기록을 확인해 주세요.');
   if(g.carry&&(!f(g.carry.fromX)||!f(g.carry.to?.x)||!Number.isInteger(g.carry.to?.sector)))throw Error('개미가 옮기는 낙엽 기록을 확인해 주세요.');
   if(g.kind==='springtail'&&typeof g.pile!=='string')throw Error('톡토기 기록을 확인해 주세요.');
   if(['mite','keeper','mealy','lady'].includes(g.kind)&&typeof g.host!=='string')throw Error('잎 위 작은 이웃 기록을 확인해 주세요.');
   if(g.kind==='mite'&&(!f(g.density)||g.density<0||g.density>MITE.MAX||!f(g.low)))throw Error('잎응애 기록을 확인해 주세요.');
   if(['gnat','soilmite','rove'].includes(g.kind)&&typeof g.site!=='string')throw Error('흙 속 작은 이웃 기록을 확인해 주세요.');
-  if(g.kind==='gnat'&&(['eggs','larvae','adults','low','fit'].some(k=>!f(g[k])||g[k]<0)||gnatTotal(g)>GNAT.MAX+1e-6))throw Error('뿌리날파리 기록을 확인해 주세요.');
+  if(g.kind==='gnat'){
+  if(['eggs','larvae','adults','low','fit'].some(k=>!f(g[k])||g[k]<0)||gnatTotal(g)>GNAT.MAX+1e-6)throw Error('뿌리날파리 기록을 확인해 주세요.');
+  if(g.rootExposure!==undefined&&(!g.rootExposure||typeof g.rootExposure!=='object'||Array.isArray(g.rootExposure)||
+   Object.values(g.rootExposure).some(n=>!Number.isInteger(n)||n<1||n>GNAT.LONG_EXPOSURE)))throw Error('뿌리날파리 노출 기록을 확인해 주세요.');
+ }
   if(g.kind==='mealy'&&(!f(g.density)||g.density<0||g.density>MEALY.MAX||!f(g.honey)||g.honey<0||g.honey>MEALY.HONEY_MAX||!f(g.low)))throw Error('솜깍지 기록을 확인해 주세요.');
   if(g.kind==='lady'&&!['adult','larva'].includes(g.stage))throw Error('점박이 기록을 확인해 주세요.');
   if(g.flyAt!==undefined&&!f(g.flyAt))throw Error('뿌리날파리 기록을 확인해 주세요.');
@@ -329,6 +486,7 @@ function pressure(s,p){const g=groups(s);return {leaf:g.some(x=>(x.kind==='mite'
 function brush(s,host,n){let left=n;for(const g of [miteOn(s,host),mealyOn(s,host)]){if(!g||left<=0)continue;const k=Math.min(left,g.density);g.density-=k;left-=k;}return n-left;}
 function onLeaf(s,host){const g=groups(s);return {mite:miteOn(s,host),keeper:g.find(x=>x.kind==='keeper'&&x.host===host)||null,mealy:mealyOn(s,host),lady:g.find(x=>x.kind==='lady'&&x.host===host)||null,ant:g.find(x=>x.kind==='ant'&&x.tend===host)||null};}
 function inSoil(s,siteId){const g=groups(s);return {gnat:gnatAt(s,siteId),soilmite:g.find(x=>x.kind==='soilmite'&&x.site===siteId)||null,rove:g.find(x=>x.kind==='rove'&&x.site===siteId)||null};}
+function rootPressure(s,p){return groups(s).some(g=>g.kind==='gnat'&&g.rootExposure?.[p.id]>=GNAT.LONG_EXPOSURE);}
 function rootsNear(s,p){return sites(s).map(z=>({z,g:gnatAt(s,z.id)})).find(o=>o.g&&Math.hypot(p.x-o.z.x,p.y-o.z.y)<GNAT.NEAR)||null;}
-return {arrive,brush,SEASONAL,winter,ANT,antActive,antSites,colonies,nestSpot,candidates,harm,TOUCH,FLY,contactStep,flyStep,PROTECT,CHECK,COOLDOWN,STABLE,LEAVE,ANT_EVERY,CARRY_SECONDS,SPRING,MITE,KEEPER,GNAT,SOIL,MEALY,LADY,TEND,HARM_MAX,PEST_TYPES,ROVE,ZONE_EAT,PILL,hideout,roveFit,pillNear,canopy,pressure,init,step,carried,decomposeBoost,relocate,validate,info,onLeaf,inSoil,rootsNear,groups,antOk,springOk,leaf,miteFit,keeperFit,gnatFit,soilFit,mealyFit,leafGap,sites,site,pestKinds,tendedBy};
+return {arrive,brush,SEASONAL,winter,ANT,antActive,antCarryPose,antScout,antSites,colonies,nestSpot,candidates,harm,TOUCH,FLY,contactStep,flyStep,PROTECT,CHECK,COOLDOWN,STABLE,LEAVE,ANT_EVERY,CARRY_SECONDS,SPRING,MITE,KEEPER,GNAT,SOIL,MEALY,LADY,TEND,HARM_MAX,PEST_TYPES,ROVE,ZONE_EAT,PILL,hideout,roveFit,pillNear,canopy,pressure,init,step,carried,decomposeBoost,relocate,validate,info,onLeaf,inSoil,rootsNear,rootPressure,groups,antOk,springOk,leaf,miteFit,keeperFit,gnatFit,soilFit,mealyFit,leafGap,sites,site,pestKinds,tendedBy};
 });

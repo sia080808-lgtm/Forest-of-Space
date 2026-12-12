@@ -1,28 +1,232 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestRig=api;})(globalThis,function(){
 'use strict';
+const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const Neolbi=typeof module==='object'?require('./neolbi.js'):globalThis.ForestNeolbi;
 const Superbum=typeof module==='object'?require('./superbum.js'):globalThis.ForestSuperbum;
+const MadiRig=typeof module==='object'?require('./madi-rig.js'):globalThis.MadiRig;
+const MadiMotion=typeof module==='object'?require('./madi-motion.js'):globalThis.MadiMotion;
 const Species=typeof module==='object'?require('./species-rig.js'):globalThis.ForestSpeciesRig;
 const Art=typeof module==='object'?require('./creature-art.js'):globalThis.ForestCreatureArt;
-const files=Object.freeze({...Species.files,...Neolbi.files,...Superbum.files,...(Art?.ANT_FILES||{}),rigBody:'assets/forest/rig/body.png',rigLeaves:'assets/forest/rig/leaves.png',rigLegLeft:'assets/forest/rig/leg-left.png',rigLegRight:'assets/forest/rig/leg-right.png',rigPalm:'assets/forest/rig/palm.png',rigFace:'assets/forest/rig/face.png'});
+const effects=()=>typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
+const files=Object.freeze({maria:'assets/forest/species/maria.webp',dico:'assets/forest/species/dico.webp',dicoYoung:'assets/forest/species/dico-young.webp',...Species.files,...MadiRig.files,...Neolbi.files,...Superbum.files,...(Art?.ANT_FILES||{}),rigBody:'assets/forest/rig/body.png',rigLeaves:'assets/forest/rig/leaves.png',rigLegLeft:'assets/forest/rig/leg-left.png',rigLegRight:'assets/forest/rig/leg-right.png',rigPalm:'assets/forest/rig/palm.png',rigFace:'assets/forest/rig/face.png'});
 // Species share the intact-body invariant; armless Neolbi uses its dedicated leaf/foot rig.
 // Species-specific art may replace these independent layers without replacing the motion renderer.
 const definition=Object.freeze({width:1254,height:1254,body:'rigBody',leaves:'rigLeaves',legs:Object.freeze(['rigLegLeft','rigLegRight']),palm:'rigPalm'});
+const WALKING_KINDS=['walk','slow','hurry','run','duck','step','avoid'];
 function pose(kind,t,reduced=false,wiggle=0){
  if(reduced)return {left:0,right:0,bob:0,reach:0,stroke:0,swing:0};
- const moving=['walk','slow','hurry','run','duck','step','avoid'].includes(kind),speed=kind==='run'?12:kind==='hurry'?10:kind==='slow'?6:8,wave=moving?Math.sin(t*speed):0;
+ const moving=WALKING_KINDS.includes(kind),speed=kind==='run'?12:kind==='hurry'?10:kind==='slow'?6:8,wave=moving?Math.sin(t*speed):0;
  const cycle=((t%4)+4)%4,reach=kind==='groom'?(cycle<.8?Math.sin(cycle/.8*Math.PI/2):cycle<2.8?1:cycle<3.6?Math.cos((cycle-2.8)/.8*Math.PI/2):0):0;
  return {left:wave*.32+wiggle*.12,right:-wave*.32-wiggle*.12,bob:-Math.abs(wave)*13,reach,stroke:reach===1?Math.sin(cycle*9)*8:0,swing:wave*.08};
 }
-function drawCore(c,assets,{kind='idle',phase=0,reduced=false,wiggle=0,bodyAlpha=1,expression,species='ridley',personality,clip,hasProp=false,canopy=0,wind=0,rain=false,deferFront=false,onHood,seed=0,snow=0,restBlend=kind==='rest'?1:0,water=0,side=1,litterUp=0,huddle=0,sit=0,droop=0,leafTilt=0}={}){
- if(species==='superbum')return Superbum.draw(c,assets,{kind,phase,reduced,expression,seed,snow,restBlend,water,side,huddle,sit,droop});
- if(species==='neolbi')return Neolbi.draw(c,assets,{kind,phase,reduced,wiggle,expression,canopy,wind,rain,deferFront,onHood,personality,clip,hasProp,snow,sit,droop});
- if(Species.draw(c,assets,{kind,phase,reduced,wiggle,expression,species,snow,litterUp,sit,droop}))return;
+// Replace only the boxes that contain baked facial marks, matching each row
+// to its untouched skin at either side. All poses reuse the same clean face.
+function eraseFace(data,boxes,top=0){
+ const {width,data:pixels}=data;
+ for(const [x0,y0,x1,y1] of boxes){
+  for(let y=y0;y<y1;y++){
+   const row=(y-top)*width;
+   for(let k=0;k<3;k++){
+    let left=0,right=0;
+    for(let n=2;n<=4;n++){
+     left+=pixels[(row+x0-n)*4+k];
+     right+=pixels[(row+x1+n)*4+k];
+    }
+    for(let x=x0;x<x1;x++){
+     const u=(x-x0+1)/(x1-x0+1);
+     pixels[(row+x)*4+k]=(left*(1-u)+right*u)/3;
+    }
+   }
+  }
+ }
+}
+const mariaSkin=new WeakMap();
+const mariaSnowCaps=new WeakMap();
+function mariaSnowCap(c,leaf,image,snow,join){
+ if(!(snow>0))return;
+ let cap=mariaSnowCaps.get(leaf);
+ if(!cap){
+  const h=Math.ceil(leaf.height*join/image.height);
+  cap=effects().canvas(leaf.width,h);cap.getContext('2d').drawImage(leaf,0,0,leaf.width,h,0,0,leaf.width,h);
+  mariaSnowCaps.set(leaf,cap);
+ }
+ effects().leafSnow(c,cap,snow,0,0,image.width,join);
+}
+function mariaWithoutFace(image){
+ const cached=mariaSkin.get(image);
+ if(cached)return cached;
+ const canvas=effects().canvas(image.width,image.height),c=canvas.getContext('2d');
+ c.drawImage(image,0,0);
+ const data=c.getImageData(0,0,canvas.width,canvas.height);
+ eraseFace(data,[[321,360,352,419],[416,359,441,418],[377,413,400,427]]);
+ c.putImageData(data,0,0);
+ mariaSkin.set(image,canvas);return canvas;
+}
+function drawMaria(c,image,{kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt,tap}){
+ // Coordinates are in the same 1254-unit rig as the other friends; the visible
+ // body is 594 units across, and the extra width belongs to the dangling leaves.
+ const stride=pose(kind,phase,reduced).left;
+ const shift=reduced?0:Math.sin(phase*2)*5;
+ const blink=!reduced&&phase%4.9>4.75;
+ const newFace=['sleepy','happy','sad','focused','surprised'].includes(expression)||blink;
+ const k=594/309,leaf=Leaf.texture(newFace?mariaWithoutFace(image):image,'maria',leafState);
+ const sx=leaf.width/image.width,sy=leaf.height/image.height;
+ const paintLeaf=(x,y,w,h)=>c.drawImage(leaf,x*sx,y*sy,w*sx,h*sy,x,y,w,h);
+ const paint=(x,y,w,h,dx=x,dy=y)=>c.drawImage(image,x,y,w,h,dx,dy,w,h);
+ c.save();c.translate(627,1065.9);c.scale(k,k);c.translate(-345.5,-581);
+ for(const [i,x,w] of [[-1,235,73],[1,380,73]]){c.save();tap?.(c,i,x+w/2,581,548);paint(x,547,w,38,x+stride*i*8,547-Math.max(0,stride*i)*24);c.restore();}
+ c.translate(0,sit*20+droop*15-Math.abs(stride)*10);
+ c.rotate((expression==='focused'?.052:0)+shift*.0015);
+ const join=326;
+ if(leafTilt){
+  // Keep the textured face in place. The upper layer bends around this seam.
+  const bend=leafTilt*.48;
+  c.save();c.transform(1,0,-bend,1,bend*join,0);
+  paintLeaf(0,0,656,join);mariaSnowCap(c,leaf,image,snow,join);c.restore();
+  paintLeaf(0,join,656,554-join);
+ }else {paintLeaf(0,0,656,554);mariaSnowCap(c,leaf,image,snow,join);}
+ Leaf.markTear(c,leaf,0,0,image.width,image.height);
+ if(cover){
+  cover();paintLeaf(302,354,145,55);
+ }
+ if(newFace){
+  c.strokeStyle='#ecdfc5';c.fillStyle='#ecdfc5';c.lineWidth=5.5;c.lineCap='round';
+  for(const [side,x] of [[-1,345],[1,423]]){
+   const y=expression==='focused'&&side<0?392:388;
+   c.beginPath();
+   if(expression==='sleepy'||expression==='happy'||blink){
+    c.moveTo(x-8,y);c.quadraticCurveTo(x,y+(expression==='happy'?-7:6),x+8,y);
+   }else{c.moveTo(x,y-9);c.lineTo(x+1,y+(expression==='surprised'?14:8));}
+   c.stroke();
+   c.lineWidth=2.5;c.beginPath();c.moveTo(x+side*4,y-4);c.lineTo(x+side*11,y-11);c.stroke();c.lineWidth=5.5;
+  }
+  c.beginPath();c.ellipse(387,417,expression==='surprised'?5:7,expression==='surprised'?6:2,0,0,Math.PI*2);c.fill();
+ }
+ if(wetFilm){
+  c.globalAlpha=Math.min(.72,wetFilm*.75);c.fillStyle='#c7dbd0';
+  for(const [x,y,r] of [[210,94,11],[275,51,8],[448,88,9],[510,124,5]]){
+   c.beginPath();c.ellipse(x,y,r,r*.56,-.3,0,Math.PI*2);c.fill();
+  }
+ }
+ c.restore();
+}
+const DICO={
+ adult:{
+  key:'dico',leafHeight:286,face:[[122,344,139,389],[197,344,215,389],[155,383,184,396]],
+  eyes:[[129.5,366.5],[206,366.5]],mouth:[169,389],stroke:8,eyeHeight:30,
+  feet:[[[84,487],[94,491],[111,495],[132,498]],[[200,498],[219,494],[236,490],[248,486]]],rootOverlap:13
+ },
+ young:{
+  key:'dicoYoung',leafHeight:193,face:[[59,256,73,287],[110,255,123,287],[77,284,102,296]],
+  eyes:[[65.9,272],[116,272]],mouth:[89.4,289.6],stroke:5.5,eyeHeight:18,
+  feet:[[[38,352],[49,357],[62,361],[76,364]],[[119,364],[131,362],[147,357],[157,351]]],rootOverlap:9
+ }
+};
+const dicoLayers=new WeakMap();
+function dicoFoot(E,data,curve,rootOverlap,top){
+ const [first,last]=[curve[0],curve.at(-1)],x=first[0],w=last[0]-x+1;
+ const y=Math.min(...curve.map(q=>q[1]))-rootOverlap,h=data.height+top-y;
+ const canvas=E.canvas(w,h),c=canvas.getContext('2d'),foot=c.createImageData(w,h);
+ let segment=0;
+ for(let col=0;col<w;col++){
+  const sx=x+col;
+  while(segment<curve.length-2&&sx>curve[segment+1][0])segment++;
+  const [x0,y0]=curve[segment],[x1,y1]=curve[segment+1];
+  const edge=y0+(y1-y0)*(sx-x0)/(x1-x0);
+  for(let row=Math.max(0,Math.floor(edge-rootOverlap-y));row<h;row++){
+   const sy=y+row,from=((sy-top)*data.width+sx)*4,to=(row*w+col)*4;
+   for(let k=0;k<4;k++)foot.data[to+k]=data.data[from+k];
+   // Leave the attachment in both layers. The body covers the root of the
+   // moving foot and keeps a continuous undersurface between both joints.
+   data.data[from+3]*=Math.max(0,Math.min(1,edge+.5-sy));
+  }
+ }
+ c.putImageData(foot,0,0);
+ return {canvas,x,y,px:x+w*.5,py:(first[1]+last[1])*.5-rootOverlap*.4};
+}
+function splitDico(image,spec){
+ const cached=dicoLayers.get(image);
+ if(cached)return cached;
+ const E=effects(),w=image.width,h=image.height,top=spec.leafHeight;
+ // The original leaf pixels extend behind the rim of the head wrap so
+ // resampling the two layers cannot uncover a hairline across the stem.
+ const stemOverlap=4,body=E.canvas(w,h-top),ctx=body.getContext('2d'),fronds=E.canvas(w,top+stemOverlap);
+ ctx.drawImage(image,0,top,w,h-top,0,0,w,h-top);
+ fronds.getContext('2d').drawImage(image,0,0,w,fronds.height,0,0,w,fronds.height);
+ const data=ctx.getImageData(0,0,w,h-top);
+ eraseFace(data,spec.face,top);
+ const feet=spec.feet.map(curve=>dicoFoot(E,data,curve,spec.rootOverlap,top));
+ ctx.putImageData(data,0,0);
+ const layers={body,fronds,feet};
+ dicoLayers.set(image,layers);return layers;
+}
+function dicoFace(c,spec,closed,gesture){
+ c.save();c.strokeStyle='#f0e5ca';c.lineCap='round';
+ c.translate(spec.stroke*(gesture?.lookX||0),spec.stroke*(gesture?.lookY||0));
+ for(const [x,y] of spec.eyes){
+  c.lineWidth=closed?spec.stroke*.7:spec.stroke;c.beginPath();
+  if(closed){
+   c.moveTo(x-spec.stroke*1.6,y);
+   c.quadraticCurveTo(x,y+spec.stroke*1.1,x+spec.stroke*1.6,y);
+  }else{
+   c.moveTo(x,y-spec.eyeHeight*.5);c.lineTo(x,y+spec.eyeHeight*.5);
+  }
+  c.stroke();
+ }
+ if(!closed){
+  const [x,y]=spec.mouth;
+  c.lineWidth=spec.stroke*.6;c.beginPath();
+  c.moveTo(x-spec.stroke*.83,y);
+  c.quadraticCurveTo(x,y+spec.stroke*(gesture?.smile||0),x+spec.stroke*.83,y);c.stroke();
+ }
+ c.restore();
+}
+function drawDico(c,image,opt){
+ const {kind,phase,reduced,expression,cover,sit,leafState,young}=opt,spec=young?DICO.young:DICO.adult;
+ const yoyo=reduced?null:opt.dicoYoyo,leafTilt=(opt.leafTilt||0)+(yoyo?.leaf||0);
+ const {body,fronds,feet}=splitDico(image,spec),w=image.width,h=image.height,cx=w*.5;
+ const stride=pose(kind,phase,reduced).left,sway=reduced?0:Math.sin(phase*1.6)*.018;
+ const resting=kind==='rest'||kind==='sleep'||kind==='repose'||kind==='moss';
+ const closed=yoyo?!yoyo.focus:(resting&&expression!=='focused')||expression==='sleepy'||!reduced&&mod(phase,4.8)>4.66;
+ c.save();
+ c.translate(627,1065.9);c.scale(1.79*520/h,1.79*520/h);c.translate(-cx,-h*.96);
+ c.translate(0,(sit||resting?10:0)*h/520-Math.abs(stride)*3*h/520);
+ c.translate(cx,h*.66);c.rotate(sway);c.translate(-cx,-h*.66);
+ for(const [i,foot] of feet.entries()){
+  const step=stride*(i===0?-1:1);
+  c.save();opt.tap?.(c,i?1:-1,foot.px,h*.96,foot.py);c.translate(foot.px+step*6*h/520,foot.py-Math.max(0,step)*16*h/520);
+  c.rotate(step*.32);c.drawImage(foot.canvas,foot.x-foot.px,foot.y-foot.py);c.restore();
+ }
+ c.drawImage(body,0,spec.leafHeight);
+ cover?.();
+ opt.beforeFronds?.(c,young);
+ if(leafTilt){c.save();c.translate(cx,spec.leafHeight);c.rotate(leafTilt);c.translate(-cx,-spec.leafHeight);}
+ yoyo?.draw(c,young,h,!!(leafState&Leaf.DRY));
+ Leaf.draw(c,fronds,spec.key,leafState,0,0,w,fronds.height,opt.snow);
+ if(leafTilt)c.restore();
+ dicoFace(c,spec,closed,yoyo);
+ c.restore();
+}
+function drawCore(c,assets,{kind='idle',phase=0,reduced=false,wiggle=0,bodyAlpha=1,expression,species='ridley',personality,clip,hasProp=false,canopy=0,wind=0,rain=false,deferFront=false,onHood,beforeFronds,dicoYoyo,seed=0,snow=0,restBlend=kind==='rest'?1:0,water=0,side=1,litterUp=0,huddle=0,sit=0,droop=0,leafTilt=0,bodyCover,crownSprout,wetFilm,leafState=0,young=false,tap,bundle}={}){
+ const origin=bodyCover&&c.getTransform();
+ const cover=bodyCover&&(()=>{
+  c.save();c.setTransform(origin);bodyCover(c);c.restore();
+ });
+ if(species==='maria'&&assets.maria)return drawMaria(c,assets.maria,{kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt,tap});
+ if(species==='dico'&&assets.dico)return drawDico(c,young&&assets.dicoYoung||assets.dico,{kind,phase,reduced,expression,cover,sit,leafState,leafTilt,snow,beforeFronds,dicoYoyo,young:young&&!!assets.dicoYoung,tap});
+ if(species==='superbum')return Superbum.draw(c,assets,{kind,phase,reduced,expression,seed,snow,restBlend,water,side,huddle,sit,droop,cover,crownSprout,leafState,leafTilt,tap});
+ if(species==='neolbi')return Neolbi.draw(c,assets,{kind,phase,reduced,wiggle,expression,canopy,wind,rain,deferFront,onHood,personality,clip,hasProp,snow,sit,droop,cover,leafState,leafTilt,tap});
+ if(Species.draw(c,assets,{kind,phase,reduced,wiggle,expression,species,snow,litterUp,sit,droop,cover,crownSprout,leafState,leafTilt,tap,bundle,seed}))return;
  const p=pose(kind,phase,reduced,wiggle);c.save();c.translate(0,p.bob);
- for(const [i,x]of [515,795].entries()){c.save();c.translate(x,930);c.rotate(i?p.right:p.left);c.drawImage(assets[definition.legs[i]],-49,-45,98,202.385);c.restore();}
+ for(const [i,x]of [515,795].entries()){c.save();tap?.(c,i?1:-1,x,1066,935);c.translate(x,930);c.rotate(i?p.right:p.left);c.drawImage(assets[definition.legs[i]],-49,-45,98,202.385);c.restore();}
  // 0.8.7 sit (stroll rest): the legs stay on the ground, everything above settles over them like 엘리시
  c.translate(0,sit*70+droop*30);
  c.save();c.globalAlpha*=bodyAlpha;c.drawImage(assets[definition.body],0,0);c.restore();
+ const paintHands=()=>{
+ const hands=kind==='splash'?[[420,935+Math.sin(phase*7)*16,.2],[930,935-Math.sin(phase*7)*16,-.2]]:kind==='drink'?[[500,870,.2],[930,935,-.2]]:kind==='litter'?litterHands(phase,reduced):kind==='brush'?brushHands(phase,reduced):null;
+ for(const [x,y,angle]of (hands||[[391,906+restBlend*10+droop*34,['walk','slow','hurry','run','duck','step','avoid'].includes(kind)?p.swing:.2],[968-210*p.reach,898-232*p.reach+p.stroke+droop*34,-.2-.5*p.reach]])){c.save();c.translate(x,y);c.rotate(angle);c.drawImage(assets[definition.palm],-43,-52,86,104);c.restore();}
+ };
+ if(cover)paintHands();
  if(bodyAlpha===1){
   const e=expression|| (kind==='rest'?'sleepy':kind==='groom'||kind==='drink'?'focused':kind==='held'?'surprised':'neutral');
   const blink=!reduced&&((phase+seed)%4.7)<.16;
@@ -30,10 +234,10 @@ function drawCore(c,assets,{kind='idle',phase=0,reduced=false,wiggle=0,bodyAlpha
   else {c.save();c.strokeStyle='#efe4c7';c.fillStyle='#efe4c7';c.lineWidth=9;c.lineCap='round';
    for(const x of [592,762]){c.beginPath();if(e==='sleepy'||blink){c.moveTo(x-17,793);c.quadraticCurveTo(x,809,x+17,793);}else if(e==='happy'){c.moveTo(x-16,796);c.quadraticCurveTo(x,775,x+16,796);}else if(e==='sad'){c.moveTo(x-15,796);c.lineTo(x+15,803);}else {c.moveTo(x,775);c.lineTo(x,812);}c.stroke();}
    if(e==='surprised'){c.beginPath();c.ellipse(678,849,13,17,0,0,Math.PI*2);c.fill();}else if(e!=='sleepy'){c.beginPath();c.moveTo(664,849);c.lineTo(690,849);c.stroke();}c.restore();}
-  c.save();c.translate(640,690);c.rotate(leafTilt+restBlend*.04+droop*.07+(reduced?0:Math.sin(phase*1.4+seed)*.008));c.scale(1+droop*.05,1-droop*.06);c.translate(-640,-690);c.drawImage(assets[definition.leaves],0,restBlend*12+droop*34);if(snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).snow(c,assets[definition.leaves],snow,0,restBlend*12);c.restore();
+  cover?.();
+  c.save();c.translate(640,690);c.rotate(leafTilt+restBlend*.04+droop*.07+(reduced?0:Math.sin(phase*1.4+seed)*.008));c.scale(1+droop*.05,1-droop*.06);c.translate(-640,-690);Leaf.draw(c,assets[definition.leaves],'ridley',leafState,0,restBlend*12+droop*34,undefined,undefined,snow);c.restore();
  }
- const hands=kind==='splash'?[[420,935+Math.sin(phase*7)*16,.2],[930,935-Math.sin(phase*7)*16,-.2]]:kind==='drink'?[[500,870,.2],[930,935,-.2]]:kind==='litter'?litterHands(phase,reduced):kind==='brush'?brushHands(phase,reduced):null;
- for(const [x,y,angle]of (hands||[[391,906+restBlend*10+droop*34,['walk','slow','hurry','run','duck','step','avoid'].includes(kind)?p.swing:.2],[968-210*p.reach,898-232*p.reach+p.stroke+droop*34,-.2-.5*p.reach]])){c.save();c.translate(x,y);c.rotate(angle);c.drawImage(assets[definition.palm],-43,-52,86,104);c.restore();}
+ if(!cover)paintHands();
  c.restore();
 }
 // ----- 0.6.33 shared clips: 낙엽 놀이 (scoop and fling leaves over the head) and 머리 정돈 -----------------------------
@@ -62,21 +266,45 @@ function tapFx(c,t,reduced){if(reduced)return;const u=mod(t,TAP);if(u>=.9)return
 // shiver (0.6.34: the common motion of a friend with spider mites on its leaves; 0.6.33 used it for grooming): crouch, a quick shiver that fades, then a satisfied tilt
 function shake(t){const u=mod(t,GROOM);if(u<.35)return {rot:0,dx:0,sq:1-.06*ease(u/.35)};if(u<1.35){const k=(u-.35)/1;return {rot:.085*Math.sin(k*2*Math.PI*8)*(1-k),dx:10*Math.sin(k*2*Math.PI*8)*(1-k),sq:.97+.03*k};}
  const k=u-1.35;return {rot:.035*Math.sin(Math.min(1,k/2.4)*Math.PI*2)*(1-Math.min(1,k/2.65)),dx:0,sq:1};}
-const LEAF=[['#c99a4c','#8d5a2b'],['#d8b25a','#9a6e2c'],['#b7863f','#7c4e24'],['#cfa55b','#94622e'],['#a97b39','#6d4520']];
+const LITTER_COLORS={
+ spring:[['#edc3c8','#c28491'],['#f2d1d1','#cc929c'],['#e7b3bf','#b67c8d'],['#efc8c4','#c78f8e']],
+ summer:[['#839655','#546840'],['#97a769','#68784b'],['#75945d','#4b6b4b'],['#a3a66b','#747648']],
+ autumn:[['#c98154','#8f5034'],['#d7aa57','#9b692f'],['#b76d47','#7e472f'],['#c39557','#8f6238']],
+ winter:[['#d9d4c4','#918776'],['#e1dfd2','#9d9581'],['#c7c3b6','#837b6b'],['#dbd5c6','#94876f']]
+};
+function litterColors(season,index){
+ const colors=LITTER_COLORS[season]??LITTER_COLORS.autumn;
+ return colors[index%colors.length];
+}
 function leafShape(c,size,col){c.fillStyle=col[0];c.beginPath();c.moveTo(-size,0);c.quadraticCurveTo(-size*.2,-size*.62,size,0);c.quadraticCurveTo(-size*.2,size*.62,-size,0);c.fill();c.strokeStyle=col[1];c.lineWidth=size*.1;c.beginPath();c.moveTo(-size*.9,0);c.lineTo(size*.95,0);c.stroke();}
+function tossArt(c,assets,season,index,size,alpha){
+ if(alpha<=0)return;
+ const petal=season==='spring'&&assets[index%2?'prop_cherry-1':'prop_cherry-2'];
+ c.save();c.globalAlpha*=alpha;
+ if(petal){
+  const scale=size*1.43/Math.max(petal.width,petal.height),w=petal.width*scale,h=petal.height*scale;
+  c.drawImage(petal,-w/2,-h/2,w,h);
+ }else leafShape(c,season==='spring'?size*.7:size,litterColors(season,index));
+ c.restore();
+}
 // the flung leaves: lie in a little heap by the feet, fly up over the head when flung, then flutter down around the friend
 // 0.6.33: the leaves come off the ground. They lie scattered on the ground in front of the friend, are scooped into a
 // little heap at its feet while it crouches, flung up over its head as it hops, flutter down and come to rest on the
 // ground again, where the next scoop picks them up (no leaf appears from or fades into the air).
-function leafToss(c,t,height){const u=mod(t,PLAY),N=5,size=Math.max(62,height*.1);c.save();c.translate(FEET[0],FEET[1]);
- for(let i=0;i<N;i++){const r=(i*37%11)/11,side=(i%2?1:-1),peak=height*(1.08+.28*((i*53%7)/7)),col=LEAF[i%LEAF.length];
+function litterClock(species,elapsed){return species==='madi'?elapsed*PLAY/MadiMotion.catalog.litter[0]:elapsed;}
+function leafToss(c,assets,t,height,calendar,passPetal=false){
+ const u=mod(t,PLAY),size=Math.max(62,height*.1),season=calendar?.id??'autumn',blend=calendar?.blend??1;
+ c.save();c.translate(FEET[0],FEET[1]);
+ for(let i=0;i<5;i++){if(passPetal&&i===2)continue;const r=(i*37%11)/11,side=(i%2?1:-1),peak=height*(1.08+.28*((i*53%7)/7));
   const heap={x:height*.1*(i-2)/2,y:18+6*(i%3)},ground={x:side*height*(.3+.28*r)+(i===2?height*.12:0),y:10+34*((i*29%5)/5)},rest=i*1.3+(i%2?.4:-.4);
   let x,y,rot,lift;
   if(u<.8){const k=ease(u/.8);x=ground.x+(heap.x-ground.x)*k;y=ground.y+(heap.y-ground.y)*k;rot=rest+k*.5;lift=0;}
   else if(u<.95){x=heap.x;y=heap.y;rot=rest+.5;lift=0;}
   else{const τ=u-.95;if(τ<.45){const k=τ/.45,e=1-(1-k)*(1-k);x=heap.x+(ground.x-heap.x)*.45*k;y=heap.y-peak*e;rot=rest+.5+k*6*side;lift=Math.min(1,k*3);}
    else{const k=Math.min(1,(τ-.45)/1.55),sw=Math.sin((τ-.45)*5+i)*height*.08*(1-k);x=heap.x+(ground.x-heap.x)*(.45+.55*k)+sw;y=heap.y-peak*(1-k)+(ground.y-heap.y)*k;rot=k<1?rest+Math.sin((τ-.45)*6+i)*1.1*(1-k):rest;lift=Math.min(1,(1-k)*4);}}
-  c.save();c.translate(x,y);c.scale(1,.7+.3*lift);c.rotate(rot);leafShape(c,size,col);c.restore();}
+  c.save();c.translate(x,y);c.scale(1,.7+.3*lift);c.rotate(rot);
+  if(blend<1)tossArt(c,assets,calendar.prev,i,size,1-blend);
+  tossArt(c,assets,season,i,size,blend);c.restore();}
  c.restore();}
 // specks shaken off while grooming
 function specks(c,t,height){const u=mod(t,GROOM);if(u<.4||u>1.6)return;const k=(u-.4)/1.2;c.save();c.translate(FEET[0],FEET[1]-height*.6);c.fillStyle='rgba(150,124,92,'+(.55*(1-k))+')';
@@ -115,13 +343,13 @@ function sigh(c,x,y,h,a,k){c.save();c.globalAlpha=a;c.lineCap='round';c.translat
  for(const [w,col] of [[h*.05,'rgba(255,255,255,.9)'],[h*.018,'rgba(150,160,170,.55)']]){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(0,0);c.bezierCurveTo(h*.12,-h*.02,h*.2,h*.06,h*.17,h*.12);c.bezierCurveTo(h*.15,h*.17,h*.09,h*.15,h*.11,h*.11);c.stroke();}c.restore();}
 function sweat(c,x,y,r){c.save();c.fillStyle='rgba(170,210,235,.95)';c.strokeStyle='rgba(80,120,150,.7)';c.lineWidth=r*.15;c.beginPath();c.moveTo(x,y-r*1.6);c.quadraticCurveTo(x+r,y-r*.2,x,y+r*.6);c.quadraticCurveTo(x-r,y-r*.2,x,y-r*1.6);c.fill();c.stroke();c.restore();}
 function vigor(c,assets,opt,kind,sp,t,h){const v=opt.vigor,red=opt.reduced,walk=kind!=='idle',top=FEET[1]-h*(VTOP[sp]||.82),mouth=VMOUTH[sp]||[.28,.38];
- let dy=0,sq=1,rot=0,dx=0,droop=0,expr=opt.expression,u=mod(t+(opt.seed||0)*1.3,SIGH)/SIGH,br=0;
+ let dy=0,sq=1,rot=0,dx=0,expr=opt.expression,u=mod(t+(opt.seed||0)*1.3,SIGH)/SIGH,br=0;
  if(v==='high'){if(!expr||expr==='neutral')expr='happy';if(!red){if(walk){const b=Math.abs(Math.sin(t*Math.PI*2.4));dy=-b*h*.1;sq=b<.15?.94:1.03;}else{const q=mod(t+(opt.seed||0),3);if(q<.7){const b=Math.sin(q/.7*Math.PI);dy=-b*h*.1;sq=1+.04*b;}}}}
  else{if(!expr||['neutral','happy'].includes(expr))expr='sad';
-  if(v==='low'){br=walk||red?0:u<.45?Math.sin(u/.45*Math.PI/2):Math.cos((u-.45)/.55*Math.PI/2);droop=walk?.75:.85-.3*br;}
-  else {droop=1;if(!red){const w=Math.sin(t*1.4);rot=w*.06;dx=w*h*.035;}}}
+  if(v==='low'){br=walk||red?0:u<.45?Math.sin(u/.45*Math.PI/2):Math.cos((u-.45)/.55*Math.PI/2);sq=walk?.98:.98+.02*br;}
+  else {sq=.94;if(!red){const w=Math.sin(t*1.4);rot=w*.06;dx=w*h*.035;}}}
  c.save();c.translate(FEET[0]+dx,FEET[1]);c.rotate(rot);c.scale(1/Math.sqrt(sq),sq);c.translate(0,dy);c.translate(-FEET[0],-FEET[1]);
- draw(c,assets,{...opt,vigorDone:true,droop,expression:expr});c.restore();
+ draw(c,assets,{...opt,vigorDone:true,expression:expr});c.restore();
  if(v==='high'){if(!red)for(let i=0;i<3;i++){const q=mod(t*.8+i/3,1);sparkle(c,FEET[0]+h*(-.35+.35*i),top-h*.1-q*h*.25+dy,h*.05,Math.sin(q*Math.PI));}return;}
  const gt=top+h*(v==='faint'?.06:.04);gloom(c,FEET[0]-h*.05+dx,gt-h*.02,h,v==='faint'?.85:.6,t,red);
  if(v==='low'&&!walk&&!red&&u>.45&&u<.9){const q=(u-.45)/.45;sigh(c,FEET[0]+h*mouth[0],FEET[1]-h*mouth[1]-q*h*.05,h,Math.sin(q*Math.PI),.8+.5*q);}
@@ -129,18 +357,46 @@ function vigor(c,assets,opt,kind,sp,t,h){const v=opt.vigor,red=opt.reduced,walk=
 // 0.6.34: friends with arms (리들리·베이치) keep their hand-on-head grooming; 엘레판·슈퍼범 their own leaf moves
 const ITCH=7,NO_ITCH=['held','rest','sleep','nightrest','moss','land','bask'];
 const OWN_GROOM=['neolbi','superbum','ridley','bosong','bonbon','jureong'];
+function drawMadi(c,assets,opt){
+ const art=MadiRig.artFor(assets);if(!art)return false;
+ const raw=opt.madiClip||opt.kind||'idle',kind=MadiMotion.catalog[raw]?raw:'idle';
+ const elapsed=opt.madiAge??opt.phase??0;
+ c.save();c.translate(FEET[0],FEET[1]);c.scale(1254/48,1254/48);
+ const bodyCover=opt.bodyCover&&(ctx=>{
+  ctx.save();ctx.scale(48/1254,48/1254);ctx.translate(-FEET[0],-FEET[1]);
+  opt.bodyCover(ctx);ctx.restore();
+ });
+ MadiMotion.draw(c,art,kind,elapsed,{reduced:opt.reduced,expression:opt.expression,
+  progress:opt.sit,leafState:opt.leafState,leafTilt:opt.leafTilt,snow:opt.snow,bodyCover,tap:opt.tap,tapReveal:opt.tapReveal});
+ c.restore();
+ if(kind==='photo')motes(c,elapsed,1000,opt.reduced,opt.photo?1.8:1);
+ if(kind==='bask'&&opt.baskGlow!==false)warmth(c,elapsed,1000,opt.reduced,true);
+ if(kind==='litter'){
+  const tossPhase=opt.reduced?0:litterClock('madi',elapsed);
+  leafToss(c,assets,tossPhase,1000,opt.litterCalendar,opt.passPetal&&tossPhase<PLAY);
+ }
+ return true;
+}
 function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridley',t=opt.phase||0,h=H[sp]||1000;
+ if(sp==='madi'&&opt.tiredWalk&&!opt.vigorDone)return vigor(c,assets,opt,kind,sp,t,h);
+ if(sp==='madi'&&drawMadi(c,assets,opt))return;
  if(opt.vigor&&!opt.vigorDone&&VIGOR_KINDS.includes(kind))return vigor(c,assets,opt,kind,sp,t,h);
  if(kind==='litter'){
-  if(opt.reduced){drawCore(c,assets,{...opt,kind:['ridley','bosong'].includes(sp)?'litter':'idle'});leafToss(c,0,h);return;}
+  if(opt.reduced){drawCore(c,assets,{...opt,kind:['ridley','bosong'].includes(sp)?'litter':'idle'});leafToss(c,assets,0,h,opt.litterCalendar);return;}
   const b=playBody(t);c.save();c.translate(FEET[0],FEET[1]);c.scale(1/Math.sqrt(b.sq),b.sq);c.translate(0,b.dy);c.translate(-FEET[0],-FEET[1]);
-  drawCore(c,assets,{...opt,kind:['ridley','superbum','bosong'].includes(sp)?'litter':'idle',litterUp:litterUp(t),expression:opt.expression==='focused'?'happy':opt.expression});c.restore();leafToss(c,t,h);return;}
+  drawCore(c,assets,{...opt,kind:['ridley','superbum','bosong'].includes(sp)?'litter':'idle',litterUp:litterUp(t),expression:opt.expression==='focused'?'happy':opt.expression});c.restore();leafToss(c,assets,t,h,opt.litterCalendar,opt.passPetal&&t<PLAY);return;}
  // SRS v2.36 코로나 긁어모으기: the body sweeps side to side over the feet (its long leaves sweep the ground)
  if(kind==='rake'){const u=opt.reduced?0:Math.sin(t*4.2);c.save();c.translate(FEET[0],FEET[1]);c.rotate(.09*u);c.translate(-FEET[0]+u*24,-FEET[1]);drawCore(c,assets,{...opt,kind:'idle',expression:opt.expression||'focused'});c.restore();return;}
  if(kind==='photo'){const b=photoBody(t,opt.reduced);c.save();c.translate(FEET[0],FEET[1]);c.rotate(b.rot);c.scale(1/Math.sqrt(b.sy),b.sy);c.translate(-FEET[0],-FEET[1]);
   drawCore(c,assets,{...opt,kind:'idle',expression:opt.expression||'happy'});c.restore();motes(c,t,h,opt.reduced,opt.photo?1.8:1);return;}
- if(kind==='bask'){const b=baskBody(t,opt.reduced);warmth(c,t,h,opt.reduced,false);c.save();c.translate(FEET[0],FEET[1]);c.scale(b.sx,b.sy);c.translate(-FEET[0],-FEET[1]);
-  drawCore(c,assets,{...opt,kind:'idle',sit:.5,expression:opt.expression||'sleepy'});c.restore();warmth(c,t,h,opt.reduced,true);if(opt.photo)motes(c,t,h,opt.reduced,1.8);return;}
+ if(kind==='bask'){const b=baskBody(t,opt.reduced);if(opt.baskGlow!==false)warmth(c,t,h,opt.reduced,false);c.save();c.translate(FEET[0],FEET[1]);c.scale(b.sx,b.sy);c.translate(-FEET[0],-FEET[1]);
+  drawCore(c,assets,{...opt,kind:'idle',sit:.5,expression:opt.expression||'sleepy'});c.restore();if(opt.baskGlow!==false)warmth(c,t,h,opt.reduced,true);if(opt.photo)motes(c,t,h,opt.reduced,1.8);return;}
+ if(kind==='inspect-frond'&&sp==='dico'){
+  const nod=opt.reduced?.7:.65+.35*Math.sin(t*2.5);
+  c.save();c.translate(FEET[0],FEET[1]);c.rotate(.045*nod);c.translate(-FEET[0],-FEET[1]);
+  drawCore(c,assets,{...opt,kind:'idle',leafTilt:.12*nod,expression:'focused'});
+  c.restore();return;
+ }
  if(kind==='groom'&&!OWN_GROOM.includes(sp)&&!opt.reduced){const m=shake(t);c.save();c.translate(FEET[0]+m.dx,FEET[1]);c.rotate(m.rot);c.scale(1/Math.sqrt(m.sq),m.sq);c.translate(-FEET[0],-FEET[1]);
   drawCore(c,assets,{...opt,kind:'idle'});c.restore();specks(c,t,h);return;}
  // 0.6.34: a friend whose leaves carry spider mites (the leaf-damaging pest) shivers now and then, every species alike:
@@ -150,5 +406,5 @@ function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridl
  // 0.6.34: while 베이치 scratches the back of its head (hand hidden behind it, fingertips at the crown) it leans its head into the hand
  if(kind==='groom'&&sp==='bosong'&&!opt.reduced){const u=mod(t,8),q=ease(u/.9)*(1-ease((u-6.7)/1.3));c.save();c.translate(FEET[0],FEET[1]);c.rotate(.07*q);c.translate(-FEET[0],-FEET[1]);drawCore(c,assets,opt);c.restore();return;}
  return drawCore(c,assets,opt);}
-return Object.freeze({files,definition,pose,draw,PLAY,GROOM,ITCH,PHOTO,BASK});
+return Object.freeze({files,definition,pose,draw,litterColors,litterClock,PLAY,GROOM,ITCH,PHOTO,BASK});
 });

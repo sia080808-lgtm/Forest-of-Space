@@ -28,6 +28,30 @@ test('a colony settles only near a healthy ridley on a warm dry day with 3 loose
  const q=C.nestSpot(s,far);a.ok(q&&Math.hypot(q.x-g.nest.x,q.y-g.nest.y)>=C.ANT.SPACING&&Math.hypot(q.x-far.x,q.y-far.y)<=.15);
 });
 
+test('scouting preserves the save and only a settled colony can be located',()=>{
+ const s=game(),r=ridley(s);
+ r.x=.3;r.y=.5;
+ s.objects.litter.leaves=[];
+ s.worldTick=1244;
+ s.objects.creatures.ready.ant=C.STABLE;
+ const memo={};
+ a.equal(C.antScout(s,memo,s.worldTick+.4,false),null);
+ leavesAround(s,r,3);
+ s.worldTick++;
+ const before=F.clone(s),scout=C.antScout(s,memo,s.worldTick+.4,false);
+ a.ok(scout&&F.Space.walkable(s,scout));
+ a.equal(F.World.sighting(s,'ant-nest'),null);
+ a.deepEqual(s,before);
+ const still=C.antScout(s,memo,s.worldTick+.4,true);
+ a.deepEqual(C.antScout(s,memo,s.worldTick+.8,true),still);
+ const g=colony(s,r.id,.37,.58);
+ s.weather.kind='rain';
+ a.equal(C.antScout(s,memo,s.worldTick+.8,false),null);
+ a.deepEqual(F.World.sighting(s,'ant-nest'),{id:g.id,point:g.nest,region:'forest'});
+ s.objects.creatures.groups=[];
+ a.equal(F.World.sighting(s,'ant-nest'),null);
+});
+
 test('at most 3 colonies in the forest, counted apart from the 8-group limit of the other small neighbours',()=>{
  const s=game();const spots=[[-.1,.0],[.6,.0],[1.1,.4],[.2,.8]];spots.forEach(([x,y],i)=>{const r=addRidley(s,x,y,'r'+i);leavesAround(s,r,4);});
  s.individuals=s.individuals.filter(p=>p.id.startsWith('r')&&p.id.length===2);
@@ -39,7 +63,8 @@ test('at most 3 colonies in the forest, counted apart from the 8-group limit of 
 });
 
 test('real engine with 3 ridleys: colonies settle, never more than 3, nests always 0.5 apart, every leaf conserved',()=>{
- const s=game(4);const base=O.storedLeaf(s);addRidley(s,-.05,.1,'r-west');addRidley(s,1.05,.9,'r-east');
+ const s=game();const base=O.storedLeaf(s);addRidley(s,-.05,.1,'r-west');addRidley(s,1.05,.9,'r-east');
+ for(const p of s.individuals)p.B=55;
  for(let t=0;t<1200*6;t++){F.step(s);s.climate.T=Math.max(s.climate.T,45);const cs=C.colonies(s);a.ok(cs.length<=3);
   for(let i=0;i<cs.length;i++)for(let j=i+1;j<cs.length;j++)a.ok(Math.hypot(cs[i].nest.x-cs[j].nest.x,cs[i].nest.y-cs[j].nest.y)>=C.ANT.SPACING-1e-9);
   if(t%600===0)F.valid(s);}
@@ -68,4 +93,66 @@ test('honeydew is tended by the nearest colony; an old single ant group is kept 
  // migration
  const old=F.create(0,6);old.started=true;const rr=ridley(old);rr.x=.7;rr.y=.6;old.objects.creatures.groups.push({id:'cr:o1',kind:'ant',since:0,bad:0,lastWork:0,carry:null,nest:{x:.72,y:.62}});
  const back=F.migrate(JSON.parse(JSON.stringify(old)));const og=C.colonies(back)[0];a.equal(og.id,'cr:o1');a.equal(og.host,rr.id);a.equal(og.away,0);a.equal(og.hungry,0);F.valid(back);
+});
+
+test('natural litter supports dry nests and carrying along the expanded shores and trails',()=>{
+ for(const [label,x,y] of [['east shore',3.10,.65],['southern meadow',.64,1.77],['north path',.78,-.48],
+  ['central south',2.00,1.78],['central north',1.85,-.38]]){
+  const s=game(31);
+  F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});delete s.world.southWalk;
+  Object.assign(s.weather,{kind:'sun',wind:9,intensity:0,transition:0});s.climate.T=59;
+  const r=ridley(s);
+  Object.assign(r,{x,y,B:70,energy:76});
+  delete r.stroll;delete r.walkPlan;
+  const sector=L.sectorOf(r),start=O.storedLeaf(s),ledger={...s.objects.ledger};
+  a.ok(L.extended(sector)&&L.open(s,sector));
+  let nest=null,carried=false,loaded=false,piled=false;
+  for(let tick=1200;tick<6000;tick++){
+   if(tick%1200===0)s.objects.arrivedToday=0;
+   s.worldTick=tick;
+   L.step(s);C.step(s);
+   const g=C.colonies(s)[0];
+   if(g?.host===r.id)nest??=g.nest;
+   piled||=L.piles(s).some(p=>L.extended(p.sector)&&Math.hypot(p.x-x,p.y-y)<.40);
+   if(g?.carry){
+    carried=true;
+    const from={x:g.carry.fromX,y:g.carry.fromY};
+    for(const q of [g.nest,from,g.carry.to])a.equal(F.World.inWater(s,q),false);
+    a.ok(F.Space.segment(s,g.nest,from)&&F.Space.segment(s,from,g.carry.to));
+    a.ok(L.sectorRaw(s,g.carry.fromSector)>=1,'the displaced leaf keeps room at the source');
+    if(!loaded){
+     const copy=F.migrate(JSON.parse(JSON.stringify(s)),0);
+     a.deepEqual(C.colonies(copy)[0].carry,g.carry);
+     a.equal(L.floor(copy),L.floor(s));
+     F.valid(copy);loaded=true;
+    }
+   }
+   if(tick%600===0){
+    F.valid(s);
+    a.ok(L.floor(s)<=L.LCAP+1e-8);
+    a.ok(s.objects.arrivedToday<=s.objects.dayQuota);
+   }
+  }
+  a.ok(nest&&Math.hypot(nest.x-x,nest.y-y)<=.15,label+' nest');
+  a.ok(carried&&s.objects.creatures.log.carried>0,label+' carry');
+  a.ok(piled,label+' local litter pile');
+  const now=s.objects.ledger;
+  a.ok(Math.abs(O.storedLeaf(s)-start+now.absorbed-ledger.absorbed+(now.soil||0)-(ledger.soil||0)-now.leafInput+ledger.leafInput)<1e-6);
+ }
+});
+
+test('opening additional leaf sectors preserves the exact legacy edges and old saves',()=>{
+ const s=game(31);
+ const before=F.clone(s),edge=F.World.walk(s);
+ for(const p of [{x:edge.x1,y:.4},{x:.5,y:edge.y1},{x:edge.x1,y:edge.y1}]){
+  const cell=L.sectorOf(p);
+  a.ok(cell<L.COLS*L.ROWS&&L.open(s,cell));
+ }
+ a.equal(L.open(s,L.sectorOf({x:3.1,y:.65})),false);
+ a.equal(L.spot(s,L.sectorOf({x:3.1,y:.65})),null);
+ F.World.openLake(s);
+ a.equal(L.open(s,L.sectorOf({x:3.1,y:.65})),true);
+ a.equal(L.open(s,L.sectorOf({x:.64,y:1.77})),false);
+ a.deepEqual(L.leaves(F.migrate(before,0)),L.leaves(before));
+ F.valid(F.migrate(s,0));
 });

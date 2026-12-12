@@ -7,9 +7,16 @@ function tick(s,{T=60,kind='cloud',M,W}={}){s.climate.T=T;s.climate.H=60;s.weath
 const add=(s,g)=>{const st=s.objects.creatures;g={id:'cr:'+st.nextId++,since:s.worldTick,bad:0,lastWork:s.worldTick,carry:null,...g};st.groups.push(g);return g;};
 const gnat=(s,o={})=>add(s,{kind:'gnat',site:'litter',adults:12,eggs:0,larvae:0,low:0,fit:0,...o});
 
-test('AC-05/P01 root flies need wet decaying litter (moisture 70+, organic 4+, T 45~80) for 120 s before they are a candidate',()=>{
+test('root fly arrivals qualify after 75 continuous wet ticks at the higher chance',()=>{
  const s=game();const z=wetSpot(s,60);for(let t=0;t<300;t++)tick(s,{M:60});a.equal(s.objects.creatures.gnatReady.litter||0,0);a.equal(C.gnatFit(s,z),false);
- for(let t=0;t<120;t++)tick(s,{M:90});a.ok(s.objects.creatures.gnatReady.litter>=120);z.O=0;z.U=1;a.equal(C.gnatFit(s,z),false,'needs organic matter');z.O=5;s.climate.T=40;a.equal(C.gnatFit(s,z),false);
+ const candidate=()=>C.candidates(s).find(c=>c.kind==='gnat'&&c.site==='litter');
+ for(let t=0;t<74;t++)tick(s,{M:90});
+ a.equal(candidate(),undefined);
+ tick(s,{M:90});
+ a.equal(candidate()?.chance,.38);
+ tick(s,{M:69});
+ a.equal(candidate(),undefined,'drying interrupts readiness');
+ z.O=0;z.U=1;a.equal(C.gnatFit(s,z),false,'needs organic matter');z.O=5;s.climate.T=40;a.equal(C.gnatFit(s,z),false);
 });
 
 test('ECO-11 adults lay eggs only after 120 s on a fitting site; eggs hatch to larvae, larvae become adults; density moves between stages and stays <= 100',()=>{
@@ -44,10 +51,13 @@ test('P03/ECO-15 솜깍지: honeydew density/100 x 8/min - 0.6/min (0.6.33: was 
  for(let t=0;t<60;t++)tick(s,{T:90,kind:'sun'});a.ok(Math.abs(g.density-74)<1e-6,'-6/min when too hot');
 });
 
-test('X04/AC-10 ants tend honeydew >= 10 for 30 s and stop carrying (0.6.33: was 20); 점박이 eats at half speed while tended; ants return after honeydew < 5 for 60 s',()=>{
+test('X04/AC-10 ants tend honeydew >= 10 for 30 s and stop carrying (0.6.33: was 20); 점박이 eats 5/min while tended; ants return after honeydew < 5 for 60 s',()=>{
  const s=game(),p=s.individuals[0];p.B=50;p.energy=70;const ant=add(s,{kind:'ant',nest:{x:.5,y:.6},host:p.id,away:0,hungry:0});a.ok(C.colonies(s).includes(ant));const m=add(s,{kind:'mealy',host:p.id,density:60,honey:25,low:0});
  for(let t=0;t<29;t++){tick(s,{T:60,kind:'rain'});m.honey=25;}a.equal(ant.tend??null,null);tick(s,{T:60,kind:'rain'});a.equal(ant.tend,p.id);a.ok(C.tendedBy(s,p.id));
- const L=add(s,{kind:'lady',host:p.id,stage:'larva',eaten:0});m.density=60;for(let t=0;t<60;t++){tick(s,{T:60,kind:'rain'});m.honey=25;}a.ok(Math.abs(L.eaten-4)<.05,'tended: 4/min, ate '+L.eaten);
+ const L=add(s,{kind:'lady',host:p.id,stage:'larva',eaten:0});m.density=60;for(let t=0;t<60;t++){tick(s,{T:60,kind:'rain'});m.honey=25;}a.ok(Math.abs(L.eaten-5)<.05,'tended: 5/min, ate '+L.eaten);
+ const heldDensity=m.density;
+ for(let t=0;t<60;t++)tick(s,{T:60,kind:'sun'});
+ a.ok(Math.abs(m.density-(heldDensity-1))<.05,'tended larva still beats warm, dry growth by 1/min');
  for(let t=0;t<61;t++){tick(s,{T:60,kind:'rain'});m.honey=3;}a.equal(ant.tend,null,'back to carrying');const e=L.eaten;for(let t=0;t<60;t++){tick(s,{T:60,kind:'rain'});m.honey=3;}a.ok(Math.abs(L.eaten-e-8)<.05,'untended: 8/min');
 });
 
@@ -76,4 +86,39 @@ test('ECO-05 one friend\'s pest harm is capped at 2/min in total; at most two pe
  s.objects.creatures.lastPest=-1e9;s.objects.creatures.gnatReady.litter=300;s.worldTick=1800-1;for(let t=0;t<1;t++)tick(s,{T:60,kind:'rain',M:90});a.equal(C.groups(s).filter(g=>g.kind==='gnat').length,0,'no third pest type');
  F.valid(s);const m=F.migrate(JSON.parse(JSON.stringify(s)));a.deepEqual(m.objects.creatures,s.objects.creatures);
  for(const bad of [x=>{x.objects.creatures.groups.find(g=>g.kind==='mealy').honey=140;},x=>{x.objects.creatures.groups.push({id:'cr:y',kind:'lady',host:p.id,stage:'pupa',since:0,bad:0});}]){const t=JSON.parse(JSON.stringify(s));bad(t);a.throws(()=>F.valid(t));}
+});
+
+test('wet root-fly exposure triples larval burden after two minutes, survives a save and resets on leaving',()=>{
+ const s=game(),p=s.individuals[0],z=wetSpot(s,90);
+ Object.assign(p,{x:z.x,y:z.y+.02,B:50,Q:0});
+ const g=gnat(s,{adults:1,larvae:12});
+ function second(){
+  g.adults=1;g.eggs=0;g.larvae=12;
+  tick(s,{M:90,W:2});
+  F.Weather.physiology(s,p,{rootPressure:C.rootPressure(s,p)});
+ }
+ for(let i=0;i<119;i++)second();
+ a.equal(p.burden,0);
+ second();
+ a.ok(p.burden>0.011&&p.burden<.013);
+ a.equal(C.rootPressure(F.migrate(F.clone(s)),p),true);
+ p.x=.1;second();
+ a.equal(p.burden,0);
+ a.equal(C.rootPressure(s,p),false);
+});
+
+test('coexisting pests share the 2/min budget proportionally regardless of group order',()=>{
+ function sample(reverse){
+  const s=game(),p=s.individuals[0],z=wetSpot(s,90);
+  Object.assign(p,{x:z.x,y:z.y+.02,nutrition:75});
+  gnat(s,{larvae:70,rootExposure:{[p.id]:120}});
+  add(s,{kind:'mealy',host:p.id,density:70,honey:0,low:0});
+  if(reverse)s.objects.creatures.groups.reverse();
+  tick(s,{kind:'rain',M:90,W:2});
+  return [p.burden,75-p.nutrition];
+ }
+ const [root,leaf]=sample(false);
+ a.ok(root>0&&leaf>0);
+ a.ok(Math.abs(root+leaf-2/60)<1e-12);
+ a.deepEqual(sample(true),[root,leaf]);
 });

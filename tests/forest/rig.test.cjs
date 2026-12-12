@@ -1,6 +1,22 @@
 const {test}=require('node:test'),a=require('node:assert/strict'),path=require('node:path'),{createCanvas,loadImage}=require('@napi-rs/canvas');
 const web=path.resolve(__dirname,'../../app/src/main/assets/web'),R=require(web+'/rig.js');
 async function assets(){const out={};for(const [k,v]of Object.entries(R.files))out[k]=await loadImage(web+'/'+v);return out;}
+test('Dico keeps its base face and body position when starting to walk',async()=>{
+ const images={};
+ for(const key of ['dico','dicoYoung'])images[key]=await loadImage(web+'/'+R.files[key]);
+ const size=260,canvas=createCanvas(size,size),c=canvas.getContext('2d');
+ function frame(young,kind,reduced){
+  c.resetTransform();c.clearRect(0,0,size,size);c.translate(130,255);
+  c.scale(.20,.20);c.translate(-627,-1065.9);
+  R.draw(c,images,{species:'dico',kind,young,phase:0,reduced});
+  return Buffer.from(c.getImageData(0,0,size,size).data);
+ }
+ for(const young of [false,true])for(const reduced of [false,true]){
+  const still=frame(young,'idle',reduced);
+  a.ok(still.some((alpha,i)=>i%4===3&&alpha===255));
+  a.deepEqual(frame(young,'walk',reduced),still);
+ }
+});
 test('intact body remains opaque through all limb positions and both directions',async()=>{const images=await assets(),can=createCanvas(320,320),c=can.getContext('2d');
  for(const face of [-1,1]){c.resetTransform();c.clearRect(0,0,320,320);c.translate(160,278);c.scale(face*.25,.25);c.translate(-627,-1065.9);c.drawImage(images.rigBody,0,0);const base=c.getImageData(0,0,320,320).data;
  // 'groom' is left out of this in-place check since 0.6.33: it shakes the whole intact body (the next test still checks one body and both hands)

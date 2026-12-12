@@ -36,7 +36,7 @@ test('ECO24-A01 friends play with and eat from real piles; carried leaves return
  a.deepEqual(O.litterSpots(s,'U',p),['pile:60','litter']);const o=O.option(s,p,'pile:60','nutrition','nutrition');a.ok(!o.fail,o.fail);
  const q=O.region(s,'pile:60','litterPlay');Object.assign(p,{x:q.x,y:q.y,mood:40});p.objectTask={object:'pile:60',kind:'litterPlay',reason:'mood',...q,serial:s.objects.nextSession++,since:s.worldTick,remaining:30,grade:2};p.objectNeeds=O.needs(p);p.motion={distance:0,kind:'idle',water:0};p.target='pile:60';
  const before=O.storedLeaf(s);a.ok(O.receive(s,p,[])===false);a.equal(p.carriedLeaf.pile,'pile:60');near(L.pile(s,'pile:60').O,7.5);near(O.storedLeaf(s),before);a.ok(L.pile(s,'pile:60').playBoostUntil>s.worldTick);F.valid(s);
- O.release(s,p);near(L.pile(s,'pile:60').O,8);near(O.storedLeaf(s),before);a.equal(O.reason(s,{...p,objectTask:{object:'pile:60',kind:'nutrition',x:0,y:0}}),'낙엽더미로 가고 있어요');
+ O.release(s,p);near(L.pile(s,'pile:60').O,8);near(O.storedLeaf(s),before);a.equal(O.reason(s,{...p,motion:{tick:s.worldTick,distance:.02},objectTask:{object:'pile:60',kind:'nutrition',x:0,y:0}}),'낙엽더미로 가고 있어요');
 });
 
 test('ECO24-L06 strong wind moves loose leaves only inside the map, piles stay; no leaf is lost',()=>{
@@ -48,4 +48,90 @@ test('saved litter records are validated: a pile above 12 leaves, a duplicate pi
  for(const bad of [s=>s.objects.litter.piles.push({id:'pile:70',sector:1,x:.3,y:.3,O:13,U:0,S:0,cap:100,W:0,playBoostUntil:0,born:0}),
   s=>{for(const id of [71,72])s.objects.litter.piles.push({id:'pile:'+id,sector:2,x:.5,y:.3,O:5,U:0,S:0,cap:100,W:0,playBoostUntil:0,born:0});},
   s=>{for(let i=0;i<5;i++)s.objects.litter.leaves.push({id:100+i,sector:7,x:.88,y:.45,rot:0,moved:0});}]){const s=game();bad(s);a.throws(()=>F.valid(s));}
+});
+
+test('all seven species can feed at a crowded compost edge, without distant feeding or full-body play',()=>{
+ for(const [species] of F.SPECIES){
+  let s=game(16),p=s.individuals[0];s.worldTick=200;s.weather.remaining=200;
+  Object.assign(p,{species,x:.22,y:.65,xp:115,visualStage:3,B:55,nutrition:24,energy:80});
+  O.patch(s,'litter').U=0;
+  const pile={id:'pile:60',sector:6,x:.55,y:.55,O:5,U:9,W:0,S:0,cap:100,playBoostUntil:0,born:0};
+  L.piles(s).push(pile);
+  const neighbour={...F.clone(p),id:'at-center',species:'ridley',x:pile.x,y:pile.y,nutrition:65};
+  s.individuals.push(neighbour);
+  const step=()=>F.step(s,{held:neighbour.id});
+  step();a.equal(p.objectTask?.object,pile.id,species);
+  a.ok(p.motion.distance>0&&!O.at(s,p));a.equal(s.objects.ledger.absorbed,0);
+  a.ok(!O.fits(s,p,pile.id,p.objectTask,'litterPlay'));
+  const serial=p.objectTask.serial;
+  s=F.migrate(JSON.parse(JSON.stringify(s)));p=s.individuals[0];
+  for(let i=0;i<39;i++)step();
+  a.ok(O.at(s,p),species);a.equal(p.objectTask.serial,serial,species);a.match(O.reason(s,p),/영양을 얻고/);
+  a.ok(p.nutrition>24&&s.objects.ledger.absorbed>0,species);
+  a.ok(F.Space.distance(p,neighbour)>=.4*(F.Space.diameter(p)+F.Space.diameter(neighbour)));
+  a.ok(!O.fits(s,p,pile.id,{x:pile.x+.3,y:pile.y},'nutrition'));F.valid(s);
+ }
+});
+
+test('opened shores and trails get the same natural litter with or without Ridley',()=>{
+ const s=F.create(0,31);
+ s.started=true;F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});
+ delete s.world.southWalk;
+ Object.assign(s.weather,{kind:'sun',wind:9,intensity:0,transition:0});
+ const ridley=s.individuals[0];
+ Object.assign(ridley,{x:3.10,y:.65});
+ const northRidley=F.clone(s),without=F.clone(s);
+ Object.assign(northRidley.individuals[0],{x:.78,y:-.48});
+ Object.assign(without.individuals[0],{species:'maria',x:.43,y:.61});
+ const variants=[s,northRidley,without];
+ for(let t=7200;t<9600;t++){
+  for(const x of variants){
+   x.worldTick=t;
+   if(t%1200===0)x.objects.arrivedToday=0;
+   L.step(x);
+  }
+ }
+ for(const x of variants.slice(1)){
+  a.deepEqual(x.objects.litter,s.objects.litter);
+  a.equal(x.objects.ledger.leafInput,s.objects.ledger.leafInput);
+ }
+ const outside=[...L.leaves(without),...L.piles(without)].filter(p=>L.extended(p.sector));
+ a.ok(outside.length>0);
+ a.ok(outside.every(p=>!F.World.inWater(without,p)));
+ a.deepEqual(new Set(outside.map(p=>F.World.regionAt(without,p))),new Set(['lakeshore','north','south']));
+ const fallen=without.objects.litter.fallen;
+ for(let t=0;t<1200*12;t++){
+  if(t%1200===0)without.objects.arrivedToday=0;
+  without.worldTick++;
+  L.step(without);
+ }
+ a.ok(without.objects.litter.fallen>fallen+30,'decomposing piles keep room for later falls');
+ a.ok(L.floor(without)<=L.LCAP+1e-8);
+});
+
+test('autumn wind deposits a loose leaf in a real rock wake while preserving the leaf budget',()=>{
+ const s=game(),point={x:.78691,y:1.66363};
+ s.worldTick=7290;
+ F.World.openLake(s);F.Shelter.discoverSouth(s);
+ F.layout(s,{rock:{x:.69027,y:1.71372}});
+ s.objects.litter.leaves=[];s.objects.litter.piles=[];
+ L.land(s,L.sectorOf(point),point);
+ const [leaf]=L.leaves(s);
+ leaf.id=833;s.objects.litter.nextLeaf=834;s.objects.arrivedToday=s.objects.dayQuota;
+ Object.assign(s.weather,{kind:'sun',wind:45,wind_dir:3*Math.PI/2,transition:0});
+ s.rng.litter=1;
+ const bare=F.clone(s);F.storeObject(bare,'rock');
+ const before=O.storedLeaf(s),quota=s.objects.arrivedToday;
+ L.step(s);L.step(bare);
+ const [carried]=L.leaves(s);
+ a.equal(carried.id,leaf.id);
+ a.ok(carried.y<point.y&&F.Space.distance(carried,point)<.23);
+ a.ok(F.Space.walkable(s,carried));
+ a.deepEqual(carried.drift,point);
+ a.deepEqual({x:L.leaves(bare)[0].x,y:L.leaves(bare)[0].y},point);
+ near(O.storedLeaf(s),before);
+ a.equal(s.objects.arrivedToday,quota);
+ F.valid(s);
+ F.layout(s,{rock:{x:.72,y:1.76}});
+ a.equal(L.leaves(s)[0].drift,undefined);
 });

@@ -35,6 +35,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executors;
 
 /** Offline Android shell. The bridge is reachable only by bundled assets. */
 public final class MainActivity extends Activity {
@@ -43,9 +44,11 @@ public final class MainActivity extends Activity {
     private static final int MAX_BYTES = 16 * 1024 * 1024;
     private WebView web;
     private AtomicFile state;
+    private PhotoAlbum photoAlbum;
     private String pendingExport;
     private boolean loaded, foreground;
-    private long lastCheckpointArchive = 0;
+    private static long lastCheckpointArchive = 0;
+    private static final ForestSaveQueue SAVE_QUEUE = new ForestSaveQueue(Executors.newSingleThreadExecutor());
     // No lambdas: the APK must run even when built with a dexer that does not desugar invokedynamic (0.6.12 crash).
     private static final java.io.FilenameFilter JSON_FILES = new java.io.FilenameFilter() { @Override public boolean accept(File d, String name) { return name.endsWith(".json"); } };
     private static final java.util.Comparator<File> NEWEST_FIRST = new java.util.Comparator<File>() { @Override public int compare(File x, File y) { return Long.compare(y.lastModified(), x.lastModified()); } };
@@ -53,6 +56,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         state = new AtomicFile(new File(getFilesDir(), "forest-of-space.json"));
+        photoAlbum = new PhotoAlbum(this);
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#F7F4EC"));
         WebSettings s = web.getSettings();
@@ -69,8 +73,12 @@ public final class MainActivity extends Activity {
                 if (!"https".equals(u.getScheme()) || !"appassets.androidplatform.net".equals(u.getHost())) return empty();
                 String path = u.getPath();
                 if (path == null || path.contains("..")) return empty();
+                if (path.startsWith(PhotoAlbum.RESOURCE_PATH)) {
+                    WebResourceResponse photo = photoAlbum.open(path);
+                    return photo == null ? empty() : photo;
+                }
                 if (path.equals("/")) path = "/index.html";
-                String mime = path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".png") ? "image/png" : path.endsWith(".jpg") ? "image/jpeg" : path.endsWith(".woff2") ? "font/woff2" : path.endsWith(".ttf") ? "font/ttf" : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".ogg") ? "audio/ogg" : path.endsWith(".wav") ? "audio/wav" : path.endsWith(".json") ? "application/json" : "text/html";
+                String mime = path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".png") ? "image/png" : path.endsWith(".webp") ? "image/webp" : path.endsWith(".jpg") ? "image/jpeg" : path.endsWith(".woff2") ? "font/woff2" : path.endsWith(".ttf") ? "font/ttf" : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".ogg") ? "audio/ogg" : path.endsWith(".wav") ? "audio/wav" : path.endsWith(".json") ? "application/json" : "text/html";
                 try { return new WebResourceResponse(mime, "UTF-8", getAssets().open("web" + path)); }
                 catch (Exception e) { return empty(); }
             }
@@ -98,7 +106,10 @@ public final class MainActivity extends Activity {
     private void message(String text) { js("window.RidleyApp && RidleyApp.notice(" + JSONObject.quote(text) + ")"); }
 
     public final class LocalBridge {
-        @JavascriptInterface public synchronized String read() {
+        @JavascriptInterface public String read() {
+            synchronized (SAVE_QUEUE) { return readState(); }
+        }
+        private String readState() {
             if (!state.getBaseFile().exists() && !new File(state.getBaseFile()+".bak").exists()) {
                 try { File legacy = new File(getFilesDir(), "ridleydesk-mobile.json");
                     return legacy.exists() ? new String(new AtomicFile(legacy).readFully(), StandardCharsets.UTF_8) : "";
@@ -107,37 +118,77 @@ public final class MainActivity extends Activity {
             try { return new String(state.readFully(), StandardCharsets.UTF_8); }
             catch (Exception e) { return "{\"storageError\":true}"; }
         }
-        @JavascriptInterface public synchronized boolean save(String json) {
+        private final ForestSaveQueue.Writer stateWriter = new ForestSaveQueue.Writer() {
+            @Override public boolean write(String json) { return writeState(json); }
+        };
+        @JavascriptInterface public boolean save(String json) {
+            return SAVE_QUEUE.save(json, stateWriter);
+        }
+        @JavascriptInterface public boolean saveInBackground(String json, final int request) {
+            if (json == null || json.length() > MAX_BYTES) return false;
+            SAVE_QUEUE.enqueue(json, stateWriter, new ForestSaveQueue.Completion() {
+                @Override public void finished(boolean saved) {
+                    js("window.RidleyApp && RidleyApp.checkpointFinished(" + request + "," + saved + ")");
+                }
+            });
+            return true;
+        }
+        private boolean writeState(String json) {
             FileOutputStream out = null;
             try {
                 byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
                 if (bytes.length > MAX_BYTES || new JSONObject(json).optInt("schema") != 1) return false;
                 long now = System.currentTimeMillis();
                 if (now - lastCheckpointArchive >= 60000 && state.getBaseFile().exists()) {
-                    if (!archive(new String(state.readFully(), StandardCharsets.UTF_8))) return false;
+                    if (!writeArchive(new String(state.readFully(), StandardCharsets.UTF_8))) return false;
                     lastCheckpointArchive = now;
                 }
                 out = state.startWrite(); out.write(bytes); state.finishWrite(out); return true;
             } catch (Exception e) { if (out != null) state.failWrite(out); return false; }
         }
-        @JavascriptInterface public synchronized boolean archive(String json) {
-            File dir = new File(getFilesDir(), "forest-backups");
-            if (!dir.exists() && !dir.mkdirs()) return false;
-            AtomicFile backup = new AtomicFile(new File(dir, "backup-" + System.currentTimeMillis() + "-" + System.nanoTime() + ".json"));
+        private boolean writeBackup(AtomicFile backup, String json) {
             FileOutputStream out = null;
             try {
                 byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
                 if (bytes.length > MAX_BYTES || new JSONObject(json).optInt("schema") != 1) return false;
                 out = backup.startWrite(); out.write(bytes); backup.finishWrite(out);
-                File[] files = dir.listFiles(JSON_FILES);
-                if (files != null) {
-                    java.util.Arrays.sort(files, NEWEST_FIRST);
-                    for (int i=10; i<files.length; i++) files[i].delete();
-                }
                 return true;
             } catch (Exception e) { if (out != null) backup.failWrite(out); return false; }
         }
-        @JavascriptInterface public synchronized String readArchive() {
+        @JavascriptInterface public boolean archive(String json) {
+            synchronized (SAVE_QUEUE) { return writeArchive(json); }
+        }
+        private boolean writeArchive(String json) {
+            File dir = new File(getFilesDir(), "forest-backups");
+            if (!dir.exists() && !dir.mkdirs()) return false;
+            AtomicFile backup = new AtomicFile(new File(dir, "backup-" + System.currentTimeMillis() + "-" + System.nanoTime() + ".json"));
+            if (!writeBackup(backup, json)) return false;
+            File[] files = dir.listFiles(JSON_FILES);
+            if (files != null) {
+                java.util.Arrays.sort(files, NEWEST_FIRST);
+                for (int i=10; i<files.length; i++) files[i].delete();
+            }
+            return true;
+        }
+        private AtomicFile restartBackup(int slot) {
+            return new AtomicFile(new File(getFilesDir(), "forest-before-restart-" + slot + ".json"));
+        }
+        @JavascriptInterface public boolean archiveBeforeRestart(int slot, String json) {
+            synchronized (SAVE_QUEUE) {
+                return (slot == 0 || slot == 1) && writeBackup(restartBackup(slot), json);
+            }
+        }
+        @JavascriptInterface public String readRestartArchive(int slot) {
+            synchronized (SAVE_QUEUE) {
+                if (slot != 0 && slot != 1) return "";
+                try { return new String(restartBackup(slot).readFully(), StandardCharsets.UTF_8); }
+                catch (Exception e) { return ""; }
+            }
+        }
+        @JavascriptInterface public String readArchive() {
+            synchronized (SAVE_QUEUE) { return readLatestArchive(); }
+        }
+        private String readLatestArchive() {
             File dir = new File(getFilesDir(), "forest-backups");
             File[] files = dir.listFiles(JSON_FILES);
             if (files == null) return "";
@@ -161,9 +212,19 @@ public final class MainActivity extends Activity {
             } });
         }
         /** 0.8.2: save a photo of the world (PNG from the game canvas) to Pictures/여백의 숲. MediaStore needs no permission on API 29+. */
-        @JavascriptInterface public boolean savePhoto(String dataUrl, String name) {
+        @JavascriptInterface public String listPhotos() { return photoAlbum.list(); }
+        @JavascriptInterface public boolean savePhoto(String dataUrl, String name, String caption) {
+            return writePhoto(dataUrl, name, caption) != null;
+        }
+        @JavascriptInterface public int saveSeasonPhoto(String dataUrl, String name, String caption, String season, String group) {
+            if (!PhotoAlbum.validTag(season, group)) return 0;
+            Uri uri = writePhoto(dataUrl, name, caption);
+            if (uri == null) return 0;
+            return photoAlbum.pin(uri, caption, season, group) ? 1 : 2;
+        }
+        private Uri writePhoto(String dataUrl, String name, String caption) {
             final String head = "data:image/png;base64,";
-            if (dataUrl == null || !dataUrl.startsWith(head) || dataUrl.length() > 4 * MAX_BYTES) return false;
+            if (dataUrl == null || !dataUrl.startsWith(head) || dataUrl.length() > 4 * MAX_BYTES) return null;
             String file = (name == null || !name.matches("[\\p{L}\\p{N}._-]{1,80}\\.png")) ? "Forest-of-Space.png" : name;
             Uri uri = null;
             try {
@@ -171,21 +232,22 @@ public final class MainActivity extends Activity {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.Images.Media.DISPLAY_NAME, file);
                 v.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
-                v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/여백의 숲");
+                v.put(MediaStore.Images.Media.RELATIVE_PATH, PhotoAlbum.DIRECTORY);
                 v.put(MediaStore.Images.Media.IS_PENDING, 1);
-                uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
-                if (uri == null) return false;
+                uri = getContentResolver().insert(PhotoAlbum.COLLECTION, v);
+                if (uri == null) return null;
                 try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
                     if (out == null) throw new IllegalStateException();
                     out.write(png);
                 }
                 v.clear();
                 v.put(MediaStore.Images.Media.IS_PENDING, 0);
-                getContentResolver().update(uri, v, null, null);
-                return true;
+                if (getContentResolver().update(uri, v, null, null) != 1) throw new IllegalStateException();
+                photoAlbum.remember(uri, caption);
+                return uri;
             } catch (Exception e) {
                 if (uri != null) { try { getContentResolver().delete(uri, null, null); } catch (Exception ignored) { } }
-                return false;
+                return null;
             }
         }
         /* 1.1.7 video: the page streams a recording of the world canvas here in pieces (begin, chunk..., end), so a one-minute

@@ -49,14 +49,14 @@ test('shelter (0.6.38): young and grown 슈퍼범 both fit the base shelter, the
  for(const [lv,adult,fits] of [[1,false,true],[1,true,true],[2,true,true],[3,true,true]]){const {s,p}=game(7,adult),f=s.shelters.facilities[0];f.level=lv;Sh.prepare(s,null,F.Space);a.equal(!!Sh.seat(s,f,p),fits,lv+' '+adult);}
 });
 
-test('recruitment: comes when the spring holds 30% water and is reachable; checks the spring, looks at the sky, rests 20 s',()=>{
+test('recruitment: comes when the spring holds 30% water and is reachable; checks the spring, looks at the sky in the garden',()=>{
  const s=F.create(1000,218);s.started=true;R.init(s);const c=R.conditions(s,'superbum',F.Space,F.Social);a.equal(c.ok,true);a.equal(c.checks.length,2);
  s.spring.water=s.spring.capacity*.2;a.equal(R.conditions(s,'superbum',F.Space,F.Social).ok,false);s.spring.water=s.spring.capacity*.5;
  s.recruitment.target='superbum';Object.assign(s.recruitment.progress.superbum,{valid:179,failures:3});
  for(const p of s.recruitment.progress.bonbon?[s]:[])void p;s.recruitment.serial=1;
  R.tick(s,{Space:F.Space,Social:F.Social,rng:()=>0,event:F.event,personality:F.personality});a.equal(s.recruitment.visitor?.species,'superbum');
- R.open(s);const v=s.recruitment.visitor;for(let i=0;i<600&&!v.ready;i++)R.encounterStep(s);const pr=s.recruitment.progress.superbum;
- a.equal(v.ready,true);a.ok(pr.actions.spring&&pr.actions.sky&&pr.rest>=20);a.deepEqual(R.steps(s).list.map(x=>x.done),[true,true,true,true]);
+ R.open(s);R.greet(s);const v=s.recruitment.visitor;for(let i=0;i<140&&!v.ready;i++)F.step(s);const pr=s.recruitment.progress.superbum;
+ a.equal(v.ready,true);a.ok(pr.actions.spring&&pr.actions.sky);
  const p=R.settle(s,F.event);a.equal(p.species,'superbum');a.equal(p.name,'슈퍼범');a.equal(p.V,0);F.valid(s);
 });
 

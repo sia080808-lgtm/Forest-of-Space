@@ -5,6 +5,7 @@
 // Layers share one 480x420 canvas, feet on the ground at ANCHOR. No arms: the pendant antler leaves (skirt) are the limbs.
 const SIZE=1.7,ANCHOR=[240,404],HEIGHT=382,RIDLEY_H=38.5;
 const HUDDLE={crown:.15,lift:10,skirt:-.15};
+const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const LAYERS=['body','foot-left','foot-right','skirt-left','skirt-right','crown'];
 const files={};for(const st of ['dry','wet'])for(const k of LAYERS)files['superbum_'+st+'_'+k]='assets/forest/species/superbum-'+st+'-'+k+'.png';
 const META={
@@ -75,9 +76,17 @@ function eyes(c,set,m,p,a,opt,t){
  c.restore();
 }
 // draws one full layer set; alpha for the dry/wet cross-fade
-function drawSet(c,a,set,p,opt,t){
- const m=META[set],L=k=>a['superbum_'+set+'_'+k],snow=opt.snow||0,E=snow>0?(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects):null;
- const img=(k,snowy)=>{const im=L(k);if(!im)return;c.drawImage(im,0,0,480,420);if(snowy&&E)E.snow(c,im,snow,0,0,480,420);};
+function bodyPose(c,p,sit){
+ c.translate(0,p.bob+p.sink+sit*10);
+ c.translate(...ANCHOR);c.rotate(p.tilt);c.scale(1/Math.sqrt(p.squash),p.squash);c.translate(-ANCHOR[0],-ANCHOR[1]);
+}
+function drawSet(c,a,set,p,opt,t,part){
+ const m=META[set],L=k=>{
+  const im=a['superbum_'+set+'_'+k];
+  if(k==='crown')return Leaf.texture(im,set==='wet'?'superbumWetCrown':'superbumCrown',opt.leafState);
+  return k.startsWith('skirt')?Leaf.texture(im,k,opt.leafState):im;
+ },snow=opt.snow||0,E=snow>0?(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects):null;
+ const img=(k,snowy)=>{const im=L(k);if(!im)return;c.drawImage(im,0,0,480,420);Leaf.markTear(c,im,0,0,480,420);if(snowy&&E)(k==='crown'?E.leafSnow:E.snow)(c,im,snow,0,0,480,420);};
  // The pendant leaves hang from the cheeks: their top stays attached and only the lower part swings (drawn in thin
  // horizontal strips, each shifted more the further it hangs), so a leaf bends instead of coming apart from the face.
  const bend=(k,py,ang,lift,snowy)=>{const im=L(k);if(!im)return;if(Math.abs(ang)<1e-4&&Math.abs(lift)<1e-4){img(k,snowy);return;}
@@ -87,14 +96,17 @@ function drawSet(c,a,set,p,opt,t){
   if(snowy&&E)E.snow(c,im,snow,0,0,480,420);};
  const bentLive=bend;
  const bendCached=(k,py,ang,lift,snowy)=>{const im=L(k);if(!im)return;if(Math.abs(ang)<1e-4&&Math.abs(lift)<1e-4||Math.abs(ang)>BAKE_SMALL||Math.abs(lift)>BAKE_SMALL)return bentLive(k,py,ang,lift,snowy);
-  const T=c.getTransform(),scale=Math.min(1,Math.ceil(Math.hypot(T.a,T.b)*1.25*4)/4)||1,qa=Math.round(ang/BAKE_STEP)*BAKE_STEP,ql=Math.round(lift/BAKE_STEP)*BAKE_STEP,key=set+k+'|'+qa.toFixed(3)+'|'+ql.toFixed(3)+'|'+scale;
+  const T=c.getTransform(),scale=Math.min(1,Math.ceil(Math.hypot(T.a,T.b)*1.25*4)/4)||1,qa=Math.round(ang/BAKE_STEP)*BAKE_STEP,ql=Math.round(lift/BAKE_STEP)*BAKE_STEP,key=set+k+'|'+(opt.leafState||0)+'|'+qa.toFixed(3)+'|'+ql.toFixed(3)+'|'+scale;
   let cv=bakes.get(key);if(cv){bakes.delete(key);bakes.set(key,cv);}
   else{cv=makeCanvas(Math.ceil(560*scale),Math.ceil(460*scale));const o=cv.getContext('2d');o.scale(scale,scale);o.translate(40,20);const keep=c;c=o;try{bentLive(k,py,qa,ql,false);}finally{c=keep;}bakes.set(key,cv);if(bakes.size>BAKE_MAX)bakes.delete(bakes.keys().next().value);}
   c.drawImage(cv,-40,-20,560,460);if(snowy&&E)E.snow(c,im,snow,0,0,480,420);};
  // body (round face) first; the feet are attached in front of its lower edge (they move with the body and step on their own); leaves and crown move with the body
- const sit=opt.sit||0,lift=()=>{c.translate(0,p.bob+p.sink+sit*10);c.translate(240,404);c.rotate(p.tilt);c.scale(1/Math.sqrt(p.squash),p.squash);c.translate(-240,-404);};
+ const sit=opt.sit||0,lift=()=>bodyPose(c,p,sit);
+ if(part!=='leaves'){
  c.save();lift();img('body');eyes(c,set,m,p,a,opt,t);c.restore();
- for(const i of [0,1]){const f=p.feet[i],[fx,fy]=m.feet[i];c.save();c.translate(f.dx,f.dy+p.bob+p.sink*(1-sit));c.translate(fx,fy);c.rotate(f.rot);c.translate(-fx,-fy);img(i?'foot-right':'foot-left');c.restore();}
+ for(const i of [0,1]){const f=p.feet[i],[fx,fy]=m.feet[i];c.save();opt.tap?.(c,i?1:-1,fx,ANCHOR[1],fy-6);c.translate(f.dx,f.dy+p.bob+p.sink*(1-sit));c.translate(fx,fy);c.rotate(f.rot);c.translate(-fx,-fy);img(i?'foot-right':'foot-left');c.restore();}
+ if(part==='base')return;
+ }
  c.save();lift();
  // each side's leaves hang over its cheek
  // huddled (0.6.38): the outer tips at the top of the side leaves sit under the nest brim; once the nest folds down they
@@ -119,12 +131,29 @@ function water(c,M,set,p,t,opt){
 // drawLocal: origin = the feet's ground centre, units = layer px
 function drawLocal(c,a,opt={}){
  const t=opt.reduced?0:opt.phase||0,kind=opt.clip||opt.kind||'idle',p=pose(kind,t,{...opt,kind}),w=wetness(opt);
+ p.crown+=opt.leafTilt||0;
  const dr=opt.droop||0;if(dr){p.sink=(p.sink||0)+14*dr;p.crownScale=(p.crownScale||1)*(1-.05*dr);p.crownLift=(p.crownLift||0)+14*dr;p.skirt=[(p.skirt?.[0]||0)+.14*dr,(p.skirt?.[1]||0)-.14*dr];p.squash=(p.squash||1)*(1-.03*dr);}
  c.save();c.translate(-ANCHOR[0],-ANCHOR[1]);
  const sets=w<=0?[['dry',1]]:w>=1?[['wet',1]]:[['dry',1],['wet',w]];
- for(const [set,alpha] of sets){
-  if(alpha<1){const cv=layerBuffer(),cc=cv.getContext('2d');cc.setTransform(1,0,0,1,0,0);cc.clearRect(0,0,cv.width,cv.height);cc.translate(0,60);const M=drawSet(cc,a,set,p,{...opt,kind},t);water(cc,M,set,p,t,opt);c.save();c.globalAlpha*=alpha;c.drawImage(cv,0,-60);c.restore();}
-  else {const M=drawSet(c,a,set,p,{...opt,kind},t);water(c,M,set,p,t,opt);}
+ const paint=part=>{
+  for(const [set,alpha] of sets){
+   if(alpha<1){
+    const cv=layerBuffer(),cc=cv.getContext('2d');cc.setTransform(1,0,0,1,0,0);cc.clearRect(0,0,cv.width,cv.height);cc.translate(0,60);
+    const M=drawSet(cc,a,set,p,{...opt,kind},t,part);
+    if(part!=='base')water(cc,M,set,p,t,opt);
+    c.save();c.globalAlpha*=alpha;c.drawImage(cv,0,-60);c.restore();
+   }else{
+    const M=drawSet(c,a,set,p,{...opt,kind},t,part);
+    if(part!=='base')water(c,M,set,p,t,opt);
+   }
+  }
+ };
+ if(opt.cover){paint('base');opt.cover();paint('leaves');}
+ else paint();
+ if(opt.crownSprout){
+  c.save();bodyPose(c,p,opt.sit||0);c.translate(...ANCHOR);
+  const rigUnits=HEIGHT/(RIDLEY_H*SIZE);c.scale(rigUnits,rigUnits);
+  opt.crownSprout(c);c.restore();
  }
  c.restore();return p;
 }

@@ -15,3 +15,28 @@ test('transform remains reversible when editing while pinching and moving',()=>{
 
 test('leaving overview twice never jumps back to a stale camera',()=>{const c=new Camera();c.resize(360,576);c.zoom(2);c.pan(20,30);c.setOverview(true);c.setOverview(false);c.pan(30,40);const before=c.snapshot();c.setOverview(false);a.deepEqual(c.snapshot(),before);});
 test('saving overview preserves the normal view for the next launch',()=>{const c=new Camera();c.resize(360,576);c.zoom(2);c.pan(20,30);const before=c.snapshot();c.setOverview(true);a.deepEqual(c.snapshot(),before);});
+
+test('overview refits when the discovered forest adds land above and below',()=>{
+ const c=new Camera();c.resize(360,560);c.zoom(2);c.pan(20,30);
+ const before=c.snapshot();c.setOverview(true);
+ const open={x0:-.25,x1:3.3,y0:-.83,y1:2.53};
+ c.setWorld(open);
+ a.equal(c.z,c.zMin);
+ a.ok(c.screen({x:open.x0,y:open.y0}).y>=-1e-7);
+ a.ok(c.screen({x:open.x1,y:open.y1}).y<=c.visibleHeight+1e-7);
+ c.setOverview(false);a.deepEqual(c.snapshot(),before);
+});
+
+test('following centers each position above the card at the same zoom and respects world bounds',()=>{
+ const c=new Camera();
+ c.resize(393,700);c.zoom(1.4);c.setBottomOcclusion(260);
+ for(const friend of [{x:.5,y:.5},{x:.504,y:.498},{x:.68,y:.71}]){
+  c.follow(friend);
+  const point=c.screen(friend);
+  near(point.x,c.vw/2);near(point.y,c.visibleHeight/2);
+ }
+ a.equal(c.z,1.4);
+ c.follow({x:c.bounds.x1,y:c.bounds.y1});
+ const corner=c.screen({x:c.bounds.x1,y:c.bounds.y1});
+ near(corner.x,c.vw);near(corner.y,c.visibleHeight);
+});

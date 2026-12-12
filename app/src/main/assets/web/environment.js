@@ -12,12 +12,16 @@ const CLIMATES={C01:{name:'촉촉한 숲',T:60,H:75,weights:[20,20,45,15],season
 function fitSnow(s){if(!s.ledger)return;for(const p of s.individuals||[]){const cap=12*area(p);if(Number.isFinite(p.snowWater)&&p.snowWater>cap){s.ledger.outflow=(s.ledger.outflow||0)+p.snowWater-cap;p.snowWater=cap;}}
  for(const z of s.patches||[])for(const key of ['snowWater','roofSnow']){const cap=12*z.exposure;if(Number.isFinite(z[key])&&z[key]>cap){s.ledger.outflow=(s.ledger.outflow||0)+z[key]-cap;z[key]=cap;}}}
 function init(s){s.environment??={version:1,climate:'C01',lastStormEnd:-600,seasonStart:0};fitSnow(s);const e=s.environment;e.climate??='C01';e.lastStormEnd??=-600;e.seasonStart??=0;e.dryActiveSeconds??=0;e.effectiveRainSeconds??=0;e.rainRescuePending??=false;e.calendar??={start:s.worldTick};if(s.rng&&!s.rng.climate)s.rng.climate=((s.rng.weather^0x9e3779b9)>>>0)||1;s.ledger.snow??=0;s.ledger.condensation??=0;for(const p of s.patches){p.snowWater??=0;p.roofSnow??=0;}for(const p of s.individuals)p.snowWater??=0;return s;}
-function timeKey(s){const t=((s.worldTick%1200)+1200)%1200;return t<180?'morning':t<540?'noon':t<600?'dusk':t<900?'night':t<1140?'deep':'dawn';}
+const DAY_SECONDS=1200;
+const TIME_START=Object.freeze({morning:0,noon:180,dusk:540,night:600,deep:900,dawn:1140});
+function dayTime(s){return ((s.worldTick%DAY_SECONDS)+DAY_SECONDS)%DAY_SECONDS;}
+function timeKey(s){const t=dayTime(s);return t<TIME_START.noon?'morning':t<TIME_START.dusk?'noon':t<TIME_START.night?'dusk':t<TIME_START.deep?'night':t<TIME_START.dawn?'deep':'dawn';}
 // 0.8.0 사계절 (SRS v2.31): spring → summer → autumn → winter, 3,600 s (3 game days) each, a year is 14,400 s. The calendar
 // starts at spring day 1 for a new game and, for an older save, at the moment it is first loaded. The climate stays the
 // forest's base character; the season adds to it (temperature, rain/fog weight, wind, share of the rain that falls as snow).
 // Changing the climate keeps the calendar. The first 120 s of a season blend from the previous season's values.
 // The hidden 'wet/dry/cool' phases of each climate (before 0.8.0) are replaced by these seasons.
+const VISIBLE_GROUND_SNOW=3.5/64; // first visible, rounded ground-snow level
 const SEASON_LEN=3600,YEAR=SEASON_LEN*4,SEASON_BLEND=120,SEASONS=['spring','summer','autumn','winter'],SEASON_NAMES={spring:'봄',summer:'여름',autumn:'가을',winter:'겨울'};
 const Z={T:0,rain:1,fog:1,wind:0,snow:0};
 const SEASON_FX={
@@ -36,7 +40,7 @@ function mix(a,b,t){return {brightness:a.brightness+(b.brightness-a.brightness)*
 function weatherKey(s){return s.environment?.storm?'storm':s.weather.kind==='sun'&&s.weather.wind>=40?'wind':s.weather.kind;}
 function weatherProfile(s){const e=s.environment||{},key=weatherKey(s),to=profile(WEATHER[key]||WEATHER.sun);return e.visualFrom&&s.weather.transition>0?mix(e.visualFrom,to,1-s.weather.transition/10):to;}
 function lighting(s){const forced=s.previewTime;/* 1.2.1: the light/dark setting is for the app screens only; the world always follows its own clock */let t;
- if(forced)t=profile(TIMES[forced]);else{const centers=[90,360,570,750,1020,1170],keys=['morning','noon','dusk','night','deep','dawn'],tick=s.worldTick%1200;let idx=centers.findIndex(c=>c>tick);if(idx<0)idx=0;const prev=(idx+5)%6;let a=centers[prev],b=centers[idx],x=tick;if(idx===0){b+=1200;if(x<a)x+=1200;}t=mix(profile(TIMES[keys[prev]]),profile(TIMES[keys[idx]]),clamp((x-a)/(b-a),0,1));}
+ if(forced)t=profile(TIMES[forced]);else{const centers=[90,360,570,750,1020,1170],keys=['morning','noon','dusk','night','deep','dawn'],tick=dayTime(s);let idx=centers.findIndex(c=>c>tick);if(idx<0)idx=0;const prev=(idx+5)%6;let a=centers[prev],b=centers[idx],x=tick;if(idx===0){b+=1200;if(x<a)x+=1200;}t=mix(profile(TIMES[keys[prev]]),profile(TIMES[keys[idx]]),clamp((x-a)/(b-a),0,1));}
  const w=weatherProfile(s),se=seasonProfile(s);return {brightness:clamp(t.brightness*w.brightness,.58,1.08),saturation:clamp(t.saturation*w.saturation*se.saturation,.65,1.05),tints:se.alpha>0?[t,w,se]:[t,w]};}
 // 0.8.0: a light seasonal colour over the world (render only): fresh green spring, warm summer, amber autumn, cool winter
 // 0.8.1 (user: keep the default background colour): no seasonal colour over the world any more; the season shows in the
@@ -64,14 +68,28 @@ const HARD=['C03','C04'];
 function seasonClimate(s,rng,id){const e=s.environment,odds={...SEASON_CLIMATE[id]};if(HARD.includes(e.climate))for(const k of HARD)delete odds[k];
  let total=0;for(const v of Object.values(odds))total+=v;let r=rng(s,'climate')*total;for(const [k,v] of Object.entries(odds)){r-=v;if(r<0)return k;}return Object.keys(odds)[0];}
 function changeClimate(s,id){init(s);if(!CLIMATES[id])throw Error('기후를 확인해 주세요.');if(!s.individuals.some(p=>p.first?.drink)&&!s.recruitment?.settled?.length)throw Error('첫 친구가 숲에 익숙해진 뒤 기후를 바꿀 수 있어요.');s.environment.pendingClimate={id,notice:30};}
-function step(s,rng,event){init(s);const w=s.weather,e=s.environment;if(w.transition>0){w.transition--;if(e.windTarget!==undefined)w.wind=e.windFrom+(e.windTarget-e.windFrom)*(1-w.transition/10);}if(e.storm){const a=e.storm;if(--a.remaining<=0){if(a.phase==='prelude'){a.phase='peak';a.remaining=60;begin(s,'rain',85,75,event);}else if(a.phase==='peak'){a.phase='tail';a.remaining=30;begin(s,'rain',35,45,event);}else{const previous=weatherProfile(s);delete e.storm;e.lastStormEnd=s.worldTick;choose(s,rng,event,true);e.visualFrom=previous;}}}else if(--w.remaining<=0){if(e.rainRescuePending&&rescueKind(s)){const k=rescueKind(s);w.streak=w.kind===k?Math.min(2,w.streak+1):1;begin(s,k,60,20,event);w.remaining=130;e.rainRescuePending=false;e.rescueActive=true;}else{e.rainRescuePending=false;choose(s,rng,event);}}
+function trackSpringThaw(s,cal){
+ const e=s.environment;
+ if(cal.id!=='spring'){delete e.cherryThawTick;return;}
+ const snowy=s.patches.some(p=>p.exposure>0&&(p.snowWater||0)>=12*p.exposure*VISIBLE_GROUND_SNOW);
+ if(snowy)e.cherryThawTick=null;
+ else if(e.cherryThawTick===null)e.cherryThawTick=s.worldTick;
+}
+function step(s,rng,event){init(s);const w=s.weather,e=s.environment,cal=calendar(s);trackSpringThaw(s,cal);if(w.transition>0){w.transition--;if(e.windTarget!==undefined)w.wind=e.windFrom+(e.windTarget-e.windFrom)*(1-w.transition/10);}if(e.storm){const a=e.storm;if(--a.remaining<=0){if(a.phase==='prelude'){a.phase='peak';a.remaining=60;begin(s,'rain',85,75,event);}else if(a.phase==='peak'){a.phase='tail';a.remaining=30;begin(s,'rain',35,45,event);}else{const previous=weatherProfile(s);delete e.storm;e.lastStormEnd=s.worldTick;choose(s,rng,event,true);e.visualFrom=previous;}}}else if(--w.remaining<=0){if(e.rainRescuePending&&rescueKind(s)){const k=rescueKind(s);w.streak=w.kind===k?Math.min(2,w.streak+1):1;begin(s,k,60,20,event);w.remaining=130;e.rainRescuePending=false;e.rescueActive=true;}else{e.rainRescuePending=false;choose(s,rng,event);}}
  if(!e.storm&&w.wind>=60&&++w.strongSeconds>=90){w.wind=45;e.windTarget=45;}
  if(e.pendingClimate&&!e.storm){if(--e.pendingClimate.notice<=0){e.climateFrom={T:s.climate.T,H:s.climate.H,L:s.climate.L};e.climate=e.pendingClimate.id;e.climateBlend=60;e.seasonStart=s.worldTick;delete e.pendingClimate;choose(s,rng,event,true);}}
  e.dryActiveSeconds++;if(precipitation(s,'rain')+precipitation(s,'snow')>=.35)e.effectiveRainSeconds++;else e.effectiveRainSeconds=0;if(e.effectiveRainSeconds>=120){e.dryActiveSeconds=0;e.rainRescuePending=false;e.rescueActive=false;}if(e.dryActiveSeconds>=(['C01','C02'].includes(e.climate)?600:900)&&rescueKind(s))e.rainRescuePending=true;
- if(s.worldTick>e.calendar.start&&(s.worldTick-e.calendar.start)%SEASON_LEN===0){const cal=calendar(s);if(e.climateMode!=='fixed'&&!e.pendingClimate){const next=seasonClimate(s,rng,cal.id);if(next!==e.climate){e.climateFrom={T:s.climate.T,H:s.climate.H,L:s.climate.L};e.climate=next;e.climateBlend=60;}}const flavor=e.climateMode!=='fixed'?' 이번 '+cal.name+'은 '+FLAVOR[cal.id][e.climate]+'.':'';event?.(s,'season',{spring:'봄이 왔어요. 새 잎이 돋는 철이에요.',summer:'여름이 왔어요. 숲이 무성해져요.',autumn:'가을이 왔어요. 낙엽이 많이 떨어지는 철이에요.',winter:'겨울이 왔어요. 숲이 조용히 쉬는 철이에요.'}[cal.id]+flavor,{season:cal.id,climate:e.climate});}
+ if(s.worldTick>e.calendar.start&&(s.worldTick-e.calendar.start)%SEASON_LEN===0){if(e.climateMode!=='fixed'&&!e.pendingClimate){const next=seasonClimate(s,rng,cal.id);if(next!==e.climate){e.climateFrom={T:s.climate.T,H:s.climate.H,L:s.climate.L};e.climate=next;e.climateBlend=60;}}const flavor=e.climateMode!=='fixed'?' 이번 '+cal.name+'은 '+FLAVOR[cal.id][e.climate]+'.':'';event?.(s,'season',{spring:'봄이 왔어요. 새 잎이 돋는 철이에요.',summer:'여름이 왔어요. 숲이 무성해져요.',autumn:'가을이 왔어요. 낙엽이 많이 떨어지는 철이에요.',winter:'겨울이 왔어요. 숲이 조용히 쉬는 철이에요.'}[cal.id]+flavor,{season:cal.id,climate:e.climate});}
  const c=CLIMATES[e.climate],kind=w.kind,dayL={sun:80,cloud:50,rain:30,fog:25,snow:45}[kind],t=s.worldTick%1200;
  let L=t>=600&&t<1140?15:t>=1140?15+(dayL-15)*(t-1140)/60:t>=540?dayL+(15-dayL)*(t-540)/60:dayL;
- let targets={T:clamp(c.T+({sun:5,cloud:0,rain:-5,fog:-3,snow:-8}[kind])+seasonFx(s).T),H:clamp(c.H+({sun:-5,cloud:0,rain:15,fog:20,snow:10}[kind])),L};
+ let T=c.T+({sun:5,cloud:0,rain:-5,fog:-3,snow:-8}[kind])+seasonFx(s).T;
+ const summerWeight=cal.id==='summer'?cal.blend:cal.prev==='summer'?1-cal.blend:0;
+ if(summerWeight>0){
+  // Give warm summer days a midday peak and cool evenings without cooling an already cool climate.
+  const dayWarmth=Math.sin(Math.PI*Math.min(t,TIME_START.night)/TIME_START.night);
+  T-=Math.min(Math.max(0,T-60),16-13*dayWarmth)*summerWeight;
+ }
+ let targets={T:clamp(T),H:clamp(c.H+({sun:-5,cloud:0,rain:15,fog:20,snow:10}[kind])),L};
  if(e.climateBlend>0){const blend=1-(--e.climateBlend)/60;for(const k of ['T','H','L'])targets[k]=e.climateFrom[k]+(targets[k]-e.climateFrom[k])*blend;}for(const k of ['T','H','L'])s.climate[k]+=clamp(targets[k]-s.climate[k],-1,1);
 }
 // Disjoint ground-area budgets: intercepted snow stays on its cover, not counted twice.
@@ -84,9 +102,9 @@ function water(s,p,coverFraction){const W=typeof module==='object'?require('./we
  for(const q of heads){const budget=q.species==='neolbi'&&W.live(s,q)?roof:ground,amount=Math.min(budget,12/60*precipitation(s,'snow')*area(q)*(1-W.rainCover(s,q)),Math.max(0,12*area(q)-q.snowWater));q.snowWater+=amount;if(q.species==='neolbi'&&W.live(s,q))roof-=amount;else ground-=amount;}
  for(const [key,input]of [['roofSnow',roof],['snowWater',ground]]){const stored=Math.min(input,Math.max(0,cap-p[key]));p[key]+=stored;s.ledger.outflow+=input-stored;}
  let melt=0,roofMelt=0;if(s.climate.T>30){const rate=p.exposure*(.2+1.8*clamp((s.climate.T-30)/40,0,1))/60;const total=p.snowWater+p.roofSnow;if(total>0){const amount=Math.min(total,rate);roofMelt=amount*p.roofSnow/total;melt=amount-roofMelt;p.roofSnow=Math.max(0,p.roofSnow-roofMelt);p.snowWater=Math.max(0,p.snowWater-melt);}}
- for(const q of s.individuals.filter(q=>nearest(s,q).id===p.id)){if(s.climate.T>30){const amount=Math.min(q.snowWater,area(q)*(.2+1.8*clamp((s.climate.T-30)/40,0,1))/60);q.snowWater-=amount;melt+=amount;}if(q.active&&q.action==='groom'&&q.snowWater>.001){const shed=Math.min(q.snowWater,area(q)*.25,Math.max(0,cap-p.snowWater));q.snowWater-=shed;p.snowWater+=shed;q.snowShedTick=s.worldTick;}}
+ for(const q of s.individuals.filter(q=>nearest(s,q).id===p.id)){if(s.climate.T>30){const amount=Math.min(q.snowWater,area(q)*(.2+1.8*clamp((s.climate.T-30)/40,0,1))/60);q.snowWater-=amount;melt+=amount;}if(q.active&&q.action==='groom'&&q.snowWater>.001){const shed=Math.min(q.snowWater,area(q)*.25,Math.max(0,cap-p.snowWater));if(shed>0){q.snowWater-=shed;p.snowWater+=shed;q.snowShedTick=s.worldTick;}}}
  return {ground:fog+melt,roofMelt,rootRain:precipitation(s,'rain')};}
 
-function validate(s){const e=s.environment;if(!e||e.version!==1||!CLIMATES[e.climate]||e.climateMode!==undefined&&!['season','fixed'].includes(e.climateMode)||!Number.isFinite(e.lastStormEnd)||!Number.isFinite(e.seasonStart)||e.calendar!==undefined&&!Number.isFinite(e.calendar?.start))throw Error('환경 기록을 확인해 주세요.');if(e.storm&&(!['prelude','peak','tail'].includes(e.storm.phase)||!Number.isFinite(e.storm.remaining)||e.storm.remaining<0||e.storm.remaining>60))throw Error('폭풍 기록을 확인해 주세요.');for(const p of s.individuals)if(!Number.isFinite(p.snowWater)||p.snowWater<0||p.snowWater>12*area(p)+1e-6)throw Error('친구의 적설 기록을 확인해 주세요.');for(const p of s.patches)for(const key of ['snowWater','roofSnow'])if(!Number.isFinite(p[key])||p[key]<0||p[key]>12*p.exposure+1e-6)throw Error('적설 기록을 확인해 주세요.');for(const k of ['snow','condensation'])if(!Number.isFinite(s.ledger[k])||s.ledger[k]<0)throw Error('환경 물 원장을 확인해 주세요.');}
-return {seasonProfile,SEASON_TINT,SEASON_LEN,YEAR,SEASONS,SEASON_NAMES,SEASON_FX,calendar,seasonFx,area,init,step,water,validate,lighting,weatherKey,weatherProfile,timeKey,precipitation,changeClimate,season,weights,SEASON_CLIMATE,FLAVOR,seasonClimate,CLIMATES,TIMES,WEATHER,NAMES};
+function validate(s){const e=s.environment;if(!e||e.version!==1||!CLIMATES[e.climate]||e.climateMode!==undefined&&!['season','fixed'].includes(e.climateMode)||!Number.isFinite(e.lastStormEnd)||!Number.isFinite(e.seasonStart)||e.calendar!==undefined&&!Number.isFinite(e.calendar?.start))throw Error('환경 기록을 확인해 주세요.');if(e.cherryThawTick!=null&&(!Number.isSafeInteger(e.cherryThawTick)||e.cherryThawTick<0||e.cherryThawTick>s.worldTick))throw Error('해빙 기록을 확인해 주세요.');if(e.storm&&(!['prelude','peak','tail'].includes(e.storm.phase)||!Number.isFinite(e.storm.remaining)||e.storm.remaining<0||e.storm.remaining>60))throw Error('폭풍 기록을 확인해 주세요.');for(const p of s.individuals)if(!Number.isFinite(p.snowWater)||p.snowWater<0||p.snowWater>12*area(p)+1e-6)throw Error('친구의 적설 기록을 확인해 주세요.');for(const p of s.patches)for(const key of ['snowWater','roofSnow'])if(!Number.isFinite(p[key])||p[key]<0||p[key]>12*p.exposure+1e-6)throw Error('적설 기록을 확인해 주세요.');for(const k of ['snow','condensation'])if(!Number.isFinite(s.ledger[k])||s.ledger[k]<0)throw Error('환경 물 원장을 확인해 주세요.');}
+return {DAY_SECONDS,TIME_START,VISIBLE_GROUND_SNOW,dayTime,seasonProfile,SEASON_TINT,SEASON_LEN,SEASON_BLEND,YEAR,SEASONS,SEASON_NAMES,SEASON_FX,calendar,seasonFx,area,init,step,water,validate,lighting,weatherKey,weatherProfile,timeKey,precipitation,changeClimate,season,weights,SEASON_CLIMATE,FLAVOR,seasonClimate,CLIMATES,TIMES,WEATHER,NAMES};
 });
