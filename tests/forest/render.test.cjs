@@ -6,6 +6,47 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
 
+test('the scrolling map keeps its width through unlocks and isolates the creek editor handles',()=>{
+ const {scene,s,sandbox}=sceneFixture(),W=F.World,cam=scene.camera;
+ const admin=require('../../app/src/main/assets/web/admin.js');
+ sandbox.ForestWaterway=require('../../app/src/main/assets/web/waterway.js');
+ const sides=()=>[cam.bounds.x0,cam.bounds.x1];
+ scene.syncWorld(W.bounds(s));
+ const fixed=[W.MAP_SIDES.x0,W.MAP_SIDES.x1];
+ a.deepEqual(sides(),fixed);
+ a.equal(W.bounds(s).x1,W.REGIONS.forest.x1);
+
+ cam.setOverview(true);
+ const scale=cam.scale;
+ const assertWidth=()=>{
+  a.deepEqual(sides(),fixed);
+  a.equal(cam.scale,scale);
+  a.ok(Math.abs(cam.screen({x:fixed[0],y:0}).x)<1e-9);
+  a.ok(Math.abs(cam.screen({x:fixed[1],y:0}).x-cam.vw)<1e-9);
+ };
+ admin.run(F,s,'openLake');
+ scene.syncWorld(W.bounds(s));
+ assertWidth();
+ admin.run(F,s,'openCreek');
+ scene.syncWorld(W.bounds(s));
+ a.equal(cam.bounds.y1,W.SOUTH_STREAM.end);
+ assertWidth();
+ admin.run(F,s,'southScrollPreview',true);
+ scene.syncWorld(W.bounds(s));
+ a.equal(cam.bounds.y1,W.SOUTH_SCROLL_END);
+ cam.pan(10000,-10000);
+ assertWidth();
+ a.ok(cam.cy>W.SOUTH_STREAM.end);
+
+ scene.streamPreview={mode:'path'};
+ scene.syncWorld(W.bounds(s));
+ a.deepEqual(sides(),[W.SOUTH_STREAM.x,W.SOUTH_STREAM.x+W.SOUTH_STREAM.width]);
+ a.equal(cam.fitWidth,false);
+ scene.streamPreview.mode=null;
+ scene.syncWorld(W.bounds(s));
+ assertWidth();
+});
+
 test('the south scroll preview extends the camera and reclamps it when closed',()=>{
  const {scene,s,calls}=sceneFixture(),W=F.World;
  const admin=require('../../app/src/main/assets/web/admin.js');

@@ -2609,21 +2609,22 @@ fireflies(c){const s=this.state();if(!Forest.World?.fireflies?.(s))return;const 
 ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.58))):0;if(!n)return;// Night: add light after grading, only on the near half of the ring so the body still covers the back half.
   t.save();t.translate(this.camera.tx,this.camera.ty);t.scale(this.camera.scale,this.camera.scale);t.globalCompositeOperation='lighter';t.lineCap='round';
   for(const [wd,al] of [[5,.10],[3,.18],[1.6,.32],[.7,.5]]){t.strokeStyle=`rgba(255,${wd<1?236:196},${wd<1?170:80},${al*n*(.8+.4*r.pulse)})`;t.lineWidth=wd*r.lw;t.beginPath();t.ellipse(r.x,r.y,r.rx,r.ry,0,.05,Math.PI-.05);t.stroke();}t.restore();}
- // The creek painting continues past the walkable sides. Fit the scenery, including overhanging crowns.
+ // World navigation follows the same sides at every unlock. The creek editor includes its end handles.
  syncWorld(b){
-  const s=this.state(),W=Forest.World,stream=W.streamPreviewOpen(s)?W.SOUTH_STREAM:null;
-  const x0=stream?.x??b.x0,x1=stream?stream.x+stream.width:b.x1;
+  const s=this.state(),W=Forest.World,cam=this.camera,stream=W.SOUTH_STREAM;
+  const editingPath=W.streamPreviewOpen(s)&&this.streamPreview?.mode==='path';
+  const x0=editingPath?stream.x:W.MAP_SIDES.x0,x1=editingPath?stream.x+stream.width:W.MAP_SIDES.x1;
   let y1=W.southScrollOpen(s)?W.SOUTH_SCROLL_END:b.y1;
-  if(stream&&this.streamPreview?.mode==='path')y1=Math.max(y1,ForestWaterway.editMaxY+.24);
-  const k=[x0,b.y0,x1,y1].join();
-  if(this.worldKey===k)return this.camera.bounds;
-  this.worldKey=k;this.camera.setWorld({...b,x0,x1,y1});
+  if(editingPath)y1=Math.max(y1,ForestWaterway.editMaxY+.24);
+  const fitWidth=!editingPath,old=cam.bounds;
+  if(old.x0!==x0||old.y0!==b.y0||old.x1!==x1||old.y1!==y1||cam.fitWidth!==fitWidth)
+   cam.setWorld({x0,y0:b.y0,x1,y1},fitWidth);
   if(this.initialCamera){
    const {z,cx,cy}=this.initialCamera;
    delete this.initialCamera;
-   Object.assign(this.camera,{z,cx,cy});this.camera.clamp();
+   Object.assign(cam,{z,cx,cy});cam.clamp();
   }
-  return this.camera.bounds;
+  return cam.bounds;
  }
  // the floor: the wide forest floor (garden-wide.png, baked shelter already erased) over the forest region, plus the fern
  // clumps on the new ground. Without the wide floor (old asset set) the garden floor is drawn as before.
@@ -3550,7 +3551,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  }
  drawSouthScrollPreview(c,w,h,s,cal,view){
   const W=Forest.World;
-  if(!W.southScrollOpen(s)||!overlapsView(view,W.SOUTH_STREAM.x,W.SOUTH_STREAM.end,W.SOUTH_STREAM.x+W.SOUTH_STREAM.width,W.SOUTH_SCROLL_END))return;
+  if(!W.southScrollOpen(s)||!overlapsView(view,W.MAP_SIDES.x0,W.SOUTH_STREAM.end,W.MAP_SIDES.x1,W.SOUTH_SCROLL_END))return;
   const x=W.CREEK_TRAIL.x-.09,y=W.SOUTH_STREAM.end+.68;
   if(overlapsView(view,x-.1,y-.05,x+.1,y+.05)){
    for(const [dx,dy,rot,leaf] of [[-.025,-.012,.3,'ginkgo-1'],[.008,.007,-.7,'maple-1'],[.029,-.009,1.2,'ginkgo-1']])
@@ -4101,11 +4102,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   this.mending=this.mendingFrame(s,fraction);
   const base=c.getTransform();
-  const enter=(clip=true)=>{
-   c.save();c.translate(this.camera.tx,this.camera.ty);c.scale(this.camera.scale,this.camera.scale);
-   if(clip){c.beginPath();c.rect(wb.x0*w,wb.y0*h,(wb.x1-wb.x0)*w,(wb.y1-wb.y0)*h);c.clip();}
-  };
   const a=this.camera.world(0,0),b=this.camera.world(this.vw,this.vh),view={x0:a.x,y0:a.y,x1:b.x,y1:b.y};
+  const enter=(clipHeight=true)=>{
+   c.save();c.translate(this.camera.tx,this.camera.ty);c.scale(this.camera.scale,this.camera.scale);
+   const y0=clipHeight?wb.y0:view.y0,y1=clipHeight?wb.y1:view.y1;
+   c.beginPath();c.rect(wb.x0*w,y0*h,(wb.x1-wb.x0)*w,(y1-y0)*h);c.clip();
+  };
   const interactions=s.mode==='game'&&!this.inspector&&!this.editing&&!this.carry&&this.dialogueEnabled?.();
   this.dialogueScreenHeight=interactions?Math.min(this.camera.visibleHeight,this.dialogueBottom?.()??this.vh):0;
   this.journalSeen=interactions&&!this.paused&&!this.camera.overview&&this.onJournalObservation?new Set():null;
