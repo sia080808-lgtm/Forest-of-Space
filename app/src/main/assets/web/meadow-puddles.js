@@ -4,6 +4,7 @@
 })(globalThis,function(World){
 'use strict';
 const NAME='빗물 웅덩이', VOLUME_SCALE=6, FREEZE_LIMIT=.30;
+const WETLAND_EVAPORATION=1/36;
 const clamp=n=>Math.max(0,Math.min(1,n));
 const bounds=Object.freeze({x0:World.MAP_SIDES.x0+.20,x1:World.MAP_SIDES.x1-.20,y0:World.SOUTH_STREAM.end,y1:World.SOUTH_SCROLL_END-.09});
 const defaults=Object.freeze([
@@ -59,8 +60,9 @@ function step(s,rain,ice,cover,exposure){
  for(const p of pools){
   const input=rain>0?VOLUME_SCALE*rain*exposure*(1-cover(s,p))*(.77+p.capacity/VOLUME_SCALE*.26)*(1-ice):0;
   const raw=p.water+input,stored=Math.min(raw,p.capacity);
-  const loss=Math.min(stored,(input>0?.005:.005+.023*dryness+.010*heat+.013*wind)*
-   VOLUME_SCALE*(1-ice)*(1-ice)/Math.sqrt(p.capacity/VOLUME_SCALE));
+  const exposedSurface=.55+.45*stored/p.capacity;
+  const dryLoss=(.005+.023*dryness+.010*heat+.013*wind)*WETLAND_EVAPORATION*exposedSurface;
+  const loss=Math.min(stored,(input>0?.005:dryLoss)*VOLUME_SCALE*(1-ice)*(1-ice)/Math.sqrt(p.capacity/VOLUME_SCALE));
   p.water=stored-loss;
   s.ledger.rain+=input;s.ledger.evaporation+=loss;s.ledger.outflow+=raw-stored;
  }

@@ -36,12 +36,31 @@ test('five meadow depressions appear on older saves and fill and dry with conser
  advance(s,36);
  const after=P.active(s);
  assert.ok(after.find(p=>p.id==='meadow-puddle-3').water>after.find(p=>p.id==='meadow-puddle-4').water);
- s.weather.remaining=240;
- advance(s,210);
+ for(let i=0;i<210;i++)P.step(s,0,0,()=>0,1);
+ assert.ok(P.active(s).every(p=>p.water>0),'wetland puddles persist for several clear minutes');
+ for(let i=0;i<6*F.Environment.DAY_SECONDS;i++)P.step(s,0,0,()=>0,1);
  assert.ok(P.active(s).every(p=>p.water===0));
  assert.deepEqual(P.active(s).map(p=>[p.x,p.y]),initial.map(p=>[p.x,p.y]));
  assert.ok(Math.abs(waterBudget(s)-budget)<1e-6);
  F.valid(s);
+});
+
+test('full wetland puddles outlast a typical clear morning but dry in a prolonged drought',()=>{
+ const s=meadow();
+ weather(s,'sun');
+ Object.assign(s.climate,{H:55,T:65});s.weather.wind=16;
+ s.world.meadowPuddles=P.active(s).map(p=>({...p,water:p.capacity}));
+ const budget=waterBudget(s),clear=seconds=>{
+  for(let i=0;i<seconds;i++)P.step(s,0,0,()=>0,1);
+ };
+ clear(600);
+ assert.ok(P.active(s).every(p=>p.water>0));
+ clear(F.Environment.DAY_SECONDS);
+ assert.equal(P.find(s,'meadow-puddle-4').water,0);
+ assert.ok(P.find(s,'meadow-puddle-3').water>0);
+ clear(5*F.Environment.DAY_SECONDS);
+ assert.equal(P.total(s),0);
+ assert.ok(Math.abs(waterBudget(s)-budget)<1e-6);
 });
 
 test('moving a basin preserves its water, checks the footprint and survives reload and area toggles',()=>{
