@@ -6,6 +6,34 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
 
+test('the south scroll preview extends the camera and reclamps it when closed',()=>{
+ const {scene,s,calls}=sceneFixture(),W=F.World;
+ const admin=require('../../app/src/main/assets/web/admin.js');
+ admin.run(F,s,'openCreek');
+ const cam=scene.camera,world=W.bounds(s);
+ scene.syncWorld(world);
+ a.equal(cam.bounds.y1,W.SOUTH_STREAM.end);
+ admin.run(F,s,'southScrollPreview',true);
+ scene.syncWorld(world);
+ a.equal(cam.bounds.y1,W.SOUTH_SCROLL_END);
+ cam.pan(0,-10000);
+ a.ok(cam.cy>world.y1);
+ const view={x0:1,y0:3.4,x1:2.3,y1:5},cal={id:'summer',blend:1};
+ scene.assets['prop_maple-1']={width:40,height:40};
+ scene.assets['prop_ginkgo-1']={width:40,height:40};
+ calls.length=0;
+ scene.drawSouthScrollPreview(scene.ctx,scene.w,scene.h,s,cal,view);
+ a.equal(calls.filter(x=>x.k==='drawImage').length,4);
+
+ admin.run(F,s,'southScrollPreview',false);
+ scene.syncWorld(world);
+ a.equal(cam.bounds.y1,W.SOUTH_STREAM.end);
+ a.ok(cam.cy<world.y1);
+ calls.length=0;
+ scene.drawSouthScrollPreview(scene.ctx,scene.w,scene.h,s,cal,view);
+ a.equal(calls.length,0);
+});
+
 test('a meadow seat leaves one snow impression that fills in and cannot guide a footstep',()=>{
  const {scene,s,calls,sandbox}=sceneFixture(),p=s.individuals[0],point={x:1.54,y:1.86};
  sandbox.ForestEffects={groundSnowAt:layer=>layer.depth};

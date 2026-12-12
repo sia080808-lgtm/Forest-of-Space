@@ -104,6 +104,48 @@ test('unlock only preloads effects and the first visible world adds its current 
   globalThis.fetch=previousFetch;
  }
 });
+test('a world gesture can resume paused audio without waiting for the next frame',async()=>{
+ const player=new A.Player(),s=game();
+ const gain=()=>({connect(){},gain:{setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){}}});
+ let gesture=false,resumes=0;
+ player.ctx={
+  state:'running',currentTime:0,createGain:gain,
+  createBufferSource:()=>({connect(){},start(){},stop(){}}),
+  async suspend(){this.state='suspended';},
+  async resume(){
+   resumes++;
+   if(!gesture)throw new Error('Gesture required');
+   this.state='running';
+  }
+ };
+ player.master=gain();
+ player.groups={music:gain(),environment:gain(),effects:gain()};
+ player.buffers={springDay:{},forest:{}};
+ player.sync(s,true,false);
+ a.equal(player.loops.get('springDay').group,'music');
+ player.pause();
+ a.equal(player.loops.size,0);
+ gesture=true;
+ const firstGesture=player.unlock();
+ gesture=false;
+ await firstGesture;
+ a.equal(resumes,1);
+ a.equal(player.ctx.state,'running');
+ player.sync(s,true,false);
+ a.deepEqual([...player.loops.keys()],['springDay','forest']);
+
+ player.pause();
+ player.sync(s,true,false);
+ player.sync(s,true,false);
+ a.equal(resumes,2,'a rejected automatic resume does not repeat every frame');
+ a.equal(player.loops.size,0);
+ gesture=true;
+ const retryGesture=player.unlock();
+ gesture=false;
+ await retryGesture;
+ player.sync(s,true,false);
+ a.deepEqual([...player.loops.keys()],['springDay','forest']);
+});
 test('invalid audio settings are rejected without affecting saved biology',()=>{const s=game(),before=F.clone(s);a.throws(()=>F.transaction(s,n=>n.settings.audio.master=2,()=>true));a.deepEqual(s,before);});
 
 test('surface film wets in rain and dries gradually without creating usable water',()=>{const s=game();s.weather.kind='rain';s.weather.remaining=240;const p=s.patches[0];F.advance(s,60);a.ok(p.film>0);const film=p.film,water=F.totalWater(s),ledger=F.clone(s.ledger);s.weather.kind='sun';F.step(s);a.ok(p.film<film&&p.film>0);const l=s.ledger;near(F.totalWater(s),water+(l.rain-ledger.rain)+(l.spring-ledger.spring)-(l.evaporation-ledger.evaporation)-(l.outflow-ledger.outflow)-(l.physiology-ledger.physiology));});

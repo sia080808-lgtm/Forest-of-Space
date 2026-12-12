@@ -30,6 +30,31 @@ test('AD-03 unlocks and objects',()=>{const s=game();A.run(F,s,'openLake');a.ok(
  const b0=bal(s);A.run(F,s,'spring',false);a.equal(s.spring.water,0);A.run(F,s,'spring',true);a.ok(Math.abs(bal(s)-b0)<1e-9);A.run(F,s,'compost');A.run(F,s,'leaves');A.run(F,s,'clearCreatures');F.valid(s);
  a.ok(s.events.some(e=>e.type==='admin'));a.throws(()=>A.run(F,s,'nope'),/관리자/);});
 
+test('admin can prepare the creek and toggle the saved south scroll without extending playable ground',()=>{
+ const s=game(),W=F.World,tick=s.worldTick;
+ a.equal(W.southScrollOpen(s),false);
+ a.throws(()=>A.run(F,s,'southScrollPreview',true),/시냇가/);
+ A.run(F,s,'openCreek');
+ a.equal(s.worldTick,tick);
+ a.ok(W.streamPreviewOpen(s));
+ a.ok(s.shelters.facilities.some(F.Shelter.isRock));
+ a.throws(()=>A.run(F,s,'openCreek'),/이미/);
+ F.valid(s);
+ const bounds=W.bounds(s),point={x:W.CREEK_TRAIL.x,y:W.SOUTH_STREAM.end+.8};
+ A.run(F,s,'southScrollPreview',true);
+ a.ok(W.southScrollOpen(s));
+ a.deepEqual(W.bounds(s),bounds);
+ a.equal(F.Space.walkable(s,point),false);
+ a.equal(W.regionAt(s,point),undefined);
+ const saved=F.migrate(JSON.parse(JSON.stringify(s)),0);
+ a.ok(W.southScrollOpen(saved));
+ A.run(F,saved,'southScrollPreview',false);
+ a.equal(W.southScrollOpen(saved),false);
+ a.ok(W.streamPreviewOpen(saved));
+ a.deepEqual(W.bounds(saved),bounds);
+ F.valid(saved);
+});
+
 test('season preview shows sixteen day selections without rewriting the garden clock or save',()=>{
  const s=game(),E=F.Environment;
  F.World.openLake(s);

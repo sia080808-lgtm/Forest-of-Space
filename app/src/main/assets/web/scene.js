@@ -2611,12 +2611,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   for(const [wd,al] of [[5,.10],[3,.18],[1.6,.32],[.7,.5]]){t.strokeStyle=`rgba(255,${wd<1?236:196},${wd<1?170:80},${al*n*(.8+.4*r.pulse)})`;t.lineWidth=wd*r.lw;t.beginPath();t.ellipse(r.x,r.y,r.rx,r.ry,0,.05,Math.PI-.05);t.stroke();}t.restore();}
  // The creek painting continues past the walkable sides. Fit the scenery, including overhanging crowns.
  syncWorld(b){
-  const W=Forest.World,stream=W.streamPreviewOpen(this.state())?W.SOUTH_STREAM:null;
+  const s=this.state(),W=Forest.World,stream=W.streamPreviewOpen(s)?W.SOUTH_STREAM:null;
   const x0=stream?.x??b.x0,x1=stream?stream.x+stream.width:b.x1;
-  const y1=this.streamPreview?.mode==='path'?Math.max(b.y1,ForestWaterway.editMaxY+.24):b.y1;
+  let y1=W.southScrollOpen(s)?W.SOUTH_SCROLL_END:b.y1;
+  if(stream&&this.streamPreview?.mode==='path')y1=Math.max(y1,ForestWaterway.editMaxY+.24);
   const k=[x0,b.y0,x1,y1].join();
   if(this.worldKey===k)return this.camera.bounds;
-  this.worldKey=k;this.camera.setWorld(stream?{...b,x0,x1,y1}:b);
+  this.worldKey=k;this.camera.setWorld({...b,x0,x1,y1});
   if(this.initialCamera){
    const {z,cx,cy}=this.initialCamera;
    delete this.initialCamera;
@@ -3547,6 +3548,21 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(wash>.005){c.fillStyle='rgba(245,248,247,'+(.92*wash)+')';c.fillRect(0,0,w,h);}
   }
  }
+ drawSouthScrollPreview(c,w,h,s,cal,view){
+  const W=Forest.World;
+  if(!W.southScrollOpen(s)||!overlapsView(view,W.SOUTH_STREAM.x,W.SOUTH_STREAM.end,W.SOUTH_STREAM.x+W.SOUTH_STREAM.width,W.SOUTH_SCROLL_END))return;
+  const x=W.CREEK_TRAIL.x-.09,y=W.SOUTH_STREAM.end+.68;
+  if(overlapsView(view,x-.1,y-.05,x+.1,y+.05)){
+   for(const [dx,dy,rot,leaf] of [[-.025,-.012,.3,'ginkgo-1'],[.008,.007,-.7,'maple-1'],[.029,-.009,1.2,'ginkgo-1']])
+    this.seasonProp(c,w,h,{x:x+dx,y:y+dy,rot,size:.023},leaf,.68,.64);
+  }
+  const rockX=x+.17,rockY=W.SOUTH_SCROLL_END-.36;
+  if(!overlapsView(view,rockX-.1,rockY-.08,rockX+.1,rockY+.03))return;
+  const terrain=this.seasonPicture('terrain',cal?.blend<.5?cal.prev:cal?.id,cal);
+  if(!terrain)return;
+  const width=.14*w;
+  c.drawImage(terrain,0,0,terrain.width/3,terrain.height/2,rockX*w-width/2,rockY*h-width*.65,width,width);
+ }
  drawLandscape(c,w,h,s,trees,cal,view,fish,reedLayers,creekWater){
   const W=Forest.World,reedCover=W.lakeOpen(s)&&(cal?.id==='spring'||seasonAmount(cal,'winter')>0||W.iceState(s).amount>0);
   this.drawFloor(c,w,h,trees,cal,view,fish,reedCover,reedLayers);
@@ -3554,6 +3570,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const creekWaterPath=W.streamPreviewOpen(s)?this.streamPreview?.draw(c,w,h,s,view,creekWater):null;
   this.seasonProps(c,w,h,view,trees,creekWaterPath);
   this.drawOuterLand(c,w,h,s,cal,view,true);
+  this.drawSouthScrollPreview(c,w,h,s,cal,view);
   this.drawMeadowPlants(c,w,h,s,cal,view);
   if(reedCover)this.drawReeds(c,s,w,h,view,cal,W.frozen(s),fish?.reedWave,reedLayers);
   if(W.streamPreviewOpen(s)&&(!view||view.y1>=W.REGIONS.south.y0))
