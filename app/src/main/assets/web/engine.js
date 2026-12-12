@@ -20,6 +20,7 @@ const Swim=typeof module==='object'?require('./shore-swim.js'):globalThis.Forest
 const Skills=typeof module==='object'?require('./skills.js'):globalThis.ForestSkills;
 const Friendship=typeof module==='object'?require('./friendship.js'):globalThis.ForestFriendship;
 const PlaceMemories=typeof module==='object'?require('./place-memories.js'):globalThis.ForestPlaceMemories;
+const MeadowPuddles=typeof module==='object'?require('./meadow-puddles.js'):globalThis.ForestMeadowPuddles;
 const AfterRain=typeof module==='object'?require('./after-rain.js'):globalThis.ForestAfterRain;
 const LakeFish=typeof module==='object'?require('./lake-fish.js'):globalThis.ForestLakeFish;
 const LakeLeaves=typeof module==='object'?require('./lake-leaves.js'):globalThis.ForestLakeLeaves;
@@ -111,7 +112,7 @@ function settleVisit(s){
 function level(p){let n=1;LEVELS.forEach((x,i)=>{if(p.xp>=x)n=i+1;});return n;}
 function health(p){return p.active&&!p.mounted&&p.B>=35&&p.B<=80&&p.energy>=40&&p.nutrition>=40&&p.burden<60&&p.damage<30;}
 function moisture(p){return 100*p.S/p.cap;}
-function totalWater(s){return AfterRain.groundWater(s)+Skills.water(s)+Obj.springs(s).reduce((n,z)=>n+z.water+(z.snowWater||0),0)+[...s.patches,...(s.objects?.stored||[])].reduce((n,p)=>n+p.S+p.W+(p.rainPocket||0)+(p.snowWater||0)+(p.roofSnow||0),0)+s.individuals.reduce((n,p)=>n+p.B+p.Q+p.V+(p.snowWater||0),0);}
+function totalWater(s){return MeadowPuddles.total(s)+AfterRain.groundWater(s)+Skills.water(s)+Obj.springs(s).reduce((n,z)=>n+z.water+(z.snowWater||0),0)+[...s.patches,...(s.objects?.stored||[])].reduce((n,p)=>n+p.S+p.W+(p.rainPocket||0)+(p.snowWater||0)+(p.roofSnow||0),0)+s.individuals.reduce((n,p)=>n+p.B+p.Q+p.V+(p.snowWater||0),0);}
 function event(s,type,text,detail={}){s.events.push({id:s.worldTick+'-'+s.events.length,type,text,tick:s.worldTick,layout:s.layoutRevision,...detail});s.events=s.events.filter(e=>s.worldTick-e.tick<=600).slice(-256);}
 function discovery(s,id,text,visible,detail={}){if(visible&&!s.discoveries[id]){s.discoveries[id]={tick:s.worldTick,text,layout:s.layoutRevision,...detail};event(s,'discovery',text,{discovery:id,...(detail.viewPoint?{viewPoint:detail.viewPoint}:{})});}}
 const NEIGHBOR_SIGHTING_TEXT={
@@ -262,6 +263,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const evaporation=take(p,Math.min(p.S+p.W,(Obj.kindOf(p.id)==='moss'?(.05+.1*light(s,p)/100+.1*w.wind/100):(.2+.6*light(s,p)/100+.4*w.wind/100))/60));s.ledger.evaporation+=evaporation;
  }
  AfterRain.groundStep(s,rainIntensity);
+ if(World.areaOpen(s,'meadow'))MeadowPuddles.step(s,rainIntensity,World.streamIce(s),W.rainCover,W.patchRain({exposure:.30},1));
  for(const [to,amount]of transfers)put(s,to,amount);
  const active=rotate(s.individuals.filter(p=>p.active),s.worldTick),requests=[],photoWork=[];
  const leavingIce=World.iceState(s).stage==='leaving';
@@ -1144,6 +1146,8 @@ function previewMeadowRuin(s,point){
  if(point.flip!==undefined&&typeof point.flip!=='boolean')throw Error('고성 잔해 방향을 확인해 주세요.');
  const ruin={...World.MEADOW_RUIN,x:point.x,y:point.y,flip:point.flip??!!World.meadowRuinRecord(s).flip};
  const footprint=World.meadowRuinFootprint(ruin);
+ if(MeadowPuddles.active(s).some(p=>World.boxesOverlap(footprint,MeadowPuddles.footprint(p))))
+  throw Error('고성 잔해와 웅덩이 사이를 비워주세요.');
  if(Trees.active(s).some(tree=>World.boxesOverlap(footprint,Trees.extent(tree))))
   throw Error('고성 잔해와 나무 줄기 사이를 비워주세요.');
  const next={...s,world:{...s.world,meadowRuin:ruin}};
@@ -1151,6 +1155,19 @@ function previewMeadowRuin(s,point){
   throw Error('친구가 있는 자리를 비워주세요.');
  checkMeadowPassage(next);
  return ruin;
+}
+
+function previewMeadowPuddle(s,point,id){
+ const pose=MeadowPuddles.preview(s,point,id),box=MeadowPuddles.footprint(pose);
+ const occupied=s.shelters.facilities.some(f=>Sh.polygon(f).some(q=>World.inside(s,q,box))||Sh.cover(s,pose))||
+  Trees.active(s).some(tree=>World.boxesOverlap(box,Trees.extent(tree)));
+ if(occupied)throw Error('쉼터와 나무 밑동을 피해서 놓아주세요.');
+ return pose;
+}
+
+function moveMeadowPuddle(s,point,id){
+ MeadowPuddles.move(s,previewMeadowPuddle(s,point,id));
+ return s;
 }
 
 function moveMeadowRuin(s,point){
@@ -1305,7 +1322,7 @@ function valid(s){
   throw Error('다시 시작 전 숲 기록을 확인해 주세요.');
  if(!s||s.schema!==1||s.app!=='ForestOfSpace'||s.rules!==RULES)throw Error('이 버전에서 읽을 수 있는 여백의 숲 백업이 아니에요.');
  const finite=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max;
- World.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);const travel=World.travelBounds(s);
+ World.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);MeadowPuddles.validate(s);const travel=World.travelBounds(s);
  if(!finite(s.savedAt)||!finite(s.worldTick)||!Number.isInteger(s.worldTick)||!finite(s.layoutRevision)||!['game','landscape'].includes(s.mode)||typeof s.started!=='boolean')throw Error('시계 또는 모드 기록이 올바르지 않아요.');
  if(!s.weather||!['sun','cloud','rain','fog','snow'].includes(s.weather.kind)||!finite(s.weather.remaining,0,240)||!finite(s.weather.streak,1,2)||!finite(s.weather.intensity,0,100)||!finite(s.weather.wind,0,100)||!finite(s.weather.strongSeconds)||!finite(s.weather.transition,0,10)||!Number.isFinite(s.weather.lastRainEnd))throw Error('날씨 기록을 확인해 주세요.');
  for(const key of ['afterRainPlayedAt','afterRainSharedAt']){
@@ -1437,5 +1454,5 @@ function copyForTick(s){
  return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,QuietSocial.copyForTick(s,next))));
 }
 function transaction(s,change,write){const next=copyForTick(s);change(next);valid(next);if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');return next;}
-return {Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
+return {MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });

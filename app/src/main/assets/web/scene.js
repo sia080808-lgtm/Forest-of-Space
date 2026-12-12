@@ -8,10 +8,7 @@ const WIND_MEADOW_START=2.52;
 // Source-art contours from the right lip of the opening to the left lip.
 const ROCK_SHELTER_OPENING=[[377,454],[387,390],[403,377],[338,360],[272,338],[219,324],[172,320],[146,331],[135,367],[128,420],[144,454]];
 const BASE_SHELTER_OPENING=[[410,398],[400,364],[372,328],[326,300],[276,292],[218,307],[171,345],[143,396],[149,447]];
-const windMeadowPath=(y,arch)=>{
- const dy=y-arch.y;
- return arch.x+.14*Math.sin(dy*3.7)*gentle((Math.abs(dy)-.17)/.34);
-};
+const windMeadowPath=y=>Forest.MeadowPuddles.trailX(y);
 const WIND_MEADOW_WASHES=[
  [.88,2.54,.63,.24,'161,180,168',.25],[1.51,2.62,.53,.23,'151,177,164',.26],
  [2.02,2.79,.51,.17,'163,183,163',.20],[2.65,2.97,.92,.22,'199,211,188',.22],
@@ -36,7 +33,7 @@ const WIND_MEADOW_TAIL=[
  [1.23,5.30,.19,.11,6,.15],[2.02,5.36,.28,.10,5,.15],[.65,5.41,.28,.11,5,.13],
  [1.21,5.56,.16,.08,3,.12],[2.25,5.66,.14,.08,3,.10]
 ];
-function meadowTufts({arch,rest},end,lower){
+function meadowTufts({rest},end,lower){
  const tufts=[];
  let seed=0;
  const beds=lower?[...WIND_MEADOW_BEDS,...WIND_MEADOW_TAIL]:WIND_MEADOW_BEDS;
@@ -46,7 +43,7 @@ function meadowTufts({arch,rest},end,lower){
   const x=cx+Math.cos(a)*rx*r+.043*Math.sin(seed*1.83);
   const y=cy+Math.sin(a)*ry*r+.028*Math.cos(seed*2.57);
   const variation=.5+.5*Math.cos(seed*1.81),width=size*(.69+.57*variation);
-  if(y>=end||Math.abs(x-windMeadowPath(y-.045,arch))<.047+width*.34)continue;
+  if(y>=end||Math.abs(x-windMeadowPath(y-.045))<.047+width*.34)continue;
   if(Math.abs(y-rest.y)<.11&&Math.abs(x-(rest.x-.12))<.23)continue;
   tufts.push({x,y,width,seed,opacity:.77+.23*variation,low:seed%4===0||(cy<2.61||cy>5.27)&&seed%3!==0});
  }
@@ -500,7 +497,7 @@ class ForestScene {
   if(amount&&cover.settled&&W.areaOpen(s,'meadow')){
    const bounds={...W.MAP_SIDES,y0:2.62,y1:W.areaOpen(s,'lower')?W.LOWER_SCROLL_END:W.SOUTH_SCROLL_END};
    if(overlapsView(view,bounds.x0,bounds.y0,bounds.x1,bounds.y1)){
-    const layer=this.meadowSnowLayer=ForestEffects.meadowSnow(c,bounds,w,h,cover.settled,y=>windMeadowPath(y,W.WIND_MEADOW.arch));
+    const layer=this.meadowSnowLayer=ForestEffects.meadowSnow(c,bounds,w,h,cover.settled,y=>windMeadowPath(y));
     if(layer){
      const b=layer.extent;
      c.save();
@@ -1012,7 +1009,7 @@ class ForestScene {
  selectLayoutAt(point){
   if(this.pickFrame){
    const hit=this.pickAt(point,true);
-   if(hit?.kind==='facility'||hit?.kind==='creek-prop'||hit?.kind==='stream-crossing'||hit?.kind==='meadow-ruin')return this.onSelect(hit.kind,hit.id);
+   if(hit?.kind==='facility'||hit?.kind==='creek-prop'||hit?.kind==='stream-crossing'||hit?.kind==='meadow-ruin'||hit?.kind==='meadow-puddle')return this.onSelect(hit.kind,hit.id);
    if(hit)return this.onMove(hit.id);
    return;
   }
@@ -3635,7 +3632,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const W=Forest.World;
   if(!W.areaOpen(s,'meadow'))return;
   const lower=W.areaOpen(s,'lower'),end=lower?W.LOWER_SCROLL_END:W.SOUTH_SCROLL_END;
-  const {x0,x1}=W.MAP_SIDES,top=2.29,arch=W.WIND_MEADOW.arch;
+  const {x0,x1}=W.MAP_SIDES,top=2.29;
   if(!overlapsView(view,x0,top,x1,end))return;
   const grounds=this.windMeadowGrounds??=new Map();
   if(!grounds.has(end)){
@@ -3651,7 +3648,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    for(let i=0;WIND_MEADOW_START+i*.028<end+.10;i++){
     const y=WIND_MEADOW_START+i*.028;
-    const x=windMeadowPath(y,arch)+.013*Math.sin(i*2.16),width=.114+.023*Math.sin(i*.67);
+    const x=windMeadowPath(y)+.013*Math.sin(i*2.16),width=.114+.023*Math.sin(i*.67);
     const south=gentle((y-2.55)/.43)*(1-gentle((y-W.SOUTH_SCROLL_END-.18)/.65));
     if(!south&&y>W.SOUTH_SCROLL_END)break;
     ForestSurfaces.wash(ink,(x-x0)*w,(y-top)*h,width*w,.059*h,'196,161,107',.13*south,i*1.43);
@@ -3669,7 +3666,101 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   c.save();c.globalAlpha*=1-.39*seasonAmount(cal,'winter');
   c.drawImage(ground,x0*w,top*h,ground.width*2,ground.height*2);c.restore();
  }
- drawSouthScrollPreview(c,w,h,s,cal,view,layers){
+ meadowPuddleArt(seed){
+  const cache=this.meadowPuddleTiles??=new Map();
+  if(cache.has(seed))return cache.get(seed);
+  const {outline,wash}=ForestSurfaces;
+  const tile=paint=>{
+   const image=ForestEffects.canvas(256,112),ink=image.getContext('2d');
+   ink.translate(128,56);paint(ink);return image;
+  };
+  const trace=(ink,points,stroke,width)=>{
+   ink.beginPath();
+   for(const [i,[x,y]] of points.entries())i?ink.lineTo(x,y):ink.moveTo(x,y);
+   ink.lineWidth=width;ink.strokeStyle=stroke;ink.stroke();
+  };
+  const dry=tile(ink=>{
+   wash(ink,0,1,121,46,'156,128,83',.26,seed);
+   wash(ink,4,-3,112,39,'143,119,77',.52,seed);
+   wash(ink,0,4,104,34,'235,218,175',.86,seed);
+   outline(ink,0,0,90,31,seed);ink.clip();
+   for(let i=0;i<12;i++){
+    const x=96*Math.sin(i*2.099+seed),y=31*Math.cos(i*1.624-seed),side=Math.cos(i+seed)>=0?1:-1;
+    trace(ink,[[x-10,y-7],[x,y],[x+side*13,y+4],[x+side*19,y+11]],'rgba(135,108,72,.34)',1.3);
+    trace(ink,[[x,y],[x+side*9,y-8]],'rgba(135,108,72,.28)',1);
+   }
+  });
+  const liquid=tile(ink=>{
+   wash(ink,0,-1,119,45,'119,117,87',.54,seed);
+   wash(ink,0,0,109,39,'91,132,135',.97,seed);
+   wash(ink,2,5,102,34,'163,196,195',.88,seed);
+   wash(ink,-21,-8,86,20,'87,128,125',.48,seed+1.4);
+   outline(ink,0,0,104,36,seed);ink.clip();
+   for(let i=0;i<13;i++){
+    const x=94*Math.sin(i*2.4+seed),y=-16+17*Math.cos(i*1.9+seed);
+    trace(ink,[[x,y],[x+6,y+5],[x+11,y+12]],'rgba(74,105,92,.22)',1.6);
+   }
+   trace(ink,[[-72,12],[-44,15],[-26,15],[-10,17]],'rgba(236,247,229,.65)',1.3);
+   trace(ink,[[19,-3],[33,-4],[51,-2]],'rgba(230,246,224,.55)',1.2);
+  });
+  const frozen=tile(ink=>{
+   wash(ink,0,0,124,47,'240,248,246',.98,seed);
+   wash(ink,-4,0,108,37,'132,170,186',.83,seed);
+   wash(ink,16,8,99,30,'217,232,232',.90,seed+1.1);
+   outline(ink,0,0,106,37,seed);ink.clip();
+   for(let i=0;i<11;i++){
+    const x=105*Math.cos(i*2.38+seed),y=39*Math.sin(i*2.38+seed);
+    wash(ink,x,y,23,9,'247,251,248',.91,seed+i);
+    trace(ink,[[x,y],[x*.79+6,y*.7],[x*.62,y*.48]],'rgba(242,253,252,.81)',1.2);
+   }
+   trace(ink,[[-29,11],[-11,5],[5,6],[23,1]],'rgba(245,253,249,.70)',1.35);
+  });
+  const snow=tile(ink=>wash(ink,0,1,118,42,'239,246,244',.83,seed));
+  const art={dry,liquid,frozen,snow};cache.set(seed,art);return art;
+ }
+
+ drawMeadowPuddles(c,w,h,s,view,pools){
+  if(!pools.length)return;
+  const ice=Forest.World.streamIce(s),rain=Forest.Environment.precipitation(s,'rain');
+  const draft=this.streamPreview?.meadowPuddleDraft;
+  for(const saved of pools){
+   const picked=draft?.id===saved.id,p=picked?draft:saved,b=Forest.MeadowPuddles.footprint(p,1.18);
+   if(!overlapsView(view,b.x0,b.y0,b.x1,b.y1))continue;
+   const art=this.meadowPuddleArt(p.seed),x=p.x*w,y=p.y*h,rx=p.rx*w,ry=p.ry*h;
+   const amount=saved.water/p.capacity,spread=.34+.66*Math.sqrt(amount);
+   const draw=(image,sx=1,sy=sx)=>c.drawImage(image,x-rx*sx,y-ry*sy,rx*2*sx,ry*2*sy);
+   const opacity=c.globalAlpha*(picked?.80:1);
+   c.save();c.globalAlpha=opacity;draw(art.dry);
+   if(this.meadowSnowLayer){
+    c.globalAlpha=opacity*gentle((ForestEffects.groundSnowAt(this.meadowSnowLayer,p)-.12)/.45)*.76;
+    draw(art.snow);
+   }
+   if(amount>.025){
+    const alpha=opacity*gentle(amount/.16);
+    c.globalAlpha=alpha*(1-ice);if(ice<1)draw(art.liquid,spread);
+    c.globalAlpha=alpha*ice;if(ice>0)draw(art.frozen,spread);
+    if(ice<.25&&rain>.05&&!s.settings.reducedMotion&&!picked){
+     c.strokeStyle='#edf6eb';c.lineWidth=.9;
+     for(let i=0;i<2;i++){
+      const age=(this.phase*(.71+.32*rain)+p.seed*.19+i*.54)%1,r=.055+.28*age;
+      c.globalAlpha=alpha*rain*(1-age)*.71;
+      c.beginPath();c.ellipse(x+rx*spread*(i-.48)*.46,y+ry*spread*(.13-i*.34),
+       rx*spread*r,ry*spread*r,0,.1,Math.PI*1.94);c.stroke();
+     }
+    }
+   }
+   c.restore();
+   if(this.editing)this.rememberPick(c,'meadow-puddle',p.id,[x-rx,y-ry,rx*2,ry*2],hit=>{
+    ForestSurfaces.outline(hit,x,y,rx*.91,ry*.86,p.seed);hit.fillStyle='#fff';hit.fill();
+   });
+   if(picked){
+    c.save();c.strokeStyle='#55715a';c.lineWidth=1.25;c.setLineDash([4,3]);
+    ForestSurfaces.outline(c,x,y,rx*.98,ry*.96,p.seed);c.stroke();c.restore();
+   }
+  }
+ }
+
+ drawSouthScrollPreview(c,w,h,s,cal,view,layers,pools=[]){
   const W=Forest.World;
   if(!W.areaOpen(s,'meadow')){this.windMeadowFlock=this.windMeadowLizard=null;return;}
   const lower=W.areaOpen(s,'lower'),end=lower?W.LOWER_SCROLL_END:W.SOUTH_SCROLL_END;
@@ -3677,7 +3768,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const time=s.worldTick+Math.min(1,Math.max(0,phase-(this.tickAt??phase)));
   const tuftSets=this.windMeadowTufts??=new Map();
   if(!tuftSets.has(end))tuftSets.set(end,meadowTufts(W.WIND_MEADOW,end,lower));
-  const tufts=tuftSets.get(end),playing=!this.inspector&&!this.editing&&!this.streamPreview?.active&&
+  const grassBed=tuftSets.get(end),puddleLayout=pools.map(p=>p.x+','+p.y).join(';');
+  if(this.meadowDryTufts?.bed!==grassBed||this.meadowDryTufts.layout!==puddleLayout){
+   this.meadowDryTufts={bed:grassBed,layout:puddleLayout,tufts:grassBed.filter(plant=>
+    !pools.some(p=>((plant.x-p.x)/p.rx)**2+((plant.y-p.y-.012)/p.ry)**2<.74))};
+  }
+  const tufts=this.meadowDryTufts.tufts,playing=!this.inspector&&!this.editing&&!this.streamPreview?.active&&
    !this.shopPreview&&!this.restorePreview&&!this.facilityPreview;
   if(playing&&life)this.windMeadowFlock=life.update(this.windMeadowFlock,s,tufts,cal?.id,end,this.carry?.id);
   if(playing&&life&&this.windMeadowLizardRig)this.windMeadowLizard=life.updateLizard(this.windMeadowLizard,s,
@@ -3764,7 +3860,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const creekWaterPath=W.areaOpen(s,'creek')?this.streamPreview?.draw(c,w,h,s,view,creekWater):null;
   this.seasonProps(c,w,h,view,trees,creekWaterPath);
   this.drawOuterLand(c,w,h,s,cal,view,true);
-  this.drawSouthScrollPreview(c,w,h,s,cal,view,meadowLayers);
+  const pools=Forest.MeadowPuddles.active(s),puddleDraft=this.streamPreview?.meadowPuddleDraft;
+  this.drawMeadowPuddles(c,w,h,s,view,pools);
+  this.drawSouthScrollPreview(c,w,h,s,cal,view,meadowLayers,puddleDraft?
+   pools.map(p=>p.id===puddleDraft.id?puddleDraft:p):pools);
   this.drawMeadowPlants(c,w,h,s,cal,view);
   if(reedCover)this.drawReeds(c,s,w,h,view,cal,W.frozen(s),fish?.reedWave,reedLayers);
   if(W.areaOpen(s,'creek')&&(!view||view.y1>=W.REGIONS.south.y0))
