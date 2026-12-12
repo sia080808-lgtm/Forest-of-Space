@@ -1419,7 +1419,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  if(p.stroll?.windMeadow&&!t){
   const r=p.stroll;
   if(r.windMeadow===6)return '바람 들판 아래쪽을 둘러보고 있어요';
-  return r.windMeadow>3?'바람 들판에서 돌아오고 있어요':r.arrivedAt==null?'바람 들판으로 산책 가고 있어요':'바람 들판의 바위 곁에서 쉬고 있어요';
+  return r.windMeadow>3?'바람 들판에서 돌아오고 있어요':r.arrivedAt==null?'바람 들판으로 산책 가고 있어요':'바람 들판 산책길에서 쉬고 있어요';
  }
  if(p.stroll?.heat&&!t){
   const shore=p.stroll.heat==='shore';

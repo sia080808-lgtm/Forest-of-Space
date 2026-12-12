@@ -1,3 +1,11 @@
+# 2026-12-12 · 억새숲의 독립 쉼돌 제거
+
+- 작업 ID FOREST-MEADOW-NO-EXTRA-ROCK, Codex. `fix/meadow-remove-extra-rock`, 기준 `a7a81864bc017c6c12eb2528c82ded2889799e11` (v1.3.87).
+- 고성 아치 아래 흙길 왼쪽에 별도로 그리던 장식용 쉼돌을 제거했다. 쉼돌 전용 억새 배치 제한과 도마뱀 후보지를 정리했다. 기존 흙길 산책 중 쉬는 위치는 그대로 사용하며, 볕 쬐기·몸 녹이기는 고성 계단에서 가능하다.
+- 자동 검사 101건과 DOM UI 스모크를 통과했다. 모바일 Chromium에서 같은 가을 구도로 촬영해 쉼돌이 사라지고 아치·계단·성벽 세 종류가 보이는지 확인했다. 캡처는 `Silvergrass-Meadow-Without-Extra-Rock.jpg`다. 이 작업은 로컬 브랜치에 반영했다.
+
+---
+
 # 2026-12-12 · v1.3.87 바람 들판의 고성 잔해와 은빛 억새
 
 - 작업 ID FOREST-RELEASE-187, Codex. `release/v1.3.87`, 기준 `69dfe616e1296f116d40fbfe4fc1292c02cd9cd8`, 승인된 최종 기능 커밋 `076fbe27168414c469e6db887a9427ecae354a23`. 사용자가 main 병합과 GitHub Android 릴리스를 요청했다.

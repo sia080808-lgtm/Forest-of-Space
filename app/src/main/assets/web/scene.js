@@ -3828,7 +3828,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(playing&&life&&this.windMeadowLizardRig)this.windMeadowLizard=life.updateLizard(this.windMeadowLizard,s,
    (this.groundSnowLayer?.settled??0)>.12,this.carry?.id);
   if(!overlapsView(view,W.MAP_SIDES.x0,2.29,W.MAP_SIDES.x1,end))return;
-  const {restRock}=W.WIND_MEADOW;
   const {windMeadowGrass:grass,windMeadowGrassLow:lowGrass,windMeadowArch:stonework}=this.assets;
   if(!grass||!lowGrass||!stonework)return;
   const meadowLayers=layers??[];
@@ -3867,12 +3866,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     this.rememberSprite(c,'fortress-ruin',stone.id,art,rect);
     c.restore();
    });
-  }
-  const terrain=this.seasonPicture('terrain',cal?.blend<.5?cal.prev:cal?.id,cal);
-  if(terrain&&overlapsView(view,restRock.x-.15,restRock.y-.11,restRock.x+.15,restRock.y+.026)){
-   const size=.26*w;
-   ForestSurfaces.wash(c,restRock.x*w,restRock.y*h,size*.44,10,'121,110,73',.24,1.1);
-   drawAt(restRock.y,()=>c.drawImage(terrain,0,0,terrain.width/3,terrain.height/2,restRock.x*w-size/2,restRock.y*h-size*.57,size,size));
   }
   const breeze=s.settings.reducedMotion?0:Math.min(1,s.weather.wind/32);
   const direction=s.weather.wind_dir||0,heading=Math.cos(direction);

@@ -37,7 +37,6 @@ const WIND_MEADOW=Object.freeze({
  approach:Object.freeze({x:1.58,y:3.88}),
  arch:Object.freeze({x:1.58,y:4.18}),
  rest:Object.freeze({x:1.60,y:4.49}),
- restRock:Object.freeze({x:1.40,y:4.51}),
  lower:Object.freeze({x:1.58,y:5.48}),
  bank:Object.freeze({x:1.58,y:2.79}),
  northBank:Object.freeze({x:1.58,y:2.06}),
