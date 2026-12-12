@@ -31,6 +31,31 @@ test('five wild Gobi emerge on existing meadow saves and play together before sc
  F.valid(s);
 });
 
+test('during group play two Gobi briefly wave their fronds in turn',()=>{
+ const s=meadow(),wavers=new Set();
+ advance(s,8);
+ const play=s.world.meadowGobi.play;
+ assert.ok(play);
+ let positive=false,negative=false;
+ while(s.worldTick<play.until){
+  for(let frame=0;frame<10;frame++){
+   const time=s.worldTick+frame/10;
+   const waved=G.poses(s,time,false).filter(p=>p.flutter!==0);
+   assert.ok(waved.length<=1);
+   for(const p of waved){
+    assert.ok(play.ids.includes(p.id));
+    wavers.add(p.id);
+    positive||=p.flutter>0;negative||=p.flutter<0;
+   }
+   assert.ok(G.poses(s,time,true).every(p=>p.flutter===0));
+  }
+  advance(s,1);
+ }
+ assert.equal(wavers.size,2);
+ assert.ok(positive&&negative);
+ assert.ok(G.poses(s,s.worldTick,false).every(p=>p.flutter===0));
+});
+
 test('buried Gobi replenish and leave edible soil that a hungry friend actually eats and saves',()=>{
  const s=meadow(),p=s.individuals[0];
  Object.assign(p,{x:.91,y:3.65,B:52,nutrition:34,energy:78});

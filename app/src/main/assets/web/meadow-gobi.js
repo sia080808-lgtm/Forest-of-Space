@@ -227,6 +227,19 @@ function validate(s){
   throw Error('억새숲 고비 기록을 확인해 주세요.');
 }
 
+function playFlutter(play,a,time){
+ if(!play||a.mode!=='play')return 0;
+ const slot=play.ids.indexOf(a.id),count=play.ids.length;
+ if(slot<0)return 0;
+ // One leaf ripples, then a nearby playmate answers a moment later.
+ const lead=play.start%count,turn=(slot+count-lead)%count;
+ if(turn>1)return 0;
+ const start=play.start+1.15+(play.start%4)*.22+turn*2.1;
+ const u=(time-start)/1.8;
+ if(u<=0||u>=1)return 0;
+ return Math.sin(Math.PI*u)**2*Math.sin(Math.PI*3.3*u)*.27;
+}
+
 function poses(s,time,reduced){
  const g=active(s);
  if(!g)return [];
@@ -237,7 +250,8 @@ function poses(s,time,reduced){
    a.mode==='out'?1-smooth(clamp(age/1.23)):0;
   const hop=moving&&!reduced&&!depth?Math.pow(Math.max(0,Math.sin(phase*Math.PI*2)),1.35)*(a.mode==='play'?5.9:3.6):0;
   return {id:a.id,x:lerp(from.x,a.x,fraction),y:lerp(from.y,a.y,fraction),depth,
-   face:a.facing,hop,sway:reduced?0:Math.sin(phase*Math.PI)*(.09+hop*.023),
+   face:a.facing,hop,sway:reduced?0:Math.sin(phase*Math.PI)*(.065+hop*.017),
+   flutter:reduced?0:playFlutter(g.play,a,time),
    scatter:reduced?0:['down','out'].includes(a.mode)?Math.sin(clamp(age/1.35)*Math.PI):0};
  });
 }
