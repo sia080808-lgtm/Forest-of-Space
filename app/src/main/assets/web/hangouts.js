@@ -1,9 +1,9 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./spatial'),require('./world'),require('./environment'),require('./objects'),require('./shelter'),require('./social'),require('./weather-care'),require('./vitals'),require('./visit-sites'),require('./first-life'))
-  :factory(root.ForestSpace,root.ForestWorld,root.ForestEnvironment,root.ForestObjects,root.ForestShelter,root.ForestSocial,root.ForestWeatherCare,root.ForestVitals,root.ForestVisitSites,root.ForestFirstLife);
+  ?factory(require('./spatial'),require('./world'),require('./environment'),require('./objects'),require('./shelter'),require('./social'),require('./weather-care'),require('./vitals'),require('./visit-sites'),require('./first-life'),require('./fortress-ruins'))
+  :factory(root.ForestSpace,root.ForestWorld,root.ForestEnvironment,root.ForestObjects,root.ForestShelter,root.ForestSocial,root.ForestWeatherCare,root.ForestVitals,root.ForestVisitSites,root.ForestFirstLife,root.ForestFortressRuins);
  if(typeof module==='object')module.exports=api;else root.ForestHangouts=api;
-})(globalThis,function(Space,World,Env,Objects,Shelter,Social,Weather,Vitals,VisitSites,FirstLife){
+})(globalThis,function(Space,World,Env,Objects,Shelter,Social,Weather,Vitals,VisitSites,FirstLife,Ruins){
 'use strict';
 const plans={
  ridley:{type:'rock',pose:'look',line:'햇살 바위 앞에서 숲을 두리번거려요.'},
@@ -22,7 +22,7 @@ const day=s=>Math.floor(s.worldTick/Env.DAY_SECONDS);
 const point=q=>({x:q.x,y:q.y});
 const phased=(p,s)=>[...p.id].reduce((n,c)=>(n*31+c.charCodeAt(0))%113,0)+35<=Env.dayTime(s);
 const landmarkId=/^(?:(?:rock|moss|shade|spring|litter|crevice)(?:-[23])?|shelter-\d+|stone-shelf(?:-[23])?|shore-(?:[ab]|n|ne|e|se|s|sw|w))$/;
-const savedId=id=>typeof id==='string'&&landmarkId.test(id);
+const savedId=id=>id===Ruins.STEPS||typeof id==='string'&&landmarkId.test(id);
 function matches(p,id){
  if(!savedId(id))return false;
  const type=plans[p.species].type;
@@ -93,6 +93,7 @@ function candidates(s,p,preferred,bounds,maxDistance=Infinity){
  });
 }
 function siteUsable(s,p,site,q){
+ if(!matches(p,site))return false;
  const type=plans[p.species].type,z=landmark(s,site);
  if(!z||!outdoors(s,q)||!Space.walkable(s,q,p.id)||!dry(Objects.groundAt(s,q)))return false;
  if(type==='shade')return dry(z)&&s.climate.L>=35&&Social.shadeFactor(s,q)>=.35&&Objects.fits(s,p,site,q,'rest');
@@ -296,6 +297,8 @@ function validate(s){
  const tick=v=>Number.isSafeInteger(v)&&v>=0;
  const elapsed=v=>tick(v)&&v<=s.worldTick;
  const recordedDay=v=>tick(v)&&v<=day(s);
+ // Saved visits can reach the whole owned map, even when an area is hidden.
+ const travel=World.travel(s);
  for(const p of s.individuals){
   const h=p.hangout;
   if(h===undefined)continue;
@@ -304,7 +307,7 @@ function validate(s){
    h.favorite!==undefined&&!matches(p,h.favorite)||h.sample!==undefined&&(!matches(p,h.sample)||!recordedDay(h.sampleDay))||
    h.sample===undefined&&h.sampleDay!==undefined||h.lastDay!==undefined&&!recordedDay(h.lastDay)||
    h.nextAt!==undefined&&!tick(h.nextAt)||w!==undefined&&(!w||!matches(p,w.site)||!elapsed(w.at)||
-    !tick(w.layout)||!tick(w.seconds)||w.seconds<1||w.seconds>=PAUSE)||v!==undefined&&(!v||!matches(p,v.site)||!World.inside(s,v.point)||
+    !tick(w.layout)||!tick(w.seconds)||w.seconds<1||w.seconds>=PAUSE)||v!==undefined&&(!v||!matches(p,v.site)||!World.inside(s,v.point,travel)||
     !elapsed(v.start)||!elapsed(v.lastTick)||v.lastTick<v.start||!tick(v.layout)||!tick(v.seconds)||v.seconds>=PAUSE))
    throw Error('단골 자리 기록을 확인해 주세요.');
  }
