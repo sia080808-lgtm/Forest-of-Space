@@ -88,6 +88,63 @@ test('the world ticks through the real stair approach and treads before granting
  F.valid(s);
 });
 
+test('a well-fed meadow resident takes a local walk, looks at the arch, then picks a different stop',()=>{
+ const s=meadow(),p=s.individuals[0];
+ Object.assign(p,{x:1.57,y:3.89,B:58,energy:74,nutrition:65});
+ Objects.choose(s,p,()=>.54);
+ assert.equal(p.stroll?.meadowVisit,'arch');
+ const visit=p.stroll;
+ for(let i=0;i<25&&visit.arrivedAt==null;i++)F.step(s);
+ assert.ok(visit.arrivedAt!=null&&World.inside(s,p,World.accessTravel(s)));
+ assert.equal(Objects.strollPose(s,p)?.pose,'look');
+ const loaded=F.migrate(s,1);
+ assert.equal(Objects.strollPose(loaded,loaded.individuals[0])?.place,'wind-meadow');
+ while(p.stroll===visit)F.step(s);
+ assert.equal(p.lastMeadowVisit,'arch');
+ Objects.choose(s,p,()=>.54);
+ assert.ok(p.stroll?.meadowVisit&&p.stroll.meadowVisit!=='arch');
+ F.valid(s);
+});
+
+test('a well-fed meadow resident visits sunlit stairs for real photosynthesis and leaves for water',()=>{
+ const s=meadow(),p=s.individuals[0],steps=Ruins.rock(s);
+ steps.sun=75;
+ Object.assign(p,{x:2.47,y:4.70,B:55,energy:74,nutrition:65});
+ Objects.choose(s,p,()=>.30);
+ assert.equal(p.objectTask?.object,Ruins.STEPS);
+ const legs=new Set([p.objectTask.stairLeg]);
+ for(let i=0;i<24&&!p.objectArrived;i++){F.step(s);legs.add(p.objectTask?.stairLeg);}
+ assert.deepEqual([...legs].filter(Number.isInteger),[0,1,2]);
+ assert.ok(V.restingAt(p,'rock'));
+ const sunlight=steps.sun;
+ F.step(s);
+ assert.ok(p.motion.photosynthesizing);
+ assert.ok(steps.sun<sunlight+V.SUN.clear-1e-8);
+ s.world.meadowPuddles=Pools.active(s).map(q=>({...q,water:q.capacity}));
+ p.B=19;
+ for(let i=0;i<8&&!p.stroll?.puddle;i++)F.step(s);
+ assert.ok(Pools.isId(p.stroll?.puddle));
+ assert.equal(p.objectTask,undefined);
+ F.valid(s);
+});
+
+test('a meadow friend can leave a free outing for a reachable wall pocket in a gale',()=>{
+ const s=meadow(),p=s.individuals[0],wall=Ruins.active(s,'fortress-wall');
+ s.sunlight.balance=500;
+ F.placeStreamCrossing(s,{x:1.58,y:2.44});
+ Object.assign(p,{x:wall.x+.24,y:wall.y+.10,B:55,energy:72,nutrition:61});
+ const outing=Objects.option(s,p,Ruins.STEPS,'rest','free',true);
+ assert.ok(!outing.fail&&outing.free);
+ p.objectTask={...outing,serial:s.objects.nextSession++,since:s.worldTick,remaining:15,
+  deadline:s.worldTick+60,stalled:0,grade:2};
+ s.weather.wind=71;s.weather.wind_dir=-Math.PI/2;p.nextObjectChoice=s.worldTick;
+ Objects.choose(s,p,()=>.97);
+ assert.equal(p.objectTask,undefined);
+ assert.equal(p.stroll?.windbreak,wall.id);
+ assert.ok(F.Weather.wind(s,{...p,...p.stroll})<50);
+ F.valid(s);
+});
+
 test('the existing lizard chooses new stone crevices and loses a den when the object is put away',()=>{
  const s=meadow();s.climate.T=57;
  const den=Life.lizardSites(s).find(site=>site.key.startsWith('fortress-wall')&&site.side===1);
