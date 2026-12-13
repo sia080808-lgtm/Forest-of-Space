@@ -173,6 +173,41 @@ test('pond-bank tufts form staggered clusters outside the water and follow their
  assert.deepEqual(near(P.active(s)[2],after),near(P.active(s)[2],before));
 });
 
+test('meadow wind follows live silvergrass and changes body comfort without changing the forecast',()=>{
+ const s=meadow(),V=require('../../app/src/main/assets/web/vitals.js'),Weather=F.Weather;
+ const p=s.individuals[0],wet=F.MeadowPuddles.active(s)[2];
+ Admin.run(F,s,'season',1);Admin.run(F,s,'time','noon');Admin.run(F,s,'weather','sun');
+ Object.assign(s.weather,{kind:'sun',wind:32,wind_dir:0,transition:0});
+ Object.assign(s.climate,{T:76,L:79});
+ const field={...p,x:1.58,y:4.10},sheltered={...p,x:2.184,y:3.087},forest={...p,x:.50,y:.52};
+ const drought=JSON.stringify(s);
+ const withWestWind=G.windCover(s,sheltered);
+ assert.ok(withWestWind>.24&&withWestWind<=.30);
+ assert.equal(G.windCover(s,field),0);
+ assert.equal(G.windCover(s,wet),0);
+ assert.ok(Weather.outdoorWind(s,field)>s.weather.wind);
+ assert.ok(Weather.wind(s,sheltered)<Weather.outdoorWind(s,sheltered));
+ assert.equal(V.temperature(s,forest).value,V.temperature(s).value);
+ assert.ok(V.temperature(s,field).value<V.temperature(s,forest).value);
+ assert.equal(JSON.stringify(s),drought);
+ s.weather.wind_dir=Math.PI;
+ assert.ok(G.windCover(s,sheltered)<withWestWind-.07);
+ assert.equal(G.windCover(F.copyForTick(s),sheltered),G.windCover(s,sheltered));
+
+ Admin.run(F,s,'season',3);Admin.run(F,s,'time','noon');
+ s.weather.wind_dir=0;s.climate.T=33;
+ assert.ok(V.temperature(s,field).value<V.temperature(s,sheltered).value);
+ assert.ok(V.coldExposure(s,sheltered)<V.coldExposure(s,field));
+ Admin.run(F,s,'weather','sun');s.weather.wind=0;s.weather.transition=0;
+ assert.equal(Weather.wind(s,field),0);
+ assert.ok(Weather.feltAir(s,field)>s.climate.T);
+ Admin.run(F,s,'time','night');
+ assert.ok(Weather.feltAir(s,field)<s.climate.T);
+ Admin.run(F,s,'area','meadow',false);
+ assert.equal(G.windCover(s,sheltered),0);
+ assert.equal(Weather.feltAir(s,sheltered),s.climate.T);
+});
+
 test('bought grass grows in place, keeps its age when moved for free, and blocks overlapping purchases or puddles',()=>{
  let s=meadow();
  s.worldTick=2*E.YEAR+E.SEASON_LEN+300;

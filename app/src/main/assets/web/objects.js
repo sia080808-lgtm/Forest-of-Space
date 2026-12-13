@@ -2,6 +2,7 @@
 'use strict';
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 const MeadowPuddles=typeof module==='object'?require('./meadow-puddles.js'):globalThis.ForestMeadowPuddles;
+const Grass=typeof module==='object'?require('./silvergrass.js'):globalThis.ForestSilvergrass;
 const Gobi=typeof module==='object'?require('./meadow-gobi.js'):globalThis.ForestMeadowGobi;
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{trees:'ForestTrees',recruitment:'ForestRecruitment',friendship:'ForestFriendship',spatial:'ForestSpace',shelter:'ForestShelter','weather-care':'ForestWeatherCare',environment:'ForestEnvironment',social:'ForestSocial',litter:'ForestLitter',creatures:'ForestCreatures',traits:'ForestTraits',world:'ForestWorld',vitals:'ForestVitals',skills:'ForestSkills','lily-boat':'ForestLilyBoat','after-rain':'ForestAfterRain','creek-neighbors':'ForestCreekNeighbors'}[n]];
 const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
@@ -202,7 +203,7 @@ function sunnyIceBreak(s,p){
  // In the cool forest a settled sunny winter day reaches T=25 (35 - 15 + 5).
  return s.climate.T>=25&&p.energy>=60&&s.weather.kind==='sun'&&iceWeather(s);
 }
-function coldCall(s,p){const V=dep('vitals');if(!V.isCold(s)||dep('traits').ofPet(p).cold>=0||p.mounted)return false;if(sunnyIceBreak(s,p)||V.careActive(s,p,'warmth')&&V.temperature(s,p).value>=V.TEMPERATURE_BAND.lo)return false;if(dep('shelter').inside(s,p)||V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask.object)>0)return false;return true;}
+function coldCall(s,p){const V=dep('vitals');if(!V.isCold(s,p)||dep('traits').ofPet(p).cold>=0||p.mounted)return false;if(sunnyIceBreak(s,p)||V.careActive(s,p,'warmth')&&V.temperature(s,p).value>=V.TEMPERATURE_BAND.lo)return false;if(dep('shelter').inside(s,p)||V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask.object)>0)return false;return true;}
 // 1.2.1: a friend waits by 엘레판 for its leaf only when that can really happen (both healthy enough for a leaf umbrella,
 // 엘레판 outside and not tied up) or the umbrella is already over it; otherwise it takes cover like everyone else
 /* 1.2.19 (user: "우산문제도 pr"): two friends under 엘레판's leaf umbrella can stand right by the shelter door for the whole rain. A friend
@@ -252,7 +253,7 @@ function shelterRest(s,p,reason){
 function goalsDone(s,p,t){const n=needs(p);if(t.complete)return true;if(t.free)return t.remaining<=0;
  if(t.reason==='bundleMeal')return !Bundle().hasMeal(s,p)||n.water;
  if(t.reason==='safety')return dep('weather-care').wind(s,{...p,shelter:{phase:'outside'}})<50&&!p.wetRecovery&&!p.leafRecovery&&p.burden<40&&p.damage<10&&s.weather.wind<50;
- if(t.reason==='sleep')return !sleepTime(s,p);if(t.reason==='shelterRain')return !rainy(s);if(t.reason==='dry')return p.B<=dep('vitals').band(p).mid+2;if(t.reason==='warm'){const V=dep('vitals');return !V.isCold(s)||sunnyIceBreak(s,p)||
+ if(t.reason==='sleep')return !sleepTime(s,p);if(t.reason==='shelterRain')return !rainy(s);if(t.reason==='dry')return p.B<=dep('vitals').band(p).mid+2;if(t.reason==='warm'){const V=dep('vitals');return !V.isCold(s,p)||sunnyIceBreak(s,p)||
   V.careActive(s,p,'warmth')&&!dep('shelter').inside(s,p)&&V.temperature(s,p).value>=V.TEMPERATURE_BAND.lo;}
  if(t.reason==='water')return !n.water;if(t.reason==='nutrition')return !n.nutrition;
  if(kindOf(t.object)==='moss')return !n.energy&&!n.mood;
@@ -319,6 +320,19 @@ const feedingRate=p=>dep('vitals').COMPOST_FEED*dep('traits').ofPet(p).nutr;
 // pile has just made this tick, but keep the trace viable if no meal can be reached.
 const mealStock=(p,z)=>!!z&&z.U>=Math.min(10*feedingRate(p),Math.max(eps,50-p.nutrition));
 const inMeadow=(s,p)=>World.areaOpen(s,'meadow')&&p.y>=World.SOUTH_STREAM.end;
+const MEADOW_WIND_OFFSETS=[[.17,0],[-.17,0],[0,.105],[0,-.105],[.25,.10],[-.25,.10],[.25,-.10],[-.25,-.10]];
+function grassPocket(s,p,W){
+ if(!inMeadow(s,p)||W.outdoorWind(s,p)<23||Grass.windCover(s,p)>=.17)return null;
+ const Space=dep('spatial'),obstacles=Space.obstacles(s),current=W.wind(s,p);
+ for(const [dx,dy] of MEADOW_WIND_OFFSETS){
+  const q={x:p.x+dx,y:p.y+dy};
+  if(Grass.windCover(s,q)<.17||!Space.walkable(s,q,p.id,undefined,obstacles)||
+   !Space.segment(s,p,q,p.id,obstacles))continue;
+  const wind=W.wind(s,{...p,...q});
+  if(wind<58&&wind<=current-5)return {...q,windbreak:'silvergrass'};
+ }
+ return null;
+}
 function meadowMeal(s,p){
  const Space=dep('spatial');
  const piles=Gobi.piles(s).filter(z=>z.U>eps&&!litterPathCooling(s,p,z.id))
@@ -350,7 +364,7 @@ const LIFE_AREAS={
  lakeshore:{label:'호숫가',neighbors:['forest','south'],spots:[[1.42,.90],[2.36,1.13]]},
  south:{label:'남쪽 숲',neighbors:['forest','lakeshore','creek','meadow'],spots:[[1.39,1.60],[2.31,1.70]]},
  creek:{label:'시냇가',neighbors:['south','meadow'],spots:[[1.79,2.04],[1.86,2.83]]},
- meadow:{label:'억새숲',neighbors:['creek','south'],spots:[[1.56,3.48],[1.63,4.49]]}
+ meadow:{label:'억새숲',neighbors:['creek','south'],spots:[[1.56,3.48],[1.63,4.49],[.95,3.68],[2.20,3.55]]}
 };
 const AREA_MEMORY=2400,AREA_REVISIT=120;
 const DISCOVERY_SHORES=[{x:1.55,y:.82},{x:1.78,y:1.00},{x:2.50,y:1.07}];
@@ -719,7 +733,8 @@ function heatWalkThreshold(s){return dep('environment').season(s)==='summer'?HEA
 function trackHeat(s,p){
  const V=dep('vitals');
  const hot=heatWalkThreshold(s);
- if(s.climate.T<hot||!p.active||p.mounted||p.shelter?.facilityId||V.temperature(s,p).value<hot){
+ if(!p.active||p.mounted||p.shelter?.facilityId||
+    s.climate.T<hot&&!inMeadow(s,p)||V.temperature(s,p).value<hot){
   delete p.heatSince;
  }else p.heatSince??=s.worldTick;
 }
@@ -751,6 +766,12 @@ function heatDestination(s,p){
  if(World.liquidLake(s)){
   const near=World.nearShore(s,p);
   if(near)for(const [dx,dy] of [[0,0],[0,.06],[0,-.06],[.08,0],[-.08,0]])add(near.x+dx,near.y+dy,'shore');
+ }
+ if(inMeadow(s,p)&&dep('weather-care').outdoorWind(s,p)>=14){
+  for(const [dx,dy] of MEADOW_WIND_OFFSETS){
+   const q={x:p.x+dx,y:p.y+dy};
+   if(inMeadow(s,q)&&Grass.windCover(s,q)<.05)add(q.x,q.y,'breeze');
+  }
  }
  if(!spots.length)return null;
  const obs=S.obstacles(s),others=s.individuals.filter(q=>q!==p&&q.active&&!q.mounted),blocked=[];
@@ -870,20 +891,38 @@ function areaConditions(s,p){
  }
  return areas;
 }
+function weatherPreference(s,p,q,traits){
+ const W=dep('weather-care'),V=dep('vitals');
+ const site={x:q.x,y:q.y,id:p.id,active:true};
+ const shade=V.isDay(s)?dep('social').shadeFactor(s,site):0;
+ const warmth=55+((traits.light[0]+traits.light[1])/2-53)*.21-traits.cold*1.35;
+ const temperature=V.temperatureValue(s,site,1,shade),breeze=W.wind(s,site);
+ const field=W.meadowExposure(s,site),sunlight=s.climate.L*(1-shade)+8*field-4;
+ const lightCost=V.isDay(s)?Math.abs(sunlight-(traits.light[0]+traits.light[1])/2)*.046:0;
+ const hot=Math.max(0,temperature-warmth-5),cold=Math.max(0,warmth-9-temperature);
+ const windCost=Math.max(0,breeze-22)*(temperature>62?.018:.055)*traits.leaf;
+ const openSun=V.isDay(s)?field*(traits.hex.sun-3)*.58*clamp((sunlight-29)/40,0,1):0;
+ const summerBreeze=dep('environment').season(s)==='summer'?
+  field*1.65*clamp((s.climate.T-65)/10,0,1)*clamp((breeze-10)/22,0,1):0;
+ return openSun+summerBreeze-lightCost-.38*hot-(.18-.038*traits.cold)*cold-windCost;
+}
 function areaOuting(s,p,rng){
  // The linked map opens when there is a route beyond the southern forest's first clearing.
  if(!World.areaOpen(s,'creek')||!strollWeather(s)||s.weather.wind>=40||s.worldTick<(p.areaWalkAfter??0))return null;
  const current=lifeArea(s,p);
  if(!current)return null;
  p.areaWalkAfter=s.worldTick+50+Math.floor(rng(s,'behavior')*31);
- const Space=dep('spatial'),areas=areaConditions(s,p),here=areas[current];
+ const Space=dep('spatial'),areas=areaConditions(s,p),here=areas[current],traits=dep('traits').ofPet(p);
+ const comfort=q=>weatherPreference(s,p,q,traits);
+ const stops=id=>LIFE_AREAS[id].spots.map(([x,y])=>({x,y}));
+ const weather=id=>Math.max(...(id===current?[p,...stops(id)]:stops(id)).map(comfort));
  // A comfortable stop can become familiar, but its pull fades as visits get older.
  if(here.water>=.5&&here.food>=.45&&here.rest>=.65)
   (p.areaMemories??={})[current]=s.worldTick;
  const score=id=>{
   const row=areas[id],memory=p.areaMemories?.[id];
   const familiar=memory===undefined?0:.55*Math.max(0,1-(s.worldTick-memory)/AREA_MEMORY);
-  return 2*Math.min(1,row.water)+1.75*Math.min(1,row.food)+.9*Math.min(1,row.rest)+.36*row.bond+familiar-
+  return 2*Math.min(1,row.water)+1.75*Math.min(1,row.food)+.9*Math.min(1,row.rest)+.36*row.bond+familiar+weather(id)-
    .60*Math.max(0,row.crowd-1);
  };
  const exploring=rng(s,'behavior')<.12;
@@ -898,8 +937,9 @@ function areaOuting(s,p,rng){
   const {friend,anchors}=areas[id];
   const spots=Object.values(anchors).sort((a,b)=>Space.distance(p,a)-Space.distance(p,b));
   if(friend)spots.unshift({x:friend.x+Math.sign(p.x-friend.x||1)*.22,y:friend.y+.06});
-  spots.push(...LIFE_AREAS[id].spots.map(([x,y])=>({x,y})));
-  for(const q of spots){
+  const ranked=[...spots,...stops(id)].map((q,i)=>({q,score:comfort(q)-i*.26}));
+  ranked.sort((a,b)=>b.score-a.score);
+  for(const {q} of ranked){
    if(lifeArea(s,q)!==id||Space.distance(p,q)<STROLL.min||Space.onRock(s,q)||World.inWater(s,q)||
     id==='meadow'&&pools.some(z=>Math.hypot((q.x-z.x)/(z.rx+.025),(q.y-z.y)/(z.ry+.018))<1)||
     !Space.walkable(s,q,p.id)||s.individuals.some(other=>other!==p&&other.active&&
@@ -950,7 +990,7 @@ function meadowStairs(s,p,current){
 }
 function stairMorning(s,steps){
  return !!steps&&steps.sun>=10&&s.weather.kind==='sun'&&s.weather.wind<32&&!rainy(s)&&
-  dep('environment').timeKey(s)==='morning'&&dep('vitals').isCold(s)&&dry(s,Ruins.STEPS);
+  dep('environment').timeKey(s)==='morning'&&dep('vitals').isCold(s,steps)&&dry(s,Ruins.STEPS);
 }
 function stairHost(s,record){
  if(!record)return null;
@@ -1093,8 +1133,9 @@ function cancelCreekStroll(s,p,n){
  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return true;
 }
 function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(p.objectTask||!p.active||p.mounted){delete p.stroll;return null;}
- if(t.windbreak&&(t.layout!==s.layoutRevision||Ruins.windCover(s,t)<.22||s.weather.wind<50||
-  dep('weather-care').wind(s,{...p,...t})>=50||(t.arrivedAt!=null&&s.worldTick-t.arrivedAt>=t.linger))){
+ const inGrass=t.windbreak==='silvergrass';
+ if(t.windbreak&&(t.layout!==s.layoutRevision||(inGrass?Grass.windCover(s,t)<.15||s.weather.wind<16:Ruins.windCover(s,t)<.22||s.weather.wind<50)||
+  dep('weather-care').wind(s,{...p,...t})>=(inGrass?58:50)||(t.arrivedAt!=null&&s.worldTick-t.arrivedAt>=t.linger))){
   delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return null;
  }
  if(t.windbreak&&t.arrivedAt!=null)return {kind:'rest',distance:0};
@@ -1334,7 +1375,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
   const interrupted=t.layout!==s.layoutRevision||!heatWeather(s,p)||n.water||n.nutrition||n.energy||
    p.skill||p.skillHold||p.shelter?.facilityId||p.shelterRequest||p.objectTask||
    p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=10||p.B>V.band(p).hi;
-  const noLongerHot=t.arrivedAt==null&&(s.climate.T<heatWalkThreshold(s)||
+  const noLongerHot=t.arrivedAt==null&&(s.climate.T<heatWalkThreshold(s)&&!inMeadow(s,p)||
    V.careActive(s,p,'wind')&&V.temperature(s,p).value<=V.TEMPERATURE_BAND.hi);
   if(!interrupted&&!noLongerHot)return;
   endHeatWalk(s,p);
@@ -1369,6 +1410,9 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  // elsewhere instead of waiting all night (sleep, rain, a free visit); a tired friend or one sheltering from a storm keeps waiting.
  {const c=p.objectTask;if(c&&c.object==='shelter'&&['sleep','shelterRain','free','warm','safety'].includes(c.reason)&&(p.shelter?.phase==='waitingOutside'&&['crowd','capacity'].includes(p.shelter.waitReason)||blockedDoor(p))){c.fullWait=(c.fullWait||0)+1;if(c.fullWait>=8){const door=blockedDoor(p);release(s,p,'full');p.restCooldown=s.worldTick+(door?300:120);p.nextObjectChoice=0;}}}
  const danger=safetyNeed(s,p);
+ if(p.stroll?.windbreak==='silvergrass'&&(Object.values(n).some(Boolean)||p.shelterRequest||p.skill||p.skillHold||heavyRain(s,p)||sleepTime(s,p))){
+  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;
+ }
  if(p.stroll?.windbreak)return;
  let current=p.objectTask;
  if(current?.reason==='stairsTogether'){
@@ -1459,16 +1503,19 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
   const z=patch(s,p.guideTo.id??p.guideTo.kind);
   if(p.guideTo.kind==='spring'?!(z?.water>=1):!(z?.W>0))delete p.guideTo;
  }
+ const Space=dep('spatial');
+ const wall=danger&&(!current||current.free)&&W.wind(s,p)>=60&&p.burden<60&&!heavyRain(s,p)&&!coldCall(s,p)&&
+  Ruins.windPocket(s,p,q=>Space.walkable(s,q,p.id)&&Space.route(s,p,q,p.id));
+ const grass=!wall&&(!current||current.free)&&!Object.values(n).some(Boolean)&&!p.skill&&!p.skillHold&&!p.shelterRequest&&
+  !p.shelter?.facilityId&&!sleepTime(s,p)&&!heavyRain(s,p)&&(danger||coldCall(s,p))&&grassPocket(s,p,W);
+ const pocket=wall||grass;
+ if(pocket){
+  if(current)release(s,p,'replace');
+  delete p.walkPlan;delete p.objectWait;
+  p.stroll={...pocket,layout:s.layoutRevision,since:s.worldTick,deadline:s.worldTick+(grass?15:30),linger:grass?14:15};
+  p.action='wander';p.target=null;return;
+ }
  if(danger){
-  const Space=dep('spatial');
-  const pocket=(!current||current.free)&&W.wind(s,p)>=60&&p.burden<60&&!heavyRain(s,p)&&!coldCall(s,p)&&World.areaOpen(s,'meadow')&&
-   Ruins.windPocket(s,p,q=>Space.walkable(s,q,p.id)&&Space.route(s,p,q,p.id));
-  if(pocket){
-   if(current)release(s,p,'replace');
-   delete p.walkPlan;
-   p.stroll={...pocket,layout:s.layoutRevision,since:s.worldTick,deadline:s.worldTick+30,linger:15};
-   p.action='wander';p.target=null;delete p.objectWait;return;
-  }
   for(const id of ['shelter','rock','crevice'])add(id,'rest','safety');
  }
  // SRS v2.36 SK-03: a friend 베이치 showed water to goes only there (no wasted walk to an empty spring)
@@ -1779,7 +1826,10 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  const t=p.objectTask,w=p.objectWait;
  if(t?.reason==='stairsTogether'&&stairHost(s,t.stairCompanion))
   return t.arrived?'고성 계단에서 친구와 몸을 녹이고 있어요':'친구 곁에서 쉬려고 고성 계단을 올라가고 있어요';
- if(p.stroll?.windbreak&&!t)return p.stroll.arrivedAt==null?'돌담 뒤로 바람을 피해 가고 있어요':'고성 잔해 뒤에서 바람을 피하고 있어요';
+ if(p.stroll?.windbreak&&!t){
+  if(p.stroll.windbreak==='silvergrass')return p.stroll.arrivedAt==null?'억새 사이로 바람을 피해 가고 있어요':'억새 속에서 바람을 피하고 있어요';
+  return p.stroll.arrivedAt==null?'돌담 뒤로 바람을 피해 가고 있어요':'고성 잔해 뒤에서 바람을 피하고 있어요';
+ }
  if(t?.object===Ruins.STEPS)return !p.objectArrived?'고성 계단을 올라가고 있어요':dep('vitals').isCold(s)&&dep('vitals').rockSun(s,Ruins.STEPS)>0?'따뜻한 돌계단 위에서 몸을 녹이고 있어요':'고성 계단 위에서 볕을 쬐고 있어요';
  if(p.stroll?.perch&&!t){
   const trees=dep('trees'),type=trees.kind(p.stroll.perch),name=trees.TYPES[type].name;
@@ -1818,6 +1868,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   return p.stroll.arrivedAt==null?area+' 쪽으로 걸어가고 있어요':area+'에서 잠깐 쉬어 가요';
  }
  if(p.stroll?.heat&&!t){
+  if(p.stroll.heat==='breeze')return p.stroll.arrivedAt==null?'바람이 잘 드는 곳으로 가고 있어요':'시원한 바람을 쐬고 있어요';
   const shore=p.stroll.heat==='shore';
   return p.stroll.arrivedAt==null?(shore?'더위를 식히러 호숫가로 가고 있어요':'더위를 식히러 그늘로 가고 있어요'):
    (shore?'호숫가에 앉아 더위를 식히고 있어요':'그늘에 앉아 더위를 식히고 있어요');
@@ -1944,7 +1995,7 @@ function validate(s){
     stroll.invitedBy===p.id||slot==null||stroll.arrivedAt!=null))throw Error('돌 선반 빈자리 초대 기록을 확인해 주세요.');
   if(p.heatSince!==undefined&&(!Number.isSafeInteger(p.heatSince)||p.heatSince<0||p.heatSince>s.worldTick)||
    p.heatAfter!==undefined&&(!Number.isSafeInteger(p.heatAfter)||p.heatAfter<0)||
-   stroll?.heat!==undefined&&(!['shade','shore'].includes(stroll.heat)||!Number.isSafeInteger(stroll.layout)||stroll.layout<0||
+   stroll?.heat!==undefined&&(!['shade','shore','breeze'].includes(stroll.heat)||!Number.isSafeInteger(stroll.layout)||stroll.layout<0||
     stroll.layout>s.layoutRevision||!Number.isSafeInteger(stroll.linger)||stroll.linger<1||
     !Number.isSafeInteger(stroll.since)||!Number.isSafeInteger(stroll.deadline)||stroll.deadline<=stroll.since))
    throw Error('더위를 식히는 산책 기록을 확인해 주세요.');

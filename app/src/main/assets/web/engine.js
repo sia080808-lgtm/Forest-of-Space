@@ -38,7 +38,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.93', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.94', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -209,7 +209,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   if(!region||kind.region&&region!==kind.region)continue;
   discovery(s,id,kind.text,true,{viewPoint:{x:point.x,y:point.y},viewContext});
  }
- if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
+ if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||W.wind(s,p)>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
  const recordMeeting=(activity,a,b,{x,y},place,arrival)=>{
   PlaceMemories.meeting(s,activity,a,b,place,arrival);
   event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
@@ -302,7 +302,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const weatherDamage=W.physiology(s,p,{safeCare:p.mounted,rootPressure:Creatures.rootPressure(s,p)});
   // SRS v2.28 species traits: weather mood (cold or snow / rain on the friend), and 엘레판's tank bonus while its open
   // leaf shelters a friend. Not under a shelter roof or on the mount, where the weather does not reach the friend.
-  if(!Sh.inside(s,p)&&!p.mounted){if(tr.cold&&Vit.isCold(s))p.mood=clamp(p.mood+tr.cold*Vit.coldExposure(s,p)/60);if(tr.rain&&(p.weatherExposure?.rain||0)>0)p.mood=clamp(p.mood+tr.rain/60);
+  if(!Sh.inside(s,p)&&!p.mounted){if(tr.cold&&Vit.isCold(s,p))p.mood=clamp(p.mood+tr.cold*Vit.coldExposure(s,p)/60);if(tr.rain&&(p.weatherExposure?.rain||0)>0)p.mood=clamp(p.mood+tr.rain/60);
    if(p.species==='neolbi'&&p.mood<Traits.TANK_MOOD_MAX&&s.social?.sessions?.some(a=>a.type==='CANOPY'&&a.ids[0]===p.id&&a.phase==='rest'))p.mood=Math.min(Traits.TANK_MOOD_MAX,p.mood+Traits.TANK_MOOD/60);}
   // SRS v2.34 능력치: bands, photosynthesis growth, drying, compost, mood and leaf damage folded into 기운 (vitals.js)
   const photosynthesis=Vit.step(s,p,{light:light(s,p),inside:Sh.inside(s,p),moving:!!(p.objectTask&&!p.objectArrived||p.stroll&&!p.stroll.arrivedAt||p.warmVisit&&!p.warmVisit.until||p.firstLife?.goal&&Space.distance(p,p.firstLife.goal)>.001||p.hangout?.visit?.lastTick===s.worldTick-1&&Space.distance(p,p.hangout.visit.point)>.001),held:held===p.id||participants.has(p.id)||Swim.busy(s,p.id),ledger:s.ledger});
@@ -1188,22 +1188,7 @@ function previewMeadowRuin(s,point){
  return ruin;
 }
 
-function meadowObstructions(s,puddles=MeadowPuddles.active(s),ruin=World.meadowRuin(s)){
- const box=(p,rx,ry)=>({id:p.id,x0:p.x-rx,x1:p.x+rx,y0:p.y-ry,y1:p.y+ry});
- const blocks=puddles.map(p=>({id:p.id,...MeadowPuddles.footprint(p,.92)}));
- if(ruin)blocks.push({id:ruin.id,...World.meadowRuinFootprint(ruin)});
- for(const p of Ruins.placed(s))blocks.push({id:p.id,...Ruins.footprint(p)});
- for(const tree of Trees.active(s))if(tree.y>World.SOUTH_STREAM.end-.2)blocks.push({id:tree.id,...Trees.extent(tree)});
- for(const f of s.shelters.facilities)if(f.y>World.SOUTH_STREAM.end-.2){
-  const points=Sh.polygon(f),xs=points.map(p=>p.x),ys=points.map(p=>p.y);
-  blocks.push({id:f.id,x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)});
- }
- for(const p of s.patches)if(p.y>World.SOUTH_STREAM.end-.1)blocks.push(box(p,.095,.043));
- for(const p of Obj.springs(s))if(p.y>World.SOUTH_STREAM.end-.1)blocks.push(box({...p,id:Obj.objectId(p)},.10,.045));
- for(const p of World.stoneShelves(s))if(p.y>World.SOUTH_STREAM.end-.1)
-  blocks.push({id:p.id,...World.shelfBounds(p)});
- return blocks;
-}
+const meadowObstructions=Silvergrass.obstructions;
 const silvergrassClash=(s,box)=>Silvergrass.active(s).some(p=>World.boxesOverlap(box,Silvergrass.footprint(p)));
 const silvergrassClashMessage='심은 억새를 먼저 옮겨주세요.';
 function previewSilvergrass(s,point,id){
@@ -1598,6 +1583,7 @@ function welcomeNeolbi(s){
 
 function copyForTick(s){
  const next=Trees.copyForTick(s,clone(s));
+ Silvergrass.copyWindForTick(s,next);
  if(s.world?.waterway)next.world.waterway=s.world.waterway;
  return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,QuietSocial.copyForTick(s,next))));
 }

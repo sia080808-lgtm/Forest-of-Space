@@ -6,6 +6,41 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
 
+test('wall and stair snow stays on the upper stone faces and recedes into smaller patches',async()=>{
+ const {createCanvas,loadImage}=require('@napi-rs/canvas');
+ const path=require('node:path'),web=path.resolve(__dirname,'../../app/src/main/assets/web');
+ const sandbox={document:{createElement:()=>createCanvas(1,1)}};
+ vm.runInNewContext(fs.readFileSync(path.join(web,'fortress-vines.js'),'utf8'),sandbox);
+ const draw=sandbox.ForestFortressVines.drawSnow;
+ for(const [id,faces] of [
+  ['fortress-wall',[[100,105],[204,129],[371,42]]],
+  ['fortress-steps',[[292,28],[251,103],[182,163],[165,239]]]
+ ]){
+  const art=await loadImage(path.join(web,'assets/forest',id+'.webp'));
+  const {width,height}=art,canvas=createCanvas(width,height),c=canvas.getContext('2d');
+  const pixels=()=>c.getImageData(0,0,width,height).data;
+  c.drawImage(art,0,0);const silhouette=pixels();
+  const render=(amount,flip=false)=>{
+   c.clearRect(0,0,width,height);c.save();
+   if(flip){c.translate(width,0);c.scale(-1,1);}
+   draw(c,id,amount,[0,0,width,height],art);c.restore();
+   return pixels();
+  };
+  const full=render(1),thaw=render(.44),empty=render(.02),mirrored=render(1,true);
+  let winterArea=0,springArea=0;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const at=(y*width+x)*4+3;
+   if(full[at]>40){winterArea++;a.ok(silhouette[at]>30,'snow cannot float off '+id);}
+   if(thaw[at]>40)springArea++;
+   a.equal(empty[at],0);
+   a.equal(full[at],mirrored[(y*width+width-x-1)*4+3]);
+  }
+  a.ok(winterArea>1000&&springArea>50&&springArea<winterArea*.65);
+  for(const [x,y] of faces)a.ok(full[(y*width+x)*4+3]>65,'snow at '+id+' '+x+','+y);
+  a.equal(full[(173*width+380)*4+3],0,'vertical face keeps its stone colour');
+ }
+});
+
 test('the scrolling map keeps its width through unlocks and isolates the creek editor handles',()=>{
  const {scene,s,sandbox}=sceneFixture(),W=F.World,cam=scene.camera;
  const admin=require('../../app/src/main/assets/web/admin.js');

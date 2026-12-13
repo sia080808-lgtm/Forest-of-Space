@@ -4,6 +4,8 @@
  if(typeof module==='object')module.exports=api;else root.ForestSilvergrass=api;
 })(globalThis,function(World,Puddles){
 'use strict';
+const dep=name=>typeof module==='object'?require('./'+name+'.js'):globalThis[
+ {environment:'ForestEnvironment','fortress-ruins':'ForestFortressRuins',objects:'ForestObjects',shelter:'ForestShelter',trees:'ForestTrees'}[name]];
 const SEASON=3600, GROWTH=SEASON*2;
 const ROTATION=10, SAMPLE=60, MAX_SLOTS=60, LIMIT=30, NAME='은빛 억새';
 const GOBI_SITE_LIMIT=12, GOBI_SPROUT_LIMIT=2;
@@ -13,6 +15,7 @@ const STAGES=Object.freeze([
  Object.freeze({stage:3,width:1,height:1}),
 ]);
 const clamp=value=>Math.max(0,Math.min(1,value));
+const ease=value=>{const t=clamp(value);return t*t*(3-2*t);};
 function unit(value){
  let n=Math.imul(value^value>>>16,0x7feb352d);
  n=Math.imul(n^n>>>15,0x846ca68b);
@@ -108,6 +111,23 @@ function place(s,pose,cal){
 }
 
 const inBox=(p,b)=>p.x>=b.x0&&p.x<=b.x1&&p.y>=b.y0&&p.y<=b.y1;
+function obstructions(s,puddles=Puddles.active(s),ruin=World.meadowRuin(s)){
+ const R=dep('fortress-ruins'),T=dep('trees'),Sh=dep('shelter'),O=dep('objects');
+ const box=(p,rx,ry)=>({id:p.id,x0:p.x-rx,x1:p.x+rx,y0:p.y-ry,y1:p.y+ry});
+ const blocks=puddles.map(p=>({id:p.id,...Puddles.footprint(p,.92)}));
+ if(ruin)blocks.push({id:ruin.id,...World.meadowRuinFootprint(ruin)});
+ for(const p of R.placed(s))blocks.push({id:p.id,...R.footprint(p)});
+ for(const tree of T.active(s))if(tree.y>World.SOUTH_STREAM.end-.2)blocks.push({id:tree.id,...T.extent(tree)});
+ for(const f of s.shelters.facilities)if(f.y>World.SOUTH_STREAM.end-.2){
+  const points=Sh.polygon(f),xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+  blocks.push({id:f.id,x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)});
+ }
+ for(const p of s.patches)if(p.y>World.SOUTH_STREAM.end-.1)blocks.push(box(p,.095,.043));
+ for(const p of O.springs(s))if(p.y>World.SOUTH_STREAM.end-.1)blocks.push(box({...p,id:O.objectId(p)},.10,.045));
+ for(const p of World.stoneShelves(s))if(p.y>World.SOUTH_STREAM.end-.1)
+  blocks.push({id:p.id,...World.shelfBounds(p)});
+ return blocks;
+}
 function contact(p,blocks){
  let front=false;
  for(const b of blocks){
@@ -164,6 +184,67 @@ function withReplanted(base,s,cal){
 }
 
 const rootDistance=(p,q)=>Math.hypot(p.x-q.x,1.6*(p.y-q.y));
+function archDepth(p,arch){return arch&&p.y-arch.y>=-.09&&p.y-arch.y<=.16;}
+const archGap=(p,arch)=>archDepth(p,arch)&&Math.abs(p.x-arch.x)<.071;
+function renderedTufts(roots,cal,pools,blocks,owned,end,draft){
+ const background=roots.filter(p=>!pools.some(q=>nearBank(p,q))&&!owned.some(q=>rootDistance(p,q)<.12));
+ const planted=owned.map((p,i)=>({...p,planted:true,seed:520+(Number(p.id?.split('-').at(-1))||i),
+  width:.31,opacity:p===draft?.72:1,low:false,growthStart:p.growthStart??growthClock(cal)}));
+ const rendered=[];
+ for(const plant of [...background,...bankTufts(pools,blocks,owned,end,cal.year),...planted]){
+  const position=plant.planted?null:contact(plant,blocks);
+  if(position==='behind')continue;
+  const style=appearance(plant,cal),front=position==='front';
+  rendered.push({...plant,style:{...style,height:style.height*(front?.66:1)},front,low:plant.low||front});
+ }
+ return rendered;
+}
+
+const windBeds=new WeakMap(),WIND_CELL=.24;
+function copyWindForTick(from,to){
+ const index=windBeds.get(from);
+ if(index)windBeds.set(to,index);
+}
+function windBed(s){
+ const cal=dep('environment').calendar(s),lower=World.areaOpen(s,'lower');
+ const key=[lower,s.layoutRevision,cal.year,cal.id,Math.floor(cal.into/48),s.world.silvergrassWind?.[cal.year]?.slot,
+  s.world.silvergrassGobiSites?.year===cal.year].join(':');
+ const cached=windBeds.get(s);
+ if(cached?.key===key)return cached;
+ const end=lower?World.LOWER_SCROLL_END:World.SOUTH_SCROLL_END,pools=Puddles.active(s),arch=World.meadowRuin(s);
+ const roots=withReplanted(layout(meadowAnchors(lower),cal.year,s.world.silvergrassWind,end),s,cal),cells=new Map();
+ const render=renderedTufts(roots,cal,pools,obstructions(s,pools,arch),active(s),end);
+ for(const p of render){
+  if(p.y<World.SOUTH_STREAM.end||archGap(p,arch))continue;
+  const short=p.low||archDepth(p,arch)&&p.y>=arch.y&&Math.abs(p.x-arch.x)<.065+p.width*.36;
+  const spread=p.width*p.style.width,screen=p.style.height*p.style.opacity*p.opacity*(short?.47:1);
+  if(spread*screen<.025)continue;
+  const x=Math.floor(p.x/WIND_CELL),y=Math.floor(p.y*1.6/WIND_CELL);
+  const bucket=cells.get(x+':'+y)??[];
+  bucket.push({x:p.x,y:p.y,spread,screen});cells.set(x+':'+y,bucket);
+ }
+ const bed={key,cells,pools};windBeds.set(s,bed);return bed;
+}
+function windCover(s,q){
+ if(!World.areaOpen(s,'meadow')||q.y<World.SOUTH_STREAM.end+.06||
+    Math.abs(q.x-Puddles.trailX(q.y-.04))<.086||World.streamFlooded(s,q))return 0;
+ const {cells,pools}=windBed(s);
+ if(pools.some(p=>bankDistance(q,p,.009,.004)<1))return 0;
+ const direction=s.weather.wind_dir??0,dx=Math.cos(direction),dy=Math.sin(direction);
+ const ix=Math.floor(q.x/WIND_CELL),iy=Math.floor(q.y*1.6/WIND_CELL);
+ let density=0;
+ for(let y=iy-2;y<=iy+2;y++)for(let x=ix-2;x<=ix+2;x++){
+  const bucket=cells.get(x+':'+y);
+  if(!bucket)continue;
+  for(const p of bucket){
+   const rx=q.x-p.x,ry=(q.y-p.y)*1.6,down=rx*dx+ry*dy,cross=Math.abs(rx*dy-ry*dx);
+   const reach=.075+p.spread*.90,side=.034+p.spread*.47;
+   if(down<-.022||down>=reach||cross>=side)continue;
+   density+=p.screen*ease((down+.022)/.065)*(1-ease((down-reach*.23)/(reach*.77)))*(1-ease(cross/side));
+  }
+ }
+ return .30*ease(density/1.18);
+}
 function rememberGobiSoil(s,soil){
  if(!dryGround(soil,World.SOUTH_SCROLL_END,.06))return;
  const year=soil.year+1;
@@ -288,5 +369,6 @@ function meadowAnchors(lower){
  return beds.get(lower);
 }
 return {LIMIT,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
- meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant,rememberGobiSoil,growGobiShoots};
+ meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant,rememberGobiSoil,growGobiShoots,
+ obstructions,renderedTufts,archGap,windCover,copyWindForTick};
 });

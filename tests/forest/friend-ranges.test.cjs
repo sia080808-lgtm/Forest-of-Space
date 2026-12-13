@@ -80,6 +80,51 @@ test('regional trips respect the real creek crossing and give way to an urgent d
  F.valid(s);
 });
 
+test('the same friend changes regional choice with the weather through the existing route',()=>{
+ const start={x:1.76,y:2.05};
+ const base=forest({wet:false,point:start}),p=base.individuals[0];
+ Admin.run(F,base,'time','noon');
+ p.species='jureong';p.B=61;p.nutrition=64;p.energy=80;
+ const calm=F.clone(base),windy=F.clone(base);
+ Object.assign(calm.climate,{T:57,L:83});
+ Object.assign(calm.weather,{kind:'sun',transition:0,wind:4,wind_dir:0});
+ Object.assign(windy.climate,{T:65,L:48});
+ Object.assign(windy.weather,{kind:'cloud',transition:0,wind:32,wind_dir:0});
+ const [a]=calm.individuals,[b]=windy.individuals;
+ choose(calm,a);choose(windy,b);
+ assert.equal(a.stroll?.areaVisit,'south');
+ assert.equal(b.stroll?.areaVisit,'meadow');
+ assert.ok(Space.route(windy,b,b.stroll,b.id).some(q=>World.inStream(windy,q)));
+ assert.equal(b.id,a.id);
+ assert.equal(b.home,undefined);
+ b.B=17;
+ F.step(windy);
+ assert.equal(b.stroll?.areaVisit,undefined);
+ assert.equal(b.action,'drink');
+ F.valid(windy);
+});
+
+test('a cold friend walks into silvergrass and can leave the windbreak when thirsty',()=>{
+ const s=forest({wet:true,point:{x:2.33,y:3.55}}),p=s.individuals[0];
+ Admin.run(F,s,'season',3);Admin.run(F,s,'time','noon');
+ Object.assign(s.climate,{T:35,L:62});
+ Object.assign(s.weather,{kind:'sun',wind:32,wind_dir:0,transition:0,remaining:240});
+ const exposed=F.Weather.wind(s,p);
+ choose(s,p);
+ const target=p.stroll;
+ assert.equal(target?.windbreak,'silvergrass');
+ assert.ok(F.Weather.wind(s,{...p,...target})<=exposed-5);
+ for(let i=0;i<13&&target.arrivedAt==null;i++)F.step(s);
+ assert.ok(target.arrivedAt!=null);
+ assert.ok(F.dist(p,target)<.005);
+ assert.ok(F.Weather.wind(s,p)<exposed);
+ p.B=17;
+ F.step(s);
+ assert.notEqual(p.stroll?.windbreak,'silvergrass');
+ assert.equal(p.action,'drink');
+ F.valid(s);
+});
+
 function companions({bond=true,reverse=false,idle=false}={}){
  const s=forest(),a=s.individuals[0],b={...F.clone(a),id:'creek-buddy',name:'엘리시',species:'bonbon'},t=s.worldTick;
  s.individuals.push(b);

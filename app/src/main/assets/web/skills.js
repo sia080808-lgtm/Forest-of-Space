@@ -346,20 +346,20 @@ function madiDestination(s,p,r,t){
  return false;
 }
 function startMadi(s,p,ctx,postpone=false){
- const V=dep('vitals'),cold=V.isCold(s),mode=cold?'warmth':'wind',key=cold?'warmth':'climate';
- if(!ready(s,p,key)||(cold?Warm.full(s,p):s.climate.T<=V.TEMPERATURE_BAND.hi))return false;
  const S=dep('spatial'),radius=SK.climate.reach;
  const candidates=[];
  for(const r of s.individuals){
   if(!r.active||r===p)continue;
   const distance=S.distance(p,r);
-  if(distance>radius||!madiTarget(s,p,r,ctx,mode)||
-   s.individuals.some(q=>q.skill?.k==='climate'&&q.skill.target===r.id))continue;
+  if(distance>radius||s.individuals.some(q=>q.skill?.k==='climate'&&q.skill.target===r.id))continue;
   const need=madiNeed(s,r);
-  if(need)candidates.push({r,need,distance});
+  if(!need)continue;
+  const mode=need<0?'warmth':'wind',key=need<0?'warmth':'climate';
+  if(ready(s,p,key)&&(need>0||!Warm.full(s,p))&&madiTarget(s,p,r,ctx,mode))candidates.push({r,need,distance,mode,key});
  }
  candidates.sort((a,b)=>Math.abs(b.need)-Math.abs(a.need)||a.distance-b.distance||a.r.id.localeCompare(b.r.id));
  const cand=candidates[0];if(!cand)return false;
+ const {mode,key}=cand;
  const task={k:'climate',target:cand.r.id,mode,phase:'go',start:s.worldTick};
  if(!madiDestination(s,p,cand.r,task)){rest(s,p,key,SK.climate.retry);return false;}
  if(p.objectTask?.free)dep('objects').release(s,p,'interrupt');

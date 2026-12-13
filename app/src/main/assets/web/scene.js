@@ -3782,7 +3782,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(this.meadowSnowLayer){
    const snow=this.groundSnowLayer?.settled??0;
    if(id===Forest.World.MEADOW_RUIN.id)ForestEffects.ruinSnow(c,snow,...rect);
-   else edge?.drawSnow(c,id,snow,rect);
+   else{
+    const thaw=cal?.id==='spring'?gentle(cal.blend??1):0;
+    edge?.drawSnow(c,id,snow*(1-.31*thaw),rect,art);
+   }
   }
   if(!this.pickClip){
    const low=this.assets.windMeadowGrassLow;
@@ -3995,19 +3998,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(this.silvergrassPaint?.key!==layoutStamp){
    const blocks=Forest.meadowObstructions(s,pools,arch).filter(q=>q.id!==fortressDraft?.id);
    if(fortressDraft)blocks.push(Forest.Ruins.footprint(fortressDraft));
-   const roots=this.silvergrassLayout.roots.filter(p=>
-    !pools.some(q=>G.nearBank(p,q))&&!owned.some(q=>Math.hypot(p.x-q.x,(p.y-q.y)*1.6)<.12));
-   const bank=G.bankTufts(pools,blocks,owned,end,year);
-   const plantRows=owned.map((p,i)=>({...p,planted:true,seed:520+(Number(p.id?.split('-').at(-1))||i),
-    width:.31,opacity:p===grassDraft?.72:1,low:false,growthStart:p.growthStart??G.growthClock(cal)}));
-   const rendered=[];
-   for(const plant of [...roots,...bank,...plantRows]){
-    const contact=plant.planted?null:G.contact(plant,blocks);
-    if(contact==='behind')continue;
-    const style=G.appearance(plant,cal);
-    const front=contact==='front';
-    rendered.push({...plant,style:{...style,height:style.height*(front?.66:1)},front,low:plant.low||front});
-   }
+   const rendered=G.renderedTufts(this.silvergrassLayout.roots,cal,pools,blocks,owned,end,grassDraft);
    const cover=rendered.flatMap(p=>{
     const width=p.width*p.style.width*p.style.opacity*p.style.height;
     return !p.low&&width>=.20?[{...p,width}]:[];
@@ -5058,7 +5049,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // pose; one resting on the sun rock while it holds sun shows 볕 쬐기 (with the bigger light motes when it also photosynthesises)
    let photoOnRock=false;{const V=typeof ForestVitals!=='undefined'?ForestVitals:null;if(V&&p!==guest&&s.mode==='game'){const g=V.photoGrade(s,p,Forest.light(s,p),Forest.Shelter.inside(s,p));
     // on the rock: 볕 쬐기 only when the rock warms it (a cold day), 슈퍼 광합성 (big motes) whenever it photosynthesises there
-    if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask?.object)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s)?'bask':photoOnRock?'photo':'rest';}
+    if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask?.object)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s,p)?'bask':photoOnRock?'photo':'rest';}
     else if(kind==='idle'&&!crossingLook&&!(strollPose?.pose==='look'&&(p.stroll?.south||strollPose.place==='shore'||strollPose.place==='creek'||strollPose.place==='wind-meadow'))&&(g==='good'||g==='near'||g==='strong'&&motion?.photosynthesizing)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.hangout&&!motion.distance)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
    if(placement.pose)kind=placement.pose;
    const friendship=moment?moment.friendship?.[p.id]:globalThis.ForestFriendship?.pose(s,p);

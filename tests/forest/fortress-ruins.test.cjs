@@ -57,7 +57,8 @@ test('a zelkova can be planted behind a new ruin and the leeside follows the win
  const probe={...s.individuals[0],...point};
  assert.ok(F.Weather.wind(s,probe)<55);
  s.weather.wind_dir=Math.PI/2;
- assert.equal(F.Weather.wind(s,probe),78);
+ assert.equal(Ruins.windCover(s,probe),0);
+ assert.ok(F.Weather.wind(s,probe)>76&&F.Weather.wind(s,probe)<=F.Weather.outdoorWind(s,probe));
  assert.ok(World.meadowTreeSite(s,point));
  s.sunlight.balance=95;
  const tree={...point,id:F.Trees.nextId(s,'zelkova')};
@@ -193,12 +194,13 @@ test('a meadow friend can leave a free outing for a reachable wall pocket in a g
  const s=meadow(),p=s.individuals[0],wall=Ruins.active(s,'fortress-wall');
  s.sunlight.balance=500;
  F.placeStreamCrossing(s,{x:1.58,y:2.44});
- Object.assign(p,{x:wall.x+.24,y:wall.y+.10,B:55,energy:72,nutrition:61});
+ Object.assign(p,{x:wall.x+.28,y:wall.y,B:55,energy:72,nutrition:61});
  const outing=Objects.option(s,p,Ruins.STEPS,'rest','free',true);
  assert.ok(!outing.fail&&outing.free);
  p.objectTask={...outing,serial:s.objects.nextSession++,since:s.worldTick,remaining:15,
   deadline:s.worldTick+60,stalled:0,grade:2};
  s.weather.wind=71;s.weather.wind_dir=-Math.PI/2;p.nextObjectChoice=s.worldTick;
+ assert.ok(F.Weather.wind(s,p)>=60);
  Objects.choose(s,p,()=>.97);
  assert.equal(p.objectTask,undefined);
  assert.equal(p.stroll?.windbreak,wall.id);

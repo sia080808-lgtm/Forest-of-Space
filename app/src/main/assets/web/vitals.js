@@ -59,6 +59,7 @@ function sleepTime(s,p){const t=dayTime(s);if(t>=750&&t<1050)return true;if(!p)r
 // 1.0.1 (user: "맑은 날은 분당 5, 흐린 날은 분당 2"): the rock fills faster so it still holds some sun in a cloudy winter
 const SUN=Object.freeze({clear:5/60,cloud:2/60,use:2/60}),ROCK_BOOST=1.5;
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
+const Weather=()=>typeof module==='object'?require('./weather-care.js'):globalThis.ForestWeatherCare;
 function rockSun(s,id='rock'){const r=Obj().patch(s,id);return r&&Number.isFinite(r.sun)?r.sun:0;}   // read only (cards and the screen call it)
 function sunStep(s,light){
  for(const r of Obj().patchesOf(s,'rock')){
@@ -86,12 +87,12 @@ const TEMPERATURE_BAND=Object.freeze({lo:35,hi:65});
 const HEAT_RELIEF=Object.freeze({lake:5,shadeScale:25,shadeMax:8,max:10});
 const SUMMER_HEAT_RELIEF=Object.freeze({lake:8,shadeScale:36,shadeMax:12,max:16});
 const HEAT_WATER=Object.freeze({perPoint:.03,maxExtra:.45});
-const isCold=s=>s.climate.T<TEMPERATURE_BAND.lo||s.weather.kind==='snow';
+const isCold=(s,p)=>s.weather.kind==='snow'||Weather().feltAir(s,p)<TEMPERATURE_BAND.lo;
 function chill(s,p){if(restingAt(p,'rock')&&rockSun(s,p.objectTask?.object)>0)return 0;const warm=[...Obj().patchesOf(s,'litter'),...(s.objects?.litter?.piles||[])].some(z=>z&&z.U>=5&&Math.hypot(z.x-p.x,(z.y-p.y)*1.6)<.1);return warm?.5:1;}
 // Apply local relief before skill targeting and display. Daytime shade softens heat
 // in proportion to the same cover used for light. Lake cooling also works at night.
 function temperatureValue(s,p,exposure,shadeFactor){
- const {lo,hi}=TEMPERATURE_BAND,cold=isCold(s),ambient=clamp(s.climate.T);
+ const {lo,hi}=TEMPERATURE_BAND,ambient=clamp(Weather().feltAir(s,p)),cold=ambient<lo||s.weather.kind==='snow';
  let value=cold?Math.min(ambient,lo-1):ambient;
  if(cold&&p?.active){
   exposure??=p.mounted||dep('shelter').inside(s,p)?0:chill(s,p);
@@ -117,6 +118,11 @@ function temperature(s,p){
 }
 function coldExposure(s,p){
  const exposure=chill(s,p),heat=warmth(s,p);
+ const W=Weather();
+ if(W.meadowExposure(s,p)){
+  const lo=TEMPERATURE_BAND.lo,open=W.feltAir(s,p,W.outdoorWind(s,p));
+  return clamp((lo-temperatureValue(s,p,exposure)-heat)/Math.max(1,lo-open),0,1);
+ }
  if(!exposure||!heat)return exposure;
  const left=TEMPERATURE_BAND.lo-temperatureValue(s,p,exposure);
  return left>0?exposure*Math.max(0,left-heat)/left:exposure;
@@ -132,7 +138,7 @@ function photoGrade(s,p,light,inside,status){if(!isDay(s)||inside||restingAt(p,'
 const PHOTO_WATER={good:.3,near:.2,strong:.6,dark:0};
 function baseWaterUse(s,p,tr=T().ofPet(p)){
  const hi=TEMPERATURE_BAND.hi,shade=dep('social').shadeFactor(s,p);
- const local=s.climate.T>hi?temperatureValue(s,p,undefined,shade):hi;
+ const local=s.climate.T>hi||Weather().meadowExposure(s,p)?temperatureValue(s,p,undefined,shade):hi;
  const wind=windCooling(s,p,local);
  const extra=clamp((local-wind-hi)*HEAT_WATER.perPoint,0,HEAT_WATER.maxExtra);
  const cool=shade>0||coolAt(s,p)||wind>0;
@@ -168,7 +174,7 @@ function step(s,p,{light,inside,moving,held,ledger}){const b=band(p),tr=T().ofPe
   if(p.snowWater>0&&p.B<b.mid){const n=Math.min(p.snowWater,SNOW_EAT,b.mid-p.B);p.snowWater-=n;p.B+=n;out.snow=n;}
   // over-wet friends dry out on the sun rock (while it holds sun or the sky is clear), in the shelter, or in the crevice
   // the sun rock's stored sun warms a resting friend on a cold day (at night too): 기운 +2/min, drawing the store
-  if(isCold(s)&&onRock&&rockSun(s,p.objectTask.object)>0){energyPts(p,2/60);if(!g){const r=Obj().patch(s,p.objectTask.object);r.sun=Math.max(0,r.sun-SUN.use);}}
+  if(onRock&&isCold(s,p)&&rockSun(s,p.objectTask.object)>0){energyPts(p,2/60);if(!g){const r=Obj().patch(s,p.objectTask.object);r.sun=Math.max(0,r.sun-SUN.use);}}
   if(p.B>b.hi){const rate=restingAt(p,'rock')&&(rockSun(s,p.objectTask?.object)>0||s.weather.kind==='sun')?2:inside?1.5:restingAt(p,'crevice')?1:0;if(rate){const w=Math.min(p.B-b.mid,rate/60);p.B-=w;ledger.evaporation+=w;}}
   // 영양 from compost: resting still beside rich compost for 5 minutes soaks it up by the roots (a cause of 과잉)
   const compost=!moving&&compostAt(s,p);

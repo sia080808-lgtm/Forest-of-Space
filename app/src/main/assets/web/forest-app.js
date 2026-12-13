@@ -101,8 +101,8 @@ function stats(p){
  };
  const temp=V.temperature(state,p);
  const tempReadout=(Math.round(temp.value*10)/10)+' · '+temp.label;
- const temperature=p.active?rangeStat('온도',temp.value,V.TEMPERATURE_BAND,tempReadout,tempReadout,'temperature'):
-  '<div class="stat two temperature"><span>온도</span><div class="track" aria-hidden="true"></div><b>—</b></div>';
+ const temperature=p.active?rangeStat('체감온도',temp.value,V.TEMPERATURE_BAND,tempReadout,tempReadout,'temperature'):
+  '<div class="stat two temperature"><span>체감온도</span><div class="track" aria-hidden="true"></div><b>—</b></div>';
  const vigor='<div class="stat"><span>기운</span><progress max="100" value="'+p.energy+'" aria-label="기운"></progress><b>'+energy.now+' / '+energy.max+'</b></div>';
  const {halted,cause}=V.photoStatus(p,band);
  const debuff=p.active&&cause?'<div class="condition-effect">'+cause+' · '+(halted?'광합성 정지':'성장·햇볕 적립 중지')+'</div>':'';
