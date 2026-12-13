@@ -1373,12 +1373,12 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const stat=(label,root='#select-card')=>[...win.document.querySelectorAll(root+' .stats .stat')].find(el=>el.firstElementChild.textContent===label);
  Object.assign(pet,{damage:0,B:24,nutrition:52,shelter:{phase:'outside'},objectTask:null});
  s.climate.T=24;s.weather.kind='fog';win.__qa.scene.onSelect('pet',id);win.__qa.update();
- assert.deepEqual([...win.document.querySelectorAll('#select-card .stat > span')].map(el=>el.textContent),['기운','수분','잎 상태','영양','성장','온도']);
+ assert.deepEqual([...win.document.querySelectorAll('#select-card .stat > span')].map(el=>el.textContent),['기운','수분','잎 상태','영양','성장','체감온도']);
  assert.equal(stat('잎 상태').querySelector('progress').value,100);
  assert.equal(stat('수분').querySelector('b').textContent,'24 · 마름');
  assert.equal(stat('영양').querySelector('b').textContent,'52 · 적정');
- assert.equal(stat('온도').querySelector('b').textContent,'24 · 추움');
- assert.equal(stat('온도').querySelector('[role="meter"]').getAttribute('aria-valuetext'),'24 · 추움');
+ assert.equal(stat('체감온도').querySelector('b').textContent,'24 · 추움');
+ assert.equal(stat('체감온도').querySelector('[role="meter"]').getAttribute('aria-valuetext'),'24 · 추움');
  assert.equal(win.document.getElementById('weather').textContent,'안개 · 추움');
  pet.B=38;win.__qa.update();
  assert.equal(stat('수분').querySelector('b').textContent,'38 · 보충');
@@ -1400,15 +1400,15 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  Object.assign(pet,{x:seat.x,y:seat.y,shelter:{...seat,phase:'restingInside',facilityId:home.id},objectTask:{reason:'warm'},damage:5.85});
  assert.equal(F.Shelter.inside(s,pet),true);
  win.__qa.update();
- assert.equal(stat('온도').querySelector('b').textContent,'50 · 적정');
- assert.equal(stat('온도').querySelector('[role="meter"]').getAttribute('aria-valuenow'),'50');
+ assert.equal(stat('체감온도').querySelector('b').textContent,'50 · 적정');
+ assert.equal(stat('체감온도').querySelector('[role="meter"]').getAttribute('aria-valuenow'),'50');
  assert.equal(win.document.getElementById('weather').textContent,'안개 · 추움');
  const meter='progress[aria-label="잎 상태 · 찢어짐"]';
  assert.equal(win.document.querySelector('#select-card '+meter).value,94.15);
  click('#select-card [data-action="detail"]');
  assert.match(win.document.querySelector('#page '+meter).parentElement.textContent,/94.1 \/ 100/);
  s.climate.T=72;s.weather.kind='sun';win.__qa.update();
- assert.equal(stat('온도','#page').querySelector('b').textContent,'72 · 더움');
+ assert.equal(stat('체감온도','#page').querySelector('b').textContent,'72 · 더움');
  Object.assign(pet,original);s.climate.T=originalT;s.weather.kind=originalWeather;
  click('[data-tab="world"]');}
 {
