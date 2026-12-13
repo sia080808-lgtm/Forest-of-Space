@@ -9,7 +9,7 @@
 //   엘리시 촉촉한 잎 곁: beside moss it keeps nearby leaves moist (no spider mites) and calls natural enemies sooner
 // Water and leaves only move (water balance and the floor-leaf count stay the same). The engine calls prepare once a
 // tick and act for each active friend; rendering only reads.
-const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',vitals:'ForestVitals',litter:'ForestLitter',objects:'ForestObjects',creatures:'ForestCreatures',shelter:'ForestShelter',world:'ForestWorld',environment:'ForestEnvironment','leaf-state':'ForestLeafState'}[n]];
+const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',vitals:'ForestVitals',litter:'ForestLitter',objects:'ForestObjects',creatures:'ForestCreatures',shelter:'ForestShelter',world:'ForestWorld',environment:'ForestEnvironment','leaf-state':'ForestLeafState','meadow-gobi':'ForestMeadowGobi'}[n]];
 const Warm=typeof module==='object'?require('./warm-stone.js'):globalThis.ForestWarmStone;
 const SK=Object.freeze({
  dig:Object.freeze({species:'bosong',rest:600,reach:.6,soil:.8,minS:1.5,amount:8,take:.7,life:600,evap:.1/60,max:2,go:40,sniff:6,cost:1,springLow:.5}),
@@ -49,12 +49,12 @@ const INFO=Object.freeze({
  superbum:{name:'빗물 나눔',line:'머리 둥지에 모은 빗물을 목마른 친구에게 걸어가 나눠 줘요. 같은 친구는 30초, 다른 교감은 10초 쉬어요.'},
  bosong:{name:'물 찾기',line:'비가 없을 때 촉촉한 흙에서 숨은 물을 찾아 웅덩이를 만들고, 목마른 친구에게 물이 있는 곳을 알려 줘요. 물 안내는 30초마다 할 수 있어요.'},
  neolbi:{name:'잎 우산',line:'비가 오면 넓은 잎을 펴서 곁의 친구를 비에서 지켜 줘요. 같은 친구는 30초, 다른 교감은 10초 쉬어요.'},
- jureong:{name:'낙엽 모으기',line:'흩어진 낱잎을 늘어진 잎으로 한데 긁어모아 낙엽 더미로 만들어요. 낱잎은 썩지 않지만 더미에서는 거름이 돼요.'},
- ridley:{name:'잎 털어 주기',line:'친구의 잎응애·솜깍지를 3초 동안 털어 줘요. 자기 머리를 3초 동안 정돈할 때도 같은 양을 털어요. 자기 정돈은 별도로 10초 쉬어요. 짐꾼개미도 리들리를 따라와요.'},
+ jureong:{name:'낙엽 모으기',line:'흩어진 낱잎을 늘어진 잎으로 한데 긁어모아 낙엽 더미로 만들어요. 바람들판에선 성체 억새의 묵은 잎을 모아 더피가 작은 양분더미를 하나 더 만들도록 도와요.'},
+ ridley:{name:'잎 털어 주기',line:'친구의 잎응애·솜깍지를 3초 동안 털어 줘요. 자기 머리를 3초 동안 정돈할 때도 같은 양을 털어요. 자기 정돈은 별도로 10초 쉬어요. 바람들판에선 짐꾼개미가 묵은 억새 잎을 더피에게 날라 양분더미가 일찍 생겨요.'},
  bonbon:{name:'촉촉한 잎 곁',line:'이끼·샘터·웅덩이·호숫가 곁이나 비·안개 오는 날이면 둘레 친구들의 잎을 촉촉하게 해 잎응애를 막고, 천적을 빨리 불러요.'}
 });
 const FIRST=Object.freeze({madi:'마디가 처음으로 친구의 온도를 돌봐 줬어요.',dico:'디코가 처음으로 친구의 찢어진 잎을 수선했어요.',superbum:'슈퍼범이 처음으로 빗물을 나눠 주었어요.',bosong:'베이치가 처음으로 숨은 물을 찾았어요.',neolbi:'엘레판이 처음으로 잎 우산을 펴 주었어요.',jureong:'코로나가 처음으로 낙엽을 모았어요.',ridley:'리들리가 처음으로 친구의 잎을 털어 주었어요.',bonbon:'엘리시 곁의 잎이 촉촉해졌어요.'});
-const KINDS=['dig','guide','rake','brush','mend','climate'],eps=1e-9,DAY=1200;
+const KINDS=['dig','guide','rake','meadowRake','brush','mend','climate'],eps=1e-9,DAY=1200;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function init(s){s.skills??={puddles:[],nextId:1,seen:{}};s.skills.puddles??=[];s.skills.seen??={};s.skills.nextId??=1;return s.skills;}
 const puddles=s=>s.skills?.puddles||[];
@@ -163,6 +163,38 @@ function rakeFor(s,p){const L=dep('litter'),n=lv(p,'rake','count'),leaves=L.leav
 function startRake(s,p){if(!ready(s,p,'rake')||p.energy<lv(p,'rake','energy')||!dep('vitals').isDay(s)||precip(s)>=.25)return false;const c=rakeFor(s,p);if(!c)return false;const Space=dep('spatial');
  let at=null;for(const q of [{x:c.x,y:c.y+.03},{x:c.x+.04,y:c.y+.02},{x:c.x-.04,y:c.y+.02},{x:c.x,y:c.y}])if(Space.walkable(s,q,p.id)){at=q;break;}if(!at||!Space.route(s,p,at))return false;
  p.skill={k:'rake',sector:c.sector,ids:c.ids.map(l=>l.id),pile:c.pile,anchor:c.anchor,cx:c.x,cy:c.y,x:at.x,y:at.y,phase:'go',start:s.worldTick};rest(s,p,'rake',SK.rake.rest);return true;}
+function startMeadowRake(s,p){
+ if(p.y<=dep('world').SOUTH_STREAM.end||s.worldTick%5||!ready(s,p,'rake')||p.energy<lv(p,'rake','energy')||
+    s.individuals.some(q=>q.skill?.k==='meadowRake'))return false;
+ const plan=dep('meadow-gobi').aidPlan(s,p,'corona');
+ if(!plan)return false;
+ p.skill={k:'meadowRake',phase:'go',start:s.worldTick,leaf:plan.leaf,stand:plan.stand,to:plan.to,layout:plan.layout};
+ rest(s,p,'rake',SK.rake.rest);
+ return true;
+}
+function runMeadowRake(s,p,t,walk,ctx){
+ const now=s.worldTick;
+ if(t.layout!==s.layoutRevision||now-t.start>28||precip(s)>=.25){stop(s,p);return null;}
+ if(t.phase==='go'){
+  const motion=walk(t.stand);
+  if(motion.arrived||dist(p,t.stand)<.02){t.phase='gather';t.at=now;delete p.walkPlan;}
+  else if(t.stall>=3)stop(s,p);
+  return motion;
+ }
+ if(t.phase==='gather'&&now-t.at<2)return {kind:'rake',distance:0,meadowLeaf:{phase:'gather',at:t.at,leaf:t.leaf}};
+ t.phase='carry';
+ const motion=walk(t.to);
+ motion.meadowLeaf={phase:'carry',to:t.to};
+ if(motion.arrived||dist(p,t.to)<.02){
+  if(dep('meadow-gobi').leaveAid(s,'corona',t.to,ctx.event,p)){
+   dep('vitals').energyPts(p,-SK.rake.cost);
+   complete(s,p,ctx,'더피에게 쓸 묵은 억새 잎을 챙겨 줬어요.');
+   motion.meadowLeaf={phase:'drop',to:t.to};
+  }else delete motion.meadowLeaf;
+  stop(s,p);
+ }else if(t.stall>=3)stop(s,p);
+ return motion;
+}
 // ---- 리들리 잎 털어 주기 ----
 // Ridley uses the same level amount on itself, with its own cooldown.
 function selfBrush(s,p,ctx={}){if(p.species!==SK.brush.species||!p.active||!ready(s,p,'self'))return 0;if(!(pest(s,p)>0))return 0;const n=dep('creatures').brush(s,p.id,lv(p,'brush','amount'));if(!(n>0))return 0;dep('vitals').energyPts(p,-SK.brush.cost);rest(s,p,'self',SK.brush.rest);
@@ -477,6 +509,7 @@ function prepare(s,{held=null,busy=new Set(),event,discovery,visible=true}={}){i
   const t=p.skill;
   if(p.madiCare?.repeatUntil<=s.worldTick)delete p.madiCare;
   if(t?.k==='climate'&&(p.id===held||busy.has(p.id)||p.settleUntil>=s.worldTick||p.objectTask||!madiWell(s,p)))stop(s,p);
+  if(t?.k==='meadowRake'&&(p.id===held||p.mounted||busy.has(p.id)||p.objectTask||t.layout!==s.layoutRevision||!well(s,p)))stop(s,p);
   if(t?.k==='mend'&&(p.id===held||busy.has(p.id)||p.settleUntil>=s.worldTick||p.objectTask||
    !well(s,p)||!canMend(s,p,s.individuals.find(r=>r.id===t.target),held,busy)))stop(s,p);
   if(p.guideTo&&(p.guideTo.until<=s.worldTick||!p.active||p.B>=band(p).mid))delete p.guideTo;if(p.skill&&!p.active)stop(s,p);if(p.skillHold&&!skillHolder(s,p))delete p.skillHold;}
@@ -497,7 +530,7 @@ function prepare(s,{held=null,busy=new Set(),event,discovery,visible=true}={}){i
   const postponeShelter=dico&&canPostponeShelter(s,p);
   if(!well(s,p,postponeShelter))continue;
   const go=dico?startMend(s,p,held,busy,postponeShelter):p.species==='bosong'?startBosong(s,p,ctx):
-   p.species==='jureong'?startRake(s,p):p.species==='ridley'?startBrush(s,p,held,busy):false;
+   p.species==='jureong'?(startMeadowRake(s,p)||startRake(s,p)):p.species==='ridley'?startBrush(s,p,held,busy):false;
   if(go&&p.stroll)delete p.stroll;}}
 function stop(s,p,completed=false){const t=p.skill;if(!t)return;
  if(!completed){
@@ -506,7 +539,7 @@ function stop(s,p,completed=false){const t=p.skill;if(!t)return;
   if(t.k==='brush')rest(s,p,'brush',SK.brush.rest);
  }
  if(t.k==='brush'||t.k==='mend'){const r=s.individuals.find(q=>q.id===t.target);if(r&&r.skillHold===p.id)delete r.skillHold;}
- if(t.k==='climate')delete p.walkPlan;
+ if(t.k==='climate'||t.k==='meadowRake')delete p.walkPlan;
  delete p.skill;p.nextObjectChoice=s.worldTick;}
 // the engine calls this for every active friend; a returned motion means the friend spent this tick on a skill
 function act(s,p,ctx={}){const Space=dep('spatial'),Vit=dep('vitals');
@@ -520,6 +553,7 @@ function act(s,p,ctx={}){const Space=dep('spatial'),Vit=dep('vitals');
  const age=s.worldTick-t.start,walk=to=>{const m=Space.travel(s,p,to,t.k==='climate'?SK.climate.replan:0);if(m.distance>0)t.stall=0;else if(!m.arrived)t.stall=(t.stall||0)+1;return m;};
  if(t.k==='climate')return runMadi(s,p,t,walk,ctx);
  if(t.k==='mend')return runMend(s,p,t,walk,ctx);
+ if(t.k==='meadowRake')return runMeadowRake(s,p,t,walk,ctx);
  if(t.k==='dig'){
   if(t.phase==='go'){const m=walk(t);if(m.arrived){t.phase='sniff';t.at=s.worldTick;}else if(age>SK.dig.go||t.stall>=4)stop(s,p);return m;}
   if(s.worldTick-t.at<SK.dig.sniff)return {kind:'sniff',distance:0};
@@ -567,6 +601,7 @@ function status(s,p){const t=p.skill;if(p.skillHold){const h=s.individuals.find(
  if(!t)return misters(s).some(e=>e.id===p.id)?'촉촉한 잎 곁을 지키고 있어요':null;
  if(t.k==='dig')return t.phase==='go'?'숨은 물을 찾으러 가고 있어요':'촉촉한 흙에서 숨은 물을 찾고 있어요';
  if(t.k==='guide'){const r=s.individuals.find(q=>q.id===t.target);return (r?r.name+'에게 ':'')+'물이 있는 곳을 알려 주고 있어요';}
+ if(t.k==='meadowRake')return t.phase==='carry'?'묵은 억새 잎을 더피에게 가져가고 있어요':'성체 억새에서 묵은 잎을 모으고 있어요';
  if(t.k==='rake')return t.phase==='go'?'흩어진 낙엽을 모으러 가고 있어요':'흩어진 낙엽을 긁어모으고 있어요';
  if(t.k==='mend'){const r=s.individuals.find(q=>q.id===t.target);return (r?r.name+'의 ':'')+(t.phase==='do'?'찢어진 잎을 꿰매고 있어요':'잎을 수선하러 가고 있어요');}
  if(t.k==='brush'){const r=s.individuals.find(q=>q.id===t.target);return (r?r.name+'의 ':'')+(t.phase==='do'?'잎을 털어 주고 있어요':'잎을 털어 주러 가고 있어요');}
@@ -589,6 +624,10 @@ function levelLines(p){const f=LINE[p?.species];if(!f)return null;const L=levelO
 function validate(s){const st=s.skills;if(st!==undefined){if(!st||typeof st!=='object'||!Array.isArray(st.puddles)||st.puddles.length>SK.dig.max||!Number.isInteger(st.nextId)||st.nextId<1||typeof st.seen!=='object')throw Error('고유 스킬 기록을 확인해 주세요.');
   for(const d of st.puddles)if(typeof d.id!=='string'||!Number.isFinite(d.x)||!Number.isFinite(d.y)||!(d.W>=0&&d.W<=LEVEL.dig.amount.at(-1)+eps)||![...s.patches,...(s.objects?.stored||[])].some(z=>z.id===d.from)||!(d.born<=s.worldTick))throw Error('웅덩이 기록을 확인해 주세요.');}
  for(const p of s.individuals){const t=p.skill;if(t!==undefined&&(!t||!KINDS.includes(t.k)||!Number.isFinite(t.start)||t.start>s.worldTick||t.k==='mend'&&!(typeof t.target==='string'&&(t.phase==='go'||t.phase==='do'&&Number.isSafeInteger(t.at)&&t.at>=t.start&&t.at<=s.worldTick&&Number.isFinite(t.x)&&Number.isFinite(t.y)))||t.k==='rake'&&!(Array.isArray(t.ids)&&t.ids.length<=8&&Number.isInteger(t.sector)&&(t.pile==null||typeof t.pile==='string'))))throw Error('고유 스킬 기록을 확인해 주세요.');
+  if(t?.k==='meadowRake'&&!(p.species==='jureong'&&['go','gather','carry'].includes(t.phase)&&
+   [t.leaf,t.stand,t.to].every(q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y))&&
+   Number.isSafeInteger(t.layout)&&t.layout>=0&&t.layout<=s.layoutRevision&&
+   (t.phase==='go'||Number.isSafeInteger(t.at)&&t.at>=t.start&&t.at<=s.worldTick)))throw Error('묵은 억새 잎 모으기 기록을 확인해 주세요.');
   if(t?.k==='climate'&&!(p.species==='madi'&&typeof t.target==='string'&&
    ['warmth','wind'].includes(t.mode)&&[t.x,t.y,t.targetX,t.targetY,t.routedAt].every(Number.isFinite)&&
    (t.phase==='go'&&!t.applied||t.phase==='do'&&Number.isSafeInteger(t.at)&&t.at>=t.start&&t.at<=s.worldTick)&&

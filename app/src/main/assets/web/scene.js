@@ -4010,6 +4010,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   c.restore();
  }
+ paintOldMeadowLeaf(c,x,y,size,tilt){
+  c.save();c.translate(x,y);c.rotate(tilt);c.scale(size,size);
+  c.fillStyle='#baa06a';c.beginPath();c.moveTo(-.68,.07);c.quadraticCurveTo(-.08,-.39,.65,-.21);
+  c.quadraticCurveTo(.34,.10,-.05,.19);c.quadraticCurveTo(-.43,.27,-.68,.07);c.fill();
+  c.strokeStyle='#e3c892';c.lineWidth=.065;c.beginPath();c.moveTo(-.56,.12);c.quadraticCurveTo(-.01,-.12,.55,-.20);c.stroke();
+  c.restore();
+ }
  paintGobiMound(c,w,h,p,time){
   const mound=this.meadowGobiMoundArt(),amount=Forest.MeadowGobi.moundFullness(p),size=.24+.76*Math.sqrt(amount);
   const opacity=gentle(time-p.born+.15)*gentle(amount/.22),rect=[-37.5,-21,75,26];
@@ -4175,6 +4182,19 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(pose&&overlapsView(view,pose.x-.12,pose.y-.07,pose.x+.12,pose.y+.02))
     drawAt(pose.depth,()=>life.paintLizard(c,this.assets.windMeadowLizard,this.windMeadowLizardRig,pose,w,h));
   }
+  const aid=Forest.MeadowGobi.aidView(s,time,s.settings.reducedMotion);
+  for(const q of aid.leaves)if(overlapsView(view,q.x-.05,q.y-.025,q.x+.05,q.y+.02))
+   drawAt(q.y+.002,()=>{
+    this.paintOldMeadowLeaf(c,q.x*w-3,q.y*h,9,-.32);
+    this.paintOldMeadowLeaf(c,q.x*w+2,q.y*h-1,8,.32);
+   });
+  const insects=globalThis.ForestCreatureArt;
+  if(insects)for(const q of aid.workers)if(overlapsView(view,q.x-.04,q.y-.02,q.x+.04,q.y+.02))
+   drawAt(q.y+.001,()=>{
+    const x=q.x*w,y=q.y*h;
+    insects.antSprite(c,this.assets,{x,y,size:w*.026,dir:q.dir,phase:time,still:s.settings.reducedMotion});
+    if(q.loaded)this.paintOldMeadowLeaf(c,x+q.dir*3,y-3,6,q.dir*.31);
+   });
   for(const p of gobiPiles){
    if(overlapsView(view,p.x-.12,p.y-.035,p.x+.12,p.y+.025))
     drawAt(p.y-.002,()=>this.paintGobiMound(c,w,h,p,time));
@@ -5352,6 +5372,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      if(!(seatMotion?.rear&&this.shelfBack(p,pos,shelfSway*seatMotion.sit,seatMotion.sit,seatMotion.leafSway))){
       if(seatMotion)little={...little,shelfSit:seatMotion.sit,shelfLeaf:seatMotion.leafSway};
       this.pet(p,paintPos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance,little);
+      const frond=motion?.tick===s.worldTick&&motion.meadowLeaf;
+      if(frond&&!(frond.phase==='drop'&&(s.settings.reducedMotion||fraction>=.70))){
+       const carrySide=Math.sign((frond.to??frond.leaf).x-paintPos.x)||this.facing[p.id]||1;
+       const size=this.petSize(p),x=paintPos.x*w+carrySide*size*.39,y=paintPos.y*h-size*.29;
+       const ground=frond.leaf??frond.to;
+       const u=frond.phase==='gather'&&!s.settings.reducedMotion?gentle((time-frond.at)/1.65):
+        frond.phase==='drop'?1-gentle((fraction-.35)/.35):1;
+       this.paintOldMeadowLeaf(c,ground.x*w+(x-ground.x*w)*u,ground.y*h+(y-ground.y*h)*u,size*.26,carrySide*.39);
+      }
      }
      if(width!==1)c.restore();
     }
