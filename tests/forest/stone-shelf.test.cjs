@@ -8,7 +8,7 @@ const O=F.Objects;
 function garden(){
  const s=F.create(0,18);
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
- F.World.openLake(s);s.worldTick=7199;F.step(s);
+ F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);
  s.worldTick=7380;
  Object.assign(s.weather,{kind:'sun',wind:10,intensity:0,remaining:240,transition:0});
  const shelf=F.World.stoneShelf(s),original=s.individuals[0];

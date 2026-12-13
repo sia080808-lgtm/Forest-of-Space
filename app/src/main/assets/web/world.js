@@ -107,7 +107,7 @@ function areaReady(s,id){
 const SOUTH_BEFORE_CREEK_EDGE=1.86;
 const CREEK_TRAIL=Object.freeze({x:1.76,y:1.71});
 const SOUTH_TRAIL=Object.freeze({x:1.36,y:1.44});
-const creekDiscoverable=s=>areaOpen(s,'south')&&!s.world?.adminClosedAreas?.includes?.('creek')&&s.world.creekDiscovered===false;
+const creekDiscoverable=s=>areaOpen(s,'south')&&!s.world?.adminClosedAreas?.includes?.('creek')&&!streamPreviewOpen(s);
 const regionTrees=()=>typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
 function openCreek(s){
  if(!creekDiscoverable(s))return false;
@@ -972,11 +972,9 @@ function shoreAnywhere(s,p,r,eastOnly=false){
  return free.length?{...free[Math.min(free.length-1,Math.floor(r*free.length))]}:null;
 }
 function lakeStep(s,event){if(!s.world)return;if(lakeOpen(s)){lilyStep(s);lifeStep(s,event);fxStep(s,event);return;}s.world.lake??={ready:false,scents:0};
- // 1.0.1 (user: "봄 1시간 보낸 뒤 호수지역은 해금"): the shore opens by itself when the first spring is over (one season
- // after the calendar began), with no friend count or east-edge walks, so every forest has open water before its first
- // summer and winter. Old saves still waiting for the walks open at once.
- if(s.worldTick-(s.environment?.calendar?.start??0)<LAKE.season)return;
- if(openLake(s))event?.(s,'world','봄이 지나고 숲 동쪽에 물가가 열렸어요.',{viewPoint:{x:LAKE.cx-LAKE.ru,y:LAKE.cy}});}
+ if(s.world.lake.ready||s.worldTick-(s.environment?.calendar?.start??0)<LAKE.season)return;
+ s.world.lake.ready=true;
+ event?.(s,'world','봄이 지나고 숲 동쪽으로 이어지는 길이 드러났어요.',{viewPoint:{x:1.15,y:LAKE.cy}});}
 // 관리자: open the shore at once, skipping the growth conditions and the three walks (settings > 개발 검수; user: "관리자 권한으로 해금 조건 푸는 설정")
 function openLake(s){if(!s.world||lakeOpen(s))return false;const st=s.world.lake??={ready:false,scents:0};st.ready=true;st.scents=Math.max(st.scents||0,LAKE.scents);st.openedAt=s.worldTick;s.world.regions=[...s.world.regions,'lakeshore'];initShoreReeds(s);regionTrees().seedRegion(s,'lakeshore');return true;}
 function validate(s){if(s.world===undefined)return;

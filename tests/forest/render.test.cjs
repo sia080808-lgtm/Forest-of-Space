@@ -255,7 +255,7 @@ test('a meadow seat leaves one snow impression that fills in and cannot guide a 
 test('stone shelf turns after visible arrival and rises before stepping to the ground',()=>{
  const {scene,s}=sceneFixture(),p=s.individuals[0];
  s.started=true;s.recruitment.nextAttempt=1e9;s.worldTick=7199;
- s.environment.tutorialDone=true;F.World.openLake(s);F.step(s);
+ s.environment.tutorialDone=true;F.World.openLake(s);F.step(s);F.Shelter.discoverSouth(s);
  s.worldTick=7380;
  Object.assign(s.weather,{kind:'sun',remaining:180,wind:3,intensity:0,transition:0});
  const id='stone-shelf-2';
@@ -553,7 +553,7 @@ test('stone shelf uses four seasonal tiles at a shared seat position and falls b
  const {loadImage}=require('@napi-rs/canvas'),path=require('node:path');
  const {scene,s,calls}=sceneFixture();
  F.World.openLake(s);
- s.started=true;s.worldTick=7199;F.step(s);
+ s.started=true;s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);
  const shelf=F.World.stoneShelf(s);
  a.ok(shelf);
  const file=path.resolve(__dirname,'../../app/src/main/assets/web/assets/forest/seasons/stone-shelf-seasons.webp');
@@ -582,7 +582,7 @@ test('stone shelf uses four seasonal tiles at a shared seat position and falls b
 test('the flipped shelf preview mirrors around its moved seat anchor',()=>{
  const {scene,s,calls}=sceneFixture();
  F.World.openLake(s);
- s.started=true;s.worldTick=7199;F.step(s);
+ s.started=true;s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);
  const before=F.World.stoneShelf(s),art=scene.assets.stoneShelf={name:'base'};
  scene.preview['stone-shelf']={x:before.x-.2,y:before.y+.04,flip:true};
  const {x,y}=scene.preview['stone-shelf'];

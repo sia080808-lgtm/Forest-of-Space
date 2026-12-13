@@ -12,13 +12,18 @@ function garden(){
  F.World.openLake(s);
  return s;
 }
-function discover(s){
+function discover(s,{legacy=false}={}){
  s.worldTick=7199;
  F.step(s);
+ if(legacy)Sh.discoverSouth(s);
+ else{
+  s.sunlight.balance=70;
+  F.unlockArea(s,'south');
+ }
  return s.shelters.facilities.find(Sh.isRock);
 }
 
-test('an existing lake save opens the south once and preserves all three ordinary shelters',()=>{
+test('an existing lake save buys the south once and preserves all three ordinary shelters',()=>{
  const old=garden();
  old.shelters.unlocked=true;
  Sh.build(old,null,'add',{x:1.35,y:.03});
@@ -31,6 +36,10 @@ test('an existing lake save opens the south once and preserves all three ordinar
  assert.equal(F.Space.walkable(s,{x:.67,y:-.53}),false);
  assert.equal(F.Space.walkable(s,{x:1.54,y:2.21}),false);
  F.step(s);
+ assert.equal(F.World.southOpen(s),false);
+ s.sunlight.balance=70;
+ F.unlockArea(s,'south');
+ assert.equal(s.sunlight.balance,0);
  const f=s.shelters.facilities.find(Sh.isRock);
  assert.equal(s.shelters.facilities.length,4);
  assert.equal(f.level,1);
@@ -39,15 +48,15 @@ test('an existing lake save opens the south once and preserves all three ordinar
  assert.ok(F.Space.route(s,F.Space.socket(s,'spring'),Sh.entry(f)));
  assert.ok(F.Space.route(s,{x:1.03,y:1.05},{x:2.23,y:1.70}));
  assert.equal(F.World.regionAt(s,{x:.67,y:-.53}),'north');
- assert.ok(F.Space.route(s,{x:.67,y:-.53},{x:1.54,y:2.21}));
- assert.match(s.events.at(-1).text,/남쪽 숲.*바위쉼터/);
+ assert.ok(F.Space.route(s,{x:.67,y:-.53},{x:1.54,y:1.77}));
+ assert.ok(s.events.some(e=>/남쪽 숲.*바위쉼터/.test(e.text)));
  F.advance(s,6);
  assert.equal(s.events.filter(e=>e.discovery==='south-rock-shelter').length,1);
  F.valid(s);
 });
 
 test('the south flag in an existing save opens both strips without moving any scenery or friends',()=>{
- const s=garden();discover(s);
+ const s=garden();discover(s,{legacy:true});
  const before={regions:[...s.world.regions],shelters:s.shelters.facilities,positions:s.individuals.map(p=>[p.x,p.y])};
  const loaded=F.migrate(F.clone(s));
  assert.deepEqual({regions:loaded.world.regions,shelters:loaded.shelters.facilities,positions:loaded.individuals.map(p=>[p.x,p.y])},before);
@@ -62,7 +71,7 @@ test('the south flag in an existing save opens both strips without moving any sc
 });
 
 test('rock shelter keeps its identity, mirror and upgrades through moving, storage, reload and selected restoration',()=>{
- const s=garden(),f=discover(s),id=f.id;
+ const s=garden(),f=discover(s,{legacy:true}),id=f.id;
  assert.equal(Cards.model(s,id).name,'바위쉼터');
  Sh.build(s,id,'move',{x:.92,y:1.61,flip:true});
  Sh.build(s,id,'store');

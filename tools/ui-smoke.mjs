@@ -969,10 +969,12 @@ assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster
  assert.ok(!banner.hidden&&nav.hasAttribute('data-guest-waiting'));
  assert.match(banner.textContent,/마디가 첫인사를 기다려요/);
  click('[data-tab="world"]');win.__qa.update();
- assert.match(q('#hint').textContent,/물가가 열렸어요/);
+ assert.match(q('#hint').textContent,/동쪽으로 이어지는 길이 드러났어요/);
  click('#hint');
  assert.ok(!q('#world').hidden&&!getState().recruitment.visitor.open);
- assert.ok(scene.camera.cx>1.25,'the lake announcement moves the camera to the lake');
+ assert.ok(!q('#region-trail').hidden,'the lake announcement shows the unlock trail');
+ assert.match(q('#region-trail').textContent,/동쪽 호수 길 열기 · 햇볕 40/);
+ assert.equal(F.World.lakeOpen(getState()),false);
  getState().worldTick+=7;win.__qa.update();
  assert.match(q('#hint').textContent,/마디가 찾아왔어요/);
  click('#hint');
@@ -1211,7 +1213,7 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  assert.ok(entry('.lake-entry','반딧불이').classList.contains('unmet'));
  assert.equal(entry('.lake-entry','개구리').querySelector('.neighbor-stages'),null);
  click('[data-dex="regions"]');
- assert.match(page.textContent,/발견한 지역 1 \/ 3/);
+ assert.match(page.textContent,/발견한 지역 1 \/ 6/);
  assert.ok(entry('.region-entry','남쪽 숲').classList.contains('unmet'));
  const discovered=F.clone(st);
  discovered.worldTick=7201;
@@ -1221,7 +1223,8 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  discovered.discoveries['lake-fireflies']={tick:4600,text:'반딧불이',layout:0};
  importSave(discovered);
  click('[data-tab="dex"]');click('[data-dex="regions"]');
- assert.match(page.textContent,/발견한 지역 3 \/ 3/);
+ assert.match(page.textContent,/발견한 지역 4 \/ 6/);
+ assert.ok(!entry('.region-entry','시냇가').classList.contains('unmet'),'a legacy creek remains discovered');
  assert.match(page.textContent,/만난 작은 이웃 2종/);
  assert.match(page.textContent,/만난 물가 이웃 1 \/ 11/);
  assert.match(page.textContent,/만난 남쪽 숲 이웃 0 \/ 7/);

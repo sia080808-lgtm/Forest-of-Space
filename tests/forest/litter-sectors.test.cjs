@@ -75,7 +75,7 @@ test('all seven species can feed at a crowded compost edge, without distant feed
 
 test('opened shores and trails get the same natural litter with or without Ridley',()=>{
  const s=F.create(0,31);
- s.started=true;F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});
+ s.started=true;F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});F.Shelter.discoverSouth(s);
  delete s.world.southWalk;
  Object.assign(s.weather,{kind:'sun',wind:9,intensity:0,transition:0});
  const ridley=s.individuals[0];

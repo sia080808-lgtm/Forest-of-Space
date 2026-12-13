@@ -595,8 +595,8 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 
 .friend-travel{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px}.friend-travel[hidden]{display:none}.friend-travel small{flex-basis:100%;color:var(--muted,#625b4c)}.friend-travel button{padding:6px 11px;min-height:36px;font-size:.82rem}
 
-#creek-trail{position:absolute;z-index:5;margin:0;transform:translate(-50%,-50%);min-height:34px;white-space:nowrap;padding:5px 12px;box-shadow:0 2px 8px #403d2430}
-#world.editing-layout #creek-trail,#world.playing-moment #creek-trail,#world.season-framing #creek-trail{display:none}
+#region-trail{position:absolute;z-index:5;margin:0;transform:translate(-50%,-50%);width:max-content;max-width:calc(100% - 16px);min-height:34px;padding:5px 12px;box-shadow:0 2px 8px #403d2430}
+#world.editing-layout #region-trail,#world.playing-moment #region-trail,#world.season-framing #region-trail{display:none}
 
 .recruit-readiness{margin-inline-start:8px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:12px}
 .recruit-readiness[data-ready=true]{color:var(--ink)}

@@ -9,7 +9,7 @@ const E=F.Environment;
 function meadow(){
  const s=F.create(0,18);
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
- F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});
+ F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});F.Shelter.discoverSouth(s);
  Object.assign(s.weather,{kind:'cloud',wind:8,intensity:0,remaining:240,transition:0});
  return s;
 }

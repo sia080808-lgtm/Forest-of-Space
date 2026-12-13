@@ -10,7 +10,7 @@ function start(){
  const friend=F.clone(s.individuals[0]);
  s.individuals.push({...friend,id:'ellisii-18',species:'bonbon',name:'엘리시',personality:F.personality('ellisii-18')});
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
- s.worldTick=7199;F.World.openLake(s);F.step(s);
+ s.worldTick=7199;F.World.openLake(s);F.step(s);F.Shelter.discoverSouth(s);
  Object.assign(s.environment,{climate:'C01',climateMode:'fixed'});
  delete s.environment.climateBlend;delete s.environment.climateFrom;
  s.climate.T=60;

@@ -9,7 +9,7 @@ const zelkova={x:1.65,y:1.58},willow={x:1.724,y:1.01};
 function game(){
  const s=F.create(0,18);
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
- F.World.openLake(s);s.worldTick=7199;F.step(s);s.worldTick=7400;
+ F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7400;
  Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
  return s;
 }
