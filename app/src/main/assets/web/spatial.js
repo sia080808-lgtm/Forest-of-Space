@@ -291,10 +291,10 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
   for(let j=1;j<nodes.length;j++)if(!done.has(j)){const c=cost[i]+distance(nodes[i],nodes[j]);if(c<cost[j]&&c+h[j]<=cost[1]+1e-9&&canLink(i,j)){cost[j]=c;prev[j]=i;}}
  }return null;
 }
-function placement(s,id,p,correct=true){
+function placement(s,id,p,correct=true,{meadow=false}={}){
  const pet=s.individuals.find(x=>x.id===id);if(!pet||!pet.active||pet.mounted)return {ok:false,message:'지금은 옮길 수 없어요.'};
  if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return {ok:false,message:'정원 안의 자리를 골라주세요.'};
- const box=World.accessTravel(s);
+ const box=meadow?World.accessTravel(s):World.accessWalk(s);
  const facilities=s.shelters?.facilities||[];
  const doors=World.areaContains(s,facilities[0])?[socket(s,'shelter')]:facilities.filter(f=>World.areaContains(s,f)).map(f=>Shelter.entry(f));
  const usable=q=>{
