@@ -243,3 +243,48 @@ test('a long walk saved with the old visit limit yields after the new approach d
  assert.equal(friend.motion.hangout,undefined);
  F.valid(restored);
 });
+
+test('Ridley can reopen a meadow save during a visit to the fortress steps and learn the same landmark',()=>{
+ let {s,p}=garden('ridley');
+ s.worldTick=7*D+185;
+ for(const id of ['lakeshore','south','creek','meadow'])Admin.run(F,s,'area',id,true);
+ p=s.individuals[0];
+ const steps=F.Ruins.active(s,F.Ruins.STEPS);
+ const setNearSteps=()=>{
+  reset(s,p);
+  Object.assign(p,{x:steps.x-.12,y:steps.y+.13});
+  assert.ok(F.Space.walkable(s,p,p.id));
+  s.climate.L=100;
+ };
+ setNearSteps();
+ s.sunlight.balance=173;
+ p.xp=20;
+ offerLeisure(s,p);
+ assert.equal(p.hangout.visit.site,steps.id);
+ assert.ok(p.hangout.visit.point.y>F.World.walk(s).y1);
+
+ const reload=()=>{
+  const {worldTick}=s, balance=s.sunlight.balance, xp=p.xp;
+  s=F.migrate(JSON.parse(JSON.stringify(s)));
+  p=s.individuals[0];
+  assert.equal(s.worldTick,worldTick);
+  assert.equal(s.sunlight.balance,balance);
+  assert.equal(p.xp,xp);
+  assert.ok(F.World.areaOpen(s,'meadow'));
+ };
+ reload();
+ assert.equal(p.hangout.visit.site,steps.id);
+ assert.equal(visit(s,p).at(-1).hangout,steps.id);
+ assert.equal(p.hangout.sample,steps.id);
+ reload();
+
+ s.worldTick+=D;
+ setNearSteps();
+ offerLeisure(s,p);
+ visit(s,p);
+ reload();
+ assert.equal(p.hangout.favorite,steps.id);
+ assert.equal(H.info(s,p).name,'고성 계단');
+ assert.equal(H.info(s,p).available,true);
+ assert.equal(events(s,p).length,1);
+});
