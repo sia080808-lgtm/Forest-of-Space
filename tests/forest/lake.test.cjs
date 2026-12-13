@@ -82,11 +82,13 @@ test('LK-01 a save without the lake keeps the forest only; the shore adds x 1.25
  a.ok(W.inWater(s,{x:1.7,y:.56})&&!W.inWater(s,{x:1.35,y:.56}));F.valid(s);
  const back=F.migrate(JSON.parse(JSON.stringify(s)));F.valid(back);a.equal(W.lakeOpen(back),true);
 });
-test('LK-02 the shore opens by itself once the first spring is over (1.0.1: no friend count or east-edge walks)',()=>{
+test('LK-02 the end of spring offers the lake and opening it spends 40 sunlight',()=>{
  const s=game();s.worldTick=200;F.step(s);a.equal(W.lakeOpen(s),false,'not during spring');
  s.worldTick=(s.environment.calendar?.start??0)+3600;F.step(s);
- a.equal(W.lakeOpen(s),true,'open after spring');a.ok(Number.isSafeInteger(s.world.lake.openedAt));
- a.ok(s.events.some(e=>/물가가 열렸어요/.test(e.text)));F.valid(s);
+ a.equal(W.lakeOpen(s),false);a.equal(W.lakeReady(s),true);
+ s.sunlight.balance=40;F.unlockArea(s,'lakeshore');
+ a.equal(W.lakeOpen(s),true);a.equal(s.sunlight.balance,0);a.ok(Number.isSafeInteger(s.world.lake.openedAt));
+ a.ok(s.events.some(e=>/호수로 가는 길이 열렸어요/.test(e.text)));F.valid(s);
 });
 test('LK-03 nothing can be placed on the water; a bad lake record is refused',()=>{
  const s=game();s.world.regions=[...s.world.regions,'lakeshore'];

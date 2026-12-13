@@ -400,7 +400,7 @@ function madiPreview(F,kind,reducedMotion){
  const V=typeof module==='object'?require('./vitals.js'):globalThis.ForestVitals;
  const s=F.create(0,18),p=s.individuals[0];
  s.started=true;s.settings.reducedMotion=reducedMotion;s.environment.tutorialDone=true;
- F.World.openLake(s);s.worldTick=7199;F.step(s);s.worldTick=7380;
+ F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7380;
  Object.assign(s.weather,{kind:'sun',wind:4,intensity:0,remaining:200,transition:0});
  s.climate.T=kind==='madiWarmth'?24:kind==='madiWind'?79:55;
  Object.assign(p,{id:'preview-madi',species:'madi',name:'마디',x:.42,y:.74,
@@ -448,7 +448,7 @@ function motionPreview(F,kind,species,reducedMotion=false){
  const s=F.create(0,18),T=F.Trees,R=F.Recruitment,p=s.individuals[0];
  s.started=true;s.environment.tutorialDone=true;s.settings.reducedMotion=reducedMotion;
  s.recruitment.nextAttempt=1e9;
- F.World.openLake(s);s.worldTick=7199;F.step(s);s.worldTick=7380;
+ F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7380;
  const perch=kind==='perch'||kind==='willowPerch',meeting=['walk','dance','chat','fish'].includes(kind);
  weather(F,s,meeting?'cloud':'sun');
  if(meeting)s.climate.L=45;

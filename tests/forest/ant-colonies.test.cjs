@@ -99,7 +99,7 @@ test('natural litter supports dry nests and carrying along the expanded shores a
  for(const [label,x,y] of [['east shore',3.10,.65],['southern meadow',.64,1.77],['north path',.78,-.48],
   ['central south',2.00,1.78],['central north',1.85,-.38]]){
   const s=game(31);
-  F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});delete s.world.southWalk;
+  F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});F.Shelter.discoverSouth(s);delete s.world.southWalk;
   Object.assign(s.weather,{kind:'sun',wind:9,intensity:0,transition:0});s.climate.T=59;
   const r=ridley(s);
   Object.assign(r,{x,y,B:70,energy:76});

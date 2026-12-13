@@ -151,7 +151,7 @@ function shelfVisit(at=7380,reverse=false){
  s.deviceId='shelf-replay-fixture';
  s.individuals.push({...guest,id:'ellisii-18',name:'엘리시',species:'bonbon',personality:F.personality('ellisii-18')});
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
- s.worldTick=7199;F.World.openLake(s);F.step(s);s.worldTick=at;
+ s.worldTick=7199;F.World.openLake(s);F.step(s);F.Shelter.discoverSouth(s);s.worldTick=at;
  Object.assign(s.environment,{climate:'C01',climateMode:'fixed'});
  delete s.environment.climateBlend;delete s.environment.climateFrom;s.climate.T=60;
  Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
@@ -366,7 +366,7 @@ test('an aborted puddle visit leaves no replay',()=>{
 test('ordinary close friends complete a dance and the highlight keeps their actual motion and pose',()=>{
  const s=F.create(0,1);
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
- F.World.openLake(s);s.worldTick=7199;F.step(s);s.worldTick=7380;
+ F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7380;
  Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
  s.climate.L=45;
  const lead=s.individuals[0];

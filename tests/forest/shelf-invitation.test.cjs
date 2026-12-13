@@ -10,7 +10,7 @@ function scene({care=false,points=3}={}){
  const guest={...F.clone(host),id:'ellisii-18',name:'엘리시',species:'bonbon',personality:F.personality('ellisii-18')};
  s.individuals.push(guest);
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
- s.worldTick=7199;F.World.openLake(s);F.step(s);s.worldTick=7380;
+ s.worldTick=7199;F.World.openLake(s);F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7380;
  Object.assign(s.environment,{climate:'C01',climateMode:'fixed'});
  delete s.environment.climateBlend;delete s.environment.climateFrom;s.climate.T=60;
  Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});

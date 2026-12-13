@@ -45,7 +45,7 @@ test('today keeps up to three recent stories, with usable targets and legacy swi
 test('the last walk at each place keeps its camera point through reload and the rest of the day',()=>{
  const s=F.create(0,18),p=s.individuals[0];
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
- F.World.openLake(s);s.worldTick=7199;F.step(s);
+ F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);
  const visit=(point,flags,tick,age=3,visible=true)=>{
   s.worldTick=tick;
   delete p.objectTask;

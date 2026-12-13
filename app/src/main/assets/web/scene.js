@@ -2200,10 +2200,12 @@ class ForestScene {
    if(ride.dew){c.save();c.fillStyle='rgba(172,217,224,.95)';c.beginPath();
     c.arc(face*size*(.18+ride.drop*.12),-size*(.72-ride.drop*.5),1.7,0,Math.PI*2);c.fill();c.restore();}
   }
-  const bundle=!held&&!swimming&&p.motion?.tick===s.worldTick?p.motion.bundle:null;
+  const current=!held&&!swimming&&p.motion?.tick===s.worldTick?p.motion:null;
+  const bundle=current?.bundle,meal=current?.meadowMeal;
   const bundleAge=bundle?this.bundleAge(s,bundle):0;
-  const bundleLook=bundle?.phase!=='carry'&&Number.isFinite(bundle?.x)?Math.sign(bundle.x-pos.x):0;
-  const facing=bundleLook||(!moving&&!p.motion?.distance&&glance?.kind!=='medaka'&&glance?.kind!=='cricket'&&glance?.side)||this.facing?.[p.id];
+  const mealPoint=Number.isFinite(meal?.x)?meal:bundle?.phase!=='carry'?bundle:null;
+  const mealLook=Number.isFinite(mealPoint?.x)?Math.sign(mealPoint.x-pos.x):0;
+  const facing=mealLook||(!moving&&!p.motion?.distance&&glance?.kind!=='medaka'&&glance?.kind!=='cricket'&&glance?.side)||this.facing?.[p.id];
   if(p.motion?.rainSip==='drink'&&kind==='drink')c.rotate(.085*(facing||1));
   if(kind==='moss'&&!s.settings.reducedMotion)c.rotate(Math.sin(this.phase*1.4)*.025);if(kind==='sniff'&&!s.settings.reducedMotion){const u=((phase%1.1)+1.1)%1.1,nod=u<.45?Math.abs(Math.sin(u/.15*Math.PI))*.09:0;c.rotate(((p.species==='neolbi'||p.species==='superbum'?.07:.14)+nod)*(this.facing?.[p.id]||1));}
   // Young Dico and Madi have left-facing source art.
@@ -2212,8 +2214,10 @@ class ForestScene {
    p.species==='madi'?-direction:
    ride?.direction||(p.species==='neolbi'&&(p.canopy||(p.canopyProgress||0)>0||p.canopyClosing)?1:direction);
   c.scale(mirror,1);
-  const eating=bundle?.phase==='eat'&&p.motion.nutrition>0;
-  const bite=eating?(reduced?.55:Math.pow(Math.sin(bundleAge*Math.PI/1.28),2)):0;
+  const meadowBite=meal&&!meal.resting&&current.nutrition>0;
+  const eating=meadowBite||bundle?.phase==='eat'&&current.nutrition>0;
+  const chew=meadowBite?Math.PI*Math.min(1,this.bundleAge(s,meal)):bundleAge*Math.PI/1.28;
+  const bite=eating?(reduced?.55:Math.sin(chew)**2):0;
   if(eating){c.translate(0,size*.035*bite);c.rotate(.10*bite*direction*mirror);}
   const drink=kind==='drink'||kind==='splash'&&p.motion?.water>0&&Math.sin(phase*3)>.35,rest=kind==='rest'||kind==='moss',groom=kind==='groom',land=kind==='land';
   const heldAge=held?Math.max(0,this.inspector?phase%3:phase-(this.carry?.phaseStart??phase)):0,wriggleAge=heldAge-.2,wiggle=held&&!reduced&&wriggleAge>=0&&wriggleAge<.8?Math.sin(wriggleAge*Math.PI*5)*Math.sin(wriggleAge*Math.PI/.8):0;
@@ -5222,7 +5226,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      ?friendship?.conversation:null;
     const leafCue=sharedLeaf&&!watching?{key:leaf.key,type:leaf.sprite.includes('green')?'green':leaf.sprite.split('-')[0]}:null;
     const sipping=motion?.kind==='drink'&&motion.water>0&&this.drinkContact(p);
-    const eatingGobiSoil=motion?.nutrition>0&&Forest.MeadowGobi.isPile(p.objectTask?.object);
+    const eatingGobiSoil=motion?.nutrition>0&&(motion.meadowMeal||Forest.MeadowGobi.isPile(p.objectTask?.object));
     const think=visible&&!watching&&!quietLook&&!playerGreeting&&calmTalk&&p!==guest&&!rainLook&&!p.motion?.rainPair&&!(p.skill||p.skillHold||p.shelterRequest||
      p.mounted||perch||nook||p.wetRecovery||p.leafRecovery||s.world?.lake?.boat?.rider===p.id||Forest.Shelter.inside(s,p))
      ?talk.thoughtKind(eatingGobiSoil?'gobiMeal':sipping?(motion.springSnow?'snowSip':'sip'):kind,leafCue):null;

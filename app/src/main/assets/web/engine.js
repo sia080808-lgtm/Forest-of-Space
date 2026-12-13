@@ -38,7 +38,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.96', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.97', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -103,6 +103,101 @@ function discoverCreek(s){
  Obj.relayout(s);
  const log=CreekNeighbors.sites(s)[0];
  event(s,'world','물소리를 따라 시냇가를 발견했어요.',{viewPoint:log?{x:log.x,y:log.y}:World.CREEK_TRAIL});
+}
+const REGION_UNLOCKS=Object.freeze({
+ lakeshore:{name:'동쪽 호수',price:40,trail:{x:1.15,y:World.LAKE.cy},entry:{x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy}},
+ south:{name:'남쪽 숲',price:70,trail:{x:.85,y:1.16},entry:World.SOUTH_TRAIL},
+ creek:{name:'시냇가',price:100,trail:World.CREEK_TRAIL,entry:{x:1.40,y:2.38}},
+ meadow:{name:'바람들판',price:150,trail:World.WIND_MEADOW.northBank,entry:World.WIND_MEADOW.approach},
+ lower:{name:'들판 아래 구간',price:200,trail:{x:1.58,y:4.93},entry:World.WIND_MEADOW.lower}
+});
+const regionDay=s=>Math.floor(s.worldTick/Env.DAY_SECONDS);
+function regionUnlock(s,id){
+ if(!Object.hasOwn(REGION_UNLOCKS,id))return null;
+ const area=REGION_UNLOCKS[id],owned=World.areaOpen(World.withOwnedAreas(s),id);
+ const available=!owned&&!s.world.adminClosedAreas?.includes(id)&&World.areaReady(s,id);
+ if(!available)return {...area,id,owned,available,ready:false};
+ const days=s.world.creekActivityDays??[];
+ let waiting='';
+ if(id==='lakeshore'&&!World.lakeReady(s)&&s.worldTick-(s.environment.calendar.start??0)<World.LAKE.season)
+  waiting='첫 봄이 지나면 호수로 이어지는 길이 드러나요.';
+ if(id==='south'&&!World.southReady(s))waiting='첫 여름이 지나면 남쪽 숲으로 이어지는 길이 드러나요.';
+ if(id==='meadow'){
+  if(days.length<2)waiting='친구가 서로 다른 날에 시냇가에서 활동하면 단서가 쌓여요. 현재 '+days.length+'/2일.';
+  else if(s.world.meadowRevisitDay===undefined)waiting='시냇가에서 이틀을 보냈어요. 다른 날 다시 이곳을 찾아와 보세요.';
+ }
+ return {...area,id,owned,available,ready:!waiting,waiting};
+}
+function nextRegionUnlock(s){
+ const owned=World.withOwnedAreas(s);
+ const id=World.ADMIN_AREAS.find(id=>!World.areaOpen(owned,id));
+ return id?regionUnlock(s,id):null;
+}
+function meadowRevisitDue(s){
+ const secondDay=s.world.creekActivityDays?.[1];
+ return secondDay!==undefined&&regionDay(s)>secondDay&&s.world.meadowRevisitDay===undefined&&
+  !s.world.adminClosedAreas?.includes('meadow')&&World.areaOpen(s,'creek')&&!World.southScrollOpen(s);
+}
+function revisitMeadowTrail(s){
+ if(!meadowRevisitDue(s))return false;
+ s.world.meadowRevisitDay=regionDay(s);
+ return true;
+}
+function recordCreekActivity(s,active,held){
+ const days=s.world.creekActivityDays??[],today=regionDay(s);
+ if(days.length>=2||today<=(days.at(-1)??-1)||!World.areaOpen(s,'creek')||World.southScrollOpen(s))return;
+ const friend=active.find(p=>{
+  if(p.id===held||p.mounted||p.motion?.tick!==s.worldTick||!World.creekRegionPoint(s,p))return false;
+  if(p.motion.creekLog||p.motion.creekWatch||p.motion.creekTogether||p.stroll?.creek&&p.stroll.arrivedAt!=null)return true;
+  if(!p.motion.distance||!['walk','slow','splash'].includes(p.motion.kind))return false;
+  const bank=Waterway.projection(World.streamGeometry(s).main,p);
+  return bank&&bank.d<=bank.r*1.6+.18;
+ });
+ if(!friend)return;
+ s.world.creekActivityDays=[...days,today];
+ const text=days.length?'시냇물 너머에서 작은 잎이 움직였어요. 다른 날 다시 와 볼까요?':'시냇가에 건너편에서 날아온 억새 솜털이 걸려 있었어요.';
+ event(s,'world',text,{individual:friend.id,viewPoint:REGION_UNLOCKS.meadow.trail});
+}
+function openMeadowCrossing(s){
+ if(World.streamCrossings(s).length||World.storedStreamCrossings(s).length)return;
+ const main=World.streamGeometry(s).main;
+ for(const x of [1.58,1.38,1.78,1.18,1.98]){
+  const point=Waterway.projection(main,{x,y:2.40});
+  let layout;
+  try{layout=previewStreamCrossing(s,point);}catch{continue;}
+  applyWaterway(s,layout);
+  return;
+ }
+}
+function unlockArea(s,id){
+ const offer=regionUnlock(s,id);
+ if(!offer)throw Error('숲의 길을 확인해 주세요.');
+ if(offer.owned)return false;
+ if(!offer.available)throw Error('앞쪽 구역의 길을 먼저 열어 주세요.');
+ if(!offer.ready)throw Error(offer.waiting);
+ const missing=Sunlight.status(s,offer.price);
+ if(missing)throw Error(missing);
+ if(id==='lakeshore')World.openLake(s);
+ if(id==='south'){
+  if(!Sh.discoverSouth(s,event))throw Error('남쪽 숲에 바위쉼터를 둘 자리가 없어요.');
+  // Set the guided flag for a newly opened south without changing any old creek ownership.
+  s.world.creekDiscovered??=false;
+  s.world.southWalk={until:s.worldTick+Env.DAY_SECONDS-Env.dayTime(s),after:s.worldTick+1};
+ }
+ if(id==='creek')discoverCreek(s);
+ if(id==='meadow'){
+  s.world.southScrollPreview=true;
+  openMeadowCrossing(s);
+  ensureFortress(s);
+ }
+ if(id==='lower')s.world.lowerScrollPreview=true;
+ if(id!=='south'&&id!=='creek')event(s,'world',{
+  lakeshore:'숲 동쪽에 호수로 가는 길이 열렸어요.',meadow:'억새 솜털이 날아온 길 끝에 바람들판이 열렸어요.',lower:'바람들판 아래로 이어지는 산책길이 열렸어요.'
+ }[id],{viewPoint:offer.entry});
+ s.layoutRevision++;
+ for(const p of s.individuals)delete p.walkPlan;
+ Sunlight.spend(s,offer.price);
+ return true;
 }
 function settleVisit(s){
  return Rec.settle(s,event,pet=>{
@@ -340,6 +435,12 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   }
   if(participants.has(p.id)){p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}
   if(p.mounted){p.motion.kind='rest';if(p.energy<75)p.energy=Math.min(75,p.energy+4/60);continue;}
+  const sharedMeal=Obj.meadowMealRest(s,p);
+  if(sharedMeal&&!p.objectTask&&!p.skill&&!p.skillHold){
+   p.motion.kind='rest';p.motion.quietSeat=true;
+   p.motion.meadowMeal={resting:true};
+   p.nutrition=clamp(p.nutrition-NUTR_USE);Vit.restNutrition(s,p);continue;
+  }
   // SRS v2.36 고유 스킬: a friend busy with its skill (or held still while its leaves are brushed) spends the tick on it
   {const sm=Skills.act(s,p,{event,discovery,visible,held,busy});if(sm){Object.assign(p.motion,sm);if(sm.distance>0)p.energy=clamp(p.energy-1/60);p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}}
   // 슈퍼범 is too large for most rest spots: when tired and nothing else holds it (no object task, no shelter request
@@ -426,7 +527,9 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  AfterRain.invite(s,held,busy);
  if(visible)AfterRain.observePuddles(s,active,held,busy,puddleOnScreen);
  Swim.begin(s,event);
+ Obj.shareMeadowMealRequests(s,requests,held);
  Obj.grant(requests);
+ Obj.finishMeadowMeals(s,event);
  Bundle.finish(s);
  // Read the finished tick's condition after water, nutrition and recovery have settled.
  const photoFriends=[];
@@ -471,13 +574,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  Rec.worldStep(s,event,guestEngaged);
  Rec.tick(s,{Space,Social,rng,event,personality,guestPresent});
  firstDayGuides(s,visible);World.lakeStep(s,event);
- if(Sh.discoverSouth(s,event)){
-  s.world.southWalk={until:s.worldTick+Env.DAY_SECONDS-Env.dayTime(s),after:s.worldTick+1};
-  if(World.streamPreviewOpen(s)){
-   const log=CreekNeighbors.sites(s)[0];
-   if(log)event(s,'world','남쪽 숲을 따라 시냇가가 열렸어요. 물가를 천천히 둘러봐요.',{viewPoint:{x:log.x,y:log.y}});
-  }
- }
+ recordCreekActivity(s,active,held);
  MeadowButterfly?.advance(s);
  if(visible){
   greetPlayerAfterHelp(s,held,busy,playerGreetingOnScreen);
@@ -1447,6 +1544,13 @@ function recoverStreamPosition(s,p,flood=false){
 }
 
 function valid(s){
+ const creekDays=s.world?.creekActivityDays;
+ if(creekDays!==undefined&&(!Array.isArray(creekDays)||creekDays.length>2||
+  creekDays.some((day,i)=>!Number.isSafeInteger(day)||day<0||day>regionDay(s)||i>0&&day<=creekDays[i-1])))
+  throw Error('시냇가에서 지낸 날짜를 확인해 주세요.');
+ const revisit=s.world?.meadowRevisitDay;
+ if(revisit!==undefined&&(!Number.isSafeInteger(revisit)||creekDays?.length!==2||revisit<=creekDays[1]||revisit>regionDay(s)))
+  throw Error('시냇가를 다시 찾아온 날짜를 확인해 주세요.');
  if(s?.restartBackupSlot!==undefined&&s.restartBackupSlot!==0&&s.restartBackupSlot!==1)
   throw Error('다시 시작 전 숲 기록을 확인해 주세요.');
  if(!s||s.schema!==1||s.app!=='ForestOfSpace'||s.rules!==RULES)throw Error('이 버전에서 읽을 수 있는 여백의 숲 백업이 아니에요.');
@@ -1600,5 +1704,5 @@ function transaction(s,change,write){
  if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');
  return next;
 }
-return {MeadowGobi,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
+return {MeadowGobi,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });

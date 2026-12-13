@@ -533,3 +533,73 @@ test('Corona sweeps a mature tuft and the next actual dig yields one separately 
  g.mounds=[];
  assert.equal(G.aidPlan(s,p,'corona'),null,'the meadow has already made its extra mound for the day');
 });
+
+function sharedMeadowMeal(){
+ const s=meadow();
+ A.run(F,s,'wind',5);
+ s.environment.climateMode='fixed';
+ s.recruitment.nextAttempt=1e9;
+ Object.assign(s.climate,{T:60,H:76,L:65});
+ const [a]=s.individuals;
+ const b=F.clone(a);
+ Object.assign(a,{x:.82,y:3.67,B:58,energy:72,nutrition:29});
+ Object.assign(b,{id:'meadow-meal-guest',name:'다크리',x:1.07,y:3.67,B:58,energy:72,nutrition:29});
+ s.individuals.push(b);
+ G.step(s);
+ const g=s.world.meadowGobi;
+ g.nextMound=2;
+ g.mounds=[{id:'gobi-soil-1',x:.93,y:3.70,U:.51,W:0,born:s.worldTick,until:s.worldTick+E.DAY_SECONDS}];
+ F.valid(s);
+ return s;
+}
+
+test('meadow friends sit on opposite sides and alternate real bites from one store across a reload',()=>{
+ let s=sharedMeadowMeal(),previous,loaded=false,consumed=0,resting=0;
+ const id='gobi-soil-1',diners=new Set();
+ for(let i=0;i<70;i++){
+  const atOriginalPile=!!G.pile(s,id);
+  F.step(s);F.valid(s);
+  const [a,b]=s.individuals,records=s.objects.meadowMeals?.[id];
+  if(records&&records.restAt===undefined&&!loaded){
+   assert.equal(a.objectTask.object,id);
+   assert.equal(b.objectTask.object,id);
+   assert.ok(a.x<.93&&b.x>.93);
+  }
+  const eats=atOriginalPile?[a,b].filter(p=>p.motion?.nutrition>0):[];
+  assert.ok(eats.length<=1);
+  if(eats.length){
+   const [p]=eats;
+   consumed+=p.motion.nutrition;
+   if(p.motion.meadowMeal){
+    assert.notEqual(p.id,previous);
+    diners.add(p.id);previous=p.id;
+   }
+  }
+  if([a,b].every(p=>p.motion?.meadowMeal?.resting))resting++;
+  if(records&&diners.size===2&&!loaded){s=F.migrate(JSON.parse(JSON.stringify(s)));loaded=true;}
+  if(s.events.some(e=>e.activity==='meadow-meal'))break;
+ }
+ const [a,b]=s.individuals;
+ assert.equal(diners.size,2);
+ assert.ok(loaded);
+ assert.ok(Math.abs(consumed-.51)<1e-8);
+ assert.equal(resting,3);
+ assert.equal(F.Objects.affinity(s,a,b),1);
+ assert.equal(G.pile(s,id),undefined);
+ const restored=F.migrate(JSON.parse(JSON.stringify(s)));
+ advance(restored,8);
+ assert.equal(restored.events.filter(e=>e.activity==='meadow-meal').length,1);
+ assert.equal(F.Objects.affinity(restored,...restored.individuals),1);
+});
+
+test('picking up a friend interrupts the after-meal rest without awarding affinity',()=>{
+ const s=sharedMeadowMeal(),[a,b]=s.individuals;
+ for(let i=0;i<70&&s.objects.meadowMeals?.['gobi-soil-1']?.restAt===undefined;i++)F.step(s);
+ assert.ok(s.objects.meadowMeals?.['gobi-soil-1']?.restAt);
+ F.step(s,{held:b.id});
+ advance(s,5);
+ assert.equal(s.objects.meadowMeals,undefined);
+ assert.equal(F.Objects.affinity(s,a,b),0);
+ assert.equal(s.events.some(e=>e.activity==='meadow-meal'),false);
+ F.valid(s);
+});

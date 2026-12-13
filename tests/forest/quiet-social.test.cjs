@@ -59,7 +59,7 @@ function meadowGarden(){
  const s=rockGarden(),[host,guest]=s.individuals;
  s.worldTick=7199;
  F.World.openLake(s);
- F.step(s,{visible:false});
+ F.step(s,{visible:false});F.Shelter.discoverSouth(s);
  delete s.world.southWalk;
  s.worldTick=7400;
  Object.assign(s.weather,{kind:'sun',remaining:180,wind:8,intensity:0,transition:0});
@@ -153,7 +153,7 @@ test('a shelf occupant acknowledges the later arrival only after the other seat 
  const first=s.individuals[0],second={...F.clone(first),id:'shelf-friend',species:'bonbon',name:'엘리시'};
  s.individuals.push(second);s.started=true;s.worldTick=7199;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
  Object.assign(s.weather,{kind:'sun',remaining:240,wind:8});
- F.World.openLake(s);F.step(s);s.worldTick=7380;
+ F.World.openLake(s);F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7380;
  const shelf=F.World.stoneShelf(s),seats=[F.World.shelfSeat(shelf,1),F.World.shelfSeat(shelf,2)];
  for(const [i,p] of s.individuals.entries()){
   const seat=seats[i];

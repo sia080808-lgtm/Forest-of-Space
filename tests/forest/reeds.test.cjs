@@ -71,10 +71,12 @@ test('four native clumps and sixteen purchased clumps fill the twenty slots acro
 });
 
 test('normal and admin unlock seed the same shoreline, and summer fill uses those actual stems',()=>{
- const s=lakeshore(),automatic=F.create(0,18);
- automatic.worldTick=F.World.LAKE.season;
- F.World.lakeStep(automatic);
- assert.deepEqual(R.all(s),R.all(automatic));
+ const s=lakeshore(),purchased=F.create(0,18);
+ purchased.worldTick=F.World.LAKE.season;
+ F.World.lakeStep(purchased);
+ purchased.sunlight.balance=40;
+ F.unlockArea(purchased,'lakeshore');
+ assert.deepEqual(R.all(s),R.all(purchased));
  assert.equal(R.all(s).length,4);
  assert.ok(R.mature(s).every(q=>R.art(q.id)));
  s.worldTick=3600;
