@@ -770,7 +770,8 @@ function areaConditions(s,p){
  return areas;
 }
 function areaOuting(s,p,rng){
- if(!World.areaOpen(s,'south')||!strollWeather(s)||s.weather.wind>=40||s.worldTick<(p.areaWalkAfter??0))return null;
+ // The linked map opens when there is a route beyond the southern forest's first clearing.
+ if(!World.areaOpen(s,'creek')||!strollWeather(s)||s.weather.wind>=40||s.worldTick<(p.areaWalkAfter??0))return null;
  const current=lifeArea(s,p);
  if(!current)return null;
  p.areaWalkAfter=s.worldTick+50+Math.floor(rng(s,'behavior')*31);
@@ -1416,7 +1417,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
     if(!current&&offerHangout?.(s,p))return;
     const play=clean(litterSpots(s,'O',p))[0],free=[['moss','moss'],...(play?[[play,'litterPlay']]:[]),['spring','splash'],['shade','rest'],['rock','rest'],['crevice','rest'],...(Math.floor(roll*1000)%2?[]:[['shelter','rest']])];if(P.mite){free.unshift(['shade','rest'],['spring','splash']);}const first=P.mite?0:Math.floor(roll*free.length)%free.length;
     for(let j=0;j<free.length;j++){const [id,k]=free[(j+first)%free.length];add(id,k,'free',true);}
-    if(World.areaOpen(s,'south')&&!P.mite){
+    if(World.areaOpen(s,'creek')&&!P.mite){
      const here=lifeArea(s,p),Space=dep('spatial');
      const nearby=z=>z&&World.areaContains(s,z)&&(lifeArea(s,z)===here||Space.distance(p,z)<.42);
      for(let i=definitions.length-1;i>=0;i--){
