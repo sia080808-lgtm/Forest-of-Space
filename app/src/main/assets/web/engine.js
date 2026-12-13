@@ -38,7 +38,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.92', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.93', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -215,7 +215,14 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
  };
  Obj.resources(s);Creatures.step(s,event);
- MeadowGobi.step(s);
+ const settledSoils=MeadowGobi.step(s);
+ if(s.world.silvergrassGobiSites||settledSoils){
+  const cal=Env.calendar(s);
+  // A mound emptied on the last winter tick can still contribute to this spring.
+  for(const soil of settledSoils??[])if(soil.year+1===cal.year)Silvergrass.rememberGobiSoil(s,soil);
+  Silvergrass.growGobiShoots(s,cal,()=>meadowObstructions(s),MeadowGobi.piles(s));
+  for(const soil of settledSoils??[])if(soil.year===cal.year)Silvergrass.rememberGobiSoil(s,soil);
+ }
  for(const p of s.individuals){
   const id=p.objectTask?.object;
   if(MeadowGobi.isPile(id)&&!MeadowGobi.pile(s,id))Obj.release(s,p,'complete');
@@ -242,6 +249,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  const rider=s.world?.lake?.boat?.rider;
  AfterRain.prepare(s,held,busy);
  if(visible)for(const id of Friendship.offerShelfWalks(s,held,busy,recordMeeting)){participants.add(id);busy.add(id);}
+ const crossing=Obj.crossingFrame(s,held,busy,visible);
  const quietRest=visible?QuietSocial.restFrame(s,held,busy,()=>[
   ...AfterRain.groundPools(s),...s.patches.map(p=>AfterRain.rainPool(s,p)).filter(Boolean),
   ...Skills.puddles(s).filter(p=>p.W>=.5).map(point=>({point,radius:.035}))
@@ -364,13 +372,22 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const pause=!beforeStroll&&!watching?QuietSocial.sitBesideRestingFriend(s,p,quietRest):null;
   const carpPause=!beforeStroll&&!pause&&!watching&&LakeFish.stopForSplash(s,p,splashPoint)&&
    !Object.values(Obj.needs(p)).some(Boolean)&&puddleOnScreen(p,splashPoint);
-  const stroll=p.stroll,walk=beforeStroll||pause||carpPause?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
-  if(carpPause)stroll.deadline++;
+  const stroll=p.stroll;
+  const crossingMotion=!beforeStroll&&!pause&&!carpPause&&!watching&&Obj.crossingMotion(s,p,crossing);
+  const gobiWatch=visible&&!beforeStroll&&!pause&&!carpPause&&!watching&&!crossingMotion&&LakeLeaves.strolling(p)&&
+   !stroll.firstSouth&&!stroll.windMeadow&&!stroll.areaVisit&&!stroll.creek&&!stroll.windbreak&&!stroll.amble&&
+   !Vit.sleepTime(s,p)&&!Object.values(Obj.needs(p)).some(Boolean)&&MeadowGobi.watchPlay(s,p);
+  const watchMotion=gobiWatch?{kind:'rest',distance:0,quietSeat:true,gobiWatch}:null;
+  const walk=beforeStroll||pause||carpPause||crossingMotion||watchMotion?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
+  if(stroll&&(carpPause||gobiWatch||crossingMotion))stroll.deadline++;
+  if(gobiWatch?.finished)event(s,'gobi-watch',Rec.josa(p.name,'이','가')+' 억새숲에서 고비들이 노는 모습을 구경했어요.',{
+   individual:p.id,viewPoint:{x:(p.x+gobiWatch.point.x)/2,y:(p.y+gobiWatch.point.y)/2}
+  });
   const freeWalk=walk?.distance>0&&!walk.passageYield&&p.action==='wander'&&
    !stroll.heat&&!stroll.lake&&!stroll.puddle&&!stroll.perch&&!stroll.shelf&&!stroll.ice&&!stroll.board;
   const freeVisit=visitMotion?.distance>0&&visit.free&&!p.guideTo;
   if((freeWalk||freeVisit)&&p.shelter?.phase==='outside')walkers.push(p);
-  const motion=beforeStroll||pause||walk;
+  const motion=beforeStroll||pause||crossingMotion||watchMotion||walk;
   photo.perched=motion?.kind==='rest'&&p.stroll?.perch;
   if(motion){
    Object.assign(p.motion,motion);

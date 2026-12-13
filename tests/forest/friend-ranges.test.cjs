@@ -79,3 +79,65 @@ test('regional trips respect the real creek crossing and give way to an urgent d
  assert.equal(p.action,'drink');
  F.valid(s);
 });
+
+function companions({bond=true,reverse=false,idle=false}={}){
+ const s=forest(),a=s.individuals[0],b={...F.clone(a),id:'creek-buddy',name:'엘리시',species:'bonbon'},t=s.worldTick;
+ s.individuals.push(b);
+ const points=reverse?[[1.610,2.560],[1.740,2.595]]:[[1.555,2.330],[1.680,2.300]];
+ const goal=reverse?{x:1.58,y:1.71,areaVisit:'south'}:{x:1.58,y:3.58,areaVisit:'meadow'};
+ for(const [i,p] of s.individuals.entries())Object.assign(p,{x:points[i][0],y:points[i][1],B:57,nutrition:65,energy:80,
+  nextObjectChoice:t+25,socialUntil:t+120});
+ a.stroll={...goal,since:t,deadline:t+100,linger:14,layout:s.layoutRevision};
+ if(!idle)b.stroll={x:1.82,y:b.y,since:t,deadline:t+100,linger:14};
+ if(bond)s.objects.friendships={[Objects.pairKey(a,b)]:{
+  ids:[a.id,b.id].sort(),points:8,last:t,today:1,day:Math.floor(t/1200)
+ }};
+ F.valid(s);
+ return s;
+}
+
+test('friends queue on dry banks and use the same real stepping stones one at a time',()=>{
+ for(const reverse of [false,true]){
+  let s=companions({reverse,idle:reverse});
+  const route={...s.individuals[0].stroll},used=[],waiting=new Set();
+  for(let i=0;i<45;i++){
+   s=F.step(F.copyForTick(s));
+   const [leader,buddy]=s.individuals,inWater=s.individuals.filter(p=>World.inStream(s,p));
+   assert.ok(inWater.length<=1);
+   for(const p of inWater){assert.ok(World.streamStep(s,p));if(!used.includes(p.id))used.push(p.id);}
+   for(const p of [leader,buddy])if(p.motion.crossingCompany?.waiting){
+    assert.equal(p.motion.distance,0);
+    assert.ok(!World.inStream(s,p));
+    waiting.add(p.id);
+   }
+   if(i<24)assert.equal(leader.stroll?.since,route.since);
+  }
+  assert.deepEqual(used,s.individuals.map(p=>p.id));
+  assert.equal(waiting.size,2);
+  assert.ok(s.individuals.every(p=>reverse?p.y<2.26:p.y>World.SOUTH_STREAM.end));
+  F.valid(s);
+ }
+});
+
+test('thirst, a closing creek or lack of familiarity leaves both independent',()=>{
+ for(const cause of ['thirst','flood','unfamiliar']){
+  const s=companions({bond:cause!=='unfamiliar'}),[a,b]=s.individuals;
+  if(cause==='unfamiliar'){
+   for(let i=0;i<8;i++){
+    F.step(s);
+    assert.ok(!a.motion.crossingCompany&&!b.motion.crossingCompany);
+   }
+   assert.ok(a.y>2.33);
+   continue;
+  }
+  F.step(s);
+  assert.ok(a.motion.crossingCompany?.waiting&&b.motion.crossingCompany?.waiting);
+  if(cause==='thirst')b.B=17;
+  else s.world.streamWater={rise:.95,closed:true};
+  F.step(s);
+  assert.ok(!a.motion.crossingCompany&&!b.motion.crossingCompany);
+  if(cause==='thirst')assert.equal(b.action,'drink');
+  else assert.ok(s.individuals.every(p=>!World.inStream(s,p)));
+  F.valid(s);
+ }
+});

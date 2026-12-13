@@ -2,6 +2,8 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine.js');
 const Admin=require('../../app/src/main/assets/web/admin.js');
+const fs=require('node:fs');
+const vm=require('node:vm');
 const {Silvergrass:G,World:W,Environment:E}=F;
 
 function meadow(){
@@ -14,6 +16,61 @@ function meadow(){
 const at=(id,index,year,into)=>({id,index,year,into});
 const bySeed=rows=>new Map(rows.map(p=>[p.seed,p]));
 const coordinates=p=>[p.x,p.y];
+
+function wetGrassRenderer(){
+ const marks={clips:0,mud:0};
+ const source=fs.readFileSync(require.resolve('../../app/src/main/assets/web/scene.js'),'utf8');
+ const helpers=vm.runInNewContext(source+'\n({ForestScene,wetGrassAmount,meadowLiquidLanding})',{
+  Forest:F,ForestSurfaces:{outline(){marks.clips++;},wash(){marks.mud++;}}
+ });
+ return {...helpers,marks};
+}
+
+test('post-rain silvergrass reacts once to a real walk and dries earlier in sunlight',()=>{
+ const {ForestScene,wetGrassAmount}=wetGrassRenderer(),s=meadow(),p=s.individuals[0];
+ Admin.run(F,s,'time','morning');Admin.run(F,s,'weather','sun');
+ s.weather.lastRainEnd=s.worldTick-6;s.weather.transition=0;
+ const scene=Object.assign(Object.create(ForestScene.prototype),{phase:10,tickAt:10});
+ const sites=[{i:117,x:1.138,y:3.960},{i:118,x:1.129,y:3.974}];
+ Object.assign(p,{x:1.103,y:3.963,motion:{kind:'walk',tick:s.worldTick,distance:.104,path:[{x:1.207,y:3.963},{x:1.103,y:3.963}]}});
+ const initial=JSON.stringify(s),events=scene.wetMeadowContacts(s,sites,null,true);
+ assert.equal(events.size,1);
+ const [first]=events.values();
+ assert.equal(first.id,p.id);assert.ok(first.start>=10&&first.start<=11&&first.side===-1);
+ assert.equal(JSON.stringify(s),initial);
+ assert.equal(scene.wetMeadowContacts(s,sites,null,true),events);
+ s.worldTick++;p.motion.tick=s.worldTick;scene.phase=13;scene.tickAt=13;
+ assert.equal(scene.wetMeadowContacts(s,sites,null,true).size,0);
+ s.worldTick=s.weather.lastRainEnd+68;
+ assert.equal(wetGrassAmount(s),0);
+ s.weather.kind='cloud';
+ assert.ok(wetGrassAmount(s)>0);
+ s.settings.reducedMotion=true;
+ assert.equal(scene.wetMeadowContacts(s,sites,null,true),null);
+});
+
+test('a silvergrass drop ripples only on the painted liquid even if the same basin dries mid-fall',()=>{
+ const {ForestScene,meadowLiquidLanding,marks}=wetGrassRenderer();
+ const p={x:.83,y:3.93,rx:.265,ry:.062,capacity:8.4,water:8.4,seed:4.7};
+ const plant={x:1.138,y:3.963},scene=Object.assign(Object.create(ForestScene.prototype),{phase:.76});
+ const ctx={globalAlpha:1,save(){},restore(){},clip(){},beginPath(){},ellipse(){},stroke(){},fill(){}};
+ const makeTouch=()=>({side:-1,start:0,amount:1,strength:.64});
+ const touch=makeTouch();
+ scene.paintWetMeadowGrass(ctx,360,576,plant,40,78,touch,[p]);
+ const landing=touch.drops[0].landing;
+ assert.ok(meadowLiquidLanding(landing,[p]));
+ assert.ok(marks.clips>0);
+ marks.clips=0;p.water=.4;
+ assert.equal(meadowLiquidLanding(landing,[p]),null);
+ scene.paintWetMeadowGrass(ctx,360,576,plant,40,78,touch,[p]);
+ assert.equal(marks.clips,0);
+ assert.equal(touch.drops[0].landing,landing);
+ p.water=0;
+ const before=marks.mud;
+ scene.paintWetMeadowGrass(ctx,360,576,plant,40,78,makeTouch(),[p]);
+ assert.equal(marks.clips,0);
+ assert.ok(marks.mud>before);
+});
 
 test('natural meadow changes only the small renewal cohort and opening the lower meadow leaves upper roots stable',()=>{
  const base=G.meadowAnchors(false),winds={2:{x:13,y:8,slot:24}};
@@ -47,6 +104,28 @@ test('the same mature plume stays all year and new plants take three shapes befo
  G.observeAutumn(s,at('autumn',2,1,60));
  assert.deepEqual(s.world.silvergrassWind,before);
  assert.ok(before[2].x>0&&before[2].y>0);
+ F.valid(s);
+});
+
+test('Gobi soil redirects at most two existing spring renewals and cannot occupy the middle trail',()=>{
+ const s=meadow(),cal=at('spring',0,2,0);
+ const sites=[[.30,3.20],[.90,3.45],[.45,3.66],[2.4,3.65],[2.1,4.14],[2.55,4.42]];
+ const trail={x:F.MeadowPuddles.trailX(3.5-.04),y:3.5,year:1};
+ G.rememberGobiSoil(s,trail);
+ assert.equal(s.world.silvergrassGobiSites,undefined);
+ for(const [x,y] of sites)G.rememberGobiSoil(s,{x,y,year:1});
+ G.rememberGobiSoil(s,{x:.32,y:3.20,year:1});
+ assert.equal(s.world.silvergrassGobiSites.sites.length,sites.length);
+ G.growGobiShoots(s,at('winter',3,1,3300),()=>F.meadowObstructions(s),[]);
+ assert.equal(s.world.silvergrassReplanted,undefined);
+ G.growGobiShoots(s,cal,()=>F.meadowObstructions(s),[]);
+ const base=G.layout(G.meadowAnchors(false),cal.year,undefined,W.SOUTH_SCROLL_END);
+ const roots=G.withReplanted(base,s,cal);
+ assert.equal(roots.length,base.length);
+ const replacements=Object.entries(s.world.silvergrassReplanted);
+ assert.equal(replacements.length,2);
+ assert.ok(replacements.every(([seed,p])=>base.find(q=>q.seed===Number(seed)).born===cal.year&&p.born===cal.year));
+ assert.equal(s.world.silvergrassGobiSites,undefined);
  F.valid(s);
 });
 

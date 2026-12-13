@@ -14,7 +14,7 @@ const LIVE_HABITATS={
  'creek-kingfisher-perch':['물총새가 이끼 통나무에 앉아 있어요.','물총새가 이끼 통나무에 앉아 있었어요.']
 };
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
-const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship','after-rain','rain-nutrition','favorite-place','trail']);
+const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship','after-rain','rain-nutrition','favorite-place','trail','gobi-watch']);
 const lakePoint={x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy};
 const SIGHTING_TEXT={
  dragonfly:'잠자리가 동쪽 호수 위를 날고 있어요.',
@@ -22,7 +22,10 @@ const SIGHTING_TEXT={
  frog:'개구리가 동쪽 호수에 나와 있어요.'
 };
 const pair=(a,b)=>Recruitment.josa(a.name,'과','와')+' '+Recruitment.josa(b.name,'이','가');
-const location=(s,point)=>World.inside(s,point)?{point:{x:point.x,y:point.y}}:null;
+function location(s,point,meadow=false){
+ if(meadow&&!World.areaOpen(s,'meadow'))return null;
+ return World.inside(s,point,meadow?World.accessTravel(s):undefined)?{point:{x:point.x,y:point.y}}:null;
+}
 
 function liveScene(s){
  const creekWatch=Friendship.scene(s,'creek-watch');
@@ -85,14 +88,15 @@ function historyItem(s,event){
  const view=event.viewPoint||(fireflies&&World.lakeOpen(s)?lakePoint:discovery==='neighbor'?Objects.patch(s,'crevice'):null);
  if(type==='swim'&&!event.completed&&!text.includes('수영을 마치고'))return null;
  const buddy=type==='swim'&&s.individuals.find(q=>q.id===event.companion);
- const spot=location(s,view);
+ const spot=location(s,view,type==='gobi-watch');
+ if(spot&&type==='gobi-watch')spot.neighbor=true;
  if(spot&&type==='trail')spot.trail=true;
  return {
   key:fireflies?'fireflies:'+tick:type==='friendship'
    ?JSON.stringify([type,event.activity,...[individual,event.companion].sort()]):text,
   label:s.worldTick-tick<60?'조금 전':'오늘 '+PHASES[Env.timeKey({worldTick:tick})],
   text:p&&buddy?pair(p,buddy)+' 함께 수영했어요.':text,
-  target:spot||(p?{individual:p.id}:null),
+  target:spot||(p&&type!=='gobi-watch'?{individual:p.id}:null),
   ...(type==='after-rain'&&Number.isSafeInteger(event.rainEnd)&&s.worldTick-tick<4?{liveId:'after-rain:'+event.rainEnd+(event.paired?':pair':'')}:{})
  };
 }

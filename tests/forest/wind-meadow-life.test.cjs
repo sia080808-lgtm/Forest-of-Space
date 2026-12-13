@@ -92,3 +92,62 @@ test('a sunlit lizard uses different real ruin edges and hides at the same rock 
  A.run(F,s,'weather','rain');
  a.equal(Life.updateLizard(memory,s,false),null);
 });
+
+test('the wall lizard walks the sunny crown, hides from a close passing friend and peeks after it leaves',()=>{
+ const s=F.create(0,25);
+ for(const id of F.World.ADMIN_AREAS.slice(0,-1))A.run(F,s,'area',id,true);
+ A.run(F,s,'weather','sun');A.run(F,s,'wind',6);
+ s.climate.T=55;
+ const wall=F.Ruins.active(s,'fortress-wall'),p=s.individuals[0];
+ Object.assign(p,{x:wall.x+.06,y:wall.y+.30,motion:{distance:.03}});
+ s.worldTick=203;
+ const unchanged=JSON.stringify(s),memory=Life.updateLizard(null,s,false),visit=memory.visit;
+ a.equal(JSON.stringify(s),unchanged);
+ a.ok(visit.site.wall);
+ const advance=count=>{for(let i=0;i<count;i++){s.worldTick++;Life.updateLizard(memory,s,false);}};
+ const pose=()=>Life.lizard(visit,s.worldTick+.35,false);
+ a.equal(pose().phase,'peek');
+ a.ok(pose().lip);
+ advance(6);
+ const morning=pose();
+ a.equal(morning.phase,'bask');
+ a.ok(morning.x<wall.x&&morning.y<wall.y&&morning.depth>wall.y);
+ const walk=[];
+ for(let i=0;i<19;i++){
+  advance(1);
+  const frame=pose();
+  if(frame.phase==='walk')walk.push(frame);
+ }
+ const later=pose();
+ a.ok(walk.length>=2&&walk.every(q=>q.x>morning.x&&q.x<later.x));
+ a.ok(walk.every(q=>q.face===1));
+ a.equal(later.phase,'bask');
+ a.ok(later.x>morning.x+.09&&later.y<morning.y);
+ Object.assign(p,{x:later.x,y:wall.y+.105,motion:{distance:.04}});
+ advance(1);
+ a.equal(pose().phase,'retreat');
+ a.equal(Life.lizard(visit,s.worldTick+.35,true),null);
+ Object.assign(p,{x:visit.site.den.x,motion:{distance:0}});
+ advance(6);
+ a.equal(pose(),null);
+ p.y=wall.y+.31;
+ advance(4);
+ const peek=pose();
+ a.equal(peek.phase,'peek');
+ a.equal(peek.lip.x,visit.site.den.x);
+ a.equal(peek.face,-1);
+
+ s.worldTick=450;
+ p.motion.distance=.03;
+ const afternoon=Life.updateLizard(null,s,false);
+ for(let i=0;i<7;i++){s.worldTick++;Life.updateLizard(afternoon,s,false);}
+ const high=Life.lizard(afternoon.visit,s.worldTick+.35,true);
+ a.equal(high.phase,'bask');
+ a.equal(high.stroke,0);
+ a.ok(high.x>later.x+.11&&high.y<later.y);
+ F.moveFortressRuin(s,{x:wall.x,y:wall.y,flip:true},wall.id);
+ a.equal(Life.updateLizard(afternoon,s,false).visit,undefined);
+ a.equal(Life.lizardSites(s).find(q=>q.wall).den.y,visit.site.den.y);
+ const mirrored=Life.lizardSites(s).find(q=>q.wall);
+ a.ok(Math.abs(high.x+mirrored.track[7].x-2*wall.x)<1e-8);
+});

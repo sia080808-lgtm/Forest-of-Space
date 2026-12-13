@@ -466,6 +466,41 @@ function moonArt(phase){
  moons[phase]=soft;
  return soft;
 }
+
+function puddleMoon(c,shape,light,time,wind,sips){
+ const {x,y,rx,ry,amount,seed}=shape;
+ const size=.48+.52*Math.sqrt(amount),width=Math.min(53,rx*.88)*size,height=Math.min(32,ry*1.4)*size;
+ const mx=x+rx*.18,my=y-ry*.32,art=moonArt(light.phase);
+ const rings=sips.map(({x:fromX,y:fromY,age})=>{
+  const dx=(fromX-x)/rx,dy=(fromY-y)/ry,reach=.76/Math.max(.76,Math.hypot(dx,dy));
+  return {x:x+(fromX-x)*reach,y:y+(fromY-y)*reach,age:unit(age/1.25)};
+ });
+ let nearby=0;
+ for(const ring of rings){
+  const distance=Math.hypot((ring.x-mx)/rx,(ring.y-my)/ry);
+  nearby=Math.max(nearby,(1-smooth(.18,.96,distance))*Math.sin(ring.age*Math.PI));
+ }
+ const sway=unit(wind*.8+nearby*.72),opacity=c.globalAlpha;
+ c.save();c.globalCompositeOperation='screen';
+ c.globalAlpha=opacity*light.moon*.87;
+ if(sway<.025)c.drawImage(art,mx-width/2,my-height/2,width,height);
+ else{
+  // Six horizontal pieces share the lake's softened lunar phase.
+  const left=mx-width/2,top=my-height/2,band=height/6,source=art.height/6;
+  for(let i=0;i<6;i++){
+   const wave=Math.sin(time*2.65+seed+i*1.27)+.45*Math.sin(time*4.1-i*.93);
+   const dx=wave*sway*width*.11,cut=band*sway*(i%2?.30:.12);
+   c.drawImage(art,0,i*source,art.width,source,left+dx,top+i*band,width,band-cut);
+  }
+ }
+ c.strokeStyle='#e2f4ef';c.lineWidth=.9;
+ for(const ring of rings){
+  const radius=1.4+ring.age*Math.min(17,rx*.42);
+  c.globalAlpha=opacity*light.moon*.62*Math.sin(ring.age*Math.PI)*(1-ring.age*.46);
+  c.beginPath();c.ellipse(ring.x,ring.y,radius,radius*Math.min(.44,ry/rx),0,.22,TWO_PI-.24);c.stroke();
+ }
+ c.restore();
+}
 // Keep one phase of the five-second animation in memory. Only the first visit to each
 // frame needs to bend the bitmap and mask the ripples.
 const moonRippleFrames=[];
@@ -561,5 +596,5 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  c.restore();
  return includeFloor;
 }
-return {canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection};
+return {canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,particles,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon};
 });
