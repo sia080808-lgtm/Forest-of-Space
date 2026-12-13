@@ -128,6 +128,67 @@ test('a well-fed meadow resident visits sunlit stairs for real photosynthesis an
  F.valid(s);
 });
 
+function coldStairMorning({familiar=true,simultaneous=false,bridge=false}={}){
+ const s=meadow();s.environment.climate='C03';s.recruitment.nextAttempt=1e9;
+ if(bridge){s.sunlight.balance=500;F.placeStreamCrossing(s,{x:1.58,y:2.44});}
+ Admin.run(F,s,'season',3);Admin.run(F,s,'time','morning');Admin.run(F,s,'weather','sun');
+ s.weather.remaining=240;s.weather.transition=0;s.climate.T=24;
+ const steps=Ruins.rock(s),approach=Ruins.stairApproach(steps),a=s.individuals[0];
+ steps.sun=66;
+ Object.assign(a,{x:approach.x-.07,y:approach.y+.08,B:56,nutrition:65,energy:36,windMeadowAfter:0,action:'wander'});
+ const b={...F.clone(a),id:'stair-buddy',species:'bonbon',name:'엘리시',x:approach.x+.03,y:approach.y+.11,
+  energy:70,B:55,nutrition:60,action:'wander',target:null,nextObjectChoice:0};
+ if(!simultaneous){
+  for(let i=0;i<22&&!a.objectArrived;i++)F.step(s);
+  assert.ok(V.restingAt(a,'rock'));
+ }
+ s.individuals.push(b);
+ if(familiar)s.objects.friendships={[Objects.pairKey(a,b)]:{
+  ids:[a.id,b.id].sort(),points:8,last:s.worldTick,today:1,day:Math.floor(s.worldTick/1200)
+ }};
+ return s;
+}
+
+test('a familiar friend climbs the real treads to a free seat and both share the same sunlight reserve',()=>{
+ const s=coldStairMorning(),[host,guest]=s.individuals,legs=new Set();
+ for(let i=0;i<25&&!guest.objectArrived;i++){
+  F.step(s);legs.add(guest.objectTask?.stairLeg);
+  if(!guest.objectArrived)assert.ok(V.chill(s,guest)>0);
+ }
+ assert.deepEqual([...legs].filter(Number.isInteger),[0,1,2]);
+ assert.equal(guest.objectTask.reason,'stairsTogether');
+ assert.equal(Objects.stairPair(s).since,s.worldTick);
+ assert.ok(host.x<guest.x&&F.Space.distance(host,guest)>.08&&host.y===guest.y);
+ assert.ok(s.individuals.every(p=>V.restingAt(p,'rock')&&V.chill(s,p)===0));
+ assert.throws(()=>F.storeFortressRuin(s,Ruins.STEPS),/내려온 뒤/);
+ const loaded=F.migrate(s,1),before=V.rockSun(loaded,Ruins.STEPS);
+ F.step(loaded);
+ const light=F.light(loaded,Ruins.rock(loaded))>=60?V.SUN.clear:0;
+ assert.ok(Math.abs(V.rockSun(loaded,Ruins.STEPS)-(before+light-2*V.SUN.use))<1e-8);
+ assert.ok(Objects.stairPair(loaded));
+ F.valid(loaded);
+});
+
+test('two familiar ordinary arrivals can sit together, and daytime or thirst does not reserve a social seat',()=>{
+ const together=coldStairMorning({simultaneous:true});
+ for(let i=0;i<40&&!Objects.stairPair(together);i++)F.step(together);
+ assert.ok(Objects.stairPair(together));
+ for(const caseName of ['loose-bond','afternoon','thirst','full-seat']){
+  const s=coldStairMorning({familiar:caseName!=='loose-bond',bridge:caseName==='thirst'}),[host,guest]=s.individuals;
+  if(caseName==='afternoon')Admin.run(F,s,'time','noon');
+  if(caseName==='full-seat')host.objectTask.x=host.x=Ruins.top(Ruins.rock(s)).x;
+  if(caseName==='thirst'){
+   F.step(s);
+   assert.equal(guest.objectTask?.reason,'stairsTogether');
+   guest.B=17;
+  }
+  F.step(s);
+  assert.notEqual(guest.objectTask?.reason,'stairsTogether');
+  if(caseName==='thirst')assert.equal(guest.action,'drink');
+  F.valid(s);
+ }
+});
+
 test('a meadow friend can leave a free outing for a reachable wall pocket in a gale',()=>{
  const s=meadow(),p=s.individuals[0],wall=Ruins.active(s,'fortress-wall');
  s.sunlight.balance=500;
@@ -147,14 +208,17 @@ test('a meadow friend can leave a free outing for a reachable wall pocket in a g
 
 test('the existing lizard chooses new stone crevices and loses a den when the object is put away',()=>{
  const s=meadow();s.climate.T=57;
- const den=Life.lizardSites(s).find(site=>site.key.startsWith('fortress-wall')&&site.side===1);
+ const den=Life.lizardSites(s).find(site=>site.wall);
  assert.ok(den);
  Object.assign(s.individuals[0],{x:den.bask.x+.01,y:den.bask.y-.265,motion:{distance:.02}});
- const visit=Life.updateLizard(null,s,false)?.visit;
+ const memory=Life.updateLizard(null,s,false),visit=memory?.visit;
  assert.ok(visit?.site.key.startsWith('fortress-wall'));
- assert.equal(Life.lizard(visit,visit.start+4,false).phase,'bask');
+ assert.equal(Life.lizard(visit,visit.start+.6,false).phase,'peek');
+ for(let i=0;i<6;i++){s.worldTick++;Life.updateLizard(memory,s,false);}
+ assert.equal(Life.lizard(visit,s.worldTick+.4,false).phase,'bask');
  F.storeFortressRuin(s,'fortress-wall');
  assert.ok(Life.lizardSites(s).every(site=>!site.key.startsWith('fortress-wall')));
+ assert.equal(Life.updateLizard(memory,s,false).visit,undefined);
 });
 
 test('a nearby thirsty friend walks to a basin and drinking draws from its stored water',()=>{

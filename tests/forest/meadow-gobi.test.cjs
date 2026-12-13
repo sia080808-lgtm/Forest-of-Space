@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine');
 const A=require('../../app/src/main/assets/web/admin');
 const Cards=require('../../app/src/main/assets/web/object-cards');
-const {MeadowGobi:G,MeadowPuddles:P,World:W}=F;
+const Today=require('../../app/src/main/assets/web/today');
+const {MeadowGobi:G,MeadowPuddles:P,World:W,Silvergrass:S,Environment:E}=F;
 
 function meadow(){
  const s=F.create(0,25);
@@ -185,6 +186,7 @@ test('buried Gobi replenish and leave edible soil that a hungry friend actually 
  assert.ok(a.water>stock[0]&&a.nutrition>stock[1]);
  advance(s,2);
  const mound=G.piles(s)[0],amount=mound.U;
+ assert.ok(amount>=2.4&&amount<=3);
  const full=Cards.model(s,mound.id).metrics[0];
  assert.deepEqual(full,{id:'nutrition',label:'남은 양분',value:Cards.amount(amount),note:''});
  assert.equal(a.mode,'out');
@@ -194,15 +196,80 @@ test('buried Gobi replenish and leave edible soil that a hungry friend actually 
  assert.equal(p.objectTask.object,mound.id);
  assert.ok(p.motion.nutrition>0);
  assert.ok(mound.U<amount);
+ assert.ok(mound.lastEatenAt<=s.worldTick);
+ assert.equal(s.world.silvergrassGobiSites,undefined);
  assert.ok(Number(Cards.model(s,mound.id).metrics[0].value)<Number(full.value));
  assert.equal(s.objects.ledger.absorbed,absorbed);
  const loaded=F.migrate(s,0);
  assert.equal(loaded.individuals[0].target,mound.id);
  assert.equal(G.pile(loaded,mound.id).U,mound.U);
- advance(loaded,60);
+ for(let i=0;i<180&&G.pile(loaded,mound.id);i++)advance(loaded,1);
  assert.ok(!G.pile(loaded,mound.id));
  assert.equal(Cards.render(loaded,mound.id),'');
  assert.notEqual(loaded.individuals[0].objectTask?.object,mound.id);
+ const soil={x:mound.x,y:mound.y};
+ assert.deepEqual(loaded.world.silvergrassGobiSites,{year:2,sites:[soil]});
+ assert.equal(loaded.world.silvergrassReplanted,undefined);
+ const winter=F.migrate(loaded,0);
+ winter.environment.calendar.start=winter.worldTick-E.YEAR+1;
+ const blocked=F.migrate(winter,0);
+ F.moveMeadowPuddle(blocked,soil,P.active(blocked)[0].id);
+ advance(blocked,1);
+ assert.equal(blocked.world.silvergrassReplanted,undefined);
+ assert.equal(blocked.world.silvergrassGobiSites,undefined);
+ advance(winter,1);
+ const cal=E.calendar(winter);
+ assert.deepEqual([cal.id,cal.year,cal.into],['spring',2,0]);
+ assert.equal(winter.world.silvergrassGobiSites,undefined);
+ const base=S.layout(S.meadowAnchors(false),cal.year,winter.world.silvergrassWind,W.SOUTH_SCROLL_END);
+ const roots=S.withReplanted(base,winter,cal);
+ const baseBySeed=new Map(base.map(p=>[p.seed,p]));
+ const moved=roots.filter(p=>p.x!==baseBySeed.get(p.seed).x||p.y!==baseBySeed.get(p.seed).y);
+ assert.equal(roots.length,base.length);
+ assert.equal(moved.length,1);
+ const [sprout]=moved;
+ assert.equal(sprout.born,cal.year);
+ assert.equal(S.appearance(sprout,cal).stage,1);
+ assert.ok(F.dist(sprout,soil)<.15);
+ assert.ok(Math.abs(sprout.x-P.trailX(sprout.y-.04))>.26);
+ assert.equal(S.contact(sprout,F.meadowObstructions(winter)),null);
+ assert.ok(P.active(winter).every(p=>!S.nearBank(sprout,p)));
+ assert.deepEqual(S.withReplanted(base,F.migrate(winter,0),cal),roots);
+ F.valid(loaded);
+});
+
+test('an untouched mound cannot seed the meadow, and the last meal of winter can feed the spring renewal',()=>{
+ const winter=meadow();
+ winter.worldTick=E.YEAR-2;
+ winter.environment.calendar.start=0;
+ winter.environment.climateMode='fixed';
+ Object.assign(winter.climate,{T:54,H:94,L:70});
+ Object.assign(winter.weather,{kind:'sun',remaining:200,intensity:0,wind:5});
+ G.step(winter);
+ const t=winter.worldTick;
+ const p=winter.individuals[0],g=winter.world.meadowGobi;
+ Object.assign(p,{x:.93,y:3.717,B:52,nutrition:28,energy:75,mood:70});
+ const mound={id:'gobi-soil-'+g.nextMound++,x:.93,y:3.70,U:.025,W:0,born:t,until:t+500};
+ g.mounds.push(mound);
+ const empty=F.clone(winter);
+ Object.assign(G.pile(empty,mound.id),{born:t-499,until:t+1});
+ advance(empty,2);
+ assert.equal(empty.world.silvergrassGobiSites,undefined);
+ assert.equal(empty.world.silvergrassReplanted,undefined);
+ advance(winter,1);
+ assert.equal(winter.worldTick,E.YEAR-1);
+ assert.equal(p.motion.nutrition,.025);
+ assert.equal(mound.U,0);
+ assert.equal(mound.lastEatenAt,E.YEAR-1);
+ const loaded=F.migrate(winter,0),dry=F.clone(loaded);
+ dry.climate.H=20;
+ for(const pool of P.active(dry))pool.water=0;
+ advance(dry,1);
+ assert.equal(dry.world.silvergrassGobiSites,undefined);
+ assert.equal(dry.world.silvergrassReplanted,undefined);
+ advance(loaded,1);
+ assert.ok(W.streamIce(loaded)>.30);
+ assert.equal(Object.values(loaded.world.silvergrassReplanted).filter(p=>p.born===2).length,1);
  F.valid(loaded);
 });
 
@@ -224,17 +291,17 @@ test('dry soil and ice do not yield new mounds, and locking the meadow hides its
  F.valid(s);
 });
 
-test('Gobi keeps feeding from damp ground when all six food spots are occupied',()=>{
+test('Gobi keeps feeding from damp ground when all four food spots are occupied',()=>{
  const s=meadow(),start=s.worldTick;
  Object.assign(s.climate,{T:61,H:76});
- while(G.piles(s).length<6&&s.worldTick-start<180){s.worldTick++;G.step(s);}
- assert.equal(G.piles(s).length,6);
+ while(G.piles(s).length<4&&s.worldTick-start<480){s.worldTick++;G.step(s);}
+ assert.equal(G.piles(s).length,4);
  const g=s.world.meadowGobi,born=g.nextMound,recovered=new Set();
  for(let i=0;i<140;i++){
   const buried=g.actors.filter(a=>a.mode==='down').map(a=>[a,a.water,a.nutrition]);
   s.worldTick++;G.step(s);
   for(const [a,water,nutrition] of buried)if(a.water>water&&a.nutrition>nutrition)recovered.add(a.id);
-  assert.equal(G.piles(s).length,6);
+  assert.equal(G.piles(s).length,4);
  }
  assert.ok(recovered.size>=3);
  assert.equal(g.nextMound,born);
@@ -245,7 +312,7 @@ test('uncollected food settles gradually and matches after loading and stepping 
  const s=meadow();
  advance(s,26);
  const mound=G.piles(s)[0],id=mound.id,full=mound.U;
- const start=mound.born+200,middle=mound.born+350,end=mound.until;
+ const start=mound.born+600,middle=mound.born+900,end=mound.until;
  s.worldTick=start;G.step(s);
  assert.equal(G.pile(s,id).U,full);
  s.worldTick=middle;G.step(s);
@@ -255,9 +322,159 @@ test('uncollected food settles gradually and matches after loading and stepping 
   s.worldTick=i;G.step(s);
  }
  loaded.worldTick=end-1;G.step(loaded);
- assert.ok(Math.abs(G.pile(s,id).U-full/300)<1e-8);
+ assert.ok(Math.abs(G.pile(s,id).U-full/600)<1e-8);
  assert.ok(Math.abs(G.pile(loaded,id).U-G.pile(s,id).U)<1e-8);
  loaded.worldTick=end;G.step(loaded);
  assert.equal(G.pile(loaded,id),undefined);
+});
+
+test('Gobi bed down in stages, stop play and production at night, and wake in stages',()=>{
+ const s=meadow();
+ Object.assign(s.climate,{T:60,H:76});
+ s.worldTick=540;G.step(s);
+ const g=s.world.meadowGobi;
+ s.worldTick=544;
+ while(s.worldTick<580){s.worldTick++;G.step(s);}
+ assert.ok(g.actors.some(p=>p.mode==='sleep'||p.mode==='bed'));
+ assert.ok(g.actors.some(p=>!['sleep','bed'].includes(p.mode)));
+ while(s.worldTick<620){s.worldTick++;G.step(s);}
+ assert.ok(g.actors.every(p=>p.mode==='sleep'));
+ assert.equal(g.play,undefined);
+ const next=g.nextMound,positions=g.actors.map(p=>[p.x,p.y]);
+ for(let i=0;i<70;i++){s.worldTick++;G.step(s);}
+ assert.equal(g.nextMound,next);
+ assert.deepEqual(g.actors.map(p=>[p.x,p.y]),positions);
+ assert.ok(G.poses(s,s.worldTick,true).every(p=>p.fold===1&&p.depth===1&&p.hop===0));
+ const loaded=F.migrate(s,0);
+ loaded.worldTick=1140;G.step(loaded);
+ assert.equal(loaded.world.meadowGobi.actors[0].mode,'wake');
+ assert.ok(loaded.world.meadowGobi.actors.slice(1).every(p=>p.mode==='sleep'));
+ assert.equal(loaded.world.meadowGobi.nextMound,next);
  F.valid(loaded);
+});
+
+test('daily mound production follows damp, drought and winter thaw conditions without depending on customers',()=>{
+ for(const [season,humidity,water,min,max] of [[1,76,1,3,4],[1,37,.72,1,2],[1,37,0,0,0],[3,76,1,1,1]]){
+  const s=meadow();
+  A.run(F,s,'season',season);
+  Object.assign(s.climate,{T:60,H:humidity});
+  if(season===3){
+   s.world.lake.ice={year:F.Environment.calendar(s).year,start:-90};
+   assert.equal(P.frozen(s),true);
+  }
+  for(const pool of P.active(s))pool.water=pool.capacity*water;
+  for(;s.worldTick<620;s.worldTick++){
+   G.step(s);
+   s.world.meadowGobi.mounds.length=0;
+  }
+  const made=s.world.meadowGobi.nextMound-1;
+  assert.ok(made>=min&&made<=max,`season=${season} humidity=${humidity}, made ${made}`);
+ }
+});
+
+test('an old save keeps all six existing mounds and their original stock and lifespan',()=>{
+ const s=meadow();G.step(s);
+ const g=s.world.meadowGobi;
+ for(let i=0;i<6;i++)g.mounds.push({id:'gobi-soil-'+g.nextMound++,x:1.25+i*.20,y:3.48,U:1.6,W:0,born:s.worldTick,until:s.worldTick+500});
+ const loaded=F.migrate(s,0);
+ assert.deepEqual(G.piles(loaded),g.mounds);
+ const born=g.nextMound;
+ for(let i=0;i<60;i++){loaded.worldTick++;G.step(loaded);}
+ assert.equal(loaded.world.meadowGobi.nextMound,born);
+ assert.equal(G.piles(loaded).length,6);
+ F.valid(loaded);
+});
+
+test('an actual nutrient debit can cue one nearby Gobi with the ordinary nutrition rate',()=>{
+ const s=meadow(),O=F.Objects,p=s.individuals[0];
+ G.step(s);
+ const g=s.world.meadowGobi,a=g.actors[0];
+ const mound={id:'gobi-soil-'+g.nextMound++,x:a.x+.12,y:a.y,U:2.7,W:0,born:s.worldTick,until:s.worldTick+1200};
+ g.mounds.push(mound);
+ Object.assign(p,{x:mound.x,y:mound.y,nutrition:33,motion:{}});
+ const regular=O.patch(s,'litter'),rate=.025;
+ regular.U=2.7;
+ const feed=source=>{
+  const requests=[];
+  O.requestNutrition(s,p,requests,source,'U',source.id,rate,()=>{});
+  assert.equal(a.mealLookAt,undefined);
+  O.grant(requests);
+ };
+ feed(regular);
+ assert.equal(a.mealLookAt,undefined);
+ const previous=p.nutrition;
+ feed(mound);
+ assert.equal(a.mealLookAt,s.worldTick);
+ assert.ok(Math.abs(p.nutrition-previous-rate)<1e-8);
+ assert.ok(Math.abs(mound.U-regular.U)<1e-8);
+ const reply=G.poses(s,s.worldTick+.5,false).find(v=>v.id===a.id);
+ assert.ok(reply.flutter!==0&&reply.face===1);
+ assert.equal(G.poses(s,s.worldTick+.5,true).find(v=>v.id===a.id).flutter,0);
+ const looked=a.mealLookAt;
+ s.worldTick++;
+ G.noticeMeal(s,mound);
+ assert.equal(a.mealLookAt,looked);
+});
+
+function passingGobiPlay(){
+ const s=meadow(),p=s.individuals[0];
+ A.run(F,s,'wind',5);
+ advance(s,12);
+ F.Objects.release(s,p);
+ Object.assign(p,{x:2.10,y:3.68,B:56,nutrition:62,energy:75,windMeadowAfter:0,
+  stroll:{x:2.12,y:3.42,since:s.worldTick,deadline:s.worldTick+50,linger:12},nextObjectChoice:s.worldTick+20});
+ assert.ok(s.world.meadowGobi.play?.ids.length>=2);
+ return s;
+}
+
+test('a free walker sits to watch the real group, gets a leaf wave, and resumes the same walk',()=>{
+ let s=passingGobiPlay();
+ const p=s.individuals[0],walk={...p.stroll},spot={x:p.x,y:p.y};
+ for(let i=0;i<4;i++){
+  s=F.step(F.copyForTick(s));
+  const watcher=s.individuals[0],play=s.world.meadowGobi.play;
+  assert.equal(watcher.motion.kind,'rest');
+  assert.ok(watcher.motion.quietSeat&&watcher.motion.gobiWatch);
+  assert.deepEqual({x:watcher.x,y:watcher.y},spot);
+  assert.deepEqual(watcher.stroll,{...walk,deadline:walk.deadline+i+1});
+  if(i===1){
+   const a=s.world.meadowGobi.actors[play.watch.reply];
+   assert.deepEqual(a.from,{x:a.x,y:a.y});
+   assert.ok(G.poses(s,s.worldTick+.35,false).find(q=>q.id===a.id).flutter!==0);
+   assert.equal(G.poses(s,s.worldTick+.35,true).find(q=>q.id===a.id).flutter,0);
+  }
+ }
+ const events=s.events.filter(e=>e.type==='gobi-watch');
+ assert.equal(events.length,1);
+ const record=Today.collect(s).history.find(row=>row.eventId===events[0].id);
+ assert.deepEqual(record.target,{point:events[0].viewPoint,neighbor:true});
+ F.step(s);
+ assert.ok(s.individuals[0].motion.distance>0);
+ assert.equal(s.individuals[0].stroll.since,walk.since);
+ assert.equal(s.events.filter(e=>e.type==='gobi-watch').length,1);
+ const restored=F.migrate(s,0);
+ assert.deepEqual(Today.collect(restored).history.find(row=>row.eventId===events[0].id).target,record.target);
+ A.run(F,restored,'area','meadow',false);
+ assert.equal(Today.collect(restored).history.find(row=>row.eventId===events[0].id).target,null);
+ F.valid(restored);
+
+ const another=passingGobiPlay();
+ another.world.meadowGobi.watchStoryDay=Math.floor(another.worldTick/F.Environment.DAY_SECONDS);
+ advance(another,4);
+ assert.ok(another.individuals[0].motion.gobiWatch);
+ assert.ok(!another.events.some(e=>e.type==='gobi-watch'));
+});
+
+test('thirst, being held, or leaving the world interrupts watching without a history entry',()=>{
+ for(const cause of ['thirst','held','hidden']){
+  const s=passingGobiPlay(),p=s.individuals[0];
+  F.step(s);
+  assert.ok(p.motion.gobiWatch);
+  if(cause==='thirst')p.B=18;
+  F.step(s,cause==='held'?{held:p.id}:cause==='hidden'?{visible:false}:{});
+  assert.equal(p.motion.gobiWatch,undefined);
+  if(cause==='thirst')assert.equal(p.action,'drink');
+  advance(s,7);
+  assert.ok(!s.events.some(e=>e.type==='gobi-watch'));
+ }
 });

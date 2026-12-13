@@ -111,3 +111,32 @@ test('a frozen basin retains its water and snow does not fill dry basins with li
  assert.equal(P.total(dry),0);
  assert.equal(P.active(dry).length,5);
 });
+
+test('a friend drinking at night records real sip bursts for its meadow basin',()=>{
+ const s=meadow();
+ s.worldTick=4350;s.environment.calendar.start=0;
+ s.environment.climateMode='fixed';
+ Object.assign(s.climate,{T:60,H:72,L:19});
+ weather(s,'sun');A.run(F,s,'wind',20);s.weather.transition=0;
+ s.world.meadowPuddles=P.active(s).map((p,i)=>({...p,water:p.capacity*(i===0?.17:i===2?1:0)}));
+ const pool=P.active(s)[2],p=s.individuals[0];
+ Object.assign(p,{x:1.02,y:4.06,B:17,nutrition:61,energy:80});
+ const initial=pool.water,bursts=[];
+ let drank=0;
+ for(let i=0;i<11;i++){
+  advance(s,1);
+  const motion=p.motion;
+  if(motion.rainSip==='drink')drank+=motion.water;
+  if(motion.meadowSip){
+   assert.equal(motion.tick,s.worldTick);
+   assert.equal(motion.meadowSip,pool.id);
+   assert.ok(motion.water>0);
+   bursts.push(s.worldTick);
+  }
+ }
+ assert.equal(F.Environment.timeKey(s),'night');
+ assert.equal(bursts.length,3);
+ assert.ok(bursts.slice(1).every((t,i)=>t-bursts[i]===4));
+ assert.ok(drank>1&&pool.water<=initial-drank+1e-8);
+ F.valid(s);
+});

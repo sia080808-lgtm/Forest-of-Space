@@ -112,6 +112,19 @@ function paint(c,atlas,bird,w,h){
 }
 
 const BASK_AT=3.25,RETREAT_AT=10,RETREAT_TIME=1.15;
+const WALL_DEN=3,WALL_PERCHES=[1,4,7],WALL_VISIT=47;
+// Measured along the walkable crown of the 492 × 256 wall painting.
+const WALL_TOP=[[118,116],[143,127],[174,133],[209,123],[245,110],[282,93],[321,73],[357,53],[389,41]];
+
+function wallSite(host){
+ const mirror=host.flip?-1:1;
+ const track=WALL_TOP.map(([x,y])=>({
+  x:host.x+mirror*(x/492-.5)*host.width,
+  y:host.y+5/576-(256-y)/492*host.width*360/576,
+ }));
+ return {key:`${host.id}:${host.x}:${host.y}:${!!host.flip}`,wall:true,mirror,track,
+  den:track[WALL_DEN],bask:{x:host.x,y:host.y},depth:host.y+.001};
+}
 
 function lizardSites(s){
  const ruin=World.meadowRuin(s),sites=[];
@@ -128,8 +141,85 @@ function lizardSites(s){
   const left=(side<0)!==!!ruin.flip;
   add(ruin,left?.415:.292,side,`ruin:${ruin.x}:${ruin.y}:${Boolean(ruin.flip)}:${side}`);
  }
- for(const host of Ruins.placed(s))for(const side of [-1,1])add(host,host.rx,side,`${host.id}:${host.x}:${host.y}:${Boolean(host.flip)}:${side}`);
+ for(const host of Ruins.placed(s)){
+  if(host.id==='fortress-wall')sites.push(wallSite(host));
+  else for(const side of [-1,1])add(host,host.rx,side,`${host.id}:${host.x}:${host.y}:${Boolean(host.flip)}:${side}`);
+ }
  return sites;
+}
+
+function wallPerch(s,site){
+ const daylight=Env.dayTime(s)/Env.TIME_START.night;
+ const cast=(1-2*daylight)*.032*Math.sin(Math.PI*daylight);
+ const preferred=lerp(WALL_PERCHES[0],WALL_PERCHES.at(-1),clamp(.5+.90*(2*daylight-1)*site.mirror));
+ let best=null,score=Infinity;
+ for(const index of WALL_PERCHES){
+  const p=site.track[index],shade=Trees.effects(s,{x:p.x-cast,y:p.y+.01}).shade;
+  const cost=Math.abs(index-preferred)*.13+shade*2;
+  if(shade<.22&&cost<score){best=index;score=cost;}
+ }
+ return best;
+}
+
+function wallPosition(action,time){
+ return lerp(action.from,action.to,smooth((time-action.start)/(action.until-action.start)));
+}
+
+function wallPoint(site,place){
+ const a=site.track[Math.floor(place)],b=site.track[Math.ceil(place)],fraction=place%1;
+ return {x:lerp(a.x,b.x,fraction),y:lerp(a.y,b.y,fraction)};
+}
+
+function wallAction(visit,phase,tick,from,to,duration){
+ const face=Math.sign(to-from)*visit.site.mirror||visit.action?.face||-visit.site.mirror;
+ visit.action={phase,start:tick,until:tick+duration,from,to,face};
+}
+
+function updateWall(visit,s,nearby){
+ const t=s.worldTick,{site,action}=visit,{phase,to,until}=action;
+ const place=wallPosition(action,t),point=wallPoint(site,place);
+ const ground={x:point.x,y:site.bask.y+.03};
+ const startled=nearby.some(p=>distance(p,ground)<.16);
+ const occupied=nearby.some(p=>distance(p,ground)<.23);
+ if(phase==='retreat'){
+  if(t<until)return true;
+  if(visit.leaving)return false;
+  wallAction(visit,'hide',t,WALL_DEN,WALL_DEN,1);
+  delete visit.quietSince;
+  return true;
+ }
+ if(t>=visit.expires){
+  if(phase==='hide'||phase==='peek')return false;
+  visit.leaving=true;
+  wallAction(visit,'retreat',t,place,WALL_DEN,Math.max(.8,Math.abs(place-WALL_DEN)*.35));
+  return true;
+ }
+ if(phase==='hide'){
+  if(occupied)delete visit.quietSince;
+  else if(t-(visit.quietSince??=t)>=3&&wallPerch(s,site)!==null)
+   wallAction(visit,'peek',t,WALL_DEN,WALL_DEN,2);
+  return true;
+ }
+ if(phase==='peek'&&occupied){
+  wallAction(visit,'hide',t,WALL_DEN,WALL_DEN,1);delete visit.quietSince;
+  return true;
+ }
+ if(startled){
+  wallAction(visit,'retreat',t,place,WALL_DEN,Math.max(.8,Math.abs(place-WALL_DEN)*.35));
+  return true;
+ }
+ if(t<until)return true;
+ if(phase==='walk'){
+  wallAction(visit,'bask',t,to,to,4);
+  return true;
+ }
+ const perch=wallPerch(s,site);
+ if(perch===null){
+  wallAction(visit,phase==='peek'?'hide':'retreat',t,place,WALL_DEN,1.6);
+ }else if(phase==='peek'||perch!==to){
+  wallAction(visit,'walk',t,place,perch,1+Math.abs(place-perch)*.37);
+ }else wallAction(visit,'bask',t,to,to,4);
+ return true;
 }
 
 function updateLizard(memory,s,snowy,held){
@@ -145,9 +235,14 @@ function updateLizard(memory,s,snowy,held){
  }
  if(memory.tick===tick)return memory;
  memory.tick=tick;
- const walkers=s.individuals.filter(p=>p.active&&!p.mounted&&p.id!==held&&p.y>=START&&p.motion?.distance>.002);
+ const nearby=s.individuals.filter(p=>p.active&&!p.mounted&&p.id!==held&&p.y>=START);
+ const walkers=nearby.filter(p=>p.motion?.distance>.002);
  const visit=memory.visit;
  if(visit){
+  if(visit.site.wall){
+   if(!updateWall(visit,s,nearby))delete memory.visit;
+   return memory;
+  }
   if(visit.alert===undefined&&tick>=visit.start+BASK_AT&&tick<visit.start+RETREAT_AT&&
    walkers.some(p=>distance(p,visit.site.bask)<.25))visit.alert=tick;
   if(tick>=(visit.alert??visit.start+RETREAT_AT)+RETREAT_TIME)delete memory.visit;
@@ -155,16 +250,45 @@ function updateLizard(memory,s,snowy,held){
   const candidates=memory.sites.filter(site=>walkers.some(p=>{
    const separation=distance(p,site.bask);
    return separation>.28&&separation<.73;
-  })&&Trees.effects(s,site.bask).shade<.12);
+  })&&(site.wall?wallPerch(s,site)!==null:Trees.effects(s,site.bask).shade<.12));
   const key=seed(s.deviceId,tick)^0x602cdad9;
   const site=pick(candidates,key);
-  if(site){memory.visit={site,start:tick};memory.next=tick+65+(key>>>0)%51;}
+  if(site){
+   memory.visit={site,start:tick};
+   if(site.wall){
+    memory.visit.expires=tick+WALL_VISIT;
+    wallAction(memory.visit,'peek',tick,WALL_DEN,WALL_DEN,2);
+   }
+   memory.next=tick+65+(key>>>0)%51;
+  }
  }
  return memory;
 }
 
+function wallLizard(visit,time,still){
+ const {site,action}=visit,{from,start,until,face}=action;
+ const phase=action.phase==='walk'&&time>=until?'bask':action.phase;
+ if(phase==='hide'||time>=until&&phase==='retreat'||still&&(phase==='walk'||phase==='retreat'))return null;
+ const age=time-start,place=wallPosition(action,time),point=wallPoint(site,place);
+ if(phase==='peek'){
+  const face=-site.mirror,emerge=still?1:smooth(age/.84)*smooth((until-time)/.28);
+  return {...point,x:point.x-face*lerp(.052,.029,emerge),y:point.y+.009,depth:site.depth,
+   face,squash:1,stroke:0,tail:0,low:1,phase,lip:{x:point.x,side:face}};
+ }
+ const moving=phase==='walk'||phase==='retreat',returning=phase==='retreat';
+ const contact=wallPoint(site,Math.min(site.track.length-1,place+.16)),previous=wallPoint(site,Math.max(0,place-.16));
+ const slope=Math.atan2((contact.y-previous.y)*576,Math.abs(contact.x-previous.x)*360)*site.mirror;
+ const gait=moving?(returning?.25:.18):0,step=age*(returning?7.4:4.2)*Math.PI*2;
+ const remaining=(until-time)/(until-start);
+ const alpha=returning?smooth(remaining/.29):moving&&from===WALL_DEN?smooth(age/.39):1;
+ return {...point,depth:site.depth,face,angle:slope*.66,alpha,squash:1,
+  stroke:moving?gait*Math.sin(step):0,tail:still?0:.021*Math.sin((time-visit.start)*2.5)-gait*.54*Math.cos(step),
+  low:returning?.86:1,phase};
+}
+
 function lizard(visit,time,still){
  if(!visit||time<visit.start)return null;
+ if(visit.site.wall)return wallLizard(visit,time,still);
  const {site,start,alert}=visit,age=time-start,retreat=(alert??start+RETREAT_AT)-start;
  const dash=age-retreat,returnTime=alert===undefined?RETREAT_TIME:.92;
  if(dash>=returnTime||still&&(age<BASK_AT||dash>=0))return null;
@@ -183,9 +307,18 @@ function lizard(visit,time,still){
 
 function paintLizard(c,atlas,rig,pose,w,h){
  const width=.112*w,scale=width/rig.width;
- c.save();c.translate(pose.x*w,pose.y*h);
- c.fillStyle='rgba(68,60,47,.17)';
- c.beginPath();c.ellipse(0,0,width*.27*pose.squash,width*.054,0,0,Math.PI*2);c.fill();
+ c.save();
+ if(pose.alpha!==undefined)c.globalAlpha*=pose.alpha;
+ if(pose.lip){
+  const side=pose.lip.side;
+  c.beginPath();c.rect(pose.lip.x*w+(side<0?-width:0),pose.y*h-width,width,width*2);c.clip();
+ }
+ c.translate(pose.x*w,pose.y*h);
+ if(!pose.lip){
+  c.fillStyle='rgba(68,60,47,.17)';
+  c.beginPath();c.ellipse(0,0,width*.27*pose.squash,width*.054,0,0,Math.PI*2);c.fill();
+ }
+ if(pose.angle)c.rotate(pose.angle);
  c.scale(scale*pose.face*pose.squash,scale*pose.low);
  c.translate(-rig.width*.56,-rig.height*.76);
  for(const part of rig.parts){

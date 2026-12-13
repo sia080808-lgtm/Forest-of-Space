@@ -6,6 +6,7 @@
 'use strict';
 const SEASON=3600, GROWTH=SEASON*2;
 const ROTATION=10, SAMPLE=60, MAX_SLOTS=60, LIMIT=30, NAME='은빛 억새';
+const GOBI_SITE_LIMIT=12, GOBI_SPROUT_LIMIT=2;
 const STAGES=Object.freeze([
  Object.freeze({stage:1,width:.42,height:.37}),
  Object.freeze({stage:2,width:.70,height:.65}),
@@ -162,6 +163,50 @@ function withReplanted(base,s,cal){
  }).sort((a,b)=>a.y-b.y):base;
 }
 
+const rootDistance=(p,q)=>Math.hypot(p.x-q.x,1.6*(p.y-q.y));
+function rememberGobiSoil(s,soil){
+ if(!dryGround(soil,World.SOUTH_SCROLL_END,.06))return;
+ const year=soil.year+1;
+ let seedbed=s.world.silvergrassGobiSites;
+ if(seedbed?.year!==year)seedbed=s.world.silvergrassGobiSites={year,sites:[]};
+ if(seedbed.sites.length<GOBI_SITE_LIMIT&&!seedbed.sites.some(p=>rootDistance(soil,p)<.24))
+  seedbed.sites.push({x:soil.x,y:soil.y});
+}
+
+function growGobiShoots(s,cal,obstructions,mounds){
+ const seedbed=s.world.silvergrassGobiSites;
+ if(!seedbed||cal.year<seedbed.year)return;
+ if(cal.year===seedbed.year&&cal.id==='spring'&&!World.areaOpen(s,'meadow'))return;
+ delete s.world.silvergrassGobiSites;
+ if(cal.year!==seedbed.year||cal.id!=='spring')return;
+ const end=World.SOUTH_SCROLL_END,blocks=obstructions(),pools=Puddles.active(s),owned=active(s);
+ const roots=withReplanted(layout(meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal);
+ const replacements=roots.filter(p=>p.born===cal.year&&p.growthStart===undefined&&contact(p,blocks)!=='behind'&&
+  !pools.some(b=>nearBank(p,b))&&!owned.some(q=>rootDistance(q,p)<.12));
+ const growthStart=(cal.year-1)*GROWTH;
+ let placed=0;
+ for(const soil of seedbed.sites){
+  if(blocks.some(b=>inBox(soil,b))||World.streamFlooded(s,soil))continue;
+  const bearing=unit(Math.round(soil.x*1e5))*Math.PI*2;
+  for(let i=0;i<24;i++){
+   const angle=bearing+i*Math.PI/4+Math.floor(i/8)*Math.PI/16;
+   const distance=.045+Math.floor(i/8)*.05;
+   const site={x:soil.x+distance*Math.cos(angle),y:soil.y+distance*Math.sin(angle)/1.6};
+   if(!dryGround(site,end,.12)||blocks.some(b=>inBox(site,b))||World.streamFlooded(s,site)||
+      pools.some(b=>nearBank(site,b))||owned.some(p=>rootDistance(p,site)<.15)||
+      mounds.some(p=>p.U>1e-8&&p.until>s.worldTick&&rootDistance(p,site)<.12))continue;
+   const root=replacements.filter(p=>p.growthStart===undefined&&Math.abs(p.y-site.y)<.44&&rootDistance(p,site)<.82)
+    .sort((a,b)=>rootDistance(a,site)-rootDistance(b,site)||a.seed-b.seed)[0];
+   if(!root||roots.some(p=>p!==root&&rootDistance(p,site)<.115))continue;
+   const records=s.world.silvergrassReplanted??={};
+   records[root.seed]={...site,born:cal.year,growthStart};
+   Object.assign(root,site,{growthStart});
+   if(++placed===GOBI_SPROUT_LIMIT)return;
+   break;
+  }
+ }
+}
+
 function replant(s,cal,changed,blocks){
  if(!changed.some(b=>b.y1>World.SOUTH_STREAM.end))return;
  const lower=World.areaOpen(s,'lower'),end=lower?World.LOWER_SCROLL_END:World.SOUTH_SCROLL_END;
@@ -198,6 +243,11 @@ function validate(s){
    !p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!dryGround(p,World.LOWER_SCROLL_END,.12)||
    !Number.isSafeInteger(p.born)||p.born<0||!Number.isSafeInteger(p.growthStart)||p.growthStart<0)))
   throw Error('새 억새 군락 기록을 확인해 주세요.');
+ const seedbed=s.world.silvergrassGobiSites;
+ if(seedbed!==undefined&&(!seedbed||!Number.isSafeInteger(seedbed.year)||seedbed.year<2||
+  !Array.isArray(seedbed.sites)||seedbed.sites.length>GOBI_SITE_LIMIT||seedbed.sites.some(p=>!p||
+  !Number.isFinite(p.x)||!Number.isFinite(p.y)||!dryGround(p,World.SOUTH_SCROLL_END,.06))))
+  throw Error('고비가 파헤친 흙의 기록을 확인해 주세요.');
 }
 // x, y, horizontal spread, depth spread, tuft count, typical width.
 const WIND_MEADOW_BEDS=[
@@ -238,5 +288,5 @@ function meadowAnchors(lower){
  return beds.get(lower);
 }
 return {LIMIT,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
- meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant};
+ meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant,rememberGobiSoil,growGobiShoots};
 });
