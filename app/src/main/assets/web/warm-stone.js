@@ -19,7 +19,7 @@ function fitsWeather(s,p){
 function guest(s,p){
  if(!p||p.warmVisit||p.warmReturnAt>s.worldTick||p.skill||p.skillHold||p.carriedLeaf||
    p.stroll?.shelf||p.stroll?.perch||p.stroll?.lake||p.stroll?.puddle||p.stroll?.board||
-   !dep('vitals').isCold(s)||!fitsWeather(s,p))return false;
+   !dep('vitals').isCold(s,p)||!fitsWeather(s,p))return false;
  if(p.objectTask?.reason==='warm')return ['outside','moving','waitingOutside','rerouting'].includes(p.shelter?.phase??'outside');
  return !p.shelterRequest&&!p.shelter?.facilityId&&(!p.objectTask||p.objectTask.free);
 }
@@ -104,7 +104,7 @@ function join(s,p,stone){
 function keep(s,p){
  const t=p.warmVisit;
  return !!(t&&t.layout===s.layoutRevision&&!p.skill&&!p.skillHold&&!p.objectTask&&!p.shelterRequest&&
-  !p.shelter?.facilityId&&dep('vitals').isCold(s)&&fitsWeather(s,p)&&get(s,t.stone)&&
+  !p.shelter?.facilityId&&dep('vitals').isCold(s,p)&&fitsWeather(s,p)&&get(s,t.stone)&&
   (t.until===undefined?s.worldTick<=t.deadline:t.until>s.worldTick));
 }
 function at(s,p){
