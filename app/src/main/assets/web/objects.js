@@ -263,7 +263,7 @@ function points(s,p,id,kind,reason){
  if(id==='shelter'){if(p.restCooldown>s.worldTick)return [];const Sh=dep('shelter');if(Sh.inside(s,p))return [{x:p.x,y:p.y}];/* 1.2.10 (user: "쉼터 찾으러 가다가 쉼터 차 있으면 … 다시 쉴 곳 찾다가 차 있던 쉼터 갔다가 … 무한 뺑뺑이"): friends that had already picked the shelter but were not seated or booked yet were not counted, so at nightfall or in rain everyone picked it, walked to the door, waited 8 s, gave up and came back two minutes later. A full shelter (seats taken, booked or already chosen by others) is now not picked at all, except when the wind is dangerous, where waiting at the door is still the safest */const danger=dep('weather-care').wind(s,p)>=60,pend=danger?[]:s.individuals.filter(q=>q.id!==p.id&&q.active&&!q.mounted&&q.objectTask?.object==='shelter'&&!q.shelter?.facilityId),open=f=>Sh.room(s,f,p)&&(danger||(()=>{const v=Sh.ledger(s,f,p.id);return v.friends+pend.length<v.seats&&v.free-pend.reduce((n,q)=>n+Sh.units(q),0)>=Sh.units(p);})());
   const meal=reason==='bundleMeal';
   return s.shelters.facilities.filter(f=>open(f)&&(!meal||Bundle().available(f,p))).flatMap(f=>{
-   const q=meal?Sh.reachableSeat(s,f,p,dep('spatial'),q=>Bundle().inReach(f,q)):
+   const q=meal?Sh.reachableSeat(s,f,p,dep('spatial'),q=>Bundle().inReach(f,q),Bundle().seatPoint(f)):
     Sh.seat(s,f,p,q=>!!dep('spatial').route(s,p,Sh.entry(f,q),p.id));
    return q?[Sh.entry(f,q)]:[];
   });}
@@ -1722,11 +1722,12 @@ function grant(requests){
   group[0].source[group[0].key]=Math.max(0,available-used);
  }
 }
-function requestNutrition(s,p,requests,source,key,id,amount,done){
+function requestNutrition(s,p,requests,source,key,id,amount,done,{fromGobi=false}={}){
  requests.push({sourceId:id+':'+key,source,key,amount:Math.max(0,amount),apply:n=>{
   p.nutrition+=n;p.motion.nutrition=n;
-  if(!Gobi.isPile(id))s.objects.ledger.absorbed+=n;
-  else if(n>0){source.lastEatenAt=s.worldTick;Gobi.noticeMeal(s,source);}
+  if(Gobi.isPile(id)){
+   if(n>0){source.lastEatenAt=s.worldTick;Gobi.noticeMeal(s,source);}
+  }else if(!fromGobi)s.objects.ledger.absorbed+=n;
   done(n);
  }});
 }

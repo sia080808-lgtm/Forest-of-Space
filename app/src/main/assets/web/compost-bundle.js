@@ -2,14 +2,15 @@
 'use strict';
 const use=(file,global)=>typeof module==='object'?require('./'+file+'.js'):globalThis[global];
 const Obj=()=>use('objects','ForestObjects'),Sh=()=>use('shelter','ForestShelter'),Space=()=>use('spatial','ForestSpace');
+const Gobi=()=>use('meadow-gobi','ForestMeadowGobi');
 const Vit=()=>use('vitals','ForestVitals'),Env=()=>use('environment','ForestEnvironment'),Litter=()=>use('litter','ForestLitter');
 const MEAL=1.5, ACTION_SECONDS=2, RETRY=45, LOOK_AGAIN=4, ROUTE_RETRY=10;
 const MAX_APPROACH=14, MAX_CARRY=55, REACH=.13, EPS=1e-8;
 const MOTION_TEXT=Object.freeze({
- wrap:'곱슬잎으로 거름 한 끼를 싸고 있어요',
- carry:'보따리를 들고 쉼터로 가고 있어요',
- drop:'쉼터에 거름 한 끼를 풀어놓고 있어요',
- eat:'쉼터에서 챙겨 둔 거름을 먹고 있어요'
+ wrap:'넓은 잎을 접어 도시락을 싸고 있어요',
+ carry:'잎 도시락을 들고 쉼터로 가고 있어요',
+ drop:'쉼터에 잎 도시락을 내려놓고 있어요',
+ eat:'잎 도시락을 펼쳐 먹고 있어요'
 });
 const allShelters=s=>[...(s.shelters?.facilities??[]),...(s.shelters?.stored??[])];
 const isCarrier=p=>p.species==='duri';
@@ -19,8 +20,8 @@ const clock=(phase,at)=>({phase,at});
 const still=p=>({kind:'idle',distance:0,path:[{x:p.x,y:p.y}]});
 
 function stored(s){
- const carrying=s.individuals.reduce((n,p)=>n+(isCarrying(p.bundleTrip)?MEAL:0),0);
- return allShelters(s).reduce((n,f)=>n+(f.compostMeal?.amount||0),carrying);
+ const carrying=s.individuals.reduce((n,p)=>n+(isCarrying(p.bundleTrip)&&!Gobi().isPile(p.bundleTrip.source)?MEAL:0),0);
+ return allShelters(s).reduce((n,f)=>n+(f.compostMeal?.fromGobi?0:f.compostMeal?.amount||0),carrying);
 }
 function localToWorld(f,u,v){
  const t=Sh().transform(f);
@@ -41,9 +42,13 @@ function point(f,meal=f.compostMeal){
 }
 function dropPoint(f,p){
  const mid=center(f),side=mid.x<p.x?-1:1;
- const q={x:p.x+side*.051,y:p.y+.009};
+ const q={x:p.x+side*.065,y:p.y-.009};
  if(Sh().inPoly(q,Sh().polygon(f)))return q;
  return {x:p.x+(mid.x-p.x)*.25,y:p.y+(mid.y-p.y)*.25};
+}
+function seatPoint(f){
+ const q=point(f),side=center(f).x<q.x?-1:1;
+ return {x:q.x+side*.026,y:q.y-.026};
 }
 function inReach(f,p){return Space().distance(point(f),p)<=REACH;}
 function available(f,p){
@@ -65,8 +70,12 @@ function cancel(s,p){
  if(!trip)return;
  if(isCarrying(trip)){
   const pile=source(s,trip.source);
-  if(!pile)throw Error('보따리를 원래 거름 더미에 돌려놓을 수 없어요.');
-  pile.U+=MEAL;
+  if(Gobi().isPile(trip.source)){
+   if(pile&&s.worldTick<pile.until)pile.U+=MEAL;
+  }else{
+   if(!pile)throw Error('도시락을 원래 낙엽더미에 돌려놓을 수 없어요.');
+   pile.U+=MEAL;
+  }
  }
  delete p.bundleTrip;
  delete p.walkPlan;
@@ -81,8 +90,10 @@ function prepare(s,held){
    !inReach(f,p)||p.B<Vit().band(p).warnLo)delete meal.eater;
  }
  for(const p of s.individuals){
-  if(p.bundleTrip&&(!p.active||p.mounted||p.id===held||p.objectTask?.object!=='shelter'||
-   p.shelter?.facilityId!==p.bundleTrip.facility||p.shelter.phase==='exiting'||needsCare(p)))cancel(s,p);
+  const trip=p.bundleTrip;
+  if(trip&&(!p.active||p.mounted||p.id===held||p.objectTask?.object!=='shelter'||
+   p.shelter?.facilityId!==trip.facility||p.shelter.phase==='exiting'||needsCare(p)||
+   Gobi().isPile(trip.source)&&!isCarrying(trip)&&!Gobi().pile(s,trip.source)))cancel(s,p);
  }
 }
 function needsCare(p){
@@ -96,7 +107,7 @@ function clearForCollect(s,p){
   p.B>=band.warnLo&&p.nutrition>=band.warnLo&&!needsCare(p);
 }
 function sourceReady(s,p,z){
- return z&&z.U>=MEAL&&z.W<=1&&Obj().windAt(s,p,z,z.id)<45&&
+ return z&&z.U>=MEAL&&z.W<=1&&(!Gobi().isPile(z.id)||s.worldTick<z.until)&&Obj().windAt(s,p,z,z.id)<45&&
   !s.individuals.some(other=>other.id!==p.id&&other.active&&
    other.objectTask?.kind==='nutrition'&&other.objectTask.object===z.id&&z.U<MEAL+.5);
 }
@@ -121,7 +132,7 @@ function start(s,p,f){
   p.bundleAfter>s.worldTick||f.compostMeal||!clearForCollect(s,p)||
   s.individuals.some(other=>other.id!==p.id&&other.bundleTrip?.facility===f.id))return null;
  const door=Sh().entry(f,p.shelter),direct=Space().distance(p,door);
- const nearby=[...Litter().piles(s),...Obj().patchesOf(s,'litter')]
+ const nearby=[...Litter().piles(s),...Obj().patchesOf(s,'litter'),...Gobi().piles(s)]
   .filter(z=>Space().distance(p,z)<=.19&&sourceReady(s,p,z))
   .sort((a,b)=>Space().distance(p,a)-Space().distance(p,b)).slice(0,3);
  // A walk can start far from the compost. Check again as the friend moves;
@@ -164,7 +175,7 @@ function beforeMove(s,p,event){
  z.U-=MEAL;
  Object.assign(trip,clock('carry',s.worldTick));
  delete p.walkPlan;
- event(s,'bundle-pickup',p.name+'가 거름 한 끼를 잎으로 싸요.',{individual:p.id,amount:MEAL,object:z.id,viewPoint:{x:z.x,y:z.y}});
+ event(s,'bundle-pickup',p.name+'가 양분을 모아 잎 도시락을 싸요.',{individual:p.id,amount:MEAL,object:z.id,viewPoint:{x:z.x,y:z.y}});
  return null;
 }
 function afterMove(s,p,event){
@@ -177,9 +188,14 @@ function afterMove(s,p,event){
  const q=dropPoint(f,p);
  if(s.worldTick-trip.at<ACTION_SECONDS)return {...clock('drop',trip.at),...q};
  f.compostMeal={amount:MEAL,by:p.id,at:s.worldTick,...worldToLocal(f,q)};
+ if(Gobi().isPile(trip.source)){
+  f.compostMeal.fromGobi=true;
+  const pile=Gobi().pile(s,trip.source);
+  if(pile&&s.worldTick<pile.until)pile.lastEatenAt=s.worldTick;
+ }
  delete p.bundleTrip;
- use('skills','ForestSkills').recordUse(s,p,null,'쉼터에 거름 한 끼를 챙겨 뒀어요.');
- event(s,'bundle-place',p.name+'가 쉼터에 거름 한 끼를 두고 가요.',{individual:p.id,amount:MEAL,object:f.id,viewPoint:q});
+ use('skills','ForestSkills').recordUse(s,p,null,'친구가 먹을 잎 도시락을 쉼터에 챙겨 뒀어요.');
+ event(s,'bundle-place',p.name+'가 쉼터에 잎 도시락을 두고 가요.',{individual:p.id,amount:MEAL,object:f.id,viewPoint:q});
  return null;
 }
 function receive(s,p,requests,event){
@@ -196,10 +212,10 @@ function receive(s,p,requests,event){
   p.motion.bundle={...clock('eat',at),...q};
   if(meal.lastEater!==p.id){
    meal.lastEater=p.id;
-   event(s,'bundle-eat',p.name+'가 쉼터에서 '+(s.individuals.find(other=>other.id===meal.by)?.name||'윌링키')+'가 챙겨 둔 거름을 먹어요.',
+   event(s,'bundle-eat',p.name+'가 쉼터에서 '+(s.individuals.find(other=>other.id===meal.by)?.name||'윌링키')+'가 싸 둔 잎 도시락을 펼쳐 먹어요.',
     {individual:p.id,companion:meal.by,object:f.id,viewPoint:q});
   }
- });
+ },{fromGobi:meal.fromGobi});
 }
 function finish(s){
  for(const f of s.shelters.facilities)if(f.compostMeal?.amount<=EPS)delete f.compostMeal;
@@ -207,31 +223,33 @@ function finish(s){
 function status(s,p){
  const text=p.motion?.tick===s.worldTick&&MOTION_TEXT[p.motion.bundle?.phase];
  return text||(!p.active||p.mounted?null:
-  p.bundleTrip?.phase==='approach'?'쉼터로 가는 길에 잘 익은 거름을 챙기러 가요':
-  p.objectTask?.reason==='bundleMeal'&&!Sh().inside(s,p)?'챙겨 둔 거름을 먹으러 쉼터로 가고 있어요':null);
+  p.bundleTrip?.phase==='approach'?'쉼터로 가는 길에 도시락 재료를 챙기러 가요':
+  p.objectTask?.reason==='bundleMeal'&&!Sh().inside(s,p)?'잎 도시락을 먹으러 쉼터로 가고 있어요':null);
 }
 function validate(s){
  const tick=t=>Number.isSafeInteger(t)&&t>=0&&t<=s.worldTick;
  const people=new Map(s.individuals.map(p=>[p.id,p])),facilities=allShelters(s),destinations=new Set();
- const fail=()=>{throw Error('쉼터 거름 보따리 기록을 확인해 주세요.');};
+ const fail=()=>{throw Error('쉼터 잎 도시락 기록을 확인해 주세요.');};
  for(const f of facilities){
   if(f.compostMeal===undefined)continue;
   const m=f.compostMeal;
   if(!m||!Number.isFinite(m.amount)||m.amount<=0||m.amount>MEAL||!people.has(m.by)||!isCarrier(people.get(m.by))||!tick(m.at)||
    !Number.isFinite(m.u)||m.u<0||m.u>1||!Number.isFinite(m.v)||m.v<0||m.v>1||
    m.eater!==undefined&&(m.eater===m.by||!people.has(m.eater)||!tick(m.started))||
-   m.lastEater!==undefined&&!people.has(m.lastEater))fail();
+   m.lastEater!==undefined&&!people.has(m.lastEater)||m.fromGobi!==undefined&&m.fromGobi!==true)fail();
  }
  for(const p of s.individuals){
   if(p.bundleAfter!==undefined&&(!Number.isSafeInteger(p.bundleAfter)||p.bundleAfter<0))fail();
   const t=p.bundleTrip;
   if(t===undefined)continue;
+  const gobi=Gobi().isPile(t?.source);
   if(!isCarrier(p)||!t||!['approach','wrap','carry','drop'].includes(t.phase)||!tick(t.at)||
    !Number.isSafeInteger(t.layout)||t.layout<0||t.layout>s.layoutRevision||
-   !Number.isFinite(t.x)||!Number.isFinite(t.y)||Obj().kindOf(t.source)!=='litter'||!source(s,t.source)||
+   !Number.isFinite(t.x)||!Number.isFinite(t.y)||Obj().kindOf(t.source)!=='litter'||
+   (gobi?!isCarrying(t)&&!Gobi().hasPile(s,t.source):!source(s,t.source))||
    !facilities.some(f=>f.id===t.facility)||destinations.has(t.facility))fail();
   destinations.add(t.facility);
  }
 }
-return {MEAL,ACTION_SECONDS,stored,point,inReach,available,residentMeal,hasMeal,cancel,prepare,beforeMove,afterMove,receive,finish,status,validate};
+return {MEAL,ACTION_SECONDS,stored,point,seatPoint,inReach,available,residentMeal,hasMeal,cancel,prepare,beforeMove,afterMove,receive,finish,status,validate};
 });

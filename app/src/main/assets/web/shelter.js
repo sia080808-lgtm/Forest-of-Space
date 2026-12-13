@@ -90,16 +90,22 @@ function entry(f,seat){const t=transform(f);return {x:seat?.x??(t.x+(f.flip?98:1
 const seatCache=new Map();
 function candidates(f,p){const key=[f.level,f.x,f.y,p.species,stage(p)].join(':');if(seatCache.has(key))return seatCache.get(key);const t=transform(f),qs=[],xs=[];for(let x=t.x+54;x<=t.x+185+t.extra;x+=2)xs.push(x);/* 0.6.17: Elephan no longer prefers the centre of the base shelter; a side seat leaves a contiguous seat for a regular friend (12 units = Elephan 8 + friend 4). */for(const x of xs)for(let y=t.y+145*t.sy/.55;y>=t.y+94*t.sy/.55;y-=2){const q={x:x/360,y:y/576};if(fits(f,p,q))qs.push(q);}if(seatCache.size>100)seatCache.clear();seatCache.set(key,qs);return qs;}
 function room(s,f,p,next=p){const v=ledger(s,f,p.id);return v.free>=units(next)&&v.friends<seats(f);}
-function seat(s,f,p,reachable=()=>true){if(!room(s,f,p))return null;return candidates(f,p).find(q=>!s.individuals.some(z=>z.id!==p.id&&z.active&&!z.mounted&&(z.shelter?.facilityId===f.id?overlap(p,q,z,z.shelter):overlap(p,q,z)))&&reachable(q))||null;}
+function seat(s,f,p,reachable=()=>true,near=null){
+ if(!room(s,f,p))return null;
+ const points=candidates(f,p),distance=q=>(q.x-near.x)**2+((q.y-near.y)*1.6)**2;
+ const ordered=near?[...points].sort((a,b)=>distance(a)-distance(b)):points;
+ return ordered.find(q=>!s.individuals.some(z=>z.id!==p.id&&z.active&&!z.mounted&&
+  (z.shelter?.facilityId===f.id?overlap(p,q,z,z.shelter):overlap(p,q,z)))&&reachable(q))||null;
+}
 
-function reachableSeat(s,f,p,Space,allows=()=>true){
+function reachableSeat(s,f,p,Space,allows=()=>true,near=null){
  const entrances=new Map();
  return seat(s,f,p,q=>{
   if(!allows(q))return false;
   // Seats in different rows can share the same doorway point.
   if(!entrances.has(q.x))entrances.set(q.x,!!Space.route(s,p,entry(f,q),p.id));
   return entrances.get(q.x);
- });
+ },near);
 }
 function exposure(s,p){const W=typeof module==='object'?require('./weather-care.js'):globalThis.ForestWeatherCare;return W.wind(s,p);}
 function priority(s,p){return exposure(s,p)>=60||p.burden>=60||p.B<20?0:p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=10||p.energy<40||p.nutrition<40?1:2;}
@@ -112,7 +118,7 @@ function reserve(s,p,Space){
  const options=s.shelters.facilities.flatMap(f=>{
   if(!World.areaContains(s,f)||forMeal&&!Bundle().available(f,p))return [];
   const q=reachableSeat(s,f,p,Space,q=>(!forMeal||Bundle().inReach(f,q))&&
-   !avoid.some(v=>(!v.facilityId||v.facilityId===f.id)&&Math.hypot(v.x-q.x,v.y-q.y)<.035));
+   !avoid.some(v=>(!v.facilityId||v.facilityId===f.id)&&Math.hypot(v.x-q.x,v.y-q.y)<.035),forMeal?Bundle().seatPoint(f):null);
   return q?[{f,q,recent:avoid.some(v=>v.facilityId===f.id)}]:[];
  }).sort((a,b)=>Number(a.recent)-Number(b.recent)||Space.distance(p,entry(a.f,a.q))-Space.distance(p,entry(b.f,b.q))||a.f.id.localeCompare(b.f.id));
  if(options.length){

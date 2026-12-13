@@ -3592,6 +3592,52 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   return active;
  }
+ grassShelterFriends(s,time,view,playing){
+  if(!playing||s.mode!=='game')return [];
+  const still=s.settings.reducedMotion,lake=s.world?.lake;
+  return s.individuals.flatMap(p=>{
+   const t=p.stroll,m=p.motion;
+   if(!p.active||p.mounted||p.objectTask||p.id===this.carry?.id||p.id===lake?.boat?.rider||
+      lake?.swim?.ids.includes(p.id)||t?.windbreak!=='silvergrass'||t.arrivedAt==null||
+      m?.tick!==s.worldTick||m.kind!=='rest'||m.distance>0)return [];
+   const pos={x:p.x,y:p.y};
+   if(!overlapsView(view,pos.x-.23,pos.y-.22,pos.x+.23,pos.y+.12))return [];
+   const settle=still?1:gentle((time-t.arrivedAt-1)/.64);
+   return [{id:p.id,pos,size:this.petSize(p),settle,brush:4*settle*(1-settle)}];
+  });
+ }
+ grassShelterContact(plant,width,height,friends,w,h){
+  if(height<12||plant.style.opacity<.24)return null;
+  let contact=null;
+  for(const friend of friends){
+   const {pos,size}=friend,dx=(plant.x-pos.x)*w,dy=(plant.y-pos.y)*h;
+   const reachX=Math.min(70,width*.50+size*.38),reachY=Math.min(48,height*.55+size*.21);
+   if(dy>height*.87+size*.15||dy<-size*.44)continue;
+   const distance=Math.hypot(dx/reachX,dy/reachY);
+   if(distance>=1||contact&&distance>=contact.distance)continue;
+   const influence=1-gentle(distance);
+   const side=Math.max(-1,Math.min(1,dx/(size*.39)));
+   contact={friend,distance,bend:side*influence*friend.brush*.47,
+    calm:1-(.45+.48*influence)*friend.settle,
+    foreground:dy>=-1.5&&dy<=size*.57&&Math.abs(dx)<=width*.34+size*.10};
+  }
+  return contact;
+ }
+ paintSilvergrass(c,plant,art,width,height,sway,w,h){
+  c.save();c.globalAlpha*=plant.opacity;c.transform(1,0,-sway,1,plant.x*w,plant.y*h);
+  c.globalAlpha*=plant.style.opacity;
+  if(plant.style.opacity>.01)c.drawImage(art,-width*.55,-height,width,height);
+  c.restore();
+ }
+ paintGrassShelterForeground(c,{friend,plant,art,width,height,sway},w,h){
+  const {pos,size,settle}=friend;
+  if(settle<=0)return;
+  c.save();
+  // Redraw the same blades only where they can pass in front of the settled feet.
+  c.beginPath();c.rect(pos.x*w-size*.40,pos.y*h-size*.13,size*.80,size*.19);c.clip();
+  c.globalAlpha*=settle;this.paintSilvergrass(c,plant,art,width,height,sway,w,h);
+  c.restore();
+ }
  drawFootpathGrass(c,s,view){
   if(s.mode!=='game'||!this.assets.fern4)return;
   const fixed=s.settings.reducedMotion||this.inspector||this.editing;
@@ -4019,6 +4065,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(!grass||!lowGrass||!stonework)return;
   const wet=this.wetMeadowContacts(s,wetSites,view,playing);
   const liquid=wet?.size&&!Forest.MeadowPuddles.frozen(s)?pools:[];
+  const sheltered=this.grassShelterFriends(s,time,view,playing),foreground=sheltered.length?new Map():null;
   const meadowLayers=layers??[];
   const drawAt=(at,paintMeadow)=>meadowLayers.push({at,paintMeadow});
   const archWidth=.77,openingAnchor=.589,archHeight=archWidth*w*stonework.height/stonework.width/h;
@@ -4083,15 +4130,17 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const gust=playing&&breeze&&life?life.gust(plant,time,direction,s.weather.wind):0;
    const touch=wet?.get(plant.seed),age=touch?phase-touch.start:0;
    const brush=touch&&age>0&&age<.96?touch.side*touch.strength*gentle(age/.10)*Math.exp(-age*3.3)*Math.cos(age*10):0;
-   const sway=exposure*(gust+breeze*(.13*heading+.13*Math.sin(wave)+.045*Math.sin(wave*2+plant.seed*.71)))+brush;
+   const contact=sheltered.length?this.grassShelterContact(plant,width,height,sheltered,w,h):null;
+   const sway=exposure*(gust+breeze*(.13*heading+.13*Math.sin(wave)+.045*Math.sin(wave*2+plant.seed*.71)))*
+    (contact?.calm??1)+brush+(contact?.bend??0);
    const rootSnow=this.meadowSnowLayer?ForestEffects.groundSnowAt(this.meadowSnowLayer,plant):0;
    const seedFlight=cal.id==='autumn'&&style.stage===3&&playing&&breeze>.47&&plant.seed%17===0&&seedMarks<10;
    if(seedFlight)seedMarks++;
-   drawAt(plant.y,()=>{
-    c.save();c.globalAlpha*=plant.opacity;c.transform(1,0,-sway,1,plant.x*w,plant.y*h);
-    c.globalAlpha*=style.opacity;
-    if(style.opacity>.01)c.drawImage(art,-width*.55,-height,width,height);
-    c.restore();
+   const depthBeforeFriend=contact?contact.friend.pos.y-.0005:plant.y;
+   if(contact?.foreground&&contact.distance<(foreground.get(contact.friend.id)?.distance??Infinity))
+    foreground.set(contact.friend.id,{...contact,plant,art,width,height,sway});
+   drawAt(Math.min(plant.y,depthBeforeFriend),()=>{
+    this.paintSilvergrass(c,plant,art,width,height,sway,w,h);
     if(touch)this.paintWetMeadowGrass(c,w,h,plant,width,height,touch,liquid);
     if(this.editing&&plant.planted){
      this.rememberPick(c,'silvergrass',plant.id,[plant.x*w-width*.60,plant.y*h-height,width*1.2,Math.max(16,height)],hit=>{
@@ -4113,6 +4162,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
    });
   }
+  for(const tuft of foreground?.values()??[])
+   drawAt(tuft.friend.pos.y+.0005,()=>this.paintGrassShelterForeground(c,tuft,w,h));
   if(playing&&life&&this.assets.windMeadowBunting)for(const bird of life.birds(this.windMeadowFlock?.visit,time,s.settings.reducedMotion)){
    const top=bird.y-bird.lift/h;
    // Paint behind the actual grass, even during takeoff and landing. Lift reveals the bird.
@@ -4360,23 +4411,38 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      five drawImage calls per 엘리시. Reduced motion: a faint still mist. */
   }
  drawBundleMeals(c,w,h,t,s){
-  const Bundle=Forest.Bundle,meal=this.assets.willinckiiMeal;
-  if(!Bundle||!meal)return;
-  const draw=(p,size,alpha=1)=>{
-   const x=p.x*w,y=p.y*h;c.save();c.globalAlpha*=alpha;
-   ForestSurfaces.wash(c,x,y+1,6*size,1.8*size,'74,59,35',.30,1);
-   c.drawImage(meal,x-9*size,y-7*size,18*size,11*size);c.restore();
+  const Bundle=Forest.Bundle,{willinckiiBundle:closed,willinckiiMeal:open}=this.assets;
+  if(!closed||!open)return;
+  const draw=(point,size,opening,alpha=1)=>{
+   const x=point.x*w,y=point.y*h,width=22*size,height=14*size;
+   c.save();c.globalAlpha*=alpha;
+   ForestSurfaces.wash(c,x,y+1,7*size,1.8*size,'74,59,35',.23,1);
+   for(const [art,opacity] of [[closed,1-opening],[open,opening]]){
+    if(opacity<=0)continue;
+    c.save();c.globalAlpha*=opacity;
+    c.drawImage(art,x-width*.5,y-height+1,width,height);c.restore();
+   }
+   c.restore();
   };
+  const still=s.settings.reducedMotion;
   for(const f of s.shelters.facilities){
-   const portion=f.compostMeal;
-   if(portion?.amount>0)draw(Bundle.point(f),.65+.35*Math.sqrt(Math.min(1,portion.amount/Bundle.MEAL)));
+   const meal=f.compostMeal;
+   if(!meal?.amount)continue;
+   const opening=meal.lastEater?still||!Number.isFinite(meal.started)?1:gentle(this.bundleAge(s,{at:meal.started},t)/.36):0;
+   draw(Bundle.point(f),1,opening,.65+.35*Math.min(1,meal.amount/.25));
   }
   for(const p of s.individuals){
    const b=p.motion?.bundle;
-   if(p.active&&p.motion?.tick===s.worldTick&&b?.phase==='wrap'&&Number.isFinite(b.x)&&Number.isFinite(b.y)){
-    const age=this.bundleAge(s,b,t);
-    const opacity=s.settings.reducedMotion?(age<1.1?1:0):1-gentle((age-.9)/.4);
-    if(opacity>0)draw(b,.86,opacity);
+   if(!p.active||p.motion?.tick!==s.worldTick||!b)continue;
+   const age=this.bundleAge(s,b,t);
+   if(b.phase==='wrap'){
+    const point={x:p.x+(b.x-p.x)*.48,y:p.y+.006};
+    const opening=still?(age<.6?1:0):1-gentle((age-.48)/.54);
+    const alpha=still?(age<1.1?1:0):gentle(age/.18)*(1-gentle((age-1.02)/.44));
+    if(alpha>0)draw(point,.90,opening,alpha);
+   }else if(b.phase==='drop'){
+    const alpha=still?(age>=1.42?1:0):gentle((age-1.10)/.45);
+    if(alpha>0)draw(b,1,0,alpha);
    }
   }
  }
