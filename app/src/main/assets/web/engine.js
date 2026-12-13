@@ -38,7 +38,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.90', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.91', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -914,15 +914,15 @@ function carryPlacement(s,id,point){
  if(reason){
   const grown=Sh.desiredStage(p)!==Sh.stage(p),guest=grown?{...p,visualStage:Sh.desiredStage(p)}:p;
   const world=grown?{...s,individuals:s.individuals.map(q=>q===p?guest:q)}:s;
-  const seat=Sh.seat(s,f,guest,q=>Sh.fits(f,guest,q)&&Space.placement(world,id,q,false).ok);
+  const seat=Sh.seat(s,f,guest,q=>Sh.fits(f,guest,q)&&Space.placement(world,id,q,false,{meadow:true}).ok);
   if(seat)return {ok:true,...seat,shelterId:f.id,assist:reason};
   return {ok:false,message:Sh.room(s,f,guest)?'이 쉼터에 몸이 들어갈 빈자리가 없어요.':'쉼터가 가득 찼어요.'};
  }
  if(p?.active&&(s.weather.wind>=60||p.B<20))return {ok:false,message:'지금은 쉼터 안에만 내려놓을 수 있어요.'};
- return Space.placement(s,id,point);
+ return Space.placement(s,id,point,true,{meadow:true});
 }
 function relocate(s,id,point,{assist=false}={}){
- const result=assist?carryPlacement(s,id,point):Space.placement(s,id,point,false);
+ const result=assist?carryPlacement(s,id,point):Space.placement(s,id,point,false,{meadow:true});
  if(!result.ok||assist&&!result.assist)throw Error(result.message||'지금은 쉼터에 도와줄 수 없어요.');
  const p=s.individuals.find(x=>x.id===id);
  Social.cancel(s,id);Boat.leaveForMove(s,p);Swim.cancel(s,id);AfterRain.cancel(s,id);

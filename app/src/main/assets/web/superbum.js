@@ -87,15 +87,29 @@ function drawSet(c,a,set,p,opt,t,part){
   return k.startsWith('skirt')?Leaf.texture(im,k,opt.leafState):im;
  },snow=opt.snow||0,E=snow>0?(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects):null;
  const img=(k,snowy)=>{const im=L(k);if(!im)return;c.drawImage(im,0,0,480,420);Leaf.markTear(c,im,0,0,480,420);if(snowy&&E)(k==='crown'?E.leafSnow:E.snow)(c,im,snow,0,0,480,420);};
+ const [cx,cy]=m.crown,crownPose=(weight=1)=>{
+  const scale=1+(p.crownScale-1)*weight;
+  c.translate(cx,cy);c.rotate(p.crown*weight);c.scale(scale,scale);c.translate(-cx,-cy+p.crownLift*weight);
+ };
+ const tipJoint=k=>opt.kind==='share'&&Math.abs(p.crown)>1e-4&&k===(p.crown>0?'skirt-left':'skirt-right');
  // The pendant leaves hang from the cheeks: their top stays attached and only the lower part swings (drawn in thin
  // horizontal strips, each shifted more the further it hangs), so a leaf bends instead of coming apart from the face.
- const bend=(k,py,ang,lift,snowy)=>{const im=L(k);if(!im)return;if(Math.abs(ang)<1e-4&&Math.abs(lift)<1e-4){img(k,snowy);return;}
+ const bend=(k,py,ang,lift,snowy)=>{const im=L(k);if(!im)return;const joint=tipJoint(k);
+  if(!joint&&Math.abs(ang)<1e-4&&Math.abs(lift)<1e-4){img(k,snowy);return;}
   // each strip is clipped on the canvas and the whole layer is drawn shifted inside it: no resampled strip edges
-  const top=Math.max(0,Math.floor(py-40)),span=420-py;c.save();c.beginPath();c.rect(-60,-60,600,top+60);c.clip();c.drawImage(im,0,0,480,420);c.restore();
-  for(let y=top;y<420;y+=STRIP){const h=Math.min(STRIP,420-y),f=Math.max(0,(y+h/2-py)/span),w=f*f*(3-2*f),dx=-ang*span*w,dy=-lift*span*.35*w;c.save();c.beginPath();c.rect(-60,y+dy-.75,600,h+1.5);c.clip();c.drawImage(im,dx,dy,480,420);c.restore();}
+  const top=Math.max(0,Math.floor(py-40)),span=420-py;
+  // The high side of the nest rises when pouring. Its overlapping leaf tip
+  // follows the rim, then blends back to the cheek below the join.
+  c.save();if(joint)crownPose();c.beginPath();c.rect(-60,-60,600,top+60);c.clip();c.drawImage(im,0,0,480,420);c.restore();
+  for(let y=top;y<420;y+=STRIP){
+   const h=Math.min(STRIP,420-y),f=Math.max(0,(y+h/2-py)/span),w=f*f*(3-2*f),dx=-ang*span*w,dy=-lift*span*.35*w;
+   const tip=joint?1-ease((y+h/2-top)/78):0,overlap=tip>0?2.5:.75;
+   c.save();if(tip>0)crownPose(tip);
+   c.beginPath();c.rect(-60,y+dy-overlap,600,h+2*overlap);c.clip();c.drawImage(im,dx,dy,480,420);c.restore();
+  }
   if(snowy&&E)E.snow(c,im,snow,0,0,480,420);};
  const bentLive=bend;
- const bendCached=(k,py,ang,lift,snowy)=>{const im=L(k);if(!im)return;if(Math.abs(ang)<1e-4&&Math.abs(lift)<1e-4||Math.abs(ang)>BAKE_SMALL||Math.abs(lift)>BAKE_SMALL)return bentLive(k,py,ang,lift,snowy);
+ const bendCached=(k,py,ang,lift,snowy)=>{const im=L(k);if(!im)return;if(tipJoint(k)||Math.abs(ang)<1e-4&&Math.abs(lift)<1e-4||Math.abs(ang)>BAKE_SMALL||Math.abs(lift)>BAKE_SMALL)return bentLive(k,py,ang,lift,snowy);
   const T=c.getTransform(),scale=Math.min(1,Math.ceil(Math.hypot(T.a,T.b)*1.25*4)/4)||1,qa=Math.round(ang/BAKE_STEP)*BAKE_STEP,ql=Math.round(lift/BAKE_STEP)*BAKE_STEP,key=set+k+'|'+(opt.leafState||0)+'|'+qa.toFixed(3)+'|'+ql.toFixed(3)+'|'+scale;
   let cv=bakes.get(key);if(cv){bakes.delete(key);bakes.set(key,cv);}
   else{cv=makeCanvas(Math.ceil(560*scale),Math.ceil(460*scale));const o=cv.getContext('2d');o.scale(scale,scale);o.translate(40,20);const keep=c;c=o;try{bentLive(k,py,qa,ql,false);}finally{c=keep;}bakes.set(key,cv);if(bakes.size>BAKE_MAX)bakes.delete(bakes.keys().next().value);}
@@ -115,7 +129,7 @@ function drawSet(c,a,set,p,opt,t,part){
  bendCached('skirt-left',m.skirt[0][1],p.skirt[0],p.skirtLift[0],true);
  bendCached('skirt-right',m.skirt[1][1],p.skirt[1],p.skirtLift[1],true);
  if(hc)c.restore();
- const [cx,cy]=m.crown;c.save();c.translate(cx,cy);c.rotate(p.crown);c.scale(p.crownScale,p.crownScale);c.translate(-cx,-cy+p.crownLift);img('crown',true);const M=c.getTransform();c.restore();
+ c.save();crownPose();img('crown',true);const M=c.getTransform();c.restore();
  c.restore();return M;
 }
 // water effects in crown space (after the crown is drawn): shimmer on the surface, drops off the rim, a pouring stream

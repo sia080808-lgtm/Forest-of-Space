@@ -310,6 +310,18 @@ const feedingRate=p=>dep('vitals').COMPOST_FEED*dep('traits').ofPet(p).nutr;
 // A few seconds' worth of compost is a meal. Prefer that over the trace a
 // pile has just made this tick, but keep the trace viable if no meal can be reached.
 const mealStock=(p,z)=>!!z&&z.U>=Math.min(10*feedingRate(p),Math.max(eps,50-p.nutrition));
+const inMeadow=(s,p)=>World.areaOpen(s,'meadow')&&p.y>=World.SOUTH_STREAM.end;
+function meadowMeal(s,p){
+ const Space=dep('spatial');
+ const piles=Gobi.piles(s).filter(z=>z.U>eps&&!litterPathCooling(s,p,z.id))
+  .sort((a,b)=>Number(mealStock(p,b))-Number(mealStock(p,a))||
+   Space.distance(p,a)-Space.distance(p,b)||a.id.localeCompare(b.id));
+ for(const pile of piles){
+  const meal=option(s,p,pile.id,'nutrition','nutrition');
+  if(!meal.fail)return meal;
+ }
+ return null;
+}
 function litterSpots(s,key,p){
  const fed=key==='U',beds=patchesOf(s,'litter');
  const nearest=z=>p?Math.hypot(z.x-p.x,z.y-p.y):0;
@@ -946,10 +958,11 @@ function lakeDrink(s,p,current,forced=false){
  const q=World.shorePoint(s,p,free);
  if(!q)return false;
  const sp=nearestSpring(s,p),dl=Math.hypot(q.x-p.x,q.y-p.y),ds=Math.hypot(sp.x-p.x,sp.y-p.y);if(!forced&&!(sp.water<2||dl<ds*.8))return false;
+ if(inMeadow(s,p)&&!Space.route(s,p,q,p.id))return false;
  if(current)release(s,p,'replace');delete p.objectWait;p.stroll={x:q.x,y:q.y,since:s.worldTick,deadline:s.worldTick+LAKE_DRINK.deadline,linger:LAKE_DRINK.linger,lake:'drink'};p.action='drink';p.target=null;p.nextObjectChoice=s.worldTick+5;return true;}
 // SRS v2.36 SK-03: drink from a puddle 베이치 dug up (same pace as the spring, up to 50) when it was shown to this friend,
 // or is nearer than the spring (0.8 of its distance), or the spring is nearly empty. Uses the walk record (p.stroll.puddle).
-function puddleDrink(s,p,current,forced){
+function puddleDrink(s,p,current,forced,meadowOnly=false){
  const walk=p.stroll;
  if(walk?.puddle){
   const retained=!MeadowPuddles.isId(walk.puddle)||walk.layout===s.layoutRevision&&MeadowPuddles.liquid(s,walk.puddle);
@@ -957,10 +970,10 @@ function puddleDrink(s,p,current,forced){
   delete p.stroll;delete p.walkPlan;
  }
  if(p.shelter?.phase&&p.shelter.phase!=='outside')return false;
- const Space=dep('spatial'),sp=nearestSpring(s,p),springDistance=Math.hypot(sp.x-p.x,sp.y-p.y);
- const pools=dep('skills').puddles(s).filter(d=>d.W>=.5&&(!forced||d.id===forced));
+ const Space=dep('spatial'),sp=nearestSpring(s,p),springDistance=Math.hypot(sp.x-p.x,sp.y-p.y),resident=inMeadow(s,p);
+ const pools=meadowOnly?[]:dep('skills').puddles(s).filter(d=>d.W>=.5&&(!forced||d.id===forced));
  if(!forced&&p.y>=World.SOUTH_STREAM.end-.10&&!MeadowPuddles.frozen(s))
-  pools.push(...MeadowPuddles.active(s).filter(d=>d.water>=.35&&Space.distance(p,d)<.68));
+  pools.push(...MeadowPuddles.active(s).filter(d=>d.water>=.35&&(resident||Space.distance(p,d)<.68)));
  const sites=pools.flatMap(d=>{
   const meadow=MeadowPuddles.isId(d.id);
   if(!meadow)return [{id:d.id,point:{x:d.x,y:d.y}}];
@@ -968,9 +981,15 @@ function puddleDrink(s,p,current,forced){
    {x:d.x-d.rx*.62,y:d.y-d.ry*.86},{x:d.x+d.rx*.62,y:d.y-d.ry*.86}]
    .map(point=>({id:d.id,point,meadow}));
  }).map(site=>({...site,distance:Math.hypot(site.point.x-p.x,site.point.y-p.y)}))
-  .sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
- const reachable=sites.find(({point,distance})=>
-  (forced||sp.water<2||distance<springDistance*.8)&&Space.route(s,p,point,p.id));
+  .sort((a,b)=>(resident?Number(!!b.meadow)-Number(!!a.meadow):0)||a.distance-b.distance||a.id.localeCompare(b.id));
+ const freeBank=(point,id)=>!s.individuals.some(other=>{
+  if(!other.active||other.id===p.id)return false;
+  const gap=.4*(Space.diameter(other)+Space.diameter(p));
+  return Space.distance(other,point)<gap||other.stroll?.puddle===id&&Space.distance(other.stroll,point)<gap;
+ });
+ const reachable=sites.find(({point,distance,meadow,id})=>
+  (resident&&meadow||forced||sp.water<2||distance<springDistance*.8)&&
+  (!meadow||freeBank(point,id))&&Space.route(s,p,point,p.id,!!meadow));
  if(!reachable)return false;
  if(current)release(s,p,'replace');
  delete p.objectWait;
@@ -1089,7 +1108,23 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  const mealOptions=current?.kind==='nutrition'&&current.arrived&&patch(s,current.object)?.U<feedingRate(p)&&n.nutrition
   ?litterSpots(s,'U',p):null;
  const lookForMeal=mealOptions?.some(id=>id!==current.object&&!litterPathCooling(s,p,id)&&mealStock(p,patch(s,id)));
- if(valid&&!emergencyChange&&!danger&&!weatherCall&&!lookForMeal&&s.worldTick-(current.since??s.worldTick)<HOLD){const lo=dep('vitals').band(p).lo;if(['water','nutrition'].includes(current.reason)||current.reason==='energy'&&p.B>=lo-3&&p.nutrition>=lo-3){p.nextObjectChoice=s.worldTick+5;return;}}
+ // In the wetland, look on this side of the creek before keeping a trip back
+ // to the garden. Existing guidance and a meal already in progress keep priority.
+ const resident=inMeadow(s,p),lo=V.band(p).lo;
+ const deferDrink=n.water&&(heavyRain(s,p)&&p.B>=20||W.rainRestoresWater(s,p,dep('environment').precipitation(s,'rain')));
+ const wantsDrink=n.water&&!deferDrink&&(p.B<lo||!n.energy&&!n.nutrition||p.B/50<=Math.min(p.energy/80,p.nutrition/50));
+ const wantsMeal=n.nutrition&&!(heavyRain(s,p)&&p.nutrition>=20)&&(p.nutrition<lo||!n.energy||p.nutrition/50<p.energy/80);
+ let localFood;
+ const findLocalFood=()=>{
+  if(localFood===undefined)localFood=resident&&wantsMeal?meadowMeal(s,p):null;
+  return localFood;
+ };
+ const remote=resident&&valid&&!current.arrived&&patch(s,current.object)?.y<World.SOUTH_STREAM.end;
+ if(resident&&!danger&&!weatherCall&&n.water&&!deferDrink&&
+    (MeadowPuddles.isId(p.stroll?.puddle)||remote&&current.reason==='water'&&!(p.guideTo?.until>s.worldTick))&&
+    puddleDrink(s,p,current,null,true))return;
+ const switchToLocalMeal=remote&&!danger&&!weatherCall&&current.kind==='nutrition'&&findLocalFood();
+ if(valid&&!emergencyChange&&!danger&&!weatherCall&&!lookForMeal&&!switchToLocalMeal&&s.worldTick-(current.since??s.worldTick)<HOLD){if(['water','nutrition'].includes(current.reason)||current.reason==='energy'&&p.B>=lo-3&&p.nutrition>=lo-3){p.nextObjectChoice=s.worldTick+5;return;}}
  if(valid&&!emergencyChange&&current.reason==='safety'&&danger){p.nextObjectChoice=s.worldTick+5;return;}
  if(!current&&!danger&&!Object.values(n).some(Boolean)&&p.action==='groom'&&p.actionSeconds>0)return;
  const walk=p.stroll;
@@ -1103,8 +1138,6 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
   if(all.length>1)all.sort((a,b)=>dep('spatial').distance(p,patch(s,a))-dep('spatial').distance(p,patch(s,b)));
   for(const target of all.length?all:[id])definitions.push([target,k,r,free]);
  };
- // Downpours still send friends to cover. In lighter rain, drink if local rainfall cannot restore the suitable band soon.
- const deferDrink=n.water&&(heavyRain(s,p)&&p.B>=20||W.rainRestoresWater(s,p,dep('environment').precipitation(s,'rain')));
  const mealOption=!danger&&!n.water&&Bundle().hasMeal(s,p)?option(s,p,'shelter','rest','bundleMeal'):null;
  // 1.2.1: with nothing to drink (empty spring, no snow, dry moss) a thirsty friend no longer stands in the open waiting — it
  // falls through to cover/warmth/rest and comes back when water arrives
@@ -1133,13 +1166,18 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  // SRS v2.36 SK-03: a friend 베이치 showed water to goes only there (no wasted walk to an empty spring)
  else if(n.water&&!deferDrink&&p.guideTo&&p.guideTo.until>s.worldTick&&(p.guideTo.kind==='puddle'?puddleDrink(s,p,current,p.guideTo.id):p.guideTo.kind==='lake'?lakeDrink(s,p,current,true):false))return;
  else if(n.water&&!deferDrink&&p.guideTo&&p.guideTo.until>s.worldTick&&['crevice','spring'].includes(p.guideTo.kind)){const id=p.guideTo.id??p.guideTo.kind;if(p.guideTo.kind==='crevice')add(id,'rootDrink','water',false,true);else{add(id,'drink','water',false,true);add(id,'edgeDrink','water',false,true);}}
- else if(n.water&&!deferDrink&&(p.B<dep('vitals').band(p).lo||!n.energy&&!n.nutrition||p.B/50<=Math.min(p.energy/80,p.nutrition/50))&&puddleDrink(s,p,current,null))return;
- else if(n.water&&!deferDrink&&(p.B<dep('vitals').band(p).lo||!n.energy&&!n.nutrition||p.B/50<=Math.min(p.energy/80,p.nutrition/50))&&lakeDrink(s,p,current))return;
- else if(n.water&&!deferDrink&&canDrink&&(p.B<dep('vitals').band(p).lo||!n.energy&&!n.nutrition||p.B/50<=Math.min(p.energy/80,p.nutrition/50))){add('spring',p.wetRecovery||p.burden>=40||sp.water<sp.capacity*.2?'edgeDrink':'drink','water');add('spring','edgeDrink','water');if(p.B>=20&&hasMossWater&&p.Q<12)add('moss','moss','water');if(p.B>=20&&hasCreviceWater)add('crevice','rootDrink','water');}
+ else if(wantsDrink&&puddleDrink(s,p,current,null))return;
+ else if(wantsDrink&&lakeDrink(s,p,current))return;
+ else if(wantsDrink&&canDrink){add('spring',p.wetRecovery||p.burden>=40||sp.water<sp.capacity*.2?'edgeDrink':'drink','water');add('spring','edgeDrink','water');if(p.B>=20&&hasMossWater&&p.Q<12)add('moss','moss','water');if(p.B>=20&&hasCreviceWater)add('crevice','rootDrink','water');}
  // SRS v2.34 생존 우선: once 수분 or 영양 is in its bad band it is fixed before resting (a low 기운 caused by hunger must not
  // keep a friend resting while it starves)
  else if(mealOption&&!mealOption.fail)options.push(mealOption);
- /* 1.2.6: in heavy rain or a storm the compost spots are closed (unsafe_weather), so a hungry friend wandered in the downpour looking for them; it takes cover first unless 영양 is critical */else if(n.nutrition&&!(heavyRain(s,p)&&p.nutrition>=20)&&(p.nutrition<dep('vitals').band(p).lo||!n.energy||p.nutrition/50<p.energy/80)){for(const id of lastInfested(mealOptions||litterSpots(s,'U',p)))add(id,'nutrition','nutrition');}
+ else if(wantsMeal){
+  const meal=findLocalFood();
+  if(meal)options.push(meal);
+  else for(const id of lastInfested(mealOptions||litterSpots(s,'U',p)))
+   if(!resident||!Gobi.isPile(id))add(id,'nutrition','nutrition');
+ }
  // SRS v2.34 선제 행동: a friend dries off when over-wet (sun rock while it holds sun, shelter, crevice); in rain it
  // shelters before 수분 would pass its warning line within a minute (rain lovers wait until the top of the band)
  else if(!rainy(s)&&p.B>dep('vitals').band(p).hi&&!sleepTime(s,p)){for(const id of ['rock','shelter','crevice'])add(id,'rest','dry');}
@@ -1210,12 +1248,17 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
    }
   }
  }
- for(const d of definitions){const o=option(s,p,...d);options.push(o);if(d[3]&&!o.fail)break;}p.objectDebug=options.map(o=>({object:o.object,kind:o.kind,...(o.score!=null?{score:o.score}:{}),reason:o.fail||'eligible'}));
+ for(const d of definitions){const o=option(s,p,...d);options.push(o);if(d[3]&&!o.fail)break;}
+ if(resident&&definitions[0]?.[2]==='water'&&options.every(o=>o.fail)){
+  const meal=findLocalFood();
+  if(meal)options.push(meal);
+ }
+ p.objectDebug=options.map(o=>({object:o.object,kind:o.kind,...(o.score!=null?{score:o.score}:{}),reason:o.fail||'eligible'}));
  const stocked=o=>o?.kind==='nutrition'&&mealStock(p,patch(s,o.object));
  const candidates=options.filter(o=>!o.fail);
  if(!definitions[0]?.[3])candidates.sort((a,b)=>Number(stocked(b))-Number(stocked(a))||b.score-a.score||a.object.localeCompare(b.object));
  let next=candidates[0];
- if(valid&&!emergencyChange&&next&&current.reason===next.reason&&!(lookForMeal&&stocked(next))&&
+ if(valid&&!emergencyChange&&next&&current.reason===next.reason&&!switchToLocalMeal&&!(lookForMeal&&stocked(next))&&
    (s.worldTick-current.since<3||next.score<(current.score??-1e3)+15))next=null;
  if(!next&&valid&&!emergencyChange){p.nextObjectChoice=s.worldTick+5;return;}
  if(next){if(current?.object===next.object&&current.kind===next.kind&&valid){current.score=next.score;if(current.reason!==next.reason){current.reason=next.reason;current.free=next.free;current.grade=grade;}   /* 0.8.5: already at the same spot for another reason (a free visit to the shelter when the heavy rain starts) keeps the spot but takes the new reason */p.nextObjectChoice=s.worldTick+5;return;}

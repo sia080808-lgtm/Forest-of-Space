@@ -67,6 +67,13 @@ function creekModel(s,id){
   rows:[['배치',habitat],...(phase?[[phase.remaining?'다음 성장 단계':'개화 시기',phase.remaining?'게임 시간 약 '+Math.ceil(phase.remaining/60)+'분 뒤':'늦여름~가을']]:[])],effects};
 }
 function model(s,id){
+ if(F.MeadowGobi.isPile(id)){
+  const pile=F.MeadowGobi.pile(s,id);
+  if(!pile)return null;
+  return {id,name:O.nameOf(id),description:'고비가 흙을 파고 나온 자리에 남긴 먹이예요.',
+   status:'친구가 먹거나 시간이 지나면 양분이 줄어들어요.',
+   metrics:[metric('nutrition','남은 양분',amount(pile.U))],rows:[],effects:[],actions:[]};
+ }
  const pool=F.MeadowPuddles.find(s,id);
  if(pool){
   const ice=F.MeadowPuddles.frozen(s);
@@ -204,7 +211,7 @@ function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelte
   '<div data-object-content="gauge">'+gauge+'</div><p class="object-status" data-object-content="status"'+(m.passage?' role="status"':'')+'>'+status+'</p>'+
   '<div class="object-memory-wrap" data-object-content="memory">'+memoryNote+'</div>'+
   '<div class="object-tree-history-wrap" data-object-content="treeHistory">'+treeRecord+'</div>'+
-  '<details data-object-details="conditions"'+(m.passage?' hidden':'')+'><summary>'+(m.facility?'이용 안내':'이용·보충·확장 조건')+'</summary>'+
+  '<details data-object-details="conditions"'+(m.passage||!(facts||effects||actions)?' hidden':'')+'><summary>'+(m.facility?'이용 안내':'이용·보충·확장 조건')+'</summary>'+
   '<dl class="object-facts" data-object-content="facts">'+facts+'</dl><div data-object-content="effects">'+effects+'</div>'+
   '<div class="button-pair object-actions"'+(actions?'':' hidden')+'>'+actions+'</div></details>';
 }

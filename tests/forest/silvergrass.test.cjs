@@ -74,6 +74,26 @@ test('covering a natural grass root replants one seed elsewhere without copying 
  for(const [seed,p] of hits)assert.deepEqual(reloaded.world.silvergrassReplanted[seed],p);
 });
 
+test('pond-bank tufts form staggered clusters outside the water and follow their basin',()=>{
+ const s=meadow(),P=F.MeadowPuddles,end=W.SOUTH_SCROLL_END;
+ const banks=()=>G.bankTufts(P.active(s),F.meadowObstructions(s),G.active(s),end,1);
+ const before=banks(),near=(pool,rows)=>rows.filter(p=>Math.abs(p.x-pool.x)<.60&&Math.abs(p.y-pool.y)<.15);
+ assert.deepEqual(banks(),before);
+ for(const pool of P.active(s)){
+  const group=near(pool,before);
+  assert.ok(group.length>=3);
+  assert.ok(group.some(p=>p.y<pool.y-.05)&&group.some(p=>p.y>pool.y));
+  assert.ok(new Set(group.map(p=>Math.round(p.y*100))).size>=3);
+  assert.ok(group.every(p=>Math.hypot((p.x-pool.x)/pool.rx,(p.y-pool.y)/pool.ry)>1));
+ }
+ const original=P.active(s)[0],root=near(original,before)[0];
+ F.moveMeadowPuddle(s,{x:1.01,y:3.32},original.id);
+ const shifted=P.find(s,original.id),after=banks();
+ assert.ok(near(shifted,after).length>=3);
+ assert.notDeepEqual(after.find(p=>p.seed===root.seed),root);
+ assert.deepEqual(near(P.active(s)[2],after),near(P.active(s)[2],before));
+});
+
 test('bought grass grows in place, keeps its age when moved for free, and blocks overlapping purchases or puddles',()=>{
  let s=meadow();
  s.worldTick=2*E.YEAR+E.SEASON_LEN+300;

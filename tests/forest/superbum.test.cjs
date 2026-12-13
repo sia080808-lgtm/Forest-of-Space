@@ -69,6 +69,28 @@ test('rendering is pure and the water state is visible: dry set when the nest is
  const {s}=game(),before=JSON.stringify(s),c=createCanvas(600,600).getContext('2d');Rig.draw(c,A,{species:'superbum',kind:'walk',phase:3,water:.5});a.equal(JSON.stringify(s),before);
 });
 
+test('the wet nest rim stays connected to its side leaves while sharing in either direction',async()=>{
+ const {createCanvas,loadImage}=require('@napi-rs/canvas');
+ const A=Object.fromEntries(await Promise.all(Object.entries(SB.files)
+  .filter(([key])=>key.startsWith('superbum_wet_'))
+  .map(async ([key,file])=>[key,await loadImage(path.join(web,file))])));
+ // Check the lifted side at the join where the still skirt used to show a
+ // second opaque band below the rim, separated by transparent pixels.
+ for(const [side,x] of [[1,136],[-1,456]]){
+  const c=createCanvas(600,520).getContext('2d');
+  c.translate(300,464);
+  SB.drawLocal(c,A,{kind:'share',phase:3,water:1,side,expression:'sad'});
+  const pixels=c.getImageData(x,120,1,130).data;
+  let bands=0,painted=false;
+  for(let i=3;i<pixels.length;i+=4){
+   const solid=pixels[i]>180;
+   if(solid&&!painted)bands++;
+   painted=solid;
+  }
+  a.equal(bands,1,'continuous rim and leaf silhouette for side '+side);
+ }
+});
+
 test('0.6.35 the nest water dries in clear weather (the spring rate, booked as evaporation) and a thirsty 슈퍼범 drinks its own nest water; water is conserved',()=>{
  // evaporation: sunny, not thirsty
  {const {s,p}=game(),base=F.totalWater(s);p.V=30;p.sources={rain:30,other:0,unknown:0};for(const q of s.individuals)q.B=60;p.restCooldown=1e9;   /* 1.1.4: measured out in the open (a shelter roof stops the drying; how soon it walks in depends on its route) */const base2=F.totalWater(s);rain(s,false);s.climate.L=80;

@@ -1016,7 +1016,8 @@ class ForestScene {
    return distance<.085&&(!nearest||distance<Forest.dist(nearest,point))?t:nearest;
   },null);
   if(tree)return {kind:'patch',id:tree.id};
-  const p=s.patches.find(p=>Forest.dist(p,point)<.1)||(s.objects?.litter?.piles||[]).find(p=>Forest.dist(p,point)<.05);
+  const p=s.patches.find(p=>Forest.dist(p,point)<.1)||(s.objects?.litter?.piles||[]).find(p=>Forest.dist(p,point)<.05)||
+   (!this.editing&&Forest.MeadowGobi.piles(s).find(p=>Forest.dist(p,point)<.05));
   if(p)return {kind:'patch',id:p.id};
   const spring=Forest.Objects.springs(s).find(z=>Forest.dist(z,point)<.12);
   if(spring)return {kind:'spring',id:Forest.Objects.objectId(spring)};
@@ -3834,9 +3835,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  }
  paintGobiMound(c,w,h,p,time){
   const mound=this.meadowGobiMoundArt(),amount=Math.min(1,p.U/1.55),size=.24+.76*Math.sqrt(amount);
-  c.save();c.globalAlpha*=gentle(time-p.born+.15)*gentle(amount/.22);
+  const opacity=gentle(time-p.born+.15)*gentle(amount/.22),rect=[-37.5,-21,75,26];
+  c.save();c.globalAlpha*=opacity;
   c.translate(p.x*w,p.y*h);c.scale(size,.36+.64*size);
-  c.drawImage(mound,-37.5,-21,75,26);c.restore();
+  c.drawImage(mound,...rect);
+  if(!this.editing&&opacity>.06)this.rememberSprite(c,'patch',p.id,mound,rect);
+  c.restore();
  }
 
  drawSouthScrollPreview(c,w,h,s,cal,view,layers,pools=[]){
@@ -3863,11 +3867,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const blocks=Forest.meadowObstructions(s,pools,arch).filter(q=>q.id!==fortressDraft?.id);
    if(fortressDraft)blocks.push(Forest.Ruins.footprint(fortressDraft));
    const roots=this.silvergrassLayout.roots.filter(p=>
-    !owned.some(q=>Math.hypot(p.x-q.x,(p.y-q.y)*1.6)<.12));
+    !pools.some(q=>G.nearBank(p,q))&&!owned.some(q=>Math.hypot(p.x-q.x,(p.y-q.y)*1.6)<.12));
+   const bank=G.bankTufts(pools,blocks,owned,end,year);
    const plantRows=owned.map((p,i)=>({...p,planted:true,seed:520+(Number(p.id?.split('-').at(-1))||i),
     width:.31,opacity:p===grassDraft?.72:1,low:false,growthStart:p.growthStart??G.growthClock(cal)}));
    const rendered=[];
-   for(const plant of [...roots,...plantRows]){
+   for(const plant of [...roots,...bank,...plantRows]){
     const contact=plant.planted?null:G.contact(plant,blocks);
     if(contact==='behind')continue;
     const style=G.appearance(plant,cal);
@@ -3933,7 +3938,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    return contour.map(([x,y])=>({x:(t.x+Sh.sourceX(x,f))/360,y:(t.y+(y-190)*t.sy)/576}));
   });
   const gobiPiles=Forest.MeadowGobi.piles(s),gobiPoses=Forest.MeadowGobi.poses(s,time,s.settings.reducedMotion);
-  const dugGround=[...gobiPiles,...gobiPoses.filter(g=>g.depth>.04)];
   let seedMarks=0;
   for(const plant of tufts){
    // Keep a gap through the arch, with shorter grass around its threshold.
@@ -3941,15 +3945,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(arch&&depth>=-.09&&depth<=.16&&fromDoor<.071)continue;
    const nearThreshold=arch&&depth>=0&&depth<=.18&&fromDoor<.065+plant.width*.36;
    const source=plant.low||nearThreshold?lowGrass:grass,style=plant.style;
-   let part=0,leanAside=0;
-   if(!plant.planted)for(const ground of dugGround){
-    const dx=plant.x-ground.x,dy=plant.y-ground.y;
-    if(dy<-.03||dy>.17||Math.abs(dx)>.26)continue;
-    const pressure=gentle(2-Math.abs(dx)/.135-Math.max(0,dy-.06)/.09)*(ground.depth??Math.min(1,ground.U/.40));
-    if(pressure>part){part=pressure;leanAside=Math.sign(dx||1)*part*.05;}
-   }
-   const width=plant.width*w*style.width*(1-.28*part);
-   const height=plant.width*w*source.height/source.width*style.height*(1-.84*part);
+   const width=plant.width*w*style.width;
+   const height=plant.width*w*source.height/source.width*style.height;
    const art=this.silvergrassArt(source,style.stage===1);
    const exposure=.16+.84*gentle((plant.y-2.62)/.86);
    // Cull using the wind envelope, but only remove grass rooted inside the opening.
@@ -3964,7 +3961,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const seedFlight=cal.id==='autumn'&&style.stage===3&&playing&&breeze>.47&&plant.seed%17===0&&seedMarks<10;
    if(seedFlight)seedMarks++;
    drawAt(plant.y,()=>{
-    c.save();c.globalAlpha*=plant.opacity;c.transform(1,0,-sway,1,(plant.x+leanAside)*w,plant.y*h);
+    c.save();c.globalAlpha*=plant.opacity;c.transform(1,0,-sway,1,plant.x*w,plant.y*h);
     c.globalAlpha*=style.opacity;
     if(style.opacity>.01)c.drawImage(art,-width*.55,-height,width,height);
     c.restore();

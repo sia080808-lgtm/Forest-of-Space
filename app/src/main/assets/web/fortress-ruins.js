@@ -6,6 +6,15 @@ const DESIGNS=Object.freeze({
  [STEPS]:Object.freeze({id:STEPS,name:'고성 계단',x:2.60,y:4.57,rx:.182,ry:.055,width:.45,wind:.36}),
 });
 const types=Object.keys(DESIGNS);
+// Ground contact follows the sloping stone bases in the art. Friends use the
+// existing stair sockets, while ground-level neighbors go around the steps.
+const GROUND_CONTACT={
+ 'fortress-wall':[
+  [-.217,-.018,.096,.031],[-.089,-.024,.113,.037],[.047,-.049,.112,.037],
+  [.169,-.077,.103,.037],[.242,-.101,.068,.031],
+ ],
+ [STEPS]:[[-.105,-.029,.115,.039],[.01,-.059,.143,.069],[.104,-.096,.114,.066]],
+};
 const BOUNDS=Object.freeze({...World.MEADOW_RUIN_BOUNDS,x0:.32,x1:2.87});
 const AGES=[420,1200], MAX_AGE=2400;
 const archHost=ruin=>({...ruin,rx:.31,ry:.045,wind:.53});
@@ -32,6 +41,12 @@ const stairTreads=p=>[[.04,-.035],[.072,-.078]].map(([dx,dy])=>({x:p.x+dx*(p.fli
 function obstacles(s){
  return placed(s).map(p=>({id:p.id,x:p.x,y:p.y,rx:p.rx,ry:p.ry,
   type:p.id===STEPS?'rock':'meadow-wall',...(p.id===STEPS?{top:top(p),steps:stairTreads(p)}:{})}));
+}
+function groundObstacles(s,pad){
+ const shape=(x,y,rx,ry)=>({x,y,rx:rx+pad,ry:ry+pad*.2,type:'gobi-ruin'});
+ const arch=World.meadowRuinWalls(World.meadowRuin(s)).map(p=>shape(p.x,p.y,p.rx,p.ry));
+ return [...arch,...placed(s).flatMap(p=>GROUND_CONTACT[p.id].map(([dx,dy,rx,ry])=>
+  shape(p.x+(p.flip?-dx:dx),p.y+dy,rx,ry)))];
 }
 function treeSites(s){
  const arch=World.meadowRuin(s);
@@ -93,5 +108,5 @@ function validate(s){
   (s.world.fortressStepSun!==undefined&&(!Number.isFinite(s.world.fortressStepSun)||s.world.fortressStepSun<0||s.world.fortressStepSun>100)))
   throw Error('고성 잔해 기록을 확인해 주세요.');
 }
-return {STEPS,DESIGNS,BOUNDS,types,pose,active,placed,rock,top,stairApproach,stairTreads,obstacles,footprint,treeSites,behind,windCover,windPocket,set,vineStage,grow,validate};
+return {STEPS,DESIGNS,BOUNDS,types,pose,active,placed,rock,top,stairApproach,stairTreads,obstacles,groundObstacles,footprint,treeSites,behind,windCover,windPocket,set,vineStage,grow,validate};
 });

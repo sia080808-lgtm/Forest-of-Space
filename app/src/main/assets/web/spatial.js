@@ -85,7 +85,7 @@ function segment(s,a,b,id,obs=obstacles(s),search){
   if(t<0)continue;
   if(z.top&&(onRaised(z,a)||onRaised(z,b)))continue;
   if(solid(z,a,w)){escape.push(z);continue;}
-  if(z.type==='reed'){
+  if(z.type==='reed'||z.type==='gobi-ruin'){
    if(inside(z,{x:a.x+dx*t,y:a.y+dy*t}))return false;
    continue;
   }
@@ -133,10 +133,11 @@ function clearFriends(s,p,a,b){
 // shelter, and the two points, so the same question gets the same answer from a small cache (no change in behaviour).
 const routeMemo=new WeakMap(),passingMemo=new WeakMap(),edgeMemo=new WeakMap();
 const streamPartitions=new WeakMap();
-function floodRouteBank(s,start,end){
- if(!World.streamClosed(s)||!start||!end)return;
+function floodRouteBank(s,start,end,includeWithoutCrossing=false){
+ const closed=World.streamClosed(s);
+ if(!start||!end||!closed&&!includeWithoutCrossing)return;
  const stream=activeStream(s),box=World.accessTravel(s);
- if(!stream)return;
+ if(!stream||!closed&&stream.crossings.length)return;
  if(!World.inside(s,start,box)||!World.inside(s,end,box)||Waterway.contains(stream,start))return;
  let banks=streamPartitions.get(stream);
  if(!banks||banks.x0!==box.x0||banks.x1!==box.x1||banks.y1!==box.y1){
@@ -290,13 +291,27 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
   for(let j=1;j<nodes.length;j++)if(!done.has(j)){const c=cost[i]+distance(nodes[i],nodes[j]);if(c<cost[j]&&c+h[j]<=cost[1]+1e-9&&canLink(i,j)){cost[j]=c;prev[j]=i;}}
  }return null;
 }
-function placement(s,id,p,correct=true){
+function placement(s,id,p,correct=true,{meadow=false}={}){
  const pet=s.individuals.find(x=>x.id===id);if(!pet||!pet.active||pet.mounted)return {ok:false,message:'지금은 옮길 수 없어요.'};
  if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return {ok:false,message:'정원 안의 자리를 골라주세요.'};
- const box=World.accessWalk(s);
+ const box=meadow?World.accessTravel(s):World.accessWalk(s);
  const facilities=s.shelters?.facilities||[];
  const doors=World.areaContains(s,facilities[0])?[socket(s,'shelter')]:facilities.filter(f=>World.areaContains(s,f)).map(f=>Shelter.entry(f));
- const usable=q=>{if(!World.inside(s,q,box)||World.inWater(s,q)&&!World.iceEntry(s))return false;const f=Shelter.cover(s,q);let world=s;if(f){if(!Shelter.fits(f,pet,q)||Shelter.ledger(s,f,id).free<Shelter.units(pet))return false;if(s.individuals.some(z=>z.id!==id&&z.active&&(Shelter.overlap(pet,q,z)||z.shelter?.facilityId===f.id&&Shelter.overlap(pet,q,z,z.shelter))))return false;world={...s,individuals:s.individuals.map(z=>z.id===id?{...z,shelter:{...z.shelter,facilityId:f.id,phase:'entering'}}:z)};}return walkable(world,q,id)&&!s.individuals.some(x=>x.active&&x.id!==id&&distance(x,q)<(diameter(pet)+diameter(x))/2)&&route(world,q,socket(world,'spring'),id)&&(!doors.length||doors.some(door=>route(world,q,door,id)));};
+ const usable=q=>{
+  if(!World.inside(s,q,box)||World.inWater(s,q)&&!World.iceEntry(s))return false;
+  const f=Shelter.cover(s,q);let world=s;
+  if(f){
+   if(!Shelter.fits(f,pet,q)||Shelter.ledger(s,f,id).free<Shelter.units(pet))return false;
+   if(s.individuals.some(z=>z.id!==id&&z.active&&(Shelter.overlap(pet,q,z)||z.shelter?.facilityId===f.id&&Shelter.overlap(pet,q,z,z.shelter))))return false;
+   world={...s,individuals:s.individuals.map(z=>z.id===id?{...z,shelter:{...z.shelter,facilityId:f.id,phase:'entering'}}:z)};
+  }
+  if(!walkable(world,q,id)||s.individuals.some(x=>x.active&&x.id!==id&&distance(x,q)<(diameter(pet)+diameter(x))/2))return false;
+  // A move within the meadow can use the same ground the friend is already on.
+  if(q.y>World.SOUTH_STREAM.end&&pet.y>World.SOUTH_STREAM.end&&route(world,q,pet,id))return true;
+  const spring=socket(world,'spring');
+  if(q.y>World.SOUTH_STREAM.end&&floodRouteBank(world,q,spring,true)===false)return false;
+  return route(world,q,spring,id)&&(!doors.length||doors.some(door=>route(world,q,door,id)));
+ };
  if(usable(p))return {ok:true,x:p.x,y:p.y,corrected:false};
  if(correct){for(let r=GU/4;r<=GU+1e-9;r+=GU/4)for(let k=0;k<16;k++){const a=k*Math.PI/8,q={x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r/ASPECT};if(usable(q))return {ok:true,...q,corrected:true};}}
  if(!World.inside(s,p,box))return {ok:false,message:'숲 안쪽의 빈자리를 골라주세요.'};
