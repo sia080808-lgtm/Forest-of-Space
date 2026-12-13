@@ -6,6 +6,38 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
 
+test('only sitting triggers the silvergrass brush and the leaves cover the settled lower body',()=>{
+ const {scene,s,calls}=sceneFixture(),p=s.individuals[0],w=360,h=576;
+ const x=.57,y=3.90,view={x0:.15,y0:3.6,x1:.9,y1:4.25};
+ Object.assign(p,{x,y,active:true,mounted:false,
+  stroll:{x,y,windbreak:'silvergrass',arrivedAt:s.worldTick},
+  motion:{tick:s.worldTick,kind:'walk',distance:.10,path:[{x:.47,y},{x,y}]}});
+ a.equal(scene.grassShelterFriends(s,s.worldTick+.50,view,true).length,0);
+ s.worldTick++;
+ p.motion={tick:s.worldTick,kind:'idle',distance:0};
+ a.equal(scene.grassShelterFriends(s,s.worldTick+.50,view,true).length,0);
+ p.motion.kind='rest';
+ const root={x:.61,y:y+.02,opacity:.9,style:{opacity:1}},left={...root,x:.53};
+ const before=JSON.stringify(s),sitting=scene.grassShelterFriends(s,s.worldTick+.32,view,true);
+ const rightBrush=scene.grassShelterContact(root,94,63,sitting,w,h);
+ const leftBrush=scene.grassShelterContact(left,94,63,sitting,w,h);
+ a.ok(rightBrush.bend>0&&leftBrush.bend<0);
+ a.equal(JSON.stringify(s),before);
+ const seated=scene.grassShelterFriends(s,s.worldTick+.85,view,true),[friend]=seated;
+ const contact=scene.grassShelterContact(root,94,63,seated,w,h);
+ a.ok(contact.foreground&&contact.calm<.6);
+ a.equal(Math.abs(contact.bend),0);
+ scene.paintGrassShelterForeground(scene.ctx,{...contact,plant:root,art:{},width:94,height:63,sway:0},w,h);
+ const clip=calls.findLast(c=>c.k==='rect');
+ a.ok(clip&&clip.args[1]>=y*h-friend.size*.14&&clip.args[3]<friend.size*.20);
+ s.settings.reducedMotion=true;
+ const [still]=scene.grassShelterFriends(s,s.worldTick,view,true);
+ a.equal(still.settle,1);a.equal(still.brush,0);
+ scene.carry={id:p.id};
+ a.equal(scene.grassShelterFriends(s,s.worldTick,view,true).length,0);
+ a.equal(scene.grassShelterFriends(s,s.worldTick,view,false).length,0);
+});
+
 test('wall and stair snow stays on the upper stone faces and recedes into smaller patches',async()=>{
  const {createCanvas,loadImage}=require('@napi-rs/canvas');
  const path=require('node:path'),web=path.resolve(__dirname,'../../app/src/main/assets/web');

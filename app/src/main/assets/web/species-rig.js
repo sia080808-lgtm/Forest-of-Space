@@ -81,8 +81,8 @@ function willinckii(c,assets,p){
  c.rotate(m.turn+tilt);c.scale(1+.21*m.grip,1);c.translate(-111,-92);
  Leaf.draw(c,assets.willinckiiCurl,'willinckiiCurl',leafState&(Leaf.PALE|Leaf.RICH),0,0,WILL.width,WILL.height,p.snow);
  if(m.held>0&&assets.willinckiiBundle){
-  c.globalAlpha*=m.held;c.translate(129+1.3*m.grip,108-3.5*m.grip);c.rotate(.12*m.grip);
-  c.drawImage(assets.willinckiiBundle,-9,-7,25,16);
+  c.globalAlpha*=m.held;c.translate(128+1.3*m.grip,107-6*m.grip);c.rotate(.26*m.grip);
+  c.drawImage(assets.willinckiiBundle,-10,-8,32,20);
  }
  c.restore();c.restore();return true;
 }

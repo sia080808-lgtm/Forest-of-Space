@@ -225,6 +225,8 @@ function step(s){
  const t=s.worldTick,basins=Puddles.active(s);
  const obs=[...Space.obstacles(s).filter(p=>p.type!=='meadow-wall'&&p.id!==Ruins.STEPS),...Ruins.groundObstacles(s,BODY_PAD)];
  const g=s.world.meadowGobi??=initialize(s,obs,basins);
+ const carriedSources=new Set(s.individuals.map(p=>p.bundleTrip).filter(t=>isPile(t?.source)&&
+  (t.phase==='carry'||t.phase==='drop')).map(t=>t.source));
  let settledSoils;
  g.mounds=g.mounds.filter(p=>{
   if(g.layout!==s.layoutRevision&&!onLand(s,p,obs,basins))return false;
@@ -238,6 +240,8 @@ function step(s){
    }
    if(p.U>1e-8)return true;
   }
+  // An empty but live mound can still receive a lunch returned on an interrupted walk.
+  if(t<p.until&&carriedSources.has(p.id))return true;
   if(p.lastEatenAt!==undefined&&(!soilFrozen(s)||Env.season(s)==='spring')&&onLand(s,p,obs,basins)&&
      !World.streamFlooded(s,p)&&wetness(s,p,basins)>=.23){
    const worldTick=eatenThrough?p.lastEatenAt:Math.min(p.until,t);

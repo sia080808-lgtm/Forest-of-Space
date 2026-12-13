@@ -152,3 +152,69 @@ test('furniture edits keep one physical meal attached to its original shelter',(
  assert.ok(Math.abs(balance(s)-amount)<1e-7);
  F.valid(s);
 });
+
+function meadowLunch(amount){
+ const {s,shelter}=world({nutrition:60,compost:0,raw:0});
+ const admin=require('../../app/src/main/assets/web/admin');
+ for(const id of F.World.ADMIN_AREAS.slice(0,-1))admin.run(F,s,'area',id,true);
+ admin.run(F,s,'season',1);admin.run(F,s,'time','morning');admin.run(F,s,'weather','sun');admin.run(F,s,'wind',5);
+ s.weather.remaining=240;s.sunlight.balance=500;
+ F.placeStreamCrossing(s,{x:1.58,y:2.44});
+ Sh.build(s,shelter.id,'move',{x:2.11,y:2.83});
+ const [eater,will]=s.individuals;
+ Object.assign(will,{x:1.65,y:3.55,B:58,energy:23,nutrition:63});
+ const G=F.MeadowGobi;
+ G.step(s);
+ const g=s.world.meadowGobi,source={id:'gobi-soil-'+g.nextMound++,x:1.594,y:3.53,U:amount,W:0,
+  born:s.worldTick,until:s.worldTick+F.Environment.DAY_SECONDS};
+ g.mounds.push(source);
+ F.valid(s);
+ return {s,will,eater,shelter:s.shelters.facilities[0],source};
+}
+
+test('a wind-meadow mound becomes a shared leaf lunch on an ordinary shelter walk without changing the leaf ledger',()=>{
+ const {s,will,eater,shelter,source}=meadowLunch(2.55),initial=balance(s);
+ runUntil(s,55,()=>!!shelter.compostMeal);
+ assert.equal(shelter.compostMeal.fromGobi,true);
+ assert.equal(shelter.compostMeal.amount,B.MEAL);
+ assert.ok(Math.abs(source.U-(2.55-B.MEAL))<1e-8);
+ assert.equal(bundleEvents(s).find(e=>e.type==='bundle-pickup').object,source.id);
+ assert.equal(source.lastEatenAt,shelter.compostMeal.at);
+ assert.ok(Math.abs(balance(s)-initial)<1e-7);
+ const put=F.migrate(JSON.parse(JSON.stringify(s))),guest=put.individuals.find(p=>p.id===eater.id);
+ O.release(put,guest);Sh.release(guest,put.worldTick);
+ Object.assign(guest,{x:2.25,y:2.99,nutrition:34,B:55,energy:58});
+ const restored=put.shelters.facilities[0],lunch=B.point(restored);
+ let intake=0;
+ runUntil(put,130,()=>{
+  if(guest.motion?.bundle?.phase==='eat'){
+   const distance=F.Space.distance(guest,lunch);
+   assert.ok(distance>.024&&distance<.09);
+   intake+=guest.motion.nutrition;
+  }
+  return !restored.compostMeal;
+ });
+ assert.ok(Math.abs(intake-B.MEAL)<1e-7);
+ assert.ok(Math.abs(balance(put)-initial)<1e-7);
+ assert.equal(restored.compostMeal,undefined);
+ assert.equal(bundleEvents(put).find(e=>e.type==='bundle-eat').companion,will.id);
+});
+
+test('a Gobi mound emptied by packing can be refunded while alive; expired soil does not invalidate a carried lunch',()=>{
+ for(const expired of [false,true]){
+  const {s,will,source}=meadowLunch(B.MEAL),initial=balance(s);
+  runUntil(s,15,()=>will.bundleTrip?.phase==='carry');
+  assert.equal(source.U,0);
+  if(expired){s.worldTick=499;Object.assign(source,{born:0,until:500});}
+  else F.step(s);
+  const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
+  F.step(loaded,{held:will.id});
+  const saved=loaded.individuals.find(p=>p.id===will.id);
+  assert.equal(saved.bundleTrip,undefined);
+  const pile=F.MeadowGobi.pile(loaded,source.id);
+  if(expired)assert.equal(pile,undefined);
+  else {assert.equal(pile?.U,B.MEAL);assert.equal(pile.lastEatenAt,undefined);}
+  assert.ok(Math.abs(balance(loaded)-initial)<1e-7);
+  F.valid(loaded);
+ }
+});
