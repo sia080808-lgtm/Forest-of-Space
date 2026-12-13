@@ -1,14 +1,15 @@
 (function(root,factory){
- const api=typeof module==='object'?factory(require('./world.js'),require('./environment.js'),require('./spatial.js'),require('./meadow-puddles.js')):
-  factory(root.ForestWorld,root.ForestEnvironment,root.ForestSpace,root.ForestMeadowPuddles);
+ const api=typeof module==='object'?factory(require('./world.js'),require('./environment.js'),require('./spatial.js'),require('./meadow-puddles.js'),require('./fortress-ruins.js')):
+  factory(root.ForestWorld,root.ForestEnvironment,root.ForestSpace,root.ForestMeadowPuddles,root.ForestFortressRuins);
  if(typeof module==='object')module.exports=api;else root.ForestMeadowGobi=api;
-})(globalThis,function(World,Env,Space,Puddles){
+})(globalThis,function(World,Env,Space,Puddles,Ruins){
 'use strict';
 
 const HOMES=Object.freeze([
  {x:1.09,y:3.37},{x:1.80,y:3.49},{x:.98,y:3.77},{x:2.12,y:3.84},{x:1.16,y:4.42}
 ]);
 const RINGS=[0,.12,.24,.40,.58], MAX_PILES=6, PILE_LIFE=500, PILE_SETTLING=300;
+const BODY_PAD=.018;
 const clamp=(x,min=0,max=1)=>Math.max(min,Math.min(max,x));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const smooth=t=>t*t*(3-2*t);
@@ -35,7 +36,7 @@ function roll(g){
 function onLand(s,p,obs,basins){
  return p.x>World.MAP_SIDES.x0+.12&&p.x<World.MAP_SIDES.x1-.12&&
   p.y>World.SOUTH_STREAM.end+.06&&p.y<World.SOUTH_SCROLL_END-.11&&
-  Space.walkable(s,p,null,null,obs,.018)&&
+  Space.walkable(s,p,null,null,obs,BODY_PAD)&&
   !World.inStream(s,p)&&!basins.some(z=>Math.hypot((p.x-z.x)/(z.rx+.025),(p.y-z.y)/(z.ry+.016))<1);
 }
 
@@ -139,7 +140,8 @@ function initialize(s,obs,basins){
 
 function step(s){
  if(!World.areaOpen(s,'meadow'))return;
- const t=s.worldTick,obs=Space.obstacles(s),basins=Puddles.active(s);
+ const t=s.worldTick,basins=Puddles.active(s);
+ const obs=[...Space.obstacles(s).filter(p=>p.type!=='meadow-wall'&&p.id!==Ruins.STEPS),...Ruins.groundObstacles(s,BODY_PAD)];
  const g=s.world.meadowGobi??=initialize(s,obs,basins);
  g.mounds=g.mounds.filter(p=>{
   if(p.U<=1e-8||t>=p.until||g.layout!==s.layoutRevision&&!onLand(s,p,obs,basins))return false;

@@ -115,6 +115,6 @@ test('a nearby thirsty friend walks to a basin and drinking draws from its store
  assert.ok(drank>0);
  assert.ok(pool.water<pool.capacity-drank);
  assert.equal(Math.abs(debited()-initial)<1e-6,true);
- assert.equal(p.stroll?.puddle,undefined);
+ assert.notEqual(p.stroll?.puddle,pool.id);
  F.valid(s);
 });

@@ -170,6 +170,25 @@ test('opening the meadow and its lower ground does not send a friend through a c
  F.valid(s);
 });
 
+test('carrying a friend uses the open meadow and preserves limits at the creek and locked lower ground',()=>{
+ const s=summerMorning(true,false),p=s.individuals[0];
+ const meadow={x:1.58,y:3.80},next={x:1.75,y:3.92};
+ const drop=F.carryPlacement(s,p.id,meadow);
+ a.deepEqual(drop,{...meadow,ok:true,corrected:false});
+ F.relocate(s,p.id,drop);
+ a.equal(p.y,meadow.y);
+ a.equal(F.carryPlacement(s,p.id,W.WIND_MEADOW.lower).ok,false);
+ s.world.streamWater={rise:.9,closed:true};
+ const local=F.carryPlacement(s,p.id,next);
+ a.deepEqual(local,{...next,ok:true,corrected:false});
+ F.relocate(s,p.id,local);
+ a.equal(p.y,next.y);
+ F.valid(F.migrate(s,0));
+
+ const isolated=summerMorning(false,false);
+ a.equal(F.carryPlacement(isolated,isolated.individuals[0].id,meadow).ok,false);
+});
+
 test('the first lower-area unlock refreshes routes cached against the old walking bounds',()=>{
  const s=summerMorning(true,false),p=s.individuals[0],{rest,lower}=W.WIND_MEADOW;
  a.equal(s.world.adminClosedAreas,undefined);

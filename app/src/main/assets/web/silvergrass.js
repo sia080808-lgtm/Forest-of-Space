@@ -116,6 +116,44 @@ function contact(p,blocks){
  }
  return front?'front':null;
 }
+
+const bankDistance=(root,pool,xMargin,yMargin)=>
+ Math.hypot((root.x-pool.x)/(pool.rx+xMargin),(root.y-pool.y)/(pool.ry+yMargin));
+const nearBank=(root,pool)=>bankDistance(root,pool,.11,.053)<1;
+// Keep the broad plumes behind and to one side of the water. A smaller pair
+// on the opposite side gives the near bank an open edge.
+const BANK_PLANTS=[
+ [.58,-1.12,.28],[1.12,-.69,.23],[1.57,-.28,.17],[-1.04,.44,.135],[-1.48,.75,.11],
+];
+function bankTufts(pools,blocks,owned,end,year){
+ const tufts=[];
+ for(const pool of pools){
+  const salt=Math.round(pool.seed*10),side=salt%2?-1:1;
+  let best=[];
+  for(const direction of [side,-side]){
+   const bank=[];
+   for(const [i,[dx,dy,size]] of BANK_PLANTS.entries()){
+    const seed=600+salt*17+i*3;
+    const width=size*(.89+unit(seed+1)*.24);
+    const candidate={
+     x:pool.x+direction*(dx+(unit(seed+72)-.5)*.16)*(pool.rx+.046),
+     y:pool.y+(dy+(unit(seed+15)-.5)*.23)*(pool.ry+.010),
+    };
+    if(!dryGround(candidate,end,width*.24)||
+     pools.some(q=>bankDistance(candidate,q,.028,.013)<1)||
+     blocks.some(b=>inBox(candidate,b))||
+     owned.some(p=>Math.hypot(candidate.x-p.x,1.6*(candidate.y-p.y))<.14)||
+     [...tufts,...bank].some(p=>Math.hypot(candidate.x-p.x,1.6*(candidate.y-p.y))<.072))continue;
+    const born=candidate.y>World.SOUTH_STREAM.end+.12?birthYear(seed,year):0;
+    bank.push({...candidate,width,seed,born,opacity:.88,low:i>=2});
+   }
+   if(bank.length>best.length)best=bank;
+   if(best.length===BANK_PLANTS.length)break;
+  }
+  tufts.push(...best);
+ }
+ return tufts;
+}
 function withReplanted(base,s,cal){
  const records=s.world.silvergrassReplanted;
  return records?base.map(p=>{
@@ -200,5 +238,5 @@ function meadowAnchors(lower){
  return beds.get(lower);
 }
 return {LIMIT,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
- meadowAnchors,contact,withReplanted,replant};
+ meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant};
 });
