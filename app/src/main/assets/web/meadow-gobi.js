@@ -10,6 +10,8 @@ const HOMES=Object.freeze([
 ]);
 const RINGS=[0,.12,.24,.40,.58], MAX_PILES=4, PILE_LIFE=Env.DAY_SECONDS, PILE_SETTLING=600;
 const LEGACY_LIFE=500, LEGACY_SETTLING=300, HARVEST_GAP=125;
+const ANT_GAP=85, BONUS_AMOUNT=1.20, AID_AGE=85;
+const Grass=()=>typeof module==='object'?require('./silvergrass.js'):globalThis.ForestSilvergrass;
 const WATCH_SECONDS=4, WATCH_GAP=100;
 const BODY_PAD=.018;
 const clamp=(x,min=0,max=1)=>Math.max(min,Math.min(max,x));
@@ -87,6 +89,10 @@ function digSpot(s,g,a,obs,basins){
  if(!canForage(s))return null;
  const free=q=>!World.streamFlooded(s,q)&&!g.mounds.some(p=>dist(p,q)<.145)&&
   !g.actors.some(p=>p.id!==a.id&&['dig','down','out'].includes(p.mode)&&dist(p.goal??p,q)<.15);
+ const early=s.worldTick+8>=(g.harvest?.last??0)+ANT_GAP;
+ for(const aid of [early?g.aid?.ant:null,g.aid?.corona]){
+  if(aid&&dist(a,aid)<.52&&free(aid)&&onLand(s,aid,obs,basins)&&wetness(s,aid,basins)>=.23)return point(aid);
+ }
  const local=[point(a)];
  for(const b of basins){
   if(dist(a,b)>.72||!b.water)continue;
@@ -162,16 +168,125 @@ function startPlay(s,g,obs,basins){
  for(const a of members)change(a,'play',t);
 }
 
-function emerge(s,g,a,moisture){
+const dayOf=s=>Math.floor(s.worldTick/Env.DAY_SECONDS);
+const stock=g=>g.mounds.reduce((sum,p)=>sum+p.U,0);
+const harvestQuota=(s,moisture)=>Env.season(s)==='winter'?1:drySpell(s)||moisture<.38?2:moisture<.53?3:4;
+const nearbyAid=(g,kind,q)=>g.aid?.[kind]&&dist(g.aid[kind],q)<.09;
+function addMound(s,g,q,amount){
+ g.mounds.push({...point(q),id:'gobi-soil-'+g.nextMound++,U:amount,W:0,born:s.worldTick,until:s.worldTick+PILE_LIFE});
+}
+function emerge(s,g,a,moisture,obs,basins,event){
  change(a,'out',s.worldTick);
  a.until=s.worldTick+2;
  if(!moisture||!canForage(s)||World.streamFlooded(s,a)||g.mounds.length>=MAX_PILES)return;
- const day=Math.floor(s.worldTick/Env.DAY_SECONDS),quota=Env.season(s)==='winter'?1:drySpell(s)||moisture<.38?2:moisture<.53?3:4;
- const count=g.harvest?.day===day?g.harvest.count:0;
- if(count>=quota||s.worldTick-(g.harvest?.last??-HARVEST_GAP)<HARVEST_GAP)return;
- g.harvest={day,count:count+1,last:s.worldTick};
- g.mounds.push({id:'gobi-soil-'+g.nextMound++,x:a.x,y:a.y,U:2.4+roll(g)*.6,W:0,
-  born:s.worldTick,until:s.worldTick+PILE_LIFE});
+ const t=s.worldTick,day=dayOf(s),count=g.harvest?.day===day?g.harvest.count:0;
+ const since=t-(g.harvest?.last??-HARVEST_GAP),fast=since<HARVEST_GAP&&nearbyAid(g,'ant',a);
+ if(count>=harvestQuota(s,moisture)||since<(fast?ANT_GAP:HARVEST_GAP))return;
+ const bonus=nearbyAid(g,'corona',a)&&g.aid.bonusDay!==day&&g.mounds.length<MAX_PILES-1&&stock(g)<3&&
+  nearby(s,a,obs,basins,q=>dist(a,q)>.145&&dist(a,q)<.30&&
+   !g.mounds.some(p=>dist(p,q)<.145)&&!g.actors.some(p=>p!==a&&dist(p,q)<.08)&&Space.segment(s,a,q,null,obs));
+ g.harvest={day,count:count+1,last:t};
+ addMound(s,g,a,2.4+roll(g)*.6);
+ if(nearbyAid(g,'ant',a))delete g.aid.ant;
+ if(fast)event?.(s,'gobi-ant-harvest','리들리의 개미가 가져온 묵은 억새 잎 덕에 더피 양분더미가 일찍 생겼어요.',{viewPoint:point(a)});
+ if(bonus){
+  addMound(s,g,bonus,BONUS_AMOUNT);
+  g.aid.bonusDay=day;delete g.aid.corona;
+  event?.(s,'gobi-corona-harvest','코로나가 모아 둔 억새 잎으로 더피가 작은 양분더미를 하나 더 만들었어요.',{viewPoint:bonus});
+ }
+}
+
+function landFeatures(s){
+ return {basins:Puddles.active(s),obs:[...Space.obstacles(s).filter(p=>p.type!=='meadow-wall'&&p.id!==Ruins.STEPS),
+  ...Ruins.groundObstacles(s,BODY_PAD)]};
+}
+function aidAllowed(s,g,kind){
+ if(!g||!canForage(s)||Env.dayTime(s)>=Env.TIME_START.dusk||s.weather.wind>=45||
+    Env.precipitation(s,'rain')+Env.precipitation(s,'snow')>=.25||g.mounds.length>=MAX_PILES||g.aid?.[kind])return false;
+ const day=dayOf(s),count=g.harvest?.day===day?g.harvest.count:0;
+ if(kind==='ant')return Env.season(s)!=='winter'&&s.weather.kind!=='rain'&&s.weather.kind!=='snow'&&!!g.harvest&&s.worldTick-g.harvest.last>=25&&s.worldTick-g.harvest.last<HARVEST_GAP-6&&
+  (!g.aid?.trip)&&count<4;
+ return g.aid?.bonusDay!==day&&g.mounds.length<MAX_PILES-1&&stock(g)<3&&count<4;
+}
+function aidPlan(s,p,kind,land){
+ const g=active(s),ant=kind==='ant';
+ if(!aidAllowed(s,g,kind)||p.y<World.SOUTH_STREAM.end+.09||p.y>World.SOUTH_SCROLL_END-.12)return null;
+ const {obs,basins}=land??landFeatures(s);
+ const from=ant?nearby(s,p,obs,basins,q=>dist(p,q)<.14):point(p);
+ if(!from)return null;
+ const usable=q=>onLand(s,q,obs,basins)&&!World.streamFlooded(s,q)&&
+  !g.mounds.some(m=>dist(m,q)<.145)&&wetness(s,q,basins)>=.23;
+ const sites=g.actors.filter(a=>dist(from,a)<.65&&!sleepingTime(s,a)&&a.mode==='roam')
+  .sort((a,b)=>dist(from,a)-dist(from,b))
+  .map(a=>nearby(s,a,obs,basins,q=>dist(a,q)<.30&&usable(q)&&
+   (g.harvest?.day!==dayOf(s)||g.harvest.count<harvestQuota(s,wetness(s,q,basins))))).filter(Boolean);
+ if(!sites.length)return null;
+ const reach=ant?.34:.48;
+ const busyLeaf=ant?s.individuals.find(friend=>friend.skill?.k==='meadowRake')?.skill.leaf:g.aid?.trip?.leaf;
+ const leaves=Grass().oldLeafSites(s,from,reach).filter(q=>onLand(s,q,obs,basins)&&(!busyLeaf||dist(q,busyLeaf)>.025))
+  .sort((a,b)=>dist(from,a)-dist(from,b)).slice(0,6);
+ const route=(a,b)=>ant?Space.segment(s,a,b,null,obs)&&[.25,.5,.75].every(u=>
+  onLand(s,{x:lerp(a.x,b.x,u),y:lerp(a.y,b.y,u)},obs,basins)):Space.route(s,a,b,p.id,true);
+ for(const leaf of leaves)for(const to of sites){
+  if(dist(leaf,to)<.12||dist(leaf,to)>reach)continue;
+  const side=Math.sign(from.x-leaf.x)||1;
+  const spots=ant?[leaf]:[{x:leaf.x+side*.058,y:leaf.y+.018},{x:leaf.x-side*.058,y:leaf.y+.018}];
+  const stand=spots.find(q=>onLand(s,q,obs,basins)&&route(from,q)&&route(q,to));
+  if(stand)return {from,leaf,stand,to,layout:s.layoutRevision};
+ }
+ return null;
+}
+function leaveAid(s,kind,to,event,friend,land){
+ const g=active(s),t=s.worldTick;
+ if(!aidAllowed(s,g,kind))return false;
+ if(kind==='corona'&&(!friend||dist(friend,to)>.035))return false;
+ const {obs,basins}=land??landFeatures(s);
+ if(!onLand(s,to,obs,basins)||wetness(s,to,basins)<.23||g.mounds.some(q=>dist(q,to)<.145))return false;
+ (g.aid??={})[kind]={...point(to),at:t,until:kind==='ant'?g.harvest.last+HARVEST_GAP:t+AID_AGE};
+ event?.(s,'gobi-'+kind+'-aid',kind==='ant'?'리들리의 개미가 성체 억새의 묵은 잎을 더피에게 날라 줬어요.':
+  '코로나가 성체 억새의 묵은 잎을 모아 더피 옆에 뒀어요.',{viewPoint:point(to),individual:friend?.id});
+ return true;
+}
+function aidStep(s,g,land,held,event){
+ const t=s.worldTick;
+ if(g.aid){
+  for(const kind of ['ant','corona'])if(g.aid[kind]&&(g.aid[kind].until<=t||
+   !onLand(s,g.aid[kind],land.obs,land.basins)))delete g.aid[kind];
+  const trip=g.aid.trip;
+  if(trip){
+   if(trip.layout!==s.layoutRevision||trip.host===held||!s.individuals.some(p=>p.id===trip.host&&p.active&&!p.mounted&&dist(p,trip.from)<.72)||
+      !canForage(s)||s.weather.wind>=45)delete g.aid.trip;
+   else if(t>=trip.end){
+    delete g.aid.trip;
+    leaveAid(s,'ant',trip.to,event,s.individuals.find(p=>p.id===trip.host),land);
+   }
+  }
+ }
+ if(t%6||!aidAllowed(s,g,'ant'))return;
+ for(const p of s.individuals){
+  if(p.species!=='ridley'||!p.active||p.mounted||p.id===held||p.B<35||p.energy<40)continue;
+  const plan=aidPlan(s,p,'ant',land);
+  if(!plan)continue;
+  const pick=t+Math.max(2,Math.ceil(dist(plan.from,plan.leaf)/.075)),
+   end=pick+1+Math.max(2,Math.ceil(dist(plan.leaf,plan.to)/.067));
+  if(end>=g.harvest.last+HARVEST_GAP-6)continue;
+  (g.aid??={}).trip={...plan,host:p.id,at:t,pick,end};
+  break;
+ }
+}
+function aidView(s,time,reduced){
+ const aid=active(s)?.aid;
+ if(!aid)return {leaves:[],workers:[]};
+ const leaves=[aid.ant,aid.corona].filter(q=>q&&(reduced||time-q.at>=.70)),trip=aid.trip,workers=[];
+ if(trip&&!reduced)for(const delay of [0,.38]){
+  const t=time-delay;
+  if(t<trip.at||t>=trip.end)continue;
+  const loaded=t>=trip.pick+.35;
+  const a=loaded?trip.leaf:trip.from,b=loaded?trip.to:trip.leaf;
+  const u=loaded?clamp((t-trip.pick-.35)/(trip.end-trip.pick-.35)):clamp((t-trip.at)/(trip.pick-trip.at));
+  workers.push({x:lerp(a.x,b.x,u),y:lerp(a.y,b.y,u)+delay*.024,dir:b.x<a.x?-1:1,loaded});
+ }
+ return {leaves,workers};
 }
 
 function noticeMeal(s,mound){
@@ -220,10 +335,9 @@ function initialize(s,obs,basins){
  return g;
 }
 
-function step(s){
+function step(s,{held,event}={}){
  if(!World.areaOpen(s,'meadow'))return;
- const t=s.worldTick,basins=Puddles.active(s);
- const obs=[...Space.obstacles(s).filter(p=>p.type!=='meadow-wall'&&p.id!==Ruins.STEPS),...Ruins.groundObstacles(s,BODY_PAD)];
+ const t=s.worldTick,land=landFeatures(s),{obs,basins}=land;
  const g=s.world.meadowGobi??=initialize(s,obs,basins);
  const carriedSources=new Set(s.individuals.map(p=>p.bundleTrip).filter(t=>isPile(t?.source)&&
   (t.phase==='carry'||t.phase==='drop')).map(t=>t.source));
@@ -251,6 +365,7 @@ function step(s){
   return false;
  });
  g.layout=s.layoutRevision;
+ aidStep(s,g,land,held,event);
  if(g.play&&(t>=g.play.until||s.weather.wind>=55||Env.precipitation(s,'rain')>=.6||Env.dayTime(s)>=Env.TIME_START.night||
   g.play.ids.some(id=>sleepingTime(s,g.actors[id]))))delete g.play;
  startPlay(s,g,obs,basins);
@@ -293,11 +408,11 @@ function step(s){
   if(a.mode==='down'){
    const moisture=wetness(s,a,basins);
    if(moisture<.18||soilFrozen(s)||s.climate.T<27){
-    emerge(s,g,a,0);a.feedAt=t+15;
+    emerge(s,g,a,0,obs,basins,event);a.feedAt=t+15;
    }else if(t>a.since){
     a.water=clamp(a.water+.126*moisture+.060);
     a.nutrition=clamp(a.nutrition+.115);
-    if(t>=a.until){emerge(s,g,a,moisture);a.feedAt=t+42+Math.floor(roll(g)*28);}
+    if(t>=a.until){emerge(s,g,a,moisture,obs,basins,event);a.feedAt=t+42+Math.floor(roll(g)*28);}
    }
    continue;
   }
@@ -321,12 +436,24 @@ function step(s){
  return settledSoils;
 }
 
+function validateAid(s,g){
+ const aid=g.aid,t=s.worldTick;
+ if(aid===undefined)return true;
+ const tick=n=>Number.isSafeInteger(n)&&n>=0;
+ const point=q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&q.y>World.SOUTH_STREAM.end&&q.y<World.SOUTH_SCROLL_END;
+ const packed=q=>q===undefined||point(q)&&tick(q.at)&&q.at<=t&&tick(q.until)&&q.until>q.at&&q.until-q.at<=HARVEST_GAP;
+ const trip=aid?.trip;
+ return !!aid&&packed(aid.ant)&&packed(aid.corona)&&(aid.bonusDay===undefined||tick(aid.bonusDay)&&aid.bonusDay<=dayOf(s))&&
+  (trip===undefined||trip&&[trip.from,trip.leaf,trip.to].every(point)&&typeof trip.host==='string'&&
+   tick(trip.layout)&&trip.layout<=s.layoutRevision&&tick(trip.at)&&trip.at<=t&&tick(trip.pick)&&tick(trip.end)&&
+   trip.at<trip.pick&&trip.pick<trip.end&&trip.end-trip.at<=20);
+}
 function validate(s){
  const g=state(s);
  if(!g)return;
  const finite=p=>!!p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
  const tick=n=>Number.isSafeInteger(n)&&n>=0;
- if(!Array.isArray(g.actors)||g.actors.length!==HOMES.length||!Array.isArray(g.mounds)||
+ if(!validateAid(s,g)||!Array.isArray(g.actors)||g.actors.length!==HOMES.length||!Array.isArray(g.mounds)||
   g.mounds.length>6||g.mounds.length>MAX_PILES&&g.mounds.some(p=>!p||moundLifetime(p)!==LEGACY_LIFE)||
   !tick(g.nextMound)||!tick(g.nextPlay)||!tick(g.layout)||!tick(g.seed)||!g.seed||
   (g.nextMealLook!==undefined&&!tick(g.nextMealLook))||
@@ -391,5 +518,5 @@ function poses(s,time,reduced){
  });
 }
 
-return {step,validate,isPile,piles,pile,hasPile,poses,moundFullness,noticeMeal,watchPlay};
+return {step,validate,isPile,piles,pile,hasPile,poses,moundFullness,noticeMeal,watchPlay,aidPlan,leaveAid,aidView};
 });

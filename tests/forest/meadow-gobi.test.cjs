@@ -478,3 +478,58 @@ test('thirst, being held, or leaving the world interrupts watching without a his
   assert.ok(!s.events.some(e=>e.type==='gobi-watch'));
  }
 });
+
+function leafHelper(species){
+ const s=meadow();
+ A.run(F,s,'wind',5);
+ s.environment.climateMode='fixed';
+ s.recruitment.nextAttempt=1e9;
+ Object.assign(s.climate,{T:60,H:76,L:65});
+ Object.assign(s.individuals[0],{species,x:1.05,y:3.31,B:68,energy:84,nutrition:75,
+  nextObjectChoice:s.worldTick+14,...(species==='ridley'?{settleUntil:s.worldTick+250}:{})});
+ return s;
+}
+
+test('Ridley ants carry a mature tuft leaf and advance a normal harvest across a reload',()=>{
+ let s=leafHelper('ridley'),first,carried;
+ for(let i=0;i<160&&!s.events.some(e=>e.type==='gobi-ant-harvest');i++){
+  F.step(s);F.valid(s);
+  const g=s.world.meadowGobi;
+  if(g.harvest)first??=g.harvest.last;
+  if(!carried&&g.aid?.trip){
+   const trip=g.aid.trip;
+   assert.equal(trip.host,s.individuals[0].id);
+   assert.ok(S.oldLeafSites(s,trip.leaf,.001).length);
+   assert.ok(G.aidView(s,trip.pick+.65,false).workers.some(q=>q.loaded));
+   carried=true;
+   s=F.migrate(JSON.parse(JSON.stringify(s)));
+  }
+ }
+ const visit=s.events.find(e=>e.type==='gobi-ant-harvest'),g=s.world.meadowGobi;
+ assert.ok(carried&&visit&&visit.tick-first>=85&&visit.tick-first<125);
+ assert.equal(g.harvest.count,2);
+ assert.equal(g.mounds.length,2);
+ assert.equal(g.aid.ant,undefined);
+ assert.equal(s.events.filter(e=>e.type==='gobi-ant-aid').length,1);
+ assert.ok(g.mounds.every(q=>q.U>=2.4&&q.U<=3));
+});
+
+test('Corona sweeps a mature tuft and the next actual dig yields one separately edible smaller mound',()=>{
+ const s=leafHelper('jureong'),p=s.individuals[0],motions=new Set();
+ for(let i=0;i<85&&!s.events.some(e=>e.type==='gobi-corona-harvest');i++){
+  F.step(s);F.valid(s);
+  const phase=p.motion.meadowLeaf?.phase;
+  if(phase)motions.add(phase);
+ }
+ const g=s.world.meadowGobi,bonus=s.events.find(e=>e.type==='gobi-corona-harvest');
+ assert.deepEqual([...motions],['gather','carry','drop']);
+ assert.ok(bonus);
+ assert.equal(g.harvest.count,1);
+ assert.equal(g.mounds.length,2);
+ const [normal,small]=g.mounds;
+ assert.ok(normal.U>=2.4&&small.U===1.20&&F.Space.distance(small,normal)>.145);
+ assert.equal(F.Objects.patch(s,small.id),small);
+ assert.equal(g.aid.corona,undefined);
+ g.mounds=[];
+ assert.equal(G.aidPlan(s,p,'corona'),null,'the meadow has already made its extra mound for the day');
+});

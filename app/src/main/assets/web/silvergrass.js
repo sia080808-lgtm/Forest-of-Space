@@ -212,10 +212,11 @@ function windBed(s){
  const cached=windBeds.get(s);
  if(cached?.key===key)return cached;
  const end=lower?World.LOWER_SCROLL_END:World.SOUTH_SCROLL_END,pools=Puddles.active(s),arch=World.meadowRuin(s);
- const roots=withReplanted(layout(meadowAnchors(lower),cal.year,s.world.silvergrassWind,end),s,cal),cells=new Map();
+ const roots=withReplanted(layout(meadowAnchors(lower),cal.year,s.world.silvergrassWind,end),s,cal),cells=new Map(),mature=[];
  const render=renderedTufts(roots,cal,pools,obstructions(s,pools,arch),active(s),end);
  for(const p of render){
   if(p.y<World.SOUTH_STREAM.end||archGap(p,arch))continue;
+  if(p.style.stage===3&&p.style.opacity>.55)mature.push({x:p.x,y:p.y});
   const short=p.low||archDepth(p,arch)&&p.y>=arch.y&&Math.abs(p.x-arch.x)<.065+p.width*.36;
   const spread=p.width*p.style.width,screen=p.style.height*p.style.opacity*p.opacity*(short?.47:1);
   if(spread*screen<.025)continue;
@@ -223,7 +224,10 @@ function windBed(s){
   const bucket=cells.get(x+':'+y)??[];
   bucket.push({x:p.x,y:p.y,spread,screen});cells.set(x+':'+y,bucket);
  }
- const bed={key,cells,pools};windBeds.set(s,bed);return bed;
+ const bed={key,cells,pools,mature};windBeds.set(s,bed);return bed;
+}
+function oldLeafSites(s,origin,reach){
+ return windBed(s).mature.filter(q=>Math.hypot(q.x-origin.x,(q.y-origin.y)*1.6)<=reach);
 }
 function windCover(s,q){
  if(!World.areaOpen(s,'meadow')||q.y<World.SOUTH_STREAM.end+.06||
@@ -369,6 +373,6 @@ function meadowAnchors(lower){
  return beds.get(lower);
 }
 return {LIMIT,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
- meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant,rememberGobiSoil,growGobiShoots,
+ meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant,rememberGobiSoil,growGobiShoots,oldLeafSites,
  obstructions,renderedTufts,archGap,windCover,copyWindForTick};
 });
