@@ -954,7 +954,7 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
    dexRegions=neighborRegions();dexNames=neighborNameIndex(dexRegions);dexArt=neighborArtIndex(dexRegions);
    const here=dexRegions.find(r=>r.region===dexRegion&&r.open);
    page.innerHTML+=here?dexRegionPage(here):dexRegionIndex(dexRegions);
-   guideMemo={};liveStripKey='';updateNeighborSightings();
+   guideMemo={};updateNeighborSightings();
   }else page.innerHTML+=regionCards();
  }
  else if(tab==='settings')settingsPage(page);
@@ -1138,21 +1138,38 @@ function neighborCard({kind,name,description,met,picture,frames,classification,u
   +'<button class="secondary" data-action="show-observation-area" data-id="'+kind+'" hidden></button></div>'
   +'</div></div></div>';
 }
-let guideMemo={},dexRegions=[],dexNames={},dexArt={},liveStripKey='';
+let guideMemo={},dexRegions=[],dexNames={},dexArt={};
 const sceneryOpen=new Set();
 const liveObservationGuide=()=>ForestObservationGuide.live(state,F,guideMemo);
 function refreshLiveStrip(sightings){
  const box=$('dex-live');if(!box)return;
  // 1.3.101 (user: "지금 보이는 이웃에서 해당 이웃 그래픽도 보여줬으면"): 작은 캐릭터 카드로 보여 준다.
  // 풀·바위 같은 풍경은 늘 그 자리에 있으니 '지금 보이는'에 올리지 않는다(dexArt에 동물만 들어 있다).
+ // 1.3.106 (user: "이웃카드들 늘어나면서 이웃 그래픽들 크기나 배열 막 변함. 잉어는 갑자기 작아지고 두마리되고"):
+ // 목록이 바뀔 때마다 통째로 다시 그리면 그림이 fitArt를 거치지 않은 원본 아틀라스(잉어 여러 칸)로 돌아갔다.
+ // 이제 카드를 그대로 두고 자리만 옮기며, 새로 생긴 카드만 다듬는다.
  const rows=[...sightings].filter(([id])=>dexArt[id]);
- const key=rows.map(([id])=>id).join(',');
- if(key===liveStripKey)return;
- liveStripKey=key;box.hidden=!rows.length;
- box.innerHTML=rows.length?'<h4>지금 보이는 이웃</h4><div class="live-strip">'+rows.map(([id,found])=>
-  '<button class="live-card" data-action="dex-live" data-id="'+id+'" aria-label="'+escape(dexNames[id])+' 지금 보러 가기">'
-  +neighborArt(dexArt[id].picture,'',dexArt[id].frames)
-  +'<strong>'+escape(dexNames[id])+'</strong><small>'+escape(found.place)+'</small></button>').join('')+'</div>':'';
+ box.hidden=!rows.length;
+ if(!rows.length){box.innerHTML='';return;}
+ let strip=box.querySelector('.live-strip');
+ if(!strip){box.innerHTML='<h4>지금 보이는 이웃</h4><div class="live-strip"></div>';strip=box.querySelector('.live-strip');}
+ const have=new Map([...strip.children].map(el=>[el.dataset.id,el]));
+ for(const [id,found] of rows){
+  let card=have.get(id);
+  if(card)have.delete(id);
+  else{
+   card=document.createElement('button');
+   card.className='live-card';card.dataset.action='dex-live';card.dataset.id=id;
+   card.setAttribute('aria-label',dexNames[id]+' 지금 보러 가기');
+   card.innerHTML=neighborArt(dexArt[id].picture,'',dexArt[id].frames)
+    +'<strong>'+escape(dexNames[id])+'</strong><small></small>';
+  }
+  updateText(card.lastElementChild,found.place);
+  strip.appendChild(card);
+  // fitArt는 붙은 뒤에 부른다(아직 화면에 없는 그림에는 적용되지 않는다).
+  if(!card.dataset.fitted){card.dataset.fitted='1';fitArt(card);}
+ }
+ for(const card of have.values())card.remove();
 }
 function updateNeighborSightings(sightings=liveObservationGuide()){
  refreshLiveStrip(sightings);
@@ -1182,7 +1199,7 @@ function showNeighbor(button,active){
 }
 function showObservationPoint(point){
  switchTab('world');focusWorld(point,NEIGHBOR_ZOOM);
- scene.destinationMark={point,until:scene.phase+3};
+ scene.destinationMark={point};
 }
 function showSpeciesGuide(id){
  const species=F.SPECIES.find(x=>x[0]===id);
@@ -3224,7 +3241,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if((a==='friend-destination'||a==='friend-favorite')&&tab==='world'){
   const p=state.individuals.find(p=>p.id===selected);
   const point=(a==='friend-destination'?F.friendTravelInfo(state,p):globalThis.ForestCreekNeighbors.favorite(state,p))?.point;
-  if(point){focusWorld(point,NEIGHBOR_ZOOM);scene.destinationMark={point,until:scene.phase+3};}
+  if(point){focusWorld(point,NEIGHBOR_ZOOM);scene.destinationMark={point};}
   return;
  }
  if(a==='album-open'){openAlbum();return;}
@@ -3453,7 +3470,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   else switchTab('world');
   focusWorld(point,1.2);
   if(editId)revealEditorCard(editId);
-  scene.destinationMark={point,until:scene.phase+3};
+  scene.destinationMark={point};
   return;
  }
 
