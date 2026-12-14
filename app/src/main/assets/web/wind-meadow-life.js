@@ -10,8 +10,8 @@ const CATALOG=Object.freeze({
  'wind-bunting':Object.freeze({
   name:'멧새',classification:'Emberiza 계열 · 참새목 멧샛과',art:'assets/forest/dex/wind-bunting.png',
   text:'가을 억새 이삭에 내려앉아 씨앗을 쪼는 멧새를 만났어요.',
-  guide:'가을 아침과 낮, 억새밭을 걷는 친구가 있을 때 다 자란 억새 이삭에 셋씩 넷씩 내려앉아요. 고개를 까닥이며 씨앗을 쪼다가, 친구가 가까이 오면 차례로 날아올라 조금 떨어진 억새로 옮겨 앉고 잠시 뒤 억새밭 너머로 사라져요. 비가 오거나 바람이 거센 날에는 오지 않아요.',
-  absent:'가을 아침, 친구가 억새밭을 산책할 때 내려앉아요.'
+  guide:'가을 아침과 낮, 억새밭을 걷는 친구가 있을 때 다 자란 억새 이삭에 셋씩 넷씩 내려앉아요. 고개를 까닥이며 씨앗을 쪼다가, 친구가 가까이 오면 차례로 날아올라 조금 떨어진 억새로 옮겨 앉고 잠시 뒤 억새밭 너머로 사라져요. 맑은 날과 흐린 날, 안개 낀 날에 오고 비가 오거나 바람이 거센 날에는 오지 않아요.',
+  absent:'가을 아침과 낮, 친구가 억새밭을 걸을 때 내려앉아요.'
  }),
  'wind-lizard':Object.freeze({
   name:'성벽 도마뱀',classification:'Takydromus 계열 · 뱀목 장지뱀과',art:'assets/forest/wind-meadow-lizard.webp',
@@ -26,7 +26,7 @@ const smooth=x=>{const t=clamp(x);return t*t*(3-2*t);};
 const distance=(a,b)=>Math.hypot(a.x-b.x,1.6*(a.y-b.y));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
-const START=3.12,WAIT=14,FLIGHT=1.9;
+const START=3.12,WAIT=14,FLIGHT=1.9,DAY_END=540,WIND_LIMIT=50;
 
 function seed(id,tick){
  let value=tick|0;
@@ -35,15 +35,19 @@ function seed(id,tick){
 }
 function pick(list,key){return list[Math.floor(((Math.imul(key^key>>>16,0x45d9f3b)>>>0)/0x100000000)*list.length)];}
 
+/* 1.3.100 (user: "멧새 출현 조건 좀 더 느슨하게 할 수 있나"): the flock used to need `stroll.windMeadow`, the one-off
+   sightseeing walk each friend takes once in a save and never again (objects.js keeps `windMeadowAfter` set for good), so
+   after everyone's first trip the buntings were gone for the rest of the game — 1 visit in two measured years. Any friend
+   walking the meadow now counts, and the weather window takes fog and a little more wind. */
 function update(memory,s,tufts,season,end,held){
- if(!World.areaOpen(s,'meadow')||s.mode!=='game'||season!=='autumn'||Env.dayTime(s)>=520||
-    !['sun','cloud'].includes(s.weather.kind)||s.weather.wind>=42||
+ if(!World.areaOpen(s,'meadow')||s.mode!=='game'||season!=='autumn'||Env.dayTime(s)>=DAY_END||
+    !['sun','cloud','fog'].includes(s.weather.kind)||s.weather.wind>=WIND_LIMIT||
     Env.precipitation(s,'rain')+Env.precipitation(s,'snow')>.06)return null;
  const tick=s.worldTick;
  if(memory?.device!==s.deviceId||memory.tick>tick)memory={device:s.deviceId,next:tick};
  if(memory.tick===tick)return memory;
  memory.tick=tick;
- const movers=s.individuals.filter(p=>p.active&&!p.mounted&&p.id!==held&&p.stroll?.windMeadow&&
+ const movers=s.individuals.filter(p=>p.active&&!p.mounted&&p.id!==held&&
   p.y>=START&&p.y<=end&&p.motion?.distance>.002);
  const visit=memory.visit;
  if(visit){
