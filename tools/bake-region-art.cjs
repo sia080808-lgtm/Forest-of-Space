@@ -12,10 +12,15 @@ const SHOTS=[
  ['south',{z:1.00,cx:2.45,cy:1.42}],['creek',{z:1.15,cx:1.58,cy:2.45}],
  ['meadow',{z:.95,cx:1.58,cy:4.12}]];
 (async()=>{
- // 검수용 로컬 서버라도 ROOT 밖은 내주지 않는다.
- const server=http.createServer((q,r)=>{const p=path.resolve(ROOT,'.'+decodeURIComponent(q.url.split('?')[0]));
-  if(p!==ROOT&&!p.startsWith(ROOT+path.sep))return r.writeHead(403).end();
-  fs.readFile(p,(e,d)=>e?r.writeHead(404).end():r.writeHead(200,{'Content-Type':T[path.extname(p)]||'application/octet-stream'}).end(d));});
+ // 검수용 로컬 서버. 내줄 파일을 미리 훑어 두고 그 목록에 있는 것만 보낸다(요청으로 경로를 만들지 않는다).
+ const files=new Map();
+ (function walk(dir,prefix){for(const e of fs.readdirSync(dir,{withFileTypes:true})){
+  if(e.name.startsWith('.'))continue;
+  const full=path.join(dir,e.name),url=prefix+'/'+e.name;
+  if(e.isDirectory())walk(full,url);else files.set(url,full);}})(ROOT,'');
+ const server=http.createServer((q,r)=>{const hit=files.get(decodeURIComponent(q.url.split('?')[0]));
+  if(!hit)return r.writeHead(404).end();
+  fs.readFile(hit,(e,d)=>e?r.writeHead(404).end():r.writeHead(200,{'Content-Type':T[path.extname(hit)]||'application/octet-stream'}).end(d));});
  await new Promise(r=>server.listen(0,r));
  const port=server.address().port;
  fs.mkdirSync(OUT,{recursive:true});
