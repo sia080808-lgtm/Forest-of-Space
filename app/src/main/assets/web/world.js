@@ -283,8 +283,11 @@ function regionAt(s,point){
 function rememberObservation(rows,id,tick,point,context){
  const current={tick,point:{x:point.x,y:point.y},...context};
  const previous=rows[id];
- const first=previous?previous.first:current;
- rows[id]=first?{...current,first}:current;
+ /* 1.3.101: 관리자 시계 되돌리기처럼 시간이 뒤로 가면 '첫 관찰'이 '마지막 관찰'보다 늦어져 저장 검사에 걸렸다.
+    둘 중 이른 쪽을 첫 관찰로 둔다. */
+ const kept=previous?previous.first??previous:current;
+ const first=kept.tick<=tick?kept:current;
+ rows[id]={...current,first};
 }
 function validObservation(row,tick,Env,validPoint){
  const valid=(entry,limit)=>entry&&validPoint(entry.point)&&Number.isSafeInteger(entry.tick)&&entry.tick>=0&&entry.tick<=limit&&

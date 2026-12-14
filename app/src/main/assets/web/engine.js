@@ -31,6 +31,7 @@ const LakeLeaves=typeof module==='object'?require('./lake-leaves.js'):globalThis
 const MeadowButterfly=typeof module==='object'?require('./meadow-butterfly.js'):globalThis.ForestMeadowButterfly;
 const SouthNeighbors=typeof module==='object'?require('./south-neighbors.js'):globalThis.ForestSouthNeighbors;
 const CreekNeighbors=typeof module==='object'?require('./creek-neighbors.js'):globalThis.ForestCreekNeighbors;
+const Scenery=typeof module==='object'?require('./region-scenery.js'):globalThis.ForestRegionScenery;
 const QuietSocial=typeof module==='object'?require('./quiet-social.js'):globalThis.ForestQuietSocial;
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const Sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.ForestSunlight;
@@ -39,7 +40,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.100', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.101', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -223,13 +224,14 @@ const NEIGHBOR_SIGHTING_TEXT={
  'meadow-butterfly':'남쪽 빈터에서 나비를 관찰했어요.',
  ...Object.fromEntries(Object.entries(SouthNeighbors?.SPECIES??{}).map(([kind,entry])=>[SouthNeighbors.sightingId(kind),entry.text])),
  ...Object.fromEntries(Object.entries(CreekNeighbors?.CATALOG??{}).map(([id,entry])=>[id,entry.text])),
- ...Object.fromEntries(Object.entries(WIND_MEADOW_CATALOG).map(([id,entry])=>[id,entry.text]))
+ ...Object.fromEntries(Object.entries(WIND_MEADOW_CATALOG).map(([id,entry])=>[id,entry.text])),
+ ...Object.fromEntries((Scenery?.OWN_IDS??[]).map(id=>[id,Scenery.CATALOG[id].text]))
 };
 const JOURNAL_IDS=new Set([
  'pillbug','ant-body','springtail-rest','spidermite','predatory-mite','root-gnat','soil-mite','rove-beetle','mealybug','ladybird','mending-spider',
  'strider','snail','frog','dragonfly','beetle','medaka','larva','lake-fireflies','lake-carp','lake-catfish','shore-bird',
  'meadow-cricket','meadow-butterfly',...Object.keys(SouthNeighbors.SPECIES).map(SouthNeighbors.sightingId),
- ...Object.keys(WIND_MEADOW_CATALOG)
+ ...Object.keys(WIND_MEADOW_CATALOG),...(Scenery?.OWN_IDS??[])
 ]);
 function recordNeighborObservations(s,sightings,context){
  for(const [id,point] of sightings){
@@ -296,7 +298,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  // These sightings were visible in the live scene before this tick began.
  if(visible&&neighborSightings)for(const id of neighborSightings){
   if(Object.hasOwn(NEIGHBOR_SIGHTING_TEXT,id)&&(!id.startsWith('south-')||World.southOpen(s))&&
-   (!id.startsWith('wind-')||World.areaOpen(s,'meadow'))&&
+   (!id.startsWith('wind-')||World.areaOpen(s,'meadow'))&&(!id.startsWith('lakeshore-')||World.lakeOpen(s))&&
    (!id.startsWith('creek-')||World.streamPreviewOpen(s))){
    discovery(s,id,NEIGHBOR_SIGHTING_TEXT[id],true);
   }
