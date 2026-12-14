@@ -3527,22 +3527,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.lakeOutline().forEach((q,i)=>i?c.lineTo(q.x*w,q.y*h):c.moveTo(q.x*w,q.y*h));
   c.closePath();c.clip('evenodd');
  }
- drawTreeReflections(c,trees,w,h,s,cal,view){
-  const W=Forest.World,L=W.LAKE,T=Forest.Trees;
-  if(W.frozen(s))return;
-  const willows=trees.filter(t=>{
-   if(T.kind(t.id)!=='willow')return false;
-   const d=T.visual(t),x=t.x+(L.cx-t.x)*.27,y=t.y+(L.cy-t.y)*.43;
-   const left=x-d.width*(T.direction(t)>0?d.anchor:1-d.anchor);
-   return overlapsView(view,left,y,left+d.width,y+d.height*.38);
-  });
-  if(!willows.length)return;
-  c.save();c.beginPath();
-  this.lakeOutline().forEach((q,i)=>i?c.lineTo(q.x*w,q.y*h):c.moveTo(q.x*w,q.y*h));
-  c.closePath();c.clip();
-  for(const t of willows)this.drawTreeArt(c,t,w,h,cal,true);
-  c.restore();
- }
+ /* 1.3.103 (user: "물에 비친 나무 그림자 하나도 안 맞음. 이렇게 할거면 걍 지우는 게 나음"): 호수에 비치던
+    수양버들 그림자를 없앴다. 물 안쪽으로 잘라 내려고 호수 가운데 쪽으로 밀어 둔 그림이라 나무 밑동과 어긋날
+    수밖에 없었다. 빗물 웅덩이의 반영은 그대로 둔다(웅덩이 바로 곁의 나무를 비춘다). */
  grassSites(s){
   const open=(s.world?.regions??[]).join(',');
   const cached=this.grassGround;
@@ -4445,7 +4432,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      c.drawImage(ForestEffects.staticTexture(c,image,2.25*w,1.5*h),1.05*w,-.25*h,2.25*w,1.5*h);
     }
     if(!regular&&!ice)this.drawLakeLight(c,w,h,s,false,floor);
-    this.drawTreeReflections(c,trees,w,h,s,cal,view);
     const inView=q=>overlapsView(view,q.x-.12,q.y-.10,q.x+.12,q.y+.07);
     if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,false,ForestEffects.canvas);
     const frogs=ice?null:this.lakeFrogs(s,w,h,view);
