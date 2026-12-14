@@ -70,7 +70,7 @@ function model(s,id){
  if(F.MeadowGobi.isPile(id)){
   const pile=F.MeadowGobi.pile(s,id);
   if(!pile)return null;
-  return {id,name:O.nameOf(id),description:'고비가 흙을 파고 나온 자리에 남긴 먹이예요.',
+  return {id,name:O.nameOf(id),description:'더피가 흙을 파고 나온 자리에 남긴 먹이예요.',
    status:'친구가 먹거나 시간이 지나면 양분이 줄어들어요.',
    metrics:[metric('nutrition','남은 양분',amount(pile.U))],rows:[],effects:[],actions:[]};
  }

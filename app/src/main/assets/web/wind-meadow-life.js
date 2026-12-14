@@ -5,6 +5,22 @@
 })(globalThis,function(World,Env,Trees){
 'use strict';
 
+// 도감 항목. 두 종 다 '친구가 거기 있어야 나오고, 너무 가까이 가면 사라지는' 손님이다.
+const CATALOG=Object.freeze({
+ 'wind-bunting':Object.freeze({
+  name:'멧새',classification:'Emberiza 계열 · 참새목 멧샛과',art:'assets/forest/dex/wind-bunting.png',
+  text:'가을 억새 이삭에 내려앉아 씨앗을 쪼는 멧새를 만났어요.',
+  guide:'가을 아침과 낮, 억새밭을 걷는 친구가 있을 때 다 자란 억새 이삭에 셋씩 넷씩 내려앉아요. 고개를 까닥이며 씨앗을 쪼다가, 친구가 가까이 오면 차례로 날아올라 조금 떨어진 억새로 옮겨 앉고 잠시 뒤 억새밭 너머로 사라져요. 비가 오거나 바람이 거센 날에는 오지 않아요.',
+  absent:'가을 아침, 친구가 억새밭을 산책할 때 내려앉아요.'
+ }),
+ 'wind-lizard':Object.freeze({
+  name:'성벽 도마뱀',classification:'Takydromus 계열 · 뱀목 장지뱀과',art:'assets/forest/wind-meadow-lizard.webp',
+  text:'고성 돌틈에서 볕을 쬐러 나온 성벽 도마뱀을 만났어요.',
+  guide:'맑고 따뜻한 아침과 낮, 고성 잔해의 돌틈에서 머리를 내밀어요. 볕이 드는 자리로 나와 몸을 데우다가 친구가 가까이 오면 긴 꼬리를 끌며 돌틈으로 돌아가요. 무너진 성벽 위에서는 한참을 머무르며, 해가 기우는 쪽을 따라 돌 위를 천천히 옮겨 다녀요. 나무 그늘이 드리운 돌에는 나오지 않아요.',
+  absent:'맑고 따뜻한 낮, 볕이 드는 고성 돌 곁에서 기다려 보세요.',
+  noRuins:'고성 아치나 성벽, 계단이 들판에 있어야 돌틈에서 나와요.'
+ })
+});
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{const t=clamp(x);return t*t*(3-2*t);};
 const distance=(a,b)=>Math.hypot(a.x-b.x,1.6*(a.y-b.y));
@@ -331,5 +347,5 @@ function paintLizard(c,atlas,rig,pose,w,h){
  c.restore();
 }
 
-return {update,birds,gust,paint,lizardSites,updateLizard,lizard,paintLizard};
+return {update,birds,gust,paint,lizardSites,updateLizard,lizard,paintLizard,CATALOG};
 });

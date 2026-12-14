@@ -45,7 +45,7 @@ const patchesOf=(s,kind)=>{
  if(kind==='rock'){const steps=Ruins.rock(s);if(steps)found.push(steps);}
  return found;
 };
-const nameOf=id=>isPile(id)?'낙엽더미':Gobi.isPile(id)?'고비 양분 더미':Ruins.DESIGNS[id]?.name??names[kindOf(id)];
+const nameOf=id=>isPile(id)?'낙엽더미':Gobi.isPile(id)?'더피 양분 더미':Ruins.DESIGNS[id]?.name??names[kindOf(id)];
 const level=(s,id)=>s.objects?.upgrades?.[id]?.level||1;
 const capacity=(s,id)=>(capacities[kindOf(id)]||[0])[level(s,kindOf(id))-1];
 const scale=(s,id)=>!isPile(id)&&capacities[kindOf(id)]?1+(level(s,kindOf(id))-1)*.15:1;
@@ -1914,7 +1914,7 @@ function upgrade(s,id){planUpgrade(s,id);const m=s.objects.upgrades[id];m.level+
 function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return friend.text;
  const crossing=p.motion?.tick===s.worldTick&&p.motion.crossingCompany;
  if(crossing)return crossing.waiting?'징검다리 곁에서 친구를 기다리고 있어요':'친구와 차례로 징검다리를 건너고 있어요';
- if(p.motion?.tick===s.worldTick&&p.motion.gobiWatch)return '고비들이 노는 모습을 보고 있어요';
+ if(p.motion?.tick===s.worldTick&&p.motion.gobiWatch)return '더피들이 노는 모습을 보고 있어요';
  const sharedMeal=p.motion?.tick===s.worldTick&&p.motion.meadowMeal;
  if(sharedMeal)return sharedMeal.resting?'양분을 나눠 먹고 친구와 쉬고 있어요':'친구와 양분을 번갈아 먹고 있어요';
  if(p.motion?.tick===s.worldTick&&p.motion.rainCompost)return '비에 젖은 거름에서 뿌리로 영양을 흡수하고 있어요';
@@ -1985,7 +1985,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  if(!t)return null;
  if(t.object==='shelter')return dep('shelter').label(s,p);
  // The grant can drain the pile to zero after a successful feeding tick.
- const nutritionLabel=Gobi.isPile(t.object)?'고비가 남긴 양분 더미를 먹고 있어요':'분해된 낙엽에서 영양을 얻고 있어요';
+ const nutritionLabel=Gobi.isPile(t.object)?'더피가 남긴 양분 더미를 먹고 있어요':'분해된 낙엽에서 영양을 얻고 있어요';
  if(t.kind==='nutrition'&&p.motion?.tick===s.worldTick&&p.motion.nutrition>0)return nutritionLabel;
  if(!at(s,p)){
   const motion=p.motion?.tick===s.worldTick?p.motion:null;

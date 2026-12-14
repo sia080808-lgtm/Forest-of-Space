@@ -606,3 +606,21 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .recruit-conditions[open] summary::after{content:'−'}
 .recruit-conditions ul{list-style:none;margin:0;padding:0}
 .recruit-conditions li{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+
+/* 도감 '작은 이웃' — 지역 한 줄을 누르면 그 지역만 펼친다. */
+.dex-region{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;min-height:64px}
+.dex-region span{display:block}
+.dex-region strong{display:block;font-family:Gowun;font-weight:400;font-size:20px}
+.dex-region small{display:block;margin-top:3px;color:var(--muted);font-size:12px}
+.dex-region svg{flex:none;width:18px;height:18px;color:var(--green)}
+.dex-region.unmet{background:var(--wash)}
+.dex-live:not([hidden]){margin:14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.dex-live h4{margin:0 0 6px;font:600 16px Gowun,sans-serif}
+.dex-live div{display:flex;flex-wrap:wrap;gap:8px}
+.dex-live button{width:auto;min-height:44px;padding:6px 12px;font-size:13px;text-align:left}
+.dex-live small{display:block;color:var(--muted);font-size:11px}
+/* 인라인 칩으로 쓰라고 nowrap·좁은 여백까지 잡아 둔 버튼이 .secondary{width:100%}에 덮여 글 단을 통째로 차지하고 있었다. */
+.neighbor-sighting button{width:auto}
+/* 아직 못 만난 이웃: 먹선을 지우는 검은 실루엣 대신 옅은 밑그림으로 둔다(밤에도 읽힌다). */
+.neighbour-entry.unmet img{filter:grayscale(1) brightness(1.18) contrast(.75);opacity:.42}
+.neighbour-entry.unmet .badge{border:1px solid var(--line)}

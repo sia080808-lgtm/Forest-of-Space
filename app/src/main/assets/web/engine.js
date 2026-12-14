@@ -24,6 +24,7 @@ const Silvergrass=typeof module==='object'?require('./silvergrass.js'):globalThi
 const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const MeadowPuddles=typeof module==='object'?require('./meadow-puddles.js'):globalThis.ForestMeadowPuddles;
 const MeadowGobi=typeof module==='object'?require('./meadow-gobi.js'):globalThis.ForestMeadowGobi;
+const WindMeadowLife=typeof module==='object'?require('./wind-meadow-life.js'):globalThis.ForestWindMeadowLife;
 const AfterRain=typeof module==='object'?require('./after-rain.js'):globalThis.ForestAfterRain;
 const LakeFish=typeof module==='object'?require('./lake-fish.js'):globalThis.ForestLakeFish;
 const LakeLeaves=typeof module==='object'?require('./lake-leaves.js'):globalThis.ForestLakeLeaves;
@@ -38,7 +39,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.98', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.99', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -213,6 +214,7 @@ function moisture(p){return 100*p.S/p.cap;}
 function totalWater(s){return MeadowPuddles.total(s)+AfterRain.groundWater(s)+Skills.water(s)+Obj.springs(s).reduce((n,z)=>n+z.water+(z.snowWater||0),0)+[...s.patches,...(s.objects?.stored||[])].reduce((n,p)=>n+p.S+p.W+(p.rainPocket||0)+(p.snowWater||0)+(p.roofSnow||0),0)+s.individuals.reduce((n,p)=>n+p.B+p.Q+p.V+(p.snowWater||0),0);}
 function event(s,type,text,detail={}){s.events.push({id:s.worldTick+'-'+s.events.length,type,text,tick:s.worldTick,layout:s.layoutRevision,...detail});s.events=s.events.filter(e=>s.worldTick-e.tick<=600).slice(-256);}
 function discovery(s,id,text,visible,detail={}){if(visible&&!s.discoveries[id]){s.discoveries[id]={tick:s.worldTick,text,layout:s.layoutRevision,...detail};event(s,'discovery',text,{discovery:id,...(detail.viewPoint?{viewPoint:detail.viewPoint}:{})});}}
+const WIND_MEADOW_CATALOG=Object.freeze({...MeadowGobi?.CATALOG??{},...WindMeadowLife?.CATALOG??{}});
 const NEIGHBOR_SIGHTING_TEXT={
  'lake-carp':'호수에서 잉어를 만났어요.',
  'lake-catfish':'호수에서 메기를 만났어요.',
@@ -220,12 +222,14 @@ const NEIGHBOR_SIGHTING_TEXT={
  'meadow-cricket':'남쪽 빈터에서 귀뚜라미를 만났어요.',
  'meadow-butterfly':'남쪽 빈터에서 나비를 관찰했어요.',
  ...Object.fromEntries(Object.entries(SouthNeighbors?.SPECIES??{}).map(([kind,entry])=>[SouthNeighbors.sightingId(kind),entry.text])),
- ...Object.fromEntries(Object.entries(CreekNeighbors?.CATALOG??{}).map(([id,entry])=>[id,entry.text]))
+ ...Object.fromEntries(Object.entries(CreekNeighbors?.CATALOG??{}).map(([id,entry])=>[id,entry.text])),
+ ...Object.fromEntries(Object.entries(WIND_MEADOW_CATALOG).map(([id,entry])=>[id,entry.text]))
 };
 const JOURNAL_IDS=new Set([
  'pillbug','ant-body','springtail-rest','spidermite','predatory-mite','root-gnat','soil-mite','rove-beetle','mealybug','ladybird','mending-spider',
  'strider','snail','frog','dragonfly','beetle','medaka','larva','lake-fireflies','lake-carp','lake-catfish','shore-bird',
- 'meadow-cricket','meadow-butterfly',...Object.keys(SouthNeighbors.SPECIES).map(SouthNeighbors.sightingId)
+ 'meadow-cricket','meadow-butterfly',...Object.keys(SouthNeighbors.SPECIES).map(SouthNeighbors.sightingId),
+ ...Object.keys(WIND_MEADOW_CATALOG)
 ]);
 function recordNeighborObservations(s,sightings,context){
  for(const [id,point] of sightings){
@@ -292,6 +296,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  // These sightings were visible in the live scene before this tick began.
  if(visible&&neighborSightings)for(const id of neighborSightings){
   if(Object.hasOwn(NEIGHBOR_SIGHTING_TEXT,id)&&(!id.startsWith('south-')||World.southOpen(s))&&
+   (!id.startsWith('wind-')||World.areaOpen(s,'meadow'))&&
    (!id.startsWith('creek-')||World.streamPreviewOpen(s))){
    discovery(s,id,NEIGHBOR_SIGHTING_TEXT[id],true);
   }
@@ -481,7 +486,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const watchMotion=gobiWatch?{kind:'rest',distance:0,quietSeat:true,gobiWatch}:null;
   const walk=beforeStroll||pause||carpPause||crossingMotion||watchMotion?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
   if(stroll&&(carpPause||gobiWatch||crossingMotion))stroll.deadline++;
-  if(gobiWatch?.finished)event(s,'gobi-watch',Rec.josa(p.name,'이','가')+' 억새숲에서 고비들이 노는 모습을 구경했어요.',{
+  if(gobiWatch?.finished)event(s,'gobi-watch',Rec.josa(p.name,'이','가')+' 억새숲에서 더피들이 노는 모습을 구경했어요.',{
    individual:p.id,viewPoint:{x:(p.x+gobiWatch.point.x)/2,y:(p.y+gobiWatch.point.y)/2}
   });
   const freeWalk=walk?.distance>0&&!walk.passageYield&&p.action==='wander'&&

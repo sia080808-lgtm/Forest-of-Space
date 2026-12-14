@@ -1,9 +1,9 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./creek-neighbors'),require('./lake-fish'),require('./shore-bird'),require('./meadow-seasons'),require('./meadow-butterfly'),require('./south-neighbors'))
-  :factory(root.ForestCreekNeighbors,root.ForestLakeFish,root.ForestShoreBird,root.ForestMeadowSeasons,root.ForestMeadowButterfly,root.ForestSouthNeighbors);
+  ?factory(require('./creek-neighbors'),require('./lake-fish'),require('./shore-bird'),require('./meadow-seasons'),require('./meadow-butterfly'),require('./south-neighbors'),require('./wind-meadow-life'),require('./meadow-gobi'))
+  :factory(root.ForestCreekNeighbors,root.ForestLakeFish,root.ForestShoreBird,root.ForestMeadowSeasons,root.ForestMeadowButterfly,root.ForestSouthNeighbors,root.ForestWindMeadowLife,root.ForestMeadowGobi);
  if(typeof module==='object')module.exports=api;else root.ForestObservationGuide=api;
-})(globalThis,function(Creek,Fish,Bird,Meadow,Butterfly,South){
+})(globalThis,function(Creek,Fish,Bird,Meadow,Butterfly,South,Wind,Gobi){
 'use strict';
 
 const lakeStages={eggs:'frog',tadpole:'frog',nymph:'dragonfly',pupa:'larva'};
@@ -16,6 +16,22 @@ const soilHabitats={
 const {meadowPlants}=Meadow;
 const [meadowX,meadowY]=meadowPlants[2];
 const point=({x,y})=>({x,y});
+const WIND_CATALOG={...Gobi.CATALOG,...Wind.CATALOG};
+// 억새밭 한가운데. 어느 한 자리에 매이지 않는 멧새는 지역을 보여 준다.
+const MEADOW_VIEW=Object.freeze({x:1.58,y:3.88});
+
+// 바람들판 이웃은 '친구가 거기 있어야 나오는' 손님이라, 저장만 보고 되살릴 수 있는 것은 더피뿐이다.
+// 멧새와 도마뱀은 장면이 들고 있는 방문 기억이 있어야 해서, 지금 보이는지 여기서 알 수 없다.
+function windGuide(s,F,kind){
+ const entry=WIND_CATALOG[kind];
+ if(!entry)return null;
+ if(kind==='wind-lizard'){
+  const site=Wind.lizardSites(s)[0];
+  return site?{text:entry.absent,point:point(site.bask),action:'주로 나타나는 자리 보기'}:{text:entry.noRuins};
+ }
+ if(kind==='wind-gobi')return {text:entry.absent,point:point(Gobi.HOMES[0]),action:'주로 나타나는 자리 보기'};
+ return {text:entry.absent,point:point(MEADOW_VIEW),action:'주로 나타나는 지역 보기'};
+}
 
 function meadowLive(s,F,cal,add,memo){
  const [x,y,,size]=meadowPlants[2];
@@ -105,6 +121,10 @@ function live(s,F,memo={}){
   }
  }
  if(W.southOpen(s))meadowLive(s,F,cal,add,memo);
+ if(W.areaOpen(s,'meadow')){
+  const gobi=Gobi.poses(s,now+.5,s.settings.reducedMotion).find(g=>g.depth<Gobi.VISIBLE_DEPTH);
+  if(gobi)add('wind-gobi',gobi,'억새밭에서 흙을 파고 있어요.','더피 보러 가기');
+ }
  if(W.streamPreviewOpen(s)){
   const frame=Creek.frame(s,cal);
   for(const p of [...frame.sites,...frame.flora,...frame.neighbors])
@@ -118,8 +138,10 @@ function guide(s,F,kind,region,sightings){
  if(found)return {text:found.detail??'지금 '+found.place+'에 있어요.',point:found.point,action:found.action??'지금 보러 가기',live:true};
  const locked=region==='lakeshore'&&!W.lakeOpen(s)?'첫 봄이 지나 호수가 열리면 관찰할 수 있어요.':
   region==='south'&&!W.southOpen(s)?'첫 여름이 지나 남쪽 숲이 열리면 관찰할 수 있어요.':
-  region==='creek'&&!W.streamPreviewOpen(s)?W.creekDiscoverable(s)?'남쪽 숲에서 물소리를 따라가 시냇가를 발견해 주세요.':'남쪽 숲이 열리면 시냇가로 가는 길이 생겨요.':null;
+  region==='creek'&&!W.streamPreviewOpen(s)?W.creekDiscoverable(s)?'남쪽 숲에서 물소리를 따라가 시냇가를 발견해 주세요.':'남쪽 숲이 열리면 시냇가로 가는 길이 생겨요.':
+  region==='meadow'&&!W.areaOpen(s,'meadow')?'시냇가를 지나 바람들판이 열리면 관찰할 수 있어요.':null;
  if(locked)return {text:locked};
+ if(region==='meadow')return windGuide(s,F,kind)??{text:'지금은 모습을 볼 수 없어요.'};
  if(region==='lakeshore'&&W.frozen(s))return {text:'호수가 녹으면 물가에서 다시 관찰할 수 있어요.'};
  const habitat=soilHabitats[kind]&&F.Objects.patch(s,soilHabitats[kind])||
   sightings.get(Creek.SPECIES[kind]?.host)?.point;
