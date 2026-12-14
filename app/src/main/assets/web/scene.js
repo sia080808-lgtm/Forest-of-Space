@@ -921,13 +921,14 @@ class ForestScene {
   for(const delay of [0,.28]){
    const t=ease((life-delay)/(1-delay));
    if(t<=0||t>=1)continue;
-   c.beginPath();c.ellipse(0,0,9+t*22,3+t*7,0,0,Math.PI*2);
-   c.strokeStyle='#4a5f42';c.globalAlpha=.5*(1-t);c.lineWidth=1.6;c.stroke();
+   c.beginPath();c.ellipse(0,0,19+t*34,6+t*11,0,0,Math.PI*2);
+   c.strokeStyle='#fff9e8';c.globalAlpha=.34*(1-t);c.lineWidth=4;c.stroke();
+   c.strokeStyle='#4a5f42';c.globalAlpha=.62*(1-t);c.lineWidth=2;c.stroke();
   }
   c.globalAlpha=1;
-  c.beginPath();c.ellipse(0,0,9,3,0,0,Math.PI*2);
-  c.strokeStyle='#fff9e8';c.lineWidth=3.2;c.stroke();
-  c.strokeStyle='#4a5f42';c.lineWidth=1.4;c.stroke();
+  c.beginPath();c.ellipse(0,0,19,6,0,0,Math.PI*2);
+  c.strokeStyle='#fff9e8';c.lineWidth=4.5;c.stroke();
+  c.strokeStyle='#4a5f42';c.lineWidth=2;c.stroke();
   c.restore();
  }
  drawReedGuide(c,s,view){
