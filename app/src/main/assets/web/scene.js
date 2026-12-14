@@ -2710,7 +2710,7 @@ class ForestScene {
   const screen=this.camera.screen(at);
   if(screen.x<=6||screen.x>=this.vw-6||screen.y<=6||screen.y>=this.dialogueScreenHeight-6)return;
   this.journalSeen.set(id,rank);
-  this.onJournalObservation(id,at);
+  this.onJournalObservation(id,at,rank);
  }
  silenceDialogue(){this.dialogue?.advance(performance.now()/1000,[],null,false);this.dialogueSpeech=null;}
  draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;this.habitatFrames=null;this.liveHabitatFrames=this.liveHabitatEnabled?.()?[]:null;this.drawingPicks=this.inspector||this.recording?null:[];
