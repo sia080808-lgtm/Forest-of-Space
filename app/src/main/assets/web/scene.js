@@ -2,6 +2,7 @@
 const LANDSCAPE_OVERLAP=36;
 const LAKE_LIFE_SPRITES=['strider','snail','eggs','tadpole','frog','frogswim','nymph','dragonfly','beetle','medaka','larva','pupa','mosquito'];
 const LAKE_JOURNAL_KIND={eggs:'frog',tadpole:'frog',frogswim:'frog',nymph:'dragonfly',pupa:'larva',mosquito:'larva'};
+const LAKE_JOURNAL_RANK={eggs:0,tadpole:1,frogswim:2,frog:3,nymph:0,dragonfly:1,pupa:0,mosquito:1};
 const LAKE_LIFE_SIZE={strider:16,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8,pupa:9,mosquito:12};
 const LAKE_FLOOR={x0:1.05,y0:-.25,x1:3.3,y1:1.25};
 const WIND_MEADOW_START=2.52;
@@ -927,10 +928,6 @@ class ForestScene {
    c.strokeStyle='#fff9e8';c.globalAlpha=.34*(1-t)*fade;c.lineWidth=4;c.stroke();
    c.strokeStyle='#4a5f42';c.globalAlpha=.62*(1-t)*fade;c.lineWidth=2;c.stroke();
   }
-  c.globalAlpha=fade;
-  c.beginPath();c.ellipse(0,0,19,6,0,0,Math.PI*2);
-  c.strokeStyle='#fff9e8';c.lineWidth=4.5;c.stroke();
-  c.strokeStyle='#4a5f42';c.lineWidth=2;c.stroke();
   c.globalAlpha=1;
   c.restore();
  }
@@ -2703,12 +2700,17 @@ class ForestScene {
 
  // 1.3.101: 지역의 풍경(풀·바위·유적)도 실제로 그려진 자리에서 도감에 남는다.
  scenery(id,point,lift=0){(this.scenerySightings??=[]).push([id,point,lift]);}
- observeJournal(id,point,lift=0){
-  if(!this.journalSeen||this.journalSeen.has(id)||!Number.isFinite(point?.x)||!Number.isFinite(point?.y))return;
-  const screen=this.camera.screen({x:point.x,y:point.y-lift/this.h});
+ /* 1.3.103: 자리는 실제로 그려진 높이로 남긴다(친구 잎 위의 이웃이 발밑에 찍히던 문제).
+    rank는 한살이 단계로, 같은 틱에 더 자란 단계가 보이면 그쪽 자리를 쓴다(개구리를 눌렀는데 올챙이가 잡히던 문제). */
+ observeJournal(id,point,lift=0,rank=0){
+  if(!this.journalSeen||!Number.isFinite(point?.x)||!Number.isFinite(point?.y))return;
+  const seen=this.journalSeen.get?.(id);
+  if(seen!==undefined&&seen>=rank)return;
+  const at={x:point.x,y:point.y-lift/this.h};
+  const screen=this.camera.screen(at);
   if(screen.x<=6||screen.x>=this.vw-6||screen.y<=6||screen.y>=this.dialogueScreenHeight-6)return;
-  this.journalSeen.add(id);
-  this.onJournalObservation(id,{x:point.x,y:point.y});
+  this.journalSeen.set(id,rank);
+  this.onJournalObservation(id,at);
  }
  silenceDialogue(){this.dialogue?.advance(performance.now()/1000,[],null,false);this.dialogueSpeech=null;}
  draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;this.habitatFrames=null;this.liveHabitatFrames=this.liveHabitatEnabled?.()?[]:null;this.drawingPicks=this.inspector||this.recording?null:[];
@@ -2857,7 +2859,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const n=Math.max(1,Math.round(im.width/im.height)),fw=im.width/n,sx=((frame%n+n)%n)*fw,d=size*1.6;
    if(view&&!overlapsView(view,(x-d/2)/w,(y-d/2)/h,(x+d/2)/w,(y+d/2)/h))return;
    const opacity=c.globalAlpha;c.globalAlpha=opacity*alpha;
-   if(this.journalSeen&&opacity*alpha>.4)this.observeJournal(LAKE_JOURNAL_KIND[kind]??kind,{x:x/w,y:y/h});
+   if(this.journalSeen&&opacity*alpha>.4)this.observeJournal(LAKE_JOURNAL_KIND[kind]??kind,{x:x/w,y:y/h},0,LAKE_JOURNAL_RANK[kind]??0);
    if(face<0||angle||stretch!==1){c.save();c.translate(x,y);if(angle)c.rotate(angle);c.scale(face<0?-stretch:stretch,1);c.drawImage(im,sx,0,fw,im.height,-d/2,-d/2,d,d);c.restore();}
    else c.drawImage(im,sx,0,fw,im.height,x-d/2,y-d/2,d,d);
    c.globalAlpha=opacity;
@@ -4815,7 +4817,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   };
   const interactions=s.mode==='game'&&!this.inspector&&!this.editing&&!this.carry&&this.dialogueEnabled?.();
   this.dialogueScreenHeight=interactions?Math.min(this.camera.visibleHeight,this.dialogueBottom?.()??this.vh):0;
-  this.journalSeen=interactions&&!this.paused&&!this.camera.overview&&this.onJournalObservation?new Set():null;
+  this.journalSeen=interactions&&!this.paused&&!this.camera.overview&&this.onJournalObservation?new Map():null;
   this.windMeadowSightings=null;
   this.scenerySightings=null;
   const leaves=globalThis.ForestLakeLeaves;
