@@ -634,9 +634,14 @@ scene.onCreekObservation=(id,point)=>{
  const queue=neighborSightingQueue();
  if(queue&&!queue.creek.has(id))queue.creek.set(id,{x:point.x,y:point.y});
 };
-scene.onJournalObservation=(id,point)=>{
+/* 1.3.104 (user: "호수에 버젓이 개구리가 있는데 올챙이가 잡힌다"): 한살이가 한 항목인 이웃은
+   같은 틱에 여러 단계가 보인다. 먼저 온 것만 받으면 늘 어린 단계가 이기므로, 더 자란 단계로 덮어쓴다. */
+scene.onJournalObservation=(id,point,rank=0)=>{
  const queue=neighborSightingQueue();
- if(queue&&!queue.journal.has(id))queue.journal.set(id,point);
+ if(!queue)return;
+ const seen=queue.journal.get(id);
+ if(seen&&seen.rank>=rank)return;
+ queue.journal.set(id,{x:point.x,y:point.y,rank});
 };
 function observationPhoto(id,screen){
  if(!screen)return null;
@@ -3507,7 +3512,7 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  // Leave enough of this second to show both looks before the next simulation tick.
  const shelfInviteOnScreen=acc<.2?gestureOnScreen:null;
  const t0=performance.now();F.step(next,{visible:tab==='world',held:carry.held,shelterCarry:true,guestEngaged,puddleOnScreen,leafWatch,
-  playerGreetingOnScreen:gestureOnScreen,shelfInviteOnScreen,neighborSightings:sightings?.ids,habitatSightings:sightings?.habitats,creekSightings:sightings?.creek,journalSightings:sightings?.journal.size?[...sightings.journal]:null,allowSquirrelSeeds:!editor});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
+  playerGreetingOnScreen:gestureOnScreen,shelfInviteOnScreen,neighborSightings:sightings?.ids,habitatSightings:sightings?.habitats,creekSightings:sightings?.creek,journalSightings:sightings?.journal.size?[...sightings.journal].map(([id,p])=>[id,{x:p.x,y:p.y}]):null,allowSquirrelSeeds:!editor});adminPerf.tick=adminPerf.tick*.8+(performance.now()-t0)*.2;
  if(carry.held){
   const friend=next.individuals.find(p=>p.id===carry.held);
   if((next.weather.wind>=60||friend?.B<20)&&!F.Objects.shelterNeed(next,friend)){
