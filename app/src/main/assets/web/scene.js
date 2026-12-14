@@ -5512,6 +5512,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const creekConflict=this.streamPreview?.comparing?null:this.streamPreview?.pathConflict??this.creekPlacementConflict;
   if(creekConflict)this.drawEditMarker(c,creekConflict,false);
   if(this.destinationMark){
+   // 1.3.106 (user: "가끔 먹선 동그라미 안 뜰 때, 특히 게임 켜고 처음"): phase는 월드를 그릴 때만 흐른다.
+   // 도감에 머무는 동안 멈춰 있다가 돌아오면 한 번에 뛰어서, 세워 둔 시한을 이미 지나 있었다.
+   // 그래서 시한은 이 표식을 처음 그리는 프레임에 센다.
+   this.destinationMark.until??=this.phase+3;
    if(this.phase>=this.destinationMark.until)this.destinationMark=null;
    else if(!this.inspector&&!this.editing&&!this.streamPreview?.active)
     this.drawLookMarker(c,this.destinationMark.point,1-(this.destinationMark.until-this.phase)/3);
