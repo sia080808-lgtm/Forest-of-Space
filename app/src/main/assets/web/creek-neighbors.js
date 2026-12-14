@@ -32,20 +32,20 @@ const SPECIES=Object.freeze({
  'creek-kingfisher':{
   name:'물총새',host:'creek-moss-log',width:32,duration:25,
   text:'이끼 통나무에 앉아 시냇물을 내려다보는 물총새를 만났어요.',
-  guide:'잔잔한 아침에 이끼 통나무에 앉아요. 물을 바라보다 얕은 물로 퐁 뛰어들고, 다시 통나무로 올라와요.'
+  guide:'잔잔한 아침에 통나무에 앉아 물을 보다가, 얕은 물로 퐁 뛰어들어요.'
  },
  'creek-crayfish':{
   name:'가재',host:'creek-riffle-stone',width:27,duration:28,
   text:'여울 바위 틈에서 집게를 내미는 가재를 만났어요.',
-  guide:'잔잔한 아침, 해 질 무렵이나 비가 갠 뒤 여울 바위 밑에서 기어 나와요. 얕은 물에서 잠시 머물다가 뒷걸음으로 틈에 숨어요.'
+  guide:'비가 갠 뒤나 해 질 무렵 바위 밑에서 기어 나와요. 뒷걸음으로 틈에 숨어요.'
  },
  'creek-minnow':{
   name:'버들치',width:19,text:'시냇물 아래에서 나란히 헤엄치는 버들치를 만났어요.',
-  guide:'잔잔한 낮에는 작은 떼가 여울을 돌아다녀요. 친구가 징검다리를 건너면 잠깐 흩어졌다 다시 모여요.'
+  guide:'잔잔한 낮에 작은 떼가 여울을 돌아다녀요. 친구가 건너면 잠깐 흩어졌다 다시 모여요.'
  },
  'creek-river-snail':{
   name:'다슬기',host:'creek-riffle-stone',width:14,text:'비가 갠 여울 바위에서 천천히 기어가는 다슬기를 만났어요.',
-  guide:'비가 그치고 수위가 내려가면 여울 바위 위로 나와 천천히 기어가요.'
+  guide:'비가 그치고 물이 빠지면 바위 위로 천천히 기어 나와요.'
  }
 });
 const CATALOG=Object.freeze({...HABITATS,...PLANTS,...SPECIES});

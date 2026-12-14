@@ -1236,11 +1236,22 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  click('[data-tab="dex"]');click('[data-dex="regions"]');
  assert.match(page.textContent,/발견한 지역 4 \/ 6/);
  assert.ok(!entry('.region-entry','시냇가').classList.contains('unmet'),'a legacy creek remains discovered');
- assert.match(page.textContent,/만난 작은 이웃 2종/);
- assert.match(page.textContent,/만난 물가 이웃 1 \/ 11/);
- assert.match(page.textContent,/만난 남쪽 숲 이웃 0 \/ 7/);
+ assert.match(page.textContent,/만난 이웃 2 \/ 11/);
+ assert.match(page.textContent,/만난 이웃 1 \/ 11/);
+ assert.match(page.textContent,/만난 이웃 0 \/ 7/);
+ // 1.3.101: 지역 카드 그림은 그 지역을 찍은 장면이고, 아래에 접히는 풍경 목록이 붙는다.
+ const creekFold=[...page.querySelectorAll('.fold')].find(f=>f.textContent.startsWith('시냇가 풍경'));
+ assert.ok(creekFold,'시냇가 풍경 줄');
+ assert.match(creekFold.textContent,/0 \/ 4/);
+ assert.equal(page.querySelectorAll('.spot').length,0,'접혀 있으면 목록을 그리지 않는다');
+ creekFold.click();
+ const spots=[...page.querySelectorAll('.spot')].map(row=>row.querySelector('strong').textContent);
+ assert.deepEqual(spots,['이끼 통나무','여울 바위','물봉선','물수세미']);
+ assert.ok(page.querySelector('.spot').classList.contains('unmet'));
+ [...page.querySelectorAll('.fold')].find(f=>f.textContent.startsWith('시냇가 풍경')).click();
+ assert.equal(page.querySelectorAll('.spot').length,0,'다시 누르면 접힌다');
  assert.ok(!entry('.region-entry','남쪽 숲').classList.contains('unmet'));
- assert.match(entry('.region-entry','남쪽 숲').querySelector('.region-art').style.backgroundImage,/south-guide.webp/);
+ assert.match(entry('.region-entry','남쪽 숲').querySelector('.region-art').style.backgroundImage,/regions\/south.webp/);
  dexIndex();
  assert.match(page.textContent,/만난 이웃 3 \/ 36/);
  assert.match(regionRow('동쪽 호수').textContent,/만난 이웃 1 \/ 11/);
@@ -2041,21 +2052,28 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(win.document.querySelector(shopCard('willow')),null);
  const doc=win.document;
  const openDex=id=>{click('[data-tab="dex"]');click('[data-dex="neighbors"]');if(id)click('[data-dex-region="'+id+'"]');};
- // 바람들판은 아직 잠겨 있어, 지역마다 펼쳐 본 안내 줄의 합은 예전 한 덩어리와 같다.
+ // 1.3.101: '작은 이웃'은 동물만 모으고, 관찰 기록은 그 카드 안에 들어간다(따로 모은 수첩은 없다).
  let guided=0;
  for(const region of ['forest','lakeshore','south','north','creek']){
   openDex(region);
-  assert.ok(doc.getElementById('observation-journal-'+region),region);
+  assert.equal(doc.getElementById('observation-journal-'+region),null,region+' 수첩은 카드 안으로 들어갔다');
   guided+=doc.querySelectorAll('[data-observation-guide]').length;
  }
- assert.equal(guided,37,'all 33 animals, two plants, and two creek habitat cards get guidance');
+ assert.equal(guided,33,'동물 33종만 안내를 받는다');
  openDex(null);
  assert.ok([...doc.querySelectorAll('.dex-region')].find(row=>row.textContent.startsWith('바람들판')).classList.contains('unmet'));
  openDex('creek');
- for(const name of ['다슬기','물봉선','물수세미'])assert.match(doc.getElementById('page').textContent,new RegExp(name));
- assert.match(doc.querySelector('[data-observation-guide="creek-moss-log"] [data-action="show-neighbor"]').getAttribute('aria-label'),/이끼 통나무/);
+ assert.match(doc.getElementById('page').textContent,/다슬기/);
+ for(const name of ['물봉선','물수세미'])assert.ok(!doc.getElementById('page').textContent.includes(name),name+'는 풀이라 이웃이 아니다');
+ assert.equal(doc.querySelector('[data-observation-guide="creek-moss-log"]'),null,'자리는 이웃 카드가 아니다');
+ // 풀과 자리는 '지역 발견'의 시냇가 카드 안에서 본다.
+ click('[data-dex="regions"]');
+ [...doc.querySelectorAll('.fold')].find(f=>f.textContent.startsWith('시냇가 풍경')).click();
+ const spots=[...doc.querySelectorAll('.spot')].map(row=>row.querySelector('strong').textContent);
+ assert.deepEqual(spots,['이끼 통나무','여울 바위','물봉선','물수세미']);
+ openDex('creek');
  const observation=win.document.querySelector('[data-action="neighbor-observation"][data-id="creek-minnow"]');
- assert.match(observation.textContent,/버들치.*아침 · 흐림/);
+ assert.match(observation.textContent,/아침 · 흐림/);
  observation.click();
  assert.equal(win.document.getElementById('world').hidden,false);
  assert.ok(scene.camera.cy>1.65);

@@ -946,7 +946,7 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
  else if(tab==='dex'){page.innerHTML='<h2>숲의 도감</h2><p class="sub">직접 마주친 순간들을 모아요.</p><div class="chips">'+[['species','식물 친구'],['neighbors','작은 이웃'],['regions','지역 발견']].map(([key,label])=>'<button class="chip '+(key===dex?'active':'')+'" data-dex="'+key+'">'+label+'</button>').join('')+'</div>';
   if(dex==='species')page.innerHTML+='<div class="dex-grid">'+F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id)||state.individuals.some(p=>p.species===id)).map(([id,name,latin,desc])=>{const owned=state.individuals.some(p=>p.species===id);return '<button class="dex-card '+(owned?'':'locked')+'" data-action="species" data-species="'+id+'">'+(owned?'<img src="'+portrait(id)+'" data-fit="'+portrait(id)+'" alt="'+name+'">':'<div class="unknown">잎</div>')+'<div>'+name+'</div><small>'+(owned?'우리 정원의 친구':'다음 만남을 기다려요')+'</small></button>';}).join('')+'</div>';
   else if(dex==='neighbors'){
-   dexRegions=neighborRegions();dexNames=neighborNameIndex(dexRegions);
+   dexRegions=neighborRegions();dexNames=neighborNameIndex(dexRegions);dexArt=neighborArtIndex(dexRegions);
    const here=dexRegions.find(r=>r.region===dexRegion&&r.open);
    page.innerHTML+=here?dexRegionPage(here):dexRegionIndex(dexRegions);
    guideMemo={};liveStripKey='';updateNeighborSightings();
@@ -976,17 +976,17 @@ const countSeen=entries=>entries.filter(entry=>entry.met).length;
 function forestNeighbors(){
  const seen=state.objects?.creatures?.seen||{},skillSeen=state.skills?.seen;
  const entries=[
-  ['돌돌이','pillbug','Armadillidium vulgare · 육상 등각류(갑각류)','그늘진 바위틈이 촉촉하거나 곁에 촉촉한 이끼가 있으면 쉬러 와요. 머무는 동안 바위틈 근처 낙엽 분해를 조금(×1.1) 도와요. 친구가 가까이 오면 공처럼 말려요.',!!state.discoveries.neighbor],
-  ['짐꾼개미','ant-body','개미 · 곤충','리들리 곁 낙엽이 있는 마른 땅을 정찰한 뒤 군락을 이뤄요. 숲에 세 군락까지 살며, 낮에 둥지 둘레의 낙엽을 모아 더미로 날라요. 밤이나 비·눈·강풍에는 둥지에서 쉬고, 솜깍지의 감로가 많으면 그 곁을 지켜요.',!!seen.ant],
-  ['톡토기','springtail-rest','Collembola · 톡토기류','촉촉한 낙엽더미에 머물며 그 더미의 분해를 1.25배 도와요. 엘리시가 가까이 있으면 더 잘 찾아와요.',!!seen.springtail],
-  ['잎응애','spidermite','Tetranychus 계열 · 진드기류','덥고 마른 잎(뜨거운 햇살 바위, 목마름)에 자리를 잡고 늘어나면 잎이 지쳐요. 잎이 촉촉해지거나 친구가 잎을 정돈하면 줄어요.',!!seen.mite],
-  ['잎지기','predatory-mite','Phytoseiulus persimilis · 진드기류','잎응애가 실제로 있고 잎이 적당히 촉촉할 때 찾아와 잎응애를 먹어요. 먹이가 없으면 떠나요.',!!seen.keeper],
-  ['뿌리날파리','root-gnat','Bradysia 계열 · 곤충','젖어서 썩어 가는 낙엽에 알을 낳아요. 유충이 그 자리 친구의 뿌리를 귀찮게 해요. 낙엽이 마르면 줄어요.',!!seen.gnat],
-  ['흙지기','soil-mite','Stratiolaelaps scimitus · 진드기류','물이 빠진 촉촉한 흙에서 뿌리날파리 유충과 알을 먹어요. 잎응애는 맡지 않아요.',!!seen.soilmite],
-  ['쏙쏙이','rove-beetle','Dalotia coriaria · 반날개(곤충)','바위틈이나 햇살 바위를 은신처로 삼아 젖은 낙엽의 뿌리날파리 유충을 찾아요. 가끔 바위 뒤로 쏙 숨어요.',!!seen.rove],
-  ['솜깍지','mealybug','알주머니형 깍지벌레 · 곤충','따뜻한 잎 사이에 붙어 영양을 조금 빼앗고, 많아지면 알주머니와 달콤한 감로를 남겨요.',!!seen.mealy],
-  ['점박이','ladybird','Cryptolaemus montrouzieri · 곤충','솜깍지 알주머니가 있을 때 찾아와 살펴본 뒤 유충이 솜깍지를 먹어요. 개미가 감로를 지키면 느려져요.',!!seen.lady],
-  ['작은 거미','mending-spider','거미류','디코가 찢어진 잎을 수선할 때 나와요. 가느다란 거미줄로 찢어진 부분을 꿰매요.',skillSeen?.mendingSpider!=null||skillSeen?.dico!=null]
+  ['돌돌이','pillbug','Armadillidium vulgare · 육상 등각류(갑각류)','촉촉한 바위틈에 쉬러 와요. 친구가 가까이 오면 공처럼 몸을 말아요.',!!state.discoveries.neighbor],
+  ['짐꾼개미','ant-body','개미 · 곤충','리들리 곁에 둥지를 틀고, 낮에 둘레의 낙엽을 물어 날라요. 밤이나 궂은 날에는 둥지에서 쉬어요.',!!seen.ant],
+  ['톡토기','springtail-rest','Collembola · 톡토기류','촉촉한 낙엽더미에 모여 낙엽이 흙이 되는 걸 도와요. 엘리시가 가까이 있으면 더 잘 찾아와요.',!!seen.springtail],
+  ['잎응애','spidermite','Tetranychus 계열 · 진드기류','덥고 마른 잎에 자리를 잡아요. 잎이 촉촉해지거나 친구가 잎을 정돈하면 줄어요.',!!seen.mite],
+  ['잎지기','predatory-mite','Phytoseiulus persimilis · 진드기류','잎응애가 있는 촉촉한 잎을 찾아와 잡아먹어요. 먹이가 없으면 떠나요.',!!seen.keeper],
+  ['뿌리날파리','root-gnat','Bradysia 계열 · 곤충','젖어서 썩어 가는 낙엽에 알을 낳아요. 낙엽이 마르면 줄어요.',!!seen.gnat],
+  ['흙지기','soil-mite','Stratiolaelaps scimitus · 진드기류','물이 빠진 촉촉한 흙에서 뿌리날파리의 알과 유충을 먹어요.',!!seen.soilmite],
+  ['쏙쏙이','rove-beetle','Dalotia coriaria · 반날개(곤충)','젖은 낙엽에서 뿌리날파리 유충을 찾아요. 가끔 바위 뒤로 쏙 숨어요.',!!seen.rove],
+  ['솜깍지','mealybug','알주머니형 깍지벌레 · 곤충','따뜻한 잎 사이에 붙어요. 많아지면 알주머니와 달콤한 감로를 남겨요.',!!seen.mealy],
+  ['점박이','ladybird','Cryptolaemus montrouzieri · 곤충','솜깍지가 많아지면 찾아와요. 유충이 솜깍지를 먹어요.',!!seen.lady],
+  ['작은 거미','mending-spider','거미류','디코가 찢어진 잎을 수선할 때 나와요. 가는 거미줄로 찢어진 데를 꿰매요.',skillSeen?.mendingSpider!=null||skillSeen?.dico!=null]
  ];
  return entries.map(([name,pic,classification,description,met])=>({
   kind:pic,name,description,met,classification,picture:'assets/forest/creatures/'+pic+'.png'
@@ -996,12 +996,12 @@ function lakeNeighbors(){
  const seen=state.world?.lake?.seen||{};
  const entries=[
   ['소금쟁이','strider','긴 다리로 물 위를 미끄러지듯 맴돌아요. 큰비와 강풍에는 숨어요.',['strider']],
-  ['물달팽이','snail','물가 가까이 기어 다니다가 시든 수련을 먹어 치워요.',['snail']],
-  ['개구리','frog','봄 물가의 알이 올챙이를 거쳐 개구리가 돼요. 수련 잎에 앉거나 갈대 사이에 숨었다가 슬쩍 고개를 내밀어요.',['eggs','tadpole','frog']],
-  ['잠자리','dragonfly','여름 아침 부들 줄기에서 애벌레가 날개를 말리고 날아올라요. 물가를 돌다가 가까이 날아오른 모기를 공중에서 낚아채요.',['nymph','dragonfly']],
-  ['물방개','beetle','여름 물속을 천천히 헤엄쳐요. 가끔 올챙이를 먹어요.',['beetle']],
-  ['송사리','medaka','여름 물 위를 작은 떼로 헤엄치며 장구벌레를 먹어요. 큰 물고기가 다가오면 흩어지고, 때때로 수련 아래에 몸을 숨겨요.',['medaka']],
-  ['장구벌레','larva','잔잔한 여름날 얕은 물가에 모여요. 일부는 잉어와 송사리의 먹이가 되고, 살아남은 장구벌레는 물속 번데기를 거쳐 모기로 자라요. 성충은 잠깐 물 위를 날아요.',['larva','pupa','mosquito']]
+  ['물달팽이','snail','물가를 기어 다니다가 시든 수련을 먹어요.',['snail']],
+  ['개구리','frog','봄 물가의 알이 올챙이를 거쳐 개구리가 돼요. 수련 잎이나 갈대 사이에 앉아 있어요.',['eggs','tadpole','frog']],
+  ['잠자리','dragonfly','여름 아침 부들 줄기에서 애벌레가 날아올라요. 물가를 돌며 모기를 낚아채요.',['nymph','dragonfly']],
+  ['물방개','beetle','여름 물속을 천천히 헤엄쳐요.',['beetle']],
+  ['송사리','medaka','여름 물 위를 작은 떼로 헤엄쳐요. 큰 물고기가 오면 흩어졌다 다시 모여요.',['medaka']],
+  ['장구벌레','larva','잔잔한 여름 얕은 물가에 모여요. 살아남으면 번데기를 거쳐 모기가 돼요.',['larva','pupa','mosquito']]
  ];
  return [...entries.map(([name,pic,description,kinds])=>({
   kind:pic,name,description,met:kinds.some(kind=>seen[kind]!=null),picture:'assets/forest/lake/life-'+pic+'.png',frames:6
@@ -1009,14 +1009,14 @@ function lakeNeighbors(){
   kind:'lake-fireflies',name:'반딧불이',description:'맑고 바람이 잔잔한 여름밤, 호숫가에서 작은 빛을 반짝여요.',
   met:!!state.discoveries['lake-fireflies'],picture:'assets/forest/creatures/firefly.png'
  },
- observedNeighbor('lake-carp','잉어','호수를 넓게 헤엄치며 진흙 속 작은 먹이를 찾아요. 장구벌레가 많이 모이면 한 마리 건져 먹고, 잔잔한 날에는 수면 밖으로 뛰어오르기도 해요.','assets/forest/lake/life-carp.png',12),
- observedNeighbor('lake-catfish','메기','낮에는 갈대 가까운 물밑에서 쉬어요. 밤에는 호수 안쪽을 돌아다니며 가까이 온 송사리를 사냥해요. 깊이 잠수한 자리에는 작은 기포가 올라와요.','assets/forest/lake/life-catfish.png',12),
- observedNeighbor('shore-bird','작은 새','바람이 잔잔한 아침이면 호숫가 여기저기에 내려앉아 물을 마셔요. 가끔 얕은 물에서 날개를 적셔요. 근처에 앉을 만한 가지가 있으면 잠시 쉬며 지저귀어요.','assets/forest/creatures/shore-bird.png')];
+ observedNeighbor('lake-carp','잉어','호수를 넓게 헤엄치며 바닥의 먹이를 찾아요. 잔잔한 날에는 수면 밖으로 뛰어올라요.','assets/forest/lake/life-carp.png',12),
+ observedNeighbor('lake-catfish','메기','낮에는 갈대 가까운 물밑에서 쉬고, 밤에 호수 안쪽을 돌아다녀요.','assets/forest/lake/life-catfish.png',12),
+ observedNeighbor('shore-bird','작은 새','바람이 잔잔한 아침이면 호숫가에 내려앉아 물을 마셔요. 가끔 얕은 물에서 날개를 적셔요.','assets/forest/creatures/shore-bird.png')];
 }
 function meadowNeighbors(){
  return [
-  observedNeighbor('meadow-cricket','귀뚜라미','잔잔한 가을 저녁과 밤, 빈터의 풀 곁에서 잠깐 울어요. 한 번 뛰어오른 뒤 잠시 머물다 풀 안으로 들어가요.','assets/forest/creatures/cricket.png'),
-  observedNeighbor('meadow-butterfly','나비','봄에 풀잎 위 애벌레와 매달린 번데기를 볼 수 있어요. 자란 나비는 잔잔한 봄과 여름에 빈터를 찾아와요.','assets/forest/creatures/butterfly.png'),
+  observedNeighbor('meadow-cricket','귀뚜라미','잔잔한 가을 저녁과 밤, 빈터의 풀 곁에서 잠깐 울어요.','assets/forest/creatures/cricket.png'),
+  observedNeighbor('meadow-butterfly','나비','봄에 애벌레와 번데기를 볼 수 있어요. 자란 나비는 잔잔한 봄여름 빈터를 찾아와요.','assets/forest/creatures/butterfly.png'),
   ...Object.entries(ForestSouthNeighbors.SPECIES).map(([kind,entry])=>
    observedNeighbor(ForestSouthNeighbors.sightingId(kind),entry.name,entry.guide,ForestSouthNeighbors.imagePath(kind),6))
  ];
@@ -1032,7 +1032,7 @@ function creekGroups(){
  const creek=globalThis.ForestCreekNeighbors;
  const list=defs=>Object.entries(defs).map(([id,data])=>observedNeighbor(id,data.name,data.guide,creek.artPath(id)));
  return {region:'creek',name:'시냇가',open:F.World.streamPreviewOpen(state),
-  species:list(creek.SPECIES),places:[...list(creek.HABITATS),...list(creek.PLANTS)],
+  species:list(creek.SPECIES),
   trail:F.World.creekDiscoverable(state),
   locked:F.World.creekDiscoverable(state)?'남쪽 숲 끝에서 들리는 물소리를 따라가 보세요.':'남쪽 숲이 열리면 시냇가로 이어지는 길을 찾을 수 있어요.'};
 }
@@ -1054,10 +1054,12 @@ function neighborRegions(){
    locked:'시냇가를 지나 바람들판이 열리면 만날 수 있어요.'}
  ];
 }
-const neighborNameIndex=regions=>Object.fromEntries(regions.flatMap(r=>
- [...(r.places??[]),...r.species].map(entry=>[entry.kind,entry.name])));
-const regionTally=r=>[r.places?.length?'발견한 자리 '+countSeen(r.places)+' / '+r.places.length:'',
- r.species.length?'만난 이웃 '+countSeen(r.species)+' / '+r.species.length:r.note??''].filter(Boolean).join(' · ');
+const neighborArtIndex=regions=>Object.fromEntries(regions.flatMap(r=>
+ r.species.map(entry=>[entry.kind,{picture:entry.picture,frames:entry.frames}])));
+const neighborNameIndex=regions=>Object.fromEntries([
+ ...regions.flatMap(r=>r.species.map(entry=>[entry.kind,entry.name])),
+ ...Object.entries(ForestRegionScenery.CATALOG).map(([id,entry])=>[id,entry.name])]);
+const regionTally=r=>r.species.length?'만난 이웃 '+countSeen(r.species)+' / '+r.species.length:r.note??'';
 function dexRegionIndex(regions){
  const all=regions.flatMap(r=>r.species);
  return '<p class="sub">만난 이웃 '+countSeen(all)+' / '+all.length+'</p>'
@@ -1069,38 +1071,39 @@ function dexRegionIndex(regions){
     +(r.trail?creekTrailButton:'')).join('');
 }
 function dexRegionPage(r){
- const all=dexRegions.flatMap(x=>[...(x.places??[]),...x.species]);
  return '<button class="text-button" data-action="dex-region-back">‹ 지역 목록</button>'
   +'<h3>'+escape(r.name)+'</h3><p class="sub">'+escape(regionTally(r))+'</p>'
   +(r.region==='creek'?'<button class="secondary" data-action="show-creek">시냇가 둘러보기</button>':'')
-  +observationJournal(r.region,r.name,[...(r.places??[]),...r.species],all)
-  +(r.places??[]).map(entry=>neighborCard({...entry,unseenLabel:'아직 발견하지 못했어요'},r.region)).join('')
-  +r.species.map(entry=>neighborCard(entry,r.region)).join('');
+  +r.species.map(entry=>neighborCard(entry,r.region)).join('')
+  +visitorList(r);
 }
 function observationRows(region){
  return (region==='creek'?state.world.creekObservations:state.world.neighborObservations?.[region])??{};
 }
-function observationJournal(region,place,entries,neighbors=entries){
- const observations=observationRows(region),listed=new Set(entries.map(entry=>entry.kind));
- const seenElsewhere=neighbors.filter(entry=>!listed.has(entry.kind)&&Object.hasOwn(observations,entry.kind));
- const rows=[...entries,...seenElsewhere].map(({kind,name,met})=>{
-  const row=observations[kind];
-  if(!row){
-   const note=met?'다시 만나면 본 자리가 기록돼요.':'아직 관찰 기록이 없어요.';
-   return '<li><div><strong>'+escape(name)+'</strong><small>'+note+'</small></div></li>';
-  }
-  const link=(visit,caption,first=false)=>{
-   const label=escape(ForestToday.observationLabel(visit));
-   return '<button type="button" data-action="neighbor-observation" data-region="'+region+'" data-id="'+kind+'"'+
-    (first?' data-first="true"':'')+' aria-label="'+escape(name)+' '+caption+' 자리 보기 · '+label+'">'+
-    '<span>'+(first?'':'<strong>'+escape(name)+'</strong>')+'<small>'+caption+' · '+label+'</small></span>'+icon('arrow')+'</button>';
-  };
-  return '<li>'+link(row,row.first?.tick===row.tick?'첫 관찰':'마지막 관찰')+
-   (row.first&&row.first.tick!==row.tick?link(row.first,'첫 관찰',true):'')+'</li>';
- });
- const heading='observation-journal-'+region;
- return '<section class="observation-journal" aria-labelledby="'+heading+'"><h4 id="'+heading+'">'+place+' 관찰 수첩</h4>'
-  +(rows.length?'<ul>'+rows.join('')+'</ul>':'<p class="sub">아직 관찰 기록이 없어요.</p>')+'</section>';
+/* 1.3.101 (user: "도감에서 관찰수첩은 밑에 케릭터 카드랑 합쳐져서 표현되었으면"): 관찰 기록을 따로 모아 두면
+   같은 이름이 두 번 나오고 대부분 '아직 관찰 기록이 없어요' 줄만 쌓인다. 이제 그 이웃 카드 안에 들어가고,
+   기록이 없으면 줄도 없다. */
+function observationLines(region,kind,name){
+ const row=observationRows(region)[kind];
+ if(!row)return '';
+ const link=(visit,caption,first)=>{
+  const label=escape(ForestToday.observationLabel(visit));
+  return '<button type="button" data-action="neighbor-observation" data-region="'+region+'" data-id="'+kind+'"'+
+   (first?' data-first="true"':'')+' aria-label="'+escape(name)+' '+caption+' 자리 보기 · '+label+'">'+
+   '<span><b>'+caption+'</b><small>'+label+'</small></span>'+icon('arrow')+'</button>';
+ };
+ const earlier=row.first&&row.first.tick!==row.tick;
+ return '<div class="nb-log">'+(earlier?link(row.first,'첫 관찰',true):'')
+  +link(row,earlier?'마지막 관찰':'첫 관찰',false)+'</div>';
+}
+// 이 지역에서 봤지만 카드는 다른 지역에 있는 이웃은 한 줄로 남긴다.
+function visitorList(r){
+ const listed=new Set(r.species.map(entry=>entry.kind));
+ const rows=Object.keys(observationRows(r.region)).filter(id=>!listed.has(id)&&dexNames[id]);
+ if(!rows.length)return '';
+ return '<h4 class="dex-visitors">여기서 본 다른 이웃</h4>'
+  +rows.map(id=>'<div class="panel nb-visitor"><strong>'+escape(dexNames[id])+'</strong>'
+   +observationLines(r.region,id,dexNames[id])+'</div>').join('');
 }
 function observedNeighbor(kind,name,description,picture,frames){
  return {kind,name,description,picture,frames,met:!!state.discoveries[kind]};
@@ -1122,6 +1125,7 @@ function neighborCard({kind,name,description,met,picture,frames,classification,u
   +'</h3><p>'+description+'</p>'+(classification?'<p class="sub">'+classification+' · 도감 그림은 확대 표현이에요.</p>':'')
   +(stages?'<ol class="neighbor-stages" aria-label="성장 단계">'+stages.map(([label,file,frames])=>
    '<li>'+neighborArt('assets/forest/'+file,'',frames)+'<span>'+label+'</span></li>').join('')+'</ol>':'')
+  +observationLines(region,kind,name)
   +'<div data-observation-guide="'+kind+'" data-region="'+region+'" data-name="'+escape(name)+'">'
   +'<div class="neighbor-sighting" data-neighbor-sighting="'+kind+'" hidden><p></p>'
   +'<button class="secondary" data-action="show-neighbor" data-id="'+kind+'" aria-label="'+escape(name)+' 지금 보러 가기">지금 보러 가기</button></div>'
@@ -1129,17 +1133,21 @@ function neighborCard({kind,name,description,met,picture,frames,classification,u
   +'<button class="secondary" data-action="show-observation-area" data-id="'+kind+'" hidden></button></div>'
   +'</div></div></div>';
 }
-let guideMemo={},dexRegions=[],dexNames={},liveStripKey='';
+let guideMemo={},dexRegions=[],dexNames={},dexArt={},liveStripKey='';
+const sceneryOpen=new Set();
 const liveObservationGuide=()=>ForestObservationGuide.live(state,F,guideMemo);
 function refreshLiveStrip(sightings){
  const box=$('dex-live');if(!box)return;
- const rows=[...sightings].filter(([id])=>dexNames[id]);
+ // 1.3.101 (user: "지금 보이는 이웃에서 해당 이웃 그래픽도 보여줬으면"): 작은 캐릭터 카드로 보여 준다.
+ // 풀·바위 같은 풍경은 늘 그 자리에 있으니 '지금 보이는'에 올리지 않는다(dexArt에 동물만 들어 있다).
+ const rows=[...sightings].filter(([id])=>dexArt[id]);
  const key=rows.map(([id])=>id).join(',');
  if(key===liveStripKey)return;
  liveStripKey=key;box.hidden=!rows.length;
- box.innerHTML=rows.length?'<h4>지금 보이는 이웃</h4><div>'+rows.map(([id,found])=>
-  '<button class="secondary" data-action="dex-live" data-id="'+id+'" aria-label="'+escape(dexNames[id])+' 지금 보러 가기">'
-  +escape(dexNames[id])+'<small>'+escape(found.place)+'</small></button>').join('')+'</div>':'';
+ box.innerHTML=rows.length?'<h4>지금 보이는 이웃</h4><div class="live-strip">'+rows.map(([id,found])=>
+  '<button class="live-card" data-action="dex-live" data-id="'+id+'" aria-label="'+escape(dexNames[id])+' 지금 보러 가기">'
+  +neighborArt(dexArt[id].picture,'',dexArt[id].frames)
+  +'<strong>'+escape(dexNames[id])+'</strong><small>'+escape(found.place)+'</small></button>').join('')+'</div>':'';
 }
 function updateNeighborSightings(sightings=liveObservationGuide()){
  refreshLiveStrip(sightings);
@@ -1192,31 +1200,57 @@ function showSpeciesGuide(id){
  dialog(species[1],species[2]+'\n\n'+species[3]+skillText(id)+traitText(id)+'\n\n'+clue+
   (known?'':'\n'+F.Recruitment.goal(state,id)),buttons);
 }
+/* 1.3.101 (user: "ㅇㅇ을 지나면 뭐 나와요 이러는데, 오브젝트는 옮길 수 있거든"): 지역 설명은 못 옮기는 것만 적는다.
+   샘터·쉼터·돌선반·바위쉼터·통나무·고성 잔해까지 전부 꾸미기에서 옮기고 보관할 수 있어서, 그 위치로 지역을 설명하면
+   보관하는 순간 거짓말이 된다. 땅과 물, 계절, 길의 방향만 쓴다. */
+function sceneryRow(region,entry){
+ const met=!!state.discoveries[entry.id],row=met?observationRows(region)[entry.id]:null;
+ const note=escape(entry.note)+(row?' · '+escape(ForestToday.observationLabel(row)):met?'':' · 아직 못 봤어요');
+ const tag=row?'button':'div';
+ return '<'+tag+' class="spot'+(met?'':' unmet')+'"'
+  +(row?' type="button" data-action="neighbor-observation" data-region="'+region+'" data-id="'+entry.id+'"'
+   +' aria-label="'+escape(entry.name)+' 본 자리 보기"':'')+'>'
+  +neighborArt(entry.art,'')+'<span><strong>'+escape(entry.name)+'</strong><small>'+note+'</small></span>'
+  +(row?icon('arrow'):'')+'</'+tag+'>';
+}
+function sceneryFold(region,name){
+ const rows=ForestRegionScenery.list(region);
+ if(!rows.length)return '';
+ const open=sceneryOpen.has(region),seen=rows.filter(entry=>state.discoveries[entry.id]).length;
+ return '<button class="fold'+(open?' open':'')+'" data-action="dex-scenery" data-region="'+region+'"'
+  +' aria-expanded="'+open+'"><strong>'+escape(name)+' 풍경</strong><small>'+seen+' / '+rows.length+'</small>'
+  +icon('arrow')+'</button>'+(open?rows.map(entry=>sceneryRow(region,entry)).join(''):'');
+}
+const sceneryTally=region=>{
+ const rows=ForestRegionScenery.list(region);
+ return rows.length?' · 발견한 풍경 '+rows.filter(entry=>state.discoveries[entry.id]).length+' / '+rows.length:'';
+};
 function regionCards(){
  const lake=lakeNeighbors(),meadow=meadowNeighbors(),wind=windMeadowNeighbors();
  const regions=[
-  ['forest','이끼의 숲','assets/forest/garden.png','22% 16%;background-size:150%',
-   '처음 친구들과 정원을 꾸린 숲이에요. 샘터와 쉼터, 이끼와 바위가 고사리 덤불 사이에 있어요.',
-   '함께 지내는 친구 '+state.individuals.filter(p=>p.active).length+'명 · 만난 작은 이웃 '+countSeen(forestNeighbors())+'종',''],
-  ['lakeshore','동쪽 호수','assets/forest/lake/lake-floor.png','50% 50%',
-   '수련이 피고 얕은 물가에는 작은 개구리밥이 떠요. 친구들이 물을 마시고, 추운 겨울에는 언 호수 위를 걸어요.',
-   '만난 물가 이웃 '+countSeen(lake)+' / '+lake.length,'첫 봄이 지나야 호숫길을 열 수 있어요.'],
-  ['south','남쪽 숲','assets/forest/south-guide.webp','50% 50%',
-   '호수 아래로 바위쉼터와 돌선반을 지나면 넓은 빈터가 나와요. 북쪽 숲길도 함께 이어져요.'+
-   (F.World.streamPreviewOpen(state)?' 시냇가에는 이끼 통나무와 여울 바위가 있어요.':''),
-   '만난 남쪽 숲 이웃 '+countSeen(meadow)+' / '+meadow.length,'동쪽 호수를 열고 첫 여름을 보내면 길이 드러나요.'],
-  ['creek','시냇가','assets/forest/creek-neighbors/moss-log.webp','50% 50%',
-   '이끼 통나무와 여울 바위 곁에서 친구들이 쉬어 가요.','','남쪽 숲 끝에서 물소리가 들려요.'],
-  ['meadow','바람들판','assets/forest/wind-meadow-ruined-arch.webp','50% 50%',
-   '은빛 억새 사이로 돌 아치가 보이고, 친구들과 같은 양치식물인 야생 더피들이 흙 속에서 양분을 모아요.',
-   '만난 바람들판 이웃 '+countSeen(wind)+' / '+wind.length,'시냇가에서 서로 다른 날에 이틀 활동한 뒤 다시 물가를 찾아와 보세요.'],
+  ['forest','이끼의 숲','assets/forest/regions/forest.webp','50% 50%',
+   '처음 친구들과 함께 지내기 시작한 숲이에요. 고사리 덤불이 가장자리를 둘러요.',
+   '함께 지내는 친구 '+state.individuals.filter(p=>p.active).length+'명 · 만난 이웃 '+countSeen(forestNeighbors())+' / '+forestNeighbors().length+sceneryTally('forest'),''],
+  ['lakeshore','동쪽 호수','assets/forest/regions/lakeshore.webp','50% 50%',
+   '숲 동쪽으로 넓게 펼쳐진 물이에요. 여름에는 수련이 피고, 추운 겨울에는 얼어붙어 그 위를 걸어요.',
+   '만난 이웃 '+countSeen(lake)+' / '+lake.length+sceneryTally('lakeshore'),'첫 봄이 지나야 호숫길을 열 수 있어요.'],
+  ['south','남쪽 숲','assets/forest/regions/south.webp','50% 50%',
+   '호수 아래로 이어지는 넓은 숲이에요. 가을 저녁이면 빈터에서 풀벌레 소리가 들려요. 북쪽 숲길도 함께 이어져요.',
+   '만난 이웃 '+countSeen(meadow)+' / '+meadow.length+sceneryTally('south'),'동쪽 호수를 열고 첫 여름을 보내면 길이 드러나요.'],
+  ['creek','시냇가','assets/forest/regions/creek.webp','50% 50%',
+   '남쪽 숲 끝에서 물소리를 따라가면 나와요. 비가 오면 물이 불어 건너기 어려워져요.',
+   (creekGroups()?'만난 이웃 '+countSeen(creekGroups().species)+' / '+creekGroups().species.length:'')+sceneryTally('creek'),
+   '남쪽 숲 끝에서 물소리가 들려요.'],
+  ['meadow','바람들판','assets/forest/regions/meadow.webp','50% 50%',
+   '은빛 억새가 바람에 눕는 넓은 들판이에요. 가을에 이삭이 패고, 야생 더피가 흙 속에서 양분을 모아요.',
+   '만난 이웃 '+countSeen(wind)+' / '+wind.length+sceneryTally('meadow'),'시냇가에서 서로 다른 날에 이틀 활동한 뒤 다시 물가를 찾아와 보세요.'],
   ['lower','들판 아래 구간','assets/forest/wind-meadow-silvergrass.webp','50% 50%',
    '바람들판 아래쪽으로 이어지는 산책길이에요.','','바람들판 끝에서 다음 길이 이어져요.']
  ];
  const owned=F.World.withOwnedAreas(state);
  return '<p class="sub">발견한 지역 '+regions.filter(([id])=>F.World.areaOpen(owned,id)).length+' / '+regions.length+'</p>'
   +regions.map(([id,name,pic,pos,desc,note,hint])=>{
-   if(F.World.areaOpen(owned,id))return '<div class="panel region-entry"><div class="region-art" style="background-image:url('+pic+');background-position:'+pos+'"></div><h3>'+name+'</h3><p>'+desc+'</p>'+(note?'<p class="sub">'+note+'</p>':'')+(id==='creek'&&F.World.areaOpen(state,'creek')?'<button class="secondary" data-action="show-creek">시냇가 둘러보기</button>':'')+'</div>';
+   if(F.World.areaOpen(owned,id))return '<div class="panel region-entry"><div class="region-art" style="background-image:url('+pic+');background-position:'+pos+'"></div><h3>'+name+'</h3><p>'+desc+'</p>'+(note?'<p class="sub">'+note+'</p>':'')+(id==='creek'&&F.World.areaOpen(state,'creek')?'<button class="secondary" data-action="show-creek">시냇가 둘러보기</button>':'')+sceneryFold(id,name)+'</div>';
    const offer=F.regionUnlock(state,id);
    const findTrail=offer.available&&(offer.ready||id==='meadow'&&state.world.creekActivityDays?.length)?'<button class="secondary" data-action="find-region-trail" data-id="'+id+'">길 찾아가기</button>':'';
    return '<div class="panel region-entry unmet"><div class="region-art" aria-hidden="true"><span>?</span></div><h3>'+name+' <span class="badge">햇볕 '+offer.price+'</span></h3><p class="sub">'+escape(offer.waiting||hint)+'</p>'+findTrail+'</div>';
@@ -3170,6 +3204,10 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   return;
  }
  if(a==='dex-region-back'&&tab==='dex'&&dex==='neighbors'){dexRegion=null;renderPage();return;}
+ if(a==='dex-scenery'&&tab==='dex'&&dex==='regions'){
+  const region=b.dataset.region;
+  if(sceneryOpen.has(region))sceneryOpen.delete(region);else sceneryOpen.add(region);
+  renderPage();return;}
  if(a==='dex-live'&&tab==='dex'&&dex==='neighbors'){
   const found=liveObservationGuide().get(b.dataset.id);
   if(found)showObservationPoint(found.point);else renderPage();

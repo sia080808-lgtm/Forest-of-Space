@@ -1955,6 +1955,7 @@ class ForestScene {
    if(art){c.drawImage(art,x,y,180,63);this.rememberSprite(c,'patch',shelf.id,art,[x,y,180,63]);}
   }
   if(shelf.flip)c.restore();
+  this.scenery('south-stone-shelf',{x:shelf.x,y:shelf.y},18);
  }
  swimPet(p,pose,phase,night){
   const c=this.ctx,s=this.state(),x=pose.x*this.w,y=pose.y*this.h,size=this.petSize(p);
@@ -2573,6 +2574,7 @@ class ForestScene {
   // The high-resolution tiles keep the original padded footprint and the entrance anchors.
   this.drawStoneSeason(this.ctx,atlas,atlas.width/2,atlas.height/2,
    t.x-50*sx,t.y-20*t.sy,600*sx,380*t.sy,pick,season);
+  this.scenery('south-rock-shelter',{x:t.x,y:t.y},26);
  }
  shelterThresholdArt(im,winter){
   const cache=this.shelterThresholdTiles??=new WeakMap();
@@ -2676,6 +2678,8 @@ class ForestScene {
  }
  shelterDebug(){if(!this.inspector?.scenario?.startsWith('SH'))return;const c=this.ctx,s=this.state(),Sh=Forest.Shelter;c.save();c.font='8px sans-serif';for(const f of s.shelters.facilities){const poly=Sh.polygon(f),a=Sh.ledger(s,f);c.strokeStyle='#4b8169';c.beginPath();poly.forEach((q,i)=>i?c.lineTo(q.x*360,q.y*576):c.moveTo(q.x*360,q.y*576));c.closePath();c.stroke();const t=Sh.transform(f);c.fillStyle='#334d40';c.fillText((a.used/4)+' used / '+(a.reserved/4)+' reserved / '+a.total/4,t.x+25,t.y+184);}for(const p of s.individuals){const b=Sh.bounds(p);c.strokeStyle=Sh.inside(s,p)?'#538661':'#b37a4d';c.strokeRect(b.left*360,b.top*576,(b.right-b.left)*360,(b.bottom-b.top)*576);}c.restore();}
 
+ // 1.3.101: 지역의 풍경(풀·바위·유적)도 실제로 그려진 자리에서 도감에 남는다.
+ scenery(id,point,lift=0){(this.scenerySightings??=[]).push([id,point,lift]);}
  observeJournal(id,point,lift=0){
   if(!this.journalSeen||this.journalSeen.has(id)||!Number.isFinite(point?.x)||!Number.isFinite(point?.y))return;
   const screen=this.camera.screen({x:point.x,y:point.y-lift/this.h});
@@ -2971,6 +2975,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   for(const id of stages.keys())if(!lilies.some(l=>l.id===id))stages.delete(id);
   for(const l of lilies){
    let stage=W.lilyStage(s,l);
+   if(stage&&stage!=='sink'&&stage!=='wither')this.scenery('lake-lily',{x:l.x,y:l.y},13);
    if(stage==='full'||stage==='half'){
     if(tk==='night'||tk==='deep'||s.weather.kind==='rain'&&s.weather.intensity>=.6)stage='bud';
     else if(stage==='full'&&(tk==='dusk'||tk==='dawn'))stage='half';
@@ -4081,6 +4086,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const drawAt=(at,paintMeadow)=>meadowLayers.push({at,paintMeadow});
   const archWidth=.77,openingAnchor=.589,archHeight=archWidth*w*stonework.height/stonework.width/h;
   const archLeft=arch&&arch.x-archWidth*(arch.flip?1-openingAnchor:openingAnchor);
+  if(playing&&arch)this.scenery('wind-arch',{x:arch.x,y:arch.y},archHeight*h*.5);
+  if(playing)for(const tuft of cover.slice(0,20))this.scenery('wind-silvergrass',{x:tuft.x,y:tuft.y},tuft.width*62);
   const drawArch=()=>{
    c.save();c.translate(arch.x*w,arch.y*h);
    if(arch.flip)c.scale(-1,1);
@@ -4102,6 +4109,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const art=this.assets[stone.id];if(!art)continue;
    const width=stone.width*w,height=width*art.height/art.width;
    if(!overlapsView(view,stone.x-width*.51/w,stone.y-height/h,stone.x+width*.51/w,stone.y+.025))continue;
+   if(playing&&stone!==draft)this.scenery(stone.id===ruins.STEPS?'wind-steps':'wind-wall',{x:stone.x,y:stone.y},height*.5);
    const isSteps=stone.id===ruins.STEPS,depth=isSteps?ruins.top(stone).y-.003:stone.y;
    ForestSurfaces.wash(c,stone.x*w,stone.y*h,width*.43,8,'92,87,67',.18,2.2);
    drawAt(depth,()=>{
@@ -4373,6 +4381,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const baseX=x+dx,baseY=y+dy;
    const depth=W.waterD(baseX,baseY);
    if(depth>=.98)continue;
+   this.scenery('lake-duckweed',{x:baseX,y:baseY},6);
    let pushX=0,pushY=0,strongest=0;
    for(const q of wakes){
     const vx=baseX*w-q.x,vy=baseY*h-q.y;
@@ -4421,7 +4430,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     this.drawLilies(c,w,h);if(!ice){if(!reedCover)this.drawReeds(c,s,w,h,view,cal,false,fish?.reedWave,reedLayers);this.drawLakeLife(c,w,h,view,fish?.carpBite,frogs,refuge);this.drawLakeLeaves(c,w,h,this.lakeLeaves);}
     if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,true,ForestEffects.canvas);
    }
-   for(const [x,y,i,sz,flip] of ForestScene.FERNS){const im=A['fern'+i];if(!im)continue;const k=sz*.55,dw=im.width*k,dh=im.height*k;c.save();c.translate(x*w,y*h);if(flip)c.scale(-1,1);this.seasonal('fern'+i,f=>c.drawImage(f,-dw/2,-dh,dw,dh));c.restore();}}
+   for(const [x,y,i,sz,flip] of ForestScene.FERNS){const im=A['fern'+i];if(!im)continue;const k=sz*.55,dw=im.width*k,dh=im.height*k;c.save();c.translate(x*w,y*h);if(flip)c.scale(-1,1);this.seasonal('fern'+i,f=>c.drawImage(f,-dw/2,-dh,dw,dh));c.restore();this.scenery('forest-ferns',{x,y},dh*.5);}}
   else{this.prepareShelter();c.drawImage(this.shelterPaper,0,0,w,h);}}
  // the fern frame: fixed to the screen edges at today's size (where the garden's edge ferns sat in the default view),
  // drawn over the floor and under every object and friend. It does not move or scale with the camera.
@@ -4785,6 +4794,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.dialogueScreenHeight=interactions?Math.min(this.camera.visibleHeight,this.dialogueBottom?.()??this.vh):0;
   this.journalSeen=interactions&&!this.paused&&!this.camera.overview&&this.onJournalObservation?new Set():null;
   this.windMeadowSightings=null;
+  this.scenerySightings=null;
   const leaves=globalThis.ForestLakeLeaves;
   this.lakeLeaves=[];
   this.shoreFish=[];
@@ -5079,6 +5089,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(cricket?.opacity>.4)observe('meadow-cricket',cricket);
    observe('meadow-butterfly',butterfly?.opacity>.4?butterfly:youngButterfly?.point);
    for(const [id,point,lift] of this.windMeadowSightings??[])observe(id,point,lift);
+   for(const [id,point,lift] of this.scenerySightings??[])observe(id,point,lift);
    for(const pose of southPoses)if(pose.opacity>.45&&!pose.behindTree){
     const lift=pose.lift+south.SPECIES[pose.kind].size*.24;
     observe(south.sightingId(pose.kind),pose,lift);

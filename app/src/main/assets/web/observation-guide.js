@@ -143,6 +143,11 @@ function guide(s,F,kind,region,sightings){
  if(locked)return {text:locked};
  if(region==='meadow')return windGuide(s,F,kind)??{text:'지금은 모습을 볼 수 없어요.'};
  if(region==='lakeshore'&&W.frozen(s))return {text:'호수가 녹으면 물가에서 다시 관찰할 수 있어요.'};
+ /* 1.3.101 (user: "오브젝트는 옮길 수 있거든"): 사물에 기대는 이웃은 그 사물을 보관하면 아예 오지 않는다.
+    성벽 도마뱀의 noRuins와 같은 방식으로, 그때는 사물을 다시 놓아 달라고 말한다. */
+ const host=Creek.SPECIES[kind]?.host;
+ if(host&&Creek.storedBanks(s).some(bank=>bank.id===host))
+  return {text:(Creek.CATALOG[host]?.name??'그 자리')+'를 시냇가에 다시 놓아 주면 거기서 만날 수 있어요.'};
  const habitat=soilHabitats[kind]&&F.Objects.patch(s,soilHabitats[kind])||
   sightings.get(Creek.SPECIES[kind]?.host)?.point;
  const place=habitat||(region==='lakeshore'?{x:W.LAKE.cx-W.LAKE.ru,y:W.LAKE.cy}:
