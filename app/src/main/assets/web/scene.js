@@ -915,20 +915,23 @@ class ForestScene {
     배치 표식과 다른 그림이어야 한다. 채운 타원과 십자 조준 대신, 먹빛 테두리가 번져 나가며 옅어지는 고리를 둔다. */
  drawLookMarker(c,p,life=1){
   const x=p.x*this.w,y=p.y*this.h,scale=this.camera.scale;
-  const ease=t=>1-Math.pow(1-Math.max(0,Math.min(1,t)),2);
+  const ease=t=>1-Math.pow(1-t,2);
+  const fade=Math.max(0,Math.min(1,(1-life)*4));
   c.save();
   c.translate(x,y);c.scale(1/scale,1/scale);
-  for(const delay of [0,.28]){
-   const t=ease((life-delay)/(1-delay));
-   if(t<=0||t>=1)continue;
+  for(const delay of [0,.5]){
+   const cycle=life*3-delay; // 3초 동안 1초에 한 번씩 번진다
+   if(cycle<=0)continue;
+   const t=ease(cycle-Math.floor(cycle));
    c.beginPath();c.ellipse(0,0,19+t*34,6+t*11,0,0,Math.PI*2);
-   c.strokeStyle='#fff9e8';c.globalAlpha=.34*(1-t);c.lineWidth=4;c.stroke();
-   c.strokeStyle='#4a5f42';c.globalAlpha=.62*(1-t);c.lineWidth=2;c.stroke();
+   c.strokeStyle='#fff9e8';c.globalAlpha=.34*(1-t)*fade;c.lineWidth=4;c.stroke();
+   c.strokeStyle='#4a5f42';c.globalAlpha=.62*(1-t)*fade;c.lineWidth=2;c.stroke();
   }
-  c.globalAlpha=1;
+  c.globalAlpha=fade;
   c.beginPath();c.ellipse(0,0,19,6,0,0,Math.PI*2);
   c.strokeStyle='#fff9e8';c.lineWidth=4.5;c.stroke();
   c.strokeStyle='#4a5f42';c.lineWidth=2;c.stroke();
+  c.globalAlpha=1;
   c.restore();
  }
  drawReedGuide(c,s,view){
