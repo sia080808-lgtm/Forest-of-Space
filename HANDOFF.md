@@ -14,6 +14,9 @@
 - **앞으로의 규칙(`AGENTS.md`):** 새 생명체·지역·사물은 같은 PR에서 도감까지 넣는다. 작은 이웃은 동물만, 식물 캐릭터는 '식물 친구', 지역의 풀·바위·유적은 지역 카드의 '풍경'. 지역 설명에 옮길 수 있는 사물의 위치를 쓰지 않는다.
 - 저장 스키마·규칙 식별자 불변(`neighborObservations`에 풍경 id가 더해질 뿐).
 
+- CI에서 셋이 깨져 같은 PR에서 고쳤다: 가짜 그림판으로 그리는 테스트가 `scenery` 없는 context를 넘겨서 `this.scenery?.()`로, `lake-` 접두사 게이트가 기존 `lake-carp`·`lake-catfish`까지 막아서 새 id를 `lakeshore-`로 바꾸고 그 접두사만 호수 해금에 걸었다, `tools/bake-region-art.cjs`의 검수용 로컬 서버가 요청으로 경로를 만들어 CodeQL이 경로 주입으로 봤다(내줄 파일을 미리 훑어 Map에 담고 그 목록만 보낸다, 다시 돌려 지역 그림 5장이 그대로 구워지는 것을 확인).
+- 병합·릴리스: [PR #327](https://github.com/sia080808-lgtm/Forest-of-Space/pull/327) main 병합 `661434e14ac1fa48dbe3a76fe69d23f20716616e`(사용자 "ㄱㄱ"; head `179eb9f` 기준 simulation·CodeQL 성공, main에서도 셋 다 성공). 병합본 트리가 검수한 트리와 같다. 프리릴리스 v1.3.101 `Forest-of-Space-1.3.101.apk` 86,618,236 bytes, SHA-256 `71ee9bd52464ef5574f1934a65f652de73d52a7485bcbac57932039095f2400d` — 내려받은 파일·`.sha256` 자산·GitHub digest 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.101, APK 안 `region-scenery.js`·지역 그림 5장·썸네일 2장 포함 확인.
+
 검증: 관련 자동 검사 221개(새 `region-scenery` 4개 포함)와 DOM UI 통과. 같은 중립 저장을 393px Chromium 일반 월드에서 열어 카메라 9곳으로 돌려 풍경 8종이 실제로 발견에 기록되는 것을 확인했다(수련은 그 저장에 하나도 없어 미확인). 페이지 높이: 작은 이웃 목록 1,043 → 1,169px, 시냇가 3,006 → 1,528px, 지역 발견 2,276 → 2,901px(풍경 하나 펼친 상태), 콘솔 오류 0. 전체는 CI. Android 실기기 미검증.
 
 ---
