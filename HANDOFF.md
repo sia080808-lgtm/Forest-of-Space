@@ -7,6 +7,8 @@
 - **호수에 비치던 수양버들 그림자 삭제(`drawTreeReflections`).** 그 그림자는 호수 모양으로 잘라 내는데 나무 밑동은 물가 바깥 땅에 있어서, 전부 잘리지 않게 호수 가운데 쪽으로 가로 27%·세로 43% 밀어 둔 그림이었다. 구조상 나무와 맞을 수 없어 사용자 판단대로 없앴다. 빗물 웅덩이의 반영(`puddleReflection`)은 웅덩이 곁 0.27 안의 나무만 웅덩이 안에서 비추므로 그대로 둔다.
 - 저장 스키마·규칙 식별자 불변. 관찰 수첩에 남는 좌표만 실제 그려진 높이로 바뀐다.
 
+- 병합·릴리스: [PR #329](https://github.com/sia080808-lgtm/Forest-of-Space/pull/329) main 병합 `a74ea44a476f0e87a737a0e3b022ff62946ad39c`(사용자 "ㄱㄱ"; head `5fa6f46` 기준 simulation·CodeQL 성공, main에서도 셋 다 성공). 병합본 트리가 검수한 트리와 같다. 프리릴리스 v1.3.103 `Forest-of-Space-1.3.103.apk` 86,618,236 bytes, SHA-256 `88c4bb7a589c588d4677ccda68f5d604c71840920a1d590a4e9a5522702b6494` — 내려받은 파일·`.sha256` 자산·GitHub digest 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.103, APK 안 `scene.js`에 `drawTreeReflections` 0건 확인.
+
 검증: `render`·`lake`·`trees`·`tree-wind`·`region-scenery`·`wind-meadow-dex`·`creek-android`·`package` 146개 통과. 실제 도감 버튼을 눌러 다섯 지역에서 표식이 화면 정중앙(기기화소 393, 636)에 찍히는 것과 파장만 남는 것을 확인했다. 콘솔 오류 0. 전체는 CI. Android 실기기 미검증.
 
 ---
