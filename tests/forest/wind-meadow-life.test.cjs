@@ -40,6 +40,30 @@ test('a random meadow flock stays put until a nearby walking friend flushes it',
  a.equal(update(event,s).visit,undefined);
 });
 
+test('1.3.100: an everyday meadow walk draws the flock, and fog is weather enough for it',()=>{
+ const s=F.create(0,25);
+ for(const id of F.World.ADMIN_AREAS.slice(0,-1))A.run(F,s,'area',id,true);
+ A.run(F,s,'weather','fog');A.run(F,s,'wind',46);
+ s.worldTick=1;
+ const p=s.individuals[0];
+ // No stroll at all: before 1.3.100 only the one-off `stroll.windMeadow` sightseeing walk counted,
+ // so the flock disappeared from a save for good once every friend had taken that walk once.
+ Object.assign(p,{x:1.56,y:3.30,motion:{distance:.04,destination:{x:1.56,y:3.88}}});
+ a.ok(update(null,s)?.visit,'억새밭을 걷기만 해도 내려앉는다');
+ A.run(F,s,'wind',52);
+ a.equal(update(null,s),null,'바람이 거세면 오지 않는다');
+ A.run(F,s,'wind',46);A.run(F,s,'weather','rain');
+ a.equal(update(null,s),null,'비 오는 날에는 오지 않는다');
+ A.run(F,s,'weather','fog');
+ s.worldTick=535;
+ a.ok(update(null,s)?.visit,'한낮 끝까지는 온다');
+ s.worldTick=545;
+ a.equal(update(null,s),null,'해 질 녘에는 오지 않는다');
+ s.worldTick=1;
+ p.motion.distance=0;
+ a.equal(update(null,s)?.visit,undefined,'서 있기만 하는 친구는 부르지 않는다');
+});
+
 test('a gust moves down the grass in sequence and lets the first clump recover',()=>{
  const upper={x:1.48,y:3.05},lower={x:1.64,y:4.55};
  a.ok(Life.gust(upper,3.60,0,27)>.17);
