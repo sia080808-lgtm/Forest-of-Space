@@ -45,9 +45,9 @@ test('scenery reaches the dex and the region journal, and survives a save round 
 
 test('a locked region records none of its scenery',()=>{
  const s=F.create(62,4);s.started=true;
- F.step(s,{visible:true,neighborSightings:new Set(['lake-lily','wind-silvergrass','south-rock-shelter']),
-  journalSightings:[['lake-lily',{x:2.2,y:.5}],['wind-silvergrass',{x:1.58,y:3.9}]]});
- for(const id of ['lake-lily','wind-silvergrass','south-rock-shelter'])a.equal(s.discoveries[id],undefined,id);
+ F.step(s,{visible:true,neighborSightings:new Set(['lakeshore-lily','wind-silvergrass','south-rock-shelter']),
+  journalSightings:[['lakeshore-lily',{x:2.2,y:.5}],['wind-silvergrass',{x:1.58,y:3.9}]]});
+ for(const id of ['lakeshore-lily','wind-silvergrass','south-rock-shelter'])a.equal(s.discoveries[id],undefined,id);
  a.equal(s.world.neighborObservations,undefined);
  F.valid(s);
 });

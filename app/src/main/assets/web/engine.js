@@ -298,7 +298,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  // These sightings were visible in the live scene before this tick began.
  if(visible&&neighborSightings)for(const id of neighborSightings){
   if(Object.hasOwn(NEIGHBOR_SIGHTING_TEXT,id)&&(!id.startsWith('south-')||World.southOpen(s))&&
-   (!id.startsWith('wind-')||World.areaOpen(s,'meadow'))&&(!id.startsWith('lake-')||World.lakeOpen(s))&&
+   (!id.startsWith('wind-')||World.areaOpen(s,'meadow'))&&(!id.startsWith('lakeshore-')||World.lakeOpen(s))&&
    (!id.startsWith('creek-')||World.streamPreviewOpen(s))){
    discovery(s,id,NEIGHBOR_SIGHTING_TEXT[id],true);
   }

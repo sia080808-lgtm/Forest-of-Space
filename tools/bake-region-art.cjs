@@ -12,7 +12,9 @@ const SHOTS=[
  ['south',{z:1.00,cx:2.45,cy:1.42}],['creek',{z:1.15,cx:1.58,cy:2.45}],
  ['meadow',{z:.95,cx:1.58,cy:4.12}]];
 (async()=>{
- const server=http.createServer((q,r)=>{const p=path.join(ROOT,decodeURIComponent(q.url.split('?')[0]));
+ // 검수용 로컬 서버라도 ROOT 밖은 내주지 않는다.
+ const server=http.createServer((q,r)=>{const p=path.resolve(ROOT,'.'+decodeURIComponent(q.url.split('?')[0]));
+  if(p!==ROOT&&!p.startsWith(ROOT+path.sep))return r.writeHead(403).end();
   fs.readFile(p,(e,d)=>e?r.writeHead(404).end():r.writeHead(200,{'Content-Type':T[path.extname(p)]||'application/octet-stream'}).end(d));});
  await new Promise(r=>server.listen(0,r));
  const port=server.address().port;

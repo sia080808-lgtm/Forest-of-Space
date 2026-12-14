@@ -11,9 +11,9 @@
 const CATALOG=Object.freeze({
  'forest-ferns':{name:'고사리 덤불',art:'assets/forest/ferns/fern-1.png',
   text:'숲 가장자리의 고사리 덤불을 들여다봤어요.',note:'숲 가장자리에 둘러 자라요'},
- 'lake-lily':{name:'수련',art:'assets/forest/lake/lily-full.png',
+ 'lakeshore-lily':{name:'수련',art:'assets/forest/lake/lily-full.png',
   text:'호수에 핀 수련을 봤어요.',note:'여름 호수에 피었다가 가을에 잠겨요'},
- 'lake-duckweed':{name:'개구리밥',art:'assets/forest/dex/scene-duckweed.png',
+ 'lakeshore-duckweed':{name:'개구리밥',art:'assets/forest/dex/scene-duckweed.png',
   text:'호숫가에 뜬 개구리밥을 봤어요.',note:'얕은 물가에 작게 떠다녀요'},
  'south-stone-shelf':{name:'돌선반',art:'assets/forest/stone-shelf.webp',
   text:'남쪽 숲의 돌선반을 봤어요.',note:'둘이 나란히 앉아 쉬어요'},
@@ -39,7 +39,7 @@ for(const id of Object.keys(CATALOG))if(id.startsWith('creek-')){
 }
 const REGIONS=Object.freeze({
  forest:['forest-ferns'],
- lakeshore:['lake-lily','lake-duckweed'],
+ lakeshore:['lakeshore-lily','lakeshore-duckweed'],
  south:['south-stone-shelf','south-rock-shelter'],
  creek:['creek-moss-log','creek-riffle-stone','creek-touch-me-not','creek-watermilfoil'],
  meadow:['wind-silvergrass','wind-arch','wind-wall','wind-steps']
