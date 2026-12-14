@@ -4020,8 +4020,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.restore();
   }
   c.save();c.translate(14.5*scale,Math.min(-1,-222*scale+sink)-g.hop);
-  c.rotate(g.sway+g.flutter+.82*g.fold);
-  c.scale(1,1-.4*g.fold);
+  // 1.3.105 (user: "자더라도 낮에 들어갔을 때랑 똑같이"): 잘 때만 잎을 눕히고 납작하게 누르던 것을 없앤다.
+  // 이제 자는 모습은 낮에 흙으로 들어갈 때와 같다 — 잎을 세운 채 가라앉는다.
+  c.rotate(g.sway+g.flutter);
   c.drawImage(atlas,256,0,288,256,-28.5*scale,-227*scale,288*scale,256*scale);
   c.restore();
   c.restore();
