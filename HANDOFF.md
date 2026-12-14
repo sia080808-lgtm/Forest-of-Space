@@ -10,6 +10,8 @@
 - 멧새 떼 방문 **3회 → 18회**(가을 한 철당 0.5 → 3회). 고치기 전 3회는 모두 첫해 가을의 그 일회성 산책이었고 둘째 해는 0이었다. 고친 뒤에는 해마다 돌아온다.
 
 검증: 새 `wind-meadow-life` 1.3.100 검사(첫 산책이 아닌 평범한 산책·안개·바람 52·비·한낮 끝·서 있는 친구 — 고치기 전 코드는 실패), `wind-meadow-life`·`wind-meadow-dex`·`render`·`fortress-ruins`·`package` 83개와 DOM UI 통과. 같은 저장(둘째 해 가을, 리들리가 `areaVisit` 산책 중)을 393×800 Chromium 일반 월드에서 1배속 40초씩 전후 비교: 멧새가 그려진 프레임 0 → 747, 도감 발견·관찰 수첩 ✗ → ✓. 화면 `world-after.png`(억새 이삭 위 세 마리, 한 마리는 날아오름). 전체는 CI. Android 실기기 미검증.
+- 병합·릴리스: [PR #325](https://github.com/sia080808-lgtm/Forest-of-Space/pull/325) main 병합 `c134b3eaa552a6b09de67f634e35147868f7cb11`(사용자 "ㄱㄱ"; head `7351e77` 기준 CodeQL 3종 success, 전체 테스트는 main에서 success). 프리릴리스 v1.3.100 `Forest-of-Space-1.3.100.apk` 85,646,769 bytes, SHA-256 `0dd2c714fd8aa613ca7341c1b59a5913a9baca80fa9a000c9520411ae792084e` — 내려받은 파일·`.sha256` 자산·GitHub digest 일치, 인증서 `f807cfca…7e3d`(기존 설치와 같음), versionName 1.3.100, APK 안 `wind-meadow-life.js`에 `DAY_END=540,WIND_LIMIT=50` 있고 옛 `stroll?.windMeadow` 조건은 남지 않음 확인.
+- 미완료: Android 실기기 설치·성능, 가을 아침 억새밭에서 실제로 멧새가 내려앉는지 확인.
 
 ---
 
