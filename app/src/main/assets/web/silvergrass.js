@@ -332,7 +332,7 @@ function validate(s){
  if(seedbed!==undefined&&(!seedbed||!Number.isSafeInteger(seedbed.year)||seedbed.year<2||
   !Array.isArray(seedbed.sites)||seedbed.sites.length>GOBI_SITE_LIMIT||seedbed.sites.some(p=>!p||
   !Number.isFinite(p.x)||!Number.isFinite(p.y)||!dryGround(p,World.SOUTH_SCROLL_END,.06))))
-  throw Error('고비가 파헤친 흙의 기록을 확인해 주세요.');
+  throw Error('더피가 파헤친 흙의 기록을 확인해 주세요.');
 }
 // x, y, horizontal spread, depth spread, tuft count, typical width.
 const WIND_MEADOW_BEDS=[

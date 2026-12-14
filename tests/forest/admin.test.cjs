@@ -47,7 +47,8 @@ test('admin can open the south walk and return friends safely when closing it',(
  a.equal(W.travelBounds(s).y1,W.SOUTH_SCROLL_END);
  a.equal(F.Space.walkable(s,point),true);
  a.equal(F.Space.placement(s,s.individuals[0].id,point,false).ok,false);
- a.equal(W.regionAt(s,point),undefined);
+ // 1.3.99: 억새밭도 제 이름을 가진 지역이다. 걷기·배치가 쓰는 bounds는 위에서 그대로임을 확인했다.
+ a.equal(W.regionAt(s,point),'meadow');
  Object.assign(s.individuals[0],W.WIND_MEADOW.rest);
  F.valid(s);
  const saved=F.migrate(JSON.parse(JSON.stringify(s)),0);

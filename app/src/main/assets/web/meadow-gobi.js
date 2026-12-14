@@ -5,6 +5,17 @@
 })(globalThis,function(World,Env,Space,Puddles,Ruins){
 'use strict';
 
+// 도감 항목. 조건은 숫자가 아니라 풍경으로 적는다(시냇가 카탈로그와 같은 형식).
+const CATALOG=Object.freeze({
+ 'wind-gobi':Object.freeze({
+  name:'더피',classification:'Osmunda 계열 · 고비과(양치식물)',art:'assets/forest/dex/wind-gobi.png',
+  text:'바람들판의 억새 사이에서 흙을 파고 있는 더피를 만났어요.',
+  guide:'억새밭에 다섯이 살아요. 촉촉하고 얼지 않은 흙에 몸을 묻고 물과 양분을 천천히 모은 뒤, 나온 자리에 작은 양분더미를 남겨요. 더미는 하루쯤 남아 있다가 서서히 흙으로 돌아가고, 그 사이 친구들이 와서 먹어요. 가까이 사는 더피끼리 모이면 둥글게 돌며 잎을 살랑이고, 해가 지면 돌담이나 아치 그늘에 몸을 말고 자요.',
+  absent:'지금은 흙 속에 들어가 있어요. 잎 끝만 땅 위에 남아 있어요.'
+ })
+});
+// 몸이 읽히는 문턱. scene.js가 depth<.994일 때만 몸통을 그리고, 그 직전에는 눈만 남는다.
+const VISIBLE_DEPTH=.9;
 const HOMES=Object.freeze([
  {x:1.09,y:3.37},{x:1.80,y:3.49},{x:.98,y:3.77},{x:2.12,y:3.84},{x:1.16,y:4.42}
 ]);
@@ -479,7 +490,7 @@ function validate(s){
     g.play.watch.since<g.play.start||g.play.watch.last<g.play.watch.since||g.play.watch.last>=g.play.until||
     g.play.watch.last>s.worldTick||g.play.watch.layout>s.layoutRevision||
     !g.play.ids.includes(g.play.watch.reply))))
-  throw Error('억새숲 고비 기록을 확인해 주세요.');
+  throw Error('억새숲 더피 기록을 확인해 주세요.');
 }
 
 function playFlutter(play,a,time){
@@ -518,5 +529,5 @@ function poses(s,time,reduced){
  });
 }
 
-return {step,validate,isPile,piles,pile,hasPile,poses,moundFullness,noticeMeal,watchPlay,aidPlan,leaveAid,aidView};
+return {step,validate,isPile,piles,pile,hasPile,poses,moundFullness,noticeMeal,watchPlay,aidPlan,leaveAid,aidView,CATALOG,HOMES,VISIBLE_DEPTH};
 });

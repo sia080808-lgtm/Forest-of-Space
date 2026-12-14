@@ -4180,11 +4180,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // Paint behind the actual grass, even during takeoff and landing. Lift reveals the bird.
    if(overlapsView(view,bird.x-.08,top-.045,bird.x+.08,top+.025))
     drawAt(bird.grassDepth-.001,()=>life.paint(c,this.assets.windMeadowBunting,bird,w,h));
+   // 떼 전체가 한 항목이라 실제로 보이는 첫 마리만 센다. 날아오르는 순간도 이 종의 장면이다.
+   if(bird.alpha>.4)(this.windMeadowSightings??=[]).push(['wind-bunting',{x:bird.x,y:bird.y},bird.lift]);
   }
   if(playing&&life&&this.windMeadowLizardRig&&this.assets.windMeadowLizard){
    const pose=life.lizard(this.windMeadowLizard?.visit,time,s.settings.reducedMotion);
    if(pose&&overlapsView(view,pose.x-.12,pose.y-.07,pose.x+.12,pose.y+.02))
     drawAt(pose.depth,()=>life.paintLizard(c,this.assets.windMeadowLizard,this.windMeadowLizardRig,pose,w,h));
+   if(pose)(this.windMeadowSightings??=[]).push(['wind-lizard',{x:pose.x,y:pose.y},6]);
   }
   const aid=Forest.MeadowGobi.aidView(s,time,s.settings.reducedMotion);
   for(const q of aid.leaves)if(overlapsView(view,q.x-.05,q.y-.025,q.x+.05,q.y+.02))
@@ -4206,6 +4209,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   for(const gobi of gobiPoses){
    if(overlapsView(view,gobi.x-.08,gobi.y-.12,gobi.x+.08,gobi.y+.02))
     drawAt(gobi.y,()=>this.paintMeadowGobi(c,w,h,gobi));
+   if(gobi.depth<Forest.MeadowGobi.VISIBLE_DEPTH)
+    (this.windMeadowSightings??=[]).push(['wind-gobi',{x:gobi.x,y:gobi.y},8]);
   }
   if(!layers)for(const layer of meadowLayers.sort((a,b)=>a.at-b.at))layer.paintMeadow();
  }
@@ -4779,6 +4784,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const interactions=s.mode==='game'&&!this.inspector&&!this.editing&&!this.carry&&this.dialogueEnabled?.();
   this.dialogueScreenHeight=interactions?Math.min(this.camera.visibleHeight,this.dialogueBottom?.()??this.vh):0;
   this.journalSeen=interactions&&!this.paused&&!this.camera.overview&&this.onJournalObservation?new Set():null;
+  this.windMeadowSightings=null;
   const leaves=globalThis.ForestLakeLeaves;
   this.lakeLeaves=[];
   this.shoreFish=[];
@@ -5072,6 +5078,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    for(const carrier of this.antCarriers??[])observe('ant-leaf-carry',carrier,0,carrier);
    if(cricket?.opacity>.4)observe('meadow-cricket',cricket);
    observe('meadow-butterfly',butterfly?.opacity>.4?butterfly:youngButterfly?.point);
+   for(const [id,point,lift] of this.windMeadowSightings??[])observe(id,point,lift);
    for(const pose of southPoses)if(pose.opacity>.45&&!pose.behindTree){
     const lift=pose.lift+south.SPECIES[pose.kind].size*.24;
     observe(south.sightingId(pose.kind),pose,lift);

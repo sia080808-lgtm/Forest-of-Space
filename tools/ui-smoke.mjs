@@ -1203,15 +1203,26 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  const st=getState(),page=win.document.getElementById('page');
  const entry=(type,name)=>[...page.querySelectorAll(type)].find(card=>card.querySelector('h3').textContent.startsWith(name));
  st.objects.creatures.seen={ant:1};
- click('[data-tab="dex"]');click('[data-dex="neighbors"]');
- const forest=[...page.querySelectorAll('.forest-neighbors .neighbour-entry')];
+ const dexIndex=()=>{click('[data-tab="dex"]');click('[data-dex="neighbors"]');};
+ const openRegion=id=>{dexIndex();click('[data-dex-region="'+id+'"]');};
+ const regionRow=name=>[...page.querySelectorAll('.dex-region')].find(row=>row.textContent.startsWith(name));
+ dexIndex();
+ assert.match(page.textContent,/만난 이웃 1 \/ 36/);
+ // 1.3.99: 아직 못 연 지역은 줄 하나로만 말한다. 전에는 호수 이웃 11장이 '열리면 만날 수 있어요' 아래 그대로 깔렸다.
+ assert.equal(page.querySelectorAll('.neighbour-entry').length,0,'지역 목록에는 카드를 그리지 않는다');
+ for(const name of ['동쪽 호수','남쪽 숲','바람들판']){
+  assert.ok(regionRow(name).classList.contains('unmet'),name);
+  assert.equal(page.querySelector('[data-dex-region="'+({'동쪽 호수':'lakeshore','남쪽 숲':'south','바람들판':'meadow'})[name]+'"]'),null,name);
+ }
+ openRegion('forest');
+ const forest=[...page.querySelectorAll('.neighbour-entry')];
  assert.equal(forest.length,11);
  assert.equal(forest.filter(card=>!card.classList.contains('unmet')).length,1);
  assert.ok(forest.every(card=>card.querySelector('img')));
- assert.match(page.textContent,/만난 이웃 1 \/ 33/);
+ assert.match(page.textContent,/만난 이웃 1 \/ 11/);
  assert.ok(entry('.neighbour-entry','작은 거미').classList.contains('unmet'));
- assert.ok(entry('.lake-entry','반딧불이').classList.contains('unmet'));
- assert.equal(entry('.lake-entry','개구리').querySelector('.neighbor-stages'),null);
+ click('[data-action="dex-region-back"]');
+ assert.ok(regionRow('이끼의 숲'),'뒤로 가면 지역 목록으로 돌아온다');
  click('[data-dex="regions"]');
  assert.match(page.textContent,/발견한 지역 1 \/ 6/);
  assert.ok(entry('.region-entry','남쪽 숲').classList.contains('unmet'));
@@ -1230,17 +1241,24 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  assert.match(page.textContent,/만난 남쪽 숲 이웃 0 \/ 7/);
  assert.ok(!entry('.region-entry','남쪽 숲').classList.contains('unmet'));
  assert.match(entry('.region-entry','남쪽 숲').querySelector('.region-art').style.backgroundImage,/south-guide.webp/);
- click('[data-dex="neighbors"]');
+ dexIndex();
+ assert.match(page.textContent,/만난 이웃 3 \/ 36/);
+ assert.match(regionRow('동쪽 호수').textContent,/만난 이웃 1 \/ 11/);
+ openRegion('forest');
  assert.equal(entry('.neighbour-entry','작은 거미').querySelector('img').alt,'작은 거미');
- assert.equal(entry('.lake-entry','반딧불이').querySelector('img').alt,'반딧불이');
- assert.match(page.textContent,/만난 이웃 3 \/ 33/);
- assert.match(page.textContent,/만난 물가 이웃 1 \/ 11/);
+ openRegion('lakeshore');
+ assert.equal(entry('.neighbour-entry','반딧불이').querySelector('img').alt,'반딧불이');
+ assert.ok(entry('.neighbour-entry','개구리').classList.contains('unmet'));
+ assert.equal(entry('.neighbour-entry','개구리').querySelector('.neighbor-stages'),null);
  const newNeighbors=['잉어','메기','작은 새','귀뚜라미','나비'];
- for(const name of [...newNeighbors,'방아깨비','육지달팽이','고슴도치','청설모','도롱뇽']){
+ const unmetArt=names=>{for(const name of names){
   const card=entry('.neighbour-entry',name);
   assert.ok(card.classList.contains('unmet'),name);
   assert.ok(fs.existsSync(web+card.querySelector('img').dataset.fit),name);
- }
+ }};
+ unmetArt(['잉어','메기','작은 새']);
+ openRegion('south');
+ unmetArt(['귀뚜라미','나비','방아깨비','육지달팽이','고슴도치','청설모','도롱뇽']);
  const restoreAdmin=!win.document.getElementById('admin-tool').hidden;
  if(restoreAdmin){click('#settings');click('[data-action="admin-mode"]');}
  click('[data-tab="world"]');
@@ -1277,11 +1295,14 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  drawNear({x:.585,y:1.766});win.__qa.tick(now+=1000);
  assert.ok(saved.discoveries['meadow-butterfly']);
  importSave(saved);
- click('[data-tab="dex"]');click('[data-dex="neighbors"]');
- for(const name of newNeighbors)assert.equal(entry('.neighbour-entry',name).querySelector('img').alt,name);
- assert.match(page.textContent,/만난 이웃 8 \/ 33/);
- assert.match(page.textContent,/만난 물가 이웃 4 \/ 11/);
- assert.match(page.textContent,/만난 남쪽 숲 이웃 2 \/ 7/);
+ dexIndex();
+ assert.match(page.textContent,/만난 이웃 8 \/ 36/);
+ assert.match(regionRow('동쪽 호수').textContent,/만난 이웃 4 \/ 11/);
+ assert.match(regionRow('남쪽 숲').textContent,/만난 이웃 2 \/ 7/);
+ openRegion('lakeshore');
+ for(const name of ['잉어','메기','작은 새'])assert.equal(entry('.neighbour-entry',name).querySelector('img').alt,name);
+ openRegion('south');
+ for(const name of ['귀뚜라미','나비'])assert.equal(entry('.neighbour-entry',name).querySelector('img').alt,name);
  const stages=(name,labels)=>{
   const row=entry('.neighbour-entry',name).querySelector('.neighbor-stages');
   assert.deepEqual([...row.querySelectorAll('li span')].map(item=>item.textContent),labels);
@@ -1291,7 +1312,7 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  const withLakeStages=F.clone(saved);
  Object.assign(withLakeStages.world.lake.seen,{eggs:14824,nymph:14824,pupa:14824});
  importSave(withLakeStages);
- click('[data-tab="dex"]');click('[data-dex="neighbors"]');
+ openRegion('lakeshore');
  stages('개구리',['알','올챙이','개구리']);
  stages('잠자리',['애벌레','잠자리']);
  stages('장구벌레',['장구벌레','번데기','모기']);
@@ -1812,10 +1833,18 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const frog={id:'qa-frog',kind:'frog',born:3600,x:2.32,y:.47};
  const dragonfly={id:'qa-dragonfly',kind:'dragonfly',born:3600,x:1.65,y:.62};
  s.world.lake.life=[frog,dragonfly];
- click('[data-tab="dex"]');click('[data-dex="neighbors"]');
+ const toRegion=id=>{click('[data-tab="dex"]');click('[data-dex="neighbors"]');click('[data-dex-region="'+id+'"]');};
  const row=kind=>doc.querySelector('[data-neighbor-sighting="'+kind+'"]');
- const dragonflyButton=row('dragonfly').querySelector('button');
+ // 1.3.99: 지금 보이는 이웃은 지역 목록 맨 위에 모인다. 전에는 스물한 화면 아래 카드에만 있었다.
+ click('[data-tab="dex"]');click('[data-dex="neighbors"]');
+ const strip=doc.getElementById('dex-live');
+ assert.equal(strip.hidden,false);
+ assert.match(strip.textContent,/돌돌이이끼의 숲/);
+ assert.match(strip.textContent,/개구리동쪽 호수/);
+ toRegion('forest');
  assert.match(row('pillbug').textContent,/지금 이끼의 숲에 있어요/);
+ toRegion('lakeshore');
+ const dragonflyButton=row('dragonfly').querySelector('button');
  assert.match(row('frog').textContent,/지금 동쪽 호수에 있어요/);
  assert.equal(row('dragonfly').hidden,false);
  s.weather.wind=60;win.__qa.update();
@@ -2010,12 +2039,20 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="editor-mode"][data-id="shop"]');click(category('plant'));
  for(const kind of ['reed','creek-touch-me-not','creek-watermilfoil'])assert.ok(win.document.querySelector(shopCard(kind)));
  assert.equal(win.document.querySelector(shopCard('willow')),null);
- click('[data-tab="dex"]');click('[data-dex="neighbors"]');
- for(const region of ['forest','lakeshore','south','north','creek'])assert.ok(win.document.getElementById('observation-journal-'+region));
  const doc=win.document;
- const entries=doc.querySelectorAll('[data-observation-guide]');
- assert.equal(entries.length,37,'all 33 animals, two plants, and two creek habitat cards get guidance');
- for(const name of ['다슬기','물봉선','물수세미'])assert.match(doc.getElementById('observation-journal-creek').parentElement.textContent,new RegExp(name));
+ const openDex=id=>{click('[data-tab="dex"]');click('[data-dex="neighbors"]');if(id)click('[data-dex-region="'+id+'"]');};
+ // 바람들판은 아직 잠겨 있어, 지역마다 펼쳐 본 안내 줄의 합은 예전 한 덩어리와 같다.
+ let guided=0;
+ for(const region of ['forest','lakeshore','south','north','creek']){
+  openDex(region);
+  assert.ok(doc.getElementById('observation-journal-'+region),region);
+  guided+=doc.querySelectorAll('[data-observation-guide]').length;
+ }
+ assert.equal(guided,37,'all 33 animals, two plants, and two creek habitat cards get guidance');
+ openDex(null);
+ assert.ok([...doc.querySelectorAll('.dex-region')].find(row=>row.textContent.startsWith('바람들판')).classList.contains('unmet'));
+ openDex('creek');
+ for(const name of ['다슬기','물봉선','물수세미'])assert.match(doc.getElementById('page').textContent,new RegExp(name));
  assert.match(doc.querySelector('[data-observation-guide="creek-moss-log"] [data-action="show-neighbor"]').getAttribute('aria-label'),/이끼 통나무/);
  const observation=win.document.querySelector('[data-action="neighbor-observation"][data-id="creek-minnow"]');
  assert.match(observation.textContent,/버들치.*아침 · 흐림/);
