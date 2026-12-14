@@ -911,6 +911,29 @@ class ForestScene {
   c.beginPath();c.moveTo(-2,0);c.lineTo(2,0);c.moveTo(0,-2);c.lineTo(0,2);c.stroke();
   c.restore();
  }
+ /* 1.3.102 (user: "지금 보이는 이웃 클릭하면 왜 꾸미기 기능의 자리배치 원이 뜨냐"): '여기서 봤어요'는 꾸미기의
+    배치 표식과 다른 그림이어야 한다. 채운 타원과 십자 조준 대신, 먹빛 테두리가 번져 나가며 옅어지는 고리를 둔다. */
+ drawLookMarker(c,p,life=1){
+  const x=p.x*this.w,y=p.y*this.h,scale=this.camera.scale;
+  const ease=t=>1-Math.pow(1-t,2);
+  const fade=Math.max(0,Math.min(1,(1-life)*4));
+  c.save();
+  c.translate(x,y);c.scale(1/scale,1/scale);
+  for(const delay of [0,.5]){
+   const cycle=life*3-delay; // 3초 동안 1초에 한 번씩 번진다
+   if(cycle<=0)continue;
+   const t=ease(cycle-Math.floor(cycle));
+   c.beginPath();c.ellipse(0,0,19+t*34,6+t*11,0,0,Math.PI*2);
+   c.strokeStyle='#fff9e8';c.globalAlpha=.34*(1-t)*fade;c.lineWidth=4;c.stroke();
+   c.strokeStyle='#4a5f42';c.globalAlpha=.62*(1-t)*fade;c.lineWidth=2;c.stroke();
+  }
+  c.globalAlpha=fade;
+  c.beginPath();c.ellipse(0,0,19,6,0,0,Math.PI*2);
+  c.strokeStyle='#fff9e8';c.lineWidth=4.5;c.stroke();
+  c.strokeStyle='#4a5f42';c.lineWidth=2;c.stroke();
+  c.globalAlpha=1;
+  c.restore();
+ }
  drawReedGuide(c,s,view){
   const W=Forest.World,R=W.Reeds,id=this.shopPreview?.id??this.restorePreview?.id??(this.editing?this.selectedPatch:null);
   if(!R.is(id)||!R.ready(s,id))return;
@@ -5501,7 +5524,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(creekConflict)this.drawEditMarker(c,creekConflict,false);
   if(this.destinationMark){
    if(this.phase>=this.destinationMark.until)this.destinationMark=null;
-   else if(!this.inspector&&!this.editing&&!this.streamPreview?.active)this.drawEditMarker(c,this.destinationMark.point);
+   else if(!this.inspector&&!this.editing&&!this.streamPreview?.active)
+    this.drawLookMarker(c,this.destinationMark.point,1-(this.destinationMark.until-this.phase)/3);
   }
   this.seasonFall(c,w,h,base);{/* Wind-blown leaves are anchored to the world. */const B=(typeof ForestWorld!=='undefined'?ForestWorld:null)?.bounds?.(s)||{x0:0,y0:0,x1:1,y1:1},bw=B.x1-B.x0,bh=B.y1-B.y0;c.save();c.translate(B.x0*w,B.y0*h);ForestEffects.particles(c,s,bw*w,bh*h,phase,this.assets,bw*bh);c.restore();}this.shelterDebug();c.restore();
   ForestEffects.rain(c,s,this.vw,this.vh,phase);
