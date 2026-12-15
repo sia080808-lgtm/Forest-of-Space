@@ -22,6 +22,7 @@ const Friendship=typeof module==='object'?require('./friendship.js'):globalThis.
 const PlaceMemories=typeof module==='object'?require('./place-memories.js'):globalThis.ForestPlaceMemories;
 const Silvergrass=typeof module==='object'?require('./silvergrass.js'):globalThis.ForestSilvergrass;
 const BambooGrove=typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;
+const BambooLife=typeof module==='object'?require('./bamboo-life.js'):globalThis.ForestBambooLife;
 const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const MeadowPuddles=typeof module==='object'?require('./meadow-puddles.js'):globalThis.ForestMeadowPuddles;
 const MeadowGobi=typeof module==='object'?require('./meadow-gobi.js'):globalThis.ForestMeadowGobi;
@@ -319,6 +320,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  };
  Obj.resources(s);Creatures.step(s,event);
  const settledSoils=MeadowGobi.step(s,{held,event});
+ BambooLife.step(s);
  if(s.world.silvergrassGobiSites||settledSoils){
   const cal=Env.calendar(s);
   // A mound emptied on the last winter tick can still contribute to this spring.
@@ -1563,7 +1565,7 @@ function valid(s){
   throw Error('다시 시작 전 숲 기록을 확인해 주세요.');
  if(!s||s.schema!==1||s.app!=='ForestOfSpace'||s.rules!==RULES)throw Error('이 버전에서 읽을 수 있는 여백의 숲 백업이 아니에요.');
  const finite=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max;
- World.validate(s);Ruins.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);MeadowPuddles.validate(s);MeadowGobi.validate(s);Silvergrass.validate(s);BambooGrove.validateShoots(s);const travel=World.travelBounds(s);
+ World.validate(s);Ruins.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);MeadowPuddles.validate(s);MeadowGobi.validate(s);Silvergrass.validate(s);BambooGrove.validateShoots(s);BambooLife.validate(s);const travel=World.travelBounds(s);
  if(!finite(s.savedAt)||!finite(s.worldTick)||!Number.isInteger(s.worldTick)||!finite(s.layoutRevision)||!['game','landscape'].includes(s.mode)||typeof s.started!=='boolean')throw Error('시계 또는 모드 기록이 올바르지 않아요.');
  if(!s.weather||!['sun','cloud','rain','fog','snow'].includes(s.weather.kind)||!finite(s.weather.remaining,0,240)||!finite(s.weather.streak,1,2)||!finite(s.weather.intensity,0,100)||!finite(s.weather.wind,0,100)||!finite(s.weather.strongSeconds)||!finite(s.weather.transition,0,10)||!Number.isFinite(s.weather.lastRainEnd))throw Error('날씨 기록을 확인해 주세요.');
  for(const key of ['afterRainPlayedAt','afterRainSharedAt']){
@@ -1712,5 +1714,5 @@ function transaction(s,change,write){
  if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');
  return next;
 }
-return {MeadowGobi,BambooGrove,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
+return {MeadowGobi,BambooGrove,BambooLife,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });
