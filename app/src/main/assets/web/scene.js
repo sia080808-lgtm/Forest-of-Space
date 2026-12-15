@@ -262,28 +262,19 @@ const TREE_SHADOWS=Object.freeze({
  zelkova:{crown:[[.27,.52,.24,.24,.64],[.50,.45,.29,.23,.92],[.74,.49,.24,.22,.64]],opacity:.21},
  willow:{crown:[[.40,.37,.18,.23,.79],[.55,.61,.20,.26,.80],[.69,.70,.15,.19,.44]],opacity:.18}
 });
-// Painter positions run from low moss-side leaves to bamboo grass along the bend.
+// Low ferns and grasses follow the shoulders of the ink-washed approach.
 const NORTH_BAMBOO_UNDERSTORY=[
  [2,.35,-.14,.16],[2,.84,-.185,.12],[0,.39,-.22,.19],
  [1,.93,-.285,.17],[2,.434,-.32,.16],[0,.50,-.36,.19],
- [4,1.22,-.42,.19],[2,.63,-.448,.15],[3,1.39,-.48,.19],
+ [4,1.22,-.42,.19],[2,.63,-.448,.15],[4,1.39,-.48,.19],
  [0,.56,-.518,.20],[4,.68,-.55,.19],[1,1.59,-.600,.18],
- [3,1.72,-.64,.22],[2,.83,-.663,.17],[0,.81,-.695,.19],
- [5,1.85,-.735,.19],[4,1.02,-.785,.21],[2,1.21,-.813,.14],
- [3,2.12,-.825,.23],[1,2.00,-.88,.19],[0,.89,-.92,.21]
+ [0,1.72,-.64,.22],[2,.83,-.663,.17],[0,.81,-.695,.19],
+ [1,1.85,-.735,.19],[4,1.02,-.785,.21],[2,1.21,-.813,.14],
+ [4,2.12,-.825,.23],[1,2.00,-.88,.19],[0,.89,-.92,.21]
 ];
 const BAMBOO_UNDERSTORY_CELL=320;
 const BAMBOO_UNDERSTORY_ROOT=278/320;
 const BAMBOO_SOIL_SOUTH=-.10;
-const NORTH_BAMBOO_STEMS=[
- ['young',.95,-.108,.115,.82,false],['young',.495,-.31,.19,.87,true],
- ['single',1.30,-.42,.26,.76,true],['young',1.36,-.47,.16,.75,false],
- ['single',.70,-.50,.33,.84,false],['light',.55,-.52,.25,.74,false],
- ['light',1.60,-.59,.32,.77,true],['single',.96,-.65,.30,.85,true],
- ['light',.77,-.69,.33,.78,false],['young',.99,-.70,.20,.69,false],
- ['mixed',1.96,-.73,.37,.80,true],['light',1.12,-.78,.33,.80,false],
- ['young',1.86,-.77,.22,.76,true],['single',2.16,-.81,.38,.79,true]
-];
 class ForestScene {
  // fern clumps on the new ground (world units; the garden is 0..1): x, y, sprite, size, mirrored. Decoration only.
  // 0.8.0 사계절: seasonal pictures of the fern frame, the fern clumps and the leaf-shade plant (tools/build-season-art.py,
@@ -3187,22 +3178,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   });
   for(const q of understory)draw(q);
  }
- drawNorthBambooApproach(c,w,h,s,view,layers){
-  if(!overlapsView(view,.05,-1.46,2.52,.04))return;
-  const open=Forest.World.areaOpen(s,'lower');
-  for(const [kind,x,y,height,opacity,flip] of NORTH_BAMBOO_STEMS){
-   if(!open&&y<-.2)continue;
-   const art=this.assets['bambooArt_bamboo-'+kind+'.webp'];
-   if(!art)continue;
-   const width=height*h/w*art.width/art.height;
-   if(!overlapsView(view,x-width/2,y-height,x+width/2,y+.05))continue;
-   layers.push({at:y,paintMeadow:()=>{
-    c.save();c.globalAlpha*=opacity;
-    this.paintBambooStem(c,w,h,{x,y,w:width,h:height,f:flip},art);
-    c.restore();
-   }});
-  }
- }
  drawSnowDrift(c,x,y,width,depth){
   const opacity=gentle((depth-.40)/.47);
   if(!opacity)return;
@@ -4492,7 +4467,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    pools.map(p=>p.id===puddleDraft.id?puddleDraft:p):pools);
   this.drawMeadowPlants(c,w,h,s,cal,view);
   this.drawBambooUnderstory(c,w,h,s,view,meadowLayers);
-  this.drawNorthBambooApproach(c,w,h,s,view,meadowLayers);
   this.drawBambooGrove(c,w,h,s,view,meadowLayers);
   if(reedCover)this.drawReeds(c,s,w,h,view,cal,W.frozen(s),fish?.reedWave,reedLayers);
   if(W.areaOpen(s,'creek')&&(!view||view.y1>=W.REGIONS.south.y0))
