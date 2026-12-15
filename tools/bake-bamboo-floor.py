@@ -56,23 +56,30 @@ def bake_floor(path):
         center = trail_x(y, knots)
         opening = smooth((depth - .10) / 1.28)
         shoulder = .30 + 2.52 * opening
-        tint = smooth((depth - .30) / 2.10)
+        # Pale moss-side paper, the soft olive entrance wash, and dry ochre soil.
+        ochre = smooth((depth - .33) / 1.20)
+        ink_depth = smooth((depth - .13) / 1.30)
+        ink_wash = 4 * ink_depth * (1 - ink_depth)
         edge = smooth(depth / .44) * smooth((y - Y0) / .16)
-        base = (248 - 15*tint, 236 - 19*tint, 222 - 30*tint)
+        base = (248 - 23*ochre, 235 - 29*ochre, 220 - 49*ochre)
         start = row * width
         mean = sum(source[start:start + width]) / width
         for col, x in enumerate(x_coords):
             distance = abs(x-center)
-            paper_tone = (source[start+col] - mean) * .48
-            worn = 3.3 * (1 - smooth(distance / .37)) * opening
+            paper_tone = (source[start+col] - mean) * .73
+            worn = 4.0 * (1 - smooth(distance / .42)) * opening
             bank = smooth((distance-.14)/.57) * (1-smooth((distance-1.18)/.90))
-            shade = 5.3 * bank * tint
+            shade = 8.0 * bank * ochre
+            # Pigment follows the bend and diffuses toward its shoulders rather
+            # than forming a second shape over the floor. Fibers break up its edge.
+            spread = (distance + paper_tone*.011) / (.61 + .54*opening)
+            seep = ink_wash * (.38 + .62*(1-smooth(spread)))
             tone = paper_tone + worn - shade
             alpha = edge * smooth((shoulder+.22-distance)/.40)
             i = (start+col) * 4
-            target[i] = min(255, round(base[0]+tone))
-            target[i+1] = min(255, round(base[1]+tone))
-            target[i+2] = min(255, round(base[2]+tone))
+            target[i] = min(255, round(base[0]+tone-16*seep))
+            target[i+1] = min(255, round(base[1]+tone-10*seep))
+            target[i+2] = min(255, round(base[2]+tone-15*seep))
             target[i+3] = round(255*alpha)
     image = Image.frombytes('RGBA', (width, height), bytes(target))
     image.save(ROOT / 'terrain/north-bamboo-floor.webp', 'WEBP', quality=86, method=6)
