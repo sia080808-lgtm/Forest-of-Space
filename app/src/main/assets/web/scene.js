@@ -4235,6 +4235,122 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   if(!layers)for(const layer of meadowLayers.sort((a,b)=>a.at-b.at))layer.paintMeadow();
  }
+/* 1.3.107 대숲: 밑동 y가 깊이를 정해 아래쪽일수록 굵고 진하다. 잎다발은 줄기 위쪽에만 달리고
+   바람과 함께 같은 방향으로 쓸린다. 배치는 좌표만으로 정해지므로 저장을 읽지 않는다. */
+ paintBambooCulm(c,w,h,g,sway,shade){
+  const d=g.depth,x=g.x*w,base=g.y*h;
+  const sw=(3.2+d*9.8)*(w/360),top=base-g.height*h;
+  const col=d>.74?'#3f5138':d>.46?'#5c7152':d>.22?'#83997a':'#a9bba0';
+  const a=(.32+d*.58)*shade;
+  c.save();c.globalAlpha=Math.min(.2,.07+d*.13)*shade;c.filter='blur(3px)';c.fillStyle='#8a7859';
+  c.beginPath();c.ellipse(x,base+sw*.18,sw*.95,sw*.34,0,0,Math.PI*2);c.fill();c.restore();
+  const height=base-top,lean=g.lean*height*.09+sway*height*.045;
+  const px=t=>x+lean*t*t, py=t=>base-height*t;
+  c.save();c.globalAlpha=a;c.strokeStyle=col;c.lineCap='butt';
+  for(let i=0;i<7;i++){const t0=i/7,t1=(i+1)/7;
+   c.lineWidth=sw*(1-t0*.6);c.beginPath();c.moveTo(px(t0),py(t0));c.lineTo(px(t1),py(t1));c.stroke();}
+  c.globalAlpha=a*.45;c.strokeStyle='#9a8a6c';c.lineWidth=sw*.92;
+  c.beginPath();c.moveTo(px(0),base+sw*.1);c.lineTo(px(.012),base-height*.012);c.stroke();
+  c.globalAlpha=a*.5;c.strokeStyle=d>.6?'#2f3f2a':'#64795c';
+  const nodes=Math.max(4,Math.round(height/(62*(h/576))));
+  for(let k=1;k<nodes;k++){const t=k/nodes,nw=sw*(1-t*.55);
+   c.lineWidth=Math.max(.8,sw*.2);c.beginPath();
+   c.moveTo(px(t)-nw*.56,py(t)+1);c.lineTo(px(t)+nw*.56,py(t)-1);c.stroke();}
+  c.restore();
+  const sprays=d>.5?4:d>.25?3:2,len=(15+d*25)*(w/360);
+  for(let k=0;k<sprays;k++){
+   const t=.44+Forest.BambooGrove.hash(g.seed*13.7+k)*.56;
+   const dir=Forest.BambooGrove.hash(g.seed*17.3+k)<.5?-1:1;
+   this.paintBambooSpray(c,px(t),py(t),dir,len*(.75+Forest.BambooGrove.hash(g.seed*19.1+k)*.6),col,a*.85,d,sway);
+  }
+ }
+ paintBambooSpray(c,x,y,dir,len,col,a,d,sway){
+  const bx=x+len*.9*dir+sway*len*.4,by=y-len*.3;
+  c.save();c.globalAlpha=a*.8;c.strokeStyle=col;c.lineCap='round';c.lineWidth=1.2+d*1.2;
+  c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+len*.45*dir,y-len*.2,bx,by);c.stroke();c.restore();
+  const n=3+Math.round(d*3);
+  for(let i=0;i<n;i++){
+   const ang=-.95+1.5*(i/(n-1||1)),L=len*(.8+(i%2)*.4);
+   const ex=bx+Math.cos(ang)*L*dir,ey=by-Math.sin(ang)*L*.55-L*.1;
+   const mx=(bx+ex)/2,my=(by+ey)/2-L*.14;
+   c.save();c.globalAlpha=a*(.74+(i%3)*.09);c.fillStyle=col;
+   c.beginPath();c.moveTo(bx,by);
+   c.quadraticCurveTo(mx,my-L*.1,ex,ey);
+   c.quadraticCurveTo(mx,my+L*.1,bx,by);c.fill();c.restore();
+  }
+ }
+ paintBambooShoot(c,w,h,q){
+  const x=q.x*w,y=q.y*h,hh=42*q.size*(h/576),ww=13*q.size*(w/360);
+  c.save();c.globalAlpha=.22;c.filter='blur(4px)';c.fillStyle='#8a7859';
+  c.beginPath();c.ellipse(x,y+3,ww*1.5,ww*.5,0,0,Math.PI*2);c.fill();c.restore();
+  c.save();
+  const g=c.createLinearGradient(x-ww,y,x+ww,y-hh);
+  g.addColorStop(0,'#8c7a56');g.addColorStop(.55,'#b8a37c');g.addColorStop(1,'#d8c8a2');
+  c.fillStyle=g;c.globalAlpha=.94;
+  c.beginPath();c.moveTo(x-ww,y);
+  c.bezierCurveTo(x-ww*.95,y-hh*.42,x-ww*.5,y-hh*.82,x-ww*.08,y-hh);
+  c.bezierCurveTo(x+ww*.5,y-hh*.82,x+ww*.95,y-hh*.42,x+ww,y);c.closePath();c.fill();
+  c.globalAlpha=.4;c.strokeStyle='#6d5c42';c.lineWidth=1.2;
+  for(let k=1;k<=4;k++){const t=k/5,bw=ww*(1-t*.82),yy=y-hh*t;
+   c.beginPath();c.moveTo(x-bw,yy);c.quadraticCurveTo(x,yy-5,x+bw,yy);c.stroke();}
+  c.restore();
+ }
+ paintBambooRest(c,w,h,p){
+  const x=p.x*w,y=p.y*h,len=118*(w/360);
+  c.save();c.globalAlpha=.16;c.filter='blur(7px)';c.fillStyle='#8a7859';
+  c.beginPath();c.ellipse(x+len*.5,y+8,len*.46,8,0,0,Math.PI*2);c.fill();c.restore();
+  c.save();c.translate(x,y);c.rotate(-.05);
+  const g=c.createLinearGradient(0,-12,0,12);
+  g.addColorStop(0,'#a7b996');g.addColorStop(.45,'#869c78');g.addColorStop(1,'#5e7355');
+  c.fillStyle=g;c.globalAlpha=.96;
+  c.beginPath();c.moveTo(0,-11);c.lineTo(len,-10);c.lineTo(len,10);c.lineTo(0,11);c.closePath();c.fill();
+  c.globalAlpha=.4;c.strokeStyle='#4c6045';c.lineWidth=2.2;
+  for(const t of [.28,.56,.84]){c.beginPath();c.moveTo(len*t,-11);c.lineTo(len*t,11);c.stroke();}
+  c.globalAlpha=.9;c.fillStyle='#c9bd9c';
+  c.beginPath();c.ellipse(len,0,4.5,10.5,0,0,Math.PI*2);c.fill();
+  c.restore();
+  c.save();c.globalAlpha=.92;
+  const sg=c.createLinearGradient(x+len*1.1,y-10,x+len*1.45,y+12);
+  sg.addColorStop(0,'#d6c9ad');sg.addColorStop(1,'#b2a287');c.fillStyle=sg;
+  c.beginPath();c.ellipse(x+len*1.22,y+2,25*(w/360),10*(h/576),.04,0,Math.PI*2);c.fill();
+  c.globalAlpha=.3;c.strokeStyle='#8a7a64';c.lineWidth=1.2;c.stroke();c.restore();
+ }
+ paintBambooLitter(c,w,h,view){
+  const B=Forest.BambooGrove;
+  for(let i=0;i<420;i++){
+   const y=B.Y0+B.hash(i*2.7)*(B.Y1-B.Y0),x=-.25+B.hash(i*3.9)*3.55;
+   if(view&&(y<view.y0-.05||y>view.y1+.05))continue;
+   if(B.density(x,y)<.04)continue;
+   c.save();c.globalAlpha=.1+B.hash(i*5.1)*.14;
+   c.fillStyle=B.hash(i*6.3)<.7?'#c0ab83':'#b3b08a';
+   c.translate(x*w,y*h);c.rotate(B.hash(i*7.7)*3.14);
+   c.beginPath();c.ellipse(0,0,(4+B.hash(i*8.9)*6)*(w/360),(.9+B.hash(i*9.7)*1.1)*(h/576),0,0,Math.PI*2);
+   c.fill();c.restore();
+  }
+ }
+ drawBambooGrove(c,w,h,s,cal,view){
+  const W=Forest.World,B=Forest.BambooGrove;
+  if(!W.areaOpen(s,'lower'))return;
+  if(view&&(view.y1<B.Y0-.2||view.y0>B.Y1+.2))return;
+  const still=s.settings?.reducedMotion,phase=still?0:this.phase||0;
+  const gust=(s.weather?.wind||0)/100;
+  // 공터는 밝게 비워 두고, 그 가장자리에 반그늘 쉼터를 둔다
+  const cl=B.CLEARING;
+  c.save();c.globalAlpha=.62;c.filter='blur(30px)';c.fillStyle='#fbf3e3';
+  c.beginPath();c.ellipse(cl.x*w,cl.y*h,cl.rx*w*1.15,cl.ry*h*1.15,0,0,Math.PI*2);c.fill();c.restore();
+  this.paintBambooLitter(c,w,h,view);
+  this.paintBambooRest(c,w,h,B.REST);
+  const spring=cal&&(cal.id==='spring'||cal.id==='summer'&&cal.day<=2);
+  if(spring)for(const q of B.shootList()){
+   if(view&&(q.y<view.y0-.1||q.y>view.y1+.1))continue;
+   this.paintBambooShoot(c,w,h,q);
+  }
+  for(const g of B.culms()){
+   if(view&&(g.y<view.y0-.1||g.y-g.height>view.y1+.1||g.y>view.y1+1.6))continue;
+   const sway=still?0:Math.sin(phase*.9+g.sway)*(.18+gust*.9);
+   this.paintBambooCulm(c,w,h,g,sway,1);
+  }
+ }
  drawLandscape(c,w,h,s,trees,cal,view,fish,reedLayers,creekWater,meadowLayers){
   const W=Forest.World,reedCover=W.areaOpen(s,'lakeshore')&&(cal?.id==='spring'||seasonAmount(cal,'winter')>0||W.iceState(s).amount>0);
   this.drawFloor(c,w,h,trees,cal,view,fish,reedCover,reedLayers);
@@ -4248,6 +4364,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawSouthScrollPreview(c,w,h,s,cal,view,meadowLayers,puddleDraft?
    pools.map(p=>p.id===puddleDraft.id?puddleDraft:p):pools);
   this.drawMeadowPlants(c,w,h,s,cal,view);
+  this.drawBambooGrove(c,w,h,s,cal,view);
   if(reedCover)this.drawReeds(c,s,w,h,view,cal,W.frozen(s),fish?.reedWave,reedLayers);
   if(W.areaOpen(s,'creek')&&(!view||view.y1>=W.REGIONS.south.y0))
    this.drawReeds(c,s,w,h,view,cal,W.streamIce(s)>.25,null,reedLayers,true);

@@ -30,7 +30,7 @@ const STREAM_ENABLED=!!globalThis.RidleyNative||STREAM_PREVIEW;
 // Source bounds for the creek paint and its editing handles.
 const SOUTH_STREAM=Object.freeze({x:-.72,y:1.91,width:4.50,end:3.02});
 const SOUTH_SCROLL_END=SOUTH_STREAM.end+2;
-const LOWER_SCROLL_END=6.16;
+const LOWER_SCROLL_END=8.02;
 // 바람들판은 시냇물 끝에서 억새밭 끝까지의 띠다. bounds(s)는 걷기·배치·저장 검증이 달려 있어 그대로 두고,
 // regionAt에만 띠를 더해 이 구간의 관찰 기록·사진·장면이 '바람들판'으로 잡히게 한다(시냇가와 같은 방식).
 const MEADOW_BAND=Object.freeze({...MAP_SIDES,y0:SOUTH_STREAM.end,y1:SOUTH_SCROLL_END});
