@@ -42,7 +42,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.107', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.108', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -724,13 +724,16 @@ function objectDrafts(s,positions={}){
  }
  return {patches,springs};
 }
+const onlyBambooFerns=positions=>Object.keys(positions).length>0&&Object.keys(positions).every(World.BambooFerns.is);
 const onlyReeds=positions=>Object.keys(positions).length>0&&Object.keys(positions).every(World.Reeds.is);
 function layoutPlan(s,positions,seedlings=true,previewRouteFor=null){
+ const ferns=World.BambooFerns.plan(s,positions);
  if(s.world?.adminClosedAreas?.length){
   if(Object.values(positions).some(p=>!World.areaContains(s,p)))throw Error('닫힌 구역에는 사물을 놓을 수 없어요.');
   // Validate the complete owned layout, including furniture that is hidden in the admin preview.
   s=World.withOwnedAreas(s);
  }
+ if(onlyBambooFerns(positions))return {...objectDrafts(s),ferns};
  const reeds=World.Reeds.plan(s,positions);
  s=World.streamDryState(s);
  if(onlyReeds(positions)){
@@ -740,12 +743,12 @@ function layoutPlan(s,positions,seedlings=true,previewRouteFor=null){
    return !old||old.x!==p.x||old.y!==p.y;
   }).map(([,p])=>p);
   checkCreekHabitat(s,next,moved);
-  return {...objectDrafts(s),shelves:[],trees:Trees.all(s),reeds};
+  return {...objectDrafts(s),shelves:[],trees:Trees.all(s),reeds,ferns};
  }
  const known=new Set(['spring',...s.patches.map(p=>p.id),...Obj.springs(s).slice(1).map(z=>z.id),...World.SHELF_IDS]);
  // A stored copy still occupies its slot and can only return via the storage action.
  for(const id of Object.keys(positions)){
-  if(id.startsWith('stone-shelf')||World.Reeds.is(id))continue;
+  if(id.startsWith('stone-shelf')||World.Reeds.is(id)||World.BambooFerns.is(id))continue;
   if(!known.has(id)&&Rec.chooseStarterBeforePlacing(s,id))throw Error('친구들에서 첫 손님을 먼저 골라주세요.');
   if(Trees.kind(id)){
    if(Trees.stored(s).some(t=>t.id===id))throw Error('보관함에서 나무를 먼저 꺼내주세요.');
@@ -817,7 +820,7 @@ function layoutPlan(s,positions,seedlings=true,previewRouteFor=null){
  }
  checkShelterAccess(s,world,approaches);
  for(const pet of s.individuals)if(pet.active&&Space.walkable(s,pet)&&!Space.walkable(world,pet))throw Error('친구가 있는 자리를 비워주세요.');
- return {patches:next,springs,shelves,trees,reeds,routePreview};
+ return {patches:next,springs,shelves,trees,reeds,ferns,routePreview};
 }
 function routeIssue(text,label,point){
  const error=new Error(text);
@@ -874,7 +877,8 @@ function layoutCost(s,positions){
  let cost=0;
  for(const id of Object.keys(positions)){
   const tree=Trees.kind(id);
-  if(World.Reeds.is(id)&&!World.Reeds.at(s,id))cost+=Sunlight.prices.reed;
+  if(World.BambooFerns.is(id)&&!World.BambooFerns.all(s).some(p=>p.id===id))cost+=Sunlight.prices['bamboo-fern'];
+  else if(World.Reeds.is(id)&&!World.Reeds.at(s,id))cost+=Sunlight.prices.reed;
   else if(tree&&!Trees.all(s).some(t=>t.id===id))cost+=Sunlight.prices[tree];
   else if(World.SHELF_IDS.includes(id)&&!World.stoneShelf(s,id))
    cost+=Sunlight.prices['stone-shelf'];
@@ -896,8 +900,13 @@ function purchaseShelter(s,id,kind,point){
  return s;
 }
 function layout(s,positions,{purchase=false}={}){
- const {patches,springs,shelves,trees,reeds}=layoutPlan(s,positions,purchase);
+ const {patches,springs,shelves,trees,reeds,ferns}=layoutPlan(s,positions,purchase);
  if(purchase)Sunlight.spend(s,layoutCost(s,positions));
+ if(ferns.length)s.world.bambooFerns=ferns;
+ if(onlyBambooFerns(positions)){
+  s.layoutRevision++;
+  return s;
+ }
  if(reeds.length)s.world.reeds=reeds;
  if(onlyReeds(positions)){
   Social.invalidate(s);
@@ -964,11 +973,25 @@ function restoreReedPlan(s,reed,point){
   throw Error('친구가 있는 자리를 비워주세요.');
  return reeds;
 }
-function storeObject(s,id){if(Trees.kind(id))return storeTree(s,id);if(World.Reeds.is(id))return storeReed(s,id);if(!STORABLE.includes(Obj.kindOf(id)))throw Error(id==='spring'?'샘터는 숲에 꼭 있어야 해요.':id==='litter'?'낙엽 자리는 거름이 모이는 곳이라 숲에 두어요.':'보관할 수 없는 자리예요.');const i=s.patches.findIndex(p=>p.id===id);if(i<0)throw Error('이미 보관함에 있어요.');
+function storeBambooFern(s,id){
+ const F=World.BambooFerns,fern=F.all(s).find(p=>p.id===id&&!p.stored);
+ if(!fern||!World.areaOpen(s,'lower'))throw Error('대숲에 놓인 고사리를 선택해 주세요.');
+ fern.stored=true;
+ s.layoutRevision++;
+ event(s,'layout',F.name(id)+' · 보관함에 넣었어요.');
+ return s;
+}
+const storedBambooFern=(s,id)=>World.BambooFerns.all(s).find(p=>p.id===id&&p.stored);
+function storeObject(s,id){if(World.BambooFerns.is(id))return storeBambooFern(s,id);if(Trees.kind(id))return storeTree(s,id);if(World.Reeds.is(id))return storeReed(s,id);if(!STORABLE.includes(Obj.kindOf(id)))throw Error(id==='spring'?'샘터는 숲에 꼭 있어야 해요.':id==='litter'?'낙엽 자리는 거름이 모이는 곳이라 숲에 두어요.':'보관할 수 없는 자리예요.');const i=s.patches.findIndex(p=>p.id===id);if(i<0)throw Error('이미 보관함에 있어요.');
  if(!World.areaContains(s,s.patches[i]))throw Error('사물이 있는 구역을 먼저 열어 주세요.');
  Social.invalidate(s);Obj.invalidate(s);const [p]=s.patches.splice(i,1);(s.objects.stored??=[]).push(p);for(const q of s.individuals)delete q.motion;s.layoutRevision++;Obj.relayout(s);event(s,'layout',p.name+' · 보관함에 넣었어요. 물은 그대로 남아 있어요.');return s;}
 function validateRestore(s,id,point){
  if(!World.areaContains(s,point))throw Error('닫힌 구역에는 사물을 놓을 수 없어요.');
+ if(World.BambooFerns.is(id)){
+  if(!storedBambooFern(s,id))throw Error('보관함에 없는 고사리예요.');
+  World.BambooFerns.check(s,point,id);
+  return;
+ }
  s=World.withOwnedAreas(s);
  const reed=storedReed(s,id);
  if(reed){restoreReedPlan(s,reed,point);return;}
@@ -999,11 +1022,11 @@ function validateRestore(s,id,point){
 }
 function restoreSpot(s,id){
  const tree=Trees.stored(s).find(t=>t.id===id);
- const reed=storedReed(s,id),item=tree||reed||s.objects?.stored?.find(p=>p.id===id);
+ const reed=storedReed(s,id),fern=storedBambooFern(s,id),item=tree||reed||fern||s.objects?.stored?.find(p=>p.id===id);
  if(!item)throw Error('보관함에 없는 자리예요.');
  const treeView=tree&&(item.y>=World.meadowTreeBounds.y0||World.regionAt(s,item)==='north')?item:undefined;
- const spots=tree?[item,...Trees.candidates(s,Trees.kind(id),treeView)]:reed?[item,...World.Reeds.candidates(s,item)]:[item];
- if(!tree&&!reed)for(let r=.06;r<=.9;r+=.06)for(let k=0;k<12;k++){
+ const spots=tree?[item,...Trees.candidates(s,Trees.kind(id),treeView)]:reed?[item,...World.Reeds.candidates(s,item)]:fern?[item,...World.BambooFerns.candidates(s,item)]:[item];
+ if(!tree&&!reed&&!fern)for(let r=.06;r<=.9;r+=.06)for(let k=0;k<12;k++){
   const a=k/12*Math.PI*2;
   spots.push({x:.5+Math.cos(a)*r,y:.55+Math.sin(a)*r*.8});
  }
@@ -1024,6 +1047,14 @@ function unstoreObject(s,id,point=restoreSpot(s,id)){
   return {x:point.x,y:point.y};
  }
  validateRestore(s,id,point);
+ const fern=storedBambooFern(s,id);
+ if(fern){
+  const {x,y,flip=fern.flip}=point;
+  Object.assign(fern,{x,y,flip});delete fern.stored;
+  s.layoutRevision++;
+  event(s,'layout',World.BambooFerns.name(id)+' · 보관함에서 꺼냈어요.');
+  return {x,y};
+ }
  const {x,y,flip}=point,tree=Trees.stored(s).find(t=>t.id===id);
  const facing=flip===undefined?{}:{flip};
  if(tree){

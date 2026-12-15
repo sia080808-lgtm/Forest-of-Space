@@ -262,18 +262,6 @@ const TREE_SHADOWS=Object.freeze({
  zelkova:{crown:[[.27,.52,.24,.24,.64],[.50,.45,.29,.23,.92],[.74,.49,.24,.22,.64]],opacity:.21},
  willow:{crown:[[.40,.37,.18,.23,.79],[.55,.61,.20,.26,.80],[.69,.70,.15,.19,.44]],opacity:.18}
 });
-// Stagger the understory on the outer bends and leave gaps between plant groups.
-const NORTH_BAMBOO_UNDERSTORY=[
- // Moss-side fringe.
- [2,.35,-.147,.13],[0,.39,-.215,.17,true],[2,.91,-.195,.10],
- // Outside of the first turn.
- [2,.36,-.382,.12],[0,.438,-.408,.25],[4,.52,-.442,.15,true],
- // The opposite bank picks up after the turn.
- [1,1.59,-.535,.16],[2,1.72,-.563,.12],[4,1.56,-.584,.24,true],[1,1.70,-.629,.13,true],
- // Ferns gather near the mouth of the grove.
- [2,.89,-.727,.16],[4,.99,-.747,.29],[1,.93,-.795,.12,true],[0,1.12,-.787,.18,true],
- [4,2.14,-.849,.22],[2,2.25,-.87,.11],[1,2.05,-.905,.14,true]
-];
 const BAMBOO_UNDERSTORY_CELL=320;
 const BAMBOO_UNDERSTORY_ROOT=278/320;
 const BAMBOO_SOIL_SOUTH=-.10;
@@ -885,6 +873,9 @@ class ForestScene {
   items.push(...Forest.Trees.drafts(s,this.preview).filter(t=>!t.stored).map(t=>({...t,name:Forest.Trees.name(t.id)})));
   const R=Forest.World.Reeds;
   items.push(...R.drafts(s,this.preview).map(reed=>({...reed,name:R.name(reed.id)})));
+  const F=Forest.World.BambooFerns;
+  if(Forest.World.areaOpen(s,'lower'))
+   items.push(...F.drafts(s,this.preview).filter(p=>!p.stored).map(p=>({...p,name:F.name(p.id)})));
   return items.filter(p=>Forest.World.areaContains(s,p));
  }
  editorShelters(){
@@ -3146,11 +3137,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const art=this.assets.bambooUnderstory;
   if(!art)return;
   const W=Forest.World,B=Forest.BambooGrove,P=globalThis.ForestBambooPlacement;
-  const open=W.areaOpen(s,'lower');
-  const approach=overlapsView(view,.05,-1.22,2.60,.06);
-  const grove=open&&P&&overlapsView(view,W.MAP_SIDES.x0,B.Y0-.21,W.MAP_SIDES.x1,B.Y1);
-  if(!approach&&!grove)return;
-  const draw=([cell,x,y,width,flip])=>{
+  if(!W.areaOpen(s,'lower')||!P||!overlapsView(view,W.MAP_SIDES.x0,B.Y0-.21,W.MAP_SIDES.x1,.14))return;
+  const draw=([cell,x,y,width,flip,id])=>{
    const size=width*w;
    if(!overlapsView(view,x-width/2,y-size/h,x+width/2,y+.04))return;
    layers.push({at:y,paintMeadow:()=>{
@@ -3158,17 +3146,23 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const sx=(cell%3)*span,sy=Math.floor(cell/3)*span;
     c.save();c.translate(x*w,y*h);
     if(flip)c.scale(-1,1);
-    c.drawImage(art,sx,sy,span,span,-size/2,-size*BAMBOO_UNDERSTORY_ROOT,size,size);
+    const imageRect=[-size/2,-size*BAMBOO_UNDERSTORY_ROOT,size,size];
+    const paint=ctx=>ctx.drawImage(art,sx,sy,span,span,...imageRect);
+    paint(c);
+    if(id&&this.editing)this.rememberPick(c,'patch',id,imageRect,paint);
     c.restore();
    }});
   };
-  if(approach){
-   for(const q of NORTH_BAMBOO_UNDERSTORY)if(open||q[2]>=-.245)draw(q);
+  const F=W.BambooFerns,restore=this.restorePreview;
+  const ferns=F.drafts(s,this.preview).filter(p=>!p.stored);
+  if(F.is(restore?.id))ferns.push(restore);
+  for(const fern of ferns){
+   const slot=F.slot(fern.id),width=.195+(slot%3)*.026;
+   draw([slot%2?0:4,fern.x,fern.y,width,fern.flip,fern.id]);
   }
-  if(!grove)return;
   const understory=this.bambooUnderstorySites??=P.objects.flatMap(o=>{
    const salt=B.hash(o.id*1.73+4);
-   if(!o.a.startsWith('bamboo-')||o.y>B.Y1-.06||salt>.39)return [];
+   if(!o.a.startsWith('bamboo-')||o.y>B.Y1-.36||salt>.39)return [];
    const dx=(B.hash(o.id*.81+1)-.5)*.19,dy=(B.hash(o.id*4.1+2)-.38)*.10;
    const x=o.x+dx,y=o.y+dy;
    const width=.12+B.hash(o.id*3.28+19)*.11;
@@ -5724,7 +5718,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(this.carry){const q=this.carry.result||this.carry.origin,p=q.ok?q:(this.carry.pointerPoint||this.carry.origin);c.strokeStyle=q.ok?'#638361':'#b56950';c.fillStyle=q.ok?'#91ab7926':'#b5695026';c.lineWidth=2;c.setLineDash([4,3]);c.beginPath();c.ellipse(p.x*w,p.y*h,22,8,0,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);}
   if(this.carry?.mode==='drag'){const pet=s.individuals.find(p=>p.id===this.carry.id);if(pet)this.pet(pet,this.carry.hover,'held',phase,night,true);}
   if(restore){
-   if(!Forest.Trees.kind(restore.id)&&!restoreShade){c.save();c.globalAlpha*=.72;this.terrain(restore);c.restore();}
+   if(!Forest.Trees.kind(restore.id)&&!Forest.World.BambooFerns.is(restore.id)&&!restoreShade){c.save();c.globalAlpha*=.72;this.terrain(restore);c.restore();}
    this.drawEditMarker(c,restore,restore.valid);
   }else if(this.shopPreview){
    this.drawEditMarker(c,this.shopPreview.point,this.shopPreview.valid);
