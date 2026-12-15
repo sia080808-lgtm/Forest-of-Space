@@ -21,6 +21,7 @@ function lowerMeadow(water,nutrition,bridge=true){
  const s=meadow();
  s.sunlight.balance=500;
  A.run(F,s,'area','lower',true);
+ A.run(F,s,'season',2);   // 죽순이 없는 가을: 이 검사는 들판과 숲 사이의 전환을 본다
  A.run(F,s,'wind',5);
  if(bridge)F.placeStreamCrossing(s,{x:1.58,y:2.44});
  Object.assign(s.individuals[0],{x:1.65,y:5.50,B:water,nutrition,energy:80});

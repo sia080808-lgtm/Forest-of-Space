@@ -7,6 +7,7 @@
  if(typeof module==='object')module.exports=api;else root.ForestBambooGrove=api;
 })(globalThis,function(World,Puddles){
 'use strict';
+const Env=()=>typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
 const Y0=World.SOUTH_SCROLL_END, Y1=World.LOWER_SCROLL_END;      // 5.02 ~ 8.02
 const ENTRY_END=Y0+1.0, DENSE_END=Y0+2.0;                        // 초입 / 밀생+공터 / 끝자락
 const CLEARING=Object.freeze({x:1.60,y:Y0+1.74,rx:.42,ry:.26});  // 가운데 화면의 공터
@@ -85,8 +86,47 @@ function shoots(){
 let shootCache=null;
 const shootList=()=>shootCache??=shoots();
 
+/* 죽순은 봄과 초여름에만 땅에서 올라온다. 소량의 양분 먹이이고, 친구가 먹은 만큼 줄어
+   다 먹으면 사라진다. 더피 양분더미와 같은 모양이라 기존 섭식 흐름을 그대로 탄다.
+   해가 바뀌면 그 해의 죽순이 새로 난다. */
+const SHOOT_U=1.4;
+const isShoot=id=>typeof id==='string'&&/^bamboo-shoot-[1-9]\d*$/.test(id);
+function shootSeason(cal){return cal.id==='spring'||cal.id==='summer'&&cal.day<=2;}
+function liveShoots(s){
+ if(!s?.world||!World.areaOpen(s,'lower'))return [];
+ const cal=Env().calendar(s);
+ if(!shootSeason(cal)){if(s.world.bambooShoots)delete s.world.bambooShoots;return [];}
+ let st=s.world.bambooShoots;
+ if(!st||st.year!==cal.year){
+  st=s.world.bambooShoots={year:cal.year,list:shootList().map(q=>({
+   id:'bamboo-shoot-'+q.seed,x:q.x,y:q.y,U:SHOOT_U,W:0,size:q.size}))};
+ }
+ return st.list.filter(q=>q.U>1e-6);
+}
+const shoot=(s,id)=>liveShoots(s).find(q=>q.id===id)||null;
+function validateShoots(s){
+ const st=s?.world?.bambooShoots;
+ if(st===undefined)return;
+ if(!st||!Number.isSafeInteger(st.year)||st.year<1||!Array.isArray(st.list)||st.list.length>12||
+  st.list.some(q=>!q||!isShoot(q.id)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||
+   !Number.isFinite(q.U)||q.U<0||q.U>SHOOT_U+1e-9||q.W!==0||!Number.isFinite(q.size)))
+  throw Error('대숲 죽순 기록을 확인해 주세요.');
+}
+
+
 /* 바람 차폐: 밀생은 트인 곳 풍속의 35~50%, 성긴 가장자리는 65~85%가 되게 한다.
    국소 풍속에 한 번만 곱해지며, 위도 보정에는 영향을 주지 않는다. */
+/* 1.3.107 반그늘: 줄기가 빽빽할수록 그늘이 짙다. 공터 가운데는 하늘이 열려 그늘이 거의 없지만,
+   공터를 둘러싼 높은 벽이 북쪽 가장자리의 쉼 자리에는 하루 내내 그늘을 드리운다. */
+const SHADE_MAX=.56;
+function shade(s,p){
+ if(!p||!World.areaOpen(s,'lower')||p.y<Y0-.02||p.y>Y1+.02)return 0;
+ let v=Math.pow(density(p.x,p.y),.8)*SHADE_MAX;
+ const r=Math.hypot((p.x-REST.x)/(REST_CLEAR.rx*1.25),(p.y-REST.y)/(REST_CLEAR.ry*1.25));
+ if(r<1)v=Math.max(v,.42*(1-r*r*.30));
+ return clamp(v,0,SHADE_MAX);
+}
+const restSpot=s=>World.areaOpen(s,'lower')?{x:REST.x,y:REST.y}:null;
 function windCover(s,p){
  if(!p||!World.areaOpen(s,'lower'))return 0;
  const d=density(p.x,p.y);
@@ -97,5 +137,6 @@ function windCover(s,p){
 const inside=p=>!!p&&p.y>=Y0&&p.y<=Y1;
 const clearing=()=>CLEARING;
 
-return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,density,culms,shootList,windCover,inside,clearing,hash};
+return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
+ liveShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash};
 });
