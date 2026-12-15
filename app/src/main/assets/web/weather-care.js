@@ -4,6 +4,7 @@ const Trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTree
 const Sh=typeof module==='object'?require('./shelter.js'):globalThis.ForestShelter;
 const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const Grass=typeof module==='object'?require('./silvergrass.js'):globalThis.ForestSilvergrass;
+const Bamboo=typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
@@ -100,7 +101,7 @@ function wind(s,p){
   const O=Obj();
   if(O.patchesOf(s,'crevice').some(z=>O.fits(s,p,z.id,p,'rest')))exposure*=.5;
  }
- const cover=Math.max(Trees.effects(s,p).wind,Ruins.windCover(s,p),Grass.windCover(s,p));
+ const cover=Math.max(Trees.effects(s,p).wind,Ruins.windCover(s,p),Grass.windCover(s,p),Bamboo.windCover(s,p));
  return clamp(Math.min(exposure,outside*(1-cover)));
 }
 // Midpoint quadrature over each fixed logical patch footprint, independent of camera/FPS.

@@ -5,7 +5,7 @@ const Waterway=typeof module==='object'?require('./waterway.js'):globalThis.Fore
 // (one unit = 360 x 576 world px, as before), so no saved position and no distance rule changes; the forest region adds a
 // ring of 0.25 around it (1.5x per side). Later regions (lake to the east, sea to the south, mountain to the west, snow
 // field to the north) are added as more rectangles in s.world.regions when they are unlocked.
-const REGION_NAMES=Object.freeze({south:'남쪽 숲',lakeshore:'동쪽 호수',forest:'이끼의 숲',north:'북쪽 숲길',meadow:'바람들판'});
+const REGION_NAMES=Object.freeze({south:'남쪽 숲',lakeshore:'동쪽 호수',forest:'이끼의 숲',north:'북쪽 숲길',meadow:'바람들판',lower:'대숲'});
 const SIGHTING_KINDS=Object.freeze(['dragonfly','pillbug','frog']);
 const FIRST_PHOTO='first-ridley-photo',FIRST_PHOTO_END=180;
 const HABITAT_SIGHTINGS=Object.freeze({
@@ -34,6 +34,8 @@ const LOWER_SCROLL_END=8.02;
 // 바람들판은 시냇물 끝에서 억새밭 끝까지의 띠다. bounds(s)는 걷기·배치·저장 검증이 달려 있어 그대로 두고,
 // regionAt에만 띠를 더해 이 구간의 관찰 기록·사진·장면이 '바람들판'으로 잡히게 한다(시냇가와 같은 방식).
 const MEADOW_BAND=Object.freeze({...MAP_SIDES,y0:SOUTH_STREAM.end,y1:SOUTH_SCROLL_END});
+/* 1.3.107: 대숲도 바람들판과 같이 띠만 둔다. bounds를 건드리면 걷기·배치·저장 검증이 함께 움직인다. */
+const LOWER_BAND=Object.freeze({...MAP_SIDES,y0:SOUTH_SCROLL_END,y1:LOWER_SCROLL_END});
 const ADMIN_AREAS=Object.freeze(['lakeshore','south','creek','meadow','lower']);
 const SOUTH_CREEK_BOUNDS=Object.freeze({...REGIONS.south,y1:SOUTH_STREAM.end});
 const WIND_MEADOW=Object.freeze({
@@ -277,6 +279,7 @@ function regionAt(s,point){
  if(s.world?.creekDiscovered===false&&point?.y>SOUTH_BEFORE_CREEK_EDGE)return;
  if(southOpen(s)&&point?.y<NORTH_PATH.y1&&inside(s,point,NORTH_PATH))return 'north';
  if(streamPreviewOpen(s)&&point?.y>REGIONS.south.y1&&inside(s,point,bounds(s)))return 'south';
+ if(areaOpen(s,'lower')&&inside(s,point,LOWER_BAND))return 'lower';
  if(southScrollOpen(s)&&inside(s,point,MEADOW_BAND))return 'meadow';
  return Object.keys(REGIONS).reverse().find(id=>s?.world?.regions?.includes(id)&&inside(s,point,REGIONS[id]));
 }

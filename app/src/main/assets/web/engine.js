@@ -112,7 +112,7 @@ const REGION_UNLOCKS=Object.freeze({
  south:{name:'남쪽 숲',price:70,trail:{x:.85,y:1.16},entry:World.SOUTH_TRAIL},
  creek:{name:'시냇가',price:100,trail:World.CREEK_TRAIL,entry:{x:1.40,y:2.38}},
  meadow:{name:'바람들판',price:150,trail:World.WIND_MEADOW.northBank,entry:World.WIND_MEADOW.approach},
- lower:{name:'들판 아래 구간',price:200,trail:{x:1.58,y:4.93},entry:World.WIND_MEADOW.lower}
+ lower:{name:'대숲',price:200,trail:{x:1.58,y:4.93},entry:World.WIND_MEADOW.lower}
 });
 const regionDay=s=>Math.floor(s.worldTick/Env.DAY_SECONDS);
 function regionUnlock(s,id){
@@ -195,7 +195,7 @@ function unlockArea(s,id){
  }
  if(id==='lower')s.world.lowerScrollPreview=true;
  if(id!=='south'&&id!=='creek')event(s,'world',{
-  lakeshore:'숲 동쪽에 호수로 가는 길이 열렸어요.',meadow:'억새 솜털이 날아온 길 끝에 바람들판이 열렸어요.',lower:'바람들판 아래로 이어지는 산책길이 열렸어요.'
+  lakeshore:'숲 동쪽에 호수로 가는 길이 열렸어요.',meadow:'억새 솜털이 날아온 길 끝에 바람들판이 열렸어요.',lower:'억새가 끝나는 곳에서 대숲으로 드는 샛길이 열렸어요.'
  }[id],{viewPoint:offer.entry});
  s.layoutRevision++;
  for(const p of s.individuals)delete p.walkPlan;
