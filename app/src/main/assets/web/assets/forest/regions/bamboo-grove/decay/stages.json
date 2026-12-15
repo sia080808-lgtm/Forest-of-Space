@@ -1,0 +1,66 @@
+{
+  "unit": "sprite-pixel",
+  "canvas": {
+    "width": 512,
+    "height": 320
+  },
+  "pivot": {
+    "x": 64,
+    "y": 208
+  },
+  "facing": "right",
+  "compostContact": {
+    "x": 234,
+    "y": 186
+  },
+  "stages": [
+    {
+      "id": "fallen",
+      "sprite": "bamboo-fallen.png"
+    },
+    {
+      "id": "drying",
+      "sprite": "bamboo-drying.png"
+    },
+    {
+      "id": "leaf-litter",
+      "sprite": "bamboo-leaf-litter.png"
+    },
+    {
+      "id": "compost",
+      "sprite": "bamboo-compost.png"
+    }
+  ],
+  "fallAnimation": {
+    "sprite": "bamboo-fall-motion.webp",
+    "frameWidth": 288,
+    "frameHeight": 305,
+    "frames": 32,
+    "columns": 4,
+    "framesPerSecond": 24,
+    "pivot": {
+      "x": 40,
+      "y": 249
+    },
+    "scaleToStage": 1.62,
+    "loop": false
+  },
+  "decayAnimation": {
+    "sprite": "bamboo-decay-motion.webp",
+    "frameWidth": 426,
+    "frameHeight": 199,
+    "frames": 20,
+    "columns": 4,
+    "stageFrames": [
+      0,
+      5,
+      12,
+      19
+    ],
+    "loop": false,
+    "pivot": {
+      "x": 25,
+      "y": 110
+    }
+  }
+}
