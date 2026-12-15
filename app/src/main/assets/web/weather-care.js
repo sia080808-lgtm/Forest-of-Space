@@ -5,6 +5,7 @@ const Sh=typeof module==='object'?require('./shelter.js'):globalThis.ForestShelt
 const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const Grass=typeof module==='object'?require('./silvergrass.js'):globalThis.ForestSilvergrass;
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
+const Bamboo=typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
@@ -60,13 +61,20 @@ function outdoorWind(s,p){
  return clamp(wind+meadowExposure(s,p)*Math.min(7,wind*.17));
 }
 const MEADOW_AIR={spring:[.2,3.2],summer:[-1.7,2.3],autumn:[-.6,2.6],winter:[-1.7,1.0]};
+function latitudeShift(s,p){
+ // An unopened southern route keeps the existing meadow profile.
+ if(!p||!World.areaOpen(s,'lower'))return 0;
+ const {y}=p,creek=World.SOUTH_STREAM.end,{y0,y1}=World.BAMBOO_GROVE;
+ const bands=clamp((y-creek)/(y0-creek),0,1)+clamp((y-y0)/(y1-y0),0,1);
+ return bands*(Env().dayTime(s)<Env().TIME_START.night?5:2.5);
+}
 function feltAir(s,p,localWind){
  const field=meadowExposure(s,p),base=s.climate.T;
  if(!field)return base;
  const E=Env(),clock=E.dayTime(s),cal=E.calendar(s),light=clock<E.TIME_START.night?Math.sin(Math.PI*clock/E.TIME_START.night):0;
  const sunny=E.weatherKey(s)==='sun'?1:.45;
  const seasonal=id=>{const [night,day]=MEADOW_AIR[id];return night+(day-night)*light*sunny;};
- const ambient=base+field*(seasonal(cal.prev)*(1-cal.blend)+seasonal(cal.id)*cal.blend);
+ const ambient=base+latitudeShift(s,p)+field*(seasonal(cal.prev)*(1-cal.blend)+seasonal(cal.id)*cal.blend);
  const cold=clamp((48-ambient)/16,0,1);
  const heat=clamp((ambient-56)/14,0,1)*(cal.id==='summer'?1:.58);
  const breeze=localWind??wind(s,p);
@@ -85,7 +93,8 @@ function wind(s,p){
   const O=Obj();
   if(O.patchesOf(s,'crevice').some(z=>O.fits(s,p,z.id,p,'rest')))exposure*=.5;
  }
- const cover=Math.max(Trees.effects(s,p).wind,Ruins.windCover(s,p),Grass.windCover(s,p));
+ const vegetation=Bamboo.contains(s,p)?Bamboo.windCover(s,p):Grass.windCover(s,p);
+ const cover=Math.max(Trees.effects(s,p).wind,Ruins.windCover(s,p),vegetation);
  return clamp(Math.min(exposure,outside*(1-cover)));
 }
 // Midpoint quadrature over each fixed logical patch footprint, independent of camera/FPS.
@@ -110,5 +119,5 @@ function offline(p){p.gustExposure=Math.max(0,p.gustExposure-2);p.windCalmSecond
 function validate(s){if(!Number.isFinite(s.weather.wind_dir)||Math.abs(s.weather.wind_dir)>Math.PI*2)throw Error('바람 방향 기록을 확인해 주세요.');for(const p of s.individuals){for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])if(!Number.isFinite(p[k])||p[k]<0||p[k]>(k==='gustExposure'||k==='braceSeconds'?10:k==='windCalmSeconds'?20:k==='wetFilm'?1:1e15))throw Error('날씨 노출 기록을 확인해 주세요.');for(const k of ['wetRecovery','leafRecovery'])if(typeof p[k]!=='boolean')throw Error('회복 기록을 확인해 주세요.');}}
 const limit=h=>U(h).limit;
 return {limit,init,healthy,leafFit,live,host,covered,rainCover,rainFraction,patchRain,rainReceipts,rainRestoresWater,wind,
- outdoorWind,feltAir,meadowExposure,physiology,offline,validate};
+ outdoorWind,feltAir,latitudeShift,meadowExposure,physiology,offline,validate};
 });

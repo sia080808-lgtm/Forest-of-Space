@@ -74,6 +74,10 @@ test('region purchases gate each new area and charge exactly once through save t
  assert.equal(s.sunlight.balance,200);
  assert.equal(W.streamCrossings(s).length,1,'one crossing is included in the meadow opening');
  assert.ok(F.Space.route(s,W.WIND_MEADOW.northBank,W.WIND_MEADOW.approach,s.individuals[0].id));
+ assert.throws(()=>buy(s,'lower'),/샛길을 찾아보세요/);
+ assert.equal(F.discoverBambooTrail(s),true);
+ assert.equal(F.discoverBambooTrail(s),false);
+ assert.equal(F.migrate(F.clone(s)).world.bambooTrailFound,true);
  s=buy(s,'lower');
  assert.equal(s.sunlight.balance,0);
  assert.ok(W.areaOpen(s,'lower'));

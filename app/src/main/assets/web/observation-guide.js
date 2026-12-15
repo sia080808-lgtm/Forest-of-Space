@@ -1,9 +1,9 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./creek-neighbors'),require('./lake-fish'),require('./shore-bird'),require('./meadow-seasons'),require('./meadow-butterfly'),require('./south-neighbors'),require('./wind-meadow-life'),require('./meadow-gobi'))
-  :factory(root.ForestCreekNeighbors,root.ForestLakeFish,root.ForestShoreBird,root.ForestMeadowSeasons,root.ForestMeadowButterfly,root.ForestSouthNeighbors,root.ForestWindMeadowLife,root.ForestMeadowGobi);
+  ?factory(require('./creek-neighbors'),require('./lake-fish'),require('./shore-bird'),require('./meadow-seasons'),require('./meadow-butterfly'),require('./south-neighbors'),require('./wind-meadow-life'),require('./meadow-gobi'),require('./bamboo-grove'))
+  :factory(root.ForestCreekNeighbors,root.ForestLakeFish,root.ForestShoreBird,root.ForestMeadowSeasons,root.ForestMeadowButterfly,root.ForestSouthNeighbors,root.ForestWindMeadowLife,root.ForestMeadowGobi,root.ForestBambooGrove);
  if(typeof module==='object')module.exports=api;else root.ForestObservationGuide=api;
-})(globalThis,function(Creek,Fish,Bird,Meadow,Butterfly,South,Wind,Gobi){
+})(globalThis,function(Creek,Fish,Bird,Meadow,Butterfly,South,Wind,Gobi,Bamboo){
 'use strict';
 
 const lakeStages={eggs:'frog',tadpole:'frog',nymph:'dragonfly',pupa:'larva'};
@@ -125,6 +125,9 @@ function live(s,F,memo={}){
   const gobi=Gobi.poses(s,now+.5,s.settings.reducedMotion).find(g=>g.depth<Gobi.VISIBLE_DEPTH);
   if(gobi)add('wind-gobi',gobi,'억새밭에서 흙을 파고 있어요.','더피 보러 가기');
  }
+ if(memo.bamboo&&W.areaOpen(s,'lower'))for(const pose of Bamboo.neighbors(memo.bamboo,s,cal,now+.5)){
+  if(pose.opacity>.52)add(pose.id,pose);
+ }
  if(W.streamPreviewOpen(s)){
   const frame=Creek.frame(s,cal);
   for(const p of [...frame.sites,...frame.flora,...frame.neighbors])
@@ -139,9 +142,12 @@ function guide(s,F,kind,region,sightings){
  const locked=region==='lakeshore'&&!W.lakeOpen(s)?'첫 봄이 지나 호수가 열리면 관찰할 수 있어요.':
   region==='south'&&!W.southOpen(s)?'첫 여름이 지나 남쪽 숲이 열리면 관찰할 수 있어요.':
   region==='creek'&&!W.streamPreviewOpen(s)?W.creekDiscoverable(s)?'남쪽 숲에서 물소리를 따라가 시냇가를 발견해 주세요.':'남쪽 숲이 열리면 시냇가로 가는 길이 생겨요.':
-  region==='meadow'&&!W.areaOpen(s,'meadow')?'시냇가를 지나 바람들판이 열리면 관찰할 수 있어요.':null;
+  region==='meadow'&&!W.areaOpen(s,'meadow')?'시냇가를 지나 바람들판이 열리면 관찰할 수 있어요.':
+  region==='lower'&&!W.areaOpen(s,'lower')?'바람들판 남쪽에서 대숲으로 이어지는 샛길을 찾아보세요.':null;
  if(locked)return {text:locked};
  if(region==='meadow')return windGuide(s,F,kind)??{text:'지금은 모습을 볼 수 없어요.'};
+ if(region==='lower')return {text:Bamboo.CATALOG[kind]?.guide??'대숲에서 관찰할 수 있어요.',
+  point:Bamboo.viewPoint,action:'주로 나타나는 지역 보기'};
  if(region==='lakeshore'&&W.frozen(s))return {text:'호수가 녹으면 물가에서 다시 관찰할 수 있어요.'};
  /* 1.3.101 (user: "오브젝트는 옮길 수 있거든"): 사물에 기대는 이웃은 그 사물을 보관하면 아예 오지 않는다.
     성벽 도마뱀의 noRuins와 같은 방식으로, 그때는 사물을 다시 놓아 달라고 말한다. */

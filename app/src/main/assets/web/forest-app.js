@@ -1032,6 +1032,10 @@ function windMeadowNeighbors(){
  return Object.entries(catalog).map(([id,entry])=>
   ({...observedNeighbor(id,entry.name,entry.guide,entry.art),classification:entry.classification}));
 }
+function bambooNeighbors(){
+ return Object.entries(ForestBambooGrove.CATALOG).map(([id,entry])=>
+  ({...observedNeighbor(id,entry.name,entry.guide,entry.art),classification:entry.classification}));
+}
 function creekGroups(){
  if(!F.World.STREAM_ENABLED&&!F.World.guidedRegions(state))return null;
  const creek=globalThis.ForestCreekNeighbors;
@@ -1056,7 +1060,9 @@ function neighborRegions(){
    locked:'남쪽 숲이 열리면 북쪽 숲길도 함께 이어져요.'},
   ...(creek?[creek]:[]),
   {region:'meadow',name:'바람들판',open:W.areaOpen(state,'meadow'),species:windMeadowNeighbors(),
-   locked:'시냇가를 지나 바람들판이 열리면 만날 수 있어요.'}
+   locked:'시냇가를 지나 바람들판이 열리면 만날 수 있어요.'},
+  {region:'lower',name:'대숲',open:W.areaOpen(state,'lower'),species:bambooNeighbors(),
+   locked:'바람들판 남쪽에서 대숲으로 이어지는 샛길을 찾아보세요.'}
  ];
 }
 const neighborArtIndex=regions=>Object.fromEntries(regions.flatMap(r=>
@@ -1140,7 +1146,10 @@ function neighborCard({kind,name,description,met,picture,frames,classification,u
 }
 let guideMemo={},dexRegions=[],dexNames={},dexArt={};
 const sceneryOpen=new Set();
-const liveObservationGuide=()=>ForestObservationGuide.live(state,F,guideMemo);
+const liveObservationGuide=()=>{
+ guideMemo.bamboo=scene.bambooLayout;
+ return ForestObservationGuide.live(state,F,guideMemo);
+};
 function refreshLiveStrip(sightings){
  const box=$('dex-live');if(!box)return;
  // 1.3.101 (user: "지금 보이는 이웃에서 해당 이웃 그래픽도 보여줬으면"): 작은 캐릭터 카드로 보여 준다.
@@ -1248,7 +1257,7 @@ const sceneryTally=region=>{
  return rows.length?' · 발견한 풍경 '+rows.filter(entry=>state.discoveries[entry.id]).length+' / '+rows.length:'';
 };
 function regionCards(){
- const lake=lakeNeighbors(),meadow=meadowNeighbors(),wind=windMeadowNeighbors();
+ const lake=lakeNeighbors(),meadow=meadowNeighbors(),wind=windMeadowNeighbors(),bamboo=bambooNeighbors();
  const regions=[
   ['forest','이끼의 숲','assets/forest/regions/forest.webp','50% 50%',
    '처음 친구들과 함께 지내기 시작한 숲이에요. 고사리 덤불이 가장자리를 둘러요.',
@@ -1266,15 +1275,16 @@ function regionCards(){
   ['meadow','바람들판','assets/forest/regions/meadow.webp','50% 50%',
    '은빛 억새가 바람에 눕는 넓은 들판이에요. 가을에 이삭이 패고, 야생 더피가 흙 속에서 양분을 모아요.',
    '만난 이웃 '+countSeen(wind)+' / '+wind.length+sceneryTally('meadow'),'시냇가에서 서로 다른 날에 이틀 활동한 뒤 다시 물가를 찾아와 보세요.'],
-  ['lower','들판 아래 구간','assets/forest/wind-meadow-silvergrass.webp','50% 50%',
-   '바람들판 아래쪽으로 이어지는 산책길이에요.','','바람들판 끝에서 다음 길이 이어져요.']
+  ['lower','대숲','assets/forest/regions/bamboo-grove/terrain/Bamboo-Grove-02-Clearing-runtime.webp','50% 50%',
+   '바람들판 남쪽의 샛길을 따라가면 대나무 사이로 공터와 반그늘 쉼터가 보여요.',
+   '만난 이웃 '+countSeen(bamboo)+' / '+bamboo.length+sceneryTally('lower'),'바람들판 남쪽에서 이어지는 샛길을 찾아보세요.']
  ];
  const owned=F.World.withOwnedAreas(state);
  return '<p class="sub">발견한 지역 '+regions.filter(([id])=>F.World.areaOpen(owned,id)).length+' / '+regions.length+'</p>'
   +regions.map(([id,name,pic,pos,desc,note,hint])=>{
    if(F.World.areaOpen(owned,id))return '<div class="panel region-entry"><div class="region-art" style="background-image:url('+pic+');background-position:'+pos+'"></div><h3>'+name+'</h3><p>'+desc+'</p>'+(note?'<p class="sub">'+note+'</p>':'')+(id==='creek'&&F.World.areaOpen(state,'creek')?'<button class="secondary" data-action="show-creek">시냇가 둘러보기</button>':'')+sceneryFold(id,name)+'</div>';
    const offer=F.regionUnlock(state,id);
-   const findTrail=offer.available&&(offer.ready||id==='meadow'&&state.world.creekActivityDays?.length)?'<button class="secondary" data-action="find-region-trail" data-id="'+id+'">길 찾아가기</button>':'';
+   const findTrail=offer.available&&(offer.ready||id==='lower'||id==='meadow'&&state.world.creekActivityDays?.length)?'<button class="secondary" data-action="find-region-trail" data-id="'+id+'">길 찾아가기</button>':'';
    return '<div class="panel region-entry unmet"><div class="region-art" aria-hidden="true"><span>?</span></div><h3>'+name+' <span class="badge">햇볕 '+offer.price+'</span></h3><p class="sub">'+escape(offer.waiting||hint)+'</p>'+findTrail+'</div>';
   }).join('');
 }
@@ -1312,7 +1322,7 @@ const ADMIN_MAP_AREAS={
  south:['남쪽 숲','북쪽 숲길도 함께 열려요.','동쪽 호수를 먼저 열어 주세요.'],
  creek:['시냇가','시냇물과 징검다리 구간','남쪽 숲을 먼저 열어 주세요.'],
  meadow:['바람 들판','억새밭과 돌 아치 산책길','시냇가를 먼저 열어 주세요.'],
- lower:['들판 아래 구간','바람 들판 아래로 이어지는 산책길','바람 들판을 먼저 열어 주세요.']
+ lower:['대숲','바람들판 남쪽 샛길을 따라 이어지는 대나무 숲','바람 들판을 먼저 열어 주세요.']
 };
 let motionSpecies=null;
 function stopMotionPreview(){
@@ -3083,7 +3093,7 @@ function syncRegionTrail(){
  }
  const offer=F.nextRegionUnlock(state);
  const meadowClue=offer?.id==='meadow'&&state.world.creekActivityDays?.length;
- if(!offer?.available||!offer.ready&&!meadowClue){
+ if(!offer?.available||!offer.ready&&!meadowClue&&offer.id!=='lower'){
   if(button)button.hidden=true;
   return;
  }
@@ -3096,7 +3106,8 @@ function syncRegionTrail(){
  }
  button.dataset.id=offer.id;
  const label=offer.id==='creek'?'물소리 따라가기':offer.id==='meadow'?
-  offer.ready?'건너편 길 열기':meadowClue===1?'억새 솜털 살펴보기':'건너편의 작은 잎':offer.name+' 길 열기';
+  offer.ready?'건너편 길 열기':meadowClue===1?'억새 솜털 살펴보기':'건너편의 작은 잎':
+  offer.id==='lower'&&!offer.ready?'대숲 샛길 살펴보기':offer.name+' 길 열기';
  updateText(button,label+' · 햇볕 '+offer.price);
  const {x,y}=cam.screen(offer.trail);
  button.hidden=x<18||x>cam.vw-18||y<34||y>cam.visibleHeight-24;
@@ -3106,14 +3117,18 @@ function syncRegionTrail(){
  button.style.top=y+'px';
 }
 function openRegionOffer(id){
- const offer=F.regionUnlock(state,id);
+ let offer=F.regionUnlock(state,id);
  if(!offer?.available)return;
+ if(id==='lower'&&!offer.ready){
+  if(!commit(F.discoverBambooTrail))return;
+  offer=F.regionUnlock(state,id);
+ }
  const missing=F.Sunlight.status(state,offer.price);
  const price='햇볕 '+offer.price;
  const story={lakeshore:'첫 봄이 지나고 숲 동쪽으로 가는 길이 드러났어요.',
   south:'숲 아래 바위쉼터로 가는 길을 열어요. 북쪽 숲길도 함께 이어져요.',
   creek:'물소리를 따라 시냇가로 내려가는 길을 열어요.',
-  meadow:'억새 솜털이 날아온 건너편 길을 열어요.',lower:'바람들판 아래로 이어지는 산책길을 열어요.'};
+  meadow:'억새 솜털이 날아온 건너편 길을 열어요.',lower:'대나무 잎이 흔들리는 샛길을 찾았어요. 이 길을 열면 대숲으로 이어져요.'};
  const buttons=offer.ready&&!missing?[{label:'나중에',fn:closeDialog},{label:price+'으로 길 열기',fn:()=>{
   if(commit(s=>F.unlockArea(s,id),()=>{
    const point=id==='meadow'?F.World.meadowRuin(state)??offer.entry:offer.entry;

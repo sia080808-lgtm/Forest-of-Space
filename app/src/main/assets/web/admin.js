@@ -129,7 +129,7 @@ function openCreek(F,s){
  F.discoverCreek(s);
  return '시냇가를 열었어요.';
 }
-const AREA_NAMES=Object.freeze({lakeshore:'동쪽 호수',south:'남쪽 숲',creek:'시냇가',meadow:'바람 들판',lower:'들판 아래'});
+const AREA_NAMES=Object.freeze({lakeshore:'동쪽 호수',south:'남쪽 숲',creek:'시냇가',meadow:'바람 들판',lower:'대숲'});
 function settleClosedAreas(F,s,next){
  const W=F.World,oldBox=W.accessTravelBounds(s),box=W.accessTravelBounds(next);
  if(oldBox.x1===box.x1&&oldBox.y0===box.y0&&oldBox.y1===box.y1)return;
@@ -202,7 +202,7 @@ function area(F,s,id,on){
 function southScrollPreview(F,s,open){
  if(typeof open!=='boolean')throw Error('남쪽 숲길 설정을 확인해 주세요.');
  // Once the meadow has a customized layout, closing it must preserve ownership.
- if(s.world.fortressRuins||s.world.meadowRuin||s.world.meadowPuddles||s.world.silvergrassPlants||s.world.silvergrassReplanted||F.Trees.all(s).some(t=>F.World.inside(s,t,F.World.meadowTreeBounds)))
+ if(s.world.lowerScrollPreview||s.world.bambooTrailFound||s.world.fortressRuins||s.world.meadowRuin||s.world.meadowPuddles||s.world.silvergrassPlants||s.world.silvergrassReplanted||F.Trees.all(s).some(t=>F.World.inside(s,t,F.World.meadowTreeBounds)))
   return area(F,s,'meadow',open);
  if(open&&!F.World.streamPreviewOpen(s))throw Error('먼저 시냇가를 열어 주세요.');
  if(open){
