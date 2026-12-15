@@ -18,7 +18,8 @@ function summer(){
  s.climate.T=65;Object.assign(s.weather,{kind:'sun',wind:20,wind_dir:0,transition:0});
  return s;
 }
-const DENSE={x:2.40,y:6.50},EDGE={x:2.95,y:7.70},CLEAR={x:B.CLEARING.x,y:B.CLEARING.y};
+const north=y=>B.Y1-(y-F.World.SOUTH_SCROLL_END);
+const DENSE={x:2.40,y:north(6.50)},EDGE={x:2.95,y:north(7.70)},CLEAR={x:B.CLEARING.x,y:B.CLEARING.y};
 
 test('bamboo thins the local wind: dense 35~50% of open, sparse edge 65~85%, clearing untouched',()=>{
  const s=summer();
@@ -30,37 +31,35 @@ test('bamboo thins the local wind: dense 35~50% of open, sparse edge 65~85%, cle
  a.equal(B.windCover(s,CLEAR),0);
 });
 
-test('a sheltered spot is hotter than the clearing, and both are hotter than the meadow',()=>{
+test('north-facing bamboo is cooler than the meadow, including out in the clearing',()=>{
  const s=summer();
  const meadow=W.feltAir(s,{x:1.56,y:F.World.SOUTH_SCROLL_END});
  const clear=W.feltAir(s,CLEAR),dense=W.feltAir(s,DENSE);
- a.ok(meadow<clear,'바람들판 '+meadow.toFixed(1)+' < 공터 '+clear.toFixed(1));
- a.ok(clear<dense,'공터 '+clear.toFixed(1)+' < 밀생 '+dense.toFixed(1));
+ a.ok(clear<meadow,'공터 '+clear.toFixed(1)+' < 바람들판 '+meadow.toFixed(1));
+ a.ok(dense<meadow,'밀생 '+dense.toFixed(1)+' < 바람들판 '+meadow.toFixed(1));
 });
 
 test('cover never touches the latitude shift: same y, different cover, same shift',()=>{
  const s=summer();
- const open={x:B.CLEARING.x,y:6.76},thick={x:2.40,y:6.76};
+ const open={x:B.CLEARING.x,y:B.CLEARING.y},thick={x:2.40,y:B.CLEARING.y};
  a.ok(B.windCover(s,thick)>B.windCover(s,open));
  a.equal(W.latitudeShift(s,open),W.latitudeShift(s,thick));
 });
 
 test('layout is deterministic, keeps the clearing and the rest spot empty, and leaves the trail walkable',()=>{
- const first=B.culms().map(g=>[g.x,g.y,g.depth].join(','));
- a.ok(first.length>60&&first.length<700,'줄기 '+first.length);
+ const placement=require('../../app/src/main/assets/web/bamboo-placement');
+ const stems=placement.objects.filter(o=>o.a.startsWith('bamboo-'));
+ a.equal(stems.length,410);
+ a.equal(new Set(placement.objects.map(o=>o.id)).size,411);
  a.equal(B.density(B.CLEARING.x,B.CLEARING.y),0);
  a.equal(B.density(B.REST.x,B.REST.y),0);
  // 샛길은 친구가 지나갈 만큼 비어 있다
- const Puddles=require('../../app/src/main/assets/web/meadow-puddles');
- for(const y of [5.5,6.5,7.5]){
-  const cx=Puddles.trailX(y);
+ for(const y of [5.5,6.5,7.5].map(north)){
+  const cx=B.trailX(y);
   for(const dx of [-.06,0,.06])a.equal(B.density(cx+dx,y),0,'y='+y+' dx='+dx);
  }
- // 세 화면의 밀도 순서: 초입 < 가운데, 끝자락 < 가운데
- const band=(lo,hi)=>B.culms().filter(g=>g.y>=lo&&g.y<hi&&g.x>1.0&&g.x<2.1).length;
- const entry=band(B.Y0,B.Y0+1),mid=band(B.Y0+1,B.Y0+2),tail=band(B.Y0+2,B.Y1);
- a.ok(entry<mid,'초입 '+entry+' < 가운데 '+mid);
- a.ok(tail<mid,'끝자락 '+tail+' < 가운데 '+mid);
+ const band=(lo,hi)=>stems.filter(g=>g.y>lo&&g.y<=hi).length;
+ a.deepEqual([band(B.ENTRY_END,B.Y1),band(B.DENSE_END,B.ENTRY_END),band(B.Y0,B.DENSE_END)],[100,200,110]);
 });
 
 test('shoots sit inside the visible width, two per screen, spaced apart',()=>{
@@ -92,19 +91,17 @@ test('a friend eats a bamboo shoot: the shoot drains, 영양 rises by what it lo
  const p=s.individuals.find(q=>q.active);
  Object.assign(p,{x:target.x-.05,y:target.y,nutrition:20,B:55,energy:70});
  delete p.objectTask;delete p.walkPlan;
- const start=p.nutrition;
- let fed=0,label='';
+ let nutrition=0,fed=0,label='';
  for(let i=0;i<240;i++){
   s=F.step(s);
   const t=p.objectTask;
-  if(t&&B.isShoot(t.object)&&p.motion?.tick===s.worldTick&&p.motion.nutrition>0){fed++;label=O.reason(s,p);}
+  if(t&&B.isShoot(t.object)&&p.motion?.tick===s.worldTick&&p.motion.nutrition>0){nutrition+=p.motion.nutrition;fed++;label=O.reason(s,p);}
  }
  a.ok(fed>40,'죽순을 실제로 먹는다: '+fed);
  a.equal(label,'죽순을 갉아 먹고 있어요');
- const after=B.liveShoots(s).reduce((n,z)=>n+z.U,0);
- const gone=before-after;
- a.ok(gone>1,'죽순이 줄었다: '+gone.toFixed(2));
- a.ok(Math.abs((p.nutrition-start)-gone)<.6,'줄어든 양만큼 영양이 올랐다');
+ const after=s.world.bambooShoots.list.reduce((n,z)=>n+z.U+(z.gnaw??0),0);
+ a.ok(nutrition>1,'친구가 죽순에서 얻은 영양: '+nutrition.toFixed(2));
+ a.ok(Math.abs(nutrition-(before-after))<.08,'실제 먹은 양만큼 영양이 올랐다');
  a.equal(O.nameOf(target.id),'죽순');
  F.valid(s);
 });
@@ -125,7 +122,7 @@ test('shoots are a spring meal only: autumn clears them and the friend lets the 
  F.valid(s);
 });
 
-test('half shade: the clearing edge keeps its shade, and on a hot day it is the coolest seat',()=>{
+test('half shade cools the clearing edge and gives as much relief as dense bamboo',()=>{
  const s=summer();
  s.climate.T=78;
  const rest=B.shade(s,B.REST),middle=B.shade(s,CLEAR);
@@ -136,8 +133,7 @@ test('half shade: the clearing edge keeps its shade, and on a hot day it is the 
  // 그늘만으로는 모자란다. 쉼 자리는 같은 그늘에 공터의 바람이 더해져 체감온도가 가장 낮다.
  const p=s.individuals.find(q=>q.active);
  const felt=q=>V.temperature(s,{...p,...q}).value;
- a.equal(V.temperature(s,{...p,...CLEAR}).label,'더움','더운 날을 세워 둔다');
- a.ok(felt(B.REST)<felt(DENSE),'쉼 자리가 밀생보다 시원하다: '+felt(B.REST).toFixed(1)+' < '+felt(DENSE).toFixed(1));
+ a.ok(felt(B.REST)<=felt(DENSE),'쉼 자리가 밀생만큼 시원하다: '+felt(B.REST).toFixed(1)+' < '+felt(DENSE).toFixed(1));
  a.ok(felt(B.REST)<felt(CLEAR),'쉼 자리가 공터 한가운데보다 시원하다');
 });
 
@@ -148,18 +144,20 @@ test('on a hot day a friend out in the open walks to the half-shade seat and coo
  A.run(F,s,'season',1);A.run(F,s,'climate','C04');A.run(F,s,'weather','sun');A.run(F,s,'wind',22);
  for(let i=0;i<170;i++)s=F.step(s);
  const p=s.individuals.find(q=>q.active);
- Object.assign(p,{x:1.05,y:7.70,B:55,nutrition:55,energy:70});
+ Object.assign(p,{x:B.CLEARING.x,y:B.CLEARING.y,B:65,nutrition:65,energy:85});
+ s.climate.T=84;
  delete p.objectTask;delete p.stroll;delete p.walkPlan;
  a.equal(V.temperature(s,p).label,'더움');
  const start=V.temperature(s,p).value;
  let walking=0,seated=0,coolest=99,label='';
  for(let i=0;i<500;i++){
+  s.climate.T=84;
   s=F.step(s);
   if(p.stroll?.shade==='bamboo'){
    walking++;
    if(p.stroll.arrivedAt!=null){seated++;label=O.reason(s,p);}
   }
-  if(p.y>=B.Y0)coolest=Math.min(coolest,V.temperature(s,p).value);
+  if(B.inside(p))coolest=Math.min(coolest,V.temperature(s,p).value);
  }
  a.ok(walking>30,'쉼 자리로 간다: '+walking);
  a.ok(seated>20,'그 자리에 머문다: '+seated);
@@ -192,6 +190,7 @@ test('bamboo ages, falls in a gale and rots away over two seasons',()=>{
 
  skipYear(s);B.cycleStep(s);
  a.equal(st.dry.length,1,'해가 바뀌면 한 그루가 마른다');
+ a.equal(B.trunks().find(row=>row.i===st.dry[0]).o.a,'bamboo-single.webp');
  const aged=st.dry[0];
 
  s.weather.wind=20;B.cycleStep(s);

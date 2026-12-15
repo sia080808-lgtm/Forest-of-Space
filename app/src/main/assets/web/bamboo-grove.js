@@ -1,32 +1,38 @@
-/* 1.3.107 대숲: 바람들판 남단(y 5.02)에서 아래로 세 화면. 위는 억새가 섞인 성긴 초입,
-   가운데는 줄기가 빽빽한 밀생 구간과 그 아래 작은 공터, 끝자락은 다시 성글어지며 시야가 열린다.
-   배치는 좌표만으로 정해지는 결정적 값이라 저장에 남기지 않는다. */
+/* 이끼의 숲 북쪽 대숲. 배치는 결정적이며, 한살이 기록은 줄기의 고정 번호를 쓴다. */
 (function(root,factory){
  const dependency=(name,global)=>typeof module==='object'?require('./'+name+'.js'):root[global];
- const api=factory(dependency('world','ForestWorld'),dependency('meadow-puddles','ForestMeadowPuddles'),
+ const api=factory(dependency('world','ForestWorld'),
   dependency('bamboo-placement','ForestBambooPlacement'));
  if(typeof module==='object')module.exports=api;else root.ForestBambooGrove=api;
-})(globalThis,function(World,Puddles,Place){
+})(globalThis,function(World,Place){
 'use strict';
 const Env=()=>typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
 const Decay=()=>typeof module==='object'?require('./bamboo-decay.js'):globalThis.ForestBambooDecay;
-const Y0=World.SOUTH_SCROLL_END, Y1=World.LOWER_SCROLL_END;      // 5.02 ~ 8.02
-const ENTRY_END=Y0+1.0, DENSE_END=Y0+2.0;                        // 초입 / 밀생+공터 / 끝자락
-const CLEARING=Object.freeze({x:1.60,y:Y0+1.74,rx:.42,ry:.26});  // 가운데 화면의 공터
-// 반그늘 쉼터는 공터 한가운데보다 조금 위에 둔다. 아래쪽에 두면 앞 줄기에 가리고 하단 안내 바와 겹친다.
-const REST=Object.freeze({x:CLEARING.x-CLEARING.rx*.62,y:CLEARING.y-CLEARING.ry*.12});
+const {y0:Y0,y1:Y1}=World.BAMBOO_BAND;
+const ENTRY_END=Y1-1,DENSE_END=Y1-2;
+const CLEARING=Object.freeze(Place.clearing);
+const REST=Object.freeze(Place.rest);
 const REST_CLEAR=Object.freeze({rx:.17,ry:.085});
 const SIDES=World.MAP_SIDES;
 
 const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
 const smooth=t=>t*t*(3-2*t);
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v;
+function trailX(y){
+ const knots=Place.trail;
+ const slot=knots.findIndex(point=>point[0]>y);
+ if(slot<=0)return knots[slot===0?0:knots.length-1][1];
+ const [a,x0]=knots[slot-1],[b,x1]=knots[slot],t=(y-a)/(b-a);
+ const prev=knots[Math.max(0,slot-2)],next=knots[Math.min(knots.length-1,slot+1)];
+ const m=(x1-prev[1])*(b-a)/(b-prev[0]),n=(next[1]-x0)*(b-a)/(next[0]-a);
+ return x0+(m+((3*(x1-x0)-2*m-n)+(2*(x0-x1)+m+n)*t)*t)*t;
+}
 
 /* 그 자리의 대나무 밀도 0~1. 초입은 성글고 가운데가 가장 빽빽하며 끝자락은 열린다.
    공터와 쉼터 자리, 샛길은 비워 둔다. 공터 바로 바깥은 오히려 빽빽하게 해서 '방'의 벽을 만든다. */
 function density(x,y){
  if(y<Y0||y>Y1)return 0;
- const t=(y-Y0)/(Y1-Y0);
+ const t=(Y1-y)/(Y1-Y0);
  let d=t<.30?.24+smooth(t/.30)*.34:t<.66?.58+smooth((t-.30)/.36)*.42
   :Math.pow(1-(t-.66)/.34,2)*.88+.12;
  const c=Math.hypot((x-CLEARING.x)/CLEARING.rx,(y-CLEARING.y)/CLEARING.ry);
@@ -35,8 +41,8 @@ function density(x,y){
  const r=Math.hypot((x-REST.x)/REST_CLEAR.rx,(y-REST.y)/REST_CLEAR.ry);
  if(r<1.3)d*=smooth(clamp((r-.55)/.75));
  // 샛길은 친구가 지나갈 만큼 넓게 비운다 (엘레판 100px까지 통과)
- const trail=Math.abs(x-Puddles.trailX(y));
- if(trail<.18)d*=smooth(clamp((trail-.095)/.085));
+ const trail=Math.abs(x-trailX(y)),pathWidth=Place.trailHalfWidth;
+ if(trail<pathWidth+.06)d*=smooth(clamp((trail-pathWidth)/.06));
  return clamp(d);
 }
 
@@ -69,24 +75,13 @@ let cached=null;
 const culms=()=>cached??=layout();
 
 // 죽순: 봄~초여름에만. 보이는 x 범위 안에서 화면마다 둘씩, 서로 떨어뜨려 둔다.
-function shoots(){
- const out=[];
- for(const band of [[Y0,Y0+1],[Y0+1,Y0+2],[Y0+2,Y1]]){
-  let put=0;
-  for(const g of culms()){
-   if(put>=2)break;
-   if(g.y<band[0]||g.y>=band[1]||g.x<1.12||g.x>2.14)continue;
-   const d=density(g.x+.03,g.y+.02);
-   if(d<.1||d>.8)continue;
-   const at={x:g.x+.035,y:g.y+.025,seed:g.seed,size:.62+hash(g.seed*9.1)*.3};
-   if(out.some(q=>Math.abs(q.y-at.y)<.22))continue;
-   out.push(at);put++;
-  }
- }
- return out;
-}
-let shootCache=null;
-const shootList=()=>shootCache??=shoots();
+// Keep the saved shoot IDs in source panel order.
+const SHOOT_IDS=[52,145,480,572,944,1074];
+const shootSites=Place.shoots.map(({x,y},i)=>{
+ const seed=SHOOT_IDS[i];
+ return {x,y,seed,size:.62+hash(seed*9.1)*.3};
+});
+const shootList=()=>shootSites;
 
 /* 죽순은 봄과 초여름에만 땅에서 올라온다. 소량의 양분 먹이이고, 친구가 먹은 만큼 줄어
    다 먹으면 사라진다. 더피 양분더미와 같은 모양이라 기존 섭식 흐름을 그대로 탄다.
@@ -145,20 +140,24 @@ const LOG=Object.freeze({U:3,SEAT:2,
 const isLog=id=>typeof id==='string'&&/^bamboo-log-[0-9]+$/.test(id);
 const EMPTY=Object.freeze({gone:new Set(),dry:new Set(),fallen:new Map(),young:[]});
 let trunkCache=null;
-// 배치 가운데 대나무 줄기만. 쉼터 돌은 늙지 않는다.
+// Legacy rows can still finish an already recorded lifecycle. New aging only selects individual culms.
 function trunks(){
  if(trunkCache)return trunkCache;
  const list=Place?.objects;
  if(!list)return [];
- return trunkCache=list.map((o,i)=>({o,i})).filter(q=>q.o.a.startsWith('bamboo-'));
+ return trunkCache=list.filter(o=>o.a.startsWith('bamboo-')).map(o=>({o,i:o.id}));
 }
 const cycleOf=s=>!s?.world||!World.areaOpen(s,'lower')?null
  :(s.world.bambooCycle??={year:0,gone:[],dry:[],fallen:[],young:[]});
 
 function ageOne(st){
  if(st.dry.length>=CYCLE.DRY_MAX)return;
- const standing=trunks().filter(q=>q.o.x>0&&q.o.x<3.05&&!st.gone.includes(q.i)&&
-  !st.dry.includes(q.i)&&!st.fallen.some(f=>f.i===q.i));
+ const eligible=trunks().filter(q=>q.o.a==='bamboo-single.webp'&&!st.dry.includes(q.i)&&!st.fallen.some(f=>f.i===q.i));
+ const standing=eligible.filter(q=>!st.gone.includes(q.i));
+ if(!standing.length){
+  const oldest=st.gone.findIndex(id=>eligible.some(q=>q.i===id));
+  if(oldest>=0){const [id]=st.gone.splice(oldest,1);standing.push(eligible.find(q=>q.i===id));}
+ }
  if(!standing.length)return;
  st.dry.push(standing[Math.floor(hash(st.year*13.7+7.3)*standing.length)].i);
 }
@@ -240,7 +239,7 @@ function compostSpot(q){
 }
 const log=(s,id)=>logs(s).find(q=>q.id===id)||null;
 // 물 수지에 더해지는 양. 줄기가 삭아 사라질 때 남은 물은 흙으로 돌아간다.
-const water=s=>logs(s).reduce((n,q)=>n+(q.water||0),0);
+const water=s=>(s?.world?.bambooCycle?.fallen??[]).reduce((n,q)=>n+(q.water||0),0);
 function culmState(s){
  const st=s?.world?.bambooCycle;
  if(!st||!World.areaOpen(s,'lower'))return EMPTY;
@@ -301,10 +300,10 @@ function windCover(s,p){
  return clamp(Math.pow(d,.7)*.62,0,.62);
 }
 
-const inside=p=>!!p&&p.y>=Y0&&p.y<=Y1;
+const inside=p=>World.inside(null,p,World.BAMBOO_BAND);
 const clearing=()=>CLEARING;
 
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
  liveShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
- CYCLE,LOG,cycleStep,culmState,validateCycle,trunks,logs,log,water,isLog,compostSpot,STAGE};
+ CYCLE,LOG,cycleStep,culmState,validateCycle,trunks,logs,log,water,isLog,compostSpot,STAGE,trailX};
 });

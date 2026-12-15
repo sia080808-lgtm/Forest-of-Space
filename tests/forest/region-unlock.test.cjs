@@ -74,6 +74,7 @@ test('region purchases gate each new area and charge exactly once through save t
  assert.equal(s.sunlight.balance,200);
  assert.equal(W.streamCrossings(s).length,1,'one crossing is included in the meadow opening');
  assert.ok(F.Space.route(s,W.WIND_MEADOW.northBank,W.WIND_MEADOW.approach,s.individuals[0].id));
+ assert.ok(F.discoverBambooTrail(s));
  s=buy(s,'lower');
  assert.equal(s.sunlight.balance,0);
  assert.ok(W.areaOpen(s,'lower'));
@@ -98,4 +99,58 @@ test('an older opened or administratively hidden region retains ownership and su
  Admin.run(F,s,'area','meadow',true);
  assert.ok(W.areaOpen(s,'lower'));
  F.valid(s);
+});
+
+test('the northern bamboo trail opens directly from moss and costs 200 sunlight',()=>{
+ let s=garden();
+ s.sunlight.balance=200;
+ assert.equal(F.regionUnlock(s,'lower').ready,false);
+ assert.throws(()=>buy(s,'lower'),/이끼의 숲 북쪽/);
+ assert.equal(F.discoverBambooTrail(s),true);
+ s=F.migrate(F.clone(s));
+ assert.equal(F.regionUnlock(s,'lower').ready,true);
+ s=buy(s,'lower');
+ assert.equal(s.sunlight.balance,0);
+ assert.deepEqual(s.world.regions,['forest']);
+ const p=s.individuals[0];
+ assert.equal(W.regionAt(s,W.BAMBOO_ENTRY),'lower');
+ assert.equal(F.Space.walkable(s,{x:2.9,y:.2}),false);
+ const corner={x:3.05,y:-.4};
+ for(const stop of [W.BAMBOO_ENTRY,F.BambooGrove.REST,corner]){
+  assert.ok(F.Space.route(s,p,stop,p.id));
+  assert.ok(F.Space.route(s,stop,p,p.id));
+ }
+ F.valid(F.migrate(F.clone(s)));
+});
+
+test('a friend from a fresh moss-only map walks to the grove and stops there',()=>{
+ const s=F.create(0,25),p=s.individuals[0];
+ s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ s.sunlight.balance=200;
+ F.discoverBambooTrail(s);F.unlockArea(s,'lower');
+ Admin.run(F,s,'season',0);Admin.run(F,s,'weather','sun');
+ for(let i=0;i<500;i++){
+  F.step(s);
+  if(p.stroll?.areaVisit==='lower'&&p.stroll.arrivedAt!=null)break;
+ }
+ assert.equal(p.stroll?.areaVisit,'lower');
+ assert.ok(p.stroll.arrivedAt!=null);
+ assert.equal(F.Objects.lifeArea(s,p),'lower');
+ F.valid(s);
+});
+
+test('an experimental southern grove save moves its resident and shoots north',()=>{
+ const s=garden(),B=F.BambooGrove;
+ for(const id of W.ADMIN_AREAS)Admin.run(F,s,'area',id,true);
+ Admin.run(F,s,'season',0);
+ const [shoot]=B.liveShoots(s),expected={x:shoot.x,y:shoot.y};
+ const oldY=y=>W.SOUTH_SCROLL_END+(W.BAMBOO_BAND.y1-y);
+ shoot.U=.75;shoot.y=oldY(shoot.y);
+ Object.assign(s.individuals[0],{x:W.BAMBOO_ENTRY.x,y:oldY(W.BAMBOO_ENTRY.y)});
+ const loaded=F.migrate(s,0),after=loaded.individuals[0];
+ assert.equal(W.regionAt(loaded,after),'lower');
+ assert.ok(F.Space.distance(after,W.BAMBOO_ENTRY)<.001);
+ const record=B.liveShoots(loaded).find(q=>q.id===shoot.id);
+ assert.deepEqual({x:record.x,y:record.y,U:record.U},{...expected,U:.75});
+ F.valid(loaded);
 });

@@ -104,7 +104,11 @@ function mouseSpot(s,g,near){
 function mouseTarget(s,g,a,shoots){
  const food=shoots.filter(z=>z.U>1e-6&&(z.gnaw??0)<MOUSE.GNAW_CAP&&distance(a,z)<MOUSE.SHOOT_REACH)
   .sort((x,y)=>distance(a,x)-distance(a,y))[0];
- if(food){a.shoot=food.id;return {x:food.x+(roll(g)-.5)*.05,y:food.y+.012};}
+ if(food){
+  const b=bounds();
+  a.shoot=food.id;
+  return {x:clamp(food.x+(roll(g)-.5)*.05,b.x0,b.x1),y:clamp(food.y,b.y0,b.y1)};
+ }
  delete a.shoot;
  return mouseSpot(s,g,a);
 }

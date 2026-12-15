@@ -63,17 +63,17 @@ function outdoorWind(s,p){
 /* 1.3.107 (user: "내려갈 수록 덥다"): 위도와 바람을 나눈다. 전에는 계절 공기 보정이 노출도(field)에
    곱해져 있어서, 바람이 안 통하는 땅은 더위도 같이 사라졌고 여름 한낮에는 공기 상승분을 바람 냉각이
    정확히 상쇄했다. 이제 위도 보정은 남북 좌표와 시간대만 보고(바람·노출·차폐와 무관), 바람 냉각은
-   차폐까지 반영된 국소 풍속으로 따로 계산한다. 기준은 시냇가 남단이고, 낮에 바람들판 남단 +5,
-   들판 아래 남단 +10이며 밤은 그 절반이다. 지역 좌표는 고정 상수라 어디를 해금해도 같은 자리의
-   보정값은 같다. */
-const LATITUDE=Object.freeze({meadow:5,lower:10});
+   차폐까지 반영된 국소 풍속으로 따로 계산한다. 바람들판은 남쪽으로 갈수록 따뜻하고,
+   대숲은 북쪽으로 갈수록 서늘하다. 밤에는 차이가 절반으로 줄어든다. */
+const LATITUDE=Object.freeze({meadow:5,bamboo:-5});
 function latitudeShift(s,p){
- if(!p||p.y<=World.SOUTH_STREAM.end||!World.areaOpen(s,'meadow'))return 0;
- const a=World.SOUTH_STREAM.end,b=World.SOUTH_SCROLL_END,c=World.LOWER_SCROLL_END,y=Math.min(p.y,c);
- const day=y<=b?LATITUDE.meadow*(y-a)/(b-a)
-  :LATITUDE.meadow+(LATITUDE.lower-LATITUDE.meadow)*(y-b)/(c-b);
+ if(!p)return 0;
+ const a=World.SOUTH_STREAM.end,b=World.SOUTH_SCROLL_END,g=World.BAMBOO_BAND;
+ const day=p.y<g.y1&&World.areaOpen(s,'lower')?LATITUDE.bamboo*clamp((g.y1-p.y)/(g.y1-g.y0),0,1):
+  p.y>a&&World.areaOpen(s,'meadow')?LATITUDE.meadow*clamp((p.y-a)/(b-a),0,1):0;
+ if(!day)return 0;
  const E=Env(),clock=E.dayTime(s);
- // 복사냉각: 해가 높을수록 낮 값에 가깝고, 해가 지면 그 절반으로 내려간다(밤에도 숲보다는 덥다).
+ // 복사냉각: 해가 높을수록 낮 값에 가깝고, 해가 지면 그 절반으로 내려간다.
  const light=clock<E.TIME_START.night?Math.sin(Math.PI*clock/E.TIME_START.night):0;
  return day*(.5+.5*light);
 }

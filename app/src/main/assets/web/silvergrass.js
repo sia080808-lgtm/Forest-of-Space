@@ -206,13 +206,13 @@ function copyWindForTick(from,to){
  if(index)windBeds.set(to,index);
 }
 function windBed(s){
- const cal=dep('environment').calendar(s),lower=World.areaOpen(s,'lower');
- const key=[lower,s.layoutRevision,cal.year,cal.id,Math.floor(cal.into/48),s.world.silvergrassWind?.[cal.year]?.slot,
+ const cal=dep('environment').calendar(s);
+ const key=[s.layoutRevision,cal.year,cal.id,Math.floor(cal.into/48),s.world.silvergrassWind?.[cal.year]?.slot,
   s.world.silvergrassGobiSites?.year===cal.year].join(':');
  const cached=windBeds.get(s);
  if(cached?.key===key)return cached;
- const end=lower?World.LOWER_SCROLL_END:World.SOUTH_SCROLL_END,pools=Puddles.active(s),arch=World.meadowRuin(s);
- const roots=withReplanted(layout(meadowAnchors(lower),cal.year,s.world.silvergrassWind,end),s,cal),cells=new Map(),mature=[];
+ const end=World.SOUTH_SCROLL_END,pools=Puddles.active(s),arch=World.meadowRuin(s);
+ const roots=withReplanted(layout(meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal),cells=new Map(),mature=[];
  const render=renderedTufts(roots,cal,pools,obstructions(s,pools,arch),active(s),end);
  for(const p of render){
   if(p.y<World.SOUTH_STREAM.end||archGap(p,arch))continue;
@@ -294,8 +294,8 @@ function growGobiShoots(s,cal,obstructions,mounds){
 
 function replant(s,cal,changed,blocks){
  if(!changed.some(b=>b.y1>World.SOUTH_STREAM.end))return;
- const lower=World.areaOpen(s,'lower'),end=lower?World.LOWER_SCROLL_END:World.SOUTH_SCROLL_END;
- const roots=withReplanted(layout(meadowAnchors(lower),cal.year,s.world.silvergrassWind,end),s,cal);
+ const end=World.SOUTH_SCROLL_END;
+ const roots=withReplanted(layout(meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal);
  for(const p of roots){
   if(contact(p,changed)!=='behind')continue;
   for(let i=0;i<48;i++){

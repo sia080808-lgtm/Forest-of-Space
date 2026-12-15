@@ -16,11 +16,11 @@ TERRAIN_Q=88
 SPRITE_Q=94
 TERRAIN=['Bamboo-Grove-01-Entrance','Bamboo-Grove-02-Clearing','Bamboo-Grove-03-Opening']
 
-def main(src):
+def main(src,sprites_only=False):
     os.makedirs(OUT+'/terrain',exist_ok=True)
     os.makedirs(OUT+'/sprites',exist_ok=True)
     total=0
-    for n in TERRAIN:
+    for n in ([] if sprites_only else TERRAIN):
         im=Image.open(f'{src}/{n}.png').convert('RGB')
         h=round(im.height*TERRAIN_WIDTH/im.width)
         p=f'{OUT}/terrain/{n}.webp'
@@ -37,4 +37,5 @@ def main(src):
     print(f'합계 {total//1024}KB')
 
 if __name__=='__main__':
-    main(sys.argv[1] if len(sys.argv)>1 else '.')
+    args=[arg for arg in sys.argv[1:] if arg!='--sprites-only']
+    main(args[0] if args else '.',sprites_only='--sprites-only' in sys.argv)

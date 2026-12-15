@@ -129,11 +129,12 @@ function openCreek(F,s){
  F.discoverCreek(s);
  return '시냇가를 열었어요.';
 }
-const AREA_NAMES=Object.freeze({lakeshore:'동쪽 호수',south:'남쪽 숲',creek:'시냇가',meadow:'바람 들판',lower:'들판 아래'});
+const AREA_NAMES=Object.freeze({lakeshore:'동쪽 호수',south:'남쪽 숲',creek:'시냇가',meadow:'바람 들판',lower:'대숲'});
 function settleClosedAreas(F,s,next){
  const W=F.World,oldBox=W.accessTravelBounds(s),box=W.accessTravelBounds(next);
- if(oldBox.x1===box.x1&&oldBox.y0===box.y0&&oldBox.y1===box.y1)return;
- const outside=q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&!W.inside(next,q,box);
+ const lakeClosed=W.areaOpen(s,'lakeshore')&&!W.areaOpen(next,'lakeshore');
+ if(!lakeClosed&&oldBox.x1===box.x1&&oldBox.y0===box.y0&&oldBox.y1===box.y1)return;
+ const outside=q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&(!W.inside(next,q,box)||!W.travelSite(next,q));
  const walk=W.accessTravel(next);
  const lowerClosed=W.areaOpen(s,'lower')&&!W.areaOpen(next,'lower');
  const candidates=[];
@@ -145,14 +146,14 @@ function settleClosedAreas(F,s,next){
  for(const session of [...next.social.sessions])if(outside(session.seat))F.Social.cancel(next,session.ids[0]);
  for(const p of next.individuals){
   const r=p.stroll,goal=W.strollGoal(s,r);
-  const lostStroll=outside(r)||outside(goal)||r?.windMeadow&&!W.areaOpen(next,'meadow')||lowerClosed&&r?.windMeadow>=6||
+  const lostStroll=outside(r)||outside(goal)||r?.windMeadow&&!W.areaOpen(next,'meadow')||lowerClosed&&r?.areaVisit==='lower'||
    r?.creek&&!W.areaOpen(next,'creek')||r?.south&&!W.areaOpen(next,'south')||
    (r?.lake||r?.ice||r?.board)&&!W.areaOpen(next,'lakeshore');
   if(lostStroll){F.Objects.release(next,p,'interrupt');delete p.stroll;p.nextObjectChoice=next.worldTick;}
-  else if(lowerClosed&&r?.belowMeadow)delete r.belowMeadow;
   const facility=F.Shelter.facility(next,p.shelterRequest?.facilityId??p.shelter?.facilityId);
   const object=F.Objects.patch(next,p.objectTask?.object);
-  if(outside(p.objectTask)||outside(object)||outside(facility)){
+  if(outside(p.objectTask)||outside(object)||outside(facility)||
+   lowerClosed&&(F.BambooGrove.isLog(p.objectTask?.object)||F.BambooGrove.isShoot(p.objectTask?.object))){
    F.Objects.release(next,p,'layout');delete p.shelterRequest;delete p.walkPlan;
    if(outside(facility))F.Shelter.release(p,next.worldTick);
    if(next.shelters.nextGuest===p.id)delete next.shelters.nextGuest;
@@ -161,7 +162,7 @@ function settleClosedAreas(F,s,next){
   if(outside(p.creekRouteChange?.point))delete p.creekRouteChange;
   if(outside(p.guideTo))delete p.guideTo;
   if(lostStroll||outside(p.motion?.destination)||p.motion?.path?.some(outside))delete p.motion;
-  if(!outside(p)&&!(lowerClosed&&p.y>walk.y1))continue;
+  if(!outside(p))continue;
   if(!p.active){Object.assign(p,{x:.5,y:.55});delete p.motion;continue;}
   // A mounted friend keeps its status but needs a dry anchor on the part of the map that is open.
   const mounted=p.mounted;
@@ -214,7 +215,6 @@ function southScrollPreview(F,s,open){
  if(!F.World.southScrollOpen(s))return '남쪽 숲길을 닫았어요.';
  const next=F.copyForTick(s);
  delete next.world.southScrollPreview;
- delete next.world.lowerScrollPreview;
  settleClosedAreas(F,s,next);
  Object.assign(s,next);
  return '남쪽 숲길을 닫았어요.';

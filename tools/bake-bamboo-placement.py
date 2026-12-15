@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """대숲 배치(placement.json)를 월드 좌표의 JS 모듈로 옮긴다.
 
-원본은 3840 x 5193 소스 픽셀이고, 대숲은 월드 x -0.25~3.30 / y 5.02~8.02(세 화면)다.
+원본은 3840 x 5193 소스 픽셀이고, 대숲은 입구 y -0.83에서 북쪽 y -3.83까지 이어진다.
 밑동 y 순으로 정렬해 그리는 순서가 곧 앞뒤가 되게 한다.
 
   python3 tools/bake-bamboo-placement.py
@@ -11,13 +11,13 @@ import json,os
 DIR='app/src/main/assets/web/assets/forest/regions/bamboo-grove'
 OUT='app/src/main/assets/web/bamboo-placement.js'
 X0,X1=-0.25,3.30
-Y0,Y1=5.02,8.02
+ENTRY_Y,NORTH_Y=-.83,-3.83
 SW,SH=3840,5193
 
 wx=lambda px:round(X0+px/SW*(X1-X0),4)
-wy=lambda py:round(Y0+py/SH*(Y1-Y0),4)
+wy=lambda py:round(ENTRY_Y+py/SH*(NORTH_Y-ENTRY_Y),4)
 ww=lambda px:round(px/SW*(X1-X0),4)
-wh=lambda py:round(py/SH*(Y1-Y0),4)
+wh=lambda py:round(py/SH*(ENTRY_Y-NORTH_Y),4)
 art=lambda p:os.path.basename(p).replace('.png','.webp')
 
 def main():
@@ -30,10 +30,11 @@ def main():
         if f.endswith('.png'):
             from PIL import Image
             with Image.open(f'{DIR}/sprites/{f}') as im: size[f]=im.size
-    panels=[{'art':art(p['terrain']),'y':wy(p['offsetY'])} for p in d['panels']]
+    panels=[{'art':art(p['terrain']),'y':wy(p['offsetY']+d['coordinateSystem']['panelHeight'])} for p in d['panels']]
+    trail=sorted({(wy(p['offsetY']+q['y']),wx(q['x'])) for p in d['panels'] for q in p['path']})
     objects=[]
-    for o in d['objects']:
-        q={'a':art(o['sprite']),'x':wx(o['x']),'y':wy(o['y']),'w':ww(o['width']),'h':wh(o['height'])}
+    for i,o in enumerate(d['objects']):
+        q={'id':o.get('id',i),'a':art(o['sprite']),'x':wx(o['x']),'y':wy(o['y']),'w':ww(o['width']),'h':wh(o['height'])}
         if o.get('flipX'): q['f']=1
         if o.get('opacity',1)!=1: q['o']=round(o['opacity'],2)
         objects.append(q)
@@ -64,7 +65,7 @@ def main():
               'fps':atlas.get('walkFramesPerSecond',8)}}
     j=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':'))
     body=f"""/* 1.3.107 대숲 배치. art/bamboo-grove-assets(PR #335)의 placement.json을 월드 좌표로 옮긴 것이다.
-   원본은 {SW} x {SH} 소스 픽셀이고, 여기서는 월드 x {X0}~{X1} / y {Y0}~{Y1}(세 화면)로 바꿔 둔다.
+   원본은 {SW} x {SH} 소스 픽셀이고, 여기서는 월드 x {X0}~{X1} / 입구 {ENTRY_Y}~북단 {NORTH_Y}로 바꿔 둔다.
    objects는 밑동 y 순으로 정렬해 두었다(그리는 순서가 곧 앞뒤). 손으로 고치지 말고 도구로 다시 만든다:
    python3 tools/bake-bamboo-placement.py */
 (function(root){{'use strict';
@@ -72,6 +73,8 @@ const DIR='assets/forest/regions/bamboo-grove/';
 const api=Object.freeze({{
  DIR,TERRAIN_DIR:DIR+'terrain/',SPRITE_DIR:DIR+'sprites/',
  panels:{j(panels)},
+ trail:{j(trail)},
+ trailHalfWidth:{ww(d['path']['halfWidth'])},
  objects:{j(objects)},
  ground:{j(ground)},
  rock:{j(rock)},

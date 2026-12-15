@@ -93,13 +93,13 @@ test('zelkova planting follows the moved ruin while established trees keep their
  F.valid(s);
 });
 
-test('a starter handles its ordinary needs, explores below the meadow on foot and walks back through the arch',()=>{
- const s=summerMorning(),p=s.individuals[0],start=s.worldTick;
- const {approach,arch,rest,lower,northBank}=W.WIND_MEADOW;
+test('a starter handles its ordinary needs, explores the meadow on foot and walks back through the arch',()=>{
+ const s=summerMorning(),p=s.individuals[0];
+ const {approach,arch,rest,northBank}=W.WIND_MEADOW;
  a.deepEqual({x:p.x,y:p.y,B:p.B},{x:.47,y:.38,B:30});
  const visits=new Map();
  const stepDirections=new Set();
- let drank=false,pendingSave,lowerSave;
+ let drank=false,pendingSave,restSave;
  for(let i=0;i<435&&!visits.has(5);i++){
   const before=p.stroll?.windMeadow,point={x:p.x,y:p.y};
   F.step(s);
@@ -113,21 +113,19 @@ test('a starter handles its ordinary needs, explores below the meadow on foot an
   if(before&&now!==before)visits.set(before,{x:p.x,y:p.y});
   if(now===1&&!pendingSave){
    a.ok(drank&&p.B>30,'ordinary drinking was chosen before the outing');
-   a.equal(p.stroll.belowMeadow,true);
    pendingSave=F.clone(s);
   }
-  if(now===6&&p.stroll.arrivedAt!=null&&!lowerSave){
-   a.ok(s.worldTick-start<350);
+  if(now===3&&p.stroll.arrivedAt!=null&&!restSave){
    a.equal(W.inside(s,p,W.accessTravel(s)),true);
    a.equal(W.inside(s,p,W.accessWalk(s)),false);
    F.valid(s);
-   lowerSave=F.migrate(JSON.parse(JSON.stringify(s)),0);
-   a.deepEqual(lowerSave.individuals[0].stroll,p.stroll);
-   a.deepEqual({x:lowerSave.individuals[0].x,y:lowerSave.individuals[0].y},lower);
+   restSave=F.migrate(JSON.parse(JSON.stringify(s)),0);
+   a.deepEqual(restSave.individuals[0].stroll,p.stroll);
+   a.deepEqual({x:restSave.individuals[0].x,y:restSave.individuals[0].y},rest);
   }
  }
- a.deepEqual([...visits.keys()],[1,2,3,6,7,4,5]);
- for(const [stage,point] of [[1,approach],[2,arch],[3,rest],[6,lower],[7,rest],[4,arch],[5,northBank]])
+ a.deepEqual([...visits.keys()],[1,2,3,4,5]);
+ for(const [stage,point] of [[1,approach],[2,arch],[3,rest],[4,arch],[5,northBank]])
   a.ok(Space.distance(visits.get(stage),point)<.001);
  a.deepEqual([...stepDirections],['south','north']);
  a.ok(p.windMeadowAfter>s.worldTick+200);
@@ -139,27 +137,17 @@ test('a starter handles its ordinary needs, explores below the meadow on foot an
  a.equal(pending.stroll.belowMeadow,undefined);
  F.valid(F.migrate(JSON.parse(JSON.stringify(pendingSave)),0));
 
- const thirsty=F.clone(lowerSave);
+ const thirsty=F.clone(restSave);
  A.run(F,thirsty,'stats','all','thirsty');
  F.step(thirsty);
  a.equal(thirsty.individuals[0].stroll?.windMeadow,undefined);
  a.ok(thirsty.individuals[0].objectTask?.reason==='water'||thirsty.individuals[0].stroll?.lake==='drink');
  F.valid(thirsty);
 
- A.run(F,lowerSave,'area','lower',false);
- const returned=lowerSave.individuals[0];
- a.equal(returned.stroll,undefined);
- a.ok(Space.walkable(lowerSave,returned,returned.id));
- a.equal(W.areaOpen(lowerSave,'meadow'),true);
- a.equal(Space.walkable(lowerSave,lower),false);
- F.valid(F.migrate(JSON.parse(JSON.stringify(lowerSave)),0));
- A.run(F,lowerSave,'area','lower',true);
- a.equal(Space.walkable(lowerSave,lower),true);
- a.ok(Space.route(lowerSave,lower,northBank,returned.id));
- F.valid(lowerSave);
+
 });
 
-test('opening the meadow and its lower ground does not send a friend through a creek without a bridge',()=>{
+test('opening the meadow and the northern grove does not send a friend through a creek without a bridge',()=>{
  const s=summerMorning(false),p=s.individuals[0];
  a.equal(Space.route(s,p,W.WIND_MEADOW.approach,p.id),null);
  for(let i=0;i<350;i++){
@@ -189,8 +177,8 @@ test('carrying a friend uses the open meadow and preserves limits at the creek a
  a.equal(F.carryPlacement(isolated,isolated.individuals[0].id,meadow).ok,false);
 });
 
-test('the first lower-area unlock refreshes routes cached against the old walking bounds',()=>{
- const s=summerMorning(true,false),p=s.individuals[0],{rest,lower}=W.WIND_MEADOW;
+test('the first bamboo unlock refreshes routes cached against the old walking bounds',()=>{
+ const s=summerMorning(true,false),p=s.individuals[0],rest={x:.55,y:.60},lower=W.BAMBOO_ENTRY;
  a.equal(s.world.adminClosedAreas,undefined);
  a.equal(Space.route(s,rest,lower,p.id),null);
  A.run(F,s,'area','lower',true);

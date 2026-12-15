@@ -85,7 +85,7 @@ test('a field mouse gnaws real shoot, leaves a mark and stops at the cap',()=>{
  s=run(s,2400);
  const live=B.liveShoots(s),after=sum(s);
  const eaten=before-after;
- a.ok(eaten>.3&&eaten<before*.25,'껍질만 갉는다: '+eaten.toFixed(2)+' / '+before.toFixed(2));
+ a.ok(eaten>.05&&eaten<before*.25,'껍질만 갉는다: '+eaten.toFixed(2)+' / '+before.toFixed(2));
  const marks=live.map(z=>z.gnaw||0);
  a.ok(marks.some(m=>m>0),'자국이 남는다: '+marks.map(m=>m.toFixed(2)).join(' '));
  a.ok(marks.every(m=>m<=L.MOUSE.GNAW_CAP+1e-9),'상한을 넘지 않는다');

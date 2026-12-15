@@ -94,16 +94,18 @@ test('season preview shows sixteen day selections without rewriting the garden c
 test('admin area switches preserve ownership, save their child choices, and return friends to open ground',()=>{
  const s=F.create(0,14),W=F.World;
  s.sunlight.balance=500;
- a.throws(()=>A.run(F,s,'area','lower',true),/바람 들판/);
- const ends=[1.25,1.86,3.02,5.02,6.16];
+ const northOnly=F.clone(s);
+ A.run(F,northOnly,'area','lower',true);
+ a.ok(W.areaOpen(northOnly,'lower')&&!W.areaOpen(northOnly,'lakeshore'));
+ const ends=[1.25,1.86,3.02,5.02,5.02];
  for(const [index,id] of W.ADMIN_AREAS.entries()){
   a.equal(W.areaReady(s,id),true);
   A.run(F,s,'area',id,true);
   a.deepEqual(W.ADMIN_AREAS.map(key=>W.areaOpen(s,key)),W.ADMIN_AREAS.map((_,i)=>i<=index));
   a.equal(W.viewBounds(s).y1,ends[index]);
  }
- const lowerPoint={x:1.58,y:5.7};
- a.equal(W.accessTravelBounds(s).y1,W.LOWER_SCROLL_END);
+ const lowerPoint=W.BAMBOO_ENTRY;
+ a.equal(W.accessTravelBounds(s).y0,W.BAMBOO_BAND.y0);
  a.equal(F.Space.walkable(s,lowerPoint),true);
  a.equal(F.Space.placement(s,s.individuals[0].id,lowerPoint,false).ok,false);
  F.placeStreamCrossing(s,{x:1.58,y:2.44});
@@ -132,7 +134,7 @@ test('admin area switches preserve ownership, save their child choices, and retu
  a.ok(W.ADMIN_AREAS.slice(0,-1).every(id=>W.areaOpen(saved,id)));
  a.equal(W.areaOpen(saved,'lower'),false);
  A.run(F,saved,'area','lower',true);
- a.equal(W.viewBounds(saved).y1,W.LOWER_SCROLL_END);
+ a.equal(W.viewBounds(saved).y0,W.BAMBOO_BAND.y0);
  a.deepEqual(saved.world.waterway.points,prior.waterway.points);
  for(const [i,p] of saved.world.waterway.objects.entries()){
   const old=prior.waterway.objects[i];
