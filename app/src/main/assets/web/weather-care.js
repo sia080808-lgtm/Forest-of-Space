@@ -59,18 +59,33 @@ function outdoorWind(s,p){
  const wind=s.weather.wind;
  return clamp(wind+meadowExposure(s,p)*Math.min(7,wind*.17));
 }
-const MEADOW_AIR={spring:[.2,3.2],summer:[-1.7,2.3],autumn:[-.6,2.6],winter:[-1.7,1.0]};
+/* 1.3.107 (user: "내려갈 수록 덥다"): 위도와 바람을 나눈다. 전에는 계절 공기 보정이 노출도(field)에
+   곱해져 있어서, 바람이 안 통하는 땅은 더위도 같이 사라졌고 여름 한낮에는 공기 상승분을 바람 냉각이
+   정확히 상쇄했다. 이제 위도 보정은 남북 좌표와 시간대만 보고(바람·노출·차폐와 무관), 바람 냉각은
+   차폐까지 반영된 국소 풍속으로 따로 계산한다. 기준은 시냇가 남단이고, 낮에 바람들판 남단 +5,
+   들판 아래 남단 +10이며 밤은 그 절반이다. 지역 좌표는 고정 상수라 어디를 해금해도 같은 자리의
+   보정값은 같다. */
+const LATITUDE=Object.freeze({meadow:5,lower:10});
+function latitudeShift(s,p){
+ if(!p||p.y<=World.SOUTH_STREAM.end||!World.areaOpen(s,'meadow'))return 0;
+ const a=World.SOUTH_STREAM.end,b=World.SOUTH_SCROLL_END,c=World.LOWER_SCROLL_END,y=Math.min(p.y,c);
+ const day=y<=b?LATITUDE.meadow*(y-a)/(b-a)
+  :LATITUDE.meadow+(LATITUDE.lower-LATITUDE.meadow)*(y-b)/(c-b);
+ const E=Env(),clock=E.dayTime(s);
+ // 복사냉각: 해가 높을수록 낮 값에 가깝고, 해가 지면 그 절반으로 내려간다(밤에도 숲보다는 덥다).
+ const light=clock<E.TIME_START.night?Math.sin(Math.PI*clock/E.TIME_START.night):0;
+ return day*(.5+.5*light);
+}
 function feltAir(s,p,localWind){
- const field=meadowExposure(s,p),base=s.climate.T;
- if(!field)return base;
- const E=Env(),clock=E.dayTime(s),cal=E.calendar(s),light=clock<E.TIME_START.night?Math.sin(Math.PI*clock/E.TIME_START.night):0;
- const sunny=E.weatherKey(s)==='sun'?1:.45;
- const seasonal=id=>{const [night,day]=MEADOW_AIR[id];return night+(day-night)*light*sunny;};
- const ambient=base+field*(seasonal(cal.prev)*(1-cal.blend)+seasonal(cal.id)*cal.blend);
+ const base=s.climate.T,lat=latitudeShift(s,p);
+ if(!lat)return base;
+ const ambient=base+lat,cal=Env().calendar(s);
  const cold=clamp((48-ambient)/16,0,1);
  const heat=clamp((ambient-56)/14,0,1)*(cal.id==='summer'?1:.58);
+ // breeze already carries the open-field bonus and every shelter's cover; the 0.33 ramp only eases the
+ // cooling in at the meadow's near edge so the felt temperature does not jump across the boundary.
  const breeze=localWind??wind(s,p);
- return clamp(ambient-field*Math.min(6.8,breeze*.12)*Math.max(cold,heat));
+ return clamp(ambient-meadowExposure(s,p)*Math.min(6.8,breeze*.12)*Math.max(cold,heat));
 }
 function wind(s,p){
  const inside=p.mounted||Sh.inside(s,p),outside=outdoorWind(s,p);
@@ -110,5 +125,5 @@ function offline(p){p.gustExposure=Math.max(0,p.gustExposure-2);p.windCalmSecond
 function validate(s){if(!Number.isFinite(s.weather.wind_dir)||Math.abs(s.weather.wind_dir)>Math.PI*2)throw Error('바람 방향 기록을 확인해 주세요.');for(const p of s.individuals){for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])if(!Number.isFinite(p[k])||p[k]<0||p[k]>(k==='gustExposure'||k==='braceSeconds'?10:k==='windCalmSeconds'?20:k==='wetFilm'?1:1e15))throw Error('날씨 노출 기록을 확인해 주세요.');for(const k of ['wetRecovery','leafRecovery'])if(typeof p[k]!=='boolean')throw Error('회복 기록을 확인해 주세요.');}}
 const limit=h=>U(h).limit;
 return {limit,init,healthy,leafFit,live,host,covered,rainCover,rainFraction,patchRain,rainReceipts,rainRestoresWater,wind,
- outdoorWind,feltAir,meadowExposure,physiology,offline,validate};
+ outdoorWind,feltAir,latitudeShift,LATITUDE,meadowExposure,physiology,offline,validate};
 });

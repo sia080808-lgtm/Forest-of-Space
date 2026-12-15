@@ -201,8 +201,11 @@ test('meadow wind follows live silvergrass and changes body comfort without chan
  Admin.run(F,s,'weather','sun');s.weather.wind=0;s.weather.transition=0;
  assert.equal(Weather.wind(s,field),0);
  assert.ok(Weather.feltAir(s,field)>s.climate.T);
+ /* 1.3.107: 밤에도 숲보다 덥다. 복사냉각은 위도 보정을 낮의 절반으로 내릴 뿐이다 */
+ const noonLat=Weather.latitudeShift(s,field);
  Admin.run(F,s,'time','night');
- assert.ok(Weather.feltAir(s,field)<s.climate.T);
+ assert.ok(Weather.feltAir(s,field)>s.climate.T);
+ assert.ok(Weather.latitudeShift(s,field)<noonLat);
  Admin.run(F,s,'area','meadow',false);
  assert.equal(G.windCover(s,sheltered),0);
  assert.equal(Weather.feltAir(s,sheltered),s.climate.T);
