@@ -3,9 +3,10 @@
    배치는 좌표만으로 정해지는 결정적 값이라 저장에 남기지 않는다. */
 (function(root,factory){
  const dependency=(name,global)=>typeof module==='object'?require('./'+name+'.js'):root[global];
- const api=factory(dependency('world','ForestWorld'),dependency('meadow-puddles','ForestMeadowPuddles'));
+ const api=factory(dependency('world','ForestWorld'),dependency('meadow-puddles','ForestMeadowPuddles'),
+  dependency('bamboo-placement','ForestBambooPlacement'));
  if(typeof module==='object')module.exports=api;else root.ForestBambooGrove=api;
-})(globalThis,function(World,Puddles){
+})(globalThis,function(World,Puddles,Place){
 'use strict';
 const Env=()=>typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
 const Y0=World.SOUTH_SCROLL_END, Y1=World.LOWER_SCROLL_END;      // 5.02 ~ 8.02
@@ -95,7 +96,7 @@ function shootSeason(cal){return cal.id==='spring'||cal.id==='summer'&&cal.day<=
 function liveShoots(s){
  if(!s?.world||!World.areaOpen(s,'lower'))return [];
  const cal=Env().calendar(s);
- if(!shootSeason(cal)){if(s.world.bambooShoots)delete s.world.bambooShoots;return [];}
+ if(!shootSeason(cal))return [];
  let st=s.world.bambooShoots;
  if(!st||st.year!==cal.year){
   st=s.world.bambooShoots={year:cal.year,list:shootList().map(q=>({
@@ -114,6 +115,97 @@ function validateShoots(s){
   throw Error('대숲 죽순 기록을 확인해 주세요.');
 }
 
+
+/* 1.3.107 대숲의 한살이. 해마다 한 그루가 늙어 잎이 누렇게 변하고, 강풍이 부는 날 쓰러져
+   두 계절에 걸쳐 삭아 사라진다. 봄 죽순 가운데 친구도 등줄쥐도 끝내 먹지 않고 가장 많이 남은
+   하나가 그 자리에서 어린 줄기로 서서, 두 해에 걸쳐 굵어진다. 그래서 숲의 그루 수는 유지되고
+   배치는 해가 갈수록 조금씩 달라진다. 배치 자체는 그대로 두고 어느 그루가 어떤 단계인지만 저장한다. */
+const SEASON=3600, FULL_YEAR=SEASON*4;
+const clock=cal=>(cal.year-1)*FULL_YEAR+Math.min(FULL_YEAR,cal.index*SEASON+cal.into);
+const CYCLE=Object.freeze({
+ ROT:SEASON*2,          // 쓰러진 뒤 삭아 사라지기까지
+ GROW:FULL_YEAR*2,      // 어린 줄기가 다 굵어지기까지
+ WIND:60,               // 이만큼 부는 날 마른 줄기가 쓰러진다
+ DRY_MAX:3, GONE_MAX:24, YOUNG_MAX:12,
+ YOUNG_MIN:.34          // 갓 선 어린 줄기의 크기
+});
+const EMPTY=Object.freeze({gone:new Set(),dry:new Set(),fallen:new Map(),young:[]});
+let trunkCache=null;
+// 배치 가운데 대나무 줄기만. 쉼터 돌은 늙지 않는다.
+function trunks(){
+ if(trunkCache)return trunkCache;
+ const list=Place?.objects;
+ if(!list)return [];
+ return trunkCache=list.map((o,i)=>({o,i})).filter(q=>q.o.a.startsWith('bamboo-'));
+}
+const cycleOf=s=>!s?.world||!World.areaOpen(s,'lower')?null
+ :(s.world.bambooCycle??={year:0,gone:[],dry:[],fallen:[],young:[]});
+
+function ageOne(st){
+ if(st.dry.length>=CYCLE.DRY_MAX)return;
+ const standing=trunks().filter(q=>q.o.x>0&&q.o.x<3.05&&!st.gone.includes(q.i)&&
+  !st.dry.includes(q.i)&&!st.fallen.some(f=>f.i===q.i));
+ if(!standing.length)return;
+ st.dry.push(standing[Math.floor(hash(st.year*13.7+7.3)*standing.length)].i);
+}
+// 계절이 끝나면 남은 죽순을 거둔다. 가장 많이 남은 하나만 줄기가 되고 나머지는 땅으로 돌아간다.
+function sprout(s,st,cal,now){
+ const sh=s.world.bambooShoots;
+ if(!sh||shootSeason(cal))return;
+ const best=sh.list.filter(q=>q.U>1e-6).sort((a,b)=>b.U-a.U)[0];
+ if(best){
+  // 목록이 가득 차면 가장 먼저 선 줄기는 숲에 녹아든 것으로 보고, 가장 오래 비어 있던 자리가 다시 찬다.
+  if(st.young.length>=CYCLE.YOUNG_MAX){st.young.shift();if(st.gone.length)st.gone.shift();}
+  st.young.push({x:best.x,y:best.y,at:now});
+ }
+ delete s.world.bambooShoots;
+}
+function cycleStep(s){
+ const st=cycleOf(s);
+ if(!st)return;
+ const cal=Env().calendar(s),now=clock(cal);
+ if(st.year!==cal.year){
+  const first=!st.year;
+  st.year=cal.year;
+  if(!first)ageOne(st);          // 처음 들어온 해에는 아직 아무도 늙지 않는다
+ }
+ if((s.weather?.wind??0)>=CYCLE.WIND&&st.dry.length)st.fallen.push({i:st.dry.shift(),at:now});
+ for(let i=st.fallen.length-1;i>=0;i--)if(now-st.fallen[i].at>=CYCLE.ROT){
+  st.gone.push(st.fallen[i].i);
+  st.fallen.splice(i,1);
+ }
+ while(st.gone.length>CYCLE.GONE_MAX)st.gone.shift();
+ sprout(s,st,cal,now);
+}
+/* 렌더가 읽는 지금의 단계. fallen 값은 삭아 가며 옅어지는 불투명도다. */
+function culmState(s){
+ const st=s?.world?.bambooCycle;
+ if(!st||!World.areaOpen(s,'lower'))return EMPTY;
+ const now=clock(Env().calendar(s));
+ return {
+  gone:new Set(st.gone),
+  dry:new Set(st.dry),
+  fallen:new Map(st.fallen.map(q=>[q.i,clamp(1-(now-q.at)/CYCLE.ROT*.68,.32,1)])),
+  // 죽순 자리보다 반 뼘 앞으로 내어 세운다. 어린 줄기는 빛이 드는 쪽으로 돋고,
+  // 그래야 뒤에 선 굵은 줄기에 묻히지 않는다.
+  young:st.young.map(q=>({x:q.x,y:q.y+.035,
+   size:CYCLE.YOUNG_MIN+(1-CYCLE.YOUNG_MIN)*clamp((now-q.at)/CYCLE.GROW)}))
+ };
+}
+function validateCycle(s){
+ const st=s?.world?.bambooCycle;
+ if(st===undefined)return;
+ const idx=v=>Number.isSafeInteger(v)&&v>=0&&v<4096;
+ const when=v=>Number.isFinite(v)&&v>=0&&v<1e9;
+ if(!st||typeof st!=='object'||!Number.isSafeInteger(st.year)||st.year<0||
+  !Array.isArray(st.gone)||st.gone.length>CYCLE.GONE_MAX||!st.gone.every(idx)||
+  !Array.isArray(st.dry)||st.dry.length>8||!st.dry.every(idx)||
+  !Array.isArray(st.fallen)||st.fallen.length>8||
+  !st.fallen.every(q=>q&&typeof q==='object'&&idx(q.i)&&when(q.at))||
+  !Array.isArray(st.young)||st.young.length>CYCLE.YOUNG_MAX||
+  !st.young.every(q=>q&&typeof q==='object'&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&when(q.at)))
+  throw Error('대숲 줄기 기록을 확인해 주세요.');
+}
 
 /* 바람 차폐: 밀생은 트인 곳 풍속의 35~50%, 성긴 가장자리는 65~85%가 되게 한다.
    국소 풍속에 한 번만 곱해지며, 위도 보정에는 영향을 주지 않는다. */
@@ -139,5 +231,6 @@ const inside=p=>!!p&&p.y>=Y0&&p.y<=Y1;
 const clearing=()=>CLEARING;
 
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
- liveShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash};
+ liveShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
+ CYCLE,cycleStep,culmState,validateCycle,trunks};
 });

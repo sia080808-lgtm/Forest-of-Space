@@ -320,7 +320,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  };
  Obj.resources(s);Creatures.step(s,event);
  const settledSoils=MeadowGobi.step(s,{held,event});
- BambooLife.step(s);
+ BambooGrove.cycleStep(s);BambooLife.step(s);
  if(s.world.silvergrassGobiSites||settledSoils){
   const cal=Env.calendar(s);
   // A mound emptied on the last winter tick can still contribute to this spring.
@@ -1565,7 +1565,7 @@ function valid(s){
   throw Error('다시 시작 전 숲 기록을 확인해 주세요.');
  if(!s||s.schema!==1||s.app!=='ForestOfSpace'||s.rules!==RULES)throw Error('이 버전에서 읽을 수 있는 여백의 숲 백업이 아니에요.');
  const finite=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max;
- World.validate(s);Ruins.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);MeadowPuddles.validate(s);MeadowGobi.validate(s);Silvergrass.validate(s);BambooGrove.validateShoots(s);BambooLife.validate(s);const travel=World.travelBounds(s);
+ World.validate(s);Ruins.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);MeadowPuddles.validate(s);MeadowGobi.validate(s);Silvergrass.validate(s);BambooGrove.validateShoots(s);BambooGrove.validateCycle(s);BambooLife.validate(s);const travel=World.travelBounds(s);
  if(!finite(s.savedAt)||!finite(s.worldTick)||!Number.isInteger(s.worldTick)||!finite(s.layoutRevision)||!['game','landscape'].includes(s.mode)||typeof s.started!=='boolean')throw Error('시계 또는 모드 기록이 올바르지 않아요.');
  if(!s.weather||!['sun','cloud','rain','fog','snow'].includes(s.weather.kind)||!finite(s.weather.remaining,0,240)||!finite(s.weather.streak,1,2)||!finite(s.weather.intensity,0,100)||!finite(s.weather.wind,0,100)||!finite(s.weather.strongSeconds)||!finite(s.weather.transition,0,10)||!Number.isFinite(s.weather.lastRainEnd))throw Error('날씨 기록을 확인해 주세요.');
  for(const key of ['afterRainPlayedAt','afterRainSharedAt']){

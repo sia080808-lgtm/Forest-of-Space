@@ -167,3 +167,101 @@ test('on a hot day a friend out in the open walks to the half-shade seat and coo
  a.equal(label,'대숲 공터의 반그늘에서 더위를 식히고 있어요');
  F.valid(s);
 });
+
+/* 1.3.107 한살이: 해마다 한 그루가 늙어 쓰러지고 삭아 사라지며,
+   먹히지 않고 남은 죽순 하나가 어린 줄기로 서서 두 해에 걸쳐 굵어진다. */
+const E=require('../../app/src/main/assets/web/environment');
+const YEAR=14400;
+function grove(){
+ const s=F.create(0,31);
+ s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ for(const id of F.World.ADMIN_AREAS)A.run(F,s,'area',id,true);
+ A.run(F,s,'climate','C02');A.run(F,s,'season',0);A.run(F,s,'weather','sun');A.run(F,s,'wind',20);
+ for(let i=0;i<6;i++)F.step(s);
+ B.cycleStep(s);
+ return s;
+}
+// 해를 넘긴다. 실제 1년을 돌리는 대신 달력 시작점을 앞으로 당긴다.
+const skipYear=(s,n=1)=>{s.environment.calendar.start-=YEAR*n;};
+const skipTo=(s,season)=>{const c=E.calendar(s);let d=(season-c.index+4)%4*3600-c.into;if(d<=0)d+=YEAR;s.environment.calendar.start-=d;};
+
+test('bamboo ages, falls in a gale and rots away over two seasons',()=>{
+ const s=grove();
+ const st=s.world.bambooCycle;
+ a.equal(st.dry.length,0,'첫 해에는 아직 아무도 늙지 않는다');
+
+ skipYear(s);B.cycleStep(s);
+ a.equal(st.dry.length,1,'해가 바뀌면 한 그루가 마른다');
+ const aged=st.dry[0];
+
+ s.weather.wind=20;B.cycleStep(s);
+ a.equal(st.dry.length,1,'바람이 약하면 그대로 서 있다');
+ a.equal(st.fallen.length,0);
+
+ s.weather.wind=75;B.cycleStep(s);
+ a.equal(st.dry.length,0);
+ a.equal(st.fallen.length,1,'강풍이 불면 쓰러진다');
+ a.equal(st.fallen[0].i,aged);
+
+ // 두 계절이 지나면 삭아 사라진다
+ s.weather.wind=20;
+ skipTo(s,2);B.cycleStep(s);
+ a.equal(st.fallen.length,1,'한 계절 만에는 아직 남아 있다');
+ skipTo(s,0);B.cycleStep(s);
+ a.equal(st.fallen.length,0);
+ a.deepEqual(st.gone,[aged],'두 계절 뒤 사라진다');
+ F.valid(F.clone(s));
+});
+
+test('an uneaten shoot stands as a young culm and thickens over two years',()=>{
+ const s=grove();
+ const st=s.world.bambooCycle;
+ const live=B.liveShoots(s);
+ a.ok(live.length>=2,'봄에는 죽순이 나 있다');
+ // 가장 많이 남은 하나만 줄기가 된다
+ live[0].U=.2;live[1].U=B.SHOOT_U;
+ const winner={x:live[1].x,y:live[1].y};
+ skipTo(s,2);B.cycleStep(s);            // 죽순 계절이 끝난다
+ a.equal(st.young.length,1,'남은 죽순 하나가 어린 줄기로 선다');
+ a.ok(Math.abs(st.young[0].x-winner.x)<1e-9&&Math.abs(st.young[0].y-winner.y)<1e-9);
+ a.equal(s.world.bambooShoots,undefined,'그 해 죽순 기록은 거둬 간다');
+
+ const size=()=>B.culmState(s).young[0].size;
+ a.ok(size()<.4,'갓 선 줄기는 가늘다 '+size().toFixed(2));
+ skipYear(s);a.ok(size()>.6&&size()<.9,'한 해 뒤 '+size().toFixed(2));
+ skipYear(s);a.equal(size(),1,'두 해면 다 굵어진다');
+ a.ok(B.culmState(s).young[0].y>st.young[0].y,'죽순 자리보다 앞에 선다');
+ F.valid(F.clone(s));
+});
+
+test('a shoot eaten to nothing leaves no young culm',()=>{
+ const s=grove();
+ for(const q of B.liveShoots(s))q.U=0;
+ skipTo(s,2);B.cycleStep(s);
+ a.equal(s.world.bambooCycle.young.length,0);
+ a.equal(s.world.bambooShoots,undefined);
+});
+
+test('the grove keeps its number over many years and the record stays sound',()=>{
+ const s=grove();
+ const st=s.world.bambooCycle;
+ for(let y=0;y<30;y++){
+  skipYear(s);
+  s.weather.wind=75;B.cycleStep(s);
+  s.weather.wind=20;
+  for(const q of B.liveShoots(s))q.U=B.SHOOT_U;
+  skipTo(s,2);B.cycleStep(s);
+  skipTo(s,0);B.cycleStep(s);
+ }
+ const C=B.culmState(s);
+ const standing=B.trunks().length-C.gone.size-C.fallen.size+C.young.length;
+ a.ok(standing>=145&&standing<=165,'서 있는 줄기 '+standing);
+ a.ok(st.gone.length<=B.CYCLE.GONE_MAX&&st.young.length<=B.CYCLE.YOUNG_MAX,
+  '기록이 길어지지 않는다 gone '+st.gone.length+' young '+st.young.length);
+ F.valid(F.clone(s));
+ // 잘못된 기록은 거절한다
+ const bad=F.clone(s);bad.world.bambooCycle.young.push({x:1,y:6,at:-5});
+ a.throws(()=>F.valid(bad),/대숲 줄기 기록/);
+ const bad2=F.clone(s);bad2.world.bambooCycle.gone=Array.from({length:40},(_,i)=>i);
+ a.throws(()=>F.valid(bad2),/대숲 줄기 기록/);
+});

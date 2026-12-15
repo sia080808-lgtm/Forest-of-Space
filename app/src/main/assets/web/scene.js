@@ -284,7 +284,10 @@ class ForestScene {
   {const P=globalThis.ForestBambooPlacement;
    if(P){
     for(const q of P.panels)o['bambooLand_'+q.art]=P.TERRAIN_DIR+q.art;
-    for(const a of new Set([...P.objects.map(q=>q.a),...P.shoots.map(q=>q.a)]))o['bambooArt_'+a]=P.SPRITE_DIR+a;
+    const names=new Set([...P.objects.map(q=>q.a),...P.shoots.map(q=>q.a),'bamboo-dry.webp']);
+    for(const a of names)o['bambooArt_'+a]=P.SPRITE_DIR+a;
+    // 한살이 전용 그림(bamboo-fallen / bamboo-young)이 들어오면 여기 이름을 더한다.
+    // 로더는 한 장이라도 없으면 숲을 열지 않으므로, 파일이 생긴 뒤에 넣는다.
    }}
   o.windMeadowGrass='assets/forest/wind-meadow-silvergrass.webp';
   o.windMeadowGrassLow='assets/forest/wind-meadow-silvergrass-low.webp';
@@ -4265,18 +4268,47 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // 섞이게 한다. 선을 지우려고 색을 덧칠하면 자리마다 억새 밀도가 달라 되레 띠가 생긴다.
    c.drawImage(i?art:this.bambooTopFade(art),-.25*w,q.y*h,3.55*w,h);
   }
+  // 한살이: 늙어 마른 줄기, 쓰러져 삭아 가는 줄기, 죽순에서 자라는 어린 줄기.
+  const C=B.culmState(s);
+  const young=C.young.length?C.young.slice().sort((a,b)=>a.y-b.y):C.young;
+  const youngArt=A['bambooArt_bamboo-young.webp']||A['bambooArt_bamboo-light.webp'];
+  const fallArt=A['bambooArt_bamboo-fallen.webp'],dryArt=A['bambooArt_bamboo-dry.webp'];
+  let yi=0;
+  const drawYoung=q=>{
+   if(!youngArt)return;
+   if(view&&(q.y<view.y0-.2||q.y>view.y1+.3))return;
+   const dw=.30*q.size*w,dh=.34*q.size*h;
+   c.globalAlpha=.86+.14*q.size;
+   c.drawImage(youngArt,q.x*w-dw/2,q.y*h-dh,dw,dh);
+  };
   c.save();
-  for(const o of P.objects){
+  for(let i=0;i<P.objects.length;i++){
+   const o=P.objects[i];
+   while(yi<young.length&&young[yi].y<=o.y)drawYoung(young[yi++]);
+   if(C.gone.has(i))continue;
    if(view&&(o.y-o.h>view.y1+.05||o.y<view.y0-.05))continue;
    if(view&&(o.x+o.w/2<view.x0-.05||o.x-o.w/2>view.x1+.05))continue;
-   const art=A['bambooArt_'+o.a];
+   const down=C.fallen.get(i);
+   const art=down!==undefined?(fallArt||dryArt):C.dry.has(i)?(dryArt||A['bambooArt_'+o.a]):A['bambooArt_'+o.a];
    if(!art)continue;
-   c.globalAlpha=o.o??1;
    const dw=o.w*w,dh=o.h*h,dx=(o.x-o.w/2)*w,dy=(o.y-o.h)*h;
+   if(down!==undefined){
+    // 삭아 가며 옅어진다. 전용 그림이 오기 전에는 마른 줄기를 밑동째 눕혀 둔다.
+    c.save();
+    c.globalAlpha=(o.o??1)*down;
+    c.translate(o.x*w,o.y*h);
+    if(!fallArt)c.rotate(1.40*(o.f?-1:1));
+    if(o.f){c.scale(-1,1);}
+    c.drawImage(art,-dw/2,-dh,dw,dh);
+    c.restore();
+    continue;
+   }
+   c.globalAlpha=o.o??1;
    if(o.f){
     c.save();c.translate(dx+dw,dy);c.scale(-1,1);c.drawImage(art,0,0,dw,dh);c.restore();
    }else c.drawImage(art,dx,dy,dw,dh);
   }
+  while(yi<young.length)drawYoung(young[yi++]);
   // 죽순은 남은 양만큼 작아진다. 등줄쥐가 껍질을 갉으면 그만큼 줄어든 채로 보인다.
   const shoots=B.liveShoots(s),list=B.shootList();
   for(const z of shoots){
