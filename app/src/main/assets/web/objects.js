@@ -127,7 +127,11 @@ function region(s,id,kind='rest'){
  const z=patch(s,id),g=scale(s,id),type=kindOf(id);if(!z)return null;
  if(type==='moss')return {x:z.x,y:z.y-.03,rx:.12*g,ry:.038*g};
  if(isShoot(id))return {x:z.x,y:z.y,rx:.042,ry:.020};
- if(isLog(id))return {x:z.x+.10,y:z.y+.012,rx:.13,ry:.022};
+ if(isLog(id)){
+  // 거름은 줄기 하나에 한 곳뿐이다. 먹으러 갈 때는 그 자리로, 걸터앉을 때는 누운 줄기 위로.
+  if(kind==='nutrition'){const c=Bamboo.compostSpot(z);return {x:c.x,y:c.y,rx:.052,ry:.024};}
+  return {x:z.x+(z.flip?-.10:.10),y:z.y+.012,rx:.11,ry:.022};
+ }
  if(isPile(id)||Gobi.isPile(id))return {x:z.x,y:z.y,rx:.06,ry:.026};
  if(type==='litter')return {x:z.x,y:z.y-.035,rx:.10*g,ry:.034*g};
  const direction=z.flip?-1:1;
@@ -904,7 +908,9 @@ function areaConditions(s,p){
   resource('food',z,Math.min(2,z.U/(feedingRate(p)*20)),{x:z.x+.13,y:z.y+.03});
  for(const z of Bamboo.logs(s)){
   if(z.water>=.5)resource('water',z,Math.min(z.water,2),{x:z.x+.06,y:z.y+.05});
-  if(used(s,z.id,p.id)+1<=Bamboo.LOG.SEAT)resource('rest',z,.75,{x:z.x+.10,y:z.y+.03});
+  // 걸터앉을 줄기는 삭아 내리기 전까지다. 거름만 남은 자리는 쉼 자리로 세지 않는다.
+  if(z.run<=Bamboo.LOG.WET&&used(s,z.id,p.id)+1<=Bamboo.LOG.SEAT)
+   resource('rest',z,.75,{x:z.x+(z.flip?-.10:.10),y:z.y+.03});
  }
  for(const z of [...s.patches,Ruins.rock(s)].filter(Boolean)){
   const kind=kindOf(z.id);

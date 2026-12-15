@@ -71,7 +71,7 @@ test('shoots sit inside the visible width, two per screen, spaced apart',()=>{
   a.ok(Math.abs(list[i].y-list[j].y)>=.2,'죽순이 너무 붙었다');
 });
 
-const O=require('../../app/src/main/assets/web/objects');
+
 const V=require('../../app/src/main/assets/web/vitals');
 
 function spring(){
@@ -270,6 +270,7 @@ test('the grove keeps its number over many years and the record stays sound',()=
 /* 1.3.107 쓰러진 줄기: 삭으면서 거름이 배어 나오고, 끊어진 마디에 빗물이 고인다.
    고인 물은 사물의 '젖음'(W)과 다른 칸에 둔다. W 가 1 을 넘으면 먹이·쉼 자리에서 거절되기 때문이다. */
 const Place=require('../../app/src/main/assets/web/bamboo-placement');
+const O=require('../../app/src/main/assets/web/objects');
 const TRUNK=68;
 
 // 쓰러진 지 at 초 된 줄기를 놓는다. 그만큼의 시간이 이미 흘러 있어야 하므로 달력을 먼저 당긴다.
@@ -283,25 +284,42 @@ function felled(s,{at=0,U=0,water=0,seep=0}={}){
  return B.logs(s)[0];
 }
 
-test('a rotting trunk seeps compost and a friend can eat it',()=>{
+test('one fallen culm leaves exactly one compost, and only in the last stage',()=>{
  const s=grove();
  const log=felled(s);
  a.equal(log.U,0,'막 쓰러진 줄기에는 아직 거름이 없다');
+ a.equal(log.stage,'fallen');
 
- for(let i=0;i<120;i++)F.step(s);        // cycleStep 은 엔진 틱이 돌아야 시간이 흐른다
- const seeped=B.logs(s)[0];
- a.ok(seeped.U>0&&seeped.U<B.LOG.U,'서서히 배어 나온다 '+seeped.U.toFixed(2));
- a.ok(Math.abs(seeped.seep-seeped.U)<1e-9,'먹기 전에는 배어 나온 만큼이 그대로 남는다');
+ // 네 단계를 거치는 동안 거름은 마지막에만 생긴다
+ const ROT=B.CYCLE.ROT;
+ const seen=[];
+ for(const run of [.1,.4,.6,.8,.99]){
+  const q=felled(s,{at:Math.round(ROT*run)});
+  F.step(s);
+  const now=B.logs(s)[0];
+  seen.push([now.stage,+now.U.toFixed(2)]);
+ }
+ a.deepEqual(seen.map(q=>q[0]),['fallen','drying','leaf-litter','compost','compost']);
+ a.deepEqual(seen.slice(0,3).map(q=>q[1]),[0,0,0],'삭기 전에는 거름이 없다');
+ a.ok(seen[3][1]>0&&seen[4][1]>seen[3][1],'마지막 단계에서 모인다 '+JSON.stringify(seen.slice(3)));
 
- // 반 계절이면 다 배어 나온다
- const half=felled(s,{at:B.LOG.RISE});
+ // 한 줄기에 거름은 한 곳뿐이고, 그 자리가 곧 먹으러 가는 자리다
+ felled(s,{at:ROT-60});
  F.step(s);
- a.ok(B.logs(s)[0].U>=B.LOG.U-1e-6,'반 계절이면 거름 '+B.LOG.U);
+ const list=B.logs(s);
+ a.equal(list.length,1,'줄기 하나');
+ const fed=list.filter(q=>q.U>0);
+ a.equal(fed.length,1,'거름도 한 곳');
+ const spot=B.compostSpot(list[0]);
+ const where=O.region(s,list[0].id,'nutrition');
+ a.ok(Math.hypot(where.x-spot.x,where.y-spot.y)<1e-9,'먹는 자리가 그 한 곳이다');
+ a.ok(Math.hypot(spot.x-list[0].x,spot.y-list[0].y)>.1,'그루터기와는 떨어져 있다');
 
  // 친구가 먹으면 줄어든다
  const p=s.individuals.find(x=>x.active);
  const full=B.logs(s)[0];
- p.x=full.x-.05;p.y=full.y+.14;p.B=55;delete p.stroll;delete p.objectTask;delete p.objectWait;p.nextObjectChoice=0;
+ const near=B.compostSpot(full);
+ p.x=near.x-.05;p.y=near.y+.14;p.B=55;delete p.stroll;delete p.objectTask;delete p.objectWait;p.nextObjectChoice=0;
  const pick=O.option(s,p,full.id,'nutrition');
  a.equal(pick.fail,undefined,'먹이 자리로 받아 준다 '+JSON.stringify(pick.fail));
  const seat=O.option(s,p,full.id,'rest');
@@ -311,7 +329,7 @@ test('a rotting trunk seeps compost and a friend can eat it',()=>{
 
 test('rain pools in the broken joints and the water ledger stays balanced',()=>{
  const s=grove();
- felled(s,{at:B.LOG.RISE});
+ felled(s,{at:Math.round(B.CYCLE.ROT*.2)});   // 아직 마디가 남은 단계
  A.run(F,s,'weather','rain');
  for(let i=0;i<4;i++)F.step(s);
  const before=F.totalWater(s);

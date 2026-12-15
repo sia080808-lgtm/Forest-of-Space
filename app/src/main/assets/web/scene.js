@@ -287,6 +287,8 @@ class ForestScene {
     const names=new Set([...P.objects.map(q=>q.a),...P.shoots.map(q=>q.a),...P.ground.map(q=>q.a),
      P.neighbors.stick.a,P.neighbors.mouse.a,'bamboo-dry.webp']);
     for(const a of names)o['bambooArt_'+a]=P.SPRITE_DIR+a;
+    const D=globalThis.ForestBambooDecay;
+    if(D)for(const a of [...D.stages.map(q=>q.a),D.fall.a,D.decay.a])o['bambooDecay_'+a]=D.DIR+a;
     // 한살이 전용 그림(bamboo-fallen / bamboo-young)이 들어오면 여기 이름을 더한다.
     // 로더는 한 장이라도 없으면 숲을 열지 않으므로, 파일이 생긴 뒤에 넣는다.
    }}
@@ -4257,6 +4259,48 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   x.globalCompositeOperation='destination-out';x.fillStyle=g;x.fillRect(0,0,art.width,band);
   this._fadeSrc=art;return this._fadeArt=cv;
  }
+ /* 1.3.107 쓰러진 줄기: 밑동에서 휘어 내려앉고(1.33초), 그 뒤 네 단계를 거쳐 삭는다.
+    그루터기는 네 단계 모두 그림 안에 있어 원래 자리에 남는다. 마지막 단계에 거름 한 곳이
+    남고, 친구가 먹어 줄면 그루터기는 그대로 둔 채 거름 쪽만 낮아진다. */
+ drawFallenCulm(c,w,h,s,q){
+  const D=globalThis.ForestBambooDecay,A=this.assets;
+  if(!D)return;
+  const still=s.settings?.reducedMotion;
+  const falling=!still&&q.since<D.FALL_SECONDS;
+  const put=(art,sx,sy,sw,sh,box)=>{
+   if(!art)return;
+   c.save();
+   c.translate(q.x*w,q.y*h);
+   if(q.flip)c.scale(-1,1);
+   c.drawImage(art,sx,sy,sw,sh,-box.px*w,-box.py*h,box.w*w,box.h*h);
+   c.restore();
+  };
+  c.globalAlpha=1;
+  if(falling){
+   const f=D.fall,art=A['bambooDecay_'+f.a];
+   const i=Math.min(f.n-1,Math.floor(q.since*f.fps));
+   put(art,(i%f.cols)*f.fw,((i/f.cols)|0)*f.fh,f.fw,f.fh,f);
+   return;
+  }
+  const d=D.decay,art=A['bambooDecay_'+d.a];
+  if(!art){ // 아틀라스가 아직 없으면 단계 그림으로
+   put(A['bambooDecay_'+D.stages[q.stage].a],0,0,512,320,D.still);
+   return;
+  }
+  const i=Math.min(d.n-1,Math.floor(q.run*d.n));
+  const sx=(i%d.cols)*d.fw,sy=((i/d.cols)|0)*d.fh;
+  // 마지막 단계에서는 남은 거름만큼만 거름 쪽을 세운다(그루터기는 그대로).
+  const left=Math.max(0,Math.min(d.fw,Math.round((D.compostFrom/d.w)*d.fw)));
+  const k=q.stage===3?Math.max(.25,Math.min(1,q.U/3)):1;
+  if(k>=1||left<=0||left>=d.fw){put(art,sx,sy,d.fw,d.fh,d);return;}
+  const lw=left/d.fw*d.w,rw=d.w-lw;
+  c.save();
+  c.translate(q.x*w,q.y*h);
+  if(q.flip)c.scale(-1,1);
+  c.drawImage(art,sx,sy,left,d.fh,-d.px*w,-d.py*h,lw*w,d.h*h);
+  c.drawImage(art,sx+left,sy,d.fw-left,d.fh,(-d.px+lw)*w,(-d.py+d.h*(1-k))*h,rw*w,d.h*k*h);
+  c.restore();
+ }
  /* 1.3.107 대숲의 작은 이웃. 대벌레는 줄기에 세로로 붙어 오르내리고, 등줄쥐는 바닥을 종종거린다.
     걷기 세 칸과 멈춤 한 칸을 한 장에 담은 아틀라스를 쓴다. */
  drawBambooLife(c,w,h,s,view,P,A){
@@ -4305,7 +4349,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const C=B.culmState(s);
   const young=C.young.length?C.young.slice().sort((a,b)=>a.y-b.y):C.young;
   const youngArt=A['bambooArt_bamboo-young.webp']||A['bambooArt_bamboo-light.webp'];
-  const fallArt=A['bambooArt_bamboo-fallen.webp'],dryArt=A['bambooArt_bamboo-dry.webp'];
+  const dryArt=A['bambooArt_bamboo-dry.webp'];
   let yi=0;
   const drawYoung=q=>{
    if(!youngArt)return;
@@ -4329,20 +4373,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(view&&(o.y-o.h>view.y1+.05||o.y<view.y0-.05))continue;
    if(view&&(o.x+o.w/2<view.x0-.05||o.x-o.w/2>view.x1+.05))continue;
    const down=C.fallen.get(i);
-   const art=down!==undefined?(fallArt||dryArt):C.dry.has(i)?(dryArt||A['bambooArt_'+o.a]):A['bambooArt_'+o.a];
+   if(down){this.drawFallenCulm(c,w,h,s,down);continue;}
+   const art=C.dry.has(i)?(dryArt||A['bambooArt_'+o.a]):A['bambooArt_'+o.a];
    if(!art)continue;
    const dw=o.w*w,dh=o.h*h,dx=(o.x-o.w/2)*w,dy=(o.y-o.h)*h;
-   if(down!==undefined){
-    // 삭아 가며 옅어진다. 전용 그림이 오기 전에는 마른 줄기를 밑동째 눕혀 둔다.
-    c.save();
-    c.globalAlpha=(o.o??1)*down;
-    c.translate(o.x*w,o.y*h);
-    if(!fallArt)c.rotate(1.40*(o.f?-1:1));
-    if(o.f){c.scale(-1,1);}
-    c.drawImage(art,-dw/2,-dh,dw,dh);
-    c.restore();
-    continue;
-   }
    c.globalAlpha=o.o??1;
    if(o.f){
     c.save();c.translate(dx+dw,dy);c.scale(-1,1);c.drawImage(art,0,0,dw,dh);c.restore();

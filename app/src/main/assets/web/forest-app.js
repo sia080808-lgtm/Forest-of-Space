@@ -1032,6 +1032,11 @@ function windMeadowNeighbors(){
  return Object.entries(catalog).map(([id,entry])=>
   ({...observedNeighbor(id,entry.name,entry.guide,entry.art),classification:entry.classification}));
 }
+function lowerNeighbors(){
+ const catalog=globalThis.ForestBambooLife?.CATALOG||{};
+ return Object.entries(catalog).map(([id,entry])=>
+  ({...observedNeighbor(id,entry.name,entry.guide,entry.art),classification:entry.classification}));
+}
 function creekGroups(){
  if(!F.World.STREAM_ENABLED&&!F.World.guidedRegions(state))return null;
  const creek=globalThis.ForestCreekNeighbors;
@@ -1056,7 +1061,9 @@ function neighborRegions(){
    locked:'남쪽 숲이 열리면 북쪽 숲길도 함께 이어져요.'},
   ...(creek?[creek]:[]),
   {region:'meadow',name:'바람들판',open:W.areaOpen(state,'meadow'),species:windMeadowNeighbors(),
-   locked:'시냇가를 지나 바람들판이 열리면 만날 수 있어요.'}
+   locked:'시냇가를 지나 바람들판이 열리면 만날 수 있어요.'},
+  {region:'lower',name:'대숲',open:W.areaOpen(state,'lower'),species:lowerNeighbors(),
+   locked:'바람들판 남단에서 대숲으로 드는 샛길이 열리면 만날 수 있어요.'}
  ];
 }
 const neighborArtIndex=regions=>Object.fromEntries(regions.flatMap(r=>
@@ -1248,7 +1255,7 @@ const sceneryTally=region=>{
  return rows.length?' · 발견한 풍경 '+rows.filter(entry=>state.discoveries[entry.id]).length+' / '+rows.length:'';
 };
 function regionCards(){
- const lake=lakeNeighbors(),meadow=meadowNeighbors(),wind=windMeadowNeighbors();
+ const lake=lakeNeighbors(),meadow=meadowNeighbors(),wind=windMeadowNeighbors(),lower=lowerNeighbors();
  const regions=[
   ['forest','이끼의 숲','assets/forest/regions/forest.webp','50% 50%',
    '처음 친구들과 함께 지내기 시작한 숲이에요. 고사리 덤불이 가장자리를 둘러요.',
@@ -1266,8 +1273,10 @@ function regionCards(){
   ['meadow','바람들판','assets/forest/regions/meadow.webp','50% 50%',
    '은빛 억새가 바람에 눕는 넓은 들판이에요. 가을에 이삭이 패고, 야생 더피가 흙 속에서 양분을 모아요.',
    '만난 이웃 '+countSeen(wind)+' / '+wind.length+sceneryTally('meadow'),'시냇가에서 서로 다른 날에 이틀 활동한 뒤 다시 물가를 찾아와 보세요.'],
-  ['lower','들판 아래 구간','assets/forest/wind-meadow-silvergrass.webp','50% 50%',
-   '바람들판 아래쪽으로 이어지는 산책길이에요.','','바람들판 끝에서 다음 길이 이어져요.']
+  ['lower','대숲','assets/forest/regions/bamboo-grove/terrain/Bamboo-Grove-02-Clearing.webp','50% 62%',
+   '바람들판 남단에서 샛길을 따라 들어가는 대나무 숲이에요. 봄에 죽순이 돋고, 가운데 공터에는 한낮에도 서늘한 반그늘이 있어요.',
+   '만난 이웃 '+countSeen(lower)+' / '+lower.length+sceneryTally('lower'),
+   '바람들판 남단에서 대숲으로 드는 샛길이 이어져요.']
  ];
  const owned=F.World.withOwnedAreas(state);
  return '<p class="sub">발견한 지역 '+regions.filter(([id])=>F.World.areaOpen(owned,id)).length+' / '+regions.length+'</p>'
@@ -1312,7 +1321,7 @@ const ADMIN_MAP_AREAS={
  south:['남쪽 숲','북쪽 숲길도 함께 열려요.','동쪽 호수를 먼저 열어 주세요.'],
  creek:['시냇가','시냇물과 징검다리 구간','남쪽 숲을 먼저 열어 주세요.'],
  meadow:['바람 들판','억새밭과 돌 아치 산책길','시냇가를 먼저 열어 주세요.'],
- lower:['들판 아래 구간','바람 들판 아래로 이어지는 산책길','바람 들판을 먼저 열어 주세요.']
+ lower:['대숲','죽순이 돋고 공터에 반그늘이 있는 대나무 숲','바람 들판을 먼저 열어 주세요.']
 };
 let motionSpecies=null;
 function stopMotionPreview(){

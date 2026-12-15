@@ -9,6 +9,7 @@
 })(globalThis,function(World,Puddles,Place){
 'use strict';
 const Env=()=>typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
+const Decay=()=>typeof module==='object'?require('./bamboo-decay.js'):globalThis.ForestBambooDecay;
 const Y0=World.SOUTH_SCROLL_END, Y1=World.LOWER_SCROLL_END;      // 5.02 ~ 8.02
 const ENTRY_END=Y0+1.0, DENSE_END=Y0+2.0;                        // 초입 / 밀생+공터 / 끝자락
 const CLEARING=Object.freeze({x:1.60,y:Y0+1.74,rx:.42,ry:.26});  // 가운데 화면의 공터
@@ -131,10 +132,16 @@ const CYCLE=Object.freeze({
 });
 /* 쓰러진 줄기는 삭으면서 밑동에 거름을 내놓는다. 친구와 등줄쥐가 먹고, 남은 것은 흙으로 돌아간다.
    줄기 위에는 둘까지 걸터앉아 쉴 수 있다. 대숲에서 봄 죽순 말고 먹을 것이 생기는 자리다. */
-const LOG=Object.freeze({U:3,RISE:SEASON*.5,SEAT:2,
- W:2.2,          // 마디에 고이는 물의 상한
+/* 쓰러진 줄기는 네 단계를 거쳐 삭는다(PR #336 그림): 쓰러진 직후 → 마르는 중 → 삭는 중 → 거름.
+   그루터기는 네 단계 모두 원래 자리에 남는다(그림 안에 있다). 거름은 마지막 단계에서
+   한 줄기에 한 곳만 생기고, 그 한 곳에서 친구가 영양을 얻는다. */
+const STAGE=Object.freeze(['fallen','drying','leaf-litter','compost']);
+const LOG=Object.freeze({U:3,SEAT:2,
+ COMPOST:.75,    // 이 진행률부터 거름이 모인다(마지막 단계)
+ W:2.2,          // 쓰러진 직후~마르는 중, 끊어진 마디에 고이는 물의 상한
  CATCH:.022,     // 비 1.0에 1초당 받는 양
- EVAP:1/36/60});// 습지 웅덩이와 같은 느린 증발 (1초당)
+ EVAP:1/36/60,   // 습지 웅덩이와 같은 느린 증발 (1초당)
+ WET:.5});       // 이 진행률을 넘기면 마디가 삭아 물이 고이지 않는다
 const isLog=id=>typeof id==='string'&&/^bamboo-log-[0-9]+$/.test(id);
 const EMPTY=Object.freeze({gone:new Set(),dry:new Set(),fallen:new Map(),young:[]});
 let trunkCache=null;
@@ -185,10 +192,14 @@ function cycleStep(s){
   // 삭는 동안 밑동에 거름이 배어 나온다. 이미 배어 나온 양(seep)과 남은 양(U)을 따로 센다.
   if(q.x===undefined){const o=trunks().find(z=>z.i===q.i)?.o;q.x=o?.x??0;q.y=o?.y??Y0;}
   q.U??=0;q.W=0;q.water??=0;q.seep??=0;
-  const want=LOG.U*clamp((now-q.at)/LOG.RISE);
+  const run=clamp((now-q.at)/CYCLE.ROT);
+  // 거름은 마지막 단계에서만 모인다. 한 줄기에 한 곳이고, 그 자리가 곧 친구가 먹는 자리다.
+  const want=run<=LOG.COMPOST?0:LOG.U*clamp((run-LOG.COMPOST)/(1-LOG.COMPOST));
   if(want>q.seep+1e-9){q.U=Math.min(LOG.U,q.U+(want-q.seep));q.seep=want;}
-  // 끊어진 마디가 그릇이 된다. 비에 고이고 맑은 날 마른다.
-  if(rain>0){
+  // 끊어진 마디가 그릇이 된다. 비에 고이고 맑은 날 마른다. 삭아 내리면 그릇이 사라진다.
+  if(run>LOG.WET){
+   if(q.water>0){s.ledger.outflow=(s.ledger.outflow||0)+q.water;q.water=0;}
+  }else if(rain>0){
    const n=Math.min(LOG.CATCH*rain,LOG.W-q.water);
    if(n>0){q.water+=n;s.ledger.rain+=n;}
   }else if(!wet&&q.water>0){
@@ -208,11 +219,24 @@ function cycleStep(s){
 }
 /* 렌더가 읽는 지금의 단계. fallen 값은 삭아 가며 옅어지는 불투명도다. */
 /* 지금 누워 있는 줄기들. 저장된 항목을 그대로 돌려주므로 먹으면 그만큼 줄어든다. */
+/* 지금 누워 있는 줄기들. 저장된 항목을 그대로 돌려주므로 먹으면 그만큼 줄어든다.
+   run 은 삭아 가는 진행률(0~1), stage 는 그릴 단계, flip 은 줄기가 누운 쪽이다.
+   그루터기는 늘 (x,y) 자리에 있고, 거름도 그 줄기 하나에 한 곳뿐이다. */
 function logs(s){
  const st=s?.world?.bambooCycle;
  if(!st||!World.areaOpen(s,'lower'))return [];
- return st.fallen.filter(q=>Number.isFinite(q.x)&&Number.isFinite(q.y))
-  .map(q=>Object.assign(q,{id:'bamboo-log-'+q.i}));
+ const now=clock(Env().calendar(s));
+ return st.fallen.filter(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)).map(q=>{
+  const run=clamp((now-q.at)/CYCLE.ROT);
+  return Object.assign(q,{id:'bamboo-log-'+q.i,run,
+   stage:STAGE[Math.min(STAGE.length-1,Math.floor(run*STAGE.length))],
+   flip:q.x>1.55});   // 맵 오른쪽에 선 줄기는 왼쪽으로 눕는다
+ });
+}
+// 거름에 다가서는 자리. 그루터기에서 줄기가 누운 쪽으로 떨어져 있다.
+function compostSpot(q){
+ const c=Decay().contact;
+ return {x:q.x+(q.flip?-c.x:c.x),y:q.y+c.y};
 }
 const log=(s,id)=>logs(s).find(q=>q.id===id)||null;
 // 물 수지에 더해지는 양. 줄기가 삭아 사라질 때 남은 물은 흙으로 돌아간다.
@@ -224,7 +248,13 @@ function culmState(s){
  return {
   gone:new Set(st.gone),
   dry:new Set(st.dry),
-  fallen:new Map(st.fallen.map(q=>[q.i,clamp(1-(now-q.at)/CYCLE.ROT*.68,.32,1)])),
+  // 쓰러진 줄기: 삭아 가는 진행률과 그릴 단계, 누운 쪽, 쓰러진 뒤 흐른 시간
+  fallen:new Map(st.fallen.map(q=>{
+   const run=clamp((now-q.at)/CYCLE.ROT);
+   return [q.i,{run,since:now-q.at,flip:q.x>1.55,
+    stage:Math.min(STAGE.length-1,Math.floor(run*STAGE.length)),
+    U:q.U??0,x:q.x,y:q.y}];
+  })),
   // 죽순 자리보다 반 뼘 앞으로 내어 세운다. 어린 줄기는 빛이 드는 쪽으로 돋고,
   // 그래야 뒤에 선 굵은 줄기에 묻히지 않는다.
   young:st.young.map(q=>({x:q.x,y:q.y+.035,
@@ -276,5 +306,5 @@ const clearing=()=>CLEARING;
 
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
  liveShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
- CYCLE,LOG,cycleStep,culmState,validateCycle,trunks,logs,log,water,isLog};
+ CYCLE,LOG,cycleStep,culmState,validateCycle,trunks,logs,log,water,isLog,compostSpot,STAGE};
 });
