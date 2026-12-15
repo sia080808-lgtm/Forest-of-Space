@@ -286,6 +286,9 @@ class ForestScene {
   o.cherrySeasons_budding='assets/forest/seasons/cherry-seasons-budding.webp';
   o.lakeFloorThaw='assets/forest/lake/lake-floor-early-spring.webp';
   o.meadowPlants='assets/forest/meadow-plants.webp';
+  o.bambooEntry='assets/forest/bamboo-entry.webp';
+  o.bambooMiddle='assets/forest/bamboo-middle.webp';
+  o.bambooTail='assets/forest/bamboo-tail.webp';
   o.windMeadowGrass='assets/forest/wind-meadow-silvergrass.webp';
   o.windMeadowGrassLow='assets/forest/wind-meadow-silvergrass-low.webp';
   o.windMeadowArch='assets/forest/wind-meadow-ruined-arch.webp';
@@ -4405,6 +4408,17 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  drawBambooGrove(c,w,h,s,cal,view){
   const W=Forest.World,B=Forest.BambooGrove;
   if(!W.areaOpen(s,'lower'))return;
+  // 그림 세 장을 세로로 이어 깐다 (화면 폭 하나, 세 화면 높이)
+  const art=[this.assets.bambooEntry,this.assets.bambooMiddle,this.assets.bambooTail];
+  if(art.every(Boolean)){
+   const x0=1.08,wide=.94;
+   for(let i=0;i<3;i++){
+    const y0=B.Y0+i;
+    if(view&&(y0+1<view.y0-.1||y0>view.y1+.1))continue;
+    c.drawImage(art[i],x0*w,y0*h,wide*w,1*h);
+   }
+   return;
+  }
   if(view&&(view.y1<B.Y0-.2||view.y0>B.Y1+.2))return;
   const still=s.settings?.reducedMotion,phase=still?0:this.phase||0;
   const gust=(s.weather?.wind||0)/100;
