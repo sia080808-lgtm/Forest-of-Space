@@ -262,17 +262,19 @@ const TREE_SHADOWS=Object.freeze({
  zelkova:{crown:[[.27,.52,.24,.24,.64],[.50,.45,.29,.23,.92],[.74,.49,.24,.22,.64]],opacity:.21},
  willow:{crown:[[.40,.37,.18,.23,.79],[.55,.61,.20,.26,.80],[.69,.70,.15,.19,.44]],opacity:.18}
 });
-// Stagger the understory on the outer bends and leave gaps between plant groups.
+// Sparse fronds near the moss forest lead to staggered groups at the grove mouth.
 const NORTH_BAMBOO_UNDERSTORY=[
- // Moss-side fringe.
- [2,.35,-.147,.13],[0,.39,-.215,.17,true],[2,.91,-.195,.10],
- // Outside of the first turn.
- [2,.36,-.382,.12],[0,.438,-.408,.25],[4,.52,-.442,.15,true],
- // The opposite bank picks up after the turn.
- [1,1.59,-.535,.16],[2,1.72,-.563,.12],[4,1.56,-.584,.24,true],[1,1.70,-.629,.13,true],
- // Ferns gather near the mouth of the grove.
- [2,.89,-.727,.16],[4,.99,-.747,.29],[1,.93,-.795,.12,true],[0,1.12,-.787,.18,true],
- [4,2.14,-.849,.22],[2,2.25,-.87,.11],[1,2.05,-.905,.14,true]
+ // Moss forest and the outside of the first bend.
+ [2,.35,-.147,.12],[0,.39,-.215,.14,true],[2,1.00,-.389,.10],
+ [2,.38,-.460,.12],[0,.46,-.488,.17,true],
+ // The east side fills in first as the path approaches the grove.
+ [2,1.84,-.593,.11],[1,1.78,-.634,.15],[4,1.93,-.658,.23,true],
+ [2,2.03,-.704,.14],[0,1.83,-.731,.18,true],
+ // Broader groups resume on both sides of the opening at different depths.
+ [2,.86,-.699,.16],[4,1.03,-.735,.28],[1,.96,-.784,.15,true],
+ [0,1.15,-.802,.20,true],[2,.82,-.831,.12],
+ [4,2.03,-.838,.24],[2,2.19,-.876,.13],[1,2.11,-.923,.17,true],
+ [4,1.04,-.942,.22,true],[2,1.19,-.982,.11]
 ];
 const BAMBOO_UNDERSTORY_CELL=320;
 const BAMBOO_UNDERSTORY_ROOT=278/320;
