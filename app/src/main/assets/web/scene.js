@@ -262,6 +262,27 @@ const TREE_SHADOWS=Object.freeze({
  zelkova:{crown:[[.27,.52,.24,.24,.64],[.50,.45,.29,.23,.92],[.74,.49,.24,.22,.64]],opacity:.21},
  willow:{crown:[[.40,.37,.18,.23,.79],[.55,.61,.20,.26,.80],[.69,.70,.15,.19,.44]],opacity:.18}
 });
+// The footholds sit on the shoulders of the northward bend. Repeat the moss-forest
+// plants at the start, then let individual bamboo shoots give way to taller stems.
+const NORTH_BAMBOO_UNDERGROWTH=[
+ [1,.36,-.12,.26,.52],[4,.86,-.14,.31,.45],['moss',.98,-.17,.14,.83],
+ ['moss',.43,-.23,.19,.90],[2,.35,-.27,.31,.58],['rock',.91,-.27,.092,.65],
+ ['moss',.94,-.31,.16,.76],[4,.31,-.35,.22,.49],[2,.52,-.37,.26,.62],
+ [6,.66,-.42,.17,.55],['moss',1.30,-.46,.18,.73],
+ [2,1.46,-.52,.30,.59],['rock',.73,-.53,.12,.68],[4,.58,-.54,.23,.58],
+ [1,.91,-.61,.31,.54],[6,.88,-.66,.14,.56],['moss',1.76,-.64,.16,.52],
+ [1,1.96,-.71,.33,.57],[4,1.10,-.78,.22,.42],['rock',1.05,-.79,.10,.63],
+ ['moss',1.95,-.85,.13,.50],[2,1.04,-.94,.24,.41]
+];
+const NORTH_BAMBOO_STEMS=[
+ ['young',.95,-.108,.115,.82,false],['young',.495,-.31,.19,.87,true],
+ ['single',1.30,-.42,.26,.76,true],['young',1.36,-.47,.16,.75,false],
+ ['single',.70,-.50,.33,.84,false],['light',.55,-.52,.25,.74,false],
+ ['light',1.60,-.59,.32,.77,true],['single',.96,-.65,.30,.85,true],
+ ['light',.77,-.69,.33,.78,false],['young',.99,-.70,.20,.69,false],
+ ['mixed',1.96,-.73,.37,.80,true],['light',1.12,-.78,.33,.80,false],
+ ['young',1.86,-.77,.22,.76,true],['single',2.16,-.81,.38,.79,true]
+];
 class ForestScene {
  // fern clumps on the new ground (world units; the garden is 0..1): x, y, sprite, size, mirrored. Decoration only.
  // 0.8.0 사계절: seasonal pictures of the fern frame, the fern clumps and the leaf-shade plant (tools/build-season-art.py,
@@ -3125,11 +3146,70 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     c.save();c.globalAlpha*=cal.blend;draw(cal.id);c.restore();
    }else draw(cal?.id||'summer');
   }
-  if(!details&&W.areaOpen(s,'lower')&&overlapsView(view,.4,W.BAMBOO_BAND.y1,1.9,W.NORTH_PATH.y1)){
-   for(let i=0;i<24;i++){
-    const y=W.BAMBOO_BAND.y1+(W.NORTH_PATH.y1-W.BAMBOO_BAND.y1)*i/23;
-    ForestSurfaces.wash(c,W.bambooConnectorX(y)*w,y*h,.14*w,.045*h,'185,166,129',.12,i*.73);
+ }
+ drawNorthBambooApproach(c,w,h,s,cal,view,layers){
+  if(!overlapsView(view,.05,-1.46,2.52,.04))return;
+  const W=Forest.World,open=W.areaOpen(s,'lower');
+  const seam=W.BAMBOO_BAND.y1;
+  const x0=-.17,y0=-1.21,x1=2.74,y1=.13;
+  if(open){
+   if(!this.northBambooGround){
+    const ground=this.northBambooGround=ForestEffects.canvas(Math.ceil((x1-x0)*w),Math.ceil((y1-y0)*h));
+    const paint=ground.getContext('2d');
+    const colors=['115,136,94','140,151,107','158,153,113'];
+    for(let i=0;i<45;i++){
+     const y=y1-i*(y1-y0)/44,t=gentle((.04-y)/.94);
+     const x=y<seam?Forest.BambooGrove.trailX(y):W.bambooConnectorX(y);
+     const width=.11+.075*Math.sin(Math.PI*t)+.02*Math.sin(i*.65);
+     for(const side of [-1,1]){
+      const shoulder=x+side*(width+.096+.062*Math.sin(i*.46+side*1.3));
+      const alpha=(.014+.084*t)*(1-.75*gentle((seam-y)/.34));
+      ForestSurfaces.wash(paint,(shoulder-x0)*w,(y-y0)*h,(.22+.10*t)*w,.077*h,colors[i%3],alpha,i*1.71+side);
+      if(i%3===0)ForestSurfaces.wash(paint,(shoulder-x0+side*.115)*w,(y-y0)*h,.139*w,.048*h,
+       '108,129,93',alpha*.62,i*.89);
+     }
+     if(i%2===0)ForestSurfaces.wash(paint,(x-x0)*w,(y-y0)*h,width*w,.052*h,'173,155,117',.04+.055*t,i*1.43);
+    }
+    // The bend gets the deepest canopy shadow. Its far edge thins where the first opening catches light.
+    ForestSurfaces.wash(paint,(1.14-x0)*w,(-.56-y0)*h,.44*w,.12*h,'101,123,91',.21,8.6);
+    ForestSurfaces.wash(paint,(1.53-x0)*w,(-.75-y0)*h,.47*w,.14*h,'111,130,96',.14,3.2);
+    const edge=paint.createLinearGradient(0,0,0,ground.height);
+    edge.addColorStop(0,'rgba(0,0,0,0)');
+    edge.addColorStop(.24,'black');
+    edge.addColorStop(.83,'black');
+    edge.addColorStop(1,'rgba(0,0,0,0)');
+    paint.globalCompositeOperation='destination-in';
+    paint.fillStyle=edge;paint.fillRect(0,0,ground.width,ground.height);
    }
+   c.save();c.globalAlpha*=1-.38*seasonAmount(cal,'winter');
+   c.drawImage(this.northBambooGround,x0*w,y0*h,(x1-x0)*w,(y1-y0)*h);
+   c.restore();
+  }
+  const terrain=this.sa('terrain');
+  for(const [kind,x,y,width,opacity] of NORTH_BAMBOO_UNDERGROWTH){
+   if((!open&&y<-.245)||!overlapsView(view,x-.18,y-.19,x+.18,y+.046))continue;
+   const art=typeof kind==='number'?this.sa('fern'+kind):terrain;
+   if(!art)continue;
+   const height=typeof kind==='number'?width*art.height/art.width:width;
+   layers.push({at:y,paintMeadow:()=>{
+    c.save();c.globalAlpha*=opacity;
+    if(typeof kind==='number')c.drawImage(art,x*w-width*w/2,y*h-height*w,width*w,height*w);
+    else c.drawImage(art,(kind==='moss'?1:0)*art.width/3,0,art.width/3,art.height/2,
+     (x-width/2)*w,y*h-width*w*.73,width*w,width*w);
+    c.restore();
+   }});
+  }
+  for(const [kind,x,y,height,opacity,flip] of NORTH_BAMBOO_STEMS){
+   if(!open&&y<-.2)continue;
+   const art=this.assets['bambooArt_bamboo-'+kind+'.webp'];
+   if(!art)continue;
+   const width=height*h/w*art.width/art.height;
+   if(!overlapsView(view,x-width/2,y-height,x+width/2,y+.05))continue;
+   layers.push({at:y,paintMeadow:()=>{
+    c.save();c.globalAlpha*=opacity;
+    this.paintBambooStem(c,w,h,{x,y,w:width,h:height,f:flip},art);
+    c.restore();
+   }});
   }
  }
  drawSnowDrift(c,x,y,width,depth){
@@ -4253,11 +4333,20 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     순서가 곧 앞뒤가 된다. 죽순은 엔진이 들고 있는 실제 죽순(먹히면 줄고 사라진다)을 따라 그린다. */
  bambooTopFade(art){
   if(this._fadeSrc===art)return this._fadeArt;
-  const cv=document.createElement('canvas');cv.width=art.width;cv.height=art.height;
-  const x=cv.getContext('2d');x.drawImage(art,0,0);
-  const band=art.height*.20,g=x.createLinearGradient(0,0,0,band);
-  g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');
-  x.globalCompositeOperation='destination-out';x.fillStyle=g;x.fillRect(0,0,art.width,band);
+  const cv=ForestEffects.canvas(art.width,art.height),c=cv.getContext('2d');
+  c.drawImage(art,0,0);
+  const mask=ForestEffects.canvas(200,120),ink=mask.getContext('2d');
+  const pixels=ink.createImageData(mask.width,mask.height);
+  for(let x=0;x<mask.width;x++){
+   const u=x/(mask.width-1),side=Math.min(1,Math.abs(u-.5)*2);
+   const start=.025+.14*Math.pow(side,1.4)+.024*Math.sin(u*21);
+   for(let y=0;y<mask.height;y++){
+    pixels.data[(y*mask.width+x)*4+3]=255*gentle((y/(mask.height-1)-start)/(.17+.07*side));
+   }
+  }
+  ink.putImageData(pixels,0,0);
+  c.globalCompositeOperation='destination-in';
+  c.drawImage(mask,0,0,cv.width,cv.height);
   this._fadeSrc=art;return this._fadeArt=cv;
  }
  /* 1.3.107 쓰러진 줄기: 밑동에서 휘어 내려앉고(1.33초), 그 뒤 네 단계를 거쳐 삭는다.
@@ -4349,10 +4438,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.save();c.translate(dx+dw,dy);c.scale(-1,1);c.drawImage(art,0,0,dw,dh);c.restore();
   }else c.drawImage(art,dx,dy,dw,dh);
  }
- drawBambooGrove(c,w,h,s,view,layers){
+ drawBambooGrove(c,w,h,s,cal,view,layers){
   const W=Forest.World,B=Forest.BambooGrove,P=globalThis.ForestBambooPlacement;
-  if(!P||!W.areaOpen(s,'lower'))return;
-  if(view&&(view.y1<B.Y0-.2||view.y0>B.Y1+.2))return;
+  if(!P)return;
+  if(!W.areaOpen(s,'lower')){this.drawNorthBambooApproach(c,w,h,s,cal,view,layers);return;}
+  if(view&&(view.y1<B.Y0-.2||view.y0>.07))return;
   const A=this.assets;
   for(let i=0;i<P.panels.length;i++){
    const q=P.panels[i],art=A['bambooLand_'+q.art];
@@ -4362,6 +4452,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.drawImage(i?art:this.bambooTopFade(art),W.BAMBOO_BAND.x0*w,0,3.55*w,h);
    c.restore();
   }
+  this.drawNorthBambooApproach(c,w,h,s,cal,view,layers);
   // 한살이: 늙어 마른 줄기, 쓰러져 삭아 가는 줄기, 죽순에서 자라는 어린 줄기.
   const C=B.culmState(s);
   const youngArt=A['bambooArt_bamboo-young.webp'];
@@ -4430,7 +4521,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawSouthScrollPreview(c,w,h,s,cal,view,meadowLayers,puddleDraft?
    pools.map(p=>p.id===puddleDraft.id?puddleDraft:p):pools);
   this.drawMeadowPlants(c,w,h,s,cal,view);
-  this.drawBambooGrove(c,w,h,s,view,meadowLayers);
+  this.drawBambooGrove(c,w,h,s,cal,view,meadowLayers);
   if(reedCover)this.drawReeds(c,s,w,h,view,cal,W.frozen(s),fish?.reedWave,reedLayers);
   if(W.areaOpen(s,'creek')&&(!view||view.y1>=W.REGIONS.south.y0))
    this.drawReeds(c,s,w,h,view,cal,W.streamIce(s)>.25,null,reedLayers,true);
