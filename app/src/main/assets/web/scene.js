@@ -3739,7 +3739,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  drawWindMeadowGround(c,w,h,s,cal,view){
   const W=Forest.World;
   if(!W.areaOpen(s,'meadow'))return;
-  const lower=W.areaOpen(s,'lower'),end=lower?W.LOWER_SCROLL_END:W.SOUTH_SCROLL_END;
+  const end=W.SOUTH_SCROLL_END+(W.areaOpen(s,'lower')?.12:0);
   const {x0,x1}=W.MAP_SIDES,top=2.29;
   if(!overlapsView(view,x0,top,x1,end))return;
   const grounds=this.windMeadowGrounds??=new Map();
@@ -3749,10 +3749,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    for(let i=0;i<WIND_MEADOW_WASHES.length;i++){
     const [x,y,rx,ry,color,opacity]=WIND_MEADOW_WASHES[i];
     ForestSurfaces.wash(ink,(x-x0)*w,(y-top)*h,rx*w,ry*h,color,opacity,i*1.67);
-   }
-   if(lower){
-    ForestSurfaces.wash(ink,(1.05-x0)*w,(5.11-top)*h,.82*w,.37*h,'205,187,128',.20,5.1);
-    ForestSurfaces.wash(ink,(2.36-x0)*w,(5.31-top)*h,.74*w,.34*h,'210,193,140',.16,1.7);
    }
    for(let i=0;WIND_MEADOW_START+i*.028<end+.10;i++){
     const y=WIND_MEADOW_START+i*.028;
@@ -4053,14 +4049,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const W=Forest.World;
   if(!W.areaOpen(s,'meadow')){this.windMeadowFlock=this.windMeadowLizard=null;return;}
   if(!Number.isFinite(cal?.year)||!Number.isFinite(cal?.into))cal={...Forest.Environment.calendar(s),...cal};
-  const lower=W.areaOpen(s,'lower'),end=lower?W.LOWER_SCROLL_END:W.SOUTH_SCROLL_END;
+  const end=W.SOUTH_SCROLL_END;
   const life=globalThis.ForestWindMeadowLife,phase=this.phase||0;
   const time=s.worldTick+Math.min(1,Math.max(0,phase-(this.tickAt??phase)));
   const G=Forest.Silvergrass,year=cal.year;
-  const layoutKey=[s.deviceId,year,lower,s.layoutRevision,s.world.silvergrassWind?.[year]?.slot,
+  const layoutKey=[s.deviceId,year,s.layoutRevision,s.world.silvergrassWind?.[year]?.slot,
    s.world.silvergrassGobiSites?.year===year].join(':');
   if(this.silvergrassLayout?.key!==layoutKey){
-   const rows=G.layout(G.meadowAnchors(lower),year,s.world.silvergrassWind,end);
+   const rows=G.layout(G.meadowAnchors(false),year,s.world.silvergrassWind,end);
    this.silvergrassLayout={key:layoutKey,roots:G.withReplanted(rows,s,cal)};
   }
   const ruinDraft=this.streamPreview?.meadowRuinDraft,arch=ruinDraft??W.meadowRuin(s);
@@ -4235,6 +4231,80 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   if(!layers)for(const layer of meadowLayers.sort((a,b)=>a.at-b.at))layer.paintMeadow();
  }
+ bambooImage(path){
+  const assets=this.bambooImages??=new Map();
+  let image=assets.get(path);
+  if(!image){
+   image=new Image();
+   assets.set(path,image);
+   image.src=ForestBambooGrove.ROOT+path;
+  }
+  return image.complete&&image.naturalWidth?image:null;
+ }
+ drawBambooGrove(c,w,h,s,cal,view,layers){
+  const W=Forest.World,{x0,x1,y0,y1}=W.BAMBOO_GROVE;
+  if(!W.areaOpen(s,'lower')||!overlapsView(view,x0,y0-.18,x1,y1))return;
+  const B=ForestBambooGrove;
+  if(!this.bambooPlacement&&this.phase>=(this.bambooRetryAt??0)){
+   this.bambooPlacement=fetch(B.ROOT+'placement.json').then(response=>{
+    if(!response.ok)throw Error('대숲 배치를 불러오지 못했어요.');
+    return response.json();
+   }).then(placement=>{this.bambooLayout=B.layout(placement);}).catch(()=>{
+    this.bambooPlacement=null;this.bambooRetryAt=this.phase+5;
+   });
+  }
+  const grove=this.bambooLayout;
+  if(!grove)return;
+  for(const panel of grove.panels){
+   if(!overlapsView(view,x0,panel.y-.15,x1,panel.bottom+.15))continue;
+   const image=this.bambooImage(panel.sprite);
+   if(image)c.drawImage(image,x0*w,panel.y*h,(x1-x0)*w,(panel.bottom-panel.y)*h);
+  }
+  const terrainAspect=(y1-y0)*h/(W.BAMBOO_GROVE.panelHeight*W.BAMBOO_GROVE.panelCount)/(grove.artScale*w);
+  for(const overlay of grove.overlays){
+   const width=overlay.width,height=overlay.height*terrainAspect;
+   if(!overlapsView(view,overlay.x-width/2,overlay.y-height/3.2,overlay.x+width/2,overlay.y+height/3.2))continue;
+   const image=this.bambooImage(overlay.sprite);
+   if(image)c.drawImage(image,(overlay.x-width/2)*w,overlay.y*h-height*w/2,width*w,height*w);
+  }
+  const fraction=Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase))),time=s.worldTick+fraction;
+  const seen=this.bambooSightings=[];
+  for(const item of grove.objects){
+   if(!overlapsView(view,item.x-item.width*.63,item.y-item.height/1.6,item.x+item.width*.63,item.y+.04))continue;
+   const image=this.bambooImage(item.sprite);
+   if(!image)continue;
+   const rock=item.sprite.endsWith('/shelter-rock.png'),angle=rock?(item.angleRadians??0):B.trunkAngle(item,s,time);
+   layers.push({at:item.y,paintMeadow:()=>{
+    c.save();c.translate(item.x*w,item.y*h);c.rotate(angle);c.scale(item.flipX?-1:1,1);c.globalAlpha*=item.opacity??1;
+    c.drawImage(image,-item.width*w/2,-item.height*w,item.width*w,item.height*w);c.restore();
+   }});
+   if(rock)seen.push(['bamboo-shelter-rock',item,item.height*w*.45]);
+  }
+  if(B.shootsVisible(cal))for(const shoot of grove.shoots){
+   if(!overlapsView(view,shoot.x-.07,shoot.y-.08,shoot.x+.07,shoot.y+.03))continue;
+   const image=this.bambooImage(shoot.file);
+   if(!image)continue;
+   const scale=grove.artScale*w,{x,y}=shoot.pixelPivot;
+   layers.push({at:shoot.y,paintMeadow:()=>c.drawImage(image,shoot.x*w-x*scale,shoot.y*h-y*scale,
+    image.naturalWidth*scale,image.naturalHeight*scale)});
+   seen.push(['bamboo-shoot',shoot,y*scale*.5]);
+  }
+  if(s.mode!=='game'||this.inspector||this.editing)return;
+  for(const pose of B.neighbors(grove,s,cal,time)){
+   if(pose.opacity<.05||!overlapsView(view,pose.x-.07,pose.y-.13,pose.x+.07,pose.y+.05))continue;
+   const {definition,cell}=pose,atlas=definition.atlas;
+   const image=this.bambooImage(atlas?.sprite??definition.sprite);
+   if(!image)continue;
+   const width=definition.width*grove.artScale*w,height=definition.height*grove.artScale*w;
+   layers.push({at:pose.depth,paintMeadow:()=>{
+    c.save();c.translate(pose.x*w,pose.y*h);c.rotate(pose.angle??0);c.scale(pose.face??1,1);c.globalAlpha*=pose.opacity;
+    if(atlas)c.drawImage(image,cell*atlas.frameWidth,0,atlas.frameWidth,atlas.frameHeight,-width/2,-height,width,height);
+    else c.drawImage(image,-width/2,-height/2,width,height);
+    c.restore();
+   }});
+   if(pose.opacity>.52)seen.push([pose.id,pose,pose.center?0:height*.45]);
+  }
+ }
  drawLandscape(c,w,h,s,trees,cal,view,fish,reedLayers,creekWater,meadowLayers){
   const W=Forest.World,reedCover=W.areaOpen(s,'lakeshore')&&(cal?.id==='spring'||seasonAmount(cal,'winter')>0||W.iceState(s).amount>0);
   this.drawFloor(c,w,h,trees,cal,view,fish,reedCover,reedLayers);
@@ -4243,6 +4313,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const creekWaterPath=W.areaOpen(s,'creek')?this.streamPreview?.draw(c,w,h,s,view,creekWater):null;
   this.seasonProps(c,w,h,view,trees,creekWaterPath);
   this.drawOuterLand(c,w,h,s,cal,view,true);
+  if(meadowLayers)this.drawBambooGrove(c,w,h,s,cal,view,meadowLayers);
   const pools=Forest.MeadowPuddles.active(s),puddleDraft=this.streamPreview?.meadowPuddleDraft;
   this.drawMeadowPuddles(c,w,h,s,view,pools);
   this.drawSouthScrollPreview(c,w,h,s,cal,view,meadowLayers,puddleDraft?
@@ -4806,6 +4877,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.dialogueScreenHeight=interactions?Math.min(this.camera.visibleHeight,this.dialogueBottom?.()??this.vh):0;
   this.journalSeen=interactions&&!this.paused&&!this.camera.overview&&this.onJournalObservation?new Map():null;
   this.windMeadowSightings=null;
+  this.bambooSightings=null;
   this.scenerySightings=null;
   const leaves=globalThis.ForestLakeLeaves;
   this.lakeLeaves=[];
@@ -5101,6 +5173,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(cricket?.opacity>.4)observe('meadow-cricket',cricket);
    observe('meadow-butterfly',butterfly?.opacity>.4?butterfly:youngButterfly?.point);
    for(const [id,point,lift] of this.windMeadowSightings??[])observe(id,point,lift);
+   for(const [id,point,lift] of this.bambooSightings??[])observe(id,point,lift);
    for(const [id,point,lift] of this.scenerySightings??[])observe(id,point,lift);
    for(const pose of southPoses)if(pose.opacity>.45&&!pose.behindTree){
     const lift=pose.lift+south.SPECIES[pose.kind].size*.24;

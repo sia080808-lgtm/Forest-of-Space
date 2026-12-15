@@ -1,6 +1,7 @@
 (function(root,factory){const api=factory(typeof module==='object'?require('./spatial.js'):root.ForestSpace);if(typeof module==='object')module.exports=api;else root.ForestSocial=api;})(globalThis,function(Space){
 'use strict';
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
+const Bamboo=typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;
 const josa=(w,a,b)=>{const c=String(w).charCodeAt(String(w).length-1)-0xac00;return w+(c>=0&&c<11172&&c%28?a:b);};
 const Neolbi=typeof module==='object'?require('./neolbi.js'):globalThis.ForestNeolbi;
 const Motion=typeof module==='object'?require('./neolbi-motion.js'):globalThis.ForestNeolbiMotion;
@@ -41,7 +42,7 @@ function shades(s){return s.individuals.filter(p=>p.species==='neolbi'&&W.live(s
 function shadeAt(p,q){return Neolbi.covers(p,q);}
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const Trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
-function shadeFactor(s,q){let count=Obj().patchesOf(s,'shade').some(z=>Math.hypot(z.x-q.x,z.y-q.y)<.16)?1:0;count+=shades(s).filter(p=>shadeAt(p,q)).length;return Math.max(Math.min(.7,1-Math.pow(.65,count)),Trees.effects(s,q).shade);}
+function shadeFactor(s,q){let count=Obj().patchesOf(s,'shade').some(z=>Math.hypot(z.x-q.x,z.y-q.y)<.16)?1:0;count+=shades(s).filter(p=>shadeAt(p,q)).length;return Math.max(Math.min(.7,1-Math.pow(.65,count)),Trees.effects(s,q).shade,Bamboo.shelterShade(s,q));}
 function unionArea(ps){let count=0;for(let y=.15;y<=.91;y+=.0125)for(let x=.08;x<=.92;x+=.0125)if(ps.some(p=>shadeAt(p,{x,y})))count++;return count;}
 function expanded(ps){return ps.length>=2&&unionArea(ps)>Math.max(...ps.map(p=>unionArea([p])))+2;}
 function available(s,p){return !p.warmVisit&&p.id!==s.world?.lake?.boat?.rider&&!s.world?.lake?.swim?.ids.includes(p.id)&&!s.social.sessions.some(a=>a.ids.includes(p.id));}

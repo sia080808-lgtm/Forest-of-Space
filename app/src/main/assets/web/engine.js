@@ -25,6 +25,7 @@ const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.F
 const MeadowPuddles=typeof module==='object'?require('./meadow-puddles.js'):globalThis.ForestMeadowPuddles;
 const MeadowGobi=typeof module==='object'?require('./meadow-gobi.js'):globalThis.ForestMeadowGobi;
 const WindMeadowLife=typeof module==='object'?require('./wind-meadow-life.js'):globalThis.ForestWindMeadowLife;
+const Bamboo=typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;
 const AfterRain=typeof module==='object'?require('./after-rain.js'):globalThis.ForestAfterRain;
 const LakeFish=typeof module==='object'?require('./lake-fish.js'):globalThis.ForestLakeFish;
 const LakeLeaves=typeof module==='object'?require('./lake-leaves.js'):globalThis.ForestLakeLeaves;
@@ -111,7 +112,7 @@ const REGION_UNLOCKS=Object.freeze({
  south:{name:'남쪽 숲',price:70,trail:{x:.85,y:1.16},entry:World.SOUTH_TRAIL},
  creek:{name:'시냇가',price:100,trail:World.CREEK_TRAIL,entry:{x:1.40,y:2.38}},
  meadow:{name:'바람들판',price:150,trail:World.WIND_MEADOW.northBank,entry:World.WIND_MEADOW.approach},
- lower:{name:'들판 아래 구간',price:200,trail:{x:1.58,y:4.93},entry:World.WIND_MEADOW.lower}
+ lower:{name:'대숲',price:200,trail:World.BAMBOO_TRAIL,entry:World.bambooPoint(1881,710)}
 });
 const regionDay=s=>Math.floor(s.worldTick/Env.DAY_SECONDS);
 function regionUnlock(s,id){
@@ -128,7 +129,14 @@ function regionUnlock(s,id){
   if(days.length<2)waiting='친구가 서로 다른 날에 시냇가에서 활동하면 단서가 쌓여요. 현재 '+days.length+'/2일.';
   else if(s.world.meadowRevisitDay===undefined)waiting='시냇가에서 이틀을 보냈어요. 다른 날 다시 이곳을 찾아와 보세요.';
  }
+ if(id==='lower'&&!s.world.bambooTrailFound)waiting='바람들판 남쪽에서 대숲으로 이어지는 샛길을 찾아보세요.';
  return {...area,id,owned,available,ready:!waiting,waiting};
+}
+function discoverBambooTrail(s){
+ const offer=regionUnlock(s,'lower');
+ if(!offer.available||s.world.bambooTrailFound)return false;
+ s.world.bambooTrailFound=true;
+ return true;
 }
 function nextRegionUnlock(s){
  const owned=World.withOwnedAreas(s);
@@ -194,7 +202,7 @@ function unlockArea(s,id){
  }
  if(id==='lower')s.world.lowerScrollPreview=true;
  if(id!=='south'&&id!=='creek')event(s,'world',{
-  lakeshore:'숲 동쪽에 호수로 가는 길이 열렸어요.',meadow:'억새 솜털이 날아온 길 끝에 바람들판이 열렸어요.',lower:'바람들판 아래로 이어지는 산책길이 열렸어요.'
+  lakeshore:'숲 동쪽에 호수로 가는 길이 열렸어요.',meadow:'억새 솜털이 날아온 길 끝에 바람들판이 열렸어요.',lower:'바람들판 남쪽으로 이어지는 대숲이 열렸어요.'
  }[id],{viewPoint:offer.entry});
  s.layoutRevision++;
  for(const p of s.individuals)delete p.walkPlan;
@@ -225,17 +233,19 @@ const NEIGHBOR_SIGHTING_TEXT={
  ...Object.fromEntries(Object.entries(SouthNeighbors?.SPECIES??{}).map(([kind,entry])=>[SouthNeighbors.sightingId(kind),entry.text])),
  ...Object.fromEntries(Object.entries(CreekNeighbors?.CATALOG??{}).map(([id,entry])=>[id,entry.text])),
  ...Object.fromEntries(Object.entries(WIND_MEADOW_CATALOG).map(([id,entry])=>[id,entry.text])),
+ ...Object.fromEntries(Object.entries(Bamboo.CATALOG).map(([id,entry])=>[id,entry.text])),
  ...Object.fromEntries((Scenery?.OWN_IDS??[]).map(id=>[id,Scenery.CATALOG[id].text]))
 };
 const JOURNAL_IDS=new Set([
  'pillbug','ant-body','springtail-rest','spidermite','predatory-mite','root-gnat','soil-mite','rove-beetle','mealybug','ladybird','mending-spider',
  'strider','snail','frog','dragonfly','beetle','medaka','larva','lake-fireflies','lake-carp','lake-catfish','shore-bird',
  'meadow-cricket','meadow-butterfly',...Object.keys(SouthNeighbors.SPECIES).map(SouthNeighbors.sightingId),
- ...Object.keys(WIND_MEADOW_CATALOG),...(Scenery?.OWN_IDS??[])
+ ...Object.keys(WIND_MEADOW_CATALOG),...Object.keys(Bamboo.CATALOG),...(Scenery?.OWN_IDS??[])
 ]);
 function recordNeighborObservations(s,sightings,context){
  for(const [id,point] of sightings){
-  const region=JOURNAL_IDS.has(id)&&World.regionAt(s,point);
+  if(!JOURNAL_IDS.has(id)||id.startsWith('bamboo-')&&!World.areaOpen(s,'lower'))continue;
+  const region=World.regionAt(s,point);
   if(!region)continue;
   const journal=s.world.neighborObservations??={};
   const rows=journal[region]??={};
@@ -299,7 +309,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  if(visible&&neighborSightings)for(const id of neighborSightings){
   if(Object.hasOwn(NEIGHBOR_SIGHTING_TEXT,id)&&(!id.startsWith('south-')||World.southOpen(s))&&
    (!id.startsWith('wind-')||World.areaOpen(s,'meadow'))&&(!id.startsWith('lakeshore-')||World.lakeOpen(s))&&
-   (!id.startsWith('creek-')||World.streamPreviewOpen(s))){
+   (!id.startsWith('creek-')||World.streamPreviewOpen(s))&&(!id.startsWith('bamboo-')||World.areaOpen(s,'lower'))){
    discovery(s,id,NEIGHBOR_SIGHTING_TEXT[id],true);
   }
  }
@@ -1711,5 +1721,5 @@ function transaction(s,change,write){
  if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');
  return next;
 }
-return {MeadowGobi,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
+return {MeadowGobi,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });

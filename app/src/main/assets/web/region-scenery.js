@@ -30,7 +30,11 @@ const CATALOG=Object.freeze({
  'wind-wall':{name:'무너진 성벽',art:'assets/forest/fortress-wall.webp',
   text:'바람들판의 무너진 성벽을 봤어요.',note:'바람을 막아 줘요. 돌틈에 도마뱀이 살아요'},
  'wind-steps':{name:'고성 계단',art:'assets/forest/fortress-steps.webp',
-  text:'바람들판의 고성 계단을 봤어요.',note:'추운 아침에 올라가 볕을 쬐어요'}
+  text:'바람들판의 고성 계단을 봤어요.',note:'추운 아침에 올라가 볕을 쬐어요'},
+ 'bamboo-shelter-rock':{name:'반그늘 쉼터',art:'assets/forest/regions/bamboo-grove/sprites/shelter-rock.png',
+  text:'대숲의 시원한 반그늘 쉼터를 찾았어요.',note:'대나무 그늘 아래에서 숨을 돌려요'},
+ 'bamboo-shoot':{name:'죽순',art:'assets/forest/regions/bamboo-grove/sprites/Bamboo-Shoot-01.png',
+  text:'대숲 낙엽 사이에서 죽순을 봤어요.',note:'봄부터 초여름까지 어린 순이 올라와요'}
 });
 // 시냇가 네 가지는 이미 시냇가 도감에 있던 항목이라 이름·그림·첫 발견 문구를 그대로 쓴다(저장 기록 보존).
 for(const id of Object.keys(CATALOG))if(id.startsWith('creek-')){
@@ -42,7 +46,8 @@ const REGIONS=Object.freeze({
  lakeshore:['lakeshore-lily','lakeshore-duckweed'],
  south:['south-stone-shelf','south-rock-shelter'],
  creek:['creek-moss-log','creek-riffle-stone','creek-touch-me-not','creek-watermilfoil'],
- meadow:['wind-silvergrass','wind-arch','wind-wall','wind-steps']
+ meadow:['wind-silvergrass','wind-arch','wind-wall','wind-steps'],
+ lower:['bamboo-shelter-rock','bamboo-shoot']
 });
 // 시냇가 네 가지는 예전처럼 시냇가 관찰 기록에 남는다. 나머지는 지역 관찰 수첩을 쓴다.
 const OWN_IDS=Object.freeze(Object.keys(CATALOG).filter(id=>!id.startsWith('creek-')));

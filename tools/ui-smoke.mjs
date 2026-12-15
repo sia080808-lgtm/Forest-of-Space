@@ -1207,7 +1207,7 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  const openRegion=id=>{dexIndex();click('[data-dex-region="'+id+'"]');};
  const regionRow=name=>[...page.querySelectorAll('.dex-region')].find(row=>row.textContent.startsWith(name));
  dexIndex();
- assert.match(page.textContent,/만난 이웃 1 \/ 36/);
+ assert.match(page.textContent,/만난 이웃 1 \/ 38/);
  // 1.3.99: 아직 못 연 지역은 줄 하나로만 말한다. 전에는 호수 이웃 11장이 '열리면 만날 수 있어요' 아래 그대로 깔렸다.
  assert.equal(page.querySelectorAll('.neighbour-entry').length,0,'지역 목록에는 카드를 그리지 않는다');
  for(const name of ['동쪽 호수','남쪽 숲','바람들판']){
@@ -1253,7 +1253,7 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  assert.ok(!entry('.region-entry','남쪽 숲').classList.contains('unmet'));
  assert.match(entry('.region-entry','남쪽 숲').querySelector('.region-art').style.backgroundImage,/regions\/south.webp/);
  dexIndex();
- assert.match(page.textContent,/만난 이웃 3 \/ 36/);
+ assert.match(page.textContent,/만난 이웃 3 \/ 38/);
  assert.match(regionRow('동쪽 호수').textContent,/만난 이웃 1 \/ 11/);
  openRegion('forest');
  assert.equal(entry('.neighbour-entry','작은 거미').querySelector('img').alt,'작은 거미');
@@ -1307,7 +1307,7 @@ scene.onSelect('patch','moss');assert.equal(card.querySelector('details').open,f
  assert.ok(saved.discoveries['meadow-butterfly']);
  importSave(saved);
  dexIndex();
- assert.match(page.textContent,/만난 이웃 8 \/ 36/);
+ assert.match(page.textContent,/만난 이웃 8 \/ 38/);
  assert.match(regionRow('동쪽 호수').textContent,/만난 이웃 4 \/ 11/);
  assert.match(regionRow('남쪽 숲').textContent,/만난 이웃 2 \/ 7/);
  openRegion('lakeshore');

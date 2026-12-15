@@ -330,11 +330,11 @@ const mealStock=(p,z)=>!!z&&z.U>=Math.min(10*feedingRate(p),Math.max(eps,50-p.nu
 const inMeadow=(s,p)=>World.areaOpen(s,'meadow')&&p.y>=World.SOUTH_STREAM.end;
 const MEADOW_WIND_OFFSETS=[[.17,0],[-.17,0],[0,.105],[0,-.105],[.25,.10],[-.25,.10],[.25,-.10],[-.25,-.10]];
 function grassPocket(s,p,W){
- if(!inMeadow(s,p)||W.outdoorWind(s,p)<23||Grass.windCover(s,p)>=.17)return null;
+ if(!inMeadow(s,p)||p.y>World.SOUTH_SCROLL_END||W.outdoorWind(s,p)<23||Grass.windCover(s,p)>=.17)return null;
  const Space=dep('spatial'),obstacles=Space.obstacles(s),current=W.wind(s,p);
  for(const [dx,dy] of MEADOW_WIND_OFFSETS){
   const q={x:p.x+dx,y:p.y+dy};
-  if(Grass.windCover(s,q)<.17||!Space.walkable(s,q,p.id,undefined,obstacles)||
+  if(q.y>World.SOUTH_SCROLL_END||Grass.windCover(s,q)<.17||!Space.walkable(s,q,p.id,undefined,obstacles)||
    !Space.segment(s,p,q,p.id,obstacles))continue;
   const wind=W.wind(s,{...p,...q});
   if(wind<58&&wind<=current-5)return {...q,windbreak:'silvergrass'};
@@ -372,7 +372,8 @@ const LIFE_AREAS={
  lakeshore:{label:'호숫가',neighbors:['forest','south'],spots:[[1.42,.90],[2.36,1.13]]},
  south:{label:'남쪽 숲',neighbors:['forest','lakeshore','creek','meadow'],spots:[[1.39,1.60],[2.31,1.70]]},
  creek:{label:'시냇가',neighbors:['south','meadow'],spots:[[1.79,2.04],[1.86,2.83]]},
- meadow:{label:'억새숲',neighbors:['creek','south'],spots:[[1.56,3.48],[1.63,4.49],[.95,3.68],[2.20,3.55]]}
+ meadow:{label:'억새숲',neighbors:['creek','south','lower'],spots:[[1.56,3.48],[1.63,4.49],[.95,3.68],[2.20,3.55]]},
+ lower:{label:'대숲',neighbors:['meadow'],spots:[[World.BAMBOO_REST.x,World.BAMBOO_REST.y],[1.55,5.31],[1.62,5.84]]}
 };
 const AREA_MEMORY=2400,AREA_REVISIT=120;
 const DISCOVERY_SHORES=[{x:1.55,y:.82},{x:1.78,y:1.00},{x:2.50,y:1.07}];
@@ -859,6 +860,7 @@ function windMeadowTarget(s,p){
 }
 function lifeArea(s,point){
  if(!World.areaContains(s,point))return null;
+ if(World.areaOpen(s,'lower')&&World.inside(s,point,World.BAMBOO_GROVE))return 'lower';
  if(inMeadow(s,point))return 'meadow';
  if(World.areaOpen(s,'creek')&&point.y>=World.SOUTH_STREAM.y)return 'creek';
  if(World.areaOpen(s,'south')&&point.y>=World.REGIONS.south.y0)return 'south';
@@ -887,6 +889,7 @@ function areaConditions(s,p){
    resource('rest',z,.75,{x:z.x,y:z.y+.12});
  }
  for(const f of s.shelters.facilities)if(World.areaContains(s,f)&&Sh.room(s,f,p))resource('rest',f,1.5,Sh.entry(f));
+ if(World.areaOpen(s,'lower'))resource('rest',World.BAMBOO_REST,1.25);
  for(const q of s.individuals){
   if(q.id===p.id||!q.active||q.mounted)continue;
   const row=areas[lifeArea(s,q)];
@@ -1225,7 +1228,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   }else if(t.stalled>=(t.areaVisit?12:3)||s.worldTick>t.deadline){if(t.heat)endHeatWalk(s,p);else{delete p.stroll;p.nextObjectChoice=s.worldTick;}}return m;}
  if(t.windMeadow){
   const below=t.windMeadow===6;
-  if(s.worldTick-t.arrivedAt<(below?5:t.linger))return {kind:below?'idle':'rest',distance:0};
+  if(s.worldTick-t.arrivedAt<(below?8:t.linger))return {kind:'rest',distance:0};
   t.windMeadow=below?7:t.belowMeadow&&World.areaOpen(s,'lower')?6:4;
   t.deadline=s.worldTick+STROLL.deadline*(below?2:1);delete t.arrivedAt;delete p.walkPlan;
   return {kind:'idle',distance:0};
