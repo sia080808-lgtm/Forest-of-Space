@@ -86,10 +86,14 @@ test('the same friend changes regional choice with the weather through the exist
  Admin.run(F,base,'time','noon');
  p.species='jureong';p.B=61;p.nutrition=64;p.energy=80;
  const calm=F.clone(base),windy=F.clone(base);
- Object.assign(calm.climate,{T:57,L:83});
- Object.assign(calm.weather,{kind:'sun',transition:0,wind:4,wind_dir:0});
- Object.assign(windy.climate,{T:65,L:48});
- Object.assign(windy.weather,{kind:'cloud',transition:0,wind:32,wind_dir:0});
+ // A warm summer day lets the meadow breeze offset the meadow's added latitude heat.
+ // Keep temperature and light equal so the two choices differ by wind alone.
+ for(const s of [calm,windy]){
+  Object.assign(s.climate,{T:67,L:48});
+  Object.assign(s.weather,{kind:'cloud',transition:0,wind_dir:0});
+ }
+ calm.weather.wind=4;
+ windy.weather.wind=32;
  const [a]=calm.individuals,[b]=windy.individuals;
  choose(calm,a);choose(windy,b);
  assert.equal(a.stroll?.areaVisit,'south');
