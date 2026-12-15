@@ -8,10 +8,11 @@ import argparse
 import json
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1] / 'app/src/main/assets/web/assets/forest/regions/bamboo-grove'
 X0, X1, Y0, Y1 = -.25, 3.30, -3.83, -.10
+GROVE_ENTRY = -.83
 CELL, ROOT_X, ROOT_Y = 320, 160, 278
 
 
@@ -23,14 +24,14 @@ def smooth(value):
 def trail_knots():
     placement = json.loads((ROOT / 'placement.json').read_text())
     knots = {
-        (-.83 - 3 * (panel['offsetY'] + row['y']) / 5193, X0 + (X1 - X0) * row['x'] / 3840)
+        (GROVE_ENTRY - 3 * (panel['offsetY'] + row['y']) / 5193, X0 + (X1 - X0) * row['x'] / 3840)
         for panel in placement['panels'] for row in panel['path']
     }
     return sorted(knots)
 
 
 def trail_x(y, knots):
-    if y > -.83:
+    if y > GROVE_ENTRY:
         t = smooth((-.25 - y) / .58)
         return .63 + (1.585 - .63) * t
     if y <= knots[0][0]:
@@ -41,12 +42,28 @@ def trail_x(y, knots):
     return knots[-1][1]
 
 
+def grove_palette(size):
+    # Preserve the original broad pockets of moss-green shade and ochre soil.
+    # Build a low-resolution pigment map, with no plant shapes or old ground grain.
+    originals = ('Bamboo-Grove-03-Opening', 'Bamboo-Grove-02-Clearing', 'Bamboo-Grove-01-Entrance')
+    width, band = 96, 43
+    palette = Image.new('RGB', (width, band * len(originals)))
+    for i, name in enumerate(originals):
+        with Image.open(ROOT / f'terrain/{name}.webp') as art:
+            section = art.convert('RGB').resize((width, band), Image.Resampling.BOX)
+            palette.paste(ImageOps.flip(section), (0, i * band))
+    pigment = palette.filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.GaussianBlur(1.8))
+    return pigment.resize(size, Image.Resampling.BICUBIC)
+
+
 def bake_floor(path):
     width = 1920
     height = round(width * (Y1 - Y0) * 576 / ((X1 - X0) * 360))
     with Image.open(path) as img:
         paper = ImageOps.fit(img.convert('L'), (width, height), Image.Resampling.LANCZOS)
     source = paper.tobytes()
+    grove_height = round(height * (GROVE_ENTRY - Y0) / (Y1 - Y0))
+    grove = grove_palette((width, grove_height)).tobytes()
     target = bytearray(width * height * 4)
     knots = trail_knots()
     x_coords = [X0+(X1-X0)*x/(width-1) for x in range(width)]
@@ -56,30 +73,33 @@ def bake_floor(path):
         center = trail_x(y, knots)
         opening = smooth((depth - .10) / 1.28)
         shoulder = .30 + 2.52 * opening
-        # Pale moss-side paper, the soft olive entrance wash, and dry ochre soil.
+        # Lead the olive wash into the bend before the grove's own pigments appear.
         ochre = smooth((depth - .33) / 1.20)
-        ink_depth = smooth((depth - .13) / 1.30)
+        ink_depth = smooth((depth + .025) / 1.58)
         ink_wash = 4 * ink_depth * (1 - ink_depth)
         edge = smooth(depth / .44) * smooth((y - Y0) / .16)
-        base = (248 - 23*ochre, 235 - 29*ochre, 220 - 49*ochre)
+        moss_r,moss_g,moss_b = 248 - 23*ochre, 235 - 29*ochre, 220 - 49*ochre
         start = row * width
+        pigment_start = min(row, grove_height - 1) * width * 3
         mean = sum(source[start:start + width]) / width
         for col, x in enumerate(x_coords):
             distance = abs(x-center)
-            paper_tone = (source[start+col] - mean) * .73
-            worn = 4.0 * (1 - smooth(distance / .42)) * opening
-            bank = smooth((distance-.14)/.57) * (1-smooth((distance-1.18)/.90))
-            shade = 8.0 * bank * ochre
-            # Pigment follows the bend and diffuses toward its shoulders rather
-            # than forming a second shape over the floor. Fibers break up its edge.
-            spread = (distance + paper_tone*.011) / (.61 + .54*opening)
-            seep = ink_wash * (.38 + .62*(1-smooth(spread)))
-            tone = paper_tone + worn - shade
-            alpha = edge * smooth((shoulder+.22-distance)/.40)
+            paper_tone = (source[start+col] - mean) * .69
+            spread = max(0, distance + paper_tone*.013)
+            core = 1 - smooth(spread / (.33 + .32*opening))
+            feather = 1 - smooth(spread / (.77 + .62*opening))
+            seep = ink_wash * (.14 + .51*feather + .35*core)
+            # Start the shared pigments along the path; the banks follow gradually.
+            inside = smooth((depth - .64 - .14*smooth(distance/.86)) / .60)
+            p = pigment_start + col * 3
+            r = moss_r-23*seep
+            g = moss_g-11*seep
+            b = moss_b-17*seep
+            alpha = edge * smooth((shoulder+.25-distance)/.46)
             i = (start+col) * 4
-            target[i] = min(255, round(base[0]+tone-16*seep))
-            target[i+1] = min(255, round(base[1]+tone-10*seep))
-            target[i+2] = min(255, round(base[2]+tone-15*seep))
+            target[i] = max(0,min(255,round(r+(grove[p]-r)*inside+paper_tone)))
+            target[i+1] = max(0,min(255,round(g+(grove[p+1]-g)*inside+paper_tone)))
+            target[i+2] = max(0,min(255,round(b+(grove[p+2]-b)*inside+paper_tone)))
             target[i+3] = round(255*alpha)
     image = Image.frombytes('RGBA', (width, height), bytes(target))
     image.save(ROOT / 'terrain/north-bamboo-floor.webp', 'WEBP', quality=86, method=6)
