@@ -9,41 +9,51 @@
 'use strict';
 const Y0=World.SOUTH_SCROLL_END, Y1=World.LOWER_SCROLL_END;      // 5.02 ~ 8.02
 const ENTRY_END=Y0+1.0, DENSE_END=Y0+2.0;                        // 초입 / 밀생+공터 / 끝자락
-const CLEARING=Object.freeze({x:1.62,y:Y0+1.74,rx:.66,ry:.30});  // 가운데 화면 아래쪽의 공터
+const CLEARING=Object.freeze({x:1.60,y:Y0+1.74,rx:.42,ry:.26});  // 가운데 화면의 공터
+// 반그늘 쉼터는 공터 한가운데보다 조금 위에 둔다. 아래쪽에 두면 앞 줄기에 가리고 하단 안내 바와 겹친다.
+const REST=Object.freeze({x:CLEARING.x-CLEARING.rx*.62,y:CLEARING.y-CLEARING.ry*.12});
+const REST_CLEAR=Object.freeze({rx:.17,ry:.085});
 const SIDES=World.MAP_SIDES;
 
 const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
 const smooth=t=>t*t*(3-2*t);
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v;
 
-// 그 자리의 대나무 밀도 0~1. 초입은 성글고, 가운데가 가장 빽빽하며, 공터와 샛길은 비어 있다.
+/* 그 자리의 대나무 밀도 0~1. 초입은 성글고 가운데가 가장 빽빽하며 끝자락은 열린다.
+   공터와 쉼터 자리, 샛길은 비워 둔다. 공터 바로 바깥은 오히려 빽빽하게 해서 '방'의 벽을 만든다. */
 function density(x,y){
  if(y<Y0||y>Y1)return 0;
  const t=(y-Y0)/(Y1-Y0);
- let d=t<.33?smooth(t/.33)*.66:t<.70?.66+smooth((t-.33)/.37)*.34:1-smooth((t-.70)/.30)*.84;
+ let d=t<.30?.24+smooth(t/.30)*.34:t<.66?.58+smooth((t-.30)/.36)*.42
+  :Math.pow(1-(t-.66)/.34,2)*.88+.12;
  const c=Math.hypot((x-CLEARING.x)/CLEARING.rx,(y-CLEARING.y)/CLEARING.ry);
- if(c<1.3)d*=smooth(clamp((c-.62)/.68));
+ if(c<.88)d*=smooth(clamp((c-.30)/.58));
+ else if(c<1.9)d*=1+.42*smooth(clamp((1.9-c)/1.02));   // 공터를 둘러싼 벽
+ const r=Math.hypot((x-REST.x)/REST_CLEAR.rx,(y-REST.y)/REST_CLEAR.ry);
+ if(r<1.3)d*=smooth(clamp((r-.55)/.75));
+ // 샛길은 친구가 지나갈 만큼 넓게 비운다 (엘레판 100px까지 통과)
  const trail=Math.abs(x-Puddles.trailX(y));
- if(trail<.105)d*=smooth(clamp((trail-.03)/.075));
+ if(trail<.18)d*=smooth(clamp((trail-.095)/.085));
  return clamp(d);
 }
 
-/* 줄기 목록. 격자를 훑으며 밀도에 따라 세운다. 밑동 y가 깊이를 정해 아래쪽일수록 굵고 진하다. */
+/* 줄기 목록. 밑동 y가 깊이를 정해 아래쪽일수록 굵고 진하다.
+   키는 한 화면을 넘지 않게 잘라, 밀생 구간의 줄기가 초입 화면까지 올라와 덮는 것을 막는다. */
 function layout(){
  const culms=[];
- const stepX=.168, stepY=.115;
+ const stepX=.115, stepY=.072;
  let n=0;
  for(let y=Y0-.04;y<=Y1+.04;y+=stepY){
   for(let x=SIDES.x0;x<=SIDES.x1;x+=stepX){
    n++;
    const jx=x+(hash(n*1.7)-.5)*stepX*1.6, jy=y+(hash(n*2.3)-.5)*stepY*1.5;
    const d=density(jx,jy);
-   if(d<=0||hash(n*3.1)>d*.95)continue;
-   const near=clamp((jy-Y0)/(Y1-Y0)*.55+hash(n*5.9)*.45);
+   if(d<=0||hash(n*3.1)>d*.72)continue;
+   const near=clamp((jy-Y0)/(Y1-Y0)*.26+hash(n*5.9)*.74);
    culms.push({
     x:jx,y:jy,seed:n,
     depth:near,
-    height:(.62+hash(n*4.7)*.78)*(.7+near*.7),
+    height:(.50+hash(n*4.7)*.42)*(.72+near*.52),
     lean:(hash(n*6.3)-.5)*.5,
     sway:hash(n*7.1)*6.28
    });
@@ -55,12 +65,20 @@ function layout(){
 let cached=null;
 const culms=()=>cached??=layout();
 
-// 죽순: 봄~초여름에만, 밀도가 어중간한 가장자리에 드문드문
+// 죽순: 봄~초여름에만. 보이는 x 범위 안에서 화면마다 둘씩, 서로 떨어뜨려 둔다.
 function shoots(){
  const out=[];
- for(const g of culms())if(g.seed%11===0){
-  const d=density(g.x+.03,g.y+.02);
-  if(d>.2&&d<.75)out.push({x:g.x+.03,y:g.y+.02,seed:g.seed,size:.8+hash(g.seed*9.1)*.5});
+ for(const band of [[Y0,Y0+1],[Y0+1,Y0+2],[Y0+2,Y1]]){
+  let put=0;
+  for(const g of culms()){
+   if(put>=2)break;
+   if(g.y<band[0]||g.y>=band[1]||g.x<1.12||g.x>2.14)continue;
+   const d=density(g.x+.03,g.y+.02);
+   if(d<.1||d>.8)continue;
+   const at={x:g.x+.035,y:g.y+.025,seed:g.seed,size:.62+hash(g.seed*9.1)*.3};
+   if(out.some(q=>Math.abs(q.y-at.y)<.22))continue;
+   out.push(at);put++;
+  }
  }
  return out;
 }
@@ -78,8 +96,6 @@ function windCover(s,p){
 
 const inside=p=>!!p&&p.y>=Y0&&p.y<=Y1;
 const clearing=()=>CLEARING;
-// 반그늘 쉼터: 공터 서쪽 가장자리의 쓰러진 대나무와 그 옆 돌
-const REST=Object.freeze({x:CLEARING.x-CLEARING.rx*.72,y:CLEARING.y+CLEARING.ry*.30});
 
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,density,culms,shootList,windCover,inside,clearing,hash};
 });

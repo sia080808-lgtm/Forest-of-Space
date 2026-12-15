@@ -16,7 +16,13 @@ const WIND_MEADOW_WASHES=[
  [.84,3.16,1.03,.32,'214,198,145',.24],[2.08,3.27,1.06,.33,'215,196,139',.27],
  [2.94,3.53,.87,.41,'211,188,122',.21],[.63,3.91,1.06,.54,'191,178,119',.25],
  [1.74,4.10,1.08,.58,'217,193,126',.22],[2.82,4.52,1.13,.55,'196,180,115',.27],
- [.79,4.80,1.28,.45,'210,186,117',.24]
+ [.79,4.80,1.28,.45,'210,186,117',.24],
+ /* 1.3.107 대숲 바닥: 억새밭보다 한 단계 어둡고 푸른 기가 도는 회갈. 끝자락으로 갈수록 옅어져
+    시야가 열리는 느낌을 색으로도 만든다. 공터(6.76)만 밝게 비워 둔다. */
+ [1.30,5.30,1.15,.40,'205,187,128',.10],[2.35,5.92,1.20,.44,'198,180,130',.12],
+ [.85,6.45,1.15,.46,'188,176,138',.14],[2.55,6.95,1.15,.44,'190,177,134',.12],
+ [1.60,6.76,.46,.27,'246,236,214',.22],
+ [1.15,7.45,1.20,.42,'196,182,136',.08],[2.45,7.88,1.15,.38,'203,189,146',.05]
 ];
 const DUCKWEED_BEDS=[
  [[1.62,.69,0,13],[1.66,.70,1,11],[1.69,.68,2,16],[1.68,.73,3,12],[1.72,.72,4,10]],
@@ -4235,97 +4241,165 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   if(!layers)for(const layer of meadowLayers.sort((a,b)=>a.at-b.at))layer.paintMeadow();
  }
-/* 1.3.107 대숲: 밑동 y가 깊이를 정해 아래쪽일수록 굵고 진하다. 잎다발은 줄기 위쪽에만 달리고
-   바람과 함께 같은 방향으로 쓸린다. 배치는 좌표만으로 정해지므로 저장을 읽지 않는다. */
- paintBambooCulm(c,w,h,g,sway,shade){
-  const d=g.depth,x=g.x*w,base=g.y*h;
-  const sw=(3.2+d*9.8)*(w/360),top=base-g.height*h;
-  const col=d>.74?'#3f5138':d>.46?'#5c7152':d>.22?'#83997a':'#a9bba0';
-  const a=(.32+d*.58)*shade;
-  c.save();c.globalAlpha=Math.min(.2,.07+d*.13)*shade;c.filter='blur(3px)';c.fillStyle='#8a7859';
-  c.beginPath();c.ellipse(x,base+sw*.18,sw*.95,sw*.34,0,0,Math.PI*2);c.fill();c.restore();
-  const height=base-top,lean=g.lean*height*.09+sway*height*.045;
+/* 1.3.107 대숲. 밑동 y가 깊이를 정해 아래쪽일수록 굵고 진하다. 가까운 줄기는 뒤를 가리고
+   먼 줄기만 공기 속으로 옅어진다. 마디 간격은 일정하지 않고, 잎은 가지에 나눠 달린다.
+   흐림 필터는 쓰지 않는다 (1.1.6에서 같은 이유로 걷어낸 비용이다). */
+ bambooInk(d){
+  const far=[174,191,166],mid=[123,145,112],near=[67,86,60];
+  const t=d<.5?d*2:(d-.5)*2,a=d<.5?far:mid,b=d<.5?mid:near;
+  const r=Math.round(a[0]+(b[0]-a[0])*t),g=Math.round(a[1]+(b[1]-a[1])*t),bl=Math.round(a[2]+(b[2]-a[2])*t);
+  return 'rgb('+r+','+g+','+bl+')';
+ }
+ bambooLeafInk(d){
+  const far=[186,201,178],mid=[139,160,128],near=[90,110,79];
+  const t=d<.5?d*2:(d-.5)*2,a=d<.5?far:mid,b=d<.5?mid:near;
+  return 'rgb('+Math.round(a[0]+(b[0]-a[0])*t)+','+Math.round(a[1]+(b[1]-a[1])*t)+','+Math.round(a[2]+(b[2]-a[2])*t)+')';
+ }
+ paintBambooCulm(c,w,h,g,sway){
+  const B=Forest.BambooGrove,d=g.depth,x=g.x*w,base=g.y*h;
+  const k=w/360,sw=(3.4+d*10.4)*k,height=g.height*h,top=base-height;
+  const col=this.bambooInk(d),leafCol=this.bambooLeafInk(d);
+  // 가까운 줄기는 뒤를 가린다. 공기원근은 먼 줄기에만 준다.
+  const a=d>.45?.96:.42+d*1.2;
+  // 접지: 코어 그림자와 넓은 번짐 두 겹 (흐림 없이 알파로)
+  c.save();c.globalAlpha=(.15+d*.13)*(.5+a*.5);c.fillStyle='rgb(146,124,90)';
+  c.beginPath();c.ellipse(x,base+sw*.08,sw*.66,sw*.19,0,0,Math.PI*2);c.fill();
+  c.globalAlpha=.055;c.fillStyle='rgb(170,150,112)';
+  c.beginPath();c.ellipse(x,base+sw*.26,sw*1.8,sw*.46,0,0,Math.PI*2);c.fill();c.restore();
+  const lean=g.lean*height*.09+sway*height*.045;
   const px=t=>x+lean*t*t, py=t=>base-height*t;
-  c.save();c.globalAlpha=a;c.strokeStyle=col;c.lineCap='butt';
-  for(let i=0;i<7;i++){const t0=i/7,t1=(i+1)/7;
-   c.lineWidth=sw*(1-t0*.6);c.beginPath();c.moveTo(px(t0),py(t0));c.lineTo(px(t1),py(t1));c.stroke();}
-  c.globalAlpha=a*.45;c.strokeStyle='#9a8a6c';c.lineWidth=sw*.92;
-  c.beginPath();c.moveTo(px(0),base+sw*.1);c.lineTo(px(.012),base-height*.012);c.stroke();
-  c.globalAlpha=a*.5;c.strokeStyle=d>.6?'#2f3f2a':'#64795c';
-  const nodes=Math.max(4,Math.round(height/(62*(h/576))));
-  for(let k=1;k<nodes;k++){const t=k/nodes,nw=sw*(1-t*.55);
-   c.lineWidth=Math.max(.8,sw*.2);c.beginPath();
-   c.moveTo(px(t)-nw*.56,py(t)+1);c.lineTo(px(t)+nw*.56,py(t)-1);c.stroke();}
+  // 줄기: 14토막으로 윤곽을 흔들고, 꼭대기는 종이 속으로 사라지게 한다
+  c.save();c.strokeStyle=col;c.lineCap='butt';
+  for(let i=0;i<14;i++){
+   const t0=i/14,t1=(i+1)/14;
+   const u=Math.max(0,Math.min(1,(t0-.74)/.26)),fade=1-u*u*(3-2*u);
+   c.globalAlpha=a*fade;
+   c.lineWidth=sw*(1-t0*.78);
+   const wob=(B.hash(g.seed*31.7+i)-.5)*sw*.07;
+   c.beginPath();c.moveTo(px(t0)+wob,py(t0));c.lineTo(px(t1)+wob,py(t1));c.stroke();
+  }
+  // 마디: 간격을 ±18% 흔들고 밝은 띠·선·그늘 세 겹으로
+  const span=d<.4?4:Math.max(4,Math.min(8,Math.round(height/(78*(h/576)))));
+  let acc=0;
+  for(let k2=1;k2<=span;k2++){
+   acc+=.82+.36*B.hash(g.seed*41.3+k2);
+   const t=acc/(span*1.0+.6);
+   if(t>=.74)break;
+   const yy=py(t),xx=px(t),nw=sw*(1-t*.72);
+   c.globalAlpha=a*.3;c.strokeStyle='rgb(201,211,187)';c.lineWidth=Math.max(.8,sw*.16);
+   c.beginPath();c.moveTo(xx-nw*.55,yy-nw*.1);c.lineTo(xx+nw*.55,yy-nw*.12);c.stroke();
+   c.globalAlpha=a*.5;c.strokeStyle=d>.55?'rgb(47,63,42)':'rgb(100,121,92)';c.lineWidth=Math.max(.8,sw*.2);
+   c.beginPath();c.moveTo(xx-nw*.56,yy+1);c.lineTo(xx+nw*.56,yy-1);c.stroke();
+  }
   c.restore();
-  const sprays=d>.5?4:d>.25?3:2,len=(15+d*25)*(w/360);
-  for(let k=0;k<sprays;k++){
-   const t=.44+Forest.BambooGrove.hash(g.seed*13.7+k)*.56;
-   const dir=Forest.BambooGrove.hash(g.seed*17.3+k)<.5?-1:1;
-   this.paintBambooSpray(c,px(t),py(t),dir,len*(.75+Forest.BambooGrove.hash(g.seed*19.1+k)*.6),col,a*.85,d,sway);
+  // 잎: 줄기 위쪽 38%에만. 가지를 뻗고 그 위에 잎을 나눠 단다.
+  const sprays=d>.5?3:d>.22?2:1;
+  for(let i=0;i<sprays;i++){
+   const t=.64+B.hash(g.seed*13.7+i)*.34;
+   if(t>=.96&&g.height>.9)continue;
+   const dir=B.hash(g.seed*17.3+i)<.5?-1:1;
+   this.paintBambooSpray(c,px(t)+0,py(t),dir,(16+d*26)*k*(.7+B.hash(g.seed*19.1+i)*.7),
+    leafCol,a*.88,d,sway,g.seed*7+i);
   }
  }
- paintBambooSpray(c,x,y,dir,len,col,a,d,sway){
-  const bx=x+len*.9*dir+sway*len*.4,by=y-len*.3;
-  c.save();c.globalAlpha=a*.8;c.strokeStyle=col;c.lineCap='round';c.lineWidth=1.2+d*1.2;
-  c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+len*.45*dir,y-len*.2,bx,by);c.stroke();c.restore();
-  const n=3+Math.round(d*3);
+ paintBambooSpray(c,x,y,dir,len,col,a,d,sway,seed){
+  const B=Forest.BambooGrove;
+  const bx=x+len*1.05*dir+sway*len*.5,by=y-len*.34;
+  c.save();c.globalAlpha=a*.7;c.strokeStyle=col;c.lineCap='round';c.lineWidth=1+d*1.1;
+  c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+len*.5*dir,y-len*.24,bx,by);c.stroke();c.restore();
+  const n=3+Math.round(d*2);
   for(let i=0;i<n;i++){
-   const ang=-.95+1.5*(i/(n-1||1)),L=len*(.8+(i%2)*.4);
-   const ex=bx+Math.cos(ang)*L*dir,ey=by-Math.sin(ang)*L*.55-L*.1;
-   const mx=(bx+ex)/2,my=(by+ey)/2-L*.14;
-   c.save();c.globalAlpha=a*(.74+(i%3)*.09);c.fillStyle=col;
-   c.beginPath();c.moveTo(bx,by);
-   c.quadraticCurveTo(mx,my-L*.1,ex,ey);
-   c.quadraticCurveTo(mx,my+L*.1,bx,by);c.fill();c.restore();
+   // 잎은 가지 끝 한 점이 아니라 가지 위 여러 지점에서 아래로 처지며 뻗는다
+   const u=.42+.58*(i/(n-1||1)),ax=x+(bx-x)*u,ay=y+(by-y)*u;
+   const ang=-.75+1.25*B.hash(seed*3.3+i),L=len*(.55+B.hash(seed*5.1+i)*.9);
+   const ex=ax+Math.cos(ang)*L*dir,ey=ay-Math.sin(ang)*L*.5+L*.25;
+   const mx=(ax+ex)/2,my=(ay+ey)/2-L*.16;
+   c.save();c.globalAlpha=a*(.55+B.hash(seed*7.9+i)*.45);c.fillStyle=col;
+   c.beginPath();c.moveTo(ax,ay);
+   c.quadraticCurveTo(mx,my-L*.09,ex,ey);
+   c.quadraticCurveTo(mx,my+L*.09,ax,ay);c.fill();c.restore();
   }
  }
- paintBambooShoot(c,w,h,q){
-  const x=q.x*w,y=q.y*h,hh=42*q.size*(h/576),ww=13*q.size*(w/360);
-  c.save();c.globalAlpha=.22;c.filter='blur(4px)';c.fillStyle='#8a7859';
-  c.beginPath();c.ellipse(x,y+3,ww*1.5,ww*.5,0,0,Math.PI*2);c.fill();c.restore();
+ paintBambooShoot(c,w,h,q,depth){
+  const B=Forest.BambooGrove,x=q.x*w,y=q.y*h,scale=q.size*(.72+depth*.66);
+  const hh=31*scale*(h/576),ww=9.5*scale*(w/360);
+  // 흙에 닿는 자리: 흐림 없는 진한 접촉 타원
+  c.save();c.globalAlpha=.34;c.fillStyle='rgb(109,92,66)';
+  c.beginPath();c.ellipse(x,y+1,ww*1.1,ww*.3,0,0,Math.PI*2);c.fill();
+  c.globalAlpha=.14;c.fillStyle='rgb(150,132,98)';
+  c.beginPath();c.ellipse(x,y+3,ww*2,ww*.6,0,0,Math.PI*2);c.fill();c.restore();
+  // 죽피를 겹친 잎으로 쌓는다
   c.save();
-  const g=c.createLinearGradient(x-ww,y,x+ww,y-hh);
-  g.addColorStop(0,'#8c7a56');g.addColorStop(.55,'#b8a37c');g.addColorStop(1,'#d8c8a2');
-  c.fillStyle=g;c.globalAlpha=.94;
-  c.beginPath();c.moveTo(x-ww,y);
-  c.bezierCurveTo(x-ww*.95,y-hh*.42,x-ww*.5,y-hh*.82,x-ww*.08,y-hh);
-  c.bezierCurveTo(x+ww*.5,y-hh*.82,x+ww*.95,y-hh*.42,x+ww,y);c.closePath();c.fill();
-  c.globalAlpha=.4;c.strokeStyle='#6d5c42';c.lineWidth=1.2;
-  for(let k=1;k<=4;k++){const t=k/5,bw=ww*(1-t*.82),yy=y-hh*t;
-   c.beginPath();c.moveTo(x-bw,yy);c.quadraticCurveTo(x,yy-5,x+bw,yy);c.stroke();}
+  for(let i=0;i<5;i++){
+   const t=i/5,bw=ww*(1-t*.62),bh=hh*(1-t*.1),base=y-hh*t*.74;
+   const tone=['rgb(166,148,122)','rgb(182,165,135)','rgb(196,180,150)','rgb(211,197,167)','rgb(223,212,184)'][i];
+   c.globalAlpha=.92;c.fillStyle=tone;
+   c.beginPath();c.moveTo(x-bw,base);
+   c.bezierCurveTo(x-bw*.9,base-bh*.4,x-bw*.45,base-bh*.78,x-ww*.05,base-bh*.94);
+   c.bezierCurveTo(x+bw*.45,base-bh*.78,x+bw*.9,base-bh*.4,x+bw,base);
+   c.closePath();c.fill();
+   c.globalAlpha=.3;c.strokeStyle='rgb(109,92,66)';c.lineWidth=1;c.stroke();
+  }
+  // 끝에서 삐져나온 껍질 한 가닥
+  c.globalAlpha=.5;c.strokeStyle='rgb(140,150,112)';c.lineWidth=1.4;c.lineCap='round';
+  c.beginPath();c.moveTo(x-ww*.05,y-hh*.9);c.quadraticCurveTo(x+ww*.3,y-hh*1.05,x+ww*.5,y-hh*.96);c.stroke();
   c.restore();
  }
  paintBambooRest(c,w,h,p){
-  const x=p.x*w,y=p.y*h,len=118*(w/360);
-  c.save();c.globalAlpha=.16;c.filter='blur(7px)';c.fillStyle='#8a7859';
-  c.beginPath();c.ellipse(x+len*.5,y+8,len*.46,8,0,0,Math.PI*2);c.fill();c.restore();
-  c.save();c.translate(x,y);c.rotate(-.05);
+  const k=w/360,x=p.x*w,y=p.y*h,len=112*k;
+  c.save();c.globalAlpha=.2;c.fillStyle='rgb(132,116,86)';
+  c.beginPath();c.ellipse(x+len*.5,y+7,len*.5,9,0,0,Math.PI*2);c.fill();c.restore();
+  c.save();c.translate(x,y);c.rotate(-.12);
+  // 쓰러진 대나무: 마디마다 밝은 띠와 그늘을 둔 통
   const g=c.createLinearGradient(0,-12,0,12);
-  g.addColorStop(0,'#a7b996');g.addColorStop(.45,'#869c78');g.addColorStop(1,'#5e7355');
-  c.fillStyle=g;c.globalAlpha=.96;
-  c.beginPath();c.moveTo(0,-11);c.lineTo(len,-10);c.lineTo(len,10);c.lineTo(0,11);c.closePath();c.fill();
-  c.globalAlpha=.4;c.strokeStyle='#4c6045';c.lineWidth=2.2;
-  for(const t of [.28,.56,.84]){c.beginPath();c.moveTo(len*t,-11);c.lineTo(len*t,11);c.stroke();}
-  c.globalAlpha=.9;c.fillStyle='#c9bd9c';
-  c.beginPath();c.ellipse(len,0,4.5,10.5,0,0,Math.PI*2);c.fill();
+  g.addColorStop(0,'rgb(176,193,157)');g.addColorStop(.42,'rgb(134,156,120)');g.addColorStop(1,'rgb(88,107,79)');
+  c.fillStyle=g;c.globalAlpha=.97;
+  c.beginPath();c.moveTo(0,-10);c.lineTo(len,-11.5);c.lineTo(len,11.5);c.lineTo(0,10);c.closePath();c.fill();
+  for(const t of [.26,.54,.82]){
+   const nx=len*t;
+   c.globalAlpha=.34;c.strokeStyle='rgb(201,211,187)';c.lineWidth=2;
+   c.beginPath();c.moveTo(nx-2,-11);c.lineTo(nx-2,11);c.stroke();
+   c.globalAlpha=.4;c.strokeStyle='rgb(70,88,63)';c.lineWidth=2.2;
+   c.beginPath();c.moveTo(nx+1,-11);c.lineTo(nx+1,11);c.stroke();
+  }
+  // 잘린 단면: 벽 두께가 보이게
+  c.globalAlpha=.95;c.fillStyle='rgb(207,196,166)';
+  c.beginPath();c.ellipse(len,0,5,11.5,0,0,Math.PI*2);c.fill();
+  c.fillStyle='rgb(107,106,82)';
+  c.beginPath();c.ellipse(len,0,3.4,8.6,0,0,Math.PI*2);c.fill();
+  c.fillStyle='rgb(61,66,56)';
+  c.beginPath();c.ellipse(len,0,2.6,6.6,0,0,Math.PI*2);c.fill();
   c.restore();
-  c.save();c.globalAlpha=.92;
-  const sg=c.createLinearGradient(x+len*1.1,y-10,x+len*1.45,y+12);
-  sg.addColorStop(0,'#d6c9ad');sg.addColorStop(1,'#b2a287');c.fillStyle=sg;
-  c.beginPath();c.ellipse(x+len*1.22,y+2,25*(w/360),10*(h/576),.04,0,Math.PI*2);c.fill();
-  c.globalAlpha=.3;c.strokeStyle='#8a7a64';c.lineWidth=1.2;c.stroke();c.restore();
+  // 옆에 앉을 만한 돌 (친구 머리보다 크게)
+  const sx=x+len*1.1,sy=y+3;
+  c.save();c.globalAlpha=.22;c.fillStyle='rgb(132,116,86)';
+  c.beginPath();c.ellipse(sx,sy+5,25*k,7*k,0,0,Math.PI*2);c.fill();
+  c.globalAlpha=.95;
+  const sg=c.createLinearGradient(sx-22*k,sy-10*k,sx+20*k,sy+9*k);
+  sg.addColorStop(0,'rgb(214,201,176)');sg.addColorStop(.55,'rgb(184,169,142)');sg.addColorStop(1,'rgb(150,136,114)');
+  c.fillStyle=sg;
+  c.beginPath();c.ellipse(sx,sy,23*k,10*k,.05,0,Math.PI*2);c.fill();
+  c.globalAlpha=.3;c.strokeStyle='rgb(124,112,94)';c.lineWidth=1.2;c.stroke();
+  c.globalAlpha=.26;c.fillStyle='rgb(138,156,118)';
+  for(const [ox,oy,r] of [[-10,-4,3],[5,2,2.4],[13,-2,1.8]]){
+   c.beginPath();c.ellipse(sx+ox*k,sy+oy*k,r*k,r*.6*k,0,0,Math.PI*2);c.fill();}
+  c.restore();
  }
  paintBambooLitter(c,w,h,view){
   const B=Forest.BambooGrove;
-  for(let i=0;i<420;i++){
-   const y=B.Y0+B.hash(i*2.7)*(B.Y1-B.Y0),x=-.25+B.hash(i*3.9)*3.55;
-   if(view&&(y<view.y0-.05||y>view.y1+.05))continue;
-   if(B.density(x,y)<.04)continue;
-   c.save();c.globalAlpha=.1+B.hash(i*5.1)*.14;
-   c.fillStyle=B.hash(i*6.3)<.7?'#c0ab83':'#b3b08a';
-   c.translate(x*w,y*h);c.rotate(B.hash(i*7.7)*3.14);
-   c.beginPath();c.ellipse(0,0,(4+B.hash(i*8.9)*6)*(w/360),(.9+B.hash(i*9.7)*1.1)*(h/576),0,0,Math.PI*2);
-   c.fill();c.restore();
+  // 낙엽은 밑동 둘레에 모인다. 균등 난수로 뿌리면 공중에 흩어진 먼지로 보인다.
+  for(const g of B.culms()){
+   if(view&&(g.y<view.y0-.05||g.y>view.y1+.05||g.x<view.x0-.1||g.x>view.x1+.1))continue;
+   const n=3+Math.round(B.hash(g.seed*11.3)*3);
+   for(let i=0;i<n;i++){
+    const ax=(g.x+(B.hash(g.seed*13.1+i)-.5)*.17)*w;
+    const ay=(g.y+(B.hash(g.seed*17.9+i)-.5)*.055)*h;
+    c.save();c.globalAlpha=.2+B.hash(g.seed*19.3+i)*.18;
+    c.fillStyle=B.hash(g.seed*23.7+i)<.6?'rgb(196,174,132)':'rgb(168,163,126)';
+    c.translate(ax,ay);c.rotate(B.hash(g.seed*29.1+i)*3.14);
+    c.beginPath();c.ellipse(0,0,(7+B.hash(g.seed*31.3+i)*7)*(w/360),(1+B.hash(g.seed*37.1+i)*.5)*(h/576),0,0,Math.PI*2);
+    c.fill();c.restore();
+   }
   }
  }
  drawBambooGrove(c,w,h,s,cal,view){
@@ -4334,21 +4408,30 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(view&&(view.y1<B.Y0-.2||view.y0>B.Y1+.2))return;
   const still=s.settings?.reducedMotion,phase=still?0:this.phase||0;
   const gust=(s.weather?.wind||0)/100;
-  // 공터는 밝게 비워 두고, 그 가장자리에 반그늘 쉼터를 둔다
-  const cl=B.CLEARING;
-  c.save();c.globalAlpha=.62;c.filter='blur(30px)';c.fillStyle='#fbf3e3';
-  c.beginPath();c.ellipse(cl.x*w,cl.y*h,cl.rx*w*1.15,cl.ry*h*1.15,0,0,Math.PI*2);c.fill();c.restore();
   this.paintBambooLitter(c,w,h,view);
-  this.paintBambooRest(c,w,h,B.REST);
   const spring=cal&&(cal.id==='spring'||cal.id==='summer'&&cal.day<=2);
-  if(spring)for(const q of B.shootList()){
-   if(view&&(q.y<view.y0-.1||q.y>view.y1+.1))continue;
-   this.paintBambooShoot(c,w,h,q);
-  }
-  for(const g of B.culms()){
-   if(view&&(g.y<view.y0-.1||g.y-g.height>view.y1+.1||g.y>view.y1+1.6))continue;
-   const sway=still?0:Math.sin(phase*.9+g.sway)*(.18+gust*.9);
-   this.paintBambooCulm(c,w,h,g,sway,1);
+  // 줄기·죽순·쉼터를 한 줄로 세워 밑동 y 순서대로 그린다.
+  // 전에는 죽순과 쉼터를 먼저 그려 모든 줄기가 그 위를 지나갔다.
+  const items=B.culms().map(g=>({y:g.y,culm:g}));
+  if(spring)for(const q of B.shootList())items.push({y:q.y,shoot:q});
+  items.push({y:B.REST.y,rest:true});
+  items.sort((a,b)=>a.y-b.y);
+  for(const it of items){
+   if(view&&(it.y<view.y0-.05||it.y>view.y1+.05))continue;
+   if(it.culm){
+    const g=it.culm;
+    if(view&&(g.x<view.x0-.1||g.x>view.x1+.1))continue;
+    if(view&&g.y-g.height>view.y1+.1)continue;
+    // 바람이 막힌 곳은 거의 흔들리지 않는다. 공터와 샛길의 줄기만 크게 쓸린다.
+    const shelter=1-B.windCover(s,g);
+    const sway=still?0:Math.sin(phase*.9+g.sway)*(.16+gust*.85)*shelter;
+    this.paintBambooCulm(c,w,h,g,sway);
+   }else if(it.shoot){
+    if(view&&(it.shoot.x<view.x0-.1||it.shoot.x>view.x1+.1))continue;
+    this.paintBambooShoot(c,w,h,it.shoot,Math.min(1,(it.y-B.Y0)/(B.Y1-B.Y0)*.8+.2));
+   }else if(!view||(B.REST.x>view.x0-.4&&B.REST.x<view.x1+.4)){
+    this.paintBambooRest(c,w,h,B.REST);
+   }
   }
  }
  drawLandscape(c,w,h,s,trees,cal,view,fish,reedLayers,creekWater,meadowLayers){
