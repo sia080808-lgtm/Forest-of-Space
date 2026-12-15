@@ -1001,7 +1001,8 @@ function restoreSpot(s,id){
  const tree=Trees.stored(s).find(t=>t.id===id);
  const reed=storedReed(s,id),item=tree||reed||s.objects?.stored?.find(p=>p.id===id);
  if(!item)throw Error('보관함에 없는 자리예요.');
- const spots=tree?[item,...Trees.candidates(s,Trees.kind(id),item.y>=World.meadowTreeBounds.y0?item:undefined)]:reed?[item,...World.Reeds.candidates(s,item)]:[item];
+ const treeView=tree&&(item.y>=World.meadowTreeBounds.y0||World.regionAt(s,item)==='north')?item:undefined;
+ const spots=tree?[item,...Trees.candidates(s,Trees.kind(id),treeView)]:reed?[item,...World.Reeds.candidates(s,item)]:[item];
  if(!tree&&!reed)for(let r=.06;r<=.9;r+=.06)for(let k=0;k<12;k++){
   const a=k/12*Math.PI*2;
   spots.push({x:.5+Math.cos(a)*r,y:.55+Math.sin(a)*r*.8});

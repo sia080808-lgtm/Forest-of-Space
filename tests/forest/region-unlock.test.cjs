@@ -123,6 +123,40 @@ test('the northern bamboo trail opens directly from moss and costs 200 sunlight'
  F.valid(F.migrate(F.clone(s)));
 });
 
+test('opening the bamboo approach allows both trees along the trail before southern discoveries',()=>{
+ let s=garden();
+ s.sunlight.balance=240;
+ const T=F.Trees,y=-.59,center=W.bambooConnectorX(y);
+ const trees={'zelkova-1':{x:center-.42,y},'cherry-1':{x:center+.42,y}};
+ F.discoverBambooTrail(s);
+ assert.throws(()=>F.validateLayout(s,trees),/발견 후/);
+ s=buy(s,'lower');
+
+ for(const [type,id] of [['zelkova','zelkova-1'],['cherry','cherry-1']]){
+  assert.equal(T.unlockReason(s,type),'');
+  assert.ok(T.candidates(s,type,{x:center,y}).every(p=>W.regionAt(s,p)==='north'));
+  assert.throws(()=>F.validateLayout(s,{[id]:{x:center,y}}),/샛길 가운데/);
+  assert.throws(()=>F.validateLayout(s,{[id]:{x:.62,y:.67}}),/북쪽 샛길/);
+ }
+ F.layout(s,trees,{purchase:true});
+ assert.equal(s.sunlight.balance,40-F.Sunlight.prices.zelkova-F.Sunlight.prices.cherry);
+ assert.deepEqual(s.world.regions,['forest']);
+ for(const tree of T.active(s)){
+  assert.deepEqual(trees[tree.id],{x:tree.x,y:tree.y});
+  assert.equal(tree.growthAge,0);
+ }
+ const restored=F.migrate(F.clone(s));
+ const friend=restored.individuals[0];
+ assert.ok(F.Space.route(restored,friend,W.BAMBOO_ENTRY,friend.id));
+ F.storeObject(restored,'cherry-1');
+ assert.deepEqual(F.unstoreObject(restored,'cherry-1'),trees['cherry-1']);
+ Admin.run(F,restored,'area','lower',false);
+ assert.equal(W.areaOpen(restored,'lower'),false);
+ assert.equal(T.active(F.migrate(F.clone(restored))).length,2);
+ Admin.run(F,restored,'area','lower',true);
+ assert.ok(F.valid(restored));
+});
+
 test('a friend from a fresh moss-only map walks to the grove and stops there',()=>{
  const s=F.create(0,25),p=s.individuals[0];
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
