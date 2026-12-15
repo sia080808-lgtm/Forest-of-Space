@@ -1891,7 +1891,7 @@ function syncEditorViewport(){
 const editorViewportObserver=new ResizeObserver(syncEditorViewport);editorViewportObserver.observe($('editor'));editorViewportObserver.observe($('garden'));
 let editorCategory='all',editorMore=false,editorReturn=null,editorMode='owned',placementChecking=false;
 let shopCategory='all',shopDraft=null,shopScroll=0,shopRenderKey='';
-const SHOP_FIRST=['moss','shade','rock','zelkova','cherry','willow','reed','stream-kit','stream-crossing','creek-moss-log','creek-riffle-stone','creek-touch-me-not','creek-watermilfoil'];
+const SHOP_FIRST=['moss','shade','rock','zelkova','cherry','willow','bamboo-fern','reed','stream-kit','stream-crossing','creek-moss-log','creek-riffle-stone','creek-touch-me-not','creek-watermilfoil'];
 const SHOP_BENEFITS={
  moss:'물을 머금고 쉬는 친구의 기운을 채워줘요.',
  shade:'햇빛과 빗방울을 덜 맞는 그늘을 만들어요.',
@@ -1903,6 +1903,7 @@ const SHOP_BENEFITS={
  zelkova:'그늘을 만들고 큰 친구도 착생할 수 있어요.',
  willow:'호숫가와 시냇가에서 친구의 뿌리 수분 흡수를 도와요.',
  reed:'호숫가나 시냇가의 얕은 물에 심을 수 있어요.',
+ 'bamboo-fern':'대숲과 북쪽 샛길을 꾸미는 작은 식물이에요.',
  'creek-moss-log':'친구가 쉬고 물총새가 찾아오는 둑의 자리예요.',
  'creek-riffle-stone':'가재와 다슬기가 찾아오는 둑의 자리예요.',
  'creek-touch-me-not':'마른 둑에 심으면 잎이 자라고 제철에 꽃이 피어요.',
@@ -1913,9 +1914,9 @@ const SHOP_BENEFITS={
 const EDIT_GROUPS=[['all','전체'],['object','사물'],['tree','나무'],['plant','작은 식물'],['shelter','쉼터']];
 const EDIT_ART=['moss','shade','crevice','shelter','rock','spring','litter','stone-shelf','rock-shelter','zelkova','willow','cherry'];
 const editGroup=id=>F.Trees.kind(id)||Object.hasOwn(F.Trees.TYPES,id)?'tree':
- id==='reed'||id==='silvergrass'||id.startsWith('silvergrass-')||F.World.Reeds.is(id)||ForestCreekNeighbors.isPlant(id)?'plant':
+ id==='reed'||id==='bamboo-fern'||F.World.BambooFerns.is(id)||id==='silvergrass'||id.startsWith('silvergrass-')||F.World.Reeds.is(id)||ForestCreekNeighbors.isPlant(id)?'plant':
  id==='shelter'||id==='rock-shelter'||id.startsWith('shelter-')?'shelter':'object';
-const editKind=id=>F.World.Reeds.is(id)?'reed':F.Trees.kind(id)||(F.World.SHELF_IDS.includes(id)?'stone-shelf':F.Objects.kindOf(id));
+const editKind=id=>F.World.BambooFerns.is(id)?'bamboo-fern':F.World.Reeds.is(id)?'reed':F.Trees.kind(id)||(F.World.SHELF_IDS.includes(id)?'stone-shelf':F.Objects.kindOf(id));
 const SHIFT={left:[-.025,0],right:[.025,0],up:[0,-.025],down:[0,.025]};
 function editorPad(action){
  return '<div class="position-pad" aria-label="선택한 자리 이동">'
@@ -1927,6 +1928,7 @@ function editorMenu(content){
   +(editorMore?'<div class="ed-options">'+content+'</div>':'');
 }
 function editThumb(kind,id){
+ if(kind==='bamboo-fern')return '<span class="ed-thumb" style="background-image:url(assets/forest/regions/bamboo-grove/sprites/north-bamboo-understory.webp);background-size:300% 200%;background-position:0 0" aria-hidden="true"></span>';
  if(kind==='reed')return '<span class="ed-thumb ed-reed-thumb" aria-hidden="true"></span>';
  if(kind==='stream-kit')return '<span class="ed-thumb ed-stream-kit-thumb" aria-hidden="true"></span>';
  if(kind==='stream-crossing')return '<span class="ed-thumb ed-stream-crossing-thumb" aria-hidden="true"><i></i><i></i><i></i></span>';
@@ -1948,7 +1950,8 @@ function editorCard({id,name,kind,action,kept},selected){
 function editorCards(items){
  const objects=items.map(p=>({...p,kind:editKind(p.id)}));
  const stored=[...(state.objects?.stored||[]),...F.Trees.stored(state).map(t=>({...t,name:F.Trees.name(t.id)})),
-  ...F.World.Reeds.stored(state).map(r=>({...r,name:F.World.Reeds.name(r.id)}))].map(p=>({
+  ...F.World.Reeds.stored(state).map(r=>({...r,name:F.World.Reeds.name(r.id)})),
+  ...F.World.BambooFerns.all(state).filter(p=>p.stored).map(p=>({...p,name:F.World.BambooFerns.name(p.id)}))].map(p=>({
   ...p,name:p.name+(F.Objects.isCopy(p.id)?' '+p.id.at(-1):''),kind:editKind(p.id),action:'unstore-object',kept:true
  }));
  const shelters=scene.editorShelters().map(f=>({
@@ -2017,6 +2020,9 @@ function shopProducts(){
  for(const [type,tree] of Object.entries(T.TYPES)){
   products.push({type,name:tree.name,id:T.nextId(state,type),count:T.count(state,type),limit:tree.limit,locked:T.unlockReason(state,type)});
  }
+ const ferns=W.BambooFerns.all(state),fernId=W.BambooFerns.ids.find(id=>!ferns.some(p=>p.id===id));
+ products.push({type:'bamboo-fern',name:'고사리',id:fernId,count:ferns.length,limit:W.BambooFerns.ids.length,
+  locked:W.areaOpen(state,'lower')?'':'대숲이 열리면 놓을 수 있어요.'});
  const reeds=[...W.Reeds.all(state),...W.Reeds.stored(state)];
  const reedSlot=W.Reeds.ids.find(id=>!reeds.some(r=>r.id===id));
  products.push({type:'reed',name:'갈대 군락',id:reedSlot,count:reeds.length,limit:W.Reeds.limit,
@@ -2081,7 +2087,7 @@ function renderShop(){
  if(focused)ed.querySelector('[data-action="shop-place"][data-id="'+focused+'"]')?.focus({preventScroll:true});
 }
 function shopKey(){
- return [F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.Reeds.ready(state),F.World.streamKits(state),streamCrossingCount(),F.World.areaOpen(state,'meadow'),F.World.areaOpen(state,'lower'),F.Silvergrass.plants(state).length].join(':');
+ return [F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.Reeds.ready(state),F.World.streamKits(state),streamCrossingCount(),F.World.areaOpen(state,'meadow'),F.World.areaOpen(state,'lower'),F.Silvergrass.plants(state).length,F.World.BambooFerns.all(state).length].join(':');
 }
 function openShopPlacement(type){
  const p=shopProducts().find(x=>x.type===type);
@@ -2100,6 +2106,9 @@ function openShopPlacement(type){
  if(type==='reed'){
   point=F.World.Reeds.candidates(state,{x:scene.camera.cx,y:scene.camera.cy}).find(allowed);
   if(!point){notice('얕은 물가에 갈대를 심을 자리가 없어요.');return;}
+ }else if(type==='bamboo-fern'){
+  point=F.World.BambooFerns.candidates(state,{x:scene.camera.cx,y:scene.camera.cy}).find(allowed);
+  if(!point){notice('샛길이나 대숲의 빈 땅을 골라 주세요.');return;}
  }else if(F.Trees.TYPES[p.type]){
   const candidates=F.Trees.candidates(state,p.type,{x:scene.camera.cx,y:scene.camera.cy});
   point=candidates.find(point=>F.Trees.growthStatus(state,p.id,{[p.id]:point}).canMature&&allowed(point))??candidates.find(allowed);
@@ -2293,7 +2302,7 @@ function routeImpactNote(){
 }
 function renderShopPlacement(){
  const {name,type}=shopDraft;
- const reed=type==='reed';
+ const reed=type==='reed',fern=type==='bamboo-fern';
  if(reed)shopDraft.reedOpen=F.World.Reeds.readyAt(state,shopDraft.point);
  if(type==='shade'){
   shopDraft.light=state.climate.L;
@@ -2310,8 +2319,8 @@ function renderShopPlacement(){
   !error&&F.Trees.TYPES[type]?treeGrowthNote(shopDraft.id,scene.preview):'';
  const hint=reed?'청록색으로 칠해진 물가에 심을 수 있어요.':'사물을 끌어 위치를 바꿀 수 있어요.';
  const more=editorMenu('<div class="ed-extra">'+mirrorButton('shop-mirror',{id:shopDraft.id,...shopDraft.point})+'</div>'+editorPad('shop-shift'));
- $('editor').innerHTML=placementPanel(name+(reed||F.Trees.TYPES[type]?' 심기':' 추가'),!error,
-  error||shortage||hint,'shop-save',more,cost,routeImpactNote()+impact+shopPlacementDetails(type,cost),!shortage,reed);
+ $('editor').innerHTML=placementPanel(name+(reed||fern||F.Trees.TYPES[type]?' 심기':' 추가'),!error,
+  error||shortage||hint,'shop-save',more,cost,routeImpactNote()+impact+shopPlacementDetails(type,cost),!shortage,reed||fern);
 }
 function updateShopShadePreview(){
  shopDraft.light=state.climate.L;
@@ -2336,12 +2345,12 @@ function returnToShop(){
  renderEditor();syncEditorViewport();
  $('editor').querySelector('[data-action="shop-place"][data-id="'+type+'"]')?.focus({preventScroll:true});
 }
-function finishShopPurchase(name,cost,continueAt){
+function finishShopPurchase(name,cost,continueAt,type){
  let message=F.Recruitment.josa(name,'을','를')+' 놓았어요. · 햇볕 −'+cost.toLocaleString('ko-KR');
  if(continueAt){
-  const p=shopProducts().find(item=>item.type==='reed');
-  const reason=shopAvailability(p);
-  const candidates=reason?[]:F.World.Reeds.candidates(state,continueAt);
+  const p=shopProducts().find(item=>item.type===type);
+  const reason=shopAvailability(p),fern=type==='bamboo-fern';
+  const candidates=reason?[]:(fern?F.World.BambooFerns:F.World.Reeds).candidates(state,continueAt);
   const allowed=point=>{try{F.validateLayout(state,{[p.id]:point});return true;}catch{return false;}};
   const next=candidates.find(point=>placementInView(point)&&allowed(point))??candidates.find(allowed);
   if(next){
@@ -2350,7 +2359,7 @@ function finishShopPurchase(name,cost,continueAt){
    return;
   }
   returnToShop();
-  message+=' · '+(reason||'얕은 물가에 갈대를 심을 자리가 없어요.');
+  message+=' · '+(reason||(fern?'주변에 고사리를 놓을 빈 땅이 없어요.':'얕은 물가에 갈대를 심을 자리가 없어요.'));
  }else endEditor();
  notice(message);
 }
@@ -2434,7 +2443,7 @@ function renderEditor(){
  }
  const cost=F.layoutCost(state,scene.preview),shortage=F.Sunlight.status(state,cost);
  const type=p?editKind(p.id):null,shelf=type==='stone-shelf';
- const canStore=p&&(!!F.World.Reeds.at(state,p.id)||F.Trees.active(state).some(t=>t.id===p.id)||
+ const canStore=p&&(F.World.BambooFerns.is(p.id)||!!F.World.Reeds.at(state,p.id)||F.Trees.active(state).some(t=>t.id===p.id)||
   F.STORABLE.includes(type)&&!!F.Objects.patch(state,p.id));
  let copy='';
  if(p&&(shelf||F.Objects.COPY_KINDS.includes(type))){
@@ -2492,14 +2501,15 @@ function saveEditorReturn(){
 }
 function startRestore(id){
  if(!editor||facilityDraft||scene.restorePreview)return;
- const tree=F.Trees.kind(id),reed=F.World.Reeds.is(id);
- const items=tree?F.Trees.stored(state):reed?F.World.Reeds.stored(state):state.objects?.stored;
+ const tree=F.Trees.kind(id),reed=F.World.Reeds.is(id),fern=F.World.BambooFerns.is(id);
+ const items=tree?F.Trees.stored(state):reed?F.World.Reeds.stored(state):
+  fern?F.World.BambooFerns.all(state).filter(p=>p.stored):state.objects?.stored;
  const item=items?.find(p=>p.id===id);
  if(!item)return;
  let position;
  try{position=F.restoreSpot(state,id);}catch{position={x:item.x,y:item.y};}
  saveEditorReturn();editorMore=false;
- const draft=scene.restorePreview={...item,...position,name:tree?F.Trees.name(id):reed?F.World.Reeds.name(id):item.name};
+ const draft=scene.restorePreview={...item,...position,name:tree?F.Trees.name(id):reed?F.World.Reeds.name(id):fern?F.World.BambooFerns.name(id):item.name};
  scene.editing=false;
  scene.inputLocked=true;
  setupPlacementDrag(draft,point=>Math.abs(point.x-draft.x)<.16&&point.y>draft.y-(tree?F.Trees.visual(draft).height:.16)&&point.y<draft.y+.075);
@@ -3200,10 +3210,10 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   shopDraft.point.flip=!mirrored({id:shopDraft.id,...shopDraft.point});
   renderShopPlacement();return;
  }
- if(shopDraft&&(a==='shop-save'||a==='shop-save-next'&&shopDraft.type==='reed')){
-  const cost=F.layoutCost(state,scene.preview),name=shopDraft.name;
+ if(shopDraft&&(a==='shop-save'||a==='shop-save-next'&&['reed','bamboo-fern'].includes(shopDraft.type))){
+  const cost=F.layoutCost(state,scene.preview),{name,type}=shopDraft;
   const continueAt=a==='shop-save-next'?{...shopDraft.point}:null;
-  if(!commit(s=>applyGardenLayout(s,scene.preview),()=>finishShopPurchase(name,cost,continueAt)))renderEditor();
+  if(!commit(s=>applyGardenLayout(s,scene.preview),()=>finishShopPurchase(name,cost,continueAt,type)))renderEditor();
   return;
  }
  if(a==='today-toggle'){toggleToday();return;}

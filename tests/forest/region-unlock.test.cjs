@@ -157,6 +157,38 @@ test('opening the bamboo approach allows both trees along the trail before south
  assert.ok(F.valid(restored));
 });
 
+test('bamboo ferns are player-placed and keep their position and storage across old saves',()=>{
+ let s=garden();
+ s.sunlight.balance=230;
+ const id='bamboo-fern-1',approach={x:.53,y:-.52},grove={x:1.06,y:-1.14,flip:true};
+ assert.deepEqual(W.BambooFerns.all(s),[]);
+ assert.throws(()=>F.layout(s,{[id]:approach},{purchase:true}),/대숲/);
+ assert.equal(F.discoverBambooTrail(s),true);
+ s=buy(s,'lower');
+ assert.deepEqual(W.BambooFerns.all(s),[]);
+ const old=F.migrate(F.clone(s));
+ F.layout(old,{[id]:approach},{purchase:true});
+ const paid=30-F.Sunlight.prices['bamboo-fern'];
+ assert.equal(old.sunlight.balance,paid);
+ assert.throws(()=>F.validateLayout(old,{'bamboo-fern-2':approach}),/밑동/);
+ F.layout(old,{[id]:grove},{purchase:true});
+ assert.equal(old.sunlight.balance,paid);
+ assert.equal(F.Space.walkable(old,grove),true);
+ F.storeObject(old,id);
+ const restored=F.migrate(F.clone(old));
+ assert.equal(W.BambooFerns.all(restored)[0].stored,true);
+ Admin.run(F,restored,'area','lower',false);
+ assert.throws(()=>F.unstoreObject(restored,id,approach),/닫힌 구역|대숲/);
+ assert.throws(()=>F.validateLayout(restored,{'bamboo-fern-2':{x:.48,y:0}}),/대숲/);
+ Admin.run(F,restored,'area','lower',true);
+ F.unstoreObject(restored,id);
+ assert.deepEqual(W.BambooFerns.all(restored),[{id,...grove}]);
+ assert.equal(restored.sunlight.balance,paid);
+ Admin.run(F,restored,'area','lakeshore',true);
+ assert.throws(()=>F.validateLayout(restored,{'bamboo-fern-2':{x:3.02,y:-.09}}),/대숲/);
+ assert.ok(F.valid(restored));
+});
+
 test('a friend from a fresh moss-only map walks to the grove and stops there',()=>{
  const s=F.create(0,25),p=s.individuals[0];
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
