@@ -14,45 +14,6 @@
     "y": 217
   },
   "visualTiming": {
-    "fallSeconds": 1.3,
-    "tiltKeyframes": [
-      [
-        0,
-        0
-      ],
-      [
-        0.19,
-        5
-      ],
-      [
-        0.35,
-        14
-      ],
-      [
-        0.55,
-        39
-      ],
-      [
-        0.77,
-        75
-      ],
-      [
-        0.84,
-        88
-      ],
-      [
-        0.92,
-        86
-      ],
-      [
-        1,
-        88
-      ]
-    ],
-    "landedCrossfade": [
-      0.67,
-      0.92
-    ],
     "decayCrossfadeSeconds": 0.9
   },
   "stages": [
@@ -72,5 +33,19 @@
       "id": "compost",
       "sprite": "bamboo-compost.png"
     }
-  ]
+  ],
+  "fallAnimation": {
+    "sprite": "bamboo-fall-motion.webp",
+    "frameWidth": 360,
+    "frameHeight": 360,
+    "frames": 32,
+    "columns": 4,
+    "framesPerSecond": 24,
+    "pivot": {
+      "x": 88,
+      "y": 302
+    },
+    "scaleToStage": 1.62,
+    "loop": false
+  }
 }
