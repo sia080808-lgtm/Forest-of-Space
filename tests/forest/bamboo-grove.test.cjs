@@ -95,7 +95,13 @@ test('a friend eats a bamboo shoot: the shoot drains, 영양 rises by what it lo
  for(let i=0;i<240;i++){
   s=F.step(s);
   const t=p.objectTask;
-  if(t&&B.isShoot(t.object)&&p.motion?.tick===s.worldTick&&p.motion.nutrition>0){nutrition+=p.motion.nutrition;fed++;label=O.reason(s,p);}
+  if(t&&B.isShoot(t.object)&&p.motion?.tick===s.worldTick&&p.motion.nutrition>0){
+   if(!fed){
+    const restored=F.migrate(F.clone(s));
+    a.equal(restored.individuals.find(q=>q.id===p.id).objectTask?.object,t.object);
+   }
+   nutrition+=p.motion.nutrition;fed++;label=O.reason(s,p);
+  }
  }
  a.ok(fed>40,'죽순을 실제로 먹는다: '+fed);
  a.equal(label,'죽순을 갉아 먹고 있어요');
@@ -268,18 +274,16 @@ test('the grove keeps its number over many years and the record stays sound',()=
 
 /* 1.3.107 쓰러진 줄기: 삭으면서 거름이 배어 나오고, 끊어진 마디에 빗물이 고인다.
    고인 물은 사물의 '젖음'(W)과 다른 칸에 둔다. W 가 1 을 넘으면 먹이·쉼 자리에서 거절되기 때문이다. */
-const Place=require('../../app/src/main/assets/web/bamboo-placement');
 const O=require('../../app/src/main/assets/web/objects');
-const TRUNK=68;
 
 // 쓰러진 지 at 초 된 줄기를 놓는다. 그만큼의 시간이 이미 흘러 있어야 하므로 달력을 먼저 당긴다.
-function felled(s,{at=0,U=0,water=0,seep=0}={}){
- const o=Place.objects[TRUNK];
+function felled(s,{at=0,U=0,water=0,seep=0,flip=false}={}){
+ const {i,o}=B.trunks().find(({o})=>o.a==='bamboo-single.webp'&&(o.x>1.55)===flip&&o.y>B.Y1-.85);
  let cal=E.calendar(s);
  let now=(cal.year-1)*YEAR+cal.index*3600+cal.into;
  while(now<at+60){skipYear(s);cal=E.calendar(s);now=(cal.year-1)*YEAR+cal.index*3600+cal.into;}
  s.world.bambooCycle={year:cal.year,gone:[],dry:[],young:[],
-  fallen:[{i:TRUNK,at:now-at,x:o.x,y:o.y,U,W:0,water,seep}]};
+  fallen:[{i,at:now-at,x:o.x,y:o.y,U,W:0,water,seep}]};
  return B.logs(s)[0];
 }
 
@@ -314,7 +318,7 @@ test('one fallen culm leaves exactly one compost, and only in the last stage',()
  a.ok(Math.hypot(where.x-spot.x,where.y-spot.y)<1e-9,'먹는 자리가 그 한 곳이다');
  a.ok(Math.hypot(spot.x-list[0].x,spot.y-list[0].y)>.1,'그루터기와는 떨어져 있다');
 
- // 친구가 먹으면 줄어든다
+ // 거름으로 먹을 수 있고, 삭은 줄기는 더 이상 쉼 자리가 아니다.
  const p=s.individuals.find(x=>x.active);
  const full=B.logs(s)[0];
  const near=B.compostSpot(full);
@@ -322,7 +326,7 @@ test('one fallen culm leaves exactly one compost, and only in the last stage',()
  const pick=O.option(s,p,full.id,'nutrition');
  a.equal(pick.fail,undefined,'먹이 자리로 받아 준다 '+JSON.stringify(pick.fail));
  const seat=O.option(s,p,full.id,'rest');
- a.equal(seat.fail,undefined,'걸터앉는 자리로도 받아 준다');
+ a.ok(seat.fail,'삭고 나면 거름만 남아 앉을 수 없다');
  F.valid(F.clone(s));
 });
 
@@ -361,9 +365,64 @@ test('when the trunk finally rots away its water goes back to the ground',()=>{
 
  // 잘못된 기록은 거절한다
  const bad=F.clone(s);
- bad.world.bambooCycle.fallen=[{i:TRUNK,at:0,x:1,y:6,U:0,W:0,water:99,seep:0}];
+ bad.world.bambooCycle.fallen=[{i:B.trunks()[0].i,at:0,x:1,y:B.Y1-.2,U:0,W:0,water:99,seep:0}];
  a.throws(()=>F.valid(bad),/대숲 줄기 기록/);
  const bad2=F.clone(s);
- bad2.world.bambooCycle.fallen=[{i:TRUNK,at:0,x:1,y:6,U:B.LOG.U+5,W:0,water:0,seep:0}];
+ bad2.world.bambooCycle.fallen=[{i:B.trunks()[0].i,at:0,x:1,y:B.Y1-.2,U:B.LOG.U+5,W:0,water:0,seep:0}];
  a.throws(()=>F.valid(bad2),/대숲 줄기 기록/);
+});
+
+function bambooVisitor(s,point,vitals){
+ const p=s.individuals.find(q=>q.active);
+ const delta=(310-s.worldTick%1200+1200)%1200;
+ s.worldTick+=delta;s.environment.calendar.start+=delta;
+ Object.assign(s.weather,{kind:'sun',remaining:240,transition:0,wind:4});
+ Object.assign(p,point,{B:49,nutrition:50,energy:70,...vitals,nextObjectChoice:0});
+ delete p.objectTask;delete p.objectNeeds;delete p.stroll;delete p.walkPlan;
+ p.target=null;
+ return p;
+}
+
+test('a friend eats the one compost pile and can reload during the meal',()=>{
+ const s=grove();
+ const log=felled(s,{at:B.CYCLE.ROT*.9,U:2,seep:2});
+ const c=B.compostSpot(log);
+ const p=bambooVisitor(s,{x:c.x,y:c.y+.045},{nutrition:18});
+ for(let i=0;i<120&&!(p.motion?.tick===s.worldTick&&p.motion.nutrition>0&&p.target===log.id);i++)F.step(s);
+ a.equal(p.target,log.id);
+ a.ok(p.motion?.nutrition>0,'영양을 얻는다');
+ a.ok(log.U<2,'먹은 만큼 거름이 준다');
+ const restored=F.migrate(F.clone(s));
+ a.equal(restored.individuals.find(q=>q.id===p.id).objectTask?.object,log.id);
+});
+
+test('nearby friends can sit on an intact fallen culm and reload while resting',()=>{
+ const s=grove();
+ const log=felled(s,{at:B.CYCLE.ROT*.2});
+ const p=bambooVisitor(s,{x:log.x+.10,y:log.y+.07},{energy:21});
+ for(let i=0;i<100&&!(p.objectTask?.object===log.id&&p.objectTask.arrived);i++)F.step(s);
+ a.equal(p.objectTask?.object,log.id);
+ a.equal(p.objectTask.kind,'rest');
+ a.ok(p.objectTask.arrived,'실제 앉는 자리까지 간다');
+ const restored=F.migrate(F.clone(s));
+ a.equal(restored.individuals.find(q=>q.id===p.id).objectTask?.kind,'rest');
+});
+
+test('friends drink on the side where each culm fell, using the stored water',()=>{
+ for(const flip of [false,true]){
+  const s=grove();
+  const log=felled(s,{at:B.CYCLE.ROT*.2,water:1.8,flip});
+  const dir=flip?-1:1;
+  const p=bambooVisitor(s,{x:log.x+dir*.06,y:log.y+.065},{B:24});
+  let drink=0;
+  for(let i=0;i<100&&drink<=0;i++){
+   F.step(s);
+   if(p.stroll?.puddle!==log.id)continue;
+   a.ok(dir*(p.stroll.x-log.x)>0,'줄기가 누운 방향에서 마신다');
+   if(p.motion?.tick===s.worldTick)drink=p.motion.water||0;
+  }
+  a.ok(drink>0,'실제 저장된 물을 마신다');
+  a.ok(log.water<1.65);
+  F.valid(F.clone(s));
+ }
 });

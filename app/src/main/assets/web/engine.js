@@ -1592,7 +1592,9 @@ function valid(s){
  if(!Array.isArray(s.individuals)||s.individuals.length<1||s.individuals.length>50||s.individuals.filter(p=>p.active).length>50||new Set(s.individuals.map(p=>p.id)).size!==s.individuals.length)throw Error('친구의 식별 기록이 올바르지 않아요.');
  for(const p of s.individuals){if(typeof p.id!=='string'||!/^[-A-Za-z0-9_]{1,100}$/.test(p.id)||typeof p.name!=='string'||p.name.length>40||!Social.supported.includes(p.species)||typeof p.active!=='boolean'||typeof p.mounted!=='boolean'||typeof p.drinkCycle!=='boolean'||!['wander','drink','rest','groom','feed','play'].includes(p.action)||!finite(p.x,travel.x0,travel.x1)||!finite(p.y,travel.y0,travel.y1)||!finite(p.actionSeconds,-10,1000)||!finite(p.wetSeconds)||!p.first)throw Error('친구 기록을 확인해 주세요.');
   const soilMeal=MeadowGobi.isPile(p.target)&&p.objectTask?.object===p.target&&p.objectTask.kind==='nutrition'&&MeadowGobi.hasPile(s,p.target);
-  if(p.target!==null&&p.target!=='spring'&&!soilMeal&&!PATCHES.some(z=>z.id===p.target)&&
+  const bambooVisit=p.objectTask?.object===p.target&&
+   (BambooGrove.isShoot(p.target)||BambooGrove.isLog(p.target))&&Obj.patch(World.withOwnedAreas(s),p.target);
+  if(p.target!==null&&p.target!=='spring'&&!soilMeal&&!bambooVisit&&!PATCHES.some(z=>z.id===p.target)&&
    !((Obj.isCopy(p.target)||Obj.isPile(p.target)||p.target===Ruins.STEPS)&&Obj.patch(s,p.target)))
    throw Error('이동 목적지가 올바르지 않아요.');
   for(const k of ['B','energy','mood','nutrition','damage','burden'])if(!finite(p[k],0,100))throw Error('생활 상태가 범위를 벗어났어요.');
