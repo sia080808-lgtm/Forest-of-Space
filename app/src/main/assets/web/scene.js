@@ -284,7 +284,8 @@ class ForestScene {
   {const P=globalThis.ForestBambooPlacement;
    if(P){
     for(const q of P.panels)o['bambooLand_'+q.art]=P.TERRAIN_DIR+q.art;
-    const names=new Set([...P.objects.map(q=>q.a),...P.shoots.map(q=>q.a),'bamboo-dry.webp']);
+    const names=new Set([...P.objects.map(q=>q.a),...P.shoots.map(q=>q.a),...P.ground.map(q=>q.a),
+     P.neighbors.stick.a,P.neighbors.mouse.a,'bamboo-dry.webp']);
     for(const a of names)o['bambooArt_'+a]=P.SPRITE_DIR+a;
     // 한살이 전용 그림(bamboo-fallen / bamboo-young)이 들어오면 여기 이름을 더한다.
     // 로더는 한 장이라도 없으면 숲을 열지 않으므로, 파일이 생긴 뒤에 넣는다.
@@ -4256,6 +4257,38 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   x.globalCompositeOperation='destination-out';x.fillStyle=g;x.fillRect(0,0,art.width,band);
   this._fadeSrc=art;return this._fadeArt=cv;
  }
+ /* 1.3.107 대숲의 작은 이웃. 대벌레는 줄기에 세로로 붙어 오르내리고, 등줄쥐는 바닥을 종종거린다.
+    걷기 세 칸과 멈춤 한 칸을 한 장에 담은 아틀라스를 쓴다. */
+ drawBambooLife(c,w,h,s,view,P,A){
+  const Life=Forest.BambooLife;
+  if(!Life)return;
+  const seen=q=>!view||q.y>=view.y0-.2&&q.y<=view.y1+.2&&q.x>=view.x0-.2&&q.x<=view.x1+.2;
+  const N=P.neighbors,still=s.settings?.reducedMotion;
+  const stickArt=A['bambooArt_'+N.stick.a];
+  if(stickArt)for(const a of Life.sticks(s)){
+   if(!seen(a))continue;
+   const dw=N.stick.w*w,dh=N.stick.h*h;
+   // up 은 밑동에서 꼭대기까지의 비율이다. 줄기 높이만큼 끌어올린다.
+   const lift=.30*(a.up??0)*h;
+   c.globalAlpha=1;
+   c.drawImage(stickArt,a.x*w-dw/2,a.y*h-dh-lift,dw,dh);
+   this.observeJournal('lower-stick-insect',{x:a.x,y:a.y},.30*(a.up??0));
+  }
+  const m=N.mouse,mouseArt=A['bambooArt_'+m.a];
+  if(mouseArt)for(const a of Life.mice(s)){
+   if(!seen(a))continue;
+   const dx=(a.tx??a.x)-a.x,dy=(a.ty??a.y)-a.y;
+   const moving=!still&&(Math.abs(dx)>1e-4||Math.abs(dy)>1e-4);
+   const frame=moving?m.walk[Math.floor(this.phase*m.fps)%m.walk.length]:m.idle;
+   const dw=m.w*w,dh=m.h*h,left=a.x*w-dw/2,top=a.y*h-dh;
+   c.globalAlpha=1;
+   if(dx<0){
+    c.save();c.translate(left+dw,top);c.scale(-1,1);
+    c.drawImage(mouseArt,frame*m.fw,0,m.fw,m.fh,0,0,dw,dh);c.restore();
+   }else c.drawImage(mouseArt,frame*m.fw,0,m.fw,m.fh,left,top,dw,dh);
+   this.observeJournal('lower-field-mouse',{x:a.x,y:a.y},0);
+  }
+ }
  drawBambooGrove(c,w,h,s,cal,view){
   const W=Forest.World,B=Forest.BambooGrove,P=globalThis.ForestBambooPlacement;
   if(!P||!W.areaOpen(s,'lower'))return;
@@ -4281,6 +4314,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.globalAlpha=.86+.14*q.size;
    c.drawImage(youngArt,q.x*w-dw/2,q.y*h-dh,dw,dh);
   };
+  // 바닥에 깔리는 그림자: 공터 쉼 자리의 그늘과 쉼터 돌의 접지. 지형 위, 줄기 아래에 둔다.
+  for(const g of P.ground){
+   const art=A['bambooArt_'+g.a];
+   if(!art||view&&(g.y-g.h/2>view.y1+.1||g.y+g.h/2<view.y0-.1))continue;
+   c.globalAlpha=1;
+   c.drawImage(art,(g.x-g.w/2)*w,(g.y-g.h/2)*h,g.w*w,g.h*h);
+  }
   c.save();
   for(let i=0;i<P.objects.length;i++){
    const o=P.objects[i];
@@ -4307,8 +4347,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(o.f){
     c.save();c.translate(dx+dw,dy);c.scale(-1,1);c.drawImage(art,0,0,dw,dh);c.restore();
    }else c.drawImage(art,dx,dy,dw,dh);
+   this.scenery(o.a==='shelter-rock.webp'?'lower-clearing-rock':'lower-bamboo',{x:o.x,y:o.y},0);
   }
   while(yi<young.length)drawYoung(young[yi++]);
+  this.drawBambooLife(c,w,h,s,view,P,A);
   // 죽순은 남은 양만큼 작아진다. 등줄쥐가 껍질을 갉으면 그만큼 줄어든 채로 보인다.
   const shoots=B.liveShoots(s),list=B.shootList();
   for(const z of shoots){
@@ -4320,6 +4362,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const dw=sp.w*k*w,dh=sp.h*k*h;
    c.globalAlpha=1;
    c.drawImage(art,z.x*w-dw*sp.px,z.y*h-dh*sp.py,dw,dh);
+   this.scenery('lower-shoot',{x:z.x,y:z.y},0);
   }
   c.restore();
  }

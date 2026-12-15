@@ -254,8 +254,9 @@ test('the grove keeps its number over many years and the record stays sound',()=
   skipTo(s,0);B.cycleStep(s);
  }
  const C=B.culmState(s);
- const standing=B.trunks().length-C.gone.size-C.fallen.size+C.young.length;
- a.ok(standing>=145&&standing<=165,'서 있는 줄기 '+standing);
+ const all=B.trunks().length;
+ const standing=all-C.gone.size-C.fallen.size+C.young.length;
+ a.ok(standing>=all*.92&&standing<=all*1.1,`서 있는 줄기 ${standing} / ${all}`);
  a.ok(st.gone.length<=B.CYCLE.GONE_MAX&&st.young.length<=B.CYCLE.YOUNG_MAX,
   '기록이 길어지지 않는다 gone '+st.gone.length+' young '+st.young.length);
  F.valid(F.clone(s));

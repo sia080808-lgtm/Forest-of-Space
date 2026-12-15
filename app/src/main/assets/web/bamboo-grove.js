@@ -129,6 +129,13 @@ const CYCLE=Object.freeze({
  DRY_MAX:3, GONE_MAX:24, YOUNG_MAX:12,
  YOUNG_MIN:.34          // 갓 선 어린 줄기의 크기
 });
+/* 쓰러진 줄기는 삭으면서 밑동에 거름을 내놓는다. 친구와 등줄쥐가 먹고, 남은 것은 흙으로 돌아간다.
+   줄기 위에는 둘까지 걸터앉아 쉴 수 있다. 대숲에서 봄 죽순 말고 먹을 것이 생기는 자리다. */
+const LOG=Object.freeze({U:3,RISE:SEASON*.5,SEAT:2,
+ W:2.2,          // 마디에 고이는 물의 상한
+ CATCH:.022,     // 비 1.0에 1초당 받는 양
+ EVAP:1/36/60});// 습지 웅덩이와 같은 느린 증발 (1초당)
+const isLog=id=>typeof id==='string'&&/^bamboo-log-[0-9]+$/.test(id);
 const EMPTY=Object.freeze({gone:new Set(),dry:new Set(),fallen:new Map(),young:[]});
 let trunkCache=null;
 // 배치 가운데 대나무 줄기만. 쉼터 돌은 늙지 않는다.
@@ -169,8 +176,30 @@ function cycleStep(s){
   st.year=cal.year;
   if(!first)ageOne(st);          // 처음 들어온 해에는 아직 아무도 늙지 않는다
  }
- if((s.weather?.wind??0)>=CYCLE.WIND&&st.dry.length)st.fallen.push({i:st.dry.shift(),at:now});
+ if((s.weather?.wind??0)>=CYCLE.WIND&&st.dry.length){
+  const i=st.dry.shift(),o=trunks().find(q=>q.i===i)?.o;
+  st.fallen.push({i,at:now,x:o?.x??0,y:o?.y??Y0,U:0,W:0,water:0,seep:0});
+ }
+ const E=Env(),rain=E.precipitation(s,'rain'),wet=rain>0||['rain','fog','snow'].includes(s.weather?.kind);
+ for(const q of st.fallen){
+  // 삭는 동안 밑동에 거름이 배어 나온다. 이미 배어 나온 양(seep)과 남은 양(U)을 따로 센다.
+  if(q.x===undefined){const o=trunks().find(z=>z.i===q.i)?.o;q.x=o?.x??0;q.y=o?.y??Y0;}
+  q.U??=0;q.W=0;q.water??=0;q.seep??=0;
+  const want=LOG.U*clamp((now-q.at)/LOG.RISE);
+  if(want>q.seep+1e-9){q.U=Math.min(LOG.U,q.U+(want-q.seep));q.seep=want;}
+  // 끊어진 마디가 그릇이 된다. 비에 고이고 맑은 날 마른다.
+  if(rain>0){
+   const n=Math.min(LOG.CATCH*rain,LOG.W-q.water);
+   if(n>0){q.water+=n;s.ledger.rain+=n;}
+  }else if(!wet&&q.water>0){
+   // 마디 안은 좁고 그늘져 잘 마르지 않는다. 습지 웅덩이와 같은 느린 속도를 쓴다.
+   const n=Math.min(LOG.EVAP,q.water);
+   if(n>0){q.water-=n;s.ledger.evaporation+=n;}
+  }
+ }
  for(let i=st.fallen.length-1;i>=0;i--)if(now-st.fallen[i].at>=CYCLE.ROT){
+  const rest=st.fallen[i].water||0;
+  if(rest>0)s.ledger.outflow=(s.ledger.outflow||0)+rest;
   st.gone.push(st.fallen[i].i);
   st.fallen.splice(i,1);
  }
@@ -178,6 +207,16 @@ function cycleStep(s){
  sprout(s,st,cal,now);
 }
 /* 렌더가 읽는 지금의 단계. fallen 값은 삭아 가며 옅어지는 불투명도다. */
+/* 지금 누워 있는 줄기들. 저장된 항목을 그대로 돌려주므로 먹으면 그만큼 줄어든다. */
+function logs(s){
+ const st=s?.world?.bambooCycle;
+ if(!st||!World.areaOpen(s,'lower'))return [];
+ return st.fallen.filter(q=>Number.isFinite(q.x)&&Number.isFinite(q.y))
+  .map(q=>Object.assign(q,{id:'bamboo-log-'+q.i}));
+}
+const log=(s,id)=>logs(s).find(q=>q.id===id)||null;
+// 물 수지에 더해지는 양. 줄기가 삭아 사라질 때 남은 물은 흙으로 돌아간다.
+const water=s=>logs(s).reduce((n,q)=>n+(q.water||0),0);
 function culmState(s){
  const st=s?.world?.bambooCycle;
  if(!st||!World.areaOpen(s,'lower'))return EMPTY;
@@ -201,7 +240,12 @@ function validateCycle(s){
   !Array.isArray(st.gone)||st.gone.length>CYCLE.GONE_MAX||!st.gone.every(idx)||
   !Array.isArray(st.dry)||st.dry.length>8||!st.dry.every(idx)||
   !Array.isArray(st.fallen)||st.fallen.length>8||
-  !st.fallen.every(q=>q&&typeof q==='object'&&idx(q.i)&&when(q.at))||
+  !st.fallen.every(q=>q&&typeof q==='object'&&idx(q.i)&&when(q.at)&&
+   (q.x===undefined||Number.isFinite(q.x)&&Number.isFinite(q.y))&&
+   (q.U===undefined||Number.isFinite(q.U)&&q.U>=0&&q.U<=LOG.U+1e-9)&&
+   (q.W===undefined||q.W===0)&&
+   (q.water===undefined||Number.isFinite(q.water)&&q.water>=0&&q.water<=LOG.W+1e-9)&&
+   (q.seep===undefined||Number.isFinite(q.seep)&&q.seep>=0&&q.seep<=LOG.U+1e-9))||
   !Array.isArray(st.young)||st.young.length>CYCLE.YOUNG_MAX||
   !st.young.every(q=>q&&typeof q==='object'&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&when(q.at)))
   throw Error('대숲 줄기 기록을 확인해 주세요.');
@@ -232,5 +276,5 @@ const clearing=()=>CLEARING;
 
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
  liveShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
- CYCLE,cycleStep,culmState,validateCycle,trunks};
+ CYCLE,LOG,cycleStep,culmState,validateCycle,trunks,logs,log,water,isLog};
 });

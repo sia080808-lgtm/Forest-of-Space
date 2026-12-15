@@ -24,13 +24,13 @@ const MOUSE=Object.freeze({
 });
 const CATALOG=Object.freeze({
  'lower-stick-insect':Object.freeze({
-  name:'대벌레',classification:'Ramulus 계열 · 대벌레목 대벌레과',art:'assets/forest/dex/lower-stick-insect.png',
+  name:'대벌레',classification:'Ramulus 계열 · 대벌레목 대벌레과',art:'assets/forest/regions/bamboo-grove/sprites/stick-insect.webp',
   text:'대숲 줄기에 붙어 바람인 척 흔들리는 대벌레를 만났어요.',
   guide:'봄부터 가을까지 줄기가 빽빽한 곳에 붙어 지내요. 바람 따라 몸을 천천히 흔들다가 친구가 가까이 오면 그대로 굳어 버리고, 깊은 밤에만 줄기를 오르내리며 잎을 갉아요.',
   absent:'줄기가 빽빽한 대숲 가운데를 천천히 살펴보세요.'
  }),
  'lower-field-mouse':Object.freeze({
-  name:'등줄쥐',classification:'Apodemus agrarius · 쥐목 쥣과',art:'assets/forest/dex/lower-field-mouse.png',
+  name:'등줄쥐',classification:'Apodemus agrarius · 쥐목 쥣과',art:'assets/forest/regions/bamboo-grove/sprites/striped-field-mouse.webp',
   text:'대숲 바닥을 종종거리며 죽순을 갉는 등줄쥐를 만났어요.',
   guide:'해가 기운 뒤부터 새벽까지 대숲 바닥을 종종거려요. 죽순이 돋으면 그 둘레에 모여 껍질을 갉고, 친구가 다가오면 낙엽 밑으로 사라져 한동안 나오지 않아요.',
   absent:'해 질 녘 뒤 대숲 바닥을 멀찍이서 지켜보세요.'

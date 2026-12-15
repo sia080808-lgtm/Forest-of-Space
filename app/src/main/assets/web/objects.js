@@ -38,16 +38,17 @@ const stash=(s,id)=>(s.objects?.stored||[]).find(p=>p.id===id);
 const springs=s=>[s.spring,...(s.objects?.springCopies||[])];
 const objectId=z=>z.id??'spring';
 const isShoot=id=>Bamboo.isShoot(id);
-const kindOf=id=>isPile(id)||Gobi.isPile(id)||isShoot(id)?'litter':id===Ruins.STEPS?'rock':copyKinds.get(id)??id;
+const isLog=id=>Bamboo.isLog(id);
+const kindOf=id=>isPile(id)||Gobi.isPile(id)||isShoot(id)||isLog(id)?'litter':id===Ruins.STEPS?'rock':copyKinds.get(id)??id;
 const isCopy=id=>copyKinds.has(id);
-const patch=(s,id)=>kindOf(id)==='spring'?springs(s).find(z=>objectId(z)===id):isPile(id)?dep('litter').pile(s,id):Gobi.isPile(id)?Gobi.pile(s,id):isShoot(id)?Bamboo.shoot(s,id):id===Ruins.STEPS?Ruins.rock(s):s.patches.find(p=>p.id===id);
+const patch=(s,id)=>kindOf(id)==='spring'?springs(s).find(z=>objectId(z)===id):isPile(id)?dep('litter').pile(s,id):Gobi.isPile(id)?Gobi.pile(s,id):isShoot(id)?Bamboo.shoot(s,id):isLog(id)?Bamboo.log(s,id):id===Ruins.STEPS?Ruins.rock(s):s.patches.find(p=>p.id===id);
 const patchesOf=(s,kind)=>{
  if(kind==='spring')return springs(s);
  const found=s.patches.filter(z=>kindOf(z.id)===kind);
  if(kind==='rock'){const steps=Ruins.rock(s);if(steps)found.push(steps);}
  return found;
 };
-const nameOf=id=>isPile(id)?'낙엽더미':Gobi.isPile(id)?'더피 양분 더미':isShoot(id)?'죽순':Ruins.DESIGNS[id]?.name??names[kindOf(id)];
+const nameOf=id=>isPile(id)?'낙엽더미':Gobi.isPile(id)?'더피 양분 더미':isShoot(id)?'죽순':isLog(id)?'쓰러진 대나무':Ruins.DESIGNS[id]?.name??names[kindOf(id)];
 const level=(s,id)=>s.objects?.upgrades?.[id]?.level||1;
 const capacity=(s,id)=>(capacities[kindOf(id)]||[0])[level(s,kindOf(id))-1];
 const scale=(s,id)=>!isPile(id)&&capacities[kindOf(id)]?1+(level(s,kindOf(id))-1)*.15:1;
@@ -126,6 +127,7 @@ function region(s,id,kind='rest'){
  const z=patch(s,id),g=scale(s,id),type=kindOf(id);if(!z)return null;
  if(type==='moss')return {x:z.x,y:z.y-.03,rx:.12*g,ry:.038*g};
  if(isShoot(id))return {x:z.x,y:z.y,rx:.042,ry:.020};
+ if(isLog(id))return {x:z.x+.10,y:z.y+.012,rx:.13,ry:.022};
  if(isPile(id)||Gobi.isPile(id))return {x:z.x,y:z.y,rx:.06,ry:.026};
  if(type==='litter')return {x:z.x,y:z.y-.035,rx:.10*g,ry:.034*g};
  const direction=z.flip?-1:1;
@@ -152,7 +154,7 @@ function groundAt(s,p){
  if(dep('shelter').inside(s,p))return patch(s,'shelter');
  return s.patches.filter(z=>z.id!=='shelter'&&fits(s,p,z.id,p,'rest')).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0]||null;
 }
-function spaceCapacity(s,id){return kindOf(id)==='moss'?(level(s,'moss')+1)*4:kindOf(id)==='spring'?12:isPile(id)?4:isShoot(id)?4:8;}
+function spaceCapacity(s,id){return kindOf(id)==='moss'?(level(s,'moss')+1)*4:kindOf(id)==='spring'?12:isPile(id)?4:isShoot(id)?4:isLog(id)?Bamboo.LOG.SEAT*4:8;}
 function used(s,id,exclude){const Sh=dep('shelter');return s.individuals.filter(p=>p.id!==exclude&&p.active&&p.objectTask?.object===id).reduce((n,p)=>n+Sh.units(p),0);}
 function dry(s,id){
  const z=patch(s,id);
@@ -271,7 +273,7 @@ function points(s,p,id,kind,reason){
    return q?[Sh.entry(f,q)]:[];
   });}
  const r=region(s,id,kind),g=scale(s,id),large=dep('shelter').units(p)>4;
- if((Gobi.isPile(id)||isShoot(id))&&kind==='nutrition'){
+ if((Gobi.isPile(id)||isShoot(id)||isLog(id))&&kind==='nutrition'){
   const side=p.x<r.x?-1:1,edge=(r.rx+footprint(p).rx*.5)*side,front={x:r.x,y:r.y+.017};
   const seats=[{x:r.x+edge,y:r.y},{x:r.x-edge,y:r.y},front,{x:r.x,y:r.y}];
   if(dep('spatial').distance(p,front)<.001)return [front,...seats.slice(0,2),seats[3]];
@@ -298,8 +300,8 @@ function option(s,p,id,kind,reason,free=false,avoidFriends=false){
  // body on the way, gave up and chose the crevice again, so it looked frozen "heading to the crevice".
  const type=kindOf(id);
  if(type==='litter'&&litterPathCooling(s,p,id))return {fail:'blocked_path',object:id,kind};
- if(type==='crevice'&&s.individuals.some(z=>z.id!==p.id&&z.active&&z.objectTask?.object===id))return {fail:'capacity',object:id,kind};if(Gobi.isPile(id)||isShoot(id)){
-  if(s.individuals.filter(q=>q!==p&&q.active&&q.objectTask?.object===id).length>=(isShoot(id)?1:2))return {fail:'capacity',object:id,kind};
+ if(type==='crevice'&&s.individuals.some(z=>z.id!==p.id&&z.active&&z.objectTask?.object===id))return {fail:'capacity',object:id,kind};if(Gobi.isPile(id)||isShoot(id)||isLog(id)){
+  if(s.individuals.filter(q=>q!==p&&q.active&&q.objectTask?.object===id).length>=(isShoot(id)?1:Bamboo.LOG.SEAT))return {fail:'capacity',object:id,kind};
  }else if(id!=='shelter'&&used(s,id,p.id)+(kind==='nutrition'?Math.min(Sh.units(p),spaceCapacity(s,id)):Sh.units(p))>spaceCapacity(s,id))return {fail:'capacity',object:id,kind};   /* 1.0: a big friend may eat at compost alone */
  let fail='shape',best;
  for(const q of points(s,p,id,kind,reason)){
@@ -371,7 +373,7 @@ function meadowMeal(s,p){
 function litterSpots(s,key,p){
  const fed=key==='U',beds=patchesOf(s,'litter');
  const nearest=z=>p?Math.hypot(z.x-p.x,z.y-p.y):0;
- const nearbySoil=fed&&p?[...Gobi.piles(s),...Bamboo.liveShoots(s)].filter(z=>dep('spatial').distance(p,z)<.90):[];
+ const nearbySoil=fed&&p?[...Gobi.piles(s),...Bamboo.liveShoots(s),...Bamboo.logs(s)].filter(z=>dep('spatial').distance(p,z)<.90):[];
  const piles=[...dep('litter').piles(s),...nearbySoil].filter(z=>!litterPathCooling(s,p,z.id)&&(fed?z.U>eps:z.O>=.5))
   .sort((a,b)=>(fed&&p?Number(mealStock(p,b))-Number(mealStock(p,a)):0)||
    nearest(a)-nearest(b)||a.id.localeCompare(b.id));
@@ -388,7 +390,9 @@ const LIFE_AREAS={
  lakeshore:{label:'호숫가',neighbors:['forest','south'],spots:[[1.42,.90],[2.36,1.13]]},
  south:{label:'남쪽 숲',neighbors:['forest','lakeshore','creek','meadow'],spots:[[1.39,1.60],[2.31,1.70]]},
  creek:{label:'시냇가',neighbors:['south','meadow'],spots:[[1.79,2.04],[1.86,2.83]]},
- meadow:{label:'억새숲',neighbors:['creek','south'],spots:[[1.56,3.48],[1.63,4.49],[.95,3.68],[2.20,3.55]]}
+ meadow:{label:'억새숲',neighbors:['creek','south','lower'],spots:[[1.56,3.48],[1.63,4.49],[.95,3.68],[2.20,3.55]]},
+ // 대숲은 샛길을 따라 들어가 공터에서 쉰다. 멈출 자리는 모두 샛길 위에 둔다.
+ lower:{label:'대숲',neighbors:['meadow'],spots:[[1.54,5.80],[1.60,6.76],[1.44,7.20],[1.59,7.60]]}
 };
 const AREA_MEMORY=2400,AREA_REVISIT=120;
 const DISCOVERY_SHORES=[{x:1.55,y:.82},{x:1.78,y:1.00},{x:2.50,y:1.07}];
@@ -875,6 +879,7 @@ function windMeadowTarget(s,p){
 }
 function lifeArea(s,point){
  if(!World.areaContains(s,point))return null;
+ if(World.areaOpen(s,'lower')&&point.y>=World.SOUTH_SCROLL_END)return 'lower';
  if(inMeadow(s,point))return 'meadow';
  if(World.areaOpen(s,'creek')&&point.y>=World.SOUTH_STREAM.y)return 'creek';
  if(World.areaOpen(s,'south')&&point.y>=World.REGIONS.south.y0)return 'south';
@@ -895,8 +900,12 @@ function areaConditions(s,p){
  for(const z of dep('skills').puddles(s))if(z.W>=.5)resource('water',z,Math.min(z.W,2));
  if(!MeadowPuddles.frozen(s))for(const z of MeadowPuddles.active(s))if(z.water>=.35)
   resource('water',z,Math.min(z.water,2),{x:z.x,y:z.y+z.ry+.08});
- for(const z of [...patchesOf(s,'litter'),...L.piles(s),...Gobi.piles(s),...Bamboo.liveShoots(s)])if(z.U>eps&&z.W<=1)
+ for(const z of [...patchesOf(s,'litter'),...L.piles(s),...Gobi.piles(s),...Bamboo.liveShoots(s),...Bamboo.logs(s)])if(z.U>eps&&z.W<=1)
   resource('food',z,Math.min(2,z.U/(feedingRate(p)*20)),{x:z.x+.13,y:z.y+.03});
+ for(const z of Bamboo.logs(s)){
+  if(z.water>=.5)resource('water',z,Math.min(z.water,2),{x:z.x+.06,y:z.y+.05});
+  if(used(s,z.id,p.id)+1<=Bamboo.LOG.SEAT)resource('rest',z,.75,{x:z.x+.10,y:z.y+.03});
+ }
  for(const z of [...s.patches,Ruins.rock(s)].filter(Boolean)){
   const kind=kindOf(z.id);
   if(['moss','rock','shade','crevice'].includes(kind)&&dry(s,z.id)&&used(s,z.id,p.id)+Sh.units(p)<=spaceCapacity(s,z.id))
@@ -1260,7 +1269,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
  if(t.lake==='drink'){const n=Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B));p.B+=n;s.ledger.lake=(s.ledger.lake||0)+n;
   if(p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){delete p.stroll;p.objectNeeds??=needs(p);p.objectNeeds.water=false;p.justDrank=p.B>=LAKE_DRINK.target-eps;p.drinkCycle=false;p.nextObjectChoice=s.worldTick;}return {kind:n>0?'drink':'idle',water:n,distance:0};}
  if(t.puddle){
-  const d=meadow?basin:dep('skills').puddles(s).find(x=>x.id===t.puddle),key=meadow?'water':'W';
+  const d=meadow?basin:isLog(t.puddle)?Bamboo.log(s,t.puddle):dep('skills').puddles(s).find(x=>x.id===t.puddle),key=meadow||isLog(t.puddle)?'water':'W';
   const n=d?Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B,d[key])):0;
   if(d){d[key]-=n;p.B+=n;}
   if(!d||d[key]<=eps||p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){
@@ -1329,11 +1338,15 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
  if(p.shelter?.phase&&p.shelter.phase!=='outside')return false;
  const Space=dep('spatial'),sp=nearestSpring(s,p),springDistance=Math.hypot(sp.x-p.x,sp.y-p.y),resident=inMeadow(s,p);
  const pools=meadowOnly?[]:dep('skills').puddles(s).filter(d=>d.W>=.5&&(!forced||d.id===forced));
+ // 대숲: 쓰러진 줄기의 끊어진 마디에 고인 빗물
+ if(!meadowOnly)pools.push(...Bamboo.logs(s).filter(d=>d.water>=.5&&(!forced||d.id===forced)));
  if(!forced&&p.y>=World.SOUTH_STREAM.end-.10&&!MeadowPuddles.frozen(s))
   pools.push(...MeadowPuddles.active(s).filter(d=>d.water>=.35&&(resident||Space.distance(p,d)<.68)));
  const sites=pools.flatMap(d=>{
   const meadow=MeadowPuddles.isId(d.id);
-  if(!meadow)return [{id:d.id,point:{x:d.x,y:d.y}}];
+  if(!meadow)return Bamboo.isLog(d.id)
+   ?[{id:d.id,point:{x:d.x+.06,y:d.y+.05}},{id:d.id,point:{x:d.x+.16,y:d.y+.05}}]
+   :[{id:d.id,point:{x:d.x,y:d.y}}];
   return [{x:d.x-d.rx*.62,y:d.y+d.ry*.86},{x:d.x+d.rx*.62,y:d.y+d.ry*.86},
    {x:d.x-d.rx*.62,y:d.y-d.ry*.86},{x:d.x+d.rx*.62,y:d.y-d.ry*.86}]
    .map(point=>({id:d.id,point,meadow}));
@@ -1843,7 +1856,7 @@ function requestNutrition(s,p,requests,source,key,id,amount,done,{fromGobi=false
   p.nutrition+=n;p.motion.nutrition=n;
   if(Gobi.isPile(id)){
    if(n>0){source.lastEatenAt=s.worldTick;Gobi.noticeMeal(s,source);}
-  }else if(!fromGobi&&!isShoot(id))s.objects.ledger.absorbed+=n;
+  }else if(!fromGobi&&!isShoot(id)&&!isLog(id))s.objects.ledger.absorbed+=n;
   done(n);
  }});
 }
@@ -1975,6 +1988,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   return id===C.FALL?'작은 폭포 곁에서 물소리를 들으며 쉬어요':name+' 곁에서 시냇물을 바라봐요';
  }
  if(MeadowPuddles.isId(p.stroll?.puddle)&&!t)return '가까운 빗물 웅덩이로 가고 있어요';
+ if(isLog(p.stroll?.puddle)&&!t)return '쓰러진 대나무에 고인 물로 가고 있어요';
  if(p.stroll?.lake&&!t)return p.stroll.arrivedAt==null?'목이 말라 호수 물가로 가고 있어요':'호수 물가에서 물을 마시고 있어요';
  if(p.stroll?.windMeadow&&!t){
   const r=p.stroll;
@@ -2012,7 +2026,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  if(!t)return null;
  if(t.object==='shelter')return dep('shelter').label(s,p);
  // The grant can drain the pile to zero after a successful feeding tick.
- const nutritionLabel=isShoot(t.object)?'죽순을 갉아 먹고 있어요':Gobi.isPile(t.object)?'더피가 남긴 양분 더미를 먹고 있어요':'분해된 낙엽에서 영양을 얻고 있어요';
+ const nutritionLabel=isShoot(t.object)?'죽순을 갉아 먹고 있어요':isLog(t.object)?'삭은 대나무에서 영양을 얻고 있어요':Gobi.isPile(t.object)?'더피가 남긴 양분 더미를 먹고 있어요':'분해된 낙엽에서 영양을 얻고 있어요';
  if(t.kind==='nutrition'&&p.motion?.tick===s.worldTick&&p.motion.nutrition>0)return nutritionLabel;
  if(!at(s,p)){
   const motion=p.motion?.tick===s.worldTick?p.motion:null;
@@ -2149,7 +2163,7 @@ function validate(s){
   if(at!==undefined&&(p.objectTask.kind!=='splash'||!Number.isSafeInteger(at)||at<0||at>s.worldTick))
    throw Error('물장구 기록을 확인해 주세요.');
  }
- for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
+ for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object)||isLog(t.object))&&t.kind!=='nutrition'||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS};
 });

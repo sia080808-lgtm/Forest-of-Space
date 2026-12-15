@@ -214,10 +214,11 @@ function settleVisit(s){
 function level(p){let n=1;LEVELS.forEach((x,i)=>{if(p.xp>=x)n=i+1;});return n;}
 function health(p){return p.active&&!p.mounted&&p.B>=35&&p.B<=80&&p.energy>=40&&p.nutrition>=40&&p.burden<60&&p.damage<30;}
 function moisture(p){return 100*p.S/p.cap;}
-function totalWater(s){return MeadowPuddles.total(s)+AfterRain.groundWater(s)+Skills.water(s)+Obj.springs(s).reduce((n,z)=>n+z.water+(z.snowWater||0),0)+[...s.patches,...(s.objects?.stored||[])].reduce((n,p)=>n+p.S+p.W+(p.rainPocket||0)+(p.snowWater||0)+(p.roofSnow||0),0)+s.individuals.reduce((n,p)=>n+p.B+p.Q+p.V+(p.snowWater||0),0);}
+function totalWater(s){return BambooGrove.water(s)+MeadowPuddles.total(s)+AfterRain.groundWater(s)+Skills.water(s)+Obj.springs(s).reduce((n,z)=>n+z.water+(z.snowWater||0),0)+[...s.patches,...(s.objects?.stored||[])].reduce((n,p)=>n+p.S+p.W+(p.rainPocket||0)+(p.snowWater||0)+(p.roofSnow||0),0)+s.individuals.reduce((n,p)=>n+p.B+p.Q+p.V+(p.snowWater||0),0);}
 function event(s,type,text,detail={}){s.events.push({id:s.worldTick+'-'+s.events.length,type,text,tick:s.worldTick,layout:s.layoutRevision,...detail});s.events=s.events.filter(e=>s.worldTick-e.tick<=600).slice(-256);}
 function discovery(s,id,text,visible,detail={}){if(visible&&!s.discoveries[id]){s.discoveries[id]={tick:s.worldTick,text,layout:s.layoutRevision,...detail};event(s,'discovery',text,{discovery:id,...(detail.viewPoint?{viewPoint:detail.viewPoint}:{})});}}
 const WIND_MEADOW_CATALOG=Object.freeze({...MeadowGobi?.CATALOG??{},...WindMeadowLife?.CATALOG??{}});
+const LOWER_CATALOG=Object.freeze({...BambooLife?.CATALOG??{}});
 const NEIGHBOR_SIGHTING_TEXT={
  'lake-carp':'호수에서 잉어를 만났어요.',
  'lake-catfish':'호수에서 메기를 만났어요.',
@@ -227,13 +228,14 @@ const NEIGHBOR_SIGHTING_TEXT={
  ...Object.fromEntries(Object.entries(SouthNeighbors?.SPECIES??{}).map(([kind,entry])=>[SouthNeighbors.sightingId(kind),entry.text])),
  ...Object.fromEntries(Object.entries(CreekNeighbors?.CATALOG??{}).map(([id,entry])=>[id,entry.text])),
  ...Object.fromEntries(Object.entries(WIND_MEADOW_CATALOG).map(([id,entry])=>[id,entry.text])),
+ ...Object.fromEntries(Object.entries(LOWER_CATALOG).map(([id,entry])=>[id,entry.text])),
  ...Object.fromEntries((Scenery?.OWN_IDS??[]).map(id=>[id,Scenery.CATALOG[id].text]))
 };
 const JOURNAL_IDS=new Set([
  'pillbug','ant-body','springtail-rest','spidermite','predatory-mite','root-gnat','soil-mite','rove-beetle','mealybug','ladybird','mending-spider',
  'strider','snail','frog','dragonfly','beetle','medaka','larva','lake-fireflies','lake-carp','lake-catfish','shore-bird',
  'meadow-cricket','meadow-butterfly',...Object.keys(SouthNeighbors.SPECIES).map(SouthNeighbors.sightingId),
- ...Object.keys(WIND_MEADOW_CATALOG),...(Scenery?.OWN_IDS??[])
+ ...Object.keys(WIND_MEADOW_CATALOG),...Object.keys(LOWER_CATALOG),...(Scenery?.OWN_IDS??[])
 ]);
 function recordNeighborObservations(s,sightings,context){
  for(const [id,point] of sightings){

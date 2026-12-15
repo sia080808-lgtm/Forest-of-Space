@@ -938,12 +938,31 @@
     {
       "sprite": "sprites/bamboo-light.png",
       "pivot": "bottom-center",
+      "x": 1558,
+      "y": 2808,
+      "width": 240,
+      "height": 490,
+      "opacity": 0.89,
+      "flipX": true
+    },
+    {
+      "sprite": "sprites/bamboo-light.png",
+      "pivot": "bottom-center",
       "x": 3748.81,
       "y": 2819.18,
       "width": 368.68,
       "height": 671.85,
       "flipX": true,
       "opacity": 0.96
+    },
+    {
+      "sprite": "sprites/bamboo-mixed.png",
+      "pivot": "bottom-center",
+      "x": 1660,
+      "y": 2827,
+      "width": 248,
+      "height": 462,
+      "opacity": 0.91
     },
     {
       "sprite": "sprites/bamboo-dense.png",
@@ -1275,16 +1294,6 @@
       "opacity": 0.98
     },
     {
-      "sprite": "sprites/bamboo-light.png",
-      "pivot": "bottom-center",
-      "x": 1021.4,
-      "y": 3728,
-      "width": 367.08,
-      "height": 641.25,
-      "flipX": true,
-      "opacity": 0.98
-    },
-    {
       "sprite": "sprites/bamboo-dense.png",
       "pivot": "bottom-center",
       "x": 538.4,
@@ -1302,16 +1311,6 @@
       "width": 351.74,
       "height": 579.2,
       "opacity": 0.99
-    },
-    {
-      "sprite": "sprites/bamboo-light.png",
-      "pivot": "bottom-center",
-      "x": 70.97,
-      "y": 3848.65,
-      "width": 269.61,
-      "height": 471.34,
-      "flipX": true,
-      "opacity": 0.95
     },
     {
       "sprite": "sprites/bamboo-light.png",
@@ -1341,15 +1340,6 @@
       "opacity": 0.93
     },
     {
-      "sprite": "sprites/bamboo-dense.png",
-      "pivot": "bottom-center",
-      "x": 3552.06,
-      "y": 3916.71,
-      "width": 513.75,
-      "height": 739.62,
-      "opacity": 0.91
-    },
-    {
       "sprite": "sprites/bamboo-mixed.png",
       "pivot": "bottom-center",
       "x": 296.71,
@@ -1360,15 +1350,6 @@
       "opacity": 0.98
     },
     {
-      "sprite": "sprites/bamboo-light.png",
-      "pivot": "bottom-center",
-      "x": 1217.66,
-      "y": 3939.36,
-      "width": 389.07,
-      "height": 533.16,
-      "opacity": 0.91
-    },
-    {
       "sprite": "sprites/bamboo-dense.png",
       "pivot": "bottom-center",
       "x": 2477.52,
@@ -1377,16 +1358,6 @@
       "height": 492.77,
       "flipX": true,
       "opacity": 1
-    },
-    {
-      "sprite": "sprites/bamboo-dense.png",
-      "pivot": "bottom-center",
-      "x": 3410.35,
-      "y": 3961.68,
-      "width": 375.87,
-      "height": 524.37,
-      "flipX": true,
-      "opacity": 0.88
     },
     {
       "sprite": "sprites/bamboo-mixed.png",
@@ -1401,42 +1372,12 @@
     {
       "sprite": "sprites/bamboo-dense.png",
       "pivot": "bottom-center",
-      "x": 3655.75,
-      "y": 3992.66,
-      "width": 437.62,
-      "height": 726.95,
-      "flipX": true,
-      "opacity": 0.94
-    },
-    {
-      "sprite": "sprites/bamboo-light.png",
-      "pivot": "bottom-center",
-      "x": 172.02,
-      "y": 3997.55,
-      "width": 343.19,
-      "height": 471.09,
-      "flipX": true,
-      "opacity": 0.94
-    },
-    {
-      "sprite": "sprites/bamboo-dense.png",
-      "pivot": "bottom-center",
       "x": 2228.94,
       "y": 3998.61,
       "width": 324.08,
       "height": 541.06,
       "flipX": true,
       "opacity": 0.95
-    },
-    {
-      "sprite": "sprites/bamboo-light.png",
-      "pivot": "bottom-center",
-      "x": 3239.22,
-      "y": 4016.89,
-      "width": 328.37,
-      "height": 534.22,
-      "flipX": true,
-      "opacity": 0.93
     },
     {
       "sprite": "sprites/bamboo-dense.png",
@@ -1450,31 +1391,12 @@
     {
       "sprite": "sprites/bamboo-light.png",
       "pivot": "bottom-center",
-      "x": 22,
-      "y": 4024.04,
-      "width": 387.52,
-      "height": 564.95,
-      "opacity": 0.89
-    },
-    {
-      "sprite": "sprites/bamboo-light.png",
-      "pivot": "bottom-center",
       "x": 3507.3,
       "y": 4060.86,
       "width": 383.77,
       "height": 552.42,
       "flipX": true,
       "opacity": 0.97
-    },
-    {
-      "sprite": "sprites/bamboo-light.png",
-      "pivot": "bottom-center",
-      "x": 1341.1,
-      "y": 4068.21,
-      "width": 470.55,
-      "height": 611.09,
-      "flipX": true,
-      "opacity": 0.96
     },
     {
       "sprite": "sprites/bamboo-dense.png",
@@ -1493,24 +1415,6 @@
       "width": 488.54,
       "height": 564.58,
       "opacity": 0.93
-    },
-    {
-      "sprite": "sprites/bamboo-dense.png",
-      "pivot": "bottom-center",
-      "x": 634.33,
-      "y": 4121.49,
-      "width": 611.55,
-      "height": 749.3,
-      "opacity": 0.97
-    },
-    {
-      "sprite": "sprites/bamboo-mixed.png",
-      "pivot": "bottom-center",
-      "x": 3818,
-      "y": 4123.24,
-      "width": 368.47,
-      "height": 542.22,
-      "opacity": 0.89
     },
     {
       "sprite": "sprites/bamboo-dense.png",
@@ -1541,16 +1445,6 @@
       "opacity": 0.89
     },
     {
-      "sprite": "sprites/bamboo-light.png",
-      "pivot": "bottom-center",
-      "x": 22,
-      "y": 4253.33,
-      "width": 507.36,
-      "height": 710.36,
-      "flipX": true,
-      "opacity": 0.98
-    },
-    {
       "sprite": "sprites/bamboo-dense.png",
       "pivot": "bottom-center",
       "x": 1390.99,
@@ -1558,16 +1452,6 @@
       "width": 389.73,
       "height": 583.62,
       "opacity": 0.96
-    },
-    {
-      "sprite": "sprites/bamboo-dense.png",
-      "pivot": "bottom-center",
-      "x": 3817.9,
-      "y": 4339.49,
-      "width": 535.19,
-      "height": 692.67,
-      "flipX": true,
-      "opacity": 0.98
     },
     {
       "sprite": "sprites/bamboo-light.png",
@@ -1626,16 +1510,6 @@
     {
       "sprite": "sprites/bamboo-dense.png",
       "pivot": "bottom-center",
-      "x": 3818,
-      "y": 4735.19,
-      "width": 479.78,
-      "height": 588.23,
-      "flipX": true,
-      "opacity": 0.96
-    },
-    {
-      "sprite": "sprites/bamboo-dense.png",
-      "pivot": "bottom-center",
       "x": 2504.69,
       "y": 4792.98,
       "width": 250.62,
@@ -1674,11 +1548,57 @@
   "neighbors": {
     "stickInsect": {
       "sprite": "sprites/stick-insect.png",
-      "facing": "right"
+      "facing": "up",
+      "width": 92,
+      "height": 197
     },
     "stripedFieldMouse": {
       "sprite": "sprites/striped-field-mouse.png",
-      "facing": "right"
+      "facing": "right",
+      "width": 108,
+      "height": 39,
+      "atlas": {
+        "sprite": "sprites/striped-field-mouse-atlas.png",
+        "columns": 4,
+        "frameWidth": 330,
+        "frameHeight": 118,
+        "walkFrames": [
+          0,
+          1,
+          2
+        ],
+        "idleFrame": 3,
+        "walkFramesPerSecond": 8
+      },
+      "movement": {
+        "walkSeconds": 3,
+        "distanceWorldUnits": [
+          0.1,
+          0.2
+        ],
+        "idleSeconds": [
+          4,
+          9
+        ]
+      }
     }
-  }
+  },
+  "groundOverlays": [
+    {
+      "sprite": "sprites/shelter-canopy-shade.png",
+      "x": 1690,
+      "y": 2903,
+      "width": 448,
+      "height": 332,
+      "pivot": "center"
+    },
+    {
+      "sprite": "sprites/shelter-rock-contact-shadow.png",
+      "x": 1670,
+      "y": 2992,
+      "width": 172,
+      "height": 44,
+      "pivot": "center"
+    }
+  ]
 }
