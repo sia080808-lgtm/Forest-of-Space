@@ -1032,6 +1032,11 @@ function windMeadowNeighbors(){
  return Object.entries(catalog).map(([id,entry])=>
   ({...observedNeighbor(id,entry.name,entry.guide,entry.art),classification:entry.classification}));
 }
+function lowerNeighbors(){
+ const catalog=globalThis.ForestBambooLife?.CATALOG||{};
+ return Object.entries(catalog).map(([id,entry])=>
+  ({...observedNeighbor(id,entry.name,entry.guide,entry.art),classification:entry.classification}));
+}
 function creekGroups(){
  if(!F.World.STREAM_ENABLED&&!F.World.guidedRegions(state))return null;
  const creek=globalThis.ForestCreekNeighbors;
@@ -1047,13 +1052,15 @@ function neighborRegions(){
  const W=F.World,creek=creekGroups();
  return [
   {region:'forest',name:'이끼의 숲',open:true,species:forestNeighbors()},
+  {region:'lower',name:'대숲',open:W.areaOpen(state,'lower'),species:lowerNeighbors(),
+   locked:'이끼의 숲 북쪽에서 대숲 샛길을 열면 만날 수 있어요.'},
   {region:'lakeshore',name:'동쪽 호수',open:W.lakeOpen(state),species:lakeNeighbors(),
    locked:'숲 동쪽 물가가 열리면 만날 수 있어요.'},
   {region:'south',name:'남쪽 숲',open:W.southOpen(state),species:meadowNeighbors(),
    locked:'첫 여름이 지나면 햇볕으로 남쪽 숲길을 열 수 있어요.'},
-  {region:'north',name:'북쪽 숲길',open:W.southOpen(state),species:[],
-   note:'남쪽 숲과 이어진 길이에요. 여기서 만난 이웃이 기록돼요.',
-   locked:'남쪽 숲이 열리면 북쪽 숲길도 함께 이어져요.'},
+  {region:'north',name:'북쪽 숲길',open:W.areaOpen(state,'north'),species:[],
+   note:'이끼의 숲에서 대숲 쪽으로 이어지는 길이에요. 여기서 만난 이웃이 기록돼요.',
+   locked:'이끼의 숲 북쪽에서 샛길을 찾으면 이 길을 열 수 있어요.'},
   ...(creek?[creek]:[]),
   {region:'meadow',name:'바람들판',open:W.areaOpen(state,'meadow'),species:windMeadowNeighbors(),
    locked:'시냇가를 지나 바람들판이 열리면 만날 수 있어요.'}
@@ -1248,11 +1255,15 @@ const sceneryTally=region=>{
  return rows.length?' · 발견한 풍경 '+rows.filter(entry=>state.discoveries[entry.id]).length+' / '+rows.length:'';
 };
 function regionCards(){
- const lake=lakeNeighbors(),meadow=meadowNeighbors(),wind=windMeadowNeighbors();
+ const lake=lakeNeighbors(),meadow=meadowNeighbors(),wind=windMeadowNeighbors(),lower=lowerNeighbors();
  const regions=[
   ['forest','이끼의 숲','assets/forest/regions/forest.webp','50% 50%',
    '처음 친구들과 함께 지내기 시작한 숲이에요. 고사리 덤불이 가장자리를 둘러요.',
    '함께 지내는 친구 '+state.individuals.filter(p=>p.active).length+'명 · 만난 이웃 '+countSeen(forestNeighbors())+' / '+forestNeighbors().length+sceneryTally('forest'),''],
+  ['lower','대숲','assets/forest/regions/bamboo-grove/terrain/Bamboo-Grove-02-Clearing.webp','50% 62%',
+   '이끼의 숲 북쪽 샛길을 따라 들어가는 대나무 숲이에요. 봄에 죽순이 돋고, 가운데 공터에는 한낮에도 서늘한 반그늘이 있어요.',
+   '만난 이웃 '+countSeen(lower)+' / '+lower.length+sceneryTally('lower'),
+   '이끼의 숲 북쪽에 대숲으로 이어지는 샛길이 있어요.'],
   ['lakeshore','동쪽 호수','assets/forest/regions/lakeshore.webp','50% 50%',
    '숲 동쪽으로 넓게 펼쳐진 물이에요. 여름에는 수련이 피고, 추운 겨울에는 얼어붙어 그 위를 걸어요.',
    '만난 이웃 '+countSeen(lake)+' / '+lake.length+sceneryTally('lakeshore'),'첫 봄이 지나야 호숫길을 열 수 있어요.'],
@@ -1265,9 +1276,7 @@ function regionCards(){
    '남쪽 숲 끝에서 물소리가 들려요.'],
   ['meadow','바람들판','assets/forest/regions/meadow.webp','50% 50%',
    '은빛 억새가 바람에 눕는 넓은 들판이에요. 가을에 이삭이 패고, 야생 더피가 흙 속에서 양분을 모아요.',
-   '만난 이웃 '+countSeen(wind)+' / '+wind.length+sceneryTally('meadow'),'시냇가에서 서로 다른 날에 이틀 활동한 뒤 다시 물가를 찾아와 보세요.'],
-  ['lower','들판 아래 구간','assets/forest/wind-meadow-silvergrass.webp','50% 50%',
-   '바람들판 아래쪽으로 이어지는 산책길이에요.','','바람들판 끝에서 다음 길이 이어져요.']
+   '만난 이웃 '+countSeen(wind)+' / '+wind.length+sceneryTally('meadow'),'시냇가에서 서로 다른 날에 이틀 활동한 뒤 다시 물가를 찾아와 보세요.']
  ];
  const owned=F.World.withOwnedAreas(state);
  return '<p class="sub">발견한 지역 '+regions.filter(([id])=>F.World.areaOpen(owned,id)).length+' / '+regions.length+'</p>'
@@ -1312,7 +1321,7 @@ const ADMIN_MAP_AREAS={
  south:['남쪽 숲','북쪽 숲길도 함께 열려요.','동쪽 호수를 먼저 열어 주세요.'],
  creek:['시냇가','시냇물과 징검다리 구간','남쪽 숲을 먼저 열어 주세요.'],
  meadow:['바람 들판','억새밭과 돌 아치 산책길','시냇가를 먼저 열어 주세요.'],
- lower:['들판 아래 구간','바람 들판 아래로 이어지는 산책길','바람 들판을 먼저 열어 주세요.']
+ lower:['대숲','죽순이 돋고 공터에 반그늘이 있는 대나무 숲','이끼의 숲 북쪽에서 샛길을 찾아 주세요.']
 };
 let motionSpecies=null;
 function stopMotionPreview(){
@@ -2072,7 +2081,7 @@ function renderShop(){
  if(focused)ed.querySelector('[data-action="shop-place"][data-id="'+focused+'"]')?.focus({preventScroll:true});
 }
 function shopKey(){
- return [F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.Reeds.ready(state),F.World.streamKits(state),streamCrossingCount(),F.World.areaOpen(state,'meadow'),F.Silvergrass.plants(state).length].join(':');
+ return [F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.Reeds.ready(state),F.World.streamKits(state),streamCrossingCount(),F.World.areaOpen(state,'meadow'),F.World.areaOpen(state,'lower'),F.Silvergrass.plants(state).length].join(':');
 }
 function openShopPlacement(type){
  const p=shopProducts().find(x=>x.type===type);
@@ -3081,9 +3090,13 @@ function syncRegionTrail(){
   atMeadowTrail=nearTrail;
   if(arrived&&F.meadowRevisitDue(state)&&commit(F.revisitMeadowTrail))return;
  }
- const offer=F.nextRegionUnlock(state);
+ const bamboo=F.regionUnlock(state,'lower');
+ const bambooOnScreen=bamboo?.available&&cam.screen(bamboo.trail);
+ const nearBamboo=!cam.overview&&bambooOnScreen&&bambooOnScreen.x>=18&&bambooOnScreen.x<=cam.vw-18&&
+  bambooOnScreen.y>=34&&bambooOnScreen.y<cam.visibleHeight*.34;
+ const offer=nearBamboo?bamboo:F.nextRegionUnlock(state);
  const meadowClue=offer?.id==='meadow'&&state.world.creekActivityDays?.length;
- if(!offer?.available||!offer.ready&&!meadowClue){
+ if(!offer?.available||!offer.ready&&!meadowClue&&offer.id!=='lower'){
   if(button)button.hidden=true;
   return;
  }
@@ -3095,7 +3108,7 @@ function syncRegionTrail(){
   $('world').append(button);
  }
  button.dataset.id=offer.id;
- const label=offer.id==='creek'?'물소리 따라가기':offer.id==='meadow'?
+ const label=offer.id==='lower'&&!offer.ready?'대숲 샛길 살펴보기':offer.id==='creek'?'물소리 따라가기':offer.id==='meadow'?
   offer.ready?'건너편 길 열기':meadowClue===1?'억새 솜털 살펴보기':'건너편의 작은 잎':offer.name+' 길 열기';
  updateText(button,label+' · 햇볕 '+offer.price);
  const {x,y}=cam.screen(offer.trail);
@@ -3106,14 +3119,18 @@ function syncRegionTrail(){
  button.style.top=y+'px';
 }
 function openRegionOffer(id){
- const offer=F.regionUnlock(state,id);
+ let offer=F.regionUnlock(state,id);
  if(!offer?.available)return;
+ if(id==='lower'&&!offer.ready){
+  if(!commit(F.discoverBambooTrail))return;
+  offer=F.regionUnlock(state,id);
+ }
  const missing=F.Sunlight.status(state,offer.price);
  const price='햇볕 '+offer.price;
  const story={lakeshore:'첫 봄이 지나고 숲 동쪽으로 가는 길이 드러났어요.',
   south:'숲 아래 바위쉼터로 가는 길을 열어요. 북쪽 숲길도 함께 이어져요.',
   creek:'물소리를 따라 시냇가로 내려가는 길을 열어요.',
-  meadow:'억새 솜털이 날아온 건너편 길을 열어요.',lower:'바람들판 아래로 이어지는 산책길을 열어요.'};
+  meadow:'억새 솜털이 날아온 건너편 길을 열어요.',lower:'이끼의 숲 북쪽 샛길을 따라 시원한 대숲으로 들어가요.'};
  const buttons=offer.ready&&!missing?[{label:'나중에',fn:closeDialog},{label:price+'으로 길 열기',fn:()=>{
   if(commit(s=>F.unlockArea(s,id),()=>{
    const point=id==='meadow'?F.World.meadowRuin(state)??offer.entry:offer.entry;

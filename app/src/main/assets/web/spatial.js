@@ -57,7 +57,8 @@ function iceAccess(s,id){
 }
 function walkable(s,p,id,skip,obs,w=pad(s,id),walls=true,search){
  if(walls&&(search?search.walls.blocked(p):Shelter.blocked(s,p,id)))return false;
- if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||!World.inside(s,p,search?.box??World.accessTravel(s))||World.inWater(s,p)&&!(search?.ice??iceAccess(s,id)))return false;
+ if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||!World.inside(s,p,search?.box??World.accessTravel(s))||
+    !World.travelSite(s,p)||World.inWater(s,p)&&!(search?.ice??iceAccess(s,id)))return false;
  const stream=search?search.stream:activeStream(s);
  if(stream&&Waterway.contains(stream,p)&&((search?.closed??World.streamClosed(s))||!Waterway.onStep(stream,p)))return false;
  return !(obs||obstacles(s)).some(z=>!skip?.has(z.id)&&obstacleBlocks(z,p,w));
@@ -99,11 +100,13 @@ function segment(s,a,b,id,obs=obstacles(s),search){
  }
  const box=search?.box??World.accessTravel(s),edgeTolerance=1e-9;
  const checkBounds=left<=box.x0+edgeTolerance||right>=box.x1-edgeTolerance||top<=box.y0+edgeTolerance||bottom>=box.y1-edgeTolerance;
+ const north=Math.max(top,World.NORTH_PATH.y1);
+ const checkNorthCorner=bottom>=north&&!World.travelSite(s,{x:right,y:north});
  const checkWater=World.mayCrossWater(s,left,top,right,bottom)&&!(search?.ice??iceAccess(s,id));
  const stream=search?search.stream:activeStream(s);
  const checkStream=stream&&Waterway.overlaps(stream,left,top,right,bottom)&&((search?.closed??World.streamClosed(s))||!Waterway.stepLink(stream,a,b));
  const checkShelter=search?search.walls.overlaps(left,top,right,bottom):Shelter.overlapsPathBounds(s,left,top,right,bottom);
- if(!blockers.length&&!escape.length&&!checkBounds&&!checkWater&&!checkStream&&!checkShelter)return true;
+ if(!blockers.length&&!escape.length&&!checkBounds&&!checkNorthCorner&&!checkWater&&!checkStream&&!checkShelter)return true;
  // 0.8.3: the same for a start inside the shelter's walls (a friend dropped or left there): walk out, never back in.
  const out=escape.map(()=>false);let walls=checkShelter&&(search?search.walls.blocked(a):Shelter.blocked(s,a,id));
  for(let i=1;i<=n;i++){
@@ -113,7 +116,7 @@ function segment(s,a,b,id,obs=obstacles(s),search){
    if(blocked&&!walls)return false;
    walls=blocked;
   }
-  if(checkBounds&&!World.inside(s,q,box)||checkWater&&World.inWater(s,q))return false;
+  if(checkBounds&&!World.inside(s,q,box)||checkNorthCorner&&!World.travelSite(s,q)||checkWater&&World.inWater(s,q))return false;
   if(checkStream&&Waterway.contains(stream,q))return false;
   for(const z of blockers)if(obstacleBlocks(z,q,w))return false;
   for(let k=0;k<escape.length;k++){const inz=solid(escape[k],q,w);if(inz&&out[k])return false;if(!inz)out[k]=true;}}
@@ -231,6 +234,11 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
  if(!walk(end))return null;if(clear(start,end))return [end];
  const nodes=[{x:start.x,y:start.y},{x:end.x,y:end.y}];
  const usable=q=>(!bank||bank(q))&&walk(q);
+ if(World.areaOpen(s,'lower')&&Math.min(start.y,end.y)<World.NORTH_PATH.y1){
+  for(const q of [{x:1.10,y:-.29},...[-.44,-.66].map(y=>({x:World.bambooConnectorX(y),y}))]){
+   if(usable(q))nodes.push(q);
+  }
+ }
  if(stream&&Math.max(start.y,end.y)>=stream.box.y0){
   if(!search.closed)for(const crossing of stream.crossings)for(const q of crossing.nodes)if(usable(q))nodes.push(q);
   // A bend can hide a dry approach from the crossing. Keep a few guide points along its banks.

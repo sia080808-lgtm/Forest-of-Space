@@ -74,6 +74,7 @@ test('region purchases gate each new area and charge exactly once through save t
  assert.equal(s.sunlight.balance,200);
  assert.equal(W.streamCrossings(s).length,1,'one crossing is included in the meadow opening');
  assert.ok(F.Space.route(s,W.WIND_MEADOW.northBank,W.WIND_MEADOW.approach,s.individuals[0].id));
+ assert.ok(F.discoverBambooTrail(s));
  s=buy(s,'lower');
  assert.equal(s.sunlight.balance,0);
  assert.ok(W.areaOpen(s,'lower'));
@@ -98,4 +99,92 @@ test('an older opened or administratively hidden region retains ownership and su
  Admin.run(F,s,'area','meadow',true);
  assert.ok(W.areaOpen(s,'lower'));
  F.valid(s);
+});
+
+test('the northern bamboo trail opens directly from moss and costs 200 sunlight',()=>{
+ let s=garden();
+ s.sunlight.balance=200;
+ assert.equal(F.regionUnlock(s,'lower').ready,false);
+ assert.throws(()=>buy(s,'lower'),/이끼의 숲 북쪽/);
+ assert.equal(F.discoverBambooTrail(s),true);
+ s=F.migrate(F.clone(s));
+ assert.equal(F.regionUnlock(s,'lower').ready,true);
+ s=buy(s,'lower');
+ assert.equal(s.sunlight.balance,0);
+ assert.deepEqual(s.world.regions,['forest']);
+ const p=s.individuals[0];
+ assert.equal(W.regionAt(s,W.BAMBOO_ENTRY),'lower');
+ assert.equal(F.Space.walkable(s,{x:2.9,y:.2}),false);
+ const corner={x:3.05,y:-.4};
+ for(const stop of [W.BAMBOO_ENTRY,F.BambooGrove.REST,corner]){
+  assert.ok(F.Space.route(s,p,stop,p.id));
+  assert.ok(F.Space.route(s,stop,p,p.id));
+ }
+ F.valid(F.migrate(F.clone(s)));
+});
+
+test('opening the bamboo approach allows both trees along the trail before southern discoveries',()=>{
+ let s=garden();
+ s.sunlight.balance=240;
+ const T=F.Trees,y=-.59,center=W.bambooConnectorX(y);
+ const trees={'zelkova-1':{x:center-.42,y},'cherry-1':{x:center+.42,y}};
+ F.discoverBambooTrail(s);
+ assert.throws(()=>F.validateLayout(s,trees),/발견 후/);
+ s=buy(s,'lower');
+
+ for(const [type,id] of [['zelkova','zelkova-1'],['cherry','cherry-1']]){
+  assert.equal(T.unlockReason(s,type),'');
+  assert.ok(T.candidates(s,type,{x:center,y}).every(p=>W.regionAt(s,p)==='north'));
+  assert.throws(()=>F.validateLayout(s,{[id]:{x:center,y}}),/샛길 가운데/);
+  assert.throws(()=>F.validateLayout(s,{[id]:{x:.62,y:.67}}),/북쪽 샛길/);
+ }
+ F.layout(s,trees,{purchase:true});
+ assert.equal(s.sunlight.balance,40-F.Sunlight.prices.zelkova-F.Sunlight.prices.cherry);
+ assert.deepEqual(s.world.regions,['forest']);
+ for(const tree of T.active(s)){
+  assert.deepEqual(trees[tree.id],{x:tree.x,y:tree.y});
+  assert.equal(tree.growthAge,0);
+ }
+ const restored=F.migrate(F.clone(s));
+ const friend=restored.individuals[0];
+ assert.ok(F.Space.route(restored,friend,W.BAMBOO_ENTRY,friend.id));
+ F.storeObject(restored,'cherry-1');
+ assert.deepEqual(F.unstoreObject(restored,'cherry-1'),trees['cherry-1']);
+ Admin.run(F,restored,'area','lower',false);
+ assert.equal(W.areaOpen(restored,'lower'),false);
+ assert.equal(T.active(F.migrate(F.clone(restored))).length,2);
+ Admin.run(F,restored,'area','lower',true);
+ assert.ok(F.valid(restored));
+});
+
+test('a friend from a fresh moss-only map walks to the grove and stops there',()=>{
+ const s=F.create(0,25),p=s.individuals[0];
+ s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ s.sunlight.balance=200;
+ F.discoverBambooTrail(s);F.unlockArea(s,'lower');
+ Admin.run(F,s,'season',0);Admin.run(F,s,'weather','sun');
+ for(let i=0;i<500;i++){
+  F.step(s);
+  if(p.stroll?.areaVisit==='lower'&&p.stroll.arrivedAt!=null)break;
+ }
+ assert.equal(p.stroll?.areaVisit,'lower');
+ assert.ok(p.stroll.arrivedAt!=null);
+ assert.equal(F.Objects.lifeArea(s,p),'lower');
+ F.valid(s);
+});
+
+test('an experimental southern grove save moves its resident and shoots north',()=>{
+ const s=garden(),B=F.BambooGrove;
+ for(const id of W.ADMIN_AREAS)Admin.run(F,s,'area',id,true);
+ Admin.run(F,s,'season',0);
+ const [shoot]=B.liveShoots(s),expected={x:shoot.x,y:shoot.y};
+ const oldY=y=>W.SOUTH_SCROLL_END+(W.BAMBOO_BAND.y1-y);
+ shoot.U=.75;shoot.y=oldY(shoot.y);
+ Object.assign(s.individuals[0],{x:W.BAMBOO_ENTRY.x,y:oldY(W.BAMBOO_ENTRY.y)});
+ const loaded=F.migrate(s,0),after=loaded.individuals[0];
+ assert.equal(W.regionAt(loaded,after),'lower');
+ assert.ok(F.Space.distance(after,W.BAMBOO_ENTRY)<.001);
+ const record=B.liveShoots(loaded).find(q=>q.id===shoot.id);
+ assert.deepEqual({x:record.x,y:record.y,U:record.U},{...expected,U:.75});
+ F.valid(loaded);
 });

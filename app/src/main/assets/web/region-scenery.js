@@ -23,6 +23,12 @@ const CATALOG=Object.freeze({
  'creek-riffle-stone':{note:'가재가 나오면 친구 둘이 함께 바라봐요'},
  'creek-touch-me-not':{note:'늦여름부터 가을까지 둑에 분홍 꽃이 피어요'},
  'creek-watermilfoil':{note:'물속에서 잎이 흐름을 따라 흔들려요'},
+ 'lower-bamboo':{name:'대나무',art:'assets/forest/regions/bamboo-grove/sprites/bamboo-light.webp',
+  text:'대숲의 대나무를 올려다봤어요.',note:'늙으면 쓰러지고, 삭은 자리에서 새 줄기가 올라와요'},
+ 'lower-shoot':{name:'죽순',art:'assets/forest/regions/bamboo-grove/sprites/Bamboo-Shoot-01.webp',
+  text:'대숲에 돋은 죽순을 봤어요.',note:'봄부터 초여름까지 돋아요. 친구도 등줄쥐도 갉아 먹어요'},
+ 'lower-clearing-rock':{name:'공터 쉼돌',art:'assets/forest/regions/bamboo-grove/sprites/shelter-rock.webp',
+  text:'대숲 공터의 쉼돌을 봤어요.',note:'둘레 줄기가 그늘을 드리워 더운 날 쉬어 가요'},
  'wind-silvergrass':{name:'은빛 억새',art:'assets/forest/wind-meadow-silvergrass.webp',
   text:'바람들판의 은빛 억새를 봤어요.',note:'가을에 은빛 이삭이 패요. 멧새가 여기 내려앉아요'},
  'wind-arch':{name:'고성 아치',art:'assets/forest/wind-meadow-ruined-arch.webp',
@@ -42,7 +48,8 @@ const REGIONS=Object.freeze({
  lakeshore:['lakeshore-lily','lakeshore-duckweed'],
  south:['south-stone-shelf','south-rock-shelter'],
  creek:['creek-moss-log','creek-riffle-stone','creek-touch-me-not','creek-watermilfoil'],
- meadow:['wind-silvergrass','wind-arch','wind-wall','wind-steps']
+ meadow:['wind-silvergrass','wind-arch','wind-wall','wind-steps'],
+ lower:['lower-bamboo','lower-shoot','lower-clearing-rock']
 });
 // 시냇가 네 가지는 예전처럼 시냇가 관찰 기록에 남는다. 나머지는 지역 관찰 수첩을 쓴다.
 const OWN_IDS=Object.freeze(Object.keys(CATALOG).filter(id=>!id.startsWith('creek-')));

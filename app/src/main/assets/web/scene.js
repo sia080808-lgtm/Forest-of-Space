@@ -16,7 +16,8 @@ const WIND_MEADOW_WASHES=[
  [.84,3.16,1.03,.32,'214,198,145',.24],[2.08,3.27,1.06,.33,'215,196,139',.27],
  [2.94,3.53,.87,.41,'211,188,122',.21],[.63,3.91,1.06,.54,'191,178,119',.25],
  [1.74,4.10,1.08,.58,'217,193,126',.22],[2.82,4.52,1.13,.55,'196,180,115',.27],
- [.79,4.80,1.28,.45,'210,186,117',.24]
+ [.79,4.80,1.28,.45,'210,186,117',.24],
+
 ];
 const DUCKWEED_BEDS=[
  [[1.62,.69,0,13],[1.66,.70,1,11],[1.69,.68,2,16],[1.68,.73,3,12],[1.72,.72,4,10]],
@@ -261,6 +262,21 @@ const TREE_SHADOWS=Object.freeze({
  zelkova:{crown:[[.27,.52,.24,.24,.64],[.50,.45,.29,.23,.92],[.74,.49,.24,.22,.64]],opacity:.21},
  willow:{crown:[[.40,.37,.18,.23,.79],[.55,.61,.20,.26,.80],[.69,.70,.15,.19,.44]],opacity:.18}
 });
+// Stagger the understory on the outer bends and leave gaps between plant groups.
+const NORTH_BAMBOO_UNDERSTORY=[
+ // Moss-side fringe.
+ [2,.35,-.147,.13],[0,.39,-.215,.17,true],[2,.91,-.195,.10],
+ // Outside of the first turn.
+ [2,.36,-.382,.12],[0,.438,-.408,.25],[4,.52,-.442,.15,true],
+ // The opposite bank picks up after the turn.
+ [1,1.59,-.535,.16],[2,1.72,-.563,.12],[4,1.56,-.584,.24,true],[1,1.70,-.629,.13,true],
+ // Ferns gather near the mouth of the grove.
+ [2,.89,-.727,.16],[4,.99,-.747,.29],[1,.93,-.795,.12,true],[0,1.12,-.787,.18,true],
+ [4,2.14,-.849,.22],[2,2.25,-.87,.11],[1,2.05,-.905,.14,true]
+];
+const BAMBOO_UNDERSTORY_CELL=320;
+const BAMBOO_UNDERSTORY_ROOT=278/320;
+const BAMBOO_SOIL_SOUTH=-.10;
 class ForestScene {
  // fern clumps on the new ground (world units; the garden is 0..1): x, y, sprite, size, mirrored. Decoration only.
  // 0.8.0 사계절: seasonal pictures of the fern frame, the fern clumps and the leaf-shade plant (tools/build-season-art.py,
@@ -280,6 +296,16 @@ class ForestScene {
   o.cherrySeasons_budding='assets/forest/seasons/cherry-seasons-budding.webp';
   o.lakeFloorThaw='assets/forest/lake/lake-floor-early-spring.webp';
   o.meadowPlants='assets/forest/meadow-plants.webp';
+  {const P=globalThis.ForestBambooPlacement;
+   if(P){
+    o.bambooFloor=P.TERRAIN_DIR+'north-bamboo-floor.webp';
+    o.bambooUnderstory=P.SPRITE_DIR+'north-bamboo-understory.webp';
+    const names=new Set([...P.objects.map(q=>q.a),...P.shoots.map(q=>q.a),...P.ground.map(q=>q.a),
+     P.neighbors.stick.a,P.neighbors.mouse.a,'bamboo-single-dry.webp','bamboo-young.webp']);
+    for(const a of names)o['bambooArt_'+a]=P.SPRITE_DIR+a;
+    const D=globalThis.ForestBambooDecay;
+    if(D)for(const a of [...D.stages.map(q=>q.a),D.fall.a,D.decay.a])o['bambooDecay_'+a]=D.DIR+a;
+   }}
   o.windMeadowGrass='assets/forest/wind-meadow-silvergrass.webp';
   o.windMeadowGrassLow='assets/forest/wind-meadow-silvergrass-low.webp';
   o.windMeadowArch='assets/forest/wind-meadow-ruined-arch.webp';
@@ -506,7 +532,7 @@ class ForestScene {
   }
   const W=Forest.World;
   if(amount&&cover.settled&&W.areaOpen(s,'meadow')){
-   const bounds={...W.MAP_SIDES,y0:2.62,y1:W.areaOpen(s,'lower')?W.LOWER_SCROLL_END:W.SOUTH_SCROLL_END};
+   const bounds={...W.MAP_SIDES,y0:2.62,y1:W.SOUTH_SCROLL_END};
    if(overlapsView(view,bounds.x0,bounds.y0,bounds.x1,bounds.y1)){
     const layer=this.meadowSnowLayer=ForestEffects.meadowSnow(c,bounds,w,h,cover.settled,y=>windMeadowPath(y));
     if(layer){
@@ -3098,10 +3124,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  }
  drawOuterLand(c,w,h,s,cal,view,details){
   const W=Forest.World;
-  if(!W.areaOpen(s,'south'))return;
+  if(!W.areaOpen(s,'north'))return;
   const cover=cal?.id==='spring'||cal?.id==='winter'?1:seasonAmount(cal,'winter');
   const pad=LANDSCAPE_OVERLAP;
-  const areas=[['north',W.NORTH_PATH],['south',W.REGIONS.south]];
+  const areas=W.areaOpen(s,'lower')?[]:[['north',W.NORTH_PATH]];
+  if(W.areaOpen(s,'south'))areas.push(['south',W.REGIONS.south]);
   if(W.areaOpen(s,'creek'))areas.push(['stream',{x0:W.REGIONS.south.x0,y0:W.SOUTH_STREAM.y-.14,x1:W.REGIONS.south.x1,y1:W.SOUTH_STREAM.end}]);
   for(const [id,r] of areas){
    if(!overlapsView(view,r.x0-.16,r.y0-.18,r.x1+.16,r.y1+pad/h))continue;
@@ -3114,6 +3141,44 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     c.save();c.globalAlpha*=cal.blend;draw(cal.id);c.restore();
    }else draw(cal?.id||'summer');
   }
+ }
+ drawBambooUnderstory(c,w,h,s,view,layers){
+  const art=this.assets.bambooUnderstory;
+  if(!art)return;
+  const W=Forest.World,B=Forest.BambooGrove,P=globalThis.ForestBambooPlacement;
+  const open=W.areaOpen(s,'lower');
+  const approach=overlapsView(view,.05,-1.22,2.60,.06);
+  const grove=open&&P&&overlapsView(view,W.MAP_SIDES.x0,B.Y0-.21,W.MAP_SIDES.x1,B.Y1);
+  if(!approach&&!grove)return;
+  const draw=([cell,x,y,width,flip])=>{
+   const size=width*w;
+   if(!overlapsView(view,x-width/2,y-size/h,x+width/2,y+.04))return;
+   layers.push({at:y,paintMeadow:()=>{
+    const span=BAMBOO_UNDERSTORY_CELL;
+    const sx=(cell%3)*span,sy=Math.floor(cell/3)*span;
+    c.save();c.translate(x*w,y*h);
+    if(flip)c.scale(-1,1);
+    c.drawImage(art,sx,sy,span,span,-size/2,-size*BAMBOO_UNDERSTORY_ROOT,size,size);
+    c.restore();
+   }});
+  };
+  if(approach){
+   for(const q of NORTH_BAMBOO_UNDERSTORY)if(open||q[2]>=-.245)draw(q);
+  }
+  if(!grove)return;
+  const understory=this.bambooUnderstorySites??=P.objects.flatMap(o=>{
+   const salt=B.hash(o.id*1.73+4);
+   if(!o.a.startsWith('bamboo-')||o.y>B.Y1-.06||salt>.39)return [];
+   const dx=(B.hash(o.id*.81+1)-.5)*.19,dy=(B.hash(o.id*4.1+2)-.38)*.10;
+   const x=o.x+dx,y=o.y+dy;
+   const width=.12+B.hash(o.id*3.28+19)*.11;
+   if(x-width*.32<W.MAP_SIDES.x0||x+width*.32>W.MAP_SIDES.x1||
+    y<B.Y0||y>B.Y1||Math.abs(x-B.trailX(y))<P.trailHalfWidth+width*.31)return [];
+   const clearing=B.CLEARING;
+   if(Math.hypot((x-clearing.x)/(clearing.rx+.05),(y-clearing.y)/(clearing.ry+.03))<1)return [];
+   return [[Math.floor(B.hash(o.id*5.9+12)*6),x,y,width,dx<0]];
+  });
+  for(const q of understory)draw(q);
  }
  drawSnowDrift(c,x,y,width,depth){
   const opacity=gentle((depth-.40)/.47);
@@ -3739,7 +3804,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  drawWindMeadowGround(c,w,h,s,cal,view){
   const W=Forest.World;
   if(!W.areaOpen(s,'meadow'))return;
-  const lower=W.areaOpen(s,'lower'),end=lower?W.LOWER_SCROLL_END:W.SOUTH_SCROLL_END;
+  const end=W.SOUTH_SCROLL_END;
   const {x0,x1}=W.MAP_SIDES,top=2.29;
   if(!overlapsView(view,x0,top,x1,end))return;
   const grounds=this.windMeadowGrounds??=new Map();
@@ -3749,10 +3814,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    for(let i=0;i<WIND_MEADOW_WASHES.length;i++){
     const [x,y,rx,ry,color,opacity]=WIND_MEADOW_WASHES[i];
     ForestSurfaces.wash(ink,(x-x0)*w,(y-top)*h,rx*w,ry*h,color,opacity,i*1.67);
-   }
-   if(lower){
-    ForestSurfaces.wash(ink,(1.05-x0)*w,(5.11-top)*h,.82*w,.37*h,'205,187,128',.20,5.1);
-    ForestSurfaces.wash(ink,(2.36-x0)*w,(5.31-top)*h,.74*w,.34*h,'210,193,140',.16,1.7);
    }
    for(let i=0;WIND_MEADOW_START+i*.028<end+.10;i++){
     const y=WIND_MEADOW_START+i*.028;
@@ -4053,14 +4114,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const W=Forest.World;
   if(!W.areaOpen(s,'meadow')){this.windMeadowFlock=this.windMeadowLizard=null;return;}
   if(!Number.isFinite(cal?.year)||!Number.isFinite(cal?.into))cal={...Forest.Environment.calendar(s),...cal};
-  const lower=W.areaOpen(s,'lower'),end=lower?W.LOWER_SCROLL_END:W.SOUTH_SCROLL_END;
+  const end=W.SOUTH_SCROLL_END;
   const life=globalThis.ForestWindMeadowLife,phase=this.phase||0;
   const time=s.worldTick+Math.min(1,Math.max(0,phase-(this.tickAt??phase)));
   const G=Forest.Silvergrass,year=cal.year;
-  const layoutKey=[s.deviceId,year,lower,s.layoutRevision,s.world.silvergrassWind?.[year]?.slot,
+  const layoutKey=[s.deviceId,year,s.layoutRevision,s.world.silvergrassWind?.[year]?.slot,
    s.world.silvergrassGobiSites?.year===year].join(':');
   if(this.silvergrassLayout?.key!==layoutKey){
-   const rows=G.layout(G.meadowAnchors(lower),year,s.world.silvergrassWind,end);
+   const rows=G.layout(G.meadowAnchors(false),year,s.world.silvergrassWind,end);
    this.silvergrassLayout={key:layoutKey,roots:G.withReplanted(rows,s,cal)};
   }
   const ruinDraft=this.streamPreview?.meadowRuinDraft,arch=ruinDraft??W.meadowRuin(s);
@@ -4235,10 +4296,169 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   if(!layers)for(const layer of meadowLayers.sort((a,b)=>a.at-b.at))layer.paintMeadow();
  }
+ /* 1.3.107 대숲. 바닥 세 장과 기존 줄기 그림은 art/bamboo-grove-assets(PR #335)의 수채 원화이고,
+    배치는 bamboo-placement.js가 월드 좌표로 들고 있다. 줄기는 밑동 y 순으로 늘어서 있어 그리는
+    순서가 곧 앞뒤가 된다. 죽순은 엔진이 들고 있는 실제 죽순(먹히면 줄고 사라진다)을 따라 그린다. */
+ /* 1.3.107 쓰러진 줄기: 밑동에서 휘어 내려앉고(1.33초), 그 뒤 네 단계를 거쳐 삭는다.
+    그루터기는 네 단계 모두 그림 안에 있어 원래 자리에 남는다. 마지막 단계에 거름 한 곳이
+    남고, 친구가 먹어 줄면 그루터기는 그대로 둔 채 거름 쪽만 낮아진다. */
+ drawFallenCulm(c,w,h,s,q,standing){
+  const D=globalThis.ForestBambooDecay,A=this.assets;
+  if(!D)return;
+  const still=s.settings?.reducedMotion;
+  const fraction=this.inspector?.momentFrame?this.inspector.fraction:
+   Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
+  const elapsed=q.since+fraction;
+  const falling=!still&&elapsed<D.FALL_SECONDS;
+  const put=(art,sx,sy,sw,sh,box)=>{
+   if(!art)return;
+   c.save();
+   c.translate(q.x*w,q.y*h);
+   if(q.flip)c.scale(-1,1);
+   c.drawImage(art,sx,sy,sw,sh,-box.px*w,-box.py*h,box.w*w,box.h*h);
+   c.restore();
+  };
+  c.globalAlpha=1;
+  if(falling){
+   const f=D.fall,art=A['bambooDecay_'+f.a];
+   const i=Math.min(f.n-1,Math.floor(elapsed*f.fps));
+   const opacity=standing?Math.min(1,elapsed/.18):1;
+   if(opacity<1){
+    c.globalAlpha=(1-opacity)*(standing.row.o??1);
+    this.paintBambooStem(c,w,h,standing.row,standing.art);
+   }
+   c.globalAlpha=opacity;
+   put(art,(i%f.cols)*f.fw,((i/f.cols)|0)*f.fh,f.fw,f.fh,f);
+   return;
+  }
+  const d=D.decay,art=A['bambooDecay_'+d.a];
+  if(!art){ // 아틀라스가 아직 없으면 단계 그림으로
+   put(A['bambooDecay_'+D.stages[q.stage].a],0,0,512,320,D.still);
+   return;
+  }
+  const i=Math.min(d.n-1,Math.floor(q.run*d.n));
+  const sx=(i%d.cols)*d.fw,sy=((i/d.cols)|0)*d.fh;
+  // 마지막 단계에서는 남은 거름만큼만 거름 쪽을 세운다(그루터기는 그대로).
+  const left=Math.max(0,Math.min(d.fw,Math.round((D.compostFrom/d.w)*d.fw)));
+  const k=q.stage===3?Math.max(.25,Math.min(1,q.U/3)):1;
+  if(k>=1||left<=0||left>=d.fw){put(art,sx,sy,d.fw,d.fh,d);return;}
+  const lw=left/d.fw*d.w,rw=d.w-lw;
+  c.save();
+  c.translate(q.x*w,q.y*h);
+  if(q.flip)c.scale(-1,1);
+  c.drawImage(art,sx,sy,left,d.fh,-d.px*w,-d.py*h,lw*w,d.h*h);
+  c.drawImage(art,sx+left,sy,d.fw-left,d.fh,(-d.px+lw)*w,(-d.py+d.h*(1-k))*h,rw*w,d.h*k*h);
+  c.restore();
+ }
+ /* 1.3.107 대숲의 작은 이웃. 대벌레는 줄기에 세로로 붙어 오르내리고, 등줄쥐는 바닥을 종종거린다.
+    걷기 세 칸과 멈춤 한 칸을 한 장에 담은 아틀라스를 쓴다. */
+ drawBambooLife(c,w,h,s,view,P,A){
+  const Life=Forest.BambooLife;
+  if(!Life)return;
+  const seen=q=>!view||q.y>=view.y0-.2&&q.y<=view.y1+.2&&q.x>=view.x0-.2&&q.x<=view.x1+.2;
+  const N=P.neighbors,still=s.settings?.reducedMotion;
+  const stickArt=A['bambooArt_'+N.stick.a];
+  if(stickArt)for(const a of Life.sticks(s)){
+   if(!seen(a))continue;
+   const dw=N.stick.w*w,dh=N.stick.h*h;
+   // up 은 밑동에서 꼭대기까지의 비율이다. 줄기 높이만큼 끌어올린다.
+   const lift=.30*(a.up??0)*h;
+   c.globalAlpha=1;
+   c.drawImage(stickArt,a.x*w-dw/2,a.y*h-dh-lift,dw,dh);
+   this.observeJournal('lower-stick-insect',{x:a.x,y:a.y},.30*(a.up??0));
+  }
+  const m=N.mouse,mouseArt=A['bambooArt_'+m.a];
+  if(mouseArt)for(const a of Life.mice(s)){
+   if(!seen(a))continue;
+   const dx=(a.tx??a.x)-a.x,dy=(a.ty??a.y)-a.y;
+   const moving=!still&&(Math.abs(dx)>1e-4||Math.abs(dy)>1e-4);
+   const frame=moving?m.walk[Math.floor(this.phase*m.fps)%m.walk.length]:m.idle;
+   const dw=m.w*w,dh=m.h*h,left=a.x*w-dw/2,top=a.y*h-dh;
+   c.globalAlpha=1;
+   if(dx<0){
+    c.save();c.translate(left+dw,top);c.scale(-1,1);
+    c.drawImage(mouseArt,frame*m.fw,0,m.fw,m.fh,0,0,dw,dh);c.restore();
+   }else c.drawImage(mouseArt,frame*m.fw,0,m.fw,m.fh,left,top,dw,dh);
+   this.observeJournal('lower-field-mouse',{x:a.x,y:a.y},0);
+  }
+ }
+ paintBambooStem(c,w,h,o,art){
+  const dw=o.w*w,dh=o.h*h,dx=(o.x-o.w/2)*w,dy=(o.y-o.h)*h;
+  if(o.f){
+   c.save();c.translate(dx+dw,dy);c.scale(-1,1);c.drawImage(art,0,0,dw,dh);c.restore();
+  }else c.drawImage(art,dx,dy,dw,dh);
+ }
+ drawBambooTerrain(c,w,h,view){
+  const floor=this.assets.bambooFloor;
+  const {x0,x1,y0}=Forest.World.BAMBOO_BAND;
+  if(!floor||!overlapsView(view,x0,y0,x1,BAMBOO_SOIL_SOUTH))return;
+  // The new base is a single top-down soil painting. North is the image's top.
+  c.drawImage(floor,x0*w,y0*h,(x1-x0)*w,(BAMBOO_SOIL_SOUTH-y0)*h);
+ }
+ drawBambooGrove(c,w,h,s,view,layers){
+  const B=Forest.BambooGrove,P=globalThis.ForestBambooPlacement;
+  if(!P||!Forest.World.areaOpen(s,'lower')||view&&(view.y1<B.Y0-.2||view.y0>B.Y1+.2))return;
+  const A=this.assets;
+  // 한살이: 늙어 마른 줄기, 쓰러져 삭아 가는 줄기, 죽순에서 자라는 어린 줄기.
+  const C=B.culmState(s);
+  const youngArt=A['bambooArt_bamboo-young.webp'];
+  const dryArt=A['bambooArt_bamboo-single-dry.webp'];
+  const drawAt=(at,paintMeadow)=>layers.push({at,paintMeadow:()=>{
+   c.save();paintMeadow();c.restore();
+  }});
+  if(youngArt)for(const q of C.young){
+   if(view&&!overlapsView(view,q.x-.19,q.y-.37,q.x+.19,q.y+.05))continue;
+   const dh=.34*q.size*h,dw=dh*youngArt.width/youngArt.height;
+   drawAt(q.y,()=>{
+    c.globalAlpha=.86+.14*q.size;
+    c.drawImage(youngArt,q.x*w-dw/2,q.y*h-dh,dw,dh);
+   });
+  }
+  // 바닥에 깔리는 그림자: 공터 쉼 자리의 그늘과 쉼터 돌의 접지. 지형 위, 줄기 아래에 둔다.
+  for(const g of P.ground){
+   const art=A['bambooArt_'+g.a];
+   if(!art||view&&(g.y-g.h/2>view.y1+.1||g.y+g.h/2<view.y0-.1))continue;
+   c.globalAlpha=1;
+   c.drawImage(art,(g.x-g.w/2)*w,(g.y-g.h/2)*h,g.w*w,g.h*h);
+  }
+  for(const o of P.objects){
+   if(C.gone.has(o.id))continue;
+   const down=C.fallen.get(o.id);
+   if(down){
+    if(!overlapsView(view,o.x-.54,o.y-.42,o.x+.54,o.y+.12))continue;
+    drawAt(o.y,()=>this.drawFallenCulm(c,w,h,s,down,dryArt&&{row:o,art:dryArt}));
+    continue;
+   }
+   if(!overlapsView(view,o.x-o.w/2,o.y-o.h,o.x+o.w/2,o.y+.05))continue;
+   const art=C.dry.has(o.id)?(dryArt||A['bambooArt_'+o.a]):A['bambooArt_'+o.a];
+   if(!art)continue;
+   drawAt(o.y,()=>{
+    c.globalAlpha=o.o??1;
+    this.paintBambooStem(c,w,h,o,art);
+    this.scenery(o.a==='shelter-rock.webp'?'lower-clearing-rock':'lower-bamboo',{x:o.x,y:o.y},0);
+   });
+  }
+  drawAt(B.Y1+.06,()=>this.drawBambooLife(c,w,h,s,view,P,A));
+  // 죽순은 남은 양만큼 작아진다. 등줄쥐가 껍질을 갉으면 그만큼 줄어든 채로 보인다.
+  const shoots=B.liveShoots(s),list=B.shootList();
+  for(const z of shoots){
+   const i=list.findIndex(q=>z.id==='bamboo-shoot-'+q.seed),sp=P.shoots[i];
+   if(i<0||!sp)continue;
+   const art=A['bambooArt_'+sp.a];
+   if(!art||view&&(z.y<view.y0-.1||z.y>view.y1+.1))continue;
+   const k=(z.size??1)*(.62+.38*Math.min(1,z.U/B.SHOOT_U));
+   const dw=sp.w*k*w,dh=sp.h*k*h;
+   drawAt(z.y,()=>{
+    c.drawImage(art,z.x*w-dw*sp.px,z.y*h-dh*sp.py,dw,dh);
+    this.scenery('lower-shoot',{x:z.x,y:z.y},0);
+   });
+  }
+ }
  drawLandscape(c,w,h,s,trees,cal,view,fish,reedLayers,creekWater,meadowLayers){
   const W=Forest.World,reedCover=W.areaOpen(s,'lakeshore')&&(cal?.id==='spring'||seasonAmount(cal,'winter')>0||W.iceState(s).amount>0);
   this.drawFloor(c,w,h,trees,cal,view,fish,reedCover,reedLayers);
   this.drawOuterLand(c,w,h,s,cal,view,false);
+  if(W.areaOpen(s,'lower'))this.drawBambooTerrain(c,w,h,view);
   this.drawWindMeadowGround(c,w,h,s,cal,view);
   const creekWaterPath=W.areaOpen(s,'creek')?this.streamPreview?.draw(c,w,h,s,view,creekWater):null;
   this.seasonProps(c,w,h,view,trees,creekWaterPath);
@@ -4248,6 +4468,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawSouthScrollPreview(c,w,h,s,cal,view,meadowLayers,puddleDraft?
    pools.map(p=>p.id===puddleDraft.id?puddleDraft:p):pools);
   this.drawMeadowPlants(c,w,h,s,cal,view);
+  this.drawBambooUnderstory(c,w,h,s,view,meadowLayers);
+  this.drawBambooGrove(c,w,h,s,view,meadowLayers);
   if(reedCover)this.drawReeds(c,s,w,h,view,cal,W.frozen(s),fish?.reedWave,reedLayers);
   if(W.areaOpen(s,'creek')&&(!view||view.y1>=W.REGIONS.south.y0))
    this.drawReeds(c,s,w,h,view,cal,W.streamIce(s)>.25,null,reedLayers,true);
@@ -4799,8 +5021,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const enter=(clipHeight=true)=>{
    c.save();c.translate(this.camera.tx,this.camera.ty);c.scale(this.camera.scale,this.camera.scale);
    const y0=clipHeight||clipVertical?wb.y0:view.y0,y1=clipHeight||clipVertical?wb.y1:view.y1;
-   const x1=closedLake?Math.min(wb.x1,visibleBounds.x1):wb.x1;
-   c.beginPath();c.rect(wb.x0*w,y0*h,(x1-wb.x0)*w,(y1-y0)*h);c.clip();
+   const band=(top,bottom,x1)=>{if(bottom>top)c.rect(wb.x0*w,top*h,(x1-wb.x0)*w,(bottom-top)*h);};
+   c.beginPath();
+   if(W.areaOpen(s,'lower')&&!lakeVisible){
+    const north=W.NORTH_PATH.y1,south=W.areaOpen(s,'south')?W.REGIONS.south.y0:y1;
+    band(y0,Math.min(y1,north),wb.x1);
+    band(Math.max(y0,north),Math.min(y1,south),W.REGIONS.forest.x1);
+    band(Math.max(y0,south),y1,wb.x1);
+   }else band(y0,y1,closedLake?Math.min(wb.x1,visibleBounds.x1):wb.x1);
+   c.clip();
   };
   const interactions=s.mode==='game'&&!this.inspector&&!this.editing&&!this.carry&&this.dialogueEnabled?.();
   this.dialogueScreenHeight=interactions?Math.min(this.camera.visibleHeight,this.dialogueBottom?.()??this.vh):0;

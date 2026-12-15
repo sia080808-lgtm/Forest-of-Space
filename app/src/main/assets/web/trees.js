@@ -50,7 +50,8 @@ const active=s=>all(s).filter(t=>!t.stored);
 const stored=s=>all(s).filter(t=>t.stored);
 const number=id=>Number(id.slice(id.lastIndexOf('-')+1));
 const name=id=>TYPES[kind(id)].name+' '+number(id);
-function unlockReason(s,type){
+const bambooApproachTree=(s,type)=>(type==='cherry'||type==='zelkova')&&World.areaOpen(s,'lower');
+function regionalUnlockReason(s,type){
  if(type==='willow'&&!World.lakeOpen(s))return '동쪽 호수 발견 후';
  if(World.guidedRegions(s)){
   if(type==='cherry'&&!World.southOpen(s))return '남쪽 숲 발견 후';
@@ -58,6 +59,7 @@ function unlockReason(s,type){
  }
  return '';
 }
+const unlockReason=(s,type)=>bambooApproachTree(s,type)?'':regionalUnlockReason(s,type);
 const unlocked=(s,type)=>Object.hasOwn(TYPES,type)&&!unlockReason(s,type);
 const REGIONAL_TREES={
  lakeshore:['willow',[[1.4907,.265],[2.20,.004],[2.849,.974]]],
@@ -194,8 +196,23 @@ function creekBank(s,t){
 }
 function spotError(s,t,established=false){
  const type=kind(t.id),r=World.walk(s);
+ if(!type)return '나무 종류를 확인해 주세요.';
  if(t.flip!==undefined&&typeof t.flip!=='boolean')return '나무 방향을 확인해 주세요.';
- if(!unlocked(s,type))return type==='willow'?'호수가 열리면 수양버들을 심을 수 있어요.':unlockReason(s,type)+' 심을 수 있어요.';
+ const owned=established?World.withOwnedAreas(s):s;
+ if(bambooApproachTree(owned,type)&&World.regionAt(owned,t)==='north'){
+  const sides=World.NORTH_PATH;
+  if(t.x<sides.x0+.18||t.x>sides.x1-.18)return '나무를 숲 가장자리 안쪽에 심어주세요.';
+  if(!established&&!t.stored){
+   if(Math.abs(t.x-World.bambooConnectorX(t.y))<trunk(t).rx+.10)
+    return '대숲으로 이어지는 샛길 가운데를 비워주세요.';
+   if(!World.travelSite(owned,perchEntry(t,owned)))
+    return '친구가 나무에 다가설 수 있는 땅에 심어주세요.';
+  }
+  return null;
+ }
+ const reason=regionalUnlockReason(s,type);
+ if(reason)return bambooApproachTree(s,type)?'대숲 앞 북쪽 샛길에 심어주세요.':
+  type==='willow'?'호수가 열리면 수양버들을 심을 수 있어요.':reason+' 심을 수 있어요.';
  if(type==='zelkova'&&World.southScrollOpen(s)&&World.inside(s,t,World.meadowTreeBounds)){
   if(established||World.meadowTreeSite(s,t))return null;
   return '고원에서는 시냇가에서 넘어오는 길목이나 고성 잔해 뒤편에 느티나무를 심어주세요.';
@@ -219,13 +236,24 @@ function candidates(s,type,view){
  if(type!=='willow'){
   const forest=[];
   for(const y of [.77,.60,.94,.43,.26,.10])for(const x of [.64,.86,.42,.20,1.04,.02])forest.push({x,y});
-  if(!World.southOpen(s))return forest;
+  const bambooOpen=bambooApproachTree(s,type),southOpen=World.southOpen(s);
+  const region=World.regionAt(s,view);
+  const nearNorth=region==='north'||bambooOpen&&region==='lower';
+  const north=[];
+  if(bambooOpen){
+   for(const y of [-.36,-.48,-.62,-.75])for(const dx of [-.35,.35,-.59,.59,-.83,.83])
+    north.push({x:World.bambooConnectorX(y)+dx,y});
+   if(view)north.sort((a,b)=>Math.hypot(a.x-view.x,1.6*(a.y-view.y))-Math.hypot(b.x-view.x,1.6*(b.y-view.y)));
+   if(regionalUnlockReason(s,type))return north;
+  }else if(southOpen){
+   for(const [i,x] of [.14,.66,1.24,1.84,2.51,2.94].entries())north.push({x,y:i%2?-.54:-.42});
+  }
+  if(!southOpen)return nearNorth?[...north,...forest]:[...forest,...north];
   const preferred=type==='zelkova'
    ?[[.63,1.55],[1.65,1.58],[2.70,1.48],[.18,1.76],[1.18,1.77],[2.22,1.75],[2.96,1.76]]
    :[[1.65,1.58]];
   const south=preferred.map(([x,y])=>({x,y}));
   for(const y of [1.44,1.72,1.56,1.34,1.78])for(const x of [.05,.36,.67,.98,1.29,1.60,1.91,2.22,2.53,2.84,3.12])south.push({x,y});
-  const north=[.14,.66,1.24,1.84,2.51,2.94].map((x,i)=>({x,y:i%2?-.54:-.42}));
   const meadow=[.21,.74,1.36,1.94,2.56,3.01].map((x,i)=>({x,y:i%2?2.17:2.29}));
   const highland=[];
   if(type==='zelkova'&&World.areaOpen(s,'meadow')){
@@ -236,8 +264,7 @@ function candidates(s,type,view){
     highland.push({x:World.WIND_MEADOW.bank.x+dx,y});
    if(view)highland.sort((a,b)=>Math.hypot(a.x-view.x,1.6*(a.y-view.y))-Math.hypot(b.x-view.x,1.6*(b.y-view.y)));
   }
-  const region=World.regionAt(s,view);
-  if(region==='north')return [...north,...forest,...south,...meadow,...highland];
+  if(nearNorth)return [...north,...forest,...south,...meadow,...highland];
   if(view?.y>=3.03)return [...highland,...meadow,...south,...forest,...north];
   if(view?.y>2)return [...meadow,...south,...forest,...north,...highland];
   return region==='forest'?[...forest,...south,...north,...meadow,...highland]:[...south,...forest,...north,...meadow,...highland];

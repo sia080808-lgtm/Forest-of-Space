@@ -21,9 +21,10 @@ function lowerMeadow(water,nutrition,bridge=true){
  const s=meadow();
  s.sunlight.balance=500;
  A.run(F,s,'area','lower',true);
+ A.run(F,s,'season',2);   // 죽순이 없는 가을: 이 검사는 들판과 숲 사이의 전환을 본다
  A.run(F,s,'wind',5);
  if(bridge)F.placeStreamCrossing(s,{x:1.58,y:2.44});
- Object.assign(s.individuals[0],{x:1.65,y:5.50,B:water,nutrition,energy:80});
+ Object.assign(s.individuals[0],{x:1.56,y:W.SOUTH_SCROLL_END-.10,B:water,nutrition,energy:80});
  return s;
 }
 function soilForLowerMeadow(s){
@@ -40,7 +41,7 @@ test('friends deep in the meadow walk to nearby-region water and food before ret
  advance(thirsty,1);
  assert.equal(drink.stroll?.puddle,pool.id);
  let drank=0;
- for(let i=0;i<70;i++){
+ for(let i=0;i<70&&drink.stroll?.puddle===pool.id;i++){
   advance(thirsty,1);
   if(drink.motion.rainSip==='drink')drank+=drink.motion.water;
  }
