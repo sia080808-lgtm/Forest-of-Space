@@ -266,3 +266,87 @@ test('the grove keeps its number over many years and the record stays sound',()=
  const bad2=F.clone(s);bad2.world.bambooCycle.gone=Array.from({length:40},(_,i)=>i);
  a.throws(()=>F.valid(bad2),/대숲 줄기 기록/);
 });
+
+/* 1.3.107 쓰러진 줄기: 삭으면서 거름이 배어 나오고, 끊어진 마디에 빗물이 고인다.
+   고인 물은 사물의 '젖음'(W)과 다른 칸에 둔다. W 가 1 을 넘으면 먹이·쉼 자리에서 거절되기 때문이다. */
+const Place=require('../../app/src/main/assets/web/bamboo-placement');
+const TRUNK=68;
+
+// 쓰러진 지 at 초 된 줄기를 놓는다. 그만큼의 시간이 이미 흘러 있어야 하므로 달력을 먼저 당긴다.
+function felled(s,{at=0,U=0,water=0,seep=0}={}){
+ const o=Place.objects[TRUNK];
+ let cal=E.calendar(s);
+ let now=(cal.year-1)*YEAR+cal.index*3600+cal.into;
+ while(now<at+60){skipYear(s);cal=E.calendar(s);now=(cal.year-1)*YEAR+cal.index*3600+cal.into;}
+ s.world.bambooCycle={year:cal.year,gone:[],dry:[],young:[],
+  fallen:[{i:TRUNK,at:now-at,x:o.x,y:o.y,U,W:0,water,seep}]};
+ return B.logs(s)[0];
+}
+
+test('a rotting trunk seeps compost and a friend can eat it',()=>{
+ const s=grove();
+ const log=felled(s);
+ a.equal(log.U,0,'막 쓰러진 줄기에는 아직 거름이 없다');
+
+ for(let i=0;i<120;i++)F.step(s);        // cycleStep 은 엔진 틱이 돌아야 시간이 흐른다
+ const seeped=B.logs(s)[0];
+ a.ok(seeped.U>0&&seeped.U<B.LOG.U,'서서히 배어 나온다 '+seeped.U.toFixed(2));
+ a.ok(Math.abs(seeped.seep-seeped.U)<1e-9,'먹기 전에는 배어 나온 만큼이 그대로 남는다');
+
+ // 반 계절이면 다 배어 나온다
+ const half=felled(s,{at:B.LOG.RISE});
+ F.step(s);
+ a.ok(B.logs(s)[0].U>=B.LOG.U-1e-6,'반 계절이면 거름 '+B.LOG.U);
+
+ // 친구가 먹으면 줄어든다
+ const p=s.individuals.find(x=>x.active);
+ const full=B.logs(s)[0];
+ p.x=full.x-.05;p.y=full.y+.14;p.B=55;delete p.stroll;delete p.objectTask;delete p.objectWait;p.nextObjectChoice=0;
+ const pick=O.option(s,p,full.id,'nutrition');
+ a.equal(pick.fail,undefined,'먹이 자리로 받아 준다 '+JSON.stringify(pick.fail));
+ const seat=O.option(s,p,full.id,'rest');
+ a.equal(seat.fail,undefined,'걸터앉는 자리로도 받아 준다');
+ F.valid(F.clone(s));
+});
+
+test('rain pools in the broken joints and the water ledger stays balanced',()=>{
+ const s=grove();
+ felled(s,{at:B.LOG.RISE});
+ A.run(F,s,'weather','rain');
+ for(let i=0;i<4;i++)F.step(s);
+ const before=F.totalWater(s);
+ for(let i=0;i<90;i++)F.step(s);
+ const pooled=B.logs(s)[0];
+ a.ok(pooled.water>.5,'비에 고인다 '+pooled.water.toFixed(2));
+ a.ok(pooled.water<=B.LOG.W+1e-9,'마디가 넘치지는 않는다');
+ a.equal(pooled.W,0,'사물의 젖음 칸은 건드리지 않는다');
+ a.ok(F.totalWater(s)>before,'고인 물이 숲의 물 총량에 들어간다');
+ F.valid(F.clone(s));
+
+ // 맑은 날에는 아주 느리게 마른다 (좁고 그늘진 마디라 습지 웅덩이와 같은 속도)
+ A.run(F,s,'weather','sun');
+ for(let i=0;i<6;i++){F.step(s);Object.assign(s.weather,{kind:'sun',intensity:20,wind:16,transition:0});}
+ const was=B.logs(s)[0].water;
+ for(let i=0;i<300;i++){F.step(s);Object.assign(s.weather,{kind:'sun',intensity:20,wind:16,transition:0});}
+ const left=B.logs(s)[0].water;
+ a.ok(left<was,'맑으면 줄어든다');
+ a.ok(left>was*.5,'다섯 분 만에 절반이 마르지는 않는다 '+was.toFixed(2)+' -> '+left.toFixed(2));
+});
+
+test('when the trunk finally rots away its water goes back to the ground',()=>{
+ const s=grove();
+ felled(s,{at:B.CYCLE.ROT-2,U:1,water:1.2,seep:1});
+ const out=s.ledger.outflow||0;
+ for(let i=0;i<4;i++)F.step(s);
+ a.equal(B.logs(s).length,0,'두 계절이면 사라진다');
+ a.ok((s.ledger.outflow||0)>=out+1.2-1e-6,'남은 물은 흙으로 돌아간다');
+ F.valid(F.clone(s));
+
+ // 잘못된 기록은 거절한다
+ const bad=F.clone(s);
+ bad.world.bambooCycle.fallen=[{i:TRUNK,at:0,x:1,y:6,U:0,W:0,water:99,seep:0}];
+ a.throws(()=>F.valid(bad),/대숲 줄기 기록/);
+ const bad2=F.clone(s);
+ bad2.world.bambooCycle.fallen=[{i:TRUNK,at:0,x:1,y:6,U:B.LOG.U+5,W:0,water:0,seep:0}];
+ a.throws(()=>F.valid(bad2),/대숲 줄기 기록/);
+});
