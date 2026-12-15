@@ -1,0 +1,76 @@
+{
+  "unit": "sprite-pixel",
+  "canvas": {
+    "width": 512,
+    "height": 256
+  },
+  "pivot": {
+    "x": 64,
+    "y": 208
+  },
+  "facing": "right",
+  "compostContact": {
+    "x": 233,
+    "y": 217
+  },
+  "visualTiming": {
+    "fallSeconds": 1.3,
+    "tiltKeyframes": [
+      [
+        0,
+        0
+      ],
+      [
+        0.19,
+        5
+      ],
+      [
+        0.35,
+        14
+      ],
+      [
+        0.55,
+        39
+      ],
+      [
+        0.77,
+        75
+      ],
+      [
+        0.84,
+        88
+      ],
+      [
+        0.92,
+        86
+      ],
+      [
+        1,
+        88
+      ]
+    ],
+    "landedCrossfade": [
+      0.67,
+      0.92
+    ],
+    "decayCrossfadeSeconds": 0.9
+  },
+  "stages": [
+    {
+      "id": "fallen",
+      "sprite": "bamboo-fallen.png"
+    },
+    {
+      "id": "drying",
+      "sprite": "bamboo-drying.png"
+    },
+    {
+      "id": "leaf-litter",
+      "sprite": "bamboo-leaf-litter.png"
+    },
+    {
+      "id": "compost",
+      "sprite": "bamboo-compost.png"
+    }
+  ]
+}
