@@ -31,6 +31,7 @@ function fixture(){
  };
  return {
   s,position(x,y){world={x,y};},particles(values){particles=values;},
+  atlas(){renderer.assets.terrain={kind:'atlas'};},
   paint(cal){painted.length=0;draw.call(renderer,c,{},360,576,s,cal);return [...painted];}
  };
 }
@@ -100,4 +101,27 @@ test('moss windblown petals require a mature, local blooming cherry and thawed g
  a.deepEqual(paint(),[]);
  s.worldTick+=170;
  a.ok(paint().some(p=>p.kind.startsWith('cherry-')));
+});
+
+test('autumn gust stays visible through the lakeshore boundary and over open water',()=>{
+ const f=fixture(),cal=season('autumn'),{cx,cy}=F.World.LAKE;
+ const forest=f.paint(cal);
+ a.equal(forest.length,1);
+ for(const x of [1.24,1.25,1.26,cx]){
+  f.position(x,cy);
+  a.deepEqual(f.paint(cal),forest);
+ }
+ f.s.world.regions=f.s.world.regions.filter(id=>id!=='lakeshore');
+ a.deepEqual(f.paint(cal),[]);
+});
+
+test('ordinary summer breeze carries atlas leaves over the lake',()=>{
+ const f=fixture(),{cx,cy}=F.World.LAKE;
+ f.atlas();
+ f.position(cx,cy);
+ const drawn=f.paint(season('summer'));
+ a.equal(drawn.length,5);
+ a.ok(drawn.every(p=>p.kind==='atlas'&&p.opacity===.35));
+ f.s.settings.reducedMotion=true;
+ a.deepEqual(f.paint(season('summer')),[]);
 });
