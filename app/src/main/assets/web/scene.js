@@ -265,6 +265,15 @@ const TREE_SHADOWS=Object.freeze({
 const BAMBOO_UNDERSTORY_CELL=320;
 const BAMBOO_UNDERSTORY_ROOT=278/320;
 const BAMBOO_SOIL_SOUTH=-.10;
+// Art pass: pull only the entry fringe toward the moss forest, leaving the deep grove in place.
+const BAMBOO_ENTRANCE_ADVANCE=.22;
+const BAMBOO_ENTRANCE_BLEND=-1.56;
+function bambooEntrancePaintY(y){
+ const entry=Forest.World.BAMBOO_BAND.y1;
+ const t=y<=entry?(y-BAMBOO_ENTRANCE_BLEND)/(entry-BAMBOO_ENTRANCE_BLEND):
+  (BAMBOO_SOIL_SOUTH-y)/(BAMBOO_SOIL_SOUTH-entry);
+ return y+BAMBOO_ENTRANCE_ADVANCE*gentle(Math.max(0,Math.min(1,t)));
+}
 class ForestScene {
  // fern clumps on the new ground (world units; the garden is 0..1): x, y, sprite, size, mirrored. Decoration only.
  // 0.8.0 사계절: seasonal pictures of the fern frame, the fern clumps and the leaf-shade plant (tools/build-season-art.py,
@@ -3157,7 +3166,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const ferns=F.drafts(s,this.preview).filter(p=>!p.stored);
   if(F.is(restore?.id))ferns.push(restore);
   for(const fern of ferns){
-   const slot=F.slot(fern.id),width=.195+(slot%3)*.026;
+   const slot=F.slot(fern.id),width=(.195+(slot%3)*.026)*[.43,.72,1][F.stage(fern)];
    draw([slot%2?0:4,fern.x,fern.y,width,fern.flip,fern.id]);
   }
   const understory=this.bambooUnderstorySites??=P.objects.flatMap(o=>{
@@ -4358,9 +4367,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // up 은 밑동에서 꼭대기까지의 비율이다. 줄기 높이만큼 끌어올린다.
    const lift=.30*(a.up??0)*h;
    c.globalAlpha=1;
-   const sway=this.bambooSway(breeze,a)*lift;
-   c.drawImage(stickArt,a.x*w+sway-dw/2,a.y*h-dh-lift,dw,dh);
-   this.observeJournal('lower-stick-insect',{x:a.x+sway/w,y:a.y},lift+dh/2);
+   const sway=this.bambooSway(breeze,a),center=lift+dh/2;
+   c.save();
+   c.transform(1,0,-sway,1,a.x*w,a.y*h);
+   c.drawImage(stickArt,-dw/2,-dh-lift,dw,dh);
+   c.restore();
+   this.observeJournal('lower-stick-insect',{x:a.x+sway*center/w,y:a.y},center);
   }
   const m=N.mouse,mouseArt=A['bambooArt_'+m.a];
   if(mouseArt)for(const a of Life.mice(s)){
@@ -4406,12 +4418,23 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const floor=this.assets.bambooFloor;
   const {x0,x1,y0}=Forest.World.BAMBOO_BAND;
   if(!floor||!overlapsView(view,x0,y0,x1,BAMBOO_SOIL_SOUTH))return;
-  // The new base is a single top-down soil painting. North is the image's top.
-  c.drawImage(floor,x0*w,y0*h,(x1-x0)*w,(BAMBOO_SOIL_SOUTH-y0)*h);
+  // Stretch only the lower entrance band. Trim the strips against the viewport before drawing.
+  const span=BAMBOO_SOIL_SOUTH-y0,cut=BAMBOO_ENTRANCE_BLEND;
+  const strip=(top,bottom)=>{
+   const y=bambooEntrancePaintY(top),end=bambooEntrancePaintY(bottom);
+   if(view&&(end<view.y0||y>view.y1))return;
+   const sourceY=(top-y0)*floor.height/span,sourceH=(bottom-top)*floor.height/span;
+   c.drawImage(floor,0,sourceY,floor.width,sourceH,x0*w,y*h,(x1-x0)*w,(end-y)*h);
+  };
+  strip(y0,cut);
+  for(let i=0;i<12;i++){
+   const dy=(BAMBOO_SOIL_SOUTH-cut)/12;
+   strip(cut+dy*i,cut+dy*(i+1));
+  }
  }
  drawBambooGrove(c,w,h,s,view,layers){
   const B=Forest.BambooGrove,P=globalThis.ForestBambooPlacement;
-  if(!P||!Forest.World.areaOpen(s,'lower')||view&&(view.y1<B.Y0-.2||view.y0>B.Y1+.2))return;
+  if(!P||!Forest.World.areaOpen(s,'lower')||view&&(view.y1<B.Y0-.2||view.y0>B.Y1+.2+BAMBOO_ENTRANCE_ADVANCE))return;
   const A=this.assets;
   // 한살이: 늙어 마른 줄기, 쓰러져 삭아 가는 줄기, 죽순에서 자라는 어린 줄기.
   const C=B.culmState(s),breeze=this.bambooBreeze(s);
@@ -4435,8 +4458,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.globalAlpha=1;
    c.drawImage(art,(g.x-g.w/2)*w,(g.y-g.h/2)*h,g.w*w,g.h*h);
   }
-  for(const o of P.objects){
-   if(C.gone.has(o.id))continue;
+  for(const stem of P.objects){
+   if(C.gone.has(stem.id))continue;
+   const decorative=stem.a.startsWith('bamboo-')&&stem.a!=='bamboo-single.webp';
+   const y=decorative?bambooEntrancePaintY(stem.y):stem.y;
+   const o=y===stem.y?stem:{...stem,y};
    const down=C.fallen.get(o.id);
    if(down){
     if(!overlapsView(view,o.x-.54,o.y-.42,o.x+.54,o.y+.12))continue;

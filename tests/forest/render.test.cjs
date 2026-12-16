@@ -1435,7 +1435,7 @@ test('grove wind reaches standing and young bamboo but leaves the rock and decay
  scene.phase=.85;
  const stem={x:1.2,y:-1.6,w:.28,h:.33};
  const objects=[
-  {...stem,id:1,a:'bamboo-single.webp'},{...stem,id:2,a:'bamboo-light.webp',x:1.8},
+  {...stem,id:1,a:'bamboo-single.webp'},{...stem,id:2,a:'bamboo-light.webp',x:1.8,y:F.BambooGrove.Y1-.08},
   {...stem,id:3,a:'bamboo-single.webp'},{...stem,id:4,a:'shelter-rock.webp'}
  ];
  sandbox.ForestBambooPlacement={objects,ground:[],shoots:[]};
@@ -1444,7 +1444,7 @@ test('grove wind reaches standing and young bamboo but leaves the rock and decay
  scene.assets['bambooArt_bamboo-young.webp']={width:128,height:192};
  scene.assets['bambooArt_shelter-rock.webp']={};
  const painted=[],fallen=[];
- scene.paintBambooStem=(c,w,h,p,art,sway)=>painted.push([p.id,sway]);
+ scene.paintBambooStem=(c,w,h,p,art,sway)=>painted.push([p.id,sway,p.y]);
  scene.drawFallenCulm=(c,w,h,s,q)=>fallen.push(q);
  scene.drawBambooLife=()=>{};
  scene.scenery=()=>{};
@@ -1458,6 +1458,8 @@ test('grove wind reaches standing and young bamboo but leaves the rock and decay
  a.deepEqual(painted.map(([id])=>id),[undefined,1,2,4]);
  a.ok(painted.slice(0,3).every(([,sway])=>Math.abs(sway)>0));
  a.equal(painted[3][1],0);
+ a.equal(painted[1][2],stem.y,'interactive single culm stays at its original root');
+ a.ok(painted[2][2]>objects[1].y,'decorative culm keeps the lowered entrance position while swaying');
  s.settings.reducedMotion=true;painted.length=0;
  draw();
  a.ok(painted.every(([,sway])=>sway===0));

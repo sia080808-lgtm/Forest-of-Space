@@ -2029,8 +2029,9 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.ok(win.document.querySelector('[data-patch="reed-7"]'));
  assert.equal(win.document.querySelector('[data-patch="rock"]'),null);
  click('[data-patch="reed-7"]');click('[data-action="store-object"]');
- const stored='[data-action="unstore-object"][data-id="reed-7"]';
- assert.match(win.document.querySelector(stored).textContent,/보관 중/);
+ const stored='[data-action="unstore-object"][data-id="reed-7"][data-stored-kind="reed"][data-growth-stage="2"]';
+ assert.equal(win.document.querySelector(stored+' small').textContent,'×1');
+ assert.match(win.document.querySelector(stored).getAttribute('aria-label'),/다 자란 포기 1개 보관 중/);
  click(stored);click('[data-action="restore-object-save"]');
  assert.ok(W.Reeds.at(saved,'reed-7'));
  click(category('all'));
