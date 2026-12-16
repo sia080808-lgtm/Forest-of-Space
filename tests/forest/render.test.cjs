@@ -1404,3 +1404,61 @@ test('overview reuses static texture samples without using them at a closer zoom
  c.setTransform(.5,0,0,.5,0,0);
  a.equal(FX.staticTexture(c,source,640,320),wide);
 });
+
+test('bamboo sway leaves the root fixed and mirroring does not reverse the wind',()=>{
+ const {scene,s,calls}=sceneFixture(),w=360,h=576;
+ const stem={x:1.12,y:-1.38,w:.28,h:.33},art={};
+ s.weather.wind=35;s.weather.wind_dir=.2;
+ scene.phase=1.17;
+ const breeze=scene.bambooBreeze(s),sway=scene.bambooSway(breeze,stem);
+ a.notEqual(sway,0);
+ scene.phase=2.31;
+ a.notEqual(scene.bambooSway(scene.bambooBreeze(s),stem),sway);
+ for(const f of [0,1]){
+  calls.length=0;
+  scene.paintBambooStem(scene.ctx,w,h,{...stem,f},art,sway);
+  const matrix=calls.find(c=>c.k==='transform').args;
+  a.deepEqual(matrix,[f?-1:1,0,-sway,1,stem.x*w,stem.y*h]);
+  a.equal(calls.filter(c=>c.k==='drawImage').length,1);
+ }
+ s.settings.reducedMotion=true;
+ a.equal(scene.bambooSway(scene.bambooBreeze(s),stem),0);
+ s.settings.reducedMotion=false;s.weather.wind=0;
+ a.equal(scene.bambooSway(scene.bambooBreeze(s),stem),0);
+});
+
+test('grove wind reaches standing and young bamboo but leaves the rock and decay animation alone',()=>{
+ const {scene,s,sandbox}=sceneFixture();
+ s.world.lowerScrollPreview=true;
+ s.world.bambooCycle={dry:[2],gone:[],fallen:[{i:3,x:1.2,y:-1.6,at:0}],young:[{x:2.4,y:-1.5,at:0}]};
+ s.weather.wind=38;
+ scene.phase=.85;
+ const stem={x:1.2,y:-1.6,w:.28,h:.33};
+ const objects=[
+  {...stem,id:1,a:'bamboo-single.webp'},{...stem,id:2,a:'bamboo-light.webp',x:1.8},
+  {...stem,id:3,a:'bamboo-single.webp'},{...stem,id:4,a:'shelter-rock.webp'}
+ ];
+ sandbox.ForestBambooPlacement={objects,ground:[],shoots:[]};
+ scene.assets['bambooArt_bamboo-single.webp']={};
+ scene.assets['bambooArt_bamboo-single-dry.webp']={};
+ scene.assets['bambooArt_bamboo-young.webp']={width:128,height:192};
+ scene.assets['bambooArt_shelter-rock.webp']={};
+ const painted=[],fallen=[];
+ scene.paintBambooStem=(c,w,h,p,art,sway)=>painted.push([p.id,sway]);
+ scene.drawFallenCulm=(c,w,h,s,q)=>fallen.push(q);
+ scene.drawBambooLife=()=>{};
+ scene.scenery=()=>{};
+ const draw=()=>{
+  const layers=[];
+  scene.drawBambooGrove(scene.ctx,360,576,s,null,layers);
+  for(const layer of layers)layer.paintMeadow();
+ };
+ draw();
+ a.equal(fallen.length,1);
+ a.deepEqual(painted.map(([id])=>id),[undefined,1,2,4]);
+ a.ok(painted.slice(0,3).every(([,sway])=>Math.abs(sway)>0));
+ a.equal(painted[3][1],0);
+ s.settings.reducedMotion=true;painted.length=0;
+ draw();
+ a.ok(painted.every(([,sway])=>sway===0));
+});
