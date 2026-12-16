@@ -269,8 +269,60 @@ const BAMBOO_SOIL_SOUTH=-.10;
 const BAMBOO_ENTRANCE_ADVANCE=.29;
 const BAMBOO_ENTRANCE_BLEND=-1.56;
 function bambooFloorPaintY(y){
- const entry=Forest.World.BAMBOO_BAND.y1;
- return y+.10*gentle((y-BAMBOO_ENTRANCE_BLEND)/(entry-BAMBOO_ENTRANCE_BLEND));
+ const {NORTH_PATH,BAMBOO_ADVANCE}=Forest.World;
+ const yPaint=y+.10*gentle((y-BAMBOO_ENTRANCE_BLEND)/(NORTH_PATH.y0-BAMBOO_ENTRANCE_BLEND));
+ return yPaint+BAMBOO_ADVANCE*(1-.29*gentle((yPaint+1.15)/1.27));
+}
+function crossfadeBambooSoils(ink,image,groveTop,pixelsPerUnit){
+ const {width,height}=image;
+ const row=y=>Math.round((y-groveTop)*pixelsPerUnit);
+ const north=row(-1.12);
+ const tail=height-north;
+ const softness=Math.round(pixelsPerUnit*.078),pad=softness*3;
+ const padded=ForestEffects.canvas(width+2*pad,tail);
+ const source=padded.getContext('2d');
+ source.drawImage(image,0,north,width,tail,pad,0,width,tail);
+ source.drawImage(image,0,north,1,tail,0,0,pad,tail);
+ source.drawImage(image,width-1,north,1,tail,width+pad,0,pad,tail);
+ const blurred=ForestEffects.canvas(width+2*pad,tail);
+ const soft=blurred.getContext('2d',{willReadFrequently:true});
+ soft.filter='blur('+softness+'px)';
+ soft.drawImage(padded,0,0);
+ soft.filter='none';
+ const fine=ink.getImageData(0,north,width,tail);
+ const wash=soft.getImageData(pad,0,width,tail);
+ const hash=(x,y,seed)=>{
+  let n=Math.imul(x,0x6d2b79f5)^Math.imul(y,0x45d9f3b)^seed;
+  n=Math.imul(n^(n>>>16),0x45d9f3b);
+  return ((n^(n>>>16))>>>0)/2147483648-1;
+ };
+ const field=(x,y,seed)=>{
+  const ix=Math.floor(x),iy=Math.floor(y),t=gentle(x-ix),u=gentle(y-iy);
+  const top=hash(ix,iy,seed)*(1-t)+hash(ix+1,iy,seed)*t;
+  const bottom=hash(ix,iy+1,seed)*(1-t)+hash(ix+1,iy+1,seed)*t;
+  return top*(1-u)+bottom*u;
+ };
+ const raw=fine.data,diffuse=wash.data;
+ for(let r=0;r<tail;r++){
+  const y=groveTop+(north+r)/pixelsPerUnit;
+  for(let c=0;c<width;c++){
+   const x=c/(width-1);
+   const drift=.16*field(x*3.25+1.8,y*1.65+3,19)+.08*field(x*8.2-1,y*4.2+1,502);
+   const threads=.026*field(x*29+y*10.4,y*16,731)+.012*field(x*79-y*6,y*62,883);
+   const fade=1-gentle((y-drift-threads+.80)/1.10);
+   const glaze=.83*gentle((y+1.02)/.54);
+   const carry=.16*gentle((y+.74)/.48);
+   const sourceRow=Math.max(0,r-Math.round(carry*pixelsPerUnit));
+   const i=4*(r*width+c),j=4*(sourceRow*width+c);
+   const paper=(1-glaze)*raw[i+3];
+   const pigment=glaze*diffuse[j+3];
+   const alpha=paper+pigment;
+   if(alpha<1){raw[i+3]=0;continue;}
+   for(let k=0;k<3;k++)raw[i+k]=(paper*raw[i+k]+pigment*diffuse[j+k])/alpha;
+   raw[i+3]=fade*alpha;
+  }
+ }
+ ink.putImageData(fine,0,north);
 }
 function bambooDepthSite(p){
  const {BAMBOO_BAND:b,NORTH_PATH:n}=Forest.World;
@@ -4670,21 +4722,21 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }});
  }
  drawBambooTerrain(c,w,h,view){
-  const {x0,x1,y0}=Forest.World.BAMBOO_BAND;
+  const {BAMBOO_BAND:{x0,x1,y0:groveTop},OLD_BAMBOO_TOP:y0}=Forest.World;
   const edge=bambooFloorPaintY(BAMBOO_SOIL_SOUTH);
-  if(!overlapsView(view,x0,y0,x1,edge))return;
+  if(!overlapsView(view,x0,groveTop,x1,edge))return;
   const floor=this.assets['bambooFloor_'+this.cal()?.id]||this.assets.bambooFloor;
   if(!floor)return;
   let warped=this.bambooFloorWarp;
   if(warped?.source!==floor){
    // Assemble the entrance warp at whole bitmap pixels so the camera never sees strip edges.
    const pixelsPerUnit=floor.height/(BAMBOO_SOIL_SOUTH-y0);
-   const height=Math.round((edge-y0)*pixelsPerUnit);
+   const height=Math.round((edge-groveTop)*pixelsPerUnit);
    const reuse=warped&&Object.hasOwn(this,'bambooFloorWarp');
    const image=reuse?warped.image:ForestEffects.canvas(floor.width,height);
    if(reuse){image.width=floor.width;image.height=height;}
    const ink=image.getContext('2d');
-   const pixel=y=>Math.round((bambooFloorPaintY(y)-y0)*pixelsPerUnit);
+   const pixel=y=>Math.round((bambooFloorPaintY(y)-groveTop)*pixelsPerUnit);
    const strip=(top,bottom)=>{
     const y=pixel(top),end=pixel(bottom);
     const sourceY=(top-y0)*pixelsPerUnit,sourceH=(bottom-top)*pixelsPerUnit;
@@ -4693,9 +4745,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const cut=BAMBOO_ENTRANCE_BLEND,dy=(BAMBOO_SOIL_SOUTH-cut)/12;
    strip(y0,cut);
    for(let i=0;i<12;i++)strip(cut+dy*i,cut+dy*(i+1));
+   crossfadeBambooSoils(ink,image,groveTop,pixelsPerUnit);
    this.bambooFloorWarp=warped={source:floor,image};
   }
-  c.drawImage(warped.image,x0*w,y0*h,(x1-x0)*w,(edge-y0)*h);
+  c.drawImage(warped.image,x0*w,groveTop*h,(x1-x0)*w,(edge-groveTop)*h);
  }
  drawBambooGrove(c,w,h,s,view,layers,stems,rootCovered){
   const B=Forest.BambooGrove,P=globalThis.ForestBambooPlacement;

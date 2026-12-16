@@ -199,7 +199,8 @@ function spotError(s,t,established=false){
  if(!type)return '나무 종류를 확인해 주세요.';
  if(t.flip!==undefined&&typeof t.flip!=='boolean')return '나무 방향을 확인해 주세요.';
  const owned=established?World.withOwnedAreas(s):s;
- if(bambooApproachTree(owned,type)&&World.regionAt(owned,t)==='north'){
+ if(bambooApproachTree(owned,type)&&(World.regionAt(owned,t)==='north'||
+   established&&t.y<World.NORTH_PATH.y1&&World.inside(owned,t,World.NORTH_PATH))){
   const sides=World.NORTH_PATH;
   if(t.x<sides.x0+.18||t.x>sides.x1-.18)return '나무를 숲 가장자리 안쪽에 심어주세요.';
   if(!established&&!t.stored){
@@ -241,7 +242,7 @@ function candidates(s,type,view){
   const nearNorth=region==='north'||bambooOpen&&region==='lower';
   const north=[];
   if(bambooOpen){
-   for(const y of [-.36,-.48,-.62,-.75])for(const dx of [-.35,.35,-.59,.59,-.83,.83])
+   for(const y of [.19,.40,.64,.86].map(World.bambooPathY))for(const dx of [-.35,.35,-.59,.59,-.83,.83])
     north.push({x:World.bambooConnectorX(y)+dx,y});
    if(view)north.sort((a,b)=>Math.hypot(a.x-view.x,1.6*(a.y-view.y))-Math.hypot(b.x-view.x,1.6*(b.y-view.y)));
    if(regionalUnlockReason(s,type))return north;

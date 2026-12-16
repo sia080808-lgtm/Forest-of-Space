@@ -316,9 +316,10 @@ function snowPaper(bounds,extent,width,height){
 }
 function snowDepth(map,sources,thaw,bamboo){
  const {extent,nx,ny,depth}=map;
+ const W=windWorld(),groveEdge=W.BAMBOO_BAND.y1-.08,fadeEnd=W.bambooPathY(.19);
  for(let j=0,index=0;j<=ny;j++)for(let i=0;i<=nx;i++,index++){
   const x=mix(extent.x0,extent.x1,i/nx),y=mix(extent.y0,extent.y1,j/ny);
-  const grove=bamboo&&y<-.36?1-smooth(-.91,-.36,y):0;
+  const grove=bamboo&&y<fadeEnd?1-smooth(groveEdge,fadeEnd,y):0;
   const north=grove?bamboo(x,y):0;
   if(grove===1){depth[index]=north;continue;}
   let amount=0,weight=0,nearest=Infinity,local=0;

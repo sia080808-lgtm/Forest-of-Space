@@ -20,8 +20,8 @@ const fern=(s,id)=>W.BambooFerns.all(s).find(q=>q.id===id);
 
 test('structure roots become one young plant elsewhere with matching identities',()=>{
  const s=grove(),initial=B.stems(s);
- const parent=initial.find(q=>q.a==='bamboo-dense.webp'&&q.y>-1.4);
- const donor=W.BambooFerns.all(s).find(q=>q.y<-1);
+ const parent=initial.find(q=>q.a==='bamboo-dense.webp'&&q.y>B.Y1-.57);
+ const donor=W.BambooFerns.all(s).find(q=>q.y<B.Y1-.17);
  const origin={x:donor.x,y:donor.y};
  const before=F.clone(s),footprints=[at(parent),at(origin)];
  B.replant(s,footprints);

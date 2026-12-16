@@ -151,7 +151,7 @@ const isStem=o=>o.a.startsWith('bamboo-');
 // The entrance fringe starts slightly nearer the moss forest. Use the same root for art and placement.
 function entranceRoot(o){
  if(!isStem(o)||o.a==='bamboo-single.webp')return o;
- const blend=-1.56,soilEdge=-.10;
+ const blend=-1.16,soilEdge=-.10;
  const t=o.y<=Y1?(o.y-blend)/(Y1-blend):(soilEdge-o.y)/(soilEdge-Y1);
  const y=o.y+.29*smooth(clamp(t));
  return y===o.y?o:{...o,y};
@@ -345,8 +345,8 @@ function sprout(s,st,cal,now,getFootprints){
  else delete s.world.bambooShoots;
 }
 // A low stone basin catches the spout's water; the cup and the basin are separate volumes.
-const SPRING=Object.freeze({id:'bamboo-stone-spring',name:'대나무 물받이',x:1.905,y:-2.49,
- drinkX:1.789,drinkY:-2.467,width:.32,capacity:6,cup:1.6,flow:.053});
+const SPRING=Object.freeze({id:'bamboo-stone-spring',name:'대나무 물받이',x:1.905,y:-2.09,
+ drinkX:1.789,drinkY:-2.067,width:.32,capacity:6,cup:1.6,flow:.053});
 const isSpring=id=>id===SPRING.id;
 const springFootprint=q=>({id:SPRING.id,x0:q.x-.146,x1:q.x+.146,y0:q.y-.079,y1:q.y+.015});
 function springObject(s,point=s.world?.bambooSpring){

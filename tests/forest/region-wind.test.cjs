@@ -81,7 +81,7 @@ test('wind particles are anchored through camera pan and fade by position at bot
   a.ok(Fx.windWeight(zone,p.x,p.y)>0);
  }
  a.equal(Fx.windWeight(moss,1.9,.12),0,'moss leaf art stops at the lake');
- const join=-.73;
+ const join=F.World.BAMBOO_BAND.y1+.10;
  a.ok(Fx.windWeight(moss,.72,join)>0&&Fx.windWeight(bamboo,.72,join)>0);
  a.ok(Fx.windWeight(bamboo,.72,join-.10)>Fx.windWeight(bamboo,.72,join+.10));
  a.ok(Fx.windWeight(moss,.72,join+.10)>Fx.windWeight(moss,.72,join-.10));

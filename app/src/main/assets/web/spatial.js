@@ -235,7 +235,10 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
  const nodes=[{x:start.x,y:start.y},{x:end.x,y:end.y}];
  const usable=q=>(!bank||bank(q))&&walk(q);
  if(World.areaOpen(s,'lower')&&Math.min(start.y,end.y)<World.NORTH_PATH.y1){
-  for(const q of [{x:1.10,y:-.29},...[-.44,-.66].map(y=>({x:World.bambooConnectorX(y),y}))]){
+  for(const q of [[1.10,.07],[null,.33],[null,.71]].map(([x,fraction])=>{
+   const y=World.bambooPathY(fraction);
+   return {x:x??World.bambooConnectorX(y),y};
+  })){
    if(usable(q))nodes.push(q);
   }
  }

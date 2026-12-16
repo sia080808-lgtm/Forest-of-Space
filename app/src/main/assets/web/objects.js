@@ -399,7 +399,7 @@ const LIFE_AREAS={
  creek:{label:'시냇가',neighbors:['south','meadow'],spots:[[1.79,2.04],[1.86,2.83]]},
  meadow:{label:'억새숲',neighbors:['creek','south'],spots:[[1.56,3.48],[1.63,4.49],[.95,3.68],[2.20,3.55]]},
  // 대숲은 샛길을 따라 들어가 공터에서 쉰다. 멈출 자리는 모두 샛길 위에 둔다.
- lower:{label:'대숲',neighbors:['forest'],spots:[...[-1.10,-1.67,-2.85,-3.45].map(y=>[Bamboo.trailX(y),y]),
+ lower:{label:'대숲',neighbors:['forest'],spots:[...[.27,.84,2.02,2.62].map(depth=>Bamboo.Y1-depth).map(y=>[Bamboo.trailX(y),y]),
   [Bamboo.REST.x,Bamboo.REST.y]]}
 };
 const AREA_MEMORY=2400,AREA_REVISIT=120;

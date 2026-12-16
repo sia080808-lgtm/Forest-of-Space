@@ -1513,11 +1513,16 @@ test('bamboo entrance warp draws one continuous seasonal floor at fractional cam
  const first=scene.bambooFloorWarp.image;
  for(const [scale,offset] of [[.39,.13],[1.42,.37],[2.73,.78]]){
   const c=canvas(300,400).getContext('2d');
-  c.setTransform(scale,0,0,scale,150-1.5*w*scale,200+.86*h*scale+offset);
+  c.setTransform(scale,0,0,scale,150-1.5*w*scale,200+1.55*h*scale+offset);
   scene.drawBambooTerrain(c,w,h,view);
   const pixels=c.getImageData(10,101,280,198).data;
   for(let i=3;i<pixels.length;i+=4)a.equal(pixels[i],255);
  }
+ const groundInk=first.getContext('2d');
+ const pigment=groundInk.getImageData(64,0,1,first.height).data;
+ const alphaAt=y=>pigment[4*Math.round((y-sandbox.Forest.World.BAMBOO_BAND.y0)/(sandbox.Forest.World.BAMBOO_BAND.y0*-1+.29)*(first.height-1))+3];
+ a.equal(alphaAt(-1.30),255);
+ a.ok(alphaAt(-.44)>alphaAt(-.18)&&alphaAt(-.18)>alphaAt(.17)&&alphaAt(.17)<40);
  a.equal(scene.bambooFloorWarp.image,first);
  season='autumn';
  scene.drawBambooTerrain(scene.ctx,w,h,view);

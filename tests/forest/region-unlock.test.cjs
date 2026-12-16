@@ -126,7 +126,7 @@ test('the northern bamboo trail opens directly from moss and costs 200 sunlight'
 test('opening the bamboo approach allows both trees along the trail before southern discoveries',()=>{
  let s=garden();
  s.sunlight.balance=240;
- const T=F.Trees,y=-.59,center=W.bambooConnectorX(y);
+ const T=F.Trees,y=W.bambooPathY(.59),center=W.bambooConnectorX(y);
  const trees={'zelkova-1':{x:center-.42,y},'cherry-1':{x:center+.42,y}};
  F.discoverBambooTrail(s);
  assert.throws(()=>F.validateLayout(s,trees),/발견 후/);
@@ -160,7 +160,7 @@ test('opening the bamboo approach allows both trees along the trail before south
 test('player-placed bamboo ferns keep their position and storage across old saves',()=>{
  let s=garden();
  s.sunlight.balance=230;
- const id='bamboo-fern-1',approach={x:.53,y:-.52},grove={x:1.16,y:-1.12,flip:true};
+ const id='bamboo-fern-1',approach={x:.56,y:W.bambooPathY(.65)},grove={x:1.16,y:-1.12,flip:true};
  assert.deepEqual(W.BambooFerns.all(s),[]);
  assert.throws(()=>F.layout(s,{[id]:approach},{purchase:true}),/대숲/);
  assert.equal(F.discoverBambooTrail(s),true);
@@ -190,7 +190,7 @@ test('player-placed bamboo ferns keep their position and storage across old save
 });
 
 test('bamboo fern growth follows active ticks and survives storage, mirroring, and legacy saves',()=>{
- const s=garden(),ferns=W.BambooFerns,id='bamboo-fern-1',point={x:.53,y:-.52};
+ const s=garden(),ferns=W.BambooFerns,id='bamboo-fern-1',point={x:.56,y:W.bambooPathY(.65)};
  const placed=state=>ferns.all(state).find(q=>q.id===id);
  Admin.run(F,s,'area','lower',true);
  s.sunlight.balance=30;

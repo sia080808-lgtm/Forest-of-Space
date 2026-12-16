@@ -16,8 +16,9 @@ function grove(){
 
 test('first opening plants a graduated mix of editable ferns and migration preserves changes',()=>{
  const s=grove(),ferns=F.World.BambooFerns,initial=ferns.all(s);
- const edges=[-.28,-.53,-.78,-1.03,-1.28];
- a.deepEqual(edges.slice(1).map((bottom,i)=>initial.filter(q=>q.y>bottom&&q.y<=edges[i]).length),[2,4,6,8]);
+ const edge=F.World.BAMBOO_BAND.y1;
+ const edges=[F.World.NORTH_PATH.y1,edge+.06,edge,edge-.20,edge-.47];
+ a.deepEqual(edges.slice(1).map((bottom,i)=>initial.filter(q=>q.y>bottom&&q.y<=edges[i]).length),[6,2,4,8]);
  a.deepEqual([...new Set(initial.map(ferns.stage))].sort(),[0,1,2]);
  const id=initial[0].id;
  F.storeObject(s,id);
@@ -132,4 +133,29 @@ test('ordinary rock and shelter placement clear grove roots, keep the entrance u
  a.deepEqual(restored.world.bambooRegrowth,s.world.bambooRegrowth);
  a.deepEqual(F.World.BambooFerns.all(restored),F.World.BambooFerns.all(s));
  F.valid(restored);
+});
+
+test('a v1.3.111 save keeps closely planted approach trees and grove litter on upgrade',()=>{
+ const old=grove(),W=F.World,y=-3.56;
+ old.version='1.3.111';
+ old.world.trees=[
+  {id:'zelkova-1',x:.23,y:-.40,growthAge:0},
+  {id:'cherry-1',x:.23,y:-.45,growthAge:1}
+ ];
+ old.objects.litter.piles.push({
+  id:'pile:'+old.objects.litter.nextPile++,kind:'bamboo',sector:L.sectorOf({x:.62,y}),
+  x:.62,y,O:4,U:1,S:30,cap:100,W:0,playBoostUntil:0,born:0
+ });
+ const saved=old.objects.litter.piles.at(-1);
+ const next=F.migrate(old);
+ const trees=F.Trees.active(next);
+ a.deepEqual(trees.map(t=>[t.id,t.growthAge]),[['zelkova-1',0],['cherry-1',1]]);
+ a.deepEqual(trees.map(t=>t.y),[-.40,-.45]);
+ a.equal(F.Trees.plantingOverlap(...trees),false);
+ const pile=next.objects.litter.piles.find(q=>q.id===saved.id);
+ a.equal(pile.sector,saved.sector);
+ a.equal(L.sectorOf(pile,next),saved.sector);
+ a.equal(pile.y,W.bambooY(y));
+ a.equal(pile.O+pile.U,5);
+ a.deepEqual(F.migrate(next).world.trees,next.world.trees);
 });

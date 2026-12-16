@@ -143,7 +143,7 @@ function candidates(s){const st=state(s),out=[];
 function nestSpot(s,host){
  const L=dep('litter'),others=colonies(s),W=dep('world');
  const room=q=>others.every(g=>Math.hypot(g.nest.x-q.x,g.nest.y-q.y)>=ANT.SPACING);
- if(L.extended(L.sectorOf(host))){
+ if(L.extended(L.sectorOf(host,s))){
   const Space=dep('spatial'),obstacles=Space.obstacles(s),shelves=W.stoneShelves(s).map(W.shelfBounds);
   if(W.inWater(s,host))return null;
   return L.nearbySpot(s,host,.15,q=>room(q)&&!shelves.some(b=>W.boxesOverlap(b,{x0:q.x-.025,x1:q.x+.025,y0:q.y-.015,y1:q.y+.015}))&&
@@ -220,7 +220,7 @@ function dryRoute(s,a,b,obstacles){
  return !W.inWater(s,a)&&!W.inWater(s,b)&&dep('spatial').segment(s,a,b,undefined,obstacles);
 }
 function antTarget(s,g,leaf,obstacles){
- const L=dep('litter'),nest=g.nest,outer=L.extended(leaf.sector)||L.extended(L.sectorOf(nest));
+ const L=dep('litter'),nest=g.nest,outer=L.extended(leaf.sector)||L.extended(L.sectorOf(nest,s));
  const close=q=>Math.hypot(q.x-leaf.x,q.y-leaf.y)<=.36&&dryRoute(s,leaf,q,obstacles);
  if(outer&&!dryRoute(s,nest,leaf,obstacles))return null;
  const stock=g.stockpile;
@@ -256,7 +256,7 @@ function firstStockpile(s,g,leaves,obstacles){
 function antStep(s,g){const L=dep('litter'),st=state(s);
  if(g.carry){if(s.worldTick>=g.carry.arrive){
    const {to,fromSector,fromX:x,fromY:y}=g.carry,from={x,y};
-   const expanded=L.extended(fromSector)||L.extended(to.sector)||L.extended(L.sectorOf(g.nest));
+   const expanded=L.extended(fromSector)||L.extended(to.sector)||L.extended(L.sectorOf(g.nest,s));
    const room=L.sectorRaw(s,to.sector)+1<=L.SECTOR&&(!expanded||dryRoute(s,from,to));
    const sec=room?to.sector:fromSector,q=room?to:from;
    g.carry=null;
@@ -264,7 +264,7 @@ function antStep(s,g){const L=dep('litter'),st=state(s);
    st.log.carried++;g.lastWork=s.worldTick;
   }return;}
  if(g.tend||!antActive(s)||s.worldTick-g.lastWork<ANT_EVERY)return;
- const Space=dep('spatial'),W=dep('world'),outer=L.extended(L.sectorOf(g.nest));
+ const Space=dep('spatial'),W=dep('world'),outer=L.extended(L.sectorOf(g.nest,s));
  const obstacles=W.lakeOpen(s)?Space.obstacles(s):undefined;
  if(g.stockpile&&(!Space.walkable(s,g.stockpile,undefined,undefined,obstacles)||
    W.inWater(s,g.stockpile)||Math.hypot(g.stockpile.x-g.nest.x,g.stockpile.y-g.nest.y)>ANT.RANGE))delete g.stockpile;
@@ -448,7 +448,7 @@ function decomposeBoost(s,pileId){const z=site(s,pileId);return (springOn(s,pile
 function relocate(s){
  const L=dep('litter'),Space=dep('spatial'),W=dep('world');
  for(const g of colonies(s)){
-  const sector=L.sectorOf(g.nest);
+  const sector=L.sectorOf(g.nest,s);
   if(Space.walkable(s,g.nest)&&!W.inWater(s,g.nest))continue;
   const q=L.extended(sector)?L.nearbySpot(s,g.nest,.15,p=>
    colonies(s).every(other=>other===g||Math.hypot(other.nest.x-p.x,other.nest.y-p.y)>=ANT.SPACING)
