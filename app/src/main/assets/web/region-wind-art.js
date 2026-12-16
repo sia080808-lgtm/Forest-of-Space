@@ -78,28 +78,27 @@ function leaf(kind){
 }
 
 function fluff(winter){
- const canvas=canvasFactory()(80,52),ctx=canvas.getContext('2d');
- const stems=winter?'#7d8982':'#8e734e';
- const fibers=winter?'#f0f0e6':'#f5e7c5';
- ctx.save();ctx.translate(48,24);ctx.rotate(-.22);ctx.scale(1,.67);
- const down=ctx.createRadialGradient(0,0,1,0,0,26);
- down.addColorStop(0,winter?'rgba(216,220,202,.84)':'rgba(224,198,151,.86)');
- down.addColorStop(.58,winter?'rgba(171,174,157,.64)':'rgba(174,143,98,.69)');
- down.addColorStop(1,'rgba(167,145,109,0)');
- ctx.fillStyle=down;ctx.beginPath();ctx.arc(0,0,26,0,Math.PI*2);ctx.fill();ctx.restore();
+ const canvas=canvasFactory()(80,68),ctx=canvas.getContext('2d');
+ const cream=winter?'#fbfcf3':'#fff9e5',shade=winter?'104,112,104':'125,103,73';
+ // The seed tuft needs a readable body on pale paper before its fine fibers are painted.
+ ctx.save();ctx.translate(48,31);ctx.rotate(-.30);ctx.scale(1,.86);
+ const down=ctx.createRadialGradient(-5,-5,3,0,0,27);
+ down.addColorStop(0,cream);
+ down.addColorStop(.56,winter?'#f0f2e5':'#f6eed8');
+ down.addColorStop(.79,winter?'rgba(170,177,166,.68)':'rgba(185,164,130,.68)');
+ down.addColorStop(1,'rgba('+shade+',0)');
+ ctx.fillStyle=down;ctx.beginPath();ctx.arc(0,0,27,0,Math.PI*2);ctx.fill();ctx.restore();
  ctx.lineCap='round';
- ctx.beginPath();ctx.moveTo(7,35);ctx.quadraticCurveTo(32,29,52,22);
- ctx.strokeStyle=stems;ctx.globalAlpha=.64;ctx.lineWidth=2.9;ctx.stroke();
- for(let i=0;i<12;i++){
-  const x=53+(i%4)*6+(i%2)*2,y=7+i*3.35;
-  const bx=34+(i%4)*2,by=29-(i%4)*.68;
-  ctx.beginPath();ctx.moveTo(bx,by);
-  ctx.quadraticCurveTo(x-11,y+5,x,y);
-  ctx.strokeStyle=stems;ctx.globalAlpha=.38;ctx.lineWidth=3.4;ctx.stroke();
-  ctx.strokeStyle=fibers;ctx.globalAlpha=.92;ctx.lineWidth=2.2;ctx.stroke();
-  ctx.beginPath();ctx.moveTo(x-8,y+2);ctx.quadraticCurveTo(x-2,y,x+2,y-(i<5?2:-2));
-  ctx.globalAlpha=.58;ctx.lineWidth=1.15;ctx.stroke();
+ for(let i=0;i<15;i++){
+  const angle=-2.05+i*.18,reach=24+(i*7%9);
+  const x=47+Math.cos(angle)*reach,y=32+Math.sin(angle)*reach;
+  ctx.beginPath();ctx.moveTo(29,44);
+  ctx.quadraticCurveTo(39+(x-39)*.52,(32+y)/2-5,x,y);
+  ctx.strokeStyle='rgba('+shade+',.53)';ctx.lineWidth=3.1;ctx.stroke();
+  ctx.strokeStyle=cream;ctx.lineWidth=2.15;ctx.stroke();
  }
+ ctx.fillStyle=winter?'#7a7460':'#89663d';
+ ctx.beginPath();ctx.ellipse(25,47,7,3.5,-.74,0,Math.PI*2);ctx.fill();
  return canvas;
 }
 

@@ -62,6 +62,10 @@ test('autumn and winter wind contain the corresponding moss, bamboo and silvergr
  const winter=Fx.windParticles(s,null,21.5,season('winter'));
  a.deepEqual(kinds(winter,'bamboo'),new Set(['bamboo-dry']));
  a.deepEqual(kinds(winter,'meadow'),new Set(['grass-winter-fluff','grass-dry']));
+ for(const frame of [autumn,winter]){
+  const meadow=frame.filter(p=>p.region==='meadow');
+  a.ok(meadow.filter(p=>p.kind.endsWith('-fluff')).length>meadow.length*.7);
+ }
  const changing=Fx.windParticles(s,null,21.5,{id:'autumn',prev:'summer',blend:.42});
  a.ok(changing.some(p=>p.region==='meadow'&&p.kind==='grass-fluff'&&p.previous.startsWith('grass-')&&p.mix===.42));
  for(const region of ['moss','meadow','bamboo']){

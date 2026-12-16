@@ -134,7 +134,11 @@ const windWorld=()=>typeof module==='object'?require('./world.js'):globalThis.Fo
 const windKinds={
  moss:{spring:['petal','petal','moss-green'],summer:['moss-green'],autumn:['moss-autumn','moss-autumn','moss-dry'],winter:['moss-dry']},
  bamboo:{spring:['bamboo-green'],summer:['bamboo-green'],autumn:['bamboo-ochre','bamboo-green'],winter:['bamboo-dry']},
- meadow:{spring:['grass-green','grass-dry'],summer:['grass-green','grass-green','grass-dry'],autumn:['grass-fluff','grass-fluff','grass-dry'],winter:['grass-winter-fluff','grass-dry']}
+ meadow:{
+  spring:['grass-green','grass-dry'],summer:['grass-green','grass-green','grass-dry'],
+  autumn:['grass-fluff','grass-fluff','grass-fluff','grass-fluff','grass-dry'],
+  winter:['grass-winter-fluff','grass-winter-fluff','grass-winter-fluff','grass-winter-fluff','grass-dry']
+ }
 };
 const breezeSeeds=[44,91,82].map((count,field)=>Array.from({length:count},(_,index)=>{
  const key=index+field*121;
