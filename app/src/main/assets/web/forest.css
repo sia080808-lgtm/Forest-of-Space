@@ -206,6 +206,11 @@
 .editor .ed-thumb{display:block;width:54px;height:54px;flex:none;background-image:url(assets/forest/decor-thumbnails.webp);background-size:400% 300%;background-repeat:no-repeat}
 .editor .ed-add{border-style:dashed}
 .editor .ed-add small{font-size:9px;color:var(--muted)}
+.editor .ed-storage-stage{font-size:10px;color:var(--muted);line-height:1.2;white-space:nowrap}
+.editor .ed-storage-stage-0 .ed-thumb{transform:scale(.66);transform-origin:center bottom}
+.editor .ed-storage-stage-1 .ed-thumb{transform:scale(.82);transform-origin:center bottom}
+.editor .ed-fern-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:3px 0;font-size:12px;color:var(--muted)}
+.editor .ed-fern-tools .secondary{min-height:36px;padding:5px 10px;margin:0;font-size:12px;width:auto}
 .editor .ed-add .ed-thumb{width:45px;height:45px}
 .editor .ed-actions{position:relative;display:flex;gap:7px;margin-top:5px}
 .editor .ed-actions>button{margin:0;width:auto;flex:0 0 auto;padding:0 11px;border-radius:11px;font-size:14px;min-height:44px;white-space:nowrap}
