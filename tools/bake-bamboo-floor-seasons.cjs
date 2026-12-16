@@ -18,14 +18,14 @@ async function bake(){
  const image=await loadImage(join(terrain,'north-bamboo-floor.webp'));
  const width=Math.min(1280,image.width),height=Math.round(width*image.height/image.width);
  const canvas=createCanvas(width,height),c=canvas.getContext('2d');
- const band=World.BAMBOO_BAND,soilSouth=-.10;
+ const band=World.BAMBOO_BAND,top=World.OLD_BAMBOO_TOP,soilSouth=-.10;
  for(const [season,[red,green,blue,saturation]] of Object.entries(palettes)){
   c.clearRect(0,0,width,height);
   c.drawImage(image,0,0,width,height);
   const pixels=c.getImageData(0,0,width,height),d=pixels.data;
   for(let y=0,i=0;y<height;y++){
-   const wy=band.y0+(y+.5)/height*(soilSouth-band.y0);
-   const trail=wy<band.y1?BambooGrove.trailX(wy):World.bambooConnectorX(wy);
+   const wy=top+(y+.5)/height*(soilSouth-top);
+   const trail=wy<World.NORTH_PATH.y0?BambooGrove.trailX(World.bambooY(wy)):World.bambooConnectorX(World.bambooY(wy));
    const fade=1-.88*ease((wy+.94)/.68);
    for(let x=0;x<width;x++,i+=4){
     if(d[i+3]===0)continue;

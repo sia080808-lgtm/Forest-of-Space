@@ -11,7 +11,7 @@ const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2
 const RAIN_COMPOST=Object.freeze({window:150,dwell:12,rich:22,reserve:4,rootReach:.12,visitReach:.65,uptake:28,overfit:3});
 const BASE=COLS*ROWS,DX=(WB.x1-WB.x0)/COLS,DY=(WB.y1-WB.y0)/ROWS;
 const MIN_ROW=Math.floor((World.NORTH_PATH.y0-WB.y0)/DY);
-const BAMBOO_MIN_ROW=Math.floor((World.BAMBOO_BAND.y0-WB.y0)/DY);
+const BAMBOO_MIN_ROW=Math.floor((World.OLD_BAMBOO_TOP-WB.y0)/DY);
 const MAX_ROW=Math.ceil((World.REGIONS.south.y1-WB.y0)/DY)-1;
 const MAX_COL=Math.ceil((World.REGIONS.lakeshore.x1-WB.x0)/DX)-1;
 const sectors=[],byCell=new Map();
@@ -31,12 +31,18 @@ const original=Array.from({length:BASE},(_,i)=>i);
 const extended=i=>i>=BASE;
 const MIGRATE_PILES=3;
 function rnd(s){let x=s.rng.litter>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;s.rng.litter=x>>>0;return (x>>>0)/4294967296;}
-function sectorOf(q){
+function sectorOf(q,s){
+ const y=s?.world?.lowerScrollPreview?World.legacyBambooY(q.y):q.y;
  const c=Math.max(0,Math.min(q.x<=WB.x1?COLS-1:MAX_COL,Math.floor((q.x-WB.x0)/DX)));
- const r=Math.max(BAMBOO_MIN_ROW,Math.min(q.y<=WB.y1?ROWS-1:MAX_ROW,Math.floor((q.y-WB.y0)/DY)));
+ const r=Math.max(BAMBOO_MIN_ROW,Math.min(y<=WB.y1?ROWS-1:MAX_ROW,Math.floor((y-WB.y0)/DY)));
  return byCell.get(c+':'+r);
 }
-const bounds=i=>sectors[i];
+// Stored sector IDs use the original grid. Only its northern geometry moves with the grove.
+const groveSectors=sectors.map(b=>{
+ const y0=World.bambooY(b.y0),y1=World.bambooY(b.y1);
+ return {...b,y0,y1,cy:(y0+y1)/2};
+});
+const bounds=(i,s)=>s?.world?.lowerScrollPreview?groveSectors[i]:sectors[i];
 function neighbor(i,dc,dr){
  const b=bounds(i);
  return b?byCell.get((b.col+dc)+':'+(b.row+dr)):undefined;
@@ -46,7 +52,7 @@ function adjacent(i){
   .filter(i=>i!==undefined).sort((a,b)=>a-b);
 }
 function open(s,i){
- const b=bounds(i);
+ const b=bounds(i,s);
  if(!b)return false;
  if(b.y0<World.NORTH_PATH.y1&&World.areaOpen(s,'lower'))
   return World.boxesOverlap(b,World.accessTravel(s));
@@ -81,9 +87,10 @@ function blocked(s,q,pad=.035){
 }
 function spot(s,i,tries=8){
  if(!open(s,i))return null;
- const b=bounds(i);
+ const b=bounds(i,s);
  for(let k=0;k<tries;k++){
-  const q={x:b.x0+.02+(b.x1-b.x0-.04)*rnd(s),y:b.y0+.02+(b.y1-b.y0-.04)*rnd(s)};
+  const margin=Math.min(.02,(b.y1-b.y0)/4);
+  const q={x:b.x0+.02+(b.x1-b.x0-.04)*rnd(s),y:b.y0+margin+(b.y1-b.y0-2*margin)*rnd(s)};
   if((!extended(i)||!World.inWater(s,q))&&!blocked(s,q))return q;
  }
  return null;
@@ -140,7 +147,7 @@ function outerFall(s){
  for(let i=0;i<places.length;i++){
   const center=places[(first+i)%places.length];
   const leaf=nearbySpot(s,center,.19,q=>{
-   const sector=sectorOf(q);
+   const sector=sectorOf(q,s);
    return extended(sector)&&!piles(s).some(p=>p.sector===sector)&&sectorRaw(s,sector)+1<=SECTOR;
   });
   if(leaf)return leaf;
@@ -150,7 +157,7 @@ function outerFall(s){
 function fall(s){
  const o=s.objects,st=state(s);if(o.arrivedToday+1>o.dayQuota+eps||floor(s)+1>LCAP+eps)return;
  const chance=1-Math.exp(-o.dayQuota*factor(s)/1200);if(rnd(s)>=chance)return;
- const outer=outerFall(s),i=outer?sectorOf(outer):pick(s);
+ const outer=outerFall(s),i=outer?sectorOf(outer,s):pick(s);
  const q=outer||(i===null?null:(piles(s).find(p=>p.sector===i)||spot(s,i)));
  if(!q){st.missed++;return;}
  const bed=beds(s).find(z=>z.id!=='litter'&&z.O+1<=SECTOR&&Math.hypot(q.x-z.x,(q.y-z.y)*1.6)<.24);
@@ -183,7 +190,7 @@ function leeDestination(s,leaf,breaks,obstacles){
    const lateral=sideSign*q.width*edge;
    const ahead=q.face+.067+(leaf.id%3)*.012;
    const p={x:q.x+q.dx*ahead-q.dy*lateral,y:q.y+(q.dy*ahead+q.dx*lateral)/q.aspect};
-   const i=sectorOf(p),pile=piles(s).find(p=>p.sector===i);
+   const i=sectorOf(p,s),pile=piles(s).find(p=>p.sector===i);
    const goal=pile??p,gap=S.distance(leaf,goal);
    const target=leeVector(goal,q);
    if(target.forward<forward-.009||target.forward>q.face+.22||Math.abs(target.side)>q.width||gap<.018||gap>=reach||!open(s,i)||sectorRaw(s,i)+(i===leaf.sector?0:1)>SECTOR+eps||
@@ -287,14 +294,13 @@ function decompose(s){
 }
 function tidy(s){const st=state(s);st.piles=st.piles.filter(p=>p.O>eps||p.U>eps||s.individuals.some(q=>q.objectTask?.object===p.id||q.carriedLeaf?.pile===p.id||q.bundleTrip?.source===p.id));}
 // Wait for a real landing before a leaf enters the stock that friends and ants can collect.
-const BAMBOO_CATCHMENTS=Object.freeze([
- {x:1.13,y:-1.43},{x:2.05,y:-1.68},{x:1.10,y:-2.42},{x:2.03,y:-2.82}
-]);
+const BAMBOO_CATCHMENTS=Object.freeze([{x:1.13,depth:.60},{x:2.05,depth:.85},{x:1.10,depth:1.59},{x:2.03,depth:1.99}]
+  .map(({x,depth})=>({x,y:World.BAMBOO_BAND.y1-depth})));
 function bambooFall(s){
  if(!World.areaOpen(s,'lower'))return;
  const st=state(s),pending=st.bambooFlights??=[];
  for(const flight of pending.filter(q=>q.at+q.span<=s.worldTick)){
-  const i=sectorOf(flight.to),p=piles(s).find(q=>q.sector===i);
+  const i=sectorOf(flight.to,s),p=piles(s).find(q=>q.sector===i);
   const target=p??flight.to;
   if(floor(s)+1<=LCAP+eps&&open(s,i)&&sectorRaw(s,i)+1<=SECTOR+eps&&!World.inWater(s,target)&&(p||!blocked(s,target))){
    land(s,i,target,'bamboo');
@@ -309,14 +315,14 @@ function bambooFall(s){
  const cursor=st.bambooDrift??0;
  const center=BAMBOO_CATCHMENTS[Math.floor(cursor/3)%BAMBOO_CATCHMENTS.length];
  st.bambooDrift=(cursor+1)%(BAMBOO_CATCHMENTS.length*3);
- const sector=sectorOf(center),existing=piles(s).find(p=>p.sector===sector);
- const reserved=st.bambooFlights.filter(q=>sectorOf(q.to)===sector).length;
+ const sector=sectorOf(center,s),existing=piles(s).find(p=>p.sector===sector);
+ const reserved=st.bambooFlights.filter(q=>sectorOf(q.to,s)===sector).length;
  if(!open(s,sector)||sectorRaw(s,sector)+reserved+1>SECTOR+eps)return;
- const target=existing??nearbySpot(s,center,.10,q=>sectorOf(q)===sector);
+ const target=existing??nearbySpot(s,center,.10,q=>sectorOf(q,s)===sector);
  if(!target)return;
  const angle=weather.wind_dir??0,dx=Math.cos(angle),dy=Math.sin(angle),cycle=B.culmState(s);
  let branch=null,best=.74;
- for(const {o} of B.trunks()){
+ for(const {o} of B.trunks(s)){
   if(cycle.gone.has(o.id)||cycle.fallen.has(o.id))continue;
   const x=target.x-o.x,y=target.y-o.y,d=Math.hypot(x,y*1.6);
   if(d<.045||d>best||x*dx+y*dy<.012)continue;

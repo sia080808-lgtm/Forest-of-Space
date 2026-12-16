@@ -16,8 +16,9 @@ function grove(){
 
 test('first opening plants a graduated mix of editable ferns and migration preserves changes',()=>{
  const s=grove(),ferns=F.World.BambooFerns,initial=ferns.all(s);
- const edges=[-.28,-.53,-.78,-1.03,-1.28];
- a.deepEqual(edges.slice(1).map((bottom,i)=>initial.filter(q=>q.y>bottom&&q.y<=edges[i]).length),[2,4,6,8]);
+ const edge=F.World.BAMBOO_BAND.y1;
+ const edges=[F.World.NORTH_PATH.y1,edge+.06,edge,edge-.20,edge-.47];
+ a.deepEqual(edges.slice(1).map((bottom,i)=>initial.filter(q=>q.y>bottom&&q.y<=edges[i]).length),[6,2,4,8]);
  a.deepEqual([...new Set(initial.map(ferns.stage))].sort(),[0,1,2]);
  const id=initial[0].id;
  F.storeObject(s,id);
@@ -69,4 +70,92 @@ test('the spring collects and overflows only the water entered in its ledger',()
  B.validateSpring(s);
  const restored=F.migrate(F.clone(s));
  a.deepEqual(B.spring(restored),q);
+});
+
+test('the bamboo water basin moves its drinking spot, preserves water in storage and works after reload',()=>{
+ let s=grove();
+ const id=B.SPRING.id;
+ for(let i=0;i<67;i++)F.step(s);
+ const initial=B.spring(s).water;
+ a.ok(initial>0);
+ a.throws(()=>F.layout(s,{[id]:{x:-8,y:-2}}),/마른 땅/);
+ F.layout(s,{[id]:{x:1.51,y:-1.7,flip:true}});
+ const moved=B.springSite(s);
+ a.equal(moved.x,1.51);
+ a.ok(moved.drinkX>moved.x);
+ const friend=s.individuals[0];
+ Object.assign(friend,{x:moved.drinkX+.05,y:moved.drinkY+.03,B:24,nextObjectChoice:s.worldTick});
+ for(const key of ['stroll','walkPlan','motion','objectTask'])delete friend[key];
+ for(let i=0;i<10&&!friend.motion?.water;i++)F.step(s);
+ a.equal(friend.stroll?.puddle,id);
+ a.ok(friend.motion.water>0);
+ a.ok(Math.abs(B.spring(s).water-(initial-friend.motion.water))<1e-8);
+ const saved={water:B.spring(s).water,cup:B.spring(s).cup};
+ F.storeObject(s,id);
+ a.equal(friend.stroll,undefined);
+ a.equal(B.springSite(s),null);
+ const balance=s.ledger.spring;
+ for(let i=0;i<100;i++)F.step(s);
+ a.equal(s.ledger.spring,balance);
+ s=F.migrate(F.clone(s));
+ a.equal(B.springObject(s).stored,true);
+ a.throws(()=>F.layout(s,{[id]:{x:2.22,y:-1.94}}),/보관함/);
+ a.deepEqual(F.unstoreObject(s,id,{x:2.22,y:-1.94}),{x:2.22,y:-1.94});
+ a.equal(B.spring(s).water,saved.water);
+ a.equal(B.spring(s).cup,saved.cup);
+ a.equal(B.springSite(s).flip,true);
+ a.equal(B.springSite(s).x,2.22);
+ F.valid(s);
+});
+
+test('ordinary rock and shelter placement clear grove roots, keep the entrance usable and persist regrowth',()=>{
+ let s=grove();
+ const rock={x:2.22,y:-1.40},shelter={x:.81,y:-1.65};
+ const stemsBefore=B.stems(s),fernId=F.World.BambooFerns.ids[0];
+ s=F.transaction(s,draft=>F.layout(draft,{[fernId]:rock},{purchase:true}),()=>true);
+ const oldFern=F.World.BambooFerns.all(s).find(q=>q.id===fernId);
+ s=F.transaction(s,draft=>F.layout(draft,{rock}),()=>true);
+ s=F.transaction(s,draft=>F.purchaseShelter(draft,'shelter-0','move',shelter),()=>true);
+ const boxes=F.bambooFootprints(s).filter(b=>b.id==='rock'||b.id==='shelter-0');
+ const covered=q=>boxes.some(box=>F.World.inside(s,q,box));
+ const culms=rows=>rows.filter(q=>q.a.startsWith('bamboo-'));
+ const blocked=culms(stemsBefore).filter(covered);
+ a.ok(blocked.length>0);
+ a.equal(culms(B.stems(s)).length,culms(stemsBefore).length);
+ a.equal(culms(B.stems(s)).some(covered),false);
+ a.ok(blocked.every(q=>B.stems(s).some(moved=>moved.id===q.id&&moved.growthAge===0)));
+ const nextFern=F.World.BambooFerns.all(s).find(q=>q.id===fernId);
+ a.ok(covered(oldFern)&&!covered(nextFern));
+ a.equal(nextFern.growthAge,0);
+ const entry=F.Shelter.entry(s.shelters.facilities[0]);
+ a.ok(F.Space.route(s,entry,F.Space.socket(s,'spring')));
+ const restored=F.migrate(F.clone(s));
+ a.deepEqual(restored.world.bambooRegrowth,s.world.bambooRegrowth);
+ a.deepEqual(F.World.BambooFerns.all(restored),F.World.BambooFerns.all(s));
+ F.valid(restored);
+});
+
+test('a v1.3.111 save keeps closely planted approach trees and grove litter on upgrade',()=>{
+ const old=grove(),W=F.World,y=-3.56;
+ old.version='1.3.111';
+ old.world.trees=[
+  {id:'zelkova-1',x:.23,y:-.40,growthAge:0},
+  {id:'cherry-1',x:.23,y:-.45,growthAge:1}
+ ];
+ old.objects.litter.piles.push({
+  id:'pile:'+old.objects.litter.nextPile++,kind:'bamboo',sector:L.sectorOf({x:.62,y}),
+  x:.62,y,O:4,U:1,S:30,cap:100,W:0,playBoostUntil:0,born:0
+ });
+ const saved=old.objects.litter.piles.at(-1);
+ const next=F.migrate(old);
+ const trees=F.Trees.active(next);
+ a.deepEqual(trees.map(t=>[t.id,t.growthAge]),[['zelkova-1',0],['cherry-1',1]]);
+ a.deepEqual(trees.map(t=>t.y),[-.40,-.45]);
+ a.equal(F.Trees.plantingOverlap(...trees),false);
+ const pile=next.objects.litter.piles.find(q=>q.id===saved.id);
+ a.equal(pile.sector,saved.sector);
+ a.equal(L.sectorOf(pile,next),saved.sector);
+ a.equal(pile.y,W.bambooY(y));
+ a.equal(pile.O+pile.U,5);
+ a.deepEqual(F.migrate(next).world.trees,next.world.trees);
 });

@@ -50,7 +50,7 @@ const patchesOf=(s,kind)=>{
  if(kind==='rock'){const steps=Ruins.rock(s);if(steps)found.push(steps);}
  return found;
 };
-const nameOf=id=>isPile(id)?'낙엽더미':Gobi.isPile(id)?'더피 양분 더미':isShoot(id)?'죽순':isLog(id)?'쓰러진 대나무':Ruins.DESIGNS[id]?.name??names[kindOf(id)];
+const nameOf=id=>isPile(id)?'낙엽더미':Gobi.isPile(id)?'더피 양분 더미':isShoot(id)?'죽순':isLog(id)?'쓰러진 대나무':Bamboo.isSpring(id)?Bamboo.SPRING.name:Ruins.DESIGNS[id]?.name??names[kindOf(id)];
 const level=(s,id)=>s.objects?.upgrades?.[id]?.level||1;
 const capacity=(s,id)=>(capacities[kindOf(id)]||[0])[level(s,kindOf(id))-1];
 const scale=(s,id)=>!isPile(id)&&capacities[kindOf(id)]?1+(level(s,kindOf(id))-1)*.15:1;
@@ -399,7 +399,7 @@ const LIFE_AREAS={
  creek:{label:'시냇가',neighbors:['south','meadow'],spots:[[1.79,2.04],[1.86,2.83]]},
  meadow:{label:'억새숲',neighbors:['creek','south'],spots:[[1.56,3.48],[1.63,4.49],[.95,3.68],[2.20,3.55]]},
  // 대숲은 샛길을 따라 들어가 공터에서 쉰다. 멈출 자리는 모두 샛길 위에 둔다.
- lower:{label:'대숲',neighbors:['forest'],spots:[...[-1.10,-1.67,-2.85,-3.45].map(y=>[Bamboo.trailX(y),y]),
+ lower:{label:'대숲',neighbors:['forest'],spots:[...[.27,.84,2.02,2.62].map(depth=>Bamboo.Y1-depth).map(y=>[Bamboo.trailX(y),y]),
   [Bamboo.REST.x,Bamboo.REST.y]]}
 };
 const AREA_MEMORY=2400,AREA_REVISIT=120;
@@ -903,7 +903,7 @@ function areaConditions(s,p){
   row[id]+=amount;
  };
  for(const z of springs(s))if(z.water>=1||z.snowWater>eps)resource('water',z,Math.min(2,z.water+z.snowWater),{x:z.x,y:z.y+.16});
- const basin=Bamboo.spring(s),site=Bamboo.SPRING;
+ const basin=Bamboo.spring(s),site=basin&&Bamboo.springSite(s);
  if(basin?.water>=.5)resource('water',site,Math.min(basin.water,2),{x:site.drinkX,y:site.drinkY});
  if(World.liquidLake(s))areas.lakeshore.water=2;
  for(const z of dep('skills').puddles(s))if(z.W>=.5)resource('water',z,Math.min(z.W,2));
@@ -1344,7 +1344,8 @@ function lakeDrink(s,p,current,forced=false){
 function puddleDrink(s,p,current,forced,meadowOnly=false){
  const walk=p.stroll;
  if(walk?.puddle){
-  const retained=!MeadowPuddles.isId(walk.puddle)||walk.layout===s.layoutRevision&&MeadowPuddles.liquid(s,walk.puddle);
+  const retained=Bamboo.isSpring(walk.puddle)?!!Bamboo.spring(s):
+   !MeadowPuddles.isId(walk.puddle)||walk.layout===s.layoutRevision&&MeadowPuddles.liquid(s,walk.puddle);
   if(retained&&(walk.arrivedAt!=null||s.worldTick<=walk.deadline))return true;
   delete p.stroll;delete p.walkPlan;
  }
@@ -1354,7 +1355,7 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
  // 대숲: 바위 물자리와 쓰러진 줄기에 고인 빗물
  if(!meadowOnly){
   pools.push(...Bamboo.logs(s).filter(d=>d.water>=.5&&(!forced||d.id===forced)));
-  const basin=Bamboo.spring(s),site=Bamboo.SPRING;
+  const basin=Bamboo.spring(s),site=basin&&Bamboo.springSite(s);
   if(basin?.water>=.5&&(!forced||forced===site.id))pools.push({id:site.id,x:site.drinkX,y:site.drinkY});
  }
  if(!forced&&p.y>=World.SOUTH_STREAM.end-.10&&!MeadowPuddles.frozen(s))
@@ -1376,7 +1377,7 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
  });
  const reachable=sites.find(({point,distance,meadow,id})=>
   (resident&&meadow||forced||sp.water<2||distance<springDistance*.8)&&
-  (!meadow||freeBank(point,id))&&Space.route(s,p,point,p.id,!!meadow));
+  (!(meadow||Bamboo.isSpring(id))||freeBank(point,id))&&Space.route(s,p,point,p.id,!!meadow));
  if(!reachable)return false;
  if(current)release(s,p,'replace');
  delete p.objectWait;
@@ -1978,6 +1979,8 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  const rainSip=p.motion?.tick===s.worldTick?p.motion.rainSip:null;
  if(rainSip)return rainSip==='walk'?'가까운 빗물 웅덩이로 가고 있어요':'웅덩이에서 빗물을 조금 마시고 있어요';
  const t=p.objectTask,w=p.objectWait;
+ if(Bamboo.isSpring(p.stroll?.puddle)&&!t)
+  return p.stroll.arrivedAt==null?'대나무 물받이로 물을 마시러 가고 있어요':'대나무 물받이에서 물을 마시고 있어요';
  if(t?.reason==='stairsTogether'&&stairHost(s,t.stairCompanion))
   return t.arrived?'고성 계단에서 친구와 몸을 녹이고 있어요':'친구 곁에서 쉬려고 고성 계단을 올라가고 있어요';
  if(p.stroll?.shade==='bamboo'&&!t)

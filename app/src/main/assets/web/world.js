@@ -24,11 +24,26 @@ const REGIONS=Object.freeze({
 });
 // Discovering the south connects this path too, including in saves that already have the south flag.
 const NORTH_PATH=Object.freeze({...MAP_SIDES,y0:-.83,y1:-.25});
-const BAMBOO_BAND=Object.freeze({...MAP_SIDES,y0:NORTH_PATH.y0-3,y1:NORTH_PATH.y0});
+const BAMBOO_DEPTH=3,BAMBOO_ADVANCE=.40;
+const BAMBOO_BAND=Object.freeze({...MAP_SIDES,y0:-3.43,y1:-.43});
+const OLD_BAMBOO_TOP=NORTH_PATH.y0-BAMBOO_DEPTH;
+const connectorDepth=NORTH_PATH.y1-BAMBOO_BAND.y1;
+const oldConnectorDepth=NORTH_PATH.y1-NORTH_PATH.y0;
+function bambooY(y){
+ if(y<=NORTH_PATH.y0)return BAMBOO_BAND.y1+(y-NORTH_PATH.y0);
+ if(y>=NORTH_PATH.y1)return y;
+ return NORTH_PATH.y1+(y-NORTH_PATH.y1)*connectorDepth/oldConnectorDepth;
+}
+function legacyBambooY(y){
+ if(y<=BAMBOO_BAND.y1)return NORTH_PATH.y0+(y-BAMBOO_BAND.y1);
+ if(y>=NORTH_PATH.y1)return y;
+ return NORTH_PATH.y1+(y-NORTH_PATH.y1)*oldConnectorDepth/connectorDepth;
+}
+const bambooPathY=fraction=>NORTH_PATH.y1-connectorDepth*fraction;
 const BAMBOO_TRAIL=Object.freeze({x:.63,y:-.16});
-const BAMBOO_ENTRY=Object.freeze({x:1.53,y:-1.10});
+const BAMBOO_ENTRY=Object.freeze({x:1.53,y:-.70});
 function bambooConnectorX(y){
- const t=Math.max(0,Math.min(1,(NORTH_PATH.y1-y)/(NORTH_PATH.y1-NORTH_PATH.y0)));
+ const t=Math.max(0,Math.min(1,(NORTH_PATH.y1-y)/connectorDepth));
  return BAMBOO_TRAIL.x+(1.585-BAMBOO_TRAIL.x)*t*t*(3-2*t);
 }
 // The browser preview keeps a separate save. Android enables the same creek after the southern forest opens.
@@ -254,6 +269,14 @@ function inner(s,l,t,r,bm){const b=bounds(s);return {x0:b.x0+l,y0:b.y0+t,x1:b.x1
 const walk=s=>{const c=s?.world&&cache.get(s.world);if(c&&c.ids===s.world.regions&&c.n===s.world.regions.length&&c.walk)return c.walk;const r=inner(s,.08,.15,.08,.09);const c2=s?.world&&cache.get(s.world);if(c2)c2.walk=r;return r;};
 // Travel has a wider envelope than the editable garden. Owned-area bounds also validate saves while masked.
 const bambooBounds=(base,margin=0)=>({...base,x1:BAMBOO_BAND.x1-margin,y0:BAMBOO_BAND.y0+(margin ? .15 : 0)});
+function decorBounds(s,point){
+ const base=bounds(s);
+ return s.world?.lowerScrollPreview&&point?.y<NORTH_PATH.y1?bambooBounds(base):base;
+}
+function decorInner(s,point,left,top,right,bottom){
+ const b=decorBounds(s,point);
+ return {x0:b.x0+left,y0:b.y0+top,x1:b.x1-right,y1:b.y1-bottom};
+}
 const travelBounds=s=>{
  const base=southScrollOpen(s)?MEADOW_TRAVEL_BOUNDS:bounds(s);
  return s.world?.lowerScrollPreview===true?bambooBounds(base):base;
@@ -310,27 +333,57 @@ function regionAt(s,point){
 // Decorative ferns have their own records and never alter walking or plant resources.
 const BAMBOO_FERN_IDS=Object.freeze(Array.from({length:64},(_,i)=>'bamboo-fern-'+(i+1)));
 const FERN_YOUNG=1200,FERN_MATURE=3600;
-const FERN_STAGE_NAMES=Object.freeze(['새순','어린 포기','다 자란 포기']);
-const fernStage=p=>{
- const age=p.growthAge??FERN_MATURE;
- return age>=FERN_MATURE?2:age>=FERN_YOUNG?1:0;
-};
-const bambooFerns=s=>s.world?.bambooFerns??[];
-function bambooFernGrowth(s){
- if(!areaOpen(s,'lower'))return;
- for(const fern of bambooFerns(s)){
-  if(!fern.stored&&fern.growthAge!==undefined&&fern.growthAge<FERN_MATURE)fern.growthAge++;
- }
-}
+const FERN_DAY=1200,FERN_SPACING=.064,FERN_TRAIL_CLEARANCE=.25;
+const FERN_STAGE_NAMES=Object.freeze(['새순','어린 포기','다 자란 포기','시드는 포기']);
 const bambooFernId=id=>BAMBOO_FERN_IDS.includes(id);
 const fernSlot=id=>Number(id.slice('bamboo-fern-'.length));
+const fernDryAge=p=>FERN_MATURE+5*FERN_DAY+fernSlot(p.id)*997%(2*FERN_DAY+1);
+const fernAge=p=>p.growthAge??FERN_MATURE;
+const fernStage=p=>{
+ const age=fernAge(p);
+ return age>=fernDryAge(p)?3:age>=FERN_MATURE?2:age>=FERN_YOUNG?1:0;
+};
+const fernDryProgress=p=>Math.max(0,Math.min(1,(fernAge(p)-fernDryAge(p))/FERN_DAY));
+const bambooFerns=s=>s.world?.bambooFerns??[];
+function bambooFernGrowth(s,getFootprints){
+ if(!areaOpen(s,'lower'))return;
+ const records=bambooFerns(s);
+ let footprints;
+ for(const fern of records){
+  if(fern.stored||fern.dormant)continue;
+  const age=fernAge(fern)+1;
+  if(age<fernDryAge(fern)+FERN_DAY)fern.growthAge=age;
+  else {
+   footprints??=getFootprints?.()??[];
+   Object.assign(fern,fernSporeLanding(s,fern,records,footprints),{growthAge:0});
+  }
+ }
+}
 const bambooFernName=id=>'고사리 '+fernSlot(id);
 const bambooFernSite=(s,p)=>areaOpen(s,'lower')&&inside(s,p,accessTravel(s))&&travelSite(s,p)&&
  (p.y<NORTH_PATH.y1||p.y<=.08&&p.x<=REGIONS.forest.x1-.08)&&!inWater(s,p);
+const bambooFernCrowded=(point,id,records)=>records.some(p=>p.id!==id&&!p.stored&&!p.dormant&&
+ Math.hypot(p.x-point.x,1.6*(p.y-point.y))<FERN_SPACING);
+function fernSporeLanding(s,fern,records,footprints){
+ const grove=typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;
+ const heading=fernSlot(fern.id)*2.399963+(fern.x+fern.y)*7;
+ for(const distance of [.12,.20]){
+  for(let i=0;i<8;i++){
+   const angle=heading+i*Math.PI/4;
+   const point={x:fern.x+distance*Math.cos(angle),y:fern.y+distance/1.6*Math.sin(angle)};
+   const trailX=point.y<BAMBOO_BAND.y1?grove.trailX(point.y):bambooConnectorX(point.y);
+   if(Math.abs(point.x-trailX)>=FERN_TRAIL_CLEARANCE&&bambooFernSite(s,point)&&
+      !footprints.some(b=>inside(s,point,b))&&
+      !bambooFernCrowded(point,fern.id,records))return point;
+  }
+ }
+ // Retain the same planted slot when no neighboring site accepts a spore.
+ return {x:fern.x,y:fern.y};
+}
 function bambooFernDrafts(s,positions={}){
  const all=bambooFerns(s),records=all.map(fern=>{
   const point=positions[fern.id];
-  return !point||fern.stored?fern:{...fern,x:point.x,y:point.y,flip:point.flip??fern.flip};
+  return !point||fern.stored||fern.dormant?fern:{...fern,x:point.x,y:point.y,flip:point.flip??fern.flip};
  });
  for(const [id,point] of Object.entries(positions)){
   if(bambooFernId(id)&&!all.some(fern=>fern.id===id))
@@ -341,7 +394,7 @@ function bambooFernDrafts(s,positions={}){
 function checkBambooFern(s,point,id,records=bambooFerns(s)){
  if(!bambooFernSite(s,point))throw Error('대숲이나 북쪽 샛길의 마른 땅에 고사리를 놓아주세요.');
  if(point.flip!==undefined&&typeof point.flip!=='boolean')throw Error('고사리 방향을 확인해 주세요.');
- if(records.some(p=>p.id!==id&&!p.stored&&Math.hypot(p.x-point.x,1.6*(p.y-point.y))<.064))
+ if(bambooFernCrowded(point,id,records))
   throw Error('고사리 밑동이 겹쳐요. 조금 떨어뜨려 주세요.');
 }
 function bambooFernPlan(s,positions){
@@ -351,6 +404,7 @@ function bambooFernPlan(s,positions){
  for(const id of ids){
   const fern=records.find(p=>p.id===id);
   if(fern.stored)throw Error('보관함에서 고사리를 먼저 꺼내 주세요.');
+  if(fern.dormant)throw Error('새순이 돋은 뒤 고사리를 옮길 수 있어요.');
   checkBambooFern(s,fern,id,records);
  }
  return records;
@@ -372,7 +426,8 @@ function validateBambooFerns(s){
  if(!Array.isArray(records)||records.length>BAMBOO_FERN_IDS.length||
   new Set(records.map(p=>p?.id)).size!==records.length||records.some(p=>
    !p||!bambooFernId(p.id)||!bambooFernSite(owned,p)||typeof p.flip!=='boolean'||
-   p.growthAge!==undefined&&(!Number.isSafeInteger(p.growthAge)||p.growthAge<0||p.growthAge>FERN_MATURE)||
+   p.growthAge!==undefined&&(!Number.isSafeInteger(p.growthAge)||p.growthAge<0||p.growthAge>=fernDryAge(p)+FERN_DAY)||
+   p.dormant!==undefined&&(p.dormant!==true||p.stored)||
    p.stored!==undefined&&p.stored!==true))throw Error('고사리 배치 기록을 확인해 주세요.');
 }
 // Graduated density from the moss forest toward the grove, on both sides of the trail.
@@ -403,13 +458,18 @@ function seedBambooFerns(s){
  if(!areaOpen(owned,'lower')||s.world.bambooFernsSeeded)return;
  s.world.bambooFernsSeeded=true;
  if(bambooFerns(s).length)return;
- const records=BAMBOO_FERN_PLANTING.map(([x,y,flip,growthAge],i)=>({id:BAMBOO_FERN_IDS[44+i],x,y,flip,growthAge}));
+ const records=BAMBOO_FERN_PLANTING.map(([x,y,flip,growthAge],i)=>{
+  const t=Math.max(0,Math.min(1,(y-NORTH_PATH.y0)/oldConnectorDepth));
+  const edgeX=i===2?-.028:i===3?.025:0;
+  return {id:BAMBOO_FERN_IDS[44+i],x:x+edgeX,y:y+BAMBOO_ADVANCE*(1-t*t*(3-2*t)),flip,growthAge};
+ });
  for(const record of records)checkBambooFern(owned,record,record.id,records);
  s.world.bambooFerns=records;
 }
 const BambooFerns=Object.freeze({ids:BAMBOO_FERN_IDS,slot:fernSlot,is:bambooFernId,name:bambooFernName,all:bambooFerns,
  seed:seedBambooFerns,drafts:bambooFernDrafts,plan:bambooFernPlan,check:checkBambooFern,candidates:bambooFernCandidates,
- stage:fernStage,stageNames:FERN_STAGE_NAMES,grow:bambooFernGrowth,youngAge:FERN_YOUNG,matureAge:FERN_MATURE});
+ stage:fernStage,stageNames:FERN_STAGE_NAMES,grow:bambooFernGrowth,dryAge:fernDryAge,dryProgress:fernDryProgress,
+ youngAge:FERN_YOUNG,matureAge:FERN_MATURE,dryDuration:FERN_DAY});
 function rememberObservation(rows,id,tick,point,context){
  const current={tick,point:{x:point.x,y:point.y},...context};
  const previous=rows[id];
@@ -1193,5 +1253,5 @@ function validate(s){if(s.world===undefined)return;
   if(boxes.some((box,i)=>boxes.slice(i+1).some(other=>boxesOverlap(box,other))))throw Error('돌 선반끼리 겹쳐 있어요.');
  }
  {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive)||q?.regrowAt!=null&&(!Number.isSafeInteger(q.regrowAt)||q.regrowAt<0))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
-return Object.freeze({BambooFerns,guidedRegions,openCreek,creekDiscoverable,CREEK_TRAIL,SOUTH_TRAIL,Reeds,nearShore,freeLanding,dryLanding,fillLake,MAP_SIDES,REGIONS,NORTH_PATH,BAMBOO_BAND,BAMBOO_TRAIL,BAMBOO_ENTRY,bambooConnectorX,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,rememberObservation,validObservation,pillbugCrevice,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,travelBounds,inner,walk,travel,accessGroundBounds,accessWalk,accessTravel,accessTravelBounds,travelSite,viewBounds,areaOpen,areaReady,areaContains,withOwnedAreas,ADMIN_AREAS,LOWER_SCROLL_END,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,SOUTH_SCROLL_END,southScrollOpen,WIND_MEADOW,MEADOW_RUIN,MEADOW_RUIN_BOUNDS,meadowRuinRecord,meadowRuin,meadowRuinWalls,meadowRuinFootprint,meadowTreeBounds,meadowTreeSite,strollGoal,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
+return Object.freeze({BambooFerns,decorBounds,decorInner,guidedRegions,openCreek,creekDiscoverable,CREEK_TRAIL,SOUTH_TRAIL,Reeds,nearShore,freeLanding,dryLanding,fillLake,MAP_SIDES,REGIONS,NORTH_PATH,BAMBOO_BAND,BAMBOO_ADVANCE,OLD_BAMBOO_TOP,BAMBOO_TRAIL,BAMBOO_ENTRY,bambooY,legacyBambooY,bambooPathY,bambooConnectorX,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,rememberObservation,validObservation,pillbugCrevice,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,travelBounds,inner,walk,travel,accessGroundBounds,accessWalk,accessTravel,accessTravelBounds,travelSite,viewBounds,areaOpen,areaReady,areaContains,withOwnedAreas,ADMIN_AREAS,LOWER_SCROLL_END,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,SOUTH_SCROLL_END,southScrollOpen,WIND_MEADOW,MEADOW_RUIN,MEADOW_RUIN_BOUNDS,meadowRuinRecord,meadowRuin,meadowRuinWalls,meadowRuinFootprint,meadowTreeBounds,meadowTreeSite,strollGoal,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
 });

@@ -126,7 +126,7 @@ test('the northern bamboo trail opens directly from moss and costs 200 sunlight'
 test('opening the bamboo approach allows both trees along the trail before southern discoveries',()=>{
  let s=garden();
  s.sunlight.balance=240;
- const T=F.Trees,y=-.59,center=W.bambooConnectorX(y);
+ const T=F.Trees,y=W.bambooPathY(.59),center=W.bambooConnectorX(y);
  const trees={'zelkova-1':{x:center-.42,y},'cherry-1':{x:center+.42,y}};
  F.discoverBambooTrail(s);
  assert.throws(()=>F.validateLayout(s,trees),/발견 후/);
@@ -160,7 +160,7 @@ test('opening the bamboo approach allows both trees along the trail before south
 test('player-placed bamboo ferns keep their position and storage across old saves',()=>{
  let s=garden();
  s.sunlight.balance=230;
- const id='bamboo-fern-1',approach={x:.53,y:-.52},grove={x:1.16,y:-1.12,flip:true};
+ const id='bamboo-fern-1',approach={x:.56,y:W.bambooPathY(.65)},grove={x:1.16,y:-1.12,flip:true};
  assert.deepEqual(W.BambooFerns.all(s),[]);
  assert.throws(()=>F.layout(s,{[id]:approach},{purchase:true}),/대숲/);
  assert.equal(F.discoverBambooTrail(s),true);
@@ -190,7 +190,7 @@ test('player-placed bamboo ferns keep their position and storage across old save
 });
 
 test('bamboo fern growth follows active ticks and survives storage, mirroring, and legacy saves',()=>{
- const s=garden(),ferns=W.BambooFerns,id='bamboo-fern-1',point={x:.53,y:-.52};
+ const s=garden(),ferns=W.BambooFerns,id='bamboo-fern-1',point={x:.56,y:W.bambooPathY(.65)};
  const placed=state=>ferns.all(state).find(q=>q.id===id);
  Admin.run(F,s,'area','lower',true);
  s.sunlight.balance=30;
@@ -210,13 +210,61 @@ test('bamboo fern growth follows active ticks and survives storage, mirroring, a
  F.step(restored);
  assert.equal(ferns.stage(placed(restored)),2);
  F.step(restored);
- assert.equal(placed(restored).growthAge,ferns.matureAge);
+ assert.equal(placed(restored).growthAge,ferns.matureAge+1);
  delete placed(restored).growthAge;
  const legacy=F.migrate(F.clone(restored));
+ assert.equal(ferns.stage(placed(legacy)),2);
  F.step(legacy);
- assert.deepEqual(placed(legacy),{id,...point,flip:true});
+ assert.deepEqual(placed(legacy),{id,...point,flip:true,growthAge:ferns.matureAge+1});
  assert.equal(ferns.stage(placed(legacy)),2);
  F.valid(legacy);
+});
+
+test('a drying fern survives storage and reload, then produces one spore sprout',()=>{
+ const s=garden(),ferns=W.BambooFerns,id='bamboo-fern-1';
+ Admin.run(F,s,'area','lower',true);
+ const parent={id,x:.53,y:-.52,flip:false};
+ const dryStart=ferns.dryAge(parent);
+ parent.growthAge=dryStart-1;
+ s.world.bambooFerns=[parent];
+ assert.equal(ferns.stage(parent),2);
+ F.step(s);
+ assert.equal(ferns.stage(parent),3);
+ assert.equal(ferns.dryProgress(parent),0);
+ parent.growthAge=dryStart+ferns.dryDuration-1;
+ assert.ok(ferns.dryProgress(parent)>.99);
+ F.storeObject(s,id);
+ const loaded=F.migrate(F.clone(s));
+ const stored=ferns.all(loaded)[0];
+ F.step(loaded);
+ assert.equal(stored.growthAge,parent.growthAge);
+ assert.equal(ferns.stage(stored),3);
+ assert.equal(ferns.all(loaded).length,1);
+ F.unstoreObject(loaded,id);
+ const twin=F.clone(loaded);
+ ferns.grow(loaded);
+ ferns.grow(twin);
+ const [sprout]=ferns.all(loaded),distance=Math.hypot(sprout.x-parent.x,1.6*(sprout.y-parent.y));
+ assert.deepEqual(ferns.all(loaded),ferns.all(twin));
+ assert.equal(ferns.all(loaded).length,1);
+ assert.equal(sprout.id,id);
+ assert.equal(ferns.stage(sprout),0);
+ assert.ok(distance>=.119&&distance<=.201);
+ assert.ok(Math.abs(sprout.x-W.bambooConnectorX(sprout.y))>=.25);
+ assert.doesNotThrow(()=>ferns.check(loaded,sprout,id));
+ assert.ok(F.valid(loaded));
+});
+
+test('a spore renews its parent slot if the nearby ground is part of the trail',()=>{
+ const s=garden(),ferns=W.BambooFerns;
+ Admin.run(F,s,'area','lower',true);
+ const parent={id:'bamboo-fern-1',...W.BAMBOO_TRAIL,flip:false};
+ parent.growthAge=ferns.dryAge(parent)+ferns.dryDuration-1;
+ s.world.bambooFerns=[parent];
+ const original={...parent,growthAge:0};
+ ferns.grow(s);
+ assert.deepEqual(ferns.all(s),[original]);
+ assert.ok(F.valid(s));
 });
 
 test('a friend from a fresh moss-only map walks to the grove and stops there',()=>{

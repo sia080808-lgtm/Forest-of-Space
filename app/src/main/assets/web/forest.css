@@ -209,6 +209,7 @@
 .editor .ed-storage-stage{font-size:10px;color:var(--muted);line-height:1.2;white-space:nowrap}
 .editor .ed-storage-stage-0 .ed-thumb{transform:scale(.66);transform-origin:center bottom}
 .editor .ed-storage-stage-1 .ed-thumb{transform:scale(.82);transform-origin:center bottom}
+.editor .ed-storage-stage-3 .ed-thumb{filter:sepia(.72) saturate(.73);transform:scaleY(.82);transform-origin:center bottom}
 .editor .ed-fern-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:3px 0;font-size:12px;color:var(--muted)}
 .editor .ed-fern-tools .secondary{min-height:36px;padding:5px 10px;margin:0;font-size:12px;width:auto}
 .editor .ed-add .ed-thumb{width:45px;height:45px}

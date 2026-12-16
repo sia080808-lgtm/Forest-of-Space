@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """대숲 배치(placement.json)를 월드 좌표의 JS 모듈로 옮긴다.
 
-원본은 3840 x 5193 소스 픽셀이고, 대숲은 입구 y -0.83에서 북쪽 y -3.83까지 이어진다.
+원본은 3840 x 5193 소스 픽셀이고, 대숲은 입구 y -0.43에서 북쪽 y -3.43까지 이어진다.
 밑동 y 순으로 정렬해 그리는 순서가 곧 앞뒤가 되게 한다.
 
   python3 tools/bake-bamboo-placement.py
@@ -11,7 +11,7 @@ import json,os
 DIR='app/src/main/assets/web/assets/forest/regions/bamboo-grove'
 OUT='app/src/main/assets/web/bamboo-placement.js'
 X0,X1=-0.25,3.30
-ENTRY_Y,NORTH_Y=-.83,-3.83
+ENTRY_Y,NORTH_Y=-.43,-3.43
 SW,SH=3840,5193
 
 wx=lambda px:round(X0+px/SW*(X1-X0),4)
