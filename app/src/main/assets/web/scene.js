@@ -882,33 +882,74 @@ class ForestScene {
   }
   c.restore();
  }
- // Both layers share the same world coordinates and regional feathering. Camera position only culls.
- regionalWindFrame(s,view,cal){
-  const time=this.phase||0,bearing=s.weather.wind_dir||0;
-  const last=this.regionWindBearing;
-  let angle=bearing;
-  if(last&&time>=last.time){
-   const offset=bearing-last.angle,turn=Math.atan2(Math.sin(offset),Math.cos(offset));
-   angle=last.angle+turn*(1-Math.exp(-Math.min(.12,time-last.time)*3));
-  }
-  this.regionWindBearing={angle,time};
-  return ForestEffects.windParticles(s,view,time,cal,{headingX:Math.cos(angle),headingY:Math.sin(angle)});
- }
- drawRegionalWind(c,w,h,front,frame){
+ // The original breeze is a screen-space pass. A leaf keeps its path through a border
+ // and only its art changes with the ground below it.
+ classicWind(c,base,w,h,s,cal){
+  if(!cal||s.settings.reducedMotion)return;
+  const W=Forest.World,forest=W.REGIONS.forest,band=W.BAMBOO_BAND;
+  const north=W.areaOpen(s,'lower'),meadow=W.areaOpen(s,'meadow'),zones=ForestEffects.windRegions(s);
+  const mossZone=zones[0],meadowZone=zones.find(zone=>zone.id==='meadow');
+  const blend=(a,b,value)=>gentle((value-a)/(b-a));
+  const northMix=y=>north?blend(band.y1-.04,forest.y0+.035,y):+(y>=forest.y0);
+  const mossWeight=(x,y)=>x>=forest.x0&&x<=forest.x1?
+   northMix(y)*(1-blend(forest.y1-.07,forest.y1,y))*(1-blend(forest.x1-.075,forest.x1,x)):0;
+  const bambooWeight=(x,y)=>north&&x>=band.x0&&x<=band.x1&&y>=band.y0?1-northMix(y):0;
+  const rain=ForestEnvironment.precipitation(s,'rain')||0,wind=s.weather?.wind||0,t=this.phase||0;
+  const autumn=cal.id==='autumn'?cal.blend:cal.prev==='autumn'&&cal.blend<1?1-cal.blend:0;
+  const blossom=Math.max(0,...Forest.Trees.active(s).filter(q=>
+   W.areaContains(s,q)&&ForestEffects.windWeight(mossZone,q.x,q.y)>0).map(Forest.Trees.blossoms));
+  const spring=ForestEffects.airbornePetals(s,cal)*blossom;
+  const amount=Math.max(spring,autumn);
+  const mossArt=spring>=autumn?['cherry-1','cherry-2']:['maple-1','ginkgo-1','maple-2','ginkgo-2'];
+  const dry=cal.id==='winter',fall=cal.id==='autumn';
+  const bambooArt=dry?'bamboo-dry':fall?'bamboo-ochre':'bamboo-green';
+  const meadowArt=dry?'grass-winter-fluff':fall?'grass-fluff':'grass-green';
   const art=globalThis.ForestRegionWindArt;
-  if(!art)return;
-  for(const p of frame??[]){
-   if(p.front!==front)continue;
-   const paint=(kind,opacity)=>{
-    if(opacity<=.005)return;
-    // Keep the old on-screen scale when the world camera zooms in.
-    const tuft=kind.endsWith('-fluff');
-    const size=(p.size+(tuft?6:kind==='petal'?-2:0))/this.camera.scale;
-    art.paint(c,this.assets,kind,p.x*w,p.y*h,size,p.angle,
-     tuft?.62+p.squash*.38:p.squash,tuft?opacity*1.2:opacity,p.index);
-   };
-   paint(p.previous,p.opacity*(1-p.mix));
-   paint(p.kind,p.opacity*p.mix);
+  const camera=this.camera,assets=this.assets;
+  const sample=ForestEffects.classicGustFrame(this.vw,camera.visibleHeight,t,rain,wind);
+  c.save();c.setTransform(base);
+  const alpha=c.globalAlpha;
+  for(const gust of sample){
+   const point=camera.world(gust.x,gust.y);
+   const mw=amount?mossWeight(point.x,point.y):0;
+   if(mw>0){
+    const im=assets['prop_'+mossArt[Math.floor(gust.variant*mossArt.length)]];
+    if(im){
+     const size=(spring>=autumn?8:10)+gust.size*5,k=size/Math.max(im.width,im.height);
+     c.save();c.globalAlpha*=amount*.9*mw;c.translate(gust.x,gust.y);c.rotate(gust.angle);
+     c.scale(1,gust.squash);
+     c.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);c.restore();
+    }
+   }
+   if(!art)continue;
+   const bw=bambooWeight(point.x,point.y);
+   const gw=meadow&&meadowZone?ForestEffects.windWeight(meadowZone,point.x,point.y):0;
+   if(bw>0)
+    art.paint(c,assets,bambooArt,gust.x,gust.y,10+gust.size*5,gust.angle,gust.squash,.9*bw,gust.i);
+   if(gw>0){
+    const tuft=meadowArt.endsWith('-fluff');
+    const loose=tuft&&gust.variant<.55;
+    const kind=loose?(dry?'grass-winter-silk':'grass-silk'):meadowArt;
+    const size=loose?9+gust.size*4:tuft?
+     (gust.variant>.91?14+gust.size*3:9+gust.size*4):10+gust.size*5;
+    art.paint(c,assets,kind,gust.x,gust.y,size,gust.angle,
+     tuft&&!loose?.62+gust.squash*.38:gust.squash,Math.min(1,gw*(tuft?1.08:.9)),gust.i);
+   }
+  }
+  c.restore();
+
+  // The early build also had a separate light, rolling atlas leaf in ordinary wind.
+  if(wind>=40&&assets.terrain){
+   const seeds=wind>=70?12:5;
+   c.save();c.globalAlpha=alpha;
+   for(let i=0;i<seeds;i++){
+    const x=((i*93.7+t*wind*.6)%w+w)%w,y=(i*71.3+Math.sin(t+i)*14)%h;
+    const weight=mossWeight(x/w,y/h);
+    if(weight<=0)continue;
+    c.save();c.translate(x,y);c.rotate(t*(.5+i%3)+i);c.globalAlpha*=.35*weight;
+    c.drawImage(assets.terrain,733,689,132,68,-4,-2,8,4);c.restore();
+   }
+   c.restore();
   }
  }
 
@@ -5478,8 +5519,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(creekWaterPath&&this.assets.frame&&s.settings?.showFrame!==false&&Forest.World.streamIce(s)>=.975)
    this.streamPreview.clipFrameToBanks(c,w,h,view,creekWaterPath);
   this.drawFrame(c,base);c.restore();
-  const windFrame=this.regionalWindFrame(s,view,cal);
-  enter();this.drawRegionalWind(c,w,h,false,windFrame);this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);
+  enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);
   for(const f of this.visibleShelters(s))paintOnGround(f,()=>{
    const adding=f===this.facilityPreview&&!s.shelters.facilities.some(q=>q.id===f.id);
    if(adding){c.save();c.globalAlpha=.65;}
@@ -6148,7 +6188,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     this.drawLookMarker(c,this.destinationMark.point,1-(this.destinationMark.until-this.phase)/3);
   }
   this.drawBambooAir(c,w,h,s,view);
-  this.drawRegionalWind(c,w,h,true,windFrame);
+  this.classicWind(c,base,w,h,s,cal);
   this.petalsFromBranch(c,base);this.shelterDebug();c.restore();
   ForestEffects.rain(c,s,this.vw,this.vh,phase);
   ForestEffects.snowfall(c,s,this.vw,this.vh,phase);

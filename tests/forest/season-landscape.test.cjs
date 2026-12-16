@@ -16,7 +16,7 @@ test('SE-17 seasonal pictures for every object picture and the season props exis
  for(const n of ['frame','shade-plant','shade-ground','terrain','shelter-art',...[1,2,3,4,5,6].map(i=>'fern-'+i)])for(const se of ['spring','autumn','winter'])a.ok(fs.statSync(path.join(dir,n+'-'+se+'.png')).size>500,n+se);
  for(const se of ['spring','autumn','winter'])a.ok(fs.statSync(path.join(dir,'garden-dry-'+se+'.jpg')).size>1000);
  for(const n of ['sprout-1','sprout-2','sprout-3','blossom','maple-1','maple-2','ginkgo-1','ginkgo-2','snow-1','snow-2'])a.ok(fs.statSync(path.join(dir,'props',n+'.png')).size>200,n);
- const scene=fs.readFileSync(path.join(web,'scene.js'),'utf8');for(const k of ['seasonProps','drawRegionalWind','petalsFromBranch','snowCover','springSeason','footprint','drawPrints'])a.match(scene,new RegExp(k+'\\('));
+ const scene=fs.readFileSync(path.join(web,'scene.js'),'utf8');for(const k of ['seasonProps','classicWind','petalsFromBranch','snowCover','springSeason','footprint','drawPrints'])a.match(scene,new RegExp(k+'\\('));
 });
 
 test('SE-18 each season has its own music (summer keeps the original tracks), day and night, full mixes',()=>{
