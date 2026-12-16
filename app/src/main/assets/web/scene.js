@@ -891,8 +891,10 @@ class ForestScene {
   const mossZone=zones[0],meadowZone=zones.find(zone=>zone.id==='meadow');
   const blend=(a,b,value)=>gentle((value-a)/(b-a));
   const northMix=y=>north?blend(band.y1-.04,forest.y0+.035,y):+(y>=forest.y0);
-  const mossWeight=(x,y)=>x>=forest.x0&&x<=forest.x1?
-   northMix(y)*(1-blend(forest.y1-.07,forest.y1,y))*(1-blend(forest.x1-.075,forest.x1,x)):0;
+  // The lake shares the forest's wind. The shoreline does not clip screen-space leaves.
+  const east=W.areaOpen(s,'lakeshore')?W.REGIONS.lakeshore.x1:forest.x1;
+  const mossWeight=(x,y)=>x>=forest.x0&&x<=east?
+   northMix(y)*(1-blend(forest.y1-.07,forest.y1,y)):0;
   const bambooWeight=(x,y)=>north&&x>=band.x0&&x<=band.x1&&y>=band.y0?1-northMix(y):0;
   const rain=ForestEnvironment.precipitation(s,'rain')||0,wind=s.weather?.wind||0,t=this.phase||0;
   const autumn=cal.id==='autumn'?cal.blend:cal.prev==='autumn'&&cal.blend<1?1-cal.blend:0;
@@ -908,7 +910,6 @@ class ForestScene {
   const camera=this.camera,assets=this.assets;
   const sample=ForestEffects.classicGustFrame(this.vw,camera.visibleHeight,t,rain,wind);
   c.save();c.setTransform(base);
-  const alpha=c.globalAlpha;
   for(const gust of sample){
    const point=camera.world(gust.x,gust.y);
    const mw=amount?mossWeight(point.x,point.y):0;
@@ -941,10 +942,11 @@ class ForestScene {
   // The early build also had a separate light, rolling atlas leaf in ordinary wind.
   if(wind>=40&&assets.terrain){
    const seeds=wind>=70?12:5;
-   c.save();c.globalAlpha=alpha;
+   c.save();c.setTransform(base);
    for(let i=0;i<seeds;i++){
-    const x=((i*93.7+t*wind*.6)%w+w)%w,y=(i*71.3+Math.sin(t+i)*14)%h;
-    const weight=mossWeight(x/w,y/h);
+    const x=((i*93.7+t*wind*.6)%w+w)%w/w*this.vw;
+    const y=((i*71.3+Math.sin(t+i)*14)%h)/h*camera.visibleHeight;
+    const point=camera.world(x,y),weight=mossWeight(point.x,point.y);
     if(weight<=0)continue;
     c.save();c.translate(x,y);c.rotate(t*(.5+i%3)+i);c.globalAlpha*=.35*weight;
     c.drawImage(assets.terrain,733,689,132,68,-4,-2,8,4);c.restore();
