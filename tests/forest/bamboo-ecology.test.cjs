@@ -60,16 +60,29 @@ test('a real bamboo flight lands once, forms a pile on the fifth leaf, and yield
  L.validate(s);
 });
 
-test('the spring collects and overflows only the water entered in its ledger',()=>{
- const s=grove(),before=s.ledger.spring??0,oldOutflow=s.ledger.outflow??0;
- for(let i=0;i<240;i++){s.worldTick++;B.cycleStep(s);}
- const q=B.spring(s);
- a.equal(q.water,B.SPRING.capacity);
- a.ok(q.pouredAt<s.worldTick);
- a.ok(Math.abs(q.water+q.cup-(s.ledger.spring-before)+(s.ledger.outflow-oldOutflow))<1e-8);
- B.validateSpring(s);
- const restored=F.migrate(F.clone(s));
- a.deepEqual(B.spring(restored),q);
+test('the bamboo basin follows the spring upgrade capacity and accounts for overflow',()=>{
+ const s=grove();
+ Object.assign(s.objects.upgrades.spring,{unlocked:3});
+ for(const capacity of [60,90,120]){
+  a.equal(B.springSite(s).capacity,s.spring.capacity);
+  a.equal(B.springSite(s).capacity,capacity);
+  const basin=B.springState(s);
+  const startingWater=capacity-.25;
+  Object.assign(basin,{water:startingWater,cup:0});
+  const before=s.ledger.spring??0,oldOutflow=s.ledger.outflow??0;
+  for(let i=0;i<35;i++){s.worldTick++;B.cycleStep(s);}
+  a.equal(basin.water,capacity);
+  a.ok(s.ledger.outflow>oldOutflow);
+  a.ok(Math.abs(basin.water-startingWater+basin.cup-(s.ledger.spring-before)+(s.ledger.outflow-oldOutflow))<1e-8);
+  B.validateSpring(s);
+  const restored=F.migrate(F.clone(s));
+  a.deepEqual(B.spring(restored),basin);
+  a.equal(B.springSite(restored).capacity,capacity);
+  if(capacity<120){
+   F.Objects.upgrade(s,'spring');
+   a.equal(basin.water,capacity,'upgrading adds room without adding any water');
+  }
+ }
 });
 
 test('the bamboo water basin moves its drinking spot, preserves water in storage and works after reload',()=>{
