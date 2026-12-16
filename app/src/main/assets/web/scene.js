@@ -800,13 +800,8 @@ class ForestScene {
  }
  // a soft patch of lying snow on open ground: paper-white wash with a faint cool grey ink edge (irregular, 3 lobes)
  snowPatch(c,x,y,r,i){c.save();for(let k=0;k<3;k++){const ox=Math.cos(i*1.7+k*2.1)*r*.45,oy=Math.sin(i*2.3+k*1.3)*r*.12,rr=r*(.55+.25*((i+k)%3)/2),g=c.createRadialGradient(x+ox,y+oy,0,x+ox,y+oy,rr);g.addColorStop(0,'rgba(251,251,248,.92)');g.addColorStop(.72,'rgba(246,247,245,.78)');g.addColorStop(.9,'rgba(200,206,210,.22)');g.addColorStop(1,'rgba(200,206,210,0)');c.save();c.translate(x+ox,y+oy);c.scale(1,.34);c.translate(-x-ox,-y-oy);c.fillStyle=g;c.beginPath();c.arc(x+ox,y+oy,rr,0,Math.PI*2);c.fill();c.restore();}c.restore();}
- airbornePetals(cal){
-  const art=globalThis.ForestSeasonArt;
-  const amount=seasonAmount(cal,'spring');
-  return amount*(art&&Number.isFinite(cal?.into)?art.style(cal,'flying')*art.springPetals(this.state()):1);
- }
  petalsFromBranch(c,base){
-  const s=this.state(),sp=this.airbornePetals(this.cal()),art=globalThis.ForestSeasonArt;
+  const s=this.state(),sp=ForestEffects.airbornePetals(s,this.cal()),art=globalThis.ForestSeasonArt;
   if(!art||s.settings.reducedMotion||sp<=0)return;
   const cam=this.camera,t=this.phase||0,scale=cam.scale;
   const viewH=cam.visibleHeight,wind=s.weather.wind||0,heading=Math.cos(s.weather.wind_dir||0);
@@ -845,11 +840,7 @@ class ForestScene {
    angle=last.angle+turn*(1-Math.exp(-Math.min(.12,time-last.time)*3));
   }
   this.regionWindBearing={angle,time};
-  const seasonArt=globalThis.ForestSeasonArt;
-  // An open forest can catch petals on the wind even when the local trees are too young to blossom.
-  // Keep the delay for snowmelt, while green foliage fills the early-season breeze.
-  const petals=seasonArt?.springPetals(s)??1;
-  return ForestEffects.windParticles(s,view,time,cal,{petals,headingX:Math.cos(angle),headingY:Math.sin(angle)});
+  return ForestEffects.windParticles(s,view,time,cal,{headingX:Math.cos(angle),headingY:Math.sin(angle)});
  }
  drawRegionalWind(c,w,h,front,frame){
   const art=globalThis.ForestRegionWindArt;

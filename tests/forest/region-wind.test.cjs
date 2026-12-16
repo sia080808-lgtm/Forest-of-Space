@@ -18,19 +18,40 @@ const landscape=()=>{
 const season=id=>({id,prev:id,blend:1});
 const kinds=(frame,region)=>new Set(frame.filter(p=>p.region===region).map(p=>p.kind));
 
-test('a warm spring day one has airborne petals without a mature cherry, and summer has green leaves',()=>{
+test('spring wind keeps green leaves until cherries bloom, and summer has green leaves',()=>{
  const s=earlyForest();
  a.equal(F.Trees.active(s).some(F.Trees.blossoms),false);
  const state=F.clone(s);
  const spring=Fx.windParticles(s,null,21.5,F.Environment.calendar(s));
- a.ok(kinds(spring,'moss').has('petal'));
- a.ok(kinds(spring,'moss').has('moss-green'));
- a.ok(spring.every(p=>p.region==='moss'));
- const snow=Fx.windParticles(s,null,21.5,season('spring'),{petals:0});
- a.ok(snow.length>0&&snow.every(p=>p.kind==='moss-green'));
+ a.ok(spring.length>0&&spring.every(p=>p.region==='moss'&&p.kind==='moss-green'));
  const summer=Fx.windParticles(s,null,21.5,season('summer'));
  a.ok(summer.length>0&&summer.every(p=>p.kind==='moss-green'));
  a.deepEqual(s,state);
+ s.worldTick=1750;
+ const tree={id:'cherry-1',x:.42,y:.30,growthAge:0};
+ s.world.trees=[tree];
+ const frame=()=>Fx.windParticles(s,null,21.5,F.Environment.calendar(s));
+ a.deepEqual(kinds(frame(),'moss'),new Set(['moss-green']));
+ tree.growthAge=F.Trees.MATURE_AGE;
+ a.ok(kinds(frame(),'moss').has('petal'));
+ tree.stored=true;
+ a.deepEqual(kinds(frame(),'moss'),new Set(['moss-green']));
+});
+
+test('windblown petals from a blooming cherry wait until the ground thaws and petals can fall',()=>{
+ const s=earlyForest();
+ s.worldTick=1750;
+ s.world.trees=[{id:'cherry-1',x:.42,y:.30,growthAge:F.Trees.MATURE_AGE}];
+ const patch=s.patches.find(p=>p.exposure>0);
+ patch.snowWater=patch.exposure*12*.54;
+ const frame=()=>Fx.windParticles(s,null,21.5,F.Environment.calendar(s));
+ a.deepEqual(kinds(frame(),'moss'),new Set(['moss-green']));
+ patch.snowWater=0;
+ s.environment.cherryThawTick=++s.worldTick;
+ s.worldTick+=110;
+ a.deepEqual(kinds(frame(),'moss'),new Set(['moss-green']));
+ s.worldTick+=170;
+ a.ok(kinds(frame(),'moss').has('petal'));
 });
 
 test('autumn and winter wind contain the corresponding moss, bamboo and silvergrass motifs',()=>{

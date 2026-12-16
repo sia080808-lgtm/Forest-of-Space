@@ -161,13 +161,29 @@ function windWeight(zone,x,y){
  return smooth(zone.x0,zone.x0+zone.west,x)*(1-smooth(zone.x1-zone.east,zone.x1,x))*
   smooth(zone.y0,zone.y0+zone.north,y)*(1-smooth(zone.y1-zone.south,zone.y1,y));
 }
+function airbornePetals(s,cal){
+ const blend=unit(cal?.blend??1);
+ const spring=cal?.id==='spring'?blend:cal?.prev==='spring'?1-blend:0;
+ if(!spring)return 0;
+ const art=typeof module==='object'?require('./season-art.js'):globalThis.ForestSeasonArt;
+ return art?spring*(Number.isFinite(cal.into)?art.style(cal,'flying'):1)*art.springPetals(s):0;
+}
+function windPetals(s,cal,W){
+ const season=airbornePetals(s,cal);
+ if(!season)return 0;
+ const trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
+ let blossom=0;
+ for(const tree of trees.active(s))if(W.areaContains(s,tree))
+  blossom=Math.max(blossom,trees.blossoms(tree));
+ return season*blossom;
+}
 function windKind(region,season,seed,petals){
  const types=windKinds[region][season]??windKinds[region].summer;
  const kind=types[Math.floor(types.length*seed.variety)];
- return kind==='petal'&&seed.size>petals?'moss-green':kind;
+ return kind==='petal'&&seed.size>=petals?'moss-green':kind;
 }
 function windParticles(s,view,time,cal,{
- front,petals=1,headingX=Math.cos(s.weather.wind_dir??0),headingY=Math.sin(s.weather.wind_dir??0)
+ front,headingX=Math.cos(s.weather.wind_dir??0),headingY=Math.sin(s.weather.wind_dir??0)
 }={}){
  if(!cal||s.settings.reducedMotion)return [];
  const rain=environment().precipitation(s,'rain');
@@ -180,6 +196,7 @@ function windParticles(s,view,time,cal,{
   if(view&&(zone.x1<view.x0||zone.x0>view.x1||zone.y1<view.y0||zone.y0>view.y1))continue;
   const strength=Math.max(gust,zone.id==='moss'?.13*passive:0);
   if(strength<=0)continue;
+  const petals=zone.id==='moss'?windPetals(s,cal,windWorld()):0;
   const width=zone.x1-zone.x0,depth=zone.y1-zone.y0;
   for(const p of breezeSeeds[zone.field]){
    if(front!==undefined&&p.front!==front)continue;
@@ -687,5 +704,5 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  c.restore();
  return includeFloor;
 }
-return {canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,windParticles,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon};
+return {canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,windParticles,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon};
 });
