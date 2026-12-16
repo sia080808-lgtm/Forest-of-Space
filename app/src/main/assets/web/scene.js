@@ -901,11 +901,14 @@ class ForestScene {
    northMix(y)*(1-blend(meadowStart,meadowFull,y)):0;
   const bambooWeight=(x,y)=>north&&x>=band.x0&&x<=band.x1&&y>=band.y0?1-northMix(y):0;
   const rain=ForestEnvironment.precipitation(s,'rain')||0,wind=s.weather?.wind||0,t=this.phase||0;
-  const autumn=cal.id==='autumn'?cal.blend:cal.prev==='autumn'&&cal.blend<1?1-cal.blend:0;
-  const blossom=Math.max(0,...Forest.Trees.active(s).filter(q=>
-   W.areaContains(s,q)&&ForestEffects.windWeight(mossZone,q.x,q.y)>0).map(Forest.Trees.blossoms));
-  const spring=ForestEffects.airbornePetals(s,cal)*blossom;
+  const autumn=seasonAmount(cal,'autumn');
+  const petalTime=ForestEffects.airbornePetals(s,cal);
+  const blossom=petalTime>0?Math.max(0,...Forest.Trees.active(s).filter(q=>
+   W.areaContains(s,q)&&ForestEffects.windWeight(mossZone,q.x,q.y)>0).map(Forest.Trees.blossoms)):0;
+  const spring=petalTime*blossom;
   const amount=Math.max(spring,autumn);
+  const foliage=spring>0?0:1-autumn;
+  const winter=seasonAmount(cal,'winter');
   const mossArt=spring>=autumn?['cherry-1','cherry-2']:['maple-1','ginkgo-1','maple-2','ginkgo-2'];
   const dry=cal.id==='winter',fall=cal.id==='autumn';
   const bambooArt=dry?'bamboo-dry':fall?'bamboo-ochre':'bamboo-green';
@@ -916,8 +919,8 @@ class ForestScene {
   c.save();c.setTransform(base);
   for(const gust of sample){
    const point=camera.world(gust.x,gust.y);
-   const mw=amount?mossWeight(point.x,point.y):0;
-   if(mw>0){
+   const mw=mossWeight(point.x,point.y);
+   if(mw>0&&amount>0){
     const im=assets['prop_'+mossArt[Math.floor(gust.variant*mossArt.length)]];
     if(im){
      const size=(spring>=autumn?8:10)+gust.size*5,k=size/Math.max(im.width,im.height);
@@ -927,6 +930,14 @@ class ForestScene {
     }
    }
    if(!art)continue;
+   const plain=.9*mw*foliage;
+   if(plain>0){
+    const size=10+gust.size*5;
+    if(winter<1)
+     art.paint(c,assets,'moss-green',gust.x,gust.y,size,gust.angle,gust.squash,plain*(1-winter),gust.i);
+    if(winter>0)
+     art.paint(c,assets,'moss-dry',gust.x,gust.y,size,gust.angle,gust.squash,plain*winter,gust.i);
+   }
    const bw=bambooWeight(point.x,point.y);
    const gw=meadowZone?ForestEffects.windWeight(meadowZone,point.x,point.y):0;
    if(bw>0)
@@ -934,17 +945,18 @@ class ForestScene {
    if(gw>0){
     const tuft=meadowArt.endsWith('-fluff');
     const loose=tuft&&gust.variant<.55;
-    const kind=loose?(dry?'grass-winter-silk':'grass-silk'):meadowArt;
+    const kind=loose?(dry?'grass-winter-silk':'grass-silk'):
+     !tuft&&gust.variant<.38?'grass-green-fiber':meadowArt;
     const size=loose?9+gust.size*4:tuft?
-     (gust.variant>.91?14+gust.size*3:9+gust.size*4):10+gust.size*5;
+     (gust.variant>.91?14+gust.size*3:9+gust.size*4):9+gust.size*4;
     art.paint(c,assets,kind,gust.x,gust.y,size,gust.angle,
      tuft&&!loose?.62+gust.squash*.38:gust.squash,Math.min(1,gw*(tuft?1.08:.9)),gust.i);
    }
   }
   c.restore();
 
-  // The early build also had a separate light, rolling atlas leaf in ordinary wind.
-  if(wind>=40&&assets.terrain){
+  // Preserve the small companion leaves for the original autumn and cherry gusts.
+  if(amount>0&&wind>=40&&assets.terrain){
    const seeds=wind>=70?12:5;
    c.save();c.setTransform(base);
    for(let i=0;i<seeds;i++){

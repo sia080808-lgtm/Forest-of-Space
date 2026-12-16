@@ -76,7 +76,7 @@ test('fall and winter meadow gusts draw loose silk and two sizes of clump on the
   a.deepEqual(drawn.map(p=>p.size),[11,11,15.5]);
   for(const p of drawn)a.deepEqual([p.x,p.y,p.angle],[sample.x,sample.y,sample.angle]);
  }
- a.ok(f.paint(season('summer')).every(p=>p.kind==='grass-green'));
+ a.deepEqual(f.paint(season('summer')).map(p=>p.kind),['grass-green-fiber','grass-green','grass-green']);
 });
 
 test('moss windblown petals require a mature, local blooming cherry and thawed ground',()=>{
@@ -85,22 +85,22 @@ test('moss windblown petals require a mature, local blooming cherry and thawed g
  const tree={id:'cherry-1',x:.42,y:.30,growthAge:0};
  s.world.trees=[tree];
  const paint=()=>f.paint(F.Environment.calendar(s));
- a.deepEqual(paint(),[]);
+ a.ok(paint().every(p=>p.kind==='moss-green'));
  tree.growthAge=F.Trees.MATURE_AGE;
- a.ok(paint().some(p=>p.kind.startsWith('cherry-')));
+ a.ok(paint().length>0&&paint().every(p=>p.kind.startsWith('cherry-')));
  tree.y=1.9;
- a.deepEqual(paint(),[]);
+ a.ok(paint().every(p=>p.kind==='moss-green'));
  tree.y=.30;
  const patch=s.patches.find(p=>p.exposure>0);
  patch.snowWater=patch.exposure*12*.54;
  ++s.worldTick;
- a.deepEqual(paint(),[]);
+ a.ok(paint().every(p=>p.kind==='moss-green'));
  patch.snowWater=0;
  s.environment.cherryThawTick=++s.worldTick;
  s.worldTick+=110;
- a.deepEqual(paint(),[]);
+ a.ok(paint().every(p=>p.kind==='moss-green'));
  s.worldTick+=170;
- a.ok(paint().some(p=>p.kind.startsWith('cherry-')));
+ a.ok(paint().length>0&&paint().every(p=>p.kind.startsWith('cherry-')));
 });
 
 test('autumn gust stays visible through the lakeshore boundary and over open water',()=>{
@@ -115,15 +115,32 @@ test('autumn gust stays visible through the lakeshore boundary and over open wat
  a.deepEqual(f.paint(cal),[]);
 });
 
-test('ordinary summer breeze carries atlas leaves over the lake',()=>{
+test('summer and winter forest leaves use the classic gust instead of atlas-only motion',()=>{
  const f=fixture(),{cx,cy}=F.World.LAKE;
  f.atlas();
  f.position(cx,cy);
- const drawn=f.paint(season('summer'));
- a.equal(drawn.length,5);
- a.ok(drawn.every(p=>p.kind==='atlas'&&p.opacity===.35));
+ for(const [id,kind] of [['summer','moss-green'],['winter','moss-dry'],['spring','moss-green']]){
+  const [leaf,...other]=f.paint(season(id));
+  a.equal(leaf.kind,kind);
+  a.deepEqual([leaf.x,leaf.y,leaf.angle,leaf.squash],[sample.x,sample.y,sample.angle,sample.squash]);
+  a.equal(other.length,0);
+ }
+ const blend=f.paint({id:'winter',prev:'autumn',blend:.5});
+ a.ok(blend.some(p=>p.kind==='moss-dry')&&blend.some(p=>/maple|ginkgo/.test(p.kind)));
  f.s.settings.reducedMotion=true;
  a.deepEqual(f.paint(season('summer')),[]);
+});
+
+test('summer grass silhouettes stay in the meadow and bamboo stays in the grove',()=>{
+ const f=fixture(),cal=season('summer');
+ f.position(1.5,F.World.BAMBOO_BAND.y1-.4);
+ a.deepEqual(f.paint(cal).map(p=>p.kind),['bamboo-green']);
+ f.position(1.5,F.World.SOUTH_STREAM.end);
+ const overlap=f.paint(cal);
+ a.deepEqual(overlap.map(p=>p.kind),['moss-green','grass-green-fiber']);
+ for(const art of overlap)a.deepEqual([art.x,art.y,art.angle],[sample.x,sample.y,sample.angle]);
+ f.position(1.5,4);
+ a.deepEqual(f.paint(cal).map(p=>p.kind),['grass-green-fiber']);
 });
 
 test('classic moss wind continues across the southern approach and actual creek water',()=>{
@@ -137,7 +154,7 @@ test('classic moss wind continues across the southern approach and actual creek 
   a.deepEqual(f.paint(cal),full);
  }
  f.atlas();
- a.equal(f.paint(season('summer')).length,5);
+ a.deepEqual(f.paint(season('summer')).map(p=>p.kind),['moss-green']);
  A.run(F,f.s,'area','meadow',false);
  a.deepEqual(f.paint(cal).filter(p=>p.kind!=='atlas'),full);
  f.position(inCreek.x,F.World.SOUTH_STREAM.end+.12);
