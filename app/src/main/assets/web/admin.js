@@ -189,7 +189,7 @@ function area(F,s,id,on){
   }
   if(id==='creek'&&!W.streamPreviewOpen(next)){next.world.creekDiscovered??=false;F.discoverCreek(next);}
   if(id==='meadow')next.world.southScrollPreview=true;
-  if(id==='lower')next.world.lowerScrollPreview=true;
+  if(id==='lower'){next.world.lowerScrollPreview=true;W.BambooFerns.seed(next);}
  }else if(W.areaOpen(s,id))closed.add(id);
  if(closed.size)next.world.adminClosedAreas=W.ADMIN_AREAS.filter(key=>closed.has(key));
  else delete next.world.adminClosedAreas;

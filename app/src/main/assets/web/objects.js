@@ -903,6 +903,8 @@ function areaConditions(s,p){
   row[id]+=amount;
  };
  for(const z of springs(s))if(z.water>=1||z.snowWater>eps)resource('water',z,Math.min(2,z.water+z.snowWater),{x:z.x,y:z.y+.16});
+ const basin=Bamboo.spring(s),site=Bamboo.SPRING;
+ if(basin?.water>=.5)resource('water',site,Math.min(basin.water,2),{x:site.drinkX,y:site.drinkY});
  if(World.liquidLake(s))areas.lakeshore.water=2;
  for(const z of dep('skills').puddles(s))if(z.W>=.5)resource('water',z,Math.min(z.W,2));
  if(!MeadowPuddles.frozen(s))for(const z of MeadowPuddles.active(s))if(z.water>=.35)
@@ -1278,7 +1280,9 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
  if(t.lake==='drink'){const n=Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B));p.B+=n;s.ledger.lake=(s.ledger.lake||0)+n;
   if(p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){delete p.stroll;p.objectNeeds??=needs(p);p.objectNeeds.water=false;p.justDrank=p.B>=LAKE_DRINK.target-eps;p.drinkCycle=false;p.nextObjectChoice=s.worldTick;}return {kind:n>0?'drink':'idle',water:n,distance:0};}
  if(t.puddle){
-  const d=meadow?basin:isLog(t.puddle)?Bamboo.log(s,t.puddle):dep('skills').puddles(s).find(x=>x.id===t.puddle),key=meadow||isLog(t.puddle)?'water':'W';
+  const bambooSpring=Bamboo.isSpring(t.puddle);
+  const d=meadow?basin:bambooSpring?Bamboo.spring(s):isLog(t.puddle)?Bamboo.log(s,t.puddle):dep('skills').puddles(s).find(x=>x.id===t.puddle);
+  const key=meadow||bambooSpring||isLog(t.puddle)?'water':'W';
   const n=d?Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B,d[key])):0;
   if(d){d[key]-=n;p.B+=n;}
   if(!d||d[key]<=eps||p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){
@@ -1347,8 +1351,12 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
  if(p.shelter?.phase&&p.shelter.phase!=='outside')return false;
  const Space=dep('spatial'),sp=nearestSpring(s,p),springDistance=Math.hypot(sp.x-p.x,sp.y-p.y),resident=inMeadow(s,p);
  const pools=meadowOnly?[]:dep('skills').puddles(s).filter(d=>d.W>=.5&&(!forced||d.id===forced));
- // 대숲: 쓰러진 줄기의 끊어진 마디에 고인 빗물
- if(!meadowOnly)pools.push(...Bamboo.logs(s).filter(d=>d.water>=.5&&(!forced||d.id===forced)));
+ // 대숲: 바위 물자리와 쓰러진 줄기에 고인 빗물
+ if(!meadowOnly){
+  pools.push(...Bamboo.logs(s).filter(d=>d.water>=.5&&(!forced||d.id===forced)));
+  const basin=Bamboo.spring(s),site=Bamboo.SPRING;
+  if(basin?.water>=.5&&(!forced||forced===site.id))pools.push({id:site.id,x:site.drinkX,y:site.drinkY});
+ }
  if(!forced&&p.y>=World.SOUTH_STREAM.end-.10&&!MeadowPuddles.frozen(s))
   pools.push(...MeadowPuddles.active(s).filter(d=>d.water>=.35&&(resident||Space.distance(p,d)<.68)));
  const sites=pools.flatMap(d=>{
@@ -2000,6 +2008,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  }
  if(MeadowPuddles.isId(p.stroll?.puddle)&&!t)return '가까운 빗물 웅덩이로 가고 있어요';
  if(isLog(p.stroll?.puddle)&&!t)return '쓰러진 대나무에 고인 물로 가고 있어요';
+ if(Bamboo.isSpring(p.stroll?.puddle)&&!t)return '대숲 물자리로 가고 있어요';
  if(p.stroll?.lake&&!t)return p.stroll.arrivedAt==null?'목이 말라 호수 물가로 가고 있어요':'호수 물가에서 물을 마시고 있어요';
  if(p.stroll?.windMeadow&&!t){
   const r=p.stroll;

@@ -218,10 +218,13 @@ function snowPaper(bounds,extent,width,height){
  }
  return {art,ctx,pixels,powder,specks,threshold,column,fraction,edge,extent,nx,ny,depth:new Float32Array((nx+1)*(ny+1))};
 }
-function snowDepth(map,sources,thaw){
+function snowDepth(map,sources,thaw,bamboo){
  const {extent,nx,ny,depth}=map;
  for(let j=0,index=0;j<=ny;j++)for(let i=0;i<=nx;i++,index++){
   const x=mix(extent.x0,extent.x1,i/nx),y=mix(extent.y0,extent.y1,j/ny);
+  const grove=bamboo&&y<-.36?1-smooth(-.91,-.36,y):0;
+  const north=grove?bamboo(x,y):0;
+  if(grove===1){depth[index]=north;continue;}
   let amount=0,weight=0,nearest=Infinity,local=0;
   for(const p of sources){
    const d=(p.x-x)**2+((p.y-y)*1.55)**2,k=1/(.012+d)**1.65;
@@ -230,7 +233,7 @@ function snowDepth(map,sources,thaw){
   }
   const settled=mix(amount/weight,local,.22*(1-smooth(.007,.06,nearest)));
   const openSoil=thaw ? .22*smooth(.074,.58,nearest)*(1-.5*smooth(.55,.99,settled)) : 0;
-  depth[index]=settled*(1-openSoil);
+  depth[index]=mix(settled*(1-openSoil),north,grove);
  }
 }
 function paintSnowPaper(map){
@@ -274,7 +277,16 @@ function groundSnow(c,s,bounds,w,h,thaw=false){
  layer.blanket=smooth(.60,.82,settled);
  const b=layer.extent;
  layer.map??=snowPaper(bounds,b,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
- snowDepth(layer.map,sources,thaw);
+ const W=globalThis.ForestWorld,B=globalThis.ForestBambooGrove;
+ const bamboo=bounds.y0<-.8&&W?.areaOpen(s,'lower')&&B?(x,y)=>{
+  const trail=y<W.BAMBOO_BAND.y1?B.trailX(y):W.bambooConnectorX(y);
+  const side=smooth(.055,.40,Math.abs(x-trail));
+  const drift=snowNoise(x*4.4+y*.6,y*5.8);
+  const pathCover=.72+.24*smooth(.55,.86,settled);
+  const melting=thaw?1-.18*(1-drift):1;
+  return unit(settled*(pathCover+side*(.23+.39*drift))*melting);
+ }:null;
+ snowDepth(layer.map,sources,thaw,bamboo);
  layer.art=layer.map.art;layer.opacity=paintSnowPaper(layer.map);
  return layer;
 }

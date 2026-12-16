@@ -173,9 +173,36 @@ function sprout(s,st,cal,now){
  }
  delete s.world.bambooShoots;
 }
+// A low stone basin catches the spout's water; the cup and the basin are separate volumes.
+const SPRING=Object.freeze({id:'bamboo-stone-spring',x:1.905,y:-2.49,
+ drinkX:1.789,drinkY:-2.467,width:.32,capacity:6,cup:1.6,flow:.053});
+const isSpring=id=>id===SPRING.id;
+const spring=s=>World.areaOpen(s,'lower')?s.world.bambooSpring??null:null;
+function springStep(s){
+ const basin=s.world.bambooSpring??={water:0,cup:0,pouredAt:null};
+ // The seep replenishes the pivoting cup from outside the garden's stored water.
+ const flow=Math.min(SPRING.flow,SPRING.cup-basin.cup);
+ basin.cup+=flow;
+ s.ledger.spring=(s.ledger.spring||0)+flow;
+ if(basin.cup<SPRING.cup-1e-8)return;
+ const kept=Math.min(basin.cup,SPRING.capacity-basin.water);
+ basin.water+=kept;
+ s.ledger.outflow=(s.ledger.outflow||0)+basin.cup-kept;
+ basin.cup=0;
+ basin.pouredAt=s.worldTick;
+}
+function validateSpring(s){
+ const basin=s.world?.bambooSpring;
+ if(basin===undefined)return;
+ if(!basin||!Number.isFinite(basin.water)||basin.water<0||basin.water>SPRING.capacity+1e-8||
+  !Number.isFinite(basin.cup)||basin.cup<0||basin.cup>SPRING.cup+1e-8||
+  basin.pouredAt!==null&&(!Number.isSafeInteger(basin.pouredAt)||basin.pouredAt<0||basin.pouredAt>s.worldTick))
+  throw Error('대숲 물자리 기록을 확인해 주세요.');
+}
 function cycleStep(s){
  const st=cycleOf(s);
  if(!st)return;
+ springStep(s);
  const cal=Env().calendar(s),now=clock(cal);
  if(st.year!==cal.year){
   const first=!st.year;
@@ -239,7 +266,10 @@ function compostSpot(q){
 }
 const log=(s,id)=>logs(s).find(q=>q.id===id)||null;
 // 물 수지에 더해지는 양. 줄기가 삭아 사라질 때 남은 물은 흙으로 돌아간다.
-const water=s=>(s?.world?.bambooCycle?.fallen??[]).reduce((n,q)=>n+(q.water||0),0);
+const water=s=>{
+ const basin=s?.world?.bambooSpring;
+ return (s?.world?.bambooCycle?.fallen??[]).reduce((n,q)=>n+(q.water||0),0)+(basin?.water??0)+(basin?.cup??0);
+};
 function culmState(s){
  const st=s?.world?.bambooCycle;
  if(!st||!World.areaOpen(s,'lower'))return EMPTY;
@@ -305,5 +335,5 @@ const clearing=()=>CLEARING;
 
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
  liveShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
- CYCLE,LOG,cycleStep,culmState,validateCycle,trunks,logs,log,water,isLog,compostSpot,STAGE,trailX};
+ CYCLE,LOG,SPRING,isSpring,spring,validateSpring,cycleStep,culmState,validateCycle,trunks,logs,log,water,isLog,compostSpot,STAGE,trailX};
 });
