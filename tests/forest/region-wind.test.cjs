@@ -125,3 +125,39 @@ test('ordinary summer breeze carries atlas leaves over the lake',()=>{
  f.s.settings.reducedMotion=true;
  a.deepEqual(f.paint(season('summer')),[]);
 });
+
+test('classic moss wind continues across the southern approach and actual creek water',()=>{
+ const f=fixture(),cal=season('autumn');
+ const full=f.paint(cal);
+ a.equal(full.length,1);
+ const inCreek={x:1.65,y:2.44};
+ a.ok(F.World.inStream(f.s,inCreek));
+ for(const point of [{x:1.65,y:1.50},inCreek]){
+  f.position(point.x,point.y);
+  a.deepEqual(f.paint(cal),full);
+ }
+ f.atlas();
+ a.equal(f.paint(season('summer')).length,5);
+ A.run(F,f.s,'area','meadow',false);
+ a.deepEqual(f.paint(cal).filter(p=>p.kind!=='atlas'),full);
+ f.position(inCreek.x,F.World.SOUTH_STREAM.end+.12);
+ a.deepEqual(f.paint(cal),[]);
+});
+
+test('the same gust crossfades continuously between forest leaves and silvergrass',()=>{
+ const f=fixture(),cal=season('autumn'),x=1.60;
+ const band=Fx.windRegions(f.s).find(z=>z.id==='meadow');
+ let previous=0;
+ for(const fraction of [.15,.35,.55,.75]){
+  f.position(x,band.y0+band.north*fraction);
+  const [moss,grass]=f.paint(cal);
+  a.ok(/maple|ginkgo/.test(moss.kind));
+  a.equal(grass.kind,'grass-silk');
+  a.deepEqual([grass.x,grass.y,grass.angle],[sample.x,sample.y,sample.angle]);
+  a.ok(grass.opacity>previous);
+  a.ok(Math.abs(moss.opacity/.9+grass.opacity/1.08-1)<1e-10);
+  previous=grass.opacity;
+ }
+ f.position(x,band.y0+band.north+.22);
+ a.deepEqual(f.paint(cal).map(p=>p.kind),['grass-silk']);
+});

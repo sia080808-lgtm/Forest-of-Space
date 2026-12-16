@@ -887,14 +887,18 @@ class ForestScene {
  classicWind(c,base,w,h,s,cal){
   if(!cal||s.settings.reducedMotion)return;
   const W=Forest.World,forest=W.REGIONS.forest,band=W.BAMBOO_BAND;
-  const north=W.areaOpen(s,'lower'),meadow=W.areaOpen(s,'meadow'),zones=ForestEffects.windRegions(s);
+  const north=W.areaOpen(s,'lower'),zones=ForestEffects.windRegions(s);
   const mossZone=zones[0],meadowZone=zones.find(zone=>zone.id==='meadow');
   const blend=(a,b,value)=>gentle((value-a)/(b-a));
   const northMix=y=>north?blend(band.y1-.04,forest.y0+.035,y):+(y>=forest.y0);
-  // The lake shares the forest's wind. The shoreline does not clip screen-space leaves.
+  // Carry the forest's wind through the open creek. Use the same ramp in reverse
+  // as the meadow's north edge so the two sprites share one uninterrupted flight.
   const east=W.areaOpen(s,'lakeshore')?W.REGIONS.lakeshore.x1:forest.x1;
+  const southEdge=W.areaOpen(s,'south')?W.viewBounds(s).y1:forest.y1;
+  const meadowStart=meadowZone?.y0??southEdge-.07;
+  const meadowFull=meadowZone?meadowStart+meadowZone.north:southEdge;
   const mossWeight=(x,y)=>x>=forest.x0&&x<=east?
-   northMix(y)*(1-blend(forest.y1-.07,forest.y1,y)):0;
+   northMix(y)*(1-blend(meadowStart,meadowFull,y)):0;
   const bambooWeight=(x,y)=>north&&x>=band.x0&&x<=band.x1&&y>=band.y0?1-northMix(y):0;
   const rain=ForestEnvironment.precipitation(s,'rain')||0,wind=s.weather?.wind||0,t=this.phase||0;
   const autumn=cal.id==='autumn'?cal.blend:cal.prev==='autumn'&&cal.blend<1?1-cal.blend:0;
@@ -924,7 +928,7 @@ class ForestScene {
    }
    if(!art)continue;
    const bw=bambooWeight(point.x,point.y);
-   const gw=meadow&&meadowZone?ForestEffects.windWeight(meadowZone,point.x,point.y):0;
+   const gw=meadowZone?ForestEffects.windWeight(meadowZone,point.x,point.y):0;
    if(bw>0)
     art.paint(c,assets,bambooArt,gust.x,gust.y,10+gust.size*5,gust.angle,gust.squash,.9*bw,gust.i);
    if(gw>0){
