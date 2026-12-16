@@ -14,9 +14,7 @@ const pigments={
  'moss-dry':['#c2a46f','#a58755','#796140','#cbb47a'],
  'bamboo-green':['#a8ad72','#829552','#53683c','#b8b980'],
  'bamboo-ochre':['#bcb17a','#ae9a5d','#806f46','#c6b784'],
- 'bamboo-dry':['#bba273','#9b8052','#70593e','#bba374'],
- 'grass-green':['#b0b582','#829469','#65734b','#c4c996'],
- 'grass-dry':['#d0bb8f','#ae945f','#92774a','#d5c293']
+ 'bamboo-dry':['#bba273','#9b8052','#70593e','#bba374']
 };
 const tiles=new Map();
 
@@ -43,17 +41,15 @@ function leafPixels(ctx,w,h,shape,[paper,pigment,edge,rib]){
   ctx.moveTo(25,36);ctx.quadraticCurveTo(32,25,39,18);
   ctx.moveTo(42,29);ctx.quadraticCurveTo(48,39,56,42);
   ctx.moveTo(52,26);ctx.quadraticCurveTo(62,20,64,16);
- }else if(shape==='bamboo'){
-  ctx.moveTo(5,22);ctx.quadraticCurveTo(43,16,77,10);
  }else{
-  ctx.moveTo(5,36);ctx.bezierCurveTo(23,30,48,15,75,9);
+  ctx.moveTo(5,22);ctx.quadraticCurveTo(43,16,77,10);
  }
  ctx.stroke();ctx.restore();
 }
 
 function leaf(kind){
- const shape=kind.startsWith('moss')?'broad':kind.startsWith('bamboo')?'bamboo':'grass';
- const canvas=canvasFactory()(84,shape==='broad'?60:shape==='bamboo'?29:43),ctx=canvas.getContext('2d');
+ const shape=kind.startsWith('moss')?'broad':'bamboo';
+ const canvas=canvasFactory()(84,shape==='broad'?60:29),ctx=canvas.getContext('2d');
  ctx.beginPath();
  if(shape==='broad'){
   ctx.moveTo(6,44);
@@ -62,18 +58,42 @@ function leaf(kind){
   ctx.bezierCurveTo(62,11,74,15,81,19);
   ctx.bezierCurveTo(74,26,71,37,61,43);
   ctx.bezierCurveTo(44,56,25,55,6,44);
- }else if(shape==='bamboo'){
+ }else{
   // Preserve the bowed spear-end silhouette of the existing bamboo litter art.
   ctx.moveTo(3,21);ctx.bezierCurveTo(20,10,33,3,56,5);
   ctx.quadraticCurveTo(69,6,81,11);
   ctx.bezierCurveTo(62,10,53,21,27,23);ctx.quadraticCurveTo(13,24,3,21);
- }else{
-  ctx.moveTo(3,37);ctx.bezierCurveTo(25,30,41,12,63,7);
-  ctx.quadraticCurveTo(75,4,81,8);
-  ctx.bezierCurveTo(66,9,57,14,47,24);ctx.quadraticCurveTo(29,39,3,37);
  }
  ctx.closePath();
  leafPixels(ctx,canvas.width,canvas.height,shape,pigments[kind]);
+ return canvas;
+}
+
+// Fresh silvergrass fragments are folded ribbons and loose fibers before the autumn heads ripen.
+function freshGrass(fiber){
+ const canvas=canvasFactory()(76,56),ctx=canvas.getContext('2d');
+ ctx.lineCap='round';
+ ctx.lineJoin='round';
+ if(!fiber){
+  ctx.beginPath();
+  ctx.moveTo(5,47);
+  ctx.bezierCurveTo(19,47,24,25,29,16);
+  ctx.quadraticCurveTo(33,8,42,13);
+  ctx.bezierCurveTo(57,24,56,33,70,28);
+  ctx.bezierCurveTo(57,42,49,28,39,23);
+  ctx.quadraticCurveTo(35,16,32,22);
+  ctx.bezierCurveTo(23,39,20,52,5,47);
+  const paint=ctx.createLinearGradient(25,9,48,46);
+  paint.addColorStop(0,'#d2d6a3');paint.addColorStop(.47,'#8d9e63');paint.addColorStop(1,'#72804f');
+  ctx.fillStyle=paint;ctx.fill();
+  ctx.strokeStyle='#7e895c';ctx.lineWidth=1.15;ctx.stroke();
+ }
+ ctx.beginPath();
+ ctx.moveTo(fiber?7:15,fiber?39:50);
+ ctx.bezierCurveTo(32,52,33,23,47,20);
+ ctx.quadraticCurveTo(55,18,69,23);
+ ctx.strokeStyle='rgba(103,117,74,.72)';ctx.lineWidth=fiber?3.7:2.4;ctx.stroke();
+ ctx.strokeStyle='#cdd4a3';ctx.lineWidth=fiber?2.1:1.1;ctx.stroke();
  return canvas;
 }
 
@@ -124,6 +144,7 @@ function tile(kind){
  if(tiles.has(kind))return tiles.get(kind);
  let art;
  if(Object.hasOwn(pigments,kind))art=leaf(kind);
+ else if(kind==='grass-green'||kind==='grass-green-fiber')art=freshGrass(kind==='grass-green-fiber');
  else if(kind==='grass-fluff'||kind==='grass-winter-fluff')art=fluff(kind==='grass-winter-fluff');
  else if(kind==='grass-silk'||kind==='grass-winter-silk')art=looseSilk(kind==='grass-winter-silk');
  if(art)tiles.set(kind,art);
