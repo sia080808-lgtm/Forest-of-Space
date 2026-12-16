@@ -8,6 +8,7 @@
 'use strict';
 const Env=()=>typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
 const Decay=()=>typeof module==='object'?require('./bamboo-decay.js'):globalThis.ForestBambooDecay;
+const Objects=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const {y0:Y0,y1:Y1}=World.BAMBOO_BAND;
 const ENTRY_END=Y1-1,DENSE_END=Y1-2;
 const CLEARING=Object.freeze(Place.clearing);
@@ -296,8 +297,7 @@ function replant(s,boxes=[]){
   movedShoots.add(q.id);
  }
  for(const p of s.individuals)if(movedShoots.has(p.objectTask?.object)){
-  const objects=typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
-  objects.release(s,p,'layout');
+  Objects().release(s,p,'layout');
   delete p.walkPlan;
  }
 }
@@ -346,14 +346,15 @@ function sprout(s,st,cal,now,getFootprints){
 }
 // A low stone basin catches the spout's water; the cup and the basin are separate volumes.
 const SPRING=Object.freeze({id:'bamboo-stone-spring',name:'대나무 물받이',x:1.905,y:-2.09,
- drinkX:1.789,drinkY:-2.067,width:.32,capacity:6,cup:1.6,flow:.053});
+ drinkX:1.789,drinkY:-2.067,width:.32,cup:1.6,flow:.053});
 const isSpring=id=>id===SPRING.id;
+const springCapacity=s=>Objects().capacity(s,'spring');
 const springFootprint=q=>({id:SPRING.id,x0:q.x-.146,x1:q.x+.146,y0:q.y-.079,y1:q.y+.015});
 function springObject(s,point=s.world?.bambooSpring){
  if(!s.world?.lowerScrollPreview)return null;
  const {x=SPRING.x,y=SPRING.y,flip=false,stored=false}=point??{};
  const drinkX=x+(SPRING.drinkX-SPRING.x)*(flip?-1:1),drinkY=y+(SPRING.drinkY-SPRING.y);
- return {...SPRING,x,y,flip,stored,drinkX,drinkY};
+ return {...SPRING,x,y,flip,stored,drinkX,drinkY,capacity:springCapacity(s)};
 }
 function springSite(s){
  const q=springObject(s);
@@ -362,14 +363,15 @@ function springSite(s){
 const spring=s=>springSite(s)?s.world.bambooSpring??null:null;
 const springState=s=>s.world.bambooSpring??={water:0,cup:0,pouredAt:null};
 function springStep(s){
- if(!s.world?.lowerScrollPreview||s.world.bambooSpring?.stored||!springSite(s))return;
+ const site=springSite(s);
+ if(!site)return;
  const basin=springState(s);
  // The seep replenishes the pivoting cup from outside the garden's stored water.
  const flow=Math.min(SPRING.flow,SPRING.cup-basin.cup);
  basin.cup+=flow;
  s.ledger.spring=(s.ledger.spring||0)+flow;
  if(basin.cup<SPRING.cup-1e-8)return;
- const kept=Math.min(basin.cup,SPRING.capacity-basin.water);
+ const kept=Math.min(basin.cup,Math.max(0,site.capacity-basin.water));
  basin.water+=kept;
  s.ledger.outflow=(s.ledger.outflow||0)+basin.cup-kept;
  basin.cup=0;
@@ -378,7 +380,7 @@ function springStep(s){
 function validateSpring(s){
  const basin=s.world?.bambooSpring;
  if(basin===undefined)return;
- if(!basin||!Number.isFinite(basin.water)||basin.water<0||basin.water>SPRING.capacity+1e-8||
+ if(!basin||!Number.isFinite(basin.water)||basin.water<0||basin.water>springCapacity(s)+1e-8||
   !Number.isFinite(basin.cup)||basin.cup<0||basin.cup>SPRING.cup+1e-8||
   ((basin.x!==undefined||basin.y!==undefined)&&!World.inside(s,basin,World.travelBounds(World.withOwnedAreas(s))))||
   (basin.flip!==undefined&&typeof basin.flip!=='boolean')||(basin.stored!==undefined&&basin.stored!==true)||
