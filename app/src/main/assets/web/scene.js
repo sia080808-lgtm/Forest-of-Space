@@ -291,10 +291,10 @@ const BAMBOO_GUST_LEAVES=Array.from({length:23},(_,i)=>({
 
 const bambooSeasonCache=new WeakMap();
 const bambooSeasonColor={
- spring:{floor:[0,4,-3,.98], plants:[3,12,-3,1.13]},
- summer:{floor:[-15,-7,-10,1.10], plants:[-19,-10,-7,1.24]},
- autumn:{floor:[6,-1,-9,1.02], plants:[12,7,-4,1.13], golden:[22,7,-11,1.17]},
- winter:{floor:[-7,0,7,.86], plants:[-10,-3,7,.84]}
+ spring:{plants:[3,12,-3,1.13]},
+ summer:{plants:[-19,-10,-7,1.24]},
+ autumn:{plants:[12,7,-4,1.13],golden:[22,7,-11,1.17]},
+ winter:{plants:[-10,-3,7,.84]}
 };
 function bambooSeasonImage(image,season,part){
  if(!image?.width||!image.height||typeof document==='undefined'||!bambooSeasonColor[season])return image;
@@ -303,30 +303,20 @@ function bambooSeasonImage(image,season,part){
  const key=season+'-'+part;
  if(cache.has(key))return cache.get(key);
  const art=document.createElement('canvas');
- const scale=part==='floor'?Math.min(1,1280/image.width):1;
- art.width=Math.max(1,Math.round(image.width*scale));
- art.height=Math.max(1,Math.round(image.height*scale));
+ art.width=image.width;
+ art.height=image.height;
  const c=art.getContext('2d',{willReadFrequently:true});
  c.drawImage(image,0,0,art.width,art.height);
  const pixels=c.getImageData(0,0,art.width,art.height);
  const [red,green,blue,saturation]=bambooSeasonColor[season][part];
- const d=pixels.data,isFloor=part==='floor',W=Forest.World,B=Forest.BambooGrove;
- const band=W.BAMBOO_BAND;
- let i=0;
- for(let y=0;y<art.height;y++){
-  const wy=band.y0+(y+.5)/art.height*(BAMBOO_SOIL_SOUTH-band.y0);
-  const trail=wy<band.y1?B.trailX(wy):W.bambooConnectorX(wy);
-  const fade=1-.88*gentle((wy+.94)/.68);
-  for(let x=0;x<art.width;x++,i+=4){
-   if(d[i+3]===0)continue;
-   const r=d[i],g=d[i+1],b=d[i+2],l=.26*r+.61*g+.13*b;
-   const wx=band.x0+(x+.5)/art.width*(band.x1-band.x0);
-   const side=.40+.60*gentle((Math.abs(wx-trail)-.15)/.40);
-   const amount=isFloor?fade*side:.39+.61*gentle((g-r+21)/32);
-   d[i]=r+amount*(red+(r-l)*(saturation-1));
-   d[i+1]=g+amount*(green+(g-l)*(saturation-1));
-   d[i+2]=b+amount*(blue+(b-l)*(saturation-1));
-  }
+ const d=pixels.data;
+ for(let i=0;i<d.length;i+=4){
+  if(d[i+3]===0)continue;
+  const r=d[i],g=d[i+1],b=d[i+2],l=.26*r+.61*g+.13*b;
+  const amount=.39+.61*gentle((g-r+21)/32);
+  d[i]=r+amount*(red+(r-l)*(saturation-1));
+  d[i+1]=g+amount*(green+(g-l)*(saturation-1));
+  d[i+2]=b+amount*(blue+(b-l)*(saturation-1));
  }
  c.putImageData(pixels,0,0);
  if(cache.size>=2)cache.delete(cache.keys().next().value);
@@ -393,7 +383,9 @@ class ForestScene {
   o.meadowPlants='assets/forest/meadow-plants.webp';
   {const P=globalThis.ForestBambooPlacement;
    if(P){
-    o.bambooFloor=P.TERRAIN_DIR+'north-bamboo-floor.webp';
+    o.bambooFloor=P.TERRAIN_DIR+'north-bamboo-floor-summer.webp';
+    for(const season of ['spring','autumn','winter'])
+     o['bambooFloor_'+season]=P.TERRAIN_DIR+'north-bamboo-floor-'+season+'.webp';
     o.bambooUnderstory=P.SPRITE_DIR+'north-bamboo-understory.webp';
     o.bambooSpringBed=P.SPRITE_DIR+'bamboo-spring-bed.webp';
     o.bambooSpringTube=P.SPRITE_DIR+'bamboo-spring-tube.webp';
@@ -4639,7 +4631,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  drawBambooTerrain(c,w,h,view){
   const {x0,x1,y0}=Forest.World.BAMBOO_BAND;
   if(!overlapsView(view,x0,y0,x1,bambooFloorPaintY(BAMBOO_SOIL_SOUTH)))return;
-  const floor=bambooSeasonImage(this.assets.bambooFloor,this.cal()?.id,'floor');
+  const floor=this.assets['bambooFloor_'+this.cal()?.id]||this.assets.bambooFloor;
   if(!floor)return;
   // Stretch only the lower entrance band. Trim the strips against the viewport before drawing.
   const span=BAMBOO_SOIL_SOUTH-y0,cut=BAMBOO_ENTRANCE_BLEND;
