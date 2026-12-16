@@ -280,12 +280,6 @@ function snowLandscapeBounds(s){
  const W=Forest.World,bounds=W.bounds(s);
  return W.areaOpen(s,'lower')?{...W.MAP_SIDES,y0:W.BAMBOO_BAND.y0,y1:bounds.y1}:bounds;
 }
-const BAMBOO_GUST_LEAVES=Array.from({length:23},(_,i)=>({
- start:i*.153+(i%4)*.132,span:2.4+(i%5)*.31,near:i%4===1,
- x:.31+(i*29%101)*.023,y:-.94-(i*61%101)*.029,
- roll:i*2.39,size:7+(i*5%8),ochre:i%5===1
-}));
-
 const bambooSeasonCache=new WeakMap();
 const bambooSeasonColor={
  spring:{plants:[3,12,-3,1.13]},
@@ -816,8 +810,11 @@ class ForestScene {
   if(!art||s.settings.reducedMotion||sp<=0)return;
   const cam=this.camera,t=this.phase||0,scale=cam.scale;
   const viewH=cam.visibleHeight,wind=s.weather.wind||0,heading=Math.cos(s.weather.wind_dir||0);
+  const moss=ForestEffects.windRegions(s).find(zone=>zone.id==='moss');
+  if(!moss)return;
   c.save();c.setTransform(base);
   for(const tree of Forest.Trees.active(s)){
+   if(!ForestEffects.windWeight(moss,tree.x,tree.y))continue;
    const blossom=Forest.Trees.blossoms(tree);
    if(!blossom)continue;
    const info=Forest.Trees.visual(tree);
@@ -828,47 +825,45 @@ class ForestScene {
     const seed=art.seed(tree.id,91+i),life=6+seed*6,run=t/life+seed,u=run-Math.floor(run);
     const x=pos.x+((seed-.5)*Math.min(95,info.width*this.w*.59)+(13+wind*1.55)*u*heading+Math.sin(t*1.15+i)*7)*scale;
     const y=pos.y+(84*u*u+23*u)*scale;
+    const foot=cam.world(x,y),land=ForestEffects.windWeight(moss,foot.x,foot.y);
+    if(land<=.005)continue;
     const k=(3.7+seed*2.5)*scale/Math.max(im.width,im.height);
-    c.save();c.globalAlpha*=sp*Math.sqrt(blossom)*art.ease(u/.09)*art.ease((1-u)/.18)*.83;
+    c.save();c.globalAlpha*=land*sp*Math.sqrt(blossom)*art.ease(u/.09)*art.ease((1-u)/.18)*.83;
     c.translate(x,y);c.rotate(t*.80+i);c.scale(1,.55+.45*Math.abs(Math.cos(t*1.42+i)));
     c.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);c.restore();
    }
   }
   c.restore();
  }
- // falling maple/ginkgo leaves in autumn and plum petals in spring (render only; still when motion is reduced)
- // 0.8.1 봄·가을 비바람 (user: "봄이랑 가을엔 비, 바람 불 때 벚꽃이랑 단풍잎 같이 떨어졌으면 … 이펙트로"): while it rains or the
- // wind is up, extra cherry petals (spring) or maple / ginkgo leaves (autumn) are swept across the screen with the wind,
- // falling faster in the rain. Render only (reads the weather, changes nothing); none with reduced motion.
- gust(c,base){const s=this.state(),cal=this.cal();if(!cal||s.settings.reducedMotion)return;const E=typeof ForestEnvironment!=='undefined'?ForestEnvironment:null;if(!E)return;
-  const art=globalThis.ForestSeasonArt;
-  const blossom=Math.max(0,...Forest.Trees.active(s).map(Forest.Trees.blossoms));
-  const sp=blossom*this.airbornePetals(cal);
-  const au=seasonAmount(cal,'autumn')*(art&&Number.isFinite(cal.into)?art.style(cal,'flying'):1),amt=Math.max(sp,au);
-  if(amt<=0)return;
-  const rain=E.precipitation(s,'rain')||0,wind=s.weather?.wind||0,n=Math.min(22,Math.round(rain*12+Math.max(0,wind-25)/45*16));if(n<=0)return;
-  const A=this.assets,t=this.phase||0,W=this.vw,H=this.camera.visibleHeight,L=sp>=au?['cherry-1','cherry-2']:['maple-1','ginkgo-1','maple-2','ginkgo-2'],vx=20+wind*2.2,vy=35+rain*90+wind*.4;c.save();c.setTransform(base);c.globalAlpha*=amt*.9;
-  const hs=q=>{const x=Math.sin(q*127.1+311.7)*43758.5453;return x-Math.floor(x);},g=.7+.3*Math.sin(t*.45)+.25*Math.sin(t*1.3+2);   /* not tidy: each one its own pace, start and flutter, in gusts */
-  for(let i=0;i<n;i++){const r=hs(i+1),life=(W+H)/(vx+vy)*(1.1+r*1.3),ph=t/life+hs(i+9),cyc=Math.floor(ph),u=ph-cyc;if(hs(i*9.3+cyc*3.1)<.2)continue;const im=A['prop_'+L[Math.floor(hs(i+cyc*5.1)*L.length)]];if(!im)continue;
-   const a=hs(i*3.1+cyc*17.3),top=hs(i*5.7+cyc*11.9)<.6,x0=top?a*W*1.2-W*.25:-24,y0=top?-24:a*H*.75,x=((x0+u*life*vx*(.7+.6*hs(i+3))*g+Math.sin(t*(.7+r*1.6)+i)*(10+r*16)+30)%(W+60)+W+60)%(W+60)-30,y=((y0+u*life*vy*(.65+.7*hs(i+5))+Math.sin(t*(1.1+r*1.4)+i*2)*(5+r*8)+30)%(H+60)+H+60)%(H+60)-30,size=((sp>=au?8:10)+hs(i+cyc)*5),k=size/Math.max(im.width,im.height);c.save();c.translate(x,y);c.rotate(t*(.8+r*2.2)*(i%2?1:-1)+i);c.scale(1,.3+.7*Math.abs(Math.cos(t*(1.4+r*1.8)+i)));c.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);c.restore();}
-  c.restore();}
- seasonFall(c,w,h,base){
-  if(base){this.petalsFromBranch(c,base);this.gust(c,base);}
-  const cal=this.cal(),s=this.state(),art=globalThis.ForestSeasonArt;
-  if(!cal||s.settings.reducedMotion)return;
-  const alpha=seasonAmount(cal,'autumn')*(art&&Number.isFinite(cal.into)?art.style(cal,'flying'):1);
-  if(alpha<=0)return;
-  const A=this.assets,t=this.phase||0,b=Forest.World.bounds(s),n=Math.round(4*(b.x1-b.x0)*(b.y1-b.y0));
-  const names=['maple-1','ginkgo-1','maple-2','ginkgo-2'];
-  c.save();c.globalAlpha*=alpha*.8;
-  const span=(b.y1-b.y0)*h;
-  for(let i=0;i<n;i++){
-   const im=A['prop_'+names[i%4]];if(!im)continue;
-   const fall=(t*(7+i%4*2)+i*211)%span;
-   const x=(b.x0+((i*.618034+.1)%1)*(b.x1-b.x0))+Math.sin(t*.6+i)*.03,y=b.y0+fall/h;
-   this.seasonProp(c,w,h,{x,y,size:.025,rot:Math.sin(t*1.3+i)*1.2+i},names[i%4],1,.5+.5*Math.abs(Math.cos(t*1.7+i)));
+ // Both layers share the same world coordinates and regional feathering. Camera position only culls.
+ regionalWindFrame(s,view,cal){
+  const time=this.phase||0,bearing=s.weather.wind_dir||0;
+  const last=this.regionWindBearing;
+  let angle=bearing;
+  if(last&&time>=last.time){
+   const offset=bearing-last.angle,turn=Math.atan2(Math.sin(offset),Math.cos(offset));
+   angle=last.angle+turn*(1-Math.exp(-Math.min(.12,time-last.time)*3));
   }
-  c.restore();
+  this.regionWindBearing={angle,time};
+  const seasonArt=globalThis.ForestSeasonArt;
+  // An open forest can catch petals on the wind even when the local trees are too young to blossom.
+  // Keep the delay for snowmelt, while green foliage fills the early-season breeze.
+  const petals=seasonArt?.springPetals(s)??1;
+  return ForestEffects.windParticles(s,view,time,cal,{petals,headingX:Math.cos(angle),headingY:Math.sin(angle)});
+ }
+ drawRegionalWind(c,w,h,front,frame){
+  const art=globalThis.ForestRegionWindArt;
+  if(!art)return;
+  for(const p of frame??[]){
+   if(p.front!==front)continue;
+   const paint=(kind,opacity)=>{
+    if(opacity<=.005)return;
+    const size=p.size*(kind==='petal'?.70:kind.endsWith('fluff')?.94:kind.startsWith('moss-')?.78:1);
+    art.paint(c,this.assets,kind,p.x*w,p.y*h,size,p.angle,p.squash,opacity,p.index);
+   };
+   paint(p.previous,p.opacity*(1-p.mix));
+   paint(p.kind,p.opacity*p.mix);
+  }
  }
 
  static FERNS=[[-.17,.06,1,.5,0],[1.15,.22,2,.55,1],[-.15,.55,3,.6,0],[1.17,.62,6,.7,1],[.18,-.13,5,.5,0],[.78,-.15,4,.55,1],[.25,1.17,2,.5,1],[.88,1.15,3,.55,0],[-.12,1.05,6,.6,1],[1.12,1.02,1,.45,0],[.5,-.17,6,.55,0]];
@@ -4596,33 +4591,17 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const art=this.bambooLeafArt();
   bambooLeafMark(this.ctx,seed%4===0?art.ochre:art.dry,x,y,size*.58,angle,.85,alpha);
  }
- drawBambooAir(c,w,h,s,view,front){
+ drawBambooAir(c,w,h,s,view){
   const W=Forest.World,B=Forest.BambooGrove;
   if(s.settings.reducedMotion||!W.areaOpen(s,'lower')||
     !overlapsView(view,W.MAP_SIDES.x0,B.Y0-.4,W.MAP_SIDES.x1,B.Y1+.45))return;
   const fraction=Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
-  if(front)for(const q of Forest.Litter.bambooFlights(s)){
+  for(const q of Forest.Litter.bambooFlights(s)){
    const t=Math.min(1,(s.worldTick+fraction-q.at)/q.span),ease=gentle(t);
    const x=(q.from.x+(q.to.x-q.from.x)*t)*w+Math.sin(q.at+t*12)*9*Math.sin(Math.PI*t);
    const y=(q.from.y+(q.to.y-q.from.y)*ease)*h-(1-t)*(.085+.06*Math.sin(t*3))*h;
    const angle=q.at*.7+t*3.2,flutter=.28+.72*Math.abs(Math.cos(t*14+q.at));
    bambooLeafMark(c,this.bambooLeafArt().ochre,x,y,w*.044,angle,flutter,Math.min(1,t*10));
-  }
-  const strength=Math.max(0,Math.min(1,(s.weather.wind-13)/18));
-  if(!strength)return;
-  const bearing=s.weather.wind_dir||0,time=(s.worldTick+fraction)%11;
-  for(const leaf of BAMBOO_GUST_LEAVES){
-   if(leaf.near!==front)continue;
-   const t=(time-leaf.start)/leaf.span;
-   if(t<=0||t>=1)continue;
-   const sway=Math.sin(leaf.roll+t*12)*Math.sin(t*Math.PI),reach=(.4+.55*strength)*t;
-   const x=leaf.x+Math.cos(bearing)*reach,y=leaf.y+Math.sin(bearing)*reach*.62+t*.085;
-   if(!overlapsView(view,x-.08,y-.08,x+.08,y+.08))continue;
-   const fade=Math.min(1,t*10,(1-t)*5.2),flutter=.27+.73*Math.abs(Math.sin(leaf.roll+t*13));
-   const art=this.bambooLeafArt();
-   bambooLeafMark(c,leaf.ochre?art.ochre:art.green,x*w+sway*3,y*h+sway*9,
-    leaf.size*(front?1.06:.82)*w/392,bearing*.64+.53*Math.sin(leaf.roll+t*8),flutter,
-    fade*(front?.71:.49)*(.55+.45*strength));
   }
  }
 
@@ -4813,7 +4792,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const footprints=Forest.bambooFootprints(s,this.preview,this.facilityPreview,this.restorePreview);
     const rootCovered=q=>footprints.some(box=>W.inside(s,q,box));
     const stems=grove.stems(s);
-    this.drawBambooAir(c,w,h,s,view,false);
     this.drawBambooUnderstory(c,w,h,s,view,groveLayers,stems,rootCovered);
     this.drawBambooGrove(c,w,h,s,view,groveLayers,stems,rootCovered);
    }
@@ -5453,7 +5431,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(creekWaterPath&&this.assets.frame&&s.settings?.showFrame!==false&&Forest.World.streamIce(s)>=.975)
    this.streamPreview.clipFrameToBanks(c,w,h,view,creekWaterPath);
   this.drawFrame(c,base);c.restore();
-  enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);
+  const windFrame=this.regionalWindFrame(s,view,cal);
+  enter();this.drawRegionalWind(c,w,h,false,windFrame);this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);
   for(const f of this.visibleShelters(s))paintOnGround(f,()=>{
    const adding=f===this.facilityPreview&&!s.shelters.facilities.some(q=>q.id===f.id);
    if(adding){c.save();c.globalAlpha=.65;}
@@ -6121,8 +6100,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else if(!this.inspector&&!this.editing&&!this.streamPreview?.active)
     this.drawLookMarker(c,this.destinationMark.point,1-(this.destinationMark.until-this.phase)/3);
   }
-  this.drawBambooAir(c,w,h,s,view,true);
-  this.seasonFall(c,w,h,base);{/* Wind-blown leaves are anchored to the world. */const B=(typeof ForestWorld!=='undefined'?ForestWorld:null)?.bounds?.(s)||{x0:0,y0:0,x1:1,y1:1},bw=B.x1-B.x0,bh=B.y1-B.y0;c.save();c.translate(B.x0*w,B.y0*h);ForestEffects.particles(c,s,bw*w,bh*h,phase,this.assets,bw*bh);c.restore();}this.shelterDebug();c.restore();
+  this.drawBambooAir(c,w,h,s,view);
+  this.drawRegionalWind(c,w,h,true,windFrame);
+  this.petalsFromBranch(c,base);this.shelterDebug();c.restore();
   ForestEffects.rain(c,s,this.vw,this.vh,phase);
   ForestEffects.snowfall(c,s,this.vw,this.vh,phase);
  }

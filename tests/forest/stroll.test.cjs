@@ -205,7 +205,7 @@ test('ST-02 night, rain or a need ends the walk at once',()=>{
  a.equal(q.stroll,undefined,'thirst');a.equal(q.objectTask?.reason,'water');
  const bad=game(2);bad.individuals[0].stroll={x:'x',y:.5,since:0,deadline:9,linger:9};a.throws(()=>F.valid(bad));
 });
-test('ST-03 snowfall follows the viewport and precipitation while wind-blown leaves follow world area',()=>{
+test('ST-03 snowfall follows the viewport and precipitation',()=>{
  const s=game();
  const flakes=t=>{
   const draws=[];
@@ -242,15 +242,7 @@ test('ST-03 snowfall follows the viewport and precipitation while wind-blown lea
   const dx=Math.abs(positions[i+strong.length]-positions[i]);
   a.ok(Math.min(dx,405-dx)<3,'flakes move continuously when the wind reverses');
  }
- const countLeaves=area=>{
-  let n=0;
-  const c={save(){},restore(){},translate(){},rotate(){},drawImage(){n++;}};
-  Fx.particles(c,s,540,864,3,{terrain:{}},area);
-  return n;
- };
- a.ok(countLeaves(2.25)>countLeaves(1)*2);
  const src=require('fs').readFileSync(require('path').join(__dirname,'../../app/src/main/assets/web/scene.js'),'utf8');
- a.match(src,/ForestEffects\.particles\(c,s,bw\*w,bh\*h,phase,this\.assets,bw\*bh\)/);
  a.match(src,/this\.shelterDebug\(\);c\.restore\(\);\s*ForestEffects\.rain\([^;]+;\s*ForestEffects\.snowfall\(c,s,this\.vw,this\.vh,phase\)/);
 });
 test('ST-04 the fern frame can be turned off and on (a setting; old saves keep it on)',()=>{
