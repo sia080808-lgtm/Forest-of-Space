@@ -4355,7 +4355,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  }
  /* 1.3.107 대숲의 작은 이웃. 대벌레는 줄기에 세로로 붙어 오르내리고, 등줄쥐는 바닥을 종종거린다.
     걷기 세 칸과 멈춤 한 칸을 한 장에 담은 아틀라스를 쓴다. */
- drawBambooLife(c,w,h,s,view,P,A){
+ drawBambooLife(c,w,h,s,view,P,A,breeze){
   const Life=Forest.BambooLife;
   if(!Life)return;
   const seen=q=>!view||q.y>=view.y0-.2&&q.y<=view.y1+.2&&q.x>=view.x0-.2&&q.x<=view.x1+.2;
@@ -4367,8 +4367,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // up 은 밑동에서 꼭대기까지의 비율이다. 줄기 높이만큼 끌어올린다.
    const lift=.30*(a.up??0)*h;
    c.globalAlpha=1;
-   c.drawImage(stickArt,a.x*w-dw/2,a.y*h-dh-lift,dw,dh);
-   this.observeJournal('lower-stick-insect',{x:a.x,y:a.y},.30*(a.up??0));
+   const sway=this.bambooSway(breeze,a),center=lift+dh/2;
+   c.save();
+   c.transform(1,0,-sway,1,a.x*w,a.y*h);
+   c.drawImage(stickArt,-dw/2,-dh-lift,dw,dh);
+   c.restore();
+   this.observeJournal('lower-stick-insect',{x:a.x+sway*center/w,y:a.y},center);
   }
   const m=N.mouse,mouseArt=A['bambooArt_'+m.a];
   if(mouseArt)for(const a of Life.mice(s)){
@@ -4385,11 +4389,30 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    this.observeJournal('lower-field-mouse',{x:a.x,y:a.y},0);
   }
  }
- paintBambooStem(c,w,h,o,art){
-  const dw=o.w*w,dh=o.h*h,dx=(o.x-o.w/2)*w,dy=(o.y-o.h)*h;
-  if(o.f){
-   c.save();c.translate(dx+dw,dy);c.scale(-1,1);c.drawImage(art,0,0,dw,dh);c.restore();
-  }else c.drawImage(art,dx,dy,dw,dh);
+ bambooBreeze(s){
+  const strength=Math.min(s.weather.wind/70,1);
+  if(!strength||s.settings.reducedMotion)return null;
+  const bearing=s.weather.wind_dir||0;
+  return {strength,x:-Math.cos(bearing),y:-Math.sin(bearing),time:this.phase||0};
+ }
+ bambooSway(breeze,{x,y},flex=1){
+  if(!breeze)return 0;
+  const front=breeze.time-(x*breeze.x+y*1.6*breeze.y)*.78;
+  // A gust crosses the grove. Nearby culms follow it, with a smaller local variation.
+  const ripple=Math.sin(front*2.05+x*3.3-y*2.4);
+  return flex*breeze.strength*(.055*breeze.x+.092*Math.sin(front*1.58)+.035*ripple);
+ }
+ paintBambooStem(c,w,h,o,art,sway=0){
+  const dw=o.w*w,dh=o.h*h,x=o.x*w,y=o.y*h;
+  if(!o.f&&!sway){
+   c.drawImage(art,x-dw/2,y-dh,dw,dh);
+   return;
+  }
+  c.save();
+  // Shear around the root. Mirroring the art does not reverse the wind.
+  c.transform(o.f?-1:1,0,-sway,1,x,y);
+  c.drawImage(art,-dw/2,-dh,dw,dh);
+  c.restore();
  }
  drawBambooTerrain(c,w,h,view){
   const floor=this.assets.bambooFloor;
@@ -4414,7 +4437,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(!P||!Forest.World.areaOpen(s,'lower')||view&&(view.y1<B.Y0-.2||view.y0>B.Y1+.2+BAMBOO_ENTRANCE_ADVANCE))return;
   const A=this.assets;
   // 한살이: 늙어 마른 줄기, 쓰러져 삭아 가는 줄기, 죽순에서 자라는 어린 줄기.
-  const C=B.culmState(s);
+  const C=B.culmState(s),breeze=this.bambooBreeze(s);
   const youngArt=A['bambooArt_bamboo-young.webp'];
   const dryArt=A['bambooArt_bamboo-single-dry.webp'];
   const drawAt=(at,paintMeadow)=>layers.push({at,paintMeadow:()=>{
@@ -4422,10 +4445,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }});
   if(youngArt)for(const q of C.young){
    if(view&&!overlapsView(view,q.x-.19,q.y-.37,q.x+.19,q.y+.05))continue;
-   const dh=.34*q.size*h,dw=dh*youngArt.width/youngArt.height;
+   const height=.34*q.size,stem={...q,w:height*h/w*youngArt.width/youngArt.height,h:height};
    drawAt(q.y,()=>{
     c.globalAlpha=.86+.14*q.size;
-    c.drawImage(youngArt,q.x*w-dw/2,q.y*h-dh,dw,dh);
+    this.paintBambooStem(c,w,h,stem,youngArt,this.bambooSway(breeze,stem,1.12));
    });
   }
   // 바닥에 깔리는 그림자: 공터 쉼 자리의 그늘과 쉼터 돌의 접지. 지형 위, 줄기 아래에 둔다.
@@ -4446,16 +4469,19 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     drawAt(o.y,()=>this.drawFallenCulm(c,w,h,s,down,dryArt&&{row:o,art:dryArt}));
     continue;
    }
-   if(!overlapsView(view,o.x-o.w/2,o.y-o.h,o.x+o.w/2,o.y+.05))continue;
-   const art=C.dry.has(o.id)?(dryArt||A['bambooArt_'+o.a]):A['bambooArt_'+o.a];
+   const rock=o.a==='shelter-rock.webp',dry=C.dry.has(o.id);
+   const reach=breeze&&!rock ? .19*o.h*h/w : 0;
+   if(!overlapsView(view,o.x-o.w/2-reach,o.y-o.h,o.x+o.w/2+reach,o.y+.05))continue;
+   const art=dry?(dryArt||A['bambooArt_'+o.a]):A['bambooArt_'+o.a];
    if(!art)continue;
+   const sway=rock?0:this.bambooSway(breeze,o,dry ? .68 : 1);
    drawAt(o.y,()=>{
     c.globalAlpha=o.o??1;
-    this.paintBambooStem(c,w,h,o,art);
-    this.scenery(o.a==='shelter-rock.webp'?'lower-clearing-rock':'lower-bamboo',{x:o.x,y:o.y},0);
+    this.paintBambooStem(c,w,h,o,art,sway);
+    this.scenery(rock?'lower-clearing-rock':'lower-bamboo',{x:o.x,y:o.y},0);
    });
   }
-  drawAt(B.Y1+.06,()=>this.drawBambooLife(c,w,h,s,view,P,A));
+  drawAt(B.Y1+.06,()=>this.drawBambooLife(c,w,h,s,view,P,A,breeze));
   // 죽순은 남은 양만큼 작아진다. 등줄쥐가 껍질을 갉으면 그만큼 줄어든 채로 보인다.
   const shoots=B.liveShoots(s),list=B.shootList();
   for(const z of shoots){
