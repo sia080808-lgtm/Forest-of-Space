@@ -1435,7 +1435,8 @@ test('grove wind reaches standing and young bamboo but leaves the rock and decay
  scene.phase=.85;
  const stem={x:1.2,y:-1.6,w:.28,h:.33};
  const objects=[
-  {...stem,id:1,a:'bamboo-single.webp'},{...stem,id:2,a:'bamboo-light.webp',x:1.8,y:F.BambooGrove.Y1-.08},
+  {...stem,id:1,a:'bamboo-single.webp'},
+  {...stem,id:2,a:'bamboo-light.webp',x:1.8,y:F.BambooGrove.Y1-.08,growthScale:.42},
   {...stem,id:3,a:'bamboo-single.webp'},{...stem,id:4,a:'shelter-rock.webp'}
  ];
  sandbox.ForestBambooPlacement={objects,ground:[],shoots:[]};
@@ -1444,13 +1445,13 @@ test('grove wind reaches standing and young bamboo but leaves the rock and decay
  scene.assets['bambooArt_bamboo-young.webp']={width:128,height:192};
  scene.assets['bambooArt_shelter-rock.webp']={};
  const painted=[],fallen=[];
- scene.paintBambooStem=(c,w,h,p,art,sway)=>painted.push([p.id,sway,p.y]);
+ scene.paintBambooStem=(c,w,h,p,art,sway)=>painted.push([p.id,sway,p.y,p.w]);
  scene.drawFallenCulm=(c,w,h,s,q)=>fallen.push(q);
  scene.drawBambooLife=()=>{};
  scene.scenery=()=>{};
- const draw=()=>{
+ const draw=rootCovered=>{
   const layers=[];
-  scene.drawBambooGrove(scene.ctx,360,576,s,null,layers);
+  scene.drawBambooGrove(scene.ctx,360,576,s,null,layers,objects,rootCovered);
   for(const layer of layers)layer.paintMeadow();
  };
  draw();
@@ -1459,8 +1460,68 @@ test('grove wind reaches standing and young bamboo but leaves the rock and decay
  a.ok(painted.slice(0,3).every(([,sway])=>Math.abs(sway)>0));
  a.equal(painted[3][1],0);
  a.equal(painted[1][2],stem.y,'interactive single culm stays at its original root');
- a.ok(painted[2][2]>objects[1].y,'decorative culm keeps the lowered entrance position while swaying');
+ a.equal(painted[2][2],objects[1].y,'the renderer uses the current root without applying the entrance offset twice');
+ a.equal(painted[2][3],stem.w*.42,'a transplanted culm is drawn at its growth size');
  s.settings.reducedMotion=true;painted.length=0;
  draw();
  a.ok(painted.every(([,sway])=>sway===0));
+ painted.length=0;fallen.length=0;
+ draw(p=>p.x===1.2);
+ a.deepEqual(painted.map(([id])=>id),[undefined,2,4],'covered roots disappear, but the clearing stone stays');
+ a.equal(fallen.length,0,'a covered fallen culm is hidden, without changing its simulation state');
+});
+
+test('visible bamboo foliage blocks picking through it while the editor handle stays accessible',()=>{
+ const {scene,sandbox}=sceneFixture(),{createCanvas}=require('@napi-rs/canvas');
+ const canvas=createCanvas(420,690),ctx=canvas.getContext('2d');
+ sandbox.document.createElement=()=>createCanvas(15,15);
+ scene.ctx=ctx;scene.canvas=canvas;scene.drawingPicks=[];
+ const add=(kind,id,x,w)=>scene.rememberPick(ctx,kind,id,[x,100,w,30],probe=>probe.fillRect(x,100,w,30));
+ add('facility','shelter-0',100,65);
+ add('bamboo-foliage',null,108,12);
+ scene.pickFrame=scene.drawingPicks;
+ const covered=scene.camera.world(113,113),clear=scene.camera.world(139,113);
+ scene.habitatTraceAt=()=>null;
+ a.equal(scene.targetAt(covered,[]),null);
+ a.equal(scene.targetAt(clear,[])?.id,'shelter-0');
+ let selected;
+ scene.onSelect=(kind,id)=>{selected=[kind,id];};
+ scene.onMove=id=>{selected=['move',id];};
+ scene.selectLayoutAt(covered);
+ a.equal(selected,undefined,'a tap on non-editable foreground foliage does not move the shelter');
+ add('patch','rock',111,8);
+ scene.selectLayoutAt(covered);
+ a.deepEqual(selected,['move','rock'],'controls painted above foliage still respond');
+});
+
+test('bamboo entrance warp draws one continuous seasonal floor at fractional camera positions',()=>{
+ const {scene,calls,sandbox}=sceneFixture();
+ const {canvas}=sandbox.ForestEffects=require('../../app/src/main/assets/web/world-effects.js');
+ const ground=color=>{
+  const image=canvas(128,224),ink=image.getContext('2d');
+  ink.fillStyle=color;ink.fillRect(0,0,image.width,image.height);
+  return image;
+ };
+ let season='spring';
+ scene.cal=()=>({id:season});
+ scene.assets.bambooFloor_spring=ground('#607053');
+ scene.assets.bambooFloor_autumn=ground('#b75924');
+ const w=360,h=576,view={x0:1,x1:2,y0:-1.56,y1:-.1};
+ calls.length=0;
+ scene.drawBambooTerrain(scene.ctx,w,h,view);
+ a.equal(calls.filter(call=>call.k==='drawImage').length,1,'no strip edges on the viewport canvas');
+ const first=scene.bambooFloorWarp.image;
+ for(const [scale,offset] of [[.39,.13],[1.42,.37],[2.73,.78]]){
+  const c=canvas(300,400).getContext('2d');
+  c.setTransform(scale,0,0,scale,150-1.5*w*scale,200+.86*h*scale+offset);
+  scene.drawBambooTerrain(c,w,h,view);
+  const pixels=c.getImageData(10,101,280,198).data;
+  for(let i=3;i<pixels.length;i+=4)a.equal(pixels[i],255);
+ }
+ a.equal(scene.bambooFloorWarp.image,first);
+ season='autumn';
+ scene.drawBambooTerrain(scene.ctx,w,h,view);
+ a.equal(scene.bambooFloorWarp.image,first,'reuse the backing canvas when seasons change');
+ a.equal(scene.bambooFloorWarp.source,scene.assets.bambooFloor_autumn);
+ a.deepEqual([...first.getContext('2d').getImageData(64,100,1,1).data],[183,89,36,255]);
 });

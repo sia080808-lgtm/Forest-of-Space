@@ -93,6 +93,67 @@ test('a field mouse gnaws real shoot, leaves a mark and stops at the cap',()=>{
  F.valid(s);
 });
 
+test('a field mouse steps to the soil beside the entrance shoot before gnawing',()=>{
+ const s=grove();
+ const shoot=B.liveShoots(s)[0],before=shoot.U;
+ const mouse={id:'bamboo-mouse-1',x:shoot.x-.18,y:shoot.y-.018,rest:0,walk:0,heading:-1,until:s.worldTick+80};
+ mouse.tx=mouse.x;mouse.ty=mouse.y;
+ s.world.bambooLife={seed:374286,stick:[],mouse:[mouse],hides:[],next:2};
+ F.step(s);
+ a.equal(mouse.walk,L.MOUSE.WALK);
+ const start=L.mousePose(mouse,0),middle=L.mousePose(mouse,.5),end=L.mousePose(mouse,1);
+ a.ok(start.x<middle.x&&middle.x<end.x,'moves within one engine tick');
+ a.equal(shoot.U,before,'the approach does not take a bite');
+ F.step(s);
+ a.equal(L.mousePose(mouse,0).x,end.x,'the next tick starts at the same point');
+ run(s,L.MOUSE.WALK-1);
+ a.equal(mouse.walk,0);
+ a.equal(mouse.heading,1);
+ a.ok(shoot.x-mouse.x>.036,'the mouse body is beside the shoot');
+ a.equal(mouse.y,shoot.y+L.MOUSE.FEED_FOOT_Y,'visible feet are on the ground below the peel');
+ a.equal(L.mouseFeeding(mouse,[shoot]),shoot);
+ a.equal(shoot.U,before);
+ F.step(s);
+ a.ok(shoot.U<before,'gnawing now consumes the shoot');
+ F.valid(s);
+});
+
+function crossingMouse(s,x,y,tx){
+ const mouse={id:'bamboo-mouse-1',x,y,tx,ty:y,walk:L.MOUSE.WALK,rest:0,heading:1,
+  leg:{x,y,heading:1,travel:1,layout:s.layoutRevision},until:s.worldTick+80};
+ s.world.bambooLife={seed:374286,stick:[],mouse:[mouse],hides:[],next:2};
+ return mouse;
+}
+
+test('the standing base blocks a mouse route and the same ground opens as the stem disappears',()=>{
+ const s=grove(),stem=B.stems(s).find(q=>q.id===148);
+ const left=stem.x-.052,right=stem.x+.052,y=stem.y-.007;
+ const blocked=crossingMouse(s,left,y,right);
+ F.step(s);
+ a.equal(blocked.x,left);
+ a.equal(blocked.walk,0);
+ s.world.bambooCycle.gone.push(stem.id);
+ const clear=crossingMouse(s,left,y,right);
+ F.step(s);
+ a.ok(clear.x>left,'the standing root is what blocked the first route');
+ F.valid(s);
+});
+
+test('a placed rock interrupts a previously clear mouse route before its feet reach the rock',()=>{
+ const s=grove(),rock={x:2.22,y:-1.40};
+ const left=rock.x-.22,y=rock.y-.023;
+ const mouse=crossingMouse(s,left,y,rock.x+.15);
+ F.step(s);
+ a.ok(mouse.x>left);
+ const stoppedAt=mouse.x;
+ F.layout(s,{rock});
+ a.ok(F.bambooFootprints(s).some(box=>box.id==='rock'&&box.x0>stoppedAt));
+ F.step(s);
+ a.equal(mouse.x,stoppedAt);
+ a.equal(mouse.walk,0);
+ F.valid(s);
+});
+
 test('a shoot already gnawed to the cap is left alone and still feeds a friend',()=>{
  let s=grove();
  const target=B.liveShoots(s)[0];

@@ -1928,6 +1928,7 @@ function editorMenu(content){
   +(editorMore?'<div class="ed-options">'+content+'</div>':'');
 }
 function editThumb(kind,id){
+ if(F.BambooGrove.isSpring(kind))return '<span class="ed-thumb ed-creek-thumb" style="background-image:url('+ForestBambooPlacement.SPRITE_DIR+'bamboo-spring-bed.webp)" aria-hidden="true"></span>';
  if(kind==='bamboo-fern')return '<span class="ed-thumb" style="background-image:url(assets/forest/regions/bamboo-grove/sprites/north-bamboo-understory.webp);background-size:300% 200%;background-position:0 0" aria-hidden="true"></span>';
  if(kind==='reed')return '<span class="ed-thumb ed-reed-thumb" aria-hidden="true"></span>';
  if(kind==='stream-kit')return '<span class="ed-thumb ed-stream-kit-thumb" aria-hidden="true"></span>';
@@ -1976,6 +1977,8 @@ function editorCards(items){
  const stored=(state.objects?.stored||[]).map(p=>({
   ...p,name:p.name+(F.Objects.isCopy(p.id)?' '+p.id.at(-1):''),kind:editKind(p.id),action:'unstore-object',kept:true
  }));
+ const spring=F.BambooGrove.springObject(state);
+ if(spring?.stored)stored.push({...spring,kind:spring.id,action:'unstore-object',kept:true});
  const shelters=scene.editorShelters().map(f=>({
   id:f.id,name:f.label,kind:F.Shelter.isRock(f)?'rock-shelter':'shelter',action:'edit-shelter'
  }));
@@ -2124,6 +2127,7 @@ function openShopPlacement(type){
  if(p.facility){startFacilityEdit(p.facility==='add'?null:p.id,p.facility);return;}
  const valid=point=>F.validateLayout(state,{[p.id]:point});
  const allowed=point=>{try{valid(point);return true;}catch{return false;}};
+ const grove=visibleGroveCenter();
  let point;
  if(type==='reed'){
   point=F.World.Reeds.candidates(state,{x:scene.camera.cx,y:scene.camera.cy}).find(allowed);
@@ -2135,6 +2139,8 @@ function openShopPlacement(type){
   const candidates=F.Trees.candidates(state,p.type,{x:scene.camera.cx,y:scene.camera.cy});
   point=candidates.find(point=>F.Trees.growthStatus(state,p.id,{[p.id]:point}).canMature&&allowed(point))??candidates.find(allowed);
   if(!point){notice('나무를 심을 빈자리가 부족해요. 주변 사물을 옮겨주세요.');return;}
+ }else if(grove&&p.id!=='spring'){
+  point=allowed(grove)?grove:adjacentCopyPosition(grove,valid);
  }else if(p.source)point=adjacentCopyPosition(p.source,valid);
  else{
   const defaultPoints={moss:{x:.64,y:.52},crevice:{x:.37,y:.48},rock:{x:.73,y:.32},shade:{x:.78,y:.73},litter:{x:.54,y:.83}};
@@ -2468,7 +2474,7 @@ function renderEditor(){
  }
  const cost=F.layoutCost(state,scene.preview),shortage=F.Sunlight.status(state,cost);
  const type=p?editKind(p.id):null,shelf=type==='stone-shelf',fern=type==='bamboo-fern';
- const canStore=p&&(F.World.BambooFerns.is(p.id)||!!F.World.Reeds.at(state,p.id)||F.Trees.active(state).some(t=>t.id===p.id)||
+ const canStore=p&&(F.BambooGrove.isSpring(p.id)||F.World.BambooFerns.is(p.id)||!!F.World.Reeds.at(state,p.id)||F.Trees.active(state).some(t=>t.id===p.id)||
   F.STORABLE.includes(type)&&!!F.Objects.patch(state,p.id));
  let copy='';
  if(p&&(shelf||F.Objects.COPY_KINDS.includes(type))){
@@ -2528,7 +2534,8 @@ function startRestore(id){
  if(!editor||facilityDraft||scene.restorePreview)return;
  const tree=F.Trees.kind(id),reed=F.World.Reeds.is(id),fern=F.World.BambooFerns.is(id);
  const items=tree?F.Trees.stored(state):reed?F.World.Reeds.stored(state):
-  fern?F.World.BambooFerns.all(state).filter(p=>p.stored):state.objects?.stored;
+  fern?F.World.BambooFerns.all(state).filter(p=>p.stored):F.BambooGrove.isSpring(id)?
+  [F.BambooGrove.springObject(state)].filter(p=>p?.stored):state.objects?.stored;
  const item=items?.find(p=>p.id===id);
  if(!item)return;
  let position;
@@ -2573,6 +2580,10 @@ function adjacentCopyPosition(subject,tryPlacement){
  }
  return {x:subject.x,y:subject.y,flip:!!subject.flip};
 }
+function visibleGroveCenter(){
+ const camera=scene.camera,q={x:camera.cx,y:camera.cy};
+ return F.World.areaOpen(state,'lower')&&F.World.inside(state,q,F.World.BAMBOO_BAND)?q:null;
+}
 const placeFacility=kind=>['add','move','restore','copy'].includes(kind);
 function editFacility(id,kind){
  if(!editor||facilityDraft||scene.restorePreview)return;
@@ -2580,13 +2591,20 @@ function editFacility(id,kind){
  startFacilityEdit(id,kind);
 }
 function startFacilityEdit(id,kind){const f=F.Shelter.facility(state,id),stored=F.Shelter.storedFor(state,kind,id),subject=kind==='add'?stored:stored||f;facilityDraft={id,kind,x:subject?.x??.45,y:subject?.y??.70,flip:!!subject?.flip};
- if(kind==='add'&&!stored&&state.shelters.unlocked){
+ const grove=(kind==='add'&&!stored||kind==='copy')&&visibleGroveCenter();
+ if(grove){
+  const origin={...grove,flip:facilityDraft.flip};
+  const plan=p=>F.Shelter.plan(state,id,kind,p);
+  try{plan(origin);Object.assign(facilityDraft,origin);}catch{
+   Object.assign(facilityDraft,adjacentCopyPosition(origin,plan));
+  }
+ }else if(kind==='add'&&!stored&&state.shelters.unlocked){
   try{F.Shelter.plan(state,id,kind,facilityDraft);}catch{
    const base=F.Shelter.facility(state,'shelter-0');
    Object.assign(facilityDraft,adjacentCopyPosition(base,p=>F.Shelter.plan(state,id,kind,p)));
   }
  }
- if(kind==='copy'&&subject)Object.assign(facilityDraft,adjacentCopyPosition(subject,p=>F.Shelter.plan(state,id,kind,p)));
+ if(!grove&&kind==='copy'&&subject)Object.assign(facilityDraft,adjacentCopyPosition(subject,p=>F.Shelter.plan(state,id,kind,p)));
  /* 1.2.0 (user: "손가락으로 드래그 앤 드롭으로도 추가"): while adding or moving, the shelter preview can be dragged; elsewhere the map still pans */
  if(placeFacility(kind)){
   setupPlacementDrag(facilityDraft,p=>{

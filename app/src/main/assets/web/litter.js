@@ -316,7 +316,7 @@ function bambooFall(s){
  if(!target)return;
  const angle=weather.wind_dir??0,dx=Math.cos(angle),dy=Math.sin(angle),cycle=B.culmState(s);
  let branch=null,best=.74;
- for(const {o} of B.trunks()){
+ for(const {o} of B.trunks(s)){
   if(cycle.gone.has(o.id)||cycle.fallen.has(o.id))continue;
   const x=target.x-o.x,y=target.y-o.y,d=Math.hypot(x,y*1.6);
   if(d<.045||d>best||x*dx+y*dy<.012)continue;

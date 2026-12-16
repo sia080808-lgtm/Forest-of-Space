@@ -67,6 +67,15 @@ function creekModel(s,id){
   rows:[['배치',habitat],...(phase?[[phase.remaining?'다음 성장 단계':'개화 시기',phase.remaining?'게임 시간 약 '+Math.ceil(phase.remaining/60)+'분 뒤':'늦여름~가을']]:[])],effects};
 }
 function model(s,id){
+ if(F.BambooGrove.isSpring(id)){
+  const site=F.BambooGrove.springSite(s);
+  if(!site)return null;
+  const water=F.BambooGrove.spring(s)?.water??0;
+  return {id,name:site.name,description:'대나무 통에서 돌확으로 물이 떨어지는 자리예요.',
+   status:water>=.5?'목마른 친구가 돌확 옆에서 물을 마셔요.':'대나무 통에 물이 차고 있어요.',
+   metrics:[metric('water','담수량',amount(water)+' / '+amount(site.capacity))],rows:[],
+   effects:['친구가 마신 만큼 물이 줄고, 대나무 통이 기울어 다시 채워져요.'],actions:[]};
+ }
  if(F.MeadowGobi.isPile(id)){
   const pile=F.MeadowGobi.pile(s,id);
   if(!pile)return null;

@@ -89,16 +89,23 @@ const shootList=()=>shootSites;
 const SHOOT_U=1.4;
 const isShoot=id=>typeof id==='string'&&/^bamboo-shoot-[1-9]\d*$/.test(id);
 function shootSeason(cal){return cal.id==='spring'||cal.id==='summer'&&cal.day<=2;}
+function seasonalShoots(s,cal){
+ const st=s?.world?.bambooShoots;
+ return st?.year===cal.year&&shootSeason(cal)?st.list:[];
+}
 function liveShoots(s){
- if(!s?.world||!World.areaOpen(s,'lower'))return [];
- const cal=Env().calendar(s);
- if(!shootSeason(cal))return [];
- let st=s.world.bambooShoots;
- if(!st||st.year!==cal.year){
-  st=s.world.bambooShoots={year:cal.year,list:shootList().map(q=>({
-   id:'bamboo-shoot-'+q.seed,x:q.x,y:q.y,U:SHOOT_U,W:0,size:q.size}))};
- }
- return st.list.filter(q=>q.U>1e-6);
+ if(!s?.world||!World.areaOpen(s,'lower')||!s.world.bambooShoots)return [];
+ return seasonalShoots(s,Env().calendar(s)).filter(q=>!q.dormant&&q.U>1e-6);
+}
+function spawnShoots(s,getFootprints,cal=Env().calendar(s)){
+ if(!World.areaOpen(s,'lower')||!shootSeason(cal)||s.world.bambooShoots?.year===cal.year)return;
+ const dormant=new Map((s.world.bambooShoots?.list??[]).filter(q=>q.dormant&&q.U>1e-6).map(q=>[q.id,q]));
+ const list=shootList().map(q=>{
+  const id='bamboo-shoot-'+q.seed;
+  return dormant.get(id)??{id,x:q.x,y:q.y,U:SHOOT_U,W:0,size:q.size};
+ });
+ s.world.bambooShoots={year:cal.year,list};
+ replant(s,getFootprints?.()??[]);
 }
 const shoot=(s,id)=>liveShoots(s).find(q=>q.id===id)||null;
 function validateShoots(s){
@@ -107,6 +114,7 @@ function validateShoots(s){
  if(!st||!Number.isSafeInteger(st.year)||st.year<1||!Array.isArray(st.list)||st.list.length>12||
   st.list.some(q=>!q||!isShoot(q.id)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||
    !Number.isFinite(q.U)||q.U<0||q.U>SHOOT_U+1e-9||q.W!==0||!Number.isFinite(q.size)||
+   q.dormant!==undefined&&q.dormant!==true||
    q.gnaw!==undefined&&(!Number.isFinite(q.gnaw)||q.gnaw<0||q.gnaw>.5)))
   throw Error('대숲 죽순 기록을 확인해 주세요.');
 }
@@ -139,20 +147,176 @@ const LOG=Object.freeze({U:3,SEAT:2,
  WET:.5});       // 이 진행률을 넘기면 마디가 삭아 물이 고이지 않는다
 const isLog=id=>typeof id==='string'&&/^bamboo-log-[0-9]+$/.test(id);
 const EMPTY=Object.freeze({gone:new Set(),dry:new Set(),fallen:new Map(),young:[]});
-let trunkCache=null;
+const isStem=o=>o.a.startsWith('bamboo-');
+// The entrance fringe starts slightly nearer the moss forest. Use the same root for art and placement.
+function entranceRoot(o){
+ if(!isStem(o)||o.a==='bamboo-single.webp')return o;
+ const blend=-1.56,soilEdge=-.10;
+ const t=o.y<=Y1?(o.y-blend)/(Y1-blend):(soilEdge-o.y)/(soilEdge-Y1);
+ const y=o.y+.29*smooth(clamp(t));
+ return y===o.y?o:{...o,y};
+}
+const nativeStems=Place.objects.map(entranceRoot);
+const nativeTrunks=nativeStems.filter(isStem).map(o=>({o,i:o.id}));
+const stemIds=new Set(nativeTrunks.map(q=>q.i));
+const REPLANT_YOUNG_MIN=.22;
+const regrowth=s=>s?.world?.bambooRegrowth;
+const coveredBy=(q,boxes,pad=0)=>boxes.some(b=>
+ q.x>=b.x0-pad&&q.x<=b.x1+pad&&q.y>=b.y0-pad/1.6&&q.y<=b.y1+pad/1.6);
+function stemAt(o,moved){
+ if(!moved)return o;
+ const {x,y,age}=moved;
+ return {...o,x,y,growthAge:age,growthScale:REPLANT_YOUNG_MIN+(1-REPLANT_YOUNG_MIN)*smooth(age/CYCLE.GROW)};
+}
+function stems(s){
+ const rows=regrowth(s);
+ if(!rows)return nativeStems;
+ const fallen=new Set(s.world.bambooCycle?.fallen.map(q=>q.i));
+ return nativeStems.flatMap(o=>{
+  const moved=rows[o.id];
+  if(moved?.dormant)return fallen.has(o.id)?[o]:[];
+  return [stemAt(o,moved)];
+ });
+}
 // Legacy rows can still finish an already recorded lifecycle. New aging only selects individual culms.
-function trunks(){
- if(trunkCache)return trunkCache;
- const list=Place?.objects;
- if(!list)return [];
- return trunkCache=list.filter(o=>o.a.startsWith('bamboo-')).map(o=>({o,i:o.id}));
+function trunks(s){
+ const rows=regrowth(s);
+ if(!rows)return nativeTrunks;
+ return nativeTrunks.flatMap(({o,i})=>rows[i]?.dormant?[]:[{o:stemAt(o,rows[i]),i}]);
+}
+
+const REPLANT_CELL=.09;
+const occupiedCell=(x,y)=>x+':'+y;
+function replantSpace(s,boxes,roots){
+ const ground=[];
+ const walk=World.accessTravel(s);
+ for(let row=0,y=walk.y0+.035;y<Y1-.035;y+=.060,row++){
+  for(let x=walk.x0+.035+(row%2)*.045;x<walk.x1-.035;x+=.09){
+   const point={x,y};
+   if(Math.abs(x-trailX(y))<Place.trailHalfWidth+.075||coveredBy(point,boxes,.03)||World.inWater(s,point)||
+      Math.hypot((x-CLEARING.x)/(CLEARING.rx+.065),(y-CLEARING.y)/(CLEARING.ry+.035))<1||
+      Math.hypot((x-REST.x)/(REST_CLEAR.rx+.08),(y-REST.y)/(REST_CLEAR.ry+.04))<1)continue;
+   ground.push(point);
+  }
+ }
+ const occupied=new Map();
+ function add(point){
+  const key=occupiedCell(Math.floor(point.x/REPLANT_CELL),Math.floor(point.y*1.6/REPLANT_CELL));
+  const cell=occupied.get(key);
+  if(cell)cell.push(point);
+  else occupied.set(key,[point]);
+ }
+ for(const root of roots)add(root);
+ function available(point){
+  const x0=Math.floor(point.x/REPLANT_CELL),y0=Math.floor(point.y*1.6/REPLANT_CELL);
+  for(let x=x0-1;x<=x0+1;x++)for(let y=y0-1;y<=y0+1;y++){
+   if(occupied.get(occupiedCell(x,y))?.some(q=>Math.hypot(q.x-point.x,1.6*(q.y-point.y))<REPLANT_CELL))
+    return false;
+  }
+  return true;
+ }
+ return (seed,origin)=>{
+  const offset=Math.floor(hash(seed*17.3+origin.x*43+origin.y*19)*ground.length);
+  for(let i=0;i<ground.length;i++){
+   const point=ground[(offset+i)%ground.length];
+   if(!available(point))continue;
+   add(point);
+   return point;
+  }
+  return null;
+ };
+}
+const YOUNG_ROOT_OFFSET=.035;
+const youngRoot=q=>({x:q.x,y:q.y+YOUNG_ROOT_OFFSET});
+const hasPending=s=>Object.values(regrowth(s)??{}).some(q=>q.dormant)||World.BambooFerns.all(s).some(p=>p.dormant)||
+ (s.world?.bambooCycle?.young??[]).some(q=>q.dormant)||
+ !!s.world?.bambooShoots&&seasonalShoots(s,Env().calendar(s)).some(q=>q.dormant&&q.U>1e-6);
+function replant(s,boxes=[]){
+ if(!World.areaOpen(s,'lower')||!boxes.length&&!hasPending(s))return;
+ const rows=regrowth(s)??{};
+ const ferns=World.BambooFerns.all(s),cycle=s.world.bambooCycle;
+ const cal=Env().calendar(s),shoots=seasonalShoots(s,cal);
+ const frozenRoots=new Map(cycle?.fallen.map(q=>[q.i,q])??[]);
+ const pendingStems=[],pendingFerns=[],pendingYoung=[],pendingShoots=[],roots=[];
+ for(const {o,i} of nativeTrunks){
+  const row=rows[i],point=row??o,fallen=frozenRoots.get(i);
+  if(fallen){
+   roots.push(Number.isFinite(fallen.x)?fallen:point);
+   if(coveredBy(point,boxes)&&!row?.dormant)rows[i]={x:point.x,y:point.y,age:0,dormant:true};
+  }else if(row?.dormant||coveredBy(point,boxes))pendingStems.push({i,point});
+  else roots.push(point);
+ }
+ for(const fern of ferns){
+  if(fern.stored)continue;
+  if(fern.dormant||coveredBy(fern,boxes))pendingFerns.push(fern);
+  else roots.push(fern);
+ }
+ for(const q of cycle?.young??[]){
+  const point=youngRoot(q);
+  if(q.dormant||coveredBy(point,boxes))pendingYoung.push({q,point});
+  else roots.push(point);
+ }
+ for(const q of shoots){
+  if(q.U<=1e-6)continue;
+  if(q.dormant||coveredBy(q,boxes))pendingShoots.push(q);
+  else roots.push(q);
+ }
+ if(Object.keys(rows).length)s.world.bambooRegrowth=rows;
+ if(!pendingStems.length&&!pendingFerns.length&&!pendingYoung.length&&!pendingShoots.length)return;
+ const activeSeeds=new Set(shoots.map(q=>q.id));
+ roots.push(...shootSites.filter(q=>!activeSeeds.has('bamboo-shoot-'+q.seed)));
+ const find=replantSpace(s,boxes,roots);
+ for(const {i,point} of pendingStems){
+  const site=find(i,point);
+  rows[i]=site?{...site,age:0}:{x:point.x,y:point.y,age:0,dormant:true};
+ }
+ if(pendingStems.length){
+  s.world.bambooRegrowth=rows;
+  if(cycle){
+   const replaced=new Set(pendingStems.map(q=>q.i));
+   cycle.dry=cycle.dry.filter(i=>!replaced.has(i));
+   cycle.gone=cycle.gone.filter(i=>!replaced.has(i));
+  }
+ }
+ for(const fern of pendingFerns){
+  const site=find(World.BambooFerns.slot(fern.id)+4096,fern);
+  if(site){Object.assign(fern,site,{growthAge:0});delete fern.dormant;}
+  else fern.dormant=true;
+ }
+ for(const {q,point} of pendingYoung){
+  const site=find(8192+q.at,point);
+  if(site){Object.assign(q,{x:site.x,y:site.y-YOUNG_ROOT_OFFSET,at:clock(cal)});delete q.dormant;}
+  else q.dormant=true;
+ }
+ const movedShoots=new Set();
+ for(const q of pendingShoots){
+  const site=find(12288+Number(q.id.slice('bamboo-shoot-'.length)),q);
+  if(site){Object.assign(q,site);delete q.dormant;}
+  else q.dormant=true;
+  movedShoots.add(q.id);
+ }
+ for(const p of s.individuals)if(movedShoots.has(p.objectTask?.object)){
+  const objects=typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
+  objects.release(s,p,'layout');
+  delete p.walkPlan;
+ }
+}
+function validateReplants(s){
+ const rows=regrowth(s);
+ if(rows===undefined)return;
+ const owned=World.withOwnedAreas(s),walk=World.travelBounds(owned);
+ if(!rows||typeof rows!=='object'||Array.isArray(rows)||!World.areaOpen(owned,'lower')||
+    Object.entries(rows).some(([key,q])=>!stemIds.has(Number(key))||String(Number(key))!==key||
+     !World.inside(s,q,walk)||!Number.isSafeInteger(q.age)||q.age<0||q.age>CYCLE.GROW||
+     q.dormant!==undefined&&q.dormant!==true))throw Error('대숲에서 다시 자라는 줄기 기록을 확인해 주세요.');
 }
 const cycleOf=s=>!s?.world||!World.areaOpen(s,'lower')?null
  :(s.world.bambooCycle??={year:0,gone:[],dry:[],fallen:[],young:[]});
 
-function ageOne(st){
+function ageOne(s,st){
  if(st.dry.length>=CYCLE.DRY_MAX)return;
- const eligible=trunks().filter(q=>q.o.a==='bamboo-single.webp'&&!st.dry.includes(q.i)&&!st.fallen.some(f=>f.i===q.i));
+ const eligible=trunks(s).filter(q=>q.o.a==='bamboo-single.webp'&&(q.o.growthAge??CYCLE.GROW)>=CYCLE.GROW&&
+  !st.dry.includes(q.i)&&!st.fallen.some(f=>f.i===q.i));
  const standing=eligible.filter(q=>!st.gone.includes(q.i));
  if(!standing.length){
   const oldest=st.gone.findIndex(id=>eligible.some(q=>q.i===id));
@@ -162,24 +326,44 @@ function ageOne(st){
  st.dry.push(standing[Math.floor(hash(st.year*13.7+7.3)*standing.length)].i);
 }
 // 계절이 끝나면 남은 죽순을 거둔다. 가장 많이 남은 하나만 줄기가 되고 나머지는 땅으로 돌아간다.
-function sprout(s,st,cal,now){
+function sprout(s,st,cal,now,getFootprints){
  const sh=s.world.bambooShoots;
- if(!sh||shootSeason(cal))return;
- const best=sh.list.filter(q=>q.U>1e-6).sort((a,b)=>b.U-a.U)[0];
- if(best){
-  // 목록이 가득 차면 가장 먼저 선 줄기는 숲에 녹아든 것으로 보고, 가장 오래 비어 있던 자리가 다시 찬다.
-  if(st.young.length>=CYCLE.YOUNG_MAX){st.young.shift();if(st.gone.length)st.gone.shift();}
-  st.young.push({x:best.x,y:best.y,at:now});
+ if(!sh||shootSeason(cal)||sh.list.every(q=>q.dormant))return;
+ const best=sh.list.filter(q=>!q.dormant&&q.U>1e-6).sort((a,b)=>b.U-a.U)[0];
+ const matureSlot=st.young.length>=CYCLE.YOUNG_MAX?st.young.findIndex(q=>!q.dormant):-1;
+ if(best&&st.young.length>=CYCLE.YOUNG_MAX&&matureSlot<0)best.dormant=true;
+ if(best&&!best.dormant){
+  // 한살이 목록이 가득 차면 자리를 기다리는 줄기는 보존하고, 먼저 선 줄기를 숲에 돌려보낸다.
+  if(matureSlot>=0){st.young.splice(matureSlot,1);if(st.gone.length)st.gone.shift();}
+  const q={x:best.x,y:best.y,at:now};
+  st.young.push(q);
+  const boxes=getFootprints?.()??[];
+  if(coveredBy(youngRoot(q),boxes))replant(s,boxes);
  }
- delete s.world.bambooShoots;
+ const waiting=sh.list.filter(q=>q.dormant&&q.U>1e-6);
+ if(waiting.length)sh.list=waiting;
+ else delete s.world.bambooShoots;
 }
 // A low stone basin catches the spout's water; the cup and the basin are separate volumes.
-const SPRING=Object.freeze({id:'bamboo-stone-spring',x:1.905,y:-2.49,
+const SPRING=Object.freeze({id:'bamboo-stone-spring',name:'대나무 물받이',x:1.905,y:-2.49,
  drinkX:1.789,drinkY:-2.467,width:.32,capacity:6,cup:1.6,flow:.053});
 const isSpring=id=>id===SPRING.id;
-const spring=s=>World.areaOpen(s,'lower')?s.world.bambooSpring??null:null;
+const springFootprint=q=>({id:SPRING.id,x0:q.x-.146,x1:q.x+.146,y0:q.y-.079,y1:q.y+.015});
+function springObject(s,point=s.world?.bambooSpring){
+ if(!s.world?.lowerScrollPreview)return null;
+ const {x=SPRING.x,y=SPRING.y,flip=false,stored=false}=point??{};
+ const drinkX=x+(SPRING.drinkX-SPRING.x)*(flip?-1:1),drinkY=y+(SPRING.drinkY-SPRING.y);
+ return {...SPRING,x,y,flip,stored,drinkX,drinkY};
+}
+function springSite(s){
+ const q=springObject(s);
+ return q&&!q.stored&&World.areaContains(s,q)&&World.inside(s,q,World.accessTravel(s))&&World.travelSite(s,q)?q:null;
+}
+const spring=s=>springSite(s)?s.world.bambooSpring??null:null;
+const springState=s=>s.world.bambooSpring??={water:0,cup:0,pouredAt:null};
 function springStep(s){
- const basin=s.world.bambooSpring??={water:0,cup:0,pouredAt:null};
+ if(!s.world?.lowerScrollPreview||s.world.bambooSpring?.stored||!springSite(s))return;
+ const basin=springState(s);
  // The seep replenishes the pivoting cup from outside the garden's stored water.
  const flow=Math.min(SPRING.flow,SPRING.cup-basin.cup);
  basin.cup+=flow;
@@ -196,27 +380,34 @@ function validateSpring(s){
  if(basin===undefined)return;
  if(!basin||!Number.isFinite(basin.water)||basin.water<0||basin.water>SPRING.capacity+1e-8||
   !Number.isFinite(basin.cup)||basin.cup<0||basin.cup>SPRING.cup+1e-8||
+  ((basin.x!==undefined||basin.y!==undefined)&&!World.inside(s,basin,World.travelBounds(World.withOwnedAreas(s))))||
+  (basin.flip!==undefined&&typeof basin.flip!=='boolean')||(basin.stored!==undefined&&basin.stored!==true)||
   basin.pouredAt!==null&&(!Number.isSafeInteger(basin.pouredAt)||basin.pouredAt<0||basin.pouredAt>s.worldTick))
   throw Error('대숲 물자리 기록을 확인해 주세요.');
 }
-function cycleStep(s){
+function cycleStep(s,getFootprints){
+ springStep(s);
  const st=cycleOf(s);
  if(!st)return;
- springStep(s);
+ for(const q of Object.values(regrowth(s)??{}))if(!q.dormant&&q.age<CYCLE.GROW)q.age++;
  const cal=Env().calendar(s),now=clock(cal);
+ spawnShoots(s,getFootprints,cal);
  if(st.year!==cal.year){
   const first=!st.year;
   st.year=cal.year;
-  if(!first)ageOne(st);          // 처음 들어온 해에는 아직 아무도 늙지 않는다
+  if(!first)ageOne(s,st);          // 처음 들어온 해에는 아직 아무도 늙지 않는다
  }
  if((s.weather?.wind??0)>=CYCLE.WIND&&st.dry.length){
-  const i=st.dry.shift(),o=trunks().find(q=>q.i===i)?.o;
+  const i=st.dry.shift(),o=trunks(s).find(q=>q.i===i)?.o;
   st.fallen.push({i,at:now,x:o?.x??0,y:o?.y??Y0,U:0,W:0,water:0,seep:0});
  }
  const E=Env(),rain=E.precipitation(s,'rain'),wet=rain>0||['rain','fog','snow'].includes(s.weather?.kind);
  for(const q of st.fallen){
   // 삭는 동안 밑동에 거름이 배어 나온다. 이미 배어 나온 양(seep)과 남은 양(U)을 따로 센다.
-  if(q.x===undefined){const o=trunks().find(z=>z.i===q.i)?.o;q.x=o?.x??0;q.y=o?.y??Y0;}
+  if(q.x===undefined){
+   const o=regrowth(s)?.[q.i]??nativeTrunks.find(z=>z.i===q.i)?.o;
+   q.x=o?.x??0;q.y=o?.y??Y0;
+  }
   q.U??=0;q.W=0;q.water??=0;q.seep??=0;
   const run=clamp((now-q.at)/CYCLE.ROT);
   // 거름은 마지막 단계에서만 모인다. 한 줄기에 한 곳이고, 그 자리가 곧 친구가 먹는 자리다.
@@ -241,7 +432,7 @@ function cycleStep(s){
   st.fallen.splice(i,1);
  }
  while(st.gone.length>CYCLE.GONE_MAX)st.gone.shift();
- sprout(s,st,cal,now);
+ sprout(s,st,cal,now,getFootprints);
 }
 /* 렌더가 읽는 지금의 단계. fallen 값은 삭아 가며 옅어지는 불투명도다. */
 /* 지금 누워 있는 줄기들. 저장된 항목을 그대로 돌려주므로 먹으면 그만큼 줄어든다. */
@@ -286,7 +477,7 @@ function culmState(s){
   })),
   // 죽순 자리보다 반 뼘 앞으로 내어 세운다. 어린 줄기는 빛이 드는 쪽으로 돋고,
   // 그래야 뒤에 선 굵은 줄기에 묻히지 않는다.
-  young:st.young.map(q=>({x:q.x,y:q.y+.035,
+  young:st.young.filter(q=>!q.dormant).map(q=>({...youngRoot(q),
    size:CYCLE.YOUNG_MIN+(1-CYCLE.YOUNG_MIN)*clamp((now-q.at)/CYCLE.GROW)}))
  };
 }
@@ -306,7 +497,8 @@ function validateCycle(s){
    (q.water===undefined||Number.isFinite(q.water)&&q.water>=0&&q.water<=LOG.W+1e-9)&&
    (q.seep===undefined||Number.isFinite(q.seep)&&q.seep>=0&&q.seep<=LOG.U+1e-9))||
   !Array.isArray(st.young)||st.young.length>CYCLE.YOUNG_MAX||
-  !st.young.every(q=>q&&typeof q==='object'&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&when(q.at)))
+  !st.young.every(q=>q&&typeof q==='object'&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&when(q.at)&&
+   (q.dormant===undefined||q.dormant===true)))
   throw Error('대숲 줄기 기록을 확인해 주세요.');
 }
 
@@ -334,6 +526,7 @@ const inside=p=>World.inside(null,p,World.BAMBOO_BAND);
 const clearing=()=>CLEARING;
 
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
- liveShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
- CYCLE,LOG,SPRING,isSpring,spring,validateSpring,cycleStep,culmState,validateCycle,trunks,logs,log,water,isLog,compostSpot,STAGE,trailX};
+ liveShoots,spawnShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
+ CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,
+ stems,replant,hasPending,validateReplants,logs,log,water,isLog,compostSpot,STAGE,trailX};
 });
