@@ -102,11 +102,30 @@ function fluff(winter){
  return canvas;
 }
 
+function looseSilk(winter){
+ const canvas=canvasFactory()(64,39),ctx=canvas.getContext('2d');
+ ctx.lineCap='round';
+ const strands=[
+  [5,26,17,8,31,23,57,9],
+  [8,30,25,24,38,25,56,17],
+  [13,33,23,37,43,25,50,29]
+ ];
+ for(const [x,y,a,b,d,e,endX,endY] of strands){
+  ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(a,b,d,e,endX,endY);
+  ctx.strokeStyle=winter?'rgba(108,119,109,.66)':'rgba(134,111,80,.66)';
+  ctx.lineWidth=3.3;ctx.stroke();
+  ctx.strokeStyle=winter?'#fafbf1':'#fff7e4';
+  ctx.lineWidth=1.8;ctx.stroke();
+ }
+ return canvas;
+}
+
 function tile(kind){
  if(tiles.has(kind))return tiles.get(kind);
  let art;
  if(Object.hasOwn(pigments,kind))art=leaf(kind);
  else if(kind==='grass-fluff'||kind==='grass-winter-fluff')art=fluff(kind==='grass-winter-fluff');
+ else if(kind==='grass-silk'||kind==='grass-winter-silk')art=looseSilk(kind==='grass-winter-silk');
  if(art)tiles.set(kind,art);
  return art;
 }

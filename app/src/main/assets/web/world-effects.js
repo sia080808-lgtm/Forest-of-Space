@@ -128,37 +128,19 @@ function rain(c,s,w,h,t){
  }
  c.restore();
 }
-// Wind particles live in stable world-space fields. Their own position controls the land-edge fade,
-// so a viewport spanning the transition can see both kinds without restarting either animation.
+// Map coverage controls which art the screen-space breeze paints.
 const windWorld=()=>typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
-const windKinds={
- moss:{spring:['petal','petal','moss-green'],summer:['moss-green'],autumn:['moss-autumn','moss-autumn','moss-dry'],winter:['moss-dry']},
- bamboo:{spring:['bamboo-green'],summer:['bamboo-green'],autumn:['bamboo-ochre','bamboo-green'],winter:['bamboo-dry']},
- meadow:{
-  spring:['grass-green','grass-dry'],summer:['grass-green','grass-green','grass-dry'],
-  autumn:['grass-fluff','grass-fluff','grass-fluff','grass-fluff','grass-dry'],
-  winter:['grass-winter-fluff','grass-winter-fluff','grass-winter-fluff','grass-winter-fluff','grass-dry']
- }
-};
-const breezeSeeds=[44,91,82].map((count,field)=>Array.from({length:count},(_,index)=>{
- const key=index+field*121;
- return {index:key,front:index%4===1||index%4===3,
-  x:rainGrain(key*2.13+11),y:rainGrain(key*3.62+4),offset:rainGrain(key*3.11+90),
-  duration:5.3+rainGrain(key*.73+8)*3.4,ink:.54+rainGrain(key*4.29)*.46,
-  size:rainGrain(key*6.15+2),roll:rainGrain(key*2.18+77)*6.283,variety:rainGrain(key*5.21+1),
-  threshold:rainGrain(key*1.23-48)*.86};
-}));
 function windRegions(s){
  const W=windWorld(),forest=W.REGIONS.forest,band=W.BAMBOO_BAND;
  const meadow={...W.MAP_SIDES,y0:W.SOUTH_STREAM.end,y1:W.SOUTH_SCROLL_END};
  const north=W.areaOpen(s,'lower'),south=W.areaOpen(s,'meadow');
  return [
   {id:'moss',x0:forest.x0,x1:forest.x1,y0:north?band.y1:forest.y0,y1:forest.y1,
-   west:.14,east:.20,north:north?.40:.19,south:.30,field:0},
+   west:.14,east:.20,north:north?.40:.19,south:.30},
   ...(north?[{id:'bamboo',x0:band.x0,x1:band.x1,y0:band.y0-.05,y1:band.y1+.29,
-   west:.16,east:.16,north:.24,south:.55,field:1}]:[]),
+   west:.16,east:.16,north:.24,south:.55}]:[]),
   ...(south?[{id:'meadow',x0:meadow.x0,x1:meadow.x1,y0:meadow.y0-.34,y1:meadow.y1+.08,
-   west:.16,east:.16,north:.64,south:.29,field:2}]:[])
+   west:.16,east:.16,north:.64,south:.29}]:[])
  ];
 }
 function windWeight(zone,x,y){
@@ -172,69 +154,24 @@ function airbornePetals(s,cal){
  const art=typeof module==='object'?require('./season-art.js'):globalThis.ForestSeasonArt;
  return art?spring*(Number.isFinite(cal.into)?art.style(cal,'flying'):1)*art.springPetals(s):0;
 }
-function windPetals(s,cal,W,zone){
- const season=airbornePetals(s,cal);
- if(!season)return 0;
- const trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
- let blossom=0;
- for(const tree of trees.active(s))if(W.areaContains(s,tree)&&windWeight(zone,tree.x,tree.y)>0)
-  blossom=Math.max(blossom,trees.blossoms(tree));
- return season*blossom;
-}
-function windKind(region,season,seed,petals){
- const types=windKinds[region][season]??windKinds[region].summer;
- const kind=types[Math.floor(types.length*seed.variety)];
- return kind==='petal'&&seed.size>=petals?'moss-green':kind;
-}
-function wrapWind(value,span){
- // A particle wraps outside the field's transparent edges, never at the viewport.
- const pad=.18,loop=span+pad*2;
- return ((value+pad)%loop+loop)%loop-pad;
-}
-function windParticles(s,view,time,cal,{
- front,headingX=Math.cos(s.weather.wind_dir??0),headingY=Math.sin(s.weather.wind_dir??0)
-}={}){
- if(!cal||s.settings.reducedMotion)return [];
- const rain=environment().precipitation(s,'rain');
- const wind=s.weather.wind??0,gust=unit((wind-11)/40+rain*.43);
- // Convert the original screen sweep to world units at the normal drawing scale.
- const sweep=(20+wind*2.2)/360,fall=(35+rain*90+wind*.4)/576;
- const season=cal.id,from=cal.prev??season,blend=unit(cal.blend??1);
- const passive=(from==='autumn'?1-blend:0)+(season==='autumn'?blend:0);
- const out=[];
- for(const zone of windRegions(s)){
-  if(view&&(zone.x1<view.x0||zone.x0>view.x1||zone.y1<view.y0||zone.y0>view.y1))continue;
-  const strength=Math.max(gust,zone.id==='moss'?.13*passive:0);
-  if(strength<=0)continue;
-  const petals=zone.id==='moss'?windPetals(s,cal,windWorld(),zone):0;
-  const width=zone.x1-zone.x0,depth=zone.y1-zone.y0;
-  for(const p of breezeSeeds[zone.field]){
-   if(front!==undefined&&p.front!==front)continue;
-   const density=smooth(p.threshold-.13,p.threshold+.16,strength);
-   if(density<=0)continue;
-   const age=time/p.duration+p.offset,cycle=Math.floor(age),u=age-cycle;
-   const elapsed=(u-.5)*p.duration,pace=.73+.54*p.size;
-   const sx=.72*p.x+.28*rainGrain(p.index+cycle*4.45),sy=.71*p.y+.29*rainGrain(p.index*.65+cycle*7.31);
-   const drift=pace*(sweep*elapsed+.054*Math.sin(elapsed*1.8+p.roll));
-   const flutterX=Math.sin(p.roll+elapsed*(.9+p.size*1.5))*(.028+p.size*.042);
-   const flutterY=Math.sin(p.roll+elapsed*(1.1+p.size*1.4))*(.009+p.size*.013);
-   const settling=zone.id==='meadow'?.76:.96;
-   const x=zone.x0+wrapWind(sx*width+headingX*drift+flutterX,width);
-   const y=zone.y0+wrapWind(sy*depth+headingY*drift*.625+fall*settling*elapsed+flutterY,depth);
-   if(view&&(x+.06<view.x0||x-.06>view.x1||y+.06<view.y0||y-.06>view.y1))continue;
-   const weight=windWeight(zone,x,y);
-   if(weight<=.006)continue;
-   const envelope=smooth(0,.09,u)*(1-smooth(.87,1,u));
-   const opacity=weight*envelope*density*p.ink*(p.front?.98:.68)*(.62+.38*strength);
-   if(opacity<.015)continue;
-   const angle=p.roll+elapsed*(.8+p.size*2.2)*(p.index%2?1:-1);
-   const squash=.30+.70*Math.abs(Math.cos(p.roll+elapsed*(1.4+p.size*1.8)));
-   const size=10+p.size*5;
-   const kind=windKind(zone.id,season,p,petals),previous=windKind(zone.id,from,p,petals);
-   out.push({region:zone.id,kind,previous,mix:kind===previous?1:blend,x,y,size,angle,squash,opacity,index:p.index,front:p.front});
-  }
+// Original v0.8.1 gust formula. CSS screen coordinates, trajectory, seed, angle and squash
+// stay the same; only the renderer decides which forest art is under that wind.
+function classicGustFrame(W,H,t,rain,wind){
+ const n=Math.min(22,Math.round(rain*12+Math.max(0,wind-25)/45*16));
+ const vx=20+wind*2.2,vy=35+rain*90+wind*.4;
+ const hs=q=>{const x=Math.sin(q*127.1+311.7)*43758.5453;return x-Math.floor(x);};
+ const g=.7+.3*Math.sin(t*.45)+.25*Math.sin(t*1.3+2);
+ const result=[];
+ for(let i=0;i<n;i++){
+  const r=hs(i+1),life=(W+H)/(vx+vy)*(1.1+r*1.3),ph=t/life+hs(i+9),cyc=Math.floor(ph),u=ph-cyc;
+  if(hs(i*9.3+cyc*3.1)<.2)continue;
+  const a=hs(i*3.1+cyc*17.3),top=hs(i*5.7+cyc*11.9)<.6,x0=top?a*W*1.2-W*.25:-24,y0=top?-24:a*H*.75;
+  const x=((x0+u*life*vx*(.7+.6*hs(i+3))*g+Math.sin(t*(.7+r*1.6)+i)*(10+r*16)+30)%(W+60)+W+60)%(W+60)-30;
+  const y=((y0+u*life*vy*(.65+.7*hs(i+5))+Math.sin(t*(1.1+r*1.4)+i*2)*(5+r*8)+30)%(H+60)+H+60)%(H+60)-30;
+  result.push({i,x,y,variant:hs(i+cyc*5.1),size:hs(i+cyc),
+   angle:t*(.8+r*2.2)*(i%2?1:-1)+i,squash:.3+.7*Math.abs(Math.cos(t*(1.4+r*1.8)+i))});
  }
- return out;
+ return result;
 }
 // 1.1.4 (렉 줄이기): the whole-frame CSS filter (brightness/saturate) was ~65% of a frame's drawing. The same light is
 // now made with plain composites that the GPU does cheaply: brightness below 1 multiplies by a grey, above 1 adds the
@@ -716,5 +653,5 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  c.restore();
  return includeFloor;
 }
-return {canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,windParticles,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon};
+return {canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,classicGustFrame,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon};
 });
