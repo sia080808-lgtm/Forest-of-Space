@@ -81,6 +81,8 @@ test('wind particles are anchored through camera pan and fade by position at bot
   a.ok(Fx.windWeight(zone,p.x,p.y)>0);
  }
  a.equal(Fx.windWeight(moss,1.9,.12),0,'moss leaf art stops at the lake');
+ a.equal(Fx.windWeight(moss,F.World.REGIONS.forest.x1+.01,.12),0);
+ a.equal(Fx.windWeight(moss,.72,F.World.BAMBOO_BAND.y1-.02),0);
  const join=F.World.BAMBOO_BAND.y1+.10;
  a.ok(Fx.windWeight(moss,.72,join)>0&&Fx.windWeight(bamboo,.72,join)>0);
  a.ok(Fx.windWeight(bamboo,.72,join-.10)>Fx.windWeight(bamboo,.72,join+.10));
@@ -94,7 +96,7 @@ test('wind particles are anchored through camera pan and fade by position at bot
  for(const p of shared)a.deepEqual(p,before.find(q=>q.index===p.index));
 });
 
-test('a westward gust crosses the heading seam without spinning bamboo leaves or grass seeds',()=>{
+test('a westward gust crosses the heading seam without a jump in the existing tumble',()=>{
  const s=landscape(),cal=season('autumn');
  const above=Fx.windParticles(s,null,23.6,cal,{headingX:-1,headingY:.001});
  const below=Fx.windParticles(s,null,23.6,cal,{headingX:-1,headingY:-.001});
@@ -105,4 +107,30 @@ test('a westward gust crosses the heading seam without spinning bamboo leaves or
   a.ok(Math.cos(q.angle-p.angle)>.9999);
   a.ok(Math.abs(q.y-p.y)<.003);
  }
+});
+
+test('wind carries and turns each region’s particles at the old screen-crossing pace',()=>{
+ const s=landscape(),cal=season('autumn'),time=13.2,interval=.35;
+ const first=Fx.windParticles(s,null,time,cal,{headingX:1,headingY:0});
+ const next=new Map(Fx.windParticles(s,null,time+interval,cal,{headingX:1,headingY:0}).map(p=>[p.index,p]));
+ for(const region of ['moss','bamboo','meadow']){
+  const tracks=first.filter(p=>p.region===region&&p.opacity>.15&&next.get(p.index)?.opacity>.15)
+   .map(p=>({dx:(next.get(p.index).x-p.x)*360/interval,turn:next.get(p.index).angle-p.angle}));
+  a.ok(tracks.length>=4);
+  const speeds=tracks.map(q=>q.dx).sort((a,b)=>a-b);
+  const median=speeds[Math.floor(speeds.length/2)];
+  a.ok(median>75&&median<150,region);
+  a.ok(tracks.some(q=>q.turn>.25)&&tracks.some(q=>q.turn<-.25),region);
+ }
+});
+
+test('cherries flowering outside the moss wind field do not fill it with petals',()=>{
+ const s=landscape();
+ s.worldTick=1750;
+ s.world.trees=[{id:'cherry-1',x:.6,y:1.9,growthAge:F.Trees.MATURE_AGE}];
+ const frame=()=>Fx.windParticles(s,null,21.5,F.Environment.calendar(s));
+ a.ok(F.Trees.active(s).some(F.Trees.blossoms));
+ a.deepEqual(kinds(frame(),'moss'),new Set(['moss-green']));
+ s.world.trees[0].y=.47;
+ a.ok(kinds(frame(),'moss').has('petal'));
 });

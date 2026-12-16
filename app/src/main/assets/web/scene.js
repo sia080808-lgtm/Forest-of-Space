@@ -901,7 +901,8 @@ class ForestScene {
    if(p.front!==front)continue;
    const paint=(kind,opacity)=>{
     if(opacity<=.005)return;
-    const size=p.size*(kind==='petal'?.70:kind.endsWith('fluff')?.94:kind.startsWith('moss-')?.78:1);
+    // Keep the old on-screen scale when the world camera zooms in.
+    const size=(kind==='petal'?p.size-2:p.size)/this.camera.scale;
     art.paint(c,this.assets,kind,p.x*w,p.y*h,size,p.angle,p.squash,opacity,p.index);
    };
    paint(p.previous,p.opacity*(1-p.mix));
