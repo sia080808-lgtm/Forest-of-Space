@@ -182,11 +182,40 @@ test('bamboo ferns are player-placed and keep their position and storage across 
  assert.throws(()=>F.validateLayout(restored,{'bamboo-fern-2':{x:.48,y:0}}),/대숲/);
  Admin.run(F,restored,'area','lower',true);
  F.unstoreObject(restored,id);
- assert.deepEqual(W.BambooFerns.all(restored),[{id,...grove}]);
+ assert.deepEqual(W.BambooFerns.all(restored),[{id,...grove,growthAge:0}]);
  assert.equal(restored.sunlight.balance,paid);
  Admin.run(F,restored,'area','lakeshore',true);
  assert.throws(()=>F.validateLayout(restored,{'bamboo-fern-2':{x:3.02,y:-.09}}),/대숲/);
  assert.ok(F.valid(restored));
+});
+
+test('bamboo fern growth follows active ticks and survives storage, mirroring, and legacy saves',()=>{
+ const s=garden(),ferns=W.BambooFerns,id='bamboo-fern-1',point={x:.53,y:-.52};
+ Admin.run(F,s,'area','lower',true);
+ s.sunlight.balance=30;
+ F.layout(s,{[id]:point},{purchase:true});
+ assert.equal(ferns.stage(ferns.all(s)[0]),0);
+ ferns.all(s)[0].growthAge=ferns.youngAge-1;
+ F.step(s);
+ assert.equal(ferns.stage(ferns.all(s)[0]),1);
+ ferns.all(s)[0].growthAge=ferns.matureAge-1;
+ F.storeObject(s,id);
+ F.step(s);
+ assert.equal(ferns.all(s)[0].growthAge,ferns.matureAge-1);
+ assert.equal(ferns.stage(ferns.all(s)[0]),1);
+ const restored=F.migrate(F.clone(s));
+ F.unstoreObject(restored,id,{...point,flip:true});
+ assert.deepEqual(ferns.all(restored),[{id,...point,flip:true,growthAge:ferns.matureAge-1}]);
+ F.step(restored);
+ assert.equal(ferns.stage(ferns.all(restored)[0]),2);
+ F.step(restored);
+ assert.equal(ferns.all(restored)[0].growthAge,ferns.matureAge);
+ delete ferns.all(restored)[0].growthAge;
+ const legacy=F.migrate(F.clone(restored));
+ F.step(legacy);
+ assert.deepEqual(ferns.all(legacy),[{id,...point,flip:true}]);
+ assert.equal(ferns.stage(ferns.all(legacy)[0]),2);
+ F.valid(legacy);
 });
 
 test('a friend from a fresh moss-only map walks to the grove and stops there',()=>{
