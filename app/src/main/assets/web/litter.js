@@ -1,6 +1,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestLitter=api;})(globalThis,function(){
 'use strict';
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
+const Bamboo=()=>typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;
 // ECO24-L01~L06 / N01~N05 step 1 (0.6.20): natural leaf fall into 12 fixed world sectors, loose leaves, piles,
 // pile decomposition, and the one-time move of an old save's raw leaves into real piles. No creatures yet.
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills',trees:'ForestTrees',shelter:'ForestShelter',vitals:'ForestVitals',traits:'ForestTraits','compost-bundle':'ForestCompostBundle'}[n]];
@@ -10,6 +11,7 @@ const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2
 const RAIN_COMPOST=Object.freeze({window:150,dwell:12,rich:22,reserve:4,rootReach:.12,visitReach:.65,uptake:28,overfit:3});
 const BASE=COLS*ROWS,DX=(WB.x1-WB.x0)/COLS,DY=(WB.y1-WB.y0)/ROWS;
 const MIN_ROW=Math.floor((World.NORTH_PATH.y0-WB.y0)/DY);
+const BAMBOO_MIN_ROW=Math.floor((World.BAMBOO_BAND.y0-WB.y0)/DY);
 const MAX_ROW=Math.ceil((World.REGIONS.south.y1-WB.y0)/DY)-1;
 const MAX_COL=Math.ceil((World.REGIONS.lakeshore.x1-WB.x0)/DX)-1;
 const sectors=[],byCell=new Map();
@@ -23,13 +25,15 @@ for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++)addSector(col,row);
 for(let row=MIN_ROW;row<=MAX_ROW;row++)for(let col=0;col<=MAX_COL;col++){
  if(row<0||row>=ROWS||col>=COLS)addSector(col,row);
 }
+// Append only: sector IDs already present in older saves keep their original coordinates.
+for(let row=BAMBOO_MIN_ROW;row<MIN_ROW;row++)for(let col=0;col<=MAX_COL;col++)addSector(col,row);
 const original=Array.from({length:BASE},(_,i)=>i);
 const extended=i=>i>=BASE;
 const MIGRATE_PILES=3;
 function rnd(s){let x=s.rng.litter>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;s.rng.litter=x>>>0;return (x>>>0)/4294967296;}
 function sectorOf(q){
  const c=Math.max(0,Math.min(q.x<=WB.x1?COLS-1:MAX_COL,Math.floor((q.x-WB.x0)/DX)));
- const r=Math.max(MIN_ROW,Math.min(q.y<=WB.y1?ROWS-1:MAX_ROW,Math.floor((q.y-WB.y0)/DY)));
+ const r=Math.max(BAMBOO_MIN_ROW,Math.min(q.y<=WB.y1?ROWS-1:MAX_ROW,Math.floor((q.y-WB.y0)/DY)));
  return byCell.get(c+':'+r);
 }
 const bounds=i=>sectors[i];
@@ -42,14 +46,18 @@ function adjacent(i){
   .filter(i=>i!==undefined).sort((a,b)=>a-b);
 }
 function open(s,i){
- const b=bounds(i),w=World.walk(s);
- return !!b&&(!extended(i)||World.lakeOpen(s)&&World.boxesOverlap(b,w));
+ const b=bounds(i);
+ if(!b)return false;
+ if(b.y0<World.NORTH_PATH.y1&&World.areaOpen(s,'lower'))
+  return World.boxesOverlap(b,World.accessTravel(s));
+ return !extended(i)||World.lakeOpen(s)&&World.boxesOverlap(b,World.walk(s));
 }
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const beds=s=>Obj().patchesOf(s,'litter');
 const state=s=>s.objects.litter;
 const piles=s=>state(s)?.piles||[];
 const leaves=s=>state(s)?.leaves||[];
+const bambooFlights=s=>World.areaOpen(s,'lower')?state(s)?.bambooFlights??[]:[];
 function pile(s,id){return piles(s).find(p=>p.id===id)||null;}
 function carried(s,from){return s.individuals.reduce((v,p)=>v+(p.carriedLeaf&&(from?p.carriedLeaf.pile===from:dep('objects').isPile(p.carriedLeaf.pile))?p.carriedLeaf.amount:0),0);}
 // Floor leaves that gate the natural fall: loose leaves, piles and pieces carried from them. The old litter spot is the
@@ -95,19 +103,25 @@ function factor(s){
  const sky=snow>.05?.6:rain>=.6?1.2:rain>.05?1.1:w.kind==='fog'?.85:1,wind=w.wind>=60?2:w.wind>=45?1.5:1;
  return Math.min(2,Math.max(sky,wind));
 }
-function newPile(s,i,O,at){const st=state(s),p={id:'pile:'+st.nextPile++,sector:i,x:at.x,y:at.y,O,U:0,S:50,cap:100,W:0,playBoostUntil:0,born:s.worldTick};st.piles.push(p);return p;}
+function newPile(s,i,O,at,kind){
+ const st=state(s),p={id:'pile:'+st.nextPile++,sector:i,x:at.x,y:at.y,O,U:0,S:50,cap:100,W:0,playBoostUntil:0,born:s.worldTick};
+ if(kind==='bamboo')p.kind=kind;
+ st.piles.push(p);return p;
+}
 // Lay one raw leaf (L=1) in sector i at point q. Five loose leaves in a sector become a pile on the fifth landing.
-function land(s,i,q){
+function land(s,i,q,kind){
  const st=state(s),p=piles(s).find(p=>p.sector===i);
  if(p){p.O+=1;return 'pile';}
- st.leaves.push({id:st.nextLeaf++,sector:i,x:q.x,y:q.y,rot:Math.round(rnd(s)*628)/100,moved:0});
+ const leaf={id:st.nextLeaf++,sector:i,x:q.x,y:q.y,rot:Math.round(rnd(s)*628)/100,moved:0};
+ if(kind==='bamboo')leaf.kind=kind;
+ st.leaves.push(leaf);
  const here=st.leaves.filter(l=>l.sector===i);
- if(here.length>=PILE){const c={x:here.reduce((v,l)=>v+l.x,0)/here.length,y:here.reduce((v,l)=>v+l.y,0)/here.length};const at=(extended(i)&&World.inWater(s,c)||blocked(s,c,.0))?{x:here.at(-1).x,y:here.at(-1).y}:c;st.leaves=st.leaves.filter(l=>l.sector!==i);newPile(s,i,here.length,at);return 'formed';}
+ if(here.length>=PILE){const c={x:here.reduce((v,l)=>v+l.x,0)/here.length,y:here.reduce((v,l)=>v+l.y,0)/here.length};const at=(extended(i)&&World.inWater(s,c)||blocked(s,c,.0))?{x:here.at(-1).x,y:here.at(-1).y}:c;st.leaves=st.leaves.filter(l=>l.sector!==i);newPile(s,i,here.length,at,here.some(l=>l.kind==='bamboo')?'bamboo':undefined);return 'formed';}
  return 'loose';
 }
 // SRS v2.36 SK-04 코로나 긁어모으기: these loose leaves of one sector become one pile at `at` (or join the sector's pile)
 function gather(s,i,ids,at){const st=state(s),take=st.leaves.filter(l=>l.sector===i&&ids.includes(l.id));if(!take.length)return 0;st.leaves=st.leaves.filter(l=>!take.includes(l));
- const p=piles(s).find(p=>p.sector===i);if(p)p.O+=take.length;else{const q=blocked(s,at,.0)?{x:take[0].x,y:take[0].y}:at;newPile(s,i,take.length,q);}return take.length;}
+ const p=piles(s).find(p=>p.sector===i);if(p)p.O+=take.length;else{const q=blocked(s,at,.0)?{x:take[0].x,y:take[0].y}:at;newPile(s,i,take.length,q,take.some(l=>l.kind==='bamboo')?'bamboo':undefined);}return take.length;}
 function pick(s){
  const down=new Set(downwind(s)),open=[...Array(COLS*ROWS).keys()].filter(i=>sectorRaw(s,i)+1<=SECTOR+eps);if(!open.length)return null;
  const w=open.map(i=>down.has(i)?2:1),total=w.reduce((a,b)=>a+b,0);let r=rnd(s)*total;for(let k=0;k<open.length;k++){r-=w[k];if(r<0)return open[k];}return open.at(-1);
@@ -204,7 +218,7 @@ function blow(s){
   const q=target?.q??(piles(s).find(p=>p.sector===i)||spot(s,i,4));
   if(!q)continue;
   st.leaves=st.leaves.filter(x=>x!==l);
-  const kind=land(s,i,q),moved=kind==='loose'?st.leaves.at(-1):null;
+  const kind=land(s,i,q,l.kind),moved=kind==='loose'?st.leaves.at(-1):null;
   if(moved){
    moved.id=l.id;moved.rot=l.rot;moved.moved=s.worldTick;
    if(target)moved.drift={x:l.x,y:l.y};
@@ -272,7 +286,47 @@ function decompose(s){
  for(const bed of beds(s))go(bed);
 }
 function tidy(s){const st=state(s);st.piles=st.piles.filter(p=>p.O>eps||p.U>eps||s.individuals.some(q=>q.objectTask?.object===p.id||q.carriedLeaf?.pile===p.id||q.bundleTrip?.source===p.id));}
-function step(s){fall(s);blow(s);decompose(s);tidy(s);}
+// Wait for a real landing before a leaf enters the stock that friends and ants can collect.
+const BAMBOO_CATCHMENTS=Object.freeze([
+ {x:1.13,y:-1.43},{x:2.05,y:-1.68},{x:1.10,y:-2.42},{x:2.03,y:-2.82}
+]);
+function bambooFall(s){
+ if(!World.areaOpen(s,'lower'))return;
+ const st=state(s),pending=st.bambooFlights??=[];
+ for(const flight of pending.filter(q=>q.at+q.span<=s.worldTick)){
+  const i=sectorOf(flight.to),p=piles(s).find(q=>q.sector===i);
+  const target=p??flight.to;
+  if(floor(s)+1<=LCAP+eps&&open(s,i)&&sectorRaw(s,i)+1<=SECTOR+eps&&!World.inWater(s,target)&&(p||!blocked(s,target))){
+   land(s,i,target,'bamboo');
+   s.objects.ledger.leafInput+=1;
+  }
+ }
+ st.bambooFlights=pending.filter(q=>q.at+q.span>s.worldTick);
+ if((st.nextBambooFall??0)>s.worldTick||floor(s)+st.bambooFlights.length+1>LCAP+eps)return;
+ const E=dep('environment'),B=Bamboo(),weather=s.weather;
+ const wind=weather.wind??0,season=E.calendar(s).id;
+ st.nextBambooFall=s.worldTick+(wind>=22?26:55)+Math.floor(rnd(s)*13)+(season==='winter'?20:0);
+ const cursor=st.bambooDrift??0;
+ const center=BAMBOO_CATCHMENTS[Math.floor(cursor/3)%BAMBOO_CATCHMENTS.length];
+ st.bambooDrift=(cursor+1)%(BAMBOO_CATCHMENTS.length*3);
+ const sector=sectorOf(center),existing=piles(s).find(p=>p.sector===sector);
+ const reserved=st.bambooFlights.filter(q=>sectorOf(q.to)===sector).length;
+ if(!open(s,sector)||sectorRaw(s,sector)+reserved+1>SECTOR+eps)return;
+ const target=existing??nearbySpot(s,center,.10,q=>sectorOf(q)===sector);
+ if(!target)return;
+ const angle=weather.wind_dir??0,dx=Math.cos(angle),dy=Math.sin(angle),cycle=B.culmState(s);
+ let branch=null,best=.74;
+ for(const {o} of B.trunks()){
+  if(cycle.gone.has(o.id)||cycle.fallen.has(o.id))continue;
+  const x=target.x-o.x,y=target.y-o.y,d=Math.hypot(x,y*1.6);
+  if(d<.045||d>best||x*dx+y*dy<.012)continue;
+  best=d;branch=o;
+ }
+ const from=branch?{x:branch.x,y:branch.y-branch.h*.62}:{x:target.x-dx*.12,y:target.y-.17-dy*.04};
+ if(!World.inside(s,from,World.travelBounds(s)))return;
+ st.bambooFlights.push({from,to:{x:target.x,y:target.y},at:s.worldTick,span:3+Math.floor(rnd(s)*2)});
+}
+function step(s){fall(s);bambooFall(s);blow(s);decompose(s);tidy(s);}
 // Layout changes may cover a leaf or pile with a stone or the spring: move it to the nearest open spot in its sector.
 function relocate(s){
  for(const l of leaves(s))delete l.drift;
@@ -315,9 +369,17 @@ function init(s){
 function validate(s){
  const st=state(s),f=(v,max=1e15)=>Number.isFinite(v)&&v>=-eps&&v<=max;if(!st)return;
  if(st.version!==1||(st.grid!==undefined&&st.grid!==GRID)||!Array.isArray(st.leaves)||!Array.isArray(st.piles)||!Number.isSafeInteger(st.nextLeaf)||!Number.isSafeInteger(st.nextPile)||!Number.isInteger(s.rng.litter))throw Error('낙엽 구역 기록을 확인해 주세요.');
+ const owned=World.withOwnedAreas(s),bounds=World.travelBounds(owned);
+ const recordOpen=i=>open(s,i)||i>=BASE&&sectors[i]?.y0<World.NORTH_PATH.y1&&open(owned,i);
+ if(st.nextBambooFall!==undefined&&(!Number.isSafeInteger(st.nextBambooFall)||st.nextBambooFall<0)||
+  st.bambooDrift!==undefined&&(!Number.isSafeInteger(st.bambooDrift)||st.bambooDrift<0||st.bambooDrift>=BAMBOO_CATCHMENTS.length*3)||
+  st.bambooFlights!==undefined&&(!Array.isArray(st.bambooFlights)||st.bambooFlights.length>4||
+   st.bambooFlights.some(q=>!q||!Number.isSafeInteger(q.at)||q.at<0||q.at>s.worldTick||![3,4].includes(q.span)||
+    !World.inside(owned,q.from,bounds)||!World.inside(owned,q.to,bounds))))
+  throw Error('대숲에서 날아오는 낙엽 기록을 확인해 주세요.');
  const seen=new Set();
- for(const l of st.leaves){if(!Number.isInteger(l.sector)||!open(s,l.sector)||!World.inside(s,l,World.bounds(s))||!Number.isFinite(l.rot)||seen.has('l'+l.id)||l.drift&&(!Number.isSafeInteger(l.moved)||l.moved>s.worldTick||!Number.isFinite(l.drift.x)||!Number.isFinite(l.drift.y)||!World.inside(s,l.drift,World.bounds(s))))throw Error('낙엽 구역 기록을 확인해 주세요.');seen.add('l'+l.id);}
- for(const p of st.piles){if(typeof p.id!=='string'||!p.id.startsWith('pile:')||seen.has(p.id)||!Number.isInteger(p.sector)||!open(s,p.sector)||!World.inside(s,p,World.bounds(s))||!f(p.O,SECTOR)||!f(p.U)||!f(p.S,100)||!f(p.W)||!f(p.playBoostUntil))throw Error('낙엽더미 기록을 확인해 주세요.');seen.add(p.id);}
+ for(const l of st.leaves){if(!Number.isInteger(l.sector)||!recordOpen(l.sector)||!World.inside(owned,l,bounds)||l.kind!==undefined&&l.kind!=='bamboo'||!Number.isFinite(l.rot)||seen.has('l'+l.id)||l.drift&&(!Number.isSafeInteger(l.moved)||l.moved>s.worldTick||!Number.isFinite(l.drift.x)||!Number.isFinite(l.drift.y)||!World.inside(owned,l.drift,bounds)))throw Error('낙엽 구역 기록을 확인해 주세요.');seen.add('l'+l.id);}
+ for(const p of st.piles){if(typeof p.id!=='string'||!p.id.startsWith('pile:')||seen.has(p.id)||!Number.isInteger(p.sector)||!recordOpen(p.sector)||!World.inside(owned,p,bounds)||p.kind!==undefined&&p.kind!=='bamboo'||!f(p.O,SECTOR)||!f(p.U)||!f(p.S,100)||!f(p.W)||!f(p.playBoostUntil))throw Error('낙엽더미 기록을 확인해 주세요.');seen.add(p.id);}
  const validEpoch=k=>Number.isSafeInteger(k)&&k>0&&k<=(s.weather.rainEpoch||0);
  for(const z of [...beds(s),...st.piles]){
   if(z.rainFedEpoch!==undefined&&!validEpoch(z.rainFedEpoch))throw Error('비 맞은 거름 기록을 확인해 주세요.');
@@ -346,5 +408,5 @@ function validate(s){
  if(floor(s)>Math.max(LCAP,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
  if(compost(s)>ucap(s)+(s.objects.overflow||0)+1e-6)throw Error('부식층 영양이 상한을 넘었어요.');
 }
-return {gather,land,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
+return {gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
 });

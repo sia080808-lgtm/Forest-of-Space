@@ -375,8 +375,40 @@ function validateBambooFerns(s){
    p.growthAge!==undefined&&(!Number.isSafeInteger(p.growthAge)||p.growthAge<0||p.growthAge>FERN_MATURE)||
    p.stored!==undefined&&p.stored!==true))throw Error('고사리 배치 기록을 확인해 주세요.');
 }
+// Graduated density from the moss forest toward the grove, on both sides of the trail.
+const BAMBOO_FERN_PLANTING=[
+ [0.40644,-0.47906,false,FERN_YOUNG],
+ [2.42166,-0.52851,true,0],
+ [0.34993,-0.59645,true,FERN_YOUNG],
+ [2.62015,-0.72465,true,0],
+ [0.62873,-0.65294,true,FERN_MATURE],
+ [2.56759,-0.55494,false,0],
+ [0.69204,-0.82358,true,FERN_YOUNG],
+ [2.82812,-0.83625,false,0],
+ [0.47757,-0.91501,true,FERN_YOUNG],
+ [2.37368,-0.94777,false,FERN_MATURE],
+ [0.3863,-0.82919,true,FERN_YOUNG],
+ [2.67323,-1.00042,false,FERN_MATURE],
+ [1.07717,-1.12325,false,0],
+ [2.6749,-1.15311,false,FERN_MATURE],
+ [0.20175,-1.26442,false,FERN_YOUNG],
+ [2.1934,-1.08295,false,FERN_YOUNG],
+ [0.8639,-1.22167,false,FERN_MATURE],
+ [2.95521,-1.13989,false,FERN_YOUNG],
+ [0.81222,-1.09654,false,FERN_MATURE],
+ [2.21208,-1.23362,true,0]
+];
+function seedBambooFerns(s){
+ const owned=withOwnedAreas(s);
+ if(!areaOpen(owned,'lower')||s.world.bambooFernsSeeded)return;
+ s.world.bambooFernsSeeded=true;
+ if(bambooFerns(s).length)return;
+ const records=BAMBOO_FERN_PLANTING.map(([x,y,flip,growthAge],i)=>({id:BAMBOO_FERN_IDS[44+i],x,y,flip,growthAge}));
+ for(const record of records)checkBambooFern(owned,record,record.id,records);
+ s.world.bambooFerns=records;
+}
 const BambooFerns=Object.freeze({ids:BAMBOO_FERN_IDS,slot:fernSlot,is:bambooFernId,name:bambooFernName,all:bambooFerns,
- drafts:bambooFernDrafts,plan:bambooFernPlan,check:checkBambooFern,candidates:bambooFernCandidates,
+ seed:seedBambooFerns,drafts:bambooFernDrafts,plan:bambooFernPlan,check:checkBambooFern,candidates:bambooFernCandidates,
  stage:fernStage,stageNames:FERN_STAGE_NAMES,grow:bambooFernGrowth,youngAge:FERN_YOUNG,matureAge:FERN_MATURE});
 function rememberObservation(rows,id,tick,point,context){
  const current={tick,point:{x:point.x,y:point.y},...context};
