@@ -440,7 +440,7 @@ function observations(s,cal,fraction=0,poses){
   if(p.id!=='creek-kingfisher'||p.opacity<.35)return [];
   if(s.settings.reducedMotion)return [{kind:'creek-kingfisher-perch',episode:p.episode,point:{x:p.x,y:p.y}}];
   if(p.age<10.6||p.age>13.2)return [];
-  return [{kind:'creek-kingfisher-dive',episode:p.episode,point:{x:p.x,y:p.y}}];
+  return [{kind:'creek-kingfisher-dive',episode:p.episode,point:{x:p.x,y:p.y},water:p.water}];
  });
 }
 
@@ -475,19 +475,23 @@ function waterfallBanks(s){
   return {x:fall.x+anchor.normal.x*d,y:fall.y+anchor.normal.y*d/Space.ASPECT,id:FALL,water:fall};
  });
 }
-function strollDestination(s,p){
+function strollDestination(s,p,regional=false){
+ const favoriteSite=regional?favorite(s,p)?.id:null;
  const flowers=planted(s).filter(q=>kind(q.id)===BALSAM&&
   growth(s,records(s).find(r=>r.id===q.id)).flower&&!World.streamFlooded(s,q));
  const falls=strollSafe(s,p,FALL)?waterfallBanks(s):[];
  const nearby=[...sites(s),...flowers,...falls].filter(q=>Space.distance(p,q)>=.16&&Space.distance(p,q)<=1.15)
-  .sort((a,b)=>Space.distance(p,a)-Space.distance(p,b));
+  .sort((a,b)=>Number(b.id===favoriteSite)-Number(a.id===favoriteSite)||Space.distance(p,a)-Space.distance(p,b));
+ let checks=0;
  for(const site of nearby){
   const dx=site.x-site.water.x,dy=site.y-site.water.y,d=Space.distance(site,site.water);
   for(const side of [1,-1]){
    const spot={x:site.x+(dx+dy*1.6*side*.65)*.066/d,y:site.y+(dy-dx/1.6*side*.65)*.066/d};
-   if(World.streamFlooded(s,spot)||!Space.walkable(s,spot,p.id)||
+   if(regional&&spot.y<World.SOUTH_STREAM.y||
+    World.streamFlooded(s,spot)||!Space.walkable(s,spot,p.id)||
     s.individuals.some(other=>other!==p&&other.active&&!other.mounted&&
      (Space.distance(other,spot)<.078||other.stroll?.creek===site.id&&Space.distance(other.stroll,spot)<.078)))continue;
+   if(regional&&checks++>=2)return null;
    if(Space.route(s,p,spot,p.id))return {...spot,creek:site.id,layout:s.layoutRevision};
   }
  }

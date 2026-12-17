@@ -1798,6 +1798,21 @@ class ForestScene {
      c.strokeStyle='rgba(115,83,48,.33)';c.lineWidth=.68;c.lineCap='round';c.beginPath();
      c.moveTo(x-10,y+4);c.quadraticCurveTo(x-7,y+6,x-3,y+6);
      c.moveTo(x+3,y+6);c.quadraticCurveTo(x+6,y+5.8,x+9,y+4);c.stroke();
+    }else if(trace.kind==='meadow-bunting-fluff'){
+     c.translate(x,y);c.rotate(i===1?.60:-.40);
+     c.lineCap='round';c.lineWidth=.9;c.strokeStyle='rgba(118,99,62,.67)';
+     c.beginPath();c.moveTo(-2.5,2.7);c.quadraticCurveTo(-.7,.6,1.5,-1);c.stroke();
+     ForestSurfaces.wash(c,1.5,-1,4,2.8,'255,246,215',.76,0);
+     c.strokeStyle='rgba(255,250,230,.93)';c.lineWidth=1.05;
+     c.beginPath();c.moveTo(.5,.2);c.quadraticCurveTo(.2,-2,2,-3.2);
+     c.moveTo(.5,.2);c.quadraticCurveTo(1.6,-.2,4.4,-1.4);c.stroke();
+    }else if(trace.kind==='creek-kingfisher-dive'){
+     const progress=s.settings.reducedMotion ? .25 : (time-trace.start)/(trace.end-trace.start);
+     const radius=12+28*progress;
+     c.lineWidth=1.15;c.strokeStyle='rgba(239,248,224,.86)';c.beginPath();
+     c.ellipse(x,y,radius,radius*.30,-.09,0,Math.PI*2);c.stroke();
+     c.lineWidth=.72;c.strokeStyle='rgba(100,148,137,.74)';c.beginPath();
+     c.ellipse(x,y,radius*.68,radius*.20,-.09,0,Math.PI*2);c.stroke();
     }else{
      c.translate(x,y);c.rotate(i%2?.32:-.40);
      c.fillStyle=i%2?'rgba(144,117,59,.86)':'rgba(143,102,56,.85)';
@@ -4467,7 +4482,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const source=plant.low||nearThreshold?lowGrass:grass,style=plant.style;
    const width=plant.width*w*style.width;
    const height=plant.width*w*source.height/source.width*style.height;
-   const art=this.silvergrassArt(source,style.stage===1);
+   const art=this.silvergrassArt(source,!style.heads);
    const exposure=.16+.84*gentle((plant.y-2.62)/.86);
    // Cull using the wind envelope, but only remove grass rooted inside the opening.
    const lean=(.13+.13+.045+.34)*exposure*height/w;
@@ -4482,7 +4497,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const sway=exposure*(gust+breeze*(.13*heading+.13*Math.sin(wave)+.045*Math.sin(wave*2+plant.seed*.71)))*
     (contact?.calm??1)+brush+(contact?.bend??0);
    const rootSnow=this.meadowSnowLayer?ForestEffects.groundSnowAt(this.meadowSnowLayer,plant):0;
-   const seedFlight=cal.id==='autumn'&&style.stage===3&&playing&&breeze>.47&&plant.seed%17===0&&seedMarks<10;
+   const seedFlight=cal.id==='autumn'&&style.heads&&style.stage===3&&playing&&breeze>.47&&plant.seed%17===0&&seedMarks<10;
    if(seedFlight)seedMarks++;
    const depthBeforeFriend=contact?contact.friend.pos.y-.0005:plant.y;
    if(contact?.foreground&&contact.distance<(foreground.get(contact.friend.id)?.distance??Infinity))
@@ -4512,7 +4527,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   for(const tuft of foreground?.values()??[])
    drawAt(tuft.friend.pos.y+.0005,()=>this.paintGrassShelterForeground(c,tuft,w,h));
-  if(playing&&life&&this.assets.windMeadowBunting)for(const bird of life.birds(this.windMeadowFlock?.visit,time,s.settings.reducedMotion)){
+  const flock=this.windMeadowFlock?.visit;
+  if(playing&&this.assets.windMeadowBunting&&this.liveHabitatFrames&&flock?.flushed!==undefined&&flock.from.style.heads&&flock.from.style.stage===3&&
+   time<flock.flushed+1.9&&overlapsView(view,flock.from.x-.04,flock.from.y-.06,flock.from.x+.04,flock.from.y+.025)){
+   this.liveHabitatFrames.push({kind:'meadow-bunting-fluff',episode:flock.start,point:flock.from,
+    face:Math.sign(flock.to.x-flock.from.x),completesAt:flock.flushed+1.9});
+  }
+  if(playing&&life&&this.assets.windMeadowBunting)for(const bird of life.birds(flock,time,s.settings.reducedMotion)){
    const top=bird.y-bird.lift/h;
    // Paint behind the actual grass, even during takeoff and landing. Lift reveals the bird.
    if(overlapsView(view,bird.x-.08,top-.045,bird.x+.08,top+.025))
@@ -5560,7 +5581,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const hedgehog=hedgeVisit&&south.frame(this.southVisitMemo??={},s,hedgeVisit,s.worldTick+fraction,[],s.settings.reducedMotion);
   this.butterflyPerch=null;this.butterflyHost=null;this.meadowCricketSite=null;
   if(this.liveHabitatFrames){
-   if(this.assets['creek-kingfisher'])this.liveHabitatFrames.push(...creek.observations(s,cal,fraction,creekFrame?.neighbors));
+   if(this.assets['creek-kingfisher'])for(const cue of creek.observations(s,cal,fraction,creekFrame?.neighbors)){
+    const water=cue.water;
+    if(water&&overlapsView(view,water.x-.04,water.y-.03,water.x+.04,water.y+.03)){
+     cue.tracePoint=water;cue.completesAt=cue.episode+12.69;
+    }
+    this.liveHabitatFrames.push(cue);
+   }
    if(this.assets['south-hedgehog']&&hedgehog?.resting&&hedgehog.opacity>.45)
     this.liveHabitatFrames.push({kind:'hedgehog-leaf-rest',episode:hedgeVisit.at,point:hedgehog.restPoint,
      tracePoint:{x:hedgehog.x,y:hedgehog.y},pile:hedgehog.habitatId,completesAt:hedgeVisit.at+south.HEDGE_REST_END});

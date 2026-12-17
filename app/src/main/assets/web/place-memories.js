@@ -17,7 +17,7 @@ const WALK_NOTES={
 };
 function rememberWalk(s,p){
  if(p.motion?.tick!==s.worldTick||!['idle','rest'].includes(p.motion.kind)||p.motion.distance||
-  p.motion.quietSeat||p.motion.hangout)return;
+  p.motion.quietSeat||p.motion.hangout||p.stroll?.regional)return;
  const place=Objects.strollPlace(s,p);
  if(!Object.hasOwn(WALK_NOTES,place))return;
  const age=s.worldTick-p.stroll.arrivedAt;

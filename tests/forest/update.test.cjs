@@ -7,6 +7,68 @@ test('placement validates the footprint and limits correction to one adult diame
 test('blocked paths go around the water, and finish at the shallow drinking entrance',()=>{const s=game(),start={x:.12,y:.65},end=S.socket(s,'spring'),route=S.route(s,start,end);a.ok(route);let previous=start;for(const p of route){a.ok(S.segment(s,previous,p));previous=p;}a.ok(S.walkable(s,end));a.ok(end.y>s.spring.y&&S.distance(end,s.spring)<.05);});
 test('held plants stay at their reserved origin, use biology time but gain no resting water or energy',()=>{const s=game(),p=s.individuals[0];p.x=.5;p.y=.6;p.action='rest';p.target='shelter';const old=F.clone(p),rng=F.clone(s.rng);F.advance(s,5,{held:p.id});a.equal(p.x,old.x);a.equal(p.y,old.y);a.equal(p.energy,old.energy);a.equal(p.actionSeconds,old.actionSeconds);a.equal(p.motion.water,0);a.equal(s.rng.behavior,rng.behavior);a.notEqual(p.B,old.B);});
 test('new movement speed depends on need and root hysteresis, never growth size',()=>{const s=game(),p=s.individuals[0];p.action='wander';p.drinkCycle=false;a.equal(S.gait(p,s).kind,'walk');p.drinkCycle=true;near(S.gait(p,s).speed,S.GU*1.3);p.Q=16;a.equal(S.gait(p,s).kind,'slow');p.Q=13;a.equal(S.gait(p,s).kind,'slow');p.Q=11;a.equal(S.gait(p,s).kind,'hurry');s.weather.wind=75;a.equal(S.gait(p,s).kind,'run');p.energy=30;a.equal(S.gait(p,s).kind,'walk');p.xp=150;near(S.gait(p,s).speed,S.GU);});
+function careTrip(stats){
+ const s=game(),p=s.individuals[0];
+ s.environment.tutorialDone=true;
+ s.worldTick=240;
+ Object.assign(s.weather,{kind:'sun',wind:20,remaining:240,transition:0});
+ Object.assign(p,{x:.35,y:.48,B:60,nutrition:64,energy:84,Q:0,wetSlow:false,nextObjectChoice:0,...stats});
+ return {s,p};
+}
+
+test('critical dehydration and hunger sprint only on their selected care trip',()=>{
+ for(const [stats,reason] of [[{B:15},'water'],[{nutrition:13},'nutrition']]){
+  const {s,p}=careTrip(stats);
+  F.step(s);
+  a.equal(p.objectTask?.reason,reason);
+  a.equal(p.motion.kind,'run');
+  near(p.motion.distance,S.GU*1.6);
+  // Even with a critical need, a different destination does not inherit the sprint.
+  a.equal(S.gait(p,s,{x:.45,y:.5}).kind,reason==='water'?'hurry':'walk');
+  let received=false;
+  for(let i=0;i<16;i++){
+   F.step(s);
+   if(!(p.motion[reason]>0))continue;
+   a.notEqual(p.motion.kind,'run');
+   received=true;
+   break;
+  }
+  a.equal(received,true,'the friend reaches the resource and uses it');
+ }
+});
+
+test('ordinary thirst, fatigue and wet roots keep the established gait',()=>{
+ for(const [stats,gait] of [[{B:30},'hurry'],[{B:15,energy:30},'slow'],[{B:15,Q:16},'slow']]){
+  const {s,p}=careTrip(stats);
+  F.step(s);
+  a.equal(p.objectTask?.reason,'water');
+  a.equal(p.motion.kind,gait);
+ }
+ const {s,p}=careTrip({B:15});
+ const leisure={x:.4,y:.5,lake:'watch'};
+ p.stroll=leisure;
+ a.equal(S.gait(p,s,leisure).kind,'walk');
+ const puddle={x:.4,y:.5,puddle:F.BambooGrove.SPRING.id};
+ p.stroll=puddle;
+ a.equal(S.gait(p,s,puddle).kind,'run');
+ puddle.arrivedAt=s.worldTick;
+ a.equal(S.gait(p,s,puddle).kind,'walk');
+});
+
+test('a critical friend can run to an available lakeshore and stop to drink',()=>{
+ const {s,p}=careTrip({x:1.30,y:.80,B:15});
+ F.World.openLake(s);
+ s.spring.water=0;
+ F.step(s);
+ a.equal(p.stroll?.lake,'drink');
+ a.equal(p.motion.kind,'run');
+ F.step(s);
+ F.step(s);
+ a.equal(p.motion.kind,'drink');
+ a.equal(p.motion.distance,0);
+ a.ok(p.motion.water>0);
+});
+
 test('visible drink contacts spend actual supply and disappear when there is no transfer',()=>{const s=game(),p=s.individuals[0];Object.assign(p,S.socket(s,'spring'));p.drinkCycle=true;F.step(s);a.ok(p.motion.water>0);a.equal(p.motion.kind,'drink');a.ok(p.motion.contact);p.B=80;p.Q=0;p.drinkCycle=false;F.step(s);a.equal(p.motion.water,0);a.equal(p.motion.contact,undefined);});
 test('connected runoff has one owner and moving terrain never fills its water',()=>{const s=game();s.weather.remaining=240;s.weather.kind='sun';const high=s.patches.find(p=>p.id==='rock'),low=s.patches.find(p=>p.id==='moss');high.S=2;low.S=0;const water=F.totalWater(s);F.step(s,{held:s.individuals[0].id});a.ok(low.S>0);const l=s.ledger;near(F.totalWater(s),water+l.rain+l.spring-l.evaporation-l.outflow-l.physiology);const old=low.S;F.layout(s,{moss:{x:.6,y:.56}});near(s.patches.find(p=>p.id==='moss').S,old);});
 test('sound files exist, source hashes match and music uses only full mixes',()=>{const base=path.resolve(__dirname,'../../app/src/main/assets/web/assets/audio'),crypto=require('node:crypto');for(const f of Object.values(A.FILES))a.ok(fs.statSync(path.join(base,f)).size>1000,f);const rows=JSON.parse(fs.readFileSync(path.join(base,'manifest.json')));for(const r of rows)a.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(base,r.file))).digest('hex'),r.sha256);a.ok(Object.values(A.FILES).filter(f=>f.startsWith('bgm/')).every(f=>f.includes('_FULL.')));});

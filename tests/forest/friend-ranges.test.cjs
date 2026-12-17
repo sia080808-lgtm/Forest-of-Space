@@ -96,7 +96,8 @@ test('the same friend changes regional choice with the weather through the exist
  windy.weather.wind=32;
  const [a]=calm.individuals,[b]=windy.individuals;
  choose(calm,a);choose(windy,b);
- assert.equal(a.stroll?.areaVisit,'south');
+ assert.equal(a.stroll?.areaVisit,'creek');
+ assert.equal(a.stroll.regional,'water');
  assert.equal(b.stroll?.areaVisit,'meadow');
  assert.ok(Space.route(windy,b,b.stroll,b.id).some(q=>World.inStream(windy,q)));
  assert.equal(b.id,a.id);
