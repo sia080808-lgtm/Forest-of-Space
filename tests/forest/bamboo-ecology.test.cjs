@@ -172,3 +172,84 @@ test('a v1.3.111 save keeps closely planted approach trees and grove litter on u
  a.equal(pile.O+pile.U,5);
  a.deepEqual(F.migrate(next).world.trees,next.world.trees);
 });
+
+test('the entrance eaves and deep rock bench are reached and used by normal walkers',()=>{
+ const Today=require('../../app/src/main/assets/web/today');
+ const start=grove();
+ const sites=B.benchSites(start);
+ a.deepEqual(sites.map(site=>site.name),['대잎 처마','바위 곁 평상']);
+ a.ok(sites[0].y>-1.43&&sites[1].y<-2.43);
+ const starts=[{x:1.30,y:-.85},{x:1.56,y:-2.54}];
+ for(const [index,site] of sites.entries()){
+  const s=F.clone(start),p=s.individuals[0];
+  s.worldTick=190;
+  s.recruitment.nextAttempt=1e9;
+  delete s.firstDay;
+  Object.assign(s.weather,{kind:'cloud',wind:10,intensity:0,remaining:160,transition:0});
+  Object.assign(s.climate,{T:57,L:55});
+  Object.assign(p,starts[index],{B:57,Q:0,energy:81,nutrition:70,mood:90,action:'wander',
+   firstSouthAfter:1e9,windMeadowAfter:1e9,perchAfter:1e9,nextObjectChoice:0});
+  for(let i=0;i<55&&p.stroll?.arrivedAt===undefined;i++)F.step(s);
+  a.equal(p.stroll?.bambooBench,site.id);
+  const goal=B.benchSeats(site)[p.stroll.bambooSeat];
+  a.ok(F.Space.distance(p,goal)<.001);
+  a.equal(F.Objects.strollPose(s,p).pose,'sit');
+  a.ok(Today.collect(s).history.some(story=>story.text.includes(site.name)&&story.target?.trail));
+  const saved=F.migrate(F.clone(s));
+  a.deepEqual(saved.individuals[0].stroll,p.stroll);
+  saved.individuals[0].B=10;
+  F.step(saved);
+  a.equal(saved.individuals[0].stroll?.bambooBench,undefined);
+ }
+});
+
+test('a previous forest layout retains its decor when the entrance bench needs another site',()=>{
+ const s=grove();
+ const site=B.benchSites(s)[0];
+ const shade=s.patches.find(p=>p.id==='shade');
+ const moved={x:site.x,y:site.y-.065};
+ F.layout(s,{shade:moved});
+ const after=B.benchSites(s)[0];
+ a.equal(after.id,site.id);
+ a.notEqual(after.y,site.y);
+ a.deepEqual({x:shade.x,y:shade.y},moved);
+ const saved=F.migrate(F.clone(s));
+ a.equal(B.benchSites(saved)[0].y,after.y);
+ Admin.run(F,saved,'area','lower',false);
+ a.deepEqual(B.benchSites(saved),[]);
+});
+
+test('fixed bench footprints replace one root with one distant shoot on unlock and old-save upgrade',()=>{
+ const opened=grove();
+ const before=F.clone(opened);
+ delete before.world.bambooRegrowth;
+ before.version='1.3.122';
+ const original=B.trunks(before).map(({o})=>o);
+ const spaces=B.benchSites(before).flatMap(B.benchPlantSpace);
+ const occupied=spaces.filter(box=>!box.sightlineOnly);
+ const covered=original.filter(root=>occupied.some(box=>F.World.inside(before,root,box)));
+ const inFront=original.filter(root=>spaces.some(box=>box.sightlineOnly&&F.World.inside(before,root,box))&&
+  !occupied.some(box=>F.World.inside(before,root,box)));
+ a.ok(covered.length>1);
+ a.ok(inFront.length>0);
+
+ const existing=original.find(root=>root.y<-2.92&&!spaces.some(box=>F.World.inside(before,root,box)));
+ before.world.bambooRegrowth={[existing.id]:{x:existing.x,y:existing.y,age:1400}};
+ const upgraded=F.migrate(before);
+ for(const s of [opened,upgraded]){
+  const stems=B.stems(s);
+  a.equal(stems.length,B.stems(before).length);
+  const replacements=stems.filter(q=>covered.some(root=>root.id===q.id));
+  a.equal(replacements.length,covered.length);
+  a.ok(replacements.every(q=>q.replantShoot===0&&!spaces.some(box=>F.World.inside(s,q,box))));
+  a.ok(inFront.every(root=>!s.world.bambooRegrowth[root.id]));
+  a.deepEqual(F.migrate(F.clone(s)).world.bambooRegrowth,s.world.bambooRegrowth);
+ }
+ a.equal(upgraded.world.bambooRegrowth[existing.id].age,1400);
+ const id=covered[0].id,shoot=upgraded.world.bambooRegrowth[id];
+ shoot.age=1199;
+ B.cycleStep(upgraded,()=>F.bambooFootprints(upgraded));
+ const grown=B.stems(upgraded).find(row=>row.id===id);
+ a.equal(grown.replantShoot,undefined);
+ a.deepEqual({x:grown.x,y:grown.y},{x:shoot.x,y:shoot.y});
+});

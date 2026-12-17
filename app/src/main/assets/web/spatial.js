@@ -21,7 +21,8 @@ function obstacles(s){
   const shape=t?(LEGACY?{rx:.09,ry:.042}:{x:p.x+t.dx*direction,y:p.y+t.dy,rx:t.rx,ry:t.ry}):{x:p.x-.034*direction,y:p.y+.004,rx:.024,ry:.012};
   return [{...p,...shape,type,...(type==='rock'?{top:rockSurface(p)}:{})}];
  });
- return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).filter(t=>World.areaContains(s,t)).map(Trees.trunk),...World.Reeds.roots(s).filter(p=>World.areaContains(s,p)),...World.meadowRuinWalls(World.meadowRuin(s)),...Ruins.obstacles(s)];
+ return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).filter(t=>World.areaContains(s,t)).map(Trees.trunk),...World.Reeds.roots(s).filter(p=>World.areaContains(s,p)),...World.meadowRuinWalls(World.meadowRuin(s)),...Ruins.obstacles(s),
+  ...(typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove).benchWalls(s)];
 }
 // Stone footprints follow the drawn art, which sits above the patch anchor (terrain cell drawn at -0.75..+0.25 of its size).
 // Routes try these first. If no route exists, the pre-0.6.15 footprint (centred on the anchor) is used so that saved

@@ -415,6 +415,7 @@ const REGIONAL_VISITS={
  lee:{area:'meadow',label:'억새숲 바람막이',going:'억새숲에서 바람이 덜 드는 자리로 가고 있어요',there:'억새 뒤에 앉아 바람을 피하고 있어요',past:'억새 뒤에서 바람을 피해 쉬었어요.'},
  thaw:{area:'creek',label:'얼음이 풀린 시냇가',season:'spring',going:'얼음이 풀린 시냇가로 가고 있어요',there:'얼음이 풀린 시냇물을 내려다봐요',past:'얼음이 풀린 시냇가를 다시 찾았어요.'},
  heads:{area:'meadow',label:'가을 억새 이삭',season:'autumn',going:'가을 억새 이삭을 보러 가고 있어요',there:'올가을 올라온 억새 이삭을 바라봐요',past:'올가을 처음 올라온 억새 이삭을 보러 갔어요.'},
+ 'bamboo-bench':{area:'lower',label:'대숲 쉼터'},
  'storm-bamboo':{area:'lower',label:'강풍이 지난 그늘 대숲',going:'바람이 잦아든 대숲으로 돌아가고 있어요',there:'쓰러진 대나무 곁을 살펴봐요',past:'강풍이 지나간 뒤 쓰러진 대나무를 살펴봤어요.'}
 };
 const DISCOVERY_SHORES=[{x:1.55,y:.82},{x:1.78,y:1.00},{x:2.50,y:1.07}];
@@ -1003,10 +1004,32 @@ function stormBambooGoal(s,p){
  const clearing=[Bamboo.REST,Bamboo.CLEARING].find(safe);
  return clearing?{x:clearing.x,y:clearing.y,stormLog:log.id,stormClearing:true}:null;
 }
+function bambooBenchGoal(s,p){
+ if(s.weather.wind>=34||p.y>.04)return null;
+ const Space=dep('spatial');
+ const seats=Bamboo.benchSites(s).flatMap(site=>{
+  if(Space.distance(p,site)>site.reach)return [];
+  return Bamboo.benchSeats(site);
+ }).sort((a,b)=>Space.distance(p,a)-Space.distance(p,b));
+ let attempts=0;
+ for(const q of seats){
+  if(Space.distance(p,q)<.08||s.individuals.some(other=>other!==p&&other.active&&!other.mounted&&
+   (other.stroll?.bambooBench===q.bambooBench&&other.stroll.bambooSeat===q.bambooSeat||
+    Space.distance(other,q)<.42*(Space.diameter(other)+Space.diameter(p)))))continue;
+  if(attempts++>=2)return null;
+  if(Space.walkable(s,q,p.id)&&Space.route(s,p,q,p.id,true))return q;
+ }
+ return null;
+}
+function bambooBenchCurrent(s,t){
+ const site=Bamboo.benchSites(s).find(row=>row.id===t.bambooBench),seat=site&&Bamboo.benchSeats(site)[t.bambooSeat];
+ return seat&&Math.hypot(seat.x-t.x,seat.y-t.y)<.001;
+}
 function regionalGoal(s,p,kind){
  const visit=REGIONAL_VISITS[kind],Space=dep('spatial'),Creek=dep('creek-neighbors');
  if(!World.areaOpen(s,visit.area))return null;
  if(kind==='storm-bamboo')return stormBambooGoal(s,p);
+ if(kind==='bamboo-bench')return bambooBenchGoal(s,p);
  if(visit.area==='creek'){
   if(World.streamIce(s)>=.25||!Creek.strollSafe(s,p))return null;
   return Creek.strollDestination(s,p,true);
@@ -1042,19 +1065,20 @@ function regionalOuting(s,p){
  const options=[];
  if(seasonal&&milestone?.year===cal.year&&!milestone.visited&&
   !s.individuals.some(other=>other!==p&&other.active&&other.stroll?.regional===seasonal))options.push(seasonal);
- if(World.areaOpen(s,'lower')&&p.y<=.18)options.push('storm-bamboo');
+ if(World.areaOpen(s,'lower')&&p.y<=.18)options.push('storm-bamboo','bamboo-bench');
  if(preference)options.push(preference);
  for(const kind of options){
   const visit=REGIONAL_VISITS[kind],goal=regionalGoal(s,p,kind);
   if(!goal)continue;
   const Space=dep('spatial'),seconds=Space.distance(p,goal)/Space.gait(p,s).speed;
   return {...goal,regional:kind,areaVisit:visit.area,layout:s.layoutRevision,since:s.worldTick,
-   deadline:s.worldTick+Math.max(90,Math.ceil(seconds*2)+18),linger:kind==='lee'?18:14};
+   deadline:s.worldTick+Math.max(90,Math.ceil(seconds*2)+18),linger:kind==='bamboo-bench'?24:kind==='lee'?18:14};
  }
  return null;
 }
 function regionalLabel(p){
- return p.stroll?.stormClearing?'그늘 대숲 빈터':REGIONAL_VISITS[p.stroll?.regional]?.label;
+ return Bamboo.benchDesign(p.stroll?.bambooBench)?.name??
+  (p.stroll?.stormClearing?'그늘 대숲 빈터':REGIONAL_VISITS[p.stroll?.regional]?.label);
 }
 function regionalArrival(s,p,event){
  const t=p.stroll,visit=REGIONAL_VISITS[t?.regional];
@@ -1070,7 +1094,9 @@ function regionalArrival(s,p,event){
   log.lookedAt=s.worldTick;
  }
  const name=dep('recruitment').josa(p.name,'이','가');
- const text=t.stormClearing?'쓰러진 줄기를 피해 그늘 대숲 빈터에 머물렀어요.':visit.past;
+ const bench=Bamboo.benchDesign(t.bambooBench);
+ const text=bench?bench.name+'에 앉아 잠깐 쉬었어요.':
+  t.stormClearing?'쓰러진 줄기를 피해 그늘 대숲 빈터에 머물렀어요.':visit.past;
  event(s,visit.season?'world':'trail',name+' '+text,{individual:p.id,viewPoint:{x:t.x,y:t.y},region:visit.area});
 }
 function areaOuting(s,p,rng){
@@ -1261,6 +1287,7 @@ function strollPlace(s,p){
   Math.hypot(p.x-r.x,p.y-r.y)>.015)return null;
  if(r.regional==='lee'||r.regional==='heads')return 'regional-meadow';
  if(r.stormLog)return 'storm-bamboo';
+ if(r.bambooBench)return 'bamboo-bench';
  if(r.meadowVisit&&r.layout===s.layoutRevision)return 'wind-meadow';
  if(r.creek)return 'creek';
  if(r.south){
@@ -1274,6 +1301,7 @@ function strollPlace(s,p){
 function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null||p.objectTask||r.lake)return null;const e=t-r.arrivedAt,L=r.linger,sit=Math.max(7,L-7);
  if(e<0||e>=L-1)return {pose:'idle'};
  const place=strollPlace(s,p);
+ if(place==='bamboo-bench')return {pose:'sit',face:r.bambooSeat===0?1:-1,place};
  if(place==='storm-bamboo')return r.stormClearing?
   {pose:e<2?'look':'sit',place}:{pose:e<5?'look':e<8?'sniff':'sit',face:r.regionalFace,place};
  if(place==='regional-meadow')return r.regional==='lee'?
@@ -1446,6 +1474,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   delete p.stroll;p.nextObjectChoice=s.worldTick;
  }
  else if(t.creek)return {kind:'idle',distance:0,creekRestSpot:t.creek};
+ else if(t.bambooBench)return {kind:'rest',distance:0};
  return null;}
 // 0.9.4 물가에서 물 마시기 (SRS v2.33 LK-07): once the shore is open (not frozen), a thirsty friend walks to the water's edge
 // to drink when it is nearer than the spring or the spring is nearly empty. The lake never runs dry; what a friend drinks
@@ -1582,6 +1611,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  if(t?.areaVisit&&(t.layout!==s.layoutRevision||lifeArea(s,t)!==t.areaVisit||!strollWeather(s)||s.weather.wind>=40||
     t.regional==='lee'&&s.weather.wind>=18&&Grass.windCover(s,t)<.12||
     t.regional==='thaw'&&World.streamIce(s)>=.25||
+    t.bambooBench&&(s.weather.wind>=34||!bambooBenchCurrent(s,t))||
     t.stormLog&&(!Bamboo.stormReturnWeather(s)||!Bamboo.stormLogs(s).some(q=>q.id===t.stormLog&&
      (q.lookedAt===undefined||q.lookedAt===t.arrivedAt)))||
     dep('spatial').floodSeparates(s,p,t)||Object.values(n).some(Boolean)||coldCall(s,p)||sleepTime(s,p)||
@@ -2151,6 +2181,8 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  if(p.motion?.tick===s.worldTick&&p.motion.quietLook?.kind==='lee')return '억새 뒤에 친구와 나란히 앉아 있어요';
  if(p.stroll?.stormClearing&&!t)return p.stroll.arrivedAt==null?'쓰러진 줄기를 피해 대숲 빈터로 가고 있어요':'그늘 대숲 빈터에 앉아 쉬어요';
  if(p.stroll?.regional&&!t){
+  const bench=Bamboo.benchDesign(p.stroll.bambooBench);
+  if(bench)return bench.name+(p.stroll.arrivedAt==null?' 쪽으로 쉬러 가요':'에 앉아 쉬어요');
   const visit=REGIONAL_VISITS[p.stroll.regional];
   return p.stroll.arrivedAt==null?visit.going:visit.there;
  }
@@ -2305,6 +2337,7 @@ function validate(s){
    stroll?.regional!==undefined&&(!Object.hasOwn(REGIONAL_VISITS,stroll.regional)||
     REGIONAL_VISITS[stroll.regional].area!==stroll.areaVisit||
     stroll.regional==='heads'&&![-1,1].includes(stroll.regionalFace)||
+    stroll.regional==='bamboo-bench'&&(!Bamboo.benchDesign(stroll.bambooBench)||![0,1].includes(stroll.bambooSeat))||
     stroll.regional==='storm-bamboo'&&(!Bamboo.isLog(stroll.stormLog)||
      (stroll.stormClearing===undefined?![-1,1].includes(stroll.regionalFace):stroll.stormClearing!==true))))
    throw Error('친구의 시냇가와 억새숲 방문 기록을 확인해 주세요.');
