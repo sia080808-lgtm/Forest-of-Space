@@ -329,11 +329,26 @@ function placement(s,id,p,correct=true,{meadow=false}={}){
  if(World.areaOpen(s,'creek')&&World.inStream(s,p)||World.inWater(s,p)&&!World.iceEntry(s))return {ok:false,message:'물 위에는 놓을 수 없어요. 가까운 땅을 골라주세요.'};
  return {ok:false,message:'바위나 친구를 피해 걸어갈 수 있는 자리를 골라주세요.'};
 }
-function gait(p,s){if(s.weather.wind>=60)return {kind:p.energy<40?'walk':'run',speed:GU*(p.energy<40?1:1.6)};
- if(p.Q>=16)p.wetSlow=true;else if(p.Q<12)p.wetSlow=false;
+function criticalCareDestination(p,destination){
+ if(!destination)return false;
+ // Use the same threshold as the resource chooser, and only for the actual trip it assigned.
+ const task=p.objectTask;
+ if(destination===task&&!task.arrived&&!task.complete){
+  return task.reason==='water'&&p.B<20||task.kind==='nutrition'&&p.nutrition<20;
+ }
+ const stroll=p.stroll;
+ return destination===stroll&&stroll.arrivedAt==null&&p.B<20&&(stroll.lake==='drink'||!!stroll.puddle);
+}
+function gait(p,s,destination){
+ if(s.weather.wind>=60)return {kind:p.energy<40?'walk':'run',speed:GU*(p.energy<40?1:1.6)};
+ if(p.Q>=16)p.wetSlow=true;
+ else if(p.Q<12)p.wetSlow=false;
  // 1.1.5 기운: below 15% the friend trudges slower still (0.45), at 80% and over its plain walk is a little brisker (1.15)
  if(p.wetSlow||p.energy<40||p.action==='rest')return {kind:'slow',speed:GU*(p.energy<15?.45:.6)};
- if(p.drinkCycle)return {kind:'hurry',speed:GU*1.3};return {kind:'walk',speed:GU*(p.energy>=80?1.15:1)};}
+ if(criticalCareDestination(p,destination))return {kind:'run',speed:GU*1.6};
+ if(p.drinkCycle)return {kind:'hurry',speed:GU*1.3};
+ return {kind:'walk',speed:GU*(p.energy>=80?1.15:1)};
+}
 // 1.1.4 (user: "렉이 조금씩 걸리는데" → "1,2번 ㄱㄱ"): a walking friend used to search its whole way again every second
 // (route was ~75% of the engine and one tick could take 0.3 s). The way is now kept on the friend (saved, so a reloaded
 // game walks the same) and reused while the destination is the same and the next stretch is still clear; it is searched
@@ -362,7 +377,7 @@ function planFor(s,p,destination,replanAfter,bounds){const ice=iceAccess(s,p.id)
  p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};
  if(bank===false)p.walkPlan.floodBlocked=true;
  p.walkPlan.layout=s.layoutRevision;if(ice)p.walkPlan.ice=true;return plan;}
-function travel(s,p,destination,replanAfter=0,bounds,pace=1){if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}delete p.canopyClosing;const plan=planFor(s,p,destination,replanAfter,bounds),g=gait(p,s),path=[{x:p.x,y:p.y}];const speed=g.speed*pace;let left=speed;
+function travel(s,p,destination,replanAfter=0,bounds,pace=1){if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}delete p.canopyClosing;const plan=planFor(s,p,destination,replanAfter,bounds),g=gait(p,s,destination),path=[{x:p.x,y:p.y}];const speed=g.speed*pace;let left=speed;
  if(!plan)return {kind:'idle',path,distance:0,arrived:false,...(World.streamClosed(s)&&p.walkPlan?.floodBlocked?{floodBlocked:true}:{})};
  /* 1.2.9 (user: "길을 막고 있으면 그 자리에서 두세 번 서성이다가 지나가더라"): a corner of the kept way that the friend had already
  walked through was kept as its next point, so the next second it turned back to it and paced to and fro until the way was
