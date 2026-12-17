@@ -922,7 +922,7 @@ function showCard(){if(editor)return;updateToday();const card=$('select-card');i
     hangoutRow(p)+'<div class="button-pair"><button class="secondary" data-action="move-pet" data-id="'+escape(p.id)+'">옮기기</button>'+
     '<button class="primary" data-action="detail" data-id="'+escape(p.id)+'">자세히 보기</button></div>';
   }
-  const travel=F.friendTravelInfo(state,p),favorite=globalThis.ForestCreekNeighbors.favorite(state,p);
+  const travel=F.friendTravelInfo(state,p),favorite=F.Objects.regionalFavorite(state,p);
   const row=card.querySelector('.friend-travel'),note=row.querySelector('small');
   const destination=row.querySelector('[data-action="friend-destination"]'),regular=row.querySelector('[data-action="friend-favorite"]');
   row.hidden=!travel&&!favorite;
@@ -3354,7 +3354,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  }
  if((a==='friend-destination'||a==='friend-favorite')&&tab==='world'){
   const p=state.individuals.find(p=>p.id===selected);
-  const point=(a==='friend-destination'?F.friendTravelInfo(state,p):globalThis.ForestCreekNeighbors.favorite(state,p))?.point;
+  const point=(a==='friend-destination'?F.friendTravelInfo(state,p):F.Objects.regionalFavorite(state,p))?.point;
   if(point){focusWorld(point,NEIGHBOR_ZOOM);scene.destinationMark={point};}
   return;
  }

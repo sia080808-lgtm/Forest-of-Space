@@ -79,7 +79,10 @@ function appearance(p,cal){
  const retiring=cal.id==='winter'&&!p.planted&&p.y>World.SOUTH_STREAM.end+.12&&birthYear(p.seed,cal.year+1)===cal.year+1;
  const fadeAt=.57+.13*unit(p.seed*409);
  const fade=retiring?clamp((cal.into/SEASON-fadeAt)/(1-fadeAt)):0;
- return {...shape,opacity:1-fade};
+ // Only this cohort grows its first visible heads with the turn into autumn.
+ const newSeasonHeads=!p.planted&&!p.low&&(p.born===cal.year||cal.year===1&&p.seed%11===0);
+ const heads=shape.stage>=2&&(!newSeasonHeads||cal.id==='winter'||cal.id==='autumn'&&cal.blend>=.5);
+ return {...shape,opacity:1-fade,heads,newSeasonHeads};
 }
 
 const plants=s=>s.world.silvergrassPlants??[];
@@ -212,11 +215,13 @@ function windBed(s){
  const cached=windBeds.get(s);
  if(cached?.key===key)return cached;
  const end=World.SOUTH_SCROLL_END,pools=Puddles.active(s),arch=World.meadowRuin(s);
- const roots=withReplanted(layout(meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal),cells=new Map(),mature=[];
+ const roots=withReplanted(layout(meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal),cells=new Map(),mature=[],newHeads=[];
  const render=renderedTufts(roots,cal,pools,obstructions(s,pools,arch),active(s),end);
  for(const p of render){
   if(p.y<World.SOUTH_STREAM.end||archGap(p,arch))continue;
   if(p.style.stage===3&&p.style.opacity>.55)mature.push({x:p.x,y:p.y});
+  if(p.style.heads&&p.style.newSeasonHeads&&p.style.opacity>.55)
+   newHeads.push({x:p.x,y:p.y});
   const short=p.low||archDepth(p,arch)&&p.y>=arch.y&&Math.abs(p.x-arch.x)<.065+p.width*.36;
   const spread=p.width*p.style.width,screen=p.style.height*p.style.opacity*p.opacity*(short?.47:1);
   if(spread*screen<.025)continue;
@@ -224,7 +229,7 @@ function windBed(s){
   const bucket=cells.get(x+':'+y)??[];
   bucket.push({x:p.x,y:p.y,spread,screen});cells.set(x+':'+y,bucket);
  }
- const bed={key,cells,pools,mature};windBeds.set(s,bed);return bed;
+ const bed={key,cells,pools,mature,newHeads};windBeds.set(s,bed);return bed;
 }
 function oldLeafSites(s,origin,reach){
  return windBed(s).mature.filter(q=>Math.hypot(q.x-origin.x,(q.y-origin.y)*1.6)<=reach);
@@ -374,5 +379,5 @@ function meadowAnchors(lower){
 }
 return {LIMIT,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
  meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant,rememberGobiSoil,growGobiShoots,oldLeafSites,
- obstructions,renderedTufts,archGap,windCover,copyWindForTick};
+ obstructions,renderedTufts,archGap,windCover,newHeads:s=>windBed(s).newHeads,copyWindForTick};
 });

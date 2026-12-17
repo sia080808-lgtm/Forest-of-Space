@@ -6,11 +6,18 @@
 const TYPES={
  'shore-bird-bath':{life:34,settle:3.2,text:'물가에 남은 작은 새의 젖은 발자국이에요.'},
  'hedgehog-leaf-rest':{life:54,settle:4.3,text:'고슴도치가 몸을 말고 쉰 자리에 낙엽이 눌렸어요.'},
- 'ant-leaf-carry':{life:42,settle:.35,text:'짐꾼개미가 낙엽을 옮기던 길에 작은 잎 조각이 남았어요.'}
+ 'ant-leaf-carry':{life:42,settle:.35,text:'짐꾼개미가 낙엽을 옮기던 길에 작은 잎 조각이 남았어요.'},
+ 'meadow-bunting-fluff':{life:27,settle:.3,text:'멧새가 날아오른 억새 아래에 흰 솜털이 내려앉았어요.'},
+ 'creek-kingfisher-dive':{life:5,settle:0,text:'물총새가 뛰어든 자리에 작은 물결이 번지고 있어요.'}
 };
 const LIMIT=8,FADE=10;
 const keyFor=s=>[s.deviceId,s.createdAt,s.layoutRevision].join(':');
 const dry=(s,p)=>!!World.regionAt(s,p)&&!World.inWater(s,p)&&!World.onIce(s,p);
+function traceSite(s,kind,p){
+ if(kind==='creek-kingfisher-dive')return World.areaOpen(s,'creek')&&World.streamIce(s)<.25&&World.inStream(s,p);
+ if(kind==='meadow-bunting-fluff'&&(!World.areaOpen(s,'meadow')||p.y<World.SOUTH_STREAM.end||World.inStream(s,p)))return false;
+ return dry(s,p);
+}
 function marks(s,cue){
  const {kind,face,points,point:p}=cue;
  if(!p)return [];
@@ -19,7 +26,9 @@ function marks(s,cue){
   {x:p.x-face*.024,y:p.y-.002,face},
   {x:p.x-face*.040,y:p.y+.007,face}
  ].filter(q=>dry(s,q));
- if(kind==='hedgehog-leaf-rest')return [p].filter(q=>dry(s,q));
+ if(kind==='hedgehog-leaf-rest'||kind==='creek-kingfisher-dive')return [p].filter(q=>traceSite(s,kind,q));
+ if(kind==='meadow-bunting-fluff')return [[0,.008],[.018,.017],[-.016,.012]]
+  .map(([dx,dy])=>({x:p.x+face*dx,y:p.y+dy})).filter(q=>traceSite(s,kind,q));
  const path=points.slice();
  if(path.length){
   const end=path.at(-1);
@@ -43,7 +52,7 @@ function create(){
   for(const frame of frames){
    if(!Object.hasOwn(TYPES,frame.kind)||!Number.isFinite(frame.completesAt)||at>=frame.completesAt)continue;
    const p=frame.tracePoint??frame.point;
-   if(!dry(s,p))continue;
+   if(!p||!traceSite(s,frame.kind,p))continue;
    const id=frame.kind+':'+frame.episode,old=active.get(id),point={x:p.x,y:p.y};
    const points=old?.points.slice()??[];
    if(frame.kind==='ant-leaf-carry'){
@@ -63,8 +72,8 @@ function create(){
  }
  function list(s,at){
   if(world!==keyFor(s)||at<last-1)return [];
-  return [...traces.values()].filter(t=>t.start<=at&&t.end>at).map(t=>({...t,
-   alpha:s.settings.reducedMotion?1:Math.min(1,(t.end-at)/FADE)}));
+  return [...traces.values()].filter(t=>t.start<=at&&t.end>at&&traceSite(s,t.kind,t.points[0])).map(t=>({...t,
+   alpha:s.settings.reducedMotion?1:Math.min(1,(t.end-at)/Math.min(FADE,TYPES[t.kind].life))}));
  }
  return {observe,list,pause:()=>active.clear()};
 }

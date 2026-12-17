@@ -410,6 +410,12 @@ const LIFE_AREAS={
   [Bamboo.REST.x,Bamboo.REST.y]]}
 };
 const AREA_MEMORY=2400,AREA_REVISIT=120;
+const REGIONAL_VISITS={
+ water:{area:'creek',label:'시냇가',going:'바람이 잔잔해 시냇가로 가고 있어요',there:'시냇가에 앉아 물소리를 듣고 있어요',past:'잔잔한 시냇가에서 물소리를 들었어요.'},
+ lee:{area:'meadow',label:'억새숲 바람막이',going:'억새숲에서 바람이 덜 드는 자리로 가고 있어요',there:'억새 뒤에 앉아 바람을 피하고 있어요',past:'억새 뒤에서 바람을 피해 쉬었어요.'},
+ thaw:{area:'creek',label:'얼음이 풀린 시냇가',season:'spring',going:'얼음이 풀린 시냇가로 가고 있어요',there:'얼음이 풀린 시냇물을 내려다봐요',past:'얼음이 풀린 시냇가를 다시 찾았어요.'},
+ heads:{area:'meadow',label:'가을 억새 이삭',season:'autumn',going:'가을 억새 이삭을 보러 가고 있어요',there:'올가을 올라온 억새 이삭을 바라봐요',past:'올가을 처음 올라온 억새 이삭을 보러 갔어요.'}
+};
 const DISCOVERY_SHORES=[{x:1.55,y:.82},{x:1.78,y:1.00},{x:2.50,y:1.07}];
 const DISCOVERY_MEADOWS=[{x:1.54,y:1.86},{x:1.86,y:1.79},{x:2.34,y:1.64}];
 const SHELF_LINGER=28,SHELF_RETURN=180,SHELF_ENERGY=1;
@@ -958,11 +964,92 @@ function weatherPreference(s,p,q,traits){
   field*1.65*clamp((s.climate.T-65)/10,0,1)*clamp((breeze-10)/22,0,1):0;
  return openSun+summerBreeze-lightCost-.38*hot-(.18-.038*traits.cold)*cold-windCost;
 }
+function regionalSeasonStep(s,previousIce){
+ const cal=dep('environment').calendar(s);
+ let kind;
+ if(cal.id==='spring'&&previousIce>=.25&&World.streamIce(s)<.25&&World.areaOpen(s,'creek'))kind='thaw';
+ if(cal.id==='autumn'&&cal.blend>=.5&&cal.into%48===0&&World.areaOpen(s,'meadow')&&
+    s.world.regionalSeasons?.heads?.year!==cal.year&&Grass.newHeads(s).length)kind='heads';
+ if(kind&&s.world.regionalSeasons?.[kind]?.year!==cal.year)
+  (s.world.regionalSeasons??={})[kind]={year:cal.year,visited:false};
+}
+function regionalMeadowSafe(s,q,pools=MeadowPuddles.active(s)){
+ return lifeArea(s,q)==='meadow'&&!World.inWater(s,q)&&!World.inStream(s,q)&&!World.streamFlooded(s,q)&&
+  !pools.some(z=>Math.hypot((q.x-z.x)/(z.rx+.025),(q.y-z.y)/(z.ry+.018))<1);
+}
+function regionalFavorite(s,p){
+ const point=p?.meadowShelter;
+ if(point?.visits>=2&&regionalMeadowSafe(s,point)&&dep('spatial').walkable(s,point,p.id))
+  return {label:REGIONAL_VISITS.lee.label,point:{x:point.x,y:point.y}};
+ return World.areaOpen(s,'creek')?dep('creek-neighbors').favorite(s,p):null;
+}
+function regionalGoal(s,p,kind){
+ const visit=REGIONAL_VISITS[kind],Space=dep('spatial'),Creek=dep('creek-neighbors');
+ if(!World.areaOpen(s,visit.area))return null;
+ if(visit.area==='creek'){
+  if(World.streamIce(s)>=.25||!Creek.strollSafe(s,p))return null;
+  return Creek.strollDestination(s,p,true);
+ }
+ const heads=kind==='heads',direction=s.weather.wind_dir??0;
+ const roots=heads?Grass.newHeads(s):Grass.oldLeafSites(s,p,1.48);
+ const offsets=heads?[[-.15,.03],[.15,.03]]:[
+  [.15*Math.cos(direction),.094*Math.sin(direction)],[.23*Math.cos(direction),.144*Math.sin(direction)]
+ ];
+ const points=roots.flatMap(q=>offsets.map(([dx,dy])=>({x:q.x+dx,y:q.y+dy,...(heads?{regionalFace:dx>0?-1:1}:{})})));
+ const distance=q=>Space.distance(p,q);
+ points.sort((a,b)=>distance(a)-distance(b));
+ if(!heads&&p.meadowShelter)points.unshift(p.meadowShelter);
+ const wind=dep('weather-care'),pools=MeadowPuddles.active(s);
+ let checks=0;
+ for(const q of points){
+  const d=distance(q);
+  if(d<.14||d>1.22||!regionalMeadowSafe(s,q,pools)||Space.onRock(s,q)||
+    !heads&&(Grass.windCover(s,q)<.17||wind.wind(s,q)>wind.outdoorWind(s,q)-4)||
+    s.individuals.some(other=>other!==p&&other.active&&!other.mounted&&
+     (Space.distance(other,q)<.12||other.stroll?.regional&&Space.distance(other.stroll,q)<.12))||
+    !Space.walkable(s,q,p.id))continue;
+  if(checks++>=2)return null;
+  if(Space.route(s,p,q,p.id))return {x:q.x,y:q.y,...(heads?{regionalFace:q.regionalFace}:{})};
+ }
+ return null;
+}
+function regionalOuting(s,p){
+ const cal=dep('environment').calendar(s),traits=dep('traits').ofPet(p).hex;
+ const seasonal=cal.id==='spring'?'thaw':cal.id==='autumn'?'heads':null;
+ const milestone=s.world.regionalSeasons?.[seasonal];
+ const preference=traits.water>=4&&s.weather.wind<=24?'water':traits.leaf>=4&&s.weather.wind>=18?'lee':null;
+ const options=[];
+ if(seasonal&&milestone?.year===cal.year&&!milestone.visited&&
+  !s.individuals.some(other=>other!==p&&other.active&&other.stroll?.regional===seasonal))options.push(seasonal);
+ if(preference)options.push(preference);
+ for(const kind of options){
+  const visit=REGIONAL_VISITS[kind],goal=regionalGoal(s,p,kind);
+  if(!goal)continue;
+  const Space=dep('spatial'),seconds=Space.distance(p,goal)/Space.gait(p,s).speed;
+  return {...goal,regional:kind,areaVisit:visit.area,layout:s.layoutRevision,since:s.worldTick,
+   deadline:s.worldTick+Math.max(90,Math.ceil(seconds*2)+18),linger:kind==='lee'?18:14};
+ }
+ return null;
+}
+function regionalLabel(p){return REGIONAL_VISITS[p.stroll?.regional]?.label;}
+function regionalArrival(s,p,event){
+ const t=p.stroll,visit=REGIONAL_VISITS[t?.regional];
+ if(!visit||t.arrivedAt!==s.worldTick)return;
+ if(visit.season){
+  const marker=s.world.regionalSeasons?.[t.regional],cal=dep('environment').calendar(s);
+  if(!marker||marker.year!==cal.year||marker.visited||visit.season!==cal.id)return;
+  marker.visited=true;
+ }
+ const name=dep('recruitment').josa(p.name,'이','가');
+ event(s,visit.season?'world':'trail',name+' '+visit.past,{individual:p.id,viewPoint:{x:t.x,y:t.y},region:visit.area});
+}
 function areaOuting(s,p,rng){
  if(!World.areaOpen(s,'creek')&&!World.areaOpen(s,'lower')||!strollWeather(s)||s.weather.wind>=40||s.worldTick<(p.areaWalkAfter??0))return null;
  const current=lifeArea(s,p);
  if(!current)return null;
  p.areaWalkAfter=s.worldTick+50+Math.floor(rng(s,'behavior')*31);
+ const regional=regionalOuting(s,p);
+ if(regional)return regional;
  const Space=dep('spatial'),areas=areaConditions(s,p),here=areas[current],traits=dep('traits').ofPet(p);
  const comfort=q=>weatherPreference(s,p,q,traits);
  const stops=id=>LIFE_AREAS[id].spots.map(([x,y])=>({x,y}));
@@ -1142,6 +1229,7 @@ function strollPlace(s,p){
  const r=p.stroll;
  if(!r||r.arrivedAt==null||p.objectTask||p.mounted||!p.active||
   Math.hypot(p.x-r.x,p.y-r.y)>.015)return null;
+ if(r.regional==='lee'||r.regional==='heads')return 'regional-meadow';
  if(r.meadowVisit&&r.layout===s.layoutRevision)return 'wind-meadow';
  if(r.creek)return 'creek';
  if(r.south){
@@ -1155,6 +1243,8 @@ function strollPlace(s,p){
 function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null||p.objectTask||r.lake)return null;const e=t-r.arrivedAt,L=r.linger,sit=Math.max(7,L-7);
  if(e<0||e>=L-1)return {pose:'idle'};
  const place=strollPlace(s,p);
+ if(place==='regional-meadow')return r.regional==='lee'?
+  {pose:e<3?'look':'sit',place,meadow:true}:{pose:'look',face:r.regionalFace,place};
  if(place==='wind-meadow'){
   const host=r.meadowVisit==='arch'?World.meadowRuin(s):r.meadowVisit==='wall'?Ruins.active(s,'fortress-wall'):null;
   const face=host?Math.sign(host.x-p.x)||1:Math.floor(e/1.9)%2?-1:1;
@@ -1310,6 +1400,11 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   const Creek=dep('creek-neighbors');
   if(t.meadowVisit)p.lastMeadowVisit=t.meadowVisit;
   if(t.creek)Creek.rememberRest(s,p,t.creek);
+  if(t.regional==='lee'){
+   const previous=p.meadowShelter;
+   const visits=previous&&dep('spatial').distance(previous,t)<.12?Math.min(previous.visits+1,999):1;
+   p.meadowShelter={x:t.x,y:t.y,visits};
+  }
   if(t.creek===Creek.FALL&&p.energy<80){
    const V=dep('vitals');
    V.energyPts(p,Math.min(1,(80-p.energy)*V.band(p).max/100));
@@ -1451,6 +1546,8 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  }
  if(p.stroll?.creek)cancelCreekStroll(s,p,n);
  if(t?.areaVisit&&(t.layout!==s.layoutRevision||lifeArea(s,t)!==t.areaVisit||!strollWeather(s)||s.weather.wind>=40||
+    t.regional==='lee'&&s.weather.wind>=18&&Grass.windCover(s,t)<.12||
+    t.regional==='thaw'&&World.streamIce(s)>=.25||
     dep('spatial').floodSeparates(s,p,t)||Object.values(n).some(Boolean)||coldCall(s,p)||sleepTime(s,p)||
     safetyNeed(s,p)||p.shelterRequest||p.shelter?.facilityId||p.skill||p.skillHold)){
   delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;
@@ -2015,6 +2112,10 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   if(nearby.some(q=>q.stroll.invitedBy===p.id))return '친구에게 옆자리를 권했어요';
   return shelfGreeting(s,p)?'근처에 있는 친구를 바라봐요':'돌 선반에 앉아 쉬고 있어요';
  }
+ if(p.stroll?.regional&&!t){
+  const visit=REGIONAL_VISITS[p.stroll.regional];
+  return p.stroll.arrivedAt==null?visit.going:visit.there;
+ }
  if(p.stroll?.creek&&!t){
   const C=dep('creek-neighbors'),id=p.stroll.creek,name=C.caption(id);
   if(p.stroll.arrivedAt==null)return name+' 곁으로 산책 가고 있어요';
@@ -2081,6 +2182,11 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
 }
 function validate(s){
  const st=s.objects,f=(v,max=1e15)=>Number.isFinite(v)&&v>=0&&v<=max;
+ const seasons=s.world?.regionalSeasons;
+ if(seasons!==undefined&&(!seasons||typeof seasons!=='object'||Array.isArray(seasons)||
+  Object.entries(seasons).some(([key,row])=>!['thaw','heads'].includes(key)||!row||
+   !Number.isSafeInteger(row.year)||row.year<1||typeof row.visited!=='boolean')))
+  throw Error('시냇가와 억새숲의 계절 기록을 확인해 주세요.');
  const copies=st?.springCopies;
  if(copies!==undefined&&(!Array.isArray(copies)||copies.length>2||new Set(copies.map(z=>z?.id)).size!==copies.length||
   copies.some(z=>!z||!['spring-2','spring-3'].includes(z.id))))throw Error('샘터 추가 기록을 확인해 주세요.');
@@ -2155,7 +2261,13 @@ function validate(s){
      task?.stairSeatedAt!==undefined&&(task.object!==Ruins.STEPS||!task.arrived||!Number.isSafeInteger(task.stairSeatedAt)||
       task.stairSeatedAt<task.since||task.stairSeatedAt>s.worldTick))
    throw Error('고성 계단에서 함께 쉬는 기록을 확인해 주세요.');
-  const stroll=p.stroll;
+  const stroll=p.stroll,regular=p.meadowShelter;
+  if(regular!==undefined&&(!regular||!World.inside(s,regular,World.travelBounds(s))||
+    !Number.isSafeInteger(regular.visits)||regular.visits<1||regular.visits>999)||
+   stroll?.regional!==undefined&&(!Object.hasOwn(REGIONAL_VISITS,stroll.regional)||
+    REGIONAL_VISITS[stroll.regional].area!==stroll.areaVisit||
+    stroll.regional==='heads'&&![-1,1].includes(stroll.regionalFace)))
+   throw Error('친구의 시냇가와 억새숲 방문 기록을 확인해 주세요.');
   if(p.areaWalkAfter!==undefined&&(!Number.isSafeInteger(p.areaWalkAfter)||p.areaWalkAfter<0)||
    p.areaMemories!==undefined&&(!p.areaMemories||typeof p.areaMemories!=='object'||Array.isArray(p.areaMemories)||
     Object.entries(p.areaMemories).some(([id,tick])=>!Object.hasOwn(LIFE_AREAS,id)||!Number.isSafeInteger(tick)||tick<0||tick>s.worldTick))||
@@ -2198,5 +2310,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite};
 });

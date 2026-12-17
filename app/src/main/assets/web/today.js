@@ -10,7 +10,8 @@ const LIVE_HABITATS={
  'hedgehog-leaf-rest':['고슴도치가 낙엽더미 옆에서 쉬고 있어요.','고슴도치가 낙엽더미 옆에서 쉬었어요.'],
  'shore-bird-bath':['작은 새가 얕은 물가에서 목욕하고 있어요.','작은 새가 얕은 물가에서 목욕했어요.'],
  'ant-leaf-carry':['짐꾼개미가 낙엽을 옮기고 있어요.','짐꾼개미가 낙엽을 옮겼어요.'],
- 'creek-kingfisher-dive':['물총새가 시냇물에 뛰어들고 있어요.','물총새가 시냇물에 뛰어들었어요.'],
+ 'creek-kingfisher-dive':['물총새가 시냇물에 뛰어들고 있어요.','물총새가 뛰어든 시냇물에 작은 물결이 번졌어요.'],
+ 'meadow-bunting-fluff':['멧새가 억새 사이에서 날아오르고 있어요.','멧새가 날아오른 자리에 억새 솜털이 남았어요.'],
  'creek-kingfisher-perch':['물총새가 이끼 통나무에 앉아 있어요.','물총새가 이끼 통나무에 앉아 있었어요.']
 };
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
@@ -79,6 +80,11 @@ function liveScene(s){
  const sitter=visitor&&s.individuals.find(p=>p.active&&p.id===visitor.motion.quietLook.id);
  if(sitter){const spot=location(s,sitter);if(spot)return {id:'meadow:'+visitor.motion.quietLook.tick,
   text:pair(sitter,visitor)+' 남쪽 빈터에 잠깐 함께 앉았어요.',target:{...spot,trail:true}};}
+ const regional=s.individuals.find(p=>p.active&&!p.mounted&&p.stroll?.regional&&
+  World.areaOpen(s,p.stroll.areaVisit)&&p.motion?.tick===s.worldTick&&
+  ['walk','slow','idle','rest'].includes(p.motion.kind));
+ if(regional)return {id:'regional:'+regional.id+':'+regional.stroll.since,
+  text:Recruitment.josa(regional.name,'이','가')+' '+Objects.reason(s,regional)+'.',target:{individual:regional.id}};
  const bamboo=bambooActivity(s);
  if(bamboo)return bamboo;
  if(World.lakeOpen(s)&&World.fireflies(s))return {id:'fireflies',text:'물가에서 반딧불이가 반짝이고 있어요.',target:location(s,lakePoint)};
