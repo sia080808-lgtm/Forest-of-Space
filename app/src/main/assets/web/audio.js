@@ -11,6 +11,10 @@ FILES.bambooKnock='sfx/SFX_BAMBOO_KNOCK_v01.wav';
 FILES.bambooSnap='sfx/SFX_BAMBOO_SNAP_v01.wav';
 FILES.bambooRustle1='sfx/SFX_BAMBOO_RUSTLE_v01.ogg';
 FILES.bambooRustle2='sfx/SFX_BAMBOO_RUSTLE_v02.ogg';
+FILES.bambooBed='ambience/AMB_BAMBOO_GROVE.ogg';
+FILES.meadowBed='ambience/AMB_SILVERGRASS_FIELD.ogg';
+const REGIONAL_LOOPS=new Set(['bambooBed','meadowBed']);
+const Effects=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
 const BAMBOO_EMITTER='bamboo-rustle';
 const NATURE=new Set(['meadowCricket','carpSplash','shoreBirdSong','shoreBirdBath','bambooKnock','bambooSnap','bambooRustle1','bambooRustle2']);
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
@@ -94,17 +98,21 @@ class Player {
  }
  pause(){this.suspended=true;this.active=false;this.generation++;for(const [,v]of this.loops){try{v.source.stop();}catch{}}this.loops.clear();this.bambooAt=null;this.cancelShots();this.ctx?.suspend().catch(()=>{});}
  cancelShots(emitter){for(const v of this.shots)if(!emitter||v.emitter===emitter){try{v.source.stop();}catch{}}this.shots=this.shots.filter(v=>emitter&&v.emitter!==emitter);}
- loop(id,group,fade){const buffer=this.buffers[id];if(!buffer||!this.active)return;if(this.loops.has(id)&&!this.loops.get(id).leaving)return;if(this.loops.has(id)){this.loops.get(id).source.stop();this.loops.delete(id);}const cap=group==='music'?2:4,existing=[...this.loops].filter(([,v])=>v.group===group);if(existing.length>=cap){const [key,v]=existing.find(([,v])=>v.leaving)||existing[0];v.source.stop();this.loops.delete(key);}
-  const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();source.buffer=buffer;source.loop=true;source.connect(gain);gain.connect(this.groups[group]);gain.gain.setValueAtTime(0,this.ctx.currentTime);gain.gain.linearRampToValueAtTime(this.loopLevel(id),this.ctx.currentTime+fade);source.start();this.loops.set(id,{source,gain,group,leaving:false});
+ loop(id,group,fade){const buffer=this.buffers[id];if(!buffer||!this.active)return;if(this.loops.has(id)&&!this.loops.get(id).leaving)return;if(this.loops.has(id)){this.loops.get(id).source.stop();this.loops.delete(id);}const cap=group==='music'?2:5,existing=[...this.loops].filter(([,v])=>v.group===group);if(existing.length>=cap){const [key,v]=existing.find(([,v])=>v.leaving)||existing[0];v.source.stop();this.loops.delete(key);}
+  const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();source.buffer=buffer;source.loop=true;source.connect(gain);gain.connect(this.groups[group]);gain.gain.setValueAtTime(0,this.ctx.currentTime);const level=this.loopLevel(id);gain.gain.linearRampToValueAtTime(level,this.ctx.currentTime+fade);source.start();this.loops.set(id,{source,gain,group,level,leaving:false});
   source.onended=()=>{
    if(this.loops.get(id)?.source===source)this.loops.delete(id);
    if(!this.loops.has(id)&&!this.desiredLoops.includes(id))delete this.buffers[id];
   };
  }
  loopLevel(id){
-  const edge=this.groveMix??0;
-  if(id==='forest'||id==='crickets')return 1-.34*edge;
-  if(id==='wind')return 1-.97*edge;
+  const bamboo=this.groveMix??0,meadow=this.meadowMix??0,wind=this.regionalWind??0;
+  if(id==='bambooBed')return bamboo*(.52+.36*wind);
+  if(id==='meadowBed')return meadow*(.52+.46*wind);
+  // Keep the general ambience in place while entering a region whose clip is still decoding.
+  const coveredBamboo=this.buffers.bambooBed?bamboo:0,coveredMeadow=this.buffers.meadowBed?meadow:0;
+  if(id==='forest'||id==='crickets')return 1-.34*coveredBamboo-.28*coveredMeadow;
+  if(id==='wind')return 1-.97*coveredBamboo-.91*coveredMeadow;
   return 1;
  }
  updatePositionedShots(){
@@ -141,7 +149,7 @@ class Player {
   this.bambooAt=now+5.7+(1-strength)*6.5+Math.random()*3.4;
   const n=this.bambooCount=(this.bambooCount??0)+1;
   this.marker('bamboo-rustle:'+n,'bambooRustle'+(1+n%2),BAMBOO_EMITTER,
-   {level:mix*(.27+.26*strength),pan:(n%2?1:-1)*.20});
+   {level:mix*(.21+.23*strength),pan:(n%2?1:-1)*.20});
  }
  sync(s,visible,springVisible=true,groveMix=0){
   const duck=s.environment?.storm?.phase==='peak'?.56:1,changed=duck!==(this.musicDuck??1);
@@ -153,26 +161,27 @@ class Player {
   this.active=this.ctx.state==='running';
   if(!this.active)return;
   this.updatePositionedShots();
-  const mix=Math.round(groveMix*40)/40;
-  if(mix!==this.groveMix){
-   this.groveMix=mix;
-   const time=this.ctx.currentTime;
-   for(const id of ['forest','crickets','wind']){
-    const track=this.loops.get(id);
-    if(!track||track.leaving)continue;
-    track.gain.gain.cancelAndHoldAtTime(time);
-    track.gain.gain.setTargetAtTime(this.loopLevel(id),time,.4);
-   }
-  }
+  const camera=this.camera?.();
+  const meadow=camera&&!camera.overview&&Effects.windRegions(s).find(zone=>zone.id==='meadow');
+  // The southern bed follows the same creek-to-grass ramp as the drawn wind.
+  this.groveMix=Math.round(groveMix*40)/40;
+  this.meadowMix=meadow?Math.round(Effects.windWeight(meadow,camera.cx,camera.cy)*40)/40:0;
+  this.regionalWind=Math.round(clamp(s.weather.wind/75)*20)/20;
   const night=Math.floor(s.worldTick/600)%2===1,rain=s.weather.kind==='rain';// 0.8.1: each season has its own music (summer keeps the original day/night tracks); a season change crossfades in 6 s
-  const desired=[musicFor(s,night),night?'crickets':'forest'];if(rain)desired.push('rain');else if(s.worldTick-s.weather.lastRainEnd<60&&s.patches.some(p=>p.S/p.cap>.2))desired.push('drops');if(s.weather.wind>=45)desired.push('wind');if(s.mode==='game'&&springVisible&&(s.spring.inflow||0)>0)desired.push('spring');
+  const desired=[musicFor(s,night),night?'crickets':'forest'];
+  if(this.groveMix>0)desired.push('bambooBed');
+  if(this.meadowMix>0)desired.push('meadowBed');
+  if(rain)desired.push('rain');
+  else if(s.worldTick-s.weather.lastRainEnd<60&&s.patches.some(p=>p.S/p.cap>.2))desired.push('drops');
+  if(s.weather.wind>=45)desired.push('wind');
+  if(s.mode==='game'&&springVisible&&(s.spring.inflow||0)>0)desired.push('spring');
   if(this.desiredLoops.length!==desired.length||desired.some((id,i)=>id!==this.desiredLoops[i])){
    for(const id of this.desiredLoops)if(!desired.includes(id)&&!this.loops.has(id))delete this.buffers[id];
    this.desiredLoops=desired;
   }
   this.refreshLoops();
   this.loadNextLoop();
-  this.syncGrove(s.weather.wind,mix);
+  this.syncGrove(s.weather.wind,this.groveMix);
  }
  refreshLoops(){
   const desired=this.desiredLoops,music=desired[0];
@@ -180,10 +189,24 @@ class Player {
   for(const [id,v]of this.loops){
    if(desired.includes(id)||v.leaving||v.group==='music'&&waitingForMusic)continue;
    v.leaving=true;
-   const t=this.ctx.currentTime,fade=v.group==='music'?6:id==='spring'?2:10;
+   const t=this.ctx.currentTime,fade=this.loopFade(id,v.group);
    v.gain.gain.cancelAndHoldAtTime(t);v.gain.gain.linearRampToValueAtTime(0,t+fade);v.source.stop(t+fade);
   }
-  for(const id of desired){const group=MUSIC.includes(id)?'music':'environment';this.loop(id,group,group==='music'?6:id==='spring'?2:10);}
+  for(const id of desired){
+   const group=MUSIC.includes(id)?'music':'environment';
+   this.loop(id,group,this.loopFade(id,group));
+   const track=this.loops.get(id),level=this.loopLevel(id);
+   if(!track||track.level===level)continue;
+   const now=this.ctx.currentTime;
+   track.level=level;
+   track.gain.gain.cancelAndHoldAtTime(now);
+   track.gain.gain.setTargetAtTime(level,now,.42);
+  }
+ }
+ loopFade(id,group){
+  if(group==='music')return 6;
+  if(REGIONAL_LOOPS.has(id))return 1.2;
+  return id==='spring'?2:10;
  }
  marker(id,cue,emitter,{level=1,duration,pan=0,position}={}){
   const group=NATURE.has(cue)?'environment':'effects';

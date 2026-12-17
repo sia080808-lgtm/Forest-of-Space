@@ -166,5 +166,23 @@
     "author": "csargent9",
     "license": "CC0-1.0",
     "edits": "40.76–43.41 s excerpt, band-limited, leveled and faded"
+  },
+  {
+    "file": "ambience/AMB_BAMBOO_GROVE.ogg",
+    "sha256": "58a48315bcae02d596dff44c3cb591801e5f388a4d8cbb14b368b94b93e25f93",
+    "status": "field_recording_loop",
+    "source": "https://freesound.org/people/csargent9/sounds/97120/",
+    "author": "csargent9",
+    "license": "CC0-1.0",
+    "edits": "5.50–18.10 s and 35.60–49.80 s, band-limited, leveled and crossfaded for looping"
+  },
+  {
+    "file": "ambience/AMB_SILVERGRASS_FIELD.ogg",
+    "sha256": "4e2e404c71a456559cf4fdbd94b6f06a3dd0a2c5f9d9472e2c9c28ddabe34942",
+    "status": "field_recording_loop",
+    "source": "https://freesound.org/people/Funkelfang/sounds/844604/",
+    "author": "Funkelfang",
+    "license": "CC0-1.0",
+    "edits": "5.80–35.00 s of wind in reeds, filtered to reduce surf and rumble, leveled and crossfaded for looping"
   }
 ]

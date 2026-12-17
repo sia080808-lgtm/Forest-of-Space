@@ -1,5 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const Camera=require('../../app/src/main/assets/web/camera');
+const F=require('../../app/src/main/assets/web/engine');
 const {Player,spatialMix}=require('../../app/src/main/assets/web/audio');
 
 function camera(){
@@ -10,7 +11,7 @@ function camera(){
 
 function stubPlayer(view){
  const player=new Player(()=>view),sources=[];
- const parameter=()=>({value:1,setValueAtTime(value){this.value=value;},
+ const parameter=()=>({value:1,cancelAndHoldAtTime(){},setValueAtTime(value){this.value=value;},
   setTargetAtTime(value){this.value=value;},linearRampToValueAtTime(value){this.value=value;}});
  player.active=true;
  player.ctx={state:'running',currentTime:0,
@@ -20,7 +21,7 @@ function stubPlayer(view){
    sources.push(source);return source;
   }};
  player.groups={effects:{},environment:{}};
- player.buffers={soil:{},drink:{},click:{},bambooRustle1:{},bambooRustle2:{}};
+ player.buffers={soil:{},drink:{},click:{},bambooRustle1:{},bambooRustle2:{},bambooBed:{},meadowBed:{},forest:{}};
  return {player,sources};
 }
 
@@ -59,7 +60,7 @@ test('off-screen marker IDs do not replay later, and an active drink stops as th
  assert.equal(player.marker('click:1','click','ui'),true,'UI stays audible without a world position');
 });
 
-test('bamboo rustle is an occasional, wind-gated environment cue instead of a sustained loop',()=>{
+test('bamboo gust accents have an interval and are separate from the continuous bed',()=>{
  const {player,sources}=stubPlayer(camera());
  player.syncGrove(15,1);
  player.ctx.currentTime=8;
@@ -77,4 +78,56 @@ test('bamboo rustle is an occasional, wind-gated environment cue instead of a su
  player.syncGrove(55,0);
  assert.equal(player.shots.length,0);
  assert.ok(player.bambooAt==null);
+});
+
+test('regional beds stay continuous in calm conditions and follow the creek boundary',()=>{
+ const view=camera(),s=F.create(0,5);
+ F.World.openLake(s);
+ s.world.regions.push('south');
+ s.world.creekDiscovered=true;
+ s.world.southScrollPreview=true;
+ view.setWorld(F.World.viewBounds(s),true);
+ const {player}=stubPlayer(view);
+ player.volume=()=>{};
+ s.weather.wind=0;
+ view.follow({x:1.55,y:-1.5});
+ player.sync(s,true,false,1);
+ const bamboo=player.loops.get('bambooBed');
+ assert.ok(bamboo.source.loop&&bamboo.level>0);
+ s.weather.wind=33;
+ player.sync(s,true,false,1);
+ assert.equal(player.loops.get('bambooBed'),bamboo);
+ assert.ok(bamboo.level>.52);
+
+ view.follow({x:1.55,y:2.5});
+ player.sync(s,true,false,0);
+ assert.equal(bamboo.leaving,true);
+ assert.equal(player.desiredLoops.includes('meadowBed'),false);
+ view.follow({x:1.55,y:3.0});
+ player.sync(s,true,false,0);
+ const meadow=player.loops.get('meadowBed'),edge=meadow.level;
+ assert.ok(meadow.source.loop&&edge>0);
+ view.follow({x:1.55,y:3.7});
+ player.sync(s,true,false,0);
+ assert.equal(player.loops.get('meadowBed'),meadow);
+ assert.ok(meadow.level>edge);
+ s.world.adminClosedAreas=['meadow'];
+ player.sync(s,true,false,0);
+ assert.equal(meadow.leaving,true);
+});
+
+test('rain, general wind and nearby spring water can keep playing beside a regional bed',()=>{
+ const view=camera(),s=F.create(0,7),{player}=stubPlayer(view);
+ player.volume=()=>{};
+ Object.assign(player.buffers,{rain:{},wind:{},spring:{}});
+ s.weather.wind=75;
+ s.weather.kind='rain';
+ s.spring.inflow=.5;
+ player.sync(s,true,true,1);
+ const layers=['forest','bambooBed','rain','wind','spring'];
+ const first=layers.map(id=>player.loops.get(id));
+ assert.ok(first.every(layer=>layer?.source.loop));
+ for(let i=0;i<15;i++)player.sync(s,true,true,1);
+ assert.deepEqual(layers.map(id=>player.loops.get(id)),first);
+ assert.ok(player.loopLevel('wind')<.05,'the older wind stays well below the local foliage');
 });
