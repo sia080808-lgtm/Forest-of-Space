@@ -450,6 +450,7 @@ class ForestScene {
     o.bambooUnderstory=P.SPRITE_DIR+'north-bamboo-understory.webp';
     o.bambooSpringBed=P.SPRITE_DIR+'bamboo-spring-bed.webp';
     o.bambooSpringTube=P.SPRITE_DIR+'bamboo-spring-tube.webp';
+    for(const id of ['bamboo-leaf-eaves','bamboo-rock-bench'])o[id]=P.SPRITE_DIR+id+'.webp';
     const names=new Set([...P.objects.map(q=>q.a),...P.shoots.map(q=>q.a),...P.ground.map(q=>q.a),
      P.neighbors.stick.a,P.neighbors.mouse.a,'bamboo-single-dry.webp','bamboo-young.webp']);
     for(const a of names)o['bambooArt_'+a]=P.SPRITE_DIR+a;
@@ -1277,7 +1278,7 @@ class ForestScene {
  selectLayoutAt(point){
   if(this.pickFrame){
    const hit=this.pickAt(point,true);
-   if(hit?.kind==='bamboo-foliage')return;
+   if(hit?.kind==='bamboo-foliage'||hit?.kind==='bamboo-bench')return;
    if(hit?.kind==='facility'||hit?.kind==='creek-prop'||hit?.kind==='stream-crossing'||hit?.kind==='meadow-ruin'||hit?.kind==='fortress-ruin'||hit?.kind==='meadow-puddle'||hit?.kind==='silvergrass')return this.onSelect(hit.kind,hit.id);
    if(hit)return this.onMove(hit.id);
    return;
@@ -3387,7 +3388,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(!P)return;
   const draw=([cell,x,y,width,flip,id,dry=0])=>{
    const size=width*w,height=size*(1-.28*dry);
-   if(!overlapsView(view,x-width/2,y-size/h,x+width/2,y+.04)||rootCovered?.({x,y}))return;
+   if(!overlapsView(view,x-width/2,y-size/h,x+width/2,y+.04)||rootCovered?.({x,y},Boolean(id)))return;
    layers.push({at:y,paintMeadow:()=>{
     const span=BAMBOO_UNDERSTORY_CELL;
     const sx=(cell%3)*span,sy=Math.floor(cell/3)*span;
@@ -4853,6 +4854,19 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   c.drawImage(warped.image,x0*w,groveTop*h,(x1-x0)*w,(edge-groveTop)*h);
  }
+ drawBambooBenches(c,w,h,s,view,layers){
+  const B=Forest.BambooGrove;
+  for(const site of B.benchSites(s)){
+   const art=this.assets[site.id],left=site.x-site.width*.5,top=site.y-site.height;
+   if(!art||!overlapsView(view,left,top,left+site.width,site.y))continue;
+   const rect=[left*w,top*h,site.width*w,site.height*h],seats=B.benchSeats(site);
+   // The eaves and bench back are behind both seated friends in the normal world depth pass.
+   layers.push({at:seats[0].y-.012,paintMeadow:()=>{
+    c.drawImage(art,...rect);
+    if(!this.editing)this.rememberSprite(c,'bamboo-bench',site.id,art,rect);
+   }});
+  }
+ }
  drawBambooGrove(c,w,h,s,view,layers,stems,rootCovered){
   const B=Forest.BambooGrove,P=globalThis.ForestBambooPlacement;
   if(!P||!Forest.World.areaOpen(s,'lower')||view&&(view.y1<B.Y0-.2||view.y0>B.Y1+.2+BAMBOO_ENTRANCE_ADVANCE))return;
@@ -4961,11 +4975,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const rootsVisible=overlapsView(view,W.MAP_SIDES.x0,grove.Y0-.22,W.MAP_SIDES.x1,.14);
    if(rootsVisible){
     const footprints=Forest.bambooFootprints(s,this.preview,this.facilityPreview,this.restorePreview);
-    const rootCovered=q=>footprints.some(box=>W.inside(s,q,box));
+    const rootCovered=(q,editable=false)=>footprints.some(box=>(!editable||!box.naturalOnly)&&W.inside(s,q,box));
     const stems=grove.stems(s);
     this.drawBambooUnderstory(c,w,h,s,view,groveLayers,stems,rootCovered);
     this.drawBambooGrove(c,w,h,s,view,groveLayers,stems,rootCovered);
    }
+   this.drawBambooBenches(c,w,h,s,view,groveLayers);
    this.drawBambooSpring(c,w,h,s,view,groveLayers);
    if(!meadowLayers)for(const layer of groveLayers.sort((a,b)=>a.at-b.at))layer.paintMeadow();
   }
@@ -5907,7 +5922,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     kind='idle';
    }
    if(kind==='rest'&&p.species==='maria'&&motion?.hangout)(this.facing??={})[p.id]=Forest.World.LAKE.cx>=pos.x?1:-1;
-   const strollPose=kind==='idle'&&s.mode==='game'?Forest.Objects.strollPose?.(s,p,s.worldTick+fraction):null;
+   const strollPose=(kind==='idle'||kind==='rest'&&p.stroll?.bambooBench)&&s.mode==='game'?
+    Forest.Objects.strollPose?.(s,p,s.worldTick+fraction):null;
    if(strollPose){
     kind=strollPose.pose==='sniff'?'sniff':strollPose.pose==='sit'?'rest':'idle';
     if(strollPose.face&&!s.settings.reducedMotion)(this.facing??={})[p.id]=strollPose.face;

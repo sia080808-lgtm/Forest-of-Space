@@ -14,6 +14,13 @@ const ENTRY_END=Y1-1,DENSE_END=Y1-2;
 const CLEARING=Object.freeze(Place.clearing);
 const REST=Object.freeze(Place.rest);
 const REST_CLEAR=Object.freeze({rx:.17,ry:.085});
+// Bench contact points are measured on the painted planks at the approved camera angle.
+const BENCHES=[
+ {id:'bamboo-leaf-eaves',name:'대잎 처마',place:'대숲 초입',y:-.94,side:-1,width:.62,ratio:471/640,reach:1.12,
+  seats:[[.408,.680],[.593,.715]]},
+ {id:'bamboo-rock-bench',name:'바위 곁 평상',place:'대숲 깊은 곳',y:-2.67,side:1,width:.69,ratio:402/640,reach:.94,
+  seats:[[.421,.765],[.582,.795]]}
+];
 const SIDES=World.MAP_SIDES;
 
 const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
@@ -31,6 +38,57 @@ function trailX(y){
 
 /* 그 자리의 대나무 밀도 0~1. 초입은 성글고 가운데가 가장 빽빽하며 끝자락은 열린다.
    공터와 쉼터 자리, 샛길은 비워 둔다. 공터 바로 바깥은 오히려 빽빽하게 해서 '방'의 벽을 만든다. */
+const benchDesign=id=>BENCHES.find(row=>row.id===id);
+function benchFootprint(site){
+ return {id:site.id,x0:site.x-site.width*.48,x1:site.x+site.width*.48,
+  y0:site.y-site.height*.55,y1:site.y+.025};
+}
+function benchPlantSpace(site){
+ const footprint={...benchFootprint(site),naturalOnly:true};
+ if(site.id!=='bamboo-rock-bench')return [footprint];
+ // Keep bamboo to the sides, with a small opening in front of the deep bench.
+ return [footprint,{x0:site.x-.26,x1:site.x+.25,y0:site.y,y1:site.y+.27,naturalOnly:true}];
+}
+const benchPlacements=new WeakMap();
+function benchSites(s){
+ if(!World.areaOpen(s,'lower'))return [];
+ const cached=benchPlacements.get(s);
+ if(cached?.revision===s.layoutRevision)return cached.sites;
+ const Sh=typeof module==='object'?require('./shelter.js'):globalThis.ForestShelter;
+ const Trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
+ const spring=springSite(s);
+ const patches=[...s.patches,...Objects().springs(s)].filter(p=>p.id!=='shelter'&&inside(p));
+ const blocks=patches.map(p=>({x0:p.x-.13,x1:p.x+.13,y0:p.y-.065,y1:p.y+.05}));
+ for(const facility of s.shelters.facilities)if(inside(facility))blocks.push(Sh.setupBounds(facility));
+ for(const tree of Trees.active(s))if(inside(tree)){
+  const {x,y,rx,ry}=Trees.trunk(tree);
+  blocks.push({x0:x-rx,x1:x+rx,y0:y-ry,y1:y+ry});
+ }
+ if(spring)blocks.push(springFootprint(spring));
+ // A previous layout may already occupy the ideal spot. Keep the player's objects in place.
+ const sites=BENCHES.flatMap(design=>{
+  for(const dy of [0,-.24,.24,-.42,.42]){
+   const y=design.y+dy,x=trailX(y)+design.side*.55;
+   const site={...design,x,y,height:design.width*design.ratio/1.6};
+   const footprint=benchFootprint(site);
+   if(blocks.some(box=>World.boxesOverlap(box,footprint)))continue;
+   return [site];
+  }
+  return [];
+ });
+ benchPlacements.set(s,{revision:s.layoutRevision,sites});
+ return sites;
+}
+function benchSeats(site){
+ return site.seats.map(([u,v],index)=>({x:site.x+(u-.5)*site.width,y:site.y+(v-1)*site.height,
+  bambooBench:site.id,bambooSeat:index}));
+}
+function benchWalls(s){
+ return benchSites(s).map(site=>{
+  const seats=benchSeats(site);
+  return {id:site.id,x:(seats[0].x+seats[1].x)/2,y:seats[0].y-.067,rx:site.width*.38,ry:.023};
+ });
+}
 function density(x,y){
  if(y<Y0||y>Y1)return 0;
  const t=(Y1-y)/(Y1-Y0);
@@ -554,5 +612,6 @@ const clearing=()=>CLEARING;
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
  liveShoots,spawnShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
  CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,
- stems,replant,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX};
+ stems,replant,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX,
+ benchDesign,benchSites,benchPlantSpace,benchSeats,benchWalls};
 });

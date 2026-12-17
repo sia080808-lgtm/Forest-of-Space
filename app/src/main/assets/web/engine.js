@@ -42,7 +42,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.122', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.123', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -761,6 +761,7 @@ function bambooFootprints(s,positions={},facilityDraft=null,restore=null){
  for(const shelf of World.shelfDrafts(s,positions))blocks.push({id:shelf.id,...World.shelfBounds(shelf)});
  const site=BambooGrove.springSite(s),spring=BambooGrove.isSpring(restore?.id)?restore:site&&{...site,...positions[site.id]};
  if(spring)blocks.push(BambooGrove.springFootprint(spring));
+ blocks.push(...BambooGrove.benchSites(s).flatMap(BambooGrove.benchPlantSpace));
  const bounds={...World.BAMBOO_BAND,y1:World.NORTH_PATH.y1};
  return blocks.filter(b=>World.boxesOverlap(b,bounds));
 }

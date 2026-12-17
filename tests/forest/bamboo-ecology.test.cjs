@@ -172,3 +172,49 @@ test('a v1.3.111 save keeps closely planted approach trees and grove litter on u
  a.equal(pile.O+pile.U,5);
  a.deepEqual(F.migrate(next).world.trees,next.world.trees);
 });
+
+test('the entrance eaves and deep rock bench are reached and used by normal walkers',()=>{
+ const Today=require('../../app/src/main/assets/web/today');
+ const start=grove();
+ const sites=B.benchSites(start);
+ a.deepEqual(sites.map(site=>site.name),['대잎 처마','바위 곁 평상']);
+ a.ok(sites[0].y>-1.43&&sites[1].y<-2.43);
+ const starts=[{x:1.30,y:-.85},{x:1.56,y:-2.54}];
+ for(const [index,site] of sites.entries()){
+  const s=F.clone(start),p=s.individuals[0];
+  s.worldTick=190;
+  s.recruitment.nextAttempt=1e9;
+  delete s.firstDay;
+  Object.assign(s.weather,{kind:'cloud',wind:10,intensity:0,remaining:160,transition:0});
+  Object.assign(s.climate,{T:57,L:55});
+  Object.assign(p,starts[index],{B:57,Q:0,energy:81,nutrition:70,mood:90,action:'wander',
+   firstSouthAfter:1e9,windMeadowAfter:1e9,perchAfter:1e9,nextObjectChoice:0});
+  for(let i=0;i<55&&p.stroll?.arrivedAt===undefined;i++)F.step(s);
+  a.equal(p.stroll?.bambooBench,site.id);
+  const goal=B.benchSeats(site)[p.stroll.bambooSeat];
+  a.ok(F.Space.distance(p,goal)<.001);
+  a.equal(F.Objects.strollPose(s,p).pose,'sit');
+  a.ok(Today.collect(s).history.some(story=>story.text.includes(site.name)&&story.target?.trail));
+  const saved=F.migrate(F.clone(s));
+  a.deepEqual(saved.individuals[0].stroll,p.stroll);
+  saved.individuals[0].B=10;
+  F.step(saved);
+  a.equal(saved.individuals[0].stroll?.bambooBench,undefined);
+ }
+});
+
+test('a previous forest layout retains its decor when the entrance bench needs another site',()=>{
+ const s=grove();
+ const site=B.benchSites(s)[0];
+ const shade=s.patches.find(p=>p.id==='shade');
+ const moved={x:site.x,y:site.y-.065};
+ F.layout(s,{shade:moved});
+ const after=B.benchSites(s)[0];
+ a.equal(after.id,site.id);
+ a.notEqual(after.y,site.y);
+ a.deepEqual({x:shade.x,y:shade.y},moved);
+ const saved=F.migrate(F.clone(s));
+ a.equal(B.benchSites(saved)[0].y,after.y);
+ Admin.run(F,saved,'area','lower',false);
+ a.deepEqual(B.benchSites(saved),[]);
+});
