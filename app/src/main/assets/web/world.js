@@ -5,7 +5,7 @@ const Waterway=typeof module==='object'?require('./waterway.js'):globalThis.Fore
 // (one unit = 360 x 576 world px, as before), so no saved position and no distance rule changes; the forest region adds a
 // ring of 0.25 around it (1.5x per side). Later regions (lake to the east, sea to the south, mountain to the west, snow
 // field to the north) are added as more rectangles in s.world.regions when they are unlocked.
-const REGION_NAMES=Object.freeze({south:'남쪽 숲',lakeshore:'동쪽 호수',forest:'이끼의 숲',north:'북쪽 숲길',meadow:'바람들판',lower:'대숲'});
+const REGION_NAMES=Object.freeze({south:'남쪽 숲',lakeshore:'동쪽 호수',forest:'이끼의 숲',north:'북쪽 숲길',meadow:'바람들판',lower:'그늘 대숲'});
 const SIGHTING_KINDS=Object.freeze(['dragonfly','pillbug','frog']);
 const FIRST_PHOTO='first-ridley-photo',FIRST_PHOTO_END=180;
 const HABITAT_SIGHTINGS=Object.freeze({

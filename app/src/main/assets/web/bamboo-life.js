@@ -226,7 +226,7 @@ function beginMouseLeg(s,a,q){
  a.tx=q.x;a.ty=q.y;a.walk=MOUSE.WALK;
 }
 
-function stepMouse(s,g,t,placed){
+function stepMouse(s,g,t,placed,event){
  const live=World.areaOpen(s,'lower')&&!wet(s);
  g.hides=g.hides.filter(h=>h.until>t);
  if(!live){g.mouse.length=0;return;}
@@ -254,7 +254,13 @@ function stepMouse(s,g,t,placed){
   if(shoot&&visibleShoot(shoot)&&!blocks().some(box=>pointInBox(a,box))){
    // 껍질만 갉는다: 죽순마다 갉히는 양에 상한이 있고, 그만큼 실제로 줄어든다.
    const room=MOUSE.GNAW_CAP-(shoot.gnaw??0),bite=Math.min(MOUSE.GNAW,room,shoot.U);
-   if(bite>1e-9){shoot.gnaw=(shoot.gnaw??0)+bite;shoot.U=Math.max(0,shoot.U-bite);a.rest=Math.max(a.rest,2);}
+   if(bite>1e-9){
+    if(!shoot.gnaw)event?.(s,'world','등줄쥐가 '+World.REGION_NAMES.lower+'의 죽순 밑동을 갉았어요.',
+     {region:'lower',viewPoint:{x:shoot.x,y:shoot.y}});
+    shoot.gnaw=(shoot.gnaw??0)+bite;
+    shoot.U=Math.max(0,shoot.U-bite);
+    a.rest=Math.max(a.rest,2);
+   }
    else delete a.shoot;
   }
   if(a.walk>0){
@@ -285,11 +291,11 @@ function stepMouse(s,g,t,placed){
  }
 }
 
-function step(s,placed){
+function step(s,placed,event){
  if(!World.areaOpen(s,'lower')){if(s.world?.bambooLife)delete s.world.bambooLife;return;}
  const g=s.world.bambooLife??=initialize(s),t=s.worldTick;
  stepStick(s,g,t);
- stepMouse(s,g,t,placed);
+ stepMouse(s,g,t,placed,event);
 }
 const sticks=s=>s.world?.bambooLife?.stick??[];
 const mice=s=>s.world?.bambooLife?.mouse??[];

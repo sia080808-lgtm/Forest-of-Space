@@ -426,3 +426,24 @@ test('friends drink on the side where each culm fell, using the stored water',()
   F.valid(F.clone(s));
  }
 });
+
+test('a hot friend near the open entrance can choose a reachable patch of deeper shade',()=>{
+ let s=summer();
+ const p=s.individuals[0],O=F.Objects,V=require('../../app/src/main/assets/web/vitals');
+ Object.assign(p,{x:B.trailX(B.Y1),y:B.Y1+.035,B:65,nutrition:65,energy:85,nextObjectChoice:s.worldTick});
+ s.climate.T=85;
+ delete p.objectTask;delete p.stroll;delete p.walkPlan;
+ const start=V.temperature(s,p).value;
+ const before={x:p.x,y:p.y};
+ for(let i=0;i<45&&!p.stroll?.shade;i++){
+  s.climate.T=85;
+  s=F.step(s);
+ }
+ a.equal(p.stroll?.shade,'bamboo');
+ const spot={x:p.stroll.x,y:p.stroll.y};
+ a.ok(!B.inside(before)&&B.inside(spot));
+ a.ok(B.shade(s,spot)>=.2);
+ a.match(O.reason(s,p),/대숲 초입의 그늘/);
+ a.ok(V.temperature(s,{...p,...spot}).value<=start-3);
+ F.valid(s);
+});

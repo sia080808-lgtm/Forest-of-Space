@@ -143,5 +143,15 @@
     "file": "bgm/BGM_WINTER_NIGHT_FULL.ogg",
     "sha256": "58b6d9c25c57e4b338244e47e1bc3bbda68bd948b94e635e90a4cc86a6f71b35",
     "status": "synthesized_draft_v0.8.1"
+  },
+  {
+    "file": "ambience/AMB_BAMBOO_LEAVES.ogg",
+    "sha256": "80553b000217c708d3413926f4ddb891bc90dfb983863e134fa95ca438121b45",
+    "status": "synthesized"
+  },
+  {
+    "file": "sfx/SFX_BAMBOO_SNAP_v01.wav",
+    "sha256": "5e34dfcd128b2f16bfe5f6b11411594f0289c7d0ee837051acd9457a5ef5f082",
+    "status": "synthesized"
   }
 ]

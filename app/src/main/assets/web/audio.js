@@ -8,6 +8,8 @@ FILES.carpSplash='sfx/SFX_LAKE_CARP_v01.wav';
 FILES.shoreBirdSong='sfx/SFX_SHORE_BIRD_v01.wav';
 FILES.shoreBirdBath='sfx/SFX_SHORE_BATH_v01.wav';
 FILES.bambooKnock='sfx/SFX_BAMBOO_KNOCK_v01.wav';
+FILES.bambooSnap='sfx/SFX_BAMBOO_SNAP_v01.wav';
+FILES.bambooWind='ambience/AMB_BAMBOO_LEAVES.ogg';
 const EFFECTS=Object.keys(FILES).filter(id=>FILES[id].startsWith('sfx/'));
 function musicFor(s,night){const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,cal=E&&s.environment?E.calendar(s):null,se=cal?(cal.blend<.5?cal.prev:cal.id):'summer';return se==='summer'?(night?'night':'day'):se+(night?'Night':'Day');}
 class Player {
@@ -74,14 +76,21 @@ class Player {
  }
  pause(){this.suspended=true;this.active=false;this.generation++;for(const [,v]of this.loops){try{v.source.stop();}catch{}}this.loops.clear();this.cancelShots();this.ctx?.suspend().catch(()=>{});}
  cancelShots(emitter){for(const v of this.shots)if(!emitter||v.emitter===emitter){try{v.source.stop();}catch{}}this.shots=this.shots.filter(v=>emitter&&v.emitter!==emitter);}
- loop(id,group,fade){const buffer=this.buffers[id];if(!buffer||!this.active)return;if(this.loops.has(id)&&!this.loops.get(id).leaving)return;if(this.loops.has(id)){this.loops.get(id).source.stop();this.loops.delete(id);}const cap=group==='music'?2:4,existing=[...this.loops].filter(([,v])=>v.group===group);if(existing.length>=cap){const [key,v]=existing.find(([,v])=>v.leaving)||existing[0];v.source.stop();this.loops.delete(key);}
-  const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();source.buffer=buffer;source.loop=true;source.connect(gain);gain.connect(this.groups[group]);gain.gain.setValueAtTime(0,this.ctx.currentTime);gain.gain.linearRampToValueAtTime(1,this.ctx.currentTime+fade);source.start();this.loops.set(id,{source,gain,group,leaving:false});
+ loop(id,group,fade){const buffer=this.buffers[id];if(!buffer||!this.active)return;if(this.loops.has(id)&&!this.loops.get(id).leaving)return;if(this.loops.has(id)){this.loops.get(id).source.stop();this.loops.delete(id);}const cap=group==='music'?2:5,existing=[...this.loops].filter(([,v])=>v.group===group);if(existing.length>=cap){const [key,v]=existing.find(([,v])=>v.leaving)||existing[0];v.source.stop();this.loops.delete(key);}
+  const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();source.buffer=buffer;source.loop=true;source.connect(gain);gain.connect(this.groups[group]);gain.gain.setValueAtTime(0,this.ctx.currentTime);gain.gain.linearRampToValueAtTime(this.loopLevel(id),this.ctx.currentTime+fade);source.start();this.loops.set(id,{source,gain,group,leaving:false});
   source.onended=()=>{
    if(this.loops.get(id)?.source===source)this.loops.delete(id);
    if(!this.loops.has(id)&&!this.desiredLoops.includes(id))delete this.buffers[id];
   };
  }
- sync(s,visible,springVisible=true){
+ loopLevel(id){
+  const edge=this.groveMix??0;
+  if(id==='forest'||id==='crickets')return 1-.78*edge;
+  if(id==='wind')return 1-.54*edge;
+  if(id==='bambooWind')return edge*(.40+.60*this.groveWind);
+  return 1;
+ }
+ sync(s,visible,springVisible=true,groveMix=0){
   const duck=s.environment?.storm?.phase==='peak'?.56:1,changed=duck!==(this.musicDuck??1);
   this.musicDuck=duck;this.volume(s.settings.audio,changed?.5:.03);
   if(!visible){if(this.active||this.loops.size)this.pause();return;}
@@ -90,8 +99,20 @@ class Player {
   if(this.suspended||(this.active&&this.ctx.state!=='running'))this.resume().catch(()=>{});
   this.active=this.ctx.state==='running';
   if(!this.active)return;
+  const mix=Math.round(groveMix*40)/40,wind=Math.round(Math.min(1,s.weather.wind/70)*20)/20;
+  if(mix!==this.groveMix||wind!==this.groveWind){
+   this.groveMix=mix;this.groveWind=wind;
+   const time=this.ctx.currentTime;
+   for(const id of ['forest','crickets','wind','bambooWind']){
+    const track=this.loops.get(id);
+    if(!track||track.leaving||id==='bambooWind'&&!mix)continue;
+    track.gain.gain.cancelAndHoldAtTime(time);
+    track.gain.gain.setTargetAtTime(this.loopLevel(id),time,.4);
+   }
+  }
   const night=Math.floor(s.worldTick/600)%2===1,rain=s.weather.kind==='rain';// 0.8.1: each season has its own music (summer keeps the original day/night tracks); a season change crossfades in 6 s
   const desired=[musicFor(s,night),night?'crickets':'forest'];if(rain)desired.push('rain');else if(s.worldTick-s.weather.lastRainEnd<60&&s.patches.some(p=>p.S/p.cap>.2))desired.push('drops');if(s.weather.wind>=45)desired.push('wind');if(s.mode==='game'&&springVisible&&(s.spring.inflow||0)>0)desired.push('spring');
+  if(mix>0)desired.push('bambooWind');
   if(this.desiredLoops.length!==desired.length||desired.some((id,i)=>id!==this.desiredLoops[i])){
    for(const id of this.desiredLoops)if(!desired.includes(id)&&!this.loops.has(id))delete this.buffers[id];
    this.desiredLoops=desired;
@@ -105,13 +126,13 @@ class Player {
   for(const [id,v]of this.loops){
    if(desired.includes(id)||v.leaving||v.group==='music'&&waitingForMusic)continue;
    v.leaving=true;
-   const t=this.ctx.currentTime,fade=v.group==='music'?6:id==='spring'?2:10;
+   const t=this.ctx.currentTime,fade=v.group==='music'?6:['spring','bambooWind'].includes(id)?2:10;
    v.gain.gain.cancelAndHoldAtTime(t);v.gain.gain.linearRampToValueAtTime(0,t+fade);v.source.stop(t+fade);
   }
-  for(const id of desired){const group=MUSIC.includes(id)?'music':'environment';this.loop(id,group,group==='music'?6:id==='spring'?2:10);}
+  for(const id of desired){const group=MUSIC.includes(id)?'music':'environment';this.loop(id,group,group==='music'?6:['spring','bambooWind'].includes(id)?2:10);}
  }
  marker(id,cue,emitter,{level=1,duration,pan=0}={}){
-  const group=['meadowCricket','carpSplash','shoreBirdSong','shoreBirdBath','bambooKnock'].includes(cue)?'environment':'effects';
+  const group=['meadowCricket','carpSplash','shoreBirdSong','shoreBirdBath','bambooKnock','bambooSnap'].includes(cue)?'environment':'effects';
   if(this.seen.has(id))return false;this.seen.add(id);if(this.seen.size>512)this.seen.delete(this.seen.values().next().value);if(!this.active||this.ctx?.state!=='running'||!this.buffers[cue]||this.settings.master===0||this.settings[group]===0||this.shots.length>=6||this.shots.length+this.loops.size>=12)return false;
   const source=this.ctx.createBufferSource();source.buffer=this.buffers[cue];
   let signal=source;

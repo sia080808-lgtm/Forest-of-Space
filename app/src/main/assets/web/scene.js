@@ -4570,7 +4570,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.save();
    c.translate(q.x*w,q.y*h);
    if(q.flip)c.scale(-1,1);
-   c.drawImage(art,sx,sy,sw,sh,-box.px*w,-box.py*h,box.w*w,box.h*h);
+   const rect=[-box.px*w,-box.py*h,box.w*w,box.h*h],source=[sx,sy,sw,sh];
+   c.drawImage(art,...source,...rect);
+   if(!falling&&!this.editing)this.rememberSprite(c,'patch',q.id,art,rect,source);
    c.restore();
   };
   c.globalAlpha=1;
@@ -4580,10 +4582,22 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const opacity=standing?Math.min(1,elapsed/.18):1;
    if(opacity<1){
     c.globalAlpha=(1-opacity)*(standing.row.o??1);
-    this.paintBambooStem(c,w,h,standing.row,standing.art);
+    const flex=(q.flip?-1:1)*.14*gentle(elapsed/.18);
+    this.paintBambooStem(c,w,h,standing.row,standing.art,flex);
    }
    c.globalAlpha=opacity;
    put(art,(i%f.cols)*f.fw,((i/f.cols)|0)*f.fh,f.fw,f.fh,f);
+   if(elapsed>=.18){
+    const u=(elapsed-.18)/(D.FALL_SECONDS-.18),direction=q.flip?-1:1;
+    for(let j=0;j<7;j++){
+     const seed=Forest.BambooGrove.hash(q.at+j*1.71+(q.flip?3:0));
+     const x=(q.x+direction*(.028+(.14+seed*.14)*u))*w;
+     const y=(q.y-.21-seed*.12+(.18+seed*.07)*u*u)*h;
+     bambooLeafMark(c,this.bambooLeafArt().ochre,x,y,w*(.015+seed*.009),seed*7+direction*u*6,
+      .55+.45*Math.cos(u*9+j)**2,Math.sin(Math.PI*u)*.90);
+    }
+   }
+   c.globalAlpha=1;
    return;
   }
   const d=D.decay,art=A['bambooDecay_'+d.a];
@@ -4601,8 +4615,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   c.save();
   c.translate(q.x*w,q.y*h);
   if(q.flip)c.scale(-1,1);
-  c.drawImage(art,sx,sy,left,d.fh,-d.px*w,-d.py*h,lw*w,d.h*h);
-  c.drawImage(art,sx+left,sy,d.fw-left,d.fh,(-d.px+lw)*w,(-d.py+d.h*(1-k))*h,rw*w,d.h*k*h);
+  const stump=[-d.px*w,-d.py*h,lw*w,d.h*h],soil=[(-d.px+lw)*w,(-d.py+d.h*(1-k))*h,rw*w,d.h*k*h];
+  const stumpSource=[sx,sy,left,d.fh],soilSource=[sx+left,sy,d.fw-left,d.fh];
+  c.drawImage(art,...stumpSource,...stump);
+  c.drawImage(art,...soilSource,...soil);
+  if(!this.editing){
+   this.rememberSprite(c,'patch',q.id,art,stump,stumpSource);
+   this.rememberSprite(c,'patch',q.id,art,soil,soilSource);
+  }
   c.restore();
  }
  /* 1.3.107 대숲의 작은 이웃. 대벌레는 줄기에 세로로 붙어 오르내리고, 등줄쥐는 바닥을 종종거린다.
@@ -4774,10 +4794,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.restore();
    if(!restoring&&!this.paused&&!this.editing&&!this.inspector&&!this.camera.overview&&age>=1.08&&age<1.26){
     const offset=q.x-this.camera.cx,d=Math.hypot(offset,(q.y-this.camera.cy)*1.6);
-    if(d<.65&&this.bambooSpringMark!==basin.pouredAt){
+    if(d<.83&&this.bambooSpringMark!==basin.pouredAt){
      this.bambooSpringMark=basin.pouredAt;
      this.onMarker?.('bamboo-spring:'+basin.pouredAt,'bambooKnock',q.id,{
-      level:.48*(1-.72*d/.65),pan:Math.max(-.65,Math.min(.65,offset*2))
+      level:.62*(1-.92*d/.83),pan:Math.max(-.65,Math.min(.65,offset*2))
      });
     }
    }
@@ -4844,7 +4864,18 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(down){
     if(!overlapsView(view,down.x-.54,down.y-.42,down.x+.54,down.y+.12)||rootCovered?.(down))continue;
     const row={...stem,x:down.x,y:down.y};
-    drawAt(down.y,()=>this.drawFallenCulm(c,w,h,s,down,dryArt&&{row,art:dryArt}));
+    drawAt(down.y,()=>{
+     this.drawFallenCulm(c,w,h,s,down,dryArt&&{row,art:dryArt});
+     if(down.since===0&&!this.paused&&!this.editing&&!this.inspector&&!this.camera.overview){
+      const dx=down.x-this.camera.cx,d=Math.hypot(dx,(down.y-this.camera.cy)*1.6);
+      const fraction=this.phase-(this.tickAt??this.phase);
+      if(d<.74&&fraction>=.24&&this.bambooSnapMark!==down.id+':'+down.at){
+       this.bambooSnapMark=down.id+':'+down.at;
+       this.onMarker?.('bamboo-snap:'+this.bambooSnapMark,'bambooSnap',down.id,
+        {level:.62*(1-.77*d/.74),pan:Math.max(-.7,Math.min(.7,dx*2))});
+      }
+     }
+    });
     continue;
    }
    const growth=stem.growthScale??1,o=growth===1?stem:{...stem,w:stem.w*growth,h:stem.h*growth};
@@ -4871,7 +4902,20 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const k=(z.size??1)*(.62+.38*Math.min(1,z.U/B.SHOOT_U));
    const dw=sp.w*k*w,dh=sp.h*k*h;
    drawAt(z.y,()=>{
-    c.drawImage(art,z.x*w-dw*sp.px,z.y*h-dh*sp.py,dw,dh);
+    const x=z.x*w,y=z.y*h;
+    c.drawImage(art,x-dw*sp.px,y-dh*sp.py,dw,dh);
+    if(z.gnaw>0){
+     const scars=Math.min(5,Math.ceil(z.gnaw/.09)),base=y-dh*.18;
+     c.globalAlpha=Math.min(.85,.36+z.gnaw*2);
+     c.lineCap='round';c.lineWidth=Math.max(.8,dw*.034);
+     for(let n=0;n<scars;n++){
+      const dx=(n-(scars-1)/2)*dw*.072,dy=(n%2)*dh*.055;
+      c.strokeStyle=n%2?'#88603b':'#e3bf88';
+      c.beginPath();c.moveTo(x+dx-dw*.04,base-dy);
+      c.lineTo(x+dx+dw*.025,base-dy-dh*.065);c.stroke();
+     }
+     c.globalAlpha=1;
+    }
     this.scenery('lower-shoot',{x:z.x,y:z.y},0);
    });
   }
