@@ -24,9 +24,17 @@ function rockHost(s,p){
 function meadowGround(s,p){
  return World.regionAt(s,p)==='south'&&!World.inWater(s,p)&&!Space.onRock(s,p)&&!Shelter.cover(s,p);
 }
+function silvergrassSeat(s,p){
+ return Objects.regionalMeadowSafe(s,p)&&!Space.onRock(s,p)&&
+  !Shelter.cover(s,p)&&Objects.meadowWindbreak(s,p);
+}
 function restPlace(s,p){
  if(rockHost(s,p))return 'rock';
  const t=p.stroll;
+ const regular=p.meadowShelter;
+ if(t?.regional==='lee'&&t.layout===s.layoutRevision&&regular?.visits>=2&&Space.distance(p,regular)<.12&&
+  Leaves.free(p)&&p.shelter?.phase==='outside'&&!V.sleepTime(s,p)&&!Object.values(Objects.needs(p)).some(Boolean)&&
+  Objects.strollPose(s,p)?.pose==='sit'&&silvergrassSeat(s,p))return 'lee';
  if(t?.south&&Leaves.free(p)&&!V.sleepTime(s,p)&&Objects.strollPose(s,p)?.meadow&&
   meadowGround(s,p))return 'meadow';
  return null;
@@ -44,16 +52,16 @@ function restFrame(s,held,busy,meadowPools){
   if(place)hosts.set(p.id,{p,place});
  }
  if(!hosts.size&&!previous?.guest)return null;
- const pools=[...hosts.values()].some(h=>h.place==='meadow')?meadowPools():[];
+ const pools=[...hosts.values()].some(h=>h.place==='meadow'||h.place==='lee')?meadowPools():[];
  const wet=p=>pools.some(q=>Space.distance(q.point,p)<q.radius);
- for(const [id,h] of hosts)if(h.place==='meadow'&&wet(h.p))hosts.delete(id);
+ for(const [id,h] of hosts)if(h.place!=='rock'&&wet(h.p))hosts.delete(id);
  return {hosts,previous,used:null,wet};
 }
 function sitBesideRestingFriend(s,p,frame){
- if(!frame||frame.used||!Leaves.strolling(p)||p.stroll.firstSouth||p.energy<45||V.sleepTime(s,p)||
+ if(!frame||frame.used||!Leaves.strolling(p)||p.stroll.firstSouth||p.stroll.stormLog||p.energy<45||V.sleepTime(s,p)||
   Object.values(Objects.needs(p)).some(Boolean))return null;
  let moment=frame.previous;
- const canSit=place=>place!=='meadow'||meadowGround(s,p)&&!frame.wet(p);
+ const canSit=place=>place==='rock'||!frame.wet(p)&&(place==='lee'?silvergrassSeat(s,p):meadowGround(s,p));
  if(moment?.guest){
   if(moment.guest!==p.id||s.worldTick>=moment.until)return null;
   const host=frame.hosts.get(moment.host);
@@ -62,7 +70,7 @@ function sitBesideRestingFriend(s,p,frame){
  }else{
   if(moment&&s.worldTick<moment.after)return null;
   const host=[...frame.hosts.values()].find(({p:q,place})=>q!==p&&canSit(place)&&
-   (place!=='meadow'||q.stroll.arrivedAt+q.stroll.linger-1-s.worldTick>=SIT_SECONDS)&&Space.distance(q,p)<=.22&&
+   (place==='rock'||q.stroll.arrivedAt+q.stroll.linger-1-s.worldTick>=SIT_SECONDS)&&Space.distance(q,p)<=.22&&
    Space.distance(q,p)>=(Space.diameter(q)+Space.diameter(p))*.68);
   if(!host||Space.onRock(s,p)||!Space.walkable(s,p,p.id)||
    s.individuals.some(q=>q.active&&q.id!==p.id&&Space.distance(q,p)<.4*(Space.diameter(q)+Space.diameter(p))))return null;
@@ -80,14 +88,17 @@ function markShelfInvitation({host,guest,seat},tick){
  host.motion.quietLook={id:guest.id,kind:'shelf-invite',tick,seat};
  guest.motion.quietLook={id:host.id,kind:'shelf-answer',tick};
 }
-function finishRest(s,frame){
+function finishRest(s,frame,onLee){
  if(!frame)return;
  const {used,previous}=frame;
  if(!used){if(previous?.guest)pauses.set(s,{after:previous.after});return;}
  const host=frame.hosts.get(used.host)?.p,guest=s.individuals.find(p=>p.id===used.guest);
  pauses.set(s,used);
  if(host&&guest?.motion?.quietSeat&&restPlace(s,host)===used.place&&['rest','idle'].includes(host.motion?.kind)&&
-  !host.motion.distance)markPair(host,guest,used.place,used.since);
+  !host.motion.distance){
+  markPair(host,guest,used.place,used.since);
+  if(used.place==='lee'&&s.worldTick===used.since)onLee?.(host,guest);
+ }
 }
 function glance(s,p,pos,fraction,reduced,inView){
  const cue=p.motion?.quietLook;
