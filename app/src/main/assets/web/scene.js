@@ -4874,6 +4874,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   // 한살이: 늙어 마른 줄기, 쓰러져 삭아 가는 줄기, 죽순에서 자라는 어린 줄기.
   const C=B.culmState(s),breeze=this.bambooBreeze(s);
   const youngArt=A['bambooArt_bamboo-young.webp'];
+  const sprout=P.shoots[0],sproutArt=sprout&&A['bambooArt_'+sprout.a];
   const dryArt=A['bambooArt_bamboo-single-dry.webp'];
   const drawAt=(at,paintMeadow)=>layers.push({at,paintMeadow:()=>{
    c.save();paintMeadow();c.restore();
@@ -4911,6 +4912,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
       }
      }
     });
+    continue;
+   }
+   if(stem.replantShoot!==undefined&&sproutArt){
+    if(!overlapsView(view,stem.x-.065,stem.y-.065,stem.x+.065,stem.y+.01)||rootCovered?.(stem))continue;
+    const size=.64+.48*stem.replantShoot;
+    const width=sprout.w*w*size,height=sprout.h*h*size;
+    drawAt(stem.y,()=>c.drawImage(sproutArt,stem.x*w-width*sprout.px,stem.y*h-height*sprout.py,width,height));
     continue;
    }
    const growth=stem.growthScale??1,o=growth===1?stem:{...stem,w:stem.w*growth,h:stem.h*growth};

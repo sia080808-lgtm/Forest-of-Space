@@ -139,6 +139,9 @@ test('covering a natural grass root replants one seed elsewhere without copying 
  s=F.transaction(s,t=>F.moveMeadowPuddle(t,point,id),()=>true);
  const hits=Object.entries(s.world.silvergrassReplanted);
  assert.ok(hits.length>0);
+ const movedPool=F.meadowObstructions(s).find(box=>box.id===id);
+ assert.deepEqual(hits.map(([seed])=>Number(seed)).sort((a,b)=>a-b),
+  old.filter(root=>G.contact(root,[movedPool])==='behind').map(root=>root.seed).sort((a,b)=>a-b));
  const cal=E.calendar(s),rows=G.withReplanted(old,s,cal);
  for(const [seed,p] of hits){
   assert.equal(rows.filter(r=>r.seed===Number(seed)).length,1);

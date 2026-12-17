@@ -299,20 +299,37 @@ function growGobiShoots(s,cal,obstructions,mounds){
 
 function replant(s,cal,changed,blocks){
  if(!changed.some(b=>b.y1>World.SOUTH_STREAM.end))return;
- const end=World.SOUTH_SCROLL_END;
+ const end=World.SOUTH_SCROLL_END,pools=Puddles.active(s),owned=active(s);
  const roots=withReplanted(layout(meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal);
+ const available=site=>dryGround(site,end,.12)&&!contact(site,blocks)&&!World.streamFlooded(s,site)&&
+  !pools.some(pool=>nearBank(site,pool))&&!owned.some(plant=>rootDistance(plant,site)<.12)&&
+  !roots.some(root=>rootDistance(root,site)<.062);
+ let fallback;
  for(const p of roots){
   if(contact(p,changed)!=='behind')continue;
+  let site;
   for(let i=0;i<48;i++){
    const salt=p.seed*407+cal.year*4871+i*151;
    const angle=unit(salt)*Math.PI*2,distance=.45+.89*unit(salt+17);
-   const site={x:p.x+Math.cos(angle)*distance,y:p.y+Math.sin(angle)*distance*.77};
-   if(!dryGround(site,end,.12)||contact(site,blocks)||roots.some(q=>Math.hypot(site.x-q.x,1.6*(site.y-q.y))<.062))continue;
-   const replanted=s.world.silvergrassReplanted??={};
-   replanted[p.seed]={...site,born:p.born,growthStart:growthClock(cal)};
-   p.x=site.x;p.y=site.y;
-   break;
+   const candidate={x:p.x+Math.cos(angle)*distance,y:p.y+Math.sin(angle)*distance*.77};
+   if(available(candidate)){site=candidate;break;}
   }
+  if(!site){
+   if(!fallback){
+    fallback=[];
+    for(let y=World.SOUTH_STREAM.end+.12;y<=end-.09;y+=.045){
+     for(let x=World.MAP_SIDES.x0+.22;x<=World.MAP_SIDES.x1-.22;x+=.07){
+      const q={x,y};
+      if(dryGround(q,end,.12)&&!contact(q,blocks))fallback.push(q);
+     }
+    }
+   }
+   site=fallback.find(available);
+  }
+  if(!site)continue;
+  const replanted=s.world.silvergrassReplanted??={};
+  replanted[p.seed]={...site,born:p.born,growthStart:growthClock(cal)};
+  Object.assign(p,site);
  }
 }
 function validate(s){

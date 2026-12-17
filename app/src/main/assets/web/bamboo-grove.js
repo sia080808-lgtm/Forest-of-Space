@@ -45,9 +45,10 @@ function benchFootprint(site){
 }
 function benchPlantSpace(site){
  const footprint={...benchFootprint(site),naturalOnly:true};
- if(site.id!=='bamboo-rock-bench')return [footprint];
+ const behind={...footprint,y0:site.y-site.height*.88,y1:footprint.y0,culmsOnly:true};
+ if(site.id!=='bamboo-rock-bench')return [footprint,behind];
  // Keep bamboo to the sides, with a small opening in front of the deep bench.
- return [footprint,{x0:site.x-.26,x1:site.x+.25,y0:site.y,y1:site.y+.27,naturalOnly:true}];
+ return [footprint,behind,{x0:site.x-.26,x1:site.x+.25,y0:site.y,y1:site.y+.27,naturalOnly:true,sightlineOnly:true}];
 }
 const benchPlacements=new WeakMap();
 function benchSites(s){
@@ -219,14 +220,16 @@ function entranceRoot(o){
 const nativeStems=Place.objects.map(entranceRoot);
 const nativeTrunks=nativeStems.filter(isStem).map(o=>({o,i:o.id}));
 const stemIds=new Set(nativeTrunks.map(q=>q.i));
-const REPLANT_YOUNG_MIN=.22;
+const REPLANT_YOUNG_MIN=.22,REPLANT_SHOOT_AGE=1200;
 const regrowth=s=>s?.world?.bambooRegrowth;
 const coveredBy=(q,boxes,pad=0)=>boxes.some(b=>
  q.x>=b.x0-pad&&q.x<=b.x1+pad&&q.y>=b.y0-pad/1.6&&q.y<=b.y1+pad/1.6);
 function stemAt(o,moved){
  if(!moved)return o;
  const {x,y,age}=moved;
- return {...o,x,y,growthAge:age,growthScale:REPLANT_YOUNG_MIN+(1-REPLANT_YOUNG_MIN)*smooth(age/CYCLE.GROW)};
+ const growth=clamp((age-REPLANT_SHOOT_AGE)/(CYCLE.GROW-REPLANT_SHOOT_AGE));
+ return {...o,x,y,growthAge:age,growthScale:REPLANT_YOUNG_MIN+(1-REPLANT_YOUNG_MIN)*smooth(growth),
+  ...(age<REPLANT_SHOOT_AGE?{replantShoot:age/REPLANT_SHOOT_AGE}:{})};
 }
 function stems(s){
  const rows=regrowth(s);
@@ -294,6 +297,8 @@ const hasPending=s=>Object.values(regrowth(s)??{}).some(q=>q.dormant)||World.Bam
 function replant(s,boxes=[]){
  if(!World.areaOpen(s,'lower')||!boxes.length&&!hasPending(s))return;
  const rows=regrowth(s)??{};
+ const footprints=boxes.filter(box=>!box.sightlineOnly);
+ const fernFootprints=footprints.filter(box=>!box.culmsOnly);
  const ferns=World.BambooFerns.all(s),cycle=s.world.bambooCycle;
  const cal=Env().calendar(s),shoots=seasonalShoots(s,cal);
  const frozenRoots=new Map(cycle?.fallen.map(q=>[q.i,q])??[]);
@@ -302,23 +307,23 @@ function replant(s,boxes=[]){
   const row=rows[i],point=row??o,fallen=frozenRoots.get(i);
   if(fallen){
    roots.push(Number.isFinite(fallen.x)?fallen:point);
-   if(coveredBy(point,boxes)&&!row?.dormant)rows[i]={x:point.x,y:point.y,age:0,dormant:true};
-  }else if(row?.dormant||coveredBy(point,boxes))pendingStems.push({i,point});
+   if(coveredBy(point,footprints)&&!row?.dormant)rows[i]={x:point.x,y:point.y,age:0,dormant:true};
+  }else if(row?.dormant||coveredBy(point,footprints))pendingStems.push({i,point});
   else roots.push(point);
  }
  for(const fern of ferns){
   if(fern.stored)continue;
-  if(fern.dormant||coveredBy(fern,boxes))pendingFerns.push(fern);
+  if(fern.dormant||coveredBy(fern,fernFootprints))pendingFerns.push(fern);
   else roots.push(fern);
  }
  for(const q of cycle?.young??[]){
   const point=youngRoot(q);
-  if(q.dormant||coveredBy(point,boxes))pendingYoung.push({q,point});
+  if(q.dormant||coveredBy(point,footprints))pendingYoung.push({q,point});
   else roots.push(point);
  }
  for(const q of shoots){
   if(q.U<=1e-6)continue;
-  if(q.dormant||coveredBy(q,boxes))pendingShoots.push(q);
+  if(q.dormant||coveredBy(q,footprints))pendingShoots.push(q);
   else roots.push(q);
  }
  if(Object.keys(rows).length)s.world.bambooRegrowth=rows;

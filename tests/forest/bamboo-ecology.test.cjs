@@ -218,3 +218,38 @@ test('a previous forest layout retains its decor when the entrance bench needs a
  Admin.run(F,saved,'area','lower',false);
  a.deepEqual(B.benchSites(saved),[]);
 });
+
+test('fixed bench footprints replace one root with one distant shoot on unlock and old-save upgrade',()=>{
+ const opened=grove();
+ const before=F.clone(opened);
+ delete before.world.bambooRegrowth;
+ before.version='1.3.122';
+ const original=B.trunks(before).map(({o})=>o);
+ const spaces=B.benchSites(before).flatMap(B.benchPlantSpace);
+ const occupied=spaces.filter(box=>!box.sightlineOnly);
+ const covered=original.filter(root=>occupied.some(box=>F.World.inside(before,root,box)));
+ const inFront=original.filter(root=>spaces.some(box=>box.sightlineOnly&&F.World.inside(before,root,box))&&
+  !occupied.some(box=>F.World.inside(before,root,box)));
+ a.ok(covered.length>1);
+ a.ok(inFront.length>0);
+
+ const existing=original.find(root=>root.y<-2.92&&!spaces.some(box=>F.World.inside(before,root,box)));
+ before.world.bambooRegrowth={[existing.id]:{x:existing.x,y:existing.y,age:1400}};
+ const upgraded=F.migrate(before);
+ for(const s of [opened,upgraded]){
+  const stems=B.stems(s);
+  a.equal(stems.length,B.stems(before).length);
+  const replacements=stems.filter(q=>covered.some(root=>root.id===q.id));
+  a.equal(replacements.length,covered.length);
+  a.ok(replacements.every(q=>q.replantShoot===0&&!spaces.some(box=>F.World.inside(s,q,box))));
+  a.ok(inFront.every(root=>!s.world.bambooRegrowth[root.id]));
+  a.deepEqual(F.migrate(F.clone(s)).world.bambooRegrowth,s.world.bambooRegrowth);
+ }
+ a.equal(upgraded.world.bambooRegrowth[existing.id].age,1400);
+ const id=covered[0].id,shoot=upgraded.world.bambooRegrowth[id];
+ shoot.age=1199;
+ B.cycleStep(upgraded,()=>F.bambooFootprints(upgraded));
+ const grown=B.stems(upgraded).find(row=>row.id===id);
+ a.equal(grown.replantShoot,undefined);
+ a.deepEqual({x:grown.x,y:grown.y},{x:shoot.x,y:shoot.y});
+});
