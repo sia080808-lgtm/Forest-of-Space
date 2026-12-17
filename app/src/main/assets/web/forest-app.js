@@ -124,7 +124,7 @@ function hexHtml(p){const T=window.ForestTraits,h=T.hex(p.species,T.level(p.xp))
  const ring=v=>K.map((k,i)=>pt(i,v).join(',')).join(' '),shape=K.map((k,i)=>pt(i,h[k]).join(',')).join(' ');
  const labels=K.map((k,i)=>{const [x,y]=pt(i,6.3);return '<text x="'+x+'" y="'+y+'" text-anchor="middle" dominant-baseline="middle">'+T.NAMES[k]+' '+h[k]+'</text>';}).join('');
  return '<div class="panel hexstats"><h3>종족값</h3><svg viewBox="-14 -6 148 132" role="img" aria-label="종족값 '+K.map(k=>T.NAMES[k]+' '+h[k]).join(', ')+'"><polygon points="'+ring(5)+'" class="r5"/><polygon points="'+ring(3)+'" class="r3"/><polygon points="'+shape+'" class="me"/>'+labels+'</svg><p class="sub">합계 '+K.reduce((n,k)=>n+h[k],0)+' · 레벨 3·6·9에 가장 낮은 칸이 1씩 올라요.</p></div>';}
-const scene=new ForestScene($('garden'),()=>inspector?.state||state),audio=new ForestAudio.Player();
+const scene=new ForestScene($('garden'),()=>inspector?.state||state),audio=new ForestAudio.Player(()=>scene.camera);
 {
  scene.streamPreview=new ForestStreamPreview(scene,{
   checkPath:layout=>F.previewWaterway(state,layout),
@@ -573,7 +573,7 @@ $('select-card').addEventListener('pointerup',e=>{
  }
 });
 $('cancel-carry').onclick=()=>carry.cancel();
-scene.onCarry=active=>{if(active){closeToday();closeCard();if(carry.held){audio.cancelShots(carry.held);audio.marker('pickup:'+performance.now(),'groom',carry.held);}}scene.cameraChanged();targets();};
+scene.onCarry=active=>{if(active){closeToday();closeCard();if(carry.held){audio.cancelShots(carry.held);playWorldMarker('pickup:'+performance.now(),'groom',carry.held);}}scene.cameraChanged();targets();};
 const shelterThanks=$('shelter-thanks');
 const dialogueCard=$('select-card');
 let dialogueCardTop=0;
@@ -604,7 +604,14 @@ scene.onShelterThanksFrame=now=>{
  shelterThanks.style.left=Math.min(scene.vw-114,Math.max(114,point.x))+'px';
  shelterThanks.style.top=Math.max(43,point.y-scene.petSize(friend)*scene.camera.scale*.8-8)+'px';
 };
-scene.onMarker=(id,cue,emitter,options)=>{if(!inspector)audio.marker(id,cue,emitter,options);};
+function playWorldMarker(id,cue,emitter,options){
+ if(inspector)return;
+ const guest=emitter&&state&&F.Recruitment.visible(state);
+ const friend=emitter&&(guest?.id===emitter?guest:state?.individuals.find(p=>p.id===emitter));
+ const point=friend&&(options?.position??scene.display[emitter]??friend);
+ return audio.marker(id,cue,emitter,point?{...options,position:{x:point.x,y:point.y}}:options);
+}
+scene.onMarker=playWorldMarker;
 let pendingNeighborSightings;
 const canRecordNeighborSightings=()=>worldReplayActive()&&scene.dialogueEnabled()&&(!adminOn||!adminLock);
 function neighborSightingQueue(){
@@ -690,7 +697,7 @@ scene.onSharedMoment=(cue,done)=>{
  updateToday();
  if(lastSave&&!checkpoint(state))saveFailure();
 };
-const landed=scene.landed.bind(scene);scene.landed=id=>{landed(id);audio.marker('land:'+performance.now(),'putdown',id);};
+const landed=scene.landed.bind(scene);scene.landed=id=>{landed(id);playWorldMarker('land:'+performance.now(),'putdown',id);};
 function unlockWorldAudio(){
  if(foreground&&!document.hidden&&!storageFailed&&!inspector&&tab==='world'&&$('welcome').hidden)audio.unlock();
 }

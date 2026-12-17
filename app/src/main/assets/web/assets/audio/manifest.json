@@ -145,13 +145,26 @@
     "status": "synthesized_draft_v0.8.1"
   },
   {
-    "file": "ambience/AMB_BAMBOO_LEAVES.ogg",
-    "sha256": "80553b000217c708d3413926f4ddb891bc90dfb983863e134fa95ca438121b45",
-    "status": "synthesized"
-  },
-  {
     "file": "sfx/SFX_BAMBOO_SNAP_v01.wav",
     "sha256": "5e34dfcd128b2f16bfe5f6b11411594f0289c7d0ee837051acd9457a5ef5f082",
     "status": "synthesized"
+  },
+  {
+    "file": "sfx/SFX_BAMBOO_RUSTLE_v01.ogg",
+    "sha256": "327285f819666d3d874294e778a06e58fb02dc6f231ab1624b6d3e7d3dbe619a",
+    "status": "field_recording_excerpt",
+    "source": "https://freesound.org/people/csargent9/sounds/97120/",
+    "author": "csargent9",
+    "license": "CC0-1.0",
+    "edits": "38.20–40.50 s excerpt, band-limited, leveled and faded"
+  },
+  {
+    "file": "sfx/SFX_BAMBOO_RUSTLE_v02.ogg",
+    "sha256": "8a6eed2d1bf2fdfe829f40ee15b58775d54e94787d43363f48492a5629caa76e",
+    "status": "field_recording_excerpt",
+    "source": "https://freesound.org/people/csargent9/sounds/97120/",
+    "author": "csargent9",
+    "license": "CC0-1.0",
+    "edits": "40.76–43.41 s excerpt, band-limited, leveled and faded"
   }
 ]

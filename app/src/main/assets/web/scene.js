@@ -2244,7 +2244,7 @@ class ForestScene {
     }
     c.restore();
     if(age<.20&&!this.inspector&&!this.paused){
-     this.onMarker?.(key,'shoreBirdBath',p.id,{level:beat?.33:.25});
+     this.onMarker?.(key,'shoreBirdBath',p.id,{level:beat?.33:.25,position:point});
     }
    }
   }
