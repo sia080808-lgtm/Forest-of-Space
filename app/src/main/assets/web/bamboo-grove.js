@@ -146,6 +146,7 @@ const LOG=Object.freeze({U:3,SEAT:2,
  CATCH:.022,     // 비 1.0에 1초당 받는 양
  EVAP:1/36/60,   // 습지 웅덩이와 같은 느린 증발 (1초당)
  WET:.5});       // 이 진행률을 넘기면 마디가 삭아 물이 고이지 않는다
+const STORM_RETURN_WINDOW=600;
 const isLog=id=>typeof id==='string'&&/^bamboo-log-[0-9]+$/.test(id);
 const EMPTY=Object.freeze({gone:new Set(),dry:new Set(),fallen:new Map(),young:[]});
 const isStem=o=>o.a.startsWith('bamboo-');
@@ -401,7 +402,7 @@ function cycleStep(s,getFootprints,event){
  }
  if((s.weather?.wind??0)>=CYCLE.WIND&&st.dry.length){
   const i=st.dry.shift(),o=trunks(s).find(q=>q.i===i)?.o;
-  const log={i,at:now,x:o?.x??0,y:o?.y??Y0,U:0,W:0,water:0,seep:0};
+  const log={i,at:now,fallTick:s.worldTick,x:o?.x??0,y:o?.y??Y0,U:0,W:0,water:0,seep:0};
   st.fallen.push(log);
   event?.(s,'world',World.REGION_NAMES.lower+'에서 강풍에 늙은 대나무가 꺾였어요.',
    {region:'lower',viewPoint:{x:log.x,y:log.y}});
@@ -466,6 +467,19 @@ function compostSpot(q){
  return {x:q.x+(q.flip?-c.x:c.x),y:q.y+c.y};
 }
 const log=(s,id)=>logs(s).find(q=>q.id===id)||null;
+function stormReturnWeather(s){
+ const E=Env();
+ return s.weather.wind<28&&!s.environment.storm&&E.precipitation(s,'rain')+E.precipitation(s,'snow')<.04;
+}
+function stormLogs(s){
+ return logs(s).filter(q=>q.fallTick!==undefined&&s.worldTick-q.fallTick<=STORM_RETURN_WINDOW&&q.run<.25);
+}
+function stormPathBounds(logs){
+ return logs.map(q=>{
+  const end=q.x+(q.flip?-.32:.32);
+  return {left:Math.min(q.x,end)-.021,right:Math.max(q.x,end)+.021,top:q.y-.04,bottom:q.y+.031};
+ });
+}
 // 물 수지에 더해지는 양. 줄기가 삭아 사라질 때 남은 물은 흙으로 돌아간다.
 const water=s=>{
  const basin=s?.world?.bambooSpring;
@@ -502,6 +516,8 @@ function validateCycle(s){
   !Array.isArray(st.fallen)||st.fallen.length>8||
   !st.fallen.every(q=>q&&typeof q==='object'&&idx(q.i)&&when(q.at)&&
    (q.x===undefined||Number.isFinite(q.x)&&Number.isFinite(q.y))&&
+   (q.fallTick===undefined||Number.isSafeInteger(q.fallTick)&&q.fallTick>=0&&q.fallTick<=s.worldTick)&&
+   (q.lookedAt===undefined||q.fallTick!==undefined&&Number.isSafeInteger(q.lookedAt)&&q.lookedAt>=q.fallTick&&q.lookedAt<=s.worldTick)&&
    (q.U===undefined||Number.isFinite(q.U)&&q.U>=0&&q.U<=LOG.U+1e-9)&&
    (q.W===undefined||q.W===0)&&
    (q.water===undefined||Number.isFinite(q.water)&&q.water>=0&&q.water<=LOG.W+1e-9)&&
@@ -538,5 +554,5 @@ const clearing=()=>CLEARING;
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
  liveShoots,spawnShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
  CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,
- stems,replant,hasPending,validateReplants,logs,log,water,isLog,compostSpot,STAGE,trailX};
+ stems,replant,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX};
 });

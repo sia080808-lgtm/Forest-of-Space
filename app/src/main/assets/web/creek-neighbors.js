@@ -32,7 +32,7 @@ const SPECIES=Object.freeze({
  'creek-kingfisher':{
   name:'물총새',host:'creek-moss-log',width:32,duration:25,
   text:'이끼 통나무에 앉아 시냇물을 내려다보는 물총새를 만났어요.',
-  guide:'잔잔한 아침에 통나무에 앉아 물을 보다가, 얕은 물로 퐁 뛰어들어요.'
+  guide:'잔잔한 아침에 통나무에서 물을 살피다가 시냇물로 뛰어들어요. 통나무로 돌아오면 젖은 깃을 손질해요.'
  },
  'creek-crayfish':{
   name:'가재',host:'creek-riffle-stone',width:27,duration:28,
@@ -272,17 +272,30 @@ function perched(site){
  return {x:site.x,y:site.y-.012,lift:6,depth:site.y+.001};
 }
 
+const BIRD_RETURN=13.2,BIRD_PREEN_START=13.55,BIRD_PREEN_END=17.1;
+const BIRD_SPLASH=11.34,BIRD_WAKE_END=16.9;
+function preenDip(time){
+ const dip=(start,contact,end)=>smooth((time-start)/(contact-start))*smooth((end-time)/(end-contact));
+ return .82*dip(.12,.48,1.00)+dip(1.08,1.52,2.04)+.73*dip(2.18,2.53,3.15);
+}
 function bird(site,age,still){
  const home=perched(site),direction=site.water.x>=home.x?1:-1;
  if(still)return {...home,face:direction,opacity:1};
- const opacity=clamp(Math.min(age,25-age)/1.15);
- if(age<10.6||age>13.2)return {...home,face:direction,opacity,lift:home.lift+Math.sin(age*3)*.5};
+ const opacity=clamp(Math.min(age,25-age)/1.15),water=site.water;
+ const ring=age>=BIRD_SPLASH&&age<BIRD_WAKE_END?age-BIRD_SPLASH:undefined;
+ if(age>BIRD_RETURN&&age<BIRD_PREEN_END){
+  const preen=age>=BIRD_PREEN_START;
+  const landing=smooth((age-BIRD_RETURN)/(BIRD_PREEN_START-BIRD_RETURN));
+  return {...home,face:direction,opacity,lift:home.lift,water,ring,settle:Math.sin(landing*Math.PI)*.08,
+   ...(preen?{preen:true,dip:preenDip(age-BIRD_PREEN_START)}:{})};
+ }
+ if(age<10.6||age>BIRD_RETURN)return {...home,face:direction,opacity,lift:home.lift+Math.sin(age*3)*.5};
  const down=age<11.45,diving=down?smooth((age-10.6)/.85):1-smooth((age-11.72)/1.48);
- const p=mix(home,site.water,diving),ring=age-11.34;
+ const p=mix(home,water,diving);
  return {...p,depth:p.y+.002,lift:(1-diving)*(home.lift+Math.sin(diving*Math.PI)*9),
   face:down?direction:-direction,angle:(down?.48:-.58)*diving,
   opacity:opacity*(1-.64*smooth((diving-.85)/.15)),
-  ring:ring>=0&&ring<1.35?ring/1.35:undefined,water:site.water};
+  ring,water};
 }
 
 function crayfish(site,age,still){
@@ -439,8 +452,10 @@ function observations(s,cal,fraction=0,poses){
  return visits.flatMap(p=>{
   if(p.id!=='creek-kingfisher'||p.opacity<.35)return [];
   if(s.settings.reducedMotion)return [{kind:'creek-kingfisher-perch',episode:p.episode,point:{x:p.x,y:p.y}}];
-  if(p.age<10.6||p.age>13.2)return [];
-  return [{kind:'creek-kingfisher-dive',episode:p.episode,point:{x:p.x,y:p.y},water:p.water}];
+  const point={x:p.x,y:p.y};
+  if(p.preen)return [{kind:'creek-kingfisher-preen',episode:p.episode,point}];
+  if(p.age<10.6||p.age>BIRD_RETURN)return [];
+  return [{kind:'creek-kingfisher-dive',episode:p.episode,point,water:p.water}];
  });
 }
 
@@ -615,17 +630,33 @@ function placeSprite(c,p,w,h){
  c.scale(p.flip?-p.face:p.face,1);
  if(p.angle)c.rotate(p.angle);
 }
+function paintPreening(c,asset,bounds,dip,settle){
+ const [x,y,w,h]=bounds;
+ const depth=dip*.86+settle;
+ const rows=12;
+ // Move the head toward the wing while leaving the tail and feet on the log.
+ const bend=t=>Math.max(0,1-t/.78)**1.25;
+ const localY=t=>y+h*(t+depth*.24*bend(t));
+ for(let i=0;i<rows;i++){
+  const top=Math.floor(i*asset.height/rows),bottom=Math.floor((i+1)*asset.height/rows);
+  const a=top/asset.height,b=bottom/asset.height,mid=(a+b)*.5;
+  const left=x-depth*w*.22*bend(mid);
+  c.drawImage(asset,0,top,asset.width,bottom-top,left,localY(a),w,localY(b)-localY(a)+.18);
+ }
+}
 function paint(c,p,w,h,asset){
  if(!asset||p.opacity<=0)return;
  if(p.phase&&!p.phase.flower){paintYoung(c,p,w,h);return;}
  if(p.ring!==undefined){
-  const q=p.ring,r=2.5+q*12;
+  const q=p.ring/(BIRD_WAKE_END-BIRD_SPLASH),r=2.5+18*(1-Math.exp(-p.ring*.92));
   c.save();c.strokeStyle='#f0f5e8';c.lineWidth=1;c.globalAlpha=(1-q)*.52;
   c.beginPath();c.ellipse(p.water.x*w,p.water.y*h,r,r*.56,0,0,Math.PI*2);c.stroke();
   c.restore();
  }
  c.save();c.globalAlpha*=p.opacity*(p.wet?.73:1);placeSprite(c,p,w,h);
- c.drawImage(asset,...spriteBounds(p,asset));
+ const bounds=spriteBounds(p,asset);
+ if(p.dip||p.settle)paintPreening(c,asset,bounds,p.dip??0,p.settle??0);
+ else c.drawImage(asset,...bounds);
  c.restore();
 }
 

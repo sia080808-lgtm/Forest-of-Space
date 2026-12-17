@@ -42,7 +42,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.121', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.122', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -551,7 +551,12 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   photo.still=still&&!carpPause;
   if(p.personalityClip&&(!Motion.active(s,p)||held===p.id||p.motion.distance>0||p.action!=='groom'&&p.personalityClip.parent==='A02'))delete p.personalityClip;
  }
- QuietSocial.finishRest(s,quietRest);
+ QuietSocial.finishRest(s,quietRest,(host,guest)=>{
+  const names=Rec.josa(host.name,'과','와')+' '+Rec.josa(guest.name,'이','가');
+  event(s,'favorite-place',names+' 억새 뒤에 나란히 앉아 쉬었어요.',{
+   individual:guest.id,region:'meadow',viewPoint:{x:(host.x+guest.x)/2,y:(host.y+guest.y)/2}
+  });
+ });
  AfterRain.observePassers(s,walkers,held,busy,visible,puddleOnScreen);
  AfterRain.invite(s,held,busy);
  if(visible)AfterRain.observePuddles(s,active,held,busy,puddleOnScreen);

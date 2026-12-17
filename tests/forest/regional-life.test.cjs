@@ -118,3 +118,67 @@ test('completed dives leave water ripples and completed takeoff leaves dry fluff
  traces.observe(s,32,[]);
  assert.deepEqual(traces.list(s,33),[]);
 });
+
+test('a passing friend shares a real silvergrass windbreak for three ticks and resumes its route',()=>{
+ const {s,p:host}=forest('dico',{x:.8815130703,y:3.4120028629},26);
+ const guest=s.individuals[0],seat={x:.9926271169,y:3.5159365645},destination={x:.7626271169,y:3.6159365645};
+ s.worldTick=300;
+ s.environment.calendar.start=-3600;
+ s.environment.climate='C02';
+ s.environment.climateMode='fixed';
+ s.weather.kind='sun';
+ delete s.firstDay;
+ for(const p of [host,guest]){
+  Object.assign(p,{active:true,B:55,Q:0,energy:81,nutrition:75,mood:90,action:'wander',nextObjectChoice:345,
+   shelter:{phase:'outside',since:300},firstSouthAfter:1e9,windMeadowAfter:1e9,perchAfter:1e9});
+  delete p.objectTask;
+ }
+ host.meadowShelter={x:host.x,y:host.y,visits:2};
+ host.stroll={x:host.x,y:host.y,regional:'lee',areaVisit:'meadow',since:295,arrivedAt:297,deadline:390,linger:18,layout:s.layoutRevision};
+ Object.assign(guest,seat,{stroll:{...destination,since:300,deadline:390,linger:12}});
+ Objects.awardAffinity(s,host,guest);
+ s.objects.friendships[Objects.pairKey(host,guest)].points=4;
+ const run=()=>Forest.step(s,{visible:true,puddleOnScreen:()=>false});
+ for(let i=0;i<3;i++){
+  run();
+  assert.equal(guest.motion.quietSeat,true);
+  assert.deepEqual({x:guest.x,y:guest.y},seat);
+  assert.match(Today.collect(s).now?.text,/나란히 앉아/);
+ }
+ assert.equal(s.events.filter(e=>e.type==='favorite-place'&&e.region==='meadow').length,1);
+ run();
+ assert.equal(guest.motion.quietSeat,undefined);
+ assert.ok(guest.motion.distance>0);
+ assert.deepEqual(guest.motion.destination,destination);
+});
+
+test('a recent fallen bamboo is visited once only after the wind calms',()=>{
+ const {s}=forest('ridley',{x:1.527588662275403,y:-2.2429});
+ const B=Forest.BambooGrove;
+ Admin.run(Forest,s,'area','lower',true);
+ const p=s.individuals[0];
+ Object.assign(s.world.bambooCycle??={},{year:1,dry:[360],fallen:[],young:[],gone:[]});
+ s.weather.wind=64;
+ B.cycleStep(s,()=>[],Forest.event);
+ assert.equal(B.logs(s)[0].fallTick,s.worldTick);
+ Objects.choose(s,p,()=>.9,null,null,true);
+ assert.notEqual(p.stroll?.regional,'storm-bamboo');
+ assert.equal(B.logs(s)[0].lookedAt,undefined);
+ s.weather.wind=12;
+ s.worldTick+=20;
+ p.nextObjectChoice=p.areaWalkAfter=0;
+ delete p.stroll;
+ delete p.objectTask;
+ p.action='wander';
+ arrive(s,p,'storm-bamboo');
+ const log=B.logs(s)[0];
+ assert.equal(log.lookedAt,s.worldTick);
+ assert.match(Today.collect(s).history[0].text,/쓰러진 대나무/);
+ const saved=Forest.migrate(JSON.parse(JSON.stringify(s)));
+ assert.equal(B.logs(saved)[0].lookedAt,log.lookedAt);
+ const friend=saved.individuals[0];
+ friend.nextObjectChoice=friend.areaWalkAfter=0;
+ delete friend.stroll;
+ Objects.choose(saved,friend,()=>.9,null,null,true);
+ assert.notEqual(friend.stroll?.stormLog,log.id);
+});

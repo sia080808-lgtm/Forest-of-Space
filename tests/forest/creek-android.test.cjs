@@ -705,8 +705,19 @@ test('Today follows the kingfisher’s visible dive or reduced-motion perch with
  assert.equal(live.observe(s,s.worldTick+.25,frames),true);
  assert.deepEqual(live.list(s)[0].target,{point:frames[0].point,neighbor:true});
  assert.deepEqual(s,before);
+ s.worldTick+=3;
+ const resting=Creek.frame(s,now,.9).neighbors.find(p=>p.id==='creek-kingfisher');
+ const preening=Creek.observations(s,now,.9);
+ assert.equal(preening[0]?.kind,'creek-kingfisher-preen');
+ assert.ok(resting.dip>.5);
+ assert.ok(resting.ring>0);
+ assert.ok(F.World.inStream(s,resting.water));
+ assert.notDeepEqual(preening[0].point,frames[0].point);
+ assert.equal(live.observe(s,s.worldTick+.9,preening),true);
+ assert.deepEqual(live.list(s)[0].target,{point:preening[0].point,neighbor:true});
  s.settings.reducedMotion=true;
  assert.equal(Creek.observations(s,now)[0]?.kind,'creek-kingfisher-perch');
+ assert.equal(Creek.frame(s,now,.9).neighbors.find(p=>p.id==='creek-kingfisher').dip,undefined);
 });
 
 function creekSpotFor(s,id,around=1.4){

@@ -12,6 +12,7 @@ const LIVE_HABITATS={
  'ant-leaf-carry':['짐꾼개미가 낙엽을 옮기고 있어요.','짐꾼개미가 낙엽을 옮겼어요.'],
  'creek-kingfisher-dive':['물총새가 시냇물에 뛰어들고 있어요.','물총새가 뛰어든 시냇물에 작은 물결이 번졌어요.'],
  'meadow-bunting-fluff':['멧새가 억새 사이에서 날아오르고 있어요.','멧새가 날아오른 자리에 억새 솜털이 남았어요.'],
+ 'creek-kingfisher-preen':['물총새가 통나무에 돌아와 젖은 깃을 손질하고 있어요.','물총새가 통나무로 돌아와 젖은 깃을 손질했어요.'],
  'creek-kingfisher-perch':['물총새가 이끼 통나무에 앉아 있어요.','물총새가 이끼 통나무에 앉아 있었어요.']
 };
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
@@ -77,6 +78,14 @@ function liveScene(s){
   (walker.stroll.arrivedAt==null?' 호숫가를 돌아 남쪽 숲으로 가고 있어요.':' 남쪽 빈터를 둘러보고 있어요.'),
   target:{individual:walker.id}};
  const visitor=s.individuals.find(p=>p.active&&p.motion?.tick===s.worldTick&&p.motion.quietSeat&&p.motion.quietLook?.kind==='meadow');
+ const leeGuest=World.areaOpen(s,'meadow')&&s.individuals.find(p=>p.active&&!p.mounted&&
+  p.motion?.tick===s.worldTick&&p.motion.quietSeat&&p.motion.quietLook?.kind==='lee');
+ const leeHost=leeGuest&&s.individuals.find(p=>p.active&&!p.mounted&&p.id===leeGuest.motion.quietLook.id);
+ if(leeHost){
+  const point={x:(leeGuest.x+leeHost.x)/2,y:(leeGuest.y+leeHost.y)/2};
+  return {id:'meadow-lee:'+leeGuest.id+':'+leeGuest.motion.quietLook.tick,
+   text:pair(leeHost,leeGuest)+' 억새 뒤에 나란히 앉아 바람을 피하고 있어요.',target:{point,trail:true}};
+ }
  const sitter=visitor&&s.individuals.find(p=>p.active&&p.id===visitor.motion.quietLook.id);
  if(sitter){const spot=location(s,sitter);if(spot)return {id:'meadow:'+visitor.motion.quietLook.tick,
   text:pair(sitter,visitor)+' 남쪽 빈터에 잠깐 함께 앉았어요.',target:{...spot,trail:true}};}
