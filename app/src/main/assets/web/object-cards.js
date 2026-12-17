@@ -78,8 +78,9 @@ function model(s,id){
   };
   const stages={fallen:'쓰러짐',drying:'마름','leaf-litter':'삭음',compost:'거름'};
   return {id,name:'쓰러진 대나무',description:'밑동은 꺾인 자리에 남아 있어요.',status:descriptions[log.stage],
-   rows:[['분해 단계',stages[log.stage]]],effects:[],actions:[],
-   metrics:[...(log.U>0?[metric('nutrition','남은 거름',amount(log.U))]:[]),
+   rows:[],effects:[],actions:[],
+   metrics:[metric('stage','분해 단계',stages[log.stage]),
+    ...(log.U>0?[metric('nutrition','남은 거름',amount(log.U))]:[]),
     ...(log.water>0?[metric('water','고인 빗물',amount(log.water))]:[])]};
  }
  if(F.BambooGrove.isSpring(id)){
