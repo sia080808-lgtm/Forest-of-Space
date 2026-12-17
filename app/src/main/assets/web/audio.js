@@ -199,7 +199,7 @@ class Player {
   const source=this.ctx.createBufferSource();
   source.buffer=this.buffers[cue];
   let signal=source,positionGain,panParam;
-  if(position||mixedLevel<1){
+  if(position||mixedLevel<1||duration){
    const gain=this.ctx.createGain();
    gain.gain.value=mixedLevel;
    signal.connect(gain);
@@ -207,11 +207,17 @@ class Player {
    positionGain=gain.gain;
   }
   if(duration){
-   const fade=this.ctx.createGain(),end=this.ctx.currentTime+duration;
-   fade.gain.setValueAtTime(1,end-Math.min(.08,duration/2));
-   fade.gain.linearRampToValueAtTime(0,end);
-   signal.connect(fade);
-   signal=fade;
+   let envelope=positionGain;
+   if(position){
+    // Keep distance updates independent of the sample's scheduled fade.
+    const fade=this.ctx.createGain();
+    signal.connect(fade);
+    signal=fade;
+    envelope=fade.gain;
+   }
+   const end=this.ctx.currentTime+duration;
+   envelope.setValueAtTime(position?1:mixedLevel,end-Math.min(.08,duration/2));
+   envelope.linearRampToValueAtTime(0,end);
   }
   if((pan||position)&&this.ctx.createStereoPanner){
    const panner=this.ctx.createStereoPanner();
