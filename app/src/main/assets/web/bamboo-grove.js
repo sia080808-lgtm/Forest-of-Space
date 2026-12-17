@@ -387,7 +387,7 @@ function validateSpring(s){
   basin.pouredAt!==null&&(!Number.isSafeInteger(basin.pouredAt)||basin.pouredAt<0||basin.pouredAt>s.worldTick))
   throw Error('대숲 물자리 기록을 확인해 주세요.');
 }
-function cycleStep(s,getFootprints){
+function cycleStep(s,getFootprints,event){
  springStep(s);
  const st=cycleOf(s);
  if(!st)return;
@@ -401,7 +401,10 @@ function cycleStep(s,getFootprints){
  }
  if((s.weather?.wind??0)>=CYCLE.WIND&&st.dry.length){
   const i=st.dry.shift(),o=trunks(s).find(q=>q.i===i)?.o;
-  st.fallen.push({i,at:now,x:o?.x??0,y:o?.y??Y0,U:0,W:0,water:0,seep:0});
+  const log={i,at:now,x:o?.x??0,y:o?.y??Y0,U:0,W:0,water:0,seep:0};
+  st.fallen.push(log);
+  event?.(s,'world',World.REGION_NAMES.lower+'에서 강풍에 늙은 대나무가 꺾였어요.',
+   {region:'lower',viewPoint:{x:log.x,y:log.y}});
  }
  const E=Env(),rain=E.precipitation(s,'rain'),wet=rain>0||['rain','fog','snow'].includes(s.weather?.kind);
  for(const q of st.fallen){
@@ -414,7 +417,12 @@ function cycleStep(s,getFootprints){
   const run=clamp((now-q.at)/CYCLE.ROT);
   // 거름은 마지막 단계에서만 모인다. 한 줄기에 한 곳이고, 그 자리가 곧 친구가 먹는 자리다.
   const want=run<=LOG.COMPOST?0:LOG.U*clamp((run-LOG.COMPOST)/(1-LOG.COMPOST));
-  if(want>q.seep+1e-9){q.U=Math.min(LOG.U,q.U+(want-q.seep));q.seep=want;}
+  if(want>q.seep+1e-9){
+   if(q.seep===0)event?.(s,'world',World.REGION_NAMES.lower+'의 쓰러진 대나무 밑동에 거름이 모이기 시작했어요.',
+    {region:'lower',viewPoint:{x:q.x,y:q.y}});
+   q.U=Math.min(LOG.U,q.U+(want-q.seep));
+   q.seep=want;
+  }
   // 끊어진 마디가 그릇이 된다. 비에 고이고 맑은 날 마른다. 삭아 내리면 그릇이 사라진다.
   if(run>LOG.WET){
    if(q.water>0){s.ledger.outflow=(s.ledger.outflow||0)+q.water;q.water=0;}
@@ -473,7 +481,7 @@ function culmState(s){
   // 쓰러진 줄기: 삭아 가는 진행률과 그릴 단계, 누운 쪽, 쓰러진 뒤 흐른 시간
   fallen:new Map(st.fallen.map(q=>{
    const run=clamp((now-q.at)/CYCLE.ROT);
-   return [q.i,{run,since:now-q.at,flip:q.x>1.55,
+   return [q.i,{id:'bamboo-log-'+q.i,at:q.at,run,since:now-q.at,flip:q.x>1.55,
     stage:Math.min(STAGE.length-1,Math.floor(run*STAGE.length)),
     U:q.U??0,x:q.x,y:q.y}];
   })),

@@ -67,6 +67,21 @@ function creekModel(s,id){
   rows:[['배치',habitat],...(phase?[[phase.remaining?'다음 성장 단계':'개화 시기',phase.remaining?'게임 시간 약 '+Math.ceil(phase.remaining/60)+'분 뒤':'늦여름~가을']]:[])],effects};
 }
 function model(s,id){
+ if(F.BambooGrove.isLog(id)){
+  const log=F.BambooGrove.log(s,id);
+  if(!log)return null;
+  const descriptions={
+   fallen:'강풍에 늙은 대나무가 꺾였어요.',
+   drying:'쓰러진 줄기가 천천히 마르고 있어요.',
+   'leaf-litter':'줄기가 삭고 있어요. 밑동에 거름이 모일 거예요.',
+   compost:log.U>0?'밑동 한 곳에 거름이 모였어요.':'밑동을 중심으로 줄기가 흙에 섞이고 있어요.'
+  };
+  const stages={fallen:'쓰러짐',drying:'마름','leaf-litter':'삭음',compost:'거름'};
+  return {id,name:'쓰러진 대나무',description:'밑동은 꺾인 자리에 남아 있어요.',status:descriptions[log.stage],
+   rows:[['분해 단계',stages[log.stage]]],effects:[],actions:[],
+   metrics:[...(log.U>0?[metric('nutrition','남은 거름',amount(log.U))]:[]),
+    ...(log.water>0?[metric('water','고인 빗물',amount(log.water))]:[])]};
+ }
  if(F.BambooGrove.isSpring(id)){
   const site=F.BambooGrove.springSite(s);
   if(!site)return null;

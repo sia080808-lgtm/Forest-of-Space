@@ -156,3 +156,58 @@ test('the first photo is offered only in the first garden and the engine keeps a
  F.step(late,{habitatSightings:new Map([[id,point]])});
  a.equal(late.discoveries[id],undefined);
 });
+
+test('the bamboo cycle reports the fall and first compost once, with a usable target and region gate',()=>{
+ const s=F.create(0,42),B=F.BambooGrove;
+ s.world.lowerScrollPreview=true;
+ s.worldTick=14400;
+ const stem=B.trunks(s).find(q=>q.o.a==='bamboo-single.webp');
+ s.world.bambooCycle={year:2,dry:[stem.i],fallen:[],gone:[],young:[]};
+ s.weather.wind=B.CYCLE.WIND-1;
+ B.cycleStep(s,undefined,F.event);
+ a.equal(Today.collect(s).history.length,0);
+ s.weather.wind=B.CYCLE.WIND;
+ B.cycleStep(s,undefined,F.event);
+ B.cycleStep(s,undefined,F.event);
+ const fall=Today.collect(s).history;
+ a.equal(fall.length,1);
+ a.match(fall[0].text,/그늘 대숲에서 강풍/);
+ a.deepEqual(fall[0].target,{point:{x:stem.o.x,y:stem.o.y},trail:true});
+ const logId='bamboo-log-'+stem.i;
+ const cards=require('../../app/src/main/assets/web/object-cards');
+ a.match(cards.render(s,logId,''),/강풍에 늙은 대나무가 꺾였어요/);
+ const loaded=F.migrate(F.clone(s));
+ a.deepEqual(Today.collect(loaded).history,fall);
+ loaded.world.adminClosedAreas=['lower'];
+ a.deepEqual(Today.collect(loaded).history,[]);
+
+ s.worldTick+=B.CYCLE.ROT*B.LOG.COMPOST+1;
+ s.weather.wind=20;
+ B.cycleStep(s,undefined,F.event);
+ s.worldTick++;
+ B.cycleStep(s,undefined,F.event);
+ const compost=Today.collect(s).history;
+ a.equal(compost.length,1);
+ a.match(compost[0].text,/거름이 모이기 시작했어요/);
+ a.match(cards.render(s,logId,''),/거름이 모였어요/);
+});
+
+test('today links current bamboo resting and drinking to the friend only while the action is real',()=>{
+ const s=F.create(0,13),p=s.individuals[0];
+ s.world.lowerScrollPreview=true;
+ s.worldTick=200;
+ Object.assign(p,F.BambooGrove.restSpot(s),{
+  motion:{tick:s.worldTick,kind:'walk'},
+  stroll:{shade:'bamboo'}
+ });
+ a.equal(Today.collect(s).now,null);
+ p.stroll.arrivedAt=s.worldTick;
+ p.motion.kind='rest';
+ a.match(Today.collect(s).now.text,/그늘 대숲 그늘에서/);
+ a.deepEqual(Today.collect(s).now.target,{individual:p.id});
+ delete p.stroll;
+ Object.assign(p.motion,{kind:'drink',bambooDrink:true});
+ a.match(Today.collect(s).now.text,/물받이에서 물을/);
+ s.worldTick++;
+ a.equal(Today.collect(s).now,null);
+});

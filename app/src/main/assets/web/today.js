@@ -27,6 +27,16 @@ function location(s,point,meadow=false){
  return World.inside(s,point,meadow?World.accessTravel(s):undefined)?{point:{x:point.x,y:point.y}}:null;
 }
 
+function bambooActivity(s){
+ if(!World.areaOpen(s,'lower'))return null;
+ const friend=s.individuals.find(p=>p.active&&!p.mounted&&p.motion?.tick===s.worldTick&&
+  (p.motion.bambooDrink||p.stroll?.shade==='bamboo'&&p.stroll.arrivedAt!=null&&p.motion.kind==='rest'));
+ if(!friend)return null;
+ const text=friend.motion.bambooDrink?'의 물받이에서 물을 마시고 있어요.':' 그늘에서 더위를 식히고 있어요.';
+ return {id:'bamboo-activity:'+friend.id+':'+friend.motion.kind,
+  text:Recruitment.josa(friend.name,'이','가')+' '+World.REGION_NAMES.lower+text,target:{individual:friend.id}};
+}
+
 function liveScene(s){
  const creekWatch=Friendship.scene(s,'creek-watch');
  const creekSpot=creekWatch&&location(s,creekWatch.point);
@@ -69,6 +79,8 @@ function liveScene(s){
  const sitter=visitor&&s.individuals.find(p=>p.active&&p.id===visitor.motion.quietLook.id);
  if(sitter){const spot=location(s,sitter);if(spot)return {id:'meadow:'+visitor.motion.quietLook.tick,
   text:pair(sitter,visitor)+' 남쪽 빈터에 잠깐 함께 앉았어요.',target:{...spot,trail:true}};}
+ const bamboo=bambooActivity(s);
+ if(bamboo)return bamboo;
  if(World.lakeOpen(s)&&World.fireflies(s))return {id:'fireflies',text:'물가에서 반딧불이가 반짝이고 있어요.',target:location(s,lakePoint)};
  for(const kind of World.SIGHTING_KINDS){
   const sighting=World.sighting(s,kind);
@@ -81,16 +93,19 @@ function liveScene(s){
 }
 
 function historyItem(s,event){
- const {type,text,individual,discovery,tick}=event;
+ const {type,text,individual,discovery,tick,region}=event;
+ if(region&&!World.areaOpen(s,region))return null;
  if(!STORIES.has(type)||typeof text!=='string'||!text.trim()||discovery?.startsWith?.('skill-')||Object.hasOwn(World.HABITAT_SIGHTINGS,discovery))return null;
  const p=individual&&s.individuals.find(q=>q.id===individual);
  const fireflies=discovery==='lake-fireflies'||type==='world'&&text.includes('반딧불');
  const view=event.viewPoint||(fireflies&&World.lakeOpen(s)?lakePoint:discovery==='neighbor'?Objects.patch(s,'crevice'):null);
  if(type==='swim'&&!event.completed&&!text.includes('수영을 마치고'))return null;
  const buddy=type==='swim'&&s.individuals.find(q=>q.id===event.companion);
- const spot=location(s,view,type==='gobi-watch');
+ const spot=region?
+  (World.inside(s,view,World.viewBounds(s))&&World.areaContains(s,view)?{point:{x:view.x,y:view.y}}:null):
+  location(s,view,type==='gobi-watch');
  if(spot&&type==='gobi-watch')spot.neighbor=true;
- if(spot&&type==='trail')spot.trail=true;
+ if(spot&&(type==='trail'||region))spot.trail=true;
  return {
   key:fireflies?'fireflies:'+tick:type==='friendship'
    ?JSON.stringify([type,event.activity,...[individual,event.companion].sort()]):text,

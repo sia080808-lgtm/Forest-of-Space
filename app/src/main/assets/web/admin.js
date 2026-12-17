@@ -6,6 +6,7 @@
 // like any other change. Water moved into or out of a friend by a tool is booked in ledger.admin so the water total
 // still balances. Each action returns a short Korean message for the notice.
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
+const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 const MeadowButterfly=typeof module==='object'?require('./meadow-butterfly.js'):globalThis.ForestMeadowButterfly;
 // '로' after a vowel or ㄹ, '으로' after other final consonants (numbers read in Korean)
 function ro(w){const t=String(w),c=t.charCodeAt(t.length-1);if(/[0-9]$/.test(t))return t+('036'.includes(t.slice(-1))?'으로':'로');if(c<0xac00||c>0xd7a3)return t+'로';const j=(c-0xac00)%28;return t+(j===0||j===8?'로':'으로');}
@@ -137,7 +138,7 @@ function openCreek(F,s){
  F.discoverCreek(s);
  return '시냇가를 열었어요.';
 }
-const AREA_NAMES=Object.freeze({lakeshore:'동쪽 호수',south:'남쪽 숲',creek:'시냇가',meadow:'바람 들판',lower:'대숲'});
+const AREA_NAMES=Object.freeze({lakeshore:'동쪽 호수',south:'남쪽 숲',creek:'시냇가',meadow:'바람 들판',lower:World.REGION_NAMES.lower});
 function settleClosedAreas(F,s,next){
  const W=F.World,oldBox=W.accessTravelBounds(s),box=W.accessTravelBounds(next);
  const lakeClosed=W.areaOpen(s,'lakeshore')&&!W.areaOpen(next,'lakeshore');

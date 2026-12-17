@@ -515,7 +515,7 @@ function followToday(action,id){
 /* 0.8.2: one button (user: "두 개로 나누지 말고 한 개 버튼"): in the overview it brings the default scale back, otherwise it shows the whole forest */
 const viewButtons=()=>{const o=!!scene.camera.overview;$('overview').innerHTML=icon(o?'home':'expand');$('overview').setAttribute('aria-label',o?'기본 화면 배율로':'세로 지도 보기');$('overview').title=o?'기본 배율':'세로 지도 보기';};
 scene.onCamera=()=>{viewButtons();syncRegionTrail();};
-scene.onManualCamera=()=>{closeOverlap();if(scene.followFrame)releaseFriendFocus();};
+scene.onManualCamera=()=>{regionReveal=null;closeOverlap();if(scene.followFrame)releaseFriendFocus();};
 const carry=new ForestCarry($('world'),scene,()=>state,commit,notice);
 const overlapPicker=$('overlap-picker'),overlapOptions=$('overlap-options');
 function closeOverlap(restoreFocus=false){
@@ -1052,7 +1052,7 @@ function neighborRegions(){
  const W=F.World,creek=creekGroups();
  return [
   {region:'forest',name:'이끼의 숲',open:true,species:forestNeighbors()},
-  {region:'lower',name:'대숲',open:W.areaOpen(state,'lower'),species:lowerNeighbors(),
+  {region:'lower',name:W.REGION_NAMES.lower,open:W.areaOpen(state,'lower'),species:lowerNeighbors(),
    locked:'이끼의 숲 북쪽에서 대숲 샛길을 열면 만날 수 있어요.'},
   {region:'lakeshore',name:'동쪽 호수',open:W.lakeOpen(state),species:lakeNeighbors(),
    locked:'숲 동쪽 물가가 열리면 만날 수 있어요.'},
@@ -1260,7 +1260,7 @@ function regionCards(){
   ['forest','이끼의 숲','assets/forest/regions/forest.webp','50% 50%',
    '처음 친구들과 함께 지내기 시작한 숲이에요. 고사리 덤불이 가장자리를 둘러요.',
    '함께 지내는 친구 '+state.individuals.filter(p=>p.active).length+'명 · 만난 이웃 '+countSeen(forestNeighbors())+' / '+forestNeighbors().length+sceneryTally('forest'),''],
-  ['lower','대숲','assets/forest/regions/bamboo-grove/terrain/Bamboo-Grove-02-Clearing.webp','50% 62%',
+  ['lower',F.World.REGION_NAMES.lower,'assets/forest/regions/bamboo-grove/terrain/Bamboo-Grove-02-Clearing.webp','50% 62%',
    '이끼의 숲 북쪽 샛길을 따라 들어가는 대나무 숲이에요. 봄에 죽순이 돋고, 가운데 공터에는 한낮에도 서늘한 반그늘이 있어요.',
    '만난 이웃 '+countSeen(lower)+' / '+lower.length+sceneryTally('lower'),
    '이끼의 숲 북쪽에 대숲으로 이어지는 샛길이 있어요.'],
@@ -1321,7 +1321,7 @@ const ADMIN_MAP_AREAS={
  south:['남쪽 숲','북쪽 숲길도 함께 열려요.','동쪽 호수를 먼저 열어 주세요.'],
  creek:['시냇가','시냇물과 징검다리 구간','남쪽 숲을 먼저 열어 주세요.'],
  meadow:['바람 들판','억새밭과 돌 아치 산책길','시냇가를 먼저 열어 주세요.'],
- lower:['대숲','죽순이 돋고 공터에 반그늘이 있는 대나무 숲','이끼의 숲 북쪽에서 샛길을 찾아 주세요.']
+ lower:[F.World.REGION_NAMES.lower,'죽순이 돋고 공터에 반그늘이 있는 대나무 숲','이끼의 숲 북쪽에서 샛길을 찾아 주세요.']
 };
 let motionSpecies=null;
 function stopMotionPreview(){
@@ -3126,11 +3126,43 @@ function showForestOverview(){
  scene.camera.setOverview(true);viewButtons();scene.cameraChanged();scene.saveCamera();
 }
 function focusWorld(point,minZoom=0){
+ regionReveal=null;
  closeCard();
  const cam=scene.camera;
  scene.syncWorld();cam.setOverview(false);
  cam.z=Math.max(cam.z,minZoom);
  cam.cx=point.x;cam.cy=point.y;cam.clamp();scene.cameraChanged();scene.saveCamera();
+}
+let regionReveal=null;
+function revealRegion(id,offer){
+ const W=F.World,cam=scene.camera;
+ const reveal={
+  lakeshore:[offer.trail,{x:W.LAKE.cx,y:W.LAKE.cy},1.10],
+  south:[offer.trail,W.SOUTH_TRAIL,1.23],
+  creek:[offer.trail,offer.entry,1.20],
+  lower:[offer.trail,offer.entry,1.20]
+ }[id];
+ if(!reveal){focusWorld(W.meadowRuin(state)??offer.entry,1);return;}
+ const [from,to,zoom]=reveal;
+ if(state.settings.reducedMotion||tab!=='world'){focusWorld(to,zoom);return;}
+ focusWorld(from,zoom);
+ regionReveal={id,start:performance.now(),from:{x:cam.cx,y:cam.cy,z:cam.z},to,zoom};
+}
+function advanceRegionReveal(now){
+ if(!regionReveal)return;
+ if(!foreground||tab!=='world'||editor||adminOpen||carry.session||!F.World.areaOpen(state,regionReveal.id)){
+  regionReveal=null;return;
+ }
+ const {start,from,to,zoom}=regionReveal,cam=scene.camera;
+ const t=Math.max(0,Math.min(1,(now-start-240)/1650)),u=t*t*(3-2*t);
+ cam.cx=from.x+(to.x-from.x)*u;cam.cy=from.y+(to.y-from.y)*u;
+ cam.z=from.z+(zoom-from.z)*u;cam.clamp();scene.cameraChanged();
+ if(t===1){regionReveal=null;scene.saveCamera();}
+}
+function groveAudioMix(){
+ if(scene.camera.overview||!F.World.areaOpen(state,'lower'))return 0;
+ const depth=Math.max(0,Math.min(1,(F.BambooGrove.Y1+.22-scene.camera.cy)/.70));
+ return depth*depth*(3-2*depth);
 }
 function syncRegionTrail(){
  let button=$('region-trail');
@@ -3163,7 +3195,7 @@ function syncRegionTrail(){
   $('world').append(button);
  }
  button.dataset.id=offer.id;
- const label=offer.id==='lower'&&!offer.ready?'대숲 샛길 살펴보기':offer.id==='creek'?'물소리 따라가기':offer.id==='meadow'?
+ const label=offer.id==='lower'&&!offer.ready?offer.name+' 샛길 살펴보기':offer.id==='creek'?'물소리 따라가기':offer.id==='meadow'?
   offer.ready?'건너편 길 열기':meadowClue===1?'억새 솜털 살펴보기':'건너편의 작은 잎':offer.name+' 길 열기';
  updateText(button,label+' · 햇볕 '+offer.price);
  const {x,y}=cam.screen(offer.trail);
@@ -3185,14 +3217,13 @@ function openRegionOffer(id){
  const story={lakeshore:'첫 봄이 지나고 숲 동쪽으로 가는 길이 드러났어요.',
   south:'숲 아래 바위쉼터로 가는 길을 열어요. 북쪽 숲길도 함께 이어져요.',
   creek:'물소리를 따라 시냇가로 내려가는 길을 열어요.',
-  meadow:'억새 솜털이 날아온 건너편 길을 열어요.',lower:'이끼의 숲 북쪽 샛길을 따라 시원한 대숲으로 들어가요.'};
+  meadow:'억새 솜털이 날아온 건너편 길을 열어요.',lower:'이끼의 숲 북쪽 샛길을 따라 '+offer.name+'으로 들어가요.'};
  const buttons=offer.ready&&!missing?[{label:'나중에',fn:closeDialog},{label:price+'으로 길 열기',fn:()=>{
-  if(commit(s=>F.unlockArea(s,id),()=>{
-   const point=id==='meadow'?F.World.meadowRuin(state)??offer.entry:offer.entry;
-   focusWorld(point,1);
-   notice(id==='meadow'&&!F.World.streamCrossings(state).length?
-    '바람들판이 열렸어요. 징검다리를 놓으면 친구도 건널 수 있어요.':offer.name+' 길이 열렸어요.');
-  }))closeDialog();
+  if(!commit(s=>F.unlockArea(s,id)))return;
+  closeDialog();
+  revealRegion(id,offer);
+  notice(id==='meadow'&&!F.World.streamCrossings(state).length?
+   '바람들판이 열렸어요. 징검다리를 놓으면 친구도 건널 수 있어요.':offer.name+' 길이 열렸어요.');
  }}]:[{label:'확인',fn:closeDialog}];
  dialog(offer.name,(offer.waiting||story[id])+'\n\n필요한 햇볕 '+offer.price+(offer.ready&&missing?'\n'+missing:''),buttons);
 }
@@ -3625,7 +3656,7 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
    saveFailure();break;
   }
  }else moments.discard();
- update();if(editor&&!placementChecking&&(treePromoted&&scene.layoutGrowth||balanceChanged&&(facilityDraft||Object.keys(scene.preview).length)||shopDraft?.error==='친구가 있는 자리를 비워주세요.'||facilityDraft&&facilityDraft.shelterBlocked!==F.Shelter.editBlocked(state,facilityDraft.id,facilityDraft.kind)||editorMode==='shop'&&facilityDraft?.placementError==='친구가 있는 자리를 비워주세요.'))renderEditor();}adminFollowStep();adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible());}
+ update();if(editor&&!placementChecking&&(treePromoted&&scene.layoutGrowth||balanceChanged&&(facilityDraft||Object.keys(scene.preview).length)||shopDraft?.error==='친구가 있는 자리를 비워주세요.'||facilityDraft&&facilityDraft.shelterBlocked!==F.Shelter.editBlocked(state,facilityDraft.id,facilityDraft.kind)||editorMode==='shop'&&facilityDraft?.placementError==='친구가 있는 자리를 비워주세요.'))renderEditor();}adminFollowStep();advanceRegionReveal(now);adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible(),groveAudioMix());}
 /* 1.2.8 entry screen: the art layer starts once the game art is loaded; the season line shows today's forest; a tap skips the intro */
 function welcomeStart(){$('welcome-when').textContent=$('season').textContent+' · '+CLOCK_PHASES[F.Environment.timeKey(state)][1]+' · '+$('weather').textContent;globalThis.ForestWelcome?.start({assets:scene.assets,reduced:!!state?.settings?.reducedMotion});}
 function welcomeSkip(e){if(e.target.closest('#enter'))return;$('welcome').classList.remove('w-play');globalThis.ForestWelcome?.skip();}

@@ -344,15 +344,22 @@ const MEADOW_WIND_OFFSETS=[[.17,0],[-.17,0],[0,.105],[0,-.105],[.25,.10],[-.25,.
 /* 1.3.107 반그늘 쉼터: 대숲은 바람이 막혀 그늘만으로는 더위가 가시지 않는다. 공터 북쪽 가장자리는
    둘레 벽의 그늘과 공터로 드는 바람이 함께 닿아, 더운 시간에 실제로 체감온도가 가장 낮은 자리다. */
 function bambooCool(s,p){
- if(p.stroll||!World.areaOpen(s,'lower')||p.y<Bamboo.Y0||p.y>Bamboo.Y1)return null;
+ if(p.stroll||!World.areaOpen(s,'lower')||!dep('vitals').isDay(s)||s.weather.wind>=45||rainy(s)||s.weather.kind==='snow')return null;
  const V=dep('vitals'),here=V.temperature(s,p);
  if(here.label!=='더움')return null;
- const q=Bamboo.restSpot(s);if(!q)return null;
- const Space=dep('spatial'),away=Space.distance(p,q);
- if(away>2.6||away<.06)return null;
- if(V.temperature(s,{...p,...q}).value>here.value-3)return null;
- if(!Space.walkable(s,q,p.id)||!Space.route(s,p,q,p.id))return null;
- return {...q,shade:'bamboo'};
+ const Space=dep('spatial'),inside=Bamboo.inside(p);
+ const sites=inside?[Bamboo.restSpot(s)]:[.48,.62,.73].flatMap(depth=>{
+  const y=Bamboo.Y1-depth;
+  return [-.22,.22].map(offset=>({x:Bamboo.trailX(y)+offset,y}));
+ });
+ const q=sites.find(point=>{
+  const away=Space.distance(p,point);
+  if(away>(inside?2.6:1.30)||away<.06||Bamboo.shade(s,point)<.2||V.temperature(s,{...p,...point}).value>here.value-3)return false;
+  if(s.individuals.some(other=>other!==p&&other.active&&!other.mounted&&
+   (Space.distance(other,point)<.13||other.stroll?.shade==='bamboo'&&Space.distance(other.stroll,point)<.13)))return false;
+  return Space.walkable(s,point,p.id)&&!!Space.route(s,p,point,p.id);
+ });
+ return q?{...q,shade:'bamboo'}:null;
 }
 function grassPocket(s,p,W){
  if(!inMeadow(s,p)||W.outdoorWind(s,p)<23||Grass.windCover(s,p)>=.17)return null;
@@ -399,7 +406,7 @@ const LIFE_AREAS={
  creek:{label:'시냇가',neighbors:['south','meadow'],spots:[[1.79,2.04],[1.86,2.83]]},
  meadow:{label:'억새숲',neighbors:['creek','south'],spots:[[1.56,3.48],[1.63,4.49],[.95,3.68],[2.20,3.55]]},
  // 대숲은 샛길을 따라 들어가 공터에서 쉰다. 멈출 자리는 모두 샛길 위에 둔다.
- lower:{label:'대숲',neighbors:['forest'],spots:[...[.27,.84,2.02,2.62].map(depth=>Bamboo.Y1-depth).map(y=>[Bamboo.trailX(y),y]),
+ lower:{label:World.REGION_NAMES.lower,neighbors:['forest'],spots:[...[.27,.84,2.02,2.62].map(depth=>Bamboo.Y1-depth).map(y=>[Bamboo.trailX(y),y]),
   [Bamboo.REST.x,Bamboo.REST.y]]}
 };
 const AREA_MEMORY=2400,AREA_REVISIT=120;
@@ -1297,7 +1304,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
    if((s.worldTick-t.arrivedAt)%4===1)sip.meadowSip=d.id;
    return sip;
   }
-  return {kind:n>0?'drink':'idle',water:n,distance:0};
+  return {kind:n>0?'drink':'idle',water:n,distance:0,...(bambooSpring&&n>0?{bambooDrink:true}:{})};
  }
  if(s.worldTick-t.arrivedAt>=t.linger){
   const Creek=dep('creek-neighbors');
@@ -1376,7 +1383,7 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
   return Space.distance(other,point)<gap||other.stroll?.puddle===id&&Space.distance(other.stroll,point)<gap;
  });
  const reachable=sites.find(({point,distance,meadow,id})=>
-  (resident&&meadow||forced||sp.water<2||distance<springDistance*.8)&&
+  (resident&&meadow||forced||sp.water<2||distance<springDistance*.8||Bamboo.isSpring(id)&&Bamboo.inside(p)&&distance<=springDistance)&&
   (!(meadow||Bamboo.isSpring(id))||freeBank(point,id))&&Space.route(s,p,point,p.id,!!meadow));
  if(!reachable)return false;
  if(current)release(s,p,'replace');
@@ -1472,7 +1479,9 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  // elsewhere instead of waiting all night (sleep, rain, a free visit); a tired friend or one sheltering from a storm keeps waiting.
  {const c=p.objectTask;if(c&&c.object==='shelter'&&['sleep','shelterRain','free','warm','safety'].includes(c.reason)&&(p.shelter?.phase==='waitingOutside'&&['crowd','capacity'].includes(p.shelter.waitReason)||blockedDoor(p))){c.fullWait=(c.fullWait||0)+1;if(c.fullWait>=8){const door=blockedDoor(p);release(s,p,'full');p.restCooldown=s.worldTick+(door?300:120);p.nextObjectChoice=0;}}}
  const danger=safetyNeed(s,p);
- if((p.stroll?.windbreak==='silvergrass'||p.stroll?.shade==='bamboo')&&(Object.values(n).some(Boolean)||p.shelterRequest||p.skill||p.skillHold||heavyRain(s,p)||sleepTime(s,p))){
+ const bambooWalk=p.stroll?.shade==='bamboo';
+ if((p.stroll?.windbreak==='silvergrass'||bambooWalk)&&
+    (Object.values(n).some(Boolean)||p.shelterRequest||p.skill||p.skillHold||heavyRain(s,p)||sleepTime(s,p)||bambooWalk&&danger)){
   delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;
  }
  if(p.stroll?.windbreak||p.stroll?.shade)return;
@@ -1983,8 +1992,11 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   return p.stroll.arrivedAt==null?'대나무 물받이로 물을 마시러 가고 있어요':'대나무 물받이에서 물을 마시고 있어요';
  if(t?.reason==='stairsTogether'&&stairHost(s,t.stairCompanion))
   return t.arrived?'고성 계단에서 친구와 몸을 녹이고 있어요':'친구 곁에서 쉬려고 고성 계단을 올라가고 있어요';
- if(p.stroll?.shade==='bamboo'&&!t)
-  return p.stroll.arrivedAt==null?'대숲 공터의 그늘로 가고 있어요':'대숲 공터의 반그늘에서 더위를 식히고 있어요';
+ if(p.stroll?.shade==='bamboo'&&!t){
+  const spot=Bamboo.restSpot(s),clearing=spot&&p.stroll.x===spot.x&&p.stroll.y===spot.y;
+  return p.stroll.arrivedAt==null?(clearing?'대숲 공터의 그늘로 가고 있어요':'대숲 초입의 그늘로 가고 있어요'):
+   (clearing?'대숲 공터의 반그늘에서 더위를 식히고 있어요':'대숲 초입의 그늘에서 더위를 식히고 있어요');
+ }
  if(p.stroll?.windbreak&&!t){
   if(p.stroll.windbreak==='silvergrass')return p.stroll.arrivedAt==null?'억새 사이로 바람을 피해 가고 있어요':'억새 속에서 바람을 피하고 있어요';
   return p.stroll.arrivedAt==null?'돌담 뒤로 바람을 피해 가고 있어요':'고성 잔해 뒤에서 바람을 피하고 있어요';

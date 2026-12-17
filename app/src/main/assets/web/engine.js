@@ -42,7 +42,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.117', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.118', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -106,14 +106,14 @@ function discoverCreek(s){
  Social.invalidate(s);
  Obj.relayout(s);
  const log=CreekNeighbors.sites(s)[0];
- event(s,'world','물소리를 따라 시냇가를 발견했어요.',{viewPoint:log?{x:log.x,y:log.y}:World.CREEK_TRAIL});
+ event(s,'world','물소리를 따라 시냇가를 발견했어요.',{region:'creek',viewPoint:log?{x:log.x,y:log.y}:World.CREEK_TRAIL});
 }
 const REGION_UNLOCKS=Object.freeze({
  lakeshore:{name:'동쪽 호수',price:40,trail:{x:1.15,y:World.LAKE.cy},entry:{x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy}},
  south:{name:'남쪽 숲',price:70,trail:{x:.85,y:1.16},entry:World.SOUTH_TRAIL},
  creek:{name:'시냇가',price:100,trail:World.CREEK_TRAIL,entry:{x:1.40,y:2.38}},
  meadow:{name:'바람들판',price:150,trail:World.WIND_MEADOW.northBank,entry:World.WIND_MEADOW.approach},
- lower:{name:'대숲',price:200,trail:World.BAMBOO_TRAIL,entry:World.BAMBOO_ENTRY}
+ lower:{name:World.REGION_NAMES.lower,price:200,trail:World.BAMBOO_TRAIL,entry:World.BAMBOO_ENTRY}
 });
 const regionDay=s=>Math.floor(s.worldTick/Env.DAY_SECONDS);
 function regionUnlock(s,id){
@@ -208,8 +208,8 @@ function unlockArea(s,id){
   BambooGrove.spawnShoots(s,()=>bambooFootprints(s));
  }
  if(id!=='south'&&id!=='creek')event(s,'world',{
-  lakeshore:'숲 동쪽에 호수로 가는 길이 열렸어요.',meadow:'억새 솜털이 날아온 길 끝에 바람들판이 열렸어요.',lower:'이끼의 숲 북쪽에 대숲으로 이어지는 샛길이 열렸어요.'
- }[id],{viewPoint:offer.entry});
+  lakeshore:'숲 동쪽에 호수로 가는 길이 열렸어요.',meadow:'억새 솜털이 날아온 길 끝에 바람들판이 열렸어요.',lower:'이끼의 숲 북쪽에 '+World.REGION_NAMES.lower+'으로 이어지는 샛길이 열렸어요.'
+ }[id],{viewPoint:offer.entry,region:id});
  s.layoutRevision++;
  for(const p of s.individuals)delete p.walkPlan;
  Sunlight.spend(s,offer.price);
@@ -334,9 +334,9 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  };
  Obj.resources(s);Creatures.step(s,event);
  const settledSoils=MeadowGobi.step(s,{held,event});
- BambooGrove.cycleStep(s,()=>bambooFootprints(s));
+ BambooGrove.cycleStep(s,()=>bambooFootprints(s),event);
  if(s.worldTick%60===0&&BambooGrove.hasPending(s))BambooGrove.replant(s,bambooFootprints(s));
- BambooLife.step(s,()=>bambooFootprints(s));
+ BambooLife.step(s,()=>bambooFootprints(s),event);
  if(s.world.silvergrassGobiSites||settledSoils){
   const cal=Env.calendar(s);
   // A mound emptied on the last winter tick can still contribute to this spring.
