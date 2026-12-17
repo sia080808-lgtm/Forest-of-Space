@@ -1005,11 +1005,11 @@ function stormBambooGoal(s,p){
  return clearing?{x:clearing.x,y:clearing.y,stormLog:log.id,stormClearing:true}:null;
 }
 function bambooBenchGoal(s,p){
- if(s.weather.wind>=34||p.y>.04)return null;
+ if(s.weather.wind>=34)return null;
  const Space=dep('spatial');
  const seats=Bamboo.benchSites(s).flatMap(site=>{
   if(Space.distance(p,site)>site.reach)return [];
-  return Bamboo.benchSeats(site);
+  return Bamboo.benchSeats(site).map(q=>({...q,regionalFace:q.x<site.x?1:-1}));
  }).sort((a,b)=>Space.distance(p,a)-Space.distance(p,b));
  let attempts=0;
  for(const q of seats){
@@ -1027,9 +1027,9 @@ function bambooBenchCurrent(s,t){
 }
 function regionalGoal(s,p,kind){
  const visit=REGIONAL_VISITS[kind],Space=dep('spatial'),Creek=dep('creek-neighbors');
+ if(kind==='bamboo-bench')return bambooBenchGoal(s,p);
  if(!World.areaOpen(s,visit.area))return null;
  if(kind==='storm-bamboo')return stormBambooGoal(s,p);
- if(kind==='bamboo-bench')return bambooBenchGoal(s,p);
  if(visit.area==='creek'){
   if(World.streamIce(s)>=.25||!Creek.strollSafe(s,p))return null;
   return Creek.strollDestination(s,p,true);
@@ -1065,13 +1065,14 @@ function regionalOuting(s,p){
  const options=[];
  if(seasonal&&milestone?.year===cal.year&&!milestone.visited&&
   !s.individuals.some(other=>other!==p&&other.active&&other.stroll?.regional===seasonal))options.push(seasonal);
- if(World.areaOpen(s,'lower')&&p.y<=.18)options.push('storm-bamboo','bamboo-bench');
+ if(World.areaOpen(s,'lower')&&p.y<=.18)options.push('storm-bamboo');
+ if(World.areaOpen(s,'lower')||s.world.bambooBenches)options.push('bamboo-bench');
  if(preference)options.push(preference);
  for(const kind of options){
   const visit=REGIONAL_VISITS[kind],goal=regionalGoal(s,p,kind);
   if(!goal)continue;
   const Space=dep('spatial'),seconds=Space.distance(p,goal)/Space.gait(p,s).speed;
-  return {...goal,regional:kind,areaVisit:visit.area,layout:s.layoutRevision,since:s.worldTick,
+  return {...goal,regional:kind,areaVisit:kind==='bamboo-bench'?lifeArea(s,goal):visit.area,layout:s.layoutRevision,since:s.worldTick,
    deadline:s.worldTick+Math.max(90,Math.ceil(seconds*2)+18),linger:kind==='bamboo-bench'?24:kind==='lee'?18:14};
  }
  return null;
@@ -1097,7 +1098,7 @@ function regionalArrival(s,p,event){
  const bench=Bamboo.benchDesign(t.bambooBench);
  const text=bench?bench.name+'에 앉아 잠깐 쉬었어요.':
   t.stormClearing?'쓰러진 줄기를 피해 그늘 대숲 빈터에 머물렀어요.':visit.past;
- event(s,visit.season?'world':'trail',name+' '+text,{individual:p.id,viewPoint:{x:t.x,y:t.y},region:visit.area});
+ event(s,visit.season?'world':'trail',name+' '+text,{individual:p.id,viewPoint:{x:t.x,y:t.y},region:t.areaVisit});
 }
 function areaOuting(s,p,rng){
  if(!World.areaOpen(s,'creek')&&!World.areaOpen(s,'lower')||!strollWeather(s)||s.weather.wind>=40||s.worldTick<(p.areaWalkAfter??0))return null;
@@ -1301,7 +1302,7 @@ function strollPlace(s,p){
 function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null||p.objectTask||r.lake)return null;const e=t-r.arrivedAt,L=r.linger,sit=Math.max(7,L-7);
  if(e<0||e>=L-1)return {pose:'idle'};
  const place=strollPlace(s,p);
- if(place==='bamboo-bench')return {pose:'sit',face:r.bambooSeat===0?1:-1,place};
+ if(place==='bamboo-bench')return {pose:'sit',face:r.regionalFace??(r.bambooSeat===0?1:-1),place};
  if(place==='storm-bamboo')return r.stormClearing?
   {pose:e<2?'look':'sit',place}:{pose:e<5?'look':e<8?'sniff':'sit',face:r.regionalFace,place};
  if(place==='regional-meadow')return r.regional==='lee'?
@@ -2335,9 +2336,10 @@ function validate(s){
   if(regular!==undefined&&(!regular||!World.inside(s,regular,World.travelBounds(s))||
     !Number.isSafeInteger(regular.visits)||regular.visits<1||regular.visits>999)||
    stroll?.regional!==undefined&&(!Object.hasOwn(REGIONAL_VISITS,stroll.regional)||
-    REGIONAL_VISITS[stroll.regional].area!==stroll.areaVisit||
+    stroll.regional!=='bamboo-bench'&&REGIONAL_VISITS[stroll.regional].area!==stroll.areaVisit||
     stroll.regional==='heads'&&![-1,1].includes(stroll.regionalFace)||
-    stroll.regional==='bamboo-bench'&&(!Bamboo.benchDesign(stroll.bambooBench)||![0,1].includes(stroll.bambooSeat))||
+    stroll.regional==='bamboo-bench'&&(!Bamboo.isBench(stroll.bambooBench)||![0,1].includes(stroll.bambooSeat)||
+     stroll.regionalFace!==undefined&&![-1,1].includes(stroll.regionalFace))||
     stroll.regional==='storm-bamboo'&&(!Bamboo.isLog(stroll.stormLog)||
      (stroll.stormClearing===undefined?![-1,1].includes(stroll.regionalFace):stroll.stormClearing!==true))))
    throw Error('친구의 시냇가와 억새숲 방문 기록을 확인해 주세요.');

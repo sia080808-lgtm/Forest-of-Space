@@ -207,7 +207,10 @@ function area(F,s,id,on){
  else delete next.world.adminClosedAreas;
  if(!on)settleClosedAreas(F,s,next);
  if(on&&id==='meadow')F.ensureFortress(next);
- if(on&&id==='lower')F.BambooGrove.spawnShoots(next,()=>F.bambooFootprints(next));
+ if(on&&id==='lower'){
+  F.BambooGrove.seedBenches(next);
+  F.BambooGrove.spawnShoots(next,()=>F.bambooFootprints(next));
+ }
  F.valid(next);
  Object.assign(s,next);
  if(on&&id==='meadow'&&!W.streamCrossings(s).length)return '바람 들판을 열었어요. 징검다리를 놓으면 친구가 건널 수 있어요.';

@@ -205,6 +205,8 @@ test('the entrance eaves and deep rock bench are reached and used by normal walk
 
 test('a previous forest layout retains its decor when the entrance bench needs another site',()=>{
  const s=grove();
+ s.version='1.3.123';
+ delete s.world.bambooBenches;
  const site=B.benchSites(s)[0];
  const shade=s.patches.find(p=>p.id==='shade');
  const moved={x:site.x,y:site.y-.065};
@@ -215,6 +217,8 @@ test('a previous forest layout retains its decor when the entrance bench needs a
  a.deepEqual({x:shade.x,y:shade.y},moved);
  const saved=F.migrate(F.clone(s));
  a.equal(B.benchSites(saved)[0].y,after.y);
+ a.equal(B.benchRecords(saved).length,2);
+ a.throws(()=>F.layout(saved,{shade:{x:after.x,y:after.y-.065}}),/쉼터/);
  Admin.run(F,saved,'area','lower',false);
  a.deepEqual(B.benchSites(saved),[]);
 });
@@ -223,6 +227,7 @@ test('fixed bench footprints replace one root with one distant shoot on unlock a
  const opened=grove();
  const before=F.clone(opened);
  delete before.world.bambooRegrowth;
+ delete before.world.bambooBenches;
  before.version='1.3.122';
  const original=B.trunks(before).map(({o})=>o);
  const spaces=B.benchSites(before).flatMap(B.benchPlantSpace);
@@ -252,4 +257,46 @@ test('fixed bench footprints replace one root with one distant shoot on unlock a
  const grown=B.stems(upgraded).find(row=>row.id===id);
  a.equal(grown.replantShoot,undefined);
  a.deepEqual({x:grown.x,y:grown.y},{x:shoot.x,y:shoot.y});
+});
+
+test('both bamboo shelters move and flip as objects, go into storage, and restore without duplicating',()=>{
+ const save=(s,edit)=>F.transaction(s,edit,()=>true);
+ let s=grove();
+ const original=B.benchSites(s);
+ const balance=s.sunlight.balance;
+ a.equal(original.length,2);
+ const moved={x:original[0].x-.08,y:original[0].y-.065,flip:true};
+ a.throws(()=>F.transaction(s,next=>F.layout(next,{[original[0].id]:moved}),()=>false),/저장하지 못했어요/);
+ a.deepEqual(B.benchSites(s),original);
+ s=save(s,next=>F.layout(next,{[original[0].id]:moved,[original[1].id]:{...original[1],flip:true}},{purchase:true}));
+ for(const old of original){
+  const live=B.benchSites(s).find(p=>p.id===old.id);
+  a.equal(live.flip,true);
+  a.ok(B.benchSeats(live)[0].x>live.x);
+  a.ok(B.benchWalls(s).some(p=>p.id===old.id));
+ }
+ const [first,second]=B.benchSites(s),p=s.individuals[0];
+ Object.assign(p,{stroll:{...B.benchSeats(first)[0]},motion:{kind:'rest'}});
+ const companion={...F.clone(p),id:'e1',species:'neolbi',name:'엘레판',stroll:undefined,motion:undefined,x:p.x+.06};
+ s.individuals.push(companion);
+ const ids=[companion.id,p.id];
+ s.social.sessions.push({id:'social-'+(++s.social.serial),type:'CANOPY',ids,key:'CANOPY:'+ids.slice().sort().join(':'),
+  phase:'approach',elapsed:0,started:s.worldTick,layout:s.layoutRevision,steps:0,total:0,rain:0,lastTick:-1});
+ a.throws(()=>save(s,next=>F.layout(next,{[first.id]:second})),/사물 사이/);
+ s=save(s,next=>{F.storeObject(next,first.id);F.storeObject(next,second.id);});
+ a.equal(s.individuals[0].stroll,undefined);
+ a.equal(s.individuals[0].motion,undefined);
+ a.deepEqual(s.social.sessions,[]);
+ a.deepEqual(B.benchSites(s),[]);
+ a.deepEqual(B.benchWalls(s),[]);
+ s=F.migrate(F.clone(s));
+ a.equal(B.benchRecords(s).filter(p=>p.stored&&p.flip).length,2);
+ a.deepEqual(F.restoreSpot(s,first.id),{x:moved.x,y:moved.y});
+ s=save(s,next=>F.unstoreObject(next,first.id));
+ s=save(s,next=>F.unstoreObject(next,second.id,{x:second.x,y:second.y,flip:false}));
+ a.deepEqual(B.benchRecords(s),[
+  {id:first.id,...moved},{id:second.id,x:second.x,y:second.y,flip:false}
+ ]);
+ a.equal(s.sunlight.balance,balance);
+ a.deepEqual(B.benchRecords(F.migrate(F.clone(s))),B.benchRecords(s));
 });

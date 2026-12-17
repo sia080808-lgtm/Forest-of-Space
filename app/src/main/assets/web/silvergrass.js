@@ -5,7 +5,7 @@
 })(globalThis,function(World,Puddles){
 'use strict';
 const dep=name=>typeof module==='object'?require('./'+name+'.js'):globalThis[
- {environment:'ForestEnvironment','fortress-ruins':'ForestFortressRuins',objects:'ForestObjects',shelter:'ForestShelter',trees:'ForestTrees'}[name]];
+ {environment:'ForestEnvironment','fortress-ruins':'ForestFortressRuins',objects:'ForestObjects',shelter:'ForestShelter',trees:'ForestTrees','bamboo-grove':'ForestBambooGrove'}[name]];
 const SEASON=3600, GROWTH=SEASON*2;
 const ROTATION=10, SAMPLE=60, MAX_SLOTS=60, LIMIT=30, NAME='은빛 억새';
 const GOBI_SITE_LIMIT=12, GOBI_SPROUT_LIMIT=2;
@@ -114,7 +114,7 @@ function place(s,pose,cal){
 }
 
 const inBox=(p,b)=>p.x>=b.x0&&p.x<=b.x1&&p.y>=b.y0&&p.y<=b.y1;
-function obstructions(s,puddles=Puddles.active(s),ruin=World.meadowRuin(s)){
+function obstructions(s,puddles=Puddles.active(s),ruin=World.meadowRuin(s),benchPreview,restore){
  const R=dep('fortress-ruins'),T=dep('trees'),Sh=dep('shelter'),O=dep('objects');
  const box=(p,rx,ry)=>({id:p.id,x0:p.x-rx,x1:p.x+rx,y0:p.y-ry,y1:p.y+ry});
  const blocks=puddles.map(p=>({id:p.id,...Puddles.footprint(p,.92)}));
@@ -129,13 +129,18 @@ function obstructions(s,puddles=Puddles.active(s),ruin=World.meadowRuin(s)){
  for(const p of O.springs(s))if(p.y>World.SOUTH_STREAM.end-.1)blocks.push(box({...p,id:O.objectId(p)},.10,.045));
  for(const p of World.stoneShelves(s))if(p.y>World.SOUTH_STREAM.end-.1)
   blocks.push({id:p.id,...World.shelfBounds(p)});
+ const B=dep('bamboo-grove');
+ for(const p of B.benchSites(s,benchPreview,restore))if(p.y>World.SOUTH_STREAM.end-.1){
+  const b=B.benchFootprint(p);
+  blocks.push({...b,y0:p.y-p.height*.88,behindEdge:p.y+.025});
+ }
  return blocks;
 }
 function contact(p,blocks){
  let front=false;
  for(const b of blocks){
   if(!inBox(p,b))continue;
-  if(p.y<=(b.y0+b.y1)/2)return 'behind';
+  if(p.y<=(b.behindEdge??(b.y0+b.y1)/2))return 'behind';
   front=true;
  }
  return front?'front':null;
