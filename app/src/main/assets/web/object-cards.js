@@ -67,6 +67,14 @@ function creekModel(s,id){
   rows:[['배치',habitat],...(phase?[[phase.remaining?'다음 성장 단계':'개화 시기',phase.remaining?'게임 시간 약 '+Math.ceil(phase.remaining/60)+'분 뒤':'늦여름~가을']]:[])],effects};
 }
 function model(s,id){
+ if(F.BambooGrove.isBench(id)){
+  const bench=F.BambooGrove.benchSites(s).find(p=>p.id===id);
+  if(!bench)return null;
+  const seated=s.individuals.filter(p=>p.active&&p.stroll?.bambooBench===id&&p.stroll.arrivedAt!=null).length;
+  return {id,name:bench.name,description:'친구 두 명이 나란히 앉을 수 있는 쉼터예요.',
+   status:seated?'친구 '+seated+'명이 쉬고 있어요.':'지금은 비어 있어요.',metrics:[],rows:[],effects:[],
+   actions:[{action:'edit-bamboo-bench',label:'옮기기'}]};
+ }
  if(F.BambooGrove.isLog(id)){
   const log=F.BambooGrove.log(s,id);
   if(!log)return null;

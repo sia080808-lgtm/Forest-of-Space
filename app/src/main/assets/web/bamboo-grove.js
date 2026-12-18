@@ -39,6 +39,11 @@ function trailX(y){
 /* 그 자리의 대나무 밀도 0~1. 초입은 성글고 가운데가 가장 빽빽하며 끝자락은 열린다.
    공터와 쉼터 자리, 샛길은 비워 둔다. 공터 바로 바깥은 오히려 빽빽하게 해서 '방'의 벽을 만든다. */
 const benchDesign=id=>BENCHES.find(row=>row.id===id);
+const isBench=id=>!!benchDesign(id);
+const benchPose=(id,point)=>{
+ const design=benchDesign(id);
+ return design&&{...design,x:point.x,y:point.y,flip:!!point.flip,height:design.width*design.ratio/1.6};
+};
 function benchFootprint(site){
  return {id:site.id,x0:site.x-site.width*.48,x1:site.x+site.width*.48,
   y0:site.y-site.height*.55,y1:site.y+.025};
@@ -48,11 +53,11 @@ function benchPlantSpace(site){
  const behind={...footprint,y0:site.y-site.height*.88,y1:footprint.y0,culmsOnly:true};
  if(site.id!=='bamboo-rock-bench')return [footprint,behind];
  // Keep bamboo to the sides, with a small opening in front of the deep bench.
- return [footprint,behind,{x0:site.x-.26,x1:site.x+.25,y0:site.y,y1:site.y+.27,naturalOnly:true,sightlineOnly:true}];
+ return [footprint,behind,{x0:site.x-(site.flip?.25:.26),x1:site.x+(site.flip?.26:.25),
+  y0:site.y,y1:site.y+.27,naturalOnly:true,sightlineOnly:true}];
 }
 const benchPlacements=new WeakMap();
-function benchSites(s){
- if(!World.areaOpen(s,'lower'))return [];
+function defaultBenches(s){
  const cached=benchPlacements.get(s);
  if(cached?.revision===s.layoutRevision)return cached.sites;
  const Sh=typeof module==='object'?require('./shelter.js'):globalThis.ForestShelter;
@@ -70,7 +75,7 @@ function benchSites(s){
  const sites=BENCHES.flatMap(design=>{
   for(const dy of [0,-.24,.24,-.42,.42]){
    const y=design.y+dy,x=trailX(y)+design.side*.55;
-   const site={...design,x,y,height:design.width*design.ratio/1.6};
+   const site=benchPose(design.id,{x,y});
    const footprint=benchFootprint(site);
    if(blocks.some(box=>World.boxesOverlap(box,footprint)))continue;
    return [site];
@@ -80,8 +85,41 @@ function benchSites(s){
  benchPlacements.set(s,{revision:s.layoutRevision,sites});
  return sites;
 }
+function benchRecords(s){
+ if(s.world?.bambooBenches!==undefined)return s.world.bambooBenches;
+ if(!World.areaOpen(s,'lower'))return [];
+ const sites=defaultBenches(s);
+ return BENCHES.map(({id,y,side})=>{
+  const site=sites.find(p=>p.id===id);
+  return site?{id,x:site.x,y:site.y,flip:false}:{id,x:trailX(y)+side*.55,y,flip:false,stored:true};
+ });
+}
+function seedBenches(s){
+ if(s.world.bambooBenches!==undefined)return;
+ const owned=World.withOwnedAreas(s);
+ if(World.areaOpen(owned,'lower'))s.world.bambooBenches=benchRecords(owned);
+}
+function benchSites(s,positions={},restore){
+ if(!World.areaOpen(s,'lower')&&!s.world?.bambooBenches)return [];
+ return benchRecords(s).flatMap(p=>{
+  const returning=p.stored&&restore?.id===p.id;
+  if(p.stored&&!returning)return [];
+  const site=benchPose(p.id,{...p,...(returning?restore:positions[p.id])});
+  return site&&World.areaContains(s,site)?[site]:[];
+ });
+}
+function validateBenches(s){
+ const records=s.world.bambooBenches;
+ if(records===undefined)return;
+ const owned=World.withOwnedAreas(s);
+ if(!Array.isArray(records)||records.length!==BENCHES.length||new Set(records.map(p=>p?.id)).size!==BENCHES.length||
+  !World.areaOpen(owned,'lower')||records.some(p=>!p||!isBench(p.id)||typeof p.flip!=='boolean'||
+   !World.inside(owned,p,World.travelBounds(owned))||p.stored!==undefined&&p.stored!==true))
+  throw Error('대숲 쉼터의 배치와 보관 기록을 확인해 주세요.');
+}
 function benchSeats(site){
- return site.seats.map(([u,v],index)=>({x:site.x+(u-.5)*site.width,y:site.y+(v-1)*site.height,
+ const mirror=site.flip?-1:1;
+ return site.seats.map(([u,v],index)=>({x:site.x+(u-.5)*site.width*mirror,y:site.y+(v-1)*site.height,
   bambooBench:site.id,bambooSeat:index}));
 }
 function benchWalls(s){
@@ -618,5 +656,5 @@ return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms
  liveShoots,spawnShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
  CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,
  stems,replant,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX,
- benchDesign,benchSites,benchPlantSpace,benchSeats,benchWalls};
+ benchDesign,isBench,benchPose,benchRecords,seedBenches,benchSites,benchFootprint,benchPlantSpace,benchSeats,benchWalls,validateBenches};
 });

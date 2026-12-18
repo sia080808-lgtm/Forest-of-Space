@@ -1098,6 +1098,7 @@ class ForestScene {
    items.push(...F.drafts(s,this.preview).filter(p=>!p.stored&&!p.dormant).map(p=>({...p,name:F.name(p.id)})));
   const spring=Forest.BambooGrove.springSite(s);
   if(spring)items.push({...spring,...this.preview[spring.id]});
+  items.push(...Forest.BambooGrove.benchSites(s,this.preview));
   return items.filter(p=>Forest.World.areaContains(s,p));
  }
  editorShelters(){
@@ -1278,7 +1279,7 @@ class ForestScene {
  selectLayoutAt(point){
   if(this.pickFrame){
    const hit=this.pickAt(point,true);
-   if(hit?.kind==='bamboo-foliage'||hit?.kind==='bamboo-bench')return;
+   if(hit?.kind==='bamboo-foliage')return;
    if(hit?.kind==='facility'||hit?.kind==='creek-prop'||hit?.kind==='stream-crossing'||hit?.kind==='meadow-ruin'||hit?.kind==='fortress-ruin'||hit?.kind==='meadow-puddle'||hit?.kind==='silvergrass')return this.onSelect(hit.kind,hit.id);
    if(hit)return this.onMove(hit.id);
    return;
@@ -4400,10 +4401,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const grassDraft=this.streamPreview?.silvergrassDraft;
   const owned=G.active(s).filter(p=>p.id!==grassDraft?.id);
   if(grassDraft)owned.push(grassDraft);
+  const B=Forest.BambooGrove,restore=B.isBench(this.restorePreview?.id)?this.restorePreview:undefined;
+  const benchPreview=Object.entries(this.preview).filter(([id])=>B.isBench(id));
+  const benchStamp=[...benchPreview.map(([,p])=>p),...(restore?[restore]:[])].map(p=>[p.x,p.y,p.flip].join(',')).join(';');
   const layoutStamp=[layoutKey,cal.id,Math.floor(cal.into/48),
-   pools.map(p=>p.x+','+p.y).join(';'),arch?.x,arch?.y,arch?.flip,grassDraft?.x,grassDraft?.y,fortressDraft?.x,fortressDraft?.y].join(':');
+   pools.map(p=>p.x+','+p.y).join(';'),arch?.x,arch?.y,arch?.flip,grassDraft?.x,grassDraft?.y,fortressDraft?.x,fortressDraft?.y,benchStamp].join(':');
   if(this.silvergrassPaint?.key!==layoutStamp){
-   const blocks=Forest.meadowObstructions(s,pools,arch).filter(q=>q.id!==fortressDraft?.id);
+   const blocks=Forest.meadowObstructions(s,pools,arch,Object.fromEntries(benchPreview),restore).filter(q=>q.id!==fortressDraft?.id);
    if(fortressDraft)blocks.push(Forest.Ruins.footprint(fortressDraft));
    const rendered=G.renderedTufts(this.silvergrassLayout.roots,cal,pools,blocks,owned,end,grassDraft);
    const cover=rendered.flatMap(p=>{
@@ -4856,14 +4860,19 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  }
  drawBambooBenches(c,w,h,s,view,layers){
   const B=Forest.BambooGrove;
-  for(const site of B.benchSites(s)){
+  const restore=this.restorePreview;
+  for(const site of B.benchSites(s,this.preview,restore)){
    const art=this.assets[site.id],left=site.x-site.width*.5,top=site.y-site.height;
    if(!art||!overlapsView(view,left,top,left+site.width,site.y))continue;
    const rect=[left*w,top*h,site.width*w,site.height*h],seats=B.benchSeats(site);
    // The eaves and bench back are behind both seated friends in the normal world depth pass.
    layers.push({at:seats[0].y-.012,paintMeadow:()=>{
+    c.save();
+    if(site.flip){c.translate(2*site.x*w,0);c.scale(-1,1);}
+    if(restore?.id===site.id)c.globalAlpha*=.72;
     c.drawImage(art,...rect);
-    if(!this.editing)this.rememberSprite(c,'bamboo-bench',site.id,art,rect);
+    this.rememberSprite(c,this.editing?'patch':'bamboo-bench',site.id,art,rect);
+    c.restore();
    }});
   }
  }
@@ -4977,8 +4986,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawSouthScrollPreview(c,w,h,s,cal,view,meadowLayers,puddleDraft?
    pools.map(p=>p.id===puddleDraft.id?puddleDraft:p):pools);
   this.drawMeadowPlants(c,w,h,s,cal,view);
+  const groveLayers=meadowLayers??[];
   if(W.areaOpen(s,'lower')){
-   const groveLayers=meadowLayers??[];
    const grove=Forest.BambooGrove;
    const rootsVisible=overlapsView(view,W.MAP_SIDES.x0,grove.Y0-.22,W.MAP_SIDES.x1,.14);
    if(rootsVisible){
@@ -4988,10 +4997,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     this.drawBambooUnderstory(c,w,h,s,view,groveLayers,stems,rootCovered);
     this.drawBambooGrove(c,w,h,s,view,groveLayers,stems,rootCovered);
    }
-   this.drawBambooBenches(c,w,h,s,view,groveLayers);
    this.drawBambooSpring(c,w,h,s,view,groveLayers);
-   if(!meadowLayers)for(const layer of groveLayers.sort((a,b)=>a.at-b.at))layer.paintMeadow();
   }
+  this.drawBambooBenches(c,w,h,s,view,groveLayers);
+  if(!meadowLayers)for(const layer of groveLayers.sort((a,b)=>a.at-b.at))layer.paintMeadow();
   if(reedCover)this.drawReeds(c,s,w,h,view,cal,W.frozen(s),fish?.reedWave,reedLayers);
   if(W.areaOpen(s,'creek')&&(!view||view.y1>=W.REGIONS.south.y0))
    this.drawReeds(c,s,w,h,view,cal,W.streamIce(s)>.25,null,reedLayers,true);
@@ -5676,7 +5685,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   for(const p of patches)paintOnGround(p,()=>this.terrain(p,false,true,reflection));
   if(restoreShade){c.save();c.globalAlpha*=.72;this.terrain(restore,false,false);c.restore();}
   const terrainRestore=restore&&!Forest.Trees.kind(restore.id)&&!W.BambooFerns.is(restore.id)&&
-   !Forest.BambooGrove.isSpring(restore.id)&&!restoreShade;
+   !Forest.BambooGrove.isSpring(restore.id)&&!Forest.BambooGrove.isBench(restore.id)&&!restoreShade;
   const paintRestore=()=>{c.save();c.globalAlpha*=.72;this.terrain(restore);c.restore();};
   if(terrainRestore&&inGrove(restore))paintOnGround(restore,paintRestore);
   this.drawFallen(true,view,hedgehog);this.drawHabitatTraces(s,s.worldTick+fraction,view);this.drawSkillGround(c,w,h,phase);
