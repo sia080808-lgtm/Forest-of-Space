@@ -115,6 +115,28 @@ test('the resident curls up through night and hard rain, then stretches and walk
  F.valid(s);
 });
 
+test('the live neighbor guide follows resident Dudeogi, including while asleep',()=>{
+ const Guide=require('../../app/src/main/assets/web/observation-guide');
+ const id='lower-dudeogi';
+ const locked=F.create(33,341);
+ a.equal(Guide.live(locked,F).has(id),false);
+ const s=dudeogiGrove();
+ a.equal(Guide.live(s,F).has(id),false,'the guide waits for an actual resident');
+ s.worldTick=4724;
+ F.step(s);
+ const npc=L.dudeogi(s),point={x:npc.x,y:npc.y};
+ a.equal(npc.mode,'sleep');
+ const sightings=Guide.live(s,F);
+ a.equal(sightings.get(id).place,'그늘 대숲');
+ a.deepEqual(Guide.guide(s,F,id,'lower',sightings),{
+  text:'그늘 대숲에서 잠들어 있어요.',point,action:'지금 보러 가기',live:true
+ });
+ const newSite={x:1.56,y:-1.85};
+ Object.assign(npc,newSite,{mode:'idle'});
+ a.deepEqual(Guide.live(s,F).get(id).point,newSite);
+ a.equal(s.discoveries[id],undefined,'opening the guide does not mark the resident as met');
+});
+
 test('a saved resident walks in calm winter, moderate wind and light rain',()=>{
  for(const {name,season,weather,wind,intensity} of [
   {name:'winter',season:3,weather:'cloud',wind:8,intensity:0},

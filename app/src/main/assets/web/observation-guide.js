@@ -120,6 +120,10 @@ function live(s,F,memo={}){
    if(pose?.alpha>.4)add('shore-bird',pose);
   }
  }
+ if(W.areaOpen(s,'lower')){
+  const dudeogi=F.BambooLife.dudeogi(s);
+  if(dudeogi)add('lower-dudeogi',dudeogi,dudeogi.mode==='sleep'?'그늘 대숲에서 잠들어 있어요.':undefined);
+ }
  if(W.southOpen(s))meadowLive(s,F,cal,add,memo);
  if(W.areaOpen(s,'meadow')){
   const gobi=Gobi.poses(s,now+.5,s.settings.reducedMotion).find(g=>g.depth<Gobi.VISIBLE_DEPTH);

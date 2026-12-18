@@ -1875,6 +1875,32 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: the guide and Today follow living neighbors at their latest positions');
 }
 {
+ const doc=win.document,grove=F.create(33,341);
+ Object.assign(grove,{started:true,worldTick:4724});
+ grove.environment.tutorialDone=true;
+ grove.sunlight.balance=450;
+ F.discoverBambooTrail(grove);
+ F.unlockArea(grove,'lower');
+ F.step(grove);
+ importSave(grove);
+ const resident=F.BambooLife.dudeogi(getState());
+ assert.equal(resident.mode,'sleep');
+ click('[data-tab="dex"]');click('[data-dex="neighbors"]');
+ const card=doc.querySelector('#dex-live [data-id="lower-dudeogi"]');
+ assert.match(card.textContent,/두덕이그늘 대숲/);
+ assert.match(card.querySelector('img').getAttribute('src'),/dudeogi\.webp$/);
+ click('[data-dex-region="lower"]');
+ const seen=doc.querySelector('[data-neighbor-sighting="lower-dudeogi"]');
+ assert.equal(seen.hidden,false);
+ assert.match(seen.textContent,/잠들어 있어요/);
+ click('[data-tab="dex"]');click('[data-dex="neighbors"]');
+ click('#dex-live [data-id="lower-dudeogi"]');
+ assert.equal(scene.camera.cx,resident.x);
+ assert.equal(scene.camera.cy,resident.y);
+ importSave(initialSave);
+ console.log('PASS: sleeping Dudeogi appears in the live neighbor strip and opens the current location');
+}
+{
  const garden=F.clone(initialSave),R=F.World.Reeds;
  F.World.openLake(garden);
  garden.sunlight.balance=28;
