@@ -307,6 +307,10 @@ function trunks(s){
  if(!rows)return nativeTrunks;
  return nativeTrunks.flatMap(({o,i})=>rows[i]?.dormant?[]:[{o:stemAt(o,rows[i]),i}]);
 }
+function dryCulms(s){
+ const dry=s.world?.bambooCycle?.dry;
+ return dry?.length?trunks(s).filter(q=>dry.includes(q.i)):[];
+}
 
 const REPLANT_CELL=.09;
 const occupiedCell=(x,y)=>x+':'+y;
@@ -511,6 +515,20 @@ function validateSpring(s){
   basin.pouredAt!==null&&(!Number.isSafeInteger(basin.pouredAt)||basin.pouredAt<0||basin.pouredAt>s.worldTick))
   throw Error('대숲 물자리 기록을 확인해 주세요.');
 }
+function fallDryCulm(s,i,event,cause){
+ const st=cycleOf(s),index=st?.dry.indexOf(i)??-1;
+ if(index<0)return null;
+ const o=trunks(s).find(q=>q.i===i)?.o;
+ if(cause==='dudeogi'&&!o)return null;
+ st.dry.splice(index,1);
+ const q={i,at:clock(Env().calendar(s)),fallTick:s.worldTick,x:o?.x??0,y:o?.y??Y0,U:0,W:0,water:0,seep:0};
+ if(cause==='dudeogi')q.cause=cause;
+ st.fallen.push(q);
+ event?.(s,'world',cause==='dudeogi'?'두덕이가 몸을 비비다 마른 대나무를 꺾었어요.':
+  World.REGION_NAMES.lower+'에서 강풍에 늙은 대나무가 꺾였어요.',
+  {region:'lower',viewPoint:{x:q.x,y:q.y},...(cause==='dudeogi'?{activity:'dudeogi-snap'}:{})});
+ return q;
+}
 function cycleStep(s,getFootprints,event){
  springStep(s);
  const st=cycleOf(s);
@@ -523,13 +541,7 @@ function cycleStep(s,getFootprints,event){
   st.year=cal.year;
   if(!first)ageOne(s,st);          // 처음 들어온 해에는 아직 아무도 늙지 않는다
  }
- if((s.weather?.wind??0)>=CYCLE.WIND&&st.dry.length){
-  const i=st.dry.shift(),o=trunks(s).find(q=>q.i===i)?.o;
-  const log={i,at:now,fallTick:s.worldTick,x:o?.x??0,y:o?.y??Y0,U:0,W:0,water:0,seep:0};
-  st.fallen.push(log);
-  event?.(s,'world',World.REGION_NAMES.lower+'에서 강풍에 늙은 대나무가 꺾였어요.',
-   {region:'lower',viewPoint:{x:log.x,y:log.y}});
- }
+ if((s.weather?.wind??0)>=CYCLE.WIND&&st.dry.length)fallDryCulm(s,st.dry[0],event);
  const E=Env(),rain=E.precipitation(s,'rain'),wet=rain>0||['rain','fog','snow'].includes(s.weather?.kind);
  for(const q of st.fallen){
   // 삭는 동안 밑동에 거름이 배어 나온다. 이미 배어 나온 양(seep)과 남은 양(U)을 따로 센다.
@@ -595,7 +607,7 @@ function stormReturnWeather(s){
  return s.weather.wind<28&&!s.environment.storm&&E.precipitation(s,'rain')+E.precipitation(s,'snow')<.04;
 }
 function stormLogs(s){
- return logs(s).filter(q=>q.fallTick!==undefined&&s.worldTick-q.fallTick<=STORM_RETURN_WINDOW&&q.run<.25);
+ return logs(s).filter(q=>q.cause!=='dudeogi'&&q.fallTick!==undefined&&s.worldTick-q.fallTick<=STORM_RETURN_WINDOW&&q.run<.25);
 }
 function stormPathBounds(logs){
  return logs.map(q=>{
@@ -640,6 +652,7 @@ function validateCycle(s){
   !st.fallen.every(q=>q&&typeof q==='object'&&idx(q.i)&&when(q.at)&&
    (q.x===undefined||Number.isFinite(q.x)&&Number.isFinite(q.y))&&
    (q.fallTick===undefined||Number.isSafeInteger(q.fallTick)&&q.fallTick>=0&&q.fallTick<=s.worldTick)&&
+   (q.cause===undefined||q.cause==='dudeogi'&&q.fallTick!==undefined)&&
    (q.lookedAt===undefined||q.fallTick!==undefined&&Number.isSafeInteger(q.lookedAt)&&q.lookedAt>=q.fallTick&&q.lookedAt<=s.worldTick)&&
    (q.U===undefined||Number.isFinite(q.U)&&q.U>=0&&q.U<=LOG.U+1e-9)&&
    (q.W===undefined||q.W===0)&&
@@ -677,7 +690,7 @@ const clearing=()=>CLEARING;
 
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
  liveShoots,spawnShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
- CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,
+ CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,dryCulms,fallDryCulm,
  stems,replant,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX,
  EAVES,ROCK_BENCH,benchDesign,isBench,benchPose,benchRecords,seedBenches,benchSites,benchFootprint,benchPlantSpace,benchSeats,benchWalls,
  validateBenches,seatedBench,lightRain,eavesTips};

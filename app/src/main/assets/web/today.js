@@ -1,9 +1,9 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'),require('./friendship'),require('./after-rain'),require('./trees'),require('./place-memories'),require('./bamboo-grove'))
-  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim,root.ForestFriendship,root.ForestAfterRain,root.ForestTrees,root.ForestPlaceMemories,root.ForestBambooGrove);
+  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'),require('./friendship'),require('./after-rain'),require('./trees'),require('./place-memories'),require('./bamboo-grove'),require('./bamboo-life'))
+  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim,root.ForestFriendship,root.ForestAfterRain,root.ForestTrees,root.ForestPlaceMemories,root.ForestBambooGrove,root.ForestBambooLife);
  if(typeof module==='object')module.exports=api;else root.ForestToday=api;
-})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship,AfterRain,Trees,PlaceMemories,Bamboo){
+})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship,AfterRain,Trees,PlaceMemories,Bamboo,BambooLife){
 'use strict';
 const RECENT_LIMIT=3,LIVE_RECENT_SECONDS=12;
 const LIVE_HABITATS={
@@ -31,6 +31,11 @@ function location(s,point,meadow=false){
 
 function bambooActivity(s){
  if(!World.areaOpen(s,'lower'))return null;
+ const npc=BambooLife.dudeogi(s);
+ if(npc&&(npc.mode==='sniff'||npc.mode==='rub')&&npc.since<s.worldTick&&npc.layout===s.layoutRevision)
+  return {id:'dudeogi:'+npc.at+':'+npc.mode,
+   text:npc.mode==='rub'?'두덕이가 마른 대나무에 몸을 비비고 있어요.':'두덕이가 낙엽 사이에서 죽순을 찾고 있어요.',
+   target:{point:{x:npc.x,y:npc.y},trail:true}};
  const friend=s.individuals.find(p=>p.active&&!p.mounted&&p.motion?.tick===s.worldTick&&
   (p.motion.bambooDrink||p.stroll?.shade==='bamboo'&&p.stroll.arrivedAt!=null&&p.motion.kind==='rest'));
  if(!friend)return null;
