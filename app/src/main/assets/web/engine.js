@@ -42,7 +42,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.127', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.128', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -376,6 +376,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  AfterRain.prepare(s,held,busy);
  if(visible)for(const id of Friendship.offerShelfWalks(s,held,busy,recordMeeting)){participants.add(id);busy.add(id);}
  const crossing=Obj.crossingFrame(s,held,busy,visible);
+ const bambooCompany=Obj.bambooCompanyFrame(s,held,busy,visible);
  const quietRest=visible?QuietSocial.restFrame(s,held,busy,()=>[
   ...AfterRain.groundPools(s),...s.patches.map(p=>AfterRain.rainPool(s,p)).filter(Boolean),
   ...Skills.puddles(s).filter(p=>p.W>=.5).map(point=>({point,radius:.035}))
@@ -501,16 +502,17 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const beforeStroll=earlier||visitMotion||AfterRain.reply(s,p)||CreekNeighbors.rest(s,p);
   const watching=!beforeStroll&&watchLeader&&leafWatch.other===p.id&&LakeLeaves.strolling(p)&&
    !Object.values(Obj.needs(p)).some(Boolean)&&Space.distance(watchLeader,p)<=.35&&Space.distance(leafWatch.point,p)<=.38;
-  const pause=!beforeStroll&&!watching?QuietSocial.sitBesideRestingFriend(s,p,quietRest):null;
-  const carpPause=!beforeStroll&&!pause&&!watching&&LakeFish.stopForSplash(s,p,splashPoint)&&
+  const companyMotion=!beforeStroll&&Obj.bambooCompanyMotion(s,p,bambooCompany,held,busy);
+  const pause=!beforeStroll&&!companyMotion&&!watching?QuietSocial.sitBesideRestingFriend(s,p,quietRest):null;
+  const carpPause=!beforeStroll&&!companyMotion&&!pause&&!watching&&LakeFish.stopForSplash(s,p,splashPoint)&&
    !Object.values(Obj.needs(p)).some(Boolean)&&puddleOnScreen(p,splashPoint);
   const stroll=p.stroll;
-  const crossingMotion=!beforeStroll&&!pause&&!carpPause&&!watching&&Obj.crossingMotion(s,p,crossing);
-  const gobiWatch=visible&&!beforeStroll&&!pause&&!carpPause&&!watching&&!crossingMotion&&LakeLeaves.strolling(p)&&
+  const crossingMotion=!beforeStroll&&!companyMotion&&!pause&&!carpPause&&!watching&&Obj.crossingMotion(s,p,crossing);
+  const gobiWatch=visible&&!beforeStroll&&!companyMotion&&!pause&&!carpPause&&!watching&&!crossingMotion&&LakeLeaves.strolling(p)&&
    !stroll.firstSouth&&!stroll.windMeadow&&!stroll.areaVisit&&!stroll.creek&&!stroll.windbreak&&!stroll.shade&&!stroll.amble&&
    !Vit.sleepTime(s,p)&&!Object.values(Obj.needs(p)).some(Boolean)&&MeadowGobi.watchPlay(s,p);
   const watchMotion=gobiWatch?{kind:'rest',distance:0,quietSeat:true,gobiWatch}:null;
-  const walk=beforeStroll||pause||carpPause||crossingMotion||watchMotion?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
+  const walk=beforeStroll||companyMotion||pause||carpPause||crossingMotion||watchMotion?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
   if(stroll?.bambooBench?walk?.kind==='rest':walk?.arrived&&stroll?.regional)Obj.regionalArrival(s,p,event);
   if(stroll&&(carpPause||gobiWatch||crossingMotion))stroll.deadline++;
   if(gobiWatch?.finished)event(s,'gobi-watch',Rec.josa(p.name,'이','가')+' 억새숲에서 더피들이 노는 모습을 구경했어요.',{
@@ -520,7 +522,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
    !stroll.heat&&!stroll.lake&&!stroll.puddle&&!stroll.perch&&!stroll.shelf&&!stroll.ice&&!stroll.board;
   const freeVisit=visitMotion?.distance>0&&visit.free&&!p.guideTo;
   if((freeWalk||freeVisit)&&p.shelter?.phase==='outside')walkers.push(p);
-  const motion=beforeStroll||pause||crossingMotion||watchMotion||walk;
+  const motion=beforeStroll||companyMotion||pause||crossingMotion||watchMotion||walk;
   photo.perched=motion?.kind==='rest'&&p.stroll?.perch;
   if(motion){
    Object.assign(p.motion,motion);
@@ -554,6 +556,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   photo.still=still&&!carpPause;
   if(p.personalityClip&&(!Motion.active(s,p)||held===p.id||p.motion.distance>0||p.action!=='groom'&&p.personalityClip.parent==='A02'))delete p.personalityClip;
  }
+ Obj.finishBambooCompany(s,event);
  QuietSocial.finishRest(s,quietRest,(host,guest)=>{
   const names=Rec.josa(host.name,'과','와')+' '+Rec.josa(guest.name,'이','가');
   event(s,'favorite-place',names+' 억새 뒤에 나란히 앉아 쉬었어요.',{

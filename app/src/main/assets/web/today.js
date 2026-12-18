@@ -102,6 +102,10 @@ function liveScene(s){
   return {id:'weather-bench:'+p.id+':'+p.stroll.since,
    text:Recruitment.josa(p.name,'이','가')+' '+Objects.reason(s,p)+'.',target:{individual:p.id}};
  }
+ const company=Objects.bambooCompanyScene(s);
+ if(company)return {id:company.id+(company.walk?':walk':':rest'),
+  text:pair(...company.friends)+(company.walk?' 대숲 공터를 나란히 걷고 있어요.':' 바위 곁 평상에 나란히 앉아 있어요.'),
+  target:{point:company.point,trail:true}};
  const regional=s.individuals.find(p=>p.active&&!p.mounted&&p.stroll?.regional&&
   !p.stroll.benchWeather&&
   World.areaOpen(s,p.stroll.areaVisit)&&p.motion?.tick===s.worldTick&&

@@ -144,6 +144,87 @@ test('a familiar bamboo walk follows the friend’s preference and records only 
  }
 });
 
+function clearingFriends({points=6,occupied=false}={}){
+ const s=grove();
+ s.worldTick=3980;s.recruitment.nextAttempt=1e9;
+ a.ok(F.welcomeNeolbi(s));
+ const aPet=readyForBench(s,'calm',{x:1.50,y:-1.94},0),bPet=s.individuals[1];
+ Object.assign(bPet,F.clone(aPet),{id:bPet.id,name:bPet.name,species:bPet.species,
+  personality:bPet.personality,x:1.74,y:-1.86,first:{}});
+ const site=B.benchSites(s).find(q=>q.id===B.ROCK_BENCH);
+ for(const p of [aPet,bPet])p.bambooRegular={[site.id]:{visits:3,x:site.x,y:site.y,at:s.worldTick-240}};
+ const ids=[aPet.id,bPet.id].sort(),last=s.worldTick-140;
+ s.objects.friendships={[JSON.stringify(ids)]:{ids,points,last,day:Math.floor(last/F.Environment.DAY_SECONDS),today:1,firstMetAt:last}};
+ if(occupied){
+  const seat=B.benchSeats(site)[0];
+  s.individuals.push({...F.clone(aPet),...seat,id:'occupied-bench-guest',name:'베이치',species:'bosong',
+   personality:F.personality('occupied-bench-guest'),stroll:{...seat,regional:'bamboo-bench',areaVisit:'lower',
+    layout:s.layoutRevision,since:s.worldTick-2,arrivedAt:s.worldTick-1,deadline:s.worldTick+20,linger:40,benchNoted:true}});
+ }
+ F.valid(s);
+ return s;
+}
+
+test('familiar friends meet at the clearing, walk abreast and only record their actual shared rest',()=>{
+ let s=clearingFriends(),waited=false,walking=0,seatedOne=false,restPoint;
+ const history=()=>s.events.filter(e=>e.activity==='bamboo-company');
+ for(let tick=0;tick<48;tick++){
+  s=F.copyForTick(s);F.step(s);
+  const [leader,peer]=s.individuals,now=Today.collect(s).now;
+  if(leader.motion.quietLook?.kind==='bamboo-wait'){
+   waited=true;
+   a.equal(leader.motion.distance,0);
+   a.equal(leader.motion.quietLook.id,peer.id);
+   a.equal(history().length,0);
+  }
+  if(now?.id.endsWith(':walk')&&now.id.startsWith('bamboo-company:')){
+   walking++;
+   a.ok(waited&&[leader,peer].every(p=>p.motion.distance>0&&p.stroll.arrivedAt==null));
+   a.ok(Math.abs(F.Space.distance(leader,peer)-.23)<.004);
+   a.deepEqual(now.target,{point:{x:(leader.x+peer.x)/2,y:(leader.y+peer.y)/2},trail:true});
+   a.equal(history().length,0);
+  }
+  const resting=[leader,peer].filter(p=>B.seatedBench(s,p)?.id===B.ROCK_BENCH&&p.motion.kind==='rest');
+  if(resting.length===1&&!restPoint){
+   seatedOne=true;
+   a.equal(history().length,0);
+  }
+  if(resting.length===2){
+   a.notEqual(leader.stroll.bambooSeat,peer.stroll.bambooSeat);
+   restPoint={x:(leader.x+peer.x)/2,y:(leader.y+peer.y)/2};
+  }
+  F.valid(s);
+ }
+ a.ok(waited&&walking>=3&&seatedOne&&restPoint);
+ a.equal(history().length,1);
+ a.deepEqual(history()[0].viewPoint,restPoint);
+ const reloaded=F.migrate(F.clone(s));
+ a.deepEqual(Today.collect(reloaded).history.find(e=>e.text.includes('바위 곁 평상에 나란히')).target,
+  {point:restPoint,trail:true});
+});
+
+test('a blocked spare seat or a friend’s need for water leaves the ordinary grove trips in charge',()=>{
+ for(const options of [{points:1},{occupied:true}]){
+  let s=clearingFriends(options);
+  for(let tick=0;tick<32;tick++){
+   s=F.copyForTick(s);F.step(s);
+   a.ok(s.individuals.every(p=>!p.motion.bambooCompany&&p.motion.quietLook?.kind!=='bamboo-wait'));
+   a.ok(!s.events.some(e=>e.activity==='bamboo-company'));
+  }
+ }
+ let s=clearingFriends();
+ for(let tick=0;tick<22&&!F.Objects.bambooCompanyScene(s)?.walk;tick++){
+  s=F.copyForTick(s);F.step(s);
+ }
+ a.ok(F.Objects.bambooCompanyScene(s)?.walk);
+ s.individuals[1].B=5;
+ s=F.copyForTick(s);F.step(s);
+ a.equal(s.individuals[1].stroll?.bambooBench,undefined);
+ a.ok(s.individuals.every(p=>!p.motion.bambooCompany));
+ a.equal(F.Objects.bambooCompanyScene(s),null);
+ a.ok(!s.events.some(e=>e.activity==='bamboo-company'));
+});
+
 test('the two movable shelters offer different weather stays and Today records actual seating',()=>{
  for(const [kind,id,line] of [['rain',B.EAVES,'비를 피했어요'],['sun',B.ROCK_BENCH,'더위를 식혔어요']]){
   const {s,p}=weatherBenches(kind);
