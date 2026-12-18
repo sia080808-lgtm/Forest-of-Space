@@ -26,11 +26,14 @@ const MOUSE=Object.freeze({
  DAY_MIN:60,DAY_SPAN:60
 });
 const TRACK=Object.freeze({STEP:.031,LIFE:36,WET_SOIL:105,MAX:36});
-const DUDEOGI=Object.freeze({TRY:72,CHANCE:.46,STEP:.068,NEAR:.29,REACH:.69,
- SCAN:3,RUB:5,STARTLE:3,FADE:4,LIFE:45,RETURN:178,SNAP:.27});
+const DUDEOGI=Object.freeze({STEP:.068,NEAR:.29,REACH:.69,
+ SCAN:3,RUB:5,STARTLE:3,REST:42,RETRY:12,SNAP:.27,
+ HUNGRY:.60,THIRSTY:.64,SATED:.27,SIP:.11,SHOOT_BITE:.065,FERN_BITE:.056,SHOOT_RESERVE:.34});
+const DUDEOGI_GRID=.14,DUDEOGI_ROUTE_LIMIT=80;
+const DUDEOGI_NEIGHBORS=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
 const DUDEOGI_ART=Object.freeze({a:'dudeogi-motion.webp',fw:176,fh:150,cols:3,w:.238,
  idle:0,walk:[1,2],sniff:3,rub:4,startle:5,anchorX:99,anchorY:136});
-const DUDEOGI_POSES=new Set(['idle','walk','sniff','rub','startle','leave']);
+const DUDEOGI_POSES=new Set(['idle','walk','sniff','rub','startle','rest','drink','eat','leave']);
 const CATALOG=Object.freeze({
  'lower-stick-insect':Object.freeze({
   name:'대벌레',classification:'Ramulus 계열 · 대벌레목 대벌레과',art:'assets/forest/regions/bamboo-grove/sprites/stick-insect.webp',
@@ -47,8 +50,8 @@ const CATALOG=Object.freeze({
  'lower-dudeogi':Object.freeze({
   name:'두덕이',classification:'그늘 대숲의 특별한 이웃',art:'assets/forest/regions/bamboo-grove/sprites/dudeogi.webp',
   text:'낙엽 사이에서 죽순을 찾는 두덕이를 만났어요.',
-  guide:'바람이 잔잔한 날, 등을 덮은 대잎을 흔들며 죽순을 찾아요. 이따금 마른 대나무에 옆구리를 비비다가 줄기가 꺾이는 소리에 깜짝 놀라요.',
-  absent:'바람이 잦은 낮이나 해 질 녘에 그늘 대숲의 바닥을 살펴보세요.'
+  guide:'그늘 대숲에 살아요. 목이 마르면 대나무 물받이에서 마시고, 배가 고프면 죽순이나 고사리 잎을 조금 먹어요. 이따금 마른 대나무에 옆구리를 비비고, 밤이나 궂은 날에는 가만히 쉬어요.',
+  absent:'그늘 대숲을 열고 대나무 사이 바닥을 살펴보세요.'
  })
 });
 
@@ -344,25 +347,137 @@ function dudeogiRoute(s,a,q,boxes){
  const path=mouseDetour(a,q,boxes);
  return path&&(!path.via||dudeogiClear(s,path.via,boxes))?path:null;
 }
-function dudeogiWalk(s,a,q,mode,boxes,fields={}){
- const path=dudeogiRoute(s,a,q,boxes);
- if(!path)return false;
+function startDudeogiWalk(s,a,q,mode,route,fields){
  a.mode='walk';a.since=s.worldTick;
- a.route=path.via?[path.via,{x:q.x,y:q.y}]:[{x:q.x,y:q.y}];
+ a.route=route;
  a.heading=direction(a,a.route[0],a.heading);
  a.destination={mode,heading:q.heading??a.heading,...fields};
  return true;
+}
+function dudeogiWalk(s,a,q,mode,boxes,fields={}){
+ const path=dudeogiRoute(s,a,q,boxes);
+ if(!path)return false;
+ const stop={x:q.x,y:q.y};
+ return startDudeogiWalk(s,a,q,mode,path.via?[path.via,stop]:[stop],fields);
+}
+function dudeogiContactY(plant,offset){
+ const area=dudeogiBounds();
+ return clamp(plant.y+offset,area.y0+.002,area.y1-.002);
 }
 function sniffForShoot(s,a,shoots,boxes){
  for(const q of [...shoots].sort((x,y)=>distance(a,x)-distance(a,y))){
   if(distance(a,q)>DUDEOGI.REACH||q.id===a.lastShoot)continue;
   const preferred=a.x<q.x?-1:1;
   for(const side of [preferred,-preferred]){
-   const near={x:q.x+side*.154,y:q.y+.015,heading:-side};
+   const near={x:q.x+side*.154,y:dudeogiContactY(q,.015),heading:-side};
    if(dudeogiWalk(s,a,near,'sniff',boxes,{shoot:q.id}))return true;
   }
  }
  return false;
+}
+function dudeogiRouteToResource(s,a,targets,boxes){
+ const clear=q=>dudeogiClear(s,q,boxes)&&!playerNear(s,q);
+ const goals=targets.filter(clear);
+ if(!goals.length)return null;
+ const connect=(from,to)=>{
+  if(!mouseCanTravel(from,to,boxes))return false;
+  const count=Math.ceil(distance(from,to)/DUDEOGI.STEP);
+  for(let k=1;k<count;k++){
+   const f=k/count;
+   if(!clear({x:lerp(from.x,to.x,f),y:lerp(from.y,to.y,f)}))return false;
+  }
+  return true;
+ };
+ for(const q of goals)if(connect(a,q))return {q,route:[{x:q.x,y:q.y}]};
+ // Search a bounded grid only when the resident needs a resource and has no direct route.
+ // Edges use the same trunks, decor, water and friend clearance as ordinary movement.
+ const area=dudeogiBounds(),queue=[{x:a.x,y:a.y,i:0,j:0,prev:null}];
+ const seen=new Set(['0,0']);
+ for(let index=0;index<queue.length;index++){
+  const node=queue[index];
+  for(const q of goals){
+   if(distance(node,q)>DUDEOGI_GRID*1.8||!connect(node,q))continue;
+   const route=[{x:q.x,y:q.y}];
+   for(let link=node;link.prev;link=link.prev)route.push({x:link.x,y:link.y});
+   if(route.length<=DUDEOGI_ROUTE_LIMIT)return {q,route:route.reverse()};
+  }
+  for(const [di,dj] of DUDEOGI_NEIGHBORS){
+   const i=node.i+di,j=node.j+dj,key=i+','+j;
+   if(seen.has(key))continue;
+   const q={x:a.x+i*DUDEOGI_GRID,y:a.y+j*DUDEOGI_GRID/1.6};
+   if(!pointInBox(q,area))continue;
+   if(!clear(q)){seen.add(key);continue;}
+   if(!connect(node,q))continue;
+   seen.add(key);
+   queue.push({...q,i,j,prev:node});
+  }
+ }
+ return null;
+}
+function dudeogiWaterContact(site){
+ const side=site.flip?1:-1;
+ return {x:site.x+side*.126,y:site.y-.024,side};
+}
+function seekDudeogiWater(s,a,boxes){
+ if(a.bio.thirst<DUDEOGI.THIRSTY)return false;
+ const basin=Bamboo.spring(s),site=basin?.water>=.04&&Bamboo.springSite(s);
+ if(!site)return false;
+ const {x,y,side}=dudeogiWaterContact(site);
+ const stops=[
+  {x:x+side*.067,y:y+.009,heading:-side},
+  {x:x+side*.082,y:y+.023,heading:-side}
+ ];
+ const plan=dudeogiRouteToResource(s,a,stops,boxes);
+ return plan?startDudeogiWalk(s,a,plan.q,'drink',plan.route,{}):false;
+}
+function edibleFern(s,q){
+ const F=World.BambooFerns;
+ return q&&!q.stored&&!q.dormant&&F.stage(q)===2&&F.graze(s,q)<F.grazeMax-.04;
+}
+function seekDudeogiFood(s,a,shoots,boxes,decor){
+ const options=[
+  ...shoots.filter(q=>q.U>DUDEOGI.SHOOT_RESERVE+.025).map(plant=>({plant,shoot:plant.id,kind:'shoot'})),
+  ...World.BambooFerns.all(s).filter(q=>edibleFern(s,q)&&!decor.some(b=>pointInBox(q,b)))
+   .map(plant=>({plant,fern:plant.id,kind:'fern'}))
+ ].sort((x,y)=>distance(a,x.plant)-distance(a,y.plant));
+ const stops=options.flatMap(({plant,kind,...fields})=>{
+  const side=plant.x<a.x?1:-1;
+  const y=dudeogiContactY(plant,.01);
+  return [side,-side].map(sign=>({x:plant.x+sign*.076,y,heading:-sign,kind,fields}));
+ });
+ // Alternate foods when both are reachable. A seasonal shortage leaves the other food available.
+ const varied=stops.filter(q=>q.kind!==a.lastFood);
+ const plan=(varied.length&&varied.length!==stops.length&&dudeogiRouteToResource(s,a,varied,boxes))||
+  dudeogiRouteToResource(s,a,stops,boxes);
+ return plan?startDudeogiWalk(s,a,plan.q,'eat',plan.route,plan.q.fields):false;
+}
+function useDudeogiResource(s,a,decor){
+ if(s.worldTick-a.since>5)return false;
+ if(a.mode==='drink'){
+  if(a.bio.thirst<=DUDEOGI.SATED)return false;
+  const basin=Bamboo.spring(s),site=basin&&Bamboo.springSite(s);
+  if(!site||basin.water<=1e-6)return false;
+  const point=dudeogiWaterContact(site);
+  if(distance(a,point)>.12)return false;
+  const amount=Math.min(basin.water,DUDEOGI.SIP);
+  basin.water-=amount;
+  s.ledger.physiology+=amount;
+  a.bio.thirst=clamp(a.bio.thirst-amount);
+  a.used={kind:'drink',tick:s.worldTick,x:point.x,y:point.y};
+  return true;
+ }
+ if(a.bio.hunger<=DUDEOGI.SATED)return false;
+ const fern=a.fern&&World.BambooFerns.all(s).find(q=>q.id===a.fern);
+ const shoot=a.shoot&&Bamboo.shoot(s,a.shoot),food=fern||shoot;
+ if(!food||distance(a,food)>.12||decor.some(b=>pointInBox(food,b)))return false;
+ const amount=fern?World.BambooFerns.takeLeaves(s,fern,DUDEOGI.FERN_BITE):
+  Math.max(0,Math.min(DUDEOGI.SHOOT_BITE,shoot.U-DUDEOGI.SHOOT_RESERVE));
+ if(amount<=1e-6)return false;
+ if(shoot)shoot.U-=amount;
+ a.bio.hunger=clamp(a.bio.hunger-amount*1.8);
+ a.lastFood=fern?'fern':'shoot';
+ a.used={kind:a.lastFood,tick:s.worldTick,x:food.x,y:food.y};
+ return true;
 }
 function safeRub(s,a,trunk,decor){
  const side=trunk.x>1.55?1:-1;
@@ -383,38 +498,69 @@ function seekDryCulm(s,a,boxes,decor){
 }
 function dudeogiMode(s,a,mode){
  a.mode=mode;a.since=s.worldTick;
- delete a.route;delete a.destination;delete a.shoot;delete a.culm;
+ delete a.route;delete a.destination;delete a.shoot;delete a.fern;delete a.culm;delete a.used;
 }
 function stepDudeogi(s,g,props,blocks,event){
  const t=s.worldTick;
  let a=g.dudeogi;
- if(!a&&(t%DUDEOGI.TRY!==0||t<(g.dudeogiAfter??0)))return;
- if(a&&a.mode==='leave'){
-  if(t-a.since>=DUDEOGI.FADE)delete g.dudeogi;
-  return;
- }
+ delete g.dudeogiAfter;
+ if(t<(g.dudeogiRetry??0))return;
  const active=season(s)!=='winter'&&clock(s)<Env().TIME_START.night&&s.weather.wind<34&&!s.environment?.storm&&
   !wet(s)&&!['rain','snow'].includes(s.weather.kind);
- if(a&&(!active||t-a.at>=DUDEOGI.LIFE||playerNear(s,a)||a.layout!==s.layoutRevision)){
-  dudeogiMode(s,a,'leave');
+ if(a){
+  const bio=a.bio??={thirst:.36,hunger:.34};
+  bio.thirst=clamp(bio.thirst+(active ? .0017 : .0006));
+  bio.hunger=clamp(bio.hunger+(active ? .0015 : .0006));
+ }
+ const resting=()=>dudeogiMode(s,a,'rest');
+ const terrain=()=>blocks().map(q=>({x0:q.x0-.018,x1:q.x1+.018,y0:q.y0-.008,y1:q.y1+.008}));
+ if(!a||a.layout!==s.layoutRevision){
+  const boxes=terrain();
+  const seed=Bamboo.liveShoots(s).filter(q=>!props().some(box=>pointInBox(q,box)));
+  const near=seed[Math.floor(dudeogiRoll(s,t,65)*seed.length)];
+  const spot=a&&dudeogiClear(s,a,boxes)?a:dudeogiScout(s,t,boxes,a,near)??dudeogiScout(s,t,boxes,null,near);
+  if(!spot){if(a&&a.mode!=='rest')resting();g.dudeogiRetry=t+DUDEOGI.RETRY;return;}
+  delete g.dudeogiRetry;
+  if(!a){
+   g.dudeogi={...spot,mode:active?'idle':'rest',since:t,at:t,layout:s.layoutRevision,
+    heading:dudeogiRoll(s,t,31)<.5?-1:1,scans:0,bio:{thirst:.36,hunger:.34}};
+  }else{
+   a.x=spot.x;a.y=spot.y;a.layout=s.layoutRevision;delete a.from;delete a.movedAt;
+   resting();
+  }
   return;
  }
- if(!a&&(!active||dudeogiRoll(s,t,19)>DUDEOGI.CHANCE))return;
- const decor=props(),boxes=blocks().map(q=>({x0:q.x0-.018,x1:q.x1+.018,y0:q.y0-.008,y1:q.y1+.008}));
- const shoots=Bamboo.liveShoots(s).filter(q=>!decor.some(box=>pointInBox(q,box)));
- if(!a){
-  const near=shoots[Math.floor(dudeogiRoll(s,t,65)*shoots.length)];
-  const spot=dudeogiScout(s,t,boxes,null,near);
-  if(!spot)return;
-  a=g.dudeogi={...spot,mode:'idle',since:t,at:t,layout:s.layoutRevision,heading:dudeogiRoll(s,t,31)<.5?-1:1,scans:0};
-  g.dudeogiAfter=t+DUDEOGI.RETURN;
+ if(!active||playerNear(s,a)||a.mode==='leave'){
+  if(a.mode!=='rest')resting();
   return;
  }
+ if(a.mode==='rest'){
+  if(t-a.since<DUDEOGI.REST)return;
+  dudeogiMode(s,a,'idle');a.scans=0;
+  return;
+ }
+ if(a.mode==='startle'){
+  if(t-a.since>=DUDEOGI.STARTLE)resting();
+  return;
+ }
+ const decor=props();
+ if(a.mode==='drink'||a.mode==='eat'){
+  if(!useDudeogiResource(s,a,decor))resting();
+  return;
+ }
+ if(a.mode==='rub'){
+  const trunk=Bamboo.dryCulms(s).find(q=>q.i===a.culm)?.o;
+  if(!trunk||!safeRub(s,a,trunk,decor)){resting();return;}
+  if(t-a.since<DUDEOGI.RUB)return;
+  const fell=dudeogiRoll(s,a.since,109)<DUDEOGI.SNAP&&Bamboo.fallDryCulm(s,a.culm,event,'dudeogi');
+  dudeogiMode(s,a,fell?'startle':'rest');return;
+ }
+ const boxes=terrain();
  if(a.mode==='walk'){
   const q=a.route[0],d=distance(a,q),f=Math.min(1,DUDEOGI.STEP/Math.max(.0001,d));
   const next={x:lerp(a.x,q.x,f),y:lerp(a.y,q.y,f)};
   if(!dudeogiClear(s,next,boxes)||!mouseCanTravel(a,next,boxes)||playerNear(s,next)){
-   dudeogiMode(s,a,'leave');return;
+   resting();return;
   }
   a.heading=direction(a,next,a.heading);
   a.from={x:a.x,y:a.y};a.movedAt=t;
@@ -427,28 +573,22 @@ function stepDudeogi(s,g,props,blocks,event){
   Object.assign(a,target);
   return;
  }
- if(a.mode==='rub'){
-  const trunk=Bamboo.dryCulms(s).find(q=>q.i===a.culm)?.o;
-  if(!trunk||!safeRub(s,a,trunk,decor)){dudeogiMode(s,a,'leave');return;}
-  if(t-a.since<DUDEOGI.RUB)return;
-  const fell=dudeogiRoll(s,a.since,109)<DUDEOGI.SNAP&&Bamboo.fallDryCulm(s,a.culm,event,'dudeogi');
-  dudeogiMode(s,a,fell?'startle':'leave');return;
- }
- if(a.mode==='startle'){
-  if(t-a.since>=DUDEOGI.STARTLE)dudeogiMode(s,a,'leave');
-  return;
- }
+ const shoots=Bamboo.liveShoots(s).filter(q=>!decor.some(box=>pointInBox(q,box)));
  if(a.mode==='sniff'){
   if(a.shoot&&!shoots.some(q=>q.id===a.shoot))delete a.shoot;
   if(t-a.since<DUDEOGI.SCAN)return;
   a.scans++;
-  a.lastShoot=a.shoot;
-  if(seekDryCulm(s,a,boxes,decor))return;
-  if(a.scans>=2){dudeogiMode(s,a,'leave');return;}
+  if(a.shoot)a.lastShoot=a.shoot;else delete a.lastShoot;
  }else if(t-a.since<2)return;
+ if(seekDudeogiWater(s,a,boxes))return;
+ if(a.bio.hunger>=DUDEOGI.HUNGRY&&seekDudeogiFood(s,a,shoots,boxes,decor))return;
+ if(a.mode==='sniff'){
+  if(seekDryCulm(s,a,boxes,decor))return;
+  if(a.scans>=2){resting();return;}
+ }
  if(sniffForShoot(s,a,shoots,boxes))return;
  const q=dudeogiScout(s,t,boxes,a);
- if(!q||!dudeogiWalk(s,a,q,'sniff',boxes))dudeogiMode(s,a,'leave');
+ if(!q||!dudeogiWalk(s,a,q,'sniff',boxes))resting();
 }
 
 function step(s,placed,event){
@@ -470,12 +610,13 @@ function dudeogiPose(s,a,fraction=0,still=false){
  const moving=a.movedAt===s.worldTick&&a.mode!=='leave';
  const q=moving&&!still?{x:lerp(a.from.x,a.x,fraction),y:lerp(a.from.y,a.y,fraction)}:a;
  const action=moving&&fraction<.93?'walk':a.mode,beat=Math.sin((t-a.at)*Math.PI*2);
- const frame=action==='walk'&&!still?art.walk[Math.floor((t-a.at)*4)%2]:(art[action]??art.idle);
+ const feeding=action==='drink'||action==='eat';
+ const frame=action==='walk'&&!still?art.walk[Math.floor((t-a.at)*4)%2]:(feeding?art.sniff:art[action]??art.idle);
  const rub=action==='rub'&&!still?(1-Math.cos(age*Math.PI*2*1.2))*.5:0;
  const hop=action==='startle'&&!still&&age<.68?Math.sin(Math.PI*age/.68):0;
- return {x:q.x,y:q.y,heading:a.heading,frame,rub,hop,
+ return {x:q.x,y:q.y,heading:a.heading,frame,rub,hop,feeding:feeding&&!still ? .5-.5*Math.cos(age*Math.PI*4) : 0,
   bob:action==='walk'&&!still?Math.abs(beat)*.044:0,
-  alpha:Math.min(clamp((t-a.at+1)/2),action==='leave'?clamp(1-age/DUDEOGI.FADE):1)};
+  alpha:clamp((t-a.at+1)/2)};
 }
 const frozen=(s,a)=>a.freeze>s.worldTick||s.weather.wind>=STICK.WIND;
 
@@ -489,18 +630,24 @@ function validate(s){
  const inside=(q,b)=>num(q.x)&&num(q.y)&&q.x>=b.x0-.02&&q.x<=b.x1+.02&&q.y>=b.y0-.02&&q.y<=b.y1+.02;
  const stickyBounds=bounds(),mouseArea=mouseBounds();
  const d=g?.dudeogi,scoutArea=dudeogiBounds();
- const destination=q=>q&&['sniff','rub'].includes(q.mode)&&heading(q.heading)&&
-  (q.shoot===undefined||q.mode==='sniff'&&Bamboo.isShoot(q.shoot))&&
-  (q.culm===undefined?q.mode==='sniff':q.mode==='rub'&&Number.isSafeInteger(q.culm)&&q.culm>=0&&q.culm<4096);
+ const destination=q=>q&&heading(q.heading)&&
+  (q.mode==='sniff'&&(q.shoot===undefined||Bamboo.isShoot(q.shoot))||
+   q.mode==='rub'&&Number.isSafeInteger(q.culm)&&q.culm>=0&&q.culm<4096||
+   q.mode==='drink'||
+   q.mode==='eat'&&(Bamboo.isShoot(q.shoot)&&q.fern===undefined||q.shoot===undefined&&World.BambooFerns.is(q.fern)));
  const npcValid=d===undefined||d&&inside(d,scoutArea)&&DUDEOGI_POSES.has(d.mode)&&heading(d.heading)&&tick(d.at)&&tick(d.since)&&
   d.at<=d.since&&d.since<=t&&tick(d.layout)&&d.layout<=s.layoutRevision&&tick(d.scans)&&d.scans<=2&&
   (d.movedAt===undefined||tick(d.movedAt)&&d.movedAt<=t&&d.from&&inside(d.from,scoutArea))&&
   (d.lastShoot===undefined||Bamboo.isShoot(d.lastShoot))&&
-  (d.mode==='walk'?destination(d.destination)&&Array.isArray(d.route)&&d.route.length>=1&&d.route.length<=2&&
+  (d.lastFood===undefined||d.lastFood==='fern'||d.lastFood==='shoot')&&
+  (d.mode==='walk'?destination(d.destination)&&Array.isArray(d.route)&&d.route.length>=1&&d.route.length<=DUDEOGI_ROUTE_LIMIT&&
    d.route.every(q=>q&&inside(q,scoutArea)):d.route===undefined&&d.destination===undefined)&&
-  (!['sniff','rub'].includes(d.mode)||destination(d));
+  (!['sniff','rub','drink','eat'].includes(d.mode)||destination(d))&&
+  (d.bio===undefined||d.bio&&[d.bio.thirst,d.bio.hunger].every(n=>num(n)&&n>=0&&n<=1))&&
+  (d.used===undefined||d.used&&['shoot','fern','drink'].includes(d.used.kind)&&
+   tick(d.used.tick)&&d.used.tick<=t&&inside(d.used,World.accessTravel(s)));
  const ok=!!g&&tick(g.seed)&&tick(g.next)&&Array.isArray(g.stick)&&Array.isArray(g.mouse)&&Array.isArray(g.hides)&&
-  npcValid&&(g.dudeogiAfter===undefined||tick(g.dudeogiAfter)&&g.dudeogiAfter<=t+DUDEOGI.RETURN)&&
+  npcValid&&(g.dudeogiRetry===undefined||tick(g.dudeogiRetry)&&g.dudeogiRetry<=t+DUDEOGI.RETRY)&&
   g.stick.length<=STICK.MAX&&g.mouse.length<=MOUSE.MAX&&
   g.stick.every(a=>typeof a.id==='string'&&inside(a,stickyBounds)&&num(a.up)&&a.up>=0&&a.up<=1&&tick(a.freeze)&&
    Number.isInteger(a.climb)&&a.climb>=0&&a.climb<=STICK.CLIMB)&&

@@ -60,7 +60,8 @@ test('Dudeogi sniffs a live shoot and turns one actual rubbed culm into the norm
  a.deepEqual(snap(s)[0].viewPoint,point);
  a.deepEqual(Today.collect(s).history.find(e=>e.text.includes('두덕이가 몸을 비비다')).target,{point,trail:true});
  s=F.migrate(F.clone(s));
- run(s,L.DUDEOGI.STARTLE+L.DUDEOGI.FADE);
+ run(s,L.DUDEOGI.STARTLE+3);
+ a.equal(L.dudeogi(s)?.mode,'rest');
  a.equal(snap(s).length,1);
  s.worldTick+=Math.ceil(B.CYCLE.ROT*B.LOG.COMPOST)+140;
  F.step(s);
@@ -77,10 +78,84 @@ test('Dudeogi leaves the standing culm alone when a friend steps into the fall p
  const id=npc.culm,{o}=B.dryCulms(s).find(q=>q.i===id);
  Object.assign(s.individuals[0],{x:o.x+(o.x>1.55?-.29:.29),y:o.y+.018,nextObjectChoice:s.worldTick+30});
  F.step(s);
- a.equal(L.dudeogi(s).mode,'leave');
+ a.equal(L.dudeogi(s).mode,'rest');
  a.ok(s.world.bambooCycle.dry.includes(id));
  a.ok(s.world.bambooCycle.fallen.length===0);
  a.ok(!s.events.some(e=>e.activity==='dudeogi-snap'));
+});
+
+test('an unlocked grove retains the same resident Dudeogi at night, through rain and after save reload',()=>{
+ let s=dudeogiGrove();
+ s.worldTick=4784;
+ F.step(s);
+ const resident=L.dudeogi(s);
+ a.ok(resident);
+ a.equal(resident.mode,'rest');
+ const point={x:resident.x,y:resident.y,at:resident.at};
+ // An older save could have been written while the temporary visitor was about to fade.
+ resident.mode='leave';
+ s.world.bambooLife.dudeogiAfter=s.worldTick+126;
+ s=F.migrate(F.clone(s));
+ Object.assign(s.weather,{kind:'rain',intensity:48,remaining:240,transition:0});
+ run(s,60);
+ const resting=L.dudeogi(s);
+ a.deepEqual({x:resting.x,y:resting.y,at:resting.at},point);
+ a.equal(resting.mode,'rest');
+ a.equal(L.dudeogiPose(s,resting).alpha,1);
+ a.equal(s.world.bambooLife.dudeogiAfter,undefined);
+ Object.assign(s.weather,{kind:'cloud',intensity:0,wind:8,remaining:240,transition:0});
+ run(s,5);
+ a.equal(L.dudeogi(s)?.at,point.at);
+ a.ok(['walk','sniff'].includes(L.dudeogi(s)?.mode));
+ F.valid(s);
+});
+
+test('resident Dudeogi finds water across the grove and eats from both living food sources',()=>{
+ const Today=require('../../app/src/main/assets/web/today');
+ const Ferns=F.World.BambooFerns;
+ let s=dudeogiGrove();
+ s.createdAt=29;
+ const used=new Set();
+ let savedWhileTraveling=false;
+ for(let i=0;i<1450&&used.size<3;i++){
+  if(s.weather.remaining<50||i===0)
+   Object.assign(s.weather,{kind:'cloud',intensity:0,wind:8,remaining:240,transition:0});
+  const old=L.dudeogi(s);
+  const basin=B.spring(s),amount=basin?.water,cup=basin?.cup;
+  const ledger=s.ledger.physiology;
+  const shoot=old?.shoot&&B.shoot(s,old.shoot),shootBefore=shoot?.U;
+  const fern=old?.fern&&Ferns.all(s).find(q=>q.id===old.fern);
+  const grazed=fern?Ferns.graze(s,fern):0;
+  F.step(s);
+  const resident=L.dudeogi(s);
+  if(!savedWhileTraveling&&resident?.destination?.mode==='drink'&&resident.route.length>2){
+   const expected=F.clone(s).world.bambooLife.dudeogi;
+   s=F.migrate(F.clone(s));
+   a.deepEqual(L.dudeogi(s),expected,'the multi-leg water route survives reload');
+   savedWhileTraveling=true;
+  }
+  if(resident?.used?.tick!==s.worldTick)continue;
+  F.valid(s);
+  const kind=resident.used.kind;
+  if(kind==='drink'&&cup+B.SPRING.flow<B.SPRING.cup){
+   a.ok(B.spring(s).water<amount,'a sip lowers the water level');
+   a.ok(s.ledger.physiology-ledger>=amount-B.spring(s).water-1e-8);
+   a.match(Today.collect(s).now.text,/물받이에서 물을/);
+   used.add(kind);
+  }
+  if(kind==='shoot'){
+   a.ok(shoot.U<shootBefore&&shoot.U>=L.DUDEOGI.SHOOT_RESERVE-1e-8);
+   a.match(Today.collect(s).now.text,/죽순을 조금 먹고/);
+   used.add(kind);
+  }
+  if(kind==='fern'){
+   a.ok(Ferns.graze(s,fern)>grazed&&Ferns.graze(s,fern)<=Ferns.grazeMax);
+   a.match(Today.collect(s).now.text,/고사리 잎을/);
+   used.add(kind);
+  }
+ }
+ a.ok(savedWhileTraveling,'the resident can route around the grove obstacles before drinking');
+ a.deepEqual([...used].sort(),['drink','fern','shoot']);
 });
 
 test('stick insects cling to the dense culms only, at most three, and none in winter',()=>{
@@ -146,7 +221,12 @@ test('field mice keep to the night, come out briefly by day and stay in when it 
 test('a field mouse gnaws real shoot, leaves a mark and stops at the cap',()=>{
  let s=grove();
  const before=sum(s);
- s=run(s,2400);
+ for(let i=0;i<2400;i++){
+  // Keep Dudeogi sated so this test attributes the missing shoot mass to the field mice.
+  const resident=L.dudeogi(s);
+  if(resident)resident.bio.hunger=0;
+  s=F.step(s);
+ }
  const live=B.liveShoots(s),after=sum(s);
  const eaten=before-after;
  a.ok(eaten>.05&&eaten<before*.25,'껍질만 갉는다: '+eaten.toFixed(2)+' / '+before.toFixed(2));
