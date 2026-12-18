@@ -405,7 +405,7 @@ function travelGoal(s,p){
  const t=p.objectTask;
  if(t)return t.object!=='shelter'&&!t.arrived?t:null;
  const r=p.stroll;
- return r?.arrivedAt==null&&!r?.board?(r?.windMeadow?World.strollGoal(s,r):r):null;
+ return r?.arrivedAt==null&&!r?.board?(r?.windMeadow||r?.bambooVia?World.strollGoal(s,r):r):null;
 }
 function approach(from,to){
  const length=to?distance(from,to):0;

@@ -118,6 +118,45 @@ test('a field mouse steps to the soil beside the entrance shoot before gnawing',
  F.valid(s);
 });
 
+test('wet-soil footprints follow real mouse steps and fade after the mouse reaches a shoot',()=>{
+ const s=grove(),shoot=B.liveShoots(s)[0];
+ const mouse={id:'bamboo-mouse-1',x:shoot.x-.18,y:shoot.y-.018,rest:0,walk:0,heading:-1,until:s.worldTick+80};
+ mouse.tx=mouse.x;mouse.ty=mouse.y;
+ s.world.bambooLife={seed:374286,stick:[],mouse:[mouse],hides:[],next:2};
+ const dry=F.clone(s);
+ s.weather.lastRainEnd=s.worldTick-12;
+ F.step(s);
+ a.deepEqual(L.tracks(s),[]);
+ for(let tick=0;tick<L.MOUSE.WALK;tick++){
+  const start={x:mouse.x,y:mouse.y};
+  F.step(s);
+  const marks=L.tracks(s).filter(mark=>mark.at===s.worldTick);
+  a.ok(marks.length>0);
+  for(const mark of marks){
+   const progress=(mark.x-start.x)/(mouse.x-start.x);
+   a.ok(progress>0&&progress<=1);
+   a.ok(Math.abs(mark.y-(start.y+(mouse.y-start.y)*progress))<1e-8);
+  }
+ }
+ a.equal(shoot.gnaw??0,0);
+ F.step(s);
+ a.ok(shoot.gnaw>0);
+ a.ok(Math.hypot(L.tracks(s).at(-1).x-shoot.x,L.tracks(s).at(-1).y-shoot.y)<.08);
+ F.valid(s);
+ const reloaded=F.migrate(F.clone(s));
+ a.deepEqual(L.tracks(reloaded),L.tracks(s));
+ const rainy=F.clone(s);
+ A.run(F,rainy,'weather','rain');run(rainy,3);
+ a.deepEqual(L.tracks(rainy),[]);
+ run(dry,L.MOUSE.WALK+2);
+ a.deepEqual(L.tracks(dry),[]);
+ s.world.bambooLife.mouse=[];
+ const last=L.tracks(s).at(-1).at;
+ s.worldTick=last+L.TRACK.LIFE-1;
+ F.step(s);
+ a.deepEqual(L.tracks(s),[]);
+});
+
 function crossingMouse(s,x,y,tx){
  const mouse={id:'bamboo-mouse-1',x,y,tx,ty:y,walk:L.MOUSE.WALK,rest:0,heading:1,
   leg:{x,y,heading:1,travel:1,layout:s.layoutRevision},until:s.worldTick+80};

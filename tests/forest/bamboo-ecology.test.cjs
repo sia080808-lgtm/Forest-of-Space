@@ -114,6 +114,36 @@ test('storing a favorite keeps its memory while another shelter is used; mirror-
  a.equal(s.individuals.at(-1).bambooRegular,undefined);
 });
 
+test('a familiar bamboo walk follows the friend’s preference and records only actual seating',()=>{
+ for(const [species,stop,label] of [['ridley','clearing','대숲 공터'],['jureong','basin','대나무 물받이']]){
+  let s=grove();
+  s.worldTick=3980;s.recruitment.nextAttempt=1e9;
+  let p=readyForBench(s,'calm',{x:1.5,y:-1.94},0);
+  p.species=species;
+  const site=B.benchSites(s).find(q=>q.id===B.ROCK_BENCH);
+  p.bambooRegular={[site.id]:{visits:3,x:site.x,y:site.y,at:s.worldTick-240}};
+  a.ok(stepUntil(s,()=>p.stroll?.bambooVia?.until,20));
+  a.equal(p.stroll.bambooVia.kind,stop);
+  a.equal(p.stroll.arrivedAt,undefined);
+  a.equal(p.bambooRegular[site.id].visits,3);
+  a.ok(Today.collect(s).now?.text.includes(label));
+  a.ok(!s.events.some(e=>e.type==='favorite-place'));
+  s=F.migrate(F.clone(s));p=s.individuals[0];
+  F.valid(s);
+  const thirsty=F.clone(s),drinker=thirsty.individuals[0];
+  drinker.B=5;
+  F.step(thirsty);
+  a.equal(drinker.stroll?.bambooVia,undefined);
+  F.layout(s,{[site.id]:{x:site.x-.12,y:site.y+.05,flip:true}});
+  a.ok(stepUntil(s,()=>B.seatedBench(s,p)?.id===site.id&&p.motion?.kind==='rest',45));
+  const moved=B.benchSites(s).find(q=>q.id===site.id);
+  a.equal(p.bambooRegular[site.id].visits,4);
+  a.equal(p.bambooRegular[site.id].x,moved.x);
+  a.deepEqual(Today.collect(s).history.find(e=>e.text.includes('옮겨 둔')).target,
+   {point:{x:p.x,y:p.y},trail:true});
+ }
+});
+
 test('the two movable shelters offer different weather stays and Today records actual seating',()=>{
  for(const [kind,id,line] of [['rain',B.EAVES,'비를 피했어요'],['sun',B.ROCK_BENCH,'더위를 식혔어요']]){
   const {s,p}=weatherBenches(kind);
