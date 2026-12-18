@@ -84,13 +84,13 @@ test('Dudeogi leaves the standing culm alone when a friend steps into the fall p
  a.ok(!s.events.some(e=>e.activity==='dudeogi-snap'));
 });
 
-test('an unlocked grove retains the same resident Dudeogi at night, through rain and after save reload',()=>{
+test('the resident curls up through night and hard rain, then stretches and walks after dawn',()=>{
  let s=dudeogiGrove();
- s.worldTick=4784;
+ s.worldTick=4724;
  F.step(s);
  const resident=L.dudeogi(s);
  a.ok(resident);
- a.equal(resident.mode,'rest');
+ a.equal(resident.mode,'sleep');
  const point={x:resident.x,y:resident.y,at:resident.at};
  // An older save could have been written while the temporary visitor was about to fade.
  resident.mode='leave';
@@ -98,16 +98,62 @@ test('an unlocked grove retains the same resident Dudeogi at night, through rain
  s=F.migrate(F.clone(s));
  Object.assign(s.weather,{kind:'rain',intensity:48,remaining:240,transition:0});
  run(s,60);
- const resting=L.dudeogi(s);
- a.deepEqual({x:resting.x,y:resting.y,at:resting.at},point);
- a.equal(resting.mode,'rest');
- a.equal(L.dudeogiPose(s,resting).alpha,1);
+ const sleeping=L.dudeogi(s);
+ a.deepEqual({x:sleeping.x,y:sleeping.y,at:sleeping.at},point);
+ a.equal(sleeping.mode,'sleep');
+ a.equal(L.dudeogiPose(s,sleeping).sleep,1);
+ a.notEqual(L.dudeogiPose(s,sleeping,0).breathing,L.dudeogiPose(s,sleeping,.5).breathing);
+ a.equal(L.dudeogiPose(s,sleeping,.5,true).breathing,0);
  a.equal(s.world.bambooLife.dudeogiAfter,undefined);
  Object.assign(s.weather,{kind:'cloud',intensity:0,wind:8,remaining:240,transition:0});
- run(s,5);
+ F.step(s);
+ a.equal(L.dudeogi(s).mode,'wake');
+ a.ok(L.dudeogiPose(s,L.dudeogi(s),.9).stretch>0);
+ run(s,8);
  a.equal(L.dudeogi(s)?.at,point.at);
- a.ok(['walk','sniff'].includes(L.dudeogi(s)?.mode));
+ a.ok(Math.hypot(L.dudeogi(s).x-point.x,L.dudeogi(s).y-point.y)>.01);
  F.valid(s);
+});
+
+test('a saved resident walks in calm winter, moderate wind and light rain',()=>{
+ for(const {name,season,weather,wind,intensity} of [
+  {name:'winter',season:3,weather:'cloud',wind:8,intensity:0},
+  {name:'moderate wind',season:0,weather:'cloud',wind:45,intensity:0},
+  {name:'light rain',season:0,weather:'rain',wind:20,intensity:35}
+ ]){
+  let s=dudeogiGrove();
+  F.step(s);
+  // v1.3.130 left the resident in this state every tick in all three conditions.
+  Object.assign(L.dudeogi(s),{mode:'rest',since:s.worldTick});
+  s=F.migrate(F.clone(s));
+  A.run(F,s,'season',season);
+  Object.assign(s.weather,{kind:weather,wind,intensity,remaining:240,transition:0});
+  const {x,y}=L.dudeogi(s);
+  run(s,24);
+  a.ok(Math.hypot(L.dudeogi(s).x-x,L.dudeogi(s).y-y)>.01,name);
+  F.valid(s);
+ }
+});
+
+test('nearby friends trigger a glance then a safe step away, including after reloading the route',()=>{
+ let s=dudeogiGrove();
+ F.step(s);
+ const pet=s.individuals[0],resident=L.dudeogi(s);
+ const distance=(q,p)=>Math.hypot(q.x-p.x,1.6*(q.y-p.y));
+ const footprints=()=>F.bambooFootprints(s);
+ const step=()=>{s.worldTick++;L.step(s,footprints);F.valid(s);};
+ Object.assign(pet,{x:resident.x-.11,y:resident.y});
+ step();
+ a.equal(resident.mode,'alert');
+ a.notEqual(L.dudeogiPose(s,resident,.4).glance,0);
+ step();step();
+ a.equal(resident.destination?.mode,'idle');
+ s=F.migrate(F.clone(s));
+ const from=distance(L.dudeogi(s),s.individuals[0]);
+ step();
+ a.ok(distance(L.dudeogi(s),s.individuals[0])>from,'first step should increase the distance');
+ for(let i=0;i<15;i++)step();
+ a.ok(distance(L.dudeogi(s),s.individuals[0])>.20,'a stationary friend should not freeze the resident');
 });
 
 test('resident Dudeogi finds water across the grove and eats from both living food sources',()=>{

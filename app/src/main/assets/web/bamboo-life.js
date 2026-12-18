@@ -27,13 +27,14 @@ const MOUSE=Object.freeze({
 });
 const TRACK=Object.freeze({STEP:.031,LIFE:36,WET_SOIL:105,MAX:36});
 const DUDEOGI=Object.freeze({STEP:.068,NEAR:.29,REACH:.69,
- SCAN:3,RUB:5,STARTLE:3,REST:42,RETRY:12,SNAP:.27,
+ SCAN:3,RUB:5,STARTLE:3,REST:9,ALERT:2,WAKE:2,RETRY:12,SNAP:.27,
+ WIND:60,RAIN:.45,SNOW:.45,
  HUNGRY:.60,THIRSTY:.64,SATED:.27,SIP:.11,SHOOT_BITE:.065,FERN_BITE:.056,SHOOT_RESERVE:.34});
 const DUDEOGI_GRID=.14,DUDEOGI_ROUTE_LIMIT=80;
 const DUDEOGI_NEIGHBORS=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
-const DUDEOGI_ART=Object.freeze({a:'dudeogi-motion.webp',fw:176,fh:150,cols:3,w:.238,
+const DUDEOGI_ART=Object.freeze({a:'dudeogi-motion.webp',sleepAsset:'dudeogi-sleep.webp',fw:176,fh:150,cols:3,w:.238,
  idle:0,walk:[1,2],sniff:3,rub:4,startle:5,anchorX:99,anchorY:136});
-const DUDEOGI_POSES=new Set(['idle','walk','sniff','rub','startle','rest','drink','eat','leave']);
+const DUDEOGI_POSES=new Set(['idle','walk','sniff','rub','startle','rest','drink','eat','leave','sleep','wake','alert']);
 const CATALOG=Object.freeze({
  'lower-stick-insect':Object.freeze({
   name:'대벌레',classification:'Ramulus 계열 · 대벌레목 대벌레과',art:'assets/forest/regions/bamboo-grove/sprites/stick-insect.webp',
@@ -50,7 +51,7 @@ const CATALOG=Object.freeze({
  'lower-dudeogi':Object.freeze({
   name:'두덕이',classification:'그늘 대숲의 특별한 이웃',art:'assets/forest/regions/bamboo-grove/sprites/dudeogi.webp',
   text:'낙엽 사이에서 죽순을 찾는 두덕이를 만났어요.',
-  guide:'그늘 대숲에 살아요. 목이 마르면 대나무 물받이에서 마시고, 배가 고프면 죽순이나 고사리 잎을 조금 먹어요. 이따금 마른 대나무에 옆구리를 비비고, 밤이나 궂은 날에는 가만히 쉬어요.',
+  guide:'그늘 대숲에 살아요. 목이 마르면 대나무 물받이에서 마시고, 배가 고프면 죽순이나 고사리 잎을 조금 먹어요. 겨울에도 대숲을 거닐고, 가까운 친구에겐 길을 내줘요. 깊은 밤이나 궂은 날에는 웅크려 잠들어요.',
   absent:'그늘 대숲을 열고 대나무 사이 바닥을 살펴보세요.'
  })
 });
@@ -496,6 +497,29 @@ function seekDryCulm(s,a,boxes,decor){
  }
  return false;
 }
+function dudeogiCanStepPastFriends(s,a,next){
+ return !s.individuals.some(p=>p.active&&distance(p,next)<DUDEOGI.NEAR&&
+  distance(p,next)<=distance(p,a));
+}
+function yieldDudeogiPath(s,a,boxes){
+ const friends=s.individuals.filter(p=>p.active&&distance(p,a)<DUDEOGI.NEAR);
+ const away=friends.reduce((sum,p)=>{
+  sum.x+=a.x-p.x;sum.y+=(a.y-p.y)*1.6;
+  return sum;
+ },{x:0,y:0});
+ const angle=away.x||away.y?Math.atan2(away.y,away.x):(a.heading>0?0:Math.PI);
+ for(const turn of [0,.55,-.55,1.05,-1.05,1.45,-1.45,Math.PI]){
+  const theta=angle+turn,delta={x:Math.cos(theta),y:Math.sin(theta)/1.6};
+  for(const length of [.32,.22,.13]){
+   const q={x:a.x+delta.x*length,y:a.y+delta.y*length};
+   const first={x:a.x+delta.x*DUDEOGI.STEP,y:a.y+delta.y*DUDEOGI.STEP};
+   if(dudeogiClear(s,q,boxes)&&mouseCanTravel(a,q,boxes)&&dudeogiCanStepPastFriends(s,a,first)&&
+    friends.every(p=>distance(p,q)>.10+distance(p,a)))
+    return startDudeogiWalk(s,a,q,'idle',[q],{});
+  }
+ }
+ return false;
+}
 function dudeogiMode(s,a,mode){
  a.mode=mode;a.since=s.worldTick;
  delete a.route;delete a.destination;delete a.shoot;delete a.fern;delete a.culm;delete a.used;
@@ -505,8 +529,10 @@ function stepDudeogi(s,g,props,blocks,event){
  let a=g.dudeogi;
  delete g.dudeogiAfter;
  if(t<(g.dudeogiRetry??0))return;
- const active=season(s)!=='winter'&&clock(s)<Env().TIME_START.night&&s.weather.wind<34&&!s.environment?.storm&&
-  !wet(s)&&!['rain','snow'].includes(s.weather.kind);
+ const env=Env(),time=clock(s);
+ const sleeping=time>=env.TIME_START.night&&time<env.TIME_START.dawn;
+ const active=!sleeping&&s.weather.wind<DUDEOGI.WIND&&!s.environment?.storm&&
+  env.precipitation(s,'rain')<DUDEOGI.RAIN&&env.precipitation(s,'snow')<DUDEOGI.SNOW;
  if(a){
   const bio=a.bio??={thirst:.36,hunger:.34};
   bio.thirst=clamp(bio.thirst+(active ? .0017 : .0006));
@@ -522,18 +548,34 @@ function stepDudeogi(s,g,props,blocks,event){
   if(!spot){if(a&&a.mode!=='rest')resting();g.dudeogiRetry=t+DUDEOGI.RETRY;return;}
   delete g.dudeogiRetry;
   if(!a){
-   g.dudeogi={...spot,mode:active?'idle':'rest',since:t,at:t,layout:s.layoutRevision,
+   g.dudeogi={...spot,mode:active?'idle':'sleep',since:t,at:t,layout:s.layoutRevision,
     heading:dudeogiRoll(s,t,31)<.5?-1:1,scans:0,bio:{thirst:.36,hunger:.34}};
   }else{
    a.x=spot.x;a.y=spot.y;a.layout=s.layoutRevision;delete a.from;delete a.movedAt;
-   resting();
+   dudeogiMode(s,a,active?'rest':'sleep');
   }
   return;
  }
- if(!active||playerNear(s,a)||a.mode==='leave'){
-  if(a.mode!=='rest')resting();
+ if(!active){
+  if(a.mode!=='sleep')dudeogiMode(s,a,'sleep');
   return;
  }
+ if(a.mode==='sleep'||a.mode==='leave'){
+  dudeogiMode(s,a,'wake');
+  return;
+ }
+ if(a.mode==='wake'){
+  if(t-a.since>=DUDEOGI.WAKE){dudeogiMode(s,a,'idle');a.scans=0;}
+  return;
+ }
+ const yielding=a.mode==='walk'&&a.destination?.mode==='idle';
+ if(!yielding&&playerNear(s,a)){
+  if(a.mode==='rub'){resting();return;}
+  if(a.mode!=='alert'){dudeogiMode(s,a,'alert');return;}
+  if(t-a.since>=DUDEOGI.ALERT&&!yieldDudeogiPath(s,a,terrain()))a.since=t;
+  return;
+ }
+ if(a.mode==='alert'){dudeogiMode(s,a,'idle');a.scans=0;return;}
  if(a.mode==='rest'){
   if(t-a.since<DUDEOGI.REST)return;
   dudeogiMode(s,a,'idle');a.scans=0;
@@ -559,7 +601,8 @@ function stepDudeogi(s,g,props,blocks,event){
  if(a.mode==='walk'){
   const q=a.route[0],d=distance(a,q),f=Math.min(1,DUDEOGI.STEP/Math.max(.0001,d));
   const next={x:lerp(a.x,q.x,f),y:lerp(a.y,q.y,f)};
-  if(!dudeogiClear(s,next,boxes)||!mouseCanTravel(a,next,boxes)||playerNear(s,next)){
+  if(!dudeogiClear(s,next,boxes)||!mouseCanTravel(a,next,boxes)||
+   (yielding?!dudeogiCanStepPastFriends(s,a,next):playerNear(s,next))){
    resting();return;
   }
   a.heading=direction(a,next,a.heading);
@@ -571,6 +614,7 @@ function stepDudeogi(s,g,props,blocks,event){
   const target=a.destination;
   dudeogiMode(s,a,target.mode);
   Object.assign(a,target);
+  if(yielding)a.scans=0;
   return;
  }
  const shoots=Bamboo.liveShoots(s).filter(q=>!decor.some(box=>pointInBox(q,box)));
@@ -611,12 +655,20 @@ function dudeogiPose(s,a,fraction=0,still=false){
  const q=moving&&!still?{x:lerp(a.from.x,a.x,fraction),y:lerp(a.from.y,a.y,fraction)}:a;
  const action=moving&&fraction<.93?'walk':a.mode,beat=Math.sin((t-a.at)*Math.PI*2);
  const feeding=action==='drink'||action==='eat';
- const frame=action==='walk'&&!still?art.walk[Math.floor((t-a.at)*4)%2]:(feeding?art.sniff:art[action]??art.idle);
+ const looking=action==='alert';
+ const frame=action==='walk'&&!still?art.walk[Math.floor((t-a.at)*4)%2]:
+  feeding?art.sniff:looking?art.rub:art[action]??art.idle;
  const rub=action==='rub'&&!still?(1-Math.cos(age*Math.PI*2*1.2))*.5:0;
  const hop=action==='startle'&&!still&&age<.68?Math.sin(Math.PI*age/.68):0;
- return {x:q.x,y:q.y,heading:a.heading,frame,rub,hop,feeding:feeding&&!still ? .5-.5*Math.cos(age*Math.PI*4) : 0,
-  bob:action==='walk'&&!still?Math.abs(beat)*.044:0,
-  alpha:clamp((t-a.at+1)/2)};
+ const sleep=action==='sleep'?(still?1:smooth(clamp(age/.7))):
+  action==='wake'&&!still?1-smooth(clamp(age/.6)):0;
+ const stretch=action==='wake'&&!still?Math.sin(Math.PI*clamp((age-.45)/1.25)):0;
+ const breathing=still?0:sleep*(.5+.5*Math.sin(t*1.7));
+ const sip=action==='drink'&&!still?(.5-.5*Math.cos(age*Math.PI*2))**2:0;
+ const chew=action==='eat'&&!still?(.5-.5*Math.cos(age*Math.PI*6))**2:0;
+ const glance=looking&&!still?Math.sin(age*Math.PI)*.06:0;
+ return {x:q.x,y:q.y,heading:a.heading,frame,rub,hop,sleep,stretch,breathing,sip,chew,glance,
+  bob:action==='walk'&&!still?Math.abs(beat)*.044:0,alpha:clamp((t-a.at+1)/2)};
 }
 const frozen=(s,a)=>a.freeze>s.worldTick||s.weather.wind>=STICK.WIND;
 
@@ -633,7 +685,7 @@ function validate(s){
  const destination=q=>q&&heading(q.heading)&&
   (q.mode==='sniff'&&(q.shoot===undefined||Bamboo.isShoot(q.shoot))||
    q.mode==='rub'&&Number.isSafeInteger(q.culm)&&q.culm>=0&&q.culm<4096||
-   q.mode==='drink'||
+   q.mode==='drink'||q.mode==='idle'||
    q.mode==='eat'&&(Bamboo.isShoot(q.shoot)&&q.fern===undefined||q.shoot===undefined&&World.BambooFerns.is(q.fern)));
  const npcValid=d===undefined||d&&inside(d,scoutArea)&&DUDEOGI_POSES.has(d.mode)&&heading(d.heading)&&tick(d.at)&&tick(d.since)&&
   d.at<=d.since&&d.since<=t&&tick(d.layout)&&d.layout<=s.layoutRevision&&tick(d.scans)&&d.scans<=2&&

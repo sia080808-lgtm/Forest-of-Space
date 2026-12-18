@@ -93,6 +93,9 @@ test('a friend eats a bamboo shoot: the shoot drains, 영양 rises by what it lo
  delete p.objectTask;delete p.walkPlan;
  let nutrition=0,fed=0,label='';
  for(let i=0;i<240;i++){
+  // This balance belongs to the friend; the resident's foraging is checked in bamboo-life.test.cjs.
+  const resident=F.BambooLife.dudeogi(s);
+  if(resident?.bio)resident.bio.hunger=0;
   s=F.step(s);
   const t=p.objectTask;
   if(t&&B.isShoot(t.object)&&p.motion?.tick===s.worldTick&&p.motion.nutrition>0){
