@@ -1,3 +1,12 @@
+# 2026-12-18 · v1.3.126 친구의 단골 쉼터
+
+- FOREST-BAMBOO-REGULARS · Codex · `codex/bamboo-regulars` · 기능 기준 [PR #357](https://github.com/sia080808-lgtm/Forest-of-Space/pull/357) `ff85c3a73a7ac88cb369744baa6cc55281393581` · 기능 커밋 `fe31eae36350c64a81093eca6c5060618d68eb35`. Android 1.3.126, versionCode 312.
+- 친구별 대잎 처마와 바위 곁 평상에 실제로 앉은 횟수를 ID로 기억한다. 세 번 이용한 쉼터는 비어 있고 걸어서 갈 수 있을 때 우선하며, 이동 후 새 위치로 찾아간다. 보관 중에는 다른 자리로 가고, 복원 시 기억을 다시 쓴다. 친구 카드의 기존 단골 자리 버튼으로 현재 위치를 볼 수 있다.
+- [오늘의 숲 자동 연동](docs/TODAY_FOREST_AUTO_LINK.md)은 옮겨 둔 단골 쉼터에 처음 다시 앉았거나 다른 날 처음 다시 앉았을 때 실제 착석 위치를 기록한다. 방향만 뒤집은 경우는 이동으로 세지 않는다. 같은 날의 일반 재방문은 따로 올리지 않으며 기존 날씨·합석 소식은 이어진다.
+- 관련 Node 검사 46개와 DOM UI 검사 41개 통과. 모바일 Chromium 일반 월드에서 v1.3.125와 같은 저장을 비교했다. 기존판은 가까운 평상에, 후보판은 옮긴 단골 처마에 앉았다. 오늘의 숲 기록을 터치해 카메라가 착석 위치로 이동함을 확인했다. 보관·복원, 좌우 반전, 중복 방지, 기존 날씨·우선 돌봄의 검수도 진행했다. Android 실기기와 서명 APK는 후속 릴리스에서 확인한다.
+
+---
+
 # 2026-12-18 · v1.3.125 비 오는 대숲
 
 - FOREST-BAMBOO-RAIN-REST · Codex · `codex/bamboo-rain-rest` · 기준 main `c7881456d38b11fd9d21f3e64255f2e6d84257fe` · 기능 커밋 `2f3c807a22e9defdfea4be9d38048f8f4d5b563f`. Android 1.3.125, versionCode 311.
