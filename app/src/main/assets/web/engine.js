@@ -42,7 +42,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.126', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.127', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -820,6 +820,9 @@ function applyBenches(s,records,ids){
  Friendship.cancel(s);Social.invalidate(s);
  s.world.bambooBenches=records;
  for(const p of s.individuals)if(ids.includes(p.stroll?.bambooBench)){
+  const t=p.stroll,updated=records.find(row=>row.id===t.bambooBench);
+  if(t.arrivedAt==null&&!t.benchWeather&&!updated?.stored&&p.bambooRegular?.[t.bambooBench]?.visits>=3)
+   p.areaWalkAfter=s.worldTick;
   delete p.stroll;delete p.walkPlan;delete p.motion;
   if(p.action==='rest')p.action='wander';
   p.nextObjectChoice=s.worldTick;

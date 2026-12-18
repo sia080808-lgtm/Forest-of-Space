@@ -4945,6 +4945,25 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.globalAlpha=1;
    c.drawImage(art,(g.x-g.w/2)*w,(g.y-g.h/2)*h,g.w*w,g.h*h);
   }
+  const Life=Forest.BambooLife,tracks=Life?.tracks(s);
+  const fraction=this.inspector?.momentFrame?this.inspector.fraction:
+   Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
+  for(const mark of tracks??[]){
+   if(!overlapsView(view,mark.x-.018,mark.y-.016,mark.x+.018,mark.y+.016)||rootCovered?.(mark))continue;
+   const age=s.worldTick+fraction-mark.at;
+   if(age<0||age>=Life.TRACK.LIFE)continue;
+   c.save();
+   c.translate(mark.x*w,mark.y*h);
+   c.scale(w,h/1.6);c.rotate(mark.angle);
+   c.globalAlpha=.57*(1-age/Life.TRACK.LIFE)**1.4;
+   c.fillStyle='#5b4c3b';
+   c.beginPath();
+   c.ellipse(.004,-.005,.0046,.0028,.22,0,Math.PI*2);
+   c.moveTo(.001,.004);
+   c.ellipse(-.004,.004,.005,.0028,-.19,0,Math.PI*2);
+   c.fill();
+   c.restore();
+  }
   for(const stem of stems??B.stems(s)){
    if(C.gone.has(stem.id))continue;
    const down=C.fallen.get(stem.id);

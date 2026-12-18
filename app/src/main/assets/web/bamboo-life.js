@@ -25,6 +25,7 @@ const MOUSE=Object.freeze({
  FEED_FOOT_Y:.004,TURN_SECONDS:.21,
  DAY_MIN:60,DAY_SPAN:60
 });
+const TRACK=Object.freeze({STEP:.031,LIFE:36,WET_SOIL:105,MAX:36});
 const CATALOG=Object.freeze({
  'lower-stick-insect':Object.freeze({
   name:'대벌레',classification:'Ramulus 계열 · 대벌레목 대벌레과',art:'assets/forest/regions/bamboo-grove/sprites/stick-insect.webp',
@@ -226,8 +227,28 @@ function beginMouseLeg(s,a,q){
  a.tx=q.x;a.ty=q.y;a.walk=MOUSE.WALK;
 }
 
+function trackMouse(s,g,a,q,t,boxes){
+ const length=distance(a,q);
+ if(length<1e-8)return;
+ const angle=Math.atan2((q.y-a.y)*1.6,q.x-a.x);
+ let next=a.trackNext??TRACK.STEP/2;
+ const tracks=g.tracks??=[];
+ for(;next<=length;next+=TRACK.STEP){
+  const fraction=next/length,point={x:lerp(a.x,q.x,fraction),y:lerp(a.y,q.y,fraction)};
+  if(!boxes.some(box=>pointInBox(point,box))&&!World.inWater(s,point)&&!World.streamFlooded(s,point))
+   tracks.push({...point,angle,at:t});
+ }
+ a.trackNext=Math.min(TRACK.STEP,next-length);
+ if(tracks.length>TRACK.MAX)tracks.splice(0,tracks.length-TRACK.MAX);
+}
+
 function stepMouse(s,g,t,placed,event){
  const live=World.areaOpen(s,'lower')&&!wet(s);
+ const rainEnd=s.weather.lastRainEnd;
+ const damp=live&&rainEnd>=0&&t>=rainEnd&&t-rainEnd<TRACK.WET_SOIL&&
+  !['rain','snow','storm'].includes(s.weather.kind);
+ if(!damp)delete g.tracks;
+ else if(g.tracks)g.tracks=g.tracks.filter(mark=>t-mark.at<TRACK.LIFE);
  g.hides=g.hides.filter(h=>h.until>t);
  if(!live){g.mouse.length=0;return;}
  const shoots=Bamboo.liveShoots(s);
@@ -270,6 +291,7 @@ function stepMouse(s,g,t,placed,event){
    }
    if(a.leg)a.leg.layout=s.layoutRevision??0;
    const q=mouseLegPosition(a,1);
+   if(damp)trackMouse(s,g,a,q,t,blocks());else delete a.trackNext;
    a.heading??=a.tx<a.x?-1:1;
    a.x=q.x;a.y=q.y;
    if(--a.walk===0)delete a.leg;
@@ -299,6 +321,7 @@ function step(s,placed,event){
 }
 const sticks=s=>s.world?.bambooLife?.stick??[];
 const mice=s=>s.world?.bambooLife?.mouse??[];
+const tracks=s=>s.world?.bambooLife?.tracks??[];
 const frozen=(s,a)=>a.freeze>s.worldTick||s.weather.wind>=STICK.WIND;
 
 function validate(s){
@@ -322,11 +345,15 @@ function validate(s){
     (a.leg.layout===undefined||tick(a.leg.layout)))&&
    (a.goal===undefined||a.goal&&inside(a.goal,mouseArea)&&heading(a.goal.heading))&&
    (a.shoot===undefined||typeof a.shoot==='string')&&
+   (a.trackNext===undefined||num(a.trackNext)&&a.trackNext>=0&&a.trackNext<=TRACK.STEP)&&
    (a.until===undefined||tick(a.until)&&a.until<=t+MOUSE.DAY_MIN+MOUSE.DAY_SPAN))&&
+  (g.tracks===undefined||Array.isArray(g.tracks)&&g.tracks.length<=TRACK.MAX&&
+   g.tracks.every(mark=>mark&&inside(mark,mouseArea)&&tick(mark.at)&&mark.at<=t&&
+    num(mark.angle)&&Math.abs(mark.angle)<=Math.PI))&&
   g.hides.every(h=>inside(h,mouseArea)&&tick(h.until)&&h.until<=t+MOUSE.HIDE);
  if(!ok)throw Error('대숲 이웃 기록을 확인해 주세요.');
  return true;
 }
 
-return {STICK,MOUSE,CATALOG,step,sticks,mice,frozen,validate,openGround,mousePose,mouseFeeding};
+return {STICK,MOUSE,TRACK,CATALOG,step,sticks,mice,tracks,frozen,validate,openGround,mousePose,mouseFeeding};
 });
