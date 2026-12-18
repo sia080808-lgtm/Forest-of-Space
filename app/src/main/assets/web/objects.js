@@ -980,7 +980,22 @@ function regionalMeadowSafe(s,q,pools=MeadowPuddles.active(s)){
   !pools.some(z=>Math.hypot((q.x-z.x)/(z.rx+.025),(q.y-z.y)/(z.ry+.018))<1);
 }
 const meadowWindbreak=(s,q)=>Grass.windCover(s,q)>=.17;
+const REGULAR_BENCH_VISITS=3,MAX_BENCH_VISITS=99;
+const regularBench=(p,id)=>{
+ const visit=p?.bambooRegular?.[id];
+ return visit?.visits>=REGULAR_BENCH_VISITS?visit:null;
+};
+const benchMoved=(site,visit)=>Math.hypot(site.x-visit.x,(site.y-visit.y)*1.6)>.008;
 function regionalFavorite(s,p){
+ if(p?.bambooRegular){
+  const Space=dep('spatial');
+  const choices=Bamboo.benchSites(s).filter(site=>regularBench(p,site.id)).sort((a,b)=>
+   p.bambooRegular[b.id].visits-p.bambooRegular[a.id].visits||p.bambooRegular[b.id].at-p.bambooRegular[a.id].at);
+  for(const site of choices){
+   const seat=Bamboo.benchSeats(site).find(q=>Space.walkable(s,q,p.id));
+   if(seat)return {label:site.name,point:{x:seat.x,y:seat.y}};
+  }
+ }
  const point=p?.meadowShelter;
  if(point?.visits>=2&&regionalMeadowSafe(s,point)&&dep('spatial').walkable(s,point,p.id))
   return {label:REGIONAL_VISITS.lee.label,point:{x:point.x,y:point.y}};
@@ -1008,19 +1023,23 @@ function bambooBenchGoal(s,p,weather,joining){
  if(s.weather.wind>=34)return null;
  const Space=dep('spatial');
  const seats=Bamboo.benchSites(s).flatMap(site=>{
+  const visit=regularBench(p,site.id);
+  const reach=weather==='rain' ? .72 : visit ? Math.max(site.reach,benchMoved(site,visit)?2.2:1.38) : site.reach;
   if(weather==='rain'&&site.id!==Bamboo.EAVES||weather==='heat'&&site.id!==Bamboo.ROCK_BENCH||
-     Space.distance(p,site)>(weather==='rain' ? .72 : site.reach))return [];
+     Space.distance(p,site)>reach)return [];
   const host=weather&&s.individuals.find(q=>q!==p&&q.stroll?.bambooBench===site.id&&affinity(s,p,q)>=AFFINITY.familiar&&
    Bamboo.seatedBench(s,q)&&q.stroll.arrivedAt+q.stroll.linger-s.worldTick>=8&&Space.distance(p,q)<.37);
   if(joining&&!host)return [];
-  return Bamboo.benchSeats(site).map(q=>({...q,regionalFace:q.x<site.x?1:-1,...(host?{benchHost:host.id}:{})}));
- }).sort((a,b)=>Number(!!b.benchHost)-Number(!!a.benchHost)||Space.distance(p,a)-Space.distance(p,b));
+  return Bamboo.benchSeats(site).map(q=>({seat:{...q,regionalFace:q.x<site.x?1:-1,...(host?{benchHost:host.id}:{})},visit}));
+ }).sort((a,b)=>Number(!!b.seat.benchHost)-Number(!!a.seat.benchHost)||
+  (b.visit?.visits??0)-(a.visit?.visits??0)||(b.visit?.at??0)-(a.visit?.at??0)||Space.distance(p,a.seat)-Space.distance(p,b.seat));
+ const budget=seats.some(row=>row.visit)?4:2;
  let attempts=0;
- for(const q of seats){
+ for(const {seat:q} of seats){
   if(Space.distance(p,q)<.08||s.individuals.some(other=>other!==p&&other.active&&!other.mounted&&
    (other.stroll?.bambooBench===q.bambooBench&&other.stroll.bambooSeat===q.bambooSeat||
     Space.distance(other,q)<.42*(Space.diameter(other)+Space.diameter(p)))))continue;
-  if(attempts++>=2)return null;
+  if(attempts++>=budget)return null;
   if(Space.walkable(s,q,p.id)&&Space.route(s,p,q,p.id,true))return q;
  }
  return null;
@@ -1108,8 +1127,28 @@ function regionalLabel(p){
  return Bamboo.benchDesign(p.stroll?.bambooBench)?.name??
   (p.stroll?.stormClearing?'그늘 대숲 빈터':REGIONAL_VISITS[p.stroll?.regional]?.label);
 }
+function recordBambooSeat(s,p,event){
+ const t=p.stroll,site=!t.benchNoted&&Bamboo.seatedBench(s,p);
+ if(!site)return;
+ t.benchNoted=true;
+ const regular=(p.bambooRegular??={}),before=regular[site.id],familiar=regularBench(p,site.id);
+ const moved=familiar&&benchMoved(site,familiar);
+ const day=dep('environment').DAY_SECONDS;
+ const returned=familiar&&Math.floor(familiar.at/day)<Math.floor(s.worldTick/day);
+ regular[site.id]={visits:Math.min(MAX_BENCH_VISITS,(before?.visits??0)+1),x:site.x,y:site.y,at:s.worldTick};
+ const Rec=dep('recruitment'),name=Rec.josa(p.name,'이','가'),target=Rec.josa(site.name,'을','를');
+ const host=t.benchHost&&s.individuals.find(q=>q.id===t.benchHost&&Bamboo.seatedBench(s,q)?.id===site.id);
+ if(familiar&&!moved&&!returned&&!host&&!t.benchWeather)return;
+ const text=moved?'옮겨 둔 '+target+' 다시 찾았어요.':returned?'단골 쉼터인 '+target+' 다시 찾았어요.':
+  host?site.name+'에서 '+Rec.josa(host.name,'과','와')+' 잠깐 나란히 앉았어요.':
+  t.benchWeather==='rain'&&Bamboo.lightRain(s)?'대잎 처마에서 비를 피했어요.':
+  t.benchWeather==='heat'?'바위 곁 평상 그늘에서 더위를 식혔어요.':site.name+'에 앉아 잠깐 쉬었어요.';
+ event(s,moved||returned?'favorite-place':'trail',name+' '+text,
+  {individual:p.id,viewPoint:{x:t.x,y:t.y},region:t.areaVisit});
+}
 function regionalArrival(s,p,event){
  const t=p.stroll,visit=REGIONAL_VISITS[t?.regional];
+ if(t?.bambooBench){recordBambooSeat(s,p,event);return;}
  if(!visit||t.arrivedAt!==s.worldTick)return;
  if(visit.season){
   const marker=s.world.regionalSeasons?.[t.regional],cal=dep('environment').calendar(s);
@@ -1122,16 +1161,13 @@ function regionalArrival(s,p,event){
   log.lookedAt=s.worldTick;
  }
  const name=dep('recruitment').josa(p.name,'이','가');
- const bench=Bamboo.benchDesign(t.bambooBench);
- const host=t.benchHost&&s.individuals.find(q=>q.id===t.benchHost&&Bamboo.seatedBench(s,q)?.id===t.bambooBench);
- const text=host?bench.name+'에서 '+dep('recruitment').josa(host.name,'과','와')+' 잠깐 나란히 앉았어요.':
-  t.benchWeather==='rain'&&Bamboo.lightRain(s)?'대잎 처마에서 비를 피했어요.':
-  t.benchWeather==='heat'?'바위 곁 평상 그늘에서 더위를 식혔어요.':bench?bench.name+'에 앉아 잠깐 쉬었어요.':
-  t.stormClearing?'쓰러진 줄기를 피해 그늘 대숲 빈터에 머물렀어요.':visit.past;
+ const text=t.stormClearing?'쓰러진 줄기를 피해 그늘 대숲 빈터에 머물렀어요.':visit.past;
  event(s,visit.season?'world':'trail',name+' '+text,{individual:p.id,viewPoint:{x:t.x,y:t.y},region:t.areaVisit});
 }
 function areaOuting(s,p,rng){
- if(!World.areaOpen(s,'creek')&&!World.areaOpen(s,'lower')||!strollWeather(s)||s.weather.wind>=40||s.worldTick<(p.areaWalkAfter??0))return null;
+ if(!strollWeather(s)||s.weather.wind>=40||s.worldTick<(p.areaWalkAfter??0))return null;
+ if(!World.areaOpen(s,'creek')&&!World.areaOpen(s,'lower')&&
+    !(p.bambooRegular&&Bamboo.benchSites(s).some(site=>regularBench(p,site.id))))return null;
  const current=lifeArea(s,p);
  if(!current)return null;
  p.areaWalkAfter=s.worldTick+50+Math.floor(rng(s,'behavior')*31);
@@ -2392,6 +2428,13 @@ function validate(s){
       task.stairSeatedAt<task.since||task.stairSeatedAt>s.worldTick))
    throw Error('고성 계단에서 함께 쉬는 기록을 확인해 주세요.');
   const stroll=p.stroll,regular=p.meadowShelter;
+  const bamboo=p.bambooRegular;
+  if(bamboo!==undefined&&(!bamboo||typeof bamboo!=='object'||Array.isArray(bamboo)||
+   Object.entries(bamboo).some(([id,entry])=>!Bamboo.isBench(id)||!World.inside(s,entry,World.travelBounds(s))||
+    !Number.isSafeInteger(entry.visits)||entry.visits<1||entry.visits>MAX_BENCH_VISITS||
+    !Number.isSafeInteger(entry.at)||entry.at<0||entry.at>s.worldTick))||
+    stroll?.benchNoted!==undefined&&(stroll.benchNoted!==true||stroll.regional!=='bamboo-bench'||stroll.arrivedAt==null))
+   throw Error('단골 쉼터 기록을 확인해 주세요.');
   const resume=stroll?.benchResume;
   if(stroll?.benchWeather!==undefined&&((stroll.benchWeather==='rain'?Bamboo.EAVES:
     stroll.benchWeather==='heat'?Bamboo.ROCK_BENCH:null)!==stroll.bambooBench||stroll.regional!=='bamboo-bench')||

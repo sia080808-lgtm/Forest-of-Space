@@ -42,7 +42,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.125', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.126', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -511,7 +511,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
    !Vit.sleepTime(s,p)&&!Object.values(Obj.needs(p)).some(Boolean)&&MeadowGobi.watchPlay(s,p);
   const watchMotion=gobiWatch?{kind:'rest',distance:0,quietSeat:true,gobiWatch}:null;
   const walk=beforeStroll||pause||carpPause||crossingMotion||watchMotion?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
-  if(walk?.arrived&&stroll?.regional)Obj.regionalArrival(s,p,event);
+  if(stroll?.bambooBench?walk?.kind==='rest':walk?.arrived&&stroll?.regional)Obj.regionalArrival(s,p,event);
   if(stroll&&(carpPause||gobiWatch||crossingMotion))stroll.deadline++;
   if(gobiWatch?.finished)event(s,'gobi-watch',Rec.josa(p.name,'이','가')+' 억새숲에서 더피들이 노는 모습을 구경했어요.',{
    individual:p.id,viewPoint:{x:(p.x+gobiWatch.point.x)/2,y:(p.y+gobiWatch.point.y)/2}
@@ -2107,7 +2107,7 @@ function welcomeNeolbi(s){
  const p={...clone(s.individuals[0]),id,species:'neolbi',name:'엘레판',B:45,Q:0,V:0,energy:70,mood:70,nutrition:50,vit:2,damage:0,burden:0,wetSeconds:0,x:.5,y:.55,xp:0,growthSeconds:0,mounted:false,active:false,action:'wander',actionSeconds:0,target:null,drinkCycle:false,first:{},personality:personality(id),sources:{rain:0,other:0,unknown:0}};
  for(const k of ['parentId','generation','sporeSac','sporeStored','sporeSeconds','perchTree','perchAfter','stroll','walkPlan','motion','firstLife','hangout','canopy','canopyProgress','canopyClosing','socialUntil','socialRole','customName','objectTask','objectWait','objectNeeds','objectContact','carriedLeaf','bundleTrip','bundleAfter','rootLitter','nextObjectChoice','lastObject','lastMeadowVisit','litterRouteRetry','objectDebug','objectArrived','skill','skillRest','skillDay','skillHold','mendedAt','brushedAt','guideTo','madiCare','warmVisit','warmReturnAt','heatSince','heatAfter','rainCompostExposure','rainCompostEpoch'])delete p[k];
  delete p.playerShelterHelp;
- delete p.areaMemories;delete p.areaWalkAfter;delete p.meadowShelter;delete p.creekFavorites;
+ delete p.areaMemories;delete p.areaWalkAfter;delete p.meadowShelter;delete p.creekFavorites;delete p.bambooRegular;
  s.individuals.push(p);for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])p[k]=0;p.wetRecovery=p.leafRecovery=false;delete p.weatherExposure;delete p.protectedBy;event(s,'welcome','엘레판이 숲에 찾아왔어요. 친구 목록에서 정원에 들일 수 있어요.',{individual:id,arrivalWater:35});return true;
 }
 

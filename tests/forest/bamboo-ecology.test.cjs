@@ -32,6 +32,88 @@ function stepUntil(s,done,limit=40){
  return false;
 }
 
+function readyForBench(s,kind,point,advance=24){
+ s.worldTick+=advance;
+ const p=s.individuals[0],rain=kind==='rain';
+ Object.assign(s.weather,{kind:rain?'rain':'cloud',intensity:rain?35:0,wind:8,
+  remaining:240,transition:0});
+ Object.assign(s.climate,{T:61,L:56});
+ Object.assign(p,{...point,B:56,Q:0,energy:85,nutrition:74,burden:0,wetFilm:0,wetRecovery:false,leafRecovery:false,
+  action:'wander',shelter:{phase:'outside',since:s.worldTick},nextObjectChoice:0,areaWalkAfter:0});
+ for(const k of ['motion','walkPlan','stroll','objectNeeds','objectTask','objectWait','heatSince','guideTo','skill','skillHold','shelterRequest'])delete p[k];
+ return p;
+}
+
+function practiceEaves(){
+ const {s,p,roof}=weatherBenches('rain'),start={x:roof.x+.245,y:roof.y+.084};
+ for(let visit=1;visit<=3;visit++){
+  if(visit>1)readyForBench(s,'rain',start);
+  a.ok(stepUntil(s,()=>B.seatedBench(s,p)?.id===B.EAVES&&p.motion?.kind==='rest'),'training visit '+visit);
+  a.equal(p.bambooRegular[B.EAVES].visits,visit);
+  a.equal(!!F.Objects.regionalFavorite(s,p),visit===3);
+  F.step(s);
+  a.equal(p.bambooRegular[B.EAVES].visits,visit,'each sitting counts once');
+ }
+ return {s,p,roof};
+}
+
+test('a learned favorite survives reload, finds its new anchor and records one real revisit',()=>{
+ const {s,p}=practiceEaves(),origin={x:1.46,y:-.96},moved={x:.93,y:-.82,flip:true};
+ readyForBench(s,'calm',origin);
+ const relocated=F.transaction(s,next=>F.layout(next,{[B.EAVES]:moved}),()=>true);
+ const trained=F.migrate(relocated),learner=trained.individuals[0];
+ a.deepEqual(learner.bambooRegular,p.bambooRegular);
+ const newcomer=F.clone(trained),withoutMemory=newcomer.individuals[0];
+ delete withoutMemory.bambooRegular;
+ a.ok(stepUntil(newcomer,()=>withoutMemory.stroll?.bambooBench));
+ a.equal(withoutMemory.stroll.bambooBench,B.ROCK_BENCH,'without visits the nearer seat stays the default');
+ a.ok(stepUntil(trained,()=>learner.stroll?.bambooBench));
+ a.equal(learner.stroll.bambooBench,B.EAVES);
+ a.equal(learner.stroll.arrivedAt,undefined);
+ a.ok(!trained.events.some(e=>e.type==='favorite-place'&&e.text.includes('옮겨 둔')));
+ const earlier=F.clone(learner.bambooRegular[B.EAVES]);
+ const stopped=F.transaction(trained,draft=>F.storeObject(draft,B.EAVES),()=>true);
+ F.step(stopped);
+ a.deepEqual(stopped.individuals[0].bambooRegular[B.EAVES],earlier);
+ a.ok(!stopped.events.some(e=>e.type==='favorite-place'&&e.text.includes('옮겨 둔')));
+ a.ok(stepUntil(trained,()=>B.seatedBench(trained,learner)?.id===B.EAVES&&learner.motion?.kind==='rest'));
+ a.equal(learner.bambooRegular[B.EAVES].visits,earlier.visits+1);
+ a.deepEqual({x:learner.bambooRegular[B.EAVES].x,y:learner.bambooRegular[B.EAVES].y},{x:moved.x,y:moved.y});
+ const returned=Today.collect(trained).history.find(x=>x.text.includes('옮겨 둔 대잎 처마를 다시 찾았어요'));
+ a.deepEqual(returned.target,{point:{x:learner.stroll.x,y:learner.stroll.y},trail:true});
+ const reloaded=F.migrate(trained),same=reloaded.individuals[0];
+ F.step(reloaded);
+ a.equal(same.bambooRegular[B.EAVES].visits,learner.bambooRegular[B.EAVES].visits);
+ readyForBench(reloaded,'calm',origin);
+ const ordinarySameDay=reloaded.events.filter(e=>e.type==='trail'&&e.text.includes('대잎 처마에 앉아 잠깐 쉬었어요')).length;
+ a.ok(stepUntil(reloaded,()=>B.seatedBench(reloaded,same)?.id===B.EAVES&&same.motion?.kind==='rest'));
+ a.equal(reloaded.events.filter(e=>e.text.includes('옮겨 둔')).length,1);
+ a.equal(reloaded.events.filter(e=>e.type==='trail'&&e.text.includes('대잎 처마에 앉아 잠깐 쉬었어요')).length,ordinarySameDay);
+});
+
+test('storing a favorite keeps its memory while another shelter is used; mirror-only stays are ordinary',()=>{
+ let {s,roof}=practiceEaves();
+ const start={x:1.46,y:-.96};
+ readyForBench(s,'calm',start);
+ s=F.transaction(s,next=>F.storeObject(next,B.EAVES),()=>true);
+ let p=s.individuals[0];
+ const kept=F.clone(p.bambooRegular[B.EAVES]);
+ a.equal(F.Objects.regionalFavorite(s,p),null);
+ a.ok(stepUntil(s,()=>B.seatedBench(s,p)?.id===B.ROCK_BENCH&&p.motion?.kind==='rest'));
+ a.deepEqual(p.bambooRegular[B.EAVES],kept);
+ readyForBench(s,'calm',start);
+ s=F.transaction(s,next=>F.unstoreObject(next,B.EAVES,{x:roof.x,y:roof.y,flip:true}),()=>true);
+ p=s.individuals[0];
+ a.equal(F.Objects.regionalFavorite(s,p).label,'대잎 처마');
+ a.ok(stepUntil(s,()=>B.seatedBench(s,p)?.id===B.EAVES&&p.motion?.kind==='rest'));
+ a.ok(!s.events.some(e=>e.text.includes('옮겨 둔')));
+ readyForBench(s,'calm',start,1200);
+ a.ok(stepUntil(s,()=>B.seatedBench(s,p)?.id===B.EAVES&&p.motion?.kind==='rest'));
+ a.ok(Today.collect(s).history.some(e=>e.text.includes('단골 쉼터인 대잎 처마를 다시 찾았어요')));
+ a.ok(F.welcomeNeolbi(s));
+ a.equal(s.individuals.at(-1).bambooRegular,undefined);
+});
+
 test('the two movable shelters offer different weather stays and Today records actual seating',()=>{
  for(const [kind,id,line] of [['rain',B.EAVES,'비를 피했어요'],['sun',B.ROCK_BENCH,'더위를 식혔어요']]){
   const {s,p}=weatherBenches(kind);
@@ -252,7 +334,6 @@ test('a v1.3.111 save keeps closely planted approach trees and grove litter on u
 });
 
 test('the entrance eaves and deep rock bench are reached and used by normal walkers',()=>{
- const Today=require('../../app/src/main/assets/web/today');
  const start=grove();
  const sites=B.benchSites(start);
  a.deepEqual(sites.map(site=>site.name),['대잎 처마','바위 곁 평상']);
@@ -271,7 +352,9 @@ test('the entrance eaves and deep rock bench are reached and used by normal walk
   a.equal(p.stroll?.bambooBench,site.id);
   const goal=B.benchSeats(site)[p.stroll.bambooSeat];
   a.ok(F.Space.distance(p,goal)<.001);
+  a.equal(p.bambooRegular,undefined,'walking to a seat does not teach it yet');
   a.equal(F.Objects.strollPose(s,p).pose,'sit');
+  F.step(s);
   a.ok(Today.collect(s).history.some(story=>story.text.includes(site.name)&&story.target?.trail));
   const saved=F.migrate(F.clone(s));
   a.deepEqual(saved.individuals[0].stroll,p.stroll);
