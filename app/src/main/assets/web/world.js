@@ -344,6 +344,14 @@ const fernStage=p=>{
  return age>=fernDryAge(p)?3:age>=FERN_MATURE?2:age>=FERN_YOUNG?1:0;
 };
 const fernDryProgress=p=>Math.max(0,Math.min(1,(fernAge(p)-fernDryAge(p))/FERN_DAY));
+const FERN_GRAZE_MAX=.36,FERN_GRAZE_RECOVERY=480;
+const fernGraze=(s,p)=>Math.max(0,(p.grazed??0)-Math.max(0,s.worldTick-(p.grazedAt??s.worldTick))/FERN_GRAZE_RECOVERY);
+function takeFernLeaves(s,p,amount){
+ if(!p||p.stored||p.dormant||fernStage(p)!==2)return 0;
+ const previous=fernGraze(s,p),bite=Math.max(0,Math.min(amount,FERN_GRAZE_MAX-previous));
+ if(bite>0){p.grazed=previous+bite;p.grazedAt=s.worldTick;}
+ return bite;
+}
 const bambooFerns=s=>s.world?.bambooFerns??[];
 function bambooFernGrowth(s,getFootprints){
  if(!areaOpen(s,'lower'))return;
@@ -356,6 +364,7 @@ function bambooFernGrowth(s,getFootprints){
   else {
    footprints??=getFootprints?.()??[];
    Object.assign(fern,fernSporeLanding(s,fern,records,footprints),{growthAge:0});
+   delete fern.grazed;delete fern.grazedAt;
   }
  }
 }
@@ -427,6 +436,9 @@ function validateBambooFerns(s){
   new Set(records.map(p=>p?.id)).size!==records.length||records.some(p=>
    !p||!bambooFernId(p.id)||!bambooFernSite(owned,p)||typeof p.flip!=='boolean'||
    p.growthAge!==undefined&&(!Number.isSafeInteger(p.growthAge)||p.growthAge<0||p.growthAge>=fernDryAge(p)+FERN_DAY)||
+   (p.grazed===undefined)!==(p.grazedAt===undefined)||
+   p.grazed!==undefined&&(!Number.isFinite(p.grazed)||p.grazed<0||p.grazed>FERN_GRAZE_MAX+1e-9||
+    !Number.isSafeInteger(p.grazedAt)||p.grazedAt<0||p.grazedAt>s.worldTick)||
    p.dormant!==undefined&&(p.dormant!==true||p.stored)||
    p.stored!==undefined&&p.stored!==true))throw Error('고사리 배치 기록을 확인해 주세요.');
 }
@@ -469,6 +481,7 @@ function seedBambooFerns(s){
 const BambooFerns=Object.freeze({ids:BAMBOO_FERN_IDS,slot:fernSlot,is:bambooFernId,name:bambooFernName,all:bambooFerns,
  seed:seedBambooFerns,drafts:bambooFernDrafts,plan:bambooFernPlan,check:checkBambooFern,candidates:bambooFernCandidates,
  stage:fernStage,stageNames:FERN_STAGE_NAMES,grow:bambooFernGrowth,dryAge:fernDryAge,dryProgress:fernDryProgress,
+ graze:fernGraze,takeLeaves:takeFernLeaves,grazeMax:FERN_GRAZE_MAX,
  youngAge:FERN_YOUNG,matureAge:FERN_MATURE,dryDuration:FERN_DAY});
 function rememberObservation(rows,id,tick,point,context){
  const current={tick,point:{x:point.x,y:point.y},...context};
