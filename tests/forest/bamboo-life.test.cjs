@@ -19,6 +19,70 @@ function grove(seed=11,season=0){
 const run=(s,n)=>{for(let i=0;i<n;i++)s=F.step(s);return s;};
 const sum=s=>B.liveShoots(s).reduce((n,z)=>n+z.U,0);
 
+function dudeogiGrove(){
+ const s=F.create(33,341);
+ Object.assign(s,{started:true,worldTick:3959});
+ s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;s.sunlight.balance=450;
+ Object.assign(s.weather,{kind:'cloud',intensity:0,wind:8,wind_dir:0,remaining:240,transition:0});
+ Object.assign(s.climate,{T:61,L:56});
+ const p=s.individuals[0];
+ Object.assign(p,{x:.47,y:.38,B:56,Q:0,energy:85,nutrition:74,action:'wander',
+  shelter:{phase:'outside',since:s.worldTick},firstSouthAfter:1e9,windMeadowAfter:1e9,perchAfter:1e9,areaWalkAfter:0,nextObjectChoice:0});
+ F.discoverBambooTrail(s);F.unlockArea(s,'lower');
+ s.world.bambooCycle={year:E.calendar(s).year,gone:[],dry:[215,246,283],fallen:[],young:[]};
+ return s;
+}
+
+test('Dudeogi sniffs a live shoot and turns one actual rubbed culm into the normal compost cycle',()=>{
+ const Today=require('../../app/src/main/assets/web/today');
+ let s=dudeogiGrove(),shoot,amount;
+ const snap=s=>s.events.filter(e=>e.activity==='dudeogi-snap');
+ for(let i=0;i<20&&L.dudeogi(s)?.mode!=='rub';i++){
+  F.step(s);F.valid(s);
+  const npc=L.dudeogi(s);
+  if(npc?.mode==='sniff'&&npc.shoot&&!shoot){shoot=B.shoot(s,npc.shoot);amount=shoot.U;}
+ }
+ a.ok(shoot);
+ a.equal(B.shoot(s,shoot.id).U,amount);
+ const npc=L.dudeogi(s),culm=B.dryCulms(s).find(q=>q.i===npc.culm);
+ a.ok(culm&&npc.mode==='rub');
+ a.equal(snap(s).length,0);
+ F.step(s);
+ a.match(Today.collect(s).now.text,/몸을 비비고/);
+ s=F.migrate(F.clone(s));
+ for(let i=0;i<L.DUDEOGI.RUB&&L.dudeogi(s)?.mode!=='startle';i++){F.step(s);F.valid(s);}
+ a.equal(L.dudeogi(s)?.mode,'startle');
+ a.equal(snap(s).length,1);
+ a.ok(!s.world.bambooCycle.dry.includes(culm.i));
+ const log=B.log(s,'bamboo-log-'+culm.i),point={x:culm.o.x,y:culm.o.y};
+ a.equal(log.cause,'dudeogi');
+ a.ok(!B.stormLogs(s).some(q=>q.i===culm.i));
+ a.deepEqual(snap(s)[0].viewPoint,point);
+ a.deepEqual(Today.collect(s).history.find(e=>e.text.includes('두덕이가 몸을 비비다')).target,{point,trail:true});
+ s=F.migrate(F.clone(s));
+ run(s,L.DUDEOGI.STARTLE+L.DUDEOGI.FADE);
+ a.equal(snap(s).length,1);
+ s.worldTick+=Math.ceil(B.CYCLE.ROT*B.LOG.COMPOST)+140;
+ F.step(s);
+ a.ok(B.log(s,log.id)?.seep>0);
+ a.ok(s.events.some(e=>e.text.includes('거름이 모이기 시작')&&e.viewPoint.x===point.x&&e.viewPoint.y===point.y));
+ F.valid(s);
+});
+
+test('Dudeogi leaves the standing culm alone when a friend steps into the fall path',()=>{
+ const s=dudeogiGrove();
+ for(let i=0;i<20&&L.dudeogi(s)?.mode!=='rub';i++)F.step(s);
+ const npc=L.dudeogi(s);
+ a.equal(npc?.mode,'rub');
+ const id=npc.culm,{o}=B.dryCulms(s).find(q=>q.i===id);
+ Object.assign(s.individuals[0],{x:o.x+(o.x>1.55?-.29:.29),y:o.y+.018,nextObjectChoice:s.worldTick+30});
+ F.step(s);
+ a.equal(L.dudeogi(s).mode,'leave');
+ a.ok(s.world.bambooCycle.dry.includes(id));
+ a.ok(s.world.bambooCycle.fallen.length===0);
+ a.ok(!s.events.some(e=>e.activity==='dudeogi-snap'));
+});
+
 test('stick insects cling to the dense culms only, at most three, and none in winter',()=>{
  let s=run(grove(),900);
  const sticks=L.sticks(s);

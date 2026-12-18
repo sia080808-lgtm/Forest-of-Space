@@ -26,6 +26,11 @@ const MOUSE=Object.freeze({
  DAY_MIN:60,DAY_SPAN:60
 });
 const TRACK=Object.freeze({STEP:.031,LIFE:36,WET_SOIL:105,MAX:36});
+const DUDEOGI=Object.freeze({TRY:72,CHANCE:.46,STEP:.068,NEAR:.29,REACH:.69,
+ SCAN:3,RUB:5,STARTLE:3,FADE:4,LIFE:45,RETURN:178,SNAP:.27});
+const DUDEOGI_ART=Object.freeze({a:'dudeogi-motion.webp',fw:176,fh:150,cols:3,w:.238,
+ idle:0,walk:[1,2],sniff:3,rub:4,startle:5,anchorX:99,anchorY:136});
+const DUDEOGI_POSES=new Set(['idle','walk','sniff','rub','startle','leave']);
 const CATALOG=Object.freeze({
  'lower-stick-insect':Object.freeze({
   name:'대벌레',classification:'Ramulus 계열 · 대벌레목 대벌레과',art:'assets/forest/regions/bamboo-grove/sprites/stick-insect.webp',
@@ -38,6 +43,12 @@ const CATALOG=Object.freeze({
   text:'대숲 바닥을 종종거리며 죽순을 갉는 등줄쥐를 만났어요.',
   guide:'해가 기운 뒤부터 새벽까지 대숲 바닥을 종종거려요. 죽순이 돋으면 그 둘레에 모여 껍질을 갉고, 친구가 다가오면 낙엽 밑으로 사라져 한동안 나오지 않아요.',
   absent:'해 질 녘 뒤 대숲 바닥을 멀찍이서 지켜보세요.'
+ }),
+ 'lower-dudeogi':Object.freeze({
+  name:'두덕이',classification:'그늘 대숲의 특별한 이웃',art:'assets/forest/regions/bamboo-grove/sprites/dudeogi.webp',
+  text:'낙엽 사이에서 죽순을 찾는 두덕이를 만났어요.',
+  guide:'바람이 잔잔한 날, 등을 덮은 대잎을 흔들며 죽순을 찾아요. 이따금 마른 대나무에 옆구리를 비비다가 줄기가 꺾이는 소리에 깜짝 놀라요.',
+  absent:'바람이 잦은 낮이나 해 질 녘에 그늘 대숲의 바닥을 살펴보세요.'
  })
 });
 
@@ -242,7 +253,7 @@ function trackMouse(s,g,a,q,t,boxes){
  if(tracks.length>TRACK.MAX)tracks.splice(0,tracks.length-TRACK.MAX);
 }
 
-function stepMouse(s,g,t,placed,event){
+function stepMouse(s,g,t,props,blocks,event){
  const live=World.areaOpen(s,'lower')&&!wet(s);
  const rainEnd=s.weather.lastRainEnd;
  const damp=live&&rainEnd>=0&&t>=rainEnd&&t-rainEnd<TRACK.WET_SOIL&&
@@ -252,9 +263,6 @@ function stepMouse(s,g,t,placed,event){
  g.hides=g.hides.filter(h=>h.until>t);
  if(!live){g.mouse.length=0;return;}
  const shoots=Bamboo.liveShoots(s);
- let obstacles,footprints;
- const props=()=>footprints??=placed?.()??[];
- const blocks=()=>obstacles??=mouseObstacles(s,props());
  const visibleShoot=q=>!props().some(box=>pointInBox(q,box));
  // 친구가 다가오면 낙엽 밑으로 사라지고, 그 자리는 한동안 비워 둔다.
  g.mouse=g.mouse.filter(a=>{
@@ -313,15 +321,162 @@ function stepMouse(s,g,t,placed,event){
  }
 }
 
+const direction=(from,to,fallback=1)=>Math.abs(to.x-from.x)>.006?Math.sign(to.x-from.x):fallback;
+const dudeogiRoll=(s,t,salt)=>Bamboo.hash(t*.817+(s.createdAt??0)%3203+salt);
+const dudeogiBounds=()=>({...mouseBounds(),y0:Bamboo.Y0+.12,y1:Bamboo.Y1-.035});
+const playerNear=(s,q,r=DUDEOGI.NEAR)=>s.individuals.some(p=>p.active&&distance(p,q)<r);
+const dudeogiClear=(s,q,boxes)=>pointInBox(q,dudeogiBounds())&&!World.inWater(s,q)&&!World.streamFlooded(s,q)&&
+ !boxes.some(box=>pointInBox(q,box));
+function dudeogiScout(s,t,boxes,from,near){
+ const area=dudeogiBounds();
+ for(let i=0;i<18;i++){
+  const fx=dudeogiRoll(s,t,33+i*3.01),fy=dudeogiRoll(s,t,51+i*8.71);
+  const y=from?from.y+(fy-.5)*.40:near?near.y+(fy-.5)*.44:area.y0+fy*(area.y1-area.y0);
+  const center=from?.x??near?.x??Bamboo.trailX(y);
+  const q={x:center+(fx-.5)*(from?.x===undefined ? .78 : .51),y};
+  if((from&&distance(from,q)<.10)||!dudeogiClear(s,q,boxes)||playerNear(s,q))continue;
+  if(!from||mouseDetour(from,q,boxes))return q;
+ }
+ return null;
+}
+function dudeogiRoute(s,a,q,boxes){
+ if(!dudeogiClear(s,q,boxes)||playerNear(s,q))return null;
+ const path=mouseDetour(a,q,boxes);
+ return path&&(!path.via||dudeogiClear(s,path.via,boxes))?path:null;
+}
+function dudeogiWalk(s,a,q,mode,boxes,fields={}){
+ const path=dudeogiRoute(s,a,q,boxes);
+ if(!path)return false;
+ a.mode='walk';a.since=s.worldTick;
+ a.route=path.via?[path.via,{x:q.x,y:q.y}]:[{x:q.x,y:q.y}];
+ a.heading=direction(a,a.route[0],a.heading);
+ a.destination={mode,heading:q.heading??a.heading,...fields};
+ return true;
+}
+function sniffForShoot(s,a,shoots,boxes){
+ for(const q of [...shoots].sort((x,y)=>distance(a,x)-distance(a,y))){
+  if(distance(a,q)>DUDEOGI.REACH||q.id===a.lastShoot)continue;
+  const preferred=a.x<q.x?-1:1;
+  for(const side of [preferred,-preferred]){
+   const near={x:q.x+side*.154,y:q.y+.015,heading:-side};
+   if(dudeogiWalk(s,a,near,'sniff',boxes,{shoot:q.id}))return true;
+  }
+ }
+ return false;
+}
+function safeRub(s,a,trunk,decor){
+ const side=trunk.x>1.55?1:-1;
+ const end={x:trunk.x-side*.38,y:trunk.y+.018};
+ if(distance(a,trunk)>.24||decor.some(box=>crossesBox(trunk,end,box)))return false;
+ const left=Math.min(trunk.x,end.x),right=Math.max(trunk.x,end.x);
+ return !s.individuals.some(p=>p.active&&distance(p,{x:clamp(p.x,left,right),y:end.y})<.21);
+}
+function seekDryCulm(s,a,boxes,decor){
+ const choices=Bamboo.dryCulms(s).filter(({o})=>distance(a,o)<DUDEOGI.REACH&&pointInBox(o,dudeogiBounds()))
+  .sort((u,v)=>distance(a,u.o)-distance(a,v.o));
+ for(const {i,o} of choices){
+  const side=o.x>1.55?1:-1;
+  const near={x:o.x+side*.102,y:o.y+.042,heading:-side};
+  if(safeRub(s,near,o,decor)&&dudeogiWalk(s,a,near,'rub',boxes,{culm:i}))return true;
+ }
+ return false;
+}
+function dudeogiMode(s,a,mode){
+ a.mode=mode;a.since=s.worldTick;
+ delete a.route;delete a.destination;delete a.shoot;delete a.culm;
+}
+function stepDudeogi(s,g,props,blocks,event){
+ const t=s.worldTick;
+ let a=g.dudeogi;
+ if(!a&&(t%DUDEOGI.TRY!==0||t<(g.dudeogiAfter??0)))return;
+ if(a&&a.mode==='leave'){
+  if(t-a.since>=DUDEOGI.FADE)delete g.dudeogi;
+  return;
+ }
+ const active=season(s)!=='winter'&&clock(s)<Env().TIME_START.night&&s.weather.wind<34&&!s.environment?.storm&&
+  !wet(s)&&!['rain','snow'].includes(s.weather.kind);
+ if(a&&(!active||t-a.at>=DUDEOGI.LIFE||playerNear(s,a)||a.layout!==s.layoutRevision)){
+  dudeogiMode(s,a,'leave');
+  return;
+ }
+ if(!a&&(!active||dudeogiRoll(s,t,19)>DUDEOGI.CHANCE))return;
+ const decor=props(),boxes=blocks().map(q=>({x0:q.x0-.018,x1:q.x1+.018,y0:q.y0-.008,y1:q.y1+.008}));
+ const shoots=Bamboo.liveShoots(s).filter(q=>!decor.some(box=>pointInBox(q,box)));
+ if(!a){
+  const near=shoots[Math.floor(dudeogiRoll(s,t,65)*shoots.length)];
+  const spot=dudeogiScout(s,t,boxes,null,near);
+  if(!spot)return;
+  a=g.dudeogi={...spot,mode:'idle',since:t,at:t,layout:s.layoutRevision,heading:dudeogiRoll(s,t,31)<.5?-1:1,scans:0};
+  g.dudeogiAfter=t+DUDEOGI.RETURN;
+  return;
+ }
+ if(a.mode==='walk'){
+  const q=a.route[0],d=distance(a,q),f=Math.min(1,DUDEOGI.STEP/Math.max(.0001,d));
+  const next={x:lerp(a.x,q.x,f),y:lerp(a.y,q.y,f)};
+  if(!dudeogiClear(s,next,boxes)||!mouseCanTravel(a,next,boxes)||playerNear(s,next)){
+   dudeogiMode(s,a,'leave');return;
+  }
+  a.heading=direction(a,next,a.heading);
+  a.from={x:a.x,y:a.y};a.movedAt=t;
+  Object.assign(a,next);
+  if(f<1)return;
+  a.route.shift();
+  if(a.route.length)return;
+  const target=a.destination;
+  dudeogiMode(s,a,target.mode);
+  Object.assign(a,target);
+  return;
+ }
+ if(a.mode==='rub'){
+  const trunk=Bamboo.dryCulms(s).find(q=>q.i===a.culm)?.o;
+  if(!trunk||!safeRub(s,a,trunk,decor)){dudeogiMode(s,a,'leave');return;}
+  if(t-a.since<DUDEOGI.RUB)return;
+  const fell=dudeogiRoll(s,a.since,109)<DUDEOGI.SNAP&&Bamboo.fallDryCulm(s,a.culm,event,'dudeogi');
+  dudeogiMode(s,a,fell?'startle':'leave');return;
+ }
+ if(a.mode==='startle'){
+  if(t-a.since>=DUDEOGI.STARTLE)dudeogiMode(s,a,'leave');
+  return;
+ }
+ if(a.mode==='sniff'){
+  if(a.shoot&&!shoots.some(q=>q.id===a.shoot))delete a.shoot;
+  if(t-a.since<DUDEOGI.SCAN)return;
+  a.scans++;
+  a.lastShoot=a.shoot;
+  if(seekDryCulm(s,a,boxes,decor))return;
+  if(a.scans>=2){dudeogiMode(s,a,'leave');return;}
+ }else if(t-a.since<2)return;
+ if(sniffForShoot(s,a,shoots,boxes))return;
+ const q=dudeogiScout(s,t,boxes,a);
+ if(!q||!dudeogiWalk(s,a,q,'sniff',boxes))dudeogiMode(s,a,'leave');
+}
+
 function step(s,placed,event){
  if(!World.areaOpen(s,'lower')){if(s.world?.bambooLife)delete s.world.bambooLife;return;}
  const g=s.world.bambooLife??=initialize(s),t=s.worldTick;
+ let footprints,obstacles;
+ const props=()=>footprints??=placed?.()??[];
+ const blocks=()=>obstacles??=mouseObstacles(s,props());
  stepStick(s,g,t);
- stepMouse(s,g,t,placed,event);
+ stepMouse(s,g,t,props,blocks,event);
+ stepDudeogi(s,g,props,blocks,event);
 }
 const sticks=s=>s.world?.bambooLife?.stick??[];
 const mice=s=>s.world?.bambooLife?.mouse??[];
 const tracks=s=>s.world?.bambooLife?.tracks??[];
+const dudeogi=s=>s.world?.bambooLife?.dudeogi??null;
+function dudeogiPose(s,a,fraction=0,still=false){
+ const art=DUDEOGI_ART,t=s.worldTick+fraction,age=t-a.since;
+ const moving=a.movedAt===s.worldTick&&a.mode!=='leave';
+ const q=moving&&!still?{x:lerp(a.from.x,a.x,fraction),y:lerp(a.from.y,a.y,fraction)}:a;
+ const action=moving&&fraction<.93?'walk':a.mode,beat=Math.sin((t-a.at)*Math.PI*2);
+ const frame=action==='walk'&&!still?art.walk[Math.floor((t-a.at)*4)%2]:(art[action]??art.idle);
+ const rub=action==='rub'&&!still?(1-Math.cos(age*Math.PI*2*1.2))*.5:0;
+ const hop=action==='startle'&&!still&&age<.68?Math.sin(Math.PI*age/.68):0;
+ return {x:q.x,y:q.y,heading:a.heading,frame,rub,hop,
+  bob:action==='walk'&&!still?Math.abs(beat)*.044:0,
+  alpha:Math.min(clamp((t-a.at+1)/2),action==='leave'?clamp(1-age/DUDEOGI.FADE):1)};
+}
 const frozen=(s,a)=>a.freeze>s.worldTick||s.weather.wind>=STICK.WIND;
 
 function validate(s){
@@ -333,7 +488,19 @@ function validate(s){
  const heading=n=>n===-1||n===1;
  const inside=(q,b)=>num(q.x)&&num(q.y)&&q.x>=b.x0-.02&&q.x<=b.x1+.02&&q.y>=b.y0-.02&&q.y<=b.y1+.02;
  const stickyBounds=bounds(),mouseArea=mouseBounds();
+ const d=g?.dudeogi,scoutArea=dudeogiBounds();
+ const destination=q=>q&&['sniff','rub'].includes(q.mode)&&heading(q.heading)&&
+  (q.shoot===undefined||q.mode==='sniff'&&Bamboo.isShoot(q.shoot))&&
+  (q.culm===undefined?q.mode==='sniff':q.mode==='rub'&&Number.isSafeInteger(q.culm)&&q.culm>=0&&q.culm<4096);
+ const npcValid=d===undefined||d&&inside(d,scoutArea)&&DUDEOGI_POSES.has(d.mode)&&heading(d.heading)&&tick(d.at)&&tick(d.since)&&
+  d.at<=d.since&&d.since<=t&&tick(d.layout)&&d.layout<=s.layoutRevision&&tick(d.scans)&&d.scans<=2&&
+  (d.movedAt===undefined||tick(d.movedAt)&&d.movedAt<=t&&d.from&&inside(d.from,scoutArea))&&
+  (d.lastShoot===undefined||Bamboo.isShoot(d.lastShoot))&&
+  (d.mode==='walk'?destination(d.destination)&&Array.isArray(d.route)&&d.route.length>=1&&d.route.length<=2&&
+   d.route.every(q=>q&&inside(q,scoutArea)):d.route===undefined&&d.destination===undefined)&&
+  (!['sniff','rub'].includes(d.mode)||destination(d));
  const ok=!!g&&tick(g.seed)&&tick(g.next)&&Array.isArray(g.stick)&&Array.isArray(g.mouse)&&Array.isArray(g.hides)&&
+  npcValid&&(g.dudeogiAfter===undefined||tick(g.dudeogiAfter)&&g.dudeogiAfter<=t+DUDEOGI.RETURN)&&
   g.stick.length<=STICK.MAX&&g.mouse.length<=MOUSE.MAX&&
   g.stick.every(a=>typeof a.id==='string'&&inside(a,stickyBounds)&&num(a.up)&&a.up>=0&&a.up<=1&&tick(a.freeze)&&
    Number.isInteger(a.climb)&&a.climb>=0&&a.climb<=STICK.CLIMB)&&
@@ -355,5 +522,5 @@ function validate(s){
  return true;
 }
 
-return {STICK,MOUSE,TRACK,CATALOG,step,sticks,mice,tracks,frozen,validate,openGround,mousePose,mouseFeeding};
+return {STICK,MOUSE,TRACK,DUDEOGI,DUDEOGI_ART,CATALOG,step,sticks,mice,tracks,dudeogi,dudeogiPose,frozen,validate,openGround,mousePose,mouseFeeding};
 });
