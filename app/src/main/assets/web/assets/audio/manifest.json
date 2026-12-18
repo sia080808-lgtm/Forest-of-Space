@@ -145,6 +145,13 @@
     "status": "synthesized_draft_v0.8.1"
   },
   {
+    "file": "sfx/SFX_BAMBOO_EAVES_DROP_v01.wav",
+    "sha256": "19c76b1dbceb6fab985b92b16ef767122ae6c4e6b8e599ce3b63445fe02a3617",
+    "status": "derived_from_existing_synthesized_ambience",
+    "source": "ambience/AMB_POST_RAIN_DROPS.ogg",
+    "edits": "19.50–19.84 s excerpt with filtering, gain adjustment and short fades"
+  },
+  {
     "file": "sfx/SFX_BAMBOO_SNAP_v01.wav",
     "sha256": "5e34dfcd128b2f16bfe5f6b11411594f0289c7d0ee837051acd9457a5ef5f082",
     "status": "synthesized"

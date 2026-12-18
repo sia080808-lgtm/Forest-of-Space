@@ -8,6 +8,7 @@ FILES.carpSplash='sfx/SFX_LAKE_CARP_v01.wav';
 FILES.shoreBirdSong='sfx/SFX_SHORE_BIRD_v01.wav';
 FILES.shoreBirdBath='sfx/SFX_SHORE_BATH_v01.wav';
 FILES.bambooKnock='sfx/SFX_BAMBOO_KNOCK_v01.wav';
+FILES.bambooEavesDrop='sfx/SFX_BAMBOO_EAVES_DROP_v01.wav';
 FILES.bambooSnap='sfx/SFX_BAMBOO_SNAP_v01.wav';
 FILES.bambooRustle1='sfx/SFX_BAMBOO_RUSTLE_v01.ogg';
 FILES.bambooRustle2='sfx/SFX_BAMBOO_RUSTLE_v02.ogg';
@@ -16,7 +17,7 @@ FILES.meadowBed='ambience/AMB_SILVERGRASS_FIELD.ogg';
 const REGIONAL_LOOPS=new Set(['bambooBed','meadowBed']);
 const Effects=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
 const BAMBOO_EMITTER='bamboo-rustle';
-const NATURE=new Set(['meadowCricket','carpSplash','shoreBirdSong','shoreBirdBath','bambooKnock','bambooSnap','bambooRustle1','bambooRustle2']);
+const NATURE=new Set(['meadowCricket','carpSplash','shoreBirdSong','shoreBirdBath','bambooKnock','bambooEavesDrop','bambooSnap','bambooRustle1','bambooRustle2']);
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
 function soften(distance,near,far){
  const t=clamp((distance-near)/(far-near));

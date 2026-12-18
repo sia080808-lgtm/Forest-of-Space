@@ -2,6 +2,7 @@ const {test}=require('node:test');
 const a=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine');
 const Admin=require('../../app/src/main/assets/web/admin');
+const Today=require('../../app/src/main/assets/web/today');
 const B=F.BambooGrove,L=F.Litter;
 
 function grove(){
@@ -13,6 +14,165 @@ function grove(){
  F.unlockArea(s,'lower');
  return s;
 }
+
+function weatherBenches(kind){
+ const s=grove(),p=s.individuals[0];
+ s.worldTick=3980;s.recruitment.nextAttempt=1e9;
+ F.layout(s,{[B.ROCK_BENCH]:{x:1.70,y:-1.11,flip:false}});
+ const roof=B.benchSites(s).find(site=>site.id===B.EAVES);
+ const hot=kind==='sun';
+ Object.assign(s.weather,{kind:hot?'sun':'rain',intensity:hot?0:kind==='storm'?76:35,
+  wind:kind==='storm'?58:8,remaining:240,transition:0});
+ Object.assign(s.climate,{T:hot?78:61,L:hot?82:56});
+ Object.assign(p,{x:roof.x+.245,y:roof.y+.084,B:56,Q:0,energy:85,nutrition:74,action:'wander',nextObjectChoice:0});
+ return {s,p,roof};
+}
+function stepUntil(s,done,limit=40){
+ for(let i=0;i<limit;i++){F.step(s);if(done())return true;}
+ return false;
+}
+
+function readyForBench(s,kind,point,advance=24){
+ s.worldTick+=advance;
+ const p=s.individuals[0],rain=kind==='rain';
+ Object.assign(s.weather,{kind:rain?'rain':'cloud',intensity:rain?35:0,wind:8,
+  remaining:240,transition:0});
+ Object.assign(s.climate,{T:61,L:56});
+ Object.assign(p,{...point,B:56,Q:0,energy:85,nutrition:74,burden:0,wetFilm:0,wetRecovery:false,leafRecovery:false,
+  action:'wander',shelter:{phase:'outside',since:s.worldTick},nextObjectChoice:0,areaWalkAfter:0});
+ for(const k of ['motion','walkPlan','stroll','objectNeeds','objectTask','objectWait','heatSince','guideTo','skill','skillHold','shelterRequest'])delete p[k];
+ return p;
+}
+
+function practiceEaves(){
+ const {s,p,roof}=weatherBenches('rain'),start={x:roof.x+.245,y:roof.y+.084};
+ for(let visit=1;visit<=3;visit++){
+  if(visit>1)readyForBench(s,'rain',start);
+  a.ok(stepUntil(s,()=>B.seatedBench(s,p)?.id===B.EAVES&&p.motion?.kind==='rest'),'training visit '+visit);
+  a.equal(p.bambooRegular[B.EAVES].visits,visit);
+  a.equal(!!F.Objects.regionalFavorite(s,p),visit===3);
+  F.step(s);
+  a.equal(p.bambooRegular[B.EAVES].visits,visit,'each sitting counts once');
+ }
+ return {s,p,roof};
+}
+
+test('a learned favorite survives reload, finds its new anchor and records one real revisit',()=>{
+ const {s,p}=practiceEaves(),origin={x:1.46,y:-.96},moved={x:.93,y:-.82,flip:true};
+ readyForBench(s,'calm',origin);
+ const relocated=F.transaction(s,next=>F.layout(next,{[B.EAVES]:moved}),()=>true);
+ const trained=F.migrate(relocated),learner=trained.individuals[0];
+ a.deepEqual(learner.bambooRegular,p.bambooRegular);
+ const newcomer=F.clone(trained),withoutMemory=newcomer.individuals[0];
+ delete withoutMemory.bambooRegular;
+ a.ok(stepUntil(newcomer,()=>withoutMemory.stroll?.bambooBench));
+ a.equal(withoutMemory.stroll.bambooBench,B.ROCK_BENCH,'without visits the nearer seat stays the default');
+ a.ok(stepUntil(trained,()=>learner.stroll?.bambooBench));
+ a.equal(learner.stroll.bambooBench,B.EAVES);
+ a.equal(learner.stroll.arrivedAt,undefined);
+ a.ok(!trained.events.some(e=>e.type==='favorite-place'&&e.text.includes('옮겨 둔')));
+ const earlier=F.clone(learner.bambooRegular[B.EAVES]);
+ const stopped=F.transaction(trained,draft=>F.storeObject(draft,B.EAVES),()=>true);
+ F.step(stopped);
+ a.deepEqual(stopped.individuals[0].bambooRegular[B.EAVES],earlier);
+ a.ok(!stopped.events.some(e=>e.type==='favorite-place'&&e.text.includes('옮겨 둔')));
+ a.ok(stepUntil(trained,()=>B.seatedBench(trained,learner)?.id===B.EAVES&&learner.motion?.kind==='rest'));
+ a.equal(learner.bambooRegular[B.EAVES].visits,earlier.visits+1);
+ a.deepEqual({x:learner.bambooRegular[B.EAVES].x,y:learner.bambooRegular[B.EAVES].y},{x:moved.x,y:moved.y});
+ const returned=Today.collect(trained).history.find(x=>x.text.includes('옮겨 둔 대잎 처마를 다시 찾았어요'));
+ a.deepEqual(returned.target,{point:{x:learner.stroll.x,y:learner.stroll.y},trail:true});
+ const reloaded=F.migrate(trained),same=reloaded.individuals[0];
+ F.step(reloaded);
+ a.equal(same.bambooRegular[B.EAVES].visits,learner.bambooRegular[B.EAVES].visits);
+ readyForBench(reloaded,'calm',origin);
+ const ordinarySameDay=reloaded.events.filter(e=>e.type==='trail'&&e.text.includes('대잎 처마에 앉아 잠깐 쉬었어요')).length;
+ a.ok(stepUntil(reloaded,()=>B.seatedBench(reloaded,same)?.id===B.EAVES&&same.motion?.kind==='rest'));
+ a.equal(reloaded.events.filter(e=>e.text.includes('옮겨 둔')).length,1);
+ a.equal(reloaded.events.filter(e=>e.type==='trail'&&e.text.includes('대잎 처마에 앉아 잠깐 쉬었어요')).length,ordinarySameDay);
+});
+
+test('storing a favorite keeps its memory while another shelter is used; mirror-only stays are ordinary',()=>{
+ let {s,roof}=practiceEaves();
+ const start={x:1.46,y:-.96};
+ readyForBench(s,'calm',start);
+ s=F.transaction(s,next=>F.storeObject(next,B.EAVES),()=>true);
+ let p=s.individuals[0];
+ const kept=F.clone(p.bambooRegular[B.EAVES]);
+ a.equal(F.Objects.regionalFavorite(s,p),null);
+ a.ok(stepUntil(s,()=>B.seatedBench(s,p)?.id===B.ROCK_BENCH&&p.motion?.kind==='rest'));
+ a.deepEqual(p.bambooRegular[B.EAVES],kept);
+ readyForBench(s,'calm',start);
+ s=F.transaction(s,next=>F.unstoreObject(next,B.EAVES,{x:roof.x,y:roof.y,flip:true}),()=>true);
+ p=s.individuals[0];
+ a.equal(F.Objects.regionalFavorite(s,p).label,'대잎 처마');
+ a.ok(stepUntil(s,()=>B.seatedBench(s,p)?.id===B.EAVES&&p.motion?.kind==='rest'));
+ a.ok(!s.events.some(e=>e.text.includes('옮겨 둔')));
+ readyForBench(s,'calm',start,1200);
+ a.ok(stepUntil(s,()=>B.seatedBench(s,p)?.id===B.EAVES&&p.motion?.kind==='rest'));
+ a.ok(Today.collect(s).history.some(e=>e.text.includes('단골 쉼터인 대잎 처마를 다시 찾았어요')));
+ a.ok(F.welcomeNeolbi(s));
+ a.equal(s.individuals.at(-1).bambooRegular,undefined);
+});
+
+test('the two movable shelters offer different weather stays and Today records actual seating',()=>{
+ for(const [kind,id,line] of [['rain',B.EAVES,'비를 피했어요'],['sun',B.ROCK_BENCH,'더위를 식혔어요']]){
+  const {s,p}=weatherBenches(kind);
+  a.ok(stepUntil(s,()=>p.stroll?.benchWeather&&p.stroll.arrivedAt==null));
+  a.ok(!Today.collect(s).now?.id.startsWith('weather-bench:'));
+  a.ok(!s.events.some(e=>e.text.includes(line)));
+  a.ok(stepUntil(s,()=>p.motion?.kind==='rest'&&B.seatedBench(s,p)?.id===id));
+  a.equal(s.events.filter(e=>e.text.includes(line)).length,1);
+  const {now,history}=Today.collect(s),point={x:p.stroll.x,y:p.stroll.y};
+  a.deepEqual(now.target,{individual:p.id});
+  a.deepEqual(history.find(e=>e.text.includes(line)).target,{point,trail:true});
+  if(kind==='rain'){
+   a.ok(F.Weather.rainCover(s,p)>=.76);
+   a.ok(F.Objects.strollPose(s,p,p.stroll.arrivedAt+2.9).glance.amount>.3);
+   a.equal(F.Objects.strollPose(s,p,p.stroll.arrivedAt+5.7).glance,null);
+   delete p.stroll.benchWeather;
+   F.step(s);
+   a.equal(p.stroll.benchWeather,'rain');
+   a.equal(s.events.filter(e=>e.text.includes(line)).length,1);
+   Object.assign(s.weather,{intensity:82,wind:53});
+   F.step(s);
+   a.equal(p.stroll?.bambooBench,undefined);
+   a.equal(p.objectTask?.reason,'shelterRain');
+  }
+ }
+ const {s,p}=weatherBenches('storm');
+ a.ok(stepUntil(s,()=>p.objectTask?.reason==='shelterRain',12));
+ a.equal(p.stroll?.bambooBench,undefined);
+});
+
+test('a familiar walker joins the spare eaves seat, resumes its route and never sits at a stored bench',()=>{
+ let {s,p,roof}=weatherBenches('rain');
+ a.ok(stepUntil(s,()=>B.seatedBench(s,p)?.id===B.EAVES));
+ const goal={x:roof.x+.37,y:roof.y+.19},id='ellisii-341';
+ const guest={...F.clone(p),id,name:'엘리시',species:'bonbon',personality:F.personality(id),
+  x:roof.x+.27,y:roof.y+.08,nextObjectChoice:0,areaWalkAfter:0,
+  stroll:{...goal,linger:18,since:s.worldTick-1,deadline:s.worldTick+45}};
+ for(const k of ['motion','walkPlan','objectTask','objectNeeds','objectWait'])delete guest[k];
+ s.individuals.push(guest);
+ s.objects.friendships={[F.Objects.pairKey(p,guest)]:{ids:[p.id,id].sort(),points:3,
+  day:Math.floor(s.worldTick/F.Environment.DAY_SECONDS),today:1,last:s.worldTick-8}};
+ a.ok(stepUntil(s,()=>guest.motion?.kind==='rest'&&B.seatedBench(s,guest)?.id===B.EAVES));
+ a.equal(guest.stroll.benchHost,p.id);
+ a.notEqual(guest.stroll.bambooSeat,p.stroll.bambooSeat);
+ a.match(Today.collect(s).now.text,/나란히 앉아/);
+ a.ok(stepUntil(s,()=>guest.stroll?.x===goal.x&&guest.stroll?.y===goal.y));
+ const flipped={x:roof.x-.06,y:roof.y+.02,flip:true};
+ s=F.transaction(s,draft=>F.layout(draft,{[B.EAVES]:flipped}),()=>true);
+ const installed=B.benchSites(s).find(site=>site.id===B.EAVES);
+ for(const [index,tip] of B.eavesTips(installed).entries()){
+  const old=B.eavesTips(roof)[index];
+  a.ok(Math.abs((tip.x-installed.x)+(old.x-roof.x))<1e-9);
+  a.ok(Math.abs(tip.ground.y-old.ground.y-.02)<1e-9);
+ }
+ s=F.transaction(s,draft=>F.storeObject(draft,B.EAVES),()=>true);
+ a.ok(s.individuals.every(q=>q.stroll?.bambooBench!==B.EAVES));
+ a.ok(!B.benchSites(s).some(site=>site.id===B.EAVES));
+ a.ok(Today.collect(F.migrate(s)).history.some(e=>e.text.includes('비를 피했어요')));
+});
 
 test('first opening plants a graduated mix of editable ferns and migration preserves changes',()=>{
  const s=grove(),ferns=F.World.BambooFerns,initial=ferns.all(s);
@@ -174,7 +334,6 @@ test('a v1.3.111 save keeps closely planted approach trees and grove litter on u
 });
 
 test('the entrance eaves and deep rock bench are reached and used by normal walkers',()=>{
- const Today=require('../../app/src/main/assets/web/today');
  const start=grove();
  const sites=B.benchSites(start);
  a.deepEqual(sites.map(site=>site.name),['대잎 처마','바위 곁 평상']);
@@ -193,7 +352,9 @@ test('the entrance eaves and deep rock bench are reached and used by normal walk
   a.equal(p.stroll?.bambooBench,site.id);
   const goal=B.benchSeats(site)[p.stroll.bambooSeat];
   a.ok(F.Space.distance(p,goal)<.001);
+  a.equal(p.bambooRegular,undefined,'walking to a seat does not teach it yet');
   a.equal(F.Objects.strollPose(s,p).pose,'sit');
+  F.step(s);
   a.ok(Today.collect(s).history.some(story=>story.text.includes(site.name)&&story.target?.trail));
   const saved=F.migrate(F.clone(s));
   a.deepEqual(saved.individuals[0].stroll,p.stroll);

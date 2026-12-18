@@ -21,7 +21,12 @@ function leafFit(s,p){return healthy(p)||!!p&&['rain','snow'].includes(s.weather
 function live(s,h){return healthy(h)&&h.canopy&&!h.canopyClosing&&(h.canopyProgress??1)>=.95&&s.weather.wind<U(h).limit&&(s.weather.wind<U(h).limit-10||h.braceSeconds<=10)&&(!h.motion||!h.motion.distance);}
 function covered(s,q){return s.individuals.filter(h=>h.species==='neolbi'&&live(s,h)&&N.covers(h,q));}
 function host(s,p){const a=s.social?.sessions.find(a=>a.type==='CANOPY'&&a.phase==='rest'&&a.ids[1]===p.id);const h=a&&s.individuals.find(h=>h.id===a.ids[0]);return h&&live(s,h)&&N.canFit(h,p,p)?h:null;}
-function rainCover(s,q){if(q.species?Sh.inside(s,q):Sh.cover(s,q))return .9;return Math.max(covered(s,q).reduce((v,h)=>Math.max(v,U(h).rain),0),Obj().patchesOf(s,'shade').some(z=>Math.hypot(z.x-q.x,z.y-q.y)<.16)?.5:0,Trees.effects(s,q).rain);}
+function rainCover(s,q){
+ if(q.species?Sh.inside(s,q):Sh.cover(s,q))return .9;
+ const eaves=q.species&&Bamboo.lightRain(s)&&Bamboo.seatedBench(s,q)?.id===Bamboo.EAVES;
+ return Math.max(eaves ? .76 : 0,covered(s,q).reduce((v,h)=>Math.max(v,U(h).rain),0),
+  Obj().patchesOf(s,'shade').some(z=>Math.hypot(z.x-q.x,z.y-q.y)<.16)?.5:0,Trees.effects(s,q).rain);
+}
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const rainPatch=(s,p)=>s.patches.reduce((a,b)=>distance(a,p)<=distance(b,p)?a:b);
 function bodyRainRate(s,p,rain){

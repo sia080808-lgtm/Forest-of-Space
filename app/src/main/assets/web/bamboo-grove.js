@@ -14,11 +14,12 @@ const ENTRY_END=Y1-1,DENSE_END=Y1-2;
 const CLEARING=Object.freeze(Place.clearing);
 const REST=Object.freeze(Place.rest);
 const REST_CLEAR=Object.freeze({rx:.17,ry:.085});
+const EAVES='bamboo-leaf-eaves',ROCK_BENCH='bamboo-rock-bench';
 // Bench contact points are measured on the painted planks at the approved camera angle.
 const BENCHES=[
- {id:'bamboo-leaf-eaves',name:'대잎 처마',place:'대숲 초입',y:-.94,side:-1,width:.62,ratio:471/640,reach:1.12,
+ {id:EAVES,name:'대잎 처마',place:'대숲 초입',y:-.94,side:-1,width:.62,ratio:471/640,reach:1.12,
   seats:[[.408,.680],[.593,.715]]},
- {id:'bamboo-rock-bench',name:'바위 곁 평상',place:'대숲 깊은 곳',y:-2.67,side:1,width:.69,ratio:402/640,reach:.94,
+ {id:ROCK_BENCH,name:'바위 곁 평상',place:'대숲 깊은 곳',y:-2.67,side:1,width:.69,ratio:402/640,reach:.94,
   seats:[[.421,.765],[.582,.795]]}
 ];
 const SIDES=World.MAP_SIDES;
@@ -121,6 +122,27 @@ function benchSeats(site){
  const mirror=site.flip?-1:1;
  return site.seats.map(([u,v],index)=>({x:site.x+(u-.5)*site.width*mirror,y:site.y+(v-1)*site.height,
   bambooBench:site.id,bambooSeat:index}));
+}
+function seatedBench(s,p){
+ const t=p.stroll;
+ if(!p.active||p.mounted||!t?.bambooBench||t.arrivedAt==null||t.layout!==s.layoutRevision||
+    s.worldTick-t.arrivedAt>=t.linger||p.objectTask||p.shelter?.facilityId)return null;
+ const site=benchSites(s).find(q=>q.id===t.bambooBench);
+ const seat=site&&benchSeats(site)[t.bambooSeat];
+ return seat&&Math.hypot(seat.x-p.x,(seat.y-p.y)*1.6)<.022?site:null;
+}
+function lightRain(s){
+ if(s.weather.kind!=='rain'||s.environment?.storm||s.weather.wind>=34)return false;
+ const amount=Env().precipitation(s,'rain');
+ return amount>=.12&&amount<.58&&Env().precipitation(s,'snow')<.03;
+}
+// Coordinates measured on the visible fringe, and reflected with the sprite.
+function eavesTips(site){
+ const direction=site.flip?-1:1;
+ return [[-.42,.62],[.26,.51]].map(([u,v])=>{
+  const x=site.x+u*site.width*direction;
+  return {x,y:site.y-site.height*v,ground:{x,y:site.y+.043}};
+ });
 }
 function benchWalls(s){
  return benchSites(s).map(site=>{
@@ -635,11 +657,12 @@ function validateCycle(s){
    공터를 둘러싼 높은 벽이 북쪽 가장자리의 쉼 자리에는 하루 내내 그늘을 드리운다. */
 const SHADE_MAX=.56;
 function shade(s,p){
- if(!p||!World.areaOpen(s,'lower')||p.y<Y0-.02||p.y>Y1+.02)return 0;
+ const benchShade=p&&seatedBench(s,p)?.id===ROCK_BENCH ? .44 : 0;
+ if(!p||!World.areaOpen(s,'lower')||p.y<Y0-.02||p.y>Y1+.02)return benchShade;
  let v=Math.pow(density(p.x,p.y),.8)*SHADE_MAX;
  const r=Math.hypot((p.x-REST.x)/(REST_CLEAR.rx*1.25),(p.y-REST.y)/(REST_CLEAR.ry*1.25));
  if(r<1)v=Math.max(v,.42*(1-r*r*.30));
- return clamp(v,0,SHADE_MAX);
+ return clamp(Math.max(v,benchShade),0,SHADE_MAX);
 }
 const restSpot=s=>World.areaOpen(s,'lower')?{x:REST.x,y:REST.y}:null;
 function windCover(s,p){
@@ -656,5 +679,6 @@ return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms
  liveShoots,spawnShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
  CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,
  stems,replant,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX,
- benchDesign,isBench,benchPose,benchRecords,seedBenches,benchSites,benchFootprint,benchPlantSpace,benchSeats,benchWalls,validateBenches};
+ EAVES,ROCK_BENCH,benchDesign,isBench,benchPose,benchRecords,seedBenches,benchSites,benchFootprint,benchPlantSpace,benchSeats,benchWalls,
+ validateBenches,seatedBench,lightRain,eavesTips};
 });
