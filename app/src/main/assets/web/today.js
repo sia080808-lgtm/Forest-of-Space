@@ -1,9 +1,9 @@
 (function(root,factory){
  const api=typeof module==='object'
-  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'),require('./friendship'),require('./after-rain'),require('./trees'),require('./place-memories'))
-  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim,root.ForestFriendship,root.ForestAfterRain,root.ForestTrees,root.ForestPlaceMemories);
+  ?factory(require('./world'),require('./environment'),require('./recruitment'),require('./objects'),require('./warm-stone'),require('./shore-swim'),require('./friendship'),require('./after-rain'),require('./trees'),require('./place-memories'),require('./bamboo-grove'))
+  :factory(root.ForestWorld,root.ForestEnvironment,root.ForestRecruitment,root.ForestObjects,root.ForestWarmStone,root.ForestShoreSwim,root.ForestFriendship,root.ForestAfterRain,root.ForestTrees,root.ForestPlaceMemories,root.ForestBambooGrove);
  if(typeof module==='object')module.exports=api;else root.ForestToday=api;
-})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship,AfterRain,Trees,PlaceMemories){
+})(globalThis,function(World,Env,Recruitment,Objects,Warm,Swim,Friendship,AfterRain,Trees,PlaceMemories,Bamboo){
 'use strict';
 const RECENT_LIMIT=3,LIVE_RECENT_SECONDS=12;
 const LIVE_HABITATS={
@@ -89,7 +89,21 @@ function liveScene(s){
  const sitter=visitor&&s.individuals.find(p=>p.active&&p.id===visitor.motion.quietLook.id);
  if(sitter){const spot=location(s,sitter);if(spot)return {id:'meadow:'+visitor.motion.quietLook.tick,
   text:pair(sitter,visitor)+' 남쪽 빈터에 잠깐 함께 앉았어요.',target:{...spot,trail:true}};}
+ const resting=s.individuals.filter(p=>p.stroll?.benchWeather&&p.motion?.tick===s.worldTick&&
+  p.motion.kind==='rest'&&Bamboo.seatedBench(s,p));
+ const joined=resting.find(p=>resting.some(q=>q.id===p.stroll.benchHost&&q.stroll.bambooBench===p.stroll.bambooBench));
+ if(joined){
+  const host=resting.find(p=>p.id===joined.stroll.benchHost);
+  return {id:'bench-friends:'+joined.id+':'+joined.stroll.since,
+   text:pair(host,joined)+' '+Bamboo.benchDesign(joined.stroll.bambooBench).name+'에 나란히 앉아 있어요.',target:{individual:joined.id}};
+ }
+ if(resting.length){
+  const p=resting[0];
+  return {id:'weather-bench:'+p.id+':'+p.stroll.since,
+   text:Recruitment.josa(p.name,'이','가')+' '+Objects.reason(s,p)+'.',target:{individual:p.id}};
+ }
  const regional=s.individuals.find(p=>p.active&&!p.mounted&&p.stroll?.regional&&
+  !p.stroll.benchWeather&&
   World.areaOpen(s,p.stroll.areaVisit)&&p.motion?.tick===s.worldTick&&
   ['walk','slow','idle','rest'].includes(p.motion.kind));
  if(regional)return {id:'regional:'+regional.id+':'+regional.stroll.since,

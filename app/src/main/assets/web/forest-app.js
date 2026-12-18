@@ -48,7 +48,12 @@ function checkpointFinished(id,saved){
 }
 function archive(s){const text=typeof s==='string'?s:JSON.stringify(s);try{if(native)return native.archive(text);const previous=JSON.parse(localStorage.getItem(KEY+'-history')||'[]');previous.unshift({at:Date.now(),text});localStorage.setItem(KEY+'-history',JSON.stringify(previous.slice(0,10)));return true;}catch{return false;}}
 function archiveRead(){return native?native.readArchive():(JSON.parse(localStorage.getItem(KEY+'-history')||'[]')[0]?.text||'');}
-function commit(fn,after){if(inspector){notice('검수 화면에서는 실제 기록을 바꾸지 않아요.');return false;}try{state=F.transaction(state,fn,write);storageFailed=false;after?.();update();return true;}catch(e){notice(e.message);return false;}}
+function commit(fn,after){if(inspector){notice('검수 화면에서는 실제 기록을 바꾸지 않아요.');return false;}try{
+ const revision=state.layoutRevision;
+ state=F.transaction(state,fn,write);
+ if(state.layoutRevision!==revision)audio.cancelShots(F.BambooGrove.EAVES);
+ storageFailed=false;after?.();update();return true;
+}catch(e){notice(e.message);return false;}}
 const portrait=id=>id==='madi'?'assets/forest/species/madi/portrait.png':id==='dico'?'assets/forest/species/dico.webp':id==='maria'?'assets/forest/species/maria.webp':id==='bonbon'?'assets/forest/species/ellisii-portrait.png':id==='superbum'?'assets/forest/species/superbum-portrait.png':id==='neolbi'?'assets/forest/neolbi/portrait.png':['bonbon','bosong','jureong','duri'].includes(id)?'assets/forest/species/'+id+'-portrait.png':'assets/forest/ridley.png';
 const speciesName=p=>F.SPECIES.find(x=>x[0]===p.species)?.[1]||'친구';
 // small neighbours on this friend's leaves (SRS ECO-09: say what they do and why, no raw density)

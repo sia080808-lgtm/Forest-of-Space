@@ -4873,7 +4873,49 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     c.drawImage(art,...rect);
     this.rememberSprite(c,this.editing?'patch':'bamboo-bench',site.id,art,rect);
     c.restore();
+    if(site.id===B.EAVES&&!this.editing&&!restore&&!this.facilityPreview&&!this.shopPreview)
+     this.drawBambooEavesRain(c,w,h,s,site);
    }});
+  }
+ }
+ drawBambooEavesRain(c,w,h,s,site){
+  if(s.weather.kind==='snow')return;
+  const fraction=Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
+  const time=s.worldTick+fraction,rain=Forest.Environment.precipitation(s,'rain');
+  const elapsed=s.weather.lastRainEnd>=0?time-s.weather.lastRainEnd:Infinity;
+  const falling=rain>=.12;
+  const draining=!falling&&s.weather.kind!=='rain'&&elapsed>=0&&elapsed<17&&s.weather.wind<40&&!s.environment.storm;
+  const wet=falling?Math.min(1,.48+rain):.79*Math.max(0,1-elapsed/43);
+  if(!wet)return;
+  const tips=Forest.BambooGrove.eavesTips(site);
+  const rhythm=falling?Math.max(2.15,3.6-rain*1.35):6.9;
+  for(const [index,tip] of tips.entries()){
+   const x=tip.x*w,y=tip.y*h,gy=tip.ground.y*h;
+   if(Forest.World.inWater(s,tip.ground)||Forest.World.inStream(s,tip.ground))continue;
+   ForestSurfaces.wash(c,x,gy,10+index*3,3.7,'73,89,72',.25*wet,index+28);
+   if(s.settings.reducedMotion||!falling&&!draining)continue;
+   const clock=(falling?time:elapsed)+index*(falling?1.14:2.32),cycle=Math.floor(clock/rhythm),age=clock-cycle*rhythm;
+   const form=.37,fall=.48,impact=age-form-fall;
+   if(age<form+fall){
+    const travel=Math.max(0,(age-form)/fall);
+    const at=y+(gy-y)*travel*travel,size=age<form?.43+.57*age/form:1;
+    c.save();c.globalAlpha=.83*size;c.fillStyle='#658e93';
+    c.beginPath();c.ellipse(x,at,1.05*size,travel>0?2.25:1.45*size,0,0,Math.PI*2);c.fill();
+    c.fillStyle='#e9f1db';c.beginPath();c.ellipse(x-.29,at-.49,.39,.55,0,0,Math.PI*2);c.fill();c.restore();
+   }else if(impact<.34){
+    const u=impact/.34;
+    c.save();c.globalAlpha=(1-u)*.54;c.lineWidth=.8;c.strokeStyle='#c6d6bc';
+    c.beginPath();c.ellipse(x,gy,1.9+u*5,1+u*1.5,0,0,Math.PI*2);c.stroke();c.restore();
+    const id=[site.id,s.createdAt,s.layoutRevision,falling?s.weather.rainEpoch:s.weather.lastRainEnd,index,cycle].join(':');
+    const cam=this.camera,d=cam&&Math.hypot(tip.ground.x-cam.cx,(tip.ground.y-cam.cy)*1.6);
+    if(impact<.11&&d<.39&&!cam.overview&&!this.inspector&&!this.paused){
+     const marks=this.bambooEavesMarks??=[];
+     if(marks[index]!==id){
+      marks[index]=id;
+      this.onMarker?.(id,'bambooEavesDrop',site.id,{position:tip.ground,level:(falling?.52:.40)*(1-.75*d/.39)});
+     }
+    }
+   }
   }
  }
  drawBambooGrove(c,w,h,s,view,layers,stems,rootCovered){
@@ -6069,8 +6111,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      walks,s.settings.reducedMotion,together,pass,attentive):null;
     const followingLook=canWatch?shoreWatch.look(this.phase,p.id,pos,watchLeaves,s.settings.reducedMotion):null;
     const helpLook=playerGreeting?{kind:'player',side:0,amount:s.settings.reducedMotion?0:Math.sin(Math.PI*fraction)}:null;
+    const benchLook=interactions&&!carry&&!s.settings.reducedMotion&&strollPose?.glance;
     const otherLook=rainLook?{side:s.settings.reducedMotion?0:look.side,
-     amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:quietLook||helpLook||followingLook||replyLook||null;
+     amount:s.settings.reducedMotion?0:lean*lean*(3-2*lean)*nod}:quietLook||benchLook||helpLook||followingLook||replyLook||null;
     const atBank=s.mode==='game'&&!s.settings.reducedMotion&&!this.inspector&&!this.editing&&!carry&&p!==guest&&
      !nook&&!perch&&!friendship&&!p.mounted&&!p.skill&&!p.skillHold&&!p.objectTask&&!p.shelterRequest&&
      !Forest.Shelter.inside(s,p)&&s.world?.lake?.boat?.rider!==p.id&&

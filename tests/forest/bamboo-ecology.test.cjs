@@ -2,6 +2,7 @@ const {test}=require('node:test');
 const a=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine');
 const Admin=require('../../app/src/main/assets/web/admin');
+const Today=require('../../app/src/main/assets/web/today');
 const B=F.BambooGrove,L=F.Litter;
 
 function grove(){
@@ -13,6 +14,83 @@ function grove(){
  F.unlockArea(s,'lower');
  return s;
 }
+
+function weatherBenches(kind){
+ const s=grove(),p=s.individuals[0];
+ s.worldTick=3980;s.recruitment.nextAttempt=1e9;
+ F.layout(s,{[B.ROCK_BENCH]:{x:1.70,y:-1.11,flip:false}});
+ const roof=B.benchSites(s).find(site=>site.id===B.EAVES);
+ const hot=kind==='sun';
+ Object.assign(s.weather,{kind:hot?'sun':'rain',intensity:hot?0:kind==='storm'?76:35,
+  wind:kind==='storm'?58:8,remaining:240,transition:0});
+ Object.assign(s.climate,{T:hot?78:61,L:hot?82:56});
+ Object.assign(p,{x:roof.x+.245,y:roof.y+.084,B:56,Q:0,energy:85,nutrition:74,action:'wander',nextObjectChoice:0});
+ return {s,p,roof};
+}
+function stepUntil(s,done,limit=40){
+ for(let i=0;i<limit;i++){F.step(s);if(done())return true;}
+ return false;
+}
+
+test('the two movable shelters offer different weather stays and Today records actual seating',()=>{
+ for(const [kind,id,line] of [['rain',B.EAVES,'비를 피했어요'],['sun',B.ROCK_BENCH,'더위를 식혔어요']]){
+  const {s,p}=weatherBenches(kind);
+  a.ok(stepUntil(s,()=>p.stroll?.benchWeather&&p.stroll.arrivedAt==null));
+  a.ok(!Today.collect(s).now?.id.startsWith('weather-bench:'));
+  a.ok(!s.events.some(e=>e.text.includes(line)));
+  a.ok(stepUntil(s,()=>p.motion?.kind==='rest'&&B.seatedBench(s,p)?.id===id));
+  a.equal(s.events.filter(e=>e.text.includes(line)).length,1);
+  const {now,history}=Today.collect(s),point={x:p.stroll.x,y:p.stroll.y};
+  a.deepEqual(now.target,{individual:p.id});
+  a.deepEqual(history.find(e=>e.text.includes(line)).target,{point,trail:true});
+  if(kind==='rain'){
+   a.ok(F.Weather.rainCover(s,p)>=.76);
+   a.ok(F.Objects.strollPose(s,p,p.stroll.arrivedAt+2.9).glance.amount>.3);
+   a.equal(F.Objects.strollPose(s,p,p.stroll.arrivedAt+5.7).glance,null);
+   delete p.stroll.benchWeather;
+   F.step(s);
+   a.equal(p.stroll.benchWeather,'rain');
+   a.equal(s.events.filter(e=>e.text.includes(line)).length,1);
+   Object.assign(s.weather,{intensity:82,wind:53});
+   F.step(s);
+   a.equal(p.stroll?.bambooBench,undefined);
+   a.equal(p.objectTask?.reason,'shelterRain');
+  }
+ }
+ const {s,p}=weatherBenches('storm');
+ a.ok(stepUntil(s,()=>p.objectTask?.reason==='shelterRain',12));
+ a.equal(p.stroll?.bambooBench,undefined);
+});
+
+test('a familiar walker joins the spare eaves seat, resumes its route and never sits at a stored bench',()=>{
+ let {s,p,roof}=weatherBenches('rain');
+ a.ok(stepUntil(s,()=>B.seatedBench(s,p)?.id===B.EAVES));
+ const goal={x:roof.x+.37,y:roof.y+.19},id='ellisii-341';
+ const guest={...F.clone(p),id,name:'엘리시',species:'bonbon',personality:F.personality(id),
+  x:roof.x+.27,y:roof.y+.08,nextObjectChoice:0,areaWalkAfter:0,
+  stroll:{...goal,linger:18,since:s.worldTick-1,deadline:s.worldTick+45}};
+ for(const k of ['motion','walkPlan','objectTask','objectNeeds','objectWait'])delete guest[k];
+ s.individuals.push(guest);
+ s.objects.friendships={[F.Objects.pairKey(p,guest)]:{ids:[p.id,id].sort(),points:3,
+  day:Math.floor(s.worldTick/F.Environment.DAY_SECONDS),today:1,last:s.worldTick-8}};
+ a.ok(stepUntil(s,()=>guest.motion?.kind==='rest'&&B.seatedBench(s,guest)?.id===B.EAVES));
+ a.equal(guest.stroll.benchHost,p.id);
+ a.notEqual(guest.stroll.bambooSeat,p.stroll.bambooSeat);
+ a.match(Today.collect(s).now.text,/나란히 앉아/);
+ a.ok(stepUntil(s,()=>guest.stroll?.x===goal.x&&guest.stroll?.y===goal.y));
+ const flipped={x:roof.x-.06,y:roof.y+.02,flip:true};
+ s=F.transaction(s,draft=>F.layout(draft,{[B.EAVES]:flipped}),()=>true);
+ const installed=B.benchSites(s).find(site=>site.id===B.EAVES);
+ for(const [index,tip] of B.eavesTips(installed).entries()){
+  const old=B.eavesTips(roof)[index];
+  a.ok(Math.abs((tip.x-installed.x)+(old.x-roof.x))<1e-9);
+  a.ok(Math.abs(tip.ground.y-old.ground.y-.02)<1e-9);
+ }
+ s=F.transaction(s,draft=>F.storeObject(draft,B.EAVES),()=>true);
+ a.ok(s.individuals.every(q=>q.stroll?.bambooBench!==B.EAVES));
+ a.ok(!B.benchSites(s).some(site=>site.id===B.EAVES));
+ a.ok(Today.collect(F.migrate(s)).history.some(e=>e.text.includes('비를 피했어요')));
+});
 
 test('first opening plants a graduated mix of editable ferns and migration preserves changes',()=>{
  const s=grove(),ferns=F.World.BambooFerns,initial=ferns.all(s);
