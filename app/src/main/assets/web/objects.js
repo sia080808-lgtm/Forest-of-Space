@@ -426,12 +426,14 @@ const SHELF_RECALL_RADIUS=1.05,SHELF_FRIEND_RECALL=.88,SHELF_SOLO_RECALL=.37;
 const AFFINITY=Object.freeze({sharedSeconds:15,interval:180,daily:2,familiar:3,close:8});
 const FIRST_ACTIVITIES=new Set(['walk','shelf','after-rain','creek-watch','meadow-meal']);
 const FIRST_HELP_MIN=Object.freeze({mend:5,brush:10,swim:10});
-const shelfMeetings=new WeakMap(),crossingWalks=new WeakMap();
+const shelfMeetings=new WeakMap(),crossingWalks=new WeakMap(),bambooCompanies=new WeakMap();
 function copyForTick(from,to){
  const meetings=shelfMeetings.get(from);
  if(meetings?.size)shelfMeetings.set(to,new Map(meetings));
  const crossing=crossingWalks.get(from);
  if(crossing)crossingWalks.set(to,{...crossing,plan:crossing.plan?{...crossing.plan}:null});
+ const bamboo=bambooCompanies.get(from);
+ if(bamboo)bambooCompanies.set(to,{...bamboo,plan:bamboo.plan?{...bamboo.plan}:null});
  return to;
 }
 const pairIds=(a,b)=>[a.id,b.id].sort();
@@ -1071,6 +1073,146 @@ function bambooBenchCurrent(s,t){
  const site=Bamboo.benchSites(s).find(row=>row.id===t.bambooBench),seat=site&&Bamboo.benchSeats(site)[t.bambooSeat];
  return seat&&Math.hypot(seat.x-t.x,seat.y-t.y)<.001;
 }
+
+function bambooCompanionReady(s,p,held,busy,seated=false){
+ const t=p?.stroll;
+ return t?.bambooBench===Bamboo.ROCK_BENCH&&t.layout===s.layoutRevision&&!t.benchWeather&&
+  p.active&&!p.mounted&&p.id!==held&&!busy.has(p.id)&&p.shelter?.phase==='outside'&&
+  !p.objectTask&&!p.skill&&!p.skillHold&&!p.guideTo&&!p.shelterRequest&&!p.wetRecovery&&!p.leafRecovery&&
+  p.burden<40&&p.damage<10&&Bamboo.inside(p)&&
+  (t.arrivedAt==null?t.deadline>=s.worldTick&&p.action==='wander':seated&&!!Bamboo.seatedBench(s,p))&&
+  !Object.values(needs(p,{...p.objectNeeds})).some(Boolean)&&!sleepTime(s,p)&&!coldCall(s,p);
+}
+function bambooCompanySeats(s,a,b){
+ const Space=dep('spatial');
+ if(a.stroll.bambooSeat===b.stroll.bambooSeat)return false;
+ return [a,b].every(p=>{
+  const seat=p.stroll;
+  return bambooBenchCurrent(s,seat)&&!Space.floodSeparates(s,p,seat)&&
+   !s.individuals.some(q=>q!==a&&q!==b&&q.active&&!q.mounted&&
+    (q.stroll?.bambooBench===seat.bambooBench&&q.stroll.bambooSeat===seat.bambooSeat||
+     Space.distance(q,seat)<.42*(Space.diameter(p)+Space.diameter(q))));
+ });
+}
+function bambooCompanyRoute(s,a,b){
+ const Space=dep('spatial'),center=Bamboo.CLEARING,aspect=Space.ASPECT;
+ const dx=(a.stroll.x+b.stroll.x)/2-center.x,dy=((a.stroll.y+b.stroll.y)/2-center.y)*aspect;
+ const len=Math.hypot(dx,dy);
+ if(len<.32||!Bamboo.inside(a.stroll)||!Bamboo.inside(b.stroll))return null;
+ const point=(forward,side)=>({x:center.x+(dx*forward-dy*side)/len,y:center.y+(dy*forward+dx*side)/len/aspect});
+ const entry=[point(-.05,-.115),point(-.05,.115)],exit=[point(.20,-.115),point(.20,.115)];
+ const safe=(p,q)=>!World.inWater(s,q)&&!World.streamFlooded(s,q)&&Space.walkable(s,q,p.id);
+ const first=Space.distance(a,entry[0])+Space.distance(b,entry[1])<=Space.distance(a,entry[1])+Space.distance(b,entry[0])?0:1;
+ for(const side of [first,1-first]){
+  const lanes=[a,b].map((p,i)=>{
+   const j=i===0?side:1-side;
+   return {id:p.id,since:p.stroll.since,seat:p.stroll.bambooSeat,entry:entry[j],exit:exit[j]};
+  });
+  if(lanes.every((lane,i)=>{
+   const pet=i===0?a:b;
+   return safe(pet,lane.entry)&&safe(pet,lane.exit)&&Space.segment(s,lane.entry,lane.exit,pet.id)&&
+    !!Space.route(s,pet,lane.entry,pet.id,true)&&!!Space.route(s,lane.exit,pet.stroll,pet.id,true);
+  }))return lanes;
+ }
+ return null;
+}
+function bambooCompanyFriends(s,plan){
+ return plan.lanes.map(lane=>s.individuals.find(p=>p.id===lane.id));
+}
+function bambooCompanyFrame(s,held,busy,visible){
+ const Space=dep('spatial'),open=visible&&World.areaOpen(s,'lower')&&strollWeather(s)&&s.weather.wind<34;
+ const state=bambooCompanies.get(s),plan=state?.plan;
+ if(plan){
+  const friends=bambooCompanyFriends(s,plan);
+  if(!open||s.worldTick>=plan.until||!friends.every((p,i)=>bambooCompanionReady(s,p,held,busy,plan.phase==='seat')&&
+     p.stroll.since===plan.lanes[i].since&&p.stroll.bambooSeat===plan.lanes[i].seat)||!bambooCompanySeats(s,...friends)){
+   state.plan=null;
+   return null;
+  }
+  const at=key=>friends.every((p,i)=>Space.distance(p,plan.lanes[i][key])<.002);
+  if(plan.phase==='gather'&&at('entry')){
+   plan.metAt??=s.worldTick;
+   if(s.worldTick-plan.metAt>=2){
+    plan.phase='walk';
+    for(const p of friends){delete p.stroll.bambooVia;delete p.walkPlan;}
+   }
+  }
+  if(plan.phase==='walk'&&at('exit'))plan.phase='seat';
+  if(plan.phase==='walk'){
+   const speed=Math.min(...friends.map(p=>Space.gait(p,s).speed));
+   plan.steps=friends.map((p,i)=>{
+    const q=plan.lanes[i].exit,distance=Space.distance(p,q),f=Math.min(1,speed/Math.max(.001,distance));
+    return {x:p.x+(q.x-p.x)*f,y:p.y+(q.y-p.y)*f};
+   });
+   if(!friends.every((p,i)=>Space.canStepDirectly(s,p,plan.steps[i]))){state.plan=null;return null;}
+   plan.speed=speed;
+  }
+  return plan;
+ }
+ if(!open||s.worldTick<(state?.after??0))return null;
+ const walkers=s.individuals.filter(p=>bambooCompanionReady(s,p,held,busy)&&Space.distance(p,Bamboo.CLEARING)<.55);
+ for(const a of walkers){
+  if(a.stroll.bambooVia?.kind!=='clearing'||Space.distance(a,Bamboo.CLEARING)>.19)continue;
+  for(const b of walkers){
+   if(a===b||Space.distance(a,b)>.51||Space.distance(b,Bamboo.CLEARING)<Space.distance(a,Bamboo.CLEARING)+.045||
+      affinity(s,a,b)<AFFINITY.familiar||!bambooCompanySeats(s,a,b))continue;
+   const lanes=bambooCompanyRoute(s,a,b);
+   if(!lanes){bambooCompanies.set(s,{plan:null,after:s.worldTick+8});continue;}
+   const session={id:'bamboo-company:'+s.worldTick,lanes,phase:'gather',until:s.worldTick+13};
+   bambooCompanies.set(s,{plan:session,after:s.worldTick+110});
+   return session;
+  }
+ }
+ return null;
+}
+function bambooCompanyMotion(s,p,plan,held,busy){
+ if(!plan||plan.phase==='seat'||bambooCompanies.get(s)?.plan!==plan)return null;
+ const Space=dep('spatial'),i=plan.lanes.findIndex(lane=>lane.id===p.id);
+ if(i<0)return null;
+ const peer=s.individuals.find(q=>q.id===plan.lanes[1-i].id);
+ if(!bambooCompanionReady(s,p,held,busy)||!bambooCompanionReady(s,peer,held,busy)){
+  bambooCompanies.get(s).plan=null;return null;
+ }
+ if(plan.phase==='walk'){
+  if(Space.distance(p,plan.lanes[i].exit)<.002)return {kind:'idle',distance:0,bambooCompany:plan.id};
+  const move=Space.stepDirectly(s,p,plan.steps[i]);
+  return move&&{...move,duration:move.distance/plan.speed,bambooCompany:plan.id};
+ }
+ const q=plan.lanes[i].entry;
+ if(Space.distance(p,q)>.001)return Space.travel(s,p,q,3);
+ if(i!==0)return {kind:'idle',distance:0};
+ plan.lookAt??=s.worldTick;
+ return {kind:'idle',distance:0,quietLook:{kind:'bamboo-wait',id:peer.id,tick:plan.lookAt}};
+}
+function bambooCompanyScene(s){
+ const plan=bambooCompanies.get(s)?.plan;
+ if(!plan||!World.areaOpen(s,'lower'))return null;
+ const [a,b]=bambooCompanyFriends(s,plan);
+ if(![a,b].every(p=>p?.active&&!p.mounted&&p.stroll?.layout===s.layoutRevision&&p.motion?.tick===s.worldTick))return null;
+ const walking=plan.phase==='walk'&&[a,b].every(p=>p.motion.bambooCompany===plan.id&&p.motion.distance>0);
+ const seated=plan.phase==='seat'&&[a,b].every(p=>p.motion.kind==='rest'&&Bamboo.seatedBench(s,p));
+ return walking||seated?{id:plan.id,walk:walking,friends:[a,b],point:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}}:null;
+}
+function finishBambooCompany(s,event){
+ const plan=bambooCompanies.get(s)?.plan;
+ if(!plan)return;
+ if(plan.phase==='walk'){
+  if(!bambooCompanyFriends(s,plan).every(p=>p?.motion?.tick===s.worldTick&&p.motion.bambooCompany===plan.id)){
+   bambooCompanies.get(s).plan=null;return;
+  }
+  plan.until=s.worldTick+32;
+ }
+ if(plan.phase!=='seat'||plan.noted)return;
+ const scene=bambooCompanyScene(s);
+ if(!scene)return;
+ plan.noted=true;
+ const Rec=dep('recruitment'),[a,b]=scene.friends;
+ const names=Rec.josa(a.name,'과','와')+' '+Rec.josa(b.name,'이','가');
+ event(s,'trail',names+' 바위 곁 평상에 나란히 앉아 쉬었어요.',{
+  individual:a.id,companion:b.id,activity:'bamboo-company',region:'lower',viewPoint:scene.point
+ });
+}
+
 function regionalGoal(s,p,kind){
  const visit=REGIONAL_VISITS[kind],Space=dep('spatial'),Creek=dep('creek-neighbors');
  if(kind==='bamboo-bench')return bambooBenchGoal(s,p);
@@ -1385,8 +1527,10 @@ function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null
  const place=strollPlace(s,p);
  if(place==='bamboo-bench'){
   const face=r.regionalFace??(r.bambooSeat===0?1:-1);
-  const peer=r.benchHost?s.individuals.find(q=>q.id===r.benchHost):
-   r.benchWeather&&s.individuals.find(q=>q.stroll?.benchHost===p.id&&q.stroll?.bambooBench===r.bambooBench&&q.stroll.arrivedAt!=null);
+  const plan=bambooCompanies.get(s)?.plan;
+  const companion=plan?.noted&&plan.lanes.some(lane=>lane.id===p.id)&&bambooCompanyFriends(s,plan).find(q=>q!==p);
+  const peer=companion||(r.benchHost?s.individuals.find(q=>q.id===r.benchHost):
+   r.benchWeather&&s.individuals.find(q=>q.stroll?.benchHost===p.id&&q.stroll?.bambooBench===r.bambooBench&&q.stroll.arrivedAt!=null));
   const together=peer&&Bamboo.seatedBench(s,peer)?.id===r.bambooBench;
   const greet=together?t-Math.max(r.arrivedAt,peer.stroll.arrivedAt):-1;
   const atDrop=r.benchWeather==='rain'&&Bamboo.lightRain(s)?e-2.2:-1;
@@ -2263,6 +2407,8 @@ function planUpgrade(s,id){
 }
 function upgrade(s,id){planUpgrade(s,id);const m=s.objects.upgrades[id];m.level++;m.stageUseSeconds=0;m.pressureSeconds=0;m.pressureEvidence=false;init(s);s.layoutRevision++;}
 function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return friend.text;
+ if(p.motion?.tick===s.worldTick&&p.motion.quietLook?.kind==='bamboo-wait')return '대숲 공터에서 친구를 기다리고 있어요';
+ if(p.motion?.bambooCompany&&bambooCompanyScene(s)?.walk)return '친구와 대숲 공터를 나란히 걷고 있어요';
  const crossing=p.motion?.tick===s.worldTick&&p.motion.crossingCompany;
  if(crossing)return crossing.waiting?'징검다리 곁에서 친구를 기다리고 있어요':'친구와 차례로 징검다리를 건너고 있어요';
  if(p.motion?.tick===s.worldTick&&p.motion.gobiWatch)return '더피들이 노는 모습을 보고 있어요';
@@ -2531,5 +2677,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak};
 });
