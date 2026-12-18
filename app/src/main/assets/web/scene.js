@@ -452,7 +452,7 @@ class ForestScene {
     o.bambooSpringTube=P.SPRITE_DIR+'bamboo-spring-tube.webp';
     for(const id of ['bamboo-leaf-eaves','bamboo-rock-bench'])o[id]=P.SPRITE_DIR+id+'.webp';
     const names=new Set([...P.objects.map(q=>q.a),...P.shoots.map(q=>q.a),...P.ground.map(q=>q.a),
-     P.neighbors.stick.a,P.neighbors.mouse.a,Forest.BambooLife.DUDEOGI_ART.a,'bamboo-single-dry.webp','bamboo-young.webp']);
+     P.neighbors.stick.a,P.neighbors.mouse.a,Forest.BambooLife.DUDEOGI_ART.a,Forest.BambooLife.DUDEOGI_ART.sleepAsset,'bamboo-single-dry.webp','bamboo-young.webp']);
     for(const a of names)o['bambooArt_'+a]=P.SPRITE_DIR+a;
     const D=globalThis.ForestBambooDecay;
     if(D)for(const a of [...D.stages.map(q=>q.a),D.fall.a,D.decay.a])o['bambooDecay_'+a]=D.DIR+a;
@@ -4707,12 +4707,24 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   drawAt(pose.y,()=>{
    ForestSurfaces.wash(c,x,y,width*.40,height*.11,'80,66,45',.22*pose.alpha,1.4);
    c.save();
-   c.globalAlpha=pose.alpha;
-   c.translate(x+pose.heading*pose.rub*width*.065,y-height*(pose.bob+.17*pose.hop));
+   const sleeping=assets['bambooArt_'+art.sleepAsset],sleep=sleeping?pose.sleep:0;
+   const left=-width*art.anchorX/art.fw,top=-height*art.anchorY/art.fh;
+   c.translate(x,y);
    c.scale(pose.heading,1);
-   c.rotate(-pose.rub*.065-pose.hop*.075+pose.feeding*.043);
-   c.drawImage(sprite,pose.frame%art.cols*art.fw,Math.floor(pose.frame/art.cols)*art.fh,art.fw,art.fh,
-    -width*art.anchorX/art.fw,-height*art.anchorY/art.fh,width,height);
+   if(sleep>0){
+    c.save();
+    c.globalAlpha=pose.alpha*sleep;
+    c.scale(1+pose.breathing*.009,1+pose.breathing*.048);
+    c.drawImage(sleeping,left,top,width,height);
+    c.restore();
+   }
+   if(sleep<1){
+    c.globalAlpha=pose.alpha*(1-sleep);
+    c.translate(pose.rub*width*.065,-height*(pose.bob+.17*pose.hop));
+    c.rotate(-pose.rub*.065-pose.hop*.075+pose.sip*.065+pose.chew*.029+pose.glance-pose.stretch*.10);
+    c.scale(1+pose.stretch*.045,1+pose.stretch*.07);
+    c.drawImage(sprite,pose.frame%art.cols*art.fw,Math.floor(pose.frame/art.cols)*art.fh,art.fw,art.fh,left,top,width,height);
+   }
    c.restore();
    const used=npc.used;
    if(used?.tick===s.worldTick&&!this.editing&&!this.inspector&&(!s.settings.reducedMotion||used.kind==='drink')){
