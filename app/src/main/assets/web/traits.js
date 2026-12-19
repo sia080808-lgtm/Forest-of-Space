@@ -45,5 +45,28 @@ const TEXT={
  madi:{good:['둥지잎 아래 웅크리고 추위를 잘 견뎌요','낯선 친구를 빼꼼 살피고, 춥거나 더운 친구에게 먼저 다가가요'],bad:['초반에는 강한 볕과 해충, 과습에 약해요']},
  duri:{good:['무난하고 튼튼해요'],bad:['특별히 약한 곳은 없어요']}};
 function text(species){return TEXT[species]||{good:[],bad:[]};}
-return Object.freeze({KEYS,NAMES,HEX,WEAK,GAIN,COLD,LIGHT,RAIN,LEVELS,level,hex,of,ofPet,TANK_MOOD,TANK_MOOD_MAX,TEXT,text});
+/* 1.3.141: the three personality axes have been saved on every friend since the first build
+   (engine.js personality()) but almost nothing read them. They now tilt where a friend likes to
+   live, how early it takes cover and how close it keeps to others. Species stats still decide far
+   more than personality does, so a thirsty friend never walks past water because of its character. */
+const PERSONA=Object.freeze({
+ a:Object.freeze({name:'활발함',
+  low:{join:'가까운 데서 지내고',end:'가까운 데서 지내요'},
+  high:{join:'멀리까지 돌아다니고',end:'멀리까지 돌아다녀요'}}),
+ c:Object.freeze({name:'조심성',
+  low:{join:'날씨가 나빠져야 자리를 옮기고',end:'날씨가 나빠져야 자리를 옮겨요'},
+  high:{join:'비가 거세지기 전에 자리를 잡고',end:'비가 거세지기 전에 자리를 잡아요'}}),
+ e:Object.freeze({name:'붙임성',
+  low:{join:'혼자 있는 걸 좋아하고',end:'혼자 있는 걸 좋아해요'},
+  high:{join:'친구 곁을 찾고',end:'친구 곁을 찾아요'}})});
+const PERSONA_KEYS=Object.freeze(['a','c','e']);
+const axis=v=>[-1,0,1].includes(v)?v:0;
+// Older saves and test fixtures may hold no personality at all; such a friend reads as all-zero.
+function persona(p){const o=p&&p.personality;return {a:axis(o&&o.a),c:axis(o&&o.c),e:axis(o&&o.e)};}
+function personaText(p){
+ const v=persona(p),on=PERSONA_KEYS.filter(k=>v[k]!==0);
+ if(!on.length)return '모난 데 없이 느긋해요';
+ return on.map((k,i)=>{const side=v[k]>0?PERSONA[k].high:PERSONA[k].low;return i===on.length-1?side.end:side.join;}).join(', ');
+}
+return Object.freeze({KEYS,NAMES,HEX,WEAK,GAIN,COLD,LIGHT,RAIN,LEVELS,level,hex,of,ofPet,TANK_MOOD,TANK_MOOD_MAX,TEXT,text,PERSONA,PERSONA_KEYS,persona,personaText});
 });
