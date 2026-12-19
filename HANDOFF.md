@@ -31,6 +31,8 @@
 - 고정한 난수로 분기를 고르는 테스트 셋(`stone-shelf` 둘, `southern-rock-shelter` 하나)에는 성격을 중립으로 박았다. 그 테스트들이 보려는 것은 돌선반 자리와 남쪽 산책이지 성격이 아니다.
 - 393×800 Chromium 일반 월드에서 저장을 주입해 친구 자세히 보기의 성격 줄과, 친구 목록의 "엘레판 · 남쪽 숲 돌선반 곁으로 가고 있어요"를 확인했다(콘솔 오류 0).
 - Android 실기기 미검증.
+- 병합·릴리스: [PR #373](https://github.com/sia080808-lgtm/Forest-of-Space/pull/373) main 병합 `27d5c3620483b4c7c435a4f85ed16925a5cadc34`(사용자 "머지하고 APK까지 ㄱㄱ"; head `4b780af` 기준 simulation·CodeQL 4종 성공, main에서도 다섯 가지 모두 성공). 병합 트리가 검수한 트리와 같다. 릴리스 v1.3.141 `Forest-of-Space-1.3.141.apk` 92,433,748 bytes, SHA-256 `c32058779af0df872b0d2b83a882f0d0706139eede4b58f00635feaf864d140b` — 내려받은 파일·`.sha256` 자산·GitHub digest 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.141, APK 안 `engine.js` VERSION 1.3.141·`objects.js`의 `settled`와 `speciesOuting`·`traits.js`의 `personaText` 포함, 되돌린 비 피하기 임계는 남지 않음.
+- 첫 PR은 simulation이 열세 가지에서 실패했다. 로컬에서 변경 범위만 돌리고 전체는 CI에 맡겼기 때문이다. 성격처럼 모든 친구의 판단에 닿는 변경은 병합 전에 전체를 한 번 돌리는 편이 빠르다.
 - 다음은 SRS LC-10의 3단계(유전과 가계도)다. `p.personality`는 이미 저장되고 검증까지 걸려 있어 자식 값을 정하는 것만 남았다.
 
 ---
