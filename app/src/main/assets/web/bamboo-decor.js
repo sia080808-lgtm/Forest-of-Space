@@ -5,6 +5,7 @@
  'use strict';
 
  const ART='assets/forest/regions/bamboo-grove/decor/placement-atlas.webp';
+ const raisedGround=new Set(['slab-path','pebble-path','twig-pile','pinecones']);
  const rows=[
   ['straight-path','곧은 흙길',3,.46,0,[33,108,274,90]],
   ['curved-path','굽은 흙길',3,.39,0,[350,47,238,190]],
@@ -29,7 +30,7 @@
  ];
  const catalog=Object.freeze(Object.fromEntries(rows.map(([kind,name,price,width,base,frame,goal],index)=>{
   const type='bamboo-decor-'+kind;
-  return [type,Object.freeze({type,name,price,width,base,frame,index,goal,limit:index<5?24:12})];
+  return [type,Object.freeze({type,name,price,width,base,aboveSnow:raisedGround.has(kind),frame,index,goal,limit:index<5?24:12})];
  })));
  const typeOf=id=>{
   if(typeof id!=='string')return null;
@@ -55,7 +56,7 @@
  }
  function pose(p){
   const d=spec(p?.id);
-  return d&&{...p,name:d.name,width:d.width,height:d.width*d.frame[3]/d.frame[2]/1.6,flat:!d.base,frame:d.frame};
+  return d&&{...p,name:d.name,width:d.width,height:d.width*d.frame[3]/d.frame[2]/1.6,flat:!d.base,aboveSnow:d.aboveSnow,frame:d.frame};
  }
  function footprint(p){
   const d=spec(p?.id);
