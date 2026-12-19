@@ -447,14 +447,29 @@ const SPECIES_VISITS=Object.freeze({
   going:'이끼 곁으로 가고 있어요',there:'이끼 사이로 잎을 살펴요',past:'이끼 사이에서 잎을 살폈어요.'},
  madi:{area:'meadow',near:'grass',label:'억새 사이',
   going:'억새 사이로 가고 있어요',there:'억새 이삭 사이로 빼꼼 내밀어요',past:'억새 이삭 사이로 빼꼼 내밀었어요.'}});
+/* 바람들판은 숲에서 멀어 친구가 좀처럼 닿지 않는다. 재어 보니 엘레판과 마디의 나들이는 한 번도
+   일어나지 않았다. 그래서 두 친구에게는 가까운 숲에서 할 수 있는 같은 결의 일을 하나 더 둔다.
+   바람들판까지 간 날에는 위의 자리를, 그렇지 않은 날에는 아래 자리를 쓴다. */
+const NEAR_VISITS=Object.freeze({
+ neolbi:{area:'south',near:'shelf',label:'돌선반 곁',
+  going:'남쪽 숲 돌선반 곁으로 가고 있어요',there:'돌선반에 기대 잎을 활짝 펴요',past:'남쪽 숲 돌선반 곁에서 잎을 폈어요.'},
+ madi:{area:'forest',near:'spring',label:'샘터 돌 틈',
+  going:'샘터 돌 틈으로 가고 있어요',there:'샘터 돌 틈으로 빼꼼 내밀어요',past:'샘터 돌 틈으로 빼꼼 내밀었어요.'}});
+const visitRows=species=>[SPECIES_VISITS[species],NEAR_VISITS[species]].filter(Boolean);
 // Where each of those outings can actually stand, taken from what already exists in that area.
 function speciesSites(s,p,near){
  if(near==='shoot')return Bamboo.liveShoots(s);
- if(near==='log')return Bamboo.logs(s).filter(z=>z.run<=Bamboo.LOG.WET).map(z=>Bamboo.compostSpot(z));
+ /* A culm only falls in a gale, so most days there is none. 코로나 then rakes the clearing instead —
+    the same work, a place that is always there. */
+ if(near==='log'){const logs=Bamboo.logs(s).filter(z=>z.run<=Bamboo.LOG.WET);
+  return logs.length?logs.map(z=>Bamboo.compostSpot(z)):[Bamboo.REST];}
  if(near==='pile')return dep('litter').piles(s);
  if(near==='moss')return patchesOf(s,'moss');
- if(near==='grass')return (Grass.plants?.(s)||[]);
+ // Grass.plants holds only what the player planted; oldLeafSites is where the silvergrass really stands.
+ if(near==='grass')return Grass.oldLeafSites(s,p,1.48)||[];
  if(near==='wall'){const w=Ruins.active(s,'fortress-wall');return w?[w]:[];}
+ if(near==='shelf')return World.stoneShelves?.(s)||[];
+ if(near==='spring')return springs(s);
  if(near==='shore'){const q=World.shorePoint?.(s,p);return q?[q]:[];}
  return [];
 }
@@ -483,12 +498,21 @@ function speciesGoal(s,p,row){
  return null;
 }
 function speciesOuting(s,p){
- const row=SPECIES_VISITS[p.species];
- if(!row||!World.areaOpen(s,row.area))return null;
+ const rows=visitRows(p.species);
+ if(!rows.length)return null;
  const E=dep('environment'),day=Math.floor(E.calendar(s).into/E.DAY_SECONDS);
  const stamp=E.calendar(s).year+'-'+E.calendar(s).index+'-'+day;
  if(p.speciesVisitDay===stamp)return null;
- const goal=speciesGoal(s,p,row);
+ /* The place has to be within reach: the friend is already there, or one area away. Otherwise a
+    friend in the moss forest would measure a path to the wind meadow every time and never get there. */
+ const here=lifeArea(s,p);
+ let row=null,goal=null;
+ for(const candidate of rows){
+  if(!World.areaOpen(s,candidate.area))continue;
+  if(here!==candidate.area&&!LIFE_AREAS[here]?.neighbors.includes(candidate.area))continue;
+  const found=speciesGoal(s,p,candidate);
+  if(found){row=candidate;goal=found;break;}
+ }
  if(!goal)return null;
  const Space=dep('spatial'),seconds=Space.distance(p,goal)/Space.gait(p,s).speed;
  p.speciesVisitDay=stamp;
@@ -1429,7 +1453,8 @@ function regionalOuting(s,p){
 function regionalLabel(p){
  return Bamboo.benchDesign(p.stroll?.bambooBench)?.name??
   (p.stroll?.stormClearing?'그늘 대숲 빈터':
-   REGIONAL_VISITS[p.stroll?.regional]?.label??SPECIES_VISITS[p.stroll?.species]?.label);
+   REGIONAL_VISITS[p.stroll?.regional]?.label??
+   (visitRows(p.stroll?.species).find(r=>r.area===p.stroll?.areaVisit)??SPECIES_VISITS[p.stroll?.species])?.label);
 }
 function recordBambooSeat(s,p,event){
  const t=p.stroll,site=!t.benchNoted&&Bamboo.seatedBench(s,p);
@@ -2700,7 +2725,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   return p.stroll.arrivedAt==null?visit.going:visit.there;
  }
  if(p.stroll?.species&&!t){
-  const own=SPECIES_VISITS[p.stroll.species];
+  const own=visitRows(p.stroll.species).find(r=>r.area===p.stroll.areaVisit)||SPECIES_VISITS[p.stroll.species];
   if(own)return p.stroll.arrivedAt==null?own.going:own.there;
  }
  if(p.stroll?.creek&&!t){
@@ -2910,8 +2935,8 @@ function validate(s){
    stroll?.shore!==undefined&&(!stroll.firstSouth||stroll.arrivedAt!=null||!World.inside(s,stroll.shore)||
     World.inWater(s,stroll.shore)))throw Error('남쪽 숲 첫 산책 기록을 확인해 주세요.');
   // 1.3.141: a friend's own outing names its own species and an area that is open.
-  if(stroll?.species!==undefined&&(stroll.species!==p.species||!SPECIES_VISITS[stroll.species]||
-   !World.areaOpen(s,SPECIES_VISITS[stroll.species].area)))throw Error('친구별 나들이 기록을 확인해 주세요.');
+  if(stroll?.species!==undefined&&(stroll.species!==p.species||!visitRows(stroll.species).length||
+   !visitRows(stroll.species).some(r=>World.areaOpen(s,r.area))))throw Error('친구별 나들이 기록을 확인해 주세요.');
   if(p.speciesVisitDay!==undefined&&typeof p.speciesVisitDay!=='string')throw Error('친구별 나들이 기록을 확인해 주세요.');
   if(stroll?.rememberedShelf!==undefined&&(stroll.rememberedShelf!==true||slot==null))
    throw Error('돌 선반에 다시 가는 기록을 확인해 주세요.');
@@ -2933,5 +2958,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,speciesOuting};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting};
 });
