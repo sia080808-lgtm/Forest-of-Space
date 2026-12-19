@@ -28,6 +28,9 @@
 - 전체 자동 검사 1,281개 통과, DOM UI 통과.
 - 393×800 Chromium 일반 월드에서 실제로 포자를 심어 3세까지, 그리고 한 부모 아래 형제까지 기른 저장으로 확인했다. 핏줄 보기의 세대 사슬·들여쓰기·달라진 축 표시, 자세히 보기의 "착생과 세대 · 2세 / 부모 · 달빛 / 활발함 높음 · 조심성 낮음 → 보통 · 붙임성 낮음", 콘솔 오류 0.
 - Android 실기기 미검증.
+- 병합·릴리스: [PR #374](https://github.com/sia080808-lgtm/Forest-of-Space/pull/374) main 병합 `23cc51b7e24d84fcd938149f7b1fb4fe9c028bd3`(사용자 "머지하고 APK까지 ㄱㄱ"; head `9cc39eb` 기준 simulation·CodeQL 4종 모두 success). 병합 트리가 검수한 트리와 같다. 릴리스 v1.3.142 `Forest-of-Space-1.3.142.apk` 92,437,844 bytes, SHA-256 `cce01e1c51a15909f583a8205e5ead3d0f56ff223528dddbe8646ad707d4c528` — 내려받은 파일·`.sha256` 자산·GitHub digest 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.142, APK 안 `engine.js` VERSION 1.3.142와 `personality(id,parent)`·`recruitment.js`의 `personality(child.id,parent.personality)`·`traits.js`의 `personaAxes`·`forest-app.js`의 `kinBranch`·`forest.css`의 `.kin-row` 포함, 지운 `adminWho`는 남지 않음.
+- CodeQL이 `forest-app.js` 7번 줄의 죽은 변수 `adminWho`를 짚었다. 이번 PR이 들인 게 아니라 `origin/main`에도 선언만 있고 읽거나 쓰는 곳이 없었는데, 성격 변수를 같은 줄에 더하면서 그 줄이 diff에 올라와 짚였다. 한 토큰만 지우고(`9cc39eb`) 그 스레드에 근거를 적었다.
+- 다음은 SRS LC-10의 4단계(적응과 자리 잡기, LC-07·08 + LC-09의 남은 두 줄)다. 측정이 가장 많이 필요하다.
 
 ---
 
