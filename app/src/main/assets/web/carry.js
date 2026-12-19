@@ -5,7 +5,7 @@ class ForestCarry {
   for(const [event,method]of [['pointerdown','down'],['pointermove','move'],['pointerup','up'],['pointercancel','abort']])world.addEventListener(event,e=>this[method](e),true);
   world.addEventListener('lostpointercapture',e=>{if(this.pointers.has(e.pointerId))this.abort(e);});
   /* 1.2.15: a tap on a friend near the bottom opens its card under the finger on pointerup; the click that follows (some WebViews send it to whatever is under the finger, not the captured world) then pressed the card's 자세히 보기 — swallow it on the card too (and the hint that sits in the same spot) */world.addEventListener('click',e=>{if(performance.now()<this.suppressUntil&&(e.target===scene.canvas||e.target.closest('[data-pet],#select-card,#hint,#overlap-picker'))){e.preventDefault();e.stopImmediatePropagation();}},true);
-  document.addEventListener('pointerdown',e=>{if(e.isPrimary===false&&this.pointers.size&&e.target!==scene.canvas&&!e.target.closest('[data-pet]')){this.cancel(false);this.endPlacement();this.blocked=true;this.start=null;this.pinch=null;this.suppressUntil=performance.now()+700;}},true);
+  document.addEventListener('pointerdown',e=>{if(e.isPrimary===false&&this.pointers.size&&e.target!==scene.canvas&&!e.target.closest('[data-pet]')){this.cancel(false);this.endPlacement(true);this.blocked=true;this.start=null;this.pinch=null;this.suppressUntil=performance.now()+700;}},true);
   document.addEventListener('keydown',e=>{if(e.key==='Escape')this.cancel();});
  }
  get held(){return this.session?.mode==='drag'?this.session.id:null;}
@@ -34,7 +34,7 @@ class ForestCarry {
   if(this.scene.streamPreview?.drag){this.consume(e);return;}
   this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});this.world.setPointerCapture?.(e.pointerId);
   if(this.blocked){this.consume(e);return;}
-  if(this.pointers.size>1){this.clearCandidate();if(this.held||this.scene.drag){this.cancel(false);this.endPlacement();this.blocked=true;this.consume(e);return;}this.startPinch();this.consume(e);return;}
+  if(this.pointers.size>1){this.clearCandidate();if(this.held||this.scene.drag){this.cancel(false);this.endPlacement(true);this.blocked=true;this.consume(e);return;}this.startPinch();this.consume(e);return;}
   this.start={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,moved:false};
   if(this.held)return;const point=this.scene.point(e);
   if(this.scene.placementGrab?.(point)){this.scene.drag='placement';return;}   /* The placement preview follows the finger. */
@@ -65,10 +65,10 @@ class ForestCarry {
   else this.scene.preview[id]={...this.scene.preview[id],...point};
   this.scene.onPlacementMove?.();
  }
- endPlacement(){
+ endPlacement(cancelled=false){
   const id=this.scene.drag;
   this.scene.drag=null;
-  if(id&&this.start?.moved)this.scene.onPlacementEnd?.(id);
+  if(id&&this.start?.moved)this.scene.onPlacementEnd?.(id,cancelled);
  }
  up(e){if(!this.pointers.has(e.pointerId))return;this.clearCandidate();const held=this.held,pinch=this.pinch,start=this.start;this.pointers.delete(e.pointerId);
   if(this.blocked||pinch){this.blocked=this.pointers.size>0;this.pinch=null;this.start=null;this.consume(e);}
@@ -101,6 +101,6 @@ class ForestCarry {
   }
   this.cancel();
  }
- abort(e){if(this.pointers.has(e.pointerId)){this.pointers.delete(e.pointerId);this.cancel(false);this.endPlacement();this.blocked=this.pointers.size>0;this.pinch=null;this.start=null;this.consume(e);}}
- cancel(clearPointers=true){this.clearCandidate();clearTimeout(this.timer);const session=this.session;this.session=null;this.scene.carry=null;this.world.classList.remove('carrying');document.getElementById('carry-bar').hidden=true;if(clearPointers){const ids=[...this.pointers.keys()];this.pointers.clear();this.endPlacement();this.pinch=null;this.start=null;this.blocked=false;for(const id of ids)if(this.world.hasPointerCapture?.(id))this.world.releasePointerCapture(id);}if(session)this.scene.onCarry?.(false);}
+ abort(e){if(this.pointers.has(e.pointerId)){this.pointers.delete(e.pointerId);this.cancel(false);this.endPlacement(true);this.blocked=this.pointers.size>0;this.pinch=null;this.start=null;this.consume(e);}}
+ cancel(clearPointers=true){this.clearCandidate();clearTimeout(this.timer);const session=this.session;this.session=null;this.scene.carry=null;this.world.classList.remove('carrying');document.getElementById('carry-bar').hidden=true;if(clearPointers){const ids=[...this.pointers.keys()];this.pointers.clear();this.endPlacement(true);this.pinch=null;this.start=null;this.blocked=false;for(const id of ids)if(this.world.hasPointerCapture?.(id))this.world.releasePointerCapture(id);}if(session)this.scene.onCarry?.(false);}
 }

@@ -39,16 +39,72 @@
   return Object.hasOwn(catalog,type)?type:null;
  };
  const spec=id=>catalog[typeOf(id)]??null;
+ const ROAD='bamboo-decor-straight-path',BEND='bamboo-decor-curved-path',FENCE='bamboo-decor-fence';
+ const family=id=>typeOf(id)===FENCE?'fence':[ROAD,BEND].includes(typeOf(id))?'dirt':null;
+ const isModule=p=>p.turn!==undefined&&!!family(p.id);
+ const validTurn=turn=>Number.isInteger(turn)&&turn>=0&&turn<8;
+ const distance=(a,b)=>Math.hypot(a.x-b.x,1.6*(a.y-b.y));
+ const step=(turn,amount=1)=>(turn+amount+8)%8;
+ function shape(p){
+  if(!isModule(p))return null;
+  const type=typeOf(p.id),bend=type===BEND;
+  // Offset the fence's compass angles slightly so its upright posts remain visible end-on.
+  const angle=(p.turn+(type===FENCE?1/3:0))*Math.PI/4,c=Math.cos(angle),s=Math.sin(angle);
+  const project=(x,y)=>({x:p.x+c*x-s*y,y:p.y+(s*x+c*y)/1.6});
+  const r=type===FENCE?.112:bend?.15:.185,d=p.flip?1:-1;
+  const a=project(-r,bend?-d*r:0),b=project(r,bend?d*r:0),control=bend?project(r,-d*r):null;
+  const at=t=>control?{
+   x:(1-t)**2*a.x+2*t*(1-t)*control.x+t*t*b.x,
+   y:(1-t)**2*a.y+2*t*(1-t)*control.y+t*t*b.y
+  }:{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
+  const end=(q,near)=>({...q,dx:q.x-near.x,dy:q.y-near.y});
+  return {at,ports:[end(a,control??b),end(b,control??a)]};
+ }
+ const facing=(a,b)=>{
+  const dot=a.dx*b.dx+2.56*a.dy*b.dy;
+  return dot/(Math.hypot(a.dx,1.6*a.dy)*Math.hypot(b.dx,1.6*b.dy));
+ };
+ function attachment(p,end,index){
+  const port=shape(p).ports[index];
+  return {...p,x:p.x+end.x-port.x,y:p.y+end.y-port.y};
+ }
+ function snap(p,neighbors){
+  const line=shape(p);
+  if(!line)return p;
+  let nearest=null,best=.072;
+  for(const q of neighbors){
+   if(q.id===p.id||family(q.id)!==family(p.id))continue;
+   for(const end of shape(q)?.ports??[])for(const [index,port] of line.ports.entries()){
+    const gap=distance(end,port);
+    if(gap>=best||facing(end,port)>(family(p.id)==='fence'?.02:-.68))continue;
+    best=gap;nearest=attachment(p,end,index);
+   }
+  }
+  return nearest??p;
+ }
+ function extensions(id,end,target,turn){
+  const kind=family(id),choices=[];
+  for(let t=0;t<8;t++)for(const flip of typeOf(id)===BEND?[false,true]:[false]){
+   for(const index of [0,1]){
+    if(turn!==undefined&&t!==turn)continue;
+    const p=attachment({id,x:end.x,y:end.y,turn:t,flip},end,index);
+    const ports=shape(p).ports;
+    if(facing(ports[index],end)>(kind==='fence'?.02:-.68))continue;
+    choices.push({p,end:ports[1-index],gap:distance(ports[1-index],target)});
+   }
+  }
+  return choices.sort((a,b)=>a.gap-b.gap);
+ }
  const state=s=>s.world.bambooDecor??={items:[],unlocked:{}};
  const records=s=>s.world.bambooDecor?.items??[];
  const unlocked=(s,id)=>!!s.world.bambooDecor?.unlocked[typeOf(id)];
  const pointInGrove=(s,p)=>W.inside(s,p,W.BAMBOO_BAND)&&W.areaContains(s,p);
  const usable=(s,p)=>pointInGrove(s,p)&&W.inside(s,p,W.accessTravel(s))&&W.travelSite(s,p)&&!W.inWater(s,p)&&!W.inStream(s,p)&&!W.streamFlooded(s,p);
- function nextId(s,type){
+ function nextId(s,type,reserved=new Set()){
   const d=spec(type);
   if(!d)return null;
   const used=new Set(records(s).map(p=>p.id));
-  for(let i=1;i<=d.limit;i++)if(!used.has(type+'-'+i))return type+'-'+i;
+  for(let i=1;i<=d.limit;i++)if(!used.has(type+'-'+i)&&!reserved.has(type+'-'+i))return type+'-'+i;
   return null;
  }
  function locked(s,type){
@@ -65,9 +121,30 @@
   const radius=d.width*d.base/2;
   return {id:p.id,x0:p.x-radius,x1:p.x+radius,y0:p.y-radius*.35,y1:p.y+radius*.23,bambooDecor:true};
  }
+ function footprints(p){
+  if(isModule(p)&&family(p.id)==='fence')return fenceBases(p).map(({x,y,rx,ry})=>({id:p.id,x0:x-rx,x1:x+rx,y0:y-ry,y1:y+ry,bambooDecor:true}));
+  const box=footprint(p);
+  return box?[box]:[];
+ }
+ function fenceBases(p){
+  const line=shape(p);
+  return Array.from({length:8},(_,i)=>({id:p.id,type:'bamboo-fence',...line.at(i/7),rx:.025,ry:.014}));
+ }
+ function walls(s){
+  if(!W.areaOpen(s,'lower'))return [];
+  return records(s).filter(p=>!p.stored&&isModule(p)&&family(p.id)==='fence').flatMap(fenceBases);
+ }
+ function sharesPost(box,b,neighbors){
+  if(!b.bambooDecor||family(box.id)!=='fence'||family(b.id)!=='fence')return false;
+  const first=neighbors.find(q=>q.id===box.id),other=neighbors.find(q=>q.id===b.id);
+  if(!first||!other)return false;
+  const center=z=>({x:(z.x0+z.x1)/2,y:(z.y0+z.y1)/2});
+  return !!shape(first)?.ports.some(a=>shape(other)?.ports.some(z=>distance(a,z)<.009&&facing(a,z)<=.02&&
+   distance(a,center(box))<.055&&distance(a,center(b))<.055));
+ }
  function sites(s,positions={},restore){
   if(!W.areaOpen(s,'lower'))return [];
-  const installed=records(s),placed=installed.flatMap(p=>p.stored?[]:[{...p,...positions[p.id],id:p.id}]);
+  const installed=records(s),placed=installed.flatMap(p=>p.id===restore?.id||p.stored&&!positions[p.id]?[]:[{...p,...positions[p.id],id:p.id}]);
   for(const [id,p] of Object.entries(positions))if(spec(id)&&!installed.some(row=>row.id===id))placed.push({...p,id});
   if(spec(restore?.id))placed.push(restore);
   return placed.filter(p=>pointInGrove(s,p)).map(pose);
@@ -82,21 +159,29 @@
   for(let y=-.53;y>=W.BAMBOO_BAND.y0+.22;y-=.22)for(const x of [.38,.75,1.14,1.51,1.89,2.26,2.65])out.push({x,y});
   return out.filter(p=>usable(s,p));
  }
- function check(s,id,q,blocks,neighbors,purchased=false,restoring=false){
+ function check(s,id,q,blocks,neighbors,purchased=false,restoring=false,reserved){
   const d=spec(id),existing=records(s).find(p=>p.id===id);
   if(!d||!W.areaOpen(s,'lower'))throw Error('그늘 대숲이 열려야 놓을 수 있어요.');
-  if(existing?!!existing.stored!==restoring:!purchased||id!==nextId(s,d.type)||locked(s,d.type))
+  if(existing?!!existing.stored!==restoring:!purchased||id!==nextId(s,d.type,reserved)||locked(s,d.type))
    throw Error('보유한 사물과 해금 조건을 확인해 주세요.');
   const p={id,x:q.x,y:q.y,flip:q.flip??existing?.flip??false};
-  const art=pose(p),box=footprint(p);
-  const corners=box?[{x:box.x0,y:box.y0},{x:box.x1,y:box.y1}]:[
+  const turn=q.turn??existing?.turn;
+  if(turn!==undefined){
+   if(!family(id)||!validTurn(turn))throw Error('조각의 방향을 확인해 주세요.');
+   p.turn=turn;
+  }
+  const art=pose(p),line=shape(p),boxes=footprints(p);
+  const corners=line?Array.from({length:13},(_,i)=>line.at(i/12)).flatMap(q=>[
+   {x:q.x-.027,y:q.y-.015},{x:q.x+.027,y:q.y+.015}]):boxes.length?boxes.flatMap(box=>[{x:box.x0,y:box.y0},{x:box.x1,y:box.y1}]):[
    {x:p.x-d.width*.36,y:p.y-art.height*.37},{x:p.x+d.width*.36,y:p.y+art.height*.32}];
   if(typeof p.flip!=='boolean'||![p,...corners].every(q=>usable(s,q)))
    throw Error('그늘 대숲 안쪽의 마른 땅을 골라 주세요.');
-  if(!box&&neighbors.some(old=>old.id!==id&&typeOf(old.id)===d.type&&
+  if(!boxes.length&&neighbors.some(old=>old.id!==id&&(line&&isModule(old)?family(old.id)===family(id):typeOf(old.id)===d.type)&&
    Math.hypot(p.x-old.x,(p.y-old.y)*1.6)<d.width*.34))throw Error('같은 장식은 조금 떨어뜨려 놓아주세요.');
-  if(box&&blocks.some(b=>b.id!==id&&!b.sightlineOnly&&W.boxesOverlap(box,b)))
+  if(boxes.some(box=>blocks.some(b=>b.id!==id&&!b.sightlineOnly&&W.boxesOverlap(box,b)&&!sharesPost(box,b,neighbors))))
    throw Error('설치된 사물이나 식물 밑동과 간격을 두어 주세요.');
+  if(line&&family(id)==='fence'&&s.individuals.some(q=>q.active&&!q.mounted&&boxes.some(b=>W.inside(s,q,b))))
+   throw Error('친구가 자리를 비운 뒤 울타리를 놓아 주세요.');
   return p;
  }
  function award(s,kind,event,point){
@@ -133,6 +218,7 @@
    W.areaOpen(owned,'lower')&&Object.entries(d.unlocked).every(([k,v])=>fixed.includes(k)&&v===true)&&d.items.every(p=>{
     const a=spec(p?.id);
     if(!a||ids.has(p.id)||typeof p.flip!=='boolean'||p.stored!==undefined&&p.stored!==true||
+     p.turn!==undefined&&(!family(p.id)||!validTurn(p.turn))||
      !pointInGrove(owned,p)||a.goal&&!d.unlocked[a.type])return false;
     const slot=Number(p.id.slice(a.type.length+1));
     if(p.id!==a.type+'-'+slot||!Number.isInteger(slot)||slot<1||slot>a.limit)return false;
@@ -140,5 +226,5 @@
    })&&Object.keys(d.unlocked).every(type=>d.items.some(p=>typeOf(p.id)===type));
   if(!valid)throw Error('대숲 꾸미기 보관 기록을 확인해 주세요.');
  }
- return {ART,PEBBLES,catalog,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,sites,candidates,check,afterPlacement,observe,validate};
+ return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions};
 });

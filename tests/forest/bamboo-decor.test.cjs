@@ -86,6 +86,54 @@ test('six stored pebble sets restore at once, preserve individual poses and roll
  a.throws(()=>F.planPebbleRestore(placed,points),/보유한 사물/);
 });
 
+test('straight and bent dirt modules snap at their ends and buy or restore together',()=>{
+ const s=grove(),road={id:name('straight-path'),x:1.50,y:-1.45,turn:0,flip:false};
+ const port=D.shape(road).ports[1];
+ const {p:bend}=D.extensions(name('curved-path'),port,{x:port.x+.16,y:port.y-.10})[0];
+ const snapped=D.snap({...bend,x:bend.x+.026},[road]);
+ a.ok(D.distance(snapped,bend)<1e-9);
+ const draft=[road,bend],before=JSON.stringify(s),cost=F.planModulePlacement(s,draft).cost;
+ a.equal(cost,6);
+ a.throws(()=>F.transaction(s,q=>F.placeModules(q,draft),()=>false),/저장/);
+ a.equal(JSON.stringify(s),before);
+ let writes=0;
+ const placed=F.transaction(s,q=>F.placeModules(q,draft),()=>{writes++;return true;});
+ a.equal(writes,1);
+ a.equal(F.Sunlight.balance(placed),F.Sunlight.balance(s)-6);
+ a.deepEqual(D.records(F.migrate(placed)),draft);
+ F.storeObject(placed,road.id);
+ a.equal(F.planModulePlacement(placed,[road]).cost,0);
+ F.placeModules(placed,[road]);
+ a.deepEqual(D.records(F.migrate(placed)),draft);
+ a.equal(F.Sunlight.balance(placed),F.Sunlight.balance(s)-6);
+ a.equal(F.Space.walkable(placed,road),F.Space.walkable(s,road));
+});
+
+test('connected fences share a post, keep their collision aligned, and clear it on storage',()=>{
+ const s=grove(),one={id:name('fence'),x:1.6,y:-1.45,turn:0,flip:false};
+ const port=D.shape(one).ports[1];
+ const {p:two}=D.extensions(type('fence')+'-2',port,{x:port.x,y:port.y+.14},2)[0];
+ const placed=F.transaction(s,q=>F.placeModules(q,[one,two]),()=>true);
+ a.equal(D.records(placed).length,2);
+ for(const p of [one,two])for(let i=0;i<=12;i++)a.equal(F.Space.walkable(placed,D.shape(p).at(i/12)),false);
+ F.storeObject(placed,two.id);
+ a.ok(D.walls(placed).every(box=>box.id!==two.id));
+ const restored=F.transaction(placed,q=>F.unstoreObject(q,two.id,two),()=>true);
+ a.deepEqual(D.records(F.migrate(restored)),[one,two]);
+ a.throws(()=>F.planModulePlacement(s,[one,{...two,x:two.x+.4,y:W.BAMBOO_BAND.y1}]),/마른 땅/);
+});
+
+test('legacy decorations preserve their appearance on reload and resolve a new direction on edit',()=>{
+ const s=grove(),id=name('straight-path'),before={id,x:1.50,y:-1.45,flip:true};
+ F.layout(s,{[id]:before},{purchase:true});
+ a.deepEqual(D.records(F.migrate(s)),[before]);
+ a.equal(D.shape(before),null);
+ a.throws(()=>F.validateLayout(s,{[id]:{...before,turn:8}}),/방향/);
+ F.layout(s,{[id]:{...before,turn:2}});
+ F.layout(s,{[id]:{x:before.x+.04,y:before.y}});
+ a.equal(D.records(F.migrate(s))[0].turn,2);
+});
+
 test('water and evening rewards require an observed grove and each gift is granted once',()=>{
  let s=grove();
  const E=F.Environment,point={x:1.1,y:-1.24};
