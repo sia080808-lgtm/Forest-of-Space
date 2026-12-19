@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.141', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.142', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -60,7 +60,23 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const uid=()=>typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():'forest-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 function seedInt(str){let h=2166136261;for(const c of str)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0||1;}
 function rng(s,key){let x=s.rng[key]>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;s.rng[key]=x>>>0;return (x>>>0)/4294967296;}
-function personality(id){let h=seedInt(id);return {version:1,a:h%3-1,c:Math.floor(h/3)%3-1,e:Math.floor(h/9)%3-1};}
+/* 1.3.142: a friend grown from a spore keeps its parent's three axes and one of them shifts by one.
+   Which axis and which way comes from the child's own id, so the same garden always grows the same
+   child. An axis already at an end moves the other way — it never leaves −1..+1. One axis a
+   generation makes a lineage wander around its founder rather than drift away from it: six
+   generations on, the three axes together are about 1.5 from where they started, out of 6. That
+   is the point — a drift would pin every axis to an end within a few generations and flatten the
+   garden, while a wander keeps the founder's leaning in its descendants. */
+function personality(id,parent){
+ const h=seedInt(id);
+ if(!parent)return {version:1,a:h%3-1,c:Math.floor(h/3)%3-1,e:Math.floor(h/9)%3-1};
+ const hold=v=>[-1,0,1].includes(v)?v:0;
+ const grown={version:1,a:hold(parent.a),c:hold(parent.c),e:hold(parent.e)};
+ const axis=['a','c','e'][h%3],step=Math.floor(h/3)%2?1:-1;
+ const moved=grown[axis]+step;
+ grown[axis]=moved>1||moved<-1?grown[axis]-step:moved;
+ return grown;
+}
 function create(now=Date.now(),seed=3172026){const id='ridley-'+seed;
  return World.init(Obj.init(Env.init(Rec.init(Sh.init(Social.init({schema:SCHEMA,app:'ForestOfSpace',version:VERSION,rules:RULES,createdAt:now,savedAt:now,deviceId:uid(),mode:'game',started:false,worldTick:0,layoutRevision:0,
   sunlight:{balance:0,units:0},
