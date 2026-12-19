@@ -450,6 +450,7 @@ class ForestScene {
     o.bambooUnderstory=P.SPRITE_DIR+'north-bamboo-understory.webp';
     o.bambooSpringBed=P.SPRITE_DIR+'bamboo-spring-bed.webp';
     o.bambooSpringTube=P.SPRITE_DIR+'bamboo-spring-tube.webp';
+    o.bambooDecor=Forest.BambooDecor.ART;
     for(const id of ['bamboo-leaf-eaves','bamboo-rock-bench'])o[id]=P.SPRITE_DIR+id+'.webp';
     const names=new Set([...P.objects.map(q=>q.a),...P.shoots.map(q=>q.a),...P.ground.map(q=>q.a),
      P.neighbors.stick.a,P.neighbors.mouse.a,Forest.BambooLife.DUDEOGI_ART.a,Forest.BambooLife.DUDEOGI_ART.sleepAsset,'bamboo-single-dry.webp','bamboo-young.webp']);
@@ -1099,6 +1100,7 @@ class ForestScene {
   const spring=Forest.BambooGrove.springSite(s);
   if(spring)items.push({...spring,...this.preview[spring.id]});
   items.push(...Forest.BambooGrove.benchSites(s,this.preview));
+  items.push(...Forest.BambooDecor.sites(s,this.preview));
   return items.filter(p=>Forest.World.areaContains(s,p));
  }
  editorShelters(){
@@ -4927,6 +4929,28 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }});
   }
  }
+ drawBambooDecor(c,w,h,s,view,layers){
+  const art=this.assets.bambooDecor;
+  if(!art)return;
+  const restore=this.restorePreview,shop=this.shopPreview;
+  for(const p of Forest.BambooDecor.sites(s,this.preview,restore)){
+   const left=p.x-p.width/2,top=p.y-p.height*(p.flat?.53:.92);
+   if(!overlapsView(view,left,top,left+p.width,top+p.height))continue;
+   const rect=[left*w,top*h,p.width*w,p.height*h];
+   const paint=()=>{
+    c.save();
+    if(p.flip){c.translate(2*p.x*w,0);c.scale(-1,1);}
+    if(p.id===shop?.id||p.id===restore?.id)c.globalAlpha*=.76;
+    c.drawImage(art,...p.frame,...rect);
+    if(this.editing){
+     if(p.flat)this.rememberPick(c,'patch',p.id,rect,probe=>probe.fillRect(...rect));
+     else this.rememberSprite(c,'patch',p.id,art,rect,p.frame);
+    }
+    c.restore();
+   };
+   if(p.flat)paint();else layers.push({at:p.y,paintMeadow:paint});
+  }
+ }
  drawBambooEavesRain(c,w,h,s,site){
   if(s.weather.kind==='snow')return;
   const fraction=Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
@@ -5089,7 +5113,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const W=Forest.World,reedCover=W.areaOpen(s,'lakeshore')&&(cal?.id==='spring'||seasonAmount(cal,'winter')>0||W.iceState(s).amount>0);
   this.drawFloor(c,w,h,trees,cal,view,fish,reedCover,reedLayers);
   this.drawOuterLand(c,w,h,s,cal,view,false);
-  if(W.areaOpen(s,'lower'))this.drawBambooTerrain(c,w,h,view);
+  const groveLayers=meadowLayers??[];
+  if(W.areaOpen(s,'lower')){
+   this.drawBambooTerrain(c,w,h,view);
+   this.drawBambooDecor(c,w,h,s,view,groveLayers);
+  }
   this.drawWindMeadowGround(c,w,h,s,cal,view);
   const creekWaterPath=W.areaOpen(s,'creek')?this.streamPreview?.draw(c,w,h,s,view,creekWater):null;
   this.seasonProps(c,w,h,view,trees,creekWaterPath);
@@ -5099,7 +5127,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawSouthScrollPreview(c,w,h,s,cal,view,meadowLayers,puddleDraft?
    pools.map(p=>p.id===puddleDraft.id?puddleDraft:p):pools);
   this.drawMeadowPlants(c,w,h,s,cal,view);
-  const groveLayers=meadowLayers??[];
   if(W.areaOpen(s,'lower')){
    const grove=Forest.BambooGrove;
    const rootsVisible=overlapsView(view,W.MAP_SIDES.x0,grove.Y0-.22,W.MAP_SIDES.x1,.14);
@@ -5798,7 +5825,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   for(const p of patches)paintOnGround(p,()=>this.terrain(p,false,true,reflection));
   if(restoreShade){c.save();c.globalAlpha*=.72;this.terrain(restore,false,false);c.restore();}
   const terrainRestore=restore&&!Forest.Trees.kind(restore.id)&&!W.BambooFerns.is(restore.id)&&
-   !Forest.BambooGrove.isSpring(restore.id)&&!Forest.BambooGrove.isBench(restore.id)&&!restoreShade;
+   !Forest.BambooGrove.isSpring(restore.id)&&!Forest.BambooGrove.isBench(restore.id)&&!Forest.BambooDecor.spec(restore.id)&&!restoreShade;
   const paintRestore=()=>{c.save();c.globalAlpha*=.72;this.terrain(restore);c.restore();};
   if(terrainRestore&&inGrove(restore))paintOnGround(restore,paintRestore);
   this.drawFallen(true,view,hedgehog);this.drawHabitatTraces(s,s.worldTick+fraction,view);this.drawSkillGround(c,w,h,phase);
