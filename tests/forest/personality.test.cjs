@@ -38,20 +38,27 @@ test('PS-04 성격 문구가 축마다 다르고 한국어로 이어진다', () 
  assert.notEqual(T.personaText({personality:{a:1,c:0,e:0}}),T.personaText({personality:{a:-1,c:0,e:0}}));
 });
 
-test('PS-05 조심성이 높으면 더 옅은 비에 자리를 잡는다', () => {
+test('PS-05 성격은 날씨 판단을 건드리지 않는다', () => {
+ // 조심성에 비 피하기 임계를 맡겼다가 되돌렸다. 일찍 피하면 비를 맞는 시간이 줄고, 그 여파가
+ // 멀리 간다 — 리들리 곁에 짐꾼개미가 정착하지 못했고 친구들이 햇볕을 덜 모았다.
  const s=start(),p=pet(s);
  s.weather.kind='rain';s.weather.intensity=55;s.weather.transition=0;
- const E=require('../../app/src/main/assets/web/environment.js');
- const rain=E.precipitation(s,'rain');
- assert.ok(Math.abs(rain-.55)<1e-9,'시험 강수가 .55여야 한다, 지금 '+rain);
- // 몸이 젖어서 피하는 쪽(두 번째 조건)은 끄고, 빗줄기 세기만 보게 둔다.
  p.B=10;p.mounted=false;delete p.shelter;
  const at=c=>{p.personality={a:0,c,e:0};return Obj.rainRefuge(s,p);};
- assert.equal(at(1),true,'조심성 +1은 .52 넘으면 피한다');
- assert.equal(at(-1),false,'조심성 −1은 .68까지 기다린다');
- assert.equal(at(0),false,'보통은 .60 기준 그대로다');
- s.weather.intensity=70;
- assert.equal(at(-1),true,'빗줄기가 .68을 넘으면 누구나 피한다');
+ assert.equal(at(1),false,'.55는 아직 .60 아래다');
+ assert.equal(at(-1),false);
+ assert.equal(at(0),false);
+ s.weather.intensity=65;
+ for(const c of [-1,0,1])assert.equal(at(c),true,'.60을 넘으면 성격과 상관없이 피한다');
+});
+
+test('PS-05b 산책은 차분한 쪽으로만 줄어든다', () => {
+ // 활발한 친구가 더 돌아다니게 두면 숲이 먼저 바뀐다. 기존 걸음이 상한이고 차분한 친구만 느긋해진다.
+ const fs=require('node:fs');
+ const src=fs.readFileSync(require.resolve('../../app/src/main/assets/web/objects.js'),'utf8');
+ assert.match(src,/const settled=-Math\.min\(0,dep\('traits'\)\.persona\(p\)\.a\)/,'활발 쪽으로는 올리지 않는다');
+ assert.match(src,/STROLL\.chance\)-\.12\*settled/,'차분하면 덜 나선다');
+ assert.match(src,/STROLL\.linger\+6\*settled/,'차분하면 더 머문다');
 });
 
 test('PS-06 성격 가중치가 실제로 지역 점수에 들어갔다', () => {

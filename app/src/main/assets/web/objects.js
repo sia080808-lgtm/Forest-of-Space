@@ -233,10 +233,11 @@ function rainy(s){const E=dep('environment');return stormy(s)||E.precipitation(s
 function rainRefuge(s,p){
  if(p.species==='neolbi'&&canShield(s,p))return false;
  const E=dep('environment'),rain=E.precipitation(s,'rain'),traits=dep('traits').ofPet(p),band=dep('vitals').band(p);
- /* 1.3.141: a cautious friend takes cover while the rain is still building; a carefree one waits
-    until it is heavier. A storm still sends everyone in, and the band below is untouched. */
- const caution=dep('traits').persona(p).c;
- return ((rain+E.precipitation(s,'snow')>=.6-.08*caution||stormy(s))&&p.species!=='superbum'||
+ /* 1.3.141: caution does not move this threshold. Taking cover earlier shortens the time a friend
+    spends in the rain, and that reaches further than it looks — the ant colonies that settle beside
+    a standing ridley stopped forming, and friends gathered less sunlight. Caution leans on where a
+    friend chooses to live instead (the rest term in the area score). */
+ return ((rain+E.precipitation(s,'snow')>=.6||stormy(s))&&p.species!=='superbum'||
   p.B+6*rain*traits.wet>=(traits.rain>0?band.hi:band.warnHi))&&!underLeaf(s,p);
 }
 function safetyNeed(s,p){
@@ -1437,10 +1438,6 @@ function regionalOuting(s,p){
  const seasonal=cal.id==='spring'?'thaw':cal.id==='autumn'?'heads':null;
  const milestone=s.world.regionalSeasons?.[seasonal];
  const preference=traits.water>=4&&s.weather.wind<=24?'water':traits.leaf>=4&&s.weather.wind>=18?'lee':null;
- /* 1.3.141: a friend's own outing comes first — it happens once a day at most, so the six shared
-    outings below still run on every other chance. */
- const own=speciesOuting(s,p);
- if(own)return own;
  const options=[];
  if(seasonal&&milestone?.year===cal.year&&!milestone.visited&&
   !s.individuals.some(other=>other!==p&&other.active&&other.stroll?.regional===seasonal))options.push(seasonal);
@@ -1456,7 +1453,10 @@ function regionalOuting(s,p){
   return {...goal,...(via?{bambooVia:via}:{}),regional:kind,areaVisit:kind==='bamboo-bench'?lifeArea(s,goal):visit.area,layout:s.layoutRevision,since:s.worldTick,
    deadline:s.worldTick+Math.max(90,Math.ceil(seconds*2)+18),linger:kind==='bamboo-bench'?24:kind==='lee'?18:14};
  }
- return null;
+ /* 1.3.141: a friend's own outing comes last. The six shared outings above read the season and the
+    weather, so taking their turn would quietly change what the whole forest does; this one waits
+    for a chance none of them wanted. */
+ return speciesOuting(s,p);
 }
 function regionalLabel(p){
  return Bamboo.benchDesign(p.stroll?.bambooBench)?.name??
@@ -2366,11 +2366,13 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
    else{
     const winterOuting=s.weather.kind==='sun'&&iceWeather(s);
     /* 1.3.141: strolling happens far more often than moving between areas, so this is where
-       personality is actually felt. A lively friend sets out more often and heads home sooner;
-       a settled one strolls less and stays longer where it stopped. The stroll radius itself
-       stays at STROLL.reach — 1.0.1 capped it at .9 to keep path-finding cheap. */
-    const walk=dep('traits').persona(p).a;
-    const walkChance=(local ? .91-groomUp : winterOuting ? .65 : STROLL.chance)+.05*walk;
+       personality is actually felt. It only reaches down: a settled friend strolls less and stays
+       longer where it stopped, while a lively one keeps the pace every friend used to keep.
+       Raising it instead left the ridleys walking too much for an ant colony to settle beside one,
+       and friends gathered less sunlight — the forest around them changed more than they did.
+       The stroll radius stays at STROLL.reach; 1.0.1 capped it at .9 to keep path-finding cheap. */
+    const settled=-Math.min(0,dep('traits').persona(p).a);
+    const walkChance=(local ? .91-groomUp : winterOuting ? .65 : STROLL.chance)-.12*settled;
     if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
      const q=strollTarget(s,p,rng);
      if(q){
@@ -2378,7 +2380,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
       delete p.objectWait;
       p.stroll={...q,since:s.worldTick,deadline:s.worldTick+STROLL.deadline*(q.far?2.5:1),
        ...(q.meadowVisit?{layout:s.layoutRevision}:{}),
-       linger:q.shelf?SHELF_LINGER:q.creek?12:Math.max(4,STROLL.linger-2*walk)+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
+       linger:q.shelf?SHELF_LINGER:q.creek?12:STROLL.linger+6*settled+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
       const boat=dep('lily-boat');
       if(!q.meadowVisit&&!q.south&&!q.shelf&&!q.creek){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
       p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
