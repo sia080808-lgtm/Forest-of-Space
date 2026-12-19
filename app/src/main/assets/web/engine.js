@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.138', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.139', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -515,6 +515,8 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const watchMotion=gobiWatch?{kind:'rest',distance:0,quietSeat:true,gobiWatch}:null;
   const walk=beforeStroll||companyMotion||pause||carpPause||crossingMotion||watchMotion?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
   if(stroll?.bambooBench?walk?.kind==='rest':walk?.arrived&&stroll?.regional)Obj.regionalArrival(s,p,event);
+  if(walk?.arrived&&stroll?.decorSeat)event(s,'trail',BambooDecor.spec(stroll.decorSeat).name+'에서 친구가 쉬어 가요.',
+   {individual:p.id,region:'meadow',viewPoint:{x:p.x,y:p.y}});
   if(stroll&&(carpPause||gobiWatch||crossingMotion))stroll.deadline++;
   if(gobiWatch?.finished)event(s,'gobi-watch',Rec.josa(p.name,'이','가')+' 억새숲에서 더피들이 노는 모습을 구경했어요.',{
    individual:p.id,viewPoint:{x:(p.x+gobiWatch.point.x)/2,y:(p.y+gobiWatch.point.y)/2}
@@ -1029,7 +1031,7 @@ function validateLayout(s,positions,previewRouteFor){
  const placed=placing?checkDecor(s,positions,decor,true):[];
  if(placing&&!Object.keys(ordinary).length)return s.patches;
  if(Object.keys(ordinary).length&&BambooDecor.records(s).some(p=>!p.stored))
-  checkDecorClearance(s,bambooFootprints(s,positions),BambooDecor.sites(s,positions));
+  checkDecorClearance(s,[...bambooFootprints(s,positions),...meadowDecorBlocks(s,positions)],BambooDecor.sites(s,positions));
  const plan=layoutPlan(placing?withDecorDraft(s,placed):s,ordinary,true,previewRouteFor);
  return previewRouteFor?plan.routePreview:plan.patches;
 }
@@ -1038,8 +1040,18 @@ function splitDecor(positions){
  for(const [id,point] of Object.entries(positions))(BambooDecor.spec(id)?decor:ordinary)[id]=point;
  return {ordinary,decor};
 }
+function meadowDecorBlocks(s,positions={}){
+ if(!World.areaOpen(s,'meadow'))return [];
+ const {patches,springs}=objectDrafts(s,positions);
+ const ordinary={...s,patches,objects:{...s.objects,springCopies:springs.filter(p=>Obj.objectId(p)!=='spring')},
+  spring:springs.find(p=>Obj.objectId(p)==='spring')??s.spring,
+  world:{...s.world,trees:Trees.drafts(s,positions)}};
+ return meadowObstructions(ordinary,undefined,undefined,positions);
+}
 function checkDecor(s,positions,decor,purchase,restore=false){
  const blocks=bambooFootprints(s,positions);
+ const meadow=Object.keys(decor).some(id=>BambooDecor.spec(id).region==='meadow');
+ if(meadow)blocks.push(...meadowDecorBlocks(s,positions),...Silvergrass.active(s).map(p=>({id:p.id,...Silvergrass.footprint(p)})));
  const neighbors=BambooDecor.sites(s,positions);
  for(const p of World.BambooFerns.drafts(s,positions))if(!p.stored&&!p.dormant&&World.BambooFerns.slot(p.id)<=44)
   blocks.push({id:p.id,x0:p.x-.025,x1:p.x+.025,y0:p.y-.015,y1:p.y+.015});
@@ -1047,16 +1059,23 @@ function checkDecor(s,positions,decor,purchase,restore=false){
  for(const p of BambooGrove.stems(s))if(p.a==='shelter-rock.webp')
   blocks.push({x0:p.x-p.w*.45,x1:p.x+p.w*.45,y0:p.y-p.h*.24,y1:p.y+p.h*.06});
  const reserved=new Set();
- return Object.entries(decor).map(([id,point])=>{
+ const placed=Object.entries(decor).map(([id,point])=>{
   const restoring=restore==='mixed'?BambooDecor.records(s).some(p=>p.id===id&&p.stored):restore;
   const placed=BambooDecor.check(s,id,point,blocks,neighbors,purchase,restoring,reserved);
   reserved.add(id);
   return placed;
  });
+ if(placed.some(p=>BambooDecor.spec(p.id).region==='meadow'&&(BambooDecor.isBarrier(p.id)||BambooDecor.typeOf(p.id)===BambooDecor.ROOF))){
+  const next=withDecorDraft(s,placed);
+  if(s.individuals.some(p=>p.active&&!p.mounted&&Space.walkable(s,p,p.id)&&!Space.walkable(next,p,p.id)))
+   throw Error('친구가 있는 자리를 비워주세요.');
+  checkMeadowPassage(next);
+ }
+ return placed;
 }
-function decorDraft(s,placed){
- const pending=new Map(placed.map(p=>[p.id,p]));
- const active=BambooDecor.records(s).map(p=>{
+function decorDraft(s,placed,region){
+ const pending=new Map(placed.filter(p=>BambooDecor.spec(p.id).region===region).map(p=>[p.id,p]));
+ const active=BambooDecor.records(s,region).map(p=>{
   const draft=pending.get(p.id);
   pending.delete(p.id);
   return draft??p;
@@ -1064,12 +1083,18 @@ function decorDraft(s,placed){
  return [...active,...pending.values()];
 }
 function withDecorDraft(s,placed){
- return {...s,world:{...s.world,bambooDecor:{...s.world.bambooDecor,items:decorDraft(s,placed)}}};
+ const world={...s.world};
+ for(const region of new Set(placed.map(p=>BambooDecor.spec(p.id).region))){
+  const key=BambooDecor.bags[region];
+  world[key]={...world[key],items:decorDraft(s,placed,region)};
+ }
+ return {...s,world};
 }
 function placeDecor(s,placed){
  Social.invalidate(s);
- BambooDecor.state(s).items=decorDraft(s,placed);
- BambooDecor.afterPlacement(s,event,placed.at(-1));
+ for(const region of new Set(placed.map(p=>BambooDecor.spec(p.id).region)))
+  BambooDecor.state(s,region).items=decorDraft(s,placed,region);
+ if(placed.some(p=>BambooDecor.spec(p.id).region==='lower'))BambooDecor.afterPlacement(s,event,placed.filter(p=>BambooDecor.spec(p.id).region==='lower').at(-1));
 }
 function planPebbleRestore(s,points){
  const ids=new Set();
@@ -1116,11 +1141,11 @@ function placeModules(s,points,anchor){
 function checkDecorClearance(s,blocks,neighbors=BambooDecor.sites(s)){
  const decor=blocks.filter(b=>b.bambooDecor);
  if(!decor.length)return;
- const old=bambooFootprints(s);
+ const old=[...bambooFootprints(s),...meadowObstructions(s)];
  for(const box of decor)for(const other of blocks){
   if(other.id===box.id||other.sightlineOnly||!World.boxesOverlap(box,other)||BambooDecor.sharesPost(box,other,neighbors))continue;
   if(!old.some(a=>a.id===box.id&&old.some(b=>b.id===other.id&&World.boxesOverlap(a,b))))
-   throw Error('대숲 꾸미기 사물과 간격을 두어 주세요.');
+   throw Error('꾸미기 사물과 간격을 두어 주세요.');
  }
 }
 function wildTreePlan(s,id,{x,y}){
@@ -1269,7 +1294,7 @@ const storedBambooFern=(s,id)=>World.BambooFerns.all(s).find(p=>p.id===id&&p.sto
 function storeObject(s,id){
  if(BambooDecor.spec(id)){
   const p=BambooDecor.records(s).find(q=>q.id===id&&!q.stored);
-  if(!p||!World.areaContains(s,p)||!World.areaOpen(s,'lower'))throw Error('대숲에 놓인 장식을 선택해 주세요.');
+  if(!p||!World.areaContains(s,p)||!World.areaOpen(s,BambooDecor.spec(id).region))throw Error('숲에 놓인 장식을 선택해 주세요.');
   Social.invalidate(s);
   p.stored=true;s.layoutRevision++;return s;
  }
@@ -1342,11 +1367,11 @@ function validateRestore(s,id,point){
 function restoreSpot(s,id){
  if(BambooDecor.spec(id)){
   const p=BambooDecor.records(s).find(q=>q.id===id&&q.stored);
-  if(!p)throw Error('보관함에 없는 대숲 장식이에요.');
-  for(const q of [p,...BambooDecor.candidates(s,p)]){
+  if(!p)throw Error('보관함에 없는 장식이에요.');
+  for(const q of [p,...BambooDecor.candidates(s,p,id)]){
    try{validateRestore(s,id,q);return {x:q.x,y:q.y};}catch{}
   }
-  throw Error('대숲에 장식을 꺼낼 빈자리가 없어요.');
+  throw Error('장식을 꺼낼 빈자리가 없어요.');
  }
  const tree=Trees.stored(s).find(t=>t.id===id);
  const reed=storedReed(s,id),fern=storedBambooFern(s,id);
@@ -2264,6 +2289,7 @@ function transaction(s,change,write){
  }
  if(layoutChanged&&World.areaOpen(s,'meadow')&&World.areaOpen(next,'meadow')){
   const oldBlocks=meadowObstructions(s),blocks=meadowObstructions(next);
+  checkDecorClearance(s,blocks,BambooDecor.sites(next));
   const changed=blocks.filter(b=>!oldBlocks.some(p=>p.id===b.id&&p.x0===b.x0&&p.x1===b.x1&&p.y0===b.y0&&p.y1===b.y1));
   if(changed.some(box=>silvergrassClash(next,box)))throw Error(silvergrassClashMessage);
   Silvergrass.replant(next,Env.calendar(next),changed,blocks);

@@ -1,0 +1,124 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {loadImage}=require('@napi-rs/canvas');
+const F=require('../../app/src/main/assets/web/engine.js');
+const Admin=require('../../app/src/main/assets/web/admin.js');
+const {BambooDecor:D,World:W,Environment:E,Space}=F;
+
+function meadow(){
+ const s=F.create(0,25);
+ for(const id of W.ADMIN_AREAS.slice(0,-1))Admin.run(F,s,'area',id,true);
+ s.started=true;s.environment.tutorialDone=true;s.sunlight.balance=200;
+ return s;
+}
+const fixture=(id,x=1.27,y=3.73,turn=0)=>({id,x,y,turn,flip:false});
+const control=(s,p)=>F.transaction(s,q=>F.layout(q,{[p.id]:p},{purchase:true}),()=>true);
+
+function extension(s,points,type,edge=1){
+ const end=D.shape(points.at(-1)).ports[edge],target={x:end.x+end.dx,y:end.y+end.dy};
+ const id=D.nextId(s,type,new Set(points.map(p=>p.id)));
+ const result=D.extensions(id,end,target).find(({p})=>{
+  try{F.planModulePlacement(s,[...points,p]);return true;}catch{return false;}
+ });
+ assert.ok(result,`${type} connects`);
+ return result;
+}
+
+test('meadow unlock offers 17 of 20 transparent decorations and candidate positions stay in their selling region',async()=>{
+ const s=meadow(),catalog=Object.values(D.meadowCatalog);
+ assert.equal(catalog.length,20);
+ assert.equal(catalog.filter(d=>!D.locked(s,d.type)).length,17);
+ assert.equal(catalog.filter(d=>!D.locked(F.create(0,44),d.type)).length,0);
+ const atlases=new Map();
+ for(const d of catalog){
+  if(!atlases.has(d.art))atlases.set(d.art,await loadImage(fs.readFileSync('app/src/main/assets/web/'+d.art)));
+  const art=atlases.get(d.art),[x,y,w,h]=d.frame;
+  assert.ok(x>=0&&y>=0&&x+w<=art.width&&y+h<=art.height);
+  if(d.goal)continue;
+  const id=D.nextId(s,d.type),q=D.candidates(s,{x:1.3,y:-.85},id)[0];
+  assert.equal(W.regionAt(s,q),'meadow');
+  assert.throws(()=>F.validateLayout(s,{[id]:{x:.5,y:.5}}),/바람들판/);
+  const placed=control(s,{id,...q});
+  assert.equal(D.records(placed,'meadow')[0].id,id);
+  assert.equal(D.records(placed,'lower').length,0);
+ }
+});
+
+test('gravel bends and caps snap, spend once and survive storage without blocking the path',()=>{
+ const s=meadow(),root=fixture(D.GRAVEL+'-1',1.27,3.73);
+ const bend=extension(s,[root],D.GRAVEL+'-bend');
+ const cap=extension(s,[root,bend.p],D.GRAVEL+'-end',bend.end===null?0:D.shape(bend.p).ports.findIndex(p=>D.distance(p,bend.end)<1e-8));
+ assert.equal(cap.end,null);
+ const points=[root,bend.p,cap.p],cost=F.planModulePlacement(s,points).cost,before=JSON.stringify(s);
+ assert.throws(()=>F.transaction(s,q=>F.placeModules(q,points),()=>false),/저장/);
+ assert.equal(JSON.stringify(s),before);
+ let writes=0;
+ let next=F.transaction(s,q=>F.placeModules(q,points),()=>{writes++;return true;});
+ assert.equal(writes,1);
+ assert.equal(F.Sunlight.balance(next),F.Sunlight.balance(s)-cost);
+ assert.deepEqual(D.records(F.migrate(next),'meadow'),points);
+ assert.equal(Space.walkable(next,root),Space.walkable(s,root));
+ F.storeObject(next,bend.p.id);
+ assert.equal(F.planModulePlacement(next,[bend.p]).cost,0);
+ next=F.transaction(next,q=>F.placeModules(q,[bend.p]),()=>true);
+ assert.equal(F.Sunlight.balance(next),F.Sunlight.balance(s)-cost);
+ assert.deepEqual(D.records(F.migrate(next),'meadow'),points);
+});
+
+test('a connected stone gate has a real passage for large friends and nearby walls block movement',()=>{
+ const s=meadow(),wall=fixture(D.WALL+'-1',.81,3.72),opening=extension(s,[wall],D.WALL+'-gap');
+ const next=F.transaction(s,q=>F.placeModules(q,[wall,opening.p]),()=>true),shape=D.shape(opening.p);
+ const center=shape.at(.5),edge=shape.at(.18),a=shape.ports[0],b=shape.ports[1];
+ const angle=Math.atan2((b.y-a.y)*1.6,b.x-a.x),nx=-Math.sin(angle)*.13,ny=Math.cos(angle)*.13/1.6;
+ const p=next.individuals[0];p.species='superbum';
+ assert.equal(Space.segment(next,{x:center.x+nx,y:center.y+ny},{x:center.x-nx,y:center.y-ny},p.id),true);
+ assert.equal(Space.walkable(next,edge,p.id),false);
+ assert.equal(Space.walkable(next,wall,p.id),false);
+ assert.ok(D.meadowWindCover({...next,weather:{...next.weather,wind_dir:Math.PI/2}},{x:wall.x,y:wall.y+.06})>.1);
+});
+
+test('meadow rewards need a live regional observation, are granted once and have three separate conditions',()=>{
+ const s=meadow(),point={x:1.27,y:3.73},p=s.individuals[0];
+ Admin.run(F,s,'time','night');
+ Object.assign(s.weather,{kind:'sun',wind:65,transition:0});
+ const observe=(at,shown)=>D.observe(s,at,shown,E,F.BambooLife,F.event);
+ observe({x:1.52,y:2.2},()=>true);
+ assert.equal(D.records(s,'meadow').length,0);
+ observe(point,()=>true);
+ assert.ok(D.unlocked(s,D.FLAG));assert.equal(D.unlocked(s,D.LANTERN),false);
+ s.weather.wind=3;
+ observe(point,()=>true);assert.ok(D.unlocked(s,D.LANTERN));
+ Object.assign(p,point,{motion:{tick:s.worldTick,kind:'rest'}});
+ observe(point,()=>false);assert.equal(D.unlocked(s,D.SUN_ROCK),false);
+ observe(point,()=>true);assert.ok(D.unlocked(s,D.SUN_ROCK));
+ for(let i=0;i<5;i++)observe(point,()=>true);
+ assert.equal(D.records(s,'meadow').length,3);
+ assert.ok(D.records(s,'meadow').every(item=>item.stored));
+ assert.equal(s.events.filter(e=>e.type==='meadow-decor-reward').length,3);
+ assert.equal(D.records(F.migrate(s),'meadow').length,3);
+});
+
+test('a nearby thatched shelter is chosen and grants cover and recovery only at an occupied seat',()=>{
+ const original=meadow(),id=D.ROOF+'-1',point={x:1.27,y:3.73};
+ const s=control(original,{id,...point}),p=s.individuals[0];
+ Admin.run(F,s,'time','noon');Admin.run(F,s,'weather','sun');
+ Object.assign(s.weather,{kind:'sun',wind:68,wind_dir:0,transition:0});
+ Object.assign(p,{x:point.x-.35,y:point.y+.14,energy:43,nutrition:70,B:60,nextObjectChoice:0});
+ assert.ok(F.Weather.rainCover(s,p)<.86);
+ F.Objects.choose(s,p,()=>.5);
+ assert.equal(p.stroll?.decorSeat,id);
+ const seat=D.meadowSeats(s).find(q=>q.id===id&&q.slot===p.stroll.decorSlot);
+ Object.assign(p,{x:seat.x,y:seat.y});p.stroll.arrivedAt=s.worldTick;
+ const energy=p.energy;
+ assert.equal(F.Objects.stroll(s,p).kind,'rest');
+ assert.ok(p.energy>energy);
+ assert.ok(F.Weather.rainCover(s,p)>=.86);
+ assert.ok(F.Weather.wind(s,p)<F.Weather.outdoorWind(s,p)*.42);
+ Object.assign(p,{B:58,nutrition:55});
+ const beforeTick=p.energy;F.step(s);
+ assert.equal(p.motion.kind,'rest');assert.ok(p.energy>beforeTick);
+ F.storeObject(s,id);
+ assert.equal(F.Objects.stroll(s,p),null);
+ assert.ok(F.Weather.rainCover(s,p)<.86);
+});

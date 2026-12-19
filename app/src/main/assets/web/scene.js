@@ -458,6 +458,8 @@ class ForestScene {
     const D=globalThis.ForestBambooDecay;
     if(D)for(const a of [...D.stages.map(q=>q.a),D.fall.a,D.decay.a])o['bambooDecay_'+a]=D.DIR+a;
    }}
+  o.meadowStonework=Forest.BambooDecor.spec(Forest.BambooDecor.GRAVEL).art;
+  o.meadowFurnishings=Forest.BambooDecor.spec(Forest.BambooDecor.ROOF).art;
   o.windMeadowGrass='assets/forest/wind-meadow-silvergrass.webp';
   o.windMeadowGrassLow='assets/forest/wind-meadow-silvergrass-low.webp';
   o.windMeadowArch='assets/forest/wind-meadow-ruined-arch.webp';
@@ -4403,9 +4405,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const grassDraft=this.streamPreview?.silvergrassDraft;
   const owned=G.active(s).filter(p=>p.id!==grassDraft?.id);
   if(grassDraft)owned.push(grassDraft);
-  const B=Forest.BambooGrove,restore=B.isBench(this.restorePreview?.id)?this.restorePreview:undefined;
-  const benchPreview=Object.entries(this.preview).filter(([id])=>B.isBench(id));
-  const benchStamp=[...benchPreview.map(([,p])=>p),...(restore?[restore]:[])].map(p=>[p.x,p.y,p.flip].join(',')).join(';');
+  const B=Forest.BambooGrove,D=Forest.BambooDecor,isPreview=id=>B.isBench(id)||D.spec(id)?.region==='meadow';
+  const restore=isPreview(this.restorePreview?.id)?this.restorePreview:undefined;
+  const preview=Object.fromEntries(Object.entries(this.preview).filter(([id])=>isPreview(id)));
+  for(const point of this.moduleBatch?.points??[])if(isPreview(point.id))preview[point.id]=point;
+  const benchPreview=Object.entries(preview);
+  const benchStamp=[...benchPreview.map(([,p])=>p),...(restore?[restore]:[])].map(p=>[p.x,p.y,p.flip,p.turn].join(',')).join(';');
   const layoutStamp=[layoutKey,cal.id,Math.floor(cal.into/48),
    pools.map(p=>p.x+','+p.y).join(';'),arch?.x,arch?.y,arch?.flip,grassDraft?.x,grassDraft?.y,fortressDraft?.x,fortressDraft?.y,benchStamp].join(':');
   if(this.silvergrassPaint?.key!==layoutStamp){
@@ -4929,10 +4934,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }});
   }
  }
- drawBambooDecor(c,w,h,s,view,layers){
-  const art=this.assets.bambooDecor;
-  const aboveSnow=[];
-  if(!art)return aboveSnow;
+ drawRegionalDecor(c,w,h,s,view,layers,region){
+  const D=Forest.BambooDecor,aboveSnow=[];
+  const meadow=region==='meadow';
   const restore=this.restorePreview,shop=this.shopPreview,batch=this.decorRestoreBatch;
   const sites=Forest.BambooDecor.sites(s,this.preview,restore);
   if(batch)for(const point of batch.points)sites.push({...Forest.BambooDecor.pose(point),batch:true});
@@ -4940,10 +4944,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(modules)for(const point of modules.points)sites.push({...Forest.BambooDecor.pose(point),batch:true});
   const posts=new Set();
   for(const p of sites){
-   const line=Forest.BambooDecor.shape(p);
+   if(p.region!==region)continue;
+   const type=D.typeOf(p.id),line=D.shape(p);
+   const art=meadow?(p.art===D.spec(D.GRAVEL).art?this.assets.meadowStonework:this.assets.meadowFurnishings):this.assets.bambooDecor;
+   if(!art)continue;
    if(line){
-    const {ports}=line,dirt=p.flat;
-    const xs=[p.x,...ports.map(q=>q.x)],ys=[p.y,...ports.map(q=>q.y)];
+    const dirt=p.flat,shapePoints=[line.at(0),line.at(.5),line.at(1)];
+    const xs=shapePoints.map(q=>q.x),ys=shapePoints.map(q=>q.y);
     const left=Math.min(...xs)-.15,top=Math.min(...ys)-.14,right=Math.max(...xs)+.15,bottom=Math.max(...ys)+.085;
     if(!overlapsView(view,left,top,right,bottom))continue;
     const paint=()=>{
@@ -4951,11 +4958,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      if(p.batch||p.id===shop?.id||p.id===restore?.id)c.globalAlpha*=.76;
      const draw=ink=>{
       ink.beginPath();
-      for(let i=0;i<=12;i++){const q=line.at(i/12);if(i===0)ink.moveTo(q.x*w,q.y*h);else ink.lineTo(q.x*w,q.y*h);}
+      for(const [a,b] of line.spans)for(let i=0;i<=12;i++){const q=line.at(a+(b-a)*i/12);if(i===0)ink.moveTo(q.x*w,q.y*h);else ink.lineTo(q.x*w,q.y*h);}
       ink.lineWidth=(dirt?.105:.075)*w;ink.lineCap='round';ink.stroke();
      };
-     if(dirt)this.drawJoinedDirt(c,w,h,art,line,Forest.BambooDecor.typeOf(p.id)===Forest.BambooDecor.BEND);
-     else this.drawJoinedFence(c,w,h,art,ports,posts);
+     if(meadow){
+      if(dirt)this.drawJoinedGravel(c,w,h,art,line,D.spec(type));
+      else this.drawJoinedStoneWall(c,w,h,art,line,D.spec(type));
+     }else if(dirt)this.drawJoinedDirt(c,w,h,art,line,D.isBend(type));
+     else this.drawJoinedFence(c,w,h,art,line.ends,posts);
      if(this.editing){
       const rect=[left*w,top*h,(right-left)*w,(bottom-top)*h];
       this.rememberPick(c,'patch',p.id,rect,draw);
@@ -4972,18 +4982,72 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     c.save();
     if(p.flip){c.translate(2*p.x*w,0);c.scale(-1,1);}
     if(p.batch||p.id===shop?.id||p.id===restore?.id)c.globalAlpha*=.76;
-    c.drawImage(art,...p.frame,...rect);
+    if(meadow)this.drawMeadowFurnishing(c,w,h,s,p,art,rect);
+    else c.drawImage(art,...p.frame,...rect);
     if(this.editing){
      if(p.flat)this.rememberPick(c,'patch',p.id,rect,probe=>probe.fillRect(...rect));
      else this.rememberSprite(c,'patch',p.id,art,rect,p.frame);
     }
     c.restore();
    };
-   if(!p.flat)layers.push({at:p.y,paintMeadow:paint});
+   if(!p.flat)layers.push({at:meadow&&D.spec(type).group==='shelter'?p.y-.027:p.y,paintMeadow:paint});
    else if(p.aboveSnow)aboveSnow.push(paint);
    else paint();
   }
   return aboveSnow;
+ }
+ drawJoinedGravel(c,w,h,art,line,spec){
+  const D=Forest.BambooDecor,bend=spec.variant==='bend';
+  const [sx,sy,sw,sh]=(bend?D.spec(D.GRAVEL):spec).frame,n=bend?20:1;
+  for(let i=0;i<n;i++){
+   const u=i/n,v=(i+1)/n,a=line.at(u*1.10-.05),b=line.at(v*1.10-.05);
+   const dx=(b.x-a.x)*w,dy=(b.y-a.y)*h,span=w*.127/Math.hypot(dx,dy),slice=sw/n;
+   const bleed=bend&&i<n-1?1:0;
+   c.save();c.transform(dx/slice,dy/slice,-dy*span/sh,dx*span/sh,a.x*w,a.y*h);
+   c.drawImage(art,sx+u*sw,sy,slice+bleed,sh,0,-sh/2,slice+bleed,sh);c.restore();
+  }
+ }
+ drawJoinedStoneWall(c,w,h,art,line,spec){
+  // Render the walls in spans so each stone face stays upright. The gate gap uses the same spans as collision.
+  const D=Forest.BambooDecor,source=spec.variant==='bend'?D.spec(D.WALL):spec;
+  const [sx,sy,sw,sh]=source.frame,gate=spec.variant==='gate';
+  for(const [index,[from,to]] of line.spans.entries()){
+   const p=line.at(from),q=line.at(to),dx=(q.x-p.x)*w,dy=(q.y-p.y)*h;
+   const crop=gate?(index===0?[0,170]:[201,155]):[0,sw];
+   const reverse=dx<0&&spec.variant!=='end',a=reverse?q:p,sign=reverse?-1:1;
+   const wallHeight=w*(spec.variant==='end'?.103:.102);
+   c.save();c.transform(sign*dx/crop[1],sign*dy/crop[1],0,wallHeight/sh,a.x*w,a.y*h);
+   c.drawImage(art,sx+crop[0],sy,crop[1],sh,0,-sh*.91,crop[1],sh);c.restore();
+   const length=Math.hypot(dx,dy),steep=Math.abs(dy)/length;
+   if(steep>.72){
+    const strip=sh*.19,depth=w*.023/strip;
+    c.save();c.globalAlpha*=.72;
+    c.transform(sign*dx/crop[1],sign*dy/crop[1],-sign*dy/length*depth,sign*dx/length*depth,a.x*w,a.y*h-wallHeight*.77);
+    c.drawImage(art,sx+crop[0],sy+sh*.16,crop[1],strip,0,0,crop[1],strip);c.restore();
+   }
+  }
+ }
+ drawMeadowFurnishing(c,w,h,s,p,art,rect){
+  const D=Forest.BambooDecor,type=D.typeOf(p.id),[sx,sy,sw,sh]=p.frame,[x,y,dw,dh]=rect;
+  const wind=Math.min(1,(s.weather.wind??0)/70),dir=Math.cos(s.weather.wind_dir??0),time=this.phase??0;
+  const still=s.settings.reducedMotion||this.paused;
+  if(type===D.FLAG&&!still){
+   const split=82,width=dw*split/sw;
+   const ripple=Math.sin(time*4.3+p.x*3)*wind*.15;
+   c.drawImage(art,sx,sy,split,sh,x,y,width,dh);
+   c.save();c.transform(1,ripple,0,1,x+width,y);
+   c.drawImage(art,sx+split,sy,sw-split,sh,0,0,dw-width,dh);c.restore();
+  }else{
+   const grass=['meadow-decor-sparse-grass','meadow-decor-dense-grass'].includes(type);
+   c.save();
+   if(grass&&!still){const lean=dir*wind*.09+Math.sin(time*2.2+p.x*8)*wind*.055;c.transform(1,0,-lean,1,(y+dh)*lean,0);}
+   c.drawImage(art,...p.frame,...rect);c.restore();
+  }
+  if(type===D.LANTERN&&['dusk','night','deep'].includes(Forest.Environment.timeKey(s))){
+   const px=x+dw*.54,py=y+dh*.46,r=dw*.75,glow=c.createRadialGradient(px,py,0,px,py,r);
+   glow.addColorStop(0,'rgba(250,187,89,.29)');glow.addColorStop(1,'rgba(250,187,89,0)');
+   c.fillStyle=glow;c.fillRect(px-r,py-r,r*2,r*2);
+  }
  }
  drawJoinedDirt(c,w,h,art,line,curved){
   const [sx,sy]=Forest.BambooDecor.spec(Forest.BambooDecor.ROAD).frame;
@@ -5022,6 +5086,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.beginPath();c.moveTo(active.x*w,active.y*h);c.lineTo(batch.dragTarget.x*w,batch.dragTarget.y*h);c.stroke();c.restore();
   }
   for(const end of batch.ends){
+   if(!end)continue;
    const unit=1/this.camera.scale;
    c.save();c.translate(end.x*w,end.y*h);c.scale(unit,unit);
    c.fillStyle=end===active?'#526d48':'#faf5e6';c.strokeStyle=end===active?'#faf5e6':'#526d48';c.lineWidth=2;
@@ -5211,9 +5276,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   let groundDecor=[];
   if(W.areaOpen(s,'lower')){
    this.drawBambooTerrain(c,w,h,view);
-   groundDecor=this.drawBambooDecor(c,w,h,s,view,groveLayers);
+   groundDecor=this.drawRegionalDecor(c,w,h,s,view,groveLayers,'lower');
   }
   this.drawWindMeadowGround(c,w,h,s,cal,view);
+  if(W.areaOpen(s,'meadow'))groundDecor.push(...this.drawRegionalDecor(c,w,h,s,view,groveLayers,'meadow'));
   const creekWaterPath=W.areaOpen(s,'creek')?this.streamPreview?.draw(c,w,h,s,view,creekWater):null;
   this.seasonProps(c,w,h,view,trees,creekWaterPath);
   for(const paint of groundDecor)paint();
