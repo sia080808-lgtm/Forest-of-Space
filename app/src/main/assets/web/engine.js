@@ -23,6 +23,7 @@ const PlaceMemories=typeof module==='object'?require('./place-memories.js'):glob
 const Silvergrass=typeof module==='object'?require('./silvergrass.js'):globalThis.ForestSilvergrass;
 const BambooGrove=typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;
 const BambooLife=typeof module==='object'?require('./bamboo-life.js'):globalThis.ForestBambooLife;
+const BambooDecor=typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor;
 const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const MeadowPuddles=typeof module==='object'?require('./meadow-puddles.js'):globalThis.ForestMeadowPuddles;
 const MeadowGobi=typeof module==='object'?require('./meadow-gobi.js'):globalThis.ForestMeadowGobi;
@@ -42,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.133', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.134', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -289,7 +290,7 @@ function greetPlayerAfterHelp(s,held,busy,onScreen){
  });
  if(p){p.playerShelterHelp.greetedAt=s.worldTick;p.motion.playerGreeting=true;}
 }
-function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen,
+function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen,bambooView,bambooObserved,
  shelfInviteOnScreen=()=>true,neighborSightings,habitatSightings,creekSightings,journalSightings,allowSquirrelSeeds=true}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
  const observed=visible&&(habitatSightings?.size||creekSightings?.size||journalSightings?.length)?Env.calendar(s):null;
@@ -341,7 +342,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  const settledSoils=MeadowGobi.step(s,{held,event});
  BambooGrove.cycleStep(s,()=>bambooFootprints(s),event);
  if(s.worldTick%60===0&&BambooGrove.hasPending(s))BambooGrove.replant(s,bambooFootprints(s));
- BambooLife.step(s,()=>bambooFootprints(s),event);
+ BambooLife.step(s,()=>bambooFootprints(s).filter(box=>!box.bambooDecor),event);
  if(s.world.silvergrassGobiSites||settledSoils){
   const cal=Env.calendar(s);
   // A mound emptied on the last winter tick can still contribute to this spring.
@@ -609,6 +610,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   }
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';
  }
+ if(visible&&(bambooView||bambooObserved))BambooDecor.observe(s,bambooView,bambooObserved,Env,BambooLife,event);
  Social.tick(s,{visible,record:discovery,event});Friendship.tick(s,held,recordMeeting);neighborStep(s,visible);
  const guestPresent=!!s.recruitment.visitor;
  Rec.worldStep(s,event,guestEngaged);
@@ -768,6 +770,7 @@ function bambooFootprints(s,positions={},facilityDraft=null,restore=null){
  const site=BambooGrove.springSite(s),spring=BambooGrove.isSpring(restore?.id)?restore:site&&{...site,...positions[site.id]};
  if(spring)blocks.push(BambooGrove.springFootprint(spring));
  blocks.push(...BambooGrove.benchSites(s,positions,restore).flatMap(BambooGrove.benchPlantSpace));
+ blocks.push(...BambooDecor.sites(s,positions,restore).map(BambooDecor.footprint).filter(Boolean));
  const bounds={...World.BAMBOO_BAND,y1:World.NORTH_PATH.y1};
  return blocks.filter(b=>World.boxesOverlap(b,bounds));
 }
@@ -1021,8 +1024,55 @@ function checkCreekHabitat(s,next,points=[],shelves=[]){
 }
 
 function validateLayout(s,positions,previewRouteFor){
- const plan=layoutPlan(s,positions,true,previewRouteFor);
+ const {ordinary,decor}=splitDecor(positions);
+ const placing=Object.keys(decor).length>0;
+ const placed=placing?checkDecor(s,positions,decor,true):[];
+ if(placing&&!Object.keys(ordinary).length)return s.patches;
+ if(Object.keys(ordinary).length&&BambooDecor.records(s).some(p=>!p.stored))
+  checkDecorClearance(s,bambooFootprints(s,positions));
+ const plan=layoutPlan(placing?withDecorDraft(s,placed):s,ordinary,true,previewRouteFor);
  return previewRouteFor?plan.routePreview:plan.patches;
+}
+function splitDecor(positions){
+ const ordinary={},decor={};
+ for(const [id,point] of Object.entries(positions))(BambooDecor.spec(id)?decor:ordinary)[id]=point;
+ return {ordinary,decor};
+}
+function checkDecor(s,positions,decor,purchase,restore=false){
+ const blocks=bambooFootprints(s,restore?{}:positions);
+ const neighbors=BambooDecor.sites(s,positions);
+ for(const p of World.BambooFerns.drafts(s,positions))if(!p.stored&&!p.dormant&&World.BambooFerns.slot(p.id)<=44)
+  blocks.push({id:p.id,x0:p.x-.025,x1:p.x+.025,y0:p.y-.015,y1:p.y+.015});
+ for(const p of BambooGrove.logs(s))blocks.push({id:p.id,x0:p.x-.14,x1:p.x+.14,y0:p.y-.035,y1:p.y+.035});
+ for(const p of BambooGrove.stems(s))if(p.a==='shelter-rock.webp')
+  blocks.push({x0:p.x-p.w*.45,x1:p.x+p.w*.45,y0:p.y-p.h*.24,y1:p.y+p.h*.06});
+ return Object.entries(decor).map(([id,point])=>BambooDecor.check(s,id,point,blocks,neighbors,purchase,restore));
+}
+function decorDraft(s,placed){
+ const pending=new Map(placed.map(p=>[p.id,p]));
+ const active=BambooDecor.records(s).map(p=>{
+  const draft=pending.get(p.id);
+  pending.delete(p.id);
+  return draft??p;
+ });
+ return [...active,...pending.values()];
+}
+function withDecorDraft(s,placed){
+ return {...s,world:{...s.world,bambooDecor:{...s.world.bambooDecor,items:decorDraft(s,placed)}}};
+}
+function placeDecor(s,placed){
+ BambooDecor.state(s).items=decorDraft(s,placed);
+ BambooDecor.afterPlacement(s,event,placed.at(-1));
+}
+function checkDecorClearance(s,blocks){
+ const decor=blocks.filter(b=>b.bambooDecor);
+ if(!decor.length)return;
+ const old=bambooFootprints(s);
+ for(const box of decor)for(const other of blocks){
+  if(other.id===box.id||other.sightlineOnly||!World.boxesOverlap(box,other))continue;
+  if(!old.some(a=>a.id===box.id&&old.some(b=>b.id===other.id&&World.boxesOverlap(a,b))))
+   throw Error('대숲 꾸미기 사물과 간격을 두어 주세요.');
+ }
 }
 function wildTreePlan(s,id,{x,y}){
  const positions={[id]:{x,y}};
@@ -1044,7 +1094,8 @@ function layoutCost(s,positions){
  let cost=0;
  for(const id of Object.keys(positions)){
   const tree=Trees.kind(id);
-  if(World.BambooFerns.is(id)&&!World.BambooFerns.all(s).some(p=>p.id===id))cost+=Sunlight.prices['bamboo-fern'];
+  if(BambooDecor.spec(id)){if(!BambooDecor.records(s).some(p=>p.id===id))cost+=BambooDecor.spec(id).price;}
+  else if(World.BambooFerns.is(id)&&!World.BambooFerns.all(s).some(p=>p.id===id))cost+=Sunlight.prices['bamboo-fern'];
   else if(World.Reeds.is(id)&&!World.Reeds.at(s,id))cost+=Sunlight.prices.reed;
   else if(tree&&!Trees.all(s).some(t=>t.id===id))cost+=Sunlight.prices[tree];
   else if(World.SHELF_IDS.includes(id)&&!World.stoneShelf(s,id))
@@ -1067,8 +1118,17 @@ function purchaseShelter(s,id,kind,point){
  return s;
 }
 function layout(s,positions,{purchase=false}={}){
- const {patches,springs,shelves,trees,reeds,ferns,bambooSpring,bambooBenches,onlyBenches}=layoutPlan(s,positions,purchase);
+ const {ordinary,decor}=splitDecor(positions);
+ const placing=Object.keys(decor).length>0;
+ const placed=placing?checkDecor(s,positions,decor,purchase):[];
+ if(placing&&!Object.keys(ordinary).length){
+  if(purchase)Sunlight.spend(s,layoutCost(s,positions));
+  placeDecor(s,placed);s.layoutRevision++;return s;
+ }
+ const {patches,springs,shelves,trees,reeds,ferns,bambooSpring,bambooBenches,onlyBenches}=layoutPlan(placing?withDecorDraft(s,placed):s,ordinary,purchase);
  if(purchase)Sunlight.spend(s,layoutCost(s,positions));
+ if(placing)placeDecor(s,placed);
+ positions=ordinary;
  if(bambooBenches)applyBenches(s,bambooBenches,Object.keys(positions).filter(BambooGrove.isBench));
  if(onlyBenches){s.layoutRevision++;event(s,'layout','대숲 쉼터의 배치를 바꿨어요.');return s;}
  if(bambooSpring)putBambooSpring(s,bambooSpring);
@@ -1158,6 +1218,11 @@ function storeBambooFern(s,id){
 }
 const storedBambooFern=(s,id)=>World.BambooFerns.all(s).find(p=>p.id===id&&p.stored);
 function storeObject(s,id){
+ if(BambooDecor.spec(id)){
+  const p=BambooDecor.records(s).find(q=>q.id===id&&!q.stored);
+  if(!p||!World.areaContains(s,p)||!World.areaOpen(s,'lower'))throw Error('대숲에 놓인 장식을 선택해 주세요.');
+  p.stored=true;s.layoutRevision++;return s;
+ }
  if(BambooGrove.isBench(id)){
   if(!BambooGrove.benchSites(s).some(p=>p.id===id))throw Error('숲에 놓인 쉼터를 선택해 주세요.');
   applyBenches(s,BambooGrove.benchRecords(s).map(p=>p.id===id?{...p,stored:true}:p),[id]);
@@ -1178,6 +1243,7 @@ function storeObject(s,id){
  Social.invalidate(s);Obj.invalidate(s);const [p]=s.patches.splice(i,1);(s.objects.stored??=[]).push(p);for(const q of s.individuals)delete q.motion;s.layoutRevision++;Obj.relayout(s);event(s,'layout',p.name+' · 보관함에 넣었어요. 물은 그대로 남아 있어요.');return s;}
 function validateRestore(s,id,point){
  if(!World.areaContains(s,point))throw Error('닫힌 구역에는 사물을 놓을 수 없어요.');
+ if(BambooDecor.spec(id))return checkDecor(s,{[id]:point},{[id]:point},false,true);
  if(BambooGrove.isBench(id)){
   const bambooBenches=benchDrafts(s,{[id]:point},true);
   checkBenchPlacements(s,{...s,world:{...s.world,bambooBenches}},[id]);
@@ -1224,6 +1290,14 @@ function validateRestore(s,id,point){
  checkShelterAccess(World.streamDryState(s),World.streamDryState(trial));
 }
 function restoreSpot(s,id){
+ if(BambooDecor.spec(id)){
+  const p=BambooDecor.records(s).find(q=>q.id===id&&q.stored);
+  if(!p)throw Error('보관함에 없는 대숲 장식이에요.');
+  for(const q of [p,...BambooDecor.candidates(s,p)]){
+   try{validateRestore(s,id,q);return {x:q.x,y:q.y};}catch{}
+  }
+  throw Error('대숲에 장식을 꺼낼 빈자리가 없어요.');
+ }
  const tree=Trees.stored(s).find(t=>t.id===id);
  const reed=storedReed(s,id),fern=storedBambooFern(s,id);
  const spring=BambooGrove.isSpring(id)?BambooGrove.springObject(s):null;
@@ -1253,6 +1327,10 @@ function unstoreObject(s,id,point=restoreSpot(s,id)){
   return {x:point.x,y:point.y};
  }
  const restored=validateRestore(s,id,point);
+ if(BambooDecor.spec(id)){
+  placeDecor(s,restored);s.layoutRevision++;
+  return {x:point.x,y:point.y};
+ }
  if(BambooGrove.isBench(id)){
   applyBenches(s,restored,[id]);
   s.layoutRevision++;
@@ -1823,7 +1901,7 @@ function valid(s){
   throw Error('다시 시작 전 숲 기록을 확인해 주세요.');
  if(!s||s.schema!==1||s.app!=='ForestOfSpace'||s.rules!==RULES)throw Error('이 버전에서 읽을 수 있는 여백의 숲 백업이 아니에요.');
  const finite=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max;
- World.validate(s);Ruins.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);MeadowPuddles.validate(s);MeadowGobi.validate(s);Silvergrass.validate(s);BambooGrove.validateShoots(s);BambooGrove.validateCycle(s);BambooGrove.validateReplants(s);BambooGrove.validateSpring(s);BambooGrove.validateBenches(s);BambooLife.validate(s);const travel=World.travelBounds(s);
+ World.validate(s);Ruins.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);MeadowPuddles.validate(s);MeadowGobi.validate(s);Silvergrass.validate(s);BambooGrove.validateShoots(s);BambooGrove.validateCycle(s);BambooGrove.validateReplants(s);BambooGrove.validateSpring(s);BambooGrove.validateBenches(s);BambooDecor.validate(s);BambooLife.validate(s);const travel=World.travelBounds(s);
  if(!finite(s.savedAt)||!finite(s.worldTick)||!Number.isInteger(s.worldTick)||!finite(s.layoutRevision)||!['game','landscape'].includes(s.mode)||typeof s.started!=='boolean')throw Error('시계 또는 모드 기록이 올바르지 않아요.');
  if(!s.weather||!['sun','cloud','rain','fog','snow'].includes(s.weather.kind)||!finite(s.weather.remaining,0,240)||!finite(s.weather.streak,1,2)||!finite(s.weather.intensity,0,100)||!finite(s.weather.wind,0,100)||!finite(s.weather.strongSeconds)||!finite(s.weather.transition,0,10)||!Number.isFinite(s.weather.lastRainEnd))throw Error('날씨 기록을 확인해 주세요.');
  for(const key of ['afterRainPlayedAt','afterRainSharedAt']){
@@ -2126,7 +2204,11 @@ function copyForTick(s){
 function transaction(s,change,write){
  const next=copyForTick(s);
  change(next);
- if(next.layoutRevision!==s.layoutRevision&&World.areaOpen(next,'lower'))BambooGrove.replant(next,bambooFootprints(next));
+ if(next.layoutRevision!==s.layoutRevision&&World.areaOpen(next,'lower')){
+  const blocks=bambooFootprints(next);
+  checkDecorClearance(s,blocks);
+  BambooGrove.replant(next,blocks);
+ }
  if(next.layoutRevision!==s.layoutRevision&&World.areaOpen(s,'meadow')&&World.areaOpen(next,'meadow')){
   const oldBlocks=meadowObstructions(s),blocks=meadowObstructions(next);
   const changed=blocks.filter(b=>!oldBlocks.some(p=>p.id===b.id&&p.x0===b.x0&&p.x1===b.x1&&p.y0===b.y0&&p.y1===b.y1));
@@ -2137,5 +2219,5 @@ function transaction(s,change,write){
  if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');
  return next;
 }
-return {MeadowGobi,BambooGrove,BambooLife,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
+return {MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
 });
