@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.135', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.136', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -1064,6 +1064,22 @@ function placeDecor(s,placed){
  Social.invalidate(s);
  BambooDecor.state(s).items=decorDraft(s,placed);
  BambooDecor.afterPlacement(s,event,placed.at(-1));
+}
+function planPebbleRestore(s,points){
+ const ids=new Set();
+ for(const {id} of points){
+  if(BambooDecor.typeOf(id)!==BambooDecor.PEBBLES||ids.has(id))throw Error('보관함의 징검돌을 다시 확인해 주세요.');
+  ids.add(id);
+ }
+ const neighbors=[...BambooDecor.sites(s),...points];
+ return points.map(p=>BambooDecor.check(s,p.id,p,[],neighbors,false,true));
+}
+function restorePebbles(s,points){
+ if(!points.length)return;
+ const placed=planPebbleRestore(s,points);
+ placeDecor(s,placed);
+ s.layoutRevision++;
+ event(s,'layout','작은 징검돌 '+placed.length+'개를 보관함에서 꺼냈어요.');
 }
 function checkDecorClearance(s,blocks){
  const decor=blocks.filter(b=>b.bambooDecor);
@@ -2224,5 +2240,5 @@ function transaction(s,change,write){
  if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');
  return next;
 }
-return {MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,restoreSpot,validateRestore,objectDrafts};
+return {MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,restoreSpot,validateRestore,objectDrafts};
 });

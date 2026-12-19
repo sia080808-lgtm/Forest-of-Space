@@ -4933,15 +4933,17 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const art=this.assets.bambooDecor;
   const aboveSnow=[];
   if(!art)return aboveSnow;
-  const restore=this.restorePreview,shop=this.shopPreview;
-  for(const p of Forest.BambooDecor.sites(s,this.preview,restore)){
+  const restore=this.restorePreview,shop=this.shopPreview,batch=this.decorRestoreBatch;
+  const sites=Forest.BambooDecor.sites(s,this.preview,restore);
+  if(batch)for(const point of batch.points)sites.push({...Forest.BambooDecor.pose(point),batch:true});
+  for(const p of sites){
    const left=p.x-p.width/2,top=p.y-p.height*(p.flat?.53:.92);
    if(!overlapsView(view,left,top,left+p.width,top+p.height))continue;
    const rect=[left*w,top*h,p.width*w,p.height*h];
    const paint=()=>{
     c.save();
     if(p.flip){c.translate(2*p.x*w,0);c.scale(-1,1);}
-    if(p.id===shop?.id||p.id===restore?.id)c.globalAlpha*=.76;
+    if(p.batch||p.id===shop?.id||p.id===restore?.id)c.globalAlpha*=.76;
     c.drawImage(art,...p.frame,...rect);
     if(this.editing){
      if(p.flat)this.rememberPick(c,'patch',p.id,rect,probe=>probe.fillRect(...rect));
@@ -4954,6 +4956,21 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else paint();
   }
   return aboveSnow;
+ }
+ drawPebbleBatch(c,w,h,batch){
+  for(const p of batch.points)this.drawEditMarker(c,p);
+  if(batch.blocked)this.drawEditMarker(c,batch.blocked,false);
+  if(batch.points.length>=batch.available.length)return;
+  const d=1/this.camera.scale;
+  c.save();
+  c.lineWidth=1.4*d;c.fillStyle='#f8f5df';c.strokeStyle='#47593b';
+  for(const p of batch.guides){
+   if(batch.points.some(q=>Math.hypot(p.x-q.x,(p.y-q.y)*1.6)<.1))continue;
+   const x=p.x*w,y=p.y*h;
+   c.beginPath();c.arc(x,y,10*d,0,2*Math.PI);c.fill();c.stroke();
+   c.beginPath();c.moveTo(x-4*d,y);c.lineTo(x+4*d,y);c.moveTo(x,y-4*d);c.lineTo(x,y+4*d);c.stroke();
+  }
+  c.restore();
  }
  drawBambooEavesRain(c,w,h,s,site){
   if(s.weather.kind==='snow')return;
@@ -6430,7 +6447,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawMist(c,w,h,phase);
   if(this.carry){const q=this.carry.result||this.carry.origin,p=q.ok?q:(this.carry.pointerPoint||this.carry.origin);c.strokeStyle=q.ok?'#638361':'#b56950';c.fillStyle=q.ok?'#91ab7926':'#b5695026';c.lineWidth=2;c.setLineDash([4,3]);c.beginPath();c.ellipse(p.x*w,p.y*h,22,8,0,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);}
   if(this.carry?.mode==='drag'){const pet=s.individuals.find(p=>p.id===this.carry.id);if(pet)this.pet(pet,this.carry.hover,'held',phase,night,true);}
-  if(restore){
+  if(this.decorRestoreBatch){
+   this.drawPebbleBatch(c,w,h,this.decorRestoreBatch);
+  }else if(restore){
    if(terrainRestore&&!inGrove(restore))paintRestore();
    this.drawEditMarker(c,restore,restore.valid);
   }else if(this.shopPreview){
