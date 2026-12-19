@@ -122,3 +122,47 @@ test('a nearby thatched shelter is chosen and grants cover and recovery only at 
  assert.equal(F.Objects.stroll(s,p),null);
  assert.ok(F.Weather.rainCover(s,p)<.86);
 });
+
+test('the painted gravel join has the same filled width and softly rounds free ends',()=>{
+ const {createCanvas}=require('@napi-rs/canvas'),vm=require('node:vm');
+ const code=fs.readFileSync(require.resolve('../../app/src/main/assets/web/scene.js'),'utf8');
+ const Scene=vm.runInNewContext(code+'\nForestScene',{Forest:F,ForestEffects:{canvas:createCanvas}});
+ const w=360,h=576,canvas=createCanvas(w,h),ctx=canvas.getContext('2d');
+ const scene=Object.create(Scene.prototype),road=D.GRAVEL+'-1';
+ const first=D.shape(fixture(road,.50,.50)),second=D.shape(fixture(road,.87,.50));
+ scene.drawMeadowGravel(ctx,w,h,[{line:first,taper:false},{line:second,taper:false}]);
+ const alpha=(x,y)=>ctx.getImageData(Math.round(x*w),Math.round(y*h),1,1).data[3];
+ const middle=alpha(.53,.50),boundary=alpha(.685,.50);
+ assert.ok(middle>48);assert.ok(Math.abs(middle-boundary)<20,'the shared end has no double-dark line or white seam');
+ assert.ok(alpha(.53,.537)<middle,'the verge fades to the paper');
+ assert.ok(alpha(.293,.50)>0,'a free end feathers beyond the straight section');
+ assert.ok(alpha(.293,.542)<=10,'only the translucent edge reaches the corner');
+});
+
+test('the dry-stone wall keeps visible volume through all eight turns with a clear gate opening',async()=>{
+ const {createCanvas}=require('@napi-rs/canvas'),vm=require('node:vm');
+ const code=fs.readFileSync(require.resolve('../../app/src/main/assets/web/scene.js'),'utf8');
+ const surfaces=require('../../app/src/main/assets/web/surfaces.js');
+ const Scene=vm.runInNewContext(code+'\nForestScene',{Forest:F,ForestSurfaces:surfaces});
+ const canvas=createCanvas(360,576),ctx=canvas.getContext('2d'),scene=Object.create(Scene.prototype);
+ const file='app/src/main/assets/web/assets/forest/regions/wind-meadow/decor/dry-stones.webp';
+ scene.assets={meadowWallStones:await loadImage(fs.readFileSync(file))};
+ function paint(p){
+  ctx.clearRect(0,0,360,576);
+  const layers=[];
+  scene.queueMeadowWall(ctx,360,576,p,D.shape(p),layers,false);
+  for(const q of layers.sort((a,b)=>a.at-b.at))q.paintMeadow();
+ }
+ const density=()=>{
+  const data=ctx.getImageData(161,264,38,35).data;
+  let solid=0;
+  for(let i=3;i<data.length;i+=4)if(data[i]>137)solid++;
+  return solid;
+ };
+ for(let turn=0;turn<8;turn++){
+  paint(fixture(D.WALL+'-1',.5,.5,turn));
+  assert.ok(density()>280,`wall volume at heading ${turn}`);
+ }
+ paint(fixture(D.WALL+'-gap-1',.5,.5));
+ assert.equal(ctx.getImageData(180,280,1,1).data[3],0,'standing stone does not fill the center opening');
+});

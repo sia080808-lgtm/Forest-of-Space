@@ -49,16 +49,20 @@
   ['dense-grass','키 큰 억새 군락',5,.33,.37,[343,14,389,401],'plant'],
   ['asters','쑥부쟁이 군락',4,.22,.30,[727,166,316,240],'plant'],
   ['dry-grass','마른 풀 더미',3,.23,0,[1049,236,341,163],'plant',null,null,true],
-  ['stone-bench','낮은 돌벤치',7,.30,.70,[1408,199,353,194],'shelter'],
-  ['thatch-shelter','억새 지붕 쉼터',15,.46,.84,[3,455,386,394],'shelter'],
-  ['wood-platform','작은 나무 평상',9,.32,.77,[399,632,344,207],'shelter'],
-  ['wind-pennant','바람깃대',6,.24,.28,[784,472,319,379],'object',null,null,false,'바람들판에서 강풍을 관찰해요.'],
-  ['cairn','작은 돌탑',4,.14,.56,[1140,568,254,282],'object'],
-  ['star-lantern','별빛 돌등',7,.15,.62,[1508,532,215,319],'object',null,null,false,'맑은 밤에 바람들판을 둘러봐요.']
+  ['stone-bench','낮은 돌벤치',7,.30,.70,[1110,242,352,211],'shelter'],
+  ['thatch-shelter','억새 지붕 쉼터',15,.46,.84,[41,149,484,311],'shelter'],
+  ['wood-platform','작은 나무 평상',9,.32,.77,[592,218,402,231],'shelter'],
+  ['wind-pennant','바람깃대',6,.24,.28,[191,606,260,351],'object',null,null,false,'바람들판에서 강풍을 관찰해요.'],
+  ['cairn','작은 돌탑',4,.14,.56,[632,669,290,272],'object'],
+  ['star-lantern','별빛 돌등',7,.15,.62,[1144,600,269,346],'object',null,null,false,'맑은 밤에 바람들판을 둘러봐요.']
  ];
  const meadowCatalog=Object.freeze(Object.fromEntries(meadowRows.map(([kind,name,price,width,base,frame,group,module,variant,aboveSnow,goal],index)=>{
-  const type='meadow-decor-'+kind,art=MEADOW_ART+(index<10?'stonework.webp':'field-furnishings.webp');
-  return [type,Object.freeze({type,name,price,width,base,frame,group,module,variant,aboveSnow,goal,art,atlas:[1774,887],region:'meadow',limit:module?24:12})];
+  const furniture=index>=14;
+  const type='meadow-decor-'+kind,art=MEADOW_ART+(furniture?'field-objects.webp':index<10?'stonework.webp':'field-furnishings.webp');
+  const anchor={
+   'thatch-shelter':.93,'wood-platform':.89,'stone-bench':.92,'wind-pennant':.95,cairn:.93,'star-lantern':.94
+  }[kind];
+  return [type,Object.freeze({type,name,price,width,base,frame,group,module,variant,aboveSnow,goal,art,atlas:furniture?[1536,1024]:[1774,887],anchor,region:'meadow',limit:module?24:12})];
  })));
  const ROOF='meadow-decor-thatch-shelter',SUN_ROCK='meadow-decor-sun-rock',FLAG='meadow-decor-wind-pennant',LANTERN='meadow-decor-star-lantern';
  const WALL='meadow-decor-wall',GRAVEL='meadow-decor-gravel';
