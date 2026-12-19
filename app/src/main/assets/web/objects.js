@@ -437,8 +437,8 @@ const SPECIES_VISITS=Object.freeze({
   going:'시냇가 물가로 가고 있어요',there:'물가 흙을 킁킁 살펴요',past:'시냇가 물가 흙을 살폈어요.'},
  jureong:{area:'lower',near:'log',label:'쓰러진 줄기',
   going:'쓰러진 대나무 쪽으로 가고 있어요',there:'줄기 둘레의 대잎을 긁어모아요',past:'쓰러진 대나무 둘레의 대잎을 긁어모았어요.'},
- duri:{area:'south',near:'pile',label:'낙엽더미',
-  going:'남쪽 숲 낙엽더미로 가고 있어요',there:'낙엽더미 곁에 오래 앉아 있어요',past:'남쪽 숲 낙엽더미 곁에 오래 앉아 있었어요.'},
+ duri:{area:'forest',near:'pile',label:'낙엽더미',
+  going:'낙엽더미 쪽으로 가고 있어요',there:'늘어진 잎을 낙엽 위에 펼쳐요',past:'낙엽더미 곁에 늘어진 잎을 펼쳤어요.'},
  superbum:{area:'lakeshore',near:'shore',label:'얕은 물가',
   going:'호숫가 얕은 물로 가고 있어요',there:'둥지잎을 기울여 물을 받아요',past:'호숫가에서 둥지잎에 물을 받았어요.'},
  maria:{area:'lakeshore',near:'shore',label:'물가',
@@ -456,6 +456,11 @@ const NEAR_VISITS=Object.freeze({
  madi:{area:'forest',near:'spring',label:'샘터 돌 틈',
   going:'샘터 돌 틈으로 가고 있어요',there:'샘터 돌 틈으로 빼꼼 내밀어요',past:'샘터 돌 틈으로 빼꼼 내밀었어요.'}});
 const visitRows=species=>[SPECIES_VISITS[species],NEAR_VISITS[species]].filter(Boolean);
+const SPECIES_VISIT_RETRY=90;
+/* How far a friend will set out for its own outing. The shared strolls stay within 0.9 because a
+   friend picks one every few seconds; this one happens once a day and measures a path twice at
+   most, so it may cross a region. */
+const VISIT_REACH=2.6;
 // Where each of those outings can actually stand, taken from what already exists in that area.
 function speciesSites(s,p,near){
  if(near==='shoot')return Bamboo.liveShoots(s);
@@ -488,7 +493,7 @@ function speciesGoal(s,p,row){
  let checks=0;
  for(const q of spots){
   const d=Space.distance(p,q);
-  if(d<.14||d>1.3||lifeArea(s,q)!==row.area||Space.onRock(s,q)||World.inWater(s,q)||
+  if(d<.14||d>VISIT_REACH||lifeArea(s,q)!==row.area||Space.onRock(s,q)||World.inWater(s,q)||
    !Space.walkable(s,q,p.id)||
    s.individuals.some(o=>o!==p&&o.active&&!o.mounted&&
     (Space.distance(o,q)<.12||o.stroll?.species&&Space.distance(o.stroll,q)<.12)))continue;
@@ -502,7 +507,7 @@ function speciesOuting(s,p){
  if(!rows.length)return null;
  const E=dep('environment'),day=Math.floor(E.calendar(s).into/E.DAY_SECONDS);
  const stamp=E.calendar(s).year+'-'+E.calendar(s).index+'-'+day;
- if(p.speciesVisitDay===stamp)return null;
+ if(p.speciesVisitDay===stamp||s.worldTick-(p.speciesVisitTry??-1e9)<SPECIES_VISIT_RETRY)return null;
  /* The place has to be within reach: the friend is already there, or one area away. Otherwise a
     friend in the moss forest would measure a path to the wind meadow every time and never get there. */
  const here=lifeArea(s,p);
@@ -515,8 +520,11 @@ function speciesOuting(s,p){
  }
  if(!goal)return null;
  const Space=dep('spatial'),seconds=Space.distance(p,goal)/Space.gait(p,s).speed;
- p.speciesVisitDay=stamp;
- return {...goal,species:p.species,areaVisit:row.area,layout:s.layoutRevision,since:s.worldTick,
+ /* The day is stamped on arrival, not on setting out. A friend that has just moved in is in the
+    middle of its first day, and that clears the walk on the next tick; stamping here would spend
+    the day on a walk that never happened. */
+ p.speciesVisitTry=s.worldTick;
+ return {...goal,species:p.species,speciesDay:stamp,areaVisit:row.area,layout:s.layoutRevision,since:s.worldTick,
   deadline:s.worldTick+Math.max(90,Math.ceil(seconds*2)+18),linger:16};
 }
 const DISCOVERY_SHORES=[{x:1.55,y:.82},{x:1.78,y:1.00},{x:2.50,y:1.07}];
@@ -1862,6 +1870,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   }
   if(m.arrived){
    t.arrivedAt=s.worldTick;delete t.invitedBy;
+   if(t.species)p.speciesVisitDay=t.speciesDay;
    if(t.areaVisit)p.areaWalkAfter=s.worldTick+AREA_REVISIT;
    if(t.areaVisit==='lower')(p.areaMemories??={}).lower=s.worldTick;
   }else if(t.stalled>=(t.areaVisit?12:3)||s.worldTick>t.deadline){if(t.heat)endHeatWalk(s,p);else{delete p.stroll;p.nextObjectChoice=s.worldTick;}}return m;}
@@ -2938,6 +2947,8 @@ function validate(s){
   if(stroll?.species!==undefined&&(stroll.species!==p.species||!visitRows(stroll.species).length||
    !visitRows(stroll.species).some(r=>World.areaOpen(s,r.area))))throw Error('친구별 나들이 기록을 확인해 주세요.');
   if(p.speciesVisitDay!==undefined&&typeof p.speciesVisitDay!=='string')throw Error('친구별 나들이 기록을 확인해 주세요.');
+  if(p.speciesVisitTry!==undefined&&!Number.isFinite(p.speciesVisitTry))throw Error('친구별 나들이 기록을 확인해 주세요.');
+  if(stroll?.species!==undefined&&typeof stroll.speciesDay!=='string')throw Error('친구별 나들이 기록을 확인해 주세요.');
   if(stroll?.rememberedShelf!==undefined&&(stroll.rememberedShelf!==true||slot==null))
    throw Error('돌 선반에 다시 가는 기록을 확인해 주세요.');
   if(stroll?.invitedOnce!==undefined&&(stroll.invitedOnce!==true||slot==null||stroll.arrivedAt==null)||

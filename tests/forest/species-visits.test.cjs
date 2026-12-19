@@ -55,11 +55,14 @@ test('SV-04 나들이 기록은 자기 종과 열린 지역만 담는다', () =>
  const p=pet(s,'ridley');
  // 기록은 친구가 실제로 있는 구역을 담아야 다른 검증도 통과한다.
  const here=O.lifeArea(s,p);
- p.stroll={x:p.x,y:p.y,species:'ridley',areaVisit:here,layout:s.layoutRevision,since:0,deadline:999,linger:16};
+ p.stroll={x:p.x,y:p.y,species:'ridley',speciesDay:'1-0-0',areaVisit:here,layout:s.layoutRevision,since:0,deadline:999,linger:16};
  assert.doesNotThrow(()=>O.validate(s));
  p.stroll.species='maria';
  assert.throws(()=>O.validate(s),/친구별 나들이/,'남의 종을 담으면 거절한다');
  p.stroll.species='ridley';
+ delete p.stroll.speciesDay;
+ assert.throws(()=>O.validate(s),/친구별 나들이/,'다녀온 날을 적지 않으면 거절한다');
+ p.stroll.speciesDay='1-0-0';
  p.speciesVisitDay=7;
  assert.throws(()=>O.validate(s),/친구별 나들이/,'하루 표시는 글자여야 한다');
 });
@@ -67,7 +70,7 @@ test('SV-04 나들이 기록은 자기 종과 열린 지역만 담는다', () =>
 test('SV-05 카드 문구가 가는 중과 도착을 구분한다', () => {
  const s=start();openAll(s);
  const p=pet(s,'jureong');
- p.stroll={x:p.x+.2,y:p.y,species:'jureong',areaVisit:O.lifeArea(s,p),layout:s.layoutRevision,since:0,deadline:999,linger:16};
+ p.stroll={x:p.x+.2,y:p.y,species:'jureong',speciesDay:'1-0-0',areaVisit:O.lifeArea(s,p),layout:s.layoutRevision,since:0,deadline:999,linger:16};
  const going=O.reason(s,p);
  p.stroll.arrivedAt=1;
  const there=O.reason(s,p);
@@ -75,4 +78,24 @@ test('SV-05 카드 문구가 가는 중과 도착을 구분한다', () => {
  assert.equal(going,O.SPECIES_VISITS.jureong.going);
  assert.equal(there,O.SPECIES_VISITS.jureong.there);
  assert.equal(O.regionalLabel(p),O.SPECIES_VISITS.jureong.label);
+});
+
+test('SV-06 도중에 끊긴 나들이는 하루를 쓰지 않는다', () => {
+ const s=start();openAll(s);
+ const p=pet(s,'ridley');
+ const E=require('../../app/src/main/assets/web/environment.js');
+ const cal=E.calendar(s),today=cal.year+'-'+cal.index+'-'+Math.floor(cal.into/E.DAY_SECONDS);
+ // 첫 일상이나 돌봄이 끼어들면 산책이 지워진다. 떠날 때 하루를 쓰면 그날은 영영 못 간다.
+ const first=O.speciesOuting(s,p);
+ assert.ok(first,'떠날 자리가 있어야 이 검사가 뜻이 있다');
+ assert.equal(p.speciesVisitDay,undefined,'떠날 때에는 다녀온 날을 적지 않는다');
+ assert.equal(first.speciesDay,today,'그 대신 산책이 오늘을 들고 간다');
+ delete p.stroll;
+ // 재시도 쉼이 지나기 전에는 바로 다시 떠나지 않는다
+ assert.equal(O.speciesOuting(s,p),null,'끊긴 직후에는 잠시 쉰다');
+ s.worldTick+=200;
+ assert.ok(O.speciesOuting(s,p),'쉰 뒤에는 다시 떠날 수 있다');
+ // 도착하면 그날은 끝이다
+ p.speciesVisitDay=today;
+ assert.equal(O.speciesOuting(s,p),null);
 });
