@@ -2319,6 +2319,35 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: unpaid Elephan shade preview shows actual draft path and updates when light changes');
 }
 {
+ const current=F.create(Date.now(),341),B=F.BambooGrove;
+ current.started=true;current.environment.tutorialDone=true;current.sunlight.balance=400;
+ current.worldTick=3980;current.recruitment.nextAttempt=1e9;
+ F.discoverBambooTrail(current);F.unlockArea(current,'lower');
+ Object.assign(current.weather,{kind:'cloud',intensity:0,wind:8,remaining:240,transition:0});
+ F.advance(current,67);current.worldTick=4150;
+ const spring=B.springSite(current),p=current.individuals[0];
+ Object.assign(p,{x:spring.drinkX+.05,y:spring.drinkY+.03,B:24,nextObjectChoice:current.worldTick});
+ for(const key of ['stroll','walkPlan','motion','objectTask'])delete p[key];
+ importSave(current);
+ click('[data-tab="world"]');
+ scene.syncWorld(F.World.bounds(getState()));
+ scene.camera.cx=spring.x;scene.camera.cy=spring.y;
+ for(let i=0;i<5;i++)win.__qa.tick(now+=1000);
+ const d=F.BambooDecor;
+ assert.ok(d.unlocked(getState(),'bamboo-decor-lantern'),'visiting the grove at dusk earns the lantern in the live world');
+ assert.ok(d.unlocked(getState(),'bamboo-decor-rain-basin'),'observing an actual sip earns the rain basin');
+ assert.equal(d.records(saved).filter(p=>p.stored).length,2,'both one-time gifts are saved in storage');
+ click('[data-tab="decorate"]');
+ click('[data-action="editor-mode"][data-id="shop"]');
+ click('[data-action="editor-group"][data-id="bamboo"]');
+ assert.equal(win.document.querySelectorAll('#editor .ed-product').length,20);
+ assert.equal(win.document.querySelector(shopCard('bamboo-decor-lantern')).disabled,false);
+ assert.equal(win.document.querySelector(shopCard('bamboo-decor-rain-basin')).disabled,false);
+ assert.equal(win.document.querySelector(shopCard('bamboo-decor-chime')).disabled,true);
+ click('[data-action="cancel-layout"]');
+ console.log('PASS: live dusk and drinking observations grant and save bamboo décor, and its shop gates update');
+}
+{
  click('[data-tab="world"]');
  win.RidleyApp.nativeResume();
  const requests=[];

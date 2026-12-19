@@ -3686,7 +3686,7 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  pendingNeighborSightings=null;
  // Leave enough of this second to show both looks before the next simulation tick.
  const shelfInviteOnScreen=acc<.2?gestureOnScreen:null;
- const watchingBamboo=tab==='world'&&!adminOn&&!editor&&!storySession&&!scene.paused&&!worldReplayActive()&&F.World.areaOpen(state,'lower');
+ const watchingBamboo=!adminOn&&worldReplayActive()&&F.World.areaOpen(state,'lower');
  const bambooView=watchingBamboo?scene.camera.world(scene.vw/2,scene.camera.visibleHeight/2):null;
  const bambooObserved=watchingBamboo?point=>{
   const q=scene.camera.screen(point);
