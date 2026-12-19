@@ -90,12 +90,14 @@ function entry(f,seat){const t=transform(f);return {x:seat?.x??(t.x+(f.flip?98:1
 const seatCache=new Map();
 function candidates(f,p){const key=[f.level,f.x,f.y,p.species,stage(p)].join(':');if(seatCache.has(key))return seatCache.get(key);const t=transform(f),qs=[],xs=[];for(let x=t.x+54;x<=t.x+185+t.extra;x+=2)xs.push(x);/* 0.6.17: Elephan no longer prefers the centre of the base shelter; a side seat leaves a contiguous seat for a regular friend (12 units = Elephan 8 + friend 4). */for(const x of xs)for(let y=t.y+145*t.sy/.55;y>=t.y+94*t.sy/.55;y-=2){const q={x:x/360,y:y/576};if(fits(f,p,q))qs.push(q);}if(seatCache.size>100)seatCache.clear();seatCache.set(key,qs);return qs;}
 function room(s,f,p,next=p){const v=ledger(s,f,p.id);return v.free>=units(next)&&v.friends<seats(f);}
+function seatOpen(s,f,p,q){
+ return !s.individuals.some(z=>z.id!==p.id&&z.active&&!z.mounted&&overlap(p,q,z,z.shelter?.facilityId===f.id?z.shelter:z));
+}
 function seat(s,f,p,reachable=()=>true,near=null){
  if(!room(s,f,p))return null;
  const points=candidates(f,p),distance=q=>(q.x-near.x)**2+((q.y-near.y)*1.6)**2;
  const ordered=near?[...points].sort((a,b)=>distance(a)-distance(b)):points;
- return ordered.find(q=>!s.individuals.some(z=>z.id!==p.id&&z.active&&!z.mounted&&
-  (z.shelter?.facilityId===f.id?overlap(p,q,z,z.shelter):overlap(p,q,z)))&&reachable(q))||null;
+ return ordered.find(q=>seatOpen(s,f,p,q)&&reachable(q))||null;
 }
 
 function reachableSeat(s,f,p,Space,allows=()=>true,near=null){
@@ -107,26 +109,53 @@ function reachableSeat(s,f,p,Space,allows=()=>true,near=null){
   return entrances.get(q.x);
  },near);
 }
+function nearestRefuge(s,p,Space,maxTravel=Infinity){
+ if(p.restCooldown>s.worldTick)return null;
+ const next=s.individuals.find(q=>q.id===s.shelters.nextGuest);
+ if(next&&next!==p&&!next.shelter.facilityId&&wants(s,next)&&priority(s,p)>=priority(s,next))return null;
+ const avoid=(p.shelterAvoid||[]).filter(v=>v.until>s.worldTick);
+ let best=null;
+ for(const f of s.shelters.facilities){
+  if(!World.areaContains(s,f)||!room(s,f,p))continue;
+  const blocked=new Set();
+  const points=candidates(f,p).map(q=>{
+   const door=entry(f,q),inside=Space.distance(door,q);
+   return {q,door,inside,min:Space.distance(p,door)+inside};
+  }).sort((a,b)=>a.min-b.min);
+  for(const {q,door,inside,min} of points){
+   if(min>=(best?.travel??maxTravel)-.00001)break;
+   if(blocked.has(q.x)||!seatOpen(s,f,p,q)||avoid.some(v=>(!v.facilityId||v.facilityId===f.id)&&Math.hypot(v.x-q.x,v.y-q.y)<.035))continue;
+   const route=Space.route(s,p,door,p.id,true);
+   if(!route){blocked.add(q.x);continue;}
+   const travel=route.reduce((sum,z,i)=>sum+Space.distance(i?route[i-1]:p,z),0)+inside;
+   if(travel<(best?.travel??maxTravel))best={f,q,door,travel};
+   break;
+  }
+ }
+ return best;
+}
 function exposure(s,p){const W=typeof module==='object'?require('./weather-care.js'):globalThis.ForestWeatherCare;return W.wind(s,p);}
 function priority(s,p){return exposure(s,p)>=60||p.burden>=60||p.B<20?0:p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=10||p.energy<40||p.nutrition<40?1:2;}
 function wants(s,p){if(s.objects)return p.active&&!p.mounted&&!(p.restCooldown>s.worldTick)&&(p.objectTask?p.objectTask.object==='shelter':p.action==='rest'&&p.target==='shelter');const session=s.social?.sessions.find(a=>a.type==='CANOPY'&&a.phase==='rest'&&a.ids.includes(p.id)),host=session&&s.individuals.find(z=>z.id===session.ids[0]);if(session&&host&&s.weather.wind<70&&host.braceSeconds<10&&p.B>=35&&p.energy>=40&&p.nutrition>=40&&p.burden<40&&!p.wetRecovery&&!p.leafRecovery&&p.damage<30)return false;return p.active&&!p.mounted&&(priority(s,p)<2||!(p.restCooldown>s.worldTick)&&p.action==='rest'&&p.target==='shelter');}
 function release(p,tick){p.shelter={phase:'outside',since:tick};p.visualStage=desiredStage(p);}
+function book(s,p,{f,q,travel},Space){
+ const distance=travel??(Space.distance(p,entry(f,q))+Space.distance(entry(f,q),q));
+ p.shelter={phase:fits(f,p)?'entering':'moving',facilityId:f.id,...q,units:units(p),since:p.shelter?.since??s.worldTick,
+  expires:s.worldTick+Math.min(60,Math.ceil(1.5*distance/Space.gait(p,s).speed)+10),revision:f.revision,stalled:0};
+ delete p.walkPlan;
+}
 function reserve(s,p,Space){
  const avoid=(p.shelterAvoid||[]).filter(v=>v.until>s.worldTick);
  if(avoid.length)p.shelterAvoid=avoid;else delete p.shelterAvoid;
  const forMeal=p.objectTask?.reason==='bundleMeal';
- const options=s.shelters.facilities.flatMap(f=>{
+ const nearest=p.objectTask?.nearRefuge&&nearestRefuge(s,p,Space);
+ const options=nearest?[nearest]:s.shelters.facilities.flatMap(f=>{
   if(!World.areaContains(s,f)||forMeal&&!Bundle().available(f,p))return [];
   const q=reachableSeat(s,f,p,Space,q=>(!forMeal||Bundle().inReach(f,q))&&
    !avoid.some(v=>(!v.facilityId||v.facilityId===f.id)&&Math.hypot(v.x-q.x,v.y-q.y)<.035),forMeal?Bundle().seatPoint(f):null);
   return q?[{f,q,recent:avoid.some(v=>v.facilityId===f.id)}]:[];
  }).sort((a,b)=>Number(a.recent)-Number(b.recent)||Space.distance(p,entry(a.f,a.q))-Space.distance(p,entry(b.f,b.q))||a.f.id.localeCompare(b.f.id));
- if(options.length){
-  const {f,q}=options[0];
-  const e=entry(f,q);
-  p.shelter={phase:fits(f,p)?'entering':'moving',facilityId:f.id,...q,units:units(p),since:p.shelter?.since??s.worldTick,expires:s.worldTick+Math.min(60,Math.ceil(1.5*(Space.distance(p,e)+Space.distance(e,q))/Space.gait(p,s).speed)+10),revision:f.revision,stalled:0};
-  delete p.walkPlan;return true;
- }
+ if(options.length){book(s,p,options[0],Space);return true;}
  p.shelter.waitReason=s.shelters.facilities.some(f=>seat(s,f,p))?'path':s.shelters.facilities.every(f=>ledger(s,f,p.id).free<units(p))?'capacity':s.shelters.facilities.every(f=>!room(s,f,p))?'crowd':s.shelters.facilities.every(f=>!candidates(f,p).length)?'shape':'traffic';return false;}
 function projectedNeed(s){const live=s.individuals.filter(p=>p.active&&!p.mounted),planned=[...new Set([...live,...s.shelters.plannedRoster.map(id=>s.individuals.find(p=>p.id===id)||s.recruitment?.visitor?.pet).filter(Boolean)])].slice(0,50);   /* 0.8.2: every friend in the garden is planned for at adult size (the roster screen is gone) */return Math.max(live.reduce((n,p)=>n+units(p),0),...([live,planned].map(a=>a.reduce((n,p)=>n+((p.species==='superbum'||p.species==='neolbi')?8:4),0))));}
 function setPlanned(s,ids){if(!Array.isArray(ids)||ids.length>50||new Set(ids).size!==ids.length||ids.some(id=>!s.individuals.some(p=>p.id===id)&&!(s.recruitment?.visitor?.ready&&s.recruitment.visitor.pet.id===id)))throw Error('함께 지낼 친구를 다시 골라주세요.');s.shelters.plannedRoster=ids.slice();if(projectedNeed(s)>s.shelters.facilities.reduce((n,f)=>n+capacity(f),0))s.shelters.unlocked=true;}
@@ -465,5 +494,5 @@ function validate(s){const sh=s.shelters;if(!sh||sh.version!==1||!Number.isSafeI
  if((World.southOpen(s)?rocks<1||rocks>MAX_PER_TYPE:rocks!==0)||all.length-rocks>MAX_PER_TYPE)throw Error('쉼터 기록을 확인해 주세요.');
  const ids=new Set();for(const f of all){if(f.kind!==undefined&&(!isRock(f)||f.base)||ids.has(f.id)||(f.flip!==undefined&&typeof f.flip!=='boolean')||!/^shelter-\d+$/.test(f.id)||![1,2,3].includes(f.level)||!Number.isInteger(f.revision)||f.revision<0||!Number.isFinite(f.x)||!Number.isFinite(f.y)||!World.inside(s,f,World.decorInner(s,f,.08,.23,.15,.15))||Number(f.id.slice(8))>=sh.nextId)throw Error('쉼터 위치와 크기를 확인해 주세요.');ids.add(f.id);if(ledger(s,f).free<0)throw Error('쉼터 공간이 겹쳐요.');}if(sh.facilities.filter(f=>f.base).length!==1||!sh.facilities.some(f=>f.base&&f.id==='shelter-0'&&Number.isFinite(f.x)&&Number.isFinite(f.y)))   /* 1.2.6: the base shelter can be moved in 꾸미기 */throw Error('기본 쉼터 기록을 확인해 주세요.');for(const p of s.individuals){const a=p.shelter;if(!a||!PHASES.concat('held').includes(a.phase)||![0,1,2,3].includes(p.visualStage)||!Number.isFinite(a.since))throw Error('쉼터 상태를 확인해 주세요.');if(a.facilityId&&(!facility(s,a.facilityId)||![a.x,a.y,a.units].every(Number.isFinite)||a.units!==units(p)||!Number.isInteger(a.revision)))throw Error('쉼터 예약을 확인해 주세요.');}}
 function rebuild(s){init(s);const old=new Map(s.individuals.map(p=>[p.id,{...p.shelter}]));for(const p of s.individuals)p.shelter={phase:'outside',since:old.get(p.id)?.since??s.worldTick};for(const p of s.individuals.filter(p=>p.active&&!p.mounted).sort((a,b)=>a.id.localeCompare(b.id)))for(const f of s.shelters.facilities){if(fits(f,p)&&room(s,f,p)&&!s.individuals.some(z=>z.id!==p.id&&inside(s,z)&&overlap(p,p,z))){p.shelter={phase:'restingInside',facilityId:f.id,x:p.x,y:p.y,units:units(p),since:old.get(p.id)?.since??s.worldTick,revision:f.revision};break;}}return s;}
-return {canCopy,editBlocked,setupBounds,springApproaches,discoverSouth,isRock,name,standardRoom,storedFor,projectedNeed,seats,room,setPlanned,intersects,safeExit,recovered,outline,plan,build,init,stage,desiredStage,growth,units,capacity,shape,transform,sourceX,polygon,inPoly,bounds,outdoorBounds,fits,overlap,facility,inside,cover,underArt,ledger,entry,seat,reachableSeat,priority,wants,release,reserve,prepare,doorGoal,waitingAtDoor,move,pathWalls,overlapsPathBounds,blocked,label,validate,rebuild};
+return {canCopy,editBlocked,setupBounds,springApproaches,discoverSouth,isRock,name,standardRoom,storedFor,projectedNeed,seats,room,setPlanned,intersects,safeExit,recovered,outline,plan,build,init,stage,desiredStage,growth,units,capacity,shape,transform,sourceX,polygon,inPoly,bounds,outdoorBounds,fits,overlap,facility,inside,cover,underArt,ledger,entry,seat,reachableSeat,nearestRefuge,priority,wants,release,book,reserve,prepare,doorGoal,waitingAtDoor,move,pathWalls,overlapsPathBounds,blocked,label,validate,rebuild};
 });

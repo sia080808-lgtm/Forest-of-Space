@@ -309,13 +309,18 @@ function groundSnow(c,s,bounds,w,h,thaw=false){
  }
  if(layer.state===s&&layer.tick===s.worldTick&&layer.layout===s.layoutRevision&&layer.thaw===thaw)return layer;
  layer.state=s;layer.tick=s.worldTick;layer.layout=s.layoutRevision;layer.thaw=thaw;
- const sources=(s.patches??[]).filter(p=>p.exposure>0).map(p=>({
-  x:p.x,y:p.y,exposure:p.exposure,depth:Math.round(unit((p.snowWater||0)/(12*p.exposure))*SNOW_LEVELS)/SNOW_LEVELS
+ const patches=(s.patches??[]).filter(p=>p.exposure>0).map(p=>({
+  id:p.id,x:p.x,y:p.y,exposure:p.exposure,depth:Math.round(unit((p.snowWater||0)/(12*p.exposure))*SNOW_LEVELS)/SNOW_LEVELS
  }));
+ const outdoor=patches.filter(p=>p.id!=='shelter');
+ const hasSnow=samples=>samples.some(p=>p.depth>.06);
+ // Use exposed ground through winter and the first thaw. Starter gardens may only have the shelter sample,
+ // and a late spring pocket remains visible once the rest of the ground is clear.
+ const sources=outdoor.length&&(!thaw||hasSnow(outdoor))?outdoor:patches;
  const key=(thaw?'spring|':'winter|')+sources.map(p=>p.x+':'+p.y+':'+p.exposure+':'+p.depth).join('|');
  if(key===layer.key)return layer;
  layer.key=key;
- if(!sources.some(p=>p.depth>.06)){layer.art=null;layer.opacity=0;layer.blanket=0;layer.settled=0;return layer;}
+ if(!hasSnow(sources)){layer.art=null;layer.opacity=0;layer.blanket=0;layer.settled=0;return layer;}
  // Packed ground whitens the viewport paper beyond the drifts. Falling flakes and roof snow do not.
  const exposed=sources.reduce((sum,p)=>sum+p.exposure,0);
  const settled=layer.settled=sources.reduce((sum,p)=>sum+p.depth*p.exposure,0)/exposed;
