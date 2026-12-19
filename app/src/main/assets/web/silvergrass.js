@@ -129,6 +129,8 @@ function obstructions(s,puddles=Puddles.active(s),ruin=World.meadowRuin(s),bench
  for(const p of O.springs(s))if(p.y>World.SOUTH_STREAM.end-.1)blocks.push(box({...p,id:O.objectId(p)},.10,.045));
  for(const p of World.stoneShelves(s))if(p.y>World.SOUTH_STREAM.end-.1)
   blocks.push({id:p.id,...World.shelfBounds(p)});
+ const D=typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor;
+ if(D)blocks.push(...D.sites(s,benchPreview,restore).filter(p=>p.region==='meadow').flatMap(D.footprints));
  const B=dep('bamboo-grove');
  for(const p of B.benchSites(s,benchPreview,restore))if(p.y>World.SOUTH_STREAM.end-.1){
   const b=B.benchFootprint(p);

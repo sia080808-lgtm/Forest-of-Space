@@ -5,6 +5,7 @@
  'use strict';
 
  const ART='assets/forest/regions/bamboo-grove/decor/placement-atlas.webp';
+ const MEADOW_ART='assets/forest/regions/wind-meadow/decor/';
  const PEBBLES='bamboo-decor-pebble-path';
  const raisedGround=new Set(['slab-path','pebble-path','twig-pile','pinecones']);
  const rows=[
@@ -31,35 +32,70 @@
  ];
  const catalog=Object.freeze(Object.fromEntries(rows.map(([kind,name,price,width,base,frame,goal],index)=>{
   const type='bamboo-decor-'+kind;
-  return [type,Object.freeze({type,name,price,width,base,aboveSnow:raisedGround.has(kind),frame,index,goal,limit:index<5?24:12})];
+  return [type,Object.freeze({type,name,price,width,base,region:'lower',art:ART,atlas:[1536,1024],aboveSnow:raisedGround.has(kind),frame,index,goal,limit:index<5?24:12})];
  })));
+ const meadowRows=[
+  ['gravel','곧은 마사토길',3,.46,0,[13,197,337,153],'ground','gravel'],
+  ['gravel-bend','굽은 마사토길',3,.40,0,[383,133,306,261],'ground','gravel','bend'],
+  ['gravel-end','길 끝 마사토',2,.33,0,[724,205,307,145],'ground','gravel','end'],
+  ['slate','납작한 판석',5,.32,0,[1050,180,350,189],'ground',null,null,true],
+  ['loose-leaves','바람에 쓸린 억새잎',2,.22,0,[1408,207,353,144],'ground'],
+  ['wall','낮은 돌담 직선',6,.42,.7,[7,600,346,138],'object','stone-wall'],
+  ['wall-corner','돌담 모서리',6,.36,.7,[373,550,329,220],'object','stone-wall','bend'],
+  ['wall-end','돌담 끝돌',4,.25,.7,[716,604,292,151],'object','stone-wall','end'],
+  ['wall-gap','돌담 출입구',8,.56,.7,[1041,632,356,107],'object','stone-wall','gate'],
+  ['sun-rock','볕받이 너럭바위',8,.35,.79,[1409,592,360,166],'shelter',null,null,false,'바람들판에서 친구가 쉬는 모습을 봐요.'],
+  ['sparse-grass','성긴 억새 포기',3,.21,.30,[38,78,283,321],'plant'],
+  ['dense-grass','키 큰 억새 군락',5,.33,.37,[343,14,389,401],'plant'],
+  ['asters','쑥부쟁이 군락',4,.22,.30,[727,166,316,240],'plant'],
+  ['dry-grass','마른 풀 더미',3,.23,0,[1049,236,341,163],'plant',null,null,true],
+  ['stone-bench','낮은 돌벤치',7,.30,.70,[1408,199,353,194],'shelter'],
+  ['thatch-shelter','억새 지붕 쉼터',15,.46,.84,[3,455,386,394],'shelter'],
+  ['wood-platform','작은 나무 평상',9,.32,.77,[399,632,344,207],'shelter'],
+  ['wind-pennant','바람깃대',6,.24,.28,[784,472,319,379],'object',null,null,false,'바람들판에서 강풍을 관찰해요.'],
+  ['cairn','작은 돌탑',4,.14,.56,[1140,568,254,282],'object'],
+  ['star-lantern','별빛 돌등',7,.15,.62,[1508,532,215,319],'object',null,null,false,'맑은 밤에 바람들판을 둘러봐요.']
+ ];
+ const meadowCatalog=Object.freeze(Object.fromEntries(meadowRows.map(([kind,name,price,width,base,frame,group,module,variant,aboveSnow,goal],index)=>{
+  const type='meadow-decor-'+kind,art=MEADOW_ART+(index<10?'stonework.webp':'field-furnishings.webp');
+  return [type,Object.freeze({type,name,price,width,base,frame,group,module,variant,aboveSnow,goal,art,atlas:[1774,887],region:'meadow',limit:module?24:12})];
+ })));
+ const ROOF='meadow-decor-thatch-shelter',SUN_ROCK='meadow-decor-sun-rock',FLAG='meadow-decor-wind-pennant',LANTERN='meadow-decor-star-lantern';
+ const WALL='meadow-decor-wall',GRAVEL='meadow-decor-gravel';
+ const allCatalog={...catalog,...meadowCatalog};
  const typeOf=id=>{
   if(typeof id!=='string')return null;
   const type=id.replace(/-\d+$/,'');
-  return Object.hasOwn(catalog,type)?type:null;
+  return Object.hasOwn(allCatalog,type)?type:null;
  };
- const spec=id=>catalog[typeOf(id)]??null;
+ const spec=id=>allCatalog[typeOf(id)]??null;
  const ROAD='bamboo-decor-straight-path',BEND='bamboo-decor-curved-path',FENCE='bamboo-decor-fence';
- const family=id=>typeOf(id)===FENCE?'fence':[ROAD,BEND].includes(typeOf(id))?'dirt':null;
+ const family=id=>spec(id)?.module??(typeOf(id)===FENCE?'fence':[ROAD,BEND].includes(typeOf(id))?'dirt':null);
+ const isBarrier=id=>['fence','stone-wall'].includes(family(id));
+ const isBend=id=>typeOf(id)===BEND||spec(id)?.variant==='bend';
+ const moduleTypes=id=>({dirt:[ROAD,BEND],fence:[FENCE],gravel:[GRAVEL,GRAVEL+'-bend',GRAVEL+'-end'],
+  'stone-wall':[WALL,WALL+'-corner',WALL+'-end',WALL+'-gap']}[family(id)]??[]);
+ const moduleName=id=>({dirt:'흙길',fence:'대나무 울타리',gravel:'마사토길','stone-wall':'낮은 돌담'}[family(id)]);
  const isModule=p=>p.turn!==undefined&&!!family(p.id);
  const validTurn=turn=>Number.isInteger(turn)&&turn>=0&&turn<8;
  const distance=(a,b)=>Math.hypot(a.x-b.x,1.6*(a.y-b.y));
  const step=(turn,amount=1)=>(turn+amount+8)%8;
  function shape(p){
   if(!isModule(p))return null;
-  const type=typeOf(p.id),bend=type===BEND;
-  // Offset the fence's compass angles slightly so its upright posts remain visible end-on.
-  const angle=(p.turn+(type===FENCE?1/3:0))*Math.PI/4,c=Math.cos(angle),s=Math.sin(angle);
+  const type=typeOf(p.id),d=spec(type),bend=isBend(type),wall=family(type)==='stone-wall';
+  // The small bias for upright structures keeps their front visible end-on.
+  const angle=(p.turn+(isBarrier(type)?1/3:0))*Math.PI/4,c=Math.cos(angle),s=Math.sin(angle);
   const project=(x,y)=>({x:p.x+c*x-s*y,y:p.y+(s*x+c*y)/1.6});
-  const r=type===FENCE?.112:bend?.15:.185,d=p.flip?1:-1;
-  const a=project(-r,bend?-d*r:0),b=project(r,bend?d*r:0),control=bend?project(r,-d*r):null;
-  const at=t=>control?{
-   x:(1-t)**2*a.x+2*t*(1-t)*control.x+t*t*b.x,
-   y:(1-t)**2*a.y+2*t*(1-t)*control.y+t*t*b.y
-  }:{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
+  const r=type===FENCE?.112:d.variant==='gate'?.27:d.variant==='end'?.11:bend?.15:.185,sign=p.flip?1:-1;
+  const a=project(-r,bend?-sign*r:0),b=project(r,bend?sign*r:0),control=bend?project(r,-sign*r):null;
+  const mix=(e,f,t)=>({x:e.x+(f.x-e.x)*t,y:e.y+(f.y-e.y)*t});
+  const at=!bend?t=>mix(a,b,t):wall?t=>t<.5?mix(a,control,t*2):mix(control,b,t*2-1):
+   t=>mix(mix(a,control,t),mix(control,b,t),t);
   const end=(q,near)=>({...q,dx:q.x-near.x,dy:q.y-near.y});
-  return {at,ports:[end(a,control??b),end(b,control??a)]};
+  const spans=d.variant==='gate'?[[0,.27],[.73,1]]:wall&&bend?[[0,.5],[.5,1]]:[[0,1]];
+  return {at,spans,ends:[a,b],ports:[end(a,control??b),d.variant==='end'?null:end(b,control??a)]};
  }
+
  const facing=(a,b)=>{
   const dot=a.dx*b.dx+2.56*a.dy*b.dy;
   return dot/(Math.hypot(a.dx,1.6*a.dy)*Math.hypot(b.dx,1.6*b.dy));
@@ -75,45 +111,55 @@
   for(const q of neighbors){
    if(q.id===p.id||family(q.id)!==family(p.id))continue;
    for(const end of shape(q)?.ports??[])for(const [index,port] of line.ports.entries()){
+    if(!end||!port)continue;
     const gap=distance(end,port);
-    if(gap>=best||facing(end,port)>(family(p.id)==='fence'?.02:-.68))continue;
+    if(gap>=best||facing(end,port)>(isBarrier(p.id)?.02:-.68))continue;
     best=gap;nearest=attachment(p,end,index);
    }
   }
   return nearest??p;
  }
  function extensions(id,end,target,turn){
-  const kind=family(id),choices=[];
-  for(let t=0;t<8;t++)for(const flip of typeOf(id)===BEND?[false,true]:[false]){
+  const choices=[];
+  for(let t=0;t<8;t++)for(const flip of isBend(id)?[false,true]:[false]){
    for(const index of [0,1]){
-    if(turn!==undefined&&t!==turn)continue;
+    if(turn!==undefined&&t!==turn||index===1&&spec(id).variant==='end')continue;
     const p=attachment({id,x:end.x,y:end.y,turn:t,flip},end,index);
     const ports=shape(p).ports;
-    if(facing(ports[index],end)>(kind==='fence'?.02:-.68))continue;
-    choices.push({p,end:ports[1-index],gap:distance(ports[1-index],target)});
+    if(facing(ports[index],end)>(isBarrier(id)?.02:-.68))continue;
+    choices.push({p,end:ports[1-index],gap:distance(ports[1-index]??shape(p).ends[1-index],target)});
    }
   }
   return choices.sort((a,b)=>a.gap-b.gap);
  }
- const state=s=>s.world.bambooDecor??={items:[],unlocked:{}};
- const records=s=>s.world.bambooDecor?.items??[];
- const unlocked=(s,id)=>!!s.world.bambooDecor?.unlocked[typeOf(id)];
- const pointInGrove=(s,p)=>W.inside(s,p,W.BAMBOO_BAND)&&W.areaContains(s,p);
- const usable=(s,p)=>pointInGrove(s,p)&&W.inside(s,p,W.accessTravel(s))&&W.travelSite(s,p)&&!W.inWater(s,p)&&!W.inStream(s,p)&&!W.streamFlooded(s,p);
+ const bags={lower:'bambooDecor',meadow:'meadowDecor'};
+ const home={lower:{x:1.32,y:-.85},meadow:{x:1.27,y:3.73}};
+ const regionLabel={lower:'그늘 대숲',meadow:'바람들판'};
+ const state=(s,region='lower')=>s.world[bags[region]]??={items:[],unlocked:{}};
+ const records=(s,region)=>region?s.world?.[bags[region]]?.items??[]:
+  [...(s.world?.bambooDecor?.items??[]),...(s.world?.meadowDecor?.items??[])];
+ const unlockKey=id=>typeOf(id)??typeOf('bamboo-decor-'+id);
+ const unlocked=(s,id)=>{
+  const type=unlockKey(id),d=spec(type);
+  return !!(d&&s.world[bags[d.region]]?.unlocked[type]);
+ };
+ const pointInRegion=(s,p,region)=>W.inside(s,p,region==='lower'?W.BAMBOO_BAND:W.MEADOW_BAND)&&W.areaContains(s,p);
+ const usable=(s,p,region)=>pointInRegion(s,p,region)&&W.inside(s,p,W.accessTravel(s))&&W.travelSite(s,p)&&!W.inWater(s,p)&&!W.inStream(s,p)&&!W.streamFlooded(s,p);
  function nextId(s,type,reserved=new Set()){
   const d=spec(type);
   if(!d)return null;
-  const used=new Set(records(s).map(p=>p.id));
+  const used=new Set(records(s,d.region).map(p=>p.id));
   for(let i=1;i<=d.limit;i++)if(!used.has(type+'-'+i)&&!reserved.has(type+'-'+i))return type+'-'+i;
   return null;
  }
  function locked(s,type){
-  if(!W.areaOpen(s,'lower'))return '그늘 대숲이 열리면 놓을 수 있어요.';
-  return unlocked(s,type)?'':spec(type)?.goal??'';
+  const d=spec(type);
+  if(d&&!W.areaOpen(s,d.region))return regionLabel[d.region]+'이 열리면 놓을 수 있어요.';
+  return unlocked(s,type)?'':d?.goal??'';
  }
  function pose(p){
   const d=spec(p?.id);
-  return d&&{...p,name:d.name,width:d.width,height:d.width*d.frame[3]/d.frame[2]/1.6,flat:!d.base,aboveSnow:d.aboveSnow,frame:d.frame};
+  return d&&{...p,name:d.name,width:d.width,height:d.width*d.frame[3]/d.frame[2]/1.6,flat:!d.base,aboveSnow:d.aboveSnow,frame:d.frame,region:d.region,art:d.art};
  }
  function footprint(p){
   const d=spec(p?.id);
@@ -122,50 +168,58 @@
   return {id:p.id,x0:p.x-radius,x1:p.x+radius,y0:p.y-radius*.35,y1:p.y+radius*.23,bambooDecor:true};
  }
  function footprints(p){
-  if(isModule(p)&&family(p.id)==='fence')return fenceBases(p).map(({x,y,rx,ry})=>({id:p.id,x0:x-rx,x1:x+rx,y0:y-ry,y1:y+ry,bambooDecor:true}));
+  if(isModule(p)&&isBarrier(p.id))return fenceBases(p).map(({x,y,rx,ry})=>({id:p.id,x0:x-rx,x1:x+rx,y0:y-ry,y1:y+ry,bambooDecor:true}));
   const box=footprint(p);
   return box?[box]:[];
  }
  function fenceBases(p){
   const line=shape(p);
-  return Array.from({length:8},(_,i)=>({id:p.id,type:'bamboo-fence',...line.at(i/7),rx:.025,ry:.014}));
+  const wall=family(p.id)==='stone-wall';
+  return line.spans.flatMap(([a,b])=>{
+   const steps=wall?Math.max(1,Math.ceil(distance(line.at(a),line.at(b))/.031)):7;
+   return Array.from({length:steps+1},(_,i)=>({id:p.id,type:wall?'meadow-wall':'bamboo-fence',
+    ...line.at(a+(b-a)*i/steps),rx:.025,ry:.014}));
+  });
  }
  function walls(s){
-  if(!W.areaOpen(s,'lower'))return [];
-  return records(s).filter(p=>!p.stored&&isModule(p)&&family(p.id)==='fence').flatMap(fenceBases);
+  const active=records(s).filter(p=>!p.stored&&W.areaOpen(s,spec(p.id)?.region));
+  return active.flatMap(p=>isModule(p)&&isBarrier(p.id)?fenceBases(p):
+   typeOf(p.id)===ROOF?roofPosts(p):[]);
  }
  function sharesPost(box,b,neighbors){
-  if(!b.bambooDecor||family(box.id)!=='fence'||family(b.id)!=='fence')return false;
+  if(!b.bambooDecor||!isBarrier(box.id)||family(box.id)!==family(b.id))return false;
   const first=neighbors.find(q=>q.id===box.id),other=neighbors.find(q=>q.id===b.id);
   if(!first||!other)return false;
   const center=z=>({x:(z.x0+z.x1)/2,y:(z.y0+z.y1)/2});
-  return !!shape(first)?.ports.some(a=>shape(other)?.ports.some(z=>distance(a,z)<.009&&facing(a,z)<=.02&&
+  return !!shape(first)?.ports.some(a=>a&&shape(other)?.ports.some(z=>z&&distance(a,z)<.009&&facing(a,z)<=.02&&
    distance(a,center(box))<.055&&distance(a,center(b))<.055));
  }
  function sites(s,positions={},restore){
-  if(!W.areaOpen(s,'lower'))return [];
+  if(!W.areaOpen(s,'lower')&&!W.areaOpen(s,'meadow'))return [];
   const installed=records(s),placed=installed.flatMap(p=>p.id===restore?.id||p.stored&&!positions[p.id]?[]:[{...p,...positions[p.id],id:p.id}]);
   for(const [id,p] of Object.entries(positions))if(spec(id)&&!installed.some(row=>row.id===id))placed.push({...p,id});
   if(spec(restore?.id))placed.push(restore);
-  return placed.filter(p=>pointInGrove(s,p)).map(pose);
+  return placed.filter(p=>{const d=spec(p.id);return d&&W.areaOpen(s,d.region)&&pointInRegion(s,p,d.region);}).map(pose);
  }
- function candidates(s,near){
-  const seed=near&&pointInGrove(s,near)?{x:near.x,y:near.y}:{x:1.32,y:-.85};
+ function candidates(s,near,id){
+  const region=spec(id)?.region??'lower';
+  const seed=near&&pointInRegion(s,near,region)?{x:near.x,y:near.y}:home[region];
   const out=[seed];
   for(let r=.075;r<=.81;r+=.075)for(let i=0;i<12;i++){
    const a=i*Math.PI/6;
    out.push({x:seed.x+r*Math.cos(a),y:seed.y+r*.66*Math.sin(a)});
   }
   for(let y=-.53;y>=W.BAMBOO_BAND.y0+.22;y-=.22)for(const x of [.38,.75,1.14,1.51,1.89,2.26,2.65])out.push({x,y});
-  return out.filter(p=>usable(s,p));
+  if(region==='meadow')for(let y=3.22;y<=4.82;y+=.22)for(const x of [.42,.78,1.13,1.54,1.92,2.30,2.65])out.push({x,y});
+  return out.filter(p=>usable(s,p,region));
  }
  function check(s,id,q,blocks,neighbors,purchased=false,restoring=false,reserved){
   const d=spec(id),existing=records(s).find(p=>p.id===id);
-  if(!d||!W.areaOpen(s,'lower'))throw Error('그늘 대숲이 열려야 놓을 수 있어요.');
+  if(!d||!W.areaOpen(s,d.region))throw Error((regionLabel[d?.region]??'지역')+'이 열려야 놓을 수 있어요.');
   if(existing?!!existing.stored!==restoring:!purchased||id!==nextId(s,d.type,reserved)||locked(s,d.type))
    throw Error('보유한 사물과 해금 조건을 확인해 주세요.');
   const p={id,x:q.x,y:q.y,flip:q.flip??existing?.flip??false};
-  const turn=q.turn??existing?.turn;
+  const turn=q.turn??existing?.turn??(d.module?0:undefined);
   if(turn!==undefined){
    if(!family(id)||!validTurn(turn))throw Error('조각의 방향을 확인해 주세요.');
    p.turn=turn;
@@ -174,57 +228,105 @@
   const corners=line?Array.from({length:13},(_,i)=>line.at(i/12)).flatMap(q=>[
    {x:q.x-.027,y:q.y-.015},{x:q.x+.027,y:q.y+.015}]):boxes.length?boxes.flatMap(box=>[{x:box.x0,y:box.y0},{x:box.x1,y:box.y1}]):[
    {x:p.x-d.width*.36,y:p.y-art.height*.37},{x:p.x+d.width*.36,y:p.y+art.height*.32}];
-  if(typeof p.flip!=='boolean'||![p,...corners].every(q=>usable(s,q)))
-   throw Error('그늘 대숲 안쪽의 마른 땅을 골라 주세요.');
+  if(typeof p.flip!=='boolean'||![p,...corners].every(q=>usable(s,q,d.region)&&
+   !blocks.some(b=>d.region==='meadow'&&String(b.id).startsWith('meadow-puddle-')&&W.inside(s,q,b))))
+   throw Error(regionLabel[d.region]+' 안쪽의 마른 땅을 골라 주세요.');
   if(!boxes.length&&neighbors.some(old=>old.id!==id&&(line&&isModule(old)?family(old.id)===family(id):typeOf(old.id)===d.type)&&
    Math.hypot(p.x-old.x,(p.y-old.y)*1.6)<d.width*.34))throw Error('같은 장식은 조금 떨어뜨려 놓아주세요.');
   if(boxes.some(box=>blocks.some(b=>b.id!==id&&!b.sightlineOnly&&W.boxesOverlap(box,b)&&!sharesPost(box,b,neighbors))))
    throw Error('설치된 사물이나 식물 밑동과 간격을 두어 주세요.');
-  if(line&&family(id)==='fence'&&s.individuals.some(q=>q.active&&!q.mounted&&boxes.some(b=>W.inside(s,q,b))))
+  if((line&&isBarrier(id)||d.type===ROOF)&&s.individuals.some(q=>q.active&&!q.mounted&&boxes.some(b=>W.inside(s,q,b))))
    throw Error('친구가 자리를 비운 뒤 울타리를 놓아 주세요.');
   return p;
  }
- function award(s,kind,event,point){
-  const type='bamboo-decor-'+kind;
-  if(unlocked(s,type)||!W.areaOpen(s,'lower'))return false;
+ function award(s,type,event,point){
+  const d=spec(type);
+  if(!d?.goal||unlocked(s,type)||!W.areaOpen(s,d.region))return false;
   const id=nextId(s,type);
   if(!id)return false;
-  const bag=state(s),home={x:1.32,y:-.85};
+  const bag=state(s,d.region);
   bag.unlocked[type]=true;
-  bag.items.push({id,...home,flip:false,stored:true});
-  event(s,'bamboo-decor-reward',catalog[type].name+' 1개를 받았어요. 꾸미기 보관함에서 꺼낼 수 있어요.',point?{viewPoint:{x:point.x,y:point.y}}:{});
+  bag.items.push({id,...home[d.region],flip:false,stored:true});
+  event(s,d.region==='lower'?'bamboo-decor-reward':'meadow-decor-reward',d.name+' 1개를 받았어요. 꾸미기 보관함에서 꺼낼 수 있어요.',
+   point?{region:d.region,viewPoint:{x:point.x,y:point.y}}:{region:d.region});
   return true;
  }
  function afterPlacement(s,event,point){
-  if(new Set(records(s).filter(p=>!p.stored).map(p=>typeOf(p.id))).size>=3)award(s,'chime',event,point);
+  if(new Set(records(s,'lower').filter(p=>!p.stored).map(p=>typeOf(p.id))).size>=3)award(s,'bamboo-decor-chime',event,point);
  }
  function observe(s,view,shown,Env,BambooLife,event){
+  if(W.areaOpen(s,'meadow')){
+   if(view&&pointInRegion(s,view,'meadow')){
+    if(s.weather.wind>=60)award(s,FLAG,event,view);
+    if(Env.weatherKey(s)==='sun'&&['night','deep'].includes(Env.timeKey(s)))award(s,LANTERN,event,view);
+   }
+   if(shown&&!unlocked(s,SUN_ROCK)){
+    const resting=s.individuals.find(p=>p.active&&!p.mounted&&p.motion?.tick===s.worldTick&&p.motion.kind==='rest'&&
+     pointInRegion(s,p,'meadow')&&shown(p));
+    if(resting)award(s,SUN_ROCK,event,resting);
+   }
+  }
   if(!W.areaOpen(s,'lower'))return;
-  if(!unlocked(s,'lantern')&&view&&pointInGrove(s,view)&&['dusk','night','deep'].includes(Env.timeKey(s)))
-   award(s,'lantern',event,view);
+  if(view&&pointInRegion(s,view,'lower')&&['dusk','night','deep'].includes(Env.timeKey(s)))
+   award(s,'bamboo-decor-lantern',event,view);
   if(!shown||unlocked(s,'rain-basin'))return;
   const drinking=s.individuals.find(p=>p.active&&!p.mounted&&p.motion?.tick===s.worldTick&&p.motion.kind==='drink'&&
-   p.motion.water>0&&pointInGrove(s,p)&&shown(p));
+   p.motion.water>0&&pointInRegion(s,p,'lower')&&shown(p));
   const used=BambooLife.dudeogi(s)?.used;
-  const point=drinking||(used?.kind==='drink'&&s.worldTick-used.tick<=2&&pointInGrove(s,used)&&shown(used)?used:null);
-  if(point)award(s,'rain-basin',event,point);
+  const point=drinking||(used?.kind==='drink'&&s.worldTick-used.tick<=2&&pointInRegion(s,used,'lower')&&shown(used)?used:null);
+  if(point)award(s,'bamboo-decor-rain-basin',event,point);
  }
- function validate(s){
-  const d=s.world.bambooDecor;
+ function roofPosts(p){
+  return [-.173,.173].map(dx=>({id:p.id,type:'decor-roof-post',x:p.x+dx,y:p.y,rx:.028,ry:.016}));
+ }
+ function meadowSeats(s){
+  if(!W.areaOpen(s,'meadow'))return [];
+  const sitting={'meadow-decor-stone-bench':1,'meadow-decor-wood-platform':2,[SUN_ROCK]:1,[ROOF]:2};
+  return records(s,'meadow').flatMap(p=>{
+   const type=typeOf(p.id),count=sitting[type];
+   if(p.stored||!count)return [];
+   return Array.from({length:count},(_,i)=>({id:p.id,slot:i,type,x:p.x+(count===1?0:(i-.5)*.16),y:p.y-.022}));
+  });
+ }
+ function meadowRoof(s,p){
+  if(!p?.stroll?.decorSeat)return null;
+  const t=p.stroll;
+  if(t.arrivedAt==null||t.layout!==s.layoutRevision)return null;
+  return meadowSeats(s).find(q=>q.id===t.decorSeat&&q.slot===t.decorSlot&&q.type===ROOF&&distance(q,p)<.055)??null;
+ }
+ function meadowWindCover(s,p){
+  if(!W.areaOpen(s,'meadow')||!pointInRegion(s,p,'meadow'))return 0;
+  const angle=s.weather.wind_dir??0,c=Math.cos(angle),sn=Math.sin(angle);
+  let cover=meadowRoof(s,p)?.type===ROOF?.78:0;
+  for(const z of records(s,'meadow')){
+   if(z.stored||!isBarrier(z.id)||distance(z,p)>.56)continue;
+   const line=shape(z);
+   if(!line)continue;
+   for(const [from,to] of line.spans)for(let i=0;i<=5;i++){
+    const q=line.at(from+(to-from)*i/5),dx=p.x-q.x,dy=(p.y-q.y)*1.6;
+    const lee=dx*c+dy*sn,side=Math.abs(dx*sn-dy*c);
+    if(lee>0&&lee<.30&&side<.085)cover=Math.max(cover,.47*(1-lee/.36)*(1-side/.14));
+   }
+  }
+  return cover;
+ }
+ function validateBag(s,region){
+  const d=s.world[bags[region]];
   if(d===undefined)return;
-  const owned=W.withOwnedAreas(s),fixed=[...Object.keys(catalog).filter(t=>catalog[t].goal)];
+  const owned=W.withOwnedAreas(s),fixed=Object.values(allCatalog).filter(t=>t.region===region&&t.goal).map(t=>t.type);
   const ids=new Set();
   const valid=d&&Array.isArray(d.items)&&d.unlocked&&typeof d.unlocked==='object'&&!Array.isArray(d.unlocked)&&
-   W.areaOpen(owned,'lower')&&Object.entries(d.unlocked).every(([k,v])=>fixed.includes(k)&&v===true)&&d.items.every(p=>{
+   W.areaOpen(owned,region)&&Object.entries(d.unlocked).every(([k,v])=>fixed.includes(k)&&v===true)&&d.items.every(p=>{
     const a=spec(p?.id);
-    if(!a||ids.has(p.id)||typeof p.flip!=='boolean'||p.stored!==undefined&&p.stored!==true||
+    if(!a||a.region!==region||a.module&&!validTurn(p.turn)||ids.has(p.id)||typeof p.flip!=='boolean'||p.stored!==undefined&&p.stored!==true||
      p.turn!==undefined&&(!family(p.id)||!validTurn(p.turn))||
-     !pointInGrove(owned,p)||a.goal&&!d.unlocked[a.type])return false;
+     !pointInRegion(owned,p,region)||a.goal&&!d.unlocked[a.type])return false;
     const slot=Number(p.id.slice(a.type.length+1));
     if(p.id!==a.type+'-'+slot||!Number.isInteger(slot)||slot<1||slot>a.limit)return false;
     ids.add(p.id);return true;
    })&&Object.keys(d.unlocked).every(type=>d.items.some(p=>typeOf(p.id)===type));
-  if(!valid)throw Error('대숲 꾸미기 보관 기록을 확인해 주세요.');
+  if(!valid)throw Error(regionLabel[region]+' 꾸미기 보관 기록을 확인해 주세요.');
  }
- return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions};
+ function validate(s){for(const region of Object.keys(bags))validateBag(s,region);}
+ return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,FLAG,LANTERN,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions};
 });

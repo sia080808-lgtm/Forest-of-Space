@@ -5,6 +5,7 @@ const Sh=typeof module==='object'?require('./shelter.js'):globalThis.ForestShelt
 const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const Grass=typeof module==='object'?require('./silvergrass.js'):globalThis.ForestSilvergrass;
 const Bamboo=typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;
+const Decor=typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor;
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
@@ -24,7 +25,7 @@ function host(s,p){const a=s.social?.sessions.find(a=>a.type==='CANOPY'&&a.phase
 function rainCover(s,q){
  if(q.species?Sh.inside(s,q):Sh.cover(s,q))return .9;
  const roof=q.species?Bamboo.seatedBench(s,q):null;
- return Math.max(roof?.rainCover??0,covered(s,q).reduce((v,h)=>Math.max(v,U(h).rain),0),
+ return Math.max(roof?.rainCover??0,q.species&&Decor.meadowRoof(s,q)?.type===Decor.ROOF?.86:0,covered(s,q).reduce((v,h)=>Math.max(v,U(h).rain),0),
   Obj().patchesOf(s,'shade').some(z=>Math.hypot(z.x-q.x,z.y-q.y)<.16)?.5:0,Trees.effects(s,q).rain);
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -107,7 +108,7 @@ function wind(s,p){
   if(O.patchesOf(s,'crevice').some(z=>O.fits(s,p,z.id,p,'rest')))exposure*=.5;
  }
  const roof=Bamboo.seatedBench(s,p);
- const cover=Math.max(Trees.effects(s,p).wind,Ruins.windCover(s,p),Grass.windCover(s,p),Bamboo.windCover(s,p),roof?.windCover??0);
+ const cover=Math.max(Trees.effects(s,p).wind,Ruins.windCover(s,p),Grass.windCover(s,p),Bamboo.windCover(s,p),Decor.meadowWindCover(s,p),roof?.windCover??0);
  return clamp(Math.min(exposure,outside*(1-cover)));
 }
 // Midpoint quadrature over each fixed logical patch footprint, independent of camera/FPS.
