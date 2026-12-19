@@ -2223,15 +2223,15 @@ function renderShop(){
   +'<p class="ed-result-count">장식 '+visible.length+'종</p>'
   +'<div class="ed-catalog" aria-label="햇볕으로 놓을 수 있는 사물">'+visible.map(p=>{
    const reason=shopAvailability(p);
-   const shadePreview=p.type==='shade'&&!shopAvailability(p,true);
+   const shadePreview=reason&&p.type==='shade'&&!shopAvailability(p,true);
+   const price=shopPrice(p);
    const stock=p.limit?'<small class="ed-count" aria-label="보유 '+p.count+'개, 최대 '+p.limit+'개">'+p.count+'/'+p.limit+'</small>':
     '<small class="ed-count" aria-label="보유 '+p.count+'개">'+p.count+'개</small>';
    return '<button class="ed-card ed-product" data-action="shop-place" data-id="'+p.type+'" '+(reason&&!shadePreview?'disabled':'')+'>'
     +stock
-    +editThumb(p.type)+'<span class="ed-card-name">'+p.name+'</span>'+(shopPrice(p)===0?'<small>첫 꾸미기 무료</small>':sunlightLabel(shopPrice(p)))
+    +editThumb(p.type)+'<span class="ed-card-name">'+escape(p.name)+'</span>'+(price===0?'<small class="ed-product-price">첫 꾸미기 무료</small>':sunlightLabel(price))
     +(editorRegion==='all'?'<small class="ed-card-region">'+specialtyRegions(p.type).map(editRegionLabel).join(' · ')+'</small>':'')
-    +(reason?'<small class="ed-product-reason">'+escape(reason)+'</small>':'')
-    +(shadePreview?'<small>배치 미리보기</small>':'')+'</button>';
+    +(reason?'<small class="ed-product-reason">'+escape(reason)+(shadePreview?'<br>배치 미리보기':'')+'</small>':'')+'</button>';
   }).join('')+(!visible.length?'<p class="ed-empty">찾는 장식이 없어요.</p>':'')+'</div></div>';
  ed.querySelector('.ed-catalog').scrollTop=shopScroll;
  if(focused)ed.querySelector('[data-action="shop-place"][data-id="'+focused+'"]')?.focus({preventScroll:true});
