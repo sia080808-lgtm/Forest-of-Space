@@ -4936,7 +4936,35 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const restore=this.restorePreview,shop=this.shopPreview,batch=this.decorRestoreBatch;
   const sites=Forest.BambooDecor.sites(s,this.preview,restore);
   if(batch)for(const point of batch.points)sites.push({...Forest.BambooDecor.pose(point),batch:true});
+  const modules=this.moduleBatch;
+  if(modules)for(const point of modules.points)sites.push({...Forest.BambooDecor.pose(point),batch:true});
+  const posts=new Set();
   for(const p of sites){
+   const line=Forest.BambooDecor.shape(p);
+   if(line){
+    const {ports}=line,dirt=p.flat;
+    const xs=[p.x,...ports.map(q=>q.x)],ys=[p.y,...ports.map(q=>q.y)];
+    const left=Math.min(...xs)-.15,top=Math.min(...ys)-.14,right=Math.max(...xs)+.15,bottom=Math.max(...ys)+.085;
+    if(!overlapsView(view,left,top,right,bottom))continue;
+    const paint=()=>{
+     c.save();
+     if(p.batch||p.id===shop?.id||p.id===restore?.id)c.globalAlpha*=.76;
+     const draw=ink=>{
+      ink.beginPath();
+      for(let i=0;i<=12;i++){const q=line.at(i/12);if(i===0)ink.moveTo(q.x*w,q.y*h);else ink.lineTo(q.x*w,q.y*h);}
+      ink.lineWidth=(dirt?.105:.075)*w;ink.lineCap='round';ink.stroke();
+     };
+     if(dirt)this.drawJoinedDirt(c,w,h,art,line,Forest.BambooDecor.typeOf(p.id)===Forest.BambooDecor.BEND);
+     else this.drawJoinedFence(c,w,h,art,ports,posts);
+     if(this.editing){
+      const rect=[left*w,top*h,(right-left)*w,(bottom-top)*h];
+      this.rememberPick(c,'patch',p.id,rect,draw);
+     }
+     c.restore();
+    };
+    if(dirt)paint();else layers.push({at:Math.max(...ys),paintMeadow:paint});
+    continue;
+   }
    const left=p.x-p.width/2,top=p.y-p.height*(p.flat?.53:.92);
    if(!overlapsView(view,left,top,left+p.width,top+p.height))continue;
    const rect=[left*w,top*h,p.width*w,p.height*h];
@@ -4956,6 +4984,51 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else paint();
   }
   return aboveSnow;
+ }
+ drawJoinedDirt(c,w,h,art,line,curved){
+  const [sx,sy]=Forest.BambooDecor.spec(Forest.BambooDecor.ROAD).frame;
+  const strips=curved?22:1;
+  for(let i=0;i<strips;i++){
+   const u=i/strips,v=(i+1)/strips,a=line.at(u*1.12-.06),b=line.at(v*1.12-.06);
+   const dx=(b.x-a.x)*w,dy=(b.y-a.y)*h,n=Math.hypot(dx,dy),span=w*.135;
+   const sw=253/strips,start=10+u*253,overlap=strips===1||i===strips-1?0:1;
+   c.save();
+   c.transform(dx/sw,dy/sw,-dy*span/(n*90),dx*span/(n*90),a.x*w,a.y*h);
+   // Correct the atlas centreline slope in source space before bending the texture.
+   c.transform(1,23/253,0,1,0,0);
+   c.drawImage(art,sx+start,sy,sw+overlap,90,0,-57+u*23,sw+overlap,90);
+   c.restore();
+  }
+ }
+ drawJoinedFence(c,w,h,art,ports,posts){
+  const [sx,sy]=Forest.BambooDecor.spec(Forest.BambooDecor.FENCE).frame;
+  const [a,b]=[...ports].sort((p,q)=>p.x-q.x),x=a.x*w,y=a.y*h,dx=(b.x-a.x)*w,dy=(b.y-a.y)*h;
+  const unit=w*.32/259;
+  c.save();c.transform(dx/180,dy/180,0,unit,x,y);
+  c.drawImage(art,sx+54,sy+20,154,60,10,-79,154,60);
+  c.restore();
+  for(const q of [a,b]){
+   const key=Math.round(q.x*4000)+','+Math.round(q.y*4000);
+   if(posts.has(key))continue;
+   posts.add(key);
+   c.drawImage(art,sx+11,sy+5,54,103,q.x*w-33*unit,q.y*h-94*unit,54*unit,103*unit);
+  }
+ }
+ drawModuleGuides(c,w,h,batch){
+  const active=batch.ends[batch.side];
+  if(active&&batch.dragTarget){
+   const unit=1/this.camera.scale;
+   c.save();c.strokeStyle='#4f674b';c.lineWidth=2*unit;c.setLineDash([4*unit,5*unit]);
+   c.beginPath();c.moveTo(active.x*w,active.y*h);c.lineTo(batch.dragTarget.x*w,batch.dragTarget.y*h);c.stroke();c.restore();
+  }
+  for(const end of batch.ends){
+   const unit=1/this.camera.scale;
+   c.save();c.translate(end.x*w,end.y*h);c.scale(unit,unit);
+   c.fillStyle=end===active?'#526d48':'#faf5e6';c.strokeStyle=end===active?'#faf5e6':'#526d48';c.lineWidth=2;
+   c.beginPath();c.arc(0,0,9,0,Math.PI*2);c.fill();c.stroke();
+   c.beginPath();c.moveTo(-4,0);c.lineTo(4,0);c.moveTo(0,-4);c.lineTo(0,4);c.stroke();c.restore();
+  }
+  if(batch.blocked)this.drawEditMarker(c,batch.blocked,false);
  }
  drawPebbleBatch(c,w,h,batch){
   for(const p of batch.points)this.drawEditMarker(c,p);
@@ -6447,7 +6520,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawMist(c,w,h,phase);
   if(this.carry){const q=this.carry.result||this.carry.origin,p=q.ok?q:(this.carry.pointerPoint||this.carry.origin);c.strokeStyle=q.ok?'#638361':'#b56950';c.fillStyle=q.ok?'#91ab7926':'#b5695026';c.lineWidth=2;c.setLineDash([4,3]);c.beginPath();c.ellipse(p.x*w,p.y*h,22,8,0,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);}
   if(this.carry?.mode==='drag'){const pet=s.individuals.find(p=>p.id===this.carry.id);if(pet)this.pet(pet,this.carry.hover,'held',phase,night,true);}
-  if(this.decorRestoreBatch){
+  if(this.moduleBatch){
+   this.drawModuleGuides(c,w,h,this.moduleBatch);
+  }else if(this.decorRestoreBatch){
    this.drawPebbleBatch(c,w,h,this.decorRestoreBatch);
   }else if(restore){
    if(terrainRestore&&!inGrove(restore))paintRestore();

@@ -151,7 +151,7 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  }
  assert.equal(F.Trees.active(getState()).length,0);
  click('[data-action="cancel-layout"]');
- openOwnedEditor();
+ openOwnedEditor();click('[data-patch="moss"]');
  openEditorMenu();
  click('[data-action="object-add"]');
  assert.ok(scene.preview['moss-2']);
@@ -874,6 +874,7 @@ click('[data-action="cancel-layout"]');
 assert.equal(saved.shelters.facilities[0].level,2);
 // Copies are staged in the decorator, then saved as separate objects.
 openOwnedEditor();
+click('[data-patch="moss"]');
 const addObject='#editor [data-action="object-add"]';
 const mossCount=()=>F.Objects.patchesOf(getState(),'moss').length;
 openEditorMenu();assert.match(win.document.querySelector(addObject).textContent,/1\/3/);
@@ -887,7 +888,7 @@ openEditorMenu();assert.equal(win.document.querySelector(addObject).disabled,tru
 assert.equal(mossCount(),1);
 click('[data-action="cancel-layout"]');
 assert.equal(mossCount(),1);
-openOwnedEditor();
+openOwnedEditor();click('[data-patch="moss"]');
 openEditorMenu();click(addObject);openEditorMenu();click(addObject);
 assert.equal(win.document.querySelector('[data-action="save-layout"]').disabled,false);
 const balanceBeforeCopies=F.Sunlight.balance(getState());
@@ -899,13 +900,14 @@ assert.equal(mossCount(),2);
 click('[data-patch="moss"]');
 openEditorMenu();assert.equal(win.document.querySelector(addObject).disabled,true);
 click('[data-action="cancel-layout"]');
-// Stored cards share the rail and stage a placement without writing until confirmation.
+// Stored objects open their placement preview from Storage and remain stored until confirmation.
 openOwnedEditor();
 click('[data-action="editor-group"][data-id="shelter"]');
 assert.equal(win.document.querySelector('[data-patch="moss"]'),null);
-click('[data-action="editor-group"][data-id="object"]');
-const storedCard='#editor .ed-rail [data-action="unstore-object"][data-id="moss-3"]';
-assert.match(win.document.querySelector(storedCard).textContent,/보관 중/);
+assert.equal(win.document.querySelector('[data-patch="moss-3"]'),null);
+click('[data-action="editor-mode"][data-id="storage"]');
+const storedCard='#editor .ed-storage-list [data-action="unstore-object"][data-id="moss-3"]';
+assert.equal(win.document.querySelector(storedCard).textContent,'꺼내기');
 const storedMoss=F.clone(saved.objects.stored.find(p=>p.id==='moss-3'));
 click(storedCard);
 assert.ok(scene.restorePreview);
@@ -937,6 +939,7 @@ assert.equal(mossCount(),3);
 assert.equal(scene.restorePreview,null);
 const placedMoss=saved.patches.find(p=>p.id==='moss-3');
 assert.deepEqual([placedMoss.x,placedMoss.y,placedMoss.S,placedMoss.W],[point.x,point.y,storedMoss.S,storedMoss.W]);
+click('[data-action="editor-mode"][data-id="owned"]');click('[data-patch="moss-3"]');
 click('[data-action="store-object"][data-id="moss-3"]');
 now+=1000;
 click('[data-action="cancel-layout"]');
@@ -1471,6 +1474,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.match(editor.textContent,/바위쉼터 옮기기/);
  openEditorMenu();click('[data-action="facility-store-edit"]');
  assert.equal(saved.shelters.stored.find(x=>x.id===f.id).kind,'stone');
+ click('[data-action="editor-mode"][data-id="storage"]');
  click('[data-action="unstore-shelter"][data-id="'+f.id+'"]');
  assert.match(editor.textContent,/바위쉼터 꺼내기/);
  assert.equal(scene.facilityPreview.kind,'stone');
@@ -1480,6 +1484,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(saved.shelters.facilities.find(x=>x.id===f.id).x,f.x+.025);
  assert.equal(saved.shelters.stored.some(x=>x.id===f.id),false);
  assert.equal(saved.shelters.facilities.find(x=>x.id===f.id).flip,true);
+ click('[data-action="editor-mode"][data-id="owned"]');
  const initialShelf=F.World.stoneShelf(getState());
  wp('pointerdown',initialShelf);wp('pointerup',initialShelf);
  assert.equal(scene.selectedPatch,'stone-shelf');
@@ -1560,7 +1565,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(F.Trees.stored(saved).length,1);
  click('[data-action="editor-mode"][data-id="shop"]');
  assert.match(ed.querySelector(shopCard('willow')).textContent,/1\/20/);
- click('[data-action="editor-mode"][data-id="owned"]');
+ click('[data-action="editor-mode"][data-id="storage"]');
  click('[data-action="unstore-object"][data-id="willow-1"]');
  assert.equal(F.Trees.stored(saved).length,1,'tree remains stored during preview');
  assert.ok(scene.layoutGrowth?.room,'restoring a juvenile shows its growth space');
@@ -1600,7 +1605,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="store-object"][data-id="cherry-1"]');
  click('[data-action="editor-mode"][data-id="shop"]');
  assert.match(win.document.querySelector(addCherry).textContent,/1[/]20/);
- click('[data-action="editor-mode"][data-id="owned"]');
+ click('[data-action="editor-mode"][data-id="storage"]');
  click('[data-action="unstore-object"][data-id="cherry-1"]');
  assert.equal(F.Trees.stored(saved).length,1);
  click('[data-action="restore-object-save"]');
@@ -1917,28 +1922,10 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
   F.layout(grove,{[id]:point},{purchase:true});
   F.storeObject(grove,id);
  }
- const first=D.records(grove).find(p=>D.typeOf(p.id)===type),balance=F.Sunlight.balance(grove);
+ const balance=F.Sunlight.balance(grove);
  importSave(grove);
  openOwnedEditor();
- click('[data-action="editor-group"][data-id="bamboo"]');
- const stack='[data-action="unstore-object"][data-stored-kind="'+type+'"]';
- const count=()=>doc.querySelector(stack+' .ed-storage-count')?.textContent;
- assert.equal(doc.querySelectorAll(stack).length,1);
- assert.equal(count(),'×10');
- click(stack);assert.equal(scene.restorePreview.id,first.id);
- click('[data-action="cancel-layout"]');assert.equal(count(),'×10');
- click(stack);failed=true;click('[data-action="restore-object-save"]');failed=false;
- assert.equal(D.records(getState()).filter(p=>D.typeOf(p.id)===type&&p.stored).length,10);
- click('[data-action="restore-object-save"]');
- assert.equal(count(),'×9');
- assert.ok(D.records(saved).some(p=>p.id===first.id&&!p.stored));
- assert.equal(F.Sunlight.balance(saved),balance);
- click('[data-patch="'+first.id+'"]');click('[data-action="store-object"]');
- assert.equal(count(),'×10');
- const roundTrip=F.clone(saved);
- importSave(roundTrip);
- openOwnedEditor();click('[data-action="editor-group"][data-id="bamboo"]');
- assert.equal(count(),'×10');
+ assert.equal(doc.querySelectorAll('[data-patch^="'+type+'-"]').length,0,'stored decorations are outside placed objects');
  click('[data-action="editor-mode"][data-id="shop"]');
  click('[data-action="editor-region-open"]');
  [...doc.querySelectorAll('[data-dialog]')].find(b=>b.textContent==='그늘 대숲').click();
@@ -1975,8 +1962,62 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(ed.dataset.mode,'storage');
  assert.equal(ed.querySelector('.ed-quantity').textContent,'×4');
  assert.equal(F.Sunlight.balance(saved),balance);
+ click('[data-action="editor-mode"][data-id="owned"]');
+ assert.match(ed.querySelector('.ed-region').textContent,/그늘 대숲/);
+ assert.equal(ed.querySelector('.ed-search').value,'징검 돌');
+ assert.equal(ed.querySelectorAll('.ed-owned-card').length,6);
+ const pick=ed.querySelector('.ed-owned-card').dataset.patch;
+ click('[data-patch="'+pick+'"]');
+ assert.equal(ed.dataset.mode,'owned-edit');
+ assert.ok(ed.querySelector('[data-action="object-mirror"]'));
+ assert.ok(ed.querySelector('[data-action="store-object"]'));
+ const originalFlip=!!D.records(saved).find(p=>p.id===pick).flip;
+ click('[data-action="object-mirror"]');click('[data-action="owned-list"]');
+ assert.match(ed.querySelector('.ed-owned-pending').textContent,/변경 1개/);
+ assert.equal(ed.querySelector('.ed-search').value,'징검 돌');
+ failed=true;click('[data-action="save-layout"]');failed=false;
+ assert.equal(!!D.records(saved).find(p=>p.id===pick).flip,originalFlip);
+ assert.match(ed.querySelector('.ed-owned-pending').textContent,/변경 1개/);
+ click('[data-action="save-layout"]');
+ assert.notEqual(!!D.records(saved).find(p=>p.id===pick).flip,originalFlip);
+ assert.equal(ed.querySelector('.ed-owned-pending'),null,'saved changes clear the pending draft');
+ click('[data-patch="'+pick+'"]');click('[data-action="store-object"]');
+ assert.equal(ed.querySelectorAll('.ed-owned-card').length,5);
+ click('[data-action="editor-mode"][data-id="storage"]');
+ assert.equal(ed.querySelector('.ed-quantity').textContent,'×5');
  importSave(initialSave);
- console.log('PASS: regional shop and storage, wide/compact lists, one-tap preview, cancel, failed writes and atomic six-pebble restoration');
+ console.log('PASS: regional catalogs, six-pebble batch, placed-object filters, compact tools and independent storage');
+}
+{
+ const grove=F.create(33,341),D=F.BambooDecor,ed=win.document.getElementById('editor');
+ grove.started=true;grove.environment.tutorialDone=true;grove.sunlight.balance=400;
+ F.discoverBambooTrail(grove);F.unlockArea(grove,'lower');
+ const id=D.ROAD+'-1',point={x:1.5,y:-1.45,flip:false,turn:0};
+ F.layout(grove,{[id]:point},{purchase:true});
+ importSave(grove);openOwnedEditor();
+ click('[data-patch="'+id+'"]');click('[data-action="module-turn"]');
+ assert.equal(scene.preview[id].turn,1);
+ click('[data-action="owned-list"]');click('[data-action="save-layout"]');
+ assert.equal(D.records(saved)[0].turn,1);
+ click('[data-patch="'+id+'"]');click('[data-action="module-start"]');
+ assert.equal(ed.dataset.mode,'modules');
+ click('[data-action="module-type"][data-id="'+D.BEND+'"]');
+ const select=()=>{
+  const port=scene.moduleBatch.ends[1];
+  const target={x:port.x+.32,y:port.y+.16};
+  wp('pointerdown',target);wp('pointerup',target);
+ };
+ select();assert.equal(scene.moduleBatch.points.length,1);
+ click('[data-action="module-undo"]');assert.equal(scene.moduleBatch.points.length,0);
+ select();const bend=scene.moduleBatch.points[0];
+ failed=true;click('[data-action="module-save"]');failed=false;
+ assert.equal(D.records(saved).length,1);
+ click('[data-action="module-save"]');
+ assert.equal(ed.dataset.mode,'owned-edit');
+ assert.deepEqual(JSON.parse(JSON.stringify(D.records(saved)[1])),JSON.parse(JSON.stringify(bend)));
+ assert.equal(F.Sunlight.balance(saved),F.Sunlight.balance(grove)-3);
+ importSave(initialSave);
+ console.log('PASS: modular direction and continued dirt placement through placement management, undo and atomic retry');
 }
 {
  const garden=F.clone(initialSave),R=F.World.Reeds;
@@ -2074,22 +2115,22 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(stream.storeButton.hidden,false);
  stream.storeButton.click();
  assert.equal(W.streamCrossings(saved).length,0);
- assert.match(win.document.querySelector(bridgeCard).textContent,/보관 중/);
- click(bridgeCard);
+ assert.equal(win.document.querySelector(bridgeCard),null);
+ click('[data-action="editor-mode"][data-id="storage"]');click(bridgeCard);
  assert.equal(stream.saveButton.textContent,'꺼내 놓기');
  const touch=(target,type)=>target.dispatchEvent(new win.PointerEvent(type,{
   bubbles:true,cancelable:true,pointerType:'touch',pointerId:11,isPrimary:true,clientX:260,clientY:638
  }));
  touch(stream.saveButton,'pointerdown');touch(stream.saveButton,'pointerup');
- const underlying=win.document.querySelector('[data-action="save-layout"]');
- assert.ok(underlying,'restoring goes back to the editor');
+ const underlying=win.document.querySelector('[data-action="editor-mode"][data-id="owned"]');
+ assert.ok(underlying,'restoring goes back to storage');
  underlying.dispatchEvent(new win.MouseEvent('click',{bubbles:true,cancelable:true,detail:1,clientX:260,clientY:638}));
- assert.equal(scene.editing,true,'a compatibility click cannot close the underlying editor');
+ assert.equal(scene.editing,false,'a compatibility click cannot switch the underlying catalog');
  assert.equal(W.streamCrossings(saved)[0].id,bridge.id);
  assert.equal(W.storedStreamCrossings(saved).length,0);
  assert.equal(saved.sunlight.balance,balance-cost);
  // A regular object follows the pointer using the same draft and panel. The final point is checked on release.
- click('[data-patch="rock"]');
+ click('[data-action="editor-mode"][data-id="owned"]');click('[data-patch="rock"]');
  const rock=scene.editorItems().find(p=>p.id==='rock');
  const action='[data-action="save-layout"]',beforeDrag=win.document.querySelector(action);
  const validate=native.validateLayout;
@@ -2133,12 +2174,14 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.ok(win.document.querySelector('[data-patch="reed-7"]'));
  assert.equal(win.document.querySelector('[data-patch="rock"]'),null);
  click('[data-patch="reed-7"]');click('[data-action="store-object"]');
- const stored='[data-action="unstore-object"][data-id="reed-7"][data-stored-kind="reed"][data-growth-stage="2"]';
- assert.equal(win.document.querySelector(stored+' small').textContent,'×1');
- assert.match(win.document.querySelector(stored).getAttribute('aria-label'),/다 자란 포기 1개 보관 중/);
+ click('[data-action="editor-mode"][data-id="storage"]');
+ const stored='[data-action="unstore-object"][data-id="reed-7"]';
+ const storedRow=win.document.querySelector(stored).closest('li');
+ assert.equal(storedRow.querySelector('.ed-quantity').textContent,'×1');
+ assert.match(storedRow.textContent,/다 자란 포기/);
  click(stored);click('[data-action="restore-object-save"]');
  assert.ok(W.Reeds.at(saved,'reed-7'));
- click(category('all'));
+ click('[data-action="editor-mode"][data-id="owned"]');click(category('all'));
  const builtIn='[data-action="move-creek-prop"][data-id="stream-fall"]';
  const creekEditor=scene.streamPreview;
  const sun=saved.sunlight.balance;
@@ -2146,8 +2189,8 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(creekEditor.storeButton.hidden,false);
  creekEditor.storeButton.click();
  assert.ok(!W.streamGeometry(saved).fixtures.some(p=>p.id==='stream-fall'));
- assert.match(win.document.querySelector(builtIn).textContent,/보관 중/);
- click(builtIn);
+ assert.equal(win.document.querySelector(builtIn),null);
+ click('[data-action="editor-mode"][data-id="storage"]');click(builtIn);
  assert.equal(creekEditor.saveButton.disabled,false);
  creekEditor.saveButton.click();
  assert.ok(W.streamGeometry(saved).fixtures.some(p=>p.id==='stream-fall'));

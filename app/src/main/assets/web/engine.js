@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.137', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.138', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -770,7 +770,7 @@ function bambooFootprints(s,positions={},facilityDraft=null,restore=null){
  const site=BambooGrove.springSite(s),spring=BambooGrove.isSpring(restore?.id)?restore:site&&{...site,...positions[site.id]};
  if(spring)blocks.push(BambooGrove.springFootprint(spring));
  blocks.push(...BambooGrove.benchSites(s,positions,restore).flatMap(BambooGrove.benchPlantSpace));
- blocks.push(...BambooDecor.sites(s,positions,restore).map(BambooDecor.footprint).filter(Boolean));
+ blocks.push(...BambooDecor.sites(s,positions,restore).flatMap(BambooDecor.footprints));
  const bounds={...World.BAMBOO_BAND,y1:World.NORTH_PATH.y1};
  return blocks.filter(b=>World.boxesOverlap(b,bounds));
 }
@@ -1029,7 +1029,7 @@ function validateLayout(s,positions,previewRouteFor){
  const placed=placing?checkDecor(s,positions,decor,true):[];
  if(placing&&!Object.keys(ordinary).length)return s.patches;
  if(Object.keys(ordinary).length&&BambooDecor.records(s).some(p=>!p.stored))
-  checkDecorClearance(s,bambooFootprints(s,positions));
+  checkDecorClearance(s,bambooFootprints(s,positions),BambooDecor.sites(s,positions));
  const plan=layoutPlan(placing?withDecorDraft(s,placed):s,ordinary,true,previewRouteFor);
  return previewRouteFor?plan.routePreview:plan.patches;
 }
@@ -1039,14 +1039,20 @@ function splitDecor(positions){
  return {ordinary,decor};
 }
 function checkDecor(s,positions,decor,purchase,restore=false){
- const blocks=bambooFootprints(s,restore?{}:positions);
+ const blocks=bambooFootprints(s,positions);
  const neighbors=BambooDecor.sites(s,positions);
  for(const p of World.BambooFerns.drafts(s,positions))if(!p.stored&&!p.dormant&&World.BambooFerns.slot(p.id)<=44)
   blocks.push({id:p.id,x0:p.x-.025,x1:p.x+.025,y0:p.y-.015,y1:p.y+.015});
  for(const p of BambooGrove.logs(s))blocks.push({id:p.id,x0:p.x-.14,x1:p.x+.14,y0:p.y-.035,y1:p.y+.035});
  for(const p of BambooGrove.stems(s))if(p.a==='shelter-rock.webp')
   blocks.push({x0:p.x-p.w*.45,x1:p.x+p.w*.45,y0:p.y-p.h*.24,y1:p.y+p.h*.06});
- return Object.entries(decor).map(([id,point])=>BambooDecor.check(s,id,point,blocks,neighbors,purchase,restore));
+ const reserved=new Set();
+ return Object.entries(decor).map(([id,point])=>{
+  const restoring=restore==='mixed'?BambooDecor.records(s).some(p=>p.id===id&&p.stored):restore;
+  const placed=BambooDecor.check(s,id,point,blocks,neighbors,purchase,restoring,reserved);
+  reserved.add(id);
+  return placed;
+ });
 }
 function decorDraft(s,placed){
  const pending=new Map(placed.map(p=>[p.id,p]));
@@ -1081,12 +1087,38 @@ function restorePebbles(s,points){
  s.layoutRevision++;
  event(s,'layout','작은 징검돌 '+placed.length+'개를 보관함에서 꺼냈어요.');
 }
-function checkDecorClearance(s,blocks){
+function planModulePlacement(s,points,anchor){
+ const positions={};
+ const family=BambooDecor.family(points[0]?.id??anchor?.id);
+ if(anchor){
+  if(!BambooDecor.isModule(anchor)||BambooDecor.family(anchor.id)!==family||
+   !BambooDecor.records(s).some(p=>p.id===anchor.id&&!p.stored))throw Error('숲에 놓인 조각을 다시 골라 주세요.');
+  positions[anchor.id]=anchor;
+ }
+ for(const p of points){
+  if(!family||BambooDecor.family(p.id)!==family||!BambooDecor.isModule(p)||positions[p.id]||
+   BambooDecor.records(s).some(q=>q.id===p.id&&!q.stored))throw Error('이어 놓을 조각을 확인해 주세요.');
+  positions[p.id]=p;
+ }
+ const placed=checkDecor(s,positions,positions,true,'mixed'),cost=layoutCost(s,positions);
+ const error=Sunlight.status(s,cost);
+ if(error)throw Error(error);
+ return {placed,cost};
+}
+function placeModules(s,points,anchor){
+ if(!points.length)return;
+ const {placed,cost}=planModulePlacement(s,points,anchor);
+ Sunlight.spend(s,cost);
+ placeDecor(s,placed);
+ s.layoutRevision++;
+ event(s,'layout','조각 '+points.length+'개를 이어 놓았어요.');
+}
+function checkDecorClearance(s,blocks,neighbors=BambooDecor.sites(s)){
  const decor=blocks.filter(b=>b.bambooDecor);
  if(!decor.length)return;
  const old=bambooFootprints(s);
  for(const box of decor)for(const other of blocks){
-  if(other.id===box.id||other.sightlineOnly||!World.boxesOverlap(box,other))continue;
+  if(other.id===box.id||other.sightlineOnly||!World.boxesOverlap(box,other)||BambooDecor.sharesPost(box,other,neighbors))continue;
   if(!old.some(a=>a.id===box.id&&old.some(b=>b.id===other.id&&World.boxesOverlap(a,b))))
    throw Error('대숲 꾸미기 사물과 간격을 두어 주세요.');
  }
@@ -2227,7 +2259,7 @@ function transaction(s,change,write){
  if(layoutChanged&&next.social.sessions.some(a=>a.layout!==next.layoutRevision))Social.invalidate(next);
  if(layoutChanged&&World.areaOpen(next,'lower')){
   const blocks=bambooFootprints(next);
-  checkDecorClearance(s,blocks);
+  checkDecorClearance(s,blocks,BambooDecor.sites(next));
   BambooGrove.replant(next,blocks);
  }
  if(layoutChanged&&World.areaOpen(s,'meadow')&&World.areaOpen(next,'meadow')){
@@ -2240,5 +2272,5 @@ function transaction(s,change,write){
  if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');
  return next;
 }
-return {MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,restoreSpot,validateRestore,objectDrafts};
+return {MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,restoreSpot,validateRestore,objectDrafts};
 });

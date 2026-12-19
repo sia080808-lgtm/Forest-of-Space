@@ -188,7 +188,7 @@
 .ir-more summary{font-size:11.5px;color:var(--muted);margin-top:10px;cursor:pointer}
 #inspect-panel .ir-tabs button.on,#inspect-panel .ir-big,#inspect-panel .ir-play .ir-seg .p.on{color:var(--button-ink)}
 #inspect-panel .ir-play .ir-seg .p.on{background:var(--green)}
-/* Decor cards keep placed and stored items on the same scrollable rail. */
+/* Decoration browsing and compact placement controls. */
 .editor .ed-head{display:flex;align-items:center;gap:6px;margin:0 0 5px}
 .editor .ed-head h2{font:21px/1.25 Gowun,sans-serif;margin:0;flex:1;min-width:0}
 .editor .ed-icon{display:grid;place-items:center;width:36px;height:38px;min-height:38px;padding:0;border:0;background:none;color:var(--muted);font-size:18px}
@@ -196,18 +196,12 @@
 .editor .ed-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
 .editor .ed-tabs button{border:0;border-radius:999px;background:none;color:var(--muted);font-size:13px;min-height:36px;padding:0 10px;white-space:nowrap}
 .editor .ed-tabs button[aria-pressed=true]{background:var(--wash);color:var(--ink);font-weight:700}
-.editor .ed-rail{display:grid;grid-auto-flow:column;grid-auto-columns:max(70px,calc((100% - 18px)/4));gap:6px;overflow-x:auto;overscroll-behavior-inline:contain;touch-action:pan-x;scrollbar-width:thin;padding:1px 0 5px}
 .editor .ed-card{position:relative;display:flex;align-items:center;justify-content:end;flex-direction:column;border-radius:11px;border:1px solid var(--line);background:var(--panel);padding:4px 3px 6px;color:var(--ink);min-width:0;min-height:84px;line-height:1.25}
 .editor .ed-card[aria-pressed=true]{border:1.5px solid var(--green);background:var(--wash);font-weight:700}
-.editor .ed-card.kept{background:var(--wash)}
-.editor .ed-card.kept .ed-thumb{opacity:.63}
-.editor .ed-card.kept small{position:absolute;top:3px;border-radius:10px;padding:1px 5px;background:var(--panel);color:var(--muted);z-index:1}
-.editor .ed-card.kept .ed-storage-count{right:4px;background:var(--panel);color:var(--ink);font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}
 .editor .ed-card-name{flex:none;font-size:12px;max-width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .editor .ed-thumb{display:block;width:54px;height:54px;flex:none;background-image:url(assets/forest/decor-thumbnails.webp);background-size:400% 300%;background-repeat:no-repeat}
 .editor .ed-add{border-style:dashed}
 .editor .ed-add small{font-size:9px;color:var(--muted)}
-.editor .ed-storage-stage{font-size:10px;color:var(--muted);line-height:1.2;white-space:nowrap}
 .editor .ed-storage-stage-0 .ed-thumb{transform:scale(.66);transform-origin:center bottom}
 .editor .ed-storage-stage-1 .ed-thumb{transform:scale(.82);transform-origin:center bottom}
 .editor .ed-storage-stage-3 .ed-thumb{filter:sepia(.72) saturate(.73);transform:scaleY(.82);transform-origin:center bottom}
@@ -232,13 +226,6 @@
 .editor .ed-impact[data-tree-growth="wait"] span{color:var(--ink)}
 .editor .ed-impact[data-status="blocked"],.editor .ed-impact[data-status="invalid"]{border-inline-start-color:currentColor;color:#8e4d3d}
 .night .editor .ed-impact[data-status="blocked"],.night .editor .ed-impact[data-status="invalid"]{color:#efad99}
-#world.editing-layout #editor[data-mode="owned"]:has(.ed-impact):not(.folded){max-height:min(320px,60%);overflow-y:auto}
-@media(max-height:640px){
- #world.editing-layout #editor[data-mode="owned"]:has(.ed-impact):not(.folded){max-height:min(310px,70%)}
- #editor[data-mode="owned"]:has(.ed-impact) .ed-card{min-height:68px}
- #editor[data-mode="owned"]:has(.ed-impact) .ed-thumb{width:40px;height:40px}
- #editor[data-mode="owned"] .ed-impact{margin-block:3px 5px}
-}
 .editor .ed-status{font-size:11px;white-space:nowrap;color:var(--green);font-weight:700}
 .editor .ed-error{color:#9a4a3a;font-size:12px}
 .night .editor .ed-error{color:#f0aa96}
@@ -603,28 +590,42 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 
 #region-trail{position:absolute;z-index:5;margin:0;transform:translate(-50%,-50%);width:max-content;max-width:calc(100% - 16px);min-height:34px;padding:5px 12px;box-shadow:0 2px 8px #403d2430}
 #world.editing-layout #region-trail,#world.playing-moment #region-trail,#world.season-framing #region-trail{display:none}
-#world.editing-layout #editor:is([data-mode=shop],[data-mode=storage]):not([hidden]){display:flex;flex-direction:column;max-height:calc(100% - 12px);overflow:hidden}
-#world.editing-layout #editor:is([data-mode=shop],[data-mode=storage]):not(.folded){height:calc(100% - 56px)}
-#editor:is([data-mode=shop],[data-mode=storage]):not(.folded) .ed-body{display:flex;flex:1;flex-direction:column;min-height:0}
+#world.editing-layout #editor:is([data-mode=shop],[data-mode=storage],[data-mode=owned]):not([hidden]){display:flex;flex-direction:column;max-height:calc(100% - 12px);overflow:hidden}
+#world.editing-layout #editor:is([data-mode=shop],[data-mode=storage],[data-mode=owned]):not(.folded){height:calc(100% - 56px)}
+#editor:is([data-mode=shop],[data-mode=storage],[data-mode=owned]):not(.folded) .ed-body{display:flex;flex:1;flex-direction:column;min-height:0}
 .editor .ed-list-toggle{width:auto;padding:0 6px;font-size:13px;white-space:nowrap}
 .editor .ed-filters{flex:none;display:flex;align-items:center;gap:8px;margin:4px 0}
 .editor .ed-filters .ed-region{width:auto;margin:0;min-height:44px;padding:0 10px;white-space:nowrap;font-size:13px}
 .editor .ed-search{flex:1;min-width:0;min-height:44px;padding:0 9px;border:1px solid var(--line);border-radius:10px;background:var(--wash);color:var(--ink);font:inherit;font-size:14px}
 .editor .ed-result-count{margin:2px 2px 7px;flex:none;color:var(--muted);font-size:12px}
-.editor .ed-catalog,.editor .ed-storage-list{min-height:0;max-height:none;flex:1;overflow:auto;align-content:start;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin}
+.editor .ed-catalog,.editor .ed-storage-list,.editor .ed-owned-list{min-height:0;max-height:none;flex:1;overflow:auto;align-content:start;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin}
 .editor .ed-product{background:var(--wash);border-color:color-mix(in srgb,var(--line),transparent 40%)}
 .editor .ed-product .ed-thumb{width:55px;height:55px}
 .editor .ed-card-region{max-width:100%;font-size:10px;line-height:1.3;color:var(--muted)}
 .editor .ed-empty{grid-column:1/-1;padding:12px;color:var(--muted);font-size:14px}
-.editor .ed-storage-list{display:grid;gap:6px;padding:1px 1px 5px;margin:0;list-style:none}
+.editor :is(.ed-storage-list,.ed-owned-list){display:grid;gap:6px;padding:1px 1px 5px;margin:0;list-style:none}
 .editor .ed-storage-list li:not(.ed-empty){display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:64px;padding:6px 8px;background:var(--wash);border:1px solid var(--line);border-radius:11px;overflow-wrap:anywhere;word-break:keep-all}
-.editor .ed-storage-list .ed-thumb{width:46px;height:42px}
-.editor .ed-storage-list strong{font-size:14px}
-.editor .ed-storage-list small{display:block;color:var(--muted);font-size:11px}
+.editor .ed-owned-card{display:grid;grid-template-columns:48px minmax(0,1fr) 18px;gap:10px;align-items:center;width:100%;min-height:64px;padding:6px 10px;background:var(--wash);border:1px solid var(--line);border-radius:11px;text-align:start;overflow-wrap:anywhere;word-break:keep-all}
+.editor .ed-owned-arrow{color:var(--green);font-size:22px;text-align:center}
+.editor :is(.ed-storage-list,.ed-owned-list) .ed-thumb{width:46px;height:42px}
+.editor :is(.ed-storage-list,.ed-owned-list) strong{font-size:14px}
+.editor :is(.ed-storage-list,.ed-owned-list) small,.editor .ed-owned-head small{display:block;color:var(--muted);font-size:11px}
+.editor .ed-owned-head>div{min-width:0;overflow-wrap:anywhere}
+.editor .ed-owned-tools{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.editor .ed-owned-tools .secondary{width:auto;flex:1 0 auto;min-height:44px;padding:5px 8px;border-radius:10px;font-size:13px}
+.editor .ed-owned-tools button[aria-pressed=true],.editor .ed-owned-tools button[aria-expanded=true]{background:var(--wash);color:var(--green)}
+.editor .ed-owned-adjust{margin:5px 0 8px;padding:5px 8px 7px;border-radius:10px;background:var(--wash)}
+.editor .ed-owned-adjust>.secondary{margin-top:3px}
+.editor .ed-owned-pending{flex:none;align-items:center;color:var(--muted);font-size:12px}
+#world.editing-layout #editor[data-mode=owned-edit]{max-height:min(325px,63%);overflow:auto}
 .editor .ed-storage-list button,.editor .ed-trail-undo{width:auto;min-height:44px;padding:0 9px;margin:0;white-space:nowrap;font-size:13px}
 .editor .ed-quantity{display:inline-block;padding:2px 6px;border-radius:12px;background:var(--panel);color:var(--green);font-size:12px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
 .editor .ed-trail-count{margin:2px 0 6px;color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
 #world.editing-layout #editor[data-mode=trail]{max-height:min(200px,60%);overflow:auto}
+.editor .ed-module-links{display:flex;gap:6px;margin:6px 0}
+.editor .ed-module-links .secondary{flex:1;width:auto;min-height:44px;padding:4px 7px;border-radius:10px;font-size:13px}
+.editor .ed-module-links [aria-pressed=true]{background:var(--wash);color:var(--green);border-color:var(--green)}
+#world.editing-layout #editor[data-mode=modules]{max-height:min(302px,61%);overflow:auto}
 .ed-region-dialog .button-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .ed-region-dialog .button-pair button{min-height:44px;margin:0;white-space:normal;word-break:keep-all}
 @media(max-width:365px){.editor .ed-tabs button{padding:0 7px}.editor .ed-product .ed-thumb{width:47px;height:47px}}
