@@ -21,6 +21,8 @@ function garden(){
 }
 test('normal free walks reserve two distinct seats and both adult friends sit facing the lake',()=>{
  const s=garden(),[first,second,third]=s.individuals;
+ // 고정한 난수로 분기를 고른다. 성격이 산책 확률을 움직이므로 여기서는 중립으로 둔다.
+ for(const p of s.individuals)p.personality={version:1,a:0,c:0,e:0};
  const freeWalk=()=>{const rolls=[.58,.99,.99,.01];return ()=>rolls.shift()??.5;};
  O.choose(s,first,freeWalk());
  O.choose(s,second,freeWalk());
@@ -57,6 +59,8 @@ test('the app tick copies retain a shared seat visit through completion',()=>{
  let s=garden();
  s.worldTick=7560;
  s.climate.L=80;
+ // 고정한 난수로 분기를 고른다. 성격이 산책 확률을 움직이므로 여기서는 중립으로 둔다.
+ for(const p of s.individuals)p.personality={version:1,a:0,c:0,e:0};
  for(const p of s.individuals.slice(0,2)){
   const rolls=[.58,.99,.99,.01];
   O.choose(s,p,()=>rolls.shift()??.5);

@@ -233,6 +233,10 @@ function rainy(s){const E=dep('environment');return stormy(s)||E.precipitation(s
 function rainRefuge(s,p){
  if(p.species==='neolbi'&&canShield(s,p))return false;
  const E=dep('environment'),rain=E.precipitation(s,'rain'),traits=dep('traits').ofPet(p),band=dep('vitals').band(p);
+ /* 1.3.141: caution does not move this threshold. Taking cover earlier shortens the time a friend
+    spends in the rain, and that reaches further than it looks — the ant colonies that settle beside
+    a standing ridley stopped forming, and friends gathered less sunlight. Caution leans on where a
+    friend chooses to live instead (the rest term in the area score). */
  return ((rain+E.precipitation(s,'snow')>=.6||stormy(s))&&p.species!=='superbum'||
   p.B+6*rain*traits.wet>=(traits.rain>0?band.hi:band.warnHi))&&!underLeaf(s,p);
 }
@@ -419,6 +423,111 @@ const REGIONAL_VISITS={
  'bamboo-bench':{area:'lower',label:'대숲 쉼터'},
  'storm-bamboo':{area:'lower',label:'강풍이 지난 그늘 대숲',going:'바람이 잦아든 대숲으로 돌아가고 있어요',there:'쓰러진 대나무 곁을 살펴봐요',past:'강풍이 지나간 뒤 쓰러진 대나무를 살펴봤어요.'}
 };
+/* 1.3.141 2단계: each species has one outing of its own. The six shared outings above are taken by
+   anyone; these belong to a single kind of friend and use what that friend already does — 리들리 by
+   the shoots it sniffs, 코로나 by the fallen culm it rakes, 슈퍼범 at the shallow water it catches.
+   No new art: the stroll poses already cover looking around, sniffing and sitting. One per friend a day. */
+const SPECIES_VISITS=Object.freeze({
+ ridley:{area:'lower',near:'shoot',label:'죽순 곁',
+  going:'대숲 죽순 곁으로 가고 있어요',there:'죽순에 코를 대고 냄새를 맡아요',past:'대숲에서 죽순 냄새를 맡았어요.'},
+ bonbon:{area:'creek',near:'creek',label:'여울 곁',
+  going:'시냇가 여울로 가고 있어요',there:'여울 곁에서 물안개를 피워요',past:'시냇가 여울에 물안개를 피웠어요.'},
+ neolbi:{area:'meadow',near:'wall',label:'돌담 뒤',
+  going:'바람들판 돌담 뒤로 가고 있어요',there:'돌담에 기대 잎을 활짝 펴요',past:'바람들판 돌담 뒤에서 잎을 폈어요.'},
+ bosong:{area:'creek',near:'creek',label:'물가 흙',
+  going:'시냇가 물가로 가고 있어요',there:'물가 흙을 킁킁 살펴요',past:'시냇가 물가 흙을 살폈어요.'},
+ jureong:{area:'lower',near:'log',label:'쓰러진 줄기',
+  going:'쓰러진 대나무 쪽으로 가고 있어요',there:'줄기 둘레의 대잎을 긁어모아요',past:'쓰러진 대나무 둘레의 대잎을 긁어모았어요.'},
+ duri:{area:'forest',near:'pile',label:'낙엽더미',
+  going:'낙엽더미 쪽으로 가고 있어요',there:'늘어진 잎을 낙엽 위에 펼쳐요',past:'낙엽더미 곁에 늘어진 잎을 펼쳤어요.'},
+ superbum:{area:'lakeshore',near:'shore',label:'얕은 물가',
+  going:'호숫가 얕은 물로 가고 있어요',there:'둥지잎을 기울여 물을 받아요',past:'호숫가에서 둥지잎에 물을 받았어요.'},
+ maria:{area:'lakeshore',near:'shore',label:'물가',
+  going:'호숫가로 가고 있어요',there:'물속을 들여다봐요',past:'호숫가에서 물속을 들여다봤어요.'},
+ dico:{area:'forest',near:'moss',label:'이끼 곁',
+  going:'이끼 곁으로 가고 있어요',there:'이끼 사이로 잎을 살펴요',past:'이끼 사이에서 잎을 살폈어요.'},
+ madi:{area:'meadow',near:'grass',label:'억새 사이',
+  going:'억새 사이로 가고 있어요',there:'억새 이삭 사이로 빼꼼 내밀어요',past:'억새 이삭 사이로 빼꼼 내밀었어요.'}});
+/* 바람들판은 숲에서 멀어 친구가 좀처럼 닿지 않는다. 재어 보니 엘레판과 마디의 나들이는 한 번도
+   일어나지 않았다. 그래서 두 친구에게는 가까운 숲에서 할 수 있는 같은 결의 일을 하나 더 둔다.
+   바람들판까지 간 날에는 위의 자리를, 그렇지 않은 날에는 아래 자리를 쓴다. */
+const NEAR_VISITS=Object.freeze({
+ neolbi:{area:'south',near:'shelf',label:'돌선반 곁',
+  going:'남쪽 숲 돌선반 곁으로 가고 있어요',there:'돌선반에 기대 잎을 활짝 펴요',past:'남쪽 숲 돌선반 곁에서 잎을 폈어요.'},
+ madi:{area:'forest',near:'spring',label:'샘터 돌 틈',
+  going:'샘터 돌 틈으로 가고 있어요',there:'샘터 돌 틈으로 빼꼼 내밀어요',past:'샘터 돌 틈으로 빼꼼 내밀었어요.'}});
+const visitRows=species=>[SPECIES_VISITS[species],NEAR_VISITS[species]].filter(Boolean);
+const SPECIES_VISIT_RETRY=90;
+/* How far a friend will set out for its own outing. The shared strolls stay within 0.9 because a
+   friend picks one every few seconds; this one happens once a day and measures a path twice at
+   most, so it may cross a region. */
+const VISIT_REACH=2.6;
+// Where each of those outings can actually stand, taken from what already exists in that area.
+function speciesSites(s,p,near){
+ if(near==='shoot')return Bamboo.liveShoots(s);
+ /* A culm only falls in a gale, so most days there is none. 코로나 then rakes the clearing instead —
+    the same work, a place that is always there. */
+ if(near==='log'){const logs=Bamboo.logs(s).filter(z=>z.run<=Bamboo.LOG.WET);
+  return logs.length?logs.map(z=>Bamboo.compostSpot(z)):[Bamboo.REST];}
+ if(near==='pile')return dep('litter').piles(s);
+ if(near==='moss')return patchesOf(s,'moss');
+ // Grass.plants holds only what the player planted; oldLeafSites is where the silvergrass really stands.
+ if(near==='grass')return Grass.oldLeafSites(s,p,1.48)||[];
+ if(near==='wall'){const w=Ruins.active(s,'fortress-wall');return w?[w]:[];}
+ if(near==='shelf')return World.stoneShelves?.(s)||[];
+ if(near==='spring')return springs(s);
+ if(near==='shore'){const q=World.shorePoint?.(s,p);return q?[q]:[];}
+ return [];
+}
+function speciesGoal(s,p,row){
+ const Space=dep('spatial');
+ if(row.near==='creek'){
+  const Creek=dep('creek-neighbors');
+  if(World.streamIce(s)>=.25||!Creek.strollSafe(s,p))return null;
+  return Creek.strollDestination(s,p,true);
+ }
+ const sites=speciesSites(s,p,row.near).filter(q=>Number.isFinite(q?.x)&&Number.isFinite(q?.y));
+ if(!sites.length)return null;
+ const spots=[];
+ for(const q of sites)for(const [dx,dy] of [[.13,.03],[-.13,.03]])spots.push({x:q.x+dx,y:q.y+dy});
+ spots.sort((a,b)=>Space.distance(p,a)-Space.distance(p,b));
+ let checks=0;
+ for(const q of spots){
+  const d=Space.distance(p,q);
+  if(d<.14||d>VISIT_REACH||lifeArea(s,q)!==row.area||Space.onRock(s,q)||World.inWater(s,q)||
+   !Space.walkable(s,q,p.id)||
+   s.individuals.some(o=>o!==p&&o.active&&!o.mounted&&
+    (Space.distance(o,q)<.12||o.stroll?.species&&Space.distance(o.stroll,q)<.12)))continue;
+  if(checks++>=2)return null;
+  if(Space.route(s,p,q,p.id))return {x:q.x,y:q.y};
+ }
+ return null;
+}
+function speciesOuting(s,p){
+ const rows=visitRows(p.species);
+ if(!rows.length)return null;
+ const E=dep('environment'),day=Math.floor(E.calendar(s).into/E.DAY_SECONDS);
+ const stamp=E.calendar(s).year+'-'+E.calendar(s).index+'-'+day;
+ if(p.speciesVisitDay===stamp||s.worldTick-(p.speciesVisitTry??-1e9)<SPECIES_VISIT_RETRY)return null;
+ /* The place has to be within reach: the friend is already there, or one area away. Otherwise a
+    friend in the moss forest would measure a path to the wind meadow every time and never get there. */
+ const here=lifeArea(s,p);
+ let row=null,goal=null;
+ for(const candidate of rows){
+  if(!World.areaOpen(s,candidate.area))continue;
+  if(here!==candidate.area&&!LIFE_AREAS[here]?.neighbors.includes(candidate.area))continue;
+  const found=speciesGoal(s,p,candidate);
+  if(found){row=candidate;goal=found;break;}
+ }
+ if(!goal)return null;
+ const Space=dep('spatial'),seconds=Space.distance(p,goal)/Space.gait(p,s).speed;
+ /* The day is stamped on arrival, not on setting out. A friend that has just moved in is in the
+    middle of its first day, and that clears the walk on the next tick; stamping here would spend
+    the day on a walk that never happened. */
+ p.speciesVisitTry=s.worldTick;
+ return {...goal,species:p.species,speciesDay:stamp,areaVisit:row.area,layout:s.layoutRevision,since:s.worldTick,
+  deadline:s.worldTick+Math.max(90,Math.ceil(seconds*2)+18),linger:16};
+}
 const DISCOVERY_SHORES=[{x:1.55,y:.82},{x:1.78,y:1.00},{x:2.50,y:1.07}];
 const DISCOVERY_MEADOWS=[{x:1.54,y:1.86},{x:1.86,y:1.79},{x:2.34,y:1.64}];
 const SHELF_LINGER=28,SHELF_RETURN=180,SHELF_ENERGY=1;
@@ -1344,11 +1453,16 @@ function regionalOuting(s,p){
   return {...goal,...(via?{bambooVia:via}:{}),regional:kind,areaVisit:kind==='bamboo-bench'?lifeArea(s,goal):visit.area,layout:s.layoutRevision,since:s.worldTick,
    deadline:s.worldTick+Math.max(90,Math.ceil(seconds*2)+18),linger:kind==='bamboo-bench'?24:kind==='lee'?18:14};
  }
- return null;
+ /* 1.3.141: a friend's own outing comes last. The six shared outings above read the season and the
+    weather, so taking their turn would quietly change what the whole forest does; this one waits
+    for a chance none of them wanted. */
+ return speciesOuting(s,p);
 }
 function regionalLabel(p){
  return Bamboo.benchDesign(p.stroll?.bambooBench)?.name??
-  (p.stroll?.stormClearing?'그늘 대숲 빈터':REGIONAL_VISITS[p.stroll?.regional]?.label);
+  (p.stroll?.stormClearing?'그늘 대숲 빈터':
+   REGIONAL_VISITS[p.stroll?.regional]?.label??
+   (visitRows(p.stroll?.species).find(r=>r.area===p.stroll?.areaVisit)??SPECIES_VISITS[p.stroll?.species])?.label);
 }
 function recordBambooSeat(s,p,event){
  const t=p.stroll,site=!t.benchNoted&&Bamboo.seatedBench(s,p);
@@ -1404,14 +1518,20 @@ function areaOuting(s,p,rng){
  // A comfortable stop can become familiar, but its pull fades as visits get older.
  if(here.water>=.5&&here.food>=.45&&here.rest>=.65)
   (p.areaMemories??={})[current]=s.worldTick;
+ /* 1.3.141: personality tilts the same score, never overrules it. Water is worth up to 2 points and
+    food 1.75, while the three personality terms together stay around one point, so a thirsty or
+    hungry friend still walks to the water and the food. Personality only picks the winner between
+    two areas that offer about the same. */
+ const ch=dep('traits').persona(p);
  const score=id=>{
   const row=areas[id],memory=p.areaMemories?.[id];
   const familiar=memory===undefined?0:.55*Math.max(0,1-(s.worldTick-memory)/AREA_MEMORY);
-  return 2*Math.min(1,row.water)+1.75*Math.min(1,row.food)+.9*Math.min(1,row.rest)+.36*row.bond+familiar+weather(id)-
-   .60*Math.max(0,row.crowd-1);
+  return 2*Math.min(1,row.water)+1.75*Math.min(1,row.food)+(.9+.18*ch.c)*Math.min(1,row.rest)+
+   (.36+.14*ch.e)*row.bond+familiar+weather(id)-(.60-.12*ch.e)*Math.max(0,row.crowd-1);
  };
- const exploring=rng(s,'behavior')<.12;
- const stay=score(current)+1;
+ const exploring=rng(s,'behavior')<.12+.05*ch.a;
+ // A lively friend holds on to where it already is a little less, so it moves between areas more often.
+ const stay=score(current)+1-.22*ch.a;
  const destinations=LIFE_AREAS[current].neighbors.filter(id=>World.areaOpen(s,id)).map(id=>({id,interest:score(id)+1.7*rng(s,'behavior')+
    (exploring&&p.areaMemories?.[id]===undefined?(id==='lower'?4:2.2):0)}))
   .filter(row=>row.interest>stay).sort((a,b)=>b.interest-a.interest);
@@ -1750,6 +1870,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   }
   if(m.arrived){
    t.arrivedAt=s.worldTick;delete t.invitedBy;
+   if(t.species)p.speciesVisitDay=t.speciesDay;
    if(t.areaVisit)p.areaWalkAfter=s.worldTick+AREA_REVISIT;
    if(t.areaVisit==='lower')(p.areaMemories??={}).lower=s.worldTick;
   }else if(t.stalled>=(t.areaVisit?12:3)||s.worldTick>t.deadline){if(t.heat)endHeatWalk(s,p);else{delete p.stroll;p.nextObjectChoice=s.worldTick;}}return m;}
@@ -2244,7 +2365,14 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
    if(rainCompost||stairs)options.push(rainCompost||stairs);
    else{
     const winterOuting=s.weather.kind==='sun'&&iceWeather(s);
-    const walkChance=local ? .91-groomUp : winterOuting ? .65 : STROLL.chance;
+    /* 1.3.141: strolling happens far more often than moving between areas, so this is where
+       personality is actually felt. It only reaches down: a settled friend strolls less and stays
+       longer where it stopped, while a lively one keeps the pace every friend used to keep.
+       Raising it instead left the ridleys walking too much for an ant colony to settle beside one,
+       and friends gathered less sunlight — the forest around them changed more than they did.
+       The stroll radius stays at STROLL.reach; 1.0.1 capped it at .9 to keep path-finding cheap. */
+    const settled=-Math.min(0,dep('traits').persona(p).a);
+    const walkChance=(local ? .91-groomUp : winterOuting ? .65 : STROLL.chance)-.12*settled;
     if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
      const q=strollTarget(s,p,rng);
      if(q){
@@ -2252,7 +2380,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
       delete p.objectWait;
       p.stroll={...q,since:s.worldTick,deadline:s.worldTick+STROLL.deadline*(q.far?2.5:1),
        ...(q.meadowVisit?{layout:s.layoutRevision}:{}),
-       linger:q.shelf?SHELF_LINGER:q.creek?12:STROLL.linger+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
+       linger:q.shelf?SHELF_LINGER:q.creek?12:STROLL.linger+6*settled+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
       const boat=dep('lily-boat');
       if(!q.meadowVisit&&!q.south&&!q.shelf&&!q.creek){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
       p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
@@ -2607,6 +2735,10 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   const visit=REGIONAL_VISITS[p.stroll.regional];
   return p.stroll.arrivedAt==null?visit.going:visit.there;
  }
+ if(p.stroll?.species&&!t){
+  const own=visitRows(p.stroll.species).find(r=>r.area===p.stroll.areaVisit)||SPECIES_VISITS[p.stroll.species];
+  if(own)return p.stroll.arrivedAt==null?own.going:own.there;
+ }
  if(p.stroll?.creek&&!t){
   const C=dep('creek-neighbors'),id=p.stroll.creek,name=C.caption(id);
   if(p.stroll.arrivedAt==null)return name+' 곁으로 산책 가고 있어요';
@@ -2813,6 +2945,12 @@ function validate(s){
    stroll.layout<0||stroll.layout>s.layoutRevision)||
    stroll?.shore!==undefined&&(!stroll.firstSouth||stroll.arrivedAt!=null||!World.inside(s,stroll.shore)||
     World.inWater(s,stroll.shore)))throw Error('남쪽 숲 첫 산책 기록을 확인해 주세요.');
+  // 1.3.141: a friend's own outing names its own species and an area that is open.
+  if(stroll?.species!==undefined&&(stroll.species!==p.species||!visitRows(stroll.species).length||
+   !visitRows(stroll.species).some(r=>World.areaOpen(s,r.area))))throw Error('친구별 나들이 기록을 확인해 주세요.');
+  if(p.speciesVisitDay!==undefined&&typeof p.speciesVisitDay!=='string')throw Error('친구별 나들이 기록을 확인해 주세요.');
+  if(p.speciesVisitTry!==undefined&&!Number.isFinite(p.speciesVisitTry))throw Error('친구별 나들이 기록을 확인해 주세요.');
+  if(stroll?.species!==undefined&&typeof stroll.speciesDay!=='string')throw Error('친구별 나들이 기록을 확인해 주세요.');
   if(stroll?.rememberedShelf!==undefined&&(stroll.rememberedShelf!==true||slot==null))
    throw Error('돌 선반에 다시 가는 기록을 확인해 주세요.');
   if(stroll?.invitedOnce!==undefined&&(stroll.invitedOnce!==true||slot==null||stroll.arrivedAt==null)||
@@ -2833,5 +2971,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting};
 });

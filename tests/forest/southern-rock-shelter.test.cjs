@@ -137,6 +137,8 @@ test('a free morning walk can reach the southern meadow and yields when the frie
  O.release(s,p);
  delete p.stroll;
  p.nextObjectChoice=0;
+ // 고정한 난수로 분기를 고른다. 성격이 산책 확률을 움직이므로 여기서는 중립으로 둔다.
+ p.personality={version:1,a:0,c:0,e:0};
  const rolls=[.6,.9,.01,.75,.5],rng=()=>rolls.shift()??.5;
  O.choose(s,p,rng);
  assert.ok(p.stroll?.south);
