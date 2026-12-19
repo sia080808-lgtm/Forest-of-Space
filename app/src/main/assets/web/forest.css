@@ -592,7 +592,7 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .editor .ed-stream-crossing-thumb{position:relative;background:none}
 .editor .ed-stream-crossing-thumb i{position:absolute;width:53%;height:53%;background:url(assets/forest/terrain.png) 0 0/300% 200% no-repeat}
 .editor .ed-thumb.ed-creek-thumb{background-size:contain;background-position:center}
-.editor .ed-thumb.ed-bamboo-thumb{background-size:500% 400%}
+.editor .ed-thumb.ed-bamboo-frame{background:none;overflow:hidden}
 .editor .ed-stream-crossing-thumb i:nth-child(1){top:1%;left:46%}
 .editor .ed-stream-crossing-thumb i:nth-child(2){top:23%;left:27%;transform:scaleX(-1)}
 .editor .ed-stream-crossing-thumb i:nth-child(3){top:45%;left:0%}
@@ -605,6 +605,31 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 
 #region-trail{position:absolute;z-index:5;margin:0;transform:translate(-50%,-50%);width:max-content;max-width:calc(100% - 16px);min-height:34px;padding:5px 12px;box-shadow:0 2px 8px #403d2430}
 #world.editing-layout #region-trail,#world.playing-moment #region-trail,#world.season-framing #region-trail{display:none}
+#world.editing-layout #editor:is([data-mode=shop],[data-mode=storage]):not([hidden]){display:flex;flex-direction:column;max-height:calc(100% - 12px);overflow:hidden}
+#world.editing-layout #editor:is([data-mode=shop],[data-mode=storage]):not(.folded){height:calc(100% - 56px)}
+#editor:is([data-mode=shop],[data-mode=storage]):not(.folded) .ed-body{display:flex;flex:1;flex-direction:column;min-height:0}
+.editor .ed-list-toggle{width:auto;padding:0 6px;font-size:13px;white-space:nowrap}
+.editor .ed-filters{flex:none;display:flex;align-items:center;gap:8px;margin:4px 0}
+.editor .ed-filters .ed-region{width:auto;margin:0;min-height:44px;padding:0 10px;white-space:nowrap;font-size:13px}
+.editor .ed-search{flex:1;min-width:0;min-height:44px;padding:0 9px;border:1px solid var(--line);border-radius:10px;background:var(--wash);color:var(--ink);font:inherit;font-size:14px}
+.editor .ed-result-count{margin:2px 2px 7px;flex:none;color:var(--muted);font-size:12px}
+.editor .ed-catalog,.editor .ed-storage-list{min-height:0;max-height:none;flex:1;overflow:auto;align-content:start;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin}
+.editor .ed-product{min-height:105px;background:var(--wash);border-color:color-mix(in srgb,var(--line),transparent 40%)}
+.editor .ed-product .ed-thumb{width:55px;height:55px}
+.editor .ed-card-region{font-size:10px;color:var(--muted)}
+.editor .ed-empty{grid-column:1/-1;padding:12px;color:var(--muted);font-size:14px}
+.editor .ed-storage-list{display:grid;gap:6px;padding:1px 1px 5px;margin:0;list-style:none}
+.editor .ed-storage-list li:not(.ed-empty){display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:64px;padding:6px 8px;background:var(--wash);border:1px solid var(--line);border-radius:11px}
+.editor .ed-storage-list .ed-thumb{width:46px;height:42px}
+.editor .ed-storage-list strong{font-size:14px}
+.editor .ed-storage-list small{display:block;color:var(--muted);font-size:11px}
+.editor .ed-storage-list button,.editor .ed-trail-undo{width:auto;min-height:44px;padding:0 9px;margin:0;white-space:nowrap;font-size:13px}
+.editor .ed-quantity{display:inline-block;padding:2px 6px;border-radius:12px;background:var(--panel);color:var(--green);font-size:12px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+.editor .ed-trail-count{margin:2px 0 6px;color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
+#world.editing-layout #editor[data-mode=trail]{max-height:min(200px,60%);overflow:auto}
+.ed-region-dialog .button-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.ed-region-dialog .button-pair button{min-height:44px;margin:0;white-space:normal;word-break:keep-all}
+@media(max-width:365px){.editor .ed-tabs button{padding:0 7px}.editor .ed-product .ed-thumb{width:47px;height:47px}}
 
 .recruit-readiness{margin-inline-start:8px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:12px}
 .recruit-readiness[data-ready=true]{color:var(--ink)}

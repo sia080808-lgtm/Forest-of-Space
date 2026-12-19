@@ -61,6 +61,31 @@ test('three placed types award one wind chime; storage, reload and extra copies 
  a.equal(s.events.filter(e=>e.type==='bamboo-decor-reward').length,1);
 });
 
+test('six stored pebble sets restore at once, preserve individual poses and roll back as a group',()=>{
+ const s=grove(),eaves=F.BambooGrove.benchSites(s).find(p=>p.id===F.BambooGrove.EAVES);
+ const points=Array.from({length:10},(_,i)=>{
+  const id=D.nextId(s,D.PEBBLES);
+  F.layout(s,{[id]:{...first(s,id),flip:i%2===0}},{purchase:true});
+  F.storeObject(s,id);
+  return {id,x:eaves.x-.225+.1*i,y:eaves.y+.09+.042*i,flip:i%2===0};
+ }).slice(0,6);
+ const previous=JSON.stringify(s),balance=F.Sunlight.balance(s),revision=s.layoutRevision;
+ a.equal(F.planPebbleRestore(s,points).length,6);
+ a.equal(JSON.stringify(s),previous);
+ a.throws(()=>F.planPebbleRestore(s,[points[0],points[0]]),/징검돌/);
+ a.throws(()=>F.planPebbleRestore(s,[points[0],{...points[0],id:points[1].id}]),/떨어뜨려/);
+ a.throws(()=>F.transaction(s,next=>F.restorePebbles(next,points),()=>false),/저장/);
+ a.equal(JSON.stringify(s),previous);
+ let writes=0;
+ const placed=F.transaction(s,next=>F.restorePebbles(next,points),()=>{writes++;return true;});
+ a.equal(writes,1);
+ a.equal(placed.layoutRevision,revision+1);
+ a.equal(F.Sunlight.balance(placed),balance);
+ a.equal(D.records(placed).filter(p=>p.stored).length,4);
+ a.deepEqual(D.records(F.migrate(placed)).filter(p=>!p.stored),points);
+ a.throws(()=>F.planPebbleRestore(placed,points),/보유한 사물/);
+});
+
 test('water and evening rewards require an observed grove and each gift is granted once',()=>{
  let s=grove();
  const E=F.Environment,point={x:1.1,y:-1.24};

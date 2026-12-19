@@ -5,6 +5,7 @@
  'use strict';
 
  const ART='assets/forest/regions/bamboo-grove/decor/placement-atlas.webp';
+ const PEBBLES='bamboo-decor-pebble-path';
  const raisedGround=new Set(['slab-path','pebble-path','twig-pile','pinecones']);
  const rows=[
   ['straight-path','곧은 흙길',3,.46,0,[33,108,274,90]],
@@ -139,5 +140,5 @@
    })&&Object.keys(d.unlocked).every(type=>d.items.some(p=>typeOf(p.id)===type));
   if(!valid)throw Error('대숲 꾸미기 보관 기록을 확인해 주세요.');
  }
- return {ART,catalog,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,sites,candidates,check,afterPlacement,observe,validate};
+ return {ART,PEBBLES,catalog,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,sites,candidates,check,afterPlacement,observe,validate};
 });
