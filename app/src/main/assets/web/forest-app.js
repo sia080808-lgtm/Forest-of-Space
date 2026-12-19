@@ -2404,7 +2404,7 @@ function updateShopShadePreview(){
 }
 function shopPlacementDetails(type,cost){
  const remaining=F.Sunlight.balance(state)-cost;
- const text=F.BambooDecor.spec(type)?.goal??SHOP_BENEFITS[type];
+ const text=SHOP_BENEFITS[type];
  const benefit=text?'<p class="ed-benefit">'+escape(text)+'</p>':'';
  return benefit+(remaining<0?'':'<div class="ed-balance"><span>확정 후 잔액</span><strong>'+sunlightLabel(remaining)+'</strong></div>');
 }

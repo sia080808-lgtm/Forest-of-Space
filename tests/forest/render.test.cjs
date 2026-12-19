@@ -1113,6 +1113,36 @@ test('a single remaining spring snow pocket stays on land after the season blend
  a.equal(JSON.stringify(s),oldSave);
 });
 
+test('snow covers painted earth and leaves but does not hide raised walkable grove decorations',()=>{
+ const {scene,s,calls}=sceneFixture(),D=F.BambooDecor;
+ s.sunlight.balance=400;F.discoverBambooTrail(s);F.unlockArea(s,'lower');
+ const buried=['straight-path','curved-path','fallen-leaves'];
+ const raised=['slab-path','pebble-path','twig-pile','pinecones'];
+ const kinds=[...buried,...raised,'fence'];
+ const id=kind=>'bamboo-decor-'+kind+'-1';
+ D.state(s).items=kinds.map((kind,i)=>({id:id(kind),x:1.05+i*.12,y:-1,flip:false}));
+ scene.assets.bambooDecor={name:'grove decorations'};
+ scene.editing=true;
+ const picks=[];
+ scene.rememberPick=(_,type,id)=>picks.push([type,id]);
+ scene.rememberSprite=scene.rememberPick;
+ for(const method of ['drawFloor','drawOuterLand','drawBambooTerrain','drawWindMeadowGround','drawMeadowPuddles',
+  'drawSouthScrollPreview','drawMeadowPlants','drawBambooUnderstory','drawBambooGrove','drawBambooSpring','drawBambooBenches','drawThawGround'])
+  scene[method]=()=>{};
+ scene.seasonProps=()=>calls.push({k:'snow'});
+ const layers=[],before=JSON.stringify(s);
+ scene.drawLandscape(scene.ctx,360,576,s,[],{id:'winter'},undefined,null,[],[],layers);
+ const order=()=>calls.filter(q=>q.k==='snow'||q.k==='drawImage').map(q=>q.k==='snow'?'snow':
+  kinds.find(kind=>D.spec(id(kind)).frame[0]===q.args[1]&&D.spec(id(kind)).frame[1]===q.args[2]));
+ a.deepEqual(order(),[...buried,'snow',...raised]);
+ a.equal(layers.length,1,'upright decorations stay in the regular depth-sorted pass');
+ layers[0].paintMeadow();
+ a.deepEqual(order(),[...buried,'snow',...raised,'fence']);
+ a.deepEqual(picks,kinds.map(kind=>['patch',id(kind)]));
+ for(const kind of [...buried,...raised])a.equal(D.footprint({id:id(kind),x:1.5,y:-1}),null);
+ a.equal(JSON.stringify(s),before);
+});
+
 test('spring sprouts stay on open soil beside moved and copied objects and use leafy art',()=>{
  const {scene,s,sandbox}=sceneFixture();
  const art=require('../../app/src/main/assets/web/season-art.js');

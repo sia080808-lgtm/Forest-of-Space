@@ -121,3 +121,48 @@ test('mixed and multi-object previews keep planted ferns, fixed rock and separat
  a.throws(()=>F.validateLayout(s,{[one]:original,[two]:original}),/조금 떨어뜨려/);
  a.doesNotThrow(()=>F.validateLayout(s,{[one]:other,[two]:original}));
 });
+
+test('grove placements save during active water sharing or leaf cover without changing water',()=>{
+ const Q=require('../../app/src/main/assets/web/stage2-fixtures');
+ const S=F.Social,t=type('chime'),gift=name('chime');
+ let ready=grove();
+ for(const kind of ['straight-path','curved-path','pebble-path']){
+  const id=name(kind);
+  ready=buy(ready,id,first(ready,id));
+ }
+ const putOut=s=>F.unstoreObject(s,gift,F.restoreSpot(s,gift));
+ const putAway=s=>F.storeObject(s,gift);
+ const cases=[
+  ['purchase',()=>{},s=>{
+   const id=D.nextId(s,t);
+   F.layout(s,{[id]:first(s,id)},{purchase:true});
+  },7],
+  ['restore',()=>{},putOut,0],
+  ['move and mirror',putOut,s=>{
+   const item=D.records(s).find(p=>p.id===gift);
+   F.layout(s,{[gift]:{...item,flip:!item.flip}});
+  },0],
+  ['store',putOut,putAway,0],
+  ['move the original grove basin',()=>{},s=>F.layout(s,{[F.BambooGrove.SPRING.id]:{x:1.51,y:-1.7,flip:true}}),0],
+  ['store the original grove basin',()=>{},s=>F.storeObject(s,F.BambooGrove.SPRING.id),0]
+ ];
+ for(const [action,setup,edit,cost] of cases)for(const mode of ['A04','CANOPY']){
+  const s=F.clone(ready);setup(s);
+  s.worldTick=300;Object.assign(s.weather,{kind:'sun',wind:10});s.climate.L=75;
+  for(const z of s.patches)z.S=z.W=0;
+  const canopy=mode==='CANOPY',p=s.individuals[0],other=Q.pet(s,'decor-test-friend',canopy?'neolbi':'superbum',.62,.63);
+  Object.assign(p,{x:.51,y:.65,B:canopy?60:20,energy:75,nutrition:60});
+  if(!canopy)S.credit(other,20,'rain');
+  s.individuals.push(other);S.prepare(s);
+  a.equal(s.social.sessions[0]?.type,mode);
+  F.valid(s);
+  const water=F.totalWater(s),saved=F.transaction(s,edit,()=>true);
+  a.equal(saved.layoutRevision,s.layoutRevision+1,action);
+  a.equal(saved.social.sessions.length,0,action);
+  a.equal(F.totalWater(saved),water,action);
+  a.deepEqual(saved.individuals.map(p=>p.sources),s.individuals.map(p=>p.sources),action);
+  a.equal(saved.sunlight.balance,s.sunlight.balance-cost,action);
+  F.valid(F.migrate(saved));
+  a.equal(s.social.sessions[0]?.type,mode,'transaction leaves the previous state untouched');
+ }
+});

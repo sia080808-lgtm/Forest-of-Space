@@ -4931,7 +4931,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  }
  drawBambooDecor(c,w,h,s,view,layers){
   const art=this.assets.bambooDecor;
-  if(!art)return;
+  const aboveSnow=[];
+  if(!art)return aboveSnow;
   const restore=this.restorePreview,shop=this.shopPreview;
   for(const p of Forest.BambooDecor.sites(s,this.preview,restore)){
    const left=p.x-p.width/2,top=p.y-p.height*(p.flat?.53:.92);
@@ -4948,8 +4949,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
     c.restore();
    };
-   if(p.flat)paint();else layers.push({at:p.y,paintMeadow:paint});
+   if(!p.flat)layers.push({at:p.y,paintMeadow:paint});
+   else if(p.aboveSnow)aboveSnow.push(paint);
+   else paint();
   }
+  return aboveSnow;
  }
  drawBambooEavesRain(c,w,h,s,site){
   if(s.weather.kind==='snow')return;
@@ -5114,13 +5118,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawFloor(c,w,h,trees,cal,view,fish,reedCover,reedLayers);
   this.drawOuterLand(c,w,h,s,cal,view,false);
   const groveLayers=meadowLayers??[];
+  let groundDecor=[];
   if(W.areaOpen(s,'lower')){
    this.drawBambooTerrain(c,w,h,view);
-   this.drawBambooDecor(c,w,h,s,view,groveLayers);
+   groundDecor=this.drawBambooDecor(c,w,h,s,view,groveLayers);
   }
   this.drawWindMeadowGround(c,w,h,s,cal,view);
   const creekWaterPath=W.areaOpen(s,'creek')?this.streamPreview?.draw(c,w,h,s,view,creekWater):null;
   this.seasonProps(c,w,h,view,trees,creekWaterPath);
+  for(const paint of groundDecor)paint();
   this.drawOuterLand(c,w,h,s,cal,view,true);
   const pools=Forest.MeadowPuddles.active(s),puddleDraft=this.streamPreview?.meadowPuddleDraft;
   this.drawMeadowPuddles(c,w,h,s,view,pools);

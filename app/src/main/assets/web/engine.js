@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.134', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.135', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -1061,6 +1061,7 @@ function withDecorDraft(s,placed){
  return {...s,world:{...s.world,bambooDecor:{...s.world.bambooDecor,items:decorDraft(s,placed)}}};
 }
 function placeDecor(s,placed){
+ Social.invalidate(s);
  BambooDecor.state(s).items=decorDraft(s,placed);
  BambooDecor.afterPlacement(s,event,placed.at(-1));
 }
@@ -1221,6 +1222,7 @@ function storeObject(s,id){
  if(BambooDecor.spec(id)){
   const p=BambooDecor.records(s).find(q=>q.id===id&&!q.stored);
   if(!p||!World.areaContains(s,p)||!World.areaOpen(s,'lower'))throw Error('대숲에 놓인 장식을 선택해 주세요.');
+  Social.invalidate(s);
   p.stored=true;s.layoutRevision++;return s;
  }
  if(BambooGrove.isBench(id)){
@@ -2204,12 +2206,15 @@ function copyForTick(s){
 function transaction(s,change,write){
  const next=copyForTick(s);
  change(next);
- if(next.layoutRevision!==s.layoutRevision&&World.areaOpen(next,'lower')){
+ const layoutChanged=next.layoutRevision!==s.layoutRevision;
+ // Some regional layout actions do not stop an interaction themselves.
+ if(layoutChanged&&next.social.sessions.some(a=>a.layout!==next.layoutRevision))Social.invalidate(next);
+ if(layoutChanged&&World.areaOpen(next,'lower')){
   const blocks=bambooFootprints(next);
   checkDecorClearance(s,blocks);
   BambooGrove.replant(next,blocks);
  }
- if(next.layoutRevision!==s.layoutRevision&&World.areaOpen(s,'meadow')&&World.areaOpen(next,'meadow')){
+ if(layoutChanged&&World.areaOpen(s,'meadow')&&World.areaOpen(next,'meadow')){
   const oldBlocks=meadowObstructions(s),blocks=meadowObstructions(next);
   const changed=blocks.filter(b=>!oldBlocks.some(p=>p.id===b.id&&p.x0===b.x0&&p.x1===b.x1&&p.y0===b.y0&&p.y1===b.y1));
   if(changed.some(box=>silvergrassClash(next,box)))throw Error(silvergrassClashMessage);
