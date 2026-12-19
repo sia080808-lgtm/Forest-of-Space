@@ -202,6 +202,7 @@
 .editor .ed-card.kept{background:var(--wash)}
 .editor .ed-card.kept .ed-thumb{opacity:.63}
 .editor .ed-card.kept small{position:absolute;top:3px;border-radius:10px;padding:1px 5px;background:var(--panel);color:var(--muted);z-index:1}
+.editor .ed-card.kept .ed-storage-count{right:4px;background:var(--panel);color:var(--ink);font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}
 .editor .ed-card-name{font-size:12px;max-width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .editor .ed-thumb{display:block;width:54px;height:54px;flex:none;background-image:url(assets/forest/decor-thumbnails.webp);background-size:400% 300%;background-repeat:no-repeat}
 .editor .ed-add{border-style:dashed}

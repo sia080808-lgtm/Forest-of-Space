@@ -1901,6 +1901,47 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: sleeping Dudeogi appears in the live neighbor strip and opens the current location');
 }
 {
+ const grove=F.create(33,341),D=F.BambooDecor,doc=win.document;
+ Object.assign(grove,{started:true,worldTick:4724});
+ grove.environment.tutorialDone=true;
+ grove.sunlight.balance=500;
+ F.discoverBambooTrail(grove);
+ F.unlockArea(grove,'lower');
+ const type='bamboo-decor-pebble-path';
+ for(let i=0;i<10;i++){
+  const id=D.nextId(grove,type);
+  const point=D.candidates(grove).find(p=>{
+   try{F.validateLayout(grove,{[id]:p});return true;}catch{return false;}
+  });
+  F.layout(grove,{[id]:point},{purchase:true});
+  F.storeObject(grove,id);
+ }
+ const first=D.records(grove).find(p=>D.typeOf(p.id)===type),balance=F.Sunlight.balance(grove);
+ importSave(grove);
+ click('[data-tab="decorate"]');
+ click('[data-action="editor-group"][data-id="bamboo"]');
+ const stack='[data-action="unstore-object"][data-stored-kind="'+type+'"]';
+ const count=()=>doc.querySelector(stack+' .ed-storage-count')?.textContent;
+ assert.equal(doc.querySelectorAll(stack).length,1);
+ assert.equal(count(),'×10');
+ click(stack);assert.equal(scene.restorePreview.id,first.id);
+ click('[data-action="cancel-layout"]');assert.equal(count(),'×10');
+ click(stack);failed=true;click('[data-action="restore-object-save"]');failed=false;
+ assert.equal(D.records(getState()).filter(p=>D.typeOf(p.id)===type&&p.stored).length,10);
+ click('[data-action="restore-object-save"]');
+ assert.equal(count(),'×9');
+ assert.ok(D.records(saved).some(p=>p.id===first.id&&!p.stored));
+ assert.equal(F.Sunlight.balance(saved),balance);
+ click('[data-patch="'+first.id+'"]');click('[data-action="store-object"]');
+ assert.equal(count(),'×10');
+ const roundTrip=F.clone(saved);
+ importSave(roundTrip);
+ click('[data-tab="decorate"]');click('[data-action="editor-group"][data-id="bamboo"]');
+ assert.equal(count(),'×10');
+ importSave(initialSave);
+ console.log('PASS: ten stored bamboo decorations share one card and retain individual placement and saved counts');
+}
+{
  const garden=F.clone(initialSave),R=F.World.Reeds;
  F.World.openLake(garden);
  garden.sunlight.balance=28;

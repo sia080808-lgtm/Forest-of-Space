@@ -1968,21 +1968,19 @@ function editThumb(kind,id){
  return '<span class="ed-thumb" aria-hidden="true" style="background-position:'+((index%4)*100/3)+'% '+(Math.floor(index/4)*50)+'%"></span>';
 }
 function editorCard({id,name,kind,action,kept,count,stage,stageLabel},selected){
- const group=count!==undefined;
- const summary=group?' aria-label="'+escape(name+' · '+stageLabel+' '+count+'개 보관 중, 한 개 꺼내기')+'" data-stored-kind="'+kind+'" data-growth-stage="'+stage+'"':'';
- return '<button class="ed-card'+(kept?' kept':'')+(group?' ed-storage-stage-'+stage:'')+'" '+(action?'data-action="'+action+'" data-id':'data-patch')+'="'+id
-  +'"'+(!action?' aria-pressed="'+selected+'"':'')+summary+'>'+(kept?'<small>'+(group?'×'+count:'보관 중')+'</small>':'')
+ const growth=stage!==undefined;
+ const summary=kept?' aria-label="'+escape(name+(growth?' · '+stageLabel:'')+' '+count+'개 보관 중, 한 개 꺼내기')+'" data-stored-kind="'+kind+'"':'';
+ const badge=count>1||growth?'<small class="ed-storage-count">×'+count.toLocaleString('ko-KR')+'</small>':'<small>보관 중</small>';
+ return '<button class="ed-card'+(kept?' kept':'')+(growth?' ed-storage-stage-'+stage:'')+'" '+(action?'data-action="'+action+'" data-id':'data-patch')+'="'+id
+  +'"'+(!action?' aria-pressed="'+selected+'"':'')+summary+(growth?' data-growth-stage="'+stage+'"':'')+'>'+(kept?badge:'')
   +editThumb(kind,id)+'<span class="ed-card-name">'+escape(name)+'</span>'
-  +(group?'<span class="ed-storage-stage">'+escape(stageLabel)+'</span>':'')+'</button>';
+  +(growth?'<span class="ed-storage-stage">'+escape(stageLabel)+'</span>':'')+'</button>';
 }
 const SMALL_PLANT_STAGES=['새순','어린 포기','다 자란 포기'];
 function storedPlantCards(state){
- const W=F.World,T=F.Trees,C=ForestCreekNeighbors,groups=new Map();
- const add=(plant,kind,name,stage,labels,action='unstore-object')=>{
-  const key=kind+':'+stage,group=groups.get(key);
-  if(group)group.count++;
-  else groups.set(key,{id:plant.id,kind,name,stage,stageLabel:labels[stage],action,kept:true,count:1});
- };
+ const W=F.World,T=F.Trees,C=ForestCreekNeighbors,cards=[];
+ const add=(plant,kind,name,stage,labels,action='unstore-object')=>
+  cards.push({id:plant.id,kind,name,stage,stageLabel:labels[stage],action,kept:true});
  for(const tree of T.stored(state)){
   const kind=T.kind(tree.id);
   add(tree,kind,T.TYPES[kind].name,T.stage(tree),['묘목','어린나무','성목']);
@@ -1994,12 +1992,24 @@ function storedPlantCards(state){
   const kind=C.kind(p.id),stage=kind===C.BALSAM?C.growth(state,p).stage:2;
   add(p,kind,C.caption(p.id),stage,SMALL_PLANT_STAGES,'move-creek-prop');
  }
- return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'ko')||a.stage-b.stage);
+ return cards.sort((a,b)=>a.name.localeCompare(b.name,'ko')||a.stage-b.stage);
+}
+function groupStoredCards(cards){
+ const groups=new Map();
+ return cards.filter(card=>{
+  if(!card.kept)return true;
+  const key=[card.action,card.kind,card.stage,card.variant].join(':');
+  const first=groups.get(key);
+  if(first){first.count++;return false;}
+  card.count=1;
+  groups.set(key,card);
+  return true;
+ });
 }
 function editorCards(items){
  const objects=items.map(p=>({...p,kind:editKind(p.id)}));
  const stored=(state.objects?.stored||[]).map(p=>({
-  ...p,name:p.name+(F.Objects.isCopy(p.id)?' '+p.id.at(-1):''),kind:editKind(p.id),action:'unstore-object',kept:true
+  ...p,kind:editKind(p.id),action:'unstore-object',kept:true
  }));
  const spring=F.BambooGrove.springObject(state);
  if(spring?.stored)stored.push({...spring,kind:spring.id,action:'unstore-object',kept:true});
@@ -2011,21 +2021,21 @@ function editorCards(items){
   id:f.id,name:f.label,kind:F.Shelter.isRock(f)?'rock-shelter':'shelter',action:'edit-shelter'
  }));
  const keptShelters=state.shelters.stored.map(f=>({
-  id:f.id,name:F.Shelter.name(f),kind:F.Shelter.isRock(f)?'rock-shelter':'shelter',action:'unstore-shelter',kept:true
+  id:f.id,name:F.Shelter.name(f),kind:F.Shelter.isRock(f)?'rock-shelter':'shelter',variant:f.level,action:'unstore-shelter',kept:true
  }));
  const stream=F.World.areaOpen(state,'creek');
  const kits=F.World.streamKits(state);
- const streamItems=stream?[...F.World.streamCrossings(state),...F.World.storedStreamCrossings(state)].map(p=>({
-  id:p.id,name:'징검다리 '+(ForestWaterway.crossingIds.indexOf(p.id)+1),kind:'stream-crossing',action:'move-stream-crossing',
-  kept:F.World.storedStreamCrossings(state).some(q=>q.id===p.id)
+ const streamItems=stream?[...F.World.streamCrossings(state),...F.World.storedStreamCrossings(state).map(p=>({...p,stored:true}))].map(p=>({
+  id:p.id,name:p.stored?'징검다리':'징검다리 '+(ForestWaterway.crossingIds.indexOf(p.id)+1),kind:'stream-crossing',action:'move-stream-crossing',
+  kept:!!p.stored
  })):[];
  if(stream){
   const C=ForestCreekNeighbors,base=C.sites(state).filter(p=>C.kind(p.id)===p.id);
   const falls=F.World.streamLayout(state).objects.find(p=>p.id===C.FALL);
   streamItems.unshift({id:C.FALL,name:C.caption(C.FALL),kind:C.FALL,action:'move-creek-prop',kept:!!falls?.stored},
    ...[...base,...C.storedBanks(state).map(p=>({...p,stored:true})),...C.records(state).filter(p=>!p.stored||!C.isPlant(p.id))].map(p=>({
-    id:p.id,name:C.caption(p.id)+(C.isPurchasedId(p.id)?' '+p.id.split('-').at(-1):''),
-    kind:C.kind(p.id),action:'move-creek-prop',kept:!!p.stored
+    id:p.id,name:C.caption(p.id)+(!p.stored&&C.isPurchasedId(p.id)?' '+p.id.split('-').at(-1):''),
+    kind:C.kind(p.id),variant:C.isPurchasedId(p.id)?undefined:p.id,action:'move-creek-prop',kept:!!p.stored
    })));
  }
  if(stream)streamItems.unshift({id:'stream-kit',name:'물길 편집 · 키트 '+kits+'개',kind:'stream-kit',action:'use-stream-kit'});
@@ -2041,7 +2051,7 @@ function editorCards(items){
  }
  const first=['moss','shade','crevice','shelter-0'];
  const order=id=>first.includes(id)?first.indexOf(id):first.length;
- return cards.sort((a,b)=>order(a.id)-order(b.id));
+ return groupStoredCards(cards.sort((a,b)=>order(a.id)-order(b.id)));
 }
 function editorHeader(){
  const folded=$('editor').classList.contains('folded');
@@ -2519,7 +2529,7 @@ function renderEditor(){
  let copy='';
  if(p&&(shelf||F.Objects.COPY_KINDS.includes(type))){
   const id=shelf?F.World.SHELF_IDS.find(id=>!items.some(item=>item.id===id)):F.Objects.nextCopyId(state,p.id,scene.preview);
-  const count=cards.filter(x=>x.kind===type).length;
+  const count=cards.reduce((sum,card)=>sum+(card.kind===type?(card.count??1):0),0);
   copy='<button class="secondary" data-action="'+(shelf?'shelf-copy':'object-add')+'" '+(id?'':'disabled')+'>복사 · '+count+'/3 '+sunlightLabel(F.Sunlight.prices[type])+'</button>';
  }
  const flip=p?mirrorButton(shelf?'shelf-mirror':type==='willow'?'willow-mirror':'object-mirror',p):'';
