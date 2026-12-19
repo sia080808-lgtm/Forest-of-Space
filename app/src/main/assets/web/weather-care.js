@@ -23,8 +23,8 @@ function covered(s,q){return s.individuals.filter(h=>h.species==='neolbi'&&live(
 function host(s,p){const a=s.social?.sessions.find(a=>a.type==='CANOPY'&&a.phase==='rest'&&a.ids[1]===p.id);const h=a&&s.individuals.find(h=>h.id===a.ids[0]);return h&&live(s,h)&&N.canFit(h,p,p)?h:null;}
 function rainCover(s,q){
  if(q.species?Sh.inside(s,q):Sh.cover(s,q))return .9;
- const eaves=q.species&&Bamboo.lightRain(s)&&Bamboo.seatedBench(s,q)?.id===Bamboo.EAVES;
- return Math.max(eaves ? .76 : 0,covered(s,q).reduce((v,h)=>Math.max(v,U(h).rain),0),
+ const roof=q.species?Bamboo.seatedBench(s,q):null;
+ return Math.max(roof?.rainCover??0,covered(s,q).reduce((v,h)=>Math.max(v,U(h).rain),0),
   Obj().patchesOf(s,'shade').some(z=>Math.hypot(z.x-q.x,z.y-q.y)<.16)?.5:0,Trees.effects(s,q).rain);
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -106,7 +106,8 @@ function wind(s,p){
   const O=Obj();
   if(O.patchesOf(s,'crevice').some(z=>O.fits(s,p,z.id,p,'rest')))exposure*=.5;
  }
- const cover=Math.max(Trees.effects(s,p).wind,Ruins.windCover(s,p),Grass.windCover(s,p),Bamboo.windCover(s,p));
+ const roof=Bamboo.seatedBench(s,p);
+ const cover=Math.max(Trees.effects(s,p).wind,Ruins.windCover(s,p),Grass.windCover(s,p),Bamboo.windCover(s,p),roof?.windCover??0);
  return clamp(Math.min(exposure,outside*(1-cover)));
 }
 // Midpoint quadrature over each fixed logical patch footprint, independent of camera/FPS.

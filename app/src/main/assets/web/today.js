@@ -99,7 +99,7 @@ function liveScene(s){
  const sitter=visitor&&s.individuals.find(p=>p.active&&p.id===visitor.motion.quietLook.id);
  if(sitter){const spot=location(s,sitter);if(spot)return {id:'meadow:'+visitor.motion.quietLook.tick,
   text:pair(sitter,visitor)+' 남쪽 빈터에 잠깐 함께 앉았어요.',target:{...spot,trail:true}};}
- const resting=s.individuals.filter(p=>p.stroll?.benchWeather&&p.motion?.tick===s.worldTick&&
+ const resting=s.individuals.filter(p=>(p.stroll?.benchWeather||p.stroll?.benchRefuge)&&p.motion?.tick===s.worldTick&&
   p.motion.kind==='rest'&&Bamboo.seatedBench(s,p));
  const joined=resting.find(p=>resting.some(q=>q.id===p.stroll.benchHost&&q.stroll.bambooBench===p.stroll.bambooBench));
  if(joined){
@@ -117,7 +117,7 @@ function liveScene(s){
   text:pair(...company.friends)+(company.walk?' 대숲 공터를 나란히 걷고 있어요.':' 바위 곁 평상에 나란히 앉아 있어요.'),
   target:{point:company.point,trail:true}};
  const regional=s.individuals.find(p=>p.active&&!p.mounted&&p.stroll?.regional&&
-  !p.stroll.benchWeather&&
+  !p.stroll.benchWeather&&!p.stroll.benchRefuge&&
   World.areaOpen(s,p.stroll.areaVisit)&&p.motion?.tick===s.worldTick&&
   ['walk','slow','idle','rest'].includes(p.motion.kind));
  if(regional)return {id:'regional:'+regional.id+':'+regional.stroll.since,

@@ -246,13 +246,93 @@ test('the two movable shelters offer different weather stays and Today records a
    a.equal(s.events.filter(e=>e.text.includes(line)).length,1);
    Object.assign(s.weather,{intensity:82,wind:53});
    F.step(s);
-   a.equal(p.stroll?.bambooBench,undefined);
-   a.equal(p.objectTask?.reason,'shelterRain');
+   a.equal(B.seatedBench(s,p)?.id,B.EAVES,'the seated friend stays sheltered when the rain intensifies');
+   a.equal(p.stroll.benchRefuge,'shelterRain');
+   a.ok(F.Weather.rainCover(s,p)>=.76);
+   a.ok(F.Weather.wind(s,p)<=s.weather.wind*.31);
   }
  }
  const {s,p}=weatherBenches('storm');
- a.ok(stepUntil(s,()=>p.objectTask?.reason==='shelterRain',12));
- a.equal(p.stroll?.bambooBench,undefined);
+ a.ok(stepUntil(s,()=>p.stroll?.benchRefuge==='shelterRain',12));
+ a.equal(p.stroll.bambooBench,B.EAVES);
+});
+
+test('the nearest reachable shelter wins in the garden and at either bamboo seat',()=>{
+ for(const siteId of ['shelter',B.EAVES,B.ROCK_BENCH]){
+  const s=grove(),Bamboo=F.BambooGrove,p=s.individuals[0];
+  s.worldTick=3980;s.recruitment.nextAttempt=1e9;
+  const site=Bamboo.benchSites(s).find(q=>q.id===siteId);
+  const point=site?{x:site.x+.245,y:site.y+.084}:{x:.47,y:.38};
+  Object.assign(s.weather,{kind:'rain',intensity:76,wind:70,remaining:240,transition:0});
+  Object.assign(p,{...point,B:56,Q:0,energy:65,nutrition:55,action:'wander',nextObjectChoice:0});
+  F.step(s);
+  if(siteId==='shelter'){
+   a.equal(p.objectTask?.object,'shelter');
+   a.equal(p.shelter.facilityId,'shelter-0');
+  }else{
+   a.equal(p.stroll?.bambooBench,siteId);
+   a.equal(Bamboo.seatedBench(s,p),null);
+   F.valid(s);
+   const before=F.Weather.rainCover(s,p);
+   a.ok(stepUntil(s,()=>Bamboo.seatedBench(s,p)?.id===siteId));
+   a.ok(F.Weather.rainCover(s,p)>before);
+   a.ok(F.Weather.wind(s,p)<35);
+   const startEnergy=p.energy;
+   for(let i=0;i<12;i++)F.step(s);
+   a.ok(p.energy>startEnergy+.4,'actual sitting restores energy');
+   const reloaded=F.migrate(F.clone(s)),again=reloaded.individuals[0];
+   a.equal(Bamboo.seatedBench(reloaded,again)?.id,siteId);
+   a.ok(F.Weather.rainCover(reloaded,again)>=.68);
+   F.valid(reloaded);
+   const arrived=p.stroll.arrivedAt;
+   for(let i=0;i<52;i++)F.step(s);
+   a.equal(p.stroll.arrivedAt,arrived,'long storms keep the seated friend in the same spot');
+   a.equal(F.Objects.strollPose(s,p).pose,'sit');
+   F.storeObject(s,siteId);
+   a.notEqual(p.stroll?.bambooBench,siteId);
+   a.notEqual(Bamboo.seatedBench(s,p)?.id,siteId);
+  }
+  F.valid(s);
+ }
+});
+
+test('a full closest bench sends the third friend to another reachable shelter',()=>{
+ const {s,p,roof}=weatherBenches('storm');
+ const seats=B.benchSeats(roof);
+ const guests=seats.map((seat,i)=>{
+  const id='ridley-test-'+i;
+  return {...F.clone(p),id,personality:F.personality(id),x:seat.x,y:seat.y,
+   stroll:{...seat,regional:'bamboo-bench',areaVisit:'lower',layout:s.layoutRevision,arrivedAt:s.worldTick,
+    since:s.worldTick-5,deadline:s.worldTick+90,linger:60,benchRefuge:'shelterRain'}};
+ });
+ s.individuals.push(...guests);
+ F.step(s);
+ a.notEqual(p.stroll?.bambooBench,B.EAVES);
+ a.ok(p.stroll?.bambooBench===B.ROCK_BENCH||p.objectTask?.object==='shelter');
+ a.ok(guests.every(q=>B.seatedBench(s,q)?.id===B.EAVES));
+ F.valid(s);
+});
+
+test('friends choosing on the same tick reserve the last indoor place and a bamboo seat',()=>{
+ const s=grove(),Sh=F.Shelter,p=s.individuals[0],f=s.shelters.facilities[0];
+ s.worldTick=3980;s.recruitment.nextAttempt=1e9;
+ Object.assign(s.weather,{kind:'rain',intensity:76,wind:75,remaining:240,transition:0});
+ Object.assign(p,{x:.47,y:.38,B:56,Q:0,energy:65,nutrition:55,action:'wander',nextObjectChoice:0});
+ const add=(id,point)=>{
+  const q={...F.clone(p),...point,id,personality:F.personality(id)};
+  s.individuals.push(q);return q;
+ };
+ const second=add('ridley-z',{x:.49,y:.52});
+ for(let i=0;i<2;i++){
+  const seat=Sh.seat(s,f,p);
+  a.ok(seat);
+  const q=add('ridley-inside-'+i,seat);
+  q.shelter={phase:'restingInside',facilityId:f.id,...seat,units:Sh.units(q),since:s.worldTick,revision:f.revision};
+ }
+ F.step(s);
+ a.equal(p.shelter.facilityId,f.id);
+ a.equal(second.stroll?.bambooBench,B.EAVES);
+ F.valid(s);
 });
 
 test('a familiar walker joins the spare eaves seat, resumes its route and never sits at a stored bench',()=>{

@@ -265,7 +265,7 @@ function shelterRest(s,p,reason){
 function goalsDone(s,p,t){const n=needs(p);if(t.complete)return true;if(t.free)return t.remaining<=0;
  if(t.reason==='bundleMeal')return !Bundle().hasMeal(s,p)||n.water;
  if(t.reason==='safety')return dep('weather-care').wind(s,{...p,shelter:{phase:'outside'}})<50&&!p.wetRecovery&&!p.leafRecovery&&p.burden<40&&p.damage<10&&s.weather.wind<50;
- if(t.reason==='sleep')return !sleepTime(s,p);if(t.reason==='shelterRain')return !rainy(s);if(t.reason==='dry')return p.B<=dep('vitals').band(p).mid+2;if(t.reason==='warm'){const V=dep('vitals');return !V.isCold(s,p)||sunnyIceBreak(s,p)||
+ if(t.reason==='sleep')return !sleepTime(s,p);if(t.reason==='shelterRain')return !rainy(s)&&!(t.nearRefuge&&Bamboo.lightRain(s));if(t.reason==='dry')return p.B<=dep('vitals').band(p).mid+2;if(t.reason==='warm'){const V=dep('vitals');return !V.isCold(s,p)||sunnyIceBreak(s,p)||
   V.careActive(s,p,'warmth')&&!dep('shelter').inside(s,p)&&V.temperature(s,p).value>=V.TEMPERATURE_BAND.lo;}
  if(t.reason==='water')return !n.water;if(t.reason==='nutrition')return !n.nutrition;
  if(kindOf(t.object)==='moss')return !n.energy&&!n.mood;
@@ -1021,6 +1021,11 @@ function stormBambooGoal(s,p){
  const clearing=[Bamboo.REST,Bamboo.CLEARING].find(safe);
  return clearing?{x:clearing.x,y:clearing.y,stormLog:log.id,stormClearing:true}:null;
 }
+function openBambooSeat(s,p,q,Space){
+ return !s.individuals.some(other=>other!==p&&other.active&&!other.mounted&&
+  (other.stroll?.bambooBench===q.bambooBench&&other.stroll.bambooSeat===q.bambooSeat||
+   Space.distance(other,q)<.42*(Space.diameter(other)+Space.diameter(p))));
+}
 function bambooBenchGoal(s,p,weather,joining){
  if(s.weather.wind>=34)return null;
  const Space=dep('spatial');
@@ -1038,9 +1043,7 @@ function bambooBenchGoal(s,p,weather,joining){
  const budget=seats.some(row=>row.visit)?4:2;
  let attempts=0;
  for(const {seat:q} of seats){
-  if(Space.distance(p,q)<.08||s.individuals.some(other=>other!==p&&other.active&&!other.mounted&&
-   (other.stroll?.bambooBench===q.bambooBench&&other.stroll.bambooSeat===q.bambooSeat||
-    Space.distance(other,q)<.42*(Space.diameter(other)+Space.diameter(p)))))continue;
+  if(Space.distance(p,q)<.08||!openBambooSeat(s,p,q,Space))continue;
   if(attempts++>=budget)return null;
   if(Space.walkable(s,q,p.id)&&Space.route(s,p,q,p.id,true))return q;
  }
@@ -1074,9 +1077,53 @@ function bambooBenchCurrent(s,t){
  return seat&&Math.hypot(seat.x-t.x,seat.y-t.y)<.001;
 }
 
+const REFUGE_REASONS=new Set(['safety','shelterRain','sleep','energy']);
+function refugeNeed(s,p,n){
+ const W=dep('weather-care'),V=dep('vitals'),t=p.stroll;
+ // Check outside wind for an occupied seat so its own protection cannot end a visit.
+ const openWind=t?.benchRefuge?W.wind(s,{...p,stroll:undefined}):W.wind(s,p);
+ if(openWind>=60||(s.weather.wind>=60&&!W.host(s,p))||(t?.benchRefuge==='safety'&&s.weather.wind>=50))return 'safety';
+ if(p.B<20||p.nutrition<20)return null;
+ const lightRain=Bamboo.lightRain(s)&&V.isDay(s)&&p.B<V.band(p).hi;
+ if(lightRain?(!t||t.benchRefuge||t.bambooBench&&!t.benchWeather):rainy(s)&&rainRefuge(s,p))return 'shelterRain';
+ if(coldCall(s,p))return null;
+ if(sleepTime(s,p))return 'sleep';
+ return n.energy&&!n.water&&!n.nutrition?'energy':null;
+}
+function setBenchRefuge(s,t,reason){
+ t.benchRefuge=reason;
+ if(reason==='shelterRain'&&t.bambooBench===Bamboo.EAVES&&Bamboo.lightRain(s))t.benchWeather='rain';
+ else delete t.benchWeather;
+}
+function nearestRefuge(s,p,Space,Sh){
+ const sites=Bamboo.benchSites(s);
+ if(!sites.length)return null;
+ const seats=sites.flatMap(site=>Bamboo.benchSeats(site).map(q=>({site,q,min:Space.distance(p,q)})))
+  .sort((a,b)=>a.min-b.min);
+ let best=null;
+ for(const {site,q,min} of seats){
+  if(best&&min>=best.travel)break;
+  if(!openBambooSeat(s,p,q,Space)||
+     !World.travelSite(s,q)||!Space.walkable(s,q,p.id))continue;
+  const route=Space.route(s,p,q,p.id,true);
+  if(!route)continue;
+  const travel=route.reduce((sum,z,i)=>sum+Space.distance(i?route[i-1]:p,z),0);
+  if(!best||travel<best.travel)best={seat:{...q,regionalFace:q.x<site.x?1:-1},travel};
+ }
+ const indoor=Sh.nearestRefuge(s,p,Space,best?.travel);
+ return indoor?{indoor,travel:indoor.travel}:best;
+}
+function startBenchRefuge(s,p,seat,reason,seconds){
+ release(s,p,'replace');
+ delete p.walkPlan;delete p.shelterRequest;delete p.sleepHere;delete p.braceHere;
+ p.stroll={...seat,regional:'bamboo-bench',areaVisit:lifeArea(s,seat),layout:s.layoutRevision,since:s.worldTick,
+  deadline:s.worldTick+Math.max(18,Math.ceil(seconds*2)+8),linger:60};
+ setBenchRefuge(s,p.stroll,reason);
+ p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;
+}
 function bambooCompanionReady(s,p,held,busy,seated=false){
  const t=p?.stroll;
- return t?.bambooBench===Bamboo.ROCK_BENCH&&t.layout===s.layoutRevision&&!t.benchWeather&&
+ return t?.bambooBench===Bamboo.ROCK_BENCH&&t.layout===s.layoutRevision&&!t.benchWeather&&!t.benchRefuge&&
   p.active&&!p.mounted&&p.id!==held&&!busy.has(p.id)&&p.shelter?.phase==='outside'&&
   !p.objectTask&&!p.skill&&!p.skillHold&&!p.guideTo&&!p.shelterRequest&&!p.wetRecovery&&!p.leafRecovery&&
   p.burden<40&&p.damage<10&&Bamboo.inside(p)&&
@@ -1295,10 +1342,11 @@ function recordBambooSeat(s,p,event){
  regular[site.id]={visits:Math.min(MAX_BENCH_VISITS,(before?.visits??0)+1),x:site.x,y:site.y,at:s.worldTick};
  const Rec=dep('recruitment'),name=Rec.josa(p.name,'이','가'),target=Rec.josa(site.name,'을','를');
  const host=t.benchHost&&s.individuals.find(q=>q.id===t.benchHost&&Bamboo.seatedBench(s,q)?.id===site.id);
- if(familiar&&!moved&&!returned&&!host&&!t.benchWeather)return;
+ if(familiar&&!moved&&!returned&&!host&&!t.benchWeather&&!t.benchRefuge)return;
  const text=moved?'옮겨 둔 '+target+' 다시 찾았어요.':returned?'단골 쉼터인 '+target+' 다시 찾았어요.':
   host?site.name+'에서 '+Rec.josa(host.name,'과','와')+' 잠깐 나란히 앉았어요.':
-  t.benchWeather==='rain'&&Bamboo.lightRain(s)?'대잎 처마에서 비를 피했어요.':
+  t.benchRefuge==='safety'?site.name+'에서 바람을 피했어요.':
+  t.benchRefuge==='shelterRain'||t.benchWeather==='rain'&&Bamboo.lightRain(s)?site.name+'에서 비를 피했어요.':
   t.benchWeather==='heat'?'바위 곁 평상 그늘에서 더위를 식혔어요.':site.name+'에 앉아 잠깐 쉬었어요.';
  event(s,moved||returned?'favorite-place':'trail',name+' '+text,
   {individual:p.id,viewPoint:{x:t.x,y:t.y},region:t.areaVisit});
@@ -1523,7 +1571,7 @@ function strollPlace(s,p){
  return null;
 }
 function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null||p.objectTask||r.lake)return null;const e=t-r.arrivedAt,L=r.linger,sit=Math.max(7,L-7);
- if(e<0||e>=L-1)return {pose:'idle'};
+ if(e<0||!r.benchRefuge&&e>=L-1)return {pose:'idle'};
  const place=strollPlace(s,p);
  if(place==='bamboo-bench'){
   const face=r.regionalFace??(r.bambooSeat===0?1:-1);
@@ -1705,7 +1753,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   }
   return {kind:n>0?'drink':'idle',water:n,distance:0,...(bambooSpring&&n>0?{bambooDrink:true}:{})};
  }
- if(s.worldTick-t.arrivedAt>=t.linger){
+ if(!t.benchRefuge&&s.worldTick-t.arrivedAt>=t.linger){
   const Creek=dep('creek-neighbors');
   if(t.meadowVisit)p.lastMeadowVisit=t.meadowVisit;
   if(t.creek)Creek.rememberRest(s,p,t.creek);
@@ -1726,7 +1774,10 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   }
  }
  else if(t.creek)return {kind:'idle',distance:0,creekRestSpot:t.creek};
- else if(t.bambooBench)return {kind:'rest',distance:0};
+ else if(t.bambooBench){
+  if(Bamboo.seatedBench(s,p)&&p.energy<REST_ENERGY_LIMIT)p.energy=Math.min(REST_ENERGY_LIMIT,p.energy+rates.shelter/60);
+  return {kind:'rest',distance:0};
+ }
  return null;}
 // 0.9.4 물가에서 물 마시기 (SRS v2.33 LK-07): once the shore is open (not frozen), a thirsty friend walks to the water's edge
 // to drink when it is nearer than the spring or the spring is nearly empty. The lake never runs dry; what a friend drinks
@@ -1845,11 +1896,30 @@ function welcomeShadeOption(s,p,n){
  const q=option(s,p,id,'rest','welcomeShade',true,true);
  return q.fail?null:q;
 }
+function startObjectTask(s,p,next,rng,grade){
+ delete p.stroll;const debug=p.objectDebug;release(s,p,'replace');p.objectDebug=debug;
+ const serial=s.objects.nextSession++;
+ p.objectTask={...next,serial,since:s.worldTick,grade,remaining:12+Math.floor(rng(s,'behavior')*(next.kind==='splash'?8:12)),
+  stalled:0,deadline:s.worldTick+Math.max(10,Math.min(240,Math.ceil(next.travelSeconds)+10))};
+ p.nextObjectChoice=s.worldTick+5;
+ p.action=['drink','edgeDrink','rootDrink'].includes(next.kind)?'drink':
+  next.kind==='rest'||next.kind==='moss'?'rest':next.kind==='nutrition'?'feed':'play';
+ p.target=next.object;p.drinkCycle=next.reason==='water';
+}
 function choose(s,p,rng,offerHangout,rain,visible=false){
  if(!p.active||p.mounted)return;
  if(p.warmVisit){if(Warm.keep(s,p))return;Warm.leave(s,p);}
  const W=dep('weather-care'),Sh=dep('shelter'),V=dep('vitals'),n=needs(p);p.objectNeeds=n;
- const t=p.stroll;
+ let t=p.stroll;
+ if(t?.benchRefuge){
+  const Space=dep('spatial'),reason=refugeNeed(s,p,n);
+  if(reason&&t.layout===s.layoutRevision&&bambooBenchCurrent(s,t)&&!Space.floodSeparates(s,p,t)&&
+     !World.streamFlooded(s,t)&&!p.skill&&!p.skillHold&&!p.objectTask&&!p.shelterRequest&&!p.shelter?.facilityId&&
+     (t.arrivedAt==null?t.deadline>=s.worldTick:Bamboo.seatedBench(s,p))){
+   setBenchRefuge(s,t,reason);return;
+  }
+  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;t=null;
+ }
  if(t?.heat){
   const interrupted=t.layout!==s.layoutRevision||!heatWeather(s,p)||n.water||n.nutrition||n.energy||
    p.skill||p.skillHold||p.shelter?.facilityId||p.shelterRequest||p.objectTask||
@@ -1995,6 +2065,31 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
   if(p.guideTo.kind==='spring'?!(z?.water>=1):!(z?.W>0))delete p.guideTo;
  }
  const Space=dep('spatial');
+ if((World.areaOpen(s,'lower')||s.world.bambooBenches)&&!p.shelter?.facilityId&&!p.shelterRequest&&
+    (!p.skill&&!p.skillHold||danger)&&!(p.guideTo?.until>s.worldTick)&&!p.carriedLeaf&&
+    (s.worldTick>=(p.nextObjectChoice||0)||emergencyChange)&&
+    (!current||current.free||!valid||emergencyChange||weatherCall&&current.object!=='shelter')){
+  const reason=refugeNeed(s,p,n);
+  if(reason&&(!danger||reason==='safety')&&(reason==='safety'||!wantsDrink&&!wantsMeal)){
+   const plan=nearestRefuge(s,p,Space,Sh);
+   const seconds=plan&&plan.travel/Space.gait(p,s).speed;
+   if(plan&&reason==='energy'&&Bamboo.inside(p)){
+    const nearby=Bamboo.logs(s).filter(log=>log.run<=Bamboo.LOG.WET&&Space.distance(p,log)<.5)
+     .map(log=>option(s,p,log.id,'rest',reason,false,true))
+     .filter(q=>!q.fail&&q.travelSeconds<seconds).sort((a,b)=>a.travelSeconds-b.travelSeconds)[0];
+    if(nearby){startObjectTask(s,p,nearby,rng,grade);return;}
+   }
+   if(plan&&danger&&p.skill)dep('skills').stop(s,p);
+   if(plan?.seat){startBenchRefuge(s,p,plan.seat,reason,seconds);return;}
+   if(plan?.indoor){
+    // Book the closest reachable indoor shelter by the same rule used in the comparison.
+    startObjectTask(s,p,{...plan.indoor.door,object:'shelter',kind:'rest',reason,free:false,
+     nearRefuge:true,travelSeconds:seconds},rng,grade);
+    Sh.book(s,p,plan.indoor,Space);
+    return;
+   }
+  }
+ }
  if(!danger&&!weatherCall&&!Object.values(n).some(Boolean)&&!p.skill&&!p.skillHold&&!p.shelterRequest&&
     p.shelter?.phase==='outside'&&!sleepTime(s,p)&&(!current||current.free&&!valid)){
   if(p.stroll?.benchWeather)return;
@@ -2145,9 +2240,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
    (s.worldTick-current.since<3||next.score<(current.score??-1e3)+15))next=null;
  if(!next&&valid&&!emergencyChange){p.nextObjectChoice=s.worldTick+5;return;}
  if(next){if(current?.object===next.object&&current.kind===next.kind&&valid){current.score=next.score;if(current.reason!==next.reason){current.reason=next.reason;current.free=next.free;current.grade=grade;}   /* 0.8.5: already at the same spot for another reason (a free visit to the shelter when the heavy rain starts) keeps the spot but takes the new reason */p.nextObjectChoice=s.worldTick+5;return;}
-  delete p.stroll;const debug=p.objectDebug;release(s,p,'replace');p.objectDebug=debug;const serial=s.objects.nextSession++;
-  p.objectTask={...next,serial,since:s.worldTick,grade,remaining:12+Math.floor(rng(s,'behavior')*(next.kind==='splash'?8:12)),stalled:0,deadline:s.worldTick+Math.max(10,Math.min(240,Math.ceil(next.travelSeconds)+10))};   /* 1.1.1: no 30 s cap — from the far lakeshore the walk home takes 60~90 s, and the old cap made friends give up halfway and sleep out in the open */p.nextObjectChoice=s.worldTick+5;
-  p.action=['drink','edgeDrink','rootDrink'].includes(next.kind)?'drink':next.kind==='rest'||next.kind==='moss'?'rest':next.kind==='nutrition'?'feed':'play';p.target=next.object;p.drinkCycle=next.reason==='water';
+  startObjectTask(s,p,next,rng,grade);
  }else {
   delete p.stroll;const debug=p.objectDebug;release(s,p,'replace');p.objectDebug=debug;p.objectWait={reason:options[0]?.fail||'no_resource',object:definitions[0]?.[0]||null,since:current?.since??s.worldTick};p.action='wander';p.target=null;p.actionSeconds=5;p.nextObjectChoice=s.worldTick+5;
   // 0.9.5 (user: "케릭터들 웰케 정적으로 멈춰만 있냐"): instead of standing still until a spot frees up, a friend with
@@ -2449,6 +2542,12 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  if(p.stroll?.stormClearing&&!t)return p.stroll.arrivedAt==null?'쓰러진 줄기를 피해 대숲 빈터로 가고 있어요':'그늘 대숲 빈터에 앉아 쉬어요';
  if(p.stroll?.regional&&!t){
   const bench=Bamboo.benchDesign(p.stroll.bambooBench);
+  const refuge=p.stroll.benchRefuge;
+  if(refuge&&bench){
+   const purpose=refuge==='safety'?'바람을 피하러':refuge==='shelterRain'?'비를 피하러':'쉬러';
+   return p.stroll.arrivedAt==null?purpose+' '+bench.name+' 쪽으로 가요':
+    bench.name+(refuge==='safety'?'에서 바람을 피하고 있어요':refuge==='shelterRain'?'에서 비를 피하고 있어요':'에 앉아 기운을 회복하고 있어요');
+  }
   if(p.stroll.benchWeather==='rain'&&Bamboo.lightRain(s))return p.stroll.arrivedAt==null?
    '비를 피하러 대잎 처마로 가요':'대잎 처마에서 비를 피하고 있어요';
   if(p.stroll.benchWeather==='heat')return p.stroll.arrivedAt==null?
@@ -2616,7 +2715,10 @@ function validate(s){
     stroll?.benchNoted!==undefined&&(stroll.benchNoted!==true||stroll.regional!=='bamboo-bench'||stroll.arrivedAt==null))
    throw Error('단골 쉼터 기록을 확인해 주세요.');
   const resume=stroll?.benchResume,via=stroll?.bambooVia;
-  if(stroll?.benchWeather!==undefined&&((stroll.benchWeather==='rain'?Bamboo.EAVES:
+  if(task?.nearRefuge!==undefined&&(task.nearRefuge!==true||task.object!=='shelter'||task.kind!=='rest')||
+    stroll?.benchRefuge!==undefined&&(!REFUGE_REASONS.has(stroll.benchRefuge)||!Bamboo.isBench(stroll.bambooBench)||
+     stroll.regional!=='bamboo-bench'||stroll.bambooVia||stroll.benchResume||stroll.benchHost)||
+    stroll?.benchWeather!==undefined&&((stroll.benchWeather==='rain'?Bamboo.EAVES:
     stroll.benchWeather==='heat'?Bamboo.ROCK_BENCH:null)!==stroll.bambooBench||stroll.regional!=='bamboo-bench')||
     stroll?.benchHost!==undefined&&(!stroll.benchWeather||stroll.benchHost===p.id||!s.individuals.some(q=>q.id===stroll.benchHost))||
     resume!==undefined&&(!stroll.benchHost||!World.inside(s,resume,World.travelBounds(s))||

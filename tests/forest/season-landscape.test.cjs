@@ -56,6 +56,29 @@ test('winter ground follows stored patch snow through buildup and thaw without w
  a.equal(fx.groundSnowAt(ground(thaw),crevice),0);
 });
 
+test('shelter floor snow does not thin the outdoor snow beside the entrance',()=>{
+ const fx=require(web+'/world-effects'),s=game(),ctx=fx.canvas(1,1).getContext('2d');
+ const hut=s.patches.find(p=>p.id==='shelter');
+ const paint=(thaw=false)=>fx.groundSnow(ctx,s,F.World.bounds(s),360,576,thaw);
+ const near={x:hut.x,y:hut.y+.12},open={x:hut.x+.3,y:hut.y+.12};
+ s.worldTick=12940;
+ for(const amount of [.52,.94]){
+  for(const p of s.patches)p.snowWater=12*p.exposure*amount;
+  ++s.worldTick;
+  const equalDepth=fx.groundSnowAt(paint(),near);
+  hut.roofSnow=12*hut.exposure*.88;
+  hut.snowWater=12*hut.exposure*.12;
+  ++s.worldTick;
+  const layer=paint();
+  a.equal(fx.groundSnowAt(layer,near),equalDepth,'the roofed tile does not change the outdoor interpolation');
+  if(amount>.9){
+   a.ok(Math.abs(fx.groundSnowAt(layer,near)-fx.groundSnowAt(layer,open))<.03);
+   const earlyThaw=paint(true);
+   a.ok(Math.abs(fx.groundSnowAt(earlyThaw,near)-fx.groundSnowAt(earlyThaw,open))<.03);
+  }
+ }
+});
+
 test('snow fades beyond the outer paper and crosses the southern join while thaw exposes open soil',()=>{
  const fx=require(web+'/world-effects'),s=game(),ctx=fx.canvas(1,1).getContext('2d');
  s.world.regions=['forest','lakeshore','south'];

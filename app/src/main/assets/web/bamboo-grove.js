@@ -17,9 +17,9 @@ const REST_CLEAR=Object.freeze({rx:.17,ry:.085});
 const EAVES='bamboo-leaf-eaves',ROCK_BENCH='bamboo-rock-bench';
 // Bench contact points are measured on the painted planks at the approved camera angle.
 const BENCHES=[
- {id:EAVES,name:'대잎 처마',place:'대숲 초입',y:-.94,side:-1,width:.62,ratio:471/640,reach:1.12,
+ {id:EAVES,name:'대잎 처마',place:'대숲 초입',y:-.94,side:-1,width:.62,ratio:471/640,reach:1.12,rainCover:.76,windCover:.70,
   seats:[[.408,.680],[.593,.715]]},
- {id:ROCK_BENCH,name:'바위 곁 평상',place:'대숲 깊은 곳',y:-2.67,side:1,width:.69,ratio:402/640,reach:.94,
+ {id:ROCK_BENCH,name:'바위 곁 평상',place:'대숲 깊은 곳',y:-2.67,side:1,width:.69,ratio:402/640,reach:.94,rainCover:.68,windCover:.65,
   seats:[[.421,.765],[.582,.795]]}
 ];
 const SIDES=World.MAP_SIDES;
@@ -126,7 +126,7 @@ function benchSeats(site){
 function seatedBench(s,p){
  const t=p.stroll;
  if(!p.active||p.mounted||!t?.bambooBench||t.arrivedAt==null||t.layout!==s.layoutRevision||
-    s.worldTick-t.arrivedAt>=t.linger||p.objectTask||p.shelter?.facilityId)return null;
+    !t.benchRefuge&&s.worldTick-t.arrivedAt>=t.linger||p.objectTask||p.shelter?.facilityId)return null;
  const site=benchSites(s).find(q=>q.id===t.bambooBench);
  const seat=site&&benchSeats(site)[t.bambooSeat];
  return seat&&Math.hypot(seat.x-p.x,(seat.y-p.y)*1.6)<.022?site:null;
