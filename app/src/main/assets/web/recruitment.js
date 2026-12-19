@@ -308,6 +308,8 @@ function germinate(s,id,personality,event){
  while(s.individuals.some(p=>p.id==='spore-'+n))n++;
  const child=makePet(s,parent.species,'spore-'+n,personality);
  child.parentId=parent.id;child.generation=generation(parent)+1;
+ // 1.3.142: 성격은 부모에게서 온다. 어느 포자를 심느냐가 그래서 선택이 된다.
+ child.personality=personality(child.id,parent.personality);
  delete parent.sporeStored;s.individuals.push(child);
  event(s,'welcome',parent.name+'의 포자에서 '+child.generation+'세 친구가 자라났어요.',{individual:child.id,arrivalWater:child.B});
  return child;

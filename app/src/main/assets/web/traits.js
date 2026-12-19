@@ -63,10 +63,17 @@ const PERSONA_KEYS=Object.freeze(['a','c','e']);
 const axis=v=>[-1,0,1].includes(v)?v:0;
 // Older saves and test fixtures may hold no personality at all; such a friend reads as all-zero.
 function persona(p){const o=p&&p.personality;return {a:axis(o&&o.a),c:axis(o&&o.c),e:axis(o&&o.e)};}
+/* 1.3.142: 가계도는 긴 문장 대신 세 축을 나란히 읽는다. 한 세대에 한 축만 움직이므로
+   부모와 견주면 무엇이 바뀌었는지 한눈에 보인다. */
+const PERSONA_LEVELS=Object.freeze({'-1':'낮음','0':'보통','1':'높음'});
+function personaAxes(p){
+ const v=persona(p);
+ return PERSONA_KEYS.map(k=>({key:k,name:PERSONA[k].name,value:v[k],level:PERSONA_LEVELS[String(v[k])]}));
+}
 function personaText(p){
  const v=persona(p),on=PERSONA_KEYS.filter(k=>v[k]!==0);
  if(!on.length)return '모난 데 없이 느긋해요';
  return on.map((k,i)=>{const side=v[k]>0?PERSONA[k].high:PERSONA[k].low;return i===on.length-1?side.end:side.join;}).join(', ');
 }
-return Object.freeze({KEYS,NAMES,HEX,WEAK,GAIN,COLD,LIGHT,RAIN,LEVELS,level,hex,of,ofPet,TANK_MOOD,TANK_MOOD_MAX,TEXT,text,PERSONA,PERSONA_KEYS,persona,personaText});
+return Object.freeze({KEYS,NAMES,HEX,WEAK,GAIN,COLD,LIGHT,RAIN,LEVELS,level,hex,of,ofPet,TANK_MOOD,TANK_MOOD_MAX,TEXT,text,PERSONA,PERSONA_KEYS,persona,personaText,personaAxes});
 });

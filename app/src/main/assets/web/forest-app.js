@@ -4,7 +4,7 @@ const F=Forest,$=id=>document.getElementById(id),escape=v=>String(v).replace(/[&
 const icons={world:'<path d="M4 15c0-6 4-9 8-9s8 3 8 9v4H4z"/><path d="M8 19v-5a4 4 0 0 1 8 0v5M12 6V3m0 2 4-2"/>',friends:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',book:'<path d="M12 6C8 3 5 4 2 5v15c4-2 7-1 10 0 3-1 6-2 10 0V5c-3-1-6-2-10 1Zm0 0v14"/>',leaf:'<path d="M12 21V10C8 4 3 4 2 4c0 8 5 11 10 8M12 15c1-8 7-10 10-10 0 7-5 11-10 10"/>',gear:'<path d="M19.391 8.939 L19.846 10.439 L21.808 10.049 L21.808 13.951 L19.846 13.561 L19.391 15.061 L19.391 15.061 L18.652 16.445 L20.315 17.556 L17.556 20.315 L16.445 18.652 L15.061 19.391 L15.061 19.391 L13.561 19.846 L13.951 21.808 L10.049 21.808 L10.439 19.846 L8.939 19.391 L8.939 19.391 L7.555 18.652 L6.444 20.315 L3.685 17.556 L5.348 16.445 L4.609 15.061 L4.609 15.061 L4.154 13.561 L2.192 13.951 L2.192 10.049 L4.154 10.439 L4.609 8.939 L4.609 8.939 L5.348 7.555 L3.685 6.444 L6.444 3.685 L7.555 5.348 L8.939 4.609 L8.939 4.609 L10.439 4.154 L10.049 2.192 L13.951 2.192 L13.561 4.154 L15.061 4.609 L15.061 4.609 L16.445 5.348 L17.556 3.685 L20.315 6.444 L18.652 7.555 L19.391 8.939 Z"/><circle cx="12" cy="12" r="3.2"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',tool:'<path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-3-.5-.5-3z"/>',arrow:'<path d="m9 5 7 7-7 7"/>',back:'<path d="m15 5-7 7 7 7"/>',expand:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',home:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',video:'<path d="M3 8h12v11H3z"/><circle cx="9" cy="13.5" r="3"/><path d="m15 12 6-3.2v9.4L15 15"/><path d="M5.5 8 6.6 5.8h3.8L11.5 8"/>',camera:'<path d="M4 8h3.2l1.8-2.2h6l1.8 2.2H20v11H4z"/><circle cx="12" cy="13.2" r="3.4"/>'};
 Object.assign(icons,{sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',moon:'<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',horizon:'<path d="M3 18h18m-14 0v-3a5 5 0 0 1 10 0v3m-5-11V5M5 10 3.6 8.6M19 10l1.4-1.4"/>'});
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[k]+'</svg>';
-const native=window.RidleyNative,KEY=F.World.STREAM_PREVIEW?'forest-of-space-stream-preview-v5':'forest-of-space-v1';let inspector=null,inspectionCamera=null,storySession=null,storySpecies='bonbon',visitReaction=null,visitTimer;let adminWho='all',hintKey='',hintUntil=0,hintAction=null,state,tab='world',selected=null,patchSelected=null,dex='species',dexRegion=null,editor=false,ready=false,storageFailed=false,foreground=!document.hidden,last=performance.now(),acc=0,lastSave=0,toastTimer,returnPage='world',pendingImport=null,facilityDraft=null;
+const native=window.RidleyNative,KEY=F.World.STREAM_PREVIEW?'forest-of-space-stream-preview-v5':'forest-of-space-v1';let inspector=null,inspectionCamera=null,storySession=null,storySpecies='bonbon',visitReaction=null,visitTimer;let adminWho='all',hintKey='',hintUntil=0,hintAction=null,state,tab='world',selected=null,patchSelected=null,dex='species',dexRegion=null,kin='friends',editor=false,ready=false,storageFailed=false,foreground=!document.hidden,last=performance.now(),acc=0,lastSave=0,toastTimer,returnPage='world',pendingImport=null,facilityDraft=null;
 function notice(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5500);}
 function rawRead(){return native?native.read():localStorage.getItem(KEY)||'';}
 function copyForTick(s){return F.Space.copyForTick(s,F.copyForTick(s));}
@@ -965,12 +965,14 @@ new MutationObserver(ms=>{if(!slides.size)return;const sel=[...slideSel].join(',
 function switchTab(next){scene.streamPreview?.cancel(false);closeSeasonShot();if(next!==tab){scene.silenceDialogue();liveHabitats.observe(state,0,null);habitatTraces.pause();}if(tab==='visit'&&next!=='visit'){if(state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;clearTimeout(visitTimer);visitReaction=null;}stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=scene.sunlightSeen=state.worldTick;scene.sunlightPulse=null;gainMark.hidden=true;$('sunlight-balance').setAttribute('aria-expanded','false');if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===(next==='detail'?returnPage:next);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();}
 // 1.2.6: choosing an item on a page (a climate card low in 설정, a friend's switch in 자세히 보기, a 도감 entry) rebuilt the page and
 // sent it back to the top. The same view keeps its scroll; a different tab, 도감 tab or friend starts at the top.
-let pageView='';function renderPage(){const page=$('page'),view=tab+'|'+(tab==='dex'?dex+'|'+(dex==='neighbors'?dexRegion??'':''):'')+'|'+(tab==='detail'?selected:''),keep=view===pageView?page.scrollTop:0;renderPageNow();pageView=view;page.scrollTop=keep;}
+let pageView='';function renderPage(){const page=$('page'),view=tab+'|'+(tab==='dex'?dex+'|'+(dex==='neighbors'?dexRegion??'':''):'')+'|'+(tab==='friends'?kin:'')+'|'+(tab==='detail'?selected:''),keep=view===pageView?page.scrollTop:0;renderPageNow();pageView=view;page.scrollTop=keep;}
 function renderPageNow(){const page=$('page'),p=state.individuals[0];
  page.classList.remove('st');page.classList.toggle('friend-detail-page',tab==='detail');
  if(tab==='visit'){renderVisit();return;}
  if(tab==='album'){renderAlbum(page);return;}
- if(tab==='friends'){page.innerHTML='<h2>함께 지내는 친구</h2><p class="sub">각자의 속도로, 같은 정원에서.</p><div class="section-title"><span>정원에서 생활 중</span><span class="badge">'+state.individuals.filter(x=>x.active).length+'명</span></div>'+state.individuals.map(x=>'<button class="friend-card" data-action="detail" data-id="'+escape(x.id)+'"><img src="'+portrait(x.species)+'" alt=""><div><h3>'+escape(x.name)+'</h3><p>'+speciesName(x)+(x.parentId?' · '+x.generation+'세':'')+' · <span data-friend-level>Lv.'+F.level(x)+'</span></p><p class="sub" data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p></div></button>').join('')+recruitmentPanel();}
+ if(tab==='friends'){const kinChips='<div class="chips">'+[['friends','함께 지내는 친구'],['kin','핏줄']].map(([key,label])=>'<button class="chip '+(key===kin?'active':'')+'" data-kin="'+key+'">'+label+'</button>').join('')+'</div>';
+  if(kin==='kin'){page.innerHTML='<h2>핏줄</h2><p class="sub">포자에서 자란 친구는 부모의 성격을 물려받고, 한 가지만 달라져요.</p>'+kinChips+kinHtml();return;}
+  page.innerHTML='<h2>함께 지내는 친구</h2><p class="sub">각자의 속도로, 같은 정원에서.</p>'+kinChips+'<div class="section-title"><span>정원에서 생활 중</span><span class="badge">'+state.individuals.filter(x=>x.active).length+'명</span></div>'+state.individuals.map(x=>'<button class="friend-card" data-action="detail" data-id="'+escape(x.id)+'"><img src="'+portrait(x.species)+'" alt=""><div><h3>'+escape(x.name)+'</h3><p>'+speciesName(x)+(x.parentId?' · '+x.generation+'세':'')+' · <span data-friend-level>Lv.'+F.level(x)+'</span></p><p class="sub" data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p></div></button>').join('')+recruitmentPanel();}
  else if(tab==='detail'){const x=state.individuals.find(x=>x.id===selected)||p;page.innerHTML='<button class="text-button" data-action="detail-back">‹ 돌아가기</button><div class="detail-hero"><img src="'+portrait(x.species)+'" alt="'+speciesName(x)+'"><h2>'+escape(x.name)+' <span class="badge" data-detail-level>Lv.'+F.level(x)+'</span></h2><p class="sub">'+speciesName(x)+' · '+F.SPECIES.find(z=>z[0]===x.species)[3]+'</p></div><div class="panel"><p data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p>'+stats(x)+'<div class="data-grid"><div><small>성장 경험</small><strong data-detail-xp>'+x.xp+' XP</strong></div><div><small>좋아하는 볕</small><strong>'+window.ForestTraits.ofPet(x).light.join('~')+'</strong></div></div>'+hangoutRow(x)+'</div>'+'<div id="spore-detail">'+sporeDetails(x)+'</div>'+hexHtml(x)+skillHtml(x)+traitHtml(x.species,x)+'<p class="sub">낮에 볕을 받아 광합성을 하면 물을 조금 쓰고 기운과 성장 경험을 얻어요. 좋아하는 밝기에서 가장 잘 자라요. 한곳에 머물러 광합성하면 꾸미기에 쓸 햇볕도 모여요.</p><button class="secondary" data-action="rename">별명 바꾸기</button><button class="secondary" data-action="roster" data-id="'+escape(x.id)+'">'+(x.active?'대기로 옮기기':'정원에 들이기')+'</button><button class="primary" data-action="find-pet">정원에서 보기</button>';}
  else if(tab==='dex'){page.innerHTML='<h2>숲의 도감</h2><p class="sub">직접 마주친 순간들을 모아요.</p><div class="chips">'+[['species','식물 친구'],['neighbors','작은 이웃'],['regions','지역 발견']].map(([key,label])=>'<button class="chip '+(key===dex?'active':'')+'" data-dex="'+key+'">'+label+'</button>').join('')+'</div>';
   if(dex==='species')page.innerHTML+='<div class="dex-grid">'+F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id)||state.individuals.some(p=>p.species===id)).map(([id,name,latin,desc])=>{const owned=state.individuals.some(p=>p.species===id);return '<button class="dex-card '+(owned?'':'locked')+'" data-action="species" data-species="'+id+'">'+(owned?'<img src="'+portrait(id)+'" data-fit="'+portrait(id)+'" alt="'+name+'">':'<div class="unknown">잎</div>')+'<div>'+name+'</div><small>'+(owned?'우리 정원의 친구':'다음 만남을 기다려요')+'</small></button>';}).join('')+'</div>';
@@ -3316,9 +3318,41 @@ function confirmNewForest(){
 function offerImport(text){if(storySession)return;carry.cancel();try{if(text.length>16*1024*1024)throw Error('백업 파일이 너무 커요.');pendingImport=F.migrate(JSON.parse(text));if(state.restartBackupSlot===undefined)delete pendingImport.restartBackupSlot;
  else pendingImport.restartBackupSlot=state.restartBackupSlot;
  dialog('백업을 불러올까요?','현재 기록을 먼저 안전 백업으로 보관한 뒤 선택한 파일로 바꿔요.',[{label:'취소',fn:closeDialog},{label:'불러오기',fn:()=>{const beforeRestore=F.clone(state);if(!beforeRestore.offline)F.pause(beforeRestore,Date.now());if(!write(beforeRestore)||!archive(beforeRestore)){notice('현재 기록을 백업하지 못해 복원을 멈췄어요.');return;}const next=F.clone(pendingImport);if(next.offline)F.resume(next);F.Recruitment.close(next);if(!write(next)){notice('저장하지 못했어요. 원래 기록을 유지해요.');return;}state=next;storageFailed=false;closeDialog();switchTab('world');targets();update();notice('기록을 불러왔어요.');}}]);}catch(e){notice('복원하지 않았어요. '+e.message);}}
+/* 1.3.142: 핏줄 보기. 포자에서 자란 친구는 부모의 세 축을 그대로 받고 한 축만 달라지므로,
+   세대를 들여써서 나란히 놓으면 그 한 축이 어디로 기울어 왔는지 한 화면에서 읽힌다.
+   부모를 넘기면 달라진 축만 '보통 → 높음'으로 적고 나머지는 지금 값만 적는다. */
+function personaLine(p,parent){
+ const T=window.ForestTraits,mine=T.personaAxes(p),up=parent?T.personaAxes(parent):null;
+ return mine.map((axis,i)=>escape(axis.name)+' '+(up&&up[i].level!==axis.level?escape(up[i].level)+' → '+escape(axis.level):escape(axis.level))).join(' · ');
+}
+function kinBranch(p,byParent,depth,seen){
+ const parent=p.parentId?state.individuals.find(x=>x.id===p.parentId):null;
+ // 저장 검사가 세대 고리를 막지만, 그리는 쪽에서 한 번 더 막아 둔다. 들여쓰기는 좁은 화면을 생각해 여섯 세대까지만 깊어진다.
+ if(seen.has(p.id))return '';
+ seen.add(p.id);
+ return '<div class="kin-row" style="padding-left:'+Math.min(depth,6)*16+'px"><div class="kin-name">'+(depth?'<span class="kin-mark">┗</span>':'')
+  +'<button class="text-button" data-action="detail" data-id="'+escape(p.id)+'">'+escape(p.name)+'</button>'
+  +'<span class="badge">'+(p.parentId?p.generation:1)+'세</span></div>'
+  +'<small>'+speciesName(p)+' · Lv.'+F.level(p)+(p.active?'':' · 대기')+'</small>'
+  +'<small>'+personaLine(p,parent)+'</small></div>'
+  +(byParent.get(p.id)||[]).map(child=>kinBranch(child,byParent,depth+1,seen)).join('');
+}
+function kinHtml(){
+ const all=state.individuals,byParent=new Map();
+ for(const p of all){
+  if(!p.parentId)continue;
+  const list=byParent.get(p.parentId);
+  if(list)list.push(p);else byParent.set(p.parentId,[p]);
+ }
+ const roots=all.filter(p=>!p.parentId||!all.some(x=>x.id===p.parentId));
+ if(!roots.length)return '<div class="empty">아직 친구가 없어요.</div>';
+ const note=byParent.size?'':'<p class="sub">친밀도가 가득 찬 친구에게 포자낭이 맺혀요. 포자를 심으면 그 친구 아래로 다음 세대가 이어져요.</p>';
+ const seen=new Set();
+ return note+roots.map(p=>'<section class="panel">'+kinBranch(p,byParent,0,seen)+'</section>').join('');
+}
 function sporeDetails(p){
  const r=F.Recruitment,parent=state.individuals.find(other=>other.id===p.parentId);
- const lineage=parent?'<p>부모 · '+escape(parent.name)+'</p>':'';
+ const lineage=parent?'<p>부모 · '+escape(parent.name)+'</p><p class="sub">'+personaLine(p,parent)+'</p>':'';
  if(!p.perchTree&&!r.hasSporeSac(p)&&!p.sporeStored&&!parent)return '';
  let button='';
  if(p.sporeStored)button='<button class="secondary" data-action="spore-plant" data-id="'+escape(p.id)+'" '+(state.individuals.length>=50?'disabled':'')+'>포자 심기 · '+(r.generation(p)+1)+'세 맞이하기</button>';
@@ -3852,6 +3886,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  }
  if(b.dataset.dexRegion){dexRegion=b.dataset.dexRegion;renderPage();return;}
  if(b.dataset.dex){dex=b.dataset.dex;dexRegion=null;renderPage();return;}
+ if(b.dataset.kin){kin=b.dataset.kin;renderPage();return;}
  if(b.dataset.patch){
   scene.onMove(b.dataset.patch);
   return;
