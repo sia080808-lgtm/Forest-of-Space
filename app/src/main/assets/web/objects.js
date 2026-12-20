@@ -2119,7 +2119,7 @@ function perchWeather(s,p){
  return strollWeather(s)&&!sleepTime(s,p)&&!coldCall(s,p)&&s.weather.wind<30;
 }
 function perchTarget(s,p){
- if(!p.perchTree||p.visualStage!==3||!dep('recruitment').ripeningSpore(p)||s.worldTick<(p.perchAfter||0)||!perchWeather(s,p)||
+ if(!p.perchTree||p.visualStage<dep('recruitment').SPORE_STAGE||!dep('recruitment').ripeningSpore(p)||s.worldTick<(p.perchAfter||0)||!perchWeather(s,p)||
     p.shelterRequest||p.shelter?.phase!=='outside'||p.skill||p.skillHold||p.canopyProgress||p.sleepHere||p.braceHere)return null;
  const tree=dep('trees').active(s).find(t=>t.id===p.perchTree);
  if(!tree)return null;
