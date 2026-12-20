@@ -152,7 +152,7 @@ const AREA_IDS=['forest','lakeshore','south','creek','meadow','lower'];
 function overArea(s,st){
  const per=new Map();
  for(const g of st.groups){const a=groupArea(s,g),row=per.get(a)||{};row[g.kind]=(row[g.kind]||0)+1;per.set(a,row);}
- for(const [area,row] of per){
+ for(const row of per.values()){
   if((row.ant||0)>ANT.COLONIES||(row.springtail||0)>SPRING_MAX||(row.gnat||0)>GNAT_MAX||(row.rove||0)>ROVE_MAX)return true;
   if(PESTS.filter(k=>row[k]).length>PEST_TYPES)return true;
  }
