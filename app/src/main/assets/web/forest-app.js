@@ -703,6 +703,13 @@ scene.onLeafBrush=hit=>{
 scene.onSnowTrail=hit=>{
  if(worldReplayActive()&&todayPanel.hidden)moments.snowTrail(state,hit,carry.held);
 };
+// 1.3.146: a talk that ran to its third line — the two friends were looking at the same thing — becomes friendship.
+scene.onConversation=(first,second)=>{
+ const a=state.individuals.find(p=>p.id===first),b=state.individuals.find(p=>p.id===second);
+ if(!a||!b||!Forest.Objects.awardAffinity(state,a,b))return;
+ updateToday();
+ if(lastSave&&!checkpoint(state))saveFailure();
+};
 scene.onSharedMoment=(cue,done)=>{
  if(!moments.shared(state,leafReplayOnScreen()?cue:null,done))return;
  updateToday();

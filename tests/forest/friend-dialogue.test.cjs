@@ -54,7 +54,7 @@ test('all friends have distinct authored lake lines, with individual temperament
  assert.ok(lines.every(line=>line.includes('단풍잎')));
  const quiet=Voices.candidates({species:'madi',personality:{e:-1}},'greet')[0].text;
  const outgoing=Voices.candidates({species:'madi',personality:{e:1}},'greet')[0].text;
- assert.equal(quiet,'…안녕.');
+ assert.equal(quiet,'공기가 차네.');
  assert.equal(outgoing,'어, 왔구나. 안녕.');
 });
 test('the lake listener answers the question that the other friend actually asked',()=>{
@@ -220,7 +220,7 @@ test('a close walking pair recalls a recorded shared shelf, once per rest in thi
 });
 test('a quiet listener sometimes nods after a visible greeting, with normal text in reduced motion',()=>{
  const d=Dialogue.create();
- for(const [i,t] of [0,80,160,240,320,400,480].entries()){
+ for(const [i,t] of [0,80,160,240,320,400,480,560].entries()){
   const [a,b]=passingViews();
   a.pet={...ridley,species:'bonbon'};
   const pair=[a,b],reduced=i===5;
@@ -229,7 +229,7 @@ test('a quiet listener sometimes nods after a visible greeting, with normal text
   d.gaze(t+.71,b.pet.id,null,true,reduced,null,b.pass);
   const reply=d.advance(t+1.30,pair,null,true,undefined,reduced);
   const pose=d.gaze(t+1.58,b.pet.id,null,true,reduced,null,b.pass);
-  if(i===2||i===6){
+  if(i===2||i===7){
    assert.equal(reply,null);
    assert.equal(pose.kind,'reply-nod');
    assert.ok(pose.nod>.95);
@@ -244,7 +244,7 @@ test('a quiet listener sometimes nods after a visible greeting, with normal text
 });
 test('independent walkers greet and respond while moving, with a longer pause before repeating the greeting',()=>{
  const d=Dialogue.create(),pair=passingViews();
- assert.deepEqual(d.advance(0,pair,null,true),{id:ridley.id,text:'어, 너도 여기 있네.',alpha:.01});
+ assert.deepEqual(d.advance(0,pair,null,true),{id:ridley.id,text:'어, 오랜만이네.',alpha:.01});
  d.shown(d.advance(.23,pair,null,true));
  assert.ok(d.gaze(.72,maria.id,null,true,false,null,pair[1].pass).amount>.08);
  d.advance(.93,pair,null,true);
@@ -254,7 +254,9 @@ test('independent walkers greet and respond while moving, with a longer pause be
  pair[1].pos.x=.47;
  assert.equal(d.advance(1.3,pair,null,true).id,maria.id);
  assert.equal(d.advance(1.6,pair,null,true).text,'응, 이따 봐.');
- assert.equal(d.advance(2.7,pair,null,true),null);
+ // 1.3.146: the two were looking at the same kind of thing, so one of them adds a closing line
+ assert.equal(d.advance(2.7,pair,null,true).text,'음, 그런가.');
+ assert.equal(d.advance(4.3,pair,null,true),null);
  assert.equal(d.advance(30,passingViews(),null,true),null);
  assert.equal(d.advance(80,passingViews(),null,true).id,ridley.id);
 });
@@ -262,7 +264,7 @@ test('a hurried walker acknowledges the greeting without stopping for a reply',(
  const d=Dialogue.create(),pair=passingViews();
  pair[1].pass.busy=true;
  pair[1].pass.destination='spring';
- assert.equal(d.advance(0,pair,null,true).text,'어, 너도 여기 있네.');
+ assert.equal(d.advance(0,pair,null,true).text,'어, 오랜만이네.');
  d.shown(d.advance(.23,pair,null,true));
  assert.ok(d.gaze(.72,maria.id,null,true,false,null,pair[1].pass).amount>.08);
  assert.equal(d.advance(1.3,pair,null,true),null);
@@ -272,7 +274,7 @@ test('a resting friend turns and answers a nearby walker without sharing an outi
  const resting={...friend,pos:{x:.53,y:.75},pass:null,attentive:'rest'};
  assert.equal(d.advance(0,[walker,{...resting,attentive:null}],null,true),null);
  const pair=[walker,resting];
- assert.equal(d.advance(.2,pair,null,true).text,'잠깐 쉬는 중이야?');
+ assert.equal(d.advance(.2,pair,null,true).text,'많이 걸었어?');
  d.shown(d.advance(.43,pair,null,true));
  const reaction=d.gaze(.92,friend.pet.id,null,false,false,null,null,'rest');
  assert.ok(reaction.amount>.4);
@@ -283,7 +285,7 @@ test('attention must persist while two friends linger and other activities can c
  const d=Dialogue.create(),pair=passingViews().map(v=>({...v,pass:null,attentive:'idle'}));
  assert.equal(d.advance(0,pair,null,true),null);
  assert.equal(d.advance(.4,pair,null,true),null);
- assert.equal(d.advance(.8,pair,null,true).text,'어, 너도 여기 있네.');
+ assert.equal(d.advance(.8,pair,null,true).text,'어, 오랜만이네.');
  d.shown(d.advance(1.05,pair,null,true));
  pair[1].attentive=null;
  assert.equal(d.advance(2.4,pair,null,true,undefined,true),null);
@@ -320,7 +322,7 @@ function parallelViews(){
 test('side-by-side leisure walkers need a steady stretch before an exchange, with no prompt for followers or care trips',()=>{
  const d=Dialogue.create(),pair=parallelViews();
  for(const t of [0,.2,.4])assert.equal(d.advance(t,pair,null,true),null);
- assert.equal(d.advance(.62,pair,null,true).text,'이 길로 조금 더 가 볼래?');
+ assert.equal(d.advance(.62,pair,null,true).text,'네 걸음이 빠르네.');
  d.shown(d.advance(.85,pair,null,true));
  assert.ok(d.gaze(1.3,maria.id,null,true,false,null,pair[1].pass).amount>.08);
  assert.equal(d.advance(2.2,pair,null,true).text,'응, 이 속도면 괜찮아.');
@@ -396,4 +398,68 @@ test('the optional friend speech preference validates separately from life notic
  assert.equal(migrated.settings.showFriendSpeech,false);
  s.settings.showFriendSpeech='false';
  assert.throws(()=>F.valid(s),/설정/);
+});
+
+// 1.3.146: every line of the five commonest situations carries a personality point. Length reads as liveliness,
+// the ending as caution, where it looks as warmth — so two friends of the same kind do not sound alike.
+test('1.3.146: a personality point picks the line, and species keep their own words',()=>{
+ const say=(species,personality,intent)=>Voices.candidates({species,personality},intent)[0].text;
+ for(const [species] of F.SPECIES)for(const intent of ['rest','walk','greet','askRest','walkTogether']){
+  const lively=say(species,{a:1,c:-1,e:0},intent),quiet=say(species,{a:-1,c:-1,e:-1},intent);
+  assert.notEqual(lively,quiet,species+' '+intent);
+  assert.ok(lively.length<quiet.length,species+' '+intent+': the lively friend says it shorter');
+ }
+ // The same personality in ten friends still sounds like ten friends.
+ for(const intent of ['rest','greet','askRest']){
+  const lines=F.SPECIES.map(([species])=>say(species,{a:1,c:0,e:1},intent));
+  assert.equal(new Set(lines).size,F.SPECIES.length,intent);
+ }
+ const careful=say('bosong',{a:-1,c:1,e:0},'askRest'),warm=say('bosong',{a:0,c:0,e:1},'askRest');
+ assert.match(careful,/려나|인가|\?$/);
+ assert.notEqual(careful,warm);
+});
+test('1.3.146: warmth speaks first and caution listens',()=>{
+ const walker=(id,species,personality,x)=>({pet:{id,species,personality},pos:{x,y:.7},pass:{dx:x<.5?.065:-.065,dy:0}});
+ const first=(a,b)=>Dialogue.create().advance(0,[a,b],null,true).id;
+ assert.equal(first(walker('shy','ridley',{a:0,c:1,e:0},.4),walker('open','maria',{a:0,c:0,e:0},.58)),'open');
+ assert.equal(first(walker('open','ridley',{a:0,c:0,e:0},.4),walker('shy','maria',{a:0,c:1,e:0},.58)),'open');
+ // Warmth still outweighs caution when both are high.
+ assert.equal(first(walker('warm','ridley',{a:0,c:1,e:1},.4),walker('plain','maria',{a:0,c:0,e:0},.58)),'warm');
+});
+test('1.3.146: a talk reaches its third line when both look at the same kind of thing',()=>{
+ const walker=(id,species,personality,x)=>({pet:{id,species,personality},pos:{x,y:.7},pass:{dx:x<.5?.065:-.065,dy:0}});
+ const run=(a,b,bond)=>{
+  const d=Dialogue.create(),pair=[a,b],at=t=>d.advance(t,pair,null,true,()=>bond);
+  at(0);d.shown(at(.25));d.gaze(.72,b.pet.id,null,true,false,null,b.pass);
+  at(1.3);at(1.6);
+  const closing=at(2.7);
+  at(4.4);
+  return {closing,done:d.finished()};
+ };
+ const near=run(walker('a','ridley',{a:0,c:0,e:0},.4),walker('b','maria',{a:0,c:0,e:0},.58),0);
+ assert.ok(near.closing&&near.closing.id==='a','a close friend answers with a third line');
+ assert.deepEqual(near.done,[['a','b']],'the finished talk is handed to the app');
+ const far=run(walker('a','ridley',{a:1,c:-1,e:1},.4),walker('b','maria',{a:-1,c:1,e:-1},.58),0);
+ assert.equal(far.closing,null,'friends who look at different things just say their piece');
+ assert.equal(far.done,null);
+ // Once they have known each other a while, even the mismatched pair follows along.
+ const known=run(walker('a','ridley',{a:1,c:-1,e:1},.4),walker('b','maria',{a:-1,c:1,e:-1},.58),16);
+ assert.ok(known.closing,'a long friendship carries a talk across different temperaments');
+ assert.deepEqual(known.done,[['a','b']]);
+});
+test('1.3.146: friendship keeps a running total across pouches',()=>{
+ const s=F.create(0,7);s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ const a=s.individuals[0],b={...F.clone(a),id:'p-b',species:'bonbon',name:'b',x:.3,y:.3,active:true};
+ s.individuals.push(b);
+ for(const p of [a,b])p.visualStage=3;
+ const seen=[];
+ for(let i=0;i<26;i++){s.worldTick+=200;if(F.Objects.awardAffinity(s,a,b))seen.push([F.Objects.affinity(s,a,b),F.Objects.affinityTotal(s,a,b)]);}
+ assert.deepEqual(seen[7],[0,8],'points return to zero when the pouch is handed over');
+ assert.deepEqual(seen[8],[1,9],'the total keeps counting');
+ F.valid(s);
+ const old={...s.objects.friendships[F.Objects.pairKey(a,b)]};
+ delete old.total;
+ s.objects.friendships[F.Objects.pairKey(a,b)]=old;
+ F.valid(s);
+ assert.equal(F.Objects.affinityTotal(s,a,b),old.points,'a save from before 1.3.146 falls back to points');
 });

@@ -6646,8 +6646,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     reply:rainScene.replyAt!==null&&s.worldTick-rainScene.replyAt+fraction>=rainGesture(rainScene.companion).tap}:null;
    const talkers=shoreWatch?observers.filter(v=>!shoreWatch.reserves(v.pet.id)):observers;
    const recallAt=recallShelves?.length?(a,b,expected)=>talk.shelfRecall(s,recallShelves,a,b,expected):null;
-   this.dialogueSpeech=dialogue.advance(this.phase,talkers,rain,true,(p,q)=>Forest.Objects.affinity(s,p,q),s.settings.reducedMotion,recallAt)
+   this.dialogueSpeech=dialogue.advance(this.phase,talkers,rain,true,(p,q)=>Forest.Objects.affinityTotal(s,p,q),s.settings.reducedMotion,recallAt)
     ??shoreWatch?.speech(this.phase,id=>dialogue.watchWord(s.individuals.find(p=>p.id===id)));
+   const talked=dialogue.finished();
+   if(talked)for(const [first,second] of talked)this.onConversation?.(first,second);
   }
   const touched=dripPeople?drips.brush(this.shadeDripClock,dripFrame,dripPeople):null;
   if(touched)drips.contacts(c,touched.contacts);
