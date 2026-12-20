@@ -5013,6 +5013,26 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   for(const paint of ground)paint();
   return aboveSnow;
  }
+ decorModuleThumbnail(type){
+  const D=Forest.BambooDecor,family=D.family(type);
+  if(!family||!this.ready)return null;
+  if(family==='stone-wall'&&!this.assets.meadowWallStones||family==='fence'&&!this.assets.bambooDecor)return null;
+  const cache=this.decorModuleThumbnails??=new Map();
+  if(cache.has(type))return cache.get(type);
+  const canvas=ForestEffects.canvas(152,104),ink=canvas.getContext('2d'),w=208,h=1.6*w;
+  const point={id:type,x:canvas.width/2/w,y:canvas.height*.56/h,turn:0,flip:false};
+  const line=D.shape(point);
+  if(family==='stone-wall'){
+   const layers=[];
+   this.queueMeadowWall(ink,w,h,point,line,layers,false);
+   for(const layer of layers.sort((a,b)=>a.at-b.at))layer.paintMeadow();
+  }else if(family==='fence')this.drawJoinedFence(ink,w,h,this.assets.bambooDecor,line.ends,new Set());
+  else this.paintGroundPaths(ink,w,h,D.spec(type).region,[{line,taper:D.spec(type).variant==='end'}]);
+  const url=canvas.toDataURL?.();
+  const thumbnail=url?.startsWith('data:image/png;base64,')?url:null;
+  cache.set(type,thumbnail);
+  return thumbnail;
+ }
  traceGroundPaths(c,w,h,paths,radius){
   // Construct one continuously filled silhouette for the connected pieces. Brush width is measured
   // on the ground plane, so viewport-vertical paths and rotated curves retain the same width at a joint.

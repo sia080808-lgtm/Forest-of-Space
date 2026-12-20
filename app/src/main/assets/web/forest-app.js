@@ -1987,7 +1987,7 @@ const SHOP_BENEFITS={
  shelter:'비와 바람을 피하고 기운을 회복해요.'
 };
 const CATALOG_GROUPS=[['all','전체'],['ground','길·바닥'],['plant','식물'],['shelter','쉼터'],['object','소품']];
-const EDIT_ART=['moss','shade','crevice','shelter','rock','spring','litter','stone-shelf','rock-shelter','zelkova','willow','cherry'];
+const EDIT_ART=['moss','shade','crevice','shelter','rock','spring','litter',null,'rock-shelter','zelkova','willow','cherry'];
 const editGroup=id=>F.BambooDecor.spec(id)?'bamboo':F.Trees.kind(id)||Object.hasOwn(F.Trees.TYPES,id)?'tree':
  id==='reed'||id==='bamboo-fern'||F.World.BambooFerns.is(id)||id==='silvergrass'||id.startsWith('silvergrass-')||F.World.Reeds.is(id)||ForestCreekNeighbors.isPlant(id)?'plant':
  id==='shelter'||id==='rock-shelter'||id.startsWith('shelter-')||F.BambooGrove.isBench(id)?'shelter':'object';
@@ -2015,10 +2015,18 @@ function editorMenu(content){
  return '<button class="ed-menu secondary" data-action="editor-more" aria-label="더 많은 배치 조작" aria-expanded="'+editorMore+'">···</button>'
   +(editorMore?'<div class="ed-options">'+content+'</div>':'');
 }
+const editImageThumb=src=>'<img class="ed-thumb ed-image-thumb" src="'+escape(src)+'" alt="" draggable="false">';
 function editThumb(kind,id){
+ if(kind==='stone-shelf')return editImageThumb(scene.assets.stoneShelf?.src??ForestRegionScenery.CATALOG['south-stone-shelf'].art);
  const decor=F.BambooDecor.spec(kind);
  if(decor){
-  return '<svg class="ed-thumb ed-bamboo-frame" viewBox="'+decor.frame.join(' ')+'" aria-hidden="true"><image href="'+decor.art+'" width="'+decor.atlas[0]+'" height="'+decor.atlas[1]+'"/></svg>';
+  const painted=scene.decorModuleThumbnail(decor.type);
+  if(painted)return editImageThumb(painted);
+  const frame=F.BambooDecor.pose({id:id??kind})?.frame??decor.frame;
+  const grass=kind==='meadow-decor-sparse-grass'?scene.assets.windMeadowGrassLow:
+   kind==='meadow-decor-dense-grass'?scene.assets.windMeadowGrass:null;
+  if(grass?.src)return editImageThumb(grass.src);
+  return '<svg class="ed-thumb ed-bamboo-frame" viewBox="'+frame.join(' ')+'" aria-hidden="true"><image href="'+decor.art+'" width="'+decor.atlas[0]+'" height="'+decor.atlas[1]+'"/></svg>';
  }
  if(F.BambooGrove.isBench(kind))return '<span class="ed-thumb ed-creek-thumb" style="background-image:url('+ForestBambooPlacement.SPRITE_DIR+kind+'.webp)" aria-hidden="true"></span>';
  if(F.BambooGrove.isSpring(kind))return '<span class="ed-thumb ed-creek-thumb" style="background-image:url('+ForestBambooPlacement.SPRITE_DIR+'bamboo-spring-bed.webp)" aria-hidden="true"></span>';
