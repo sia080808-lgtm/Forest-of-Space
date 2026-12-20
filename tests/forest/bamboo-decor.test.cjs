@@ -24,8 +24,12 @@ test('opening the grove offers 17 art assets and retains three condition gates',
  a.equal(catalog.filter(p=>D.locked(initial,p.type)).length,20);
  a.equal(catalog.filter(p=>!D.locked(s,p.type)).length,17);
  a.deepEqual(catalog.filter(p=>D.locked(s,p.type)).map(p=>p.type),['rain-basin','chime','lantern'].map(type));
- const atlas=await loadImage(fs.readFileSync('app/src/main/assets/web/'+D.ART));
- for(const {frame:[x,y,w,h]} of catalog)a.ok(w>0&&h>0&&x+w<=atlas.width&&y+h<=atlas.height);
+ const atlases=new Map();
+ for(const {art,frame:[x,y,w,h]} of catalog){
+  if(!atlases.has(art))atlases.set(art,await loadImage(fs.readFileSync('app/src/main/assets/web/'+art)));
+  const atlas=atlases.get(art);
+  a.ok(w>0&&h>0&&x+w<=atlas.width&&y+h<=atlas.height);
+ }
  for(const {type:id} of catalog.filter(p=>!D.locked(s,p.type))){
   const slot=D.nextId(s,id),p=first(s,slot);
   a.ok(p,id);
@@ -82,7 +86,11 @@ test('six stored pebble sets restore at once, preserve individual poses and roll
  a.equal(placed.layoutRevision,revision+1);
  a.equal(F.Sunlight.balance(placed),balance);
  a.equal(D.records(placed).filter(p=>p.stored).length,4);
- a.deepEqual(D.records(F.migrate(placed)).filter(p=>!p.stored),points);
+ const reopened=D.records(F.migrate(placed)).filter(p=>!p.stored);
+ a.deepEqual(reopened,points);
+ const poses=reopened.map(D.pose),[atlasWidth]=D.spec(D.PEBBLES).atlas;
+ a.equal(new Set(poses.map(p=>p.frame[0])).size,6);
+ a.ok(poses.every(p=>p.frame[0]+p.frame[2]<=atlasWidth&&p.width<.16&&p.aboveSnow));
  a.throws(()=>F.planPebbleRestore(placed,points),/보유한 사물/);
 });
 

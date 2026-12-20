@@ -1,6 +1,6 @@
-# 2026-12-20 · v1.3.147 답장도 성격을 따르고, 가벼운 들르기 중에도 친구를 만난다
+# 2026-12-20 · v1.3.150 답장도 성격을 따르고, 가벼운 들르기 중에도 친구를 만난다
 
-- FOREST-REPLIES-PATHS-BONDS · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `e6daabe`(v1.3.146). Android 1.3.147 / versionCode 333.
+- FOREST-REPLIES-PATHS-BONDS · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `100aa09`(v1.3.149). Android 1.3.150 / versionCode 336.
 - 사용자가 지난 턴에 고른 세 가지를 순서대로 했다. ① 답장 대사 ② 길찾기 비용 ③ 친밀도 속도.
 
 **① 답장도 성격을 따른다**
@@ -29,10 +29,39 @@
 
 **검증**
 
-- 전체 자동 검사 **1,292개 통과**, UI 검사 통과. 새 검사 2개(`friend-dialogue` 1.3.147, `friendship` 1.3.147)는 고치기 전 코드로 돌리면 실패한다.
+- 전체 자동 검사 **1,292개 통과**, UI 검사 통과. 새 검사 2개(`friend-dialogue` 1.3.150, `friendship` 1.3.150)는 고치기 전 코드로 돌리면 실패한다.
 - 길찾기는 경로 9,270건 전수 비교로 결과 불변을 확인했다.
 - 393×800 Chromium 일반 월드 1배속에서 콘솔 오류 0.
 - Android 실기기 미검증.
+- 작업하는 동안 Codex가 v1.3.148·v1.3.149를 먼저 병합해 버전이 겹쳤다. `origin/main`을 병합하고(충돌은 버전 파일 다섯과 HANDOFF.md, 양쪽 항목을 모두 살렸다) 이 작업을 **v1.3.150 / versionCode 336**으로 올렸다.
+
+# 2026-12-20 · v1.3.149 꾸미기 썸네일과 월드 그림 맞춤
+
+- FOREST-DECOR-THUMBNAILS · Codex · `codex/decor-thumbnail-art-sync` · 기준 main `9e4ed751d0ea5c64b164547693be7f428c62adf5`(v1.3.148) · 로컬 기능 커밋 `a510bf86a38b99d412229ea81620978aa1011ef3`.
+- 돌선반은 현재 월드의 기본 에셋으로 표시한다. 흙길·마사토길·울타리·돌담은 월드 그리기 함수로 품목별 썸네일을 한 번 만들어 재사용한다. 억새 카드에는 월드에서 사용하는 낮은 포기·키 큰 포기 그림을 쓴다.
+- 작은 징검돌의 개별 배치 관리 카드와 보관함 대표 카드에 해당 보유 ID의 돌 그림을 쓴다. 상점·보관함·배치 관리가 동일한 표시 함수를 사용한다. [꾸미기 썸네일 규칙](docs/OBJECT_PLACEMENT.md#배경과-조화를-이루는-디자인-검수)에 반영했다.
+- UI 검사와 Chromium 393px 실제 꾸미기 화면에서 돌선반, 두 지역의 길, 징검돌 개별 그림과 보관함 묶음 수량을 확인했다. 저장 데이터 변경이나 콘솔 오류가 없었다. Android 1.3.149 / versionCode 335. [PR #381](https://github.com/sia080808-lgtm/Forest-of-Space/pull/381) 병합으로 공식 서명 빌드를 시작한다. Android 실기기 설치는 별도다.
+
+---
+
+# 2026-12-20 · v1.3.148 돌선반과 고사리의 잘린 경계 정리
+
+- FOREST-LEGACY-DECOR-EDGE · Codex · `codex/legacy-decor-edge-cleanup` · 기준 main `23622c94788190276dccef4cf1c4cf480b27a083`(v1.3.147) · 로컬 기능 커밋 `16dc4d25fb761d7e4e62e699f188da507183922c`.
+- 돌선반의 네 계절 그림에 남아 있던 잘린 풀, 종이색 바닥과 떨어진 조각을 제거했다. 원본 바위, 접지 그림자와 겨울 윗면의 눈은 살렸다. 기본 그림은 같은 여름 타일과 배치 좌표를 사용한다. 옛 고사리 한 종류는 사계절 모두 밑동의 직선 경계를 부드럽게 했다.
+- [필요한 검사만 실행](AI_COLLABORATION.md#필요한-검사만-실행)과 [기존 에셋의 테두리 검수](docs/OBJECT_PLACEMENT.md#배경과-조화를-이루는-디자인-검수)를 공통 규칙에 기록했다.
+- 돌선반·고사리 렌더 검사 3개 통과. 독립 Chromium 일반 월드에서 여름 노을과 겨울 눈의 기본·확대 화면을 같은 저장으로 비교했다. 돌선반 좌표와 눈 덮인 윗면, 고사리 잎의 색을 검수했다. Android 1.3.148 / versionCode 334. [PR #380](https://github.com/sia080808-lgtm/Forest-of-Space/pull/380) 병합으로 공식 서명 빌드를 시작한다. Android 실기기 설치는 별도다.
+
+---
+
+# 2026-12-20 · v1.3.147 대숲과 바람들판 길 담채화 개선
+
+- FOREST-PAINTED-PATHS · Codex · `codex/painted-forest-paths` · 기준 main `e6daabedec8f3e1d8af2e2f3c7917924eb357f11`(v1.3.146) · 로컬 기능 커밋 `66ef638e80779cdbf8093260b7bed8b0537acbd4`.
+- 승인된 세 가지 시안을 반영했다. 대숲 흙길은 직선과 곡선 조각의 윤곽을 모아 한 번에 채우며, 바람들판 마사토길은 같은 그리기 방식을 쓰고 황토색 중심과 잔모래 질감으로 폭을 드러낸다. 이전 설치의 위치와 반전, 방향이 있는 조각의 방향을 사용한다.
+- 작은 징검돌은 보유 ID마다 크기와 모양을 정한 납작한 돌 한 개로 표시한다. 대잎 처마 앞 연속 배치 안내를 완만한 곡선으로 바꿨다. 기존 저장의 ID, 좌표, 수량과 반전은 그대로 읽는다.
+- `node --test tests/forest/{bamboo-decor,meadow-decor,package}.test.cjs` 21개와 구문 검사 통과. 같은 저장의 Chromium 일반 월드에서 직선·곡선과 눈 레이어를 비교했다. 독립 검수로 모듈 편집 취소·확정, 징검돌 보관함 10개에서 6개 확정 후 4개 잔여, 재실행 후 배치 보존을 확인했다.
+- Android 1.3.147 / versionCode 333. [PR #379](https://github.com/sia080808-lgtm/Forest-of-Space/pull/379) 병합으로 공식 서명 빌드를 시작한다. Android 실기기 설치는 별도다.
+
+---
 
 # 2026-12-20 · v1.3.146 성격이 말투가 되고, 통한 대화가 친밀도가 된다
 

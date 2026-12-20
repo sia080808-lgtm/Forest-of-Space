@@ -1987,7 +1987,7 @@ const SHOP_BENEFITS={
  shelter:'비와 바람을 피하고 기운을 회복해요.'
 };
 const CATALOG_GROUPS=[['all','전체'],['ground','길·바닥'],['plant','식물'],['shelter','쉼터'],['object','소품']];
-const EDIT_ART=['moss','shade','crevice','shelter','rock','spring','litter','stone-shelf','rock-shelter','zelkova','willow','cherry'];
+const EDIT_ART=['moss','shade','crevice','shelter','rock','spring','litter',null,'rock-shelter','zelkova','willow','cherry'];
 const editGroup=id=>F.BambooDecor.spec(id)?'bamboo':F.Trees.kind(id)||Object.hasOwn(F.Trees.TYPES,id)?'tree':
  id==='reed'||id==='bamboo-fern'||F.World.BambooFerns.is(id)||id==='silvergrass'||id.startsWith('silvergrass-')||F.World.Reeds.is(id)||ForestCreekNeighbors.isPlant(id)?'plant':
  id==='shelter'||id==='rock-shelter'||id.startsWith('shelter-')||F.BambooGrove.isBench(id)?'shelter':'object';
@@ -2015,10 +2015,18 @@ function editorMenu(content){
  return '<button class="ed-menu secondary" data-action="editor-more" aria-label="더 많은 배치 조작" aria-expanded="'+editorMore+'">···</button>'
   +(editorMore?'<div class="ed-options">'+content+'</div>':'');
 }
+const editImageThumb=src=>'<img class="ed-thumb ed-image-thumb" src="'+escape(src)+'" alt="" draggable="false">';
 function editThumb(kind,id){
+ if(kind==='stone-shelf')return editImageThumb(scene.assets.stoneShelf?.src??ForestRegionScenery.CATALOG['south-stone-shelf'].art);
  const decor=F.BambooDecor.spec(kind);
  if(decor){
-  return '<svg class="ed-thumb ed-bamboo-frame" viewBox="'+decor.frame.join(' ')+'" aria-hidden="true"><image href="'+decor.art+'" width="'+decor.atlas[0]+'" height="'+decor.atlas[1]+'"/></svg>';
+  const painted=scene.decorModuleThumbnail(decor.type);
+  if(painted)return editImageThumb(painted);
+  const frame=F.BambooDecor.pose({id:id??kind})?.frame??decor.frame;
+  const grass=kind==='meadow-decor-sparse-grass'?scene.assets.windMeadowGrassLow:
+   kind==='meadow-decor-dense-grass'?scene.assets.windMeadowGrass:null;
+  if(grass?.src)return editImageThumb(grass.src);
+  return '<svg class="ed-thumb ed-bamboo-frame" viewBox="'+frame.join(' ')+'" aria-hidden="true"><image href="'+decor.art+'" width="'+decor.atlas[0]+'" height="'+decor.atlas[1]+'"/></svg>';
  }
  if(F.BambooGrove.isBench(kind))return '<span class="ed-thumb ed-creek-thumb" style="background-image:url('+ForestBambooPlacement.SPRITE_DIR+kind+'.webp)" aria-hidden="true"></span>';
  if(F.BambooGrove.isSpring(kind))return '<span class="ed-thumb ed-creek-thumb" style="background-image:url('+ForestBambooPlacement.SPRITE_DIR+'bamboo-spring-bed.webp)" aria-hidden="true"></span>';
@@ -2860,6 +2868,7 @@ function renderModuleBatch(){
 function storedPebbles(){
  return F.BambooDecor.records(state).filter(p=>p.stored&&F.BambooDecor.typeOf(p.id)===F.BambooDecor.PEBBLES);
 }
+const pebbleApproach=[[-.20,.105],[-.088,.151],[.045,.182],[.175,.215],[.284,.269],[.36,.341]];
 function startPebbleBatch(){
  if(pebbleBatch)return;
  const available=storedPebbles();
@@ -2868,8 +2877,8 @@ function startPebbleBatch(){
  const eaves=F.BambooGrove.benchSites(state).find(site=>site.id===F.BambooGrove.EAVES);
  const start=eaves??F.World.BAMBOO_ENTRY;
  const guides=[];
- for(let i=0;i<Math.min(6,available.length);i++){
-  const point={...available[guides.length],x:start.x-.225+i*.10,y:start.y+.09+i*.042};
+ for(const [dx,dy] of pebbleApproach.slice(0,available.length)){
+  const point={...available[guides.length],x:start.x+dx,y:start.y+dy};
   try{guides.push(F.planPebbleRestore(state,[...guides,point]).at(-1));}catch{}
  }
  pebbleBatch=scene.decorRestoreBatch={points:[],guides,available:available.map(({id,flip})=>({id,flip})),problem:'',blocked:null};
