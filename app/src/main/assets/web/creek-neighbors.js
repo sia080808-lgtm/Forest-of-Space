@@ -48,20 +48,28 @@ const SPECIES=Object.freeze({
   guide:'비가 그치고 물이 빠지면 바위 위로 천천히 기어 나와요.'
  }
 });
-const CATALOG=Object.freeze({...HABITATS,...PLANTS,...SPECIES});
+const SEAT='creek-bank-seat',SEAT_LIFT=.014,SEAT_SECONDS=12;
+const seatArt=()=>{
+ const decor=typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor;
+ return decor.spec(decor.SUN_ROCK);
+};
+const CATALOG=Object.freeze({...HABITATS,...PLANTS,...SPECIES,[SEAT]:{name:'물가 앉음돌',width:52,pad:.028}});
 const JOURNAL_SPECIES=Object.freeze([...Object.keys(SPECIES),...Object.keys(PLANTS)]);
 const FALL='stream-fall',BALSAM='creek-touch-me-not',MILFOIL='creek-watermilfoil';
 const DECOR=Object.freeze({
  'creek-moss-log':{limit:3},
  'creek-riffle-stone':{limit:3},
+ [SEAT]:{limit:6},
  [BALSAM]:{limit:12},
  [MILFOIL]:{limit:12}
 });
 const decors=Object.keys(DECOR);
 const typeIds=new Map(decors.flatMap(key=>[[key,key],...Array.from({length:DECOR[key].limit},(_,i)=>[key+'-'+(i+1),key])]));
 const kind=id=>typeIds.get(id);
-const artKey=id=>kind(id)??id;
-const artPath=id=>'assets/forest/creek-neighbors/'+artKey(id).slice(6)+'.webp';
+const isSeat=id=>kind(id)===SEAT;
+const artKey=id=>isSeat(id)?'meadowStonework':kind(id)??id;
+const artFrame=id=>isSeat(id)?seatArt().frame:undefined;
+const artPath=id=>isSeat(id)?seatArt().art:'assets/forest/creek-neighbors/'+artKey(id).slice(6)+'.webp';
 const records=s=>s.world?.creekDecor??[];
 const storedBanks=s=>s.world?.storedCreekBanks??[];
 const flipped=(s,id)=>s.world.creekFlips?.[id]===true;
@@ -97,7 +105,7 @@ function validateDecor(s){
    !(id===FALL||Waterway.crossingIds.includes(id)||Object.hasOwn(HABITATS,id)||Array.isArray(list)&&list.some(p=>p?.id===id)))))
   throw Error('시냇가 사물 방향을 확인해 주세요.');
  if(list===undefined)return;
- if(!World.southOpen(s)||!Array.isArray(list)||list.length>28||new Set(list.map(p=>p?.id)).size!==list.length||
+ if(!World.southOpen(s)||!Array.isArray(list)||list.length>28+DECOR[SEAT].limit||new Set(list.map(p=>p?.id)).size!==list.length||
   list.some(p=>!p||!isPurchasedId(p.id)||!Number.isFinite(p.x)||p.x<Waterway.minX||p.x>Waterway.maxX||
    ![-1,1].includes(p.side)||p.stored!==undefined&&typeof p.stored!=='boolean'||p.id.startsWith(BALSAM+'-')&&(!Number.isSafeInteger(p.plantedAt)||p.plantedAt<0||p.plantedAt>s.worldTick)))
   throw Error('시냇가 꾸미기 배치를 확인해 주세요.');
@@ -125,13 +133,14 @@ const spots=new WeakMap();
 const fixedObstacles=s=>Space.obstacles(s).filter(o=>!o.id.startsWith('canopy:'));
 
 function bankSite(ground,g,id,center,normal,side,obstacles){
- const def=HABITATS[kind(id)]??{width:26,pad:.055},edge=center.r*Space.ASPECT;
+ const def=HABITATS[kind(id)]??(isSeat(id)?CATALOG[SEAT]:{width:26,pad:.055}),edge=center.r*Space.ASPECT;
  const shift=d=>({x:center.x+normal.x*d,y:center.y+normal.y*d/Space.ASPECT});
  const point=shift(side*(edge+def.pad)),water=shift(side*edge*.42);
  if(World.regionAt(ground,point)!=='south'||World.inStream(ground,point)||!World.inStream(ground,water)||
   !Space.walkable(ground,point,undefined,undefined,obstacles)||
   g.fixtures.some(q=>Space.distance(q,point)<.15))return null;
- return {...point,id,water,depth:point.y,width:def.width,opacity:1,face:1};
+ return {...point,id,water,depth:point.y,width:def.width,opacity:1,face:1,
+  ...(isSeat(id)?{bankX:side*normal.x,bankY:side*normal.y,anchor:[.5,.88],discoverable:false}:{})};
 }
 
 function siteAt(ground,g,id,x,side,obstacles){
@@ -175,7 +184,7 @@ function sites(s,cached=true){
  }
  const ordered=ids.map(id=>placed.find(p=>p.id===id)).filter(Boolean);
  for(const record of records(s)){
-  if(record.stored||!HABITATS[kind(record.id)])continue;
+  if(record.stored||!HABITATS[kind(record.id)]&&!isSeat(record.id))continue;
   const point=siteAt(ground,g,record.id,record.x,record.side,obstacles);
   if(point)ordered.push(point);
  }
@@ -495,7 +504,7 @@ function strollDestination(s,p,regional=false){
  const flowers=planted(s).filter(q=>kind(q.id)===BALSAM&&
   growth(s,records(s).find(r=>r.id===q.id)).flower&&!World.streamFlooded(s,q));
  const falls=strollSafe(s,p,FALL)?waterfallBanks(s):[];
- const nearby=[...sites(s),...flowers,...falls].filter(q=>Space.distance(p,q)>=.16&&Space.distance(p,q)<=1.15)
+ const nearby=[...sites(s).filter(q=>!isSeat(q.id)),...flowers,...falls].filter(q=>Space.distance(p,q)>=.16&&Space.distance(p,q)<=1.15)
   .sort((a,b)=>Number(b.id===favoriteSite)-Number(a.id===favoriteSite)||Space.distance(p,a)-Space.distance(p,b));
  let checks=0;
  for(const site of nearby){
@@ -511,6 +520,53 @@ function strollDestination(s,p,regional=false){
   }
  }
  return null;
+}
+
+function seatWet(s,site){
+ const waterline=World.streamWaterline(s),pad=.020;
+ return !!waterline&&Waterway.contains(waterline,{x:site.x-site.bankX*pad,y:site.y-site.bankY*pad/Space.ASPECT});
+}
+function willowShade(s,point){
+ const Trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
+ return Trees.active(s).some(tree=>Trees.kind(tree.id)==='willow'&&Trees.inside(Trees.canopy(tree),point)&&
+  Trees.protection(s,tree).shade>=.08);
+}
+function seatFree(s,p,site){
+ return !s.individuals.some(other=>other!==p&&other.active&&!other.mounted&&
+  (site.id&&other.stroll?.creek===site.id&&other.stroll.layout===s.layoutRevision||
+   Space.distance(other,site)<.4*(Space.diameter(other)+Space.diameter(p))));
+}
+function seatDestination(s,p,shadeOnly=false){
+ if(!World.creekRegionPoint(s,p)||p.y<World.SOUTH_STREAM.y-.18||!strollSafe(s,p)||
+    s.worldTick<(p.creekSeatAfter??0)||!records(s).some(q=>!q.stored&&isSeat(q.id)))return null;
+ const g=World.streamGeometry(s),origin=Waterway.projection(g.main,p);
+ if(origin.d>.74)return null;
+ const bankSide=(q,a=Waterway.projection(g.main,q))=>Math.sign((q.x-a.x)*a.normal.x+(q.y-a.y)*a.normal.y*Space.ASPECT);
+ const side=bankSide(p,origin);
+ const hot=shadeOnly||Vit.temperature(s,p).value>=Vit.TEMPERATURE_BAND.hi;
+ const options=sites(s).filter(q=>isSeat(q.id)).map(q=>({q,gap:Space.distance(p,q)}))
+  .filter(({q,gap})=>gap>.08&&gap<.72&&side===bankSide(q)&&!seatWet(s,q)&&seatFree(s,p,q))
+  .map(({q,gap})=>({q,gap,shade:hot&&willowShade(s,q)}))
+  .filter(q=>!shadeOnly||q.shade).sort((a,b)=>Number(b.shade)-Number(a.shade)||a.gap-b.gap);
+ const result=options.slice(0,4).find(({q})=>Space.canStepDirectly(s,p,q));
+ return result?{x:result.q.x,y:result.q.y,creek:result.q.id,layout:s.layoutRevision}:null;
+}
+function higherBank(s,p,site){
+ const waterline=World.streamWaterline(s),dry=World.streamDryState(s);
+ if(!waterline)return null;
+ for(const d of [.14,.21,.28])for(const side of [0,-.08,.08]){
+  const point={x:site.x+site.bankX*d-site.bankY*side,
+   y:site.y+(site.bankY*d+site.bankX*side)/Space.ASPECT};
+  if(World.creekRegionPoint(s,point)&&!Waterway.contains(waterline,point)&&
+   Space.walkable(s,point,p.id)&&Space.segment(dry,p,point,p.id)&&seatFree(s,p,point))return point;
+ }
+ return null;
+}
+function kingfisherGlance(p,poses){
+ const bird=poses?.find(q=>q.id==='creek-kingfisher'&&q.age>=10.6&&q.age<=BIRD_RETURN&&q.opacity>.36&&q.water);
+ if(!bird||Space.distance(p,bird)>.62)return null;
+ const turn=Math.sign(bird.x-p.x),amount=.72*smooth((bird.age-10.6)/.35)*smooth((BIRD_RETURN-bird.age)/.45);
+ return turn&&amount>0?{side:turn,amount}:null;
 }
 
 function watchTarget(s){
@@ -529,7 +585,7 @@ function rest(s,p){
   p.shelter?.phase!=='outside'||p.guideTo||p.skill||p.skillHold||p.warmVisit||p.carriedLeaf||p.wetRecovery||
   p.leafRecovery||p.braceHere||p.sleepHere||p.restSelf||p.wetSlow||p.stroll?.firstSouth||
   p.stroll?.perch||p.stroll?.shelf||p.stroll?.board||p.stroll?.lake||p.stroll?.puddle||p.stroll?.ice||
-  p.stroll?.heat||World.streamClosed(s)||s.environment.storm||s.weather.wind>=35||
+  p.stroll?.heat||isSeat(p.stroll?.creek)||World.streamClosed(s)||s.environment.storm||s.weather.wind>=35||
   Env.precipitation(s,'rain')+Env.precipitation(s,'snow')>.08||Vit.sleepTime(s,p))return null;
  const before=p.creekRest,ongoing=before?.last===s.worldTick-1&&before.left>0;
  if(p.energy<40||p.energy>=(ongoing?LOG_REST.limit:LOG_REST.start)||
@@ -622,7 +678,7 @@ function paintYoung(c,p,w,h){
  c.restore();
 }
 function spriteBounds(p,asset){
- const height=p.width*asset.height/asset.width,[ax,ay]=p.anchor??[.5,.78];
+ const frame=artFrame(p.id),height=p.width*(frame?.[3]??asset.height)/(frame?.[2]??asset.width),[ax,ay]=p.anchor??[.5,.78];
  return [-p.width*ax,-height*ay,p.width,height];
 }
 function placeSprite(c,p,w,h){
@@ -656,9 +712,13 @@ function paint(c,p,w,h,asset){
  c.save();c.globalAlpha*=p.opacity*(p.wet?.73:1);placeSprite(c,p,w,h);
  const bounds=spriteBounds(p,asset);
  if(p.dip||p.settle)paintPreening(c,asset,bounds,p.dip??0,p.settle??0);
- else c.drawImage(asset,...bounds);
+ else c.drawImage(asset,...(artFrame(p.id)??[]),...bounds);
  c.restore();
 }
 
-return {HABITATS,PLANTS,SPECIES,JOURNAL_SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,kind,artKey,artPath,records,storedBanks,flipped,stock,nextId,isPurchasedId,isPlant,caption,growth,validateDecor,recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,placementPose,frame,observations,strollSafe,strollSite,strollDestination,watchTarget,rest,validateRest,favoriteId,rememberRest,favorite,captureMeetings,spriteBounds,placeSprite,paint};
+return {HABITATS,PLANTS,SPECIES,JOURNAL_SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,SEAT,SEAT_LIFT,SEAT_SECONDS,
+ kind,artKey,artPath,artFrame,records,storedBanks,flipped,stock,nextId,isPurchasedId,isPlant,isSeat,caption,growth,validateDecor,
+ recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,placementPose,
+ frame,observations,strollSafe,strollSite,strollDestination,seatWet,seatFree,seatDestination,higherBank,kingfisherGlance,
+ watchTarget,rest,validateRest,favoriteId,rememberRest,favorite,captureMeetings,spriteBounds,placeSprite,paint};
 });

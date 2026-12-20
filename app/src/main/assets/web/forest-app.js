@@ -1970,7 +1970,7 @@ function layoutRegion(card){
  const physical=W.regionAt(state,card);
  return editRegionLabel(physical)?physical:'forest';
 }
-const SHOP_FIRST=['moss','shade','rock','zelkova','cherry','willow','bamboo-fern','reed','stream-kit','stream-crossing','creek-moss-log','creek-riffle-stone','creek-touch-me-not','creek-watermilfoil'];
+const SHOP_FIRST=['moss','shade','rock','zelkova','cherry','willow','bamboo-fern','reed','stream-kit','stream-crossing','creek-bank-seat','creek-moss-log','creek-riffle-stone','creek-touch-me-not','creek-watermilfoil'];
 const SHOP_BENEFITS={
  moss:'물을 머금고 쉬는 친구의 기운을 채워줘요.',
  shade:'햇빛과 빗방울을 덜 맞는 그늘을 만들어요.',
@@ -1985,6 +1985,7 @@ const SHOP_BENEFITS={
  'bamboo-fern':'새순에서 어린 포기, 다 자란 포기로 자라요.',
  'creek-moss-log':'친구가 쉬고 물총새가 찾아오는 둑의 자리예요.',
  'creek-riffle-stone':'가재와 다슬기가 찾아오는 둑의 자리예요.',
+ 'creek-bank-seat':'시냇물을 바라볼 자리예요. 물이 차오르면 친구는 둑으로 올라가요.',
  'creek-touch-me-not':'마른 둑에 심으면 잎이 자라고 제철에 꽃이 피어요.',
  'creek-watermilfoil':'얕은 물에 심으면 버들치가 잎 사이에 숨어요.',
  cherry:'계절마다 꽃과 잎이 바뀌고 착생 자리가 생겨요.',
@@ -1994,7 +1995,7 @@ const CATALOG_GROUPS=[['all','전체'],['ground','길·바닥'],['plant','식물
 const EDIT_ART=['moss','shade','crevice','shelter','rock','spring','litter',null,'rock-shelter','zelkova','willow','cherry'];
 const editGroup=id=>F.BambooDecor.spec(id)?'bamboo':F.Trees.kind(id)||Object.hasOwn(F.Trees.TYPES,id)?'tree':
  id==='reed'||id==='bamboo-fern'||F.World.BambooFerns.is(id)||id==='silvergrass'||id.startsWith('silvergrass-')||F.World.Reeds.is(id)||ForestCreekNeighbors.isPlant(id)?'plant':
- id==='shelter'||id==='rock-shelter'||id.startsWith('shelter-')||F.BambooGrove.isBench(id)?'shelter':'object';
+ id==='shelter'||id==='rock-shelter'||id.startsWith('shelter-')||F.BambooGrove.isBench(id)||ForestCreekNeighbors.isSeat(id)?'shelter':'object';
 const editKind=id=>F.BambooDecor.typeOf(id)??(F.BambooGrove.isBench(id)?id:F.World.BambooFerns.is(id)?'bamboo-fern':F.World.Reeds.is(id)?'reed':F.Trees.kind(id)||(F.World.SHELF_IDS.includes(id)?'stone-shelf':F.Objects.kindOf(id)));
 function catalogGroup(type){
  const decor=F.BambooDecor.spec(type);
@@ -2043,6 +2044,10 @@ function editThumb(kind,id){
  if(kind==='silvergrass')return '<span class="ed-thumb ed-creek-thumb" style="background-image:url(assets/forest/wind-meadow-silvergrass.webp)" aria-hidden="true"></span>';
  if(kind==='fortress-ruin')return '<span class="ed-thumb ed-creek-thumb" style="background-image:url(assets/forest/'+id+'.webp)" aria-hidden="true"></span>';
  if(kind==='meadow-ruin')return '<span class="ed-thumb ed-creek-thumb" style="background-image:url(assets/forest/wind-meadow-ruined-arch.webp)" aria-hidden="true"></span>';
+ if(ForestCreekNeighbors.isSeat(kind)){
+  const art=F.BambooDecor.spec(F.BambooDecor.SUN_ROCK);
+  return '<svg class="ed-thumb ed-bamboo-frame" viewBox="'+art.frame.join(' ')+'" aria-hidden="true"><image href="'+art.art+'" width="'+art.atlas[0]+'" height="'+art.atlas[1]+'"/></svg>';
+ }
  if(ForestCreekNeighbors.kind(kind))
   return '<span class="ed-thumb ed-creek-thumb" style="background-image:url('+ForestCreekNeighbors.artPath(kind)+')" aria-hidden="true"></span>';
  const index=EDIT_ART.indexOf(kind);

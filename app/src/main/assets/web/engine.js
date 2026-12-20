@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.156', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.158', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -467,6 +467,14 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   if((p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=30)&&participants.has(p.id)){Social.cancel(s,p.id);participants.delete(p.id);}
   if(Swim.act(s,p,event)){p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}
   if(p.id===rider){p.motion.kind='rest';p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}
+  const bankRetreat=held!==p.id&&!p.mounted?Obj.creekSeatRetreat(s,p):null;
+  if(bankRetreat){
+   if(participants.has(p.id)){Social.cancel(s,p.id);participants.delete(p.id);}
+   if(p.skill)Skills.stop(s,p);
+   Object.assign(p.motion,bankRetreat);
+   p.nutrition=clamp(p.nutrition-NUTR_USE);
+   continue;
+  }
   if(held!==p.id&&!p.mounted&&World.streamClosed(s)&&World.streamFlooded(s,p)){
    if(participants.has(p.id)){Social.cancel(s,p.id);participants.delete(p.id);}
    if(p.skill)Skills.stop(s,p);

@@ -1,3 +1,13 @@
+# 2026-12-21 · v1.3.157 시냇가 물가 앉음돌
+
+- FOREST-CREEK-BANK-SEAT · Codex · 기준 main `199e8826ebd6e61bc472bf59cabeddf2bcd60f67` (v1.3.155) · [작업 브랜치](https://github.com/sia080808-lgtm/Forest-of-Space/tree/codex/creek-bank-seat) · [main과 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/creek-bank-seat).
+- 시냇가 상점에서 물가 앉음돌을 햇볕 7에 구매한다. 물가 배치, 좌우 반전, 보관과 꺼내기에 기존 시냇가 저장 경로를 사용한다. 썸네일과 월드는 같은 돌 아틀라스 영역을 쓴다.
+- 근처를 산책하는 친구가 같은 쪽 둑의 빈 돌에 앉아 12초 동안 물을 본다. 더운 날은 실제 버드나무 그늘이 닿는 자리를 먼저 고르고, 가까운 물총새가 물에 뛰어들거나 돌아올 때 잠깐 고개를 돌린다. 수위가 발밑까지 오르거나 비가 세지면 먼저 같은 쪽 마른 둑으로 걸어 올라간다. 오늘의 숲에서는 실제 착석 중에 친구에게 이동할 수 있다.
+- 시냇가·산책·오늘의 숲·패키지·렌더 관련 검사 142건과 `npm run test:ui`를 통과했다. 독립 Chromium 393×873 기본 배속에서 같은 시냇가의 착석 전후, 여름 그늘, 물총새의 비행과 시선, 양쪽 둑 대피, 구매·반전·보관·무료 복원을 확인했다. 검수 프레임은 작업 공간 `creek-bank-independent/`에 있다.
+- [PR #389](https://github.com/sia080808-lgtm/Forest-of-Space/pull/389) · 기능 커밋 `ba7733c53b98289d0d7db62c88d0ac4872309504` · Android 1.3.157 / versionCode 343. #388을 포함한 main에 맞추고 앉음돌·산책·친구 방문·포자낭·패키지 관련 검사 60건을 통과했다. main 병합 뒤 공식 서명 APK를 검증해 배포한다. Android 실기기 설치는 별도다.
+
+---
+
 # 2026-12-20 · v1.3.156 포자낭을 2단계부터, 친구가 친구를 보러 간다
 
 - FOREST-SPORE-STAGE2 · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `199e882`(v1.3.155). Android 1.3.156 / versionCode 342.

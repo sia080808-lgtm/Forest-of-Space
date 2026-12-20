@@ -748,7 +748,7 @@ test('purchased creek scenery is charged once and retains its ID and planting da
   assert.equal(Creek.records(loaded).find(p=>p.id===id).plantedAt,plantedAt);
   F.moveCreekProp(s,point,id);
  }
- assert.equal(s.sunlight.balance,start-38);
+ assert.equal(s.sunlight.balance,start-45);
  assert.ok(Creek.sites(s).some(p=>p.id==='creek-moss-log'));
  assert.ok(Creek.sites(s).some(p=>p.id==='creek-riffle-stone'));
  F.valid(s);
