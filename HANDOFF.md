@@ -1,3 +1,13 @@
+# 2026-12-20 · 대숲과 바람들판 길 담채화 개선
+
+- FOREST-PAINTED-PATHS · Codex · `codex/painted-forest-paths` · 기준 main `e6daabedec8f3e1d8af2e2f3c7917924eb357f11`(v1.3.146) · 로컬 기능 커밋 `66ef638e80779cdbf8093260b7bed8b0537acbd4`.
+- 승인된 세 가지 시안을 반영했다. 대숲 흙길은 직선과 곡선 조각의 윤곽을 모아 한 번에 채우며, 바람들판 마사토길은 같은 그리기 방식을 쓰고 황토색 중심과 잔모래 질감으로 폭을 드러낸다. 이전 설치의 위치와 반전, 방향이 있는 조각의 방향을 사용한다.
+- 작은 징검돌은 보유 ID마다 크기와 모양을 정한 납작한 돌 한 개로 표시한다. 대잎 처마 앞 연속 배치 안내를 완만한 곡선으로 바꿨다. 기존 저장의 ID, 좌표, 수량과 반전은 그대로 읽는다.
+- `node --test tests/forest/{bamboo-decor,meadow-decor,package}.test.cjs` 21개와 구문 검사 통과. 같은 저장의 Chromium 일반 월드에서 직선·곡선과 눈 레이어를 비교했다. 독립 검수로 모듈 편집 취소·확정, 징검돌 보관함 10개에서 6개 확정 후 4개 잔여, 재실행 후 배치 보존을 확인했다.
+- GitHub에서 검토할 변경이다. Android 버전 확정, main 병합, APK 및 Android 실기기 확인은 별도다.
+
+---
+
 # 2026-12-20 · v1.3.146 성격이 말투가 되고, 통한 대화가 친밀도가 된다
 
 - FOREST-VOICE-PERSONA · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `587ef99`(v1.3.145). Android 1.3.146 / versionCode 332.

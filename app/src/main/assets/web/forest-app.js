@@ -2860,6 +2860,7 @@ function renderModuleBatch(){
 function storedPebbles(){
  return F.BambooDecor.records(state).filter(p=>p.stored&&F.BambooDecor.typeOf(p.id)===F.BambooDecor.PEBBLES);
 }
+const pebbleApproach=[[-.20,.105],[-.088,.151],[.045,.182],[.175,.215],[.284,.269],[.36,.341]];
 function startPebbleBatch(){
  if(pebbleBatch)return;
  const available=storedPebbles();
@@ -2868,8 +2869,8 @@ function startPebbleBatch(){
  const eaves=F.BambooGrove.benchSites(state).find(site=>site.id===F.BambooGrove.EAVES);
  const start=eaves??F.World.BAMBOO_ENTRY;
  const guides=[];
- for(let i=0;i<Math.min(6,available.length);i++){
-  const point={...available[guides.length],x:start.x-.225+i*.10,y:start.y+.09+i*.042};
+ for(const [dx,dy] of pebbleApproach.slice(0,available.length)){
+  const point={...available[guides.length],x:start.x+dx,y:start.y+dy};
   try{guides.push(F.planPebbleRestore(state,[...guides,point]).at(-1));}catch{}
  }
  pebbleBatch=scene.decorRestoreBatch={points:[],guides,available:available.map(({id,flip})=>({id,flip})),problem:'',blocked:null};

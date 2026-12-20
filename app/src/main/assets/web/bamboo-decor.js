@@ -7,12 +7,14 @@
  const ART='assets/forest/regions/bamboo-grove/decor/placement-atlas.webp';
  const MEADOW_ART='assets/forest/regions/wind-meadow/decor/';
  const PEBBLES='bamboo-decor-pebble-path';
+ const PEBBLE_ART='assets/forest/regions/bamboo-grove/decor/stepping-stones.webp';
+ const PEBBLE_WIDTHS=[.132,.145,.128,.144,.137,.150];
  const raisedGround=new Set(['slab-path','pebble-path','twig-pile','pinecones']);
  const rows=[
   ['straight-path','곧은 흙길',3,.46,0,[33,108,274,90]],
   ['curved-path','굽은 흙길',3,.39,0,[350,47,238,190]],
   ['slab-path','넓적 디딤돌',5,.38,0,[633,70,266,150]],
-  ['pebble-path','작은 징검돌',4,.29,0,[965,67,209,149]],
+  ['pebble-path','작은 징검돌',4,.29,0,[0,0,209,149]],
   ['fence','낮은 대나무 울타리',6,.32,.77,[1239,92,259,117]],
   ['fern','어린 고사리 장식',3,.16,.22,[58,305,212,159]],
   ['bracken','고사리 군락 장식',5,.23,.37,[335,287,272,190]],
@@ -32,7 +34,9 @@
  ];
  const catalog=Object.freeze(Object.fromEntries(rows.map(([kind,name,price,width,base,frame,goal],index)=>{
   const type='bamboo-decor-'+kind;
-  return [type,Object.freeze({type,name,price,width,base,region:'lower',art:ART,atlas:[1536,1024],aboveSnow:raisedGround.has(kind),frame,index,goal,limit:index<5?24:12})];
+  const pebble=type===PEBBLES;
+  return [type,Object.freeze({type,name,price,width,base,region:'lower',art:pebble?PEBBLE_ART:ART,
+   atlas:pebble?[frame[2]*PEBBLE_WIDTHS.length,frame[3]]:[1536,1024],aboveSnow:raisedGround.has(kind),frame,index,goal,limit:index<5?24:12})];
  })));
  const meadowRows=[
   ['gravel','곧은 마사토길',3,.46,0,[13,197,337,153],'ground','gravel'],
@@ -163,7 +167,14 @@
  }
  function pose(p){
   const d=spec(p?.id);
-  return d&&{...p,name:d.name,width:d.width,height:d.width*d.frame[3]/d.frame[2]/1.6,flat:!d.base,aboveSnow:d.aboveSnow,frame:d.frame,region:d.region,art:d.art};
+  if(!d)return null;
+  let frame=d.frame,width=d.width;
+  if(d.type===PEBBLES){
+   const variant=((+p.id.slice(PEBBLES.length+1)||1)-1)%PEBBLE_WIDTHS.length;
+   width=PEBBLE_WIDTHS[variant];
+   frame=[variant*frame[2],...frame.slice(1)];
+  }
+  return {...p,name:d.name,width,height:width*frame[3]/frame[2]/1.6,flat:!d.base,aboveSnow:d.aboveSnow,frame,region:d.region,art:d.art};
  }
  function footprint(p){
   const d=spec(p?.id);
@@ -228,10 +239,10 @@
    if(!family(id)||!validTurn(turn))throw Error('조각의 방향을 확인해 주세요.');
    p.turn=turn;
   }
-  const art=pose(p),line=shape(p),boxes=footprints(p);
+  const height=d.width*d.frame[3]/d.frame[2]/1.6,line=shape(p),boxes=footprints(p);
   const corners=line?Array.from({length:13},(_,i)=>line.at(i/12)).flatMap(q=>[
    {x:q.x-.027,y:q.y-.015},{x:q.x+.027,y:q.y+.015}]):boxes.length?boxes.flatMap(box=>[{x:box.x0,y:box.y0},{x:box.x1,y:box.y1}]):[
-   {x:p.x-d.width*.36,y:p.y-art.height*.37},{x:p.x+d.width*.36,y:p.y+art.height*.32}];
+   {x:p.x-d.width*.36,y:p.y-height*.37},{x:p.x+d.width*.36,y:p.y+height*.32}];
   if(typeof p.flip!=='boolean'||![p,...corners].every(q=>usable(s,q,d.region)&&
    !blocks.some(b=>d.region==='meadow'&&String(b.id).startsWith('meadow-puddle-')&&W.inside(s,q,b))))
    throw Error(regionLabel[d.region]+' 안쪽의 마른 땅을 골라 주세요.');
