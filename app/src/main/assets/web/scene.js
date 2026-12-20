@@ -2239,13 +2239,13 @@ class ForestScene {
   for(const shelf of Forest.World.shelfDrafts(s,this.preview))this.drawShelfArt(c,shelf,w,h);
  }
  drawShelfArt(c,shelf,w,h){
-  const x=shelf.x*w-105,y=shelf.y*h-27;
+  const sx=180/570,sy=63/185;
+  const bounds=[shelf.x*w-105-90*sx,shelf.y*h-27-55*sy,750*sx,295*sy];
   if(shelf.flip){c.save();c.translate(2*shelf.x*w,0);c.scale(-1,1);}
   const atlas=this.assets.stoneShelfSeasons;
-  const sx=180/570,sy=63/185;
-  if(!this.drawStoneSeason(c,atlas,750,295,x-90*sx,y-55*sy,750*sx,295*sy,{kind:'patch',id:shelf.id})){
+  if(!this.drawStoneSeason(c,atlas,750,295,...bounds,{kind:'patch',id:shelf.id})){
    const art=this.assets.stoneShelf;
-   if(art){c.drawImage(art,x,y,180,63);this.rememberSprite(c,'patch',shelf.id,art,[x,y,180,63]);}
+   if(art){c.drawImage(art,...bounds);this.rememberSprite(c,'patch',shelf.id,art,bounds);}
   }
   if(shelf.flip)c.restore();
   this.scenery?.('south-stone-shelf',{x:shelf.x,y:shelf.y},18);
