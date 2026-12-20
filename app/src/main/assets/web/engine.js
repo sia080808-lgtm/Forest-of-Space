@@ -467,6 +467,14 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   if((p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=30)&&participants.has(p.id)){Social.cancel(s,p.id);participants.delete(p.id);}
   if(Swim.act(s,p,event)){p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}
   if(p.id===rider){p.motion.kind='rest';p.nutrition=clamp(p.nutrition-NUTR_USE);continue;}
+  const bankRetreat=held!==p.id&&!p.mounted?Obj.creekSeatRetreat(s,p):null;
+  if(bankRetreat){
+   if(participants.has(p.id)){Social.cancel(s,p.id);participants.delete(p.id);}
+   if(p.skill)Skills.stop(s,p);
+   Object.assign(p.motion,bankRetreat);
+   p.nutrition=clamp(p.nutrition-NUTR_USE);
+   continue;
+  }
   if(held!==p.id&&!p.mounted&&World.streamClosed(s)&&World.streamFlooded(s,p)){
    if(participants.has(p.id)){Social.cancel(s,p.id);participants.delete(p.id);}
    if(p.skill)Skills.stop(s,p);

@@ -1,3 +1,13 @@
+# 2026-12-21 · 시냇가 물가 앉음돌
+
+- FOREST-CREEK-BANK-SEAT · Codex · 기준 main `199e8826ebd6e61bc472bf59cabeddf2bcd60f67` (v1.3.155) · [작업 브랜치](https://github.com/sia080808-lgtm/Forest-of-Space/tree/codex/creek-bank-seat) · [main과 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/creek-bank-seat).
+- 시냇가 상점에서 물가 앉음돌을 햇볕 7에 구매한다. 물가 배치, 좌우 반전, 보관과 꺼내기에 기존 시냇가 저장 경로를 사용한다. 썸네일과 월드는 같은 돌 아틀라스 영역을 쓴다.
+- 근처를 산책하는 친구가 같은 쪽 둑의 빈 돌에 앉아 12초 동안 물을 본다. 더운 날은 실제 버드나무 그늘이 닿는 자리를 먼저 고르고, 가까운 물총새가 물에 뛰어들거나 돌아올 때 잠깐 고개를 돌린다. 수위가 발밑까지 오르거나 비가 세지면 먼저 같은 쪽 마른 둑으로 걸어 올라간다. 오늘의 숲에서는 실제 착석 중에 친구에게 이동할 수 있다.
+- 시냇가·산책·오늘의 숲·패키지·렌더 관련 검사 142건과 `npm run test:ui`를 통과했다. 독립 Chromium 393×873 기본 배속에서 같은 시냇가의 착석 전후, 여름 그늘, 물총새의 비행과 시선, 양쪽 둑 대피, 구매·반전·보관·무료 복원을 확인했다. 검수 프레임은 작업 공간 `creek-bank-independent/`에 있다.
+- 작업 범위는 기능 구현과 PR까지다. main 병합, APK 배포와 Android 실기기 검수는 대기 상태다.
+
+---
+
 # 2026-12-21 · v1.3.155 억새숲 돌문 산책과 앉음돌
 
 - Codex · `codex/meadow-arch-walk` · 기준 main `255dc9486413477c24af275e750fa22b2509a94d` (v1.3.154).

@@ -984,12 +984,15 @@ function startHeatWalk(s,p){
   p.sleepHere||p.braceHere||p.restSelf||p.damage>=10||
   t?.shelf||t?.perch||t?.ice||t?.board||t?.lake||t?.puddle||!heatWeather(s,p))return false;
  p.heatAfter=s.worldTick+HEAT_WALK.retry;
- const spot=heatDestination(s,p);
+ const Creek=dep('creek-neighbors'),seat=Creek.seatDestination(s,p,true);
+ const spot=seat??heatDestination(s,p);
  if(!spot)return false;
  if(p.objectTask)release(s,p,'interrupt');
  delete p.objectWait;delete p.walkPlan;
- p.action='rest';p.target=null;
- p.stroll={...spot,layout:s.layoutRevision,since:s.worldTick,deadline:s.worldTick+HEAT_WALK.walk,linger:HEAT_WALK.rest};
+ p.action=seat?'wander':'rest';p.target=null;
+ p.stroll={...spot,layout:s.layoutRevision,since:s.worldTick,deadline:s.worldTick+HEAT_WALK.walk,
+  linger:seat?Creek.SEAT_SECONDS:HEAT_WALK.rest};
+ if(seat)p.creekSeatAfter=s.worldTick+100;
  return true;
 }
 
@@ -1763,6 +1766,8 @@ function strollTarget(s,p,rng){const W=dep('world'),Space=dep('spatial'),b=W.acc
  const bank=W.WIND_MEADOW.bank;
  if(inMeadow(s,p)&&strollWeather(s)&&s.weather.wind<40)return meadowStrollTarget(s,p,rng);
  if(W.areaOpen(s,'meadow')&&p.y>b.y1)return Space.route(s,p,bank,p.id)?{...bank,south:true,far:true}:null;
+ const seat=dep('creek-neighbors').seatDestination(s,p);
+ if(seat&&!p.guideTo&&!p.wetRecovery&&!p.leafRecovery&&!coldCall(s,p))return seat;
  // 0.9.0: while the lake shore waits to be found, about a third of the walks head for the forest's east edge
  if(W.lakeReady?.(s)&&rng(s,'behavior')<.35){for(let i=0;i<6;i++){const q={x:W.LAKE.east+(b.x1-W.LAKE.east)*rng(s,'behavior'),y:b.y0+(b.y1-b.y0)*rng(s,'behavior')};if(Math.hypot(q.x-p.x,q.y-p.y)>=STROLL.min&&Space.walkable(s,q,p.id))return q;}}
  // 1.0.1 물가 시원함: on a summer day half of the walks go to cool off by the open lake (only when it is reachable)
@@ -1839,7 +1844,7 @@ function strollPlace(s,p){
  return null;
 }
 function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null||p.objectTask||r.lake)return null;const e=t-r.arrivedAt,L=r.linger,sit=Math.max(7,L-7);
- if(e<0||!r.benchRefuge&&!r.decorSeat&&e>=L-1)return {pose:'idle'};
+ if(e<0||!r.benchRefuge&&!r.decorSeat&&!dep('creek-neighbors').isSeat(r.creek)&&e>=L-1)return {pose:'idle'};
  const place=strollPlace(s,p);
  if(place==='meadow-decor'){
   return {pose:'sit',face:r.decorSlot===0?1:-1,place,lift:meadowSeatLift(Decor.typeOf(r.decorSeat))};
@@ -1872,6 +1877,7 @@ function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null
   const C=dep('creek-neighbors'),site=C.strollSite(s,r.creek);
   const center=C.kind(r.creek)===C.BALSAM?site:site?.water;
   const face=center&&Math.abs(center.x-p.x)>.006?(center.x<p.x?-1:1):1;
+  if(C.isSeat(r.creek)&&site)return {pose:'sit',face,place,lift:C.SEAT_LIFT};
   return {pose:C.kind(r.creek)===C.BALSAM?(e>=2&&e<7?'sniff':'look'):e<4?'look':'sit',face,place};
  }
  if(place==='shore')return {pose:e>=sit?'sit':'look',face:p.x<World.LAKE.cx?1:-1,place};
@@ -1884,10 +1890,42 @@ function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null
 function cancelCreekStroll(s,p,n){
  const t=p.stroll;
  if(!t?.creek)return false;
- if(t.layout===s.layoutRevision&&dep('creek-neighbors').strollSafe(s,p,t.creek)&&!World.streamFlooded(s,t)&&
+ const C=dep('creek-neighbors'),stone=C.isSeat(t.creek),seat=stone&&C.at(s,t.creek);
+ const seated=seat&&t.arrivedAt!=null;
+ const settledWeather=seated&&!s.environment.storm&&s.weather.wind<35&&World.streamIce(s)<.25&&
+  dep('environment').precipitation(s,'rain')<.65&&!sleepTime(s,p);
+ const available=!stone||seat&&!C.seatWet(s,seat)&&(seated||C.seatFree(s,p,seat));
+ if(t.layout===s.layoutRevision&&available&&(settledWeather||C.strollSafe(s,p,t.creek))&&!World.streamFlooded(s,t)&&
   !Object.values(n).some(Boolean)&&!coldCall(s,p)&&!safetyNeed(s,p)&&!p.shelterRequest&&
   p.shelter?.phase==='outside'&&!p.skill&&!p.skillHold)return false;
  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return true;
+}
+function planCreekSeatRetreat(s,p){
+ const t=p.stroll;
+ if(!t||t.layout!==s.layoutRevision)return null;
+ if(t.creekBankExit)return t;
+ const C=dep('creek-neighbors');
+ if(!C.isSeat(t.creek)||t.arrivedAt==null)return null;
+ const seat=C.at(s,t.creek);
+ if(!seat||!C.seatWet(s,seat)&&dep('environment').precipitation(s,'rain')<.65)return null;
+ const bank=C.higherBank(s,p,seat);
+ if(!bank)return null;
+ p.stroll={...bank,creekBankExit:true,layout:s.layoutRevision,since:s.worldTick,deadline:s.worldTick+14,linger:0};
+ delete p.walkPlan;p.action='wander';p.target=null;
+ return p.stroll;
+}
+function creekSeatRetreat(s,p){
+ const exit=planCreekSeatRetreat(s,p);
+ if(!exit)return null;
+ if(s.worldTick>exit.deadline||World.streamFlooded(s,exit)){
+  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return null;
+ }
+ // The first step may start in the newly swollen water. The goal is on the dry part of the same bank.
+ const Space=dep('spatial'),dry=World.streamDryState(s);
+ const motion=Space.travel(dry,p,exit,0,undefined,1.25,[]);
+ if(!motion.distance&&World.streamFlooded(s,p))return null;
+ if(motion.arrived){delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;}
+ return {...motion,creekBankExit:true,...(exit.since===s.worldTick?{decorStepOff:dep('creek-neighbors').SEAT_LIFT}:{})};
 }
 function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(p.objectTask||!p.active||p.mounted){delete p.stroll;return null;}
  if(t.archWalk&&t.layout!==s.layoutRevision){
@@ -2057,6 +2095,13 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
  }
  if(!t.benchRefuge&&s.worldTick-t.arrivedAt>=t.linger){
   const Creek=dep('creek-neighbors');
+  const seat=Creek.isSeat(t.creek)&&Creek.at(s,t.creek);
+  if(seat){
+   const bank=Creek.higherBank(s,p,seat);
+   delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;p.action='wander';
+   const step=bank&&dep('spatial').stepDirectly(s,p,bank);
+   return step?{...step,arrived:false,decorStepOff:Creek.SEAT_LIFT}:null;
+  }
   if(t.meadowVisit)p.lastMeadowVisit=t.meadowVisit;
   if(t.creek)Creek.rememberRest(s,p,t.creek);
   if(t.regional==='lee'){
@@ -2075,7 +2120,10 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
    p.nextObjectChoice=s.worldTick+5;
   }
  }
- else if(t.creek)return {kind:'idle',distance:0,creekRestSpot:t.creek};
+ else if(t.creek){
+  const creekSeat=dep('creek-neighbors').isSeat(t.creek);
+  return {kind:creekSeat?'rest':'idle',distance:0,creekRestSpot:t.creek,...(creekSeat?{creekSeat:true}:{})};
+ }
  else if(t.bambooBench){
   if(Bamboo.seatedBench(s,p)&&p.energy<REST_ENERGY_LIMIT)p.energy=Math.min(REST_ENERGY_LIMIT,p.energy+rates.shelter/60);
   return {kind:'rest',distance:0};
@@ -2213,6 +2261,8 @@ function startObjectTask(s,p,next,rng,grade){
 }
 function choose(s,p,rng,offerHangout,rain,visible=false){
  if(!p.active||p.mounted)return;
+ // Plan the step off the stone before weather care can replace the stroll.
+ if(planCreekSeatRetreat(s,p))return;
  if(p.warmVisit){if(Warm.keep(s,p))return;Warm.leave(s,p);}
  const W=dep('weather-care'),Sh=dep('shelter'),V=dep('vitals'),n=needs(p);p.objectNeeds=n;
  let t=p.stroll;
@@ -2535,8 +2585,9 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
       delete p.objectWait;
       p.stroll={...q,since:s.worldTick,deadline:s.worldTick+STROLL.deadline*(q.far?2.5:1),
        ...(q.meadowVisit?{layout:s.layoutRevision}:{}),
-       linger:q.shelf?SHELF_LINGER:q.creek?12:STROLL.linger+6*settled+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
+       linger:q.shelf?SHELF_LINGER:q.creek?dep('creek-neighbors').SEAT_SECONDS:STROLL.linger+6*settled+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
       if(q.archWalk){p.meadowArchAfter=s.worldTick+180;delete p.walkPlan;}
+      if(dep('creek-neighbors').isSeat(q.creek))p.creekSeatAfter=s.worldTick+100;
       const boat=dep('lily-boat');
       if(!q.meadowVisit&&!q.south&&!q.shelf&&!q.creek){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
       p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
@@ -2897,9 +2948,11 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   const own=visitRows(p.stroll.species).find(r=>r.area===p.stroll.areaVisit)||SPECIES_VISITS[p.stroll.species];
   if(own)return p.stroll.arrivedAt==null?own.going:own.there;
  }
+ if((p.stroll?.creekBankExit||p.motion?.tick===s.worldTick&&p.motion.creekBankExit)&&!t)return '시냇가에서 마른 둑으로 올라가고 있어요';
  if(p.stroll?.creek&&!t){
   const C=dep('creek-neighbors'),id=p.stroll.creek,name=C.caption(id);
   if(p.stroll.arrivedAt==null)return name+' 곁으로 산책 가고 있어요';
+  if(C.isSeat(id))return '물가 앉음돌에 앉아서 시냇물을 보고 있어요';
   if(C.kind(id)===C.BALSAM)return '꽃핀 물봉선을 가까이에서 살펴봐요';
   return id===C.FALL?'작은 폭포 곁에서 물소리를 들으며 쉬어요':name+' 곁에서 시냇물을 바라봐요';
  }
@@ -3110,6 +3163,10 @@ function validate(s){
     typeof archWalk.rest!=='boolean'||!Array.isArray(archWalk.via)||archWalk.via.length>2*ARCH_TRACE_LIMIT+2||
     archWalk.via.some(q=>!q||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!World.inside(s,q,World.MEADOW_BAND))))
    throw Error('돌문 산책 기록을 확인해 주세요.');
+  if(p.creekSeatAfter!==undefined&&(!Number.isSafeInteger(p.creekSeatAfter)||p.creekSeatAfter<0)||
+   stroll?.creekBankExit!==undefined&&(stroll.creekBankExit!==true||stroll.creek!==undefined||stroll.arrivedAt!=null||
+    !World.creekRegionPoint(s,stroll)||!Number.isSafeInteger(stroll.layout)||stroll.layout<0||stroll.layout>s.layoutRevision))
+   throw Error('시냇가 물가 앉음돌 이동 기록을 확인해 주세요.');
   if(p.windMeadowAfter!==undefined&&(!Number.isSafeInteger(p.windMeadowAfter)||p.windMeadowAfter<0)||
    stroll?.windMeadow!==undefined&&(!World.southScrollOpen(s)||![1,2,3,4,5].includes(stroll.windMeadow)||
     stroll.x!==World.WIND_MEADOW.rest.x||stroll.y!==World.WIND_MEADOW.rest.y||
@@ -3146,5 +3203,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting};
 });

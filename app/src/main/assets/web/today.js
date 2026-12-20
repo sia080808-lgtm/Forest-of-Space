@@ -116,6 +116,10 @@ function liveScene(s){
  if(company)return {id:company.id+(company.walk?':walk':':rest'),
   text:pair(...company.friends)+(company.walk?' 대숲 공터를 나란히 걷고 있어요.':' 바위 곁 평상에 나란히 앉아 있어요.'),
   target:{point:company.point,trail:true}};
+ const creekSitter=World.areaOpen(s,'creek')&&s.individuals.find(p=>p.active&&!p.mounted&&
+  p.motion?.tick===s.worldTick&&p.motion.creekSeat&&p.stroll?.arrivedAt!=null);
+ if(creekSitter)return {id:'creek-seat:'+creekSitter.id+':'+creekSitter.stroll.arrivedAt,
+  text:Recruitment.josa(creekSitter.name,'이','가')+' '+Objects.reason(s,creekSitter)+'.',target:{individual:creekSitter.id}};
  const regional=s.individuals.find(p=>p.active&&!p.mounted&&p.stroll?.regional&&
   !p.stroll.benchWeather&&!p.stroll.benchRefuge&&
   World.areaOpen(s,p.stroll.areaVisit)&&p.motion?.tick===s.worldTick&&
