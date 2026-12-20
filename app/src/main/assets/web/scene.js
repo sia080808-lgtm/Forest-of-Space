@@ -480,7 +480,7 @@ class ForestScene {
   const creek=globalThis.ForestCreekNeighbors;
   if(creek){
    o.southernWatercolor='assets/forest/southern-watercolor.webp';
-   for(const id of Object.keys(creek.CATALOG))o[id]=creek.artPath(id);
+   for(const id of Object.keys(creek.CATALOG))if(!creek.isSeat(id))o[id]=creek.artPath(id);
   }
   o.meadowButterfly='assets/forest/creatures/butterfly.png';
   o.meadowCaterpillar='assets/forest/creatures/butterfly-larva.png';
@@ -1149,7 +1149,7 @@ class ForestScene {
     target=>creek.paint(target,pose,w,h,art));
   }else{
    c.save();creek.placeSprite(c,pose,w,h);
-   this.rememberSprite(c,'creek-prop',pose.id,art,creek.spriteBounds(pose,art));
+   this.rememberSprite(c,'creek-prop',pose.id,art,creek.spriteBounds(pose,art),creek.artFrame(pose.id));
    c.restore();
   }
  }
@@ -6423,7 +6423,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    if(kind==='rest'&&p.species==='maria'&&motion?.hangout)(this.facing??={})[p.id]=Forest.World.LAKE.cx>=pos.x?1:-1;
    const carry=this.carry?.id===p.id&&this.carry.mode==='drag';
-   const decorPose=s.mode==='game'&&!carry&&p.stroll?.decorSeat&&p.stroll.arrivedAt!=null?
+   const creekSeat=creek?.isSeat(p.stroll?.creek);
+   const decorPose=s.mode==='game'&&!carry&&(p.stroll?.decorSeat||creekSeat)&&p.stroll.arrivedAt!=null?
     Forest.Objects.strollPose(s,p,s.worldTick+fraction):null;
    const strollPose=(kind==='idle'||kind==='rest'&&(p.stroll?.bambooBench||decorPose?.lift))&&s.mode==='game'?
     decorPose??Forest.Objects.strollPose?.(s,p,s.worldTick+fraction):null;
@@ -6619,7 +6620,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      {side:Math.sign(stairPeer.x-pos.x),amount:.59*softBeat(stairAge,0,.72,.28)}:null;
     const chime=sharedLive&&!s.settings.reducedMotion&&!p.skill&&!p.shelterRequest&&Forest.BambooDecor.chimeLook(s,p);
     const chimeGlance=chime&&{side:Math.sign(chime.x-pos.x),amount:.68*softBeat(time-chime.tick,0,1.8,.4)};
-    const firstLook=little?.sharedLook||mendLook||iceGlance||gobiLook||stairLook||chimeGlance||this.fishGlance(p,pos,atBank,otherLook||carpLook)||
+    const bankLook=sharedLive&&creekSeat&&decorPose?.lift&&!s.settings.reducedMotion&&creek.kingfisherGlance(pos,creekVisible);
+    const firstLook=little?.sharedLook||mendLook||iceGlance||gobiLook||stairLook||chimeGlance||bankLook||this.fishGlance(p,pos,atBank,otherLook||carpLook)||
      otherLook||carpLook||puddleLook||naturalLook||butterflyLook||cricketLook;
     const antLook=this.antCarrierLook(s,p,pos,time,!firstLook&&!little&&sharedLive&&!s.settings.reducedMotion&&free&&
      (strolling||rest)&&!motion?.hangout&&!motion?.firstLife&&!p.drinkCycle);
