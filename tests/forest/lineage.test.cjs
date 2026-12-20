@@ -269,3 +269,60 @@ test('LN-16 1.3.155 포자가 없는 2단계 친구는 착생 자리를 받아�
  assert.equal(p.stroll?.perch,undefined);
  F.valid(s);
 });
+
+test('LN-17 1.3.158 포자낭이 맺히면 스스로 나무에 올라 포자를 여물리고 2세가 대기 목록에 들어온다',()=>{
+ const Trees=F.Trees,id='cherry-1';
+ const s=start(18);
+ F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7400;
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ F.layout(s,{[id]:{x:1.65,y:1.58}});            // 사람이 하는 일은 나무를 심는 것뿐
+ const p=s.individuals[0];
+ Object.assign(p,{x:1.51,y:1.67,visualStage:2,xp:45,B:50,nutrition:50,energy:70,action:'wander',nextObjectChoice:0});
+ s.environment.windTarget=8;
+ const partner={...F.clone(p),id:'pouch-partner',active:false,perchTree:undefined,stroll:undefined};
+ s.individuals.push(partner);p.sporeSac=partner.id;
+ assert.equal(p.perchTree,undefined);
+ F.step(s);
+ assert.equal(p.perchTree,id);                   // 착생을 스스로 잡는다
+ F.valid(s);
+ p.sporeSeconds=R.SPORE_SECONDS;                 // 다 여문 순간
+ const before=s.individuals.length;
+ F.step(s);
+ assert.equal(s.individuals.length,before+1);    // 채집·발아도 사람 손 없이
+ const kid=s.individuals[s.individuals.length-1];
+ assert.equal(kid.parentId,p.id);
+ assert.equal(kid.generation,2);
+ assert.equal(kid.active,false);                 // 정원에 들이는 것만 사람 몫
+ assert.equal(R.hasSporeSac(p),false);
+ assert.equal(p.sporeStored,undefined);
+ F.valid(s);
+});
+
+test('LN-18 1.3.158 맞는 나무가 없으면 포자낭을 그대로 들고 기다린다',()=>{
+ const s=start(18);
+ F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7400;
+ const p=s.individuals[0];
+ Object.assign(p,{visualStage:2,xp:45,B:50,nutrition:50,energy:70});
+ const partner={...F.clone(p),id:'pouch-partner',active:false,perchTree:undefined,stroll:undefined};
+ s.individuals.push(partner);p.sporeSac=partner.id;
+ for(let i=0;i<40;i++)F.step(s);
+ assert.equal(p.perchTree,undefined);
+ assert.equal(R.hasSporeSac(p),true);            // 잃어버리지 않는다
+ assert.equal(s.individuals.filter(q=>q.generation>1).length,0);
+ F.valid(s);
+});
+
+test('LN-19 1.3.158 친구 기록이 가득하면 포자를 보관한 채 기다린다',()=>{
+ const s=start(18);
+ const p=s.individuals[0];
+ Object.assign(p,{visualStage:2,xp:45});
+ while(s.individuals.length<50)
+  s.individuals.push({...F.clone(p),id:'pad-'+s.individuals.length,active:false,
+   sporeSac:undefined,sporeSeconds:undefined,perchTree:undefined,stroll:undefined});
+ p.sporeStored=true;
+ F.step(s);
+ assert.equal(p.sporeStored,true);               // 사라지지 않는다
+ assert.equal(s.individuals.length,50);
+ assert.equal(F.migrate(F.clone(s)).individuals[0].sporeStored,true);  // 저장을 다시 열어도 보관한 포자가 남는다
+ F.valid(s);
+});

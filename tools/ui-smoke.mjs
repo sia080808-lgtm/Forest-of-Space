@@ -1616,12 +1616,13 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="cancel-layout"]');
  const parent=getState().individuals.find(p=>p.id===adult.id);
  parent.sporeSeconds=F.Recruitment.SPORE_SECONDS;
- click('[data-tab="friends"]');click('#page [data-action="detail"][data-id="'+parent.id+'"]');
- click('#page [data-action="spore-collect"]');
- assert.equal(saved.individuals.find(p=>p.id===parent.id).sporeStored,true);
- click('#page [data-action="spore-plant"]');
- assert.equal(saved.individuals.at(-1).parentId,parent.id);
+ F.advance(getState(),2);                                   // 다 여문 포자는 엔진이 거두어 심는다(1.3.158)
+ assert.equal(getState().individuals.at(-1).parentId,parent.id);
+ assert.equal(parent.sporeStored,undefined);
+ const kid=getState().individuals.at(-1);
+ click('[data-tab="friends"]');click('#page [data-action="detail"][data-id="'+kid.id+'"]');
  assert.match(win.document.querySelector('#spore-detail').textContent,/2세/);
+ assert.equal(win.document.querySelector('#page [data-action="spore-collect"]'),null);
  click('#page [data-action="roster"]');assert.equal(saved.individuals.at(-1).active,true);
  console.log('PASS: mountain cherry, spore collection, germination, lineage and entering the garden');
 }
