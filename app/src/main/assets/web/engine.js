@@ -651,6 +651,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  const guestPresent=!!s.recruitment.visitor;
  Rec.worldStep(s,event,guestEngaged);
  Rec.tick(s,{Space,Social,rng,event,personality,guestPresent});
+ Rec.sporeStep(s,Trees,personality,event);
  firstDayGuides(s,visible);World.lakeStep(s,event);
  recordCreekActivity(s,active,held);
  MeadowButterfly?.advance(s);

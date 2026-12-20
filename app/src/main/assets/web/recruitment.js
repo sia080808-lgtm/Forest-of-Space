@@ -300,6 +300,29 @@ function growSpore(p,photo){
  p.sporeSeconds=(p.sporeSeconds||0)+1;
  return p.sporeSeconds===SPORE_SECONDS;
 }
+/* 1.3.158: 포자낭이 맺혀도 사람이 나무 카드에서 착생을 지정하고, 여문 포자를 채집하고,
+   심기를 눌러야 2세가 나왔다. 돌보지 않고 100게임일을 돌린 두 판에서 2세가 0명이었다 —
+   한 판은 21게임일에 포자낭이 맺히고도 80일을 그대로 있었다. 세 단계 모두 고를 것이 없는
+   클릭이라 엔진이 맡는다. 사람이 정하는 것은 나무를 심을지와, 자란 2세를 정원에 들일지다. */
+function sporeStep(s,Trees,personality,event){
+ for(const p of s.individuals){
+  if(!p.active||p.mounted)continue;
+  // 다 여문 포자는 그 자리에서 떨어져 어린 친구가 된다.
+  if(p.sporeSeconds===SPORE_SECONDS&&!p.sporeStored)collectSpore(s,p.id);
+  // 친구 기록이 가득 차면 포자는 그대로 보관한다(기존 규칙).
+  if(p.sporeStored){if(s.individuals.length<50)germinate(s,p.id,personality,event);continue;}
+  // 포자낭이 맺힌 친구는 자기에게 맞는 빈 나무 가운데 가장 가까운 곳으로 간다.
+  if(!hasSporeSac(p)||p.perchTree)continue;
+  const taken=new Set(s.individuals.map(q=>q.perchTree).filter(Boolean));
+  let best=null,near=Infinity;
+  for(const t of Trees.active(s)){
+   if(taken.has(t.id)||Trees.stage(t)!==2||!Trees.canAssign(p,t.id))continue;
+   const d=Math.hypot(t.x-p.x,t.y-p.y);
+   if(d<near){near=d;best=t;}
+  }
+  if(best)Trees.assignPerch(s,best.id,p.id);
+ }
+}
 function collectSpore(s,id){
  const p=s.individuals.find(p=>p.id===id);
  if(!p||p.sporeStored||p.sporeSeconds!==SPORE_SECONDS)throw Error('여문 포자가 필요해요.');
@@ -994,5 +1017,5 @@ function validate(s){
  if(r.visitor)validateVisit(s,r.visitor);
 }
 
-return {SPORE_SECONDS,SPORE_STAGE,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
+return {SPORE_SECONDS,SPORE_STAGE,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,sporeStep,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
 });

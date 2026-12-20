@@ -3438,7 +3438,7 @@ function kinHtml(){
  }
  const roots=all.filter(p=>!p.parentId||!all.some(x=>x.id===p.parentId));
  if(!roots.length)return '<div class="empty">아직 친구가 없어요.</div>';
- const note=byParent.size?'':'<p class="sub">친밀도가 가득 찬 친구에게 포자낭이 맺혀요. 포자를 심으면 그 친구 아래로 다음 세대가 이어져요.</p>';
+ const note=byParent.size?'':'<p class="sub">친밀도가 가득 찬 친구에게 포자낭이 맺혀요. 나무에서 포자가 여물면 그 친구 아래로 다음 세대가 이어져요.</p>';
  const seen=new Set();
  return note+roots.map(p=>'<section class="panel">'+kinBranch(p,byParent,0,seen)+'</section>').join('');
 }
@@ -3447,13 +3447,10 @@ function sporeDetails(p){
  const lineage=parent?'<p>부모 · '+escape(parent.name)+'</p><p class="sub">'+personaLine(p,parent)+'</p>':'';
  const settled=window.ForestVitals.rooted(p)?'<p>숲에 자리 잡았어요.</p><p class="sub">착생한 나무에 올라 있는 동안 광합성이 조금 더 잘 돼요.</p>':'';
  if(!p.perchTree&&!r.hasSporeSac(p)&&!p.sporeStored&&!parent)return '';
- let button='';
- if(p.sporeStored)button='<button class="secondary" data-action="spore-plant" data-id="'+escape(p.id)+'" '+(state.individuals.length>=50?'disabled':'')+'>포자 심기 · '+(r.generation(p)+1)+'세 맞이하기</button>';
- else if(p.sporeSeconds===r.SPORE_SECONDS)button='<button class="secondary" data-action="spore-collect" data-id="'+escape(p.id)+'">포자 채집</button>';
  const source=state.individuals.find(other=>other.id===p.sporeSac);
  const bond=source?'<p class="sub">'+escape(F.Recruitment.josa(source.name,'과','와'))+' 쌓은 친밀도로 포자낭이 맺혔어요.</p>':'';
- const progress=p.perchTree||r.hasSporeSac(p)||p.sporeStored?'<p>'+r.sporeStatus(p)+'</p><p class="sub">'+(p.sporeStored?(state.individuals.length>=50?'친구 기록이 가득 찼어요. 포자는 보관 중이에요.':'심으면 어린 친구가 대기 목록에 들어와요.'):r.hasSporeSac(p)?(p.perchTree?'착생한 나무에서 광합성한 시간이 누적돼요.':'나무 카드에서 착생 자리를 지정해 주세요.'):'친구 한 명과 친밀도가 최대가 되면 포자낭이 맺혀요.')+'</p>':'';
- return '<section class="panel"><h3>착생과 세대 · '+r.generation(p)+'세</h3>' +lineage+settled+bond+progress+button+'</section>';
+ const progress=p.perchTree||r.hasSporeSac(p)||p.sporeStored?'<p>'+r.sporeStatus(p)+'</p><p class="sub">'+(p.sporeStored?(state.individuals.length>=50?'친구 기록이 가득 찼어요. 포자는 보관 중이에요.':'자리가 나면 어린 친구가 대기 목록에 들어와요.'):r.hasSporeSac(p)?(p.perchTree?'착생한 나무에서 광합성한 시간이 누적돼요.':'숲에 맞는 나무가 있으면 스스로 올라가 포자를 여물려요.'):'친구 한 명과 친밀도가 최대가 되면 포자낭이 맺혀요.')+'</p>':'';
+ return '<section class="panel"><h3>착생과 세대 · '+r.generation(p)+'세</h3>' +lineage+settled+bond+progress+'</section>';
 }
 function updateFriendActivities(){
  if(tab!=='friends'&&tab!=='detail')return;
@@ -3902,13 +3899,6 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='season-capture'){captureSeason();return;}
  if(a==='admin-motion-species'&&adminOpen){motionSpecies=b.dataset.id;renderAdmin();return;}
  if(a==='admin-motion-play'){startMotionPreview(b.dataset.id,b.dataset.species);return;}
- if(a==='spore-collect'){commit(s=>F.Recruitment.collectSpore(s,b.dataset.id),()=>notice('포자를 채집했어요.'));return;}
- if(a==='spore-plant'){
-  let child;
-  commit(s=>{child=F.Recruitment.germinate(s,b.dataset.id,F.personality,F.event);},()=>{
-   selected=child.id;renderPage();targets();notice(child.generation+'세 친구가 자라났어요.');
-  });return;
- }
  if(a==='tree-history-photo'){const photo=treeHistoryPhoto(b.dataset.id);if(photo)saveForestPhoto(photo.url,photo.caption);return;}
  if(a==='tree-assign'||a==='tree-unassign'){commit(s=>{F.Trees.assignPerch(s,b.dataset.id,b.dataset.friend);},showCard);return;}
  if(a==='object-expand'){previewObjectUpgrade(b.dataset.id);return;}
