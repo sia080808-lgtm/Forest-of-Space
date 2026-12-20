@@ -578,6 +578,7 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .editor .ed-stream-crossing-thumb i{position:absolute;width:53%;height:53%;background:url(assets/forest/terrain.png) 0 0/300% 200% no-repeat}
 .editor .ed-thumb.ed-creek-thumb{background-size:contain;background-position:center}
 .editor .ed-thumb.ed-bamboo-frame{background:none;overflow:hidden}
+.editor .ed-thumb.ed-image-thumb{background:none;object-fit:contain}
 .editor .ed-stream-crossing-thumb i:nth-child(1){top:1%;left:46%}
 .editor .ed-stream-crossing-thumb i:nth-child(2){top:23%;left:27%;transform:scaleX(-1)}
 .editor .ed-stream-crossing-thumb i:nth-child(3){top:45%;left:0%}
