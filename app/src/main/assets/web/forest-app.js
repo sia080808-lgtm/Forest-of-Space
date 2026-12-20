@@ -1703,7 +1703,7 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
  else if(adminTab==='object'){/* 1.2.1 (user: "햇살바위 가득채우기 눌러도 … 안 채워지고", "낙엽자리 관리자 기능 직관적이지 않음"): the values changed but the panel never showed them; each tool now sits under its live amount */const L=F.Litter,z=state.patches.find(q=>q.id==='litter'),V=window.ForestVitals,now=(t,v)=>'<div class="adm-lbl">'+t+' <b class="adm-val">'+v+'</b></div>';
  body=now('샘터 물',Math.round(state.spring.water)+' / '+F.Objects.capacity(state,'spring'))+row([b('가득 채우기',['spring',true]),b('비우기',['spring',false])])
  +now('햇살 바위 볕',Math.round(V?.rockSun?.(state)??0)+' / 100')+row([b('가득 채우기',['rockSun',true]),b('비우기',['rockSun',false])])
- +now('숲 바닥 낙엽',L.floor(state)+' / '+L.LCAP+'장 · 더미 '+L.piles(state).length+'개')+row([b('낙엽 10장 떨어뜨리기',['floorLeaves'])])
+ +now('숲 바닥 낙엽',L.floor(state)+' / '+L.cap(state)+'장 · 더미 '+L.piles(state).length+'개')+row([b('낙엽 10장 떨어뜨리기',['floorLeaves'])])
  +now('낙엽 자리',(z?Math.round(z.O)+'장 · 거름 '+Math.round(z.U):'-')+' / '+F.Objects.capacity(state,'litter'))+row([b('낙엽 +10장',['leaves']),b('거름 +30',['compost'])])
  +'<p class="adm-note">숲 바닥 낙엽은 바람에 날리고, 한 칸에 5장이 모이면 더미가 돼요. 낙엽 자리는 처음부터 있던 사물이에요(낙엽+거름 합쳐 가득 차면 더 넣을 수 없어요).</p>'+'<p class="adm-note">쉼터를 옮기거나 좌우로 뒤집으려면 꾸미기를 열어 주세요.</p>';}
  else if(adminTab==='creature'){const host=p||friends[0],img={mite:'spidermite',mealy:'mealybug',keeper:'predatory-mite',lady:'ladybird',gnat:'root-gnat',soilmite:'soil-mite',spring:'springtail-rest',ant:'ant-body'};

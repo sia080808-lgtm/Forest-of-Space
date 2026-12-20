@@ -7,7 +7,10 @@ const Bamboo=()=>typeof module==='object'?require('./bamboo-grove.js'):globalThi
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills',trees:'ForestTrees',shelter:'ForestShelter',vitals:'ForestVitals',traits:'ForestTraits','compost-bundle':'ForestCompostBundle'}[n]];
 // 0.7.0 넓은 숲: 6x5 sectors over the forest's walkable ground (cells about as big as the old 4x3 garden cells); the floor
 // leaf cap grows with the area (40 -> 90). Old saves are re-sectored once on load (grid 2), see regrid().
-const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2;
+const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2,AREA_MAX=6;
+// 1.3.145: 바닥 상한도 생활권 하나였을 때의 값이라, 하루 낙엽을 늘려도 90장에서 막혔다.
+// 열린 생활권 수에 맞춰 늘린다. 저장 검증은 지역을 닫아도 열리도록 최대치로 본다.
+const cap=s=>Math.round(LCAP*(Obj().leafScale?.(s)??1));
 const RAIN_COMPOST=Object.freeze({window:150,dwell:12,rich:22,reserve:4,rootReach:.12,visitReach:.65,uptake:28,overfit:3});
 const BASE=COLS*ROWS,DX=(WB.x1-WB.x0)/COLS,DY=(WB.y1-WB.y0)/ROWS;
 const MIN_ROW=Math.floor((World.NORTH_PATH.y0-WB.y0)/DY);
@@ -155,7 +158,7 @@ function outerFall(s){
  return null;
 }
 function fall(s){
- const o=s.objects,st=state(s);if(o.arrivedToday+1>o.dayQuota+eps||floor(s)+1>LCAP+eps)return;
+ const o=s.objects,st=state(s);if(o.arrivedToday+1>o.dayQuota+eps||floor(s)+1>cap(s)+eps)return;
  const chance=1-Math.exp(-o.dayQuota*factor(s)/1200);if(rnd(s)>=chance)return;
  const outer=outerFall(s),i=outer?sectorOf(outer,s):pick(s);
  const q=outer||(i===null?null:(piles(s).find(p=>p.sector===i)||spot(s,i)));
@@ -302,13 +305,13 @@ function bambooFall(s){
  for(const flight of pending.filter(q=>q.at+q.span<=s.worldTick)){
   const i=sectorOf(flight.to,s),p=piles(s).find(q=>q.sector===i);
   const target=p??flight.to;
-  if(floor(s)+1<=LCAP+eps&&open(s,i)&&sectorRaw(s,i)+1<=SECTOR+eps&&!World.inWater(s,target)&&(p||!blocked(s,target))){
+  if(floor(s)+1<=cap(s)+eps&&open(s,i)&&sectorRaw(s,i)+1<=SECTOR+eps&&!World.inWater(s,target)&&(p||!blocked(s,target))){
    land(s,i,target,'bamboo');
    s.objects.ledger.leafInput+=1;
   }
  }
  st.bambooFlights=pending.filter(q=>q.at+q.span>s.worldTick);
- if((st.nextBambooFall??0)>s.worldTick||floor(s)+st.bambooFlights.length+1>LCAP+eps)return;
+ if((st.nextBambooFall??0)>s.worldTick||floor(s)+st.bambooFlights.length+1>cap(s)+eps)return;
  const E=dep('environment'),B=Bamboo(),weather=s.weather;
  const wind=weather.wind??0,season=E.calendar(s).id;
  st.nextBambooFall=s.worldTick+(wind>=22?26:55)+Math.floor(rnd(s)*13)+(season==='winter'?20:0);
@@ -411,8 +414,8 @@ function validate(s){
   counts.set(l.sector,n);
  }
  const legacy=st.migration?st.migration.moved:0;
- if(floor(s)>Math.max(LCAP,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
+ if(floor(s)>Math.max(LCAP*AREA_MAX,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
  if(compost(s)>ucap(s)+(s.objects.overflow||0)+1e-6)throw Error('부식층 영양이 상한을 넘었어요.');
 }
-return {gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
+return {gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
 });
