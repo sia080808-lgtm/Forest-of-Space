@@ -133,10 +133,11 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  assert.equal(JSON.stringify(saved),stored);
  failed=false;
  click('[data-action="shop-save"]');
- assert.ok(ed.hidden);
+ assert.equal(ed.hidden,false);
+ assert.equal(ed.dataset.mode,'shop');
  assert.equal(saved.sunlight.balance,12);
  assert.equal(F.Objects.patchesOf(saved,'moss').length,2);
- assert.equal(win.document.getElementById('sunlight-balance').getAttribute('aria-expanded'),'false');
+ assert.equal(win.document.getElementById('sunlight-balance').getAttribute('aria-expanded'),'true');
 
  importSave(initialSave);
  getState().sunlight.balance=300;
@@ -1557,6 +1558,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="shop-save"]');
  assert.equal(F.Trees.active(saved).length,2);
  assert.ok(F.Trees.active(saved).every(t=>F.Trees.stage(t)===0),'purchased trees are saplings');
+ click('[data-action="cancel-layout"]');
  scene.selectAt(F.Trees.active(getState()).find(t=>t.id==='willow-1'));
  assert.match(win.document.getElementById('select-card').textContent,/수양버들 1/);
  openOwnedEditor();
@@ -1587,6 +1589,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="shop-save"]');
  assert.equal(saved.sunlight.balance,balanceBeforeCherry-18);
  assert.equal(F.Trees.active(saved).filter(t=>F.Trees.kind(t.id)==='cherry').length,1);
+ click('[data-action="cancel-layout"]');
  const adult=getState().individuals.find(p=>p.active);
  adult.visualStage=3;adult.xp=120;
  scene.selectAt(F.Trees.active(getState()).find(t=>t.id==='cherry-1'));
@@ -2013,7 +2016,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  failed=true;click('[data-action="module-save"]');failed=false;
  assert.equal(D.records(saved).length,1);
  click('[data-action="module-save"]');
- assert.equal(ed.dataset.mode,'owned-edit');
+ assert.equal(ed.dataset.mode,'owned');
  assert.deepEqual(JSON.parse(JSON.stringify(D.records(saved)[1])),JSON.parse(JSON.stringify(bend)));
  assert.equal(F.Sunlight.balance(saved),F.Sunlight.balance(grove)-3);
  importSave(initialSave);

@@ -1157,7 +1157,7 @@
    this.saveButton.disabled=!valid||path&&!hasKit;
    const surface=['meadow-ruin','fortress-ruin','meadow-puddle','silvergrass'].includes(this.target?.kind)?'바람 들판':this.target?.water?'얕은 물':this.target?.kind==='bank'?'마른 둑':'물길 위';
    const note=path?(this.comparing?'저장된 물길을 보고 있어요.':this.pathError||'초록색 표시를 상하좌우로 끌어 물길의 굽이를 바꿔요.'):
-    prop?(this.propError||'표시를 끌어 '+surface+'에 놓을 자리를 골라요.'):'';
+    prop?(this.propError||surface+'에서 놓을 자리를 누르거나 표시를 끌어요.'):'';
    if(this.note.textContent!==note)this.note.textContent=note;
    if(this.active){
     this.title.textContent=path?'물길 바꾸기':this.target.name+(this.target.stored?' 꺼내기':this.target.id&&!this.target.purchase?' 옮기기':this.target.planting?' 심기':' 놓기');
