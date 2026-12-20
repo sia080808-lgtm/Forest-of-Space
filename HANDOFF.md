@@ -33,6 +33,7 @@
 - 길찾기는 경로 9,270건 전수 비교로 결과 불변을 확인했다.
 - 393×800 Chromium 일반 월드 1배속에서 콘솔 오류 0.
 - Android 실기기 미검증.
+- 병합·릴리스: [PR #382](https://github.com/sia080808-lgtm/Forest-of-Space/pull/382) main 병합 `f460dba3629f77d6c2ef867d216e733cee160bb3`(사용자 "ㄱㄱ 검사는 최소 최적으로"; head `36ca330` 기준 simulation·CodeQL 4종 성공, main에서도 android-release 포함 다섯 가지 모두 성공). 병합 트리가 검수한 트리와 해시까지 같다(`b5eda28b`). 릴리스 v1.3.150 `Forest-of-Space-1.3.150.apk` 92,515,882 bytes, SHA-256 `211132ae76124fd792bb420809e666f0cb65944b2b82ce3f0f4dff5283e25a5b` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.150, APK 안 `friend-voices.js`의 답장 55블록·`spatial.js`의 `REACH=1`와 `toWay`·`friendship.js`의 `LIGHT` 포함, Codex의 v1.3.149 썸네일 자산도 함께 들어갔다.
 - 작업하는 동안 Codex가 v1.3.148·v1.3.149를 먼저 병합해 버전이 겹쳤다. `origin/main`을 병합하고(충돌은 버전 파일 다섯과 HANDOFF.md, 양쪽 항목을 모두 살렸다) 이 작업을 **v1.3.150 / versionCode 336**으로 올렸다.
 
 # 2026-12-20 · v1.3.149 꾸미기 썸네일과 월드 그림 맞춤
