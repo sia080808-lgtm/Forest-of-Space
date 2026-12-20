@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.153', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.154', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -364,7 +364,6 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  BambooDecor.collectRain(s,Env.precipitation(s,'rain'));
  const settledSoils=MeadowGobi.step(s,{held,event});
  BambooGrove.cycleStep(s,()=>bambooFootprints(s),event);
- if(s.worldTick%60===0&&BambooGrove.hasPending(s))BambooGrove.replant(s,bambooFootprints(s));
  BambooLife.step(s,()=>bambooFootprints(s).filter(box=>!box.bambooDecor||BambooDecor.typeOf(box.id)===BambooDecor.BASIN),event);
  if(visible){
   const npc=BambooLife.dudeogi(s);

@@ -439,7 +439,7 @@ function edibleFern(s,q){
 }
 function seekDudeogiFood(s,a,shoots,boxes,decor){
  const options=[
-  ...shoots.filter(q=>q.U>DUDEOGI.SHOOT_RESERVE+.025).map(plant=>({plant,shoot:plant.id,kind:'shoot'})),
+  ...shoots.filter(q=>q.U>DUDEOGI.SHOOT_RESERVE+.025&&Bamboo.shootGrowth(s,q)===1).map(plant=>({plant,shoot:plant.id,kind:'shoot'})),
   ...World.BambooFerns.all(s).filter(q=>edibleFern(s,q)&&!decor.some(b=>pointInBox(q,b)))
    .map(plant=>({plant,fern:plant.id,kind:'fern'}))
  ].sort((x,y)=>distance(a,x.plant)-distance(a,y.plant));
@@ -474,10 +474,11 @@ function useDudeogiResource(s,a,decor){
  const fern=a.fern&&World.BambooFerns.all(s).find(q=>q.id===a.fern);
  const shoot=a.shoot&&Bamboo.shoot(s,a.shoot),food=fern||shoot;
  if(!food||distance(a,food)>.12||decor.some(b=>pointInBox(food,b)))return false;
+ if(shoot&&Bamboo.shootGrowth(s,shoot)<1)return false;
  const amount=fern?World.BambooFerns.takeLeaves(s,fern,DUDEOGI.FERN_BITE):
   Math.max(0,Math.min(DUDEOGI.SHOOT_BITE,shoot.U-DUDEOGI.SHOOT_RESERVE));
  if(amount<=1e-6)return false;
- if(shoot)shoot.U-=amount;
+ if(shoot)Bamboo.forageShoot(s,shoot,amount);
  a.bio.hunger=clamp(a.bio.hunger-amount*1.8);
  a.lastFood=fern?'fern':'shoot';
  a.used={kind:a.lastFood,tick:s.worldTick,x:food.x,y:food.y};

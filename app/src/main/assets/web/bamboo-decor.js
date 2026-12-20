@@ -217,6 +217,18 @@
   const box=footprint(p);
   return box?[box]:[];
  }
+ function forageGround(s){
+  const rect=(p,x,y)=>({x0:p.x-x,x1:p.x+x,y0:p.y-y,y1:p.y+y});
+  return records(s,'lower').flatMap(p=>{
+   const d=spec(p.id);
+   if(p.stored||d.base)return [];
+   // A new sprout should also miss low objects that leave established roots alone.
+   const road=family(p.id)==='dirt'&&shape({...p,turn:p.turn??0});
+   if(road)return Array.from({length:11},(_,i)=>rect(road.at(i/10),.059,.037));
+   const {width,height}=pose(p);
+   return [rect(p,width*.47,height*.41)];
+  });
+ }
  function fenceBases(p){
   const line=shape(p);
   const wall=family(p.id)==='stone-wall';
@@ -384,5 +396,5 @@
     throw Error('대나무 풍경 반응 기록을 확인해 주세요.');
   }
  }
- return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
+ return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
 });
