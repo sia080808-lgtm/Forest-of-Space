@@ -28,6 +28,8 @@
 - 393×800 Chromium 일반 월드 1배속 3판 × 4분에서 말풍선 77줄, 그중 세 번째 줄 7줄, **친밀도가 오른 쌍 10개**, 콘솔 오류 0.
 - Android 실기기 미검증.
 
+- 병합·릴리스: [PR #378](https://github.com/sia080808-lgtm/Forest-of-Space/pull/378) main 병합 `e6daabedec8f3e1d8af2e2f3c7917924eb357f11`(사용자 "머지하고 APK까지 ㄱㄱ"; head `28ff2dd` 기준 simulation·CodeQL 4종 성공, main에서도 android-release 포함 다섯 가지 모두 성공). 병합 트리가 검수한 트리와 해시까지 같다(`06fd3815`). 릴리스 v1.3.146 `Forest-of-Space-1.3.146.apk` 92,450,228 bytes, SHA-256 `ac796c4b637a861216af1758db2b25b6992dc527300bcdfe32308898e9dd0d0e` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.146, APK 안 `friend-voices.js`의 좌표·`fit`·`SPAN=3`·`agree`, `friend-dialogue.js`의 `talkLead`·`agreeable`·`CLOSE_SECONDS`·`finished()`, `objects.js`의 `affinityTotal`과 `total` 누적, `scene.js`의 `onConversation`, `forest-app.js`의 배선, 새 대사 표본 4개 포함.
+
 **남은 것**: 답장(`greetBack`·`walkBack`·`restBack`·`passBack`)에는 아직 좌표가 없다 — 첫마디만 성격을 따르고 답장은 기존 대사다. 28개 intent 중 5개만 덮었고(측정상 74.6%), 나머지는 기존 대사 그대로다. 두리는 은퇴한 종이라 20줄을 썼지만 저장에 남은 개체만 쓴다.
 
 # 2026-12-20 · v1.3.145 생활권마다 도는 생태
