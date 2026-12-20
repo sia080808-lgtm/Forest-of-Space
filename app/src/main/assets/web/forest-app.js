@@ -1280,6 +1280,21 @@ const sceneryTally=region=>{
  const rows=ForestRegionScenery.list(region);
  return rows.length?' · 발견한 풍경 '+rows.filter(entry=>state.discoveries[entry.id]).length+' / '+rows.length:'';
 };
+/* 1.3.144: 그 땅에 적응한 핏줄을 뿌리의 이름으로 모아 지역 카드에 적는다. 한 핏줄에서
+   여러 세대가 같은 땅에 살면 가장 높은 단계를 쓴다. */
+function adaptedKin(area){
+ const all=state.individuals,O=F.Objects,roots=new Map();
+ for(const p of all){
+  const level=p.homeArea===area?O.adaptLevel(p):0;
+  if(!level)continue;
+  let root=p,guard=0;
+  while(root.parentId&&guard++<50){const up=all.find(q=>q.id===root.parentId);if(!up)break;root=up;}
+  roots.set(root.id,{name:root.name,level:Math.max(roots.get(root.id)?.level??0,level)});
+ }
+ return [...roots.values()];
+}
+const kinTally=area=>{const rows=adaptedKin(area);
+ return rows.length?' · 이 땅에 적응한 핏줄 '+rows.map(r=>escape(r.name)+' '+r.level+'단계').join(', '):'';};
 function regionCards(){
  const lake=lakeNeighbors(),meadow=meadowNeighbors(),wind=windMeadowNeighbors(),lower=lowerNeighbors();
  const regions=[
@@ -1307,7 +1322,7 @@ function regionCards(){
  const owned=F.World.withOwnedAreas(state);
  return '<p class="sub">발견한 지역 '+regions.filter(([id])=>F.World.areaOpen(owned,id)).length+' / '+regions.length+'</p>'
   +regions.map(([id,name,pic,pos,desc,note,hint])=>{
-   if(F.World.areaOpen(owned,id))return '<div class="panel region-entry"><div class="region-art" style="background-image:url('+pic+');background-position:'+pos+'"></div><h3>'+name+'</h3><p>'+desc+'</p>'+(note?'<p class="sub">'+note+'</p>':'')+(id==='creek'&&F.World.areaOpen(state,'creek')?'<button class="secondary" data-action="show-creek">시냇가 둘러보기</button>':'')+sceneryFold(id,name)+'</div>';
+   if(F.World.areaOpen(owned,id)){const kin=kinTally(id);return '<div class="panel region-entry"><div class="region-art" style="background-image:url('+pic+');background-position:'+pos+'"></div><h3>'+name+'</h3><p>'+desc+'</p>'+(note||kin?'<p class="sub">'+note+kin+'</p>':'')+(id==='creek'&&F.World.areaOpen(state,'creek')?'<button class="secondary" data-action="show-creek">시냇가 둘러보기</button>':'')+sceneryFold(id,name)+'</div>';}
    const offer=F.regionUnlock(state,id);
    const findTrail=offer.available&&(offer.ready||id==='meadow'&&state.world.creekActivityDays?.length)?'<button class="secondary" data-action="find-region-trail" data-id="'+id+'">길 찾아가기</button>':'';
    return '<div class="panel region-entry unmet"><div class="region-art" aria-hidden="true"><span>?</span></div><h3>'+name+' <span class="badge">햇볕 '+offer.price+'</span></h3><p class="sub">'+escape(offer.waiting||hint)+'</p>'+findTrail+'</div>';
@@ -3325,16 +3340,25 @@ function personaLine(p,parent){
  const T=window.ForestTraits,mine=T.personaAxes(p),up=parent?T.personaAxes(parent):null;
  return mine.map((axis,i)=>escape(axis.name)+' '+(up&&up[i].level!==axis.level?escape(up[i].level)+' → '+escape(axis.level):escape(axis.level))).join(' · ');
 }
+/* 1.3.144: 핏줄 한 줄에 집과 적응 단계, 자리 잡기를 함께 적는다. 적응은 부모와 같은 땅에
+   자리 잡을 때만 오르므로, 세대를 따라 읽으면 그 핏줄이 어느 땅에 뿌리내렸는지가 보인다. */
+function homeLine(p){
+ const O=F.Objects,parts=[],label=p.homeArea&&O.LIFE_AREAS[p.homeArea]?.label;
+ if(label){const n=O.adaptLevel(p);parts.push(n?label+' 적응 '+n+'단계':label);}
+ if(window.ForestVitals.rooted(p))parts.push('숲에 자리 잡음');
+ return parts.join(' · ');
+}
 function kinBranch(p,byParent,depth,seen){
  const parent=p.parentId?state.individuals.find(x=>x.id===p.parentId):null;
  // 저장 검사가 세대 고리를 막지만, 그리는 쪽에서 한 번 더 막아 둔다. 들여쓰기는 좁은 화면을 생각해 여섯 세대까지만 깊어진다.
  if(seen.has(p.id))return '';
  seen.add(p.id);
+ const home=homeLine(p);
  return '<div class="kin-row" style="padding-left:'+Math.min(depth,6)*16+'px"><div class="kin-name">'+(depth?'<span class="kin-mark">┗</span>':'')
   +'<button class="text-button" data-action="detail" data-id="'+escape(p.id)+'">'+escape(p.name)+'</button>'
   +'<span class="badge">'+(p.parentId?p.generation:1)+'세</span></div>'
   +'<small>'+speciesName(p)+' · Lv.'+F.level(p)+(p.active?'':' · 대기')+'</small>'
-  +'<small>'+personaLine(p,parent)+'</small></div>'
+  +'<small>'+personaLine(p,parent)+'</small>'+(home?'<small>'+escape(home)+'</small>':'')+'</div>'
   +(byParent.get(p.id)||[]).map(child=>kinBranch(child,byParent,depth+1,seen)).join('');
 }
 function kinHtml(){
@@ -3353,6 +3377,7 @@ function kinHtml(){
 function sporeDetails(p){
  const r=F.Recruitment,parent=state.individuals.find(other=>other.id===p.parentId);
  const lineage=parent?'<p>부모 · '+escape(parent.name)+'</p><p class="sub">'+personaLine(p,parent)+'</p>':'';
+ const settled=window.ForestVitals.rooted(p)?'<p>숲에 자리 잡았어요.</p><p class="sub">착생한 나무에 올라 있는 동안 광합성이 조금 더 잘 돼요.</p>':'';
  if(!p.perchTree&&!r.hasSporeSac(p)&&!p.sporeStored&&!parent)return '';
  let button='';
  if(p.sporeStored)button='<button class="secondary" data-action="spore-plant" data-id="'+escape(p.id)+'" '+(state.individuals.length>=50?'disabled':'')+'>포자 심기 · '+(r.generation(p)+1)+'세 맞이하기</button>';
@@ -3360,7 +3385,7 @@ function sporeDetails(p){
  const source=state.individuals.find(other=>other.id===p.sporeSac);
  const bond=source?'<p class="sub">'+escape(F.Recruitment.josa(source.name,'과','와'))+' 쌓은 친밀도로 포자낭이 맺혔어요.</p>':'';
  const progress=p.perchTree||r.hasSporeSac(p)||p.sporeStored?'<p>'+r.sporeStatus(p)+'</p><p class="sub">'+(p.sporeStored?(state.individuals.length>=50?'친구 기록이 가득 찼어요. 포자는 보관 중이에요.':'심으면 어린 친구가 대기 목록에 들어와요.'):r.hasSporeSac(p)?(p.perchTree?'착생한 나무에서 광합성한 시간이 누적돼요.':'나무 카드에서 착생 자리를 지정해 주세요.'):'친구 한 명과 친밀도가 최대가 되면 포자낭이 맺혀요.')+'</p>':'';
- return '<section class="panel"><h3>착생과 세대 · '+r.generation(p)+'세</h3>' +lineage+bond+progress+button+'</section>';
+ return '<section class="panel"><h3>착생과 세대 · '+r.generation(p)+'세</h3>' +lineage+settled+bond+progress+button+'</section>';
 }
 function updateFriendActivities(){
  if(tab!=='friends'&&tab!=='detail')return;

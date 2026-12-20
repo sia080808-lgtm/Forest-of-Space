@@ -27,8 +27,12 @@ function photoStatus(p,b=band(p)){
  if(damage>=5)return {halted:false,cause:'잎 손상'};
  return {halted:false,cause:null};
 }
+const rooted=p=>p.perchTree!==undefined&&(p.rootedXp??0)>=ROOT_XP;
+/* 1.3.144: 레벨 10(XP 150)에 닿은 뒤의 광합성은 버리지 않고 rootedXp에 쌓인다. 레벨 표시는 10
+   그대로다. 쌓인 양이 ROOT_XP에 닿고 착생한 나무가 있으면 '숲에 자리 잡은 친구'가 되고,
+   그 나무에 올라 있는 동안 광합성이 조금 더 잘 된다. */
 function awardPhotoGrowth(p,xp){
- if(p.xp>=150)return;
+ if(p.xp>=150){p.rootedXp=Math.min(ROOT_XP,(p.rootedXp??0)+xp);return;}
  p.growthSeconds+=360*xp;
  while(p.growthSeconds>=360&&p.xp<150){p.growthSeconds-=360;p.xp=Math.min(150,p.xp+1);}
  if(p.xp>=150)p.growthSeconds=Math.min(p.growthSeconds,359);
@@ -57,7 +61,7 @@ const isDay=s=>{const t=dayTime(s);return t<620||t>=1150;};
 function sleepTime(s,p){const t=dayTime(s);if(t>=750&&t<1050)return true;if(!p)return t>=620&&t<1150;if(t>=620&&t<750)return p.energy<50;if(t>=1050&&t<1150)return !['bonbon','jureong'].includes(p.species)&&t<1100;return false;}
 // the sun rock stores sun on bright days (0..100) and a friend resting on it draws it
 // 1.0.1 (user: "맑은 날은 분당 5, 흐린 날은 분당 2"): the rock fills faster so it still holds some sun in a cloudy winter
-const SUN=Object.freeze({clear:5/60,cloud:2/60,use:2/60}),ROCK_BOOST=1.5;
+const SUN=Object.freeze({clear:5/60,cloud:2/60,use:2/60}),ROCK_BOOST=1.5,ROOT_XP=75,ROOT_BOOST=1.15;
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const Weather=()=>typeof module==='object'?require('./weather-care.js'):globalThis.ForestWeatherCare;
 function rockSun(s,id='rock'){const r=Obj().patch(s,id);return r&&Number.isFinite(r.sun)?r.sun:0;}   // read only (cards and the screen call it)
@@ -162,6 +166,7 @@ function step(s,p,{light,inside,moving,held,ledger}){const b=band(p),tr=T().ofPe
    const R=[...{good:[.6,1/210],near:[.3,1/420],strong:[.2,1/420],dark:[0,0]}[g]];out.grade=g;
    // 1.0.3 슈퍼 광합성 (user): on the sun rock it uses the same water but gives 1.5x the 기운 and growth
    if(onRock){R[0]*=ROCK_BOOST;R[1]*=ROCK_BOOST;}
+   if(rooted(p)&&p.stroll?.perch===p.perchTree){R[0]*=ROOT_BOOST;R[1]*=ROOT_BOOST;}
    if(R[0]&&p.B<=b.hi)energyPts(p,R[0]/60);
    if(g==='strong'&&p.B<b.lo)energyPts(p,-1/60);
    const w=Math.min(p.B,photoWaterUse(s,p,light,inside,g,tr));p.B-=w;ledger.physiology+=w;out.water=w;
@@ -184,5 +189,5 @@ function step(s,p,{light,inside,moving,held,ledger}){const b=band(p),tr=T().ofPe
 function targets(p){const b=band(p);return {water:{start:b.warnLo,end:b.mid},nutrition:{start:b.warnLo,end:b.mid},energy:{start:40,end:80},band:b};}
 function validate(s){for(const p of s.individuals){if(p.vit!==undefined&&p.vit!==2)throw Error('능력치 기록을 확인해 주세요.');for(const k of ['moodSync','damageSync','compostSeconds'])if(p[k]!==undefined&&!(Number.isFinite(p[k])&&p[k]>=0&&p[k]<=1e9))throw Error('능력치 기록을 확인해 주세요.');}
  if(Obj().patchesOf(s,'rock').some(r=>r.sun!==undefined&&!(Number.isFinite(r.sun)&&r.sun>=0&&r.sun<=100)))throw Error('햇살 바위 기록을 확인해 주세요.');}
-return Object.freeze({ROCK_BOOST,NUTRITION_USE,COMPOST_FEED,baseWaterUse,photoWaterUse,photoGrade,photoStatus,awardPhotoGrowth,loseConditionEnergy,restNutrition,restingAt,band,zone,energyPts,shown,sleepTime,isDay,coolAt,COOL,isCold,chill,coldExposure,careActive,TEMPERATURE_BAND,temperature,temperatureValue,rockSun,sunStep,migrate,step,targets,validate,SUN});
+return Object.freeze({ROCK_BOOST,ROOT_XP,ROOT_BOOST,rooted,NUTRITION_USE,COMPOST_FEED,baseWaterUse,photoWaterUse,photoGrade,photoStatus,awardPhotoGrowth,loseConditionEnergy,restNutrition,restingAt,band,zone,energyPts,shown,sleepTime,isDay,coolAt,COOL,isCold,chill,coldExposure,careActive,TEMPERATURE_BAND,temperature,temperatureValue,rockSun,sunStep,migrate,step,targets,validate,SUN});
 });
