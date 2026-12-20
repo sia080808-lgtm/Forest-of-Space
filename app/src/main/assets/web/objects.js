@@ -1840,7 +1840,9 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
  if(t.lake==='drink'&&!World.liquidLake(s)){delete p.stroll;p.nextObjectChoice=s.worldTick;return null;}
  const meadow=MeadowPuddles.isId(t.puddle);
  const basin=meadow?MeadowPuddles.liquid(s,t.puddle):null;
- if(meadow&&(!basin||t.layout!==s.layoutRevision)){
+ const bowl=Decor.typeOf(t.puddle)===Decor.BASIN;
+ const stone=bowl?Decor.basin(s,t.puddle):null;
+ if((meadow||bowl)&&(t.layout!==s.layoutRevision||(meadow?!basin:!(stone?.water>eps)))){
   delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return null;
  }
  if(t.arrivedAt!=null&&(t.lake==='drink'||t.puddle)&&Math.hypot(p.x-t.x,p.y-t.y)>.002){
@@ -1940,15 +1942,15 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   if(p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){delete p.stroll;p.objectNeeds??=needs(p);p.objectNeeds.water=false;p.justDrank=p.B>=LAKE_DRINK.target-eps;p.drinkCycle=false;p.nextObjectChoice=s.worldTick;}return {kind:n>0?'drink':'idle',water:n,distance:0};}
  if(t.puddle){
   const bambooSpring=Bamboo.isSpring(t.puddle);
-  const d=meadow?basin:bambooSpring?Bamboo.spring(s):isLog(t.puddle)?Bamboo.log(s,t.puddle):dep('skills').puddles(s).find(x=>x.id===t.puddle);
-  const key=meadow||bambooSpring||isLog(t.puddle)?'water':'W';
+  const d=meadow?basin:bowl?stone:bambooSpring?Bamboo.spring(s):isLog(t.puddle)?Bamboo.log(s,t.puddle):dep('skills').puddles(s).find(x=>x.id===t.puddle);
+  const key=meadow||bowl||bambooSpring||isLog(t.puddle)?'water':'W';
   const n=d?Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B,d[key])):0;
   if(d){d[key]-=n;p.B+=n;}
   if(!d||d[key]<=eps||p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){
    delete p.stroll;
    if(p.guideTo?.id===t.puddle)delete p.guideTo;
    p.objectNeeds??=needs(p);p.objectNeeds.water=p.B<LAKE_DRINK.target-eps;
-   if(!meadow)p.justDrank=p.B>=LAKE_DRINK.target-eps;
+   if(!meadow)p.justDrank=p.B>=LAKE_DRINK.target-eps&&(!bowl||n>0);
    p.drinkCycle=false;p.nextObjectChoice=s.worldTick;
   }
   if(meadow&&n>0){
@@ -1956,6 +1958,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
    if((s.worldTick-t.arrivedAt)%4===1)sip.meadowSip=d.id;
    return sip;
   }
+  if(bowl&&n>0)return {kind:'drink',water:n,distance:0,bambooBasin:d.id,sipX:d.x};
   return {kind:n>0?'drink':'idle',water:n,distance:0,...(bambooSpring&&n>0?{bambooDrink:true}:{})};
  }
  if(!t.benchRefuge&&s.worldTick-t.arrivedAt>=t.linger){
@@ -2017,7 +2020,8 @@ function lakeDrink(s,p,current,forced=false){
 function puddleDrink(s,p,current,forced,meadowOnly=false){
  const walk=p.stroll;
  if(walk?.puddle){
-  const retained=Bamboo.isSpring(walk.puddle)?!!Bamboo.spring(s):
+  const retained=Decor.typeOf(walk.puddle)===Decor.BASIN?walk.layout===s.layoutRevision&&Decor.basin(s,walk.puddle)?.water>eps:
+   Bamboo.isSpring(walk.puddle)?!!Bamboo.spring(s):
    !MeadowPuddles.isId(walk.puddle)||walk.layout===s.layoutRevision&&MeadowPuddles.liquid(s,walk.puddle);
   if(retained&&(walk.arrivedAt!=null||s.worldTick<=walk.deadline))return true;
   delete p.stroll;delete p.walkPlan;
@@ -2030,11 +2034,13 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
   pools.push(...Bamboo.logs(s).filter(d=>d.water>=.5&&(!forced||d.id===forced)));
   const basin=Bamboo.spring(s),site=basin&&Bamboo.springSite(s);
   if(basin?.water>=.5&&(!forced||forced===site.id))pools.push({id:site.id,x:site.drinkX,y:site.drinkY});
+  if(!forced&&Bamboo.inside(p))pools.push(...Decor.basins(s).filter(q=>q.water>=.25&&Decor.distance(p,q)<.95));
  }
  if(!forced&&p.y>=World.SOUTH_STREAM.end-.10&&!MeadowPuddles.frozen(s))
   pools.push(...MeadowPuddles.active(s).filter(d=>d.water>=.35&&(resident||Space.distance(p,d)<.68)));
  const sites=pools.flatMap(d=>{
   const meadow=MeadowPuddles.isId(d.id);
+  if(Decor.typeOf(d.id)===Decor.BASIN)return Decor.banks(d).map(point=>({id:d.id,point,bowl:true}));
   if(!meadow)return Bamboo.isLog(d.id)
    ?[.06,.16].map(offset=>({id:d.id,point:logDrinkPoint(d,offset)}))
    :[{id:d.id,point:{x:d.x,y:d.y}}];
@@ -2048,14 +2054,14 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
   const gap=.4*(Space.diameter(other)+Space.diameter(p));
   return Space.distance(other,point)<gap||other.stroll?.puddle===id&&Space.distance(other.stroll,point)<gap;
  });
- const reachable=sites.find(({point,distance,meadow,id})=>
-  (resident&&meadow||forced||sp.water<2||distance<springDistance*.8||Bamboo.isSpring(id)&&Bamboo.inside(p)&&distance<=springDistance)&&
-  (!(meadow||Bamboo.isSpring(id))||freeBank(point,id))&&Space.route(s,p,point,p.id,!!meadow));
+ const reachable=sites.find(({point,distance,meadow,id,bowl})=>
+  (resident&&meadow||forced||sp.water<2||distance<springDistance*.8||(bowl||Bamboo.isSpring(id))&&Bamboo.inside(p)&&distance<=springDistance)&&
+  (!(meadow||bowl||Bamboo.isSpring(id))||freeBank(point,id))&&Space.route(s,p,point,p.id,!!meadow));
  if(!reachable)return false;
  if(current)release(s,p,'replace');
  delete p.objectWait;
  p.stroll={...reachable.point,since:s.worldTick,deadline:s.worldTick+LAKE_DRINK.deadline,
-  linger:LAKE_DRINK.linger,puddle:reachable.id,...(reachable.meadow?{layout:s.layoutRevision}:{})};
+  linger:LAKE_DRINK.linger,puddle:reachable.id,...(reachable.meadow||reachable.bowl?{layout:s.layoutRevision}:{})};
  p.action='drink';p.target=null;p.nextObjectChoice=s.worldTick+5;
  return true;
 }
@@ -2737,6 +2743,8 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  const rainSip=p.motion?.tick===s.worldTick?p.motion.rainSip:null;
  if(rainSip)return rainSip==='walk'?'가까운 빗물 웅덩이로 가고 있어요':'웅덩이에서 빗물을 조금 마시고 있어요';
  const t=p.objectTask,w=p.objectWait;
+ if(Decor.typeOf(p.stroll?.puddle)===Decor.BASIN&&!t)
+  return p.stroll.arrivedAt==null?'빗물 돌확으로 물을 마시러 가고 있어요':'빗물 돌확에서 물을 마시고 있어요';
  if(Bamboo.isSpring(p.stroll?.puddle)&&!t)
   return p.stroll.arrivedAt==null?'대나무 물받이로 물을 마시러 가고 있어요':'대나무 물받이에서 물을 마시고 있어요';
  if(t?.reason==='stairsTogether'&&stairHost(s,t.stairCompanion))
