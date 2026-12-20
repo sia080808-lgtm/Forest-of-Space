@@ -242,8 +242,7 @@ function oldLeafSites(s,origin,reach){
  return windBed(s).mature.filter(q=>Math.hypot(q.x-origin.x,(q.y-origin.y)*1.6)<=reach);
 }
 function windCover(s,q){
- if(!World.areaOpen(s,'meadow')||q.y<World.SOUTH_STREAM.end+.06||
-    Math.abs(q.x-Puddles.trailX(q.y-.04))<.086||World.streamFlooded(s,q))return 0;
+ if(!World.areaOpen(s,'meadow')||q.y<World.SOUTH_STREAM.end+.06||World.streamFlooded(s,q))return 0;
  const {cells,pools}=windBed(s);
  if(pools.some(p=>bankDistance(q,p,.009,.004)<1))return 0;
  const direction=s.weather.wind_dir??0,dx=Math.cos(direction),dy=Math.sin(direction);
