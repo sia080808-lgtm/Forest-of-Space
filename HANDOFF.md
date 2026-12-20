@@ -1,3 +1,12 @@
+# 2026-12-20 · 호숫가 잠자리 허물 담채화
+
+- FOREST-LAKE-DRAGONFLY-SHELL-ART · Codex · `codex/lake-dragonfly-shell-art` · 기준 main `011671b83c7584aa0c007319daa7d568e8e63e88`(v1.3.142) · 로컬 기능 커밋 `cc344d4f48fdd374e933487415b0239aafc264a6`.
+- 캡처에 찍힌 것은 우화 뒤 부들에 남은 허물이다. `scene.js`의 진한 도형과 밝은 마디선을 갈대의 황갈색에 맞춘 투명 담채화 `assets/forest/lake/dragonfly-shell.webp`로 교체했다. 기존 좌표, 방향 반전과 바람에 따른 흔들림, 사라지는 시각을 따른다.
+- 호숫가가 열린 같은 세이브에서 여름 아침 우화를 일으켜 허물을 남긴 뒤 일반 월드를 비교했다. Chromium 393px 기본·최대 배율과 320px 기본 배율을 확인했다. 독립 검수에서 제자리 부착, 부들 반전, 우화 직후 표시를 재현했다. 호수·갈대·이웃·패키지 46개, 렌더·계절 82개, UI 검사 통과.
+- 릴리스 번호 확정, main 병합, 배포 및 Android 실기기 설치 검증은 대기 중이다.
+
+---
+
 # 2026-12-19 · v1.3.142 포자에서 자란 친구가 부모의 성격을 물려받고, 핏줄이 한 장으로 읽힌다
 
 - FOREST-LINEAGE-3 · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `e3dddb6`(v1.3.141). Android 1.3.142 / versionCode 328.

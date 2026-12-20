@@ -470,6 +470,7 @@ class ForestScene {
   o.windMeadowLizard='assets/forest/wind-meadow-lizard-rig.webp';
   o.meadowGobi='assets/forest/gobi-watercolor.png';
   o.reedSeasons='assets/forest/seasons/reed-seasons.webp';
+  o.reedShell='assets/forest/lake/dragonfly-shell.webp';
   const creek=globalThis.ForestCreekNeighbors;
   if(creek){
    o.southernWatercolor='assets/forest/southern-watercolor.webp';
@@ -5505,19 +5506,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   c.drawImage(art,(pose.step%frames)*cell,0,cell,art.height,-size/2,-size/2,size,size);c.restore();
  }
  drawReedShell(c,stem,alpha){
-  c.save();c.globalAlpha*=alpha;c.translate(2,-stem+2);c.rotate(.28);
-  c.strokeStyle='#55402c';c.lineWidth=.62;c.lineCap='round';c.beginPath();
-  for(const y of [-1,.3,1.6]){
-   c.moveTo(-.9,y);c.lineTo(-2.7,y-1.4);c.lineTo(-3.2,y+.2);
-   c.moveTo(.9,y);c.lineTo(2.8,y-1.15);c.lineTo(3.1,y+.55);
-  }
-  c.stroke();
-  c.fillStyle='#ad8050';c.beginPath();c.ellipse(0,2,1.65,4.2,0,0,Math.PI*2);c.fill();c.stroke();
-  c.fillStyle='#c5a16a';c.beginPath();c.ellipse(0,-2.45,2.05,1.9,0,0,Math.PI*2);c.fill();c.stroke();
-  c.strokeStyle='#f7d9a6';c.lineWidth=.45;c.beginPath();
-  c.moveTo(.2,-3.3);c.lineTo(-.38,-.2);c.lineTo(.2,1.5);
-  for(const y of [2,3.4,4.8]){c.moveTo(-.9,y);c.quadraticCurveTo(0,y+.52,1,y);}
-  c.stroke();c.restore();
+  const art=this.assets.reedShell;
+  if(!art)return;
+  const scale=Math.min(6.6/art.width,10.6/art.height),width=art.width*scale,height=art.height*scale;
+  c.save();
+  c.globalAlpha*=alpha;
+  c.translate(2,-stem+2);
+  c.rotate(.28);
+  c.drawImage(art,-width/2,1-height/2,width,height);
+  c.restore();
  }
  drawLakeDuckweed(c,w,h,s,cal,view,frogs){
   const art=this.assets.duckweed,W=Forest.World;
