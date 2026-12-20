@@ -30,7 +30,7 @@ function obstacles(s){
 // layouts, shelter entrances and paths valid before stay valid; nothing becomes stuck or unloadable.
 const STONE={rock:{dx:.01,dy:-.028,rx:.10,ry:.032},crevice:{dx:.003,dy:-.026,rx:.095,ry:.03}};
 let LEGACY=false;
-const DETOUR=.3,NEAR_FRIENDS=10;
+const DETOUR=.3,NEAR_FRIENDS=10,REACH=1;
 const ROUTE_SAMPLE=.012;
 // Sun-rock resting happens on the rock's upper face; only a route that starts or ends there may climb over the rock body.
 function rockTop(s,id='rock'){const r=Obj().patch(s,id);return r?id===Ruins.STEPS?Ruins.top(r):rockSurface(r):null;}
@@ -265,8 +265,15 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
   }
  }
  // Expanded corners around fixed footprints form a small deterministic visibility graph.
+ // 1.3.147: once several areas are open the forest holds far more obstacles, and a corner was kept around every one
+ // of them. A detour never leaves the way by more than the gap it has to clear, so obstacles further than REACH from
+ // the line between start and end are skipped. Routes stay the same; the graph the A* has to ask about gets smaller.
+ const toWay=z=>{const dx=end.x-start.x,dy=(end.y-start.y)*ASPECT,len=dx*dx+dy*dy,
+  u=len?Math.max(0,Math.min(1,((z.x-start.x)*dx+(z.y-start.y)*ASPECT*dy)/len)):0;
+  return distance(z,{x:start.x+u*dx,y:start.y+u*dy/ASPECT});};
  for(const z of obs){
   if(z.type==='reed'&&Math.max(start.x,end.x)<1.25)continue;
+  if(toWay(z)>REACH+Math.max(z.rx,z.ry))continue;
   const rx=z.rx+.018,ry=z.ry+(z.type==='reed'?.009:.018);
   const corners=[[-rx,-ry],[rx,-ry],[-rx,ry],[rx,ry]];
   if(z.type!=='reed')corners.push([0,-ry],[0,ry],[-rx,0],[rx,0]);
