@@ -123,20 +123,24 @@ test('a nearby thatched shelter is chosen and grants cover and recovery only at 
  assert.ok(F.Weather.rainCover(s,p)<.86);
 });
 
-test('the painted gravel join has the same filled width and softly rounds free ends',()=>{
+test('the painted dirt and gravel joins keep a continuous tread and softly round free ends',()=>{
  const {createCanvas}=require('@napi-rs/canvas'),vm=require('node:vm');
  const code=fs.readFileSync(require.resolve('../../app/src/main/assets/web/scene.js'),'utf8');
  const Scene=vm.runInNewContext(code+'\nForestScene',{Forest:F,ForestEffects:{canvas:createCanvas}});
  const w=360,h=576,canvas=createCanvas(w,h),ctx=canvas.getContext('2d');
- const scene=Object.create(Scene.prototype),road=D.GRAVEL+'-1';
- const first=D.shape(fixture(road,.50,.50)),second=D.shape(fixture(road,.87,.50));
- scene.drawMeadowGravel(ctx,w,h,[{line:first,taper:false},{line:second,taper:false}]);
+ const scene=Object.create(Scene.prototype);
  const alpha=(x,y)=>ctx.getImageData(Math.round(x*w),Math.round(y*h),1,1).data[3];
- const middle=alpha(.53,.50),boundary=alpha(.685,.50);
- assert.ok(middle>48);assert.ok(Math.abs(middle-boundary)<20,'the shared end has no double-dark line or white seam');
- assert.ok(alpha(.53,.537)<middle,'the verge fades to the paper');
- assert.ok(alpha(.293,.50)>0,'a free end feathers beyond the straight section');
- assert.ok(alpha(.293,.542)<=10,'only the translucent edge reaches the corner');
+ for(const [region,type] of [['meadow',D.GRAVEL],['lower',D.ROAD]]){
+  ctx.clearRect(0,0,w,h);
+  const first=D.shape(fixture(type+'-1',.50,.50)),second=D.shape(fixture(type+'-2',.87,.50));
+  scene.drawGroundPaths(ctx,w,h,region,[{line:first,taper:false},{line:second,taper:false}]);
+  const middle=alpha(.53,.50),boundary=alpha(.685,.50);
+  assert.ok(middle>95,'the tread is visible at a distance');
+  assert.ok(Math.abs(middle-boundary)<28,'the shared end has no double-dark line or white seam');
+  assert.ok(alpha(.53,.537)<middle,'the verge fades to the paper');
+  assert.ok(alpha(.302,.50)>0,'a free end feathers beyond the straight section');
+  assert.ok(alpha(.302,.542)<=24,'only the translucent edge reaches the corner');
+ }
 });
 
 test('the dry-stone wall keeps visible volume through all eight turns with a clear gate opening',async()=>{
