@@ -281,7 +281,12 @@ const generation=p=>p.generation??1;
 // Progress saved by an earlier build already represents a formed pouch.
 const hasSporeSac=p=>!!p.sporeSac||p.sporeSeconds>0;
 const ripeningSpore=p=>hasSporeSac(p)&&p.sporeSeconds!==SPORE_SECONDS;
-const canReceiveSporeSac=p=>p.visualStage===3&&!p.mounted&&!hasSporeSac(p)&&!p.sporeStored;
+/* 1.3.155: 포자낭은 3단계(레벨 9, XP 115)부터 맺혔다. 돌보지 않고 둔 친구가 거기 닿기까지 58게임일,
+   실제 시간으로 19.5시간이 걸린다. 레벨 상한이 10이니 세대 순환이 사실상 게임의 끝에 붙어 있었고,
+   핏줄·성격 유전·적응·가계도가 거의 아무에게도 열리지 않았다. 2단계(레벨 6, XP 40)부터 맺히게 했다.
+   같은 측정에서 17.3게임일, 5.8시간이다. 어린 모습(0·1단계)은 그대로 제외한다. */
+const SPORE_STAGE=2;
+const canReceiveSporeSac=p=>p.visualStage>=SPORE_STAGE&&!p.mounted&&!hasSporeSac(p)&&!p.sporeStored;
 function sporeStatus(p){
  if(p.sporeStored)return '채집한 포자 1개';
  if(p.sporeSeconds===SPORE_SECONDS)return '포자가 여물었어요';
@@ -290,7 +295,7 @@ function sporeStatus(p){
  return '포자 성장 '+(p.sporeSeconds||0)+' / '+SPORE_SECONDS+'초';
 }
 function growSpore(p,photo){
- if(p.visualStage!==3||!p.stroll?.perch||p.stroll.perch!==p.perchTree||p.stroll.arrivedAt==null||
+ if(p.visualStage<SPORE_STAGE||!p.stroll?.perch||p.stroll.perch!==p.perchTree||p.stroll.arrivedAt==null||
     !ripeningSpore(p)||photo.xp<=0)return false;
  p.sporeSeconds=(p.sporeSeconds||0)+1;
  return p.sporeSeconds===SPORE_SECONDS;
@@ -989,5 +994,5 @@ function validate(s){
  if(r.visitor)validateVisit(s,r.visitor);
 }
 
-return {SPORE_SECONDS,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
+return {SPORE_SECONDS,SPORE_STAGE,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
 });

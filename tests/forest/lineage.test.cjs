@@ -209,3 +209,63 @@ test('LN-13 화면이 집·적응과 자리 잡기를 보여 준다',()=>{
  assert.match(src,/이 땅에 적응한 핏줄/);
  assert.match(src,/숲에 자리 잡았어요/);
 });
+
+test('LN-14 1.3.155 포자낭은 2단계부터 맺히고 어린 친구는 그대로 제외된다',()=>{
+ assert.equal(R.SPORE_STAGE,2);
+ // 단계만 바꿔 같은 쌍을 8점까지 올린다. 1단계는 맺히지 않고 2·3단계는 맺힌다.
+ for(const [stage,xp,sacs] of [[1,10,0],[2,45,1],[3,120,1]]){
+  const s=start(18),a=s.individuals[0],b={...F.clone(a),id:'other',name:'엘리시'};
+  s.individuals.push(b);
+  for(const p of s.individuals){p.visualStage=stage;p.xp=xp;delete p.sporeSac;delete p.sporeStored;}
+  s.worldTick=100;
+  // 포자가 한 번 나가면 points가 0으로 돌아가 다시 쌓이므로, 처음 맺히는 순간에 멈춘다.
+  for(let i=0;i<40&&!s.individuals.some(p=>p.sporeSac);i++){s.worldTick+=1300;O.awardAffinity(s,a,b);}
+  assert.equal(s.individuals.filter(p=>p.sporeSac).length,sacs,stage+'단계');
+  F.valid(s);
+ }
+});
+
+test('LN-15 1.3.155 2단계 친구가 나무에 착생해 포자를 여물리고 2세를 본다',()=>{
+ const Trees=F.Trees,id='cherry-1';
+ const s=start(18);
+ F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7400;
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ F.layout(s,{[id]:{x:1.65,y:1.58}});
+ const p=s.individuals[0];
+ Object.assign(p,{x:1.51,y:1.67,visualStage:2,xp:45,B:50,nutrition:50,energy:70,action:'wander',nextObjectChoice:0});
+ s.environment.windTarget=8;
+ Trees.assignPerch(s,id,p.id);            // 2단계도 착생 자리를 받는다
+ assert.equal(p.perchTree,id);
+ const partner={...F.clone(p),id:'pouch-partner',active:false,perchTree:undefined,stroll:undefined};
+ s.individuals.push(partner);p.sporeSac=partner.id;
+ F.step(s);
+ assert.equal(p.stroll?.perch,id);        // 포자를 든 2단계 친구가 나무로 간다
+ for(let i=0;i<14&&p.stroll?.arrivedAt==null;i++)F.step(s);
+ assert.ok(p.stroll?.arrivedAt!=null);
+ for(let i=0;i<300&&!p.sporeSeconds;i++)F.step(s);
+ assert.ok(p.sporeSeconds>0);             // 나무 위에서 포자가 여물기 시작한다
+ F.valid(s);
+ p.sporeSeconds=R.SPORE_SECONDS;
+ const before=s.individuals.length;
+ R.collectSpore(s,p.id);
+ const kid=R.germinate(s,p.id,F.personality,F.event);
+ assert.equal(s.individuals.length,before+1);
+ assert.equal(kid.parentId,p.id);
+ assert.equal(kid.generation,2);
+ F.valid(s);
+});
+
+test('LN-16 1.3.155 포자가 없는 2단계 친구는 착생 자리를 받아도 나무에 오르지 않는다',()=>{
+ const Trees=F.Trees,id='cherry-1';
+ const s=start(18);
+ F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7400;
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ F.layout(s,{[id]:{x:1.65,y:1.58}});
+ const p=s.individuals[0];
+ Object.assign(p,{x:1.51,y:1.67,visualStage:2,xp:45,B:50,nutrition:50,energy:70,action:'wander',nextObjectChoice:0});
+ s.environment.windTarget=8;
+ Trees.assignPerch(s,id,p.id);
+ for(let i=0;i<20;i++)F.step(s);
+ assert.equal(p.stroll?.perch,undefined);
+ F.valid(s);
+});

@@ -349,7 +349,10 @@ function fitsPerch(id,p){
   default:return false;
  }
 }
-const canAssign=(p,id)=>p.active&&!p.mounted&&p.visualStage===3&&!p.perchTree&&fitsPerch(id,p);
+// 포자는 착생한 나무 위에서 여물기 때문에 착생도 포자낭과 같은 단계부터 연다(1.3.155).
+// 나무로 가는 산책은 여무는 포자가 있을 때만 생기므로, 포자가 없는 친구는 자리를 받아도 나무에 오르지 않는다.
+const sporeStage=()=>(typeof module==='object'?require('./recruitment.js'):globalThis.ForestRecruitment).SPORE_STAGE;
+const canAssign=(p,id)=>p.active&&!p.mounted&&p.visualStage>=sporeStage()&&!p.perchTree&&fitsPerch(id,p);
 const CHERRY_SEATS={ridley:.012,bonbon:-.011,bosong:.024,duri:.007,jureong:.033};
 function perchSeat(t,p){
  const type=kind(t.id),dir=direction(t);
@@ -379,7 +382,7 @@ function assignPerch(s,id,friend){
  }
  const p=s.individuals.find(p=>p.id===friend);
  if(stage(t)<2)throw Error('성목이 되면 친구가 착생할 수 있어요.');
- if(owner||!p||!canAssign(p,id))throw Error('이 나무에 맞는 성체 친구 중 착생 자리가 없는 친구를 골라주세요.');
+ if(owner||!p||!canAssign(p,id))throw Error('이 나무에 맞는 자란 친구 중 착생 자리가 없는 친구를 골라주세요.');
  p.perchTree=id;
 }
 function migratePerches(s){
