@@ -34,6 +34,7 @@
 - 393×800 Chromium 일반 월드에서 3세까지 기르고 한 명을 느티나무에 착생시킨 저장으로 확인했다. 핏줄 보기가 `이끼숲` / `이끼숲 적응 1단계` / `이끼숲 적응 2단계 · 숲에 자리 잡음`, 다른 땅에 사는 형제는 `호숫가`, 도감 이끼의 숲 카드가 `이 땅에 적응한 핏줄 리들리 2단계`, 자세히 보기에 '숲에 자리 잡았어요'. 콘솔 오류 0.
 - Android 실기기 미검증.
 - **버전이 한 번 겹쳤다.** 작업하는 동안 Codex가 [PR #375](https://github.com/sia080808-lgtm/Forest-of-Space/pull/375)(호숫가 잠자리 허물 담채화)를 v1.3.143으로 먼저 병합하고 서명 APK까지 배포했다. 내 PR이 충돌 상태가 되어 CI도 돌지 않았다. `origin/main`을 병합하고(충돌은 HANDOFF.md 한 곳, 양쪽 항목을 모두 살렸다) 이 작업을 **v1.3.144 / versionCode 330**으로 올렸다. 같은 저장소에서 둘이 나란히 일할 때는 버전 번호를 쓰기 전에 원격 main을 다시 보는 편이 낫다.
+- 병합·릴리스: [PR #376](https://github.com/sia080808-lgtm/Forest-of-Space/pull/376) main 병합 `13f871533d7fa3ac075f487da95d03d7d4d2d0e0`(사용자 "머지하고 APK까지 ㄱㄱ"; head `61a3fb1` 기준 simulation·CodeQL 성공, main에서도 simulation·CodeQL·android-release 셋 다 성공). 병합 트리가 검수한 트리와 해시까지 같다(`476f18b1`). 릴리스 v1.3.144 `Forest-of-Space-1.3.144.apk` 92,446,132 bytes, SHA-256 `e993204aaf2a4d4748d8ed9f70119ee1570ee66438c7c9915e888b772741a6dc` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.144, APK 안 `engine.js` VERSION 1.3.144와 `objects.js`의 `homeStep`·`settleHome`·`adaptLevel(p)`·`id===p.homeArea`, `vitals.js`의 `ROOT_XP=75`·`rooted`, `forest-app.js`의 `homeLine`·`adaptedKin`·'숲에 자리 잡음' 포함.
 - 이로써 SRS v2.39의 네 단계가 모두 들어갔다. 남은 것은 LC-13에 적었다 — 자리 잡은 친구가 늘었을 때의 긴 균형, 적응이 숲 전체의 지역 분포를 어떻게 바꾸는지. 둘 다 플레이 시간이 더 쌓여야 보인다.
 # 2026-12-20 · v1.3.143 호숫가 잠자리 허물 담채화
 
