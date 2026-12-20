@@ -335,3 +335,57 @@ test('1.3.147: a light errand still lets friends meet, and water or food still c
  // and a pair that has met before must find it easier to meet again, not harder
  assert.match(src,/rng\(s,'behavior'\)>=\.25\+points\*\.08/,'repeat meetings scale with points');
 });
+
+// 1.3.154: friends had no way of seeking each other out — over twenty game days the same pair met again only once
+// every four days, so no pair ever reached the eight points that make a pouch.
+test('1.3.154: a friend goes to see one it has met before, once a day, and the body comes first',()=>{
+ const O=F.Objects;
+ const forest=()=>{
+  const s=F.create(0,18),a=s.individuals[0],b={...F.clone(a),id:'other',name:'엘리시',species:'bonbon'};
+  s.individuals.push(b);
+  Object.assign(s.weather,{kind:'sun',wind:8,rain:0});
+  s.worldTick=400;// daytime
+  for(const p of s.individuals){Object.assign(p,{B:55,nutrition:55,energy:70,action:'wander'});
+   delete p.objectTask;delete p.stroll;delete p.shelter;delete p.skill;}
+  a.x=.30;a.y=.50;b.x=.80;b.y=.52;
+  (s.objects.friendships??={})[O.pairKey(a,b)]={ids:[a.id,b.id].sort(),points:2,total:2,day:-1,today:0,last:0};
+  return s;
+ };
+ const rng=()=>.5;
+ // a pair that has met before is worth walking over to
+ const s=forest(),[a,b]=s.individuals;
+ const trip=O.friendOuting(s,a,rng);
+ assert.ok(trip,'a known friend should be worth a visit');
+ assert.equal(trip.friendVisit,b.id);
+ assert.ok(Math.hypot(trip.x-b.x,trip.y-b.y)<=.3,'the walk ends beside that friend');
+ assert.ok(trip.linger>=O.AFFINITY.sharedSeconds,'there has to be time to share the moment');
+
+ // the wording follows how close the pair is
+ a.stroll={...trip};
+ assert.match(O.reason(s,a),/엘리시를 보러 가고 있어요/);
+ a.stroll.arrivedAt=s.worldTick;a.x=trip.x;a.y=trip.y;
+ assert.match(O.reason(s,a),/엘리시 곁에 앉아 있어요/);
+ const close=forest();close.individuals[0].stroll=null;
+ close.objects.friendships[O.pairKey(...close.individuals)].points=O.FRIEND_VISIT.close;
+ const far=O.friendOuting(close,close.individuals[0],rng);
+ assert.ok(far?.friendClose,'a pair close to a pouch reads differently');
+ close.individuals[0].stroll={...far};
+ assert.match(O.reason(close,close.individuals[0]),/엘리시가 보고 싶어 찾아가요/);
+
+ // once a day: the stamp is written on arrival, and that day holds
+ const once=forest();once.individuals[0].friendVisitDay=
+  (()=>{const E=require('../../app/src/main/assets/web/environment'),cal=E.calendar(once);
+   return cal.year+'-'+cal.index+'-'+Math.floor(cal.into/E.DAY_SECONDS);})();
+ assert.equal(O.friendOuting(once,once.individuals[0],rng),null,'one visit a day');
+
+ // the body comes first
+ for(const [field,value] of [['B',10],['nutrition',10]]){
+  const need=forest();need.individuals[0][field]=value;
+  const t=O.friendOuting(need,need.individuals[0],rng);
+  if(t)assert.fail(field+' should come before visiting a friend');
+ }
+ // and a pair that already shares a shelf keeps its own way back (1.3.0)
+ const shelf=forest();
+ shelf.objects.friendships[O.pairKey(...shelf.individuals)].shelfRests={'stone-shelf-2':{count:2,last:0}};
+ assert.equal(O.friendOuting(shelf,shelf.individuals[0],rng),null,'shelf reunions keep their pairs');
+});
