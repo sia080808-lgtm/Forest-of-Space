@@ -3444,7 +3444,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const ferns=F.drafts(s,this.preview).filter(p=>!p.stored&&!p.dormant);
   if(F.is(restore?.id))ferns.push(restore);
   for(const fern of ferns){
-   const slot=F.slot(fern.id),stage=F.stage(fern),width=(.195+(slot%3)*.026)*[.43,.72,1,1][stage]*(1-.63*F.graze(s,fern));
+   const slot=F.slot(fern.id),stage=F.stage(fern);
+   const bitten=fern.regrowAt!==undefined,graze=F.graze(s,fern);
+   const width=(.195+(slot%3)*.026)*[.43,.72,1,1][stage]*(1-(bitten?1.5:.63)*graze);
    const dry=stage===3?.30+.70*F.dryProgress(fern):0;
    draw([slot%2?0:4,fern.x,fern.y,width,fern.flip,fern.id,dry]);
   }
@@ -5419,7 +5421,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(i<0||!sp)continue;
    const art=bambooSeasonImage(A['bambooArt_'+sp.a],this.cal()?.id,'plants');
    if(!art||view&&(z.y<view.y0-.1||z.y>view.y1+.1))continue;
-   const k=(z.size??1)*(.62+.38*Math.min(1,z.U/B.SHOOT_U));
+   const clipped=z.foraged?1-Math.min(.4,z.foraged.amount/1.2):1;
+   const growth=.46+.54*gentle(B.shootGrowth(s,z));
+   const k=(z.size??1)*(.62+.38*Math.min(1,z.U/B.SHOOT_U))*clipped*growth;
    const dw=sp.w*k*w,dh=sp.h*k*h;
    drawAt(z.y,()=>{
     const x=z.x*w,y=z.y*h;
