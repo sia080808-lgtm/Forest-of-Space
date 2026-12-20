@@ -148,6 +148,36 @@
  const state=(s,region='lower')=>s.world[bags[region]]??={items:[],unlocked:{}};
  const records=(s,region)=>region?s.world?.[bags[region]]?.items??[]:
   [...(s.world?.bambooDecor?.items??[]),...(s.world?.meadowDecor?.items??[])];
+ function meadowApproach(s){
+  const arch=W.meadowRuin(s);
+  return arch&&{x:arch.x,y:arch.y+.22,turn:2};
+ }
+ function meadowStarter(s){
+  const starter=s.world.meadowDecor?.firstTrail;
+  return !starter?.done&&records(s,'meadow').find(p=>p.id===starter?.id&&p.stored);
+ }
+ function grantMeadowStarter(s,event){
+  if(!W.areaOpen(s,'meadow')||s.world.meadowDecor?.firstTrail)return;
+  const items=records(s,'meadow');
+  if(items.some(p=>!p.stored&&family(p.id)==='gravel'))return;
+  const saved=items.find(p=>p.stored&&typeOf(p.id)===GRAVEL);
+  const id=saved?.id??nextId(s,GRAVEL);
+  if(!id)return;
+  const bag=state(s,'meadow');
+  if(!saved){
+   bag.items.push({id,...(meadowApproach(s)??{...home.meadow,turn:2}),flip:false,stored:true});
+   event(s,'meadow-decor-reward','첫 오솔길을 놓을 수 있게 곧은 마사토길 1개를 보관함에 넣었어요.',
+    {region:'meadow',viewPoint:meadowApproach(s)??home.meadow});
+  }
+  bag.firstTrail={id,done:false};
+ }
+ function completeMeadowStarter(s,placed,event){
+  const starter=s.world.meadowDecor?.firstTrail;
+  const first=starter&&!starter.done&&placed.find(p=>p.id===starter.id);
+  if(!first)return;
+  starter.done=true;
+  event(s,'trail','억새숲에 첫 오솔길을 놓았어요.',{region:'meadow',viewPoint:{x:first.x,y:first.y}});
+ }
  const placed=(s,type)=>W.areaOpen(s,'lower')?records(s,'lower').filter(p=>!p.stored&&typeOf(p.id)===type):[];
  const basins=s=>placed(s,BASIN);
  const basin=(s,id)=>basins(s).find(p=>p.id===id);
@@ -386,6 +416,11 @@
     ids.add(p.id);return true;
    })&&Object.keys(d.unlocked).every(type=>d.items.some(p=>typeOf(p.id)===type));
   if(!valid)throw Error(regionLabel[region]+' 꾸미기 보관 기록을 확인해 주세요.');
+  if(d.firstTrail!==undefined){
+   const first=d.firstTrail,record=d.items.find(p=>p.id===first?.id);
+   if(region!=='meadow'||!first||typeof first.done!=='boolean'||!record||typeOf(record.id)!==GRAVEL||
+      !first.done&&!record.stored)throw Error('억새숲 첫 오솔길 기록을 확인해 주세요.');
+  }
  }
  function validate(s){
   for(const region of Object.keys(bags))validateBag(s,region);
@@ -397,5 +432,5 @@
     throw Error('대나무 풍경 반응 기록을 확인해 주세요.');
   }
  }
- return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,STONE_BENCH,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
+ return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,STONE_BENCH,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,meadowApproach,meadowStarter,grantMeadowStarter,completeMeadowStarter,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
 });

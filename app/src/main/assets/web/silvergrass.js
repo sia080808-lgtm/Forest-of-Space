@@ -390,7 +390,7 @@ function anchors(lower){
   const x=cx+Math.cos(a)*rx*r+.043*Math.sin(seed*1.83);
   const y=cy+Math.sin(a)*ry*r+.028*Math.cos(seed*2.57);
   const variation=.5+.5*Math.cos(seed*1.81),width=size*(.69+.57*variation);
-  if(y>=end||Math.abs(x-Puddles.trailX(y-.045))<.047+width*.34)continue;
+  if(y>=end)continue;
   tufts.push({x,y,width,seed,opacity:.77+.23*variation,low:seed%4===0||(cy<2.61||cy>5.27)&&seed%3!==0});
  }
  return tufts.sort((a,b)=>a.y-b.y);

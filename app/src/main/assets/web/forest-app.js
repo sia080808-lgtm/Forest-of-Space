@@ -2161,12 +2161,14 @@ function drawStorage(){
  const cards=groupStoredCards(filtered.filter(card=>matchesEditorQuery(card.name)&&(editorCategory==='all'||editorCategory===catalogGroup(card.kind)))
   .map(card=>({...card,regions:new Set([layoutRegion(card)])})));
  const total=cards.reduce((n,card)=>n+card.count,0);
+ const starter=F.BambooDecor.meadowStarter(state);
  const rows=cards.map(card=>{
   const trail=card.kind===F.BambooDecor.PEBBLES&&card.count>1;
-  const label=trail?'연속 배치':'꺼내기';
+  const first=starter&&card.kind===F.BambooDecor.GRAVEL;
+  const label=trail?'연속 배치':first?'첫 오솔길 놓기':'꺼내기';
   const detail=[card.stageLabel,editorRegion==='all'&&(card.regions.size>1?'여러 지역':editRegionLabel([...card.regions][0]))].filter(Boolean).join(' · ');
   return '<li'+(card.stage===undefined?'':' class="ed-storage-stage-'+card.stage+'"')+'>'+editThumb(card.kind,card.id)+'<div><strong>'+escape(card.name)+'</strong> <span class="ed-quantity">×'+card.count+'</span>'
-   +(detail?'<small>'+escape(detail)+'</small>':'')+'</div><button class="secondary" data-action="'+(trail?'restore-pebbles':card.action)+'" data-id="'+card.id
+   +(detail?'<small>'+escape(detail)+'</small>':'')+'</div><button class="secondary" data-action="'+(trail?'restore-pebbles':card.action)+'" data-id="'+(first?starter.id:card.id)
    +'" aria-label="'+escape(card.name+' '+label)+'">'+label+'</button></li>';
  }).join('');
  ed.innerHTML=editorHeader()+'<div class="ed-body">'+editorModeButtons()+editorBrowseControls()+editorGroupButtons(editorCategory)
@@ -2298,7 +2300,7 @@ function openShopPlacement(type){
   const family=F.BambooDecor.family(type),arch=family==='gravel'&&F.World.meadowRuin(state);
   // When decorating beside the arch, start with a piece facing its opening.
   const approach=arch&&type===F.BambooDecor.GRAVEL&&F.BambooDecor.distance(near,arch)<.68
-   ?{x:arch.x,y:arch.y+.22,turn:2}:null;
+   ?F.BambooDecor.meadowApproach(state):null;
   point=[...(approach?[approach]:[]),...F.BambooDecor.candidates(state,near,type).map(q=>family?{...q,turn:0}:q)].find(allowed);
   if(!point){notice(editRegionLabel(region)+'에 꾸밀 빈자리가 없어요.');return;}
  }else if(type==='reed'){
@@ -3000,7 +3002,15 @@ function startRestore(id){
   point.y>draft.y-(pose?.height??(tree?F.Trees.visual(draft).height:.16))&&point.y<draft.y+.075);
  renderEditor();
  syncEditorViewport();
- focusPlacement(draft);
+ const arch=F.BambooDecor.meadowStarter(state)?.id===id&&F.World.meadowRuin(state);
+ if(arch&&F.BambooDecor.distance(draft,arch)<.6){
+  const cam=scene.camera,art=scene.assets.windMeadowArch;
+  const upper=arch.y-(art?.width ? .77*cam.width*art.height/(cam.height*art.width) : .29);
+  const lower=draft.y+.15;
+  cam.zoom(Math.min(cam.z,(cam.visibleHeight-34)/(cam.fit*cam.height*(lower-upper))));
+  cam.follow({x:arch.x,y:(upper+lower)/2});
+  scene.cameraChanged();
+ }else focusPlacement(draft);
 }
 function placementPanel(title,valid,message,action,more='',cost=0,details='',affordable=true,repeat=false){
  const disabled=valid&&affordable?'':'disabled';
@@ -3017,6 +3027,7 @@ function placementPanel(title,valid,message,action,more='',cost=0,details='',aff
 function renderRestoreEditor(){
  const d=scene.restorePreview;
  const modular=F.BambooDecor.family(d.id);
+ const firstTrail=F.BambooDecor.meadowStarter(state)?.id===d.id;
  const {error:problem}=checkPlacement(['restore',d.id,d.x,d.y,d.flip,d.turn],()=>F.validateRestore(state,d.id,d));
  const error=showPlacementError(problem);
  d.valid=!error;
@@ -3025,7 +3036,9 @@ function renderRestoreEditor(){
   !error&&F.Trees.kind(d.id)?treeGrowthNote(d.id,undefined,d):'';
  const fern=F.World.BambooFerns.is(d.id),bench=F.BambooGrove.isBench(d.id),flip=mirrorButton('restore-mirror',d);
  const more=modular?'':editorMenu((fern||bench?'':'<div class="ed-extra">'+flip+'</div>')+editorPad('restore-shift'))+(bench?flip:'');
- $('editor').innerHTML=placementPanel(d.name+' 배치',!error,error||(F.World.Reeds.is(d.id)?'청록색 물가를 누르거나 갈대를 끌어 자리를 골라요.':'놓을 자리를 누르거나 사물을 끌어 옮겨요.'),'restore-object-save',more,0,
+ const hint=firstTrail&&F.World.meadowRuin(state)?'길 끝을 돌문 입구에 맞춰 놓으면 친구가 산책하다 돌문을 지나가요.':
+  F.World.Reeds.is(d.id)?'청록색 물가를 누르거나 갈대를 끌어 자리를 골라요.':'놓을 자리를 누르거나 사물을 끌어 옮겨요.';
+ $('editor').innerHTML=placementPanel(firstTrail?'첫 오솔길 놓기':d.name+' 배치',!error,error||hint,'restore-object-save',more,0,
   routeImpactNote()+impact+(fern?fernTools(F.World.BambooFerns.stage(d),flip):'')+(modular?moduleTools(d,!error,'restore-mirror'):''));
 }
 function adjacentCopyPosition(subject,tryPlacement){
@@ -3721,6 +3734,16 @@ function openRegionOffer(id){
   if(!commit(s=>F.unlockArea(s,id)))return;
   closeDialog();
   revealRegion(id,offer);
+  const starter=id==='meadow'&&F.BambooDecor.meadowStarter(state);
+  if(starter){
+   dialog('바람들판이 열렸어요','첫 오솔길을 놓을 수 있게 곧은 마사토길 1개를 보관함에 넣었어요.',[
+    {label:'나중에',fn:closeDialog},
+    {label:'첫 배치 시작',fn:()=>{
+     closeDialog();editorRegion='meadow';startEditor('storage');startRestore(starter.id);
+    }}
+   ]);
+   return;
+  }
   notice(id==='meadow'&&!F.World.streamCrossings(state).length?
    '바람들판이 열렸어요. 징검다리를 놓으면 친구도 건널 수 있어요.':offer.name+' 길이 열렸어요.');
  }}]:[{label:'확인',fn:closeDialog}];
@@ -3966,7 +3989,10 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  }
  if(a==='restore-object-save'&&scene.restorePreview){
   const {id,x,y,flip,turn}=scene.restorePreview;
-  commit(s=>F.unstoreObject(s,id,{x,y,flip,turn}),()=>{resumeEditor({list:true});notice('숲에 다시 놓았어요.');});
+  const firstTrail=F.BambooDecor.meadowStarter(state)?.id===id;
+  commit(s=>F.unstoreObject(s,id,{x,y,flip,turn}),()=>{
+   resumeEditor({list:true});notice(firstTrail?'억새숲에 첫 오솔길을 놓았어요.':'숲에 다시 놓았어요.');
+  });
   if(scene.restorePreview)renderRestoreEditor();
   return;
  }
