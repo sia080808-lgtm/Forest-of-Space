@@ -8,7 +8,13 @@ const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{litter:'
 // spider mites and mealybugs x1.5
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const trait=p=>{const t=p?dep('traits').ofPet(p):dep('traits').of(undefined);if(p&&Number.isFinite(p.nutrition)&&p.nutrition>dep('vitals').band(p).hi){t.mite*=1.5;t.mealy*=1.5;}return t;};
-const PROTECT=600,CHECK=180,COOLDOWN=600,STABLE=120,LEAVE=120,MAXG=8,ANT_EVERY=90,CARRY_SECONDS=25,SPRING=1.25;
+/* 1.3.145 지역별 생태: 숲이 여섯 생활권으로 늘었는데 유입 쿨다운과 종류별 상한은 생활권이 하나뿐이던
+   v0.6~0.7 값 그대로여서, 600초에 도움 이웃 하나·해충 하나가 숲 전체에서 나왔다. 여섯 지역을 연 숲을
+   7게임일 재어 보니 판정 43번 가운데 해충은 41번이 쿨다운에 막혔고, 여러 지역에 흩어진 낙엽더미 14곳과
+   생태 자리 15곳이 거의 쓰이지 않았다(무리는 최대 3, 전체 상한 8에는 한 번도 닿지 않았다).
+   이제 쿨다운과 종류별 상한을 생활권마다 따로 센다. 전체 상한은 성능 안전장치로만 남는다. */
+const PER_AREA=3,AREA_MAX=6,SPRING_MAX=2,GNAT_MAX=2,ROVE_MAX=2;
+const PROTECT=600,CHECK=180,COOLDOWN=600,STABLE=120,LEAVE=120,MAXG=PER_AREA*AREA_MAX,ANT_EVERY=90,CARRY_SECONDS=25,SPRING=1.25;
 // 0.7.1 짐꾼개미 군락 (SRS v2.30): like the real ant fern P. ridleyi, each healthy 리들리 can host one colony. Colonies keep
 // 0.5 apart (ridleys living close share one), work within 0.3 of their nest, and at most 3 live in the forest region. They
 // are counted apart from the 8-group limit of the other small neighbours. They settle on a warm (T 40+), dry, calm day near
@@ -56,12 +62,37 @@ const antHealthy=p=>p&&p.active&&!p.mounted&&p.species==='ridley'&&p.B>=35&&p.en
 function antHost(s){return s.individuals.find(antHealthy)||null;}
 const colonies=s=>groups(s).filter(g=>g.kind==='ant');
 const small=st=>st.groups.filter(g=>g.kind!=='ant').length;
+// 무리와 후보가 어느 생활권에 있는지. 자리(낙엽더미·거름 자리)는 그 자리, 잎에 붙은 이웃은 그 친구,
+// 개미는 둥지를 본다. 생활권 밖이면 처음 숲으로 센다.
+const AREA_FALLBACK='forest';
+const areaAt=(s,q)=>(q&&Obj().lifeArea(s,q))||AREA_FALLBACK;
+function groupArea(s,g){
+ if(g.nest)return areaAt(s,g.nest);
+ if(g.host!==undefined)return areaAt(s,s.individuals.find(q=>q.id===g.host));
+ const z=g.site??g.pile;
+ return z===undefined?AREA_FALLBACK:areaAt(s,site(s,z));
+}
+function candArea(s,c){
+ if(c.host!==undefined)return areaAt(s,s.individuals.find(q=>q.id===c.host));
+ const z=c.site??c.pile;
+ return z===undefined?AREA_FALLBACK:areaAt(s,site(s,z));
+}
+const areaSmall=(s,a)=>groups(s).filter(g=>g.kind!=='ant'&&groupArea(s,g)===a).length;
+const areaKind=(s,a,kind)=>groups(s).filter(g=>g.kind===kind&&groupArea(s,g)===a).length;
+const famKey=pest=>pest?'pest':'help';
+// 기존 저장에는 숲 전체 쿨다운 하나만 있다. 생활권 기록이 없으면 그 값에서 이어받는다.
+const lastArrivalAt=(st,area,pest)=>{const v=st.arrival?.[area]?.[famKey(pest)];
+ return Number.isFinite(v)?v:(pest?(st.lastPest??-1e9):st.lastArrival);};
+function markArrival(st,area,pest,tick){(st.arrival??={})[area]??={};st.arrival[area][famKey(pest)]=tick;
+ if(pest)st.lastPest=tick;else st.lastArrival=tick;}
+const antLastAt=(st,area)=>{const v=st.antArea?.[area];return Number.isFinite(v)?v:(st.antLast??-1e9);};
+const markAnt=(st,area,tick)=>{(st.antArea??={})[area]=tick;st.antLast=tick;};
 // ants are out only by day (the first half of each 1200 s game day, as the screen and sound use), dry and calm
 function antActive(s){const k=s.weather.kind;return !winter(s)&&Math.floor(s.worldTick/600)%2===0&&k!=='rain'&&k!=='snow'&&s.weather.wind<60;}
 const looseNear=(s,q,r=ANT.RANGE)=>dep('litter').leaves(s).filter(l=>Math.hypot(l.x-q.x,l.y-q.y)<r).length;
 // a ridley that could host a new colony now (none of its own, far enough from every nest, not near an abandoned one)
-function antSites(s){const st=state(s),W=dep('world');const cs=colonies(s);if(cs.length>=ANT.COLONIES)return [];
- return [...s.individuals].sort((a,b)=>a.id.localeCompare(b.id)).filter(p=>antHealthy(p)&&!cs.some(g=>g.host===p.id)&&cs.every(g=>Math.hypot(g.nest.x-p.x,g.nest.y-p.y)>=ANT.SPACING)&&!(st.antPause||[]).some(z=>z.until>s.worldTick&&Math.hypot(z.x-p.x,z.y-p.y)<ANT.SPACING)&&looseNear(s,p)>=ANT.LEAVES&&W.inside(s,p));}
+function antSites(s){const st=state(s),W=dep('world');const cs=colonies(s);if(cs.length>=ANT.COLONIES*AREA_MAX)return [];
+ return [...s.individuals].sort((a,b)=>a.id.localeCompare(b.id)).filter(p=>antHealthy(p)&&!cs.some(g=>g.host===p.id)&&cs.every(g=>Math.hypot(g.nest.x-p.x,g.nest.y-p.y)>=ANT.SPACING)&&!(st.antPause||[]).some(z=>z.until>s.worldTick&&Math.hypot(z.x-p.x,z.y-p.y)<ANT.SPACING)&&looseNear(s,p)>=ANT.LEAVES&&W.inside(s,p)&&cs.filter(g=>groupArea(s,g)===areaAt(s,p)).length<ANT.COLONIES);}
 function antOk(s){return antActive(s)&&s.climate.T>=ANT.T_MIN&&antSites(s).length>0;}
 function pileM(p){return p.cap?100*p.S/p.cap:0;}
 // 0.8.0 사계절 (SRS v2.31 SE-06): in winter the ant colonies sleep in their nests (no work, no new colony, and the days
@@ -113,8 +144,30 @@ function harm(s,p,key,amount){
  const request=pending.get(p);
  request[key]=(request[key]||0)+scaled;
 }
+// 생활권 쿨다운 기록: 아는 생활권 이름과 유한한 시각만 담는다.
+const AREA_IDS=['forest','lakeshore','south','creek','meadow','lower'];
+// 1.3.145: 종류별 상한과 해충 종류 수는 생활권 안에서 센다(전체 상한은 위에서 따로 본다).
+// PER_AREA는 새 무리를 들이지 않는 기준일 뿐이라 여기서 보지 않는다. 친구들이 한 생활권에 모이면
+// 잎에 붙은 이웃이 그만큼 따라 들어오고, 그건 올바른 저장이다.
+function overArea(s,st){
+ const per=new Map();
+ for(const g of st.groups){const a=groupArea(s,g),row=per.get(a)||{};row[g.kind]=(row[g.kind]||0)+1;per.set(a,row);}
+ for(const [area,row] of per){
+  if((row.ant||0)>ANT.COLONIES||(row.springtail||0)>SPRING_MAX||(row.gnat||0)>GNAT_MAX||(row.rove||0)>ROVE_MAX)return true;
+  if(PESTS.filter(k=>row[k]).length>PEST_TYPES)return true;
+ }
+ return false;
+}
+function validCooldowns(rec,paired){
+ if(!rec||typeof rec!=='object'||Array.isArray(rec))return false;
+ return Object.entries(rec).every(([area,v])=>AREA_IDS.includes(area)&&(paired
+  ?v&&typeof v==='object'&&!Array.isArray(v)&&Object.entries(v).every(([k,t])=>['help','pest'].includes(k)&&Number.isFinite(t))
+  :Number.isFinite(v)));
+}
 const pestKinds=s=>new Set(groups(s).filter(g=>PESTS.includes(g.kind)).map(g=>g.kind));
-const pestRoom=(s,kind)=>{const k=pestKinds(s);return k.has(kind)||k.size<PEST_TYPES;};
+// 한 친구가 받는 부담은 HARM_MAX로 따로 막혀 있다. 이 제한은 한 생활권에 동시에 도는 해충 종류 수다.
+const pestKindsAt=(s,area)=>new Set(groups(s).filter(g=>PESTS.includes(g.kind)&&groupArea(s,g)===area).map(g=>g.kind));
+const pestRoom=(s,kind,area)=>{const k=area===undefined?pestKinds(s):pestKindsAt(s,area);return k.has(kind)||k.size<PEST_TYPES;};
 // root-fly sites: the old litter spot and leaf piles (wet decaying leaves). Moisture is the litter soil M/W (0.6.25).
 function sites(s){return [...Obj().patchesOf(s,'litter'),...dep('litter').piles(s)];}
 const site=(s,id)=>sites(s).find(z=>z.id===id)||null;
@@ -134,10 +187,10 @@ function mealyFit(s,p){const T=s.climate.T;return live(p)&&!dep('shelter').insid
 const mealyOn=(s,host)=>groups(s).find(g=>g.kind==='mealy'&&g.host===host)||null;
 // ----- arrival (B01: 600 s protection, a check every 180 s, at most one new group per 600 s, 8 groups max) ----------
 function candidates(s){const st=state(s),out=[];
- if(groups(s).filter(g=>g.kind==='springtail').length<2)for(const p of [...dep('litter').piles(s)].sort((a,b)=>a.id.localeCompare(b.id)))if(!springOn(s,p.id)&&(st.pileReady[p.id]||0)>=STABLE)out.push({kind:'springtail',pile:p.id,chance:winter(s)?SEASONAL.WINTER_SPRING_CHANCE:ellisiiNear(s,p)?.4:.3});
- for(const p of [...s.individuals].sort((a,b)=>a.id.localeCompare(b.id)))if(live(p)&&!miteOn(s,p.id)&&!(st.pause[p.id]>s.worldTick)&&(st.miteReady[p.id]||0)>=STABLE&&pestRoom(s,'mite'))out.push({kind:'mite',host:p.id,chance:.2*trait(p).mite});
- if(groups(s).filter(g=>g.kind==='gnat').length<2)for(const z of sites(s))if(!gnatAt(s,z.id)&&!(st.pause['site:'+z.id]>s.worldTick)&&(st.gnatReady[z.id]||0)>=GNAT.ARRIVAL_SECONDS&&pestRoom(s,'gnat'))out.push({kind:'gnat',site:z.id,chance:GNAT.ARRIVAL_CHANCE});
- for(const p of [...s.individuals].sort((a,b)=>a.id.localeCompare(b.id)))if(live(p)&&!mealyOn(s,p.id)&&!(st.pause['mealy:'+p.id]>s.worldTick)&&(st.mealyReady[p.id]||0)>=STABLE&&pestRoom(s,'mealy'))out.push({kind:'mealy',host:p.id,chance:.2*trait(p).mealy});
+ for(const p of [...dep('litter').piles(s)].sort((a,b)=>a.id.localeCompare(b.id)))if(!springOn(s,p.id)&&(st.pileReady[p.id]||0)>=STABLE&&areaKind(s,areaAt(s,p),'springtail')<SPRING_MAX)out.push({kind:'springtail',pile:p.id,chance:winter(s)?SEASONAL.WINTER_SPRING_CHANCE:ellisiiNear(s,p)?.4:.3});
+ for(const p of [...s.individuals].sort((a,b)=>a.id.localeCompare(b.id)))if(live(p)&&!miteOn(s,p.id)&&!(st.pause[p.id]>s.worldTick)&&(st.miteReady[p.id]||0)>=STABLE&&pestRoom(s,'mite',areaAt(s,p)))out.push({kind:'mite',host:p.id,chance:.2*trait(p).mite});
+ for(const z of sites(s))if(!gnatAt(s,z.id)&&!(st.pause['site:'+z.id]>s.worldTick)&&(st.gnatReady[z.id]||0)>=GNAT.ARRIVAL_SECONDS&&areaKind(s,areaAt(s,z),'gnat')<GNAT_MAX&&pestRoom(s,'gnat',areaAt(s,z)))out.push({kind:'gnat',site:z.id,chance:GNAT.ARRIVAL_CHANCE});
+ for(const p of [...s.individuals].sort((a,b)=>a.id.localeCompare(b.id)))if(live(p)&&!mealyOn(s,p.id)&&!(st.pause['mealy:'+p.id]>s.worldTick)&&(st.mealyReady[p.id]||0)>=STABLE&&pestRoom(s,'mealy',areaAt(s,p)))out.push({kind:'mealy',host:p.id,chance:.2*trait(p).mealy});
  return winter(s)?out.filter(c=>!PESTS.includes(c.kind)):out;}
 // a nest spot near the host ridley (within 0.15), at least 0.5 from every other nest
 function nestSpot(s,host){
@@ -204,16 +257,22 @@ function antScout(s,memo,time,still){
 }
 // colonies arrive on their own (apart from the 8-group limit): one check per 180 s after the 600 s protection, 20% for the
 // first ridley that can host one, at most one new colony per 600 s
-function antArrivals(s,event){const st=state(s);if(s.worldTick<PROTECT||s.worldTick%CHECK||st.ready.ant<STABLE||s.climate.T<ANT.T_MIN||!antActive(s)||s.worldTick-(st.antLast??-1e9)<COOLDOWN)return;
- const host=antSites(s)[0];if(!host||rnd(s)>=ANT.CHANCE)return;const q=nestSpot(s,host);if(!q)return;
- st.groups.push({id:'cr:'+st.nextId++,kind:'ant',since:s.worldTick,bad:0,lastWork:s.worldTick,carry:null,nest:q,host:host.id,away:0,hungry:0});st.antLast=s.worldTick;st.seen.ant=1;st.log.arrived++;
- event?.(s,'creature',`짐꾼개미가 ${host.name} 곁에 둥지를 틀었어요.`);}
+function antArrivals(s,event){const st=state(s);if(s.worldTick<PROTECT||s.worldTick%CHECK||st.ready.ant<STABLE||s.climate.T<ANT.T_MIN||!antActive(s))return;
+ // 1.3.145: 쿨다운도 생활권마다. 한 판정에 한 군락만 늘어난다.
+ for(const host of antSites(s)){
+  const area=areaAt(s,host);
+  if(s.worldTick-antLastAt(st,area)<COOLDOWN)continue;
+  if(rnd(s)>=ANT.CHANCE)continue;
+  const q=nestSpot(s,host);if(!q)continue;
+  st.groups.push({id:'cr:'+st.nextId++,kind:'ant',since:s.worldTick,bad:0,lastWork:s.worldTick,carry:null,nest:q,host:host.id,away:0,hungry:0});markAnt(st,area,s.worldTick);st.seen.ant=1;st.log.arrived++;
+  event?.(s,'creature',`짐꾼개미가 ${host.name} 곁에 둥지를 틀었어요.`);return;
+ }}
 function arrive(s,c,event){const st=state(s),g={id:'cr:'+st.nextId++,kind:c.kind,since:s.worldTick,bad:0,lastWork:s.worldTick,carry:null};
  if(c.kind==='gnat'){g.site=c.site;g.adults=GNAT.START;g.eggs=0;g.larvae=0;g.low=0;g.fit=0;event?.(s,'creature',c.site==='litter'?'젖은 거름 자리에 뿌리날파리가 날아들었어요.':'젖은 낙엽더미에 뿌리날파리가 날아들었어요.');}
  else if(c.kind==='mealy'){const p=s.individuals.find(q=>q.id===c.host);g.host=c.host;g.density=MEALY.START;g.honey=0;g.low=0;event?.(s,'creature',`${p.name}의 잎 사이에 솜깍지가 붙었어요.`);}
  else if(c.kind==='mite'){const p=s.individuals.find(q=>q.id===c.host);g.host=c.host;g.density=MITE.START;g.low=0;event?.(s,'creature',`${p.name}의 마른 잎에 잎응애가 자리를 잡았어요.`);}
  else{g.pile=c.pile;event?.(s,'creature','톡토기가 촉촉한 낙엽더미에 찾아왔어요.');}
- st.groups.push(g);st.seen[c.kind]=1;if(PESTS.includes(c.kind))st.lastPest=s.worldTick;else st.lastArrival=s.worldTick;st.log.arrived++;return true;}
+ st.groups.push(g);st.seen[c.kind]=1;markArrival(st,candArea(s,c),PESTS.includes(c.kind),s.worldTick);st.log.arrived++;return true;}
 // ----- ant work (A01): one real loose leaf per 90 s, toward a pile with room or a gathering of loose leaves -----------
 function dryRoute(s,a,b,obstacles){
  const W=dep('world');
@@ -439,8 +498,17 @@ function step(s,event){if(!s.objects)return;init(s);const st=state(s),L=dep('lit
  if(s.worldTick<PROTECT||s.worldTick%CHECK||small(st)>=MAXG)return;
  // helpers (ant, springtail) and pests (mite, root fly, mealybug) each get one new group per 600 s, so pests never use up
  // the helpers' arrival slot (0.6.27; one shared slot before). Order and chances are unchanged inside each family.
- const pest=c=>PESTS.includes(c.kind),last=k=>k?st.lastPest??-1e9:st.lastArrival;
- for(const fam of [false,true]){if(small(st)>=MAXG||s.worldTick-last(fam)<COOLDOWN)continue;for(const c of candidates(s).filter(c=>pest(c)===fam)){if(rnd(s)<c.chance&&arrive(s,c,event)){break;}}}
+ // 1.3.145: that pair of slots is now per 생활권, so a pile in the bamboo grove no longer waits behind one in the moss forest.
+ const pest=c=>PESTS.includes(c.kind),byArea=new Map();
+ for(const c of candidates(s)){const a=candArea(s,c);if(!byArea.has(a))byArea.set(a,[]);byArea.get(a).push(c);}
+ for(const area of [...byArea.keys()].sort()){
+  if(areaSmall(s,area)>=PER_AREA)continue;
+  for(const fam of [false,true]){
+   if(small(st)>=MAXG)break;
+   if(areaSmall(s,area)>=PER_AREA||s.worldTick-lastArrivalAt(st,area,fam)<COOLDOWN)continue;
+   for(const c of byArea.get(area).filter(c=>pest(c)===fam)){if(rnd(s)<c.chance&&arrive(s,c,event)){break;}}
+  }
+ }
 }
 function carried(s){return groups(s).filter(g=>g.carry).length;}
 function pillNear(s,z){if(s.neighbor?.stage!=='visiting')return false;const c=dep('world').pillbugCrevice(s);return !!c&&!!z&&Math.hypot(c.x-z.x,c.y-z.y)<PILL.NEAR;}
@@ -459,7 +527,9 @@ function relocate(s){
 function validate(s){const st=state(s);if(!st)return;const f=v=>Number.isFinite(v);
  for(const k of ['touch','touchRest'])if(st[k]!==undefined&&(typeof st[k]!=='object'||Array.isArray(st[k])||Object.values(st[k]).some(v=>!f(v)||v<0)))throw Error('작은 이웃 기록을 확인해 주세요.');
  if(st.version!==1||!Array.isArray(st.groups)||small(st)>MAXG||!Number.isSafeInteger(st.nextId)||!Number.isInteger(s.rng.creatures))throw Error('작은 이웃 기록을 확인해 주세요.');
- if(st.groups.filter(g=>g.kind==='ant').length>ANT.COLONIES||!Array.isArray(st.antPause??[])||st.groups.filter(g=>g.kind==='springtail').length>2||['mite','keeper','mealy','lady'].some(k=>{const h=st.groups.filter(g=>g.kind===k).map(g=>g.host);return new Set(h).size!==h.length;})||['gnat','soilmite','rove'].some(k=>{const h=st.groups.filter(g=>g.kind===k).map(g=>g.site);return new Set(h).size!==h.length;})||st.groups.filter(g=>g.kind==='rove').length>2||pestKinds(s).size>PEST_TYPES||st.groups.filter(g=>g.kind==='gnat').length>2)throw Error('작은 이웃 기록을 확인해 주세요.');
+ if(st.groups.filter(g=>g.kind==='ant').length>ANT.COLONIES*AREA_MAX||!Array.isArray(st.antPause??[])||st.groups.filter(g=>g.kind==='springtail').length>SPRING_MAX*AREA_MAX||['mite','keeper','mealy','lady'].some(k=>{const h=st.groups.filter(g=>g.kind===k).map(g=>g.host);return new Set(h).size!==h.length;})||['gnat','soilmite','rove'].some(k=>{const h=st.groups.filter(g=>g.kind===k).map(g=>g.site);return new Set(h).size!==h.length;})||st.groups.filter(g=>g.kind==='rove').length>ROVE_MAX*AREA_MAX||st.groups.filter(g=>g.kind==='gnat').length>GNAT_MAX*AREA_MAX||
+  st.arrival!==undefined&&!validCooldowns(st.arrival,true)||st.antArea!==undefined&&!validCooldowns(st.antArea,false)||
+  overArea(s,st))throw Error('작은 이웃 기록을 확인해 주세요.');
  for(const g of st.groups){if(!['ant','springtail','mite','keeper','gnat','soilmite','mealy','lady','rove'].includes(g.kind)||typeof g.id!=='string'||!f(g.since)||!f(g.bad))throw Error('작은 이웃 기록을 확인해 주세요.');
   if(g.kind==='ant'&&(!g.nest||!f(g.nest.x)||!f(g.nest.y)||
     g.stockpile&&(!f(g.stockpile.x)||!f(g.stockpile.y)||!dep('litter').open(s,g.stockpile.sector))))throw Error('개미 둥지 기록을 확인해 주세요.');
@@ -488,5 +558,5 @@ function onLeaf(s,host){const g=groups(s);return {mite:miteOn(s,host),keeper:g.f
 function inSoil(s,siteId){const g=groups(s);return {gnat:gnatAt(s,siteId),soilmite:g.find(x=>x.kind==='soilmite'&&x.site===siteId)||null,rove:g.find(x=>x.kind==='rove'&&x.site===siteId)||null};}
 function rootPressure(s,p){return groups(s).some(g=>g.kind==='gnat'&&g.rootExposure?.[p.id]>=GNAT.LONG_EXPOSURE);}
 function rootsNear(s,p){return sites(s).map(z=>({z,g:gnatAt(s,z.id)})).find(o=>o.g&&Math.hypot(p.x-o.z.x,p.y-o.z.y)<GNAT.NEAR)||null;}
-return {arrive,brush,SEASONAL,winter,ANT,antActive,antCarryPose,antScout,antSites,colonies,nestSpot,candidates,harm,TOUCH,FLY,contactStep,flyStep,PROTECT,CHECK,COOLDOWN,STABLE,LEAVE,ANT_EVERY,CARRY_SECONDS,SPRING,MITE,KEEPER,GNAT,SOIL,MEALY,LADY,TEND,HARM_MAX,PEST_TYPES,ROVE,ZONE_EAT,PILL,hideout,roveFit,pillNear,canopy,pressure,init,step,carried,decomposeBoost,relocate,validate,info,onLeaf,inSoil,rootsNear,rootPressure,groups,antOk,springOk,leaf,miteFit,keeperFit,gnatFit,soilFit,mealyFit,leafGap,sites,site,pestKinds,tendedBy};
+return {arrive,brush,SEASONAL,winter,ANT,antActive,antCarryPose,antScout,antSites,colonies,nestSpot,candidates,harm,TOUCH,FLY,contactStep,flyStep,PROTECT,CHECK,COOLDOWN,STABLE,LEAVE,ANT_EVERY,PER_AREA,AREA_MAX,SPRING_MAX,GNAT_MAX,ROVE_MAX,MAXG,groupArea,candArea,areaSmall,areaKind,pestKindsAt,CARRY_SECONDS,SPRING,MITE,KEEPER,GNAT,SOIL,MEALY,LADY,TEND,HARM_MAX,PEST_TYPES,ROVE,ZONE_EAT,PILL,hideout,roveFit,pillNear,canopy,pressure,init,step,carried,decomposeBoost,relocate,validate,info,onLeaf,inSoil,rootsNear,rootPressure,groups,antOk,springOk,leaf,miteFit,keeperFit,gnatFit,soilFit,mealyFit,leafGap,sites,site,pestKinds,tendedBy};
 });
