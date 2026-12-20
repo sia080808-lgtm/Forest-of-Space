@@ -28,7 +28,7 @@ function photoStatus(p,b=band(p)){
  return {halted:false,cause:null};
 }
 const rooted=p=>p.perchTree!==undefined&&(p.rootedXp??0)>=ROOT_XP;
-/* 1.3.143: 레벨 10(XP 150)에 닿은 뒤의 광합성은 버리지 않고 rootedXp에 쌓인다. 레벨 표시는 10
+/* 1.3.144: 레벨 10(XP 150)에 닿은 뒤의 광합성은 버리지 않고 rootedXp에 쌓인다. 레벨 표시는 10
    그대로다. 쌓인 양이 ROOT_XP에 닿고 착생한 나무가 있으면 '숲에 자리 잡은 친구'가 되고,
    그 나무에 올라 있는 동안 광합성이 조금 더 잘 된다. */
 function awardPhotoGrowth(p,xp){

@@ -1280,7 +1280,7 @@ const sceneryTally=region=>{
  const rows=ForestRegionScenery.list(region);
  return rows.length?' · 발견한 풍경 '+rows.filter(entry=>state.discoveries[entry.id]).length+' / '+rows.length:'';
 };
-/* 1.3.143: 그 땅에 적응한 핏줄을 뿌리의 이름으로 모아 지역 카드에 적는다. 한 핏줄에서
+/* 1.3.144: 그 땅에 적응한 핏줄을 뿌리의 이름으로 모아 지역 카드에 적는다. 한 핏줄에서
    여러 세대가 같은 땅에 살면 가장 높은 단계를 쓴다. */
 function adaptedKin(area){
  const all=state.individuals,O=F.Objects,roots=new Map();
@@ -3340,7 +3340,7 @@ function personaLine(p,parent){
  const T=window.ForestTraits,mine=T.personaAxes(p),up=parent?T.personaAxes(parent):null;
  return mine.map((axis,i)=>escape(axis.name)+' '+(up&&up[i].level!==axis.level?escape(up[i].level)+' → '+escape(axis.level):escape(axis.level))).join(' · ');
 }
-/* 1.3.143: 핏줄 한 줄에 집과 적응 단계, 자리 잡기를 함께 적는다. 적응은 부모와 같은 땅에
+/* 1.3.144: 핏줄 한 줄에 집과 적응 단계, 자리 잡기를 함께 적는다. 적응은 부모와 같은 땅에
    자리 잡을 때만 오르므로, 세대를 따라 읽으면 그 핏줄이 어느 땅에 뿌리내렸는지가 보인다. */
 function homeLine(p){
  const O=F.Objects,parts=[],label=p.homeArea&&O.LIFE_AREAS[p.homeArea]?.label;

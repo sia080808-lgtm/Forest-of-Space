@@ -1020,7 +1020,7 @@ function lifeArea(s,point){
  if(World.areaOpen(s,'lakeshore')&&point.x>=World.REGIONS.lakeshore.x0&&point.y>=World.REGIONS.lakeshore.y0)return 'lakeshore';
  return 'forest';
 }
-/* 1.3.143 핏줄 적응: 개체마다 그날 가장 오래 머문 생활권을 '집'으로 적는다. 하루 1,200틱 가운데
+/* 1.3.144 핏줄 적응: 개체마다 그날 가장 오래 머문 생활권을 '집'으로 적는다. 하루 1,200틱 가운데
    300틱 넘게 머문 땅만 집으로 치므로, 온종일 돌아다닌 날은 어제 집이 그대로 남는다.
    적응은 집이 바뀌는 날에만 움직인다. 부모와 같은 땅에 자리 잡으면 물려받은 단계 위로 한 단계
    오르고, 다른 땅으로 옮기면 한 단계 내려간다. 창시자는 물려받을 데가 없어 쌓지 않는다.
@@ -1553,7 +1553,7 @@ function areaOuting(s,p,rng){
     hungry friend still walks to the water and the food. Personality only picks the winner between
     two areas that offer about the same. */
  const ch=dep('traits').persona(p);
- /* 1.3.143: 핏줄이 적응한 땅은 단계마다 조금 더 끌린다. 물 두 점·먹이 1.75점에 견주면 작아서,
+ /* 1.3.144: 핏줄이 적응한 땅은 단계마다 조금 더 끌린다. 물 두 점·먹이 1.75점에 견주면 작아서,
     목마르거나 배고픈 친구는 적응과 상관없이 물과 먹이가 있는 쪽으로 간다. */
  const adapt=adaptLevel(p);
  const score=id=>{
