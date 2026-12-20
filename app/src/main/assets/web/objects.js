@@ -562,6 +562,11 @@ function copyForTick(from,to){
 const pairIds=(a,b)=>[a.id,b.id].sort();
 const pairKey=(a,b)=>JSON.stringify(pairIds(a,b));
 function affinity(s,a,b){return s.objects?.friendships?.[pairKey(a,b)]?.points??0;}
+// points returns to zero each time a pouch is handed over, so it cannot say how long two friends have known each other.
+function affinityTotal(s,a,b){
+ const pair=s.objects?.friendships?.[pairKey(a,b)];
+ return pair?.total??pair?.points??0;
+}
 function friendRelationships(s,p){
  const records=s.objects?.friendships;
  let closest=null,recent=null;
@@ -732,7 +737,7 @@ function awardAffinity(s,a,b,{firstHelp,firstActivity}={}){
  // A pair at the cap can finish its cycle on a later encounter if a recipient became available.
  if(previous?.points===AFFINITY.close)return givePairSpore(previous,a,b);
  if(today>=AFFINITY.daily||previous&&s.worldTick-previous.last<AFFINITY.interval)return false;
- const current={...previous,ids:pairIds(a,b),points:(previous?.points??0)+1,day,today:today+1,last:s.worldTick};
+ const current={...previous,ids:pairIds(a,b),points:(previous?.points??0)+1,total:(previous?.total??previous?.points??0)+1,day,today:today+1,last:s.worldTick};
  if(!previous){
   current.firstMetAt=s.worldTick;
   if(firstHelp)current.firstHelp=firstHelp;
@@ -2900,6 +2905,7 @@ function validate(s){
     (v.sporeHost!==undefined&&!v.ids.includes(v.sporeHost))||
     (v.firstHelp!==undefined&&(!v.firstHelp||!Object.hasOwn(FIRST_HELP_MIN,v.firstHelp.kind)||!v.ids.includes(v.firstHelp.by)))||
     (v.firstMetAt!==undefined&&(!Number.isSafeInteger(v.firstMetAt)||v.firstMetAt<0||v.firstMetAt>v.last))||
+    (v.total!==undefined&&(!Number.isSafeInteger(v.total)||v.total<v.points||v.total<1))||
     (v.firstActivity!==undefined&&(!FIRST_ACTIVITIES.has(v.firstActivity)||v.firstHelp!==undefined))||
     (v.creekWatchDay!==undefined&&(!Number.isSafeInteger(v.creekWatchDay)||v.creekWatchDay<0||v.creekWatchDay>Math.floor(s.worldTick/dep('environment').DAY_SECONDS)))||
     !Number.isInteger(v.today)||v.today<1||v.today>AFFINITY.daily||(!v.sporeHost&&v.today>v.points)||
@@ -3025,5 +3031,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting};
 });

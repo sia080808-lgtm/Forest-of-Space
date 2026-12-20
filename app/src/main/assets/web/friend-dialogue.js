@@ -22,9 +22,18 @@ const nearby=(a,b,kind)=>Space.distance(a.pos,b.pos)<=(kind==='walk'||kind==='pa
 const pairKey=(a,b)=>JSON.stringify([a,b].sort());
 const STATIONARY={dx:0,dy:0};
 const canGreet=view=>view.pass||view.attentive;
-const greetingLead=view=>(view.pass?.busy?-4:view.pass?4:0)+(view.pet.personality?.e??0);
+// Warmth makes a friend speak first and caution holds them back, so the careful one more often listens.
+const talkLead=pet=>(pet?.personality?.e??0)-(pet?.personality?.c??0)*.6;
+const greetingLead=view=>(view.pass?.busy?-4:view.pass?4:0)+talkLead(view.pet);
+// Two friends keep talking when they are looking at the same kind of thing. The longer they have known each other,
+// the further apart they can stand and still follow.
+const REACH=[2,5,12];
+function agreeable(a,b,bond){
+ const gap=['a','c','e'].reduce((sum,k)=>sum+((a.personality?.[k]??0)-(b.personality?.[k]??0))**2,0);
+ return gap<=REACH[bond>=16?2:bond>=6?1:0];
+}
 const resting=view=>view.attentive==='rest'||view.attentive==='bask';
-const SHELF_DISTANCE=.36,SHELF_AFTER_REST=30,NOD_SECONDS=.58;
+const SHELF_DISTANCE=.36,SHELF_AFTER_REST=30,NOD_SECONDS=.58,CLOSE_SECONDS=1.5;
 function shelfRecall(s,shelves,a,b,expected){
  const walkingTogether=a.together?.kind==='walk'&&a.together.key===b.together?.key&&(a.walking||b.walking);
  const passing=(a.pass?.leisure||b.pass?.leisure)&&(!a.pass||a.pass.leisure)&&(!b.pass||b.pass.leisure);
@@ -90,6 +99,7 @@ function meeting(a,b){
  return (x+vx*t)**2+(y+vy*t)**2<=(bothWalking?.15:.23)**2;
 }
 function create(){
+ const talks=[];
  const history=new Map(),contacts=new Map(),voices=new Map(),listeningTurns=new Map();
  let active=null,pending=null,quietUntil=0,passingQuietUntil=0,scanAt=0;
  let thought=null,thoughtDue=null,thoughtCount=0,lastThought=null;
@@ -134,6 +144,7 @@ function create(){
     recalled[active.recall.id]=active.recall.last;
    }
    remember(active.pair,pair);
+   if(active.closedAt!=null&&!interrupted)talks.push([...active.ids]);
    if(passing)passingQuietUntil=now+4;
    else quietUntil=now+(interrupted?11:16);
   }else if(passing)passingQuietUntil=now+1.25;
@@ -251,6 +262,8 @@ function create(){
     }else if(passing&&!active.recall&&target==='spring'&&b.pass?.destination!==target)active.replyText=lineFor(b.pet,'bye');
     else if(passing&&!active.recall&&target==='rest'&&!resting(b))active.replyText=lineFor(b.pet,'gotUp');
     if(silentTurn(b.pet,reduced))active.nodding=true;
+    else if(active.replyText===active.lines[1]&&agreeable(a.pet,b.pet,affinity(a.pet,b.pet)))
+     active.closing=lineFor(a.pet,'agree');
    }
    const u=now-active.repliedAt;
    if(active.nodding&&!reduced){
@@ -258,7 +271,13 @@ function create(){
     return null;
    }
    const replyEnd=passing&&!active.neighbor?1.35:1.9;
-   if(u>=replyEnd){end(now,false);return null;}
+   if(u>=replyEnd){
+    if(!active.closing){end(now,false);return null;}
+    active.closedAt??=now;
+    const w=now-active.closedAt;
+    if(w>=CLOSE_SECONDS){end(now,false);return null;}
+    return {id:ids[0],text:active.closing,alpha:clamp(Math.min(w/.13,(CLOSE_SECONDS-w)/.17))};
+   }
    return {id:ids[1],text:active.replyText,alpha:clamp(Math.min(u/.13,(replyEnd-u)/.17))};
   }
   if(views.length<2){pending=null;contacts.clear();return null;}
@@ -285,7 +304,7 @@ function create(){
     const opportunity=JSON.stringify([key,pairKey(a.pet.id,b.pet.id)]);
     if(pending?.key!==opportunity){pending={key:opportunity,since:now};return null;}
     if(now-pending.since<.35)return null;
-    const [lead,listener]=(b.pet.personality?.e??0)>(a.pet.personality?.e??0)?[b,a]:[a,b];
+    const [lead,listener]=talkLead(b.pet)>talkLead(a.pet)?[b,a]:[a,b];
     start(now,cue.kind??'lake',lead,listener,key,cue.type,affinity,recallAt);
     active.said=true;
     return {id:lead.pet.id,text:active.lines[0],alpha:.01};
@@ -345,6 +364,8 @@ function create(){
  }
  return {
   advance,gaze,
+  // Talks that reached their third line, for the app to turn into friendship.
+  finished(){return talks.length?talks.splice(0,talks.length):null;},
   inActivity:()=>!!active&&active.kind!=='passing'||!!pending,
   watchedTogether(now,a,b){
    const key=pairKey(a,b),pair=history.get(key)??{};
