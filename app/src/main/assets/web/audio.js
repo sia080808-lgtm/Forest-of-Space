@@ -209,9 +209,9 @@ class Player {
   if(REGIONAL_LOOPS.has(id))return 1.2;
   return id==='spring'?2:10;
  }
- marker(id,cue,emitter,{level=1,duration,pan=0,position}={}){
+ marker(id,cue,emitter,{level=1,duration,pan=0,position,waitForBuffer=false}={}){
   const group=NATURE.has(cue)?'environment':'effects';
-  if(this.seen.has(id))return false;
+  if(this.seen.has(id)||waitForBuffer&&!this.buffers[cue])return false;
   this.seen.add(id);
   if(this.seen.size>512)this.seen.delete(this.seen.values().next().value);
   if(!this.active||this.ctx?.state!=='running'||!this.buffers[cue]||this.settings.master===0||

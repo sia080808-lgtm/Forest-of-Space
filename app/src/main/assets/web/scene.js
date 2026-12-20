@@ -2059,6 +2059,7 @@ class ForestScene {
   if(fall>0){c.save();c.globalAlpha*=fall;const t=s.settings.reducedMotion?0:phase;for(const [i,dx,dy] of [[0,-16,0],[1,8,-4],[2,18,6]]){const im=A['prop_'+['maple-1','ginkgo-1','maple-2'][i]];if(!im)continue;const k=11/Math.max(im.width,im.height);c.save();c.translate(x+dx+Math.sin(t*.3+i)*2,y+dy);c.scale(1,.55);c.rotate(i*2.1+Math.sin(t*.2+i)*.3);c.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);c.restore();}c.restore();}}
 
  drinkContact(p){
+  if(p.motion?.kind==='drink'&&p.motion.bambooBasin)return p.motion.water>0;
   if(!['drink','splash'].includes(p.motion?.kind)||Forest.Objects.kindOf(p.target)!=='spring')return false;
   const spring=Forest.Objects.patch(this.state(),p.target);
   return !!spring&&(p.motion.water>0||p.motion.kind==='splash'&&spring.water>=spring.capacity*.2);
@@ -5007,6 +5008,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     c.save();
     if(p.flip){c.translate(2*p.x*w,0);c.scale(-1,1);}
     if(meadow)this.drawMeadowFurnishing(c,w,h,s,p,art,rect);
+    else if(type===D.BASIN||type===D.CHIME)this.drawBambooDecorDetail(c,s,p,art,rect,type);
     else c.drawImage(art,...p.frame,...rect);
     if(this.editing){
      const grass=meadow&&this.assets[type==='meadow-decor-sparse-grass'?'windMeadowGrassLow':
@@ -5026,6 +5028,40 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(paths.length)this.drawGroundPaths(c,w,h,region,paths);
   for(const paint of ground)paint();
   return aboveSnow;
+ }
+ drawBambooDecorDetail(c,s,p,art,rect,type){
+  const D=Forest.BambooDecor,[sx,sy,sw,sh]=p.frame,[x,y,width,height]=rect;
+  const live=!this.editing&&!this.shopPreview&&!this.restorePreview&&!this.inspector&&!this.paused&&!this.camera.overview;
+  if(type===D.BASIN){
+   c.drawImage(art,...p.frame,...rect);
+   const fill=(p.water??0)/D.BASIN_CAPACITY,cx=x+width*.489,cy=y+height*.379;
+   c.save();
+   c.fillStyle='rgba(110,96,72,'+(.91*(1-fill))+')';
+   c.beginPath();c.ellipse(cx,cy,width*.263,height*.105,-.025,0,Math.PI*2);c.fill();
+   const tick=s.worldTick,npc=Forest.BambooLife.dudeogi(s);
+   const sipping=npc?.used?.tick===tick&&npc.used.basin===p.id||
+    s.individuals.some(friend=>friend.motion?.tick===tick&&friend.motion.bambooBasin===p.id);
+   if(live&&sipping){
+    const f=s.settings.reducedMotion?.36:Math.max(0,Math.min(1,this.phase-(this.tickAt??this.phase)));
+    c.strokeStyle='rgba(225,233,209,'+(.65*(1-f))+')';c.lineWidth=.8;
+    c.beginPath();c.ellipse(cx,cy,width*(.06+.13*f),height*(.027+.038*f),0,0,Math.PI*2);c.stroke();
+   }
+   c.restore();
+   return;
+  }
+  const sway=live&&!s.settings.reducedMotion&&s.weather.wind>=14
+   ?Math.sin(this.phase*4.1+p.x*3+p.y)*Math.min(.15,s.weather.wind/320):0;
+  if(sway){
+   const cut=.595,top=.18;
+   c.drawImage(art,sx,sy,sw,sh*top,x,y,width,height*top);
+   c.drawImage(art,sx,sy+sh*top,sw*cut,sh*(1-top),x,y+height*top,width*cut,height*(1-top));
+   c.save();c.translate(x+width*.772,y+height*top);c.rotate(sway);
+   c.drawImage(art,sx+sw*cut,sy+sh*top,sw*(1-cut),sh*(1-top),width*(cut-.772),0,width*(1-cut),height*(1-top));
+   c.restore();
+  }else c.drawImage(art,...p.frame,...rect);
+  if(!live)return;
+  const listener=[Forest.BambooLife.dudeogi(s),...s.individuals].find(q=>D.chimeLook(s,q)?.id===p.id);
+  if(listener)this.onMarker?.('wind-chime:'+p.id+':'+listener.bambooChime.tick,'bambooKnock',p.id,{position:p,level:.44,duration:.65,waitForBuffer:true});
  }
  decorModuleThumbnail(type){
   const D=Forest.BambooDecor,family=D.family(type);
@@ -6366,7 +6402,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    const {pos,path,travelDx,travel,nook,nookTuck,creviceExit,routeFraction,perch,seatMotion,treeDepth,sphagnum}=placement,motion=p.motion;
    const stairPeer=p===stairPair?.host?stairPair.guest:p===stairPair?.guest?stairPair.host:null;
-   let kind=motion?.kind||'idle';if(kind==='drink'&&!motion?.rainSip&&!motion?.springSnow&&p.objectTask?.kind!=='edgeDrink'&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&routeFraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
+   let kind=motion?.kind||'idle';if(kind==='drink'&&!motion?.rainSip&&!motion?.bambooBasin&&!motion?.springSnow&&p.objectTask?.kind!=='edgeDrink'&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&routeFraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
    const gobiWatch=kind==='rest'&&motion?.tick===s.worldTick?motion.gobiWatch:null;
    const gobiSide=gobiWatch&&Math.sign(gobiWatch.point.x-pos.x);
    if(gobiSide)(this.facing??={})[p.id]=gobiSide;
@@ -6426,7 +6462,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(r)this.facing[p.id]=(p.skill.impactX??r.x)<pos.x?-1:1;
    }
    if(p.skill?.k==='brush'&&p.skill.phase==='do'){const r=s.individuals.find(q=>q.id===p.skill.target);if(r)this.facing[p.id]=r.x<p.x?-1:1;}   /* 1.2.7: 리들리 faces the friend whose leaves it taps */
-   if(kind==='drink'&&motion?.rainSip==='drink')this.facing[p.id]=motion.sipX<pos.x?-1:1;
+   if(kind==='drink'&&(motion?.rainSip==='drink'||motion?.bambooBasin))this.facing[p.id]=motion.sipX<pos.x?-1:1;
     const lead=rainScene?.pet===p,reply=!rainScene?.passing&&rainScene?.companion===p&&rainScene.replyAt!==null;
     const springId=p.objectTask?.object;
     const water=kind==='splash'&&!lead&&!reply&&Forest.Objects.kindOf(springId)==='spring'?
@@ -6574,7 +6610,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const stairAge=stairPeer?time-stairPair.since-(p===stairPair.guest ? .5 : 0):0;
     const stairLook=stairPeer&&!s.settings.reducedMotion&&stairAge>=0&&stairAge<1.1?
      {side:Math.sign(stairPeer.x-pos.x),amount:.59*softBeat(stairAge,0,.72,.28)}:null;
-    const firstLook=little?.sharedLook||mendLook||iceGlance||gobiLook||stairLook||this.fishGlance(p,pos,atBank,otherLook||carpLook)||
+    const chime=sharedLive&&!s.settings.reducedMotion&&!p.skill&&!p.shelterRequest&&Forest.BambooDecor.chimeLook(s,p);
+    const chimeGlance=chime&&{side:Math.sign(chime.x-pos.x),amount:.68*softBeat(time-chime.tick,0,1.8,.4)};
+    const firstLook=little?.sharedLook||mendLook||iceGlance||gobiLook||stairLook||chimeGlance||this.fishGlance(p,pos,atBank,otherLook||carpLook)||
      otherLook||carpLook||puddleLook||naturalLook||butterflyLook||cricketLook;
     const antLook=this.antCarrierLook(s,p,pos,time,!firstLook&&!little&&sharedLive&&!s.settings.reducedMotion&&free&&
      (strolling||rest)&&!motion?.hangout&&!motion?.firstLife&&!p.drinkCycle);

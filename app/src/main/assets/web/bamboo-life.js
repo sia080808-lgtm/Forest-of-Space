@@ -8,6 +8,7 @@
 })(globalThis,function(World,Bamboo){
 'use strict';
 const Env=()=>typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
+const Decor=()=>typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor;
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
 const distance=(a,b)=>Math.hypot(a.x-b.x,1.6*(a.y-b.y));
 const smooth=t=>t*t*(3-2*t);
@@ -421,15 +422,16 @@ function dudeogiWaterContact(site){
 }
 function seekDudeogiWater(s,a,boxes){
  if(a.bio.thirst<DUDEOGI.THIRSTY)return false;
+ const D=Decor(),stops=D.basins(s).filter(p=>p.water>=.04&&distance(a,p)<.95)
+  .flatMap(p=>D.banks(p,.118).map(q=>({...q,basin:p.id})));
  const basin=Bamboo.spring(s),site=basin?.water>=.04&&Bamboo.springSite(s);
- if(!site)return false;
- const {x,y,side}=dudeogiWaterContact(site);
- const stops=[
-  {x:x+side*.067,y:y+.009,heading:-side},
-  {x:x+side*.082,y:y+.023,heading:-side}
- ];
+ if(site){
+  const {x,y,side}=dudeogiWaterContact(site);
+  stops.push({x:x+side*.067,y:y+.009,heading:-side},{x:x+side*.082,y:y+.023,heading:-side});
+ }
+ stops.sort((p,q)=>distance(a,p)-distance(a,q));
  const plan=dudeogiRouteToResource(s,a,stops,boxes);
- return plan?startDudeogiWalk(s,a,plan.q,'drink',plan.route,{}):false;
+ return plan?startDudeogiWalk(s,a,plan.q,'drink',plan.route,plan.q.basin?{basin:plan.q.basin}:{}):false;
 }
 function edibleFern(s,q){
  const F=World.BambooFerns;
@@ -456,15 +458,16 @@ function useDudeogiResource(s,a,decor){
  if(s.worldTick-a.since>5)return false;
  if(a.mode==='drink'){
   if(a.bio.thirst<=DUDEOGI.SATED)return false;
-  const basin=Bamboo.spring(s),site=basin&&Bamboo.springSite(s);
+  const D=Decor(),basin=a.basin?D.basin(s,a.basin):Bamboo.spring(s);
+  const site=a.basin?basin:basin&&Bamboo.springSite(s);
   if(!site||basin.water<=1e-6)return false;
-  const point=dudeogiWaterContact(site);
-  if(distance(a,point)>.12)return false;
+  const point=a.basin?D.basinMouth(site):dudeogiWaterContact(site);
+  if(a.basin?!D.banks(site,.118).some(q=>distance(a,q)<.027):distance(a,point)>.12)return false;
   const amount=Math.min(basin.water,DUDEOGI.SIP);
   basin.water-=amount;
   s.ledger.physiology+=amount;
   a.bio.thirst=clamp(a.bio.thirst-amount);
-  a.used={kind:'drink',tick:s.worldTick,x:point.x,y:point.y};
+  a.used={kind:'drink',tick:s.worldTick,x:point.x,y:point.y,...(a.basin?{basin:a.basin}:{})};
   return true;
  }
  if(a.bio.hunger<=DUDEOGI.SATED)return false;
@@ -522,7 +525,7 @@ function yieldDudeogiPath(s,a,boxes){
 }
 function dudeogiMode(s,a,mode){
  a.mode=mode;a.since=s.worldTick;
- delete a.route;delete a.destination;delete a.shoot;delete a.fern;delete a.culm;delete a.used;
+ delete a.route;delete a.destination;delete a.shoot;delete a.fern;delete a.culm;delete a.used;delete a.basin;
 }
 function stepDudeogi(s,g,props,blocks,event){
  const t=s.worldTick;
@@ -599,6 +602,8 @@ function stepDudeogi(s,g,props,blocks,event){
  }
  const boxes=terrain();
  if(a.mode==='walk'){
+  const {basin}=a.destination;
+  if(basin&&!(Decor().basin(s,basin)?.water>1e-6)){resting();return;}
   const q=a.route[0],d=distance(a,q),f=Math.min(1,DUDEOGI.STEP/Math.max(.0001,d));
   const next={x:lerp(a.x,q.x,f),y:lerp(a.y,q.y,f)};
   if(!dudeogiClear(s,next,boxes)||!mouseCanTravel(a,next,boxes)||
@@ -608,6 +613,8 @@ function stepDudeogi(s,g,props,blocks,event){
   a.heading=direction(a,next,a.heading);
   a.from={x:a.x,y:a.y};a.movedAt=t;
   Object.assign(a,next);
+  if(a.destination.mode==='sniff'&&a.bio.thirst<DUDEOGI.THIRSTY&&a.bio.hunger<DUDEOGI.HUNGRY)
+   Decor().hearChime(s,a,a.from);
   if(f<1)return;
   a.route.shift();
   if(a.route.length)return;
@@ -666,7 +673,9 @@ function dudeogiPose(s,a,fraction=0,still=false){
  const breathing=still?0:sleep*(.5+.5*Math.sin(t*1.7));
  const sip=action==='drink'&&!still?(.5-.5*Math.cos(age*Math.PI*2))**2:0;
  const chew=action==='eat'&&!still?(.5-.5*Math.cos(age*Math.PI*6))**2:0;
- const glance=looking&&!still?Math.sin(age*Math.PI)*.06:0;
+ const chime=!still&&['walk','sniff','idle'].includes(action)&&Decor().chimeLook(s,a);
+ const listen=chime?Math.sin(Math.PI*clamp((t-chime.tick)/1.8))*.12*Math.sign(chime.x-a.x)*a.heading:0;
+ const glance=(looking&&!still?Math.sin(age*Math.PI)*.06:0)+listen;
  return {x:q.x,y:q.y,heading:a.heading,frame,rub,hop,sleep,stretch,breathing,sip,chew,glance,
   bob:action==='walk'&&!still?Math.abs(beat)*.044:0,alpha:clamp((t-a.at+1)/2)};
 }
@@ -685,7 +694,7 @@ function validate(s){
  const destination=q=>q&&heading(q.heading)&&
   (q.mode==='sniff'&&(q.shoot===undefined||Bamboo.isShoot(q.shoot))||
    q.mode==='rub'&&Number.isSafeInteger(q.culm)&&q.culm>=0&&q.culm<4096||
-   q.mode==='drink'||q.mode==='idle'||
+   q.mode==='drink'&&(q.basin===undefined||Decor().typeOf(q.basin)===Decor().BASIN)||q.mode==='idle'||
    q.mode==='eat'&&(Bamboo.isShoot(q.shoot)&&q.fern===undefined||q.shoot===undefined&&World.BambooFerns.is(q.fern)));
  const npcValid=d===undefined||d&&inside(d,scoutArea)&&DUDEOGI_POSES.has(d.mode)&&heading(d.heading)&&tick(d.at)&&tick(d.since)&&
   d.at<=d.since&&d.since<=t&&tick(d.layout)&&d.layout<=s.layoutRevision&&tick(d.scans)&&d.scans<=2&&

@@ -70,6 +70,7 @@
  })));
  const ROOF='meadow-decor-thatch-shelter',SUN_ROCK='meadow-decor-sun-rock',FLAG='meadow-decor-wind-pennant',LANTERN='meadow-decor-star-lantern';
  const WALL='meadow-decor-wall',GRAVEL='meadow-decor-gravel';
+ const BASIN='bamboo-decor-rain-basin',CHIME='bamboo-decor-chime',BASIN_CAPACITY=8;
  const allCatalog={...catalog,...meadowCatalog};
  const typeOf=id=>{
   if(typeof id!=='string')return null;
@@ -146,6 +147,35 @@
  const state=(s,region='lower')=>s.world[bags[region]]??={items:[],unlocked:{}};
  const records=(s,region)=>region?s.world?.[bags[region]]?.items??[]:
   [...(s.world?.bambooDecor?.items??[]),...(s.world?.meadowDecor?.items??[])];
+ const placed=(s,type)=>W.areaOpen(s,'lower')?records(s,'lower').filter(p=>!p.stored&&typeOf(p.id)===type):[];
+ const basins=s=>placed(s,BASIN);
+ const basin=(s,id)=>basins(s).find(p=>p.id===id);
+ const water=s=>records(s,'lower').reduce((n,p)=>n+(p.water??0),0);
+ const basinMouth=p=>({x:p.x,y:p.y-.038});
+ const banks=(p,reach=.104)=>[-1,1].map(side=>({x:p.x+side*reach,y:p.y-.024,heading:-side}));
+ function collectRain(s,rain){
+  for(const p of basins(s)){
+   const amount=p.water??0;
+   if(rain>0){
+    const collected=Math.min(BASIN_CAPACITY-amount,rain*.095);
+    if(collected>0){p.water=amount+collected;s.ledger.rain+=collected;}
+   }else if(amount>0){
+    const lost=Math.min(amount,.005+s.weather.wind*.00012);
+    p.water=amount-lost;s.ledger.evaporation+=lost;
+   }
+  }
+ }
+ function hearChime(s,actor,from){
+  if(!from||s.weather.wind<14||s.weather.wind>=55||s.environment.storm||
+     s.worldTick-(actor.bambooChime?.tick??-Infinity)<90||!pointInRegion(s,actor,'lower'))return null;
+  const p=placed(s,CHIME).filter(q=>distance(from,q)>.21&&distance(actor,q)<=.21)
+   .sort((a,b)=>distance(a,actor)-distance(b,actor))[0];
+  return p?actor.bambooChime={id:p.id,x:p.x,y:p.y,tick:s.worldTick,layout:s.layoutRevision}:null;
+ }
+ function chimeLook(s,actor){
+  const q=actor?.bambooChime;
+  return q&&q.layout===s.layoutRevision&&q.tick<=s.worldTick&&s.worldTick-q.tick<2?q:null;
+ }
  const unlockKey=id=>typeOf(id)??typeOf('bamboo-decor-'+id);
  const unlocked=(s,id)=>{
   const type=unlockKey(id),d=spec(type);
@@ -234,6 +264,7 @@
   if(existing?!!existing.stored!==restoring:!purchased||id!==nextId(s,d.type,reserved)||locked(s,d.type))
    throw Error('보유한 사물과 해금 조건을 확인해 주세요.');
   const p={id,x:q.x,y:q.y,flip:q.flip??existing?.flip??false};
+  if(d.type===BASIN&&existing?.water!==undefined)p.water=existing.water;
   const turn=q.turn??existing?.turn??(d.module?0:undefined);
   if(turn!==undefined){
    if(!family(id)||!validTurn(turn))throw Error('조각의 방향을 확인해 주세요.');
@@ -334,6 +365,7 @@
    W.areaOpen(owned,region)&&Object.entries(d.unlocked).every(([k,v])=>fixed.includes(k)&&v===true)&&d.items.every(p=>{
     const a=spec(p?.id);
     if(!a||a.region!==region||a.module&&!validTurn(p.turn)||ids.has(p.id)||typeof p.flip!=='boolean'||p.stored!==undefined&&p.stored!==true||
+     p.water!==undefined&&(a.type!==BASIN||!Number.isFinite(p.water)||p.water<0||p.water>BASIN_CAPACITY)||
      p.turn!==undefined&&(!family(p.id)||!validTurn(p.turn))||
      !pointInRegion(owned,p,region)||a.goal&&!d.unlocked[a.type])return false;
     const slot=Number(p.id.slice(a.type.length+1));
@@ -342,6 +374,15 @@
    })&&Object.keys(d.unlocked).every(type=>d.items.some(p=>typeOf(p.id)===type));
   if(!valid)throw Error(regionLabel[region]+' 꾸미기 보관 기록을 확인해 주세요.');
  }
- function validate(s){for(const region of Object.keys(bags))validateBag(s,region);}
- return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,FLAG,LANTERN,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions};
+ function validate(s){
+  for(const region of Object.keys(bags))validateBag(s,region);
+  for(const actor of [...s.individuals,s.world.bambooLife?.dudeogi]){
+   const q=actor?.bambooChime;
+   if(q!==undefined&&(!q||typeOf(q.id)!==CHIME||!pointInRegion(s,q,'lower')||
+    !Number.isSafeInteger(q.tick)||q.tick<0||q.tick>s.worldTick||
+    !Number.isSafeInteger(q.layout)||q.layout<0||q.layout>s.layoutRevision))
+    throw Error('대나무 풍경 반응 기록을 확인해 주세요.');
+  }
+ }
+ return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
 });
