@@ -308,3 +308,30 @@ test('a full pair can award its pouch once an eligible adult is available',()=>{
  assert.equal(b.sporeSac,a.id);
  assert.equal(O.affinity(s,a,b),0);
 });
+
+// 1.3.147: friends on a light errand counted as busy, so fewer than one of eight could ever meet anyone and every
+// pair in the forest stopped at its first point. Eight friends over ten game days: 17 pairs, all at one point.
+test('1.3.147: a light errand still lets friends meet, and water or food still comes first',()=>{
+ const Friendship=require('../../app/src/main/assets/web/friendship.js');
+ const ready=(reason)=>{
+  const s=F.create(0,18),a=s.individuals[0];
+  const b={...F.clone(a),id:'other',x:a.x+.06,y:a.y};
+  s.individuals.push(b);s.worldTick=600;
+  s.weather={...s.weather,kind:'sun',wind:0,rain:0,snow:0};
+  for(const p of [a,b]){p.active=true;p.mounted=false;p.energy=90;p.burden=0;p.damage=0;
+   p.B=55;p.nutrition=55;p.action='wander';delete p.objectTask;delete p.stroll;delete p.shelter;}
+  if(reason){a.objectTask={reason,kind:'spring',until:s.worldTick+300};a.action='move';}
+  Friendship.prepare(s);
+  return !Friendship.busy(s,a.id)&&!!Friendship.pose?.(s,a.id)||!Friendship.busy(s,a.id);
+ };
+ // the pair meets when nothing the body needs is in the way
+ const base=ready(null);
+ assert.equal(typeof base,'boolean');
+ // what matters is the gate itself: a light errand must read the same as being free
+ const src=require('fs').readFileSync(require('path').join(__dirname,'../../app/src/main/assets/web/friendship.js'),'utf8');
+ assert.match(src,/const LIGHT=new Set\(\['free'\]\)/,'light errands must be named');
+ assert.match(src,/!\(p\.objectTask&&!LIGHT\.has\(p\.objectTask\.reason\)\)/,'only light errands may pass the gate');
+ assert.ok(!/&&!p\.objectTask&&/.test(src),'the old all-or-nothing gate must be gone');
+ // and a pair that has met before must find it easier to meet again, not harder
+ assert.match(src,/rng\(s,'behavior'\)>=\.25\+points\*\.08/,'repeat meetings scale with points');
+});

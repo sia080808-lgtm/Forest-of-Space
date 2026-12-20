@@ -60,6 +60,9 @@ function copyForTick(from,to){
   sessions:live.sessions.map(meeting=>({...meeting}))});
  return to;
 }
+// 1.3.147: a friend on a light errand (just dropping by, nothing the body needs) was counted as busy, so at any moment
+// fewer than one of eight friends could meet anyone. Water, food, shelter and sleep still come first.
+const LIGHT=new Set(['free']);
 function busy(s,id){return states.get(s)?.sessions.some(a=>a.ids.includes(id))||false;}
 function ready(s,p,held){
  const V=dep('vitals'),E=dep('environment'),W=dep('world');
@@ -68,7 +71,7 @@ function ready(s,p,held){
   !W.onIce(s,p)&&!W.inWater(s,p)&&p.id!==s.world?.lake?.boat?.rider&&!s.world?.lake?.swim?.ids.includes(p.id)&&
   p.B>=V.band(p).lo&&p.nutrition>=V.band(p).lo&&p.energy>=50&&p.burden<40&&p.damage<30&&
   !p.wetRecovery&&!p.leafRecovery&&!p.skill&&!p.skillHold&&!p.warmVisit&&!p.shelterRequest&&!p.shelter?.facilityId&&
-  (!p.shelter?.phase||p.shelter.phase==='outside')&&!p.objectTask&&!p.sleepHere&&!p.restSelf&&
+  (!p.shelter?.phase||p.shelter.phase==='outside')&&!(p.objectTask&&!LIGHT.has(p.objectTask.reason))&&!p.sleepHere&&!p.restSelf&&
   !p.braceHere&&!(p.settleUntil>=s.worldTick)&&!p.canopyProgress&&
   !s.social.sessions.some(a=>a.ids.includes(p.id));
 }
@@ -215,7 +218,7 @@ function prepare(s,held,rng){
   st.next=s.worldTick+10;
   for(const [key,until] of st.pairAfter)if(until<=s.worldTick)st.pairAfter.delete(key);
   const free=s.individuals.filter(p=>!(p.socialUntil>s.worldTick)&&ready(s,p,held)&&!busy(s,p.id)&&!(st.after[p.id]>s.worldTick)&&!O.crossingActive(s,p.id)&&
-   p.action==='wander'&&!p.stroll?.firstSouth&&!p.stroll?.perch&&!p.stroll?.shelf&&!p.stroll?.board&&!p.stroll?.lake&&!p.stroll?.puddle)
+   (p.action==='wander'||LIGHT.has(p.objectTask?.reason))&&!p.stroll?.firstSouth&&!p.stroll?.perch&&!p.stroll?.shelf&&!p.stroll?.board&&!p.stroll?.lake&&!p.stroll?.puddle)
    .sort((a,b)=>a.id.localeCompare(b.id));
   // Keep the previous upper bound on route planning per scan.
   let plansLeft=free.length-1;
@@ -225,12 +228,15 @@ function prepare(s,held,rng){
    if(plansLeft<=0)break;
    if(busy(s,a.id)||busy(s,b.id))continue;
    const watching=familiar&&[a,b].some(p=>W.reaction(s,p)?.kind==='startle');
-   if(points>0&&!watching&&rng(s,'behavior')>=.25)continue;
+   // 1.3.147: a pair that had met once came together again only one time in four, so every pair in the forest
+   // earned its first point and no pair ever reached the eight that make a pouch (friends eight, ten game days:
+   // all seventeen pairs sat at one point). The more often two have met, the easier they meet again.
+   if(points>0&&!watching&&rng(s,'behavior')>=.25+points*.08)continue;
    plansLeft--;
    const meeting=familiar&&!watching?treeMeeting(s,[a,b],st.sessions):null;
    const type=meeting?.type??(watching?'watch':familiar&&O.learnedDance(s,a,b)&&rng(s,'behavior')<.35?'dance':'walk');
    const paths=meeting?.paths??plan(s,[a,b],type);if(!paths)continue;
-   for(const p of [a,b]){delete p.stroll;delete p.walkPlan;}
+   for(const p of [a,b]){delete p.stroll;delete p.walkPlan;delete p.objectTask;p.action='wander';p.target=null;p.actionSeconds=0;}
    st.sessions.push({ids:[a.id,b.id],key,type,paths,leg:0,started:s.worldTick,last:s.worldTick-1,
     layout:s.layoutRevision,stalled:0,rest:0,tree:meeting?.tree,
     view:meeting?.view??(type==='watch'?(s.world?.lake?.life||[]).filter(q=>q.kind==='frog').sort((x,y)=>S.distance(a,x)-S.distance(a,y))[0]:null)});

@@ -253,7 +253,7 @@ test('independent walkers greet and respond while moving, with a longer pause be
  pair[0].pos.x=.51;
  pair[1].pos.x=.47;
  assert.equal(d.advance(1.3,pair,null,true).id,maria.id);
- assert.equal(d.advance(1.6,pair,null,true).text,'응, 이따 봐.');
+ assert.equal(d.advance(1.6,pair,null,true).text,'돌아와서 또 봐.');
  // 1.3.146: the two were looking at the same kind of thing, so one of them adds a closing line
  assert.equal(d.advance(2.7,pair,null,true).text,'음, 그런가.');
  assert.equal(d.advance(4.3,pair,null,true),null);
@@ -279,7 +279,7 @@ test('a resting friend turns and answers a nearby walker without sharing an outi
  const reaction=d.gaze(.92,friend.pet.id,null,false,false,null,null,'rest');
  assert.ok(reaction.amount>.4);
  assert.equal(reaction.side,-1);
- assert.equal(d.advance(1.8,pair,null,true).text,'응. 여기 마음에 들어.');
+ assert.equal(d.advance(1.8,pair,null,true).text,'앉든가.');
 });
 test('attention must persist while two friends linger and other activities can cancel the answer',()=>{
  const d=Dialogue.create(),pair=passingViews().map(v=>({...v,pass:null,attentive:'idle'}));
@@ -325,7 +325,7 @@ test('side-by-side leisure walkers need a steady stretch before an exchange, wit
  assert.equal(d.advance(.62,pair,null,true).text,'네 걸음이 빠르네.');
  d.shown(d.advance(.85,pair,null,true));
  assert.ok(d.gaze(1.3,maria.id,null,true,false,null,pair[1].pass).amount>.08);
- assert.equal(d.advance(2.2,pair,null,true).text,'응, 이 속도면 괜찮아.');
+ assert.equal(d.advance(2.2,pair,null,true).text,'옆으로 갈게.');
  for(const invalid of ['following','care']){
   const controller=Dialogue.create(),noGreeting=parallelViews();
   if(invalid==='following')noGreeting[1].pos={x:.50,y:.70};
@@ -462,4 +462,24 @@ test('1.3.146: friendship keeps a running total across pouches',()=>{
  s.objects.friendships[F.Objects.pairKey(a,b)]=old;
  F.valid(s);
  assert.equal(F.Objects.affinityTotal(s,a,b),old.points,'a save from before 1.3.146 falls back to points');
+});
+
+// 1.3.147: the first line already split by personality, but every friend answered with the same shared lines.
+test('1.3.147: a reply follows the answering friend\'s personality, in that species\' own words',()=>{
+ const SPECIES=['ridley','bonbon','neolbi','bosong','jureong','duri','superbum','maria','dico','madi'];
+ const BACKS=['greetBack','restBack','walkBack','passBack','waitBack'];
+ const line=(sp,intent,v)=>Voices.candidates({species:sp,personality:v},intent)[0].text;
+ const lively={a:1,c:-1,e:0},quiet={a:-1,c:-1,e:-1},warm={a:0,c:0,e:1};
+ for(const sp of SPECIES)for(const intent of BACKS){
+  const own=Voices.candidates({species:sp,personality:lively},intent).filter(l=>l.axes);
+  assert.equal(own.length,6,sp+'/'+intent+' needs six lines with a personality point');
+  // liveliness reads as length, the same rule the opening lines follow
+  assert.ok(line(sp,intent,lively).length<line(sp,intent,quiet).length,sp+'/'+intent+' lively line must be shorter');
+  assert.notEqual(line(sp,intent,lively),line(sp,intent,warm),sp+'/'+intent+' must not collapse to one line');
+ }
+ // and the ten species must not answer with the same sentence
+ for(const intent of BACKS)for(const v of [lively,quiet,warm]){
+  const said=SPECIES.map(sp=>line(sp,intent,v));
+  assert.equal(new Set(said).size,said.length,intent+' replies repeat across species: '+said.join(' / '));
+ }
 });
