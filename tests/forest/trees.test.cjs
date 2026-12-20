@@ -248,11 +248,13 @@ test('only photosynthesis during occupied cherry rest ripens a spore, even at th
  const dark=F.clone(s);R.growSpore(dark.individuals[0],{xp:0});
  assert.equal(dark.individuals[0].sporeSeconds,1);
  F.pause(s,1000);F.resume(s,121000);assert.equal(p.sporeSeconds,1);
- p.sporeSeconds=R.SPORE_SECONDS-1;F.advance(s,3);assert.equal(p.sporeSeconds,R.SPORE_SECONDS);
+ const full=F.clone(s);full.individuals[0].sporeSeconds=R.SPORE_SECONDS;   // 다 여문 포자는 더 자라지 않는다
+ assert.equal(R.growSpore(full.individuals[0],{xp:150}),false);
+ assert.equal(full.individuals[0].sporeSeconds,R.SPORE_SECONDS);
+ p.sporeSeconds=R.SPORE_SECONDS-1;F.step(s);                               // 다 여문 그 틱에 떨어진다(1.3.158)
  assert.equal(s.events.filter(e=>e.type==='spore'&&e.individual===p.id).length,1);
- F.storeObject(s,id);R.collectSpore(s,p.id);assert.equal(p.sporeStored,true);
+ assert.equal(p.sporeSeconds,undefined);assert.equal(p.sporeSac,undefined);
  assert.throws(()=>R.collectSpore(s,p.id));
- assert.equal(F.migrate(F.clone(s)).individuals[0].sporeStored,true);
 });
 test('one saved spore creates one young friend with traceable generations and its own state',()=>{
  const {s,p}=cherryVisit(),R=F.Recruitment;

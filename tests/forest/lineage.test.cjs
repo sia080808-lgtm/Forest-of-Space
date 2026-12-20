@@ -323,5 +323,6 @@ test('LN-19 1.3.158 친구 기록이 가득하면 포자를 보관한 채 기다
  F.step(s);
  assert.equal(p.sporeStored,true);               // 사라지지 않는다
  assert.equal(s.individuals.length,50);
+ assert.equal(F.migrate(F.clone(s)).individuals[0].sporeStored,true);  // 저장을 다시 열어도 보관한 포자가 남는다
  F.valid(s);
 });
