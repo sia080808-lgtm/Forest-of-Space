@@ -340,7 +340,7 @@ function groundSnow(c,s,bounds,w,h,thaw=false){
  layer.art=layer.map.art;layer.opacity=paintSnowPaper(layer.map);
  return layer;
 }
-function meadowSnow(c,bounds,w,h,settled,trail){
+function meadowSnow(c,bounds,w,h,settled){
  const level=Math.round(settled*32);
  if(!level)return null;
  const size=[bounds.x0,bounds.y0,bounds.x1,bounds.y1,w,h].join(':');
@@ -353,13 +353,12 @@ function meadowSnow(c,bounds,w,h,settled,trail){
  layer.level=level;
  const {nx,ny,depth}=layer.map;
  for(let j=0,i=0;j<=ny;j++){
-  const y=mix(bounds.y0,bounds.y1,j/ny),center=trail(y);
+  const y=mix(bounds.y0,bounds.y1,j/ny);
   const bank=smooth(bounds.y0,bounds.y0+.52,y);
   for(let k=0;k<=nx;k++,i++){
    const x=mix(bounds.x0,bounds.x1,k/nx);
    const drift=snowNoise(x*4.3+y*.8,y*5.4),scour=snowNoise(x*8.8,y*2.9+3.4);
-   const trailCover=.83+.17*smooth(.035,.22,Math.abs(x-center));
-   depth[i]=unit((level/32)*bank*trailCover*(.74+.34*drift+.14*scour));
+   depth[i]=unit((level/32)*bank*(.74+.34*drift+.14*scour));
   }
  }
  paintSnowPaper(layer.map);

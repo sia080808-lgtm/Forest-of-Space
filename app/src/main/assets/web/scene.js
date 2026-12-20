@@ -5,16 +5,9 @@ const LAKE_JOURNAL_KIND={eggs:'frog',tadpole:'frog',frogswim:'frog',nymph:'drago
 const LAKE_JOURNAL_RANK={eggs:0,tadpole:1,frogswim:2,frog:3,nymph:0,dragonfly:1,pupa:0,mosquito:1};
 const LAKE_LIFE_SIZE={strider:16,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8,pupa:9,mosquito:12};
 const LAKE_FLOOR={x0:1.05,y0:-.25,x1:3.3,y1:1.25};
-const WIND_MEADOW_START=2.52;
 // Source-art contours from the right lip of the opening to the left lip.
 const ROCK_SHELTER_OPENING=[[377,454],[387,390],[403,377],[338,360],[272,338],[219,324],[172,320],[146,331],[135,367],[128,420],[144,454]];
 const BASE_SHELTER_OPENING=[[410,398],[400,364],[372,328],[326,300],[276,292],[218,307],[171,345],[143,396],[149,447]];
-const windMeadowPath=y=>Forest.MeadowPuddles.trailX(y);
-const meadowArchApproach=(arch,y)=>{
- const depth=y-arch.y,trail=windMeadowPath(y);
- const offset=Math.max(-.21,Math.min(.21,trail-arch.x));
- return arch.x+offset*gentle(Math.abs(depth)/.34);
-};
 const WIND_MEADOW_WASHES=[
  [.88,2.54,.63,.24,'161,180,168',.25],[1.51,2.62,.53,.23,'151,177,164',.26],
  [2.02,2.79,.51,.17,'163,183,163',.20],[2.65,2.97,.92,.22,'199,211,188',.22],
@@ -697,7 +690,7 @@ class ForestScene {
   if(amount&&cover.settled&&W.areaOpen(s,'meadow')){
    const bounds={...W.MAP_SIDES,y0:2.62,y1:W.SOUTH_SCROLL_END};
    if(overlapsView(view,bounds.x0,bounds.y0,bounds.x1,bounds.y1)){
-    const layer=this.meadowSnowLayer=ForestEffects.meadowSnow(c,bounds,w,h,cover.settled,y=>windMeadowPath(y));
+    const layer=this.meadowSnowLayer=ForestEffects.meadowSnow(c,bounds,w,h,cover.settled);
     if(layer){
      const b=layer.extent;
      c.save();
@@ -4105,32 +4098,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const [x,y,rx,ry,color,opacity]=WIND_MEADOW_WASHES[i];
     ForestSurfaces.wash(ink,(x-x0)*w,(y-top)*h,rx*w,ry*h,color,opacity,i*1.67);
    }
-   for(let i=0;WIND_MEADOW_START+i*.028<end+.10;i++){
-    const y=WIND_MEADOW_START+i*.028;
-    const x=windMeadowPath(y)+.013*Math.sin(i*2.16),width=.114+.023*Math.sin(i*.67);
-    const south=gentle((y-2.55)/.43)*(1-gentle((y-W.SOUTH_SCROLL_END-.18)/.65));
-    if(!south&&y>W.SOUTH_SCROLL_END)break;
-    ForestSurfaces.wash(ink,(x-x0)*w,(y-top)*h,width*w,.059*h,'196,161,107',.13*south,i*1.43);
-    // Dabs of gravel give the route a tangible edge as the washed-out bank dries.
-    const side=i%2===0?-1:1;
-    const px=(x-x0+side*(width*.70+.025*Math.sin(i*3.23)))*w,py=(y-top+.008*Math.cos(i*1.63))*h;
-    const size=1.6+2.2*(.5+.5*Math.cos(i*2.86));
-    const tail=1-gentle((y-W.SOUTH_SCROLL_END-.1)/.57);
-    ForestSurfaces.wash(ink,px,py,size,size*.43,y<2.89?'105,122,110':'128,112,85',.30*tail,i*2.55);
-    ForestSurfaces.wash(ink,px-.35,py-.6,size*.58,size*.28,'240,230,205',.55*tail,i*1.99);
-   }
    grounds.set(end,ground);
   }
   const ground=grounds.get(end);
   c.save();c.globalAlpha*=1-.39*seasonAmount(cal,'winter');
   c.drawImage(ground,x0*w,top*h,ground.width*2,ground.height*2);c.restore();
-  const arch=this.streamPreview?.meadowRuinDraft??W.meadowRuin(s);
-  if(arch&&overlapsView(view,arch.x-.36,arch.y-.24,arch.x+.36,arch.y+.34)){
-   for(let i=0;i<7;i++){
-    const depth=(i-2)*.053,y=arch.y+depth,x=meadowArchApproach(arch,y);
-    ForestSurfaces.wash(c,x*w,y*h,.077*w,.068*h,'195,161,109',.13*(1-gentle(Math.abs(depth)/.29)),i*.86);
-   }
-  }
  }
  meadowPuddleArt(seed){
   const cache=this.meadowPuddleTiles??=new Map();
@@ -4437,14 +4409,25 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(this.silvergrassPaint?.key!==layoutStamp){
    const blocks=Forest.meadowObstructions(s,pools,arch,Object.fromEntries(benchPreview),restore).filter(q=>q.id!==fortressDraft?.id);
    if(fortressDraft)blocks.push(Forest.Ruins.footprint(fortressDraft));
+   const trail=new Map(),band=y=>Math.floor(y/.22);
+   for(const p of D.sites(s,preview,restore)){
+    if(D.family(p.id)!=='gravel')continue;
+     const line=D.shape(p);
+    for(let i=0;i<=10;i++){
+     const q=line.at(i/10),row=band(q.y);
+     if(!trail.has(row))trail.set(row,[]);
+     trail.get(row).push(q);
+    }
+   }
    const rendered=G.renderedTufts(this.silvergrassLayout.roots,cal,pools,blocks,owned,end,grassDraft).flatMap(plant=>{
-    if(!arch||plant.planted)return [plant];
-    const depth=plant.y-arch.y;
-    if(depth<-.14||depth>.35)return [plant];
-    const distance=Math.abs(plant.x-meadowArchApproach(arch,plant.y));
-    const clearance=.093-.036*gentle(Math.abs(depth)/.33);
-    if(distance<clearance)return [];
-    if(distance<clearance+plant.width*.56)return [{...plant,low:true}];
+    if(plant.planted)return [plant];
+    const margin=.077;
+    let gap=arch&&Math.abs(plant.y-arch.y)<.13?Math.abs(plant.x-arch.x):Infinity;
+    const row=band(plant.y);
+    for(const index of [row-1,row,row+1])for(const q of trail.get(index)??[])gap=Math.min(gap,D.distance(plant,q));
+    if(gap<margin)return [];
+    const edge=margin+plant.width*.47;
+    if(gap<edge)return [{...plant,low:true}];
     return [plant];
    });
    const cover=rendered.flatMap(p=>{
@@ -5139,27 +5122,23 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const joined=end=>end&&paths.some(other=>other!==path&&other.line.ports.some(q=>q&&D.distance(end,q)<.016));
    path.openStart=!joined(path.line.ports[0]);path.openEnd=!path.taper&&!joined(path.line.ports[1]);
   }
-  const meadow=region==='meadow',radius=meadow?.076:.058;
-  const pigments=meadow?['137,123,96','184,160,121','233,218,184']:['116,80,38','147,103,54','187,146,89'];
+  const meadow=region==='meadow',radius=meadow?.113:.058;
+  const pigments=meadow?['128,112,85','196,161,107','240,230,205']:['116,80,38','147,103,54','187,146,89'];
   const grains=this.groundPathGrains??={};
   if(!grains[region]){
    const size=128,texture=grains[region]=ForestEffects.canvas(size,size),ink=texture.getContext('2d');
    const random=n=>{const v=Math.sin(n*17.153+9.47)*27131.513;return v-Math.floor(v);};
-   for(let i=0;i<550;i++){
+   for(let i=0;i<(meadow?100:550);i++){
     const x=size*random(i+111),y=size*random(i+1701),r=.23+.65*random(i+3897);
-    const brush=!meadow&&i%5===0,stone=meadow&&i%9===0,angle=Math.sin(i*11);
-    ink.fillStyle='rgba('+pigments[i%3]+','+(brush?.13:stone?.49:i%3===2?.32:.28)+')';
-    ink.beginPath();ink.ellipse(x,y,r*(brush?4.8:stone?1.96:meadow?1.25:1.7),r*(brush?1.2:stone?.93:.55),angle,0,Math.PI*2);ink.fill();
-    if(stone){
-     ink.fillStyle='rgba('+pigments[2]+',.58)';
-     ink.beginPath();ink.ellipse(x-.2,y-r*.52,r*1.06,r*.42,angle,0,Math.PI*2);ink.fill();
-    }
+    const brush=!meadow&&i%5===0,angle=Math.sin(i*11);
+    ink.fillStyle='rgba('+pigments[i%3]+','+(meadow?.17:brush?.13:i%3===2?.32:.28)+')';
+    ink.beginPath();ink.ellipse(x,y,r*(brush?4.8:meadow?1.6:1.7),r*(brush?1.2:.55),angle,0,Math.PI*2);ink.fill();
    }
   }
   const grain=c.createPattern(grains[region],'repeat');
   c.save();
-  c.fillStyle='rgba('+pigments[1]+','+(meadow?.050:.046)+')';
   for(let i=0;i<11;i++){
+   c.fillStyle='rgba('+pigments[1]+','+(meadow?.010+.037*gentle(i/10):.046)+')';
    this.traceGroundPaths(c,w,h,paths,radius*(1-i*.064));
    c.fill();
   }

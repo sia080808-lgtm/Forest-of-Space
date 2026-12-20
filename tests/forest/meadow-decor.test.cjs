@@ -42,6 +42,46 @@ function archWalkFixture(){
  return {s,bench,arch,bend,across};
 }
 
+test('opening the meadow stores one starter path, and its first arch placement is free and durable',()=>{
+ let s=F.create(0,25);
+ s.worldTick=2*E.SEASON_LEN+150;
+ s.started=true;s.environment.tutorialDone=true;s.sunlight.balance=600;
+ for(const region of ['lakeshore','south','creek'])F.unlockArea(s,region);
+ s.world.creekActivityDays=[2,4];s.world.meadowRevisitDay=5;
+ const cost=F.regionUnlock(s,'meadow').price,initial=s.sunlight.balance;
+ assert.throws(()=>F.transaction(s,draft=>F.unlockArea(draft,'meadow'),()=>false),/저장하지 못했어요/);
+ assert.equal(D.meadowStarter(s),undefined);
+ s=F.transaction(s,draft=>F.unlockArea(draft,'meadow'),()=>true);
+ const starter=D.meadowStarter(s);
+ assert.ok(starter?.stored);
+ assert.equal(s.sunlight.balance,initial-cost);
+ assert.equal(F.unlockArea(s,'meadow'),false);
+ const arch=W.meadowRuin(s);
+ s=F.migrate(s);
+ assert.deepEqual(D.meadowStarter(s),starter);
+ const point=F.restoreSpot(s,starter.id);
+ assert.deepEqual(point,{x:arch.x,y:arch.y+.22,turn:2});
+ s=F.transaction(s,draft=>F.unstoreObject(draft,starter.id,point),()=>true);
+ assert.equal(s.sunlight.balance,initial-cost);
+ assert.ok(!D.meadowStarter(s));
+ assert.equal(s.world.meadowDecor.firstTrail.done,true);
+ assert.ok(s.events.some(e=>e.type==='trail'&&e.text.includes('첫 오솔길')));
+ F.storeObject(s,starter.id);
+ s=F.migrate(s);
+ assert.ok(!D.meadowStarter(s));
+ assert.equal(D.records(s,'meadow').filter(p=>D.typeOf(p.id)===D.GRAVEL).length,1);
+});
+
+test('an existing meadow without a path receives a starter while an existing laid path keeps its identity',()=>{
+ const empty=meadow(),upgraded=F.migrate(empty);
+ assert.ok(D.meadowStarter(upgraded)?.stored);
+ assert.deepEqual(D.records(F.migrate(upgraded),'meadow'),D.records(upgraded,'meadow'));
+ const path=fixture(D.GRAVEL+'-1'),built=control(empty,path);
+ const loaded=F.migrate(built);
+ assert.ok(!D.meadowStarter(loaded));
+ assert.deepEqual(D.records(loaded,'meadow'),[path]);
+});
+
 test('a local stroll follows the placed bend through the arch and can sit on its stone bench after reloading',()=>{
  const {s,bench,arch,bend}=archWalkFixture(),pet=s.individuals[0];
  F.Objects.choose(s,pet,()=>.30);
@@ -161,7 +201,7 @@ test('meadow rewards need a live regional observation, are granted once and have
  assert.equal(D.records(s,'meadow').length,3);
  assert.ok(D.records(s,'meadow').every(item=>item.stored));
  assert.equal(s.events.filter(e=>e.type==='meadow-decor-reward').length,3);
- assert.equal(D.records(F.migrate(s),'meadow').length,3);
+ assert.equal(D.records(F.migrate(s),'meadow').filter(item=>D.spec(item.id).goal).length,3);
 });
 
 test('a nearby thatched shelter is chosen and grants cover and recovery only at an occupied seat',()=>{
@@ -200,7 +240,7 @@ test('the painted dirt and gravel joins keep a continuous tread and softly round
   const first=D.shape(fixture(type+'-1',.50,.50)),second=D.shape(fixture(type+'-2',.87,.50));
   scene.drawGroundPaths(ctx,w,h,region,[{line:first,taper:false},{line:second,taper:false}]);
   const middle=alpha(.53,.50),boundary=alpha(.685,.50);
-  assert.ok(middle>95,'the tread is visible at a distance');
+  assert.ok(middle>(region==='meadow'?54:95),'the tread is visible at a distance');
   assert.ok(Math.abs(middle-boundary)<28,'the shared end has no double-dark line or white seam');
   assert.ok(alpha(.53,.537)<middle,'the verge fades to the paper');
   assert.ok(alpha(.302,.50)>0,'a free end feathers beyond the straight section');

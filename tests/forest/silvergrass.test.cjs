@@ -182,7 +182,8 @@ test('meadow wind follows live silvergrass and changes body comfort without chan
  Admin.run(F,s,'season',1);Admin.run(F,s,'time','noon');Admin.run(F,s,'weather','sun');
  Object.assign(s.weather,{kind:'sun',wind:32,wind_dir:0,transition:0});
  Object.assign(s.climate,{T:76,L:79});
- const field={...p,x:1.58,y:4.10},sheltered={...p,x:2.184,y:3.087},forest={...p,x:.50,y:.52};
+ // A naturally exposed patch beside the old trail now that wind follows the visible grass.
+ const field={...p,x:1.70,y:4.10},sheltered={...p,x:2.184,y:3.087},forest={...p,x:.50,y:.52};
  const drought=JSON.stringify(s);
  const withWestWind=G.windCover(s,sheltered);
  assert.ok(withWestWind>.24&&withWestWind<=.30);

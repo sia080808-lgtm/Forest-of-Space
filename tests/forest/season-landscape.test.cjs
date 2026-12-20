@@ -98,7 +98,7 @@ test('snow fades beyond the outer paper and crosses the southern join while thaw
 test('the wind meadow snow uses settled cover, fades in past the creek and clears with thaw',()=>{
  const fx=require(web+'/world-effects'),s=game(),ctx=fx.canvas(1,1).getContext('2d');
  const bounds={...F.World.MAP_SIDES,y0:2.62,y1:F.World.SOUTH_SCROLL_END};
- const layer=()=>fx.meadowSnow(ctx,bounds,360,576,fx.groundSnow(ctx,s,F.World.bounds(s),360,576).settled,()=>1.58);
+ const layer=()=>fx.meadowSnow(ctx,bounds,360,576,fx.groundSnow(ctx,s,F.World.bounds(s),360,576).settled);
  Object.assign(s.weather,{kind:'snow',intensity:100});
  a.equal(layer(),null,'falling flakes alone do not cover the meadow');
  for(const p of s.patches)p.snowWater=p.exposure*12*.90;

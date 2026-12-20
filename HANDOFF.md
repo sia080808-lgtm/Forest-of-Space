@@ -1,3 +1,13 @@
+# 2026-12-21 · v1.3.158 억새숲 첫 오솔길과 길 조각
+
+- FOREST-MEADOW-FIRST-TRAIL · Codex · 기준 main `7c1f0f2b024a8f155ed346e2cb0253ea7986557b` (v1.3.157) · [작업 브랜치](https://github.com/sia080808-lgtm/Forest-of-Space/tree/codex/meadow-first-trail).
+- 억새숲의 미리 그려진 길과 겨울의 길 모양 적설 차이를 제거했다. 마사토길 직선·곡선·끝 조각에는 기존 오솔길의 옅은 황토색과 번지는 가장자리를 적용했다. 같은 붓결을 월드, 미리보기, 썸네일에서 사용하고, 이어 붙인 길은 하나의 윤곽으로 채운다.
+- 바람들판을 처음 열면 보관함에 곧은 마사토길 하나를 지급한다. 첫 배치 화면은 돌문을 향한 방향을 제안한다. 건너뛰거나 미리보기를 취소하면 보관함에서 이어서 배치할 수 있다. 이전 저장에 깔린 마사토길이 없으면 기존 보관 조각을 쓰거나 한 개를 지급한다. 실제 배치는 기존 돌문 산책에 연결한다.
+- 관련 자동 검사 52건과 `npm run test:ui` 통과. 독립 Chromium 기본 배율에서 직선·곡선·끝 연결과 상점 썸네일, 393px의 바로 배치·취소·재개, 320px의 건너뛰기·브라우저 재실행·보관함 배치를 확인했다. 비교 프레임은 `meadow-first-trail-qa/`에 있다.
+- [PR #390](https://github.com/sia080808-lgtm/Forest-of-Space/pull/390) · 기능 커밋 `1d0556bcf4392bf13b19e58c5b605495f756e74c` · Android 1.3.158 / versionCode 344. 기능 검수는 위 결과를 재사용하고 배포 버전의 패키지 검사를 실행했다. main 병합 뒤 공식 서명 APK를 검증해 배포한다. Android 실기기 설치는 별도다.
+
+---
+
 # 2026-12-21 · v1.3.157 시냇가 물가 앉음돌
 
 - FOREST-CREEK-BANK-SEAT · Codex · 기준 main `199e8826ebd6e61bc472bf59cabeddf2bcd60f67` (v1.3.155) · [작업 브랜치](https://github.com/sia080808-lgtm/Forest-of-Space/tree/codex/creek-bank-seat) · [main과 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/creek-bank-seat).
