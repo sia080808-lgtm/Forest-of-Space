@@ -228,13 +228,29 @@ function spawnShoots(s,getFootprints,cal=Env().calendar(s)){
  replant(s,getFootprints?.()??[]);
 }
 const shoot=(s,id)=>liveShoots(s).find(q=>q.id===id)||null;
+function forageShoot(s,q,bite){
+ q.U-=bite;
+ q.foraged??={amount:0,at:s.worldTick+World.BambooFerns.forageDelay};
+ q.foraged.amount+=bite;
+}
+const shootGrowth=(s,q)=>q.regrewAt===undefined?1:clamp((s.worldTick-q.regrewAt)/Env().DAY_SECONDS);
+function resproutShoot(s,q){
+ q.U=Math.min(SHOOT_U,q.U+q.foraged.amount);
+ q.regrewAt=s.worldTick;
+ delete q.foraged;
+}
 function validateShoots(s){
  const st=s?.world?.bambooShoots;
  if(st===undefined)return;
  if(!st||!Number.isSafeInteger(st.year)||st.year<1||!Array.isArray(st.list)||st.list.length>12||
+  new Set(st.list.map(q=>q?.id)).size!==st.list.length||
   st.list.some(q=>!q||!isShoot(q.id)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||
    !Number.isFinite(q.U)||q.U<0||q.U>SHOOT_U+1e-9||q.W!==0||!Number.isFinite(q.size)||
    q.dormant!==undefined&&q.dormant!==true||
+   q.foraged!==undefined&&(!q.foraged||!Number.isFinite(q.foraged.amount)||q.foraged.amount<=0||
+    q.foraged.amount+q.U>SHOOT_U+1e-9||!Number.isSafeInteger(q.foraged.at)||q.foraged.at<0||
+    q.foraged.at>s.worldTick+World.BambooFerns.forageDelay)||
+   q.regrewAt!==undefined&&(!Number.isSafeInteger(q.regrewAt)||q.regrewAt<0||q.regrewAt>s.worldTick)||
    q.gnaw!==undefined&&(!Number.isFinite(q.gnaw)||q.gnaw<0||q.gnaw>.5)))
   throw Error('대숲 죽순 기록을 확인해 주세요.');
 }
@@ -342,7 +358,18 @@ function replantSpace(s,boxes,roots){
   }
   return true;
  }
- return (seed,origin)=>{
+ return (seed,origin,forageGround)=>{
+  if(forageGround){
+   const room=point=>!coveredBy(point,forageGround,.018)&&available(point);
+   let best=null,gap=Infinity;
+   if(!coveredBy(origin,boxes,.014)&&!World.inWater(s,origin)&&room(origin))best=origin;
+   else for(const point of ground){
+    const distance=Math.hypot(point.x-origin.x,1.6*(point.y-origin.y));
+    if(distance<gap&&room(point)){best=point;gap=distance;}
+   }
+   if(best)add(best);
+   return best?{x:best.x,y:best.y}:null;
+  }
   const offset=Math.floor(hash(seed*17.3+origin.x*43+origin.y*19)*ground.length);
   for(let i=0;i<ground.length;i++){
    const point=ground[(offset+i)%ground.length];
@@ -355,18 +382,22 @@ function replantSpace(s,boxes,roots){
 }
 const YOUNG_ROOT_OFFSET=.035;
 const youngRoot=q=>({x:q.x,y:q.y+YOUNG_ROOT_OFFSET});
-const hasPending=s=>Object.values(regrowth(s)??{}).some(q=>q.dormant)||World.BambooFerns.all(s).some(p=>p.dormant)||
+const hasPending=s=>Object.values(regrowth(s)??{}).some(q=>q.dormant)||
+ World.BambooFerns.all(s).some(p=>!p.stored&&(p.regrowAt===undefined?p.dormant:p.regrowAt<=s.worldTick))||
  (s.world?.bambooCycle?.young??[]).some(q=>q.dormant)||
- !!s.world?.bambooShoots&&seasonalShoots(s,Env().calendar(s)).some(q=>q.dormant&&q.U>1e-6);
-function replant(s,boxes=[]){
- if(!World.areaOpen(s,'lower')||!boxes.length&&!hasPending(s))return;
+ !!s.world?.bambooShoots&&seasonalShoots(s,Env().calendar(s)).some(q=>q.U>1e-6&&(q.foraged?q.foraged.at<=s.worldTick:q.dormant));
+function replant(s,boxes=[],cal=Env().calendar(s)){
+ if(!World.areaOpen(s,'lower'))return;
  const rows=regrowth(s)??{};
  const footprints=boxes.filter(box=>!box.sightlineOnly);
  const fernFootprints=footprints.filter(box=>!box.culmsOnly);
  const ferns=World.BambooFerns.all(s),cycle=s.world.bambooCycle;
- const cal=Env().calendar(s),shoots=seasonalShoots(s,cal);
+ const shoots=seasonalShoots(s,cal);
+ const isForaged=ferns.some(p=>!p.stored&&p.regrowAt!==undefined)||shoots.some(q=>q.foraged&&q.U>1e-6);
+ if(!boxes.length&&!isForaged&&!hasPending(s))return;
+ const decor=isForaged?(typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor).forageGround(s):[];
  const frozenRoots=new Map(cycle?.fallen.map(q=>[q.i,q])??[]);
- const pendingStems=[],pendingFerns=[],pendingYoung=[],pendingShoots=[],roots=[];
+ const pendingStems=[],pendingFerns=[],pendingYoung=[],pendingShoots=[],roots=[],movedShoots=new Set();
  for(const {o,i} of nativeTrunks){
   const row=rows[i],point=row??o,fallen=frozenRoots.get(i);
   if(fallen){
@@ -377,8 +408,18 @@ function replant(s,boxes=[]){
  }
  for(const fern of ferns){
   if(fern.stored)continue;
-  if(fern.dormant||coveredBy(fern,fernFootprints))pendingFerns.push(fern);
-  else roots.push(fern);
+  const bitten=fern.regrowAt!==undefined;
+  const covered=coveredBy(fern,fernFootprints)||bitten&&coveredBy(fern,decor,.018);
+  if(bitten&&fern.regrowAt>s.worldTick){
+   if(covered)fern.dormant=true;
+   if(!fern.dormant)roots.push(fern);
+   continue;
+  }
+  if(fern.dormant||covered)pendingFerns.push(fern);
+  else{
+   if(bitten)World.BambooFerns.resprout(fern);
+   roots.push(fern);
+  }
  }
  for(const q of cycle?.young??[]){
   const point=youngRoot(q);
@@ -386,12 +427,21 @@ function replant(s,boxes=[]){
   else roots.push(point);
  }
  for(const q of shoots){
-  if(q.U<=1e-6)continue;
-  if(q.dormant||coveredBy(q,footprints))pendingShoots.push(q);
-  else roots.push(q);
+  if(q.U<=1e-6){delete q.foraged;continue;}
+  const covered=coveredBy(q,footprints)||q.foraged&&coveredBy(q,decor,.018);
+  if(q.foraged&&q.foraged.at>s.worldTick){
+   if(covered&&!q.dormant){q.dormant=true;movedShoots.add(q.id);}
+   if(!q.dormant)roots.push(q);
+   continue;
+  }
+  if(q.dormant||covered)pendingShoots.push(q);
+  else{
+   if(q.foraged)resproutShoot(s,q);
+   roots.push(q);
+  }
  }
  if(Object.keys(rows).length)s.world.bambooRegrowth=rows;
- if(!pendingStems.length&&!pendingFerns.length&&!pendingYoung.length&&!pendingShoots.length)return;
+ if(!pendingStems.length&&!pendingFerns.length&&!pendingYoung.length&&!pendingShoots.length&&!movedShoots.size)return;
  const activeSeeds=new Set(shoots.map(q=>q.id));
  roots.push(...shootSites.filter(q=>!activeSeeds.has('bamboo-shoot-'+q.seed)));
  const find=replantSpace(s,boxes,roots);
@@ -408,8 +458,8 @@ function replant(s,boxes=[]){
   }
  }
  for(const fern of pendingFerns){
-  const site=find(World.BambooFerns.slot(fern.id)+4096,fern);
-  if(site){Object.assign(fern,site,{growthAge:0});delete fern.dormant;}
+  const site=find(World.BambooFerns.slot(fern.id)+4096,fern,fern.regrowAt!==undefined?decor:null);
+  if(site){Object.assign(fern,site);World.BambooFerns.resprout(fern);delete fern.dormant;}
   else fern.dormant=true;
  }
  for(const {q,point} of pendingYoung){
@@ -417,10 +467,12 @@ function replant(s,boxes=[]){
   if(site){Object.assign(q,{x:site.x,y:site.y-YOUNG_ROOT_OFFSET,at:clock(cal)});delete q.dormant;}
   else q.dormant=true;
  }
- const movedShoots=new Set();
  for(const q of pendingShoots){
-  const site=find(12288+Number(q.id.slice('bamboo-shoot-'.length)),q);
-  if(site){Object.assign(q,site);delete q.dormant;}
+  const site=find(12288+Number(q.id.slice('bamboo-shoot-'.length)),q,q.foraged?decor:null);
+  if(site){
+   Object.assign(q,site);delete q.dormant;
+   if(q.foraged)resproutShoot(s,q);
+  }
   else q.dormant=true;
   movedShoots.add(q.id);
  }
@@ -536,6 +588,10 @@ function cycleStep(s,getFootprints,event){
  for(const q of Object.values(regrowth(s)??{}))if(!q.dormant&&q.age<CYCLE.GROW)q.age++;
  const cal=Env().calendar(s),now=clock(cal);
  spawnShoots(s,getFootprints,cal);
+ const tick=s.worldTick;
+ const forageDue=World.BambooFerns.all(s).some(p=>!p.stored&&p.regrowAt===tick)||
+  seasonalShoots(s,cal).some(q=>q.foraged?.at===tick);
+ if(forageDue||tick%60===0&&hasPending(s))replant(s,getFootprints?.()??[],cal);
  if(st.year!==cal.year){
   const first=!st.year;
   st.year=cal.year;
@@ -689,7 +745,7 @@ const inside=p=>World.inside(null,p,World.BAMBOO_BAND);
 const clearing=()=>CLEARING;
 
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
- liveShoots,spawnShoots,shoot,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
+ liveShoots,spawnShoots,shoot,forageShoot,shootGrowth,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
  CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,dryCulms,fallDryCulm,
  stems,replant,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX,
  EAVES,ROCK_BENCH,benchDesign,isBench,benchPose,benchRecords,seedBenches,benchSites,benchFootprint,benchPlantSpace,benchSeats,benchWalls,

@@ -364,7 +364,6 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  BambooDecor.collectRain(s,Env.precipitation(s,'rain'));
  const settledSoils=MeadowGobi.step(s,{held,event});
  BambooGrove.cycleStep(s,()=>bambooFootprints(s),event);
- if(s.worldTick%60===0&&BambooGrove.hasPending(s))BambooGrove.replant(s,bambooFootprints(s));
  BambooLife.step(s,()=>bambooFootprints(s).filter(box=>!box.bambooDecor||BambooDecor.typeOf(box.id)===BambooDecor.BASIN),event);
  if(visible){
   const npc=BambooLife.dudeogi(s);

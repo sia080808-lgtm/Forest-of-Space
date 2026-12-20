@@ -3,6 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine');
 const B=F.BambooGrove,W=F.World;
+const Ferns=W.BambooFerns,DAY=F.Environment.DAY_SECONDS;
 
 function grove(){
  const s=F.create(0,341);
@@ -17,6 +18,95 @@ function grove(){
 const at=q=>({x0:q.x-.006,x1:q.x+.006,y0:q.y-.006,y1:q.y+.006,id:'fixture'});
 const root=(s,id)=>B.stems(s).find(q=>q.id===id);
 const fern=(s,id)=>W.BambooFerns.all(s).find(q=>q.id===id);
+
+test('a browsed fern keeps its root and returns as a sprout two days after the first bite',()=>{
+ let s=grove();
+ s.worldTick=390;
+ let q=Ferns.all(s).find(p=>Ferns.stage(p)===2);
+ const {id,x,y}=q;
+ const delay=2*DAY;
+ assert.equal(Ferns.takeLeaves(s,q,.15),.15);
+ const at=q.regrowAt;
+ assert.equal(at,s.worldTick+delay);
+ s.worldTick+=4;
+ Ferns.takeLeaves(s,q,.03);
+ assert.equal(q.regrowAt,at);
+ s=F.migrate(F.clone(s));q=fern(s,id);
+ s.worldTick=at-1;
+ Ferns.grow(s,()=>F.bambooFootprints(s));
+ B.cycleStep(s,()=>F.bambooFootprints(s));
+ assert.ok(Math.abs(Ferns.graze(s,q)-.18)<1e-9);
+ assert.equal(Ferns.stage(q),2);
+ s.worldTick++;
+ B.cycleStep(s,()=>F.bambooFootprints(s));
+ assert.deepEqual([q.x,q.y],[x,y]);
+ assert.equal(Ferns.stage(q),0);
+ assert.equal(Ferns.graze(s,q),0);
+ assert.equal(q.regrowAt,undefined);
+ assert.equal(Ferns.takeLeaves(s,q,.1),0);
+ F.valid(s);
+});
+
+test('a new shoot restores only what Dudeogi ate and never revives a depleted stalk',()=>{
+ let s=grove();
+ s.worldTick=390;
+ const [first,empty]=B.liveShoots(s);
+ const {id,x,y}=first;
+ B.forageShoot(s,first,.25);B.forageShoot(s,empty,.22);
+ first.gnaw=.17;first.U-=first.gnaw;
+ empty.U=0;
+ s=F.migrate(F.clone(s));
+ const at=s.world.bambooShoots.list.find(q=>q.id===id).foraged.at;
+ s.worldTick=at-1;
+ B.cycleStep(s,()=>F.bambooFootprints(s));
+ assert.ok(Math.abs(B.shoot(s,id).U-(B.SHOOT_U-.25-.17))<1e-9);
+ s.worldTick++;
+ B.cycleStep(s,()=>F.bambooFootprints(s));
+ const q=B.shoot(s,id);
+ assert.deepEqual([q.x,q.y,q.gnaw],[x,y,.17]);
+ assert.ok(Math.abs(q.U-(B.SHOOT_U-.17))<1e-9);
+ assert.equal(B.shootGrowth(s,q),0);
+ assert.equal(B.shoot(s,empty.id),null);
+ s.worldTick+=DAY;
+ assert.equal(B.shootGrowth(s,q),1);
+ F.valid(s);
+});
+
+test('covered foraged roots stay dormant until due and then grow beside solid and low decorations',()=>{
+ for(const [plantType,decor] of [['fern','bamboo-decor-moss-stone'],['shoot',F.BambooDecor.PEBBLES]]){
+  let s=grove();
+  s.worldTick=390;s.sunlight.balance=20;
+  const isFern=plantType==='fern',rows=state=>isFern?Ferns.all(state):state.world.bambooShoots.list;
+  const item=decor+'-1';
+  const plant=rows(s).find(p=>{
+   if(isFern&&Ferns.stage(p)!==2)return false;
+   try{F.validateLayout(s,{[item]:p});return true;}catch{return false;}
+  });
+  assert.ok(plant);
+  const {id,x,y}=plant;
+  if(isFern)Ferns.takeLeaves(s,plant,.22);else B.forageShoot(s,plant,.22);
+  const due=plant.regrowAt??plant.foraged.at;
+  s=F.transaction(s,next=>F.layout(next,{[item]:{x,y}},{purchase:true}),()=>true);
+  s=F.migrate(F.clone(s));
+  const q=rows(s).find(p=>p.id===id);
+  assert.equal(q.dormant,true);
+  assert.deepEqual([q.x,q.y],[x,y]);
+  s.worldTick=due-1;
+  B.cycleStep(s,()=>F.bambooFootprints(s));
+  assert.equal(q.dormant,true);
+  s.worldTick++;
+  B.cycleStep(s,()=>F.bambooFootprints(s));
+  assert.equal(q.dormant,undefined);
+  assert.ok(F.BambooDecor.distance(plant,q)<.55);
+  assert.ok(![...F.bambooFootprints(s),...F.BambooDecor.forageGround(s)].some(box=>W.inside(s,q,box)));
+  assert.equal(isFern?Ferns.stage(q):B.shootGrowth(s,q),0);
+  const moved=[q.x,q.y];
+  s=F.transaction(s,next=>F.storeObject(next,item),()=>true);
+  assert.deepEqual([rows(s).find(p=>p.id===id).x,rows(s).find(p=>p.id===id).y],moved);
+  assert.equal(rows(s).filter(p=>p.id===id).length,1);
+  F.valid(s);
+ }
+});
 
 test('structure roots become one young plant elsewhere with matching identities',()=>{
  const s=grove(),initial=B.stems(s);
