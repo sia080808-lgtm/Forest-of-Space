@@ -1261,6 +1261,21 @@ function decorSeatOpen(s,p,q,Space){
   (other.stroll?.layout===s.layoutRevision&&other.stroll.decorSeat===q.id&&other.stroll.decorSlot===q.slot||
    Space.distance(other,q)<.47*(Space.diameter(other)+Space.diameter(p))));
 }
+const meadowStoneSeat=type=>type===Decor.STONE_BENCH||type===Decor.SUN_ROCK;
+const meadowSeatLift=type=>type===Decor.STONE_BENCH?.042:type===Decor.SUN_ROCK?.031:0;
+function archRest(s,p,walk){
+ if(!walk.rest||p.wetRecovery||p.leafRecovery||Object.values(needs(p)).some(Boolean)||coldCall(s,p)||sleepTime(s,p))return false;
+ const Space=dep('spatial'),arch=World.meadowRuin(s);
+ if(!arch)return false;
+ const seat=Decor.meadowSeats(s).filter(q=>meadowStoneSeat(q.type)&&Space.distance(arch,q)<.76&&
+  Space.distance(p,q)<.48&&(p.y-arch.y)*(q.y-arch.y)>0)
+  .sort((a,b)=>Space.distance(p,a)-Space.distance(p,b))
+  .find(q=>decorSeatOpen(s,p,q,Space)&&Space.canStepDirectly(s,p,q));
+ if(!seat)return false;
+ startDecorRefuge(s,p,seat,'leisure',Space.distance(p,seat)/Space.gait(p,s).speed);
+ p.stroll.linger=10;
+ return true;
+}
 function nearestRefuge(s,p,Space,Sh,reason){
  const sites=Bamboo.benchSites(s);
  const local=Decor.meadowSeats(s).filter(q=>Space.distance(p,q)<1.10&&(q.type===Decor.ROOF||
@@ -1657,9 +1672,70 @@ function areaOuting(s,p,rng){
  }
  return null;
 }
+const ARCH_STEPS=8,ARCH_TRACE_LIMIT=12;
+function meadowArchLeg(s,p,lines,arch,side){
+ const Space=dep('spatial'),mouth={x:arch.x,y:arch.y+side*.106};
+ const sameSide=q=>side*(q.y-arch.y)>.072;
+ const reachable=(a,b)=>Space.walkable(s,b,p.id)&&Space.segment(s,a,b,p.id);
+ const entries=lines.flatMap(line=>line.points.flatMap((q,i)=>{
+  const gap=Space.distance(q,mouth);
+  return sameSide(q)&&gap<.115?[{line,i,gap}]:[];
+ })).sort((a,b)=>a.gap-b.gap);
+ let best=null,score=Infinity;
+ for(const entry of entries.slice(0,6)){
+  const start=entry.line.points[entry.i];
+  if(!reachable(mouth,start))continue;
+  for(const direction of [-1,1]){
+   let {line,i}=entry,dir=direction;
+   const points=[start],visited=new Set([line]);
+   for(let j=1;j<ARCH_TRACE_LIMIT;j++){
+    if(i+dir<0||i+dir>ARCH_STEPS){
+     const port=line.ports[i===0?0:1];
+     if(!port)break;
+     const connected=lines.find(other=>!visited.has(other)&&other.ports.some(q=>q&&Decor.distance(port,q)<.016));
+     if(!connected)break;
+     const enter=connected.ports.findIndex(q=>q&&Decor.distance(port,q)<.016);
+     dir=enter===0?1:-1;i=enter===0?0:ARCH_STEPS;line=connected;visited.add(line);
+    }
+    i+=dir;const next=line.points[i];
+    if(!sameSide(next)||Space.distance(mouth,next)>.59||!reachable(points.at(-1),next))break;
+    points.push(next);
+   }
+   const tip=points.at(-1),length=Space.distance(start,tip);
+   if(length<.075)continue;
+   const rank=entry.gap*2-Math.min(.38,length)+(side*(p.y-arch.y)>0?Space.distance(p,tip)*.45:0);
+   if(rank<score){best=points;score=rank;}
+  }
+ }
+ return {mouth,points:best??[]};
+}
+function meadowArchWalk(s,p,arch,rng){
+ const Space=dep('spatial');
+ if(!arch||p.wetRecovery||p.leafRecovery||p.guideTo||s.worldTick<(p.meadowArchAfter??0)||Space.distance(p,arch)>1.08||
+  s.individuals.some(q=>q.active&&q.stroll?.archWalk&&q.stroll.layout===s.layoutRevision))return null;
+ const lines=Decor.records(s,'meadow').filter(q=>!q.stored&&Decor.family(q.id)==='gravel'&&Space.distance(q,arch)<1.1).map(q=>{
+  const line=Decor.shape(q);
+  return {ports:line.ports,points:Array.from({length:ARCH_STEPS+1},(_,i)=>line.at(i/ARCH_STEPS))};
+ });
+ if(!lines.length)return null;
+ const side=p.y<arch.y?-1:1,entry=meadowArchLeg(s,p,lines,arch,side),exit=meadowArchLeg(s,p,lines,arch,-side);
+ if(!entry.points.length&&!exit.points.length)return null;
+ const nearest=entry.points.map((q,i)=>({i,q,gap:Space.distance(p,q)})).sort((a,b)=>a.gap-b.gap)
+  .find(({q,gap})=>gap<=.56&&Space.canStepDirectly(s,p,q));
+ if(entry.points.length&&!nearest)return null;
+ const approach=nearest?entry.points.slice(0,nearest.i+1).reverse():[];
+ const gate={x:arch.x,y:arch.y},stops=[...approach,entry.mouth,gate,exit.mouth,...exit.points];
+ const points=stops.filter((q,i)=>!i||Space.distance(stops[i-1],q)>.003);
+ if(Space.distance(p,points[0])>.56||!Space.canStepDirectly(s,p,points[0])||
+  points.some((q,i)=>i&&(!Space.walkable(s,q,p.id)||!Space.segment(s,points[i-1],q,p.id))))return null;
+ const end=points.pop();
+ return {...end,meadowVisit:'arch',archWalk:{via:points,rest:rng(s,'behavior')<.42}};
+}
 function meadowStrollTarget(s,p,rng){
  const Space=dep('spatial'),pools=MeadowPuddles.active(s),sites=[];
  const arch=World.meadowRuin(s),wall=Ruins.active(s,'fortress-wall');
+ const placed=meadowArchWalk(s,p,arch,rng);
+ if(placed)return placed;
  const add=(host,meadowVisit,offsets)=>{
   if(!host||p.lastMeadowVisit===meadowVisit)return;
   for(const [x,y] of offsets)sites.push({x:host.x+x,y:host.y+y,meadowVisit});
@@ -1810,7 +1886,9 @@ function strollPlace(s,p){
 function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null||p.objectTask||r.lake)return null;const e=t-r.arrivedAt,L=r.linger,sit=Math.max(7,L-7);
  if(e<0||!r.benchRefuge&&!r.decorSeat&&e>=L-1)return {pose:'idle'};
  const place=strollPlace(s,p);
- if(place==='meadow-decor')return {pose:'sit',face:r.decorSlot===0?1:-1,place};
+ if(place==='meadow-decor'){
+  return {pose:'sit',face:r.decorSlot===0?1:-1,place,lift:meadowSeatLift(Decor.typeOf(r.decorSeat))};
+ }
  if(place==='bamboo-bench'){
   const face=r.regionalFace??(r.bambooSeat===0?1:-1);
   const plan=bambooCompanies.get(s)?.plan;
@@ -1857,9 +1935,20 @@ function cancelCreekStroll(s,p,n){
  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return true;
 }
 function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(p.objectTask||!p.active||p.mounted){delete p.stroll;return null;}
+ if(t.archWalk&&t.layout!==s.layoutRevision){
+  delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return null;
+ }
  if(t.decorSeat){
   const seat=decorSeatOf(s,t);
   if(!seat){delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;return null;}
+  if(t.decorReason==='leisure'&&t.arrivedAt!=null&&s.worldTick-t.arrivedAt>=t.linger){
+   delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;p.action='wander';
+   const Space=dep('spatial');
+   const landing=[0,-.11,.11].map(dx=>({x:seat.x+dx,y:seat.y+.075}))
+    .find(q=>Space.canStepDirectly(s,p,q));
+   const step=landing&&Space.stepDirectly(s,p,landing);
+   return step?{...step,arrived:false,decorStepOff:meadowSeatLift(seat.type)}:null;
+  }
   if(t.arrivedAt!=null){
    const rate=seat.type===Decor.ROOF?shelterRestRate(s):seat.type===Decor.SUN_ROCK?2:1.5;
    if(p.energy<REST_ENERGY_LIMIT)p.energy=Math.min(REST_ENERGY_LIMIT,p.energy+rate/60);
@@ -1950,8 +2039,13 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
    pace=Math.min(pace,1-.33*fern);
   }
   const bounds=t.stormLog?Bamboo.stormPathBounds(Bamboo.stormLogs(s)):undefined;
-  const m=Space.travel(s,p,goal,t.areaVisit?7:0,bounds,pace);
+  const m=Space.travel(s,p,t.archWalk?t:goal,t.areaVisit?7:0,bounds,pace,t.archWalk?.via);
   if(m.distance>0)t.stalled=0;else if(!m.arrived)t.stalled=(t.stalled||0)+1;
+  if(m.arrived&&t.archWalk){
+   const walk=t.archWalk;
+   delete t.archWalk;delete p.walkPlan;
+   if(archRest(s,p,walk)){m.arrived=false;return m;}
+  }
   if(m.arrived&&t.bambooVia){
    t.bambooVia.until=s.worldTick+(t.bambooVia.kind==='basin'?3:2);
    delete p.walkPlan;m.arrived=false;return m;
@@ -2169,11 +2263,14 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  const W=dep('weather-care'),Sh=dep('shelter'),V=dep('vitals'),n=needs(p);p.objectNeeds=n;
  let t=p.stroll;
  if(t?.decorSeat){
-  const seat=decorSeatOf(s,t),reason=refugeNeed(s,p,n),Space=dep('spatial');
-  if(seat&&reason&&(seat.type===Decor.ROOF||reason==='energy')&&
+  const seat=decorSeatOf(s,t),Space=dep('spatial'),leisure=t.decorReason==='leisure';
+  const reason=leisure?seat&&meadowStoneSeat(seat.type)&&strollWeather(s)&&s.weather.wind<40&&
+   !p.wetRecovery&&!p.leafRecovery&&!Object.values(n).some(Boolean)&&!coldCall(s,p)&&!sleepTime(s,p)&&!p.guideTo?'leisure':null:refugeNeed(s,p,n);
+  if(seat&&reason&&(seat.type===Decor.ROOF||reason==='energy'||leisure)&&
      !p.shelter?.facilityId&&!p.shelterRequest&&!p.skill&&!p.skillHold&&!p.objectTask&&
      !Space.floodSeparates(s,p,seat)&&!World.streamFlooded(s,seat)&&
-     (t.arrivedAt==null?s.worldTick<=t.deadline:Space.distance(p,seat)<.055)){
+     (t.arrivedAt==null?s.worldTick<=t.deadline&&(!leisure||decorSeatOpen(s,p,seat,Space)):
+      Space.distance(p,seat)<.055)){
    t.decorReason=reason;return;
   }
   delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;t=null;
@@ -2214,7 +2311,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  }
  if(t?.meadowVisit&&(t.layout!==s.layoutRevision||!inMeadow(s,t)||!strollWeather(s)||s.weather.wind>=40||
     Object.values(n).some(Boolean)||coldCall(s,p)||sleepTime(s,p)||safetyNeed(s,p)||
-    p.shelterRequest||p.shelter?.facilityId||p.skill||p.skillHold)){
+    p.shelterRequest||p.shelter?.facilityId||p.skill||p.skillHold||t.archWalk&&(p.guideTo||p.wetRecovery||p.leafRecovery))){
   delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;
  }
  if(p.stroll?.windMeadow&&(!World.areaOpen(s,'meadow')||p.stroll.windMeadow>=6&&!World.areaOpen(s,'lower')||
@@ -2485,6 +2582,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
       p.stroll={...q,since:s.worldTick,deadline:s.worldTick+STROLL.deadline*(q.far?2.5:1),
        ...(q.meadowVisit?{layout:s.layoutRevision}:{}),
        linger:q.shelf?SHELF_LINGER:q.creek?12:STROLL.linger+6*settled+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
+      if(q.archWalk){p.meadowArchAfter=s.worldTick+180;delete p.walkPlan;}
       const boat=dep('lily-boat');
       if(!q.meadowVisit&&!q.south&&!q.shelf&&!q.creek){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
       p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
@@ -2866,6 +2964,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  }
  if(p.stroll?.meadowVisit&&!t){
   const r=p.stroll,place=r.meadowVisit==='arch'?'고성 아치':r.meadowVisit==='wall'?'돌담':'억새숲 길';
+  if(r.archWalk)return '마사토길을 따라 돌문을 지나고 있어요';
   if(r.arrivedAt==null)return place+' 쪽으로 산책하고 있어요';
   const pose=strollPose(s,p)?.pose;
   return pose==='sit'?place+' 곁에 앉아 잠시 쉬어요':pose==='sniff'?'길가 풀 냄새를 맡고 있어요':place+' 주변을 둘러보고 있어요';
@@ -3001,7 +3100,9 @@ function validate(s){
       task.stairSeatedAt<task.since||task.stairSeatedAt>s.worldTick))
    throw Error('고성 계단에서 함께 쉬는 기록을 확인해 주세요.');
   const stroll=p.stroll,regular=p.meadowShelter;
-  if(stroll?.decorSeat!==undefined&&(!Decor.spec(stroll.decorSeat)||!REFUGE_REASONS.has(stroll.decorReason)||
+  const leisure=stroll?.decorReason==='leisure';
+  if(stroll?.decorSeat!==undefined&&(!Decor.spec(stroll.decorSeat)||
+    !(leisure?meadowStoneSeat(Decor.typeOf(stroll.decorSeat)):REFUGE_REASONS.has(stroll.decorReason))||
     ![0,1].includes(stroll.decorSlot)||!Number.isSafeInteger(stroll.layout)||stroll.layout<0||stroll.layout>s.layoutRevision||
     stroll.layout===s.layoutRevision&&!decorSeatOf(s,stroll)))throw Error('억새숲 쉼 자리 기록을 확인해 주세요.');
   const bamboo=p.bambooRegular;
@@ -3053,6 +3154,12 @@ function validate(s){
   if(stroll?.meadowVisit!==undefined&&(!['arch','wall','trail'].includes(stroll.meadowVisit)||
    !Number.isSafeInteger(stroll.layout)||stroll.layout<0||stroll.layout>s.layoutRevision))
    throw Error('억새숲 산책 기록을 확인해 주세요.');
+  const archWalk=stroll?.archWalk;
+  if(p.meadowArchAfter!==undefined&&(!Number.isSafeInteger(p.meadowArchAfter)||p.meadowArchAfter<0)||
+   archWalk!==undefined&&(!archWalk||stroll.meadowVisit!=='arch'||stroll.arrivedAt!=null||
+    typeof archWalk.rest!=='boolean'||!Array.isArray(archWalk.via)||archWalk.via.length>2*ARCH_TRACE_LIMIT+2||
+    archWalk.via.some(q=>!q||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!World.inside(s,q,World.MEADOW_BAND))))
+   throw Error('돌문 산책 기록을 확인해 주세요.');
   if(p.windMeadowAfter!==undefined&&(!Number.isSafeInteger(p.windMeadowAfter)||p.windMeadowAfter<0)||
    stroll?.windMeadow!==undefined&&(!World.southScrollOpen(s)||![1,2,3,4,5].includes(stroll.windMeadow)||
     stroll.x!==World.WIND_MEADOW.rest.x||stroll.y!==World.WIND_MEADOW.rest.y||

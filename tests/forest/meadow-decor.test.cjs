@@ -25,6 +25,71 @@ function extension(s,points,type,edge=1){
  return result;
 }
 
+function archWalkFixture(){
+ const original=meadow(),arch=W.meadowRuin(original);
+ const across=fixture(D.GRAVEL+'-1',arch.x,arch.y,2),[north,south]=D.shape(across).ports;
+ const bend=D.extensions(D.GRAVEL+'-bend-1',north,{x:north.x-.20,y:north.y-.16})
+  .find(q=>q.end.x<north.x-.06);
+ assert.ok(bend);
+ const far=fixture(D.GRAVEL+'-2',south.x,south.y+.185/1.6,2);
+ let s=F.transaction(original,q=>F.placeModules(q,[across,bend.p,far]),()=>true);
+ const bench=D.STONE_BENCH+'-1',out=D.shape(far).ports[1];
+ s=control(s,{id:bench,x:out.x+.153,y:out.y-.044,flip:true});
+ s.worldTick=270;s.environment.climate='C02';s.recruitment.nextAttempt=1e9;
+ Object.assign(s.weather,{kind:'sun',wind:10,remaining:240,intensity:0,transition:0});
+ Object.assign(s.individuals[0],{x:bend.end.x-.026,y:bend.end.y-.026,action:'wander',target:null,
+  B:49,nutrition:78,energy:93,mood:75,windMeadowAfter:1,areaWalkAfter:1e6,nextObjectChoice:0});
+ return {s,bench,arch,bend,across};
+}
+
+test('a local stroll follows the placed bend through the arch and can sit on its stone bench after reloading',()=>{
+ const {s,bench,arch,bend}=archWalkFixture(),pet=s.individuals[0];
+ F.Objects.choose(s,pet,()=>.30);
+ assert.ok(pet.stroll.archWalk.rest);
+ const route=pet.stroll.archWalk.via;
+ assert.ok(route.some(q=>Space.distance(q,D.shape(bend.p).at(.5))<.002));
+ assert.ok(route.some(q=>Space.distance(q,arch)<.002));
+ const restored=F.migrate(s),p=restored.individuals[0];
+ assert.deepEqual(p.stroll.archWalk.via,route);
+ let crossed=false,rested=false;
+ for(let i=0;i<65;i++){
+  F.step(restored);
+  crossed||=p.motion.path?.some(q=>Space.distance(q,arch)<.002)??false;
+  if(p.stroll?.decorSeat!==bench||p.motion.kind!=='rest')continue;
+  const seat=D.meadowSeats(restored).find(q=>q.id===bench);
+  assert.ok(crossed);
+  assert.ok(Space.distance(p,seat)<.002);
+  assert.equal(p.stroll.linger,10);
+  assert.equal(F.Objects.strollPose(restored,p).pose,'sit');
+  rested=true;
+  break;
+ }
+ assert.ok(rested);
+ const finished=F.migrate(F.clone(restored)),walker=finished.individuals[0],seatY=walker.y;
+ const standAt=walker.stroll.arrivedAt+walker.stroll.linger;
+ while(finished.worldTick<standAt)F.step(finished);
+ assert.equal(walker.stroll?.decorSeat,undefined);
+ assert.ok(walker.motion.decorStepOff>0&&walker.y>seatY+.030);
+ p.B=12;p.nextObjectChoice=0;
+ F.Objects.choose(restored,p,()=>.30);
+ assert.equal(p.stroll?.decorSeat,undefined);
+ assert.ok(F.valid(restored));
+});
+
+test('an edited arch stroll drops its old route, and a stored arch is never used for a new one',()=>{
+ const {s,across}=archWalkFixture(),pet=s.individuals[0];
+ F.Objects.choose(s,pet,()=>.30);
+ assert.ok(pet.stroll.archWalk);
+ F.storeObject(s,across.id);
+ assert.equal(F.Objects.stroll(s,pet),null);
+ assert.equal(pet.stroll,undefined);
+ F.storeMeadowRuin(s);
+ pet.nextObjectChoice=0;delete pet.meadowArchAfter;
+ F.Objects.choose(s,pet,()=>.30);
+ assert.equal(pet.stroll?.archWalk,undefined);
+ assert.ok(F.valid(s));
+});
+
 test('meadow unlock offers 17 of 20 transparent decorations and candidate positions stay in their selling region',async()=>{
  const s=meadow(),catalog=Object.values(D.meadowCatalog);
  assert.equal(catalog.length,20);

@@ -386,12 +386,31 @@ function planFor(s,p,destination,replanAfter,bounds){const ice=iceAccess(s,p.id)
  p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};
  if(bank===false)p.walkPlan.floodBlocked=true;
  p.walkPlan.layout=s.layoutRevision;if(ice)p.walkPlan.ice=true;return plan;}
-function travel(s,p,destination,replanAfter=0,bounds,pace=1){if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}delete p.canopyClosing;const plan=planFor(s,p,destination,replanAfter,bounds),g=gait(p,s,destination),path=[{x:p.x,y:p.y}];const speed=g.speed*pace;let left=speed;
+function travel(s,p,destination,replanAfter=0,bounds,pace=1,waypoints){
+ if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}
+ delete p.canopyClosing;
+ const plan=waypoints?[...waypoints,destination]:planFor(s,p,destination,replanAfter,bounds);
+ const g=gait(p,s,destination),path=[{x:p.x,y:p.y}],speed=g.speed*pace;
+ let left=speed;
  if(!plan)return {kind:'idle',path,distance:0,arrived:false,...(World.streamClosed(s)&&p.walkPlan?.floodBlocked?{floodBlocked:true}:{})};
  /* 1.2.9 (user: "길을 막고 있으면 그 자리에서 두세 번 서성이다가 지나가더라"): a corner of the kept way that the friend had already
  walked through was kept as its next point, so the next second it turned back to it and paced to and fro until the way was
- searched again (up to 8 s). A corner it reaches is now dropped from the kept way */const wp=p.walkPlan?.pts;let moved=0;for(const q of plan){const d=distance(p,q),n=Math.min(d,left);if(d){const nx=p.x+(q.x-p.x)*n/d,ny=p.y+(q.y-p.y)*n/d;if(!clearFriends(s,p,p,{x:nx,y:ny}))break;p.x=nx;p.y=ny;}moved+=n;left-=n;path.push({x:p.x,y:p.y});if(n>=d-1e-12&&wp&&wp.length>1&&Math.abs(wp[0].x-q.x)<1e-9&&Math.abs(wp[0].y-q.y)<1e-9)wp.shift();if(left<=1e-9)break;}
- return {kind:moved>1e-8?(pace<1?'slow':g.kind):'idle',path,distance:moved,duration:moved/speed,arrived:distance(p,destination)<.001,destination:{x:destination.x,y:destination.y}};
+ searched again (up to 8 s). A corner it reaches is now dropped from the kept way */
+ const wp=waypoints??p.walkPlan?.pts;
+ let moved=0;
+ for(const q of plan){
+  const d=distance(p,q),n=Math.min(d,left);
+  if(d){
+   const nx=p.x+(q.x-p.x)*n/d,ny=p.y+(q.y-p.y)*n/d,next={x:nx,y:ny};
+   if(waypoints&&!segment(s,p,next,p.id)||!clearFriends(s,p,p,next))break;
+   p.x=nx;p.y=ny;
+  }
+  moved+=n;left-=n;path.push({x:p.x,y:p.y});
+  if(n>=d-1e-12&&wp&&wp.length>(waypoints?0:1)&&Math.abs(wp[0].x-q.x)<1e-9&&Math.abs(wp[0].y-q.y)<1e-9)wp.shift();
+  if(left<=1e-9)break;
+ }
+ return {kind:moved>1e-8?(pace<1?'slow':g.kind):'idle',path,distance:moved,duration:moved/speed,
+  arrived:!waypoints?.length&&distance(p,destination)<.001,destination:{x:destination.x,y:destination.y}};
 }
 const floodSeparates=(s,from,to)=>floodRouteBank(s,from,to)===false;
 // Give one outdoor walker room to step aside before normal pathfinding takes over.
@@ -413,7 +432,7 @@ function travelGoal(s,p){
  const t=p.objectTask;
  if(t)return t.object!=='shelter'&&!t.arrived?t:null;
  const r=p.stroll;
- return r?.arrivedAt==null&&!r?.board?(r?.windMeadow||r?.bambooVia?World.strollGoal(s,r):r):null;
+ return r?.arrivedAt==null&&!r?.board?(r?.windMeadow||r?.bambooVia||r?.archWalk?World.strollGoal(s,r):r):null;
 }
 function approach(from,to){
  const length=to?distance(from,to):0;

@@ -96,7 +96,7 @@ const meadowLegs=Object.freeze([WIND_MEADOW.approach,WIND_MEADOW.arch,WIND_MEADO
  WIND_MEADOW.northBank,WIND_MEADOW.lower,WIND_MEADOW.rest]);
 const strollGoal=(s,t)=>t?.windMeadow===2?meadowRuin(s)??WIND_MEADOW.rest:
  t?.windMeadow===4?meadowRuin(s)??WIND_MEADOW.approach:
- t?.windMeadow?meadowLegs[t.windMeadow-1]:t?.shore??t?.bambooVia??t;
+ t?.windMeadow?meadowLegs[t.windMeadow-1]:t?.shore??t?.bambooVia??t?.archWalk?.via?.[0]??t;
 // 0.9.5 (user: "호수는 확장시켜 놓자"): the shore region now holds the whole lake and the land around it (north, south and
 // east shores are walkable), so friends can walk round the water; saves that opened the 0.9.0 shore get the wider area.
 // the lake's shape (tools/build-lake-floor.py draws the same formula): water where waterD < 1; walking stops a little
