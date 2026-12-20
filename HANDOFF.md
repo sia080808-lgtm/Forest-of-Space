@@ -1,3 +1,12 @@
+# 2026-12-20 · v1.3.148 돌선반과 고사리의 잘린 경계 정리
+
+- FOREST-LEGACY-DECOR-EDGE · Codex · `codex/legacy-decor-edge-cleanup` · 기준 main `23622c94788190276dccef4cf1c4cf480b27a083`(v1.3.147) · 로컬 기능 커밋 `16dc4d25fb761d7e4e62e699f188da507183922c`.
+- 돌선반의 네 계절 그림에 남아 있던 잘린 풀, 종이색 바닥과 떨어진 조각을 제거했다. 원본 바위, 접지 그림자와 겨울 윗면의 눈은 살렸다. 기본 그림은 같은 여름 타일과 배치 좌표를 사용한다. 옛 고사리 한 종류는 사계절 모두 밑동의 직선 경계를 부드럽게 했다.
+- [필요한 검사만 실행](AI_COLLABORATION.md#필요한-검사만-실행)과 [기존 에셋의 테두리 검수](docs/OBJECT_PLACEMENT.md#배경과-조화를-이루는-디자인-검수)를 공통 규칙에 기록했다.
+- 돌선반·고사리 렌더 검사 3개 통과. 독립 Chromium 일반 월드에서 여름 노을과 겨울 눈의 기본·확대 화면을 같은 저장으로 비교했다. 돌선반 좌표와 눈 덮인 윗면, 고사리 잎의 색을 검수했다. Android 1.3.148 / versionCode 334. [PR #380](https://github.com/sia080808-lgtm/Forest-of-Space/pull/380) 병합으로 공식 서명 빌드를 시작한다. Android 실기기 설치는 별도다.
+
+---
+
 # 2026-12-20 · v1.3.147 대숲과 바람들판 길 담채화 개선
 
 - FOREST-PAINTED-PATHS · Codex · `codex/painted-forest-paths` · 기준 main `e6daabedec8f3e1d8af2e2f3c7917924eb357f11`(v1.3.146) · 로컬 기능 커밋 `66ef638e80779cdbf8093260b7bed8b0537acbd4`.

@@ -576,7 +576,7 @@ test('stone shelf uses four seasonal tiles at a shared seat position and falls b
  const base=scene.assets.stoneShelf={name:'base'};
  calls.length=0;delete scene.assets.stoneShelfSeasons;
  scene.drawStoneShelf(scene.ctx,s,360,576);
- a.deepEqual(calls.find(call=>call.k==='drawImage').args,[base,shelf.x*360-105,shelf.y*576-27,180,63]);
+ a.deepEqual(calls.find(call=>call.k==='drawImage').args,[base,...destination]);
 });
 
 test('the flipped shelf preview mirrors around its moved seat anchor',()=>{
@@ -589,8 +589,34 @@ test('the flipped shelf preview mirrors around its moved seat anchor',()=>{
  scene.drawStoneShelf(scene.ctx,s,360,576);
  a.deepEqual(calls.find(call=>call.k==='translate').args,[2*x*360,0]);
  a.deepEqual(calls.find(call=>call.k==='scale').args,[-1,1]);
- a.deepEqual(calls.find(call=>call.k==='drawImage').args,[art,x*360-105,y*576-27,180,63]);
+ const sx=180/570,sy=63/185;
+ a.deepEqual(calls.find(call=>call.k==='drawImage').args,[art,x*360-105-90*sx,y*576-27-55*sy,750*sx,295*sy]);
  a.equal(F.World.stoneShelf(s),before);
+});
+
+test('legacy shelf tiles and fern roots leave transparent borders',async()=>{
+ const {createCanvas,loadImage}=require('@napi-rs/canvas'),path=require('node:path');
+ const root=path.resolve(__dirname,'../../app/src/main/assets/web/assets/forest');
+ const shelf=await loadImage(path.join(root,'seasons/stone-shelf-seasons.webp'));
+ const fallback=await loadImage(path.join(root,'stone-shelf.webp'));
+ const canvas=createCanvas(750,295),c=canvas.getContext('2d');
+ function checkEdge(x,y,w,h){
+  const alpha=c.getImageData(x,y,w,h).data;
+  for(let i=3;i<alpha.length;i+=4)a.equal(alpha[i],0,'an edge pixel still covers the world');
+ }
+ for(const [art,x,y] of [[shelf,0,0],[shelf,750,0],[shelf,0,295],[shelf,750,295],[fallback,0,0]]){
+  c.clearRect(0,0,750,295);
+  c.drawImage(art,x,y,750,295,0,0,750,295);
+  for(const rect of [[0,0,750,1],[0,294,750,1],[0,0,1,295],[749,0,1,295]])checkEdge(...rect);
+  a.ok(c.getImageData(372,113,1,1).data[3]>=200,'the seat retains its painted weight');
+  a.ok(c.getImageData(140,185,1,1).data[3]>220,'the support stone stays opaque');
+ }
+ for(const name of ['ferns/fern-5.png',...['spring','autumn','winter'].map(season=>'seasons/fern-5-'+season+'.png')]){
+  const fern=await loadImage(path.join(root,name));
+  c.clearRect(0,0,750,295);c.drawImage(fern,0,0);
+  checkEdge(0,fern.height-1,fern.width,1);
+  a.ok(c.getImageData(0,fern.height-23,fern.width,1).data.some((v,i)=>i%4===3&&v>128),name);
+ }
 });
 
 test('the cherry cocoon sits over the body and feet, under front foliage layers',()=>{
@@ -1114,7 +1140,9 @@ test('a single remaining spring snow pocket stays on land after the season blend
 });
 
 test('snow covers painted earth and leaves but does not hide raised walkable grove decorations',()=>{
- const {scene,s,calls}=sceneFixture(),D=F.BambooDecor;
+ const {scene,s,calls,sandbox}=sceneFixture(),D=F.BambooDecor;
+ const {createCanvas}=require('@napi-rs/canvas');
+ sandbox.ForestEffects={canvas:createCanvas};
  s.sunlight.balance=400;F.discoverBambooTrail(s);F.unlockArea(s,'lower');
  const buried=['straight-path','curved-path','fallen-leaves'];
  const raised=['slab-path','pebble-path','twig-pile','pinecones'];
@@ -1122,6 +1150,12 @@ test('snow covers painted earth and leaves but does not hide raised walkable gro
  const id=kind=>'bamboo-decor-'+kind+'-1';
  D.state(s).items=kinds.map((kind,i)=>({id:id(kind),x:1.05+i*.12,y:-1,flip:false}));
  scene.assets.bambooDecor={name:'grove decorations'};
+ scene.assets.bambooPebbles={name:'stepping stones'};
+ const pathCount=[],drawGroundPaths=scene.drawGroundPaths.bind(scene);
+ scene.drawGroundPaths=(c,w,h,region,paths)=>{
+  pathCount.push(paths.length);
+  drawGroundPaths(c,w,h,region,paths);
+ };
  scene.editing=true;
  const picks=[];
  scene.rememberPick=(_,type,id)=>picks.push([type,id]);
@@ -1132,12 +1166,18 @@ test('snow covers painted earth and leaves but does not hide raised walkable gro
  scene.seasonProps=()=>calls.push({k:'snow'});
  const layers=[],before=JSON.stringify(s);
  scene.drawLandscape(scene.ctx,360,576,s,[],{id:'winter'},undefined,null,[],[],layers);
- const order=()=>calls.filter(q=>q.k==='snow'||q.k==='drawImage').map(q=>q.k==='snow'?'snow':
-  kinds.find(kind=>D.spec(id(kind)).frame[0]===q.args[1]&&D.spec(id(kind)).frame[1]===q.args[2]));
- a.deepEqual(order(),[...buried,'snow',...raised]);
+ const order=()=>calls.filter(q=>q.k==='snow'||q.k==='drawImage').map(q=>{
+  if(q.k==='snow')return 'snow';
+  if(q.args[0]===scene.groundPathLayers.lower.image)return 'paths';
+  if(q.args[0]===scene.assets.bambooPebbles)return 'pebble-path';
+  return kinds.find(kind=>D.spec(id(kind)).frame[0]===q.args[1]&&D.spec(id(kind)).frame[1]===q.args[2]);
+ });
+ a.deepEqual(pathCount,[2],'both dirt pieces are painted on the shared layer');
+ const groundOrder=['paths','fallen-leaves','snow',...raised];
+ a.deepEqual(order(),groundOrder);
  a.equal(layers.length,1,'upright decorations stay in the regular depth-sorted pass');
  layers[0].paintMeadow();
- a.deepEqual(order(),[...buried,'snow',...raised,'fence']);
+ a.deepEqual(order(),[...groundOrder,'fence']);
  a.deepEqual(picks,kinds.map(kind=>['patch',id(kind)]));
  for(const kind of [...buried,...raised])a.equal(D.footprint({id:id(kind),x:1.5,y:-1}),null);
  a.equal(JSON.stringify(s),before);
