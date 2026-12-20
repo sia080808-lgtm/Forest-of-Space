@@ -3,6 +3,7 @@ const a=require('node:assert/strict');
 const fs=require('node:fs');
 const {loadImage}=require('@napi-rs/canvas');
 const F=require('../../app/src/main/assets/web/engine');
+const Today=require('../../app/src/main/assets/web/today');
 const D=F.BambooDecor,W=F.World;
 const type=kind=>'bamboo-decor-'+kind;
 const name=kind=>type(kind)+'-1';
@@ -15,6 +16,87 @@ const grove=()=>{
 const buy=(s,id,point)=>F.transaction(s,q=>F.layout(q,{[id]:point},{purchase:true}),()=>true);
 const first=(s,id,points=D.candidates(s))=>points.find(p=>{
  try{F.validateLayout(s,{[id]:p});return true;}catch{return false;}
+});
+
+function localDecor(kind,near){
+ const s=grove(),id=kind+'-1',bag=D.state(s);
+ s.worldTick=3850;s.environment.climate='C02';s.recruitment.nextAttempt=1e9;
+ Object.assign(s.weather,{kind:'cloud',intensity:0,wind:8,remaining:230,transition:0});
+ bag.unlocked[kind]=true;
+ bag.items.push({id,...near,flip:false,stored:true});
+ const point=D.candidates(s,near,kind).find(q=>{
+  try{F.validateRestore(s,id,q);return true;}catch{return false;}
+ });
+ a.ok(point);
+ F.unstoreObject(s,id,point);
+ return {s,id};
+}
+
+test('a placed rain basin conserves water through filling, drying, storage and reload',()=>{
+ let {s,id}=localDecor(D.BASIN,{x:1.18,y:-1.12});
+ const beginning=F.totalWater(s),rain=s.ledger.rain;
+ for(let i=0;i<100;i++)D.collectRain(s,1);
+ a.equal(D.basin(s,id).water,D.BASIN_CAPACITY);
+ a.ok(Math.abs(F.totalWater(s)-beginning-(s.ledger.rain-rain))<1e-8);
+ D.collectRain(s,0);
+ const filled=D.basin(s,id).water;
+ a.ok(filled<D.BASIN_CAPACITY&&filled>0);
+ F.storeObject(s,id);
+ s=F.migrate(s);
+ D.collectRain(s,1);
+ a.equal(D.basin(s,id),undefined);
+ a.equal(D.records(s,'lower').find(p=>p.id===id).water,filled);
+ F.unstoreObject(s,id,{...F.restoreSpot(s,id),flip:true});
+ a.equal(D.basin(s,id).water,filled);
+ F.valid(s);
+});
+
+test('a thirsty friend and Dudeogi both walk to real rainwater and leave a distinct Today story',()=>{
+ for(const neighbor of [false,true]){
+  const {s,id}=localDecor(D.BASIN,{x:1.18,y:-1.12}),friend=s.individuals[0];
+  const pool=D.basin(s,id);
+  Object.assign(friend,{x:.47,y:.38,B:56,energy:75,nutrition:63,action:'wander',shelter:{phase:'outside',since:s.worldTick}});
+  Object.assign(s.weather,{kind:'rain',intensity:35,wind:20});
+  for(let i=0;i<40;i++)F.step(s);
+  Object.assign(s.weather,{kind:'cloud',intensity:0,wind:8,remaining:230,transition:0});
+  a.ok(pool.water>1);
+  const npc=F.BambooLife.dudeogi(s);
+  if(neighbor){
+   Object.assign(npc,{x:pool.x+.38,y:pool.y+.11,mode:'idle',since:s.worldTick-3,bio:{thirst:.84,hunger:.24}});
+   for(const key of ['destination','route','shoot','fern','culm','used','basin'])delete npc[key];
+  }else{
+   Object.assign(friend,{x:pool.x+.37,y:pool.y+.11,B:21,action:'wander',nextObjectChoice:0,shelter:{phase:'outside',since:s.worldTick}});
+   for(const key of ['stroll','objectTask','walkPlan'])delete friend[key];
+  }
+  let walked=false,drank=false;
+  for(let i=0;i<35&&!drank;i++){
+   F.step(s);
+   if(neighbor){walked||=npc.destination?.basin===id;drank=npc.used?.basin===id;}
+   else{walked||=friend.stroll?.puddle===id&&friend.motion.distance>0;drank=friend.motion.bambooBasin===id&&friend.motion.water>0;}
+  }
+  a.ok(walked&&drank,neighbor?'Dudeogi':'friend');
+  a.match(Today.collect(s).history[0].text,neighbor?/두덕이가 빗물 돌확/:/리들리가 빗물 돌확/);
+  for(let i=0;i<12;i++)F.step(s);
+  a.equal(s.events.filter(e=>e.type==='bamboo-decor-life'&&e.activity==='basin').length,1);
+  F.valid(s);
+ }
+});
+
+test('bamboo chimes react to entering the audible range in wind without changing the route',()=>{
+ const {s,id}=localDecor(D.CHIME,{x:1.52,y:-1.02});
+ const item=D.records(s,'lower').find(q=>q.id===id),from={x:item.x+.24,y:item.y};
+ const friend=s.individuals[0];
+ Object.assign(friend,{x:item.x+.18,y:item.y,stroll:{x:item.x-.20,y:item.y}});
+ a.equal(D.hearChime(s,friend,from),null);
+ s.weather.wind=21;
+ a.equal(D.hearChime(s,friend,friend),null);
+ a.equal(D.hearChime(s,friend,from).id,id);
+ a.equal(friend.stroll.x,item.x-.20);
+ a.equal(D.hearChime(s,friend,from),null);
+ F.storeObject(s,id);
+ s.worldTick+=95;
+ a.equal(D.chimeLook(s,friend),null);
+ a.equal(D.hearChime(s,friend,from),null);
 });
 
 test('opening the grove offers 17 art assets and retains three condition gates',async()=>{

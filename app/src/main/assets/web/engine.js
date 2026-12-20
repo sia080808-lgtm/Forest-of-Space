@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.150', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.153', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -246,9 +246,15 @@ function settleVisit(s){
 function level(p){let n=1;LEVELS.forEach((x,i)=>{if(p.xp>=x)n=i+1;});return n;}
 function health(p){return p.active&&!p.mounted&&p.B>=35&&p.B<=80&&p.energy>=40&&p.nutrition>=40&&p.burden<60&&p.damage<30;}
 function moisture(p){return 100*p.S/p.cap;}
-function totalWater(s){return BambooGrove.water(s)+MeadowPuddles.total(s)+AfterRain.groundWater(s)+Skills.water(s)+Obj.springs(s).reduce((n,z)=>n+z.water+(z.snowWater||0),0)+[...s.patches,...(s.objects?.stored||[])].reduce((n,p)=>n+p.S+p.W+(p.rainPocket||0)+(p.snowWater||0)+(p.roofSnow||0),0)+s.individuals.reduce((n,p)=>n+p.B+p.Q+p.V+(p.snowWater||0),0);}
+function totalWater(s){return BambooGrove.water(s)+BambooDecor.water(s)+MeadowPuddles.total(s)+AfterRain.groundWater(s)+Skills.water(s)+Obj.springs(s).reduce((n,z)=>n+z.water+(z.snowWater||0),0)+[...s.patches,...(s.objects?.stored||[])].reduce((n,p)=>n+p.S+p.W+(p.rainPocket||0)+(p.snowWater||0)+(p.roofSnow||0),0)+s.individuals.reduce((n,p)=>n+p.B+p.Q+p.V+(p.snowWater||0),0);}
 function event(s,type,text,detail={}){s.events.push({id:s.worldTick+'-'+s.events.length,type,text,tick:s.worldTick,layout:s.layoutRevision,...detail});s.events=s.events.filter(e=>s.worldTick-e.tick<=600).slice(-256);}
 function discovery(s,id,text,visible,detail={}){if(visible&&!s.discoveries[id]){s.discoveries[id]={tick:s.worldTick,text,layout:s.layoutRevision,...detail};event(s,'discovery',text,{discovery:id,...(detail.viewPoint?{viewPoint:detail.viewPoint}:{})});}}
+function bambooDecorStory(s,activity,point,friend){
+ if(!point||s.events.some(e=>e.type==='bamboo-decor-life'&&e.activity===activity&&s.worldTick-e.tick<360))return;
+ const name=friend?Rec.josa(friend.name,'이','가'):'두덕이가';
+ const text=activity==='basin'?' 빗물 돌확에서 목을 축였어요.':' 대나무 풍경 소리에 잠깐 귀를 기울였어요.';
+ event(s,'bamboo-decor-life',name+text,{activity,region:'lower',viewPoint:{x:point.x,y:point.y},...(friend?{individual:friend.id}:{})});
+}
 const WIND_MEADOW_CATALOG=Object.freeze({...MeadowGobi?.CATALOG??{},...WindMeadowLife?.CATALOG??{}});
 const LOWER_CATALOG=Object.freeze({...BambooLife?.CATALOG??{}});
 const NEIGHBOR_SIGHTING_TEXT={
@@ -355,10 +361,16 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
  };
  Obj.resources(s);Creatures.step(s,event);
+ BambooDecor.collectRain(s,Env.precipitation(s,'rain'));
  const settledSoils=MeadowGobi.step(s,{held,event});
  BambooGrove.cycleStep(s,()=>bambooFootprints(s),event);
  if(s.worldTick%60===0&&BambooGrove.hasPending(s))BambooGrove.replant(s,bambooFootprints(s));
- BambooLife.step(s,()=>bambooFootprints(s).filter(box=>!box.bambooDecor),event);
+ BambooLife.step(s,()=>bambooFootprints(s).filter(box=>!box.bambooDecor||BambooDecor.typeOf(box.id)===BambooDecor.BASIN),event);
+ if(visible){
+  const npc=BambooLife.dudeogi(s);
+  if(npc?.used?.tick===s.worldTick&&npc.used.basin)bambooDecorStory(s,'basin',npc.used);
+  if(npc?.bambooChime?.tick===s.worldTick)bambooDecorStory(s,'chime',npc.bambooChime);
+ }
  if(s.world.silvergrassGobiSites||settledSoils){
   const cal=Env.calendar(s);
   // A mound emptied on the last winter tick can still contribute to this spring.
@@ -545,6 +557,10 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const motion=beforeStroll||companyMotion||pause||crossingMotion||watchMotion||walk;
   photo.perched=motion?.kind==='rest'&&p.stroll?.perch;
   if(motion){
+   if(freeWalk&&BambooGrove.inside(p)&&!p.mounted&&!p.shelterRequest&&!p.skill&&!p.skillHold&&!Object.values(Obj.needs(p)).some(Boolean)){
+    const heard=BambooDecor.hearChime(s,p,p.motion.path[0]);
+    if(visible&&heard)bambooDecorStory(s,'chime',heard,p);
+   }
    Object.assign(p.motion,motion);
    if(watching&&walk?.distance>0){p.motion.lakeWatch=leafWatch.id;if(!walk.arrived)stroll.deadline++;}
    if(visitMotion?.distance>0&&visit?.reason==='water'&&Obj.kindOf(visit.object)==='spring')p.motion.toSpring=true;
@@ -620,12 +636,14 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  if(shelterGreeting)QuietSocial.markPair(...shelterGreeting.friends,'shelter',shelterGreeting.at);
  if(visible)for(const {host,guest,at} of Obj.shelfArrivals(s,held,busy))QuietSocial.markPair(host,guest,'shelf',at);
  for(const p of active){
+  if(visible&&p.motion.bambooBasin)bambooDecorStory(s,'basin',BambooDecor.basin(s,p.motion.bambooBasin),p);
   if(p.justDrank){
    delete p.justDrank;s.environment.tutorialDone=true;p.actionSeconds=0;
    const snow=p.motion.springSnow;
-   event(s,'drink',p.name+(snow?' · 샘터에 남은 눈으로 수분을 보충했어요.':' · 스스로 샘터에서 물을 마셨어요.'),{individual:p.id});
+   const bowl=p.motion.bambooBasin;
+   event(s,'drink',p.name+(bowl?' · 빗물 돌확에서 물을 마셨어요.':snow?' · 샘터에 남은 눈으로 수분을 보충했어요.':' · 스스로 샘터에서 물을 마셨어요.'),{individual:p.id});
    if(!p.first.drink){p.first.drink=true;p.xp=Math.min(150,p.xp+2);}
-   discovery(s,'first-drink',snow?'샘터에서 처음 눈으로 수분을 보충했어요.':'샘터에서 처음 물을 마셨어요.',visible);
+   discovery(s,'first-drink',bowl?'빗물 돌확에서 처음 물을 마셨어요.':snow?'샘터에서 처음 눈으로 수분을 보충했어요.':'샘터에서 처음 물을 마셨어요.',visible);
   }
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';
  }

@@ -1930,10 +1930,14 @@ function drawVisit(t){
 }
 function toggle(k,value){return '<button class="switch" role="switch" aria-label="'+({mounted:'목부작으로 쉬기',showName:'이름 표시',showLevel:'레벨 표시',showState:'선택 카드 상태 표시',showSpeech:'생활 안내 표시',showFriendSpeech:'친구 말풍선 표시',showFrame:'고사리 액자',reducedMotion:'움직임 줄이기'}[k])+'" aria-checked="'+value+'" data-toggle="'+k+'"></button>';}
 function syncEditorViewport(){
+ const panel=editor?$('editor'):null,top=panel&&!panel.hidden?panel.getBoundingClientRect().top:null;
+ const toast=$('toast');
+ if(top===null)toast.style.removeProperty('--decor-toast-bottom');
+ else toast.style.setProperty('--decor-toast-bottom',Math.max(8,window.innerHeight-top+8)+'px');
  if(scene.streamPreview?.active){scene.cameraChanged();return;}
  if(!editor&&focusedFriend!==null)return;
- const canvas=$('garden').getBoundingClientRect(),panel=editor?$('editor'):null;
- scene.camera.setBottomOcclusion(panel&&!panel.hidden?Math.max(0,canvas.bottom-panel.getBoundingClientRect().top):0);
+ const canvas=$('garden').getBoundingClientRect();
+ scene.camera.setBottomOcclusion(top===null?0:Math.max(0,canvas.bottom-top));
  scene.cameraChanged();
 }
 const editorViewportObserver=new ResizeObserver(syncEditorViewport);editorViewportObserver.observe($('editor'));editorViewportObserver.observe($('garden'));
@@ -2256,7 +2260,8 @@ function renderShop(){
    const price=shopPrice(p);
    const stock=p.limit?'<small class="ed-count" aria-label="보유 '+p.count+'개, 최대 '+p.limit+'개">'+p.count+'/'+p.limit+'</small>':
     '<small class="ed-count" aria-label="보유 '+p.count+'개">'+p.count+'개</small>';
-   return '<button class="ed-card ed-product" data-action="shop-place" data-id="'+p.type+'" '+(reason&&!shadePreview?'disabled':'')+'>'
+   const artClass=F.BambooDecor.family(p.type)?' ed-product-module':'';
+   return '<button class="ed-card ed-product'+artClass+'" data-action="shop-place" data-id="'+p.type+'" '+(reason&&!shadePreview?'disabled':'')+'>'
     +stock
     +editThumb(p.type)+'<span class="ed-card-name">'+escape(p.name)+'</span>'+(price===0?'<small class="ed-product-price">첫 꾸미기 무료</small>':sunlightLabel(price))
     +(editorRegion==='all'?'<small class="ed-card-region">'+specialtyRegions(p.type).map(editRegionLabel).join(' · ')+'</small>':'')
@@ -2285,7 +2290,11 @@ function openShopPlacement(type){
  let point;
  if(F.BambooDecor.spec(type)){
   const region=F.BambooDecor.spec(type).region,near=region==='lower'?grove:{x:scene.camera.cx,y:scene.camera.cy};
-  point=F.BambooDecor.candidates(state,near,type).map(q=>F.BambooDecor.family(type)?{...q,turn:0}:q).find(allowed);
+  const family=F.BambooDecor.family(type),arch=family==='gravel'&&F.World.meadowRuin(state);
+  // When decorating beside the arch, start with a piece facing its opening.
+  const approach=arch&&type===F.BambooDecor.GRAVEL&&F.BambooDecor.distance(near,arch)<.68
+   ?{x:arch.x,y:arch.y+.22,turn:2}:null;
+  point=[...(approach?[approach]:[]),...F.BambooDecor.candidates(state,near,type).map(q=>family?{...q,turn:0}:q)].find(allowed);
   if(!point){notice(editRegionLabel(region)+'에 꾸밀 빈자리가 없어요.');return;}
  }else if(type==='reed'){
   point=F.World.Reeds.candidates(state,{x:scene.camera.cx,y:scene.camera.cy}).find(allowed);
@@ -2348,10 +2357,8 @@ function openWaterwayKit(){
 }
 
 function focusStreamPlacement(point,target){
- const returnToEditor=editor&&editorMode!=='shop';
- const returnToShop=editor&&editorMode==='shop'&&target.kind==='silvergrass';
- if(returnToEditor)saveEditorReturn();
- const previousEdit=returnToEditor?editorReturn:null;
+ if(editor)saveEditorReturn();
+ const previousEdit=editor?editorReturn:null;
  endEditor();
  $('world-note').textContent='';
  const camera=scene.camera;
@@ -2359,8 +2366,8 @@ function focusStreamPlacement(point,target){
  camera.zoom(Math.min(1,Math.max(.82,camera.z)));
  scene.streamPreview.beginPlacement(point,target,previousEdit?()=>{
   editorReturn=previousEdit;
-  resumeEditor();markDecorating(true);
- }:returnToShop?()=>startEditor('shop'):undefined);
+  resumeEditor({list:true});markDecorating(true);
+ }:undefined);
  camera.follow(point);
  viewButtons();scene.cameraChanged();
 }
@@ -2504,7 +2511,7 @@ function renderShopPlacement(){
  scene.layoutImpact=routeTarget?proposal:null;scene.layoutGrowth=null;
  const impact=type==='shade'?layoutImpactNote({kind:'shade',id:shopDraft.id,positions:scene.preview,error,purchase:true}):
   !error&&F.Trees.TYPES[type]?treeGrowthNote(shopDraft.id,scene.preview):'';
- const hint=reed?'청록색으로 칠해진 물가에 심을 수 있어요.':'사물을 끌어 위치를 바꿀 수 있어요.';
+ const hint=reed?'청록색 물가를 누르거나 갈대를 끌어 자리를 골라요.':'놓을 자리를 누르거나 사물을 끌어 옮겨요.';
  const flip=mirrorButton('shop-mirror',{id:shopDraft.id,...shopDraft.point});
  const modular=F.BambooDecor.family(type);
  const more=modular?'':editorMenu((fern?'':'<div class="ed-extra">'+flip+'</div>')+editorPad('shop-shift'));
@@ -2552,7 +2559,8 @@ function finishShopPurchase(name,cost,continueAt,type){
   }
   returnToShop();
   message+=' · '+(reason||(repeatDecor(type)?'주변에 이어 놓을 빈 땅이 없어요.':fern?'주변에 고사리를 놓을 빈 땅이 없어요.':'얕은 물가에 갈대를 심을 자리가 없어요.'));
- }else endEditor();
+ }else if(storySession)endEditor();
+ else returnToShop();
  notice(message);
 }
 function cancelEditorPlacement(){
@@ -2704,7 +2712,7 @@ function drawOwnedDetail(p,items){
  const detail=[editRegionLabel(layoutRegion({...p,kind:type})),fern&&F.World.BambooFerns.stageNames[F.World.BambooFerns.stage(p)]].filter(Boolean).join(' · ');
  ed.innerHTML='<div class="ed-head ed-owned-head"><button class="ed-icon" data-action="owned-list" aria-label="배치 목록으로">'+icon('back')+'</button>'
   +'<div><h2>'+escape(p.name)+'</h2><small>'+escape(detail)+'</small></div></div>'
-  +'<p class="ed-placement-tip">숲에서 사물을 끌어 옮겨요.'+(draft.count?' · 변경 '+draft.count+'개':'')+'</p>'
+  +'<p class="ed-placement-tip">놓을 자리를 누르거나 사물을 끌어 옮겨요.'+(draft.count?' · 변경 '+draft.count+'개':'')+'</p>'
   +draft.feedback+routeImpactNote()+impact+'<div class="ed-owned-tools">'
   +'<button class="ed-menu secondary" data-action="editor-more" aria-expanded="'+editorMore+'">세부 조정</button>'+(F.BambooDecor.family(p.id)?moduleTurnButton(p):flip)
   +(canStore?'<button class="secondary" data-action="store-object" data-id="'+escape(p.id)+'">보관하기</button>':'')+'</div>'
@@ -2746,6 +2754,25 @@ function setupPlacementDrag(draft,contains){
   draft.x=Math.round((point.x+grab.dx)*400)/400;
   draft.y=Math.round((point.y+grab.dy)*400)/400;
  };
+}
+function tapSinglePlacement(point){
+ const draft=shopDraft?.point??scene.restorePreview??(facilityDraft&&placeFacility(facilityDraft.kind)?facilityDraft:null);
+ const managed=!draft&&!facilityDraft&&editorMode==='owned'&&ownedDetail;
+ if(!draft&&!managed)return false;
+ // In placement management, tapping a different object still selects it.
+ if(managed&&(scene.pickFrame?scene.pickAt(point,true):scene.patchAt(point)||scene.facilityAt(point)))return false;
+ const item=facilityDraft?null:selectedModule();
+ if(!draft&&!item)return false;
+ if(draft){
+  const from=scene.camera.screen(draft),to=scene.camera.screen(point);
+  if(Math.hypot(to.x-from.x,to.y-from.y)<=8)return true;
+ }
+ const position={x:Math.round(point.x*400)/400,y:Math.round(point.y*400)/400};
+ const D=F.BambooDecor;
+ if(item&&D.isModule(item))positionModule(item,D.snap({...item,...position},D.sites(state,scene.preview)));
+ else if(draft)Object.assign(draft,position);
+ else scene.preview[item.id]={...scene.preview[item.id],...position};
+ renderEditor();return true;
 }
 function saveEditorReturn(){
  const panel=$('editor');
@@ -2848,6 +2875,10 @@ function extendModuleBatch(target,multiple=false){
 }
 function renderModuleBatch(){
  const D=F.BambooDecor,b=moduleBatch,n=b.points.length;
+ const ed=$('editor');
+ const hadFocus=ed.contains(document.activeElement);
+ const control=hadFocus&&document.activeElement.dataset.action;
+ const controlId=control==='module-type'&&document.activeElement.dataset.id;
  const {cost,error}=moduleSourceError(b);
  const choices=D.moduleTypes(b.type);
  const labels={'meadow-decor-gravel':'직선','meadow-decor-gravel-bend':'곡선','meadow-decor-gravel-end':'길 끝',
@@ -2855,20 +2886,31 @@ function renderModuleBatch(){
  const types=choices.length<2?'':'<div class="ed-module-links">'+choices.map(type=>
   '<button class="secondary" data-action="module-type" data-id="'+type+'" aria-pressed="'+(b.type===type)+'">'+(labels[type]??D.spec(type).name)+'</button>').join('')+'</div>';
  const problem=b.problem||error;
- const tip=problem||(b.ends.some(Boolean)?'끝점에서 끌거나, 놓을 끝점을 고른 뒤 숲을 누르세요.':'양 끝을 마감했어요. 더 잇고 싶으면 끝 조각을 되돌려요.');
- $('editor').innerHTML='<div class="ed-head ed-placement"><button class="ed-icon" data-action="cancel-layout" aria-label="꾸미기로 돌아가기">'+icon('back')+'</button>'
-  +'<h2>'+D.moduleName(b.type)+' 이어 놓기</h2></div>'
-  +'<p class="ed-trail-count" role="status"><strong>'+n+'개 배치 중</strong>'+(cost?' · '+sunlightLabel(cost):'')+'</p>'
+ const tip=problem||(b.ends.some(Boolean)?'끝점에서 끌거나, 끝점을 고른 뒤 숲을 눌러요.':'양 끝을 마감했어요. 더 잇고 싶으면 끝 조각을 되돌려요.');
+ const direction=b.turn===undefined?'자동':MODULE_ARROWS[b.turn];
+ ed.innerHTML='<div class="ed-head ed-placement"><button class="ed-icon" data-action="cancel-layout" aria-label="꾸미기로 돌아가기">'+icon('back')+'</button>'
+  +'<div class="ed-module-heading"><h2>'+D.moduleName(b.type)+' 이어 놓기</h2>'
+  +'<p class="ed-trail-count" role="status"><strong>'+n+'개 배치 중</strong>'+(cost?' · '+sunlightLabel(cost):'')+'</p></div></div>'
   +'<p class="ed-placement-tip'+(problem?' ed-error':'')+'">'+escape(tip)+'</p>'+types
-  +'<div class="ed-module-links"><button class="secondary" data-action="module-batch-turn">다음 방향 '+(b.turn===undefined?'자동':MODULE_ARROWS[b.turn])+'</button>'
-  +'<button class="secondary" data-action="module-undo" '+(b.history.length?'':'disabled')+'>되돌리기</button></div>'
-  +'<div class="ed-actions"><button class="secondary" data-action="cancel-layout">취소</button><button class="primary ed-confirm" data-action="module-save" '
+  +'<label id="ed-module-direction" class="ed-module-direction"'+(b.directionOpen?'':' hidden')+'>다음 조각 방향'
+  +'<select data-action="module-direction"><option value="">자동</option>'
+  +['동','남동','남','남서','서','북서','북','북동'].map((label,turn)=>
+   '<option value="'+turn+'"'+(b.turn===turn?' selected':'')+'>'+MODULE_ARROWS[turn]+' '+label+'</option>').join('')+'</select></label>'
+  +'<div class="ed-actions"><button class="secondary" data-action="module-direction-toggle" aria-expanded="'+!!b.directionOpen+'" aria-controls="ed-module-direction">방향 '+direction+'</button>'
+  +'<button class="secondary" data-action="module-undo" '+(b.history.length?'':'disabled')+'>되돌리기</button>'
+  +'<button class="primary ed-confirm" data-action="module-save" '
   +(n&&!error?'':'disabled')+'>배치 확정</button></div>';
+ ed.querySelector('[data-action="module-direction"]').onchange=event=>{
+  const value=event.target.value;
+  b.turn=value===''?undefined:Number(value);
+  b.problem='';b.blocked=null;renderEditor();
+ };
+ if(control)ed.querySelector('[data-action="'+control+'"]'+(controlId?'[data-id="'+controlId+'"]':''))?.focus({preventScroll:true});
 }
 function storedPebbles(){
  return F.BambooDecor.records(state).filter(p=>p.stored&&F.BambooDecor.typeOf(p.id)===F.BambooDecor.PEBBLES);
 }
-const pebbleApproach=[[-.20,.105],[-.088,.151],[.045,.182],[.175,.215],[.284,.269],[.36,.341]];
+const pebbleApproach=[[-.071,.055],[.032,.096],[.143,.136],[.242,.184],[.324,.244],[.385,.312]];
 function startPebbleBatch(){
  if(pebbleBatch)return;
  const available=storedPebbles();
@@ -2878,7 +2920,12 @@ function startPebbleBatch(){
  const start=eaves??F.World.BAMBOO_ENTRY;
  const guides=[];
  for(const [dx,dy] of pebbleApproach.slice(0,available.length)){
-  const point={...available[guides.length],x:start.x+dx,y:start.y+dy};
+  const y=start.y+dy,trail=F.BambooGrove.trailX(y);
+  const side=trail<start.x?-1:1;
+  const progress=dy/pebbleApproach.at(-1)[1];
+  const drift=Math.max(-.09,Math.min(.09,Math.abs(trail-start.x)-.53));
+  const x=start.x+side*(dx+drift*progress)+(eaves?.flip?-.025:.025)*(1-progress);
+  const point={...available[guides.length],x,y};
   try{guides.push(F.planPebbleRestore(state,[...guides,point]).at(-1));}catch{}
  }
  pebbleBatch=scene.decorRestoreBatch={points:[],guides,available:available.map(({id,flip})=>({id,flip})),problem:'',blocked:null};
@@ -2887,7 +2934,8 @@ function startPebbleBatch(){
  const cam=scene.camera;
  scene.syncWorld();cam.setOverview(false);
  cam.zoom(Math.min(1.1,cam.vw/(cam.fit*cam.width*.84),cam.visibleHeight/(cam.fit*cam.height*.76)));
- cam.follow({x:start.x+.025,y:start.y+.025});
+ const end=guides.at(-1)??start;
+ cam.follow({x:(start.x+end.x)/2,y:(start.y-(eaves?.height??.24)*.55+end.y)/2});
  scene.cameraChanged();
 }
 function renderPebbleBatch(){
@@ -2898,13 +2946,17 @@ function renderPebbleBatch(){
   +'<p class="ed-placement-tip'+(problem?' ed-error':'')+'">'+escape(problem||(total===available.length?'꺼낼 수 있는 징검돌을 모두 놓았어요.':'숲을 한 번 누를 때마다 징검돌 하나를 놓아요.'))+'</p>'
   +'<div class="ed-actions"><button class="secondary" data-action="cancel-layout">취소</button><button class="primary ed-confirm" data-action="pebble-save" '+(total?'':'disabled')+'>'+(total?total+'개 ':'')+'배치 확정</button></div>';
 }
-scene.onPlacementTap=point=>{
+scene.onPlacementTap=(point,grabbed)=>{
+ if(scene.streamPreview?.mode==='prop'){
+  if(!$('dialog-root').children.length)scene.streamPreview.updatePlacement(point);
+  return true;
+ }
  if(moduleBatch){
-  if(!$('dialog-root').children.length)extendModuleBatch(point);
+  if(!grabbed&&!$('dialog-root').children.length)extendModuleBatch(point);
   return true;
  }
  const batch=pebbleBatch;
- if(!batch)return false;
+ if(!batch)return editor&&!$('dialog-root').children.length&&tapSinglePlacement(point);
  if($('dialog-root').children.length)return true;
  const item=batch.available[batch.points.length];
  if(!item)return true;
@@ -2950,7 +3002,7 @@ function placementPanel(title,valid,message,action,more='',cost=0,details='',aff
  const price=cost?' '+sunlightLabel(cost):'';
  const verb=repeat==='place'?'놓고':'심고';
  const controls=repeat
-  ?'<button class="secondary" data-action="'+action+'" '+disabled+'>'+verb+' 닫기</button><button class="primary ed-confirm" data-action="shop-save-next" '+disabled+'>'+verb+' 계속'+price+'</button>'
+  ?'<button class="secondary" data-action="shop-save-next" '+disabled+'>'+verb+' 계속'+price+'</button><button class="primary ed-confirm" data-action="'+action+'" '+disabled+'>배치 확정'+price+'</button>'
   :'<button class="secondary" data-action="cancel-layout">취소</button><button class="primary ed-confirm" data-action="'+action+'" '+disabled+'>배치 확정'+price+'</button>';
  return '<div class="ed-head ed-placement"><button class="ed-icon" data-action="cancel-layout" aria-label="꾸미기로 돌아가기">'+icon('back')+'</button><h2>'+escape(title)+'</h2>'
   +'<span class="ed-status'+(valid?'':' ed-error')+'">'+(valid?'✓ 배치 가능':'배치 불가')+'</span></div>'
@@ -2968,7 +3020,7 @@ function renderRestoreEditor(){
   !error&&F.Trees.kind(d.id)?treeGrowthNote(d.id,undefined,d):'';
  const fern=F.World.BambooFerns.is(d.id),bench=F.BambooGrove.isBench(d.id),flip=mirrorButton('restore-mirror',d);
  const more=modular?'':editorMenu((fern||bench?'':'<div class="ed-extra">'+flip+'</div>')+editorPad('restore-shift'))+(bench?flip:'');
- $('editor').innerHTML=placementPanel(d.name+' 배치',!error,error||(F.World.Reeds.is(d.id)?'청록색으로 표시된 얕은 물가를 골라 주세요.':'사물을 끌어 위치를 고르세요.'),'restore-object-save',more,0,
+ $('editor').innerHTML=placementPanel(d.name+' 배치',!error,error||(F.World.Reeds.is(d.id)?'청록색 물가를 누르거나 갈대를 끌어 자리를 골라요.':'놓을 자리를 누르거나 사물을 끌어 옮겨요.'),'restore-object-save',more,0,
   routeImpactNote()+impact+(fern?fernTools(F.World.BambooFerns.stage(d),flip):'')+(modular?moduleTools(d,!error,'restore-mirror'):''));
 }
 function adjacentCopyPosition(subject,tryPlacement){
@@ -3033,7 +3085,7 @@ function renderFacilityEditor(){
  d.placementError=error;
  d.shelterBlocked=F.Shelter.editBlocked(state,d.id,d.kind);
  const impact=routeImpactNote()||!d.shelterBlocked&&layoutImpactNote({kind:'shelter',id:d.id,facility:{action:d.kind,draft:{x:d.x,y:d.y,flip:d.flip},proposal,preview:scene.facilityPreview,error}});
- $('editor').innerHTML=placementPanel(title,!error,error||shortage||(placeFacility(d.kind)?'쉼터를 끌어 위치를 고르세요.':'입구와 주변 공간을 살펴보세요.'),
+ $('editor').innerHTML=placementPanel(title,!error,error||shortage||(placeFacility(d.kind)?'놓을 자리를 누르거나 쉼터를 끌어 옮겨요.':'입구와 주변 공간을 살펴보세요.'),
   'facility-save',more,cost,(impact||'')+(inManagement?'<div class="ed-owned-tools">'+flip+store+'</div>':'')+(editorMode==='shop'?shopPlacementDetails('shelter',cost):''),!shortage);
 }
 function clearPlacement(){
@@ -3059,10 +3111,10 @@ function startEditor(mode='owned',selection=null){
  $('editor').classList.remove('folded');$('editor').hidden=false;$('targets').hidden=true;
  renderEditor();markDecorating(true);syncEditorViewport();
 }
-function resumeEditor(id){
+function resumeEditor({list=false}={}){
  const r=editorReturn;editorReturn=null;clearPlacement();editor=true;
  editorMode=r?.mode??'owned';scene.editing=editorMode==='owned';scene.inputLocked=!scene.editing;
- scene.preview=r?.preview||{};scene.selectedPatch=id||r?.sel||null;ownedDetail=scene.editing&&!!r?.ownedDetail;
+ scene.preview=r?.preview||{};scene.selectedPatch=list?null:r?.sel??null;ownedDetail=scene.editing&&!list&&!!r?.ownedDetail;
  $('editor').classList.toggle('folded',!!r?.folded);$('world').classList.add('editing-layout');
  $('editor').hidden=false;$('targets').hidden=true;renderEditor();
  syncEditorViewport();
@@ -3740,10 +3792,11 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='module-type'&&moduleBatch){
   moduleBatch.type=b.dataset.id;moduleBatch.turn=undefined;moduleBatch.problem='';moduleBatch.blocked=null;renderEditor();return;
  }
- if(a==='module-batch-turn'&&moduleBatch){
-  const batch=moduleBatch;
-  batch.turn=batch.turn===undefined?0:batch.turn===7?undefined:batch.turn+1;
-  batch.problem='';batch.blocked=null;renderEditor();return;
+ if(a==='module-direction-toggle'&&moduleBatch){
+  moduleBatch.directionOpen=!moduleBatch.directionOpen;
+  renderEditor();syncEditorViewport();
+  if(moduleBatch.directionOpen)$('editor').querySelector('[data-action="module-direction"]').focus({preventScroll:true});
+  return;
  }
  if(a==='module-undo'&&moduleBatch?.history.length){
   const batch=moduleBatch,{ends,side}=batch.history.pop();
@@ -3753,7 +3806,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   const batch=moduleBatch;
   if(!commit(s=>F.placeModules(s,batch.points,batch.anchorDraft),()=>{
    if(batch.anchorDraft&&editorReturn)delete editorReturn.preview[batch.anchorDraft.id];
-   resumeEditor();notice('조각 '+batch.points.length+'개를 이어 놓았어요.');
+   resumeEditor({list:true});notice('조각 '+batch.points.length+'개를 이어 놓았어요.');
   }))renderEditor();
   return;
  }
@@ -3891,7 +3944,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   const d=facilityDraft,cost=F.shelterCost(state,d.id,d.kind),name=F.Shelter.name(scene.facilityPreview);
   commit(s=>F.purchaseShelter(s,d.id,d.kind,{x:d.x,y:d.y,flip:d.flip}),()=>{
    if(editorMode==='shop'){finishShopPurchase(name,cost);return;}
-   if(editorReturn)resumeEditor();else endEditor();
+   if(editorReturn)resumeEditor({list:true});else endEditor();
    notice('쉼터 공간을 바꿨어요.');
   });
   if(facilityDraft)renderEditor();
@@ -3908,7 +3961,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  }
  if(a==='restore-object-save'&&scene.restorePreview){
   const {id,x,y,flip,turn}=scene.restorePreview;
-  commit(s=>F.unstoreObject(s,id,{x,y,flip,turn}),()=>{resumeEditor(id);notice('숲에 다시 놓았어요.');});
+  commit(s=>F.unstoreObject(s,id,{x,y,flip,turn}),()=>{resumeEditor({list:true});notice('숲에 다시 놓았어요.');});
   if(scene.restorePreview)renderRestoreEditor();
   return;
  }

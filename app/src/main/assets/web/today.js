@@ -16,7 +16,7 @@ const LIVE_HABITATS={
  'creek-kingfisher-perch':['물총새가 이끼 통나무에 앉아 있어요.','물총새가 이끼 통나무에 앉아 있었어요.']
 };
 const PHASES={morning:'아침',noon:'낮',dusk:'해질녘',night:'밤',deep:'깊은 밤',dawn:'새벽'};
-const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship','after-rain','rain-nutrition','favorite-place','trail','gobi-watch','bamboo-decor-reward','meadow-decor-reward']);
+const STORIES=new Set(['skill','world','discovery','spore','welcome','swim','friendship','after-rain','rain-nutrition','favorite-place','trail','gobi-watch','bamboo-decor-reward','meadow-decor-reward','bamboo-decor-life']);
 const lakePoint={x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy};
 const SIGHTING_TEXT={
  dragonfly:'잠자리가 동쪽 호수 위를 날고 있어요.',
@@ -33,7 +33,7 @@ function bambooActivity(s){
  if(!World.areaOpen(s,'lower'))return null;
  const npc=BambooLife.dudeogi(s);
  const used=npc?.used?.tick===s.worldTick?npc.used.kind:null;
- const npcText=used==='drink'?'두덕이가 대나무 물받이에서 물을 마시고 있어요.':
+ const npcText=used==='drink'?(npc.used.basin?'두덕이가 빗물 돌확에서 물을 마시고 있어요.':'두덕이가 대나무 물받이에서 물을 마시고 있어요.'):
   used==='shoot'?'두덕이가 돋아난 죽순을 조금 먹고 있어요.':
   used==='fern'?'두덕이가 고사리 잎을 조금씩 뜯어 먹고 있어요.':
   npc?.mode==='rub'?'두덕이가 마른 대나무에 몸을 비비고 있어요.':
@@ -42,11 +42,11 @@ function bambooActivity(s){
   return {id:'dudeogi:'+npc.since+':'+npc.mode,text:npcText,
    target:{point:{x:npc.x,y:npc.y},trail:true}};
  const friend=s.individuals.find(p=>p.active&&!p.mounted&&p.motion?.tick===s.worldTick&&
-  (p.motion.bambooDrink||p.stroll?.shade==='bamboo'&&p.stroll.arrivedAt!=null&&p.motion.kind==='rest'));
+  (p.motion.bambooBasin||p.motion.bambooDrink||p.stroll?.shade==='bamboo'&&p.stroll.arrivedAt!=null&&p.motion.kind==='rest'));
  if(!friend)return null;
  const text=friend.motion.bambooDrink?'의 물받이에서 물을 마시고 있어요.':' 그늘에서 더위를 식히고 있어요.';
  return {id:'bamboo-activity:'+friend.id+':'+friend.motion.kind,
-  text:Recruitment.josa(friend.name,'이','가')+' '+World.REGION_NAMES.lower+text,target:{individual:friend.id}};
+  text:Recruitment.josa(friend.name,'이','가')+(friend.motion.bambooBasin?' 빗물 돌확에서 물을 마시고 있어요.':' '+World.REGION_NAMES.lower+text),target:{individual:friend.id}};
 }
 
 function liveScene(s){
