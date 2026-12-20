@@ -6422,8 +6422,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     kind='idle';
    }
    if(kind==='rest'&&p.species==='maria'&&motion?.hangout)(this.facing??={})[p.id]=Forest.World.LAKE.cx>=pos.x?1:-1;
-   const strollPose=(kind==='idle'||kind==='rest'&&p.stroll?.bambooBench)&&s.mode==='game'?
-    Forest.Objects.strollPose?.(s,p,s.worldTick+fraction):null;
+   const carry=this.carry?.id===p.id&&this.carry.mode==='drag';
+   const decorPose=s.mode==='game'&&!carry&&p.stroll?.decorSeat&&p.stroll.arrivedAt!=null?
+    Forest.Objects.strollPose(s,p,s.worldTick+fraction):null;
+   const strollPose=(kind==='idle'||kind==='rest'&&(p.stroll?.bambooBench||decorPose?.lift))&&s.mode==='game'?
+    decorPose??Forest.Objects.strollPose?.(s,p,s.worldTick+fraction):null;
    if(strollPose){
     kind=strollPose.pose==='sniff'?'sniff':strollPose.pose==='sit'?'rest':'idle';
     if(strollPose.face&&!s.settings.reducedMotion)(this.facing??={})[p.id]=strollPose.face;
@@ -6449,7 +6452,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     for(const z of grovePatches)if(z.id===nook||type(z)==='rock'&&this.onRock(pos,z.id))depth=Math.max(depth,z.y);
    }
    vegetationBefore(depth);
-   this.display[p.id]=pos;const carry=this.carry?.id===p.id&&this.carry.mode==='drag';
+   this.display[p.id]=pos;
 
    this.facing=this.facing||{};
    if(p.species==='dico')this.facing[p.id]=Math.abs(travelDx)>1e-6?Math.sign(travelDx):0;
@@ -6636,7 +6639,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      const progress=Math.min(1,routeFraction/snowReplay.duration);
      tracks=this.snowTreadPose(p,pos,progress,snowReplay.contacts,snowReplay.marks,Math.floor(progress*2+.5)-1);
     }
-    const paintPos=tracks?.pos??pos;
+    const groundPos=tracks?.pos??pos;
+    const lift=decorPose?.lift?(p.stroll.arrivedAt===s.worldTick&&!s.settings.reducedMotion?
+     decorPose.lift*gentle((routeFraction-.50)/.50):decorPose.lift):
+     !s.settings.reducedMotion&&motion?.decorStepOff?motion.decorStepOff*(1-gentle(routeFraction)):0;
+    const paintPos=lift?{...groundPos,y:groundPos.y-lift}:groundPos;
     if(tracks?.amount>0)little={...little,snowStep:tracks};
     const iceGlide=!carry&&kind!=='land'&&!this.editing?this.iceGlidePose(s,p,paintPos,routeFraction):null;
     if(iceGlide){little={...little,iceGlide};this.iceShavings(c,p,paintPos,iceGlide);}
