@@ -129,7 +129,7 @@ test('natural litter supports dry nests and carrying along the expanded shores a
    }
    if(tick%600===0){
     F.valid(s);
-    a.ok(L.floor(s)<=L.LCAP+1e-8);
+    a.ok(L.floor(s)<=L.cap(s)+1e-8);
     a.ok(s.objects.arrivedToday<=s.objects.dayQuota);
    }
   }

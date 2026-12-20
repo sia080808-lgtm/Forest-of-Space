@@ -106,7 +106,7 @@ test('opened shores and trails get the same natural litter with or without Ridle
   L.step(without);
  }
  a.ok(without.objects.litter.fallen>fallen+30,'decomposing piles keep room for later falls');
- a.ok(L.floor(without)<=L.LCAP+1e-8);
+ a.ok(L.floor(without)<=L.cap(without)+1e-8);
 });
 
 test('autumn wind deposits a loose leaf in a real rock wake while preserving the leaf budget',()=>{

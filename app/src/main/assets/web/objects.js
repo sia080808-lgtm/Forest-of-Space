@@ -19,9 +19,22 @@ const capacities={moss:[5,7,9],spring:[60,90,120],litter:[100,150,200]},BASE_DAI
 // touches them.
 const LITTER_SEASON={spring:.6,summer:.8,autumn:2,winter:.3};
 const seasonDaily=(base,id)=>Math.ceil(base*(LITTER_SEASON[id]??1)-1e-9);
-const daily=[...new Set([...BASE_DAILY,...BASE_DAILY.flatMap(b=>Object.keys(LITTER_SEASON).map(k=>seasonDaily(b,k)))])];
+// 1.3.145: 하루 할당량이 열린 생활권 수만큼 커지므로, 허용 목록도 그 배수까지 넓힌다.
+// (어떤 값도 0.6.x의 20/30/40과 겹치지 않아 옛 저장 이전은 그대로다.)
+const AREA_MAX=6;
+// 생활권마다 한 몫을 다 주면 바닥에 낙엽이 439장까지 쌓여 틱이 44% 느려졌다(7게임일 측정).
+// 한 몫의 절반씩만 더해 더미가 두꺼워지는 만큼만 늘린다.
+const LEAF_AREA_SHARE=.5;
+const daily=[...new Set(BASE_DAILY.flatMap(b=>Array.from({length:AREA_MAX},(_,n)=>b*(1+n*LEAF_AREA_SHARE))
+  .flatMap(base=>[seasonDaily(base,null),...Object.keys(LITTER_SEASON).map(k=>seasonDaily(base,k))])))];
 const envSeason=s=>{const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;return s.environment&&E?.season?E.season(s):null;};
-const quota=s=>seasonDaily(BASE_DAILY[level(s,'litter')-1],envSeason(s));// 0.7.0: leaves per day grow with the forest area (x2.25)
+/* 1.3.145: 하루 낙엽은 0.7.0에 정한 값이다. 그때 숲은 생활권 하나였고 지금은 여섯이라, 같은 45장이
+   열세 배 넓어진 땅에 흩어져 한 칸에 더미가 될 만큼 모이지 않는다(7게임일 측정: 더미의 낙엽 평균 4장,
+   톡토기 조건 435번 검사 가운데 241번이 '낙엽 3장 미만'). 열린 생활권 수에 맞춰 늘린다. 거름 용량과
+   바닥 상한이 따로 막으므로 영양이 끝없이 불어나지는 않는다. */
+const openAreas=s=>Object.keys(LIFE_AREAS).filter(id=>id==='forest'||World.areaOpen(s,id)).length;
+const leafScale=s=>1+(openAreas(s)-1)*LEAF_AREA_SHARE;
+const quota=s=>seasonDaily(BASE_DAILY[level(s,'litter')-1]*leafScale(s),envSeason(s));
 const rates={rock:1,moss:2,shade:1.5,crevice:1,shelter:3};   // SRS v2.34: shelter 4 -> 3 (photosynthesis shares the work of 기운)
 const REST_ENERGY_LIMIT=80;
 const SPRING_USE=Object.freeze({drinkRate:10,splashRate:6,targetWater:50});
@@ -2681,7 +2694,7 @@ function upgradeStatus(s,id){const m=s.objects.upgrades[id];if(!m)return null;re
 function progress(s){
  for(const id of ['spring','litter','moss']){const m=s.objects.upgrades[id],z=patch(s,id);let pressure=false;
   if(id==='spring')pressure=springs(s).every(z=>z.water<=z.capacity*.1)&&s.individuals.some(p=>p.active&&p.B<35);
-  if(id==='litter')pressure=dep('litter').floor(s)>=dep('litter').LCAP*.9&&s.objects.arrivedToday<s.objects.dayQuota;
+  if(id==='litter')pressure=dep('litter').floor(s)>=dep('litter').cap(s)*.9&&s.objects.arrivedToday<s.objects.dayQuota;
   if(id==='moss')pressure=s.individuals.some(p=>kindOf(p.objectWait?.object)==='moss'&&p.objectWait.reason==='capacity');
   m.pressureSeconds=pressure?Math.min(10,m.pressureSeconds+1):0;if(m.pressureSeconds>=10)m.pressureEvidence=true;
   if(m.level<3&&m.stageUseSeconds>=(m.level===1?180:360)&&m.pressureEvidence)m.unlocked=Math.max(m.unlocked,m.level+1);
@@ -3012,5 +3025,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting};
 });
