@@ -68,7 +68,8 @@
   }[kind];
   return [type,Object.freeze({type,name,price,width,base,frame,group,module,variant,aboveSnow,goal,art,atlas:furniture?[1536,1024]:[1774,887],anchor,region:'meadow',limit:module?24:12})];
  })));
- const ROOF='meadow-decor-thatch-shelter',SUN_ROCK='meadow-decor-sun-rock',FLAG='meadow-decor-wind-pennant',LANTERN='meadow-decor-star-lantern';
+ const ROOF='meadow-decor-thatch-shelter',SUN_ROCK='meadow-decor-sun-rock',STONE_BENCH='meadow-decor-stone-bench';
+ const FLAG='meadow-decor-wind-pennant',LANTERN='meadow-decor-star-lantern';
  const WALL='meadow-decor-wall',GRAVEL='meadow-decor-gravel';
  const BASIN='bamboo-decor-rain-basin',CHIME='bamboo-decor-chime',BASIN_CAPACITY=8;
  const allCatalog={...catalog,...meadowCatalog};
@@ -339,7 +340,7 @@
  }
  function meadowSeats(s){
   if(!W.areaOpen(s,'meadow'))return [];
-  const sitting={'meadow-decor-stone-bench':1,'meadow-decor-wood-platform':2,[SUN_ROCK]:1,[ROOF]:2};
+  const sitting={[STONE_BENCH]:1,'meadow-decor-wood-platform':2,[SUN_ROCK]:1,[ROOF]:2};
   return records(s,'meadow').flatMap(p=>{
    const type=typeOf(p.id),count=sitting[type];
    if(p.stored||!count)return [];
@@ -396,5 +397,5 @@
     throw Error('대나무 풍경 반응 기록을 확인해 주세요.');
   }
  }
- return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
+ return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,STONE_BENCH,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
 });
