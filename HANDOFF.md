@@ -44,6 +44,8 @@ v1.3.145가 하루 낙엽을 생활권 수에 맞춰 늘렸는데(`leafScale`, �
 
 **남은 것**: 시드 18의 25~30일 구간에 배고픈 시간이 조금 남는다. 친구가 **한 더미에서만** 먹는 것(원래 설계)과 거름 자리가 지역마다 있지 않은 것이 남은 원인으로 보인다. 둘 다 이번 범위 밖이다.
 
+**병합·릴리스**: [PR #395](https://github.com/sia080808-lgtm/Forest-of-Space/pull/395) main 병합 `6c717ac358f09f496f4c335aa62bc451ebf4975e`(사용자 "머지하고 APK까지 ㄱㄱ"). PR을 처음 열었을 때 `mergeable_state: dirty`로 CI가 아예 돌지 않았다 — v1.3.162가 squash로 병합되며 버전 파일 다섯과 HANDOFF.md가 갈라진 충돌이었다. `origin/main`을 병합해(충돌 구간은 모두 이쪽에만 내용이 있어 그대로 남겼다) 풀었고, 병합이 제품 코드를 바꾸지 않은 것을 확인했다. head `fd956c7` 기준 simulation·CodeQL 성공, main에서도 android-release 포함 셋 다 성공. 병합 트리가 검수한 트리와 해시까지 같다(`d1b16349`). 릴리스 v1.3.163 `Forest-of-Space-1.3.163.apk` 92,552,836 bytes, SHA-256 `13e7f2a29cc09af11ac710521f35d8b5d9f1305295235e112380600f23fa1144` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.163, APK 안 `litter.js`의 `DRY_WAIT=1200`·`drain`과 `objects.js`의 `litterCap` 포함.
+
 ---
 
 # 2026-12-21 · v1.3.162 포자가 여무는 길을 막던 두 가지
