@@ -777,7 +777,33 @@ return Object.freeze({
    const t=Forest.Environment.dayTime(s)
    return (s.previewTime||s.weather.kind!=='sun'&&s.weather.kind!=='cloud'||s.weather.wind>=30)?0:summer(cal)*pulse(t,570,599,606,648)
   }
-  function ground(sc,c,w,h,s,cal,view){
+  function paintGlaze(c,L,w,h,opacity){
+   c.save()
+   c.globalAlpha*=opacity
+   const rw=L.ru*w/155,rh=L.rv*h/155
+   c.drawImage(glaze(L),L.cx*w-178*rw,L.cy*h-178*rh,356*rw,356*rh)
+   c.restore()
+  }
+  // Only one steady colour at a time. Leave dawn, dusk and thaw to the live
+  // compositor, including the original morning highlights and dusk painting.
+  let bed
+  function paper(sc,s,floor){
+   if(!floor||!afloat(s))return null
+   const t=Forest.Environment.dayTime(s)
+   const deep=s.previewTime?['deep','night'].includes(s.previewTime):t>=654&&t<=1100
+   const day=s.previewTime?s.previewTime==='noon':t>=191&&t<=523
+   if(!deep&&!day)return null
+   const image=sc.featherTerrain(floor,true,true)
+   if(bed?.source===image&&bed.deep===deep)return bed.image
+   const tile=ForestEffects.canvas(image.width,image.height),q=tile.getContext('2d')
+   q.drawImage(image,0,0)
+   const w=image.width/2.25,h=image.height/1.5
+   q.translate(-1.05*w,.25*h)
+   paintGlaze(q,Forest.World.LAKE,w,h,deep?.86:.065*.85)
+   bed={source:image,deep,image:tile}
+   return tile
+  }
+  function ground(sc,c,w,h,s,cal,view,painted){
    sc.lakeHalo=null
    const L=Forest.World.LAKE
    if(view&&(view.x1<L.cx-L.ru*1.16||view.x0>L.cx+L.ru*1.16||view.y1<L.cy-L.rv*1.16||view.y0>L.cy+L.rv*1.16)||!afloat(s))return
@@ -786,12 +812,7 @@ return Object.freeze({
    const night=s.previewTime?Number(['deep','night'].includes(s.previewTime)):pulse(t,590,654,1100,1150)
    const opacity=.065+.96*night+.93*eve
    const strength=p.phase?Math.max(Math.min(1,p.moon**.61*1.12),eve*.73):0
-   c.save()
-   // Use a translucent ink wash so a zoomed lake never needs a full-surface blend.
-   c.globalAlpha*=Math.min(.86,opacity*.85)
-   const rw=L.ru*w/155,rh=L.rv*h/155
-   c.drawImage(glaze(L),L.cx*w-178*rw,L.cy*h-178*rh,356*rw,356*rh)
-   c.restore()
+   if(!painted)paintGlaze(c,L,w,h,Math.min(.86,opacity*.85))
    if(strength<=.001||!visible(sc,m,145*sc.camera.scale))return
    sc.lakeHalo={m,strength,tick:s.worldTick,at:sc.phase}
    const time=s.settings.reducedMotion?0:sc.phase||0
@@ -917,7 +938,7 @@ return Object.freeze({
    art(c,fire(),x,y,820+105*sin(5*u),opacity)
    c.restore()
   }
-  return {ground,over,reflect,branches,reed,pad,wake,visit,rider}
+  return {paper,ground,over,reflect,branches,reed,pad,wake,visit,rider}
  })(),
  creek: (function(){
   // All offsets are relative to the current waterway. Keep only transient scene data.

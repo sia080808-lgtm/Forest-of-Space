@@ -111,3 +111,29 @@ test('dragonfly touches the actual channel twice and never moves a saved actor',
   }
  }finally{globalThis.Forest=prev;}
 });
+
+test('the lake reuses one tinted bed while reflections, dawn, dusk and ice stay live',()=>{
+ const s=F.create(10000,18);
+ admin.run(F,s,'area','lakeshore',true);
+ const season=(key,i=1)=>admin.seasonPreview(F,s,i,3,{timeKey:key,weatherKey:'sun'}).state;
+ const original=globalThis.ForestEffects;
+ let count=0;
+ const ctx=new Proxy({globalAlpha:1,createRadialGradient:()=>({addColorStop(){}})},
+  {get:(v,k)=>v[k]??(()=>{})});
+ const canvas=(width,height)=>{count++;return {width,height,getContext:()=>ctx};};
+ const sc={featherTerrain:image=>image},floor={width:1080,height:1152};
+ try{
+  globalThis.ForestEffects={...original,canvas};
+  const night=season('night'),bed=A.lake.paper(sc,night,floor),made=count;
+  assert(bed&&bed!==floor);
+  for(let i=0;i<60;i++){
+   night.worldTick++;
+   assert.equal(A.lake.paper(sc,night,floor),bed);
+  }
+  assert.equal(count,made);
+  for(const key of ['morning','dusk'])assert.equal(A.lake.paper(sc,season(key),floor),null);
+  assert.equal(A.lake.paper(sc,season('night',3),floor),null);
+  assert.notEqual(A.lake.paper(sc,season('noon'),floor),bed);
+  assert.equal(count,made+1);
+ }finally{globalThis.ForestEffects=original;}
+});

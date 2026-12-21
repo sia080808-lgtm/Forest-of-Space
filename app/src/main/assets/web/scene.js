@@ -5735,13 +5735,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // 0.9.0 동쪽 호수 물가 (0.9.5: the whole lake, art x 1.05..3.3) (fading in over the forest's east edge); only the open part shows (world clip)
    if(lakeOpen&&overlapsView(view,LAKE_FLOOR.x0-.24,LAKE_FLOOR.y0-.15,LAKE_FLOOR.x1+.24,LAKE_FLOOR.y1+.15)){
     const ice=Forest.World.frozen(s),floor=this.lakeFloorFor(cal),regular=floor===A.lakeFloor;
-    const lit=regular&&!ice&&this.drawLakeLight(c,w,h,s,true);
+    const lakePaper=regular&&!ice&&globalThis.ForestRegionalArt?.lake?.paper(this,s,floor);
+    const lit=regular&&!ice&&!lakePaper&&this.drawLakeLight(c,w,h,s,true);
     if(floor&&!lit){
-     const image=this.featherTerrain(floor,true,true);
+     const image=lakePaper||this.featherTerrain(floor,true,true);
      c.drawImage(ForestEffects.staticTexture(c,image,2.25*w,1.5*h),1.05*w,-.25*h,2.25*w,1.5*h);
     }
     if(!regular&&!ice)this.drawLakeLight(c,w,h,s,false,floor);
-    if(!ice)globalThis.ForestRegionalArt?.lake?.ground(this,c,w,h,s,cal,view);
+    if(!ice)globalThis.ForestRegionalArt?.lake?.ground(this,c,w,h,s,cal,view,!!lakePaper);
     const inView=q=>overlapsView(view,q.x-.12,q.y-.10,q.x+.12,q.y+.07);
     if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,false,ForestEffects.canvas);
     const frogs=ice?null:this.lakeFrogs(s,w,h,view);
