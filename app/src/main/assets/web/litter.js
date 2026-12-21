@@ -7,7 +7,7 @@ const Bamboo=()=>typeof module==='object'?require('./bamboo-grove.js'):globalThi
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills',trees:'ForestTrees',shelter:'ForestShelter',vitals:'ForestVitals',traits:'ForestTraits','compost-bundle':'ForestCompostBundle'}[n]];
 // 0.7.0 넓은 숲: 6x5 sectors over the forest's walkable ground (cells about as big as the old 4x3 garden cells); the floor
 // leaf cap grows with the area (40 -> 90). Old saves are re-sectored once on load (grid 2), see regrid().
-const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2,AREA_MAX=6;
+const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2,AREA_MAX=6,DRY_WAIT=600;
 // 1.3.145: 바닥 상한도 생활권 하나였을 때의 값이라, 하루 낙엽을 늘려도 90장에서 막혔다.
 // 열린 생활권 수에 맞춰 늘린다. 저장 검증은 지역을 닫아도 열리도록 최대치로 본다.
 const cap=s=>Math.round(LCAP*(Obj().leafScale?.(s)??1));
@@ -297,16 +297,17 @@ function decompose(s){
  drain(s);
 }
 /* 1.3.163: 낱잎이 다 삭은 더미는 거름만 들고 영영 남았다 — tidy는 낱잎과 거름이 둘 다 0일 때만
-   치운다. 그래서 30게임일에 더미가 66개까지 쌓이고, 숲의 거름 100이 평균 1.5씩 흩어져 어느 더미도
-   한 끼가 되지 못했다(가장 큰 더미도 8.8). 다 삭은 더미의 거름은 분해와 같은 속도로 가까운 낙엽
-   자리에 모이고, 비워진 더미는 tidy가 치운다. 낙엽 자리가 모두 보관 중이면 흙으로 스며든다.
-   한 끼(1.5)가 되는 더미는 그대로 둔다 — 친구의 간식이고 윌링키가 도시락을 싸는 자리다.
-   흘려보내는 것은 한 입도 안 되는 자투리뿐인데, 측정에서 더미 거름의 중앙값이 0.61이라
-   쌓이기만 하던 더미의 대부분이 여기 든다. */
+   치운다. 그래서 30게임일에 더미가 66개까지 쌓이고, 숲의 거름이 평균 1.5씩 흩어져 어느 더미도
+   한 끼가 되지 못했다(가장 큰 더미도 8.8). 다 삭은 더미의 거름은 가까운 낙엽 자리에 모이고,
+   비워진 더미는 tidy가 치운다. 낙엽 자리가 모두 보관 중이면 흙으로 스며든다.
+   낙엽이 삭자마자 거름이 흘러가지는 않으므로 반나절(DRY_WAIT)을 기다린다. 그동안 윌링키는
+   그 더미에서 도시락을 쌀 수 있고, 친구도 먹으러 올 수 있다. */
 function drain(s){
- const o=s.objects,bedList=beds(s),meal=dep('compost-bundle').MEAL;
+ const o=s.objects,bedList=beds(s);
  for(const p of piles(s)){
-  if(p.O>eps||p.U<=eps||p.U>=meal||inUse(s,p.id))continue;
+  if(p.O>eps){if(p.dry!==undefined)delete p.dry;continue;}
+  p.dry??=s.worldTick;
+  if(p.U<=eps||s.worldTick-p.dry<DRY_WAIT||inUse(s,p.id))continue;
   const n=Math.min(p.U,rates(s,p).perMinute/60);
   if(n<=0)continue;
   let near=null,best=Infinity;
@@ -409,7 +410,7 @@ function validate(s){
   throw Error('대숲에서 날아오는 낙엽 기록을 확인해 주세요.');
  const seen=new Set();
  for(const l of st.leaves){if(!Number.isInteger(l.sector)||!recordOpen(l.sector)||!World.inside(owned,l,bounds)||l.kind!==undefined&&l.kind!=='bamboo'||!Number.isFinite(l.rot)||seen.has('l'+l.id)||l.drift&&(!Number.isSafeInteger(l.moved)||l.moved>s.worldTick||!Number.isFinite(l.drift.x)||!Number.isFinite(l.drift.y)||!World.inside(owned,l.drift,bounds)))throw Error('낙엽 구역 기록을 확인해 주세요.');seen.add('l'+l.id);}
- for(const p of st.piles){if(typeof p.id!=='string'||!p.id.startsWith('pile:')||seen.has(p.id)||!Number.isInteger(p.sector)||!recordOpen(p.sector)||!World.inside(owned,p,bounds)||p.kind!==undefined&&p.kind!=='bamboo'||!f(p.O,SECTOR)||!f(p.U)||!f(p.S,100)||!f(p.W)||!f(p.playBoostUntil))throw Error('낙엽더미 기록을 확인해 주세요.');seen.add(p.id);}
+ for(const p of st.piles){if(typeof p.id!=='string'||!p.id.startsWith('pile:')||seen.has(p.id)||!Number.isInteger(p.sector)||!recordOpen(p.sector)||!World.inside(owned,p,bounds)||p.kind!==undefined&&p.kind!=='bamboo'||!f(p.O,SECTOR)||!f(p.U)||!f(p.S,100)||!f(p.W)||!f(p.playBoostUntil)||p.dry!==undefined&&(!Number.isSafeInteger(p.dry)||p.dry<0))throw Error('낙엽더미 기록을 확인해 주세요.');seen.add(p.id);}
  const validEpoch=k=>Number.isSafeInteger(k)&&k>0&&k<=(s.weather.rainEpoch||0);
  for(const z of [...beds(s),...st.piles]){
   if(z.rainFedEpoch!==undefined&&!validEpoch(z.rainFedEpoch))throw Error('비 맞은 거름 기록을 확인해 주세요.');
