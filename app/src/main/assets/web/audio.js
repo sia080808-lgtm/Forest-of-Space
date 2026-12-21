@@ -20,9 +20,16 @@ const BAMBOO_EMITTER='bamboo-rustle';
 // Generated only on the first audible marker. Six mono clips together take less than 200 KiB.
 // Render at 16 kHz and let AudioBufferSourceNode resample for the device.
 const LOCAL_CUES={buntingFlight:.68,bambooBite:.22,creekDip:.37,lakeOar:.52,lakeGlow:.92,hedgehogSniff:.19};
-function natureBuffer(ctx,cue){
+// Synthesise on first audible use, after the off-screen, mute and polyphony checks.
+// These are player effects. Keep them out of the regional ambience channel.
+const EFFECT_CUES={
+ 'gesture-ridley':.25,'gesture-bonbon':.28,'gesture-dico':.4,'gesture-superbum':.45,
+ 'gesture-neolbi':.45,'gesture-bosong':.36,'gesture-jureong':.42,'gesture-duri':.38,
+ 'gesture-maria':.52,'gesture-madi':.48,sporeOpen:.53,sporeLand:.35,firstLeaf:1.02
+};
+function localBuffer(ctx,cue){
  const rate=16000,tau=2*Math.PI;
- const buffer=ctx.createBuffer(1,Math.round(rate*LOCAL_CUES[cue]),rate),data=buffer.getChannelData(0);
+ const buffer=ctx.createBuffer(1,Math.round(rate*(LOCAL_CUES[cue]??EFFECT_CUES[cue])),rate),data=buffer.getChannelData(0);
  // Local noise only. A difference of two low passes gives each gesture its own texture.
  let seed=491;
  function air(start,span,level,lo,hi){
@@ -45,7 +52,37 @@ function natureBuffer(ctx,cue){
    data[i]+=level*fade*Math.exp(-t/decay)*Math.sin(tau*phase);
   }
  }
- if(cue==='buntingFlight'){
+ if(cue==='gesture-ridley'){
+  air(0,.16,.21,560,3600);air(.13,.09,.16,470,3150);
+ }else if(cue==='gesture-bonbon'){
+  for(let i=0;i<3;i++)air(i*.059,.085,.17-i*.025,850,4130);
+  tone(.093,1370,120,.045,.043);
+ }else if(cue==='gesture-dico'){
+  tone(.01,733,170,.14,.079);tone(.121,1100,40,.046,.071);
+ }else if(cue==='gesture-superbum'){
+  tone(.015,483,-225,.19,.08);tone(.142,966,-382,.058,.057);
+ }else if(cue==='gesture-neolbi'){
+  air(0,.42,.29,190,1680);air(.155,.245,.12,275,2960);
+ }else if(cue==='gesture-bosong'){
+  air(.01,.13,.28,370,2650);tone(.03,826,-419,.154,.06);tone(.12,1205,-500,.055,.04);
+ }else if(cue==='gesture-jureong'){
+  air(0,.25,.14,450,2620);air(.21,.17,.26,520,3720);
+ }else if(cue==='gesture-duri'){
+  for(let i=0;i<4;i++)air(.07*i,.13,.25-i*.03,360,2880);
+  tone(.24,263,-30,.09,.042);
+ }else if(cue==='gesture-maria'){
+  air(0,.18,.33,315,3410);air(.07,.42,.25,275,1440);
+  tone(.04,448,-206,.12,.083);tone(.12,760,-250,.073,.06);
+ }else if(cue==='gesture-madi'){
+  for(let i=0;i<3;i++)tone(.113*i,235-12*i,56,.14-i*.03,.07);
+  air(.02,.43,.25,125,1350);
+ }else if(cue==='sporeOpen'){
+  air(0,.14,.23,520,3600);air(.05,.46,.15,650,2880);
+ }else if(cue==='sporeLand'){
+  air(0,.29,.18,240,1900);tone(.08,417,-143,.069,.057);
+ }else if(cue==='firstLeaf'){
+  tone(0,659.26,4,.15,.18,.03);tone(.22,987.77,3,.14,.205,.034);
+ }else if(cue==='buntingFlight'){
   for(let i=0;i<4;i++)air(i*.16,.17,.24-i*.034,235,3150);
   tone(.044,3160,-1120,.18,.058,.016);
   tone(.216,2530,690,.13,.064,.012);
@@ -261,7 +298,8 @@ class Player {
   if(REGIONAL_LOOPS.has(id))return 1.2;
   return id==='spring'?2:10;
  }
- marker(id,cue,emitter,{level=1,duration,pan=0,position,waitForBuffer=false}={}){
+ marker(id,cue,emitter,{level=1,duration,pan=0,position,gesture,waitForBuffer=false}={}){
+  if(cue==='friendGesture')cue='gesture-'+gesture;
   const group=NATURE.has(cue)?'environment':'effects';
   if(this.seen.has(id)||waitForBuffer&&!this.buffers[cue])return false;
   this.seen.add(id);
@@ -271,8 +309,9 @@ class Player {
   const mix=position&&spatialMix(this.camera?.(),position);
   if(position&&!mix)return false;
   if(!this.buffers[cue]){
-   if(!Object.prototype.hasOwnProperty.call(LOCAL_CUES,cue)||!this.ctx.createBuffer)return false;
-   try{this.buffers[cue]=natureBuffer(this.ctx,cue);}catch{return false;}
+   if(!this.ctx.createBuffer||!(Object.prototype.hasOwnProperty.call(LOCAL_CUES,cue)||
+      Object.prototype.hasOwnProperty.call(EFFECT_CUES,cue)))return false;
+   try{this.buffers[cue]=localBuffer(this.ctx,cue);}catch{return false;}
   }
   const mixedLevel=mix?level*mix.level:level;
   pan=mix?.pan??pan;

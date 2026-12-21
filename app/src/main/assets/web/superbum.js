@@ -146,10 +146,12 @@ function water(c,M,set,p,t,opt){
 function drawLocal(c,a,opt={}){
  const t=opt.reduced?0:opt.phase||0,kind=opt.clip||opt.kind||'idle',p=pose(kind,t,{...opt,kind}),w=wetness(opt);
  p.crown+=opt.leafTilt||0;
+ if(opt.rainGesture)p.crownLift+=opt.rainGesture.dip;
  const dr=opt.droop||0;if(dr){p.sink=(p.sink||0)+14*dr;p.crownScale=(p.crownScale||1)*(1-.05*dr);p.crownLift=(p.crownLift||0)+14*dr;p.skirt=[(p.skirt?.[0]||0)+.14*dr,(p.skirt?.[1]||0)-.14*dr];p.squash=(p.squash||1)*(1-.03*dr);}
  c.save();c.translate(-ANCHOR[0],-ANCHOR[1]);
  const sets=w<=0?[['dry',1]]:w>=1?[['wet',1]]:[['dry',1],['wet',w]];
  const paint=part=>{
+  let crownMatrix;
   for(const [set,alpha] of sets){
    if(alpha<1){
     const cv=layerBuffer(),cc=cv.getContext('2d');cc.setTransform(1,0,0,1,0,0);cc.clearRect(0,0,cv.width,cv.height);cc.translate(0,60);
@@ -157,10 +159,11 @@ function drawLocal(c,a,opt={}){
     if(part!=='base')water(cc,M,set,p,t,opt);
     c.save();c.globalAlpha*=alpha;c.drawImage(cv,0,-60);c.restore();
    }else{
-    const M=drawSet(c,a,set,p,{...opt,kind},t,part);
+    const M=crownMatrix=drawSet(c,a,set,p,{...opt,kind},t,part);
     if(part!=='base')water(c,M,set,p,t,opt);
    }
   }
+  if(part!=='base')opt.rainGesture?.draw(c,crownMatrix);
  };
  if(opt.cover){paint('base');opt.cover();paint('leaves');}
  else paint();
