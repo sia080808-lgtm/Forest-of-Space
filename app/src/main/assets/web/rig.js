@@ -321,7 +321,11 @@ function specks(c,t,height){const u=mod(t,GROOM);if(u<.4||u>1.6)return;const k=(
 // draws the light motes 1.8x bigger than on the ground, in either pose (user).
 const PHOTO=5,BASK=6;
 function motes(c,t,height,reduced,big=1){c.save();c.translate(FEET[0],FEET[1]);
- const beam=c.createLinearGradient(-height*.9,-height*1.9,height*.2,-height*.2);beam.addColorStop(0,'rgba(255,246,200,0)');beam.addColorStop(.55,'rgba(255,246,200,.30)');beam.addColorStop(1,'rgba(255,246,200,0)');c.fillStyle=beam;c.beginPath();c.moveTo(-height*1.1,-height*2);c.lineTo(-height*.35,-height*2);c.lineTo(height*.62,-height*.05);c.lineTo(-height*.62,-height*.05);c.closePath();c.fill();
+ // Feather both sides of the ray, including when the rig turns to face the light.
+ c.save();c.translate(-height*.21,-height*1.04);c.rotate(-.34);c.scale(height*.65,height*1.22);
+ const beam=c.createRadialGradient(0,0,0,0,0,1);
+ beam.addColorStop(0,'rgba(255,246,200,.32)');beam.addColorStop(.42,'rgba(255,246,200,.19)');
+ beam.addColorStop(1,'rgba(255,246,200,0)');c.fillStyle=beam;c.fillRect(-1,-1,2,2);c.restore();
  for(let i=0;i<9;i++){const u=reduced?.3+i*.07:mod(t*.45+i/9,1),x=height*(-.4+.8*((i*37%11)/11))+Math.sin(t*1.3+i)*height*.03,y=-height*(.5+.8*u),a=Math.sin(u*Math.PI),r=height*(.024+.012*(i%3))*big;
   const g=c.createRadialGradient(x,y,0,x,y,r*3);g.addColorStop(0,'rgba(255,252,214,'+a+')');g.addColorStop(.3,'rgba(236,240,150,'+a*.7+')');g.addColorStop(1,'rgba(228,236,150,0)');c.fillStyle=g;c.beginPath();c.arc(x,y,r*3,0,7);c.fill();}
  c.restore();}

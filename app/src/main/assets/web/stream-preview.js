@@ -768,9 +768,21 @@
    this.motion??=makeMotion(polygon,paintedSections(polygon,w,h),w,h);
    const motion=this.motion;
    const world=Forest.World,ice=world.streamIce(s);
-   if(!this.surface&&(this.comparing||ice<1)){
+   // Reuse the live bed. Camera motion and changes in water level must
+   // never allocate a second texture or trigger another bank painting.
+   const bank=globalThis.ForestRegionalArt?.creek?.bank;
+   const cal=Forest.Environment.calendar(s),seasonArt=cal.blend<.5?cal.prev:cal.id;
+   if((this.comparing||ice<1)&&(!this.surface||bank&&
+     (this.surface.bankSeason!==seasonArt||this.surface.bankFixtures!==g.fixtures))){
     this.paintTile??=paperBlend(watercolor);
     this.surface=makeSurface(this.paintTile,polygon,motion.stations,w,h);
+    if(bank){
+     const ink=this.surface.image.getContext('2d');
+     ink.save();ink.translate(-track.x*w,-track.y*h);
+     bank(scene,ink,w,h,g,seasonArt);
+     ink.restore();
+     this.surface.bankSeason=seasonArt;this.surface.bankFixtures=g.fixtures;
+    }
    }
    c.save();
    c.beginPath();c.rect(track.x*w,track.y*h,(track.x1-track.x)*w,(track.y1-track.y)*h);c.clip();

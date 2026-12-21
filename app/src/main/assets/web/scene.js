@@ -441,6 +441,7 @@ class ForestScene {
    o[key+'_springBase']='assets/forest/seasons/'+name+'-spring-base.webp';
   o.treeGrowth='assets/forest/seasons/tree-growth-readable.webp';
   o.cherrySeasons_budding='assets/forest/seasons/cherry-seasons-budding.webp';
+  o.southCherryBloom='assets/forest/seasons/cherry-seasons.webp';
   o.lakeFloorThaw='assets/forest/lake/lake-floor-early-spring.webp';
   o.meadowPlants='assets/forest/meadow-plants.webp';
   {const P=globalThis.ForestBambooPlacement;
@@ -476,6 +477,7 @@ class ForestScene {
   const creek=globalThis.ForestCreekNeighbors;
   if(creek){
    o.southernWatercolor='assets/forest/southern-watercolor.webp';
+   for(const name of ['pebble','river-stone','mossy-stone'])o['bank_'+name]='assets/forest/forage/'+name+'.png';
    for(const id of Object.keys(creek.CATALOG))if(!creek.isSeat(id))o[id]=creek.artPath(id);
   }
   o.meadowButterfly='assets/forest/creatures/butterfly.png';
@@ -1348,6 +1350,7 @@ class ForestScene {
  }
  frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<33)return;
   const elapsed=(t-this.last)/1000||.033;
+  if(!this.inspector)globalThis.ForestRegionalArt?.sample(this,elapsed);
   this.dt=Math.min(.1,elapsed);this.last=t;
   const player=this.inspector;
   if(player?.clip&&(player.paused||player.finished)&&this.hasMomentImage(player))return;
@@ -2681,6 +2684,7 @@ class ForestScene {
     petalLitter={...litterCalendar,blend:litterCalendar.id==='spring'?petals:1-petals};
    }
    const sit=skate?.crouch??(v.sit>0||sitTo?v.sitK:undefined);
+   const lakeVisitor=(ride||night)&&!held&&!swimming&&globalThis.ForestRegionalArt?.lake?.visit(this,s,p,pos,kind,rigOpt,ride);
    const go=cx=>ForestRig.draw(cx,this.assets,{...rigOpt,sit,litterCalendar:petalLitter,
     bodyCover,sporeLayer,sporeSprout:followsRig?paintSpore:undefined,beforeFronds,dicoYoyo,passPetal:gesture?.passPetal});
    if(!held&&this.drawingPicks){
@@ -2689,6 +2693,7 @@ class ForestScene {
     this.rememberPick(c,'pet',p.id,[-600,-700,2454,2100],ctx=>ForestRig.draw(ctx,this.assets,shape));
    }
    try{if(dim)this.dimmed(c,go);else go(c);}finally{if(recipient)delete c.onLeafTear;}
+   if(ride||lakeVisitor)globalThis.ForestRegionalArt?.lake?.rider(this,c,s,p,ride,lakeVisitor,direction*mirror);
    if(petalAge!=null){
     c.save();c.translate(627,1065.9);this.crownPetal(c,p,1254,petalAge,shake);c.restore();
    }
@@ -2999,7 +3004,7 @@ class ForestScene {
  }
  silenceDialogue(){this.dialogue?.advance(performance.now()/1000,[],null,false);this.dialogueSpeech=null;}
  draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;this.habitatFrames=null;this.liveHabitatFrames=this.liveHabitatEnabled?.()?[]:null;this.drawingPicks=this.inspector||this.recording?null:[];
-  try{this.drawWorld(seconds);this.pickFrame=this.drawingPicks;}finally{this.drawingPicks=null;this.pickClip=null;this.ctx=target;target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),period=Forest.Environment.timeKey(s),night=['night','deep','dawn'].includes(period);if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);this.ringGlow(target);
+  try{this.drawWorld(seconds);this.pickFrame=this.drawingPicks;}finally{this.drawingPicks=null;this.pickClip=null;this.ctx=target;target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),period=Forest.Environment.timeKey(s),night=['night','deep','dawn'].includes(period);if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);globalThis.ForestRegionalArt?.lake?.over(this,target,s);this.ringGlow(target);
   if(this.dialogueSpeech){
    const view={width:this.vw,height:this.dialogueScreenHeight};
    if(ForestFriendDialogue.draw(target,view,this.dialogueAnchors,this.dialogueSpeech,s.settings.reducedMotion,night&&period!=='dawn'))
@@ -3280,7 +3285,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  }
  drawLilies(c,w,h){const s=this.state(),W=Forest.World,A=this.assets,tk=Forest.Environment?.timeKey?.(s),t=s.settings.reducedMotion?0:this.phase||0;
   const boat=s.world?.lake?.boat,leaf=A.lily_leaf;
-  if(boat&&leaf&&W.liquidLake(s)){const rider=boat.rider&&s.individuals.find(p=>p.id===boat.rider),pose=rider&&this.lilyRidePose(rider);const pos=this.boatPosition(boat),x=pos.x*w,y=pos.y*h;c.save();c.translate(x,y);c.rotate(.035*Math.sin(t*1.4)+(pose?.leafTilt||0));if(rider&&['neolbi','superbum'].includes(rider.species))c.scale(1.25,1.25);c.drawImage(leaf,-76,-45,152,76);this.rememberSprite(c,'patch','lily-boat',leaf,[-76,-45,152,76]);if(boat.rider){c.strokeStyle='rgba(235,248,244,.62)';c.lineWidth=1;c.beginPath();c.ellipse(0,1,29+Math.sin(t*2)*2,9,0,0,Math.PI);c.stroke();}c.restore();}
+  if(boat&&leaf&&W.liquidLake(s)){const rider=boat.rider&&s.individuals.find(p=>p.id===boat.rider),pose=rider&&this.lilyRidePose(rider);const pos=this.boatPosition(boat),x=pos.x*w,y=pos.y*h;if(pose)globalThis.ForestRegionalArt?.lake?.wake(this,c,s,pos,pose,rider);c.save();c.translate(x,y);c.rotate(.035*Math.sin(t*1.4)+(pose?.leafTilt||0));if(rider&&['neolbi','superbum'].includes(rider.species))c.scale(1.25,1.25);c.drawImage(leaf,-76,-45,152,76);this.rememberSprite(c,'patch','lily-boat',leaf,[-76,-45,152,76]);if(boat.rider){c.strokeStyle='rgba(235,248,244,.62)';c.lineWidth=1;c.beginPath();c.ellipse(0,1,29+Math.sin(t*2)*2,9,0,0,Math.PI);c.stroke();}c.restore();}
   const lilies=s.world?.lake?.lilies??[],stages=this.lilyPaintStages??=new Map(),now=this.phase||0;
   for(const id of stages.keys())if(!lilies.some(l=>l.id===id))stages.delete(id);
   for(const l of lilies){
@@ -3309,6 +3314,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.save();
    const opacity=c.globalAlpha;
    c.translate(l.x*w,l.y*h+Math.sin(t*.8+hash)*.35);
+   if(stage==='bud'||stage==='half'||stage==='full'||stage==='leaf')globalThis.ForestRegionalArt?.lake?.pad(this,c,s,l,t,hash,width);
    if(hash&1)c.scale(-1,1);
    if(prior.from)draw(prior.from,1-blend);
    draw(image,blend);
@@ -3334,6 +3340,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const W=Forest.World,L=W.LAKE;
   const p=this.camera.screen({x:L.cx,y:L.cy}),rx=L.ru*w*this.camera.scale*1.25,ry=L.rv*h*this.camera.scale*1.25;
   if(p.x+rx<0||p.x-rx>this.vw||p.y+ry<0||p.y-ry>this.vh)return;
+  if(globalThis.ForestRegionalArt?.lake?.reflect(s))return false;
   const dusk=this.assets.lakeDusk;
   // The dusk painting contributes water color. The land always comes from the current bank.
   const overlay=floor!==this.assets.lakeFloor?()=>this.thawLakeDusk(floor):dusk?()=>this.openWater(dusk):null;
@@ -3746,6 +3753,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(breeze||shear)c.transform(1,0,breeze+shear,1,0,0);
    c.drawImage(tile,-d.anchor*width,-height,width,height);
   }else drawLayers(c);
+  if(!reflection&&type==='willow'&&!compact)globalThis.ForestRegionalArt?.lake?.branches(this,c,s,cal,width,height,d.anchor,t);
+  if(type==='cherry'&&!reflection)globalThis.ForestRegionalArt?.south?.crown(this,c,s,t,cal,d,width,height,breeze);
   c.restore();
  }
  shoreBirdBranchShift(branch,s,cal){
@@ -4591,7 +4600,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(contact?.foreground&&contact.distance<(foreground.get(contact.friend.id)?.distance??Infinity))
     foreground.set(contact.friend.id,{...contact,plant,art,width,height,sway});
    drawAt(Math.min(plant.y,depthBeforeFriend),()=>{
-    this.paintSilvergrass(c,plant,art,width,height,sway,w,h);
+    if(!globalThis.ForestRegionalArt?.meadow?.reed(this,c,plant,art,width,height,sway,w,h,contact))
+     this.paintSilvergrass(c,plant,art,width,height,sway,w,h);
     if(touch)this.paintWetMeadowGrass(c,w,h,plant,width,height,touch,liquid);
     if(this.editing&&plant.planted){
      this.rememberPick(c,'silvergrass',plant.id,[plant.x*w-width*.60,plant.y*h-height,width*1.2,Math.max(16,height)],hit=>{
@@ -4616,6 +4626,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   for(const tuft of foreground?.values()??[])
    drawAt(tuft.friend.pos.y+.0005,()=>this.paintGrassShelterForeground(c,tuft,w,h));
   const flock=this.windMeadowFlock?.visit;
+  if(playing&&life&&this.assets.windMeadowBunting&&flock?.flushed!=null&&flock.flushed===s.worldTick&&time-flock.flushed<.22&&
+   !this.paused&&!this.carry&&!this.camera.overview&&!s.settings.reducedMotion){
+   this.onMarker?.('bunting-flight:'+flock.flushed,'buntingFlight',undefined,
+    {position:{x:flock.from.x,y:flock.from.y-flock.from.width*87/h},level:.68});
+  }
   if(playing&&this.assets.windMeadowBunting&&this.liveHabitatFrames&&flock?.flushed!==undefined&&flock.from.style.heads&&flock.from.style.stage===3&&
    time<flock.flushed+1.9&&overlapsView(view,flock.from.x-.04,flock.from.y-.06,flock.from.x+.04,flock.from.y+.025)){
    this.liveHabitatFrames.push({kind:'meadow-bunting-fluff',episode:flock.start,point:flock.from,
@@ -4625,7 +4640,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const top=bird.y-bird.lift/h;
    // Paint behind the actual grass, even during takeoff and landing. Lift reveals the bird.
    if(overlapsView(view,bird.x-.08,top-.045,bird.x+.08,top+.025))
-    drawAt(bird.grassDepth-.001,()=>life.paint(c,this.assets.windMeadowBunting,bird,w,h));
+    drawAt(bird.grassDepth-.001,()=>life.paint(c,this.assets.windMeadowBunting,globalThis.ForestRegionalArt?.meadow?.flight(this,bird)??bird,w,h));
    // 떼 전체가 한 항목이라 실제로 보이는 첫 마리만 센다. 날아오르는 순간도 이 종의 장면이다.
    if(bird.alpha>.4)(this.windMeadowSightings??=[]).push(['wind-bunting',{x:bird.x,y:bird.y},bird.lift]);
   }
@@ -4789,6 +4804,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const x=pose.x*w,y=pose.y*h;
   drawAt(pose.y,()=>{
    ForestSurfaces.wash(c,x,y,width*.40,height*.11,'80,66,45',.22*pose.alpha,1.4);
+   globalThis.ForestRegionalArt?.bamboo?.dudeogi(this,c,s,npc,pose,fraction,x,y,width,height);
    c.save();
    const sleeping=assets['bambooArt_'+art.sleepAsset],sleep=sleeping?pose.sleep:0;
    const left=-width*art.anchorX/art.fw,top=-height*art.anchorY/art.fh;
@@ -4823,6 +4839,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }else{
      c.globalAlpha=.45*Math.sin(Math.PI*f);
      c.fillStyle=used.kind==='fern'?'#87915a':'#b69c62';
+     if(!this.paused&&!this.carry&&!this.camera.overview&&s.mode==='game'&&fraction>=.12&&fraction<.36)
+      this.onMarker?.('dudeogi-bite:'+used.tick,'bambooBite',undefined,
+       {position:{x:used.x,y:used.y},level:used.kind==='shoot'?.80:.55});
      for(let i=0;i<3;i++)c.fillRect(px+(i-1)*4*f,py-(2.2+.1*i)*height/8-(.7+.5*i)*f,1,1);
     }
     c.restore();
@@ -5474,7 +5493,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const dw=sp.w*k*w,dh=sp.h*k*h;
    drawAt(z.y,()=>{
     const x=z.x*w,y=z.y*h;
+    c.save();globalThis.ForestRegionalArt?.bamboo?.shoot(this,c,s,z,x,y,dw,dh,fraction);
     c.drawImage(art,x-dw*sp.px,y-dh*sp.py,dw,dh);
+    c.restore();
     if(z.gnaw>0){
      const scars=Math.min(5,Math.ceil(z.gnaw/.09)),base=y-dh*.18;
      c.globalAlpha=Math.min(.85,.36+z.gnaw*2);
@@ -5499,6 +5520,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   let groundDecor=[];
   if(W.areaOpen(s,'lower')){
    this.drawBambooTerrain(c,w,h,view);
+   globalThis.ForestRegionalArt?.bamboo?.ground(this,c,w,h,s,cal,view);
    const B=Forest.BambooGrove;
    const eaves=B.benchSites(s,this.preview,this.restorePreview).find(site=>site.id===B.EAVES);
    if(eaves&&overlapsView(view,eaves.x-.34,eaves.y-.10,eaves.x+.34,eaves.y+.25)){
@@ -5511,8 +5533,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    groundDecor=this.drawRegionalDecor(c,w,h,s,view,groveLayers,'lower');
   }
   this.drawWindMeadowGround(c,w,h,s,cal,view);
+  globalThis.ForestRegionalArt?.meadow?.ground(this,c,w,h,s,cal,view);
   if(W.areaOpen(s,'meadow'))groundDecor.push(...this.drawRegionalDecor(c,w,h,s,view,groveLayers,'meadow'));
   const creekWaterPath=W.areaOpen(s,'creek')?this.streamPreview?.draw(c,w,h,s,view,creekWater):null;
+  if(creekWaterPath)globalThis.ForestRegionalArt?.creek?.ground(this,c,w,h,s,cal,view);
   this.seasonProps(c,w,h,view,trees,creekWaterPath);
   for(const paint of groundDecor)paint();
   this.drawOuterLand(c,w,h,s,cal,view,true);
@@ -5592,6 +5616,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      const height=native?native.width*(1-.44*thaw)*(1-.42*snow):size;
      const bounds=native?[-native.width/2,-height*104/128,native.width,height]:[-24,-size,48,size+2];
      const shell=R.shell(s,p),stem=reedStem(native);
+     if(!ice&&!creek)globalThis.ForestRegionalArt?.lake?.reed(this,c,s,cal,height,p);
      if(native)c.globalAlpha*=(1-gentle((snow-native.snowHeight)/.76))*(1-.23*winter);
      const paint=ctx=>{
       const alpha=ctx.globalAlpha;
@@ -5710,12 +5735,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // 0.9.0 동쪽 호수 물가 (0.9.5: the whole lake, art x 1.05..3.3) (fading in over the forest's east edge); only the open part shows (world clip)
    if(lakeOpen&&overlapsView(view,LAKE_FLOOR.x0-.24,LAKE_FLOOR.y0-.15,LAKE_FLOOR.x1+.24,LAKE_FLOOR.y1+.15)){
     const ice=Forest.World.frozen(s),floor=this.lakeFloorFor(cal),regular=floor===A.lakeFloor;
-    const lit=regular&&!ice&&this.drawLakeLight(c,w,h,s,true);
+    const lakePaper=regular&&!ice&&globalThis.ForestRegionalArt?.lake?.paper(this,s,floor);
+    const lit=regular&&!ice&&!lakePaper&&this.drawLakeLight(c,w,h,s,true);
     if(floor&&!lit){
-     const image=this.featherTerrain(floor,true,true);
+     const image=lakePaper||this.featherTerrain(floor,true,true);
      c.drawImage(ForestEffects.staticTexture(c,image,2.25*w,1.5*h),1.05*w,-.25*h,2.25*w,1.5*h);
     }
     if(!regular&&!ice)this.drawLakeLight(c,w,h,s,false,floor);
+    if(!ice)globalThis.ForestRegionalArt?.lake?.ground(this,c,w,h,s,cal,view,!!lakePaper);
     const inView=q=>overlapsView(view,q.x-.12,q.y-.10,q.x+.12,q.y+.07);
     if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,false,ForestEffects.canvas);
     const frogs=ice?null:this.lakeFrogs(s,w,h,view);
@@ -6133,6 +6160,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const creekFrame=view.y1>=1.65&&W.areaOpen(s,'creek')?
    this.streamPreview?.mode==='path'?{sites:creek.sites(s),flora:[],neighbors:[]}:
     creek.frame(s,cal,fraction,(this.creekSchoolMotion??={})):null;
+  globalThis.ForestRegionalArt?.creek?.prepare(this,s,cal,view,creekFrame);
   const creekDraft=this.streamPreview?.bankDraft;
   const creekVisible=creekFrame?[...creekFrame.sites,...creekFrame.neighbors,...creekFrame.flora].filter(p=>this.assets[creek.artKey(p.id)]&&
    !this.streamPreview?.hidesProp(p.id)&&
@@ -6171,7 +6199,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(creekWaterPath&&this.assets.frame&&s.settings?.showFrame!==false&&Forest.World.streamIce(s)>=.975)
    this.streamPreview.clipFrameToBanks(c,w,h,view,creekWaterPath);
   this.drawFrame(c,base);c.restore();
-  enter();this.drawFootpathGrass(c,s,view);this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);
+  enter();this.drawFootpathGrass(c,s,view);
+  globalThis.ForestRegionalArt?.south?.ground(this,c,w,h,s,cal,view,trees);
+  this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);
   for(const f of this.visibleShelters(s))paintOnGround(f,()=>{
    const adding=f===this.facilityPreview&&!s.shelters.facilities.some(q=>q.id===f.id);
    if(adding){c.save();c.globalAlpha=.65;}
@@ -6275,7 +6305,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     else if(layer.creekPose)this.paintCreek(c,layer.creekPose,w,h);
     else if(layer.southNeighbor){
      const pose=layer.southNeighbor;
-     south.paint(c,pose,w,h,this.assets[pose.climb?'squirrelClimb':south.sightingId(pose.kind)]);
+     if(pose.kind!=='hedgehog'||!globalThis.ForestRegionalArt?.south?.visitor(this,c,s,cal,w,h,south,pose,s.worldTick+fraction-hedgeVisit.at,trees))
+      south.paint(c,pose,w,h,this.assets[pose.climb?'squirrelClimb':south.sightingId(pose.kind)]);
      const leaf=pose.looseLeaf;
      if(leaf)this.drawFallenLeaf(leaf.x,leaf.y,leaf.rot,leaf.size,leaf.index,leaf.alpha*pose.opacity);
     }
@@ -6350,6 +6381,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(sound&&this.shoreBirdSound!==sound.id){
     this.shoreBirdSound=sound.id;
     this.onMarker?.(sound.id,sound.cue,undefined,{level:sound.level,pan:sound.pan});
+   }
+  }
+  if(sharedLive&&hedgehog&&this.assets['south-hedgehog']&&inFrame(hedgehog)){
+   // The visitor also sniffs on routes without a leaf pile, where leafAge is absent.
+   const elapsed=time-hedgeVisit.at;
+   if(elapsed>=5.16&&elapsed<6.7&&Math.sin((elapsed-5)*5.2)>.72){
+    const beat=elapsed<6?0:1;
+    this.onMarker?.('hedgehog-sniff:'+hedgeVisit.at+':'+beat,'hedgehogSniff',undefined,
+     {position:{x:hedgehog.x,y:hedgehog.y},level:beat?.53:.65});
    }
   }
   if(hedgehog?.leafAge>=8.3&&hedgehog.leafAge<8.58&&sharedLive&&inFrame(hedgehog)){
@@ -6670,10 +6710,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const chimeGlance=chime&&{side:Math.sign(chime.x-pos.x),amount:.68*softBeat(time-chime.tick,0,1.8,.4)};
     const bankLook=sharedLive&&creekSeat&&decorPose?.lift&&!s.settings.reducedMotion&&creek.kingfisherGlance(pos,creekVisible);
     const firstLook=little?.sharedLook||mendLook||iceGlance||gobiLook||stairLook||chimeGlance||bankLook||this.fishGlance(p,pos,atBank,otherLook||carpLook)||
-     otherLook||carpLook||puddleLook||naturalLook||butterflyLook||cricketLook;
+     otherLook||carpLook||puddleLook||naturalLook||butterflyLook||cricketLook||
+     (sharedLive&&free&&!motion?.hangout&&!motion?.distance&&['idle','rest','photo'].includes(paintKind)&&globalThis.ForestRegionalArt?.creek?.look(this,p,pos));
     const antLook=this.antCarrierLook(s,p,pos,time,!firstLook&&!little&&sharedLive&&!s.settings.reducedMotion&&free&&
      (strolling||rest)&&!motion?.hangout&&!motion?.firstLife&&!p.drinkCycle);
-    const glance=little?.yoyo!=null?null:firstLook||antLook;
+    const glance=little?.yoyo!=null?null:firstLook||antLook||
+     (hedgehog&&sharedLive&&rest&&!little&&!p.objectTask&&!motion?.hangout&&!s.settings.reducedMotion&&inFrame(pos)&&inFrame(hedgehog)?
+      globalThis.ForestRegionalArt?.south?.look(pos,hedgehog,time-hedgeVisit.at):null);
     const meadowSeat=strollPose?.meadow?p.stroll.arrivedAt:
      motion?.quietSeat&&quietKind==='meadow'?motion.quietLook.tick:null;
     if(winter&&paintKind==='rest'&&meadowSeat!=null&&p!==guest&&!carry&&!this.inspector&&!this.editing&&!this.paused&&!this.onRock(pos))
@@ -6694,6 +6737,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      decorPose.lift*gentle((routeFraction-.50)/.50):decorPose.lift):
      !s.settings.reducedMotion&&motion?.decorStepOff?motion.decorStepOff*(1-gentle(routeFraction)):0;
     const paintPos=lift?{...groundPos,y:groundPos.y-lift}:groundPos;
+    if(creekFrame&&sharedLive&&free&&!motion?.distance&&!motion?.hangout&&!carry&&['idle','rest','photo'].includes(paintKind))
+     globalThis.ForestRegionalArt?.creek?.perch(this,p,paintPos,glance);
     if(tracks?.amount>0)little={...little,snowStep:tracks};
     const iceGlide=!carry&&kind!=='land'&&!this.editing?this.iceGlidePose(s,p,paintPos,routeFraction):null;
     if(iceGlide){little={...little,iceGlide};this.iceShavings(c,p,paintPos,iceGlide);}
@@ -6810,6 +6855,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(fx.hand)this.observeJournal('mending-spider',this.display[id],this.petSize(s.individuals.find(p=>p.id===id))*.45);
   }
   vegetationBefore(Number.MAX_VALUE);
+  if(creekFrame)globalThis.ForestRegionalArt?.creek?.over(this,c,w,h,s,view);
   if(canopyDrops.air.length){
    c.save();
    for(const d of canopyDrops.air){
@@ -6825,6 +6871,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   vegetationBefore(Infinity);
   drips?.air(c,dripFrame.air.filter(drop=>!paintedDrops.has(drop.shade)));
   if(touched)drips.air(c,touched.air.filter(drop=>!paintedDrops.has(drop.shade)));
+  globalThis.ForestRegionalArt?.south?.air(this,c,w,h,s,cal,view,trees);
   this.drawMist(c,w,h,phase);
   if(this.carry){const q=this.carry.result||this.carry.origin,p=q.ok?q:(this.carry.pointerPoint||this.carry.origin);c.strokeStyle=q.ok?'#638361':'#b56950';c.fillStyle=q.ok?'#91ab7926':'#b5695026';c.lineWidth=2;c.setLineDash([4,3]);c.beginPath();c.ellipse(p.x*w,p.y*h,22,8,0,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);}
   if(this.carry?.mode==='drag'){const pet=s.individuals.find(p=>p.id===this.carry.id);if(pet)this.pet(pet,this.carry.hover,'held',phase,night,true);}
@@ -6859,6 +6906,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     this.drawLookMarker(c,this.destinationMark.point,1-(this.destinationMark.until-this.phase)/3);
   }
   this.paintSporeReleases(c,s);
+  if(groveOpen)globalThis.ForestRegionalArt?.bamboo?.over(this,c,w,h,s,cal,view);
   this.drawBambooAir(c,w,h,s,view);
   this.classicWind(c,base,w,h,s,cal);
   this.petalsFromBranch(c,base);this.shelterDebug();c.restore();

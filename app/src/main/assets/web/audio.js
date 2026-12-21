@@ -17,7 +17,59 @@ FILES.meadowBed='ambience/AMB_SILVERGRASS_FIELD.ogg';
 const REGIONAL_LOOPS=new Set(['bambooBed','meadowBed']);
 const Effects=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
 const BAMBOO_EMITTER='bamboo-rustle';
-const NATURE=new Set(['meadowCricket','carpSplash','shoreBirdSong','shoreBirdBath','bambooKnock','bambooEavesDrop','bambooSnap','bambooRustle1','bambooRustle2']);
+// Generated only on the first audible marker. Six mono clips together take less than 200 KiB.
+// Render at 16 kHz and let AudioBufferSourceNode resample for the device.
+const LOCAL_CUES={buntingFlight:.68,bambooBite:.22,creekDip:.37,lakeOar:.52,lakeGlow:.92,hedgehogSniff:.19};
+function natureBuffer(ctx,cue){
+ const rate=16000,tau=2*Math.PI;
+ const buffer=ctx.createBuffer(1,Math.round(rate*LOCAL_CUES[cue]),rate),data=buffer.getChannelData(0);
+ // Local noise only. A difference of two low passes gives each gesture its own texture.
+ let seed=491;
+ function air(start,span,level,lo,hi){
+  const a=1-Math.exp(-tau*lo/rate),b=1-Math.exp(-tau*hi/rate);
+  let low=0,high=0;
+  const offset=Math.round(start*rate),n=Math.round(span*rate);
+  for(let i=0;i<n;i++){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   const v=seed/2147483648-1;
+   low+=a*(v-low);high+=b*(v-high);
+   data[offset+i]+=level*(high-low)*Math.sin(Math.PI*i/n)**2;
+  }
+ }
+ // Short pitch bends for drops and birds, with a slower attack for the light on the lake.
+ function tone(start,freq,bend,level,decay,attack=.006){
+  const offset=Math.round(start*rate),end=Math.min(data.length,offset+Math.round(6*decay*rate));
+  for(let i=offset;i<end;i++){
+   const t=(i-offset)/rate,phase=freq*t+bend*.037*(1-Math.exp(-t/.037));
+   const fade=Math.min(1,t/attack,(end-1-i)/(.045*rate));
+   data[i]+=level*fade*Math.exp(-t/decay)*Math.sin(tau*phase);
+  }
+ }
+ if(cue==='buntingFlight'){
+  for(let i=0;i<4;i++)air(i*.16,.17,.24-i*.034,235,3150);
+  tone(.044,3160,-1120,.18,.058,.016);
+  tone(.216,2530,690,.13,.064,.012);
+ }else if(cue==='bambooBite'){
+  air(0,.19,.28,265,2450);
+  for(let i=0;i<8;i++)air(.006+i*.024,.016+i*.003,.50-i*.045,720,4900);
+ }else if(cue==='hedgehogSniff'){
+  air(0,.19,.38,245,1410);
+  air(.042,.12,.54,620,1110);
+  tone(.026,326,-108,.055,.055,.057);
+ }else if(cue==='lakeGlow'){
+  tone(0,1318.51,-5,.16,.26,.114);
+  tone(.10,1975.53,0,.062,.21,.10);
+ }else{
+  const dip=cue==='creekDip',freq=dip?613:407;
+  air(0,dip?.12:.23,.32,275,dip?3650:2370);
+  air(.045,dip?.25:.45,.14,360,1770);
+  tone(.009,freq,-.36*freq,.21,.062);
+  tone(.049,freq*1.82,-.44*freq,.065,.037);
+  tone(.115,freq*1.33,-.32*freq,.045,.041);
+ }
+ return buffer;
+}
+const NATURE=new Set([...Object.keys(LOCAL_CUES),'meadowCricket','carpSplash','shoreBirdSong','shoreBirdBath','bambooKnock','bambooEavesDrop','bambooSnap','bambooRustle1','bambooRustle2']);
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
 function soften(distance,near,far){
  const t=clamp((distance-near)/(far-near));
@@ -214,10 +266,14 @@ class Player {
   if(this.seen.has(id)||waitForBuffer&&!this.buffers[cue])return false;
   this.seen.add(id);
   if(this.seen.size>512)this.seen.delete(this.seen.values().next().value);
-  if(!this.active||this.ctx?.state!=='running'||!this.buffers[cue]||this.settings.master===0||
+  if(!this.active||this.ctx?.state!=='running'||this.settings.master===0||
    this.settings[group]===0||this.shots.length>=6||this.shots.length+this.loops.size>=12)return false;
   const mix=position&&spatialMix(this.camera?.(),position);
   if(position&&!mix)return false;
+  if(!this.buffers[cue]){
+   if(!Object.prototype.hasOwnProperty.call(LOCAL_CUES,cue)||!this.ctx.createBuffer)return false;
+   try{this.buffers[cue]=natureBuffer(this.ctx,cue);}catch{return false;}
+  }
   const mixedLevel=mix?level*mix.level:level;
   pan=mix?.pan??pan;
   const source=this.ctx.createBufferSource();
