@@ -963,6 +963,30 @@ assert.equal(getState().individuals.at(-1).active,true);
 importSave(beforeLiveGuest);
 click('[data-tab="friends"]');
 assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster panel (0.8.2)');assert.ok(!win.document.getElementById('page').textContent.includes(' / 5'),'no 5-friend count');
+/* 1.3.164: 기다리는 2세를 목록에서 바로, 또는 한 번에 맞이한다. 포자가 잘 돌면서 열세 마리까지
+   쌓였는데 들이는 길이 자세히 보기 안의 버튼 하나뿐이었다. */
+{
+ const doc=win.document,before=F.clone(getState());
+ const s=getState(),parent=s.individuals[0];
+ for(let i=0;i<2;i++){const kid=F.clone(parent);
+  Object.assign(kid,{id:'kin-qa-'+i,name:'달빛'+i,active:false,generation:2,parentId:parent.id,xp:0,visualStage:0});
+  delete kid.motion;delete kid.walkPlan;delete kid.sporeSac;delete kid.perchTree;s.individuals.push(kid);}
+ win.__qa.update();click('[data-tab="friends"]');
+ const page=doc.getElementById('page');
+ assert.match(page.textContent,/기다리는 친구/,'waiting friends get their own section');
+ assert.match(page.textContent,/포자에서 자란 친구 2명이 기다려요/);
+ assert.equal(doc.querySelectorAll('button.adopt').length,2,'every waiting friend has its own button');
+ assert.ok(!page.textContent.includes('친구들 화면에서 정원에 들일 수 있어요'),'the old signpost tail is gone');
+ click('[data-action="adopt"][data-id="kin-qa-0"]');
+ assert.equal(getState().individuals.find(p=>p.id==='kin-qa-0').active,true,'the list button brings one in');
+ assert.equal(doc.querySelectorAll('button.adopt').length,1);
+ click('[data-action="adopt-all"]');
+ assert.equal(getState().individuals.filter(p=>p.id.startsWith('kin-qa-')&&!p.active).length,0,'none left waiting');
+ assert.match(doc.getElementById('toast').textContent,/1명을 맞이했어요/);
+ assert.equal(doc.querySelector('[data-action="adopt-all"]'),null,'the bulk button leaves with the last waiting kin');
+ F.valid(getState());
+ importSave(before);
+}
 // A guest arrival updates the current page, and the message opens the right scene.
 {
  const doc=win.document,q=sel=>doc.querySelector(sel),snapshot=F.clone(getState());
