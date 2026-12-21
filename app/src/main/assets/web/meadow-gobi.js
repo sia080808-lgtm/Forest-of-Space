@@ -90,7 +90,9 @@ function wetness(s,q,basins){
  const soil=clamp((s.climate.H-48)/48)*.54;
  const rainfall=Env.precipitation(s,'rain')*.48;
  const recent=clamp(1-(s.worldTick-(s.weather.lastRainEnd??-9999))/360)*.23;
- const frozen=Puddles.frozen(s);
+ /* 1.3.165: 땅이 젖었는지는 그 자리의 웅덩이를 본다. 남쪽 웅덩이가 겨울에도 물이면 그 둘레 흙도
+    마르지 않는다. 흙 자체가 어는지(soilFrozen)는 바람들판 북쪽 기준 그대로 둔다. */
+ const frozen=Puddles.frozen(s,q);
  const bank=frozen&&!thawedRim(s)?0:basins.reduce((best,z)=>
   Math.max(best,clamp(1-dist(q,z)/.48)*Math.sqrt(z.water/z.capacity)*.83),0);
  return clamp(soil+rainfall+recent+bank*(frozen?.38:1));

@@ -19,8 +19,13 @@ const records=s=>s.world?.meadowPuddles??defaults;
 const active=s=>World.areaOpen(s,'meadow')?records(s):[];
 const find=(s,id)=>active(s).find(p=>p.id===id);
 const isId=id=>typeof id==='string'&&id.startsWith('meadow-puddle-');
-const frozen=s=>World.streamIce(s)>=FREEZE_LIMIT;
-const liquid=(s,id)=>{const p=find(s,id);return p?.water>0&&!frozen(s)?p:null;};
+/* 1.3.165 (user: "바람들판 웅덩이는 안 언다고 해야하나? 위도가 내려갈 수록 따듯해지니까?"):
+   웅덩이는 시냇가 얼음을 그대로 복사했다. 제 자리가 네 도 가까이 따뜻한 남쪽 웅덩이도 시냇가가
+   얼면 같이 얼었다. 이제 겨울 진행도(시냇가 얼음)에 그 자리의 두께를 곱한다. 포근한 겨울에는
+   남쪽 웅덩이가 물로 남고, 서늘한 겨울에는 바람들판도 예외 없이 언다. 자리를 넘기지 않으면
+   위도를 보지 않으므로 전과 같다. */
+const frozen=(s,p)=>World.streamIce(s)*World.iceDepth(s,p)>=FREEZE_LIMIT;
+const liquid=(s,id)=>{const p=find(s,id);return p?.water>0&&!frozen(s,p)?p:null;};
 const total=s=>s.world?.meadowPuddles?.reduce((sum,p)=>sum+p.water,0)??0;
 
 function trailX(y){

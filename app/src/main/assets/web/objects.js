@@ -1150,7 +1150,7 @@ function areaConditions(s,p){
  if(basin?.water>=.5)resource('water',site,Math.min(basin.water,2),{x:site.drinkX,y:site.drinkY});
  if(World.liquidLake(s))areas.lakeshore.water=2;
  for(const z of dep('skills').puddles(s))if(z.W>=.5)resource('water',z,Math.min(z.W,2));
- if(!MeadowPuddles.frozen(s))for(const z of MeadowPuddles.active(s))if(z.water>=.35)
+ for(const z of MeadowPuddles.active(s))if(z.water>=.35&&!MeadowPuddles.frozen(s,z))
   resource('water',z,Math.min(z.water,2),{x:z.x,y:z.y+z.ry+.08});
  for(const z of [...patchesOf(s,'litter'),...L.piles(s),...Gobi.piles(s),...Bamboo.liveShoots(s),...Bamboo.logs(s)])if(z.U>eps&&z.W<=1)
   resource('food',z,Math.min(2,z.U/(feedingRate(p)*20)),isLog(z.id)?Bamboo.compostSpot(z):{x:z.x+.13,y:z.y+.03});
@@ -2289,8 +2289,8 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
   if(basin?.water>=.5&&(!forced||forced===site.id))pools.push({id:site.id,x:site.drinkX,y:site.drinkY});
   if(!forced&&Bamboo.inside(p))pools.push(...Decor.basins(s).filter(q=>q.water>=.25&&Decor.distance(p,q)<.95));
  }
- if(!forced&&p.y>=World.SOUTH_STREAM.end-.10&&!MeadowPuddles.frozen(s))
-  pools.push(...MeadowPuddles.active(s).filter(d=>d.water>=.35&&(resident||Space.distance(p,d)<.68)));
+ if(!forced&&p.y>=World.SOUTH_STREAM.end-.10)
+  pools.push(...MeadowPuddles.active(s).filter(d=>d.water>=.35&&!MeadowPuddles.frozen(s,d)&&(resident||Space.distance(p,d)<.68)));
  const sites=pools.flatMap(d=>{
   const meadow=MeadowPuddles.isId(d.id);
   if(Decor.typeOf(d.id)===Decor.BASIN)return Decor.banks(d).map(point=>({id:d.id,point,bowl:true}));
