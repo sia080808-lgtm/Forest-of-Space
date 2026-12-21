@@ -6978,8 +6978,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawBambooAir(c,w,h,s,view);
   this.classicWind(c,base,w,h,s,cal);
   this.petalsFromBranch(c,base);this.shelterDebug();c.restore();
-  if(this.firstMorning)globalThis.ForestFirstMorning?.foreground(this,c,s);
   ForestEffects.rain(c,s,this.vw,this.vh,phase);
   ForestEffects.snowfall(c,s,this.vw,this.vh,phase);
+  if(this.firstMorning)globalThis.ForestFirstMorning?.foreground(this,c,s);
  }
 }
