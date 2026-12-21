@@ -627,8 +627,11 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const status=Vit.photoStatus(p);
   if(held!==p.id&&!p.mounted)Vit.loseConditionEnergy(p,status);
   if(!photosynthesis.xp||status.halted)continue;
-  if(perched&&Rec.growSpore(p,photosynthesis))
-   event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id});
+  if(perched&&Rec.growSpore(p,photosynthesis)){
+   const tree=Trees.active(s).find(t=>t.id===p.perchTree);
+   const site=tree?Trees.perchSeat(tree,p):p;
+   event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id,sporeSite:{x:site.x,y:site.y,tree:p.perchTree}});
+  }
   if(still)p.motion.photosynthesizing=true;
   if(status.cause)continue;
   Vit.awardPhotoGrowth(p,photosynthesis.xp);

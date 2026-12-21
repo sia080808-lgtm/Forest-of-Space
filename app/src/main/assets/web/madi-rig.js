@@ -222,7 +222,7 @@
         ...body, x: -2.8 * tuck, y: body.y + 1.3 * tuck,
         w: mix(21, body.w, reveal), h: mix(12, body.h, reveal)
       });
-      bodyCover?.(ctx);
+      bodyCover?.(ctx,reveal);
     }
     const eyes = layers.eyes;
     paint(ctx, art.eyes, {

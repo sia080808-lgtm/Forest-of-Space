@@ -164,6 +164,11 @@ function drawLocal(c,a,opt={}){
  };
  if(opt.cover){paint('base');opt.cover();paint('leaves');}
  else paint();
+ if(opt.sporeSprout){
+  c.save();bodyPose(c,p,opt.sit||0);c.translate(...ANCHOR);
+  opt.sporeSprout(c,{x:0,y:(124-1065.9)/K,scale:K});
+  c.restore();
+ }
  if(opt.crownSprout){
   c.save();bodyPose(c,p,opt.sit||0);c.translate(...ANCHOR);
   const rigUnits=HEIGHT/(RIDLEY_H*SIZE);c.scale(rigUnits,rigUnits);

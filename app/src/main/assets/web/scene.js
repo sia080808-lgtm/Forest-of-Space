@@ -249,11 +249,14 @@ const PERCH_COVER=Object.freeze({
  duri:[-15,-14,31,24],jureong:[-23,-13,48,23],neolbi:[-25,-22,51,34],
  superbum:[-21,-23,43,37],maria:[-15,-16,31,25],dico:[-13,-20,28,33]
 });
-// Crown root x, y and stalk height, in fractions of the standard rig.
+// Root in the 1254-unit rig, capsule width, rotation, and vertical fit.
 const SPORE_SAC_CROWN=Object.freeze({
- ridley:[.025,-.41,.39],bonbon:[.045,-.42,.37],bosong:[0,-.44,.48],duri:[0,-.42,.46],
- jureong:[0,0,.48],neolbi:[.02,-.67,.42],superbum:[0,-.89,.48],maria:[.02,-.53,.46],dico:[0,-.59,.46]
+ ridley:[548,455,276,-.43,.91],bonbon:[690,490,266,-.16,.90],neolbi:[615,-138,361,.32,1],
+ bosong:[640,435,242,-.04,.88],jureong:[582,555,300,.86,.95],duri:[612,-67,319,.29,.94],
+ superbum:[627,124,374,.89,.95],maria:[646,378,268,.83,.93],dico:[627,710,255,.57,.87],
+ madi:[540,577,314,.78,.90]
 });
+const SPORE_VISUAL_SECONDS=8;
 // Loose canopy washes in the same warm ink as the roots.
 const TREE_SHADOWS=Object.freeze({
  cherry:{crown:[[.30,.49,.20,.23,.66],[.57,.54,.25,.20,.82],[.73,.62,.16,.19,.36]],opacity:.17},
@@ -2145,7 +2148,10 @@ class ForestScene {
  dimmed(c,fn){const T=c.getTransform(),pts=[[-450,-1000],[1700,-1000],[-450,1350],[1700,1350]].map(([u,v])=>[T.a*u+T.c*v+T.e,T.b*u+T.d*v+T.f]);
   const W=this.canvas.width,H=this.canvas.height,bx=Math.max(0,Math.floor(Math.min(...pts.map(q=>q[0])))),by=Math.max(0,Math.floor(Math.min(...pts.map(q=>q[1])))),bw=Math.min(W,Math.ceil(Math.max(...pts.map(q=>q[0]))))-bx,bh=Math.min(H,Math.ceil(Math.max(...pts.map(q=>q[1]))))-by;if(bw<=0||bh<=0)return;
   const buf=this.dimBuf??=document.createElement('canvas');if(buf.width<bw||buf.height<bh){buf.width=Math.max(buf.width,bw);buf.height=Math.max(buf.height,bh);}const o=buf.getContext('2d');o.setTransform(1,0,0,1,0,0);o.globalCompositeOperation='source-over';o.globalAlpha=1;o.clearRect(0,0,bw,bh);
-  o.setTransform(T.a,T.b,T.c,T.d,T.e-bx,T.f-by);fn(o);o.setTransform(1,0,0,1,0,0);o.globalCompositeOperation='source-atop';o.globalAlpha=1;o.fillStyle='rgba(0,0,0,.14)';o.fillRect(0,0,bw,bh);o.globalCompositeOperation='source-over';
+  o.setTransform(T.a,T.b,T.c,T.d,T.e-bx,T.f-by);
+  this.dimOrigin={x:bx,y:by};
+  try{fn(o);}finally{this.dimOrigin=null;}
+  o.setTransform(1,0,0,1,0,0);o.globalCompositeOperation='source-atop';o.globalAlpha=1;o.fillStyle='rgba(0,0,0,.14)';o.fillRect(0,0,bw,bh);o.globalCompositeOperation='source-over';
   c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(buf,0,0,bw,bh,bx,by,bw,bh);c.restore();}
  // The selection ring shares world lighting with the friend.
  selectionRing(p,pos,phase){const c=this.ctx,s=this.state(),k=this.petSize(p)/48,x=pos.x*this.w,y=pos.y*this.h+1.5*k,rx=21*k,ry=6.6*k,light=Forest.Environment.lighting?.(s)?.brightness||1,boost=Math.min(1.6,1/Math.max(.58,light)),pulse=s.settings.reducedMotion?.5:.5+.5*Math.sin(phase*2.4),a=v=>Math.min(1,v*boost);this.ringPass={x,y,rx,ry,lw:Math.max(1,k*.8),pulse,light};
@@ -2566,12 +2572,17 @@ class ForestScene {
     ['idle','photo','rest','bask'].includes(kind)&&!p.objectTask&&!p.stroll?.shelf&&!p.stroll?.perch&&!RX;
   }
   // The body-cover pass sits behind the front foliage for every species.
-  const hasSpore=Forest.Recruitment.hasSporeSac(p);
-  const crownSprout=hasSpore&&['jureong','superbum'].includes(p.species)?ctx=>this.drawSporeSac(ctx,p,48,0,0):undefined;
-  const sporeBehindLeaves=hasSpore&&!crownSprout;
-  const bodyCover=sphagnum>0||sporeBehindLeaves?ctx=>{
+  const release=this.sporeReleases?.get(p.id);
+  const spore=release?(release.age<1.4?2:3):Forest.Recruitment.hasSporeSac(p)?(p.sporeSeconds>=45?1:0):null;
+  const paintSpore=spore===null?undefined:(ctx,anchor)=>this.drawSporeSac(ctx,p,spore,release,anchor);
+  const followsRig=['maria','dico','superbum','neolbi'].includes(p.species);
+  const behindHood=p.species==='madi'&&paintSpore;
+  const sporeLayer=paintSpore&&!followsRig&&!behindHood?(ctx,drawBody)=>{
+   paintSpore(ctx,{part:'base'});drawBody();paintSpore(ctx,{part:'bud'});
+  }:undefined;
+  const bodyCover=sphagnum>0||behindHood?(ctx,reveal)=>{
    if(sphagnum>0)this.drawPerchSphagnum(ctx,p,sphagnum);
-   if(sporeBehindLeaves)this.drawSporeSac(ctx,p);
+   if(behindHood)paintSpore(ctx,{hoodReveal:reveal});
   }:undefined;
   // Common intact-body renderer for every current and future character.
   c.save();c.scale(size/1254,size/1254);c.translate(-627,-1065.9);
@@ -2671,7 +2682,7 @@ class ForestScene {
    }
    const sit=skate?.crouch??(v.sit>0||sitTo?v.sitK:undefined);
    const go=cx=>ForestRig.draw(cx,this.assets,{...rigOpt,sit,litterCalendar:petalLitter,
-    bodyCover,crownSprout,beforeFronds,dicoYoyo,passPetal:gesture?.passPetal});
+    bodyCover,sporeLayer,sporeSprout:followsRig?paintSpore:undefined,beforeFronds,dicoYoyo,passPetal:gesture?.passPetal});
    if(!held&&this.drawingPicks){
     const shape={...rigOpt,sit,litterCalendar:petalLitter,onHood:rigOpt.deferFront?()=>true:undefined,
      tap:undefined,baskGlow:false,dicoYoyo};
@@ -3751,38 +3762,92 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const shear=wind.breezeShear(pose)+wind.distantShear(pose);
   return facing*shear*(branch.y-tree.y)*this.h/this.w;
  }
- drawSporeSac(c,p,size=1254,originX=627,originY=1065.9){
-  const [x,y,height]=SPORE_SAC_CROWN[p.species]||SPORE_SAC_CROWN.ridley;
-  const scale=size*.062,ripe=p.sporeSeconds===Forest.Recruitment.SPORE_SECONDS;
-  const seated=originX===0,corona=p.species==='jureong';
-  const tipX=size*(corona?-.10:seated?.045:.11),tipY=-size*height;
+ drawSporeSac(c,p,stage,release,anchor){
+  const art=this.assets.sporeCapsules;
+  if(!art)return;
+  const [x,y,rigWidth,tilt,fit]=SPORE_SAC_CROWN[p.species]||SPORE_SAC_CROWN.ridley;
+  const scale=anchor?.scale??1,width=rigWidth/scale,height=width*80/96*fit;
   c.save();
-  c.translate(originX+x*size,originY+y*size);
-  if(seated){
-   c.fillStyle='rgba(83,85,51,.36)';
-   c.beginPath();c.ellipse(0,size*.008,size*.033,size*.012,-.12,0,Math.PI*2);c.fill();
+  c.translate(anchor?.x??x,anchor?.y??y);
+  if(p.species==='madi'){
+   // This pass sits below the forward hood. Its lower edge hides the stem root.
+   const rise=(191+146*(anchor?.hoodReveal??0))/scale;
+   c.strokeStyle='#86824e';c.lineWidth=28/scale;c.lineCap='round';
+   c.beginPath();c.moveTo(0,-rise+12/scale);c.quadraticCurveTo(-18/scale,-rise*.39,9/scale,26/scale);c.stroke();
+   c.translate(0,-rise);
   }
-  c.strokeStyle='#777b52';c.lineWidth=size*.023;c.lineCap='round';
-  c.beginPath();c.moveTo(0,0);
-  c.bezierCurveTo(-size*(corona?.19:.045),tipY*.36,tipX*(corona?1.25:.32),tipY*.78,tipX,tipY);
-  c.stroke();
-  c.translate(tipX,tipY);
-  c.scale(scale,scale);
-  c.rotate(.28);
-  // The three capsules cluster around the tip of the stalk.
-  const wash=c.createLinearGradient(-.45,-1.62,.42,.36);
-  wash.addColorStop(0,ripe?'#d4b386':'#d8c69c');
-  wash.addColorStop(.56,ripe?'#b28f66':'#b5a47b');
-  wash.addColorStop(1,ripe?'#846947':'#8b805e');
-  c.fillStyle=ripe?'#ac8b66':'#a69b75';
-  c.beginPath();c.ellipse(.74,-.82,.55,.73,.44,0,Math.PI*2);c.fill();
-  c.fillStyle=wash;
-  c.beginPath();c.moveTo(-.63,-.15);c.bezierCurveTo(-1.13,-.53,-.94,-1.52,-.4,-1.66);
-  c.bezierCurveTo(.27,-1.83,.58,-1.26,.43,-.63);c.bezierCurveTo(.31,-.13,-.11,.21,-.63,-.15);
-  c.fill();
-  c.fillStyle=ripe?'#c9a677':'#c8b787';
-  c.beginPath();c.ellipse(.34,.02,.42,.48,-.32,0,Math.PI*2);c.fill();
+  c.rotate(tilt);
+  const left=-width*87/96,top=-height*76/80;
+  if(anchor?.part){
+   const split=top+height*.80;
+   c.beginPath();
+   if(anchor.part==='base')c.rect(left,split,width,height*.20);
+   else c.rect(left,top,width,height*.80);
+   c.clip();
+  }
+  c.drawImage(art,stage*96,0,96,80,left,top,width,height);
+  const dim=c.canvas===this.dimBuf?this.dimOrigin:null;
+  if(release&&!release.start&&anchor?.part!=='base'&&(c===this.ctx||dim)){
+   const m=c.getTransform(),d=this.canvas.width/this.vw;
+   const px=left+width*.16,py=top+height*.28;
+   release.start=this.camera.world((m.a*px+m.c*py+m.e+(dim?.x??0))/d,(m.b*px+m.d*py+m.f+(dim?.y??0))/d);
+  }
   c.restore();
+ }
+ prepareSporeReleases(s){
+  const fraction=Math.max(0,Math.min(1,this.phase-(this.tickAt??this.phase)));
+  const next=new Map();
+  for(const event of s.events??[]){
+   const age=s.worldTick+fraction-event.tick;
+   if(event.type!=='spore'||event.tick<=(this.silentTick??-1)||age<0||age>=SPORE_VISUAL_SECONDS)continue;
+   const previous=this.sporeReleases?.get(event.individual);
+   const pet=s.individuals.find(p=>p.id===event.individual);
+   if(!pet)continue;
+   if(previous?.id===event.id){
+    next.set(pet.id,{...previous,age,stored:pet.sporeStored});
+    continue;
+   }
+   const site=event.sporeSite??pet;
+   const tree=Forest.Trees.active(s).find(t=>t.id===(site.tree??pet.perchTree));
+   const bark=tree??site;
+   const log=globalThis.ForestCreekNeighbors.sites(s).find(q=>q.id==='creek-moss-log'&&Math.hypot(q.x-bark.x,1.6*(q.y-bark.y))<.28);
+   const landing=log?{x:log.x-12/this.w,y:log.y-11/this.h}:
+    {x:bark.x-11/this.w,y:bark.y+2/this.h};
+   next.set(pet.id,{id:event.id,age,site,landing,start:null,stored:pet.sporeStored});
+  }
+  this.sporeReleases=next;
+ }
+ paintSporeReleases(c,s){
+  for(const {age,site,landing,start,stored} of this.sporeReleases?.values()??[]){
+   const x=landing.x*this.w,y=landing.y*this.h;
+   if(age<2.5&&!s.settings.reducedMotion){
+    c.save();
+    const alpha=c.globalAlpha;
+    const from=start??{x:site.x-12/this.w,y:site.y-25/this.h};
+    const a=from.x*this.w,b=from.y*this.h;
+    for(let i=0;i<24;i++){
+     const n=(i*67+11)%113/113,r=(i*47+19)%127/127,t=(age-i*.045)/(1.27+r*.68);
+     if(t<0||t>1)continue;
+     const scatter=Math.sin(Math.PI*t);
+     c.globalAlpha=alpha*(.21+n*.19)*scatter;
+     c.fillStyle=i%3?'#b18a59':'#ead0a0';
+     c.beginPath();c.ellipse(a+(x-a)*t+(n-.5)*14*scatter,b+(y-b)*t-8*scatter+(r-.5)*13*scatter,
+      .47+n*.63,.39+r*.36,0,0,Math.PI*2);c.fill();
+    }
+    c.restore();
+   }
+   if(stored||age<2.4)continue;
+   const grow=s.settings.reducedMotion?1:Math.min(1,(age-2.4)/1.5);
+   c.save();c.translate(x,y);c.globalAlpha*=Math.min(1,(SPORE_VISUAL_SECONDS-age)/1.15);
+   c.scale(grow,grow);
+   c.strokeStyle='#77874d';c.lineWidth=.85;
+   c.beginPath();c.moveTo(-7,0);c.quadraticCurveTo(-4,2,-2,.2);c.lineTo(-5,-1.3);
+   c.moveTo(-2,.2);c.quadraticCurveTo(-1,1.2,3,.1);
+   c.moveTo(-2,.2);c.quadraticCurveTo(-3,-3,-.6,-6.4);c.stroke();
+   c.fillStyle='#8d9c57';
+   c.beginPath();c.moveTo(-.6,-6.3);c.bezierCurveTo(-3.5,-8.7,.5,-11,4.9,-9.8);
+   c.bezierCurveTo(3.2,-7,2,-5.7,-.6,-6.3);c.fill();c.restore();
+  }
  }
  drawPerchSphagnum(c,p,amount){
   const art=this.assets.cherrySphagnum;
@@ -5979,6 +6044,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  }
  drawWorld(seconds){this.hoodPasses=[];const s=this.state(),c=this.ctx,w=this.w,h=this.h,phase=s.settings.reducedMotion?0:this.phase;
   if(this.tick!==s.worldTick){this.tick=s.worldTick;this.tickAt=this.phase;}
+  this.prepareSporeReleases(s);
   const moment=this.inspector?.momentFrame;
   const fraction=moment?this.inspector.fraction:Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
   const W=Forest.World,cal=this.cal(),wb=this.syncWorld(),visibleBounds=W.viewBounds(s),ownedBounds=W.bounds(s);
@@ -6789,6 +6855,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else if(!this.inspector&&!this.editing&&!this.streamPreview?.active)
     this.drawLookMarker(c,this.destinationMark.point,1-(this.destinationMark.until-this.phase)/3);
   }
+  this.paintSporeReleases(c,s);
   this.drawBambooAir(c,w,h,s,view);
   this.classicWind(c,base,w,h,s,cal);
   this.petalsFromBranch(c,base);this.shelterDebug();c.restore();
