@@ -7,7 +7,7 @@ const Bamboo=()=>typeof module==='object'?require('./bamboo-grove.js'):globalThi
 const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills',trees:'ForestTrees',shelter:'ForestShelter',vitals:'ForestVitals',traits:'ForestTraits','compost-bundle':'ForestCompostBundle'}[n]];
 // 0.7.0 넓은 숲: 6x5 sectors over the forest's walkable ground (cells about as big as the old 4x3 garden cells); the floor
 // leaf cap grows with the area (40 -> 90). Old saves are re-sectored once on load (grid 2), see regrid().
-const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2,AREA_MAX=6,DRY_WAIT=600;
+const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2,AREA_MAX=6,DRY_WAIT=1200;
 // 1.3.145: 바닥 상한도 생활권 하나였을 때의 값이라, 하루 낙엽을 늘려도 90장에서 막혔다.
 // 열린 생활권 수에 맞춰 늘린다. 저장 검증은 지역을 닫아도 열리도록 최대치로 본다.
 const cap=s=>Math.round(LCAP*(Obj().leafScale?.(s)??1));
@@ -300,8 +300,10 @@ function decompose(s){
    치운다. 그래서 30게임일에 더미가 66개까지 쌓이고, 숲의 거름이 평균 1.5씩 흩어져 어느 더미도
    한 끼가 되지 못했다(가장 큰 더미도 8.8). 다 삭은 더미의 거름은 가까운 낙엽 자리에 모이고,
    비워진 더미는 tidy가 치운다. 낙엽 자리가 모두 보관 중이면 흙으로 스며든다.
-   낙엽이 삭자마자 거름이 흘러가지는 않으므로 반나절(DRY_WAIT)을 기다린다. 그동안 윌링키는
-   그 더미에서 도시락을 쌀 수 있고, 친구도 먹으러 올 수 있다. */
+   낙엽이 삭자마자 거름이 흘러가지는 않으므로 하루(DRY_WAIT)를 기다린다. 그동안 윌링키는
+   그 더미에서 도시락을 쌀 수 있고, 친구도 먹으러 올 수 있다. 반나절로 잡았을 때는 아직 쓸 수 있는
+   거름까지 너무 빨리 쓸어 담아 30게임일 측정에서 물 적정 밖 5.1%·밥 6.7%였고, 하루로 늘리자
+   3.0%·2.5%가 됐다. */
 function drain(s){
  const o=s.objects,bedList=beds(s);
  for(const p of piles(s)){
