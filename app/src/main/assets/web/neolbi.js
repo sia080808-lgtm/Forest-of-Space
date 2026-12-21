@@ -1,6 +1,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestNeolbi=api;})(globalThis,function(){
 'use strict';
 const SIZE=1.5;
+const RIG_SCALE=1254/64*SIZE*.24;
 const Motion=typeof module==='object'?require('./neolbi-motion.js'):globalThis.ForestNeolbiMotion;
 const Leaf=typeof module==='object'?require('./leaf-state.js'):globalThis.ForestLeafState;
 const files={neolbiRear:'assets/forest/neolbi/final/01-rear-leaf.png',neolbiLegs:'assets/forest/neolbi/final/02-legs.png',neolbiBody:'assets/forest/neolbi/final/03-body.png',neolbiEyes:'assets/forest/neolbi/final/04-eyes.png',neolbiFront:'assets/forest/neolbi/final/05-front-leaf.png',neolbiCanopy:'assets/forest/neolbi/final/canopy-shade.png',neolbiRainCanopy:'assets/forest/neolbi/final/canopy-rain.png'};
@@ -34,6 +35,8 @@ function drawLocal(c,a,opt={}){
  const raw=opt.clip||opt.kind;const kind=raw==='idle'&&!(opt.canopy>0)&&((opt.phase||0)%18)<5?'hoodpeek':raw;
  const p=Motion.pose(kind,opt.phase||0,opt),t=opt.reduced?0:opt.phase||0;
  const leafTilt=opt.leafTilt||0,dr=opt.droop||0,sit=((opt.sit||0)+dr*.6)*16;if(dr){p.front=(p.front||0)+.2*dr;}c.save();c.translate(0,p.bob+p.sink+sit);c.translate(127,164);c.rotate(p.body);c.translate(-127,-164);
+ const spore=opt.sporeSprout&&((part)=>opt.sporeSprout(c,{x:127+(615-627)/RIG_SCALE,y:192+(-138-1065.9)/RIG_SCALE,scale:RIG_SCALE,part}));
+ spore?.('base');
  const leafFilter=!(opt.wetFilm||opt.damage)?c.filter:(c.filter&&c.filter!=='none'?c.filter+' ':'')+'brightness('+(1-.10*(opt.wetFilm||0))+') saturate('+(1-.22*Math.min(1,(opt.damage||0)/30))+')';p.front=Math.min(21*Math.PI/180,p.front+(!p.open?.06*Math.min(1,(opt.burden||0)/40):0));c.save();c.filter=leafFilter;turn(c,Leaf.texture(a.neolbiRear,'neolbiRear',opt.leafState),140,73,p.rear+leafTilt*.42,opt.snow||0);c.restore();
  for(let j=0;j<2;j++){const x=j?181:89;c.save();opt.tap?.(c,j?1:-1,x,192,176);c.translate(0,-sit);c.translate(x,177);c.rotate(j?p.right:p.left);c.translate(-x,-177);c.drawImage(a.neolbiLegs,j?510:0,0,510,832,j?127.5:0,0,127.5,208);c.restore();}
  c.drawImage(a.neolbiBody,0,0,255,208);
@@ -46,8 +49,8 @@ function drawLocal(c,a,opt={}){
  const deferred=p.open>0&&opt.deferFront&&typeof opt.onHood==='function'&&opt.onHood(c.getTransform());
  if(!deferred){if(p.open>0)front(c,p.rain?a.neolbiRainCanopy:a.neolbiCanopy,p.open,opt.leafState,opt.snow);else Leaf.draw(c,a.neolbiFront,'neolbiFront',opt.leafState,0,0,255,208,opt.snow);surface(c,p.open,opt.wetFilm||0,t,opt.rain,opt.reduced);}
  if(p.prop&&opt.hasProp&&a.terrain)c.drawImage(a.terrain,733,689,132,68,40,122,35,18);
- c.restore();c.restore();return p;
+ c.restore();spore?.('bud');c.restore();return p;
 }
-function draw(c,a,opt={}){c.save();c.translate(627,1065.9);c.scale(1254/64*SIZE*.24,1254/64*SIZE*.24);c.translate(-127,-192);drawLocal(c,a,opt);c.restore();}
+function draw(c,a,opt={}){c.save();c.translate(627,1065.9);c.scale(RIG_SCALE,RIG_SCALE);c.translate(-127,-192);drawLocal(c,a,opt);c.restore();}
 return {SIZE,files,growth,geometry,covers,canFit,barrier,draw,drawLocal,front,surface,Motion};
 });

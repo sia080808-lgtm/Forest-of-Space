@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.159', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.160', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -627,8 +627,11 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const status=Vit.photoStatus(p);
   if(held!==p.id&&!p.mounted)Vit.loseConditionEnergy(p,status);
   if(!photosynthesis.xp||status.halted)continue;
-  if(perched&&Rec.growSpore(p,photosynthesis))
-   event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id});
+  if(perched&&Rec.growSpore(p,photosynthesis)){
+   const tree=Trees.active(s).find(t=>t.id===p.perchTree);
+   const site=tree?Trees.perchSeat(tree,p):p;
+   event(s,'spore',p.name+'의 포자가 여물었어요.',{individual:p.id,sporeSite:{x:site.x,y:site.y,tree:p.perchTree}});
+  }
   if(still)p.motion.photosynthesizing=true;
   if(status.cause)continue;
   Vit.awardPhotoGrowth(p,photosynthesis.xp);
