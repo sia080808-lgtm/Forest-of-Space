@@ -135,3 +135,27 @@ test('autumn wind deposits a loose leaf in a real rock wake while preserving the
  F.layout(s,{rock:{x:.72,y:1.76}});
  a.equal(L.leaves(s)[0].drift,undefined);
 });
+
+test('1.3.163 다 삭은 더미는 하루 뒤 거름을 낙엽 자리로 보내고 사라진다; 그릇은 열린 땅만큼 넓어진다',()=>{
+ const s=game(11);const bed=O.patch(s,'litter');
+ // 숲 전체가 담는 낙엽·거름은 열린 땅 수를 따른다(낙엽 자리 하나의 용량은 그대로).
+ a.equal(O.litterCap(s),O.capacity(s,'litter')*O.leafScale(s));
+ // 낱잎이 다 삭고 거름만 남은 더미.
+ const q={x:.41,y:.411};
+ s.objects.litter.piles.push({id:'pile:90',sector:L.sectorOf(q),...q,born:0,O:0,U:6,S:50,cap:100,W:0,playBoostUntil:0});
+ s.objects.litter.nextPile=91;
+ const base=O.storedLeaf(s),bedStart=bed.U;
+ F.valid(s);
+ let peak=bedStart;
+ const run=n=>{for(let i=0;i<n&&L.pile(s,'pile:90');i++){s.objects.arrivedToday=s.objects.dayQuota;F.step(s);peak=Math.max(peak,bed.U);}};
+ // 반나절 동안은 그대로 둔다 — 그 사이 윌링키가 도시락을 싸고 친구도 먹으러 올 수 있다.
+ run(1100);
+ const held=L.pile(s,'pile:90');
+ a.ok(held&&held.U>5.9,'하루가 지나기 전에는 거름이 그대로다: '+held?.U);
+ // 그 뒤로는 거름이 가까운 낙엽 자리로 흘러가고, 비워진 더미는 사라진다.
+ run(5000);
+ a.ok(!L.pile(s,'pile:90'),'비워진 더미는 사라진다');
+ a.ok(peak>bedStart+2,'낙엽 자리에 거름이 모인다: '+peak+' <- '+bedStart);
+ near(balance(s,base),0);
+ F.valid(s);
+});
