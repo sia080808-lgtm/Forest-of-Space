@@ -326,3 +326,35 @@ test('LN-19 1.3.158 친구 기록이 가득하면 포자를 보관한 채 기다
  assert.equal(F.migrate(F.clone(s)).individuals[0].sporeStored,true);  // 저장을 다시 열어도 보관한 포자가 남는다
  F.valid(s);
 });
+
+test('LN-20 1.3.162 포자를 다 쓴 친구는 기다리는 친구에게 나무 자리를 내준다',()=>{
+ const Trees=F.Trees,id='cherry-1';
+ const s=start(18);
+ F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7400;
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ F.layout(s,{[id]:{x:1.65,y:1.58}});
+ const p=s.individuals[0];
+ Object.assign(p,{x:1.51,y:1.67,visualStage:2,xp:45,B:50,nutrition:50,energy:70,action:'wander',nextObjectChoice:0});
+ s.environment.windTarget=8;
+ // 두 번째 친구도 다 자랐고 포자낭을 들고 있다 — 나무는 하나뿐이다.
+ const mate={...F.clone(p),id:'mate',x:1.48,y:1.70,perchTree:undefined,stroll:undefined,sporeSac:undefined};
+ const partnerA={...F.clone(p),id:'pouch-a',active:false,perchTree:undefined,stroll:undefined};
+ const partnerB={...F.clone(p),id:'pouch-b',active:false,perchTree:undefined,stroll:undefined};
+ s.individuals.push(mate,partnerA,partnerB);
+ p.sporeSac=partnerA.id;mate.sporeSac=partnerB.id;
+ F.step(s);
+ assert.equal(p.perchTree,id);                   // 먼저 온 친구가 자리를 잡는다
+ assert.equal(mate.perchTree,undefined);         // 나무가 하나라 둘째는 기다린다
+ p.sporeSeconds=R.SPORE_SECONDS;                 // 첫 친구의 포자가 다 여문다
+ F.step(s);
+ assert.equal(R.hasSporeSac(p),false);
+ assert.equal(p.perchTree,undefined);            // 자리를 내준다
+ assert.equal(mate.perchTree,id);                // 기다리던 친구가 같은 틱에 올라간다
+ F.valid(s);
+ // 아무도 기다리지 않으면 자리를 그대로 쥔다 — 다음 포자를 자기가 쓴다.
+ mate.sporeSeconds=R.SPORE_SECONDS;
+ F.step(s);
+ assert.equal(R.hasSporeSac(mate),false);
+ assert.equal(mate.perchTree,id);
+ F.valid(s);
+});

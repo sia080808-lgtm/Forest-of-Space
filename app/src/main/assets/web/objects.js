@@ -2644,7 +2644,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
    if(seat){
     if(current)release(s,p,'complete');
     delete p.objectWait;p.action='wander';p.target=null;
-    p.stroll={...seat,since:s.worldTick,deadline:s.worldTick+150,linger:32};
+    p.stroll={...seat,since:s.worldTick,deadline:s.worldTick+150,linger:60};
     p.perchAfter=s.worldTick+dep('trees').PERCH_RETURN;p.nextObjectChoice=s.worldTick+5;return;
    }
    if(!current&&visible&&!P.mite&&firstSouthWalk(s,p,n))return;

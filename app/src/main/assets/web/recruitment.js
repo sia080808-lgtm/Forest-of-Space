@@ -310,9 +310,20 @@ function sporeStep(s,Trees,personality,event){
   // 다 여문 포자는 그 자리에서 떨어져 어린 친구가 된다.
   if(p.sporeSeconds===SPORE_SECONDS&&!p.sporeStored)collectSpore(s,p.id);
   // 친구 기록이 가득 차면 포자는 그대로 보관한다(기존 규칙).
-  if(p.sporeStored){if(s.individuals.length<50)germinate(s,p.id,personality,event);continue;}
-  // 포자낭이 맺힌 친구는 자기에게 맞는 빈 나무 가운데 가장 가까운 곳으로 간다.
-  if(!hasSporeSac(p)||p.perchTree)continue;
+  if(p.sporeStored&&s.individuals.length<50)germinate(s,p.id,personality,event);
+ }
+ /* 1.3.162: 포자가 여문 뒤에도 그 친구가 나무 자리를 쥐고 있어, 다른 친구가 포자낭을 맺어도
+    영영 못 올라갔다 — 자리를 지우는 길이 사람이 나무 카드를 누를 때뿐이었다. 친구 여섯·나무
+    한 그루로 30게임일을 돌린 세 판에서 착생해 본 친구가 한두 명뿐이었다. 기다리는 친구가
+    있으면 포자를 다 쓴 친구가 자리를 내준다. 아무도 기다리지 않으면 그대로 둔다. */
+ const waiting=s.individuals.filter(p=>p.active&&!p.mounted&&hasSporeSac(p)&&!p.perchTree);
+ if(waiting.length)for(const p of s.individuals){
+  if(!p.perchTree||hasSporeSac(p)||p.sporeStored||p.stroll?.perch)continue;
+  if(waiting.some(q=>Trees.canAssign(q,p.perchTree)))Trees.assignPerch(s,p.perchTree,null);
+ }
+ // 포자낭이 맺힌 친구는 자기에게 맞는 빈 나무 가운데 가장 가까운 곳으로 간다.
+ for(const p of s.individuals){
+  if(!p.active||p.mounted||p.sporeStored||!hasSporeSac(p)||p.perchTree)continue;
   const taken=new Set(s.individuals.map(q=>q.perchTree).filter(Boolean));
   let best=null,near=Infinity;
   for(const t of Trees.active(s)){
