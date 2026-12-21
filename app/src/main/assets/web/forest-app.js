@@ -244,6 +244,7 @@ function toggleFriendFollow(){
  scene.cameraChanged();
 }
 function findFriend(p,center){
+ scene.firstMorning=null;
  adminOpen=false;
  switchTab('world');
  scene.onSelect('pet',p.id);
@@ -525,7 +526,7 @@ function followToday(action,id){
 /* 0.8.2: one button (user: "두 개로 나누지 말고 한 개 버튼"): in the overview it brings the default scale back, otherwise it shows the whole forest */
 const viewButtons=()=>{const o=!!scene.camera.overview;$('overview').innerHTML=icon(o?'home':'expand');$('overview').setAttribute('aria-label',o?'기본 화면 배율로':'세로 지도 보기');$('overview').title=o?'기본 배율':'세로 지도 보기';};
 scene.onCamera=()=>{viewButtons();syncRegionTrail();};
-scene.onManualCamera=()=>{regionReveal=null;closeOverlap();if(scene.followFrame)releaseFriendFocus();};
+scene.onManualCamera=()=>{scene.firstMorning=null;regionReveal=null;closeOverlap();if(scene.followFrame)releaseFriendFocus();};
 const carry=new ForestCarry($('world'),scene,()=>state,commit,notice);
 const overlapPicker=$('overlap-picker'),overlapOptions=$('overlap-options');
 function closeOverlap(restoreFocus=false){
@@ -735,7 +736,7 @@ function inspectLeafDamage(id){
  const resident=state.individuals.find(p=>p.id===id);
  if(F.Recruitment.canObserveLeaf(state,resident))commit(s=>F.Recruitment.observeLeaf(s,id,F.event));
 }
-scene.onSelect=(kind,id)=>{closeOverlap();closeToday();if(editor&&!facilityDraft){if(kind==='meadow-ruin'){openMeadowRuin();return;}if(kind==='fortress-ruin'){openFortressRuin(id);return;}if(kind==='meadow-puddle'){openMeadowPuddle(id);return;}if(kind==='silvergrass'){openSilvergrass(id);return;}if(kind==='creek-prop'){openCreekProp(id);return;}if(kind==='stream-crossing'){openStreamCrossing(id);return;}}if(kind==='bamboo-bench'){releaseFriendFocus();selected=null;scene.selected=null;patchSelected=id;showCard();return;}if(kind==='trace'){closeCard();notice(ForestHabitatTraces.text(id));return;}if(kind==='pet'&&F.Recruitment.visible(state)?.id===id){closeCard();selected=id;scene.selected=id;showCard();return;}if(kind==='pet'&&adminOpen&&adminOn){/* 1.2.1: tapping a friend picks it without leaving the open tab (보기 · 스킬 범위 stays put) */adminFriend=id;scene.selected=id;adminFocus(id);renderAdmin();return;}if(focusedFriend!==id||kind!=='pet')releaseFriendFocus();if(kind==='pet'){selected=id;patchSelected=null;scene.selected=id;showCard();}else if(editor&&!facilityDraft&&kind==='facility'){editFacility(id,'move');}else if(editor&&!facilityDraft&&(kind==='patch'||kind==='spring')&&!String(id).startsWith('pile')){scene.onMove(id);}else if(kind==='patch'||kind==='spring'||kind==='facility'||kind==='creek-prop'||kind==='stream-crossing'||kind==='meadow-puddle'||kind==='fortress-ruin'){selected=null;scene.selected=null;patchSelected=id;showCard();}else closeCard();};
+scene.onSelect=(kind,id)=>{scene.firstMorning=null;closeOverlap();closeToday();if(editor&&!facilityDraft){if(kind==='meadow-ruin'){openMeadowRuin();return;}if(kind==='fortress-ruin'){openFortressRuin(id);return;}if(kind==='meadow-puddle'){openMeadowPuddle(id);return;}if(kind==='silvergrass'){openSilvergrass(id);return;}if(kind==='creek-prop'){openCreekProp(id);return;}if(kind==='stream-crossing'){openStreamCrossing(id);return;}}if(kind==='bamboo-bench'){releaseFriendFocus();selected=null;scene.selected=null;patchSelected=id;showCard();return;}if(kind==='trace'){closeCard();notice(ForestHabitatTraces.text(id));return;}if(kind==='pet'&&F.Recruitment.visible(state)?.id===id){closeCard();selected=id;scene.selected=id;showCard();return;}if(kind==='pet'&&adminOpen&&adminOn){/* 1.2.1: tapping a friend picks it without leaving the open tab (보기 · 스킬 범위 stays put) */adminFriend=id;scene.selected=id;adminFocus(id);renderAdmin();return;}if(focusedFriend!==id||kind!=='pet')releaseFriendFocus();if(kind==='pet'){selected=id;patchSelected=null;scene.selected=id;showCard();}else if(editor&&!facilityDraft&&kind==='facility'){editFacility(id,'move');}else if(editor&&!facilityDraft&&(kind==='patch'||kind==='spring')&&!String(id).startsWith('pile')){scene.onMove(id);}else if(kind==='patch'||kind==='spring'||kind==='facility'||kind==='creek-prop'||kind==='stream-crossing'||kind==='meadow-puddle'||kind==='fortress-ruin'){selected=null;scene.selected=null;patchSelected=id;showCard();}else closeCard();};
 scene.onMove=id=>{if(editor&&editorMode==='owned')selectManagedObject(id);};
 scene.onPlacementMove=()=>{
  if(moduleBatch)return;
@@ -969,7 +970,8 @@ const slides=new Map(),slideSel=new Set(),slideCls=n=>typeof n.className==='stri
 function slideKey(el){let k='',n=el;while(n&&n!==document.body){if(n.id){k='#'+n.id+k;break;}const c=slideCls(n),par=n.parentElement,i=par?[...par.children].filter(x=>x.tagName===n.tagName&&slideCls(x).join('.')===c.join('.')).indexOf(n):0;k='>'+n.tagName+(c.length?'.'+c.join('.'):'')+':'+i+k;n=par;}return tab+'|'+k;}
 document.addEventListener('scroll',e=>{const el=e.target;if(!(el instanceof Element)||el.scrollWidth<=el.clientWidth+1)return;slides.set(slideKey(el),el.scrollLeft);const c=slideCls(el);slideSel.add(el.tagName.toLowerCase()+(c.length?'.'+c.map(x=>CSS.escape(x)).join('.'):''));},true);
 new MutationObserver(ms=>{if(!slides.size)return;const sel=[...slideSel].join(',');for(const m of ms)for(const nd of m.addedNodes){if(!(nd instanceof Element))continue;for(const el of [...(nd.matches(sel)?[nd]:[]),...nd.querySelectorAll(sel)]){const v=slides.get(slideKey(el));if(v!=null&&el.scrollLeft!==v&&el.scrollWidth>el.clientWidth+1)el.scrollLeft=v;}}}).observe(document.body,{childList:true,subtree:true});
-function switchTab(next){scene.streamPreview?.cancel(false);closeSeasonShot();if(next!==tab){scene.silenceDialogue();liveHabitats.observe(state,0,null);habitatTraces.pause();}if(tab==='visit'&&next!=='visit'){if(state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;clearTimeout(visitTimer);visitReaction=null;}stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=scene.sunlightSeen=state.worldTick;scene.sunlightPulse=null;gainMark.hidden=true;$('sunlight-balance').setAttribute('aria-expanded','false');if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===(next==='detail'?returnPage:next);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();}
+const menuMotion=globalThis.ForestMenuMotion?.(document,()=>state.settings.reducedMotion);
+function switchTab(next){const oldMenu=editor?'decorate':tab;scene.firstMorning=null;scene.streamPreview?.cancel(false);closeSeasonShot();if(next!==tab){scene.silenceDialogue();liveHabitats.observe(state,0,null);habitatTraces.pause();}if(tab==='visit'&&next!=='visit'){if(state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;clearTimeout(visitTimer);visitReaction=null;}stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=scene.sunlightSeen=state.worldTick;scene.sunlightPulse=null;gainMark.hidden=true;$('sunlight-balance').setAttribute('aria-expanded','false');if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===(next==='detail'?returnPage:next);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();menuMotion?.move(oldMenu,next);}
 // 1.2.6: choosing an item on a page (a climate card low in 설정, a friend's switch in 자세히 보기, a 도감 entry) rebuilt the page and
 // sent it back to the top. The same view keeps its scroll; a different tab, 도감 tab or friend starts at the top.
 let pageView='';function renderPage(){const page=$('page'),view=tab+'|'+(tab==='dex'?dex+'|'+(dex==='neighbors'?dexRegion??'':''):'')+'|'+(tab==='friends'?kin:'')+'|'+(tab==='detail'?selected:''),keep=view===pageView?page.scrollTop:0;renderPageNow();pageView=view;page.scrollTop=keep;}
@@ -988,15 +990,16 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
    return wait?'<div class="friend-card waiting"><button class="card-main" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button><button class="adopt" data-action="adopt" data-id="'+escape(x.id)+'">정원에<br>들이기</button></div>'
     :'<button class="friend-card" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button>';};
   page.innerHTML='<h2>함께 지내는 친구</h2><p class="sub">각자의 속도로, 같은 정원에서.</p>'+kinChips
+   +(choosingGuest()?guestChoice():'')
    +'<div class="section-title"><span>정원에서 생활 중</span><span class="badge">'+inGarden.length+'명</span></div>'
    +inGarden.map(x=>friendCard(x,false)).join('')
    +(waiting.length?'<div class="section-title"><span>기다리는 친구</span><span class="badge">'+waiting.length+'명</span></div>'
      +(kinWaiting?'<p class="sub">포자에서 자란 친구 '+kinWaiting+'명이 기다려요.</p><button class="secondary" data-action="adopt-all">모두 맞이하기</button>':'')
      +waiting.map(x=>friendCard(x,true)).join(''):'')
-   +recruitmentPanel();}
+   +(choosingGuest()?'':recruitmentPanel());}
  else if(tab==='detail'){const x=state.individuals.find(x=>x.id===selected)||p;page.innerHTML='<button class="text-button" data-action="detail-back">‹ 돌아가기</button><div class="detail-hero"><img src="'+portrait(x.species)+'" alt="'+speciesName(x)+'"><h2>'+escape(x.name)+' <span class="badge" data-detail-level>Lv.'+F.level(x)+'</span></h2><p class="sub">'+speciesName(x)+' · '+F.SPECIES.find(z=>z[0]===x.species)[3]+'</p></div><div class="panel"><p data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p>'+stats(x)+'<div class="data-grid"><div><small>성장 경험</small><strong data-detail-xp>'+x.xp+' XP</strong></div><div><small>좋아하는 볕</small><strong>'+window.ForestTraits.ofPet(x).light.join('~')+'</strong></div></div>'+hangoutRow(x)+'</div>'+'<div id="spore-detail">'+sporeDetails(x)+'</div>'+hexHtml(x)+skillHtml(x)+traitHtml(x.species,x)+'<p class="sub">낮에 볕을 받아 광합성을 하면 물을 조금 쓰고 기운과 성장 경험을 얻어요. 좋아하는 밝기에서 가장 잘 자라요. 한곳에 머물러 광합성하면 꾸미기에 쓸 햇볕도 모여요.</p><button class="secondary" data-action="rename">별명 바꾸기</button><button class="secondary" data-action="roster" data-id="'+escape(x.id)+'">'+(x.active?'대기로 옮기기':'정원에 들이기')+'</button><button class="primary" data-action="find-pet">정원에서 보기</button>';}
- else if(tab==='dex'){page.innerHTML='<h2>숲의 도감</h2><p class="sub">직접 마주친 순간들을 모아요.</p><div class="chips">'+[['species','식물 친구'],['neighbors','작은 이웃'],['regions','지역 발견']].map(([key,label])=>'<button class="chip '+(key===dex?'active':'')+'" data-dex="'+key+'">'+label+'</button>').join('')+'</div>';
-  if(dex==='species')page.innerHTML+='<div class="dex-grid">'+F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id)||state.individuals.some(p=>p.species===id)).map(([id,name,latin,desc])=>{const owned=state.individuals.some(p=>p.species===id);return '<button class="dex-card '+(owned?'':'locked')+'" data-action="species" data-species="'+id+'">'+(owned?'<img src="'+portrait(id)+'" data-fit="'+portrait(id)+'" alt="'+name+'">':'<div class="unknown">잎</div>')+'<div>'+name+'</div><small>'+(owned?'우리 정원의 친구':'다음 만남을 기다려요')+'</small></button>';}).join('')+'</div>';
+ else if(tab==='dex'){page.innerHTML=(dex==='species'?dexHeading():'<h2>숲의 도감</h2><p class="sub">직접 마주친 순간들을 모아요.</p>')+'<div class="chips">'+[['species','식물 친구'],['neighbors','작은 이웃'],['regions','지역 발견']].map(([key,label])=>'<button class="chip '+(key===dex?'active':'')+'" data-dex="'+key+'">'+label+'</button>').join('')+'</div>';
+  if(dex==='species')page.innerHTML+=dexSpeciesGrid();
   else if(dex==='neighbors'){
    dexRegions=neighborRegions();dexNames=neighborNameIndex(dexRegions);dexArt=neighborArtIndex(dexRegions);
    const here=dexRegions.find(r=>r.region===dexRegion&&r.open);
@@ -1255,26 +1258,140 @@ function showObservationPoint(point){
  switchTab('world');focusWorld(point,NEIGHBOR_ZOOM);
  scene.destinationMark={point};
 }
+const dexClues={
+ weather:'잔잔한 날씨에',entrance:'쉼터로 가는 길 비우기',leavesMissing:'낙엽이 떨어지면',litterRoute:'낙엽으로 가는 길 비우기',
+ ellisiiFog:'안개가 끼면',mossMissing:'이끼 자리 마련하기',mossDry:'이끼가 촉촉해지면',heavyRain:'큰비가 그치면',
+ creviceMissing:'바위틈 마련하기',creviceFlooded:'바위틈 물이 빠지면',tooFar:'이끼를 바위틈 곁으로',
+ habitatRoute:'바위틈까지 길 비우기',creviceRoute:'바위틈까지 길 비우기',shadeMissing:'잎 그늘 마련하기',
+ lightLow:'볕이 들면',lightShadeRoute:'그늘까지 길 비우기',dryMissing:'마른 땅이 생기면',waterMissing:'샘에 물이 차면',
+ drySpringRoute:'샘터까지 길 비우기',springRoute:'샘터까지 길 비우기',springAmount:'샘에 물이 차면',
+ southClosed:'남쪽 숲이 열리면',creekClosed:'시냇가 발견하기',creekLookout:'물가까지 길 비우기',
+ lakeClosed:'호수가 열리면',lakeFrozen:'얼음이 녹으면',shoreRoute:'호숫가까지 길 비우기',shoreWeather:'호숫가가 잔잔해지면',
+ arrival:'입구 비우기',leafDelivery:'마른 자리 비우기',shelterRestUnseen:'쉼터에서 한 번 쉬면',
+ leafDamageUnseen:'찢어진 잎 살펴보기',willinckiiWind:'바람이 잦아들면',quietWind:'바람이 잦아들면'
+};
+function dexPortrait(id,known){
+ const src=portrait(id);
+ return '<span class="dex-art'+(known?'':' silhouette')+'"><img src="'+src+'" data-fit="'+src+'" alt=""></span>';
+}
+function dexSpecies(){
+ return F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id)||state.individuals.some(p=>p.species===id));
+}
+function dexHeading(){
+ const species=dexSpecies(),owned=new Set(state.individuals.map(p=>p.species));
+ return '<div class="dex-heading"><h2>숲의 도감</h2><span>함께한 친구 <b>'+species.filter(([id])=>owned.has(id)).length+' / '+species.length+'</b></span></div>';
+}
+function dexClue(id,first){
+ if(state.individuals.some(p=>p.species===id))return '우리 정원의 친구';
+ const r=state.recruitment;
+ if(r.visitor?.species===id)return '지금 숲에 온 손님';
+ if(r.records[id])return '다시 만나기';
+ if(first&&!first.species&&F.Recruitment.STARTER_SETS[id])return id==='bonbon'?'이끼와 바위틈 마련':'바위틈 마련하기';
+ const {eligible,cause}=F.Recruitment.waitingEligibility(state,id,F.Space,F.Social);
+ if(eligible)return r.waiting?.species===id?'기다리는 중':F.Recruitment.canWait(state,id)?'자리 준비 완료':'첫 손님 정착 후';
+ if(cause==='leafDamageUnseen'&&state.individuals.some(p=>F.Recruitment.canObserveLeaf(state,p)))return '다친 친구 살피기';
+ return dexClues[cause]??'방문 조건 보기';
+}
+function dexSpeciesGrid(){
+ const first=F.Recruitment.pendingStarter(state),species=dexSpecies();
+ const starter=id=>!!first&&!!F.Recruitment.STARTER_SETS[id];
+ if(first)species.sort(([a],[b])=>Number(starter(b))-Number(starter(a)));
+ const prompt=first&&!state.recruitment.visitor?'<div class="dex-focus"><strong>'+(first.species?'첫 손님을 기다려요':'첫 손님은 누구로 할까요?')+
+  '</strong><button class="text-button" data-action="dex-friends">'+(first.species?'준비 확인':'친구 고르기')+' 〉</button></div>':'';
+ return prompt+'<div class="dex-grid">'+species.map(([id,name])=>{
+  const owned=state.individuals.some(p=>p.species===id),known=owned||state.recruitment.visitor?.species===id||!!state.recruitment.records[id];
+  const clue=dexClue(id,first),highlight=starter(id)||clue==='자리 준비 완료'||clue==='다친 친구 살피기';
+  return '<button class="dex-card '+(known?'met':'locked')+(highlight?' next':'')+'" data-action="species" data-species="'+id+'">'+
+   dexPortrait(id,known)+'<strong>'+escape(name)+'</strong><small>'+escape(clue)+'</small></button>';
+ }).join('')+'</div>';
+}
+function dexFriends(id){
+ kin='friends';switchTab('friends');
+ if(!id||F.Recruitment.pendingStarter(state))return;
+ const r=state.recruitment;
+ const target=r.waiting?.species===id?$('waiting-friend'):r.records[id]?$('visit-history'):
+  $('page').querySelector('[data-recruit-species="'+id+'"]');
+ target?.scrollIntoView?.({block:'nearest'});
+ target?.querySelector('button[data-action="recruit-wait"]')?.focus({preventScroll:true});
+}
+function dexVisitGuide(id){
+ const status=F.Recruitment.waitingEligibility(state,id,F.Space,F.Social);
+ const advice=globalThis.ForestVisitGuidance.availability(state,id,F,status);
+ const first=F.Recruitment.pendingStarter(state),wait=state.recruitment.waiting?.species===id;
+ const friends=label=>({label,fn:()=>{closeDialog();dexFriends(id);}});
+ const guide={...advice,action:null};
+ if(first){
+  if(!first.species&&F.Recruitment.STARTER_SETS[id]){
+   guide.guidance=id==='bonbon'?'첫 손님으로 고르면 이끼 자리와 바위틈을 무료로 놓을 수 있어요.':'첫 손님으로 고르면 바위틈을 무료로 놓을 수 있어요.';
+   guide.action=friends('친구 고르기');
+  }else if(first.species!==id){
+   guide.guidance='첫 손님이 정착한 뒤 만날 수 있어요. '+(advice.guidance??'');
+   guide.action=friends('첫 손님 보기');
+  }else if(['mossMissing','creviceMissing'].includes(status.cause)){
+   guide.action={label:'자리 마련하기',fn:()=>{closeDialog();startEditor('shop',null,true);}};
+  }else guide.action=friends('친구들에서 보기');
+  return guide;
+ }
+ const damaged=id==='dico'&&!advice.canInvite&&state.individuals.find(p=>F.Recruitment.canObserveLeaf(state,p));
+ if(damaged){
+  guide.guidance=damaged.name+'의 잎이 찢어졌어요. 자세히 보기에서 잎 상태를 살펴보세요.';
+  guide.action={label:'다친 친구 살피기',fn:()=>{
+   closeDialog();returnPage='dex';inspectLeafDamage(damaged.id);switchTab('detail');selected=damaged.id;renderPage();
+  }};
+  return guide;
+ }
+ const type={mossMissing:'moss',creviceMissing:'crevice',shadeMissing:'shade'}[status.cause];
+ if(type){
+  const name=F.Objects.nameOf(type);
+  const stored=state.objects.stored?.some(p=>F.Objects.kindOf(p.id)===type);
+  const price=F.Sunlight.prices[type],missing=F.Sunlight.shortfall(state,price);
+  if(!stored)guide.checks.splice(status.conditions.safe?2:1,0,{label:'햇볕 '+F.Sunlight.balance(state)+' / '+price,ok:!missing});
+  if(!stored&&missing){
+   guide.guidance=F.Recruitment.josa(name,'을','를')+' 놓으려면 햇볕이 '+missing+' 더 필요해요. 숲에서 햇볕을 모아 보세요.';
+   if(!advice.location)guide.action={label:'숲으로 가기',fn:()=>{closeDialog();switchTab('world');}};
+  }else{
+   if(stored)guide.guidance='보관함에서 '+F.Recruitment.josa(name,'을','를')+' 꺼내 놓아 주세요.';
+   guide.action={label:stored?'보관함에서 보기':'자리 마련하기',fn:()=>{
+    closeDialog();editorRegion='all';startEditor(stored?'storage':'shop');
+    editorQuery=name;renderEditor();
+   }};
+  }
+ }else if(status.cause==='ellisiiFog'&&!wait){
+  guide.guidance='자리가 준비됐어요. ‘기다리기’를 누르면 안개가 낄 때부터 시간이 흘러요.';
+  guide.action=friends('기다리러 가기');
+ }else if(advice.canInvite&&F.Recruitment.canWait(state,id))guide.action=friends('친구들에서 보기');
+ return guide;
+}
 function showSpeciesGuide(id){
  const species=F.SPECIES.find(x=>x[0]===id);
  if(!species)return;
  const own=state.individuals.filter(p=>p.species===id);
  const visitor=()=>state.recruitment.visitor?.species===id?F.Recruitment.visible(state):null;
  const active=()=>state.individuals.find(p=>p.species===id&&p.active)??visitor();
- const availability=()=>globalThis.ForestVisitGuidance.availability(state,id,F);
- const present=active(),known=own.length||present;
- const advice=known?null:availability();
+ const present=active(),remembered=state.recruitment.records[id],known=own.length||present||remembered;
+ const advice=known?null:dexVisitGuide(id);
  const clue=present?visitor()?'지금 숲에 손님으로 와 있어요.':'지금 숲에서 지내고 있어요.':
   own.length?'친구들 탭에서 정원에 들이면 볼 수 있어요.':
-  advice.guidance??F.Recruitment.conditions(state,id,F.Space,F.Social).reason;
+  remembered?'다녀간 친구에서 다시 만날 수 있어요.':advice.guidance??'방문 조건을 확인해 주세요.';
  const buttons=[{label:'닫기',fn:closeDialog}];
- const go=()=>{
-  const pt=active()??availability().location?.point;
-  if(pt){closeDialog();showObservationPoint({x:pt.x,y:pt.y});}
- };
- if(present||advice?.location)buttons.push({label:'숲에서 자리 보기',fn:go});
- dialog(species[1],species[2]+'\n\n'+species[3]+skillText(id)+traitText(id)+'\n\n'+clue+
-  (known?'':'\n'+F.Recruitment.goal(state,id)),buttons);
+ if(present||advice?.location)buttons.push({label:advice?.location?.label??'숲에서 자리 보기',fn:()=>{
+  const place=active()?{point:active()}:globalThis.ForestVisitGuidance.availability(state,id,F).location;
+  closeDialog();
+  if(place?.editId)startEditor('owned',place.editId);
+  else if(place)showObservationPoint({x:place.point.x,y:place.point.y});
+  else showSpeciesGuide(id);
+ }});
+ if(advice?.action)buttons.push(advice.action);
+ if(known)buttons.push({label:'친구들에서 보기',fn:()=>{closeDialog();dexFriends(id);}});
+ dialog(species[1],clue,buttons);
+ const box=$('dialog-root').querySelector('.dialog');
+ box.classList.add('dex-guide');
+ const description=species[2]+'\n\n'+species[3]+skillText(id)+traitText(id)+(known?'':'\n\n'+F.Recruitment.goal(state,id));
+ const details='<details'+(own.length?' open':'')+'><summary>종과 습성 자세히 보기</summary><p>'+escape(description)+'</p></details>';
+ const checks=advice?.checks.map(({label,ok})=>'<li><span>'+escape(label)+'</span><b class="'+(ok?'ready':'missing')+'">'+(ok?'준비됨':'필요')+'</b></li>').join('');
+ box.querySelector('p').outerHTML='<div class="dex-summary">'+dexPortrait(id,known)+'<p>'+escape(clue)+'</p></div>'+
+  (checks?'<ul class="dex-checks">'+checks+'</ul>':'')+details;
+ fitArt(box);
 }
 /* 1.3.101 (user: "ㅇㅇ을 지나면 뭐 나와요 이러는데, 오브젝트는 옮길 수 있거든"): 지역 설명은 못 옮기는 것만 적는다.
    샘터·쉼터·돌선반·바위쉼터·통나무·고성 잔해까지 전부 꾸미기에서 옮기고 보관할 수 있어서, 그 위치로 지역을 설명하면
@@ -1807,6 +1924,86 @@ function adminOverlay(now){const svg=$('admin-view');if(!svg)return;const any=ad
  for(const pd of (window.ForestSkills?.puddles?.(state)||[])){const q=sc(pd);txt(q.x,q.y+16,'웅덩이 물 '+(Math.round((pd.water??pd.W??0)*10)/10),'room');}}
  if(adminView.perf){adminPerf.frames++;if(now-adminPerf.since>1000){adminPerf.fps=Math.round(adminPerf.frames*1000/(now-adminPerf.since));adminPerf.frames=0;adminPerf.since=now;}out.push((()=>{const t='화면 '+adminPerf.fps+'장/초 · 엔진 '+adminPerf.tick.toFixed(1)+'ms · '+adminSpeed+'×',w=tw(t)+16;return '<g class="tag perf" transform="translate(12,26)"><rect x="0" y="-15" width="'+w.toFixed(1)+'" height="18" rx="8"/><text x="'+(w/2).toFixed(1)+'" y="-2">'+t+'</text></g>';})());}
  svg.innerHTML=out.join('');}
+// The guided first visit reuses recruitment, the live shop and the layout transaction.
+// Only the choice of which editor to display is transient.
+const guestTools=globalThis.ForestGuestTools;
+let guestKit=false;
+const choosingGuest=()=>!storySession&&F.Recruitment.pendingStarter(state)?.species===null;
+const guestName=id=>F.SPECIES.find(([key])=>key===id)[1];
+const guestPiece=id=>id==='moss'?'이끼':'바위틈';
+function guestChoice(){
+ return '<section id="recruitments" class="panel guest-choice" aria-labelledby="recruitments-title">'
+  +'<h3 id="recruitments-title">첫 손님은 누구로 할까요?</h3><p class="sub">친구가 좋아하는 자리를 무료로 꾸밀 수 있어요.</p>'
+  +'<div class="guest-pair">'+Object.entries(F.Recruitment.STARTER_SETS).map(([id,pieces])=>{
+   const name=guestName(id);
+   return '<button data-menu-card class="guest-item" data-action="recruit-wait" data-species="'+id+'">'
+    +'<img src="'+portrait(id)+'" alt=""><strong>'+name+'</strong><small>'+pieces.map(guestPiece).join('와 ')+'</small>'
+    +'<span class="guest-label">'+name+' 고르기</span></button>';
+  }).join('')+'</div></section>';
+}
+function guestKitLink(){
+ const kit=storySession?null:guestTools.kit(state,F);
+ return kit?.missing.length?'<button class="text-button guest-link" data-action="guest-kit">'+guestName(kit.species)+'의 첫 자리 꾸미기 ›</button>':'';
+}
+function renderGuestKit(kit){
+ $('editor').dataset.mode='guest-kit';
+ const {species,pieces,missing,stored,canChange}=kit;
+ shopRenderKey=shopKey();
+ const title=guestName(species)+'의 자리';
+ const hint=species==='dico'?'바위틈에 몸을 숨기고 쉬는 걸 좋아해요.':'이끼와 바위틈을 가까이 놓아 주세요.';
+ $('editor').innerHTML='<div class="ed-head guest-head"><img src="'+portrait(species)+'" alt=""><h2>'+title+'</h2>'
+  +(canChange?'<button class="text-button" data-action="guest-rechoose">다시 고르기</button>':'')
+  +'<button class="ed-icon" data-action="cancel-layout" aria-label="꾸미기 닫기">'+icon('close')+'</button></div>'
+  +'<p>'+hint+'</p><div class="ed-catalog guest-pair" aria-label="'+title+' 꾸미기">'+pieces.map(id=>{
+   const placed=!missing.includes(id),kept=stored.includes(id),name=guestPiece(id);
+   return '<button data-menu-card class="guest-item" data-action="'+(kept?'guest-restore':'shop-place')+'" data-id="'+id+'" '+(placed?'disabled':'')+'>'
+    +'<small>'+(placed?'✓ 배치 완료':kept?'보관 중':'무료')+'</small>'+editThumb(id)
+    +'<span class="guest-label">'+name+(placed?' 놓았어요':kept?' 꺼내기':' 놓기')+'</span></button>';
+  }).join('')+'</div>';
+}
+function guestPlacement(draft,guide,problem){
+ const {name,type,point}=draft;
+ const other=guide&&guestPiece(guide.id);
+ const far=guide&&!guestTools.inside(guide,point,F);
+ const status=far?other+'에서 멀어요':problem?'배치 불가':'✓ 배치 가능';
+ const tip=problem||(guide?'초록 점선 안쪽의 빈 땅을 눌러 주세요.':'놓을 자리를 누르거나 사물을 끌어 옮겨요.');
+ return '<div class="ed-head ed-placement"><button class="ed-icon" data-action="cancel-layout" aria-label="꾸미기로 돌아가기">'+icon('back')+'</button>'
+  +'<h2>'+guestPiece(type)+' 놓기</h2><span class="ed-status'+(draft.valid?'':' ed-error')+'">'+status+'</span></div>'
+  +'<p class="ed-placement-tip" role="status">'+escape(tip)+'</p>'
+  +'<div class="ed-actions">'+(guide?'<button class="secondary" data-action="guest-recommend">추천 자리로</button>':'<button class="secondary" data-action="cancel-layout">취소</button>')
+  +'<button class="primary ed-confirm" data-action="shop-save" '+(draft.valid?'':'disabled')+'>이 자리에 놓기</button></div>';
+}
+function updateFirstGuest(){
+ const id=!storySession&&!inspector&&F.Recruitment.pendingStarter(state)?.species;
+ let strip=$('first-guest');
+ if(!id){strip?.remove();return;}
+ const visitor=state.recruitment.visitor,waiting=state.recruitment.waiting;
+ const arrived=visitor?.species===id;
+ const kit=guestTools.kit(state,F);
+ if(!arrived&&(!kit||kit.missing.length)){
+  strip?.remove();return;
+ }
+ const name=guestName(id),limit=F.Recruitment.STARTER_WAIT_SECONDS;
+ // During the countdown, eligibility has already been checked in the simulation tick.
+ const status=!arrived&&!waiting.seconds&&F.Recruitment.waitingStatus(state);
+ const blocked=status&&!status.eligible;
+ const mode=arrived?'arrived':blocked?'blocked':'waiting';
+ const key=id+'-'+mode;
+ if(!strip){
+  strip=document.createElement('aside');strip.id='first-guest';
+  strip.setAttribute('aria-label','첫 손님');$('world').append(strip);
+ }
+ if(strip.dataset.mode!==key){
+  strip.dataset.mode=key;
+  const heading=arrived?F.Recruitment.josa(name,'이','가')+' 왔어요':name+(blocked?'의 자리를 살펴보세요':'의 자리가 준비됐어요');
+  strip.innerHTML='<img src="'+portrait(id)+'" alt=""><div><strong role="status">'+heading+'</strong><span></span>'
+   +(mode==='waiting'?'<progress aria-label="첫 손님이 오기까지" max="'+limit+'"></progress>':'')+'</div>'
+   +(arrived?'<button class="primary" data-action="visit">만나기</button>':'');
+ }
+ updateText(strip.querySelector('span'),arrived?(visitor.ready?'함께 살 준비를 마쳤어요.':'숲에서 기다려요.'):blocked?status.reason:
+  F.Recruitment.josa(name,'이','가')+' 오기까지 '+(limit-waiting.seconds)+'초');
+ if(mode==='waiting')strip.querySelector('progress').value=waiting.seconds;
+}
 function recruitmentPanel(){
  const first=F.Recruitment.pendingStarter(state);
  return '<section id="recruitments" class="panel" aria-labelledby="recruitments-title"><h3 id="recruitments-title">'+(first?'첫 손님 맞이하기':'숲에 찾아오는 친구')+'</h3>'
@@ -1848,7 +2045,7 @@ function updateWaitingFriends(){
  const key=JSON.stringify([wait?.species,r.target,first?.species,rows.map(([id])=>id)]);
  if(list.dataset.rows!==key){
   list.dataset.rows=key;
-  list.innerHTML=(first?.species&&wait?'<button class="secondary" data-action="open-sunlight-shop">첫 손님 자리 마련하기</button>':'')+rows.map(([id,name])=>'<div class="recruit-row" data-recruit-species="'+id+'"><strong>'+escape(name)+'</strong>'
+  list.innerHTML=(first?.species&&wait?guestKitLink():'')+rows.map(([id,name])=>'<div class="recruit-row" data-recruit-species="'+id+'"><strong>'+escape(name)+'</strong>'
    +'<span class="recruit-readiness"></span><p class="recruit-clue"></p>'
    +'<details class="recruit-conditions"><summary>방문 조건</summary><ul></ul></details><div class="recruit-actions">'
    +(wait?.species===id?'':'<button class="text-button" data-action="visit-place" data-species="'+id+'" hidden></button>'
@@ -1944,7 +2141,9 @@ function drawVisit(t){
 }
 function toggle(k,value){return '<button class="switch" role="switch" aria-label="'+({mounted:'목부작으로 쉬기',showName:'이름 표시',showLevel:'레벨 표시',showState:'선택 카드 상태 표시',showSpeech:'생활 안내 표시',showFriendSpeech:'친구 말풍선 표시',showFrame:'고사리 액자',reducedMotion:'움직임 줄이기'}[k])+'" aria-checked="'+value+'" data-toggle="'+k+'"></button>';}
 function syncEditorViewport(){
- const panel=editor?$('editor'):null,top=panel&&!panel.hidden?panel.getBoundingClientRect().top:null;
+ // Use layout coordinates while the sheet slides so the camera's safe area stays fixed.
+ const panel=editor?$('editor'):null,top=panel&&!panel.hidden?
+  (panel.offsetParent===$('world')?$('world').getBoundingClientRect().top+panel.offsetTop:panel.getBoundingClientRect().top):null;
  const toast=$('toast');
  if(top===null)toast.style.removeProperty('--decor-toast-bottom');
  else toast.style.setProperty('--decor-toast-bottom',Math.max(8,window.innerHeight-top+8)+'px');
@@ -1956,6 +2155,7 @@ function syncEditorViewport(){
 }
 const editorViewportObserver=new ResizeObserver(syncEditorViewport);editorViewportObserver.observe($('editor'));editorViewportObserver.observe($('garden'));
 let editorCategory='all',editorMore=false,editorReturn=null,editorMode='owned',placementChecking=false;
+let shopShowAll=false;
 let shopCategory='all',shopDraft=null,shopScroll=0,shopRenderKey='';
 let editorRegion='all',editorQuery='',storageScroll=0,storageRenderKey='',pebbleBatch=null,moduleBatch=null,ownedScroll=0,ownedDetail=false;
 const EDIT_REGIONS=[['all','전 지역'],['forest','이끼의 숲'],['lower','그늘 대숲'],['lakeshore','동쪽 호수'],['south','남쪽 숲'],['creek','시냇가'],['meadow','바람들판']];
@@ -2265,29 +2465,39 @@ function shopAvailability(p,preview=false){
  return missing?'햇볕 '+missing.toLocaleString('ko-KR')+' 부족':'';
 }
 function renderShop(){
+ const kit=guestKit?guestTools.kit(state,F):null;
+ if(kit?.missing.length)return renderGuestKit(kit);
+
  const ed=$('editor'),grid=ed.querySelector('.ed-catalog');
  if(grid)shopScroll=grid.scrollTop;
  const focused=grid?.contains(document.activeElement)?document.activeElement.dataset.id:null;
  shopRenderKey=shopKey();
  const rank=p=>SHOP_FIRST.includes(p.type)?SHOP_FIRST.indexOf(p.type):SHOP_FIRST.length;
  const cards=shopProducts().sort((a,b)=>(shopCategory==='all'?rank(a)-rank(b):0)||shopPrice(a)-shopPrice(b));
- const visible=cards.filter(p=>(shopCategory==='all'||shopCategory===catalogGroup(p.type))&&matchesEditorQuery(p.name)&&
+ const matches=cards.filter(p=>(shopCategory==='all'||shopCategory===catalogGroup(p.type))&&matchesEditorQuery(p.name)&&
   (editorRegion==='all'||specialtyRegions(p.type).includes(editorRegion)));
+ // Keep the normal shop order within each group. Locked items remain searchable.
+ const products=matches.map(p=>({p,reason:shopAvailability(p)}));
+ const available=products.filter(row=>!row.reason),locked=products.filter(row=>row.reason);
+ const filter=available.length&&locked.length&&!shopShowAll;
+ const count=filter?'바로 놓을 수 있는 장식 '+available.length+'종':'장식 '+products.length+'종';
+ const toggle=available.length&&locked.length?'<button class="text-button" data-action="shop-filter">'+
+  (filter?'전체 '+products.length+'종 보기':'배치 가능 '+available.length+'종')+' 〉</button>':'';
  ed.innerHTML=editorHeader()+'<div class="ed-body">'+editorModeButtons()+editorBrowseControls()+editorGroupButtons(shopCategory)
-  +'<p class="ed-result-count">장식 '+visible.length+'종</p>'
-  +'<div class="ed-catalog" aria-label="햇볕으로 놓을 수 있는 사물">'+visible.map(p=>{
-   const reason=shopAvailability(p);
+  +(typeof guestKitLink==='function'?guestKitLink():'')
+  +'<div class="ed-result-count shop-count"><strong>'+count+'</strong>'+toggle+'</div>'
+  +'<div class="ed-catalog shop-grid" aria-label="햇볕으로 놓을 수 있는 사물">'+available.concat(locked).map(({p,reason})=>{
    const shadePreview=reason&&p.type==='shade'&&!shopAvailability(p,true);
    const price=shopPrice(p);
    const stock=p.limit?'<small class="ed-count" aria-label="보유 '+p.count+'개, 최대 '+p.limit+'개">'+p.count+'/'+p.limit+'</small>':
     '<small class="ed-count" aria-label="보유 '+p.count+'개">'+p.count+'개</small>';
    const artClass=F.BambooDecor.family(p.type)?' ed-product-module':'';
-   return '<button class="ed-card ed-product'+artClass+'" data-action="shop-place" data-id="'+p.type+'" '+(reason&&!shadePreview?'disabled':'')+'>'
+   return '<button class="ed-card ed-product'+artClass+'" data-action="shop-place" data-id="'+p.type+'" '+(reason&&!shadePreview?'disabled ':'')+(filter&&reason?'hidden':'')+'>'
     +stock
     +editThumb(p.type)+'<span class="ed-card-name">'+escape(p.name)+'</span>'+(price===0?'<small class="ed-product-price">첫 꾸미기 무료</small>':sunlightLabel(price))
     +(editorRegion==='all'?'<small class="ed-card-region">'+specialtyRegions(p.type).map(editRegionLabel).join(' · ')+'</small>':'')
     +(reason?'<small class="ed-product-reason">'+escape(reason)+(shadePreview?'<br>배치 미리보기':'')+'</small>':'')+'</button>';
-  }).join('')+(!visible.length?'<p class="ed-empty">찾는 장식이 없어요.</p>':'')+'</div></div>';
+  }).join('')+(!products.length?'<p class="ed-empty">찾는 장식이 없어요.</p>':'')+'</div></div>';
  ed.querySelector('.ed-catalog').scrollTop=shopScroll;
  if(focused)ed.querySelector('[data-action="shop-place"][data-id="'+focused+'"]')?.focus({preventScroll:true});
 }
@@ -2335,6 +2545,7 @@ function openShopPlacement(type){
   const origin=defaultPoints[type]??{x:.52,y:.6};
   point=allowed(origin)?origin:adjacentCopyPosition(origin,valid);
  }
+ if(guestTools.guide(state,p.id,F))point=guestTools.recommend(state,p.id,F)??point;
  startShopPlacement(p,point);
 }
 function useWaterwayKit(){
@@ -2474,6 +2685,7 @@ function startShopPlacement(p,point){
  editorMore=false;
  scene.drag=null;
  shopDraft={id:p.id,type:p.type,name:p.name,point};
+ if(!storySession)shopDraft.guestGuide=guestTools.guide(state,p.id,F);
  scene.preview={[p.id]:point};
  scene.shopPreview=shopDraft;
  setupPlacementDrag(point,q=>scene.handleHit(q,point)||Math.abs(q.x-point.x)<.12&&q.y>point.y-.13&&q.y<point.y+.06);
@@ -2525,9 +2737,13 @@ function renderShopPlacement(){
  }
  const routeTarget=type==='spring'?shopDraft.id:undefined;
  const {error:problem,proposal}=checkPlacement([scene.preview,routeTarget],()=>F.validateLayout(state,scene.preview,routeTarget));
- const error=showPlacementError(problem);
+ const guide=shopDraft.guestGuide;
+ const error=showPlacementError(problem)||(guide&&!guestTools.inside(guide,shopDraft.point,F)?guestPiece(guide.id)+'에서 멀어요. 초록 점선 안쪽으로 옮겨 주세요.':'');
  shopDraft.valid=!error;
  shopDraft.error=error;
+ if(guestKit&&F.Recruitment.starterGift(state,shopDraft.id)){
+  $('editor').innerHTML=guestPlacement(shopDraft,guide,showPlacementError(problem));return;
+ }
  const cost=F.layoutCost(state,scene.preview),shortage=F.Sunlight.status(state,cost);
  scene.layoutImpact=routeTarget?proposal:null;scene.layoutGrowth=null;
  const impact=type==='shade'?layoutImpactNote({kind:'shade',id:shopDraft.id,positions:scene.preview,error,purchase:true}):
@@ -2537,7 +2753,7 @@ function renderShopPlacement(){
  const modular=F.BambooDecor.family(type);
  const more=modular?'':editorMenu((fern?'':'<div class="ed-extra">'+flip+'</div>')+editorPad('shop-shift'));
  $('editor').innerHTML=placementPanel(name+(reed||fern||F.Trees.TYPES[type]?' 심기':' 추가'),!error,
-  error||shortage||hint,'shop-save',more,cost,routeImpactNote()+impact+shopPlacementDetails(type,cost)
+  error||shortage||hint,'shop-save',more,cost,(guide?'<button class="text-button" data-action="guest-recommend">추천 자리로</button>':'')+routeImpactNote()+impact+shopPlacementDetails(type,cost)
    +(fern?fernTools(0,flip):'')+(modular?moduleTools({id:shopDraft.id,...shopDraft.point},!error,'shop-mirror'):''),!shortage,repeatDecor(type)?'place':reed||fern);
 }
 function updateShopShadePreview(){
@@ -2565,6 +2781,12 @@ function returnToShop(){
  $('editor').querySelector('[data-action="shop-place"][data-id="'+type+'"]')?.focus({preventScroll:true});
 }
 function finishShopPurchase(name,cost,continueAt,type){
+ if(guestKit&&cost===0&&F.Recruitment.starterGift(state,type)){
+  if(guestTools.kit(state,F)?.missing.length){
+   returnToShop();$('editor').querySelector('[data-action="shop-place"]:enabled')?.focus({preventScroll:true});
+  }else endEditor();
+  return;
+ }
  let message=F.Recruitment.josa(name,'을','를')+' 놓았어요. · 햇볕 −'+cost.toLocaleString('ko-KR');
  if(continueAt){
   const p=shopProducts().find(item=>item.type===type);
@@ -3127,17 +3349,21 @@ function clearPlacement(){
  pebbleBatch=scene.decorRestoreBatch=moduleBatch=scene.moduleBatch=null;scene.placementGrab=null;scene.placementDrag=null;scene.drag=null;editorMore=false;
 }
 function markDecorating(active){
+ menuMotion?.move(active?'world':'decorate',active?'decorate':'world');
  for(const id of ['world','decorate']){
   const b=$('nav').querySelector('[data-tab="'+id+'"]'),selected=active?id==='decorate':id==='world';
   b.classList.toggle('active',selected);
   if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  }
 }
-function startEditor(mode='owned',selection=null){
+function startEditor(mode='owned',selection=null,firstKit=false){
+ guestKit=firstKit;
+ scene.firstMorning=null;
  if(tab==='visit'&&state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;
  adminOpen=false;
  switchTab('world');$('world').classList.add('editing-layout');
  editor=true;editorMode=mode;ownedDetail=mode==='owned'&&!!selection;scene.editing=mode==='owned';scene.inputLocked=mode!=='owned';scene.preview={};scene.selectedPatch=selection;
+ shopShowAll=false;
  editorCategory=shopCategory='all';shopScroll=storageScroll=ownedScroll=0;editorQuery='';
  if(!regionReady(editorRegion))editorRegion='all';
  $('editor').classList.remove('folded');$('editor').hidden=false;$('targets').hidden=true;
@@ -3152,12 +3378,14 @@ function resumeEditor({list=false}={}){
  syncEditorViewport();
 }
 function endEditor(){
+ guestKit=false;
  editorReturn=null;clearPlacement();$('world').classList.remove('editing-layout');
  editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;
  $('sunlight-balance').setAttribute('aria-expanded','false');markDecorating(false);syncEditorViewport();
 }
-function dialog(title,text,buttons,input){carry.cancel();audio.cancelShots();scene.objectExpansionPreview=null;const root=$('dialog-root');root.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">'+escape(title)+'</h2><p>'+escape(text)+'</p>'+(input?'<input id="dialog-input" maxlength="20" aria-label="친구 별명" value="'+escape(input)+'">':'')+'<div class="button-pair">'+buttons.map((b,i)=>'<button class="'+(i===buttons.length-1?'primary':'secondary')+'" data-dialog="'+i+'">'+escape(b.label)+'</button>').join('')+'</div></section></div>';buttons.forEach((b,i)=>root.querySelector('[data-dialog="'+i+'"]').onclick=()=>b.fn());root.querySelector('input,button').focus();root.onkeydown=e=>{if(e.key==='Escape')closeDialog();if(e.key==='Tab'){const nodes=[...root.querySelectorAll('input,button')];const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}};}
+function dialog(title,text,buttons,input){carry.cancel();audio.cancelShots();scene.objectExpansionPreview=null;const root=$('dialog-root');root.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">'+escape(title)+'</h2><p>'+escape(text)+'</p>'+(input?'<input id="dialog-input" maxlength="20" aria-label="친구 별명" value="'+escape(input)+'">':'')+'<div class="button-pair">'+buttons.map((b,i)=>'<button class="'+(i===buttons.length-1?'primary':'secondary')+'" data-dialog="'+i+'">'+escape(b.label)+'</button>').join('')+'</div></section></div>';buttons.forEach((b,i)=>root.querySelector('[data-dialog="'+i+'"]').onclick=()=>b.fn());root.querySelector('input,button').focus();root.onkeydown=e=>{if(e.key==='Escape')closeDialog();if(e.key==='Tab'){const nodes=[...root.querySelectorAll('input,button,summary')];const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}};}
 function closeDialog(){
+ menuMotion?.closeDetail();
  scene.objectExpansionPreview=null;
  const clockOpen=$('forest-clock-detail'),photoButton=observationPhotoReturn;
  observationPhotoReturn=null;
@@ -3584,6 +3812,7 @@ function updateHint(){
  for(let i=events.length-1;i>=0;i--){
   const e=events[i];
   if(state.worldTick-e.tick>6)break;
+  if(e.guide==='starter'&&F.Recruitment.pendingStarter(state)?.species!==null)continue;
   if(e.type==='rain-nutrition'||e.type==='first-life-start'||e.type==='visitor-departed'&&e.shortFinished||e.type==='world'||e.type==='visit-milestone'||e.type==='waiting-habitat'||e.type==='elephan-shade-path'||e.type==='season'&&e.climate||e.type==='first-day'&&!state.recruitment.visitor){latest=e;break;}
  }
  const visitor=state.recruitment.visitor;
@@ -3591,6 +3820,17 @@ function updateHint(){
   visitor?.journey.phase==='intro'?F.Recruitment.josa(visitor.pet.name,'이','가')+(visitor.returnedAt!=null?' 숲에 다시 들렀어요':' 찾아왔어요 · 눌러서 만나기'):
   visitor?.returnedAt!=null?F.Recruitment.josa(visitor.pet.name,'이','가')+' 숲에 다시 들렀어요':'';
  const ambient=state.weather.kind==='rain'?'비가 내리면, 자리마다 물기가 달라져요.':state.neighbor.stage==='visiting'?'바위 틈에 작은 이웃이 쉬고 있어요.':'';
+ const starter=!visitor&&state.firstDay?.followShown&&F.Recruitment.pendingStarter(state)?.species===null&&
+  (!latest||latest.guide==='starter');
+ hint.classList.toggle('first-guest-cta',!!starter);
+ if(starter){
+  const visible=state.settings.showSpeech&&!inspector&&!editor&&!carry.session&&!adminOpen&&
+   !selected&&!patchSelected&&!seasonShot&&!rec;
+  hintKey='first-guest';hintAction={guide:'starter'};
+  if(hint.textContent!=='첫 손님 고르기')hint.textContent='첫 손님 고르기';
+  hint.hidden=!visible;hint.disabled=!visible;hint.classList.toggle('show',visible);
+  return;
+ }
  const message=latest?.text||visitorMessage||ambient;
  const key=latest?'event:'+latest.id+':'+message:visitorMessage?'visitor:'+visitor.id+':'+(visitor.returnedAt??'first')+':'+visitor.journey.phase:message;
  const now=performance.now();
@@ -3617,6 +3857,11 @@ function startFirstPhotoFollow(){
  if(friend){findFriend(friend);toggleFriendFollow();}
 }
 function followHint(){
+ if(hintAction?.guide==='starter'){
+  kin='friends';switchTab('friends');
+  $('recruitments')?.scrollIntoView?.({block:'nearest'});
+  return;
+ }
  if(hintAction?.friend){
   const p=state.individuals.find(q=>q.id===hintAction.friend&&q.active);
   if(p)findFriend(p);
@@ -3761,7 +4006,7 @@ function openRegionOffer(id){
  dialog(offer.name,(offer.waiting||story[id])+'\n\n필요한 햇볕 '+offer.price+(offer.ready&&missing?'\n'+missing:''),buttons);
 }
 const shadePreviewTopology=()=>[state.layoutRevision,F.World.iceState(state).stage,F.World.streamClosed(state)].join('|');
-function update(){if(!state)return;syncRegionTrail();updateSeasonShot();updateFriendActivities();updateWaitingGuest();updateWaitingFriends();updateVisitHistory();syncGuestTarget();
+function update(){if(!state)return;syncRegionTrail();updateSeasonShot();updateFriendActivities();updateWaitingGuest();updateWaitingFriends();updateVisitHistory();syncGuestTarget();updateFirstGuest();
  if(adminOpen&&adminTab==='weather')syncAdminWeather();
  if(tab==='dex'&&dex==='neighbors')updateNeighborSightings();
  if(tab==='detail'){
@@ -3862,12 +4107,35 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='move-fortress-ruin'&&editor){openFortressRuin(b.dataset.id);return;}
  if(a==='move-meadow-puddle'&&editor){openMeadowPuddle(b.dataset.id);return;}
  if(a==='move-silvergrass'&&editor){openSilvergrass(b.dataset.id);return;}
+ if(a==='guest-kit'&&guestTools.kit(state,F)?.missing.length){
+  startEditor('shop',null,true);return;
+ }
+ if(a==='guest-restore'&&editor&&guestKit&&guestTools.kit(state,F)?.stored.includes(b.dataset.id)){
+  guestKit=false;showEditorMode('storage');startRestore(b.dataset.id);return;
+ }
+ if(a==='guest-rechoose'&&editor&&guestKit&&!shopDraft){
+  commit(s=>guestTools.rechoose(s,F),()=>{
+   endEditor();kin='friends';switchTab('friends');
+   $('page').querySelector('[data-action="recruit-wait"]')?.focus({preventScroll:true});
+  });return;
+ }
+ if(a==='guest-recommend'&&shopDraft?.guestGuide){
+  const q=guestTools.recommend(state,shopDraft.id,F);
+  if(!q){notice('점선 안에 빈자리가 없어요. 먼저 놓은 자리를 옮겨 주세요.');return;}
+  startShopPlacement(shopDraft,q);$('editor').querySelector('[data-action="shop-save"]')?.focus({preventScroll:true});return;
+ }
+ if(a==='dex-friends'){dexFriends();return;}
+ if(a==='shop-filter'&&editor&&editorMode==='shop'){
+  shopShowAll=!shopShowAll;$('editor').querySelector('.ed-catalog').scrollTop=0;
+  renderShop();$('editor').querySelector('[data-action="shop-filter"]')?.focus({preventScroll:true});return;
+ }
  if(a==='shop-place'&&editor&&editorMode==='shop'&&!shopDraft&&!facilityDraft){openShopPlacement(b.dataset.id);return;}
  if(a==='shop-mirror'&&shopDraft){
   shopDraft.point.flip=!mirrored({id:shopDraft.id,...shopDraft.point});
   renderShopPlacement();return;
  }
  if(shopDraft&&(a==='shop-save'||a==='shop-save-next'&&(['reed','bamboo-fern'].includes(shopDraft.type)||repeatDecor(shopDraft.type)))){
+  if(shopDraft.guestGuide&&!guestTools.inside(shopDraft.guestGuide,shopDraft.point,F)){renderShopPlacement();return;}
   const cost=F.layoutCost(state,scene.preview),{name,type}=shopDraft;
   const continueAt=a==='shop-save-next'?{...shopDraft.point}:null;
   if(!commit(s=>applyGardenLayout(s,scene.preview),()=>finishShopPurchase(name,cost,continueAt,type)))renderEditor();
@@ -4088,7 +4356,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   return;
  }
  if(a==='detail'){returnPage=tab;const id=b.dataset.id;inspectLeafDamage(id);switchTab('detail');selected=id;renderPage();}
- if(a==='detail-back'){const id=selected;switchTab(returnPage==='friends'?'friends':'world');if(tab==='world')scene.onSelect('pet',id);}
+ if(a==='detail-back'){const id=selected;switchTab(returnPage==='dex'?'dex':returnPage==='friends'?'friends':'world');if(tab==='world')scene.onSelect('pet',id);}
  if(a==='find-pet'){
   const p=state.individuals.find(p=>p.id===(selected||state.individuals[0].id));
   if(!p?.active){notice('대기 중인 친구예요. 먼저 정원에 들여주세요.');return;}
@@ -4149,7 +4417,11 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   return;
  }
  if(a==='recruit-wait'){
-  commit(s=>F.Recruitment.startWaiting(s,b.dataset.species),()=>{updateWaitingFriends();$('waiting-friend').scrollIntoView?.({block:'nearest'});$('waiting-friend-status').focus({preventScroll:true});});
+  commit(s=>F.Recruitment.startWaiting(s,b.dataset.species),()=>{
+   if(!storySession&&guestTools.kit(state,F)?.canChange){
+    startEditor('shop',null,true);$('editor').querySelector('[data-action="shop-place"]')?.focus({preventScroll:true});return;
+   }
+   updateWaitingFriends();$('waiting-friend').scrollIntoView?.({block:'nearest'});$('waiting-friend-status').focus({preventScroll:true});});
   return;
  }
  if(a==='waiting-cancel'){
@@ -4183,7 +4455,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   });
  }
  if(a==='cancel-layout')cancelEditorPlacement();
- if(a==='species'){showSpeciesGuide(b.dataset.species);return;}
+ if(a==='species'){showSpeciesGuide(b.dataset.species);menuMotion?.openDetail(b);return;}
  if(a==='export')exportData(state);
  if(a==='export-legacy')exportData(state.legacy);
  if(a==='new-forest')confirmNewForest();
@@ -4199,7 +4471,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='restore-last'){try{const text=archiveRead();if(text)offerImport(text);else notice('아직 안전 백업이 없어요.');}catch{notice('최근 백업을 읽지 못했어요.');}}
  if(a==='home'){const w=$('welcome');w.hidden=false;w.classList.remove('w-play');void w.offsetWidth;w.classList.add('w-play');welcomeStart();scene.paused=true;pause();}
 }
-function pause(){scene.silenceDialogue();moments.discard();if(inspector){stopMotionPreview();renderAdmin();}stopRecording();if(!state||!ready)return;liveHabitats.observe(state,0,null);habitatTraces.pause();scene.onManualCamera();carry.cancel();audio.pause();foreground=false;scene.paused=true;F.pause(state);if(!write(state))saveFailure();last=performance.now();acc=0;}
+function pause(){scene.firstMorning=null;scene.silenceDialogue();moments.discard();if(inspector){stopMotionPreview();renderAdmin();}stopRecording();if(!state||!ready)return;liveHabitats.observe(state,0,null);habitatTraces.pause();scene.onManualCamera();carry.cancel();audio.pause();foreground=false;scene.paused=true;F.pause(state);if(!write(state))saveFailure();last=performance.now();acc=0;}
 function nativeResume(){if(!ready)return;foreground=true;scene.tick=null;const next=F.clone(state),summary=F.resume(next);if(!write(next)){saveFailure();return;}state=next;moments.list(state);for(const p of state.individuals)delete p.motion;last=performance.now();acc=0;scene.paused=tab!=='world'||!$('welcome').hidden;if(summary.seconds>60)notice('쉬는 동안 기운을 천천히 회복했어요.'+(summary.xp?' 성장 +'+summary.xp+' XP':''));update();}
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
 function back(){if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){if(editorMode==='owned'&&ownedDetail&&!editorReturn)showOwnedList();else cancelEditorPlacement();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='admin'){switchTab('settings');return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
@@ -4296,7 +4568,11 @@ F.valid(state);if(!write(state))throw Error('첫 저장을 완료하지 못했�
   const notes={spring:'새 잎이 돋는 철이에요. 친구들이 1.25배 빨리 자라고, 겨울을 난 개미와 톡토기가 일찍 돌아와요.',summer:'숲이 무성한 철이에요. 촉촉한 숲에는 장마와 폭풍이, 마른 숲에는 가뭄이 와요.',autumn:'낙엽이 쏟아지는 철이에요. 개미가 바쁘게 나르고 톡토기가 낙엽더미를 거름으로 바꿔요.',winter:'숲이 쉬는 철이에요. 개미는 둥지에서 겨울잠을 자고 해충은 새로 오지 않아요. 눈 위의 톡토기는 찾아와요. 친구들은 0.75배로 천천히 자라요.'}[c.id];
   dialog(c.name+' '+c.day+'일째 · '+c.year+'년',notes+' 기온 '+(fx.T>=0?'+':'')+Math.round(fx.T)+', 낙엽은 '+daily+' 떨어져요. 계절은 3일마다 바뀌어요.',[{label:'닫기',fn:closeDialog}]);};
  $('hint').onclick=followHint;
- $('enter').onclick=e=>{e.stopPropagation();if(!commit(s=>{s.started=true;if(s.offline)F.resume(s);}))return;$('welcome').hidden=true;globalThis.ForestWelcome?.stop();foreground=true;unlockWorldAudio();scene.paused=false;last=performance.now();acc=0;scene.measure();};
+ $('enter').onclick=e=>{e.stopPropagation();
+  const firstMorning=globalThis.ForestFirstMorning?.begin(state,scene.camera);
+  if(!commit(s=>{s.started=true;if(s.offline)F.resume(s);}))return;$('welcome').hidden=true;globalThis.ForestWelcome?.stop();foreground=true;unlockWorldAudio();scene.paused=false;last=performance.now();acc=0;scene.measure();
+  scene.firstMorning=firstMorning;
+ };
  $('import-file').addEventListener('change',async e=>{const file=e.target.files[0];if(file)offerImport(await file.text());e.target.value='';});
  /* The title screen opens on every launch. Enter can be tapped while the artwork loads. */
  $('welcome').hidden=false;scene.paused=true;$('welcome').addEventListener('click',welcomeSkip);

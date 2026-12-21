@@ -95,6 +95,36 @@ function importSave(snapshot){
  win.RidleyApp.offerImport(JSON.stringify(snapshot));
  click('[data-dialog="1"]');
 }
+{
+ const first=F.firstGarden(Date.now(),{starterVisit:true});first.started=true;
+ importSave(first);
+ const q=sel=>win.document.querySelector(sel);
+ click('[data-tab="friends"]');
+ click('[data-action="recruit-wait"][data-species="dico"]');
+ assert.equal(saved.firstDay.starter.species,'dico');
+ assert.ok(q(shopCard('crevice'))&&!q(shopCard('moss')));
+ click('[data-action="guest-rechoose"]');
+ assert.equal(saved.firstDay.starter.species,null);
+ click('[data-action="recruit-wait"][data-species="bonbon"]');
+ click(shopCard('moss'));
+ click('[data-action="shop-save"]');
+ assert.ok(!q('[data-action="guest-rechoose"]'));
+ click(shopCard('crevice'));
+ assert.ok(scene.shopPreview.guestGuide);
+ scene.onPlacementTap({x:.14,y:.31});
+ assert.equal(q('[data-action="shop-save"]').disabled,true);
+ click('[data-action="guest-recommend"]');
+ assert.equal(q('[data-action="shop-save"]').disabled,false);
+ click('[data-action="shop-save"]');
+ assert.equal(saved.sunlight.balance,0);
+ assert.equal(q('#editor').hidden,true);
+ assert.match(q('#first-guest').textContent,/20초/);
+ for(let i=0;i<20;i++)F.Recruitment.tick(getState(),{Space:F.Space,Social:F.Social,rng:()=>0,event:F.event,personality:F.personality});
+ win.__qa.update();
+ click('#first-guest [data-action="visit"]');
+ assert.ok(getState().recruitment.visitor.open);
+ console.log('PASS: free first guest, change before placement, radius, recommendation, live countdown and meeting');
+}
 importSave(interruptedVisit);
 checkInterruptedVisit();
 importSave(initialSave);
@@ -2397,6 +2427,56 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(getState().deviceId,activeId);
  assert.equal(F.Sunlight.balance(getState()),19);
  console.log('PASS: visit checklist before waiting, restart cancellation, archive and save failures, new forest, and restoration');
+}
+{
+ const fresh=F.firstGarden(Date.now(),{starterVisit:true});
+ fresh.started=true;
+ const q=selector=>win.document.querySelector(selector);
+ const all=selector=>Array.from(win.document.querySelectorAll(selector));
+ const dex=()=>{click('[data-tab="dex"]');click('[data-dex="species"]');};
+ const guide=id=>click('.dex-card[data-species="'+id+'"]');
+ importSave(fresh);
+ dex();
+ assert.deepEqual(all('.dex-card').map(b=>b.dataset.species).slice(0,2),['bonbon','dico']);
+ assert.equal(all('.dex-card').length,10);
+ assert.equal(all('.dex-card .silhouette').length,9);
+ assert.match(q('.dex-heading').textContent,/1 \/ 10/);
+ guide('bonbon');
+ assert.match(q('.dex-guide').textContent,/무료/);
+ click('.dex-guide .primary');
+ assert.ok(q('[data-action="recruit-wait"][data-species="dico"]'));
+ assert.equal(getState().firstDay.starter.species,null);
+ fresh.firstDay.starter={species:'dico',complete:true};
+ fresh.sunlight.balance=7;
+ importSave(fresh);
+ dex();guide('bonbon');
+ assert.match(q('.dex-checks').textContent,/햇볕 7 \/ 8필요.*안개 날씨필요/);
+ assert.match(q('.dex-summary').textContent,/햇볕이 1 더/);
+ click('[data-dialog="0"]');
+ fresh.firstDay.starter={species:'bonbon',complete:true};
+ fresh.individuals[0].damage=6;
+ fresh.sunlight.balance=72;
+ importSave(fresh);
+ dex();guide('dico');
+ assert.match(q('.dex-guide .primary').textContent,/다친 친구 살피기/);
+ assert.equal(getState().firstDay.starter.leafDamageSeen,undefined);
+ click('.dex-guide .primary');
+ assert.equal(saved.firstDay.starter.leafDamageSeen,true);
+ click('[data-action="detail-back"]');
+ guide('dico');
+ assert.match(q('.dex-checks').textContent,/잎이 찢어진 친구의 상태 확인준비됨/);
+ click('[data-dialog="0"]');
+ click('#sunlight-balance');
+ const available=all('.shop-grid .ed-product:not([hidden])').length;
+ assert.ok(available>0&&available<all('.shop-grid .ed-product').length);
+ assert.equal(q(shopCard('willow')).hidden,true);
+ click('[data-action="shop-filter"]');
+ assert.equal(q(shopCard('willow')).hidden,false);
+ assert.equal(q(shopCard('willow')).disabled,true);
+ click('[data-action="shop-filter"]');
+ assert.equal(all('.shop-grid .ed-product:not([hidden])').length,available);
+ click('[data-action="cancel-layout"]');
+ console.log('PASS: first clues, actionable sunlight and leaf checks, and available versus all shop cards');
 }
 {
  const fresh=F.firstGarden(Date.now(),{starterVisit:true});

@@ -1,5 +1,9 @@
 'use strict';
 const LANDSCAPE_OVERLAP=36;
+function paintGrowth(p){
+ const small=p.species==='ridley'||p.species==='bonbon'||p.species==='dico';
+ return Forest.Shelter.growth(p)*(small?1.14:1);
+}
 const LAKE_LIFE_SPRITES=['strider','snail','eggs','tadpole','frog','frogswim','nymph','dragonfly','beetle','medaka','larva','pupa','mosquito'];
 const LAKE_JOURNAL_KIND={eggs:'frog',tadpole:'frog',frogswim:'frog',nymph:'dragonfly',pupa:'larva',mosquito:'larva'};
 const LAKE_JOURNAL_RANK={eggs:0,tadpole:1,frogswim:2,frog:3,nymph:0,dragonfly:1,pupa:0,mosquito:1};
@@ -1012,8 +1016,8 @@ class ForestScene {
 
  point(e){const r=this.canvas.getBoundingClientRect();return this.camera.world(e.clientX-r.left,e.clientY-r.top);}
  cameraChanged(){this.onCamera?.(this.camera);this.streamPreview?.sync();}
- saveCamera(){if(this.temporaryCamera||this.inspector||this.followFrame)return;try{localStorage.setItem(this.cameraKey,JSON.stringify(this.camera.snapshot()));}catch{}}
- petSize(p){return 48*Forest.Shelter.growth(p)*(p.species==='neolbi'?ForestNeolbi.SIZE:p.species==='superbum'?ForestSuperbum.SIZE:1);}
+ saveCamera(){if(this.firstMorning||this.temporaryCamera||this.inspector||this.followFrame)return;try{localStorage.setItem(this.cameraKey,JSON.stringify(this.camera.snapshot()));}catch{}}
+ petSize(p){return 48*paintGrowth(p)*(p.species==='neolbi'?ForestNeolbi.SIZE:p.species==='superbum'?ForestSuperbum.SIZE:1);}
  petAt(point){
   const s=this.state(),guest=Forest.Recruitment.visible(s);
   let pet=null,nearest=Infinity;
@@ -1786,7 +1790,7 @@ class ForestScene {
    if(d>=10)for(let i=0;i<(d>=40?2:1);i++){const a=t*.25+i*2.4,b=B[(i+seed+2)%B.length];Art.neighbour(c,this.assets,'mealybugCrawler',{x:cx+(b[0]+Math.cos(a)*3)*k,y:cy+(b[1]+3)*k,size:3*k,dir:Math.sin(a)>=0?1:-1,phase:t*.3+i,still});}
    if(d>=20)for(let i=0;i<(d>=50?2:1);i++)Art.neighbour(c,this.assets,'mealybugSac',{x:cx+(i?11:-12)*k,y:cy+(i?-16:-13)*k,size:3.4*k,still:true});
    if(on.mealy.honey>=10)Art.honeydew(c,cx-2*k,cy-11*k,2.6*k,on.mealy.honey);}
-  if(on.lady){const a=t*.4,x=cx+Math.cos(a)*8*k,y=cy+(-12+Math.sin(a)*3)*k;Art.neighbour(c,this.assets,on.lady.stage==='larva'?'ladybirdLarva':'ladybird',{x,y,size:(on.lady.stage==='larva'?6:6)*k,dir:-Math.sin(a)>=0?1:-1,phase:t,still});}
+  if(on.lady&&!(p.species==='bonbon'&&on.lady.stage==='adult'&&!still&&this.visual?.[p.id]?.ladyPainted===this.phase)){const a=t*.4,x=cx+Math.cos(a)*8*k,y=cy+(-12+Math.sin(a)*3)*k;Art.neighbour(c,this.assets,on.lady.stage==='larva'?'ladybirdLarva':'ladybird',{x,y,size:(on.lady.stage==='larva'?6:6)*k,dir:-Math.sin(a)>=0?1:-1,phase:t,still});}
   if(on.ant){const a=t*.6;Art.antSprite(c,this.assets,{x:cx+(14+Math.cos(a)*3)*k,y:cy-1*k,size:9*k,dir:Math.cos(a)>0?-1:1,phase:t,still});}}
  drawHabitatTraces(s,time,view){
   this.tracePicks=[];
@@ -1888,7 +1892,7 @@ class ForestScene {
   if(look&&time-look.at<1.48&&time>=look.at&&current&&Forest.Space.distance(pos,current)<.135){
    const age=time-look.at,dir=Math.sign(current.x-pos.x)||look.dir;
    this.activeAntLooks.add(p.id);
-   return {kind:'ant-carrier',side:dir,amount:.49*softBeat(age,0,1.48,.26)};
+   return {kind:'ant-carrier',age,side:dir,amount:.49*softBeat(age,0,1.48,.26)};
   }
   const nearest=carriers.reduce((best,ant)=>{
    const distance=Forest.Space.distance(pos,ant);
@@ -2051,7 +2055,11 @@ class ForestScene {
  }
  // The spring as it looks in the world: the stone basin cut from the garden art, then the water surface. Also used by
  // the first-meeting card so its spring is the same object (0.6.29).
- springAt(c,s,x,y,g,phase){c.save();c.translate(x,y);c.scale(s.spring?.flip?-g:g,g);c.translate(-x,-y);/* 1.2.13: the stone basin is its own cut sprite (tools/cut-spring-art.py), so no paper blob shows round it; the old rounded clip of the garden picture stays as the fallback */const cut=this.sa('springArt'),im=cut?null:this.sa('basin');if(cut)c.drawImage(cut,x-72,y-47.22,147.65625,101.25);if(im){c.save();c.translate(x,y);c.beginPath();c.moveTo(-69,6);c.bezierCurveTo(-73,-21,-47,-43,-18,-43);c.bezierCurveTo(6,-51,45,-31,62,-5);c.bezierCurveTo(78,30,37,42,-6,40);c.bezierCurveTo(-46,39,-75,25,-69,6);c.closePath();c.clip();c.drawImage(im,0,980,420,270,-72,-47.22,147.65625,101.25);c.restore();}ForestSurfaces.spring(c,s,x+4,y+5,phase);this.springSeason(c,s,x+4,y+5,phase);c.restore();}
+ springAt(c,s,x,y,g,phase){c.save();c.translate(x,y);c.scale(s.spring?.flip?-g:g,g);c.translate(-x,-y);/* 1.2.13: the stone basin is its own cut sprite (tools/cut-spring-art.py), so no paper blob shows round it; the old rounded clip of the garden picture stays as the fallback */const cut=this.sa('springArt'),im=cut?null:this.sa('basin');if(cut)c.drawImage(cut,x-72,y-47.22,147.65625,101.25);if(im){c.save();c.translate(x,y);c.beginPath();c.moveTo(-69,6);c.bezierCurveTo(-73,-21,-47,-43,-18,-43);c.bezierCurveTo(6,-51,45,-31,62,-5);c.bezierCurveTo(78,30,37,42,-6,40);c.bezierCurveTo(-46,39,-75,25,-69,6);c.closePath();c.clip();c.drawImage(im,0,980,420,270,-72,-47.22,147.65625,101.25);c.restore();}
+  const light=globalThis.ForestSeasonalLight;
+  ForestSurfaces.spring(c,light?.surfaceState(this,s)??s,x+4,y+5,phase);
+  light?.reflection(this,c,s,x+4,y+5);
+  this.springSeason(c,s,x+4,y+5,phase);c.restore();}
  // 0.8.1: winter ice over the water (a pale paper-white sheet with fine ink cracks); autumn: a few maple/ginkgo leaves float
  springSeason(c,s,x,y,phase){const cal=this.cal();if(!cal||!(s.spring?.water>=Forest.Objects.SPRING_USE.drinkRate/60))return;const A=this.assets,amt=se=>cal.id===se?cal.blend:cal.prev===se?1-cal.blend:0,ice=amt('winter'),fall=amt('autumn'),lvl=Math.max(.15,Math.min(1,s.spring.water/(s.spring.capacity||60)));
   if(ice>0){c.save();c.globalAlpha*=ice;ForestSurfaces.basin(c,x,y,1);c.clip();ForestSurfaces.basin(c,x,y,lvl);c.clip();const g=c.createLinearGradient(x-30,y-14,x+20,y+16);g.addColorStop(0,'rgba(248,248,244,.78)');g.addColorStop(1,'rgba(214,222,224,.62)');c.fillStyle=g;c.fillRect(x-42,y-20,84,42);c.strokeStyle='rgba(96,104,108,.4)';c.lineWidth=.6;for(const [a,b,d,e] of [[-18,-4,2,3],[2,3,14,-6],[2,3,6,12],[-8,6,-20,9]]){c.beginPath();c.moveTo(x+a,y+b);c.lineTo(x+d,y+e);c.stroke();}c.restore();}
@@ -2262,7 +2270,8 @@ class ForestScene {
  }
  swimPet(p,pose,phase,night){
   const c=this.ctx,s=this.state(),x=pose.x*this.w,y=pose.y*this.h,size=this.petSize(p);
-  const face=pose.face;
+  const dive=p.species==='maria'&&globalThis.ForestFriendScenesThree?.swim(this,s,p,pose);
+  const face=dive?.face??pose.face;
   if(pose.entrySplashes?.length&&!s.settings.reducedMotion){
    for(const {point,age,beat,key} of pose.entrySplashes){
     const x=point.x*this.w,y=point.y*this.h,strength=beat?.91:.69;
@@ -2278,7 +2287,7 @@ class ForestScene {
      }
     }
     c.restore();
-    if(age<.20&&!this.inspector&&!this.paused){
+    if(age<.20&&!this.inspector&&!this.paused&&!(dive&&pose.depth&&beat===0)){
      this.onMarker?.(key,'shoreBirdBath',p.id,{level:beat?.33:.25,position:point});
     }
    }
@@ -2316,14 +2325,15 @@ class ForestScene {
   c.restore();
   c.save();
   this.clipForPick(c,ctx=>ctx.rect(x-size*1.5,y-size*1.8,size*3,size*1.8+1));
-  const tap=!still&&pose.entryTap;
+  const tap=!still&&!dive?.jump&&pose.entryTap;
   const footfall=tap&&rainStep(tap.age,[[0,tap.beat?1:-1]],.76);
   if(footfall)footfall.contact={x:tap.point.x*this.w,y:tap.point.y*this.h};
-  this.pet(p,{x:pose.x,y:pose.y+(depth+beat*.55)/this.h},pose.glance?'sniff':'walk',phase+phaseOffset,
+  this.pet(p,{x:pose.x,y:pose.y+(depth+beat*.55-(dive?.jump||0)*size*.23)/this.h},pose.glance?'sniff':'walk',phase+phaseOffset,
    night,false,0,pose.swimPhase||'stroke',footfall||null);
   this.pickClip=null;c.restore();
   c.save();c.globalAlpha=pose.depth*.76;c.strokeStyle='#eaf5ee';c.lineWidth=.85;c.beginPath();
   c.moveTo(x-size*.31,y);c.quadraticCurveTo(x,y+3,x+size*.31,y);c.stroke();c.restore();
+  if(dive&&pose.entrySplashes?.length)globalThis.ForestFriendScenesThree.splash(this,s,p,pose,size);
  }
 
  crownPetal(c,p,size,age,shake){
@@ -2452,7 +2462,7 @@ class ForestScene {
   c.globalAlpha*=1-gentle((age-2.04)/.18);
   c.drawImage(im,-width/2,-height/2,width,height);c.restore();
  }
- pet(p,pos,kind,phase,night,held=false,sphagnum=0,swimming=false,footfall=null,shakeAge=null,glance=null,gesture=null){const c=this.ctx,s=this.state(),level=Forest.level(p),growth=Forest.Shelter.growth(p),size=48*growth,x=pos.x*this.w,y=pos.y*this.h;
+ pet(p,pos,kind,phase,night,held=false,sphagnum=0,swimming=false,footfall=null,shakeAge=null,glance=null,gesture=null){const c=this.ctx,s=this.state(),level=Forest.level(p),growth=paintGrowth(p),size=48*growth,x=pos.x*this.w,y=pos.y*this.h;
   const tiredWalk=!held&&!swimming&&!footfall&&!gesture?.iceGlide&&s.mode==='game'&&p.active&&
    ['walk','slow','hurry'].includes(kind)&&!!globalThis.ForestVitals?.photoStatus(p).cause;
   if(tiredWalk)kind='slow';
@@ -2589,7 +2599,7 @@ class ForestScene {
   }:undefined;
   // Common intact-body renderer for every current and future character.
   c.save();c.scale(size/1254,size/1254);c.translate(-627,-1065.9);
-  const expression=this.inspector?.expression!=='auto'&&this.inspector?.expression|| (RX?.k==='watch'?'happy':RX?'surprised':glance?'focused':kind==='photo'?'happy':kind==='bask'?'sleepy':rest?'sleepy':held?'surprised':p.B<35||p.energy<40||p.burden>=40?'sad':groom||drink||kind==='sniff'?'focused':this.selected===p.id?'happy':'neutral');const rigOpt={kind:ride?.reach?'drink':p.species==='superbum'&&kind==='idle'&&p.harvestTick>0?'collect':kind==='sniff'?'drink':RX&&RX.k!=='watch'&&['bosong','neolbi'].includes(p.species)?RX.k:kind,water:p.species==='superbum'?(p.V||0)/Forest.Social.NEST:0,phase:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?s.worldTick-(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null).start+(phase%1):phase,reduced,wiggle,seed,restBlend:v.rest,huddle:v.huddle||0,vigor:held||RX||rest||swimming?null:p.energy>=80?'high':p.energy<15?'faint':p.energy<40?'low':null,photo:['bask','photo'].includes(kind)&&this.photoOnRock?.[p.id],expression:swimming?(kind==='sniff'?'focused':'neutral'):expression,species:p.species,young:p.visualStage<2,leafState:Forest.Leaf.flags(p),itch:!mend&&!recipient&&(Forest.Creatures?.onLeaf?.(s,p.id)?.mite?.density||0)>=5,personality:p.personality,clip:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?.id,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wetFilm:p.wetFilm||0,damage:p.damage||0,burden:p.burden||0,canopy:v.canopy,wind:s.weather.wind,rain:s.weather.kind==='rain',deferFront:p.species==='neolbi'&&!held&&!recipient&&v.canopy>.001,onHood:m=>{if(!m||![m.a,m.b,m.c,m.d,m.e,m.f].every(Number.isFinite))return false;(this.hoodPasses??=[]).push({id:p.id,x:pos.x,y:pos.y,matrix:[m.a,m.b,m.c,m.d,m.e,m.f],leafState:Forest.Leaf.flags(p),open:v.canopy,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wet:p.wetFilm||0,time:phase,reduced,filter:c.filter,alpha:c.globalAlpha,rain:s.weather.kind==='rain'});return true;}};{
+  const expression=this.inspector?.expression!=='auto'&&this.inspector?.expression|| (RX?.k==='watch'?'happy':RX?'surprised':glance?'focused':kind==='photo'?'happy':kind==='bask'?'sleepy':rest?'sleepy':held?'surprised':p.B<35||p.energy<40||p.burden>=40?'sad':groom||drink||kind==='sniff'?'focused':this.selected===p.id?'happy':'neutral');const onLeaf=Forest.Creatures?.onLeaf?.(s,p.id);const rigOpt={kind:ride?.reach?'drink':p.species==='superbum'&&kind==='idle'&&p.harvestTick>0?'collect':kind==='sniff'?'drink':RX&&RX.k!=='watch'&&['bosong','neolbi'].includes(p.species)?RX.k:kind,water:p.species==='superbum'?(p.V||0)/Forest.Social.NEST:0,phase:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?s.worldTick-(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null).start+(phase%1):phase,reduced,wiggle,seed,restBlend:v.rest,huddle:v.huddle||0,vigor:held||RX||rest||swimming?null:p.energy>=80?'high':p.energy<15?'faint':p.energy<40?'low':null,photo:['bask','photo'].includes(kind)&&this.photoOnRock?.[p.id],expression:swimming?(kind==='sniff'?'focused':'neutral'):expression,species:p.species,young:p.visualStage<2,leafState:Forest.Leaf.flags(p),itch:!mend&&!recipient&&(onLeaf?.mite?.density||0)>=5,personality:p.personality,clip:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?.id,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wetFilm:p.wetFilm||0,damage:p.damage||0,burden:p.burden||0,canopy:v.canopy,wind:s.weather.wind,rain:s.weather.kind==='rain',deferFront:p.species==='neolbi'&&!held&&!recipient&&v.canopy>.001,onHood:m=>{if(!m||![m.a,m.b,m.c,m.d,m.e,m.f].every(Number.isFinite))return false;(this.hoodPasses??=[]).push({id:p.id,x:pos.x,y:pos.y,matrix:[m.a,m.b,m.c,m.d,m.e,m.f],leafState:Forest.Leaf.flags(p),open:v.canopy,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wet:p.wetFilm||0,time:phase,reduced,filter:c.filter,alpha:c.globalAlpha,rain:s.weather.kind==='rain'});return true;}};{
    if(tiredWalk){
     rigOpt.tiredWalk=true;
     rigOpt.vigor=p.energy<15?'faint':'low';
@@ -2664,6 +2674,9 @@ class ForestScene {
    if(shake)rigOpt.leafTilt=(rigOpt.leafTilt||0)+shake;
    if(careBreeze)rigOpt.leafTilt=(rigOpt.leafTilt||0)+careBreeze;
    if(gesture?.shelfLeaf)rigOpt.leafTilt=(rigOpt.leafTilt||0)+gesture.shelfLeaf*mirror;
+   if(!held&&!swimming&&!ride&&!RX&&!mend&&!recipient&&!reduced&&
+      (dicoYoyo||glance?.kind==='ant-carrier'||p.species==='bonbon'&&onLeaf?.lady||rigOpt.kind==='collect'))
+    globalThis.ForestFriendScenesTwo?.pose(this,s,p,pos,v,rigOpt,glance,gesture,dicoYoyo,mirror,onLeaf?.lady);
    if(stoneBask){
     rigOpt.kind='bask';rigOpt.expression='sleepy';rigOpt.photo=false;rigOpt.baskGlow=false;
     if(p.species==='madi')rigOpt.madiClip='bask';
@@ -2685,11 +2698,14 @@ class ForestScene {
    }
    const sit=skate?.crouch??(v.sit>0||sitTo?v.sitK:undefined);
    const lakeVisitor=(ride||night)&&!held&&!swimming&&globalThis.ForestRegionalArt?.lake?.visit(this,s,p,pos,kind,rigOpt,ride);
+   if(!held&&!ride&&!mend&&!recipient&&!reduced&&!RX&&!lakeVisitor&&!gesture&&!glance&&(!footfall||swimming))
+    globalThis.ForestFriendScenesThree?.react(this,s,p,pos,rigOpt,mirror,growth,stoneBask,swimming);
+   if(!dim&&!held&&!swimming&&!ride)globalThis.ForestSeasonalLight?.backlight(this,c,pos,direction*mirror);
    const go=cx=>ForestRig.draw(cx,this.assets,{...rigOpt,sit,litterCalendar:petalLitter,
     bodyCover,sporeLayer,sporeSprout:followsRig?paintSpore:undefined,beforeFronds,dicoYoyo,passPetal:gesture?.passPetal});
    if(!held&&this.drawingPicks){
     const shape={...rigOpt,sit,litterCalendar:petalLitter,onHood:rigOpt.deferFront?()=>true:undefined,
-     tap:undefined,baskGlow:false,dicoYoyo};
+     windLeaf:undefined,tap:undefined,baskGlow:false,dicoYoyo,ladyGuest:undefined,rainGesture:undefined};
     this.rememberPick(c,'pet',p.id,[-600,-700,2454,2100],ctx=>ForestRig.draw(ctx,this.assets,shape));
    }
    try{if(dim)this.dimmed(c,go);else go(c);}finally{if(recipient)delete c.onLeafTear;}
@@ -3004,7 +3020,7 @@ class ForestScene {
  }
  silenceDialogue(){this.dialogue?.advance(performance.now()/1000,[],null,false);this.dialogueSpeech=null;}
  draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;this.habitatFrames=null;this.liveHabitatFrames=this.liveHabitatEnabled?.()?[]:null;this.drawingPicks=this.inspector||this.recording?null:[];
-  try{this.drawWorld(seconds);this.pickFrame=this.drawingPicks;}finally{this.drawingPicks=null;this.pickClip=null;this.ctx=target;target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),period=Forest.Environment.timeKey(s),night=['night','deep','dawn'].includes(period);if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);globalThis.ForestRegionalArt?.lake?.over(this,target,s);this.ringGlow(target);
+  try{this.drawWorld(seconds);this.pickFrame=this.drawingPicks;}finally{this.drawingPicks=null;this.pickClip=null;this.ctx=target;target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),period=Forest.Environment.timeKey(s),night=['night','deep','dawn'].includes(period);if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}globalThis.ForestSeasonalLight?.over(this,target);ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);globalThis.ForestRegionalArt?.lake?.over(this,target,s);this.ringGlow(target);
   if(this.dialogueSpeech){
    const view={width:this.vw,height:this.dialogueScreenHeight};
    if(ForestFriendDialogue.draw(target,view,this.dialogueAnchors,this.dialogueSpeech,s.settings.reducedMotion,night&&period!=='dawn'))
@@ -3827,7 +3843,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.sporeReleases=next;
  }
  paintSporeReleases(c,s){
-  for(const {age,site,landing,start,stored} of this.sporeReleases?.values()??[]){
+  for(const release of this.sporeReleases?.values()??[]){
+   const {age,site,landing,start,stored}=release;
    const x=landing.x*this.w,y=landing.y*this.h;
    if(age<2.5&&!s.settings.reducedMotion){
     c.save();
@@ -3845,17 +3862,44 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
     c.restore();
    }
-   if(stored||age<2.4)continue;
-   const grow=s.settings.reducedMotion?1:Math.min(1,(age-2.4)/1.5);
+   if(!this.inspector&&!this.editing){
+    // A cue belongs to a single real event. Missing a beat never queues it for a later visit.
+    const cue=age<.32?'sporeOpen':stored?null:age>=1.9&&age<2.24?'sporeLand':
+     age>=3.2&&age<3.55?'firstLeaf':null;
+    if(cue&&release.cue!==cue){
+     release.cue=cue;
+     this.onMarker?.('spore:'+release.id+':'+cue,cue,undefined,
+      {level:.71,position:cue==='sporeOpen'?(start??site):landing});
+    }
+   }
+   if(stored||age<1.9)continue;
+   const still=s.settings.reducedMotion;
+   const root=still?1:gentle((age-1.9)/.73);
+   const stem=still?1:gentle((age-2.28)/.95);
+   const unfold=still?1:gentle((age-2.96)/1.04);
    c.save();c.translate(x,y);c.globalAlpha*=Math.min(1,(SPORE_VISUAL_SECONDS-age)/1.15);
-   c.scale(grow,grow);
-   c.strokeStyle='#77874d';c.lineWidth=.85;
-   c.beginPath();c.moveTo(-7,0);c.quadraticCurveTo(-4,2,-2,.2);c.lineTo(-5,-1.3);
-   c.moveTo(-2,.2);c.quadraticCurveTo(-1,1.2,3,.1);
-   c.moveTo(-2,.2);c.quadraticCurveTo(-3,-3,-.6,-6.4);c.stroke();
-   c.fillStyle='#8d9c57';
-   c.beginPath();c.moveTo(-.6,-6.3);c.bezierCurveTo(-3.5,-8.7,.5,-11,4.9,-9.8);
-   c.bezierCurveTo(3.2,-7,2,-5.7,-.6,-6.3);c.fill();c.restore();
+   c.strokeStyle='#7c7049';c.lineWidth=.78;c.lineCap='round';
+   c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(-3*root,1.8*root,-7*root,.5*root);
+   c.moveTo(-2*root,.74*root);c.lineTo(-4*root,-1.1*root);
+   c.moveTo(0,0);c.quadraticCurveTo(1.8*root,1.3*root,4.9*root,.2*root);c.stroke();
+   c.strokeStyle='#697844';c.lineWidth=1.1;
+   c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(-2.6*stem,-4.1*stem,.25*stem,-8.2*stem);c.stroke();
+   if(stem>0){
+    c.translate(.25*stem,-8.2*stem);c.rotate(-.94*(1-unfold));
+    c.scale(stem*(.26+.74*unfold),stem);
+    c.fillStyle='#89974e';c.beginPath();c.moveTo(0,0);
+    c.bezierCurveTo(-2.9,-3.4,1,-7,7.9,-5.4);
+    c.bezierCurveTo(6.8,-1.7,4.6,1.1,0,0);c.fill();
+    c.fillStyle='#aaba65';c.beginPath();c.moveTo(0,0);
+    c.bezierCurveTo(-2.9,-3.4,1,-7,7.9,-5.4);c.quadraticCurveTo(2,-3.6,0,0);c.fill();
+    c.strokeStyle='#d8d590';c.lineWidth=.58;c.beginPath();c.moveTo(0,0);
+    c.quadraticCurveTo(2.1,-3.3,6.4,-4.8);c.stroke();
+    if(unfold>.6){
+     c.globalAlpha*=gentle((unfold-.6)/.4);
+     c.fillStyle='#f8f4de';c.beginPath();c.arc(5.6,-4.7,.98,0,Math.PI*2);c.fill();
+    }
+   }
+   c.restore();
   }
  }
  drawPerchSphagnum(c,p,amount){
@@ -5773,10 +5817,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  drawBundleMeals(c,w,h,t,s){
   const Bundle=Forest.Bundle,{willinckiiBundle:closed,willinckiiMeal:open}=this.assets;
   if(!closed||!open)return;
-  const draw=(point,size,opening,alpha=1)=>{
+  const draw=(point,size,opening,alpha=1,wrapping=false)=>{
    const x=point.x*w,y=point.y*h,width=22*size,height=14*size;
    c.save();c.globalAlpha*=alpha;
    ForestSurfaces.wash(c,x,y+1,7*size,1.8*size,'74,59,35',.23,1);
+   if(wrapping&&opening>0&&opening<1&&globalThis.ForestFriendScenesThree){
+    globalThis.ForestFriendScenesThree.wrap(c,closed,open,x,y,width,height,1-opening);
+    c.restore();return;
+   }
    for(const [art,opacity] of [[closed,1-opening],[open,opening]]){
     if(opacity<=0)continue;
     c.save();c.globalAlpha*=opacity;
@@ -5799,7 +5847,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const point={x:p.x+(b.x-p.x)*.48,y:p.y+.006};
     const opening=still?(age<.6?1:0):1-gentle((age-.48)/.54);
     const alpha=still?(age<1.1?1:0):gentle(age/.18)*(1-gentle((age-1.02)/.44));
-    if(alpha>0)draw(point,.90,opening,alpha);
+    if(alpha>0)draw(point,.90,opening,alpha,!still);
    }else if(b.phase==='drop'){
     const alpha=still?(age>=1.42?1:0):gentle((age-1.10)/.45);
     if(alpha>0)draw(b,1,0,alpha);
@@ -5834,6 +5882,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const company=visitors.length===2&&visitors.every(p=>p.motion?.kind==='bask'&&ForestWarmStone.at(s,p));
    MadiEffects.stoneGlow(this.ctx,x,y,alpha,company);
    MadiRig.drawGroundStone(this.ctx,art,{x,y,scale:stone.scale,alpha});
+   if(gameTime-stone.born<2.6)globalThis.ForestFriendScenesThree?.steam(this,s,stone,x,y,gameTime-stone.born);
   }
  }
  puddleGuestLook(s,owner,pos,time){
@@ -6078,6 +6127,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const moment=this.inspector?.momentFrame;
   const fraction=moment?this.inspector.fraction:Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
   const W=Forest.World,cal=this.cal(),wb=this.syncWorld(),visibleBounds=W.viewBounds(s),ownedBounds=W.bounds(s);
+  if(this.firstMorning)globalThis.ForestFirstMorning?.frame(this,s,fraction);
   const lakeVisible=W.areaOpen(s,'lakeshore');
   const closedLake=W.lakeOpen(s)&&!lakeVisible;
   const clipVertical=visibleBounds.y0>ownedBounds.y0||visibleBounds.y1<ownedBounds.y1;
@@ -6156,6 +6206,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const route=this.shoreBirdRoute.site;
    shoreBird=shoreBirdArt.visit(s,s.worldTick+fraction,route,birdStart,this.shoreBirdBranchShift(route?.branch,s,cal));
   }
+  this.bankVisitor=this.assets.shoreBird&&shoreBird;
+  this.bankArrival=birdStart;
   const creek=globalThis.ForestCreekNeighbors;
   const creekFrame=view.y1>=1.65&&W.areaOpen(s,'creek')?
    this.streamPreview?.mode==='path'?{sites:creek.sites(s),flora:[],neighbors:[]}:
@@ -6201,11 +6253,26 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawFrame(c,base);c.restore();
   enter();this.drawFootpathGrass(c,s,view);
   globalThis.ForestRegionalArt?.south?.ground(this,c,w,h,s,cal,view,trees);
+  globalThis.ForestSeasonalLight?.ground(this,c,w,h,s,cal,view,trees);
   this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);
+  const guestGuide=this.shopPreview?.guestGuide;
+  if(guestGuide){
+   const a=guestGuide,p=this.shopPreview.point;
+   const inside=globalThis.ForestGuestTools.inside(a,p,Forest);
+   c.save();
+   c.beginPath();c.arc(a.x*w,a.y*h,a.radius*w,0,2*Math.PI);
+   c.fillStyle='rgba(107,138,70,.075)';c.fill();
+   c.strokeStyle='rgba(255,252,239,.9)';c.lineWidth=2.8;c.stroke();
+   c.setLineDash([4,4]);c.lineWidth=1.5;c.strokeStyle='#506d45';c.stroke();
+   c.beginPath();c.moveTo(a.x*w,a.y*h);c.lineTo(p.x*w,p.y*h);
+   c.setLineDash([1.7,2.6]);c.strokeStyle=inside?'#506d45':'#98482e';c.stroke();
+   c.restore();
+  }
   for(const f of this.visibleShelters(s))paintOnGround(f,()=>{
    const adding=f===this.facilityPreview&&!s.shelters.facilities.some(q=>q.id===f.id);
    if(adding){c.save();c.globalAlpha=.65;}
    this.shelterArt(f);
+   globalThis.ForestSeasonalLight?.entrance(this,c,f);
    if(adding)c.restore();
   });
   for(const shelf of W.shelfDrafts(s,this.preview))paintOnGround(shelf,()=>this.drawShelfArt(c,shelf,w,h));
@@ -6750,7 +6817,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      !p.warmVisit&&!stroll?.heat&&!motion?.hangout&&!nook&&!creviceExit&&
      (dripWalk||dripRest)&&this.socialGestureOnScreen?.(p,pos);
     if(canDrip){
-     const size=48*Forest.Shelter.growth(p),span=this.petSize(p),[cx,cy]=ForestFriendDialogue.crown(p.species);
+     const size=48*paintGrowth(p),span=this.petSize(p),[cx,cy]=ForestFriendDialogue.crown(p.species);
      const face=p.species==='dico'&&p.visualStage>=2?1:dripRest&&glance?.side||this.facing[p.id]||1;
      const x=paintPos.x*w+cx*size*face,feet=paintPos.y*h;
      dripPeople.push({id:p.id,x,feet,y:feet+(cy+.13)*size,rx:span*.27,ry:span*.17,
@@ -6872,6 +6939,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   drips?.air(c,dripFrame.air.filter(drop=>!paintedDrops.has(drop.shade)));
   if(touched)drips.air(c,touched.air.filter(drop=>!paintedDrops.has(drop.shade)));
   globalThis.ForestRegionalArt?.south?.air(this,c,w,h,s,cal,view,trees);
+  globalThis.ForestSeasonalLight?.air(this,c,w,h,s,cal,view);
   this.drawMist(c,w,h,phase);
   if(this.carry){const q=this.carry.result||this.carry.origin,p=q.ok?q:(this.carry.pointerPoint||this.carry.origin);c.strokeStyle=q.ok?'#638361':'#b56950';c.fillStyle=q.ok?'#91ab7926':'#b5695026';c.lineWidth=2;c.setLineDash([4,3]);c.beginPath();c.ellipse(p.x*w,p.y*h,22,8,0,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);}
   if(this.carry?.mode==='drag'){const pet=s.individuals.find(p=>p.id===this.carry.id);if(pet)this.pet(pet,this.carry.hover,'held',phase,night,true);}
@@ -6910,6 +6978,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawBambooAir(c,w,h,s,view);
   this.classicWind(c,base,w,h,s,cal);
   this.petalsFromBranch(c,base);this.shelterDebug();c.restore();
+  if(this.firstMorning)globalThis.ForestFirstMorning?.foreground(this,c,s);
   ForestEffects.rain(c,s,this.vw,this.vh,phase);
   ForestEffects.snowfall(c,s,this.vw,this.vh,phase);
  }

@@ -714,3 +714,129 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 #nav button.active{font-weight:760}
 #nav button.active:after{width:18px}
 #nav button svg{width:23px;height:23px}
+
+.hint.first-guest-cta{min-height:44px;padding:10px 19px;color:#fffdf1;background:#435739;border:1px solid #f6f2d164;box-shadow:0 3px 9px #43361b25;font-size:14px;font-weight:600}
+.hint.first-guest-cta::after{content:'›';display:inline-block;margin-left:11px;color:#ece5bf}
+
+/* First visit • keep the selection, habitat and countdown in the garden palette. */
+.guest-choice h3{font:22px/1.3 Gowun,sans-serif;margin:0 0 4px}
+.guest-choice .sub{margin:0 0 14px}
+.guest-pair,.editor .ed-catalog.guest-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.guest-item{position:relative;min-width:0;display:flex;align-items:center;flex-direction:column;justify-content:flex-end;gap:4px;padding:12px 8px 9px;background:linear-gradient(150deg,var(--wash),var(--panel));border:1px solid var(--line);color:var(--ink);border-radius:16px}
+.guest-item img{width:100%;height:clamp(76px,15dvh,130px);object-fit:contain}
+.guest-item strong{font:700 21px/1.35 Gowun,sans-serif}
+.guest-item small{font-size:13px;color:var(--muted)}
+.guest-label{display:grid;place-items:center;align-self:stretch;min-height:43px;border-radius:10px;margin-top:10px;background:var(--green);color:var(--button-ink);font-size:14px;font-weight:700}
+.guest-item:disabled .guest-label{background:var(--wash);color:var(--ink)}
+.guest-head img,#first-guest img{width:40px;height:44px;object-fit:contain}
+.editor .guest-head .text-button,.editor .guest-link{padding:3px 5px;min-height:40px;font-size:13px}
+.editor .guest-item:only-child{grid-column:1/-1}
+.editor .guest-item small{position:absolute;top:6px;right:9px;color:var(--green);font-weight:700}
+.editor .guest-item .ed-thumb{width:clamp(68px,11dvh,94px);height:clamp(68px,11dvh,94px)}
+.editor .guest-item .guest-label{margin:0}
+.guest-item:focus-visible{outline:2px solid var(--green);outline-offset:-3px}
+#first-guest{position:absolute;bottom:12px;left:12px;right:12px;padding:13px 16px;display:flex;align-items:center;gap:12px;border-radius:20px;background:var(--panel);color:var(--ink);box-shadow:0 4px 16px #372b1214;border:1px solid var(--line)}
+#first-guest>div{flex:1;min-width:0}
+#first-guest strong{font:700 18px/1.3 Gowun,sans-serif}
+#first-guest span{display:block;font-size:13px;color:var(--muted);margin-top:4px}
+#first-guest progress{display:block;width:100%;height:5px;border-radius:5px;overflow:hidden;margin:8px 0 0;accent-color:var(--green);border:0;background:var(--line)}
+#first-guest progress::-webkit-progress-bar{background:var(--line)}
+#first-guest progress::-webkit-progress-value{background:var(--green);border-radius:5px}
+#first-guest .primary{width:auto;min-height:44px}
+#world:is(.editing-layout,.playing-moment,.season-framing) #first-guest,
+#world :is(#select-card,#carry-bar,#admin-panel,#today-panel,#overlap-picker):not([hidden])~#first-guest,
+#world:has(#first-guest) #hint{display:none}
+@media(max-width:350px){
+ #first-guest{padding:10px;gap:7px}
+ #first-guest strong{font-size:16px}
+ .guest-label{font-size:13px}
+ .editor .guest-head h2{font-size:17px}
+}
+#world.editing-layout #editor[data-mode=guest-kit]{max-height:calc(100% - 48px);overflow:auto}
+@media(max-height:700px){
+ #page:has(.guest-choice)>h2{margin-bottom:4px}
+ #page:has(.guest-choice)>h2+.sub{display:none}
+ .guest-choice.panel{padding:12px;margin:8px 0}
+ .guest-choice h3{font-size:19px}
+ .guest-choice .sub{margin-bottom:6px}
+ .guest-choice .guest-item{padding:6px;gap:1px}
+ .guest-choice .guest-item img{height:clamp(56px,10dvh,70px)}
+ .guest-choice .guest-label{margin-top:4px}
+}
+
+/* Species collection and visit conditions. Silhouettes use the same cropped art as residents. */
+.dex-heading,.dex-focus,.editor .shop-count{display:flex;align-items:center;justify-content:space-between;gap:6px;word-break:keep-all}
+.dex-heading{align-items:baseline;margin-bottom:8px;color:var(--muted);font-size:12px}
+.dex-heading h2{margin:0;color:var(--ink)}
+.dex-heading b{margin-inline-start:3px;color:var(--green);font-size:16px}
+.dex-heading+.chips{padding-bottom:12px}
+.dex-heading+.chips .chip{flex:1;min-height:44px;padding-inline:5px}
+.dex-focus{margin-bottom:12px;font-size:14px}
+.dex-focus .text-button,.editor .shop-count .text-button{flex:none;min-height:44px;margin:0;padding:4px 0 4px 5px;font-size:13px;font-weight:650}
+.dex-grid .dex-card{min-width:0;min-height:164px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 6px 12px;border-radius:18px;border-color:color-mix(in srgb,var(--green) 58%,var(--panel));font-size:15px;word-break:keep-all;line-height:1.4}
+.dex-grid .dex-card.locked:not(.next){background:transparent;border-color:var(--line)}
+.dex-grid .dex-card.next{background:var(--panel)}
+.dex-grid .dex-card small{font-size:12px}
+.dex-grid .dex-card:is(.next,.met) small{font-weight:650;color:var(--green)}
+.dex-grid .dex-card.next small::after{content:"";display:inline-block;width:5px;height:5px;transform:rotate(45deg);margin:0 0 1px 7px;border:solid currentColor;border-width:1px 1px 0 0}
+.dex-art{display:block;position:relative;width:100%;height:90px;margin-bottom:4px}
+.dex-art img{display:block;width:100%;height:100%;object-fit:contain}
+.dex-art.silhouette img{filter:brightness(0) invert(.45) sepia(.23) saturate(1.6) hue-rotate(38deg);mask-image:linear-gradient(#0009 30%,#000)}
+.night .dex-art.silhouette img{filter:brightness(0) invert(.85) sepia(.2) hue-rotate(30deg)}
+.dex-card .silhouette::before{content:"";position:absolute;inset:auto 15% 3px;height:12px;background:radial-gradient(ellipse,#735c4326,transparent 69%)}
+.dex-guide .dex-summary{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;background:color-mix(in srgb,var(--green) 8%,var(--panel))}
+.dex-summary .dex-art{width:64px;height:64px;flex:none;margin:0}
+.dex-guide .dex-summary p{margin:0;font-size:13px;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
+.dex-guide .dex-checks{list-style:none;margin:10px 0 7px;padding:0}
+.dex-checks li{display:flex;align-items:center;justify-content:space-between;padding:8px 2px;min-height:36px;gap:8px;border-bottom:1px solid var(--line);font-size:13px;word-break:keep-all}
+.dex-checks b{flex:none;color:var(--green);font-size:12px}
+.dex-checks .missing{color:#95400d}
+.night .dex-checks .missing{color:#ffc087}
+.dex-guide summary{min-height:44px;padding:12px 2px;color:var(--muted);font-size:13px;cursor:pointer}
+.dex-guide .button-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:5px}
+.dex-guide .button-pair button{min-height:44px;margin:0;padding-inline:5px;word-break:keep-all;font-size:13px}
+.dex-guide .button-pair button:last-child:nth-child(odd){grid-column:1/-1}
+
+/* Only the product list scrolls. The controls above it retain their positions. */
+.editor .ed-result-count.shop-count{margin:0 1px 4px;min-height:44px;color:var(--ink);font-size:13px;line-height:1.35}
+.editor .ed-catalog.shop-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.editor .shop-grid .ed-product{grid-template-columns:minmax(0,1fr) auto;gap:4px 5px;justify-items:start;align-content:start;align-items:center;padding:8px 11px 11px;border-radius:16px;min-height:146px}
+.editor .shop-grid .ed-product .ed-count{font-size:11px;grid-column:1/-1;justify-self:end}
+.editor .shop-grid .ed-count::before{content:"보유 "}
+.editor .shop-grid .ed-product .ed-thumb{grid-column:1/-1;width:76px;height:76px;justify-self:center}
+.editor .shop-grid .ed-product-module .ed-thumb{width:100%;max-width:120px}
+.editor .shop-grid .ed-product .ed-card-name{min-width:0;text-align:start;font-size:14px}
+.editor .shop-grid .ed-product .ed-product-price,.editor .shop-grid .ed-card-region,.editor .shop-grid .ed-product-reason{grid-column:1/-1;text-align:start;justify-self:start;font-size:11px}
+.editor .shop-grid .ed-product-reason{font-size:12px;line-height:1.4}
+.editor .shop-grid .sunlight-price{justify-self:end}
+@media(max-width:365px){
+ .dex-heading h2{font-size:24px}
+ .dex-focus{font-size:13px}
+ .dex-grid .dex-card{min-height:150px}
+ .dex-card .dex-art{height:80px}
+ .dex-guide{padding:17px}
+ .dex-guide .dex-art{width:52px;height:52px}
+ .editor .ed-result-count.shop-count,.editor .shop-count .text-button{font-size:12px}
+ .editor .shop-grid .ed-product{padding-inline:8px}
+}
+@media(max-height:625px){
+ #world.editing-layout #editor[data-mode=shop]:not(.folded):has(.shop-grid){height:calc(100% - 12px)}
+ .editor .shop-grid .ed-product{min-height:118px;padding-block:6px;row-gap:2px}
+ .editor .shop-grid .ed-product .ed-thumb{width:55px;height:55px}
+ .editor .shop-grid .ed-product-module .ed-thumb{width:100%}
+}
+@media(max-height:540px){
+ #world.editing-layout #editor[data-mode=shop]:not(.folded):has(.shop-grid){overflow-y:auto}
+ .editor .ed-body:has(.shop-grid){min-height:max-content!important}
+ .editor .ed-catalog.shop-grid{flex:none;max-height:45dvh}
+}
+
+/* This ink stroke replaces the active underline only while crossing tabs. */
+#nav button.menu-tracing:after{display:none}
+.menu-ink{position:absolute;bottom:-2px;left:50%;margin-left:-9px;width:18px;height:3px;border-radius:4px;background:var(--green);pointer-events:none}
+.menu-dismiss,.menu-dismiss *,#editor.menu-leaving[hidden],#editor.menu-leaving[hidden] *{pointer-events:none!important}
+#world #editor.menu-leaving[hidden]{
+ display:flex!important;flex-direction:column;max-height:calc(100% - 12px);overflow:hidden;
+ left:10px;right:10px;bottom:8px;margin:0;padding:10px 14px;border-radius:18px;z-index:10
+}
+#world #editor.menu-leaving[hidden]:not(.folded){height:calc(100% - 56px)}
