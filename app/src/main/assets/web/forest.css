@@ -694,3 +694,23 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .spot.unmet{background:var(--wash)}
 .spot.unmet img{filter:grayscale(1) brightness(1.18) contrast(.75);opacity:.42}
 .spot svg{width:16px;height:16px;color:var(--green);flex:none}
+
+/* Keep the world controls legible over both the bright mist and a dark lake.
+   The entire 44px square remains a target, including the clear outer margin. */
+#world .view-buttons{gap:1px}
+.view-buttons .view-icon:not(.recording){
+ width:44px;height:44px;min-height:44px;opacity:1;border:0;
+ color:#424f35;background:radial-gradient(circle closest-side,#fffcf3ed 0%,#fffcf3e5 79%,#b8b6a695 82%,transparent 87%)
+}
+#world .view-icon svg{width:20px;height:20px}
+.night .view-buttons .view-icon:not(.recording){
+ color:#fff3cd;background:radial-gradient(circle closest-side,#182b37f4 0%,#182b37ec 79%,#c4d6ce76 82%,transparent 87%)
+}
+#world .view-icon:disabled{opacity:.55}
+#world .view-icon:focus-visible{outline:2px solid var(--green);outline-offset:-3px}
+#shell #today-open{min-height:44px;font-size:14px;font-weight:560;box-shadow:0 1px 6px #4539140e;background:#fffdf1ea;border:1px solid #565b3c25}
+#shell.night #today-open{background:#1a2c37ed;color:#efe9d6;border-color:#dde4db42}
+#nav button{font-size:13px;font-weight:540}
+#nav button.active{font-weight:760}
+#nav button.active:after{width:18px}
+#nav button svg{width:23px;height:23px}
