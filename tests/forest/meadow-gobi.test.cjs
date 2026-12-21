@@ -361,7 +361,8 @@ test('daily mound production follows damp, drought and winter thaw conditions wi
   Object.assign(s.climate,{T:60,H:humidity});
   if(season===3){
    s.world.lake.ice={year:F.Environment.calendar(s).year,start:-90};
-   assert.equal(P.frozen(s),true);
+   // 1.3.165: 흙은 겨울 진행도만 본다(웅덩이의 FREEZE_LIMIT과 다른 기준).
+   assert.equal(F.World.streamIce(s),1);
   }
   for(const pool of P.active(s))pool.water=pool.capacity*water;
   for(;s.worldTick<620;s.worldTick++){

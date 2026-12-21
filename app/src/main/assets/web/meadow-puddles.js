@@ -3,7 +3,10 @@
  if(typeof module==='object')module.exports=api;else root.ForestMeadowPuddles=api;
 })(globalThis,function(World){
 'use strict';
-const NAME='빗물 웅덩이', VOLUME_SCALE=6, FREEZE_LIMIT=.30;
+/* 1.3.165: 얼음 문턱을 .30에서 .55로. 두께가 .33이면 살얼음이라 화면에는 거의 물로 보이는데
+   마실 수 없다고 판정해 어긋났다. 절반쯤 얼어야 못 마신다. 포근한 겨울(촉촉한 숲)의 바람들판은
+   두께가 .33을 넘지 않으므로 다섯 웅덩이가 모두 물로 남고, 온화한 겨울부터는 전부 언다. */
+const NAME='빗물 웅덩이', VOLUME_SCALE=6, FREEZE_LIMIT=.55;
 const WETLAND_EVAPORATION=1/36;
 const clamp=n=>Math.max(0,Math.min(1,n));
 const bounds=Object.freeze({x0:World.MAP_SIDES.x0+.20,x1:World.MAP_SIDES.x1-.20,y0:World.SOUTH_STREAM.end,y1:World.SOUTH_SCROLL_END-.09});

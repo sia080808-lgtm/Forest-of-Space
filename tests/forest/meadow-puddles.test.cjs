@@ -144,7 +144,7 @@ test('a friend drinking at night records real sip bursts for its meadow basin',(
 /* 1.3.165 (user: "바람들판 웅덩이는 안 언다고 해야하나? 위도가 내려갈 수록 따듯해지니까?")
    웅덩이는 시냇가 얼음을 그대로 복사했다. 제 자리가 네 도 가까이 따뜻한 남쪽 웅덩이도 시냇가가 얼면
    같이 얼었다. 이제 겨울 진행도에 그 자리의 두께를 곱한다. 고치기 전 코드에서는 첫 단언부터 실패한다. */
-test('1.3.165 바람들판 웅덩이는 제 위도로 언다; 포근한 겨울에는 남쪽 물이 남는다',()=>{
+test('1.3.165 바람들판 웅덩이는 제 위도로 언다; 포근한 겨울에는 물이 남는다',()=>{
  const winter=climate=>{
   const s=meadow();
   A.run(F,s,'climate',climate);
@@ -159,25 +159,31 @@ test('1.3.165 바람들판 웅덩이는 제 위도로 언다; 포근한 겨울�
  };
 
  const mild=winter('C01');
- const north=P.active(mild)[0],south=P.active(mild).slice(1);
- assert.ok(P.frozen(mild,north),'가장 북쪽 웅덩이는 포근한 겨울에도 언다');
- for(const z of south)assert.ok(!P.frozen(mild,z),'남쪽 웅덩이는 물로 남는다: '+z.id);
- assert.ok(south.every(z=>z.water>0),'남은 물이 실제로 담겨 있다');
  assert.ok(!W.liquidLake(mild),'같은 겨울에 호수는 얼어 있다');
+ for(const z of P.active(mild)){
+  assert.ok(!P.frozen(mild,z),'포근한 겨울에는 바람들판에 물이 남는다: '+z.id);
+  assert.ok(z.water>0,'남은 물이 실제로 담겨 있다: '+z.id);
+ }
+
+ const mid=winter('C02');
+ const pools=P.active(mid);
+ for(const z of pools)assert.ok(P.frozen(mid,z),'온화한 겨울에는 바람들판도 언다: '+z.id);
+ // 같은 겨울 안에서도 남쪽 얼음이 더 얇다 — 위도가 두께로 계속 드러난다.
+ assert.ok(W.iceDepth(mid,pools[0])>W.iceDepth(mid,pools.at(-1))+.1,'북쪽이 더 두껍게 언다');
 
  const cold=winter('C03');
- for(const z of P.active(cold))assert.ok(P.frozen(cold,z),'서늘한 겨울에는 바람들판도 예외가 없다: '+z.id);
+ for(const z of P.active(cold))assert.equal(W.iceDepth(cold,z),1,'서늘한 겨울에는 끝까지 언다: '+z.id);
 
  const dry=winter('C04');
  for(const z of P.active(dry))assert.ok(!P.frozen(dry,z),'마른 숲 겨울은 전과 같이 얼지 않는다');
 
  // 위도를 보지 않는 물(호수·시냇가)은 기후만 따른다. 좌표 없는 두께가 그 기준이다.
- assert.ok(W.iceDepth(mild)>W.iceDepth(mild,south.at(-1)),'같은 겨울에도 남쪽 자리가 더 얇게 언다');
+ assert.ok(W.iceDepth(mild)>W.iceDepth(mild,P.active(mild).at(-1)),'같은 겨울에도 남쪽 자리가 더 얇다');
  assert.equal(W.iceDepth(dry),0,'마른 숲은 어디서도 얼지 않는다');
  F.valid(mild);
 });
 
-test('1.3.165 얼지 않은 남쪽 웅덩이는 겨울에도 마실 물로 남는다',()=>{
+test('1.3.165 얼지 않은 웅덩이는 겨울에도 마실 물로 남는다',()=>{
  const s=meadow();
  A.run(F,s,'climate','C01');
  weather(s,'rain');
@@ -187,14 +193,21 @@ test('1.3.165 얼지 않은 남쪽 웅덩이는 겨울에도 마실 물로 남�
  weather(s,'snow');
  W.updateIce(s);
 
- const [north,...south]=P.active(s);
- assert.equal(P.liquid(s,north.id),null,'언 웅덩이는 마실 물이 아니다');
- for(const z of south){
-  assert.ok(z.water>0&&P.liquid(s,z.id),'남쪽 웅덩이는 마실 물로 남는다: '+z.id);
- }
- // 얼음은 담긴 물을 없애지 않는다(기존 규칙). 북쪽 웅덩이도 물은 그대로 들고 있다.
- assert.ok(north.water>0);
+ for(const z of P.active(s))assert.ok(P.liquid(s,z.id),'포근한 겨울의 웅덩이는 마실 물이다: '+z.id);
  advance(s,30);
- assert.equal(P.liquid(s,north.id),null,'겨울이 이어지는 동안 북쪽은 계속 얼어 있다');
- F.valid(s);
+ assert.ok(P.active(s).every(z=>P.liquid(s,z.id)),'겨울이 이어지는 동안에도 그대로다');
+
+ const cold=meadow();
+ A.run(F,cold,'climate','C03');
+ weather(cold,'rain');
+ advance(cold,90);
+ A.run(F,cold,'season',3);
+ cold.worldTick+=150;
+ weather(cold,'snow');
+ W.updateIce(cold);
+ for(const z of P.active(cold)){
+  assert.equal(P.liquid(cold,z.id),null,'서늘한 겨울에는 마실 수 없다: '+z.id);
+  assert.ok(z.water>0,'얼어도 담긴 물은 그대로다');
+ }
+ F.valid(cold);
 });
