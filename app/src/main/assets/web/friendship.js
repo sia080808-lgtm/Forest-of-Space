@@ -15,7 +15,11 @@ const moments={
  chat:['느티나무 그늘에서 수다를 떨고 있어요.','느티나무 그늘에서 수다를 떨었어요.'],
  fish:['수양버들 아래서 송사리를 바라보고 있어요.','수양버들 아래서 함께 송사리를 봤어요.'],
  watch:['나란히 물가를 바라보고 있어요.','함께 물가를 바라봤어요.'],
- 'creek-watch':['여울에서 가재를 보고 있어요.','여울에서 함께 가재를 봤어요.']
+ 'creek-watch':['여울에서 가재를 보고 있어요.','여울에서 함께 가재를 봤어요.'],
+ 'shelter-rain':['한 지붕 아래서 비를 피하고 있어요.','한 지붕 아래서 함께 비를 피했어요.'],
+ 'shelter-night':['쉼터에서 나란히 잠들어 있어요.','쉼터에서 나란히 밤을 보냈어요.'],
+ shelter:['쉼터에서 나란히 쉬고 있어요.','쉼터에서 함께 쉬었어요.'],
+ canopy:['잎 우산 아래 함께 있어요.','잎 우산 아래서 함께 비를 피했어요.']
 };
 const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 function momentText(type,a,b,complete=false){
@@ -38,6 +42,8 @@ function scene(s,type){
    return {id:'shelf:'+shelf.id+':'+a.stroll.arrivedAt+':'+b.stroll.arrivedAt,text:momentText('shelf',a,b),point:shelf};
   }
  }
+ const roof=O.roofScene(s);
+ if(roof)return {id:'roof:'+roof.since+':'+O.pairKey(roof.a,roof.b),text:momentText(roof.kind,roof.a,roof.b),point:midpoint(roof.a,roof.b)};
  return null;
 }
 function dances(s){

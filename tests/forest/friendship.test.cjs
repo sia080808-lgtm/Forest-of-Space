@@ -389,3 +389,63 @@ test('1.3.154: a friend goes to see one it has met before, once a day, and the b
  shelf.objects.friendships[O.pairKey(...shelf.individuals)].shelfRests={'stone-shelf-2':{count:2,last:0}};
  assert.equal(O.friendOuting(shelf,shelf.individuals[0],rng),null,'shelf reunions keep their pairs');
 });
+
+test('1.3.161: 한 지붕 아래 60초를 함께 보내면 친밀도가 오르고, 하루 상한과 간격은 그대로다',()=>{
+ const O=F.Objects,s=F.create(0,18),a=s.individuals[0],b={...F.clone(a),id:'other'};
+ s.individuals.push(b);s.worldTick=100;
+ const id=s.shelters.facilities[0].id;
+ for(const p of [a,b])p.shelter={phase:'restingInside',facilityId:id,since:0};
+ const kinds=[];
+ const record=kind=>kinds.push(kind);
+ for(let i=0;i<O.SHELTER_SHARED-1;i++){O.trackRoofMeeting(s,record);s.worldTick++;}
+ assert.equal(O.affinity(s,a,b),0,'59초로는 아직 오르지 않는다');
+ O.trackRoofMeeting(s,record);
+ assert.equal(O.affinity(s,a,b),1);
+ assert.equal(O.closestFriend(s,b).firstActivity,'shelter');
+ assert.deepEqual(kinds,['shelter'],'맑은 낮이면 그냥 쉬는 것으로 적는다');
+ // 쌍별 간격이 지켜진다 — 60초를 또 채워도 180초 전에는 오르지 않는다
+ for(let i=0;i<O.SHELTER_SHARED;i++){s.worldTick++;O.trackRoofMeeting(s,record);}
+ assert.equal(O.affinity(s,a,b),1);
+ assert.deepEqual(kinds,['shelter']);
+ // 간격이 지나면 두 번째 점, 그 뒤로는 하루 상한에 걸린다
+ s.worldTick=100+O.AFFINITY.interval;
+ for(let i=0;i<O.SHELTER_SHARED;i++){O.trackRoofMeeting(s,record);s.worldTick++;}
+ assert.equal(O.affinity(s,a,b),O.AFFINITY.daily);
+ s.worldTick+=O.AFFINITY.interval*2;
+ for(let i=0;i<O.SHELTER_SHARED;i++){O.trackRoofMeeting(s,record);s.worldTick++;}
+ assert.equal(O.affinity(s,a,b),O.AFFINITY.daily,'하루 2점을 넘기지 않는다');
+ // 새 계기('shelter')가 저장 검사를 통과하고 기록이 그대로 돌아온다
+ const save=JSON.parse(JSON.stringify(s));
+ for(const p of save.individuals)p.shelter={phase:'outside',since:0};
+ const restored=F.migrate(save);
+ assert.equal(O.affinity(restored,...restored.individuals),O.AFFINITY.daily);
+ assert.equal(O.closestFriend(restored,restored.individuals[1]).firstActivity,'shelter');
+});
+
+test('1.3.161: 쉼터를 나누지 않으면 세지 않고, 비·밤·잎 우산은 저마다 다르게 적는다',()=>{
+ const O=F.Objects,id='shelter-0';
+ const start=()=>{const s=F.create(0,18),a=s.individuals[0],b={...F.clone(a),id:'other'};
+  s.individuals.push(b);s.worldTick=100;return {s,a,b};};
+ const run=({s,a,b},kinds=[])=>{for(let i=0;i<O.SHELTER_SHARED;i++){O.trackRoofMeeting(s,k=>kinds.push(k));s.worldTick++;}return kinds;};
+ // 다른 쉼터에 하나씩 있으면 함께 있는 것이 아니다
+ {const g=start();g.a.shelter={phase:'restingInside',facilityId:id,since:0};
+  g.b.shelter={phase:'restingInside',facilityId:'shelter-1',since:0};
+  assert.deepEqual(run(g),[]);assert.equal(O.affinity(g.s,g.a,g.b),0);}
+ // 한 명이 아직 들어가는 중이면 세지 않는다
+ {const g=start();g.a.shelter={phase:'restingInside',facilityId:id,since:0};
+  g.b.shelter={phase:'entering',facilityId:id,since:0};
+  assert.deepEqual(run(g),[]);assert.equal(O.affinity(g.s,g.a,g.b),0);}
+ // 비가 오면 비를 피한 것으로 적는다
+ {const g=start();for(const p of [g.a,g.b])p.shelter={phase:'restingInside',facilityId:id,since:0};
+  Object.assign(g.s.weather,{kind:'rain',intensity:60,transition:0});
+  assert.deepEqual(run(g),['shelter-rain']);}
+ // 밤이면 나란히 잠든 것으로 적는다
+ {const g=start();g.s.worldTick=800;
+  for(const p of [g.a,g.b])p.shelter={phase:'restingInside',facilityId:id,since:0};
+  assert.deepEqual(run(g),['shelter-night']);}
+ // 엘레판이 잎을 펴 지켜 주는 친구도 한 지붕 아래로 본다
+ {const g=start();g.b.weatherExposure={wind:0,rain:0,damage:0,protectedBy:g.a.id};
+  assert.deepEqual(run(g),['canopy']);
+  assert.equal(O.affinity(g.s,g.a,g.b),1);
+  assert.equal(O.closestFriend(g.s,g.b).firstActivity,'canopy');}
+});
