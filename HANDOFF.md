@@ -61,6 +61,8 @@
 - **검수 저장을 만들며 두 번 헛짚었다**: `remaining`을 240 넘게 넣어 저장 검증에 걸렸고(v1.3.161과 같은 실수), `savedAt`을 7로 두어 앱이 56년치 오프라인을 돌렸다. 검수 저장은 관리자 기능으로 만들고 `savedAt`에 `Date.now()`를 넣는다.
 - Android 실기기 미검증.
 
+**병합·릴리스**: [PR #397](https://github.com/sia080808-lgtm/Forest-of-Space/pull/397) main 병합 `12a3051ef35f78b06a8299373d1fa5b14144e41d`(사용자 "머지하고 APK까지 ㄱㄱ"). PR을 열기 전에 `origin/main`을 미리 병합해(squash 때문에 갈라진 버전 파일 다섯과 HANDOFF, 모두 내 쪽이 상위집합이라 ours로 풀었다) 충돌 없이 CI가 바로 돌았다. 병합이 제품 코드를 바꾸지 않은 것을 `git diff --stat e16c892 HEAD -- app tests`가 빈 것으로 확인했다. head `96e892c` 기준 simulation·CodeQL 4종 성공, main에서도 android-release 포함 다섯 가지 모두 성공. 병합 트리가 검수한 트리와 해시까지 같다(`1d69c705`). 릴리스 v1.3.165 `Forest-of-Space-1.3.165.apk` 92,556,932 bytes, SHA-256 `ce31bf97e38909f60a27b995c55916c83af5740dc92aa07718aad6dc0bed63ac` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.165, APK 안 `world.js`의 `iceDepth`·`weather-care.js`의 `latitudeBase`·`meadow-puddles.js`의 `FREEZE_LIMIT=.55`·`meadow-gobi.js`의 `frozenGround` 포함.
+
 **남은 것**: 겨울에 샘터 눈이 기온 30 아래에서 안 녹는 것(눈 17이 쌓인 채 물은 6). 바람들판에 혼자 선 친구가 바로 옆 얼지 않은 웅덩이로도 안 가는 것(행동 선택이 아무것도 못 고른다 — 인위적 배치일 수 있다). 더피의 흙 결빙은 아직 북쪽 기준.
 
 ---
