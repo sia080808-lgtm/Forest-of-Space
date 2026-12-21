@@ -46,6 +46,20 @@
 - 검수 저장을 만들 때 날씨를 손으로 바꿨다가 저장 검증에 걸려 앱이 조용히 새 게임을 띄웠다. 관리자 기능(`Admin.run(F,s,'weather','rain')`)으로 만들고 `F.valid(s)`로 확인한 뒤 다시 했다.
 - Android 실기기 미검증.
 
+**다음 병목(이 작업 범위 밖, 머지 전 재측정에서 드러남)**
+
+친밀도는 풀렸고 이제 **포자 여물기**가 막는다. 친구 여섯 + 느티나무 30게임일, 고친 코드로:
+
+| 시드 | 포자낭 | 포자낭 → 첫 2세 | 2세 수 |
+|---|---|---|---|
+| 7 | 3.7일 | **30일 내내 안 나옴** | 0 |
+| 18 | 9.8일 | 12.1일 | 2 |
+| 23 | 5.1일 | 4.8일 | 2 |
+
+나무를 세 그루로 늘리면 시드 7도 2세가 나오고(0 → 1) 시드 23은 2 → 5가 되지만, 첫 2세까지의 시간은 10~27일로 고르지 않다. 까닭은 v1.3.159의 여무는 규칙 — 나무에 한 번 올라가면 32초 머물고(`objects.js` `linger:32`) 240초 쉬므로(`trees.js` `PERCH_RETURN=240`) 90초(`SPORE_SECONDS`)를 채우려면 **적어도 세 번** 올라가야 하고, 친구가 여섯인데 나무가 하나면 자리를 두고 밀린다. 사용자 결정(2026-12-21): 이번에는 친밀도만 넣고 이건 다음에 따로 잡는다.
+
+**병합·릴리스**: [PR #393](https://github.com/sia080808-lgtm/Forest-of-Space/pull/393) main 병합 `80ee029226c630b06098e2376ed6ce355a54c1bd`(사용자 "이대로 머지"; head `7de2709` 기준 simulation·CodeQL 4종 성공, main에서도 android-release 포함 전부 성공). 병합 트리가 검수한 트리와 해시까지 같다(`0bc76de7`). 릴리스 v1.3.161 `Forest-of-Space-1.3.161.apk` 92,552,836 bytes, SHA-256 `4cdb4b5998f4832d3d234d90a3ff4a921998628e0e0af3aa3080e8d73424a693` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.161, APK 안 `objects.js`의 `trackRoofMeeting`·`SHELTER_SHARED=60`·`roofPairs`·`roofScene`·`protectedBy`, `engine.js`의 `Obj.trackRoofMeeting`, `friendship.js`의 새 문구 네 가지, `forest-app.js`의 계기 두 줄 포함.
+
 # 2026-12-20 · v1.3.159 착생과 포자 수확을 엔진이 맡는다
 
 - FOREST-SPORE-AUTO · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `bbeb4f5`(v1.3.158). Android 1.3.159 / versionCode 345.
