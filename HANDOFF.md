@@ -50,6 +50,8 @@
 
 **남은 것**: 나무가 하나면 동시에 한 명만 여물릴 수 있다. 자리를 돌려 써도 전체 처리량은 그대로이므로, 2세를 더 보려면 플레이어가 나무를 더 심어야 한다 — 그건 사용자가 정한 대로 사람의 선택으로 남긴다.
 
+**병합·릴리스**: [PR #394](https://github.com/sia080808-lgtm/Forest-of-Space/pull/394) main 병합 `043ec344d37a01e9357c4584e35edc7395d93756`(사용자 "ㄱㄱ"; head `ce2c55d` 기준 simulation·CodeQL 4종 성공, main에서도 android-release 포함 전부 성공). 병합 트리가 검수한 트리와 해시까지 같다(`0e32dbac`). 릴리스 v1.3.162 `Forest-of-Space-1.3.162.apk` 92,552,836 bytes, SHA-256 `64f0c3c76e1f4d87553711931034c451e0ea4edcc0bb5afb13766fba7869c293` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.162, APK 안 `recruitment.js`의 `Trees.assignPerch(s,p.perchTree,null)`와 `objects.js`의 `linger:60` 포함.
+
 # 2026-12-21 · v1.3.161 한 지붕 아래 보낸 시간이 친밀도가 된다
 
 - FOREST-ROOF-BOND · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `8cd6a59`(v1.3.160). Android 1.3.161 / versionCode 347.
