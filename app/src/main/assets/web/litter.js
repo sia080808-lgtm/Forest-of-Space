@@ -81,7 +81,7 @@ function sectorRaw(s,i){
  const reserved=s.objects.creatures?.groups?.filter(g=>g.carry?.reserve&&g.carry.fromSector===i).length??0;
  return leaves(s).filter(l=>l.sector===i).length+(p?p.O+carried(s,p.id):0)+reserved;
 }
-function ucap(s){const O=dep('objects');return O.capacity(s,'litter');}
+function ucap(s){const O=dep('objects');return O.litterCap(s);}
 function blocked(s,q,pad=.035){
  const Space=dep('spatial');if(!Space.walkable(s,q))return true;
  if(Obj().springs(s).some(z=>Math.hypot(q.x-z.x,(q.y-z.y)*1.6)<.16))return true;
@@ -294,6 +294,23 @@ function decompose(s){
   go(p);
  }
  for(const bed of beds(s))go(bed);
+ drain(s);
+}
+/* 1.3.163: 낱잎이 다 삭은 더미는 거름만 들고 영영 남았다 — tidy는 낱잎과 거름이 둘 다 0일 때만
+   치운다. 그래서 30게임일에 더미가 66개까지 쌓이고, 숲의 거름 100이 평균 1.5씩 흩어져 어느 더미도
+   한 끼가 되지 못했다(가장 큰 더미도 8.8). 다 삭은 더미의 거름은 분해와 같은 속도로 가까운 낙엽
+   자리에 모이고, 비워진 더미는 tidy가 치운다. 낙엽 자리가 모두 보관 중이면 흙으로 스며든다. */
+function drain(s){
+ const o=s.objects,bedList=beds(s);
+ for(const p of piles(s)){
+  if(p.O>eps||p.U<=eps)continue;
+  const n=Math.min(p.U,rates(s,p).perMinute/60);
+  if(n<=0)continue;
+  let near=null,best=Infinity;
+  for(const b of bedList){const d=Math.hypot(b.x-p.x,(b.y-p.y)*1.6);if(d<best){best=d;near=b;}}
+  p.U-=n;
+  if(near)near.U+=n;else o.ledger.soil=(o.ledger.soil||0)+n;
+ }
 }
 function tidy(s){const st=state(s);st.piles=st.piles.filter(p=>p.O>eps||p.U>eps||s.individuals.some(q=>q.objectTask?.object===p.id||q.carriedLeaf?.pile===p.id||q.bundleTrip?.source===p.id));}
 // Wait for a real landing before a leaf enters the stock that friends and ants can collect.
