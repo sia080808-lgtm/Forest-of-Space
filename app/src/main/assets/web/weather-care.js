@@ -72,11 +72,17 @@ function outdoorWind(s,p){
    차폐까지 반영된 국소 풍속으로 따로 계산한다. 바람들판은 남쪽으로 갈수록 따뜻하고,
    대숲은 북쪽으로 갈수록 서늘하다. 밤에는 차이가 절반으로 줄어든다. */
 const LATITUDE=Object.freeze({meadow:5,bamboo:-5});
-function latitudeShift(s,p){
+/* 1.3.165 (user: "위도가 내려갈 수록 따듯해지니까"): 낮 기준 위도 보정만 따로 뗐다. latitudeShift는
+   해가 지면 이 값의 절반으로 내려가지만, 물이 어는 것은 하루가 아니라 계절 단위로 일어나므로
+   얼음 두께는 이 값을 쓴다. */
+function latitudeBase(s,p){
  if(!p)return 0;
  const a=World.SOUTH_STREAM.end,b=World.SOUTH_SCROLL_END,g=World.BAMBOO_BAND;
- const day=p.y<g.y1&&World.areaOpen(s,'lower')?LATITUDE.bamboo*clamp((g.y1-p.y)/(g.y1-g.y0),0,1):
+ return p.y<g.y1&&World.areaOpen(s,'lower')?LATITUDE.bamboo*clamp((g.y1-p.y)/(g.y1-g.y0),0,1):
   p.y>a&&World.areaOpen(s,'meadow')?LATITUDE.meadow*clamp((p.y-a)/(b-a),0,1):0;
+}
+function latitudeShift(s,p){
+ const day=latitudeBase(s,p);
  if(!day)return 0;
  const E=Env(),clock=E.dayTime(s);
  // 복사냉각: 해가 높을수록 낮 값에 가깝고, 해가 지면 그 절반으로 내려간다.
@@ -133,5 +139,5 @@ function offline(p){p.gustExposure=Math.max(0,p.gustExposure-2);p.windCalmSecond
 function validate(s){if(!Number.isFinite(s.weather.wind_dir)||Math.abs(s.weather.wind_dir)>Math.PI*2)throw Error('바람 방향 기록을 확인해 주세요.');for(const p of s.individuals){for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])if(!Number.isFinite(p[k])||p[k]<0||p[k]>(k==='gustExposure'||k==='braceSeconds'?10:k==='windCalmSeconds'?20:k==='wetFilm'?1:1e15))throw Error('날씨 노출 기록을 확인해 주세요.');for(const k of ['wetRecovery','leafRecovery'])if(typeof p[k]!=='boolean')throw Error('회복 기록을 확인해 주세요.');}}
 const limit=h=>U(h).limit;
 return {limit,init,healthy,leafFit,live,host,covered,rainCover,rainFraction,patchRain,rainReceipts,rainRestoresWater,wind,
- outdoorWind,feltAir,latitudeShift,LATITUDE,meadowExposure,physiology,offline,validate};
+ outdoorWind,feltAir,latitudeShift,latitudeBase,LATITUDE,meadowExposure,physiology,offline,validate};
 });

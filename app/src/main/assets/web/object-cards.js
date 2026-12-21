@@ -109,7 +109,7 @@ function model(s,id){
  }
  const pool=F.MeadowPuddles.find(s,id);
  if(pool){
-  const ice=F.MeadowPuddles.frozen(s);
+  const ice=F.MeadowPuddles.frozen(s,pool);
   return {id,name:F.MeadowPuddles.label(id),description:'비가 내리면 물이 고이는 얕은 늪 웅덩이예요.',
    status:ice?'물 표면이 얼었어요.':pool.water>0?'친구가 가장자리에서 물을 마셔요.':'바닥이 말랐어요. 비가 오면 다시 물이 고여요.',
    metrics:[metric('water','담수량',amount(pool.water)+' / '+amount(pool.capacity))],rows:[],effects:['친구가 마시는 만큼 담수량이 줄어들어요.'],actions:[]};

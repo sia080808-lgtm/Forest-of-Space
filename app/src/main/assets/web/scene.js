@@ -4272,10 +4272,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  }
  drawMeadowPuddles(c,w,h,s,view,pools){
   if(!pools.length)return;
-  const ice=Forest.World.streamIce(s),rain=Forest.Environment.precipitation(s,'rain');
+  /* 1.3.165: 겨울 진행도는 바람들판 전체가 같지만, 얼음 두께는 웅덩이마다 제 위도를 따른다.
+     남쪽 웅덩이가 물로 남으면 그 물에만 빛이 어린다. */
+  const winter=Forest.World.streamIce(s),rain=Forest.Environment.precipitation(s,'rain');
   const draft=this.streamPreview?.meadowPuddleDraft;
-  const light=s.weather.kind==='sun'&&!this.editing&&!this.pickClip&&!Forest.MeadowPuddles.frozen(s)&&
-   pools.some(p=>p.water/p.capacity>.025)?ForestEffects.lakeLightProfile(s):null;
+  const light=s.weather.kind==='sun'&&!this.editing&&!this.pickClip&&
+   pools.some(p=>p.water/p.capacity>.025&&!Forest.MeadowPuddles.frozen(s,p))?ForestEffects.lakeLightProfile(s):null;
   const still=s.settings.reducedMotion||this.paused||this.inspector;
   const time=this.phase||0,tick=s.worldTick+Math.min(1,Math.max(0,time-(this.tickAt??time)));
   const sips=light?.moon>.07&&!still?this.meadowMoonContacts(s):[];
@@ -4284,6 +4286,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const picked=draft?.id===saved.id,p=picked?draft:saved,b=Forest.MeadowPuddles.footprint(p,1.18);
    if(!overlapsView(view,b.x0,b.y0,b.x1,b.y1))continue;
    const art=this.meadowPuddleArt(p.seed),x=p.x*w,y=p.y*h,rx=p.rx*w,ry=p.ry*h;
+   const ice=Math.min(1,winter*Forest.World.iceDepth(s,p));
    const liquid=meadowLiquidShape(saved),{amount,spread}=liquid;
    const draw=(image,sx=1,sy=sx)=>c.drawImage(image,x-rx*sx,y-ry*sy,rx*2*sx,ry*2*sy);
    const opacity=c.globalAlpha*(picked?.80:1);
@@ -4513,7 +4516,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const {windMeadowGrass:grass,windMeadowGrassLow:lowGrass,windMeadowArch:stonework}=this.assets;
   if(!grass||!lowGrass||!stonework)return;
   const wet=this.wetMeadowContacts(s,wetSites,view,playing);
-  const liquid=wet?.size&&!Forest.MeadowPuddles.frozen(s)?pools:[];
+  const liquid=wet?.size?pools.filter(p=>!Forest.MeadowPuddles.frozen(s,p)):[];
   const sheltered=this.grassShelterFriends(s,time,view,playing),foreground=sheltered.length?new Map():null;
   const meadowLayers=layers??[];
   const drawAt=(at,paintMeadow)=>meadowLayers.push({at,paintMeadow});
