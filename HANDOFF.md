@@ -1,5 +1,7 @@
 # 2026-12-22 · v1.3.168 첫 손님, 열 친구의 행동, 사계절과 메뉴 전환
 
+- 07:14 KST · [PR #400](https://github.com/sia080808-lgtm/Forest-of-Space/pull/400) 후속 수정 `eb5d9e944c7744dd70347d862a71af8fc81003bf`. 기존 ST-03 검사가 첫날 레이어와 날씨의 순서를 짚었다. 비와 눈을 함께 그린 다음 첫날 이름과 앞쪽 풀잎을 올리도록 수정했다. 첫날, 산책, 렌더링, 계절 조명 테스트 89개가 통과했다.
+
 - FOREST-INTEGRATE-168 · Codex · 06:50 KST · sia080808-lgtm/Forest-of-Space · `codex/complete-forest-v168` · 기준 main `cae180e5888769ffbc05c5a72f2e8efd71583ec1` (1.3.167)
 - 사용자가 4차 지역 개선을 유지하면서 앞선 세 시안과 실제 게임의 차이를 해소하도록 승인했다. 검수 후 같은 저장소에서 머지 및 서명 APK 릴리스를 진행한다.
 - 구현 커밋 `1ef286b55fddef0982b1e0e2911fee42921fbc88` · Android 및 엔진 1.3.168 · versionCode 354. 게임 저장 형식과 생활 규칙을 유지했다. 1.3.167 다섯 지역의 연출과 부하 완화 코드를 그대로 둔다.
