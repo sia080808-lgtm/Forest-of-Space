@@ -186,10 +186,12 @@ test('an adult walks to its assigned cherry, rests on arrival, and leaves with a
  assert.deepEqual(saved.individuals[0].stroll,p.stroll);
  assert.equal(saved.individuals[0].perchTree,id);
  assert.match(F.Objects.reason(s,p),/낮은 가지/);
- const start=s.worldTick;
- F.advance(s,32);
- assert.equal(s.worldTick-start,32);
+ // 1.3.162: 나무 위에 머무는 시간이 32초에서 60초가 됐다. 그 값에 묶이지 않도록
+ // 내려오는 틱을 찾아, 32초보다 오래 머물고 내려오면서 쿨다운이 찍히는지 본다.
+ let stayed=0;
+ for(let i=0;i<90&&p.stroll?.perch;i++){F.step(s);stayed=i+1;}
  assert.equal(p.stroll?.perch,undefined);
+ assert.ok(stayed>32,'나무 위에 32초보다 오래 머문다: '+stayed);
  assert.equal(p.perchAfter,s.worldTick+240);
  assert.match(F.PlaceMemories.latest(s,id).text,/나무에 자리 잡고 쉬었어요/);
  F.advance(s,10);assert.equal(p.stroll?.perch,undefined);
