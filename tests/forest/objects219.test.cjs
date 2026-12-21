@@ -5,6 +5,26 @@ function classic(s){const z=O.patch(s,'litter');z.O=70;z.U=30;s.objects.litter.l
 function fixed(s,seconds,fn){for(let t=0;t<seconds;t++){s.worldTick++;fn();}}
 test('AC219-01/02 empty spring receives only actual precipitation, exact catchment input',()=>{for(const kind of ['sun','cloud','fog']){const s=game();s.spring.water=0;s.weather.kind=kind;s.weather.intensity=100;s.weather.transition=0;fixed(s,120,()=>O.resources(s));near(s.spring.water,0);near(s.ledger.condensation,0);}const s=game();s.spring.water=0;s.weather.kind='rain';s.weather.intensity=60;s.weather.transition=0;fixed(s,60,()=>O.resources(s));near(s.ledger.rain,21.6);near(s.spring.water,21.6-s.ledger.evaporation);near(s.ledger.spring,0);});
 test('AC219-03 snow melts from existing stock, no new external input',()=>{const s=game();s.spring.water=0;s.spring.snowWater=10;s.weather.kind='cloud';s.climate.T=70;fixed(s,30,()=>O.resources(s));near(s.spring.snowWater,7);near(s.spring.water,3-s.ledger.evaporation);near(s.ledger.rain+s.ledger.snow,0);});
+test('1.3.166 샘터 눈은 추운 겨울에도 녹고, 아주 추우면 멈춘다',()=>{
+ // 고치기 전에는 기온 30을 넘어야 녹아서, 겨울 기온이 27(온화한 숲)이나 20(서늘한 숲)인 해에는 한 방울도 녹지 않았다.
+ const rate=T=>3*(.2+1.8*Math.min(1,(T-10)/60));
+ for(const T of [30,27,20,11]){
+  const s=game();s.spring.water=0;s.spring.snowWater=20;s.weather.kind='cloud';s.climate.T=T;
+  const before=F.totalWater(s);
+  fixed(s,60,()=>O.resources(s));
+  const melted=20-s.spring.snowWater;
+  a.ok(melted>0,'기온 '+T+'에서도 눈이 녹는다');
+  near(melted,rate(T));
+  near(s.spring.water,melted-s.ledger.evaporation);
+  near(F.totalWater(s),before-s.ledger.evaporation);   // 눈이 물로 옮겨 갈 뿐, 줄어든 것은 증발한 몫뿐
+ }
+ // 아주 추우면 멈춘다.
+ const cold=game();cold.spring.water=0;cold.spring.snowWater=20;cold.weather.kind='cloud';cold.climate.T=10;
+ fixed(cold,60,()=>O.resources(cold));
+ near(cold.spring.snowWater,20);near(cold.spring.water,0);
+ // 가장 빨리 녹는 기온과 그때의 속도는 1.3.165까지와 같다(AC219-03과 같은 분당 6).
+ near(rate(70),6);
+});
 test('AC219-04 dry active timer queues real rain; offline never advances it',()=>{const s=game();s.environment.dryActiveSeconds=599;s.weather.remaining=240;s.weather.kind='cloud';F.step(s);a.equal(s.environment.rainRescuePending,true);s.weather.remaining=1;F.step(s);a.equal(s.weather.kind,'rain');a.equal(s.weather.intensity,60);const old=s.environment.dryActiveSeconds;F.pause(s,0);F.resume(s,3600000);a.equal(s.environment.dryActiveSeconds,old);});
 test('AC219-05/06 dry moss has exact gradual effects without entry bonus or duplication',()=>{// 1.0: 기분 is folded into 기운, moss gives 기운 +2/min
  const s=game(),p=task(s,'moss','moss');p.energy=40;p.mood=40;O.patch(s,'moss').S=0;const before=F.totalWater(s);fixed(s,180,()=>{O.receive(s,p,[]);});near(p.energy,46);near(p.mood,40);near(F.totalWater(s),before);});

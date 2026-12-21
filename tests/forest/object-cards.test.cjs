@@ -37,7 +37,9 @@ test('a spring with just snow offers hydration even without liquid water',()=>{
 test('a trickle of snowmelt is allowed to collect instead of triggering continuous water sips',()=>{
  const s=F.create(0,2),O=F.Objects,p=s.individuals[0];
  Object.assign(s.spring,{water:0,snowWater:10});
- Object.assign(s.climate,{T:32,L:0});
+ // 1.3.166: 샘터 눈이 녹기 시작하는 기온이 30에서 10으로 내려가, 분당 0.87(한 모금보다 적은 유입)이 되는
+ // 기온은 32에서 13이 됐다. 이 검사가 보는 것은 그 속도에서의 동작이므로 기온만 옮긴다.
+ Object.assign(s.climate,{T:13,L:0});
  Object.assign(s.weather,{kind:'clear',wind:10,intensity:0,transition:0});
  const point=O.region(s,'spring','edgeDrink');
  Object.assign(p,point,{B:35,motion:{kind:'idle'},objectTask:{...point,object:'spring',kind:'edgeDrink',reason:'water'}});

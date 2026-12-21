@@ -129,7 +129,13 @@ function springWater(s){
  const rain=12/60*E.precipitation(s,'rain')*3,snow=12/60*E.precipitation(s,'snow')*3;
  for(const z of springs(s)){
  s.ledger.rain+=rain;s.ledger.snow+=snow;const snowIn=Math.min(snow,36-z.snowWater);z.snowWater+=snowIn;s.ledger.outflow+=snow-snowIn;
- const melt=s.climate.T>30?Math.min(z.snowWater,3*(.2+1.8*clamp((s.climate.T-30)/40,0,1))/60):0;z.snowWater-=melt;
+ /* 1.3.166 (user: "샘터 눈 안 녹는 거 고쳐"): 샘터 눈은 기온 30을 넘어야 녹았다. 겨울 기온이 27(온화한 숲)이나
+    20(서늘한 숲)인 해에는 한 방울도 녹지 않아, 눈이 쌓이기만 하고 샘터는 비어 보였다(측정: 겨울 한 철에 내린 눈
+    1,633~2,232 중 샘터에 머문 것이 평균 11.9~17.3, 물은 4.5~7.2). 샘터는 돌 웅덩이에 물이 고여 그 아래가 얼지
+    않으므로, 쌓인 눈은 바깥 땅의 눈보다 일찍 녹기 시작한다. 녹기 시작하는 기온을 30에서 10으로 내리고, 가장 빨리
+    녹는 기온(70)과 그때의 속도는 그대로 두었다. 바깥 사물과 친구 잎의 눈(environment.js)은 겨울 풍경이고 녹아도
+    흙으로 갈 뿐이라 그대로 둔다. */
+ const melt=s.climate.T>10?Math.min(z.snowWater,3*(.2+1.8*clamp((s.climate.T-10)/60,0,1))/60):0;z.snowWater-=melt;
  const input=rain+melt,stored=Math.min(input,Math.max(0,z.capacity-z.water));z.water+=stored;z.inflow=input;s.ledger.outflow+=input-stored;
  const evap=Math.min(z.water,(.2+.6*s.climate.L/100+.4*s.weather.wind/100)/60);z.water-=evap;s.ledger.evaporation+=evap;
  }
