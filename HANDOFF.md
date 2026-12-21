@@ -45,6 +45,8 @@ B안 시드 7에서 목마름이 20.1 → 30.7%로 올라 한 번 멈췄다. 까
 
 그 밖에 v1.3.165에서 남긴 것은 그대로다: 바람들판에 혼자 선 친구가 옆 웅덩이로도 안 가는 것, 더피의 흙 결빙이 북쪽 기준인 것, 한 자리에서 여러 더미 먹기, SRS 문서가 v2.40에서 멈춘 것.
 
+**병합·릴리스**: [PR #398](https://github.com/sia080808-lgtm/Forest-of-Space/pull/398) main 병합 `ffd791b69d0be11ebddef159eba982ae8ace002c`(사용자 "머지하고 APK까지 ㄱㄱ"). PR을 열기 전에 `origin/main`을 미리 병합해(v1.3.165 squash로 갈라진 버전 파일 다섯과 HANDOFF, 모두 내 쪽이 상위집합이라 ours로 풀었다) 충돌 없이 CI가 바로 돌았다. 병합이 제품 코드를 바꾸지 않은 것을 `git diff --stat 87380c7 HEAD -- app tests`가 빈 것으로 확인했다. head `5022b2b` 기준 simulation·CodeQL 4종 성공, main에서도 android-release 포함 다섯 가지 모두 성공. 병합 트리가 검수한 트리와 해시까지 같다(`69ec07f5`). 릴리스 v1.3.166 `Forest-of-Space-1.3.166.apk` 92,556,932 bytes, SHA-256 `9eddfb484bf48df832a0714bf40326bf7f2d1442f8bdf61e553229f83424ba54` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.166, APK 안 `objects.js`의 새 녹기 규칙(`s.climate.T>10` … `(s.climate.T-10)/60`)이 있고 옛 `T>30` 규칙은 남지 않음.
+
 ---
 
 # 2026-12-21 · v1.3.165 얼음 두께가 그 자리의 위도를 따른다
