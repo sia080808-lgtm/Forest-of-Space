@@ -1,3 +1,16 @@
+# 2026-12-22 · v1.3.167 다섯 지역의 빛과 움직임
+
+- FOREST-REGIONS-04 · 00:31 KST · Codex · sia080808-lgtm/Forest-of-Space · `codex/five-regions-v167` · main `ffd791b69d0be11ebddef159eba982ae8ace002c` (1.3.166)
+- 사용자 승인 범위는 4차 시안의 억새숲, 그늘 대숲, 시냇가, 동쪽 호수, 남쪽 숲을 실제 월드에 반영하고 검수한 뒤 머지와 APK 릴리스까지 진행하는 것이다.
+- 구현 커밋 `f9a21b2e3d755d08d876d9e4dc45bc28afac9968` · Android / 게임 1.3.167 · versionCode 353. `regional-art.js`, `scene.js`, `stream-preview.js`, `rig.js`, `audio.js`, `forest.css`, `index.html`, 패키지 버전 및 회귀 검사에 반영했다.
+- 억새숲 돌문 뒤의 산과 바람, 새의 이륙, 그늘 대숲의 빛과 두덕이 식사, 시냇가의 잠자리와 물고기 떼, 동쪽 호수의 달·반딧불·노 젓기, 남쪽 숲의 산벚꽃과 고슴도치에 맞춰 기존 생활 장면을 그린다. 여섯 가지 효과음은 위치와 소리 설정을 따른다. 화면 버튼 대비와 터치 영역을 조정했다.
+- 4차 고정 시안의 동물과 친구를 강제로 소환하지 않는다. 연잎배 하선 규칙을 유지하고 잔잔한 여름 해 질 무렵부터 호수 연출을 연결한다. 저장 형식·난수·보상·방문 규칙과 1.3.166 샘터 해빙은 그대로다.
+- 부하가 지속되면 장식 횟수만 줄인다. 고정 해상도를 유지하며 물가 식물과 돌은 수위·카메라 이동마다 다시 만들지 않고 물길의 기존 수채화에 함께 그린다. 호수는 화면 전체를 곱하기로 합성하던 시안에서 반투명 물감으로 변경했다.
+- Node 24에서 `node --test tests/forest/{creek-*,camera,world-audio,regional-*,render,lake-light,lily-boat,package,season-landscape}.test.cjs` 195개와 `npm run test:ui` 45개 통과. 1.3.166 엔진으로 만든 검수용 저장에서 Chromium 일반 월드 1배속 393px 다섯 지역 전후 및 320px 겨울 화면 이동 확인. 별도 리뷰에서 계절·날씨·동작 줄이기·경량 모드를 포함한 120회 렌더 확인 후 시냇가와 호수 합성 비용을 조정했다. 로컬 검수 근거는 작업공간의 `live/shots`, `live/final`, `live/fast`, `live/baked`, `live/pan.log`, `live/baked-test.log`, `live/ui-bake.log`에 있다.
+- 이 기록은 PR 제출 시점 기준이다. 사용자가 머지와 릴리스를 승인했다. 후속 상태는 이 커밋을 포함한 PR 및 main의 Actions, [v1.3.167](https://github.com/sia080808-lgtm/Forest-of-Space/releases/tag/v1.3.167)에서 확인한다. 실기기 업데이트 설치와 장시간 FPS는 미검증이다. 다음 검수는 실제 물길 저장을 불러온 뒤 편집·확대와 여름 호수 저녁을 우선한다.
+
+---
+
 # 2026-12-21 · v1.3.166 샘터 눈이 추운 겨울에도 녹는다
 
 - FOREST-SPRING-THAW · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `12a3051`(v1.3.165). Android 1.3.166 / versionCode 352.
