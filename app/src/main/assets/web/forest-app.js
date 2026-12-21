@@ -3488,7 +3488,7 @@ function updateText(el,text){if(el&&el.textContent!==text)el.textContent=text;}
 const relationshipCauses={
  mend:'잎을 고쳐 주며 가까워졌어요.',brush:'잎을 털어 주며 가까워졌어요.',
  swim:'함께 헤엄치며 가까워졌어요.',walk:'함께 산책하며 가까워졌어요.',
- shelf:'돌선반에서 함께 쉬며 가까워졌어요.', 'meadow-meal':'바람들판에서 양분을 나눠 먹으며 가까워졌어요.', 'creek-watch':'여울에서 가재를 함께 보며 가까워졌어요.', 'after-rain':'비가 갠 뒤 함께 물장구를 치며 가까워졌어요.'
+ shelf:'돌선반에서 함께 쉬며 가까워졌어요.', shelter:'한 쉼터에서 나란히 쉬며 가까워졌어요.', canopy:'잎 우산 아래서 함께 비를 피하며 가까워졌어요.', 'meadow-meal':'바람들판에서 양분을 나눠 먹으며 가까워졌어요.', 'creek-watch':'여울에서 가재를 함께 보며 가까워졌어요.', 'after-rain':'비가 갠 뒤 함께 물장구를 치며 가까워졌어요.'
 };
 function relationshipRow({friend,points,sharedSpore,firstHelp,firstActivity},isRecent=false){
  const label=isRecent?'새로 친해진 친구':!friend.active?'대기 중':sharedSpore?'포자낭을 맺은 친구':

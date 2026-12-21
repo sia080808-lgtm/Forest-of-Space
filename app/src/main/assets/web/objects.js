@@ -547,12 +547,18 @@ const SHELF_LINGER=28,SHELF_RETURN=180,SHELF_ENERGY=1;
 const SHELF_MEMORY_LIMIT=4;
 const SHELF_RECALL_RADIUS=1.05,SHELF_FRIEND_RECALL=.88,SHELF_SOLO_RECALL=.37;
 const AFFINITY=Object.freeze({sharedSeconds:15,interval:180,daily:2,familiar:3,close:8});
-const FIRST_ACTIVITIES=new Set(['walk','shelf','after-rain','creek-watch','meadow-meal']);
+const FIRST_ACTIVITIES=new Set(['walk','shelf','after-rain','creek-watch','meadow-meal','shelter','canopy']);
+// 1.3.161: 비 오는 날과 밤에 친구들은 한 쉼터에 나란히 앉아 하루 1,200초 넘게 함께 보내는데,
+// 그 시간이 친해지는 일로 세어지지 않았다 — 만남은 낮·맑음·바람 30 미만에서만 열려서 열흘을 돌려도
+// 한 쌍이 넉 점을 넘지 못했다. 돌선반과 같은 방식으로 한 지붕 아래 보낸 시간을 센다.
+const SHELTER_SHARED=60;
 const FIRST_HELP_MIN=Object.freeze({mend:5,brush:10,swim:10});
-const shelfMeetings=new WeakMap(),crossingWalks=new WeakMap(),bambooCompanies=new WeakMap();
+const shelfMeetings=new WeakMap(),shelterMeetings=new WeakMap(),crossingWalks=new WeakMap(),bambooCompanies=new WeakMap();
 function copyForTick(from,to){
  const meetings=shelfMeetings.get(from);
  if(meetings?.size)shelfMeetings.set(to,new Map(meetings));
+ const roofs=shelterMeetings.get(from);
+ if(roofs?.size)shelterMeetings.set(to,new Map(roofs));
  const crossing=crossingWalks.get(from);
  if(crossing)crossingWalks.set(to,{...crossing,plan:crossing.plan?{...crossing.plan}:null});
  const bamboo=bambooCompanies.get(from);
@@ -683,6 +689,61 @@ function crossingMotion(s,p,plan){
 function learnedDance(s,a,b){
  const pair=s.objects?.friendships?.[pairKey(a,b)];
  return pair?.points===AFFINITY.close||!!pair?.sporeHost;
+}
+// 비·눈이면 비를 피한 것으로, 밤이면 나란히 잠든 것으로 읽는다.
+function roofKind(s){
+ const E=dep('environment');
+ if(E.precipitation(s,'rain')+E.precipitation(s,'snow')>=.05)return 'shelter-rain';
+ return dep('vitals').isDay(s)?'shelter':'shelter-night';
+}
+// 한 지붕 아래 있는 두 친구: 같은 쉼터 안에 앉은 쌍과, 엘레판이 잎을 펴 지켜 주는 쌍.
+function roofPairs(s){
+ const inside=new Map(),pairs=[];
+ for(const p of s.individuals){
+  if(!p.active||p.mounted||p.shelter?.phase!=='restingInside')continue;
+  const id=p.shelter.facilityId;if(!id)continue;
+  if(!inside.has(id))inside.set(id,[]);
+  inside.get(id).push(p);
+ }
+ for(const [id,friends] of inside){
+  if(friends.length<2)continue;
+  friends.sort((a,b)=>a.id.localeCompare(b.id));
+  for(let i=0;i<friends.length;i++)for(let j=i+1;j<friends.length;j++)pairs.push({a:friends[i],b:friends[j],place:'shelter:'+id});
+ }
+ for(const p of s.individuals){
+  const id=p.weatherExposure?.protectedBy;
+  if(!id||!p.active||p.mounted)continue;
+  const host=s.individuals.find(q=>q.id===id&&q.active&&!q.mounted);
+  if(host)pairs.push({a:host,b:p,place:'canopy',canopy:true});
+ }
+ return pairs;
+}
+function trackRoofMeeting(s,recordMeeting){
+ const previous=shelterMeetings.get(s),meetings=new Map(),tick=s.worldTick;
+ for(const {a,b,place,canopy} of roofPairs(s)){
+  const key=pairKey(a,b),last=previous?.get(key);
+  const since=last&&last.place===place&&last.tick===tick-1?last.since:tick;
+  if(tick-since+1<SHELTER_SHARED){meetings.set(key,{place,since,tick});continue;}
+  // 하루 2점과 쌍별 간격은 그대로다. 막히면 그냥 다시 센다.
+  if(awardAffinity(s,a,b,{firstActivity:canopy?'canopy':'shelter'}))
+   recordMeeting?.(canopy?'canopy':roofKind(s),a,b,{x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+  meetings.set(key,{place,since:tick,tick});
+ }
+ shelterMeetings.set(s,meetings);
+}
+// 오늘의 숲의 '지금' 칸에 쓴다. 가장 오래 함께 있은 쌍 하나.
+function roofScene(s){
+ const meetings=shelterMeetings.get(s);
+ if(!meetings?.size)return null;
+ let best=null;
+ for(const {a,b,place,canopy} of roofPairs(s)){
+  const visit=meetings.get(pairKey(a,b));
+  if(visit?.place!==place||visit.tick!==s.worldTick)continue;
+  const held=s.worldTick-visit.since+1;
+  if(held<AFFINITY.sharedSeconds)continue;
+  if(!best||held>best.held)best={a,b,held,since:visit.since,kind:canopy?'canopy':roofKind(s)};
+ }
+ return best;
 }
 const visitShelfId=p=>p.stroll?.shelfId??World.SHELF_IDS[0];
 function trackShelfMeeting(s){
@@ -3257,5 +3318,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,trackRoofMeeting,roofPairs,roofScene,SHELTER_SHARED,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
 });
