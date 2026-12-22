@@ -62,6 +62,8 @@ v1.3.166을 내며 "다음은 샘터 증발"이라고 적어 뒀다. 증발식�
 - 기존 저장의 샘터 눈은 36 이하라 새 한도 아래이므로 그대로 열린다. 저장 스키마·규칙 식별자 불변.
 - Android 실기기 미검증.
 
+**병합·릴리스**: [PR #405](https://github.com/sia080808-lgtm/Forest-of-Space/pull/405) main 병합 `1c3843b6fa5c4364106074e9d5fa93ea7a030366`(사용자 "머지하고 APK까지 ㄱㄱ"). PR을 열기 직전에 원격 main을 다시 보니 **Codex가 같은 번호 v1.3.172를 먼저 써 버려**(나무 그림자·느티나무 뿌리 접지, #404) 병합하고 v1.3.173 / versionCode 359로 올렸다. 병합은 충돌 없이 끝났고(Codex는 HANDOFF를 고치지 않았다), 병합 뒤 `git diff --stat origin/main HEAD -- app tests`가 내 `objects.js`와 검사만 보여 남의 변경을 건드리지 않은 것을 확인했다. Codex의 `scene.js`·`seasonal-light.js`와 처음 조합되는 것이라 **전체 1,397개를 다시 돌려 통과**(UI 47줄도 PASS). head `b9883c8` 기준 simulation·CodeQL 4종 성공, main에서도 android-release 포함 다섯 가지 모두 성공. 병합 트리가 검수한 트리와 해시까지 같다(`89707cf5`). 릴리스 v1.3.173 `Forest-of-Space-1.3.173.apk` 92,639,369 bytes, SHA-256 `a79536a49422efa66203d1e00cdf0e12d9b7bc52f327ccd7d25271494afec27a` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.173, APK 안 `objects.js`에 `z.capacity-z.snowWater`와 검증 두 줄이 있고 옛 `36-z.snowWater`는 남지 않음. 릴리스 직후 Codex가 v1.3.174(#406)까지 올렸다 — 요즘 번호가 자주 겹치니 **버전을 쓰기 직전에 원격 main을 한 번 더 보는 편이 낫다**.
+
 **남은 것**
 
 - **샘터 증발에 기온이 없다.** 고쳐도 목마름은 안 바뀌지만 세계의 앞뒤는 맞지 않는다 — 영하의 겨울에도 여름과 같은 속도로 마른다(계절별 분당 여름 2.70 · 봄 2.09 · 가을 1.50 · 겨울 0.82, 겨울이 낮은 것은 물이 적어 증발이 물 양에 걸린 탓). 체감이 없어 이번에는 넣지 않았다.
