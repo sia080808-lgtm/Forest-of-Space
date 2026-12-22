@@ -43,10 +43,11 @@ function wash(c,color,x,y,rx,ry,a,angle=0){
 // Downsample the actual foliage before inking. This softens tiny twigs without
 // filtering, reading back, or copying the world canvas on every frame.
 const ink=['#726076','#385855','#766066','#53647c'];
-function shadow(atlas,cell){
+function shadow(atlas,cell,rootContact){
  let slots=crowns.get(atlas);
  if(!slots){slots=[];crowns.set(atlas,slots);}
- if(slots[cell])return slots[cell];
+ const key=cell+(rootContact?4:0);
+ if(slots[key])return slots[key];
  const tile=ForestEffects.canvas(120,88),g=tile.getContext('2d');
  const w=atlas.width/2,h=atlas.height/2;
  // Reuse a soft bleed under the actual twigs. The fading tip is away
@@ -59,23 +60,78 @@ function shadow(atlas,cell){
  g.globalAlpha=1;g.globalCompositeOperation='source-in';g.fillStyle=ink[cell];g.fillRect(0,0,120,88);
  const fade=g.createLinearGradient(0,0,0,88);
  fade.addColorStop(0,'#fff0');fade.addColorStop(.19,'#ffffff8c');
- fade.addColorStop(.57,'#ffffffcd');fade.addColorStop(.94,'#fff');fade.addColorStop(1,'#fff0');
+ fade.addColorStop(.57,'#ffffffcd');
+ // The flare is already against the ground. Fade it out of the cast
+ // silhouette so it does not appear again, turned over, in front of the roots.
+ fade.addColorStop(rootContact?.91:.98,'#fff');
+ fade.addColorStop(rootContact?.974:1,'#fff0');
  g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,120,88);
- slots[cell]=tile;return tile;
+ slots[key]=tile;return tile;
 }
-function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity){
+// The mature atlases share a registered root across their seasonal cells.
+// These are the points where the painted trunks widen into the root flare.
+const rootMarks={zelkova:[.53,.95,.13],cherry:[.445,.954,.13],willow:[.155,.953,.105]};
+function treeFoot(type,x,y,width,height,anchor,facing,stage=2,cal){
+ const [trunk,base,spread]=rootMarks[type];
+ // The young willow shifts its trunk as the growth atlas blends into winter.
+ const blend=cal?.blend??1;
+ const cold=(cal?.id==='winter'?blend:0)+(cal?.prev==='winter'?1-blend:0);
+ const young=type==='willow'&&stage===1?.193+.045*cold:anchor;
+ const u=stage===2?trunk:young,v=stage===2?base:.956;
+ return {x:x+(u-anchor)*facing*width,y:y+(v-1)*height,u,v,spread};
+}
+const rootMasks=new WeakMap();
+const rootCrop={left:.28,right:.78,top:.86};
+function rootMask(atlas,cell){
+ let masks=rootMasks.get(atlas);
+ if(!masks){masks=[];rootMasks.set(atlas,masks);}
+ if(masks[cell])return masks[cell];
+ const w=atlas.width/2,h=atlas.height/2;
+ const tile=ForestEffects.canvas(160,40),g=tile.getContext('2d');
+ const {left,right,top}=rootCrop;
+ const x=(cell%2+left)*w,y=(Math.floor(cell/2)+top)*h;
+ // Ink the actual root forks with a little bleed and room below each tip.
+ g.filter='blur(2px)';
+ g.drawImage(atlas,x,y,(right-left)*w,(1-top)*h,0,0,160,36);
+ g.filter='none';
+ g.globalCompositeOperation='source-in';g.fillStyle='#605449';g.fillRect(0,0,160,40);
+ const fade=g.createLinearGradient(0,0,0,40);
+ fade.addColorStop(0,'#fff0');fade.addColorStop(.30,'#fff');fade.addColorStop(.88,'#fff');fade.addColorStop(1,'#fff0');
+ g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,160,40);
+ return (masks[cell]=tile);
+}
+function treeContact(c,foot,width,height,contrast,zelkovaAtlas,facing,cal){
+ const rx=width*foot.spread,ry=height*.074;
+ if(!zelkovaAtlas){
+  wash(c,'#665a50',foot.x,foot.y+ry*.32,rx,ry,.15+.24*contrast);
+  return;
+ }
+ wash(c,'#665a50',foot.x,foot.y+ry*.27,rx,ry*.82,.08+.11*contrast);
+ const blend=cal?.blend??1,{left,right,top}=rootCrop;
+ const paint=(season,weight)=>{
+  if(weight<.005)return;
+  const cell=Forest.Environment.SEASONS.indexOf(season??'spring');
+  if(cell<0)return;
+  c.save();c.translate(foot.x,foot.y);c.scale(facing,1);
+  c.globalAlpha*=weight*(.29+.30*contrast);
+  c.drawImage(rootMask(zelkovaAtlas,cell),(left-foot.u)*width,(top-foot.v+.009)*height,
+   (right-left)*width,(1-top)*height*40/36);
+  c.restore();
+ };
+ paint(cal?.id,blend);
+ if(blend<1)paint(cal.prev,1-blend);
+}
+function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot){
  const atlas=sc.assets[type+'Seasons'];
  if(!atlas||opacity<.006)return;
  const wind=globalThis.ForestTreeWind;
  const pose=wind?.band(m.wind)?{x,y,wind:m.wind,bearing:s.weather.wind_dir||0,
   phase:m.time,facing,type,width,height}:null;
  const willow=type==='willow',reach=willow?.57:.74;
- // The trailing leaves of the willow bend down towards the bank.
- // Pull its projected canopy closer to the foot and soften its edge.
- if(willow){
-  const dx=height*m.cast*.23+width*facing*.13,dy=height*m.length*.39;
-  wash(c,'#455d54',x+dx,y+dy,width*.42,height*.12,opacity*.44,Math.atan2(dy,dx));
- }
+ // Rebase the projection onto the painted roots rather than the sprite box.
+ const root=foot??treeFoot(type,x,y,width,height,anchor,facing);
+ const breadth=willow?width*.83:width;
+ const rootContact=type==='zelkova'&&!!foot;
  const draw=(season,weight)=>{
   if(weight*opacity<.005)return;
   const cell=Forest.Environment.SEASONS.indexOf(season);
@@ -83,9 +139,8 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity){
   const lean=pose?wind.breezeShear(pose)+wind.distantShear({...pose,cell}):0;
   c.save();c.globalAlpha*=opacity*weight;
   // Project the moving tip, keeping the base fixed at its trunk.
-  c.transform(facing,0,facing*lean-m.cast*reach,-m.length,x,y);
-  const breadth=willow?width*.83:width;
-  c.drawImage(shadow(atlas,cell),-anchor*breadth,-height*.951,breadth,height);
+  c.transform(facing,0,facing*lean-m.cast*reach,-m.length,root.x,root.y);
+  c.drawImage(shadow(atlas,cell,rootContact),-root.u*breadth,-root.v*height,breadth,height);
   c.restore();
  };
  draw(cal.id,cal.blend??1);
@@ -389,5 +444,5 @@ function air(sc,c,w,h,s,cal,view){
   }
  }
 }
-return {profile,object,foot,project,ground,entrance,over,backlight,rim,surfaceState,reflection,air};
+return {profile,object,foot,treeFoot,treeContact,project,ground,entrance,over,backlight,rim,surfaceState,reflection,air};
 });

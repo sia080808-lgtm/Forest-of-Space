@@ -204,14 +204,47 @@ test('lite reserves the friend silhouette pass for close views on clear nights',
  assert.equal(L.backlight(sc),undefined);
 });
 
-test('willow shadow touches the live root on both banks',async()=>{
- const {loadImage}=require('@napi-rs/canvas');
- const sc=scene(),s=garden(1,'morning'),cal=F.Environment.calendar(s);
- sc.assets.willowSeasons=await loadImage(web+'assets/forest/seasons/willow-seasons-aligned.webp');
- for(const face of [1,-1]){
-  const c=E.canvas(308,160).getContext('2d');
-  L.project(sc,c,L.profile(s,cal,1),cal,'willow',150,20,137,144,.16,face,s,.5);
-  const atFoot=c.getImageData(147,19,7,6).data;
-  assert(atFoot.some((v,i)=>i%4===3&&v>18));
+test('tree shadows connect to the painted roots across species, growth stages and facing',async()=>{
+ const {loadImage}=require('@napi-rs/canvas'),vm=require('node:vm');
+ const Scene=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',{
+  Forest:F,ForestSeasonalLight:L,ForestSeasonArt,ForestSurfaces,
+  document:{createElement:()=>E.canvas(1,1)}
+ });
+ const sc=Object.assign(Object.create(Scene.prototype),scene());
+ const w=360,h=576;
+ // Measure the root flares in the shipped sprite cells, independently of the renderer.
+ for(const [type,rootU,rootV] of [['zelkova',.53,.95],['cherry',.445,.954],['willow',.155,.953]]){
+  sc.assets[type+'Seasons']=await loadImage(web+'assets/forest/seasons/'+type+'-seasons-aligned.webp');
+  for(const face of [1,-1])for(const time of ['morning','noon','dusk','night']){
+   const s=garden(0,time),cal=F.Environment.calendar(s),before=JSON.stringify(s);
+   for(const growthAge of [0,1600,3800]){
+    const t={id:type+'-1',x:.50,y:.73,flip:face<0,growthAge};
+    const {width,height,anchor}=F.Trees.visual(t);
+    const paintedU=growthAge===3800?rootU:type==='willow'&&growthAge===1600?.193:anchor;
+    const rootX=(t.x+(paintedU-anchor)*face*width)*w;
+    const rootY=(t.y+((growthAge===3800?rootV:.956)-1)*height)*h;
+    const c=E.canvas(w,h).getContext('2d');
+    sc.drawTreeGround(c,s,[t],w,h,cal,view);
+    const r=Math.max(2,Math.round(height*h*.023));
+    const rows=c.getImageData(Math.floor(rootX)-3,Math.floor(rootY),7,r).data;
+    const minimum=time==='night'?14:growthAge===0?22:31;
+    for(let y=0;y<r;y++){
+     const sample=rows.slice(y*28,(y+1)*28);
+     assert(sample.some((v,i)=>i%4===3&&v>=minimum),type+'/'+growthAge+'/'+time+'/'+face+' row '+y);
+    }
+    if(type==='zelkova'&&growthAge===3800&&time==='night'){
+     // No projected sunlight. Both outward roots still cast contact ink
+     // at the positions measured in the spring cell, also after a flip.
+     for(const [u,v] of [[.386,.952],[.672,.94]]){
+      const px=(t.x+(u-anchor)*face*width)*w;
+      const py=(t.y+(v-1+.009)*height)*h;
+      const fork=c.getImageData(Math.floor(px)-2,Math.floor(py)-2,5,5).data;
+      assert(fork.some((alpha,i)=>i%4===3&&alpha>=12),'unshaded root fork '+u+'/'+face);
+     }
+    }
+    assert.equal(c.globalAlpha,1);
+   }
+   assert.equal(JSON.stringify(s),before);
+  }
  }
 });
