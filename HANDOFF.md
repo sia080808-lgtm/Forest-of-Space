@@ -45,6 +45,8 @@
 
 **정하지 않은 것**: '선명하게 그리기' / '끄면 조금 흐리지만 더 부드럽게 움직여요' 문구(초안), 기본 배율 1.5(1.75도 후보), 절전 모드 15장.
 
+**병합·릴리스**: [PR #412](https://github.com/sia080808-lgtm/Forest-of-Space/pull/412) main 병합 `5d63902db36544798b0a0fe7a833c76ddb7ea023`(사용자 "ㄱㄱ"). head `b08b1fc` 기준 simulation·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 이미 main에 있어 새 경고로 잡히지 않았을 뿐 그대로 열려 있다. main에서 android-release·분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 해시까지 같다(`be62deed`). 릴리스 v1.3.179 `Forest-of-Space-1.3.179.apk` 92,676,502 bytes, SHA-256 `0fd409228bb88386516a6d4ea1e7e5ef4690c62bf0af01f38ea13edb21a79793` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.179, APK 안에 `wallpaper-sim.js`, `wallpaper.js`의 `FRAME_MS=33,SAVER_MS=66,LIGHT=1.5,SHARP=2`, `scene.js`의 `pixelCap`, `forest-app.js`의 `wall-sharp`, dex의 `onRenderProcessGone`이 있고 `LambdaMetafactory` 없음.
+
 ---
 
 # 2026-12-22 · v1.3.177 바탕화면에 담을 자리와 크기를 고르고, 벌려 들어가면 그 자리에서 열린다 (테스트 빌드)
