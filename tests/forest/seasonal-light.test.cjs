@@ -248,3 +248,126 @@ test('tree shadows connect to the painted roots across species, growth stages an
   }
  }
 });
+
+test('facility feet follow the visible supports, including flips, without shading the arch opening at night',async()=>{
+ const {loadImage}=require('@napi-rs/canvas');
+ const dir=web+'assets/forest/',grove='regions/bamboo-grove/sprites/';
+ for(const [kind,file,pivot,feet] of [
+  ['arch','wind-meadow-ruined-arch.webp',.589,[[.4,.97],[.73,.97]]],
+  ['shelter','shelter-art.png',.5,[[.21,.87],[.87,.70]]],
+  ['bamboo-rock-bench',grove+'bamboo-rock-bench.webp',.5,[[.238,.944],[.74,.985]]],
+  ['bamboo-leaf-eaves',grove+'bamboo-leaf-eaves.webp',.5,[[.126,.86],[.742,.98]]],
+  ['bambooSpring',grove+'bamboo-spring-bed.webp',.5,[[.795,.55],[.26,.95]]]
+ ]){
+  const art=await loadImage(dir+file),c=E.canvas(520,245).getContext('2d');
+  const tiles=new Set(),draw=c.drawImage.bind(c);
+  c.drawImage=(im,...args)=>{tiles.add(im);draw(im,...args)};
+  for(const flip of [true,false])for(const direct of [0,1]){
+   c.clearRect(0,0,520,245);
+   const w=flip?250:320,h=w*.6,px=flip?270:225;
+   L.grounded(c,{cast:flip?-1:1,direct,elevation:.4},art,[px-pivot*w,10,w,h],flip,kind,.28,null,pivot);
+   const alpha=(u,v)=>c.getImageData(Math.round(px+(flip?-1:1)*(u-pivot)*w),Math.round(10+v*h),1,1).data[3];
+   for(const [u,v] of feet)assert(alpha(u,v)>24,kind+' support '+u+' flip '+flip+' direct '+direct);
+   if(kind==='arch'&&!direct)assert(alpha(.589,.965)<3,'gate clear between the piers');
+   assert.equal(c.globalAlpha,1);
+   assert.equal(c.getTransform().a,1);
+  }
+  assert.equal(tiles.size,2,'one reusable contact and projection per source');
+ }
+});
+
+test('a slanted doorway stays registered while the sun crosses the sky',()=>{
+ const src=E.canvas(100,100),m=src.getContext('2d');
+ m.fillRect(0,0,100,100);
+ for(const flip of [true,false])for(const cast of [-.89,0,.89]){
+  let matrix;
+  const c={save(){},restore(){},globalAlpha:1,transform(...v){matrix=v},drawImage(){}};
+  L.object(c,{cast,elevation:.3,direct:1},src,222,105,200,140,.5,flip,.25,null,.775,-.235);
+  const [a,b,k,d,x,y]=matrix;
+  for(const u of [-78,78]){
+   const v=-.235*140*u/200;
+   assert(Math.abs(a*u+k*v+x-(222+(flip?-u:u)))<1e-6);
+   assert(Math.abs(b*u+d*v+y-(105+v))<1e-6);
+  }
+  assert.equal(Math.sign(-k),Math.sign(cast));
+ }
+});
+
+test('painted seating floors fade into the world without erasing posts, stones or the seat',async()=>{
+ const {loadImage}=require('@napi-rs/canvas'),vm=require('node:vm');
+ const Scene=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',{Forest:F,ForestEffects:E});
+ const sc=Object.create(Scene.prototype),dir=web+'assets/forest/regions/';
+ const B=F.BambooGrove,D=F.BambooDecor;
+ for(const [kind,floor,solid] of [
+  [B.EAVES,[[275,378],[367,391],[430,392]],[[204,370],[407,400],[210,400],[319,323]]],
+  [B.ROCK_BENCH,[[247,367],[312,372],[376,374]],[[228,350],[394,364],[310,310]]],
+  [D.ROOF,[[125,263],[245,277],[352,248]],[[322,287],[410,221],[197,231]]]
+ ]){
+  const frame=D.spec(kind)?.frame;
+  const im=await loadImage(dir+(frame?'wind-meadow/decor/field-objects.webp':'bamboo-grove/sprites/'+kind+'.webp'));
+  const tile=sc.seatFloorArt(im,kind,frame),paint=tile.getContext('2d');
+  assert.equal(tile,sc.seatFloorArt(im,kind,frame));
+  const src=E.canvas(tile.width,tile.height).getContext('2d');
+  src.drawImage(im,-(frame?.[0]??0),-(frame?.[1]??0));
+  const a=(ctx,x,y)=>ctx.getImageData(x,y,1,1).data[3];
+  if(kind===D.ROOF){
+   // Sample both the front and receding faces on each stone support.
+   for(const [x,y] of [[163,263],[181,259],[272,271],[290,269]]){
+    assert.equal(a(paint,x,y-5),a(src,x,y-5));
+    assert(a(paint,x,y-1)>70 && a(paint,x,y-1)<200);
+    assert(a(paint,x,y+2)<40);
+   }
+  }
+  for(const [x,y] of floor){
+   assert(a(src,x,y)>40,kind+' sample must contain painted ground at '+[x,y]);
+   assert(a(paint,x,y)<a(src,x,y)*.35,kind+' hard lip at '+[x,y]);
+  }
+  for(const [x,y] of solid){
+   assert(a(src,x,y)>200,kind+' sample must be solid at '+[x,y]);
+   assert.equal(a(paint,x,y),a(src,x,y),kind+' support at '+[x,y]);
+  }
+ }
+});
+
+test('the threshold also reveals the ground in summer and autumn',async()=>{
+ const {loadImage}=require('@napi-rs/canvas'),vm=require('node:vm');
+ const Scene=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',{Forest:F,ForestEffects:E});
+ const sc=Object.create(Scene.prototype);
+ for(const id of ['summer','autumn']){
+  const art=await loadImage(web+'assets/forest/'+(id==='summer'?'shelter-art.png':'seasons/shelter-art-autumn.png'));
+  sc.assets={shelterArt:art};sc.cal=()=>({id});sc.sa=()=>art;
+  const tile=sc.baseShelterPicture({}),g=tile.getContext('2d');
+  assert.equal(tile,sc.baseShelterPicture({}));
+  assert(g.getImageData(275,240,1,1).data[3]<35);
+  assert(g.getImageData(275,131,1,1).data[3]>245);
+ }
+});
+
+test('stone feet stay separate and the winter bench shade responds to local snow without rebuilding tiles',()=>{
+ const Scene=require('node:vm').runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',
+  {Forest:F,ForestEffects:E,ForestSurfaces});
+ const sc=Object.create(Scene.prototype),site={x:.5,y:.5};
+ const layer=level=>({extent:view,art:{width:1,height:1},map:{pixels:{data:[0,0,0,level]}}});
+ const paint=stone=>{
+  const c=E.canvas(640,440).getContext('2d');
+  sc.seatFooting(c,stone?[0,0,484,311]:[0,0,640,402],site,stone);
+  assert.equal(c.globalAlpha,1);
+  return (x,y)=>c.getImageData(x,y,1,1).data[3];
+ };
+ const rocks=paint(true),dry=paint(false);
+ assert(rocks(163,263)>rocks(220,267)+50);
+ assert(rocks(271,273)>rocks(220,267)+50);
+ assert(dry(228,355)>50);
+ assert.equal(dry(310,354),0);
+ sc.groundSnowLayer=layer(120);
+ const dust=paint(false),tiles=[...sc.seatDetailTiles];
+ sc.groundSnowLayer=layer(240);
+ const deep=paint(false);
+ assert(dust(310,354)>0 && deep(310,354)>dust(310,354));
+ assert.equal(deep(310,311),0);
+ sc.groundSnowLayer=null;
+ sc.meadowSnowLayer=layer(240);
+ assert(paint(true)(163,263)<rocks(163,263));
+ assert.equal(sc.seatDetailTiles.length,3);
+ tiles.forEach((tile,i)=>assert.equal(sc.seatDetailTiles[i],tile));
+});

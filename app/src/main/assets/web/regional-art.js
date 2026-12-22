@@ -823,9 +823,10 @@ return Object.freeze({
    if(tile)return tile;
    tile=cn(128,88);
    const k=tile.getContext('2d');
-   k.drawImage(im,0,0,128,88);
+   // Feather the projecting roof on all sides, including the atlas edges.
+   k.filter='blur(4px)';k.drawImage(im,5,4,118,80);k.filter='none';
    const fade=k.createLinearGradient(0,0,0,88);
-   fade.addColorStop(0,'#2c44333d');fade.addColorStop(.54,'#2c4433ed');fade.addColorStop(1,'#25392e');
+   fade.addColorStop(0,'#2c443300');fade.addColorStop(.52,'#2c4433dd');fade.addColorStop(1,'#25392e00');
    k.globalCompositeOperation='source-in';k.fillStyle=fade;k.fillRect(0,0,128,88);
    silhouettes.set(im,tile);
    return tile;
@@ -883,12 +884,16 @@ return Object.freeze({
      x+r*1.6+Math.max(0,dx)<view.x0*w||x+Math.min(0,dx)>view.x1*w))continue;
     const roof=sc.assets[site.id];
     if(sun.direct>.004&&roof?.width){
-     c.save();c.globalAlpha*=.53*sun.direct;
-     c.transform(site.flip?-1:1,0,-dx/rh,-dy/rh,site.x*w,site.y*h-.06*rh);
+     c.save();c.globalAlpha*=.27*sun.direct;
+     const eaves=site.id===Forest.BambooGrove.EAVES;
+     const slope=eaves?.17:.055,base=eaves?.895:.926;
+     c.transform((site.flip?-1:1)+dx*slope/r,(rh+dy)*slope/r,-dx/rh,-dy/rh,site.x*w,site.y*h+(base-1)*rh);
      c.drawImage(roofShadow(roof),-r*.5,-rh,r,rh);
      c.restore();
     }
-    c.drawImage(contact??=benchShadow(),x,y,r*1.6,dh);
+    c.save();c.globalAlpha*=.52;
+    c.drawImage(contact??=benchShadow(),x,y-rh*.052,r*1.6,dh);
+    c.restore();
    }
    c.restore();
   }

@@ -1,3 +1,12 @@
+# 2026-12-22 · v1.3.173 시설물 접지와 바닥 경계
+
+- FOREST-GROUND-173 · 22:33 KST · Codex · sia080808-lgtm/Forest-of-Space · `codex/ground-facilities` · 기준 main `e691c87cdc8cb13ae4cb2e3ce6c8612acaca9d69` · 최종 코드 `c44feb8504c954ff4ec3a05c0a7775dcfc2bbcec`
+- 사용자 요청에 따라 직전 시설물 그림자와 눈 경계 보정을 포함해 억새 쉼터 돌의자 앞면·옆면에 맞춰 흙으로 이어지는 부분을 다듬었다. scene.js, seasonal-light.js, regional-art.js, stream-preview.js의 표시 변경이며 저장 형식과 생활 규칙은 유지했다. 버전 1.3.173(359). 공통 검수 기준은 docs/OBJECT_PLACEMENT.md에 정리하고 AGENTS.md와 AI_COLLABORATION.md에서 연결했다.
+- Chromium의 일반 월드에서 테스트 저장과 고정 시각을 사용했다. 여름 낮 억새 쉼터(2.32, 3.80) 기본·확대·반전, 가을 노을, 겨울 눈밭과 바위 곁 평상(2, -2.72)을 확인했다. 확대 시 돌 받침 아래 색이 끊기던 곳을 앞면과 측면으로 나눠 처리했다. 작업 세션의 seats/try3, seats/ready와 review.json에 비교 근거가 있다.
+- 최종 로컬 검사로 node --check scene.js 및 node --test의 seasonal-light, meadow-decor, package, render, shelter-flip 104개가 통과했다. PR 제출 전 기록이며 사용자 승인 범위는 병합과 APK 배포까지다. 원격 검사·서명·게시 상태는 해당 PR 및 main의 Actions에서 확인한다. Android 실기기 설치와 성능은 미확인이다.
+
+---
+
 # 2026-12-22 · v1.3.170 월드의 빛과 수묵 담채 표현 배포 준비
 
 - FOREST-INK-170 · 16:25 KST · Codex · sia080808-lgtm/Forest-of-Space · `codex/ink-world-release-170` · 기준 main `4b94619fc563bf8a4d4f3881a2f312b4a18d4ed4`
