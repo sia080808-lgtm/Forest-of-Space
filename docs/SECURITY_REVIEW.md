@@ -1,3 +1,9 @@
+# 바탕화면 WebView · 2026-12-22 KST (v1.3.175)
+
+- 라이브 월페이퍼(`ForestWallpaperService`)가 WebView를 하나 더 만든다. PR [#408](https://github.com/sia080808-lgtm/Forest-of-Space/pull/408)의 CodeQL 분석 작업 3종은 success였고, 코드 스캐닝 결과는 **새 경고 2건(high)** 을 냈다: `JavaScript execution enabled in WebView`, `JavaScript interface to Java object added in Android WebView`. 둘 다 이 WebView가 번들 게임을 돌리려면 있어야 하는 설정이라 없애지 못했다. 앱 본체의 WebView(`MainActivity`)와 같은 종류다. **CodeQL 통과로 적지 않는다.**
+- 막아 둔 것: 번들 자산(`https://appassets.androidplatform.net/`)만 돌려주고 그 밖의 요청은 빈 응답, 탐색 거부, 파일·콘텐츠 URL 접근 끔, mixed content 차단, 앱과 같은 CSP. 자바 쪽 다리는 `read`(저장 글)·`stamp`(저장 시각) 둘뿐이고 쓰는 메서드가 없다. 서비스는 `BIND_WALLPAPER` 권한으로 시스템만 붙을 수 있다. 새 권한 없음.
+- 같은 PR의 품질 경고 2건(테스트 파일의 연산자 띄어쓰기, 안 쓰는 변수)은 고쳤다.
+
 # 검사 기록 · 2026-11-15 KST
 
 ## CodeQL 재실행 · 2026-11-17 KST (저장소 공개 전환 후)
