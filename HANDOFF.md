@@ -37,6 +37,7 @@
 - 새 검사 `wallpaper.test.cjs` 5개: 스크립트 목록, 쓰는 길 없음, 다리 둘뿐·매니페스트, 실제 엔진으로 읽기·흐름·멈춤·다시 읽기·반쪽 저장, 구도 옮기기와 벌리기. `android-shell-dex`는 이제 셸 소스 전부에서 람다를 찾는다.
 - 자바: Android 15 API(`android-all` 15)로 `javac` 컴파일 통과. `Presentation`의 Android 15 바이트코드를 읽어 서비스 컨텍스트에서도 만들 수 있고 비공개 디스플레이에서는 창 종류가 `TYPE_PRIVATE_PRESENTATION`(2030)이 되는 것을 확인했다.
 - 웹: 393×851 Chromium에서 `wallpaper.html`을 세 가지로 띄웠다(여름 낮·전 지역, 겨울밤 눈, 저장 없음). 초당 11.6~12.8장, 1초에 한 틱, 가려진 3초 동안 틱 0·그리기 0, 저장 시각이 바뀌면 처음 기록으로 돌아감, 다리 호출은 `read`·`stamp`뿐, `localStorage` 쓰기·`indexedDB` 열기 0, 콘솔 오류 0.
+- **CodeQL은 통과가 아니다.** 분석 작업 3종은 success였지만 코드 스캐닝이 새 WebView에 경고 2건(high)을 냈다 — `JavaScript execution enabled in WebView`, `JavaScript interface to Java object added`. 번들 게임을 돌리려면 있어야 하는 설정이라 없애지 못했고(앱 본체 WebView와 같은 종류), 막아 둔 것은 `docs/SECURITY_REVIEW.md`에 적었다. 같은 PR의 품질 경고 2건(테스트 파일)은 고쳤다. 바탕화면 페이지에는 앱과 같은 CSP를 넣었다.
 - **확인하지 못한 것(기기에서 봐야 함)**: 가상 디스플레이 + Presentation이 실제로 그려지는지, 런처가 두 손가락 터치를 바탕화면에 넘겨주는지(삼성·샤오미는 런처가 먼저 가져갈 수 있다), 서비스에서 앱을 여는 것이 백그라운드 실행 제한에 걸리지 않는지, 배터리와 메모리(WebView가 하나 더 떠 있다), 화면 회전.
 
 **기기에서 볼 것**

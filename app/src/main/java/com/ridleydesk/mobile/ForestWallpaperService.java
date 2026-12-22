@@ -86,12 +86,15 @@ public final class ForestWallpaperService extends WallpaperService {
                 web = new WebView(window.getContext());
                 web.setBackgroundColor(Color.parseColor(PAPER));
                 WebSettings s = web.getSettings();
+                // The game is bundled JavaScript. Only bundled assets are ever served to this view (see shouldInterceptRequest),
+                // navigation is refused, and file/content URLs are off, as in MainActivity.
                 s.setJavaScriptEnabled(true);
                 s.setDomStorageEnabled(true);
                 s.setAllowFileAccess(false);
                 s.setAllowContentAccess(false);
                 s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
                 s.setMediaPlaybackRequiresUserGesture(true);
+                // Two read-only methods (the save text and its timestamp), reachable only by the bundled page.
                 web.addJavascriptInterface(new ReadOnlyBridge(), "RidleyNative");
                 web.setWebViewClient(new WebViewClient() {
                     @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {

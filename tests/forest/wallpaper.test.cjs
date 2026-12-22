@@ -6,6 +6,9 @@ test('1.3.175 바탕화면 페이지는 앱의 그리기 스크립트를 그대�
  const app=scripts(fs.readFileSync(path.join(web,'index.html'),'utf8')),wall=scripts(fs.readFileSync(path.join(web,'wallpaper.html'),'utf8'));
  a.deepEqual(wall,[...app.slice(0,app.indexOf('scene.js')+1),'stream-preview.js','wallpaper.js']);   // index.html에 스크립트가 늘면 여기도 따라 늘어야 한다
  for(const f of wall)a.ok(fs.existsSync(path.join(web,f)),f);
+ const csp=html=>html.match(/<meta http-equiv="Content-Security-Policy"[^>]*>/)?.[0];
+ a.ok(csp(fs.readFileSync(path.join(web,'index.html'),'utf8')));
+ a.equal(csp(fs.readFileSync(path.join(web,'wallpaper.html'),'utf8')),csp(fs.readFileSync(path.join(web,'index.html'),'utf8')),'앱과 같은 콘텐츠 보안 정책');
  for(const f of ['forest-app.js','audio.js','moment-storage.js','moments.js','photo-album.js','carry.js'])a.ok(!wall.includes(f),f+' 는 바탕화면에 없다');
  const src=fs.readFileSync(path.join(web,'wallpaper.js'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'').replace(/\/\/.*$/gm,'');
  for(const banned of ['setItem','indexedDB','.save(','.archive(','saveInBackground','savePhoto'])a.ok(!src.includes(banned),'쓰는 길이 없어야 한다: '+banned);
@@ -29,7 +32,7 @@ test('1.3.175 월페이퍼 서비스는 읽기 전용 다리만 내놓고, 매�
 function boot(save,{stamp='1'}={}){
  const calls=[];let now=1000,interval=null;const frames=[];
  const native=new Proxy({read(){calls.push('read');return native.__save;},stamp(){calls.push('stamp');return native.__stamp;}},
-  {get(t,k){if(k in t||k==='__save'||k==='__stamp')return t[k];calls.push('other:'+String(k));return undefined;},set(t,k,v){t[k]=v;return true;}});
+  {get(t,k){if((k in t)||k==='__save'||k==='__stamp')return t[k];calls.push('other:'+String(k));return undefined;},set(t,k,v){t[k]=v;return true;}});
  native.__save=save;native.__stamp=stamp;
  globalThis.RidleyNative=native;                         // world.js가 시냇가를 여는 열쇠라 엔진을 읽기 전에 둔다
  const F=require(path.join(web,'engine.js')),Camera=require(path.join(web,'camera.js'));
@@ -84,7 +87,7 @@ test('1.3.175 읽을 수 없는 저장이나 시작 전의 숲에서는 첫 정�
 
 test('1.3.175 친구가 화면 밖에 모여 있으면 천천히 그쪽으로 옮기고, 곁에 친구가 있으면 머문다',()=>{
  globalThis.RidleyNative={};const F0=require(path.join(web,'engine.js'));
- const s=saved(F0);const p=s.individuals[0];
+ const s=saved(F0);
  const w=boot(JSON.stringify(s)),cam=w.api.scene.camera,live=w.api.state().individuals[0];
  // 처음에는 친구가 있는 곳을 바로 비춘다
  a.ok(Math.abs(cam.cx-live.x)<.4&&Math.abs(cam.cy-live.y)<.55,'친구가 화면 안에 있다');
