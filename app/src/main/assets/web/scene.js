@@ -4007,37 +4007,40 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const contrast=.15+.85*solar.direct;
   const castX=solar.cast*.10*solar.direct;
   for(const t of trees){
-   const p=T.canopy(t),type=T.kind(t.id),seed=T.number(t.id)*2.4,trunk=T.trunk(t),x=t.x*w,y=t.y*h;
-   const maturity=T.coverScale(t),shadeScale=type==='zelkova'?2:1,rx=p.rx*shadeScale,ry=p.ry*shadeScale,sx=p.x+castX,sy=p.y-.010;
-   const shape=T.visual(t),sxRange=shape.width+Math.abs(solar.cast)*shape.height*h/w;
-   if(light&&T.stage(t)===2&&this.assets[type+'Seasons']){
-    if(!overlapsView(view,t.x-sxRange,t.y-.04,t.x+sxRange,t.y+.46*shape.height))continue;
-    // Each grown crown is projected exactly once, including the starting forest.
-    L.project(this,c,light,cal,type,x,y,shape.width*w,shape.height*h,
-      shape.anchor,T.direction(t),s,solar.direct*(.20+.29*leaves));
-   }else if(overlapsView(view,sx-rx,sy-ry,sx+rx,sy+ry)){
-    c.save();c.globalAlpha*=leaves*contrast*.63*maturity;
-    c.translate(sx*w,sy*h);c.scale(T.direction(t),1);
-    c.drawImage(this.treeShadow(type),-rx*w,-ry*h,rx*2*w,ry*2*h);
+   const type=T.kind(t.id),trunk=T.trunk(t),x=t.x*w,y=t.y*h;
+   const maturity=T.coverScale(t),stage=T.stage(t),facing=T.direction(t);
+   const shape=T.visual(t),width=shape.width*w,height=shape.height*h;
+   const root=L?.treeFoot?.(type,x,y,width,height,shape.anchor,facing,stage,cal);
+   const sxRange=shape.width+Math.abs(solar.cast)*height/w;
+   if(light&&stage===2&&this.assets[type+'Seasons']){
+    if(overlapsView(view,t.x-sxRange,t.y-.06,t.x+sxRange,t.y+.46*shape.height)){
+     // Each grown crown is projected exactly once, including the starting forest.
+     L.project(this,c,light,cal,type,x,y,width,height,shape.anchor,facing,s,
+      solar.direct*(.20+.29*leaves),root);
+    }
+   }else{
+    const p=T.canopy(t);
+    const shadeScale=type==='zelkova'?2:1;
+    const rx=stage===2?p.rx*shadeScale:shape.width*.55;
+    const ry=stage===2?p.ry*shadeScale:shape.height*.26;
+    const sx=stage===2?p.x+castX:((root?.x??x)+solar.cast*height*.26)/w;
+    const sy=stage===2?p.y-.010:(root?.y??y)/h+ry*.55;
+    if(overlapsView(view,sx-rx,sy-ry,sx+rx,sy+ry)){
+     c.save();c.globalAlpha*=leaves*contrast*.63*maturity;
+     c.translate(sx*w,sy*h);c.scale(facing,1);
+     c.drawImage(this.treeShadow(type),-rx*w,-ry*h,rx*2*w,ry*2*h);
+     c.restore();
+    }
+   }
+   if(!overlapsView(view,t.x-.16,t.y-.07,t.x+.16,t.y+.035))continue;
+   const rootAtlas=stage===2&&type==='zelkova'?this.assets.zelkovaSeasons:null;
+   if(root)L.treeContact(c,root,width,height,contrast,rootAtlas,facing,cal);
+   else{
+    const rootW=trunk.rx*w*1.19*maturity,rootH=trunk.ry*h*.53*maturity;
+    c.save();c.globalAlpha*=.075+.075*contrast;
+    c.drawImage(this.treeRootWash(t.id,T.number(t.id)*2.4),x-rootW,y-rootH,rootW*2,rootH*2);
     c.restore();
    }
-   if(!overlapsView(view,t.x-.12,t.y-.04,t.x+.12,t.y+.025))continue;
-   const rootX=x,rootW=trunk.rx*w*1.19*maturity,rootH=trunk.ry*h*.53*maturity;
-   const rootInk=this.treeRootWash(t.id,seed);
-   c.save();
-   if(type==='cherry'&&maturity===1){
-    // The fine trunk occupies very little of the downsampled shadow.
-    // Bridge the short gap which shows in the pale clearing at noon.
-    const wide=shape.width*w*.144,deep=shape.height*h*.074;
-    c.globalAlpha*=.21+.22*contrast;
-    c.drawImage(rootInk,x-wide,y-deep*1.21,wide*2,deep*2.32);
-    c.globalAlpha*=.57;
-    c.drawImage(rootInk,x-wide*1.31+solar.cast*deep,y-deep*.50,wide*2.62,deep*2.43);
-   }else{
-    c.globalAlpha*=.075+.075*contrast;
-    c.drawImage(rootInk,rootX-rootW,y-rootH,rootW*2,rootH*2);
-   }
-   c.restore();
    if(maturity===1&&leaves>.2&&type!=='willow'&&Forest.World.inside(s,t,Forest.World.REGIONS.south)){
     const grass=this.sa('fern4');
     if(grass){
