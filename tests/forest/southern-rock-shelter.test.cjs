@@ -87,8 +87,12 @@ test('rock shelter keeps its identity, mirror and upgrades through moving, stora
  for(const [level,capacity,seats] of [[1,12,3],[2,16,4],[3,24,5]]){
   if(level>1){
    const before=Sh.transform(live);
-   Sh.build(loaded,id,'expand');
-   live=Sh.facility(loaded,id);
+   // Simulate the level recorded in an old save, with no new upgrade action.
+   live.level=level;
+   const legacy=F.migrate(JSON.parse(JSON.stringify(loaded)));
+   live=Sh.facility(legacy,id);
+   loaded.shelters=legacy.shelters;
+   assert.throws(()=>Sh.build(loaded,id,'expand'),/쉼터 배치/);
    assert.ok(Sh.transform(live).extra>before.extra);
    assert.ok(Sh.transform(live).sy>before.sy);
   }
@@ -271,24 +275,45 @@ test('fern-side leisure walks slow down locally and only longer meadow visits si
  assert.equal(O.strollPose(s,p,s.worldTick+8).pose,'look');
 });
 
-test('shelter copies retain the source level and direction and cap each type at three including stored copies',()=>{
- const s=garden(),rock=discover(s),base=s.shelters.facilities[0];
- s.shelters.unlocked=true;
- rock.level=2;rock.flip=true;
- Sh.build(s,base.id,'copy',{x:1.35,y:.03});
- Sh.build(s,base.id,'copy',{x:.45,y:.012});
- Sh.build(s,rock.id,'copy',{x:1.65,y:1.63});
- Sh.build(s,rock.id,'copy',{x:2.70,y:.003});
- const [first,second,third]=s.shelters.facilities.filter(Sh.isRock);
- assert.deepEqual([first.level,second.level,third.level],[2,2,2]);
- assert.deepEqual([first.flip,second.flip,third.flip],[true,true,true]);
- assert.equal(new Set(s.shelters.facilities.map(f=>f.id)).size,6);
- Sh.build(s,third.id,'store');
- assert.throws(()=>Sh.build(s,rock.id,'copy',{x:2.70,y:.003}),/최대 3/);
- assert.throws(()=>Sh.build(s,base.id,'copy',{x:2.70,y:.003}),/최대 3/);
+test('six shelters per type include storage, new copies start small and legacy levels survive reload',()=>{
+ const admin=require('../../app/src/main/assets/web/admin');
+ const s=F.create(0,17);
+ s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ for(const area of F.World.ADMIN_AREAS)if(!F.World.areaOpen(s,area))admin.run(F,s,'area',area,true);
+ s.sunlight.balance=1200;
+ F.placeStreamCrossing(s,{x:1.58,y:2.43});
+ s.shelters.unlocked=true;const start=s.sunlight.balance;
+ const [base,rock]=s.shelters.facilities;
+ base.level=3;rock.level=2;
+ Sh.build(s,base.id,'move',{x:.24,y:1.18});
+ Sh.build(s,rock.id,'move',{x:1.56,y:1.20,flip:true});
+ const sites=[[.25,-.38],[.8,2.04],[1.52,-.46],[1.78,-1.48],[.36,-1.62],[1.2,.50],[.53,-2.46],[2.22,1.86],[2.1,-.88],[2.36,-2.05]];
+ for(const [i,[x,y]] of sites.entries()){
+  const src=i%2?rock:base;
+  assert.ok(Sh.canCopy(s,src));
+  F.purchaseShelter(s,src.id,'copy',{x,y});
+  const built=s.shelters.facilities.at(-1);
+  assert.equal(built.level,1);
+  assert.equal(!!built.flip,!!src.flip);
+  assert.equal(Sh.isRock(built),Sh.isRock(src));
+ }
+ assert.equal(s.sunlight.balance,start-10*F.Sunlight.prices.shelter);
+ assert.equal(new Set(s.shelters.facilities.map(f=>f.id)).size,12);
+ assert.equal(Sh.standardRoom(s),false);
+ assert.throws(()=>Sh.build(s,null,'add',{x:0,y:0}),/최대 6/);
+ Sh.build(s,rock.id,'store');
+ const saved=F.clone(s);
+ for(const src of [base,s.shelters.facilities.find(Sh.isRock)]){
+  assert.equal(Sh.canCopy(s,src),false);
+  assert.throws(()=>F.purchaseShelter(s,src.id,'copy',{x:1.56,y:1.2}),/최대 6/);
+ }
+ assert.deepEqual(s,saved);
  const loaded=F.migrate(JSON.parse(JSON.stringify(s)));
- assert.equal(loaded.shelters.stored.find(f=>f.id===third.id).level,2);
- Sh.build(loaded,third.id,'restore',{x:2.70,y:.003});
+ assert.equal(Sh.storedFor(loaded,'restore',rock.id).level,2);
+ F.purchaseShelter(loaded,rock.id,'restore');
+ assert.equal(Sh.facility(loaded,rock.id).level,2);
+ assert.equal(Sh.facility(loaded,base.id).level,3);
+ assert.equal(loaded.sunlight.balance,s.sunlight.balance);
  F.valid(loaded);
 });
 

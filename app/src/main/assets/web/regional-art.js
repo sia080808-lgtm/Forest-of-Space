@@ -496,6 +496,7 @@ return Object.freeze({
    // rewrite every live brush at once. Contact uses the same contour.
    const tint=Math.sign(m.tint)*Math.floor(Math.abs(m.tint)*12+(brush.phase??=seed(key+38)))/12;
    c.drawImage(reedStamp(brush,miniature,tint,m.cast*shape.flip),x,y,bw,bh);
+   globalThis.ForestSeasonalLight?.leafLight?.(sc,c,brush.tile,x,y,bw,bh,p.x*w,p.y*h,sway,shape.flip);
    c.restore();return true;
   }
   function flight(sc,bird){

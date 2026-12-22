@@ -1855,7 +1855,7 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
    const open=F.World.areaOpen(state,id),ready=F.World.areaReady(state,id);
    return '<div class="adm-tog"><div>'+label+'<small>'+(ready?description:dependency)+'</small></div>'
     +'<button class="switch" role="switch" aria-label="'+label+'" aria-checked="'+open+'" data-action="admin-area" data-area="'+id+'"'+(ready?'':' disabled')+'></button></div>';
-  }).join('')+row([...(state.shelters?.unlocked?[]:[b('쉼터 넓히기·추가 열기',['unlockShelter'],'warn')]),
+  }).join('')+row([...(state.shelters?.unlocked?[]:[b('쉼터 추가 열기',['unlockShelter'],'warn')]),
    b('샘터·이끼·낙엽 자리 3단계까지',['unlockObjects'],'warn')]);
  }
  else body=[['path','걷는 길','친구가 가려는 곳까지 점선'],['task','할 일 글자','친구 머리 위에 지금 하는 일'],['range','스킬 범위','고른 친구의 고유 스킬이 닿는 곳'],['room','사물 상태','쉼터 빈자리 · 샘터 물 · 햇살 바위 볕 · 이끼·바위틈 물 · 낙엽 자리'],['perf','화면 속도','초당 장수와 엔진 한 번 시간']].map(([k,n,d])=>'<div class="adm-tog"><div>'+n+'<small>'+d+'</small></div><button class="switch" role="switch" aria-checked="'+adminView[k]+'" data-action="admin-view" data-key="'+k+'" aria-label="'+n+'"></button></div>').join('');
@@ -2431,9 +2431,9 @@ function shopProducts(){
  const keptStandard=Sh.storedFor(state,'add');
  const rock=state.shelters.facilities.find(Sh.isRock);
  products.push(
-  {type:'shelter',name:'기본 쉼터',id:Sh.standardRoom(state),count:owned.filter(f=>!Sh.isRock(f)).length,limit:3,
+  {type:'shelter',name:'기본 쉼터',id:Sh.standardRoom(state),count:owned.filter(f=>!Sh.isRock(f)).length,limit:Sh.MAX_PER_TYPE,
    facility:'add',locked:!state.shelters.unlocked?'쉼터 추가 해금 후':keptStandard?'보관함에서 꺼낼 수 있어요':''},
-  {type:'rock-shelter',name:'바위쉼터',id:Sh.canCopy(state,rock)&&rock.id,count:owned.filter(Sh.isRock).length,limit:3,
+  {type:'rock-shelter',name:'바위쉼터',id:Sh.canCopy(state,rock)&&rock.id,count:owned.filter(Sh.isRock).length,limit:Sh.MAX_PER_TYPE,
    facility:'copy',locked:!W.areaOpen(state,'south')?'남쪽 숲이 열리면 놓을 수 있어요.':!rock?'보관함에서 꺼낼 수 있어요':''}
  );
  if((W.STREAM_ENABLED||W.guidedRegions(state))&&!storySession){
@@ -3327,16 +3327,15 @@ function renderFacilityEditor(){
  const {proposal,error:problem}=checkPlacement(['facility',d.id,d.kind,d.x,d.y,d.flip],()=>F.Shelter.plan(state,d.id,d.kind,d));
  const error=showPlacementError(problem);
  scene.facilityPreview=proposal||{...subject,id:d.kind==='copy'?'new-preview':subject?.id||'new-preview',
-  level:d.kind==='expand'?Math.min(3,old.level+1):subject?.level||1,x:d.x,y:d.y,flip:d.flip};
- const title=F.Shelter.name(scene.facilityPreview)+' '+({add:'추가',restore:'꺼내기',move:'옮기기',expand:'확장',flip:'좌우 뒤집기',copy:'복사'})[d.kind];
- const flip=d.kind==='expand'?'':'<button class="secondary" data-action="facility-mirror" aria-pressed="'+d.flip+'">좌우 뒤집기</button>';
+  level:d.kind==='copy'?1:subject?.level||1,x:d.x,y:d.y,flip:d.flip};
+ const title=F.Shelter.name(scene.facilityPreview)+' '+({add:'추가',restore:'꺼내기',move:'옮기기',flip:'좌우 뒤집기',copy:'복사'})[d.kind];
+ const flip='<button class="secondary" data-action="facility-mirror" aria-pressed="'+d.flip+'">좌우 뒤집기</button>';
  const inManagement=editorMode==='owned'&&d.kind==='move';
  const store=d.kind==='move'&&old&&!old.base?'<button class="secondary" data-action="facility-store-edit">보관하기</button>':'';
  const extra=d.kind==='move'&&old
-  ?(old.level<3?'<button class="secondary" data-action="facility-expand" '+(state.shelters.unlocked?'':'disabled')+'>공간 넓히기 '+sunlightLabel(F.Sunlight.prices.expansion)+'</button>':'')
-   +'<button class="secondary" data-action="facility-copy" '+(F.Shelter.canCopy(state,old)?'':'disabled')+'>복사 '+sunlightLabel(F.Sunlight.prices.shelter)+'</button>'
+  ?'<button class="secondary" data-action="facility-copy" '+(F.Shelter.canCopy(state,old)?'':'disabled')+'>복사 '+sunlightLabel(F.Sunlight.prices.shelter)+'</button>'
    +(inManagement?'':store):'';
- const more=d.kind==='expand'?'':editorMenu('<div class="ed-extra">'+(inManagement?'':flip)+extra+'</div>'+editorPad('facility-shift'));
+ const more=editorMenu('<div class="ed-extra">'+(inManagement?'':flip)+extra+'</div>'+editorPad('facility-shift'));
  const cost=F.shelterCost(state,d.id,d.kind),shortage=F.Sunlight.status(state,cost);
  d.placementError=error;
  d.shelterBlocked=F.Shelter.editBlocked(state,d.id,d.kind);
@@ -4219,8 +4218,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   if(site){closeCard();startEditor('owned',site.id);focusPlacement(site);}
   return;
  }
- if(a==='facility-expand'&&facilityDraft?.kind==='move'){startFacilityEdit(facilityDraft.id,'expand');return;}
- if(a==='facility-mirror'&&facilityDraft&&facilityDraft.kind!=='expand'){facilityDraft.flip=!facilityDraft.flip;renderFacilityEditor();return;}
+ if(a==='facility-mirror'&&facilityDraft){facilityDraft.flip=!facilityDraft.flip;renderFacilityEditor();return;}
  if(a==='facility-copy'&&editorReturn&&facilityDraft?.kind==='move'){
   const f=F.Shelter.facility(state,facilityDraft.id);
   if(F.Shelter.canCopy(state,f))startFacilityEdit(f.id,'copy');
