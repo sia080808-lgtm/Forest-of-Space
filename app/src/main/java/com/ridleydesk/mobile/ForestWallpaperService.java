@@ -2,6 +2,7 @@ package com.ridleydesk.mobile;
 
 import android.app.ActivityOptions;
 import android.app.Presentation;
+import android.app.WallpaperManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
@@ -10,12 +11,15 @@ import android.graphics.Paint;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.net.Uri;
+import android.os.Bundle;
+import android.os.PowerManager;
 import android.service.wallpaper.WallpaperService;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -27,8 +31,10 @@ import java.io.ByteArrayInputStream;
 /**
  * 1.3.175 live wallpaper: the forest behind the home screen, watch-only.
  * The bundled wallpaper.html runs in a WebView that is shown on a private virtual display whose output is the
- * wallpaper surface. The page can only read the save (read/stamp); there is no write path from here.
- * It draws only while the home screen is visible. Spreading two fingers on the home screen opens the app.
+ * wallpaper surface. The page can only read (the save, its timestamp, the framing chosen in the app); there is no
+ * write path from here. It draws only while the home screen is visible.
+ * 1.3.177: spreading two fingers opens the app at the spot the wallpaper was showing; a tap on the empty home
+ * screen and a swipe between home pages are passed on as small, view-only reactions.
  * No lambdas (see MainActivity).
  */
 public final class ForestWallpaperService extends WallpaperService {
@@ -41,6 +47,7 @@ public final class ForestWallpaperService extends WallpaperService {
     final class ReadOnlyBridge {
         @JavascriptInterface public String read() { return MainActivity.readSavedForWallpaper(ForestWallpaperService.this); }
         @JavascriptInterface public String stamp() { return MainActivity.savedStamp(ForestWallpaperService.this); }
+        @JavascriptInterface public String view() { return MainActivity.wallpaperView(ForestWallpaperService.this); }
     }
 
     final class ForestEngine extends Engine {
@@ -49,7 +56,7 @@ public final class ForestWallpaperService extends WallpaperService {
         private WebView web;
         private boolean loaded, visible, pinching, opened;
         private int width, height;
-        private float pinchStart, lastScale;
+        private float pinchStart, lastScale, lastOffset = -1;
 
         @Override public void onCreate(SurfaceHolder holder) {
             super.onCreate(holder);
@@ -71,6 +78,24 @@ public final class ForestWallpaperService extends WallpaperService {
         @Override public void onDestroy() {
             release();
             super.onDestroy();
+        }
+        // A swipe between home pages: the forest drifts a little with it.
+        @Override public void onOffsetsChanged(float xOffset, float yOffset, float xStep, float yStep, int xPixels, int yPixels) {
+            if (Float.isNaN(xOffset) || Float.isNaN(xStep) || Math.abs(xOffset - lastOffset) < .004f) return;
+            lastOffset = xOffset;
+            js("window.ForestWallpaper&&ForestWallpaper.drift(" + xOffset + "," + xStep + ")");
+        }
+        // A tap on the empty home screen (the launcher reports it): an ink ripple, and a resting friend nearby looks over.
+        @Override public Bundle onCommand(String action, int x, int y, int z, Bundle extras, boolean resultRequested) {
+            if (WallpaperManager.COMMAND_TAP.equals(action) && visible && !pinching) {
+                float d = getResources().getDisplayMetrics().density;
+                js("window.ForestWallpaper&&ForestWallpaper.tap(" + (x / d) + "," + (y / d) + ")");
+            }
+            return super.onCommand(action, x, y, z, extras, resultRequested);
+        }
+        private boolean saving() {
+            try { PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE); return power != null && power.isPowerSaveMode(); }
+            catch (Throwable e) { return false; }
         }
 
         private void attach(SurfaceHolder holder, int w, int h) {
@@ -141,7 +166,7 @@ public final class ForestWallpaperService extends WallpaperService {
                 return;
             }
             if (visible) web.onResume();
-            if (loaded) web.evaluateJavascript("window.ForestWallpaper&&ForestWallpaper.show(" + visible + ")", null);
+            if (loaded) web.evaluateJavascript("window.ForestWallpaper&&ForestWallpaper.show(" + visible + "," + (visible && saving()) + ")", null);
             if (!visible) web.onPause();
         }
         private void js(String code) { if (web != null && loaded) web.evaluateJavascript(code, null); }
@@ -198,7 +223,28 @@ public final class ForestWallpaperService extends WallpaperService {
             float dx = e.getX(0) - e.getX(1), dy = e.getY(0) - e.getY(1);
             return (float) Math.sqrt(dx * dx + dy * dy);
         }
+        // The app opens where the wallpaper was looking: ask the page for its framing, hand it over, then launch.
         private void openApp() {
+            if (web == null || !loaded) { launch(); return; }
+            try {
+                web.evaluateJavascript("window.ForestWallpaper?ForestWallpaper.view():null", new ValueCallback<String>() {
+                    @Override public void onReceiveValue(String value) {
+                        if (framing(value)) MainActivity.offerEntryView(value);
+                        launch();
+                    }
+                });
+            } catch (Throwable e) { launch(); }
+        }
+        /** Only a short flat object of numbers is passed on (centre, width, how far the fingers spread). */
+        private boolean framing(String v) {
+            if (v == null || v.length() < 8 || v.length() > 160 || v.charAt(0) != '{' || v.charAt(v.length() - 1) != '}') return false;
+            for (int i = 1; i < v.length() - 1; i++) {
+                char c = v.charAt(i);
+                if (!(c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c == '"' || c == ':' || c == ',' || c == '.' || c == '-')) return false;
+            }
+            return true;
+        }
+        private void launch() {
             try {
                 // The launcher's own intent: an app that is already open comes to the front instead of starting twice.
                 Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());

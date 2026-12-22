@@ -11,6 +11,10 @@ class Camera {
  get fit(){return Math.max(this.vw/this.width,this.vh/this.height);}
  get normalZoom(){return 1;}
  get scale(){return this.fit*this.z;}
+ // 1.3.177: how many garden units fit across the screen. A framing carried between screens of different shapes
+ // (the app and the wallpaper) keeps its centre and this width; zoom alone means something else on each screen.
+ get span(){return this.vw/(this.width*this.scale);}
+ setSpan(span){if(!(span>0))return;if(this.overview)this.setOverview(false);this.z=this.vw/(this.width*this.fit*span);this.clamp();}
  get visibleHeight(){return Math.max(48,this.vh-this.bottom);}
  get tx(){return this.vw/2-this.cx*this.width*this.scale;}
  get ty(){return this.visibleHeight/2-this.cy*this.height*this.scale;}

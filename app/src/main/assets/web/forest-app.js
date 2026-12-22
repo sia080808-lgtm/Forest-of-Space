@@ -385,7 +385,7 @@ function closeToday(restoreFocus=false){
 todayPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeToday(true);}});
 function toggleToday(){
  if(!todayPanel.hidden){closeToday(true);return;}
- if(tab!=='world'||editor||carry.session||inspector||adminOpen||seasonShot)return;
+ if(tab!=='world'||editor||carry.session||inspector||adminOpen||seasonShot||wallFrame)return;
  closeCard();todayPanel.hidden=false;todayLauncher.setAttribute('aria-expanded','true');
  updateToday(false);todayPanel.scrollTop=0;$('today-close').focus({preventScroll:true});
 }
@@ -543,7 +543,7 @@ function overlapLabel({kind,id}){
  return name&&F.Objects.isCopy(id)?name+' '+id.at(-1):name;
 }
 scene.onOverlap=(point,choices)=>{
- if(editor||inspector||adminOpen||seasonShot||carry.session||!todayPanel.hidden||!$('welcome').hidden)return false;
+ if(editor||inspector||adminOpen||seasonShot||wallFrame||carry.session||!todayPanel.hidden||!$('welcome').hidden)return false;
  const matches=choices.map(hit=>({hit,label:overlapLabel(hit)})).filter(item=>item.label);
  if(matches.length<2)return false;
  const anchor=scene.camera.screen(point);
@@ -971,7 +971,7 @@ function slideKey(el){let k='',n=el;while(n&&n!==document.body){if(n.id){k='#'+n
 document.addEventListener('scroll',e=>{const el=e.target;if(!(el instanceof Element)||el.scrollWidth<=el.clientWidth+1)return;slides.set(slideKey(el),el.scrollLeft);const c=slideCls(el);slideSel.add(el.tagName.toLowerCase()+(c.length?'.'+c.map(x=>CSS.escape(x)).join('.'):''));},true);
 new MutationObserver(ms=>{if(!slides.size)return;const sel=[...slideSel].join(',');for(const m of ms)for(const nd of m.addedNodes){if(!(nd instanceof Element))continue;for(const el of [...(nd.matches(sel)?[nd]:[]),...nd.querySelectorAll(sel)]){const v=slides.get(slideKey(el));if(v!=null&&el.scrollLeft!==v&&el.scrollWidth>el.clientWidth+1)el.scrollLeft=v;}}}).observe(document.body,{childList:true,subtree:true});
 const menuMotion=globalThis.ForestMenuMotion?.(document,()=>state.settings.reducedMotion);
-function switchTab(next){const oldMenu=editor?'decorate':tab;scene.firstMorning=null;scene.streamPreview?.cancel(false);closeSeasonShot();if(next!==tab){scene.silenceDialogue();liveHabitats.observe(state,0,null);habitatTraces.pause();}if(tab==='visit'&&next!=='visit'){if(state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;clearTimeout(visitTimer);visitReaction=null;}stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=scene.sunlightSeen=state.worldTick;scene.sunlightPulse=null;gainMark.hidden=true;$('sunlight-balance').setAttribute('aria-expanded','false');if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===(next==='detail'?returnPage:next);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();menuMotion?.move(oldMenu,next);}
+function switchTab(next){const oldMenu=editor?'decorate':tab;scene.firstMorning=null;scene.streamPreview?.cancel(false);closeSeasonShot();closeWallFrame();if(next!==tab){scene.silenceDialogue();liveHabitats.observe(state,0,null);habitatTraces.pause();}if(tab==='visit'&&next!=='visit'){if(state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;clearTimeout(visitTimer);visitReaction=null;}stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=scene.sunlightSeen=state.worldTick;scene.sunlightPulse=null;gainMark.hidden=true;$('sunlight-balance').setAttribute('aria-expanded','false');if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===(next==='detail'?returnPage:next);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();menuMotion?.move(oldMenu,next);}
 // 1.2.6: choosing an item on a page (a climate card low in 설정, a friend's switch in 자세히 보기, a 도감 entry) rebuilt the page and
 // sent it back to the top. The same view keeps its scroll; a different tab, 도감 tab or friend starts at the top.
 let pageView='';function renderPage(){const page=$('page'),view=tab+'|'+(tab==='dex'?dex+'|'+(dex==='neighbors'?dexRegion??'':''):'')+'|'+(tab==='friends'?kin:'')+'|'+(tab==='detail'?selected:''),keep=view===pageView?page.scrollTop:0;renderPageNow();pageView=view;page.scrollTop=keep;}
@@ -1480,8 +1480,7 @@ function settingsPage(page){/* 1.2.0 (user: "설정은 ㄹㅇ 유저가 쓰는 �
  page.innerHTML='<h2>설정</h2><p class="st-lead">숲을 보는 방식과 소리를 내 취향대로</p>'
  +'<div class="st-cap">화면</div><div class="st-card"><div class="st-seg" role="radiogroup" aria-label="화면 모드">'+[['day','sun','라이트 모드'],['night','moon','다크 모드']].map(([v,k,n])=>{const on=v==='night'?th==='night':th!=='night';return '<button role="radio" aria-checked="'+on+'" class="'+(on?'on':'')+'" data-action="theme-set" data-v="'+v+'">'+ic(k)+n+'</button>';}).join('')+'</div>'+'<p class="st-now">앱 화면 색만 바뀌어요. 월드는 숲의 시간에 따라 낮엔 밝고 밤엔 어두워져요.</p>'
  +it('tag','이름 표시',tg('showName'))+it('star','레벨 표시',tg('showLevel'))+it('card','카드에 상태 보이기',tg('showState'),'친구 카드에 수분·영양·기운')+it('chat','친구 말풍선',tg('showFriendSpeech'),'친구들의 대화와 혼잣말을 보여줘요')+it('chat','생활 안내',tg('showSpeech'),'손님·비 소식이 아래에 잠깐 떠요')+it('fern','고사리 액자',tg('showFrame'))+it('wave','움직임 줄이기',tg('reducedMotion'),'흔들림·튀어 오름을 줄여요')
- /* 1.3.175: the forest as a live wallpaper (Android only; the button is absent where the shell cannot set it) */
- +(native?.wallpaper?'<button class="st-it st-go" data-action="wallpaper"><div class="st-ico">'+ic('leaf')+'</div><div class="st-tx">바탕화면으로 쓰기<small>홈 화면 뒤에서 숲이 잔잔하게 보여요</small></div><span class="st-chev">'+ic('chev')+'</span></button>':'')+'</div>'
+ +'</div>'+wallCard(ic)
  +'<div class="st-cap">소리</div><div class="st-card">'+[['master','vol','전체'],['music','music','배경 음악'],['environment','leaf','정원의 소리'],['effects','spark','행동 효과음']].map(([key,k,label])=>{const v=Math.round(state.settings.audio[key]*100);return '<div class="st-vol"><div class="st-ico">'+ic(k)+'</div><label for="volume-'+key+'">'+label+'</label><input id="volume-'+key+'" data-volume="'+key+'" type="range" min="0" max="100" value="'+v+'" aria-label="'+label+' 음량"><output>'+v+'</output></div>';}).join('')+'</div>'
  +'<div class="st-cap">숲의 기후</div><div class="st-card"><div class="st-cl" role="radiogroup" aria-label="숲의 기후"><button role="radio" aria-checked="'+!fixed+'" class="st-ct wide'+(fixed?'':' on')+'" data-action="climate-set" data-v="season"><i class="dot" style="background:conic-gradient(#9fc3b8,#c9d6a3,#e3c08f,#c7cfd8,#9fc3b8)"></i><span>계절마다 바뀜<small>계절이 바뀔 때마다 그 계절의 날씨 성격이 정해져요</small></span></button>'
  +Object.entries(F.Environment.CLIMATES).map(([id,c])=>'<button role="radio" aria-checked="'+(fixed&&sel===id)+'" class="st-ct'+(fixed&&sel===id?' on':'')+'" data-action="climate-set" data-v="'+id+'"><i class="dot" style="background:'+(dots[id]||'#ccc')+'"></i><span>'+c.name+'<small>'+(blurb[id]||'')+'</small></span></button>').join('')+'</div><p class="st-now">지금: '+F.Environment.SEASON_NAMES[cal.id]+' · '+F.Environment.CLIMATES[e.climate].name+(e.pendingClimate?' → '+F.Environment.CLIMATES[e.pendingClimate.id].name+'(으)로 30초 안에 천천히 바뀌어요':fixed?' (고정)':'')+'</p></div>'
@@ -3429,7 +3428,7 @@ function captureForestPhoto(){
  finally{scene.selected=sel;try{scene.draw();}catch{}}
 }
 function takePhoto(){
- if(!scene.ready||inspector||storySession||seasonShot)return;
+ if(!scene.ready||inspector||storySession||seasonShot||wallFrame)return;
  const cam=scene.camera,url=captureForestPhoto();
  saveForestPhoto(url,ForestPhotoAlbum.caption(state,cam.world(cam.vw/2,cam.vh/2),cam.overview),true);
 }
@@ -3449,7 +3448,7 @@ async function takeMomentPhoto(){
 }
 $('photo').onclick=takePhoto;
 
-let album,seasonShot;
+let album,seasonShot,wallFrame=null;
 async function openAlbum(fromCapture=false){
  if(storySession||!fromCapture&&todayPanel.hidden)return;
  $('toast').classList.remove('show');
@@ -3545,6 +3544,130 @@ function closeSeasonShot(){
  scene.inputLocked=false;
  $('season-shot').hidden=true;
  $('world').classList.remove('season-framing','season-framing-fixed');
+}
+/* 1.3.177 바탕화면 구도 (user: "바탕화면으로 설정할 위치를 맵에서 고를 수 있게 … 줌 정도로도 … 선택"): 앱에서 화면을 옮기고
+   벌려 정한다. 구도는 기기 설정이라 저장 파일에 넣지 않는다(셸의 작은 설정, 브라우저에서는 localStorage). 화면 모양이
+   앱과 바탕화면이 달라서 배율이 아니라 가운데와 가로 폭으로 적는다. 고르는 동안은 머리글과 아래 메뉴를 걷어 화면 전체를
+   쓰므로, 보이는 그대로 바탕화면이 된다(위아래로 조금 더 보인다).
+   mode: auto 친구들이 모인 곳을 따라감 · spot 고른 자리 · friend 한 친구를 따라감. */
+const WALL_KEY='forest-wallpaper-view';
+function wallRead(){
+ let raw='';
+ try{raw=native?.wallpaperView?String(native.wallpaperView()||''):(localStorage.getItem(WALL_KEY)||'');}catch{}
+ let v=null;try{v=raw?JSON.parse(raw):null;}catch{}
+ const out={mode:'auto'};
+ if(v&&typeof v==='object'){
+  if(Number.isFinite(v.span)&&v.span>.05&&v.span<20)out.span=v.span;
+  if(Number.isFinite(v.cx)&&Number.isFinite(v.cy)){out.cx=v.cx;out.cy=v.cy;}
+  if(typeof v.friend==='string'&&v.friend&&v.friend.length<80)out.friend=v.friend;
+  if(v.mode==='spot'&&out.cx!=null||v.mode==='friend'&&out.friend)out.mode=v.mode;
+ }
+ return out;
+}
+function wallWrite(cfg){
+ const raw=JSON.stringify(cfg);
+ try{
+  if(native?.setWallpaperView){if(!native.setWallpaperView(raw))throw Error('refused');}
+  else localStorage.setItem(WALL_KEY,raw);
+  return true;
+ }catch{notice('바탕화면 구도를 저장하지 못했어요.');return false;}
+}
+const wallFriends=()=>state.individuals.filter(p=>p.active&&!p.mounted);
+function wallCard(ic){
+ if(!native?.wallpaper)return '';
+ const cfg=wallRead(),friends=wallFriends(),who=friends.find(p=>p.id===cfg.friend);
+ const mode=cfg.mode==='friend'&&!who?'auto':cfg.mode;
+ const place=cfg.cx!=null?F.World.REGION_NAMES[F.World.regionAt(state,{x:cfg.cx,y:cfg.cy})]||'숲':'';
+ const now=mode==='spot'?'고른 자리('+place+')를 그대로 비춰요.':mode==='friend'?escape(who.name)+'의 뒤를 천천히 따라가요.':'친구들이 모여 있는 곳을 천천히 따라가요.';
+ const go=(action,icon,label,sub)=>'<button class="st-it st-go" data-action="'+action+'"><div class="st-ico">'+ic(icon)+'</div><div class="st-tx">'+label+'<small>'+sub+'</small></div><span class="st-chev">'+ic('chev')+'</span></button>';
+ return '<div class="st-cap">바탕화면</div><div class="st-card"><div class="st-seg" role="radiogroup" aria-label="바탕화면 구도">'
+  +[['auto','친구들 따라'],['spot','고른 자리'],['friend','한 친구']].map(([v,n])=>'<button role="radio" aria-checked="'+(mode===v)+'" class="'+(mode===v?'on':'')+'" data-action="wall-mode" data-v="'+v+'">'+n+'</button>').join('')+'</div>'
+  +'<p class="st-now">'+now+'</p>'
+  +(mode==='friend'?'<div class="chips st-chips" role="radiogroup" aria-label="따라갈 친구">'+friends.map(p=>'<button class="chip'+(p.id===cfg.friend?' active':'')+'" role="radio" aria-checked="'+(p.id===cfg.friend)+'" data-action="wall-friend" data-id="'+escape(p.id)+'">'+escape(p.name)+'</button>').join('')+'</div>':'')
+  +go('wall-frame','fern','자리와 크기 고르기','숲에서 화면을 옮기고 두 손가락으로 크기를 맞춰요')
+  +go('wallpaper','leaf','바탕화면으로 쓰기','홈 화면 뒤에서 숲이 잔잔하게 보여요')+'</div>';
+}
+function wallMode(mode){
+ const cfg=wallRead();
+ if(mode==='spot'&&cfg.cx==null){beginWallFrame();return;}     // 아직 고른 자리가 없으면 바로 고르러 간다
+ if(mode==='friend'&&!wallFriends().some(p=>p.id===cfg.friend)){const first=wallFriends()[0];if(!first){notice('정원에 함께 지내는 친구가 없어요.');return;}cfg.friend=first.id;}
+ cfg.mode=mode;
+ if(wallWrite(cfg))renderPage();
+}
+function wallFriend(id){
+ if(!wallFriends().some(p=>p.id===id))return;
+ const cfg=wallRead();cfg.friend=id;cfg.mode='friend';
+ if(wallWrite(cfg))renderPage();
+}
+function beginWallFrame(){
+ if(!scene.ready||storySession||inspector||rec||!state.started)return;
+ switchTab('world');closeCard();
+ const cam=scene.camera,cfg=wallRead();
+ wallFrame={camera:{overview:!!cam.overview,...cam.snapshot()},temporary:!!scene.temporaryCamera,spot:cfg.mode==='spot'};
+ scene.inputLocked=true;scene.temporaryCamera=true;          // 고르느라 움직인 화면은 평소 보던 구도로 남기지 않는다
+ $('shell').classList.add('wall-framing');$('world').classList.add('wall-framing');
+ $('wall-frame-size').hidden=wallFrame.spot;
+ $('wall-frame').hidden=false;
+ scene.measure();scene.syncWorld();cam.setOverview(false);
+ if(wallFrame.spot){cam.cx=cfg.cx;cam.cy=cfg.cy;}
+ if(cfg.span)cam.setSpan(cfg.span);
+ if(wallFrame.spot){cam.cx=cfg.cx;cam.cy=cfg.cy;}
+ cam.clamp();scene.cameraChanged();
+ $('wall-frame').querySelector('[data-action="wall-frame-cancel"]').focus({preventScroll:true});
+}
+function closeWallFrame(){
+ if(!wallFrame)return;
+ const f=wallFrame,cam=scene.camera;wallFrame=null;
+ scene.inputLocked=false;
+ $('shell').classList.remove('wall-framing');$('world').classList.remove('wall-framing');
+ $('wall-frame').hidden=true;
+ scene.measure();cam.setOverview(false);
+ Object.assign(cam,{z:f.camera.z,cx:f.camera.cx,cy:f.camera.cy});cam.clamp();
+ if(f.camera.overview)cam.setOverview(true);
+ scene.temporaryCamera=f.temporary;scene.cameraChanged();
+}
+function saveWallFrame(sizeOnly){
+ if(!wallFrame)return;
+ const cam=scene.camera,cfg=wallRead();
+ cfg.span=+cam.span.toFixed(4);
+ if(!sizeOnly){cfg.cx=+cam.cx.toFixed(4);cfg.cy=+cam.cy.toFixed(4);cfg.mode='spot';}
+ if(!wallWrite(cfg))return;
+ closeWallFrame();switchTab('settings');
+ notice(sizeOnly?'바탕화면에 담을 크기를 정했어요.':'이 자리를 바탕화면에 담았어요.');
+}
+/* 1.3.177 (user: "바탕화면에서 줌 인 모션으로 게임으로 들어갈 때 해당 배경위치로 들어가는 것"): 바탕화면에서 두 손가락을 벌려
+   앱이 열리면, 바탕화면이 비추던 자리에서 열린다. 벌리던 움직임을 이어 조금 더 다가가며 멈춘다. 첫 화면은 건너뛴다(벌리는
+   손짓이 곧 들어가기다). 무언가를 하던 중이면(꾸미기·검수·녹화 등) 그 화면을 그대로 둔다. */
+let entryRun=0;
+function takeEntryView(){
+ let raw='';
+ try{raw=native?.entryView?String(native.entryView()||''):'';}catch{}
+ if(!raw)return null;
+ try{const v=JSON.parse(raw);return v&&[v.cx,v.cy,v.span].every(Number.isFinite)&&v.span>.05&&v.span<20?v:null;}catch{return null;}
+}
+function enterFromWallpaper(){
+ const v=takeEntryView();
+ if(!v||!ready||!state?.started||storageFailed||storySession||inspector||editor||seasonShot||wallFrame||rec||carry.session||
+  adminOpen||$('dialog-root').children.length||scene.streamPreview?.active)return false;
+ if(!$('welcome').hidden&&!enterForest())return false;
+ if(tab!=='world')switchTab('world');
+ closeCard();
+ const cam=scene.camera,k=Math.max(1,Math.min(1.35,Number(v.k)||1.35)),to=v.span/k,from=v.span/Math.max(1,k-.17);
+ scene.syncWorld();cam.setOverview(false);
+ const put=span=>{cam.setSpan(span);cam.cx=v.cx;cam.cy=v.cy;cam.clamp();scene.cameraChanged();return [cam.cx,cam.cy,cam.z];};
+ const run=++entryRun;
+ if(state.settings.reducedMotion){put(to);scene.saveCamera();return true;}
+ let kept=put(from),at=0;
+ const lean=t=>{
+  if(run!==entryRun||tab!=='world')return;
+  if([cam.cx,cam.cy,cam.z].some((n,i)=>Math.abs(n-kept[i])>1e-6))return;      // 손으로 화면을 옮기면 그만둔다
+  at||=t;
+  const u=Math.min(1,(t-at)/700);
+  kept=put(from+(to-from)*(1-Math.pow(1-u,3)));
+  if(u<1)requestAnimationFrame(lean);else scene.saveCamera();
+ };
+ requestAnimationFrame(lean);
+ return true;
 }
 function restoreSeasonFrame(frame){
  releaseFriendFocus();
@@ -3826,7 +3949,7 @@ function updateHint(){
  hint.classList.toggle('first-guest-cta',!!starter);
  if(starter){
   const visible=state.settings.showSpeech&&!inspector&&!editor&&!carry.session&&!adminOpen&&
-   !selected&&!patchSelected&&!seasonShot&&!rec;
+   !selected&&!patchSelected&&!seasonShot&&!wallFrame&&!rec;
   hintKey='first-guest';hintAction={guide:'starter'};
   if(hint.textContent!=='첫 손님 고르기')hint.textContent='첫 손님 고르기';
   hint.hidden=!visible;hint.disabled=!visible;hint.classList.toggle('show',visible);
@@ -3839,7 +3962,7 @@ function updateHint(){
   hintKey=key;
   hintUntil=message&&(!visitorMessage||latest||!seenGuestHints.has(key))?now+5000:0;
   hint.textContent=message;
-  if(latest?.guide==='south-expanse'&&tab==='world'&&!editor&&!inspector&&!carry.session&&!adminOpen&&!rec&&!seasonShot&&
+  if(latest?.guide==='south-expanse'&&tab==='world'&&!editor&&!inspector&&!carry.session&&!adminOpen&&!rec&&!seasonShot&&!wallFrame&&
     focusedFriend===null&&!selected&&!patchSelected)showForestOverview();
   if(visitorMessage&&!latest){
    seenGuestHints.add(key);
@@ -4470,12 +4593,17 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='import'){if(native)native.importBackup();else $('import-file').click();}
  if(a==='restore-last'){try{const text=archiveRead();if(text)offerImport(text);else notice('아직 안전 백업이 없어요.');}catch{notice('최근 백업을 읽지 못했어요.');}}
  if(a==='wallpaper'){native?.wallpaper?.();return;}
+ if(a==='wall-mode'){wallMode(b.dataset.v);return;}
+ if(a==='wall-friend'){wallFriend(b.dataset.id);return;}
+ if(a==='wall-frame'){beginWallFrame();return;}
+ if(a==='wall-frame-cancel'&&wallFrame){closeWallFrame();switchTab('settings');return;}
+ if(a==='wall-frame-save'||a==='wall-frame-size'){saveWallFrame(a==='wall-frame-size');return;}
  if(a==='home'){const w=$('welcome');w.hidden=false;w.classList.remove('w-play');void w.offsetWidth;w.classList.add('w-play');welcomeStart();scene.paused=true;pause();}
 }
 function pause(){scene.firstMorning=null;scene.silenceDialogue();moments.discard();if(inspector){stopMotionPreview();renderAdmin();}stopRecording();if(!state||!ready)return;liveHabitats.observe(state,0,null);habitatTraces.pause();scene.onManualCamera();carry.cancel();audio.pause();foreground=false;scene.paused=true;F.pause(state);if(!write(state))saveFailure();last=performance.now();acc=0;}
-function nativeResume(){if(!ready)return;foreground=true;scene.tick=null;const next=F.clone(state),summary=F.resume(next);if(!write(next)){saveFailure();return;}state=next;moments.list(state);for(const p of state.individuals)delete p.motion;last=performance.now();acc=0;scene.paused=tab!=='world'||!$('welcome').hidden;if(summary.seconds>60)notice('쉬는 동안 기운을 천천히 회복했어요.'+(summary.xp?' 성장 +'+summary.xp+' XP':''));update();}
+function nativeResume(){if(!ready)return;foreground=true;scene.tick=null;const next=F.clone(state),summary=F.resume(next);if(!write(next)){saveFailure();return;}state=next;moments.list(state);for(const p of state.individuals)delete p.motion;last=performance.now();acc=0;scene.paused=tab!=='world'||!$('welcome').hidden;if(summary.seconds>60)notice('쉬는 동안 기운을 천천히 회복했어요.'+(summary.xp?' 성장 +'+summary.xp+' XP':''));update();enterFromWallpaper();}
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
-function back(){if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){if(editorMode==='owned'&&ownedDetail&&!editorReturn)showOwnedList();else cancelEditorPlacement();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='admin'){switchTab('settings');return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
+function back(){if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();switchTab('settings');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){if(editorMode==='owned'&&ownedDetail&&!editorReturn)showOwnedList();else cancelEditorPlacement();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='admin'){switchTab('settings');return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
 window.RidleyApp={nativePause:pause,nativeResume,back,notice,offerImport,checkpointFinished};
 function puddleOnScreen(friend,pool){
  if(editor)return false;
@@ -4531,6 +4659,7 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  }else moments.discard();
  update();if(editor&&!placementChecking&&(treePromoted&&scene.layoutGrowth||balanceChanged&&(facilityDraft||Object.keys(scene.preview).length)||shopDraft?.error==='친구가 있는 자리를 비워주세요.'||facilityDraft&&facilityDraft.shelterBlocked!==F.Shelter.editBlocked(state,facilityDraft.id,facilityDraft.kind)||editorMode==='shop'&&facilityDraft?.placementError==='친구가 있는 자리를 비워주세요.'))renderEditor();}adminFollowStep();advanceRegionReveal(now);adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible(),groveAudioMix());}
 /* 1.2.8 entry screen: the art layer starts once the game art is loaded; the season line shows today's forest; a tap skips the intro */
+function enterForest(){if(!commit(s=>{s.started=true;if(s.offline)F.resume(s);}))return false;$('welcome').hidden=true;globalThis.ForestWelcome?.stop();foreground=true;unlockWorldAudio();scene.paused=false;last=performance.now();acc=0;scene.measure();return true;}
 function welcomeStart(){$('welcome-when').textContent=$('season').textContent+' · '+CLOCK_PHASES[F.Environment.timeKey(state)][1]+' · '+$('weather').textContent;globalThis.ForestWelcome?.start({assets:scene.assets,reduced:!!state?.settings?.reducedMotion});}
 function welcomeSkip(e){if(e.target.closest('#enter'))return;$('welcome').classList.remove('w-play');globalThis.ForestWelcome?.skip();}
 function streamPreviewGarden(){
@@ -4571,14 +4700,14 @@ F.valid(state);if(!write(state))throw Error('첫 저장을 완료하지 못했�
  $('hint').onclick=followHint;
  $('enter').onclick=e=>{e.stopPropagation();
   const firstMorning=globalThis.ForestFirstMorning?.begin(state,scene.camera);
-  if(!commit(s=>{s.started=true;if(s.offline)F.resume(s);}))return;$('welcome').hidden=true;globalThis.ForestWelcome?.stop();foreground=true;unlockWorldAudio();scene.paused=false;last=performance.now();acc=0;scene.measure();
+  if(!enterForest())return;
   scene.firstMorning=firstMorning;
  };
  $('import-file').addEventListener('change',async e=>{const file=e.target.files[0];if(file)offerImport(await file.text());e.target.value='';});
  /* The title screen opens on every launch. Enter can be tapped while the artwork loads. */
  $('welcome').hidden=false;scene.paused=true;$('welcome').addEventListener('click',welcomeSkip);
  targets();await scene.load();ready=true;update();
- if(!$('welcome').hidden)welcomeStart();
+ if(!enterFromWallpaper()&&!$('welcome').hidden)welcomeStart();
  requestAnimationFrame(tick);
  document.addEventListener('visibilitychange',()=>document.hidden?pause():nativeResume());window.addEventListener('pagehide',pause);window.addEventListener('pageshow',e=>{if(e.persisted)nativeResume();});
  }catch(e){$('welcome').hidden=true;$('page').hidden=false;$('world').hidden=true;$('page').innerHTML='<h2>정원을 열지 못했어요</h2><p>원래 기록은 지우지 않았어요. 앱을 다시 열거나 안전 백업으로 복구해 주세요.</p><p class="save-error">'+escape(e.message)+'</p><button class="primary" id="retry">다시 열기</button><button class="secondary" id="recover">최근 안전 백업 복구</button>';$('retry').onclick=()=>location.reload();$('recover').onclick=()=>{try{const previous=archiveRead();if(!previous)throw Error('사용할 안전 백업이 없어요.');const candidate=F.migrate(JSON.parse(previous));if(!write(candidate))throw Error('저장하지 못했어요.');location.reload();}catch(error){notice(error.message);}};}

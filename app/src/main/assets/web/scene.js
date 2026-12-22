@@ -7199,7 +7199,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      (strolling||rest)&&!motion?.hangout&&!motion?.firstLife&&!p.drinkCycle);
     const glance=little?.yoyo!=null?null:firstLook||antLook||
      (hedgehog&&sharedLive&&rest&&!little&&!p.objectTask&&!motion?.hangout&&!s.settings.reducedMotion&&inFrame(pos)&&inFrame(hedgehog)?
-      globalThis.ForestRegionalArt?.south?.look(pos,hedgehog,time-hedgeVisit.at):null);
+      globalThis.ForestRegionalArt?.south?.look(pos,hedgehog,time-hedgeVisit.at):null)||
+     // 1.3.177: 바탕화면을 톡 치면 곁에서 쉬던 친구가 그쪽을 돌아본다(바탕화면 페이지만 이 고리를 건다)
+     (rest&&!little&&this.extraLook?.(p,pos))||null;
     const meadowSeat=strollPose?.meadow?p.stroll.arrivedAt:
      motion?.quietSeat&&quietKind==='meadow'?motion.quietLook.tick:null;
     if(winter&&paintKind==='rest'&&meadowSeat!=null&&p!==guest&&!carry&&!this.inspector&&!this.editing&&!this.paused&&!this.onRock(pos))

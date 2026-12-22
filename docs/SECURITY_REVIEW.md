@@ -1,3 +1,10 @@
+# 바탕화면 구도와 진입 · 2026-12-22 KST (v1.3.177)
+
+- 바탕화면 WebView의 자바 다리에 읽기 메서드 `view`(앱에서 고른 구도 글)가 하나 늘었다. 여전히 쓰는 메서드는 없다. v1.3.175의 코드 스캐닝 경고 2건(WebView의 자바스크립트 실행, 자바 다리)은 같은 이유로 그대로 남는다. **CodeQL 통과로 적지 않는다.**
+- 앱 본체 다리에 `wallpaperView`·`setWallpaperView`·`entryView`가 늘었다. 구도는 앱 전용 `SharedPreferences`의 400자 이하 글 하나이고, 읽는 쪽(바탕화면 페이지와 앱)이 숫자와 범위를 다시 확인한다. 저장 파일에는 들어가지 않는다.
+- 바탕화면에서 앱을 열 때 넘기는 구도는 같은 프로세스의 정적 필드로 건넨다(인텐트 extra가 아니다). 서비스는 페이지가 준 값이 숫자로만 된 짧고 평평한 객체일 때만 넘기고(`framing`), 15초가 지나면 버린다. 앱은 그 값으로 카메라만 옮긴다.
+- 런처가 알려 주는 톡 치기 좌표와 홈 화면 넘김 값은 숫자로만 페이지에 넘어간다. 새 권한은 없다.
+
 # 바탕화면 WebView · 2026-12-22 KST (v1.3.175)
 
 - 라이브 월페이퍼(`ForestWallpaperService`)가 WebView를 하나 더 만든다. PR [#408](https://github.com/sia080808-lgtm/Forest-of-Space/pull/408)의 CodeQL 분석 작업 3종은 success였고, 코드 스캐닝 결과는 **새 경고 2건(high)** 을 냈다: `JavaScript execution enabled in WebView`, `JavaScript interface to Java object added in Android WebView`. 둘 다 이 WebView가 번들 게임을 돌리려면 있어야 하는 설정이라 없애지 못했다. 앱 본체의 WebView(`MainActivity`)와 같은 종류다. **CodeQL 통과로 적지 않는다.**

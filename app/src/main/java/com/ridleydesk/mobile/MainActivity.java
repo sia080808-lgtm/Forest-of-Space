@@ -123,6 +123,21 @@ public final class MainActivity extends Activity {
         File base = new File(context.getFilesDir(), "forest-of-space.json");
         return base.lastModified() + ":" + base.length();
     }
+    /** 1.3.177 wallpaper framing: a small device preference (where the wallpaper looks, how wide, whom it follows). Not part of the save. */
+    private static final String WALLPAPER_PREFS = "forest-wallpaper";
+    static String wallpaperView(android.content.Context context) {
+        try { return context.getSharedPreferences(WALLPAPER_PREFS, MODE_PRIVATE).getString("view", ""); }
+        catch (Exception e) { return ""; }
+    }
+    /** 1.3.177: the framing the wallpaper showed when two fingers opened the app. Same process, so a short-lived field is enough;
+     *  the launcher intent of a running app is not redelivered, so extras would be lost. It goes stale after a few seconds. */
+    private static String entryView;
+    private static long entryAt;
+    static synchronized void offerEntryView(String json) { entryView = json; entryAt = android.os.SystemClock.elapsedRealtime(); }
+    static synchronized String takeEntryView() {
+        String v = entryView; entryView = null;
+        return v != null && android.os.SystemClock.elapsedRealtime() - entryAt < 15000 ? v : "";
+    }
     private void js(final String code) { runOnUiThread(new Runnable() { @Override public void run() { if (web != null) web.evaluateJavascript(code, null); } }); }
     private void message(String text) { js("window.RidleyApp && RidleyApp.notice(" + JSONObject.quote(text) + ")"); }
 
@@ -370,6 +385,15 @@ public final class MainActivity extends Activity {
                 if (pfd != null) { try { pfd.close(); } catch (Exception ignored) { } }
             }
         }
+        /** 1.3.177: the wallpaper's framing, chosen in the app. A short text the wallpaper page validates when it reads it. */
+        @JavascriptInterface public String wallpaperView() { return MainActivity.wallpaperView(MainActivity.this); }
+        @JavascriptInterface public boolean setWallpaperView(String json) {
+            if (json == null || json.length() > 400) return false;
+            try { return getSharedPreferences(WALLPAPER_PREFS, MODE_PRIVATE).edit().putString("view", json).commit(); }
+            catch (Exception e) { return false; }
+        }
+        /** 1.3.177: where the wallpaper was looking when it opened the app (empty when the app was opened any other way). */
+        @JavascriptInterface public String entryView() { return takeEntryView(); }
         /** 1.3.175: open the system screen that sets the forest as the live wallpaper. */
         @JavascriptInterface public void wallpaper() {
             runOnUiThread(new Runnable() { @Override public void run() {
