@@ -39,6 +39,49 @@ function profile(a){return {brightness:a[0],saturation:a[1],color:rgb(a[2]),alph
 function mix(a,b,t){return {brightness:a.brightness+(b.brightness-a.brightness)*t,saturation:a.saturation+(b.saturation-a.saturation)*t,color:a.color.map((x,i)=>x+(b.color[i]-x)*t),alpha:a.alpha+(b.alpha-a.alpha)*t};}
 function weatherKey(s){return s.environment?.storm?'storm':s.weather.kind==='sun'&&s.weather.wind>=40?'wind':s.weather.kind;}
 function weatherProfile(s){const e=s.environment||{},key=weatherKey(s),to=profile(WEATHER[key]||WEATHER.sun);return e.visualFrom&&s.weather.transition>0?mix(e.visualFrom,to,1-s.weather.transition/10):to;}
+// A single sun for the world renderer. No simulation light, shade, temperature,
+// day boundaries or save fields change. Positive cast puts shadows to the right.
+const solarSamples=new WeakMap();
+const LIGHT_TIMES={morning:90,noon:300,dusk:570,night:750,deep:1020,dawn:1170};
+function smoothSun(t,a,b){
+ const n=clamp((t-a)/(b-a),0,1);
+ return n*n*(3-2*n);
+}
+function solar(s){
+ const t=Object.hasOwn(LIGHT_TIMES,s.previewTime)?LIGHT_TIMES[s.previewTime]:dayTime(s);
+ const e=s.environment,w=s.weather,kind=e?.storm?'storm':w?.kind||'sun';
+ const left=e?.visualFrom&&w?.transition>0?w.transition:0;
+ const prior=left?e.visualFrom.alpha:0;
+ const last=solarSamples.get(s);
+ if(last&&last.t===t&&last.kind===kind&&last.left===left&&last.prior===prior)return last;
+ // Map the minute of pre-dawn to negative time to keep the wrap seamless.
+ const x=t>=TIME_START.dawn?t-DAY_SECONDS:t,end=TIME_START.night;
+ const rise=smoothSun(x,-35,34);
+ // Keep directional light low on the horizon until the last part of
+ // sunset. Let the copper pigment decay with it instead of filling the
+ // paper with orange once a shadow has already vanished.
+ const fall=1-smoothSun(x,565,end);
+ const arc=Math.PI*clamp(x/end,0,1);
+ const elevation=Math.max(0,Math.sin(arc))*Number(x>0&&x<end);
+ const cast=Math.cos(arc)*smoothSun(x,-56,-24)*(1-smoothSun(x,end,end+50));
+ const morning=smoothSun(x,-50,12)*(1-smoothSun(x,70,216));
+ const evening=smoothSun(x,402,545)*(1-smoothSun(x,576,632));
+ const night=smoothSun(t,557,660)*(1-smoothSun(t,1090,1199));
+ let clear=kind==='sun'?1:kind==='cloud'?.22:0;
+ if(left&&kind!=='storm'){
+  // The wind wash is clear sky. Snow, fog and rain have no direct beam.
+  // Interpolate between the source profiles to handle interrupted blends too.
+  const from=prior<=WEATHER.wind[3]?1:prior>=WEATHER.snow[3]?0:
+   prior<=WEATHER.cloud[3]?1-.78*(prior-WEATHER.wind[3])/(WEATHER.cloud[3]-WEATHER.wind[3]):
+   .22*(WEATHER.snow[3]-prior)/(WEATHER.snow[3]-WEATHER.cloud[3]);
+  clear+=(from-clear)*clamp(left/10,0,1);
+ }
+ const direct=clear*rise*fall*(.84+.16*elevation);
+ const warmth=(morning*.70+evening)*clear*rise*(.83*fall+.17*(1-smoothSun(x,577,621)));
+ const value={t,cast,elevation,direct,morning,evening,night,clear,warmth,kind,prior,left};
+ solarSamples.set(s,value);
+ return value;
+}
 function lighting(s){const forced=s.previewTime;/* 1.2.1: the light/dark setting is for the app screens only; the world always follows its own clock */let t;
  if(forced)t=profile(TIMES[forced]);else{const centers=[90,360,570,750,1020,1170],keys=['morning','noon','dusk','night','deep','dawn'],tick=dayTime(s);let idx=centers.findIndex(c=>c>tick);if(idx<0)idx=0;const prev=(idx+5)%6;let a=centers[prev],b=centers[idx],x=tick;if(idx===0){b+=1200;if(x<a)x+=1200;}t=mix(profile(TIMES[keys[prev]]),profile(TIMES[keys[idx]]),clamp((x-a)/(b-a),0,1));}
  const w=weatherProfile(s),se=seasonProfile(s);return {brightness:clamp(t.brightness*w.brightness,.58,1.08),saturation:clamp(t.saturation*w.saturation*se.saturation,.65,1.05),tints:se.alpha>0?[t,w,se]:[t,w]};}
@@ -106,5 +149,5 @@ function water(s,p,coverFraction){const W=typeof module==='object'?require('./we
  return {ground:fog+melt,roofMelt,rootRain:precipitation(s,'rain')};}
 
 function validate(s){const e=s.environment;if(!e||e.version!==1||!CLIMATES[e.climate]||e.climateMode!==undefined&&!['season','fixed'].includes(e.climateMode)||!Number.isFinite(e.lastStormEnd)||!Number.isFinite(e.seasonStart)||e.calendar!==undefined&&!Number.isFinite(e.calendar?.start))throw Error('환경 기록을 확인해 주세요.');if(e.cherryThawTick!=null&&(!Number.isSafeInteger(e.cherryThawTick)||e.cherryThawTick<0||e.cherryThawTick>s.worldTick))throw Error('해빙 기록을 확인해 주세요.');if(e.storm&&(!['prelude','peak','tail'].includes(e.storm.phase)||!Number.isFinite(e.storm.remaining)||e.storm.remaining<0||e.storm.remaining>60))throw Error('폭풍 기록을 확인해 주세요.');for(const p of s.individuals)if(!Number.isFinite(p.snowWater)||p.snowWater<0||p.snowWater>12*area(p)+1e-6)throw Error('친구의 적설 기록을 확인해 주세요.');for(const p of s.patches)for(const key of ['snowWater','roofSnow'])if(!Number.isFinite(p[key])||p[key]<0||p[key]>12*p.exposure+1e-6)throw Error('적설 기록을 확인해 주세요.');for(const k of ['snow','condensation'])if(!Number.isFinite(s.ledger[k])||s.ledger[k]<0)throw Error('환경 물 원장을 확인해 주세요.');}
-return {DAY_SECONDS,TIME_START,VISIBLE_GROUND_SNOW,dayTime,seasonProfile,SEASON_TINT,SEASON_LEN,SEASON_BLEND,YEAR,SEASONS,SEASON_NAMES,SEASON_FX,calendar,seasonFx,area,init,step,water,validate,lighting,weatherKey,weatherProfile,timeKey,precipitation,changeClimate,season,weights,SEASON_CLIMATE,FLAVOR,seasonClimate,CLIMATES,TIMES,WEATHER,NAMES};
+return {DAY_SECONDS,TIME_START,VISIBLE_GROUND_SNOW,dayTime,solar,seasonProfile,SEASON_TINT,SEASON_LEN,SEASON_BLEND,YEAR,SEASONS,SEASON_NAMES,SEASON_FX,calendar,seasonFx,area,init,step,water,validate,lighting,weatherKey,weatherProfile,timeKey,precipitation,changeClimate,season,weights,SEASON_CLIMATE,FLAVOR,seasonClimate,CLIMATES,TIMES,WEATHER,NAMES};
 });

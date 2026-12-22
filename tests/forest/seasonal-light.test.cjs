@@ -100,3 +100,70 @@ test('a low, long shadow stays on the forest side when the camera crosses the la
  assert(c.getImageData(0,0,120,444).data.some(x=>x!==0));
  assert(!c.getImageData(132,0,128,444).data.some(x=>x!==0));
 });
+
+test('friend rim follows the light and cannot spill onto the paper or tint the interior',()=>{
+ const c=E.canvas(120,120).getContext('2d');
+ const rgb=x=>Array.from(c.getImageData(x,40,1,1).data);
+ for(const cast of [1,-1]){
+  c.fillStyle='#334437';c.fillRect(20,10,80,86);
+  const body=rgb(50);
+  L.rim(c,120,120,{cast,elevation:.1,direct:1,warmth:.8,night:0,clear:1});
+  assert.equal(rgb(19)[3],0);
+  assert.equal(rgb(100)[3],0);
+  assert.deepEqual(rgb(50),body);
+  assert.deepEqual(rgb(cast>0?99:20),body);
+  assert(rgb(cast>0?20:99)[0]>body[0]+35);
+ }
+});
+
+test('moonlight lifts a real leaf edge without adding pixels around the friend',()=>{
+ const night={cast:0,elevation:0,direct:0,warmth:0,night:1,clear:1};
+ for(const lite of [false,true]){
+  const g=E.canvas(120,120).getContext('2d');
+  const pixel=x=>Array.from(g.getImageData(x,63,1,1).data);
+  g.fillStyle='#4a5328';g.fillRect(22,29,71,62);
+  g.clearRect(47,31,7,35);
+  const before=pixel(37);
+  L.rim(g,120,120,night,lite);
+  assert.equal(pixel(21)[3],0);
+  assert.equal(pixel(53)[3],0,'the gap between the leaves stays open');
+  assert.equal(pixel(93)[3],0);
+  assert(pixel(22)[2]>pixel(37)[2]+35);
+  assert(pixel(54)[2]>pixel(70)[2]+35);
+  if(lite)assert.deepEqual(pixel(37),before);
+  else assert(pixel(37)[1]>before[1]);
+  assert.equal(g.globalAlpha,1);
+  assert.equal(g.globalCompositeOperation,'source-over');
+ }
+ const c=E.canvas(120,120).getContext('2d');
+ const at=(x,y)=>c.getImageData(x,y,1,1).data[3];
+ L.foot(c,{...night,clear:0},60,85,48);
+ assert.equal(at(60,85),0,'cloud cover hides the moon');
+ L.foot(c,night,60,85,48);
+ assert(at(60,85)>40);
+ assert.equal(at(60,70),0,'no halo around the face');
+});
+
+test('lite reserves the friend silhouette pass for close views on clear nights',()=>{
+ const sc=scene(),night=garden(1,'night'),noon=garden(1,'noon');
+ sc.state=()=>night;sc.regionalLite=true;
+ assert.equal(L.backlight(sc),undefined);
+ sc.camera.z=1.6;
+ assert.equal(L.backlight(sc),F.Environment.solar(night));
+ sc.camera.overview=true;
+ assert.equal(L.backlight(sc),undefined);
+ sc.camera.overview=false;sc.state=()=>noon;
+ assert.equal(L.backlight(sc),undefined);
+});
+
+test('willow shadow touches the live root on both banks',async()=>{
+ const {loadImage}=require('@napi-rs/canvas');
+ const sc=scene(),s=garden(1,'morning'),cal=F.Environment.calendar(s);
+ sc.assets.willowSeasons=await loadImage(web+'assets/forest/seasons/willow-seasons-aligned.webp');
+ for(const face of [1,-1]){
+  const c=E.canvas(308,160).getContext('2d');
+  L.project(sc,c,L.profile(s,cal,1),cal,'willow',150,20,137,144,.16,face,s,.5);
+  const atFoot=c.getImageData(147,19,7,6).data;
+  assert(atFoot.some((v,i)=>i%4===3&&v>18));
+ }
+});

@@ -177,11 +177,49 @@ function classicGustFrame(W,H,t,rain,wind){
 // now made with plain composites that the GPU does cheaply: brightness below 1 multiplies by a grey, above 1 adds the
 // picture again with 'lighter' (x·b exactly), and saturation below 1 lays grey with the 'saturation' blend at 1−s.
 // Saturation above 1 (at most 1.05, a summer noon) is left as it is.
-function light(c,s,w,h,src){const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment,p=E.lighting(s),b=p.brightness,sat=p.saturation;c.save();
- if(b<.995){const v=Math.round(255*b);c.globalCompositeOperation='multiply';c.fillStyle=`rgb(${v},${v},${v})`;c.fillRect(0,0,w,h);}
- else if(b>1.005&&src){c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(1,b-1);c.drawImage(src,0,0,w,h);c.globalAlpha=1;}
- if(sat<.995){c.globalCompositeOperation='saturation';c.globalAlpha=1-sat;c.fillStyle='#808080';c.fillRect(0,0,w,h);c.globalAlpha=1;}
- c.globalCompositeOperation='source-over';for(const t of p.tints){if(t.alpha<=0)continue;c.fillStyle=`rgba(${t.color.map(Math.round).join(',')},${t.alpha})`;c.fillRect(0,0,w,h);}c.restore();}
+// Collapse adjacent paper, weather and seasonal washes into one source-over
+// pass. This changes no UI pixels. Direction stays in world coordinates below.
+function light(c,s,w,h,src){
+ const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
+ const p=E.lighting(s),b=p.brightness,sat=p.saturation,sun=E.solar(s);
+ c.save();
+ if(b>1.005&&src){
+  c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(1,b-1);c.drawImage(src,0,0,w,h);c.globalAlpha=1;
+ }
+ // Retain the natural range of the pigment. A small cool grey glaze also
+ // avoids a destination-reading saturation pass on every dark frame.
+ const neutral=Math.min(.075,Math.max(0,1-sat)*.39)*(1-.53*sun.night);
+ // On opaque paper multiplying by neutral b is exactly black at alpha
+ // 1-b. Neutral scaling commutes with desaturation. Fold it into this wash
+ // and avoid reading the destination in another full-resolution pass.
+ let a=b<.995?1-b:0,r=0,g=0,blue=0;
+ function glaze(cr,cg,cb,opacity){
+  if(opacity<=0)return;
+  const remain=1-opacity;
+  r=r*remain+cr*opacity;g=g*remain+cg*opacity;blue=blue*remain+cb*opacity;a=a*remain+opacity;
+ }
+ if(neutral>.002)glaze(115,124,131,neutral);
+ for(const t of p.tints){
+  // Only reduce the time-of-day wash. Fog, cloud, rain and snow retain
+  // their own profiles, including during a weather transition.
+  const scale=t===p.tints[0]?1-.49*sun.evening-.35*sun.morning-.46*sun.night:1;
+  glaze(t.color[0],t.color[1],t.color[2],t.alpha*scale);
+ }
+ // Honey at first light, persimmon towards sunset. Diffuse blue skylight
+ // is strongest just before daybreak and fades through the 1199 -> 0 wrap.
+ const dawn=sun.t>=1100?sun.t-1200:sun.t;
+ if(dawn>=-100&&dawn<=36)glaze(100,148,179,.19*Math.sin(Math.PI*(dawn+100)/136)**2);
+ glaze(255,226,171,.05*sun.warmth*sun.morning);
+ glaze(241,104,68,.071*sun.warmth*sun.evening);
+ glaze(95,83,126,.083*sun.evening*(1-sun.direct));
+ glaze(9,47,124,sun.night*(.172+.105*sun.clear));
+ if(a>.0001){
+  c.globalCompositeOperation='source-over';
+  c.fillStyle=`rgba(${Math.round(r/a)},${Math.round(g/a)},${Math.round(blue/a)},${a})`;
+  c.fillRect(0,0,w,h);
+ }
+ c.restore();
+}
 function grade(c,buffer,s,w,h){c.drawImage(buffer,0,0,w,h);light(c,s,w,h,buffer);}
 // the world was drawn straight onto c: light it in place (no second full-screen copy; brighter than 1 re-adds c itself)
 function gradeOver(c,s,w,h){light(c,s,w,h,c.canvas);}
@@ -488,6 +526,7 @@ function snowfall(c,s,w,h,t){
 }
 function lakeLightProfile(s){
  const E=environment();
+ const sun=E.solar(s);
  const t=E.dayTime(s), forced=s.previewTime;
  const morning=forced?Number(forced==='morning'):smooth(0,22,t)*(1-smooth(151,191,t));
  const dusk=forced?Number(forced==='dusk'):smooth(523,552,t)*(1-smooth(589,620,t));
@@ -499,7 +538,37 @@ function lakeLightProfile(s){
  const precipitation=Math.max(E.precipitation(s,'rain'),E.precipitation(s,'snow'),E.precipitation(s,'fog'));
  const clear=incident**2*(1-unit(precipitation))**2;
  const calm=1-.63*smooth(18,65,s.weather.wind);
- return {morning:morning*clear*calm,dusk:dusk*clear*calm,wash:dusk*incident*(1-unit(precipitation)*.86),moon:night*clear*calm*moonStrength[phase],phase};
+ return {sun,morning:morning*clear*calm,dusk:dusk*clear*calm,wash:dusk*incident*(1-unit(precipitation)*.86),moon:night*clear*calm*moonStrength[phase],phase};
+}
+// A single translucent brush shared by the lake, bends of the active creek and
+// liquid puddles. Each caller clips to its water. The brush moves towards the
+// sun, opposite to the way shadows fall, without moving the shoreline itself.
+let reflectionBrush;
+function waterSun(c,x,y,rx,ry,sun,strength){
+ const opacity=c.globalAlpha*strength*(.48*sun.direct+.52*sun.warmth);
+ if(opacity<.008)return;
+ if(!reflectionBrush){
+  const tile=canvas(160,192),g=tile.getContext('2d');
+  g.translate(80,96);g.scale(80,96);
+  // Short, broken pools of light leave water between the glints.
+  for(const [u,v,w,h,a] of [[-.12,-.45,.78,.39,.52],[.15,-.17,.68,.26,.56],
+    [-.14,.09,.81,.21,.48],[.31,.29,.59,.20,.29],[-.23,.55,.54,.26,.26]]){
+   g.save();g.translate(u,v);g.scale(w,h);g.globalAlpha=a;
+   const glow=g.createRadialGradient(0,0,0,0,0,1);
+   glow.addColorStop(0,'#fffaca');glow.addColorStop(.38,'#ffe39799');glow.addColorStop(1,'#ffbc6200');
+   g.fillStyle=glow;g.fillRect(-1,-1,2,2);g.restore();
+  }
+  g.fillStyle='#fffce3';
+  for(const p of shimmerPoints){
+   g.globalAlpha=.77*p.taper;
+   g.beginPath();g.ellipse(p.x*.89+.18*Math.sin(12*p.y),p.y,.018+.185*p.length,.005+.007*p.length,0,0,TWO_PI);g.fill();
+  }
+  reflectionBrush=tile;
+ }
+ const a=c.globalAlpha,dx=rx*(.44-.11*sun.elevation),dy=ry*(.83-.27*sun.elevation);
+ c.globalAlpha=unit(opacity);
+ c.drawImage(reflectionBrush,x-.43*sun.cast*rx-dx,y-.07*ry-dy,2*dx,2*dy);
+ c.globalAlpha=a;
 }
 function moonArt(phase){
  if(moons[phase])return moons[phase];
@@ -598,9 +667,13 @@ function moonRipple(phase,time){
  return result;
 }
 const shimmerOpacity=[.25,.53,.91];
+// Reuse three stroke buffers. At maximum density a single band can hold all
+// the points. Never construct per-ripple objects while drawing a frame.
+const shimmerBands=shimmerOpacity.map(()=>new Float64Array(3*shimmerPoints.length));
+const shimmerSizes=new Uint16Array(shimmerBands.length);
 const lakeShimmer={
- morning:{ink:'#faffef',speed:1.25,len:14,x:-.02,width:1,strokes:72},
- dusk:{ink:'#fff1be',speed:.90,len:24,x:-.08,width:1,strokes:64},
+ morning:{ink:'#faffef',speed:1.25,len:14,x:0,width:.54,strokes:72},
+ dusk:{ink:'#fff1be',speed:.90,len:24,x:0,width:.54,strokes:64},
  moon:{ink:'#f0fbff',speed:.76,len:22,x:-.19,width:.85,strokes:68}
 };
 function moonReflection(lake,height=576){
@@ -609,53 +682,98 @@ function moonReflection(lake,height=576){
 function shimmer(c,kind,x,y,rx,ry,t,amount,still){
  const spec=lakeShimmer[kind], moonWidth=kind==='moon'?.68+.36*amount:1;
  c.strokeStyle=spec.ink;c.lineCap='round';
- const buckets=[[],[],[]];
+ shimmerSizes.fill(0);
  const count=still?24:spec.strokes;
  for(let i=0;i<count;i++){
   const p=shimmerPoints[i], wave=Math.sin(t*spec.speed*p.rate+p.offset);
   const flash=(.5+.5*wave)**3*p.taper;
   if(flash<.13)continue;
-  buckets[flash>.67?2:flash>.38?1:0].push({p,wave,flash});
+  const k=flash>.67?2:flash>.38?1:0,band=shimmerBands[k],index=shimmerSizes[k];
+  band[index]=x+rx*(spec.x+p.x*spec.width*moonWidth)+wave*2.8;
+  band[index+1]=y+p.y*ry+wave*1.2;
+  band[index+2]=(2.4+p.length*spec.len)*(.7+.55*flash);
+  shimmerSizes[k]+=3;
  }
- for(let band=0;band<buckets.length;band++){
-  const points=buckets[band];
-  if(!points.length)continue;
+ for(let band=0;band<shimmerBands.length;band++){
+  const points=shimmerBands[band],size=shimmerSizes[band];
+  if(!size)continue;
   c.beginPath();c.globalAlpha=amount*shimmerOpacity[band];c.lineWidth=1.05+band*.40;
-  for(const {p,wave,flash} of points){
-   const px=x+rx*(spec.x+p.x*spec.width*moonWidth)+wave*2.8,py=y+p.y*ry+wave*1.2;
-   const len=(2.4+p.length*spec.len)*(.7+.55*flash);
+  for(let i=0;i<size;i+=3){
+   const px=points[i],py=points[i+1],len=points[i+2];
    c.moveTo(px-len/2,py);c.lineTo(px+len/2,py+.22);
   }
   c.stroke();
  }
 }
+// The bank art already supplies the liquid mask (also during thaw). Leave
+// a pool of warm colour under the western sun, feathering to cool water at
+// either side. Keep the paper grain and use only one small sheet per source.
+const eveningWashes=new WeakMap();
+function eveningWater(image,lake){
+ let tile=eveningWashes.get(image);
+ if(tile)return tile;
+ const scale=Math.min(1,540/image.width),width=Math.round(image.width*scale),height=Math.round(image.height*scale);
+ tile=canvas(width,height);
+ const q=tile.getContext('2d');
+ const x=(lake.cx-1.05+.43*lake.ru)/2.25*width,y=(lake.cy+.25-.10*lake.rv)/1.50*height;
+ q.translate(x,y);q.scale(lake.ru/2.25*width,lake.rv/1.5*height*1.08);q.rotate(.24);
+ const pool=q.createRadialGradient(0,0,0,0,0,1.25);
+ pool.addColorStop(0,'#fdb96844');
+ pool.addColorStop(.13,'#e8956214');
+ pool.addColorStop(.30,'#68828ba1');
+ pool.addColorStop(.52,'#28647ace');
+ pool.addColorStop(1,'#43847bd2');
+ q.fillStyle=pool;q.fillRect(-5,-4,10,8);
+ for(const [u,v,w,h] of [[-.17,.19,.42,.095],[.14,-.21,.25,.048],[.24,.39,.48,.13],[-.09,-.49,.46,.13]]){
+  q.save();q.translate(u,v);q.rotate(-.24);q.scale(w,h);
+  const gap=q.createRadialGradient(0,0,0,0,0,1);
+  gap.addColorStop(0,'#5476788b');gap.addColorStop(1,'#63828c00');
+  q.fillStyle=gap;q.fillRect(-1,-1,2,2);q.restore();
+ }
+ // Feather only the colour. Applying the source last retains its exact
+ // coverage at translucent banks and in the gaps between ice floes.
+ q.setTransform(lake.ru/2.25*width,0,0,lake.rv/1.50*height,
+  (lake.cx-1.05)/2.25*width,(lake.cy+.25)/1.50*height);
+ const edge=q.createRadialGradient(0,0,0,0,0,1.17);
+ edge.addColorStop(0,'#000');edge.addColorStop(.72,'#000');
+ edge.addColorStop(.84,'#000c');edge.addColorStop(1,'#0000');
+ q.globalCompositeOperation='destination-in';q.fillStyle=edge;q.fillRect(-3,-3,6,6);
+ q.setTransform(1,0,0,1,0,0);
+ q.globalCompositeOperation='destination-atop';q.drawImage(image,0,0,width,height);
+ eveningWashes.set(image,tile);
+ return tile;
+}
 function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  if(!environment()||!floor)return;
  const p=lakeLightProfile(s), strongest=Math.max(p.morning,p.dusk,p.moon);
- const fullDusk=includeFloor&&duskArt&&typeof duskArt!=='function'&&p.wash>=.995;
- if(includeFloor)c.drawImage(fullDusk?duskArt:floor,1.05*w,-.25*h,2.25*w,1.5*h);
- if(Math.max(strongest,p.wash)<.01)return includeFloor;
+ if(includeFloor)c.drawImage(floor,1.05*w,-.25*h,2.25*w,1.5*h);
+ if(Math.max(strongest,p.wash,p.sun.direct,p.sun.warmth)<.01)return includeFloor;
  const x=lake.cx*w,y=lake.cy*h,rx=lake.ru*w,ry=lake.rv*h;
  const still=s.settings.reducedMotion,time=still?0:t;
  c.save();
  const base=c.globalAlpha;
- if(!fullDusk&&duskArt&&p.wash>=.01){
-  c.globalAlpha=base*p.wash;
-  c.drawImage(typeof duskArt==='function'?duskArt():duskArt,1.05*w,-.25*h,2.25*w,1.5*h);
+ if(duskArt&&p.wash>=.01){
+  const source=typeof duskArt==='function'?duskArt():duskArt;
+  c.globalAlpha=base*p.wash*(typeof duskArt==='function'?.72:1);
+  c.drawImage(eveningWater(source,lake),1.05*w,-.25*h,2.25*w,1.5*h);
  }
- if(strongest>=.01){
+ if(strongest>=.01||p.sun.direct>=.01||p.sun.warmth>=.01){
   c.beginPath();c.ellipse(x,y,rx*.91,ry*.89,0,0,TWO_PI);c.clip();
+  c.globalAlpha=base;
+  waterSun(c,x,y,rx,ry,p.sun,.94);
   c.globalCompositeOperation='screen';
   if(p.moon>=.01){
    c.globalAlpha=base*p.moon;
    const moon=moonReflection(lake,h);
    c.drawImage(moonRipple(p.phase,time),moon.x*w-48,moon.y*h-48);
   }
-  const layers=[['morning',p.morning],['dusk',p.dusk],['moon',p.moon]];
-  for(const [kind,amount] of layers)if(amount>=.01)shimmer(c,kind,x,y,rx,ry,time,base*amount,still);
+  const sunX=x-.43*p.sun.cast*rx;
+  if(p.morning>=.01)shimmer(c,'morning',sunX,y,rx,ry,time,base*p.morning,still);
+  if(p.dusk>=.01)shimmer(c,'dusk',sunX,y,rx,ry,time,base*p.dusk,still);
+  if(p.moon>=.01)shimmer(c,'moon',x,y,rx,ry,time,base*p.moon,still);
  }
  c.restore();
  return includeFloor;
 }
-return {canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,classicGustFrame,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon};
+return {canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,classicGustFrame,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon,waterSun};
 });

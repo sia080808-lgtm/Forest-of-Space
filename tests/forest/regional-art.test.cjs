@@ -112,6 +112,18 @@ test('dragonfly touches the actual channel twice and never moves a saved actor',
  }finally{globalThis.Forest=prev;}
 });
 
+test('the nighttime lake glaze fades through shallow water before reaching land',()=>{
+ const s=F.create(10000,18);
+ admin.run(F,s,'area','lakeshore',true);
+ const night=admin.seasonPreview(F,s,1,3,{timeKey:'night',weatherKey:'sun'}).state;
+ const empty=globalThis.ForestEffects.canvas(405,432);
+ const bed=A.lake.paper({featherTerrain:image=>image},night,empty).getContext('2d');
+ const opacity=x=>bed.getImageData(x,233,1,1).data[3];
+ assert.ok(opacity(216)>opacity(312)&&opacity(312)>opacity(325));
+ assert.ok(opacity(325)>opacity(335)&&opacity(335)<20);
+ assert.equal(opacity(355),0);
+});
+
 test('the lake reuses one tinted bed while reflections, dawn, dusk and ice stay live',()=>{
  const s=F.create(10000,18);
  admin.run(F,s,'area','lakeshore',true);
