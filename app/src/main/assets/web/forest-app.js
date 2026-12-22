@@ -3561,6 +3561,7 @@ function wallRead(){
   if(Number.isFinite(v.cx)&&Number.isFinite(v.cy)){out.cx=v.cx;out.cy=v.cy;}
   if(typeof v.friend==='string'&&v.friend&&v.friend.length<80)out.friend=v.friend;
   if(v.mode==='spot'&&out.cx!=null||v.mode==='friend'&&out.friend)out.mode=v.mode;
+  if(v.sharp===true)out.sharp=true;      // 1.3.179: 선명하게(기본은 가볍게 그린다)
  }
  return out;
 }
@@ -3585,6 +3586,7 @@ function wallCard(ic){
   +'<p class="st-now">'+now+'</p>'
   +(mode==='friend'?'<div class="chips st-chips" role="radiogroup" aria-label="따라갈 친구">'+friends.map(p=>'<button class="chip'+(p.id===cfg.friend?' active':'')+'" role="radio" aria-checked="'+(p.id===cfg.friend)+'" data-action="wall-friend" data-id="'+escape(p.id)+'">'+escape(p.name)+'</button>').join('')+'</div>':'')
   +go('wall-frame','fern','자리와 크기 고르기','숲에서 화면을 옮기고 두 손가락으로 크기를 맞춰요')
+  +'<div class="st-it"><div class="st-ico">'+ic('leaf')+'</div><div class="st-tx">선명하게 그리기<small>끄면 조금 흐리지만 더 부드럽게 움직여요</small></div><button class="switch" role="switch" aria-label="바탕화면 선명하게 그리기" aria-checked="'+!!cfg.sharp+'" data-action="wall-sharp"></button></div>'
   +go('wallpaper','leaf','바탕화면으로 쓰기','홈 화면 뒤에서 숲이 잔잔하게 보여요')+'</div>';
 }
 function wallMode(mode){
@@ -3592,6 +3594,11 @@ function wallMode(mode){
  if(mode==='spot'&&cfg.cx==null){beginWallFrame();return;}     // 아직 고른 자리가 없으면 바로 고르러 간다
  if(mode==='friend'&&!wallFriends().some(p=>p.id===cfg.friend)){const first=wallFriends()[0];if(!first){notice('정원에 함께 지내는 친구가 없어요.');return;}cfg.friend=first.id;}
  cfg.mode=mode;
+ if(wallWrite(cfg))renderPage();
+}
+function wallSharp(){
+ const cfg=wallRead();
+ if(cfg.sharp)delete cfg.sharp;else cfg.sharp=true;
  if(wallWrite(cfg))renderPage();
 }
 function wallFriend(id){
@@ -4595,6 +4602,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='wallpaper'){native?.wallpaper?.();return;}
  if(a==='wall-mode'){wallMode(b.dataset.v);return;}
  if(a==='wall-friend'){wallFriend(b.dataset.id);return;}
+ if(a==='wall-sharp'){wallSharp();return;}
  if(a==='wall-frame'){beginWallFrame();return;}
  if(a==='wall-frame-cancel'&&wallFrame){closeWallFrame();switchTab('settings');return;}
  if(a==='wall-frame-save'||a==='wall-frame-size'){saveWallFrame(a==='wall-frame-size');return;}

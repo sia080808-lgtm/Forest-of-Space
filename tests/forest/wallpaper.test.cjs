@@ -29,7 +29,7 @@ test('1.3.175 월페이퍼 서비스는 읽기 전용 다리만 내놓고, 매�
 });
 
 // 바탕화면 스크립트를 가짜 화면과 실제 엔진으로 돌린다. 시계와 타이머는 손으로 넘긴다.
-function boot(save,{stamp='1',view=''}={}){
+function boot(save,{stamp='1',view='',worker=false}={}){
  const calls=[];let now=1000,interval=null;const frames=[];
  const native=new Proxy({read(){calls.push('read');return native.__save;},stamp(){calls.push('stamp');return native.__stamp;},view(){calls.push('view');return native.__view||'';}},
   {get(t,k){if((k in t)||k==='__save'||k==='__stamp'||k==='__view')return t[k];calls.push('other:'+String(k));return undefined;},set(t,k,v){t[k]=v;return true;}});
@@ -40,11 +40,13 @@ function boot(save,{stamp='1',view=''}={}){
   load(){this.ready=true;return {then:(ok)=>{ok();}};}
   syncWorld(){const b=F.World.viewBounds(this.state());this.camera.setWorld({x0:F.World.MAP_SIDES.x0,y0:b.y0,x1:F.World.MAP_SIDES.x1,y1:b.y1},true);}
   cameraChanged(){this.moved++;}}
- const box={Forest:F,ForestScene:Scene,RidleyNative:native,document:{getElementById:()=>({})},
+ let made=null;
+ class FakeWorker{constructor(p){this.path=p;this.sent=[];this.dead=false;made=this;}postMessage(m){if(this.dead)throw Error('dead');this.sent.push(m);}terminate(){this.dead=true;}}
+ const box={Forest:F,ForestScene:Scene,RidleyNative:native,document:{getElementById:()=>({}),scripts:worker?['world.js','engine.js','scene.js','wallpaper.js'].map(src=>({getAttribute:()=>src})):[]},...(worker?{Worker:FakeWorker}:{}),
   performance:{now:()=>now},setInterval:fn=>{interval=fn;return 1;},clearInterval:()=>{interval=null;},requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},localStorage:{getItem:()=>{calls.push('localStorage');return null;}}};
  box.globalThis=box;
  vm.runInNewContext(fs.readFileSync(path.join(web,'wallpaper.js'),'utf8'),box);
- return {F,calls,api:box.ForestWallpaper,pass(ms){now+=ms;interval?.();},running:()=>!!interval,native,
+ return {F,calls,get worker(){return made;},api:box.ForestWallpaper,pass(ms){now+=ms;interval?.();},running:()=>!!interval,native,
   glide(ms){now+=ms;const run=frames.splice(0);for(const fn of run)fn(now);return run.length;},clock:()=>now};
 }
 function saved(F){const s=F.firstGarden(Date.now(),{starterVisit:false});s.started=true;for(let i=0;i<30;i++)F.step(s,{visible:true});F.pause(s,Date.now());return s;}
@@ -72,7 +74,7 @@ test('1.3.175 바탕화면은 저장을 읽기만 하고, 보일 때만 흐르�
  // 읽기(저장·저장 시각·고른 구도) 말고는 다리를 부르지 않는다. 넘겨받은 저장 문자열도 그대로다.
  a.deepEqual([...new Set(w.calls)].sort(),['read','stamp','view']);a.equal(w.native.__save,text);
  // 앱의 마지막 구도를 덮어쓰지 않도록 카메라 저장이 꺼져 있고, 햇볕 연출도 꺼져 있다
- a.equal(w.api.scene.temporaryCamera,true);a.equal(w.api.scene.initialCamera,undefined);a.equal(w.api.scene.frameGap,80);
+ a.equal(w.api.scene.temporaryCamera,true);a.equal(w.api.scene.initialCamera,undefined);a.equal(w.api.scene.frameGap,33);a.equal(w.api.scene.pixelCap,1.5);a.equal(w.api.threaded(),false);
  a.equal(w.api.scene.presentSunlight(),undefined);
 });
 
@@ -178,7 +180,7 @@ test('1.3.177 톡 치면 파장과 돌아봄, 홈 화면을 넘기면 살짝 따
  a.match(JSON.stringify(v),/^\{[0-9a-z":,.\-]+\}$/,'서비스가 통과시키는 글자만 쓴다');
  w.api.pinchEnd();a.ok(Math.abs(cam.span-.5)<1e-9);
  // 절전 모드에서는 절반만 그린다
- w.api.show(true,true);a.equal(sc.frameGap,160);w.api.show(true,false);a.equal(sc.frameGap,80);
+ w.api.show(true,true);a.equal(sc.frameGap,66);w.api.show(true,false);a.equal(sc.frameGap,33);
  a.ok(w.api.state().worldTick>=tick0);
 });
 
@@ -200,3 +202,79 @@ test('1.3.177 구도 설정과 진입 구도는 셸의 작은 설정으로 오�
  for(const action of ['wall-frame-cancel','wall-frame-size','wall-frame-save'])a.ok(html.includes('data-action="'+action+'"')&&app.includes("'"+action+"'"),action);
 });
 
+
+// 1.3.179: 바탕화면으로 설정할 때의 렉과 끊김.
+const plain=x=>JSON.parse(JSON.stringify(x));
+const wake=(F,text)=>{const n=F.migrate(JSON.parse(text));F.resume(n);F.valid(n);return n;};   // vm 안에서 만든 객체는 원형이 달라 그대로는 비교되지 않는다
+test('1.3.179 숲 계산은 워커가 맡고, 워커가 없거나 깨지면 예전처럼 같은 실에서 흐른다',()=>{
+ globalThis.RidleyNative={};const F0=require(path.join(web,'engine.js'));
+ const s=saved(F0),text=JSON.stringify(s);
+ // 워커 쪽: 진짜 엔진을 받아 1초에 한 틱씩 돌리고 새 상태를 돌려준다. 다리도 저장도 모른다.
+ const simSrc=fs.readFileSync(path.join(web,'wallpaper-sim.js'),'utf8');
+ a.ok(!/RidleyNative|localStorage|indexedDB|fetch\(|XMLHttpRequest/.test(simSrc),'워커는 저장에 닿지 않는다');
+ let now=0,tick=null;const out=[],loaded=[];
+ const self={Forest:null,postMessage:m=>out.push(m),performance:{now:()=>now},setInterval:fn=>{tick=fn;return 1;},clearInterval:()=>{tick=null;},
+  importScripts:(...list)=>{loaded.push(...list);self.Forest=F0;}};
+ self.self=self;vm.runInNewContext(simSrc,self);
+ self.onmessage({data:{t:'boot',scripts:['world.js','../evil.js','http://x/y.js','engine.js']}});
+ a.deepEqual(plain(loaded),['world.js','engine.js'],'같은 폴더의 스크립트 이름만 받는다');
+ a.deepEqual(plain(out.pop()),{t:'ready'});
+ const start=wake(F0,text);
+ self.onmessage({data:{t:'state',state:start,gen:3}});
+ self.onmessage({data:{t:'show',on:true}});a.ok(tick);
+ for(let i=0;i<8;i++){now+=250;tick();}
+ a.equal(out.length,2);a.equal(out[1].t,'state');a.equal(out[1].gen,3);a.equal(out[1].state.worldTick,start.worldTick+2);
+ a.doesNotThrow(()=>F0.valid(out[1].state),'돌려주는 상태는 저장 검사를 통과하는 온전한 숲이다');
+ now+=60000;tick();a.equal(out.length,2,'오래 멈췄다 돌아와도 따라잡지 않는다');
+ self.onmessage({data:{t:'show',on:false}});a.equal(tick,null);
+ // 엔진을 싣지 못하면 못 한다고 알린다
+ const bad={postMessage:m=>bad.out.push(m),out:[],performance:{now:()=>0},setInterval(){},clearInterval(){},importScripts(){throw Error('x');}};bad.self=bad;
+ vm.runInNewContext(simSrc,bad);bad.onmessage({data:{t:'boot',scripts:['engine.js']}});a.deepEqual(plain(bad.out),[{t:'broken'}]);
+
+ // 페이지 쪽: 워커가 준비되면 자기 타이머를 끄고 받은 상태를 그리기만 한다
+ const w=boot(text,{worker:true});
+ a.equal(w.worker.path,'wallpaper-sim.js');
+ a.deepEqual(plain(w.worker.sent[0]),{t:'boot',scripts:['world.js','engine.js']});
+ a.ok(w.running(),'준비되기 전에는 예전처럼 직접 흐른다');
+ w.worker.onmessage({data:{t:'ready'}});
+ a.equal(w.api.threaded(),true);a.ok(!w.running());
+ const pushed=w.worker.sent.find(m=>m.t==='state');a.equal(pushed.state.worldTick,s.worldTick);
+ a.deepEqual(plain(w.worker.sent.at(-1)),{t:'show',on:true});
+ const next=wake(F0,text);F0.step(next,{visible:true});
+ w.worker.onmessage({data:{t:'state',state:next,gen:pushed.gen}});a.equal(w.api.state().worldTick,s.worldTick+1);
+ // 저장이 바뀌어 다시 읽은 뒤에 도착한 옛 상태는 버린다
+ w.native.__stamp='2';w.api.show(false);w.api.show(true);
+ const again=w.worker.sent.filter(m=>m.t==='state').at(-1);a.equal(again.gen,pushed.gen+1);
+ const stale=wake(F0,text);for(let i=0;i<5;i++)F0.step(stale,{visible:true});
+ w.worker.onmessage({data:{t:'state',state:stale,gen:pushed.gen}});a.equal(w.api.state().worldTick,s.worldTick);
+ // 가려지면 워커도 쉰다
+ w.api.show(false);a.deepEqual(plain(w.worker.sent.at(-1)),{t:'show',on:false});
+ w.api.show(true);
+ // 워커가 깨지면 같은 실에서 이어 간다
+ w.worker.onerror();a.equal(w.api.threaded(),false);a.equal(w.worker.dead,true);a.ok(w.running());
+ const t0=w.api.state().worldTick;for(let i=0;i<8;i++)w.pass(250);a.equal(w.api.state().worldTick,t0+2);
+ a.deepEqual([...new Set(w.calls)].sort(),['read','stamp','view']);
+});
+
+test('1.3.179 바탕화면은 앱과 같은 박자로 그리되 화면 전체라 조금 낮은 해상도로 그리고, 선명하게는 고를 수 있다',()=>{
+ const scene=fs.readFileSync(path.join(web,'scene.js'),'utf8'),page=fs.readFileSync(path.join(web,'wallpaper.js'),'utf8'),app=fs.readFileSync(path.join(web,'forest-app.js'),'utf8');
+ a.match(scene,/Math\.min\(devicePixelRatio\|\|1,this\.pixelCap\|\|2\)/);         // 앱은 pixelCap이 없어 예전 그대로 2
+ a.ok(!/pixelCap\s*=/.test(app),'앱 본체의 해상도는 건드리지 않는다');
+ a.match(page,/FRAME_MS=33,SAVER_MS=66,LIGHT=1\.5,SHARP=2/);
+ const w=boot('');a.equal(w.api.scene.pixelCap,1.5);
+ const sharp=boot('',{view:JSON.stringify({mode:'auto',sharp:true})});a.equal(sharp.api.scene.pixelCap,2);
+ // 켜 둔 채로 설정이 바뀌면 다음에 보일 때 따라간다
+ sharp.native.__view=JSON.stringify({mode:'auto'});sharp.api.show(false);sharp.api.show(true);a.equal(sharp.api.scene.pixelCap,1.5);
+ a.match(app,/data-action="wall-sharp"/);a.match(app,/if\(a==='wall-sharp'\)\{wallSharp\(\);return;\}/);
+});
+
+test('1.3.179 미리보기와 실제 바탕화면은 숲 하나를 같이 쓰고, 그리는 쪽만 바꾼다',()=>{
+ const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8'),main=fs.readFileSync(path.join(java,'MainActivity.java'),'utf8');
+ a.equal((service.match(/new WebView\(/g)||[]).length,1,'숲은 서비스에 하나뿐이다');
+ a.ok(service.indexOf('new WebView(')<service.indexOf('class ForestEngine'),'엔진이 아니라 서비스가 숲을 든다');
+ a.match(service,/display\.setSurface\(/);                                          // 엔진이 바뀌면 출력만 옮긴다
+ a.match(service,/FLAG_HARDWARE_ACCELERATED/);
+ a.match(service,/onRenderProcessGone/);a.match(main,/onRenderProcessGone/);         // 렌더러가 회수돼도 앱이 죽지 않는다
+ a.equal((service.match(/addJavascriptInterface\(/g)||[]).length,1);
+ a.ok(!/->|::/.test(service.replace(/\/\/.*$/gm,'').replace(/\/\*[\s\S]*?\*\//g,'')),'셸 소스에 람다를 쓰지 않는다');
+});
