@@ -469,6 +469,54 @@ test('garden light feathers before the lake and south even with a relocated moss
  }
 });
 
+test('seasonal washes stay translucent at close range and soften under rain on the same night',()=>{
+ // Lite draws the same ambient sheet without tree silhouettes or damp soil.
+ const sc=scene();
+ sc.regionalLite=true;
+ function peak(s,kind,z=1){
+  Object.assign(s.weather,{kind,transition:0});
+  sc.camera.z=z;
+  const c=E.canvas(540,864).getContext('2d');
+  c.translate(90,144);
+  L.ground(sc,c,360,576,s,F.Environment.calendar(s),null,[]);
+  const pixels=c.getImageData(0,0,540,864).data;
+  let alpha=0;
+  for(let i=3;i<pixels.length;i+=4)alpha=Math.max(alpha,pixels[i]);
+  return alpha;
+ }
+ for(let i=0;i<4;i++){
+  const night=garden(i,'night'),day=garden(i,'noon');
+  const clear=peak(night,'sun'),rain=peak(night,'rain');
+  assert(clear>0&&clear<=64,'overlapping moon and seasonal colors must stay below quarter opacity');
+  assert(rain>0&&rain<clear&&rain<=40,'cloud cover softens even a cached night sheet');
+  assert.equal(peak(night,'sun',1.5),clear);
+  assert.equal(peak(night,'sun',.32),0);
+  const noon=peak(day,'sun');
+  assert(noon>0&&noon<=64,'preserve a light seasonal tint at noon');
+ }
+});
+
+test('diffuse moon and summer washes have no steep bands across the garden or its rim',()=>{
+ const sc=scene();
+ sc.regionalLite=true;
+ for(const [season,timeKey,weatherKey,limit] of [[0,'night','rain',10],[1,'noon','sun',14]]){
+  const s=admin.seasonPreview(F,F.create(0,138),season,2,{timeKey,weatherKey}).state;
+  const c=E.canvas(540,864).getContext('2d');
+  c.translate(90,144);
+  L.ground(sc,c,360,576,s,F.Environment.calendar(s),null,[]);
+  const {data,width,height}=c.getImageData(0,0,540,864);
+  // Compare both axes over a tenth of the garden width in world pixels.
+  const span=36;
+  let delta=0;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const i=(y*width+x)*4+3;
+   if(x+span<width)delta=Math.max(delta,Math.abs(data[i]-data[i+4*span]));
+   if(y+span<height)delta=Math.max(delta,Math.abs(data[i]-data[i+4*width*span]));
+  }
+  assert(delta>0&&delta<=limit,`${timeKey} wash changed by ${delta} alpha levels`);
+ }
+});
+
 test('garden shade changes continuously across the old 0.58 zoom cutoff',()=>{
  const sc=scene(),s=garden(),cal=F.Environment.calendar(s);
  function sample(z){
@@ -480,13 +528,17 @@ test('garden shade changes continuously across the old 0.58 zoom cutoff',()=>{
  }
  for(const lite of [false,true]){
   sc.regionalLite=lite;
-  const a=sample(.579),b=sample(.581);
-  let peak=0,delta=0;
+  const a=sample(.579),b=sample(.581),full=sample(.68);
+  let peak=0,fullPeak=0,delta=0;
   for(let i=3;i<a.length;i+=4){
    peak=Math.max(peak,a[i]);
+   fullPeak=Math.max(fullPeak,full[i]);
    delta=Math.max(delta,Math.abs(a[i]-b[i]));
   }
-  assert(peak>40,'the wash is already present below the old cutoff');
+  // The lite pass contains only the diffuse sheet. Check its zoom response
+  // against its own close-up, separately from the darker tree silhouettes.
+  if(lite)assert(fullPeak>=20&&Math.abs(peak-.81*fullPeak)<=2);
+  else assert(peak>40,'the wash is already present below the old cutoff');
   assert(delta<=4,'the two samples must differ by at most four alpha levels');
  }
 });
