@@ -102,6 +102,27 @@ public final class MainActivity extends Activity {
         if (saved != null) pendingExport = saved.getString("pendingExport");
     }
     private WebResourceResponse empty() { return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0])); }
+    /** 1.3.175 wallpaper: a read of the save that changes nothing on disk. It shares the save lock, so it never lands inside a write. */
+    static String readSavedForWallpaper(android.content.Context context) {
+        synchronized (SAVE_QUEUE) {
+            File base = new File(context.getFilesDir(), "forest-of-space.json");
+            File source = base.exists() ? base : new File(base.getPath() + ".bak");
+            if (!source.exists() || source.length() > MAX_BYTES) return "";
+            FileInputStream in = null;
+            try {
+                in = new FileInputStream(source);
+                ByteArrayOutputStream out = new ByteArrayOutputStream((int) source.length());
+                byte[] buffer = new byte[65536];
+                for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+                return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            } catch (Exception e) { return ""; }
+            finally { if (in != null) { try { in.close(); } catch (Exception ignored) { } } }
+        }
+    }
+    static String savedStamp(android.content.Context context) {
+        File base = new File(context.getFilesDir(), "forest-of-space.json");
+        return base.lastModified() + ":" + base.length();
+    }
     private void js(final String code) { runOnUiThread(new Runnable() { @Override public void run() { if (web != null) web.evaluateJavascript(code, null); } }); }
     private void message(String text) { js("window.RidleyApp && RidleyApp.notice(" + JSONObject.quote(text) + ")"); }
 
@@ -348,6 +369,19 @@ public final class MainActivity extends Activity {
                 ex.release();
                 if (pfd != null) { try { pfd.close(); } catch (Exception ignored) { } }
             }
+        }
+        /** 1.3.175: open the system screen that sets the forest as the live wallpaper. */
+        @JavascriptInterface public void wallpaper() {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                try {
+                    Intent pick = new Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER);
+                    pick.putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, new android.content.ComponentName(MainActivity.this, ForestWallpaperService.class));
+                    startActivity(pick);
+                } catch (Exception first) {
+                    try { startActivity(new Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)); }
+                    catch (Exception second) { message("이 기기에서는 바탕화면 설정을 열 수 없어요."); }
+                }
+            } });
         }
         @JavascriptInterface public void theme(final boolean dark) {
             runOnUiThread(new Runnable() { @Override public void run() {

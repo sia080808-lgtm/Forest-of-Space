@@ -1366,7 +1366,7 @@ class ForestScene {
  hasMomentImage(player){
   return !!player?.clip&&this.inspector===player&&this.paintedMoment?.player===player&&this.paintedMoment.time===player.time;
  }
- frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<33)return;
+ frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<(this.frameGap||33))return;   /* 1.3.175: 바탕화면은 더 느리게 그린다(frameGap). 앱은 예전처럼 33ms */
   const elapsed=(t-this.last)/1000||.033;
   if(!this.inspector)globalThis.ForestRegionalArt?.sample(this,elapsed);
   this.dt=Math.min(.1,elapsed);this.last=t;
