@@ -201,6 +201,11 @@ function drawDico(c,image,opt){
  c.drawImage(body,0,spec.leafHeight);
  cover?.();
  opt.beforeFronds?.(c,young);
+ if(yoyo&&leafTilt){
+  // Keep the stem seated in the head wrap when the outer edge of the tilted frond lifts.
+  const overlap=Math.ceil(Math.abs(leafTilt)*w*.28),top=spec.leafHeight-overlap;
+  c.drawImage(fronds,0,top,w,overlap+4,0,top,w,overlap+4);
+ }
  if(leafTilt){c.save();c.translate(cx,spec.leafHeight);c.rotate(leafTilt);c.translate(-cx,-spec.leafHeight);}
  yoyo?.draw(c,young,h,!!(leafState&Leaf.DRY));
  Leaf.draw(c,fronds,spec.key,leafState,0,0,w,fronds.height,opt.snow);
@@ -218,9 +223,9 @@ function drawCore(c,assets,opt={}){
  });
  if(species==='maria'&&assets.maria)return drawMaria(c,assets.maria,{kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt,tap,sporeSprout});
  if(species==='dico'&&assets.dico)return drawDico(c,young&&assets.dicoYoung||assets.dico,{kind,phase,reduced,expression,cover,sit,leafState,leafTilt,snow,beforeFronds,dicoYoyo,young:young&&!!assets.dicoYoung,tap,sporeSprout});
- if(species==='superbum')return Superbum.draw(c,assets,{kind,phase,reduced,expression,seed,snow,restBlend,water,side,huddle,sit,droop,cover,crownSprout,leafState,leafTilt,tap,sporeSprout});
+ if(species==='superbum')return Superbum.draw(c,assets,{rainGesture:opt.rainGesture,kind,phase,reduced,expression,seed,snow,restBlend,water,side,huddle,sit,droop,cover,crownSprout,leafState,leafTilt,tap,sporeSprout});
  if(species==='neolbi')return Neolbi.draw(c,assets,{kind,phase,reduced,wiggle,expression,canopy,wind,rain,deferFront,onHood,personality,clip,hasProp,snow,sit,droop,cover,leafState,leafTilt,tap,sporeSprout});
- if(Species.draw(c,assets,{kind,phase,reduced,wiggle,expression,species,snow,litterUp,sit,droop,cover,crownSprout,leafState,leafTilt,tap,bundle,seed}))return;
+ if(Species.draw(c,assets,{hands:opt.hands,windLeaf:opt.windLeaf,ladyGuest:opt.ladyGuest,kind,phase,reduced,wiggle,expression,species,snow,litterUp,sit,droop,cover,crownSprout,leafState,leafTilt,tap,bundle,seed}))return;
  const p=pose(kind,phase,reduced,wiggle);c.save();c.translate(0,p.bob);
  for(const [i,x]of [515,795].entries()){c.save();tap?.(c,i?1:-1,x,1066,935);c.translate(x,930);c.rotate(i?p.right:p.left);c.drawImage(assets[definition.legs[i]],-49,-45,98,202.385);c.restore();}
  // 0.8.7 sit (stroll rest): the legs stay on the ground, everything above settles over them like 엘리시
@@ -228,7 +233,7 @@ function drawCore(c,assets,opt={}){
  c.save();c.globalAlpha*=bodyAlpha;c.drawImage(assets[definition.body],0,0);c.restore();
  const paintHands=()=>{
  const hands=kind==='splash'?[[420,935+Math.sin(phase*7)*16,.2],[930,935-Math.sin(phase*7)*16,-.2]]:kind==='drink'?[[500,870,.2],[930,935,-.2]]:kind==='litter'?litterHands(phase,reduced):kind==='brush'?brushHands(phase,reduced):null;
- for(const [x,y,angle]of (hands||[[391,906+restBlend*10+droop*34,['walk','slow','hurry','run','duck','step','avoid'].includes(kind)?p.swing:.2],[968-210*p.reach,898-232*p.reach+p.stroke+droop*34,-.2-.5*p.reach]])){c.save();c.translate(x,y);c.rotate(angle);c.drawImage(assets[definition.palm],-43,-52,86,104);c.restore();}
+ for(const [x,y,angle]of (hands||[[391,906+restBlend*10+droop*34,['walk','slow','hurry','run','duck','step','avoid'].includes(kind)?p.swing:.2],[968-210*p.reach,898-232*p.reach+p.stroke+droop*34,-.2-.5*p.reach]])){c.save();const wave=opt.antWatch&&(x<627?-1:1)===opt.antWatch.side?opt.antWatch.wave:0;c.translate(x,y-109*wave);c.rotate(angle+wave*.42);c.drawImage(assets[definition.palm],-43,-52,86,104);c.restore();}
  };
  if(cover)paintHands();
  if(bodyAlpha===1){
@@ -237,7 +242,7 @@ function drawCore(c,assets,opt={}){
   if(e==='neutral'&&!blink&&assets.rigFace)c.drawImage(assets.rigFace,0,0);
   else {c.save();c.strokeStyle='#efe4c7';c.fillStyle='#efe4c7';c.lineWidth=9;c.lineCap='round';
    for(const x of [592,762]){c.beginPath();if(e==='sleepy'||blink){c.moveTo(x-17,793);c.quadraticCurveTo(x,809,x+17,793);}else if(e==='happy'){c.moveTo(x-16,796);c.quadraticCurveTo(x,775,x+16,796);}else if(e==='sad'){c.moveTo(x-15,796);c.lineTo(x+15,803);}else {c.moveTo(x,775);c.lineTo(x,812);}c.stroke();}
-   if(e==='surprised'){c.beginPath();c.ellipse(678,849,13,17,0,0,Math.PI*2);c.fill();}else if(e!=='sleepy'){c.beginPath();c.moveTo(664,849);c.lineTo(690,849);c.stroke();}c.restore();}
+   if(e==='surprised'){c.beginPath();c.ellipse(678,849,13,17,0,0,Math.PI*2);c.fill();}else if(e!=='sleepy'){c.beginPath();c.moveTo(664,849);if(opt.antWatch&&e==='happy')c.quadraticCurveTo(677,865,690,849);else c.lineTo(690,849);c.stroke();}c.restore();}
   cover?.();
   c.save();c.translate(640,690);c.rotate(leafTilt+restBlend*.04+droop*.07+(reduced?0:Math.sin(phase*1.4+seed)*.008));c.scale(1+droop*.05,1-droop*.06);c.translate(-640,-690);Leaf.draw(c,assets[definition.leaves],'ridley',leafState,0,restBlend*12+droop*34,undefined,undefined,snow);c.restore();
  }
@@ -321,7 +326,11 @@ function specks(c,t,height){const u=mod(t,GROOM);if(u<.4||u>1.6)return;const k=(
 // draws the light motes 1.8x bigger than on the ground, in either pose (user).
 const PHOTO=5,BASK=6;
 function motes(c,t,height,reduced,big=1){c.save();c.translate(FEET[0],FEET[1]);
- const beam=c.createLinearGradient(-height*.9,-height*1.9,height*.2,-height*.2);beam.addColorStop(0,'rgba(255,246,200,0)');beam.addColorStop(.55,'rgba(255,246,200,.30)');beam.addColorStop(1,'rgba(255,246,200,0)');c.fillStyle=beam;c.beginPath();c.moveTo(-height*1.1,-height*2);c.lineTo(-height*.35,-height*2);c.lineTo(height*.62,-height*.05);c.lineTo(-height*.62,-height*.05);c.closePath();c.fill();
+ // Feather both sides of the ray, including when the rig turns to face the light.
+ c.save();c.translate(-height*.21,-height*1.04);c.rotate(-.34);c.scale(height*.65,height*1.22);
+ const beam=c.createRadialGradient(0,0,0,0,0,1);
+ beam.addColorStop(0,'rgba(255,246,200,.32)');beam.addColorStop(.42,'rgba(255,246,200,.19)');
+ beam.addColorStop(1,'rgba(255,246,200,0)');c.fillStyle=beam;c.fillRect(-1,-1,2,2);c.restore();
  for(let i=0;i<9;i++){const u=reduced?.3+i*.07:mod(t*.45+i/9,1),x=height*(-.4+.8*((i*37%11)/11))+Math.sin(t*1.3+i)*height*.03,y=-height*(.5+.8*u),a=Math.sin(u*Math.PI),r=height*(.024+.012*(i%3))*big;
   const g=c.createRadialGradient(x,y,0,x,y,r*3);g.addColorStop(0,'rgba(255,252,214,'+a+')');g.addColorStop(.3,'rgba(236,240,150,'+a*.7+')');g.addColorStop(1,'rgba(228,236,150,0)');c.fillStyle=g;c.beginPath();c.arc(x,y,r*3,0,7);c.fill();}
  c.restore();}

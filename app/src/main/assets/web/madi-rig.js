@@ -225,7 +225,14 @@
       bodyCover?.(ctx,reveal);
     }
     const eyes = layers.eyes;
-    paint(ctx, art.eyes, {
+    if(pose.warmSmile){
+      const y=mix(-4.8,eyes.y,reveal);
+      ctx.strokeStyle='#f3e8ce';ctx.lineWidth=.68;ctx.lineCap='round';
+      for(const side of [-1,1]){
+        const x=eyes.x+(pose.gaze??0)+side*2.55;
+        ctx.beginPath();ctx.moveTo(x-.87,y);ctx.quadraticCurveTo(x,y-1.25,x+.87,y);ctx.stroke();
+      }
+    }else paint(ctx, art.eyes, {
       ...eyes, x: eyes.x + (pose.gaze ?? 0), y: mix(-4.8, eyes.y, reveal),
       h: mix(3.5, eyes.h, reveal) * pose.blink
     });

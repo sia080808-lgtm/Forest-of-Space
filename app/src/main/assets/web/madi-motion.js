@@ -233,6 +233,7 @@
         break;
     }
     if (expression === 'sleepy') p.blink = .22;
+    if (expression === 'happy' && (clip === 'warmth' || clip === 'bask')) p.warmSmile = true;
     if (expression === 'surprised') p.blink = Math.min(1.25,p.blink*1.19);
     if (expression === 'sad') p.reveal *= .85;
     if (reduced) {

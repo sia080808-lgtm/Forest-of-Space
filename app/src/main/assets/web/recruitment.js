@@ -8,7 +8,7 @@ const goals={madi:'인사를 건네고 조용히 20초 기다리기',dico:'인�
 const retired=[];
 const UNATTENDED_SECONDS=90;
 const ELEPHAN_LIGHT=50;
-const WAIT_SECONDS=60, STARTER_WAIT_SECONDS=20, STARTER_SETTLEMENT_SUNLIGHT=7;
+const ELLISII_RADIUS=.32, WAIT_SECONDS=60, STARTER_WAIT_SECONDS=20, STARTER_SETTLEMENT_SUNLIGHT=7;
 const STARTER_SETS=Object.freeze({bonbon:Object.freeze(['moss','crevice']),dico:Object.freeze(['crevice'])});
 const starterVisit=s=>s.firstDay?.starter;
 const ownOrVisiting=(s,id)=>s.recruitment.records[id]||s.recruitment.visitor?.species===id||
@@ -173,7 +173,7 @@ function conditions(s,id,Space,Social){
    const roundedWater=Number(crevice.W.toFixed(1)),heavy=E.precipitation(s,'rain')>=.6;
    const mossPath=accessible(moss),crevicePath=accessible(crevice);
    gates=[gate(moisture>=40,'mossDry',moss),gate(!heavy,'heavyRain'),
-    gate(crevice.W<5,'creviceFlooded',crevice),gate(Space.distance(moss,crevice)<.32,'tooFar',moss),
+    gate(crevice.W<5,'creviceFlooded',crevice),gate(Space.distance(moss,crevice)<ELLISII_RADIUS,'tooFar',moss),
     gate(mossPath&&crevicePath,'habitatRoute',mossPath?crevice:moss)];
    checks=[
     {label:'이끼 촉촉함 '+(moisture<40&&roundedMoss>=40?'40% 미만':roundedMoss+'%'),need:'40% 이상',ok:gates[0].ok},
@@ -1028,5 +1028,5 @@ function validate(s){
  if(r.visitor)validateVisit(s,r.visitor);
 }
 
-return {SPORE_SECONDS,SPORE_STAGE,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,sporeStep,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
+return {SPORE_SECONDS,SPORE_STAGE,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_WAIT_SECONDS,ELLISII_RADIUS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,sporeStep,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
 });

@@ -74,14 +74,15 @@ const ForestMendingArt=(()=>{
   const focus=t>=.15&&t<3.29;
   const track=ease((t-.12)/.46)*(1-ease((t-2.63)/.35));
   const down=track*(pulse(t,.49,1.13,1.78)+.65*pulse(t,1.80,2.18,2.63));
-  return {
+  const gesture={
    leaf:.18*reach+.13*catching-.15*pull+.14*flick-.18*rewind+.045*settle,
    lean:.053*reach+.041*down-.049*pull+.031*flick-.050*rewind+.026*settle,
    lookX:1.55*track,lookY:1.2*down,smile:1.1*settle,focus,
-   draw:(ctx,young,height,dry)=>drawYoyo(ctx,scale,t,young,height,dry)
+   draw:(ctx,young,height,dry)=>drawYoyo(ctx,scale,t,young,height,dry,gesture.glint)
   };
+  return gesture;
  }
- function drawYoyo(c,scale,t,young,height,dry){
+ function drawYoyo(c,scale,t,young,height,dry,glint){
   if(t>=3.1)return;
   const points=yoyoAnchors[young?'young':'adult'];
   const [tip,hide]=dry?points.wilted:points.fresh;
@@ -118,6 +119,7 @@ const ForestMendingArt=(()=>{
   c.globalAlpha*=ease(t/.15)*(1-ease((t-2.87)/.23));
   const slack=Math.min(span*.065,Math.hypot(q[0]-grip[0],q[1]-grip[1])*.24);
   silk(c,[grip,q],tension,slack*(1-tension));
+  glint?.(c,t,grip,q,span,tension);
   spider(c,q,grip,t,span*.035,false,roll);
   c.restore();
  }

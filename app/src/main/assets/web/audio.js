@@ -17,7 +17,96 @@ FILES.meadowBed='ambience/AMB_SILVERGRASS_FIELD.ogg';
 const REGIONAL_LOOPS=new Set(['bambooBed','meadowBed']);
 const Effects=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
 const BAMBOO_EMITTER='bamboo-rustle';
-const NATURE=new Set(['meadowCricket','carpSplash','shoreBirdSong','shoreBirdBath','bambooKnock','bambooEavesDrop','bambooSnap','bambooRustle1','bambooRustle2']);
+// Generated only on the first audible marker. Six mono clips together take less than 200 KiB.
+// Render at 16 kHz and let AudioBufferSourceNode resample for the device.
+const LOCAL_CUES={buntingFlight:.68,bambooBite:.22,creekDip:.37,lakeOar:.52,lakeGlow:.92,hedgehogSniff:.19};
+// Synthesise on first audible use, after the off-screen, mute and polyphony checks.
+// These are player effects. Keep them out of the regional ambience channel.
+const EFFECT_CUES={
+ 'gesture-ridley':.25,'gesture-bonbon':.28,'gesture-dico':.4,'gesture-superbum':.45,
+ 'gesture-neolbi':.45,'gesture-bosong':.36,'gesture-jureong':.42,'gesture-duri':.38,
+ 'gesture-maria':.52,'gesture-madi':.48,sporeOpen:.53,sporeLand:.35,firstLeaf:1.02
+};
+function localBuffer(ctx,cue){
+ const rate=16000,tau=2*Math.PI;
+ const buffer=ctx.createBuffer(1,Math.round(rate*(LOCAL_CUES[cue]??EFFECT_CUES[cue])),rate),data=buffer.getChannelData(0);
+ // Local noise only. A difference of two low passes gives each gesture its own texture.
+ let seed=491;
+ function air(start,span,level,lo,hi){
+  const a=1-Math.exp(-tau*lo/rate),b=1-Math.exp(-tau*hi/rate);
+  let low=0,high=0;
+  const offset=Math.round(start*rate),n=Math.round(span*rate);
+  for(let i=0;i<n;i++){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   const v=seed/2147483648-1;
+   low+=a*(v-low);high+=b*(v-high);
+   data[offset+i]+=level*(high-low)*Math.sin(Math.PI*i/n)**2;
+  }
+ }
+ // Short pitch bends for drops and birds, with a slower attack for the light on the lake.
+ function tone(start,freq,bend,level,decay,attack=.006){
+  const offset=Math.round(start*rate),end=Math.min(data.length,offset+Math.round(6*decay*rate));
+  for(let i=offset;i<end;i++){
+   const t=(i-offset)/rate,phase=freq*t+bend*.037*(1-Math.exp(-t/.037));
+   const fade=Math.min(1,t/attack,(end-1-i)/(.045*rate));
+   data[i]+=level*fade*Math.exp(-t/decay)*Math.sin(tau*phase);
+  }
+ }
+ if(cue==='gesture-ridley'){
+  air(0,.16,.21,560,3600);air(.13,.09,.16,470,3150);
+ }else if(cue==='gesture-bonbon'){
+  for(let i=0;i<3;i++)air(i*.059,.085,.17-i*.025,850,4130);
+  tone(.093,1370,120,.045,.043);
+ }else if(cue==='gesture-dico'){
+  tone(.01,733,170,.14,.079);tone(.121,1100,40,.046,.071);
+ }else if(cue==='gesture-superbum'){
+  tone(.015,483,-225,.19,.08);tone(.142,966,-382,.058,.057);
+ }else if(cue==='gesture-neolbi'){
+  air(0,.42,.29,190,1680);air(.155,.245,.12,275,2960);
+ }else if(cue==='gesture-bosong'){
+  air(.01,.13,.28,370,2650);tone(.03,826,-419,.154,.06);tone(.12,1205,-500,.055,.04);
+ }else if(cue==='gesture-jureong'){
+  air(0,.25,.14,450,2620);air(.21,.17,.26,520,3720);
+ }else if(cue==='gesture-duri'){
+  for(let i=0;i<4;i++)air(.07*i,.13,.25-i*.03,360,2880);
+  tone(.24,263,-30,.09,.042);
+ }else if(cue==='gesture-maria'){
+  air(0,.18,.33,315,3410);air(.07,.42,.25,275,1440);
+  tone(.04,448,-206,.12,.083);tone(.12,760,-250,.073,.06);
+ }else if(cue==='gesture-madi'){
+  for(let i=0;i<3;i++)tone(.113*i,235-12*i,56,.14-i*.03,.07);
+  air(.02,.43,.25,125,1350);
+ }else if(cue==='sporeOpen'){
+  air(0,.14,.23,520,3600);air(.05,.46,.15,650,2880);
+ }else if(cue==='sporeLand'){
+  air(0,.29,.18,240,1900);tone(.08,417,-143,.069,.057);
+ }else if(cue==='firstLeaf'){
+  tone(0,659.26,4,.15,.18,.03);tone(.22,987.77,3,.14,.205,.034);
+ }else if(cue==='buntingFlight'){
+  for(let i=0;i<4;i++)air(i*.16,.17,.24-i*.034,235,3150);
+  tone(.044,3160,-1120,.18,.058,.016);
+  tone(.216,2530,690,.13,.064,.012);
+ }else if(cue==='bambooBite'){
+  air(0,.19,.28,265,2450);
+  for(let i=0;i<8;i++)air(.006+i*.024,.016+i*.003,.50-i*.045,720,4900);
+ }else if(cue==='hedgehogSniff'){
+  air(0,.19,.38,245,1410);
+  air(.042,.12,.54,620,1110);
+  tone(.026,326,-108,.055,.055,.057);
+ }else if(cue==='lakeGlow'){
+  tone(0,1318.51,-5,.16,.26,.114);
+  tone(.10,1975.53,0,.062,.21,.10);
+ }else{
+  const dip=cue==='creekDip',freq=dip?613:407;
+  air(0,dip?.12:.23,.32,275,dip?3650:2370);
+  air(.045,dip?.25:.45,.14,360,1770);
+  tone(.009,freq,-.36*freq,.21,.062);
+  tone(.049,freq*1.82,-.44*freq,.065,.037);
+  tone(.115,freq*1.33,-.32*freq,.045,.041);
+ }
+ return buffer;
+}
+const NATURE=new Set([...Object.keys(LOCAL_CUES),'meadowCricket','carpSplash','shoreBirdSong','shoreBirdBath','bambooKnock','bambooEavesDrop','bambooSnap','bambooRustle1','bambooRustle2']);
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
 function soften(distance,near,far){
  const t=clamp((distance-near)/(far-near));
@@ -209,15 +298,21 @@ class Player {
   if(REGIONAL_LOOPS.has(id))return 1.2;
   return id==='spring'?2:10;
  }
- marker(id,cue,emitter,{level=1,duration,pan=0,position,waitForBuffer=false}={}){
+ marker(id,cue,emitter,{level=1,duration,pan=0,position,gesture,waitForBuffer=false}={}){
+  if(cue==='friendGesture')cue='gesture-'+gesture;
   const group=NATURE.has(cue)?'environment':'effects';
   if(this.seen.has(id)||waitForBuffer&&!this.buffers[cue])return false;
   this.seen.add(id);
   if(this.seen.size>512)this.seen.delete(this.seen.values().next().value);
-  if(!this.active||this.ctx?.state!=='running'||!this.buffers[cue]||this.settings.master===0||
+  if(!this.active||this.ctx?.state!=='running'||this.settings.master===0||
    this.settings[group]===0||this.shots.length>=6||this.shots.length+this.loops.size>=12)return false;
   const mix=position&&spatialMix(this.camera?.(),position);
   if(position&&!mix)return false;
+  if(!this.buffers[cue]){
+   if(!this.ctx.createBuffer||!(Object.prototype.hasOwnProperty.call(LOCAL_CUES,cue)||
+      Object.prototype.hasOwnProperty.call(EFFECT_CUES,cue)))return false;
+   try{this.buffers[cue]=localBuffer(this.ctx,cue);}catch{return false;}
+  }
   const mixedLevel=mix?level*mix.level:level;
   pan=mix?.pan??pan;
   const source=this.ctx.createBufferSource();
