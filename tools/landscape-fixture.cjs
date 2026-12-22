@@ -1,5 +1,5 @@
 'use strict';
-// Synthetic developed save for repeatable visual checks on 1.3.168. Input is
+// Synthetic developed save for repeatable visual checks on 1.3.169. Input is
 // the fully unlocked QA seed. No screenshots or render-time overlays needed.
 module.exports = (F,src) => {
  const s=F.clone(src), D=F.BambooDecor;

@@ -1,4 +1,4 @@
-// Garden light is painted in garden coordinates. It never changes the paper grade,
+// Light stays in world coordinates. The projection never changes the paper grade,
 // the simulation's shade/water model, silhouette picking, or a friend's rig.
 (function(root,factory){
  const api=factory();
@@ -7,36 +7,23 @@
 'use strict';
 const frames=new WeakMap(),brushes=new Map(),crowns=new WeakMap();
 const clamp=x=>Math.min(1,Math.max(0,x));
-const ease=x=>{const t=clamp(x);return t*t*(3-2*t);};
-const times={morning:90,noon:360,dusk:570,night:750,deep:1020,dawn:1170};
 const visible=(v,x,y,rx,ry)=>!v||x+rx>=v.x0&&x-rx<=v.x1&&y+ry>=v.y0&&y-ry<=v.y1;
 function garden(p){
  const r=Forest.World.REGIONS.forest;
  return p.x>=r.x0&&p.x<r.x1&&p.y>=r.y0&&p.y<r.y1;
 }
 function profile(s,cal,phase){
- const t=times[s.previewTime]??Forest.Environment.dayTime(s);
+ const light=Forest.Environment.solar(s);
  const blend=cal.blend??1;
  const amount=key=>cal.id===key?blend:cal.prev===key?1-blend:0;
  const spring=amount('spring'),summer=amount('summer'),autumn=amount('autumn'),winter=amount('winter');
- const evening=ease((t-440)/140)*(1-ease((t-580)/100));
- const night=ease((t-535)/140)*(1-ease((t-1090)/110));
- const dawn=ease((t-1110)/90);
- const morning=t<300?1-ease((t-90)/190):dawn;
- let clear=s.environment?.storm?0:s.weather.kind==='sun'?1:s.weather.kind==='cloud'?.44:.14;
- // Follow the same ten-second transition as the environment's weather wash.
- if(s.weather.transition>0&&s.environment?.visualFrom&&!s.environment.storm){
-  const from=clamp(1-s.environment.visualFrom.alpha*7.1);
-  clear+=(from-clear)*clamp(s.weather.transition/10);
- }
- const sun=clear*(1-night)*(.55+.45*(1-morning));
- const cast=(morning-evening)*.72;
+ const {morning,evening,night,clear,direct:sun,cast,elevation}=light;
  const wind=s.settings.reducedMotion?0:s.weather.wind;
  return {spring,summer,autumn,winter,night,evening,morning,clear,sun,cast,wind,
   time:s.settings.reducedMotion?0:phase,
-  length:.34+.14*morning+.34*evening+.13*autumn,
+  length:.19+.21*(1-elevation)+.04*autumn,
   shade:(.20*spring+.39*summer+.28*autumn+.22*winter)*sun+.085*night*clear,
-  warmth:(.18+.37*morning+.33*evening+.14*autumn)*sun};
+  warmth:(.14+.08*autumn)*sun+.57*light.warmth};
 }
 // Small feathered watercolor stamps shared across seasons. Colors are a fixed
 // palette. Alpha and placement, never cache keys, follow the clock.
@@ -55,19 +42,25 @@ function wash(c,color,x,y,rx,ry,a,angle=0){
 }
 // Downsample the actual foliage before inking. This softens tiny twigs without
 // filtering, reading back, or copying the world canvas on every frame.
-const ink=['#695f46','#285445','#754434','#506982'];
+const ink=['#726076','#385855','#766066','#53647c'];
 function shadow(atlas,cell){
  let slots=crowns.get(atlas);
  if(!slots){slots=[];crowns.set(atlas,slots);}
  if(slots[cell])return slots[cell];
- const tile=ForestEffects.canvas(72,48),g=tile.getContext('2d');
+ const tile=ForestEffects.canvas(120,88),g=tile.getContext('2d');
  const w=atlas.width/2,h=atlas.height/2;
- g.drawImage(atlas,cell%2*w,Math.floor(cell/2)*h,w,h,0,0,72,48);
- g.globalCompositeOperation='source-in';g.fillStyle=ink[cell];g.fillRect(0,0,72,48);
- const fade=g.createLinearGradient(0,0,0,48);
- fade.addColorStop(0,'#fff0');fade.addColorStop(.40,'#ffffffcb');
- fade.addColorStop(.58,'#fff');fade.addColorStop(.92,'#fff4');fade.addColorStop(1,'#fff0');
- g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,72,48);
+ // Reuse a soft bleed under the actual twigs. The fading tip is away
+ // from the root. Cutting the lower quarter would detach the shadow.
+ const x=cell%2*w,y=Math.floor(cell/2)*h;
+ g.filter='blur(1.7px)';g.globalAlpha=.74;
+ g.drawImage(atlas,x,y,w,h,0,0,120,88);
+ g.filter='none';g.globalAlpha=.52;
+ g.drawImage(atlas,x,y,w,h,0,0,120,88);
+ g.globalAlpha=1;g.globalCompositeOperation='source-in';g.fillStyle=ink[cell];g.fillRect(0,0,120,88);
+ const fade=g.createLinearGradient(0,0,0,88);
+ fade.addColorStop(0,'#fff0');fade.addColorStop(.19,'#ffffff8c');
+ fade.addColorStop(.57,'#ffffffcd');fade.addColorStop(.94,'#fff');fade.addColorStop(1,'#fff0');
+ g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,120,88);
  slots[cell]=tile;return tile;
 }
 function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity){
@@ -76,6 +69,13 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity){
  const wind=globalThis.ForestTreeWind;
  const pose=wind?.band(m.wind)?{x,y,wind:m.wind,bearing:s.weather.wind_dir||0,
   phase:m.time,facing,type,width,height}:null;
+ const willow=type==='willow',reach=willow?.57:.74;
+ // The trailing leaves of the willow bend down towards the bank.
+ // Pull its projected canopy closer to the foot and soften its edge.
+ if(willow){
+  const dx=height*m.cast*.23+width*facing*.13,dy=height*m.length*.39;
+  wash(c,'#455d54',x+dx,y+dy,width*.42,height*.12,opacity*.44,Math.atan2(dy,dx));
+ }
  const draw=(season,weight)=>{
   if(weight*opacity<.005)return;
   const cell=Forest.Environment.SEASONS.indexOf(season);
@@ -83,8 +83,9 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity){
   const lean=pose?wind.breezeShear(pose)+wind.distantShear({...pose,cell}):0;
   c.save();c.globalAlpha*=opacity*weight;
   // Project the moving tip, keeping the base fixed at its trunk.
-  c.transform(facing,0,facing*lean-m.cast*.67,-m.length,x,y);
-  c.drawImage(shadow(atlas,cell),-anchor*width,-height,width,height);
+  c.transform(facing,0,facing*lean-m.cast*reach,-m.length,x,y);
+  const breadth=willow?width*.83:width;
+  c.drawImage(shadow(atlas,cell),-anchor*breadth,-height*.951,breadth,height);
   c.restore();
  };
  draw(cal.id,cal.blend??1);
@@ -115,8 +116,8 @@ function paintAmbient(c,w,h,m){
  const evening=m.evening*m.sun,night=m.night;
  // A break in the canopy. Keep the centre open, with shorter moss-green shade
  // in summer and low slanting light in autumn. All edges feather inside the garden.
- wash(c,'#fff4c9',w*(.46+.09*m.cast),h*.44,105,288,m.warmth,-.53*m.cast);
- wash(c,'#eea451',w*.39,h*.32,180,218,evening*.48+m.autumn*m.sun*.24,-.68);
+ wash(c,'#fff4c9',w*(.46-.09*m.cast),h*.44,105,288,m.warmth,-.53*m.cast);
+ wash(c,'#eea451',w*(.5-m.cast*.23),h*.32,180,218,evening*.48+m.autumn*m.sun*.24,-.68);
  wash(c,'#badfed',w*.48,h*.56,124,232,.52*night+.25*m.winter*m.sun,.26);
  wash(c,'#20544b',w*.93,h*.69,109,224,m.summer*(.18+.36*m.sun),.18);
  wash(c,'#723937',w*.88,h*.72,128,210,m.autumn*(.12+.22*m.sun),-.18);
@@ -135,40 +136,98 @@ function ground(sc,c,w,h,s,cal,view,trees){
  m.lite=!!sc.regionalLite;
  frames.set(sc,m);
  ambient(sc,c,w,h,m);
- if(m.lite||m.shade<.01)return;
+ if(m.lite)return;
  // Low sun can project past a map edge. Limit it to the forest even while
  // the camera straddles the lake or the path into the south.
  const region=Forest.World.REGIONS.forest;
  c.save();c.beginPath();
  c.rect(region.x0*w,region.y0*h,(region.x1-region.x0)*w,(region.y1-region.y0)*h);c.clip();
+ // Damp earth fades away from the live rim and the moss. Follow preview
+ // locations rather than painting another fixed garden onto the paper.
+ const damp=(p,pool)=>{
+  if(!garden(p)||!visible(view,p.x,p.y,.36,.18))return;
+  const k=pool?1:sc.objectExpansionPreview?.id===p.id?sc.objectExpansionPreview.scale:Forest.Objects.scale(s,p.id);
+  // The moss sprite's bottom is above its placement point in the terrain atlas.
+  const x=p.x*w,y=p.y*h+(pool?9:-w*.031*k);
+  const side=p.flip?-1:1,green=1-m.winter;
+  wash(c,pool?'#4f7963':'#74743b',x-7*side,y,91*k,30*k,green*.29,-.12*side);
+  wash(c,'#474633',x+5*side,y+4,62*k,13*k,.19,-.05*side);
+  const fern=sc.assets[pool?'fern3':'fern2'];
+  if(!fern||green<.02)return;
+  c.save();c.translate(x,y);c.scale(side*k,k);c.globalAlpha*=.76*green;
+  const fh=59*fern.height/fern.width;
+  c.drawImage(fern,pool?-80:9,-fh*.55,59,fh);
+  c.scale(-1,1);c.drawImage(fern,pool?-67:-9,8-fh*.4,42,fh*.71);
+  c.restore();
+ };
+ const draft=sc.preview&&Forest.objectDrafts(s,sc.preview);
+ for(const p of draft?.springs||Forest.Objects.springs(s))damp(p,true);
+ for(const p of draft?.patches||s.patches)if(Forest.Objects.kindOf(p.id)==='moss')damp(p,false);
+ if(m.shade<.01){c.restore();return;}
  // Two crowns beyond the frame and the actual planted trees use identical wind.
  if(visible(view,.98,.68,.44,.40))
   project(sc,c,m,cal,'zelkova',1.03*w,.52*h,355,252,.51,-1,s,m.shade);
  if(visible(view,.08,.42,.42,.34))
   project(sc,c,m,cal,'cherry',-.085*w,.23*h,321,285,.445,1,s,m.shade*.81);
- let budget=10;
- const T=Forest.Trees;
- for(const tree of trees){
-  if(!garden(tree)||!visible(view,tree.x,tree.y,.7,.36))continue;
-  const d=T.visual(tree);
-  project(sc,c,m,cal,T.kind(tree.id),tree.x*w,tree.y*h,d.width*w,d.height*h,
-    d.anchor,T.direction(tree),s,m.shade*.57*T.coverScale(tree));
-  if(!--budget)break;
- }
+ // Rooted trees use the common pass in drawTreeGround, including in the garden.
  c.restore();
+}
+// Silhouettes stay attached to the feet. A small washed mask is cached per
+// sprite or atlas cell. Only the transform and opacity depend on the sun.
+const silhouettes=new WeakMap();
+function mask(src,rect){
+ let cells=silhouettes.get(src);
+ if(!cells){cells=new Map();silhouettes.set(src,cells);}
+ const id=rect?rect.join(','):'full';
+ let image=cells.get(id);
+ if(image)return image;
+ image=ForestEffects.canvas(108,72);
+ const g=image.getContext('2d');
+ // Paint just once at thumbnail size, with a soft edge in the mask.
+ g.filter='blur(1px)';
+ g.drawImage(src,...(rect||[0,0,src.width,src.height]),0,0,108,72);
+ g.filter='none';
+ g.globalCompositeOperation='source-in';
+ const fade=g.createLinearGradient(0,0,0,72);
+ fade.addColorStop(0,'#62584599');fade.addColorStop(.45,'#584b3ecf');fade.addColorStop(1,'#423d35');
+ g.fillStyle=fade;g.fillRect(0,0,108,72);
+ cells.set(id,image);
+ return image;
+}
+function object(c,light,src,x,y,w,h,anchor,flip,amount,rect,base=1){
+ if(!src||light.direct*amount<.008)return;
+ const reach=.83*light.cast,depth=.13+.20*(1-light.elevation);
+ c.save();c.globalAlpha*=light.direct*amount;
+ c.transform(flip?-1:1,0,-reach,-depth,x,y);
+ c.drawImage(mask(src,rect),-w*anchor,-h*base,w,h);c.restore();
+}
+// A contact wash remains at the feet through the night. This softer shadow
+// belongs only to a grounded friend and never changes its rig or touch mask.
+function foot(c,light,x,y,size){
+ // A low, cool reflection on the paper, broken by a narrow dark contact
+ // at the toes. Both are behind the actor, never around its outline.
+ const moon=light.night*light.clear;
+ if(moon>.03){
+  wash(c,'#c9e4e5',x-size*.14,y-size*.043,size*.67,size*.153,.49*moon,-.12);
+  wash(c,'#2c3742',x+size*.09,y+size*.03,size*.31,size*.072,.61*moon);
+ }
+ if(light.direct<.04)return;
+ const dx=light.cast*size*.48,dy=size*(.08+.11*(1-light.elevation));
+ const a=Math.atan2(dy,dx);
+ wash(c,'#47434b',x+dx*.52,y+dy*.52,Math.hypot(dx,dy)*.75+size*.07,size*.122,light.direct*.52,a);
+ wash(c,'#423b36',x+dx*.08,y+dy*.08,size*.19,size*.052,light.direct*.32);
 }
 function entrance(sc,c,f){
  const m=frames.get(sc);
  if(!m||!garden(f)||Forest.Shelter.isRock(f))return;
- const t=Forest.Shelter.transform(f),x=t.x+Forest.Shelter.sourceX(267,f),y=t.y+240*t.sy;
- const k=1+t.extra/220,warm=m.night+.21*m.evening;
+ const t=Forest.Shelter.transform(f),x=t.x+Forest.Shelter.sourceX(258,f),y=t.y+192*t.sy;
+ const k=1+t.extra/220,warm=m.night+.15*m.evening;
  if(m.night>.01)(m.windows??=[]).push({x,y,k});
  if(warm<.01)return;
  const pulse=.96+.04*Math.sin(m.time*1.8);
- wash(c,'#ffb35a',x,y+12,108*k,78*k,warm*(.73+.19*m.winter));
- wash(c,'#ffdf96',x,y,58*k,42*k,.82*warm*pulse);
- wash(c,'#fff3c9',x,y+5,30*k,14*k,.92*warm*pulse);
- wash(c,'#ffca77',x+13,y+40,86*k,24*k,warm*(.35+.27*m.winter),.20);
+ wash(c,'#ffaf57',x,y,72*k,47*k,warm*(.62+.15*m.winter));
+ wash(c,'#ffdf96',x,y+9*k,50*k,22*k,.68*warm*pulse);
+ wash(c,'#ffca77',x+13*k,y+38*k,90*k,23*k,warm*(.41+.17*m.winter),.15);
 }
 // Only the emitted light survives the night grade. Reproject the saved entrance
 // anchors through the same camera as the world, before fog and UI.
@@ -178,9 +237,9 @@ function over(sc,c){
  for(const a of m.windows){
   const {x,y}=sc.camera.screen({x:a.x/sc.w,y:a.y/sc.h});
   const k=a.k*sc.camera.scale;
-  wash(c,'#ffaf65',x,y,69*k,60*k,m.night*.45);
-  wash(c,'#ffe5a7',x,y,44*k,37*k,m.night*.67);
-  wash(c,'#fff6d8',x,y+4*k,23*k,14*k,m.night*.86);
+  wash(c,'#ffaf65',x,y,62*k,40*k,m.night*.37);
+  wash(c,'#ffe5a7',x-4*k,y+6*k,47*k,22*k,m.night*.54);
+  wash(c,'#fff6d8',x+5*k,y+14*k,36*k,7*k,m.night*.42,-.08);
   if(m.lite)continue;
   for(let i=0;i<6;i++){
    const u=(m.time*.098+i*.381)%1;
@@ -188,14 +247,54 @@ function over(sc,c){
   }
  }
 }
-function backlight(sc,c,pos,direction){
- const m=frames.get(sc);
- if(!m||m.lite||!garden(pos))return;
- // Behind the moving crest in rig coordinates. The real leaf silhouette cuts
- // the light, so no copied outline lags behind a tilt or a blink.
- const x=627-direction*m.cast*270;
- wash(c,'#fff3b1',x,330,690,507,m.warmth*.62+.12*m.sun);
- wash(c,'#ccecff',x,315,672,494,m.night*.46);
+function backlight(sc){
+ if(sc.editing||sc.camera?.overview||sc.camera?.z<.62||sc.inspector)return;
+ const sun=Forest.Environment.solar(sc.state());
+ // Keep the tiny silhouette pass only in close nocturnal views on a
+ // slow frame budget. Distant friends still get the two foot stamps.
+ if(sc.regionalLite&&(sc.camera?.z<1.15||sun.night*sun.clear<.4))return;
+ if(sun.warmth+.33*sun.direct+.30*sun.night*sun.clear<.07)return;
+ return sun;
+}
+// This works in screen coordinates. The side that receives light is
+// independent of the rig's mirror, and the edge follows the current pose.
+const trims=new WeakMap();
+function rim(g,w,h,sun,lite=false){
+ let sheet=trims.get(g);
+ if(!sheet){
+  sheet=ForestEffects.canvas(384,384);trims.set(g,sheet);
+ }
+ const k=sheet.getContext('2d'),cold=clamp(sun.night);
+ k.globalCompositeOperation='source-over';k.clearRect(0,0,w,h);
+ // The sun's cast is zero at night. A separate, higher light catches the
+ // upper left edge of the actual leaves as well as the side of the face.
+ const size=Math.min(w,h),moon=cold*sun.clear;
+ const dx=(sun.cast*.012+moon*.009)*size,dy=size*(.007+.009*sun.elevation+.002*moon);
+ // Lift the painted highlights with the rig's own pigment. Keep the eyes
+ // and leaf veins distinct through the night wash, with no filter on the
+ // world and no change to the actor's alpha or picking silhouette.
+ if(!lite&&moon>.03){
+  k.drawImage(g.canvas,0,0,w,h,0,0,w,h);
+  k.globalCompositeOperation='lighter';k.globalAlpha=.39*moon;
+  k.drawImage(g.canvas,0,0,w,h,0,0,w,h);
+  g.globalCompositeOperation='source-atop';g.globalAlpha=1;
+  g.drawImage(sheet,0,0,w,h,0,0,w,h);
+  k.globalCompositeOperation='source-over';k.globalAlpha=1;k.clearRect(0,0,w,h);
+ }
+ k.drawImage(g.canvas,0,0,w,h,dx,dy,w,h);
+ // Reserve the opaque interior of the silhouette, then tint the narrow
+ // exposed edge. Source-atop leaves the exact original alpha untouched.
+ k.globalCompositeOperation='source-out';
+ // Feet are near 88% of the padded rig. Fade out just above them.
+ const tone=k.createLinearGradient(0,h*.28,0,h*(.80+.09*cold));
+ tone.addColorStop(0,`rgb(${255-13*cold},${242+11*cold},${170+65*cold})`);
+ tone.addColorStop(.59,`rgba(${255-27*cold},${228+21*cold},${155+80*cold},.88)`);
+ tone.addColorStop(1,'#fff0');
+ k.fillStyle=tone;k.fillRect(0,0,w,h);
+ g.globalCompositeOperation='source-atop';
+ g.globalAlpha=clamp(.85*moon+.36*sun.warmth+.21*sun.direct);
+ g.drawImage(sheet,0,0,w,h,0,0,w,h);
+ g.globalAlpha=1;g.globalCompositeOperation='source-over';
 }
 // Match the original ice sheet's calendar blend. A frozen surface must not
 // animate inflow or drinking rings underneath the cracks.
@@ -234,7 +333,7 @@ function reflection(sc,c,s,x,y){
 function air(sc,c,w,h,s,cal,view){
  const m=frames.get(sc);
  if(!m||m.lite||!visible(view,.5,.5,.6,.66))return;
- const angle=m.cast*.89;
+ const angle=-m.cast*.89;
  if(m.warmth>.05){
   const dx=5*Math.sin(m.time*.68)*clamp(m.wind/30);
   wash(c,'#fff1b4',w*.44+dx,h*.35,14,204,.27*m.warmth,angle);
@@ -262,5 +361,5 @@ function air(sc,c,w,h,s,cal,view){
   }
  }
 }
-return {profile,ground,entrance,over,backlight,surfaceState,reflection,air};
+return {profile,object,foot,project,ground,entrance,over,backlight,rim,surfaceState,reflection,air};
 });

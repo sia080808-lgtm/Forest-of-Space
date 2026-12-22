@@ -161,6 +161,42 @@
   c.drawImage(sample,x0,y0,sw,sh,left+x0/sx,top+y0/sy,sw/sx,sh/sy);
  }
 
+ // A still, broken ribbon of deeper pigment follows the channel, leaving a
+ // pale shelf at its edges. Paint it once with the existing paper. Curves,
+ // narrowed reaches and rebuilt player paths all use the live bank normals.
+ function paintPools(c,motion){
+  const {stations,length}=motion;
+  if(length<42)return;
+  c.save();c.clip(motion.mask,'evenodd');
+  const alpha=c.globalAlpha;
+  const wash=col=>{
+   const g=c.createRadialGradient(0,0,0,0,0,1);
+   g.addColorStop(0,col);g.addColorStop(.5,col+'85');g.addColorStop(1,col+'00');
+   return g;
+  };
+  const blue=wash('#145567'),sand=wash('#edda9d'),moss=wash('#28564b');
+  // Each dab tapers into the next with no seam at a segment boundary.
+  const dab=(u,v,w,h,pigment,strength)=>{
+   c.save();c.translate(u,v);c.scale(w,h);c.globalAlpha=alpha*strength;
+   c.fillStyle=pigment;c.fillRect(-1,-1,2,2);c.restore();
+  };
+  for(let d=31;d<length-15;d+=23){
+   const far=currentPoint(stations,d,-1),near=currentPoint(stations,d,1);
+   const rx=(near.x-far.x)*.5,ry=(near.y-far.y)*.5;
+   const breadth=Math.hypot(rx,ry);
+   if(breadth<6)continue;
+   const x=far.x+rx,y=far.y+ry;
+   const wave=Math.sin(d/62)*.53+.47*Math.sin(.4+d/43);
+   const bend=.20*wave-.12,ink=.17+.15*clamp((breadth-15)/20,0,1)+.045*wave;
+   c.save();c.translate(x,y);c.rotate(Math.atan2(-rx,ry));c.scale(1,breadth);
+   dab(0,bend,52,.87,blue,ink);
+   dab(4,.75+wave*.08,37,.21,sand,.16+.09*wave);
+   if(wave>.12)dab(-5,-.76,36,.32,moss,.16+.18*wave);
+   c.restore();
+  }
+  c.restore();
+ }
+
  const grain=n=>{const v=Math.sin(n*127.1+17.3)*43758.5453;return v-Math.floor(v);};
 
  function makeMotion(polygon,sections,w,h){
@@ -460,13 +496,31 @@
   }
  }
 
- function waterMotion(c,motion,paths,view,w,h,time,rain,assets,season,still,eddies){
+ function waterMotion(c,motion,paths,view,w,h,time,rain,assets,season,still,eddies,sun){
   if(paths.freeze>=1)return;
   const {stations,length,clock}=motion,originX=track.x*w,originY=track.y*h;
   const visible=view?{x0:view.x0*w-originX-26,y0:view.y0*h-originY-26,
    x1:view.x1*w-originX+26,y1:view.y1*h-originY+26}:null;
   const offscreen=p=>visible&&(p.x<visible.x0||p.x>visible.x1||p.y<visible.y0||p.y>visible.y1);
   c.save();c.translate(originX,originY);c.clip(paths.liquid,'evenodd');
+  // Use the live liquid clip and world-space bends. The brightest stretch
+  // follows the sun across the stream even when the camera is moving.
+  if(sun&&sun.direct+sun.warmth>.008){
+   const axis=(1.53-1.14*sun.cast)*w-originX;
+   const wet=paths.width*(1-paths.freeze);
+   let next=35;
+   for(const p of stations){
+    if(p.d<next)continue;
+    const n=grain(p.d);
+    next=p.d+54+56*n;
+    if(visible&&(p.x<visible.x0-24||p.x>visible.x1+24||p.y<visible.y0-16||p.y>visible.y1+16))continue;
+    const r=Math.hypot(p.nx,p.ny)/BANK_SPREAD*wet;
+    const falloff=(p.x-axis)/(.51*w);
+    const pulse=still?1:.90+.10*Math.cos(1.8*time+n*17);
+    ForestEffects.waterSun(c,p.x,p.y,Math.min(57,r*2.5),r*1.07,sun,
+     (.22+1.76/(1+falloff*falloff))*pulse*(.76+.24*n));
+   }
+  }
   if(!still)drawCurrent(c,motion,paths,offscreen,time,rain);
   driftingLeaves(c,motion,assets,season,paths,offscreen,still,eddies);
   c.restore();
@@ -776,6 +830,7 @@
      (this.surface.bankSeason!==seasonArt||this.surface.bankFixtures!==g.fixtures))){
     this.paintTile??=paperBlend(watercolor);
     this.surface=makeSurface(this.paintTile,polygon,motion.stations,w,h);
+    if(seasonArt!=='winter')paintPools(this.surface.image.getContext('2d'),motion);
     if(bank){
      const ink=this.surface.image.getContext('2d');
      ink.save();ink.translate(-track.x*w,-track.y*h);
@@ -842,7 +897,8 @@
    }
    const environment=Forest.Environment;
    const rain=environment.precipitation(s,'rain'),season=environment.calendar(s).id;
-   waterMotion(c,motion,paths,view,w,h,time,rain,scene.assets,season,still,motion.eddies);
+   const sun=!scene.editing&&!this.active&&paths.liquid&&environment.solar(s);
+   waterMotion(c,motion,paths,view,w,h,time,rain,scene.assets,season,still,motion.eddies,sun);
    for(const prop of g.fixtures){
     const {x,y}=prop;
     if(this.hidesProp(prop.id))continue;
