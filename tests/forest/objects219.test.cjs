@@ -25,6 +25,25 @@ test('1.3.166 샘터 눈은 추운 겨울에도 녹고, 아주 추우면 멈춘�
  // 가장 빨리 녹는 기온과 그때의 속도는 1.3.165까지와 같다(AC219-03과 같은 분당 6).
  near(rate(70),6);
 });
+test('1.3.172 샘터에 쌓이는 눈의 한도가 담는 물과 같다',()=>{
+ // 고치기 전에는 60(넓히면 90·120)을 담는 샘터에 눈만 36까지 쌓여, 넓혀도 눈은 늘지 않고 겨울 눈이 버려졌다.
+ for(const [lv,cap] of [[1,60],[2,90],[3,120]]){
+  const s=game();s.objects.upgrades.spring.level=lv;O.init(s);s.spring.water=0;s.spring.snowWater=0;
+  s.weather.kind='snow';s.weather.intensity=100;s.weather.transition=0;s.climate.T=5;   // 녹지 않는 추위
+  const before=F.totalWater(s);
+  fixed(s,600,()=>O.resources(s));
+  a.equal(s.spring.capacity,cap);
+  near(s.spring.snowWater,cap);                          // 한도까지 받는다
+  near(F.totalWater(s),before+s.ledger.snow-s.ledger.outflow);   // 넘친 눈은 흘러간 몫으로 적힌다
+  a.ok(s.ledger.outflow>0,'한도를 넘은 눈은 버려진다');
+ }
+ // 한도에 닿은 뒤로는 더 받지 않는다.
+ const s=game();s.spring.water=0;s.spring.snowWater=60;s.weather.kind='snow';s.weather.intensity=100;s.weather.transition=0;s.climate.T=5;
+ const out=s.ledger.outflow;fixed(s,60,()=>O.resources(s));
+ near(s.spring.snowWater,60);near(s.ledger.outflow-out,s.ledger.snow);
+ // 눈이 36을 넘어도 저장 검사를 통과한다(고치기 전에는 거절됐다).
+ const keep=game();keep.spring.snowWater=50;F.valid(keep);
+});
 test('AC219-04 dry active timer queues real rain; offline never advances it',()=>{const s=game();s.environment.dryActiveSeconds=599;s.weather.remaining=240;s.weather.kind='cloud';F.step(s);a.equal(s.environment.rainRescuePending,true);s.weather.remaining=1;F.step(s);a.equal(s.weather.kind,'rain');a.equal(s.weather.intensity,60);const old=s.environment.dryActiveSeconds;F.pause(s,0);F.resume(s,3600000);a.equal(s.environment.dryActiveSeconds,old);});
 test('AC219-05/06 dry moss has exact gradual effects without entry bonus or duplication',()=>{// 1.0: 기분 is folded into 기운, moss gives 기운 +2/min
  const s=game(),p=task(s,'moss','moss');p.energy=40;p.mood=40;O.patch(s,'moss').S=0;const before=F.totalWater(s);fixed(s,180,()=>{O.receive(s,p,[]);});near(p.energy,46);near(p.mood,40);near(F.totalWater(s),before);});
