@@ -663,12 +663,15 @@
   }
  }
 
+ function submergedStone(crossing,i,rise){
+  const depth=1-Math.abs(2*i/(crossing.stones.length-1)-1);
+  return clamp((rise-(.69-.25*depth))/.32,0,1);
+ }
  function crossingStones(c,art,crossing,w,h,rise){
   c.save();
   const alpha=c.globalAlpha;
   for(const [i,p] of crossing.stones.entries()){
-   const depth=1-Math.abs(2*i/(crossing.stones.length-1)-1);
-   const underwater=clamp((rise-(.69-.25*depth))/.32,0,1);
+   const underwater=submergedStone(crossing,i,rise);
    c.globalAlpha=alpha*(1-underwater*.88);
    stone(c,art,p.x*w,p.y*h,p.size,(i%2===1)!==!!crossing.flip);
   }
@@ -723,6 +726,16 @@
   drawCrossing(c,art,prop,w,h,rise){
    const flip=ForestCreekNeighbors.flipped(this.scene.state(),prop.id);
    const {image,dry,box}=crossingLayer(prop,art,flip,w,h,rise);
+   // Shade on the water follows each exposed stone. Never bake the
+   // current light into the reusable crossing or its touch target.
+   const sun=Forest.Environment.solar(this.scene.state());
+   for(const [i,p] of prop.stones.entries()){
+    const exposed=1-submergedStone(prop,i,rise);
+    if(exposed<.01)continue;
+    c.save();c.globalAlpha*=exposed;
+    globalThis.ForestSeasonalLight?.lowStone(c,sun,p.x*w,p.y*h+p.size*.17,p.size,p.size);
+    c.restore();
+   }
    c.drawImage(image,...box);
    this.scene.rememberSprite(c,'stream-crossing',prop.id,dry,box);
   }
@@ -905,6 +918,9 @@
     if(view&&(x+.22<view.x0||x-.22>view.x1||y+.18<view.y0||y-.18>view.y1))continue;
     if(prop.kind==='waterfall'){
      const px=x*w,py=y*h,flip=ForestCreekNeighbors.flipped(s,prop.id);
+     const side=flip?-1:1,light=environment.solar(s);
+     globalThis.ForestSeasonalLight?.lowStone(c,light,px-13*side,py-4,51,51);
+     globalThis.ForestSeasonalLight?.lowStone(c,light,px+14*side,py-5,39,39);
      waterfall(c,art,px,py,time,still,ice,flip);
      scene.rememberPick(c,'creek-prop',prop.id,[px-42,py-39,84,54],
       target=>waterfall(target,art,px,py,time,still,ice,flip));

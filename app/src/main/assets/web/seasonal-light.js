@@ -277,12 +277,99 @@ function mask(src,rect){
  cells.set(id,image);
  return image;
 }
-function object(c,light,src,x,y,w,h,anchor,flip,amount,rect,base=1){
+function object(c,light,src,x,y,w,h,anchor,flip,amount,rect,base=1,slope=0){
  if(!src||light.direct*amount<.008)return;
  const reach=.83*light.cast,depth=.13+.20*(1-light.elevation);
  c.save();c.globalAlpha*=light.direct*amount;
- c.transform(flip?-1:1,0,-reach,-depth,x,y);
+ // A point on the sloped baseline stays fixed. Only height above
+ // that line casts away from the sun, including on a flipped item.
+ const rise=slope*h/w;
+ c.transform((flip?-1:1)+reach*rise,(1+depth)*rise,-reach,-depth,x,y);
  c.drawImage(mask(src,rect),-w*anchor,-h*base,w,h);c.restore();
+}
+// (base, slope) describe the line through the supports in the unmirrored
+// painting, in fractions of the sprite height. The rectangles used to draw
+// the art include transparent margins, and need not end at ground level.
+// Each extra dab is [u,v,rx,ry,opacity] in that same local frame.
+const supports={
+ shelter:[.775,-.235,[[.21,.85,.23,.075,.42],[.84,.698,.18,.064,.43],[.48,.675,.355,.159,.22,-.10]]],
+ rockShelter:[.775,-.025,[[.23,.795,.19,.075,.42],[.73,.778,.22,.071,.43]]],
+ arch:[.954,0,[[.401,.959,.13,.048,.58],[.732,.954,.11,.047,.58]]],
+ 'fortress-wall':[.813,-.46,[[.31,.955,.27,.075,.37],[.74,.72,.15,.063,.29]]],
+ 'fortress-steps':[.88,-.25,[[.36,.965,.32,.083,.37]]],
+ 'bamboo-rock-bench':[.926,.055,[[.251,.938,.053,.033,.6],[.719,.981,.072,.035,.59],
+  [.46,.855,.38,.143,.35],[.356,.883,.067,.028,.77],[.617,.919,.06,.028,.78]]],
+ 'bamboo-leaf-eaves':[.895,.17,[
+  [.125,.857,.072,.041,.87],[.75,.985,.083,.046,.92],[.225,.789,.06,.04,.72],[.884,.854,.06,.04,.62],
+  [.319,.801,.049,.031,.87],[.635,.871,.047,.033,.9],[.353,.898,.124,.041,.68],[.494,.956,.101,.038,.66],
+  [.491,.783,.427,.165,.36,.116]
+ ]],
+ bambooSpring:[.76,-.57,[[.795,.538,.193,.095,.45],[.26,.926,.289,.119,.51],[.55,.736,.16,.117,.36]]],
+ spring:[.83,0,[[.5,.80,.48,.132,.34]]],
+ shelf:[.71,-.16,[[.32,.728,.32,.146,.3]]],
+ rock:[.69,0],crevice:[.67,0],moss:[.674,0],
+ 'bamboo-decor-platform':[.826,.12],'bamboo-decor-log-seat':[.826,.124],
+ 'meadow-decor-stone-bench':[.802,-.34],'meadow-decor-wood-platform':[.818,-.22],
+ 'meadow-decor-thatch-shelter':[.862,.032,[
+  [.169,.879,.081,.041,.82],[.665,.945,.077,.033,.52],[.848,.741,.072,.041,.66],
+  [.349,.847,.078,.034,.69],[.574,.878,.079,.032,.72],[.664,.953,.046,.016,.42],[.46,.816,.261,.069,.25]
+ ]],
+ 'meadow-decor-wind-pennant':[.955,0],'meadow-decor-star-lantern':[.935,0],
+ 'meadow-decor-cairn':[.909,0],decor:[.874,0]
+};
+const contacts=new WeakMap();
+function contactMask(src,cell,kind,line){
+ let slots=contacts.get(src);
+ if(!slots){slots=new Map();contacts.set(src,slots);}
+ const key=cell?kind+':'+cell.join(','):kind;
+ if(slots.has(key))return slots.get(key);
+ // One padded ink stamp per immutable sprite cell. Avoid pixel readback,
+ // and never cache a position, orientation, camera scale or solar phase.
+ const [base,slope,dabs]=line,tile=ForestEffects.canvas(176,112),g=tile.getContext('2d');
+ g.translate(8,8);
+ g.filter='blur(1.8px)';
+ g.drawImage(src,...(cell||[0,0,src.width,src.height]),0,.82,160,96);
+ g.filter='none';
+ // Only the lower rim touches the ground. Keep roof edges and the open
+ // centre of the stone gate clear even in moonlight.
+ g.globalCompositeOperation='source-in';
+ const low=kind==='shelf'||kind==='bambooSpring'||kind.startsWith('fortress-');
+ const fade=g.createLinearGradient(0,96*(base-(low?.36:.21)),0,96*(base-.023));
+ // A painted floor must not stamp a second hard edge across the entrance.
+ const floor=kind==='shelter'||kind==='bamboo-rock-bench'||kind==='bamboo-leaf-eaves'||kind==='meadow-decor-thatch-shelter';
+ fade.addColorStop(0,'#473a2e00');fade.addColorStop(1,floor?'#493f3140':'#493f31b3');
+ g.save();g.transform(1,slope*96/160,0,1,0,-slope*48);
+ g.fillStyle=fade;g.fillRect(-8,-50,176,200);g.restore();
+ g.globalCompositeOperation='source-over';
+ if(dabs)for(const [u,v,rx,ry,a,angle] of dabs)wash(g,'#42382a',160*u,96*v,160*rx,96*ry,a,angle);
+ slots.set(key,tile);return tile;
+}
+// Low stones share a soft brush. In water the caller scales the whole
+// pass with submersion, keeping the dry picking mask unchanged.
+function lowStone(c,light,x,y,w,h){
+ wash(c,'#403d33',x,y,w*.386,h*.082,.36);
+ const dx=light.cast*h*.21;
+ if(light.direct>.008)wash(c,'#434137',x+dx,y+h*.045,w*.40,h*.103,.23*light.direct);
+}
+function grounded(c,light,src,bounds,flip,kind,amount=0,cell=null,anchor=.5){
+ if(!src)return;
+ const [x,y,w,h]=bounds,line=supports[kind]??supports.decor;
+ const [base,slope]=line,face=flip?-1:1;
+ const cx=x+w*(anchor+face*(.5-anchor)),cy=y+h*base;
+ // A roof is open underneath. Compressing the entire painted interior
+ // projects a sharp grey bar. Use a soft penumbra behind the post marks.
+ if(kind==='shelter'||kind==='meadow-decor-thatch-shelter'){
+  const hut=kind==='shelter',reach=light.cast*h*(hut?.31:.36);
+  const depth=(1-light.elevation)*h*.105;
+  wash(c,'#514638',cx+reach,cy+depth-h*(hut?.08:.032),
+   w*.465,h*(hut?.149:.117)+depth*.42,light.direct*amount*(hut?1.17:.59),Math.atan(face*slope*h/w));
+ }else object(c,light,src,cx,cy,w,h,.5,flip,amount,cell,base,slope);
+ c.save();
+ c.translate(cx,y);c.scale(face,1);
+ const delicate=kind==='spring'||kind==='moss'||kind==='rock'||kind==='crevice'||kind==='shelf';
+ c.globalAlpha*=(delicate?.42:.62)+.12*light.direct;
+ c.drawImage(contactMask(src,cell,kind,line),-w*.55,-h/12,1.1*w,h*7/6);
+ c.restore();
 }
 // A contact wash remains at the feet through the night. This softer shadow
 // belongs only to a grounded friend and never changes its rig or touch mask.
@@ -444,5 +531,5 @@ function air(sc,c,w,h,s,cal,view){
   }
  }
 }
-return {profile,object,foot,treeFoot,treeContact,project,ground,entrance,over,backlight,rim,surfaceState,reflection,air};
+return {profile,object,grounded,lowStone,foot,treeFoot,treeContact,project,ground,entrance,over,backlight,rim,surfaceState,reflection,air};
 });
