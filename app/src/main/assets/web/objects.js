@@ -128,7 +128,13 @@ function springWater(s){
  const E=dep('environment');if(s.objects.lastResourceTick===s.worldTick)return;
  const rain=12/60*E.precipitation(s,'rain')*3,snow=12/60*E.precipitation(s,'snow')*3;
  for(const z of springs(s)){
- s.ledger.rain+=rain;s.ledger.snow+=snow;const snowIn=Math.min(snow,36-z.snowWater);z.snowWater+=snowIn;s.ledger.outflow+=snow-snowIn;
+ /* 1.3.172: 샘터에 쌓이는 눈의 한도가 36으로 박혀 있었다. 담는 물은 60(넓히면 90·120)인데 눈만 따로 놀아서,
+    샘터를 넓혀도 눈은 늘지 않았고 겨울에 내린 눈의 3분의 1이 그냥 버려졌다(측정: 서늘한 겨울 한 철에 208 중 70).
+    친구는 물이 한 모금보다 적으면 쌓인 눈을 먹으므로(1.3.74), 눈을 더 받아 두면 녹기를 기다리지 않고 그 눈으로
+    버틴다. 한도를 담는 물과 같게 했다. 녹는 속도는 그대로여서 겨울 눈이 천천히 녹는 성질은 바뀌지 않는다.
+    측정(친구 여섯·기후 셋 × 3시드, 겨울 한 철): 서늘한 겨울 목마름 5.4 → 3.4%, 온화한 겨울 2.1 → 0.5%,
+    버려진 눈 70 → 45. */
+ s.ledger.rain+=rain;s.ledger.snow+=snow;const snowIn=Math.min(snow,z.capacity-z.snowWater);z.snowWater+=snowIn;s.ledger.outflow+=snow-snowIn;
  /* 1.3.166 (user: "샘터 눈 안 녹는 거 고쳐"): 샘터 눈은 기온 30을 넘어야 녹았다. 겨울 기온이 27(온화한 숲)이나
     20(서늘한 숲)인 해에는 한 방울도 녹지 않아, 눈이 쌓이기만 하고 샘터는 비어 보였다(측정: 겨울 한 철에 내린 눈
     1,633~2,232 중 샘터에 머문 것이 평균 11.9~17.3, 물은 4.5~7.2). 샘터는 돌 웅덩이에 물이 고여 그 아래가 얼지
@@ -3151,11 +3157,11 @@ function validate(s){
  const copies=st?.springCopies;
  if(copies!==undefined&&(!Array.isArray(copies)||copies.length>2||new Set(copies.map(z=>z?.id)).size!==copies.length||
   copies.some(z=>!z||!['spring-2','spring-3'].includes(z.id))))throw Error('샘터 추가 기록을 확인해 주세요.');
- if(springs(s).some(z=>z.capacity!==capacity(s,'spring')||!f(z.water,z.capacity+eps)||!f(z.snowWater,36+eps))||
+ if(springs(s).some(z=>z.capacity!==capacity(s,'spring')||!f(z.water,z.capacity+eps)||!f(z.snowWater,z.capacity+eps))||
   [...patchesOf(s,'moss'),...((st?.stored||[]).filter(z=>kindOf(z.id)==='moss'))].some(z=>z.cap!==capacity(s,'moss')))throw Error('오브젝트 용량 기록을 확인해 주세요.');
  if(!st||st.version!==1||!Number.isSafeInteger(st.nextSession)||st.nextSession<1||!Number.isInteger(st.dayIndex)||!f(st.dayIndex)||!f(st.arrivedToday,st.dayQuota+eps)||!daily.includes(st.dayQuota)||!f(st.playBoostUntil)||!f(st.decomposedTotal))throw Error('오브젝트 순환 기록을 확인해 주세요.');
  for(const [id,m]of Object.entries(st.upgrades)){if(!capacities[id]||![1,2,3].includes(m.level)||![1,2,3].includes(m.unlocked)||m.unlocked<m.level||!f(m.useSeconds)||!f(m.stageUseSeconds)||!f(m.pressureSeconds,10)||typeof m.pressureEvidence!=='boolean')throw Error('확장 기록을 확인해 주세요.');}
- if(Object.keys(st.upgrades).length!==3||!f(st.ledger.leafInput)||!f(st.ledger.absorbed)||!f(s.spring.water,s.spring.capacity+eps)||!f(s.spring.snowWater,36+eps))throw Error('자원 원장을 확인해 주세요.');
+ if(Object.keys(st.upgrades).length!==3||!f(st.ledger.leafInput)||!f(st.ledger.absorbed)||!f(s.spring.water,s.spring.capacity+eps)||!f(s.spring.snowWater,s.spring.capacity+eps))throw Error('자원 원장을 확인해 주세요.');
  if(st.litter)dep('litter').validate(s);if(st.creatures)(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).validate(s);else{const total=storedLeaf(s);if(total>litterCap(s)+(st.overflow||0)+1e-6)throw Error('낙엽 저장량이 용량을 초과했어요.');}
  for(const p of s.individuals){const w=p.walkPlan;if(w!==undefined&&!(w&&Number.isFinite(w.tx)&&Number.isFinite(w.ty)&&Number.isFinite(w.at)&&typeof w.legacy==='boolean'&&Array.isArray(w.pts)&&w.pts.length<=64&&(w.pts.length||Number.isFinite(w.fx)&&Number.isFinite(w.fy))&&w.pts.every(q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y))))throw Error('친구 길 기록을 확인해 주세요.');}
  if(st.meadowMeals!==undefined){
