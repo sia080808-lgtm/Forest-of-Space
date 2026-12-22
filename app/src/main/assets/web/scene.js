@@ -3748,7 +3748,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const windModule=globalThis.ForestTreeWind,art=globalThis.ForestSeasonArt;
   const compact=this.camera.overview||this.camera.z<.58;
   const phases=art?.treeFrames(cal,t.id,art.snow(s),cal?.id==='spring'?art.springBloom(s):1);
-  const staged=phases&&art.treeInk(phases);
+  // Cherry sheets share a registered root. Composite them into a single tile
+  // before bending, so the new leaves develop through the seasonal blend.
+  const changingCherry=type==='cherry'&&phases?.length>1&&
+   art.treeOutline(phases[0][0])!==art.treeOutline(phases[1][0]);
+  const staged=changingCherry?phases:phases&&art.treeInk(phases);
   const slot=id=>Math.max(0,Forest.Environment.SEASONS.indexOf(id));
   const layers=staged??(cal?.blend<1?[[['main',slot(cal.prev)],1-cal.blend],[['main',slot(cal.id)],cal.blend]]:
    [[['main',slot(cal?.id)],1]]);
@@ -3795,7 +3799,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const sharedBranches=staged&&art.treeOutline(strongest[0])===3;
   const canWarp=wind&&windModule.band(wind.wind)>=28&&typeof Worker==='function'&&typeof createImageBitmap==='function';
   let crownBreeze=breeze;
-  if(sharedBranches&&(wind||layers.length>1)){
+  if(changingCherry||sharedBranches&&(wind||layers.length>1)){
    // Bend the already composited branches and leaves together at every bloom or snow weight.
    const image=this.treeBlendTile(name,atlas,layers,compact);
    const shear=wind?windModule.distantShear({...wind,cell:3}):0;
@@ -4017,8 +4021,20 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    if(!overlapsView(view,t.x-.12,t.y-.04,t.x+.12,t.y+.025))continue;
    const rootX=x,rootW=trunk.rx*w*1.19*maturity,rootH=trunk.ry*h*.53*maturity;
-   c.save();c.globalAlpha*=.075+.075*contrast;
-   c.drawImage(this.treeRootWash(t.id,seed),rootX-rootW,y-rootH,rootW*2,rootH*2);
+   const rootInk=this.treeRootWash(t.id,seed);
+   c.save();
+   if(type==='cherry'&&maturity===1){
+    // The fine trunk occupies very little of the downsampled shadow.
+    // Bridge the short gap which shows in the pale clearing at noon.
+    const wide=shape.width*w*.144,deep=shape.height*h*.074;
+    c.globalAlpha*=.21+.22*contrast;
+    c.drawImage(rootInk,x-wide,y-deep*1.21,wide*2,deep*2.32);
+    c.globalAlpha*=.57;
+    c.drawImage(rootInk,x-wide*1.31+solar.cast*deep,y-deep*.50,wide*2.62,deep*2.43);
+   }else{
+    c.globalAlpha*=.075+.075*contrast;
+    c.drawImage(rootInk,rootX-rootW,y-rootH,rootW*2,rootH*2);
+   }
    c.restore();
    if(maturity===1&&leaves>.2&&type!=='willow'&&Forest.World.inside(s,t,Forest.World.REGIONS.south)){
     const grass=this.sa('fern4');
@@ -5712,6 +5728,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const W=Forest.World,reedCover=W.areaOpen(s,'lakeshore')&&(cal?.id==='spring'||seasonAmount(cal,'winter')>0||W.iceState(s).amount>0);
   this.drawFloor(c,w,h,trees,cal,view,fish,reedCover,reedLayers);
   this.drawOuterLand(c,w,h,s,cal,view,false);
+  globalThis.ForestRegionalArt?.south?.terrain?.(this,c,w,h,s,cal,view);
   const groveLayers=meadowLayers??[];
   let groundDecor=[];
   if(W.areaOpen(s,'lower')){

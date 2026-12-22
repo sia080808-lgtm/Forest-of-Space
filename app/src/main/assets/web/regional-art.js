@@ -985,61 +985,135 @@ return Object.freeze({
    c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha*=clamp(alpha);
    c.drawImage(im,-width/2,-height/2,width,height);c.restore();
   }
-  // Fine ground follows planted cherry trees. A few reusable strokes are
-  // shared even when the player moves every tree in the same frame.
-  // A spring bank is a brush, not a fixed hillside. Build two irregular
-  // profiles once per pack. Each root pair chooses its own slope and span.
-  function slopes(G,data){
-   if(data.slopes)return data.slopes;
-   const {sage,shade,rose,light}=data;
-   return data.slopes=[0,1,2].map(k=>{
-    const tile=canvas(672,300),g=tile.getContext('2d');
-    // Mix adjacent salts before sampling. Sequential salts visibly line
-    // up the blade angles and turn the clumps into mechanical rows.
-    const seed=i=>{const x=Math.sin(75.439*i+134.8*k)*48372.684;return x-Math.floor(x);};
-    const hill=u=>144+27*Math.sin(u*7+1.8*k)+11*Math.cos(13*u-2*k);
-    const broken=u=>ease(1.26-2.72*Math.abs(u-.5))*(.63+.27*Math.sin(u*19+k)+.1*Math.cos(u*52));
-    // Damp ink under the tufts, with pale gaps where the soil shows through.
-    for(let i=0;i<25;i++){
-     const u=.1+.8*seed(i+40),x=672*u,y=hill(u)+88*(seed(i+5)-.5),a=broken(u);
-     const turn=.22*Math.cos(u*7+1.8*k);
-     stamp(g,sage,x,y,133+143*seed(i+88),.18*a,turn,.67);
-     stamp(g,i%3?shade:rose,x-9,y+10,73+76*seed(240+i),.16*a,turn,.26);
-     stamp(g,light,x+7,y-16,89+112*seed(i+81),.22*a,turn,.35);
+  // Irregular sweeps in world space. The gaps run downhill from the garden
+  // to the ford. The eastern return stops short of the lake's waterline.
+  // Each entry specifies centre, width in garden pixels, tilt, depth and ink.
+  const banks=[
+   [.03,1.17,241,.05,.85,.50],[.23,1.31,263,.37,1.31,.83],
+   [.84,1.14,224,-.23,.74,.50],[.99,1.29,291,-.11,.83,.67],
+   [.13,1.58,444,-.12,1.18,.97],[.48,1.72,293,.08,.91,.79],
+   [.29,1.92,225,.35,.72,.59],[.74,2.06,370,.17,.86,.88],
+   [1.26,1.56,394,.17,1.15,.91],[1.68,1.45,304,-.11,.64,.50],
+   [2.11,1.65,310,-.15,1.19,.93],[1.40,1.77,235,-.39,.9,.51],
+   [1.71,2.17,326,-.14,.79,.68],[2.28,1.98,367,-.07,1.19,.80],
+   [2.73,1.35,360,.19,.68,.55],[3.02,1.61,400,.21,1.2,.95],
+   [2.87,1.75,213,-.22,.72,.59],[3.10,2.19,363,.28,.95,.71]
+  ];
+  const palette={
+   spring:['#91a967','#536549','#fcdf9c','#d08b78'],
+   summer:['#638651','#284f43','#e3d578','#829a49'],
+   autumn:['#b79758','#816243','#f9d18c','#ac4726'],
+   winter:['#a5ada4','#59696c','#f7f6e7','#998369']
+  };
+  const floors=new WeakMap(),north=.82,end=2.47;
+  function paintLand(G,season,w,h){
+   const r=Forest.World.REGIONS.south;
+   const tile=canvas(Math.ceil((r.x1-r.x0)*w),Math.ceil((end-north)*h));
+   const c=tile.getContext('2d');
+   const winter=season==='winter',summer=season==='summer',autumn=season==='autumn';
+   const [leaf,shadow,light,rust]=palette[season];
+   const terrain=G['terrain_'+season]||G.terrain;
+   // Scale the source once. Hundreds of small tufts can then be sampled
+   // from a handful of brushes instead of the full-resolution fern sheets.
+   const ferns=Array.from({length:5},(_,i)=>{
+    const key='fern'+(i+1),im=G[key+'_'+season]||G[key];
+    if(!im)return null;
+    const thumb=canvas(132,Math.round(132*im.height/im.width));
+    const g=thumb.getContext('2d');
+    g.drawImage(im,0,0,thumb.width,thumb.height);
+    if(summer){
+     g.globalCompositeOperation='source-atop';g.fillStyle='#28644690';g.fillRect(0,0,thumb.width,thumb.height);
     }
-    // Splayed leaves and dry-brush marks in clusters. Nestle wildflowers
-    // into the base of the taller fronds.
-    const dot=(x,y,r,h,color,opacity,turn)=>{
-     g.fillStyle=color;g.globalAlpha=clamp(opacity);
-     g.beginPath();g.ellipse(x,y,r,h,turn,0,Math.PI*2);g.fill();g.globalAlpha=1;
-    };
-    for(let i=0;i<31;i++){
-     const u=.12+.76*seed(314+i),x=672*u,y=hill(u)+(seed(567+i)-.49)*128;
-     const a=ease(broken(u)*1.58),n=i*137,v=.47+.84*seed(n+23);
-     if(a<.025)continue;
-     const fern=1+Math.floor(5*seed(n+89));
-     const sprig=G['fern'+fern+'_spring']||G['fern'+fern];
-     stamp(g,sprig,x-7,y-v*12,98*v,a,-.24);
-     stamp(g,sprig,x+5,y-v*14,109*v,a,.2);
-     stamp(g,shade,x,y+4,v*62,.27*a,-.06,.27);
-     for(let j=0;j<14;j++){
-      const q=n+j*6,bx=x+v*(seed(q+1)-.5)*48,by=y+14*(seed(q+2)-.55);
-      const length=(5+seed(q+3)*17)*v,lean=(seed(q+4)-.37)*2.1;
-      const dx=length*lean,dy=length*(1-.42*Math.abs(lean));
-      const ink=j%4===0?'#eee4aa':j%3===0?'#798052':j%2?'#375a4d':'#5b702f';
-      g.fillStyle=ink;g.globalAlpha=a*(.30+.37*seed(q+5));g.beginPath();g.moveTo(bx,by);
-      g.quadraticCurveTo(bx+dx*.18,by-dy*.89,bx+dx,by-dy);
-      g.quadraticCurveTo(bx+dx*.31+2.2*v,by-dy*.74,bx+1.1*v,by);g.fill();g.globalAlpha=1;
-      if(j%4===1)dot(bx+dx,by-dy,3.2*v,1.7*v,'#fff4c5',a*.90,lean);
-      if(j%2===0)dot(bx+dx,by+6,2+v*3,.8*v,ink,.32*a,-.11);
-     }
-     if(i%4===1){
-      stamp(g,G['prop_bloom-'+(i%3+1)],x-8,y-23*v,55*v,a,-.12);
-      stamp(g,G['prop_bloom-'+((i+1)%3+1)],x+9,y-14*v,38*v,a*.84,.24);
-     }
-    }
-    return tile;
+    return thumb;
    });
+   const tints=palette[season].map(color=>{
+    const brush=canvas(96,96),g=brush.getContext('2d');
+    const gradient=g.createRadialGradient(48,48,0,48,48,48);
+    gradient.addColorStop(0,color);gradient.addColorStop(.48,color+'96');gradient.addColorStop(1,color+'00');
+    g.fillStyle=gradient;g.fillRect(0,0,96,96);
+    return brush;
+   });
+   c.translate(-r.x0*w,-north*h);
+   // Keep clumps on the same knolls in all seasons. No simulation RNG.
+   for(const [k,[x,y,width,angle,depth,weight]] of banks.entries()){
+    const rand=i=>{const v=Math.sin(75.439*i+134.8*k+23.14)*48372.684;return v-Math.floor(v);};
+    c.save();c.translate(x*w,y*h);c.rotate(angle);c.scale(1,depth);
+    const a=weight*(winter?.78:autumn?.77:summer?1.01:1);
+    stamp(c,tints[0],0,3,width*1.59,.18*a,0,.61);
+    stamp(c,tints[1],-width*.08,14,width*1.33,.11*a,.04,.56);
+    stamp(c,tints[2],width*.11,-18,width*1.22,.17*a,-.05,.52);
+    for(let i=0;i<12;i++){
+     const n=i*71,u=rand(n)-.5;
+     const px=u*width,py=27*Math.sin(9*u+k*1.5)+(rand(n+2)-.5)*109;
+     const strength=a*ease(1.38-2.56*Math.abs(u)),size=(.66+.60*rand(n+3))*Math.min(1,width/350);
+     const direction=.31*Math.sin(6*u+k);
+     stamp(c,tints[i%4===0?3:0],px,py,153*size,.24*strength,direction,.69);
+     stamp(c,tints[1],px-6,py+6,105*size,.24*strength,direction,.36);
+     stamp(c,tints[2],px+7,py-13,106*size,.22*strength,direction,.41);
+     for(let j=0;j<2;j++){
+      const v=n+7*j+4,scale=size*(.63+rand(v)*.57);
+      const dx=px+(rand(v+1)-.5)*75,dy=py+(rand(v+2)-.5)*31;
+      stamp(c,ferns[(k+i+j)%5],dx,dy-scale*8,(summer?89:78)*scale,.96*strength,
+       -.77*angle+(rand(v+3)-.5)*.48);
+     }
+     if(terrain&&i%4===1){
+      // A few tiny lichen patches. Subordinate to the real, selectable moss.
+      const dw=38*size,tw=terrain.width/3,th=terrain.height/2;
+      c.globalAlpha=clamp(.75*strength);
+      c.drawImage(terrain,tw,0,tw,th,px-.45*dw,py-.68*dw,dw,.81*dw);
+      c.globalAlpha=1;
+     }
+     // Flecks of dry brush interrupt the smooth wash at each root.
+     for(let j=0;j<7;j++){
+      const v=n+26+j*4,bx=px+(rand(v)-.5)*61*size,by=py+(rand(v+1)-.5)*15;
+      const rise=size*(3+rand(v+2)*10)*(winter?.55:1),lean=rise*(rand(v+3)-.36)*1.19;
+      c.fillStyle=j%4===0?light:j%3===0?rust:j%2?leaf:shadow;
+      c.globalAlpha=clamp(strength*(j%4===0?.77:.60));
+      c.beginPath();c.moveTo(bx,by);
+      c.quadraticCurveTo(bx+lean*.25,by-rise*.76,bx+lean,by-rise);
+      c.quadraticCurveTo(bx+lean*.27+2*size,by-rise*.64,bx+size,by);c.fill();
+      c.globalAlpha=1;
+     }
+     if(autumn&&i%2===0){
+      stamp(c,G['prop_maple-'+(1+k%2)],px+11,py+8,22*size,1.19*strength,direction,.72);
+      stamp(c,G['prop_ginkgo-'+(1+(i>>1)%2)],px-7,py+10,14*size,1.07*strength,-direction,.62);
+     }
+    }
+    c.restore();
+   }
+   // Fade the outermost glaze before the cached rectangle ends.
+   c.setTransform(1,0,0,1,0,0);
+   const edge=c.createLinearGradient(0,0,0,tile.height);
+   edge.addColorStop(0,'#fff0');edge.addColorStop(.13,'#fff');
+   edge.addColorStop(.89,'#fff');edge.addColorStop(1,'#fff0');
+   c.globalCompositeOperation='destination-in';c.fillStyle=edge;c.fillRect(0,0,tile.width,tile.height);
+   return tile;
+  }
+  function terrain(sc,c,w,h,s,cal,view){
+   const r=Forest.World.REGIONS.south;
+   if(!cal||!Forest.World.areaOpen(s,'south')||view&&(view.y1<north||view.y0>end||view.x1<r.x0||view.x0>r.x1))return;
+   const G=sc.assets;
+   let cache=floors.get(G);
+   if(!cache||cache.w!==w||cache.h!==h){cache={w,h};floors.set(G,cache);}
+   // Two surfaces only during the seasonal dissolve. This is painted below
+   // the editable water, the snow layer, tracks, foliage and movable objects.
+   const mix=ease(cal.blend??1);
+   if(cache.id!==cal.id){
+    cache.last=cache.id===cal.prev?cache.current:null;
+    cache.current=null;cache.id=cal.id;
+   }
+   const alpha=c.globalAlpha;
+   if(mix<1){
+    cache.last??=paintLand(G,cal.prev,w,h);
+    c.globalAlpha=alpha*(1-mix);
+    c.drawImage(cache.last,r.x0*w,north*h);
+   }else cache.last=null;
+   if(mix>0){
+    cache.current??=paintLand(G,cal.id,w,h);
+    c.globalAlpha=alpha*mix;
+    c.drawImage(cache.current,r.x0*w,north*h);
+   }
+   c.globalAlpha=alpha;
   }
   function cherryBank(G,data){
    if(data.banks)return data.banks;
@@ -1141,12 +1215,10 @@ return Object.freeze({
    return ease(cal.blend??1)*ease((span-cal.into)/430)*ForestSeasonArt.springBloom(s);
   }
   function ground(sc,c,w,h,s,cal,view,trees,creekWaterPath){
-   if(view.y1<1.22||view.y0>2.75||cal?.id!=='spring'||sc.editing||sc.camera?.overview)return;
+   if(view.y1<1.04||view.y0>2.91||cal?.id!=='spring')return;
    const open=spring(s,cal);if(!(open>.005))return;
    const G=sc.assets,{warmth,direct:sun,cast}=Forest.Environment.solar(s);
-   // A neighbouring tree can be outside the view while its closest bank
-   // is still visible. Cull each brush before saving canvas state. The
-   // half-diagonal is conservative for every rotation, including tall light.
+   // Only the local root and shelter accents follow their objects.
    const x0=view.x0*w,x1=view.x1*w,y0=view.y0*h,y1=view.y1*h;
    function dab(im,x,y,width,alpha,angle=0,sy=1){
     if(!im||alpha<.004)return;
@@ -1169,56 +1241,8 @@ return Object.freeze({
     dab(light,x-68*k*cast,y-145*k,75*k,.54*warmth*open,.24,1.82);
     dab(light,x-47*k*cast,y+29*k,162*k,.45*sun*open,-.22,.31);
    }
-   const fallen=ForestSeasonArt.style(cal,'petals')*ForestSeasonArt.springPetals(s);
+   const fallen=sc.regionalLite||sc.camera?.overview?0:ForestSeasonArt.style(cal,'petals')*ForestSeasonArt.springPetals(s);
    const T=Forest.Trees;
-   // The nearest flowering neighbour on the right gets one broken trail
-   // of ground cover. Both ends are drawn from the current live layout.
-   for(const t of trees){
-    if(!south(t)||!T.blossoms(t)||!visible(t,view,1.84,1.12))continue;
-    let peer=null,dist=422;
-    for(const u of trees){
-     if(u.x<=t.x||!south(u)||!T.blossoms(u))continue;
-     const d=Math.hypot((u.x-t.x)*w,(u.y-t.y)*h);
-     if(d<dist){peer=u;dist=d;}
-    }
-    if(!peer||dist<92)continue;
-    const a=open*ease((422-dist)/150)*Math.min(T.blossoms(t),T.blossoms(peer));
-    if(a<.01)continue;
-    const data=prepare(G);
-    const {fringe,petals}=cherryBank(G,data)[T.number(t.id)%3];
-    const cx=(t.x+peer.x)*w/2,cy=(t.y+peer.y)*h/2;
-    const angle=Math.atan2((peer.y-t.y)*h,(peer.x-t.x)*w);
-    const breadth=dist+84;
-    // Stagger the sweeps down either side of the open paper. A narrow grove
-    // leaves a smaller footprint. The lower reach recedes at the stream.
-    const depth=Math.min(275,dist,Math.max(0,(Forest.World.REGIONS.south.y1*h-cy)/2.14));
-    const cover=a*ease((depth-65)/95);
-    if(cover>.01){
-     const hills=slopes(G,data),key=T.number(t.id)%3,d=depth;
-     const left=cx-d*.56,right=cx+d*.47,low=cy+d*(1.01+.15*key);
-     const fall=Math.sqrt(fallen)*cover;
-     const rear=Math.min(d*.52,(cy-Forest.World.REGIONS.south.y0*h)*.56);
-     if(rear>38){
-      // Sparse receding growth behind the trunks. Fade before the upper
-      // limit rather than clipping a straight edge across the paper.
-      const distant=cover*ease((rear-38)/60);
-      dab(data.sage,right,cy-rear,d*2.5,.19*distant,-.16,.37);
-      dab(hills[(key+2)%3],right,cy-rear,d*1.85,.51*distant,-.22,.74);
-      dab(hills[(key+1)%3],left-d*.35,cy-rear*.91,d*1.42,.39*distant,.08,.83);
-     }
-     dab(data.sage,cx,cy+d*.51,d*3.55,.15*cover,.13,.77);
-     dab(data.rose,cx+d*.29,cy+d*.63,d*2.68,.18*cover,-.26,.47);
-     dab(data.light,cx-d*.07-cast*d*.22,cy+d*.95,d*1.77,(.36*sun+.35*warmth)*cover,-.41,.68);
-     dab(hills[key],left,cy+.41*d,d*1.99,.82*cover,.19,.92);
-     dab(petals,left+d*.17,cy+.54*d,d*1.61,fall,-.12,1.07);
-     dab(hills[(key+1)%3],right,low,d*1.96,.89*cover,-.15,1.11);
-     dab(data.scatter,right-.28*d,low+.06*d,d*1.24,fall,-.38);
-     dab(hills[(key+2)%3],left+d*.06,cy+d*1.47,d*2.06,.82*cover,-.17,1.04);
-     dab(petals,left+.31*d,cy+d*1.36,d*1.83,fall,.22,1.26);
-    }
-    dab(fringe,cx,cy+7,breadth,.92*a,angle,.96);
-    dab(petals,cx,cy+14,breadth,Math.sqrt(fallen)*a,angle,.94);
-   }
    for(const t of trees){
     if(!south(t)||!visible(t,view,.87,.44))continue;
     const flowers=T.blossoms(t);if(!flowers)continue;
@@ -1226,12 +1250,12 @@ return Object.freeze({
     const idx=T.number(t.id),r=ForestSeasonArt.seed(t.id,4);
     const {fringe,petals}=cherryBank(G,data)[(idx+2)%3];
     const tip=(idx%2?1:-1)*(r+.55),angle=.13*tip;
-    dab(fringe,x+span*.24*tip,y+4,span*2.04,.96*open,angle,1.13);
-    dab(petals,x+span*.16*tip,y+14,span*2.1,Math.sqrt(fallen)*flowers*open,angle,.96);
+    dab(fringe,x+span*.24*tip,y+4,span*1.48,.86*open,angle,1.13);
+    dab(petals,x+span*.16*tip,y+14,span*1.61,Math.sqrt(fallen)*flowers*open,angle,.96);
     if(warmth>.01)dab(light,x-span*.36*cast,y-span*.23,span*.94,
      warmth*open*flowers*.39,.28*cast,.83);
     dab(rose,x,y-span*.48,span*1.53,.18*flowers*open,0,.86);
-    dab(scatter,x+span*.15*tip,y+30,span*1.92,Math.sqrt(fallen)*flowers*open,angle);
+    dab(scatter,x+span*.15*tip,y+30,span*1.57,Math.sqrt(fallen)*flowers*open,angle);
     dab(light,x-span*.14*cast,y+span*.17,span*.98,.32*sun*open,.15,.28);
    }
    if(creekWaterPath)c.restore();
@@ -1286,7 +1310,7 @@ return Object.freeze({
    const amount=windowAt(age,4.3,5.14,6.9,8.2)*(.37+.21*Math.max(0,Math.sin((age-5.12)*5.2)));
    return {kind:'hedgehog',amount,side:Math.sign(q.x-pos.x)};
   }
-  return {ground,crown,air,visitor,look};
+  return {terrain,ground,crown,air,visitor,look};
  })(),
  lake: (function(){
   // The lake keeps its fish, routes, growth, weather, ice transitions and pick masks.
