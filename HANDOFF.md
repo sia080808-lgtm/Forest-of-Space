@@ -1,7 +1,7 @@
-# 2026-12-22 · v1.3.172 샘터에 쌓이는 눈의 한도를 담는 물과 같게
+# 2026-12-22 · v1.3.173 샘터에 쌓이는 눈의 한도를 담는 물과 같게
 
-- FOREST-SPRING-SNOWCAP · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `34cea60`(v1.3.171). Android 1.3.172 / versionCode 358.
-- 사용자 **"또 업데이트 할 거"**. 작업을 시작하며 보니 원격 main이 v1.3.171까지 가 있어(Codex의 v1.3.167~171, 전부 빛·연출) 먼저 병합했다. 제품 코드는 main과 한 글자도 다르지 않은 상태에서 출발했다.
+- FOREST-SPRING-SNOWCAP · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `e691c87`(Codex의 v1.3.172). Android 1.3.173 / versionCode 359.
+- 사용자 **"또 업데이트 할 거"**. 작업을 시작하며 보니 원격 main이 v1.3.171까지 가 있어(Codex의 v1.3.167~171, 전부 빛·연출) 먼저 병합했다. 제품 코드는 main과 한 글자도 다르지 않은 상태에서 출발했다. 작업을 마칠 즈음 Codex가 v1.3.172를 먼저 써 번호가 또 겹쳐, 한 번 더 병합하고 v1.3.173으로 올렸다.
 
 **내가 지목한 후보는 병목이 아니었다**
 
