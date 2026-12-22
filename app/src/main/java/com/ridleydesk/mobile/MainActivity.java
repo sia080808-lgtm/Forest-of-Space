@@ -68,6 +68,13 @@ public final class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(true);
         web.addJavascriptInterface(new LocalBridge(), "RidleyNative");
         web.setWebViewClient(new WebViewClient() {
+            // 1.3.178: the wallpaper's forest runs in the same WebView renderer as this view. If the system reclaims that
+            // renderer, an unhandled loss ends the whole app process, the wallpaper with it. Start over with a fresh view instead.
+            @Override public boolean onRenderProcessGone(WebView w, android.webkit.RenderProcessGoneDetail detail) {
+                loaded = false;
+                if (foreground) recreate(); else finish();
+                return true;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest request) {
                 Uri u = request.getUrl();
                 if (!"https".equals(u.getScheme()) || !"appassets.androidplatform.net".equals(u.getHost())) return empty();

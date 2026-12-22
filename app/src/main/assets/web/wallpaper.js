@@ -2,21 +2,26 @@
    홈 화면 뒤에서 숲을 보여 주기만 한다. 저장은 읽기만 하고, 숲은 이 화면의 메모리 안에서만 흐른다.
    - 쓰는 길이 없다: 저장 파일, 오늘의 숲, 사진, 카메라 위치 어느 것도 건드리지 않는다.
    - 앱이 새로 저장하면(저장 시각이 바뀌면) 그 기록에서 다시 시작한다. 그래서 여기서 흐른 시간은 숲에 남지 않는다.
-   - 홈 화면이 보일 때만 그리고(초당 12장쯤, 절전 모드에서는 6장쯤), 가려지면 멈춘다. 소리는 없다.
+   - 홈 화면이 보일 때만 그리고(앱과 같은 초당 30장, 절전 모드에서는 15장), 가려지면 멈춘다. 소리는 없다.
    1.3.177 (user: "바탕화면으로 설정할 위치를 맵에서 고를 수 있게 … 줌 정도로도", "줌 인 모션으로 게임으로 들어갈 때
    해당 배경위치로", "응용해서 개선 혹은 재미를 느낄 수 있는 부분은 업데이트 해"):
    - 구도는 앱에서 고른다(읽기만 한다): 친구들이 모인 곳을 따라가기 / 고른 자리 / 한 친구 따라가기, 그리고 크기(가로 폭).
    - 두 손가락을 벌려 앱을 열 때 지금 비추던 자리를 알려 준다(view). 앱은 그 자리에서 열린다.
-   - 빈 곳을 톡 치면 먹빛 파장이 번지고 곁에서 쉬던 친구가 돌아본다. 홈 화면을 넘기면 숲이 살짝 따라 움직인다. */
+   - 빈 곳을 톡 치면 먹빛 파장이 번지고 곁에서 쉬던 친구가 돌아본다. 홈 화면을 넘기면 숲이 살짝 따라 움직인다.
+   1.3.178 (user: "렉 너무 걸리고 … 인게임 영상 너무 끊김"):
+   - 초당 12장으로 묶어 둔 것을 앱과 같은 30장으로 풀었다. 대신 화면 전체를 그리는 만큼 해상도를 조금 낮춘다(배율 1.5,
+     '선명하게'를 켜면 앱과 같은 2). 그리는 비용은 픽셀 수를 거의 그대로 따라간다.
+   - 1초마다 도는 숲 계산은 다른 실(wallpaper-sim.js)에서 돈다. 그리는 쪽은 결과만 받는다. 워커를 쓸 수 없으면 예전처럼 여기서 돈다. */
 (function(){
 'use strict';
 const F=globalThis.Forest,native=globalThis.RidleyNative;
-const FRAME_MS=80,SAVER_MS=160,TICK_MS=250,KEY='forest-of-space-v1',VIEW_KEY='forest-wallpaper-view';
+const FRAME_MS=33,SAVER_MS=66,LIGHT=1.5,SHARP=2,TICK_MS=250,KEY='forest-of-space-v1',VIEW_KEY='forest-wallpaper-view';
 const REST_MS=20000;   // 한 구도에 적어도 20초 머문다. 옮길 때는 거리에 따라 5~20초에 걸쳐 천천히 간다
 const PINCH_MAX=1.35,DRIFT=.12,TAP_SECONDS=2.6,TAP_REACH=150;
 const canvas=document.getElementById('garden');
 let state=null,stamp='',visible=true,last=0,acc=0,timer=null,held=false,glide=null,restUntil=0;
 let cfg={mode:'auto'},center=null,pinchK=1,drift=0,driftOrigin=null,tapped=null,looping=false,ranAt=0;
+let sim=null,simReady=false,gen=0;
 const scene=new ForestScene(canvas,()=>state);
 scene.paused=true;
 scene.temporaryCamera=true;          // 여기서 움직인 카메라는 앱의 구도로 남기지 않는다
@@ -58,6 +63,7 @@ function load(force){
  stamp=now;state=next;
  scene.tick=null;scene.display={};scene.silentTick=state.worldTick;
  last=performance.now();acc=0;restUntil=0;
+ gen++;pushState();
 }
 
 /* 구도 설정은 앱이 적어 둔 것을 읽기만 한다. 값이 이상하면 친구들을 따라가는 기본 구도로 본다. */
@@ -70,6 +76,7 @@ function readView(){
   if(Number.isFinite(v.span)&&v.span>.05&&v.span<20)out.span=v.span;
   if(v.mode==='spot'&&Number.isFinite(v.cx)&&Number.isFinite(v.cy)){out.mode='spot';out.cx=v.cx;out.cy=v.cy;}
   else if(v.mode==='friend'&&typeof v.friend==='string'&&v.friend&&v.friend.length<80){out.mode='friend';out.friend=v.friend;}
+  if(v.sharp===true)out.sharp=true;
  }
  return out;
 }
@@ -123,7 +130,7 @@ function aim(instant){
 function run(t){
  if(!visible||!state){looping=false;return;}
  requestAnimationFrame(run);
- if(t-ranAt<FRAME_MS-12)return;ranAt=t;
+ if(t-ranAt<(scene.frameGap||FRAME_MS)-12)return;ranAt=t;
  if(held||!center||!scene.ready)return;
  if(glide){
   const k=Math.min(1,(t-glide.at)/glide.ms),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
@@ -137,8 +144,38 @@ function run(t){
   if(Math.abs(dx)+Math.abs(dy)>.0004){center={x:center.x+dx*.08,y:center.y+dy*.08};apply();}
  }
 }
+/* 숲 계산은 워커에서 돈다. 그리는 실이 1초마다 계산 때문에 멈칫하지 않게 하려는 것이다. 워커는 넘겨받은 기록을 흘리고
+   한 틱이 끝날 때마다 결과를 돌려준다. 워커를 쓸 수 없거나 도중에 탈이 나면 아래 step이 예전처럼 이 실에서 돈다. */
+function pushState(){if(simReady&&state){try{sim.postMessage({t:'state',state,gen});}catch{stopSim();}}}
+function stopSim(){
+ try{sim?.terminate();}catch{}
+ sim=null;simReady=false;
+ if(visible&&!timer){last=performance.now();acc=0;timer=setInterval(step,TICK_MS);}
+}
+function startSim(){
+ if(sim||typeof Worker!=='function'||typeof document==='undefined')return;
+ try{
+  const list=[...document.scripts].map(s=>s.getAttribute('src')).filter(Boolean),end=list.indexOf('engine.js');
+  if(end<0)return;
+  sim=new Worker('wallpaper-sim.js');
+  sim.onmessage=e=>{
+   const m=e.data||{};
+   if(m.t==='ready'){simReady=true;if(timer){clearInterval(timer);timer=null;}pushState();if(simReady)sim.postMessage({t:'show',on:visible});}
+   else if(m.t==='state'&&m.gen===gen&&visible&&m.state){state=m.state;aim(false);}
+   else if(m.t==='fail'&&m.gen===gen)load(true);
+   else if(m.t==='broken')stopSim();
+  };
+  sim.onerror=()=>stopSim();
+  sim.postMessage({t:'boot',scripts:list.slice(0,end+1)});
+ }catch{sim=null;simReady=false;}
+}
+function quality(){
+ const cap=cfg.sharp?SHARP:LIGHT;
+ if(scene.pixelCap===cap)return;
+ scene.pixelCap=cap;scene.resizeBacking?.();scene.cameraChanged?.();
+}
 function step(){
- if(!visible||!state)return;
+ if(!visible||!state||simReady)return;
  const now=performance.now(),elapsed=(now-last)/1000;last=now;
  if(elapsed>5){acc=0;return;}        // 오래 가려졌다 돌아오면 따라잡지 않는다
  acc=Math.min(3,acc+elapsed);
@@ -156,13 +193,15 @@ function show(on,saver){
  held=false;pinchK=1;
  scene.frameGap=saver?SAVER_MS:FRAME_MS;      // 절전 모드에서는 절반만 그린다
  if(visible){
-  load(false);last=performance.now();acc=0;timer=setInterval(step,TICK_MS);
+  load(false);last=performance.now();acc=0;if(!simReady)timer=setInterval(step,TICK_MS);
   // 앱에서 구도를 바꿨으면 홈 화면으로 돌아오는 이때 따라 바꾼다
   const next=readView();
   if(JSON.stringify(next)!==JSON.stringify(cfg)){cfg=next;glide=null;restUntil=0;}
+  quality();
   if(scene.ready){aim(true);apply();}
   if(!looping){looping=true;requestAnimationFrame(run);}
  }
+ if(simReady){try{sim.postMessage({t:'show',on:visible});}catch{stopSim();}}
  scene.paused=!visible||!state||!scene.ready;
 }
 // 두 손가락을 벌리는 동안 숲으로 살짝 다가간다. 손을 떼면 원래 구도로 돌아온다.
@@ -200,7 +239,7 @@ scene.extraLook=(p,pos)=>{
  if(d>TAP_REACH||d<8)return null;
  return {kind:'tap',side:Math.sign(tapped.point.x-pos.x)||1,amount:.5*Math.min(1,age/.3)*Math.min(1,(TAP_SECONDS-age)/.6)};
 };
-globalThis.ForestWallpaper={show,pinch,pinchEnd,view,drift:driftTo,tap,aim,reload:()=>load(true),scene,state:()=>state,config:()=>cfg};
-load(true);cfg=readView();
+globalThis.ForestWallpaper={show,pinch,pinchEnd,view,drift:driftTo,tap,aim,reload:()=>load(true),scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
+load(true);cfg=readView();quality();startSim();
 scene.load().then(()=>{try{scene.syncWorld();}catch{}center={x:scene.camera.cx,y:scene.camera.cy};show(visible);},()=>{});
 })();
