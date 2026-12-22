@@ -36,7 +36,7 @@ import java.util.ArrayList;
  * write path from here. It draws only while the home screen is visible.
  * 1.3.177: spreading two fingers opens the app at the spot the wallpaper was showing; a tap on the empty home
  * screen and a swipe between home pages are passed on as small, view-only reactions.
- * 1.3.178: the picker's preview and the home screen share one forest. The service keeps a single view and only moves
+ * 1.3.179: the picker's preview and the home screen share one forest. The service keeps a single view and only moves
  * its output between engines, so setting the wallpaper no longer loads the whole game two or three times over.
  * No lambdas (see MainActivity).
  */
@@ -44,7 +44,7 @@ public final class ForestWallpaperService extends WallpaperService {
     private static final String ORIGIN = "https://appassets.androidplatform.net/";
     private static final String PAPER = "#F7F4EC";
 
-    // One forest for the whole service (1.3.178). Engines come and go (the picker's preview, the home screen, on some
+    // One forest for the whole service (1.3.179). Engines come and go (the picker's preview, the home screen, on some
     // systems the lock screen); the loaded page stays, and only the surface it is shown on changes.
     private final ArrayList<ForestEngine> engines = new ArrayList<ForestEngine>();
     private VirtualDisplay display;

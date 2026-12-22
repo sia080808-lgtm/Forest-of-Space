@@ -1020,7 +1020,7 @@ class ForestScene {
   this.pickFrame=null;this.paintedMoment=null;this.cameraChanged();
  }
  resizeBacking(){
-  const d=Math.min(devicePixelRatio||1,this.pixelCap||2);   /* 1.3.178: 바탕화면은 화면 전체를 그려서 조금 낮춘다(pixelCap). 앱은 예전처럼 2 */
+  const d=Math.min(devicePixelRatio||1,this.pixelCap||2);   /* 1.3.179: 바탕화면은 화면 전체를 그려서 조금 낮춘다(pixelCap). 앱은 예전처럼 2 */
   const width=Math.max(1,Math.round(this.vw*d)),height=Math.max(1,Math.round(this.vh*d));
   if(this.canvas.width!==width||this.canvas.height!==height){
    this.canvas.width=width;this.canvas.height=height;

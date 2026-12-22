@@ -203,10 +203,10 @@ test('1.3.177 구도 설정과 진입 구도는 셸의 작은 설정으로 오�
 });
 
 
-// 1.3.178: 바탕화면으로 설정할 때의 렉과 끊김.
+// 1.3.179: 바탕화면으로 설정할 때의 렉과 끊김.
 const plain=x=>JSON.parse(JSON.stringify(x));
 const wake=(F,text)=>{const n=F.migrate(JSON.parse(text));F.resume(n);F.valid(n);return n;};   // vm 안에서 만든 객체는 원형이 달라 그대로는 비교되지 않는다
-test('1.3.178 숲 계산은 워커가 맡고, 워커가 없거나 깨지면 예전처럼 같은 실에서 흐른다',()=>{
+test('1.3.179 숲 계산은 워커가 맡고, 워커가 없거나 깨지면 예전처럼 같은 실에서 흐른다',()=>{
  globalThis.RidleyNative={};const F0=require(path.join(web,'engine.js'));
  const s=saved(F0),text=JSON.stringify(s);
  // 워커 쪽: 진짜 엔진을 받아 1초에 한 틱씩 돌리고 새 상태를 돌려준다. 다리도 저장도 모른다.
@@ -256,7 +256,7 @@ test('1.3.178 숲 계산은 워커가 맡고, 워커가 없거나 깨지면 예�
  a.deepEqual([...new Set(w.calls)].sort(),['read','stamp','view']);
 });
 
-test('1.3.178 바탕화면은 앱과 같은 박자로 그리되 화면 전체라 조금 낮은 해상도로 그리고, 선명하게는 고를 수 있다',()=>{
+test('1.3.179 바탕화면은 앱과 같은 박자로 그리되 화면 전체라 조금 낮은 해상도로 그리고, 선명하게는 고를 수 있다',()=>{
  const scene=fs.readFileSync(path.join(web,'scene.js'),'utf8'),page=fs.readFileSync(path.join(web,'wallpaper.js'),'utf8'),app=fs.readFileSync(path.join(web,'forest-app.js'),'utf8');
  a.match(scene,/Math\.min\(devicePixelRatio\|\|1,this\.pixelCap\|\|2\)/);         // 앱은 pixelCap이 없어 예전 그대로 2
  a.ok(!/pixelCap\s*=/.test(app),'앱 본체의 해상도는 건드리지 않는다');
@@ -268,7 +268,7 @@ test('1.3.178 바탕화면은 앱과 같은 박자로 그리되 화면 전체라
  a.match(app,/data-action="wall-sharp"/);a.match(app,/if\(a==='wall-sharp'\)\{wallSharp\(\);return;\}/);
 });
 
-test('1.3.178 미리보기와 실제 바탕화면은 숲 하나를 같이 쓰고, 그리는 쪽만 바꾼다',()=>{
+test('1.3.179 미리보기와 실제 바탕화면은 숲 하나를 같이 쓰고, 그리는 쪽만 바꾼다',()=>{
  const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8'),main=fs.readFileSync(path.join(java,'MainActivity.java'),'utf8');
  a.equal((service.match(/new WebView\(/g)||[]).length,1,'숲은 서비스에 하나뿐이다');
  a.ok(service.indexOf('new WebView(')<service.indexOf('class ForestEngine'),'엔진이 아니라 서비스가 숲을 든다');

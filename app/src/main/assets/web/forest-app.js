@@ -3561,7 +3561,7 @@ function wallRead(){
   if(Number.isFinite(v.cx)&&Number.isFinite(v.cy)){out.cx=v.cx;out.cy=v.cy;}
   if(typeof v.friend==='string'&&v.friend&&v.friend.length<80)out.friend=v.friend;
   if(v.mode==='spot'&&out.cx!=null||v.mode==='friend'&&out.friend)out.mode=v.mode;
-  if(v.sharp===true)out.sharp=true;      // 1.3.178: 선명하게(기본은 가볍게 그린다)
+  if(v.sharp===true)out.sharp=true;      // 1.3.179: 선명하게(기본은 가볍게 그린다)
  }
  return out;
 }
