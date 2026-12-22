@@ -151,34 +151,52 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot){
 // per game tick). No capture or copy of the live scene.
 const ambientSheets=new WeakMap();
 // Work in sheet pixels. Leave a transparent rim even with bilinear sampling.
-function edgeFade(g,w,h){
+function edgeFade(g,w,h,soft=false){
  const stop=g.createLinearGradient(0,0,w,h);
  stop.addColorStop(0,'#fff0');stop.addColorStop(.01,'#fff0');
- stop.addColorStop(.16,'#fff');stop.addColorStop(.84,'#fff');
+ if(soft){
+  // Ease the blurred sheet into bare paper without a straight inner seam.
+  for(let i=1;i<=12;i++){
+   const t=i/12,at=.01+.25*t,color='rgba(255,255,255,'+t*t*(3-2*t)+')';
+   stop.addColorStop(at,color);stop.addColorStop(1-at,color);
+  }
+ }else{
+  stop.addColorStop(.16,'#fff');stop.addColorStop(.84,'#fff');
+ }
  stop.addColorStop(.99,'#fff0');stop.addColorStop(1,'#fff0');
  return stop;
 }
 function ambient(sc,c,w,h,m){
  let slot=ambientSheets.get(sc);
  if(!slot){
-  const image=ForestEffects.canvas(180,288);
-  const g=image.getContext('2d');
-  slot={image,g,sides:edgeFade(g,180,0),ends:edgeFade(g,0,288)};
+  const image=ForestEffects.canvas(90,144),raw=ForestEffects.canvas(90,144);
+  const g=image.getContext('2d'),ink=raw.getContext('2d');
+  slot={image,g,ink,sides:edgeFade(g,180,0),across:edgeFade(g,90,0,true),ends:edgeFade(g,0,144,true)};
   ambientSheets.set(sc,slot);
  }
  const old=slot.light;
  if(!old||old.warmth!==m.warmth||old.sun!==m.sun||old.cast!==m.cast||old.night!==m.night||
     old.spring!==m.spring||old.summer!==m.summer||old.autumn!==m.autumn||old.winter!==m.winter){
-  const g=slot.g;
-  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,180,288);
-  g.setTransform(120/w,0,0,192/h,30,48);
-  paintAmbient(g,w,h,m);
-  g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='destination-in';
-  g.fillStyle=slot.sides;g.fillRect(0,0,180,288);
-  g.fillStyle=slot.ends;g.fillRect(0,0,180,288);g.restore();
+  const {g,ink}=slot;
+  ink.setTransform(1,0,0,1,0,0);ink.clearRect(0,0,90,144);
+  ink.setTransform(60/w,0,0,96/h,15,24);
+  paintAmbient(ink,w,h,m);
+  // Diffuse only the small cached pigment layer, before clipping to the
+  // garden. Never filter the scene, the moving canopy or the spring.
+  g.clearRect(0,0,90,144);
+  g.save();g.filter='blur(18px)';g.drawImage(ink.canvas,0,0);g.restore();
+  g.save();g.globalCompositeOperation='destination-in';
+  g.fillStyle=slot.across;g.fillRect(0,0,90,144);
+  g.fillStyle=slot.ends;g.fillRect(0,0,90,144);g.restore();
   slot.light=m;
  }
+ // The sky already grades the whole world. Soften the finished sheet once
+ // so overlapping seasonal and moon washes cannot build up a second night.
+ // Apply cloud cover here: the cached pigments need not change as rain lifts.
+ c.save();
+ c.globalAlpha*=.18+.12*m.clear+.10*m.sun;
  c.drawImage(slot.image,-w*.25,-h*.25,w*1.5,h*1.5);
+ c.restore();
  return slot;
 }
 function paintAmbient(c,w,h,m){
@@ -187,15 +205,15 @@ function paintAmbient(c,w,h,m){
  // in summer and low slanting light in autumn. All edges feather inside the garden.
  wash(c,'#fff4c9',w*(.46-.09*m.cast),h*.44,105,288,m.warmth,-.53*m.cast);
  wash(c,'#eea451',w*(.5-m.cast*.23),h*.32,180,218,evening*.48+m.autumn*m.sun*.24,-.68);
- wash(c,'#badfed',w*.48,h*.56,124,232,.52*night+.25*m.winter*m.sun,.26);
- wash(c,'#20544b',w*.93,h*.69,109,224,m.summer*(.18+.36*m.sun),.18);
- wash(c,'#723937',w*.88,h*.72,128,210,m.autumn*(.12+.22*m.sun),-.18);
- wash(c,'#315578',w*.88,h*.68,129,270,.67*night+.39*m.winter*m.sun,.21);
- wash(c,'#548367',w*.08,h*.42,111,242,.27*m.summer+.08*m.spring,.22);
- wash(c,'#587090',w*.12,h*.4,121,253,.39*night+.19*m.winter*m.sun,.14);
- wash(c,'#356f57',w*.52,h*1.02,222,111,.32*m.summer+.12*m.spring,.05);
- wash(c,'#344c77',w*.49,h*1.02,228,114,.66*night+.24*m.winter*m.sun);
- wash(c,'#7c4132',w*.5,h*1.01,221,100,.23*m.autumn);
+ wash(c,'#badfed',w*.48,h*.56,166,265,.52*night+.25*m.winter*m.sun,.26);
+ wash(c,'#20544b',w*.93,h*.69,164,254,m.summer*(.18+.36*m.sun),.18);
+ wash(c,'#723937',w*.88,h*.72,174,246,m.autumn*(.12+.22*m.sun),-.18);
+ wash(c,'#315578',w*.88,h*.68,184,296,.67*night+.39*m.winter*m.sun,.21);
+ wash(c,'#548367',w*.08,h*.42,158,268,.27*m.summer+.08*m.spring,.22);
+ wash(c,'#587090',w*.12,h*.4,172,285,.39*night+.19*m.winter*m.sun,.14);
+ wash(c,'#356f57',w*.52,h*1.02,248,158,.32*m.summer+.12*m.spring,.05);
+ wash(c,'#344c77',w*.49,h*1.02,254,166,.66*night+.24*m.winter*m.sun);
+ wash(c,'#7c4132',w*.5,h*1.01,245,150,.23*m.autumn);
 }
 // The two off-map crowns share a small reusable strip. Mask their wind and
 // sun projection here, never a rectangle cut from the live ground or lake.
