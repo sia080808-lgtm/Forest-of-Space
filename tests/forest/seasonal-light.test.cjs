@@ -101,6 +101,54 @@ test('a low, long shadow stays on the forest side when the camera crosses the la
  assert(!c.getImageData(132,0,128,444).data.some(x=>x!==0));
 });
 
+test('garden light feathers before the lake and south even with a relocated moss patch',async()=>{
+ const {loadImage}=require('@napi-rs/canvas');
+ const sc=scene(),s=garden(),cal=F.Environment.calendar(s);
+ sc.assets.zelkovaSeasons=await loadImage(web+'assets/forest/seasons/zelkova-seasons-aligned.webp');
+ sc.assets.fern2=await loadImage(web+'assets/forest/ferns/fern-2.png');
+ const moss=s.patches.find(p=>p.id==='moss');
+ const {x1,y1}=F.World.REGIONS.forest;
+ const east=x1*sc.w,south=y1*sc.h;
+ const boundary={x0:0,y0:0,x1:x1+.25,y1:y1+.25};
+ for(const [x,y] of [[x1-.1,.58],[.42,y1-.04]]){
+  Object.assign(moss,{x,y});
+  const c=E.canvas(east+90,south+144).getContext('2d');
+  L.ground(sc,c,sc.w,sc.h,s,cal,boundary,[]);
+  function peak(x,y,w,h){
+   const data=c.getImageData(x,y,w,h).data;
+   let highest=0;
+   for(let i=3;i<data.length;i+=4)highest=Math.max(highest,data[i]);
+   return highest;
+  }
+  assert(peak(east-110,0,50,south)>50,'summer still shades the garden');
+  assert(peak(east-10,0,10,south)<16,'the last strip fades before the border');
+  assert.equal(peak(east-1,0,91,south),0);
+  assert.equal(peak(0,south-1,east,145),0);
+ }
+});
+
+test('garden shade changes continuously across the old 0.58 zoom cutoff',()=>{
+ const sc=scene(),s=garden(),cal=F.Environment.calendar(s);
+ function sample(z){
+  sc.camera.z=z;
+  const c=E.canvas(360,576).getContext('2d');
+  L.ground(sc,c,sc.w,sc.h,s,cal,view,[]);
+  assert.equal(c.globalAlpha,1);
+  return c.getImageData(0,0,360,576).data;
+ }
+ for(const lite of [false,true]){
+  sc.regionalLite=lite;
+  const a=sample(.579),b=sample(.581);
+  let peak=0,delta=0;
+  for(let i=3;i<a.length;i+=4){
+   peak=Math.max(peak,a[i]);
+   delta=Math.max(delta,Math.abs(a[i]-b[i]));
+  }
+  assert(peak>40,'the wash is already present below the old cutoff');
+  assert(delta<=4,'the two samples must differ by at most four alpha levels');
+ }
+});
+
 test('friend rim follows the light and cannot spill onto the paper or tint the interior',()=>{
  const c=E.canvas(120,120).getContext('2d');
  const rgb=x=>Array.from(c.getImageData(x,40,1,1).data);

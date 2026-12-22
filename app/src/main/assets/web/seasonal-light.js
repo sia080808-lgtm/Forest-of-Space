@@ -95,11 +95,21 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity){
 // them on a small, independent sheet whenever the light changes (at most once
 // per game tick). No capture or copy of the live scene.
 const ambientSheets=new WeakMap();
+// Work in sheet pixels. Leave a transparent rim even with bilinear sampling.
+function edgeFade(g,w,h){
+ const stop=g.createLinearGradient(0,0,w,h);
+ stop.addColorStop(0,'#fff0');stop.addColorStop(.01,'#fff0');
+ stop.addColorStop(.16,'#fff');stop.addColorStop(.84,'#fff');
+ stop.addColorStop(.99,'#fff0');stop.addColorStop(1,'#fff0');
+ return stop;
+}
 function ambient(sc,c,w,h,m){
  let slot=ambientSheets.get(sc);
  if(!slot){
   const image=ForestEffects.canvas(180,288);
-  slot={image,g:image.getContext('2d')};ambientSheets.set(sc,slot);
+  const g=image.getContext('2d');
+  slot={image,g,sides:edgeFade(g,180,0),ends:edgeFade(g,0,288)};
+  ambientSheets.set(sc,slot);
  }
  const old=slot.light;
  if(!old||old.warmth!==m.warmth||old.sun!==m.sun||old.cast!==m.cast||old.night!==m.night||
@@ -108,9 +118,13 @@ function ambient(sc,c,w,h,m){
   g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,180,288);
   g.setTransform(120/w,0,0,192/h,30,48);
   paintAmbient(g,w,h,m);
+  g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='destination-in';
+  g.fillStyle=slot.sides;g.fillRect(0,0,180,288);
+  g.fillStyle=slot.ends;g.fillRect(0,0,180,288);g.restore();
   slot.light=m;
  }
  c.drawImage(slot.image,-w*.25,-h*.25,w*1.5,h*1.5);
+ return slot;
 }
 function paintAmbient(c,w,h,m){
  const evening=m.evening*m.sun,night=m.night;
@@ -128,33 +142,52 @@ function paintAmbient(c,w,h,m){
  wash(c,'#344c77',w*.49,h*1.02,228,114,.66*night+.24*m.winter*m.sun);
  wash(c,'#7c4132',w*.5,h*1.01,221,100,.23*m.autumn);
 }
+// The two off-map crowns share a small reusable strip. Mask their wind and
+// sun projection here, never a rectangle cut from the live ground or lake.
+function canopy(sc,c,w,h,s,cal,m,slot){
+ const strip=slot.strip??=ForestEffects.canvas(180,112);
+ const g=strip.getContext('2d');
+ g.save();g.clearRect(0,0,180,112);
+ g.setTransform(120/w,0,0,192/h,30,-34);
+ project(sc,g,m,cal,'zelkova',1.03*w,.52*h,355,252,.51,-1,s,m.shade);
+ project(sc,g,m,cal,'cherry',-.085*w,.23*h,321,285,.445,1,s,m.shade*.81);
+ g.restore();g.save();
+ g.globalCompositeOperation='destination-in';g.fillStyle=slot.sides;g.fillRect(0,0,180,112);
+ g.restore();
+ c.drawImage(strip,-w*.25,h*34/192,w*1.5,h*112/192);
+}
 function ground(sc,c,w,h,s,cal,view,trees){
  frames.delete(sc);
- if(!cal||sc.editing||sc.camera?.overview||sc.camera?.z<.58||
-    !visible(view,.5,.5,.75,.75))return;
+ if(!cal||sc.editing||sc.camera?.overview||!visible(view,.5,.5,.75,.75))return;
+ const t=clamp(((sc.camera?.z??1)-.32)/.36);
+ if(!t)return;
  const m=profile(s,cal,sc.phase||0);
+ m.detail=t*t*(3-2*t);
  m.lite=!!sc.regionalLite;
  frames.set(sc,m);
- ambient(sc,c,w,h,m);
- if(m.lite)return;
- // Low sun can project past a map edge. Limit it to the forest even while
- // the camera straddles the lake or the path into the south.
- const region=Forest.World.REGIONS.forest;
- c.save();c.beginPath();
- c.rect(region.x0*w,region.y0*h,(region.x1-region.x0)*w,(region.y1-region.y0)*h);c.clip();
+ c.save();c.globalAlpha*=m.detail;
+ const slot=ambient(sc,c,w,h,m);
+ if(m.lite){c.restore();return;}
  // Damp earth fades away from the live rim and the moss. Follow preview
  // locations rather than painting another fixed garden onto the paper.
  const damp=(p,pool)=>{
-  if(!garden(p)||!visible(view,p.x,p.y,.36,.18))return;
-  const k=pool?1:sc.objectExpansionPreview?.id===p.id?sc.objectExpansionPreview.scale:Forest.Objects.scale(s,p.id);
+  if(!garden(p)||!visible(view,p.x,p.y,.45,.18))return;
+  const r=Forest.World.REGIONS.forest;
+  const size=pool?1:sc.objectExpansionPreview?.id===p.id?sc.objectExpansionPreview.scale:Forest.Objects.scale(s,p.id);
+  // Fit the full brush and both ferns inside the margin for a moved object.
+  // Reserve its 7px lateral offset, the 9px pool offset and the atlas inset.
+  const k=Math.min(size,(w*Math.min(p.x-r.x0,r.x1-p.x)-7)/91,
+   (h*Math.min(p.y-r.y0,r.y1-p.y)-9)/46);
+  if(k<=0)return;
+  const edge=clamp(k*2);
   // The moss sprite's bottom is above its placement point in the terrain atlas.
   const x=p.x*w,y=p.y*h+(pool?9:-w*.031*k);
   const side=p.flip?-1:1,green=1-m.winter;
-  wash(c,pool?'#4f7963':'#74743b',x-7*side,y,91*k,30*k,green*.29,-.12*side);
-  wash(c,'#474633',x+5*side,y+4,62*k,13*k,.19,-.05*side);
+  wash(c,pool?'#4f7963':'#74743b',x-7*side,y,91*k,30*k,green*.29*edge,-.12*side);
+  wash(c,'#474633',x+5*side,y+4,62*k,13*k,.19*edge,-.05*side);
   const fern=sc.assets[pool?'fern3':'fern2'];
   if(!fern||green<.02)return;
-  c.save();c.translate(x,y);c.scale(side*k,k);c.globalAlpha*=.76*green;
+  c.save();c.translate(x,y);c.scale(side*k,k);c.globalAlpha*=.76*green*edge;
   const fh=59*fern.height/fern.width;
   c.drawImage(fern,pool?-80:9,-fh*.55,59,fh);
   c.scale(-1,1);c.drawImage(fern,pool?-67:-9,8-fh*.4,42,fh*.71);
@@ -163,12 +196,7 @@ function ground(sc,c,w,h,s,cal,view,trees){
  const draft=sc.preview&&Forest.objectDrafts(s,sc.preview);
  for(const p of draft?.springs||Forest.Objects.springs(s))damp(p,true);
  for(const p of draft?.patches||s.patches)if(Forest.Objects.kindOf(p.id)==='moss')damp(p,false);
- if(m.shade<.01){c.restore();return;}
- // Two crowns beyond the frame and the actual planted trees use identical wind.
- if(visible(view,.98,.68,.44,.40))
-  project(sc,c,m,cal,'zelkova',1.03*w,.52*h,355,252,.51,-1,s,m.shade);
- if(visible(view,.08,.42,.42,.34))
-  project(sc,c,m,cal,'cherry',-.085*w,.23*h,321,285,.445,1,s,m.shade*.81);
+ if(m.shade>=.01&&visible(view,.5,.47,.75,.30))canopy(sc,c,w,h,s,cal,m,slot);
  // Rooted trees use the common pass in drawTreeGround, including in the garden.
  c.restore();
 }
@@ -221,7 +249,7 @@ function entrance(sc,c,f){
  const m=frames.get(sc);
  if(!m||!garden(f)||Forest.Shelter.isRock(f))return;
  const t=Forest.Shelter.transform(f),x=t.x+Forest.Shelter.sourceX(258,f),y=t.y+192*t.sy;
- const k=1+t.extra/220,warm=m.night+.15*m.evening;
+ const k=1+t.extra/220,warm=m.detail*(m.night+.15*m.evening);
  if(m.night>.01)(m.windows??=[]).push({x,y,k});
  if(warm<.01)return;
  const pulse=.96+.04*Math.sin(m.time*1.8);
@@ -236,14 +264,14 @@ function over(sc,c){
  if(!m?.windows)return;
  for(const a of m.windows){
   const {x,y}=sc.camera.screen({x:a.x/sc.w,y:a.y/sc.h});
-  const k=a.k*sc.camera.scale;
-  wash(c,'#ffaf65',x,y,62*k,40*k,m.night*.37);
-  wash(c,'#ffe5a7',x-4*k,y+6*k,47*k,22*k,m.night*.54);
-  wash(c,'#fff6d8',x+5*k,y+14*k,36*k,7*k,m.night*.42,-.08);
+  const k=a.k*sc.camera.scale,night=m.detail*m.night;
+  wash(c,'#ffaf65',x,y,62*k,40*k,night*.37);
+  wash(c,'#ffe5a7',x-4*k,y+6*k,47*k,22*k,night*.54);
+  wash(c,'#fff6d8',x+5*k,y+14*k,36*k,7*k,night*.42,-.08);
   if(m.lite)continue;
   for(let i=0;i<6;i++){
    const u=(m.time*.098+i*.381)%1;
-   wash(c,'#fff5c7',x+Math.sin(i*5+u)*28*k,y+(9-u*40)*k,1.7*k,2.2*k,m.night*Math.sin(u*Math.PI));
+   wash(c,'#fff5c7',x+Math.sin(i*5+u)*28*k,y+(9-u*40)*k,1.7*k,2.2*k,night*Math.sin(u*Math.PI));
   }
  }
 }
@@ -309,7 +337,7 @@ function reflection(sc,c,s,x,y){
  const water=clamp(p.water/(p.capacity||60));
  c.save();ForestSurfaces.basin(c,x,y,1);c.clip();ForestSurfaces.basin(c,x,y,water);c.clip();
  const level=y+3+(1-water)*5;
- c.globalAlpha*=Math.sqrt(water);
+ c.globalAlpha*=Math.sqrt(water)*m.detail;
  wash(c,'#35bcb8',x+3,level,37,16,.46*m.summer);
  wash(c,'#cf843c',x+3,level,39,15,.42*m.autumn);
  wash(c,'#386585',x+3,level,42,17,.67*m.night+.58*m.winter);
@@ -336,8 +364,8 @@ function air(sc,c,w,h,s,cal,view){
  const angle=-m.cast*.89;
  if(m.warmth>.05){
   const dx=5*Math.sin(m.time*.68)*clamp(m.wind/30);
-  wash(c,'#fff1b4',w*.44+dx,h*.35,14,204,.27*m.warmth,angle);
-  wash(c,'#fff5c8',w*.56+dx,h*.39,34,242,.28*m.warmth,angle);
+  wash(c,'#fff1b4',w*.44+dx,h*.35,14,204,.27*m.warmth*m.detail,angle);
+  wash(c,'#fff5c8',w*.56+dx,h*.39,34,242,.28*m.warmth*m.detail,angle);
  }
  if(s.settings.reducedMotion||m.clear<.3)return;
  const leaves=m.autumn*(globalThis.ForestSeasonArt?.style(cal,'flying')??1);
@@ -347,7 +375,7 @@ function air(sc,c,w,h,s,cal,view){
  for(let i=0;i<9;i++){
   const u=(m.time/(9+i*.9)+i*.38197)%1;
   const x=(.1+i*.102)*w+Math.sin(u*5+i)*12-Math.cos(s.weather.wind_dir||0)*m.wind*(u-.5);
-  const y=(.03+u*.94)*h,alpha=Math.sin(u*Math.PI)*m.clear;
+  const y=(.03+u*.94)*h,alpha=Math.sin(u*Math.PI)*m.clear*m.detail;
   const im=i%2===0&&(petals>.01?sc.assets[i%4?'prop_cherry-1':'prop_cherry-2']:
    leaves>.01&&sc.assets[i%4?'prop_maple-1':'prop_ginkgo-1']);
   if(im){
