@@ -372,6 +372,19 @@ function bambooSeasonImage(image,season,part){
  return art;
 }
 
+// Reuse a single smaller copy per seasonal sprite for the widest map views.
+// Picking and snow masks still use the original art.
+const distantCulms=new WeakMap();
+function distantCulm(art){
+ if(typeof document==='undefined'||!(art.width>210))return art;
+ let tile=distantCulms.get(art);
+ if(!tile){
+  tile=ForestEffects.canvas(192,Math.round(192*art.height/art.width));
+  tile.getContext('2d').drawImage(art,0,0,tile.width,tile.height);
+  distantCulms.set(art,tile);
+ }
+ return tile;
+}
 const dryFernCells=new WeakMap();
 function dryFernCell(art,cell,span){
  let cells=dryFernCells.get(art);
@@ -4122,7 +4135,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   c.save();
   // Redraw the same blades only where they can pass in front of the settled feet.
   c.beginPath();c.rect(pos.x*w-size*.40,pos.y*h-size*.13,size*.80,size*.19);c.clip();
-  c.globalAlpha*=settle;this.paintSilvergrass(c,plant,art,width,height,sway,w,h);
+  c.globalAlpha*=settle;
+  if(!globalThis.ForestRegionalArt?.meadow?.reed(this,c,plant,art,width,height,sway,w,h,true))
+   this.paintSilvergrass(c,plant,art,width,height,sway,w,h);
   c.restore();
  }
  drawFootpathGrass(c,s,view){
@@ -4627,8 +4642,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const exposure=.16+.84*gentle((plant.y-2.62)/.86);
    // Cull using the wind envelope, but only remove grass rooted inside the opening.
    const lean=(.13+.13+.045+.34)*exposure*height/w;
-   const left=plant.x-plant.width*.55-lean,right=plant.x+plant.width*.45+lean,top=plant.y-height/h;
-   if(!overlapsView(view,left,top,right,plant.y+.01)||openings.some(poly=>Sh.inPoly(plant,poly)))continue;
+   // Include the wider feathered edge, taller seed heads and short shadow when panning.
+   const sheaf=style.heads&&!plant.planted&&!plant.front&&plant.y>2.77;
+   const extent=plant.width*.85+lean*1.5;
+   const left=plant.x-(sheaf?extent:plant.width*.55+lean),right=plant.x+(sheaf?extent:plant.width*.45+lean);
+   const top=plant.y-height/h*(sheaf?1.5:1);
+   if(!overlapsView(view,left,top,right,plant.y+(sheaf?.04:.01))||openings.some(poly=>Sh.inPoly(plant,poly)))continue;
    if(plant.y<W.SOUTH_STREAM.end&&W.inStream(s,plant))continue;
    const wave=phase*2-plant.x*3.1-plant.y*2.7;
    const gust=playing&&breeze&&life?life.gust(plant,time,direction,s.weather.wind):0;
@@ -4920,7 +4939,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.transform(o.f?-1:1,0,-sway,1,x,y);
   }
   const rect=[(bent?0:x)-dw/2,(bent?0:y)-dh,dw,dh];
-  c.drawImage(art,...rect);
+  c.drawImage(plant&&this.camera?.z<.46?distantCulm(art):art,...rect);
   if(occludes)this.rememberSprite(c,'bamboo-foliage',null,art,rect);
   if(frost)ForestEffects.leafSnow(c,art,frost,...rect);
   if(bent)c.restore();

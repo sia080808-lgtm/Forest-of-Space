@@ -24,7 +24,7 @@ function sample(scene,elapsed){
 return Object.freeze({
  sample,
  meadow: (function(){
-  // A single, feathered landscape in ruin-local space. Only the painted field is cached.
+  // Terrain spans the region. The sunset and contact light follow the movable stone gate.
   // The stone, path edits, foliage layers, collectibles and visiting animals stay live.
   const sin=Math.sin,cos=Math.cos,clamp=x=>Math.max(0,Math.min(1,x));
   const ease=x=>(x=clamp(x))*x*(3-2*x),ramp=(x,a,b)=>ease((x-a)/(b-a));
@@ -36,6 +36,336 @@ return Object.freeze({
   const canvas=(w,h)=>{const v=document.createElement('canvas');v.width=w;v.height=h;return v;};
   function dot(c,x,y,rx,ry,color,alpha,rot=0){
    c.save();c.globalAlpha*=alpha;c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,rot,0,Math.PI*2);c.fill();c.restore();
+  }
+  // Shared terrain follows the whole scroll, including the part outside the gate vignette.
+  // Keep it on the ground so that custom trails, water, furnishings and friends stay above it.
+  const fieldTop=2.49;
+  let terrain,shade;
+  function landscape(brush){
+   const {x0,x1,y1}=Forest.World.MEADOW_BAND;
+   const image=canvas(768,Math.ceil(768*1.6*(y1-fieldTop)/(x1-x0)));
+   const c=image.getContext('2d'),width=image.width,height=image.height;
+   const X=x=>(x-x0)*width/(x1-x0),Y=y=>(y-fieldTop)*height/(y1-fieldTop);
+   const edge=y=>X(Forest.MeadowPuddles.trailX(y));
+   const stamps=new Map();
+   function pool(x,y,a,b,col,alpha,angle=0){
+    if(!stamps.has(col)){
+     const tile=canvas(96,96),g=tile.getContext('2d');
+     const tint=g.createRadialGradient(48,48,0,48,48,48);
+     for(const [at,opacity] of [[0,'ff'],[.31,'bf'],[.7,'44'],[1,'00']])tint.addColorStop(at,col+opacity);
+     g.fillStyle=tint;g.fillRect(0,0,96,96);stamps.set(col,tile);
+    }
+    c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha=alpha;
+    c.drawImage(stamps.get(col),-a,-b,2*a,2*b);c.restore();
+   }
+   // Cool river haze, pale straw in the middle distance and richer ink along the lower margin.
+   const tint=c.createLinearGradient(0,0,0,height);
+   for(const [v,col] of [[0,'#c8ca9900'],[.16,'#99ad8958'],[.31,'#b2b17699'],[.59,'#d6b678a2'],
+     [.78,'#b69a62a5'],[1,'#514a38d2']])tint.addColorStop(v,col);
+   c.fillStyle=tint;c.fillRect(0,0,width,height);
+   for(const side of [-1,1]){
+    const x=side<0?0:width;
+    pool(x,Y(3.38),285,253,'#667557',.74);
+    pool(x,Y(4.50),230,452,'#696442',.51);
+    pool(x+side*7,Y(5.03),357,218,'#3c4536',.91);
+    pool(x-side*185,Y(3.63),150,84,'#fff0ad',.57,-.32);
+   }
+   pool(edge(4.10),Y(4.10),323,238,'#ffc661',.62);
+   const ink=['#7d8251','#b08145','#817147','#f6d786','#fff4cc'];
+   for(let i=1;i<=470;i++){
+    const x=width*seed(i),y=2.65+2.42*seed(i+121);
+    const r=15+113*seed(i*.752),angle=-.1+.22*sin(y*11+x*.006);
+    const col=ink[Math.floor(seed(i*8.6)*ink.length)];
+    pool(x,Y(y),r,r*(.11+.31*seed(i*4.91)),col,.13+.37*seed(i*7.4),angle);
+   }
+   // Link the clumps into banks of straw. Keep the crossing and central dirt trail bare.
+   for(let row=0;row<23;row++){
+    for(const side of [-1,1]){
+     const n=row+side*59,y=2.99+.093*row+.06*seed(n+99);
+     const d=127+169*seed(n),x=edge(y)+side*d;
+     const v=ramp(y,2.9,3.45),radius=Math.min(d-36,70+98*seed(n+1));
+     const angle=-.21+.14*sin(n*13);
+     pool(x,Y(y),radius,21+seed(n*8)*17,'#495334',.64*v,angle);
+     pool(x-6,Y(y)-16,radius*.93,10+14*seed(n),'#ffda83',.62*v,angle);
+     // Skip-lit seed tips over fine, dry strokes, anchored to the paper.
+     for(let j=0;j<46;j++){
+      const k=n*73+j,t=(seed(k+.07)-.5)*1.5;
+      const px=x+t*radius,py=Y(y)+t*radius*angle+.24*t*t*radius-20*seed(k+3);
+      const reach=3+seed(k+21)*11,ink=j%4?'#625833':'#fff4c0';
+      c.beginPath();c.moveTo(px,py);c.quadraticCurveTo(px+reach*.3,py-reach*.61,px+reach,py-reach*.57);
+      c.globalAlpha=(.09+.35*seed(k-21))*v;c.strokeStyle=ink;c.lineWidth=.35+.9*seed(k*.93);c.stroke();
+      c.globalAlpha=1;
+      if(j%3===0)dot(c,px+reach,py-reach*.57,reach*.27,.76,'#fff4ca',.64*v,-.23);
+     }
+    }
+   }
+   pool(edge(4.18),Y(4.18),155,95,'#ffdc88',.65,-.28);
+   pool(edge(4.87),Y(5.18),540,191,'#483744',.83,-.09);
+   // Break the banks into long overlapping runs. Each strip has a dark hollow
+   // and a broken sunlit edge. Stop at the real trail, including on its bends.
+   for(const side of [-1,1]){
+    for(let j=0;j<22;j++){
+     const n=j+31*side,y=2.83+.107*j+.069*seed(n+.73);
+     const v=ramp(y,2.83,3.38),distance=81+seed(n+.22)*235;
+     const cx=edge(y)+side*distance,r=98+113*seed(n+.67);
+     const angle=-.24+.12*sin(j*2.15+side);
+     const color=sin(n*1.53)>.2?'#394c41':'#654220';
+     const head=Math.min(r,distance-35);
+     pool(cx,Y(y),head*1.3,24+11*seed(n+83),color,.82*v,angle);
+     pool(cx-13,Y(y)-21,head,15+8*seed(n+33),'#ffe2a2',.54*v,angle);
+     for(let k=0;k<19;k++){
+      const id=181*n+k,u=(k+seed(id))/19-.5;
+      const dx=r*1.93*u,px=cx+dx;
+      const py=Y(y)+dx*angle+u*u*49+8*sin(u*9+n)+20*(seed(id*1.37)-.5);
+      const worldY=fieldTop+(y1-fieldTop)*py/height;
+      const gap=side*(px-edge(worldY)),rim=34+9*sin(worldY*15+side*1.9);
+      if(gap<rim||px<-21||px>width+29)continue;
+      const scale=.68+.32*sin(n*2.78+u*3);
+      const size=Math.min(25+(37+53*seed(id+.97))*scale,(gap-rim+24)*1.51);
+      const h=size*(.21+.19*seed(id+16.52));
+      c.save();c.translate(px,py);c.rotate(angle*.46+.10*cos(k+n));
+      c.globalAlpha=v*(.50+.39*seed(id+21.82))*(1-u*u*2.45);
+      c.drawImage(brush,-size*.54,-h,size,h);c.restore();
+     }
+    }
+   }
+   pool(155,Y(3.14),212,102,'#819581',.54,-.28);
+   pool(545,Y(3.49),223,53,'#fff1b2',.37,-.39);
+   pool(49,Y(4.83),339,91,'#55474a',.59,.12);
+   pool(735,Y(4.05),215,56,'#fce29b',.43,-.26);
+   // Broken banks of shade leave a light, tapering opening on the actual walkable axis.
+   for(let i=0;i<145;i++){
+    const y=2.65+i*.017,x=edge(y),a=ramp(y,2.65,3.20);
+    const shoulder=45+10*sin(y*18)+9*sin(y*9.1)+11*ramp(y,4.24,4.9);
+    for(const side of [-1,1]){
+     const distance=shoulder+62*seed(i*1.2+side)+18*sin(y*21*side);
+     pool(x+side*distance,Y(y),18+43*seed(i+side),15,'#895323',a*.14,-.18);
+     pool(x+side*distance*1.29,Y(y)+8,24,4,'#fbe6aa',a*.29,-.1);
+    }
+    pool(x,Y(y),shoulder*1.47,18,'#feebc4',a*.37);
+    pool(x+4*sin(y*14),Y(y),shoulder*.74,13,'#bf8151',a*.24);
+   }
+   for(let i=1;i<720;i++){
+    const y=2.91+2.11*seed(i*1.28),x=edge(y)+(seed(i*.82)-.5)*76;
+    dot(c,x,Y(y),.32+1.21*seed(i+.13),.23+seed(i)*.51,i%4?'#91623e':'#fff1c5',.09+seed(i*.37)*.24,.5*sin(i));
+   }
+   // Low raking light crosses the trail. Widening pools, rather than a
+   // continuous border, leave a few shafts of pale paper between the banks.
+   for(const [y,side,offset,span] of [[3.22,1,96,143],[3.46,-1,52,102],[3.74,1,82,168],
+     [3.91,-1,62,104],[4.37,1,94,159],[4.69,-1,100,174],[4.86,1,103,176]]){
+    const cx=edge(y)+side*offset,cy=Y(y),angle=-.39+.14*sin(y*14);
+    pool(cx+17,cy+26,span*1.3,29,'#5d5341',.235,angle);
+    pool(cx-19,cy-8,span,26,'#ffe7a2',.47,angle);
+    for(let k=0;k<8;k++){
+     const t=seed(81*y+k)-.5;
+     pool(cx+t*span,cy+t*span*angle-9*seed(y+k),8+15*seed(71*y+k),3.3,'#ffeec3',.35,angle);
+    }
+   }
+   // Dry brush speckles across the washes are fixed in world space, even on slow pans.
+   for(let i=0;i<1900;i++){
+    const x=seed(i*2.68)*width,y=seed(i*1.17)*height;
+    const v=seed(i+.38);
+    dot(c,x,y,1+6*v,.3+.77*seed(i*.23),i%4?'#fcf6c9':'#846433',(.04+.14*v)*ramp(y,39,135),-.21+.19*sin(y*.077));
+   }
+   return image;
+  }
+  // Draw into a reusable brush, in units of the original 256px sheaf. The
+  // individual stems and broken tips are never stroked in the animation loop.
+  function panicles(c,variant,low){
+   const rand=i=>seed(variant*615.3+i);
+   function taper(x,y,m,n,u,v,w,ink,alpha){
+    const dx=u-x,dy=v-y,len=Math.hypot(dx,dy)||1;
+    const a=w*dy/len,b=w*dx/len;
+    c.beginPath();c.moveTo(x,y);
+    c.quadraticCurveTo(m+a,n-b,u,v);
+    c.quadraticCurveTo(m-a,n+b,x,y);
+    c.fillStyle=ink;c.globalAlpha=alpha;c.fill();
+   }
+   // A tuft opens out from a tight, irregular foot. Pale edges turn over the dark blades.
+   const leaves=['#535236','#887034','#aa8745','#586037','#c5a15a','#fff1a6'];
+   for(let k=0;k<130;k++){
+    const x=(rand(k)-.5)*(low?94:75),side=x+rand(k+16)*44-20<0?-1:1;
+    const y=-rand(k+36)*9+2;
+    const run=side*(15+rand(k+58)*69);
+    const rise=19+rand(k+.04)*(low?24:74);
+    const u=x+run,v=y-rise*(.08+.83*rand(k+26));
+    const m=x+run*.32+8,n=y-rise;
+    taper(x,y,m,n,u,v,1.4+4*rand(k+.93),leaves[k%6],.29+.49*rand(k*51));
+    if(k%3===0)taper(x,y,m,n-2,u,v,.79,'#ffefbc',.74);
+   }
+   // Some stands point almost straight up, others arc in the prevailing wind.
+   const count=low?5:variant===1?7:variant===2?8:5;
+   for(let j=0;j<count;j++){
+    const i=53*j+8,t=(j+rand(i)*.67)/count;
+    const x=(t-.5)*(low?152:88),wind=variant===2?.72:variant===1?.26:.45;
+    const lean=wind+(t-.5)*(variant===1?1.32:.65)+.26*(rand(i+9)-.5);
+    const size=.63+.36*rand(i+2),reach=(low?49:107)*size;
+    const dx=Math.min(125-x,lean*reach),dy=-(low?54:135)*size*(1-.39*Math.abs(lean));
+    const mx=x+dx*.36,my=dy-(low?5:15);
+    const px=q=>x+2*q*(1-q)*(mx-x)+q*q*dx;
+    const py=q=>2*q*(1-q)*my+q*q*dy;
+    c.beginPath();c.moveTo(x,0);c.quadraticCurveTo(mx,my,x+dx,dy);
+    c.strokeStyle=j%2?'#b58335':'#fbe8ab';c.globalAlpha=.92;c.lineWidth=1.25;c.stroke();
+    const q0=.32+.12*rand(i+5),sx=px(q0),sy=py(q0);
+    const ex=Math.min(130,x+dx+(low?25:49)),ey=dy+(low?-1:-7);
+    const cx=sx+(ex-sx)*.52,cy=dy-(low?15:36);
+    const spread=(low?8.8:13.6)*size;
+    taper(sx,sy,cx,cy,ex,ey,spread*1.35,'#ffedbd',.62);
+    for(let a=0;a<73;a++){
+     const f=a/86,r=1-f;
+     const ax=r*r*sx+2*f*r*cx+f*f*ex,ay=r*r*sy+2*r*f*cy+f*f*ey;
+     const k=i*42+a,sign=a%2?1:-1;
+     const len=(.33+.47*rand(k+10))*(1-.58*f),barb=sign*spread*(.27+rand(k+.81))*sin((.16+.84*f)*Math.PI);
+     const vx=(r*(cx-sx)+f*(ex-cx))*len,vy=(r*(cy-sy)+f*(ey-cy))*len;
+     const ink=a%7===0?'#d3994c':a%3===0?'#ffedb4':'#fffdf5';
+     taper(ax,ay,ax+vx*.48-vy*sign*.12,ay+vy*.4+barb*.82,ax+vx-vy*sign*.21,ay+vy+barb*.59,
+       .77+rand(k+21)*1.37,ink,.34+.64*rand(k+81));
+    }
+    taper(sx,sy,cx,cy,ex,ey,1.5,'#fffef1',.93);
+   }
+   c.globalAlpha=1;
+  }
+  function contour(src,low,variant){
+   const tw=256,th=Math.round(tw*src.height/src.width),pad=48,foot=22;
+   const tile=canvas(tw+pad*2,th+foot),c=tile.getContext('2d');
+   const x=pad+tw*.55;
+   c.save();c.translate(x-13,th-6);c.rotate(-.04);c.scale(.9,low?.067:.12);
+   const g=c.createRadialGradient(0,0,0,0,0,151);
+   g.addColorStop(0,'#49301c9c');g.addColorStop(.47,'#654a2c27');g.addColorStop(1,'#76582e00');
+   c.fillStyle=g;c.fillRect(-151,-151,302,302);c.restore();
+   // Let dark blades show through fine white panicles. Lower the old silhouette
+   // on the new brushes to retain the paper grain without a repeated skyline.
+   c.save();c.translate(x,th);
+   const back=variant===0?.97:variant===3?.80:.82;
+   const height=variant===0?.99:variant===2?.69:.56;
+   c.save();c.scale(variant===1?-.84:.95,low?height*.93:height);
+   c.globalAlpha=back;c.drawImage(src,-tw*.58,-th,tw,th);c.restore();
+   if(variant===0){
+    c.scale(-.57,.68);c.globalAlpha=.61;c.drawImage(src,-tw*.55-48,-th,tw,th);
+   }else panicles(c,variant,low);
+   c.restore();
+   if(low){
+    // Dissolve both ends of the flat lower silhouette into the soil.
+    c.globalCompositeOperation='destination-in';
+    const fade=c.createLinearGradient(pad,0,pad+tw,0);
+    for(const [u,a] of [[0,0],[.19,.58],[.36,1],[.68,1],[.89,.43],[1,0]]){
+     fade.addColorStop(u,'rgba(0,0,0,'+a+')');
+    }
+    c.fillStyle=fade;c.fillRect(0,0,tile.width,tile.height);
+    c.globalCompositeOperation='source-over';
+   }
+   // Dry tips, seeds and bent leaves soften the junction with the paper.
+   for(let j=0;j<61;j++){
+    const k=73*variant+j,u=(seed(k+.2)-.5)*1.82;
+    const base=x+u*(low?78:67),y=th+3.4*sin(k*.75)-7*seed(k+22);
+    const len=(4+seed(k+9)*22)*(u<0?-1:1);
+    const ink=j%4?'#675032':'#fff4bb';
+    c.beginPath();c.moveTo(base,y);
+    c.quadraticCurveTo(base+len*.5,y-4,base+len,y+5*sin(k));
+    c.strokeStyle=ink;c.lineWidth=.42+seed(k+.02)*1.4;
+    c.globalAlpha=.25+.47*seed(k+4);c.stroke();
+    if(j%3===0)dot(c,base+len,th+seed(k)*7,2.1,.7,ink,.53,-.15);
+   }
+   c.globalAlpha=1;
+   return tile;
+  }
+  function sheaf(m,src,low,variant,index){
+   // Generate the contours once even if the same stand appears in all
+   // three lights. Only keep the tinted stamps after the third tint.
+   const bases=m.bases??=[],key=+low*4+variant;
+   const base=bases[key]??={art:contour(src,low,variant),uses:0};
+   const tw=256,pad=48,th=base.art.height-22;
+   const tile=++base.uses===3?base.art:canvas(base.art.width,base.art.height);
+   const c=tile.getContext('2d'),x=pad+tw*.55;
+   if(tile===base.art)bases[key]=null;
+   else c.drawImage(base.art,0,0);
+   c.globalCompositeOperation='source-atop';
+   const shade=c.createLinearGradient(0,0,0,th+3);
+   shade.addColorStop(0,['#fffbdec9','#fff0b884','#d4d2bc69'][index]);
+   shade.addColorStop(low?.31:.40,['#ffe8aa3b','#fff5d055','#d2c59146'][index]);
+   shade.addColorStop(.72,['#ae6e295f','#e6a23861','#65734385'][index]);
+   shade.addColorStop(1,['#65452581','#803e1e9b','#303232ad'][index]);
+   c.fillStyle=shade;c.fillRect(0,0,tile.width,tile.height);
+   // Repeatedly minifying the largest brushes is expensive on software canvases.
+   const small=canvas(132,Math.round(132*tile.height/tile.width));
+   small.getContext('2d').drawImage(tile,0,0,small.width,small.height);
+   return {tile,small,x:x/tw,w:tile.width/tw,h:tile.height/th};
+  }
+  // Local evening colour never falls on a friend's face, a puddle or a placed item.
+  function eveningReed(brush,shadow){
+   const name=shadow?'shade':'rim';
+   if(brush[name])return brush[name];
+   const src=brush.tile,image=canvas(src.width,src.height),ink=image.getContext('2d');
+   ink.drawImage(src,0,0);ink.globalCompositeOperation='source-atop';
+   const g=ink.createLinearGradient(0,0,0,src.height);
+   for(const [y,light,dark] of [[0,'#fffcdc88','#967b708a'],[.34,'#ffcb6a49','#573b50be'],
+     [.72,'#ae57248e','#382b41e2'],[1,'#663328c0','#302339d8']])g.addColorStop(y,shadow?dark:light);
+   ink.fillStyle=g;ink.fillRect(0,0,src.width,src.height);
+   return brush[name]=image;
+  }
+  function field(sc,c,w,h,s,cal,view,m,gate){
+   const {x0,x1,y1}=Forest.World.MEADOW_BAND;
+   if(view&&(view.y0>y1||view.y1<fieldTop||view.x1<x0||view.x0>x1))return false;
+   const amount=id=>(cal.id===id?cal.blend??1:cal.prev===id?1-(cal.blend??1):0);
+   const winter=amount('winter'),spring=amount('spring');
+   const weather=s.weather||{},clock=Forest.Environment.dayTime(s);
+   const day=1-ramp(clock,553,672)+ramp(clock,1090,1199);
+   const warmth=weather.kind==='sun'?1:weather.kind==='cloud'?.78:.55;
+   const weight=(1-.86*winter-.29*spring)*(.58+.42*day)*warmth;
+   m.field=true;m.gate=gate;
+   terrain??=landscape(sc.assets.windMeadowGrass);
+   c.save();c.globalAlpha*=weight;
+   c.drawImage(terrain,x0*w,fieldTop*h,(x1-x0)*w,(y1-fieldTop)*h);
+   if(gate&&!sc.editing){
+    if(!shade){
+     shade=canvas(580,460);
+     const ink=shade.getContext('2d');
+     ink.scale(2,2);ink.translate(145,140);
+     for(const side of [-1,1]){
+      ForestSurfaces.wash(ink,side*52,1,79,11,'86,61,35',.71,side*.03);
+      ForestSurfaces.wash(ink,side*52,-11,66,22,'98,67,31',.45,side*.01);
+     }
+     ForestSurfaces.wash(ink,0,-37,52,70,'255,242,180',.32,0);
+     // A cast shadow starts at each stone pier, with a small gap across the path.
+     for(const side of [-1,1]){
+      ForestSurfaces.wash(ink,side*34-6,3,18,5,'65,43,37',.62,side*.71);
+      ForestSurfaces.wash(ink,side*34-15,8,19,5,'96,61,41',.28,side*.38);
+     }
+     // The path seen through the stones narrows behind a pair of backlit banks.
+     const leaves=sc.assets.windMeadowGrass;
+     for(let row=0;row<5;row++){
+      const drift=4*sin(row*1.38);
+      for(const side of [-1,1]){
+       const size=19+9*row,h=size*.46;
+       const x=drift+side*(size*.52+3+row*1.4),y=-57+row*11;
+       ink.save();ink.translate(x,y);ink.scale(side,1);
+       ink.globalAlpha=.62+.08*row;
+       ink.drawImage(leaves,-size*.53,-h,size,h);
+       ink.restore();
+      }
+     }
+     ForestSurfaces.wash(ink,-5,-41,38,30,'255,230,142',.26,.27);
+     // Broken ochre strokes catch the light on either verge, leaving the
+     // threshold and a tapered opening along the trail under the arch.
+     for(const side of [-1,1]){
+      for(let j=0;j<12;j++){
+       const k=17*j+side,y=17+j*5.3,dx=46+13*sin(.09*y)+15*seed(k);
+       const x=dx*side+4*sin(y*.08),size=21+38*seed(k+15);
+       ForestSurfaces.wash(ink,x,y,size*.7,5,'125,89,37',.38,-.21);
+       ink.save();ink.translate(x,y);ink.scale(-side,1);
+       ink.globalAlpha=(.32+.28*seed(k+37))*(1-ramp(y,48,75));
+       ink.drawImage(leaves,-size*.54,-size*.41,size,size*.41);
+       ink.restore();
+      }
+     }
+     for(let j=0;j<35;j++){
+      const y=-54+seed(j*.33)*60,x=(seed(j+.82)-.5)*(9+(y+54)*.32);
+      dot(ink,x,y,.45+seed(j+.12),.32,j%4?'#805736':'#fff0c8',.3);
+     }
+    }
+    c.drawImage(shade,gate.x*w-145,gate.y*h-140,290,230);
+   }
+   c.restore();return true;
   }
   function make(sc){
    const base=canvas(W,H),b=base.getContext('2d');
@@ -113,7 +443,26 @@ return Object.freeze({
      let q=.25+1.28*seed(11.31*i),k=(y-190)/471;
      dot(b,x,y,q*1.9*k,q*.74*k,i%3?'#82613c':'#fff2cf',.065+.16*seed(i),sin(i*3.85)*.69);
    }
-   if(sc.assets.garden)texture(b,.63);
+   if(sc.assets.garden)texture(b,.27);
+   b.fillStyle=fill(b,485,772,[[0,'#7b433600'],[.6,'#73423868'],[.84,'#4c3449b8'],[1,'#3e3247ed']]);
+   b.fillRect(0,475,W,H-475);
+   // Raking shadows connect the foreground to the retreating gate. Paint
+   // the two verges separately to keep the walking surface readable.
+   wash(b,189,694,257,143,'#38233f',.71,.13);
+   wash(b,519,615,174,131,'#513748',.58,-.54);
+   wash(b,350,478,158,66,'#ffe497',.68,-.31);
+   for(const side of [-1,1]){
+    for(let k=0;k<24;k++){
+     const y=383+12*k+9*seed(k),x=110+pathX(y-59),r=radius(y-59);
+     const u=x+side*(r+23+15*seed(k+side*35));
+     wash(b,u,y,59,13,k%3?'#703c28':'#f1ae5a',.28,-.17);
+     for(let j=0;j<9;j++){
+      const i=k*91+j*3.1+side,px=u+side*(32*seed(i)-25),py=y+16*(seed(i+11)-.5);
+      const reach=side*(2+seed(i+.86)*11);
+      path(b,[[px,py],[px+reach*.31,py-4],[px+reach,py-5]],j%3?'#ffedb686':'#753b1a88',.35+seed(i+46));
+     }
+    }
+   }
    for(let j=0;j<320;j++){
     let i=seed(j*14.9),x=i*655-18;
     const y=268+12*sin(9.9*i)+16*sin(i*3.7-1.36),sz=2+18*seed(j+.388);
@@ -130,12 +479,13 @@ return Object.freeze({
     dot(b,x,y,8+19*seed(i*82),.6+3*seed(i*44),i%2?'#c68d45':'#f6b963',.17,-.08);
    }
    wash(b,moonX,moonY,102,110,'#ffe785',.61);
-   dot(b,moonX,moonY,24,24,'#fffbe9',1);
+   wash(b,moonX,moonY,85,85,'#fff092',.64);
+   dot(b,moonX,moonY,24,24,'#fffef1',1);
    // Fade through to the existing paper at every edge, including the upstream bank.
    b.globalCompositeOperation='destination-in';
    for(const axis of [0,1]){
      const grad=b.createLinearGradient(0,0,axis?0:W,axis?H:0);
-     const stop=axis?.13:.22;
+     const stop=axis?.058:.123;
      grad.addColorStop(0,'#0000');grad.addColorStop(stop,'#000');grad.addColorStop(1-stop,'#000');grad.addColorStop(1,'#0000');
      b.fillStyle=grad;b.fillRect(0,0,W,H);
    }
@@ -145,17 +495,30 @@ return Object.freeze({
      ink.fillStyle=fill(ink,0,tile.height,[[0,'#fffce4bd'],[.36,'#ffe6ad8d'],[.68,'#ce793778'],[1,'#614c36cb']]);
      ink.fillRect(0,0,220,tile.height);return tile;
    });
+   // The aperture looks onto smaller backlit plumes, leaving an opening through the gate.
+   b.globalCompositeOperation='source-over';
+   for(let j=0;j<7;j++){
+    const h=285+j*12;
+    const center=anchorX-9*sin(j*.96),gap=5+j*2;
+    for(const side of [-1,1]){
+     const size=27+j*4+seed(j+side)*22;
+     const x=center+side*(gap+size*.42);
+     b.save();b.translate(x,h);b.scale(side,1);b.globalAlpha=.58+j*.06;
+     b.drawImage(reeds[0],-size*.5,-size*.43,size,size*.43);
+     b.restore();
+    }
+   }
    const beds=[];
    for(let row=0;row<19;row++){
-     const y=265+row*25,sz=52+row*5.4;
-     const n=Math.max(4,Math.round(665/sz));
+     const y=265+row*25,sz=52+row*5.5;
+     const n=Math.max(4,Math.round(748/sz));
      for(let j=0;j<n;j++){
        const i=1+row*31+j,x=440*(j+.33+.27*seed(i))/n-25;
        const size=sz*(.68+.55*seed(i+3.1)),low=seed(i+2)<(y<355?.94:.30);
        if(Math.abs(x-pathX(y))<radius(y)+size*.146)continue;
-       const im=reeds[+low],height=size*im.height/im.width;
+       const im=reeds[+low],height=size*im.height/im.width*(.83+.32*seed(i+12.36));
        beds.push({im,x:x+110,y:y+59+sz*.3*(seed(i+8)-.5),size,height,flip:seed(i+6.04)<.21?-1:1,
-         alpha:(.69+.24*seed(i+7.1))*ramp(y,236,322)*(1-ramp(y,639,742)),phase:i*.67});
+         alpha:(.65+.27*seed(i+7.1))*ramp(y,236,322)*(1-ramp(y,639,742)),phase:i*.67});
      }
    }
    // Batch the most distant stands; only the foreground needs to bend stem by stem.
@@ -165,14 +528,91 @@ return Object.freeze({
     q.save();q.globalAlpha=bed.alpha;q.translate(bed.x,bed.y);q.scale(bed.flip,1);
     q.drawImage(bed.im,-bed.size*.53,-bed.height,bed.size,bed.height);q.restore();
    }
-   return {base,beds:close,reeds,distant};
+   return {base,beds:close,distant,low:reeds[1]};
+  }
+  // The horizon is a painting in a walkable area. Match its near bank to the
+  // user's saved footprints so a cairn or a bench never has open sky for ground.
+  function skyline(m,s,gate){
+   const key=[s.deviceId,s.layoutRevision,gate.x,gate.y].join(':');
+   if(m.skyKey===key)return m.sky;
+   const unit=362/.77,land=[];
+   for(const box of Forest.meadowObstructions(s)){
+    const x0=anchorX+(box.x0-gate.x)*unit,x1=anchorX+(box.x1-gate.x)*unit;
+    const y=anchorY+(box.y0-gate.y)*unit*1.6;
+    if(x1<123||x0>W-123||y>295||anchorY+(box.y1-gate.y)*unit*1.6<15)continue;
+    land.push({x0,x1,y,boxBottom:box.y1});
+   }
+   m.skyKey=key;
+   m.mirror=false;
+   if(!land.length)return m.sky=null;
+   const image=m.sky??=canvas(W,336),c=image.getContext('2d');
+   c.clearRect(0,0,W,336);
+   const occupied=x=>land.some(a=>x>=a.x0-43&&x<=a.x1+43&&a.y>142);
+   m.mirror=occupied(227)&&!occupied(W-227);
+   // Low, irregular grassy ridges join the distant field.
+   c.save();
+   // Mirror only the upper sky. The path, banks and gate must stay in world space.
+   if(m.mirror){
+    c.save();c.translate(W,0);c.scale(-1,1);c.drawImage(m.base,0,0);c.restore();
+    c.globalCompositeOperation='destination-in';
+    const horizon=c.createLinearGradient(0,245,0,285);
+    horizon.addColorStop(0,'#000');horizon.addColorStop(1,'#0000');
+    c.fillStyle=horizon;c.fillRect(0,0,W,336);c.globalCompositeOperation='source-over';
+   }
+   const bank=c.createLinearGradient(0,157,0,322);
+   bank.addColorStop(0,'#996248');bank.addColorStop(.6,'#cc944f');bank.addColorStop(1,'#ffdf9800');
+   for(const {x0,x1,y,boxBottom} of land){
+    const cx=(x0+x1)/2,reach=(x1-x0)/2+142;
+    const rise=x=>y-6+(336-y)*ramp(Math.abs(x-cx),(x1-x0)/2,reach)+3*sin(x*.12)+2*seed(x);
+    c.beginPath();c.moveTo(cx-reach,336);
+    for(let x=cx-reach;x<cx+reach;x+=3)c.lineTo(x,rise(x));
+    c.lineTo(cx+reach,336);c.closePath();c.fillStyle=bank;c.fill();
+    for(let x=cx-reach;x<cx+reach;x+=6){
+     const edge=rise(x);
+     if(edge>315)continue;
+     const blade=m.low,size=14+seed(x+75)*36;
+     c.globalAlpha=.72;
+     c.drawImage(blade,x-size*.55,edge-size*.19,size,size*blade.height/blade.width);
+     c.globalAlpha=1;
+    }
+    for(let i=1;i<49;i++){
+     const x=cx+reach*(seed(i*2.3)-.5)*1.66,edge=rise(x);
+     const yy=edge+7+(325-edge)*seed(i*4.7);
+     if(yy>317||edge>306)continue;
+     const size=18+seed(i*3.7)*48;
+     c.globalAlpha=.23+.47*seed(i);
+     c.drawImage(m.low,x-size*.5,yy-size*.19,size,size*m.low.height/m.low.width);
+    }
+    // Press a few strokes along the lip of the ridge, not across the face of
+    // the stones. Break the silhouette into a backlit slope under each object.
+    for(let i=0;i<77;i++){
+     const n=i+cx,dx=(seed(n*2.71)-.5)*1.76*reach;
+     const x=cx+dx,top=rise(x),y=top+seed(n)*51;
+     if(y>308)continue;
+     const size=20+seed(n+9)*42;
+     c.globalAlpha=.32+.43*seed(n+36);
+     c.drawImage(m.low,x-size*.64,y-size*.26,size,size*.29);
+    }
+    c.globalAlpha=1;
+    const base=anchorY+(boxBottom-gate.y)*unit*1.6-4;
+    if(base<306){
+     const width=(x1-x0)*.65;
+     ForestSurfaces.wash(c,cx,base,width*1.5,6,'85,49,40',.52,-.08);
+     ForestSurfaces.wash(c,cx-13,base+6,width*1.9,9,'152,82,39',.43,-.12);
+    }
+   }
+   c.globalCompositeOperation='destination-in';
+   c.drawImage(m.base,0,0);
+   c.restore();
+   return image;
   }
   function ground(sc,c,w,h,s,cal,view){
    let m=contexts.get(sc);
-   if(m)m.active=false;
-   if(typeof document==='undefined'||!sc.assets?.windMeadowGrassLow||!sc.assets.windMeadowGrass||sc.editing||sc.streamPreview?.active||sc.camera?.overview)return;
+   if(m){m.active=false;m.field=false;}
+   if(typeof document==='undefined'||!sc.assets?.windMeadowGrassLow||!sc.assets.windMeadowGrass||!Forest.World.areaOpen(s,'meadow'))return;
+   if(!m){m={};contexts.set(sc,m);}
    const gate=Forest.World.meadowRuin(s);
-   if(!gate||!Forest.World.areaOpen(s,'meadow'))return;
+   if(!field(sc,c,w,h,s,cal,view,m,gate)||!gate||sc.editing||sc.streamPreview?.active||sc.camera?.overview)return;
    const k=.77*w/362,left=gate.x*w-anchorX*k,top=gate.y*h-anchorY*k;
    const x0=view?view.x0*w:0,x1=view?view.x1*w:Infinity,y0=view?view.y0*h:0,y1=view?view.y1*h:Infinity;
    if(x1<left||x0>left+W*k||y1<top||y0>top+H*k)return;
@@ -181,16 +621,23 @@ return Object.freeze({
    const season=id=>cal.id===id?(cal.blend??1):cal.prev===id?1-(cal.blend??1):0;
    const autumn=season('autumn'),thaw=1-season('winter');
    const weather=s.weather||{},clear=weather.kind==='sun'?1:weather.kind==='cloud'?.26:weather.kind==='fog'?.08:0;
-   const golden=dusk*clear*(.56*thaw+.44*autumn);
-   const cover=thaw*(.23+.6*autumn)*(.72+.28*clear);
+   const zoom=sc.camera?.z??1;
+   const golden=ramp(dusk,0,.92)*clear*(.56*thaw+.44*autumn)*ramp(zoom,.31,1.03);
+   const cover=thaw*(.085+.58*autumn)*(.72+.28*clear)*ramp(zoom,.31,1.08);
    if(Math.max(golden,cover)<.01)return;
-   if(!m){m=make(sc);contexts.set(sc,m);}
+   if(!m.base)Object.assign(m,make(sc));
    const wind=clamp((weather.wind||0)/42),still=s.settings?.reducedMotion;
    const t=still?0:(sc.phase||0),dir=cos(weather.wind_dir||0);
-   Object.assign(m,{active:true,t,wind:still?0:wind,dir,golden,cover,gate});
+   Object.assign(m,{active:true,t,wind:still?0:wind,dir,golden,cover});
    const a=(x0-left)/k,b=(y0-top)/k,d=(x1-left)/k,e=(y1-top)/k;
    c.save();c.translate(left,top);c.scale(k,k);
-   if(golden>.004){c.save();c.globalAlpha*=golden;c.drawImage(m.base,0,0);c.restore();}
+   if(golden>.004){
+    c.save();c.globalAlpha*=golden;
+    const sky=skyline(m,s,gate);
+    c.drawImage(m.base,0,0);
+    if(sky)c.drawImage(sky,0,0);
+    c.restore();
+   }
    if(b<520){
     c.save();c.globalAlpha*=Math.max(cover,golden);
     const lean=m.wind*(.015*dir+.012*sin(t*1.3));
@@ -208,21 +655,64 @@ return Object.freeze({
    }
    c.restore();
   }
-  // Only the existing, naturally seeded stands receive a second warm pass.
-  // Contact, planted actors and their picking masks retain the native paint path.
+  // Camera and time of day only change the ink and the wind. The same blade
+  // geometry is reused when the front of a clump is redrawn over a friend's feet.
+  const forms=new WeakMap();
+  function form(p){
+   let shape=forms.get(p);
+   if(shape)return shape;
+   const path=Forest.MeadowPuddles.trailX(p.y);
+   const nearPath=ramp(Math.abs(p.x-path),.095,.32);
+   const short=p.low;
+   // Sample the slow swells independently of each stem's random seed. A bank
+   // catches light together, while its fringe breaks into single, sparser heads.
+   const wave=sin(p.x*5.1+p.y*10.6)+.52*sin(p.x*12.8+p.y*21.2);
+   const v=seed(p.seed*9.7+3.5);
+   const size=short?.48+.56*nearPath:.69+.38*nearPath;
+   const width=size*(.88+.12*ramp(p.y,2.77,3.37))*(.87+.23*v);
+   const flip=nearPath<.28?(p.x<path?-1:1):seed(p.seed*1.3)<.22?-1:1;
+   const height=Math.min(1.46,width*(1.02+.25*wave+.38*seed(p.seed-7)));
+   const density=(short?.21+.79*nearPath:1)*(.77+.23*ramp(wave,-1.46,.3));
+   const bank=sin(p.x*4.8+p.y*7.4)+.53*sin(p.x*10+p.y*19)+.53*(seed(p.seed*4.37)-.5);
+   const index=bank>.59||p.y>4.89?2:bank>-.29?1:0;
+   const tilt=seed(p.seed*2.53+p.x*2.7+p.y*1.5);
+   const variant=short?(tilt<.36?0:tilt<.69?1:2):tilt<.34?0:tilt<.57?1:tilt<.80?2:3;
+   shape={width,height,flip,index,density,variant};
+   forms.set(p,shape);
+   return shape;
+  }
   function reed(sc,c,p,art,width,height,sway,w,h,contact){
    const m=contexts.get(sc);
-   if(!m?.active||contact||p.planted||!p.style.heads)return false;
-   const dx=p.x-m.gate.x,dy=p.y-m.gate.y;
-   const edge=(1-ramp(Math.abs(dx),.35,.57))*(1-ramp(Math.abs(dy),.35,.55));
-   if(edge<=.001)return false;
-   const haze=m.golden*edge*(1-ramp(dy,-.127,-.052));
-   const shift=.042*m.wind*sin(m.t*2.18-p.x*5.7-p.y*4.8)*edge;
-   c.save();c.globalAlpha*=1-.95*haze;
-   sc.paintSilvergrass(c,p,art,width,height,sway+shift,w,h);
-   if(!sc.regionalLite&&m.golden>.03&&haze<.55){
-     c.globalAlpha*=m.golden*edge*.8;
-     sc.paintSilvergrass(c,p,m.reeds[+!!p.low],width,height,sway+shift,w,h);
+   if(!m?.field||p.planted||p.front||!p.style.heads||p.y<=2.77)return false;
+   const shape=form(p),low=!!p.low,key=(+low*4+shape.variant)*3+shape.index;
+   const tiles=m.tiles??=[];
+   const brush=tiles[key]??=sheaf(m,art,low,shape.variant,shape.index);
+   const dw=width*shape.width;
+   // Lower only the wild fringe nearest the movable arch. The wind and
+   // foreground contact pass must use exactly the same silhouette.
+   const arch=m.gate;
+   const foot=arch&&!low?(1-ramp(Math.abs(p.x-arch.x),.18,.46))*
+    (1-ramp(Math.abs(p.y-arch.y-.064),.046,.17)):0;
+   const dh=height*shape.height*(1-.225*foot);
+   let opacity=p.opacity*p.style.opacity*shape.density,lit=0,shade=0;
+   if(m.active&&!contact){
+    const dx=p.x-m.gate.x,dy=p.y-m.gate.y;
+    const edge=(1-ramp(Math.abs(dx),.35,.57))*(1-ramp(Math.abs(dy),.35,.55));
+    const haze=(1-ramp(Math.abs(dx),.44,.63))*(1-ramp(-dy,.39,.505));
+    opacity*=1-m.golden*haze*(1-ramp(dy,-.126,-.045));
+    const sunset=m.golden*edge;
+    lit=sunset*(1-ramp(dy,.21,.355));
+    shade=m.golden*(1-ramp(Math.abs(dx),.36,.6))*ramp(dy,.166,.36)*(1-ramp(dy,.48,.61));
+    sway+=.042*m.wind*sin(m.t*2.18-p.x*5.7-p.y*4.8)*edge;
+   }
+   c.save();c.globalAlpha*=opacity;
+   c.transform(shape.flip,0,-sway,1,p.x*w,p.y*h);
+   const miniature=sc.camera?.z<.46;
+   const mix=miniature?0:Math.max(lit,shade);
+   c.drawImage(miniature?brush.small:brush.tile,-dw*brush.x,-dh,dw*brush.w,dh*brush.h);
+   if(mix>.025){
+    c.globalAlpha*=mix;
+    c.drawImage(eveningReed(brush,shade>lit),-dw*brush.x,-dh,dw*brush.w,dh*brush.h);
    }
    c.restore();return true;
   }
@@ -235,7 +725,6 @@ return Object.freeze({
  })(),
  bamboo: (function(){
   // Atmospheric grove art is drawn in garden units under the live depth-sorted plants.
-  // The only retained bitmaps are a feathered clearing and one reusable band of sunlight.
   const clip=x=>Math.max(0,Math.min(1,x));
   const seed=i=>{const n=Math.sin(i*173.3+631.33)*99999;return n-Math.floor(n);};
   const rgba=(a,q)=>'rgba('+a+','+q+')';
@@ -257,14 +746,188 @@ return Object.freeze({
    c.drawImage(im,0,0,out.width,out.height);c.globalCompositeOperation='source-atop';
    c.globalAlpha=color===tones[0]?.34:.48;c.fillStyle=color;c.fillRect(0,0,out.width,out.height);return out;
   }
-  function feather(layer){
+  function feather(layer,light=false){
    const w=layer.width,h=layer.height,c=layer.getContext('2d');
    c.save();c.resetTransform();c.globalCompositeOperation='destination-in';
-   for(const g of [c.createLinearGradient(0,0,w,0),c.createLinearGradient(0,0,0,h)]){
-    g.addColorStop(0,'#0000');g.addColorStop(.105,'#000');g.addColorStop(.895,'#000');g.addColorStop(1,'#0000');
-    c.fillStyle=g;c.fillRect(0,0,w,h);
+   // A soft oval carries the close detail into the surrounding ink without four straight seams.
+   c.translate(w/2,h/2);c.scale(w/2,h/2);
+   if(!light)c.scale(1.34,1.32);
+   const g=c.createRadialGradient(0,0,light?.31:.45,0,0,1);
+   g.addColorStop(0,'#000');g.addColorStop(.28,'#000e');g.addColorStop(.63,'#0006');g.addColorStop(1,'#0000');
+   c.fillStyle=g;c.fillRect(-1,-1,2,2);
+   if(!light){
+    // Retain pendulous leaves and corners without any abrupt field edge.
+    c.resetTransform();
+    for(const vertical of [false,true]){
+     const fade=c.createLinearGradient(0,0,vertical?0:w,vertical?h:0);
+     for(const [d,opacity] of [[0,0],[.06,.36],[.16,1],[.83,1],[.95,.24],[1,0]])
+      fade.addColorStop(d,rgba('0,0,0',opacity));
+     c.fillStyle=fade;c.fillRect(0,0,w,h);
+    }
    }
    c.restore();return layer;
+  }
+  // The brush follows the bend of a twig. Ink pools at a node and thins towards
+  // the tip of each leaf. The same strokes can be flattened into a cast shadow.
+  function frond(c,x,y,span,lean,pigment,opacity,key,flatten=1){
+   c.save();c.translate(x,y);c.scale(span/100,Math.abs(span)/100*flatten);c.rotate(lean);
+   c.globalAlpha*=opacity;
+   const bend=15+seed(key)*26,drop=8+seed(key+7)*18;
+   const at=t=>2*(t-1)*bend*t+drop*t*t;
+   c.fillStyle=pigment;
+   c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(50,-bend,100,drop);
+   c.quadraticCurveTo(52,3-bend,0,2.3);c.fill();
+   for(let i=0;i<5;i++){
+    const u=.14+i*.207,root=u*100+1.3,base=at(u),n=key+17*i;
+    const len=21+seed(n+64)*32,tilt=.28+seed(n+18)*.58+.44*u;
+    c.save();c.translate(root,base);c.rotate(tilt);
+    for(let j=0;j<3;j++){
+     const reach=len*(j===1?1.13:.55+.45*seed(n+j+29));
+     const depth=.04+.17*seed(n+j+31),width=.047+.046*seed(n+42+j);
+     c.save();c.rotate((j-1)*(.45+.55*seed(n+j+132)));c.scale(reach,reach);
+     c.globalAlpha*=.59+.4*seed(n+5*j+54);
+     c.beginPath();c.moveTo(0,0);
+     c.bezierCurveTo(.29,-depth-width,.75,-.65*depth-width,1,.14);
+     c.bezierCurveTo(.7,-.52*depth+width,.31,-depth+width,0,0);c.fill();
+     if(flatten===1){
+      c.globalAlpha*=.32;c.lineWidth=.014;c.strokeStyle='#d2d99e';
+      c.beginPath();c.moveTo(.04,-depth*.08);c.quadraticCurveTo(.37,-depth,.78,-depth*.21);c.stroke();
+     }
+     c.restore();
+    }
+    c.restore();
+   }
+   c.restore();
+  }
+  // Cool pools under the real bamboo, open along the same bends used by the walking route.
+  // Paint only shadows, fern undergrowth and loose leaves here. Live stems retain their own depth.
+  function groveInk(canopy,fern,leaf,front){
+   const {x0,x1,y0,y1}=Forest.World.BAMBOO_BAND;
+   const w=710,h=960,trail=y=>(Forest.BambooGrove.trailX(y0+y/h*(y1-y0))-x0)*w/(x1-x0);
+   const ink=cn(w,h),c=ink.getContext('2d');
+   const shade=c.createLinearGradient(0,0,0,h);
+   for(const [u,color] of [[0,'#678878'],[.24,'#2d625a'],[.50,'#193e3a'],[.69,'#214c43'],[1,'#acb48b']])shade.addColorStop(u,color);
+   c.fillStyle=shade;c.fillRect(0,0,w,h);
+   for(let i=0;i<79;i++){
+    const x=seed(i+68)*w,y=seed(i+197)*h;
+    wash(c,x,y,66+seed(i)*126,23+seed(i+71)*80,i%3?'#092f2c':'#a8b881',.56,-.63);
+   }
+   // The rim is deliberately broken. Smaller openings admit light on alternating banks.
+   c.globalCompositeOperation='destination-out';
+   for(let i=0;i<17;i++){
+    const y=i*60,x=trail(y);
+    const opening=.5+.5*Math.sin(i*1.59+2.4);
+    wash(c,x+18*Math.sin(i*1.13),y,61+opening*70,102,'#ffffff',.63+.33*opening,.48);
+    if(i%2)wash(c,x+(i%4===1?1:-1)*197,y,171,75,'#ffffff',.46,-.77);
+   }
+   // Sun reaches the eaves and rock clearings at different angles.
+   const pools=[[252,105,115,.49],[435,21,129,.37],[761,-95,126,.49],[901,71,155,.23]];
+   for(const [y,dx,r] of pools)wash(c,trail(y)+dx,y,r*1.6,r*.72,'#ffffff',.85,-.51);
+   c.globalCompositeOperation='source-over';
+   const air=cn(w/2,h/2);
+   const mist=air.getContext('2d');
+   mist.scale(.5,.5);
+   mist.globalAlpha=.46;mist.drawImage(ink,0,0);mist.globalAlpha=1;
+   // Separate lit and shaded stands on opposing banks. Broad brushwork subdues
+   // the fine lattice of stems; a few larger boughs bring the near bank forward.
+   for(const [x,y,rx,ry,color,alpha,angle] of [
+    [77,98,222,102,'#d3dab0',.55,-.55],[148,325,255,91,'#bad2a7',.63,-.59],
+    [18,500,201,303,'#052e2b',.85,.27],[567,413,254,185,'#072d25',.84,-.45],
+    [693,194,171,229,'#19463a',.77,.49],[167,690,246,92,'#cad3a5',.57,-.64],
+    [626,663,268,142,'#bbd1a9',.84,-.66],[643,810,168,170,'#174334',.76,-.41],
+    [277,68,214,72,'#386358',.39,-.57],[276,522,232,91,'#22493e',.24,-.64]
+   ]){
+    wash(c,x,y,rx,ry,color,alpha*.86,angle);
+    wash(mist,x,y,rx,ry,color,alpha,angle);
+   }
+   for(const [x,y,scale,angle,flip] of [[22,411,245,-.12,-1],[84,567,211,.12,1],
+      [658,302,254,.14,1],[687,501,249,-.18,-1],[583,480,162,.18,-1],[34,834,178,.05,1]]){
+    art(mist,front[0],x,y,scale,.82,angle,flip,1.54);
+    art(mist,fern[0],x,y+scale*.75,scale*.74,.88,-angle,flip,.9);
+   }
+   mist.resetTransform();
+   // Slanted bands of distant mist soften the far bank between clusters of leaves.
+   for(const [x,y,r,alpha] of [[53,236,167,.36],[582,297,184,.47],[104,592,144,.28],[626,722,127,.33]]){
+    wash(mist,x*.5,y*.5,r*.52,r*.18,'#f0e1ab',alpha,-.61);
+    wash(mist,x*.5,y*.5+7,r*.66,r*.041,'#f6e5b1',alpha,-.65);
+    wash(c,x,y,r,r*.55,'#d5c88f',alpha,-.62);
+   }
+   for(let i=0;i<13;i++){
+    const y=i*80;
+    wash(c,trail(y),y,46+seed(i+34)*56,105,'#fff1c6',.12+.25*seed(i+223),.44);
+   }
+   for(const [y,dx,r,alpha] of pools){
+    const x=trail(y)+dx;
+    wash(c,x,y,r*1.75,r*.56,'#fff0be',alpha,-.51);
+    for(let i=0;i<23;i++){
+     const d=seed(y+i)*2-1;
+     wash(c,x+r*d,y-r*d*.5+r*(seed(y+i+35)-.5)*.7,15+seed(y+i+10)*41,3+seed(i+13)*8,'#ffefab',.29,-.42);
+    }
+   }
+   for(let i=0;i<89;i++){
+    const y=seed(i+713)*h,x=trail(y)+(i%2?1:-1)*(72+seed(i+32)*287);
+    c.save();c.translate(x,y);c.transform(1,-.18,-.45,.48,0,0);
+    art(c,canopy,0,0,72+104*seed(i+52),.26,-.18,1,1);c.restore();
+    // Keep the walking corridor and both resting spots free of simulated ground plants.
+    if(i%5===0||Math.abs(x-trail(y))<105||pools.some(([py,dx])=>Math.hypot(x-trail(py)-dx,y-py)<86))continue;
+    const size=47+71*seed(i+211);
+    wash(c,x,y,size*.53,size*.12,'#102e27',.46);
+    art(c,fern[i%3],x,y-.2*size,size,.84,seed(i+35)*.6-.3,i%3?1:-1,.96);
+   }
+   for(let i=0;i<160;i++){
+    const y=h*seed(i+84),x=trail(y)+(seed(i+521)-.5)*325;
+    art(c,i%2?leaf.ochre:leaf.green,x,y,5+6*seed(i+98),.42,seed(i+219)*6,1,.6);
+   }
+   // Broad diagonal ambient openings leave the route in light and shadow
+   // rather than a vertical gap. No moving objects are part of this paint.
+   for(const [x,y,r] of [[346,132,157],[406,375,121],[328,628,176],[368,805,139]]){
+    wash(c,x,y,r*1.43,r*.37,'#fff0b3',.61,-.52);
+    wash(c,x+41,y-21,r*.61,12,'#fff9c5',.28,-.52);
+    wash(mist,x/2,y/2,r*.59,r*.14,'#fff6ce',.38,-.52);
+    for(let j=0;j<17;j++){
+     const d=(seed(y+7*j)-.5)*r*1.7;
+     wash(c,x+d,y-d*.57+29*(seed(x+j)-.5),8+21*seed(j+89),2+2*seed(j+33),'#fffbe2',.56,-.47);
+    }
+   }
+   // Clumps of reflected light sit between bands of mist under the rock eaves.
+   wash(c,366,212,150,89,'#e1dca5',.69,-.56);
+   wash(mist,186,108,61,16,'#e8e4b7',.43,-.56);
+   wash(c,338,575,151,77,'#bec594',.28,-.63);
+   wash(c,486,536,98,52,'#304f3d',.49,-.61);
+   // Alternating banks lean over the trail, leaving the bends open by the seats.
+   for(const [y,side,size,angle] of [[95,-1,94,.24],[130,1,78,-.42],[182,-1,83,-.28],
+    [518,1,89,.38],[602,-1,91,-.27],[676,1,78,-.18],[771,-1,86,.14],[856,1,111,.22]]){
+    const x=trail(y)+side*(size+44);
+    wash(c,x+side*19,y,size*2,size*1.14,'#113e35',.76,angle);
+    wash(mist,x*.5,y*.5,size*.69,size*.58,'#073834',.62,angle);
+    frond(c,x,y,-side*size,angle,'#234834',.36,y,.38);
+    if(y<720){
+     const anchor=x-side*43;
+     frond(c,anchor,y,-side*size*.52,angle,'#1f4a34',.66,y);
+     frond(c,anchor+side*7,y-6,-side*size*.49,angle-.3,'#36674a',.68,y+7);
+     frond(mist,anchor*.5,y*.5,-side*size*.23,angle,'#123e31',.55,y);
+    }
+   }
+   wash(c,335,600,126,86,'#416447',.44,-.63);
+   // Let pale mist interrupt the dense culms on one bank while the opposite
+   // bank sits in deeper ink. Keep the water basin and walking corridor clear.
+   for(const [x,y,size] of [[182,293,168],[572,183,117],[503,567,127],[223,630,141]]){
+    wash(mist,x*.5,y*.5,size*.74,size*.24,'#172f2f',.66,-.76);
+    wash(mist,x*.5,y*.5+28,size*.63,size*.17,'#d6debe',.54,-.65);
+    wash(mist,x*.5+10,y*.5+21,size*.55,size*.04,'#ece7b4',.25,-.68);
+   }
+   for(const [x,y,w] of [[131,770,183],[526,741,171],[485,838,101],[175,847,142]]){
+    wash(c,x,y,w*.87,w*.35,'#294937',.67,-.42);
+    art(c,fern[0],x,y-w*.18,w*.71,.87,-.03,x<355?1:-1,.69);
+    art(c,fern[2],x+w*.32,y+w*.01,w*.43,.81,.24,-1,.7);
+   }
+   // Ease into the paper at the northern boundary and the forest entrance.
+   for(const image of [ink,air]){
+    const ctx=image.getContext('2d'),fade=ctx.createLinearGradient(0,0,0,image.height);
+    for(const [u,a] of [[0,0],[.06,.67],[.17,1],[.62,1],[.78,.76],[.94,.16],[1,0]])fade.addColorStop(u,rgba('0,0,0',a));
+    ctx.globalCompositeOperation='destination-in';ctx.fillStyle=fade;ctx.fillRect(0,0,image.width,image.height);
+   }
+   return {ink,air};
   }
   function build(sc){
    const G=sc.assets,artwork=k=>G['bambooArt_'+k+'.webp'];
@@ -330,8 +993,8 @@ return Object.freeze({
     wash(c,220,530,210,177,'#fff3d4',.12,-.2);
     wash(c,-27,318,200,720,'#154337',.51);
     wash(c,448,368,172,628,'#254f44',.49);
-    wash(c,179,731,366,206,'#114039',.63);
-    wash(c,111,9,246,205,'#19433a',.5);
+    wash(c,171,659,346,160,'#193f38',.47,.26);
+    wash(c,68,57,221,214,'#123f38',.75);
     wash(c,241,382,127,285,'#fff4d4',.21,.36);
     for(let j=0;j<58;j++){
      const y=197+seed(j+443)*484,x=344-y*.37+(seed(j+38)-.5)*181;
@@ -346,39 +1009,85 @@ return Object.freeze({
      for(const [u,a] of [[0,0],[.2,.12],[.39,.75],[.48,1],[.68,.8],[.81,.14],[1,0]])ramp.addColorStop(u,rgba('255,239,177',a*opacity));
      c.fillStyle=ramp;c.fillRect(-width,0,width*2,depth);c.restore()
     }
-    const g=c.createLinearGradient(0,0,0,650);g.addColorStop(0,'#000');g.addColorStop(.46,'#000b');g.addColorStop(.85,'#0000');
+    const g=c.createLinearGradient(0,0,0,753);g.addColorStop(0,'#000');g.addColorStop(.46,'#000b');g.addColorStop(.85,'#0000');
     c.globalCompositeOperation='destination-in';c.fillStyle=g;c.fillRect(0,0,393,709);c.globalCompositeOperation='source-over';
     wash(c,296,44,152,164,'#ffe8a0',.52);wash(c,208,168,178,153,'#ffebbc',.20);
+    // Flecks of sunlight on the ground share the beam layer, so they vanish
+    // during rain and night along with the shafts that cast them.
+    for(const [x,y,r] of [[180,245,63],[168,331,56],[231,314,72],[151,395,40],[204,451,68]]){
+     wash(c,x,y,r,15,'#ffe197',.25,-.31);
+     for(let i=0;i<10;i++){
+      const n=x+i*57,d=(seed(n)-.5)*r;
+      wash(c,x+d,y-d*.34+(seed(n+8)-.5)*24,3+seed(n+19)*12,1+seed(n+23)*4,'#ffdc86',.45,-.18-seed(n+3)*.36);
+     }
+    }
    });
    const edges=layer(c=>{
     c.drawImage(veil,0,0,393,709);
-    for(const [i,x,y,H,W,a,r,f] of [[0,-39,316,563,317,.93,.108,1],[3,57,347,486,318,.89,-.056,1],[3,336,307,455,321,.79,-.08,-1],[0,461,347,530,371,.92,-.09,-1]]){
+    for(const [i,x,y,H,W,a,r,f] of [[0,-39,316,563,317,.93,.108,1],[3,85,336,407,300,1,-.045,1],[3,343,325,415,337,.93,.086,-1],[0,461,347,530,371,.92,-.09,-1]]){
      wash(c,x,y,W*.23,14,'#2c4635',.20);stroke(c,front[i],x,y,H,W,a,r,f)
     }
     wash(c,0,729,203,201,'#223d2e',.57);wash(c,376,715,176,201,'#1f3b31',.62);
-    for(const [i,x,y,H,W,a,r,f] of [[0,6,736,225,240,.93,.21,1],[1,119,741,139,115,.77,-.04,-1],[2,344,746,188,207,.99,-.2,1],[1,410,706,245,201,.98,-.35,1],[0,277,776,148,172,.8,-.34,1]]){
+    for(const [i,x,y,H,W,a,r,f] of [[0,77,643,197,211,.99,.21,1],[1,109,653,126,134,.98,-.04,-1],[0,311,652,149,188,.97,-.21,1],[1,323,630,197,180,.98,.16,1],[0,311,641,123,145,.98,-.34,1]]){
      stroke(c,fern[i],x,y,H,W,a,r,f);
     }
    });
 
    const c=floor.getContext('2d');c.drawImage(edges,0,0,393,709);
-   return {floor:feather(floor),light:feather(light)};
+   wash(c,202,384,119,157,'#fff1b4',.45,-.38);
+   // Mist wraps around the northern rock clearing, hiding the tops of the distant underpainting.
+   wash(c,258,104,172,132,'#fff1c6',.53,-.48);
+   // Layered eaves of dark leaves open onto the spring. The warm paper is
+   // exposed in small pools rather than a continuous strip down the trail.
+   wash(c,116,550,186,98,'#103c36',.93,.23);
+   wash(c,57,143,119,212,'#0c4037',.82,-.39);
+   wash(c,338,113,113,192,'#2a5339',.65,.32);
+   wash(c,336,503,128,192,'#1c4937',.81,.49);
+   wash(c,81,320,102,56,'#204933',.56,-.57);
+   wash(c,191,455,180,31,'#687c4f',.39,-.33);
+   wash(c,230,464,192,30,'#fff0b8',.66,-.35);
+   for(const [x,y,w,a] of [[66,328,121,-.56],[327,519,-117,.41],[340,356,-94,.37],[52,477,94,-.78]]){
+    frond(c,x,y,w,a,'#315b40',.21,y,.46);
+    wash(c,x+w,y+w*a*.35,65,15,'#ffec9c',.34,-.31);
+   }
+   for(const [x,y,size,r,flip] of [[92,614,175,.24,1],[134,633,150,-.32,1],[290,617,157,-.48,-1]]){
+    stroke(c,fern[0],x,y,size*.9,size,.93,r,flip);
+   }
+   for(const [x,y,w,a,color,opacity] of [
+    [99,144,65,-.46,'#40664a',.71],[48,98,96,.47,'#113e31',.89],
+    [58,74,93,.05,'#1b493a',.91],[350,68,-90,.51,'#385c38',.72],
+    [341,101,-103,.15,'#284c39',.76],[349,127,-62,.56,'#335734',.72],
+    [101,233,46,-.38,'#174838',.75],[67,534,80,-.18,'#1b4c37',.84],
+    [354,511,-89,-.38,'#1e4c39',.89],[351,551,-107,.16,'#143e31',.88],
+    [49,593,108,-.24,'#123932',.95]
+   ])frond(c,x,y,w,a,color,opacity,x+y);
+   // The feathered ground has no corresponding rigid edge where the shadow ends.
+   // Seat contact travels with the movable furniture, not with the fixed washes.
+   const contact=cn(192,76),k=contact.getContext('2d');
+   wash(k,80,38,71,16,'#1c3529',.52,-.23);
+   wash(k,96,37,58,8,'#292d20',.60);
+   return {...groveInk(canopy,fern,leaf,front),contact,floor:feather(floor),light:feather(light,true)};
   }
-  // One shared, camera-independent pair. Only build it on the first visible grove frame.
+  // One shared set, independent of camera zoom, weather, time of day and saved state.
   let cached;
   const palette={spring:.76,summer:.94,autumn:.47,winter:.22};
   const glades=[
    {x:1.628,y:-2.17,width:1.045,height:1.18,power:1},
-   {x:1.46,y:-.99,width:.86,height:.8,power:.69},
-   {x:1.61,y:-3.04,width:.82,height:.74,power:.76}
+   {x:1.32,y:-1.12,width:1.56,height:1.12,power:.82},
+   {x:1.81,y:-2.96,width:1.69,height:.92,power:.88}
   ];
   function visible(view,g){
    return !view||!(view.x1<g.x-g.width*.51||view.x0>g.x+g.width*.51||
     view.y1<g.y-g.height*.51||view.y0>g.y+g.height*.51);
   }
   function active(sc,view){
-   return typeof document!=='undefined'&&!sc.camera?.overview&&
-    (!view||view.y0<-.43&&view.y1> -3.43&&view.x0<2.2&&view.x1>.98);
+   if(typeof document==='undefined')return false;
+   const b=Forest.World.BAMBOO_BAND;
+   return !view||view.y0<b.y1&&view.y1>b.y0&&view.x0<b.x1&&view.x1>b.x0;
+  }
+  function band(c,im,w,h){
+   const b=Forest.World.BAMBOO_BAND;
+   c.drawImage(im,b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
   }
   function strength(cal){
    const now=palette[cal?.id]??.75,prior=palette[cal?.prev]??now;
@@ -388,30 +1097,37 @@ return Object.freeze({
    c.drawImage(im,(g.x-g.width*.5+dx)*w,(g.y-g.height*.5)*h,g.width*w,g.height*h);
   }
   function ground(sc,c,w,h,s,cal,view){
-   if(!active(sc,view)||!visible(view,glades[0]))return;
+   if(!active(sc,view))return;
    const layer=cached??=build(sc);
    if(!layer)return;
    c.save();c.globalAlpha*=strength(cal)*(sc.editing?.49:1);
-   drawPatch(c,layer.floor,glades[0],w,h);
+   band(c,layer.ink,w,h);
+   if(visible(view,glades[0]))drawPatch(c,layer.floor,glades[0],w,h);
+   for(const site of Forest.BambooGrove.benchSites(s,sc.preview,sc.restorePreview)){
+    if(view&&(site.y<view.y0-.03||site.y>view.y1+.13||site.x+site.width<view.x0||site.x-site.width>view.x1))continue;
+    const r=site.width*w;
+    c.drawImage(layer.contact,site.x*w-r*.8,site.y*h-r/3,r*1.6,r*76/120);
+   }
    c.restore();
   }
   function over(sc,c,w,h,s,cal,view){
-   if(!active(sc,view)||sc.editing||sc.shopPreview||sc.restorePreview||sc.facilityPreview||
-      s.environment?.storm||s.weather.kind!=='sun')return;
+   if(!active(sc,view)||sc.editing||sc.shopPreview||sc.restorePreview||sc.facilityPreview)return;
+   const layer=cached??=build(sc);
+   if(!layer)return;
+   c.save();c.globalAlpha*=.57*strength(cal);band(c,layer.air,w,h);c.restore();
+   if(sc.camera?.overview||s.environment?.storm||s.weather.kind!=='sun')return;
    const t=((s.worldTick%1200)+1200)%1200;
    if(t>=600)return;
    // The morning shafts soften towards noon. Dusk and precipitation keep the game's lighting.
-   const strengthAtTime=clip((t+9)/58)*clip((600-t)/98)*(1-.62*clip((t-154)/183));
+   const strengthAtTime=clip((t+37)/48)*clip((600-t)/98)*(1-.25*clip((t-154)/183));
    const sunlight=strengthAtTime*(.35+.65*strength(cal));
    const still=s.settings?.reducedMotion,time=still?0:sc.phase;
    for(const g of glades){
     if(!visible(view,g))continue;
-    const layer=cached??=build(sc);
-    if(!layer)return;
     c.save();
     const alpha=sunlight*g.power;
     c.globalCompositeOperation='screen';
-    c.globalAlpha*=alpha*(.87+.07*Math.sin(time*1.44));
+    c.globalAlpha*=alpha*(.92+.06*Math.sin(time*1.44));
     drawPatch(c,layer.light,g,w,h,.005*Math.sin(time*.78));
     if(!still){
      c.fillStyle='#fff3c1';
