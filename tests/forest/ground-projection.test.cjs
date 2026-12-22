@@ -202,13 +202,18 @@ test('the world lays the southern terrain below the live stream and seasonal sno
  }finally{delete scope.ForestRegionalArt;}
 });
 
-test('a mature cherry develops leaves through summer without switching the entire crown at 60s',async()=>{
+async function cherryAssets(){
  const {loadImage}=require('@napi-rs/canvas');
  const assets={};
  for(const phase of ['aligned','early','late']){
   const name=phase==='aligned'?'cherrySeasons':'cherrySeasons_'+phase;
   assets[name]=await loadImage(web+'assets/forest/seasons/cherry-seasons-'+phase+'.webp');
  }
+ return assets;
+}
+
+test('a mature cherry develops leaves through summer without switching the entire crown at 60s',async()=>{
+ const assets=await cherryAssets();
  const s=spring(),saved=JSON.stringify(s),tree=F.Trees.all(s).find(t=>t.id==='cherry-3');
  const sc=Object.assign(Object.create(Scene.prototype),{assets,state:()=>s,camera:{z:1}});
  const c=createCanvas(220,160).getContext('2d');
@@ -230,4 +235,135 @@ test('a mature cherry develops leaves through summer without switching the entir
   assert(diff(start,half)>.35*total&&diff(half,end)>.35*total);
   assert.equal(JSON.stringify(s),saved);
  }finally{delete scope.ForestSeasonArt;delete scope.ForestEffects;}
+});
+
+async function winterScene(){
+ const s=admin.seasonPreview(F,base,3,3,{timeKey:'noon',weatherKey:'sun'}).state;
+ admin.run(F,s,'area','creek',true);
+ const {loadImage}=require('@napi-rs/canvas');
+ const [meadowPlants,terrain_winter]=await Promise.all(['meadow-plants.webp','seasons/terrain-winter.png']
+  .map(name=>loadImage(web+'assets/forest/'+name)));
+ const sc=Object.assign(Object.create(Scene.prototype),scene(),{
+  assets:{meadowPlants,terrain_winter},state:()=>s
+ });
+ return {sc,s};
+}
+
+test('the southern snow relief requires real accumulation, respects locked areas and reuses its ink',async()=>{
+ const {sc,s}=await winterScene(),saved=JSON.stringify(s);
+ const closed=F.clone(s);
+ admin.run(F,closed,'area','south',false);
+ const dry=F.clone(s);
+ for(const p of dry.patches)p.snowWater=0;
+ const c=createCanvas(432,328).getContext('2d');
+ const snow=state=>FX.groundSnow(c,state,F.World.bounds(state),360,576,false);
+ const empty=snow(dry);
+ assert(!empty.art);
+ const paint=(state,cover,view=broad)=>{
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,432,328);
+  c.scale(1/3,1/3);c.translate(90,-480);
+  art.south.snow(sc,c,360,576,state,view,cover);
+  return pixels(c);
+ };
+ assert(!hasInk(paint(dry,empty)));
+ const cover=snow(s);
+ assert(cover.art&&cover.settled>.6);
+ let made=0;
+ globalThis.ForestEffects={...FX,canvas:(w,h)=>{made++;return FX.canvas(w,h);}};
+ try{
+  assert(!hasInk(paint(closed,cover)));
+  assert(!hasInk(paint(s,cover,F.World.MEADOW_BAND)));
+  assert.equal(made,0);
+  const first=paint(s,cover),warm=made;
+  assert(hasInk(first));
+  for(let i=0;i<5;i++)assert(first.equals(paint(s,cover)));
+  assert.equal(made,warm);
+  assert(!hasInk(paint(closed,cover)));
+  assert.equal(JSON.stringify(s),saved);
+ }finally{globalThis.ForestEffects=FX;}
+});
+
+test('southern relief shares the live snow clip and leaves later prints and actors unclipped',async()=>{
+ const {sc,s}=await winterScene();
+ const c=createCanvas(1080,660).getContext('2d');
+ c.translate(0,-top);
+ const draw=water=>{
+  c.clearRect(0,top,1080,660);
+  sc.snowCover(c,360,576,s,1,false,water,broad);
+  return pixels(c,80,80,920,500);
+ };
+ scope.ForestEffects=FX;
+ try{
+  const flat=draw(null);
+  scope.ForestRegionalArt=art;
+  const raised=draw(null);
+  assert(!flat.equals(raised),'snow relief must survive the ground snow pass');
+  // Put the same sampled area inside the stream mask in local stream coordinates.
+  const channel=new Path2D();
+  channel.rect(72+1.48*360,top+72-.38*576,936,516);
+  assert(!hasInk(draw(channel)));
+  assert(alpha(c,35,100)>0,'snow continues on the bank');
+  c.fillRect(298,top+98,5,5);
+  assert.equal(alpha(c,300,100),255);
+ }finally{delete scope.ForestEffects;delete scope.ForestRegionalArt;}
+});
+
+test('a mature cherry gains depth from its current southern position without altering placement',async()=>{
+ const s=admin.seasonPreview(F,base,1,2,{timeKey:'noon',weatherKey:'sun'}).state;
+ const tree=F.Trees.all(s).find(t=>t.id==='cherry-3'),saved=JSON.stringify(s);
+ const assets=await cherryAssets();
+ const picks=[];
+ const sc=Object.assign(Object.create(Scene.prototype),{assets,state:()=>s,camera:{z:1},
+  drawingPicks:true,rememberSprite(ctx,kind,id,img,box,crop){picks.push([kind,id,ctx.globalAlpha,...box,...crop]);}
+ });
+ const c=createCanvas(220,160).getContext('2d');
+ scope.ForestSeasonArt=globalThis.ForestSeasonArt;
+ scope.ForestEffects=FX;scope.ForestRegionalArt=art;
+ try{
+  // Cancel world translation. The same tree and frame always occupy the same pixels.
+  const ink=y=>{
+   c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,220,160);
+   c.translate(96-tree.x*360,135-y*576);
+   sc.paintTreeArt(c,{...tree,y},360,576,F.Environment.calendar(s),false);
+   const data=pixels(c);
+   let total=0;
+   for(let i=0;i<data.length;i+=4)total+=data[i+3]*(765-data[i]-data[i+1]-data[i+2]);
+   return total;
+  };
+  const back=ink(1.49),front=ink(1.66),outside=ink(2.75);
+  assert(back>0&&front>back*1.01);
+  assert(Math.abs(ink(3.75)-outside)<outside*.001);
+  assert.equal(ink(1.49),back);
+  assert.equal(picks.length,5);
+  for(const pick of picks)assert.deepEqual(pick,picks[0],'depth must leave the pick mask unchanged');
+  assert.equal(JSON.stringify(s),saved);
+ }finally{delete scope.ForestSeasonArt;delete scope.ForestEffects;delete scope.ForestRegionalArt;}
+});
+
+test('the southern snow wash never changes depth samples used for tracks and picks',async()=>{
+ const {s}=await winterScene(),bounds=F.World.bounds(s);
+ // Keep the same bounds, clock and patch readings while hiding the southern art.
+ const masked=F.clone(s);
+ masked.world.adminClosedAreas=['south'];
+ const ctx=createCanvas(1,1).getContext('2d');
+ const paint=state=>FX.groundSnow(ctx,state,bounds,360,576);
+ const plain=paint(masked),painted=paint(s);
+ assert.equal(plain.opacity,painted.opacity);
+ assert.equal(plain.settled,painted.settled);
+ const {art,extent}=painted;
+ const before=pixels(plain.art.getContext('2d')),after=pixels(art.getContext('2d'));
+ let changed=0;
+ for(let j=0;j<art.height;j++){
+  const y=extent.y0+(j+.5)/art.height*(extent.y1-extent.y0);
+  for(let i=0;i<art.width;i++){
+   const pos={x:extent.x0+(i+.5)/art.width*(extent.x1-extent.x0),y};
+   const offset=(j*art.width+i)*4+3;
+   assert.equal(FX.groundSnowAt(painted,pos),before[offset]/255);
+   if(before[offset]===after[offset])continue;
+   assert(y>=F.World.REGIONS.south.y0&&y<=F.World.REGIONS.south.y1);
+   changed++;
+  }
+ }
+ assert(changed>0);
+ assert(pixels(paint(masked).art.getContext('2d')).equals(before));
 });

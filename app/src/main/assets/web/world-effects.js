@@ -273,12 +273,17 @@ function snowNoise(x,y){
  const ix=Math.floor(x),iy=Math.floor(y),u=smooth(0,1,x-ix),v=smooth(0,1,y-iy);
  return mix(mix(snowGrain(ix,iy),snowGrain(ix+1,iy),u),mix(snowGrain(ix,iy+1),snowGrain(ix+1,iy+1),u),v);
 }
-function snowPaper(bounds,extent,width,height){
+function snowPaper(bounds,extent,width,height,south){
  const scale=Math.min(.72,Math.sqrt(SNOW_PIXELS/(width*height)));
  const w=Math.max(1,Math.floor(width*scale)),h=Math.max(1,Math.floor(height*scale));
  const nx=Math.ceil((extent.x1-extent.x0)*20),ny=Math.ceil((extent.y1-extent.y0)*30);
  const art=canvas(w,h),ctx=art.getContext('2d'),pixels=ctx.createImageData(w,h);
  const powder=new Float32Array(w*h),specks=new Float32Array(w*h),threshold=new Float32Array(w*h);
+ // Only the visible wash changes. Keep the original byte samples for
+ // footprint replay and hit testing, limited to rows crossing the south.
+ const row=y=>w*Math.round(h*unit((y-extent.y0)/(extent.y1-extent.y0)));
+ const first=south?row(south.y0):0,last=south?row(south.y1):0;
+ const slope=first<last?{first,last,ink:new Float32Array(last-first),samples:new Uint8ClampedArray(last-first)}:null;
  const column=new Uint16Array(w),fraction=new Float32Array(w),edge=new Uint8Array(w*h);
  for(let i=0;i<w;i++){
   const x=i*nx/w;column[i]=Math.floor(x);fraction[i]=x-column[i];
@@ -290,6 +295,12 @@ function snowPaper(bounds,extent,width,height){
   const grain=snowNoise(x*190,y*240);
   powder[i]=.19+.15*grain;specks[i]=.38*smooth(.67,.86,grain);
   threshold[i]=.23+.54*brush;
+  if(slope&&i>=first&&i<last){
+   // Break up the visible grid with a broader, oblique ink wash.
+   const fade=smooth(south.y0,south.y0+.18,y)*(1-smooth(south.y1-.35,south.y1,y));
+   const driftInk=snowNoise(x*4.8+y*4,y*10.6-x*2.3);
+   slope.ink[i-first]=.23+.54*mix(brush,driftInk,.79*fade);
+  }
   // Snow softens past the playable ground, with broad rounded drifts and smaller gaps.
   const dx=Math.max(bounds.x0-x,x-bounds.x1),dy=1.6*Math.max(bounds.y0-y,y-bounds.y1);
   const distance=Math.hypot(Math.max(0,dx),Math.max(0,dy))+Math.min(0,Math.max(dx,dy));
@@ -298,7 +309,7 @@ function snowPaper(bounds,extent,width,height){
   const tint=-6+4*grain+6*broad+6*drift;
   pixels.data[i*4]=244+tint;pixels.data[i*4+1]=247+tint;pixels.data[i*4+2]=247+tint;
  }
- return {art,ctx,pixels,powder,specks,threshold,column,fraction,edge,extent,nx,ny,depth:new Float32Array((nx+1)*(ny+1))};
+ return {art,ctx,pixels,powder,specks,threshold,slope,column,fraction,edge,extent,nx,ny,depth:new Float32Array((nx+1)*(ny+1))};
 }
 function snowDepth(map,sources,thaw,bamboo){
  const {extent,nx,ny,depth}=map;
@@ -320,7 +331,7 @@ function snowDepth(map,sources,thaw,bamboo){
  }
 }
 function paintSnowPaper(map){
- const {art,ctx,pixels,powder,specks,threshold,column,fraction,edge,depth,nx,ny}=map;
+ const {art,ctx,pixels,powder,specks,threshold,slope,column,fraction,edge,depth,nx,ny}=map;
  const w=art.width,h=art.height,stride=nx+1;
  let opacity=0;
  for(let j=0,i=0;j<h;j++){
@@ -331,7 +342,11 @@ function paintSnowPaper(map){
    const coverage=smooth(-.08,.18,amount-threshold[i]);
    const dust=smooth(.10,.50,amount)*powder[i]+smooth(.06,.40,amount)*specks[i];
    const alpha=coverage*.98+(1-coverage)*dust;
-   pixels.data[i*4+3]=alpha*edge[i];
+   if(slope&&i>=slope.first&&i<slope.last){
+    const n=i-slope.first,ink=smooth(-.08,.18,amount-slope.ink[n]);
+    slope.samples[n]=alpha*edge[i];
+    pixels.data[i*4+3]=(ink*.98+(1-ink)*dust)*edge[i];
+   }else pixels.data[i*4+3]=alpha*edge[i];
    opacity+=alpha;
   }
  }
@@ -339,7 +354,8 @@ function paintSnowPaper(map){
  return opacity/(w*h);
 }
 function groundSnow(c,s,bounds,w,h,thaw=false){
- const size=[bounds.x0,bounds.y0,bounds.x1,bounds.y1,w,h].join(':');
+ const world=windWorld(),south=world.areaOpen(s,'south')?world.REGIONS.south:null;
+ const size=[bounds.x0,bounds.y0,bounds.x1,bounds.y1,w,h,!!south].join(':');
  let layer=groundSnowMaps.get(c);
  if(layer?.size!==size){
   const extent={x0:bounds.x0-SNOW_MARGIN_X,x1:bounds.x1+SNOW_MARGIN_X,y0:bounds.y0-SNOW_MARGIN_Y,y1:bounds.y1+SNOW_MARGIN_Y};
@@ -364,7 +380,7 @@ function groundSnow(c,s,bounds,w,h,thaw=false){
  const settled=layer.settled=sources.reduce((sum,p)=>sum+p.depth*p.exposure,0)/exposed;
  layer.blanket=smooth(.60,.82,settled);
  const b=layer.extent;
- layer.map??=snowPaper(bounds,b,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
+ layer.map??=snowPaper(bounds,b,(b.x1-b.x0)*w,(b.y1-b.y0)*h,south);
  const W=globalThis.ForestWorld,B=globalThis.ForestBambooGrove;
  const bamboo=bounds.y0<-.8&&W?.areaOpen(s,'lower')&&B?(x,y)=>{
   const trail=y<W.BAMBOO_BAND.y1?B.trailX(y):W.bambooConnectorX(y);
@@ -408,7 +424,9 @@ function groundSnowAt(layer,p){
  const x=Math.floor((p.x-bounds.x0)/(bounds.x1-bounds.x0)*art.width);
  const y=Math.floor((p.y-bounds.y0)/(bounds.y1-bounds.y0)*art.height);
  if(x<0||x>=art.width||y<0||y>=art.height)return 0;
- return map.pixels.data[(x+y*art.width)*4+3]/255;
+ const i=x+y*art.width,{slope}=map;
+ if(slope&&i>=slope.first&&i<slope.last)return slope.samples[i-slope.first]/255;
+ return map.pixels.data[i*4+3]/255;
 }
 const lakePaperMasks=new WeakMap();
 function lakePaper(im){

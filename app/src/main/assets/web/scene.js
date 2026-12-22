@@ -706,6 +706,7 @@ class ForestScene {
    if(creekWaterPath)this.streamPreview.clipToBanks(c,w,h,b,creekWaterPath);
    c.globalAlpha*=amount;
    c.drawImage(cover.art,b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
+   globalThis.ForestRegionalArt?.south?.snow?.(this,c,w,h,s,view,cover);
    c.restore();
   }
   const W=Forest.World;
@@ -3777,6 +3778,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    this.rememberSprite(c,'patch',t.id,image,[-d.anchor*width,-height,width,height],[(cell%2)*tw,Math.floor(cell/2)*th,tw,th]);
    c.restore();
   }
+  if(type==='cherry'&&!reflection)c.globalAlpha*=1-.15*(globalThis.ForestRegionalArt?.south?.distance?.(t)??0);
   const drawLayers=(target,paints=layers)=>{
    for(const entry of paints){
     const [[stage,cell],alpha]=entry;
