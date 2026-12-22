@@ -235,7 +235,7 @@ function southScrollPreview(F,s,open){
  Object.assign(s,next);
  return '남쪽 숲길을 닫았어요.';
 }
-function unlockShelter(F,s){F.Shelter.init?.(s);s.shelters.unlocked=true;return '쉼터 넓히기·더 짓기를 열었어요.';}
+function unlockShelter(F,s){F.Shelter.init?.(s);s.shelters.unlocked=true;return '쉼터를 더 지을 수 있어요.';}
 function unlockObjects(F,s){for(const m of Object.values(s.objects.upgrades))m.unlocked=3;return '샘터·이끼·낙엽 자리 넓히기를 3단계까지 열었어요.';}
 // objects
 function spring(F,s,full){const cap=F.Objects.capacity(s,'spring'),next=full?cap:0,d=next-s.spring.water;s.spring.water=next;s.ledger.admin=(s.ledger.admin||0)+d;return full?'샘터를 가득 채웠어요.':'샘터를 비웠어요.';}

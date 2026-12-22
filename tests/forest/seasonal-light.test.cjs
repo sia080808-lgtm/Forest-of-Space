@@ -36,7 +36,7 @@ function render(sc,s,phase,window=view){
 test('seasonal light is hooked into the world, independent of weather grading',()=>{
  assert.match(fs.readFileSync(web+'index.html','utf8'),/seasonal-light\.js[\s\S]*src="scene\.js"/);
  const scene=fs.readFileSync(web+'scene.js','utf8');
- for(const key of ['ground','air','entrance','backlight','over'])assert(scene.includes('ForestSeasonalLight?.'+key+'('));
+ for(const key of ['ground','air','entrance','porch','backlight','over'])assert(scene.includes('ForestSeasonalLight?.'+key+'('));
  assert(scene.includes('light?.surfaceState(this,s)'));
  assert(scene.includes('light?.reflection(this,c,s'));
 });
@@ -64,12 +64,354 @@ test('garden shadows move in wind, then hold still without changing the save',()
  assert(render(sc,s,.22).equals(render(sc,s,1.4)));
 });
 
-test('leaving the garden clears all passes and overview does no additional painting',()=>{
+test('only a visible shelter glows at minimum zoom and in overview, never by day or in edit mode',()=>{
  const sc=scene(),s=garden(3,'night');
- assert(render(sc,s,0).some(x=>x!==0));
- assert(!render(sc,s,0,{x0:1.4,y0:0,x1:2.4,y1:1}).some(x=>x!==0));
- sc.camera.overview=true;
- assert(!render(sc,s,0).some(x=>x!==0));
+ seatedGuests(s,1);
+ const before=JSON.stringify(s);
+ sc.camera.z=sc.camera.scale=.282;
+ for(const overview of [false,true]){
+  sc.camera.overview=overview;
+  const a=render(sc,s,0);
+  assert(a.some(x=>x!==0));
+  assert(!render(sc,s,0,{x0:1.4,y0:0,x1:2.4,y1:1}).some(x=>x!==0));
+  sc.editing=true;
+  assert(!render(sc,s,0).some(x=>x!==0));
+  sc.editing=false;
+  assert(!render(sc,garden(3,'noon'),0).some(x=>x!==0));
+ }
+ assert.equal(JSON.stringify(s),before);
+});
+
+test('each porch follows the flipped sprite, clock, occupancy and reduced motion',()=>{
+ const sc=scene(),s=garden(1,'night');
+ sc.state=()=>s;
+ s.settings.reducedMotion=true;
+ seatedGuests(s,1);
+ for(const id of ['shelter','rockShelter',F.BambooGrove.EAVES,F.BambooGrove.ROCK_BENCH,F.BambooDecor.ROOF]){
+  const draw=(flip=false,phase=0)=>{
+   const c=E.canvas(360,576).getContext('2d');
+   sc.phase=phase;
+   L.ground(sc,c,360,576,s,F.Environment.calendar(s),view,[]);
+   c.clearRect(0,0,360,576);
+   L.porch(sc,c,id,[70,200,220,160],{id:s.shelters.facilities[0].id,x:.5,flip});
+   L.over(sc,c);
+   assert.equal(c.globalAlpha,1);
+   const data=c.getImageData(0,0,360,576).data;
+   return Buffer.from(data);
+  };
+  const pos={x:.5,y:320/576};
+  const first=draw(),sun=F.Environment.solar(s);
+  const lamp=L.backlight(sc,pos);
+  assert(lamp.fire>.20,id);
+  assert.equal(L.backlight(sc,{x:.9,y:.9}),sun);
+  assert.equal(sun.fire,undefined);
+  assert(first.equals(draw(false,7)));
+  assert(!first.equals(draw(true)));
+  assert(lamp.side*L.backlight(sc,pos).side<0);
+  const people=s.individuals;
+  s.individuals=[];
+  assert(!draw().some(Boolean),id+' must leave no lamp pixels');
+  assert.equal(L.backlight(sc,pos),sun);
+  sc.camera.z=.282;
+  assert(!draw().some(Boolean),id+' must leave no distant marker');
+  sc.camera.z=1;
+  s.individuals=[{...pos,active:true}];
+  assert(!draw().some(Boolean),'walking past does not light a seat');
+  s.individuals=people;
+ }
+});
+
+function guestProbe(s,id,kind){
+ const sc=scene(),c=E.canvas(360,576).getContext('2d'),cal=F.Environment.calendar(s);
+ sc.state=()=>s;
+ const y=({shelter:.72,rockShelter:.675,[F.BambooGrove.EAVES]:.718,
+  [F.BambooGrove.ROCK_BENCH]:.798,[F.BambooDecor.ROOF]:.779})[kind];
+ return phase=>{
+  sc.phase=phase;
+  L.ground(sc,c,360,576,s,cal,view,[]);
+  L.porch(sc,c,kind,[70,200,220,160],{id,x:.5});
+  return L.backlight(sc,{x:.5,y:(200+160*y)/576}).fire??0;
+ };
+}
+function seatedGuests(s,n){
+ const f=s.shelters.facilities[0],Sh=F.Shelter;
+ f.level=3;
+ const base=s.individuals[0];
+ s.individuals=[];
+ for(let i=0;i<n;i++){
+  const p={...base,id:'visitor-'+i,active:true,xp:0,visualStage:0};
+  const q=Sh.seat(s,f,p);
+  assert.ok(q);
+  Object.assign(p,q,{shelter:{...q,facilityId:f.id,phase:'restingInside',units:Sh.units(p)}});
+  s.individuals.push(p);
+  assert(Sh.inside(s,p));
+ }
+ return s.individuals;
+}
+test('only settled guests brighten their own hut, including a legacy fifth guest',()=>{
+ const s=garden(1,'night'),guests=seatedGuests(s,5),id=s.shelters.facilities[0].id;
+ s.settings.reducedMotion=true;
+ const probe=guestProbe(s,id,'shelter'),other=guestProbe(s,'another','shelter');
+ for(const [n,level] of [0,.35,.65,1,1.10,1.10].entries()){
+  s.individuals=guests.slice(0,n);
+  const before=JSON.stringify(s);
+  assert.equal(probe(n),level);
+  assert.equal(other(n),0);
+  assert.equal(JSON.stringify(s),before);
+ }
+ s.individuals=guests;
+ guests[0].mounted=true;guests[1].active=false;
+ guests[2].shelter.phase='entering';guests[3].shelter.phase='exiting';
+ guests[4].shelter.phase='moving';
+ assert.equal(probe(8),0);
+});
+test('the lamp core and spill brighten in distinct steps while a lone guest stays visible on the map',()=>{
+ const sc=scene(),s=garden(1,'night'),group=seatedGuests(s,3);
+ s.settings.reducedMotion=true;
+ const c=E.canvas(360,576).getContext('2d');
+ sc.camera.screen=()=>({x:180.5,y:280.5});
+ function lamp(n,z){
+  sc.camera.z=sc.camera.scale=z;
+  s.individuals=group.slice(0,n);
+  L.ground(sc,c,360,576,s,F.Environment.calendar(s),view,[]);
+  L.porch(sc,c,'shelter',[70,360,220,160],s.shelters.facilities[0]);
+  // Isolate the post-grade light on the same cool paper for every shot.
+  c.fillStyle='#374154';c.fillRect(0,0,360,576);
+  L.over(sc,c);
+  const red=dx=>c.getImageData(180+dx,280,1,1).data[0]-55;
+  return {center:red(0),spill:red(30)};
+ }
+ const [empty,one,two,three]=[0,1,2,3].map(n=>lamp(n,1));
+ assert.equal(empty.center,0);
+ assert(one.center>0&&one.center+30<two.center&&two.center+15<three.center);
+ assert(one.spill<two.spill&&two.spill<three.spill);
+ assert(lamp(1,.282).center>lamp(0,.282).center+45);
+});
+
+test('arrivals and departures ease for 2.5 seconds and reverse continuously',()=>{
+ const s=garden(1,'night'),group=seatedGuests(s,3),id=s.shelters.facilities[0].id;
+ const live=guestProbe(s,id,'shelter'),full=guestProbe({...s},id,'shelter');
+ // Measure against the same fully occupied light to cancel the shared flame pulse.
+ const value=t=>live(t)/full(t);
+ const expect=(t,n)=>assert(Math.abs(value(t)-n)<1e-8);
+ s.individuals=[];expect(1,0);
+ s.individuals=group;expect(2,0);expect(3.25,.50);expect(4.5,1);
+ s.individuals=[];expect(5,1);expect(6.25,.50);
+ s.individuals=group.slice(0,2);expect(6.25,.50);expect(7.5,.575);expect(8.75,.65);
+ s.individuals=[];expect(9,.65);expect(10.25,.325);expect(11.5,0);expect(15,0);
+});
+test('all settled guests must sleep before the house dims, waking reverses from the current value',()=>{
+ const s=garden(1,'night'),group=seatedGuests(s,3),id=s.shelters.facilities[0].id;
+ const reference={...s,individuals:group.map(p=>({...p,objectTask:null}))};
+ const live=guestProbe(s,id,'shelter'),full=guestProbe(reference,id,'shelter');
+ const check=(t,n)=>assert(Math.abs(live(t)/full(t)-n)<1e-8);
+ for(const p of group)p.objectTask={reason:'sleep'};
+ group[2].objectTask.reason='shelterRain';
+ check(0,1);check(3,1);
+ group[2].objectTask.reason='sleep';
+ check(4,1);check(5.25,.8);
+ group[0].objectTask.reason='warm';
+ check(5.25,.8);check(6.5,.9);check(7.75,1);
+ s.settings.reducedMotion=reference.settings.reducedMotion=true;
+ group[0].objectTask.reason='sleep';
+ check(8,.6);
+ s.individuals=[group[0]];check(9,.21);
+ s.individuals=[];check(10,0);
+});
+
+test('a passing friend shades the wet threshold, the lamp stays lit and weather follows motion preferences',()=>{
+ const s=garden(1,'night'),sc=scene(),f=s.shelters.facilities[0],group=seatedGuests(s,2);
+ const c=E.canvas(360,576).getContext('2d'),cal=F.Environment.calendar(s);
+ sc.state=()=>s;
+ s.settings.reducedMotion=true;
+ const walker={active:true,id:'passing',x:.05,y:.1};
+ sc.display={passing:{x:.05,y:.1}};
+ group.push(walker);
+ function frame(kind,time=1){
+  Object.assign(s.weather,{kind,intensity:80,transition:0,wind:72});
+  sc.phase=time;
+  L.ground(sc,c,360,576,s,cal,view,[]);
+  c.fillStyle='#26364b';c.fillRect(0,0,360,576);
+  L.porch(sc,c,'shelter',[70,200,220,160],f);
+  L.over(sc,c);
+  const red=(x,y)=>c.getImageData(x,y,1,1).data[0];
+  return {center:red(196,266),floor:red(185,351),wet:red(185,359),mist:red(151,251),
+   pixels:Buffer.from(c.getImageData(0,0,360,576).data)};
+ }
+ const dry=frame('sun'),rain=frame('rain');
+ assert(rain.wet>dry.wet);
+ assert(frame('snow').wet>dry.wet);
+ assert(frame('fog').mist>dry.mist);
+ assert(rain.pixels.equals(frame('rain',7).pixels));
+ sc.display.passing={x:185/360,y:345/576};
+ const pass=frame('rain');
+ assert(pass.floor+20<rain.floor);
+ assert.equal(pass.center,rain.center);
+ sc.display.passing=walker;
+ assert(rain.pixels.equals(frame('rain').pixels));
+ sc.regionalLite=true;
+ assert(frame('rain').wet>frame('sun').wet);
+ sc.regionalLite=false;
+ s.settings.reducedMotion=false;
+ assert(!frame('rain',8).pixels.equals(frame('rain',10).pixels));
+});
+
+test('light follows only painted leaf edges and skips distant or empty shelters',()=>{
+ const s=garden(1,'night'),sc=scene(),f=s.shelters.facilities[0];
+ seatedGuests(s,2);s.settings.reducedMotion=true;
+ const art=E.canvas(80,60),g=art.getContext('2d');
+ g.fillRect(0,25,30,30);g.fillRect(50,25,30,30);
+ const c=E.canvas(360,576).getContext('2d');
+ function leaf(){
+  L.ground(sc,c,360,576,s,F.Environment.calendar(s),view,[]);
+  L.porch(sc,c,'shelter',[70,200,220,160],f);
+  c.clearRect(0,0,360,576);
+  c.save();c.translate(186,368);
+  L.leafLight(sc,c,art,-40,-60,80,60,186,368,0,1);
+  c.restore();
+  return (x,y)=>c.getImageData(x,y,1,1).data[3];
+ }
+ const alpha=leaf();
+ assert(alpha(161,334)>35);
+ assert.equal(alpha(186,334),0);
+ assert.equal(alpha(161,344),0);
+ sc.camera.z=.282;assert.equal(leaf()(161,334),0);
+ sc.camera.z=1;s.individuals=[];assert.equal(leaf()(161,334),0);
+});
+
+test('only seated friends lean inward and nod on independent clocks without changing the simulation',()=>{
+ const s=garden(1,'night'),sc=scene(),[a,b]=seatedGuests(s,2);
+ const c=E.canvas(360,576).getContext('2d'),cal=F.Environment.calendar(s);
+ const frame=time=>{
+  sc.phase=time;
+  L.ground(sc,c,360,576,s,cal,view,[]);
+ };
+ const before=JSON.stringify(s);
+ let nods=0,separate=0;
+ for(let i=0;i<52;i++){
+  frame(i*.25);
+  const x=L.shelterPose(sc,a,.3),y=L.shelterPose(sc,b,1.8);
+  assert(x.angle*(b.x-a.x)>=0&&y.angle*(a.x-b.x)>=0);
+  assert(Math.abs(x.angle)<.19&&x.dip<.05);
+  if(x.closed)nods++;
+  if(x.closed!==y.closed)separate++;
+ }
+ assert(nods>0&&nods<26&&separate>0);
+ assert.equal(JSON.stringify(s),before);
+ a.objectTask={reason:'sleep'};
+ for(const time of [14,18,23]){
+  frame(time);
+  assert(L.shelterPose(sc,a,.3).closed);
+ }
+ b.shelter.phase='exiting';frame(25);
+ assert.equal(L.shelterPose(sc,b,1.8),undefined);
+ assert(Math.abs(L.shelterPose(sc,a,.3).angle)<=.048);
+ a.skill={};assert.equal(L.shelterPose(sc,a,.3),undefined);
+ delete a.skill;
+ s.settings.reducedMotion=true;frame(26);assert.equal(L.shelterPose(sc,a,.3),undefined);
+ s.settings.reducedMotion=false;sc.editing=true;frame(27);assert.equal(L.shelterPose(sc,a,.3),undefined);
+});
+
+test('the summer porch flight is independent from the lamp and the lake discovery',()=>{
+ const s=garden(1,'night'),sc=scene(),f=s.shelters.facilities[0],people=seatedGuests(s,2);
+ const c=E.canvas(360,576).getContext('2d');
+ Object.assign(s.weather,{kind:'sun',wind:18,intensity:0,transition:0});
+ s.worldTick=750;
+ const before=JSON.stringify(s);
+ function frame(season,time=3){
+  sc.phase=time;
+  L.ground(sc,c,360,576,s,{id:season,blend:1},view,[]);
+  c.clearRect(0,0,360,576);
+  L.porch(sc,c,'shelter',[70,200,220,160],f);
+  L.over(sc,c);
+  return Buffer.from(c.getImageData(0,0,360,576).data);
+ }
+ const winter=frame('winter'),summer=frame('summer');
+ assert(winter.some(Boolean),'the fixture stays lit in winter');
+ assert(!winter.equals(summer));
+ assert(winter.equals(frame('spring'))&&winter.equals(frame('autumn')));
+ assert(summer.equals(frame('summer')));
+ assert.equal(before,JSON.stringify(s));
+ const noFireflies=()=>assert(frame('summer').equals(frame('winter')));
+ for(const kind of ['rain','fog','snow']){
+  Object.assign(s.weather,{kind,intensity:60});noFireflies();
+ }
+ Object.assign(s.weather,{kind:'cloud',intensity:0,wind:45});noFireflies();
+ s.weather.wind=18;
+ assert(!frame('summer').equals(frame('winter')));
+ sc.camera.z=.282;noFireflies();sc.camera.z=1;
+ sc.regionalLite=true;noFireflies();sc.regionalLite=false;
+ s.settings.reducedMotion=true;noFireflies();
+ assert(frame('summer',4).equals(frame('summer',12)));
+ s.settings.reducedMotion=false;s.individuals=[];noFireflies();
+ assert(!frame('summer',8).some(Boolean));
+ s.individuals=people;s.worldTick=300;
+ assert(!frame('summer',9).some(Boolean));
+});
+
+test('only arrived seats light the right bamboo bench or meadow roof',()=>{
+ const s=garden(1,'night'),B=F.BambooGrove,D=F.BambooDecor;
+ for(const id of F.World.ADMIN_AREAS)if(!F.World.areaOpen(s,id))admin.run(F,s,'area',id,true);
+ s.sunlight.balance=200;
+ const id=D.ROOF+'-1';
+ F.layout(s,{[id]:{x:1.27,y:3.73}},{purchase:true});
+ s.settings.reducedMotion=true;
+ const p=s.individuals[0],base={...p,active:true,mounted:false,shelter:{phase:'outside'}};
+ const rows=B.benchSites(s).map(b=>[b.id,b.id,B.benchSeats(b)]);
+ rows.push([id,D.ROOF,D.meadowSeats(s).filter(q=>q.id===id).map(q=>({...q,decorSeat:id,decorSlot:q.slot}))]);
+ assert.equal(rows.length,3);
+ for(const [site,kind,seats] of rows){
+  const probe=guestProbe(s,site,kind);
+  s.individuals=seats.map((q,i)=>({...base,id:'seat-'+i,x:q.x,y:q.y,
+   stroll:{...q,layout:s.layoutRevision,linger:30}}));
+  assert.equal(probe(1),0);
+  s.individuals[0].stroll.arrivedAt=s.worldTick;
+  assert.equal(probe(2),.35);
+  s.individuals[1].stroll.arrivedAt=s.worldTick;
+  assert.equal(probe(3),.65);
+  const reason=kind===D.ROOF?'decorReason':'benchRefuge';
+  s.individuals[0].stroll[reason]='sleep';
+  assert.equal(probe(3),.65);
+  s.individuals[1].stroll[reason]='sleep';
+  assert.equal(probe(3),.39);
+  s.individuals[1].stroll[reason]='shelterRain';
+  s.individuals[0].stroll.layout--;
+  assert.equal(probe(4),.35);
+ }
+});
+
+test('a legacy expanded hut keeps its lamp as it moves and the sun sets',()=>{
+ const sc=scene(),s=garden(1,'night'),Lodge=F.Shelter;
+ sc.state=()=>s;
+ const hut=Object.assign(s.shelters.facilities[0],{level:3,x:1.95,y:2.55});
+ seatedGuests(s,1);
+ const c=E.canvas(360,576).getContext('2d'),cal=F.Environment.calendar(s);
+ const light=(time,place=true)=>{
+  s.previewTime=time;
+  L.ground(sc,c,360,576,s,cal,{x0:1.4,y0:2,x1:2.8,y1:3},[]);
+  if(place)L.entrance(sc,c,hut);
+  const t=Lodge.transform(hut);
+  const pos={x:(t.x+(220+t.extra)/2)/360,y:(t.y+330*t.sy*.72)/576};
+  return L.backlight(sc,pos);
+ };
+ const dusk=light('dusk'),night=light('night'),dawn=light('dawn');
+ assert(night.fire>dusk.fire&&dusk.fire>0);
+ assert(night.fire>dawn.fire&&dawn.fire>0);
+ hut.flip=true;seatedGuests(s,1);assert(Math.abs(light('night').side+night.side)<1e-12);
+ assert.equal(light('night',false).fire,undefined);
+ assert.equal(light('noon').fire,undefined);
+});
+
+test('warm light stays inside a close-up rig and changes edges when the light moves',()=>{
+ const c=E.canvas(460,460).getContext('2d');
+ for(const side of [-1,1]){
+  c.clearRect(0,0,460,460);
+  c.fillStyle='#273832';c.fillRect(144,144,170,170);c.clearRect(169,150,10,35);
+  L.rim(c,460,460,{cast:0,elevation:0,direct:0,warmth:0,night:1,clear:1,side,fire:1});
+  const pix=x=>c.getImageData(x,171,1,1).data;
+  assert.equal(pix(143)[3],0);assert.equal(pix(173)[3],0);assert.equal(pix(314)[3],0);
+  assert(pix(side>0?144:313)[0]>pix(side>0?313:144)[0]+40);
+ }
 });
 
 test('frozen water holds still and reflections never leave a depleted basin',()=>{

@@ -5,7 +5,7 @@
  if(typeof module==='object')module.exports=api;else root.ForestSeasonalLight=api;
 })(globalThis,function(){
 'use strict';
-const frames=new WeakMap(),brushes=new Map(),crowns=new WeakMap();
+const lamps=new WeakMap(),frames=new WeakMap(),brushes=new Map(),crowns=new WeakMap();
 const clamp=x=>Math.min(1,Math.max(0,x));
 const visible=(v,x,y,rx,ry)=>!v||x+rx>=v.x0&&x-rx<=v.x1&&y+ry>=v.y0&&y-ry<=v.y1;
 function garden(p){
@@ -211,8 +211,110 @@ function canopy(sc,c,w,h,s,cal,m,slot){
  g.restore();
  c.drawImage(strip,-w*.25,h*34/192,w*1.5,h*112/192);
 }
+// Count settled guests, never a reservation or a friend passing the doorway.
+// Animation belongs to the scene, keyed by the placed instance (not its art).
+const occupancy=new WeakMap(),levels=[0,.35,.65,1,1.10];
+function guestLights(sc,s){
+ const now=sc.phase||0;
+ let current=occupancy.get(sc);
+ const reset=!current||now<current.time||s.worldTick<current.tick;
+ if(reset){
+  current={sites:new Map()};
+  occupancy.set(sc,current);
+ }
+ current.time=now;
+ current.tick=s.worldTick;
+ const sites=current.sites;
+ for(const lamp of sites.values()){
+  lamp.count=lamp.sleepers=0;
+  lamp.members.clear();
+ }
+ for(const p of s.individuals||[]){
+  if(!p.active||p.mounted)continue;
+  let id,reason;
+  if(p.shelter?.phase==='restingInside'&&Forest.Shelter.inside(s,p)){
+   id=p.shelter.facilityId;reason=p.objectTask?.reason;
+  }else if(p.stroll?.arrivedAt!=null){
+   if(p.stroll.bambooBench){
+    id=Forest.BambooGrove.seatedBench(s,p)?.id;reason=p.stroll.benchRefuge;
+   }else if(p.stroll.decorSeat){
+    id=Forest.BambooDecor.meadowRoof(s,p)?.id;reason=p.stroll.decorReason;
+   }
+  }
+  if(!id)continue;
+  let lamp=sites.get(id);
+  if(!lamp){
+   lamp={members:new Map(),count:0,sleepers:0,from:levels[0],to:levels[0],start:now};
+   sites.set(id,lamp);
+  }
+  lamp.members.set(p,reason);
+  lamp.count++;
+  if(reason==='sleep')lamp.sleepers++;
+ }
+ for(const [id,lamp] of sites){
+  // Resting poses also cover rain and cold. Only a sleep task dims the lamp.
+  const asleep=lamp.count>0&&lamp.sleepers===lamp.count;
+  const target=levels[Math.min(lamp.count,4)]*(asleep ? .60 : 1);
+  const t=clamp((now-lamp.start)/2.5);
+  lamp.value=t===1?lamp.to:lamp.from+(lamp.to-lamp.from)*t*t*(3-2*t);
+  if(reset||s.settings.reducedMotion){
+   lamp.value=lamp.from=lamp.to=target;
+  }else if(lamp.to!==target){
+   // A second arrival can interrupt an unfinished fade without a jump.
+   lamp.from=lamp.value;lamp.to=target;lamp.start=now;
+  }
+  if(!lamp.count&&lamp.value===levels[0])sites.delete(id);
+ }
+ return sites;
+}
+// Only the guests already checked by guestLights can share a pose. Their
+// simulated feet, sleep tasks, choices and energy never depend on the drawing.
+function shelterPose(sc,p,seed=0){
+ const m=lamps.get(sc);
+ if(!m||m.still||m.far||sc.inspector||p.skill||p.skillHold||p.mounted)return;
+ const id=p.shelter?.facilityId||p.stroll?.bambooBench||p.stroll?.decorSeat;
+ const room=m.guests.get(id);
+ if(!room?.members.has(p))return;
+ let nearest,dist=Infinity;
+ for(const other of room.members.keys()){
+  if(other===p)continue;
+  const dx=(other.x-p.x)*sc.w,dy=(other.y-p.y)*sc.h;
+  const gap=dx*dx+dy*dy;
+  if(gap<dist){dist=gap;nearest=other;}
+ }
+ // A pair inclines inward. Crowded seats need less tilt to keep leaves apart.
+ const dx=nearest?(nearest.x-p.x)*sc.w:0;
+ const side=Math.sign(dx)||(Math.sin(seed*11)<0?-1:1);
+ const space=nearest?clamp(Math.abs(dx)/(sc.petSize?.(p)||48)):0;
+ const asleep=room.members.get(p)==='sleep';
+ const offset=seed*8.37+p.x*7+p.y*3,clock=m.time+offset;
+ const cycle=10.8+1.6*Math.sin(offset),u=(clock%cycle+cycle)%cycle;
+ const nod=asleep?0:Math.sin(Math.PI*clamp(u/2.7))**2;
+ const breath=.5+.5*Math.sin(clock*1.41);
+ const settle=asleep ? .82+.18*breath : nod;
+ const amount=clamp(m.warm*1.6);
+ const pair=nearest ? .108*space*(.5+.5*Math.cos(m.time*.69+(p.x+nearest.x)*5)) : 0;
+ return {angle:amount*side*(pair+(.048+.025*space)*settle),leaf:amount*side*(.14*settle+.022*breath),
+   dip:amount*(.036*settle+.009*breath),closed:asleep||nod>.26};
+}
+// A local summer accent. Never roll or report the lake discovery here.
+function summerFlight(s,cal){
+ if(cal.id!=='summer'||s.environment?.storm||!['sun','cloud'].includes(s.weather.kind)||s.weather.wind>=30)return 0;
+ const time=Forest.Environment.dayTime(s);
+ return clamp((time-620)/24)*clamp((1150-time)/24)*clamp((30-s.weather.wind)/7)*(cal.blend??1);
+}
 function ground(sc,c,w,h,s,cal,view,trees){
  frames.delete(sc);
+ lamps.delete(sc);
+ if(cal&&!sc.editing&&!sc.shopPreview&&!sc.restorePreview){
+  const {night,evening}=Forest.Environment.solar(s);
+  const warm=night+.28*evening*(1-night);
+  if(warm>.005)lamps.set(sc,{warm,flight:summerFlight(s,cal),view,people:s.individuals||[],sources:[],guests:guestLights(sc,s),still:s.settings.reducedMotion,
+   rain:Forest.Environment.precipitation(s,'rain'),snow:Forest.Environment.precipitation(s,'snow'),
+   fog:Forest.Environment.precipitation(s,'fog'),wind:s.settings.reducedMotion?0:clamp((s.weather.wind-20)/55),
+   time:s.settings.reducedMotion?0:sc.phase||0,far:sc.camera.overview||sc.camera.z<.54});
+ }
+ if(!lamps.has(sc))occupancy.delete(sc);
  if(!cal||sc.editing||sc.camera?.overview||!visible(view,.5,.5,.75,.75))return;
  const t=clamp(((sc.camera?.z??1)-.32)/.36);
  if(!t)return;
@@ -387,39 +489,195 @@ function foot(c,light,x,y,size){
  wash(c,'#47434b',x+dx*.52,y+dy*.52,Math.hypot(dx,dy)*.75+size*.07,size*.122,light.direct*.52,a);
  wash(c,'#423b36',x+dx*.08,y+dy*.08,size*.19,size*.052,light.direct*.32);
 }
+// UVs refer to the painted opening, plank and ground, in the unmirrored art.
+// Use the very same destination rectangle as the sprite, including old upgrades.
+const porches={
+ shelter:{u:.574,v:.413,seat:.72,floor:.86,reach:.33},
+ rockShelter:{u:.366,v:.56,seat:.675,floor:.776,reach:.245},
+ 'bamboo-leaf-eaves':{u:.683,v:.532,seat:.718,floor:.888,reach:.29,cord:.407,tips:[[340,211],[377,214],[414,221],[430,226]],artW:640,artH:471},
+ 'bamboo-rock-bench':{u:.666,v:.644,seat:.798,floor:.925,reach:.245,cord:.542,tips:[[485,312],[521,294],[491,343]],artW:640,artH:402},
+ 'meadow-decor-thatch-shelter':{u:.766,v:.816,seat:.779,floor:.892,reach:.31,stone:true,tips:[[273,164],[303,172],[332,155],[415,136]],artW:484,artH:311}
+};
 function entrance(sc,c,f){
- const m=frames.get(sc);
- if(!m||!garden(f)||Forest.Shelter.isRock(f))return;
- const t=Forest.Shelter.transform(f),x=t.x+Forest.Shelter.sourceX(258,f),y=t.y+192*t.sy;
- const k=1+t.extra/220,warm=m.detail*(m.night+.15*m.evening);
- if(m.night>.01)(m.windows??=[]).push({x,y,k});
- if(warm<.01)return;
- const pulse=.96+.04*Math.sin(m.time*1.8);
- wash(c,'#ffaf57',x,y,72*k,47*k,warm*(.62+.15*m.winter));
- wash(c,'#ffdf96',x,y+9*k,50*k,22*k,.68*warm*pulse);
- wash(c,'#ffca77',x+13*k,y+38*k,90*k,23*k,warm*(.41+.17*m.winter),.15);
+ if(!lamps.has(sc))return;
+ const t=Forest.Shelter.transform(f),w=220+t.extra,rock=Forest.Shelter.isRock(f);
+ const rect=rock?[t.x-w*.1,t.y-20*t.sy,w*1.2,380*t.sy]:[t.x,t.y,w,330*t.sy];
+ porch(sc,c,rock?'rockShelter':'shelter',rect,f,t.x+w/2);
 }
-// Only the emitted light survives the night grade. Reproject the saved entrance
-// anchors through the same camera as the world, before fog and UI.
+function porch(sc,c,kind,rect,site,pivot=site.x*sc.w){
+ const m=lamps.get(sc),d=porches[kind];
+ if(!m||!d)return;
+ const [left,top,w,h]=rect,sign=site.flip?-1:1;
+ const cx=site.flip?2*pivot-left-w/2:left+w/2;
+ const seat=top+h*d.seat,floor=top+h*d.floor;
+ if(!visible(m.view,cx/sc.w,seat/sc.h,w*.52/sc.w,h*.55/sc.h))return;
+ const room=m.guests.get(site.id),level=room?.value??levels[0];
+ if(!level)return;
+ // The first guest gets a compact pool. Preserve the former full-house radius.
+ const spread=.54+.60*Math.max(level,levels[1]);
+ const fixture=m.warm*clamp(level/levels[1]);
+ const k=Math.min(w/220,h/160);
+ const gust=!m.far?m.wind*(.70*Math.sin(m.time*2.1+cx*.037)+.30*Math.sin(m.time*3.6+seat*.05)):0;
+ // Rotate only the hanging fixtures, keeping their suspension point fixed.
+ const swing=d.cord?gust*.14:0,drop=d.cord?(d.v-d.cord)*h+3*k:0;
+ const x=cx+sign*(d.u-.5)*w-drop*Math.sin(swing);
+ const y=top+h*d.v+drop*(Math.cos(swing)-1);
+ const sill=cx+(x-cx)*(d.stone?.68:.34);
+ let exposed=1,open=1;
+ if(!m.far)for(const p of m.people){
+  if(p.mounted||!p.active)continue;
+  const pos=sc.display?.[p.id]||p,size=sc.petSize?.(p)||48;
+  const px=pos.x*sc.w,py=pos.y*sc.h;
+  const u=(px-x)/size,v=(py-y)/size-.48;
+  exposed=Math.min(exposed,clamp((u*u+v*v*.61-.042)*9));
+  if(p.shelter?.phase==='restingInside'||p.stroll?.arrivedAt!=null)continue;
+  // A passing silhouette interrupts the pool outside, never the room itself.
+  const dx=(px-sill)/(size*.68),dy=(py-floor-size*.14)/(size*.55);
+  open=Math.min(open,clamp(dx*dx+dy*dy));
+ }
+ const pulse=m.still?1:1+.027*Math.sin(m.time*1.57+cx*.051)+.015*Math.sin(m.time*2.35+seat*.044)+.077*gust;
+ const power=m.warm*level*pulse,r=w*d.reach*spread;
+ const spill=power*(.20+.80*open);
+ m.sources.push({x,y,cx,seat,r,power,k,d,exposed,spread,level,floor,sign,sill,spill,
+  flight:room.count?m.flight*clamp(level/.55):0});
+ // Warm reflected light belongs behind the occupants, including on the floor.
+ wash(c,'#fb9a40',cx+(x-cx)*.46,y+h*(d.stone?-.087:.066),r*1.14,h*.297,.65*power);
+ wash(c,'#ffcf72',x,y,r*.63,h*.183,.76*power);
+ wash(c,'#ffdf8f',cx+(x-cx)*.37,seat,r*.92,h*.071,.66*power,sign*(d.cord?.086:-.045));
+ if(m.far)return;
+ wash(c,'#faba63',cx+(x-cx)*.35,top+h*d.floor,r*1.18,h*.108*spread,.47*spill,sign*-.035);
+ if(!sc.regionalLite){
+  // Overlap soft strokes instead of drawing a hard-edged cone on the paper.
+  wash(c,'#f6b95c',sill,(seat+floor)/2,r*.72,(floor-seat)*.99,.33*spill,sign*.12);
+  wash(c,'#ffc363',sill,floor+7*k,r*.91,21*k*spread,.39*spill,-sign*.065);
+  wash(c,'#ffda87',sill-sign*9*k,floor+18*k,r*.59,13*k*spread,.35*spill,sign*.055);
+  if(d.tips)for(const [u,v] of d.tips){
+   const tx=cx+sign*(u/d.artW-.5)*w,ty=top+v/d.artH*h;
+   wash(c,'#ffd580',tx,ty,10*k,2*k,spill*.71,-sign*.77);
+  }
+ }
+ if(d.stone)wash(c,'#553826',x,y+11*k,13*k,3.4*k,fixture*.72);
+ if(d.cord||d.stone){
+  c.save();c.translate(x,y);if(swing)c.rotate(swing);c.scale(k,k);c.globalAlpha*=fixture;
+  c.fillStyle='#71472c';
+  if(d.cord){
+   const length=drop/k;
+   c.fillRect(-.48,-length,.96,length);
+   c.fillRect(-.55,5,1.1,4);c.fillRect(-1.1,8,2.2,2);
+  }
+  else{
+   c.fillStyle='#736347';c.fillRect(-4,4,8,5);
+   c.beginPath();c.moveTo(-8,10);c.lineTo(-5,7);c.lineTo(5,7);
+   c.lineTo(8,10);c.quadraticCurveTo(0,12,-8,10);c.fill();
+  }
+  c.fillStyle='#ffdb7a';c.beginPath();c.ellipse(0,0,4.6,6,0,0,Math.PI*2);c.fill();
+  c.fillStyle=d.stone?'#594d38':'#703f21';
+  c.fillRect(-4.4,4,8.8,1.9);c.fillRect(-4.6,-6,9.2,2.2);
+  c.fillRect(-3.8,-4,.65,8);c.fillRect(3.2,-4,.65,8);
+  if(d.stone){
+   c.beginPath();c.moveTo(-8,-4);c.quadraticCurveTo(-4,-5,-2,-8);
+   c.lineTo(2,-8);c.quadraticCurveTo(3,-6,8,-4);c.quadraticCurveTo(0,-3,-8,-4);c.fill();
+   c.beginPath();c.arc(0,-8,1.6,0,Math.PI*2);c.fill();
+  }
+  c.restore();
+ }
+}
+// Draw in the plant's own sheared coordinates. The small shared mask confines
+// the gold to painted fringes, without reading pixels or tinting empty gaps.
+let fringe;
+function leafLight(sc,c,art,x,y,w,h,rootX,rootY,sway,dir){
+ const m=lamps.get(sc);
+ if(!m||m.far||sc.regionalLite||!m.sources.length)return;
+ for(const a of m.sources){
+  const r=a.r*1.58,dy=a.floor-rootY;
+  if(dy+r<y||dy-r>y+h||Math.abs(a.sill-rootX)>r+w+Math.abs(sway*y))continue;
+  const dx=(a.sill-rootX+sway*dy)*dir;
+  if(dx+r<x||dx-r>x+w)continue;
+  if(!fringe){
+   const tile=ForestEffects.canvas(128,128),g=tile.getContext('2d');
+   const ink=g.createRadialGradient(64,64,0,64,64,64);
+   ink.addColorStop(0,'#ffe691');ink.addColorStop(.58,'#ffc04da8');ink.addColorStop(1,'#ffc04d00');
+   fringe={tile,g,ink};
+  }
+  const {tile,g,ink}=fringe,scale=64/r;
+  const left=64+(x-dx)*scale,top=64+(y-dy)*scale;
+  g.clearRect(0,0,128,128);
+  g.globalCompositeOperation='source-over';
+  g.drawImage(art,left,top,w*scale,h*scale);
+  g.globalCompositeOperation='destination-out';
+  g.drawImage(art,left,top+2,w*scale,h*scale);
+  g.globalCompositeOperation='source-in';g.fillStyle=ink;g.fillRect(0,0,128,128);
+  c.save();c.globalAlpha*=clamp(.90*a.spill);c.drawImage(tile,dx-r,dy-r,2*r,2*r);c.restore();
+ }
+}
+// Only the small luminous centers and their soft bloom survive the night grade.
+// At distance, merge detail into one point of light with a screen-space minimum.
 function over(sc,c){
- const m=frames.get(sc);
- if(!m?.windows)return;
- for(const a of m.windows){
+ const m=lamps.get(sc);
+ if(!m)return;
+ for(const a of m.sources){
   const {x,y}=sc.camera.screen({x:a.x/sc.w,y:a.y/sc.h});
-  const k=a.k*sc.camera.scale,night=m.detail*m.night;
-  wash(c,'#ffaf65',x,y,62*k,40*k,night*.37);
-  wash(c,'#ffe5a7',x-4*k,y+6*k,47*k,22*k,night*.54);
-  wash(c,'#fff6d8',x+5*k,y+14*k,36*k,7*k,night*.42,-.08);
-  if(m.lite)continue;
-  for(let i=0;i<6;i++){
-   const u=(m.time*.098+i*.381)%1;
-   wash(c,'#fff5c7',x+Math.sin(i*5+u)*28*k,y+(9-u*40)*k,1.7*k,2.2*k,night*Math.sin(u*Math.PI));
+  const z=sc.camera.scale,k=a.k*z,p=a.power,core=p*a.exposed;
+  const far=clamp((.83-k)/.6),r=Math.max(9*a.spread,a.r*z*.81);
+  wash(c,'#ff9c43',x,y,r,r*.79,(.42*p+.58*core)*(.33+.43*far));
+  wash(c,'#ffda77',x,y,Math.max(5,18*k),Math.max(4,16*k),core*(.40+.50*far));
+  const built=a.d.cord||a.d.stone;
+  // Keep overlapping washes from whitening a dim flame. At map scale,
+  // preserve the small center while leaving its surroundings subdued.
+  const focus=1-.55*(1-clamp(a.level))*(1-far);
+  wash(c,'#fff6cc',x,y,Math.max(2.7,(built?5.5:3.4)*k),Math.max(2.6,(built?6.6:4.2)*k),core*1.26*focus);
+  if(m.far)continue;
+  // Reflect the light on the threshold and seat, below the face.
+  const foot=x+(a.cx-a.x)*z*(a.d.stone?.16:.51);
+  wash(c,'#ffbd67',foot,y+(a.floor-a.y)*z,r*1.19,18*k*a.spread,a.spill*(a.d.stone?.25:.135),-a.sign*.035);
+  if(a.d.cord)wash(c,'#ffdb87',foot,y+(a.seat-a.y)*z,r*.78,6*k,core*.13,a.sign*.09);
+  const sx=x+(a.sill-a.x)*z,sy=y+(a.floor-a.y)*z,light=a.spill;
+  wash(c,'#ffc46a',sx,sy+12*k,r,21*k*a.spread,.24*light,-a.sign*.06);
+  if(m.fog)wash(c,'#ffce86',x,y,r*1.64,r*1.21,.32*m.fog*p);
+  if(m.snow)wash(c,'#fff1bc',sx,sy+15*k,r*1.26,30*k*a.spread,.40*m.snow*light);
+  if(m.rain){
+   // Stable horizontal breaks in the wet reflection move only in brightness.
+   const wet=m.rain*light;
+   wash(c,'#ffb656',sx,sy+21*k,r*.55,26*k,.42*wet);
+   for(let i=0;i<11;i+=sc.regionalLite?3:1){
+    const offset=Math.sin(i*13.65+1.2)*r*(.13+.12*Math.cos(i*2.1));
+    const glint=m.still?1:1+.23*Math.sin(m.time*3.7+i*2);
+    const width=r*(.095+.05*Math.cos(i*3.9));
+    wash(c,'#ffdf93',sx+offset,sy+(7+i*2.74+1.7*Math.sin(i*4))*k,width,.86*k,.56*wet*glint);
+   }
+  }
+  if(!a.flight||sc.regionalLite||m.still)continue;
+  // Two staggered arcs flank the entrance. A third stays low by the sill.
+  // The paths are rooted in the painted porch and never reset while visible.
+  const origin=x+(a.cx-a.x)*z,seed=a.cx*.073+a.seat*.031;
+  for(let i=0;i<3;i++){
+   const t=m.time*(.76+.12*i)+seed+2.14*i;
+   const pulse=clamp(.44+.56*Math.sin(t*1.61+i*.42));
+   const alpha=a.flight*pulse*(.68+.32*pulse);
+   if(alpha<.035)continue;
+   const dx=(i===0 ? -.278 : i===1 ? .313 : -.07)+.064*Math.sin(t)+.027*Math.cos(t*1.9);
+   const dy=(i===2?9:-12)+10*Math.sin(t*.83+1.7)+3*Math.sin(2.27*t);
+   const fx=origin+a.sign*dx*220*k,fy=sy+dy*k;
+   const radius=(1.23+.52*pulse)*k;
+   wash(c,'#bedf70',fx,fy,radius*5.3,radius*5.3,alpha*.39);
+   wash(c,'#faffad',fx,fy,radius,radius*1.14,alpha);
   }
  }
 }
-function backlight(sc){
+function backlight(sc,pos){
  if(sc.editing||sc.camera?.overview||sc.camera?.z<.62||sc.inspector)return;
  const sun=Forest.Environment.solar(sc.state());
+ const m=lamps.get(sc);
+ if(pos&&m&&(!sc.regionalLite||sc.camera.z>=1.15)){
+  let fire=0,side=0;
+  for(const a of m.sources){
+   const dx=pos.x*sc.w-a.x;
+   const u=(pos.x*sc.w-a.cx)/(a.r*1.25),v=(pos.y*sc.h-a.seat)/(a.r*.88);
+   const strength=a.power*clamp(1-u*u-v*v);
+   if(strength>fire){fire=strength;side=Math.tanh(dx/(a.r*.25));}
+  }
+  if(fire>.001)return {...sun,fire,side};
+ }
  // Keep the tiny silhouette pass only in close nocturnal views on a
  // slow frame budget. Distant friends still get the two foot stamps.
  if(sc.regionalLite&&(sc.camera?.z<1.15||sun.night*sun.clear<.4))return;
@@ -430,6 +688,24 @@ function backlight(sc){
 // independent of the rig's mirror, and the edge follows the current pose.
 const trims=new WeakMap();
 function rim(g,w,h,sun,lite=false){
+ // A nearby lamp uses one directional glaze on the isolated pose. This avoids
+ // copying a high-resolution friend between canvases at close zoom.
+ if(sun.fire){
+  const side=sun.side||0,amount=clamp(sun.fire);
+  // Fade the ordinary moon rim out as the friend reaches the light pool.
+  if(amount<.4&&Math.max(w,h)<=(lite?224:384)){
+   const keep=1-amount/.4;
+   rim(g,w,h,{...sun,fire:0,clear:sun.clear*keep,direct:sun.direct*keep,warmth:sun.warmth*keep},lite);
+  }
+  const glow=g.createLinearGradient(w*(.5-side*.20),h*.51,w*(.5+side*.20),h*.69);
+  glow.addColorStop(0,'#ffedb7ee');
+  glow.addColorStop(.25,'#ffdd9796');
+  glow.addColorStop(.54,'#ffbd6d46');
+  glow.addColorStop(1,'#ffac510e');
+  g.save();g.globalCompositeOperation='source-atop';g.globalAlpha=amount;
+  g.fillStyle=glow;g.fillRect(0,0,w,h);g.restore();
+  return;
+ }
  let sheet=trims.get(g);
  if(!sheet){
   sheet=ForestEffects.canvas(384,384);trims.set(g,sheet);
@@ -531,5 +807,5 @@ function air(sc,c,w,h,s,cal,view){
   }
  }
 }
-return {profile,object,grounded,lowStone,foot,treeFoot,treeContact,project,ground,entrance,over,backlight,rim,surfaceState,reflection,air};
+return {profile,object,grounded,lowStone,foot,treeFoot,treeContact,project,ground,entrance,porch,shelterPose,leafLight,over,backlight,rim,surfaceState,reflection,air};
 });

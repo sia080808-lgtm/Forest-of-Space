@@ -2201,7 +2201,7 @@ class ForestScene {
   const bw=Math.min(W+pad,Math.ceil(Math.max(...pts.map(q=>q[0]))))-bx,bh=Math.min(H+pad,Math.ceil(Math.max(...pts.map(q=>q[1]))))-by;
   if(bx>=W||by>=H||bx+bw<=0||by+bh<=0)return;
   // Extra sunlight detail is limited to a small, already isolated rig.
-  const limit=this.regionalLite?224:384;
+  const limit=rim?.fire?(this.regionalLite?384:640):(this.regionalLite?224:384);
   if(rim&&(bw>limit||bh>limit||bw<28||bh<28))return fn(c);
   const buf=this.dimBuf??=document.createElement('canvas');if(buf.width<bw||buf.height<bh){buf.width=Math.max(buf.width,bw);buf.height=Math.max(buf.height,bh);}const o=buf.getContext('2d');o.setTransform(1,0,0,1,0,0);o.globalCompositeOperation='source-over';o.globalAlpha=1;o.clearRect(0,0,bw,bh);
   o.setTransform(T.a,T.b,T.c,T.d,T.e-bx,T.f-by);
@@ -2653,6 +2653,24 @@ class ForestScene {
   // Common intact-body renderer for every current and future character.
   c.save();c.scale(size/1254,size/1254);c.translate(-627,-1065.9);
   const expression=this.inspector?.expression!=='auto'&&this.inspector?.expression|| (RX?.k==='watch'?'happy':RX?'surprised':glance?'focused':kind==='photo'?'happy':kind==='bask'?'sleepy':rest?'sleepy':held?'surprised':p.B<35||p.energy<40||p.burden>=40?'sad':groom||drink||kind==='sniff'?'focused':this.selected===p.id?'happy':'neutral');const onLeaf=Forest.Creatures?.onLeaf?.(s,p.id);const rigOpt={kind:ride?.reach?'drink':p.species==='superbum'&&kind==='idle'&&p.harvestTick>0?'collect':kind==='sniff'?'drink':RX&&RX.k!=='watch'&&['bosong','neolbi'].includes(p.species)?RX.k:kind,water:p.species==='superbum'?(p.V||0)/Forest.Social.NEST:0,phase:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?s.worldTick-(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null).start+(phase%1):phase,reduced,wiggle,seed,restBlend:v.rest,huddle:v.huddle||0,vigor:held||RX||rest||swimming?null:p.energy>=80?'high':p.energy<15?'faint':p.energy<40?'low':null,photo:['bask','photo'].includes(kind)&&this.photoOnRock?.[p.id],expression:swimming?(kind==='sniff'?'focused':'neutral'):expression,species:p.species,young:p.visualStage<2,leafState:Forest.Leaf.flags(p),itch:!mend&&!recipient&&(onLeaf?.mite?.density||0)>=5,personality:p.personality,clip:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?.id,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wetFilm:p.wetFilm||0,damage:p.damage||0,burden:p.burden||0,canopy:v.canopy,wind:s.weather.wind,rain:s.weather.kind==='rain',deferFront:p.species==='neolbi'&&!held&&!recipient&&v.canopy>.001,onHood:m=>{if(!m||![m.a,m.b,m.c,m.d,m.e,m.f].every(Number.isFinite))return false;(this.hoodPasses??=[]).push({id:p.id,x:pos.x,y:pos.y,matrix:[m.a,m.b,m.c,m.d,m.e,m.f],leafState:Forest.Leaf.flags(p),open:v.canopy,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wet:p.wetFilm||0,time:phase,reduced,filter:c.filter,alpha:c.globalAlpha,rain:s.weather.kind==='rain'});return true;}};{
+   // Apply before the drawing and picking paths split. Anchor the feet
+   // and let the leaf settle slightly after the body, without moving a seat.
+   const quiet=(kind==='idle'||kind==='rest'||kind==='sleep')&&!reduced&&!held&&!swimming&&
+    !ride&&!mend&&!recipient&&!RX&&!glance&&!gesture&&!footfall&&!eating&&!stoneBask&&
+    !v.canopy&&!p.motion?.distance&&shakeAge==null&&s.mode==='game'&&
+    (p.shelter?.phase==='restingInside'||p.stroll?.arrivedAt!=null);
+   const porch=quiet&&globalThis.ForestSeasonalLight?.shelterPose?.(this,p,seed);
+   if(porch){
+    const ease=1-Math.exp(-elapsed*6),lag=1-Math.exp(-elapsed*4);
+    v.lean??=porch.angle;v.dip??=porch.dip;v.tip??=porch.leaf;
+    v.lean+=(porch.angle-v.lean)*ease;v.dip+=(porch.dip-v.dip)*ease;
+    v.tip+=(porch.leaf-v.tip)*lag;
+    c.translate(627,1065.9);c.transform(1,0,-mirror*v.lean,1-v.dip,0,0);c.translate(-627,-1065.9);
+    rigOpt.leafTilt=mirror*v.tip;
+    if(porch.closed)rigOpt.expression='sleepy';
+   }else if(v.lean!=null){
+    v.lean=v.dip=v.tip=undefined;
+   }
    if(tiredWalk){
     rigOpt.tiredWalk=true;
     rigOpt.vigor=p.energy<15?'faint':'low';
@@ -2755,7 +2773,7 @@ class ForestScene {
     globalThis.ForestFriendScenesThree?.react(this,s,p,pos,rigOpt,mirror,growth,stoneBask,swimming);
    const rim=!dim&&!held&&!swimming&&!ride&&!footfall&&!mend&&!recipient&&!dicoYoyo&&!rigOpt.deferFront&&
     !sporeLayer&&!paintSpore&&(!c.filter||c.filter==='none')&&typeof document!=='undefined'&&document.createElement&&
-    globalThis.ForestSeasonalLight?.backlight(this);
+    globalThis.ForestSeasonalLight?.backlight(this,pos);
    const go=cx=>ForestRig.draw(cx,this.assets,{...rigOpt,sit,litterCalendar:petalLitter,
     bodyCover,sporeLayer,sporeSprout:followsRig?paintSpore:undefined,beforeFronds,dicoYoyo,passPetal:gesture?.passPetal});
    if(!held&&this.drawingPicks){
@@ -4201,10 +4219,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   return contact;
  }
- paintSilvergrass(c,plant,art,width,height,sway,w,h){
+ paintSilvergrass(c,plant,art,width,height,sway,w,h,mirror=1){
   c.save();c.globalAlpha*=plant.opacity;c.transform(1,0,-sway,1,plant.x*w,plant.y*h);
   c.globalAlpha*=plant.style.opacity;
-  if(plant.style.opacity>.01)c.drawImage(art,-width*.55,-height,width,height);
+  if(plant.style.opacity>.01){
+   c.drawImage(art,-width*.55,-height,width,height);
+   globalThis.ForestSeasonalLight?.leafLight?.(this,c,art,-width*.55,-height,width,height,plant.x*w,plant.y*h,sway*mirror,mirror);
+  }
   c.restore();
  }
  paintGrassShelterForeground(c,{friend,plant,art,width,height,sway},w,h){
@@ -5035,6 +5056,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   // than the display. Keep the source for hit tests and frost.
   const small=this.camera?.z<.46||dw*this.camera?.scale*(this.canvas?.width/this.vw)<=168;
   c.drawImage(plant&&small?distantCulm(art):art,...rect);
+  if(plant&&occludes){
+   if(!bent){c.save();c.translate(x,y);}
+   globalThis.ForestSeasonalLight?.leafLight?.(this,c,art,-dw/2,-dh,dw,dh,x,y,sway,o.f?-1:1);
+   if(!bent)c.restore();
+  }
   if(occludes)this.rememberSprite(c,'bamboo-foliage',null,art,rect);
   if(frost)ForestEffects.leafSnow(c,art,frost,...rect);
   if(bent)c.restore();
@@ -5329,6 +5355,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     c.drawImage(painted,...rect);
     this.rememberSprite(c,this.editing?'patch':'bamboo-bench',site.id,art,rect);
     c.restore();
+    globalThis.ForestSeasonalLight?.porch(this,c,site.id,rect,site);
     if(site.id===B.EAVES&&!this.editing&&!restore&&!this.facilityPreview&&!this.shopPreview)
      this.drawBambooEavesRain(c,w,h,s,site);
    }});
@@ -5406,6 +5433,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      else this.rememberSprite(c,'patch',p.id,art,rect,p.frame);
     }
     c.restore();
+    if(type===D.ROOF)globalThis.ForestSeasonalLight?.porch(this,c,type,rect,p);
    };
    if(!p.flat)layers.push({at:meadow&&d.group==='shelter'?p.y-.027:p.y,paintMeadow:paint});
    else if(p.aboveSnow)aboveSnow.push(paint);
@@ -5593,7 +5621,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const cal=Forest.Environment.calendar(s),style=Forest.Silvergrass.appearance({width:p.width,seed:3,planted:true},cal);
     const leaf=this.silvergrassArt(source,style.heads===false);
     this.paintSilvergrass(c,{x:p.x,y:p.y,seed:3,opacity:1,style:{...style,opacity:.94}},leaf,dw,dw*source.height/source.width,
-     still?0:wind*(dir*.13+.13*Math.sin(time*2-p.x*3.1-p.y*2.7)),w,h);
+     still?0:wind*(dir*.13+.13*Math.sin(time*2-p.x*3.1-p.y*2.7)),w,h,p.flip?-1:1);
     return;
    }
   }
@@ -6653,7 +6681,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const adding=f===this.facilityPreview&&!s.shelters.facilities.some(q=>q.id===f.id);
    if(adding){c.save();c.globalAlpha=.65;}
    this.shelterArt(f);
-   globalThis.ForestSeasonalLight?.entrance(this,c,f);
+   if(!adding&&W.areaContains(s,f))globalThis.ForestSeasonalLight?.entrance(this,c,f);
    if(adding)c.restore();
   });
   for(const shelf of W.shelfDrafts(s,this.preview))paintOnGround(shelf,()=>this.drawShelfArt(c,shelf,w,h));

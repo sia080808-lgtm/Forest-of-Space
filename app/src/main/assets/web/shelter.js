@@ -16,7 +16,7 @@ const ROCK_SITE='south-rock-shelter';
 const DISCOVERY='남쪽 숲에서 바위쉼터를 발견했어요. 북쪽 숲길도 이어졌어요.';
 const isRock=f=>f?.kind==='stone';
 const name=f=>isRock(f)?['','바위쉼터','넓은 바위쉼터','큰 바위쉼터'][f.level]:['','기본 쉼터','넓은 쉼터','큰 쉼터'][f.level];
-const MAX_PER_TYPE=3;
+const MAX_PER_TYPE=6;
 const ownedCount=(s,f)=>[...s.shelters.facilities,...s.shelters.stored].filter(q=>isRock(q)===isRock(f)).length;
 const standardRoom=s=>s.shelters.facilities.filter(f=>!isRock(f)).length<MAX_PER_TYPE;
 function canCopy(s,f){
@@ -88,7 +88,7 @@ function occupied(a){return ['restingInside','exiting'].includes(a?.phase);}
 function ledger(s,f,exclude){let used=0,reserved=0,friends=0;for(const p of s.individuals){const a=p.shelter;if(p.id===exclude||!p.active||p.mounted||a?.facilityId!==f.id)continue;if(occupied(a)){used+=a.units||0;friends++;}else if(['moving','entering','held'].includes(a.phase)){reserved+=a.units||0;friends++;}}return {used,reserved,free:capacity(f)-used-reserved,total:capacity(f),friends,seats:seats(f)};}
 function entry(f,seat){const t=transform(f);return {x:seat?.x??(t.x+(f.flip?98:122)+t.extra/2)/360,y:(t.y+330*t.sy+24)/576};}
 const seatCache=new Map();
-function candidates(f,p){const key=[f.level,f.x,f.y,p.species,stage(p)].join(':');if(seatCache.has(key))return seatCache.get(key);const t=transform(f),qs=[],xs=[];for(let x=t.x+54;x<=t.x+185+t.extra;x+=2)xs.push(x);/* 0.6.17: Elephan no longer prefers the centre of the base shelter; a side seat leaves a contiguous seat for a regular friend (12 units = Elephan 8 + friend 4). */for(const x of xs)for(let y=t.y+145*t.sy/.55;y>=t.y+94*t.sy/.55;y-=2){const q={x:x/360,y:y/576};if(fits(f,p,q))qs.push(q);}if(seatCache.size>100)seatCache.clear();seatCache.set(key,qs);return qs;}
+function candidates(f,p){const key=[f.level,f.x,f.y,f.flip?1:0,p.species,stage(p)].join(':');if(seatCache.has(key))return seatCache.get(key);const t=transform(f),qs=[],xs=[];for(let x=t.x+54;x<=t.x+185+t.extra;x+=2)xs.push(x);/* 0.6.17: Elephan no longer prefers the centre of the base shelter; a side seat leaves a contiguous seat for a regular friend (12 units = Elephan 8 + friend 4). */for(const x of xs)for(let y=t.y+145*t.sy/.55;y>=t.y+94*t.sy/.55;y-=2){const q={x:x/360,y:y/576};if(fits(f,p,q))qs.push(q);}if(seatCache.size>100)seatCache.clear();seatCache.set(key,qs);return qs;}
 function room(s,f,p,next=p){const v=ledger(s,f,p.id);return v.free>=units(next)&&v.friends<seats(f);}
 function seatOpen(s,f,p,q){
  return !s.individuals.some(z=>z.id!==p.id&&z.active&&!z.mounted&&overlap(p,q,z,z.shelter?.facilityId===f.id?z.shelter:z));
@@ -387,20 +387,19 @@ function editBlocked(s,id,kind){
  });
 }
 function plan(s,id,kind,point){
- if(!['add','restore','move','expand','store','flip','copy'].includes(kind))throw Error('쉼터 배치를 확인해 주세요.');
+ if(!['add','restore','move','store','flip','copy'].includes(kind))throw Error('쉼터 배치를 확인해 주세요.');
  const copying=kind==='copy',adding=kind==='add'||kind==='restore',stored=adding?storedFor(s,kind,id):null,old=adding?null:facility(s,id);
  if(!adding&&!old||kind==='restore'&&!stored)throw Error('쉼터를 찾지 못했어요.');
  if(!World.areaContains(s,old))throw Error('쉼터가 있는 구역을 먼저 열어 주세요.');
- if(adding&&!isRock(stored)&&!standardRoom(s))throw Error('일반 쉼터는 최대 3동까지 놓을 수 있어요.');
- if((kind==='expand'||kind==='add'&&!stored)&&!s.shelters.unlocked)throw Error('공간이 부족해지면 확장과 추가 쉼터가 열려요.');
- if(copying&&!canCopy(s,old))throw Error(ownedCount(s,old)>=MAX_PER_TYPE?'같은 쉼터는 최대 3개까지 만들 수 있어요.':'쉼터 추가를 열면 복사할 수 있어요.');
+ if(adding&&!isRock(stored)&&!standardRoom(s))throw Error('일반 쉼터는 최대 '+MAX_PER_TYPE+'동까지 놓을 수 있어요.');
+ if(kind==='add'&&!stored&&!s.shelters.unlocked)throw Error('공간이 부족해지면 쉼터를 더 지을 수 있어요.');
+ if(copying&&!canCopy(s,old))throw Error(ownedCount(s,old)>=MAX_PER_TYPE?'같은 쉼터는 최대 '+MAX_PER_TYPE+'동까지 만들 수 있어요.':'쉼터 추가를 열면 복사할 수 있어요.');
  if(editBlocked(s,id,kind))throw Error('쉼터 안이나 입구에 있는 친구가 지나간 뒤 변경할 수 있어요.');
  if(old?.base&&kind==='store')throw Error('처음 쉼터는 숲에 하나 남겨 두어요.');
  if(kind==='store')return null;
- if(kind==='expand'&&old.level===3)throw Error('가장 넓은 쉼터예요.');
  const f={...(stored||old||{id:'shelter-'+s.shelters.nextId,level:1,x:.45,y:.70,base:false,revision:0})};
- if(kind==='expand')f.level++;
- if(copying){Object.assign(f,{id:'shelter-'+s.shelters.nextId,base:false,revision:0});delete f.compostMeal;}
+ // Retain the size of an existing shelter on move/restore, but all new builds start at level one.
+ if(copying){Object.assign(f,{level:1,id:'shelter-'+s.shelters.nextId,base:false,revision:0});delete f.compostMeal;}
  if(kind!=='flip'&&point&&Number.isFinite(point.x)){f.x=point.x;f.y=point.y;}
  if(point&&'flip' in point){if(point.flip)f.flip=true;else delete f.flip;}
  if(!World.areaContains(s,f))throw Error('닫힌 구역에는 쉼터를 놓을 수 없어요.');
@@ -454,7 +453,7 @@ function build(s,id,kind,point){
  const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{social:'ForestSocial',objects:'ForestObjects'}[n]];
  if(s.social)dep('social').invalidate(s);
  if(s.objects)dep('objects').invalidate(s);
- if(kind==='store'||kind==='move'||kind==='expand'||kind==='flip'){
+ if(kind==='store'||kind==='move'||kind==='flip'){
   for(const p of s.individuals)if(p.shelter?.facilityId===id){
    release(p,s.worldTick);
    delete p.walkPlan;
@@ -494,5 +493,5 @@ function validate(s){const sh=s.shelters;if(!sh||sh.version!==1||!Number.isSafeI
  if((World.southOpen(s)?rocks<1||rocks>MAX_PER_TYPE:rocks!==0)||all.length-rocks>MAX_PER_TYPE)throw Error('쉼터 기록을 확인해 주세요.');
  const ids=new Set();for(const f of all){if(f.kind!==undefined&&(!isRock(f)||f.base)||ids.has(f.id)||(f.flip!==undefined&&typeof f.flip!=='boolean')||!/^shelter-\d+$/.test(f.id)||![1,2,3].includes(f.level)||!Number.isInteger(f.revision)||f.revision<0||!Number.isFinite(f.x)||!Number.isFinite(f.y)||!World.inside(s,f,World.decorInner(s,f,.08,.23,.15,.15))||Number(f.id.slice(8))>=sh.nextId)throw Error('쉼터 위치와 크기를 확인해 주세요.');ids.add(f.id);if(ledger(s,f).free<0)throw Error('쉼터 공간이 겹쳐요.');}if(sh.facilities.filter(f=>f.base).length!==1||!sh.facilities.some(f=>f.base&&f.id==='shelter-0'&&Number.isFinite(f.x)&&Number.isFinite(f.y)))   /* 1.2.6: the base shelter can be moved in 꾸미기 */throw Error('기본 쉼터 기록을 확인해 주세요.');for(const p of s.individuals){const a=p.shelter;if(!a||!PHASES.concat('held').includes(a.phase)||![0,1,2,3].includes(p.visualStage)||!Number.isFinite(a.since))throw Error('쉼터 상태를 확인해 주세요.');if(a.facilityId&&(!facility(s,a.facilityId)||![a.x,a.y,a.units].every(Number.isFinite)||a.units!==units(p)||!Number.isInteger(a.revision)))throw Error('쉼터 예약을 확인해 주세요.');}}
 function rebuild(s){init(s);const old=new Map(s.individuals.map(p=>[p.id,{...p.shelter}]));for(const p of s.individuals)p.shelter={phase:'outside',since:old.get(p.id)?.since??s.worldTick};for(const p of s.individuals.filter(p=>p.active&&!p.mounted).sort((a,b)=>a.id.localeCompare(b.id)))for(const f of s.shelters.facilities){if(fits(f,p)&&room(s,f,p)&&!s.individuals.some(z=>z.id!==p.id&&inside(s,z)&&overlap(p,p,z))){p.shelter={phase:'restingInside',facilityId:f.id,x:p.x,y:p.y,units:units(p),since:old.get(p.id)?.since??s.worldTick,revision:f.revision};break;}}return s;}
-return {canCopy,editBlocked,setupBounds,springApproaches,discoverSouth,isRock,name,standardRoom,storedFor,projectedNeed,seats,room,setPlanned,intersects,safeExit,recovered,outline,plan,build,init,stage,desiredStage,growth,units,capacity,shape,transform,sourceX,polygon,inPoly,bounds,outdoorBounds,fits,overlap,facility,inside,cover,underArt,ledger,entry,seat,reachableSeat,nearestRefuge,priority,wants,release,book,reserve,prepare,doorGoal,waitingAtDoor,move,pathWalls,overlapsPathBounds,blocked,label,validate,rebuild};
+return {MAX_PER_TYPE,canCopy,editBlocked,setupBounds,springApproaches,discoverSouth,isRock,name,standardRoom,storedFor,projectedNeed,seats,room,setPlanned,intersects,safeExit,recovered,outline,plan,build,init,stage,desiredStage,growth,units,capacity,shape,transform,sourceX,polygon,inPoly,bounds,outdoorBounds,fits,overlap,facility,inside,cover,underArt,ledger,entry,seat,reachableSeat,nearestRefuge,priority,wants,release,book,reserve,prepare,doorGoal,waitingAtDoor,move,pathWalls,overlapsPathBounds,blocked,label,validate,rebuild};
 });

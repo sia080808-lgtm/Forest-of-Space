@@ -12,7 +12,33 @@ F.advance(s,60);const p=s.individuals.find(p=>!Sh.inside(s,p));a.ok(p);a.ok(p.sh
 test('SH-AC06 growth defers oversized visual transition until actual exit',()=>{const s=solo(),p=s.individuals[0];p.xp=114;p.visualStage=2;seat(s,p);const other=Q.pet(s,'tiny','ridley',.6,.6);s.individuals.push(other);seat(s,other);p.xp=115;const before={x:p.x,y:p.y};Sh.prepare(s,null,F.Space);a.equal(p.visualStage,2);a.equal(p.shelter.phase,'restingInside','unsafe growth defers exit');Object.assign(p,{B:55,energy:75,nutrition:70,damage:0,burden:0,wetRecovery:false,leafRecovery:false});Sh.prepare(s,null,F.Space);a.equal(p.shelter.phase,'exiting');a.equal(p.x,before.x);for(let n=0;n<80&&p.visualStage!==3;n++)F.step(s);a.equal(p.xp,115);a.equal(p.visualStage,3);a.ok(!Sh.inside(s,p));});
 test('SH-AC06 held space is reserved once, cancel restores, direct placement admits after settlement',()=>{const s=solo(),p=s.individuals[0],f=s.shelters.facilities[0];enter(s);F.step(s,{held:p.id});F.step(s,{held:p.id});a.deepEqual(Sh.ledger(s,f),{used:0,reserved:8,free:4,total:12,friends:1,seats:3});a.equal(p.motion.water,0);F.step(s);a.ok(Sh.inside(s,p));F.relocate(s,p.id,{x:.5,y:.65});a.equal(Sh.ledger(s,f).free,12);const q=Sh.seat(s,f,p);a.ok(F.Space.placement(s,p.id,q,false).ok);F.relocate(s,p.id,q);a.equal(Sh.inside(s,p),false);F.advance(s,3);a.ok(Sh.inside(s,p));});
 test('SH-AC07 geometry has actual capacity for adult families',()=>{for(const species of ['ridley','neolbi'])for(const level of [1,2,3]){const s=solo(),base=F.clone(s.individuals[0]),f=s.shelters.facilities[0];f.level=level;s.individuals=[];const count=species==='neolbi'?level:Math.min(5,level*2);for(let i=0;i<count;i++){const p={...F.clone(base),id:'fit-'+i,species};s.individuals.push(p);seat(s,p);}a.equal(s.individuals.length,count);a.ok(Sh.ledger(s,f).free>=0);}});
-test('SH-AC07 expansion validates terrain/path and atomic write preserves original',()=>{const s=solo();s.individuals[0].x=.6;s.individuals[0].y=.65;s.patches.find(p=>p.id==='rock').y=.40;const before=F.clone(s);a.throws(()=>F.transaction(s,n=>Sh.build(n,'shelter-0','expand'),()=>false));a.deepEqual(s,before);const next=F.transaction(s,n=>Sh.build(n,'shelter-0','expand'),()=>true);a.equal(Sh.capacity(next.shelters.facilities[0]),16);a.deepEqual(next.patches,s.patches);a.deepEqual(next.spring,s.spring);a.throws(()=>Sh.build(next,'shelter-0','move',{x:.5,y:.5}));a.throws(()=>Sh.build(next,null,'add',{x:.23,y:.29}));});
+test('SH-AC07 expansion is retired, and failed edits keep the previous shelter and balance',()=>{
+ const s=solo(),f=s.shelters.facilities[0];
+ Object.assign(s.individuals[0],{x:.6,y:.65});
+ s.patches.find(p=>p.id==='rock').y=.40;
+ s.sunlight.balance=100;
+ s.shelters.unlocked=true;
+ f.level=2;
+ const before=F.clone(s);
+ a.throws(()=>F.purchaseShelter(s,f.id,'expand'),/쉼터 배치/);
+ a.throws(()=>F.transaction(s,n=>Sh.build(n,f.id,'flip',{flip:true}),()=>false));
+ a.deepEqual(s,before);
+ const next=F.transaction(s,n=>Sh.build(n,f.id,'flip',{flip:true}),()=>true);
+ a.equal(next.shelters.facilities[0].flip,true);
+ a.equal(Sh.capacity(next.shelters.facilities[0]),16);
+ a.deepEqual(next.patches,s.patches);a.deepEqual(next.spring,s.spring);
+ a.throws(()=>Sh.build(next,f.id,'move',{x:.5,y:.5}));
+ a.throws(()=>Sh.build(next,null,'add',{x:.23,y:.29}));
+});
+test('flipping a shelter in place recomputes seats inside the mirrored opening',()=>{
+ const s=F.create(0,17),f=s.shelters.facilities[0],p=s.individuals[0];
+ for(const flip of [false,true,false]){
+  f.flip=flip;
+  const q=Sh.seat(s,f,p);
+  a.ok(q&&Sh.fits(f,p,q));
+  a.equal(Sh.seat(s,f,p,z=>!Sh.fits(f,p,z)),null);
+ }
+});
 test('SH-AC08 world supply and water accounting never multiply with facility count',()=>{for(const count of [1,2,3]){const s=solo();s.individuals[0].active=false;s.shelters.facilities=Array.from({length:count},(_,i)=>({id:'shelter-'+i,level:1,x:i?.3:.23,y:i?.55+i*.1:.29,base:i===0,revision:0}));s.shelters.nextId=count;s.spring.water=0;s.patches.find(z=>z.id==='shelter').U=0;const water=F.totalWater(s),ledger=F.clone(s.ledger);F.advance(s,60);near(s.spring.water,0);near(s.patches.find(z=>z.id==='shelter').U,0);const diff=k=>s.ledger[k]-ledger[k];near(F.totalWater(s),water+diff('rain')+diff('spring')-diff('outflow')-diff('evaporation')-diff('physiology'));}});
 test('SH-AC09 old external-rest migration retains name, biology and location, no fake admission',()=>{const s=solo(),p=s.individuals[0];s.rules='SRS-2.16-weather';s.version='0.6.3';p.name='내 친구';p.customName=true;delete s.shelters;delete p.shelter;delete p.visualStage;const n=F.migrate(s),z=n.individuals[0];for(const k of ['name','B','Q','V','xp','x','y','energy','burden','damage'])a.equal(z[k],p[k]);a.equal(Sh.inside(n,z),false);a.equal(Sh.ledger(n,n.shelters.facilities[0]).used,0);a.throws(()=>F.valid({...n,shelters:{...n.shelters,facilities:[{...n.shelters.facilities[0],level:9}]}}));});
 test('SH-AC10 offline safety retains real outside position and mounted takes no facility space',()=>{const s=solo(),p=s.individuals[0],x=p.x,y=p.y,e=p.energy;F.pause(s,1000);F.resume(s,61000);a.equal(p.x,x);a.equal(p.y,y);a.ok(p.energy>e);a.equal(Sh.inside(s,p),false);p.mounted=true;F.step(s);a.equal(Sh.ledger(s,s.shelters.facilities[0]).used,0);a.match(Sh.label(s,p),/목부작/);});
