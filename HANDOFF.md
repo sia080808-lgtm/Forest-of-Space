@@ -40,6 +40,8 @@
 - **CodeQL은 통과가 아니다.** 분석 작업 3종은 success였지만 코드 스캐닝이 새 WebView에 경고 2건(high)을 냈다 — `JavaScript execution enabled in WebView`, `JavaScript interface to Java object added`. 번들 게임을 돌리려면 있어야 하는 설정이라 없애지 못했고(앱 본체 WebView와 같은 종류), 막아 둔 것은 `docs/SECURITY_REVIEW.md`에 적었다. 같은 PR의 품질 경고 2건(테스트 파일)은 고쳤다. 바탕화면 페이지에는 앱과 같은 CSP를 넣었다.
 - **확인하지 못한 것(기기에서 봐야 함)**: 가상 디스플레이 + Presentation이 실제로 그려지는지, 런처가 두 손가락 터치를 바탕화면에 넘겨주는지(삼성·샤오미는 런처가 먼저 가져갈 수 있다), 서비스에서 앱을 여는 것이 백그라운드 실행 제한에 걸리지 않는지, 배터리와 메모리(WebView가 하나 더 떠 있다), 화면 회전.
 
+**병합·릴리스**: [PR #408](https://github.com/sia080808-lgtm/Forest-of-Space/pull/408) main 병합 `f1a338c60a14e3791c9443f95d9b0673a39fd8f5`(사용자 "ㄱㄱ 테스트 APK 만들어줘"; CodeQL 체크가 빨간 상태라 병합은 사용자가 따로 승인했다). head `694e4de` 기준 simulation·CodeQL 분석 작업 3종 성공, 코드 스캐닝 체크는 위의 경고 2건으로 failure. main에서 android-release 성공. 병합 트리가 검수한 트리와 해시까지 같다(`31e5bdf1`). 릴리스 v1.3.175 `Forest-of-Space-1.3.175.apk` 92,660,045 bytes, SHA-256 `88e63a12641cb2910b1f39696fe6aec7a335e6571f04b082b84ea366ff868606` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.175, APK 안에 `ForestWallpaperService`·`BIND_WALLPAPER`·`forest_wallpaper` 리소스·`wallpaper.html`·`wallpaper.js`·`scene.js`의 `frameGap`이 있고 dex에 `LambdaMetafactory` 없음.
+
 **기기에서 볼 것**
 
 1. 설정 > 화면 > '바탕화면으로 쓰기' → 미리보기에 숲이 보이는가.
