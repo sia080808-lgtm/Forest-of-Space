@@ -5961,8 +5961,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   else{this.prepareShelter();c.drawImage(this.shelterPaper,0,0,w,h);}}
  // the fern frame: fixed to the screen edges at today's size (where the garden's edge ferns sat in the default view),
  // drawn over the floor and under every object and friend. It does not move or scale with the camera.
- drawFrame(c,base){
-  const im=this.assets.frame;if(!im||this.state().settings?.showFrame===false)return;
+ drawFrame(c,base){const im=this.assets.frame;if(!im||this.state().settings?.showFrame===false)return;
   const cam=this.camera,fw=360*cam.fit,fh=576*cam.fit,x=(this.vw-fw)/2,y=(cam.visibleHeight-fh)/2;
   c.save();c.setTransform(base);
   const canvas=this.canvas,cal=this.cal();
