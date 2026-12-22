@@ -971,10 +971,10 @@ function slideKey(el){let k='',n=el;while(n&&n!==document.body){if(n.id){k='#'+n
 document.addEventListener('scroll',e=>{const el=e.target;if(!(el instanceof Element)||el.scrollWidth<=el.clientWidth+1)return;slides.set(slideKey(el),el.scrollLeft);const c=slideCls(el);slideSel.add(el.tagName.toLowerCase()+(c.length?'.'+c.map(x=>CSS.escape(x)).join('.'):''));},true);
 new MutationObserver(ms=>{if(!slides.size)return;const sel=[...slideSel].join(',');for(const m of ms)for(const nd of m.addedNodes){if(!(nd instanceof Element))continue;for(const el of [...(nd.matches(sel)?[nd]:[]),...nd.querySelectorAll(sel)]){const v=slides.get(slideKey(el));if(v!=null&&el.scrollLeft!==v&&el.scrollWidth>el.clientWidth+1)el.scrollLeft=v;}}}).observe(document.body,{childList:true,subtree:true});
 const menuMotion=globalThis.ForestMenuMotion?.(document,()=>state.settings.reducedMotion);
-function switchTab(next){const oldMenu=editor?'decorate':tab;scene.firstMorning=null;scene.streamPreview?.cancel(false);closeSeasonShot();closeWallFrame();if(next!==tab){scene.silenceDialogue();liveHabitats.observe(state,0,null);habitatTraces.pause();}if(tab==='visit'&&next!=='visit'){if(state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;clearTimeout(visitTimer);visitReaction=null;}stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=scene.sunlightSeen=state.worldTick;scene.sunlightPulse=null;gainMark.hidden=true;$('sunlight-balance').setAttribute('aria-expanded','false');if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===(next==='detail'?returnPage:next);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();menuMotion?.move(oldMenu,next);}
+function switchTab(next){const oldMenu=editor?'decorate':tab;scene.firstMorning=null;scene.streamPreview?.cancel(false);closeSeasonShot();closeWallFrame();if(next!==tab){scene.silenceDialogue();liveHabitats.observe(state,0,null);habitatTraces.pause();}if(tab==='visit'&&next!=='visit'){if(state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;clearTimeout(visitTimer);visitReaction=null;}stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=scene.sunlightSeen=state.worldTick;scene.sunlightPulse=null;gainMark.hidden=true;$('sunlight-balance').setAttribute('aria-expanded','false');if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;$('shell').classList.toggle('settings-open',next==='settings');closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===(next==='detail'?returnPage:next);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();menuMotion?.move(oldMenu,next);}
 // 1.2.6: choosing an item on a page (a climate card low in 설정, a friend's switch in 자세히 보기, a 도감 entry) rebuilt the page and
 // sent it back to the top. The same view keeps its scroll; a different tab, 도감 tab or friend starts at the top.
-let pageView='';function renderPage(){const page=$('page'),view=tab+'|'+(tab==='dex'?dex+'|'+(dex==='neighbors'?dexRegion??'':''):'')+'|'+(tab==='friends'?kin:'')+'|'+(tab==='detail'?selected:''),keep=view===pageView?page.scrollTop:0;renderPageNow();pageView=view;page.scrollTop=keep;}
+let pageView='';function renderPage(){const page=$('page'),view=tab+'|'+(tab==='settings'?settingsSection:'')+'|'+(tab==='dex'?dex+'|'+(dex==='neighbors'?dexRegion??'':''):'')+'|'+(tab==='friends'?kin:'')+'|'+(tab==='detail'?selected:''),keep=view===pageView?page.scrollTop:0;renderPageNow();pageView=view;page.scrollTop=keep;}
 function renderPageNow(){const page=$('page'),p=state.individuals[0];
  page.classList.remove('st');page.classList.toggle('friend-detail-page',tab==='detail');
  if(tab==='visit'){renderVisit();return;}
@@ -1471,23 +1471,162 @@ function regionCards(){
 const fitCache=new Map();
 function fitArt(root){root.querySelectorAll('img[data-fit]').forEach(img=>{const key=img.dataset.fit+'|'+(img.dataset.frames||1);const done=url=>{if(url&&img.isConnected)img.src=url;};if(fitCache.has(key)){done(fitCache.get(key));return;}const src=new Image();src.onload=()=>{try{const fw=Math.floor(src.width/(+img.dataset.frames||1)),h=src.height,c=document.createElement('canvas');c.width=fw;c.height=h;const x=c.getContext('2d');x.drawImage(src,0,0,fw,h,0,0,fw,h);const d=x.getImageData(0,0,fw,h).data;let x0=fw,y0=h,x1=-1,y1=-1;for(let y=0;y<h;y++)for(let i=0;i<fw;i++)if(d[(y*fw+i)*4+3]>24){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y;}if(x1<0){fitCache.set(key,null);return;}const S=192,pad=12,w=x1-x0+1,hh=y1-y0+1,k=(S-pad*2)/Math.max(w,hh),o=document.createElement('canvas');o.width=o.height=S;o.getContext('2d').drawImage(c,x0,y0,w,hh,(S-w*k)/2,(S-hh*k)/2,w*k,hh*k);const url=o.toDataURL();fitCache.set(key,url);done(url);}catch(e){fitCache.set(key,null);}};src.src=img.dataset.fit;});}
 // 0.9.5 설정 정리 (user: "설정창 좀 깨끗하게 카테고라이징"): 화면 / 움직임 / 소리 / 숲 / 기록 / 관리자 / 정보
-function settingsPage(page){/* 1.2.0 (user: "설정은 ㄹㅇ 유저가 쓰는 설정창으로 … GUI"): grouped cards with icons; shelter space is managed from the shelter card */
- const I={clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',tag:'<path d="M4 12V5h7l9 9-7 7z"/><circle cx="8" cy="8.5" r="1.3"/>',star:'<path d="m12 4 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8 7.4 18.3l.9-5.2L4.5 9.5l5.2-.7z"/>',card:'<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/>',chat:'<path d="M5 6h14v9H10l-4 3v-3H5z"/>',fern:'<path d="M12 21V5M12 8l-4-2M12 11l-5-2M12 14l-5-1M12 8l4-2M12 11l5-2M12 14l5-1"/>',wave:'<path d="M3 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0"/>',vol:'<path d="M5 10h3l4-3v10l-4-3H5z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',music:'<path d="M9 17V6l10-2v11"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="15" r="2"/>',leaf:'<path d="M5 19c0-8 6-13 14-13 0 8-5 14-13 14M5 19l7-7"/>',spark:'<path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M7 17l2-2M15 9l2-2"/>',chev:'<path d="m9 6 6 6-6 6"/>',up:'<path d="M12 16V5M8 9l4-4 4 4M5 15v4h14v-4"/>',down:'<path d="M12 5v11M8 12l4 4 4-4M5 15v4h14v-4"/>',undo:'<path d="M8 8H4V4M4.5 8a8 8 0 1 1-.5 6"/>',tool:icons.tool,info:'<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.5"/>'};
- const ic=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(I[k]||icons[k])+'</svg>',it=(k,label,ctl,sub)=>'<div class="st-it"><div class="st-ico">'+ic(k)+'</div><div class="st-tx">'+label+(sub?'<small>'+sub+'</small>':'')+'</div>'+ctl+'</div>',tg=k=>toggle(k,state.settings[k]??(['showFrame','showFriendSpeech'].includes(k)));
- const th=state.settings.theme,e=state.environment,fixed=e.climateMode==='fixed',sel=e.pendingClimate?.id||e.climate,cal=F.Environment.calendar(state);
- const dots={C01:'radial-gradient(circle at 35% 35%,#cfe3dc,#86b1a6)',C02:'radial-gradient(circle at 35% 35%,#e4ead0,#a8b783)',C03:'radial-gradient(circle at 35% 35%,#e6e9ee,#a7b1bf)',C04:'radial-gradient(circle at 35% 35%,#f2e2c4,#cfa26a)'},blurb={C01:'비가 잦고 여름 장마',C02:'무난하고 겨울엔 추워요',C03:'안개가 잦고 겨울이 혹독',C04:'여름 가뭄, 따뜻한 겨울'};
+// The settings list and its subpages are transient. Keep the list position
+// across changes and the wallpaper framing round trip, never in the save.
+let settingsSection='',settingsScroll=0;
+function openSettings(section=''){
+ settingsSection=section;
+ if(!section)settingsScroll=0;
+ switchTab('settings');
+ if(tab==='settings')$('page').querySelector('h2')?.focus({preventScroll:true});
+}
+function settingsNavigate(section){
+ const page=$('page'),previous=settingsSection;
+ if(!previous)settingsScroll=page.scrollTop;
+ settingsSection=section;
+ renderPage();
+ page.scrollTop=section?0:settingsScroll;
+ const target=section?page.querySelector('h2'):page.querySelector('[data-section="'+previous+'"]');
+ target?.focus({preventScroll:true});
+}
+function settingsRadioKeys(event){
+ const step={ArrowUp:-1,ArrowLeft:-1,ArrowDown:1,ArrowRight:1}[event.key];
+ if(!step||event.altKey||event.ctrlKey||event.metaKey)return;
+ const choices=Array.from(event.currentTarget.querySelectorAll('[role="radio"]:not(:disabled)'));
+ const index=choices.indexOf(event.target);
+ if(index<0)return;
+ event.preventDefault();
+ const next=choices[(index+step+choices.length)%choices.length];
+ next.focus();
+ next.click();
+}
+function syncSettingsClimate(){
+ const e=state.environment,C=F.Environment.CLIMATES;
+ const current=F.Environment.SEASON_NAMES[F.Environment.calendar(state).id]+' · '+C[e.climate].name;
+ updateText($('st-current'),current);
+ const pending=$('st-pending');
+ pending.hidden=!e.pendingClimate;
+ if(e.pendingClimate){
+  const wait=e.storm?'폭풍이 지나면':e.pendingClimate.notice+'초 뒤';
+  updateText(pending,wait+' '+C[e.pendingClimate.id].name+' 기후로 바뀌기 시작해요.');
+ }
+}
+function settingsPage(page){
+ const focused=page.contains(document.activeElement)?document.activeElement:null;
+ const focusKey=focused?.dataset.toggle||focused?.dataset.action;
+
+ const I={tag:'<path d="M4 12V5h7l9 9-7 7z"/><circle cx="8" cy="8.5" r="1.3"/>',star:'<path d="m12 4 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8 7.4 18.3l.9-5.2L4.5 9.5l5.2-.7z"/>',card:'<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/>',chat:'<path d="M5 6h14v9H10l-4 3v-3H5z"/>',fern:'<path d="M12 21V5M12 8l-4-2M12 11l-5-2M12 14l-5-1M12 8l4-2M12 11l5-2M12 14l5-1"/>',wave:'<path d="M3 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0"/>',vol:'<path d="M5 10h3l4-3v10l-4-3H5z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',music:'<path d="M9 17V6l10-2v11"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="15" r="2"/>',leaf:'<path d="M5 19c0-8 6-13 14-13 0 8-5 14-13 14M5 19l7-7"/>',spark:'<path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M7 17l2-2M15 9l2-2"/>',chev:'<path d="m9 6 6 6-6 6"/>',up:'<path d="M12 16V5M8 9l4-4 4 4M5 15v4h14v-4"/>',down:'<path d="M12 5v11M8 12l4 4 4-4M5 15v4h14v-4"/>',undo:'<path d="M8 8H4V4M4.5 8a8 8 0 1 1-.5 6"/>',tool:icons.tool,info:'<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.5"/>'};
+ Object.assign(I,{
+  screen:'<rect x="3" y="4" width="18" height="13" rx="3"/><path d="M8 21h8m-4-4v4"/>',
+  sound:I.vol,wall:'<rect x="4" y="2" width="16" height="20" rx="3"/><path d="m4 16 5-5 4 4 3-3 4 4"/><circle cx="14.5" cy="7.5" r="1.5"/>',
+  climate:'<path d="M5 14a5 5 0 1 1 9-5M8 3V1M3 6 1.5 4.5M3 10H1M13 4l1.5-1.5"/><path d="M8 20a3.5 3.5 0 0 1 0-7 5 5 0 0 1 9.7 0 3.5 3.5 0 1 1 .3 7Z"/>',
+  backup:'<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9m-9 4h4"/>',
+  check:'<path d="m5 12 4.5 4.5L19 7"/>'
+ });
+ const ic=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(I[k]||icons[k])+'</svg>';
+ const group=(name,rows)=>'<section class="st-group"><h3 class="st-cap">'+name+'</h3><div class="st-card">'+rows+'</div></section>';
+ const link=(key,label,sub='',action='settings-open',value='')=>
+  '<button class="st-it st-go" data-action="'+action+'"'+(action==='settings-open'?' data-section="'+key+'"':'')+'>'
+  +'<span class="st-ico">'+ic(key)+'</span><span class="st-tx">'+label+(sub?'<small>'+sub+'</small>':'')+'</span>'
+  +(value?'<span class="st-value">'+value+'</span>':'')+'<span class="st-chev">'+ic('chev')+'</span></button>';
+ const enabled=k=>state.settings[k]??['showFrame','showFriendSpeech'].includes(k);
+ const option=(icon,key,label,hint='')=>{
+  const admin=key==='admin-mode';
+  return '<button class="st-it st-option" role="switch" aria-checked="'+(admin?adminOn:enabled(key))+'" '
+   +(admin?'data-action':'data-toggle')+'="'+key+'"><span class="st-ico">'+ic(icon)+'</span><span class="st-tx">'+label
+   +(hint?'<small>'+hint+'</small>':'')+'</span><span class="st-knob" aria-hidden="true"></span></button>';
+ };
+ const theme=state.settings.theme==='night'?'night':'day',e=state.environment;
+ const fixed=e.climateMode==='fixed',sel=e.pendingClimate?.id||e.climate;
+ const climates=F.Environment.CLIMATES;
+ const names={screen:'화면과 움직임',sound:'소리',wall:'바탕화면',friends:'친구 표시와 안내',climate:'숲의 기후',backup:'백업과 복원'};
+ let body='';
+ switch(settingsSection){
+  case 'screen':
+   body=group('화면 모드','<div class="st-seg" role="radiogroup" aria-label="화면 모드">'
+    +[['day','sun','라이트'],['night','moon','다크']].map(([v,k,label])=>
+     '<button role="radio" aria-checked="'+(theme===v)+'" data-action="theme-set" data-v="'+v+'">'+ic(k)+label+'</button>').join('')
+    +'</div><p class="st-now">메뉴 색상이 바뀌어요. 숲의 밝기는 숲속 시간을 따라가요.</p>')
+    +group('월드 연출',option('fern','showFrame','고사리 액자','화면 가장자리를 고사리로 꾸며요')
+     +option('wave','reducedMotion','움직임 줄이기','흔들리거나 튀어 오르는 움직임을 줄여요'));
+   break;
+  case 'friends':
+   body=group('친구 정보',option('tag','showName','이름 표시')+option('star','showLevel','레벨 표시')
+    +option('card','showState','상태 표시','친구 카드에 수분, 영양, 기운을 보여줘요'))
+    +group('대화와 소식',option('chat','showFriendSpeech','친구 말풍선','친구들의 대화와 혼잣말을 보여줘요')
+     +option('info','showSpeech','생활 안내','손님과 날씨 소식을 화면 아래에 띄워요'));
+   break;
+  case 'sound':{
+   const slider=(key,k,label)=>{
+    const v=Math.round(state.settings.audio[key]*100);
+    return '<div class="st-vol"><span class="st-ico">'+ic(k)+'</span><label for="volume-'+key+'">'+label+'</label>'
+     +'<output for="volume-'+key+'">'+v+'%</output><input id="volume-'+key+'" data-volume="'+key+'" type="range" min="0" max="100" value="'+v+'" aria-label="'+label+' 음량"></div>';
+   };
+   body=group('전체 음량',slider('master','vol','전체'))+group('소리별 음량',slider('music','music','배경 음악')
+    +slider('environment','leaf','정원의 소리')+slider('effects','spark','행동 효과음'));
+   break;
+  }
+  case 'wall':
+   body=wallCard(link,ic);
+   break;
+  case 'climate':{
+   const blurb={season:'계절이 바뀔 때마다 기후가 새로 정해져요',C01:'비가 자주 오고 여름에는 장마가 찾아와요',C02:'사계절이 고르고 겨울에는 추워요',C03:'안개가 잦고 겨울이 매우 추워요',C04:'여름에는 건조하고 겨울에는 따뜻해요'};
+   body='<p class="st-weather">'+ic('climate')+'<span><span id="st-current"></span><small id="st-pending" hidden></small></span></p>'
+    +group('기후 선택','<div class="st-cl" role="radiogroup" aria-label="숲의 기후">'
+     +['season',...Object.keys(climates)].map(id=>{
+      const on=fixed?sel===id:id==='season';
+      return '<button role="radio" aria-checked="'+on+'" class="st-it st-ct" data-action="climate-set" data-v="'+id+'">'
+       +'<i class="dot" aria-hidden="true"></i><span class="st-tx">'+(id==='season'?'계절마다 바뀜':climates[id].name)
+       +'<small>'+blurb[id]+'</small></span><span class="st-check">'+ic('check')+'</span></button>';
+     }).join('')+'</div>');
+   break;
+  }
+  case 'backup':
+   body=group('백업 파일',link('up','백업 내보내기','휴대폰을 바꾸기 전에 기록을 파일로 저장해요','export')
+     +link('down','백업 가져오기','저장해 둔 파일에서 숲을 불러와요','import')
+     +(state.legacy?link('up','이전 모바일 기록 내보내기','','export-legacy'):''))
+    +group('이 기기에서 복원',link('undo','최근 안전 백업 복원','','restore-last')+link('undo','다시 시작 전 숲 복원','','restore-restart'))
+    +group('새 숲 시작',link('leaf','처음부터 다시 시작','지금 숲을 따로 보관하고 새 숲을 만들어요','new-forest'));
+   break;
+  default:{
+   const wall=native?.wallpaper?wallRead():{mode:'auto'},friend=wall.mode==='friend'&&wallFriends().some(p=>p.id===wall.friend);
+   const wallSummary=wall.mode==='spot'?'고른 자리':wall.mode==='friend'&&friend?'한 친구':'친구들 따라';
+   const row=(key,value)=>link(key,names[key],'','settings-open',value);
+   body=group('앱 환경',row('screen',theme==='night'?'다크':'라이트')+row('sound','전체 '+Math.round(state.settings.audio.master*100)+'%')
+     +(native?.wallpaper?row('wall',wallSummary):''))
+    +group('숲과 친구들',row('friends')+row('climate',fixed?climates[sel].name:'계절마다 바뀜'))
+    +group('기록과 관리',row('backup')+option('tool','admin-mode','관리자 모드'))
+    +'<div class="st-foot"><button data-action="home">'+ic('world')+'시작 화면 보기</button><span>여백의 숲 '+F.VERSION+'</span></div>';
+  }
+ }
  page.classList.add('st');
- page.innerHTML='<h2>설정</h2><p class="st-lead">숲을 보는 방식과 소리를 내 취향대로</p>'
- +'<div class="st-cap">화면</div><div class="st-card"><div class="st-seg" role="radiogroup" aria-label="화면 모드">'+[['day','sun','라이트 모드'],['night','moon','다크 모드']].map(([v,k,n])=>{const on=v==='night'?th==='night':th!=='night';return '<button role="radio" aria-checked="'+on+'" class="'+(on?'on':'')+'" data-action="theme-set" data-v="'+v+'">'+ic(k)+n+'</button>';}).join('')+'</div>'+'<p class="st-now">앱 화면 색만 바뀌어요. 월드는 숲의 시간에 따라 낮엔 밝고 밤엔 어두워져요.</p>'
- +it('tag','이름 표시',tg('showName'))+it('star','레벨 표시',tg('showLevel'))+it('card','카드에 상태 보이기',tg('showState'),'친구 카드에 수분·영양·기운')+it('chat','친구 말풍선',tg('showFriendSpeech'),'친구들의 대화와 혼잣말을 보여줘요')+it('chat','생활 안내',tg('showSpeech'),'손님·비 소식이 아래에 잠깐 떠요')+it('fern','고사리 액자',tg('showFrame'))+it('wave','움직임 줄이기',tg('reducedMotion'),'흔들림·튀어 오름을 줄여요')
- +'</div>'+wallCard(ic)
- +'<div class="st-cap">소리</div><div class="st-card">'+[['master','vol','전체'],['music','music','배경 음악'],['environment','leaf','정원의 소리'],['effects','spark','행동 효과음']].map(([key,k,label])=>{const v=Math.round(state.settings.audio[key]*100);return '<div class="st-vol"><div class="st-ico">'+ic(k)+'</div><label for="volume-'+key+'">'+label+'</label><input id="volume-'+key+'" data-volume="'+key+'" type="range" min="0" max="100" value="'+v+'" aria-label="'+label+' 음량"><output>'+v+'</output></div>';}).join('')+'</div>'
- +'<div class="st-cap">숲의 기후</div><div class="st-card"><div class="st-cl" role="radiogroup" aria-label="숲의 기후"><button role="radio" aria-checked="'+!fixed+'" class="st-ct wide'+(fixed?'':' on')+'" data-action="climate-set" data-v="season"><i class="dot" style="background:conic-gradient(#9fc3b8,#c9d6a3,#e3c08f,#c7cfd8,#9fc3b8)"></i><span>계절마다 바뀜<small>계절이 바뀔 때마다 그 계절의 날씨 성격이 정해져요</small></span></button>'
- +Object.entries(F.Environment.CLIMATES).map(([id,c])=>'<button role="radio" aria-checked="'+(fixed&&sel===id)+'" class="st-ct'+(fixed&&sel===id?' on':'')+'" data-action="climate-set" data-v="'+id+'"><i class="dot" style="background:'+(dots[id]||'#ccc')+'"></i><span>'+c.name+'<small>'+(blurb[id]||'')+'</small></span></button>').join('')+'</div><p class="st-now">지금: '+F.Environment.SEASON_NAMES[cal.id]+' · '+F.Environment.CLIMATES[e.climate].name+(e.pendingClimate?' → '+F.Environment.CLIMATES[e.pendingClimate.id].name+'(으)로 30초 안에 천천히 바뀌어요':fixed?' (고정)':'')+'</p></div>'
- +'<div class="st-cap">기록</div><div class="st-card"><p class="st-help">이 기기에 저장돼요. 휴대폰을 바꾸기 전에는 백업을 내보내 주세요.</p><div class="st-btns"><button data-action="export">'+ic('up')+'백업 내보내기</button><button data-action="import">'+ic('down')+'백업 가져오기</button></div><button class="st-link" data-action="restore-last">'+ic('undo')+'최근 안전 백업 복원</button><button class="st-link" data-action="new-forest">'+ic('fern')+'처음부터 다시 시작</button><button class="st-link" data-action="restore-restart">'+ic('undo')+'다시 시작 전 숲 복원</button>'+(state.legacy?'<button class="st-link" data-action="export-legacy">'+ic('up')+'이전 모바일 기록 내보내기</button>':'')+'</div>'
- +'<div class="st-cap">더 보기</div><div class="st-card">'+it('tool','관리자 모드','<button class="switch" role="switch" aria-label="관리자 모드" aria-checked="'+adminOn+'" data-action="admin-mode"></button>','켜면 월드 오른쪽 위에 공구 버튼이 생겨요')+'<button class="st-it st-go" data-action="home"><div class="st-ico">'+ic('info')+'</div><div class="st-tx">시작 화면 보기</div><span class="st-chev">'+ic('chev')+'</span></button></div>'
- +'<p class="st-foot">여백의 숲 '+F.VERSION+'</p>';
- page.querySelectorAll('[data-volume]').forEach(el=>{el.addEventListener('input',()=>{el.nextElementSibling.value=el.value;audio.volume({...state.settings.audio,[el.dataset.volume]:Number(el.value)/100});});el.addEventListener('change',()=>{if(!commit(s=>s.settings.audio[el.dataset.volume]=Number(el.value)/100)){el.value=state.settings.audio[el.dataset.volume]*100;el.nextElementSibling.value=el.value;audio.volume(state.settings.audio);}});});}
+ page.innerHTML='<div class="st-wrap"><div class="st-title"><button data-action="settings-back" aria-label="'+(settingsSection?'설정 목록으로 돌아가기':'월드로 돌아가기')+'">'
+  +ic('back')+'</button><h2 tabindex="-1">'+(names[settingsSection]||'설정')+'</h2></div>'+body+'</div>';
+ if(settingsSection==='climate')syncSettingsClimate();
+ page.querySelectorAll('[role="radiogroup"]').forEach(group=>{
+  group.querySelectorAll('[role="radio"]').forEach(b=>b.tabIndex=b.getAttribute('aria-checked')==='true'?0:-1);
+  group.addEventListener('keydown',settingsRadioKeys);
+ });
+ if(focusKey){
+  const target=Array.from(page.querySelectorAll('button')).find(b=>
+   (b.dataset.toggle||b.dataset.action)===focusKey&&b.dataset.v===focused.dataset.v&&b.dataset.id===focused.dataset.id);
+  target?.focus({preventScroll:true});
+ }
+ page.querySelectorAll('[data-volume]').forEach(el=>{
+  const output=el.previousElementSibling;
+  el.addEventListener('input',()=>{
+   output.value=el.value+'%';
+   audio.volume({...state.settings.audio,[el.dataset.volume]:Number(el.value)/100});
+  });
+  el.addEventListener('change',()=>{
+   if(!commit(s=>s.settings.audio[el.dataset.volume]=Number(el.value)/100)){
+    el.value=Math.round(state.settings.audio[el.dataset.volume]*100);
+    audio.volume(state.settings.audio);
+   }
+   output.value=el.value+'%';
+  });
+ });
+}
 // 0.9.5 관리자 · 창조주 도구 (user: "깨끗하게 테스트 할 수 있는 모든 경우의 수", "특정 해금 푼다던가 하는 것까지 있는 창조주 영역",
 // "레벨 … 리셋", "다 관리자 기능으로"). Every button changes the real save through commit (validated, saved, undo by backup).
 /* 1.2.0 관리자 모드 (user: "관리자 모드 따로보고 인게임모드 병렬로"): a panel over the running world instead of a settings page.
@@ -2140,7 +2279,6 @@ function drawVisit(t){
  scene.drawGreeting(canvas,v.pet,{point:visitReaction?.point??v.pet,time:t,
   reactionAge:visitReaction?.id===v.id?Math.max(0,t-visitReaction.at):null});
 }
-function toggle(k,value){return '<button class="switch" role="switch" aria-label="'+({mounted:'목부작으로 쉬기',showName:'이름 표시',showLevel:'레벨 표시',showState:'선택 카드 상태 표시',showSpeech:'생활 안내 표시',showFriendSpeech:'친구 말풍선 표시',showFrame:'고사리 액자',reducedMotion:'움직임 줄이기'}[k])+'" aria-checked="'+value+'" data-toggle="'+k+'"></button>';}
 function syncEditorViewport(){
  // Use layout coordinates while the sheet slides so the camera's safe area stays fixed.
  const panel=editor?$('editor'):null,top=panel&&!panel.hidden?
@@ -3574,20 +3712,20 @@ function wallWrite(cfg){
  }catch{notice('바탕화면 구도를 저장하지 못했어요.');return false;}
 }
 const wallFriends=()=>state.individuals.filter(p=>p.active&&!p.mounted);
-function wallCard(ic){
+function wallCard(link,ic){
  if(!native?.wallpaper)return '';
  const cfg=wallRead(),friends=wallFriends(),who=friends.find(p=>p.id===cfg.friend);
  const mode=cfg.mode==='friend'&&!who?'auto':cfg.mode;
  const place=cfg.cx!=null?F.World.REGION_NAMES[F.World.regionAt(state,{x:cfg.cx,y:cfg.cy})]||'숲':'';
  const now=mode==='spot'?'고른 자리('+place+')를 그대로 비춰요.':mode==='friend'?escape(who.name)+'의 뒤를 천천히 따라가요.':'친구들이 모여 있는 곳을 천천히 따라가요.';
- const go=(action,icon,label,sub)=>'<button class="st-it st-go" data-action="'+action+'"><div class="st-ico">'+ic(icon)+'</div><div class="st-tx">'+label+'<small>'+sub+'</small></div><span class="st-chev">'+ic('chev')+'</span></button>';
- return '<div class="st-cap">바탕화면</div><div class="st-card"><div class="st-seg" role="radiogroup" aria-label="바탕화면 구도">'
+ return '<h3 class="st-cap">바탕화면 구도</h3><div class="st-card"><div class="st-seg" role="radiogroup" aria-label="바탕화면 구도">'
   +[['auto','친구들 따라'],['spot','고른 자리'],['friend','한 친구']].map(([v,n])=>'<button role="radio" aria-checked="'+(mode===v)+'" class="'+(mode===v?'on':'')+'" data-action="wall-mode" data-v="'+v+'">'+n+'</button>').join('')+'</div>'
   +'<p class="st-now">'+now+'</p>'
   +(mode==='friend'?'<div class="chips st-chips" role="radiogroup" aria-label="따라갈 친구">'+friends.map(p=>'<button class="chip'+(p.id===cfg.friend?' active':'')+'" role="radio" aria-checked="'+(p.id===cfg.friend)+'" data-action="wall-friend" data-id="'+escape(p.id)+'">'+escape(p.name)+'</button>').join('')+'</div>':'')
-  +go('wall-frame','fern','자리와 크기 고르기','숲에서 화면을 옮기고 두 손가락으로 크기를 맞춰요')
-  +'<div class="st-it"><div class="st-ico">'+ic('leaf')+'</div><div class="st-tx">선명하게 그리기<small>끄면 조금 흐리지만 더 부드럽게 움직여요</small></div><button class="switch" role="switch" aria-label="바탕화면 선명하게 그리기" aria-checked="'+!!cfg.sharp+'" data-action="wall-sharp"></button></div>'
-  +go('wallpaper','leaf','바탕화면으로 쓰기','홈 화면 뒤에서 숲이 잔잔하게 보여요')+'</div>';
+  +link('fern','자리와 크기 고르기','화면을 옮기고 두 손가락으로 크기를 맞춰요','wall-frame')
+  +'<button class="st-it st-option" role="switch" aria-label="바탕화면 선명하게 그리기" aria-checked="'+!!cfg.sharp+'" data-action="wall-sharp">'
+  +'<span class="st-ico">'+ic('spark')+'</span><span class="st-tx">선명하게 그리기<small>끄면 조금 흐리지만 더 부드럽게 움직여요</small></span><span class="st-knob" aria-hidden="true"></span></button>'
+  +link('leaf','바탕화면으로 쓰기','휴대폰 홈 화면에 숲을 띄워요','wallpaper')+'</div>';
 }
 function wallMode(mode){
  const cfg=wallRead();
@@ -3607,7 +3745,8 @@ function wallFriend(id){
  if(wallWrite(cfg))renderPage();
 }
 function beginWallFrame(){
- if(!scene.ready||storySession||inspector||rec||!state.started)return;
+ if(!scene.ready){notice('숲을 불러오고 있어요. 잠시 후 다시 눌러 주세요.');return;}
+ if(storySession||inspector||rec||!state.started)return;
  switchTab('world');closeCard();
  const cam=scene.camera,cfg=wallRead();
  wallFrame={camera:{overview:!!cam.overview,...cam.snapshot()},temporary:!!scene.temporaryCamera,spot:cfg.mode==='spot'};
@@ -3639,7 +3778,7 @@ function saveWallFrame(sizeOnly){
  cfg.span=+cam.span.toFixed(4);
  if(!sizeOnly){cfg.cx=+cam.cx.toFixed(4);cfg.cy=+cam.cy.toFixed(4);cfg.mode='spot';}
  if(!wallWrite(cfg))return;
- closeWallFrame();switchTab('settings');
+ closeWallFrame();openSettings('wall');
  notice(sizeOnly?'바탕화면에 담을 크기를 정했어요.':'이 자리를 바탕화면에 담았어요.');
 }
 /* 1.3.177 (user: "바탕화면에서 줌 인 모션으로 게임으로 들어갈 때 해당 배경위치로 들어가는 것"): 바탕화면에서 두 손가락을 벌려
@@ -3761,7 +3900,7 @@ function archiveBeforeRestart(s,slot){
  }catch{return false;}
 }
 function confirmNewForest(){
- dialog('처음부터 다시 시작할까요?','지금 숲을 따로 보관하고, 새 숲을 시작해요. 설정의 ‘다시 시작 전 숲 복원’에서 마지막으로 보관한 숲을 되돌릴 수 있어요.',[
+ dialog('처음부터 다시 시작할까요?','지금 숲을 따로 보관하고, 새 숲을 시작해요. 설정의 ‘백업과 복원’에서 마지막으로 보관한 숲을 되돌릴 수 있어요.',[
   {label:'취소',fn:closeDialog},
   {label:'새 숲 시작',fn:()=>{
    const next=F.firstGarden(Date.now(),{starterVisit:true});
@@ -4138,6 +4277,7 @@ function openRegionOffer(id){
 }
 const shadePreviewTopology=()=>[state.layoutRevision,F.World.iceState(state).stage,F.World.streamClosed(state)].join('|');
 function update(){if(!state)return;syncRegionTrail();updateSeasonShot();updateFriendActivities();updateWaitingGuest();updateWaitingFriends();updateVisitHistory();syncGuestTarget();updateFirstGuest();
+ if(tab==='settings'&&settingsSection==='climate')syncSettingsClimate();
  if(adminOpen&&adminTab==='weather')syncAdminWeather();
  if(tab==='dex'&&dex==='neighbors')updateNeighborSightings();
  if(tab==='detail'){
@@ -4459,6 +4599,8 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   return;}
  if(a==='roster'){commit(s=>F.roster(s,b.dataset.id,!s.individuals.find(p=>p.id===b.dataset.id).active),()=>{renderPage();targets();});return;}
  
+ if(a==='settings-open'){settingsNavigate(b.dataset.section);return;}
+ if(a==='settings-back'){back();return;}
  if(a==='theme-set'){commit(s=>s.settings.theme=b.dataset.v,renderPage);return;}
  // 1.2.1 (user: "설정에 온화한 숲 촉촉한 숲 이런거 선택이 안됨"): the pick only queued a 30 s change, so no card lit up and it looked like nothing happened. The queued climate now shows as picked.
  if(a==='climate-set'){const v=b.dataset.v;commit(s=>{const e=s.environment;if(v==='season'){delete e.climateMode;delete e.pendingClimate;}else{if(v===e.climate)delete e.pendingClimate;else F.Environment.changeClimate(s,v);e.climateMode='fixed';}},renderPage);return;}
@@ -4604,14 +4746,14 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='wall-friend'){wallFriend(b.dataset.id);return;}
  if(a==='wall-sharp'){wallSharp();return;}
  if(a==='wall-frame'){beginWallFrame();return;}
- if(a==='wall-frame-cancel'&&wallFrame){closeWallFrame();switchTab('settings');return;}
+ if(a==='wall-frame-cancel'&&wallFrame){closeWallFrame();openSettings('wall');return;}
  if(a==='wall-frame-save'||a==='wall-frame-size'){saveWallFrame(a==='wall-frame-size');return;}
- if(a==='home'){const w=$('welcome');w.hidden=false;w.classList.remove('w-play');void w.offsetWidth;w.classList.add('w-play');welcomeStart();scene.paused=true;pause();}
+ if(a==='home'){switchTab('world');const w=$('welcome');w.hidden=false;w.classList.remove('w-play');void w.offsetWidth;w.classList.add('w-play');welcomeStart();scene.paused=true;pause();}
 }
 function pause(){scene.firstMorning=null;scene.silenceDialogue();moments.discard();if(inspector){stopMotionPreview();renderAdmin();}stopRecording();if(!state||!ready)return;liveHabitats.observe(state,0,null);habitatTraces.pause();scene.onManualCamera();carry.cancel();audio.pause();foreground=false;scene.paused=true;F.pause(state);if(!write(state))saveFailure();last=performance.now();acc=0;}
 function nativeResume(){if(!ready)return;foreground=true;scene.tick=null;const next=F.clone(state),summary=F.resume(next);if(!write(next)){saveFailure();return;}state=next;moments.list(state);for(const p of state.individuals)delete p.motion;last=performance.now();acc=0;scene.paused=tab!=='world'||!$('welcome').hidden;if(summary.seconds>60)notice('쉬는 동안 기운을 천천히 회복했어요.'+(summary.xp?' 성장 +'+summary.xp+' XP':''));update();enterFromWallpaper();}
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
-function back(){if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();switchTab('settings');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){if(editorMode==='owned'&&ownedDetail&&!editorReturn)showOwnedList();else cancelEditorPlacement();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='admin'){switchTab('settings');return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
+function back(){if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();openSettings('wall');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){if(editorMode==='owned'&&ownedDetail&&!editorReturn)showOwnedList();else cancelEditorPlacement();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='settings'&&settingsSection){settingsNavigate('');return true;}if(tab==='admin'){openSettings();return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
 window.RidleyApp={nativePause:pause,nativeResume,back,notice,offerImport,checkpointFinished};
 function puddleOnScreen(friend,pool){
  if(editor)return false;
@@ -4696,7 +4838,7 @@ F.Recruitment.close(state);
 F.valid(state);if(!write(state))throw Error('첫 저장을 완료하지 못했어요.');
  moments.list(state);
  scene.silentTick=state.worldTick;
- $('settings').innerHTML=icon('gear');$('settings').onclick=()=>{if(!storySession&&!inspector?.clip)switchTab('settings');};$('nav').innerHTML=[['world','월드','world'],['friends','친구들','friends'],['dex','도감','book'],['decorate','꾸미기','leaf']].map(([key,name,ic])=>'<button data-tab="'+key+'" class="'+(key==='world'?'active':'')+'">'+icon(ic)+'<span>'+name+'</span></button>').join('');document.addEventListener('click',handle);
+ $('settings').innerHTML=icon('gear');$('settings').onclick=()=>{if(!storySession&&!inspector?.clip)openSettings();};$('nav').innerHTML=[['world','월드','world'],['friends','친구들','friends'],['dex','도감','book'],['decorate','꾸미기','leaf']].map(([key,name,ic])=>'<button data-tab="'+key+'" class="'+(key==='world'?'active':'')+'">'+icon(ic)+'<span>'+name+'</span></button>').join('');document.addEventListener('click',handle);
  $('forest-clock').onclick=()=>{
   if(inspector?.seasonPreview)return;
   dialog('숲의 시간',clockDetail(),[{label:'닫기',fn:closeDialog}]);
