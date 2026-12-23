@@ -198,7 +198,7 @@ test('1.3.177 구도 설정과 진입 구도는 셸의 작은 설정으로 오�
  // 저장 파일에는 넣지 않는다(기기 설정)
  a.ok(!/commit\([^)]*wall/i.test(app));a.match(app,/native\.setWallpaperView\(raw\)/);
  // 켤 때와 돌아올 때 모두 진입 구도를 확인하고, 하던 일이 있으면 건드리지 않는다
- a.match(app,/if\(!enterFromWallpaper\(\)&&!\$\('welcome'\)\.hidden\)welcomeStart\(\);/);
+ a.match(app,/if\(!enterFromWallpaper\(\)&&!\$\('welcome'\)\.hidden\)\{welcomeStart\(\);startPrime\(\);\}/);
  a.match(app,/update\(\);enterFromWallpaper\(\);\s*\}/);
  a.match(app,/if\(!v\|\|!ready\|\|!state\?\.started\|\|storageFailed\|\|storySession\|\|inspector\|\|editor\|\|seasonShot\|\|wallFrame\|\|rec\|\|carry\.session/);
  a.match(html,/<div id="wall-frame"[^>]*hidden>/);
@@ -392,7 +392,7 @@ test('1.3.182 벌려 들어가는 길에는 시작 창도 앱의 지난 화면�
  a.match(entry,/setFlags\(Intent\.FLAG_ACTIVITY_REORDER_TO_FRONT \| Intent\.FLAG_ACTIVITY_NO_ANIMATION\)/);
  a.match(entry,/startActivity\(main\);[\s\S]*finish\(\);\s*overridePendingTransition\(0, 0\);/);
  // 앱의 창: 진입을 기다리는 동안만 비쳐 보이고, 반드시 걷힌다(알림·시한·화면을 떠날 때)
- a.match(main,/if \(entryPending\(\)\) veil\(\);\s*web\.loadUrl\(ORIGIN\);/);
+ a.match(main,/if \(entryPending\(\)\) veil\(\);\s*long wait = settleWait\(\);[^\n]*\n\s*if \(wait > 0\) ui\.postDelayed\(openPage, wait\); else web\.loadUrl\(ORIGIN\);/);
  a.match(main,/protected void onStart\(\) \{ super\.onStart\(\); if \(entryPending\(\)\) veil\(\); \}/);
  a.match(main,/protected void onStop\(\) \{ unveil\(false\); super\.onStop\(\); \}/);
  a.match(main,/ui\.postDelayed\(unveilLate, loaded \? VEIL_WARM_MS : VEIL_COLD_MS\)/);

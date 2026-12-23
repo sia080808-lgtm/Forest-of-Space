@@ -1012,7 +1012,9 @@ class ForestScene {
  async load(){
   if(typeof fetch==='function')fetch('assets/forest/wind-meadow-lizard-rig.json')
    .then(response=>response.ok?response.json():null).then(rig=>this.windMeadowLizardRig=rig).catch(()=>{});
-  await Promise.all([...Object.keys(ForestScene.seasonFiles()),'shadePlant','shadeGround','garden','gardenWide','frame','shelterArt','rockShelterSeasons','zelkovaSeasons','cherrySeasons','cherrySphagnum','willowSeasons','stoneShelf','stoneShelfSeasons','shelfBacks','shelfDicoMariaBacks','springArt','fern1','fern2','fern3','fern4','fern5','fern6','ridley','terrain','basin','lakeFloor','lakeIce','lakeDusk','lily_leaf','lily_bud','lily_half','lily_full','lily_sink','lily_wither',...LAKE_LIFE_SPRITES.map(n=>'life_'+n),...Object.keys(ForestRig.files)].map(n=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>{this.assets[n]=im;res();};im.onerror=()=>rej(Error('정원 그림을 불러오지 못했어요.'));im.src=({...ForestScene.seasonFiles(),shadePlant:'assets/forest/shade-plant.png',shadeGround:'assets/forest/shade-ground.png',gardenWide:'assets/forest/garden-wide.png',frame:'assets/forest/frame.png',shelterArt:'assets/forest/shelter-art.png',rockShelterSeasons:'assets/forest/seasons/rock-shelter-seasons.webp',zelkovaSeasons:'assets/forest/seasons/zelkova-seasons-aligned.webp',cherrySeasons:'assets/forest/seasons/cherry-seasons-aligned.webp',cherrySphagnum:'assets/forest/cherry-sphagnum.webp',willowSeasons:'assets/forest/seasons/willow-seasons-aligned.webp',stoneShelf:'assets/forest/stone-shelf.webp',stoneShelfSeasons:'assets/forest/seasons/stone-shelf-seasons.webp',shelfBacks:'assets/forest/shelf-backs.webp',shelfDicoMariaBacks:'assets/forest/shelf-backs-dico-maria.webp',springArt:'assets/forest/spring-art.png',lakeFloor:'assets/forest/lake/lake-floor.png',lakeIce:'assets/forest/lake/lake-ice.png',lakeDusk:'assets/forest/lake/lake-dusk.webp',...Object.fromEntries(['leaf','bud','half','full','sink','wither'].map(n=>['lily_'+n,'assets/forest/lake/lily-'+n+'.png'])),...Object.fromEntries(LAKE_LIFE_SPRITES.map(n=>['life_'+n,'assets/forest/lake/life-'+n+'.png'])),...Object.fromEntries([1,2,3,4,5,6].map(i=>['fern'+i,'assets/forest/ferns/fern-'+i+'.png']))})[n]||ForestRig.files[n]||'assets/forest/'+(n==='garden'?'garden-open':n==='basin'?'garden-dry':n)+'.png';})));this.prepareLitter();this.ready=true;requestAnimationFrame(t=>this.frame(t));}
+  const seasonal=ForestScene.seasonFiles();   /* 1.3.189: 그림 288장마다 이 표를 두 번씩 새로 만들고 있었다 */
+  const paths={...seasonal,shadePlant:'assets/forest/shade-plant.png',shadeGround:'assets/forest/shade-ground.png',gardenWide:'assets/forest/garden-wide.png',frame:'assets/forest/frame.png',shelterArt:'assets/forest/shelter-art.png',rockShelterSeasons:'assets/forest/seasons/rock-shelter-seasons.webp',zelkovaSeasons:'assets/forest/seasons/zelkova-seasons-aligned.webp',cherrySeasons:'assets/forest/seasons/cherry-seasons-aligned.webp',cherrySphagnum:'assets/forest/cherry-sphagnum.webp',willowSeasons:'assets/forest/seasons/willow-seasons-aligned.webp',stoneShelf:'assets/forest/stone-shelf.webp',stoneShelfSeasons:'assets/forest/seasons/stone-shelf-seasons.webp',shelfBacks:'assets/forest/shelf-backs.webp',shelfDicoMariaBacks:'assets/forest/shelf-backs-dico-maria.webp',springArt:'assets/forest/spring-art.png',lakeFloor:'assets/forest/lake/lake-floor.png',lakeIce:'assets/forest/lake/lake-ice.png',lakeDusk:'assets/forest/lake/lake-dusk.webp',...Object.fromEntries(['leaf','bud','half','full','sink','wither'].map(n=>['lily_'+n,'assets/forest/lake/lily-'+n+'.png'])),...Object.fromEntries(LAKE_LIFE_SPRITES.map(n=>['life_'+n,'assets/forest/lake/life-'+n+'.png'])),...Object.fromEntries([1,2,3,4,5,6].map(i=>['fern'+i,'assets/forest/ferns/fern-'+i+'.png']))};
+  await Promise.all([...Object.keys(seasonal),'shadePlant','shadeGround','garden','gardenWide','frame','shelterArt','rockShelterSeasons','zelkovaSeasons','cherrySeasons','cherrySphagnum','willowSeasons','stoneShelf','stoneShelfSeasons','shelfBacks','shelfDicoMariaBacks','springArt','fern1','fern2','fern3','fern4','fern5','fern6','ridley','terrain','basin','lakeFloor','lakeIce','lakeDusk','lily_leaf','lily_bud','lily_half','lily_full','lily_sink','lily_wither',...LAKE_LIFE_SPRITES.map(n=>'life_'+n),...Object.keys(ForestRig.files)].map(n=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>{this.assets[n]=im;res();};im.onerror=()=>rej(Error('정원 그림을 불러오지 못했어요.'));im.src=paths[n]||ForestRig.files[n]||'assets/forest/'+(n==='garden'?'garden-open':n==='basin'?'garden-dry':n)+'.png';})));this.prepareLitter();this.ready=true;requestAnimationFrame(t=>this.frame(t));}
 
  prepareLitter(){const im=this.assets.terrain,c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');x.drawImage(im,512,512,512,512,0,0,512,512);const silhouette=document.createElement('canvas');silhouette.width=silhouette.height=512;const q=silhouette.getContext('2d');q.drawImage(c,0,0);q.globalCompositeOperation='source-in';q.fillStyle='rgba(62,53,30,.19)';q.fillRect(0,0,512,512);this.litterShadow=silhouette;{/* 1.1.6: the litter shadow's soft edge is baked once (it was a blur filter every frame) */const soft=document.createElement('canvas');soft.width=soft.height=512;const sx=soft.getContext('2d');sx.filter='blur(.6px)';sx.drawImage(silhouette,0,0);this.litterShadowSoft=soft;}this.litterPicked=document.createElement('canvas');this.litterPicked.width=im.width;this.litterPicked.height=im.height;const v=this.litterPicked.getContext('2d');v.drawImage(im,0,0);v.save();v.globalCompositeOperation='destination-out';v.beginPath();v.ellipse(803,714,62,29,-.12,0,Math.PI*2);v.fill();v.restore();}
  measure(){
@@ -1497,6 +1499,39 @@ class ForestScene {
  hasMomentImage(player){
   return !!player?.clip&&this.inspector===player&&this.paintedMoment?.player===player&&this.paintedMoment.time===player.time;
  }
+ /* 1.3.189 첫 장면 미리 그리기. 숲에 들어가 처음 그리는 한 장은 평소 한 장의 스무 배쯤 걸렸다: 바닥·지형·그림자처럼 한 번 구워 두고 쓰는
+    그림 100여 장을 그 한 장 안에서 한꺼번에 만들기 때문이다(4배 늦춘 CPU에서 4.8초, 그동안 화면이 멎는다). 입장 화면이 떠 있는 동안 그 장을
+    가려진 캔버스에 조금씩 미리 그려 둔다. 화면 캔버스에 처음 그려지는 그림(구운 캔버스·처음 푸는 그림)을 하나 그릴 때마다 시간을 보고,
+    몫(budget)을 넘겼으면 그 장을 그만두고 다음 프레임에 처음부터 다시 그린다. 이미 한 번 그린 그림은 건너뛰므로 되풀이는 싸다.
+    굽는 그림은 따로 둔 캔버스에 그려지고 화면 캔버스를 되읽는 곳은 없어서, 건너뛰어도 구운 결과는 평소와 같다.
+    한 장이 끝까지 그려지면 primed. 평소 프레임이 한 번이라도 그려져도 primed다(frame). 그리는 동안 앱으로 나가는 알림(소리·관찰·대화)은 막는다. */
+ static PRIME_STOP=Object.freeze({prime:'stop'});
+ static PRIME_MUTE=['onMarker','onLeafBrush','onSnowTrail','onSharedMoment','onConversation','onJournalObservation','onCreekObservation','onNeighborSighting','onLiveHabitats'];
+ primeStep(t,budget=12){
+  if(this.primed)return true;
+  if(!this.ready||!this.w||!this.vw||this.inspector)return false;
+  const ctx=this.ctx,seen=this.primeSeen??=new WeakSet(),STOP=ForestScene.PRIME_STOP,start=performance.now(),muted={};
+  const paint=ctx.drawImage;
+  ctx.drawImage=function(image,...rest){
+   if(seen.has(image))return;
+   paint.call(this,image,...rest);seen.add(image);
+   if(performance.now()-start>budget)throw STOP;
+  };
+  for(const key of ForestScene.PRIME_MUTE)if(typeof this[key]==='function'){muted[key]=this[key];this[key]=()=>{};}
+  let whole=false,failed=false;
+  try{this.phase=t/1000;this.dt=.033;this.resizeBacking();this.draw(this.dt);whole=true;}
+  catch(error){failed=error!==STOP;}
+  finally{
+   delete ctx.drawImage;Object.assign(this,muted);this.ctx=ctx;
+   // 그만둔 장은 save가 풀리지 않은 채 남는다. 상태를 통째로 되돌리고, 건너뛰며 그린 반쪽 그림도 지운다
+   if(typeof ctx.reset==='function')ctx.reset();else{const width=this.canvas.width;this.canvas.width=width;}
+   this.pickFrame=null;this.paintedMoment=null;this.journalSeen=null;this.habitatFrames=null;this.liveHabitatFrames=null;
+  }
+  this.primeSlices=(this.primeSlices||0)+1;
+  // 진짜 오류면 여기서 붙잡지 않는다(평소 프레임이 같은 자리에서 알린다). 끝없이 되풀이되는 일도 없게 한도를 둔다
+  if(whole||failed||this.primeSlices>=900){this.primed=true;this.primeSeen=null;}
+  return !!this.primed;
+ }
  frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<(this.frameGap||33))return;   /* 1.3.175: 바탕화면은 더 느리게 그린다(frameGap). 앱은 예전처럼 33ms */
   const elapsed=(t-this.last)/1000||.033;
   if(!this.inspector)globalThis.ForestRegionalArt?.sample(this,elapsed);
@@ -1507,6 +1542,7 @@ class ForestScene {
   else this.phase=t/1000;
   if(this.canvas)this.resizeBacking();
   this.draw(this.dt);
+  if(!this.primed){this.primed=true;this.primeSeen=null;}
   this.paintedMoment=player?.clip?{player,time:player.time}:null;
   if(this.onSunlightGain)this.presentSunlight(t/1000);
   this.onShelterThanksFrame?.(t);

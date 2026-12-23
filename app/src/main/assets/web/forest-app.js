@@ -4982,7 +4982,31 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  }else moments.discard();
  update();if(editor&&!placementChecking&&(treePromoted&&scene.layoutGrowth||balanceChanged&&(facilityDraft||Object.keys(scene.preview).length)||shopDraft?.error==='친구가 있는 자리를 비워주세요.'||facilityDraft&&facilityDraft.shelterBlocked!==F.Shelter.editBlocked(state,facilityDraft.id,facilityDraft.kind)||editorMode==='shop'&&facilityDraft?.placementError==='친구가 있는 자리를 비워주세요.'))renderEditor();}adminFollowStep();advanceRegionReveal(now);adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible(),groveAudioMix());}
 /* 1.2.8 entry screen: the art layer starts once the game art is loaded; the season line shows today's forest; a tap skips the intro */
-function enterForest(){if(!commit(s=>{s.started=true;if(s.offline)F.resume(s);}))return false;$('welcome').hidden=true;globalThis.ForestWelcome?.stop();foreground=true;unlockWorldAudio();scene.paused=false;last=performance.now();acc=0;scene.measure();return true;}
+/* 1.3.189 숲에 들어가 처음 그리는 한 장이 평소의 스무 배쯤 걸려 화면이 멎었다(scene.primeStep의 설명). 입장 화면이 떠 있는 동안 그 장을
+   프레임마다 조금씩 미리 그려 둔다. 다 되기 전에 '숲에 들어가기'를 누르면 입장 화면을 멈춰 세우지 않고 남은 몫을 더 큰 조각으로 마저
+   그린 뒤 들어간다(버튼은 눌린 표시만 한다). 미리 그리기가 8초를 넘기면 기다리지 않고 예전처럼 들어간다. */
+const PRIME_IDLE=24,PRIME_TAP=80,PRIME_WAIT=8000;
+let entering=0,priming=false;
+function finishEnter(){
+ entering=0;$('welcome').classList.remove('w-entering');
+ const firstMorning=globalThis.ForestFirstMorning?.begin(state,scene.camera);
+ if(!enterForest())return;
+ scene.firstMorning=firstMorning;
+}
+function requestEnter(){
+ if(entering)return;
+ if(ready&&!scene.primed)scene.primeStep(performance.now(),PRIME_TAP);
+ if(ready&&scene.primed||storageFailed){finishEnter();return;}
+ entering=performance.now();$('welcome').classList.add('w-entering');startPrime();
+}
+function startPrime(){if(priming||!ready)return;priming=true;requestAnimationFrame(primeLoop);}
+function primeLoop(t){
+ if($('welcome').hidden){priming=false;entering=0;return;}
+ if(!scene.primed&&!document.hidden)scene.primeStep(t,entering?PRIME_TAP:PRIME_IDLE);
+ if(scene.primed||entering&&performance.now()-entering>PRIME_WAIT){priming=false;if(entering)finishEnter();return;}
+ requestAnimationFrame(primeLoop);
+}
+function enterForest(){if(!commit(s=>{s.started=true;if(s.offline)F.resume(s);}))return false;entering=0;$('welcome').classList.remove('w-entering');$('welcome').hidden=true;globalThis.ForestWelcome?.stop();foreground=true;unlockWorldAudio();scene.paused=false;last=performance.now();acc=0;scene.measure();return true;}
 function welcomeStart(){$('welcome-when').textContent=$('season').textContent+' · '+CLOCK_PHASES[F.Environment.timeKey(state)][1]+' · '+$('weather').textContent;globalThis.ForestWelcome?.start({assets:scene.assets,reduced:!!state?.settings?.reducedMotion});}
 function welcomeSkip(e){if(e.target.closest('#enter'))return;$('welcome').classList.remove('w-play');globalThis.ForestWelcome?.skip();}
 function streamPreviewGarden(){
@@ -5021,17 +5045,13 @@ F.valid(state);if(!write(state))throw Error('첫 저장을 완료하지 못했�
   const notes={spring:'새 잎이 돋는 철이에요. 친구들이 1.25배 빨리 자라고, 겨울을 난 개미와 톡토기가 일찍 돌아와요.',summer:'숲이 무성한 철이에요. 촉촉한 숲에는 장마와 폭풍이, 마른 숲에는 가뭄이 와요.',autumn:'낙엽이 쏟아지는 철이에요. 개미가 바쁘게 나르고 톡토기가 낙엽더미를 거름으로 바꿔요.',winter:'숲이 쉬는 철이에요. 개미는 둥지에서 겨울잠을 자고 해충은 새로 오지 않아요. 눈 위의 톡토기는 찾아와요. 친구들은 0.75배로 천천히 자라요.'}[c.id];
   dialog(c.name+' '+c.day+'일째 · '+c.year+'년',notes+' 기온 '+(fx.T>=0?'+':'')+Math.round(fx.T)+', 낙엽은 '+daily+' 떨어져요. 계절은 3일마다 바뀌어요.',[{label:'닫기',fn:closeDialog}]);};
  $('hint').onclick=followHint;
- $('enter').onclick=e=>{e.stopPropagation();
-  const firstMorning=globalThis.ForestFirstMorning?.begin(state,scene.camera);
-  if(!enterForest())return;
-  scene.firstMorning=firstMorning;
- };
+ $('enter').onclick=e=>{e.stopPropagation();requestEnter();};
  $('import-file').addEventListener('change',async e=>{const file=e.target.files[0];if(file)offerImport(await file.text());e.target.value='';});
  /* The title screen opens on every launch. Enter can be tapped while the artwork loads. */
  $('welcome').hidden=false;scene.paused=true;$('welcome').addEventListener('click',welcomeSkip);
  targets();await scene.load();ready=true;update();
  if(!foreground||document.hidden)pause();
- if(!enterFromWallpaper()&&!$('welcome').hidden)welcomeStart();
+ if(!enterFromWallpaper()&&!$('welcome').hidden){welcomeStart();startPrime();}
  requestAnimationFrame(tick);
  document.addEventListener('visibilitychange',()=>document.hidden?pause():nativeResume());window.addEventListener('pagehide',pause);window.addEventListener('pageshow',e=>{if(e.persisted)nativeResume();});
  }catch(e){entryReady();$('welcome').hidden=true;$('page').hidden=false;$('world').hidden=true;$('page').innerHTML='<h2>정원을 열지 못했어요</h2><p>원래 기록은 지우지 않았어요. 앱을 다시 열거나 안전 백업으로 복구해 주세요.</p><p class="save-error">'+escape(e.message)+'</p><button class="primary" id="retry">다시 열기</button><button class="secondary" id="recover">최근 안전 백업 복구</button>';$('retry').onclick=()=>location.reload();$('recover').onclick=()=>{try{const previous=archiveRead();if(!previous)throw Error('사용할 안전 백업이 없어요.');const candidate=F.migrate(JSON.parse(previous));if(!write(candidate))throw Error('저장하지 못했어요.');location.reload();}catch(error){notice(error.message);}};}
