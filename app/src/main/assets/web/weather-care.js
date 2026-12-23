@@ -119,7 +119,12 @@ function wind(s,p){
 }
 // Midpoint quadrature over each fixed logical patch footprint, independent of camera/FPS.
 const coverCache=new WeakMap();
-function rainFraction(s,patch){const hosts=s.individuals.filter(h=>h.species==='neolbi'&&live(s,h));const key=[...(Trees.all(s).length?[s.layoutRevision,Trees.season(s)]:[]),...(s.shelters?.facilities||[]).flatMap(f=>[f.id,f.level,f.x,f.y]),...hosts.flatMap(h=>[h.id,h.x,h.y,h.xp]),...s.patches.flatMap(z=>[z.x,z.y])].join(':');let cache=coverCache.get(s);if(!cache||cache.key!==key){cache={key,values:{}};coverCache.set(s,cache);}if(cache.values[patch.id]!==undefined)return cache.values[patch.id];let sum=0;const n=12;for(let j=0;j<n;j++)for(let i=0;i<n;i++)sum+=rainCover(s,{x:patch.x+((i+.5)/n-.5)*.18,y:patch.y+((j+.5)/n-.5)*.18/1.6});return cache.values[patch.id]=sum/(n*n);}
+function rainFraction(s,patch){const hosts=s.individuals.filter(h=>h.species==='neolbi'&&live(s,h));const key=[...(Trees.all(s).length?[s.layoutRevision,Trees.season(s)]:[]),...(s.shelters?.facilities||[]).flatMap(f=>[f.id,f.level,f.x,f.y]),...hosts.flatMap(h=>[h.id,h.x,h.y,h.xp]),...s.patches.flatMap(z=>[z.x,z.y])].join(':');let cache=coverCache.get(s);if(!cache||cache.key!==key){cache={key,values:{}};coverCache.set(s,cache);}if(cache.values[patch.id]!==undefined)return cache.values[patch.id];let sum=0;const n=12,shades=Obj().patchesOf(s,'shade');
+ /* 1.3.191: 점 144개마다 친구 전체에서 잎을 편 엘레판을 다시 고르고 잎 그늘 목록을 다시 만들던 것을 한 번만 한다.
+    재는 값은 rainCover가 종 없는 점에 내는 값과 같다(쉼터 지붕 .9, 아니면 엘레판 잎·잎 그늘 .5·나무 가운데 큰 것). */
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){const q={x:patch.x+((i+.5)/n-.5)*.18,y:patch.y+((j+.5)/n-.5)*.18/1.6};
+  sum+=Sh.cover(s,q)?.9:Math.max(0,hosts.reduce((v,h)=>N.covers(h,q)?Math.max(v,U(h).rain):v,0),shades.some(z=>Math.hypot(z.x-q.x,z.y-q.y)<.16)?.5:0,Trees.effects(s,q).rain);}
+ return cache.values[patch.id]=sum/(n*n);}
 function counters(s,p,a){const before=p.gustExposure;p.gustExposure=a>=60?Math.min(10,before+1):a<50?Math.max(0,before-2):before;p.windCalmSeconds=s.weather.wind<50?Math.min(20,p.windCalmSeconds+1):0;if(p.windCalmSeconds>=20)p.braceSeconds=0;return before;}
 function physiology(s,p,{safeCare=false,rootPressure=false}={}){const r=Math.max(p.Q*5,p.B),   /* SRS v2.34: 수분 includes root wetness */wet=p.wetSeconds||0;
  p.wetSeconds=r>=80?wet+1:0;p.wet85Seconds=r>=85?p.wet85Seconds+1:0;
