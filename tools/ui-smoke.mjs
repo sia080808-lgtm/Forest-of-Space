@@ -2718,6 +2718,31 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  delete win.RidleyNative.leaveForest;
  console.log('PASS: wallpaper progress replaces the suspended app exactly once before it saves');
 }
+{
+ const forest=F.create(Date.now(),2),p=forest.individuals[0],point={x:.65,y:.41};
+ forest.started=true;forest.environment.tutorialDone=true;forest.worldTick=10;
+ Object.assign(forest.weather,{kind:'sun',wind:5,intensity:0,remaining:200});
+ Object.assign(p,{B:60,energy:80,nutrition:70,personality:{version:1,a:1,c:0,e:0}});
+ importSave(forest);
+ scene.camera.reset();scene.onSelect('pet',p.id);click('[data-action="follow-friend"]');
+ assert.ok(scene.followFrame);
+ scene.pickFrame=null;scene.display={[p.id]:p};
+ assert.equal(scene.targetAt(point)==null,true);
+ const tap=q=>{wp('pointerdown',q);wp('pointerup',q);};
+ failed=true;tap(point);failed=false;
+ assert.equal(getState().individuals[0].stroll,undefined,'a failed walk save rolls back');
+ tap(point);
+ const friend=getState().individuals[0];
+ assert.ok(scene.followFrame&&scene.destinationMark);
+ assert.ok(Math.abs(friend.stroll.x-point.x)<1e-6);
+ assert.equal(friend.x,p.x,'a tap never teleports');
+ scene.phase+=.4;
+ assert.ok(scene.extraLook(friend,friend).side>0);
+ tap({x:.29,y:.345});assert.equal(getState().individuals[0].stroll.x,friend.stroll.x);
+ scene.selectAt(point,{kind:'patch',id:'rock'});assert.equal(scene.followFrame,null);
+ assert.equal(scene.extraLook(friend,friend),null);
+ console.log('PASS: pointing while following preserves camera, resolves one walk and respects hits and failed saves');
+}
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');

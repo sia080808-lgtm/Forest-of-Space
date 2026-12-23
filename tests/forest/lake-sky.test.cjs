@@ -75,3 +75,61 @@ test('lake washes do not depend on frame rate, and reduced motion holds the same
   if(sky.kind!=='rainbow')a.notDeepEqual(render(sky,false,0),render(sky,false,.75));
  }
 });
+
+function shoreWalk(tick,activity=1,caution=0){
+ const s=garden(tick);
+ s.recruitment.nextAttempt=1e8;
+ Object.assign(s.weather,{lastRainEnd:100,lastRainEpoch:1,rainEpoch:1});
+ Object.assign(s.individuals[0],{B:55,x:1.38,y:.53,personality:{a:activity,c:caution,e:0},action:'wander',
+  stroll:{x:1.38,y:.87,since:tick-8,deadline:tick+90,linger:20,ordinaryDistance:.05},nextObjectChoice:tick+90});
+ return s;
+}
+
+test('a rainbow pauses relaxed walkers once and the wallpaper handoff preserves the rest of the outing',()=>{
+ for(const activity of [-1,0,1]){
+  let s=shoreWalk(112,activity);
+  const before=s.individuals[0].stroll,until=before.deadline;
+  let pauses=0;
+  for(let i=0;i<8;i++){
+   if(i===3)s=F.migrate(JSON.parse(JSON.stringify(s)));
+   const y=s.individuals[0].y;
+   if(i<3)F.stepWallpaper(s,true);else F.step(s);
+   const p=s.individuals[0];
+   if(p.motion.sky){
+    pauses++;a.equal(p.y,y);
+    a.equal(p.motion.sky.kind,'rainbow');
+    a.match(F.Objects.reason(s,p),/무지개/);
+    a.equal(p.stroll.y,before.y);
+   }
+  }
+  a.equal(pauses,3+activity);
+  a.equal(s.individuals[0].stroll.deadline,until+pauses);
+  a.ok(s.individuals[0].motion.distance>0);
+ }
+});
+test('the early meteor follows the reflected star, shares one journal entry, and never wakes a sleeper',()=>{
+ const s=shoreWalk(628),p=s.individuals[0];
+ F.step(s);
+ const sky=W.lakeSky(s),r=p.motion.sky;
+ a.equal(r.kind,'meteor');
+ const lift=u=>FX.skyLook(sky,r,p,u).lift;
+ a.ok(lift(.85)>lift(.1));
+ a.equal(FX.skyLook(sky,r,p,0).amount,0);
+ s.worldTick=850;F.step(s);
+ a.equal(W.lakeSky(s).id,sky.id);
+ a.equal(s.events.filter(e=>e.lakeSky===sky.id).length,1);
+ a.ok(!p.motion.sky);
+});
+test('mist only softens ordinary steps by the shore, with more caution taking shorter steps',()=>{
+ const walk=(c,wind)=>{
+  const s=shoreWalk(1141,0,c);s.weather.wind=wind;F.stepWallpaper(s,true);
+  return s.individuals[0].motion;
+ };
+ const cautious=walk(1,5),bold=walk(-1,5),clear=walk(1,26);
+ a.equal(cautious.sky.kind,'mist');a.ok(!clear.sky);
+ a.ok(0<cautious.distance&&cautious.distance<bold.distance&&bold.distance<clear.distance);
+ for(const patch of [{B:12},{energy:10},{x:.5,y:.55}]){
+  const s=shoreWalk(112),p=s.individuals[0];
+  Object.assign(p,patch);F.step(s);a.ok(!p.motion.sky);
+ }
+});
