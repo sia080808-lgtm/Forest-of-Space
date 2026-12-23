@@ -226,9 +226,9 @@ test('1.3.179 숲 계산은 워커가 맡고, 워커가 없거나 깨지면 예�
  self.onmessage({data:{t:'state',state:start,gen:3,writable:true}});
  self.onmessage({data:{t:'show',on:true}});a.ok(tick);
  for(let i=0;i<8;i++){now+=250;tick();}
- a.equal(out.length,2);a.equal(out[1].t,'state');a.equal(out[1].gen,3);a.equal(out[1].state.worldTick,start.worldTick+2);
+ a.equal(out.length,2);a.equal(out[1].t,'state');a.equal(out[1].gen,3);a.ok(!('state' in out[1]),'저장하는 틱에는 같은 숲을 두 번 보내지 않는다');
  a.equal(wake(F0,out[1].text).worldTick,start.worldTick+2);
- a.doesNotThrow(()=>F0.valid(out[1].state),'돌려주는 상태는 저장 검사를 통과하는 온전한 숲이다');
+ a.doesNotThrow(()=>F0.valid(JSON.parse(out[1].text)),'돌려주는 상태는 저장 검사를 통과하는 온전한 숲이다');
  now+=60000;tick();a.equal(out.length,2,'오래 멈췄다 돌아와도 따라잡지 않는다');
  self.onmessage({data:{t:'show',on:false}});a.equal(tick,null);
  // 엔진을 싣지 못하면 못 한다고 알린다
@@ -431,4 +431,41 @@ test('설치한 바탕화면의 실제 진행만 넘기며, 앱 복귀와 미리
   const demo=boot(raw,{stamp:'live:7'});let writes=0;
   demo.native.publish=()=>{writes++;return true;};demo.pass(2000);a.equal(writes,0);
  }
+});
+
+test('앱이 숲을 맡는 동안 계산을 멈추고 권한을 넘겨받은 뒤에만 다시 계산한다',()=>{
+ const s=saved(require(path.join(web,'engine.js'))),w=boot(JSON.stringify(s),{stamp:'busy:1',worker:true});
+ w.worker.onmessage({data:{t:'ready'}});
+ a.equal(w.worker.sent.at(-1).on,false);
+ w.pass(2000);a.equal(w.api.state().worldTick,s.worldTick);
+ w.native.__stamp='live:2';w.pass(250);
+ a.equal(w.worker.sent.at(-1).on,true);
+ const msg=w.worker.sent.filter(m=>m.t==='state').at(-1);
+ const next=wake(w.F,w.native.__save);w.F.step(next,{visible:false});
+ let raw;
+ w.native.publish=(token,text)=>{a.equal(token,'live:2');raw=text;return true;};
+ w.worker.onmessage({data:{t:'state',gen:msg.gen,text:JSON.stringify(next)}});
+ a.equal(JSON.parse(raw).worldTick,s.worldTick+1);
+ a.equal(w.api.state().worldTick,s.worldTick+1);
+ w.api.show(false);a.equal(w.running(),false);
+});
+
+test('가만히 둔 숲은 그리는 횟수만 줄이고 터치·절전 설정에는 즉시 반응한다',()=>{
+ const w=boot('',{view:JSON.stringify({mode:'spot',cx:.5,cy:.5,span:.7})});
+ w.glide(12500);a.equal(w.api.scene.frameGap,49);
+ w.api.tap(190,450);a.equal(w.api.scene.frameGap,33);
+ w.glide(13000);a.equal(w.api.scene.frameGap,49);
+ w.api.pinch(1.2);a.equal(w.api.scene.frameGap,33);
+ w.api.show(true,true);w.api.tap(190,450);a.equal(w.api.scene.frameGap,66);
+});
+
+test('워커 오류와 앱 복귀가 겹쳐도 다음 인계에서 멈추지 않는다',()=>{
+ const s=saved(require(path.join(web,'engine.js'))),w=boot(JSON.stringify(s),{stamp:'live:7',worker:true});
+ w.worker.onmessage({data:{t:'ready'}});
+ const input=w.worker.sent.find(m=>m.t==='state');
+ w.native.__stamp='busy:8';
+ w.worker.onmessage({data:{t:'fail',gen:input.gen}});
+ a.equal(w.worker.sent.at(-1).on,false);a.equal(w.running(),true);
+ w.native.__stamp='live:9';w.pass(250);
+ a.equal(w.worker.sent.at(-1).on,true);a.equal(w.running(),false);
 });

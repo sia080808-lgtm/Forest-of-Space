@@ -13,7 +13,7 @@ function step(){
  let n=0;
  while(acc>=1&&n<2){
   acc--;n++;
-  try{const next=F.Space.copyForTick(state,F.copyForTick(state));F.step(next,{visible:false,shelterCarry:true});state=next;}
+  try{const next=F.Space.copyForTick(state,F.copyForTick(state));F.stepWallpaper(next,writable);state=next;}
   catch{state=null;postMessage({t:'fail',gen});return;}   // 바탕화면 페이지가 기록을 다시 읽어 넘겨준다
  }
  if(n){
@@ -24,7 +24,8 @@ function step(){
     F.valid(state);
     text=JSON.stringify(state);
    }
-   postMessage({t:'state',state,gen,text});
+   // The live page also needs the JSON for Android. Send it once, without a second deep clone.
+   postMessage(writable?{t:'state',gen,text}:{t:'state',gen,state});
   }catch{state=null;postMessage({t:'broken'});}
  }
 }

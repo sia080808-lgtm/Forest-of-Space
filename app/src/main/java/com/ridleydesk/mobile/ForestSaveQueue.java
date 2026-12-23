@@ -64,7 +64,8 @@ final class ForestSaveQueue {
     synchronized String snapshot() { return latest; }
 
     synchronized void display(Object id, boolean live) {
-        if (!live && surface != id) return;
+        // Size changes on the same visible surface do not hand off ownership.
+        if (live == (surface == id)) return;
         flush();
         surface = live ? id : null;
         generation++;

@@ -75,5 +75,32 @@ function personaText(p){
  if(!on.length)return '모난 데 없이 느긋해요';
  return on.map((k,i)=>{const side=v[k]>0?PERSONA[k].high:PERSONA[k].low;return i===on.length-1?side.end:side.join;}).join(', ');
 }
-return Object.freeze({KEYS,NAMES,HEX,WEAK,GAIN,COLD,LIGHT,RAIN,LEVELS,level,hex,of,ofPet,TANK_MOOD,TANK_MOOD_MAX,TEXT,text,PERSONA,PERSONA_KEYS,persona,personaText,personaAxes});
+// Ordinary strolls use the time already reserved at the destination.
+// The last eight completed walks belong to this individual, not its species.
+function walkStyle(p){
+ const {a,c,e}=persona(p);
+ if(a<0)return 'sit';
+ return a>0||e>c?'look':'sniff';
+}
+const WALK_PHASES=Object.freeze({morning:'아침',noon:'한낮',dusk:'노을 무렵',night:'밤',deep:'깊은 밤',dawn:'새벽'});
+const WALK_LIMIT=8;
+function walkSummary(p){
+ const walks=p.recentWalks;
+ if(!walks?.length)return '';
+ const phases=new Map();
+ let long=0,stay=0;
+ for(const row of walks){
+  phases.set(row.phase,(phases.get(row.phase)||0)+1);
+  if(row.distance>=.6)long++;
+  stay+=row.stay;
+ }
+ const n=walks.length;
+ const peak=[...phases].find(([,count])=>count>n/2);
+ const timing=!peak?'최근 '+n+'번은 출발 시간이 다양했어요. ':
+  (n===1?'지난번엔 ':peak[1]===n?'최근 '+n+'번은 모두 ':'최근 '+n+'번 중 '+peak[1]+'번은 ')+WALK_PHASES[peak[0]]+'에 나섰어요. ';
+ const range=long===n/2?'짧은 산책과 긴 산책이 반반이었고, ':
+  (n===1?'':'주로 ')+(long>n/2?'길게':'짧게')+' 걷고 ';
+ return timing+range+(n===1?'':'평균 ')+Math.round(stay/n)+'초 머물렀어요.';
+}
+return Object.freeze({KEYS,NAMES,HEX,WEAK,GAIN,COLD,LIGHT,RAIN,LEVELS,level,hex,of,ofPet,TANK_MOOD,TANK_MOOD_MAX,TEXT,text,PERSONA,PERSONA_KEYS,persona,personaText,personaAxes,walkStyle,walkSummary,WALK_LIMIT,WALK_PHASES});
 });
