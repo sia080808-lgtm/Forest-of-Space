@@ -32,8 +32,7 @@ import java.util.ArrayList;
 /**
  * 1.3.175 live wallpaper: the forest behind the home screen, watch-only.
  * The bundled wallpaper.html runs in a WebView that is shown on a private virtual display whose output is the
- * wallpaper surface. The page can only read (the save, its timestamp, the framing chosen in the app); there is no
- * write path from here. It draws only while the home screen is visible.
+ * wallpaper surface. Only the visible installed surface may submit ticks while the app is away.
  * 1.3.177: spreading two fingers opens the app at the spot the wallpaper was showing; a tap on the empty home
  * screen and a swipe between home pages are passed on as small, view-only reactions.
  * 1.3.179: the picker's preview and the home screen share one forest. The service keeps a single view and only moves
@@ -57,10 +56,15 @@ public final class ForestWallpaperService extends WallpaperService {
     @Override public Engine onCreateEngine() { ForestEngine e = new ForestEngine(); engines.add(e); return e; }
     @Override public void onDestroy() { engines.clear(); owner = null; release(); super.onDestroy(); }
 
-    /** Read-only bridge. The name matches the app's bridge because the world code keys the creek on it. */
-    final class ReadOnlyBridge {
+    private WallpaperBridge bridge;
+    /** Generation-checked bridge. The name matches the app's bridge because the world code keys the creek on it. */
+    final class WallpaperBridge {
+        final Object surface = new Object();
         @JavascriptInterface public String read() { return MainActivity.readSavedForWallpaper(ForestWallpaperService.this); }
-        @JavascriptInterface public String stamp() { return MainActivity.savedStamp(ForestWallpaperService.this); }
+        @JavascriptInterface public String stamp() { return MainActivity.SAVE_QUEUE.stamp(surface); }
+        @JavascriptInterface public boolean publish(String stamp, String json) {
+            return MainActivity.publishWallpaper(ForestWallpaperService.this, surface, stamp, json);
+        }
         @JavascriptInterface public String view() { return MainActivity.wallpaperView(ForestWallpaperService.this); }
     }
 
@@ -121,8 +125,8 @@ public final class ForestWallpaperService extends WallpaperService {
         s.setMediaPlaybackRequiresUserGesture(true);
         // The view lives on a hidden display; keep its renderer at full priority while it is the thing on screen.
         try { web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (Throwable ignored) { }
-        // Read-only methods (the save text, its timestamp, the chosen framing), reachable only by the bundled page.
-        web.addJavascriptInterface(new ReadOnlyBridge(), "RidleyNative");
+        bridge = new WallpaperBridge();
+        web.addJavascriptInterface(bridge, "RidleyNative");
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
                 Uri u = request.getUrl();
@@ -166,6 +170,7 @@ public final class ForestWallpaperService extends WallpaperService {
     private void present(boolean on, boolean force) {
         if (web == null) { shown = false; return; }
         if (on == shown && !force) return;
+        MainActivity.SAVE_QUEUE.display(bridge.surface, on && owner != null && !owner.isPreview());
         shown = on;
         if (on) web.onResume();
         if (loaded) web.evaluateJavascript("window.ForestWallpaper&&ForestWallpaper.show(" + on + "," + (on && saving()) + ")", null);
@@ -173,6 +178,8 @@ public final class ForestWallpaperService extends WallpaperService {
     }
     private void js(String code) { if (web != null && loaded) web.evaluateJavascript(code, null); }
     private void release() {
+        if (bridge != null) MainActivity.SAVE_QUEUE.display(bridge.surface, false);
+        bridge = null;
         loaded = false; shown = false; width = 0; height = 0;
         if (web != null) {
             try { web.removeJavascriptInterface("RidleyNative"); web.stopLoading(); } catch (Throwable ignored) { }
@@ -280,7 +287,7 @@ public final class ForestWallpaperService extends WallpaperService {
             return (float) Math.sqrt(dx * dx + dy * dy);
         }
         // The app opens where the wallpaper is looking. The page leans in a little further and holds that view still;
-        // it says where that is, the framing is handed over, and the app is brought up underneath it (1.3.181).
+        // it says where that is, the framing is handed over, and the app is brought up underneath it (1.3.182).
         private void openApp() {
             if (web == null || !loaded) { launch(); return; }
             try {
@@ -303,7 +310,7 @@ public final class ForestWallpaperService extends WallpaperService {
         }
         private void launch() {
             try {
-                // 1.3.181: through EntryActivity, so that no splash and no picture of the app's last screen is put in between.
+                // 1.3.182: through EntryActivity, so that no splash and no picture of the app's last screen is put in between.
                 // It joins the app's task (or starts it) and brings MainActivity up inside it. Nothing of the app animates in:
                 // the home screen's icons fade and the forest stays.
                 Intent enter = new Intent(ForestWallpaperService.this, EntryActivity.class);

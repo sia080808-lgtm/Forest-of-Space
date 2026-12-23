@@ -11,6 +11,7 @@ function copyForTick(s){return F.Space.copyForTick(s,F.copyForTick(s));}
 let checkpointId=0,pendingCheckpoint=null;
 let atMeadowTrail=false;
 function write(s){
+ if(handedOff)return false;
  if(storySession)return true;
  try{
   const savedAt=Math.max(s.savedAt,Date.now());
@@ -3725,7 +3726,7 @@ function wallCard(link,ic){
   +link('fern','자리와 크기 고르기','화면을 옮기고 두 손가락으로 크기를 맞춰요','wall-frame')
   +'<button class="st-it st-option" role="switch" aria-label="바탕화면 선명하게 그리기" aria-checked="'+!!cfg.sharp+'" data-action="wall-sharp">'
   +'<span class="st-ico">'+ic('spark')+'</span><span class="st-tx">선명하게 그리기<small>끄면 조금 흐리지만 더 부드럽게 움직여요</small></span><span class="st-knob" aria-hidden="true"></span></button>'
-  +link('leaf','바탕화면으로 쓰기','휴대폰 홈 화면에 숲을 띄워요','wallpaper')+'</div>';
+  +link('leaf','바탕화면으로 쓰기','바탕화면이 보이는 동안에도 숲의 시간이 흘러요','wallpaper')+'</div>';
 }
 function wallMode(mode){
  const cfg=wallRead();
@@ -3784,7 +3785,7 @@ function saveWallFrame(sizeOnly){
 /* 1.3.177 (user: "바탕화면에서 줌 인 모션으로 게임으로 들어갈 때 해당 배경위치로 들어가는 것"): 바탕화면에서 두 손가락을 벌려
    앱이 열리면, 바탕화면이 비추던 자리에서 열린다. 첫 화면은 건너뛴다(벌리는 손짓이 곧 들어가기다). 무언가를 하던
    중이면(꾸미기·검수·녹화 등) 그 화면을 그대로 둔다.
-   1.3.181 (user: "줌인 모션하면 어떠한 중간 이미지 같은 거 없어, 끊김 없이 게임내 딱 그 화면으로 들어가야함. 줌인 모션으로
+   1.3.182 (user: "줌인 모션하면 어떠한 중간 이미지 같은 거 없어, 끊김 없이 게임내 딱 그 화면으로 들어가야함. 줌인 모션으로
    들어가니 좀 더 확대된 게임화면으로 들어감이 인지적으로 더 자연스러울 것 같음"):
    - 앱이 준비되는 동안 창은 비쳐 보이고, 그 뒤에는 바탕화면이 다가간 채 멈춰 서 있다. 여기서는 그 화면과 같은 숲이 같은 자리에
      겹치도록 구도를 맞춘다. 바탕화면은 화면 전체를 쓰고 월드는 머리글 아래에서 시작하므로, 폭만이 아니라 화면에서의 위치까지
@@ -4776,8 +4777,51 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='wall-frame-save'||a==='wall-frame-size'){saveWallFrame(a==='wall-frame-size');return;}
  if(a==='home'){switchTab('world');const w=$('welcome');w.hidden=false;w.classList.remove('w-play');void w.offsetWidth;w.classList.add('w-play');welcomeStart();scene.paused=true;pause();}
 }
-function pause(){scene.firstMorning=null;scene.silenceDialogue();moments.discard();if(inspector){stopMotionPreview();renderAdmin();}stopRecording();if(!state||!ready)return;liveHabitats.observe(state,0,null);habitatTraces.pause();scene.onManualCamera();carry.cancel();audio.pause();foreground=false;scene.paused=true;F.pause(state);if(!write(state))saveFailure();last=performance.now();acc=0;}
-function nativeResume(){if(!ready)return;foreground=true;scene.tick=null;const next=F.clone(state),summary=F.resume(next);if(!write(next)){saveFailure();entryReady();return;}state=next;moments.list(state);for(const p of state.individuals)delete p.motion;last=performance.now();acc=0;scene.paused=tab!=='world'||!$('welcome').hidden;if(summary.seconds>60)notice('쉬는 동안 기운을 천천히 회복했어요.'+(summary.xp?' 성장 +'+summary.xp+' XP':''));update();enterFromWallpaper();}
+let handedOff=false;
+function pause(){
+ foreground=false;
+ if(handedOff||!state||!ready)return;
+ scene.firstMorning=null;scene.silenceDialogue();moments.discard();
+ if(inspector){stopMotionPreview();renderAdmin();}
+ stopRecording();liveHabitats.observe(state,0,null);habitatTraces.pause();scene.onManualCamera();
+ carry.cancel();audio.pause();scene.paused=true;F.pause(state);
+ if(!write(state))saveFailure();
+ else if(!storySession&&!storageFailed&&native?.leaveForest){
+  native.leaveForest();
+  handedOff=true;
+ }
+ last=performance.now();acc=0;
+}
+function nativeResume(){
+ foreground=true;
+ if(!ready)return;
+ scene.tick=null;
+ let next;
+ try{
+  const live=handedOff?native.takeWallpaper():'';
+  handedOff=false;
+  next=live?F.migrate(JSON.parse(live)):F.clone(state);
+  if(live){
+   F.valid(next);
+   if(!next.offline)F.pause(next,next.savedAt);
+   scene.silentTick=next.worldTick;
+   scene.display={};
+   pendingNeighborSightings=null;
+  }
+ }catch{
+  // Do not allow a stale in-memory save to replace an unreadable handoff.
+  handedOff=true;foreground=false;
+  location.reload();
+  return;
+ }
+ const summary=F.resume(next);
+ state=next;
+ if(!write(next)){saveFailure();entryReady();return;}
+ moments.list(state);for(const p of state.individuals)delete p.motion;
+ last=performance.now();acc=0;scene.paused=tab!=='world'||!$('welcome').hidden;
+ if(summary.seconds>60)notice('쉬는 동안 기운을 천천히 회복했어요.'+(summary.xp?' 성장 +'+summary.xp+' XP':''));
+ update();enterFromWallpaper();
+}
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
 function back(){if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();openSettings('wall');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){if(editorMode==='owned'&&ownedDetail&&!editorReturn)showOwnedList();else cancelEditorPlacement();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='settings'&&settingsSection){settingsNavigate('');return true;}if(tab==='admin'){openSettings();return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
 window.RidleyApp={nativePause:pause,nativeResume,back,notice,offerImport,checkpointFinished,entryRevealed};
@@ -4883,6 +4927,7 @@ F.valid(state);if(!write(state))throw Error('첫 저장을 완료하지 못했�
  /* The title screen opens on every launch. Enter can be tapped while the artwork loads. */
  $('welcome').hidden=false;scene.paused=true;$('welcome').addEventListener('click',welcomeSkip);
  targets();await scene.load();ready=true;update();
+ if(!foreground||document.hidden)pause();
  if(!enterFromWallpaper()&&!$('welcome').hidden)welcomeStart();
  requestAnimationFrame(tick);
  document.addEventListener('visibilitychange',()=>document.hidden?pause():nativeResume());window.addEventListener('pagehide',pause);window.addEventListener('pageshow',e=>{if(e.persisted)nativeResume();});

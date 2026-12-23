@@ -50,7 +50,7 @@ class Camera {
  world(x,y){return {x:(x-this.tx)/(this.width*this.scale),y:(y-this.ty)/(this.height*this.scale)};}
  screen(p){return {x:this.tx+p.x*this.width*this.scale,y:this.ty+p.y*this.height*this.scale};}
  zoom(z,x=this.vw/2,y=this.visibleHeight/2,anchor=this.world(x,y)){if(this.overview)this.setOverview(false);this.z=Math.min(3,Math.max(this.zMin,z));this.cx=anchor.x-(x-this.vw/2)/(this.width*this.scale);this.cy=anchor.y-(y-this.visibleHeight/2)/(this.height*this.scale);this.clamp();}
- // 1.3.181: lay this view over another screen's view of the same world (the wallpaper behind the app). `other` is that
+ // 1.3.182: lay this view over another screen's view of the same world (the wallpaper behind the app). `other` is that
  // screen: the world point at its centre (cx, cy), its size in px (w, h), and where this canvas sits on it (left, top).
  // `span` is how many garden units that screen shows across its width. The same piece of world lands on the same pixels.
  overlay(other,span){

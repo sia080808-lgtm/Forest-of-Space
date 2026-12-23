@@ -5,7 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 
 /**
- * 1.3.181 the way in from the wallpaper. Spreading two fingers on the home screen must lead straight into the same
+ * 1.3.182 the way in from the wallpaper. Spreading two fingers on the home screen must lead straight into the same
  * view of the forest, with nothing shown in between.
  * Opening MainActivity directly cannot do that: the system covers a task that comes to the front with a starting
  * window, either the launch splash or a picture of the app's last screen. This activity never draws; its theme shows

@@ -1,7 +1,5 @@
-/* 1.3.175 바탕화면: 구경만 하는 숲.
-   홈 화면 뒤에서 숲을 보여 주기만 한다. 저장은 읽기만 하고, 숲은 이 화면의 메모리 안에서만 흐른다.
-   - 쓰는 길이 없다: 저장 파일, 오늘의 숲, 사진, 카메라 위치 어느 것도 건드리지 않는다.
-   - 앱이 새로 저장하면(저장 시각이 바뀌면) 그 기록에서 다시 시작한다. 그래서 여기서 흐른 시간은 숲에 남지 않는다.
+/* 1.3.181 설치한 바탕화면이 보일 때만 앱과 하나의 숲을 이어간다.
+   미리보기와 아직 시작하지 않은 정원은 메모리에서만 움직인다. 저장 권한은 Android가 정한다.
    - 홈 화면이 보일 때만 그리고(앱과 같은 초당 30장, 절전 모드에서는 15장), 가려지면 멈춘다. 소리는 없다.
    1.3.177 (user: "바탕화면으로 설정할 위치를 맵에서 고를 수 있게 … 줌 정도로도", "줌 인 모션으로 게임으로 들어갈 때
    해당 배경위치로", "응용해서 개선 혹은 재미를 느낄 수 있는 부분은 업데이트 해"):
@@ -12,7 +10,7 @@
    - 초당 12장으로 묶어 둔 것을 앱과 같은 30장으로 풀었다. 대신 화면 전체를 그리는 만큼 해상도를 조금 낮춘다(배율 1.5,
      '선명하게'를 켜면 앱과 같은 2). 그리는 비용은 픽셀 수를 거의 그대로 따라간다.
    - 1초마다 도는 숲 계산은 다른 실(wallpaper-sim.js)에서 돈다. 그리는 쪽은 결과만 받는다. 워커를 쓸 수 없으면 예전처럼 여기서 돈다.
-   1.3.181 (user: "줌인 모션하면 어떠한 중간 이미지 같은 거 없어, 끊김 없이 게임내 딱 그 화면으로 … 좀 더 확대된 게임화면으로"):
+   1.3.182 (user: "줌인 모션하면 어떠한 중간 이미지 같은 거 없어, 끊김 없이 게임내 딱 그 화면으로 … 좀 더 확대된 게임화면으로"):
    - 앱을 열 때(dive) 숲으로 조금 더 다가가 그 구도에서 멈춰 선다. 앱은 이 화면을 비쳐 보이며 같은 구도를 맞춘 뒤 드러나고,
      거기서 더 다가간다. 멈춰 선 동안은 그리지도 계산하지도 않는다(앱이 뜨는 데 힘을 다 쓰게). 앱이 끝내 뜨지 않으면 몇 초 뒤 풀린다. */
 (function(){
@@ -25,6 +23,7 @@ const DIVE=1.6,DIVE_MS=260,DIVE_STILL_MS=150,DIVE_HOLD_MS=7000;   // 앱을 열 
 const canvas=document.getElementById('garden');
 let state=null,stamp='',visible=true,last=0,acc=0,timer=null,held=false,glide=null,restUntil=0;
 let cfg={mode:'auto'},center=null,pinchK=1,drift=0,driftOrigin=null,tapped=null,looping=false,ranAt=0;
+let writable=false;
 let sim=null,simReady=false,gen=0;
 let dive=null,saving=false;
 const scene=new ForestScene(canvas,()=>state);
@@ -45,6 +44,8 @@ function readSave(){
  try{
   const parsed=JSON.parse(raw);
   if(!parsed||parsed.storageError)return null;
+  // Let the app archive and migrate old formats before the wallpaper may write them.
+  const current=parsed.app==='ForestOfSpace'&&parsed.rules===F.RULES&&parsed.mode==='game';
   const next=F.migrate(parsed);
   for(const p of next.individuals)if(p.mounted)p.mounted=false;
   if(next.mode==='landscape')next.mode='game';
@@ -54,6 +55,7 @@ function readSave(){
   F.Recruitment.close(next);
   F.valid(next);
   for(const p of next.individuals)delete p.motion;
+  writable=current&&stamp.startsWith('live:');
   return next;
  }catch{return null;}
 }
@@ -62,10 +64,12 @@ function firstGarden(){const s=F.firstGarden(Date.now(),{starterVisit:false});s.
 function load(force){
  const now=readStamp();
  if(!force&&state&&now===stamp)return;
+ writable=false;
+ stamp=now;
  let next=readSave();
  if(!next&&!state){try{next=firstGarden();}catch{next=null;}}
- if(!next)return;                    // 읽는 순간 앱이 쓰는 중이었으면 지금 숲을 그대로 두고 다음에 다시 읽는다
- stamp=now;state=next;
+ if(!next){stamp='';return;}
+ state=next;
  scene.tick=null;scene.display={};scene.silentTick=state.worldTick;
  last=performance.now();acc=0;restUntil=0;
  gen++;pushState();
@@ -161,7 +165,7 @@ function run(t){
 }
 /* 숲 계산은 워커에서 돈다. 그리는 실이 1초마다 계산 때문에 멈칫하지 않게 하려는 것이다. 워커는 넘겨받은 기록을 흘리고
    한 틱이 끝날 때마다 결과를 돌려준다. 워커를 쓸 수 없거나 도중에 탈이 나면 아래 step이 예전처럼 이 실에서 돈다. */
-function pushState(){if(simReady&&state){try{sim.postMessage({t:'state',state,gen});}catch{stopSim();}}}
+function pushState(){if(simReady&&state){try{sim.postMessage({t:'state',state,gen,writable});}catch{stopSim();}}}
 function stopSim(){
  try{sim?.terminate();}catch{}
  sim=null;simReady=false;
@@ -176,7 +180,7 @@ function startSim(){
   sim.onmessage=e=>{
    const m=e.data||{};
    if(m.t==='ready'){simReady=true;if(timer){clearInterval(timer);timer=null;}pushState();if(simReady)sim.postMessage({t:'show',on:visible});}
-   else if(m.t==='state'&&m.gen===gen&&visible&&m.state){state=m.state;aim(false);}
+   else if(m.t==='state'&&m.gen===gen&&visible&&m.state){accept(m.state,m.text);aim(false);}
    else if(m.t==='fail'&&m.gen===gen)load(true);
    else if(m.t==='broken')stopSim();
   };
@@ -189,17 +193,38 @@ function quality(){
  if(scene.pixelCap===cap)return;
  scene.pixelCap=cap;scene.resizeBacking?.();scene.cameraChanged?.();
 }
+// Never promote a preview, a fallback garden or a result computed before an app handoff.
+function accept(next,text){
+ if(!visible||!state||next.worldTick<=state.worldTick)return;
+ if(stamp.startsWith('busy:')){
+  if(readStamp()!==stamp)load(true);
+  return;
+ }
+ if(writable){
+  try{
+   if(!text){
+    F.valid(next);
+    next.savedAt=Math.max(next.savedAt,Date.now());
+    text=JSON.stringify(next);
+   }
+   if(!native.publish(stamp,text)){load(true);return;}
+  }catch{load(true);return;}
+ }
+ state=next;
+}
 function step(){
  if(!visible||!state||simReady)return;
  const now=performance.now(),elapsed=(now-last)/1000;last=now;
  if(elapsed>5){acc=0;return;}        // 오래 가려졌다 돌아오면 따라잡지 않는다
  acc=Math.min(3,acc+elapsed);
  let n=0;
+ let next=state;
  while(acc>=1&&n<2){
   acc--;n++;
-  try{const next=F.Space.copyForTick(state,F.copyForTick(state));F.step(next,{visible:true,shelterCarry:true});state=next;}
+  try{next=F.Space.copyForTick(next,F.copyForTick(next));F.step(next,{visible:false,shelterCarry:true});}
   catch{load(true);return;}
  }
+ if(n)accept(next);
  aim(false);
 }
 function quiet(){
@@ -227,7 +252,7 @@ function show(on,saver){
  if(simReady){try{sim.postMessage({t:'show',on:visible});}catch{stopSim();}}
  scene.paused=!visible||!state||!scene.ready;
 }
-/* 1.3.181: 얼마나 다가갈 수 있나. 앱의 월드는 화면 폭에 숲 3분의 1까지만 다가갈 수 있다(배율 상한 3). 바탕화면이 그보다 더
+/* 1.3.182: 얼마나 다가갈 수 있나. 앱의 월드는 화면 폭에 숲 3분의 1까지만 다가갈 수 있다(배율 상한 3). 바탕화면이 그보다 더
    다가가 서면 앱이 같은 구도를 놓지 못해, 들어가는 순간 화면이 물러난다. 그래서 벌릴 때도 앱을 열 때도 그 안에서만 다가간다. */
 function restSpan(){
  const cam=scene.camera,unit=cam.vw/(cam.width*cam.fit);
