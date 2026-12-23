@@ -363,7 +363,7 @@ test('an aborted puddle visit leaves no replay',()=>{
  s=run(s,recorder,6);
  assert.ok(!recorder.list(s).some(c=>c.kind==='puddle'));
 });
-test('ordinary close friends complete a dance and the highlight keeps their actual motion and pose',()=>{
+function closePair(){
  const s=F.create(0,1);
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
  F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7380;
@@ -375,6 +375,85 @@ test('ordinary close friends complete a dance and the highlight keeps their actu
   stroll:null,nextObjectChoice:s.worldTick+60,shelter:{phase:'outside',since:0}}));
  const ids=s.individuals.map(p=>p.id);
  s.objects.friendships={[JSON.stringify(ids)]:{ids,points:8,today:1,day:6,last:7200}};
+ return s;
+}
+function homeTicks(s,seconds,writable=true){
+ for(let i=0;i<seconds;i++)s=F.stepWallpaper(F.Space.copyForTick(s,F.copyForTick(s)),writable);
+ return s;
+}
+test('a real wallpaper dance keeps six poses, never awards twice and survives a repeated handoff',()=>{
+ const s=closePair(),preview=homeTicks(F.clone(s),24,false),normal=homeTicks(F.clone(s),24);
+ assert.ok(!preview.wallpaperMoment);
+ const {wallpaperMoment,wallpaperNotes,...rest}=normal;
+ assert.deepEqual(rest,preview);
+ assert.ok(wallpaperMoment.length<8192);
+ const received=F.migrate(F.clone(normal)),before=JSON.stringify(received);
+ const storage=localStore(),recorder=Moments.create(storage);
+ assert.equal(recorder.receiveWallpaper(received),true);
+ const [clip]=recorder.list(received);
+ assert.equal(clip.kind,'wall-dance');assert.equal(clip.frames.length,6);
+ assert.equal(clip.background.wallpaperMoment,undefined);
+ assert.ok(recorder.hasUnread(received));
+ assert.ok(recorder.hiddenEvents(received).has(clip.eventId));
+ const replay=Moments.player(clip,false);
+ for(const frame of clip.frames){
+  assert.equal(replay.state.worldTick,frame.tick);
+  assert.deepEqual(replay.state.individuals,frame.people);
+  assert.ok(frame.people.every(p=>frame.friendship[p.id].type==='dance'));
+  replay.update(1);
+ }
+ assert.equal(replay.finished,true);
+ assert.equal(JSON.stringify(received),before);
+ assert.ok(recorder.markRead(received));assert.ok(recorder.toggleStar(received,clip.id));
+ const reloaded=Moments.create(storage);
+ assert.ok(reloaded.receiveWallpaper(received));
+ assert.equal(reloaded.list(received).length,1);
+ assert.equal(reloaded.list(received)[0].starred,true);
+ assert.equal(reloaded.hasUnread(received),false);
+ assert.ok(reloaded.remove(received,clip.id));
+ const afterDelete=Moments.create(storage);
+ assert.ok(afterDelete.receiveWallpaper(received));
+ assert.deepEqual(afterDelete.list(received),[]);
+});
+test('a quiet wallpaper walk waits for a durable clip before acknowledging the handoff',async()=>{
+ const s=closePair();
+ s.individuals[1].x=s.individuals[0].x+.24;
+ Object.values(s.objects.friendships)[0].points=1;
+ const home=homeTicks(s,16),pending=()=>new Promise(resolve=>setImmediate(resolve));
+ const writes=[];let commit;
+ const recorder=Moments.create({load:async()=>({clips:[],deleted:[]}),write:(world,delta)=>{
+  writes.push(delta);return new Promise(resolve=>{commit=resolve;});
+ }});
+ assert.equal(recorder.receiveWallpaper(home),false);
+ await pending();
+ assert.equal(recorder.receiveWallpaper(home),false);
+ await pending();
+ assert.equal(writes.length,1);assert.equal(writes[0].put[0].kind,'wall-walk');
+ assert.equal(recorder.receiveWallpaper(home),false);
+ commit();await pending();
+ assert.equal(recorder.receiveWallpaper(home),true);
+ assert.equal(writes.length,1);assert.equal(recorder.list(home).length,1);
+ const full=Moments.create({setItem(){throw Error('full');}});
+ assert.equal(full.receiveWallpaper(home),false);
+ assert.deepEqual(full.list(home),[]);
+});
+test('no partial, stale, foreign or broken wallpaper recording reaches the album',()=>{
+ const early=homeTicks(closePair(),10);
+ assert.ok(!early.wallpaperMoment);
+ early.individuals[0].energy=1;
+ assert.ok(!homeTicks(early,16).wallpaperMoment);
+ const s=homeTicks(closePair(),24),reel=JSON.parse(s.wallpaperMoment);
+ reel.frames[2].tick++;
+ for(const candidate of [{...s,layoutRevision:2},{...s,deviceId:'another-forest'},
+   {...s,worldTick:s.worldTick+3*F.Environment.DAY_SECONDS},{...s,wallpaperMoment:'{'},{...s,wallpaperMoment:JSON.stringify(reel)}]){
+  const recorder=Moments.create(localStore());
+  assert.ok(recorder.receiveWallpaper(candidate));
+  assert.deepEqual(recorder.list(candidate),[]);
+ }
+ assert.throws(()=>F.valid({...s,wallpaperMoment:'x'.repeat(16385)}),/바탕화면/);
+});
+test('ordinary close friends complete a dance and the highlight keeps their actual motion and pose',()=>{
+ const s=closePair();
  const recorder=Moments.create(),after=run(s,recorder,30),[dance]=recorder.list(after);
  assert.equal(dance.kind,'dance');
  assert.equal(dance.frames.length,6);

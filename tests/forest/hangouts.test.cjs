@@ -288,3 +288,25 @@ test('Ridley can reopen a meadow save during a visit to the fortress steps and l
  assert.equal(H.info(s,p).available,true);
  assert.equal(events(s,p).length,1);
 });
+
+test('산책 초대는 실제 단골 방문 중에만 보이고 돌봄, 도착 후 출발, 배치 변경에 즉시 사라진다',()=>{
+ const {s,p}=garden('ridley');
+ offerLeisure(s,p);F.step(s);
+ assert.equal(H.invitation(s,p),null);
+ const v=p.hangout.visit;
+ p.hangout.favorite=v.site;
+ const snapshot=JSON.stringify(s);
+ assert.equal(H.invitation(s,p),v);
+ assert.equal(JSON.stringify(s),snapshot);
+ const copy=F.migrate(JSON.parse(snapshot));
+ F.step(copy);
+ assert.equal(H.invitation(copy,copy.individuals[0])?.start,v.start);
+ s.layoutRevision++;assert.equal(H.invitation(s,p),null);s.layoutRevision--;
+ const energy=p.energy;p.energy=0;assert.equal(H.invitation(s,p),null);p.energy=energy;
+ let arrived=false;
+ for(let n=0;n<14&&p.hangout.visit;n++){
+  F.step(s);
+  if(p.hangout.visit?.seconds>0){assert.ok(H.invitation(s,p));arrived=true;}
+ }
+ assert.ok(arrived);assert.equal(H.invitation(s,p),null);
+});

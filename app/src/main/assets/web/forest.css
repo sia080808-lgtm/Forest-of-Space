@@ -897,3 +897,7 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .wall-frame .text-button{flex:0 0 auto}.wall-frame .secondary{flex:1 1 auto;border-radius:18px}.wall-frame .primary{flex:2 1 auto}
 .st .st-chips{flex-wrap:wrap;overflow:visible;padding:0 14px 10px}
 .st .st-chips .chip{min-width:44px;min-height:44px;max-width:100%;white-space:normal}
+
+#walk-invite{position:absolute;z-index:7;transform:translate(-50%,-100%);background:var(--panel);color:var(--green);border:1px solid var(--line);border-radius:22px;box-shadow:0 2px 7px #40332120;padding:0 14px;min-height:42px;white-space:nowrap;font:600 14px Pretendard,sans-serif}
+#walk-invite::after{content:"";position:absolute;bottom:-5px;left:calc(50% + var(--tip) - 5px);width:9px;height:9px;transform:rotate(45deg);background:inherit;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+#walk-invite[hidden]{display:none}

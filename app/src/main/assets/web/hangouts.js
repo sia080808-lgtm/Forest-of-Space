@@ -155,6 +155,14 @@ function info(s,p){
   label:active?(moving?'익숙한 '+name(s,motion.hangout)+' 쪽으로 걸어가요.':plans[p.species].line):null};
 }
 
+// No new task or timer. Only an actual visit to the learned site can invite the player.
+function invitation(s,p){
+ const h=p?.hangout,v=h?.visit;
+ if(!v||v.site!==h.favorite||v.lastTick!==s.worldTick||v.layout!==s.layoutRevision||
+    p.motion?.tick!==s.worldTick||p.motion.hangout!==v.site||!free(s,p))return null;
+ return v;
+}
+
 function stop(s,p){
  const h=p.hangout,v=h?.visit;
  if(!v)return;
@@ -392,5 +400,5 @@ function validate(s){
    throw Error('단골 자리 기록을 확인해 주세요.');
  }
 }
-return {offer,act,learn,info,preview,stop,validate,accompany,observeCompany,rememberCompany};
+return {offer,act,learn,info,invitation,preview,stop,validate,accompany,observeCompany,rememberCompany};
 });

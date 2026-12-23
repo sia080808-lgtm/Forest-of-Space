@@ -1321,6 +1321,65 @@ test('the dipping foot shares the ripple contact and keeps its root in place',()
  a.ok(Math.abs(a1*9+c*4+e-9)<1e-9);a.ok(Math.abs(b*9+d*4+f-4)<1e-9);
 });
 
+for(const site of ['샘터','반전 샘터','빗물 웅덩이'])test(site+' 물장구는 발을 디딘 뒤에만 튀고 잔물결은 물 안에서 사라진다',()=>{
+ const {scene,s,sandbox}=sceneFixture(),{createCanvas}=require('@napi-rs/canvas');
+ const S=sandbox.ForestSurfaces,pos={x:.5,y:.5},x=pos.x*scene.w,y=pos.y*scene.h;
+ const flip=site==='반전 샘터',dir=flip?-1:1;
+ const pool=site==='빗물 웅덩이'?{point:pos,radius:.0375,amount:1.2,cap:1.6,style:'crevice'}:null;
+ const spring=pool?null:{cx:x+4*dir,cy:y-5,g:1,level:.38,flip};
+ const beats=[[.52,-dir]],before=JSON.stringify([s,pos,beats,pool,spring]);
+ const canvas=createCanvas(192,144),c=canvas.getContext('2d');
+ scene.canvas=canvas;scene.ctx=c;
+ c.setTransform(2,0,0,2,96-2*x,72-2*y);
+ c.globalAlpha=.75;c.lineWidth=3;
+ const state=()=>[c.globalAlpha,c.lineWidth,c.lineCap,c.getTransform().toString()];
+ const saved=state(),pixels=()=>c.getImageData(0,0,canvas.width,canvas.height).data;
+ const frame=(elapsed,layers,reduced=false)=>{
+  c.clearRect(x-48,y-36,96,72);
+  for(const layer of Array.isArray(layers)?layers:[layers])
+   scene.rainSplash(pos,42,beats[0][0]+elapsed,reduced,beats,pool,0,false,spring,undefined,layer);
+  a.deepEqual(state(),saved);
+  return pixels();
+ };
+ const visible=rgba=>rgba.some((v,i)=>i%4===3&&v>8);
+ const same=(left,right)=>left.every((v,i)=>v===right[i]);
+ a.ok(!visible(frame(-.03)));
+ const spray=frame(.19,'spray');
+ a.ok(visible(spray.subarray(0,canvas.width*4*60)),'발보다 높이 튀어 오른 물방울');
+ const surface=frame(.19,'surface');
+ a.ok(visible(surface),'물방울 아래의 수면 반응');
+ a.ok(same(frame(.19,['surface','spray']),frame(.19)),'뒤쪽 파문과 앞쪽 물보라를 따로 그려도 같은 장면');
+ a.ok(!visible(frame(.82,'spray')),'물방울이 내려앉은 뒤');
+ const tail=frame(.82,'surface');
+ a.ok(visible(tail),'물방울이 사라진 뒤에도 남는 잔물결');
+ a.ok(!visible(frame(2)));
+ a.ok(same(frame(.19,'spray'),spray),'같은 순간을 다시 그리면 같은 위치에 물이 튄다');
+ a.ok(same(frame(.19,undefined,true),frame(.82,undefined,true)),'동작 줄이기에서는 정적인 수면');
+ a.ok(!visible(frame(.19,'spray',true)));
+ a.equal(JSON.stringify([s,pos,beats,pool,spring]),before);
+
+ // Give the antialiased edge one world pixel of tolerance on either side.
+ c.clearRect(x-48,y-36,96,72);c.save();
+ if(pool){
+  const {wide,high}=S.rainPoolPaint(pool,scene.w,1);
+  S.outline(c,x,y,wide,high,pos.x*7+pos.y*3);
+ }else{
+  c.translate(x,y-5);c.scale(dir,1);
+  S.basin(c,4,0,1);c.clip();
+  S.basin(c,4,0,spring.level);
+ }
+ c.globalAlpha=1;c.fillStyle=c.strokeStyle='#fff';c.lineWidth=2;c.fill();c.stroke();c.restore();
+ const water=pixels();
+ for(let i=3;i<water.length;i+=4)if(surface[i]>8||tail[i]>8)a.ok(water[i]>0,'물 밖으로 새는 잔물결');
+ if(pool)pool.amount=0;
+ else{
+  spring.frozen=true;
+  a.ok(!visible(frame(.19)),'언 샘터에는 물이 튀지 않는다');
+  spring.frozen=false;spring.level=0;
+ }
+ a.ok(!visible(frame(.19)),'물이 마르면 물장구도 사라진다');
+});
+
 test('world picking follows visible pixels and paint order, with a small nearest-edge margin',()=>{
  const {scene,sandbox}=sceneFixture();
  const {createCanvas}=require('@napi-rs/canvas');

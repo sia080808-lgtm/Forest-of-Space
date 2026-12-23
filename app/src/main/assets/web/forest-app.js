@@ -317,12 +317,15 @@ function updateMoments(clips,inline){
    title+'</span><small class="today-time">'+dateLabel+escape(clip.names.join(' · '))+' · '+clip.frames.length+'초</small></span><span class="today-replay-play">▶ 재생</span></button>'+
    momentActions(clip)+'</li>';
  }
- $('recent-moments').hidden=!recent.length&&(saved.length>0||inline.size>0);
+ const home=recent.filter(ForestMoments.isWallpaper),other=recent.filter(c=>!ForestMoments.isWallpaper(c));
+ $('recent-moments').hidden=!other.length&&(home.length>0||saved.length>0||inline.size>0);
  $('today-replays-empty').hidden=recent.length>0;
  const labels=['','어제 · ','그제 · '];
- $('today-replays').innerHTML=recent.map(c=>row(c,labels[date-Math.floor(c.tick/daySeconds)]||'')).join('');
+ const dated=c=>row(c,labels[date-Math.floor(c.tick/daySeconds)]||'');
+ $('today-wallpaper-replays').innerHTML=home.map(dated).join('');
+ $('today-replays').innerHTML=other.map(dated).join('');
  $('saved-moments').hidden=saved.length===0;
- $('saved-replays').innerHTML=saved.map(c=>row(c)).join('');
+ $('saved-replays').innerHTML=saved.map(c=>row(c,ForestMoments.isWallpaper(c)?'바탕화면 · ':'')).join('');
 }
 function toggleMomentStar(id){
  if(todayPanel.hidden)return;
@@ -365,7 +368,7 @@ function startMoment(id,fromHistory,place){
  scene.camera.setOverview(false);scene.syncWorld();
  scene.camera.setBottomOcclusion(momentPanel.offsetHeight+28);
  scene.camera.z=1.75;scene.camera.cx=next.point.x;scene.camera.cy=next.point.y;
- if(clip.kind==='shelf-reunion'||clip.kind==='leaf-brush'||clip.kind==='warm-company'||clip.shared||clip.snowTrail||ForestMoments.isSkill(clip)){
+ if(ForestMoments.isWallpaper(clip)||clip.kind==='shelf-reunion'||clip.kind==='leaf-brush'||clip.kind==='warm-company'||clip.shared||clip.snowTrail||ForestMoments.isSkill(clip)){
   const camera=scene.camera;
   const points=[clip.point,...clip.frames.flatMap(frame=>frame.people.flatMap(p=>[p,...(Array.isArray(p.motion?.path)?p.motion.path:[])]))]
    .filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
@@ -420,6 +423,7 @@ function toggleToday(){
  updateToday(false);todayPanel.scrollTop=0;$('today-close').focus({preventScroll:true});
 }
 function updateToday(keepCompleted=true){
+ if(foreground&&!storySession&&state.wallpaperMoment&&moments.receiveWallpaper(state))delete state.wallpaperMoment;
  const unread=todayPanel.hidden&&(moments.hasUnread(state)||liveHabitats.list(state).some(row=>row.endedAt===undefined));
  if(todayLauncher.hasAttribute('data-new-moment')!==unread){
   todayLauncher.toggleAttribute('data-new-moment',unread);
@@ -444,7 +448,7 @@ function updateToday(keepCompleted=true){
  const happening=renderLiveHabitats(),firstPhoto=!!ForestToday.firstPhotoFriend(state);
  $('today-first-photo').hidden=!firstPhoto;
  $('today-empty').hidden=!!feature||happening||firstPhoto||wallpaper.length>0||stories.length>0||clips.length>0||growth.length>0||habitats.length>0;
- $('today-wallpaper').hidden=wallpaper.length===0;
+ $('today-wallpaper').hidden=!wallpaper.length&&!clips.some(c=>!c.starred&&ForestMoments.isWallpaper(c));
  renderTodayStories($('today-wallpaper-list'),wallpaper);
  $('today-history-title').hidden=stories.length===0;
  $('today-growth').hidden=growth.length===0;
@@ -647,6 +651,58 @@ scene.onShelterThanksFrame=now=>{
  if(shelterThanks.hidden)return;
  shelterThanks.style.left=Math.min(scene.vw-114,Math.max(114,point.x))+'px';
  shelterThanks.style.top=Math.max(43,point.y-scene.petSize(friend)*scene.camera.scale*.8-8)+'px';
+};
+const walkInvite=$('walk-invite');
+function invitationVisible(){
+ return ready&&state?.mode==='game'&&!state.previewTime&&state.settings.showSpeech!==false&&
+  scene.dialogueEnabled()&&!inspector&&!scene.recording&&!seasonShot&&!wallFrame&&!storageFailed&&
+  !scene.streamPreview?.active&&!scene.followFrame&&!selected&&!patchSelected&&!scene.dialogueSpeech&&
+  $('overlap-picker').hidden&&!scene.camera.overview;
+}
+function hideInvitation(){
+ if(!walkInvite.hidden)walkInvite.hidden=true;
+ scene.walkInvite=null;
+}
+const acceptedInvitations=new Map();
+function visibleInvitation(p){
+ if(!p?.hangout?.visit||!F.Hangouts.invitation(state,p))return;
+ const v=p.hangout.visit,key=[state.deviceId,state.createdAt,p.id,v.start].join('/');
+ if(acceptedInvitations.get(p.id)===key)return;
+ const q=scene.camera.screen(scene.display[p.id]||p);
+ const y=q.y-scene.petSize(p)*scene.camera.scale*.96-6;
+ if(q.x<24||q.x>scene.vw-24||q.y>scene.vh-6||y<48||
+    q.x<174&&y<98||q.x>scene.vw-108&&y<232)return;
+ return {p,v,key,q,y};
+}
+scene.onWalkInviteFrame=()=>{
+ if(!invitationVisible())return hideInvitation();
+ const old=scene.walkInvite;
+ let next=old&&visibleInvitation(state.individuals.find(q=>q.id===old.id));
+ if(!next)for(const friend of state.individuals){
+  next=visibleInvitation(friend);
+  if(next)break;
+ }
+ if(!next)return hideInvitation();
+ const {p,v,key,q,y}=next;
+ if(old?.key!==key){
+  scene.walkInvite={id:p.id,key,start:v.start,at:scene.phase};
+  walkInvite.setAttribute('aria-label',p.name+'의 산책 초대 수락');
+ }
+ const x=Math.max(53,Math.min(scene.vw-53,q.x));
+ walkInvite.style.left=Math.round(x)+'px';
+ walkInvite.style.top=Math.round(y)+'px';
+ walkInvite.style.setProperty('--tip',Math.round(q.x-x)+'px');
+ walkInvite.hidden=false;
+};
+walkInvite.onclick=()=>{
+ const invite=scene.walkInvite;
+ if(!invite||walkInvite.hidden||!invitationVisible())return;
+ const p=state.individuals.find(q=>q.id===invite.id);
+ if(visibleInvitation(p)?.key!==invite.key)return hideInvitation();
+ acceptedInvitations.set(p.id,invite.key);
+ hideInvitation();
+ scene.onSelect('pet',p.id);
+ toggleFriendFollow();
 };
 function playWorldMarker(id,cue,emitter,options){
  if(inspector)return;
@@ -964,7 +1020,9 @@ function showCard(){if(editor)return;updateToday();const card=$('select-card');i
   const key=p.id+'|'+p.name+'|'+state.settings.showState;
   let activity=actionReason(p);
   if(scene.followFrame&&p.id===focusedFriend&&!p.motion?.sky){
-   if(!pointed&&scene.phase<pointHintUntil)activity='산책할 때 가까운 빈 땅을 톡 눌러 보세요.';
+   if(p.motion?.hangout&&p.motion.tick===state.worldTick&&p.motion.hangout===p.hangout?.favorite)
+    activity=p.motion.distance?'단골 자리로 앞장서서 걸어가요.':F.Hangouts.info(state,p).label;
+   else if(!pointed&&scene.phase<pointHintUntil)activity='산책할 때 가까운 빈 땅을 톡 눌러 보세요.';
    else if(pointed?.response==='look'&&scene.phase-pointed.at<1.6)activity='가리킨 곳을 바라봐요.';
    else if(pointed?.response==='walk'&&p.stroll?.x===pointed.point.x&&p.stroll.y===pointed.point.y)
     activity=p.stroll.arrivedAt==null?'가리킨 곳으로 걸어가요.':'가리킨 곳을 둘러봐요.';
@@ -4067,7 +4125,7 @@ const relationshipCauses={
  swim:'함께 헤엄치며 가까워졌어요.',walk:'함께 산책하며 가까워졌어요.',
  shelf:'돌선반에서 함께 쉬며 가까워졌어요.', shelter:'한 쉼터에서 나란히 쉬며 가까워졌어요.', canopy:'잎 우산 아래서 함께 비를 피하며 가까워졌어요.', 'meadow-meal':'바람들판에서 양분을 나눠 먹으며 가까워졌어요.', 'creek-watch':'여울에서 가재를 함께 보며 가까워졌어요.', 'after-rain':'비가 갠 뒤 함께 물장구를 치며 가까워졌어요.'
 };
-function relationshipRow({friend,points,sharedSpore,firstHelp,firstActivity},isRecent=false){
+function relationshipRow({friend,points,sharedPlace,sharedSpore,firstHelp,firstActivity},isRecent=false){
  const label=isRecent?'새로 친해진 친구':!friend.active?'대기 중':sharedSpore?'포자낭을 맺은 친구':
   points>=F.Objects.AFFINITY.familiar?'친한 친구':'친해지는 중';
  const cause=relationshipCauses[firstHelp?.kind??firstActivity]||
@@ -4075,7 +4133,8 @@ function relationshipRow({friend,points,sharedSpore,firstHelp,firstActivity},isR
  const src=portrait(friend.species);
  return '<li class="bond-row'+(isRecent?' bond-recent':'')+'"><span class="bond-avatar"><img src="'+src+'" data-fit="'+src+'" alt=""></span>'+
   '<strong>'+escape(friend.name)+'</strong><span class="bond-state">'+label+'</span>'+
-  (cause?'<p class="bond-cause">'+cause+'</p>':'')+'</li>';
+  (cause?'<p class="bond-cause">'+cause+'</p>':'')+
+  (sharedPlace?'<p class="bond-cause">둘만의 단골 자리가 있어요.</p>':'')+'</li>';
 }
 function updateFriendRelationship(p){
  const panel=$('friend-relationship'),{closest,recent}=F.Objects.friendRelationships(state,p);

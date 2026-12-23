@@ -128,6 +128,16 @@ function playMeeting(s){
  }
  return texts;
 }
+test('the wallpaper captures a completed chat under the zelkova only after both arrive',()=>{
+ let s=nearTree('zelkova');
+ Friends.prepare(s,null,()=>0);Friends.tick(s);
+ for(let i=0;i<34&&Friends.busy(s,'pair-0');i++)s=F.stepWallpaper(F.copyForTick(s),true);
+ const store=require('../../app/src/main/assets/web/moments').create({setItem(){}});
+ assert.ok(store.receiveWallpaper(s));
+ const [clip]=store.list(s);
+ assert.equal(clip.kind,'wall-chat');
+ assert.ok(clip.frames.every(f=>f.people.every(p=>p.motion.kind==='rest'&&f.friendship[p.id].type==='chat')));
+});
 test('two friends finish chatting, and willow watching requires fish in the water',()=>{
  const s=nearTree('zelkova');
  assert(playMeeting(s).some(text=>text.includes('수다')));
