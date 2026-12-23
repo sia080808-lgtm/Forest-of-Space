@@ -135,6 +135,16 @@
 
 ---
 
+# 2026-12-23 · 호숫가 청록색 풀의 잘린 경계 수정
+
+- FOREST-SHORE-GRASS · Codex · 22:09 KST · `codex/soften-world-shore-grass` · 기준 main `f36efe5cd921a6a72a9116543e5c0589faecbddc`
+- 여름 월드에서 갈대 옆 청록색 풀의 왼쪽과 밑동이 직각으로 잘림. `regional-art.js`에서 캐시 그림 영역에 투명 여백을 두고, 높이가 다른 밑동을 지면 쪽으로 서서히 투명하게 처리함. 갈대 배치와 꾸미기 전환 규칙 유지.
+- 코드 `59ba74b69a693a559daadc0f4898cb0b17cf83e0`, 회귀 검사 `102afc5d0f193169bd5eb1bd18fe38e876de85e5`. regional-art·reeds·render·solar-water 검사 97개 통과. 기존 텍스처는 왼쪽과 하단의 최대 알파가 255, 수정본은 네 모서리의 바깥 테두리가 투명함.
+- 모바일 Chromium 393×852, DPR 2에서 같은 저장·여름 1일·흐린 낮으로 기본 배율, 서쪽 3배, 동쪽 2.6배 전후 촬영. 꾸미기 배치 관리 진입 및 월드 복귀 확인. 전후 확대 자료 `Forest-Lakeshore-Grass-Before-After.png`. Android 실기기와 APK 배포는 미진행.
+- 사용자 승인으로 PR #425를 v1.3.192(Android versionCode 378) 배포에 반영. 1.3.191은 별도 PR에서 사용 중이다. 공식 main 워크플로가 서명한 APK를 확인해 전달한다.
+
+---
+
 # 2026-12-23 · v1.3.187 쉬어도 못 일어나던 슈퍼범 — 가만히 쉬는 모든 자리에서 잎이 낫는다
 
 - FOREST-REST-MEND · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `0f480a6`(v1.3.186). Android 1.3.187 / versionCode 373.

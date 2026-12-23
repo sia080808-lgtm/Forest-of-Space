@@ -124,6 +124,29 @@ test('the nighttime lake glaze fades through shallow water before reaching land'
  assert.equal(opacity(355),0);
 });
 
+test('the summer bank grass has transparent edges and fades into the reed roots',()=>{
+ const s=F.create(10000,18);
+ admin.run(F,s,'area','lakeshore',true);
+ const summer=admin.seasonPreview(F,s,1,3,{timeKey:'noon',weatherKey:'sun'}).state;
+ const camera={z:2,overview:false},draws=[];
+ const c={globalAlpha:1,save(){},restore(){},drawImage(image){draws.push(image);}};
+ const draw=editing=>A.lake.reed({camera,editing},c,summer,{id:'summer'},63);
+ draw(false);draw(true);draw(false);
+ assert.equal(draws.length,2);
+ assert.equal(draws[0],draws[1]);
+
+ const {width,height}=draws[0],ink=draws[0].getContext('2d');
+ const peak=(x,y,w,h)=>ink.getImageData(x,y,w,h).data.reduce((max,v,i)=>i%4===3?Math.max(max,v):max,0);
+ assert.equal(peak(0,0,1,height),0);
+ assert.equal(peak(width-1,0,1,height),0);
+ assert.equal(peak(0,0,width,1),0);
+ assert.equal(peak(0,height-1,width,1),0);
+ const leaf=peak(0,Math.floor(height*.60),width,1);
+ const root=peak(0,Math.floor(height*.87),width,1);
+ const edge=peak(0,Math.floor(height*.93),width,1);
+ assert.ok(leaf>220&&leaf>root&&root>edge&&edge>0);
+});
+
 test('the lake reuses one tinted bed while reflections, dawn, dusk and ice stay live',()=>{
  const s=F.create(10000,18);
  admin.run(F,s,'area','lakeshore',true);

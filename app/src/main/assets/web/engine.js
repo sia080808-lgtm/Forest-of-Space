@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.191', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.192', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -440,7 +440,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  const transfers=[];for(const p of s.individuals)p.harvestTick=0;Social.collect(s,held,Env.precipitation(s,'rain'),Env.area);Social.nest(s,held,Env.precipitation(s,'rain'));
  const rainIntensity=Env.precipitation(s,'rain');
  for(const p of s.patches){
-  /* 1.3.191: 가림 비율은 내리는 비와 눈에만 곱해진다(아래 redirected, Env.water의 roof). 비도 눈도 없는 틱에는
+  /* 1.3.192: 가림 비율은 내리는 비와 눈에만 곱해진다(아래 redirected, Env.water의 roof). 비도 눈도 없는 틱에는
      어떤 값이든 결과가 같으므로 구역마다 144점을 다시 재지 않는다 — 맑은 날 틱 시간의 15%가 여기였다. */
   const rain=W.patchRain(p,rainIntensity),cover=rain>0||Env.precipitation(s,'snow')>0?W.rainFraction(s,p):0,weatherWater=Env.water(s,p,cover);
   // Movable leaf canopy physically shields patches within its radius; intercepted water
@@ -2392,7 +2392,7 @@ function welcomeNeolbi(s){
  s.individuals.push(p);for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])p[k]=0;p.wetRecovery=p.leafRecovery=false;delete p.weatherExposure;delete p.protectedBy;event(s,'welcome','엘레판이 숲에 찾아왔어요. 친구 목록에서 정원에 들일 수 있어요.',{individual:id,arrivalWater:35});return true;
 }
 
-/* 1.3.191: 틱마다 상태 전체를 JSON 글자로 바꿨다가 되읽어 복제했다. 상태의 대부분은 소수라서 글자로 쓰고 읽는 데
+/* 1.3.192: 틱마다 상태 전체를 JSON 글자로 바꿨다가 되읽어 복제했다. 상태의 대부분은 소수라서 글자로 쓰고 읽는 데
    시간이 다 갔다(친구 16명 숲에서 틱 시간의 12%). 값을 바로 옮겨 담되 JSON 왕복과 결과가 같게 한다: undefined·함수·
    심벌은 객체에서 빠지고 배열에서는 null, NaN·무한대는 null, -0은 0, toJSON이 있는 값은 그 규칙대로. */
 function tickClone(x){

@@ -1502,12 +1502,14 @@ return Object.freeze({
      return paths
    })
   }
+  const bankWidth=235,bankHeight=186,bankSidePad=72,bankFootPad=24
   function bank(){
-   return grasses??=sheet(235,186,q=>{
+   return grasses??=sheet(bankWidth+2*bankSidePad,bankHeight+bankFootPad,q=>{
+     q.translate(bankSidePad,0)
      const tuft=(x,w,k)=>{
        for(let j=0;j<21;j++){
         const u=j/21,r=seed(j+k),l=(156-57*u)*(1-seed(j*k+2)*.65),dx=24+65*r,X=x+w*u
-        q.save();q.translate(X,193);q.rotate(-.48+u*.85-.3*seed(j+11))
+        q.save();q.translate(X,187+12*seed(j+k*3));q.rotate(-.48+u*.85-.3*seed(j+11))
         const g=q.createLinearGradient(0,0,0,-l)
         g.addColorStop(0,'#0c2534');g.addColorStop(.72,r>.52?'#234b4c':'#173e44');g.addColorStop(1,r>.32?'#578067':'#456752')
         q.fillStyle=g;q.beginPath();q.moveTo(-5,0);q.quadraticCurveTo(-1,-.79*l,dx,-l);q.quadraticCurveTo(9,-l*.83,3,0);q.fill()
@@ -1515,6 +1517,11 @@ return Object.freeze({
        }
      }
      tuft(7,83,16);tuft(9,111,55)
+     // Let the staggered roots blend into the bank inside the cached texture.
+     const fade=q.createLinearGradient(0,165,0,201)
+     fade.addColorStop(0,'#fff');fade.addColorStop(.48,'#fffc');fade.addColorStop(.76,'#fff5');fade.addColorStop(1,'#fff0')
+     q.globalCompositeOperation='destination-in';q.fillStyle=fade
+     q.fillRect(-bankSidePad,0,bankWidth+2*bankSidePad,bankHeight+bankFootPad)
    })
   }
   function paddle(){
@@ -1759,8 +1766,10 @@ return Object.freeze({
   function reed(sc,c,s,cal,height,p){
    const weight=summer(cal)
    if(!weight||sc.camera.overview||sc.camera.z<.68||sc.editing||!afloat(s))return
+   const widthScale=height*.84/bankWidth,heightScale=height*.67/bankHeight
    c.save();c.globalAlpha*=weight*.63
-   c.drawImage(bank(),-height*.47,-height*.66,height*.84,height*.67);c.restore()
+   c.drawImage(bank(),-height*.47-bankSidePad*widthScale,-height*.66,
+     (bankWidth+2*bankSidePad)*widthScale,(bankHeight+bankFootPad)*heightScale);c.restore()
   }
   function pad(sc,c,s,l,t,hash,w){
    if(sc.camera.overview||sc.camera.z<.62||!visible(sc,l,w*sc.camera.scale*.53)||!afloat(s))return
