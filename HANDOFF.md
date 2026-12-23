@@ -42,6 +42,8 @@
 
 **정하지 않은 것**: ②는 균형에 닿는 변경이다. 기운 조건을 남기는 안(엘레판만 풀림)이나 낫는 속도를 줄이는 안도 가능하다 — `engine.js`의 그 한 줄이다.
 
+**병합·릴리스**: [PR #417](https://github.com/sia080808-lgtm/Forest-of-Space/pull/417) main 병합 `43b2d1c997fcbe0723142b71f829f5c601c69e3f`(사용자 "ㄱㄱ"). PR의 첫 검사가 도는 사이 Codex의 v1.3.183(#416)이 먼저 병합돼, main을 합치고(충돌 없음) v1.3.184 / versionCode 370으로 올린 뒤 전체 1,448개와 UI 검사를 다시 돌렸다. head `ec9deb1` 기준 simulation·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 이미 main에 있어 새 경고로 잡히지 않았을 뿐 그대로 열려 있다. main에서 android-release·분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 해시까지 같다(`e3e152df`). 릴리스 v1.3.184 `Forest-of-Space-1.3.184.apk` 92,696,982 bytes, SHA-256 `0b8bdce47f561b766315f41a54a596ad650fb75cbb365e2f12aaf2c39e654781` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.184, APK 안 `engine.js`의 `VERSION='1.3.184'`와 `p.nutrition>=fit.lo`, `spatial.js`의 `stonesTaken`, `waterway.js`의 `stepsTaken`이 있고 dex에 `LambdaMetafactory` 없음. Android 실기기 미검증.
+
 ---
 
 # 2026-12-23 · v1.3.182 바탕화면에서 벌려 들어갈 때 중간에 아무것도 끼지 않게 (테스트 빌드)
