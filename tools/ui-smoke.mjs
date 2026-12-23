@@ -415,7 +415,12 @@ pointer(canvas,'pointerdown',140,350);pointer(canvas,'pointerdown',260,350,2,fal
 let pet=win.document.querySelector('[data-pet]');pointer(pet,'pointerdown',210,500);await new Promise(r=>setTimeout(r,380));assert.equal(carry.held,saved.individuals[0].id);wp('pointerdown',{x:.7,y:.65},2);assert.equal(carry.session,null,'second finger cancels held plant');wp('pointerup',{x:.7,y:.65},2);pointer(canvas,'pointerup',210,500);assert.equal(saved.individuals[0].x,.5);
 // Actual held release uses inverse camera transform and commits once.
 pet=win.document.querySelector('[data-pet]');pointer(pet,'pointerdown',210,500);await new Promise(r=>setTimeout(r,380));assert.ok(carry.held);wp('pointermove',{x:.6,y:.65});const target={...carry.session.result};wp('pointerup',{x:.6,y:.65});assert.ok(target.ok);assert.equal(saved.individuals[0].x,target.x);assert.equal(saved.individuals[0].y,target.y);assert.equal(carry.session,null);
-click('#settings');assert.equal(win.document.querySelectorAll('[data-volume]').length,4);const range=win.document.querySelector('[data-volume="music"]');range.value='12';range.dispatchEvent(new win.Event('change',{bubbles:true}));assert.equal(saved.settings.audio.music,.12);
+click('#settings');click('[data-section="sound"]');assert.equal(win.document.querySelectorAll('[data-volume]').length,4);const range=win.document.querySelector('[data-volume="music"]');range.value='12';range.dispatchEvent(new win.Event('change',{bubbles:true}));assert.equal(saved.settings.audio.music,.12);
+range.value='78';range.dispatchEvent(new win.Event('input',{bubbles:true}));
+assert.equal(range.previousElementSibling.value,'78%');
+failed=true;range.dispatchEvent(new win.Event('change',{bubbles:true}));failed=false;
+assert.equal(range.value,'12');assert.equal(range.previousElementSibling.value,'12%');
+assert.equal(saved.settings.audio.music,.12);
 click('[data-tab="world"]');const originalScale=scene.camera.scale,originalCanvas={width:canvas.width,height:canvas.height};openOwnedEditor();assert.equal(scene.camera.scale,originalScale);assert.equal(canvas.width,originalCanvas.width);assert.equal(canvas.height,originalCanvas.height);assert.equal(win.document.getElementById('editor').hidden,false);click('[data-action="fold-editor"]');assert.ok(win.document.getElementById('editor').classList.contains('folded'));click('[data-action="cancel-layout"]');
 win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume();assert.equal(saved.offline,null);
 // Inspector UI isolation, manual frame, exit and pause lifecycle.
@@ -1420,11 +1425,67 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: back and cancel both clear the expansion preview without committing');
 }
 // 1.2.0 설정 화면·관리자 모드: grouped settings, the admin switch, the panel over the world, real actions saved, reset behind a dialog
-{click('#settings');const caps=[...win.document.querySelectorAll('#page .st-cap')].map(h=>h.textContent);assert.deepEqual(caps,['화면','소리','숲의 기후','기록','더 보기']);
+{click('#settings');const caps=[...win.document.querySelectorAll('#page .st-cap')].map(h=>h.textContent);assert.deepEqual(caps,['앱 환경','숲과 친구들','기록과 관리']);
  assert.equal(win.document.querySelector('[data-action="facility-home"]'),null,'no shelter row in settings');
+
+ const settingsRow=k=>'[data-section="'+k+'"]';
+ const settingsBack=()=>click('[data-action="settings-back"]');
+ const headings=()=>win.document.querySelector('#page h2').textContent;
+ assert.equal(headings(),'설정');
+ assert.equal(win.document.activeElement,win.document.querySelector('#page h2'));
+ assert.deepEqual([...win.document.querySelectorAll('#page [data-section]')].map(b=>b.dataset.section),['screen','sound','friends','climate','backup']);
+ assert.equal(win.document.querySelector('[data-action="new-forest"]'),null);
+ assert.equal(win.document.querySelector('[data-volume]'),null);
+ click(settingsRow('friends'));
+ const on=getState().settings.showName;
+ click('[data-toggle="showName"]');assert.equal(saved.settings.showName,!on);
+ assert.equal(headings(),'친구 표시와 안내');
+ click('[data-toggle="showName"]');assert.equal(saved.settings.showName,on);
+ assert.equal(win.RidleyApp.back(),true);assert.equal(headings(),'설정');
+ click(settingsRow('screen'));
+ assert.equal(win.document.querySelector('[data-toggle="showName"]'),null);
+ const selectedMode=()=>win.document.querySelector('[data-action="theme-set"][aria-checked="true"]');
+ const initialMode=selectedMode().dataset.v;
+ selectedMode().focus();
+ for(const key of ['ArrowRight','ArrowLeft']){
+  selectedMode().dispatchEvent(new win.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+  assert.equal(win.document.activeElement,selectedMode());
+  assert.equal(saved.settings.theme,selectedMode().dataset.v);
+ }
+ assert.equal(selectedMode().dataset.v,initialMode);
  click('[data-action="theme-set"][data-v="night"]');assert.equal(saved.settings.theme,'night');click('[data-action="theme-set"][data-v="day"]');assert.equal(saved.settings.theme,'day');assert.equal(win.document.querySelector('[data-action="theme-set"][data-v="auto"]'),null,'only light and dark modes');
+ settingsBack();assert.match(win.document.querySelector(settingsRow('screen')).textContent,/라이트/);
+ click(settingsRow('climate'));
  getState().individuals[0].first.drink=true;
  click('[data-action="climate-set"][data-v="C04"]');assert.equal(saved.environment.climateMode,'fixed');click('[data-action="climate-set"][data-v="season"]');assert.equal(saved.environment.climateMode,undefined);
+ settingsBack();assert.equal(headings(),'설정');
+ win.RidleyApp.back();assert.equal(win.document.getElementById('world').hidden,false);
+ // Only the Android shell exposes wallpaper framing. Both exit routes go back
+ // to its settings, and the next visit from the gear starts on the list.
+ win.RidleyNative.wallpaper=()=>{};
+ click('#settings');click(settingsRow('wall'));
+ const sharp='[data-action="wall-sharp"]';
+ assert.equal(win.document.querySelector(sharp).getAttribute('aria-checked'),'false');
+ click(sharp);
+ assert.equal(win.document.querySelector(sharp).getAttribute('aria-checked'),'true');
+ const loaded=scene.ready;
+ scene.ready=false;
+ click('[data-action="wall-frame"]');
+ assert.match(win.document.getElementById('toast').textContent,/숲을 불러오고 있어요/);
+ assert.equal(headings(),'바탕화면');
+ scene.ready=loaded;
+ for(const exit of [()=>win.RidleyApp.back(),()=>click('[data-action="wall-frame-cancel"]')]){
+  click('[data-action="wall-frame"]');
+  assert.equal(win.document.getElementById('wall-frame').hidden,false);
+  exit();
+  assert.equal(headings(),'바탕화면');
+  assert.equal(win.document.getElementById('wall-frame').hidden,true);
+  assert.equal(win.document.querySelector(sharp).getAttribute('aria-checked'),'true');
+ }
+ click(sharp);
+ assert.equal(win.document.querySelector(sharp).getAttribute('aria-checked'),'false');
+ settingsBack();assert.equal(headings(),'설정');
+ win.RidleyApp.back();delete win.RidleyNative.wallpaper;
  adminPanel('time');const panel=win.document.getElementById('admin-panel');assert.equal(panel.hidden,false);assert.equal(panel.querySelectorAll('.adm-tab').length,10);
  const t0=getState().worldTick,run=args=>{const b=[...panel.querySelectorAll('[data-action="admin-run"]')].find(x=>x.dataset.args===JSON.stringify(args));assert.ok(b,'button '+args);b.click();};
  run(['time','night']);assert.ok(getState().worldTick>t0);assert.equal(((saved.worldTick%1200)+1200)%1200,1000);
@@ -2392,7 +2453,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.match(card('bosong').querySelector('.recruit-readiness').textContent,/부족함/);
  assert.match(card('bosong').querySelector('.recruit-conditions').textContent,/쉼터 밖의 마른 자리.*필요/);
  assert.match(card('maria').querySelector('.recruit-readiness').textContent,/지역 잠김/);
- click('#settings');
+ click('#settings');click('[data-section="backup"]');
  const activeId=getState().deviceId;
  const start='[data-action="new-forest"]',confirm='[data-dialog="1"]';
  click(start);click('[data-dialog="0"]');
@@ -2420,7 +2481,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(getState().firstDay.starter.species,null);
  assert.deepEqual(Array.from(getState().patches,p=>p.id),['shelter']);
  assert.equal(F.Sunlight.balance(getState()),0);
- click('#settings');
+ click('#settings');click('[data-section="backup"]');
  const successfulSlot=saved.restartBackupSlot,newId=saved.deviceId;
  failed=true;
  click(start);click(confirm);click('[data-dialog="0"]');
