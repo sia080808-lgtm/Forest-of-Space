@@ -643,6 +643,7 @@ class ForestScene {
   const s=this.state(),T=Forest.Trees,art=globalThis.ForestSeasonArt;
   const style=(key,fallback)=>art&&Number.isFinite(cal.into)?art.style(cal,key):fallback;
   this.drawSeasonSoil(c,w,h,s,trees,view,art,cal);
+  this.drawWornGrass(c,w,h,s,view,cal);
   const winter=seasonAmount(cal,'winter'),spring=seasonAmount(cal,'spring'),autumn=seasonAmount(cal,'autumn');
   this.snowPrintFrost=.48*winter;
   if(winter||cal.id==='spring'){
@@ -4243,6 +4244,56 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    this.paintSilvergrass(c,plant,art,width,height,sway,w,h);
   c.restore();
  }
+ // Stable, translucent pigment on the paper, beneath leaves and snow. Nothing is
+ // traced between samples, so a turn or a gap in the route never makes a stripe.
+ drawWornGrass(c,w,h,s,view,cal){
+  if(!s.wornGrass?.length||this.editing||this.inspector||this.streamPreview?.active||s.previewTime){
+   this.wearFrame=null;return;
+  }
+  let frame=this.wearFrame;
+  if(frame?.rows!==s.wornGrass||frame.tick!==s.worldTick||frame.layout!==s.layoutRevision){
+   const spots=Forest.PlaceMemories.wornSpots(s),flatten=new Map();
+   for(const q of spots){
+    const seed=q.x*307+q.y*623;
+    q.size=.163+.014*Math.sin(seed);
+    q.brush=Math.floor(Math.abs(seed))%4;
+    q.aspect=.89+.14*Math.cos(seed*1.4);
+    FOOTPATH_GRASS.forEach(([x,y],i)=>{
+     const d=((x-q.x)**2+2.56*(y-q.y)**2)/.064**2;
+     if(d<1)flatten.set(i,Math.max(flatten.get(i)||0,(1-d)*q.strength));
+    });
+   }
+   frame=this.wearFrame={rows:s.wornGrass,tick:s.worldTick,layout:s.layoutRevision,spots,flatten};
+  }
+  if(!frame.spots.length)return;
+  this.grassWash??=Array.from({length:4},(_,seed)=>{
+   const brush=ForestEffects.canvas(96,96),ink=brush.getContext('2d');
+   const dab=(x,y,r,rgb,a)=>{
+    const g=ink.createRadialGradient(x,y,0,x,y,r);
+    for(const [f,n] of [[0,1],[.32,.81],[.62,.32],[.85,.04],[1,0]])g.addColorStop(f,'rgba('+rgb+','+n*a+')');
+    ink.fillStyle=g;ink.fillRect(0,0,96,96);
+   };
+   dab(48,48,48,'196,163,112',.69);
+   dab(38,52,27,'173,139,91',.34);
+   dab(58,41,24,'229,191,140',.46);
+   // Sparse grains of earth. Bake once, never advance the simulation's random streams.
+   for(let i=0;i<54;i++){
+    const angle=i*2.4+seed,r=33*Math.sqrt((i*23+seed*7)%54/54);
+    dab(48+r*Math.cos(angle),48+r*Math.sin(angle),1.3+(i%5)*.47,
+     i%3?'136,104,68':'251,231,189',.68*(1-r/48));
+   }
+   return brush;
+  });
+  c.save();
+  const opacity=c.globalAlpha*.25*(1-seasonAmount(cal,'winter'));
+  for(const q of frame.spots){
+   if(!overlapsView(view,q.x-.09,q.y-.06,q.x+.09,q.y+.06))continue;
+   const width=q.size*w,height=q.size*q.aspect*h/1.6;
+   c.globalAlpha=opacity*q.strength;
+   c.drawImage(this.grassWash[q.brush],q.x*w-width/2,q.y*h-height/2,width,height);
+  }
+  c.restore();
+ }
  drawFootpathGrass(c,s,view){
   if(s.mode!=='game'||!this.assets.fern4)return;
   const fixed=s.settings.reducedMotion||this.inspector||this.editing;
@@ -4255,7 +4306,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(!overlapsView(view,x-.07,y-.08,x+.07,y+.02))continue;
    const name='fern'+fern,art=this.assets[name];
    if(!art)continue;
-   let bend=0,pressure=0;
+   let bend=0,pressure=this.wearFrame?.flatten.get(i)??0;
    for(const hit of touches?.get(i)??[]){
     const age=this.phase-hit.start;
     if(hit.id===this.carry?.id||age<0||age>=GRASS_RECOVERY)continue;
