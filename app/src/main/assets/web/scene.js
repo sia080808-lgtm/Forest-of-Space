@@ -6146,6 +6146,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     // The cached daytime paper stores the bank and water, never the solar reflection.
     if(!ice&&(!regular||lakePaper&&Forest.Environment.solar(s).direct>.008))this.drawLakeLight(c,w,h,s,false,floor);
     if(!ice)globalThis.ForestRegionalArt?.lake?.ground(this,c,w,h,s,cal,view,!!lakePaper);
+    if(!ice&&overlapsView(view,1.5,.1,3,.88)){
+     const fraction=Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
+     ForestEffects.lakeSky(c,Forest.World.lakeSky(s),w,h,fraction,s.settings.reducedMotion);
+    }
     const inView=q=>overlapsView(view,q.x-.12,q.y-.10,q.x+.12,q.y+.07);
     if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,false,ForestEffects.canvas);
     const frogs=ice?null:this.lakeFrogs(s,w,h,view);
@@ -7008,7 +7012,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    let photoOnRock=false;{const V=typeof ForestVitals!=='undefined'?ForestVitals:null;if(V&&p!==guest&&s.mode==='game'){const g=V.photoGrade(s,p,Forest.light(s,p),Forest.Shelter.inside(s,p));
     // on the rock: 볕 쬐기 only when the rock warms it (a cold day), 슈퍼 광합성 (big motes) whenever it photosynthesises there
     if(kind==='rest'&&V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask?.object)>0){photoOnRock=!!g&&g!=='dark';kind=V.isCold(s,p)?'bask':photoOnRock?'photo':'rest';}
-    else if(kind==='idle'&&!crossingLook&&!(strollPose?.pose==='look'&&(p.stroll?.south||strollPose.place==='shore'||strollPose.place==='creek'||strollPose.place==='wind-meadow'))&&(g==='good'||g==='near'||g==='strong'&&motion?.photosynthesizing)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.hangout&&!motion.distance)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
+    else if(kind==='idle'&&!crossingLook&&!(strollPose?.pose==='look'&&(p.stroll?.ordinaryDistance!==undefined||p.stroll?.south||strollPose.place==='shore'||strollPose.place==='creek'||strollPose.place==='wind-meadow'))&&(g==='good'||g==='near'||g==='strong'&&motion?.photosynthesizing)&&!(p.species==='superbum'&&p.harvestTick>0)&&!(motion?.hangout&&!motion.distance)&&!(motion?.distance>0&&fraction<1))kind='photo';}(this.photoOnRock??={})[p.id]=photoOnRock;}
    if(placement.pose)kind=placement.pose;
    const friendship=moment?moment.friendship?.[p.id]:globalThis.ForestFriendship?.pose(s,p);
    if(friendship?.face&&(p.species!=='madi'||Math.abs(travelDx)<=1e-6)){

@@ -13,7 +13,8 @@
 function sample(scene,elapsed){
  if(!Number.isFinite(elapsed)||elapsed<=0||elapsed>.25)return;
  const q=scene.regionalTiming??={count:0,slow:0,healthy:0};
- if(elapsed>.046)q.slow++;
+ // A deliberately slower wallpaper cadence is not a missed frame.
+ if(elapsed>Math.max(.046,((scene.frameGap||0)+13)/1000))q.slow++;
  if(++q.count<36)return;
  if(q.slow>=12){scene.regionalLite=true;q.healthy=0;}
  else if(q.slow<=3){

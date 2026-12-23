@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.182', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.183', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -677,6 +677,30 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const text=PlaceMemories.creekMeeting(s,id,a,b);
   event(s,'favorite-place',text,{individual:a.id,viewPoint:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}});
  });
+ return s;
+}
+// A wallpaper note describes an actual motion, never an observation or a reward.
+// Keep three small records in the same save that the visible surface hands back.
+function wallpaperActivity(p,tick){
+ const m=p.motion;
+ if(!p.active||p.mounted||m?.tick!==tick)return;
+ if(m.kind==='drink'&&m.water>0)return 'drink';
+ if(p.stroll&&p.action==='wander'&&m.distance>0&&!m.passageYield&&(m.kind==='walk'||m.kind==='slow'))return 'walk';
+ if(m.photosynthesizing)return 'sun';
+ if(m.kind==='sleep'||m.kind==='rest'||m.kind==='groom')return m.kind;
+}
+function stepWallpaper(s,writable){
+ const before=s.worldTick,previous=writable&&s.individuals.map(p=>wallpaperActivity(p,before));
+ step(s,{visible:false,shelterCarry:true});
+ if(!writable||s.worldTick===before)return s;
+ for(const [index,p] of s.individuals.entries()){
+  const kind=wallpaperActivity(p,s.worldTick);
+  if(!kind||kind===previous[index])continue;
+  const notes=s.wallpaperNotes||[],same=n=>n.individual===p.id&&n.kind===kind;
+  if(notes.some(n=>same(n)&&s.worldTick-n.tick<60))continue;
+  const note={individual:p.id,kind,tick:s.worldTick,x:p.x,y:p.y,layout:s.layoutRevision};
+  s.wallpaperNotes=[note,...notes.filter(n=>!same(n))].slice(0,3);
+ }
  return s;
 }
 const PILLBUG={light:55,mossMoisture:35,creviceMoisture:40,mossDistance:.36,visit:240,cooldown:480,revisit:.45,nookRevisit:.60};
@@ -2075,6 +2099,11 @@ function valid(s){
  if(!s.settings||!['auto','day','night'].includes(s.settings.theme)||['reducedMotion','showName','showLevel','showState','showSpeech'].some(k=>typeof s.settings[k]!=='boolean')||['showFrame','showFriendSpeech'].some(k=>s.settings[k]!==undefined&&typeof s.settings[k]!=='boolean'))throw Error('설정 기록을 확인해 주세요.');
  if(!s.settings.audio||['master','music','environment','effects'].some(k=>!finite(s.settings.audio[k],0,1)))throw Error('소리 설정을 확인해 주세요.');
  if(!s.ledger||['rain','spring','evaporation','outflow','physiology'].some(k=>!finite(s.ledger[k]))||s.ledger.lake!=null&&!finite(s.ledger.lake)||s.ledger.starterWater!=null&&!finite(s.ledger.starterWater)||s.ledger.admin!=null&&!Number.isFinite(s.ledger.admin))throw Error('물 원장이 올바르지 않아요.');
+ if(s.wallpaperNotes!==undefined&&(!Array.isArray(s.wallpaperNotes)||s.wallpaperNotes.length>3||
+  s.wallpaperNotes.some(n=>!n||!Number.isSafeInteger(n.tick)||n.tick<0||n.tick>s.worldTick||
+   !Number.isSafeInteger(n.layout)||n.layout<0||typeof n.individual!=='string'||!/^[-A-Za-z0-9_]{1,100}$/.test(n.individual)||
+   !['drink','walk','sun','sleep','rest','groom'].includes(n.kind)||!Number.isFinite(n.x)||!Number.isFinite(n.y))))
+  throw Error('바탕화면의 생활 기록을 확인해 주세요.');
  if(!Array.isArray(s.events)||s.events.length>256||s.events.some(e=>typeof e.text!=='string'||!finite(e.tick))||!s.discoveries||Object.values(s.discoveries).some(d=>typeof d.text!=='string'||!finite(d.tick)))throw Error('관찰 기록이 올바르지 않아요.');
  if(!s.neighbor||!['none','trace','visiting'].includes(s.neighbor.stage)||['validSeconds','visitSeconds','absentSeconds','cooldown','visits'].some(k=>!finite(s.neighbor[k]))||
   s.neighbor.site!==undefined&&!['crevice-2','crevice-3'].includes(s.neighbor.site))throw Error('작은 이웃 기록을 확인해 주세요.');
@@ -2347,5 +2376,5 @@ function transaction(s,change,write){
  if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');
  return next;
 }
-return {MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,restoreSpot,validateRestore,objectDrafts};
+return {MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,restoreSpot,validateRestore,objectDrafts};
 });

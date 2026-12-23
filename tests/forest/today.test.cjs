@@ -211,3 +211,47 @@ test('today links current bamboo resting and drinking to the friend only while t
  s.worldTick++;
  a.equal(Today.collect(s).now,null);
 });
+
+test('바탕화면에서 실제로 물을 마신 장면만 한 번 남기고 보상·관찰·일반 기록을 바꾸지 않는다',()=>{
+ const s=F.create(0,33);s.started=true;
+ const preview=F.clone(s),game=F.clone(s);
+ for(let i=0;i<25;i++){
+  F.stepWallpaper(s,true);F.stepWallpaper(preview,false);
+  F.step(game,{visible:false,shelterCarry:true});
+ }
+ const {wallpaperNotes,...rest}=s;
+ a.deepEqual(rest,game);a.deepEqual(preview,game);
+ a.equal(wallpaperNotes.length,1);
+ const note=wallpaperNotes[0];
+ a.equal(note.kind,'drink');a.ok(note.tick<25);
+ const loaded=F.migrate(JSON.parse(JSON.stringify(s))),row=Today.collect(loaded).wallpaper[0];
+ a.match(row.text,/리들리가 물을 마셨어요/);
+ a.deepEqual(row.target,{point:{x:note.x,y:note.y}});
+ a.deepEqual(Today.collect(loaded).history,Today.collect(game).history);
+ loaded.layoutRevision++;
+ a.deepEqual(Today.collect(loaded).wallpaper[0].target,{individual:note.individual});
+ loaded.worldTick+=F.Environment.DAY_SECONDS;
+ a.match(Today.collect(loaded).wallpaper[0].label,/^어제 /);
+ loaded.worldTick+=2*F.Environment.DAY_SECONDS;
+ a.deepEqual(Today.collect(loaded).wallpaper,[]);
+ F.pause(s);const frozen=F.clone(s);F.stepWallpaper(s,true);a.deepEqual(s,frozen);
+});
+
+test('바탕화면의 산책은 걸어간 위치로 연결하고 최근 세 건까지만 저장한다',()=>{
+ const s=F.create(0,33);s.started=true;
+ const p=s.individuals[0];
+ Object.assign(p,{B:60,Q:10,energy:100,nutrition:65,action:'wander',nextObjectChoice:25,
+  stroll:{x:.65,y:.35,layout:s.layoutRevision,since:0,deadline:25,linger:10}});
+ s.wallpaperNotes=['sun','sleep','rest'].map(kind=>({kind,individual:p.id,tick:0,x:p.x,y:p.y,layout:0}));
+ F.stepWallpaper(s,true);
+ a.ok(p.motion.distance>0);
+ const notes=Today.collect(s).wallpaper;
+ a.equal(notes.length,3);a.match(notes[0].text,/산책/);
+ a.deepEqual(notes[0].target,{point:{x:p.x,y:p.y}});
+ a.notEqual(p.x,p.stroll.x);
+ F.valid(s);
+ const invalid=note=>({...s,wallpaperNotes:[{...s.wallpaperNotes[0],...note}]});
+ for(const change of [{x:Infinity},{individual:'"<test>'},{kind:'seen'},{tick:s.worldTick+1}])
+  a.throws(()=>F.valid(invalid(change)),/바탕화면/);
+ a.throws(()=>F.valid({...s,wallpaperNotes:[...s.wallpaperNotes,s.wallpaperNotes[0]]}),/바탕화면/);
+});

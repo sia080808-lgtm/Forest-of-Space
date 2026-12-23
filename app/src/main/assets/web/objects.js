@@ -1943,7 +1943,7 @@ function strollTarget(s,p,rng){const W=dep('world'),Space=dep('spatial'),b=W.acc
  // the far east end of the lake, far from every object, and each later choice then searched very long paths.
  const R=STROLL.reach,X0=Math.max(b.x0,p.x-R),X1=Math.min(b.x1,p.x+R),Y0=Math.max(b.y0,p.y-R),Y1=Math.min(b.y1,p.y+R);
  for(let i=0;i<8;i++){const q={x:X0+(X1-X0)*rng(s,'behavior'),y:Y0+(Y1-Y0)*rng(s,'behavior')};const outer=q.x<G.x0+.05||q.x>G.x1-.05||q.y<G.y0+.05||q.y>G.y1-.05;
-  if(i<6&&!outer||Math.hypot(q.x-p.x,q.y-p.y)<STROLL.min)continue;if(Space.walkable(s,q,p.id))return q;}return null;}
+  if(i<6&&!outer||Math.hypot(q.x-p.x,q.y-p.y)<STROLL.min)continue;if(Space.walkable(s,q,p.id))return {...q,ordinaryDistance:0};}return null;}
 // 0.8.7 산책 동작 (user: "산책할 때 가벼운 모션들 먼저"): while it lingers at the walk's end the friend looks around (turning
 // this way and that), bends to smell the grass, sits down for a little while and gets up again before walking on. Pure
 // function of the stroll record and the clock: the scene draws it and the card text follows it; no state or RNG changes.
@@ -2006,6 +2006,18 @@ function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null
  if(r.south){
   if(place==='meadow'&&L>=15&&e>=4)return {pose:'sit',meadow:true};
   return {pose:'look',face:Math.floor(e/1.9)%2?-1:1};
+ }
+ if(r.ordinaryDistance!==undefined){
+  // Keep the departure clock, interruptions and physics untouched. Meet the
+  // morning with a longer look or sniff and settle sooner toward sunset.
+  const style=dep('traits').walkStyle(p);
+  const phase=dep('environment').timeKey({worldTick:r.arrivedAt});
+  const stretch=phase==='morning'?1.5:phase==='dusk'?-1.5:0;
+  const look=style==='look'?Math.max(6,L-4+stretch):style==='sit'?1.5:2.5;
+  const sniff=style==='look'?0:style==='sit'?2+stretch/2:5.5+stretch;
+  if(e<look)return {pose:'look',face:Math.floor(e/1.5)%2?1:-1};
+  if(e<Math.min(L-2,look+sniff))return {pose:'sniff'};
+  return {pose:'sit'};
  }
  if(e<4)return {pose:'look',face:Math.floor(e/1.3)%2?1:-1};if(e<6.5)return {pose:'sniff'};if(e>=sit)return {pose:'sit'};
  return {pose:'look',face:Math.floor(e/1.8)%2?-1:1};}
@@ -2155,6 +2167,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   }
   const bounds=t.stormLog?Bamboo.stormPathBounds(Bamboo.stormLogs(s)):undefined;
   const m=Space.travel(s,p,t.archWalk?t:goal,t.areaVisit?7:0,bounds,pace,t.archWalk?.via);
+  if(t.ordinaryDistance!==undefined)t.ordinaryDistance+=m.distance;
   if(m.distance>0)t.stalled=0;else if(!m.arrived)t.stalled=(t.stalled||0)+1;
   if(m.arrived&&t.archWalk){
    const walk=t.archWalk;
@@ -2224,6 +2237,11 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
    delete p.stroll;delete p.walkPlan;p.nextObjectChoice=s.worldTick;p.action='wander';
    const step=bank&&dep('spatial').stepDirectly(s,p,bank);
    return step?{...step,arrived:false,decorStepOff:Creek.SEAT_LIFT}:null;
+  }
+  if(t.ordinaryDistance>0&&Math.hypot(p.x-t.x,p.y-t.y)<.015){
+   const phase=dep('environment').timeKey({worldTick:t.since});
+   const row={phase,distance:t.ordinaryDistance,stay:t.linger};
+   p.recentWalks=[...(p.recentWalks||[]),row].slice(-dep('traits').WALK_LIMIT);
   }
   if(t.meadowVisit)p.lastMeadowVisit=t.meadowVisit;
   if(t.creek)Creek.rememberRest(s,p,t.creek);
@@ -3230,6 +3248,12 @@ function validate(s){
       task.stairSeatedAt<task.since||task.stairSeatedAt>s.worldTick))
    throw Error('고성 계단에서 함께 쉬는 기록을 확인해 주세요.');
   const stroll=p.stroll,regular=p.meadowShelter;
+  const walks=p.recentWalks;
+  if(stroll?.ordinaryDistance!==undefined&&!f(stroll.ordinaryDistance)||
+    walks!==undefined&&(!Array.isArray(walks)||walks.length>dep('traits').WALK_LIMIT||
+    walks.some(row=>!row||typeof row.phase!=='string'||!Object.hasOwn(dep('traits').WALK_PHASES,row.phase)||
+     !f(row.distance)||row.distance<=0||!Number.isInteger(row.stay)||!f(row.stay,60)||row.stay<=0)))
+   throw Error('산책 습관 기록을 확인해 주세요.');
   const leisure=stroll?.decorReason==='leisure';
   if(stroll?.decorSeat!==undefined&&(!Decor.spec(stroll.decorSeat)||
     !(leisure?meadowStoneSeat(Decor.typeOf(stroll.decorSeat)):REFUGE_REASONS.has(stroll.decorReason))||
