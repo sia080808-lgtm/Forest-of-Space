@@ -682,11 +682,11 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   if(visible&&p.motion.bambooBasin)bambooDecorStory(s,'basin',BambooDecor.basin(s,p.motion.bambooBasin),p);
   if(p.justDrank){
    delete p.justDrank;s.environment.tutorialDone=true;p.actionSeconds=0;
-   const snow=p.motion.springSnow;
+   const snow=p.motion.springSnow,lying=p.motion.snowAt&&Obj.nameOf(p.motion.snowAt);
    const bowl=p.motion.bambooBasin;
-   event(s,'drink',p.name+(bowl?' · 빗물 돌확에서 물을 마셨어요.':snow?' · 샘터에 남은 눈으로 수분을 보충했어요.':' · 스스로 샘터에서 물을 마셨어요.'),{individual:p.id});
+   event(s,'drink',p.name+(bowl?' · 빗물 돌확에서 물을 마셨어요.':lying?' · '+lying+'에 쌓인 눈으로 수분을 보충했어요.':snow?' · 샘터에 남은 눈으로 수분을 보충했어요.':' · 스스로 샘터에서 물을 마셨어요.'),{individual:p.id});
    if(!p.first.drink){p.first.drink=true;p.xp=Math.min(150,p.xp+2);}
-   discovery(s,'first-drink',bowl?'빗물 돌확에서 처음 물을 마셨어요.':snow?'샘터에서 처음 눈으로 수분을 보충했어요.':'샘터에서 처음 물을 마셨어요.',visible);
+   discovery(s,'first-drink',bowl?'빗물 돌확에서 처음 물을 마셨어요.':lying?'쌓인 눈으로 처음 수분을 보충했어요.':snow?'샘터에서 처음 눈으로 수분을 보충했어요.':'샘터에서 처음 물을 마셨어요.',visible);
   }
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';
  }

@@ -38,6 +38,13 @@ const quota=s=>seasonDaily(BASE_DAILY[level(s,'litter')-1]*leafScale(s),envSeaso
 const rates={rock:1,moss:2,shade:1.5,crevice:1,shelter:3};   // SRS v2.34: shelter 4 -> 3 (photosynthesis shares the work of 기운)
 const REST_ENERGY_LIMIT=80;
 const SPRING_USE=Object.freeze({drinkRate:10,splashRate:6,targetWater:50});
+// 1.3.186: where the snow lies deep, a friend the spring cannot serve eats it. The six things whose snow is stored
+// (rock, moss, litter place, shade plant, crevice, shelter roof) are samples of one snowfield: the whole ground is drawn
+// from their depth, so eating out of their store would bare the winter ground (tried: at half the store the white ground
+// turns paper-coloured). The snowfield is treated like the lake instead: it does not run down, and what is eaten is
+// entered as snow that came in (ledger.snow), so the water total still balances. It needs deep snow on that very thing.
+const GROUND_SNOW=Object.freeze({kinds:['rock','moss','litter','shade','crevice'],deep:.5,nearest:3});
+const snowLies=z=>!!z&&z.exposure>0&&(z.snowWater||0)>=12*z.exposure*GROUND_SNOW.deep;
 const springSip=p=>Math.min(SPRING_USE.drinkRate/60,Math.max(0,SPRING_USE.targetWater-p.B));
 function springDrinkSource(z,amount){
  if(z.water>eps&&z.water>=amount-eps)return 'water';
@@ -207,6 +214,7 @@ function effectsValid(s,p,t){
  if(t.reason==='stairsTogether'&&(!stairMorning(s,z)||!t.arrived&&!stairHost(s,t.stairCompanion)))return false;
  if(t.reason==='rainCompost')return a<50&&p.rainCompostEpoch!==s.weather.lastRainEpoch&&dep('litter').rainCompostReady(s,z);
  if(t.object==='shelter')return true;
+ if(t.kind==='snow')return snowLies(z)&&a<60;
  if(type==='moss')return (!isCopy(t.object)||t.reason!=='water'||z.S>=1||t.arrived)&&a<60&&dep('environment').precipitation(s,'rain')<.6&&p.burden<40&&!p.wetRecovery&&p.wet85Seconds<30&&!s.patches.some(z=>kindOf(z.id)!=='moss'&&z.W>1&&Math.hypot(p.x-z.x,p.y-z.y)<.06);
  if(t.kind==='drink'||t.kind==='edgeDrink')return !!springDrinkSource(z,springSip(p))&&a<60;
  if(t.kind==='splash')return z.water>=z.capacity*.2&&a<60&&p.energy>=30&&p.burden<40&&!p.wetRecovery;
@@ -2399,7 +2407,7 @@ function startObjectTask(s,p,next,rng,grade){
  p.objectTask={...next,serial,since:s.worldTick,grade,remaining:12+Math.floor(rng(s,'behavior')*(next.kind==='splash'?8:12)),
   stalled:0,deadline:s.worldTick+Math.max(10,Math.min(240,Math.ceil(next.travelSeconds)+10))};
  p.nextObjectChoice=s.worldTick+5;
- p.action=['drink','edgeDrink','rootDrink'].includes(next.kind)?'drink':
+ p.action=['drink','edgeDrink','rootDrink','snow'].includes(next.kind)?'drink':
   next.kind==='rest'||next.kind==='moss'?'rest':next.kind==='nutrition'?'feed':'play';
  p.target=next.object;p.drinkCycle=next.reason==='water';
 }
@@ -2541,7 +2549,10 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
     (MeadowPuddles.isId(p.stroll?.puddle)||remote&&current.reason==='water'&&!(p.guideTo?.until>s.worldTick))&&
     puddleDrink(s,p,current,null,true))return;
  const switchToLocalMeal=remote&&!danger&&!weatherCall&&current.kind==='nutrition'&&findLocalFood();
- if(valid&&!emergencyChange&&!danger&&!weatherCall&&!lookForMeal&&!switchToLocalMeal&&s.worldTick-(current.since??s.worldTick)<HOLD){if(['water','nutrition'].includes(current.reason)||current.reason==='energy'&&p.B>=lo-3&&p.nutrition>=lo-3){p.nextObjectChoice=s.worldTick+5;return;}}
+ // 1.3.186: a friend that came to the moss to drink and drank it dry kept "resting on the dry moss" for the rest of the
+ // five-minute hold, still thirsty, though it could drink elsewhere. A drink at a spent moss is no longer held.
+ const spent=valid&&current.reason==='water'&&current.arrived&&kindOf(current.object)==='moss'&&(patch(s,current.object)?.S||0)<=eps&&n.water;
+ if(valid&&!spent&&!emergencyChange&&!danger&&!weatherCall&&!lookForMeal&&!switchToLocalMeal&&s.worldTick-(current.since??s.worldTick)<HOLD){if(['water','nutrition'].includes(current.reason)||current.reason==='energy'&&p.B>=lo-3&&p.nutrition>=lo-3){p.nextObjectChoice=s.worldTick+5;return;}}
  if(valid&&current.object===Ruins.STEPS&&current.free&&!danger&&!weatherCall&&!Object.values(n).some(Boolean)){
   p.nextObjectChoice=s.worldTick+5;return;
  }
@@ -2566,7 +2577,8 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  // falls through to cover/warmth/rest and comes back when water arrives
  const hasMossWater=patchesOf(s,'moss').some(z=>z.S>=1),hasCreviceWater=patchesOf(s,'crevice').some(z=>z.W>0);
  const sp=nearestSpring(s,p);
- const canDrink=springs(s).some(z=>z.water>=1||(z.snowWater||0)>.01)||hasMossWater||hasCreviceWater;
+ const snowSpots=s.patches.filter(z=>GROUND_SNOW.kinds.includes(kindOf(z.id))&&snowLies(z));
+ const canDrink=springs(s).some(z=>z.water>=1||(z.snowWater||0)>.01)||hasMossWater||hasCreviceWater||snowSpots.length>0;
  // 0.6.28 plant side of the small-neighbour ecology: a friend with pests on its leaves tidies them more and seeks shade or
  // water (moist leaves slow spider mites), and avoids playing in litter where root-fly larvae live (it still feeds there
  // when nothing else has nutrient). Same RNG draws as before, so choices stay deterministic.
@@ -2752,6 +2764,24 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
   }
  }
  for(const d of definitions){const o=option(s,p,...d);options.push(o);if(d[3]&&!o.fail)break;}
+ // 1.3.186: a shallow spring (under a fifth full: every winter, when friends live on its packed snow) sends everyone to
+ // the dry rim, and the rim holds one friend. One drinker, one friend still walking there from across the forest, or one
+ // asleep on that spot kept up to seven thirsty friends ambling ("샘터 자리가 나길 기다리며") beside a spring heaped with
+ // snow. The rim still comes first; when it is taken, a friend uses the ordinary waterside spots, as it does when the
+ // spring is full. A friend keeping its roots dry (wet recovery, root burden) stays with the rim only.
+ if(wantsDrink&&!p.wetRecovery&&!(p.burden>=40))for(const o of [...options]){
+  if(o.kind!=='edgeDrink'||o.fail!=='capacity'||kindOf(o.object)!=='spring'||options.some(x=>x.object===o.object&&x.kind==='drink'))continue;
+  const shore=option(s,p,o.object,'drink','water');
+  options.push(shore.fail?shore:{...shore,shallow:true});
+ }
+ // 1.3.186: with the rim and the waterside both taken, or the spring eaten bare (measured: bare for half of a cold winter
+ // once fifteen friends share it), a thirsty friend goes to the nearest thing with deep snow on it and eats there.
+ if(wantsDrink&&definitions[0]?.[2]==='water'&&options.every(o=>o.fail)){
+  const far=z=>dep('spatial').distance(p,z);
+  for(const z of snowSpots.sort((a,b)=>far(a)-far(b)||a.id.localeCompare(b.id)).slice(0,GROUND_SNOW.nearest)){
+   const o=option(s,p,z.id,'snow','water');options.push(o);if(!o.fail)break;
+  }
+ }
  if(resident&&definitions[0]?.[2]==='water'&&options.every(o=>o.fail)){
   const meal=findLocalFood();
   if(meal)options.push(meal);
@@ -2761,7 +2791,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  const candidates=options.filter(o=>!o.fail);
  if(!definitions[0]?.[3])candidates.sort((a,b)=>Number(stocked(b))-Number(stocked(a))||b.score-a.score||a.object.localeCompare(b.object));
  let next=candidates[0];
- if(valid&&!emergencyChange&&next&&current.reason===next.reason&&!switchToLocalMeal&&!(lookForMeal&&stocked(next))&&
+ if(valid&&!spent&&!emergencyChange&&next&&current.reason===next.reason&&!switchToLocalMeal&&!(lookForMeal&&stocked(next))&&
    (s.worldTick-current.since<3||next.score<(current.score??-1e3)+15))next=null;
  if(!next&&valid&&!emergencyChange){p.nextObjectChoice=s.worldTick+5;return;}
  if(next){if(current?.object===next.object&&current.kind===next.kind&&valid){current.score=next.score;if(current.reason!==next.reason){current.reason=next.reason;current.free=next.free;current.grade=grade;}   /* 0.8.5: already at the same spot for another reason (a free visit to the shelter when the heavy rain starts) keeps the spot but takes the new reason */p.nextObjectChoice=s.worldTick+5;return;}
@@ -2964,6 +2994,13 @@ function receive(s,p,requests){
     if(p.B>=targetWater-eps)finishDrink();
    });
   }
+ }else if(t.kind==='snow'){
+  // Eaten where it lies, at the pace of a drink, and booked as snow that came in (see GROUND_SNOW).
+  const {targetWater}=SPRING_USE;
+  const finish=()=>{t.complete=true;p.drinkCycle=false;(p.objectNeeds??=needs(p)).water=false;p.justDrank=true;};
+  const n=p.B>=targetWater-eps||!snowLies(z)?0:springSip(p);
+  if(n>eps){s.ledger.snow+=n;p.B+=n;p.motion.water=n;p.motion.kind='drink';p.motion.springSnow=true;p.motion.snowAt=t.object;}
+  if(p.B>=targetWater-eps)finish();
  }else if(t.kind==='splash'){
   t.splashAt??=s.worldTick;
   recover('mood',2,80);p.energy=clamp(p.energy-1/60);p.motion.kind='splash';
@@ -3181,6 +3218,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  }
  if(t.reason==='welcomeShade')return '처음 살핀 잎 그늘에서 쉬고 있어요';
  if(t.reason==='rainCompost')return '비에 젖은 거름 곁에서 쉬고 있어요';
+ if(t.kind==='snow')return nameOf(t.object)+'에 쌓인 눈으로 수분을 보충하고 있어요';
  if(kindOf(t.object)==='moss')return (patch(s,t.object)?.S||0)<=eps?'이끼는 말랐지만 포근하게 쉬고 있어요':'포근한 이끼에서 놀며 천천히 쉬고 있어요';
  if(t.kind==='splash')return p.motion?.water>0?'샘터에서 물장구를 치며 물도 마시고 있어요':'샘터에서 살짝 물장구를 치고 있어요';
  return ({nutrition:nutritionLabel,litterPlay:'낙엽을 가지고 놀고 있어요',splash:'샘터에서 물장구를 치며 물도 마시고 있어요',drink:'물가에서 천천히 물을 마시고 있어요',edgeDrink:'마른 가장자리에서 물을 마시고 있어요',rootDrink:'바위틈에 남은 물기를 느끼고 있어요'})[t.kind]||nameOf(t.object)+'에서 쉬고 있어요';
@@ -3384,7 +3422,7 @@ function validate(s){
   if(at!==undefined&&(p.objectTask.kind!=='splash'||!Number.isSafeInteger(at)||at<0||at>s.worldTick))
    throw Error('물장구 기록을 확인해 주세요.');
  }
- for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','splash','litterPlay','nutrition'].includes(t.kind)||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
+ for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','snow','splash','litterPlay','nutrition'].includes(t.kind)||t.kind==='snow'&&!GROUND_SNOW.kinds.includes(kindOf(t.object))||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,litterCap,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,trackRoofMeeting,roofPairs,roofScene,SHELTER_SHARED,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,litterCap,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,GROUND_SNOW,snowLies,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,trackRoofMeeting,roofPairs,roofScene,SHELTER_SHARED,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
 });
