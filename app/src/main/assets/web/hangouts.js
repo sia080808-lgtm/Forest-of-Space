@@ -293,6 +293,86 @@ function preview(s,p){
  return offer(s,p);
 }
 
+// Only redirect an ordinary walk at departure. Neither partner waits or
+// reserves a place. If a direct line is blocked, keep the original walk.
+function beside(s,p,center){
+ if(!center||Space.distance(p,center)>Objects.STROLL.reach+.18||!World.areaContains(s,center))return;
+ const side=Math.sign(p.x-center.x)||1;
+ for(const [dx,dy] of [[.15*side,0],[-.15*side,0],[0,.10],[0,-.10]]){
+  const q={x:center.x+dx,y:center.y+dy},d=Space.distance(p,q);
+  if(d<.15||d>Objects.STROLL.reach||World.inWater(s,q)||World.inStream(s,q)||Space.onRock(s,q)||
+     !World.areaContains(s,q)||!outdoors(s,q)||!dry(Objects.groundAt(s,q))||
+     s.individuals.some(f=>f!==p&&f.active&&f.stroll&&Space.distance(f.stroll,q)<.12))continue;
+  if(Space.canStepDirectly(s,p,q))return q;
+ }
+}
+// A completed two-stage walk from the existing friendship system also
+// teaches a place. Keep just its latest stop and a saturated repetition count.
+function rememberCompany(s,a,b,stop){
+ const pair=s.objects.friendships?.[Objects.pairKey(a,b)];
+ if(!pair)return;
+ const last=pair.sharedWalk;
+ pair.sharedWalk={...point(stop),tick:s.worldTick,count:last&&s.worldTick-last.tick<3*Env.DAY_SECONDS?2:1};
+}
+function accompany(s,held,busy,rng,traits){
+ if(!s.objects.friendships||!s.individuals.some(p=>p.stroll?.since===s.worldTick&&p.stroll.ordinaryDistance===0))return;
+ const ready=p=>p.id!==held&&!busy.has(p.id)&&p.action==='wander'&&!p.objectTask&&
+  p.stroll?.ordinaryDistance!==undefined&&p.stroll.arrivedAt==null&&!p.stroll.board&&
+  !p.stroll.walkMate&&!p.stroll.learnedFrom&&!p.hangout?.visit&&p.firstLife?.phase!=='pending'&&comfortable(s,p);
+ for(const p of s.individuals){
+  const t=p.stroll;
+  if(t?.since!==s.worldTick||t.ordinaryDistance!==0||!ready(p))continue;
+  const walks=p.recentWalks??[],social=traits.persona(p).e;
+  const shared=q=>{
+   const pair=s.objects.friendships[Objects.pairKey(p,q)];
+   const last=pair?.sharedWalk;
+   const recent=last&&s.worldTick-last.tick<3*Env.DAY_SECONDS?last:null;
+   const samples=walks.filter(r=>r.walkMate===q.id);
+   return {friend:q,count:(recent?.count??0)+samples.length,stop:samples.at(-1)?.stop??recent};
+  };
+  const close=q=>q!==p&&q.active&&!q.mounted&&Objects.affinityTotal(s,p,q)>=Objects.AFFINITY.familiar;
+  const near=s.individuals.filter(q=>close(q)&&ready(q)&&Space.distance(p,q)<.78&&Space.distance(q,q.stroll)>.14)
+   .sort((a,b)=>Objects.affinityTotal(s,p,b)-Objects.affinityTotal(s,p,a));
+  const companion=near[0];
+  if(companion){
+   const {count}=shared(companion);
+   if(rng(s,'behavior')<Math.min(.9,.52+.14*social+.12*count)){
+    const stop=beside(s,p,companion.stroll);
+    if(stop){
+     Object.assign(t,stop,{walkMate:companion.id});
+     companion.stroll.walkMate=p.id;
+     delete p.walkPlan;
+     continue;
+    }
+   }
+  }
+  // Follow a moved landmark, never a stored one. No extra reward or XP.
+  if(walks.at(-1)?.learnedFrom)continue;
+  const lesson=s.individuals.filter(close).map(shared).filter(m=>m.count>=2||
+   m.count===1&&Objects.affinityTotal(s,p,m.friend)>=Objects.AFFINITY.close).sort((a,b)=>b.count-a.count)[0];
+  if(!lesson||rng(s,'behavior')>=Math.min(.50,.18+.10*lesson.count))continue;
+  const {friend}=lesson,favorite=friend.hangout?.favorite;
+  const stop=beside(s,p,favorite?landmark(s,favorite):lesson.stop);
+  if(stop){
+   Object.assign(t,stop,{learnedFrom:friend.id});
+   delete p.walkPlan;
+  }
+ }
+}
+function observeCompany(s,walkers,event){
+ for(const a of walkers){
+  const t=a.stroll;
+  if(!t?.walkMate||a.id>t.walkMate)continue;
+  const b=walkers.find(q=>q.id===t.walkMate&&q.stroll?.walkMate===a.id);
+  if(!b||Space.distance(a,b)>.34)continue;
+  a.motion.walkMate=b.id;b.motion.walkMate=a.id;
+  if(t.together===2)continue;
+  t.together=b.stroll.together=(t.together??0)+1;
+  if(t.together===2)event(s,'trail',a.name+' · '+b.name+' 둘이 나란히 산책했어요.',
+   {individual:a.id,companion:b.id,viewPoint:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}});
+ }
+}
+
 function validate(s){
  const tick=v=>Number.isSafeInteger(v)&&v>=0;
  const elapsed=v=>tick(v)&&v<=s.worldTick;
@@ -312,5 +392,5 @@ function validate(s){
    throw Error('단골 자리 기록을 확인해 주세요.');
  }
 }
-return {offer,act,learn,info,preview,stop,validate};
+return {offer,act,learn,info,preview,stop,validate,accompany,observeCompany,rememberCompany};
 });

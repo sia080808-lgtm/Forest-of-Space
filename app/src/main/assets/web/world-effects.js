@@ -839,6 +839,19 @@ function fallingStar(){
  }
  return starWash=art;
 }
+// The reflection and the direction of a friend's gaze use one trajectory.
+function starPoint(t,still){
+ const n=still?0:Math.floor(t/6),u=still?.61:t/6-n;
+ return {u,x:-89+u*265+(still?0:30*Math.sin(n*3.5)),y:83-142*u+35*Math.sin(n*4)};
+}
+function skyLook(sky,response,pos,fraction){
+ if(!sky||!response||sky.kind!==response.kind||response.kind==='mist')return null;
+ const age=response.age+fraction;
+ const star=response.kind==='meteor'?starPoint(sky.age+fraction,false):null;
+ const dx=sky.point.x-pos.x+(star?star.x/360:0);
+ const amount=response.strength*smooth(0,.45,age)*(1-smooth(response.span-.6,response.span,age));
+ return {kind:'lake-sky',side:Math.sign(dx),amount,lift:star?star.u:.42};
+}
 function lakeSky(c,sky,w,h,fraction,still){
  if(!sky)return;
  const t=sky.age+(still?0:fraction),x=sky.point.x*w,y=sky.point.y*h;
@@ -854,13 +867,12 @@ function lakeSky(c,sky,w,h,fraction,still){
   }
  }else{
   // A reflected trail moves upwards across the water in short, staggered passes.
-  const n=still?0:Math.floor(t/6),u=still?.61:t/6-n;
-  const dx=still?0:30*Math.sin(n*3.5);
+  const star=starPoint(t,still),u=star.u;
   c.globalAlpha*=smooth(0,.36,u)*(1-smooth(.64,1,u));
-  c.translate(-89+u*265+dx,83-142*u+35*Math.sin(n*4));c.rotate(-.49);
+  c.translate(star.x,star.y);c.rotate(-.49);
   c.drawImage(fallingStar(),-111,-12,123,24);
  }
  c.restore();
 }
-return {lakeSky,canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,classicGustFrame,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon,waterSun};
+return {lakeSky,skyLook,canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,classicGustFrame,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon,waterSun};
 });
