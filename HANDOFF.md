@@ -52,6 +52,8 @@
 - 눌러 놓고 기다리는 동안의 버튼 표시(조금 어둡게 + 화살표 깜빡임). 그림은 건드리지 않았고 문구도 없다.
 - 미리 그리는 동안 입장 화면의 걸어 들어오는 친구들이 조금 끊길 수 있다(프레임당 24ms를 쓴다). 몫을 줄이면 덜 끊기고 준비가 늦어진다 — `forest-app.js`의 `PRIME_IDLE`.
 
+**병합·릴리스**: [PR #423](https://github.com/sia080808-lgtm/Forest-of-Space/pull/423) main 병합 `f36efe5cd921a6a72a9116543e5c0589faecbddc`(사용자 "ㄱㄱ"). 처음 head `ee9d409`(v1.3.189) 기준 체크 다섯 가지가 success였으나, 그사이 Codex의 v1.3.189(#422)가 먼저 병합돼 main을 합치고 v1.3.190 / versionCode 376으로 올렸다. head `32b2c72` 기준 simulation(전체 자동 검사)·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success, 합친 뒤 로컬 전체 검사도 1,517개 통과·UI 검사 PASS 50줄·FAIL 0 — v1.3.175의 WebView 경고 2건은 이미 main에 있어 새 경고로 잡히지 않았을 뿐 그대로 열려 있다. main에서 android-release·분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 해시까지 같다(`896db040`). 릴리스 v1.3.190 `Forest-of-Space-1.3.190.apk` 92,729,823 bytes, SHA-256 `d803604aefe29b7d759ab08f6c2ee642f8f6c846e95192f97029e720dd4ed3d2` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), APK 안 `engine.js`의 `VERSION='1.3.190'`, `scene.js`의 `primeStep`, `forest-app.js`의 `requestEnter`, `forest.css`의 `.w-entering`, dex의 `settleWait`가 있고 `LambdaMetafactory` 없음. Android 실기기 미검증.
+
 **남은 것**
 
 - 꺼져 있던 앱을 바탕화면에서 열 때의 대기(부팅 + 첫 장). 스크립트 3MB를 한 파일로 묶거나 줄이는 일, 그림 288장을 계절에 필요한 것만 먼저 읽는 일이 후보다.
