@@ -331,12 +331,48 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
   edges.set(key,ok);
   return ok;
  }
- // 0.7.0 (many friends): A* instead of plain Dijkstra. The heuristic is the straight distance to the end (never more than
- // the true remaining cost), so the shortest path is the same; far fewer nodes are opened, so far fewer segment checks.
- const cost=nodes.map(()=>Infinity),prev=[],done=new Set(),h=nodes.map(q=>distance(q,end));cost[0]=0;
- while(done.size<nodes.length){let i=-1;for(let j=0;j<nodes.length;j++)if(!done.has(j)&&Number.isFinite(cost[j])&&(i<0||cost[j]+h[j]<cost[i]+h[i]))i=j;if(i<0||!Number.isFinite(cost[i]))break;if(i===1){const path=[];for(let k=1;k!==0;k=prev[k])path.unshift(nodes[k]);return path;}done.add(i);
-  for(let j=1;j<nodes.length;j++)if(!done.has(j)){const c=cost[i]+distance(nodes[i],nodes[j]);if(c<cost[j]&&c+h[j]<=cost[1]+1e-9&&canLink(i,j)){cost[j]=c;prev[j]=i;}}
- }return null;
+ return shortestWay(nodes,end,canLink);
+}
+// 0.7.0 (many friends): A* instead of plain Dijkstra. The heuristic is the straight distance to the end (never more than
+// the true remaining cost), so the shortest path is the same; far fewer nodes are opened, so far fewer segment checks.
+// 1.3.193: 한 점을 펼칠 때마다 남은 모든 점으로 가는 선을 그 자리에서 다 쟀다(긴 길 하나에 4천~9천 번, 한 번에 40~100ms).
+// 그 답의 대부분은 쓰이지 않는다. 이제 선은 '후보'로만 적어 두고, 그 점이 다음에 펼칠 차례가 될 때 값이 작은 후보부터 잰다.
+// 도착점으로 가는 선만은 예전처럼 바로 잰다(가지치기 기준 cost[1]이 예전과 같은 때에 같은 값이어야 해서).
+// 펼치는 순서와 고르는 부모가 예전과 같으므로 나오는 길은 같다(값이 같을 때의 차례까지). canLink는 순서와 무관한 판정이다.
+function shortestWay(nodes,end,canLink){
+ const n=nodes.length,h=nodes.map(q=>distance(q,end)),cost=new Array(n).fill(Infinity),prev=[],done=new Uint8Array(n);
+ // 아직 재지 않은 후보: 점마다 (값, 부모)를 펼친 차례대로. 잰 값 cost[j]보다 작은 것만 남는다.
+ // low[j]·at[j]는 그중 가장 작은 값과 그 자리(값이 같으면 먼저 펼친 쪽).
+ const pendC=nodes.map(()=>[]),pendI=nodes.map(()=>[]),low=new Array(n).fill(Infinity),at=new Int32Array(n);
+ cost[0]=0;
+ for(;;){
+  let i=-1,best=Infinity,pending=false;
+  for(let j=0;j<n;j++){
+   if(done[j])continue;
+   const wait=low[j]<cost[j],b=wait?low[j]:cost[j];
+   if(b===Infinity)continue;
+   const f=b+h[j];
+   if(i<0||f<best){i=j;best=f;pending=wait;}
+  }
+  if(i<0)return null;
+  if(pending){
+   const cs=pendC[i],is=pendI[i],k=at[i],c=cs[k],from=is[k];
+   if(canLink(from,i)){cost[i]=c;prev[i]=from;cs.length=0;is.length=0;low[i]=Infinity;}
+   else{
+    cs.splice(k,1);is.splice(k,1);
+    let m=Infinity,w=0;for(let q=0;q<cs.length;q++)if(cs[q]<m){m=cs[q];w=q;}
+    low[i]=m;at[i]=w;
+   }
+   continue;
+  }
+  if(i===1){const path=[];for(let k=1;k!==0;k=prev[k])path.unshift(nodes[k]);return path;}
+  done[i]=1;
+  if(n>1){const c=cost[i]+distance(nodes[i],nodes[1]);if(c<cost[1]&&c+h[1]<=cost[1]+1e-9&&canLink(i,1)){cost[1]=c;prev[1]=i;}}
+  for(let j=2;j<n;j++)if(!done[j]){
+   const c=cost[i]+distance(nodes[i],nodes[j]);
+   if(c<cost[j]&&c+h[j]<=cost[1]+1e-9){const cs=pendC[j];cs.push(c);pendI[j].push(i);if(c<low[j]){low[j]=c;at[j]=cs.length-1;}}
+  }
+ }
 }
 function placement(s,id,p,correct=true,{meadow=false}={}){
  const pet=s.individuals.find(x=>x.id===id);if(!pet||!pet.active||pet.mounted)return {ok:false,message:'지금은 옮길 수 없어요.'};
@@ -621,5 +657,5 @@ function stepDirectly(s,p,to){
  p.x+=(to.x-p.x)*moved/d;p.y+=(to.y-p.y)*moved/d;
  return {kind:g.kind,path:[from,{x:p.x,y:p.y}],distance:moved,duration:moved/g.speed,arrived:moved===d};
 }
-return {diameter,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,copyForTick,placement,gait,travel,floodSeparates,preparePassing,passageStep,canStepDirectly,stepDirectly,rockTop,onRock};
+return {diameter,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,shortestWay,copyForTick,placement,gait,travel,floodSeparates,preparePassing,passageStep,canStepDirectly,stepDirectly,rockTop,onRock};
 });
