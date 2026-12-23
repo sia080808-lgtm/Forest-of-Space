@@ -210,6 +210,29 @@ function onLink(p,a,b){
 }
 
 function onStep(g,p){return g.crossings.some(c=>c.nodes.some((b,i)=>i>0&&onLink(p,c.nodes[i-1],b)));}
+// 1.3.183: 징검다리 곁이나 위에 선 친구가 그 다리를 통째로 막는지. 물 위에서는 돌을 잇는 선에서 STEP_MARGIN 안으로만
+// 다닐 수 있다. 그 좁은 길의 한 단면이 통째로 물 위이고 친구와의 간격 r 안에 들면, 건너려는 걸음은 그 단면을 지날 수 없다.
+const stepSections=new WeakMap();
+function waterSections(g,crossing){
+ let out=stepSections.get(crossing);
+ if(out)return out;
+ out=[];
+ for(let i=1;i<crossing.nodes.length;i++){
+  const a=crossing.nodes[i-1],b=crossing.nodes[i],dx=b.x-a.x,dy=(b.y-a.y)*ASPECT,len=Math.hypot(dx,dy);
+  if(!len)continue;
+  const nx=-dy/len*STEP_MARGIN,ny=dx/len*STEP_MARGIN/ASPECT,n=Math.max(1,Math.ceil(len/(STEP_MARGIN/2)));
+  for(let k=0;k<=n;k++){
+   const q={x:a.x+(b.x-a.x)*k/n,y:a.y+(b.y-a.y)*k/n};
+   if(contains(g,q)&&contains(g,{x:q.x+nx,y:q.y+ny})&&contains(g,{x:q.x-nx,y:q.y-ny}))out.push(q);
+  }
+ }
+ stepSections.set(crossing,out);
+ return out;
+}
+function stepsTaken(g,crossing,p,r){
+ const reach=r-STEP_MARGIN-1e-6;
+ return reach>0&&waterSections(g,crossing).some(q=>Math.hypot(p.x-q.x,(p.y-q.y)*ASPECT)<reach);
+}
 function stepLink(g,a,b){return g.crossings.some(c=>c.nodes.some((q,i)=>i>0&&onLink(a,c.nodes[i-1],q)&&onLink(b,c.nodes[i-1],q)));}
 function overlaps(g,left,top,right,bottom){return right>=g.box.x0&&left<=g.box.x1&&bottom>=g.box.y0&&top<=g.box.y1;}
 
@@ -347,5 +370,5 @@ function withPoints(saved,points){
  return layout;
 }
 
-return Object.freeze({defaultLayout,defaults,previousDefaults,legacyDefaults,crossingIds,bankPropIds,bankPins,bendCount,bendIndex,selectablePoints,resizeBends,minBends,maxBends,limits,minX,maxX,minY,maxY,editMinY,editMaxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,overlaps,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints,presetShape,presetSlots});
+return Object.freeze({defaultLayout,defaults,previousDefaults,legacyDefaults,crossingIds,bankPropIds,bankPins,bendCount,bendIndex,selectablePoints,resizeBends,minBends,maxBends,limits,minX,maxX,minY,maxY,editMinY,editMaxY,normalise,geometry,bankGeometry,contains,onStep,stepLink,stepsTaken,overlaps,partition,covers,coversFootprint,crossedBank,crossingAt,projection,snap,samePoints,withPoints,presetShape,presetSlots});
 });

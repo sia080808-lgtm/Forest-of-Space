@@ -1004,3 +1004,46 @@ test('creek snails and both plants retain genuinely observed positions across a 
  const loaded=F.migrate(F.clone(s));
  for(const [id,point] of sightings)assert.deepEqual(loaded.world.creekObservations[id].first.point,point);
 });
+
+test('1.3.183 a friend on the only stepping stones answers "no way across" at once, and the answer matches the full search',()=>{
+ const s=localFriends(false),[p]=s.individuals,Sp=F.Space,Wt=require(path.join(web,'waterway'));
+ s.sunlight.balance=40;
+ F.placeStreamCrossing(s,{x:1.59,y:2.42});
+ const stream=F.World.streamRouteGeometry(s),[bridge]=stream.crossings;
+ const north=bridge.nodes[0],south=bridge.nodes.at(-1),mid=bridge.nodes[3];
+ const other={...structuredClone(p),id:'on-the-stones',name:'방울이'};
+ s.individuals.push(other);
+ Object.assign(p,{x:south.x+.02,y:south.y+.30});
+ const far={x:north.x-.10,y:north.y-.30};
+ // 다리가 비어 있으면 건너는 길이 있다
+ Object.assign(other,{x:.30,y:.60});
+ assert.ok(Sp.route(s,p,far,p.id,true));
+ // 물 위 돌에 선 친구, 그리고 물가 어귀를 막고 선 친구 모두 다리를 막는다
+ const r=.4*2*Sp.diameter(p);
+ assert.equal(Wt.contains(stream,north),false);
+ for(const spot of [mid,bridge.nodes[2],north]){
+  Object.assign(other,{x:spot.x,y:spot.y});
+  assert.equal(Wt.stepsTaken(stream,bridge,other,r),true);
+  assert.equal(Sp.route(s,p,far,p.id,true),null);
+  // 친구를 무시한 길은 그대로 있다(다리가 사라진 것이 아니다)
+  assert.ok(Sp.route(s,p,far,p.id,false));
+  // 같은 둑 안의 길은 영향이 없다
+  assert.ok(Sp.route(s,p,{x:p.x+.2,y:p.y+.05},p.id,true));
+ }
+ // 다리에서 물러나 있으면 막지 않는다
+ Object.assign(other,{x:north.x-.20,y:north.y-.12});
+ assert.equal(Wt.stepsTaken(stream,bridge,other,r),false);
+ assert.ok(Sp.route(s,p,far,p.id,true));
+ // 건너편 자리 서른 곳을 물어도 금방 끝난다(전에는 한 번에 60~170ms씩 그래프를 끝까지 뒤졌다)
+ Object.assign(other,{x:mid.x,y:mid.y});
+ const t=process.hrtime.bigint();
+ for(let i=0;i<30;i++)assert.equal(Sp.route(s,p,{x:far.x-.3+i*.02,y:far.y-(i%5)*.03},p.id,true),null);
+ const ms=Number(process.hrtime.bigint()-t)/1e6;
+ assert.ok(ms<150,'30 blocked crossings took '+ms.toFixed(0)+'ms');
+ // 걸어가려는 친구도 같은 답을 받는다
+ p.stroll=null;delete p.walkPlan;
+ const step=Sp.travel(s,p,far,0);
+ assert.equal(step.distance,0);
+ assert.equal(p.walkPlan.pts.length,0);
+ assert.equal(p.walkPlan.floodBlocked,undefined);
+});

@@ -144,15 +144,41 @@ function floodRouteBank(s,start,end,includeWithoutCrossing=false){
  const stream=activeStream(s),box=World.accessTravel(s);
  if(!stream||!closed&&stream.crossings.length)return;
  if(!World.inside(s,start,box)||!World.inside(s,end,box)||Waterway.contains(stream,start))return;
+ const banks=streamBanks(stream,box);
+ if(!banks.side)return;
+ const side=banks.side(start);
+ if(side!==banks.side(end))return false;
+ return point=>banks.side(point)===side;
+}
+function streamBanks(stream,box){
  let banks=streamPartitions.get(stream);
  if(!banks||banks.x0!==box.x0||banks.x1!==box.x1||banks.y1!==box.y1){
   banks={x0:box.x0,x1:box.x1,y1:box.y1,side:Waterway.partition(stream,box,ROUTE_SAMPLE)};
   streamPartitions.set(stream,banks);
  }
- if(!banks.side)return;
- const side=banks.side(start);
- if(side!==banks.side(end))return false;
- return point=>banks.side(point)===side;
+ return banks;
+}
+// 1.3.183: 징검다리마다 다른 친구가 그 위나 어귀를 막고 선 동안에는 건너편 둑으로 가는 길이 없다. 친구를 피해 가는 길찾기는
+// 그 사실을 알아내려고 그래프를 끝까지 뒤졌다(한 번에 60~170ms, 못 찾으면 옛 발자국으로 한 번 더). 비가 막 오기 시작해
+// 건너편 친구들이 한꺼번에 쉼터 자리마다 길을 물으면 한 틱에 170번을 그렇게 실패했다(틱 하나가 5.9초).
+// 시냇물이 걷는 땅을 둘로 가르는지는 물이 불었을 때 쓰는 판정을 그대로 쓴다. 답은 끝까지 뒤졌을 때와 같다(길 없음).
+function stonesTaken(s,start,end,id){
+ const stream=activeStream(s);
+ if(!stream?.crossings.length||!start||!end)return false;
+ const actor=s.individuals.find(p=>p.id===id);
+ if(!actor)return false;
+ const size=diameter(actor);
+ // 이미 맞닿아 선 친구에게서는 물러나는 걸음이 따로 허용된다. 그 친구는 세지 않고 원래 길찾기에 맡긴다.
+ const blocks=c=>s.individuals.some(z=>{
+  if(!z.active||z.id===id)return false;
+  const r=.4*(size+diameter(z));
+  return distance(z,start)>r&&Waterway.stepsTaken(stream,c,z,r);
+ });
+ if(!stream.crossings.every(blocks))return false;
+ const box=World.accessTravel(s);
+ if(!World.inside(s,start,box)||!World.inside(s,end,box)||Waterway.contains(stream,start)||Waterway.contains(stream,end))return false;
+ const side=streamBanks(stream,box).side;
+ return !!side&&side(start)!==side(end);
 }
 function copyForTick(from,to){
  const memo=routeMemo.get(from),passing=passingMemo.get(from),edges=edgeMemo.get(from);
@@ -210,7 +236,7 @@ function avoidsBounds(a,b,bounds){
 }
 function route(s,start,end,id,avoidFriends=false,bounds){
  const bank=floodRouteBank(s,start,end);
- if(bank===false)return null;
+ if(bank===false||avoidFriends&&stonesTaken(s,start,end,id))return null;
  let memo=null,key=null;if(!bounds&&!avoidFriends&&start&&end&&s&&typeof s==='object'){const p=id&&s.individuals?.find(x=>x.id===id);key=(LEGACY?'L':'P')+'|'+(p?diameter(p)+'|'+(p.shelter?.facilityId||'')+'|'+(p.shelter?.phase==='moving'):'-')+'|'+iceAccess(s,id)+'|'+start.x+','+start.y+'|'+end.x+','+end.y;
   const lk=layoutKey(s);memo=routeMemo.get(s);if(!memo||memo.lk!==lk){memo={lk,map:new Map()};routeMemo.set(s,memo);}if(memo.map.has(key)){const r=memo.map.get(key);return r&&r.map(q=>({...q}));}}
  let out=routeOnce(s,start,end,id,avoidFriends,bounds,bank);if(!out&&!LEGACY){LEGACY=true;try{out=routeOnce(s,start,end,id,avoidFriends,bounds,bank);}finally{LEGACY=false;}}
@@ -379,7 +405,7 @@ function planFor(s,p,destination,replanAfter,bounds){const ice=iceAccess(s,p.id)
  const old=p.walkPlan;
  if(replanAfter&&old?.tx===destination.x&&old.ty===destination.y&&old.layout===s.layoutRevision&&!!old.ice===ice&&s.worldTick-old.at<replanAfter)return null;
  const bank=floodRouteBank(s,p,destination);let legacy=false,plan=null;
- if(bank!==false){
+ if(bank!==false&&!stonesTaken(s,p,destination,p.id)){
   plan=routeOnce(s,p,destination,p.id,true,bounds,bank);
   if(!plan&&!LEGACY){LEGACY=true;try{plan=routeOnce(s,p,destination,p.id,true,bounds,bank);legacy=!!plan;}finally{LEGACY=false;}}
  }
