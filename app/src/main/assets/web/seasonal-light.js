@@ -431,14 +431,20 @@ const supports={
  spring:[.83,0,[[.5,.80,.48,.132,.34]]],
  shelf:[.71,-.16,[[.32,.728,.32,.146,.3]]],
  rock:[.69,0],crevice:[.67,0],moss:[.674,0],
- 'bamboo-decor-platform':[.826,.12],'bamboo-decor-log-seat':[.826,.124],
- 'meadow-decor-stone-bench':[.802,-.34],'meadow-decor-wood-platform':[.818,-.22],
+ // Support marks use the actual feet. The optional last number is the
+ // soft spread beneath an open seat, in fractions of the painted height.
+ 'bamboo-decor-platform':[.808,.14,[[.106,.75,.085,.084,.61],[.756,.884,.095,.08,.63],[.901,.60,.08,.074,.48]],.22],
+ 'bamboo-decor-log-seat':[.792,.17,[[.216,.737,.132,.079,.49],[.788,.84,.13,.083,.56]],.184],
+ 'bamboo-decor-leaf-canopy':[.87,.082,[[.118,.84,.066,.054,.66],[.737,.91,.067,.054,.71],[.885,.80,.056,.045,.48]],.116],
+ 'meadow-decor-stone-bench':[.775,-.44,[[.25,.867,.205,.088,.54],[.76,.637,.187,.082,.52]],.185],
+ 'meadow-decor-wood-platform':[.834,.20,[[.14,.81,.084,.064,.61],[.55,.91,.101,.07,.64],[.874,.506,.072,.058,.46]],.229],
  'meadow-decor-thatch-shelter':[.862,.032,[
   [.169,.879,.081,.041,.82],[.665,.945,.077,.033,.52],[.848,.741,.072,.041,.66],
   [.349,.847,.078,.034,.69],[.574,.878,.079,.032,.72],[.664,.953,.046,.016,.42],[.46,.816,.261,.069,.25]
  ]],
- 'meadow-decor-wind-pennant':[.955,0],'meadow-decor-star-lantern':[.935,0],
- 'meadow-decor-cairn':[.909,0],decor:[.874,0]
+ 'meadow-decor-wind-pennant':[.956,0,[[.202,.962,.12,.03,.53]]],
+ 'meadow-decor-star-lantern':[.924,0,[[.492,.919,.344,.067,.55]],.105],
+ 'meadow-decor-cairn':[.882,0,[[.506,.873,.41,.083,.56]],.138],decor:[.874,0]
 };
 const contacts=new WeakMap();
 function contactMask(src,cell,kind,line){
@@ -481,7 +487,11 @@ function grounded(c,light,src,bounds,flip,kind,amount=0,cell=null,anchor=.5){
  const cx=x+w*(anchor+face*(.5-anchor)),cy=y+h*base;
  // A roof is open underneath. Compressing the entire painted interior
  // projects a sharp grey bar. Use a soft penumbra behind the post marks.
- if(kind==='shelter'||kind==='meadow-decor-thatch-shelter'){
+ if(line[3]){
+  const depth=(1-light.elevation)*h*.086;
+  wash(c,'#514638',cx+light.cast*h*.21,cy+depth-h*.069,
+   w*.48,h*line[3]+depth*.54,light.direct*amount*.89,Math.atan(face*slope*h/w));
+ }else if(kind==='shelter'||kind==='meadow-decor-thatch-shelter'){
   const hut=kind==='shelter',reach=light.cast*h*(hut?.31:.36);
   const depth=(1-light.elevation)*h*.105;
   wash(c,'#514638',cx+reach,cy+depth-h*(hut?.08:.032),

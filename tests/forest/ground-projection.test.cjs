@@ -104,6 +104,29 @@ test('the south floor crosses the moss seam and stays put in edit, overview and 
  assert(pixels(terrain(scene(),moved)).equals(land));
 });
 
+test('the unplanted lawn fills in gradually from the moss, without bare holes or dark islands',async()=>{
+ const {loadImage}=require('@napi-rs/canvas');
+ const s=spring(),sc=scene();
+ s.world.trees=[];
+ sc.assets.bambooUnderstory=await loadImage(web+'assets/forest/regions/bamboo-grove/sprites/north-bamboo-understory.webp');
+ const data=pixels(terrain(sc,s));
+ // Mean opacity of a small lawn sample, excluding shrubs and the water layer.
+ function sample(x,y){
+  let sum=0;
+  for(let v=y;v<y+8;v++)for(let u=x;u<x+8;u++)sum+=data[(v*432+u)*4+3];
+  return sum/64;
+ }
+ for(let x=16;x<408;x+=8){
+  const moss=sample(x,42),slope=sample(x,90),lawn=sample(x,160);
+  assert(moss<slope&&slope<lawn&&sample(x,310)<lawn);
+  for(let y=136;y<214;y+=8){
+   const a=sample(x,y);
+   assert(a>65&&a<205);
+   assert(Math.abs(a-sample(x+8,y))<28&&Math.abs(a-sample(x,y+8))<28);
+  }
+ }
+});
+
 test('south terrain is culled before allocation, reuses its brushes and disappears when locked',()=>{
  const s=spring(),sc=scene(),closed=F.clone(s);
  admin.run(F,closed,'area','lakeshore',false);
@@ -192,13 +215,14 @@ test('the world lays the southern terrain below the live stream and seasonal sno
   drawFloor:noop,drawOuterLand(c,w,h,s,cal,view,details){if(!details)order.push('base');},
   drawWindMeadowGround:noop,drawMeadowPuddles:noop,drawSouthScrollPreview:noop,
   drawMeadowPlants:noop,drawBambooBenches:noop,drawReeds:noop,drawThawGround:noop,
+  drawGroundSprigs(){order.push('sprigs');},
   streamInView:()=>true,streamPreview:{draw(){order.push('water');return water;}},
   seasonProps(c,w,h,view,trees,path){assert.equal(path,water);order.push('snow');}
  };
  scope.ForestRegionalArt={south:{terrain(){order.push('south');}}};
  try{
   Scene.prototype.drawLandscape.call(sc,{},360,576,s,[],F.Environment.calendar(s),broad);
-  assert.deepEqual(order,['base','south','water','snow']);
+  assert.deepEqual(order,['base','south','water','snow','sprigs']);
  }finally{delete scope.ForestRegionalArt;}
 });
 

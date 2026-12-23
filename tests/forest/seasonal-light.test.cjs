@@ -765,3 +765,28 @@ test('stone feet stay separate and the winter bench shade responds to local snow
  assert.equal(sc.seatDetailTiles.length,3);
  tiles.forEach((tile,i)=>assert.equal(sc.seatDetailTiles[i],tile));
 });
+
+test('open seats cast a soft shadow between separate supports in both orientations',async()=>{
+ const {loadImage}=require('@napi-rs/canvas');
+ const dir=web+'assets/forest/regions/';
+ const bamboo=await loadImage(dir+'bamboo-grove/decor/placement-atlas.webp');
+ const field=await loadImage(dir+'wind-meadow/decor/field-objects.webp');
+ for(const [kind,src,feet] of [
+  ['bamboo-decor-platform',bamboo,[[.106,.75],[.756,.884],[.901,.60]]],
+  ['bamboo-decor-log-seat',bamboo,[[.216,.737],[.788,.84]]],
+  ['bamboo-decor-leaf-canopy',bamboo,[[.118,.84],[.737,.91],[.885,.80]]],
+  ['meadow-decor-stone-bench',field,[[.25,.867],[.76,.637]]],
+  ['meadow-decor-wood-platform',field,[[.14,.81],[.55,.91],[.874,.506]]]
+ ]){
+  const c=E.canvas(480,290).getContext('2d');
+  const cell=F.BambooDecor.spec(kind).frame;
+  for(const flip of [false,true])for(const direct of [0,1]){
+   c.clearRect(0,0,480,290);
+   L.grounded(c,{cast:.06,direct,elevation:.95},src,[80,18,320,200],flip,kind,.25,cell);
+   const alpha=(u,v)=>c.getImageData(Math.round(80+320*(flip?1-u:u)),Math.round(18+200*v),1,1).data[3];
+   for(const [x,y] of feet)assert(alpha(x,y)>28,kind+' foot '+x);
+   assert(alpha(.46,.90)<56,kind+' opening should show the soil');
+   assert.equal(alpha(.46,1.05),0,kind+' leaves no detached line underneath');
+  }
+ }
+});

@@ -12,6 +12,8 @@ import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.service.wallpaper.WallpaperService;
 import android.view.MotionEvent;
@@ -52,9 +54,21 @@ public final class ForestWallpaperService extends WallpaperService {
     private boolean loaded, shown;
     private int width, height;
     private ForestEngine owner;      // the engine whose surface the forest is drawn on
+    // A renderer can be reclaimed while the launcher stays visible. Android need not send
+    // another visibility callback. Rebuild once per visible session, after the dead view is gone.
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private boolean retried;
+    private final Runnable recover = new Runnable() {
+        @Override public void run() {
+            if (web != null) return;
+            for (ForestEngine e : engines) {
+                if (e.ready()) { choose(null); return; }
+            }
+        }
+    };
 
     @Override public Engine onCreateEngine() { ForestEngine e = new ForestEngine(); engines.add(e); return e; }
-    @Override public void onDestroy() { engines.clear(); owner = null; release(); super.onDestroy(); }
+    @Override public void onDestroy() { ui.removeCallbacks(recover); engines.clear(); owner = null; release(); super.onDestroy(); }
 
     private WallpaperBridge bridge;
     /** Generation-checked bridge. The name matches the app's bridge because the world code keys the creek on it. */
@@ -76,6 +90,8 @@ public final class ForestWallpaperService extends WallpaperService {
             if (e.ready() && (next == null || e.isPreview() && !next.isPreview())) next = e;
         }
         if (next == null) {
+            ui.removeCallbacks(recover);
+            retried = false;
             // Nobody is looking. Start loading for an engine that already has a surface so the first look is not a wait;
             // otherwise keep everything where it is and only stop drawing.
             if (web == null && owner == null) {
@@ -84,7 +100,7 @@ public final class ForestWallpaperService extends WallpaperService {
             present(false, false);
             return;
         }
-        boolean moved = next != owner || next == changed || web == null;
+        boolean moved = next != owner || next == changed || web == null || window == null || !window.isShowing();
         if (moved) bind(next);
         present(web != null && owner == next, moved);
     }
@@ -144,8 +160,12 @@ public final class ForestWallpaperService extends WallpaperService {
                 present(owner != null && owner.ready(), true);
             }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
-                // The renderer was reclaimed: drop this view and build a fresh one the next time the home screen comes back.
-                if (v == web) release();
+                if (v != web) return true;
+                release();
+                if (!retried && owner != null && owner.ready()) {
+                    retried = true;
+                    ui.postDelayed(recover, 500);
+                }
                 return true;
             }
         });
@@ -209,6 +229,10 @@ public final class ForestWallpaperService extends WallpaperService {
             super.onSurfaceChanged(holder, format, width, height);
             w = width; h = height;
             choose(this);
+        }
+        @Override public void onSurfaceRedrawNeeded(SurfaceHolder holder) {
+            super.onSurfaceRedrawNeeded(holder);
+            if (ready() && owner == this && web != null) web.postInvalidateOnAnimation();
         }
         @Override public void onSurfaceDestroyed(SurfaceHolder holder) {
             // Keep the loaded forest: only the output goes away, or moves to another engine that is on screen.
