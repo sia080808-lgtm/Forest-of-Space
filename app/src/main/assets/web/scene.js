@@ -2106,6 +2106,7 @@ class ForestScene {
 
  drinkContact(p){
   if(p.motion?.kind==='drink'&&p.motion.bambooBasin)return p.motion.water>0;
+  if(p.motion?.kind==='drink'&&p.motion.snowAt)return p.motion.water>0;
   if(!['drink','splash'].includes(p.motion?.kind)||Forest.Objects.kindOf(p.target)!=='spring')return false;
   const spring=Forest.Objects.patch(this.state(),p.target);
   return !!spring&&(p.motion.water>0||p.motion.kind==='splash'&&spring.water>=spring.capacity*.2);
@@ -7036,7 +7037,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    const {pos,path,travelDx,travel,nook,nookTuck,creviceExit,routeFraction,perch,seatMotion,treeDepth,sphagnum}=placement,motion=p.motion;
    const stairPeer=p===stairPair?.host?stairPair.guest:p===stairPair?.guest?stairPair.host:null;
-   let kind=motion?.kind||'idle';if(kind==='drink'&&!motion?.rainSip&&!motion?.bambooBasin&&!motion?.springSnow&&p.objectTask?.kind!=='edgeDrink'&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&routeFraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
+   let kind=motion?.kind||'idle';if(kind==='drink'&&!motion?.rainSip&&!motion?.bambooBasin&&!motion?.springSnow&&p.objectTask?.kind!=='edgeDrink'&&!p.objectTask?.shallow&&s.worldTick%8<5)kind='splash';if(motion?.distance>0&&routeFraction>=1&&['walk','slow','hurry','run'].includes(kind))kind='idle';if(s.mode!=='game')kind='idle';
    const gobiWatch=kind==='rest'&&motion?.tick===s.worldTick?motion.gobiWatch:null;
    const gobiSide=gobiWatch&&Math.sign(gobiWatch.point.x-pos.x);
    if(gobiSide)(this.facing??={})[p.id]=gobiSide;
@@ -7165,7 +7166,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const eatingGobiSoil=motion?.nutrition>0&&(motion.meadowMeal||Forest.MeadowGobi.isPile(p.objectTask?.object));
     const think=visible&&!watching&&!quietLook&&!playerGreeting&&calmTalk&&p!==guest&&!rainLook&&!p.motion?.rainPair&&!(p.skill||p.skillHold||p.shelterRequest||
      p.mounted||perch||nook||p.wetRecovery||p.leafRecovery||s.world?.lake?.boat?.rider===p.id||Forest.Shelter.inside(s,p))
-     ?talk.thoughtKind(eatingGobiSoil?'gobiMeal':sipping?(motion.springSnow?'snowSip':'sip'):kind,leafCue):null;
+     ?talk.thoughtKind(eatingGobiSoil?'gobiMeal':sipping&&!motion.snowAt?(motion.springSnow?'snowSip':'sip'):kind,leafCue):null;
     const walks=kind==='walk'||kind==='slow'||kind==='hurry';
     const canGreet=visible&&!watching&&!quietLook&&!playerGreeting&&calmTalk&&p!==guest&&!nook&&!perch&&!rainLook&&!friendship&&
      !motion?.passageYield&&!motion?.passageWait&&

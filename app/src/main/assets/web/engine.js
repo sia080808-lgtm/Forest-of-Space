@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.185', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.186', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -682,11 +682,11 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   if(visible&&p.motion.bambooBasin)bambooDecorStory(s,'basin',BambooDecor.basin(s,p.motion.bambooBasin),p);
   if(p.justDrank){
    delete p.justDrank;s.environment.tutorialDone=true;p.actionSeconds=0;
-   const snow=p.motion.springSnow;
+   const snow=p.motion.springSnow,lying=p.motion.snowAt&&Obj.nameOf(p.motion.snowAt);
    const bowl=p.motion.bambooBasin;
-   event(s,'drink',p.name+(bowl?' · 빗물 돌확에서 물을 마셨어요.':snow?' · 샘터에 남은 눈으로 수분을 보충했어요.':' · 스스로 샘터에서 물을 마셨어요.'),{individual:p.id});
+   event(s,'drink',p.name+(bowl?' · 빗물 돌확에서 물을 마셨어요.':lying?' · '+lying+'에 쌓인 눈으로 수분을 보충했어요.':snow?' · 샘터에 남은 눈으로 수분을 보충했어요.':' · 스스로 샘터에서 물을 마셨어요.'),{individual:p.id});
    if(!p.first.drink){p.first.drink=true;p.xp=Math.min(150,p.xp+2);}
-   discovery(s,'first-drink',bowl?'빗물 돌확에서 처음 물을 마셨어요.':snow?'샘터에서 처음 눈으로 수분을 보충했어요.':'샘터에서 처음 물을 마셨어요.',visible);
+   discovery(s,'first-drink',bowl?'빗물 돌확에서 처음 물을 마셨어요.':lying?'쌓인 눈으로 처음 수분을 보충했어요.':snow?'샘터에서 처음 눈으로 수분을 보충했어요.':'샘터에서 처음 물을 마셨어요.',visible);
   }
   if(p.motion.water>0)p.motion.contact=p.id+':'+Math.floor(s.worldTick/3)+':water';
  }
