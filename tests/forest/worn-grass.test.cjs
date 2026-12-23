@@ -97,3 +97,16 @@ test('눈이 쌓이거나 구역을 잠그면 그 아래 길을 감추고, 복�
  assert.deepEqual(M.wornSpots(s),[]);
  M.validate(s);
 });
+test('시계를 이전 시점으로 되돌리면 미래의 풀길은 보이지 않고 이전 숲으로 저장할 수 있다',()=>{
+ const s=garden();
+ for(const tick of [220,240,260])crossing(s,tick);
+ assert.ok(M.wornSpots(s).length);
+ s.worldTick=100;
+ assert.deepEqual(M.wornSpots(s),[]);
+ const restored=F.migrate(JSON.parse(JSON.stringify(s)));
+ M.capture(restored,null,true);
+ assert.equal(restored.wornGrass,undefined);
+ assert.equal(restored.wornGrassTick,undefined);
+ F.valid(restored);
+ assert.throws(()=>F.valid({...s,wornGrassTick:180}),/풀길/);
+});

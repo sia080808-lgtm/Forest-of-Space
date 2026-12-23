@@ -11,8 +11,6 @@ const DAY=Env.DAY_SECONDS,SETTLED=3;
 // Compact samples along actual foot travel, never destinations, map cells or pathfinding nodes.
 // Each row is [x*1000, y*1600, passes, last tick]. A slow stride cannot count as several visits.
 const LIMIT=384,RECOVER=DAY/2,MAX_PASSES=6;
-// Validate old samples against the whole map. A hidden or temporarily closed area
-// must not prevent loading the save. Only expose the ground available right now.
 const FOOTFALL=new Set(['walk','slow','run','hurry','duck','avoid','step']);
 const pressure=(row,now)=>row[2]-(now-row[3])/RECOVER;
 const groundPoint=row=>({x:row[0]/1000,y:row[1]/1600});
@@ -58,6 +56,7 @@ function tread(s,ground,x,y){
   prior[3]=now;
  }else if(weakest>=0)rows[weakest]=spot;
  else (s.wornGrass??=[]).push(spot);
+ s.wornGrassTick=now;
 }
 function underSnow(s){
  return s.weather.kind==='snow'||Env.season(s)==='winter'||
@@ -65,11 +64,15 @@ function underSnow(s){
 }
 function captureGrass(s,held){
  const t=s.worldTick;
+ // An earlier clock can be restored over a newer simulation in previews.
+ // Keep this optional paint layer separate from the validity of the living forest.
+ if(s.previewTime)return;
+ if(t<s.wornGrassTick){delete s.wornGrass;delete s.wornGrassTick;}
  if(s.wornGrass&&t%60===0){
   s.wornGrass=s.wornGrass.filter(row=>pressure(row,t)>0);
-  if(!s.wornGrass.length)delete s.wornGrass;
+  if(!s.wornGrass.length){delete s.wornGrass;delete s.wornGrassTick;}
  }
- if(s.previewTime||underSnow(s))return;
+ if(underSnow(s))return;
  const lake=s.world?.lake;
  let ground;
  for(const p of s.individuals){
@@ -91,7 +94,7 @@ function captureGrass(s,held){
 // Recheck the current terrain after moving a stream, a shelter or a player-laid path.
 // A single trip leaves no visible trail. Pressure recedes with game time, even under snow.
 function wornSpots(s){
- if(!s.wornGrass?.length||s.previewTime||underSnow(s))return [];
+ if(!s.wornGrass?.length||s.worldTick<s.wornGrassTick||s.previewTime||underSnow(s))return [];
  const ground=grassGround(s),spots=[];
  for(const row of s.wornGrass){
   const strength=Math.max(0,(pressure(row,s.worldTick)-1)/(MAX_PASSES-1));
@@ -102,11 +105,12 @@ function wornSpots(s){
  return spots;
 }
 function validateGrass(s){
- const rows=s.wornGrass;
+ const rows=s.wornGrass,stamp=s.wornGrassTick;
+ if(stamp!==undefined&&(!Number.isSafeInteger(stamp)||stamp<0))throw Error('풀길의 기록 시각을 확인해 주세요.');
  if(rows===undefined)return;
  if(!Array.isArray(rows)||rows.length>LIMIT||rows.some(row=>
   !Array.isArray(row)||row.length!==4||!row.every(Number.isSafeInteger)||
-  row[2]<1||row[2]>MAX_PASSES||row[3]<0||row[3]>s.worldTick||
+  row[2]<1||row[2]>MAX_PASSES||row[3]<0||row[3]>(stamp??s.worldTick)||
   !World.inside(s,groundPoint(row),World.HISTORY_BOUNDS)))throw Error('친구들의 풀길 기록을 확인해 주세요.');
 }
 const WALK_NOTES={
