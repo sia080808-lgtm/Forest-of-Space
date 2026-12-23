@@ -24,3 +24,48 @@ test('after rain, a shrinking pool leaves a diffuse damp rim below its gameplay 
  a.equal(pool.amount,volume);
  a.equal(S.rainPoolPaint(pool,360,0).wide,S.rainPoolSize(pool,360).wide);
 });
+
+function wavePixels(paint){
+ const canvas=createCanvas(240,120),c=canvas.getContext('2d');
+ c.setTransform(3,0,0,3,120,60);c.globalAlpha=.8;c.lineWidth=2;c.fillStyle='#527875';
+ const context=()=>{
+  // Probe the restored paint itself. The native canvas getter can retain the last assigned colour.
+  c.fillRect(-40,-20,1,1);
+  const ink=c.getImageData(0,0,1,1).data;
+  c.clearRect(-40,-20,1,1);
+  return [c.getTransform().toString(),c.globalAlpha,c.lineWidth,ink];
+ };
+ const before=context();
+ paint(c);
+ a.deepEqual(context(),before);
+ return pixels(canvas);
+}
+test('wave phase changes the crest shape at a fixed radius',()=>{
+ const crest=phase=>wavePixels(c=>S.waveStroke(c,0,0,22,7,.85,.9,.11,phase));
+ const first=crest(0),next=crest(1.6);
+ a.deepEqual(crest(),first);
+ let gained=0,lost=0;
+ for(let i=3;i<first.length;i+=4){
+  if(first[i]<=12&&next[i]>12)gained++;
+  if(first[i]>12&&next[i]<=12)lost++;
+ }
+ a.ok(gained>6&&lost>6,'the crest should move across pixels as its phase advances');
+});
+
+test('a splash sends a repeatable wave outward and fades without changing the spring',()=>{
+ const s=state(),before=JSON.stringify(s);
+ const frame=t=>wavePixels(c=>S.splashBeat(c,s.spring,1,t,1,1,1,7.3,false,false));
+ const measure=data=>{
+  let opacity=0,distance=0;
+  for(let i=3;i<data.length;i+=4){
+   opacity+=data[i];
+   distance+=data[i]*Math.abs(Math.floor(i/4)%240+.5-120-3*s.spring.x);
+  }
+  return {opacity,radius:distance/opacity};
+ };
+ const early=measure(frame(.08)),ripple=frame(.7),wide=measure(ripple),tail=measure(frame(1.22));
+ a.ok(wide.radius>2*early.radius);
+ a.ok(tail.opacity<wide.opacity*.4);
+ a.deepEqual(frame(.7),ripple);
+ a.equal(JSON.stringify(s),before);
+});

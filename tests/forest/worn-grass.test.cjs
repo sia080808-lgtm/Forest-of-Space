@@ -110,3 +110,26 @@ test('시계를 이전 시점으로 되돌리면 미래의 풀길은 보이지 �
  F.valid(restored);
  assert.throws(()=>F.valid({...s,wornGrassTick:180}),/풀길/);
 });
+
+test('풀길 옆 들꽃은 실제 발길을 따라 피고 쇠퇴하며, 나비는 따뜻한 낮에만 잠시 찾아온다',()=>{
+ const s=garden(),Today=require('../../app/src/main/assets/web/today');
+ s.worldTick=1387;Object.assign(s.weather,{kind:'sun',wind:3,transition:0});
+ s.wornGrassTick=1322;
+ s.wornGrass=Array.from({length:11},(_,i)=>[230+i*49,855+Math.round(18*Math.sin(i*.8)),2,1322]);
+ assert.deepEqual(M.pathFlowers(s),[]);
+ for(const r of s.wornGrass)r[2]=5;
+ const before=JSON.stringify(s),beds=M.pathFlowers(s);
+ assert.ok(beds.length>0&&beds.length<=6);
+ for(const q of beds)assert.ok(M.wornSpots(s).every(p=>Math.hypot(q.x-p.x,1.6*(q.y-p.y))>=.056));
+ const [visit]=M.flowerVisits(s);
+ assert.ok(visit&&beds.some(q=>q.x===visit.site.x));
+ assert.equal(visit.site.x,Today.collect(s).now.target.point.x);
+ assert.equal(JSON.stringify(s),before);
+ assert.deepEqual(M.pathFlowers(F.migrate(JSON.parse(before))),beds);
+ s.weather.wind=40;assert.deepEqual(M.flowerVisits(s),[]);s.weather.wind=4;
+ s.weather.kind='snow';assert.deepEqual(M.pathFlowers(s),[]);s.weather.kind='sun';
+ s.worldTick++;s.wornGrass.at(-1)[2]=2;
+ assert.equal(M.flowerVisits(s)[0].site.seed,visit.site.seed);
+ s.worldTick+=26;assert.deepEqual(M.flowerVisits(s),[]);
+ s.worldTick+=E.DAY_SECONDS*2;assert.deepEqual(M.pathFlowers(s),[]);
+});

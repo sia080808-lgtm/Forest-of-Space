@@ -11,7 +11,7 @@ const MAX_RECENT=3,RECENT_DAYS=3;
 const sharedKind=k=>k===YOYO||k===PETALS;
 const litterKind=kind=>kind===LITTER_PLAY||kind===LEAF_BRUSH;
 const skillKind=k=>k===WARM_STONE||k===DUG_PUDDLE||k===LEAF_MEND;
-const TITLES={[YOYO]:'디코의 거미 요요',[PETALS]:'벚꽃잎 주고받기',[LITTER_PLAY]:'잎 뿌리기',[LEAF_BRUSH]:'낙엽 더미 가장자리 스치기',puddle:'물장구',shake:'잎에 맺힌 물 털기',dance:'빙글빙글 춤',[SHELF]:'돌선반에서 다시 만났어요',[WARM_STONE]:'마디의 따뜻한 온돌',[DUG_PUDDLE]:'베이치의 작은 웅덩이',[LEAF_MEND]:'디코의 잎 수선',[WARM_COMPANY]:'온돌 곁에서 나란히',[SNOW_TRAIL]:'발자국을 따라 두 걸음'};
+const TITLES={'wall-dance':'빙글빙글 춤','wall-walk':'나란히 산책','wall-chat':'느티나무 아래 수다',[YOYO]:'디코의 거미 요요',[PETALS]:'벚꽃잎 주고받기',[LITTER_PLAY]:'잎 뿌리기',[LEAF_BRUSH]:'낙엽 더미 가장자리 스치기',puddle:'물장구',shake:'잎에 맺힌 물 털기',dance:'빙글빙글 춤',[SHELF]:'돌선반에서 다시 만났어요',[WARM_STONE]:'마디의 따뜻한 온돌',[DUG_PUDDLE]:'베이치의 작은 웅덩이',[LEAF_MEND]:'디코의 잎 수선',[WARM_COMPANY]:'온돌 곁에서 나란히',[SNOW_TRAIL]:'발자국을 따라 두 걸음'};
 const clone=value=>JSON.parse(JSON.stringify(value));
 const keyFor=s=>'forest-moments-v1:'+s.deviceId+':'+s.createdAt;
 const validPoint=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
@@ -59,6 +59,8 @@ function validClip(c){
   Array.isArray(c.frames)&&c.frames.length>0&&c.frames.length<=MAX_TICKS&&c.frames.every(f=>
    Number.isSafeInteger(f?.tick)&&Array.isArray(f.people)&&f.people.length>0&&f.people.length<=2&&
    f.people.every(p=>typeof p?.id==='string'&&typeof p.species==='string'&&validPoint(p)))&&
+  (!isWallpaper(c)||c.frames.length>=3&&c.frames.at(-1).tick===c.tick-1&&c.frames.every((f,i)=>
+   f.tick===c.frames[0].tick+i&&f.people.length===2&&f.people.every(p=>f.friendship?.[p.id]?.type===c.kind.slice(5))))&&
   (!litterKind(c.kind)||c.frames.length>=3&&c.frames[0].tick===c.tick&&
    c.frames.every((f,i)=>f.people.length===1&&day(f.tick)===day(c.tick)&&f.tick===c.tick+i))&&
   (c.kind!==LEAF_BRUSH||validBrush(c.leafBrush,c.tick)&&c.leafBrush.actor===c.frames[0].people[0].id)&&
@@ -77,6 +79,45 @@ function validClip(c){
   (c.kind!==SHELF||c.frames.length===MAX_TICKS&&c.names.length===2&&c.frames[0].tick<=c.tick&&c.tick<=c.frames.at(-1).tick&&
    c.frames.every((frame,i)=>frame.people.length===2&&
    day(frame.tick)===day(c.tick)&&frame.tick===c.frames[0].tick+i));
+}
+// Expand a small pose track only after the owning app has resumed the same forest.
+// Motion comes from the original ticks, not from running the simulation a second time.
+const isWallpaper=c=>c.kind==='wall-dance'||c.kind==='wall-walk'||c.kind==='wall-chat';
+function unpackWallpaper(s){
+ let reel;try{reel=JSON.parse(s.wallpaperMoment);}catch{return;}
+ if(!reel||!isWallpaper(reel)||reel.deviceId!==s.deviceId||reel.createdAt!==s.createdAt||
+    reel.layout!==s.layoutRevision||!Number.isSafeInteger(reel.tick)||!isRecent(s,reel)||
+    typeof reel.eventId!=='string'||!/^\d+-\d+$/.test(reel.eventId)||!reel.eventId.startsWith(reel.tick+'-')||
+    !Array.isArray(reel.frames)||reel.frames.length<3||reel.frames.length>MAX_TICKS)return;
+ const {kind,tick,eventId,frames}=reel;
+ const ids=frames[0]?.people;
+ if(!Array.isArray(ids)||ids.length!==2||ids[0]?.id===ids[1]?.id)return;
+ const actors=ids.map(a=>s.individuals.find(p=>p.id===a?.id));
+ if(!actors.every(Boolean))return;
+ for(const [i,frame] of frames.entries()){
+  if(frame?.tick!==tick-frames.length+i||frame.tick<0||!Array.isArray(frame.people)||frame.people.length!==2)return;
+  const w=frame.weather,c=frame.climate;
+  if(!['sun','cloud','rain','fog','snow'].includes(w?.kind)||
+     ![w.wind,w.intensity,w.transition,c?.T,c?.L,c?.H].every(Number.isFinite))return;
+  frame.weather={...s.weather,kind:w.kind,wind:w.wind,intensity:w.intensity,transition:w.transition,
+   wind_dir:Number.isFinite(w.wind_dir)?w.wind_dir:s.weather.wind_dir};
+  for(const [j,p] of frame.people.entries()){
+   const actor=actors[j],m=p?.motion,look=frame.friendship?.[actor.id];
+   if(p?.id!==actor.id||!validPoint(p)||![p.xp,p.energy,p.mood,p.damage,p.B,p.nutrition,p.visualStage,p.burden,p.wetFilm].every(Number.isFinite)||
+      m?.tick!==frame.tick||typeof m.kind!=='string'||!Number.isFinite(m.distance)||m.duration!=null&&!Number.isFinite(m.duration)||
+      m.path!=null&&(!Array.isArray(m.path)||m.path.length>12||!m.path.every(validPoint))||
+      look?.type!==kind.slice(5)||![-1,0,1].includes(look.face)||
+      look.nod!==undefined&&(kind!=='wall-walk'||![1,2].includes(look.nod)))return;
+   const {id,species,name,personality}=actor;
+   frame.people[j]={id,species,name,personality,active:true,mounted:false,shelter:{phase:'outside'},
+    x:p.x,y:p.y,xp:p.xp,energy:p.energy,mood:p.mood,damage:p.damage,B:p.B,nutrition:p.nutrition,
+    visualStage:p.visualStage,burden:p.burden,action:p.action,wetFilm:p.wetFilm,
+    motion:{kind:m.kind,tick:m.tick,distance:m.distance,duration:m.duration,arrived:m.arrived,path:m.path}};
+  }
+ }
+ const [a,b]=frames[0].people;
+ return {id:kind+':'+tick+':'+a.id,kind,eventId,tick,names:[a.name,b.name],frames,
+  point:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
 }
 function decodeSaved(raw){
  let saved;try{saved=raw?JSON.parse(raw):null;}catch{}
@@ -192,7 +233,26 @@ function create(storage,onStorageError,onLoad){
   return true;
  }
  function background(s){
-  return clone({...s,individuals:[],events:[],placeMemories:undefined,legacy:null,recruitment:{...s.recruitment,visitor:null}});
+  return clone({...s,individuals:[],events:[],wallpaperMoment:undefined,placeMemories:undefined,legacy:null,recruitment:{...s.recruitment,visitor:null}});
+ }
+ // An interrupted handoff can arrive more than once. Acknowledge only after
+ // the clip (or its deletion) is durable, so stars and read flags always win.
+ function receiveWallpaper(s){
+  if(!s.started||s.mode!=='game'||s.offline||!s.wallpaperMoment||!switchWorld(s))return false;
+  const clip=unpackWallpaper(s);
+  if(!clip)return true;
+  const removed=e=>e.id===clip.eventId&&e.tick===clip.tick;
+  if(incremental?current.saved.has(clip.id)||current.savedDeleted.some(removed):
+      onDisk.has(clip.id)||deleted.some(removed))return true;
+  if(records.some(c=>c.id===clip.id)||deleted.some(removed))return false;
+  clip.frames=clone(clip.frames);
+  clip.background=background(s);
+  if(!validClip(clip))return true;
+  let count=1;
+  const next=[{...clip,unread:true},...records.filter(c=>c.starred||!isWallpaper(c)||++count<=MAX_RECENT)];
+  if(!save(next)){onStorageError?.();return false;}
+  records=next;
+  return !incremental;
  }
  function addScene(clip,keep=c=>c.id!==clip.id){
   const previous=records.find(c=>c.id===clip.id);
@@ -552,7 +612,7 @@ function create(storage,onStorageError,onLoad){
   });
   return save();
  }
- return {sample,brush,shared,snowTrail,remove,toggleStar,placeClip,list(s){switchWorld(s);return records;},
+ return {receiveWallpaper,sample,brush,shared,snowTrail,remove,toggleStar,placeClip,list(s){switchWorld(s);return records;},
   hiddenEvents(s){switchWorld(s);return new Set([...deleted.map(e=>e.id),...records.map(c=>eventId(s,c)).filter(Boolean)]);},
   hasUnread,markRead,discard};
 }
@@ -590,6 +650,8 @@ function player(clip,reduced){
 function isToday(s,clip){return clip.tick<=s.worldTick&&day(clip.tick)===day(s.worldTick);}
 function isRecent(s,clip){return clip.tick<=s.worldTick&&day(s.worldTick)-day(clip.tick)<RECENT_DAYS;}
 function title(clip){
+ if(clip.kind==='wall-walk'&&clip.frames?.some(f=>f.people.some(p=>f.friendship?.[p.id]?.nod)))
+  return '둘만의 단골 자리에서 인사';
  if(clip.kind===LITTER_PLAY){
   const cal=dep('environment').calendar(clip.background);
   if((cal.blend<.5?cal.prev:cal.id)==='spring')return '벚꽃잎 뿌리기';
@@ -597,5 +659,5 @@ function title(clip){
  }
  return TITLES[clip.kind];
 }
-return {create,player,TITLES,title,isToday,isRecent,isSkill:clip=>skillKind(clip.kind)};
+return {create,player,TITLES,title,isWallpaper,isToday,isRecent,isSkill:clip=>skillKind(clip.kind)};
 });
