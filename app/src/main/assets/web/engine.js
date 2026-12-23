@@ -626,7 +626,8 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   // 영양을 27~35로 지키는 것이 적정이라 한 번도 조건에 들지 못했고, 손상 5 이상은 기운을 계속 깎아(1.3.75) 기운이 40 아래로
   // 내려가면 영영 낫지 못했다(30게임일 내내 기운 0). 수분·영양은 그 친구의 적정 띠 하한으로 보고, 기운은 보지 않는다.
   // 1.3.187: 사물에서 쉴 때뿐 아니라 처마·평상·돌선반처럼 가만히 앉아 쉬는 모든 자리에서 낫는다(위 mend).
-  if(resting||p.motion.distance===0&&['rest','sleep'].includes(p.motion.kind))mend(inside?2:1);
+  // 스킬을 쓰거나 받느라 멈춰 선 것(디코의 잎 수선을 기다리는 친구 등)은 쉬는 것이 아니다.
+  if(resting||p.motion.distance===0&&['rest','sleep'].includes(p.motion.kind)&&!p.skill&&!p.skillHold)mend(inside?2:1);
   if(!firstMotion&&!hangoutMotion&&!p.objectTask&&p.action==='groom'){p.motion.kind='groom';const was=p.actionSeconds;p.actionSeconds=Math.max(0,p.actionSeconds-1);if(was>0&&p.actionSeconds===0)Skills.selfBrush(s,p,{event});}
   if(!firstMotion&&!hangoutMotion&&p.species==='neolbi'&&p.action==='groom'&&p.actionSeconds===7)Motion.start(s,'PE05',{parent:'A02',ids:[p.id],session:p.id+':groom:'+s.worldTick,valid:true,visible,carrying:false});
   const kind=p.motion.kind;
