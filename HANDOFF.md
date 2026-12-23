@@ -51,6 +51,8 @@
 
 **값으로 남긴 것**: 멈춰 서는 배율 1.6, 들어온 뒤의 배율 1.9, 드러내는 시간 0.22초, 다가가는 시간 0.8초.
 
+**병합·릴리스**: [PR #415](https://github.com/sia080808-lgtm/Forest-of-Space/pull/415) main 병합 `b9b6145140edf89cf591ad2be1dd61e42069a81e`(사용자 "ㄱㄱ"). head `f6d8933` 기준 simulation·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 이미 main에 있어 새 경고로 잡히지 않았을 뿐 그대로 열려 있다. main에서 android-release·분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 해시까지 같다(`df9b966a`). 릴리스 v1.3.182 `Forest-of-Space-1.3.182.apk` 92,688,790 bytes, SHA-256 `62be51dbc4501bc32c97fa123867214202a529a5528f5cfe4e700ebb3b8d4127` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.182, APK 안에 `EntryActivity`·`EntryTheme`, `wallpaper.js`의 `DIVE=1.6`, `camera.js`의 `overlay`, `forest-app.js`의 `WALL_FINAL=1.9`·`takeWallpaper`, dex의 `entryShown`·`publishWallpaper`가 있고 `LambdaMetafactory` 없음. Android 실기기 미검증.
+
 ---
 
 # 2026-12-22 · v1.3.179 바탕화면 렉과 끊김 (테스트 빌드)
