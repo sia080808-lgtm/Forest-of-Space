@@ -589,7 +589,11 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   if(resting&&p.objectTask?.object==='shelter')Rec.firstShelterRest(s,event);
   if(!shMotion&&!rainMotion&&!hangoutMotion)Hangouts.learn(s,p,event);
   Obj.rootRequests(s,p,requests);
-  if(resting&&p.B>=40&&p.energy>=40&&p.nutrition>=40&&p.burden<40&&!weatherDamage){
+  // 1.3.183: 쉬는 동안 잎이 낫는 조건이 능력치 개편(1.0) 전의 고정값(수분·영양·기운 40 이상)이었다. 레벨이 오른 친구는
+  // 영양을 27~35로 지키는 것이 적정이라 한 번도 조건에 들지 못했고, 손상 5 이상은 기운을 계속 깎아(1.3.75) 기운이 40 아래로
+  // 내려가면 영영 낫지 못했다(30게임일 내내 기운 0). 수분·영양은 그 친구의 적정 띠 하한으로 보고, 기운은 보지 않는다.
+  const fit=Vit.band(p);
+  if(resting&&p.B>=fit.lo&&p.nutrition>=fit.lo&&p.burden<40&&!weatherDamage){
    p.damage=clamp(p.damage-(inside?2:1)/60);Leaf.update(p);
   }
   if(!firstMotion&&!hangoutMotion&&!p.objectTask&&p.action==='groom'){p.motion.kind='groom';const was=p.actionSeconds;p.actionSeconds=Math.max(0,p.actionSeconds-1);if(was>0&&p.actionSeconds===0)Skills.selfBrush(s,p,{event});}
