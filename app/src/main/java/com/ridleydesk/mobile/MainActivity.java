@@ -132,7 +132,10 @@ public final class MainActivity extends Activity {
         }
     }
     static boolean publishWallpaper(android.content.Context context, Object surface, String stamp, String json) {
-        if (json == null || json.length() > MAX_BYTES || json.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) return false;
+        // At most three UTF-8 bytes per UTF-16 code unit. Avoid encoding the entire
+        // snapshot on the bridge thread unless it could actually exceed the limit.
+        if (json == null || json.length() > MAX_BYTES ||
+            (json.length() > MAX_BYTES / 3 && json.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES)) return false;
         final AtomicFile file = new AtomicFile(new File(context.getFilesDir(), "forest-of-space.json"));
         return SAVE_QUEUE.publish(surface, stamp, json, new ForestSaveQueue.Writer() {
             @Override public boolean write(String value) { return writeState(file, value); }

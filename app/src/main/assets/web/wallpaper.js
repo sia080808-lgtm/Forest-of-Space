@@ -25,13 +25,18 @@ let state=null,stamp='',visible=true,last=0,acc=0,timer=null,held=false,glide=nu
 let cfg={mode:'auto'},center=null,pinchK=1,drift=0,driftOrigin=null,tapped=null,looping=false,ranAt=0;
 let writable=false;
 let sim=null,simReady=false,gen=0;
-let dive=null,saving=false;
+let dive=null,saving=false,activeUntil=0;
+const REST_FRAME_MS=49; // ~20 fps on 60 Hz screens, only after a quiet spell
+function wake(){
+ activeUntil=performance.now()+12000;
+ scene.frameGap=saving?SAVER_MS:FRAME_MS;
+}
 const scene=new ForestScene(canvas,()=>state);
 scene.paused=true;
 scene.temporaryCamera=true;          // 여기서 움직인 카메라는 앱의 구도로 남기지 않는다
 delete scene.initialCamera;scene.camera.reset();   // 앱에서 보던 구도가 아니라, 바탕화면용으로 고른 구도를 쓴다
 scene.frameGap=FRAME_MS;
-scene.presentSunlight=()=>{};        // 구경만 하는 숲이라 햇볕을 얻는 연출은 보이지 않는다(여기서는 쌓이지 않으니까)
+scene.presentSunlight=()=>{};        // 햇볕은 쌓되 바탕화면에서는 획득 연출을 생략한다
 scene.dialogueEnabled=()=>visible&&!!state;
 if(globalThis.ForestStreamPreview)scene.streamPreview=new ForestStreamPreview(scene,{
  checkPath:()=>null,savePath:()=>false,openPresets:()=>{},savePlacement:()=>false,checkPlacement:()=>null,storePlacement:()=>false});
@@ -140,6 +145,7 @@ function run(t){
  if(!visible||!state){looping=false;return;}
  requestAnimationFrame(run);
  if(t-ranAt<(scene.frameGap||FRAME_MS)-12)return;ranAt=t;
+ if(!saving)scene.frameGap=held||dive||glide||t<activeUntil?FRAME_MS:REST_FRAME_MS;
  if(dive){
   // 앱으로 들어가는 걸음: 다가간 뒤 그 장면을 그려 두고 멈춰 선다
   dive.at||=t;
@@ -166,10 +172,24 @@ function run(t){
 /* 숲 계산은 워커에서 돈다. 그리는 실이 1초마다 계산 때문에 멈칫하지 않게 하려는 것이다. 워커는 넘겨받은 기록을 흘리고
    한 틱이 끝날 때마다 결과를 돌려준다. 워커를 쓸 수 없거나 도중에 탈이 나면 아래 step이 예전처럼 이 실에서 돈다. */
 function pushState(){if(simReady&&state){try{sim.postMessage({t:'state',state,gen,writable});}catch{stopSim();}}}
+// While the app owns the save, only check for a handoff. No duplicate simulation.
+function reload(){load(true);syncClock();}
+function waiting(){return stamp.startsWith('busy:');}
+function syncClock(){
+ if(timer){clearInterval(timer);timer=null;}
+ const runSim=visible&&!waiting()&&!scene.paused;
+ if(simReady){try{sim.postMessage({t:'show',on:runSim});}catch{stopSim();return;}}
+ if(!visible||scene.paused)return;
+ last=performance.now();acc=0;
+ if(waiting())timer=setInterval(()=>{
+  if(visible&&waiting()&&readStamp()!==stamp){reload();}
+ },TICK_MS);
+ else if(!simReady)timer=setInterval(step,TICK_MS);
+}
 function stopSim(){
  try{sim?.terminate();}catch{}
  sim=null;simReady=false;
- if(visible&&!timer){last=performance.now();acc=0;timer=setInterval(step,TICK_MS);}
+ syncClock();
 }
 function startSim(){
  if(sim||typeof Worker!=='function'||typeof document==='undefined')return;
@@ -179,9 +199,13 @@ function startSim(){
   sim=new Worker('wallpaper-sim.js');
   sim.onmessage=e=>{
    const m=e.data||{};
-   if(m.t==='ready'){simReady=true;if(timer){clearInterval(timer);timer=null;}pushState();if(simReady)sim.postMessage({t:'show',on:visible});}
-   else if(m.t==='state'&&m.gen===gen&&visible&&m.state){accept(m.state,m.text);aim(false);}
-   else if(m.t==='fail'&&m.gen===gen)load(true);
+   if(m.t==='ready'){simReady=true;pushState();syncClock();}
+   else if(m.t==='state'&&m.gen===gen&&visible&&!scene.paused&&!waiting()){
+    let next;
+    try{next=m.text?JSON.parse(m.text):m.state;}catch{stopSim();return;}
+    accept(next,m.text);aim(false);
+   }
+   else if(m.t==='fail'&&m.gen===gen&&visible)reload();
    else if(m.t==='broken')stopSim();
   };
   sim.onerror=()=>stopSim();
@@ -196,10 +220,6 @@ function quality(){
 // Never promote a preview, a fallback garden or a result computed before an app handoff.
 function accept(next,text){
  if(!visible||!state||next.worldTick<=state.worldTick)return;
- if(stamp.startsWith('busy:')){
-  if(readStamp()!==stamp)load(true);
-  return;
- }
  if(writable){
   try{
    if(!text){
@@ -207,9 +227,10 @@ function accept(next,text){
     next.savedAt=Math.max(next.savedAt,Date.now());
     text=JSON.stringify(next);
    }
-   if(!native.publish(stamp,text)){load(true);return;}
-  }catch{load(true);return;}
+   if(!native.publish(stamp,text)){reload();return;}
+  }catch{reload();return;}
  }
+ if(next.individuals.some(p=>p.active&&p.motion?.distance>0))wake();
  state=next;
 }
 function step(){
@@ -221,8 +242,8 @@ function step(){
  let next=state;
  while(acc>=1&&n<2){
   acc--;n++;
-  try{next=F.Space.copyForTick(next,F.copyForTick(next));F.step(next,{visible:false,shelterCarry:true});}
-  catch{load(true);return;}
+  try{next=F.Space.copyForTick(next,F.copyForTick(next));F.stepWallpaper(next,writable);}
+  catch{reload();return;}
  }
  if(n)accept(next);
  aim(false);
@@ -239,9 +260,9 @@ function show(on,saver){
  visible=!!on;saving=!!saver;
  if(timer){clearInterval(timer);timer=null;}
  held=false;pinchK=1;
- scene.frameGap=saver?SAVER_MS:FRAME_MS;      // 절전 모드에서는 절반만 그린다
+ wake();
  if(visible){
-  load(false);last=performance.now();acc=0;if(!simReady)timer=setInterval(step,TICK_MS);
+  load(false);
   // 앱에서 구도를 바꿨으면 홈 화면으로 돌아오는 이때 따라 바꾼다
   const next=readView();
   if(JSON.stringify(next)!==JSON.stringify(cfg)){cfg=next;glide=null;restUntil=0;}
@@ -249,8 +270,8 @@ function show(on,saver){
   if(scene.ready){aim(true);apply();}
   if(!looping){looping=true;requestAnimationFrame(run);}
  }
- if(simReady){try{sim.postMessage({t:'show',on:visible});}catch{stopSim();}}
  scene.paused=!visible||!state||!scene.ready;
+ syncClock();
 }
 /* 1.3.182: 얼마나 다가갈 수 있나. 앱의 월드는 화면 폭에 숲 3분의 1까지만 다가갈 수 있다(배율 상한 3). 바탕화면이 그보다 더
    다가가 서면 앱이 같은 구도를 놓지 못해, 들어가는 순간 화면이 물러난다. 그래서 벌릴 때도 앱을 열 때도 그 안에서만 다가간다. */
@@ -262,7 +283,7 @@ const reach=most=>Math.max(1,Math.min(most,restSpan()*3));
 // 두 손가락을 벌리는 동안 숲으로 살짝 다가간다. 손을 떼면 원래 구도로 돌아온다.
 function pinch(k){
  if(!Number.isFinite(k)||!center||dive)return;
- held=true;pinchK=Math.max(1,Math.min(reach(PINCH_MAX),k));apply();
+ wake();held=true;pinchK=Math.max(1,Math.min(reach(PINCH_MAX),k));apply();
 }
 function pinchEnd(){if(dive||!held&&pinchK===1)return;held=false;pinchK=1;apply();}
 // 앱을 열 때 넘겨주는 지금 구도: 화면 가운데와, 벌리기 전의 가로 폭, 벌린 정도.
@@ -285,7 +306,7 @@ function diveIn(){
  if(dive)return dive.view;
  if(!scene.ready||!center||!visible||!state)return null;
  const from=Math.max(1,pinchK),to=reduced()?from:Math.max(from,reach(DIVE)),out=frameAt(to);
- held=true;glide=null;tapped=null;
+ wake();held=true;glide=null;tapped=null;
  dive={from,to,at:0,still:0,view:out,timer:setTimeout(release,DIVE_HOLD_MS)};
  if(!looping){looping=true;requestAnimationFrame(run);}
  return out;
@@ -296,14 +317,14 @@ function driftTo(x,stepX){
  driftOrigin??=x;
  const d=Math.max(-1,Math.min(1,x-driftOrigin))*DRIFT;
  if(Math.abs(d-drift)<.0005)return;
- drift=d;if(!held&&scene.ready&&visible)apply();
+ wake();drift=d;if(!held&&scene.ready&&visible)apply();
 }
 // 빈 곳을 톡 치면 그 자리에 먹빛 파장이 번지고, 곁에서 쉬던 친구가 그쪽을 돌아본다(숲은 바뀌지 않는다).
 function tap(px,py){
  if(!state||!scene.ready||!visible||held)return;
  const point=scene.camera.world(px,py);
  if(!Number.isFinite(point.x)||!Number.isFinite(point.y))return;
- scene.destinationMark={point};
+ wake();scene.destinationMark={point};
  tapped=reduced()?null:{point,at:performance.now()};
 }
 scene.extraLook=(p,pos)=>{
@@ -314,7 +335,7 @@ scene.extraLook=(p,pos)=>{
  if(d>TAP_REACH||d<8)return null;
  return {kind:'tap',side:Math.sign(tapped.point.x-pos.x)||1,amount:.5*Math.min(1,age/.3)*Math.min(1,(TAP_SECONDS-age)/.6)};
 };
-globalThis.ForestWallpaper={show,pinch,pinchEnd,view,dive:diveIn,diving:()=>!!dive,drift:driftTo,tap,aim,reload:()=>load(true),scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
+globalThis.ForestWallpaper={show,pinch,pinchEnd,view,dive:diveIn,diving:()=>!!dive,drift:driftTo,tap,aim,reload,scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
 load(true);cfg=readView();quality();startSim();
-scene.load().then(()=>{try{scene.syncWorld();}catch{}center={x:scene.camera.cx,y:scene.camera.cy};show(visible);},()=>{});
+scene.load().then(()=>{try{scene.syncWorld();}catch{}center={x:scene.camera.cx,y:scene.camera.cy};show(visible,saving);},()=>{});
 })();

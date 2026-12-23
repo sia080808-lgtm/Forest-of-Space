@@ -793,5 +793,74 @@ function lakeLight(c,s,lake,w,h,t,floor,duskArt,includeFloor=false){
  c.restore();
  return includeFloor;
 }
-return {canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,classicGustFrame,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon,waterSun};
+// Small reusable washes, placed in lake coordinates beneath the reeds and the passing fish.
+let bowWash,fogWash,starWash;
+function lakeBow(){
+ if(bowWash)return bowWash;
+ const art=canvas(760,370),c=art.getContext('2d');
+ c.scale(1,.74);
+ const ink=c.createRadialGradient(380,444,0,380,444,438);
+ for(const [r,col] of [[0,'#ede4ff00'],[.68,'#ede4ff00'],[.74,'#b9a5ee55'],[.775,'#8ed9ff88'],
+  [.81,'#acedd289'],[.846,'#ffed98ad'],[.87,'#ffb68895'],[.9,'#fa968073'],[.965,'#ffc99e00']])ink.addColorStop(r,col);
+ c.fillStyle=ink;c.fillRect(0,0,760,500);
+ const mask=c.createRadialGradient(380,75,0,380,75,380);
+ mask.addColorStop(0,'#fff');mask.addColorStop(.52,'#ffffffcf');mask.addColorStop(1,'#ffffff00');
+ c.globalCompositeOperation='destination-in';c.fillStyle=mask;c.fillRect(0,0,760,500);
+ return bowWash=art;
+}
+function lakeMist(){
+ if(fogWash)return fogWash;
+ const art=canvas(384,92),c=art.getContext('2d');
+ for(let i=0;i<14;i++){
+  const x=80+222*snowGrain(i,14),y=27+36*snowGrain(i,39);
+  c.save();c.translate(x,y);c.scale(42+38*snowGrain(i,32),10+17*snowGrain(i,11));
+  const cloud=c.createRadialGradient(0,0,0,0,0,1);
+  cloud.addColorStop(0,'#fffaf044');cloud.addColorStop(1,'#e5f8ff00');
+  c.fillStyle=cloud;c.fillRect(-1,-1,2,2);c.restore();
+ }
+ return fogWash=art;
+}
+function fallingStar(){
+ if(starWash)return starWash;
+ const art=canvas(300,60),c=art.getContext('2d');
+ const tail=c.createLinearGradient(0,0,270,0);
+ tail.addColorStop(0,'#ccfaff00');tail.addColorStop(1,'#fff6cf');
+ c.fillStyle=tail;c.beginPath();c.moveTo(0,30);c.lineTo(270,27);c.lineTo(270,33);c.fill();
+ const glow=c.createRadialGradient(270,30,0,270,30,30);
+ glow.addColorStop(0,'#fff');glow.addColorStop(.18,'#fff6d8db');glow.addColorStop(1,'#ffe2b200');
+ c.fillStyle=glow;c.fillRect(240,0,60,60);
+ c.fillStyle='#fffce7';c.beginPath();c.arc(270,30,3.6,0,Math.PI*2);c.fill();
+ // The little horizontal flecks stay parallel to the shoreline when the brush is rotated.
+ c.rotate(.49);
+ for(let i=0;i<26;i++){
+  const x=65+209*snowGrain(i,31),y=30+17*(snowGrain(i,49)-.5);
+  c.globalAlpha=x/380;
+  c.fillRect(x*.882-y*.471,x*.471+y*.882,3+10*snowGrain(i,17),1.2);
+ }
+ return starWash=art;
+}
+function lakeSky(c,sky,w,h,fraction,still){
+ if(!sky)return;
+ const t=sky.age+(still?0:fraction),x=sky.point.x*w,y=sky.point.y*h;
+ c.save();c.translate(x,y);
+ if(!still)c.globalAlpha*=smooth(0,4,t)*(1-smooth(sky.duration-5,sky.duration,t));
+ if(sky.kind==='rainbow'){
+  c.globalAlpha*=.76;
+  c.drawImage(lakeBow(),-176,-96,352,171);
+ }else if(sky.kind==='mist'){
+  for(let i=0;i<4;i++){
+   const drift=still?0:Math.sin(i*2+t*.12)*22;
+   c.drawImage(lakeMist(),(i%2?63:-63)-158+drift,-126+i*48,316,78);
+  }
+ }else{
+  // A reflected trail moves upwards across the water in short, staggered passes.
+  const n=still?0:Math.floor(t/6),u=still?.61:t/6-n;
+  const dx=still?0:30*Math.sin(n*3.5);
+  c.globalAlpha*=smooth(0,.36,u)*(1-smooth(.64,1,u));
+  c.translate(-89+u*265+dx,83-142*u+35*Math.sin(n*4));c.rotate(-.49);
+  c.drawImage(fallingStar(),-111,-12,123,24);
+ }
+ c.restore();
+}
+return {lakeSky,canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,classicGustFrame,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon,waterSun};
 });

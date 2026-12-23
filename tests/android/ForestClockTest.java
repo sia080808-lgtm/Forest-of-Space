@@ -23,6 +23,8 @@ public final class ForestClockTest {
         check(!q.publish(preview, live, "preview", disk));
         for (int i = 1; i <= 7; i++) check(q.publish(paper, live, "tick" + i, disk));
         check(jobs.size() == 1);
+        q.display(paper, true);
+        check(q.stamp(paper).equals(live) && jobs.size() == 1);
         q.display(paper, false);
         check(jobs.size() == 2);
         check(!q.publish(paper, live, "hidden", disk));

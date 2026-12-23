@@ -128,6 +128,8 @@ function liveScene(s){
   text:Recruitment.josa(regional.name,'이','가')+' '+Objects.reason(s,regional)+'.',target:{individual:regional.id}};
  const bamboo=bambooActivity(s);
  if(bamboo)return bamboo;
+ const sky=World.lakeSky(s);
+ if(sky)return {id:sky.id,text:sky.text,target:location(s,sky.point)};
  if(World.lakeOpen(s)&&World.fireflies(s))return {id:'fireflies',text:'물가에서 반딧불이가 반짝이고 있어요.',target:location(s,lakePoint)};
  for(const kind of World.SIGHTING_KINDS){
   const sighting=World.sighting(s,kind);
@@ -161,6 +163,24 @@ function historyItem(s,event){
   target:spot||(p&&type!=='gobi-watch'?{individual:p.id}:null),
   ...(type==='after-rain'&&Number.isSafeInteger(event.rainEnd)&&s.worldTick-tick<4?{liveId:'after-rain:'+event.rainEnd+(event.paired?':pair':'')}:{})
  };
+}
+
+const WALLPAPER_ACTIVITY={walk:'숲길을 산책했어요.',drink:'물을 마셨어요.',sun:'햇빛을 받으며 광합성을 했어요.',sleep:'잠이 들었어요.',rest:'잠시 쉬었어요.',groom:'잎을 다듬었어요.'};
+function wallpaperStories(s,day){
+ const rows=[];
+ for(const note of s.wallpaperNotes||[]){
+  const {individual,kind,tick,x,y,layout}=note,friend=s.individuals.find(p=>p.id===individual);
+  const daysAgo=day-Math.floor(tick/Env.DAY_SECONDS);
+  if(!friend||tick>s.worldTick||daysAgo>2)continue;
+  const point={x,y},spot=layout===s.layoutRevision&&World.inside(s,point,World.viewBounds(s))&&World.areaContains(s,point);
+  const when=['오늘','어제','이틀 전'][daysAgo]+' '+PHASES[Env.timeKey({worldTick:tick})];
+  const place=spot&&World.REGION_NAMES[World.regionAt(s,point)];
+  rows.push({id:'wallpaper:'+tick+':'+individual+':'+kind,tick,
+   label:place?when+' · '+place:when,
+   text:Recruitment.josa(friend.name,'이','가')+' '+WALLPAPER_ACTIVITY[kind],
+   target:spot?{point}:{individual}});
+ }
+ return rows;
 }
 
 function growthStories(s,day){
@@ -207,12 +227,12 @@ function collect(s,hiddenEvents){
   const event=events[i];
   if(event.tick>s.worldTick||Math.floor(event.tick/Env.DAY_SECONDS)!==day||hiddenEvents?.has(event.id))continue;
   const row=historyItem(s,event);
-  if(!row||seen.has(row.key)||now?.id==='fireflies'&&row.key.startsWith('fireflies:'))continue;
+  if(!row||seen.has(row.key)||event.lakeSky&&event.lakeSky===now?.id||now?.id==='fireflies'&&row.key.startsWith('fireflies:'))continue;
   seen.add(row.key);
   history.push({id:JSON.stringify([event.id,event.tick,event.type,event.text,event.individual,event.companion]),
    eventId:event.id,tick:event.tick,individual:event.individual,...row});
  }
- return {now,history,growth:growthStories(s,day),habitats:habitatStories(s)};
+ return {now,history,wallpaper:wallpaperStories(s,day),growth:growthStories(s,day),habitats:habitatStories(s)};
 }
 function firstPhotoFriend(s){
  if(!s.started||!s.firstDay||s.worldTick<15||s.worldTick>World.FIRST_PHOTO_END||s.discoveries?.[World.FIRST_PHOTO])return null;
