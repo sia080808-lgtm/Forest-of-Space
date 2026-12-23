@@ -113,3 +113,19 @@ test('0.6.38 shelter: a grown 슈퍼범 takes 엘레판\'s points and fits the b
  // huddle only changes the drawing pose, never the state
  const pose=SB.pose('rest',0,{huddle:1}),plain=SB.pose('rest',0,{});a.ok(pose.crownScale<plain.crownScale);a.ok(pose.skirt[0]<plain.skirt[0]&&pose.skirt[1]>plain.skirt[1]);
 });
+
+test('1.3.187 a tired 슈퍼범 with torn leaves mends them while it rests where it stands, and gets up again',()=>{
+ // 손상 5 이상은 기운을 분당 2씩 깎는다(1.3.75). 제자리 쉼은 분당 1.5라, 잎이 낫지 않으면 영영 일어나지 못했다.
+  // (손상 10부터는 쉼터로 대피하러 간다. 그 아래에서 제자리 쉼에 갇혔다.)
+ const {s,p}=game();Object.assign(p,{energy:30,damage:9,B:50,nutrition:50,burden:0});F.Leaf.update(p);
+ const hold=()=>{s.weather.kind='cloud';s.weather.intensity=0;s.weather.transition=0;s.weather.remaining=200;s.weather.wind=10;p.nextObjectChoice=s.worldTick+10;p.B=50;p.nutrition=50;};
+ for(let t=0;t<120&&!p.restSelf;t++){hold();F.step(s);}a.equal(p.restSelf,true);
+ const d0=p.damage;for(let t=0;t<300;t++){hold();F.step(s);}
+ a.ok(p.restSelf,'still resting where it stands');a.ok(p.damage<d0-4.5&&p.damage>d0-5.5,'mends about one a minute: '+d0+' -> '+p.damage);
+ let up=null;for(let t=0;t<3600&&up===null;t++){hold();F.step(s);if(!p.restSelf)up=t;}
+ a.ok(up!==null&&p.energy>=75-1e-9,'gets up at 75: '+up+' '+p.energy);a.ok(p.damage<1);
+ a.doesNotThrow(()=>F.valid(s));
+ // 굶주린 동안에는 낫지 않는다
+ {const g=game();Object.assign(g.p,{energy:30,damage:9,B:50,nutrition:50,restSelf:true});const lo=require(web+'/vitals.js').band(g.p).lo;
+  g.s.weather.wind=10;g.p.nextObjectChoice=g.s.worldTick+10;g.p.nutrition=lo-1;const before=g.p.damage;F.step(g.s);a.ok(g.p.damage>=before-1e-9);}
+});

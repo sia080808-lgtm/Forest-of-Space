@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.186', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.187', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -537,17 +537,23 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   // or seat), it folds its nest frond and rests where it stands (1.5/min up to 75), like other friends on a rest spot.
   // 0.9.5 (user: "오브젝트로 가는 길을 찾고 있는 버그"): a friend with nowhere to sleep at night or to shelter from the rain
   // (shelter full, every rest spot taken or too small) sleeps where it stands instead of standing frozen.
+  /* 1.3.187: 쉬는 동안 잎이 낫는 것은 사물에서 쉴 때(Obj.receive)뿐이었다. 다 자란 슈퍼범은 쉼터·이끼에 몸이 맞지 않아
+     제자리 쉼이나 대잎 처마에서 쉬는데, 거기서는 잎이 낫지 않아 손상 5 이상이 기운을 분당 2씩 깎는 동안(1.3.75) 제자리 쉼의
+     분당 1.5로는 영영 일어나지 못했다(한 판에서 9게임일을 처마에 앉아 있었다). 어디서든 가만히 쉬면 바깥 속도로 낫는다. */
+  const mend=rate=>{const fit=Vit.band(p);if(p.damage>0&&p.B>=fit.lo&&p.nutrition>=fit.lo&&p.burden<40&&!weatherDamage){p.damage=clamp(p.damage-rate/60);Leaf.update(p);}};
   if(p.sleepHere){const still=Vit.sleepTime(s,p)||Env.precipitation(s,'rain')+Env.precipitation(s,'snow')>=.25;
    // 1.1.1: every 20 s it looks again for a real spot (a shelter seat held by a friend still walking frees up, the rain stops),
    // instead of sleeping out in the open for the rest of the night
    if(!still||s.worldTick>=p.nextObjectChoice||p.B<Vit.band(p).warnLo||p.nutrition<Vit.band(p).warnLo||p.objectTask||p.shelterRequest||p.shelter?.facilityId||s.weather.wind>=60||p.mounted||!p.active){delete p.sleepHere;if(p.objectWait?.reason==='sleep_here')delete p.objectWait;p.nextObjectChoice=s.worldTick;}
-   else{p.motion.kind='sleep';p.motion.distance=0;p.action='rest';p.energy=Math.min(80,p.energy+1.5/60);p.nutrition=clamp(p.nutrition-NUTR_USE);Vit.restNutrition(s,p);continue;}}
+   else{p.motion.kind='sleep';p.motion.distance=0;p.action='rest';p.energy=Math.min(80,p.energy+1.5/60);p.nutrition=clamp(p.nutrition-NUTR_USE);Vit.restNutrition(s,p);mend(1);continue;}}
   if(p.braceHere){if(s.weather.wind<60||p.objectTask||p.shelterRequest||p.shelter?.facilityId||p.mounted||!p.active){delete p.braceHere;if(p.objectWait?.reason==='brace_here')delete p.objectWait;p.nextObjectChoice=s.worldTick;}
    else{p.motion.kind='rest';p.motion.distance=0;p.action='rest';continue;}}
   // SRS v2.34: resting where it stands never hides thirst or hunger (water or 영양 under the warning line ends it)
   const vNeed=p.B<Vit.band(p).warnLo||p.nutrition<Vit.band(p).warnLo;
-  if(p.species==='superbum'){if(p.energy<40&&!vNeed&&!p.objectTask&&!p.shelterRequest&&!p.shelter?.facilityId&&s.weather.wind<60)p.restSelf=true;if(p.restSelf&&(p.energy>=75||vNeed||p.objectTask||p.shelterRequest||s.weather.wind>=60))delete p.restSelf;
-   if(p.restSelf){p.motion.kind='rest';p.motion.distance=0;p.action='rest';p.energy=Math.min(80,p.energy+1.5/60);p.nutrition=clamp(p.nutrition-NUTR_USE);Vit.restNutrition(s,p);continue;}}
+  // 1.3.187: 이미 쉼 자리에 앉아 있으면(대잎 처마·평상·꾸미기 의자) 제자리 쉼이 끼어들지 않고 그 자리의 쉼(분당 3)을 따른다.
+  const seated=p.stroll?.arrivedAt!=null&&!!(p.stroll.benchRefuge||p.stroll.decorSeat);
+  if(p.species==='superbum'){if(p.energy<40&&!vNeed&&!seated&&!p.objectTask&&!p.shelterRequest&&!p.shelter?.facilityId&&s.weather.wind<60)p.restSelf=true;if(p.restSelf&&(p.energy>=75||vNeed||seated||p.objectTask||p.shelterRequest||s.weather.wind>=60))delete p.restSelf;
+   if(p.restSelf){p.motion.kind='rest';p.motion.distance=0;p.action='rest';p.energy=Math.min(80,p.energy+1.5/60);p.nutrition=clamp(p.nutrition-NUTR_USE);Vit.restNutrition(s,p);mend(1);continue;}}
   const exit=p.shelter?.phase==='exiting'&&p.shelter.facilityId;
   const collecting=Bundle.beforeMove(s,p,event);
   const shMotion=collecting||Sh.move(s,p,Space);
@@ -619,10 +625,9 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   // 1.3.183: 쉬는 동안 잎이 낫는 조건이 능력치 개편(1.0) 전의 고정값(수분·영양·기운 40 이상)이었다. 레벨이 오른 친구는
   // 영양을 27~35로 지키는 것이 적정이라 한 번도 조건에 들지 못했고, 손상 5 이상은 기운을 계속 깎아(1.3.75) 기운이 40 아래로
   // 내려가면 영영 낫지 못했다(30게임일 내내 기운 0). 수분·영양은 그 친구의 적정 띠 하한으로 보고, 기운은 보지 않는다.
-  const fit=Vit.band(p);
-  if(resting&&p.B>=fit.lo&&p.nutrition>=fit.lo&&p.burden<40&&!weatherDamage){
-   p.damage=clamp(p.damage-(inside?2:1)/60);Leaf.update(p);
-  }
+  // 1.3.187: 사물에서 쉴 때뿐 아니라 처마·평상·돌선반처럼 가만히 앉아 쉬는 모든 자리에서 낫는다(위 mend).
+  // 스킬을 쓰거나 받느라 멈춰 선 것(디코의 잎 수선을 기다리는 친구 등)은 쉬는 것이 아니다.
+  if(resting||p.motion.distance===0&&['rest','sleep'].includes(p.motion.kind)&&!p.skill&&!p.skillHold)mend(inside?2:1);
   if(!firstMotion&&!hangoutMotion&&!p.objectTask&&p.action==='groom'){p.motion.kind='groom';const was=p.actionSeconds;p.actionSeconds=Math.max(0,p.actionSeconds-1);if(was>0&&p.actionSeconds===0)Skills.selfBrush(s,p,{event});}
   if(!firstMotion&&!hangoutMotion&&p.species==='neolbi'&&p.action==='groom'&&p.actionSeconds===7)Motion.start(s,'PE05',{parent:'A02',ids:[p.id],session:p.id+':groom:'+s.worldTick,valid:true,visible,carrying:false});
   const kind=p.motion.kind;
