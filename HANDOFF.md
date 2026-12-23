@@ -65,6 +65,10 @@
 
 **정하지 않은 것**: 없다(행동이 바뀌지 않는다). 미리 채우기의 몫(입장 화면 8ms, 게임 중 4ms)은 `forest-app.js`에 숫자로 있다.
 
+**병합·릴리스**: [PR #426](https://github.com/sia080808-lgtm/Forest-of-Space/pull/426) main 병합 `f2b9290b06408e8b4f05eec4daf5fd3b0dcfa716`(사용자 "ㄱㄱ"). PR을 열기 직전과 병합 직전에 원격 main을 다시 봤고 둘 다 v1.3.190 그대로라 번호가 겹치지 않았다. head `ca1cbaf` 기준 simulation(전체 자동 검사 — 겹친 0을 지운 뒤 로컬에서 다시 돌리지 않았던 전체가 여기서 돌았다)·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 이미 main에 있어 새 경고로 잡히지 않았을 뿐 그대로 열려 있다. main에서 android-release·분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 해시까지 같다(`f7c3d692`). 릴리스 v1.3.191 `Forest-of-Space-1.3.191.apk` 92,733,919 bytes, SHA-256 `c50873e6986b3fc014fa8f818eefe0b7360a1650d00830bddd97b3bf3114a208` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), APK 안 `engine.js`의 `VERSION='1.3.191'`·`tickClone`, `shelter.js`의 `warmSeats`, `forest-app.js`의 `warmSeats(state,8)`·`warmSeats(state,4)`, `social.js`의 가까운 순 정렬, `spatial.js`의 `known===false`가 있고 dex에 `LambdaMetafactory` 없음. Android 실기기 미검증.
+
+**번호 겹침(Codex에게)**: 병합 시점에 Codex의 [PR #424](https://github.com/sia080808-lgtm/Forest-of-Space/pull/424) "친구들의 걸음과 표정, 잎과 뿌리의 상태 표현"이 같은 번호(v1.3.191)로 열려 있었다. 이쪽이 먼저 병합됐으므로 #424는 main을 합치고 **v1.3.192 / versionCode 378**로 올려야 한다. #424는 건드리지 않았다.
+
 ---
 
 # 2026-12-23 · v1.3.190 숲에 들어갈 때의 멈춤 — 첫 장면을 입장 화면 뒤에서 미리 그리고, 바탕화면이 다가가기를 마친 뒤 앱이 깨어난다
