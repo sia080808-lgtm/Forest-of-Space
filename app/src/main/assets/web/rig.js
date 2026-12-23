@@ -58,7 +58,7 @@ function mariaWithoutFace(image){
  const canvas=effects().canvas(image.width,image.height),c=canvas.getContext('2d');
  c.drawImage(image,0,0);
  const data=c.getImageData(0,0,canvas.width,canvas.height);
- eraseFace(data,[[321,360,352,419],[416,359,441,418],[377,413,400,427]]);
+ eraseFace(data,[[321,360,352,419],[416,359,444,418],[377,413,400,427]]);
  c.putImageData(data,0,0);
  mariaSkin.set(image,canvas);return canvas;
 }
@@ -67,6 +67,7 @@ function drawMaria(c,image,{kind,phase,reduced,expression,cover,sit,droop,snow,w
  // body is 594 units across, and the extra width belongs to the dangling leaves.
  const stride=pose(kind,phase,reduced).left;
  const shift=reduced?0:Math.sin(phase*2)*5;
+ const flutter=stride*.112;
  const blink=!reduced&&phase%4.9>4.75;
  const newFace=['sleepy','happy','sad','focused','surprised'].includes(expression)||blink;
  const k=594/309,leaf=Leaf.texture(newFace?mariaWithoutFace(image):image,'maria',leafState);
@@ -74,17 +75,26 @@ function drawMaria(c,image,{kind,phase,reduced,expression,cover,sit,droop,snow,w
  const paintLeaf=(x,y,w,h)=>c.drawImage(leaf,x*sx,y*sy,w*sx,h*sy,x,y,w,h);
  const paint=(x,y,w,h,dx=x,dy=y)=>c.drawImage(image,x,y,w,h,dx,dy,w,h);
  c.save();c.translate(627,1065.9);c.scale(k,k);c.translate(-345.5,-581);
- for(const [i,x,w] of [[-1,235,73],[1,380,73]]){c.save();tap?.(c,i,x+w/2,581,548);paint(x,547,w,38,x+stride*i*8,547-Math.max(0,stride*i)*24);c.restore();}
+ for(const [i,x,w] of [[-1,235,73],[1,380,73]]){c.save();tap?.(c,i,x+w/2,581,548);paint(x,537,w,48,x+stride*i*8,537-Math.max(0,stride*i)*24);c.restore();}
  c.translate(0,sit*20+droop*15-Math.abs(stride)*10);
- c.rotate((expression==='focused'?.052:0)+shift*.0015);
+ // Tilt at the centre of the head wrap, never at the corner of the texture.
+ c.translate(362,403);c.rotate((expression==='focused'?.052:0)+shift*.0015+stride*.048);c.translate(-362,-403);
+ leafTilt=(leafTilt||0)+flutter;
  const join=326;
+ // Only the feet move separately below row 554. Keep both outer leaf
+ // tips intact in the same draw, avoiding a seam at fractional scales.
+ const lowerLeaves=top=>{
+  c.save();c.beginPath();
+  c.rect(0,top,656,554-top);c.rect(0,554,190,46);c.rect(510,554,146,46);
+  c.clip();paintLeaf(0,top,656,600-top);c.restore();
+ };
  if(leafTilt){
   // Keep the textured face in place. The upper layer bends around this seam.
   const bend=leafTilt*.48;
   c.save();c.transform(1,0,-bend,1,bend*join,0);
   paintLeaf(0,0,656,join);mariaSnowCap(c,leaf,image,snow,join);c.restore();
-  paintLeaf(0,join,656,554-join);
- }else {paintLeaf(0,0,656,554);mariaSnowCap(c,leaf,image,snow,join);}
+  lowerLeaves(join);
+ }else {lowerLeaves(0);mariaSnowCap(c,leaf,image,snow,join);}
  sporeSprout?.(c,{x:355.4+(leafTilt||0)*.48*(join-223.1),y:223.1,scale:k});
  Leaf.markTear(c,leaf,0,0,image.width,image.height);
  if(cover){
@@ -99,7 +109,13 @@ function drawMaria(c,image,{kind,phase,reduced,expression,cover,sit,droop,snow,w
     c.moveTo(x-8,y);c.quadraticCurveTo(x,y+(expression==='happy'?-7:6),x+8,y);
    }else{c.moveTo(x,y-9);c.lineTo(x+1,y+(expression==='surprised'?14:8));}
    c.stroke();
-   c.lineWidth=2.5;c.beginPath();c.moveTo(x+side*4,y-4);c.lineTo(x+side*11,y-11);c.stroke();c.lineWidth=5.5;
+   const closed=expression==='sleepy'||expression==='happy'||blink;
+   const edge=x+(closed?side*6:0),lid=y-(closed?0:7);
+   c.lineWidth=2.35;c.beginPath();
+   for(let j=0;j<3;j++){
+    c.moveTo(edge,lid+2*j);c.quadraticCurveTo(edge+side*(4+j*2),lid+j*2,edge+side*(6+3*j),lid-8+4*j);
+   }
+   c.stroke();c.lineWidth=5.5;
   }
   c.beginPath();c.ellipse(387,417,expression==='surprised'?5:7,expression==='surprised'?6:2,0,0,Math.PI*2);c.fill();
  }
@@ -161,47 +177,65 @@ function splitDico(image,spec){
  const layers={body,fronds,feet};
  dicoLayers.set(image,layers);return layers;
 }
-function dicoFace(c,spec,closed,gesture){
- c.save();c.strokeStyle='#f0e5ca';c.lineCap='round';
- c.translate(spec.stroke*(gesture?.lookX||0),spec.stroke*(gesture?.lookY||0));
- for(const [x,y] of spec.eyes){
-  c.lineWidth=closed?spec.stroke*.7:spec.stroke;c.beginPath();
-  if(closed){
-   c.moveTo(x-spec.stroke*1.6,y);
-   c.quadraticCurveTo(x,y+spec.stroke*1.1,x+spec.stroke*1.6,y);
+function dicoFace(c,spec,closed,gesture,expression){
+ const e=gesture?.focus!=null?'neutral':expression,u=spec.stroke;
+ c.save();c.strokeStyle=c.fillStyle='#f4e7ca';c.lineCap='round';
+ c.translate(u*(gesture?.lookX||0),u*(gesture?.lookY||0));
+ for(const [i,[x,y]] of spec.eyes.entries()){
+  c.lineWidth=u*.82;c.beginPath();
+  if(closed||e==='happy'){
+   c.moveTo(x-u*1.58,y);c.quadraticCurveTo(x,y+u*(closed?1.5:-2.4),x+u*1.58,y);
+  }else if(e==='surprised'){
+   c.ellipse(x,y-u*.24,u*.91,u*1.3,0,0,Math.PI*2);c.fill();continue;
+  }else if(e==='sad'){
+   const slope=i?.74:-.74;
+   c.moveTo(x-u*1.35,y-u*slope);c.lineTo(x+u*1.35,y+u*slope);
+  }else if(e==='focused'){
+   c.moveTo(x-u*.38,y-u*.78);c.lineTo(x+u*.64,y+u*.78);
   }else{
-   c.moveTo(x,y-spec.eyeHeight*.5);c.lineTo(x,y+spec.eyeHeight*.5);
+   c.lineWidth=u;c.moveTo(x,y-spec.eyeHeight*.5);c.lineTo(x,y+spec.eyeHeight*.5);
   }
   c.stroke();
  }
- if(!closed){
+ if(!closed&&e!=='happy'){
   const [x,y]=spec.mouth;
-  c.lineWidth=spec.stroke*.6;c.beginPath();
-  c.moveTo(x-spec.stroke*.83,y);
-  c.quadraticCurveTo(x,y+spec.stroke*(gesture?.smile||0),x+spec.stroke*.83,y);c.stroke();
+  c.lineWidth=u*.65;c.beginPath();
+  if(e==='surprised'){
+   c.ellipse(x,y,u*.78,u*.88,0,0,Math.PI*2);c.fill();
+  }else{
+   const curve=e==='sad'?-1.1:gesture?.smile||0;
+   c.moveTo(x-u*.93,y);c.quadraticCurveTo(x,y+u*curve,x+u*.93,y);c.stroke();
+  }
  }
  c.restore();
 }
 function drawDico(c,image,opt){
  const {kind,phase,reduced,expression,cover,sit,leafState,young}=opt,spec=young?DICO.young:DICO.adult;
- const yoyo=reduced?null:opt.dicoYoyo,leafTilt=(opt.leafTilt||0)+(yoyo?.leaf||0);
+ // A double step followed by a curious look. Only the pose pauses:
+ // the world owns the actual path and arrival time.
+ const yoyo=reduced?null:opt.dicoYoyo,curious=kind==='walk'&&!reduced&&!yoyo;
+ const cycle=curious?mod(phase,3.25):0;
+ const peek=curious?ease((cycle-1.76)/.38)*(1-ease((cycle-2.54)/.56)):0;
+ const pace=curious?phase+.055*Math.sin(phase*5):phase;
+ const leafTilt=(opt.leafTilt||0)+(yoyo?.leaf||0)+peek*.118+(curious?.044*Math.sin(pace*8):0);
  const {body,fronds,feet}=splitDico(image,spec),w=image.width,h=image.height,cx=w*.5,rigScale=1.79*520/h;
- const stride=pose(kind,phase,reduced).left,sway=reduced?0:Math.sin(phase*1.6)*.018;
+ const stride=pose(kind,pace,reduced).left,sway=reduced?0:Math.sin(phase*1.6)*.018+peek*.053;
  const resting=kind==='rest'||kind==='sleep'||kind==='repose'||kind==='moss';
  const closed=yoyo?!yoyo.focus:(resting&&expression!=='focused')||expression==='sleepy'||!reduced&&mod(phase,4.8)>4.66;
  c.save();
  c.translate(627,1065.9);c.scale(rigScale,rigScale);c.translate(-cx,-h*.96);
- c.translate(0,(sit||resting?10:0)*h/520-Math.abs(stride)*3*h/520);
- c.translate(cx,h*.66);c.rotate(sway);c.translate(-cx,-h*.66);
  for(const [i,foot] of feet.entries()){
   const step=stride*(i===0?-1:1);
   c.save();opt.tap?.(c,i?1:-1,foot.px,h*.96,foot.py);c.translate(foot.px+step*6*h/520,foot.py-Math.max(0,step)*16*h/520);
   c.rotate(step*.32);c.drawImage(foot.canvas,foot.x-foot.px,foot.y-foot.py);c.restore();
  }
+ // Separate the feet from the glance to avoid rotating the planted foot.
+ c.translate(0,((sit||resting?10:0)-Math.abs(stride)*6-peek*3)*h/520);
+ c.translate(cx,h*.78);c.rotate(sway);c.translate(-cx,-h*.78);
  c.drawImage(body,0,spec.leafHeight);
  cover?.();
  opt.beforeFronds?.(c,young);
- if(yoyo&&leafTilt){
+ if((yoyo||curious)&&leafTilt){
   // Keep the stem seated in the head wrap when the outer edge of the tilted frond lifts.
   const overlap=Math.ceil(Math.abs(leafTilt)*w*.28),top=spec.leafHeight-overlap;
   c.drawImage(fronds,0,top,w,overlap+4,0,top,w,overlap+4);
@@ -211,7 +245,7 @@ function drawDico(c,image,opt){
  Leaf.draw(c,fronds,spec.key,leafState,0,0,w,fronds.height,opt.snow);
  opt.sporeSprout?.(c,{x:cx,y:spec.leafHeight+14,scale:rigScale});
  if(leafTilt)c.restore();
- dicoFace(c,spec,closed,yoyo);
+ dicoFace(c,spec,closed,yoyo||(peek?{lookX:peek*.9,lookY:-peek*.6}:null),expression);
  c.restore();
 }
 function drawCore(c,assets,opt={}){
@@ -347,29 +381,81 @@ function baskBody(t,reduced){if(reduced)return {sx:1.08,sy:.93};const b=Math.sin
 // low: the friend's own leaves/hood/arms sag (rig option droop), sad eyes, grey gloom lines over the head; standing, it
 // breathes in (straightens a little) and sighs out every 4 s with a curl of breath. faint: sags most, sways, a sweat drop.
 const VIGOR_KINDS=['idle','walk','slow','hurry'],SIGH=4;
-// per species (fractions of the drawn height): gloom/sparkle base over the head, and the mouth the sigh leaves from
-const VTOP={ridley:.82,bonbon:1.12,neolbi:1.08,bosong:.86,jureong:1.22,superbum:.84,duri:.82},VMOUTH={ridley:[.28,.38],bonbon:[.3,.42],neolbi:[.32,.32],bosong:[.16,.34],jureong:[.36,.26],superbum:[.24,.3],duri:[.28,.38]};
+// Sparkle origin as a fraction of the drawn height.
+const VTOP={ridley:.82,bonbon:1.12,neolbi:1.08,bosong:.86,jureong:1.22,superbum:.84,duri:.82};
 function sparkle(c,x,y,r,a){c.save();c.globalAlpha=a;c.fillStyle='#ffe9a0';c.strokeStyle='rgba(214,170,70,.8)';c.lineWidth=r*.15;c.beginPath();for(let i=0;i<8;i++){const q=i*Math.PI/4,rr=i%2?r*.35:r;c.lineTo(x+Math.cos(q)*rr,y+Math.sin(q)*rr);}c.closePath();c.fill();c.stroke();c.restore();}
-function gloom(c,x,y,h,a,t,reduced){c.save();c.globalAlpha=a;c.strokeStyle='rgba(70,70,90,.55)';c.lineWidth=h*.012;c.lineCap='round';
- for(let i=0;i<3;i++){const x0=x+h*(-.12+.12*i);c.beginPath();for(let k=0;k<=6;k++){const yy=y-k*h*.022,xx=x0+Math.sin(k*1.4+(reduced?0:t*1.5)+i)*h*.012;k?c.lineTo(xx,yy):c.moveTo(xx,yy);}c.stroke();}c.restore();}
-function sigh(c,x,y,h,a,k){c.save();c.globalAlpha=a;c.lineCap='round';c.translate(x,y);c.scale(k,k);
- for(const [w,col] of [[h*.05,'rgba(255,255,255,.9)'],[h*.018,'rgba(150,160,170,.55)']]){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(0,0);c.bezierCurveTo(h*.12,-h*.02,h*.2,h*.06,h*.17,h*.12);c.bezierCurveTo(h*.15,h*.17,h*.09,h*.15,h*.11,h*.11);c.stroke();}c.restore();}
-function sweat(c,x,y,r){c.save();c.fillStyle='rgba(170,210,235,.95)';c.strokeStyle='rgba(80,120,150,.7)';c.lineWidth=r*.15;c.beginPath();c.moveTo(x,y-r*1.6);c.quadraticCurveTo(x+r,y-r*.2,x,y+r*.6);c.quadraticCurveTo(x-r,y-r*.2,x,y-r*1.6);c.fill();c.stroke();c.restore();}
-function vigor(c,assets,opt,kind,sp,t,h){const v=opt.vigor,red=opt.reduced,walk=kind!=='idle',top=FEET[1]-h*(VTOP[sp]||.82),mouth=VMOUTH[sp]||[.28,.38];
- let dy=0,sq=1,rot=0,dx=0,expr=opt.expression,u=mod(t+(opt.seed||0)*1.3,SIGH)/SIGH,br=0;
+// Crown height and exhale origin in each rig's local height units. The
+// larger crowns extend past the default bounds, especially Madi and Duri.
+const fatigue={
+ ridley:[.84,.22,.32],bonbon:[1.04,.23,.36],neolbi:[1.04,.25,.28],
+ bosong:[1.02,.17,.26],jureong:[1.18,.20,.27],duri:[1.22,.24,.38],
+ superbum:[1.05,.18,.26],maria:[1.10,.20,.33],dico:[.95,.15,.24],madi:[1.15,.12,.13]
+};
+function gloom(c,x,y,h,faint,t){
+ c.save();c.translate(x,y);c.scale(h,h);c.lineCap='round';
+ c.globalAlpha*=faint?.98:.93;
+ const count=faint?3:2;
+ for(let i=0;i<count;i++){
+  const phase=t*1.8+i*1.7,dx=(i-(count-1)/2)*.092;
+  const end=(faint?.142:.105)+.024*Math.sin(phase),bend=.041+.008*Math.cos(phase);
+  c.beginPath();c.moveTo(dx-.012,-end);
+  c.bezierCurveTo(dx+bend,-end*.76,dx-bend,-.056,dx,0);
+  c.strokeStyle='rgba(255,248,228,.67)';c.lineWidth=.046;c.stroke();
+  c.strokeStyle=faint?'#4b4b69':'#58627c';c.lineWidth=faint?.028:.025;c.stroke();
+ }
+ c.restore();
+}
+function sigh(c,x,y,h,a,k){
+ c.save();c.globalAlpha*=a;c.translate(x,y);c.scale(k*h,k*h);
+ c.fillStyle='rgba(255,255,248,.89)';c.strokeStyle='rgba(126,145,151,.8)';c.lineWidth=.011;
+ c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(.07,-.02,.11,-.049);
+ c.bezierCurveTo(.15,-.086,.21,-.066,.215,-.016);
+ c.bezierCurveTo(.292,-.002,.267,.104,.20,.089);
+ c.bezierCurveTo(.166,.142,.101,.105,.109,.052);
+ c.quadraticCurveTo(.092,.021,0,0);c.fill();c.stroke();
+ c.strokeStyle='rgba(133,162,177,.64)';c.lineCap='round';c.beginPath();c.moveTo(.105,.013);
+ c.bezierCurveTo(.17,-.014,.21,.04,.172,.055);c.stroke();c.restore();
+}
+function sweat(c,x,y,r){
+ c.save();c.translate(x,y);c.scale(r,r);c.rotate(-.31);
+ c.fillStyle='#a5ceda';c.strokeStyle='#4b7689';c.lineWidth=.17;
+ c.beginPath();c.moveTo(0,-1.3);c.bezierCurveTo(.15,-.83,.78,-.34,.72,.12);
+ c.bezierCurveTo(.62,1.11,-.77,.99,-.73,.07);
+ c.quadraticCurveTo(-.69,-.52,0,-1.3);c.closePath();c.fill();c.stroke();
+ c.fillStyle='#f8fcff';c.beginPath();c.ellipse(-.27,-.16,.15,.25,.3,0,7);c.fill();c.restore();
+}
+function vigor(c,assets,opt,kind,sp,t,h){const v=opt.vigor,red=opt.reduced,walk=kind!=='idle',top=FEET[1]-h*(VTOP[sp]||.82);
+ let dy=0,sq=1,rot=0,expr=opt.expression,u=mod(t+(opt.seed||0)*1.3,SIGH)/SIGH,br=0;
  if(v==='high'){if(!expr||expr==='neutral')expr='happy';if(!red){if(walk){const b=Math.abs(Math.sin(t*Math.PI*2.4));dy=-b*h*.1;sq=b<.15?.94:1.03;}else{const q=mod(t+(opt.seed||0),3);if(q<.7){const b=Math.sin(q/.7*Math.PI);dy=-b*h*.1;sq=1+.04*b;}}}}
  else{if(!expr||['neutral','happy'].includes(expr))expr='sad';
   if(v==='low'){br=walk||red?0:u<.45?Math.sin(u/.45*Math.PI/2):Math.cos((u-.45)/.55*Math.PI/2);sq=walk?.98:.98+.02*br;}
-  else {sq=.94;if(!red){const w=Math.sin(t*1.4);rot=w*.06;dx=w*h*.035;}}}
- c.save();c.translate(FEET[0]+dx,FEET[1]);c.rotate(rot);c.scale(1/Math.sqrt(sq),sq);c.translate(0,dy);c.translate(-FEET[0],-FEET[1]);
- draw(c,assets,{...opt,vigorDone:true,expression:expr});c.restore();
+  else {
+   const sway=red?0:Math.sin(t*1.4);
+   sq=.915+.014*sway;rot=.036+sway*(walk?.027:.048);
+  }}
+ c.save();c.translate(FEET[0],FEET[1]);c.rotate(rot);c.scale(1/Math.sqrt(sq),sq);c.translate(0,dy);c.translate(-FEET[0],-FEET[1]);
+ // Bring the shoulders and fronds into the same breath as the body.
+ const sag=v==='low'?.49-.19*br:v==='faint'?.83:0;
+ draw(c,assets,{...opt,vigorDone:true,expression:expr,droop:Math.max(opt.droop||0,sag*(walk?.55:1))});c.restore();
  if(v==='high'){if(!red)for(let i=0;i<3;i++){const q=mod(t*.8+i/3,1);sparkle(c,FEET[0]+h*(-.35+.35*i),top-h*.1-q*h*.25+dy,h*.05,Math.sin(q*Math.PI));}return;}
- const gt=top+h*(v==='faint'?.06:.04);gloom(c,FEET[0]-h*.05+dx,gt-h*.02,h,v==='faint'?.85:.6,t,red);
- if(v==='low'&&!walk&&!red&&u>.45&&u<.9){const q=(u-.45)/.45;sigh(c,FEET[0]+h*mouth[0],FEET[1]-h*mouth[1]-q*h*.05,h,Math.sin(q*Math.PI),.8+.5*q);}
- if(v==='faint')sweat(c,FEET[0]+h*mouth[0]+dx,gt+h*.2,h*.06);}
+ const [crown,mx,my]=fatigue[sp]||fatigue.ridley;
+ const faint=v==='faint',unit=Math.max(920,Math.min(1330,h));
+ const gt=FEET[1]-crown*h*sq-unit*.075;
+ const ink=opt.fatigueScale||1;
+ gloom(c,FEET[0]+rot*h*.8,gt,unit*ink,faint,red?0:t);
+ if(!faint&&!walk&&!red&&u>.45&&u<.9){
+  const q=(u-.45)/.45;
+  sigh(c,FEET[0]+h*mx+q*unit*.09,FEET[1]-h*my-q*unit*.08,unit,Math.sin(q*Math.PI),.68+.41*q);
+ }
+ if(faint){
+  const fall=red?.35:mod(t*.54+(opt.seed||0),1);
+  const x=FEET[0]+h*(mx+.08+rot*.65),y=gt+h*(.32+.115*fall*fall);
+  c.save();c.globalAlpha*=red?1:1-ease((fall-.8)*5);
+  sweat(c,x+(ink-1)*unit*.056,y,unit*Math.sqrt(ink)*(.068+.015*fall));c.restore();
+ }}
 // 0.6.34: friends with arms (리들리·베이치) keep their hand-on-head grooming; 엘레판·슈퍼범 their own leaf moves
 const ITCH=7,NO_ITCH=['held','rest','sleep','nightrest','moss','land','bask'];
-const OWN_GROOM=['neolbi','superbum','ridley','bosong','bonbon','jureong'];
+const OWN_GROOM=['neolbi','superbum','ridley','bosong','bonbon','jureong','duri'];
 function drawMadi(c,assets,opt){
  const art=MadiRig.artFor(assets);if(!art)return false;
  const raw=opt.madiClip||opt.kind||'idle',kind=MadiMotion.catalog[raw]?raw:'idle';
@@ -391,7 +477,7 @@ function drawMadi(c,assets,opt){
  return true;
 }
 function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridley',t=opt.phase||0,h=H[sp]||1000;
- if(sp==='madi'&&opt.tiredWalk&&!opt.vigorDone)return vigor(c,assets,opt,kind,sp,t,h);
+ if(sp==='madi'&&!opt.vigorDone&&(opt.tiredWalk||(!opt.madiClip&&VIGOR_KINDS.includes(kind)&&['low','faint'].includes(opt.vigor))))return vigor(c,assets,opt,kind,sp,t,h);
  if(sp==='madi'&&drawMadi(c,assets,opt))return;
  if(opt.vigor&&!opt.vigorDone&&VIGOR_KINDS.includes(kind))return vigor(c,assets,opt,kind,sp,t,h);
  if(kind==='litter'){

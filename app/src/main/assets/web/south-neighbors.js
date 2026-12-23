@@ -80,6 +80,7 @@ function trunkPoint(tree,height){
  const blend=clamp((ratio-TRUNK_HEIGHTS[i])/(TRUNK_HEIGHTS[i+1]-TRUNK_HEIGHTS[i]));
  const oppositeEdge=tree.face===tree.direction?0:.055*(1-.63*ratio);
  const offset=edges[i]+(edges[i+1]-edges[i])*blend+oppositeEdge;
+ if(tree.shape.sweep)return Trees.artPoint(tree,offset,-ratio,tree.shape,tree.direction);
  return point(tree.x+tree.direction*tree.shape.width*offset,tree.y-height);
 }
 

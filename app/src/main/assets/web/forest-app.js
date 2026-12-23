@@ -1141,7 +1141,7 @@ function forestNeighbors(){
   ['작은 거미','mending-spider','거미류','디코가 찢어진 잎을 수선할 때 나와요. 가는 거미줄로 찢어진 데를 꿰매요.',skillSeen?.mendingSpider!=null||skillSeen?.dico!=null]
  ];
  return entries.map(([name,pic,classification,description,met])=>({
-  kind:pic,name,description,met,classification,picture:'assets/forest/creatures/'+pic+'.png'
+  kind:pic,name,description,met,classification,picture:ForestCreatureArt.portrait(pic)
  }));
 }
 function lakeNeighbors(){
@@ -2083,7 +2083,7 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
  +now('낙엽 자리',(z?Math.round(z.O)+'장 · 거름 '+Math.round(z.U):'-')+' / '+F.Objects.capacity(state,'litter'))+row([b('낙엽 +10장',['leaves']),b('거름 +30',['compost'])])
  +'<p class="adm-note">숲 바닥 낙엽은 바람에 날리고, 한 칸에 5장이 모이면 더미가 돼요. 낙엽 자리는 처음부터 있던 사물이에요(낙엽+거름 합쳐 가득 차면 더 넣을 수 없어요).</p>'+'<p class="adm-note">쉼터를 옮기거나 좌우로 뒤집으려면 꾸미기를 열어 주세요.</p>';}
  else if(adminTab==='creature'){const host=p||friends[0],img={mite:'spidermite',mealy:'mealybug',keeper:'predatory-mite',lady:'ladybird',gnat:'root-gnat',soilmite:'soil-mite',spring:'springtail-rest',ant:'ant-body'};
-  body=lbl(host?'눌러서 바로 부르기 · 잎에 붙는 이웃은 '+escape(host.name)+'에게':'눌러서 바로 부르기')+'<div class="adm-grid">'+Object.entries(A.CALL).map(([k,n])=>'<button class="adm-cell" data-action="admin-run" data-args="'+escape(JSON.stringify(['creature',k,host?.id||'']))+'"><img src="assets/forest/creatures/'+img[k]+'.png" alt="">'+n+'</button>').join('')+'</div>'+row([b('작은 이웃 돌려보내기(개미는 남김)',['clearCreatures'])])+'<p class="adm-note">해충은 한 번에 두 종류까지 머물러요. 짐꾼개미는 리들리 곁에만 둥지를 틀어요.</p>';}
+  body=lbl(host?'눌러서 바로 부르기 · 잎에 붙는 이웃은 '+escape(host.name)+'에게':'눌러서 바로 부르기')+'<div class="adm-grid">'+Object.entries(A.CALL).map(([k,n])=>'<button class="adm-cell" data-action="admin-run" data-args="'+escape(JSON.stringify(['creature',k,host?.id||'']))+'"><img src="'+ForestCreatureArt.portrait(img[k])+'" alt="">'+n+'</button>').join('')+'</div>'+row([b('작은 이웃 돌려보내기(개미는 남김)',['clearCreatures'])])+'<p class="adm-note">해충은 한 번에 두 종류까지 머물러요. 짐꾼개미는 리들리 곁에만 둥지를 틀어요.</p>';}
  else if(adminTab==='lake')body=F.World.areaOpen(state,'lakeshore')?row([b('호수 생명 채우기',['fillLake']),b('여름 밤 반딧불',['fireflies'])])+'<p class="adm-note">반딧불은 여름 밤으로 옮기고 맑게 바꾼 뒤 띄워요.</p>':'<button class="pill" data-action="admin-tab" data-tab-id="unlock">구역 해금 설정</button>';
  else if(adminTab==='unlock'){
   body=F.World.ADMIN_AREAS.map(id=>{
@@ -2964,6 +2964,8 @@ function routeImpactNote(){
  const message=route.status==='blocked'?'막히는 곳 · '+route.label:'기본 쉼터에서 '+route.label+'까지 걸을 수 있어요.';
  return '<p class="ed-impact" data-layout-impact="passage" data-status="'+route.status+'">'+escape(message)+'</p>';
 }
+// A new tree starts as a sapling even if its ID matches one of the old cherries.
+const shopMirrorPose=()=>({id:shopDraft.id,...shopDraft.point,growthAge:0});
 function renderShopPlacement(){
  const {name,type}=shopDraft;
  const reed=type==='reed',fern=type==='bamboo-fern';
@@ -2986,7 +2988,7 @@ function renderShopPlacement(){
  const impact=type==='shade'?layoutImpactNote({kind:'shade',id:shopDraft.id,positions:scene.preview,error,purchase:true}):
   !error&&F.Trees.TYPES[type]?treeGrowthNote(shopDraft.id,scene.preview):'';
  const hint=reed?'청록색 물가를 누르거나 갈대를 끌어 자리를 골라요.':'놓을 자리를 누르거나 사물을 끌어 옮겨요.';
- const flip=mirrorButton('shop-mirror',{id:shopDraft.id,...shopDraft.point});
+ const flip=mirrorButton('shop-mirror',shopMirrorPose());
  const modular=F.BambooDecor.family(type);
  const more=modular?'':editorMenu((fern?'':'<div class="ed-extra">'+flip+'</div>')+editorPad('shop-shift'));
  $('editor').innerHTML=placementPanel(name+(reed||fern||F.Trees.TYPES[type]?' 심기':' 추가'),!error,
@@ -4536,7 +4538,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  }
  if(a==='shop-place'&&editor&&editorMode==='shop'&&!shopDraft&&!facilityDraft){openShopPlacement(b.dataset.id);return;}
  if(a==='shop-mirror'&&shopDraft){
-  shopDraft.point.flip=!mirrored({id:shopDraft.id,...shopDraft.point});
+  shopDraft.point.flip=!mirrored(shopMirrorPose());
   renderShopPlacement();return;
  }
  if(shopDraft&&(a==='shop-save'||a==='shop-save-next'&&(['reed','bamboo-fern'].includes(shopDraft.type)||repeatDecor(shopDraft.type)))){

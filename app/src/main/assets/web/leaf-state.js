@@ -1,15 +1,27 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestLeafState=api;})(globalThis,function(){
 'use strict';
 const V=()=>typeof module==='object'?require('./vitals.js'):globalThis.ForestVitals;
-const DRY=1,PALE=2,TORN=4,RICH=8;
+const DRY=1,PALE=2,TORN=4,RICH=8,WET=16;
+// Presentation-only bits. Keep flags() stable for care, Dico and save migration.
+const WATER_DANGER=32,FOOD_DANGER=64,MENDING=128;
 const DAMAGE_ON=5,DAMAGE_OFF=4;
 const richSpecies=new Set(['ridley','bonbon','neolbi','bosong','jureong','duri','superbum','maria','dico','madi']);
 
-function flags(p){
- const fit=V().band(p),damage=p.damage||0;
- return (p.B<fit.lo?DRY:0)|(p.nutrition<fit.lo?PALE:0)|
+function flags(p){return leafFlags(p,V().band(p));}
+function leafFlags(p,fit){
+ const damage=p.damage||0;
+ return (p.B<fit.lo?DRY:p.B>fit.hi?WET:0)|(p.nutrition<fit.lo?PALE:0)|
   (damage>=DAMAGE_ON||p.tornLeaves&&damage>=DAMAGE_OFF?TORN:0)|
   (richSpecies.has(p.species)&&p.nutrition>fit.hi?RICH:0);
+}
+function danger(zone){return zone==='dangerLow'||zone==='dangerHigh';}
+function appearance(p){
+ const vitals=V(),fit=vitals.band(p),state=leafFlags(p,fit);
+ let look=state;
+ if(state&(DRY|WET)&&danger(vitals.zone(p.B,fit)))look|=WATER_DANGER;
+ if(state&(PALE|RICH)&&danger(vitals.zone(p.nutrition,fit)))look|=FOOD_DANGER;
+ if(state&TORN&&(p.leafRecovery||p.damage>=30))look|=MENDING;
+ return look;
 }
 function update(p){
  if((p.damage||0)>=DAMAGE_ON)p.tornLeaves=true;
@@ -141,12 +153,13 @@ const dicoInk=(u,v)=>{
 };
 const olive=(r,g,b)=>smooth((g-b-38)/12)*smooth((g-87)/26);
 const richPigment={
+ ridley:[[.23,.08,.18],(u,v)=>smooth((.39-v)/.16)],
  ellisiiFronds: [[.29,.27,.39],ellisiiInk],
  ellisiiFrondLeft: [[.29,.27,.39],ellisiiInk],
  neolbiFront: [[.38,.36,.59],(u,v)=>.34+.30*smooth((u-.22)/.68)+.36*smooth((u-.75)/.15)],
  neolbiOpen: [[.27,.25,.40],(u,v)=>.45+.55*smooth((u-.17)/.76)],
  neolbiRear: [[.13,.12,.21],(u,v)=>.25+.75*lens(u,v,.16,.41,.45,.40)],
- bosong: [[.24,.22,.40],(u,v)=>smooth((.41-v)/.29)],
+ bosong: [[.31,.21,.40],(u,v)=>smooth((.41-v)/.29)],
  jureong: [[.37,.34,.61],(u,v)=>smooth(1-((u-.425-.34*v)/.26)**2)*smooth((.94-v)/.30)],
  jureongBack: [[.29,.26,.46],(u,v)=>lens(u,v,.51,.69,.49,.43)],
  willinckiiFronds: [[.30,.33,.43],(u,v)=>Math.max(lens(u,v,.16,.76,.33,.47),lens(u,v,.88,.64,.32,.46))],
@@ -166,13 +179,13 @@ const richPigment={
   smooth((v-.42)/.14)*smooth((.91-v)/.09)*olive(r,g,b)],
  madiBackLeaf: [[.24,.21,.39],(u,v,r,g,b)=>lens(u,v,.52,.69,.61,.31)*olive(r,g,b)]
 };
-function tintFronds(canvas,[strength,mask]){
+function tintFronds(canvas,[strength,mask],strong){
  const {width:w,height:h}=canvas,c=canvas.getContext('2d'),image=c.getImageData(0,0,w,h);
  const pixels=image.data;
  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i+=4){
   if(!pixels[i+3])continue;
   const coverage=mask((x+.5)/w,(y+.5)/h,pixels[i],pixels[i+1],pixels[i+2]);
-  for(let k=0;k<3;k++)pixels[i+k]*=1-strength[k]*coverage;
+  for(let k=0;k<3;k++)pixels[i+k]*=1-strength[k]*coverage*(strong?1.36:1);
  }
  c.putImageData(image,0,0);
 }
@@ -394,7 +407,7 @@ function clothOutline(c,left,top,w,h){
  c.quadraticCurveTo(left,bottom,left,bottom-r);c.lineTo(left,top+r);
  c.quadraticCurveTo(left,top,left+r,top);c.closePath();
 }
-function paintDamage(canvas,art,artHeight=canvas.height){
+function paintDamage(canvas,art,artHeight,mending){
  const {width:w,height:h}=canvas,c=canvas.getContext('2d'),unit=Math.min(w,artHeight);
  const pixels=c.getImageData(0,0,w,h).data;
  const alpha=(x,y)=>{
@@ -404,7 +417,7 @@ function paintDamage(canvas,art,artHeight=canvas.height){
  let points;
  for(const [u,v,angle,length,opening] of art.cuts){
   const x=u*w,y=v*artHeight,a=angle*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);
-  const width=opening*unit,depth=length*unit;
+  const width=opening*unit*(mending?1.22:1),depth=length*unit*(mending?1.18:1);
   const radius=Math.ceil(unit*.1);
   // Probe across the contour in the intended cutting direction. Do not create
   // an interior hole if the edge is absent in this canopy pose.
@@ -440,7 +453,7 @@ function paintDamage(canvas,art,artHeight=canvas.height){
  }
  const [u,v,angle,extent]=art.patch,x=u*w,y=v*artHeight;
  if(alpha(x,y)>215){
-  const length=unit*extent,width=length*.32;
+  const length=unit*extent*(mending?1.38:1.09),width=length*.38;
   c.save();c.translate(x,y);c.rotate(angle*Math.PI/180);
   c.globalCompositeOperation='source-atop';c.lineWidth=Math.max(.55,unit*.003);
   for(const [turn,color] of [[-.76,'#cdbb98'],[.79,'#eee0bc']]){
@@ -449,16 +462,132 @@ function paintDamage(canvas,art,artHeight=canvas.height){
    clothOutline(c,-length*.51,-width*.44,length*1.02,width*1.07);c.fill();
    c.fillStyle=color;c.strokeStyle='#a39674';
    clothOutline(c,-length/2,-width/2,length,width);c.fill();c.stroke();
-   c.fillStyle='rgba(255,246,222,.42)';c.fillRect(-length*.14,-width*.34,length*.28,width*.68);
+   c.fillStyle='rgba(255,246,222,.65)';c.fillRect(-length*.14,-width*.34,length*.28,width*.68);
+   c.strokeStyle='rgba(105,68,39,.81)';c.lineWidth=Math.max(.8,width*.09);
+   if(mending){
+    c.strokeStyle='#8c9951';c.lineWidth=Math.max(1,width*.15);c.lineCap='round';
+    c.beginPath();c.moveTo(-width*.22,-width*.20);c.lineTo(0,width*.18);c.lineTo(width*.22,-width*.23);c.stroke();
+    c.strokeStyle='#8b674f';c.lineWidth=Math.max(.75,width*.085);
+   }
+   for(const sign of [-1,1]){
+    c.beginPath();c.moveTo(length*sign*.34,-width*.2);c.lineTo(length*sign*.34,width*.2);c.stroke();
+   }
    c.restore();
   }
   c.restore();
  }
  return points;
 }
+// Follow a painted vein from its base through the bend to a free tip. These
+// points are local to the moving layer, never to the body or screen.
+const ellisiiLeft=[.51,.34,.44,.13,.30,.22],ellisiiRight=[.61,.39,.72,.24,.86,.28];
+const veins={
+ ridley:[[.39,.39,.42,.27,.25,.25],[.42,.35,.45,.25,.53,.21],[.33,.55,.48,.49,.57,.40]],
+ ellisiiFronds:[ellisiiLeft,ellisiiRight],ellisiiFrondLeft:[ellisiiLeft],ellisiiFrondRight:[ellisiiRight],
+ neolbiFront:[[.54,.37,.31,.46,.19,.60],[.62,.32,.77,.27,.85,.46]],
+ neolbiRear:[[.53,.43,.37,.17,.11,.38],[.53,.42,.60,.21,.56,.13]],
+ neolbiOpen:[[.47,.36,.26,.31,.14,.50],[.56,.32,.72,.26,.82,.44]],
+ bosong:[[.49,.46,.36,.37,.14,.28],[.48,.45,.43,.20,.66,.07]],
+ jureong:[[.38,.11,.51,.17,.56,.56],[.28,.43,.14,.50,.18,.85],[.65,.47,.84,.39,.89,.73]],
+ willinckiiFronds:[[.48,.19,.35,.24,.26,.38],[.61,.28,.79,.38,.74,.64],[.22,.53,.14,.64,.14,.76]],
+ superbumCrown:[[.31,.40,.24,.25,.15,.18],[.64,.39,.82,.30,.86,.20]],
+ superbumWetCrown:[[.31,.30,.28,.18,.17,.16],[.63,.31,.76,.22,.83,.17]],
+ maria:[[.51,.34,.39,.19,.33,.16],[.57,.34,.66,.21,.78,.18]],
+ dico:[[.36,.79,.24,.45,.33,.14],[.57,.89,.58,.60,.76,.36]],
+ dicoYoung:[[.44,.78,.40,.44,.68,.15]],
+ madiLeaf:[[.36,.40,.17,.12,.14,.72],[.53,.52,.77,.26,.86,.73]],
+ madiTuckedLeaf:[[.35,.49,.21,.47,.13,.76],[.49,.56,.78,.42,.83,.81]]
+};
+function detail(leaf,key,state,h){
+ const paths=veins[key];
+ if(!paths)return;
+ // The overfed forks stop at the hinge. The stem and hood below it stay original.
+ const hinge=(state&RICH)&&!(state&(WET|DRY))?
+  (key==='bosong'?.40:key==='ridley'?.44:0):0;
+ const c=leaf.getContext('2d'),w=leaf.width,unit=Math.min(w,h);
+ const wet=state&WET,dry=state&DRY,pale=state&PALE;
+ const waterDanger=state&WATER_DANGER,foodDanger=state&FOOD_DANGER;
+ c.save();c.globalCompositeOperation='source-atop';c.lineCap='round';
+ const limit=key==='superbumWetCrown'?.32:hinge;
+ if(limit){
+  c.beginPath();c.rect(0,0,w,Math.floor(h*limit));c.clip();
+ }
+ for(const [u,v,a,b,x,y] of paths){
+  if(hinge&&v>hinge+.08)continue;
+  const tx=x*w,ty=y*h;
+  // Soft pooling near the exposed end, with the source grain showing through.
+  const strong=wet||dry?waterDanger:foodDanger;
+  const spread=unit*(strong?.23:.15),stain=c.createRadialGradient(tx,ty,0,tx,ty,spread);
+  const ink=wet?'48,101,127':dry?'140,72,31':pale?'186,151,75':'57,83,29';
+  stain.addColorStop(0,'rgba('+ink+','+(strong?.72:.38)+')');
+  stain.addColorStop(1,'rgba('+ink+',0)');
+  c.fillStyle=stain;c.fillRect(tx-spread,ty-spread,spread*2,spread*2);
+  // A taper rather than a stroke avoids a round cap at the growing tip.
+  const dx=ty-v*h,dy=u*w-tx,r=unit*(strong?.033:.021)/Math.hypot(dx,dy);
+  c.fillStyle=pale?'rgba(134,122,72,.48)':dry?'rgba(250,217,138,.65)':'rgba(238,244,192,.45)';
+  c.beginPath();c.moveTo(u*w,v*h);c.quadraticCurveTo(a*w,b*h,tx,ty);
+  c.quadraticCurveTo(a*w+dx*r,b*h+dy*r,u*w,v*h);c.fill();
+  if(wet){
+   // Refracted rim, shadow and one off-centre glint, fixed to the frond.
+   const radius=unit*(waterDanger?.051:.033);
+   c.fillStyle='rgba(34,72,85,.43)';c.beginPath();c.ellipse(tx,ty+radius*.32,radius,radius*.87,0,0,7);c.fill();
+   c.fillStyle='rgba(191,229,225,.82)';c.beginPath();c.ellipse(tx,ty,radius,radius*.87,0,0,7);c.fill();
+   c.fillStyle='#fcfff2';c.beginPath();c.arc(tx-radius*.32,ty-radius*.27,radius*.32,0,7);c.fill();
+  }else if(pale||dry){
+   // Short branching crease on faded or brittle tissue.
+   const bx=(u+2*a+x)*w/4,by=(v+2*b+y)*h/4;
+   c.strokeStyle=pale?'rgba(143,124,74,.46)':'rgba(124,75,33,.52)';
+   c.lineWidth=unit*(strong?.012:.008);
+   c.beginPath();c.moveTo(bx,by);
+   c.quadraticCurveTo(bx+dx*.15,by+dy*.15,bx+dx*.19-dy*.2,by+dy*.19+dx*.2);c.stroke();
+  }
+ }
+ c.restore();
+}
+function wash(leaf,state,basin){
+ const ctx=leaf.getContext('2d'),image=ctx.getImageData(0,0,leaf.width,leaf.height),px=image.data;
+ const wet=!!(state&WET);
+ for(let i=0;i<px.length;i+=4){
+  if(!px[i+3])continue;
+  const r=px[i],g=px[i+1],b=px[i+2],coverage=basin?smooth((g-b-40)/14):1;
+  if(!coverage)continue;
+  // Vary the wash from root to tip. Multiplicative shadows retain the veins.
+  const y=Math.floor(i/4/leaf.width)/leaf.height;
+  const alpha=coverage*(.36+.64*smooth((.84-y)/.69))*(state&WATER_DANGER?1.41:1);
+  if(wet){
+   px[i]=r*(1-.30*alpha);px[i+1]=g*(1-.095*alpha);
+   px[i+2]=b+(g-b)*alpha*.91;
+  }else{
+   px[i]=r+(245-r)*alpha*.32;px[i+1]=g*(1-alpha*.14);px[i+2]=b*(1-alpha*.19);
+  }
+ }
+ ctx.putImageData(image,0,0);
+}
+// The two overlapping strokes on Ridley's brow have transparent pinholes
+// in the original artwork. At texture scale these expose a dotted line of
+// dark skin. Only bridge gaps between opaque leaf pixels, before any cuts.
+function joinBrow(c,w,h){
+ const x=Math.floor(.21*w),y=Math.floor(.51*h);
+ const strip=c.getImageData(x,y,Math.ceil(.32*w),Math.ceil(.16*h));
+ const d=strip.data,row=strip.width*4;
+ for(let i=row;i<d.length-row;i+=4){
+  if(d[i+3]>=250)continue;
+  let a=i-row,b=i+row;
+  while(a>=0&&i-a<5*row&&d[a+3]<250)a-=row;
+  while(b<d.length&&b-i<5*row&&d[b+3]<250)b+=row;
+  if(a<0||b>=d.length||d[a+3]<250||d[b+3]<250)continue;
+  const weight=d[i+3]/255,t=(i-a)/(b-a);
+  for(let k=0;k<3;k++)d[i+k]=d[i+k]*weight+(d[a+k]*(1-t)+d[b+k]*t)*(1-weight);
+  d[i+3]=255;
+ }
+ c.putImageData(strip,x,y);
+}
 function texture(src,key,state,rect){
  if(unchangedWhenTorn.has(key))state&=~TORN;
  if(!curlShapes[key]&&!upturnedEdges[key]&&!tintedRearTips[key]&&!richPigment[key])state&=~RICH;
+ if(!(state&(DRY|WET)))state&=~WATER_DANGER;
+ if(!(state&(RICH|PALE)))state&=~FOOD_DANGER;
+ if(!(state&TORN))state&=~MENDING;
  if(!src||!state)return src;
  const id=key+'|'+state+(rect?'|'+rect.join(','):'');
  let entries=cache.get(src);if(!entries){entries=new Map();cache.set(src,entries);}
@@ -471,17 +600,25 @@ function texture(src,key,state,rect){
  const padding=dry?Math.round(artHeight*(shape.dryPad||0)):0;
  const h=artHeight+padding,canvas=make(w,h),c=canvas.getContext('2d');
  c.drawImage(src,...r,0,0,w,artHeight);
- const apart=full||dry;
- const paleBase=earthyPale.has(key)?171:206;
+ if(key==='ridley'&&state&(PALE|DRY|WET|TORN))joinBrow(c,w,artHeight);
+ const heavy=!!(state&WET&&state&WATER_DANGER&&shape&&!full&&!shape.dryPad&&!wetCrown);
+ const apart=full||dry||heavy;
+ const paleBase=(key==='maria'?180:earthyPale.has(key)?171:168)+(state&FOOD_DANGER?17:0);
  const leaf=apart||state&PALE?layerPixels(canvas,full,!!(state&PALE),apart,dry?shape.topLeaf:0,wetCrown,paleBase):canvas;
  let points=null;
- if(state&RICH&&richPigment[key])tintFronds(leaf,richPigment[key]);
+ if(state&RICH&&richPigment[key])tintFronds(leaf,richPigment[key],state&FOOD_DANGER);
+ // Only tint isolated foliage. Keep the painted body and the water in the
+ // Superbum basin intact. The cached texture follows each moving frond.
+ if(state&(DRY|WET)&&!key.endsWith('Back')&&(!key.startsWith('madi')||key==='madiLeaf')){
+  wash(leaf,state,wetCrown);
+ }
+ if(state&(PALE|RICH|DRY|WET))detail(leaf,key,state,artHeight);
  if(state&TORN){
-  if(damageArt[key])points=paintDamage(leaf,damageArt[key],artHeight);
+  if(damageArt[key])points=paintDamage(leaf,damageArt[key],artHeight,state&MENDING);
   else if(madiDamage[leafKey]){
    const art=madiDamage[leafKey];
    points=tear(leaf,...art.edge);
-   paintDamage(leaf,art,artHeight);
+   paintDamage(leaf,art,artHeight,state&MENDING);
   }
  }
  if(state&RICH){
@@ -491,7 +628,12 @@ function texture(src,key,state,rect){
   if(raisedLips[key])points=liftLips(leaf,raisedLips[key],points);
  }
  if(apart){
-  if(dry)points=wilt(canvas,leaf,shape,points);
+  if(heavy||dry){
+   const depth=heavy?.42:state&WATER_DANGER?1.22:1;
+   const bend=depth===1?shape:{...shape,drop:shape.drop.map(d=>d*depth),
+    stem:shape.stem&&[shape.stem[0],shape.stem[1]*depth,shape.stem[2]*depth]};
+   points=wilt(canvas,leaf,bend,points);
+  }
   else c.drawImage(leaf,0,0);
  }
  if(points)tearPoints.set(canvas,points.map(([x,y])=>[x/w,y/h]));
@@ -513,5 +655,5 @@ function draw(c,src,key,state,x,y,w=src?.width,h=src?.height,snow=0){
  if(snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).leafSnow(c,im,snow,x,y,w,drawHeight);
  markTear(c,im,x,y,w,drawHeight);
 }
-return Object.freeze({DRY,PALE,TORN,RICH,DAMAGE_ON,DAMAGE_OFF,flags,update,texture,markTear,draw});
+return Object.freeze({DRY,PALE,TORN,RICH,WET,DAMAGE_ON,DAMAGE_OFF,flags,appearance,update,texture,markTear,draw});
 });

@@ -130,5 +130,5 @@ function create(){
  }
  return {draw};
 }
-return {create,band,windFrame,frameSpec,rock,breezeShear,growingTip,distantShear};
+return {create,band,windPhase,windFrame,frameSpec,rock,breezeShear,growingTip,distantShear};
 });

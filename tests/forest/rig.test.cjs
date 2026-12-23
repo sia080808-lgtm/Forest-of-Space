@@ -55,3 +55,20 @@ test('1.1.5 기운 높음·낮음·바닥 change every species drawing (droop, h
   a.deepEqual(shot({species,kind:'rest',phase:3,vigor:'low'}),shot({species,kind:'rest',phase:3}),species+' rest ignores vigor');
   a.deepEqual(shot({species,kind:'idle',phase:1,vigor:'faint',reduced:true}),shot({species,kind:'idle',phase:7,vigor:'faint',reduced:true}),species+' reduced static');}
 });
+
+test('Both trailing Maria leaf tips survive below the foot split without doubling the feet',async()=>{
+ const maria=await loadImage(web+'/'+R.files.maria);
+ const c=createCanvas(656,600).getContext('2d');
+ const pixels=(x,y,w,h)=>c.getImageData(x,y,w,h).data.filter((_,i)=>i%4===3&&_>160).length;
+ c.drawImage(maria,0,0);
+ const tips=()=>[pixels(0,554,190,46),pixels(510,554,146,46)];
+ const original=tips();
+ a.ok(original.every(n=>n>100));
+ for(const leafTilt of [0,.17,-.17]){
+  c.resetTransform();c.clearRect(0,0,656,600);
+  c.translate(345.5,581);c.scale(309/594,309/594);c.translate(-627,-1065.9);
+  R.draw(c,{maria},{species:'maria',kind:'idle',phase:0,reduced:true,leafTilt});
+  tips().forEach((n,i)=>a.ok(n>=original[i]*.97));
+  a.equal(pixels(200,586,295,14),0);
+ }
+});

@@ -367,3 +367,32 @@ test('the southern snow wash never changes depth samples used for tracks and pic
  assert(changed>0);
  assert(pixels(paint(masked).art.getContext('2d')).equals(before));
 });
+
+test('남쪽 숲 수풀은 산벚이 없는 저장에서도 길 양옆을 채우고 시야 이동과 편집 중 같은 자리에 남는다',async()=>{
+ const {loadImage}=require('@napi-rs/canvas');
+ const s=spring(),sc=scene();
+ s.world.trees=[];
+ const saved=JSON.stringify(s),plain=pixels(terrain(sc,s));
+ const artFiles={
+  zelkovaSeasons:'seasons/zelkova-seasons-aligned.webp',
+  cherrySeasons:'seasons/cherry-seasons-aligned.webp',
+  terrain_spring:'seasons/terrain-spring.png',
+  bambooUnderstory:'regions/bamboo-grove/sprites/north-bamboo-understory.webp'
+ };
+ sc.assets={};
+ for(const [key,name] of Object.entries(artFiles))sc.assets[key]=await loadImage(web+'assets/forest/'+name);
+ const frame=pixels(terrain(sc,s));
+ function coverage(x0,x1){
+  let count=0;
+  for(let y=86;y<153;y++)for(let x=x0;x<x1;x++){
+   const i=4*(y*432+x)+3;
+   if(frame[i]-plain[i]>48)count++;
+  }
+  return count/((x1-x0)*67);
+ }
+ const west=coverage(30,154),path=coverage(196,213),east=coverage(246,388);
+ assert.ok(west>.15&&east>.15&&path<Math.min(west,east)*.5,JSON.stringify({west,path,east}));
+ sc.editing=true;sc.camera={z:.28,overview:true};
+ assert.ok(pixels(terrain(sc,s,{x0:.3,y0:1.27,x1:.8,y1:1.81})).equals(frame));
+ assert.equal(JSON.stringify(s),saved);
+});
