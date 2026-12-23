@@ -191,6 +191,18 @@ test('다른 날 함께 걸었던 자리로 돌아와 도착 순서대로 기다
  assert.deepEqual(s.objects.friendships[key].walkSpot,pair.walkSpot);
 });
 
+test('한 친구가 이미 바위틈을 골랐다면 가까운 산책을 단골 자리로 돌리지 않는다',()=>{
+ for(const index of [0,1]){
+  const s=returningPair(),p=s.individuals[index];
+  p.objectTask={kind:'rest',object:'crevice',reason:'free',free:true,since:s.worldTick,arrived:false};
+  const busy=Friendship.prepare(s,null,()=>0);
+  assert.equal(busy.size,2);
+  assert.equal(Friendship.pose(s,p).type,'walk');
+  assert.doesNotMatch(Friendship.pose(s,p).text,/다시 가요/);
+  assert.equal(Object.values(s.objects.friendships)[0].walkSpot.last,0);
+ }
+});
+
 test('같은 날의 산책, 다른 자리, 막힌 길, 도중에 돌봄이 필요한 경우에는 단골 자리를 만들지 않는다',()=>{
  for(const reason of ['same-day','different','closed','thirst','held','sleep','layout','reload']){
   const s=returningPair(),[a,b]=s.individuals;

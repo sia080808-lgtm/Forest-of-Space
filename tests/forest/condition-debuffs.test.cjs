@@ -33,6 +33,23 @@ test('both care stats trigger immediately outside each level band and preserve e
   }
 });
 
+test('과습 회복 중에는 적정 상한 아래에서도 바위틈에서 수분이 60 미만까지 마른다', () => {
+  const weather = require('../../app/src/main/assets/web/weather-care');
+  for (const [wetRecovery, arrived, B, dries] of [
+    [true, true, 70, true], [true, true, 60, true], [true, true, 59, false],
+    [false, true, 70, false], [true, false, 70, false]
+  ]) {
+    const { state, friend } = garden({ xp: 115, B, Q: 0, burden: 6, wetRecovery,
+      objectArrived: arrived, objectTask: { object: 'crevice', kind: 'rest' } });
+    const before = state.ledger.evaporation;
+    Vitals.step(state, friend, { light: 0, inside: false, moving: !arrived, held: false, ledger: state.ledger });
+    assert.equal(friend.B, B - (dries ? 1 / 60 : 0));
+    assert.ok(Math.abs(state.ledger.evaporation - before - (B - friend.B)) < 1e-9);
+    weather.physiology(state, friend);
+    assert.equal(friend.wetRecovery, wetRecovery && friend.B >= 60);
+  }
+});
+
 test('leaf damage blocks growth from five and serious recovery also halts photosynthesis', () => {
   const { friend } = garden();
   for (const [damage, expected] of [[4.99, null], [5, '잎 손상'], [29.99, '잎 손상'], [30, '잎 손상 회복 중']]) {

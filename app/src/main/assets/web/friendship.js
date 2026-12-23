@@ -63,7 +63,9 @@ function available(s,p){
 }
 function returnPaths(s,ps,key){
  const spot=rememberedStop(s.objects.friendships?.[key]);
- if(!spot||spot.last>=forestDay(s)||!ps.every(p=>available(s,p)))return;
+ // A free visit can join a short local walk. Don't redirect either friend
+ // to a remembered destination once they've picked a place to rest or visit.
+ if(!spot||spot.last>=forestDay(s)||ps.some(p=>p.objectTask||!available(s,p)))return;
  const S=dep('spatial'),W=dep('world');
  if(!W.areaContains(s,spot)||W.inWater(s,spot)||W.inStream(s,spot)||!S.walkable(s,spot,ps[0].id))return;
  const side=ps[0].x<=ps[1].x?-1:1,half=Math.max(.085,(S.diameter(ps[0])+S.diameter(ps[1]))*.29);

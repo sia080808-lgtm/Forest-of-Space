@@ -180,7 +180,9 @@ function step(s,p,{light,inside,moving,held,ledger}){const b=band(p),tr=T().ofPe
   // over-wet friends dry out on the sun rock (while it holds sun or the sky is clear), in the shelter, or in the crevice
   // the sun rock's stored sun warms a resting friend on a cold day (at night too): 기운 +2/min, drawing the store
   if(onRock&&isCold(s,p)&&rockSun(s,p.objectTask.object)>0){energyPts(p,2/60);if(!g){const r=Obj().patch(s,p.objectTask.object);r.sun=Math.max(0,r.sun-SUN.use);}}
-  if(p.B>b.hi){const rate=restingAt(p,'rock')&&(rockSun(s,p.objectTask?.object)>0||s.weather.kind==='sun')?2:inside?1.5:restingAt(p,'crevice')?1:0;if(rate){const w=Math.min(p.B-b.mid,rate/60);p.B-=w;ledger.evaporation+=w;}}
+  // Wet recovery only clears below 60. The normal upper band can reach
+  // 75, so a recovering friend needs the same drying rate past that band.
+  if(p.B>b.hi||p.wetRecovery&&p.B>=60){const rate=restingAt(p,'rock')&&(rockSun(s,p.objectTask?.object)>0||s.weather.kind==='sun')?2:inside?1.5:restingAt(p,'crevice')?1:0;if(rate){const w=Math.min(p.B-b.mid,rate/60);p.B-=w;ledger.evaporation+=w;}}
   // 영양 from compost: resting still beside rich compost for 5 minutes soaks it up by the roots (a cause of 과잉)
   const compost=!moving&&compostAt(s,p);
   if(compost){p.compostSeconds=(p.compostSeconds||0)+1;if(p.compostSeconds>300){const n=Math.min(compost.U,.5/60*tr.nutr,100-p.nutrition);compost.U-=n;p.nutrition+=n;if(s.objects?.ledger)s.objects.ledger.absorbed+=n;}}else p.compostSeconds=0;}
