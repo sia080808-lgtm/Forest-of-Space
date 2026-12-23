@@ -1948,12 +1948,24 @@ class ForestScene {
    if(on.ant&&this.assets.antBody)this.observeJournal('ant-body',pos,k);
   }
   if(on.mite){const n=Math.max(1,Math.min(6,Math.ceil(on.mite.density/16))),pts=[];for(let i=0;i<n;i++){const q=spot(i),dx=still?0:Math.sin(t*.7+i*2.1)*1.2*k;pts.push({x:q.x+dx,y:q.y});}
+   if(on.mite.density>=30){
+    // A small rust-coloured stipple lies directly under each feeding mite.
+    c.save();
+    for(const q of pts){
+     c.fillStyle='rgba(151,74,39,.36)';c.beginPath();c.ellipse(q.x,q.y,1.95*k,1.24*k,-.38,0,Math.PI*2);c.fill();
+     c.fillStyle='#f9e2ab';c.beginPath();c.arc(q.x-1.08*k,q.y-.25*k,.51*k,0,Math.PI*2);c.fill();
+    }
+    c.restore();
+   }
    if(on.mite.density>=30)for(let i=1;i<pts.length;i++)if(Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y)<9*k)Art.silk(c,[pts[i-1],pts[i]],Math.min(.45,.15+on.mite.density/250));if(on.mite.density>=20){const q=spot(n+1);Art.neighbour(c,this.assets,'spiderMiteEggs',{x:q.x,y:q.y+1*k,size:2.4*k,still:true});}
    // 0.6.38: every third mite drawn is a young one (paler, rounder), and eggs show from density 20
-   pts.forEach((q,i)=>i%3===2?Art.neighbour(c,this.assets,'spiderMiteNymph',{x:q.x,y:q.y+1.2*k,size:2.4*k,dir:i%2?1:-1,phase:t+i,still}):Art.leafMite(c,this.assets,{x:q.x,y:q.y,size:3.2*k,kind:'spider',dir:i%2?1:-1,phase:t+i,still}));}
+   pts.forEach((q,i)=>i%3===2?Art.neighbour(c,this.assets,'spiderMiteNymph',{x:q.x,y:q.y+1.2*k,size:2.4*k,dir:i%2?1:-1,phase:t+i,still}):Art.leafMite(c,this.assets,{x:q.x,y:q.y,size:3.85*k,kind:'spider',dir:i%2?1:-1,phase:t+i,still}));}
   if(on.keeper){for(let i=0;i<(on.mite&&on.mite.density>=20?2:1);i++){const a=t*.5+i*Math.PI,x=cx+(-1+Math.cos(a)*6)*k,y=cy+(-20+Math.sin(a)*4)*k;Art.leafMite(c,this.assets,{x,y,size:4*k,kind:'keeper',dir:-Math.sin(a)>=0?1:-1,phase:t+i*.5,still});}}
   // 솜깍지 at the leaf base (white waxy bodies), egg sacs from density 20, honeydew drops when real honeydew is there
-  if(on.mealy){const d=on.mealy.density,n=Math.max(1,Math.min(4,Math.ceil(d/15))),B=[[-9,-15],[5,-17],[-2,-14],[9,-19]];for(let i=0;i<n;i++){const b=B[(i+seed)%B.length];Art.neighbour(c,this.assets,'mealybug',{x:cx+b[0]*k,y:cy+b[1]*k,size:5*k,dir:i%2?1:-1,phase:t*.2+i,still});}
+  if(on.mealy){const d=on.mealy.density,n=Math.max(1,Math.min(4,Math.ceil(d/15))),B=[[-9,-15],[5,-17],[-2,-14],[9,-19]];for(let i=0;i<n;i++){const b=B[(i+seed)%B.length];
+   const x=cx+b[0]*k,y=cy+b[1]*k;
+   c.save();c.fillStyle='rgba(94,69,44,.32)';c.beginPath();c.ellipse(x,y+.54*k,2.56*k,1.31*k,-.23,0,Math.PI*2);c.fill();c.restore();
+   Art.neighbour(c,this.assets,'mealybug',{x,y,size:5.35*k,dir:i%2?1:-1,phase:t*.2+i,still});}
    // 0.6.38: young crawlers wander a little from density 10
    if(d>=10)for(let i=0;i<(d>=40?2:1);i++){const a=t*.25+i*2.4,b=B[(i+seed+2)%B.length];Art.neighbour(c,this.assets,'mealybugCrawler',{x:cx+(b[0]+Math.cos(a)*3)*k,y:cy+(b[1]+3)*k,size:3*k,dir:Math.sin(a)>=0?1:-1,phase:t*.3+i,still});}
    if(d>=20)for(let i=0;i<(d>=50?2:1);i++)Art.neighbour(c,this.assets,'mealybugSac',{x:cx+(i?11:-12)*k,y:cy+(i?-16:-13)*k,size:3.4*k,still:true});
@@ -2951,7 +2963,11 @@ class ForestScene {
    }
   }c.restore();
   if(RX&&RX.k!=='watch'&&p.species==='superbum'&&(p.V||0)>2){c.save();c.fillStyle='#a8ccd1';c.globalAlpha=.8*(1-RX.u);for(let j=0;j<4;j++){const a=j*1.3+.4,r=size*(.25+RX.u*.35);c.beginPath();c.ellipse(Math.cos(a)*r*.8,-size*.75+RX.u*RX.u*size*.5-Math.sin(a)*r*.3,1.1,1.6,0,0,Math.PI*2);c.fill();}c.restore();}   /* 슈퍼범: the nest water slops over */
-  if(p.burden>=20){c.save();c.fillStyle='#8da7a2';c.globalAlpha=.7;c.beginPath();c.ellipse(size*.34,-size*.40,1.7,2.2,0,0,Math.PI*2);c.fill();c.restore();}
+  // Keep condition art outside the interaction mask and the editable preview.
+  const signs=globalThis.ForestFriendCondition;
+  if(signs&&s.mode==='game'&&p.active&&!this.editing&&!this.inspector&&!held&&!swimming&&!ride&&!mend&&!recipient){
+   signs.draw(c,signs.sample(s,p),p,size,phase,reduced);
+  }
   if(drink){
    const x=size*.04,y=-size*.17;
    c.fillStyle=p.motion?.springSnow?'#f7f5ed':'#a8ccd1';c.beginPath();c.arc(x,y,1.2,0,Math.PI*2);c.fill();

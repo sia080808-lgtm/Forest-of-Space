@@ -1,13 +1,13 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestLeafState=api;})(globalThis,function(){
 'use strict';
 const V=()=>typeof module==='object'?require('./vitals.js'):globalThis.ForestVitals;
-const DRY=1,PALE=2,TORN=4,RICH=8;
+const DRY=1,PALE=2,TORN=4,RICH=8,WET=16;
 const DAMAGE_ON=5,DAMAGE_OFF=4;
 const richSpecies=new Set(['ridley','bonbon','neolbi','bosong','jureong','duri','superbum','maria','dico','madi']);
 
 function flags(p){
  const fit=V().band(p),damage=p.damage||0;
- return (p.B<fit.lo?DRY:0)|(p.nutrition<fit.lo?PALE:0)|
+ return (p.B<fit.lo?DRY:p.B>fit.hi?WET:0)|(p.nutrition<fit.lo?PALE:0)|
   (damage>=DAMAGE_ON||p.tornLeaves&&damage>=DAMAGE_OFF?TORN:0)|
   (richSpecies.has(p.species)&&p.nutrition>fit.hi?RICH:0);
 }
@@ -141,12 +141,13 @@ const dicoInk=(u,v)=>{
 };
 const olive=(r,g,b)=>smooth((g-b-38)/12)*smooth((g-87)/26);
 const richPigment={
+ ridley:[[.23,.08,.18],(u,v)=>smooth((.39-v)/.16)],
  ellisiiFronds: [[.29,.27,.39],ellisiiInk],
  ellisiiFrondLeft: [[.29,.27,.39],ellisiiInk],
  neolbiFront: [[.38,.36,.59],(u,v)=>.34+.30*smooth((u-.22)/.68)+.36*smooth((u-.75)/.15)],
  neolbiOpen: [[.27,.25,.40],(u,v)=>.45+.55*smooth((u-.17)/.76)],
  neolbiRear: [[.13,.12,.21],(u,v)=>.25+.75*lens(u,v,.16,.41,.45,.40)],
- bosong: [[.24,.22,.40],(u,v)=>smooth((.41-v)/.29)],
+ bosong: [[.31,.21,.40],(u,v)=>smooth((.41-v)/.29)],
  jureong: [[.37,.34,.61],(u,v)=>smooth(1-((u-.425-.34*v)/.26)**2)*smooth((.94-v)/.30)],
  jureongBack: [[.29,.26,.46],(u,v)=>lens(u,v,.51,.69,.49,.43)],
  willinckiiFronds: [[.30,.33,.43],(u,v)=>Math.max(lens(u,v,.16,.76,.33,.47),lens(u,v,.88,.64,.32,.46))],
@@ -440,7 +441,7 @@ function paintDamage(canvas,art,artHeight=canvas.height){
  }
  const [u,v,angle,extent]=art.patch,x=u*w,y=v*artHeight;
  if(alpha(x,y)>215){
-  const length=unit*extent,width=length*.32;
+  const length=unit*extent,width=length*.36;
   c.save();c.translate(x,y);c.rotate(angle*Math.PI/180);
   c.globalCompositeOperation='source-atop';c.lineWidth=Math.max(.55,unit*.003);
   for(const [turn,color] of [[-.76,'#cdbb98'],[.79,'#eee0bc']]){
@@ -449,12 +450,35 @@ function paintDamage(canvas,art,artHeight=canvas.height){
    clothOutline(c,-length*.51,-width*.44,length*1.02,width*1.07);c.fill();
    c.fillStyle=color;c.strokeStyle='#a39674';
    clothOutline(c,-length/2,-width/2,length,width);c.fill();c.stroke();
-   c.fillStyle='rgba(255,246,222,.42)';c.fillRect(-length*.14,-width*.34,length*.28,width*.68);
+   c.fillStyle='rgba(255,246,222,.65)';c.fillRect(-length*.14,-width*.34,length*.28,width*.68);
+   c.strokeStyle='rgba(112,75,46,.68)';c.lineWidth=Math.max(.75,width*.075);
+   for(const sign of [-1,1]){
+    c.beginPath();c.moveTo(length*sign*.34,-width*.2);c.lineTo(length*sign*.34,width*.2);c.stroke();
+   }
    c.restore();
   }
   c.restore();
  }
  return points;
+}
+function wash(leaf,state,basin){
+ const ctx=leaf.getContext('2d'),image=ctx.getImageData(0,0,leaf.width,leaf.height),px=image.data;
+ const wet=!!(state&WET);
+ for(let i=0;i<px.length;i+=4){
+  if(!px[i+3])continue;
+  const r=px[i],g=px[i+1],b=px[i+2],coverage=basin?smooth((g-b-40)/14):1;
+  if(!coverage)continue;
+  // Vary the wash from root to tip. Multiplicative shadows retain the veins.
+  const y=Math.floor(i/4/leaf.width)/leaf.height;
+  const alpha=coverage*(.36+.64*smooth((.84-y)/.69));
+  if(wet){
+   px[i]=r*(1-.30*alpha);px[i+1]=g*(1-.095*alpha);
+   px[i+2]=b+(g-b)*alpha*.91;
+  }else{
+   px[i]=r+(245-r)*alpha*.32;px[i+1]=g*(1-alpha*.14);px[i+2]=b*(1-alpha*.19);
+  }
+ }
+ ctx.putImageData(image,0,0);
 }
 function texture(src,key,state,rect){
  if(unchangedWhenTorn.has(key))state&=~TORN;
@@ -472,10 +496,15 @@ function texture(src,key,state,rect){
  const h=artHeight+padding,canvas=make(w,h),c=canvas.getContext('2d');
  c.drawImage(src,...r,0,0,w,artHeight);
  const apart=full||dry;
- const paleBase=earthyPale.has(key)?171:206;
+ const paleBase=key==='maria'?180:earthyPale.has(key)?171:168;
  const leaf=apart||state&PALE?layerPixels(canvas,full,!!(state&PALE),apart,dry?shape.topLeaf:0,wetCrown,paleBase):canvas;
  let points=null;
  if(state&RICH&&richPigment[key])tintFronds(leaf,richPigment[key]);
+ // Only tint isolated foliage. Keep the painted body and the water in the
+ // Superbum basin intact. The cached texture follows each moving frond.
+ if(state&(DRY|WET)&&!key.endsWith('Back')&&(!key.startsWith('madi')||key==='madiLeaf')){
+  wash(leaf,state,wetCrown);
+ }
  if(state&TORN){
   if(damageArt[key])points=paintDamage(leaf,damageArt[key],artHeight);
   else if(madiDamage[leafKey]){
@@ -513,5 +542,5 @@ function draw(c,src,key,state,x,y,w=src?.width,h=src?.height,snow=0){
  if(snow>0)(typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects).leafSnow(c,im,snow,x,y,w,drawHeight);
  markTear(c,im,x,y,w,drawHeight);
 }
-return Object.freeze({DRY,PALE,TORN,RICH,DAMAGE_ON,DAMAGE_OFF,flags,update,texture,markTear,draw});
+return Object.freeze({DRY,PALE,TORN,RICH,WET,DAMAGE_ON,DAMAGE_OFF,flags,update,texture,markTear,draw});
 });
