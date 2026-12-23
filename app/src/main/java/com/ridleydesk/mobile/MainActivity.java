@@ -109,7 +109,8 @@ public final class MainActivity extends Activity {
             }
         });
         if (entryPending()) veil();
-        web.loadUrl(ORIGIN);
+        long wait = settleWait();      // 1.3.189: let the wallpaper finish leaning in before this page starts loading on the same thread
+        if (wait > 0) ui.postDelayed(openPage, wait); else web.loadUrl(ORIGIN);
         if (saved != null) pendingExport = saved.getString("pendingExport");
     }
     private WebResourceResponse empty() { return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0])); }
@@ -166,8 +167,16 @@ public final class MainActivity extends Activity {
        When the page has put the same view in place it calls entryShown(), and the app fades in over it.
        The veil always comes off: on that call, after a short wait, or when the activity leaves the screen. */
     private static final int PAPER_COLOR = Color.parseColor("#F7F4EC");
-    private static final long DIVE_MS = 300, VEIL_WARM_MS = 1500, VEIL_COLD_MS = 8000, REVEAL_MS = 220;
+    private static final long DIVE_MS = 300, VEIL_WARM_MS = 2500, VEIL_COLD_MS = 8000, REVEAL_MS = 220;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    /* 1.3.189 (user: "바탕화면 줌인해서 들어갈 때도 렉"): the wallpaper's page and this page run on the one renderer thread.
+       The app used to start its work (loading the page, or reading the handed-over forest and drawing it) the moment the
+       fingers spread, which is exactly while the wallpaper is leaning in (wallpaper.js: 260 ms, then one still frame 150 ms later).
+       That work is heavy and held the lean-in up half way. It now waits until the wallpaper has come to rest. */
+    private static final long SETTLE_MS = 440;
+    private long settleWait() { return entryPending() ? Math.max(0, SETTLE_MS - entryAge()) : 0; }
+    private final Runnable openPage = new Runnable() { @Override public void run() { if (web != null) web.loadUrl(ORIGIN); } };
+    private final Runnable resumePage = new Runnable() { @Override public void run() { if (web != null && loaded && foreground) web.evaluateJavascript("window.RidleyApp && RidleyApp.nativeResume()", null); } };
     private volatile boolean veiled;
     private float insetTop, insetLeft;
     private final Runnable unveilLate = new Runnable() { @Override public void run() { unveil(false); } };
@@ -557,6 +566,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause() {
         foreground = false;
+        ui.removeCallbacks(resumePage);
         if (loaded) web.evaluateJavascript("RidleyApp.nativePause()", new android.webkit.ValueCallback<String>() { @Override public void onReceiveValue(String value) { if (!foreground && web != null) web.onPause(); } });
         else web.onPause();
         super.onPause();
@@ -564,7 +574,14 @@ public final class MainActivity extends Activity {
     // A running app that the wallpaper brings back starts here, before its window is drawn again.
     @Override protected void onStart() { super.onStart(); if (entryPending()) veil(); }
     @Override protected void onStop() { unveil(false); super.onStop(); }
-    @Override protected void onResume() { super.onResume(); foreground = true; if (web != null) { web.onResume(); if (loaded) web.evaluateJavascript("RidleyApp.nativeResume()", null); } }
+    @Override protected void onResume() {
+        super.onResume(); foreground = true;
+        if (web == null) return;
+        web.onResume();
+        ui.removeCallbacks(resumePage);
+        long wait = settleWait();
+        if (wait > 0) ui.postDelayed(resumePage, wait); else resumePage.run();
+    }
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); /* No large backup payload in Bundle. */ }
     @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); SAVE_QUEUE.leave(session); if (web != null) { web.removeJavascriptInterface("RidleyNative"); web.destroy(); web = null; } super.onDestroy(); }
 }
