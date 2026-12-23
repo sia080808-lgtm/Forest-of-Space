@@ -76,3 +76,12 @@ test('1.3.186 눈이 얇게 깔렸을 뿐이면 눈을 먹으러 가지 않고, 
  for(let i=0;i<120;i++){hold(deep);F.step(deep);const t=deep.individuals[0].objectTask;a.notEqual(t?.kind,'snow');if(sipping(deep.individuals[0]))spring++;}
  a.ok(spring>10,'샘터의 눈을 먹는다');
 });
+
+test("1.3.187 '로'와 '으로': 받침이 있는 자리 이름에는 '으로'가 붙는다(ㄹ받침은 '로')",()=>{
+ a.equal(O.toward('바위틈'),'바위틈으로');a.equal(O.toward('죽순'),'죽순으로');a.equal(O.toward('무너진 성벽'),'무너진 성벽으로');
+ a.equal(O.toward('잎 그늘'),'잎 그늘로');a.equal(O.toward('샘터'),'샘터로');a.equal(O.toward('낙엽더미'),'낙엽더미로');
+ const s=F.create(0,7),p=s.individuals[0];
+ const going=(object,kind)=>O.reason(s,{...p,x:.9,y:.9,motion:{tick:s.worldTick,distance:.02},objectTask:{object,kind,x:0,y:0}});
+ a.equal(going('crevice','rest'),'바위틈으로 가고 있어요');a.equal(going('spring','drink'),'샘터로 가고 있어요');
+ a.equal(O.reason(s,{...p,x:.9,y:.9,motion:{tick:s.worldTick,distance:0},objectTask:{object:'crevice',kind:'rest',x:0,y:0}}),'바위틈으로 갈 준비를 하고 있어요');
+});

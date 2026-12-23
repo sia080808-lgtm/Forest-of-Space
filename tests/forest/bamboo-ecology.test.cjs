@@ -652,3 +652,23 @@ test('both bamboo shelters move and flip as objects, go into storage, and restor
  a.equal(s.sunlight.balance,balance);
  a.deepEqual(B.benchRecords(F.migrate(F.clone(s))),B.benchRecords(s));
 });
+
+test('1.3.187 a worn-out friend with torn leaves mends them while it sits under the bamboo eaves, so the rest can end',()=>{
+ const s=grove(),p=s.individuals[0];
+ s.worldTick=3980;s.recruitment.nextAttempt=1e9;
+ const calm=()=>{Object.assign(s.weather,{kind:'cloud',intensity:0,wind:8,remaining:200,transition:0});s.climate.T=60;};
+ calm();
+ const roof=B.benchSites(s).find(site=>site.id===B.EAVES),seat=B.benchSeats(roof)[0];
+ Object.assign(p,{x:seat.x,y:seat.y,B:50,Q:0,energy:30,nutrition:50,damage:12,burden:0,action:'wander',nextObjectChoice:0,
+  stroll:{...seat,regional:'bamboo-bench',areaVisit:'lower',layout:s.layoutRevision,arrivedAt:s.worldTick,
+   since:s.worldTick-5,deadline:s.worldTick+90,linger:60,benchRefuge:'energy'}});
+ F.Leaf.update(p);
+ let seated=0;
+ for(let t=0;t<300;t++){calm();p.B=50;p.nutrition=50;F.step(s);if(B.seatedBench(s,p)&&p.motion.kind==='rest')seated++;}
+ a.ok(seated>=280,'stays on the seat: '+seated);
+ // 바깥 속도(분당 1)로 낫는다. 고치기 전에는 12 그대로였다.
+ a.ok(p.damage<12-seated/60+.1&&p.damage>12-5.2,'mends about one a minute: '+p.damage);
+ a.doesNotThrow(()=>F.valid(s));
+ // 굶주렸으면 낫지 않는다(사물에서 쉴 때와 같은 조건)
+ {const before=p.damage;calm();p.nutrition=10;p.B=50;F.step(s);a.ok(p.damage>=before-1e-9);}
+});

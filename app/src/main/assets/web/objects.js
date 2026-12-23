@@ -71,6 +71,8 @@ const patchesOf=(s,kind)=>{
  if(kind==='rock'){const steps=Ruins.rock(s);if(steps)found.push(steps);}
  return found;
 };
+/* 1.3.187: '바위틈로'·'죽순로'가 되지 않게. 받침이 없거나 ㄹ받침이면 '로', 나머지는 '으로'. */
+const toward=w=>{const c=String(w).charCodeAt(String(w).length-1)-0xac00,f=c>=0&&c<11172?c%28:0;return w+(f&&f!==8?'으로':'로');};
 const nameOf=id=>isPile(id)?'낙엽더미':Gobi.isPile(id)?'더피 양분 더미':isShoot(id)?'죽순':isLog(id)?'쓰러진 대나무':Bamboo.isSpring(id)?Bamboo.SPRING.name:Ruins.DESIGNS[id]?.name??names[kindOf(id)];
 const level=(s,id)=>s.objects?.upgrades?.[id]?.level||1;
 const capacity=(s,id)=>(capacities[kindOf(id)]||[0])[level(s,kindOf(id))-1];
@@ -3212,9 +3214,9 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   if(p.canopyClosing)return '걸음을 떼기 전에 큰 잎을 접고 있어요';
   if(t.unfit)return '이곳에서 머물 자리를 살펴보고 있어요';
   const place=nameOf(t.object);
-  if(motion?.distance>0)return t.reason==='welcomeShade'?'처음 살핀 잎 그늘로 돌아가고 있어요':place+'로 가고 있어요';
+  if(motion?.distance>0)return t.reason==='welcomeShade'?'처음 살핀 잎 그늘로 돌아가고 있어요':toward(place)+' 가고 있어요';
   if(t.stalled||t.replans)return place+'까지 갈 길을 찾고 있어요';
-  return place+'로 갈 준비를 하고 있어요';
+  return toward(place)+' 갈 준비를 하고 있어요';
  }
  if(t.reason==='welcomeShade')return '처음 살핀 잎 그늘에서 쉬고 있어요';
  if(t.reason==='rainCompost')return '비에 젖은 거름 곁에서 쉬고 있어요';
@@ -3427,5 +3429,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','snow','splash','litterPlay','nutrition'].includes(t.kind)||t.kind==='snow'&&!GROUND_SNOW.kinds.includes(kindOf(t.object))||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,litterCap,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,GROUND_SNOW,snowLies,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,trackRoofMeeting,roofPairs,roofScene,SHELTER_SHARED,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,litterCap,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,GROUND_SNOW,snowLies,toward,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,trackRoofMeeting,roofPairs,roofScene,SHELTER_SHARED,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
 });

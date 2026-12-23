@@ -368,7 +368,8 @@ test('An ordinary object choice cannot cancel Dico on the way or during the thre
  F.advance(s,2);
  assert.equal(p.skill?.phase,'do');
  assert.equal(buddy.skillHold,p.id);
- assert.equal(buddy.damage,8);
+ // 1.3.187: 제자리에서 쉬는 동안 잎이 조금씩 낫는다(분당 1). 디코가 닿기 전 몇 틱의 몫만 줄어 있다.
+ assert.ok(buddy.damage>7.9&&buddy.damage<=8,'not yet stitched: '+buddy.damage);
  F.step(s);
  assert.equal(buddy.damage,0);
  assert.equal(buddy.mendedAt,at+3);
@@ -386,7 +387,7 @@ test('An urgent need or strong wind interrupts mending and leaves the friend fre
   F.step(s);
   assert.equal(p.skill,undefined,emergency);
   assert.equal(buddy.skillHold,undefined,emergency);
-  assert.equal(buddy.damage,8,emergency);
+  assert.ok(buddy.damage>7.9&&buddy.damage<=8,emergency+': the stitch did not land ('+buddy.damage+')');   // 1.3.187: 제자리 쉼의 몇 틱 몫만 줄었다
   assert.equal(buddy.mendedAt,undefined,emergency);
   assert.equal(F.Objects.affinity(s,p,buddy),0,emergency);
   assert.equal(p.skillRest.mend,s.worldTick+5,emergency);
