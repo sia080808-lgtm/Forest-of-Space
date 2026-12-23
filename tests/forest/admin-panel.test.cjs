@@ -171,6 +171,15 @@ test('1.2.6 스킬 보기 runs every friend\'s skill',()=>{const F=require('../.
     delete friend.shelterRequest;delete friend.walkPlan;
    }
   }
+  if(p.species==='bosong'){
+   // 1.3.186: whoever rests on the moss after 600 s sits on the very spot 베이치 digs at, and it cannot walk into a friend.
+   // The preview starts with the moss free (which friend ends up there depends on every walk before).
+   const aside=[[.47,.38],[.36,.42],[.30,.75]];
+   for(const friend of t.individuals)if(friend!==me()&&friend.objectTask?.object==='moss'){
+    const [x,y]=aside.shift();F.Objects.release(t,friend,'interrupt');delete friend.stroll;delete friend.walkPlan;
+    Object.assign(friend,{x,y,nextObjectChoice:t.worldTick+200});
+   }
+  }
   if(me().shelter?.phase==='rerouting'&&!F.Shelter.inside(t,me())){
    // A shelter reroute can outlast its reservation. The preview starts outdoors.
    F.Objects.release(t,me(),'interrupt');F.Shelter.release(me(),t.worldTick);
