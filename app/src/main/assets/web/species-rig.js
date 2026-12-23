@@ -132,7 +132,7 @@ function movingLeafLayer(c,d,t,p){
 }
 function leafLayer(c,d,t,p){
  const grooming=d===data.jureong&&p.mode==='groom'&&!p.reduced;
- if(p.leafState&&(!grooming||(p.leafState&~Leaf.RICH))){
+ if(p.leafState&&(!grooming||(p.leafState&(Leaf.DRY|Leaf.PALE|Leaf.TORN|Leaf.WET)))){
   const k=d===data.bosong?'bosong':'jureong',f=d.fol,im=Leaf.texture(d.im,k,p.leafState,d.leaf);
   c.save();c.translate(0,-d.h*.78);c.rotate((p.leafAngle||0)+Math.sin(t*d.tempo*1.5)*.012);c.translate(0,d.h*.78);
   const shade=im===d.im?null:im;
@@ -144,7 +144,7 @@ function leafLayer(c,d,t,p){
  // 0.6.34: 코로나 grooms by nodding its many drooping fronds: the leaf is drawn in vertical strips, the outer ends bob quickly,
  // left and right side in turn, while the crown over the head stays put.
  if(grooming){
-  const image=Leaf.texture(d.im,'jureong',p.leafState&Leaf.RICH,d.leaf);
+  const image=Leaf.texture(d.im,'jureong',p.leafState,d.leaf);
   const r=image===d.im?d.leaf:[0,0,image.width,image.height];
   const f=d.fol,N=72,w=f[2]/N,sw=r[2]/N,env=Math.min(1,(t%6)/.4)*Math.min(1,Math.max(0,(5.6-t%6)/.4));
   for(let i=0;i<N;i++){const u=(i+.5)/N*2-1,side=u<0?0:Math.PI,k=Math.pow(Math.abs(u),1.6),dy=env*k*3.4*Math.max(0,Math.sin(t*10+side)),rot=0;

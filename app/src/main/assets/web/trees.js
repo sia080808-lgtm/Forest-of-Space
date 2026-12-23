@@ -28,6 +28,21 @@ const LEAVES={spring:.8,summer:1,autumn:.65,winter:.12};
 const NO_COVER=Object.freeze({shade:0,rain:0,wind:0,willow:false});
 const kind=id=>IDS[id];
 const data=t=>TYPES[kind(t.id)];
+// The five old cherries arrive mature, without a growth clock. Each has a
+// permanent silhouette, even after storage, moving or changing the season.
+// A newly planted sapling can reuse an ID but keeps its own growth drawing.
+// Sweep and rise measure the crown's reach and branch angle in sprite units.
+function cherry(width,height,sweep,rise,reverse=false){
+ return Object.freeze({width,height,anchor:TYPES.cherry.anchor,sweep,rise,reverse});
+}
+const oldCherries=Object.freeze({
+ 'cherry-1':cherry(.455,.259,.060,-.124),
+ 'cherry-2':cherry(.326,.171,-.118,.135,true),
+ 'cherry-3':cherry(.775,.301,.039,-.076),
+ 'cherry-4':cherry(.376,.194,-.162,.048),
+ 'cherry-5':cherry(.507,.245,.056,.122,true)
+});
+const oldCherry=t=>t.growthAge===undefined&&oldCherries[t.id];
 const stage=t=>t.growthAge===undefined||t.growthAge>=MATURE_AGE?2:t.growthAge>=YOUNG_AGE?1:0;
 function stageSize(t,current){
  if(current===2)return 1;
@@ -36,7 +51,7 @@ function stageSize(t,current){
 }
 function visual(t){
  const current=stage(t),shape=GROWTH_ART[kind(t.id)]?.[current];
- if(!shape)return data(t);
+ if(!shape)return oldCherry(t)||data(t);
  const scale=stageSize(t,current);
  return {width:shape.width*scale,height:shape.height*scale,anchor:shape.anchor};
 }
@@ -95,7 +110,12 @@ function restoreDrafts(s,id,point){
  const {x,y,flip}=point;
  return all(s).map(t=>t.id===id&&t.stored?{...t,x,y,...(flip===undefined?{}:{flip}),stored:false}:t);
 }
-const direction=t=>(t.flip??(kind(t.id)==='willow'&&t.x>World.LAKE.cx))?-1:1;
+const direction=t=>(t.flip??(kind(t.id)==='willow'?t.x>World.LAKE.cx:oldCherry(t)?.reverse))?-1:1;
+// The root flare on all registered cherry sheets is at v=.954. Keep it
+// fixed as the crown leans. u and v are offsets from the bottom anchor.
+function artPoint(t,u,v,d=visual(t),face=direction(t)){
+ return {x:t.x+face*d.width*(u-(d.sweep||0)*(v+.046)),y:t.y+d.height*(v+(d.rise||0)*u)};
+}
 function canopy(t){
  const type=kind(t.id),d=TYPES[type];
  const m=coverScale(t);
@@ -365,7 +385,9 @@ function perchSeat(t,p){
   const large=largePerch(p);
   return {x:t.x+dir*(large?.015:.043),y:t.y-(large?.019:.079)};
  }
- return {x:t.x+dir*(CHERRY_SEATS[p.species]??.012),y:t.y-(p.species==='jureong'?.068:.075)};
+ const dx=CHERRY_SEATS[p.species]??.012,dy=p.species==='jureong'?-.068:-.075;
+ if(oldCherry(t))return artPoint(t,dx/TYPES.cherry.width,dy/TYPES.cherry.height);
+ return {x:t.x+dir*dx,y:t.y+dy};
 }
 function leavePerch(s,p){
  if(!p.stroll?.perch)return;
@@ -428,5 +450,5 @@ function validate(s){
   ids.add(t.id);
  }
 }
-return Object.freeze({YOUNG_AGE,MATURE_AGE,PERCH_RETURN,perchEntry,perchSeat,perchOwner,canAssign,fitsPerch,leavePerch,assignPerch,migratePerches,TYPES,ABSORPTION,kind,data,stage,visual,coverScale,blossoms,grow,growthStatus,growthGuide,promotedNow,copyForTick,all,active,stored,number,name,unlocked,unlockReason,seedRegion,count,nextId,drafts,restoreDrafts,direction,canopy,inside,trunk,extent,plantingOverlap,spotError,candidates,season,leafiness,protection,effects,absorption,validate});
+return Object.freeze({YOUNG_AGE,MATURE_AGE,PERCH_RETURN,perchEntry,perchSeat,perchOwner,canAssign,fitsPerch,leavePerch,assignPerch,migratePerches,TYPES,ABSORPTION,kind,data,stage,visual,artPoint,coverScale,blossoms,grow,growthStatus,growthGuide,promotedNow,copyForTick,all,active,stored,number,name,unlocked,unlockReason,seedRegion,count,nextId,drafts,restoreDrafts,direction,canopy,inside,trunk,extent,plantingOverlap,spotError,candidates,season,leafiness,protection,effects,absorption,validate});
 });

@@ -150,3 +150,54 @@ test('앱과 바탕화면의 실제 스크립트 순서에서 같은 상태가 �
   assert.ok(held.equals(draw(true)),page);
  }
 });
+
+test('멀어진 카메라에서만 잎의 수선과 작은 이웃을 구별하고 원래 크기로 돌아가면 표시가 사라진다',()=>{
+ const {s,p}=garden(),Art=require(web+'/creature-art');
+ const before=JSON.stringify(s),normal=Condition.read(s,p);
+ function render(zoom,info=normal,guests=null,time=1){
+  const c=createCanvas(128,128).getContext('2d');
+  c.translate(64,86);c.scale(2*zoom,2*zoom);
+  const pose=c.getTransform().toString();c.globalAlpha=.92;
+  const marker=Condition.draw(c,info,p,48,time,true,zoom,true,guests);
+  if(marker){
+   assert.equal(marker.mix,1);
+   assert.ok(guests[marker.kind]);
+   Art.puff(c,marker.kind,{...marker,still:true});
+  }
+  assert.equal(c.getTransform().toString(),pose);
+  assert.ok(Math.abs(c.globalAlpha-.92)<.01);
+  return Buffer.from(c.getImageData(0,0,128,128).data);
+ }
+ const blank=render(1);
+ assert.ok(!blank.some(Boolean));
+ const samples=[];
+ for(const [info,guests] of [[{...normal,cause:'잎 손상'}],[normal,{mite:{density:30}}],[normal,{mealy:{density:30}}]]){
+  assert.ok(render(1,info,guests).equals(blank));
+  const small=render(.31,info,guests);
+  assert.ok(small.some(Boolean));
+  assert.ok(!samples.some(f=>f.equals(small)));
+  assert.ok(render(.31,info,guests,9).equals(small));
+  assert.ok(render(1.7,info,guests).equals(blank));
+  samples.push(small);
+ }
+ const root=render(.31,{...normal,roots:true});
+ assert.ok(!root.equals(blank)&&!root.equals(render(.31,{...normal,burden:true})));
+ assert.ok(root.equals(render(.31,{...normal,roots:true},null,34)));
+ const wet={...normal,cause:'과습',halted:true};
+ assert.ok(render(.31,wet).equals(render(.31,wet,{mite:{density:55}})));
+ assert.equal(JSON.stringify(s),before);
+});
+
+test('작은 화면에서 수분과 영양의 종류와 위험 단계가 각각 구분된다',()=>{
+ const {s,p}=garden(),frames=[];
+ for(const cause of ['수분 부족','과습','영양 부족','영양 과잉'])for(const halted of [false,true]){
+  const c=createCanvas(120,120).getContext('2d');
+  c.translate(48,64);c.scale(.61,.61);
+  Condition.draw(c,{...Condition.read(s,p),cause,halted},p,48,1,true,.305);
+  const pixels=Buffer.from(c.getImageData(0,0,120,120).data);
+  const ink=pixels.filter((v,i)=>i%4===3&&v>190).length;
+  assert.ok(ink>=36,cause+' visible at map scale: '+ink);
+  assert.ok(!frames.some(f=>f.equals(pixels)));
+  frames.push(pixels);
+ }
+});

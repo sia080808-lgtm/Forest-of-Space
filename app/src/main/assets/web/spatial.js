@@ -321,9 +321,10 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
  function canLink(i,j){
   const a=nodes[i],b=nodes[j],from=fixedEdges?.points[i],to=fixedEdges?.points[j];
   if(from===undefined||to===undefined)return clear(a,b);
-  if(!clearDynamic(a,b))return false;
+  // 1.3.191: 고정 지형에 막힌 줄 이미 아는 선은 친구를 피하는지(더 비싼 쪽)를 재지 않는다. 답은 같다.
   const {edges,base}=fixedEdges,key=base+from*EDGE_POINTS+to;
   const known=edges.get(key);
+  if(known===false||!clearDynamic(a,b))return false;
   if(known!==undefined)return known;
   const ok=segment(s,a,b,id,obs,search);
   if(edges.size>=EDGE_LIMIT)edges.clear();

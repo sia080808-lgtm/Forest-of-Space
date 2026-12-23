@@ -95,7 +95,13 @@ function silk(c,pts,alpha=.35){if(pts.length<2)return;c.save();c.strokeStyle=`rg
 // Other SRS sheet neighbours (D04.20~24: 03 점박이, 04 흙지기, 07 뿌리날파리 성충·유충, 09 솜깍지·알주머니), cut with
 // tools/cut-srs-neighbour.py. All face left in the sheet. size = body length in world px; anchor = feet / lowest point.
 const SHEET={ladybird:{w:253,foot:.92},soilMite:{w:251,foot:.97},rootGnat:{w:249,foot:.97},rootGnatLarva:{w:174,foot:.9},mealybug:{w:236,foot:.95},mealybugSac:{w:105,foot:.9},pillbug:{w:298,foot:.97},pillbugBall:{w:109,foot:.97},roveBeetle:{w:291,foot:.95},spiderMiteEggs:{w:122,foot:.9},spiderMiteNymph:{w:192,foot:.95},rootGnatEggs:{w:78,foot:.9},mealybugCrawler:{w:163,foot:.95},ladybirdLarva:{w:247,foot:.95}};
-function neighbour(c,assets,key,{x=0,y=0,size=6,dir=1,phase=0,still=false,lift=0,alpha=1}={}){const im=assets[key],m=SHEET[key];if(!im||!m)return;const k=size/m.w,bob=still?0:Math.sin(phase*9)*size*.03;
+function neighbour(c,assets,key,{x=0,y=0,size=6,dir=1,phase=0,still=false,lift=0,alpha=1}={}){
+ if(key==='ladybird'||key==='ladybirdLarva'){
+  c.save();c.globalAlpha*=alpha;
+  puff(c,key==='ladybird'?'lady':'young',{x,y:y-lift-.25*size,size,phase,still,dir});
+  c.restore();return;
+ }
+ const im=assets[key],m=SHEET[key];if(!im||!m)return;const k=size/m.w,bob=still?0:Math.sin(phase*9)*size*.03;
  c.save();if(alpha<1)c.globalAlpha*=alpha;c.translate(x,y+bob-lift);c.scale(-dir*k,k);c.translate(-im.width/2,-im.height*m.foot);
  if(key==='rootGnatLarva')wriggle(c,im,phase,still);else if(!drawRig(c,assets,key,phase,still,key==='rootGnat'?'fly':'walk'))c.drawImage(im,0,0);c.restore();}
 // 0.6.38 돌돌이 curling (render only): r 0 = walking, 1 = a closed ball. The walking sprite is bent in thin vertical strips
@@ -113,5 +119,215 @@ function pillbugCurl(c,assets,{x=0,y=0,size=10,ball=5,dir=1,r=0}={}){const full=
  if(fade>.01&&bl)neighbour(c,assets,'pillbugBall',{x,y,size:ball*(1.12-.12*fade),still:true,alpha:fade});}
 // honeydew: a few glossy drops where many mealybugs feed (only drawn when honeydew is real)
 function honeydew(c,x,y,size,amount){const n=Math.min(4,Math.ceil(amount/25));c.save();for(let i=0;i<n;i++){const dx=(i-1.5)*size*.5,dy=(i%2)*size*.25;const g=c.createRadialGradient(x+dx-size*.06,y+dy-size*.06,0,x+dx,y+dy,size*.18);g.addColorStop(0,'rgba(255,248,214,.85)');g.addColorStop(1,'rgba(196,140,52,.3)');c.fillStyle=g;c.beginPath();c.arc(x+dx,y+dy,size*.16,0,Math.PI*2);c.fill();}c.restore();}
-return {pillbugCurl,ant,antSprite,springtail,springtailSprite,nest,nestSprite,leafMite,silk,neighbour,honeydew,drawRig,wriggle,SHEET,ANT_FILES,RIG};
+// A single small neighbour per colony. Work in 100 units, with the same
+// three-quarter pose, paper grain and tiny rice-grain eyes as the field guide.
+const inks={
+ mite:['#f8eab5','#d1b673','#7f6038'],
+ keeper:['#f8d3a1','#dc966b','#964f38'],
+ mealy:['#fffdf5','#f5e9d7','#ae927a'],
+ young:['#f0ece1','#c4bcb2','#85796b'],
+ bud:['#fff4dc','#dcc39e','#916d52'],
+ lady:['#998173','#6d5747','#412e24'],
+ gnat:['#b49a81','#836b59','#4e3b32']
+};
+function dab(c,x,y,w,h,color,a=0){
+ c.fillStyle=color;c.beginPath();c.ellipse(x,y,w,h,a,0,Math.PI*2);c.fill();
+}
+function bloom(c,x,y,r,color){
+ const g=c.createRadialGradient(x,y,0,x,y,r);
+ g.addColorStop(0,color);g.addColorStop(.56,color+'ba');g.addColorStop(1,color+'00');
+ dab(c,x,y,r,r,g);
+}
+function seedBody(c,kind){
+ const fly=kind==='gnat',cotton=kind==='mealy',young=kind==='young';
+ const lady=kind==='lady',rest=kind==='bud';
+ const [light,mid,dark]=inks[kind];
+ const d=c.createRadialGradient(4,-28,3,10,-18,54);
+ d.addColorStop(0,light);d.addColorStop(.53,mid);d.addColorStop(1,dark);
+ c.lineJoin='round';c.lineCap='round';
+ if(lady){
+  // The guide's high chestnut dome and apricot collar, with a much
+  // smaller head than the gnat. The soft underside follows the leaf.
+  c.beginPath();c.moveTo(-34,12);
+  c.bezierCurveTo(-33,-14,-18,-34,12,-34);
+  c.bezierCurveTo(34,-34,50,-12,49,12);
+  c.quadraticCurveTo(17,25,-34,12);c.fillStyle=d;c.fill();
+  c.beginPath();c.moveTo(-34,11);c.quadraticCurveTo(11,21,49,12);
+  c.quadraticCurveTo(32,28,-32,17);c.fillStyle='#483831';c.fill();
+  dab(c,-25,0,15,19,'#db975c',-.6);
+  dab(c,-33,11,16,15,'#5a473b',.16);
+  dab(c,-3,19,5,5,'#544034');dab(c,26,20,5,4,'#5a463b');
+  dab(c,19,-23,9,2.7,'#fce4c98a',.4);
+ }else if(fly){
+  c.beginPath();c.moveTo(-27,17);
+  c.bezierCurveTo(-29,-30,10,-41,32,-19);
+  c.bezierCurveTo(40,-12,53,5,43,13);
+  c.bezierCurveTo(33,22,7,26,-8,17);
+  c.quadraticCurveTo(-20,10,-27,17);
+  c.fillStyle=d;c.fill();
+  dab(c,21,3,2.2,12,'#49332732',-.4);
+  dab(c,32,4,1.5,10,'#49332722',-.49);
+  const h=c.createRadialGradient(-35,-8,2,-26,3,27);
+  h.addColorStop(0,'#a28165');h.addColorStop(.8,'#624c40');h.addColorStop(1,'#45342e');
+  dab(c,-9,-7,12,17,'#b58b55',-.4);
+  dab(c,-25,3,24,23,h,.15);
+  dab(c,-6,20,4.4,5.2,'#5d4439',.38);
+  dab(c,13,19,4,4,'#60493d',-.15);
+ }else if(young){
+  // A young ladybird wears a smoky saddle with a single ochre crest.
+  c.beginPath();c.moveTo(-47,9);
+  c.bezierCurveTo(-45,-9,-28,-11,-22,-16);
+  c.bezierCurveTo(-13,-37,17,-39,27,-20);
+  c.quadraticCurveTo(36,-15,39,7);
+  c.quadraticCurveTo(38,22,13,20);
+  c.bezierCurveTo(-7,23,-43,35,-47,9);
+  c.fillStyle=d;c.fill();
+  dab(c,3,-19,11,6,'#c99664d9',-.16);
+  dab(c,17,-6,4,7,'#6e574953',-.32);
+  dab(c,-10,21,4,5,dark);dab(c,10,19,4,4,dark);
+ }else if(cotton){
+  // One soft mass. The three folds only break the outside contour.
+  c.beginPath();c.moveTo(-48,10);
+  c.bezierCurveTo(-49,-2,-41,-11,-32,-12);
+  c.bezierCurveTo(-31,-23,-21,-28,-12,-26);
+  c.bezierCurveTo(-5,-36,15,-34,22,-26);
+  c.bezierCurveTo(36,-28,45,-16,42,-7);
+  c.bezierCurveTo(55,1,47,14,39,15);
+  c.quadraticCurveTo(32,25,19,22);
+  c.quadraticCurveTo(10,30,-3,24);
+  c.quadraticCurveTo(-13,30,-26,24);
+  c.quadraticCurveTo(-45,28,-48,10);
+  c.fillStyle=d;c.fill();
+  c.lineWidth=1.55;c.strokeStyle='#86664b73';c.stroke();
+  bloom(c,-19,-8,15,light);bloom(c,27,-11,13,light);
+  for(const [x,y,r] of [[-18,-21,-.44],[-8,-26,-.22],[7,-28,.31],[20,-23,.5],[32,-19,.89]]){
+   dab(c,x,y,3.3,6.4,'#fff9efc2',r);
+  }
+  dab(c,43,-9,7,3,mid,-.45);dab(c,44,7,8,3,mid,.25);
+  dab(c,9,19,4,6,mid,-.2);
+ }else{
+  c.beginPath();c.moveTo(-48,13);
+  if(kind==='keeper'){
+   c.bezierCurveTo(-41,-15,8,-33,33,-23);
+   c.bezierCurveTo(52,-15,52,0,41,7);
+  }else{
+   c.bezierCurveTo(-48,-3,-24,-27,-1,-31);
+   c.bezierCurveTo(27,-38,50,-19,47,1);
+  }
+  c.bezierCurveTo(42,20,-3,23,-25,27);
+  c.quadraticCurveTo(-47,30,-48,13);
+  c.fillStyle=d;c.fill();
+  if(kind==='mite'){
+   // The paired ochre marks follow the curve of the shell, never the face.
+   dab(c,-1,-11,8,6,'#785331aa',-.48);dab(c,23,-4,9,6.8,'#805934b8',.46);
+   dab(c,-2,-13,5,2,'#c4985a99',-.4);dab(c,23,-6,5,2,'#c59a6099',.35);
+  }
+  if(!rest){
+   dab(c,-12,23,5,5,dark,.61);dab(c,9,20,4.6,4.5,dark,.36);
+   dab(c,26,15,4.4,4,dark,-.17);
+  }
+ }
+ if(!fly&&!lady){
+  bloom(c,-25,6,19,light);
+  if(cotton)bloom(c,-27,10,13,light);
+ }
+ // Dry glints and a broken wash on the lit side. No perimeter stroke.
+ dab(c,10,-22,7.3,2.6,'#fff5d974',.17);
+ dab(c,3,-21,3.9,1.9,'#fff9eb6a',-.4);
+ c.beginPath();c.moveTo(-24,-13);c.quadraticCurveTo(-18,-20,-9,-22);
+ c.lineWidth=1.05;c.strokeStyle='#fff9e590';c.stroke();
+ const lightEyes=fly||lady,eye=lightEyes?'#ffefd6':'#47392f';
+ for(const x of [-38,-23]){
+  const y=(fly?6:11)+(x===-23?1.6:0);
+  if(rest){
+   c.beginPath();c.moveTo(x-3,y);c.quadraticCurveTo(x,y+3,x+3,y);
+   c.strokeStyle=eye;c.lineWidth=2.4;c.stroke();
+  }else dab(c,lady?x-3:x,y,x===-23?3.1:2.6,lady?4.3:5.95,eye,.13);
+ }
+}
+const seedTiles=new Map();
+function dryBrush(c,kind){
+ if(typeof document==='undefined'){seedBody(c,kind);return;}
+ let tile=seedTiles.get(kind);
+ if(!tile){
+  tile=document.createElement('canvas');tile.width=216;tile.height=152;
+  const g=tile.getContext('2d');g.translate(108,76);g.scale(2,2);
+  seedBody(g,kind);
+  // Speckle each body once, with a fixed seed. Neither animation time nor
+  // ecological randomness is sampled while laying down the pigment.
+  g.globalCompositeOperation='source-atop';
+  let n=2177;
+  const rand=()=>((n=Math.imul(n,1664525)+1013904223>>>0)>>>8)/16777216;
+  for(let i=0;i<1800;i++){
+   const r=i<1700?.17+rand()*.77:1+rand()*2.1;
+   dab(g,rand()*100-50,rand()*68-34,r,r*.77,i%3?'#fff8e51e':'#69411c1c',rand()*3);
+  }
+  seedTiles.set(kind,tile);
+ }
+ c.drawImage(tile,-54,-38,108,76);
+}
+function wing(c,angle,scale){
+ c.save();c.translate(-2,-15);c.rotate(angle);c.scale(scale,scale);
+ c.beginPath();c.moveTo(0,0);
+ c.bezierCurveTo(1,-22,21,-49,43,-45);
+ c.bezierCurveTo(63,-38,46,-9,0,0);
+ const w=c.createLinearGradient(0,0,32,-42);
+ w.addColorStop(0,'#b8ae8de8');w.addColorStop(.57,'#e8e9d5dc');w.addColorStop(1,'#fffdf4dc');
+ c.fillStyle=w;c.fill();c.strokeStyle='#807556b8';c.lineWidth=1.8;c.stroke();
+ c.beginPath();c.moveTo(1,-1);c.quadraticCurveTo(14,-21,36,-32);
+ c.strokeStyle='#958e6d70';c.lineWidth=1;c.stroke();
+ c.beginPath();c.moveTo(20,-18);c.quadraticCurveTo(35,-17,45,-26);
+ c.strokeStyle='#fffdf4c4';c.lineWidth=1.8;c.stroke();c.restore();
+}
+function puff(c,kind,{x=0,y=0,size=10,phase=0,still=false,honey=0,dir=-1}={}){
+ const fly=kind==='gnat',t=still?0:phase;
+ const step=kind==='mite'||kind==='keeper'||kind==='lady';
+ const pace=t*(kind==='keeper'?2.48:1.42);
+ // A pause at either end of a short feeding step. Wax stays on the leaf.
+ const travel=step?Math.tanh(2*Math.sin(pace)):0;
+ const lift=step?Math.abs(Math.sin(5*pace))*(1-travel*travel):0;
+ c.save();c.translate(x,y);c.scale(-dir*size/100,size/100);
+ if(!fly){
+  dab(c,0,25,45,9,'#48331e25',-.065);
+  dab(c,0,24,32,6,'#46351e35',-.08);
+ }
+ c.translate(0,23);
+ c.rotate(fly?.115+.085*Math.sin(2.9*t):step?.08+.075*travel:.042*Math.sin(1.83*t));
+ c.scale(1,1+(fly?0:.043*Math.sin((step?3.1:1.73)*t)));
+ c.translate(-8*travel,-23-lift*3);
+ if(kind==='mealy'){
+  // Rock the cloud of wax at the tip without sliding the feet.
+  c.translate(-31,15);c.rotate(.032*Math.sin(t*2.38));c.translate(31,-15);
+ }
+ if(fly){
+  const beat=Math.sin(19*t+1.67*Math.sin(t*3));
+  wing(c,-.94+.23*beat,.88);
+  for(let j=0;j<2;j++){
+   const x=-39+15*j;
+   c.beginPath();c.moveTo(x,-13);c.quadraticCurveTo(x-2,-21,x-11+j*5,-24-j*4);
+   c.lineWidth=2.4;c.strokeStyle='#6b5546';c.stroke();
+  }
+  wing(c,.1+.31*beat,1.14);
+ }
+ dryBrush(c,kind);
+ if(kind==='mealy'&&honey>=10){
+  const r=7+Math.min(3,honey/25);
+  dab(c,36,19,r,r,'#b87e3caa');dab(c,35,18,r*.76,r*.8,'#ecc167');
+  dab(c,33,15,2.7,2.3,'#fffadc');
+ }
+ c.restore();
+}
+const portraits=new Map();
+function portrait(id){
+ const kind=id==='spidermite'?'mite':id==='mealybug'?'mealy':id==='root-gnat'?'gnat':
+  id==='ladybird'?'lady':id==='predatory-mite'?'keeper':null;
+ if(!kind)return 'assets/forest/creatures/'+id+'.png';
+ if(!portraits.has(id)){
+  const tile=document.createElement('canvas');tile.width=tile.height=160;
+  puff(tile.getContext('2d'),kind,{x:80,y:kind==='gnat'?102:83,size:kind==='gnat'?122:135,still:true});
+  portraits.set(id,tile.toDataURL());
+ }
+ return portraits.get(id);
+}
+return {puff,portrait,pillbugCurl,ant,antSprite,springtail,springtailSprite,nest,nestSprite,leafMite,silk,neighbour,honeydew,drawRig,wriggle,SHEET,ANT_FILES,RIG};
 });

@@ -46,10 +46,12 @@ function pose(sc,s,p,pos,v,opt,glance,gesture,yoyo,mirror,guest){
    tilt:.19*rest-.17*nod,smile:t>1.84&&t<2.82,
    draw(ctx){
     // Draw at the actual nest leaf pivot, following wind, mirroring, bob and growth.
-    const a=opt.phase*.4,x=Math.cos(a)*8*mirror,y=-12+Math.sin(a)*3;
+    const on=root.Forest.Creatures.onLeaf(s,p.id);
+    const crowded=on.keeper||on.mite&&on.mealy;
+    const x=crowded?-7.2:2,y=crowded?-29.8:-23.8;
     const walk=ease((t-1.23)/1.23),arc=Math.sin(Math.PI*rest);
     root.ForestCreatureArt.neighbour(ctx,sc.assets,'ladybird',{
-     x:x*(1-rest)+(-5.35+1.64*walk)*rest-arc*(leave?4:11),y:y*(1-rest)+(-21.13-.43*walk)*rest,
+     x:x*(1-rest)+(x-1.6*walk)*rest-arc*4,y:y*(1-rest)+(y+2.6-.43*walk)*rest,
      lift:arc*(leave?6:12),size:6,phase:opt.phase,dir:leave?-1:1,still:nod>.35
     });
     v.ladyPainted=sc.phase;

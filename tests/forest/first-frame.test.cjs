@@ -74,7 +74,8 @@ test('1.3.189 the app primes while the title is up and enters when the first pic
  const app=fs.readFileSync(WEB+'forest-app.js','utf8'),shell=fs.readFileSync(__dirname+'/../../app/src/main/java/com/ridleydesk/mobile/MainActivity.java','utf8');
  a.match(app,/\$\('enter'\)\.onclick=e=>\{e\.stopPropagation\(\);requestEnter\(\);\};/);
  a.match(app,/function requestEnter\(\)\{\s*if\(entering\)return;\s*if\(ready&&!scene\.primed\)scene\.primeStep\(performance\.now\(\),PRIME_TAP\);\s*if\(ready&&scene\.primed\|\|storageFailed\)\{finishEnter\(\);return;\}/);
- a.match(app,/if\(scene\.primed\|\|entering&&performance\.now\(\)-entering>PRIME_WAIT\)\{priming=false;if\(entering\)finishEnter\(\);return;\}/,'미리 그리기가 길어지면 기다리지 않고 들어간다');
+ // 1.3.191: 같은 판정이 두 줄로 나뉘었다(들어가기와, 준비된 뒤의 자리 후보 채우기)
+ a.match(app,/const drawn=scene\.primed\|\|entering&&performance\.now\(\)-entering>PRIME_WAIT;\s*if\(drawn&&entering\)\{priming=false;finishEnter\(\);return;\}/,'미리 그리기가 길어지면 기다리지 않고 들어간다');
  a.match(app,/if\(!enterFromWallpaper\(\)&&!\$\('welcome'\)\.hidden\)\{welcomeStart\(\);startPrime\(\);\}/);
  a.match(app,/function enterForest\(\)\{if\(!commit\([^]*?\)\)return false;entering=0;/);
  // 셸: 바탕화면이 다가가기를 마칠 때까지 페이지 불러오기와 복귀 작업을 미룬다
