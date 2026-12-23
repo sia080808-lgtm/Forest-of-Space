@@ -1,3 +1,29 @@
+# 2026-12-23 · 친구 표정과 걸음, 상태별 모습
+
+- FOREST-ART-190 · Codex · 21:31:17 KST · sia080808-lgtm/Forest-of-Space · codex/forest-character-life-190 · main 3947df30875b4e0770cba1ad92dcb68cda39fa2f
+- 요청 순서대로 급한 이동, 표정, 걸음, 베이치 외형 보완 후 상태별 디자인 검수와 개선. 일반 월드 전후 비교. 게임 진행 및 저장 형식 유지. 머지와 배포는 이번 요청에서 제외.
+- v1.3.190 / Android 376 · 코드 957c584846b9282349f73c0c6921fe57f449f904. 이 작업 브랜치에 반영. 별도 승인 전 main 병합·릴리즈 미진행.
+- species-rig.js, rig.js에서 급행 등 보행 7종을 발과 연결하고, 엘리시와 어린·성체 디코 표정 6개를 분리. 베이치의 짧은 보폭·몸통·눈과 입, 코로나의 늦게 움직이는 잎, 윌링키 손질과 곱슬잎, 마리아의 얼굴과 발목을 보완. 원화 레이어와 기존 종별 설정을 유지.
+- leaf-state.js, madi-rig.js, friend-condition.js, scene.js에서 잎의 영양·수분·손상, 기운, 뿌리, 체감온도, 해충 흔적을 구분함. 앱과 배경화면 HTML 양쪽에서 로드. 상태 원인은 기존 photoStatus 및 temperature 판정 재사용. 바탕화면 저장 처리, 행동, 돌봄 수치, 보상 불변. 엔진은 버전만 변경함.
+- tests/forest/friend-motion.test.cjs·friend-condition.test.cjs 신규, package.test.cjs 버전 일치. Node 관련 199개 통과, UI 50개 통과. 독립 검수에서 마리아의 지지발 틈, 윌링키 손 가림, 마디 과습 누락을 확인 후 보정함. 10종의 동작 8종에 정상·과습·건조 비교. 동작 줄이기 및 앱·바탕화면 표시 경로 확인.
+- 모바일 Chromium 390×844, DPR 2, 24fps 일반 월드에서 동일 저장으로 기존판과 비교. 상태별 20개 저장 × 8시점에서 행동·위치·수치 동일. 샘터 급행 216프레임 경로와 상태 장면 1,920프레임의 시각·위치·수치 일치. 비교 자료 Forest-190-Motion.mp4 및 Forest-190-Conditions.mp4. 실기기 설치·프레임 성능 검증은 미진행.
+- 다음 점검 시 작은 배율에서 해충 흔적의 가독성 및 실제 바탕화면 크기를 우선 확인.
+
+# 2026-12-23 · 물가에서 들꽃까지
+- FOREST-WATER-189 · Codex · 20:32 KST · sia080808-lgtm/Forest-of-Space · codex/forest-water-friends-189 · 기준 9a0f09aac984f397e48937b5c4c5a986483060b5
+- 젖은 발자국, 잎 끝 빗방울, 길가 나비와 친구, 물장구 응수 순으로 기존 동작을 검토하고 개선. 작업 브랜치 및 PR까지 진행.
+- v1.3.189 / Android versionCode 375. [PR #422](https://github.com/sia080808-lgtm/Forest-of-Space/pull/422) 첫 커밋 `49ecd670682d15610cc025172d88247db6740233`, 샘터 돌 테두리 보정 `54a66f6c9a9663f959817a83c339a89d15090340`. 최종 커밋 `68449bf3b47688d438f845f3db6ff181e00184c1`. 원격 트리 20개 변경 파일의 Git 해시가 로컬과 일치함.
+- friend-nature.js, scene.js, surfaces.js에서 실제 발 접촉과 보행, 젖은 잎, 들꽃 방문, 두 친구의 물장구를 연결함. 샘터 돌 테두리 밖부터 최대 다섯 걸음. 친밀도 3 이상이면 물방울로 응수. index.html과 wallpaper.html 양쪽에 로드함.
+- wallpaper-sim.js, wallpaper.js에서 물장구 장면을 저장 JSON 밖으로 전달함. 진행 규칙, 저장 형식, 물 소비, 보상 유지. 연동 문서와 패키지 버전 갱신. 관련 회귀 테스트 215개 통과. 저프레임 마지막 발자국과 나비가 다른 꽃으로 튀는 경우도 보완함.
+- 일반 월드 비교 4장면에서 전후 696프레임의 게임 시각·친구 행동·위치 일치, 기본 배율과 동작 줄이기, 샘터 외곽 다섯 발자국 시각 확인. 앱·바탕화면·미리보기의 저장 상태 450쌍에서 버전 외 동일. Chromium 실제 워커와 모의 Android 저장 연결로 설치 상태 8회, 미리보기 0회, 가려진 동안 정지 확인.
+- 본 작업 기록은 로컬에 남기고 원격 PR 본문에 변경 범위 및 검수 내용을 정리함. 안드로이드 실기기 미확인.
+- 추가 요청으로 설정 → 바탕화면에 ‘숲 바탕화면 끄기’ 추가. forest-app.js에서 MainActivity.wallpaperPicker로 시스템 선택기를 열고 다른 배경과 적용할 화면을 직접 선택하도록 함. 기기 미지원 시 휴대폰 설정으로 연결. 추가 권한과 저장 변경 없음. 320·390px 화면 및 모의 네이티브 연결에서 적용·해제 진입 확인.
+- Android SDK 35 기준 Java 소스 컴파일 통과. 최신 커밋 GitHub UI 50개·전체 시뮬레이션 및 에셋 1,514개 통과, 실패 및 건너뜀 0개. CodeQL 통과. 사용자 승인 후 PR #422를 main에 머지함. 병합 커밋 3947df30875b4e0770cba1ad92dcb68cda39fa2f. main CI 및 서명 APK 사전 릴리즈 완료.
+- [v1.3.189](https://github.com/sia080808-lgtm/Forest-of-Space/releases/tag/v1.3.189) 공식 APK를 내려받아 SHA-256 01731a748926943a0ebed878115e7c913b4ed88f62bd50cf1b89ef0cb39291f5, 기존 서명, aapt 버전과 zipalign, 바탕화면 선택기 포함 여부를 확인함.
+- FOREST-ART-189 · 21:27 KST · Codex · 같은 버전의 친구 10종 디자인 및 무브먼트 검수만 진행. 게임 변경 없음. 이 기록은 로컬에만 추가.
+- 모바일 Chromium 390×844, 성장 단계별 모습과 대기 표정, 레벨 10 동일 경로 이동 검수. Forest-189-Characters.mp4에 보행과 샘터 재현 장면 수록. 주관평가 평균 88.2 / 81.1.
+- 후속 개선 시 먼저 species-rig.js의 엘리시·베이치·코로나 hurry 보행 누락 검토. 수분 28에서 몸만 이동, 23에서 slow로 발 교대 재현. 윌링키의 전용 groom 연결과 디코·엘리시 감정 구분, 베이치 얼굴 가독성도 검토 권장. 실기기 확인 및 캐릭터 수정은 미진행.
+
 # 2026-12-23 · v1.3.187 쉬어도 못 일어나던 슈퍼범 — 가만히 쉬는 모든 자리에서 잎이 낫는다
 
 - FOREST-REST-MEND · Claude Code · `claude/sharp-albattani-8um1yx` · 기준 main `0f480a6`(v1.3.186). Android 1.3.187 / versionCode 373.
