@@ -4,7 +4,7 @@
    엔진 스크립트 목록은 바탕화면 페이지가 자기 것(engine.js까지)을 그대로 알려 준다. 목록을 따로 두지 않는다. */
 'use strict';
 const TICK_MS=250;
-let F=null,state=null,gen=0,visible=false,last=0,acc=0,timer=null;
+let writable=false,F=null,state=null,gen=0,visible=false,last=0,acc=0,timer=null;
 function step(){
  if(!visible||!state||!F)return;
  const now=performance.now(),elapsed=(now-last)/1000;last=now;
@@ -13,10 +13,20 @@ function step(){
  let n=0;
  while(acc>=1&&n<2){
   acc--;n++;
-  try{const next=F.Space.copyForTick(state,F.copyForTick(state));F.step(next,{visible:true,shelterCarry:true});state=next;}
+  try{const next=F.Space.copyForTick(state,F.copyForTick(state));F.step(next,{visible:false,shelterCarry:true});state=next;}
   catch{state=null;postMessage({t:'fail',gen});return;}   // 바탕화면 페이지가 기록을 다시 읽어 넘겨준다
  }
- if(n){try{postMessage({t:'state',state,gen});}catch{state=null;postMessage({t:'broken'});}}
+ if(n){
+  try{
+   let text;
+   if(writable){
+    state.savedAt=Math.max(state.savedAt,Date.now());
+    F.valid(state);
+    text=JSON.stringify(state);
+   }
+   postMessage({t:'state',state,gen,text});
+  }catch{state=null;postMessage({t:'broken'});}
+ }
 }
 function show(on){
  visible=!!on;
@@ -28,11 +38,12 @@ self.onmessage=e=>{
  if(m.t==='boot'){
   try{
    const list=Array.isArray(m.scripts)?m.scripts.filter(s=>typeof s==='string'&&/^[a-z0-9-]+\.js$/.test(s)):[];
+   self.ForestWallpaperWorker=true;
    importScripts(...list);
    F=self.Forest;
    if(!F?.step||!F.Space?.copyForTick||!F.copyForTick)throw Error('engine');
    postMessage({t:'ready'});
   }catch{postMessage({t:'broken'});}
- }else if(m.t==='state'){state=m.state||null;gen=m.gen|0;last=performance.now();acc=0;}
+ }else if(m.t==='state'){writable=!!m.writable;state=m.state||null;gen=m.gen|0;last=performance.now();acc=0;}
  else if(m.t==='show')show(m.on);
 };

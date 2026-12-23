@@ -48,7 +48,8 @@ public final class MainActivity extends Activity {
     private String pendingExport;
     private boolean loaded, foreground;
     private static long lastCheckpointArchive = 0;
-    private static final ForestSaveQueue SAVE_QUEUE = new ForestSaveQueue(Executors.newSingleThreadExecutor());
+    private final Object session = new Object();
+    static final ForestSaveQueue SAVE_QUEUE = new ForestSaveQueue(Executors.newSingleThreadExecutor());
     // No lambdas: the APK must run even when built with a dexer that does not desugar invokedynamic (0.6.12 crash).
     private static final java.io.FilenameFilter JSON_FILES = new java.io.FilenameFilter() { @Override public boolean accept(File d, String name) { return name.endsWith(".json"); } };
     private static final java.util.Comparator<File> NEWEST_FIRST = new java.util.Comparator<File>() { @Override public int compare(File x, File y) { return Long.compare(y.lastModified(), x.lastModified()); } };
@@ -92,7 +93,7 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) { return true; }
             @Override public void onPageFinished(WebView w, String url) {
                 loaded = true;
-                web.evaluateJavascript("window.RidleyApp && RidleyApp.nativeResume()", null);
+                web.evaluateJavascript(foreground ? "window.RidleyApp && RidleyApp.nativeResume()" : "window.RidleyApp && RidleyApp.nativePause()", null);
             }
         });
         FrameLayout root = new FrameLayout(this);
@@ -112,6 +113,7 @@ public final class MainActivity extends Activity {
     /** 1.3.175 wallpaper: a read of the save that changes nothing on disk. It shares the save lock, so it never lands inside a write. */
     static String readSavedForWallpaper(android.content.Context context) {
         synchronized (SAVE_QUEUE) {
+            if (SAVE_QUEUE.snapshot() != null) return SAVE_QUEUE.snapshot();
             File base = new File(context.getFilesDir(), "forest-of-space.json");
             File source = base.exists() ? base : new File(base.getPath() + ".bak");
             if (!source.exists() || source.length() > MAX_BYTES) return "";
@@ -126,9 +128,12 @@ public final class MainActivity extends Activity {
             finally { if (in != null) { try { in.close(); } catch (Exception ignored) { } } }
         }
     }
-    static String savedStamp(android.content.Context context) {
-        File base = new File(context.getFilesDir(), "forest-of-space.json");
-        return base.lastModified() + ":" + base.length();
+    static boolean publishWallpaper(android.content.Context context, Object surface, String stamp, String json) {
+        if (json == null || json.length() > MAX_BYTES || json.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) return false;
+        final AtomicFile file = new AtomicFile(new File(context.getFilesDir(), "forest-of-space.json"));
+        return SAVE_QUEUE.publish(surface, stamp, json, new ForestSaveQueue.Writer() {
+            @Override public boolean write(String value) { return writeState(file, value); }
+        });
     }
     /** 1.3.177 wallpaper framing: a small device preference (where the wallpaper looks, how wide, whom it follows). Not part of the save. */
     private static final String WALLPAPER_PREFS = "forest-wallpaper";
@@ -148,9 +153,54 @@ public final class MainActivity extends Activity {
     private void js(final String code) { runOnUiThread(new Runnable() { @Override public void run() { if (web != null) web.evaluateJavascript(code, null); } }); }
     private void message(String text) { js("window.RidleyApp && RidleyApp.notice(" + JSONObject.quote(text) + ")"); }
 
+    private static boolean writeState(AtomicFile state, String json) {
+        FileOutputStream out = null;
+        try {
+            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+            if (bytes.length > MAX_BYTES || new JSONObject(json).optInt("schema") != 1) return false;
+            long now = System.currentTimeMillis();
+            if (now - lastCheckpointArchive >= 60000 && state.getBaseFile().exists()) {
+                if (!writeArchive(state.getBaseFile().getParentFile(), new String(state.readFully(), StandardCharsets.UTF_8))) return false;
+                lastCheckpointArchive = now;
+            }
+            out = state.startWrite(); out.write(bytes); state.finishWrite(out); return true;
+        } catch (Exception e) { if (out != null) state.failWrite(out); return false; }
+    }
+    private static boolean writeBackup(AtomicFile backup, String json) {
+        FileOutputStream out = null;
+        try {
+            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+            if (bytes.length > MAX_BYTES || new JSONObject(json).optInt("schema") != 1) return false;
+            out = backup.startWrite(); out.write(bytes); backup.finishWrite(out);
+            return true;
+        } catch (Exception e) { if (out != null) backup.failWrite(out); return false; }
+    }
+    private static boolean writeArchive(File filesDir, String json) {
+        File dir = new File(filesDir, "forest-backups");
+        if (!dir.exists() && !dir.mkdirs()) return false;
+        AtomicFile backup = new AtomicFile(new File(dir, "backup-" + System.currentTimeMillis() + "-" + System.nanoTime() + ".json"));
+        if (!writeBackup(backup, json)) return false;
+        File[] files = dir.listFiles(JSON_FILES);
+        if (files != null) {
+            java.util.Arrays.sort(files, NEWEST_FIRST);
+            for (int i=10; i<files.length; i++) files[i].delete();
+        }
+        return true;
+    }
+
     public final class LocalBridge {
         @JavascriptInterface public String read() {
-            synchronized (SAVE_QUEUE) { return readState(); }
+            synchronized (SAVE_QUEUE) {
+                String live = SAVE_QUEUE.claim(session);
+                return live != null ? live : readState();
+            }
+        }
+        @JavascriptInterface public String takeWallpaper() {
+            String live = SAVE_QUEUE.claim(session);
+            return live == null ? "" : live;
+        }
+        @JavascriptInterface public void leaveForest() {
+            SAVE_QUEUE.leave(session);
         }
         private String readState() {
             if (!state.getBaseFile().exists() && !new File(state.getBaseFile()+".bak").exists()) {
@@ -162,7 +212,11 @@ public final class MainActivity extends Activity {
             catch (Exception e) { return "{\"storageError\":true}"; }
         }
         private final ForestSaveQueue.Writer stateWriter = new ForestSaveQueue.Writer() {
-            @Override public boolean write(String json) { return writeState(json); }
+            @Override public boolean write(String json) {
+                if (!SAVE_QUEUE.owns(session) || !writeState(state, json)) return false;
+                SAVE_QUEUE.committed();
+                return true;
+            }
         };
         @JavascriptInterface public boolean save(String json) {
             return SAVE_QUEUE.save(json, stateWriter);
@@ -176,42 +230,8 @@ public final class MainActivity extends Activity {
             });
             return true;
         }
-        private boolean writeState(String json) {
-            FileOutputStream out = null;
-            try {
-                byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-                if (bytes.length > MAX_BYTES || new JSONObject(json).optInt("schema") != 1) return false;
-                long now = System.currentTimeMillis();
-                if (now - lastCheckpointArchive >= 60000 && state.getBaseFile().exists()) {
-                    if (!writeArchive(new String(state.readFully(), StandardCharsets.UTF_8))) return false;
-                    lastCheckpointArchive = now;
-                }
-                out = state.startWrite(); out.write(bytes); state.finishWrite(out); return true;
-            } catch (Exception e) { if (out != null) state.failWrite(out); return false; }
-        }
-        private boolean writeBackup(AtomicFile backup, String json) {
-            FileOutputStream out = null;
-            try {
-                byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-                if (bytes.length > MAX_BYTES || new JSONObject(json).optInt("schema") != 1) return false;
-                out = backup.startWrite(); out.write(bytes); backup.finishWrite(out);
-                return true;
-            } catch (Exception e) { if (out != null) backup.failWrite(out); return false; }
-        }
         @JavascriptInterface public boolean archive(String json) {
-            synchronized (SAVE_QUEUE) { return writeArchive(json); }
-        }
-        private boolean writeArchive(String json) {
-            File dir = new File(getFilesDir(), "forest-backups");
-            if (!dir.exists() && !dir.mkdirs()) return false;
-            AtomicFile backup = new AtomicFile(new File(dir, "backup-" + System.currentTimeMillis() + "-" + System.nanoTime() + ".json"));
-            if (!writeBackup(backup, json)) return false;
-            File[] files = dir.listFiles(JSON_FILES);
-            if (files != null) {
-                java.util.Arrays.sort(files, NEWEST_FIRST);
-                for (int i=10; i<files.length; i++) files[i].delete();
-            }
-            return true;
+            synchronized (SAVE_QUEUE) { return writeArchive(getFilesDir(), json); }
         }
         private AtomicFile restartBackup(int slot) {
             return new AtomicFile(new File(getFilesDir(), "forest-before-restart-" + slot + ".json"));
@@ -456,5 +476,5 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume() { super.onResume(); foreground = true; if (web != null) { web.onResume(); if (loaded) web.evaluateJavascript("RidleyApp.nativeResume()", null); } }
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); /* No large backup payload in Bundle. */ }
-    @Override protected void onDestroy() { if (web != null) { web.removeJavascriptInterface("RidleyNative"); web.destroy(); web = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { SAVE_QUEUE.leave(session); if (web != null) { web.removeJavascriptInterface("RidleyNative"); web.destroy(); web = null; } super.onDestroy(); }
 }

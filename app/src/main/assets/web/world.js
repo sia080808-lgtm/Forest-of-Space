@@ -48,7 +48,7 @@ function bambooConnectorX(y){
 }
 // The browser preview keeps a separate save. Android enables the same creek after the southern forest opens.
 const STREAM_PREVIEW=!globalThis.RidleyNative&&new URLSearchParams(globalThis.location?.search).get('preview')==='southern-stream';
-const STREAM_ENABLED=!!globalThis.RidleyNative||STREAM_PREVIEW;
+const STREAM_ENABLED=!!globalThis.RidleyNative||!!globalThis.ForestWallpaperWorker||STREAM_PREVIEW;
 // Source bounds for the creek paint and its editing handles.
 const SOUTH_STREAM=Object.freeze({x:-.72,y:1.91,width:4.50,end:3.02});
 const SOUTH_SCROLL_END=SOUTH_STREAM.end+2;
