@@ -85,7 +85,10 @@ function ready(s,p,held){
 // Only a short straight walk can replace an ordinary stroll. Never count it in walk habits.
 function pointResponse(s,p,q){
  const W=dep('world'),Space=dep('spatial'),O=dep('objects');
- if(!ready(s,p)||busy(s,p.id)||s.environment.storm||p.action!=='wander'||p.objectTask||
+ // A voluntary pause on moss, stone or under a leaf can spare a glance, never its seat.
+ const resting=p?.action==='rest'&&p.objectTask?.arrived&&p.objectTask.reason==='free'&&
+    ['moss','rest'].includes(p.objectTask.kind)&&['moss','rest'].includes(p.motion?.kind);
+ if(!ready(s,p)||busy(s,p.id)||s.environment.storm||!resting&&(p.action!=='wander'||p.objectTask)||
     p.guideTo||p.drinkCycle||p.carriedLeaf||p.bundleTrip||p.hangout?.visit||p.firstLife&&p.firstLife.phase!=='complete'||
     p.motion?.sky||p.stroll?.board||p.stroll?.walkMate||p.stroll?.learnedFrom||
     p.motion?.quietSeat||p.motion?.passageYield||p.motion?.passageWait||O.crossingActive(s,p.id)||
@@ -95,7 +98,7 @@ function pointResponse(s,p,q){
     !Space.walkable(s,q,p.id)||Space.onRock(s,q))return null;
  const {a,c,e}=dep('traits').persona(p);
  const reach=(a>0||e>0||c<0) ? .42 : .24;
- if(a<0||c>0||e<0||d>reach||p.stroll&&p.stroll.ordinaryDistance===undefined||
+ if(resting||a<0||c>0||e<0||d>reach||p.stroll&&p.stroll.ordinaryDistance===undefined||
     !Space.canStepDirectly(s,p,q))return 'look';
  return 'walk';
 }

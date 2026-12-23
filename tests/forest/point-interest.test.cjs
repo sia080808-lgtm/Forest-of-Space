@@ -49,3 +49,16 @@ test('조심스러운 친구나 가는 길이 막힌 친구는 보고만 있고 
  assert.equal(Friends.pointResponse(s,null,goal),null);
  s.worldTick=850;assert.equal(Friends.pointResponse(s,p,goal),null);
 });
+
+test('스스로 찾아간 쉼 자리에서는 고개만 돌리고 피곤하면 쉬던 대로 쉰다',()=>{
+ const s=forest(),p=s.individuals[0];
+ Object.assign(p,{action:'rest',motion:{kind:'moss',tick:s.worldTick},
+  objectTask:{kind:'moss',reason:'free',object:'moss',arrived:true}});
+ const before=JSON.stringify(s);
+ assert.equal(Friends.pointResponse(s,p,goal),'look');
+ assert.equal(JSON.stringify(s),before);
+ p.energy=35;
+ assert.equal(Friends.pointResponse(s,p,goal),null);
+ p.energy=70;p.objectTask.reason='energy';
+ assert.equal(Friends.pointResponse(s,p,goal),null);
+});
