@@ -43,3 +43,17 @@ test('SH-AC08 world supply and water accounting never multiply with facility cou
 test('SH-AC09 old external-rest migration retains name, biology and location, no fake admission',()=>{const s=solo(),p=s.individuals[0];s.rules='SRS-2.16-weather';s.version='0.6.3';p.name='내 친구';p.customName=true;delete s.shelters;delete p.shelter;delete p.visualStage;const n=F.migrate(s),z=n.individuals[0];for(const k of ['name','B','Q','V','xp','x','y','energy','burden','damage'])a.equal(z[k],p[k]);a.equal(Sh.inside(n,z),false);a.equal(Sh.ledger(n,n.shelters.facilities[0]).used,0);a.throws(()=>F.valid({...n,shelters:{...n.shelters,facilities:[{...n.shelters.facilities[0],level:9}]}}));});
 test('SH-AC10 offline safety retains real outside position and mounted takes no facility space',()=>{const s=solo(),p=s.individuals[0],x=p.x,y=p.y,e=p.energy;F.pause(s,1000);F.resume(s,61000);a.equal(p.x,x);a.equal(p.y,y);a.ok(p.energy>e);a.equal(Sh.inside(s,p),false);p.mounted=true;F.step(s);a.equal(Sh.ledger(s,s.shelters.facilities[0]).used,0);a.match(Sh.label(s,p),/목부작/);});
 test('SH-AC11 exit retains occupied budget until the complete silhouette is outside',()=>{const s=solo(),p=s.individuals[0],f=s.shelters.facilities[0];enter(s);p.energy=80;   /* 1.0: rest ends at 80% of 기운 */p.action='groom';p.target=null;p.actionSeconds=60;let exited=false;for(let i=0;i<50;i++){F.step(s);if(p.shelter.phase==='outside'){a.ok(Sh.outline(p).every(q=>!Sh.inPoly(q,Sh.polygon(f))));exited=true;break;}a.equal(Sh.ledger(s,f).used,8);a.equal(Sh.inside(s,p),false);}a.ok(exited);});
+test('1.3.183 a grown friend resting inside mends torn leaves at its own comfortable water and food, even when worn out',()=>{
+ const Vit=require('../../app/src/main/assets/web/vitals.js');
+ const scene=(change)=>{const s=solo(),p=s.individuals[0];Object.assign(p,{xp:150,visualStage:3});seat(s,p);
+  Object.assign(p,{B:45,nutrition:32,energy:20,damage:12,burden:0,...change});F.Leaf.update(p);return {s,p};};
+ // Lv10의 적정 띠는 25~75다. 영양 32는 적정이지만 옛 기준(40)에는 못 미쳤다.
+ {const {s,p}=scene({});const b=Vit.band(p);a.ok(b.lo<=25.5&&p.nutrition>=b.lo&&p.nutrition<40&&p.energy<40);
+  let inside=0;for(let n=0;n<60;n++){F.step(s);if(Sh.inside(s,p)&&p.motion.kind==='rest')inside++;}
+  a.ok(inside>=50,'stays resting inside: '+inside);
+  a.ok(p.damage<12-inside*2/60+.05&&p.damage>12-2.1,'mends about two a minute inside: '+p.damage);}
+ // 적정 띠 아래로 굶주렸으면 낫지 않는다
+ {const {s,p}=scene({nutrition:20});const before=p.damage;F.step(s);a.ok(p.damage>=before);}
+ // 뿌리 부담이 큰 동안에도 낫지 않는다
+ {const {s,p}=scene({burden:45});const before=p.damage;F.step(s);a.ok(p.damage>=before);}
+});
