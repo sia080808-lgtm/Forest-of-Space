@@ -52,6 +52,8 @@
 - 새 문구 셋(위).
 - 같이 본 것: 가는 중 문구가 `바위틈로 가고 있어요`로 나온다(받침 뒤 '으로'). 이번 변경과 무관한 기존 문구라 손대지 않았다.
 
+**병합·릴리스**: [PR #419](https://github.com/sia080808-lgtm/Forest-of-Space/pull/419) main 병합 `0f480a6e8c114e7176039b54cf9204aa34322a23`(사용자 "ㄱㄱ"). PR을 열기 직전과 병합 직전에 원격 main을 다시 봤고 둘 다 v1.3.185 그대로라 번호가 겹치지 않았다. head `c035dc6` 기준 simulation(전체 자동 검사 — 검사를 고친 뒤 로컬에서 다시 돌리지 않았던 전체가 여기서 돌았다)·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 이미 main에 있어 새 경고로 잡히지 않았을 뿐 그대로 열려 있다. main에서도 android-release·simulation·분석 3종 success. 병합 트리가 검수한 트리와 해시까지 같다(`64cf8bd3`). 릴리스 v1.3.186 `Forest-of-Space-1.3.186.apk` 92,705,174 bytes, SHA-256 `55f8b24324297faacf3d94be30e297a6c43ee15a17a21b52eb070d8da83c3614` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), APK 안 `engine.js`의 `VERSION='1.3.186'`, `objects.js`의 `GROUND_SNOW`·`shallow:true`, `scene.js`의 `objectTask?.shallow`가 있고 dex에 `LambdaMetafactory` 없음. Android 실기기 미검증.
+
 ---
 
 # 2026-12-23 · v1.3.184 5.9초 멈춤 한 번, 그리고 잎 손상에서 못 빠져나오던 친구
