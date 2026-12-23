@@ -44,6 +44,11 @@ test('wallpaper and foreground share one sight and one history entry with a real
  for(let i=0;i<16;i++)F.stepWallpaper(s,true);
  const sky=W.lakeSky(s);
  a.equal(sky.kind,'mist');a.ok(W.waterD(sky.point.x,sky.point.y)<1);
+ const masked=F.clone(s);
+ masked.world.adminClosedAreas=['lakeshore'];
+ a.equal(W.lakeSky(masked),null);
+ a.notEqual(Today.collect(masked).now?.id,sky.id);
+ a.ok(!Today.collect(masked).history.some(r=>r.text===sky.history));
  const news=Today.collect(s);
  a.equal(news.now.id,sky.id);a.deepEqual(news.now.target.point,sky.point);
  a.ok(!news.history.some(r=>r.text===sky.history));

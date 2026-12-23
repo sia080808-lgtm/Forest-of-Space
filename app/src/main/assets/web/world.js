@@ -1168,7 +1168,7 @@ const SKY={
  rainbow:['비가 그친 동쪽 호수에 무지개가 떴어요.','비가 그친 뒤 동쪽 호수에 무지개가 떴어요.']
 };
 function lakeSky(s){
- if(!lakeOpen(s)||s.previewTime||s.weather.transition>0||iceState(s).amount>0)return null;
+ if(!areaOpen(s,'lakeshore')||s.previewTime||s.weather.transition>0||iceState(s).amount>0)return null;
  const w=s.weather,tt=dayTime(s),day=Math.floor(s.worldTick/1200),offset=s.world.lake?.openedAt||0;
  let kind,age,duration;
  if(tt>=1140&&tt<1180&&clearCalm(s)&&w.wind<21&&(day+offset)%2===0){
