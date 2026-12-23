@@ -3783,37 +3783,63 @@ function saveWallFrame(sizeOnly){
  notice(sizeOnly?'바탕화면에 담을 크기를 정했어요.':'이 자리를 바탕화면에 담았어요.');
 }
 /* 1.3.177 (user: "바탕화면에서 줌 인 모션으로 게임으로 들어갈 때 해당 배경위치로 들어가는 것"): 바탕화면에서 두 손가락을 벌려
-   앱이 열리면, 바탕화면이 비추던 자리에서 열린다. 벌리던 움직임을 이어 조금 더 다가가며 멈춘다. 첫 화면은 건너뛴다(벌리는
-   손짓이 곧 들어가기다). 무언가를 하던 중이면(꾸미기·검수·녹화 등) 그 화면을 그대로 둔다. */
-let entryRun=0;
+   앱이 열리면, 바탕화면이 비추던 자리에서 열린다. 첫 화면은 건너뛴다(벌리는 손짓이 곧 들어가기다). 무언가를 하던
+   중이면(꾸미기·검수·녹화 등) 그 화면을 그대로 둔다.
+   1.3.182 (user: "줌인 모션하면 어떠한 중간 이미지 같은 거 없어, 끊김 없이 게임내 딱 그 화면으로 들어가야함. 줌인 모션으로
+   들어가니 좀 더 확대된 게임화면으로 들어감이 인지적으로 더 자연스러울 것 같음"):
+   - 앱이 준비되는 동안 창은 비쳐 보이고, 그 뒤에는 바탕화면이 다가간 채 멈춰 서 있다. 여기서는 그 화면과 같은 숲이 같은 자리에
+     겹치도록 구도를 맞춘다. 바탕화면은 화면 전체를 쓰고 월드는 머리글 아래에서 시작하므로, 폭만이 아니라 화면에서의 위치까지
+     맞춘다(top·left는 이 화면이 놓인 자리, w·h는 바탕화면의 크기).
+   - 구도가 놓이면 셸에 알리고(entryShown), 셸이 앱을 드러내며 되알려 주면(entryRevealed) 거기서 더 다가간다. 바탕화면이
+     쉬고 있던 폭의 WALL_FINAL분의 일까지다. 벌리기 → 바탕화면이 다가감 → 앱이 이어서 다가감이 한 걸음으로 읽히게 한다. */
+const WALL_FINAL=1.9,WALL_LEAN_MS=800;
+let entryRun=0,entryStart=null,entryBusy=false;
 function takeEntryView(){
  let raw='';
  try{raw=native?.entryView?String(native.entryView()||''):'';}catch{}
  if(!raw)return null;
  try{const v=JSON.parse(raw);return v&&[v.cx,v.cy,v.span].every(Number.isFinite)&&v.span>.05&&v.span<20?v:null;}catch{return null;}
 }
+// 셸에 "이제 드러내도 된다"고 알린다. 셸이 드러내며 entryRevealed를 부르면 start가 돈다. 셸이 기다리고 있지 않으면 바로 돈다.
+function entryReady(start){
+ if(start)entryStart=start;
+ let asked=false;
+ try{if(native?.entryShown){native.entryShown();asked=true;}}catch{}
+ if(!asked)entryRevealed();else if(start)setTimeout(()=>{if(entryStart===start)entryRevealed();},1700);
+}
+function entryRevealed(){const start=entryStart;entryStart=null;start?.();}
 function enterFromWallpaper(){
  const v=takeEntryView();
  if(!v||!ready||!state?.started||storageFailed||storySession||inspector||editor||seasonShot||wallFrame||rec||carry.session||
-  adminOpen||$('dialog-root').children.length||scene.streamPreview?.active)return false;
- if(!$('welcome').hidden&&!enterForest())return false;
+  adminOpen||$('dialog-root').children.length||scene.streamPreview?.active){if(!entryBusy)entryReady();return false;}
+ if(!$('welcome').hidden&&!enterForest()){if(!entryBusy)entryReady();return false;}
  if(tab!=='world')switchTab('world');
  closeCard();
- const cam=scene.camera,k=Math.max(1,Math.min(1.35,Number(v.k)||1.35)),to=v.span/k,from=v.span/Math.max(1,k-.17);
- scene.syncWorld();cam.setOverview(false);
- const put=span=>{cam.setSpan(span);cam.cx=v.cx;cam.cy=v.cy;cam.clamp();scene.cameraChanged();return [cam.cx,cam.cy,cam.z];};
+ const cam=scene.camera;
+ scene.syncWorld();scene.measure();cam.setOverview(false);
+ // 바탕화면이 멈춰 선 구도: 벌리기 전 폭 v.span을 v.k분의 일로 다가간 화면. 그 화면의 한가운데(숲의 v.cx, v.cy)가 이 캔버스에서
+ // 놓일 자리까지 맞춘다(camera.overlay). 더 다가가는 동안에도 그 점은 제자리에 있다.
+ const box=$('garden').getBoundingClientRect(),k=Math.max(1,Math.min(4,Number(v.k)||1));
+ const behind={cx:v.cx,cy:v.cy,w:v.w,h:v.h,left:(Number(v.left)||0)+box.left,top:(Number(v.top)||0)+box.top};
+ const match=v.span/k,to=state.settings.reducedMotion?match:Math.min(match,v.span/WALL_FINAL);
+ const put=span=>{cam.overlay(behind,span);scene.cameraChanged();return [cam.cx,cam.cy,cam.z];};
  const run=++entryRun;
- if(state.settings.reducedMotion){put(to);scene.saveCamera();return true;}
- let kept=put(from),at=0;
+ let kept=put(match),at=0,told=false;
  const lean=t=>{
   if(run!==entryRun||tab!=='world')return;
   if([cam.cx,cam.cy,cam.z].some((n,i)=>Math.abs(n-kept[i])>1e-6))return;      // 손으로 화면을 옮기면 그만둔다
   at||=t;
-  const u=Math.min(1,(t-at)/700);
-  kept=put(from+(to-from)*(1-Math.pow(1-u,3)));
+  const u=Math.min(1,(t-at)/WALL_LEAN_MS),e=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+  kept=put(match+(to-match)*e);
   if(u<1)requestAnimationFrame(lean);else scene.saveCamera();
  };
- requestAnimationFrame(lean);
+ // 맞춘 구도로 한 장을 그린 뒤에 알린다. 가려진 동안 그리기 박자가 멎어 있어도 조금 뒤에는 알린다.
+ const tell=()=>{
+  if(told)return;told=true;entryBusy=false;
+  entryReady(()=>{if(run!==entryRun)return;if(to<match-1e-6)requestAnimationFrame(lean);else scene.saveCamera();});
+ };
+ entryBusy=true;
+ requestAnimationFrame(()=>requestAnimationFrame(tell));setTimeout(tell,350);
  return true;
 }
 function restoreSeasonFrame(frame){
@@ -4790,7 +4816,7 @@ function nativeResume(){
  }
  const summary=F.resume(next);
  state=next;
- if(!write(next)){saveFailure();return;}
+ if(!write(next)){saveFailure();entryReady();return;}
  moments.list(state);for(const p of state.individuals)delete p.motion;
  last=performance.now();acc=0;scene.paused=tab!=='world'||!$('welcome').hidden;
  if(summary.seconds>60)notice('쉬는 동안 기운을 천천히 회복했어요.'+(summary.xp?' 성장 +'+summary.xp+' XP':''));
@@ -4798,7 +4824,7 @@ function nativeResume(){
 }
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
 function back(){if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();openSettings('wall');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){if(editorMode==='owned'&&ownedDetail&&!editorReturn)showOwnedList();else cancelEditorPlacement();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='settings'&&settingsSection){settingsNavigate('');return true;}if(tab==='admin'){openSettings();return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
-window.RidleyApp={nativePause:pause,nativeResume,back,notice,offerImport,checkpointFinished};
+window.RidleyApp={nativePause:pause,nativeResume,back,notice,offerImport,checkpointFinished,entryRevealed};
 function puddleOnScreen(friend,pool){
  if(editor)return false;
  const camera=scene.camera,a=camera.screen(friend),b=camera.screen(pool);
@@ -4905,7 +4931,7 @@ F.valid(state);if(!write(state))throw Error('첫 저장을 완료하지 못했�
  if(!enterFromWallpaper()&&!$('welcome').hidden)welcomeStart();
  requestAnimationFrame(tick);
  document.addEventListener('visibilitychange',()=>document.hidden?pause():nativeResume());window.addEventListener('pagehide',pause);window.addEventListener('pageshow',e=>{if(e.persisted)nativeResume();});
- }catch(e){$('welcome').hidden=true;$('page').hidden=false;$('world').hidden=true;$('page').innerHTML='<h2>정원을 열지 못했어요</h2><p>원래 기록은 지우지 않았어요. 앱을 다시 열거나 안전 백업으로 복구해 주세요.</p><p class="save-error">'+escape(e.message)+'</p><button class="primary" id="retry">다시 열기</button><button class="secondary" id="recover">최근 안전 백업 복구</button>';$('retry').onclick=()=>location.reload();$('recover').onclick=()=>{try{const previous=archiveRead();if(!previous)throw Error('사용할 안전 백업이 없어요.');const candidate=F.migrate(JSON.parse(previous));if(!write(candidate))throw Error('저장하지 못했어요.');location.reload();}catch(error){notice(error.message);}};}
+ }catch(e){entryReady();$('welcome').hidden=true;$('page').hidden=false;$('world').hidden=true;$('page').innerHTML='<h2>정원을 열지 못했어요</h2><p>원래 기록은 지우지 않았어요. 앱을 다시 열거나 안전 백업으로 복구해 주세요.</p><p class="save-error">'+escape(e.message)+'</p><button class="primary" id="retry">다시 열기</button><button class="secondary" id="recover">최근 안전 백업 복구</button>';$('retry').onclick=()=>location.reload();$('recover').onclick=()=>{try{const previous=archiveRead();if(!previous)throw Error('사용할 안전 백업이 없어요.');const candidate=F.migrate(JSON.parse(previous));if(!write(candidate))throw Error('저장하지 못했어요.');location.reload();}catch(error){notice(error.message);}};}
 }
 boot();
 })();

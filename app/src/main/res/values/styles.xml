@@ -9,5 +9,16 @@
         <item name="android:colorAccent">#526443</item>
         <item name="android:windowBackground">#F7F4EC</item>
     </style>
+    <!-- 1.3.182: the way in from the wallpaper. It shows the wallpaper and asks for no starting window, so nothing covers the forest. -->
+    <style name="EntryTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
     <color name="icon_background">#F7F4EC</color>
 </resources>

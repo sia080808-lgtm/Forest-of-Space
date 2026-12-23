@@ -9,18 +9,23 @@
    1.3.179 (user: "렉 너무 걸리고 … 인게임 영상 너무 끊김"):
    - 초당 12장으로 묶어 둔 것을 앱과 같은 30장으로 풀었다. 대신 화면 전체를 그리는 만큼 해상도를 조금 낮춘다(배율 1.5,
      '선명하게'를 켜면 앱과 같은 2). 그리는 비용은 픽셀 수를 거의 그대로 따라간다.
-   - 1초마다 도는 숲 계산은 다른 실(wallpaper-sim.js)에서 돈다. 그리는 쪽은 결과만 받는다. 워커를 쓸 수 없으면 예전처럼 여기서 돈다. */
+   - 1초마다 도는 숲 계산은 다른 실(wallpaper-sim.js)에서 돈다. 그리는 쪽은 결과만 받는다. 워커를 쓸 수 없으면 예전처럼 여기서 돈다.
+   1.3.182 (user: "줌인 모션하면 어떠한 중간 이미지 같은 거 없어, 끊김 없이 게임내 딱 그 화면으로 … 좀 더 확대된 게임화면으로"):
+   - 앱을 열 때(dive) 숲으로 조금 더 다가가 그 구도에서 멈춰 선다. 앱은 이 화면을 비쳐 보이며 같은 구도를 맞춘 뒤 드러나고,
+     거기서 더 다가간다. 멈춰 선 동안은 그리지도 계산하지도 않는다(앱이 뜨는 데 힘을 다 쓰게). 앱이 끝내 뜨지 않으면 몇 초 뒤 풀린다. */
 (function(){
 'use strict';
 const F=globalThis.Forest,native=globalThis.RidleyNative;
 const FRAME_MS=33,SAVER_MS=66,LIGHT=1.5,SHARP=2,TICK_MS=250,KEY='forest-of-space-v1',VIEW_KEY='forest-wallpaper-view';
 const REST_MS=20000;   // 한 구도에 적어도 20초 머문다. 옮길 때는 거리에 따라 5~20초에 걸쳐 천천히 간다
 const PINCH_MAX=1.35,DRIFT=.12,TAP_SECONDS=2.6,TAP_REACH=150;
+const DIVE=1.6,DIVE_MS=260,DIVE_STILL_MS=150,DIVE_HOLD_MS=7000;   // 앱을 열 때 다가가는 정도와 걸음, 멈춰 서서 기다리는 한도
 const canvas=document.getElementById('garden');
 let state=null,stamp='',visible=true,last=0,acc=0,timer=null,held=false,glide=null,restUntil=0;
 let cfg={mode:'auto'},center=null,pinchK=1,drift=0,driftOrigin=null,tapped=null,looping=false,ranAt=0;
 let writable=false;
 let sim=null,simReady=false,gen=0;
+let dive=null,saving=false;
 const scene=new ForestScene(canvas,()=>state);
 scene.paused=true;
 scene.temporaryCamera=true;          // 여기서 움직인 카메라는 앱의 구도로 남기지 않는다
@@ -135,6 +140,16 @@ function run(t){
  if(!visible||!state){looping=false;return;}
  requestAnimationFrame(run);
  if(t-ranAt<(scene.frameGap||FRAME_MS)-12)return;ranAt=t;
+ if(dive){
+  // 앱으로 들어가는 걸음: 다가간 뒤 그 장면을 그려 두고 멈춰 선다
+  dive.at||=t;
+  if(!dive.still){
+   const u=dive.to===dive.from?1:Math.min(1,(t-dive.at)/DIVE_MS);
+   pinchK=dive.from+(dive.to-dive.from)*(1-Math.pow(1-u,3));apply();
+   if(u>=1)dive.still=t;
+  }else if(!scene.paused&&t-dive.still>=DIVE_STILL_MS){scene.paused=true;quiet();}
+  return;
+ }
  if(held||!center||!scene.ready)return;
  if(glide){
   const k=Math.min(1,(t-glide.at)/glide.ms),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
@@ -212,8 +227,16 @@ function step(){
  if(n)accept(next);
  aim(false);
 }
+function quiet(){
+ if(timer){clearInterval(timer);timer=null;}
+ if(simReady){try{sim.postMessage({t:'show',on:false});}catch{stopSim();}}
+}
 function show(on,saver){
- visible=!!on;
+ if(dive){
+  if(on)return;                      // 앱을 기다리며 멈춰 선 동안에는 다시 보이라는 말에 움직이지 않는다
+  clearTimeout(dive.timer);dive=null;
+ }
+ visible=!!on;saving=!!saver;
  if(timer){clearInterval(timer);timer=null;}
  held=false;pinchK=1;
  scene.frameGap=saver?SAVER_MS:FRAME_MS;      // 절전 모드에서는 절반만 그린다
@@ -229,16 +252,43 @@ function show(on,saver){
  if(simReady){try{sim.postMessage({t:'show',on:visible});}catch{stopSim();}}
  scene.paused=!visible||!state||!scene.ready;
 }
+/* 1.3.182: 얼마나 다가갈 수 있나. 앱의 월드는 화면 폭에 숲 3분의 1까지만 다가갈 수 있다(배율 상한 3). 바탕화면이 그보다 더
+   다가가 서면 앱이 같은 구도를 놓지 못해, 들어가는 순간 화면이 물러난다. 그래서 벌릴 때도 앱을 열 때도 그 안에서만 다가간다. */
+function restSpan(){
+ const cam=scene.camera,unit=cam.vw/(cam.width*cam.fit);
+ return Math.max(unit/3,Math.min(unit/cam.zMin,cfg.span||unit/cam.normalZoom));
+}
+const reach=most=>Math.max(1,Math.min(most,restSpan()*3));
 // 두 손가락을 벌리는 동안 숲으로 살짝 다가간다. 손을 떼면 원래 구도로 돌아온다.
 function pinch(k){
- if(!Number.isFinite(k)||!center)return;
- held=true;pinchK=Math.max(1,Math.min(PINCH_MAX,k));apply();
+ if(!Number.isFinite(k)||!center||dive)return;
+ held=true;pinchK=Math.max(1,Math.min(reach(PINCH_MAX),k));apply();
 }
-function pinchEnd(){if(!held&&pinchK===1)return;held=false;pinchK=1;apply();}
+function pinchEnd(){if(dive||!held&&pinchK===1)return;held=false;pinchK=1;apply();}
 // 앱을 열 때 넘겨주는 지금 구도: 화면 가운데와, 벌리기 전의 가로 폭, 벌린 정도.
 function view(){
  const cam=scene.camera;if(!scene.ready||!center)return null;
  return {cx:+cam.cx.toFixed(4),cy:+cam.cy.toFixed(4),span:+(cam.span*pinchK).toFixed(4),k:+pinchK.toFixed(2)};
+}
+/* 앱을 연다: 조금 더 다가가 멈춰 설 구도를 정해 알려 주고, 그리로 다가간다. 알려 주는 것은 다 다가갔을 때의 화면 가운데,
+   벌리기 전의 가로 폭, 그 폭이 몇 분의 일로 줄었는지, 그리고 이 화면의 크기다(앱이 같은 숲을 같은 자리에 겹쳐 놓을 수 있게). */
+function frameAt(k){
+ const cam=scene.camera,keep=pinchK;
+ pinchK=1;apply();const rest=cam.span;
+ pinchK=k;apply();
+ const out={cx:+cam.cx.toFixed(4),cy:+cam.cy.toFixed(4),span:+rest.toFixed(4),k:+(rest/cam.span).toFixed(3),w:Math.round(cam.vw),h:Math.round(cam.vh)};
+ pinchK=keep;apply();
+ return out;
+}
+function release(){if(!dive)return;clearTimeout(dive.timer);dive=null;show(visible,saving);}
+function diveIn(){
+ if(dive)return dive.view;
+ if(!scene.ready||!center||!visible||!state)return null;
+ const from=Math.max(1,pinchK),to=reduced()?from:Math.max(from,reach(DIVE)),out=frameAt(to);
+ held=true;glide=null;tapped=null;
+ dive={from,to,at:0,still:0,view:out,timer:setTimeout(release,DIVE_HOLD_MS)};
+ if(!looping){looping=true;requestAnimationFrame(run);}
+ return out;
 }
 // 홈 화면을 옆으로 넘기면 숲이 살짝 따라 움직인다. 처음 알려 온 쪽을 기준으로 삼아, 고른 자리는 그 화면에서 그대로 보인다.
 function driftTo(x,stepX){
@@ -264,7 +314,7 @@ scene.extraLook=(p,pos)=>{
  if(d>TAP_REACH||d<8)return null;
  return {kind:'tap',side:Math.sign(tapped.point.x-pos.x)||1,amount:.5*Math.min(1,age/.3)*Math.min(1,(TAP_SECONDS-age)/.6)};
 };
-globalThis.ForestWallpaper={show,pinch,pinchEnd,view,drift:driftTo,tap,aim,reload:()=>load(true),scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
+globalThis.ForestWallpaper={show,pinch,pinchEnd,view,dive:diveIn,diving:()=>!!dive,drift:driftTo,tap,aim,reload:()=>load(true),scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
 load(true);cfg=readView();quality();startSim();
 scene.load().then(()=>{try{scene.syncWorld();}catch{}center={x:scene.camera.cx,y:scene.camera.cy};show(visible);},()=>{});
 })();

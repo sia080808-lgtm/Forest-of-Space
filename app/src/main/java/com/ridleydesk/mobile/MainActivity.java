@@ -103,9 +103,12 @@ public final class MainActivity extends Activity {
             @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
                 // Android 15 draws edge-to-edge: keep all app controls clear of system bars/keyboard.
                 v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+                float density = getResources().getDisplayMetrics().density;
+                insetTop = insets.getSystemWindowInsetTop() / density; insetLeft = insets.getSystemWindowInsetLeft() / density;
                 return insets.consumeSystemWindowInsets();
             }
         });
+        if (entryPending()) veil();
         web.loadUrl(ORIGIN);
         if (saved != null) pendingExport = saved.getString("pendingExport");
     }
@@ -145,10 +148,59 @@ public final class MainActivity extends Activity {
      *  the launcher intent of a running app is not redelivered, so extras would be lost. It goes stale after a few seconds. */
     private static String entryView;
     private static long entryAt;
+    private static final long ENTRY_FRESH_MS = 5000;
     static synchronized void offerEntryView(String json) { entryView = json; entryAt = android.os.SystemClock.elapsedRealtime(); }
-    static synchronized String takeEntryView() {
+    /** Taken once. It counts while the window is still waiting for it, or for a few seconds after the fingers spread. */
+    static synchronized String takeEntryView(boolean waiting) {
         String v = entryView; entryView = null;
-        return v != null && android.os.SystemClock.elapsedRealtime() - entryAt < 15000 ? v : "";
+        return v != null && (waiting || android.os.SystemClock.elapsedRealtime() - entryAt < ENTRY_FRESH_MS) ? v : "";
+    }
+    static synchronized boolean entryPending() { return entryView != null && android.os.SystemClock.elapsedRealtime() - entryAt < ENTRY_FRESH_MS; }
+    static synchronized long entryAge() { return android.os.SystemClock.elapsedRealtime() - entryAt; }
+
+    /* 1.3.182 (user: "줌인 모션하면 어떠한 중간 이미지 같은 거 없어, 끊김 없이 게임내 딱 그 화면으로"): while the app gets
+       ready, its window is see-through and shows the wallpaper, which is still showing the forest the fingers spread on.
+       When the page has put the same view in place it calls entryShown(), and the app fades in over it.
+       The veil always comes off: on that call, after a short wait, or when the activity leaves the screen. */
+    private static final int PAPER_COLOR = Color.parseColor("#F7F4EC");
+    private static final long DIVE_MS = 300, VEIL_WARM_MS = 1500, VEIL_COLD_MS = 8000, REVEAL_MS = 220;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private volatile boolean veiled;
+    private float insetTop, insetLeft;
+    private final Runnable unveilLate = new Runnable() { @Override public void run() { unveil(false); } };
+    private final Runnable unveilSoft = new Runnable() { @Override public void run() { unveil(true); } };
+    private final Runnable solid = new Runnable() { @Override public void run() { if (!veiled) window(false); } };
+    private void window(boolean seeThrough) {
+        try {
+            android.view.Window w = getWindow();
+            if (seeThrough) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+            else w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(seeThrough ? Color.TRANSPARENT : PAPER_COLOR));
+            w.setStatusBarColor(seeThrough ? Color.TRANSPARENT : PAPER_COLOR);
+            w.setNavigationBarColor(seeThrough ? Color.TRANSPARENT : PAPER_COLOR);
+        } catch (Throwable ignored) { }
+    }
+    private void veil() {
+        if (veiled || web == null) return;
+        veiled = true;
+        ui.removeCallbacks(solid);
+        web.animate().cancel();
+        web.setAlpha(0f);
+        window(true);
+        ui.removeCallbacks(unveilLate);
+        ui.postDelayed(unveilLate, loaded ? VEIL_WARM_MS : VEIL_COLD_MS);
+    }
+    private void unveil(boolean soft) {
+        ui.removeCallbacks(unveilLate);
+        ui.removeCallbacks(unveilSoft);
+        if (!veiled) return;
+        veiled = false;
+        if (web == null) return;
+        web.animate().cancel();
+        if (loaded) web.evaluateJavascript("window.RidleyApp && RidleyApp.entryRevealed && RidleyApp.entryRevealed()", null);
+        if (!soft) { web.setAlpha(1f); window(false); return; }
+        web.animate().alpha(1f).setDuration(REVEAL_MS).start();
+        ui.postDelayed(solid, REVEAL_MS + 60);
     }
     private void js(final String code) { runOnUiThread(new Runnable() { @Override public void run() { if (web != null) web.evaluateJavascript(code, null); } }); }
     private void message(String text) { js("window.RidleyApp && RidleyApp.notice(" + JSONObject.quote(text) + ")"); }
@@ -420,7 +472,24 @@ public final class MainActivity extends Activity {
             catch (Exception e) { return false; }
         }
         /** 1.3.177: where the wallpaper was looking when it opened the app (empty when the app was opened any other way). */
-        @JavascriptInterface public String entryView() { return takeEntryView(); }
+        // 1.3.182: with where this view sits on the screen (the wallpaper covers the whole screen, this view starts below the status bar),
+        // so the page can lay the same piece of forest over the same pixels.
+        @JavascriptInterface public String entryView() {
+            String v = takeEntryView(veiled);
+            if (v.length() < 2 || v.charAt(v.length() - 1) != '}') return v;
+            return v.substring(0, v.length() - 1) + ",\"top\":" + insetTop + ",\"left\":" + insetLeft + "}";
+        }
+        /** The page has the wallpaper's view in place (or has nothing to match): uncover the app. */
+        @JavascriptInterface public void entryShown() {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                if (!veiled) {      // nothing is covered (an ordinary start, or the wait ran out): the page may go on at once
+                    if (web != null && loaded) web.evaluateJavascript("window.RidleyApp && RidleyApp.entryRevealed && RidleyApp.entryRevealed()", null);
+                    return;
+                }
+                ui.removeCallbacks(unveilSoft);
+                ui.postDelayed(unveilSoft, Math.max(0, DIVE_MS - entryAge()));   // let the wallpaper finish leaning in first
+            } });
+        }
         /** 1.3.175: open the system screen that sets the forest as the live wallpaper. */
         @JavascriptInterface public void wallpaper() {
             runOnUiThread(new Runnable() { @Override public void run() {
@@ -474,7 +543,10 @@ public final class MainActivity extends Activity {
         else web.onPause();
         super.onPause();
     }
+    // A running app that the wallpaper brings back starts here, before its window is drawn again.
+    @Override protected void onStart() { super.onStart(); if (entryPending()) veil(); }
+    @Override protected void onStop() { unveil(false); super.onStop(); }
     @Override protected void onResume() { super.onResume(); foreground = true; if (web != null) { web.onResume(); if (loaded) web.evaluateJavascript("RidleyApp.nativeResume()", null); } }
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); /* No large backup payload in Bundle. */ }
-    @Override protected void onDestroy() { SAVE_QUEUE.leave(session); if (web != null) { web.removeJavascriptInterface("RidleyNative"); web.destroy(); web = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); SAVE_QUEUE.leave(session); if (web != null) { web.removeJavascriptInterface("RidleyNative"); web.destroy(); web = null; } super.onDestroy(); }
 }
