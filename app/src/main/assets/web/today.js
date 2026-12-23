@@ -120,6 +120,9 @@ function liveScene(s){
   p.motion?.tick===s.worldTick&&p.motion.creekSeat&&p.stroll?.arrivedAt!=null);
  if(creekSitter)return {id:'creek-seat:'+creekSitter.id+':'+creekSitter.stroll.arrivedAt,
   text:Recruitment.josa(creekSitter.name,'이','가')+' '+Objects.reason(s,creekSitter)+'.',target:{individual:creekSitter.id}};
+ const partner=s.individuals.find(p=>p.active&&p.motion?.tick===s.worldTick&&p.motion.walkMate&&p.stroll?.walkMate===p.motion.walkMate);
+ const peer=partner&&s.individuals.find(q=>q.active&&q.id===partner.motion.walkMate&&q.motion?.tick===s.worldTick&&q.motion.walkMate===partner.id);
+ if(peer)return {id:'walking:'+partner.id+':'+partner.stroll.since,text:pair(partner,peer)+' 나란히 걸어요.',target:{individual:partner.id}};
  const regional=s.individuals.find(p=>p.active&&!p.mounted&&p.stroll?.regional&&
   !p.stroll.benchWeather&&!p.stroll.benchRefuge&&
   World.areaOpen(s,p.stroll.areaVisit)&&p.motion?.tick===s.worldTick&&

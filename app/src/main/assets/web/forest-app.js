@@ -90,7 +90,7 @@ function skillText(id){const K=window.ForestSkills,i=K?.INFO[id];if(!i)return ''
 function walkHabitHtml(p){
  const T=globalThis.ForestTraits;
  const habit={sit:'잠깐 풀 향을 맡고 이내 앉아 쉬어요.',sniff:'고개를 숙여 한참 풀 향을 맡아요.',look:'앉기 전에 이쪽저쪽 오래 둘러봐요.'};
- const recent=T.walkSummary(p);
+ const recent=T.walkSummary(p,state.individuals);
  return '<div class="panel traits"><h3>산책 습관</h3><p>'+habit[T.walkStyle(p)]+'</p>'+
   '<p class="sub" data-walk-summary'+(recent?'':' hidden')+'>'+escape(recent)+'</p></div>';
 }
@@ -977,7 +977,7 @@ function showCard(){if(editor)return;updateToday();const card=$('select-card');i
    card.dataset.key=key;
    card.innerHTML='<div class="select-head follow-head"><img class="portrait" src="'+portrait(p.species)+'" alt="">'+
     '<div class="follow-title"><h2><span class="follow-name">'+escape(p.name)+'</span> <span class="badge">Lv.'+F.level(p)+'</span></h2>'+
-    '<p>'+activity+escape(leafNote(p))+'</p></div><div class="follow-actions">'+
+    '<p>'+escape(activity)+escape(leafNote(p))+'</p></div><div class="follow-actions">'+
     '<button class="follow-toggle" data-action="follow-friend" aria-pressed="false" aria-label="따라보기">'+
     '<span class="follow-content"><span class="follow-target" aria-hidden="true"></span><span class="follow-text">따라보기</span></span></button>'+
     '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+icon('close')+'</button></div></div>'+
@@ -1980,7 +1980,7 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
  if(adminTab==='friend'){
   if(!p)body='<p class="adm-note">월드에서 친구를 눌러 고르세요. 고른 친구의 수치를 바로 바꿀 수 있어요.</p>'+row([chips]);
   else{const V=window.ForestVitals,band=V.band(p),e=V.shown(p),sl=(key,name,val,min,max,shown,lo,hi)=>'<label class="adm-sl"><span>'+name+'</span><div class="adm-track">'+(lo!=null?'<i class="band" style="left:'+(lo-min)/(max-min)*100+'%;width:'+(hi-lo)/(max-min)*100+'%"></i>':'')+'<input type="range" min="'+min+'" max="'+max+'" step="1" value="'+val+'" data-admin-set="'+key+'" aria-label="'+name+'"></div><output>'+shown+'</output></label>';
-   body='<div class="adm-who"><img src="'+portrait(p.species)+'" alt=""><div><b>'+escape(p.name)+'</b> <small>Lv.'+F.level(p)+'</small><small class="doing">'+actionReason(p)+'</small></div></div>'
+   body='<div class="adm-who"><img src="'+portrait(p.species)+'" alt=""><div><b>'+escape(p.name)+'</b> <small>Lv.'+F.level(p)+'</small><small class="doing">'+escape(actionReason(p))+'</small></div></div>'
     +sl('B','수분',Math.round(p.B),0,100,Math.round(p.B),band.lo,band.hi)+sl('nutrition','영양',Math.round(p.nutrition),0,100,Math.round(p.nutrition),band.lo,band.hi)+sl('energy','기운',Math.round(p.energy),0,100,e.now+' / '+e.max)+'<p class="adm-note" data-admin-leaf-damage>손상 '+leafConditionLabel(p)+'</p>'+sl('level','레벨',F.level(p),1,F.LEVELS.length,'Lv.'+F.level(p))
     +(window.ForestSkills?.INFO[p.species]?lbl('고유 스킬 · '+escape(window.ForestSkills.INFO[p.species].name))+row([p.species==='maria'||p.species==='dico'?motionButton(p.species==='maria'?'swim':'mend','스킬 보기',p.species):b('스킬 보기',['skillShow',p.id])]):'')+row([b('스킬 대기 없애기',['skillReady',p.id]),...Object.entries(A.STATS).map(([k,v])=>b(v[0],['stats',p.id,k]))])
     +lbl('다른 친구')+row([chips])
@@ -4089,7 +4089,7 @@ function updateFriendRelationship(p){
 function refreshFriendDetail(page,p){
  const walks=page.querySelector('[data-walk-summary]');
  if(walks){
-  const text=globalThis.ForestTraits.walkSummary(p);
+  const text=globalThis.ForestTraits.walkSummary(p,state.individuals);
   walks.hidden=!text;updateText(walks,text);
  }
  refreshStats(page,p);
@@ -4354,7 +4354,7 @@ function update(){if(!state)return;syncRegionTrail();updateSeasonShot();updateFr
   const p=state.individuals.find(x=>x.id===selected)||state.individuals[0];
   refreshFriendDetail($('page'),p);
  }
- if(adminOpen){const c=$('admin-clock');if(c)c.innerHTML=adminClock();const d=document.querySelector('#admin-panel .doing');const ap=adminPick();if(d&&ap)d.innerHTML=actionReason(ap);const damage=document.querySelector('#admin-panel [data-admin-leaf-damage]');if(damage&&ap){const label='손상 '+leafConditionLabel(ap);if(damage.textContent!==label)damage.textContent=label;}}const night=state.settings.theme==='night';$('shell').classList.toggle('night',night);$('shell').classList.toggle('reduced',state.settings.reducedMotion);displaySeason(state);updateClock();updateSunlight();
+ if(adminOpen){const c=$('admin-clock');if(c)c.innerHTML=adminClock();const d=document.querySelector('#admin-panel .doing');const ap=adminPick();if(d&&ap)d.textContent=actionReason(ap);const damage=document.querySelector('#admin-panel [data-admin-leaf-damage]');if(damage&&ap){const label='손상 '+leafConditionLabel(ap);if(damage.textContent!==label)damage.textContent=label;}}const night=state.settings.theme==='night';$('shell').classList.toggle('night',night);$('shell').classList.toggle('reduced',state.settings.reducedMotion);displaySeason(state);updateClock();updateSunlight();
  if(editor&&$('editor').dataset.mode==='owned-edit'&&F.World.BambooFerns.is(scene.selectedPatch)){
   const fern=F.World.BambooFerns.all(state).find(p=>p.id===scene.selectedPatch&&!p.stored);
   if(fern)updateText($('editor').querySelector('.ed-owned-head small'),editRegionLabel('lower')+' · '+F.World.BambooFerns.stageNames[F.World.BambooFerns.stage(fern)]);

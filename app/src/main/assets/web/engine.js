@@ -376,6 +376,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||W.wind(s,p)>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
  const recordMeeting=(activity,a,b,{x,y},place,arrival)=>{
   PlaceMemories.meeting(s,activity,a,b,place,arrival);
+  if(activity==='walk')Hangouts.rememberCompany(s,a,b,{x,y});
   event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
  };
  Obj.resources(s);Creatures.step(s,event);
@@ -421,6 +422,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  const rider=s.world?.lake?.boat?.rider;
  AfterRain.prepare(s,held,busy);
  if(visible)for(const id of Friendship.offerShelfWalks(s,held,busy,recordMeeting)){participants.add(id);busy.add(id);}
+ Hangouts.accompany(s,held,busy,rng,Traits);
  const crossing=Obj.crossingFrame(s,held,busy,visible);
  const bambooCompany=Obj.bambooCompanyFrame(s,held,busy,visible);
  const quietRest=visible?QuietSocial.restFrame(s,held,busy,()=>[
@@ -632,6 +634,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
    individual:guest.id,region:'meadow',viewPoint:{x:(host.x+guest.x)/2,y:(host.y+guest.y)/2}
   });
  });
+ Hangouts.observeCompany(s,walkers,event);
  AfterRain.observePassers(s,walkers,held,busy,visible,puddleOnScreen);
  AfterRain.invite(s,held,busy);
  if(visible)AfterRain.observePuddles(s,active,held,busy,puddleOnScreen);
@@ -2369,7 +2372,7 @@ function welcomeNeolbi(s){
  const p={...clone(s.individuals[0]),id,species:'neolbi',name:'엘레판',B:45,Q:0,V:0,energy:70,mood:70,nutrition:50,vit:2,damage:0,burden:0,wetSeconds:0,x:.5,y:.55,xp:0,growthSeconds:0,mounted:false,active:false,action:'wander',actionSeconds:0,target:null,drinkCycle:false,first:{},personality:personality(id),sources:{rain:0,other:0,unknown:0}};
  for(const k of ['parentId','generation','sporeSac','sporeStored','sporeSeconds','perchTree','perchAfter','stroll','walkPlan','motion','firstLife','hangout','canopy','canopyProgress','canopyClosing','socialUntil','socialRole','customName','objectTask','objectWait','objectNeeds','objectContact','carriedLeaf','bundleTrip','bundleAfter','rootLitter','nextObjectChoice','lastObject','lastMeadowVisit','litterRouteRetry','objectDebug','objectArrived','skill','skillRest','skillDay','skillHold','mendedAt','brushedAt','guideTo','madiCare','warmVisit','warmReturnAt','heatSince','heatAfter','rainCompostExposure','rainCompostEpoch'])delete p[k];
  delete p.playerShelterHelp;
- delete p.areaMemories;delete p.areaWalkAfter;delete p.meadowShelter;delete p.creekFavorites;delete p.bambooRegular;
+ delete p.recentWalks;delete p.areaMemories;delete p.areaWalkAfter;delete p.meadowShelter;delete p.creekFavorites;delete p.bambooRegular;
  s.individuals.push(p);for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])p[k]=0;p.wetRecovery=p.leafRecovery=false;delete p.weatherExposure;delete p.protectedBy;event(s,'welcome','엘레판이 숲에 찾아왔어요. 친구 목록에서 정원에 들일 수 있어요.',{individual:id,arrivalWater:35});return true;
 }
 

@@ -2010,7 +2010,8 @@ function strollPose(s,p,t=s.worldTick){const r=p.stroll;if(!r||r.arrivedAt==null
  if(r.ordinaryDistance!==undefined){
   // Keep the departure clock, interruptions and physics untouched. Meet the
   // morning with a longer look or sniff and settle sooner toward sunset.
-  const style=dep('traits').walkStyle(p);
+  const model=r.learnedFrom&&s.individuals.find(q=>q.id===r.learnedFrom);
+  const style=dep('traits').walkStyle(model||p);
   const phase=dep('environment').timeKey({worldTick:r.arrivedAt});
   const stretch=phase==='morning'?1.5:phase==='dusk'?-1.5:0;
   const look=style==='look'?Math.max(6,L-4+stretch):style==='sit'?1.5:2.5;
@@ -2241,6 +2242,8 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   if(t.ordinaryDistance>0&&Math.hypot(p.x-t.x,p.y-t.y)<.015){
    const phase=dep('environment').timeKey({worldTick:t.since});
    const row={phase,distance:t.ordinaryDistance,stay:t.linger};
+   if(t.together===2&&t.walkMate){row.walkMate=t.walkMate;row.stop={x:p.x,y:p.y};}
+   if(t.learnedFrom)row.learnedFrom=t.learnedFrom;
    p.recentWalks=[...(p.recentWalks||[]),row].slice(-dep('traits').WALK_LIMIT);
   }
   if(t.meadowVisit)p.lastMeadowVisit=t.meadowVisit;
@@ -3122,6 +3125,18 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   const pose=strollPose(s,p)?.pose;
   return pose==='sit'?place+' 곁에 앉아 잠시 쉬어요':pose==='sniff'?'길가 풀 냄새를 맡고 있어요':place+' 주변을 둘러보고 있어요';
  }
+ if(p.stroll?.learnedFrom&&!t){
+  const q=s.individuals.find(f=>f.id===p.stroll.learnedFrom);
+  if(q){
+   if(p.stroll.arrivedAt==null)return q.name+' 생각이 나서 익숙한 곳으로 걸어가요';
+   const verb={look:'주변을 둘러봐요',sniff:'풀 향을 맡아요',sit:'앉아 쉬어요'}[strollPose(s,p)?.pose];
+   if(verb)return q.name+'처럼 '+verb;
+  }
+ }
+ if(p.stroll?.walkMate&&!t&&p.motion?.tick===s.worldTick&&p.motion.walkMate===p.stroll.walkMate){
+  const q=s.individuals.find(f=>f.id===p.stroll.walkMate);
+  if(q)return dep('recruitment').josa(q.name,'과','와')+' 나란히 걸어요';
+ }
  if(p.stroll?.areaVisit&&!t){
   const area=LIFE_AREAS[p.stroll.areaVisit].label;
   return p.stroll.arrivedAt==null?area+' 쪽으로 걸어가고 있어요':area+'에서 잠깐 쉬어 가요';
@@ -3214,6 +3229,8 @@ function validate(s){
     key!==JSON.stringify(v.ids)||!Number.isInteger(v.points)||v.points<(v.sporeHost?0:1)||v.points>AFFINITY.close||
     (v.sporeHost!==undefined&&!v.ids.includes(v.sporeHost))||
     (v.firstHelp!==undefined&&(!v.firstHelp||!Object.hasOwn(FIRST_HELP_MIN,v.firstHelp.kind)||!v.ids.includes(v.firstHelp.by)))||
+    (v.sharedWalk!==undefined&&(!World.inside(s,v.sharedWalk,World.HISTORY_BOUNDS)||![1,2].includes(v.sharedWalk.count)||
+     !Number.isSafeInteger(v.sharedWalk.tick)||!f(v.sharedWalk.tick,s.worldTick)))||
     (v.firstMetAt!==undefined&&(!Number.isSafeInteger(v.firstMetAt)||v.firstMetAt<0||v.firstMetAt>v.last))||
     (v.total!==undefined&&(!Number.isSafeInteger(v.total)||v.total<v.points||v.total<1))||
     (v.firstActivity!==undefined&&(!FIRST_ACTIVITIES.has(v.firstActivity)||v.firstHelp!==undefined))||
@@ -3254,9 +3271,15 @@ function validate(s){
    throw Error('고성 계단에서 함께 쉬는 기록을 확인해 주세요.');
   const stroll=p.stroll,regular=p.meadowShelter;
   const walks=p.recentWalks;
-  if(stroll?.ordinaryDistance!==undefined&&!f(stroll.ordinaryDistance)||
+  const companion=id=>id!==p.id&&typeof id==='string'&&s.individuals.some(q=>q.id===id);
+  const socialWalk=r=>!(r.walkMate!==undefined&&r.learnedFrom!==undefined)&&
+   (r.walkMate===undefined||companion(r.walkMate))&&(r.learnedFrom===undefined||companion(r.learnedFrom));
+  if(stroll&&(!socialWalk(stroll)||(stroll.walkMate!==undefined||stroll.learnedFrom!==undefined)&&stroll.ordinaryDistance===undefined||
+     stroll.together!==undefined&&(!stroll.walkMate||![1,2].includes(stroll.together)))||
+    stroll?.ordinaryDistance!==undefined&&!f(stroll.ordinaryDistance)||
     walks!==undefined&&(!Array.isArray(walks)||walks.length>dep('traits').WALK_LIMIT||
-    walks.some(row=>!row||typeof row.phase!=='string'||!Object.hasOwn(dep('traits').WALK_PHASES,row.phase)||
+    walks.some(row=>!row||!socialWalk(row)||row.walkMate!==undefined&&(!row.stop||!World.inside(s,row.stop,World.HISTORY_BOUNDS))||
+     typeof row.phase!=='string'||!Object.hasOwn(dep('traits').WALK_PHASES,row.phase)||
      !f(row.distance)||row.distance<=0||!Number.isInteger(row.stay)||!f(row.stay,60)||row.stay<=0)))
    throw Error('산책 습관 기록을 확인해 주세요.');
   const leisure=stroll?.decorReason==='leisure';
