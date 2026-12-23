@@ -282,5 +282,5 @@ function splashBeat(c,at,side,t,volume,spread,reach,seed,passing,front,shore){
   }
  }
 }
-return {splashBeat,waveStroke,waveShore,springShore,outline,wash,ground,basin,spring,puddle,rain,drops,rainPoolSize,rainPoolPaint,RAIN_POOL_PAINT_MIN,shadeSway};
+return {bead,splashBeat,waveStroke,waveShore,springShore,outline,wash,ground,basin,spring,puddle,rain,drops,rainPoolSize,rainPoolPaint,RAIN_POOL_PAINT_MIN,shadeSway};
 });

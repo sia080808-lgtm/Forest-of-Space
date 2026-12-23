@@ -2658,11 +2658,20 @@ class ForestScene {
   }
   const mend=this.mending?.actors.get(p.id),recipient=this.mending?.targets.get(p.id);
   const dicoYoyo=gesture?.yoyo!=null?ForestMendingArt.yoyoPose(gesture.yoyo,this.canvas.width/this.vw*this.camera.scale):null;
-  const worldMatrix=footfall&&c.getTransform();
+  const beads=!held&&!swimming&&!ride&&p.wetFilm>.05&&p.species!=='neolbi'&&globalThis.ForestFriendNature;
+  const wing=this.pathWing?.flight.id===p.id&&this.pathWing.look?this.pathWing:null;
+  const worldMatrix=(footfall||beads||wing)&&c.getTransform();
   c.save();c.translate(x,y);
   const playerGreeting=glance?.kind==='player',replyNod=glance?.kind==='reply-nod';
+  if(gesture?.sprayHit){
+   const {amount,side}=gesture.sprayHit;
+   c.rotate(.225*side*amount);c.scale(1+.045*amount,1-.115*amount);
+  }
   if(playerGreeting)c.translate(0,-size*.038*glance.amount);
-  else if(glance?.kind==='lake-sky'){
+  else if(glance?.kind==='flower-guest'){
+   c.rotate(glance.side*glance.amount*(.16-.26*glance.lift));
+   c.scale(1,1+.085*glance.lift);
+  }else if(glance?.kind==='lake-sky'){
    c.rotate(glance.side*glance.amount*(.29-.2*glance.lift));
    c.scale(1,1+.105*glance.amount*glance.lift);
   }else if(glance?.kind==='puddle-guest'){
@@ -2823,7 +2832,7 @@ class ForestScene {
     rigOpt.bundle={phase:bundle.phase==='wrap'?'gather':bundle.phase,progress:Math.min(1,bundleAge/Forest.Bundle.ACTION_SECONDS)};
    }
    if(eating){rigOpt.expression='focused';rigOpt.itch=false;}
-   if(playerGreeting)rigOpt.expression='happy';
+   if(playerGreeting||glance?.kind==='flower-guest'&&glance.lift>.96)rigOpt.expression='happy';
    if(gesture?.mended){rigOpt.expression='focused';rigOpt.itch=false;}
    if(dicoYoyo||gesture?.sharedLook)rigOpt.itch=false;
    if(gesture?.sharedLook?.react>.48)rigOpt.expression='surprised';
@@ -2891,6 +2900,11 @@ class ForestScene {
     rigOpt.leafTilt=.24*Math.sin(beckon*Math.PI*2.5)*Math.sin(beckon*Math.PI/1.6)*mirror;
     rigOpt.expression='happy';
    }
+   if(gesture?.sprayHit){
+    const {amount,side,blink}=gesture.sprayHit;
+    rigOpt.leafTilt=(rigOpt.leafTilt||0)-.19*side*amount*mirror;
+    rigOpt.expression=blink?'surprised':'happy';
+   }
    if(gesture?.shelfLeaf)rigOpt.leafTilt=(rigOpt.leafTilt||0)+gesture.shelfLeaf*mirror;
    if(!held&&!swimming&&!ride&&!RX&&!mend&&!recipient&&!reduced&&
       (dicoYoyo||glance?.kind==='ant-carrier'||p.species==='bonbon'&&onLeaf?.lady||rigOpt.kind==='collect'))
@@ -2930,12 +2944,14 @@ class ForestScene {
    }
    try{if(dim||rim)this.dimmed(c,go,rim);else go(c);}finally{if(recipient)delete c.onLeafTear;}
    if(ride||lakeVisitor)globalThis.ForestRegionalArt?.lake?.rider(this,c,s,p,ride,lakeVisitor,direction*mirror);
+   if(wing)globalThis.ForestFriendNature.perchPoint(wing,c,worldMatrix,rigOpt,sit);
+   if(beads)beads.rainBeads(this,s,p,worldMatrix,v,rigOpt,sit,moving,size);
    if(petalAge!=null){
     c.save();c.translate(627,1065.9);this.crownPetal(c,p,1254,petalAge,shake);c.restore();
    }
   }c.restore();
   if(RX&&RX.k!=='watch'&&p.species==='superbum'&&(p.V||0)>2){c.save();c.fillStyle='#a8ccd1';c.globalAlpha=.8*(1-RX.u);for(let j=0;j<4;j++){const a=j*1.3+.4,r=size*(.25+RX.u*.35);c.beginPath();c.ellipse(Math.cos(a)*r*.8,-size*.75+RX.u*RX.u*size*.5-Math.sin(a)*r*.3,1.1,1.6,0,0,Math.PI*2);c.fill();}c.restore();}   /* 슈퍼범: the nest water slops over */
-  if(p.wetFilm>.1&&p.species!=='neolbi'){c.save();c.globalAlpha=p.wetFilm*.5;c.fillStyle='#bdd6cc';for(let j=0;j<3;j++){c.beginPath();c.ellipse((j-1)*size*.15,-size*(.55+Math.abs(j-1)*.12),.7,1.2,0,0,Math.PI*2);c.fill();}c.restore();}if(p.burden>=20){c.save();c.fillStyle='#8da7a2';c.globalAlpha=.7;c.beginPath();c.ellipse(size*.34,-size*.40,1.7,2.2,0,0,Math.PI*2);c.fill();c.restore();}
+  if(p.burden>=20){c.save();c.fillStyle='#8da7a2';c.globalAlpha=.7;c.beginPath();c.ellipse(size*.34,-size*.40,1.7,2.2,0,0,Math.PI*2);c.fill();c.restore();}
   if(drink){
    const x=size*.04,y=-size*.17;
    c.fillStyle=p.motion?.springSnow?'#f7f5ed':'#a8ccd1';c.beginPath();c.arc(x,y,1.2,0,Math.PI*2);c.fill();
@@ -4483,8 +4499,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const still=s.settings.reducedMotion,t=visit.age+(still?0:fraction);
    const offset=still?0:Math.max(0,1-t/4,(t-14)/4);
    const x=q.x+offset*.08*(t<4?-1:1),y=q.y-.55*height/h-offset*(.04+.012*Math.sin(t*4));
-   ForestMeadowButterfly.paint(c,{x,y,depth:q.y,opacity:q.strength*Math.min(1,t,18-t),air:offset,
-    fold:still?.58:.55+.16*Math.cos(t*3)+offset*.28*Math.sin(t*36),tilt:-.38+offset*.3},w,h,this.assets.meadowButterfly);
+   const base={x,y,depth:q.y,opacity:q.strength*Math.min(1,t,18-t),air:offset,
+    fold:still?.58:.55+.16*Math.cos(t*3)+offset*.28*Math.sin(t*36),tilt:-.38+offset*.3};
+   if(!globalThis.ForestFriendNature?.pathVisit(this,s,visit,t,base))
+    ForestMeadowButterfly.paint(c,base,w,h,this.assets.meadowButterfly);
   }
  }
  drawFootpathGrass(c,s,view){
@@ -6904,7 +6922,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    this.streamPreview.clipFrameToBanks(c,w,h,view,creekWaterPath);
   this.drawFrame(c,base);c.restore();
   enter();this.drawFootpathGrass(c,s,view);
+  const nature=globalThis.ForestFriendNature;
+  nature?.wetGround(this,s,s.worldTick+fraction);
+  this.pathWing=null;
   this.drawPathFlowers(c,s,w,h,view,fraction);
+  if(!this.pathWing)this.flowerFlight=null;
   globalThis.ForestRegionalArt?.south?.ground(this,c,w,h,s,cal,view,trees,creekWaterPath);
   globalThis.ForestSeasonalLight?.ground(this,c,w,h,s,cal,view,trees);
   this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);
@@ -7066,7 +7088,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }else this.paintVegetation(c,layer,w,h,cal);
    }
   };
-  const rainScene=moment?moment.rain:globalThis.ForestAfterRain?.live(s);
+  const rainScene=moment?moment.rain:(globalThis.ForestAfterRain?.live(s)??this.wallpaperRain?.(s));
   const talk=globalThis.ForestFriendDialogue;
   const dialogueAllowed=!!(talk&&interactions&&s.settings.showFriendSpeech!==false);
   const dialogueViewY=interactions?this.camera.world(0,this.dialogueScreenHeight).y:0;
@@ -7085,6 +7107,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const dialogue=paired||calmTalk?(this.dialogue??=talk.create()):null;
   const observers=dialogue?[]:null,speaker=dialogue?this.dialogueSpeech?.id:null;
   const time=s.worldTick+fraction,sharedLive=interactions&&!this.paused&&!s.settings.reducedMotion;
+  const spray=nature?.exchange(this,s,rainScene,time,rainGesture,rainContact);
   const snowReplay=this.inspector?.clip?.snowTrail;
   const replay=this.inspector?.clip;
   const mendReplay=replay?.kind==='leaf-mend'&&!s.settings.reducedMotion?
@@ -7458,8 +7481,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const skyLook=motion?.sky&&motion.tick===s.worldTick&&!s.settings.reducedMotion&&
      !carry&&!this.inspector&&!this.editing&&!friendship&&!nook&&!perch&&
      ForestEffects.skyLook(Forest.World.lakeSky(s),motion.sky,pos,fraction);
+    const flowerLook=this.pathWing?.flight.id===p.id&&rest&&!playerGreeting&&this.pathWing.look;
     const firstLook=little?.sharedLook||mendLook||iceGlance||gobiLook||stairLook||chimeGlance||bankLook||this.fishGlance(p,pos,atBank,otherLook||carpLook)||
-     otherLook||skyLook||carpLook||puddleLook||naturalLook||butterflyLook||cricketLook||
+     otherLook||flowerLook||skyLook||carpLook||puddleLook||naturalLook||butterflyLook||cricketLook||
      (sharedLive&&free&&!motion?.hangout&&!motion?.distance&&['idle','rest','photo'].includes(paintKind)&&globalThis.ForestRegionalArt?.creek?.look(this,p,pos));
     const antLook=this.antCarrierLook(s,p,pos,time,!firstLook&&!little&&sharedLive&&!s.settings.reducedMotion&&free&&
      (strolling||rest)&&!motion?.hangout&&!motion?.firstLife&&!p.drinkCycle);
@@ -7493,6 +7517,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(creekFrame&&sharedLive&&free&&!motion?.distance&&!motion?.hangout&&!carry&&['idle','rest','photo'].includes(paintKind))
      globalThis.ForestRegionalArt?.creek?.perch(this,p,paintPos,glance);
     if(tracks?.amount>0)little={...little,snowStep:tracks};
+    if(spray?.hit?.id===p.id)little={...little,sprayHit:spray.hit};
     const iceGlide=!carry&&kind!=='land'&&!this.editing?this.iceGlidePose(s,p,paintPos,routeFraction):null;
     if(iceGlide){little={...little,iceGlide};this.iceShavings(c,p,paintPos,iceGlide);}
     const quietDrip=!little||little.petal!=null&&!little.sharedLook&&!little.snowStep&&!little.mended;
@@ -7530,6 +7555,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    const showSplash=!carry&&splashAge!==null&&!springPlay?.frozen&&
     (!s.settings.reducedMotion||tapping&&(!singleTap||splashAge>=.30));
+   if(nature&&!moment&&p!==guest){
+    if(showSplash)for(const [at] of beats)if(splashAge>=at&&splashAge-at<.42)
+     nature.wetContact(this,s,p,time-splashAge+at,splashPool,springPlay);
+    if(!nook&&!carry&&!perch&&!lift&&!creviceExit)nature.wetWalk(this,s,p,routeFraction);
+   }
    if(showSplash)this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion,beats,splashPool,bank,false,springPlay,waterStyle,'surface');
    if(!carry&&nook)this.nookClip(nook,nookTuck);
    if(!carry&&!this.recording&&!firstPhoto&&this.selected===p.id)this.selectionRing(p,pos,phase);
@@ -7586,6 +7616,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
         !Forest.World.inWater(s,pos)&&!Forest.World.onIce(s,pos)&&!Forest.World.inStream(s,pos))this.footprint(id+':foot:'+step,pos,p);}
    }
   }
+  if(this.pathWing)nature.paintVisit(this,globalThis.ForestMeadowButterfly);
+  if(spray)nature.paintSpray(c,spray);
   if(participants?.lead&&participants.friend){
    this.sharedPetal(c,participants.lead,participants.friend,age);
    if(!moment&&age>=.95&&age<1.48)this.sharedReacted=true;

@@ -32,6 +32,9 @@ function wake(){
  scene.frameGap=saving?SAVER_MS:FRAME_MS;
 }
 const scene=new ForestScene(canvas,()=>state);
+// Match the renderer by object identity. Only the accepted tick owns this visual.
+let splash=null;
+scene.wallpaperRain=frame=>frame===state?splash:null;
 scene.paused=true;
 scene.temporaryCamera=true;          // 여기서 움직인 카메라는 앱의 구도로 남기지 않는다
 delete scene.initialCamera;scene.camera.reset();   // 앱에서 보던 구도가 아니라, 바탕화면용으로 고른 구도를 쓴다
@@ -74,7 +77,7 @@ function load(force){
  let next=readSave();
  if(!next&&!state){try{next=firstGarden();}catch{next=null;}}
  if(!next){stamp='';return;}
- state=next;
+ state=next;splash=null;
  scene.tick=null;scene.display={};scene.silentTick=state.worldTick;
  last=performance.now();acc=0;restUntil=0;
  gen++;pushState();
@@ -203,7 +206,7 @@ function startSim(){
    else if(m.t==='state'&&m.gen===gen&&visible&&!scene.paused&&!waiting()){
     let next;
     try{next=m.text?JSON.parse(m.text):m.state;}catch{stopSim();return;}
-    accept(next,m.text);aim(false);
+    accept(next,m.text,m.rain);aim(false);
    }
    else if(m.t==='fail'&&m.gen===gen&&visible)reload();
    else if(m.t==='broken')stopSim();
@@ -218,7 +221,7 @@ function quality(){
  scene.pixelCap=cap;scene.resizeBacking?.();scene.cameraChanged?.();
 }
 // Never promote a preview, a fallback garden or a result computed before an app handoff.
-function accept(next,text){
+function accept(next,text,rain){
  if(!visible||!state||next.worldTick<=state.worldTick)return;
  if(writable){
   try{
@@ -231,7 +234,12 @@ function accept(next,text){
   }catch{reload();return;}
  }
  if(next.individuals.some(p=>p.active&&p.motion?.distance>0))wake();
- state=next;
+ state=next;splash=null;
+ if(rain){
+  const pet=next.individuals.find(p=>p.id===rain.pet);
+  const companion=next.individuals.find(p=>p.id===rain.companion);
+  if(pet)splash={...rain,pet,companion:companion??null};
+ }
 }
 function step(){
  if(!visible||!state||simReady)return;
