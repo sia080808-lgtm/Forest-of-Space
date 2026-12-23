@@ -514,3 +514,13 @@ test('바탕화면 워커의 웅덩이 물장구와 친구의 답은 그 틱의 
   a.equal(w.api.scene.wallpaperRain(w.api.state()),null,'늦게 온 답이 끝난 장면을 되살리지 않는다');
  }
 });
+
+test('숲 바탕화면 끄기는 시스템 선택기를 열고 홈이나 잠금 배경을 임의로 지우지 않는다',()=>{
+ const main=fs.readFileSync(path.join(java,'MainActivity.java'),'utf8');
+ const bridge=main.match(/@JavascriptInterface public void wallpaperPicker\(\) \{([\s\S]+?)\n        \}/)?.[1];
+ a.ok(bridge);
+ a.match(bridge,/runOnUiThread/);
+ a.match(bridge,/new Intent\(Intent\.ACTION_SET_WALLPAPER\)/);
+ a.match(bridge,/Settings\.ACTION_SETTINGS/);
+ a.doesNotMatch(bridge,/\.clear\(|\.setBitmap\(|SAVE_QUEUE|leaveForest\(|publishWallpaper\(/);
+});

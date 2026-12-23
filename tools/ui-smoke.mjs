@@ -1462,8 +1462,21 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  win.RidleyApp.back();assert.equal(win.document.getElementById('world').hidden,false);
  // Only the Android shell exposes wallpaper framing. Both exit routes go back
  // to its settings, and the next visit from the gear starts on the list.
- win.RidleyNative.wallpaper=()=>{};
+ const wallActions=[],wallOff='[data-action="wall-off"]';
+ win.RidleyNative.wallpaper=()=>wallActions.push('apply');
  click('#settings');click(settingsRow('wall'));
+ assert.equal(win.document.querySelector(wallOff),null);
+ settingsBack();
+ win.RidleyNative.wallpaperPicker=()=>wallActions.push('pick');
+ click(settingsRow('wall'));
+ assert.match(win.document.querySelector(wallOff).textContent,/숲 바탕화면 끄기.*잠금화면/);
+ const beforePicker=JSON.stringify(saved);
+ click(wallOff);
+ assert.deepEqual(wallActions,['pick']);
+ assert.equal(headings(),'바탕화면');
+ assert.equal(JSON.stringify(saved),beforePicker,'opening or cancelling the picker never edits the garden');
+ click('[data-action="wallpaper"]');
+ assert.deepEqual(wallActions,['pick','apply']);
  const sharp='[data-action="wall-sharp"]';
  assert.equal(win.document.querySelector(sharp).getAttribute('aria-checked'),'false');
  click(sharp);
@@ -1485,7 +1498,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click(sharp);
  assert.equal(win.document.querySelector(sharp).getAttribute('aria-checked'),'false');
  settingsBack();assert.equal(headings(),'설정');
- win.RidleyApp.back();delete win.RidleyNative.wallpaper;
+ win.RidleyApp.back();delete win.RidleyNative.wallpaper;delete win.RidleyNative.wallpaperPicker;
  adminPanel('time');const panel=win.document.getElementById('admin-panel');assert.equal(panel.hidden,false);assert.equal(panel.querySelectorAll('.adm-tab').length,10);
  const t0=getState().worldTick,run=args=>{const b=[...panel.querySelectorAll('[data-action="admin-run"]')].find(x=>x.dataset.args===JSON.stringify(args));assert.ok(b,'button '+args);b.click();};
  run(['time','night']);assert.ok(getState().worldTick>t0);assert.equal(((saved.worldTick%1200)+1200)%1200,1000);
