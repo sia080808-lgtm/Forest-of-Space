@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.183', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.184', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -313,6 +313,23 @@ function greetPlayerAfterHelp(s,held,busy,onScreen){
  });
  if(p){p.playerShelterHelp.greetedAt=s.worldTick;p.motion.playerGreeting=true;}
 }
+// A reaction can borrow a few seconds from a free outing, never from care or sleep.
+// Derive its phase from the world clock so a wallpaper handoff cannot restart it.
+function skyResponse(s,p,sky){
+ const t=p.stroll;
+ if(!sky||!t||t.heat||t.lake||t.ice||t.puddle||t.perch||t.shelf||t.board||t.decorSeat||
+    t.shade||t.windbreak||p.action!=='wander'||!LakeLeaves.free(p)||p.carriedLeaf||
+    World.waterD(p.x,p.y)>1.36||Vit.sleepTime(s,p)||Object.values(Obj.needs(p,{...p.objectNeeds})).some(Boolean))return null;
+ const {a,c}=Traits.persona(p);
+ if(sky.kind==='mist'){
+  if(t.arrivedAt!=null)return null;
+  return {kind:'mist',pace:.74-.12*c+.05*a};
+ }
+ const since=sky.kind==='rainbow'?4+c-a:1;
+ const span=sky.kind==='rainbow'?3+a:4;
+ if(sky.age<since||sky.age>=since+span||sky.age>=sky.duration-1)return null;
+ return {kind:sky.kind,age:sky.age-since,span,strength:.7+.1*a-.1*c};
+}
 function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,puddleOnScreen,leafWatch,playerGreetingOnScreen,bambooView,bambooObserved,
  shelfInviteOnScreen=()=>true,neighborSightings,habitatSightings,creekSightings,journalSightings,allowSquirrelSeeds=true}={}){
  if(s.mode!=='game'||!s.started||s.offline)return s;
@@ -441,6 +458,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  if(World.areaOpen(s,'meadow'))MeadowPuddles.step(s,rainIntensity,World.streamIce(s),W.rainCover,W.patchRain({exposure:.30},1));
  for(const [to,amount]of transfers)put(s,to,amount);
  const active=rotate(s.individuals.filter(p=>p.active),s.worldTick),requests=[],photoWork=[];
+ const lakeSky=World.lakeSky(s);
  const leavingIce=World.iceState(s).stage==='leaving';
  Space.preparePassing(s,active,held,busy);
  Vit.sunStep(s,light);
@@ -550,7 +568,14 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
    !stroll.firstSouth&&!stroll.windMeadow&&!stroll.areaVisit&&!stroll.creek&&!stroll.windbreak&&!stroll.shade&&!stroll.amble&&
    !Vit.sleepTime(s,p)&&!Object.values(Obj.needs(p)).some(Boolean)&&MeadowGobi.watchPlay(s,p);
   const watchMotion=gobiWatch?{kind:'rest',distance:0,quietSeat:true,gobiWatch}:null;
-  const walk=beforeStroll||companyMotion||pause||carpPause||crossingMotion||watchMotion?null:Obj.stroll(s,p,recordMeeting,watching?.55:1);
+  const freeToWalk=!(beforeStroll||companyMotion||pause||carpPause||crossingMotion||watchMotion);
+  const response=freeToWalk&&!watching&&lakeSky&&skyResponse(s,p,lakeSky);
+  const stop=response&&response.kind!=='mist'&&stroll.arrivedAt==null;
+  const walk=!freeToWalk?null:stop?{kind:'idle',distance:0}:Obj.stroll(s,p,recordMeeting,watching?.55:(response?.pace??1));
+  if(response&&walk&&!walk.passageYield){
+   if(stop||response.pace&&walk.distance>0&&!walk.arrived)stroll.deadline++;
+   if(!response.pace||walk.distance>0)p.motion.sky=response;
+  }
   if(stroll?.bambooBench?walk?.kind==='rest':walk?.arrived&&stroll?.regional)Obj.regionalArrival(s,p,event);
   if(walk?.arrived&&stroll?.decorSeat)event(s,'trail',BambooDecor.spec(stroll.decorSeat).name+'에서 친구가 쉬어 가요.',
    {individual:p.id,region:'meadow',viewPoint:{x:p.x,y:p.y}});

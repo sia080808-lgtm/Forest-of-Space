@@ -3022,6 +3022,11 @@ function planUpgrade(s,id){
 }
 function upgrade(s,id){planUpgrade(s,id);const m=s.objects.upgrades[id];m.level++;m.stageUseSeconds=0;m.pressureSeconds=0;m.pressureEvidence=false;init(s);s.layoutRevision++;}
 function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return friend.text;
+ if(p.motion?.tick===s.worldTick&&p.motion.sky){
+  if(p.motion.sky.kind==='rainbow')return '호수 위 무지개를 바라보고 있어요';
+  if(p.motion.sky.kind==='meteor')return '물에 비친 별똥별을 눈으로 따라가요';
+  if(p.motion.sky.kind==='mist')return '물안개를 헤치며 조심조심 걸어요';
+ }
  if(p.motion?.tick===s.worldTick&&p.motion.quietLook?.kind==='bamboo-wait')return '대숲 공터에서 친구를 기다리고 있어요';
  if(p.motion?.bambooCompany&&bambooCompanyScene(s)?.walk)return '친구와 대숲 공터를 나란히 걷고 있어요';
  const crossing=p.motion?.tick===s.worldTick&&p.motion.crossingCompany;

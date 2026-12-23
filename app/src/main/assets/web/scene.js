@@ -2528,7 +2528,10 @@ class ForestScene {
   c.save();c.translate(x,y);
   const playerGreeting=glance?.kind==='player',replyNod=glance?.kind==='reply-nod';
   if(playerGreeting)c.translate(0,-size*.038*glance.amount);
-  else if(glance?.kind==='puddle-guest'){
+  else if(glance?.kind==='lake-sky'){
+   c.rotate(glance.side*glance.amount*(.29-.2*glance.lift));
+   c.scale(1,1+.105*glance.amount*glance.lift);
+  }else if(glance?.kind==='puddle-guest'){
    c.rotate(.13*glance.side*glance.amount);
    c.scale(1,1+.085*glance.amount);
   }else if(glance?.kind==='ant-carrier'){
@@ -7196,8 +7199,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const chime=sharedLive&&!s.settings.reducedMotion&&!p.skill&&!p.shelterRequest&&Forest.BambooDecor.chimeLook(s,p);
     const chimeGlance=chime&&{side:Math.sign(chime.x-pos.x),amount:.68*softBeat(time-chime.tick,0,1.8,.4)};
     const bankLook=sharedLive&&creekSeat&&decorPose?.lift&&!s.settings.reducedMotion&&creek.kingfisherGlance(pos,creekVisible);
+    const skyLook=motion?.sky&&motion.tick===s.worldTick&&!s.settings.reducedMotion&&
+     !carry&&!this.inspector&&!this.editing&&!friendship&&!nook&&!perch&&
+     ForestEffects.skyLook(Forest.World.lakeSky(s),motion.sky,pos,fraction);
     const firstLook=little?.sharedLook||mendLook||iceGlance||gobiLook||stairLook||chimeGlance||bankLook||this.fishGlance(p,pos,atBank,otherLook||carpLook)||
-     otherLook||carpLook||puddleLook||naturalLook||butterflyLook||cricketLook||
+     otherLook||skyLook||carpLook||puddleLook||naturalLook||butterflyLook||cricketLook||
      (sharedLive&&free&&!motion?.hangout&&!motion?.distance&&['idle','rest','photo'].includes(paintKind)&&globalThis.ForestRegionalArt?.creek?.look(this,p,pos));
     const antLook=this.antCarrierLook(s,p,pos,time,!firstLook&&!little&&sharedLive&&!s.settings.reducedMotion&&free&&
      (strolling||rest)&&!motion?.hangout&&!motion?.firstLife&&!p.drinkCycle);

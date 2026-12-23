@@ -1170,20 +1170,22 @@ const SKY={
 function lakeSky(s){
  if(!areaOpen(s,'lakeshore')||s.previewTime||s.weather.transition>0||iceState(s).amount>0)return null;
  const w=s.weather,tt=dayTime(s),day=Math.floor(s.worldTick/1200),offset=s.world.lake?.openedAt||0;
- let kind,age,duration;
+ let kind,age,duration,meteorId;
  if(tt>=1140&&tt<1180&&clearCalm(s)&&w.wind<21&&(day+offset)%2===0){
   kind='mist';age=tt-1140;duration=40;
  }else if(w.kind==='sun'&&w.wind<36){
-  const start=850+(offset%90);
+  // The main pass is during deep sleep. A pair of earlier reflections lets awake
+  // walkers see the same event without waking anyone or duplicating the journal.
+  const start=850+(offset%90),early=628+(offset%45);
   const after=s.worldTick-w.lastRainEnd;
-  if(tt>=start&&tt<start+66&&(day+offset)%3===0){
-   kind='meteor';age=tt-start;duration=66;
+  if((day+offset)%3===0&&((tt>=early&&tt<early+12)||(tt>=start&&tt<start+66))){
+   kind='meteor';meteorId=day*1200+start;age=tt-(tt<start?early:start);duration=tt<start?12:66;
   }else if(tt>=50&&tt<540&&w.lastRainEnd>=0&&w.lastRainEpoch>0&&after>=10&&after<86){
    kind='rainbow';age=Math.min(tt-50,after-10);duration=age+Math.min(540-tt,86-after);
   }
  }
  if(!kind)return null;
- return {kind,id:kind+':'+(s.worldTick-age),age,duration,point:{x:LAKE.cx,y:LAKE.cy-.08},
+ return {kind,id:kind+':'+(meteorId??s.worldTick-age),age,duration,point:{x:LAKE.cx,y:LAKE.cy-.08},
   text:SKY[kind][0],history:SKY[kind][1]};
 }
 function clearCalm(s){return (s.weather.kind==='sun'||s.weather.kind==='cloud')&&s.weather.wind<30;}
