@@ -14,10 +14,10 @@ test('1.3.175 바탕화면 페이지는 앱의 그리기 스크립트를 그대�
  for(const banned of ['setItem','indexedDB','.save(','.archive(','saveInBackground','savePhoto'])a.ok(!src.includes(banned),'쓰는 길이 없어야 한다: '+banned);
 });
 
-test('1.3.175 월페이퍼 서비스는 읽기 전용 다리만 내놓고, 매니페스트에 시스템 전용으로 등록된다',()=>{
+test('1.3.175 월페이퍼 서비스는 세대 확인을 거치는 진행 전송만 허용하고, 매니페스트에 시스템 전용으로 등록된다',()=>{
  const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8');
  const bridged=[...service.matchAll(/@JavascriptInterface public \w+ (\w+)\(/g)].map(m=>m[1]).sort();
- a.deepEqual(bridged,['read','stamp','view']);   // 1.3.177: 앱에서 고른 구도도 읽기만 한다
+ a.deepEqual(bridged,['publish','read','stamp','view']);
  const manifest=fs.readFileSync(path.join(root,'app/src/main/AndroidManifest.xml'),'utf8');
  a.match(manifest,/<service android:name="\.ForestWallpaperService"[^>]*android:permission="android\.permission\.BIND_WALLPAPER"/);
  a.match(manifest,/android\.service\.wallpaper\.WallpaperService/);
@@ -196,7 +196,7 @@ test('1.3.177 구도 설정과 진입 구도는 셸의 작은 설정으로 오�
  a.ok(!/commit\([^)]*wall/i.test(app));a.match(app,/native\.setWallpaperView\(raw\)/);
  // 켤 때와 돌아올 때 모두 진입 구도를 확인하고, 하던 일이 있으면 건드리지 않는다
  a.match(app,/if\(!enterFromWallpaper\(\)&&!\$\('welcome'\)\.hidden\)welcomeStart\(\);/);
- a.match(app,/update\(\);enterFromWallpaper\(\);\}/);
+ a.match(app,/update\(\);enterFromWallpaper\(\);\s*\}/);
  a.match(app,/if\(!v\|\|!ready\|\|!state\?\.started\|\|storageFailed\|\|storySession\|\|inspector\|\|editor\|\|seasonShot\|\|wallFrame\|\|rec\|\|carry\.session/);
  a.match(html,/<div id="wall-frame"[^>]*hidden>/);
  for(const action of ['wall-frame-cancel','wall-frame-size','wall-frame-save'])a.ok(html.includes('data-action="'+action+'"')&&app.includes("'"+action+"'"),action);
@@ -220,10 +220,11 @@ test('1.3.179 숲 계산은 워커가 맡고, 워커가 없거나 깨지면 예�
  a.deepEqual(plain(loaded),['world.js','engine.js'],'같은 폴더의 스크립트 이름만 받는다');
  a.deepEqual(plain(out.pop()),{t:'ready'});
  const start=wake(F0,text);
- self.onmessage({data:{t:'state',state:start,gen:3}});
+ self.onmessage({data:{t:'state',state:start,gen:3,writable:true}});
  self.onmessage({data:{t:'show',on:true}});a.ok(tick);
  for(let i=0;i<8;i++){now+=250;tick();}
  a.equal(out.length,2);a.equal(out[1].t,'state');a.equal(out[1].gen,3);a.equal(out[1].state.worldTick,start.worldTick+2);
+ a.equal(wake(F0,out[1].text).worldTick,start.worldTick+2);
  a.doesNotThrow(()=>F0.valid(out[1].state),'돌려주는 상태는 저장 검사를 통과하는 온전한 숲이다');
  now+=60000;tick();a.equal(out.length,2,'오래 멈췄다 돌아와도 따라잡지 않는다');
  self.onmessage({data:{t:'show',on:false}});a.equal(tick,null);
@@ -277,4 +278,27 @@ test('1.3.179 미리보기와 실제 바탕화면은 숲 하나를 같이 쓰고
  a.match(service,/onRenderProcessGone/);a.match(main,/onRenderProcessGone/);         // 렌더러가 회수돼도 앱이 죽지 않는다
  a.equal((service.match(/addJavascriptInterface\(/g)||[]).length,1);
  a.ok(!/->|::/.test(service.replace(/\/\/.*$/gm,'').replace(/\/\*[\s\S]*?\*\//g,'')),'셸 소스에 람다를 쓰지 않는다');
+});
+
+test('설치한 바탕화면의 실제 진행만 넘기며, 앱 복귀와 미리보기 전환 뒤 옛 틱은 버린다',()=>{
+ const F=require(path.join(web,'engine.js')),s=saved(F),text=JSON.stringify(s);
+ const w=boot(text,{stamp:'live:1'}),sent=[];
+ w.native.publish=(token,json)=>{
+  if(token!==w.native.__stamp)return false;
+  sent.push(wake(F,json).worldTick);w.native.__save=json;return true;
+ };
+ for(let i=0;i<7;i++)w.pass(1000);
+ a.deepEqual(sent,Array.from({length:7},(_,i)=>s.worldTick+1+i));
+ const home=w.api.state();
+ a.equal(wake(F,w.native.__save).sunlight.balance,home.sunlight.balance);
+ w.api.show(false);w.pass(60000);a.equal(sent.length,7);
+ w.native.__stamp='preview:2';w.api.show(true);w.pass(2000);a.equal(sent.length,7);
+ w.native.__stamp='live:3';w.api.show(true);w.pass(1000);a.equal(sent.at(-1),s.worldTick+8);
+ w.native.__stamp='busy:4';w.pass(1000);a.equal(sent.length,8);
+ w.native.__save=text;w.native.__stamp='live:5';w.pass(1000);w.pass(1000);
+ a.equal(sent.at(-1),s.worldTick+1,'앱이 복원한 숲에서 이어진다');
+ for(const raw of ['', 'bad json',JSON.stringify({...s,started:false})]){
+  const demo=boot(raw,{stamp:'live:7'});let writes=0;
+  demo.native.publish=()=>{writes++;return true;};demo.pass(2000);a.equal(writes,0);
+ }
 });

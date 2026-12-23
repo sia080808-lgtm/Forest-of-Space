@@ -2675,6 +2675,29 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  delete win.RidleyNative.saveInBackground;
  console.log('PASS: Android checkpoints coalesce, keep pause durable and surface genuine write failures');
 }
+{
+ let away=false,latest='',claims=0;
+ win.RidleyNative.leaveForest=()=>{assert.ok(saved.offline);away=true;};
+ win.RidleyNative.takeWallpaper=()=>{assert.ok(away);away=false;claims++;return latest;};
+ win.RidleyApp.nativePause();
+ const fromHome=F.migrate(saved);
+ F.resume(fromHome);
+ const start=fromHome.worldTick;
+ F.advance(fromHome,7,{visible:false,shelterCarry:true});
+ latest=JSON.stringify(fromHome);
+ win.RidleyApp.nativePause(); // duplicate visibility notification
+ assert.equal(saved.worldTick,start);
+ win.RidleyApp.nativeResume();
+ win.RidleyApp.nativeResume();
+ assert.equal(claims,1);
+ assert.equal(saved.worldTick,start+7);
+ assert.equal(getState().worldTick,start+7);
+ assert.equal(saved.offline,null);
+ assert.equal(saved.sunlight.balance,fromHome.sunlight.balance);
+ delete win.RidleyNative.takeWallpaper;
+ delete win.RidleyNative.leaveForest;
+ console.log('PASS: wallpaper progress replaces the suspended app exactly once before it saves');
+}
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');
