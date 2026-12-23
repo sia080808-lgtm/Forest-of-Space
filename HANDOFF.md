@@ -53,6 +53,10 @@
 
 **정하지 않은 것**: 이번 변경으로 잎 손상이 전반적으로 빨리 낫는다(쉼터 밖 어디서든 쉬면 분당 1). 디코의 수선과 쉼터(분당 2)의 값어치가 그만큼 줄어든다. 처마·평상·의자만 낫게 하고 제자리 쉼은 빼는 안도 가능하지만, 그러면 슈퍼범의 덫이 처마 밖에서 그대로 남는다.
 
+**병합·릴리스**: [PR #421](https://github.com/sia080808-lgtm/Forest-of-Space/pull/421) main 병합 `8faa361dd82423d37a8d536bb077afb1bafb92a0`(사용자 "ㄱㄱ"). head `b7a40a4` 기준 simulation(전체 자동 검사)·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 이미 main에 있어 새 경고로 잡히지 않았을 뿐 그대로 열려 있다. main에서도 android-release·simulation·분석 3종 success. 병합 트리가 검수한 트리와 해시까지 같다(`5b6d2140`). 릴리스 v1.3.187 `Forest-of-Space-1.3.187.apk` 92,705,174 bytes, SHA-256 `91b2839a932e9dd86a043578865687031020954e03d1e429e6ac2cb26f8c0a69` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), APK 안 `engine.js`의 `VERSION='1.3.187'`·`mend`, `objects.js`의 `toward`가 있고 dex에 `LambdaMetafactory` 없음. Android 실기기 미검증.
+
+**번호 겹침(Codex에게)**: 병합 시점에 Codex의 [PR #420](https://github.com/sia080808-lgtm/Forest-of-Space/pull/420) "친구의 산책 초대, 자연과 눈놀이, 바탕화면 다시보기"가 같은 번호(v1.3.187)로 열려 있었다. main이 v1.3.186 그대로일 때 이쪽이 먼저 병합됐으므로, #420은 main을 합치고 **v1.3.188 / versionCode 374**로 올려야 한다. #420은 건드리지 않았다.
+
 ---
 
 # 2026-12-23 · v1.3.186 겨울에 샘터 자리를 기다리던 친구들, 그리고 쌓인 눈 먹기
