@@ -68,6 +68,8 @@
 
 **번호**: 191은 #426, 192는 #425, 193은 #424(Codex)가 썼고 이 작업이 194다.
 
+**병합·릴리스**: [PR #427](https://github.com/sia080808-lgtm/Forest-of-Space/pull/427) main 병합 `44aa0e9aef3b4ad72f49c5307650616145081ac9`(사용자 "ㄱㄱ"). 승인 뒤 PR을 열려고 보니 main에 v1.3.193(#424)이 먼저 들어와 있어 합치고 번호를 올린 다음 해시 대조·전체 검사·UI 검사를 다시 돌렸다. 병합 직전에도 main이 `01291a9` 그대로인 것을 확인했다. head `c26b27c` 기준 simulation(전체 자동 검사)·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 이미 main에 있어 새 경고로 잡히지 않았을 뿐 그대로 열려 있다. main에서 android-release·분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 해시까지 같다(`7669a769`). 릴리스 v1.3.194 `Forest-of-Space-1.3.194.apk` 92,766,910 bytes, SHA-256 `261c11d8cfa5a706982da276781f72b0c6aad39494579d973d3760a8d8f2e9ab` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), APK 안 `engine.js`의 `VERSION='1.3.194'`, `spatial.js`의 `shortestWay`, Codex의 `south-ferns.js`가 있고 dex에 `LambdaMetafactory` 없음. Android 실기기 미검증.
+
 ---
 
 # 2026-12-24 · v1.3.193 · 남쪽 숲과 대숲, 친구들의 표정과 걸음
