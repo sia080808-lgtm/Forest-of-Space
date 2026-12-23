@@ -210,7 +210,7 @@
       paint(ctx, art.arm, { ...arm, x: 0, y: 0 });
       ctx.restore();
     }
-    const cached=art.tucked&&!reveal&&!pose.leaf&&!(leafState&(Leaf.DRY|Leaf.TORN))&&!bodyCover&&!ctx.onLeafTear&&!(snow>0);
+    const cached=art.tucked&&!reveal&&!pose.leaf&&!(leafState&~(Leaf.PALE|Leaf.RICH))&&!bodyCover&&!ctx.onLeafTear&&!(snow>0);
     if(cached){
       const tucked=leafState&Leaf.PALE?paleArt(art.tucked,.70):art.tucked;
       paint(ctx,Leaf.texture(tucked,'madiTuckedLeaf',leafState&Leaf.RICH),layers.tucked);

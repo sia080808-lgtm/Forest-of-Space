@@ -170,7 +170,9 @@ function fall(s){
 // Loose leaves lose momentum on the sheltered side of real tree and rock footprints.
 function windBreaks(s,obstacles,angle){
  const dx=Math.cos(angle),dy=Math.sin(angle),aspect=dep('spatial').ASPECT;
- const T=dep('trees'),sizes=new Map(T.active(s).filter(t=>T.stage(t)>=1).map(t=>[t.id,T.visual(t).width]));
+ // Ornamental crown variations never change wind shelter for fallen leaves.
+ const T=dep('trees'),sizes=new Map(T.active(s).filter(t=>T.stage(t)>=1)
+  .map(t=>[t.id,(T.stage(t)===2?T.data(t):T.visual(t)).width]));
  return obstacles.flatMap(o=>{
   if(o.type!=='rock'&&!sizes.has(o.id))return [];
   const face=Math.hypot(o.rx*dx,o.ry*aspect*dy);

@@ -121,7 +121,7 @@ function treeContact(c,foot,width,height,contrast,zelkovaAtlas,facing,cal){
  paint(cal?.id,blend);
  if(blend<1)paint(cal.prev,1-blend);
 }
-function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot){
+function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,shape,crown){
  const atlas=sc.assets[type+'Seasons'];
  if(!atlas||opacity<.006)return;
  const wind=globalThis.ForestTreeWind;
@@ -137,10 +137,13 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot){
   const cell=Forest.Environment.SEASONS.indexOf(season);
   if(cell<0)return;
   const lean=pose?wind.breezeShear(pose)+wind.distantShear({...pose,cell}):0;
-  c.save();c.globalAlpha*=opacity*weight;
+  // The long thin stem of a broad cherry otherwise reads as a hard
+  // double line across the sunlit clearing at a shallow solar angle.
+  c.save();c.globalAlpha*=opacity*weight*(shape?.sweep?.64:1);
   // Project the moving tip, keeping the base fixed at its trunk.
   c.transform(facing,0,facing*lean-m.cast*reach,-m.length,root.x,root.y);
-  c.drawImage(shadow(atlas,cell,rootContact),-root.u*breadth,-root.v*height,breadth,height);
+  if(shape?.sweep)c.transform(1,shape.rise*height/width,-shape.sweep*width/height,1,0,0);
+  c.drawImage(shadow(crown?.(cell)??atlas,cell,rootContact),-root.u*breadth,-root.v*height,breadth,height);
   c.restore();
  };
  draw(cal.id,cal.blend??1);

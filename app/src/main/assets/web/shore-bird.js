@@ -39,9 +39,8 @@ for(let i=0;i<=28;i++){
 }
 
 function branchSeat(tree){
- const shape=Trees.data(tree),[u,v]=BRANCH[Trees.kind(tree.id)];
- return {tree,x:tree.x+Trees.direction(tree)*(u-shape.anchor)*shape.width,
-  y:tree.y-(1-v)*shape.height,depth:tree.y+.001};
+ const shape=Trees.visual(tree),[u,v]=BRANCH[Trees.kind(tree.id)];
+ return {tree,...Trees.artPoint(tree,u-shape.anchor,v-1,shape),depth:tree.y+.001};
 }
 
 function treeCovers(bank,tree){
