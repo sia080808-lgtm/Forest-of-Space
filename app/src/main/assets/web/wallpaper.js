@@ -26,6 +26,7 @@ let cfg={mode:'auto'},center=null,pinchK=1,drift=0,driftOrigin=null,tapped=null,
 let writable=false;
 let sim=null,simReady=false,gen=0;
 let dive=null,saving=false,activeUntil=0;
+let loading=false,loadTries=0,retry=null;
 const REST_FRAME_MS=49; // ~20 fps on 60 Hz screens, only after a quiet spell
 function wake(){
  activeUntil=performance.now()+12000;
@@ -260,6 +261,21 @@ function quiet(){
  if(timer){clearInterval(timer);timer=null;}
  if(simReady){try{sim.postMessage({t:'show',on:false});}catch{stopSim();}}
 }
+// A single transient image failure rejects the whole scene. Keep one load in flight,
+// and leave the simulation paused until the renderer has its first complete set.
+function loadScene(){
+ if(!visible||scene.ready||loading||retry!==null||loadTries>=3)return;
+ loading=true;loadTries++;
+ scene.load().then(()=>{
+  loading=false;
+  try{scene.syncWorld();}catch{}
+  center={x:scene.camera.cx,y:scene.camera.cy};
+  show(visible,saving);
+ },()=>{
+  loading=false;
+  if(visible&&loadTries<3)retry=setTimeout(()=>{retry=null;loadScene();},loadTries===1?500:2000);
+ });
+}
 function show(on,saver){
  if(dive){
   if(on)return;                      // 앱을 기다리며 멈춰 선 동안에는 다시 보이라는 말에 움직이지 않는다
@@ -277,9 +293,13 @@ function show(on,saver){
   quality();
   if(scene.ready){aim(true);apply();}
   if(!looping){looping=true;requestAnimationFrame(run);}
+ }else{
+  if(retry!==null){clearTimeout(retry);retry=null;}
+  loadTries=0;
  }
  scene.paused=!visible||!state||!scene.ready;
  syncClock();
+ if(visible&&!scene.ready)loadScene();
 }
 /* 1.3.182: 얼마나 다가갈 수 있나. 앱의 월드는 화면 폭에 숲 3분의 1까지만 다가갈 수 있다(배율 상한 3). 바탕화면이 그보다 더
    다가가 서면 앱이 같은 구도를 놓지 못해, 들어가는 순간 화면이 물러난다. 그래서 벌릴 때도 앱을 열 때도 그 안에서만 다가간다. */
@@ -344,6 +364,5 @@ scene.extraLook=(p,pos)=>{
  return {kind:'tap',side:Math.sign(tapped.point.x-pos.x)||1,amount:.5*Math.min(1,age/.3)*Math.min(1,(TAP_SECONDS-age)/.6)};
 };
 globalThis.ForestWallpaper={show,pinch,pinchEnd,view,dive:diveIn,diving:()=>!!dive,drift:driftTo,tap,aim,reload,scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
-load(true);cfg=readView();quality();startSim();
-scene.load().then(()=>{try{scene.syncWorld();}catch{}center={x:scene.camera.cx,y:scene.camera.cy};show(visible,saving);},()=>{});
+load(true);cfg=readView();quality();startSim();loadScene();
 })();
