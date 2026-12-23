@@ -1,10 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.ridleydesk.mobile" android:versionCode="366" android:versionName="1.3.180">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.ridleydesk.mobile" android:versionCode="367" android:versionName="1.3.181">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
     <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
     <application android:label="여백의 숲" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".EntryActivity" android:exported="false" android:theme="@style/EntryTheme" android:noHistory="true" android:configChanges="orientation|screenSize|keyboardHidden|uiMode"/>
         <service android:name=".ForestWallpaperService" android:label="여백의 숲" android:exported="true" android:permission="android.permission.BIND_WALLPAPER">
             <intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter>
             <meta-data android:name="android.service.wallpaper" android:resource="@xml/forest_wallpaper"/>

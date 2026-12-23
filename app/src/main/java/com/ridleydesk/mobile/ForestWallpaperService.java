@@ -279,11 +279,12 @@ public final class ForestWallpaperService extends WallpaperService {
             float dx = e.getX(0) - e.getX(1), dy = e.getY(0) - e.getY(1);
             return (float) Math.sqrt(dx * dx + dy * dy);
         }
-        // The app opens where the wallpaper was looking: ask the page for its framing, hand it over, then launch.
+        // The app opens where the wallpaper is looking. The page leans in a little further and holds that view still;
+        // it says where that is, the framing is handed over, and the app is brought up underneath it (1.3.181).
         private void openApp() {
             if (web == null || !loaded) { launch(); return; }
             try {
-                web.evaluateJavascript("window.ForestWallpaper?ForestWallpaper.view():null", new ValueCallback<String>() {
+                web.evaluateJavascript("window.ForestWallpaper?(ForestWallpaper.dive?ForestWallpaper.dive():ForestWallpaper.view()):null", new ValueCallback<String>() {
                     @Override public void onReceiveValue(String value) {
                         if (framing(value)) MainActivity.offerEntryView(value);
                         launch();
@@ -291,7 +292,7 @@ public final class ForestWallpaperService extends WallpaperService {
                 });
             } catch (Throwable e) { launch(); }
         }
-        /** Only a short flat object of numbers is passed on (centre, width, how far the fingers spread). */
+        /** Only a short flat object of numbers is passed on (centre, width, how far it leaned in, the size of this screen). */
         private boolean framing(String v) {
             if (v == null || v.length() < 8 || v.length() > 160 || v.charAt(0) != '{' || v.charAt(v.length() - 1) != '}') return false;
             for (int i = 1; i < v.length() - 1; i++) {
@@ -302,12 +303,20 @@ public final class ForestWallpaperService extends WallpaperService {
         }
         private void launch() {
             try {
-                // The launcher's own intent: an app that is already open comes to the front instead of starting twice.
-                Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-                if (launch == null) launch = new Intent(ForestWallpaperService.this, MainActivity.class);
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                startActivity(launch, ActivityOptions.makeCustomAnimation(ForestWallpaperService.this, android.R.anim.fade_in, android.R.anim.fade_out).toBundle());
-            } catch (Throwable ignored) { }
+                // 1.3.181: through EntryActivity, so that no splash and no picture of the app's last screen is put in between.
+                // It joins the app's task (or starts it) and brings MainActivity up inside it. Nothing of the app animates in:
+                // the home screen's icons fade and the forest stays.
+                Intent enter = new Intent(ForestWallpaperService.this, EntryActivity.class);
+                enter.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(enter, ActivityOptions.makeCustomAnimation(ForestWallpaperService.this, 0, android.R.anim.fade_out).toBundle());
+            } catch (Throwable e) {
+                try {
+                    Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                    if (launch == null) launch = new Intent(ForestWallpaperService.this, MainActivity.class);
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                    startActivity(launch);
+                } catch (Throwable ignored) { }
+            }
         }
     }
 }

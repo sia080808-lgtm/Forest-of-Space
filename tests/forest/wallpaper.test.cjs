@@ -30,7 +30,7 @@ test('1.3.175 월페이퍼 서비스는 읽기 전용 다리만 내놓고, 매�
 
 // 바탕화면 스크립트를 가짜 화면과 실제 엔진으로 돌린다. 시계와 타이머는 손으로 넘긴다.
 function boot(save,{stamp='1',view='',worker=false}={}){
- const calls=[];let now=1000,interval=null;const frames=[];
+ const calls=[];let now=1000,interval=null;const frames=[],timeouts=[];
  const native=new Proxy({read(){calls.push('read');return native.__save;},stamp(){calls.push('stamp');return native.__stamp;},view(){calls.push('view');return native.__view||'';}},
   {get(t,k){if((k in t)||k==='__save'||k==='__stamp'||k==='__view')return t[k];calls.push('other:'+String(k));return undefined;},set(t,k,v){t[k]=v;return true;}});
  native.__save=save;native.__stamp=stamp;native.__view=view;
@@ -43,11 +43,14 @@ function boot(save,{stamp='1',view='',worker=false}={}){
  let made=null;
  class FakeWorker{constructor(p){this.path=p;this.sent=[];this.dead=false;made=this;}postMessage(m){if(this.dead)throw Error('dead');this.sent.push(m);}terminate(){this.dead=true;}}
  const box={Forest:F,ForestScene:Scene,RidleyNative:native,document:{getElementById:()=>({}),scripts:worker?['world.js','engine.js','scene.js','wallpaper.js'].map(src=>({getAttribute:()=>src})):[]},...(worker?{Worker:FakeWorker}:{}),
-  performance:{now:()=>now},setInterval:fn=>{interval=fn;return 1;},clearInterval:()=>{interval=null;},requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},localStorage:{getItem:()=>{calls.push('localStorage');return null;}}};
+  performance:{now:()=>now},setInterval:fn=>{interval=fn;return 1;},clearInterval:()=>{interval=null;},requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},
+  setTimeout:(fn,ms)=>{const t={fn,at:now+ms};timeouts.push(t);return t;},clearTimeout:t=>{const i=timeouts.indexOf(t);if(i>=0)timeouts.splice(i,1);},localStorage:{getItem:()=>{calls.push('localStorage');return null;}}};
  box.globalThis=box;
  vm.runInNewContext(fs.readFileSync(path.join(web,'wallpaper.js'),'utf8'),box);
  return {F,calls,get worker(){return made;},api:box.ForestWallpaper,pass(ms){now+=ms;interval?.();},running:()=>!!interval,native,
-  glide(ms){now+=ms;const run=frames.splice(0);for(const fn of run)fn(now);return run.length;},clock:()=>now};
+  glide(ms){now+=ms;const run=frames.splice(0);for(const fn of run)fn(now);return run.length;},clock:()=>now,
+  // 예약해 둔 일(setTimeout) 가운데 때가 된 것을 돌린다
+  due(){const run=timeouts.filter(t=>t.at<=now);for(const t of run){timeouts.splice(timeouts.indexOf(t),1);t.fn();}return run.length;},waiting:()=>timeouts.length};
 }
 function saved(F){const s=F.firstGarden(Date.now(),{starterVisit:false});s.started=true;for(let i=0;i<30;i++)F.step(s,{visible:true});F.pause(s,Date.now());return s;}
 
@@ -189,7 +192,7 @@ test('1.3.177 구도 설정과 진입 구도는 셸의 작은 설정으로 오�
  const app=fs.readFileSync(path.join(web,'forest-app.js'),'utf8'),html=fs.readFileSync(path.join(web,'index.html'),'utf8');
  for(const method of ['wallpaperView','setWallpaperView','entryView'])a.match(main,new RegExp('@JavascriptInterface public \\w+ '+method+'\\('),method);
  a.match(main,/json\.length\(\) > 400\) return false/);                         // 구도 설정은 짧은 글 하나다
- a.match(main,/elapsedRealtime\(\) - entryAt < 15000/);                           // 넘겨받은 구도는 몇 초 뒤 버린다
+ a.match(main,/elapsedRealtime\(\) - entryAt < ENTRY_FRESH_MS/);a.match(main,/ENTRY_FRESH_MS = 5000/);   // 넘겨받은 구도는 몇 초 뒤 버린다
  a.match(service,/if \(framing\(value\)\) MainActivity\.offerEntryView\(value\);\s*launch\(\);/);
  a.match(service,/COMMAND_TAP\.equals\(action\)/);a.match(service,/onOffsetsChanged/);a.match(service,/isPowerSaveMode/);
  // 저장 파일에는 넣지 않는다(기기 설정)
@@ -277,4 +280,131 @@ test('1.3.179 미리보기와 실제 바탕화면은 숲 하나를 같이 쓰고
  a.match(service,/onRenderProcessGone/);a.match(main,/onRenderProcessGone/);         // 렌더러가 회수돼도 앱이 죽지 않는다
  a.equal((service.match(/addJavascriptInterface\(/g)||[]).length,1);
  a.ok(!/->|::/.test(service.replace(/\/\/.*$/gm,'').replace(/\/\*[\s\S]*?\*\//g,'')),'셸 소스에 람다를 쓰지 않는다');
+});
+
+
+// 1.3.181: 바탕화면에서 벌려 들어갈 때 중간에 아무것도 끼지 않고, 보던 그 화면이 더 다가가며 게임이 된다.
+test('1.3.181 앱을 열 때 바탕화면은 더 다가가 그 구도에서 멈춰 서고, 앱이 끝내 뜨지 않으면 풀린다',()=>{
+ globalThis.RidleyNative={};const F0=require(path.join(web,'engine.js'));
+ const s=saved(F0);
+ const w=boot(JSON.stringify(s),{view:JSON.stringify({mode:'spot',cx:.5,cy:.5,span:.6})}),cam=w.api.scene.camera,sc=w.api.scene;
+ a.equal(w.api.diving(),false);
+ w.api.pinch(1.5);                                         // 손가락은 1.35까지만 데려간다
+ const v=w.api.dive();
+ a.deepEqual(Object.keys(v).sort(),['cx','cy','h','k','span','w']);
+ a.equal(v.span,.6,'벌리기 전의 폭');a.equal(v.k,1.6,'멈춰 설 때까지 다가가는 정도');a.equal(v.w,393);a.equal(v.h,851);a.equal(v.cx,.5);a.equal(v.cy,.5);
+ a.match(JSON.stringify(v),/^\{[0-9a-z":,.\-]+\}$/,'서비스가 통과시키는 글자만 쓴다');a.ok(JSON.stringify(v).length<=160);
+ a.ok(Math.abs(cam.span-.6/1.35)<1e-9,'알려 주느라 화면이 튀지 않는다');
+ a.deepEqual(plain(w.api.dive()),plain(v),'두 번 물어도 같은 구도');
+ // 다가가는 동안 손가락과 다시 보이라는 말은 듣지 않는다
+ w.glide(40);w.glide(130);
+ a.ok(cam.span<.6/1.35&&cam.span>.6/1.6,'다가가는 중: '+cam.span);
+ w.api.pinch(1.1);w.api.pinchEnd();w.api.show(true,false);
+ a.ok(cam.span<.6/1.35,'손을 떼도 물러나지 않는다');a.equal(w.api.diving(),true);
+ w.glide(200);a.ok(Math.abs(cam.span-.6/1.6)<1e-9,'알려 준 구도에 선다: '+cam.span);
+ a.equal(sc.paused,false,'멈춰 선 장면을 그릴 틈을 준다');
+ const before=JSON.stringify(w.api.state());
+ w.glide(200);
+ a.equal(sc.paused,true,'그리기를 멈춘다');a.equal(w.running(),false,'숲 계산도 멈춘다');
+ for(let i=0;i<20;i++){w.pass(250);w.glide(0);}
+ a.equal(JSON.stringify(w.api.state()),before,'멈춰 선 동안 숲은 흐르지 않는다');
+ // 앱이 화면을 덮으면(가려지면) 풀리고, 다음에 보일 때는 원래 구도다
+ w.api.show(false);a.equal(w.api.diving(),false);
+ w.api.show(true,false);
+ a.ok(Math.abs(cam.span-.6)<1e-9);a.equal(sc.paused,false);a.ok(w.running());
+ // 앱이 끝내 뜨지 않으면 몇 초 뒤 스스로 풀린다
+ w.api.pinch(1.4);w.api.dive();w.glide(40);w.glide(300);w.glide(200);
+ a.equal(sc.paused,true);a.equal(w.due(),0,'아직은 기다린다');
+ w.glide(7000);a.equal(w.due(),1);
+ a.equal(w.api.diving(),false);a.ok(Math.abs(cam.span-.6)<1e-9,'원래 구도로');a.equal(sc.paused,false);a.ok(w.running());
+ // 가려진 동안이나 준비 전에는 열 구도가 없다
+ w.api.show(false);a.equal(w.api.dive(),null);
+ // 좁게 잡은 구도에서는 앱의 월드가 따라올 수 있는 데까지만 다가간다(월드는 화면 폭에 숲 3분의 1까지 다가갈 수 있다)
+ const tight=boot(JSON.stringify(s),{view:JSON.stringify({mode:'spot',cx:.5,cy:.5,span:.45})});
+ const t=tight.api.dive();
+ a.equal(t.span,.45);a.equal(t.k,1.35);a.ok(t.span/t.k>=1/3-1e-9);
+ tight.api.show(false);tight.api.show(true,false);tight.api.pinch(1.5);
+ a.ok(Math.abs(tight.api.scene.camera.span-.45/1.35)<1e-9,'벌릴 때도 같은 한도 안이다');
+ const close=boot(JSON.stringify(s),{view:JSON.stringify({mode:'spot',cx:.5,cy:.5,span:.36})});
+ close.api.pinch(1.5);
+ a.ok(Math.abs(close.api.scene.camera.span-1/3)<1e-9,'앱이 놓을 수 있는 데까지만 벌어진다: '+close.api.scene.camera.span);
+ const c=close.api.dive();a.equal(c.k,1.08);a.ok(c.span/c.k>=1/3-1e-3);
+ const tiny=boot(JSON.stringify(s),{view:JSON.stringify({mode:'spot',cx:.5,cy:.5,span:.3})});
+ tiny.api.pinch(1.5);a.equal(tiny.api.dive().k,1,'이미 그보다 가까운 구도에서는 다가가지 않는다');
+});
+
+test('1.3.181 움직임 줄이기에서는 더 다가가지 않고 벌린 그대로 멈춰 선다',()=>{
+ globalThis.RidleyNative={};const F0=require(path.join(web,'engine.js'));
+ const s=saved(F0);s.settings.reducedMotion=true;
+ const w=boot(JSON.stringify(s),{view:JSON.stringify({mode:'spot',cx:.5,cy:.5,span:.5})}),cam=w.api.scene.camera;
+ w.api.pinch(1.2);
+ const v=w.api.dive();
+ a.equal(v.k,1.2);a.equal(v.span,.5);
+ w.glide(40);w.glide(40);a.ok(Math.abs(cam.span-.5/1.2)<1e-9);
+});
+
+test('1.3.181 앱의 월드는 바탕화면과 같은 숲을 같은 화면 자리에 겹쳐 놓고, 거기서 한가운데를 붙든 채 더 다가간다',()=>{
+ const Camera=require(path.join(web,'camera.js'));
+ const world={x0:-.25,y0:-.25,x1:3.3,y1:5.02};
+ const wall=new Camera(null,world,true);wall.resize(393,851);wall.setSpan(.6/1.6);wall.cx=.9;wall.cy=1.4;wall.clamp();
+ // 앱의 월드 캔버스: 상태 표시줄 28px 아래에서 시작하는 화면의, 머리글 96px 아래. 높이도 다르다.
+ const app=new Camera(null,world,true);app.resize(393,612);
+ const behind={cx:wall.cx,cy:wall.cy,w:393,h:851,left:0,top:28+96};
+ app.overlay(behind,wall.span);
+ const same=(what)=>{for(const p of [{x:.9,y:1.4},{x:.8,y:1.25},{x:1.02,y:1.6},{x:.75,y:1.1}]){
+  const on=wall.screen(p),inApp=app.screen(p);
+  a.ok(Math.abs(on.x-(inApp.x+behind.left))<1e-6&&Math.abs(on.y-(inApp.y+behind.top))<1e-6,what+': '+JSON.stringify([p,on,inApp]));}};
+ same('같은 숲이 같은 픽셀에');
+ a.ok(Math.abs(app.scale-wall.scale)<1e-9,'배율도 같다');
+ // 더 다가갈 때는 바탕화면의 한가운데에 있던 점이 화면에서 제자리에 있다
+ const centre=wall.screen({x:wall.cx,y:wall.cy});
+ app.overlay(behind,.6/1.9);
+ const held=app.screen({x:wall.cx,y:wall.cy});
+ a.ok(Math.abs(held.x+behind.left-centre.x)<1e-6&&Math.abs(held.y+behind.top-centre.y)<1e-6);
+ a.ok(app.span<wall.span,'더 다가간 화면');
+ // 폭이 다른 화면(옆에 시스템 막대가 있는 가로 화면)에서도 배율은 같다
+ const side=new Camera(null,world,true);side.resize(345,612);
+ side.overlay({...behind,left:48},wall.span);
+ a.ok(Math.abs(side.scale-wall.scale)<1e-9);
+ const q=wall.screen({x:.9,y:1.4}),r=side.screen({x:.9,y:1.4});a.ok(Math.abs(q.x-(r.x+48))<1e-6);
+ // 화면 크기를 모르는 옛 셸에서는 가운데와 폭만 맞춘다(1.3.177의 동작)
+ const old=new Camera(null,world,true);old.resize(393,612);old.overlay({cx:.9,cy:1.4},.4);
+ a.ok(Math.abs(old.cx-.9)<1e-9&&Math.abs(old.cy-1.4)<1e-9&&Math.abs(old.span-.4)<1e-9);
+ const kept=[old.cx,old.cy,old.z];old.overlay(null,.3);old.overlay({cx:NaN,cy:1},.3);old.overlay({cx:1,cy:1},0);
+ a.deepEqual([old.cx,old.cy,old.z],kept,'이상한 값은 무시한다');
+});
+
+test('1.3.181 벌려 들어가는 길에는 시작 창도 앱의 지난 화면도 끼지 않는다: 진입 액티비티, 비쳐 보이는 창, 드러내기',()=>{
+ const main=fs.readFileSync(path.join(java,'MainActivity.java'),'utf8'),service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8');
+ const entry=fs.readFileSync(path.join(java,'EntryActivity.java'),'utf8'),app=fs.readFileSync(path.join(web,'forest-app.js'),'utf8');
+ const manifest=fs.readFileSync(path.join(root,'app/src/main/AndroidManifest.xml'),'utf8'),styles=fs.readFileSync(path.join(root,'app/src/main/res/values/styles.xml'),'utf8');
+ // 서비스는 진입 액티비티로 연다. 그 액티비티는 바깥에서 부를 수 없고, 바탕화면을 비치며 시작 창을 청하지 않는다
+ a.match(service,/new Intent\(ForestWallpaperService\.this, EntryActivity\.class\);\s*enter\.addFlags\(Intent\.FLAG_ACTIVITY_NEW_TASK\);/);
+ a.ok(!/enter\.addFlags\([^)]*RESET_TASK_IF_NEEDED/.test(service),'태스크 위에 얹혀야 한다');
+ a.match(service,/ForestWallpaper\.dive\?ForestWallpaper\.dive\(\):ForestWallpaper\.view\(\)/);
+ a.match(manifest,/<activity android:name="\.EntryActivity" android:exported="false" android:theme="@style\/EntryTheme"/);
+ const theme=styles.slice(styles.indexOf('name="EntryTheme"'));
+ for(const item of ['android:windowShowWallpaper">true','android:windowDisablePreview">true','android:windowBackground">@android:color/transparent'])a.ok(theme.includes(item),item);
+ a.ok(!/windowIsTranslucent/.test(styles),'비쳐 보이는 액티비티로 두면 앱의 지난 화면이 그 아래로 드러난다');
+ // 진입 액티비티는 런처와 같은 인텐트로 같은 태스크의 MainActivity를 앞으로 올리고 사라진다(둘이 되지 않게)
+ a.match(entry,/getLaunchIntentForPackage\(getPackageName\(\)\)/);
+ a.match(entry,/setFlags\(Intent\.FLAG_ACTIVITY_REORDER_TO_FRONT \| Intent\.FLAG_ACTIVITY_NO_ANIMATION\)/);
+ a.match(entry,/startActivity\(main\);[\s\S]*finish\(\);\s*overridePendingTransition\(0, 0\);/);
+ // 앱의 창: 진입을 기다리는 동안만 비쳐 보이고, 반드시 걷힌다(알림·시한·화면을 떠날 때)
+ a.match(main,/if \(entryPending\(\)\) veil\(\);\s*web\.loadUrl\(ORIGIN\);/);
+ a.match(main,/protected void onStart\(\) \{ super\.onStart\(\); if \(entryPending\(\)\) veil\(\); \}/);
+ a.match(main,/protected void onStop\(\) \{ unveil\(false\); super\.onStop\(\); \}/);
+ a.match(main,/ui\.postDelayed\(unveilLate, loaded \? VEIL_WARM_MS : VEIL_COLD_MS\)/);
+ a.match(main,/FLAG_SHOW_WALLPAPER/);a.match(main,/web\.setAlpha\(0f\)/);
+ a.match(main,/@JavascriptInterface public void entryShown\(\)/);
+ a.match(main,/RidleyApp\.entryRevealed && RidleyApp\.entryRevealed\(\)/);
+ a.match(main,/\\"top\\":" \+ insetTop \+ ",\\"left\\":" \+ insetLeft/);
+ // 앱 쪽: 구도를 놓은 뒤에 알리고, 드러난 뒤에 더 다가간다. 들어갈 수 없을 때도 창은 걷힌다
+ a.match(app,/const WALL_FINAL=1\.9,WALL_LEAN_MS=800;/);
+ a.match(app,/cam\.overlay\(behind,span\)/);
+ a.match(app,/try\{if\(native\?\.entryShown\)\{native\.entryShown\(\);asked=true;\}\}catch\{\}/);
+ a.match(app,/checkpointFinished,entryRevealed\}/);
+ a.match(app,/\{if\(!entryBusy\)entryReady\(\);return false;\}/);
+ a.match(app,/saveFailure\(\);entryReady\(\);return;/);a.match(app,/\}catch\(e\)\{entryReady\(\);\$\('welcome'\)\.hidden=true;/);
+ for(const f of [main,service,entry])a.ok(!/->/.test(f.replace(/\/\/.*$/gm,'').replace(/\/\*[\s\S]*?\*\//g,'')),'람다 없음');
 });
