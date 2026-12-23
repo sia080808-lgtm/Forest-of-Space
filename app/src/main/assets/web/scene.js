@@ -1610,13 +1610,12 @@ class ForestScene {
   if(rain>.05&&water>.025&&!s.settings.reducedMotion){
    c.save();
    ForestSurfaces.outline(c,x,y,wide,high,seed);c.clip();
+   const shore=ForestSurfaces.waveShore(x,y,wide,high,seed);
    for(let i=0;i<2;i++){
     const age=(this.phase*(.60+rain*.45)+seed*.17+i*.51)%1;
-    const rx=wide*(.08+.40*age);
-    c.strokeStyle='rgba(227,240,229,'+(.37*(1-age)*Math.sqrt(rain)*water)+')';
-    c.lineWidth=.55;c.beginPath();
-    c.ellipse(x+wide*(i-.5)*.62,y+high*(.08-i*.23),rx,rx*high/wide,0,.15,Math.PI*1.88);
-    c.stroke();
+    const k=.08+.40*(1-(1-age)**1.6);
+    ForestSurfaces.waveStroke(c,x+wide*(i-.5)*.62,y+high*(.08-i*.23),wide*k,high*k,
+     .76-.28*age,.50*(1-age)*Math.sqrt(rain)*water,.10,seed+i*2.7+age*4,shore);
    }
    c.restore();
   }
@@ -1658,10 +1657,12 @@ class ForestScene {
     c.restore();
    }
   }
+  const shore=hits.length&&ForestSurfaces.waveShore(x,y,wide,high,seed);
   for(const hit of hits){
-   const spread=(time-hit.tick-hit.fraction)/hit.seconds,k=hit.drip?.55:1;
-   c.beginPath();c.ellipse(hit.point.x*this.w,hit.point.y*this.h,wide*(.09+spread*1.3)*k,high*(.11+spread*.83)*k,0,0,Math.PI*2);
-   c.strokeStyle='rgba(241,247,234,'+(.49*strength*(1-spread)*(hit.drip?hit.alpha:1))+')';c.lineWidth=hit.drip?.68:.56;c.stroke();
+   const age=(time-hit.tick-hit.fraction)/hit.seconds,k=hit.drip?.55:1;
+   const spread=1-(1-age)**1.4;
+   ForestSurfaces.waveStroke(c,hit.point.x*this.w,hit.point.y*this.h,wide*(.09+spread*1.3)*k,high*(.11+spread*.83)*k,
+    hit.drip?.76:.62,.54*strength*(1-age)*(hit.drip?hit.alpha:1),.12,seed+hit.tick+age*4,shore);
   }
   c.restore();
  }
@@ -3038,6 +3039,8 @@ class ForestScene {
     ForestSurfaces.outline(c,0,0,1,1,pool.point.x*7+pool.point.y*3);c.restore();c.clip();
    }
   };
+  const shore=layer==='spray'?null:spring?ForestSurfaces.springShore(spring):
+   shape?ForestSurfaces.waveShore(pool.point.x*w,pool.point.y*h,shape.wide,shape.high,pool.point.x*7+pool.point.y*3):null;
   const contact=side=>rainContact(pos,size,side,pool,bank,w,h,passing,spring);
   const volume=passing?.46:(.44+.59*style.drop)*(spring?1:.86);
   const spread=style.ring*(passing?.55:spring?1.02:.83);
@@ -3051,7 +3054,7 @@ class ForestScene {
     const space=spring?spring.g*(.55+.45*Math.sqrt(spring.level))*26+side*(spring.cx+(spring.flip?-5:5)*spring.g-at.x):
      shape?shape.wide+side*(pool.point.x*w-at.x):20;
     const reach=Math.min(volume*1.13,Math.max(.12,space/25));
-    ForestSurfaces.splashBeat(c,at,side,t,volume,spread,reach,seed,passing,front);
+    ForestSurfaces.splashBeat(c,at,side,t,volume,spread,reach,seed,passing,front,shore);
    }
   };
   c.save();
