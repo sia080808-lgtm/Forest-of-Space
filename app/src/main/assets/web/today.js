@@ -50,6 +50,13 @@ function bambooActivity(s){
 }
 
 function liveScene(s){
+ const winter=PlaceMemories.snowScene(s);
+ if(winter&&winter.phase!=='figure'){
+  const [a,b]=winter.ids.map(id=>s.individuals.find(q=>q.id===id));
+  const text=b?pair(a,b)+(s.worldTick-winter.start<2?' 함께 눈을 굴려요.':' 가볍게 눈싸움을 해요.'):
+   Recruitment.josa(a.name,'이','가')+' 작은 눈덩이를 굴려요.';
+  return {id:'snow-play:'+winter.start,text,target:{individual:a.id}};
+ }
  const creekWatch=Friendship.scene(s,'creek-watch');
  const creekSpot=creekWatch&&location(s,creekWatch.point);
  if(creekSpot)return {id:creekWatch.id,text:creekWatch.text,target:{...creekSpot,neighbor:true}};
@@ -131,6 +138,9 @@ function liveScene(s){
   text:Recruitment.josa(regional.name,'이','가')+' '+Objects.reason(s,regional)+'.',target:{individual:regional.id}};
  const bamboo=bambooActivity(s);
  if(bamboo)return bamboo;
+ const butterfly=PlaceMemories.flowerVisits(s).find(v=>v.age>0);
+ if(butterfly)return {id:'path-flower:'+butterfly.site.seed+':'+(s.worldTick-butterfly.age),
+  text:'풀길 옆 들꽃에 나비가 찾아왔어요.',target:{point:{x:butterfly.site.x,y:butterfly.site.y},trail:true}};
  const sky=World.lakeSky(s);
  if(sky)return {id:sky.id,text:sky.text,target:location(s,sky.point)};
  if(World.lakeOpen(s)&&World.fireflies(s))return {id:'fireflies',text:'물가에서 반딧불이가 반짝이고 있어요.',target:location(s,lakePoint)};
@@ -146,6 +156,7 @@ function liveScene(s){
 
 function historyItem(s,event){
  const {type,text,individual,discovery,tick,region}=event;
+ if(event.snowFigure&&(event.layout!==s.layoutRevision||!World.areaContains(s,event.viewPoint)))return null;
  if(region&&!World.areaOpen(s,region))return null;
  if(!STORIES.has(type)||typeof text!=='string'||!text.trim()||discovery?.startsWith?.('skill-')||Object.hasOwn(World.HABITAT_SIGHTINGS,discovery))return null;
  const p=individual&&s.individuals.find(q=>q.id===individual);

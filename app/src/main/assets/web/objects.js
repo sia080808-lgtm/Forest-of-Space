@@ -606,7 +606,7 @@ function friendRelationships(s,p){
   const pair=records[pairKey(p,friend)];
   if(!pair||!pair.points&&!pair.sporeHost)continue;
   const rank=pair.points+(pair.sporeHost?AFFINITY.close+1:0);
-  const bond={friend,points:pair.points,sharedSpore:!!pair.sporeHost,firstHelp:pair.firstHelp,
+  const bond={friend,sharedPlace:!!pair.walkSpot&&pair.walkSpot.last>pair.walkSpot.first,points:pair.points,sharedSpore:!!pair.sporeHost,firstHelp:pair.firstHelp,
    firstActivity:pair.firstActivity,firstMetAt:pair.firstMetAt,rank,last:pair.last};
   if(!closest||(friend.active===closest.friend.active
     ?rank>closest.rank||rank===closest.rank&&pair.last>closest.last
@@ -3269,6 +3269,9 @@ function validate(s){
     (v.firstHelp!==undefined&&(!v.firstHelp||!Object.hasOwn(FIRST_HELP_MIN,v.firstHelp.kind)||!v.ids.includes(v.firstHelp.by)))||
     (v.sharedWalk!==undefined&&(!World.inside(s,v.sharedWalk,World.HISTORY_BOUNDS)||![1,2].includes(v.sharedWalk.count)||
      !Number.isSafeInteger(v.sharedWalk.tick)||!f(v.sharedWalk.tick,s.worldTick)))||
+    (v.walkSpot!==undefined&&(!World.inside(s,v.walkSpot,World.HISTORY_BOUNDS)||
+     !Number.isSafeInteger(v.walkSpot.first)||v.walkSpot.first<0||!Number.isSafeInteger(v.walkSpot.last)||
+     v.walkSpot.last<v.walkSpot.first||v.walkSpot.last>Math.floor(s.worldTick/dep('environment').DAY_SECONDS)))||
     (v.firstMetAt!==undefined&&(!Number.isSafeInteger(v.firstMetAt)||v.firstMetAt<0||v.firstMetAt>v.last))||
     (v.total!==undefined&&(!Number.isSafeInteger(v.total)||v.total<v.points||v.total<1))||
     (v.firstActivity!==undefined&&(!FIRST_ACTIVITIES.has(v.firstActivity)||v.firstHelp!==undefined))||

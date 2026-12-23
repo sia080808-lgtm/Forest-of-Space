@@ -874,5 +874,90 @@ function lakeSky(c,sky,w,h,fraction,still){
  }
  c.restore();
 }
-return {lakeSky,skyLook,canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,classicGustFrame,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon,waterSun};
+// Layer soft blue snow over the same ground plane as the walkers. Local coordinates
+// are based on the size of one small friend, not the phone's screen resolution.
+function snowBall(c,x,y,r,turn=0,squash=1){
+ c.save();c.translate(x,y);c.rotate(turn);c.scale(r,r*squash);
+ const wash=c.createRadialGradient(-.33,-.48,.09,0,0,1.12);
+ wash.addColorStop(0,'#fffef5');wash.addColorStop(.52,'#f0f4f2');
+ wash.addColorStop(.88,'#c2d1da');wash.addColorStop(1,'#a4b4c4');
+ c.fillStyle=wash;c.strokeStyle='rgba(96,121,140,.45)';c.lineWidth=.067;
+ c.beginPath();c.moveTo(-.94,.32);c.bezierCurveTo(-1.22,-.54,-.51,-1.11,.19,-.97);
+ c.bezierCurveTo(.84,-.89,1.13,-.35,.95,.45);c.bezierCurveTo(.68,1.18,-.73,1.16,-.94,.32);
+ c.fill();c.stroke();
+ for(let i=0;i<11;i++){
+  const angle=i*2.4,d=.17+.065*i;
+  c.fillStyle=i%3?'rgba(133,153,159,.16)':'rgba(255,255,247,.84)';
+  c.beginPath();c.arc(Math.cos(angle)*d,Math.sin(angle)*d,.045+.017*(i%4),0,Math.PI*2);c.fill();
+ }
+ c.restore();
+}
+function snowShadow(c,x,y,r){
+ c.save();c.translate(x,y);c.scale(r*1.42,r*.38);
+ const shade=c.createRadialGradient(0,0,0,0,0,1);
+ shade.addColorStop(0,'rgba(67,87,101,.38)');shade.addColorStop(1,'rgba(77,106,116,0)');
+ c.fillStyle=shade;c.fillRect(-1,-1,2,2);c.restore();
+}
+function snowFigure(c,r,w,h){
+ const k=Math.min(1,r.life/150);
+ c.save();c.translate(r.point.x*w,r.point.y*h);
+ c.globalAlpha*=Math.min(1,k*4);
+ snowShadow(c,0,0,10);
+ c.scale(.86+.14*k,.25+.75*k);
+ c.lineWidth=1.15;c.strokeStyle='#796250';c.lineCap='round';c.lineJoin='round';
+ for(const side of [-1,1]){
+  c.save();c.scale(side,1);c.beginPath();
+  c.moveTo(4,-10);c.lineTo(11,-12);c.lineTo(14,side===1?-17:-14);
+  c.moveTo(11,-12);c.lineTo(14,-11.6);c.stroke();c.restore();
+ }
+ snowBall(c,0,-8,9.25,0,.91);
+ c.save();c.translate(-.7,-20);c.rotate(-.13);
+ snowBall(c,0,0,7.25);
+ c.fillStyle='#494135';
+ for(const x of [-3.5,2.2]){c.beginPath();c.ellipse(x,-.5,.82,1.02,0,0,Math.PI*2);c.fill();}
+ c.fillStyle='#bb7144';c.beginPath();c.moveTo(-.1,.1);c.lineTo(-4,1.5);c.lineTo(-.2,2.3);c.fill();
+ // Two fallen leaves, with the smaller blade just peeking from the back.
+ c.fillStyle='#85915c';c.beginPath();c.moveTo(0,-6);
+ c.quadraticCurveTo(-7,-5,-7.8,-10);c.quadraticCurveTo(-1,-11,0,-6);c.fill();
+ c.fillStyle='#6d7c47';c.beginPath();c.moveTo(-.6,-6);
+ c.quadraticCurveTo(3,-14,9,-11);c.quadraticCurveTo(6,-5,-.6,-6);c.fill();
+ c.strokeStyle='#b9c48b';c.lineWidth=.65;c.beginPath();c.moveTo(0,-6.2);c.lineTo(6,-10);c.stroke();
+ c.restore();c.restore();
+}
+function snowGame(c,r,w,h,t,people,still){
+ const [a,b]=people,home={x:r.point.x*w,y:r.point.y*h};
+ if(!a||r.phase==='pair'&&!b)return;
+ const u=still?.5:Math.min(1,t/2);
+ for(const p of people){
+  const side=b?(p.x<home.x?1:-1):p.face;
+  const x=p.x+side*p.size*.37,y=p.y+1;
+  const k=b?u*u*(3-2*u):0;
+  const first=p===a,radius=first?4+5.25*u:3+4.25*u;
+  const bx=x+(home.x-x)*k+(first?0:14*k);
+  const by=y+(home.y-y)*k;
+  const stack=!first&&!still?Math.max(0,(t-4.2)/.8):0;
+  snowShadow(c,bx,by,radius);
+  snowBall(c,bx-14*stack,by-radius-12.7*stack-10*Math.sin(Math.PI*stack),radius,
+   still?0:side*(b?u*5:t*3),.94);
+ }
+ if(!b||still)return;
+ for(const [from,to,start] of [[a,b,1.92],[b,a,3.04]]){
+  const u=(t-start)/.84;
+  if(u<0||u>=1.32)continue;
+  const x=from.x+(to.x-from.x)*Math.min(1,u);
+  const y=from.y+(to.y-from.y)*Math.min(1,u);
+  if(u<=1){
+   const lift=4*u*(1-u)*(20+Math.min(15,Math.abs(to.x-from.x)*.11));
+   snowShadow(c,x,y,3.6);
+   snowBall(c,x,y-from.size*.35*(1-u)-to.size*.3*u-lift,3.2,u*5);
+  }else{
+   c.save();const age=(u-1)/.32;c.globalAlpha*=1-age;c.fillStyle='#fffff5';
+   for(let i=0;i<7;i++){
+    c.beginPath();c.arc(x+age*11*Math.cos(i*2.4),y-to.size*.3-age*(16-2*i)+age*age*15,1.5-.7*age,0,Math.PI*2);c.fill();
+   }
+   c.restore();
+  }
+ }
+}
+return {snowFigure,snowGame,lakeSky,skyLook,canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,classicGustFrame,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon,waterSun};
 });

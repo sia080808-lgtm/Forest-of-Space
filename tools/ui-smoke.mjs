@@ -2743,6 +2743,31 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(scene.extraLook(friend,friend),null);
  console.log('PASS: pointing while following preserves camera, resolves one walk and respects hits and failed saves');
 }
+{
+ const garden=F.create(Date.now(),5),friend=garden.individuals[0];
+ const admin=require(web+'admin.js');
+ garden.started=true;garden.worldTick=1385;garden.recruitment.nextAttempt=1e5;garden.environment.tutorialDone=true;
+ admin.run(F,garden,'weather','sun');admin.run(F,garden,'stats',friend.id,'full');
+ F.Objects.release(garden,friend,'move');friend.nextObjectChoice=garden.worldTick;
+ friend.hangout={favorite:'rock'};
+ F.Objects.choose(garden,friend,()=>.99,F.Hangouts.offer);
+ importSave(garden);
+ scene.camera.reset();
+ const s=getState(),p=s.individuals[0],prompt=win.document.getElementById('walk-invite');
+ F.step(s);
+ scene.display={[p.id]:p};
+ scene.onWalkInviteFrame();
+ assert.equal(prompt.hidden,false);
+ assert.match(prompt.getAttribute('aria-label'),/리들리/);
+ const before=JSON.stringify(s);
+ click('#walk-invite');
+ assert.equal(prompt.hidden,true);assert.ok(scene.followFrame);
+ assert.equal(JSON.stringify(s),before);
+ assert.match(win.document.querySelector('#select-card .select-head p').textContent,/앞장서서/);
+ click('[data-action="follow-friend"]');scene.onSelect(null,null);scene.onWalkInviteFrame();
+ assert.ok(prompt.hidden&&!scene.followFrame);
+ console.log('PASS: accepting a walk invitation follows a real visit without changing the trip or prompting twice');
+}
 console.log('PASS: decorator-only placement, storage, mirror, copy and save');
 console.log('PASS: grouped settings (theme, climate, no shelter row), admin panel (time, weather, friend slider, reset with dialog, speed), back closes it');
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');

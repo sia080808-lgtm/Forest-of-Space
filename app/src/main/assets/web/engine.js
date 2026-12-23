@@ -43,7 +43,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.186', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.187', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -376,8 +376,9 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  if(held){const p=s.individuals.find(p=>p.id===held);if(!p||(w.wind>=60||W.wind(s,p)>=60||p.B<20)&&!(shelterCarry&&Obj.shelterNeed(s,p)))held=null;}
  const recordMeeting=(activity,a,b,{x,y},place,arrival)=>{
   PlaceMemories.meeting(s,activity,a,b,place,arrival);
+  const memory=activity==='walk'&&Friendship.visitPlace(s,a,b,{x,y});
   if(activity==='walk')Hangouts.rememberCompany(s,a,b,{x,y});
-  event(s,'friendship',Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
+  event(s,'friendship',memory||Friendship.momentText(activity,a,b,true),{activity,individual:a.id,companion:b.id,viewPoint:{x,y}});
  };
  Obj.resources(s);Creatures.step(s,event);
  BambooDecor.collectRain(s,Env.precipitation(s,'rain'));
@@ -639,6 +640,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   });
  });
  Hangouts.observeCompany(s,walkers,event);
+ Friendship.learnStops(s,held,busy,event);
  AfterRain.observePassers(s,walkers,held,busy,visible,puddleOnScreen);
  AfterRain.invite(s,held,busy);
  if(visible)AfterRain.observePuddles(s,active,held,busy,puddleOnScreen);
@@ -704,7 +706,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const invitation=Obj.inviteToShelf(s,walkers,held,busy,shelfInviteOnScreen);
   if(invitation)QuietSocial.markShelfInvitation(invitation,s.worldTick);
  }
- snapTiny(s);PlaceMemories.capture(s,held,visible);
+ snapTiny(s);PlaceMemories.capture(s,held,visible,event,busy,Friendship.snowPartner);
  if(visible)CreekNeighbors.captureMeetings(s,held,(id,a,b)=>{
   const text=PlaceMemories.creekMeeting(s,id,a,b);
   event(s,'favorite-place',text,{individual:a.id,viewPoint:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}});
@@ -725,6 +727,7 @@ function stepWallpaper(s,writable){
  const before=s.worldTick,previous=writable&&s.individuals.map(p=>wallpaperActivity(p,before));
  step(s,{visible:false,shelterCarry:true});
  if(!writable||s.worldTick===before)return s;
+ Friendship.wallpaperStep(s);
  for(const [index,p] of s.individuals.entries()){
   const kind=wallpaperActivity(p,s.worldTick);
   if(!kind||kind===previous[index])continue;
@@ -2131,6 +2134,8 @@ function valid(s){
  if(!s.settings||!['auto','day','night'].includes(s.settings.theme)||['reducedMotion','showName','showLevel','showState','showSpeech'].some(k=>typeof s.settings[k]!=='boolean')||['showFrame','showFriendSpeech'].some(k=>s.settings[k]!==undefined&&typeof s.settings[k]!=='boolean'))throw Error('설정 기록을 확인해 주세요.');
  if(!s.settings.audio||['master','music','environment','effects'].some(k=>!finite(s.settings.audio[k],0,1)))throw Error('소리 설정을 확인해 주세요.');
  if(!s.ledger||['rain','spring','evaporation','outflow','physiology'].some(k=>!finite(s.ledger[k]))||s.ledger.lake!=null&&!finite(s.ledger.lake)||s.ledger.starterWater!=null&&!finite(s.ledger.starterWater)||s.ledger.admin!=null&&!Number.isFinite(s.ledger.admin))throw Error('물 원장이 올바르지 않아요.');
+ if(s.wallpaperMoment!==undefined&&(typeof s.wallpaperMoment!=='string'||s.wallpaperMoment.length>16384))
+  throw Error('바탕화면의 장면 기록을 확인해 주세요.');
  if(s.wallpaperNotes!==undefined&&(!Array.isArray(s.wallpaperNotes)||s.wallpaperNotes.length>3||
   s.wallpaperNotes.some(n=>!n||!Number.isSafeInteger(n.tick)||n.tick<0||n.tick>s.worldTick||
    !Number.isSafeInteger(n.layout)||n.layout<0||typeof n.individual!=='string'||!/^[-A-Za-z0-9_]{1,100}$/.test(n.individual)||

@@ -26,11 +26,84 @@ function momentText(type,a,b,complete=false){
  const {josa}=dep('recruitment');
  return josa(a.name,'과','와')+' '+josa(b.name,'이','가')+' '+moments[type][Number(complete)];
 }
+// Each friendship keeps one actual stop. A second day at the same bend
+// makes it their place. An unconfirmed sample may be replaced after three days.
+const forestDay=s=>Math.floor(s.worldTick/dep('environment').DAY_SECONDS);
+function rememberedStop(pair){
+ if(pair?.walkSpot)return pair.walkSpot;
+ // An earlier save already knows the stop of one completed outing.
+ // The count is not proof that it happened on different days.
+ if(!pair?.sharedWalk)return;
+ const {x,y,tick}=pair.sharedWalk,first=Math.floor(tick/dep('environment').DAY_SECONDS);
+ return {x,y,first,last:first};
+}
+function visitPlace(s,a,b,stop){
+ const O=dep('objects'),S=dep('spatial'),W=dep('world');
+ const pair=s.objects.friendships?.[O.pairKey(a,b)];
+ if(!pair||!W.areaContains(s,stop)||W.inWater(s,stop)||W.inStream(s,stop)||!S.walkable(s,stop,a.id))return;
+ const today=forestDay(s),spot=rememberedStop(pair);
+ if(!spot||spot.first===spot.last&&today-spot.last>3&&S.distance(stop,spot)>.15){
+  pair.walkSpot={x:stop.x,y:stop.y,first:today,last:today};
+  return;
+ }
+ pair.walkSpot=spot;
+ if(today<=spot.last||S.distance(stop,spot)>.15)return;
+ const first=spot.first===spot.last;
+ spot.last=today;
+ const josa=dep('recruitment').josa,names=josa(a.name,'과','와')+' '+b.name;
+ return first?names+' 둘만의 단골 자리가 생겼어요.':josa(names,'이','가')+' 둘만의 자리에 다시 들렀어요.';
+}
+// Reuse a short two-leg outing. Do not book a destination, call another
+// friend away, or initiate another walk. Keep the original plan as fallback.
+function available(s,p){
+ const O=dep('objects');
+ return !p.guideTo&&!p.drinkCycle&&!p.carriedLeaf&&!p.bundleTrip&&!p.hangout?.visit&&
+  (!p.firstLife||p.firstLife.phase==='complete')&&!O.coldCall(s,p)&&
+  !Object.values(O.needs(p,{...p.objectNeeds})).some(Boolean);
+}
+function returnPaths(s,ps,key){
+ const spot=rememberedStop(s.objects.friendships?.[key]);
+ if(!spot||spot.last>=forestDay(s)||!ps.every(p=>available(s,p)))return;
+ const S=dep('spatial'),W=dep('world');
+ if(!W.areaContains(s,spot)||W.inWater(s,spot)||W.inStream(s,spot)||!S.walkable(s,spot,ps[0].id))return;
+ const side=ps[0].x<=ps[1].x?-1:1,half=Math.max(.085,(S.diameter(ps[0])+S.diameter(ps[1]))*.29);
+ const paths=ps.map((p,i)=>{
+  const target={x:spot.x+half*(i?-side:side),y:spot.y};
+  return [midpoint(p,target),target];
+ });
+ if(paths.every((path,i)=>{
+  const p=ps[i],target=path[1],d=S.distance(p,target);
+  return d>=.045&&d<=Math.min(.68,S.gait({...p},s).speed*10)&&W.areaContains(s,target)&&!W.inStream(s,target)&&S.canStepDirectly(s,p,target);
+ })&&validPath(s,ps,paths))return paths;
+}
+// Two ordinary walkers can also learn a place without changing their routes.
+// Check only the first still second after the later arrival.
+function learnStops(s,held,busyIds,event){
+ for(const a of s.individuals){
+  const t=a.stroll;
+  if(t?.together!==2||t.arrivedAt==null||a.id>t.walkMate)continue;
+  const b=s.individuals.find(q=>q.id===t.walkMate),u=b?.stroll;
+  if(u?.walkMate!==a.id||u.together!==2||u.arrivedAt==null||
+     Math.max(t.arrivedAt,u.arrivedAt)!==s.worldTick-1||dep('spatial').distance(a,b)>.30)continue;
+  if(![a,b].every(p=>!busyIds.has(p.id)&&ready(s,p,held)&&available(s,p)&&p.action==='wander'&&
+     !p.objectTask&&p.motion?.tick===s.worldTick&&p.motion.kind==='idle'&&!p.motion.distance&&
+     p.stroll.ordinaryDistance>0&&dep('spatial').distance(p,p.stroll)<.015))continue;
+  const viewPoint=midpoint(a,b),text=visitPlace(s,a,b,viewPoint);
+  if(text)event(s,'favorite-place',text,{individual:a.id,companion:b.id,viewPoint});
+ }
+}
 function scene(s,type){
  for(const a of states.get(s)?.sessions||[]){
   if(type&&a.type!==type)continue;
   if(a.last!==s.worldTick||s.worldTick-a.started<2||a.tree&&a.leg<a.paths[0].length)continue;
   const [first,second]=a.ids.map(id=>s.individuals.find(p=>p.id===id&&p.active&&!p.mounted));
+  if(first&&second&&a.returning){
+   const josa=dep('recruitment').josa;
+   const text=a.leg===2?'둘만의 자리에서 마주 보고 인사해요.':
+    a.waiting?josa(a.waiting===first.id?first.name:second.name,'이','가')+' 먼저 도착해 친구를 기다려요.':
+    josa(first.name,'과','와')+' '+josa(second.name,'이','가')+' 함께 걸었던 곳을 다시 찾아가요.';
+   return {id:'return:'+a.started+':'+a.key,text,point:midpoint(first,second)};
+  }
   if(first&&second)return {id:'friends:'+a.started+':'+a.ids.join(':'),text:momentText(a.type,first,second),point:a.type==='creek-watch'?a.view:midpoint(first,second)};
  }
  if(type)return null;
@@ -69,6 +142,11 @@ function copyForTick(from,to){
 // 1.3.147: a friend on a light errand (just dropping by, nothing the body needs) was counted as busy, so at any moment
 // fewer than one of eight friends could meet anyone. Water, food, shelter and sleep still come first.
 const LIGHT=new Set(['free']);
+// Only a regular two-friend walk can double as snow play, and only with its own partner.
+function snowPartner(s,id){
+ const walk=states.get(s)?.sessions.find(m=>m.type==='walk'&&!m.shelfExit&&!m.returning&&m.ids.includes(id));
+ return walk?.ids.find(q=>q!==id);
+}
 function busy(s,id){return states.get(s)?.sessions.some(a=>a.ids.includes(id))||false;}
 function ready(s,p,held){
  const V=dep('vitals'),E=dep('environment'),W=dep('world');
@@ -267,10 +345,11 @@ function prepare(s,held,rng){
    plansLeft--;
    const meeting=familiar&&!watching?treeMeeting(s,[a,b],st.sessions):null;
    const type=meeting?.type??(watching?'watch':familiar&&O.learnedDance(s,a,b)&&rng(s,'behavior')<.35?'dance':'walk');
-   const paths=meeting?.paths??plan(s,[a,b],type);if(!paths)continue;
+   const returning=type==='walk'&&returnPaths(s,[a,b],key);
+   const paths=meeting?.paths??(returning||plan(s,[a,b],type));if(!paths)continue;
    for(const p of [a,b]){delete p.stroll;delete p.walkPlan;delete p.objectTask;p.action='wander';p.target=null;p.actionSeconds=0;}
    st.sessions.push({ids:[a.id,b.id],key,type,paths,leg:0,started:s.worldTick,last:s.worldTick-1,
-    layout:s.layoutRevision,stalled:0,rest:0,tree:meeting?.tree,
+    layout:s.layoutRevision,stalled:0,rest:0,tree:meeting?.tree,returning:!!returning,
     view:meeting?.view??(type==='watch'?(s.world?.lake?.life||[]).filter(q=>q.kind==='frog').sort((x,y)=>S.distance(a,x)-S.distance(a,y))[0]:null)});
   }
  }
@@ -304,7 +383,7 @@ function tick(s,held,recordMeeting){
  for(const a of [...state(s).sessions]){
   if(a.last===s.worldTick)continue;
   const ps=a.ids.map(id=>s.individuals.find(p=>p.id===id));
-  if(ps.some(p=>!ready(s,p,held))){finish(s,a,false);continue;}
+  if(ps.some(p=>!ready(s,p,held)||a.returning&&!available(s,p))){finish(s,a,false);continue;}
   a.last=s.worldTick;
   const age=s.worldTick-a.started;
   if(a.type==='creek-watch'){
@@ -347,6 +426,15 @@ function tick(s,held,recordMeeting){
   const moving=motions.some(m=>m.distance>0);
   if(moving)a.departed=true;
   ps.forEach((p,i)=>{Object.assign(p.motion,motions[i]);if(motions[i].distance>0)p.energy=Math.max(0,p.energy-1/60);});
+  if(a.returning&&a.leg===1){
+   const one=motions.findIndex(m=>m.arrived),both=motions.every(m=>m.arrived);
+   if(!both&&one>=0){
+    a.waiting=ps[one].id;
+    a.greeter??=a.waiting;
+    a.waitSince??=s.worldTick;
+    if(s.worldTick-a.waitSince>=4){finish(s,a,false);continue;}
+   }else delete a.waiting;
+  }
   if(motions.every(m=>m.arrived)){a.leg++;a.stalled=0;}
   else if(moving)a.stalled=0;
   else if(++a.stalled>=3)finish(s,a,false);
@@ -369,9 +457,60 @@ function pose(s,p){
    conversation:seated&&a.rest>0?shared('shade'):null,text:seated?'느티나무 그늘에서 친구와 수다를 떨어요':'친구와 느티나무 그늘에 가고 있어요'};
   return {type:seated?'watch':'walk',face:seated&&a.view?(a.view.x<p.x?-1:1):0,text:seated?'수양버들 아래서 함께 송사리를 바라봐요':'함께 송사리를 보러 가고 있어요'};
  }
+ if(a.returning){
+  const arrived=a.leg===2,waiting=a.waiting===p.id;
+  const greeter=a.greeter??a.ids[0];
+  const nod=arrived&&a.rest===1?(p.id===greeter?1:2):0;
+  return {type:'walk',face:arrived||waiting?face:0,nod,
+   text:arrived?'둘만의 자리에서 서로 인사해요':waiting?'먼저 도착해 친구를 기다려요':'함께 걸었던 자리로 다시 가요'};
+ }
  const viewFace=a.type==='watch'&&a.view?(a.view.x<p.x?-1:1):0;
  return {type:a.type,face:look?face:viewFace,conversation:a.type==='walk'&&a.departed&&a.leg<a.paths[0].length?shared('walk'):null,text:a.type==='watch'?'놀란 친구를 돌아보고 함께 물가를 보고 있어요':
   a.type==='dance'?'친한 친구와 빙글빙글 춤추고 있어요':'친구를 기다리며 함께 산책하고 있어요'};
 }
-return {pointResponse,visitPoint,offerShelfWalks,prepare,tick,cancel,busy,pose,copyForTick,scene,momentText,dances};
+// A take lives with the transient meeting, never in a half-written game save.
+// A real completion in the same layout can pass one short sequence to the app.
+// The preview has no recorder, and the worker never opens the app's clip store.
+function wallpaperFrame(s,meeting){
+ const people=[],friendship={};
+ for(const id of meeting.ids){
+  const p=s.individuals.find(p=>p.id===id),m=p?.motion,look=p&&pose(s,p);
+  if(!p?.active||!look||m?.tick!==s.worldTick||m.path?.length>12)return;
+  friendship[id]={type:look.type,face:look.face,...(look.nod?{nod:look.nod}:{})};
+  const {x,y,xp,visualStage,energy,mood,damage,burden,B,nutrition,action,wetFilm}=p;
+  const {kind,distance,duration,path,arrived,tick}=m;
+  people.push({id,x,y,xp,visualStage,energy,mood,damage,burden,B,nutrition,action,wetFilm,
+   motion:{kind,distance,duration,arrived,tick,path:path?.map(({x,y})=>({x,y}))}});
+ }
+ const {kind,intensity,wind,wind_dir,transition}=s.weather;
+ return {tick:s.worldTick,people,friendship,weather:{kind,intensity,wind,wind_dir,transition},climate:{...s.climate}};
+}
+function wallpaperStep(s){
+ const st=states.get(s);
+ if(!st)return;
+ const tick=s.worldTick,take=st.wallTake;
+ delete st.wallTake;
+ // At most six actual consecutive seconds, even if the two friends stay together longer.
+ const continued=take?.frames.at(-1).tick===tick-1&&take.layout===s.layoutRevision;
+ if(continued&&take.frames.length>=3&&!st.sessions.some(m=>m.started===take.started&&m.key===take.key)){
+  const [a,b]=take.ids;
+  const event=s.events.find(e=>e.tick===tick&&e.type==='friendship'&&e.activity===take.type&&
+   e.individual===a&&e.companion===b);
+  if(event){
+   const reel=JSON.stringify({createdAt:s.createdAt,deviceId:s.deviceId,layout:take.layout,
+    tick,kind:'wall-'+take.type,eventId:event.id,frames:take.frames});
+   if(reel.length<=16384)s.wallpaperMoment=reel;
+  }
+ }
+ const next=st.sessions.find(m=>!m.shelfExit&&m.last===tick&&tick-m.started>=2&&
+  (m.type==='walk'||m.type==='dance'||m.type==='chat'&&m.leg>=m.paths[0].length));
+ if(!next)return;
+ const frame=wallpaperFrame(s,next);
+ if(!frame)return;
+ const same=continued&&take.started===next.started&&take.key===next.key;
+ // copyForTick shares the previous take. Replace its array instead of extending it in place.
+ st.wallTake={ids:next.ids,type:next.type,key:next.key,started:next.started,layout:s.layoutRevision,
+  frames:same?[...take.frames.slice(-5),frame]:[frame]};
+}
+return {wallpaperStep,snowPartner,pointResponse,visitPoint,visitPlace,learnStops,offerShelfWalks,prepare,tick,cancel,busy,pose,copyForTick,scene,momentText,dances};
 });
