@@ -1322,6 +1322,7 @@ class ForestScene {
  }
  selectAt(point,hit=this.targetAt(point),choices){
   if(choices?.length>1&&this.onOverlap?.(point,choices))return;
+  if(!hit&&this.followFrame&&this.onGroundTap?.(point))return;
   this.onSelect(hit?.kind??null,hit?.id??null);
  }
  targetAt(point,choices){
@@ -7210,8 +7211,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const glance=little?.yoyo!=null?null:firstLook||antLook||
      (hedgehog&&sharedLive&&rest&&!little&&!p.objectTask&&!motion?.hangout&&!s.settings.reducedMotion&&inFrame(pos)&&inFrame(hedgehog)?
       globalThis.ForestRegionalArt?.south?.look(pos,hedgehog,time-hedgeVisit.at):null)||
-     // 1.3.177: 바탕화면을 톡 치면 곁에서 쉬던 친구가 그쪽을 돌아본다(바탕화면 페이지만 이 고리를 건다)
-     (rest&&!little&&this.extraLook?.(p,pos))||null;
+     // 바탕화면에서는 쉬던 친구만, 게임의 따라보기에서는 산책 중인 친구도 잠깐 돌아본다.
+     ((rest||this.followFrame&&strolling)&&!little&&this.extraLook?.(p,pos))||null;
     const meadowSeat=strollPose?.meadow?p.stroll.arrivedAt:
      motion?.quietSeat&&quietKind==='meadow'?motion.quietLook.tick:null;
     if(winter&&paintKind==='rest'&&meadowSeat!=null&&p!==guest&&!carry&&!this.inspector&&!this.editing&&!this.paused&&!this.onRock(pos))

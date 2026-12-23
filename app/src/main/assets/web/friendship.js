@@ -1,6 +1,6 @@
 (function(root,factory){
  const api=factory(n=>typeof module==='object'?require('./'+n+'.js'):root[{
-  objects:'ForestObjects',spatial:'ForestSpace',vitals:'ForestVitals',environment:'ForestEnvironment',world:'ForestWorld',trees:'ForestTrees',recruitment:'ForestRecruitment','creek-neighbors':'ForestCreekNeighbors','after-rain':'ForestAfterRain'
+  traits:'ForestTraits',objects:'ForestObjects',spatial:'ForestSpace',vitals:'ForestVitals',environment:'ForestEnvironment',world:'ForestWorld',trees:'ForestTrees',recruitment:'ForestRecruitment','creek-neighbors':'ForestCreekNeighbors','after-rain':'ForestAfterRain'
  }[n]]);
  if(typeof module==='object')module.exports=api;else root.ForestFriendship=api;
 })(globalThis,function(dep){
@@ -80,6 +80,29 @@ function ready(s,p,held){
   (!p.shelter?.phase||p.shelter.phase==='outside')&&!(p.objectTask&&!LIGHT.has(p.objectTask.reason))&&!p.sleepHere&&!p.restSelf&&
   !p.braceHere&&!(p.settleUntil>=s.worldTick)&&!p.canopyProgress&&
   !s.social.sessions.some(a=>a.ids.includes(p.id));
+}
+// Pointing at the ground while following is an invitation. A look is ephemeral.
+// Only a short straight walk can replace an ordinary stroll. Never count it in walk habits.
+function pointResponse(s,p,q){
+ const W=dep('world'),Space=dep('spatial'),O=dep('objects');
+ if(!ready(s,p)||busy(s,p.id)||s.environment.storm||p.action!=='wander'||p.objectTask||
+    p.guideTo||p.drinkCycle||p.carriedLeaf||p.bundleTrip||p.hangout?.visit||p.firstLife&&p.firstLife.phase!=='complete'||
+    p.motion?.sky||p.stroll?.board||p.stroll?.walkMate||p.stroll?.learnedFrom||
+    p.motion?.quietSeat||p.motion?.passageYield||p.motion?.passageWait||O.crossingActive(s,p.id)||
+    O.coldCall(s,p)||Object.values(O.needs(p,{...p.objectNeeds})).some(Boolean))return null;
+ const d=Space.distance(p,q);
+ if(!(d>=.04&&d<=.6)||!W.areaContains(s,q)||W.inWater(s,q)||W.inStream(s,q)||
+    !Space.walkable(s,q,p.id)||Space.onRock(s,q))return null;
+ const {a,c,e}=dep('traits').persona(p);
+ const reach=(a>0||e>0||c<0) ? .42 : .24;
+ if(a<0||c>0||e<0||d>reach||p.stroll&&p.stroll.ordinaryDistance===undefined||
+    !Space.canStepDirectly(s,p,q))return 'look';
+ return 'walk';
+}
+function visitPoint(s,p,{x,y}){
+ delete p.walkPlan;
+ p.stroll={x,y,since:s.worldTick,deadline:s.worldTick+10,linger:3};
+ p.nextObjectChoice=s.worldTick;
 }
 function finish(s,a,completed,recordMeeting){
  const st=state(s),O=dep('objects'),tookPlace=completed||a.departed;
@@ -347,5 +370,5 @@ function pose(s,p){
  return {type:a.type,face:look?face:viewFace,conversation:a.type==='walk'&&a.departed&&a.leg<a.paths[0].length?shared('walk'):null,text:a.type==='watch'?'놀란 친구를 돌아보고 함께 물가를 보고 있어요':
   a.type==='dance'?'친한 친구와 빙글빙글 춤추고 있어요':'친구를 기다리며 함께 산책하고 있어요'};
 }
-return {offerShelfWalks,prepare,tick,cancel,busy,pose,copyForTick,scene,momentText,dances};
+return {pointResponse,visitPoint,offerShelfWalks,prepare,tick,cancel,busy,pose,copyForTick,scene,momentText,dances};
 });

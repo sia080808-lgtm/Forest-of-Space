@@ -196,11 +196,32 @@ scene.onSunlightGain=gain=>{
  gainMark.style.top=gain.y+'px';
  gainMark.style.opacity=gain.opacity;
 };
-let focusedFriend=null;
+let focusedFriend=null,pointed=null,pointHintUntil=null;
+scene.onGroundTap=point=>{
+ if(!focusedFriend||focusedFriend!==selected||!worldReplayActive()||carry.session||storageFailed)return false;
+ if(pointed&&scene.phase-pointed.at<1.6)return true;
+ const p=state.individuals.find(q=>q.id===focusedFriend);
+ const response=ForestFriendship.pointResponse(state,p,point);
+ if(!response)return true;
+ if(response==='walk'&&!commit(next=>ForestFriendship.visitPoint(next,next.individuals.find(q=>q.id===p.id),point)))return true;
+ scene.destinationMark={point};
+ pointed={point,at:scene.phase,response};
+ showCard();
+ return true;
+};
+scene.extraLook=(p,pos)=>{
+ if(!pointed||focusedFriend!==p.id||state.settings.reducedMotion)return null;
+ const age=scene.phase-pointed.at;
+ if(age<0||age>=1.6)return null;
+ return {kind:'tap',side:Math.sign(pointed.point.x-pos.x),amount:.55*Math.min(1,age/.28,(1.6-age)/.5)};
+};
 function releaseFriendFocus(){
  if(focusedFriend===null)return;
  const following=!!scene.followFrame;
  scene.followFrame=null;
+ if(pointed&&scene.destinationMark?.point===pointed.point)scene.destinationMark=null;
+ pointed=null;
+ if(pointHintUntil!=null)pointHintUntil=0;
  focusedFriend=null;
  scene.camera.setBottomOcclusion(0);
  scene.cameraChanged();
@@ -222,10 +243,11 @@ function syncFollowButton(card=$('select-card')){
   if(cam.bottom!==cover)cam.setBottomOcclusion(cover);
  }
 }
-function toggleFriendFollow(){
+function toggleFriendFollow(byButton=false){
  if(scene.followFrame){releaseFriendFocus();return;}
  const p=state.individuals.find(q=>q.id===selected&&q.active&&!q.mounted);
  if(!p)return;
+ if(byButton&&state.settings.showSpeech)pointHintUntil??=scene.phase+4;
  focusedFriend=p.id;
  const cam=scene.camera;
  const shown={cx:cam.cx,cy:cam.cy,z:cam.z};
@@ -247,7 +269,7 @@ function toggleFriendFollow(){
   }
   cam.follow(point);
  };
- syncFollowButton();
+ showCard();
  start={cx:cam.cx,cy:cam.cy,z:cam.z};
  scene.cameraChanged();
 }
@@ -591,7 +613,7 @@ $('select-card').addEventListener('pointerup',e=>{
  if(!carry.pointers.size&&button.contains(e.target)&&Math.hypot(e.clientX-x,e.clientY-y)<=8){
   // The card moves under the finger; ignore any follow-up click retargeted to the world.
   carry.consume(e);
-  toggleFriendFollow();
+  toggleFriendFollow(true);
  }
 });
 $('cancel-carry').onclick=()=>carry.cancel();
@@ -940,15 +962,22 @@ function showCard(){if(editor)return;updateToday();const card=$('select-card');i
   const p=state.individuals.find(x=>x.id===selected);
   if(!p){closeCard();return;}
   const key=p.id+'|'+p.name+'|'+state.settings.showState;
+  let activity=actionReason(p);
+  if(scene.followFrame&&p.id===focusedFriend&&!p.motion?.sky){
+   if(!pointed&&scene.phase<pointHintUntil)activity='산책할 때 가까운 빈 땅을 톡 눌러 보세요.';
+   else if(pointed?.response==='look'&&scene.phase-pointed.at<1.6)activity='가리킨 곳을 바라봐요.';
+   else if(pointed?.response==='walk'&&p.stroll?.x===pointed.point.x&&p.stroll.y===pointed.point.y)
+    activity=p.stroll.arrivedAt==null?'가리킨 곳으로 걸어가요.':'가리킨 곳을 둘러봐요.';
+  }
   if(card.dataset.key===key){
    card.querySelector('.badge').textContent='Lv.'+F.level(p);
-   card.querySelector('.select-head p').textContent=actionReason(p)+leafNote(p);
+   card.querySelector('.select-head p').textContent=activity+leafNote(p);
    refreshStats(card,p);
   }else{
    card.dataset.key=key;
    card.innerHTML='<div class="select-head follow-head"><img class="portrait" src="'+portrait(p.species)+'" alt="">'+
     '<div class="follow-title"><h2><span class="follow-name">'+escape(p.name)+'</span> <span class="badge">Lv.'+F.level(p)+'</span></h2>'+
-    '<p>'+actionReason(p)+escape(leafNote(p))+'</p></div><div class="follow-actions">'+
+    '<p>'+activity+escape(leafNote(p))+'</p></div><div class="follow-actions">'+
     '<button class="follow-toggle" data-action="follow-friend" aria-pressed="false" aria-label="따라보기">'+
     '<span class="follow-content"><span class="follow-target" aria-hidden="true"></span><span class="follow-text">따라보기</span></span></button>'+
     '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+icon('close')+'</button></div></div>'+
@@ -4655,7 +4684,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='fold-editor'){$('editor').classList.toggle('folded');renderEditor();syncEditorViewport();return;}
  if(a==='move-pet'){const id=b.dataset.id;carry.begin(id);return;}
  if(a==='follow-friend'){
-  if(e.pointerType!=='touch'&&!e.sourceCapabilities?.firesTouchEvents)toggleFriendFollow();
+  if(e.pointerType!=='touch'&&!e.sourceCapabilities?.firesTouchEvents)toggleFriendFollow(true);
   return;
  }
  if(a==='close-card')closeCard();
