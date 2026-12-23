@@ -515,6 +515,21 @@ public final class MainActivity extends Activity {
                 }
             } });
         }
+        /** Leave the choice of replacement and home/lock screens to Android. */
+        @JavascriptInterface public void wallpaperPicker() {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                try {
+                    startActivity(new Intent(Intent.ACTION_SET_WALLPAPER));
+                } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+                        Toast.makeText(MainActivity.this, "설정에서 ‘배경화면’을 찾아 다른 배경을 선택해 주세요.", Toast.LENGTH_LONG).show();
+                    } catch (android.content.ActivityNotFoundException | SecurityException blocked) {
+                        message("휴대폰 설정에서 배경화면을 다른 사진으로 바꿔 주세요.");
+                    }
+                }
+            } });
+        }
         @JavascriptInterface public void theme(final boolean dark) {
             runOnUiThread(new Runnable() { @Override public void run() {
                 getWindow().setStatusBarColor(Color.parseColor(dark ? "#232A27" : "#F7F4EC"));

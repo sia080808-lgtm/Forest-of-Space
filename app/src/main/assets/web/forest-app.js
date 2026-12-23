@@ -1614,6 +1614,7 @@ function settingsPage(page){
 
  const I={tag:'<path d="M4 12V5h7l9 9-7 7z"/><circle cx="8" cy="8.5" r="1.3"/>',star:'<path d="m12 4 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8 7.4 18.3l.9-5.2L4.5 9.5l5.2-.7z"/>',card:'<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/>',chat:'<path d="M5 6h14v9H10l-4 3v-3H5z"/>',fern:'<path d="M12 21V5M12 8l-4-2M12 11l-5-2M12 14l-5-1M12 8l4-2M12 11l5-2M12 14l5-1"/>',wave:'<path d="M3 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0"/>',vol:'<path d="M5 10h3l4-3v10l-4-3H5z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',music:'<path d="M9 17V6l10-2v11"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="15" r="2"/>',leaf:'<path d="M5 19c0-8 6-13 14-13 0 8-5 14-13 14M5 19l7-7"/>',spark:'<path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M7 17l2-2M15 9l2-2"/>',chev:'<path d="m9 6 6 6-6 6"/>',up:'<path d="M12 16V5M8 9l4-4 4 4M5 15v4h14v-4"/>',down:'<path d="M12 5v11M8 12l4 4 4-4M5 15v4h14v-4"/>',undo:'<path d="M8 8H4V4M4.5 8a8 8 0 1 1-.5 6"/>',tool:icons.tool,info:'<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.5"/>'};
  Object.assign(I,{
+  power:'<path d="M12 3v9M6.7 5.9a8.3 8.3 0 1 0 10.6 0"/>',
   screen:'<rect x="3" y="4" width="18" height="13" rx="3"/><path d="M8 21h8m-4-4v4"/>',
   sound:I.vol,wall:'<rect x="4" y="2" width="16" height="20" rx="3"/><path d="m4 16 5-5 4 4 3-3 4 4"/><circle cx="14.5" cy="7.5" r="1.5"/>',
   climate:'<path d="M5 14a5 5 0 1 1 9-5M8 3V1M3 6 1.5 4.5M3 10H1M13 4l1.5-1.5"/><path d="M8 20a3.5 3.5 0 0 1 0-7 5 5 0 0 1 9.7 0 3.5 3.5 0 1 1 .3 7Z"/>',
@@ -1664,7 +1665,7 @@ function settingsPage(page){
    break;
   }
   case 'wall':
-   body=wallCard(link,ic);
+   body=wallCard(link,ic,group);
    break;
   case 'climate':{
    const blurb={season:'계절이 바뀔 때마다 기후가 새로 정해져요',C01:'비가 자주 오고 여름에는 장마가 찾아와요',C02:'사계절이 고르고 겨울에는 추워요',C03:'안개가 잦고 겨울이 매우 추워요',C04:'여름에는 건조하고 겨울에는 따뜻해요'};
@@ -3809,20 +3810,24 @@ function wallWrite(cfg){
  }catch{notice('바탕화면 구도를 저장하지 못했어요.');return false;}
 }
 const wallFriends=()=>state.individuals.filter(p=>p.active&&!p.mounted);
-function wallCard(link,ic){
+function wallCard(link,ic,group){
  if(!native?.wallpaper)return '';
  const cfg=wallRead(),friends=wallFriends(),who=friends.find(p=>p.id===cfg.friend);
  const mode=cfg.mode==='friend'&&!who?'auto':cfg.mode;
  const place=cfg.cx!=null?F.World.REGION_NAMES[F.World.regionAt(state,{x:cfg.cx,y:cfg.cy})]||'숲':'';
  const now=mode==='spot'?'고른 자리('+place+')를 그대로 비춰요.':mode==='friend'?escape(who.name)+'의 뒤를 천천히 따라가요.':'친구들이 모여 있는 곳을 천천히 따라가요.';
- return '<h3 class="st-cap">바탕화면 구도</h3><div class="st-card"><div class="st-seg" role="radiogroup" aria-label="바탕화면 구도">'
+ const apply=link('leaf','바탕화면으로 쓰기','바탕화면이 보이는 동안에도 숲의 시간이 흘러요','wallpaper');
+ const off=native.wallpaperPicker?link('power','숲 바탕화면 끄기',
+  '휴대폰에서 다른 배경을 선택해 주세요. 잠금화면에도 숲을 쓴다면 함께 바꿔 주세요.','wall-off'):'';
+ return group('적용과 해제',apply+off)
+  +group('바탕화면 구도','<div class="st-seg" role="radiogroup" aria-label="바탕화면 구도">'
   +[['auto','친구들 따라'],['spot','고른 자리'],['friend','한 친구']].map(([v,n])=>'<button role="radio" aria-checked="'+(mode===v)+'" class="'+(mode===v?'on':'')+'" data-action="wall-mode" data-v="'+v+'">'+n+'</button>').join('')+'</div>'
   +'<p class="st-now">'+now+'</p>'
   +(mode==='friend'?'<div class="chips st-chips" role="radiogroup" aria-label="따라갈 친구">'+friends.map(p=>'<button class="chip'+(p.id===cfg.friend?' active':'')+'" role="radio" aria-checked="'+(p.id===cfg.friend)+'" data-action="wall-friend" data-id="'+escape(p.id)+'">'+escape(p.name)+'</button>').join('')+'</div>':'')
   +link('fern','자리와 크기 고르기','화면을 옮기고 두 손가락으로 크기를 맞춰요','wall-frame')
   +'<button class="st-it st-option" role="switch" aria-label="바탕화면 선명하게 그리기" aria-checked="'+!!cfg.sharp+'" data-action="wall-sharp">'
   +'<span class="st-ico">'+ic('spark')+'</span><span class="st-tx">선명하게 그리기<small>끄면 조금 흐리지만 더 부드럽게 움직여요</small></span><span class="st-knob" aria-hidden="true"></span></button>'
-  +link('leaf','바탕화면으로 쓰기','바탕화면이 보이는 동안에도 숲의 시간이 흘러요','wallpaper')+'</div>';
+  );
 }
 function wallMode(mode){
  const cfg=wallRead();
@@ -4871,6 +4876,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='import'){if(native)native.importBackup();else $('import-file').click();}
  if(a==='restore-last'){try{const text=archiveRead();if(text)offerImport(text);else notice('아직 안전 백업이 없어요.');}catch{notice('최근 백업을 읽지 못했어요.');}}
  if(a==='wallpaper'){native?.wallpaper?.();return;}
+ if(a==='wall-off'){native?.wallpaperPicker?.();return;}
  if(a==='wall-mode'){wallMode(b.dataset.v);return;}
  if(a==='wall-friend'){wallFriend(b.dataset.id);return;}
  if(a==='wall-sharp'){wallSharp();return;}

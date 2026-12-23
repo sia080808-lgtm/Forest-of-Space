@@ -25,7 +25,11 @@ function step(){
     text=JSON.stringify(state);
    }
    // The live page also needs the JSON for Android. Send it once, without a second deep clone.
-   postMessage(writable?{t:'state',gen,text}:{t:'state',gen,state});
+   const frame=writable?{t:'state',gen,text}:{t:'state',gen,state};
+   // The puddle scene lives in a WeakMap, not in the save or structured clone.
+   const rain=self.ForestAfterRain?.live(state);
+   if(rain)frame.rain={...rain,pet:rain.pet.id,companion:rain.companion?.id??null};
+   postMessage(frame);
   }catch{state=null;postMessage({t:'broken'});}
  }
 }

@@ -469,3 +469,58 @@ test('워커 오류와 앱 복귀가 겹쳐도 다음 인계에서 멈추지 않
  w.native.__stamp='live:9';w.pass(250);
  a.equal(w.worker.sent.at(-1).on,true);a.equal(w.running(),false);
 });
+
+test('바탕화면 워커의 웅덩이 물장구와 친구의 답은 그 틱의 화면에만 이어지고 진행 저장에는 섞이지 않는다',()=>{
+ globalThis.RidleyNative={};
+ const F=require(path.join(web,'engine')),R=require(path.join(web,'after-rain'));
+ const s=F.create(0,16);s.started=true;s.worldTick=8650;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
+ Object.assign(s.weather,{kind:'rain',remaining:25,wind:12,intensity:62,transition:0,rainEpoch:1});
+ F.advance(s,33,{visible:false});
+ const pool=R.rainPool(s,F.Objects.patch(s,'rock')),p=s.individuals[0];
+ F.Objects.release(s,p,'interrupt');delete p.stroll;delete p.sleepHere;p.wetRecovery=false;
+ const other={...F.clone(p),id:'rain-friend',name:'봉봉',species:'bonbon'};s.individuals.push(other);
+ for(const [q,dx] of [[p,-.112],[other,.126]]){
+  Object.assign(q,{x:pool.point.x+dx,y:pool.point.y+.017,B:56,nutrition:67,energy:83,mood:82,
+   nextObjectChoice:s.worldTick+25,action:'wander',target:null,drinkCycle:false,shelter:{phase:'outside',since:s.worldTick}});
+  delete q.objectNeeds;
+ }
+ F.pause(s,Date.now());
+ for(const stamp of ['live:1','preview:1']){
+  const w=boot(JSON.stringify(s),{stamp,worker:true});
+  let now=0,tick,frame,published=null,reply=null;
+  w.native.publish=(st,text)=>{published=text;return true;};
+  const self={Forest:F,ForestAfterRain:R,importScripts(){},performance:{now:()=>now},postMessage:m=>{frame=structuredClone(m);},
+   setInterval:fn=>{tick=fn;return 1;},clearInterval(){}};
+  self.self=self;vm.runInNewContext(fs.readFileSync(path.join(web,'wallpaper-sim.js'),'utf8'),self);
+  const send=data=>self.onmessage({data:structuredClone(data)});
+  send(w.worker.sent[0]);w.worker.onmessage({data:frame});
+  send(w.worker.sent[1]);send(w.worker.sent[2]);
+  for(let i=0;i<9;i++){
+   now+=1000;tick();a.equal(frame.t,'state');
+   w.worker.onmessage({data:frame});
+   const current=w.api.state(),play=w.api.scene.wallpaperRain(current);
+   a.equal(current.worldTick,s.worldTick+i+1);
+   a.equal(published,stamp.startsWith('live:')?frame.text:null);
+   a.equal('rain' in current,false);a.equal(R.live(current),null);
+   if(!frame.rain){a.equal(play,null);continue;}
+   a.equal(play.pet,current.individuals.find(q=>q.id===frame.rain.pet));
+   a.equal(play.companion,current.individuals.find(q=>q.id===frame.rain.companion));
+   a.equal(play.pool.point.x,pool.point.x);
+   a.equal(w.api.scene.wallpaperRain({...current}),null);
+   if(play.replyAt===current.worldTick)reply=frame;
+  }
+  a.ok(reply,stamp);
+  w.worker.onmessage({data:reply});
+  a.equal(w.api.scene.wallpaperRain(w.api.state()),null,'늦게 온 답이 끝난 장면을 되살리지 않는다');
+ }
+});
+
+test('숲 바탕화면 끄기는 시스템 선택기를 열고 홈이나 잠금 배경을 임의로 지우지 않는다',()=>{
+ const main=fs.readFileSync(path.join(java,'MainActivity.java'),'utf8');
+ const bridge=main.match(/@JavascriptInterface public void wallpaperPicker\(\) \{([\s\S]+?)\n        \}/)?.[1];
+ a.ok(bridge);
+ a.match(bridge,/runOnUiThread/);
+ a.match(bridge,/new Intent\(Intent\.ACTION_SET_WALLPAPER\)/);
+ a.match(bridge,/Settings\.ACTION_SETTINGS/);
+ a.doesNotMatch(bridge,/\.clear\(|\.setBitmap\(|SAVE_QUEUE|leaveForest\(|publishWallpaper\(/);
+});
