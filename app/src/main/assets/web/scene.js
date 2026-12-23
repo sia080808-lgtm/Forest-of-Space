@@ -159,6 +159,7 @@ const RAIN_GESTURES={
 };
 const rainGesture=p=>RAIN_GESTURES[p.species]??RAIN_GESTURES.ridley;
 const dialogueRest=p=>(p.stroll?.view||p.stroll?.cool)&&p.stroll.arrivedAt!=null||p.motion?.hangout;
+const rainPoolDrying=(s,rain=Forest.Environment.precipitation(s,'rain'))=>s.weather.kind==='rain'?0:1-Math.min(1,rain/.22);
 const rainBankY=(foot,y,high)=>y+Math.max(-high*.54,Math.min(high*.54,foot-y));
 function rainStep(age,beats,strength){
  for(const [beat,side] of beats){
@@ -1599,7 +1600,7 @@ class ForestScene {
  onRock(pos,id){return Forest.Space.obstacles(this.state()).some(t=>t.type==='rock'&&(!id||t.id===id)&&((pos.x-t.x)/t.rx)**2+((pos.y-t.y)/t.ry)**2<1);}
  rainPuddle(pool,reflection){
   const c=this.ctx,s=this.state(),x=pool.point.x*this.w,y=pool.point.y*this.h;
-  const rain=Forest.Environment.precipitation(s,'rain'),drying=s.weather.kind==='rain'?0:1-Math.min(1,rain/.22);
+  const rain=Forest.Environment.precipitation(s,'rain'),drying=rainPoolDrying(s,rain);
   const {level,wide,high,edge,water}=ForestSurfaces.rainPoolPaint(pool,this.w,drying);
   const depth=Math.min(1,Math.max(level,pool.amount/1.35)),seed=pool.point.x*7+pool.point.y*3;
   ForestSurfaces.wash(c,x,y,wide*1.08,high*1.12,'133,126,104',.075*Math.sqrt(level)*edge,seed);
@@ -3019,58 +3020,65 @@ class ForestScene {
   }
   c.restore();
  }
- rainSplash(pos,size,age,reduced,beats,pool,bank,passing=false,spring,style=DEFAULT_WATER_GESTURE){
-  const c=this.ctx,footX=pos.x*this.w,y=pos.y*this.h;
-  const shape=pool&&ForestSurfaces.rainPoolSize(pool,this.w);
-  const py=pool?pool.point.y*this.h:y,px=pool?pool.point.x*this.w:footX;
-  const contact=foot=>rainContact(pos,size,foot,pool,bank,this.w,this.h,passing,spring);
+ rainSplash(pos,size,age,reduced,beats,pool,bank,passing=false,spring,style=DEFAULT_WATER_GESTURE,layer){
+  if(!beats.length||age<0||spring?.frozen||reduced&&layer==='spray')return;
+  if(!reduced&&!beats.some(([beat])=>age>=beat&&age-beat<(layer==='spray'?.64:1.28)))return;
+  const c=this.ctx,w=this.w,h=this.h;
+  const shape=pool&&ForestSurfaces.rainPoolPaint(pool,w,rainPoolDrying(this.state()));
+  if(shape&&!(shape.water>0)||spring&&!(spring.level>0))return;
   const clip=()=>{
    if(spring){
-    c.save();c.translate(spring.cx,spring.cy);c.scale(spring.g,spring.g);
-    ForestSurfaces.basin(c,0,0,spring.level);c.restore();c.clip();
-    return;
+    const transform=c.getTransform();
+    c.translate(spring.cx,spring.cy);c.scale(spring.flip?-spring.g:spring.g,spring.g);
+    ForestSurfaces.basin(c,0,0,1);c.clip();
+    if(spring.level<1){ForestSurfaces.basin(c,0,0,spring.level);c.clip();}
+    c.setTransform(transform);
+   }else if(shape){
+    c.save();c.translate(pool.point.x*w,pool.point.y*h);c.scale(shape.wide,shape.high);
+    ForestSurfaces.outline(c,0,0,1,1,pool.point.x*7+pool.point.y*3);c.restore();c.clip();
    }
-   if(!shape)return;
-   c.save();c.translate(px,py);c.scale(shape.wide,shape.high);
-   ForestSurfaces.outline(c,0,0,1,1,pool.point.x*7+pool.point.y*3);c.restore();c.clip();
   };
-  c.save();c.lineWidth=1.05;c.strokeStyle='#edf5ef';
-  if(reduced){
-   const at=contact(beats[0][1]);clip();c.globalAlpha=.73;c.beginPath();c.ellipse(at.x,at.y,8,2.5,0,0,Math.PI*2);c.stroke();c.restore();return;
-  }
-  for(const [beat,foot] of beats){
-   const t=age-beat;
-   if(t<0||t>1.35)continue;
-   const {x,y:contactY}=contact(foot);
-   const first=beat===beats[0][0];
-   const scale=(passing?.80:spring?.81:1)*style.ring;
+  const contact=side=>rainContact(pos,size,side,pool,bank,w,h,passing,spring);
+  const volume=passing?.46:(.44+.59*style.drop)*(spring?1:.86);
+  const spread=style.ring*(passing?.55:spring?1.02:.83);
+  const paint=front=>{
+   for(const [beat,side] of beats){
+    const t=age-beat;
+    if(t<0||t>=1.28||front&&t>.64)continue;
+    const at=contact(side),seed=beat*19+side*7+(spring?.cycle??0)*11;
+    // The spray can clear the edge. Keep the large drops over water when
+    // the dip is at the near bank or the spring is low.
+    const space=spring?spring.g*(.55+.45*Math.sqrt(spring.level))*26+side*(spring.cx+(spring.flip?-5:5)*spring.g-at.x):
+     shape?shape.wide+side*(pool.point.x*w-at.x):20;
+    const reach=Math.min(volume*1.13,Math.max(.12,space/25));
+    ForestSurfaces.splashBeat(c,at,side,t,volume,spread,reach,seed,passing,front);
+   }
+  };
+  c.save();
+  if(shape)c.globalAlpha*=shape.water;
+  if(layer!=='spray'){
    c.save();clip();
-   for(const delay of [0,.18]){
-    const progress=(t-delay)/1.05;
-    if(progress<0||progress>1)continue;
-    c.beginPath();
-    const spread=1-(1-progress)**1.55;
-    c.ellipse(x,contactY,scale*(2.8+19*spread),scale*(.95+5.5*spread),0,0,Math.PI*2);
-    if(first&&delay===0){
-     c.strokeStyle='#54797a';c.lineWidth=1.8;c.globalAlpha=.48*(1-progress);c.stroke();
-    }
-    c.strokeStyle='#edf5ef';c.lineWidth=first&&delay===0?1.5:1.05;
-    c.globalAlpha=.90*(1-progress);c.stroke();
-   }
+   if(reduced){
+    const {x,y}=contact(beats[0][1]);
+    ForestSurfaces.waveStroke(c,x,y,6.4,1.95,.54,.64,.04);
+   }else paint(false);
    c.restore();
-   if(t<.12){
-    const flare=1-t/.12;
-    c.globalAlpha=.47*flare;c.fillStyle='#eaf2e8';c.beginPath();c.ellipse(x,contactY,3.3+3*(1-flare),1.1,0,0,Math.PI*2);c.fill();
+  }
+  if(!reduced&&layer!=='surface'){
+   if(!passing){
+    for(const [beat,side] of beats){
+     const t=age-beat;
+     if(t<0||t>.33)continue;
+     const {x,y}=contact(side);
+     c.save();clip();
+     const dip=Math.min(1,t/.04)*(1-t/.33)**2,span=Math.min(6,size*.12);
+     // Tint the bottom of the planted foot, leaving its joint and silhouette intact.
+     ForestSurfaces.wash(c,x,y,span,3.2,'97,174,182',.86*dip,beat);
+     ForestSurfaces.waveStroke(c,x,y-.73,span,1.18,.54,.76*dip,.14*side);
+     c.restore();
+    }
    }
-   c.fillStyle='#87b5b7';
-   const drafts=[[1,14,8,0,.41],[-1,8,6,.016,.33],[1,9,12,.027,.48],[1,19,5,.053,.35]];
-   for(const [side,spread,height,delay,flight] of drafts){
-    const u=(t-delay)/flight;
-    if(u<0||u>1)continue;
-    const dx=foot*side*scale*(1+u*spread)*style.drop,dy=style.drop*4*u*(1-u)*height;
-    c.globalAlpha=.86*(1-.57*u);
-    c.beginPath();c.ellipse(x+dx,contactY-dy,scale*(.94-.38*u),scale*(1.42-.68*u),foot*side*.42,0,Math.PI*2);c.fill();
-   }
+   paint(true);
   }
   c.restore();
  }
@@ -7293,17 +7301,19 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const water=kind==='splash'&&!lead&&!reply&&Forest.Objects.kindOf(springId)==='spring'?
      Forest.Objects.patch(s,springId):null;
     const scale=water?Forest.Objects.scale(s,springId):0;
-    const springPlay=water&&water.water>0?{cx:water.x*w+4*scale,cy:water.y*h+5*scale,g:scale,
+    const springTime=water?s.worldTick-(p.objectTask.splashAt??p.objectTask.since??s.worldTick)+fraction:0;
+    const springPlay=water&&water.water>0?{cx:water.x*w+(water.flip?-4:4)*scale,cy:water.y*h+5*scale,g:scale,
+     flip:!!water.flip,frozen:seasonAmount(cal,'winter')>=.98,cycle:Math.floor(springTime/SPRING_PLAY_SECONDS),
      level:Math.min(1,water.water/(water.capacity||Forest.Objects.capacity(s,springId)))}:null;
     const splashAge=lead?s.worldTick-rainScene.started+fraction:reply?s.worldTick-rainScene.replyAt+fraction:
-     springPlay?(s.worldTick-(p.objectTask.splashAt??p.objectTask.since??s.worldTick)+fraction)%SPRING_PLAY_SECONDS:null;
+     springPlay?springTime%SPRING_PLAY_SECONDS:null;
     const bank=reply?rainScene.replySide:lead?rainScene.leadBank:0;
     const gesture=rainGesture(p),waterStyle=waterGesture(p);
     const beats=springPlay?waterStyle.spring:bank?[[gesture.tap,-bank]]:waterStyle.rain;
     if(lead&&rainScene.bankedLead)beats.push([1.45,-bank]);
     const singleTap=rainScene?.paired||rainScene?.local;
     const tapping=splashAge!==null&&(springPlay?splashAge<2.12:lead&&!singleTap||splashAge<1.03);
-    const footfall=tapping&&!s.settings.reducedMotion?rainStep(splashAge,beats,gesture.step):null;
+    const footfall=tapping&&!springPlay?.frozen&&!s.settings.reducedMotion?rainStep(splashAge,beats,gesture.step):null;
     const splashPool=springPlay?null:rainScene?.pool;
     if(footfall)footfall.contact=rainContact(pos,this.petSize(p),footfall.side,splashPool,bank,w,h,false,springPlay);
     const paintKind=iceHold||tapping||lead&&singleTap&&!tapping?'idle':
@@ -7515,6 +7525,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      if(firstPhoto)(this.habitatFrames??=[]).push({id:Forest.World.FIRST_PHOTO,location:pos,screen});
     }
    }
+   const showSplash=!carry&&splashAge!==null&&!springPlay?.frozen&&
+    (!s.settings.reducedMotion||tapping&&(!singleTap||splashAge>=.30));
+   if(showSplash)this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion,beats,splashPool,bank,false,springPlay,waterStyle,'surface');
    if(!carry&&nook)this.nookClip(nook,nookTuck);
    if(!carry&&!this.recording&&!firstPhoto&&this.selected===p.id)this.selectionRing(p,pos,phase);
     if(!carry){
@@ -7542,7 +7555,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(snowShed)this.shakeSnow(s,paintPos,p,fraction);
     if(nook){this.pickClip=null;this.ctx.restore();}
      this.interaction(p,pos,paintKind,phase,tapping||lead&&singleTap||!!springPlay);
-     if(splashAge!==null&&(!s.settings.reducedMotion||tapping&&(!singleTap||splashAge>=.30)))this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion,beats,splashPool,bank,false,springPlay,waterStyle);
+     if(showSplash&&!s.settings.reducedMotion)this.rainSplash(pos,this.petSize(p),splashAge,false,beats,splashPool,bank,false,springPlay,waterStyle,'spray');
      if(shakeAge!==null)this.shakeRain(pos,p,shakeAge);
     if(p.species==='madi'&&p.skill?.k==='climate'&&p.skill.phase==='do')this.madiHelp(p,pos,fraction);
     this.shelterFront(p,pos);
@@ -7556,7 +7569,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(p.objectContact?.tick===s.worldTick&&!this.inspector)this.onMarker?.(p.objectContact.id,p.objectContact.cue,p.id);
     if(this.drinkContact(p)&&motion.water>0&&!motion.springSnow){
      if(springPlay&&splashAge>=2.37&&splashAge<2.85){
-      const cycle=Math.floor((s.worldTick-(p.objectTask.splashAt??p.objectTask.since??s.worldTick)+fraction)/SPRING_PLAY_SECONDS);
+      const cycle=springPlay.cycle;
       this.onMarker?.('spring-sip:'+p.id+':'+(p.objectTask.serial??p.objectTask.since)+':'+cycle,'drink',p.id);
      }else if(!springPlay&&fraction>=Math.max(.55,motion.duration||0))this.onMarker?.(motion.contact||id+':water','drink',p.id);
     }

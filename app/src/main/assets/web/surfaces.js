@@ -110,5 +110,130 @@ function rainPoolPaint(pool,w,amountDrying){
  return {wide:wide*scale,high:high*scale,water,edge,level};
 }
 const RAIN_POOL_PAINT_MIN=.025;
-return {outline,wash,ground,basin,spring,puddle,rain,drops,rainPoolSize,rainPoolPaint,RAIN_POOL_PAINT_MIN,shadeSway};
+// The light lip and the shadow travel together. Taper the ends of each brush
+// stroke instead of drawing a uniform closed line round the foot.
+function waveStroke(c,x,y,r,ry,width,alpha,sway){
+ c.save();c.translate(x,y);c.scale(r,ry);
+ const edge=width/ry;
+ c.globalAlpha*=alpha;
+ c.fillStyle='#335f68a6';
+ c.beginPath();
+ c.moveTo(-1,.08);c.bezierCurveTo(-.75,1.38+sway,.62,1.37-sway,1,.06);
+ c.bezierCurveTo(.60,1.37-sway+edge*.65,-.76,1.38+sway+edge*.88,-1,.08);c.fill();
+ c.fillStyle='#fafff5ef';
+ c.beginPath();
+ c.moveTo(-1,.06);c.bezierCurveTo(-.76,1.18+sway,.18,1.27,.69,.69-sway);
+ c.bezierCurveTo(.14,1.27-edge*.74,-.76,1.18+sway-edge*1.06,-1,.06);
+ c.moveTo(.73,.65-sway);c.quadraticCurveTo(1.16,.08,.91,-.43);
+ c.quadraticCurveTo(1.16-edge*.41,.08-edge*.24,.73,.65-sway);
+ c.moveTo(-.95,-.23);c.bezierCurveTo(-.70,-1.15-sway,.17,-1.23,.74,-.62);
+ c.bezierCurveTo(.17,-1.23+edge*.86,-.70,-1.15-sway+edge*.63,-.95,-.23);
+ c.fill();c.restore();
+}
+// The short-lived sheet folds outwards, thins and collapses at the toes.
+// Only the airborne part can rise above the shoreline.
+function splashFan(c,x,y,side,t,k,seed){
+ const age=t/.34;
+ if(age<=0||age>=1)return;
+ const rise=4*age*(1-age),lift=rise*(1.34-.78*age)*(.95+.18*hash(seed));
+ c.save();c.translate(x,y);c.scale(side*k*(.56+.67*age),k*lift);
+ c.transform(1,0,(.34-age)*.37,1,0,0);
+ c.globalAlpha*=Math.min(1,rise*1.8)*(1-age*.56);
+ const g=c.createLinearGradient(0,-7,0,1.3);
+ g.addColorStop(0,'#f9fffa');g.addColorStop(.40,'#ceefecdc');
+ g.addColorStop(.76,'#85bec4be');g.addColorStop(1,'#79a8a24d');
+ c.beginPath();c.moveTo(-4,.2);
+ c.bezierCurveTo(-1.8,-.33,-3,-2.4,-2.6,-3.2);
+ c.bezierCurveTo(-2.2,-3.85,-1.1,-1.1,.12,-1.6);
+ c.bezierCurveTo(1.42,-2.1,.48,-5,1.7,-5.23);
+ c.bezierCurveTo(2.46,-5.4,2.1,-3.18,3.25,-3.27);
+ c.bezierCurveTo(5.37,-3.51,5.68,-7.96,7.02,-7.66);
+ c.bezierCurveTo(8.26,-7.32,5.14,-3.35,6.48,-3.28);
+ c.bezierCurveTo(7.46,-3.24,10.55,-5.69,10.68,-4.92);
+ c.bezierCurveTo(10.95,-3.87,7.62,-3.58,7.9,-1.72);
+ c.quadraticCurveTo(8.14,-.35,11.25,.35);
+ c.bezierCurveTo(6.66,1.66,-1,1.8,-4,.2);
+ c.fillStyle=g;c.fill();
+ c.strokeStyle='#f4ffff96';c.lineWidth=.29;c.stroke();
+ c.fillStyle='#ffffffd9';c.beginPath();
+ c.moveTo(.1,.08);c.quadraticCurveTo(3.3,-.2,6.39,-5.95);
+ c.quadraticCurveTo(4.41,-.25,.1,.08);
+ c.moveTo(4,.13);c.quadraticCurveTo(6.45,-1.98,8.42,-2.91);
+ c.quadraticCurveTo(6.02,-1.19,4,.13);c.fill();
+ c.restore();
+}
+// Release time, horizontal throw, depth on the surface, time in flight, radius.
+// One trajectory determines both the last visible bead and its landing ripple.
+const sprayPaths=[
+ [0,18,1.3,.44,1.23],[.025,10,-.9,.50,.84],[.055,15,-.55,.31,.77],
+ [.012,5,2.8,.30,.74],[.066,15,2.45,.37,.52],[.04,22,.8,.48,.48],
+ [.02,-5,1.7,.26,.64],[.095,11,-2.2,.28,.43]
+];
+function bead(c,x,y,r,tilt,stretch){
+ c.save();c.translate(x,y);c.rotate(tilt);c.scale(r,r*stretch);
+ c.fillStyle='#539397a4';c.beginPath();c.ellipse(0,0,.94,1,0,0,Math.PI*2);c.fill();
+ c.fillStyle='#cdecebbe';c.beginPath();c.ellipse(-.05,-.15,.79,.85,0,0,Math.PI*2);c.fill();
+ // Keep the reflection of the sky on the lit side as a drop turns.
+ const dx=-.52*Math.cos(tilt-.87),dy=.52*Math.sin(tilt-.87);
+ c.fillStyle='#fffff8';c.beginPath();c.ellipse(dx,dy,.32,.31,0,0,Math.PI*2);c.fill();
+ c.restore();
+}
+function splashBeat(c,at,side,t,volume,spread,reach,seed,passing,front){
+ const {x,y}=at;
+ const u=t/1.28,decay=(1-u)**2;
+ if(!front){
+  const r=spread*(2.1+23*(1-(1-u)**1.8));
+  const ry=.34*r;
+  // A cool trough sinks at impact. Shallow broken reflections follow its crest.
+  wash(c,x,y,r*1.15,ry*1.5,'45,108,109',.45*decay,seed);
+  const sway=.13*Math.sin(seed+4*u);
+  // Reflected sky breaks into narrow moving flecks on either side of the crest.
+  c.save();c.globalAlpha*=.54*decay;c.fillStyle='#e0f3ed';
+  for(let j=0;j<3;j++){
+   const offset=r*(j-1)*.61+side*u*1.6;
+   const drift=ry*(.52+.21*Math.cos(seed+j*4+u*13));
+   c.beginPath();c.ellipse(x+offset,y+drift,1.45+j*.56,.26,.04*j,0,Math.PI*2);c.fill();
+  }
+  c.restore();
+  waveStroke(c,x,y,r,ry,.41+.52*decay,.97*(1-u),sway);
+  if(t>.115){
+   const v=(t-.115)/1.165;
+   waveStroke(c,x+side*v,y+.32,r*(.52+.29*v),ry*.7,.52,.67*(1-v)*Math.min(1,v*12),-.11);
+  }
+  if(t<.19){
+   c.save();c.globalAlpha*=.76*(1-t/.19);
+   c.fillStyle='#e9ffff';c.beginPath();c.ellipse(x,y,2.6+18*t,.85,0,0,Math.PI*2);c.fill();c.restore();
+  }
+ }else if(!passing)splashFan(c,x,y,side,t,volume,seed);
+ if(t>1.04||front&&t>.64)return;
+ const count=passing?3:sprayPaths.length;
+ for(let i=0;i<count;i++){
+  const [delay,dx,dy,seconds,radius]=sprayPaths[i];
+  const age=t-delay;
+  if(age<0)continue;
+  const flight=seconds*Math.sqrt(volume)*(.94+.14*hash(seed+i));
+  const stride=radius>=.7?reach:volume*1.07;
+  const travel=dx*stride*(.88+.18*hash(seed+i+24)),z=dy*volume;
+  if(age>=flight){
+   if(front||radius<.7)continue;
+   const v=(age-flight)/.46;
+   if(v<1){
+    const r=(.94+5.8*v)*volume;
+    waveStroke(c,x+side*travel,y+z,r,r*.33,.47,.83*(1-v),.06*side);
+   }
+   continue;
+  }
+  const v=age/flight,px=x+side*(travel*v+1.8*volume*(1-v)),py=y+z*v;
+  const altitude=205*age*(flight-age);
+  if(front){
+   if(age===0)continue;
+   const lean=Math.atan2(side*travel/flight,205*(flight-2*age));
+   bead(c,px,py-altitude,radius*volume*.95*Math.min(1,age/.045),lean,1.02+.48*Math.abs(1-2*v));
+  }else if(radius>.7){
+   c.save();c.globalAlpha*=.32*(1-.6*v);c.fillStyle='#e5fbf9';c.beginPath();
+   c.ellipse(px,py+altitude*.34,radius*1.17,radius*.55,0,0,Math.PI*2);c.fill();c.restore();
+  }
+ }
+}
+return {splashBeat,waveStroke,outline,wash,ground,basin,spring,puddle,rain,drops,rainPoolSize,rainPoolPaint,RAIN_POOL_PAINT_MIN,shadeSway};
 });
