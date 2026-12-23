@@ -4986,7 +4986,8 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
    saveFailure();break;
   }
  }else moments.discard();
- update();if(editor&&!placementChecking&&(treePromoted&&scene.layoutGrowth||balanceChanged&&(facilityDraft||Object.keys(scene.preview).length)||shopDraft?.error==='친구가 있는 자리를 비워주세요.'||facilityDraft&&facilityDraft.shelterBlocked!==F.Shelter.editBlocked(state,facilityDraft.id,facilityDraft.kind)||editorMode==='shop'&&facilityDraft?.placementError==='친구가 있는 자리를 비워주세요.'))renderEditor();}adminFollowStep();advanceRegionReveal(now);adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible(),groveAudioMix());}
+ update();if(editor&&!placementChecking&&(treePromoted&&scene.layoutGrowth||balanceChanged&&(facilityDraft||Object.keys(scene.preview).length)||shopDraft?.error==='친구가 있는 자리를 비워주세요.'||facilityDraft&&facilityDraft.shelterBlocked!==F.Shelter.editBlocked(state,facilityDraft.id,facilityDraft.kind)||editorMode==='shop'&&facilityDraft?.placementError==='친구가 있는 자리를 비워주세요.'))renderEditor();}if(!steps)F.Shelter.warmSeats(state,4);   /* 1.3.191: 틱이 없는 프레임에 자리 후보를 마저 채운다(새 친구·성장·쉼터 이동 뒤에도) */
+ adminFollowStep();advanceRegionReveal(now);adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible(),groveAudioMix());}
 /* 1.2.8 entry screen: the art layer starts once the game art is loaded; the season line shows today's forest; a tap skips the intro */
 /* 1.3.189 숲에 들어가 처음 그리는 한 장이 평소의 스무 배쯤 걸려 화면이 멎었다(scene.primeStep의 설명). 입장 화면이 떠 있는 동안 그 장을
    프레임마다 조금씩 미리 그려 둔다. 다 되기 전에 '숲에 들어가기'를 누르면 입장 화면을 멈춰 세우지 않고 남은 몫을 더 큰 조각으로 마저
@@ -5009,7 +5010,10 @@ function startPrime(){if(priming||!ready)return;priming=true;requestAnimationFra
 function primeLoop(t){
  if($('welcome').hidden){priming=false;entering=0;return;}
  if(!scene.primed&&!document.hidden)scene.primeStep(t,entering?PRIME_TAP:PRIME_IDLE);
- if(scene.primed||entering&&performance.now()-entering>PRIME_WAIT){priming=false;if(entering)finishEnter();return;}
+ const drawn=scene.primed||entering&&performance.now()-entering>PRIME_WAIT;
+ if(drawn&&entering){priming=false;finishEnter();return;}
+ // 1.3.191: 첫 장면이 준비되면 쉼터 자리 후보를 프레임마다 조금씩 채워 둔다(Shelter.warmSeats). 들어가기를 기다리게 하지는 않는다.
+ if(drawn&&(document.hidden||F.Shelter.warmSeats(state,8))){priming=false;return;}
  requestAnimationFrame(primeLoop);
 }
 function enterForest(){if(!commit(s=>{s.started=true;if(s.offline)F.resume(s);}))return false;entering=0;$('welcome').classList.remove('w-entering');$('welcome').hidden=true;globalThis.ForestWelcome?.stop();foreground=true;unlockWorldAudio();scene.paused=false;last=performance.now();acc=0;scene.measure();return true;}

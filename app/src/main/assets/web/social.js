@@ -115,7 +115,11 @@ function approachStep(s,p,q,a){
  if(a.stalled>=3){a.replans=(a.replans||0)+1;a.stalled=0;if(a.replans>1)stop(s,a,'blocked');}
  return arrived;
 }
-function receivePoint(s,d,r){const candidates=[];for(let k=0;k<12;k++){const a=k*Math.PI/6,q={x:r.x+Math.cos(a)*.075,y:r.y+Math.sin(a)*.075/Space.ASPECT};if(Space.walkable(s,q)&&Space.route(s,d,q)&&!s.individuals.some(p=>p.active&&p.id!==d.id&&Space.distance(p,q)<.4*(Space.diameter(p)+Space.diameter(d))))candidates.push(q);}return candidates.sort((a,b)=>Space.distance(d,a)-Space.distance(d,b))[0]||null;}
+/* 1.3.191: 받는 친구 둘레 열두 자리 가운데 주는 친구에게 가장 가까운, 갈 수 있는 자리 하나를 고른다. 전에는 열두 자리
+   모두에 길을 물은 뒤 가까운 순으로 골랐다(다가가는 동안 매 틱). 가까운 순으로 먼저 늘어놓고 처음 통과하는 자리를
+   쓰면 고르는 자리는 같고 — 정렬이 안정적이라 거리가 같을 때의 차례도 같다 — 길은 대개 한두 번만 묻는다. */
+function receivePoint(s,d,r){const ring=[];for(let k=0;k<12;k++){const a=k*Math.PI/6;ring.push({x:r.x+Math.cos(a)*.075,y:r.y+Math.sin(a)*.075/Space.ASPECT});}
+ return ring.sort((a,b)=>Space.distance(d,a)-Space.distance(d,b)).find(q=>Space.walkable(s,q)&&!s.individuals.some(p=>p.active&&p.id!==d.id&&Space.distance(p,q)<.4*(Space.diameter(p)+Space.diameter(d)))&&Space.route(s,d,q))||null;}
 function restPoint(s,ns,r){const points=[];for(const h of ns){const g=Neolbi.geometry(h);for(const [dx,dy]of [[-.4,-.9],[-.4,-.7],[-.2,-.5],[-.4,-.3],[0,0],[0,.35],[-.15,.35],[.15,.35],[0,.65]])/* 0.6.30: deepest seats under the open leaf first (closer to 엘레판, under the leaf rather than in front of its tip) */points.push({x:g.cx+dx*g.rx,y:g.cy+dy*g.ry});}
  return points.find(q=>ns.some(h=>Neolbi.canFit(h,q,r))&&Space.walkable(s,q)&&!s.individuals.some(p=>p.active&&p.id!==r.id&&Space.distance(p,q)<.4*(Space.diameter(p)+Space.diameter(r)))&&Space.route(s,r,q));}
 function seat(s,r){const a=s.social.sessions.find(a=>(a.type==='CANOPY'&&a.ids[1]===r.id||a.type==='A12'&&a.ids[2]===r.id));return a?.seat||null;}
@@ -203,5 +207,5 @@ function validate(s){
   if(!object(p.sources)||Object.keys(p.sources).length!==3||['rain','other','unknown'].some(k=>!finite(p.sources[k],0,50))||Math.abs(p.sources.rain+p.sources.other+p.sources.unknown-p.V)>1e-7||(p.socialUntil!==undefined&&!finite(p.socialUntil)))fail();
  }
 }
-return {NEST,nest,NEST_EVAP,NEST_SIP,collect,init,canopyReason,credit,debit,rain,ellisiiHabitat,prepare,tick,cancel,invalidate,roster,migrate,validate,shadeFactor,shades,expanded,unionArea,shadeAt,seat,restPoint,supported,R};
+return {NEST,nest,NEST_EVAP,NEST_SIP,collect,init,canopyReason,credit,debit,rain,ellisiiHabitat,prepare,tick,cancel,invalidate,roster,migrate,validate,shadeFactor,shades,expanded,unionArea,shadeAt,seat,restPoint,receivePoint,supported,R};
 });
