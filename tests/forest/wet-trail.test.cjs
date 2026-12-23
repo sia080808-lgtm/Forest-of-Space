@@ -21,6 +21,10 @@ function walk({s,p}){
  a.equal(step?.kind,'walk');
  p.motion={...step,tick:s.worldTick};
 }
+function assertOutside(q,spring,scene){
+ const dx=q.x*scene.w-spring.cx+(spring.flip?-7:7)*spring.g,dy=q.y*scene.h-spring.cy;
+ a.ok(Math.hypot(dx/(66*spring.g),dy/(40*spring.g))>1,'no step hidden under the stone basin');
+}
 function leave(source,hz){
  const f=fixture(source),{scene,s,p,pool,spring,start}=f,before=JSON.stringify(s);
  for(const fraction of [.2,.25,.25,.5]){
@@ -44,6 +48,7 @@ function leave(source,hz){
  a.equal(feet.size,0);
  a.deepEqual(marks.map(q=>q.side),[-1,1,-1,1,-1]);
  a.ok(marks[0].at>101.25,'first step still in water');
+ if(spring)for(const q of marks)assertOutside(q,spring,scene);
  for(const [i,q] of marks.entries()){
   a.equal(Math.sign(q.x-start.x),-q.side);
   a.ok(!i||q.y>marks[i-1].y&&q.at>marks[i-1].at&&q.strength<marks[i-1].strength);
@@ -57,6 +62,8 @@ for(const source of ['spring','puddle'])test(source+' prints follow real route s
 test('the last step depends on footfall time, even when a slow frame arrives after expiry',()=>{
  for(const source of ['spring','puddle'])for(const hz of [4,60])for(const beat of [.70,.74]){
   const f=fixture(source),{scene,s,p,pool,spring}=f;
+  // Approach the outside of the full stone rim before the timed step.
+  if(spring)p.y+=.04;
   wetContact(scene,s,p,100+beat,pool,spring);
   for(s.worldTick=101;s.worldTick<109;s.worldTick++)wetGround(scene,s,s.worldTick);
   walk(f);
@@ -74,7 +81,7 @@ test('the last step depends on footfall time, even when a slow frame arrives aft
 });
 test('the same splash beat cannot wet earlier steps or reset a partly used trail',()=>{
  const f=fixture('spring'),{scene,s,p,spring}=f;
- walk(f);
+ p.y+=.04;walk(f);
  wetContact(scene,s,p,101.8,null,spring);wetWalk(scene,s,p,.9);
  a.equal(scene.wetSteps.marks.length,0);
  walk(f);wetWalk(scene,s,p,.3);
@@ -117,7 +124,7 @@ test('no prints without current walking motion on dry walkable ground',()=>{
  for(const [label,guard] of Object.entries(guards)){
   const f=fixture('spring'),{scene,s,p,spring}=f;
   wetContact(scene,s,p,100,null,spring);
-  walk(f);guard(f);
+  p.y+=.04;walk(f);guard(f);
   wetGround(scene,s,s.worldTick+.9);wetWalk(scene,s,p,.9);
   a.equal(scene.wetSteps?.marks.length||0,0,label);
  }
@@ -129,7 +136,7 @@ test('quiet modes, a new layout, a different save or a time jump clear existing 
   f=>{f.s.layoutRevision++;},f=>{f.s.deviceId='other';},f=>{f.s.worldTick-=4;},f=>{f.s.worldTick+=12;}
  ]){
   const f=fixture('spring'),{scene,s,p,spring}=f;
-  wetContact(scene,s,p,100,null,spring);walk(f);wetWalk(scene,s,p,.9);
+  wetContact(scene,s,p,100,null,spring);walk(f);wetWalk(scene,s,p,.9);walk(f);wetWalk(scene,s,p,.9);
   a.ok(scene.wetSteps.marks.length);
   change(f);wetGround(scene,s,s.worldTick+.9);
   a.equal(scene.wetSteps,null,String(change));

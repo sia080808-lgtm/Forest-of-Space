@@ -19,7 +19,10 @@ function wetContact(scene,s,p,time,pool,spring){
  // Several frames can show the same beat. Only a later beat rewets the feet.
  const previous=scene.wetSteps.feet.get(p.id);
  if(previous&&time<=previous.since+1e-6)return;
- const shore=spring?{x:spring.cx+(spring.flip?-5:5)*spring.g,y:spring.cy+5*spring.g,rx:30*spring.g,ry:13*spring.g}:null;
+ // Ground paints underneath the entire stone rim. Start counting only
+ // outside the spring-art silhouette, including enlarged and mirrored basins.
+ const shore=spring?{x:spring.cx+(spring.flip?7:-7)*spring.g,y:spring.cy,
+  rx:66*spring.g,ry:40*spring.g}:null;
  scene.wetSteps.feet.set(p.id,{since:time,until:time+10,pool,shore,used:0,step:-1});
 }
 function dryGround(scene,s,p,q,state){
