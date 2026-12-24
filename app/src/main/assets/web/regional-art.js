@@ -2072,82 +2072,182 @@ return Object.freeze({
    const t=Forest.Environment.dayTime(s)
    return (s.previewTime||s.weather.kind!=='sun'&&s.weather.kind!=='cloud'||s.weather.wind>=30)?0:summer(cal)*pulse(t,570,599,606,648)
   }
-  // The original paper has a stippled bleed. Dilute only that band, then
-  // ground the marginal plants at the actual waterD contour. Bake once
-  // per season. The middle of the lake and the walking lanes stay open.
-  let margins
-  function shoreline(sc,L){
+  // Paint the shallows in world space. The shore is star-shaped around
+  // the lake centre, but its radius varies with the actual walk mask.
+  // During spring thaw both layers can be visible in the same frame.
+  let margins,frost
+  function shoreline(sc,L,season){
    const G=sc.assets
    if(!G?.lakeFloor)return null
-   const plant=sc.sa?.('fern1')||G.fern1
-   if(margins?.plant===plant&&margins?.pack===G)return margins.image
-   const ferns=Array.from({length:6},(_,n)=>sc.sa?.('fern'+(n+1))||G['fern'+(n+1)])
+   const cold=season==='winter',fall=season==='autumn',spring=season==='spring'
+   const plant=cold?null:sc.sa?.('fern1')||G.fern1,cache=cold?frost:margins
+   if(cache?.pack===G&&cache.plant===plant&&cache.season===season)return cache.image
+   const ferns=cold?[]:Array.from({length:6},(_,n)=>sc.sa?.('fern'+(n+1))||G['fern'+(n+1)])
+   const [shade,middle,tip]=cold?['#768389','#aba28c','#fffcf3']:fall?['#706044','#b68745','#f0cb7e']:
+    spring?['#526c4b','#8da963','#d8dc89']:['#30554a','#698953','#b7c778']
    const image=sheet(720,720,q=>{
-    const small=sheet(84,84,k=>k.drawImage(G.lakeFloor,0,0,84,84),1)
     q.translate(360,360)
-    const w=264/L.ru,h=264/L.rv
-    q.drawImage(small,(1.05-L.cx)*w,(-.25-L.cy)*h,2.25*w,1.5*h)
-    const band=q.createRadialGradient(0,0,0,0,0,360)
-    band.addColorStop(0,'#0000');band.addColorStop(.4,'#0000')
-    band.addColorStop(.68,'#0008');band.addColorStop(.83,'#000c');band.addColorStop(1,'#0000')
-    q.globalCompositeOperation='destination-in';q.fillStyle=band;q.fillRect(-360,-360,720,720)
-    q.globalCompositeOperation='source-over'
-    const contour=a=>{
+    const rim=a=>{
+     const u=cos(a),v=sin(a)
      let k=1
-     for(let i=0;i<4;i++)k+=1-Forest.World.waterD(L.cx+L.ru*k*cos(a),L.cy+L.rv*k*sin(a))
-     return [264*k*cos(a),264*k*sin(a)]
+     for(let i=0;i<5;i++)k+=L.edge-Forest.World.waterD(L.cx+L.ru*k*u,L.cy+L.rv*k*v)
+     return [264*k*u,264*k*v]
     }
-    // Leave broad openings on the south and at either side of the willow.
-    for(const [a,span,size,count] of [[-2.21,.69,1.1,19],[2.68,.14,.6,4],[-.69,.23,.73,7],[.95,.5,1.29,14]]){
-     const clumps=[]
-     for(let i=0;i<count;i++){
-      const u=2*i/(count-1)-1,b=a+u*span+.07*(seed(i+a)-.5),scale=size*(.42+.58*cos(u*1.57))
-      const [x,y]=contour(b),n=seed(17*i+a),r=33*scale*(1+n)
-      const d=seed(171*i+a)*54
-      wash(q,x-14*cos(b),y-14*sin(b),r*1.75,r*.82,'#417d71',.2)
-      wash(q,x+d*cos(b),y+d*sin(b),r*1.6,r*1.12,'#95a16a',.26)
-      wash(q,x,y,r,r*.53,'#465c41',.24)
-      clumps.push({x,y,n,r,b,d})
+    // A brush along the tangent gives the coves broad sand flats and
+    // the steeper banks a narrow mossy lip. Keep breaks in the pigment.
+    for(let i=0;i<192;i++){
+     const a=i*PI/96,[x,y]=rim(a),[nx,ny]=rim(a+.015)
+     const shoal=(1+cos(a*4-1.6+.46*sin(a*7)))*.5
+     const wet=.5+.5*sin(a*7+.75*cos(a*3)),n=seed(i),depth=12+20*shoal
+     // The leaf boat can dock at either side or on the northern bank.
+     const landing=!cold&&(y<0&&Math.abs(x)<65||Math.abs(y)<65)
+     q.save();q.translate(x,y);q.rotate(Math.atan2(ny-y,nx-x))
+     if(landing){
+      const reach=1-step(Math.min(Math.abs(x),Math.abs(y)),4,65)
+      wash(q,0,0,30,41,'#519394',.23*reach)
+      wash(q,0,-9,24,31,'#76aaa3',.19*reach)
+      wash(q,0,-29+n*7,22,9,'#e2cfaa',.29*reach)
+      if(n<.73)wash(q,2,-16*n,12,1.6,'#fffae1',.52)
+      q.globalAlpha=1-.84*reach
      }
-     clumps.sort((p,t)=>p.y-t.y)
-     for(const {x,y,n,r,b,d} of clumps){
-      const px=x+d*cos(b),py=y+d*sin(b)
-      const leaves=ferns[Math.floor(n*6)]
-      wash(q,px,py,r*.9,r*.21,'#465136',.46)
-      if(leaves)art(q,leaves,px,py-r*.21,r*(n>.83?1.72:2.21),.92)
-      if(n>.38){
-       const stone=d>30?G.bank_pebble:G['bank_mossy-stone']
-       wash(q,x,y+3,r*.62,r*.13,'#1d423d',.56)
-       if(stone)art(q,stone,x,y-r*.07,r*(.42+d*.008),.91)
-       if(n>.72&&G.bank_pebble)art(q,G.bank_pebble,x-r*.36,y+4,r*.42,.76)
-      }
-      if(n<.68&&r>15){
-       wash(q,x,y+2,r*.92,r*.17,'#4a644b',.53)
-       for(let j=0;j<17;j++){
-        const h=r*(.18+.54*seed(j*n)),dx=(seed(j+n)-.43)*h
-        const sx=x+r*.86*(seed(j*n+9)-.5),sy=y+7*seed(j+2*n)
-        q.fillStyle=j%3===0?'#acc06aa8':j%2?'#667943bc':'#354e3c89'
-        q.beginPath();q.moveTo(sx,sy)
-        q.quadraticCurveTo(sx+dx*.21,sy-h*.74,sx+dx,sy-h)
-        q.quadraticCurveTo(sx+dx*.25+3,sy-h*.74,sx+1,sy);q.fill()
+     q.globalAlpha*=(cold?.46:.80)*(.68+.32*sin(a*11)+.22*n)
+     wash(q,0,18,28,depth+25,cold?'#829eaa':'#418f88',.13+.11*wet)
+     wash(q,0,7,19,12,cold?'#9eb4bf':'#406e61',.08+.17*wet)
+     wash(q,0,-25,31,31+n*36,cold?'#a3b8c3':middle,.04+.06*wet)
+     wash(q,0,-9,28,depth+6,cold?'#fcffff':'#f1d5a4',.28+.50*shoal)
+     wash(q,0,2+n*3,15,2+n*5,cold?'#ffffff':'#fff3d1',.15+.28*shoal)
+     if(n>.38)wash(q,0,10+n*5,7+n*9,1.2,'#faffed',.32)
+     for(let j=0;j<8;j++){
+      const z=i*31+j,r=seed(z+11),v=seed(z+71)
+      dot(q,18*(v-.5),5-depth*seed(z),.45+1.4*r,.38+.54*r,r>.64?shade:'#fffcef',.07+.18*v)
+     }
+     q.restore()
+    }
+    // Alternate banks of low ground cover with open landings. Keep stones
+    // in small families and fan the blades out from a common, shaded root.
+    const beds=[[-2.42,.42,1],[-1.86,.17,.68],[-.82,.31,.88],[-.28,.10,.42],
+     [.43,.22,.63],[.88,.36,1],[1.56,.12,.48],[2.11,.31,.86],[2.69,.12,.54],[3.41,.08,.51]]
+    const roots=[]
+    for(const [i,[a,arc,size]] of beds.entries()){
+     const count=Math.ceil(arc*31)
+     for(let j=0;j<=count;j++){
+      const k=57*i+j,t=j/count*2-1,b=a+arc*t+.038*(seed(k)-.5)
+      const [x,y]=rim(b),r=(.54+.46*cos(t*1.57))*size*(.69+.65*seed(k+42))
+      if(cold&&seed(k+6)<.44)continue
+      const d=5+seed(k+24)*50*r,px=x+d*cos(b),py=y+d*sin(b)
+      wash(q,x,y,49*r,29*r,cold?'#9cacb7':'#497160',.38)
+      wash(q,px,py,85*r,47*r,middle,cold?.15:.37)
+      wash(q,px,py,44*r,13*r,shade,cold?.10:.35)
+      roots.push({x,y,r,px,py,k,i,j})
+     }
+    }
+    const sprig=(cell,x,y,w,flip)=>{
+     if(!G.bambooUnderstory||cold||!w)return
+     q.save();q.translate(x,y);q.scale(flip?-1:1,.87);q.globalAlpha*=fall?.42:.86
+     q.drawImage(G.bambooUnderstory,cell%3*320,Math.floor(cell/3)*320,320,320,-w/2,-w*.87,w,w)
+     q.restore()
+    }
+    for(const {x,y,px,py,k,r,i,j,count} of roots.sort((a,b)=>a.py-b.py)){
+     if(!cold){
+      const fern=ferns[Math.floor(seed(k+2)*6)]
+      if(fern&&seed(k+4)>.34)art(q,fern,px,py-12*r,126*r,.65)
+      sprig([0,1,2,4,5][k%5],px,py,62*r,k%2)
+      sprig(2,px-14*r,py+3,40*r,k%3)
+     }
+     if(!cold&&j%4===2){
+      // A few loose sprays catch the light beyond the dense shore leaves.
+      for(let p=0;p<8;p++){
+       const id=k*12+p,height=(18+33*seed(id))*r,dx=(seed(id+17)-.5)*height
+       const ox=px+r*18*(seed(id+6)-.5),oy=py+2,ex=ox+dx,ey=oy-height
+       q.strokeStyle=middle;q.lineWidth=.72*r;q.globalAlpha=.78
+       q.beginPath();q.moveTo(ox,oy);q.quadraticCurveTo(ox,oy-height*.74,ex,ey);q.stroke()
+       const col=fall?'#d7903e':spring?'#f8dbbe':i%2?'#fff9df':'#9282ab'
+       for(let l=0;l<7;l++){
+        const fx=ex+3*r*cos(l*2.4),fy=ey+r*(4*sin(l*2.4)+.7*l)
+        dot(q,fx,fy,2.1*r,1.64*r,col)
+        dot(q,fx-.3,fy-.8,1.3*r,.96*r,'#fffdec',.79)
        }
       }
-      if(n>.46)wash(q,x-8*cos(b),y-6*sin(b),r*.59,1.6,'#fbf3ce',.45)
+      q.globalAlpha=1
+     }
+     const length=(cold?17:30)*r
+     wash(q,x,y+1,28*r,7*r,shade,cold?.12:.46)
+     for(let m=0;m<(cold?7:25);m++){
+      const z=k*41+m,u=seed(z+19)*2-1,h=length*(.28+seed(z+13)*.87)
+      const sx=x+u*r*12,sy=y+5*seed(z),dx=h*(u*.81+.19)
+      q.fillStyle=[shade,middle,tip][m%3];q.globalAlpha=.48+seed(z+1)*.42
+      q.beginPath();q.moveTo(sx,sy)
+      q.quadraticCurveTo(sx+dx*.19,sy-h*.79,sx+dx,sy-h)
+      q.quadraticCurveTo(sx+dx*.34+1.8*r,sy-h*.84,sx+1.3*r,sy);q.fill()
+      if(!cold&&m%7===0&&j%3===1){
+       const bloom=fall?'#f3c068':i%3===1?'#aca0c7':'#fff9db'
+       for(let l=0;l<5;l++)dot(q,sx+dx+2*r*cos(l*2.5),sy-h-1.4*l*r,1.65*r,1.19*r,bloom)
+      }
+     }
+     q.globalAlpha=1
+     if(!cold&&k%3)wash(q,x,y+5,23*r,1.45,'#fff9d8',.61)
+    }
+    // Break up the sandy gaps with scattered sedges and silt. Thin
+    // horizontal marks stay on the water side of the three landing sites.
+    if(!cold){
+     for(const [i,a] of [0,-PI/2,PI].entries()){
+      const [x,y]=rim(a)
+      for(let j=0;j<21;j++){
+       const k=i*39+j,u=seed(k+82)-.5,v=seed(k+53)
+       const sx=x+u*(i===1?92:48),sy=y+v*(i===1?27:68)-(i===1?11:34)
+       wash(q,sx,sy,4+seed(k+98)*13,.64+seed(k+18)*.98,j%4?'#fffde5':'#356964',.22+.23*seed(k+12))
+      }
+     }
+     for(const [i,a] of [-2.93,-2.06,-1.68,-1.33,-.39,.14,.72,1.38,1.67,2.51,3.01].entries()){
+      const [x,y]=rim(a),r=.68+.45*seed(i+38),u=cos(a),v=sin(a)
+      for(let j=0;j<5;j++){
+       const k=i*41+j,d=21+seed(k+12)*34,t=(seed(k+4)-.5)*66
+       const px=x+u*d+v*t,py=y+v*d-u*t,w=(33+seed(k+7)*39)*r
+       wash(q,px,py,w,.38*w,middle,.20)
+       wash(q,px,py,.41*w,.13*w,shade,.14)
+       sprig(j%2?2:5,px,py,w,k%2)
+       if(j===2&&ferns[i%6])art(q,ferns[i%6],px,py-w*.19,1.77*w,.62)
+       if(j%2&&G.bank_pebble)art(q,G.bank_pebble,px-8,py+1,11*r,.73)
+      }
      }
     }
-   },1)
-   margins={plant,pack:G,image}
+    // Keep the larger rocks on the exposed ends of the banks, clear of
+    // the three landings. Vary their weight and bury the bases in water.
+    for(const [i,[a,size]] of [[-2.15,1.05],[-1.21,.85],[-.48,.67],[.26,.83],[1.27,.62],[1.87,1],[2.88,.72]].entries()){
+     const [x,y]=rim(a),dir=i%2?-1:1
+     for(let j=0;j<5;j++){
+      const w=[36,24,12,16,8][j]*size,sx=x+[0,15,-17,23,-24][j]*size*dir,sy=y+[0,5,7,11,8][j]*size
+      const rock=j===0?G['bank_mossy-stone']:j===1?G['bank_river-stone']:G.bank_pebble
+      wash(q,sx,sy+1,w*.79,w*.21,'#274946',cold?.18:.60)
+      if(rock)art(q,rock,sx,sy-w*.14,w,cold?.62:.94)
+      if(cold)wash(q,sx,sy-w*.24,w*.5,w*.21,'#ffffff',1)
+      else wash(q,sx+2,sy+w*.08,w*.78,1.6,'#fffbe4',.81)
+     }
+    }
+    // Fade any outer brush tails before the texture boundary.
+    const fade=q.createRadialGradient(0,0,300,0,0,359)
+    fade.addColorStop(0,'#000');fade.addColorStop(1,'#0000')
+    q.globalCompositeOperation='destination-in';q.fillStyle=fade;q.fillRect(-360,-360,720,720)
+   },cold?1:1.5)
+   if(cold)frost={plant,pack:G,season,image}
+   else margins={plant,pack:G,season,image}
    return image
   }
   // Match the visibility envelope to the actual brush, including the
   // feathered outer rim when only a sliver of bank is in the viewport.
   const bankRadius=360/264
-  function paintGlaze(c,L,w,h,opacity,edge){
-   c.save()
+  function paintEdge(c,L,w,h,edge){
    if(edge){
     const a=L.ru*w*bankRadius,b=L.rv*h*bankRadius
     c.drawImage(edge,L.cx*w-a,L.cy*h-b,2*a,2*b)
    }
+  }
+  function winterEdge(sc,c,w,h,amount){
+   const L=Forest.World.LAKE
+   c.save();c.globalAlpha*=amount;paintEdge(c,L,w,h,shoreline(sc,L,'winter'));c.restore()
+  }
+  function paintGlaze(c,L,w,h,opacity,edge){
+   c.save();paintEdge(c,L,w,h,edge)
    c.globalAlpha*=opacity
    const rw=L.ru*w/155,rh=L.rv*h/155
    c.drawImage(glaze(L),L.cx*w-178*rw,L.cy*h-178*rh,356*rw,356*rh)
@@ -2162,7 +2262,7 @@ return Object.freeze({
    const deep=s.previewTime?['deep','night'].includes(s.previewTime):t>=654&&t<=1100
    const day=s.previewTime?s.previewTime==='noon':t>=191&&t<=523
    if(!deep&&!day)return null
-   const image=sc.featherTerrain(floor,true,true),edge=shoreline(sc,Forest.World.LAKE)
+   const image=sc.featherTerrain(floor,true,true),edge=shoreline(sc,Forest.World.LAKE,Forest.Environment.season(s))
    if(bed?.source===image&&bed.deep===deep&&bed.edge===edge)return bed.image
    const tile=ForestEffects.canvas(image.width,image.height),q=tile.getContext('2d')
    q.drawImage(image,0,0)
@@ -2182,7 +2282,7 @@ return Object.freeze({
    // Hold the same value as the cached bed at both ends of the transition.
    const opacity=dayWater+(nightWater-dayWater)*night+.09*eve*(1-night)
    const strength=p.phase?Math.max(Math.min(1,p.moon**.61*1.12),eve*.73):0
-   if(!painted)paintGlaze(c,L,w,h,opacity,shoreline(sc,L))
+   if(!painted)paintGlaze(c,L,w,h,opacity,shoreline(sc,L,Forest.Environment.season(s)))
    // The last glint extends below the disk by up to (274-51+1.4+1.14)*.77.
    if(strength<=.001||!visible(sc,m,176*sc.camera.scale))return
    sc.lakeHalo={m,strength,tick:s.worldTick,at:sc.phase}
@@ -2311,7 +2411,7 @@ return Object.freeze({
    art(c,fire(),x,y,820+105*sin(5*u),opacity)
    c.restore()
   }
-  return {paper,ground,over,reflect,branches,reed,pad,wake,visit,rider}
+  return {paper,winterEdge,ground,over,reflect,branches,reed,pad,wake,visit,rider}
  })(),
  creek: (function(){
   // All offsets are relative to the current waterway. Keep only transient scene data.

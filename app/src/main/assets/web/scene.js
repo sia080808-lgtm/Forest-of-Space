@@ -814,6 +814,7 @@ class ForestScene {
    const paper=ForestEffects.lakePaper(ice);
    if(paper)c.drawImage(paper,x,y,dw,dh);
    if(ice)c.drawImage(ice,x,y,dw,dh);
+   globalThis.ForestRegionalArt?.lake?.winterEdge?.(this,c,w,h,1);
    return;
   }
   if(winter>0){
@@ -826,6 +827,7 @@ class ForestScene {
   const thaw=globalThis.ForestSeasonArt?.thawLandscape(cal)??0;
   const partial=ForestEffects.partialLakeIce(ice,amount,stage==='thawing',thaw);
   if(partial)c.drawImage(partial,x,y,dw,dh);
+  if(winter>0)globalThis.ForestRegionalArt?.lake?.winterEdge?.(this,c,w,h,winter);
  }
  snowPrintOpacity(pos,seated=false){
   if(!this.groundSnowLayer)return 1;
