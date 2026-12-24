@@ -6391,7 +6391,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.fill();
    c.restore();
   }
-  const stickArt=A['bambooArt_'+P.neighbors.stick.a],clinging=new Map();
+  const stickArt=A['bambooArt_'+P.neighbors?.stick.a],clinging=new Map();
   for(const a of Life.sticks(s))if(a.stem!==undefined)clinging.set(a.stem,[...clinging.get(a.stem)??[],a]);
   for(const stem of stems??B.stems(s)){
    if(C.gone.has(stem.id))continue;
