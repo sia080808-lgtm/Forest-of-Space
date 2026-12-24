@@ -166,10 +166,10 @@ function paint(c,pose,w,h,art){
   c.beginPath();c.ellipse(pose.x*w,pose.depth*h,6,2,0,0,2*Math.PI);c.fill();
  }
  c.translate(pose.x*w,pose.y*h);c.rotate(pose.tilt);
- const mid=art.width/2,wing=10*pose.fold;
- c.drawImage(art,0,0,mid,art.height,-wing,-7.2,wing,13.5);
- c.drawImage(art,mid,0,mid,art.height,0,-7.2,wing,14.4);
- c.drawImage(art,mid-8,0,16,art.height,-.72,-7.2,1.44,14.4);
+ const frame=Math.max(0,Math.min(5,Math.round((1-pose.fold)*6)));
+ const side=art.height;
+ // Keep the thorax on the seed head while the wings close.
+ c.drawImage(art,frame*side,0,side,side,-8.1,-13.3,22,22);
  c.restore();
 }
 

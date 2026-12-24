@@ -1141,7 +1141,7 @@ function forestNeighbors(){
   ['작은 거미','mending-spider','거미류','디코가 찢어진 잎을 수선할 때 나와요. 가는 거미줄로 찢어진 데를 꿰매요.',skillSeen?.mendingSpider!=null||skillSeen?.dico!=null]
  ];
  return entries.map(([name,pic,classification,description,met])=>({
-  kind:pic,name,description,met,classification,picture:ForestCreatureArt.portrait(pic)
+  kind:pic,name,description,met,classification,picture:ForestCreatureArt.portrait(pic),frames:ForestCreatureArt.portraitFrames(pic)
  }));
 }
 function lakeNeighbors(){
@@ -1159,7 +1159,7 @@ function lakeNeighbors(){
   kind:pic,name,description,met:kinds.some(kind=>seen[kind]!=null),picture:'assets/forest/lake/life-'+pic+'.png',frames:6
  })),{
   kind:'lake-fireflies',name:'반딧불이',description:'맑고 바람이 잔잔한 여름밤, 호숫가에서 작은 빛을 반짝여요.',
-  met:!!state.discoveries['lake-fireflies'],picture:'assets/forest/creatures/firefly.png'
+  met:!!state.discoveries['lake-fireflies'],picture:'assets/forest/creatures/firefly.png',frames:6
  },
  observedNeighbor('lake-carp','잉어','호수를 넓게 헤엄치며 바닥의 먹이를 찾아요. 잔잔한 날에는 수면 밖으로 뛰어올라요.','assets/forest/lake/life-carp.png',12),
  observedNeighbor('lake-catfish','메기','낮에는 갈대 가까운 물밑에서 쉬고, 밤에 호수 안쪽을 돌아다녀요.','assets/forest/lake/life-catfish.png',12),
@@ -1167,8 +1167,8 @@ function lakeNeighbors(){
 }
 function meadowNeighbors(){
  return [
-  observedNeighbor('meadow-cricket','귀뚜라미','잔잔한 가을 저녁과 밤, 빈터의 풀 곁에서 잠깐 울어요.','assets/forest/creatures/cricket.png'),
-  observedNeighbor('meadow-butterfly','나비','봄에 애벌레와 번데기를 볼 수 있어요. 자란 나비는 잔잔한 봄여름 빈터를 찾아와요.','assets/forest/creatures/butterfly.png'),
+  observedNeighbor('meadow-cricket','귀뚜라미','잔잔한 가을 저녁과 밤, 빈터의 풀 곁에서 잠깐 울어요.','assets/forest/creatures/cricket.png',6),
+  observedNeighbor('meadow-butterfly','나비','봄에 애벌레와 번데기를 볼 수 있어요. 자란 나비는 잔잔한 봄여름 빈터를 찾아와요.','assets/forest/creatures/butterfly.png',6),
   ...Object.entries(ForestSouthNeighbors.SPECIES).map(([kind,entry])=>
    observedNeighbor(ForestSouthNeighbors.sightingId(kind),entry.name,entry.guide,ForestSouthNeighbors.imagePath(kind),6))
  ];
@@ -1182,7 +1182,7 @@ function windMeadowNeighbors(){
 function lowerNeighbors(){
  const catalog=globalThis.ForestBambooLife?.CATALOG||{};
  return Object.entries(catalog).map(([id,entry])=>
-  ({...observedNeighbor(id,entry.name,entry.guide,entry.art),classification:entry.classification}));
+  ({...observedNeighbor(id,entry.name,entry.guide,entry.art,id==='lower-stick-insect'?6:1),classification:entry.classification}));
 }
 function creekGroups(){
  if(!F.World.STREAM_ENABLED&&!F.World.guidedRegions(state))return null;
@@ -1271,7 +1271,7 @@ const neighborStages={
  frog:[['알','lake/life-eggs.png'],['올챙이','lake/life-tadpole.png',6],['개구리','lake/life-frog.png',6]],
  dragonfly:[['애벌레','lake/life-nymph.png',6],['잠자리','lake/life-dragonfly.png',6]],
  larva:[['장구벌레','lake/life-larva.png',6],['번데기','lake/life-pupa.png',6],['모기','lake/life-mosquito.png',6]],
- 'meadow-butterfly':[['애벌레','creatures/butterfly-larva.png'],['번데기','creatures/butterfly-chrysalis.png'],['나비','creatures/butterfly.png']]
+ 'meadow-butterfly':[['애벌레','creatures/butterfly-larva.png'],['번데기','creatures/butterfly-chrysalis.png'],['나비','creatures/butterfly.png',6]]
 };
 function neighborArt(picture,label,frames){
  return '<img src="'+picture+'" data-fit="'+picture+'"'
@@ -2083,7 +2083,7 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
  +now('낙엽 자리',(z?Math.round(z.O)+'장 · 거름 '+Math.round(z.U):'-')+' / '+F.Objects.capacity(state,'litter'))+row([b('낙엽 +10장',['leaves']),b('거름 +30',['compost'])])
  +'<p class="adm-note">숲 바닥 낙엽은 바람에 날리고, 한 칸에 5장이 모이면 더미가 돼요. 낙엽 자리는 처음부터 있던 사물이에요(낙엽+거름 합쳐 가득 차면 더 넣을 수 없어요).</p>'+'<p class="adm-note">쉼터를 옮기거나 좌우로 뒤집으려면 꾸미기를 열어 주세요.</p>';}
  else if(adminTab==='creature'){const host=p||friends[0],img={mite:'spidermite',mealy:'mealybug',keeper:'predatory-mite',lady:'ladybird',gnat:'root-gnat',soilmite:'soil-mite',spring:'springtail-rest',ant:'ant-body'};
-  body=lbl(host?'눌러서 바로 부르기 · 잎에 붙는 이웃은 '+escape(host.name)+'에게':'눌러서 바로 부르기')+'<div class="adm-grid">'+Object.entries(A.CALL).map(([k,n])=>'<button class="adm-cell" data-action="admin-run" data-args="'+escape(JSON.stringify(['creature',k,host?.id||'']))+'"><img src="'+ForestCreatureArt.portrait(img[k])+'" alt="">'+n+'</button>').join('')+'</div>'+row([b('작은 이웃 돌려보내기(개미는 남김)',['clearCreatures'])])+'<p class="adm-note">해충은 한 번에 두 종류까지 머물러요. 짐꾼개미는 리들리 곁에만 둥지를 틀어요.</p>';}
+  body=lbl(host?'눌러서 바로 부르기 · 잎에 붙는 이웃은 '+escape(host.name)+'에게':'눌러서 바로 부르기')+'<div class="adm-grid">'+Object.entries(A.CALL).map(([k,n])=>'<button class="adm-cell" data-action="admin-run" data-args="'+escape(JSON.stringify(['creature',k,host?.id||'']))+'">'+neighborArt(ForestCreatureArt.portrait(img[k]),'',ForestCreatureArt.portraitFrames(img[k]))+n+'</button>').join('')+'</div>'+row([b('작은 이웃 돌려보내기(개미는 남김)',['clearCreatures'])])+'<p class="adm-note">해충은 한 번에 두 종류까지 머물러요. 짐꾼개미는 리들리 곁에만 둥지를 틀어요.</p>';}
  else if(adminTab==='lake')body=F.World.areaOpen(state,'lakeshore')?row([b('호수 생명 채우기',['fillLake']),b('여름 밤 반딧불',['fireflies'])])+'<p class="adm-note">반딧불은 여름 밤으로 옮기고 맑게 바꾼 뒤 띄워요.</p>':'<button class="pill" data-action="admin-tab" data-tab-id="unlock">구역 해금 설정</button>';
  else if(adminTab==='unlock'){
   body=F.World.ADMIN_AREAS.map(id=>{
@@ -2097,6 +2097,7 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
  else body=[['path','걷는 길','친구가 가려는 곳까지 점선'],['task','할 일 글자','친구 머리 위에 지금 하는 일'],['range','스킬 범위','고른 친구의 고유 스킬이 닿는 곳'],['room','사물 상태','쉼터 빈자리 · 샘터 물 · 햇살 바위 볕 · 이끼·바위틈 물 · 낙엽 자리'],['perf','화면 속도','초당 장수와 엔진 한 번 시간']].map(([k,n,d])=>'<div class="adm-tog"><div>'+n+'<small>'+d+'</small></div><button class="switch" role="switch" aria-checked="'+adminView[k]+'" data-action="admin-view" data-key="'+k+'" aria-label="'+n+'"></button></div>').join('');
  /* 1.2.1 (user: "관리자모드에서 특정 항목 고르면 컨트롤창이 맨 위로"): rebuilding the panel reset its scroll; keep where the body and tab row were */const keep={b:panel.querySelector('.adm-body')?.scrollTop||0,t:panel.querySelector('.adm-tabs')?.scrollLeft||0,tab:panel.dataset.tab};
  panel.innerHTML='<div class="adm-grab"></div><div class="adm-bar"><div class="adm-clock" id="admin-clock">'+adminClock()+'</div>'+[[0,'⏸'],[1,'1×'],[4,'4×'],[16,'16×']].map(([v,t])=>'<button class="adm-speed'+(adminSpeed===v?' on':'')+'" data-action="admin-speed" data-v="'+v+'" aria-label="'+(v?v+'배속':'멈춤')+'">'+t+'</button>').join('')+'<button class="adm-x" data-action="admin-close" aria-label="관리자 패널 닫기">'+icon('close')+'</button></div><div class="adm-tabs" role="tablist">'+ADMIN_TABS.map(([k,n])=>'<button role="tab" class="adm-tab'+(k===adminTab?' on':'')+'" data-action="admin-tab" data-tab-id="'+k+'" aria-selected="'+(k===adminTab)+'">'+n+'</button>').join('')+'</div><div class="adm-body">'+(adminAdvance?'<div class="adm-prog"><span id="admin-progress">'+advanceText()+'</span><button class="pill" data-action="admin-advance-stop">멈추기</button></div>':'')+body+'</div>';
+ if(adminTab==='creature')fitArt(panel);
  {const bd=panel.querySelector('.adm-body'),tb=panel.querySelector('.adm-tabs');if(tb)tb.scrollLeft=keep.t;if(bd&&keep.tab===adminTab)bd.scrollTop=keep.b;panel.dataset.tab=adminTab;const picker=$('story-friend');if(picker)picker.onchange=()=>{storySpecies=picker.value;renderAdmin();$('story-friend').focus({preventScroll:true});};}
  panel.querySelectorAll('[data-admin-set]').forEach(el=>{el.addEventListener('input',()=>{const k=el.dataset.adminSet,v=Number(el.value),o=el.closest('.adm-sl').querySelector('output');o.textContent=k==='level'?'Lv.'+v:k==='energy'?Math.round(v*window.ForestVitals.band(adminPick()).max/100)+' / '+window.ForestVitals.band(adminPick()).max:v;});el.addEventListener('change',()=>adminRun(['set',adminFriend,el.dataset.adminSet,Number(el.value)]));});
  panel.querySelectorAll('[data-admin-weather]').forEach(input=>{
