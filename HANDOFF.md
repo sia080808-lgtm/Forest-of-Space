@@ -33,7 +33,11 @@
 - 기존 검사를 고친 곳: `trees`·`lineage`(대기 목록을 보던 검사에 `adoptByHand`), `first-morning`(위), `tools/ui-smoke.mjs`.
 - 393×800 Chromium 일반 월드(위 측정 저장): 남쪽 숲 산벚나무 밑동의 새싹, 친구 탭의 식구/자리, 핏줄의 색 칩·사는 땅, 도감 빛깔 수첩(리들리 3 / 18)을 확인했다. 콘솔 오류 0.
 - 저장 스키마 버전·규칙 식별자 불변. 선택 필드만 더했다(`sprout`·`coat`·`taste`·`bornAt`·`independent`, `heredity`, `settings.adoptByHand`).
-- Android 실기기 미검증. 원격: [PR #438](https://github.com/sia080808-lgtm/Forest-of-Space/pull/438)(사용자 "ㄱㄱ", PR 직전 원격 main은 v1.3.202 `3333c6fb` 그대로). 병합·릴리스 없음.
+- Android 실기기 미검증. 원격: [PR #438](https://github.com/sia080808-lgtm/Forest-of-Space/pull/438)(사용자 "ㄱㄱ", PR 직전 원격 main은 v1.3.202 `3333c6fb` 그대로). 병합·릴리스는 아래.
+
+**병합·릴리스**: [PR #438](https://github.com/sia080808-lgtm/Forest-of-Space/pull/438) main 병합 `ab42bee0aa63126baccf80564ae45e8ea285d882`(사용자 "ㄱㄱ"). PR 직전과 병합 직전에 원격 main을 다시 봤고 둘 다 v1.3.202(`3333c6fb`) 그대로라 번호가 겹치지 않았다. PR에서 CodeQL이 검사 파일의 쓰지 않는 변수 둘을 짚어 지웠다(`33c19a69`). head `33c19a69` 기준 simulation(전체 자동 검사)·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success. main에서 android-release·분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 해시까지 같다(`da2b7506`). 릴리스 v1.3.203 `Forest-of-Space-1.3.203.apk` 94,397,351 bytes, SHA-256 `3aaf62161d1dbb91c56801d81a7347628754ce0308602b7c1df98cfbbb1a0a27` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), APK 안 `engine.js`의 `VERSION='1.3.203'`, `heredity.js`(숲의 소금 포함), `recruitment.js`의 `SPROUT_TICKS`, `objects.js`의 `independence`, `index.html`의 스크립트 줄이 있고 dex에 `LambdaMetafactory` 없음. Android 실기기 미검증. 문서 PR #437은 내용이 이 병합에 들어 있어 닫아도 된다(건드리지 않았다).
+
+**월드 그림에 색 입히기는 Codex에게 넘긴다**(사용자 "그림은 지티피한테 그리게 할게"). 전할 말은 사용자에게 건넸다: `coat`의 값과 색 칩 값, 종 열 개의 잎·몸통 마스크와 반엽·새순 오버레이, `Heredity.plain(p)`가 참인 친구는 지금 그림 그대로, 렌더 전용·색 조합별로 한 번 굽기.
 
 **독립 리뷰와 그 뒤 고친 것**(2026-12-25 07:40 KST · 별도 리뷰 에이전트가 구현 커밋을 따로 읽고 탐침을 돌렸다 · 수정 커밋 `496b65dd`와 그 다음 검사 보완 커밋)
 
