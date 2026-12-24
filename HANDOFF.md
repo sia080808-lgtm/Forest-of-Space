@@ -1,3 +1,10 @@
+# 2026-12-24 · FOREST-GUI-200 · 도감과 꾸미기 개선 · Codex
+
+- 기준 main cb74139242a515f75b7051da9b01cb5bed158993, codex/decor-panel. Android 1.3.200, versionCode 386. GitHub 업로드, main 병합과 APK 릴리스 승인. 로컬 자동 정리 이후 v1.3.199 원본을 재확인하고 작업 기록에서 두 화면의 변경을 복구. 복구한 로컬 구현 61ce0adff8e3f63b3eb35a53a11d3e1d8a4275c5.
+- forest-app.js 및 forest.css에 도감 진행도, 종별 스킬 비교 및 방문 안내, 3열 이웃 그림과 성장 단계·현재 위치, 지역별 발견 정보 반영. 펼침과 목록 복귀 시 읽던 위치를 유지. 꾸미기 상점 3열, 접는 검색, 보관 수량에 따른 패널, 현재 보이는 사물 우선 표시, 이동 경로와 햇볕 부족 안내, 위치 조작을 정리. 저장 형식과 비용·보상 규칙은 유지.
+- tools/ui-smoke.mjs에 도감 상세 열기·닫기와 월드 이동, 검색 초기화, 빈 보관함 이동 및 햇볕 부족 검증 추가. 독립 코드 검토와 UI 테스트, JavaScript 문법 및 패키지 버전 검사 통과. 준비 시점의 로컬 결과이며 최종 테스트와 서명 배포 상태는 해당 PR 및 Actions에서 확인. Android 실기기 터치·성능은 미확인.
+- 이전 검수 자료는 Dex-Comparison.pdf 및 Decor-Comparison.pdf. 아래의 로컬 작업 이력은 복구 전 기준이며 이전 원격 업로드 제한은 이번 사용자 승인으로 해소됨.
+
 # 2026-12-24 · v1.3.199 · 도감과 월드의 작은 이웃 18종, 사계절 나무 3종
 
 - FOREST-ART-199 · Codex · codex/forest-neighbors-trees · main 281af846041523a505be389d797254a987920172 기준. Android versionCode 385. 아래 4종 초안(df937c0da4724123f42e24127c5378764ce3a13d)을 확장한 로컬 구현 94a18c3583537f37ee05473941e1cb4e1e751b0e. 원격에는 최종 파일을 한 번에 반영한다.
