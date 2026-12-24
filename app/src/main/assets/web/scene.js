@@ -5522,31 +5522,36 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   c.restore();
  }
- /* 1.3.107 대숲의 작은 이웃. 대벌레는 줄기에 세로로 붙어 오르내리고, 등줄쥐는 바닥을 종종거린다.
+ /* 1.3.202 대벌레는 제가 붙은 대를 따라 그린다. 대의 선은 줄기 그림마다 재어 둔 두 점(BambooLife.PERCH)을 잇고,
+    줄기가 바람에 휘는 만큼 같이 휜다. 몸은 대 옆에 나란히 두고 다리가 대를 건너 잡게 한다. */
+ paintStickInsect(c,w,h,s,o,sway,a,art){
+  const Life=Forest.BambooLife,perch=Life.PERCH[o.a];
+  if(!perch||!art)return;
+  const up=Math.min(1,Math.max(0,a.up??0)),dw=o.w*w,dh=o.h*h,flip=o.f?-1:1;
+  const u=perch.low[0]+(perch.high[0]-perch.low[0])*up,v=perch.low[1]+(perch.high[1]-perch.low[1])*up;
+  const lift=(1-v)*dh,x=o.x*w+(u-.5)*dw*flip+sway*lift,y=o.y*h-lift;
+  const rise=(perch.low[1]-perch.high[1])*dh;
+  const tilt=Math.atan2((perch.high[0]-perch.low[0])*dw*flip+sway*rise,rise);
+  const seed=Forest.BambooGrove.hash((a.stem??0)*3.7+Number(String(a.id).replace(/\D/g,''))*1.9);
+  const side=seed<.5?-1:1,size=Life.STICK.SIZE*h,still=s.settings?.reducedMotion;
+  const frame=still||Life.frozen(s,a)?0:Math.floor((this.phase||0)*5+(a.x+1)*6)%6,cell=art.height;
+  c.save();
+  c.globalAlpha=1;
+  c.translate(x,y);c.rotate(tilt);c.scale(side,1);
+  // 그림 한 칸(160)에서 다리는 몸 왼쪽으로 뻗는다. 대의 가운데가 다리 중간에 오게 몸을 옆으로 뺀다
+  c.translate(size*.10+perch.width*dw*.5,-size*.04);
+  c.rotate(2.00);
+  c.drawImage(art,frame*cell,0,cell,cell,-size/2,-size/2,size,size);
+  c.restore();
+  this.observeJournal('lower-stick-insect',{x:x/w,y:o.y},lift);
+ }
+ /* 1.3.107 대숲의 작은 이웃. 등줄쥐는 바닥을 종종거린다.
     걷기 세 칸과 멈춤 한 칸을 한 장에 담은 아틀라스를 쓴다. */
  drawBambooLife(c,w,h,s,view,P,A,breeze,drawAt,shoots,fraction){
   const Life=Forest.BambooLife;
   if(!Life)return;
   const seen=q=>!view||q.y>=view.y0-.2&&q.y<=view.y1+.2&&q.x>=view.x0-.2&&q.x<=view.x1+.2;
   const N=P.neighbors,still=s.settings?.reducedMotion;
-  const stickArt=A['bambooArt_'+N.stick.a];
-  if(stickArt)drawAt(Forest.BambooGrove.Y1+.06,()=>{
-   for(const a of Life.sticks(s)){
-    if(!seen(a))continue;
-    const dh=N.stick.h*h;
-    // up 은 밑동에서 꼭대기까지의 비율이다. 줄기 높이만큼 끌어올린다.
-    const lift=.30*(a.up??0)*h;
-    c.globalAlpha=1;
-    const sway=this.bambooSway(breeze,a),center=lift+dh/2;
-    c.save();
-    c.transform(1,0,-sway,1,a.x*w,a.y*h);
-    const frame=still||Life.frozen(s,a)?0:Math.floor((this.phase||0)*5+(a.x+1)*6)%6,side=stickArt.height;
-    c.translate(0,-center);c.rotate(2.00);
-    c.drawImage(stickArt,frame*side,0,side,side,-dh/2,-dh/2,dh,dh);
-    c.restore();
-    this.observeJournal('lower-stick-insect',{x:a.x+sway*center/w,y:a.y},center);
-   }
-  });
   const m=N.mouse,mouseArt=A['bambooArt_'+m.a];
   const dudeogi=Life.dudeogi(s);
   if(dudeogi&&seen(dudeogi))this.drawDudeogi(c,w,h,s,Life,dudeogi,A,fraction,drawAt);
@@ -6386,6 +6391,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    c.fill();
    c.restore();
   }
+  const stickArt=A['bambooArt_'+P.neighbors.stick.a],clinging=new Map();
+  for(const a of Life.sticks(s))if(a.stem!==undefined)clinging.set(a.stem,[...clinging.get(a.stem)??[],a]);
   for(const stem of stems??B.stems(s)){
    if(C.gone.has(stem.id))continue;
    const down=C.fallen.get(stem.id);
@@ -6439,6 +6446,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(!rock&&!dry)globalThis.ForestRegionalArt?.bamboo?.sprayAtNode?.(this,c,o,w,h,breeze,sway,basin);
     this.scenery(rock?'lower-clearing-rock':'lower-bamboo',{x:o.x,y:o.y},0);
    },rub?null:[o.x-o.w/2-reach,o.y-o.h,o.x+o.w/2+reach,o.y+.05]);
+   // 1.3.202: 이 대에 붙은 대벌레. 제 대 바로 앞, 더 앞에 선 줄기보다는 뒤에 그린다
+   const riders=!dry&&!rock&&stickArt&&clinging.get(o.id);
+   if(riders)drawAt(o.y+1e-4,()=>{
+    for(const a of riders)this.paintStickInsect(c,w,h,s,o,sway,a,stickArt);
+   },[o.x-o.w/2-reach-.06,o.y-o.h,o.x+o.w/2+reach+.06,o.y+.05],true);
   }
   // 죽순은 남은 양만큼 작아진다. 등줄쥐가 껍질을 갉으면 그만큼 줄어든 채로 보인다.
   const shoots=B.liveShoots(s).filter(q=>!rootCovered?.(q)),list=B.shootList();

@@ -16,7 +16,18 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 
 const STICK=Object.freeze({
  MAX:3,GAP:.35,DENSE:.5,TRY:60,CHANCE:.25,
- NEAR:.12,FREEZE:8,WIND:60,CLIMB:30
+ NEAR:.12,FREEZE:8,WIND:60,CLIMB:30,
+ // 1.3.202: 예전 기록의 대벌레는 이 거리 안의 실제 대로 옮겨 붙는다. SIZE 는 그림 한 칸의 키(세계 y 단위)다
+ REACH:.30,SIZE:.05
+});
+/* 1.3.202 대벌레가 붙는 대. 줄기 그림마다 잎에 가리지 않는 대 하나를 골라,
+   아래·위 두 점(그림 폭·높이에 대한 비율)과 대의 굵기(그림 폭에 대한 비율)를 적어 둔다.
+   마른 줄기 그림에는 붙지 않는다 (곧 쓰러진다). */
+const PERCH=Object.freeze({
+ 'bamboo-single.webp':Object.freeze({low:[.500,.80],high:[.497,.50],width:.025}),
+ 'bamboo-light.webp':Object.freeze({low:[.422,.80],high:[.492,.50],width:.029}),
+ 'bamboo-dense.webp':Object.freeze({low:[.444,.80],high:[.429,.50],width:.047}),
+ 'bamboo-mixed.webp':Object.freeze({low:[.706,.80],high:[.697,.50],width:.035})
 });
 const MOUSE=Object.freeze({
  MAX:2,TRY:45,CHANCE:.35,DAY_CHANCE:.15,
@@ -71,24 +82,56 @@ const clock=s=>Env().dayTime(s);
 const nightly=s=>clock(s)>=Env().TIME_START.dusk;
 const wet=s=>{const E=Env();return E.precipitation(s,'rain')>=.12||E.precipitation(s,'snow')>=.12;};
 
-/* 대벌레는 줄기에 붙는다. 밀생 구간의 빽빽한 자리만 고르고, 서로 떨어져 앉는다. */
-function stickSpot(s,g){
- const b=bounds();
- for(let i=0;i<24;i++){
-  const q={x:b.x0+roll(g)*(b.x1-b.x0),y:b.y0+roll(g)*(b.y1-b.y0)};
-  if(Bamboo.density(q.x,q.y)<STICK.DENSE)continue;
-  if(g.stick.some(a=>distance(a,q)<STICK.GAP))continue;
-  return q;
- }
- return null;
+/* 대벌레는 줄기에 붙는다. 밀생 구간의 빽빽한 자리만 고르고, 서로 떨어져 앉는다.
+   1.3.202: 실제로 서 있는 푸른 대 가운데 하나에 붙는다 (예전에는 빈 자리에 떠 있었다). */
+const stickPoint=(o,up)=>{
+ const perch=PERCH[o.a],u=lerp(perch.low[0],perch.high[0],up),v=lerp(perch.low[1],perch.high[1],up);
+ return {x:o.x+(u-.5)*o.w*(o.f?-1:1),y:o.y-(1-v)*o.h};
+};
+function stickStems(s,covers){
+ const C=Bamboo.culmState(s),b=bounds(),boxes=covers?.()??[];
+ // 놓인 사물 밑동에 가린 줄기는 화면에 그리지 않는다. 그런 대에는 붙지 않는다
+ const standing=Bamboo.stems(s).filter(o=>o.a.startsWith('bamboo-')&&!C.gone.has(o.id)&&!C.fallen.has(o.id)&&o.replantShoot===undefined&&
+  !boxes.some(box=>World.inside(s,o,box)));
+ const hosts=standing.filter(o=>PERCH[o.a]&&!C.dry.has(o.id)&&(o.growthScale??1)>=1&&
+  // 초입은 앞쪽 풀섶이 줄기 아래를 덮는다. 그 안쪽의 대만 쓴다
+  o.x>=b.x0&&o.x<=b.x1&&o.y>=b.y0&&o.y<=Math.min(b.y1,Bamboo.ENTRY_END)&&Bamboo.density(o.x,o.y)>=STICK.DENSE);
+ return {standing,hosts};
 }
-function stepStick(s,g,t){
+// 더 앞에 선 줄기 그림이 붙는 자리를 덮지 않는 대만 고른다. 덮인 대에 붙으면 잎 뒤에서 영영 보이지 않는다
+const stickClear=(o,standing)=>[0,.5,1].every(up=>{
+ const q=stickPoint(o,up);
+ // 앞 줄기 그림의 아래 3분의 1은 대만 서 있어 좁게, 그 위는 잎이 퍼져 넓게 가린다
+ return !standing.some(p=>p!==o&&p.y>o.y&&q.y<p.y+.02&&q.y>p.y-p.h*1.15&&
+  Math.abs(p.x-q.x)<p.w*(q.y>p.y-p.h*.36?.1:.25)+.012);
+});
+const stickApart=(g,o,self)=>!g.stick.some(a=>a!==self&&(a.stem===o.id||distance(a,o)<STICK.GAP));
+const stickOpen=(s,covers)=>{const {standing,hosts}=stickStems(s,covers);return hosts.filter(o=>stickClear(o,standing));};
+function stickSpot(s,g,covers){
+ const {standing,hosts}=stickStems(s,covers);
+ const open=hosts.filter(o=>stickApart(g,o)&&stickClear(o,standing));
+ return open.length?open[Math.min(open.length-1,Math.floor(roll(g)*open.length))]:null;
+}
+/* 붙어 있던 대가 마르거나 쓰러지면 떠난다. 예전 기록(대가 적히지 않은 대벌레)은 가까운 대로 옮겨 붙는다. */
+function settleSticks(s,g,covers){
+ const {standing,hosts}=stickStems(s,covers),kept=[];
+ for(const a of g.stick){
+  const host=a.stem===undefined?hosts.filter(o=>distance(o,a)<STICK.REACH&&stickApart(g,o,a)&&stickClear(o,standing))
+   .sort((p,q)=>distance(p,a)-distance(q,a))[0]:hosts.find(o=>o.id===a.stem);
+  if(!host)continue;
+  a.stem=host.id;a.x=host.x;a.y=host.y;
+  kept.push(a);
+ }
+ g.stick=kept;
+}
+function stepStick(s,g,t,covers){
  const live=season(s)!=='winter'&&World.areaOpen(s,'lower');
  if(!live){g.stick.length=0;return;}
  g.stick=g.stick.filter(a=>Bamboo.density(a.x,a.y)>=STICK.DENSE*.8);
+ if(g.stick.length&&(t%STICK.TRY===0||g.stick.some(a=>a.stem===undefined)))settleSticks(s,g,covers);
  if(g.stick.length<STICK.MAX&&t%STICK.TRY===0&&roll(g)<STICK.CHANCE){
-  const q=stickSpot(s,g);
-  if(q)g.stick.push({id:'bamboo-stick-'+g.next++,x:q.x,y:q.y,up:roll(g)*.5,climb:0,freeze:0});
+  const q=stickSpot(s,g,covers);
+  if(q)g.stick.push({id:'bamboo-stick-'+g.next++,stem:q.id,x:q.x,y:q.y,up:roll(g)*.5,climb:0,freeze:0});
  }
  const deep=clock(s)>=Env().TIME_START.deep&&clock(s)<Env().TIME_START.dawn;
  for(const a of g.stick){
@@ -643,13 +686,13 @@ function stepDudeogi(s,g,props,blocks,event){
  if(!q||!dudeogiWalk(s,a,q,'sniff',boxes))resting();
 }
 
-function step(s,placed,event){
+function step(s,placed,event,covers){
  if(!World.areaOpen(s,'lower')){if(s.world?.bambooLife)delete s.world.bambooLife;return;}
  const g=s.world.bambooLife??=initialize(s),t=s.worldTick;
  let footprints,obstacles;
  const props=()=>footprints??=placed?.()??[];
  const blocks=()=>obstacles??=mouseObstacles(s,props());
- stepStick(s,g,t);
+ stepStick(s,g,t,covers);
  stepMouse(s,g,t,props,blocks,event);
  stepDudeogi(s,g,props,blocks,event);
 }
@@ -712,6 +755,7 @@ function validate(s){
   npcValid&&(g.dudeogiRetry===undefined||tick(g.dudeogiRetry)&&g.dudeogiRetry<=t+DUDEOGI.RETRY)&&
   g.stick.length<=STICK.MAX&&g.mouse.length<=MOUSE.MAX&&
   g.stick.every(a=>typeof a.id==='string'&&inside(a,stickyBounds)&&num(a.up)&&a.up>=0&&a.up<=1&&tick(a.freeze)&&
+   (a.stem===undefined||tick(a.stem)&&a.stem<4096)&&
    Number.isInteger(a.climb)&&a.climb>=0&&a.climb<=STICK.CLIMB)&&
   g.mouse.every(a=>typeof a.id==='string'&&inside(a,mouseArea)&&num(a.tx)&&num(a.ty)&&
    Number.isInteger(a.walk)&&a.walk>=0&&a.walk<=MOUSE.WALK&&
@@ -731,5 +775,5 @@ function validate(s){
  return true;
 }
 
-return {STICK,MOUSE,TRACK,DUDEOGI,DUDEOGI_ART,CATALOG,step,sticks,mice,tracks,dudeogi,dudeogiPose,frozen,validate,openGround,mousePose,mouseFeeding};
+return {STICK,PERCH,stickPoint,stickOpen,MOUSE,TRACK,DUDEOGI,DUDEOGI_ART,CATALOG,step,sticks,mice,tracks,dudeogi,dudeogiPose,frozen,validate,openGround,mousePose,mouseFeeding};
 });

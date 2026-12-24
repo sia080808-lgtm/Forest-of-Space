@@ -387,7 +387,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  BambooDecor.collectRain(s,Env.precipitation(s,'rain'));
  const settledSoils=MeadowGobi.step(s,{held,event});
  BambooGrove.cycleStep(s,()=>bambooFootprints(s),event);
- BambooLife.step(s,()=>bambooFootprints(s).filter(box=>!box.bambooDecor||BambooDecor.typeOf(box.id)===BambooDecor.BASIN),event);
+ BambooLife.step(s,()=>bambooFootprints(s).filter(box=>!box.bambooDecor||BambooDecor.typeOf(box.id)===BambooDecor.BASIN),event,()=>bambooFootprints(s));
  if(visible){
   const npc=BambooLife.dudeogi(s);
   if(npc?.used?.tick===s.worldTick&&npc.used.basin)bambooDecorStory(s,'basin',npc.used);
