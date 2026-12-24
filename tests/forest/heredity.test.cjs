@@ -4,7 +4,7 @@ const test=require('node:test'),assert=require('node:assert');
 const fs=require('node:fs'),path=require('node:path');
 const web=path.join(__dirname,'../../app/src/main/assets/web');
 const F=require(web+'/engine.js'),T=require(web+'/traits.js'),H=require(web+'/heredity.js'),O=require(web+'/objects.js');
-const R=F.Recruitment,Trees=F.Trees;
+const R=F.Recruitment;
 
 const start=(seed=18)=>{const s=F.create(0,seed);s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;return s;};
 // 호수와 남쪽 숲이 열린 맑은 낮. 남쪽 숲에 산벚나무 한 그루를 심는다(사람이 하는 일은 이것뿐이다).
@@ -217,7 +217,7 @@ test('HD-AC13 반엽은 1세에게 없고, 반엽 부모의 아이도 반드시 
 test('HD-AC01·17 기존 저장: 겉은 보통·종 고유색 그대로, 숨은 색과 기질만 정해지고 다시 열어도 같다',()=>{
  const s=start(7),p=s.individuals[0];
  for(const species of ['bonbon','neolbi','superbum','dico'])friend(s,p,'old-'+species,{species});
- const child=friend(s,p,'spore-1',{parentId:p.id,generation:2});
+ friend(s,p,'spore-1',{parentId:p.id,generation:2});
  for(const q of s.individuals)delete q.coat;
  const before=JSON.stringify(s.individuals.map(q=>[q.id,q.species,q.visualStage,q.xp]));
  const back=F.migrate(F.clone(s));
