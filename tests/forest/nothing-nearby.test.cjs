@@ -24,7 +24,7 @@ function choose(s,p,spot){
  F.step(s);
 }
 
-test('1.3.197 둘레에 들를 곳이 없으면 자리를 기다리지 않고 산책을 간다',()=>{
+test('1.3.198 둘레에 들를 곳이 없으면 자리를 기다리지 않고 산책을 간다',()=>{
  // 고치기 전에는 여든 번 가운데 서른 번쯤 '갈 곳 없음' 대기에 빠져, 필요한 것도 찬 자리도 없는데
  // 카드에 "자리가 나길 기다리며 주변을 거닐고 있어요"가 떴다(시냇가에서 낮 시간의 열에 하나).
  const s=creekForest(197),p=s.individuals[0],spot=creekSpot(s,p);
@@ -44,14 +44,14 @@ test('1.3.197 둘레에 들를 곳이 없으면 자리를 기다리지 않고 �
  a.doesNotThrow(()=>F.valid(s));
 });
 
-test('1.3.197 처음 숲에서는 예전처럼 둘레의 사물에 들른다',()=>{
+test('1.3.198 처음 숲에서는 예전처럼 둘레의 사물에 들른다',()=>{
  const s=creekForest(198),p=s.individuals[0],moss=O.patch(s,'moss'),spot={x:moss.x+.12,y:moss.y+.1};
  let visits=0;
  for(let i=0;i<80;i++){choose(s,p,spot);if(p.objectTask?.free)visits++;a.ok(!p.objectWait,'기다리지 않는다');}
  a.ok(visits>10,'자유 방문이 이어진다: '+visits);
 });
 
-test('1.3.197 친구 카드의 오른쪽 열 이름표 칸에 네 글자(체감온도)가 들어간다',()=>{
+test('1.3.198 친구 카드의 오른쪽 열 이름표 칸에 네 글자(체감온도)가 들어간다',()=>{
  const css=fs.readFileSync(web+'/forest.css','utf8');
  // 12px 글씨의 네 글자는 약 41.5px이다. 2em(24px)이던 칸에서는 막대 밑으로 11px 들어가 '체감온'으로 읽혔다.
  a.match(css,/\.stats \.stat\.two\{grid-template-columns:3\.6em minmax\(0,1fr\) 56px\}/);

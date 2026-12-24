@@ -222,7 +222,7 @@ function quality(){
  scene.pixelCap=cap;scene.resizeBacking?.();scene.cameraChanged?.();
 }
 // Never promote a preview, a fallback garden or a result computed before an app handoff.
-/* 1.3.197: a second that does not pass the record check is shown but not handed on. Reading the record again instead
+/* 1.3.198: a second that does not pass the record check is shown but not handed on. Reading the record again instead
    (as before) put the forest back one second, and the same second failed again: the engine is deterministic, so the
    wallpaper replayed that second for as long as it stayed on screen. The next second that passes is handed on. */
 function accept(next,text,rain,hold=false){

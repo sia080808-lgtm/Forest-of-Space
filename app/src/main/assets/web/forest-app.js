@@ -1688,7 +1688,7 @@ function settingsPage(page){
    break;
   default:{
    const wall=native?.wallpaper?wallRead():{mode:'auto'},friend=wall.mode==='friend'&&wallFriends().some(p=>p.id===wall.friend);
-   const wallSummary=wall.mode==='spot'?'고른 자리':wall.mode==='friend'&&friend?'한 친구':'친구들 따라';
+   const wallSummary=wall.mode==='spot'?'위치 고정':wall.mode==='friend'&&friend?'한 친구':'자동';
    const row=(key,value)=>link(key,names[key],'','settings-open',value);
    body=group('앱 환경',row('screen',theme==='night'?'다크':'라이트')+row('sound','전체 '+Math.round(state.settings.audio.master*100)+'%')
      +(native?.wallpaper?row('wall',wallSummary):''))
@@ -3817,23 +3817,22 @@ function wallCard(link,ic,group){
  const cfg=wallRead(),friends=wallFriends(),who=friends.find(p=>p.id===cfg.friend);
  const mode=cfg.mode==='friend'&&!who?'auto':cfg.mode;
  const place=cfg.cx!=null?F.World.REGION_NAMES[F.World.regionAt(state,{x:cfg.cx,y:cfg.cy})]||'숲':'';
- const now=mode==='spot'?'고른 자리('+place+')를 그대로 비춰요.':mode==='friend'?escape(who.name)+'의 뒤를 천천히 따라가요.':'친구들이 모여 있는 곳을 천천히 따라가요.';
- const apply=link('leaf','바탕화면으로 쓰기','바탕화면이 보이는 동안에도 숲의 시간이 흘러요','wallpaper');
- const off=native.wallpaperPicker?link('power','숲 바탕화면 끄기',
-  '휴대폰에서 다른 배경을 선택해 주세요. 잠금화면에도 숲을 쓴다면 함께 바꿔 주세요.','wall-off'):'';
- return group('적용과 해제',apply+off)
-  +group('바탕화면 구도','<div class="st-seg" role="radiogroup" aria-label="바탕화면 구도">'
-  +[['auto','친구들 따라'],['spot','고른 자리'],['friend','한 친구']].map(([v,n])=>'<button role="radio" aria-checked="'+(mode===v)+'" class="'+(mode===v?'on':'')+'" data-action="wall-mode" data-v="'+v+'">'+n+'</button>').join('')+'</div>'
-  +'<p class="st-now">'+now+'</p>'
-  +(mode==='friend'?'<div class="chips st-chips" role="radiogroup" aria-label="따라갈 친구">'+friends.map(p=>'<button class="chip'+(p.id===cfg.friend?' active':'')+'" role="radio" aria-checked="'+(p.id===cfg.friend)+'" data-action="wall-friend" data-id="'+escape(p.id)+'">'+escape(p.name)+'</button>').join('')+'</div>':'')
-  +link('fern','자리와 크기 고르기','화면을 옮기고 두 손가락으로 크기를 맞춰요','wall-frame')
-  +'<button class="st-it st-option" role="switch" aria-label="바탕화면 선명하게 그리기" aria-checked="'+!!cfg.sharp+'" data-action="wall-sharp">'
-  +'<span class="st-ico">'+ic('spark')+'</span><span class="st-tx">선명하게 그리기<small>끄면 조금 흐리지만 더 부드럽게 움직여요</small></span><span class="st-knob" aria-hidden="true"></span></button>'
-  );
+ const now=mode==='spot'?escape(place)+'에 고정해요.':mode==='friend'?'따라갈 친구를 골라 주세요.':'친구들이 모인 곳을 따라가요.';
+ const choices=[['auto','자동'],['friend','한 친구'],['spot','위치 고정']];
+ const modes='<div class="st-seg" role="radiogroup" aria-label="바탕화면 구도">'
+  +choices.map(([v,n])=>'<button role="radio" aria-checked="'+(mode===v)+'" data-action="wall-mode" data-v="'+v+'">'+n+'</button>').join('')+'</div>';
+ const chips=mode==='friend'?'<div class="chips st-chips" role="radiogroup" aria-label="따라갈 친구">'
+  +friends.map(p=>'<button class="chip'+(p.id===cfg.friend?' active':'')+'" role="radio" aria-checked="'+(p.id===cfg.friend)+'" data-action="wall-friend" data-id="'+escape(p.id)+'">'+escape(p.name)+'</button>').join('')+'</div>':'';
+ const sharp='<button class="st-it st-option" role="switch" aria-label="바탕화면 선명하게 그리기" aria-checked="'+!!cfg.sharp+'" data-action="wall-sharp">'
+  +'<span class="st-ico">'+ic('spark')+'</span><span class="st-tx">선명하게 보기</span><span class="st-knob" aria-hidden="true"></span></button>';
+ return group('화면 구도',modes+'<p class="st-now">'+now+'</p>'+chips
+  +link('fern',mode==='spot'?'위치와 크기 조절':'화면 크기 조절','','wall-frame')+sharp)
+  +'<div class="st-wall-actions"><button class="primary" data-action="wallpaper">바탕화면으로 설정</button>'
+  +(native.wallpaperPicker?'<button class="text-button" data-action="wall-off">다른 배경화면 선택</button>':'')+'</div>';
 }
 function wallMode(mode){
  const cfg=wallRead();
- if(mode==='spot'&&cfg.cx==null){beginWallFrame();return;}     // 아직 고른 자리가 없으면 바로 고르러 간다
+ if(mode==='spot'&&cfg.cx==null){beginWallFrame(true);return;}     // 아직 고른 자리가 없으면 바로 고르러 간다
  if(mode==='friend'&&!wallFriends().some(p=>p.id===cfg.friend)){const first=wallFriends()[0];if(!first){notice('정원에 함께 지내는 친구가 없어요.');return;}cfg.friend=first.id;}
  cfg.mode=mode;
  if(wallWrite(cfg))renderPage();
@@ -3848,20 +3847,22 @@ function wallFriend(id){
  const cfg=wallRead();cfg.friend=id;cfg.mode='friend';
  if(wallWrite(cfg))renderPage();
 }
-function beginWallFrame(){
+function beginWallFrame(pickSpot=false){
  if(!scene.ready){notice('숲을 불러오고 있어요. 잠시 후 다시 눌러 주세요.');return;}
  if(storySession||inspector||rec||!state.started)return;
  switchTab('world');closeCard();
  const cam=scene.camera,cfg=wallRead();
- wallFrame={camera:{overview:!!cam.overview,...cam.snapshot()},temporary:!!scene.temporaryCamera,spot:cfg.mode==='spot'};
+ wallFrame={camera:{overview:!!cam.overview,...cam.snapshot()},temporary:!!scene.temporaryCamera,spot:pickSpot||cfg.mode==='spot'};
  scene.inputLocked=true;scene.temporaryCamera=true;          // 고르느라 움직인 화면은 평소 보던 구도로 남기지 않는다
  $('shell').classList.add('wall-framing');$('world').classList.add('wall-framing');
  $('wall-frame-size').hidden=wallFrame.spot;
+ $('wall-frame').querySelector('[data-action=wall-frame-save]').hidden=!wallFrame.spot;
+ $('wall-frame').querySelector('span').textContent=wallFrame.spot?'화면을 옮겨 위치를 잡고 두 손가락으로 크기를 맞춰요.':'두 손가락으로 크기를 맞춰요. 따라가기는 유지돼요.';
  $('wall-frame').hidden=false;
  scene.measure();scene.syncWorld();cam.setOverview(false);
- if(wallFrame.spot){cam.cx=cfg.cx;cam.cy=cfg.cy;}
+ if(wallFrame.spot&&cfg.cx!=null){cam.cx=cfg.cx;cam.cy=cfg.cy;}
  if(cfg.span)cam.setSpan(cfg.span);
- if(wallFrame.spot){cam.cx=cfg.cx;cam.cy=cfg.cy;}
+ if(wallFrame.spot&&cfg.cx!=null){cam.cx=cfg.cx;cam.cy=cfg.cy;}
  cam.clamp();scene.cameraChanged();
  $('wall-frame').querySelector('[data-action="wall-frame-cancel"]').focus({preventScroll:true});
 }

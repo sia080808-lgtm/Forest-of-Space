@@ -12,7 +12,7 @@ function forest(seed,areas){
 const reopen=s=>{const copy=JSON.parse(JSON.stringify(s));copy.savedAt=Date.now();return F.migrate(copy,copy.savedAt);};
 const friend=(s,first,id,name,species,at)=>{const p={...F.clone(first),id,name,species,...at};s.individuals.push(p);return p;};
 
-test('1.3.197 고성 계단에 걸쳐 선 친구가 있어도 숲이 열리고, 친구는 스스로 걸어 나온다',()=>{
+test('1.3.198 고성 계단에 걸쳐 선 친구가 있어도 숲이 열리고, 친구는 스스로 걸어 나온다',()=>{
  // 고치기 전에는 "기존 위치를 안전하게 복구하지 못했어요"로 정원 전체를 열지 못했다(바람들판에서는 빈자리를 못 찾았다).
  const s=forest(197,['south','creek','meadow']),p=s.individuals[0],steps=O.patch(s,Ruins.STEPS);
  a.ok(steps,'바람들판에 고성 계단이 있다');
@@ -31,7 +31,7 @@ test('1.3.197 고성 계단에 걸쳐 선 친구가 있어도 숲이 열리고, 
  a.doesNotThrow(()=>F.valid(m));
 });
 
-test('1.3.197 레벨이 오른 슈퍼범의 물 나눔 도중과 잎 우산 셋이 펴진 순간도 저장 검사를 통과한다',()=>{
+test('1.3.198 레벨이 오른 슈퍼범의 물 나눔 도중과 잎 우산 셋이 펴진 순간도 저장 검사를 통과한다',()=>{
  const s=forest(198,[]),first=s.individuals[0];
  Object.assign(first,{x:.4,y:.6,B:50,nutrition:50,energy:80});
  const giver=friend(s,first,'sb','슈퍼범','superbum',{x:.5,y:.6,xp:150}),taker=friend(s,first,'tk','친구','ridley',{x:.55,y:.6});
@@ -54,7 +54,7 @@ test('1.3.197 레벨이 오른 슈퍼범의 물 나눔 도중과 잎 우산 셋�
  a.throws(()=>F.Social.validate(s),/교감·물 출처/,'한 친구가 두 세션에 들 수는 없다');
 });
 
-test('1.3.197 펴진 잎 우산이 쉼터 입구를 가려도 배치 검사에 걸리지 않는다',()=>{
+test('1.3.198 펴진 잎 우산이 쉼터 입구를 가려도 배치 검사에 걸리지 않는다',()=>{
  // 우산은 접히면 사라지는 장애물이다. 배치(샘터와 쉼터를 잇는 길)는 우산 없이 본다.
  const s=forest(199,[]),first=s.individuals[0],door=F.Space.socket(s,'shelter');
  Object.assign(first,{x:.7,y:.8});
@@ -70,7 +70,7 @@ test('1.3.197 펴진 잎 우산이 쉼터 입구를 가려도 배치 검사에 �
  a.doesNotThrow(()=>F.valid(s));
 });
 
-test('1.3.197 죽순을 다 먹은 그 틱의 숲도 다시 열린다',()=>{
+test('1.3.198 죽순을 다 먹은 그 틱의 숲도 다시 열린다',()=>{
  // 다 먹힌 죽순은 사라지는데 하던 일은 다음 틱까지 그 죽순을 가리킨다("이동 목적지가 올바르지 않아요").
  const s=forest(197,['south','creek','meadow','lower']),p=s.individuals[0],shoot=s.world.bambooShoots.list[0];
  a.ok(shoot,'대숲에 죽순이 있다');
@@ -90,7 +90,7 @@ test('1.3.197 죽순을 다 먹은 그 틱의 숲도 다시 열린다',()=>{
  a.throws(()=>F.valid(m),/이동 목적지/);
 });
 
-test('1.3.197 굴러가는 숲은 어느 초에 적어도 다시 열린다',()=>{
+test('1.3.198 굴러가는 숲은 어느 초에 적어도 다시 열린다',()=>{
  // 친구 여섯이 사는 숲을 15게임분 돌리며 매 틱 저장 검사를, 5틱마다 적었다 다시 열기를 한다.
  const s0=forest(200,['south','creek','meadow','lower']),first=s0.individuals[0];
  Object.assign(first,{x:.45,y:.62,visualStage:2,xp:100,B:50,nutrition:50,energy:70,action:'wander',nextObjectChoice:0});

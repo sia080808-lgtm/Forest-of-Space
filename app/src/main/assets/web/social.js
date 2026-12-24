@@ -190,7 +190,7 @@ function validate(s){
  const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
  const fail=()=>{throw Error('교감·물 출처 기록을 확인해 주세요.');};
  const v=s.social;
- /* 1.3.197: two limits here were older than the forest they check. A water share has given up to 16 since the skill
+ /* 1.3.198: two limits here were older than the forest they check. A water share has given up to 16 since the skill
     levels of 1.1.3 (eight steps of 2), but a record in the middle of one was refused past 10 (five steps); and since
     friends are no longer capped at five, three 엘레판 can hold three leaf umbrellas at once, while more than two
     sessions were refused. A forest caught at such a second could not be opened again ("교감·물 출처 기록을 확인해

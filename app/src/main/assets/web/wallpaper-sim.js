@@ -20,7 +20,7 @@ function step(){
   try{
    let text;
    if(writable){
-    // 1.3.197: a second that does not pass the record check is still shown; it is only not handed on (hold).
+    // 1.3.198: a second that does not pass the record check is still shown; it is only not handed on (hold).
     let sound=true;
     try{F.valid(state);}catch{sound=false;}
     if(sound){state.savedAt=Math.max(state.savedAt,Date.now());text=JSON.stringify(state);}

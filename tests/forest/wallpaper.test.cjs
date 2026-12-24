@@ -593,7 +593,7 @@ test('바탕화면 재시도 중 정상 그림과 로딩 중인 그림은 다시
  a.equal(Object.keys(sc.assets).length,count);
 });
 
-test('1.3.197 저장 검사를 못 넘는 1초는 보여 주기만 하고 넘기지 않으며, 다음 초부터 다시 넘긴다',()=>{
+test('1.3.198 저장 검사를 못 넘는 1초는 보여 주기만 하고 넘기지 않으며, 다음 초부터 다시 넘긴다',()=>{
  // 고치기 전에는 그 1초에서 기록을 다시 읽어 1초 전으로 돌아갔고, 같은 초가 또 걸려 그 자리에서 맴돌았다.
  const F=require(path.join(web,'engine.js')),s=saved(F),text=JSON.stringify(s),valid=F.valid;
  try{
@@ -610,4 +610,32 @@ test('1.3.197 저장 검사를 못 넘는 1초는 보여 주기만 하고 넘기
  a.match(simSrc,/try\{F\.valid\(state\);\}catch\{sound=false;\}/);
  a.match(simSrc,/const frame=text\?\{t:'state',gen,text\}:\{t:'state',gen,state,\.\.\.\(writable\?\{hold:true\}:\{\}\)\};/);
  a.match(fs.readFileSync(path.join(web,'wallpaper.js'),'utf8'),/accept\(next,m\.text,m\.rain,m\.hold===true\)/);
+});
+
+test('바탕화면 구도를 처음 고를 때는 저장 전까지 추적을 유지하고 크기 조절은 위치를 덮어쓰지 않는다',()=>{
+ const src=fs.readFileSync(path.join(web,'forest-app.js'),'utf8');
+ const nodes=new Map(),$=id=>{
+  if(!nodes.has(id))nodes.set(id,{classList:{add(){},remove(){}},focus(){},querySelector:$});
+  return nodes.get(id);
+ };
+ let cfg={mode:'friend',friend:'f',sharp:true};
+ const camera={cx:1.5,cy:.4,z:1,span:1,clamp(){},setOverview(){},setSpan(n){this.span=n},
+  snapshot(){return {cx:this.cx,cy:this.cy,z:this.z};}};
+ const context={$,state:{started:true,individuals:[{id:'f',active:true}]},
+  scene:{camera,ready:true,measure(){},syncWorld(){},cameraChanged(){}},
+  storySession:null,inspector:null,rec:null,wallFrame:null,openSettings(){},renderPage(){},
+  switchTab(){},closeCard(){},notice(){},native:{wallpaperView:()=>JSON.stringify(cfg),
+   setWallpaperView(raw){cfg=JSON.parse(raw);return true;}}};
+ vm.runInNewContext(src.slice(src.indexOf('const WALL_KEY='),src.indexOf('/* 1.3.177 (user:',src.indexOf('function saveWallFrame('))),context);
+ context.wallMode('spot');
+ a.equal(cfg.mode,'friend');a.equal($('wall-frame-size').hidden,true);
+ a.ok(Number.isFinite(camera.cx)&&Number.isFinite(camera.cy));
+ context.closeWallFrame();
+ a.deepEqual(cfg,{mode:'friend',friend:'f',sharp:true});
+ context.wallMode('spot');camera.cx=2.15;camera.cy=.61;context.saveWallFrame(false);
+ a.equal(cfg.mode,'spot');a.equal(cfg.cx,2.15);a.equal(cfg.cy,.61);
+ context.wallMode('friend');context.beginWallFrame();
+ a.equal($('wall-frame-size').hidden,false);a.equal($('[data-action=wall-frame-save]').hidden,true);
+ camera.span=.72;camera.cx=1.9;context.saveWallFrame(true);
+ a.deepEqual(cfg,{mode:'friend',friend:'f',sharp:true,cx:2.15,cy:.61,span:.72});
 });
