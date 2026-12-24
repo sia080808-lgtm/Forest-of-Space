@@ -19,6 +19,7 @@ const NEST=40,CATCH=10;
 // 1.1.3: 슈퍼범's nest size and how much it shares at once grow with its level (skills.js LEVEL.share; Lv1 40 / 10)
 const skills=()=>typeof module==='object'?require('./skills.js'):globalThis.ForestSkills;
 const SH=d=>skills()?.share?.(d)||{total:10,nest:NEST};
+const SESSION_MAX=25;
 function collect(s,held,precipitation,area){for(const p of s.individuals){if(p.species!=='superbum'||!p.active||p.mounted||p.id===held||p.shelter?.facilityId||!(precipitation>0)||p.V>=SH(p).nest)continue;
  const n=credit(p,Math.min(.1,12/60*precipitation*area(p)*CATCH),'rain');p.harvestTick=(p.harvestTick||0)+n;s.ledger.rain+=n;}}
 // 0.6.36: the nest water does not stay forever (user: "슈퍼범 머리에 고인 물은 마르나?" -> "증발 + 스스로 마시기").
@@ -189,7 +190,14 @@ function validate(s){
  const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
  const fail=()=>{throw Error('교감·물 출처 기록을 확인해 주세요.');};
  const v=s.social;
- if(!object(v)||v.version!==1||!Number.isSafeInteger(v.serial)||v.serial<0||!Array.isArray(v.sessions)||v.sessions.length>2||!object(v.cooldowns)||!object(v.observations)||Object.keys(v.cooldowns).length>100||Object.values(v.cooldowns).some(t=>!finite(t)))fail();
+ /* 1.3.197: two limits here were older than the forest they check. A water share has given up to 16 since the skill
+    levels of 1.1.3 (eight steps of 2), but a record in the middle of one was refused past 10 (five steps); and since
+    friends are no longer capped at five, three 엘레판 can hold three leaf umbrellas at once, while more than two
+    sessions were refused. A forest caught at such a second could not be opened again ("교감·물 출처 기록을 확인해
+    주세요"), and the wallpaper's forest stopped moving. Each friend is in one session at most, so half the friends
+    is the real ceiling. */
+ const shareMax=Math.max(10,...(skills()?.LEVEL?.share?.total||[]));
+ if(!object(v)||v.version!==1||!Number.isSafeInteger(v.serial)||v.serial<0||!Array.isArray(v.sessions)||v.sessions.length>SESSION_MAX||!object(v.cooldowns)||!object(v.observations)||Object.keys(v.cooldowns).length>100||Object.values(v.cooldowns).some(t=>!finite(t)))fail();
  const used=new Set(),sessionIds=new Set();
  for(const a of v.sessions){
   if(!object(a)||!['A04','A12','CANOPY'].includes(a.type)||!Array.isArray(a.ids)||a.ids.length!==(a.type==='A12'?3:2)||new Set(a.ids).size!==a.ids.length||a.ids.some(id=>used.has(id)||!s.individuals.some(p=>p.id===id&&p.active&&!p.mounted)))fail();
@@ -199,7 +207,7 @@ function validate(s){
   const ps=a.ids.map(id=>s.individuals.find(p=>p.id===id));
   if(a.type==='A04'?!['bonbon','superbum'].includes(ps[0].species):a.type==='CANOPY'?ps[0].species!=='neolbi':ps.slice(0,2).some(p=>p.species!=='neolbi'))fail();if(a.seat&&(!World.inside(s,a.seat,World.travelBounds(s))))fail();
   for(const k of ['elapsed','started','steps','total','rain'])if(!finite(a[k]))fail();
-  if(a.started>s.worldTick||!Number.isInteger(a.steps)||a.steps>(a.type==='A04'?5:20)||a.total>10||a.rain>a.total||!finite(a.lastTick,-1,s.worldTick)||(a.processedTick!==undefined&&!finite(a.processedTick,0,s.worldTick))||(a.observed!==undefined&&!finite(a.observed,0,20)))fail();
+  if(a.started>s.worldTick||!Number.isInteger(a.steps)||a.steps>(a.type==='A04'?Math.ceil(shareMax/2):20)||a.total>shareMax||a.rain>a.total||!finite(a.lastTick,-1,s.worldTick)||(a.processedTick!==undefined&&!finite(a.processedTick,0,s.worldTick))||(a.observed!==undefined&&!finite(a.observed,0,20)))fail();
   a.ids.forEach(id=>used.add(id));sessionIds.add(a.id);
  }
  for(const p of s.individuals){

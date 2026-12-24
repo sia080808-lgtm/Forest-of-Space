@@ -154,7 +154,9 @@ function overArea(s,st){
  for(const g of st.groups){const a=groupArea(s,g),row=per.get(a)||{};row[g.kind]=(row[g.kind]||0)+1;per.set(a,row);}
  for(const row of per.values()){
   if((row.ant||0)>ANT.COLONIES||(row.springtail||0)>SPRING_MAX||(row.gnat||0)>GNAT_MAX||(row.rove||0)>ROVE_MAX)return true;
-  if(PESTS.filter(k=>row[k]).length>PEST_TYPES)return true;
+  // 1.3.197: how many kinds of pest an area holds is a rule for arrivals, not something a record can be held to —
+  // 잎응애 and 솜깍지 ride their friend, and a friend that walks into an area with two kinds already there made
+  // the record fail this check ("작은 이웃 기록을 확인해 주세요") until it walked out again.
  }
  return false;
 }
