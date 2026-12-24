@@ -33,7 +33,7 @@
 - 기존 검사를 고친 곳: `trees`·`lineage`(대기 목록을 보던 검사에 `adoptByHand`), `first-morning`(위), `tools/ui-smoke.mjs`.
 - 393×800 Chromium 일반 월드(위 측정 저장): 남쪽 숲 산벚나무 밑동의 새싹, 친구 탭의 식구/자리, 핏줄의 색 칩·사는 땅, 도감 빛깔 수첩(리들리 3 / 18)을 확인했다. 콘솔 오류 0.
 - 저장 스키마 버전·규칙 식별자 불변. 선택 필드만 더했다(`sprout`·`coat`·`taste`·`bornAt`·`independent`, `heredity`, `settings.adoptByHand`).
-- Android 실기기 미검증. 원격: 브랜치 푸시만, PR·병합·릴리스 없음.
+- Android 실기기 미검증. 원격: [PR #438](https://github.com/sia080808-lgtm/Forest-of-Space/pull/438)(사용자 "ㄱㄱ", PR 직전 원격 main은 v1.3.202 `3333c6fb` 그대로). 병합·릴리스 없음.
 
 **독립 리뷰와 그 뒤 고친 것**(2026-12-25 07:40 KST · 별도 리뷰 에이전트가 구현 커밋을 따로 읽고 탐침을 돌렸다 · 수정 커밋 `496b65dd`와 그 다음 검사 보완 커밋)
 
