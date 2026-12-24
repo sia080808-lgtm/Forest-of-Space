@@ -29,7 +29,7 @@ test('1.3.175 월페이퍼 서비스는 세대 확인을 거치는 진행 전송
 });
 
 // 바탕화면 스크립트를 가짜 화면과 실제 엔진으로 돌린다. 시계와 타이머는 손으로 넘긴다.
-function boot(save,{stamp='1',view='',worker=false}={}){
+function boot(save,{stamp='1',view='',worker=false,loadFailures=0}={}){
  const calls=[];let now=1000,interval=null;const frames=[],timeouts=[];
  const native=new Proxy({read(){calls.push('read');return native.__save;},stamp(){calls.push('stamp');return native.__stamp;},view(){calls.push('view');return native.__view||'';}},
   {get(t,k){if((k in t)||k==='__save'||k==='__stamp'||k==='__view')return t[k];calls.push('other:'+String(k));return undefined;},set(t,k,v){t[k]=v;return true;}});
@@ -37,7 +37,11 @@ function boot(save,{stamp='1',view='',worker=false}={}){
  globalThis.RidleyNative=native;                         // world.js가 시냇가를 여는 열쇠라 엔진을 읽기 전에 둔다
  const F=require(path.join(web,'engine.js')),Camera=require(path.join(web,'camera.js'));
  class Scene{constructor(canvas,getState){this.state=getState;this.camera=new Camera();this.camera.resize(393,851);this.ready=false;this.paused=false;this.display={};this.initialCamera={z:2,cx:9,cy:9};this.moved=0;}
-  load(){this.ready=true;return {then:(ok)=>{ok();}};}
+  load(){
+   this.attempts=(this.attempts||0)+1;
+   this.ready=this.attempts>loadFailures;
+   return {then:(ok,fail)=>this.ready?ok():fail(Error('image'))};
+  }
   syncWorld(){const b=F.World.viewBounds(this.state());this.camera.setWorld({x0:F.World.MAP_SIDES.x0,y0:b.y0,x1:F.World.MAP_SIDES.x1,y1:b.y1},true);}
   cameraChanged(){this.moved++;}}
  let made=null;
@@ -53,6 +57,36 @@ function boot(save,{stamp='1',view='',worker=false}={}){
   due(){const run=timeouts.filter(t=>t.at<=now);for(const t of run){timeouts.splice(timeouts.indexOf(t),1);t.fn();}return run.length;},waiting:()=>timeouts.length};
 }
 function saved(F){const s=F.firstGarden(Date.now(),{starterVisit:false});s.started=true;for(let i=0;i<30;i++)F.step(s,{visible:true});F.pause(s,Date.now());return s;}
+
+test('바탕화면 첫 그림이 한 번 누락되면 같은 숲에서 다시 열고, 준비되기 전에는 계산·저장하지 않는다',()=>{
+ const s=saved(require(path.join(web,'engine.js')));
+ const w=boot(JSON.stringify(s),{stamp:'live:1',loadFailures:1});
+ const writes=[];
+ w.native.publish=(stamp,text)=>{writes.push([stamp,JSON.parse(text).worldTick]);return true;};
+ a.equal(w.api.scene.paused,true);a.equal(w.running(),false);
+ w.api.show(true);w.api.show(true);
+ a.equal(w.waiting(),1);a.equal(w.api.scene.attempts,1);
+ w.pass(15000);a.deepEqual(writes,[]);
+ a.equal(w.due(),1);a.equal(w.api.scene.attempts,2);
+ a.equal(w.api.scene.paused,false);a.ok(w.api.view());a.ok(w.running());
+ a.equal(w.api.state().worldTick,s.worldTick);
+ w.pass(1000);a.deepEqual(writes,[['live:1',s.worldTick+1]]);
+ a.equal(w.waiting(),0);
+});
+
+test('바탕화면 그림 재시도는 횟수가 제한되고 가려질 때 취소된다. 새로 보일 때는 새 저장 권한을 따른다',()=>{
+ const s=saved(require(path.join(web,'engine.js')));
+ const w=boot(JSON.stringify(s),{stamp:'live:1',loadFailures:4});
+ w.api.show(false);w.pass(60000);
+ a.equal(w.due(),0);a.equal(w.api.scene.attempts,1);
+ w.api.show(true);
+ for(let i=0;i<5;i++){w.pass(3000);w.due();w.api.show(true);}
+ a.equal(w.waiting(),0);a.equal(w.api.scene.attempts,4);a.equal(w.running(),false);
+ w.api.show(false);w.native.__stamp='preview:2';w.api.show(true);
+ a.equal(w.api.scene.attempts,5);a.equal(w.api.scene.paused,false);
+ w.pass(1000);a.equal(w.api.state().worldTick,s.worldTick+1);
+ a.ok(!w.calls.includes('other:publish'));
+});
 
 test('1.3.175 바탕화면은 저장을 읽기만 하고, 보일 때만 흐르며, 앱이 새로 저장하면 그 기록에서 다시 시작한다',()=>{
  globalThis.RidleyNative={};const F0=require(path.join(web,'engine.js'));
@@ -281,6 +315,15 @@ test('1.3.179 미리보기와 실제 바탕화면은 숲 하나를 같이 쓰고
  a.match(service,/onRenderProcessGone/);a.match(main,/onRenderProcessGone/);         // 렌더러가 회수돼도 앱이 죽지 않는다
  a.equal((service.match(/addJavascriptInterface\(/g)||[]).length,1);
  a.ok(!/->|::/.test(service.replace(/\/\/.*$/gm,'').replace(/\/\*[\s\S]*?\*\//g,'')),'셸 소스에 람다를 쓰지 않는다');
+});
+
+test('바탕화면을 보는 중 렌더러가 사라지면 보이는 표면에 한 번만 다시 연결한다',()=>{
+ const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8');
+ a.match(service,/onRenderProcessGone[\s\S]*?if \(v != web\) return true;\s*release\(\);\s*if \(!retried && owner != null && owner\.ready\(\)\) \{\s*retried = true;\s*ui\.postDelayed\(recover,/);
+ a.match(service,/Runnable recover[\s\S]*?if \(web != null\) return;[\s\S]*?if \(e\.ready\(\)\) \{ choose\(null\); return; \}/);
+ a.match(service,/if \(next == null\) \{\s*ui\.removeCallbacks\(recover\);\s*retried = false;/);
+ a.match(service,/void onDestroy\(\) \{ ui\.removeCallbacks\(recover\)/);
+ a.match(service,/onSurfaceRedrawNeeded[\s\S]*?web\.postInvalidateOnAnimation\(\)/);
 });
 
 
@@ -523,4 +566,29 @@ test('숲 바탕화면 끄기는 시스템 선택기를 열고 홈이나 잠금 
  a.match(bridge,/new Intent\(Intent\.ACTION_SET_WALLPAPER\)/);
  a.match(bridge,/Settings\.ACTION_SETTINGS/);
  a.doesNotMatch(bridge,/\.clear\(|\.setBitmap\(|SAVE_QUEUE|leaveForest\(|publishWallpaper\(/);
+});
+
+test('바탕화면 재시도 중 정상 그림과 로딩 중인 그림은 다시 요청하지 않는다',async()=>{
+ const requests=[],next=[];
+ class Image{set src(url){requests.push({image:this,url});}}
+ const Scene=vm.runInNewContext(fs.readFileSync(path.join(web,'scene.js'),'utf8')+'\nForestScene',{
+  Forest:require(path.join(web,'engine.js')),ForestEffects:require(path.join(web,'world-effects.js')),
+  ForestRig:{files:{}},Image,requestAnimationFrame:fn=>next.push(fn)
+ });
+ const sc=Object.assign(Object.create(Scene.prototype),{assets:{},prepareLitter(){}});
+ const first=sc.load(),count=requests.length;
+ a.ok(count>100);
+ const last=requests[count-1];
+ requests[0].image.onerror();
+ for(const {image} of requests.slice(1,-1))image.onload();
+ await a.rejects(first,/정원 그림/);
+ const retry=sc.load();
+ a.equal(requests.length,count+1);
+ a.equal(requests[count].url,requests[0].url);
+ a.equal(next.length,0);
+ last.image.onload();requests[count].image.onload();
+ await retry;
+ a.equal(next.length,1);
+ a.equal(sc.pendingImages.size,0);
+ a.equal(Object.keys(sc.assets).length,count);
 });

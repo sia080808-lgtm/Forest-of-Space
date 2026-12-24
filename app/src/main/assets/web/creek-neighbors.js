@@ -341,7 +341,7 @@ function floraSites(s,g,places){
   for(const [i,offset] of [-.035,.026].entries()){
    const p=creekPoint(g,x+offset,(1.68+i*.17)*side);
    if(!p||World.inStream(s,p)||!Space.walkable(dry,p,undefined,undefined,obstacles))continue;
-   poses.push({...p,id:'creek-touch-me-not',width:i?23:27,face:i?-1:1,seed:count+i*.45,depth:p.y});
+   poses.push({...p,id:'creek-touch-me-not',side,width:i?23:27,face:i?-1:1,seed:count+i*.45,depth:p.y});
   }
  }
  for(const [i,x] of [.78,1.21,1.75,2.24].entries()){
@@ -708,6 +708,13 @@ function paint(c,p,w,h,asset){
   c.save();c.strokeStyle='#f0f5e8';c.lineWidth=1;c.globalAlpha=(1-q)*.52;
   c.beginPath();c.ellipse(p.water.x*w,p.water.y*h,r,r*.56,0,0,Math.PI*2);c.stroke();
   c.restore();
+ }
+ // Ground the flower at the stationary root, independent of the stem sway.
+ if(kind(p.id)===BALSAM){
+  c.save();c.translate(p.x*w,p.y*h);c.scale(p.width,p.width*.24);
+  const wash=c.createRadialGradient(0,0,0,0,0,.58);
+  wash.addColorStop(0,'#49563477');wash.addColorStop(.48,'#67744938');wash.addColorStop(1,'#67744900');
+  c.globalAlpha*=p.opacity;c.fillStyle=wash;c.fillRect(-.58,-.58,1.16,1.16);c.restore();
  }
  c.save();c.globalAlpha*=p.opacity*(p.wet?.73:1);placeSprite(c,p,w,h);
  const bounds=spriteBounds(p,asset);

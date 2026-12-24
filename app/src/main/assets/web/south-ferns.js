@@ -17,10 +17,11 @@ const seen=new WeakMap();
 
 // Draw and settlement share the same footprint. An object owns the ground
 // under its base. Leaves rising just in front are shorter, not uprooted.
-function obstructions(s,positions={},facility,restore){
+function obstructions(s,positions={},facility,restore,region=south,expansion){
+ const extent=region===south&&World.streamPreviewOpen(s)?{...south,y1:World.SOUTH_STREAM.end}:region;
  const blocks=[],overrides=restore?{...positions,[restore.id]:restore}:positions;
  function add(b){
-  if(World.boxesOverlap(b,south))blocks.push(b);
+  if(World.boxesOverlap(b,extent))blocks.push(b);
  }
  const patches=new Map();
  for(const item of [...s.patches,...Objects.springs(s)])patches.set(Objects.objectId(item),item);
@@ -28,7 +29,7 @@ function obstructions(s,positions={},facility,restore){
  for(const [id,p] of patches){
   const kind=Objects.kindOf(id);
   if(!['rock','crevice','shade','litter','moss','spring'].includes(kind))continue;
-  const k=Objects.scale(s,id),pool=kind==='spring';
+  const k=expansion?.id===id?expansion.scale:Objects.scale(s,id),pool=kind==='spring';
   add(box({id,x:p.x,y:p.y-(kind==='rock'?.023:0)},(pool?.12:.10)*k,(pool?.055:.045)*k));
  }
  for(const t of Trees.drafts(s,overrides)){
@@ -41,7 +42,7 @@ function obstructions(s,positions={},facility,restore){
   if(f.id!==facility?.id)add({id:f.id,...Shelter.setupBounds(f)});
  }
  if(facility)add({id:facility.id,...Shelter.setupBounds(facility)});
- if(World.streamPreviewOpen(s)){
+ if(region.y1>=south.y0&&World.streamPreviewOpen(s)){
   for(const p of World.Reeds.drafts(s,overrides,World.Reeds.is(restore?.id)?restore:null))add(box(p,.057,.032));
   for(const p of Creek.fixedSites(s))add(box(p,.10,.045));
  }
