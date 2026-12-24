@@ -16,6 +16,8 @@
 - `bamboo-life` 새 검사 3개(실제 대에 붙고 마르면 떠난다 · 예전 기록 옮겨 붙기 · 바람에도 대 위에 있고 친구의 절반 크기). 전체 자동 검사 1,625개 가운데 1,624개 통과·1개 실패 → 그 하나(`render`의 대숲 바람 검사)는 줄인 배치표에 이웃 목록이 없어 난 오류라 `scene.js` 한 곳을 고쳤고, 그 뒤 렌더·대숲·이웃 관련 176개 통과(전체는 다시 돌리지 않았다), UI 검사 exit 0·PASS 50줄·FAIL 0.
 - 같은 저장을 393×800 Chromium 일반 월드에서 고치기 전후로 찍어 비교했다. 콘솔 오류 0. Android 실기기 미검증.
 
+**병합·릴리스**: [PR #436](https://github.com/sia080808-lgtm/Forest-of-Space/pull/436) main 병합 `3333c6fbfcfad7cb0d1c38474929b7c2659b4598`(사용자 "ㄱㄱ"). PR 직전과 병합 직전에 원격 main은 v1.3.201 그대로였다. head `6dc23e7` 기준 simulation(고친 뒤의 전체 자동 검사)·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 그대로 열려 있다. main에서 android-release·분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 같다(`f3e3dd16`). 릴리스 v1.3.202 `Forest-of-Space-1.3.202.apk` 94,380,899 bytes, SHA-256 `15051fe947c87b5800d0b0711c94e3911121f0798136c73cade475271e686d9d` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), APK 안 `engine.js`의 `VERSION='1.3.202'`, `bamboo-life.js`의 `SIZE:.042`, `scene.js`의 `paintStickInsect`가 있고 dex에 `LambdaMetafactory` 없음. Android 실기기 미검증.
+
 ---
 
 # 2026-12-24 · v1.3.201 멀리서 볼 때의 배경 버퍼 — 줌 아웃 화면의 그리기 호출이 평균 4분의 1
