@@ -352,7 +352,7 @@ function collectSpore(s,id){
    정원 밖 친구와 같은 '쉬는' 기록이라 물·먹이·쉼 자리를 쓰지 않고 누구의 행동 후보에도 들지 않는다.
    두 게임일(초안)이 지나면 스스로 걸어 나와 식구가 된다. 설정 '새 식구를 내가 직접 맞이하기'를
    켜면 예전처럼 대기 목록으로 들어온다. */
-const SPROUT_TICKS=2400,SPROUT_RETRY=20;
+const SPROUT_TICKS=2400,SPROUT_RETRY=20,INDEPENDENT_RECHECK=1200;
 const isSprout=p=>!!p?.sprout&&!p.active;
 const AREA_IDS=['forest','lakeshore','south','creek','meadow','lower'];
 function germinate(s,id,personality,event,ctx={}){
@@ -411,11 +411,13 @@ function sproutStep(s,ctx,event){
   event(s,'welcome',josa(p.name,'이','가')+' 새싹에서 걸어 나와 식구가 되었어요.',{individual:p.id,arrivalWater:p.B,sprouted:true});
  }
 }
-/* HD-07 독립: 숲에서 태어난 아이가 다 자랐을 때(2단계) 한 번만 판단한다. 태어난 땅이 붐비고,
-   열린 땅 가운데 취향에 더 맞고 자리가 있는 곳이 있으면 그곳을 집으로 삼는다. */
+/* HD-07 독립: 숲에서 태어난 아이가 다 자라면(2단계) 판단한다. 사는 땅이 붐비고, 열린 땅 가운데 살 수
+   있고 취향에 더 맞고 자리가 있는 곳이 있으면 그곳을 집으로 삼는다. 분가는 평생 한 번뿐이다. 남기로 한
+   아이는 하루 뒤에 다시 본다 — 그사이 다른 땅에 쉼터와 먹이가 놓이면 그때 떠날 수 있다. */
 function independenceStep(s,Obj,event){
  for(const p of s.individuals){
-  if(!p.active||p.mounted||p.independent||!p.bornAt?.area||p.visualStage<SPORE_STAGE)continue;
+  if(!p.active||p.mounted||!p.bornAt?.area||p.visualStage<SPORE_STAGE)continue;
+  if(p.independent&&(p.independent.to||s.worldTick-p.independent.at<INDEPENDENT_RECHECK))continue;
   if(s.worldTick%SPROUT_RETRY)continue;
   const to=Obj.independence(s,p);
   if(to===undefined)continue;
@@ -1118,5 +1120,5 @@ function validate(s){
  if(r.visitor)validateVisit(s,r.visitor);
 }
 
-return {SPORE_SECONDS,SPORE_STAGE,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_WAIT_SECONDS,ELLISII_RADIUS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,sporeStep,SPROUT_TICKS,isSprout,sproutSite,sproutsAt,sproutLeft,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
+return {SPORE_SECONDS,SPORE_STAGE,INDEPENDENT_RECHECK,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_WAIT_SECONDS,ELLISII_RADIUS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,sporeStep,SPROUT_TICKS,isSprout,sproutSite,sproutsAt,sproutLeft,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
 });

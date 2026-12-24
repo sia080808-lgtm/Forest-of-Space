@@ -256,10 +256,11 @@ test('HD-AC15 모색이 달라도 능력치와 행동은 달라지지 않는다'
   run({body:'brown',bodyGene:'pale',leaf:['teal','silver'],tip:'willow',vari:'speckle'}));
 });
 
-test('HD-AC09 붐비는 땅에서 다 자란 아이는 취향에 더 맞고 자리가 있는 땅으로 분가한다. 한 번뿐이다',()=>{
+test('HD-AC09 붐비는 땅에서 다 자란 아이는 살 수 있고 취향에 더 맞고 자리가 있는 땅으로 분가한다. 한 번뿐이다',()=>{
  const {s,p}=grove();
+ require(web+'/admin.js').run(F,s,'season',1);   // 여름: 봄 낮에는 추워서 몸 녹이기가 걸음을 자꾸 끊는다
  Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
- s.worldTick=7400+300;                       // 한낮
+ s.worldTick=Math.floor(s.worldTick/1200)*1200+320;                       // 한낮(이 검사는 해가 지기 전까지 280틱쯤 돌린다)
  const kid=friend(s,p,'spore-1',{parentId:p.id,generation:2,x:.5,y:.6,visualStage:2,xp:45,bornAt:{area:'forest'},homeArea:'forest'});
  for(let i=0;i<5;i++)friend(s,p,'home-'+i,{x:.3+.08*i,y:.55,homeArea:'forest'});
  p.homeArea='forest';
@@ -269,10 +270,24 @@ test('HD-AC09 붐비는 땅에서 다 자란 아이는 취향에 더 맞고 자�
  const stay=calm.individuals.find(q=>q.id==='spore-1');
  assert.equal(O.independence(calm,stay),null);
  // 밤에는 판단을 미룬다.
- const night=F.clone(s);night.worldTick=7200+900;
+ const night=F.clone(s);night.worldTick+=580;
  assert.equal(O.independence(night,night.individuals.find(q=>q.id==='spore-1')),undefined);
- // 자리를 넘긴 이끼숲(7/6)에서, 마실 물이 있고 자리가 빈 호숫가로 간다. 물자리 없는 남쪽 숲은 후보가 아니다.
+ // 호숫가에 물은 있지만 먹이와 쉼 자리가 없다. 살 수 없는 땅으로는 분가하지 않고, 남은 것으로 적어 둔다.
  kid.taste={water:2,sun:-1,nutr:-1};
+ assert.equal(O.independence(F.clone(s),F.clone(s).individuals.find(q=>q.id==='spore-1')),null,'물만 있는 땅은 후보가 아니다');
+ for(let i=0;i<20;i++)F.step(s);
+ assert.deepEqual(Object.keys(kid.independent),['at'],'남기로 했다');
+ assert.equal(kid.homeArea,'forest');
+ // 사람이 호숫가에 잎 그늘과 낙엽 자리를 놓는다. 하루가 지나기 전에는 다시 보지 않는다.
+ const copy=(kind,x,y,extra={})=>s.patches.push({...F.clone(s.patches.find(z=>O.kindOf(z.id)===kind)),id:O.nextCopyId(s,kind),x,y,...extra});
+ copy('shade',1.75,.05);copy('litter',1.42,.12,{L:0,U:6});
+ Object.assign(kid,{x:.5,y:.6,B:50,nutrition:50,energy:70});delete kid.stroll;delete kid.objectTask;
+ const waited=kid.independent.at;
+ for(let i=0;i<20;i++)F.step(s);
+ assert.equal(kid.independent.at,waited,'하루 안에는 다시 판단하지 않는다');
+ // 하루 뒤 맑은 낮: 자리를 넘긴 이끼숲에서, 살 수 있고 자리가 빈 호숫가로 간다.
+ kid.independent.at=s.worldTick-R.INDEPENDENT_RECHECK;
+ Object.assign(kid,{x:.5,y:.6,B:50,nutrition:50,energy:70});delete kid.stroll;delete kid.objectTask;kid.nextObjectChoice=0;delete kid.areaWalkAfter;
  let walked=false;
  for(let i=0;i<120;i++){F.step(s);walked||=kid.stroll?.areaVisit==='lakeshore';}
  assert.deepEqual(Object.keys(kid.independent).filter(k=>k!=='arrived').sort(),['at','to']);
@@ -287,7 +302,15 @@ test('HD-AC09 붐비는 땅에서 다 자란 아이는 취향에 더 맞고 자�
  assert.equal(kid.homeArea,'lakeshore');
  const at=kid.independent.at;
  for(let i=0;i<60;i++)F.step(s);
- assert.equal(kid.independent.at,at,'독립은 한 번뿐이다');
+ assert.equal(kid.independent.at,at,'분가는 한 번뿐이다');
+ // 이끼숲에 나와 있다가 할 일이 없어지면 집으로 돌아간다.
+ kid.independent.arrived=true;
+ Object.assign(kid,{x:.5,y:.6,B:50,nutrition:50,energy:70,action:'wander',nextObjectChoice:0});
+ delete kid.stroll;delete kid.objectTask;delete kid.areaWalkAfter;delete kid.walkPlan;
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ let homeward=false;
+ for(let i=0;i<60&&!homeward;i++){F.step(s);homeward=kid.stroll?.areaVisit==='lakeshore'||O.lifeArea(s,kid)==='lakeshore';}
+ assert.ok(homeward,'집으로 돌아가는 길을 잡는다');
  F.valid(s);F.valid(F.migrate(F.clone(s)));
  // 숲에서 태어난 기록이 없는 친구(1세, 예전 2세)는 판단하지 않는다.
  assert.equal(p.independent,undefined);

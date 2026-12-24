@@ -371,6 +371,8 @@ function option(s,p,id,kind,reason,free=false,avoidFriends=false){
   let score=reason==='safety'?100:100*clamp(((target[reason]||75)-(p[key[reason]]||0))/(target[reason]||75),0,1);
   if(id==='moss'&&needs(p).energy&&needs(p).mood)score+=20*Math.max((75-p.energy)/75,(80-p.mood)/80);
   if(reason==='energy')score+=(rates[type]||0)*8;/* 1.0.1: a friend that feels the cold rests in the warm shelter on a cold day */if(['energy','sleep','warm'].includes(reason)&&dep('traits').ofPet(p).cold<0&&dep('vitals').isCold(s))score+=id==='shelter'?60:type==='rock'&&dep('vitals').rockSun(s,id)>5?30+dep('vitals').rockSun(s,id)*.5:0;/* 1.0.2: a sun rock that holds a lot of sun (over 60) is chosen before the shelter */if(!p.objectTask&&p.action==='rest'&&p.target==='shelter'&&id==='shelter'&&reason==='energy')score+=35;if(reason==='safety'&&dry(s,id))score+=20;if(reason==='water')score+=type==='spring'?45:type==='moss'&&dep('traits').ofPet(p).hex.water<=2&&p.B>=dep('vitals').band(p).lo?60:-30;if((reason==='sleep'||reason==='shelterRain')&&id==='shelter')score+=40;if(reason==='dry')score+=type==='rock'&&dep('vitals').rockSun(s,id)>5?60:id==='shelter'?40:20;
+  // SRS v2.40 HD-07: 분가한 친구는 집이 있는 땅의 잠자리·쉼 자리를 조금 멀어도 먼저 고른다(걸어서 30초 몫).
+  if(p.independent?.to&&HOME_REST.includes(reason)&&lifeArea(s,q)===p.independent.to)score+=INDEPENDENT_HOME;
   if(free)score=30+(type==='moss'?(p.personality.c||0)*3:kindOf(id)==='litter'?(p.personality.a||0)*3:0);
   score-=seconds*2+(p.lastObject?.object===id&&s.worldTick-p.lastObject.tick<60?20:0);
   const option={...t,score,travelSeconds:seconds,...(ascending?{stairLeg:0}:{})};
@@ -1165,7 +1167,7 @@ const adaptLevel=p=>p.homeArea?Math.min(ADAPT_MAX,Math.max(0,p.lineageAdapt??0))
    자리는 사람이 가꾸는 것에서만 나온다: 그 땅의 물자리(샘터·대숲 물받이·물웅덩이·호수)와
    쉼 자리(쉼터 인원, 이끼·바위·잎 그늘·바위틈). 물이 마르거나 눈이 쌓여도 바뀌지 않는다.
    숫자는 전부 초안이다 — 기본 배치에서 이끼숲 6, 호숫가 5, 숲 전체는 스무 명까지. */
-const AREA_SEATS_MAX=8,FOREST_SEATS_MAX=20,INDEPENDENT_CROWD=.75,INDEPENDENT_PULL=.9,INDEPENDENT_LOAD=1.2;
+const HOME_REST=['sleep','warm','energy'],INDEPENDENT_HOME=60,LIVABLE={water:.5,food:.45,rest:.65},AREA_SEATS_MAX=8,FOREST_SEATS_MAX=20,INDEPENDENT_CROWD=.75,INDEPENDENT_PULL=2,INDEPENDENT_LOAD=1.2;
 const familyRows=s=>Object.fromEntries(Object.keys(LIFE_AREAS).filter(id=>id==='forest'||World.areaOpen(s,id)).map(id=>[id,{label:LIFE_AREAS[id].label,water:0,rest:0,seats:0,family:0,coming:0}]));
 function familyArea(s,p,rows){
  const area=p.homeArea??p.bornAt?.area??lifeArea(s,p);
@@ -1223,14 +1225,16 @@ function independence(s,p){
  if(here.family<Math.ceil(here.seats*INDEPENDENT_CROWD))return null;
  const Space=dep('spatial'),areas=areaConditions(s,p),traits=dep('traits').preference(p);
  const stops=id=>LIFE_AREAS[id].spots.map(([x,y])=>({x,y}));
- /* 물과 먹이의 양은 겨루지 않는다 — 사물이 모인 이끼숲이 늘 이겨서 아무도 떠나지 않는다. 마실 물이 있는
-    땅이면 살 수 있다고 보고, 그 안에서는 날씨 궁합(취향)과 붐비는 정도가 정한다. 태어난 땅이 자리를
-    넘길수록 떠나기 쉽고, 문턱 언저리에서는 취향이 맞는 아이만 떠난다. */
+ /* 물과 먹이의 양은 겨루지 않는다 — 사물이 모인 이끼숲이 늘 이겨서 아무도 떠나지 않는다. 다만 물·먹이·
+    쉼 자리가 모두 있는 땅만 '살 수 있는 땅'으로 친다. 물만 있는 땅으로 분가시키면 집만 바뀌고 먹고 자는
+    일은 이끼숲에서 해서, 낮의 2~18%만 새 땅에 머물렀다(측정). 살 수 있는 땅 안에서는 날씨 궁합(취향)과
+    붐비는 정도가 정한다. 태어난 땅이 자리를 넘길수록 떠나기 쉽고, 문턱 언저리에서는 취향이 맞는 아이만 떠난다. */
+ const livable=id=>areas[id].water>=LIVABLE.water&&areas[id].food>=LIVABLE.food&&areas[id].rest>=LIVABLE.rest;
  const load=id=>(f.areas[id].family+f.areas[id].coming+(id===born?0:1))/f.areas[id].seats;
  const fit=id=>Math.max(...stops(id).map(q=>weatherPreference(s,p,q,traits)))+.3*(traits.tasteWater??0)*Math.min(1,areas[id].water)+
   .25*(traits.tasteFood??0)*Math.min(1,areas[id].food)-INDEPENDENT_LOAD*load(id);
  const home=fit(born);
- const best=Object.keys(f.areas).filter(id=>id!==born&&f.areas[id].family+f.areas[id].coming<f.areas[id].seats&&areas[id].water>=.5)
+ const best=Object.keys(f.areas).filter(id=>id!==born&&f.areas[id].family+f.areas[id].coming<f.areas[id].seats&&livable(id))
   .map(id=>({id,fit:fit(id)})).filter(row=>row.fit>home).sort((a,b)=>b.fit-a.fit||a.id.localeCompare(b.id))[0];
  if(!best)return null;
  const spot=stops(best.id).find(q=>lifeArea(s,q)===best.id&&Space.walkable(s,q,p.id));
@@ -1238,10 +1242,12 @@ function independence(s,p){
  settleHome(s,p,best.id);delete p.areaDay;
  return best.id;
 }
-// 분가한 친구가 새 집까지 걸어가는 한 번의 길. 닿으면 평소의 지역 점수로 돌아간다.
+/* 분가한 친구가 집으로 가는 길. 처음에는 새 집까지, 그 뒤로는 물을 마시거나 친구를 보러 다른 땅에 나왔다가
+   할 일이 없어지면 집으로 돌아간다. 이 귀갓길이 없으면 사물이 모인 이끼숲이 붙잡아서, 집만 바뀌고 낮의
+   16~27%만 새 땅에 머물렀다(측정). 목마름·배고픔·비 피하기·잠은 그대로 먼저다(여유로울 때만 불린다). */
 function independenceTrip(s,p){
  const own=p.independent;
- if(!own?.to||own.arrived)return null;
+ if(!own?.to)return null;
  if(lifeArea(s,p)===own.to){own.arrived=true;return null;}
  if(!World.areaOpen(s,own.to)&&own.to!=='forest')return null;
  const Space=dep('spatial');
@@ -2850,15 +2856,23 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
      if(!q.meadowVisit&&!q.south&&!q.shelf&&!q.creek){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
      p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;
     };
+    /* SRS v2.40 HD-07: 분가한 친구는 집이 있는 땅에서 논다. 산책 자리가 집 밖으로 나오면 두 번까지 다시 고르고,
+       들를 사물도 집 안이거나 바로 곁(0.42)의 것만 본다. 시냇가가 열리기 전의 숲에는 '사는 구역 안에서 지내는'
+       규칙(1.3.92)이 없어서, 이게 없으면 산책과 들르기로 하루 다섯 번쯤 이끼숲으로 넘어가 거기 붙잡혔다(측정). */
+    const homeLand=p.independent?.to;
     if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
-     const q=strollTarget(s,p,rng);
+     let q=strollTarget(s,p,rng);
+     for(let again=0;q&&homeLand&&again<2&&lifeArea(s,q)!==homeLand&&lifeArea(s,p)===homeLand;again++){
+      const other=strollTarget(s,p,rng);
+      if(other&&lifeArea(s,other)===homeLand)q=other;
+     }
      if(q){walkOff(q);return;}
     }
     if(!current&&offerHangout?.(s,p))return;
     const play=clean(litterSpots(s,'O',p))[0],free=[['moss','moss'],...(play?[[play,'litterPlay']]:[]),['spring','splash'],['shade','rest'],['rock','rest'],['crevice','rest'],...(Math.floor(roll*1000)%2?[]:[['shelter','rest']])];if(P.mite){free.unshift(['shade','rest'],['spring','splash']);}const first=P.mite?0:Math.floor(roll*free.length)%free.length;
     for(let j=0;j<free.length;j++){const [id,k]=free[(j+first)%free.length];add(id,k,'free',true);}
-    if(World.areaOpen(s,'creek')&&!P.mite){
-     const here=lifeArea(s,p),Space=dep('spatial');
+    if((World.areaOpen(s,'creek')||homeLand)&&!P.mite){
+     const here=homeLand??lifeArea(s,p),Space=dep('spatial');
      const nearby=z=>z&&World.areaContains(s,z)&&(lifeArea(s,z)===here||Space.distance(p,z)<.42);
      for(let i=definitions.length-1;i>=0;i--){
       const [id]=definitions[i];
