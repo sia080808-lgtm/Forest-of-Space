@@ -4714,24 +4714,27 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(!frame.spots.length)return;
   this.grassWash??=Array.from({length:4},(_,seed)=>{
    const brush=ForestEffects.canvas(96,96),ink=brush.getContext('2d');
-   const dab=(x,y,r,rgb,a)=>{
-    const g=ink.createRadialGradient(x,y,0,x,y,r);
-    for(const [f,n] of [[0,1],[.32,.81],[.62,.32],[.85,.04],[1,0]])g.addColorStop(f,'rgba('+rgb+','+n*a+')');
-    ink.fillStyle=g;ink.fillRect(0,0,96,96);
-   };
-   dab(48,48,48,'196,163,112',.69);
-   dab(38,52,27,'173,139,91',.34);
-   dab(58,41,24,'229,191,140',.46);
-   // Sparse grains of earth. Bake once, never advance the simulation's random streams.
-   for(let i=0;i<54;i++){
-    const angle=i*2.4+seed,r=33*Math.sqrt((i*23+seed*7)%54/54);
-    dab(48+r*Math.cos(angle),48+r*Math.sin(angle),1.3+(i%5)*.47,
-     i%3?'136,104,68':'251,231,189',.68*(1-r/48));
+   // Flattened grass catches the light. Feather one pale wash across
+   // adjacent steps and keep the darker grain of the terrain underneath.
+   const g=ink.createRadialGradient(48,48,0,48,48,48);
+   for(const [f,a] of [[0,.68],[.32,.52],[.64,.19],[.86,.035],[1,0]])
+    g.addColorStop(f,'rgba(225,244,212,'+a+')');
+   ink.fillStyle=g;ink.fillRect(0,0,96,96);
+   // Short bent blades, baked once without touching the simulation RNG.
+   ink.fillStyle='#f4ffe7';
+   for(let i=0;i<12;i++){
+    const angle=i*2.4+seed,r=30*Math.sqrt((i*7+seed*3)%13/13);
+    const x=48+r*Math.cos(angle),y=48+r*Math.sin(angle);
+    const tip=(seed%2?1:-1)*(5+i%6);
+    ink.globalAlpha=.46*(1-r/38);
+    ink.beginPath();ink.moveTo(x,y);
+    ink.quadraticCurveTo(x+tip*.43,y-4,x+tip,y-3);
+    ink.quadraticCurveTo(x+tip*.48,y-2,x,y+1);ink.fill();
    }
    return brush;
   });
   c.save();
-  const opacity=c.globalAlpha*.25*(1-seasonAmount(cal,'winter'));
+  const opacity=c.globalAlpha*.155*(1-seasonAmount(cal,'winter')-.60*seasonAmount(cal,'autumn'));
   for(const q of frame.spots){
    if(!overlapsView(view,q.x-.09,q.y-.06,q.x+.09,q.y+.06))continue;
    const width=q.size*w,height=q.size*q.aspect*h/1.6;

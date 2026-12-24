@@ -2,6 +2,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const F=require('../../app/src/main/assets/web/engine.js');
 const Admin=require('../../app/src/main/assets/web/admin.js');
+const {createCanvas}=require('@napi-rs/canvas');
+const vm=require('node:vm'),fs=require('node:fs');
 const {PlaceMemories:M,World:W,Environment:E,BambooDecor:D}=F;
 function garden(){
  const s=F.create(0,45);
@@ -14,6 +16,41 @@ function crossing(s,tick,x=.18,y=.59,kind='walk',held=null){
  p.motion={tick,kind,distance:.06,path:[{x:x-.03,y},{x:x+.03,y}]};
  M.capture(s,held,false);
 }
+test('겹친 발길은 풀을 살짝 밝히고 고사리에 누런 흙빛을 남기지 않는다',()=>{
+ const web=__dirname+'/../../app/src/main/assets/web/';
+ const Scene=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',
+  {Forest:F,ForestEffects:require(web+'world-effects.js')});
+ const s=garden();
+ s.worldTick=E.YEAR+360;
+ W.openLake(s);s.sunlight.balance=1900;F.unlockArea(s,'south');
+ const sc=Object.assign(Object.create(Scene.prototype),{grassSites:()=>[{x:.405,y:1.28,i:0}]});
+ const base=[199,199,175],cal=E.calendar(s);
+ function paint(count){
+  s.wornGrassTick=s.worldTick;
+  s.wornGrass=Array.from({length:14},(_,i)=>[405,1772+i*48,count,s.worldTick]);
+  const before=JSON.stringify(s);
+  const c=createCanvas(360,900).getContext('2d');
+  c.fillStyle='rgb('+base.join(',')+')';c.fillRect(0,0,360,900);
+  sc.drawWornGrass(c,360,576,s,null,cal);
+  assert.equal(JSON.stringify(s),before);
+  assert.equal(c.globalAlpha,1);
+  const pixels=c.getImageData(141,666,10,116).data;
+  return base.map((_,channel)=>{
+   let sum=0;
+   for(let i=channel;i<pixels.length;i+=4)sum+=pixels[i];
+   return sum/(pixels.length/4);
+  });
+ }
+ assert.deepEqual(paint(1),base);
+ const [r,g,b]=paint(6);
+ assert.ok(g>r&&g>base[1]&&g<base[1]+14&&b>=base[2],JSON.stringify({r,g,b}));
+ assert.ok(sc.wearFrame.flatten.get(0)>.9);
+ assert.ok(sc.wearFrame.flowers.length>0);
+ assert.deepEqual(sc.wearFrame.flowers,M.pathFlowers(s));
+ sc.editing=true;
+ assert.deepEqual(paint(6),base);
+ assert.equal(sc.wearFrame,null);
+});
 test('같은 길을 여러 번 걸은 뒤에만 흔적이 남고 배경화면과 게임, 저장과 재진입에서 이어진다',()=>{
  const s=garden(),p=s.individuals[0];
  const course=[{x:.1,y:.43},{x:.32,y:.585},{x:.54,y:.57},{x:.86,y:.42}];
