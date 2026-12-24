@@ -61,6 +61,8 @@
 - 저장 스키마·규칙 식별자·엔진 불변(버전 표기만). 자바 변경 없음. 그림·문구 변경 없음.
 - Android 실기기 미검증 — 실제로 부드러워졌는지, 배경이 1초에 서너 번 움직이는 것이 눈에 거슬리는지는 기기에서 봐야 한다.
 
+**병합·릴리스**: [PR #435](https://github.com/sia080808-lgtm/Forest-of-Space/pull/435) main 병합 `c7f7e2c7607a5e632b03732ff1ea3a7d773fa2b7`(사용자 "ㄱㄱ"). PR 직전과 병합 직전에 원격 main을 다시 봤고 둘 다 v1.3.200(`2aad70d`) 그대로라 번호가 겹치지 않았다. head `44f08d5` 기준 simulation(전체 자동 검사 — 빈 그림판의 메서드 목록을 고친 뒤 로컬에서 다시 돌리지 않았던 전체가 여기서 돌았다)·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 이미 main에 있어 새 경고로 잡히지 않았을 뿐 그대로 열려 있다. main에서 android-release·분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 해시까지 같다(`23770595`). 릴리스 v1.3.201 `Forest-of-Space-1.3.201.apk` 94,380,899 bytes, SHA-256 `c353fd5ff8b349f10c7cc380dfd3be7550284971cdf0d3177a800b2a30f973d2` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), APK 안 `engine.js`의 `VERSION='1.3.201'`, `far-cache.js`(`FAR_Z=.46`·`PARTS=6`), `scene.js`의 `farLive`·`repaintInFront`·`unseenInk`, `index.html`·`wallpaper.html`의 스크립트 줄이 있고 dex에 `LambdaMetafactory` 없음. Android 실기기 미검증.
+
 ---
 
 # 2026-12-24 · FOREST-GUI-200 · 도감과 꾸미기 개선 · Codex
