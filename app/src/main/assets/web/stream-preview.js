@@ -145,6 +145,18 @@
   return {image,x,y};
  }
 
+ // The released draft, comparison and live channel share the same painted bed.
+ function riverBed(scene,tile,polygon,motion,w,h,g,season){
+  const surface=makeSurface(tile,polygon,motion.stations,w,h);
+  const ink=surface.image.getContext('2d');
+  if(season!=='winter')paintPools(ink,motion);
+  ink.save();ink.translate(-track.x*w,-track.y*h);
+  globalThis.ForestRegionalArt?.creek?.bank?.(scene,ink,w,h,g,season);
+  ink.restore();
+  surface.bankSeason=season;surface.bankFixtures=g.fixtures;
+  return surface;
+ }
+
  function blitSurface(c,surface,originX,originY,view,w,h){
   const {image,x,y,resolution=RESOLUTION}=surface;
   const left=originX+x,top=originY+y,width=image.width/resolution,height=image.height/resolution;
@@ -199,7 +211,7 @@
 
  const grain=n=>{const v=Math.sin(n*127.1+17.3)*43758.5453;return v-Math.floor(v);};
 
- function makeMotion(polygon,sections,w,h){
+ function bedGeometry(polygon,sections,w,h){
   const mask=new Path2D();
   shape(mask,polygon,w,h);
   let length=0;
@@ -208,6 +220,11 @@
    if(before)length+=Math.hypot(p.x-before.x,p.y-before.y);
    return {...p,d:length};
   });
+  return {mask,stations,length};
+ }
+
+ function makeMotion(polygon,sections,w,h){
+  const {mask,stations,length}=bedGeometry(polygon,sections,w,h);
   const streaks=[];
   for(const [lane,side,speed,spacing] of [[0,-.49,15,55],[1,-.05,22,48],[2,.43,17,61]]){
    for(let start=8+lane*17;start<length;start+=spacing){
@@ -740,7 +757,7 @@
    this.scene.rememberSprite(c,'stream-crossing',prop.id,dry,box);
   }
 
-  drawPathDraft(c,w,h,art,watercolor,view){
+  drawPathDraft(c,w,h,art,watercolor,view,season){
    const guide=this.guide;
    if(!guide)return;
    const polygon=this.draftPaint?.guide===guide?this.draftPaint.polygon:paintedWaterway(guide).outlines[0],originX=track.x*w,originY=track.y*h;
@@ -749,9 +766,10 @@
     this.draftPaint={guide,polygon,water};
    }
    const still=!this.drag?.moved;
-   if(still&&this.draftSurface?.guide!==guide){
+   if(still&&(this.draftSurface?.guide!==guide||this.draftSurface.season!==season)){
     this.paintTile??=paperBlend(watercolor);
-    this.draftSurface={guide,paint:makeSurface(this.paintTile,polygon,paintedSections(polygon,w,h),w,h)};
+    const motion=bedGeometry(polygon,paintedSections(polygon,w,h),w,h);
+    this.draftSurface={guide,season,paint:riverBed(this.scene,this.paintTile,polygon,motion,w,h,guide,season)};
    }
    if(still&&this.draftSurface){
     blitSurface(c,this.draftSurface.paint,originX,originY,view,w,h);
@@ -819,7 +837,8 @@
    const scene=this.scene,watercolor=scene.assets.southernWatercolor,art=scene.sa('terrain');
    const layout=Forest.World.streamLayout(s),g=Forest.World.streamGeometry(s);
    if(!watercolor||!art||!g)return;
-   if(this.mode==='path'&&!this.comparing)return this.drawPathDraft(c,w,h,art,watercolor,view);
+   const cal=Forest.Environment.calendar(s),seasonArt=cal.blend<.5?cal.prev:cal.id;
+   if(this.mode==='path'&&!this.comparing)return this.drawPathDraft(c,w,h,art,watercolor,view,seasonArt);
    if(this.surfacePoints!==layout.points){
     if(!this.paintGeometry||!W.samePoints(layout,{points:this.surfacePoints})){
      this.paintGeometry=paintedWaterway(g);
@@ -838,19 +857,10 @@
    // Reuse the live bed. Camera motion and changes in water level must
    // never allocate a second texture or trigger another bank painting.
    const bank=globalThis.ForestRegionalArt?.creek?.bank;
-   const cal=Forest.Environment.calendar(s),seasonArt=cal.blend<.5?cal.prev:cal.id;
    if((this.comparing||ice<1)&&(!this.surface||bank&&
      (this.surface.bankSeason!==seasonArt||this.surface.bankFixtures!==g.fixtures))){
     this.paintTile??=paperBlend(watercolor);
-    this.surface=makeSurface(this.paintTile,polygon,motion.stations,w,h);
-    if(seasonArt!=='winter')paintPools(this.surface.image.getContext('2d'),motion);
-    if(bank){
-     const ink=this.surface.image.getContext('2d');
-     ink.save();ink.translate(-track.x*w,-track.y*h);
-     bank(scene,ink,w,h,g,seasonArt);
-     ink.restore();
-     this.surface.bankSeason=seasonArt;this.surface.bankFixtures=g.fixtures;
-    }
+    this.surface=riverBed(scene,this.paintTile,polygon,motion,w,h,g,seasonArt);
    }
    c.save();
    c.beginPath();c.rect(track.x*w,track.y*h,(track.x1-track.x)*w,(track.y1-track.y)*h);c.clip();
