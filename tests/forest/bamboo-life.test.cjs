@@ -239,6 +239,62 @@ test('stick insects cling to the dense culms only, at most three, and none in wi
  F.valid(s);
 });
 
+test('1.3.202: every stick insect clings to a living culm that stands there, and leaves when it dries',()=>{
+ let s=run(grove(),900);
+ const host=q=>B.stems(s).find(o=>o.id===q.stem);
+ const seen=L.sticks(s);
+ a.ok(seen.length>0);
+ for(const q of seen){
+  const o=host(q);
+  a.ok(o&&L.PERCH[o.a],'붙은 대가 실제로 있다');
+  a.deepEqual([q.x,q.y],[o.x,o.y]);
+  a.ok(q.y<=B.ENTRY_END,'풀섶이 줄기를 덮는 초입에는 붙지 않는다');
+ }
+ const first=seen[0];
+ s.world.bambooCycle.dry.push(first.stem);
+ s=run(s,L.STICK.TRY+1);
+ a.equal(L.sticks(s).some(q=>q.id===first.id),false,'마른 대에서는 떠난다');
+ F.valid(s);
+});
+
+test('1.3.202: an old record without a culm moves to a nearby open culm, or leaves when there is none',()=>{
+ let s=run(grove(),900);
+ const kept=L.sticks(s)[0];
+ a.ok(kept);
+ const {x,y}=kept;
+ s.world.bambooLife.stick=[{id:'bamboo-stick-1',x:x+.04,y:y+.02,up:.4,climb:0,freeze:0}];
+ F.valid(s);
+ s=F.step(s);
+ const moved=L.sticks(s).find(q=>q.id==='bamboo-stick-1');
+ a.ok(moved&&Number.isInteger(moved.stem),'가까운 대로 옮겨 붙는다');
+ a.ok(Math.hypot(moved.x-x-.04,1.6*(moved.y-y-.02))<L.STICK.REACH);
+ const open=L.stickOpen(s);
+ const far=B.stems(s).find(o=>L.PERCH[o.a]&&B.density(o.x,o.y)>=L.STICK.DENSE&&o.y>B.Y0+.1&&o.y<B.Y1-.1&&o.x>0&&o.x<3&&
+  open.every(q=>Math.hypot(q.x-o.x,1.6*(q.y-o.y))>L.STICK.REACH));
+ a.ok(far);
+ s.world.bambooLife.stick=[{id:'bamboo-stick-2',x:far.x,y:far.y,up:.4,climb:0,freeze:0}];
+ s=F.step(s);
+ a.equal(L.sticks(s).some(q=>q.id==='bamboo-stick-2'),false);
+ F.valid(s);
+});
+
+test('1.3.202: the picture stays on its culm in the wind and is small beside a friend',()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const scene=vm.runInNewContext(fs.readFileSync(require.resolve('../../app/src/main/assets/web/scene.js'),'utf8')+'\nForestScene.prototype',{Forest:F});
+ const w=360,h=576,o=B.stems({}).find(q=>q.a==='bamboo-light.webp'&&q.f);
+ for(const sway of [0,.12,-.12])for(const up of [0,.5,1]){
+  const at=[],drawn=[];
+  const c={save(){},restore(){},rotate(){},scale(){},translate:(x,y)=>at.push([x,y]),drawImage:(...q)=>drawn.push(q)};
+  scene.paintStickInsect.call({phase:0,observeJournal(){}},c,w,h,{settings:{},weather:{wind:0},worldTick:1},o,sway,
+   {id:'bamboo-stick-3',stem:o.id,x:o.x,y:o.y,up,climb:0,freeze:0},{height:160});
+  const q=L.stickPoint(o,up),lift=(o.y-q.y)*h;
+  a.ok(Math.abs(at[0][0]-(q.x*w+sway*lift))<1e-6,'대가 휘면 같이 휜다');
+  a.ok(Math.abs(at[0][1]-q.y*h)<1e-6);
+  a.equal(drawn.length,1);
+  a.ok(drawn[0][7]<48*.6,'친구 키(48)의 절반 남짓이다');
+ }
+});
+
 test('a stick insect climbs only in the deep night and holds still in a gale',()=>{
  let s=run(grove(),900);
  a.ok(L.sticks(s).length>0);
