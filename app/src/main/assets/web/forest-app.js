@@ -1553,6 +1553,26 @@ function guideTraits(id){
  const list=(name,items)=>'<div><b>'+name+'</b><ul>'+items.map(v=>'<li>'+escape(v)+'</li>').join('')+'</ul></div>';
  return '<details class="guide-traits"><summary>강한 점과 약한 점</summary>'+list('강한 점',t.good)+list('약한 점',t.bad)+'</details>';
 }
+/* SRS v2.40 HD-12 도감: 종마다 잎색 × 몸통색 칸. 함께 지낸(지내는) 친구의 겉빛깔이 칸을 채운다. 반엽은 따로 한 칸이고
+   나무 흔적(새순 물듦)은 칸으로 세지 않는다. 저장에 따로 적지 않고 지금 친구 기록에서 읽는다(친구 기록은 지워지지 않는다).
+   색은 칩 값 그대로이고 그림이 아니다. 문구는 사용자 검수 전 초안이다. */
+function coatBook(own){
+ const H=window.ForestHeredity,grown=own.filter(p=>!F.Recruitment.isSprout(p));
+ if(!H||!grown.length)return '';
+ const coat=p=>H.valid(p.coat)?p.coat:H.legacy(p,state.individuals.find(x=>x.id===p.parentId));
+ const seen=new Set();let vari=false;
+ for(const p of grown){const c=coat(p);seen.add(c.leaf[0]+'|'+c.body);vari||=c.vari==='speckle';}
+ const cell=(leaf,body)=>{
+  const on=seen.has(leaf+'|'+body),label=H.leafName(leaf)+' 잎, '+H.bodyName(body)+' 몸통';
+  return '<span class="coat-cell'+(on?' on':'')+'" role="img" aria-label="'+label+(on?'':' · 아직 못 만났어요')+'"'+
+   (on?' style="--leaf:'+H.LEAF_CHIP[leaf]+';--body:'+H.BODY_CHIP[body]+'"':'')+'></span>';
+ };
+ return '<details class="guide-traits coat-book" open><summary>빛깔 수첩 <small>'+seen.size+' / '+H.LEAVES.length*H.BODIES.length+'</small></summary>'+
+  '<div class="coat-grid" style="--cols:'+H.BODIES.length+'"><span></span>'+H.BODIES.map(b=>'<b>'+H.bodyName(b)+'</b>').join('')+
+  H.LEAVES.map(l=>'<b class="coat-leaf">'+H.leafName(l)+'</b>'+H.BODIES.map(b=>cell(l,b)).join('')).join('')+'</div>'+
+  '<p class="coat-line"><span class="coat-chip vari'+(vari?'':' unmet')+'"><i aria-hidden="true"></i>반엽'+(vari?'':' ?')+'</span></p>'+
+  '<p class="sub">함께 지낸 친구의 잎빛과 몸통빛이 칸에 채워져요.</p></details>';
+}
 function showSpeciesGuide(id){
  const species=F.SPECIES.find(x=>x[0]===id);
  if(!species)return;
@@ -1586,7 +1606,7 @@ function showSpeciesGuide(id){
  header.append(title,exit);
  const body=document.createElement('div');
  body.className='guide-scroll';
- const about=skillPanel(id)+guideTraits(id);
+ const about=skillPanel(id)+guideTraits(id)+coatBook(own);
  body.innerHTML='<div class="guide-profile">'+dexPortrait(id,known)+'<div><strong>'+escape(species[3])+'</strong><em>'+escape(species[2])+'</em></div></div>'+
   '<div class="dex-summary"><p>'+escape(clue)+'</p></div>'+
   (checks?'<ul class="dex-checks">'+checks+'</ul>':'')+

@@ -1167,7 +1167,7 @@ const adaptLevel=p=>p.homeArea?Math.min(ADAPT_MAX,Math.max(0,p.lineageAdapt??0))
    자리는 사람이 가꾸는 것에서만 나온다: 그 땅의 물자리(샘터·대숲 물받이·물웅덩이·호수)와
    쉼 자리(쉼터 인원, 이끼·바위·잎 그늘·바위틈). 물이 마르거나 눈이 쌓여도 바뀌지 않는다.
    숫자는 전부 초안이다 — 기본 배치에서 이끼숲 6, 호숫가 5, 숲 전체는 스무 명까지. */
-const HOME_REST=['sleep','warm','energy'],INDEPENDENT_HOME=60,LIVABLE={water:.5,food:.45,rest:.65},AREA_SEATS_MAX=8,FOREST_SEATS_MAX=20,INDEPENDENT_CROWD=.75,INDEPENDENT_PULL=2,INDEPENDENT_LOAD=1.2;
+const HOME_REST=['sleep','warm','energy'],INDEPENDENT_HOME=60,LIVABLE={water:.5,food:.45,rest:.65},AREA_SEATS_MAX=8,FOREST_SEATS_MAX=20,INDEPENDENT_CROWD=.75,INDEPENDENT_PULL=.9,INDEPENDENT_LOAD=1.2;
 const familyRows=s=>Object.fromEntries(Object.keys(LIFE_AREAS).filter(id=>id==='forest'||World.areaOpen(s,id)).map(id=>[id,{label:LIFE_AREAS[id].label,water:0,rest:0,seats:0,family:0,coming:0}]));
 function familyArea(s,p,rows){
  const area=p.homeArea??p.bornAt?.area??lifeArea(s,p);
