@@ -82,7 +82,9 @@ test('ECO-05 one friend\'s pest harm is capped at 2/min in total; at most two pe
  const s=game(),p=s.individuals[0],z=wetSpot(s,90);p.x=z.x;p.y=z.y+.02;p.damage=0;p.burden=0;p.nutrition=90;
  add(s,{kind:'mite',host:p.id,density:100,low:0});add(s,{kind:'mealy',host:p.id,density:100,honey:0,low:0});
  for(let t=0;t<60;t++)tick(s,{T:60,kind:'rain',M:90});const total=p.damage+p.burden+(90-p.nutrition);a.ok(total<=2+1e-6,'total pest harm per minute '+total);
- a.equal(C.pestKinds(s).size,2);const t2=JSON.parse(JSON.stringify(s));t2.objects.creatures.groups.push({id:'cr:x',kind:'gnat',site:'litter',adults:12,eggs:0,larvae:0,low:0,fit:0,since:0,bad:0});a.throws(()=>F.valid(t2));
+ a.equal(C.pestKinds(s).size,2);const t2=JSON.parse(JSON.stringify(s));t2.objects.creatures.groups.push({id:'cr:x',kind:'gnat',site:'litter',adults:12,eggs:0,larvae:0,low:0,fit:0,since:0,bad:0});
+ // 1.3.198: two kinds per area is a rule for arrivals (next line). A record is not held to it: leaf pests ride their friend into an area that already has two.
+ a.doesNotThrow(()=>F.valid(t2));
  s.objects.creatures.lastPest=-1e9;s.objects.creatures.gnatReady.litter=300;s.worldTick=1800-1;for(let t=0;t<1;t++)tick(s,{T:60,kind:'rain',M:90});a.equal(C.groups(s).filter(g=>g.kind==='gnat').length,0,'no third pest type');
  F.valid(s);const m=F.migrate(JSON.parse(JSON.stringify(s)));a.deepEqual(m.objects.creatures,s.objects.creatures);
  for(const bad of [x=>{x.objects.creatures.groups.find(g=>g.kind==='mealy').honey=140;},x=>{x.objects.creatures.groups.push({id:'cr:y',kind:'lady',host:p.id,stage:'pupa',since:0,bad:0});}]){const t=JSON.parse(JSON.stringify(s));bad(t);a.throws(()=>F.valid(t));}

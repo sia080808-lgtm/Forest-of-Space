@@ -207,7 +207,7 @@ function startSim(){
    else if(m.t==='state'&&m.gen===gen&&visible&&!scene.paused&&!waiting()){
     let next;
     try{next=m.text?JSON.parse(m.text):m.state;}catch{stopSim();return;}
-    accept(next,m.text,m.rain);aim(false);
+    accept(next,m.text,m.rain,m.hold===true);aim(false);
    }
    else if(m.t==='fail'&&m.gen===gen&&visible)reload();
    else if(m.t==='broken')stopSim();
@@ -222,17 +222,25 @@ function quality(){
  scene.pixelCap=cap;scene.resizeBacking?.();scene.cameraChanged?.();
 }
 // Never promote a preview, a fallback garden or a result computed before an app handoff.
-function accept(next,text,rain){
+/* 1.3.198: a second that does not pass the record check is shown but not handed on. Reading the record again instead
+   (as before) put the forest back one second, and the same second failed again: the engine is deterministic, so the
+   wallpaper replayed that second for as long as it stayed on screen. The next second that passes is handed on. */
+function accept(next,text,rain,hold=false){
  if(!visible||!state||next.worldTick<=state.worldTick)return;
- if(writable){
-  try{
-   if(!text){
-    F.valid(next);
-    next.savedAt=Math.max(next.savedAt,Date.now());
-    text=JSON.stringify(next);
+ if(writable&&!hold){
+  let sound=true;
+  if(!text){
+   try{F.valid(next);}catch{sound=false;}
+   if(sound){
+    try{next.savedAt=Math.max(next.savedAt,Date.now());text=JSON.stringify(next);}
+    catch{reload();return;}
    }
-   if(!native.publish(stamp,text)){reload();return;}
-  }catch{reload();return;}
+  }
+  if(sound){
+   let sent=false;
+   try{sent=native.publish(stamp,text);}catch{}
+   if(!sent){reload();return;}
+  }
  }
  if(next.individuals.some(p=>p.active&&p.motion?.distance>0))wake();
  state=next;splash=null;

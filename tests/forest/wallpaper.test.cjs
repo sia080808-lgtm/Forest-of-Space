@@ -593,6 +593,25 @@ test('바탕화면 재시도 중 정상 그림과 로딩 중인 그림은 다시
  a.equal(Object.keys(sc.assets).length,count);
 });
 
+test('1.3.198 저장 검사를 못 넘는 1초는 보여 주기만 하고 넘기지 않으며, 다음 초부터 다시 넘긴다',()=>{
+ // 고치기 전에는 그 1초에서 기록을 다시 읽어 1초 전으로 돌아갔고, 같은 초가 또 걸려 그 자리에서 맴돌았다.
+ const F=require(path.join(web,'engine.js')),s=saved(F),text=JSON.stringify(s),valid=F.valid;
+ try{
+  const w=boot(text,{stamp:'live:1'}),sent=[];
+  w.native.publish=(token,json)=>{sent.push(wake(F,json).worldTick);w.native.__save=json;return true;};
+  F.valid=x=>{if(x.worldTick===s.worldTick+3||x.worldTick===s.worldTick+4)throw Error('그 초만 걸린다');return valid(x);};
+  for(let i=0;i<7;i++)w.pass(1000);
+  a.deepEqual(sent,[1,2,5,6,7].map(n=>s.worldTick+n));
+  a.equal(w.api.state().worldTick,s.worldTick+7,'화면의 숲은 멈추지 않는다');
+  a.equal(w.calls.filter(c=>c==='read').length,1,'기록을 다시 읽지 않는다');
+ }finally{F.valid=valid;}
+ // 워커도 같은 초를 hold로 돌려준다.
+ const simSrc=fs.readFileSync(path.join(web,'wallpaper-sim.js'),'utf8');
+ a.match(simSrc,/try\{F\.valid\(state\);\}catch\{sound=false;\}/);
+ a.match(simSrc,/const frame=text\?\{t:'state',gen,text\}:\{t:'state',gen,state,\.\.\.\(writable\?\{hold:true\}:\{\}\)\};/);
+ a.match(fs.readFileSync(path.join(web,'wallpaper.js'),'utf8'),/accept\(next,m\.text,m\.rain,m\.hold===true\)/);
+});
+
 test('바탕화면 구도를 처음 고를 때는 저장 전까지 추적을 유지하고 크기 조절은 위치를 덮어쓰지 않는다',()=>{
  const src=fs.readFileSync(path.join(web,'forest-app.js'),'utf8');
  const nodes=new Map(),$=id=>{

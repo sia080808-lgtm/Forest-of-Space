@@ -2736,20 +2736,21 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
        The stroll radius stays at STROLL.reach; 1.0.1 capped it at .9 to keep path-finding cheap. */
     const settled=-Math.min(0,dep('traits').persona(p).a);
     const walkChance=(local ? .91-groomUp : winterOuting ? .65 : STROLL.chance)-.12*settled;
+    const walkOff=q=>{
+     if(current)release(s,p,'complete');
+     delete p.objectWait;
+     p.stroll={...q,since:s.worldTick,deadline:s.worldTick+STROLL.deadline*(q.far?2.5:1),
+      ...(q.meadowVisit?{layout:s.layoutRevision}:{}),
+      linger:q.shelf?SHELF_LINGER:q.creek?dep('creek-neighbors').SEAT_SECONDS:STROLL.linger+6*settled+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
+     if(q.archWalk){p.meadowArchAfter=s.worldTick+180;delete p.walkPlan;}
+     if(dep('creek-neighbors').isSeat(q.creek))p.creekSeatAfter=s.worldTick+100;
+     const boat=dep('lily-boat');
+     if(!q.meadowVisit&&!q.south&&!q.shelf&&!q.creek){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
+     p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;
+    };
     if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
      const q=strollTarget(s,p,rng);
-     if(q){
-      if(current)release(s,p,'complete');
-      delete p.objectWait;
-      p.stroll={...q,since:s.worldTick,deadline:s.worldTick+STROLL.deadline*(q.far?2.5:1),
-       ...(q.meadowVisit?{layout:s.layoutRevision}:{}),
-       linger:q.shelf?SHELF_LINGER:q.creek?dep('creek-neighbors').SEAT_SECONDS:STROLL.linger+6*settled+Math.floor(rng(s,'behavior')*STROLL.lingerSpread)};
-      if(q.archWalk){p.meadowArchAfter=s.worldTick+180;delete p.walkPlan;}
-      if(dep('creek-neighbors').isSeat(q.creek))p.creekSeatAfter=s.worldTick+100;
-      const boat=dep('lily-boat');
-      if(!q.meadowVisit&&!q.south&&!q.shelf&&!q.creek){if(q.far)boat.offerCrossing(s,p,rng);else boat.offerLoop(s,p,rng);}
-      p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
-     }
+     if(q){walkOff(q);return;}
     }
     if(!current&&offerHangout?.(s,p))return;
     const play=clean(litterSpots(s,'O',p))[0],free=[['moss','moss'],...(play?[[play,'litterPlay']]:[]),['spring','splash'],['shade','rest'],['rock','rest'],['crevice','rest'],...(Math.floor(roll*1000)%2?[]:[['shelter','rest']])];if(P.mite){free.unshift(['shade','rest'],['spring','splash']);}const first=P.mite?0:Math.floor(roll*free.length)%free.length;
@@ -2760,6 +2761,18 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
      for(let i=definitions.length-1;i>=0;i--){
       const [id]=definitions[i];
       if(id==='shelter'?!s.shelters.facilities.some(nearby):!nearby(patch(s,id)))definitions.splice(i,1);
+     }
+     /* 1.3.198: by the creek, on the lake shore and in the south there is often nothing left on this list — the moss,
+        the rock and the spring are all back in the first forest. The friend then fell through to the "nothing free"
+        branch below and ambled about under "자리가 나길 기다리며 주변을 거닐고 있어요" (or "필요한 자원이 있는 자리를
+        찾고 있어요") though it needed nothing and no spot was taken: a tenth of the daytime by the creek, about one
+        twentieth on the lake shore. With nothing to visit nearby it walks on instead — an ordinary stroll. The same
+        holds for a friend that has just finished sleeping, warming up or sitting out the rain there. */
+     if(!definitions.length&&!options.length&&!valid){
+      const q=strollTarget(s,p,rng);
+      if(q){walkOff(q);return;}
+      if(current)release(s,p,'complete');
+      delete p.objectWait;p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
      }
     }
    }

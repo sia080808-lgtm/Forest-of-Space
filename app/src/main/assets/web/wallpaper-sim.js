@@ -20,12 +20,13 @@ function step(){
   try{
    let text;
    if(writable){
-    state.savedAt=Math.max(state.savedAt,Date.now());
-    F.valid(state);
-    text=JSON.stringify(state);
+    // 1.3.198: a second that does not pass the record check is still shown; it is only not handed on (hold).
+    let sound=true;
+    try{F.valid(state);}catch{sound=false;}
+    if(sound){state.savedAt=Math.max(state.savedAt,Date.now());text=JSON.stringify(state);}
    }
    // The live page also needs the JSON for Android. Send it once, without a second deep clone.
-   const frame=writable?{t:'state',gen,text}:{t:'state',gen,state};
+   const frame=text?{t:'state',gen,text}:{t:'state',gen,state,...(writable?{hold:true}:{})};
    // The puddle scene lives in a WeakMap, not in the save or structured clone.
    const rain=self.ForestAfterRain?.live(state);
    if(rain)frame.rain={...rain,pet:rain.pet.id,companion:rain.companion?.id??null};

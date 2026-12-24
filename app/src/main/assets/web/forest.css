@@ -210,7 +210,9 @@
 .stats{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(10px,4vw,24px)}
 .condition-effect{grid-column:1/-1;color:#88513e;font-size:12px;line-height:1.4}
 .stats .stat{display:grid;grid-template-columns:3.3em minmax(0,1fr) 56px;column-gap:clamp(4px,1.6vw,9px);align-items:center}
-.stats .stat.two{grid-template-columns:2em minmax(0,1fr) 56px}.stats .stat.two b{white-space:nowrap}
+/* 1.3.198: the right column's widest name is 체감온도 (four letters); at 2em it ran 11px under its own bar and read 체감온 */
+.stats .stat.two{grid-template-columns:3.6em minmax(0,1fr) 56px}
+@media(max-width:350px){.stats .stat.two{grid-template-columns:2em minmax(0,1fr) 56px}.stats .stat.two.temperature{grid-template-columns:3.6em minmax(0,1fr) 56px}}.stats .stat.two b{white-space:nowrap}
 .stats .stat span{width:auto;white-space:nowrap}
 .stats .stat b{text-align:left;font-size:11px;font-variant-numeric:tabular-nums;min-width:0;letter-spacing:-.2px}
 .stats .stat progress,.stats .stat .track{width:100%;min-width:0}
