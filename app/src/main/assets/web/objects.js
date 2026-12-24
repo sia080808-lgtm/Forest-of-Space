@@ -1234,11 +1234,15 @@ function independence(s,p){
  const fit=id=>Math.max(...stops(id).map(q=>weatherPreference(s,p,q,traits)))+.3*(traits.tasteWater??0)*Math.min(1,areas[id].water)+
   .25*(traits.tasteFood??0)*Math.min(1,areas[id].food)-INDEPENDENT_LOAD*load(id);
  const home=fit(born);
- const best=Object.keys(f.areas).filter(id=>id!==born&&f.areas[id].family+f.areas[id].coming<f.areas[id].seats&&livable(id))
-  .map(id=>({id,fit:fit(id)})).filter(row=>row.fit>home).sort((a,b)=>b.fit-a.fit||a.id.localeCompare(b.id))[0];
+ const ranked=Object.keys(f.areas).filter(id=>id!==born&&f.areas[id].family+f.areas[id].coming<f.areas[id].seats&&livable(id))
+  .map(id=>({id,fit:fit(id)})).filter(row=>row.fit>home).sort((a,b)=>b.fit-a.fit||a.id.localeCompare(b.id));
+ // 가장 맞는 땅에 길이 없으면(징검다리 없는 억새숲 등) 다음 땅을 본다. 길은 둘까지만 잰다.
+ let best=null;
+ for(const row of ranked.slice(0,2)){
+  const spot=stops(row.id).find(q=>lifeArea(s,q)===row.id&&Space.walkable(s,q,p.id));
+  if(spot&&Space.route(s,p,spot,p.id)){best=row;break;}
+ }
  if(!best)return null;
- const spot=stops(best.id).find(q=>lifeArea(s,q)===best.id&&Space.walkable(s,q,p.id));
- if(!spot||!Space.route(s,p,spot,p.id))return null;
  settleHome(s,p,best.id);delete p.areaDay;
  return best.id;
 }
@@ -1808,6 +1812,8 @@ function areaOuting(s,p,rng){
  if(!strollWeather(s)||s.weather.wind>=40||s.worldTick<(p.areaWalkAfter??0))return null;
  const moving=independenceTrip(s,p);
  if(moving){p.areaWalkAfter=s.worldTick+50;return moving;}
+ // 집으로 가는 길이 막혀 있으면 잠깐 쉬었다 다시 본다(고를 때마다 실패하는 길을 재지 않게).
+ if(p.independent?.to&&lifeArea(s,p)!==p.independent.to){p.areaWalkAfter=s.worldTick+50;return null;}
  if(!World.areaOpen(s,'creek')&&!World.areaOpen(s,'lower')&&
     !(p.bambooRegular&&Bamboo.benchSites(s).some(site=>regularBench(p,site.id))))return null;
  const current=lifeArea(s,p);

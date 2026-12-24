@@ -370,10 +370,11 @@ function germinate(s,id,personality,event,ctx={}){
  const mate=s.individuals.find(p=>p.id===origin.mate&&p.id!==parent.id);
  const site=tree??parent,area=ctx.Obj?.lifeArea(s,site)||undefined,kind=tree?ctx.Trees.kind(tree.id):undefined;
  // HD-06·08~11: 취향은 부모에게서 한 걸음, 몸통은 부모의 기질, 잎색은 부모와 상대에게서 하나씩.
- const taste=Traits.inheritTaste(child.id,child.species,parent.taste);
+ const salt=typeof s.deviceId==='string'?s.deviceId:'';
+ const taste=Traits.inheritTaste(salt?child.id+'\u0002'+salt:child.id,child.species,parent.taste);
  if(taste)child.taste=taste;
  const heredity=s.heredity??={variMiss:0};
- const born=Heredity.inherit(child.id,parent,mate,{area,tree:kind,miss:heredity.variMiss,
+ const born=Heredity.inherit(child.id,parent,mate,{area,tree:kind,miss:heredity.variMiss,salt,
   adapt:parent.homeArea&&parent.homeArea===area?parent.lineageAdapt??0:0});
  child.coat=born.coat;
  heredity.variMiss=born.speckle?0:Math.min(9999,heredity.variMiss+1);
@@ -387,7 +388,7 @@ function germinate(s,id,personality,event,ctx={}){
  child.x=site.x;child.y=site.y;
  child.sprout={at:s.worldTick,...(tree?{tree:tree.id}:{})};
  event(s,'sprout',parent.name+'의 포자가 '+(tree?ctx.Trees.data(tree).name+' 밑동에서':'떨어진 자리에서')+' 싹을 틔웠어요.',
-  {individual:child.id,viewPoint:{x:site.x,y:site.y},...(born.speckle?{speckle:true}:{})});
+  {individual:child.id,arrivalWater:child.B,viewPoint:{x:site.x,y:site.y},...(born.speckle?{speckle:true}:{})});   // 몸 물은 이 틱에 숲에 들어온다
  return child;
 }
 // 새싹이 자라는 자리. 나무가 옮겨지면 새싹도 밑동을 따라간다.
@@ -408,7 +409,7 @@ function sproutStep(s,ctx,event){
   const preferred=[[-.06,.05],[.06,.05],[0,.08],[-.11,.03],[.11,.03],[-.09,.10],[.09,.10]].map(([x,y])=>({x:site.x+x,y:site.y+y}));
   try{ctx.Social.roster(s,p.id,true,{preferred});}
   catch(e){p.sprout=record;p.x=site.x;p.y=site.y;continue;}
-  event(s,'welcome',josa(p.name,'이','가')+' 새싹에서 걸어 나와 식구가 되었어요.',{individual:p.id,arrivalWater:p.B,sprouted:true});
+  event(s,'welcome',josa(p.name,'이','가')+' 새싹에서 걸어 나와 식구가 되었어요.',{individual:p.id,sprouted:true});
  }
 }
 /* HD-07 독립: 숲에서 태어난 아이가 다 자라면(2단계) 판단한다. 사는 땅이 붐비고, 열린 땅 가운데 살 수
@@ -420,9 +421,11 @@ function independenceStep(s,Obj,event){
   if(p.independent&&(p.independent.to||s.worldTick-p.independent.at<INDEPENDENT_RECHECK))continue;
   if(s.worldTick%SPROUT_RETRY)continue;
   const to=Obj.independence(s,p);
-  if(to===undefined)continue;
+  if(to===undefined)return;       // 밤·궂은 날은 모두에게 같다
+  // 한 틱에 한 아이만 본다. 길을 재는 일이라, 같은 날 자란 아이들을 한꺼번에 보면 그 틱이 길어진다.
   p.independent={at:s.worldTick,...(to?{to}:{})};
   if(to)event(s,'independent',josa(p.name,'이','가')+' '+josa(Obj.LIFE_AREAS[to].label,'으로','로')+' 분가했어요.',{individual:p.id,area:to});
+  return;
  }
 }
 function validateLineage(s){

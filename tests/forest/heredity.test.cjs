@@ -316,6 +316,78 @@ test('HD-AC09 붐비는 땅에서 다 자란 아이는 살 수 있고 취향에 
  assert.equal(p.independent,undefined);
 });
 
+/* 독립 리뷰가 짚은 여섯 가지의 회귀 검사. */
+test('HD-AC09 가장 맞는 땅에 길이 없으면 다음 땅을 보고, 길은 둘까지만 잰다',()=>{
+ const {s,p}=grove(),Sp=require(web+'/spatial.js');
+ require(web+'/admin.js').run(F,s,'season',1);
+ Object.assign(s.weather,{kind:'sun',wind:8,intensity:0,remaining:240,transition:0});
+ s.worldTick=Math.floor(s.worldTick/1200)*1200+320;
+ friend(s,p,'spore-1',{parentId:p.id,generation:2,x:.5,y:.6,bornAt:{area:'forest'},homeArea:'forest',taste:{water:2,sun:-1,nutr:-1}});
+ for(let i=0;i<5;i++)friend(s,p,'home-'+i,{x:.3+.08*i,y:.55,homeArea:'forest'});
+ p.homeArea='forest';
+ // 호숫가와 남쪽 숲 둘 다 살 수 있는 땅으로 만든다.
+ const copy=(kind,x,y,extra={})=>s.patches.push({...F.clone(s.patches.find(z=>O.kindOf(z.id)===kind)),id:O.nextCopyId(s,kind),x,y,...extra});
+ copy('shade',1.75,.05);copy('litter',1.42,.12,{L:0,U:6});
+ copy('shade',2.1,1.55);copy('litter',2.25,1.85,{L:0,U:6});
+ (s.objects.springCopies||=[]).push({...F.clone(s.spring),id:O.nextCopyId(s,'spring'),x:1.95,y:1.8});
+ F.valid(s);
+ const pick=deny=>{
+  const c=F.clone(s),kid=c.individuals.find(q=>q.id==='spore-1'),route=Sp.route;let calls=0;
+  Sp.route=function(st,who,to,...rest){calls++;return deny.includes(O.lifeArea(st,to))?null:route.call(this,st,who,to,...rest);};
+  try{return {to:O.independence(c,kid),calls,home:kid.homeArea};}finally{Sp.route=route;}
+ };
+ assert.deepEqual(pick([]),{to:'lakeshore',calls:1,home:'lakeshore'});
+ assert.deepEqual(pick(['lakeshore']),{to:'south',calls:2,home:'south'},'첫 땅에 길이 없으면 다음 땅으로 간다');
+ assert.deepEqual(pick(['lakeshore','south']),{to:null,calls:2,home:'forest'},'갈 길이 없으면 남는다');
+});
+
+test('HD-AC03 처음 물은 발아한 순간의 소식에 남고, 걸어 나올 때의 맞이에는 붙지 않는다',()=>{
+ const {s,p}=grove(),mate=friend(s,p,'mate',{active:false});
+ const kid=ripen(s,p,mate);
+ const sprout=s.events.find(e=>e.type==='sprout'&&e.individual===kid.id);
+ assert.equal(sprout.arrivalWater,kid.B);
+ kid.sprout.at=s.worldTick-R.SPROUT_TICKS+1;
+ F.step(s);
+ const welcome=s.events.find(e=>e.type==='welcome'&&e.individual===kid.id);
+ assert.ok(welcome.sprouted);
+ assert.equal('arrivalWater' in welcome,false);
+});
+
+test('HD-AC17 굴림은 숲마다 다르고, 같은 숲에서는 다시 굴려도 같다',()=>{
+ const parent={id:'a',species:'ridley',coat:{body:'moss',bodyGene:'moss',leaf:['green','lime']}};
+ const mate={id:'b',species:'ridley',coat:{body:'sand',bodyGene:'sand',leaf:['teal','green']}};
+ const coats=salt=>JSON.stringify(Array.from({length:40},(_,i)=>H.inherit('spore-'+i,parent,mate,{area:'south',tree:'cherry',salt}).coat));
+ assert.equal(coats('forest-a'),coats('forest-a'));
+ assert.notEqual(coats('forest-a'),coats('forest-b'));
+ assert.equal(coats(''),JSON.stringify(Array.from({length:40},(_,i)=>H.inherit('spore-'+i,parent,mate,{area:'south',tree:'cherry'}).coat)),'소금이 없는 옛 저장은 그대로');
+ // 발아가 숲의 소금을 실제로 쓴다: 같은 숲은 같은 아이, 숲이 다르면 열두 번 중 어딘가는 다르다.
+ const born=device=>{const {s,p}=grove();s.deviceId=device;const kid=ripen(s,p,friend(s,p,'mate',{active:false}));return JSON.stringify([kid.coat,kid.taste]);};
+ assert.equal(born('forest-a'),born('forest-a'));
+ assert.ok(new Set(Array.from({length:12},(_,i)=>born('forest-'+i))).size>1);
+});
+
+test('HD-AC01 모색이 빈 저장은 부모보다 아이가 앞에 적혀 있어도 읽고, 부모 고리는 세대 기록 오류로 거절한다',()=>{
+ const {s,p}=grove(),q=friend(s,p,'old-kid',{parentId:p.id,generation:2});
+ p.coat={};q.coat={};
+ s.individuals=[q,...s.individuals.filter(z=>z!==q)];
+ const out=F.migrate(F.clone(s));
+ for(const id of [p.id,q.id])assert.equal(H.valid(out.individuals.find(z=>z.id===id).coat),true);
+ // 서로를 부모로 적은 기록은 모색을 채우다 넘어지지 않고, 세대 검사에서 걸린다.
+ const loop=F.clone(s),a=loop.individuals.find(z=>z.id===p.id);
+ a.parentId=q.id;a.generation=3;
+ assert.throws(()=>F.migrate(loop),e=>!(e instanceof TypeError)&&/세대 기록/.test(e.message));
+});
+
+test('HD-AC01 엘레판은 첫 친구의 모색·취향·출생 기록을 물려받지 않는다',()=>{
+ const s=F.create(0,18),p=s.individuals[0];
+ Object.assign(p,{taste:{water:2,sun:-1,nutr:-1},bornAt:{area:'forest',tree:'cherry'},independent:{at:0}});
+ assert.equal(F.welcomeNeolbi(s),true);
+ const n=s.individuals[1];
+ assert.deepEqual(n.coat,H.founder(n.id,n.species));
+ for(const key of ['taste','bornAt','sprout','independent','sporeOrigin'])assert.equal(key in n,false,key);
+ F.valid(s);
+});
+
 test('배선: 스크립트 목록과 화면이 새 모듈을 읽는다',()=>{
  for(const file of ['index.html','wallpaper.html']){
   const html=fs.readFileSync(web+'/'+file,'utf8');

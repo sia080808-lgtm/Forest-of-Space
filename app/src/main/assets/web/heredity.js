@@ -9,7 +9,7 @@ const COMMON=Object.freeze(['deep','grass','red']);
 const LAND=Object.freeze(['teal','silver','bamboo']);
 const LEAVES=Object.freeze([...COMMON,...LAND]);
 const LEAF_NAMES=Object.freeze({deep:'짙은 초록',grass:'풀빛',red:'붉은 기',teal:'청록',silver:'은빛',bamboo:'대잎빛'});
-// 화면의 색 칩에만 쓰는 값이다. 월드 그림은 물들이지 않는다(그림은 사용자가 맡는다).
+// 화면의 색 칩과 새싹의 첫 잎(이미 있던 절차 그림)에 쓰는 값이다. 친구의 월드 그림은 물들이지 않는다(그림은 사용자가 맡는다).
 const BODY_CHIP=Object.freeze({pale:'#b9c38a',mid:'#a08a66',brown:'#7d6245'});
 const LEAF_CHIP=Object.freeze({deep:'#4f6b3c',grass:'#86a455',red:'#a9705a',teal:'#5c9a8f',silver:'#b7c2b4',bamboo:'#b8bf62'});
 // 종 고유색(초안): 기존 친구의 보이는 잎색은 늘 이 값이고, 그 색인 친구의 그림은 지금과 같다.
@@ -36,14 +36,17 @@ function founder(id,species){
 }
 // 이미 살고 있던 친구(D7·D8): 겉은 그대로 두고 숨은 잎색과 몸통 기질만 정한다.
 function legacy(p,parent){
- const gene=parent?.coat?.bodyGene??pick(p.id,'body',BODIES);
- const hidden=parent?.coat&&roll(p.id,'leaf-parent')<.5?parent.coat.leaf[1]:pick(p.id,'leaf-hidden',COMMON);
+ const from=valid(parent?.coat)?parent.coat:null;   // 부모 기록이 고리 지거나 깨져 있어도 던지지 않는다
+ const gene=from?.bodyGene??pick(p.id,'body',BODIES);
+ const hidden=from&&roll(p.id,'leaf-parent')<.5?from.leaf[1]:pick(p.id,'leaf-hidden',COMMON);
  return {body:'mid',bodyGene:gene,leaf:[native(p.species),COMMON.includes(hidden)?hidden:pick(p.id,'leaf-hidden',COMMON)]};
 }
 /* 숲에서 태어난 아이. 몸통은 포자낭을 맺은 부모의 기질에서, 잎색 둘은 부모와 상대에게서 하나씩.
    흔한 색이 땅의 빛을 덮고, 같은 무리끼리는 아이 id가 정한다. 땅의 빛은 숨은 쪽에만 들어온다. */
-function inherit(id,parent,mate,{area,adapt=0,tree,miss=0}={}){
- const from=valid(parent?.coat)?parent.coat:legacy(parent??{id,species:undefined}),other=mate?valid(mate.coat)?mate.coat:legacy(mate):from;
+function inherit(child,parent,mate,{area,adapt=0,tree,miss=0,salt=''}={}){
+ // 굴림은 아이 id와 숲의 소금(기기 id)으로 정한다. 소금이 없으면 어느 숲에서나 n번째 아이가 같은 빛깔로 태어난다.
+ const id=salt?child+'\u0002'+salt:child;
+ const from=valid(parent?.coat)?parent.coat:legacy(parent??{id:child,species:undefined}),other=mate?valid(mate.coat)?mate.coat:legacy(mate):from;
  let at=BODIES.indexOf(from.bodyGene);
  if(at<0)at=1;
  if(roll(id,'body-shift')<BODY_SHIFT)at+=at===0?1:at===2?-1:roll(id,'body-way')<.5?-1:1;
