@@ -1720,8 +1720,8 @@ return Object.freeze({
    const petal=[G['prop_cherry-1'],G['prop_cherry-2']].map((p,i)=>p&&tint(p,i?'#e456796c':'#fff6d468'));
    const bloom=canvas(320,224),a=bloom.getContext('2d');
    if(G.southCherryBloom){
-    a.drawImage(G.southCherryBloom,0,0,320,224,0,0,320,224);
-    a.globalCompositeOperation='source-atop';a.fillStyle='#d93e6935';a.fillRect(0,0,320,224);
+    a.drawImage(G.southCherryBloom,0,0,320,224);
+    a.globalCompositeOperation='source-atop';a.fillStyle='#df47691c';a.fillRect(0,0,320,224);
     const fade=a.createLinearGradient(0,83,0,146);
     fade.addColorStop(0,'#fff');fade.addColorStop(1,'#fff0');a.globalCompositeOperation='destination-in';
     a.fillStyle=fade;a.fillRect(0,0,320,224);
@@ -2003,24 +2003,24 @@ return Object.freeze({
   function willowArt(){
    if(fronds)return fronds
    const twigs=[]
-   function willow(x,length,lean,opacity,k){
+   function willow(length,lean,k){
      const tex=sheet(91,length+31,q=>{
       const at=u=>45+lean*u+6*sin(5*u+k)
-      q.lineWidth=1;q.strokeStyle='#1c4146';q.beginPath()
+      q.lineWidth=1;q.strokeStyle='#6f7545b8';q.beginPath()
       for(let j=0;j<=45;j++)q.lineTo(at(j/45),length*j/45)
       q.stroke()
       for(let j=0;j<length-3;j+=6+seed(j)*4){
-       const u=j/length,dir=seed(j+2*k)>.5?1:-1,v=seed(j*.28),l=18+v*14-u*7
-       q.save();q.translate(at(u),j);q.scale(dir,1);q.rotate(-.04-.57*seed(j+k))
+       const u=j/length,dir=seed(j+2*k)>.5?1:-1,v=seed(j*.28),l=14+v*15-u*7
+       q.save();q.globalAlpha=(.62+.34*v)*(.5+.5*step(u,0,.11));q.translate(at(u),j);q.scale(dir,1);q.rotate(-.04-.57*seed(j+k))
        const fill=q.createLinearGradient(0,0,0,l)
-       fill.addColorStop(0,'#183d42');fill.addColorStop(.72,v>.47?'#52775b':'#315e51');fill.addColorStop(1,v>.75?'#b9bd75':'#88a260')
+       fill.addColorStop(0,'#3d5633');fill.addColorStop(.63,v>.47?'#7c974d':'#587048');fill.addColorStop(1,v>.75?'#e6d689':'#bdc875')
        q.fillStyle=fill;q.beginPath();q.moveTo(0,0);q.bezierCurveTo(13,l*.22,7,l*.68,5,l);q.bezierCurveTo(5,l*.75,1,l*.39,0,0);q.fill()
        q.strokeStyle='#cdd99b66';q.lineWidth=.6;q.beginPath();q.moveTo(2,4);q.quadraticCurveTo(7,l*.44,5,l*.97);q.stroke();q.restore()
       }
      },1)
-     twigs.push({tex,x,opacity,k})
+     twigs.push(tex)
    }
-   willow(0,155,4,.94,1);willow(0,205,-5,1,6);return fronds=twigs
+   willow(155,7,1);willow(207,-8,6);willow(182,12,3);return fronds=twigs
   }
   // Depth falls away across the shallows. Build a single watercolour sheet
   // in the actual uneven basin, never a dark opaque silhouette at the bank.
@@ -2315,17 +2315,21 @@ return Object.freeze({
    c.restore()
   }
   // Mature stems only. Keep the same bend and depth as the actual scenery.
+  // Start within the existing boughs. Alternate short groups with open water.
+  const wisps=[[.30,.30,.31,.8],[.365,.28,.46,.91],[.40,.25,.36,.66],
+   [.51,.17,.47,.82],[.56,.18,.32,.65],[.68,.17,.39,.72],
+   [.73,.21,.52,.92],[.765,.27,.32,.66],[.865,.30,.44,.79],[.90,.33,.33,.51]]
   function branches(sc,c,s,cal,w,h,anchor,tree){
    const weight=summer(cal)
    if(!weight||sc.editing||!afloat(s)||Forest.World.waterD(tree.x,tree.y)>1.45)return
    const wind=s.settings.reducedMotion?0:Math.min(1,s.weather.wind/24+.14)
-   const ink=willowArt()
-   c.save();c.translate(-w*anchor,-h);c.globalAlpha*=weight*.79
-   for(let i=0;i<6;i++){
-    const x=w*[.36,.44,.53,.64,.75,.87][i],y=h*[.29,.23,.17,.16,.23,.29][i]
-    const branch=ink[i%2].tex
-    c.save();c.translate(x,y);c.rotate(wind*.068*sin((sc.phase||0)*1.5+i*.67))
-    c.drawImage(branch,-w*.093,0,w*.186,h*(i%2?.51:.42));c.restore()
+   const ink=willowArt(),phase=(sc.phase||0)*1.5
+   c.save();c.translate(-w*anchor,-h);c.globalAlpha*=weight*.84
+   for(let i=0;i<wisps.length;i++){
+    const [x,y,length,alpha]=wisps[i],width=w*(.13+.043*seed(i+11))
+    c.save();c.translate(w*x,h*y);c.globalAlpha*=alpha
+    c.rotate((seed(i+27)-.5)*.116+wind*.064*sin(phase+x*4.7))
+    c.drawImage(ink[i%3],-width*.5,0,width,h*length);c.restore()
    }
    c.restore()
   }

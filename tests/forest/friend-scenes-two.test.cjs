@@ -4,6 +4,7 @@ const F=require(web+'engine.js'),{createCanvas,loadImage}=require('@napi-rs/canv
 const rig=require(web+'rig.js'),art=require(web+'creature-art.js');
 const assets={};
 test.before(async()=>{
+ assets.mendingBody=await loadImage(web+'assets/forest/creatures/mending-spider.png');
  for(const [name,file] of Object.entries(rig.files)){
   if(/^(rig|dico|ellisii|ladybird|superbum)/.test(name))assets[name]=await loadImage(web+file);
  }

@@ -49,11 +49,11 @@ function nest(c,{x=0,y=0,size=14}={}){c.save();c.translate(x,y);c.scale(size,siz
  c.fillStyle='rgba(48,36,26,.85)';c.beginPath();c.ellipse(0,0,.13,.09,0,0,Math.PI*2);c.fill();c.restore();}
 // SRS v2.22 D04.20 NB-02 carrier ant, cut from the approved 'small neighbours' sheet (faces left, 305x203 px).
 // Whole-sprite motion: step bob and slight rocking; the carried leaf sways on its stalk. Flipped to face +x.
-const ANT_FILES={antBody:'assets/forest/creatures/ant-body.png',antLeaf:'assets/forest/creatures/ant-leaf.png',springtailRest:'assets/forest/creatures/springtail-rest.png',springtailJump:'assets/forest/creatures/springtail-jump.png',antNest:'assets/forest/creatures/ant-nest.png',spiderMite:'assets/forest/creatures/spidermite.png',predatoryMite:'assets/forest/creatures/predatory-mite.png',ladybird:'assets/forest/creatures/ladybird.png',soilMite:'assets/forest/creatures/soil-mite.png',rootGnat:'assets/forest/creatures/root-gnat.png',rootGnatLarva:'assets/forest/creatures/root-gnat-larva.png',mealybug:'assets/forest/creatures/mealybug.png',mealybugSac:'assets/forest/creatures/mealybug-eggsac.png',pillbug:'assets/forest/creatures/pillbug.png',pillbugBall:'assets/forest/creatures/pillbug-ball.png',roveBeetle:'assets/forest/creatures/rove-beetle.png'};
+const ANT_FILES={antBody:'assets/forest/creatures/ant-body.png',antLeaf:'assets/forest/creatures/ant-leaf.png',springtailRest:'assets/forest/creatures/springtail-rest.png',pillbugBody:'assets/forest/creatures/pillbug-body.png',antNest:'assets/forest/creatures/ant-nest.png',spiderMite:'assets/forest/creatures/spidermite.png',predatoryMite:'assets/forest/creatures/predatory-mite.png',ladybird:'assets/forest/creatures/ladybird.png',soilMite:'assets/forest/creatures/soil-mite.png',rootGnat:'assets/forest/creatures/root-gnat.png',rootGnatLarva:'assets/forest/creatures/root-gnat-larva.png',mealybug:'assets/forest/creatures/mealybug.png',mealybugSac:'assets/forest/creatures/mealybug-eggsac.png',pillbug:'assets/forest/creatures/pillbug.png',pillbugBall:'assets/forest/creatures/pillbug-ball.png',roveBeetle:'assets/forest/creatures/rove-beetle.png'};
 // 0.6.38 young stages (tools/draw-immature.cjs, SRS sheet style)
 Object.assign(ANT_FILES,{spiderMiteEggs:'assets/forest/creatures/spidermite-eggs.png',spiderMiteNymph:'assets/forest/creatures/spidermite-nymph.png',rootGnatEggs:'assets/forest/creatures/root-gnat-eggs.png',mealybugCrawler:'assets/forest/creatures/mealybug-crawler.png',ladybirdLarva:'assets/forest/creatures/ladybird-larva.png'});
 // rigged sprites: body layer + moving parts (tools/rig-neighbours.py). Key -> sprite name.
-const RIGNAME={spiderMite:'spidermite',predatoryMite:'predatory-mite',ladybird:'ladybird',soilMite:'soil-mite',rootGnat:'root-gnat',mealybug:'mealybug',pillbug:'pillbug',roveBeetle:'rove-beetle'};
+const RIGNAME={spiderMite:'spidermite',predatoryMite:'predatory-mite',ladybird:'ladybird',rootGnat:'root-gnat',mealybug:'mealybug'};
 for(const [k,n] of Object.entries(RIGNAME)){ANT_FILES[k+'Body']='assets/forest/creatures/'+n+'-body.png';ANT_FILES[k+'Parts']='assets/forest/creatures/'+n+'-parts.png';}
 // Draw a rigged sprite in its own pixel space: legs under the body (two alternating groups, a stepping swing), then the
 // body, then antennae (slow sway) and wings (fast beat around the root). mode 'fly' = legs hang and swing gently.
@@ -69,18 +69,22 @@ function drawRig(c,assets,key,t,still,mode){const R=RIG[RIGNAME[key]],body=asset
 function wriggle(c,im,t,still){if(still){c.drawImage(im,0,0);return;}const sw=4;for(let x=0;x<im.width;x+=sw){const k=Math.min(1,x/im.width*1.6),dy=Math.sin(t*5-x/18)*3.2*k;c.drawImage(im,x,0,Math.min(sw,im.width-x),im.height,x,dy,Math.min(sw,im.width-x)+.5,im.height);}}
 // Springtail sprite in the SRS sheet style (tools/draw-springtail.cjs, 420x260, faces +x). Rests, then hops in a short
 // arc with the furcula flicked out; lands and turns. Render phase only.
+// Six square poses, facing left. The painted feet lie above the bottom gutter.
+function walkFrame(c,im,phase,foot,width){
+ const h=im.height,j=(Math.floor(phase)%6+6)%6;
+ c.drawImage(im,j*h,0,h,h,-width/2,-width*foot,width,width);
+}
 function springtailSprite(c,assets,{x=0,y=0,size=6,phase=0,seed=0,still=false}={}){
- const rest=assets.springtailRest,jump=assets.springtailJump;if(!rest)return springtail(c,{x,y,size,phase,seed,still});
+ const rest=assets.springtailRest;if(!rest)return springtail(c,{x,y,size,phase,seed,still});
  const cycle=1.6+(seed%5)*.17,local=(phase+seed*.37)%cycle,t=still?0:local/cycle,hop=t<.22?Math.sin(t/.22*Math.PI):0,turn=still?0:Math.floor((phase+seed*.37)/cycle),dir=((seed+turn)%2)?1:-1;
- const k=size/300;c.save();c.translate(x+dir*hop*size*.3,y);c.save();c.scale(1,.42);shadow(c,size*.4*(1-hop*.35),size*.2*(1-hop*.35),.14);c.restore();
- c.translate(0,-hop*size*.8);c.rotate(dir*(hop>.05?-.18:0));c.scale(dir*k,k);c.translate(-215,-215);c.drawImage(hop>.05?jump:rest,0,0);c.restore();}
+ c.save();c.translate(x+dir*hop*size*.3,y);c.save();c.scale(1,.42);shadow(c,size*.4*(1-hop*.35),size*.2*(1-hop*.35),.14);c.restore();
+ c.translate(0,-hop*size*.8);c.rotate(dir*(hop>.05?-.18:0));c.scale(-dir,1);walkFrame(c,rest,still?0:phase*9+seed,.71,size*1.28);c.restore();}
 function antSprite(c,assets,{x=0,y=0,size=10,dir=1,phase=0,carry=false,still=false}={}){
  const body=assets.antBody,leaf=assets.antLeaf;if(!body)return ant(c,{x,y,size,heading:dir>0?0:Math.PI,phase,carry,still});
- const t=still?0:phase,step=Math.abs(Math.sin(t*14)),k=size/300;c.save();c.translate(x,y);
+ const t=still?0:phase,step=Math.abs(Math.sin(t*14));c.save();c.translate(x,y);
  c.save();c.scale(1,.42);shadow(c,size*.42,size*.2);c.restore();
- c.translate(0,-step*size*.035);c.rotate((still?0:Math.sin(t*14))*.025*dir);c.scale(-dir*k,k);c.translate(-150,-200);
- c.drawImage(body,0,0);
- if(carry&&leaf){c.save();c.translate(122,100);c.rotate(still?0:Math.sin(t*7)*.06);c.translate(-122,-100);c.drawImage(leaf,0,0);c.restore();}
+ c.translate(0,-step*size*.035);c.rotate((still?0:Math.sin(t*14))*.025*dir);c.scale(-dir,1);
+ walkFrame(c,carry&&leaf?leaf:body,t*14,.81,size*1.33);
  c.restore();
 }
 // Nest entrance in the SRS sheet style (tools/draw-antnest.cjs, 360x200, base centre at 180,150, entrance on the peak); size = mound width.
@@ -94,7 +98,7 @@ function leafMite(c,assets,{x=0,y=0,size=4,kind='spider',dir=1,phase=0,still=fal
 function silk(c,pts,alpha=.35){if(pts.length<2)return;c.save();c.strokeStyle=`rgba(255,255,250,${alpha})`;c.lineWidth=.35;c.beginPath();c.moveTo(pts[0].x,pts[0].y);for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];c.quadraticCurveTo((a.x+b.x)/2,(a.y+b.y)/2-.4,b.x,b.y);}c.stroke();c.restore();}
 // Other SRS sheet neighbours (D04.20~24: 03 점박이, 04 흙지기, 07 뿌리날파리 성충·유충, 09 솜깍지·알주머니), cut with
 // tools/cut-srs-neighbour.py. All face left in the sheet. size = body length in world px; anchor = feet / lowest point.
-const SHEET={ladybird:{w:253,foot:.92},soilMite:{w:251,foot:.97},rootGnat:{w:249,foot:.97},rootGnatLarva:{w:174,foot:.9},mealybug:{w:236,foot:.95},mealybugSac:{w:105,foot:.9},pillbug:{w:298,foot:.97},pillbugBall:{w:109,foot:.97},roveBeetle:{w:291,foot:.95},spiderMiteEggs:{w:122,foot:.9},spiderMiteNymph:{w:192,foot:.95},rootGnatEggs:{w:78,foot:.9},mealybugCrawler:{w:163,foot:.95},ladybirdLarva:{w:247,foot:.95}};
+const SHEET={ladybird:{w:253,foot:.92},soilMite:{w:122,foot:.77,frames:6},rootGnat:{w:249,foot:.97},rootGnatLarva:{w:174,foot:.9},mealybug:{w:236,foot:.95},mealybugSac:{w:105,foot:.9},pillbug:{w:130,foot:.76,frames:6},pillbugBall:{w:109,foot:.97},roveBeetle:{w:122,foot:.81,frames:6},spiderMiteEggs:{w:122,foot:.9},spiderMiteNymph:{w:192,foot:.95},rootGnatEggs:{w:78,foot:.9},mealybugCrawler:{w:163,foot:.95},ladybirdLarva:{w:247,foot:.95}};
 function neighbour(c,assets,key,{x=0,y=0,size=6,dir=1,phase=0,still=false,lift=0,alpha=1}={}){
  if(key==='ladybird'||key==='ladybirdLarva'){
   c.save();c.globalAlpha*=alpha;
@@ -102,7 +106,11 @@ function neighbour(c,assets,key,{x=0,y=0,size=6,dir=1,phase=0,still=false,lift=0
   c.restore();return;
  }
  const im=assets[key],m=SHEET[key];if(!im||!m)return;const k=size/m.w,bob=still?0:Math.sin(phase*9)*size*.03;
- c.save();if(alpha<1)c.globalAlpha*=alpha;c.translate(x,y+bob-lift);c.scale(-dir*k,k);c.translate(-im.width/2,-im.height*m.foot);
+ c.save();if(alpha<1)c.globalAlpha*=alpha;c.translate(x,y+bob-lift);
+ if(m.frames===6){
+  c.scale(-dir,1);walkFrame(c,im,still?0:phase*GAIT[key].speed,m.foot,k*im.height);c.restore();return;
+ }
+ c.scale(-dir*k,k);c.translate(-im.width/2,-im.height*m.foot);
  if(key==='rootGnatLarva')wriggle(c,im,phase,still);else if(!drawRig(c,assets,key,phase,still,key==='rootGnat'?'fly':'walk'))c.drawImage(im,0,0);c.restore();}
 // 0.6.38 돌돌이 curling (render only): r 0 = walking, 1 = a closed ball. The walking sprite is bent in thin vertical strips
 // along an arc that tightens with r (back up, head and tail tuck under), shrinking a little; from r .7 the sheet's ball
@@ -110,7 +118,7 @@ function neighbour(c,assets,key,{x=0,y=0,size=6,dir=1,phase=0,still=false,lift=0
 function pillbugCurl(c,assets,{x=0,y=0,size=10,ball=5,dir=1,r=0}={}){const full=assets.pillbug,bodyIm=assets.pillbugBody||full,bl=assets.pillbugBall;if(!full)return;const e=r*r*(3-2*r);
  // legs fold in first (the full sprite with legs fades out by r .3, leaving the plated back), then the back curls
  const fade=Math.max(0,Math.min(1,(r-.7)/.3)),body=1-fade*fade,legs=Math.max(0,1-r/.3);
- const strips=(im,alpha)=>{const m=SHEET.pillbug,k=size*(1-.15*e)/m.w,W=im.width,H=im.height,bend=e*Math.PI*.85,R=bend>1e-3?W/bend:1e9,sw=3;
+ const strips=(im,alpha)=>{const m=SHEET.pillbug,k=size*(1-.15*e)/m.w,W=im.height,H=im.height,bend=e*Math.PI*.85,R=bend>1e-3?W/bend:1e9,sw=3;
   c.save();c.globalAlpha*=alpha;c.translate(x,y);c.scale(-dir*k,k);c.translate(0,-H*m.foot);
   for(let sx=0;sx<W;sx+=sw){const u=(sx+sw/2-W/2),a=u/R,px=bend>1e-3?R*Math.sin(a):u,py=bend>1e-3?R*(1-Math.cos(a)):0;
    c.save();c.translate(px,py-e*H*.18);c.rotate(a);c.drawImage(im,sx,0,Math.min(sw,W-sx),H,-sw/2,0,Math.min(sw,W-sx)+.6,H);c.restore();}
@@ -318,7 +326,10 @@ function puff(c,kind,{x=0,y=0,size=10,phase=0,still=false,honey=0,dir=-1}={}){
  c.restore();
 }
 const portraits=new Map();
+const sixPoses=new Set(['pillbug','ant-body','springtail-rest','soil-mite','rove-beetle','mending-spider']);
+function portraitFrames(id){return sixPoses.has(id)?6:1;}
 function portrait(id){
+ if(id==='ant-body')return ANT_FILES.antLeaf;
  const kind=id==='spidermite'?'mite':id==='mealybug'?'mealy':id==='root-gnat'?'gnat':
   id==='ladybird'?'lady':id==='predatory-mite'?'keeper':null;
  if(!kind)return 'assets/forest/creatures/'+id+'.png';
@@ -329,5 +340,5 @@ function portrait(id){
  }
  return portraits.get(id);
 }
-return {puff,portrait,pillbugCurl,ant,antSprite,springtail,springtailSprite,nest,nestSprite,leafMite,silk,neighbour,honeydew,drawRig,wriggle,SHEET,ANT_FILES,RIG};
+return {puff,portrait,portraitFrames,pillbugCurl,ant,antSprite,springtail,springtailSprite,nest,nestSprite,leafMite,silk,neighbour,honeydew,drawRig,wriggle,SHEET,ANT_FILES,RIG};
 });
