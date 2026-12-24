@@ -367,15 +367,19 @@ test('HD-AC17 굴림은 숲마다 다르고, 같은 숲에서는 다시 굴려�
 });
 
 test('HD-AC01 모색이 빈 저장은 부모보다 아이가 앞에 적혀 있어도 읽고, 부모 고리는 세대 기록 오류로 거절한다',()=>{
- const {s,p}=grove(),q=friend(s,p,'old-kid',{parentId:p.id,generation:2});
- p.coat={};q.coat={};
- s.individuals=[q,...s.individuals.filter(z=>z!==q)];
+ // 숨은 잎색을 부모에게서 받는 굴림(절반)이 걸리는 아이가 있도록 여럿을 둔다.
+ const {s,p}=grove(),kids=Array.from({length:6},(_,i)=>friend(s,p,'old-kid-'+i,{parentId:p.id,generation:2}));
+ p.coat={};for(const k of kids)k.coat={};
+ s.individuals=[...kids,...s.individuals.filter(z=>!kids.includes(z))];
  const out=F.migrate(F.clone(s));
- for(const id of [p.id,q.id])assert.equal(H.valid(out.individuals.find(z=>z.id===id).coat),true);
+ for(const z of out.individuals)assert.equal(H.valid(z.coat),true,z.id);
  // 서로를 부모로 적은 기록은 모색을 채우다 넘어지지 않고, 세대 검사에서 걸린다.
- const loop=F.clone(s),a=loop.individuals.find(z=>z.id===p.id);
- a.parentId=q.id;a.generation=3;
- assert.throws(()=>F.migrate(loop),e=>!(e instanceof TypeError)&&/세대 기록/.test(e.message));
+ for(const kid of kids){
+  const loop=F.clone(s),a=loop.individuals.find(z=>z.id===p.id);
+  loop.individuals=[a,...loop.individuals.filter(z=>z!==a)];
+  a.parentId=kid.id;a.generation=3;
+  assert.throws(()=>F.migrate(loop),e=>!(e instanceof TypeError)&&/세대 기록/.test(e.message),kid.id);
+ }
 });
 
 test('HD-AC01 엘레판은 첫 친구의 모색·취향·출생 기록을 물려받지 않는다',()=>{
