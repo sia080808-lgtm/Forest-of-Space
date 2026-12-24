@@ -1469,7 +1469,10 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  settingsBack();
  win.RidleyNative.wallpaperPicker=()=>wallActions.push('pick');
  click(settingsRow('wall'));
- assert.match(win.document.querySelector(wallOff).textContent,/숲 바탕화면 끄기.*잠금화면/);
+ assert.equal(win.document.querySelector(wallOff).textContent,'다른 배경화면 선택');
+ assert.equal(win.document.querySelector('[data-action="wallpaper"]').textContent,'바탕화면으로 설정');
+ const wallLabels=()=>[...win.document.querySelectorAll('[data-action="wall-mode"]')].map(b=>b.textContent);
+ assert.deepEqual(wallLabels(),['자동','한 친구','위치 고정']);
  const beforePicker=JSON.stringify(saved);
  click(wallOff);
  assert.deepEqual(wallActions,['pick']);
@@ -1487,9 +1490,17 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.match(win.document.getElementById('toast').textContent,/숲을 불러오고 있어요/);
  assert.equal(headings(),'바탕화면');
  scene.ready=loaded;
+ const sizeOnly=()=>win.document.getElementById('wall-frame-size').hidden;
+ const position=()=>win.document.querySelector('[data-action="wall-frame-save"]').hidden;
+ click('[data-action="wall-mode"][data-v="spot"]');
+ assert.equal(sizeOnly(),true);
+ assert.equal(position(),false);
+ click('[data-action="wall-frame-cancel"]');
+ assert.equal(win.document.querySelector('[data-action="wall-mode"][aria-checked="true"]').dataset.v,'auto');
  for(const exit of [()=>win.RidleyApp.back(),()=>click('[data-action="wall-frame-cancel"]')]){
   click('[data-action="wall-frame"]');
   assert.equal(win.document.getElementById('wall-frame').hidden,false);
+  assert.equal(sizeOnly(),false);assert.equal(position(),true);
   exit();
   assert.equal(headings(),'바탕화면');
   assert.equal(win.document.getElementById('wall-frame').hidden,true);
