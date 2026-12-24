@@ -67,6 +67,7 @@ test('LN-04 부모가 없으면 예전처럼 id 해시로 정한다',()=>{
 
 test('LN-05 3세는 2세에게서 물려받고, 저장을 다시 열어도 그대로다',()=>{
  const s=start(5),parent=s.individuals[0];
+ s.settings.adoptByHand=true;   // v2.40: 직접 맞이하기를 켜면 예전처럼 대기 목록에서 들인다
  const [child]=sprout(s,parent,1);
  assert.equal(moved(parent.personality,child.personality).length,1);
  F.roster(s,child.id,true);
@@ -169,7 +170,7 @@ test('LN-11 적응은 지역 점수에만 더하고 수분·영양·기운은 �
  assert.deepEqual({B:p.B,Q:p.Q,nutrition:p.nutrition,energy:p.energy,mood:p.mood,xp:p.xp},before);
  const src=fs.readFileSync(path.join(web,'objects.js'),'utf8');
  assert.equal((src.match(/adaptLevel\(p\)/g)||[]).length,1,'적응을 읽는 곳은 지역 점수 하나다');
- assert.match(src,/\(id===p\.homeArea\?\.30\*adapt:0\)/);
+ assert.match(src,/\(id===p\.homeArea\?\.30\*adapt\+\(p\.independent\?\.to===id\?INDEPENDENT_PULL:0\):0\)/);
 });
 
 test('LN-12 레벨 10 위 광합성이 쌓이고, 착생한 나무가 있어야 자리 잡는다',()=>{
@@ -270,7 +271,7 @@ test('LN-16 1.3.155 포자가 없는 2단계 친구는 착생 자리를 받아�
  F.valid(s);
 });
 
-test('LN-17 1.3.158 포자낭이 맺히면 스스로 나무에 올라 포자를 여물리고 2세가 대기 목록에 들어온다',()=>{
+test('LN-17 1.3.158 포자낭이 맺히면 스스로 나무에 올라 포자를 여물리고 2세가 생긴다(v2.40부터 밑동의 새싹으로)',()=>{
  const Trees=F.Trees,id='cherry-1';
  const s=start(18);
  F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7400;
@@ -292,7 +293,8 @@ test('LN-17 1.3.158 포자낭이 맺히면 스스로 나무에 올라 포자를 
  const kid=s.individuals[s.individuals.length-1];
  assert.equal(kid.parentId,p.id);
  assert.equal(kid.generation,2);
- assert.equal(kid.active,false);                 // 정원에 들이는 것만 사람 몫
+ assert.equal(kid.active,false);                 // 새싹으로 자라는 동안은 아직 식구가 아니다
+ assert.equal(kid.sprout.tree,id);
  assert.equal(R.hasSporeSac(p),false);
  assert.equal(p.sporeStored,undefined);
  F.valid(s);

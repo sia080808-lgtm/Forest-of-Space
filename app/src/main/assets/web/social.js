@@ -165,6 +165,8 @@ function roster(s,id,active,{preferred=[],accept=()=>true}={}){
  const p=s.individuals.find(x=>x.id===id);
  if(!p)throw Error('친구를 찾지 못했어요.');
  if(p.active===active)return;
+ // SRS v2.40 HD-04: 새싹은 때가 되면 스스로 걸어 나온다. 사람이 먼저 들이지 않는다.
+ if(active&&p.sprout)throw Error('새싹은 때가 되면 스스로 걸어 나와요.');
  if(active){
   if(s.individuals.filter(x=>x.active).length>=50)throw Error('정원에는 쉰 친구까지 함께해요.');
   p.active=true;

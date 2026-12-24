@@ -822,7 +822,7 @@ function awardAffinity(s,a,b,{firstHelp,firstActivity}={}){
  const day=Math.floor(s.worldTick/dep('environment').DAY_SECONDS);
  const today=previous?.day===day?previous.today:0;
  // A pair at the cap can finish its cycle on a later encounter if a recipient became available.
- if(previous?.points===AFFINITY.close)return givePairSpore(previous,a,b);
+ if(previous?.points===AFFINITY.close)return givePairSpore(s,previous,a,b);
  if(today>=AFFINITY.daily||previous&&s.worldTick-previous.last<AFFINITY.interval)return false;
  const current={...previous,ids:pairIds(a,b),points:(previous?.points??0)+1,total:(previous?.total??previous?.points??0)+1,day,today:today+1,last:s.worldTick};
  if(!previous){
@@ -830,7 +830,7 @@ function awardAffinity(s,a,b,{firstHelp,firstActivity}={}){
   if(firstHelp)current.firstHelp=firstHelp;
   else if(FIRST_ACTIVITIES.has(firstActivity))current.firstActivity=firstActivity;
  }
- if(current.points===AFFINITY.close)givePairSpore(current,a,b);
+ if(current.points===AFFINITY.close)givePairSpore(s,current,a,b);
  friends[key]=current;
  return true;
 }
@@ -839,9 +839,11 @@ function awardFirstHelp(s,a,b,kind,amount,{fullyMended=false}={}){
     amount+eps<FIRST_HELP_MIN[kind]&&!(kind==='mend'&&fullyMended))return false;
  return awardAffinity(s,a,b,{firstHelp:{kind,by:a.id}});
 }
-function givePairSpore(pair,a,b){
+function givePairSpore(s,pair,a,b){
  const rec=dep('recruitment');
- const eligible=[a,b].filter(rec.canReceiveSporeSac);
+ // SRS v2.40 HD-05: 포자가 여물 나무가 선 땅에 빈자리가 있을 때만 맺힌다. 자리가 없으면 친밀도는
+ // 가득 찬 채 기다리고, 자리가 난 뒤의 다음 만남에 맺힌다.
+ const eligible=[a,b].filter(p=>rec.canReceiveSporeSac(p)&&sporeRoom(s,p));
  if(!eligible.length)return false;
  // A ready perch is useful. On equal footing, alternate who carries the next pouch.
  eligible.sort((x,y)=>Number(!!y.perchTree)-Number(!!x.perchTree)||Number(x.id===pair.sporeHost)-Number(y.id===pair.sporeHost)||x.id.localeCompare(y.id));
@@ -1148,7 +1150,8 @@ function homeStep(s,p){
  let tally=p.areaDay;
  if(tally&&tally.day!==day){
   const best=Object.entries(tally.at).sort((a,b)=>b[1]-a[1])[0];
-  if(best&&best[1]>=HOME_MIN)settleHome(s,p,best[0]);
+  // 분가해서 정한 집은 하루 머문 자리로 다시 바뀌지 않는다(SRS v2.40 HD-07).
+  if(best&&best[1]>=HOME_MIN&&!p.independent?.to)settleHome(s,p,best[0]);
   tally=null;
  }
  const area=lifeArea(s,p);
@@ -1158,6 +1161,101 @@ function homeStep(s,p){
 }
 // 적응한 땅에서만 쓴다. 적응은 지역을 고르는 점수에만 더하고 수분·영양·기운은 건드리지 않는다.
 const adaptLevel=p=>p.homeArea?Math.min(ADAPT_MAX,Math.max(0,p.lineageAdapt??0)):0;
+/* SRS v2.40 HD-05 숲의 수용력. 대기 목록이 하던 인구 조절을 태어나기 전으로 옮긴다.
+   자리는 사람이 가꾸는 것에서만 나온다: 그 땅의 물자리(샘터·대숲 물받이·물웅덩이·호수)와
+   쉼 자리(쉼터 인원, 이끼·바위·잎 그늘·바위틈). 물이 마르거나 눈이 쌓여도 바뀌지 않는다.
+   숫자는 전부 초안이다 — 기본 배치에서 이끼숲 6, 호숫가 5, 숲 전체는 스무 명까지. */
+const AREA_SEATS_MAX=8,FOREST_SEATS_MAX=20,INDEPENDENT_CROWD=.75,INDEPENDENT_PULL=.9,INDEPENDENT_LOAD=1.2;
+const familyRows=s=>Object.fromEntries(Object.keys(LIFE_AREAS).filter(id=>id==='forest'||World.areaOpen(s,id)).map(id=>[id,{label:LIFE_AREAS[id].label,water:0,rest:0,seats:0,family:0,coming:0}]));
+function familyArea(s,p,rows){
+ const area=p.homeArea??p.bornAt?.area??lifeArea(s,p);
+ return area&&(!rows||rows[area])?area:'forest';
+}
+// 포자가 여물 나무가 선 땅. 착생한 나무가 없으면 스스로 올라갈 가장 가까운 빈 성목을 본다.
+function sporeArea(s,p,rows){
+ const Trees=dep('trees'),active=Trees.active(s);
+ let tree=active.find(t=>t.id===(p.sporeOrigin?.tree??p.perchTree));
+ if(!tree){
+  const taken=new Set(s.individuals.map(q=>q.perchTree).filter(Boolean));
+  let near=Infinity;
+  for(const t of active){
+   if(taken.has(t.id)||Trees.stage(t)!==2||!Trees.canAssign(p,t.id))continue;
+   const d=Math.hypot(t.x-p.x,t.y-p.y);
+   if(d<near){near=d;tree=t;}
+  }
+ }
+ const area=tree&&lifeArea(s,tree);
+ return area&&(!rows||rows[area])?area:familyArea(s,p,rows);
+}
+function family(s){
+ const Sh=dep('shelter'),rec=dep('recruitment'),rows=familyRows(s);
+ const add=(key,point,n=1)=>{const row=rows[lifeArea(s,point)];if(row)row[key]+=n;};
+ for(const z of springs(s))add('water',z);
+ if(Bamboo.spring(s))add('water',Bamboo.springSite(s));
+ if(rows.lakeshore)rows.lakeshore.water+=2;
+ for(const z of MeadowPuddles.active(s))add('water',z);
+ for(const z of [...s.patches,Ruins.rock(s)].filter(Boolean))if(['moss','rock','shade','crevice'].includes(kindOf(z.id)))add('rest',z);
+ if(rows.lower)rows.lower.rest+=2;
+ for(const f of s.shelters.facilities)if(World.areaContains(s,f))add('rest',f,Sh.seats(f));
+ const total={seats:0,family:0,coming:0};
+ for(const p of s.individuals){
+  if(p.active)rows[familyArea(s,p,rows)].family++;
+  else if(rec.isSprout(p))rows[familyArea(s,p,rows)].coming++;
+  if(p.active&&(rec.hasSporeSac(p)||p.sporeStored))rows[sporeArea(s,p,rows)].coming++;
+ }
+ for(const row of Object.values(rows)){
+  row.seats=Math.min(AREA_SEATS_MAX,1+2*Math.min(3,row.water)+Math.floor(row.rest/2));
+  total.seats+=row.seats;total.family+=row.family;total.coming+=row.coming;
+ }
+ total.seats=Math.min(FOREST_SEATS_MAX,total.seats);
+ return {areas:rows,total};
+}
+function sporeRoom(s,p){
+ const f=family(s),row=f.areas[sporeArea(s,p,f.areas)];
+ return row.family+row.coming<row.seats&&f.total.family+f.total.coming<f.total.seats;
+}
+/* HD-07 독립. 돌려주는 값: undefined는 아직 판단할 때가 아님(밤·궂은 날), null은 남는다,
+   지역 id는 그곳으로 분가한다. 평소 나들이와 달리 열린 땅 전부를 보고, 길은 한 번만 잰다. */
+function independence(s,p){
+ if(!dep('vitals').isDay(s)||!strollWeather(s)||s.weather.wind>=40)return undefined;
+ // '태어난 땅'은 지금 사는 곳으로 읽는다. 새싹에서 나와 다른 땅에 자리 잡았으면 그곳이 붐비는지를 본다.
+ const f=family(s),born=familyArea(s,p,f.areas),here=f.areas[born];
+ if(here.family<Math.ceil(here.seats*INDEPENDENT_CROWD))return null;
+ const Space=dep('spatial'),areas=areaConditions(s,p),traits=dep('traits').preference(p);
+ const stops=id=>LIFE_AREAS[id].spots.map(([x,y])=>({x,y}));
+ /* 물과 먹이의 양은 겨루지 않는다 — 사물이 모인 이끼숲이 늘 이겨서 아무도 떠나지 않는다. 마실 물이 있는
+    땅이면 살 수 있다고 보고, 그 안에서는 날씨 궁합(취향)과 붐비는 정도가 정한다. 태어난 땅이 자리를
+    넘길수록 떠나기 쉽고, 문턱 언저리에서는 취향이 맞는 아이만 떠난다. */
+ const load=id=>(f.areas[id].family+f.areas[id].coming+(id===born?0:1))/f.areas[id].seats;
+ const fit=id=>Math.max(...stops(id).map(q=>weatherPreference(s,p,q,traits)))+.3*(traits.tasteWater??0)*Math.min(1,areas[id].water)+
+  .25*(traits.tasteFood??0)*Math.min(1,areas[id].food)-INDEPENDENT_LOAD*load(id);
+ const home=fit(born);
+ const best=Object.keys(f.areas).filter(id=>id!==born&&f.areas[id].family+f.areas[id].coming<f.areas[id].seats&&areas[id].water>=.5)
+  .map(id=>({id,fit:fit(id)})).filter(row=>row.fit>home).sort((a,b)=>b.fit-a.fit||a.id.localeCompare(b.id))[0];
+ if(!best)return null;
+ const spot=stops(best.id).find(q=>lifeArea(s,q)===best.id&&Space.walkable(s,q,p.id));
+ if(!spot||!Space.route(s,p,spot,p.id))return null;
+ settleHome(s,p,best.id);delete p.areaDay;
+ return best.id;
+}
+// 분가한 친구가 새 집까지 걸어가는 한 번의 길. 닿으면 평소의 지역 점수로 돌아간다.
+function independenceTrip(s,p){
+ const own=p.independent;
+ if(!own?.to||own.arrived)return null;
+ if(lifeArea(s,p)===own.to){own.arrived=true;return null;}
+ if(!World.areaOpen(s,own.to)&&own.to!=='forest')return null;
+ const Space=dep('spatial');
+ for(const [x,y] of LIFE_AREAS[own.to].spots){
+  const q={x,y};
+  if(lifeArea(s,q)!==own.to||World.inWater(s,q)||!Space.walkable(s,q,p.id))continue;
+  const route=Space.route(s,p,q,p.id);
+  if(!route)return null;
+  const distance=route.reduce((sum,point,i)=>sum+Space.distance(i?route[i-1]:p,point),0);
+  return {...q,areaVisit:own.to,layout:s.layoutRevision,since:s.worldTick,
+   deadline:s.worldTick+Math.max(60,Math.ceil(distance/Space.gait(p,s).speed*1.65)+18),linger:14};
+ }
+ return null;
+}
 function areaConditions(s,p){
  const Sh=dep('shelter'),Space=dep('spatial'),L=dep('litter');
  const areas=Object.fromEntries(Object.keys(LIFE_AREAS).map(id=>[id,{water:0,food:0,rest:0,crowd:0,bond:0,anchors:{}}]));
@@ -1702,6 +1800,8 @@ function friendOuting(s,p,rng){
 }
 function areaOuting(s,p,rng){
  if(!strollWeather(s)||s.weather.wind>=40||s.worldTick<(p.areaWalkAfter??0))return null;
+ const moving=independenceTrip(s,p);
+ if(moving){p.areaWalkAfter=s.worldTick+50;return moving;}
  if(!World.areaOpen(s,'creek')&&!World.areaOpen(s,'lower')&&
     !(p.bambooRegular&&Bamboo.benchSites(s).some(site=>regularBench(p,site.id))))return null;
  const current=lifeArea(s,p);
@@ -1709,7 +1809,9 @@ function areaOuting(s,p,rng){
  p.areaWalkAfter=s.worldTick+50+Math.floor(rng(s,'behavior')*31);
  const regional=regionalOuting(s,p);
  if(regional)return regional;
- const Space=dep('spatial'),areas=areaConditions(s,p),here=areas[current],traits=dep('traits').ofPet(p);
+ const Space=dep('spatial'),areas=areaConditions(s,p),here=areas[current],traits=dep('traits').preference(p);
+ // SRS v2.40 HD-06: 물려받은 취향은 이 점수에만 닿는다. 취향이 없는 친구는 예전 값 그대로다.
+ const tasteWater=traits.tasteWater??0,tasteFood=traits.tasteFood??0;
  const comfort=q=>weatherPreference(s,p,q,traits);
  const stops=id=>LIFE_AREAS[id].spots.map(([x,y])=>({x,y}));
  const weather=id=>Math.max(...(id===current?[p,...stops(id)]:stops(id)).map(comfort));
@@ -1727,9 +1829,9 @@ function areaOuting(s,p,rng){
  const score=id=>{
   const row=areas[id],memory=p.areaMemories?.[id];
   const familiar=memory===undefined?0:.55*Math.max(0,1-(s.worldTick-memory)/AREA_MEMORY);
-  return 2*Math.min(1,row.water)+1.75*Math.min(1,row.food)+(.9+.18*ch.c)*Math.min(1,row.rest)+
+  return (2+.3*tasteWater)*Math.min(1,row.water)+(1.75+.25*tasteFood)*Math.min(1,row.food)+(.9+.18*ch.c)*Math.min(1,row.rest)+
    (.36+.14*ch.e)*row.bond+familiar+weather(id)-(.60-.12*ch.e)*Math.max(0,row.crowd-1)+
-   (id===p.homeArea?.30*adapt:0);
+   (id===p.homeArea?.30*adapt+(p.independent?.to===id?INDEPENDENT_PULL:0):0);
  };
  const exploring=rng(s,'behavior')<.12+.05*ch.a;
  // A lively friend holds on to where it already is a little less, so it moves between areas more often.
@@ -3442,5 +3544,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','snow','splash','litterPlay','nutrition'].includes(t.kind)||t.kind==='snow'&&!GROUND_SNOW.kinds.includes(kindOf(t.object))||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,litterCap,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,GROUND_SNOW,snowLies,toward,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,trackRoofMeeting,roofPairs,roofScene,SHELTER_SHARED,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,litterCap,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,GROUND_SNOW,snowLies,toward,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,trackRoofMeeting,roofPairs,roofScene,SHELTER_SHARED,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,family,familyArea,sporeArea,sporeRoom,independence,AREA_SEATS_MAX,FOREST_SEATS_MAX,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
 });
