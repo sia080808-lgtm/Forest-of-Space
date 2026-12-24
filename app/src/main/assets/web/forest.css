@@ -161,6 +161,9 @@
 .st .st-seg button svg{width:18px;height:18px;stroke-width:1.7}
 .st .st-seg [aria-checked=true]{background:var(--panel);color:var(--ink);font-weight:600;box-shadow:0 1px 4px #0001}
 .st .st-now{font-size:13px;color:var(--muted);margin:0;padding:0 16px 15px}
+.st .st-wall-actions{display:grid;gap:6px;margin-top:20px;text-align:center}
+.st .st-wall-actions .text-button{color:var(--muted);font-size:14px;min-height:46px;text-decoration:underline;text-underline-offset:4px}
+.wall-frame [hidden]{display:none!important}
 .st .st-vol{display:grid;grid-template-columns:33px 1fr auto;gap:0 12px;padding:11px 16px 3px}
 .st .st-vol label{font-size:15px;font-weight:500}
 .st .st-vol input{grid-column:1/-1;width:100%;height:44px;margin:0;accent-color:var(--green);cursor:pointer}

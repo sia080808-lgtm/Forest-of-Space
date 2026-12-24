@@ -172,3 +172,25 @@ test('the lake reuses one tinted bed while reflections, dawn, dusk and ice stay 
   assert.equal(count,made+1);
  }finally{globalThis.ForestEffects=original;}
 });
+
+test('thaw keeps the snowy bank and spring paper cached together without changing the save',()=>{
+ const s=F.create(10000,18);
+ admin.run(F,s,'area','lakeshore',true);
+ const spring=admin.seasonPreview(F,s,0,3,{timeKey:'noon'}).state;
+ const original=JSON.stringify(spring),canvas=ForestEffects.canvas;
+ const floor=canvas(405,432),sc={assets:{lakeFloor:floor},featherTerrain:image=>image};
+ const draws=[],ctx={save(){},restore(){},globalAlpha:1,drawImage:image=>draws.push(image)};
+ const paper=A.lake.paper(sc,spring,floor);
+ assert.ok(paper);
+ for(let i=0;i<4;i++){
+  A.lake.winterEdge(sc,ctx,360,576,.5);
+  assert.equal(A.lake.paper(sc,spring,floor),paper);
+  assert.equal(draws[i],draws[0]);
+ }
+ const edge=draws[0],c=edge.getContext('2d');
+ const alpha=(x,y,w,h)=>c.getImageData(x,y,w,h).data.some((v,i)=>i%4===3&&v>0);
+ assert.ok(alpha(0,0,edge.width,edge.height));
+ assert.ok(!alpha(260,260,200,200),'no ice-bank paint in the middle of the lake');
+ assert.ok(!alpha(0,0,edge.width,1)&&!alpha(0,0,1,edge.height),'outer edge is transparent');
+ assert.equal(JSON.stringify(spring),original);
+});

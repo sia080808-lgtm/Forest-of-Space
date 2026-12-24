@@ -592,3 +592,31 @@ test('바탕화면 재시도 중 정상 그림과 로딩 중인 그림은 다시
  a.equal(sc.pendingImages.size,0);
  a.equal(Object.keys(sc.assets).length,count);
 });
+
+test('바탕화면 구도를 처음 고를 때는 저장 전까지 추적을 유지하고 크기 조절은 위치를 덮어쓰지 않는다',()=>{
+ const src=fs.readFileSync(path.join(web,'forest-app.js'),'utf8');
+ const nodes=new Map(),$=id=>{
+  if(!nodes.has(id))nodes.set(id,{classList:{add(){},remove(){}},focus(){},querySelector:$});
+  return nodes.get(id);
+ };
+ let cfg={mode:'friend',friend:'f',sharp:true};
+ const camera={cx:1.5,cy:.4,z:1,span:1,clamp(){},setOverview(){},setSpan(n){this.span=n},
+  snapshot(){return {cx:this.cx,cy:this.cy,z:this.z};}};
+ const context={$,state:{started:true,individuals:[{id:'f',active:true}]},
+  scene:{camera,ready:true,measure(){},syncWorld(){},cameraChanged(){}},
+  storySession:null,inspector:null,rec:null,wallFrame:null,openSettings(){},renderPage(){},
+  switchTab(){},closeCard(){},notice(){},native:{wallpaperView:()=>JSON.stringify(cfg),
+   setWallpaperView(raw){cfg=JSON.parse(raw);return true;}}};
+ vm.runInNewContext(src.slice(src.indexOf('const WALL_KEY='),src.indexOf('/* 1.3.177 (user:',src.indexOf('function saveWallFrame('))),context);
+ context.wallMode('spot');
+ a.equal(cfg.mode,'friend');a.equal($('wall-frame-size').hidden,true);
+ a.ok(Number.isFinite(camera.cx)&&Number.isFinite(camera.cy));
+ context.closeWallFrame();
+ a.deepEqual(cfg,{mode:'friend',friend:'f',sharp:true});
+ context.wallMode('spot');camera.cx=2.15;camera.cy=.61;context.saveWallFrame(false);
+ a.equal(cfg.mode,'spot');a.equal(cfg.cx,2.15);a.equal(cfg.cy,.61);
+ context.wallMode('friend');context.beginWallFrame();
+ a.equal($('wall-frame-size').hidden,false);a.equal($('[data-action=wall-frame-save]').hidden,true);
+ camera.span=.72;camera.cx=1.9;context.saveWallFrame(true);
+ a.deepEqual(cfg,{mode:'friend',friend:'f',sharp:true,cx:2.15,cy:.61,span:.72});
+});
