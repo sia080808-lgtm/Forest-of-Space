@@ -32,7 +32,7 @@ test('the first walk only frames an unopened new garden, with no change to the s
 test('one real release opens, takes root and unfolds once. Stored spores never sprout',()=>{
  const scene=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene.prototype',{Forest:F});
  const c=createCanvas(160,160).getContext('2d'),s=fresh(),cues=[];
- const sc={w:160,h:160,onMarker:(id,cue)=>cues.push(cue)};
+ const sc={w:160,h:160,onMarker:(id,cue)=>cues.push(cue),paintSprout:scene.paintSprout};   // 첫 잎 그리기는 새싹과 같이 쓴다(SRS v2.40)
  for(const stored of [true,false]){
   c.clearRect(0,0,160,160);cues.length=0;
   const release={id:'event',site:{x:.62,y:.42},landing:{x:.5,y:.5},stored};

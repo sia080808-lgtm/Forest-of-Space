@@ -4380,11 +4380,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    const site=event.sporeSite??pet;
    const tree=Forest.Trees.active(s).find(t=>t.id===(site.tree??pet.perchTree));
-   const bark=tree??site;
-   const log=globalThis.ForestCreekNeighbors.sites(s).find(q=>q.id==='creek-moss-log'&&Math.hypot(q.x-bark.x,1.6*(q.y-bark.y))<.28);
-   const landing=log?{x:log.x-12/this.w,y:log.y-11/this.h}:
-    {x:bark.x-11/this.w,y:bark.y+2/this.h};
-   next.set(pet.id,{id:event.id,age,site,landing,start:null,stored:pet.sporeStored});
+   const landing=this.sporeLanding(s,site,tree);
+   next.set(pet.id,{id:event.id,petId:pet.id,age,site,landing,start:null,stored:pet.sporeStored});
   }
   this.sporeReleases=next;
  }
@@ -4423,7 +4420,38 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const root=still?1:gentle((age-1.9)/.73);
    const stem=still?1:gentle((age-2.28)/.95);
    const unfold=still?1:gentle((age-2.96)/1.04);
-   c.save();c.translate(x,y);c.globalAlpha*=Math.min(1,(SPORE_VISUAL_SECONDS-age)/1.15);
+   // 새싹으로 남는 포자(SRS v2.40)는 사라지지 않고 paintSprouts가 그대로 이어 그린다.
+   const stays=s.individuals.some(q=>q.sprout&&!q.active&&q.parentId===release.petId&&q.sprout.at>=s.worldTick-SPORE_VISUAL_SECONDS-1);
+   this.paintSprout(c,x,y,root,stem,unfold,stays?1:Math.min(1,(SPORE_VISUAL_SECONDS-age)/1.15));
+  }
+ }
+ /* SRS v2.40 HD-04: 나무 밑동에서 자라는 새싹. 포자가 떨어져 돋는 기존 첫 잎 그림을 그대로 쓰고,
+    두 게임일 동안 조금 자란다. 보이는 잎색이 종 고유색과 다르면 첫 잎에서 먼저 보이고, 반엽이면 점이 찍힌다. */
+ paintSprouts(c,s){
+  const R=Forest.Recruitment,H=globalThis.ForestHeredity,counts=new Map();
+  const fraction=Math.max(0,Math.min(1,this.phase-(this.tickAt??this.phase)));
+  for(const p of s.individuals){
+   if(!R.isSprout(p))continue;
+   const site=R.sproutSite(s,Forest.Trees,p),n=counts.get(site.tree?.id??p.id)??0;
+   counts.set(site.tree?.id??p.id,n+1);
+   const age=s.worldTick+fraction-p.sprout.at;
+   // 떨어지는 연출이 도는 동안에는 그쪽이 그린다(같은 자리, 같은 그림).
+   if(age<SPORE_VISUAL_SECONDS&&[...this.sporeReleases?.values()??[]].some(r=>r.petId===p.parentId))continue;
+   const landing=this.sporeLanding(s,site,site.tree);
+   const grown=Math.min(1,age/R.SPROUT_TICKS),coat=p.coat;
+   const tint=coat&&H&&coat.leaf[0]!==H.native(p.species)?H.LEAF_CHIP[coat.leaf[0]]:null;
+   c.save();c.translate(landing.x*this.w+n*7,landing.y*this.h+(n%2)*2);c.scale(1+.55*grown,1+.55*grown);
+   this.paintSprout(c,0,0,1,1,1,1,tint,coat?.vari==='speckle');
+   c.restore();
+  }
+ }
+ sporeLanding(s,site,tree){
+  const bark=tree??site;
+  const log=globalThis.ForestCreekNeighbors.sites(s).find(q=>q.id==='creek-moss-log'&&Math.hypot(q.x-bark.x,1.6*(q.y-bark.y))<.28);
+  return log?{x:log.x-12/this.w,y:log.y-11/this.h}:{x:bark.x-11/this.w,y:bark.y+2/this.h};
+ }
+ paintSprout(c,x,y,root,stem,unfold,alpha,tint=null,speckle=false){
+   c.save();c.translate(x,y);c.globalAlpha*=alpha;
    c.strokeStyle='#7c7049';c.lineWidth=.78;c.lineCap='round';
    c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(-3*root,1.8*root,-7*root,.5*root);
    c.moveTo(-2*root,.74*root);c.lineTo(-4*root,-1.1*root);
@@ -4436,7 +4464,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     c.fillStyle='#89974e';c.beginPath();c.moveTo(0,0);
     c.bezierCurveTo(-2.9,-3.4,1,-7,7.9,-5.4);
     c.bezierCurveTo(6.8,-1.7,4.6,1.1,0,0);c.fill();
-    c.fillStyle='#aaba65';c.beginPath();c.moveTo(0,0);
+    c.fillStyle=tint??'#aaba65';c.beginPath();c.moveTo(0,0);
     c.bezierCurveTo(-2.9,-3.4,1,-7,7.9,-5.4);c.quadraticCurveTo(2,-3.6,0,0);c.fill();
     c.strokeStyle='#d8d590';c.lineWidth=.58;c.beginPath();c.moveTo(0,0);
     c.quadraticCurveTo(2.1,-3.3,6.4,-4.8);c.stroke();
@@ -4444,9 +4472,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      c.globalAlpha*=gentle((unfold-.6)/.4);
      c.fillStyle='#f8f4de';c.beginPath();c.arc(5.6,-4.7,.98,0,Math.PI*2);c.fill();
     }
+    if(speckle){
+     c.fillStyle='#f3eed4';
+     for(const [sx,sy,r] of [[2.4,-2.6,.55],[4.2,-3.1,.48],[3.1,-4.4,.42]]){c.beginPath();c.arc(sx,sy,r,0,Math.PI*2);c.fill();}
+    }
    }
    c.restore();
-  }
  }
  drawPerchSphagnum(c,p,amount){
   const art=this.assets.cherrySphagnum;
@@ -8255,7 +8286,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else if(!this.inspector&&!this.editing&&!this.streamPreview?.active)
     this.drawLookMarker(c,this.destinationMark.point,1-(this.destinationMark.until-this.phase)/3);
   }
-  this.paintSporeReleases(c,s);
+  this.paintSprouts(c,s);this.paintSporeReleases(c,s);
   if(groveOpen)globalThis.ForestRegionalArt?.bamboo?.over(this,c,w,h,s,cal,view);
   this.drawBambooAir(c,w,h,s,view);
   this.classicWind(c,base,w,h,s,cal);

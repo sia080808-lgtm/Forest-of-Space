@@ -503,7 +503,7 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  click('[data-action="admin-motion-next"]');
  assert.match(panel.textContent,/채집한 포자/);
  click('[data-action="admin-motion-next"]');
- assert.match(panel.textContent,/2세 코로나가 친구 목록에서 기다려요/);
+ assert.match(panel.textContent,/2세 코로나가 새싹으로 돋았어요/);
  const child=scene.inspector.state.individuals.at(-1);assert.equal(child.active,false);
  click('[data-action="admin-motion-next"]');
  assert.equal(child.active,true);
@@ -1787,6 +1787,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(F.Trees.stored(saved).length,0);
  click('[data-action="cancel-layout"]');
  const parent=getState().individuals.find(p=>p.id===adult.id);
+ if(!parent.perchTree)F.Trees.assignPerch(getState(),'cherry-1',parent.id);   // 포자는 착생한 나무에서 여문다
  parent.sporeSeconds=F.Recruitment.SPORE_SECONDS;
  F.advance(getState(),2);                                   // 다 여문 포자는 엔진이 거두어 심는다(1.3.158)
  assert.equal(getState().individuals.at(-1).parentId,parent.id);
@@ -1795,8 +1796,19 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-tab="friends"]');click('#page [data-action="detail"][data-id="'+kid.id+'"]');
  assert.match(win.document.querySelector('#spore-detail').textContent,/2세/);
  assert.equal(win.document.querySelector('#page [data-action="spore-collect"]'),null);
- click('#page [data-action="roster"]');assert.equal(saved.individuals.at(-1).active,true);
- console.log('PASS: mountain cherry, spore collection, germination, lineage and entering the garden');
+ // SRS v2.40: 2세는 대기 목록이 아니라 나무 밑동의 새싹이다. 들이는 버튼이 없고, 때가 되면 스스로 걸어 나온다.
+ assert.equal(kid.sprout.tree,'cherry-1');
+ assert.equal(win.document.querySelector('#page [data-action="roster"]'),null,'a sprout has no roster button');
+ assert.match(win.document.querySelector('#page .coat-panel').textContent,/몸통/);
+ assert.match(win.document.querySelector('#spore-detail').textContent,/산벚나무 아래서 태어났어요/);
+ click('#page [data-action="detail-back"]');
+ assert.match(win.document.getElementById('page').textContent,/자라는 새싹/);
+ assert.match(win.document.querySelector('#page .family-seats').textContent,/숲 전체/);
+ assert.equal(win.document.querySelector('#page button.adopt'),null,'a sprout is not a waiting friend');
+ kid.sprout.at=getState().worldTick-F.Recruitment.SPROUT_TICKS+1;
+ F.advance(getState(),2);
+ assert.equal(kid.active,true);assert.equal(kid.sprout,undefined);
+ console.log('PASS: mountain cherry, a ripe spore sprouts under its tree, lineage, and the sprout walks out by itself');
 }
 {
  const doc=win.document,s=getState(),pet=s.individuals.find(p=>p.active);

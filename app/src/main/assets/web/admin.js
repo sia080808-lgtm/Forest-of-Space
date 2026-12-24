@@ -576,16 +576,16 @@ function motionPreview(F,kind,species,reducedMotion=false){
    if(kind==='generation'){
     if(!child)return R.sporeStatus(p);
     const subject=R.josa(child.name,'이','가');
-    return child.active?'어린 '+subject+' 정원에 들어왔어요.':child.generation+'세 '+subject+' 친구 목록에서 기다려요.';
+    return child.active?'어린 '+subject+' 새싹에서 걸어 나와 식구가 되었어요.':child.sprout?child.generation+'세 '+subject+' 새싹으로 돋았어요.':child.generation+'세 '+subject+' 친구 목록에서 기다려요.';
    }
    if(kind==='spore')return finished?'친밀도가 차서 '+name+'에게 포자낭이 맺혔어요.':'친밀도가 차면 정수리에 포자낭이 나타나요.';
    if(finished)return '재생이 끝났어요.';
    return friends.pose(s,p)?.text||F.Objects.reason(s,p)||MOTIONS[kind];
   },
-  nextLabel(){return kind!=='generation'||child?.active?'':child?'정원에 들이기':p.sporeStored?'포자 심기':'포자 채집';},
+  nextLabel(){return kind!=='generation'||child?.active?'':child?child.sprout?'새싹이 걸어 나오기':'정원에 들이기':p.sporeStored?'포자 심기':'포자 채집';},
   next(){
    if(!this.nextLabel())return;
-   if(child)F.roster(s,child.id,true);
+   if(child){delete child.sprout;F.roster(s,child.id,true);}   // v2.40: 시연에서는 두 게임일을 기다리지 않는다
    else if(p.sporeStored)child=R.germinate(s,p.id,F.personality,F.event);
    else R.collectSpore(s,p.id);
   }
