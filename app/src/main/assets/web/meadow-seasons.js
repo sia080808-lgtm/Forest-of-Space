@@ -93,17 +93,10 @@ function paintCricket(c,q,w,h,art){
  c.fillStyle='rgba(97,83,56,.20)';
  c.beginPath();c.ellipse(x,y+.5,3.65-.8*q.lift,1.3,0,0,2*Math.PI);c.fill();
  c.translate(x,y+.7-7*q.lift+1.05*q.crouch-.66*Math.abs(q.gait));c.rotate(q.dip);
+ const frame=Math.max(0,Math.min(5,Math.round(2.5+1.7*q.gait+.8*q.antenna)));
+ const width=17*Math.max(.32,Math.abs(q.direction))*(1+.06*q.lift),height=17*(1+.06*q.lift);
  c.scale(q.direction<0?-1:1,1);
- const width=13.5*Math.max(.32,Math.abs(q.direction))*(1+.06*q.lift),height=width*art.height/art.width/Math.max(.55,Math.abs(q.direction));
- c.translate(-width*.53,-height);c.scale(width/art.width,height/art.height);
- const antennaW=Math.round(art.width*.30),antennaH=Math.round(art.height*.42),feet=Math.round(art.height*.75);
- c.drawImage(art,antennaW,0,art.width-antennaW,antennaH,antennaW,0,art.width-antennaW,antennaH);
- c.drawImage(art,0,antennaH,art.width,feet-antennaH,0,antennaH,art.width,feet-antennaH);
- c.save();c.translate(antennaW,antennaH);c.rotate(q.antenna*.24);
- c.drawImage(art,0,0,antennaW,antennaH,-antennaW,-antennaH,antennaW,antennaH);c.restore();
- const middle=Math.round(art.width*.56),shift=q.gait*6;
- c.drawImage(art,0,feet,middle,art.height-feet,shift,feet,middle,art.height-feet);
- c.drawImage(art,middle,feet,art.width-middle,art.height-feet,middle-shift,feet,art.width-middle,art.height-feet);
+ c.drawImage(art,frame*art.height,0,art.height,art.height,-width*.5,-height*.81,width,height);
  c.restore();
 }
 

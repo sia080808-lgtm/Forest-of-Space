@@ -388,6 +388,8 @@ function paintBody(c,w,h,p,sheet,cat,canvas){
   c.beginPath();c.ellipse(-2,0,19,5,0,0,TAU);c.fill();c.restore();
  }
  c.save();c.translate(px,py-32*lift);c.rotate(heading);
+ // Side views keep the dorsal fin above the belly when turning west.
+ if(Math.cos(heading)<0)c.scale(1,-1);
  if(lift)c.scale(1,1-.12*lift);
  if(p.grazing>0){
   c.scale(1-.13*p.grazing,1);

@@ -535,7 +535,7 @@ class ForestScene {
    o[key+'_springBase']='assets/forest/seasons/'+name+'-spring-base.webp';
   o.treeGrowth='assets/forest/seasons/tree-growth-readable.webp';
   o.cherrySeasons_budding='assets/forest/seasons/cherry-seasons-budding.webp';
-  o.southCherryBloom='assets/forest/seasons/cherry-seasons.webp';
+  o.southCherryBloom='assets/forest/seasons/cherry-bloom.webp';
   o.lakeFloorThaw='assets/forest/lake/lake-floor-early-spring.webp';
   o.meadowPlants='assets/forest/meadow-plants.webp';
   {const P=globalThis.ForestBambooPlacement;
@@ -574,6 +574,8 @@ class ForestScene {
    for(const name of ['pebble','river-stone','mossy-stone'])o['bank_'+name]='assets/forest/forage/'+name+'.png';
    for(const id of Object.keys(creek.CATALOG))if(!creek.isSeat(id))o[id]=creek.artPath(id);
   }
+  o.mendingBody='assets/forest/creatures/mending-spider.png';
+  o.firefly='assets/forest/creatures/firefly.png';
   o.meadowButterfly='assets/forest/creatures/butterfly.png';
   o.meadowCaterpillar='assets/forest/creatures/butterfly-larva.png';
   o.meadowChrysalis='assets/forest/creatures/butterfly-chrysalis.png';
@@ -2858,7 +2860,8 @@ class ForestScene {
    ForestSurfaces.wash(c,x,y,9*growth,2*growth,'68,61,42',.20,1);
   }
   const mend=this.mending?.actors.get(p.id),recipient=this.mending?.targets.get(p.id);
-  const dicoYoyo=gesture?.yoyo!=null?ForestMendingArt.yoyoPose(gesture.yoyo,this.canvas.width/this.vw*this.camera.scale):null;
+  if(mend)mend.body=this.assets.mendingBody;
+  const dicoYoyo=gesture?.yoyo!=null?ForestMendingArt.yoyoPose(gesture.yoyo,this.canvas.width/this.vw*this.camera.scale,this.assets.mendingBody):null;
   const beads=!held&&!swimming&&!ride&&p.wetFilm>.05&&p.species!=='neolbi'&&globalThis.ForestFriendNature;
   const wing=this.pathWing?.flight.id===p.id&&this.pathWing.look?this.pathWing:null;
   const worldMatrix=(footfall||beads||wing)&&c.getTransform();
@@ -3494,7 +3497,14 @@ class ForestScene {
 fireflies(c){const s=this.state();if(!Forest.World?.fireflies?.(s))return;const t=s.settings.reducedMotion?0:this.phase||0,hs=q=>{const x=Math.sin(q*127.1+311.7)*43758.5453;return x-Math.floor(x);};c.save();
  for(let i=0;i<30;i++){const x=1.2+hs(i+1)*1.9+Math.sin(t*.13+i)*.025,y=-.05+hs(i+7)*1.1+Math.sin(t*.17+i*2)*.03,q=this.camera.screen({x,y}),b=Math.max(0,Math.sin(t*(.6+hs(i+3)*.7)+i*1.9)),r=(2.4+b*2.2)*this.camera.scale;if(b<.05)continue;
   if(b>.4)this.observeJournal('lake-fireflies',{x,y});
-  const g=c.createRadialGradient(q.x,q.y,0,q.x,q.y,r*2.4);g.addColorStop(0,`rgba(254,224,129,${.92*b})`);g.addColorStop(.16,`rgba(242,202,100,${.72*b})`);g.addColorStop(.47,`rgba(229,184,80,${.28*b})`);g.addColorStop(1,'rgba(211,165,67,0)');c.fillStyle=g;c.beginPath();c.arc(q.x,q.y,r*2.4,0,Math.PI*2);c.fill();}
+  const g=c.createRadialGradient(q.x,q.y,0,q.x,q.y,r*2.4);g.addColorStop(0,`rgba(254,224,129,${.92*b})`);g.addColorStop(.16,`rgba(242,202,100,${.72*b})`);g.addColorStop(.47,`rgba(229,184,80,${.28*b})`);g.addColorStop(1,'rgba(211,165,67,0)');c.fillStyle=g;c.beginPath();c.arc(q.x,q.y,r*2.4,0,Math.PI*2);c.fill();
+  const fly=this.assets?.firefly;
+  if(fly&&b>.15){
+   const size=9*this.camera.scale,side=fly.height,frame=s.settings.reducedMotion?0:Math.floor(t*17+i)%6;
+   c.save();c.globalAlpha*=Math.min(1,(b-.15)*1.8);
+   c.drawImage(fly,side*frame,0,side,side,q.x-size*.68,q.y-size*.62,size,size);c.restore();
+  }
+ }
  c.restore();}
 ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.58))):0;if(!n)return;// Night: add light after grading, only on the near half of the ring so the body still covers the back half.
   t.save();t.translate(this.camera.tx,this.camera.ty);t.scale(this.camera.scale,this.camera.scale);t.globalCompositeOperation='lighter';t.lineCap='round';
@@ -3663,7 +3673,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     x+=dx*extra;y+=dy*extra;
    }
    const toward=pad&&(pad.x>=q.x?1:-1);
-   const heading=pull>.12?(refuge.returning?-toward:toward):moving?-mdir:Math.sin(a)>0?-1:1;
+   const heading=pull>.12?(refuge.returning?-toward:toward):moving?mdir:Math.sin(a)>0?-1:1;
    const wx=x/w,wy=y/h;
    if(pull&&!W.inWater(s,{x:wx,y:wy}))continue;
    sprite('medaka',x,y,Math.floor(t*6+q.hash)+i,heading,LAKE_LIFE_SIZE.medaka,.85-.22*pull);
@@ -3721,7 +3731,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const hsh=q.hash;
    const moving=o.tx!=null,mdir=moving?(o.tx>=o.x?1:-1):0;
    const ph=(hsh%100)/100*6.283,X=q.x*w,Y=q.y*h,fr=k=>Math.floor(t*(FPS[k]||4)+hsh);
-   if(o.kind==='strider'){if(storm)continue;const a=t*.35+ph,r=7;sprite('strider',X+Math.cos(a)*r,Y+Math.sin(a)*r*.5,fr('strider'),moving?-mdir:Math.sin(a)>0?-1:1);}
+   if(o.kind==='strider'){if(storm)continue;const a=t*.35+ph,r=7;sprite('strider',X+Math.cos(a)*r,Y+Math.sin(a)*r*.5,fr('strider'),moving?-mdir:Math.sin(a)>0?1:-1);}
    else if(o.kind==='snail'){const dx=Math.sin(t*.05+ph)*4;sprite('snail',moving?X:X+dx,Y,fr('snail'),moving?mdir:Math.cos(t*.05+ph)>0?1:-1);}
    else if(o.kind==='eggs')sprite('eggs',X,Y+Math.sin(t*.8+ph)*.4,0);
    else if(o.kind==='tadpole'){for(let i=0;i<Math.min(4,o.n??4);i++){const a=t*.9+ph+i*1.57,r=5+i;sprite('tadpole',X+Math.cos(a)*r,Y+Math.sin(a)*r*.6,fr('tadpole')+i,moving?-mdir:Math.sin(a)>0?-1:1);}}
@@ -3736,7 +3746,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      const heading=Math.atan2(chase.dx*w,-chase.dy*h);
      const reach=gentle((chase.progress-.55)/.45)*turn*8;
      sprite('dragonfly',chase.x*w+bobX*(1-turn)-Math.sin(heading)*reach,
-      chase.y*h-18+bobY*(1-turn)+Math.cos(heading)*reach,fr('dragonfly'),1,SZ.dragonfly,1,heading*turn);
+      chase.y*h-18+bobY*(1-turn)+Math.cos(heading)*reach,fr('dragonfly'),1,SZ.dragonfly,1,(heading+2.02)*turn);
     }else sprite('dragonfly',X+bobX,Y-18+bobY,fr('dragonfly'));
    }
    else if(o.kind==='beetle'){const a=t*.2+ph;sprite('beetle',X+Math.cos(a)*6,Y+Math.sin(a)*3,fr('beetle'),moving?mdir:1,SZ.beetle,.85);}
@@ -5490,14 +5500,16 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(stickArt)drawAt(Forest.BambooGrove.Y1+.06,()=>{
    for(const a of Life.sticks(s)){
     if(!seen(a))continue;
-    const dw=N.stick.w*w,dh=N.stick.h*h;
+    const dh=N.stick.h*h;
     // up 은 밑동에서 꼭대기까지의 비율이다. 줄기 높이만큼 끌어올린다.
     const lift=.30*(a.up??0)*h;
     c.globalAlpha=1;
     const sway=this.bambooSway(breeze,a),center=lift+dh/2;
     c.save();
     c.transform(1,0,-sway,1,a.x*w,a.y*h);
-    c.drawImage(stickArt,-dw/2,-dh-lift,dw,dh);
+    const frame=still||Life.frozen(s,a)?0:Math.floor((this.phase||0)*5+(a.x+1)*6)%6,side=stickArt.height;
+    c.translate(0,-center);c.rotate(2.00);
+    c.drawImage(stickArt,frame*side,0,side,side,-dh/2,-dh/2,dh,dh);
     c.restore();
     this.observeJournal('lower-stick-insect',{x:a.x+sway*center/w,y:a.y},center);
    }

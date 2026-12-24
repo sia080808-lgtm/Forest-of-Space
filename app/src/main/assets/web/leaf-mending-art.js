@@ -20,24 +20,26 @@ const ForestMendingArt=(()=>{
   }
   c.stroke();c.strokeStyle='#fff3d3';c.lineWidth=.14;c.stroke();
  }
- function spider(c,[x,y],from,t,size,reduced,roll=0){
-  c.save();c.translate(x,y);c.rotate(Math.atan2(y-from[1],x-from[0])+Math.PI/2+roll);c.scale(size,size);
-  c.strokeStyle='#574433';c.fillStyle='#574433';c.lineWidth=.42;c.lineCap='round';
-  for(const side of [-1,1])for(let i=0;i<4;i++){
-   const step=reduced?0:Math.sin(t*34+i*Math.PI/2+side)*.33,y=i*.55-.85;
-   c.beginPath();c.moveTo(side*.48,y);c.lineTo(side*(1.53+step),y-.65+i*.26);
-   c.lineTo(side*(2.24+step),y-.47+i*.42);c.stroke();
+ function spider(c,[x,y],from,t,size,reduced,body,roll=0){
+  c.save();c.translate(x,y);c.rotate(Math.atan2(y-from[1],x-from[0])+Math.PI+roll);
+  c.scale(size,size);
+  if(body){
+   const side=body.height,frame=reduced?0:(Math.floor(t*25)%6+6)%6;
+   c.drawImage(body,frame*side,0,side,side,-3,-3,6,6);
+  }else{
+   c.fillStyle='#805236';c.beginPath();c.ellipse(.39,0,1.26,1.17,0,0,Math.PI*2);
+   c.ellipse(-.77,0,.75,.75,0,0,Math.PI*2);c.fill();
   }
-  c.beginPath();c.ellipse(0,.39,1.08,1.26,0,0,Math.PI*2);c.ellipse(0,-.77,.67,.67,0,0,Math.PI*2);c.fill();c.restore();
+  c.restore();
  }
  function behind(c,fx,young){
   const [root,edge,exit,hand]=project(c,fx.scale,anchors[young?'young':'adult']);
-  Object.assign(fx,{root,edge,exit,hand,spiderSize:young?.63:.80});
+  Object.assign(fx,{root,edge,exit,hand,spiderSize:young?.78:.96});
   const t=fx.age;
   if(t<.08||t>=.33&&t<2.83)return;
   const q=t<.33?at(root,edge,t,.08,.33):at(edge,root,t,2.83,3);
   c.save();c.setTransform(fx.scale,0,0,fx.scale,0,0);c.globalAlpha*=.83;
-  silk(c,[root,q]);spider(c,q,t<.33?root:edge,t,fx.spiderSize,fx.reduced);c.restore();
+  silk(c,[root,q]);spider(c,q,t<.33?root:edge,t,fx.spiderSize,fx.reduced,fx.body);c.restore();
  }
  function front(c,fx){
   const {edge,exit,hand,tear,age:t,spiderSize,scale}=fx;
@@ -56,7 +58,7 @@ const ForestMendingArt=(()=>{
   if(t>=2.45){
    c.save();c.globalAlpha*=1-ease((t-2.45)/.38);silk(c,stitches,1);c.restore();
   }
-  silk(c,[...line,q],grip>.8?1:0);spider(c,q,from===to?edge:from,t,spiderSize,fx.reduced);c.restore();
+  silk(c,[...line,q],grip>.8?1:0);spider(c,q,from===to?edge:from,t,spiderSize,fx.reduced,fx.body);c.restore();
  }
  function tilt(t){return .055*Math.sin(Math.PI*ease((t-1.76)/.57))-.026*Math.sin(Math.PI*ease((t-.02)/.33));}
  const YOYO_END=3.54;
@@ -67,7 +69,7 @@ const ForestMendingArt=(()=>{
  };
  // Each pull starts in Dico's fronds a moment before the spider responds.
  const pulse=(t,start,peak,end)=>ease((t-start)/(peak-start))*(1-ease((t-peak)/(end-peak)));
- function yoyoPose(t,scale){
+ function yoyoPose(t,scale,body){
   const reach=pulse(t,0,.46,1.10),catching=pulse(t,.90,1.12,1.44);
   const pull=pulse(t,1.20,1.43,1.86),flick=pulse(t,1.69,1.94,2.28);
   const rewind=pulse(t,2.10,2.43,2.86),settle=pulse(t,2.70,2.98,3.49);
@@ -78,11 +80,11 @@ const ForestMendingArt=(()=>{
    leaf:.18*reach+.13*catching-.15*pull+.14*flick-.18*rewind+.045*settle,
    lean:.053*reach+.041*down-.049*pull+.031*flick-.050*rewind+.026*settle,
    lookX:1.55*track,lookY:1.2*down,smile:1.1*settle,focus,
-   draw:(ctx,young,height,dry)=>drawYoyo(ctx,scale,t,young,height,dry,gesture.glint)
+   draw:(ctx,young,height,dry)=>drawYoyo(ctx,scale,t,young,height,dry,gesture.glint,body)
   };
   return gesture;
  }
- function drawYoyo(c,scale,t,young,height,dry,glint){
+ function drawYoyo(c,scale,t,young,height,dry,glint,body){
   if(t>=3.1)return;
   const points=yoyoAnchors[young?'young':'adult'];
   const [tip,hide]=dry?points.wilted:points.fresh;
@@ -120,7 +122,7 @@ const ForestMendingArt=(()=>{
   const slack=Math.min(span*.065,Math.hypot(q[0]-grip[0],q[1]-grip[1])*.24);
   silk(c,[grip,q],tension,slack*(1-tension));
   glint?.(c,t,grip,q,span,tension);
-  spider(c,q,grip,t,span*.035,false,roll);
+  spider(c,q,grip,t,span*.040,false,body,roll);
   c.restore();
  }
  return {project,behind,front,tilt,yoyoPose,YOYO_END};
