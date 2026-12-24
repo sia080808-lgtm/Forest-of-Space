@@ -1118,7 +1118,8 @@ return Object.freeze({
     c.save();c.globalAlpha*=strength*(edge?.31:.4);
     c.drawImage(material.bed,base-width*.73,heel-width*.21,1.46*width,.42*width);
     c.restore();
-    layers.push({at:y+.006,paintMeadow:()=>{
+    // 1.3.201: 가만한 식생 (멀리서 볼 때 배경 버퍼에 들어간다)
+    layers.push({at:y+.006,still:true,box:[x-width*.85/w,y-width*1.1*high/h,x+width*.85/w,y+.03],paintMeadow:()=>{
      c.save();c.translate(base,heel);c.scale(side,1);c.globalAlpha*=strength;
      function fan(im,offset,scale,length,tilt,power,alpha){
       const span=width*scale;
@@ -1505,7 +1506,11 @@ return Object.freeze({
    function paint(season,opacity){
     if(opacity<.002)return;
     const ink=fernInk(sc.assets,season),winter=season==='winter';
+    // 1.3.201: 멀리서 볼 때는 고사리를 세 묶음으로 나눠 배경 버퍼에 그린다 (far-cache.js의 조각 1~3)
+    const far=sc.farFrame,third=Math.max(1,Math.ceil(cover.length/3));let index=0;
     for(const p of cover){
+     if(far&&index%third===0)far.split(1+index/third);
+     index++;
      const {key,form,x,y,side,size,growth}=p;
      if(view&&!visible(p,view,size*1.34/w,size*1.32/h))continue;
      const mature=ease((growth-.05)/.95),rise=ease(growth/.75);

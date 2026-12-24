@@ -1142,6 +1142,26 @@ class ForestScene {
   }
   return pet;
  }
+ // 1.3.201: 화면 밖 친구를 그릴 때 쓰는 '아무것도 그리지 않는 그림판'. 변환은 화면과 같게 맞춘다.
+ unseenInk(c){
+  if(!globalThis.ForestFarCache||typeof c.getTransform!=='function')return c;
+  const ink=this.blankInk??=ForestFarCache.blank(c);
+  ink.reset();ink.setTransform(c.getTransform());ink.globalAlpha=c.globalAlpha;
+  return ink;
+ }
+ // 1.3.201: 배경 버퍼에 먼저 그려 둔 식생 가운데 이 친구보다 앞에 선 것만, 친구 둘레에 한해 다시 덧그린다.
+ repaintInFront(c,layers,depth,x0,y0,x1,y1,w,h){
+  let lo=0,hi=layers.length;
+  while(lo<hi){const mid=lo+hi>>1;if(layers[mid].at<=depth)lo=mid+1;else hi=mid;}
+  const picks=this.drawingPicks;let open=false;
+  for(let i=lo;i<layers.length&&layers[i].at<=depth+1.3;i++){
+   const b=layers[i].box;
+   if(b[0]>x1||b[2]<x0||b[1]>y1||b[3]<y0)continue;
+   if(!open){open=true;this.drawingPicks=null;c.save();c.beginPath();c.rect(x0*w,y0*h,(x1-x0)*w,(y1-y0)*h);c.clip();}
+   layers[i].paintMeadow();
+  }
+  if(open){c.restore();this.drawingPicks=picks;}
+ }
  pickMatrix(c){
   const {a,b,c:cx,d,e,f}=c.getTransform(),ratio=this.canvas.width/this.vw;
   return [a/ratio,b/ratio,cx/ratio,d/ratio,e/ratio,f/ratio];
@@ -1650,7 +1670,8 @@ class ForestScene {
   if(player){player.update(player.clip?elapsed:this.dt);this.phase=player.time;}
   else this.phase=t/1000;
   if(this.canvas)this.resizeBacking();
-  this.draw(this.dt);
+  this.farLive=true;
+  try{this.draw(this.dt);}finally{this.farLive=false;}
   if(!this.primed){this.primed=true;this.primeSeen=null;}
   this.paintedMoment=player?.clip?{player,time:player.time}:null;
   if(this.onSunlightGain)this.presentSunlight(t/1000);
@@ -2044,6 +2065,8 @@ class ForestScene {
    const drift=l.drift&&l.moved===s.worldTick&&!s.settings.reducedMotion?
     1-gentle((this.phase-(this.tickAt??this.phase))/.72):0;
    const x=drift?l.x+(l.drift.x-l.x)*drift:l.x,y=drift?l.y+(l.drift.y-l.y)*drift:l.y;
+   // 1.3.201: 화면 밖 낙엽은 그리지 않는다(밟힌 잎은 소리 판정이 있어 그대로 둔다)
+   if(!hit&&!overlapsView(view,x-.12,y-.09,x+.12,y+.09))continue;
    if(l.kind==='bamboo'){
     this.paintBambooLitter(x*w,y*h,l.rot+Math.sin(Math.PI*drift)*.6,size,l.id,1);
     continue;
@@ -2052,10 +2075,12 @@ class ForestScene {
   }
   for(const p of L.piles){
    const x=p.x*w,y=p.y*h,seed=pileSeed(p),n=pileCount(p),R=pileRadius(p)*w;
-   this.rememberPick(this.ctx,'patch',p.id,[x-R*1.6,y-R*.7,R*3.2,R*1.4],ctx=>{
+   // 1.3.201: 화면 밖 더미는 그리지 않는다(밟힌 잎은 소리 판정이 있어 그대로 둔다)
+   const reach=R*1.7/w+.1,away=hedgehog?.habitatId!==p.id&&!overlapsView(view,p.x-reach,p.y-reach,p.x+reach,p.y+reach);
+   if(!away)this.rememberPick(this.ctx,'patch',p.id,[x-R*1.6,y-R*.7,R*3.2,R*1.4],ctx=>{
     ctx.beginPath();ctx.ellipse(x,y,R*1.6,R*.65,0,0,2*Math.PI);ctx.fill();
    });
-   if(p.U>.01)this.compostStain(x,y+R*.1,R*1.6,R*.6,.45+.55*Math.min(1,p.U/8),seed);
+   if(p.U>.01&&!away)this.compostStain(x,y+R*.1,R*1.6,R*.6,.45+.55*Math.min(1,p.U/8),seed);
    const animal=hedgehog?.habitatId===p.id&&hedgehog.leafAge!=null?hedgehog:null;
    const leaves=animal?Array.from({length:n},(_,k)=>pileLeaf(k,n,seed,R)):null;
    let touched=-1;
@@ -2065,6 +2090,7 @@ class ForestScene {
    }
    for(let k=n-1;k>=0;k--){
     const leaf=leaves?.[k]??pileLeaf(k,n,seed,R),hit=this.leafFootfallHit(hits,pileLeafKey(p,k));
+    if(away&&!hit)continue;
     const alpha=Math.max(.25,Math.min(1,p.O-k)),drawSize=size*(1.1+.12*((k*7+seed)%3)/2);
     if(p.kind==='bamboo'&&k!==touched)this.paintBambooLitter(x+leaf.dx,y+leaf.dy,leaf.rot,drawSize,leaf.art,alpha);
     else if(k===touched){
@@ -3483,7 +3509,10 @@ class ForestScene {
  }
  silenceDialogue(){this.dialogue?.advance(performance.now()/1000,[],null,false);this.dialogueSpeech=null;}
  draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;this.habitatFrames=null;this.liveHabitatFrames=this.liveHabitatEnabled?.()?[]:null;this.drawingPicks=this.inspector||this.recording?null:[];
-  try{this.drawWorld(seconds);this.pickFrame=this.drawingPicks;}finally{this.drawingPicks=null;this.pickClip=null;this.ctx=target;target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),period=Forest.Environment.timeKey(s),night=['night','deep','dawn'].includes(period);if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}globalThis.ForestSeasonalLight?.over(this,target);ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);globalThis.ForestRegionalArt?.lake?.over(this,target,s);this.ringGlow(target);
+  // 1.3.201: 멀리서 볼 때(카메라가 멈춰 있을 때)는 움직이지 않는 배경을 버퍼에 그려 두고 다시 쓴다 (far-cache.js)
+  const far=this.farLive&&globalThis.ForestFarCache?(this.far??=ForestFarCache.create()).begin(this,target,this.state()):null;
+  this.farFrame=far;if(far)this.ctx=far.ctx;
+  try{this.drawWorld(seconds);this.pickFrame=this.drawingPicks;}finally{this.drawingPicks=null;this.pickClip=null;this.ctx=target;this.farFrame=null;far?.end();target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),period=Forest.Environment.timeKey(s),night=['night','deep','dawn'].includes(period);if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}globalThis.ForestSeasonalLight?.over(this,target);ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);globalThis.ForestRegionalArt?.lake?.over(this,target,s);this.ringGlow(target);
   if(this.dialogueSpeech){
    const view={width:this.vw,height:this.dialogueScreenHeight};
    if(ForestFriendDialogue.draw(target,view,this.dialogueAnchors,this.dialogueSpeech,s.settings.reducedMotion,night&&period!=='dawn'))
@@ -3930,7 +3959,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(!id&&fit&&!pose)return;
    const size=width*w*(pose?.width??1),height=size*(1-.28*dry)*(pose?.height??1);
    if(!overlapsView(view,x-width/2,y-size/h,x+width/2,y+.04)||rootCovered?.({x,y},Boolean(id)))return;
-   layers.push({at:y,paintMeadow:()=>{
+   layers.push({at:y,still:true,box:[x-width/2,y-size/h,x+width/2,y+.04],paintMeadow:()=>{
     const span=BAMBOO_UNDERSTORY_CELL;
     const sx=(cell%3)*span,sy=Math.floor(cell/3)*span;
     c.save();c.translate(x*w,y*h);
@@ -5255,7 +5284,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const liquid=wet?.size?pools.filter(p=>!Forest.MeadowPuddles.frozen(s,p)):[];
   const sheltered=this.grassShelterFriends(s,time,view,playing),foreground=sheltered.length?new Map():null;
   const meadowLayers=layers??[];
-  const drawAt=(at,paintMeadow)=>meadowLayers.push({at,paintMeadow});
+  // 1.3.201: 범위(box)를 주면 '가만한' 식생이다. 멀리서 볼 때 배경 버퍼에 들어간다 (far-cache.js)
+  // live면 움직이는 것이다: 매 장 화면에 그리되, 앞에 선 가만한 식생을 그 둘레만 덧그린다.
+  const drawAt=(at,paintMeadow,box,live)=>meadowLayers.push(box?{at,paintMeadow,box,still:!live}:{at,paintMeadow});
   const archWidth=.77,openingAnchor=.589,archHeight=archWidth*w*stonework.height/stonework.width/h;
   const archLeft=arch&&arch.x-archWidth*(arch.flip?1-openingAnchor:openingAnchor);
   if(playing&&arch)this.scenery?.('wind-arch',{x:arch.x,y:arch.y},archHeight*h*.5);
@@ -5277,7 +5308,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   const archInView=arch&&overlapsView(view,archLeft,arch.y-archHeight,archLeft+archWidth,arch.y+.035);
   if(archInView){
-   drawAt(arch.y,drawArch);
+   drawAt(arch.y,drawArch,ruinDraft?null:[archLeft,arch.y-archHeight,archLeft+archWidth,arch.y+.035]);
   }
   const ruins=Forest.Ruins,draft=fortressDraft,draftId=this.streamPreview?.target?.kind==='fortress-ruin'?this.streamPreview.target.id:null;
   const placed=ruins.placed(s).filter(p=>p.id!==draftId||!draft);
@@ -5300,7 +5331,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     this.paintFortressStone(c,s,stone.id,art,rect,cal);
     this.rememberSprite(c,'fortress-ruin',stone.id,art,rect);
     c.restore();
-   });
+   },stone===draft?null:[stone.x-width*.51/w,stone.y-height/h,stone.x+width*.51/w,stone.y+.025]);
   }
   const breeze=s.settings.reducedMotion?0:Math.min(1,s.weather.wind/32);
   const direction=s.weather.wind_dir||0,heading=Math.cos(direction);
@@ -5361,7 +5392,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      const driftWidth=width*(.62+.21*Math.sin(plant.seed*2.15)**2);
      this.drawSnowDrift(c,(plant.x+.014*Math.cos(plant.seed*1.13))*w,plant.y*h+2,driftWidth,rootSnow);
     }
-   });
+   },contact||touch?null:[left,top,right,plant.y+.04]);
   }
   for(const tuft of foreground?.values()??[])
    drawAt(tuft.friend.pos.y+.0005,()=>this.paintGrassShelterForeground(c,tuft,w,h));
@@ -5380,14 +5411,16 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const top=bird.y-bird.lift/h;
    // Paint behind the actual grass, even during takeoff and landing. Lift reveals the bird.
    if(overlapsView(view,bird.x-.08,top-.045,bird.x+.08,top+.025))
-    drawAt(bird.grassDepth-.001,()=>life.paint(c,this.assets.windMeadowBunting,globalThis.ForestRegionalArt?.meadow?.flight(this,bird)??bird,w,h));
+    drawAt(bird.grassDepth-.001,()=>life.paint(c,this.assets.windMeadowBunting,globalThis.ForestRegionalArt?.meadow?.flight(this,bird)??bird,w,h),
+     [bird.x-.08,top-.045,bird.x+.08,top+.025],true);
    // 떼 전체가 한 항목이라 실제로 보이는 첫 마리만 센다. 날아오르는 순간도 이 종의 장면이다.
    if(bird.alpha>.4)(this.windMeadowSightings??=[]).push(['wind-bunting',{x:bird.x,y:bird.y},bird.lift]);
   }
   if(playing&&life&&this.windMeadowLizardRig&&this.assets.windMeadowLizard){
    const pose=life.lizard(this.windMeadowLizard?.visit,time,s.settings.reducedMotion);
    if(pose&&overlapsView(view,pose.x-.12,pose.y-.07,pose.x+.12,pose.y+.02))
-    drawAt(pose.depth,()=>life.paintLizard(c,this.assets.windMeadowLizard,this.windMeadowLizardRig,pose,w,h));
+    drawAt(pose.depth,()=>life.paintLizard(c,this.assets.windMeadowLizard,this.windMeadowLizardRig,pose,w,h),
+     [pose.x-.12,pose.y-.07,pose.x+.12,pose.y+.02],true);
    if(pose)(this.windMeadowSightings??=[]).push(['wind-lizard',{x:pose.x,y:pose.y},6]);
   }
   const aid=Forest.MeadowGobi.aidView(s,time,s.settings.reducedMotion);
@@ -5405,11 +5438,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    });
   for(const p of gobiPiles){
    if(overlapsView(view,p.x-.12,p.y-.035,p.x+.12,p.y+.025))
-    drawAt(p.y-.002,()=>this.paintGobiMound(c,w,h,p,time));
+    drawAt(p.y-.002,()=>this.paintGobiMound(c,w,h,p,time),[p.x-.12,p.y-.035,p.x+.12,p.y+.025],true);
   }
   for(const gobi of gobiPoses){
    if(overlapsView(view,gobi.x-.08,gobi.y-.12,gobi.x+.08,gobi.y+.02))
-    drawAt(gobi.y,()=>this.paintMeadowGobi(c,w,h,gobi));
+    drawAt(gobi.y,()=>this.paintMeadowGobi(c,w,h,gobi),[gobi.x-.08,gobi.y-.12,gobi.x+.08,gobi.y+.02],true);
    if(gobi.depth<Forest.MeadowGobi.VISIBLE_DEPTH)
     (this.windMeadowSightings??=[]).push(['wind-gobi',{x:gobi.x,y:gobi.y},8]);
   }
@@ -5535,7 +5568,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     c.drawImage(mouseArt,frame*m.fw,0,m.fw,m.fh,-dw*.59,-dh*.96,dw,dh);
     c.restore();
     this.observeJournal('lower-field-mouse',pose,0);
-   });
+   },[pose.x-m.w*.7,pose.y-m.h*1.1,pose.x+m.w*.7,pose.y+.02],true);
   }
  }
  drawDudeogi(c,w,h,s,Life,npc,assets,fraction,drawAt){
@@ -5589,7 +5622,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     c.restore();
    }
    if(pose.alpha>=.8)this.observeJournal('lower-dudeogi',pose,0);
-  });
+  },[pose.x-art.w*.7,pose.y-height/h*1.15,pose.x+art.w*.7,pose.y+.03],true);
  }
  bambooBreeze(s){
   const strength=Math.min(s.weather.wind/70,1);
@@ -5667,7 +5700,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const bed=this.assets.bambooSpringBed,tube=this.assets.bambooSpringTube;
   const width=B.SPRING.width;
   if(!q||!bed||!tube||!overlapsView(view,q.x-width*.56,q.y-.20,q.x+width*.56,q.y+.025))return;
-  layers.push({at:q.y,paintMeadow:()=>{
+  layers.push({at:q.y,box:[q.x-width*.56,q.y-.20,q.x+width*.56,q.y+.025],paintMeadow:()=>{
    const dw=width*w,dh=dw*778/1364,k=dw/1364,x=q.x*w-dw/2,y=q.y*h-dh;
    const fill=basin?.cup??0,still=s.settings.reducedMotion;
    const fraction=Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
@@ -5916,7 +5949,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const painted=this.seatFloorArt(art,site.id);
    globalThis.ForestSeasonalLight?.grounded(c,Forest.Environment.solar(s),painted,rect,site.flip,site.id);
    // The eaves and bench back are behind both seated friends in the normal world depth pass.
-   layers.push({at:seats[0].y-.012,paintMeadow:()=>{
+   layers.push({at:seats[0].y-.012,box:[left,top,left+site.width,top+site.height],paintMeadow:()=>{
     c.save();
     if(site.flip){c.translate(2*site.x*w,0);c.scale(-1,1);}
     if(site.id===B.ROCK_BENCH)this.seatFooting(c,rect,site,false);
@@ -6003,7 +6036,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     c.restore();
     if(type===D.ROOF)globalThis.ForestSeasonalLight?.porch(this,c,type,rect,p);
    };
-   if(!p.flat)layers.push({at:meadow&&d.group==='shelter'?p.y-.027:p.y,paintMeadow:paint});
+   if(!p.flat)layers.push({at:meadow&&d.group==='shelter'?p.y-.027:p.y,box:[p.x-p.width,top,p.x+p.width,top+p.height],paintMeadow:paint});
    else if(p.aboveSnow)aboveSnow.push(paint);
    else ground.push(paint);
   }
@@ -6317,16 +6350,17 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const youngArt=A['bambooArt_bamboo-young.webp'];
   const sprout=P.shoots[0],sproutArt=sprout&&A['bambooArt_'+sprout.a];
   const dryArt=A['bambooArt_bamboo-single-dry.webp'];
-  const drawAt=(at,paintMeadow)=>layers.push({at,paintMeadow:()=>{
+  // 1.3.201: 범위(box)를 주면 '가만한' 식생이다. 멀리서 볼 때 배경 버퍼에 들어간다 (far-cache.js)
+  const drawAt=(at,paintMeadow,box,live)=>layers.push({at,paintMeadow:()=>{
    c.save();paintMeadow();c.restore();
-  }});
+  },...(box&&{still:!live,box})});
   if(youngArt)for(const q of C.young){
    if(!overlapsView(view,q.x-.19,q.y-.37,q.x+.19,q.y+.05)||rootCovered?.(q))continue;
    const height=.34*q.size,stem={...q,w:height*h/w*youngArt.width/youngArt.height,h:height};
    drawAt(q.y,()=>{
     c.globalAlpha=.86+.14*q.size;
     this.paintBambooStem(c,w,h,stem,youngArt,this.bambooSway(breeze,stem,1.12),true);
-   });
+   },[q.x-.19,q.y-.37,q.x+.19,q.y+.05]);
   }
   // 바닥에 깔리는 그림자: 공터 쉼 자리의 그늘과 쉼터 돌의 접지. 지형 위, 줄기 아래에 둔다.
   for(const g of P.ground){
@@ -6376,7 +6410,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(!overlapsView(view,stem.x-.065,stem.y-.065,stem.x+.065,stem.y+.01)||rootCovered?.(stem))continue;
     const size=.64+.48*stem.replantShoot;
     const width=sprout.w*w*size,height=sprout.h*h*size;
-    drawAt(stem.y,()=>c.drawImage(sproutArt,stem.x*w-width*sprout.px,stem.y*h-height*sprout.py,width,height));
+    drawAt(stem.y,()=>c.drawImage(sproutArt,stem.x*w-width*sprout.px,stem.y*h-height*sprout.py,width,height),
+     [stem.x-.065,stem.y-.065,stem.x+.065,stem.y+.01]);
     continue;
    }
    // Work in small stands, rather than putting each culm on the same
@@ -6403,7 +6438,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     this.paintBambooStem(c,w,h,o,art,sway,!rock);
     if(!rock&&!dry)globalThis.ForestRegionalArt?.bamboo?.sprayAtNode?.(this,c,o,w,h,breeze,sway,basin);
     this.scenery(rock?'lower-clearing-rock':'lower-bamboo',{x:o.x,y:o.y},0);
-   });
+   },rub?null:[o.x-o.w/2-reach,o.y-o.h,o.x+o.w/2+reach,o.y+.05]);
   }
   // 죽순은 남은 양만큼 작아진다. 등줄쥐가 껍질을 갉으면 그만큼 줄어든 채로 보인다.
   const shoots=B.liveShoots(s).filter(q=>!rootCovered?.(q)),list=B.shootList();
@@ -6644,6 +6679,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   globalThis.ForestRegionalArt?.south?.terrain?.(this,c,w,h,s,cal,view);
   this.southFernFans=null;
   globalThis.ForestRegionalArt?.south?.ferns?.(this,c,w,h,s,cal,view,this.captureSouthFerns(s,w,h));
+  this.farFrame?.split(4);
   const groveLayers=meadowLayers??[];
   let groundDecor=[];
   if(W.areaOpen(s,'lower')){
@@ -7258,7 +7294,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   }
   return {pos,path,travelDx,travel,nook,nookTuck,creviceExit:crevice?.exiting,routeFraction,pose,perch,seatMotion,treeDepth,sphagnum};
  }
- drawWorld(seconds){this.hoodPasses=[];const s=this.state(),c=this.ctx,w=this.w,h=this.h,phase=s.settings.reducedMotion?0:this.phase;
+ drawWorld(seconds){this.hoodPasses=[];const s=this.state(),c=this.ctx,w=this.w,h=this.h,phase=s.settings.reducedMotion?0:this.phase,far=this.farFrame;
   this.updateNatureTaps(s);
   if(this.tick!==s.worldTick){this.tick=s.worldTick;this.tickAt=this.phase;}
   this.prepareSporeReleases(s);
@@ -7396,6 +7432,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    !this.shopPreview&&!this.restorePreview&&!this.streamPreview?.active&&!this.facilityPreview&&
    !Forest.BambooGrove.benchSites(s,this.preview,this.restorePreview).some(seat=>seat.y>W.SOUTH_STREAM.end-.5)?base:null;
   if(!paper)this.drawPaper(c,this.vw,this.vh,cal);
+  if(far)far.reenter=()=>enter(false);
   enter(false);
   const creekWaterPath=this.drawLandscape(c,w,h,s,trees,cal,view,lakeFish,reedLayers,[...creekVisible.filter(p=>p.submerged),...(creekDraft?.submerged?[{...creekDraft,opacity:.75}]:[])],meadowLayers,paper);
   if(creekWaterPath&&this.assets.frame&&s.settings?.showFrame!==false&&Forest.World.streamIce(s)>=.975)
@@ -7403,6 +7440,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   this.drawFrame(c,base);
   if(groveOpen&&!lakeVisible)this.featherLakeCorner(c,base,cal,view);
   c.restore();
+  far?.part(5);
   enter();this.drawFootpathGrass(c,s,view);
   const nature=globalThis.ForestFriendNature;
   nature?.wetGround(this,s,s.worldTick+fraction);
@@ -7538,6 +7576,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const vegetationBefore=depth=>{
    while(vegetationIndex<vegetation.length&&vegetation[vegetationIndex].at<=depth){
     const layer=vegetation[vegetationIndex++];
+    if(stillLayers&&layer.still)continue;
+    const cover=stillLayers?.length&&(layer.box||layer.bounds&&[layer.bounds.x0,layer.bounds.y0,layer.bounds.x1,layer.bounds.y1]);
     if(layer.snowman)ForestEffects.snowFigure(c,layer.snowman,w,h);
     else if(layer.paintReed)layer.paintReed();
     else if(layer.paintMeadow)layer.paintMeadow();
@@ -7568,6 +7608,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
       paintedDrops.add(layer.p.id);
      }
     }else this.paintVegetation(c,layer,w,h,cal);
+    if(cover)this.repaintInFront(c,stillLayers,layer.at,cover[0],cover[1],cover[2],cover[3],w,h);
    }
   };
   const rainScene=moment?moment.rain:(globalThis.ForestAfterRain?.live(s)??this.wallpaperRain?.(s));
@@ -7718,6 +7759,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(guest)actors.push(guest);
   const firstPhotoActor=interactions&&!this.paused&&!this.camera.overview?this.firstPhotoActor?.():null;
   const stairPair=Forest.Objects.stairPair(s);
+  let stillLayers=null;
+  if(far){
+   // 여기까지가 배경이다. 가만한 식생을 버퍼에 마저 그리고 화면에 옮긴 뒤, 친구와 동물은 화면에 바로 그린다.
+   c.restore();
+   stillLayers=far.layers(vegetation,enter,layer=>layer.paintMeadow()).filter(layer=>layer.box);
+   far.present();
+   enter();
+  }
   for(const p of actors.sort((a,b)=>drawOrder(a)-drawOrder(b))){
    let placement=icePlaces?.get(p.id)??placementFor(p);
    const iceObserver=iceCue?.observer===p.id?iceCue:null;
@@ -8042,6 +8091,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      nature.wetContact(this,s,p,time-splashAge+at,splashPool,springPlay);
     if(!nook&&!carry&&!perch&&!lift&&!creviceExit)nature.wetWalk(this,s,p,routeFraction);
    }
+   // 1.3.201: 화면 밖 친구는 판단·소리·터치 판정만 돌리고 그리지 않는다(화면에 없어도 한 명에 예순 번쯤 그리고 있었다)
+   const shown=carry||overlapsView(view,pos.x-.45,pos.y-.7,pos.x+.45,pos.y+.35),screenInk=this.ctx;
+   if(!shown)this.ctx=this.unseenInk(c);
    if(showSplash)this.rainSplash(pos,this.petSize(p),splashAge,s.settings.reducedMotion,beats,splashPool,bank,false,springPlay,waterStyle,'surface');
    if(!carry&&nook)this.nookClip(nook,nookTuck);
    if(!carry&&!this.recording&&!firstPhoto&&this.selected===p.id)this.selectionRing(p,pos,phase);
@@ -8081,6 +8133,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // stones in front of this friend are drawn again over it; when that redraws the sun rock (a friend passing behind
    // it), friends already resting on the rock are drawn again on top, so the rock never covers them (0.6.31)
    if(!carry)for(const z of oldForeground)if(z.y>pos.y&&Math.abs(z.x-pos.x)<.22&&!(type(z)==='rock'&&this.onRock(pos,z.id))&&z.id!==nook){this.terrain(z,true);if(type(z)==='rock')for(const [q,qpos,qkind,qphase,cover,step,shake,look,small] of riders)if(q!==p){this.pet(q,qpos,qkind,qphase,night,qkind==='held',cover,false,step,shake,look,small);this.leafNeighbours(q,qpos,qphase);}}
+   this.ctx=screenInk;
+   if(shown&&!carry&&stillLayers?.length){
+    const size=this.petSize(p);
+    this.repaintInFront(c,stillLayers,depth,pos.x-size*.62/w,pos.y-size*1.15/h,pos.x+size*.62/w,pos.y+.03,w,h);
+   }
    const b=document.querySelector('[data-pet="'+p.id+'"]');if(b){const point=this.camera.screen(pos),size=this.petSize(p)*this.camera.scale;b.style.left=point.x+'px';b.style.top=point.y+'px';b.style.width=Math.max(48,size*.8)+'px';b.style.height=Math.max(48,size*.9)+'px';b.hidden=carry||point.x<0||point.x>this.vw||point.y<0||point.y>this.vh;}
    if(liveMarkers){const id=p.id+':'+s.worldTick;
     if(p.objectContact?.tick===s.worldTick&&!this.inspector)this.onMarker?.(p.objectContact.id,p.objectContact.cue,p.id);
