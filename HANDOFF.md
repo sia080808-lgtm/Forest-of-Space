@@ -81,6 +81,8 @@
 - 들를 곳이 없는 땅에서는 이제 여가의 대부분이 산책이 된다(시냇가에서 여든 번 고르게 했을 때 산책 28 · 대기 30 · 머리 정돈 22 → 산책 66 · 머리 정돈 14). 그 땅에 사물을 놓으면 예전처럼 들른다.
 - 카드 오른쪽 열 막대가 393px에서 19px 짧아진다. 체감온도 줄만 넓히고 수분·영양은 그대로 두는 안(막대 시작이 한 줄만 어긋난다)도 가능하다 — `forest.css`의 그 한 줄이다.
 
+**병합·릴리스**: [PR #432](https://github.com/sia080808-lgtm/Forest-of-Space/pull/432) main 병합 `281af846041523a505be389d797254a987920172`(사용자 "ㄱㄱ"). PR 직전과 병합 직전에 원격 main을 다시 봤고 둘 다 v1.3.197(`4045fd7`) 그대로라 번호가 겹치지 않았다. head `3cc5bcd` 기준 simulation(전체 자동 검사)·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 이미 main에 있어 새 경고로 잡히지 않았을 뿐 그대로 열려 있다. main에서 android-release·분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 해시까지 같다(`b1c709c1`). 릴리스 v1.3.198 `Forest-of-Space-1.3.198.apk` 93,336,254 bytes, SHA-256 `3ce2a3b83c0c8f17475e7f6436a9f2423b445f10389edb533583f4f43f2f6751` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), versionName 1.3.198, APK 안 `engine.js`의 `VERSION='1.3.198'`·`stoneTask`, `social.js`의 `SESSION_MAX=25`, `wallpaper-sim.js`의 `hold:true`, `objects.js`의 `walkOff`, `forest.css`의 3.6em 칸이 있고 dex에 `LambdaMetafactory` 없음. `engine.js`에 남은 '기존 위치를 안전하게 복구하지 못했어요'는 주석 속 인용 한 건뿐이다(정원을 거절하던 줄은 없다). Android 실기기 미검증.
+
 ---
 # 2026-12-24 · 1.3.197 (383) · 호숫가 풍경과 바탕화면 설정
 
