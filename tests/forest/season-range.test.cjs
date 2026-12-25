@@ -247,6 +247,25 @@ test('SR-AC19 돌아갈 집이 닫히거나 길이 끊기면 철 거처를 접�
  a.equal(q.seasonLean.to,undefined,JSON.stringify(q.seasonLean));
 });
 
+test('SR-AC20 철 거처에 머무는 동안은 그 땅의 물·먹이를 걸어서 30초 몫만큼 먼저 고른다',()=>{
+ const s=world(),p=first(s);
+ Object.assign(p,{B:20,nutrition:20});
+ const score=(id,kind,reason)=>{const o=O.option(s,p,id,kind,reason);a.equal(o.fail,undefined,id+' '+o.fail);return o.score;};
+ const plain={water:score('spring','drink','water'),food:score('litter','nutrition','nutrition')};
+ // 대숲에 사는 친구가 추워서 이끼숲을 철 거처로 삼았다.
+ p.homeArea='lower';wish(s,p,'south');O.seasonRangeStep(s);
+ a.equal(p.seasonLean.to,'forest');
+ a.ok(Math.abs(score('spring','drink','water')-plain.water-60)<1e-9);
+ a.ok(Math.abs(score('litter','nutrition','nutrition')-plain.food-60)<1e-9);
+ // 돌아가는 길에는 먼저 고르지 않는다.
+ Object.assign(p.seasonLean,{back:true});delete p.seasonLean.dir;
+ a.equal(score('spring','drink','water'),plain.water);
+ // 분가한 집은 예전 그대로다(잠자리·쉼만 먼저).
+ delete p.seasonLean;p.independent={at:0,to:'forest',arrived:true};
+ a.equal(score('spring','drink','water'),plain.water);
+ a.equal(score('litter','nutrition','nutrition'),plain.food);
+});
+
 test('SR-AC16 잘못된 철 거처 기록은 거절한다',()=>{
  const s=world(),ok={v:3,norm:0,wish:'north',since:0,to:'lower',from:'forest',dir:'north',at:0};
  const set=row=>{const x=F.clone(s);x.individuals[0].seasonLean=row;return x;};

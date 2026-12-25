@@ -51,7 +51,7 @@ test('SR-AC01 누적은 적기만 한다 — 철 거처(2단계)를 끄면 숲�
  a.deepEqual(JSON.parse(JSON.stringify(on.s)),JSON.parse(JSON.stringify(off.s)));
 });
 
-const OBJECTS_COUNT={homeLandOf:10,seasonLean:46,thermalCost:3,seasonThreshold:3,seasonLeanOf:2,seasonStep:2,seasonTarget:3,seasonBlocked:3,seasonRangeStep:2};
+const OBJECTS_COUNT={homeLandOf:10,seasonLean:48,thermalCost:3,seasonThreshold:3,seasonLeanOf:2,seasonStep:2,seasonTarget:3,seasonBlocked:3,seasonRangeStep:2};
 test('SR-AC02 이 기록을 읽는 곳은 objects.js 안뿐이고, 수분·영양·기운 계산은 읽지 않는다',()=>{
  const words=/seasonLean\w*|seasonThreshold|thermalCost|seasonStep|seasonRangeStep|homeLandOf|seasonTarget|seasonBlocked/g;
  const count=file=>{
