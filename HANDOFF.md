@@ -1,3 +1,12 @@
+# 2026-12-25 KST · FOREST-YOUNG · Codex · codex/young-friends
+
+- 원본 sia080808-lgtm/Forest-of-Space main 643d10afda82d111371adb1b669ccb8f4376ff0a (1.3.211, #446). [기능 커밋 2a09ff50ba54e0218c03b79492ddf1fefdce9b34](https://github.com/sia080808-lgtm/Forest-of-Space/commit/2a09ff50ba54e0218c03b79492ddf1fefdce9b34). 별도 작업 사본에서 원본의 변경 대상 파일이 같은지 확인함.
+- 엘레판과 코로나 2차, 나머지 7종 1차 기준으로 잎과 몸통을 나눠 제작함. visualStage 0·1은 young-rig.js, 2·3은 기존 성체. 디코 원화와 성장 조건, 저장, 행동 판정, 유전 확률은 유지함. tools/build-young.cjs로 9종 WebP를 재생성할 수 있음.
+- rig.js, scene.js, species-rig.js에서 우산 앞잎, 낙엽 모으기, 손질, 보따리, 물 찾기, 안개, 나눔, 수영, 온기와 바람을 연결함. 잎 수선 위치와 눈, 돌선반 뒷모습, 개체 초상, 발견한 종의 도감 비교, 게임과 바탕화면 진입점을 반영함.
+- coat-art.js와 leaf-state.js에서 26개 잎별 발현과 수선 표시를 분리함. 기존 성체 그림을 검증하는 render.test.cjs 두 사례에 성장 단계를 명시하고 어린 모습은 young-rig.test.cjs에 별도로 추가함.
+- 관련 테스트 276개, UI 51개 통과. 21단계 우산, 26장 개별 100% 발현, 손상과 복구, 21개 특별 모색의 코로나 표본을 검사함. [일반 월드](docs/qa-young/world.jpg)는 위쪽부터 변경 전·적용 후·반엽, 금묵·첫 잎 100%·전체 100% 순서. [비 오는 날의 우산](docs/qa-young/umbrella.jpg)도 확인함. 같은 초기 데이터와 게임의 ForestScene을 사용한 Node Canvas 렌더이며 일반 월드의 친구 위치와 날씨는 검사 목적으로 지정함.
+- 사용자 승인 범위는 [codex/young-friends](https://github.com/sia080808-lgtm/Forest-of-Space/tree/codex/young-friends) 공개와 main 대상 PR 개설까지임. 수영 시 팔 연결을 보강한 뒤 어린 개체 검사 22개를 재실행해 모두 통과함. 실제 Android WebView, 라이브 바탕화면의 실기기 동작, 관리자 조합 전체와 장시간 성능은 미확인. 다음 확인은 실기기에서 성장 전환, 모색 미리보기, 비와 눈 속 스킬의 위치 및 프레임 속도. 버전 및 릴리즈 변경 없음.
+
 # 2026-12-25 KST · FOREST-LEAF-RELEASE · Codex · codex/leaf-contour-audit
 
 - 사용자 승인에 따라 PR #446 검사 통과 후 main 병합과 서명 APK 공개를 진행한다. 버전 작성 직전 원격 main 123d7a0602f44c282021f3c9d98f8cc94260ac84 (v1.3.210 / 396) 및 v1.3.211 태그·릴리즈 미사용을 확인했다.
