@@ -6,6 +6,7 @@
   - 데스크톱 재현: 720×660 지도의 섞인 가장자리 픽셀(리들리 345개)을 (127,127)로 돌려 읽히게 하면 같은 오류가 난다(`reading '430'`). 스크래치 hunt-ui/s8-mask.js.
 - 고친 것: 가장 센 색으로 가른다(반반이면 1번). `blade()`는 없는 갈래 번호를 내놓지 않는다. 데스크톱에서 칠해지는 결과는 그대로다(전에 3번이 되던 픽셀만 달라지고, 그런 픽셀이 있었다면 이미 멈췄을 것이다).
 - 검사: `tests/forest/editions.test.cjs` 'a blade map whose seam pixels read as an even mix…' — 고치기 전 코드에서 같은 오류 글로 실패하는 것을 확인. 전체 npm test 1,675개, UI 검사 PASS 51 통과. 같은 조건을 만든 Chromium에서 일곱 종 × 세 빛깔 21가지 모두 칠해짐. **Android 실기기에서는 아직 확인하지 못했다** — 기기에서 같은 조합을 다시 봐야 끝난다.
+- 병합·릴리스: PR #445 CI(simulation·CodeQL·분석 3종) success → 스쿼시 병합 main 123d7a06(트리 = 검수 트리 9b3378d6). main에서 APK 빌드·기능 검사·CodeQL success. 프리릴리스 v1.3.210 APK 95,024,336 bytes, SHA-256 c7132e0efe57ca9b9b2f11cb2c006d343ae7e3b991cda6ce107acaf3360515ca(파일·.sha256·digest 일치), 서명 인증서는 이전 릴리스와 같음, APK 안 VERSION='1.3.210'과 고친 두 줄 확인.
 
 # 2026-12-25 · v1.3.209 / 395 · FOREST-COAT-PORTRAIT · Claude · claude/heredity-impl
 
