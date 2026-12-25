@@ -94,3 +94,89 @@ test('the young body-cover pass always follows the body and precedes the front f
   assert.ok(calls.lastIndexOf('part')>calls.indexOf('cover'),species);
  }
 });
+
+const Space=require(web+'/spatial');
+const size=p=>48*[.65,.78,.9,1][p.visualStage]*(['ridley','bonbon'].includes(p.species)?1.14:1);
+function contact(actor,guest,kind,dir=1,opts={}){
+ const o={kind,phase:.15,young:true,species:actor.species,...opts};
+ const state={worldTick:100,individuals:[actor,guest]};
+ Y.interact(o,{},actor,{state,pos:actor,w:360,h:576,size:size(actor),mirror:dir,elapsed:.32,
+  position:q=>q,facing:()=>dir,petSize:q=>size(q)*Space.diameter(q)/Space.GU,adultSites:{}});
+ return o;
+}
+function pose(p,opt,x=220,y=295,dir=1){
+ const c=createCanvas(480,400).getContext('2d'),k=size(p)*5/1254;
+ c.translate(x,y);c.scale(k*dir,k);c.translate(-627,-1065.9);
+ R.draw(c,assets,{species:p.species,stage:p.visualStage,young:true,phase:.15,...opt});
+ return c.getImageData(0,0,480,400).data;
+}
+test('Ridley touches narrow leaves on either side without moving either friend',()=>{
+ for(const species of ['bosong','bonbon','jureong'])for(const dir of [-1,1])for(const visualStage of [0,1]){
+  const actor={id:'p',species:'ridley',x:.5,y:.5,visualStage:0,skill:{k:'brush',target:'q'}};
+  const q={id:'q',species,x:actor.x+dir*.063333333,y:.496,active:true,visualStage};
+  const saved=structuredClone([actor,q]),opt=contact(actor,q,'brush',dir);
+  const pal=pose(q,{},220+dir*114,295-.004*576*5,dir);
+  const hand=pose(actor,opt,220,295,dir);
+  let shared=0;
+  for(let i=3;i<pal.length;i+=4)if(pal[i]>125&&hand[i]>125)shared++;
+  assert.ok(shared>3,species+' stage '+visualStage+' direction '+dir+' overlap '+shared);
+  assert.deepEqual([actor,q],saved);
+ }
+});
+test('watering follows the recipient and does not retain the target after recovery',()=>{
+ for(const dir of [-1,1]){
+  const p={species:'superbum',x:.5,y:.5,visualStage:0,motion:{recipient:'q'}};
+  const q={id:'q',species:'bonbon',x:.5+dir*.075,y:.5,visualStage:0,active:true};
+  const opt=contact(p,q,'share');
+  assert.equal(opt.side,dir);
+  const pixels=pose(p,opt),x=Math.round(220+opt.aim.x*size(p)*5),y=Math.round(295+opt.aim.y*size(p)*5);
+  let drops=0;
+  for(let j=y-6;j<=y+6;j++)for(let i=x-6;i<=x+6;i++){
+   const n=4*(j*480+i);
+   if(pixels[n+3]>100&&pixels[n+2]>pixels[n]+20)drops++;
+  }
+  assert.ok(drops>2);
+  const v={budReach:1,budAim:opt.aim};
+  const idle={kind:'idle'};Y.interact(idle,v,p,{elapsed:.4});
+  assert.equal(v.budAim,null);assert.equal(idle.shareBlend,0);
+ }
+});
+test('Corona tracks the skill leaf in two-second strokes without adjusting the litter count',()=>{
+ const s={worldTick:12,objects:{litter:{leaves:[{id:1,x:.4,y:.5},{id:2,x:.59,y:.5}]}}};
+ const p={x:.5,y:.5,species:'jureong',visualStage:0,skill:{k:'rake',ids:[1,2],at:12,cx:.5,cy:.47}};
+ for(const tick of [12,13,14,15]){
+  s.worldTick=tick;
+  const prev=structuredClone(s),target=Y.rakeTarget(s,p.skill),opt={kind:'rake',phase:.86};
+  assert.equal(target.id,tick<14?1:2);
+  const mirror=target.x>p.x?-1:1;
+  Y.interact(opt,{},p,{state:s,pos:p,w:360,h:576,size:size(p),mirror,elapsed:.4});
+  assert.ok(opt.aim.x<0&&opt.aim.goal===0);assert.deepEqual(s,prev);
+  assert.ok(!render('jureong',opt).pixels.equals(render('jureong',{...opt,aim:{x:-.36,y:0,goal:0}}).pixels));
+ }
+});
+test('all nine show a second growth pose and remain drawable with snow, wet torn leaves and variable pigments',()=>{
+ for(const [sp,action] of Object.entries(skills)){
+  const petView=A.forPet(assets,pet(sp,'geum',E.parts[sp].map((_,i)=>i===0?100:32)));
+  assert.ok(!render(sp,{stage:0}).pixels.equals(render(sp,{stage:1}).pixels),sp);
+  const result=render(sp,{...action,stage:1,snow:.8,leafState:4|16|128},petView);
+  assert.ok(result.torn,sp);assert.equal(petView.coatTrouble,null);
+ }
+});
+test('the two Madi casts differ and movement reduction freezes the lift even as cast time advances',()=>{
+ const still=(madiClip,madiAge)=>render('madi',{madiClip,madiAge,reduced:true}).pixels;
+ assert.ok(!still('wind',0).equals(still('warmth',0)));
+ assert.ok(still('wind',0).equals(still('wind',.5)));
+});
+
+test('both young guest perches land on visible pixels at rest and in action',()=>{
+ for(const [species,skill] of Object.entries(skills))for(const visualStage of [0,1]){
+  const p={species,visualStage},points=Y.perches(species,visualStage,1);
+  for(const opts of [{},...Array.from({length:6},(_,i)=>({...skill,phase:i/5}))]){
+   const d=pose(p,opts);
+   for(const [x,y] of points){
+    const px=Math.round(220+x*size(p)*5/48),py=Math.round(295+y*size(p)*5/48);
+    assert.ok(d[(py*480+px)*4+3]>80,[species,visualStage,opts.phase,px,py].join('/'));
+   }
+  }
+ }
+});

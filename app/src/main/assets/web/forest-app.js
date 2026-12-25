@@ -68,7 +68,7 @@ const portrait=id=>id==='madi'?'assets/forest/species/madi/portrait.png':id==='d
 const coatPortraits=new Map(),portraitQueue=[];
 let portraitTimer=0;
 const PORTRAIT_RIG={neolbi:.165,superbum:.185,maria:.193,dico:.195,duri:.19,madi:.205,bonbon:.25};
-function portraitKey(p){const c=p.coat;return [p.species,p.birthEdition||'',c.body,c.leaf[0],c.tip||'',c.vari||'',p.visualStage<2,(p.blades||[]).join('.'),p.patternSeed??''].join('|');}
+function portraitKey(p){const c=p.coat;return [p.species,p.birthEdition||'',c.body,c.leaf[0],c.tip||'',c.vari||'',Math.min(2,p.visualStage??2),(p.blades||[]).join('.'),p.patternSeed??''].join('|');}
 // 종 초상마다 그림이 차지하는 자리가 다르다(솜털이는 가운데 작게, 니들은 가득). 모색 초상도 그 자리에 맞춰 넣는다.
 const portraitFrames=new Map();
 function portraitFrame(species){
@@ -94,7 +94,7 @@ function drawPortrait(p,frame){
  const young=p.visualStage<2,S=480,work=document.createElement('canvas');work.width=work.height=S;
  const c=work.getContext('2d',{willReadFrequently:true}),k=(young ? .75 : 1)*(PORTRAIT_RIG[p.species]||.212)*1.25;
  c.translate(S/2,S*.88);c.scale(k,k);c.translate(-627,-1065.9);
- window.ForestRig.draw(c,view,{species:p.species,young,kind:'idle',phase:0,reduced:true,expression:'neutral',leafState:0,seed:0});
+ window.ForestRig.draw(c,view,{species:p.species,young,stage:p.visualStage,kind:'idle',phase:0,reduced:true,expression:'neutral',leafState:0,seed:0});
  // 그려진 부분만 잘라 발을 아래에 맞춘다. 같은 그림이면 다시 바꾸지 않게 합도 센다.
  const d=c.getImageData(0,0,S,S).data;let x0=S,y0=S,x1=-1,y1=-1,sum=0;
  for(let y=0,i=3;y<S;y++)for(let x=0;x<S;x++,i+=4)if(d[i]>12){
