@@ -130,7 +130,7 @@ function face(c,m,e,closed,look,ink){
  }
  c.restore();
 }
-const HOOD={pivot:[60,225],turn:-.2,long:1.62,high:1.36,home:[326,216],radius:50};
+const HOOD={pivot:[60,225],turn:-.09,long:1.6,high:1.14,home:[326,216],radius:50};
 // Elephan's umbrella. The front leaf is the painted leaf, roll and all: nothing unrolls. It opens as the adult's does,
 // the whole blade swinging up from its root and reaching out over the friend, and comes home the same way. The blade
 // keeps its painted curve (it only gets longer along its length); the roll keeps its round shape and rides on the
