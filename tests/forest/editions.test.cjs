@@ -216,6 +216,38 @@ test('1.3.206: a leaf that fails to paint once still draws the whole friend and 
  }finally{napi.createCanvas=make;performance.now=now;}
 });
 
+// 사용자 실기기(v1.3.209): 개체 생성에서 여백·잎 100/100/96 → "Cannot read properties of undefined (reading '412')".
+// 갈래 지도에서 두 구역이 맞닿는 가장자리 픽셀이 기기의 GPU 래스터에서는 딱 반반(127,127)으로 읽힌다.
+test('a blade map whose seam pixels read as an even mix still paints every special coat',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ let seam=0;
+ function Canvas(w,h){
+  const c=createCanvas(w,h),get=c.getContext.bind(c);
+  c.getContext=(...args)=>{
+   const g=get(...args);
+   if(w===720&&h===660&&!g.seamRead){
+    const read=g.getImageData.bind(g);g.seamRead=true;
+    g.getImageData=(...rect)=>{
+     const im=read(...rect),d=im.data;
+     for(let i=0;i<d.length;i+=4)if(d[i+3]>=128&&d[i]>0&&d[i]<255&&d[i+1]>0&&d[i+1]<255&&d[i+2]===0){d[i]=127;d[i+1]=127;seam++;}
+     return im;
+    };
+   }
+   return g;
+  };
+  return c;
+ }
+ const ctx={ForestHeredity:H,ForestEditions:E,OffscreenCanvas:Canvas,setTimeout,clearTimeout,performance};
+ vm.runInNewContext(fs.readFileSync(web+'coat-art.js','utf8'),ctx);
+ const api=ctx.ForestCoatArt,im=await loadImage(web+'assets/forest/rig/leaves.png');
+ for(const edition of ['yeobaek','geum','blossom']){
+  const view=api.forPet({rigLeaves:im},{id:'seam-'+edition,species:'ridley',visualStage:3,coat:{body:'mid',bodyGene:'mid',leaf:['gold','gold']},
+   patternSeed:'pattern-1',birthEdition:edition,blades:[100,100,96]});
+  const painted=view.rigLeaves;
+  a.equal(view.coatTrouble,null,edition);a.notEqual(painted,im,edition);
+ }
+ a.ok(seam>100,'가장자리 픽셀을 실제로 바꿔 읽었다: '+seam);
+});
 test('live layers queue once, replace provisional art and recover if the worker fails',async()=>{
  const fs=require('node:fs'),vm=require('node:vm');
  const sent=[];let worker;
