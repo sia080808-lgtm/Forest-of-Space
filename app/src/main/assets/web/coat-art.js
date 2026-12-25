@@ -95,7 +95,11 @@ const backTips={
  maria:[[.235,.955,.325,.855,.032],[.320,.995,.350,.890,.034]],
  dico:[[.505,.590,.515,.690,.075]],dicoYoung:[[.525,.590,.505,.690,.090]]
 };
-const tipSpots=(name,role,paint)=>role==='back'?backTips[paint.young?'dicoYoung':paint.species]:tips[name];
+// Young friends are cut from one painting each (tools/rig-young.py). A tile is named
+// 'bud:<species>:<layer>:<blade>'; the tool marks where its shoot tip is.
+const YoungData=()=>typeof module==='object'?require('./young-rig-data.js'):globalThis.ForestYoungData;
+const budTips=name=>{const [,sp,layer]=name.split(':');return YoungData()?.[sp]?.tips?.[layer];};
+const tipSpots=(name,role,paint)=>role==='back'?backTips[paint.young?'dicoYoung':paint.species]:name.startsWith('bud:')?budTips(name):tips[name];
 const brows={cream:'#493a32',pale:'#303b27',porcelain:'#453e3c',peach:'#603530',ebony:'#f8e9cd'};
 const skinCenter={ridley:87,bonbon:94,neolbi:82,bosong:83,jureong:82,duri:87,superbum:100,maria:95,dico:83,madi:87};
 const leafCenter={ridley:175,bonbon:156,neolbi:178,bosong:132,jureong:154,duri:145,superbum:160,maria:153,dico:140,madi:146};
@@ -298,6 +302,7 @@ function boundary(name){
  boundaries.set(name,m);return m;
 }
 function blade(sp,name,px,py,w,h,u,v,mask,outline){
+ if(name.startsWith('bud:'))return Number(name.at(-1));
  if(outline?.slots)return outline.slots[(py%outline.height)*outline.width+px%outline.width];
  if(mask){
   const x=(px+.5)/w,y=(py+.5)/h;
@@ -495,7 +500,24 @@ function leafWeight(role,paint,x,y,outline){
  if(!outline)return 0;
  return outline.weight[(Math.floor(y)%outline.height)*outline.width+Math.floor(x)%outline.width]/255;
 }
+// Process each painted tile independently, so a fully marked rear leaf
+// cannot bleed into the body or adjacent blades, even during unfolding.
+function seedling(src,paint,fast){
+ const n=src.height,w=src.width,out=canvas(w,n),c=out.getContext('2d');
+ const part=canvas(n,n),g=part.getContext('2d'),d=YoungData()[paint.species];
+ for(let i=0;i<w/n;i++){
+  g.clearRect(0,0,n,n);g.drawImage(src,i*n,0,n,n,0,0,n,n);
+  const slot=d.roles[i],role=slot===-1?'skin':slot===-2?'ink':'leaf';
+  const name='bud:'+paint.species+':'+d.tiles[i]+':'+Math.max(0,slot);
+  const plain=role==='skin'?!paint.skin:role==='ink'?!paint.ink:
+   !paint.edition&&!paint.tones&&!paint.spots&&!(paint.tip&&budTips(name));
+  const image=plain?part:fast?underpaint(part,name,role,paint):bake(part,name,role,paint);
+  c.drawImage(image,i*n,0);
+ }
+ return out;
+}
 function bake(src,name,role,paint,tile){
+ if(role==='seedling')return seedling(src,paint,false);
  if(paint.edition&&!['skin','face','ink'].includes(role)){
   // Atlas and rear views can contain the body in the same image. Recolour
   // those pixels independently, keeping the original source as the mask.
@@ -837,7 +859,7 @@ function bakeEdition(src,name,role,paint,tile,body){
  // The rain/sun canopy grows to the right over 21 poses. Unstretch
  // that tile into the closed front guide to keep veins on the same blade.
  const hood=name==='hood',open=hood?(tile[1]/450*7+tile[0]/670)/20:0;
- const [b,m]=E.looks[paint.edition],p=paint.blades,focus=lead[sp],seal=m==='void'&&p[focus]===100&&sealTargets.has(name)?new Uint8Array(w*h):null;
+ const [b,m]=E.looks[paint.edition],p=paint.blades,focus=lead[sp],seal=m==='void'&&p[focus]===100&&(sealTargets.has(name)||name.startsWith('bud:'+sp+':')&&name.endsWith(':'+focus))?new Uint8Array(w*h):null;
  const low=rgb(E.materials[b][1]),high=rgb(E.materials[b][2]);
  const ridGold=sp==="ridley"&&name==="rigLeaves"&&m==="gold"?goldLines(p):null;
  const guides=p.map((_,i)=>anatomyFor(hood?'neolbiFront':name,i));
@@ -870,6 +892,10 @@ function bakeEdition(src,name,role,paint,tile,body){
    const px=gx*718-guide.left,py=gy*658-guide.top,r=guide.vein,row=guide.width;
    const i=px|0,j=py|0,n=j*row+i;
    vein=px<0||py<0||i>=row-1||j>=guide.height-1?0:mix(mix(r[n],r[n+1],px-i),mix(r[n+row],r[n+row+1],px-i),py-j)/255;
+  }else if(name.startsWith('bud:')){
+   // Per-tile midrib and side veins use the actual painted extent.
+   const dx=Math.abs(u-.5+.06*Math.sin(v*5)),branch=Math.abs(((v+.62*dx)*5)%1-.5);
+   vein=Math.max(smooth(1-dx/.055),.78*smooth(1-branch/.095)*smooth((.48-dx)*5));
   }else vein=smooth(1-Math.abs((.5-u)*p.length+(p.length-1)*.5-k+.08*Math.sin(7*v))/.047);
   const detail=noise(X*.13,Y*.12),wash=.72*noise(X*.04+31,Y*.043-15)+.4*detail+.25*noise(X*.45,Y*.47),tint=noise(t*5,s*8+wash);
   const l=.31*r+.50*g+.19*b-(sp==='ridley'?186:light);
@@ -1001,6 +1027,7 @@ function enqueue(src,name,role,paint,tile,done){
 // Keep the correct base pigment while the worker lays in the fine pattern.
 // A single composite preserves the original silhouette and translucency.
 function underpaint(src,name,role,paint,tile){
+ if(role==='seedling')return seedling(src,paint,true);
  const material=paint.edition&&E.materials[E.looks[paint.edition][0]];
  const tone=material?'#'+material[1]:paint.tones&&'rgb('+paint.tones[1].join(',')+')';
  const body=paint.skin&&H.BODY_CHIP[paint.skinID];
@@ -1086,6 +1113,7 @@ function forPet(assets,p,live=false){
   catch{return null;}
  }});
  const entries={...layers[sp]};
+ if(sp!=='dico')entries['bud_'+sp]='seedling';
  if(sp!=='duri'&&sp!=='madi')entries[sp==='maria'||sp==='dico'?'shelfDicoMariaBacks':'shelfBacks']='back';
  for(const [name,role] of Object.entries(entries)){
   if(role==='skin'&&!paint.skin||role==='face'&&!paint.skin||role==='leaf'&&!changeLeaf&&!(tip&&tipSpots(name,role,paint))||role==='ink'&&!ink)continue;
@@ -1157,7 +1185,8 @@ function warm(assets,pets){
   if(!p.active||H.plain(p))continue;
   if(!available())return;
   const view=forPet(assets,p,true);
-  for(const name of Object.keys(layers[p.species]||{})){
+  const bud=p.visualStage<2&&p.species!=='dico'?'bud_'+p.species:null;
+  for(const name of bud?[bud]:Object.keys(layers[p.species]||{})){
    if(name.includes('_wet_')||/(?:FrondLeft|FrondRight|Tucked|BackSeat|Back)$/.test(name))continue;
    if(p.species==='dico'&&name!==(p.visualStage<2?'dicoYoung':'dico'))continue;
    if(!wanted.has(name))wanted.set(name,new Set());
