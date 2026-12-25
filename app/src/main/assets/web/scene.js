@@ -2404,15 +2404,21 @@ class ForestScene {
     else if(g.kind==='soilmite'){if(A.soilMite)this.observeJournal('soil-mite',z);const a=t*.3,x=zx+Math.cos(a)*w*.02,y=zy+w*.008+Math.sin(a)*w*.005;const m=globalThis.ForestCreatureTaps?.move(this.critter('soilmite',g.id,x,y,8));Art.neighbour(c,A,'soilMite',{x,y:y+(m?.y??0),size:w*.011,dir:-Math.sin(a)>=0?1:-1,phase:t,still,alpha:m?.alpha??1});}
     else{// 쏙쏙이: hunts around the wet litter, slips behind its rock/crevice now and then and comes back out
      const hd=s.patches.find(q=>q.id===g.hide)||z,cyc=still?0:(t%14),hx=hd.x*w,hy=(hd.y+.02)*h;let x,y,dir;
-     if(cyc<6){const a=t*.45;x=zx+Math.cos(a)*w*.025;y=zy+w*.01+Math.sin(a)*w*.006;dir=-Math.sin(a)>=0?1:-1;}
-     else if(cyc<8){const u=(cyc-6)/2;x=zx+(hx-zx)*u;y=zy+w*.01+(hy-zy-w*.01)*u;dir=hx>=zx?1:-1;}
+     // 맴돌던 그 자리에서 숨으러 떠나고, 돌아와서는 맴돌 자리로 바로 들어선다(가운데로 튀지 않게).
+     const ring=a=>[zx+Math.cos(a)*w*.025,zy+w*.01+Math.sin(a)*w*.006];
+     const [ox,oy]=ring((t-cyc+6)*.45),[bx,by]=ring((t-cyc+14)*.45);
+     // 먼 은신처는 2초에 주파하지 않는다. 걸음 속도에 맞춰 최대 4초까지 늘린다.
+     const go=Math.min(4,Math.max(2,Math.hypot(hx-ox,hy-oy)/26));let fade=1;
+     if(cyc<6){const a=t*.45;[x,y]=ring(a);dir=-Math.sin(a)>=0?1:-1;}
+     else if(cyc<6+go){const u=(cyc-6)/go;x=ox+(hx-ox)*u;y=oy+(hy-oy)*u;dir=hx>=ox?1:-1;fade=Math.min(1,(6+go-cyc)/.3);}
      // 톡 쳐서 반응하는 중이면 다 보일 때까지 숨지 않는다.
      else if(cyc<11){if(this.creatureTaps?.get('rove',g.id)){x=hx;y=hy;dir=hx>=zx?1:-1;}else x=null;}
-     else{const u=(cyc-11)/3;x=hx+(zx-hx)*u;y=hy+(zy+w*.01-hy)*u;dir=zx>=hx?1:-1;}
+     else{const u=(cyc-11)/3;x=hx+(bx-hx)*u;y=hy+(by-hy)*u;dir=bx>=hx?1:-1;fade=Math.min(1,(cyc-11)/.3);}
      if(x!=null){
       if(A.roveBeetle)this.observeJournal('rove-beetle',{x:x/w,y:y/h});
       const m=globalThis.ForestCreatureTaps?.move(this.critter('rove',g.id,x,y-2,9));
       c.save();c.translate(x+(m?.x??0),y+(m?.y??0));dir=m?.face||dir;
+      if(fade<1&&!this.creatureTaps?.get('rove',g.id))c.globalAlpha*=Math.max(0,fade);
       if(m?.raise>.02&&A.roveRaise)Art.roveRaise(c,A,{size:w*.028,dir,raise:m.raise});else Art.neighbour(c,A,'roveBeetle',{x:0,y:0,size:w*.028,dir,phase:t*(m?.rate??1),still});c.restore();
      }}
     continue;}
@@ -5764,7 +5770,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const seed=Forest.BambooGrove.hash((a.stem??0)*3.7+Number(String(a.id).replace(/\D/g,''))*1.9);
   const side=seed<.5?-1:1,size=Life.STICK.SIZE*h,still=s.settings?.reducedMotion;
   const tm=globalThis.ForestCreatureTaps?.move(this.critter('stick',a.id??'stick',x,y,12));
-  const frame=still||tm?.hold||Life.frozen(s,a)?0:Math.floor((this.phase||0)*5+(a.x+1)*6)%6,cell=art.height;
+  // 다리는 실제로 대를 오르내리는 동안만 움직인다(낮에 가만히 붙어 있을 때는 멈춘 칸).
+  const frame=still||tm?.hold||Life.frozen(s,a)||!(a.climb>0)?0:Math.floor((this.phase||0)*5+(a.x+1)*6)%6,cell=art.height;
   c.save();
   c.globalAlpha=1;
   c.translate(x,y);c.rotate(tilt+(tm?.angle??0));c.scale(side,1);
@@ -6875,13 +6882,18 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      const margin=32+(p.motion?.tick===s.worldTick?p.motion.distance||0:0)*w;
      const dy=(root.y-p.y)*h;
      return dy>=-margin&&dy<=root.size+margin&&Math.abs(root.x-p.x)*w<=root.size+margin;
+    })||
+    // 방문 동물(도롱뇽·달팽이·청설모·고슴도치)도 발보다 앞에 뿌리내린 고사리 뒤에 선다.
+    // 동물 자세는 풍경 뒤에 정해지므로 직전 장의 자리로 가까운 포기를 고른다.
+    (this.southPoseNear??[]).some(q=>{
+     const dy=(root.y-q.y)*h;
+     return dy>=-36&&dy<=root.size+36&&Math.abs(root.x-q.x)*w<=root.size+36;
     });
    }
    if(near)fans.push({root,image,m:ink.getTransform(),alpha,x,y,width,height});
   };
  }
- paintSouthFernTips(c,p,pos){
-  const size=this.petSize(p);
+ paintSouthFernTips(c,p,pos,size=this.petSize(p),veil=1){
   let ink,left,top,width,height,rx,ry,cx,cy;
   for(const fan of this.southFernFans){
    const {root,image,m,alpha,x,y}=fan,dy=(root.y-pos.y)*this.h,dx=Math.abs(root.x-pos.x)*this.w;
@@ -6913,7 +6925,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   fade.addColorStop(0,'#000');fade.addColorStop(1,'transparent');
   ink.globalAlpha=.98;ink.globalCompositeOperation='destination-in';ink.fillStyle=fade;
   ink.fillRect(-2,-2,4,4);ink.restore();
-  c.save();c.setTransform(1,0,0,1,0,0);
+  c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=veil;
   c.drawImage(this.fernFootTile,0,0,width,height,left,top,width,height);c.restore();
  }
  drawLandscape(c,w,h,s,trees,cal,view,fish,reedLayers,creekWater,meadowLayers,paper){
@@ -7860,6 +7872,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      const pose=layer.southNeighbor;
      if(pose.kind!=='hedgehog'||!globalThis.ForestRegionalArt?.south?.visitor(this,c,s,cal,w,h,south,pose,s.worldTick+fraction-hedgeVisit.at,trees))
       south.paint(c,pose,w,h,this.assets[pose.climb?'squirrelClimb':south.sightingId(pose.kind)],this.assets.landSnailTuck);
+     if(this.southFernFans?.length&&!pose.climb&&!pose.behindTree&&pose.opacity>.6&&!(pose.lift>5))
+      // 작은 동물은 몸 전체가 잎에 묻히지 않게 발치만, 조금 옅게 덮는다.
+      this.paintSouthFernTips(c,null,{x:pose.x,y:pose.y},south.SPECIES[pose.kind].size,.85);
      const leaf=pose.looseLeaf;
      if(leaf)this.drawFallenLeaf(leaf.x,leaf.y,leaf.rot,leaf.size,leaf.index,leaf.alpha*pose.opacity);
     }
@@ -7971,7 +7986,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    meadowSeasons?.cricketPose(cricketStart,time,cricketGround,s.settings.reducedMotion):null;
   const cricket=cricketPose&&inFrame(cricketPose)?this.creatureTaps?globalThis.ForestCreatureTaps.cricket(cricketPose,
    this.critter('cricket',cricketStart,cricketPose.x*w,cricketPose.y*h-4,11)):cricketPose:null;
-  const southPoses=[];
+  const southPoses=this.southPoseNear=[];
   if(southInView&&southVisits.length){
    for(const event of southVisits){
     const id=south.sightingId(event.kind);

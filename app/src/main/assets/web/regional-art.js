@@ -2542,7 +2542,9 @@ return Object.freeze({
       const dest={x:p.x+dx*f,y:p.y+dy*f};
       if(ForestWaterway.contains(g,dest)){
        p.x=dest.x;p.y=p.depth=dest.y;
-       if(amt>.3&&p.face!==sign){p.angle=-p.angle;p.face=sign;}
+       // 흩어질 때는 달아나는 쪽을, 제자리로 돌아올 때는 돌아오는 쪽을 본다(꼬리 쪽으로 헤엄치지 않게).
+       const turn=age<.55?(amt>.3?sign:0):amt>.05&&Math.abs(dx)>.002?-Math.sign(dx):0;
+       if(turn&&p.face!==turn){p.angle=-p.angle;p.face=turn;}
        break;
       }
      }
