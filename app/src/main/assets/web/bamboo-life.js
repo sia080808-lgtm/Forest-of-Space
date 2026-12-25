@@ -704,7 +704,11 @@ function dudeogiPose(s,a,fraction=0,still=false){
  const art=DUDEOGI_ART,t=s.worldTick+fraction,age=t-a.since;
  const moving=a.movedAt===s.worldTick&&a.mode!=='leave';
  const q=moving&&!still?{x:lerp(a.from.x,a.x,fraction),y:lerp(a.from.y,a.y,fraction)}:a;
- const action=moving&&fraction<.93?'walk':a.mode,beat=Math.sin((t-a.at)*Math.PI*2);
+ // 걷기로 정했어도 아직 발을 떼지 않은 틱에는 제자리걸음을 하지 않는다.
+ const action=moving&&(fraction<.93||a.mode==='walk')?'walk':a.mode==='walk'?'idle':a.mode,beat=Math.sin((t-a.at)*Math.PI*2);
+ // 도착한 틱의 마지막 걸음은 가던 쪽을 보고 걷는다(도착 방향은 걸음이 끝난 뒤에).
+ const step=moving?a.x-a.from.x:0;
+ const heading=action==='walk'&&a.mode!=='walk'&&Math.abs(step)>.002?Math.sign(step):a.heading;
  const feeding=action==='drink'||action==='eat';
  const looking=action==='alert';
  const frame=action==='walk'&&!still?art.walk[Math.floor((t-a.at)*4)%2]:
@@ -718,9 +722,9 @@ function dudeogiPose(s,a,fraction=0,still=false){
  const sip=action==='drink'&&!still?(.5-.5*Math.cos(age*Math.PI*2))**2:0;
  const chew=action==='eat'&&!still?(.5-.5*Math.cos(age*Math.PI*6))**2:0;
  const chime=!still&&['walk','sniff','idle'].includes(action)&&Decor().chimeLook(s,a);
- const listen=chime?Math.sin(Math.PI*clamp((t-chime.tick)/1.8))*.12*Math.sign(chime.x-a.x)*a.heading:0;
+ const listen=chime?Math.sin(Math.PI*clamp((t-chime.tick)/1.8))*.12*Math.sign(chime.x-a.x)*heading:0;
  const glance=(looking&&!still?Math.sin(age*Math.PI)*.06:0)+listen;
- return {x:q.x,y:q.y,heading:a.heading,frame,rub,hop,sleep,stretch,breathing,sip,chew,glance,
+ return {x:q.x,y:q.y,heading,frame,rub,hop,sleep,stretch,breathing,sip,chew,glance,
   bob:action==='walk'&&!still?Math.abs(beat)*.044:0,alpha:clamp((t-a.at+1)/2)};
 }
 const frozen=(s,a)=>a.freeze>s.worldTick||s.weather.wind>=STICK.WIND;

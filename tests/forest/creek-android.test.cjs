@@ -1047,3 +1047,19 @@ test('1.3.183 a friend on the only stepping stones answers "no way across" at on
  assert.equal(p.walkPlan.pts.length,0);
  assert.equal(p.walkPlan.floodBlocked,undefined);
 });
+
+test('1.3.216 minnows face the way they swim while slipping into and out of the water weeds',()=>{
+ const s=localFriends(false),visual={};
+ let moving=0,backwards=0,last=null;
+ for(let t=0;t<44*20;t++){
+  if(t&&t%20===0)s.worldTick++;
+  const fish=Creek.frame(s,F.Environment.calendar(s),(t%20)/20,visual).neighbors.filter(p=>p.id==='creek-minnow');
+  if(last&&last.length===fish.length)fish.forEach((q,i)=>{
+   const vx=(q.x-last[i].x)*360*20;
+   if(Math.abs(vx)>3){moving++;if(Math.sign(vx)!==q.face)backwards++;}
+  });
+  last=fish;
+ }
+ assert.ok(moving>600,'the school has to travel for this check to mean anything');
+ assert.ok(backwards<moving*.05,`minnows swam tail-first for ${backwards} of ${moving} moving frames`);
+});

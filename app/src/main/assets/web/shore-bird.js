@@ -116,9 +116,11 @@ function bathPose(elapsed,rest,point,reduced){
  const flap=wet&&BATH_BEATS.some(hit=>Math.abs(elapsed-hit)<.24);
  const shake=elapsed>=9.30&&elapsed<9.67?Math.sin((elapsed-9.30)*41)*.065:0;
  const tap=BATH_BEATS.findIndex(hit=>elapsed>=hit&&elapsed<hit+.40);
+ const hop=enter>0&&enter<1||leave>0&&leave<1;
  return {...rest,x:rest.x+(point.x-rest.x)*shallow,y:rest.y+(point.y-rest.y)*shallow,
-  cell:reduced?(wet?6:0):flap?4+Math.floor(elapsed*13)%2:wet?6:0,
-  lift:reduced?0:3.6*(Math.sin(Math.PI*enter)+Math.sin(Math.PI*leave)),
+  // 물로 들고 날 때는 선 칸으로 미끄러지지 않고 날갯짓하며 폴짝 건너간다.
+  cell:reduced?(wet?6:0):flap||hop?4+Math.floor(elapsed*13)%2:wet?6:0,
+  lift:reduced?0:7*(Math.sin(Math.PI*enter)+Math.sin(Math.PI*leave)),
   castShadow:!wet,tilt:reduced?0:shake,squash:wet?.79:1,
   waterDepth:wet?2.7:0,bathing:wet,waterPoint:point,rings:reduced?[]:ages,bathCall:tap};
 }
