@@ -2,6 +2,7 @@
 'use strict';
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
 const Heredity=typeof module==='object'?require('./heredity.js'):globalThis.ForestHeredity;
+const Editions=typeof module==='object'?require('./editions.js'):globalThis.ForestEditions;
 const Traits=typeof module==='object'?require('./traits.js'):globalThis.ForestTraits;
 const josa=(w,a,b)=>{const c=String(w).charCodeAt(String(w).length-1)-0xac00;return w+(c>=0&&c<11172&&c%28?a:b);};
 const ids=['ridley','bonbon','neolbi','bosong','jureong','duri','superbum','maria','dico','madi'],names=['리들리','엘리시','엘레판','베이치','코로나','윌링키','슈퍼범','마리아','디코','마디'];
@@ -376,18 +377,20 @@ function germinate(s,id,personality,event,ctx={}){
  const heredity=s.heredity??={variMiss:0};
  const born=Heredity.inherit(child.id,parent,mate,{area,tree:kind,miss:heredity.variMiss,salt,
   adapt:parent.homeArea&&parent.homeArea===area?parent.lineageAdapt??0:0});
- child.coat=born.coat;
+ child.coat=Heredity.express(born.coat,child.id,salt,born.touched);
+ const newly=Editions.birth(s,child,parent,mate,kind);
+ const discovery=newly.length?' '+newly.map(key=>Editions.catalog[key][0]).join(' · ')+' 빛깔을 발견했어요.':'';
  heredity.variMiss=born.speckle?0:Math.min(9999,heredity.variMiss+1);
  const bornAt={...(area?{area}:{}),...(kind?{tree:kind}:{}),...(mate?{mate:mate.id}:{})};
  if(Object.keys(bornAt).length)child.bornAt=bornAt;
  delete parent.sporeStored;delete parent.sporeOrigin;s.individuals.push(child);
  if(s.settings?.adoptByHand){
-  event(s,'welcome',parent.name+'의 포자에서 '+child.generation+'세 친구가 자라났어요.',{individual:child.id,arrivalWater:child.B});
+  event(s,'welcome',parent.name+'의 포자에서 '+child.generation+'세 친구가 자라났어요.'+discovery,{individual:child.id,arrivalWater:child.B});
   return child;
  }
  child.x=site.x;child.y=site.y;
  child.sprout={at:s.worldTick,...(tree?{tree:tree.id}:{})};
- event(s,'sprout',parent.name+'의 포자가 '+(tree?ctx.Trees.data(tree).name+' 밑동에서':'떨어진 자리에서')+' 싹을 틔웠어요.',
+ event(s,'sprout',parent.name+'의 포자가 '+(tree?ctx.Trees.data(tree).name+' 밑동에서':'떨어진 자리에서')+' 싹을 틔웠어요.'+discovery,
   {individual:child.id,arrivalWater:child.B,viewPoint:{x:site.x,y:site.y},...(born.speckle?{speckle:true}:{})});   // 몸 물은 이 틱에 숲에 들어온다
  return child;
 }
@@ -429,6 +432,7 @@ function independenceStep(s,Obj,event){
  }
 }
 function validateLineage(s){
+ Editions.validate(s);
  const byId=new Map(s.individuals.map(p=>[p.id,p]));
  const h=s.heredity;
  if(h!==undefined&&(!h||typeof h!=='object'||Array.isArray(h)||!Number.isSafeInteger(h.variMiss)||h.variMiss<0||h.variMiss>9999||

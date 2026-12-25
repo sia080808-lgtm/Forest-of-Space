@@ -64,7 +64,7 @@ function eyes(c,set,m,p,a,opt,t){
  for(const [x,y,w,h] of m.eyes){
   // cover the painted eye with plain body texture from the same layer, then draw the expression in the eyes' cream
   c.save();c.beginPath();c.ellipse(x+w/2,y+h/2,w/2+3,h/2+3,0,0,7);c.clip();c.drawImage(body,m.patch[0],m.patch[1],w+8,h+8,x-4,y-4,w+8,h+8);c.restore();
-  const cx=x+w/2,cy=y+h/2;c.strokeStyle='#f5eadb';c.fillStyle='#f5eadb';c.lineWidth=h*.95;c.beginPath();
+  const cx=x+w/2,cy=y+h/2;c.strokeStyle=c.fillStyle=a.coatInk||'#f5eadb';c.lineWidth=h*.95;c.beginPath();
   if(e==='sleepy'){c.lineWidth=3.2;c.moveTo(cx-w*.42,cy-1);c.quadraticCurveTo(cx,cy+5,cx+w*.42,cy-1);}
   else if(e==='happy'){c.lineWidth=4.2;c.moveTo(cx-w*.4,cy+3);c.quadraticCurveTo(cx,cy-7,cx+w*.4,cy+3);}
   else if(e==='sad'){c.lineWidth=h*.8;c.moveTo(cx-w*.38,cy-2);c.lineTo(cx+w*.38,cy+2);}

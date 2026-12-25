@@ -15,7 +15,7 @@
     if (!assets.madiCore || !assets.madiEyes || !assets.madiLeaf || !assets.madiFoot || !assets.madiArm) return null;
     let art = mapped.get(assets);
     if (!art) {
-      art = {core:assets.madiCore,eyes:assets.madiEyes,leaf:assets.madiLeaf,foot:assets.madiFoot,
+      art = {ink:assets.coatInk,core:assets.madiCore,eyes:assets.madiEyes,leaf:assets.madiLeaf,foot:assets.madiFoot,
         arm:assets.madiArm,stone:assets.madiStone,backSeat:assets.madiBackSeat,tucked:assets.madiTucked};
       mapped.set(assets,art);
     }
@@ -227,7 +227,7 @@
     const eyes = layers.eyes;
     if(pose.warmSmile){
       const y=mix(-4.8,eyes.y,reveal);
-      ctx.strokeStyle='#f3e8ce';ctx.lineWidth=.68;ctx.lineCap='round';
+      ctx.strokeStyle=art.ink||'#f3e8ce';ctx.lineWidth=.68;ctx.lineCap='round';
       for(const side of [-1,1]){
         const x=eyes.x+(pose.gaze??0)+side*2.55;
         ctx.beginPath();ctx.moveTo(x-.87,y);ctx.quadraticCurveTo(x,y-1.25,x+.87,y);ctx.stroke();

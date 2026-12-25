@@ -15,8 +15,12 @@ function canFit(p,q,guest){const g=geometry(p),half=12*growth(guest)/360,height=
 function barrier(p){const g=geometry(p);return {id:'canopy:'+p.id,x:g.cx,y:p.y-100*g.k/1.6,rx:60*g.k,ry:24*g.k/1.6};}
 
 const snowFrames=new WeakMap();
-function front(c,im,open,state,snow=0){
+function front(c,im,open,state,snow=0,coatCanopy){
  const i=Math.round(Math.max(0,Math.min(1,open))*20),r=[i%7*670,Math.floor(i/7)*450,670,450];
+ if(coatCanopy){
+  const tile=coatCanopy(im,i,r);
+  Leaf.draw(c,tile,'neolbiOpen',state,0,0,335,225,snow);return;
+ }
  if(!state&&!(snow>0)){c.drawImage(im,...r,0,0,335,225);return;}
  const E=typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
  let leaf=state?Leaf.texture(im,'neolbiOpen',state,r):null;
@@ -42,12 +46,12 @@ function drawLocal(c,a,opt={}){
  c.drawImage(a.neolbiBody,0,0,255,208);
  const blink=!opt.reduced&&t%4.7<.12;
  if(p.eyes==='neutral'&&!blink&&p.look===0)c.drawImage(a.neolbiEyes,0,0,255,208);
- else {c.save();c.strokeStyle='#f5ecd6';c.lineWidth=4;c.lineCap='round';
+ else {c.save();c.strokeStyle=a.coatInk||'#f5ecd6';c.lineWidth=4;c.lineCap='round';
  for(const x of [124,157]){c.beginPath();if(p.eyes==='sleepy'||blink){c.moveTo(x-4,124);c.quadraticCurveTo(x,128,x+4,124);}else if(p.eyes==='happy'){c.moveTo(x-4,125);c.quadraticCurveTo(x,119,x+4,125);}else if(p.eyes==='sad'){c.moveTo(x-4,125);c.lineTo(x+3,126);}else {c.moveTo(x+2+p.look,p.eyes==='focused'?121:p.eyes==='surprised'?115:117);c.lineTo(x-1+p.look,p.eyes==='surprised'?132:130);}c.stroke();}c.restore();}
  opt.cover?.();
  c.save();c.filter=leafFilter;c.translate(90,85);c.rotate(p.front+leafTilt);c.translate(-90,-85);
  const deferred=p.open>0&&opt.deferFront&&typeof opt.onHood==='function'&&opt.onHood(c.getTransform());
- if(!deferred){if(p.open>0)front(c,p.rain?a.neolbiRainCanopy:a.neolbiCanopy,p.open,opt.leafState,opt.snow);else Leaf.draw(c,a.neolbiFront,'neolbiFront',opt.leafState,0,0,255,208,opt.snow);surface(c,p.open,opt.wetFilm||0,t,opt.rain,opt.reduced);}
+ if(!deferred){if(p.open>0)front(c,p.rain?a.neolbiRainCanopy:a.neolbiCanopy,p.open,opt.leafState,opt.snow,a.coatCanopy);else Leaf.draw(c,a.neolbiFront,'neolbiFront',opt.leafState,0,0,255,208,opt.snow);surface(c,p.open,opt.wetFilm||0,t,opt.rain,opt.reduced);}
  if(p.prop&&opt.hasProp&&a.terrain)c.drawImage(a.terrain,733,689,132,68,40,122,35,18);
  c.restore();spore?.('bud');c.restore();return p;
 }
