@@ -127,8 +127,8 @@ SPEC = {
         grow=[P((160, 90), (186, 90), (186, 140), (160, 140))]),
    dict(name='frontR', blade=3, seeds=[[(310, 200), (270, 150), (210, 115), (182, 105)], [(290, 215), (275, 190)]], under=0),
   ]),
- 'madi': dict(file='09-madi', behind=['rear'], feet=[], floor=388,
-  hidden=[E(280, 345, 140, 80)],
+ 'madi': dict(file='09-madi', behind=['rear'], blunt=31, feet=[], floor=388,
+  hidden=[E(280, 345, 140, 80), E(278, 372, 172, 62)],
   leaves=[
    # The dome is a whole dome: its lower half is hidden behind the front leaf and rounds off there.
    dict(name='rear', blade=0, seeds=[], under=120, fringe=4,
@@ -403,12 +403,19 @@ def build(sp, review=None):
     trunk_want &= solid
     trunk_want = cv2.morphologyEx(trunk_want.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) > 0
     # the margin is a rounded mass: no corner of a given polygon, no tail along a leaf's edge
-    trunk_want = cv2.morphologyEx(trunk_want.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (4 * mr + 1, 4 * mr + 1))) > 0
+    # A body that stands on the lower edge of the painting goes on below it: rounding must not take its base corners.
+    pad = 2 * mr + 2
+    tw = cv2.copyMakeBorder(trunk_want.astype(np.uint8), 0, pad, 0, 0, cv2.BORDER_REPLICATE)
+    trunk_want = cv2.morphologyEx(tw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (4 * mr + 1, 4 * mr + 1)))[:trunk_want.shape[0]] > 0
     trunk_want |= trunk_seen
+    if cfg.get('blunt'):
+        # thin points of body left showing between leaves are not part of the body's shape
+        kb = cfg['blunt']
+        trunk_want = cv2.morphologyEx(trunk_want.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kb, kb))) > 0
     # paint right at a leaf's edge is a blend of both; the trunk does not keep it
     own = trunk_seen & ~face_wide & ~(cv2.dilate(leafy.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
     trunk_rgb = restore(rgb, own, trunk_want, seed)
-    ta = np.where(trunk_seen, alpha, 0)
+    ta = np.where(trunk_seen & trunk_want, alpha, 0)
     grown = trunk_want & ~trunk_seen
     ta = np.maximum(ta, feather(trunk_want, 1.1) * grown * np.minimum(1, alpha * 1.2))
     tiles.append(('torso', 'skin', trunk_rgb, ta))
