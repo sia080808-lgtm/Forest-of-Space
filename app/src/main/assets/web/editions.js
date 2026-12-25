@@ -83,7 +83,14 @@ function validate(s){
 // Spores ripen in daylight. Remember exposure on the actual mature tree, never
 // the preview clock, a tree in storage or a different tree on the same map.
 function rememberWeather(s,Trees,World){
- if(!s.world?.trees?.length||s.previewTime||s.weather.transition>0)return;
+ if(!s.world?.trees?.length||s.previewTime)return;
+ // The admin clock can rewind even during a weather transition. Invalidate
+ // only the exposures in the abandoned future, including on stored trees.
+ for(const t of s.world.trees){
+  const log=t.coatWeather;
+  if(log)for(const key in log)if(log[key]>s.worldTick)delete log[key];
+ }
+ if(s.weather.transition>0)return;
  const kind=s.weather.kind,time=Env.timeKey(s);
  const moon=kind==='sun'&&(time==='night'||time==='deep');
  if(!moon&&kind!=='rain'&&kind!=='snow')return;

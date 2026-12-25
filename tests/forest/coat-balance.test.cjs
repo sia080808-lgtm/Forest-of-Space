@@ -134,3 +134,10 @@ test('new gardens roll a single permanent starter and ignore extra wardrobe hist
  }
  a.deepEqual(combos,new Set(['mid-grass','pale-deep','brown-red']));
 });
+test('rewind during a weather change drops future observations only, even in storage',()=>{
+ const t={seasonMemory:'autumn',coatWeather:{rain:100,moon:900,north:930}},stored={...t,stored:true,coatWeather:{snow:700}};
+ const s={worldTick:120,world:{trees:[t,stored]},weather:{transition:2}};
+ E.rememberWeather(s,F.Trees,F.World);
+ a.deepEqual(t.coatWeather,{rain:100});a.deepEqual(stored.coatWeather,{});
+ a.equal(t.seasonMemory,'autumn');a.equal(stored.seasonMemory,'autumn');
+});
