@@ -325,6 +325,17 @@ function lizard(visit,time,still){
   low:returning?.88:1,phase:returning?'retreat':peeking?'peek':walking?'walk':'bask'};
 }
 
+// 톡 치면 돌틈으로 내뺀다. 방문 기억은 장면이 들고 있는 것이라 저장에는 남지 않는다.
+function startle(visit,time){
+ if(visit.site.wall){
+  const {phase}=visit.action;
+  if(phase==='retreat'||phase==='hide')return;
+  if(phase==='peek'){wallAction(visit,'hide',time,WALL_DEN,WALL_DEN,1);delete visit.quietSince;return;}
+  const place=wallPosition(visit.action,time);
+  wallAction(visit,'retreat',time,place,WALL_DEN,Math.max(.8,Math.abs(place-WALL_DEN)*.35));
+ }else if(visit.alert===undefined&&time<visit.start+RETREAT_AT)visit.alert=Math.max(time,visit.start+1.2);
+}
+
 function paintLizard(c,atlas,rig,pose,w,h){
  const width=.112*w,scale=width/rig.width;
  c.save();
@@ -351,5 +362,5 @@ function paintLizard(c,atlas,rig,pose,w,h){
  c.restore();
 }
 
-return {update,birds,gust,paint,lizardSites,updateLizard,lizard,paintLizard,CATALOG};
+return {update,birds,gust,paint,lizardSites,updateLizard,lizard,startle,paintLizard,CATALOG};
 });
