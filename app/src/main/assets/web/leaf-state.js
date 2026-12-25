@@ -1,6 +1,10 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestLeafState=api;})(globalThis,function(){
 'use strict';
 const V=()=>typeof module==='object'?require('./vitals.js'):globalThis.ForestVitals;
+// Young friends: a layer is keyed 'bud:<species>:<layer>'. Its tear and patch were placed on the painting by
+// tools/rig-young.py; the rich tint is shared.
+const Young=()=>typeof module==='object'?require('./young-rig-data.js'):globalThis.ForestYoungData;
+const budTorn=key=>{if(!key.startsWith('bud:'))return;const [,sp,layer]=key.split(':');return Young()?.[sp]?.torn?.[layer];};
 const DRY=1,PALE=2,TORN=4,RICH=8,WET=16;
 // Presentation-only bits. Keep flags() stable for care, Dico and save migration.
 const WATER_DANGER=32,FOOD_DANGER=64,MENDING=128;
@@ -154,6 +158,7 @@ const dicoInk=(u,v)=>{
 };
 const olive=(r,g,b)=>smooth((g-b-38)/12)*smooth((g-87)/26);
 const richPigment={
+ bud:[[.24,.20,.36],(u,v)=>.32+.68*smooth(1-v)],
  ridley:[[.23,.08,.18],(u,v)=>smooth((.39-v)/.16)],
  ellisiiFronds: [[.29,.27,.39],ellisiiInk],
  ellisiiFrondLeft: [[.29,.27,.39],ellisiiInk],
@@ -585,7 +590,7 @@ function joinBrow(c,w,h){
 }
 function texture(src,key,state,rect){
  if(unchangedWhenTorn.has(key))state&=~TORN;
- if(!curlShapes[key]&&!upturnedEdges[key]&&!tintedRearTips[key]&&!richPigment[key])state&=~RICH;
+ if(!curlShapes[key]&&!upturnedEdges[key]&&!tintedRearTips[key]&&!richPigment[key]&&!key.startsWith('bud:'))state&=~RICH;
  if(!(state&(DRY|WET)))state&=~WATER_DANGER;
  if(!(state&(RICH|PALE)))state&=~FOOD_DANGER;
  if(!(state&TORN))state&=~MENDING;
@@ -612,7 +617,8 @@ function texture(src,key,state,rect){
  }
  const leaf=apart||state&PALE?layerPixels(canvas,full,!!(state&PALE),apart,dry?shape.topLeaf:0,wetCrown,paleBase,original):canvas;
  let points=null;
- if(state&RICH&&richPigment[key])tintFronds(leaf,richPigment[key],state&FOOD_DANGER);
+ const rich=richPigment[key]||(key.startsWith('bud:')?richPigment.bud:null);
+ if(state&RICH&&rich)tintFronds(leaf,rich,state&FOOD_DANGER);
  // Only tint isolated foliage. Keep the painted body and the water in the
  // Superbum basin intact. The cached texture follows each moving frond.
  if(state&(DRY|WET)&&!key.endsWith('Back')&&(!key.startsWith('madi')||key==='madiLeaf')){
@@ -620,7 +626,8 @@ function texture(src,key,state,rect){
  }
  if(state&(PALE|RICH|DRY|WET))detail(leaf,key,state,artHeight);
  if(state&TORN){
-  if(damageArt[key])points=paintDamage(leaf,damageArt[key],artHeight,state&MENDING);
+  const torn=damageArt[key]||budTorn(key);
+  if(torn)points=paintDamage(leaf,torn,artHeight,state&MENDING);
   else if(madiDamage[leafKey]){
    const art=madiDamage[leafKey];
    points=tear(leaf,...art.edge);

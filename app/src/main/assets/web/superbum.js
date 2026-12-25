@@ -144,9 +144,15 @@ function water(c,M,set,p,t,opt){
  if(p.shimmer&&!opt.reduced){c.globalAlpha=.35+.2*Math.sin(t*2.1);c.strokeStyle='#ffffff';c.lineWidth=2;c.lineCap='round';const x=200+Math.sin(t*.8)*26;c.beginPath();c.moveTo(x-18,148);c.quadraticCurveTo(x,145,x+18,148);c.stroke();}
  c.globalAlpha=1;
  if(p.drips>0&&!opt.reduced)for(let i=0;i<2;i++){const ph=(t*(.7+i*.23)+i*.5)%1;if((Math.floor(t*(.7+i*.23)+i*.5)*7919+i*31)%10/10>p.drips)continue;const [rx,ry]=m.rim[i];c.fillStyle='rgba(176,220,214,'+(.85*(1-ph))+')';c.beginPath();c.ellipse(rx,ry+ph*70,2.6,3.8,0,0,7);c.fill();}
- if(p.pour>.02){const side=(opt.side||1)>0?1:0,[rx,ry]=m.rim[side],g=c.createLinearGradient(rx,ry,rx,ry+120);g.addColorStop(0,'rgba(176,220,214,.9)');g.addColorStop(1,'rgba(176,220,214,0)');c.strokeStyle=g;c.lineWidth=5*p.pour;c.lineCap='round';c.beginPath();c.moveTo(rx,ry);c.quadraticCurveTo(rx+(side?14:-14),ry+40,rx+(side?18:-18),ry+120);c.stroke();
-  if(!opt.reduced){c.fillStyle='rgba(176,220,214,.8)';for(let i=0;i<3;i++){const ph=(t*1.6+i/3)%1;c.beginPath();c.ellipse(rx+(side?18:-18)+Math.sin(i*2)*4,ry+120+ph*30,2,3,0,0,7);c.fill();}}}
+ if(p.pour>.02){
+  const side=(opt.side||1)>0?1:0;
+  stream(c,...m.rim[side],side,p.pour,t,opt.reduced);
+ }
  c.restore();
+}
+function stream(c,rx,ry,side,pour,t,reduced){
+ const g=c.createLinearGradient(rx,ry,rx,ry+120);g.addColorStop(0,'rgba(176,220,214,.9)');g.addColorStop(1,'rgba(176,220,214,0)');c.strokeStyle=g;c.lineWidth=5*pour;c.lineCap='round';c.beginPath();c.moveTo(rx,ry);c.quadraticCurveTo(rx+(side?14:-14),ry+40,rx+(side?18:-18),ry+120);c.stroke();
+  if(!reduced){c.fillStyle='rgba(176,220,214,.8)';for(let i=0;i<3;i++){const ph=(t*1.6+i/3)%1;c.beginPath();c.ellipse(rx+(side?18:-18)+Math.sin(i*2)*4,ry+120+ph*30,2,3,0,0,7);c.fill();}}
 }
 // drawLocal: origin = the feet's ground centre, units = layer px
 function drawLocal(c,a,opt={}){
@@ -188,5 +194,5 @@ function drawLocal(c,a,opt={}){
 let buffer=null;function layerBuffer(){if(!buffer){buffer=typeof document!=='undefined'?document.createElement('canvas'):require('@napi-rs/canvas').createCanvas(480,540);buffer.width=480;buffer.height=540;}return buffer;}
 // draw in the common 1254-px rig frame (feet at 627,1065.9), the same frame every friend uses
 function draw(c,a,opt={}){c.save();c.translate(627,1065.9);c.scale(K,K);drawLocal(c,a,opt);c.restore();}
-return {SIZE,K,HUDDLE,files,META,LAYERS,WET_ON,WET_FULL,pose,wetness,draw,drawLocal};
+return {SIZE,K,HUDDLE,files,META,LAYERS,WET_ON,WET_FULL,pose,stream,wetness,draw,drawLocal};
 });

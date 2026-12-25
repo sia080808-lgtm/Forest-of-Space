@@ -68,7 +68,7 @@ const portrait=id=>id==='madi'?'assets/forest/species/madi/portrait.png':id==='d
 const coatPortraits=new Map(),portraitQueue=[];
 let portraitTimer=0;
 const PORTRAIT_RIG={neolbi:.165,superbum:.185,maria:.193,dico:.195,duri:.19,madi:.205,bonbon:.25};
-function portraitKey(p){const c=p.coat;return [p.species,p.birthEdition||'',c.body,c.leaf[0],c.tip||'',c.vari||'',p.visualStage<2,(p.blades||[]).join('.'),p.patternSeed??''].join('|');}
+function portraitKey(p){const c=p.coat;return [p.species,p.birthEdition||'',c.body,c.leaf[0],c.tip||'',c.vari||'',Math.min(2,p.visualStage??2),(p.blades||[]).join('.'),p.patternSeed??''].join('|');}
 // 종 초상마다 그림이 차지하는 자리가 다르다(솜털이는 가운데 작게, 니들은 가득). 모색 초상도 그 자리에 맞춰 넣는다.
 const portraitFrames=new Map();
 function portraitFrame(species){
@@ -90,11 +90,11 @@ function portraitFrame(species){
 }
 function drawPortrait(p,frame){
  const view=window.ForestCoatArt.forPet(scene.assets,p,true);
- if(view===scene.assets)return null;
+ if(view===scene.assets&&!(p.visualStage<2))return null;
  const young=p.visualStage<2,S=480,work=document.createElement('canvas');work.width=work.height=S;
  const c=work.getContext('2d',{willReadFrequently:true}),k=(young ? .75 : 1)*(PORTRAIT_RIG[p.species]||.212)*1.25;
  c.translate(S/2,S*.88);c.scale(k,k);c.translate(-627,-1065.9);
- window.ForestRig.draw(c,view,{species:p.species,young,kind:'idle',phase:0,reduced:true,expression:'neutral',leafState:0,seed:0});
+ window.ForestRig.draw(c,view,{species:p.species,young,stage:p.visualStage,kind:'idle',phase:0,reduced:true,expression:'neutral',leafState:0,seed:0});
  // 그려진 부분만 잘라 발을 아래에 맞춘다. 같은 그림이면 다시 바꾸지 않게 합도 센다.
  const d=c.getImageData(0,0,S,S).data;let x0=S,y0=S,x1=-1,y1=-1,sum=0;
  for(let y=0,i=3;y<S;y++)for(let x=0;x<S;x++,i+=4)if(d[i]>12){
@@ -134,7 +134,7 @@ function runPortraits(){
 }
 function petPortrait(p){
  const base=portrait(p.species),H=window.ForestHeredity;
- if(!p.coat||!H?.valid(p.coat)||H.plain(p)||!window.ForestCoatArt||!window.ForestRig||!scene?.ready)return base;
+ if(!p.coat||!H?.valid(p.coat)||H.plain(p)&&!(p.visualStage<2)||!window.ForestCoatArt||!window.ForestRig||!scene?.ready)return base;
  const key=portraitKey(p);let hit=coatPortraits.get(p.id);
  if(hit?.key!==key){
   if(hit?.url){const old=hit.url;setTimeout(()=>URL.revokeObjectURL(old),5000);}
@@ -1528,6 +1528,17 @@ function dexPortrait(id,known){
  const src=portrait(id);
  return '<span class="dex-art'+(known?'':' silhouette')+'"><img src="'+src+'" data-fit="'+src+'" alt=""></span>';
 }
+const youngGuides=new Map();
+function guideArt(id,known){
+ const adult=dexPortrait(id,known);
+ if(!known||!scene?.ready||!window.ForestRig||!window.ForestCoatArt)return adult;
+ if(!youngGuides.has(id)){
+  const made=drawPortrait({species:id,id:'guide-'+id,visualStage:0});
+  if(!made)return adult;
+  youngGuides.set(id,made.canvas.toDataURL());
+ }
+ return '<span class="guide-stages"><span><img alt="" src="'+youngGuides.get(id)+'">어린 모습</span><span>'+adult+'자란 모습</span></span>';
+}
 function dexSpecies(){
  return F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id)||state.individuals.some(p=>p.species===id));
 }
@@ -1766,7 +1777,7 @@ function showSpeciesGuide(id){
  const body=document.createElement('div');
  body.className='guide-scroll';
  const about=skillPanel(id)+guideTraits(id)+coatBook(own);
- body.innerHTML='<div class="guide-profile">'+dexPortrait(id,known)+'<div><strong>'+escape(species[3])+'</strong><em>'+escape(species[2])+'</em></div></div>'+
+ body.innerHTML='<div class="guide-profile">'+guideArt(id,known)+'<div><strong>'+escape(species[3])+'</strong><em>'+escape(species[2])+'</em></div></div>'+
   '<div class="dex-summary"><p>'+escape(clue)+'</p></div>'+
   (checks?'<ul class="dex-checks">'+checks+'</ul>':'')+
   (known?about:'<details class="guide-more"><summary>종과 습성 자세히 보기</summary><p>'+escape(F.Recruitment.goal(state,id))+'</p>'+about+'</details>');
