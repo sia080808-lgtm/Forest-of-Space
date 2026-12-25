@@ -62,9 +62,36 @@ function pattern(id){
  return mask;
 }
 const rear=['ridley','bonbon','neolbi','bosong','jureong','duri','superbum'];
-const tips={willinckiiBack:[.48,.11],madiBackSeat:[.24,.12],rigLeaves:[.36,.08],ellisiiLeaf:[.22,.2],neolbiRear:[.62,.13],species_bosong:[.56,.09],
- species_jureong:[.39,.09],willinckiiFronds:[.58,.12],maria:[.48,.1],dico:[.33,.08],dicoYoung:[.33,.08],
- madiCore:[.73,.13],madiTucked:[.7,.13]};
+// Where the birth tree tints the new shoot. One leaf per species, at every fork of
+// that leaf: [tip x, tip y, x and y where the tint ends, half width], in fractions of
+// the source image (half width of its width). Shelf backs share one atlas, so theirs
+// are keyed by species and counted inside the 160 px tile.
+const GOLD='gold';   // Willinckii's curls carry their own yellow ends
+const tips={
+ rigLeaves:[[.222,.245,.335,.285,.062],[.370,.140,.385,.262,.066],[.562,.212,.462,.285,.060]],
+ ellisiiFronds:[[.945,.262,.765,.375,.13]],ellisiiFrondRight:[[.945,.262,.765,.375,.13]],
+ neolbiRear:[[.060,.470,.215,.300,.085]],
+ species_bosong:[[.800,.028,.765,.135,.034],[.880,.040,.800,.125,.034]],
+ species_jureong:[[.985,.398,.930,.285,.032]],
+ willinckiiFronds:GOLD,willinckiiCurl:GOLD,willinckiiBack:GOLD,
+ superbum_dry_crown:[[.285,.050,.300,.185,.088],[.005,.365,.140,.395,.095],[.100,.165,.200,.240,.066],[.440,.125,.405,.215,.052]],
+ superbum_wet_crown:[[.265,.060,.285,.185,.080],[.030,.330,.135,.360,.080],[.110,.170,.205,.240,.060],[.418,.140,.385,.220,.044]],
+ maria:[[.022,.840,.140,.690,.045],[.110,.975,.185,.760,.055],[.240,.950,.225,.770,.040]],
+ dico:[[.405,.000,.320,.215,.17]],dicoYoung:[[.620,.000,.500,.215,.30]],
+ madiCore:[[.810,.040,.725,.150,.048],[.875,.110,.770,.150,.030]],
+ madiTucked:[[.745,.080,.655,.215,.045],[.795,.190,.715,.225,.024]],
+ madiBackSeat:[[.160,.010,.275,.160,.075],[.120,.170,.235,.205,.036]]
+};
+const backTips={
+ ridley:[[.350,.675,.445,.720,.040],[.430,.620,.450,.712,.040],[.530,.655,.490,.706,.032]],
+ bonbon:[[.695,.610,.605,.660,.055]],neolbi:[[.175,.650,.275,.560,.038]],
+ bosong:[[.530,.550,.515,.612,.022],[.605,.575,.530,.630,.022]],
+ jureong:[[.790,.970,.745,.860,.040]],
+ superbum:[[.285,.245,.305,.350,.080],[.065,.500,.195,.520,.085],[.155,.350,.250,.400,.058],[.465,.310,.430,.385,.044]],
+ maria:[[.235,.955,.325,.855,.032],[.320,.995,.350,.890,.034]],
+ dico:[[.505,.590,.515,.690,.075]],dicoYoung:[[.525,.590,.505,.690,.090]]
+};
+const tipSpots=(name,role,paint)=>role==='back'?backTips[paint.young?'dicoYoung':paint.species]:tips[name];
 const brows={cream:'#493a32',pale:'#303b27',porcelain:'#453e3c',peach:'#603530',ebony:'#f8e9cd'};
 const skinCenter={ridley:87,bonbon:94,neolbi:82,bosong:83,jureong:82,duri:87,superbum:100,maria:95,dico:83,madi:87};
 const leafCenter={ridley:175,bonbon:156,neolbi:178,bosong:132,jureong:154,duri:145,superbum:160,maria:153,dico:140,madi:146};
@@ -476,12 +503,26 @@ function bake(src,name,role,paint,tile){
  if(role==='ink'){c.globalCompositeOperation='source-in';c.fillStyle=paint.ink;c.fillRect(0,0,w,h);return im;}
  const frame=c.getImageData(0,0,w,h),d=frame.data;
  const atlas=role==='atlas',back=role==='back',core=role==='core',mixed=role==='mixed'||back;
- const wet=name==='superbum_wet_crown',crown=name.endsWith('_crown');
+ const wet=name==='superbum_wet_crown';
  const index=back?(name==='shelfBacks'?rear.indexOf(sp):sp==='maria'?2:paint.young?1:0):0;
  const x0=back?index%4*160:0,y0=back?Math.floor(index/4)*160:0;
  const endX=back?x0+160:w,endY=back?y0+160:h;
  const leafOnly=role==='leaf';
- const main=tip&&(tips[name]||crown&&[.35,.08]||back&&[.55,.16]);
+ const shoot=tip&&tipSpots(name,role,paint),size=back?[160,160]:[w,h];
+ const strokes=Array.isArray(shoot)&&shoot.map(([a,b,m,n,r])=>{
+  const dx=(m-a)*size[0],dy=(n-b)*size[1],length=Math.hypot(dx,dy);
+  return {x:x0+a*size[0],y:y0+b*size[1],dx:dx/length,dy:dy/length,length,half:r*size[0]};
+ });
+ function shootAt(x,y,r,g,b){
+  if(!strokes)return smooth((r-g-10)/28)*smooth((r-b-66)/34);
+  let best=0;
+  for(const q of strokes){
+   const a=x-q.x,c=y-q.y,side=Math.abs(c*q.dx-a*q.dy),along=a*q.dx+c*q.dy;
+   // Beyond the end is another leaf, so stop just past it.
+   if(side<1.25*q.half&&along>-q.half)best=Math.max(best,smooth(1.28*(1-along/q.length))*smooth(5-4*side/q.half));
+  }
+  return best;
+ }
  let left=w,right=0,top=h,bottom=0;
  // Bounds include transparent atlas padding only where two pieces share
  // an anchor (Ellisii's separating fronds).
@@ -589,7 +630,7 @@ function bake(src,name,role,paint,tile){
    }
   }
   const blot=spots&&leaf?spots[Math.floor(clamp(v)*159)*160+Math.floor(clamp(u)*159)]/255:0;
-  const flush=main&&leaf?smooth(1-((u-main[0])/.193)**2-((v-main[1])/.195)**2):0;
+  const flush=shoot&&leaf?shootAt(x,y,r,g,b):0;
   for(let k=0;k<3;k++){
    const old=d[i+k];
    let dye=old;
@@ -999,7 +1040,7 @@ function forPet(assets,p,live=false){
   blades,phase:H.roll(seed,'pattern')*6.28,skin:body!=='mid'?rgb(H.BODY_CHIP[body]):null,eye:ink&&rgb(ink),
   tones:color===H.native(sp)?null:[rgb(tone[0]),rgb(H.LEAF_CHIP[color]),rgb(tone[1])],
   tip:tip&&rgb(H.TIP_CHIP[tip]),spots:individual&&pattern(individual)};
- const view=Object.create(assets),changeLeaf=edition||paint.tones||tip||individual;
+ const view=Object.create(assets),changeLeaf=edition||paint.tones||individual;
  view.coatInk=ink;view.coatTrouble=null;
  if(sp==='bonbon'||sp==='ridley')Object.defineProperty(view,'coatShadow',{get(){
   try{return sp==='bonbon'?contact(assets.ellisiiLeaf,assets.ellisiiBody):contact(assets.rigLeaves,assets.rigBody);}
@@ -1008,7 +1049,7 @@ function forPet(assets,p,live=false){
  const entries={...layers[sp]};
  if(sp!=='duri'&&sp!=='madi')entries[sp==='maria'||sp==='dico'?'shelfDicoMariaBacks':'shelfBacks']='back';
  for(const [name,role] of Object.entries(entries)){
-  if(role==='skin'&&!paint.skin||role==='face'&&!paint.skin||role==='leaf'&&!changeLeaf||role==='ink'&&!ink)continue;
+  if(role==='skin'&&!paint.skin||role==='face'&&!paint.skin||role==='leaf'&&!changeLeaf&&!(tip&&tipSpots(name,role,paint))||role==='ink'&&!ink)continue;
   // Lazy so wet/dry sets, uncommon poses and rear views cost nothing until seen.
   let source,painted,pending,sync=false,failures=0,wait=0;
   Object.defineProperty(view,name,{get(){
