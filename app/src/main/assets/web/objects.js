@@ -1140,7 +1140,7 @@ function lifeArea(s,point){
 const ADAPT_MAX=2,HOME_MIN=300;
 function settleHome(s,p,area){
  if(p.homeArea===area)return;
- const parent=p.parentId?s.individuals.find(q=>q.id===p.parentId):null;
+ const parent=p.parentId?s.individuals.find(q=>q.id===p.parentId)??s.departed?.find(q=>q.id===p.parentId):null;
  p.homeArea=area;
  if(!parent){p.lineageAdapt=0;return;}
  const base=p.lineageAdapt??parent.lineageAdapt??0;

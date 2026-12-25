@@ -18,6 +18,12 @@ const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>(x=clamp(x))*x*(3-2*x);
 // 1.1.6: a gently swaying side leaf (standing, resting: small angle and lift) is drawn from a small cache of bent leaves
 // baked once per pose step (angle and lift rounded to BAKE_STEP, resolution to the screen scale), instead of 60-odd clipped
 // strips every frame; bigger swings (walking, playing, startle) are still bent live. The cache keeps the newest BAKE_MAX.
+// Bends from different painted leaves must not share the same pose entry.
+const bladeIds=new WeakMap();let nextBlade=1;
+function bladeId(im){
+ if(!bladeIds.has(im))bladeIds.set(im,nextBlade++);
+ return bladeIds.get(im);
+}
 const BAKE_STEP=.003,BAKE_SMALL=.035,BAKE_MAX=48,bakes=new Map();
 const makeCanvas=(w,h)=>{const c=typeof document!=='undefined'?document.createElement('canvas'):require('@napi-rs/canvas').createCanvas(w,h);c.width=w;c.height=h;return c;};
 const MOVING=['walk','slow','hurry','run','duck','step','avoid'];
@@ -64,7 +70,7 @@ function eyes(c,set,m,p,a,opt,t){
  for(const [x,y,w,h] of m.eyes){
   // cover the painted eye with plain body texture from the same layer, then draw the expression in the eyes' cream
   c.save();c.beginPath();c.ellipse(x+w/2,y+h/2,w/2+3,h/2+3,0,0,7);c.clip();c.drawImage(body,m.patch[0],m.patch[1],w+8,h+8,x-4,y-4,w+8,h+8);c.restore();
-  const cx=x+w/2,cy=y+h/2;c.strokeStyle='#f5eadb';c.fillStyle='#f5eadb';c.lineWidth=h*.95;c.beginPath();
+  const cx=x+w/2,cy=y+h/2;c.strokeStyle=c.fillStyle=a.coatInk||'#f5eadb';c.lineWidth=h*.95;c.beginPath();
   if(e==='sleepy'){c.lineWidth=3.2;c.moveTo(cx-w*.42,cy-1);c.quadraticCurveTo(cx,cy+5,cx+w*.42,cy-1);}
   else if(e==='happy'){c.lineWidth=4.2;c.moveTo(cx-w*.4,cy+3);c.quadraticCurveTo(cx,cy-7,cx+w*.4,cy+3);}
   else if(e==='sad'){c.lineWidth=h*.8;c.moveTo(cx-w*.38,cy-2);c.lineTo(cx+w*.38,cy+2);}
@@ -110,7 +116,7 @@ function drawSet(c,a,set,p,opt,t,part){
   if(snowy&&E)E.snow(c,im,snow,0,0,480,420);};
  const bentLive=bend;
  const bendCached=(k,py,ang,lift,snowy)=>{const im=L(k);if(!im)return;if(tipJoint(k)||Math.abs(ang)<1e-4&&Math.abs(lift)<1e-4||Math.abs(ang)>BAKE_SMALL||Math.abs(lift)>BAKE_SMALL)return bentLive(k,py,ang,lift,snowy);
-  const T=c.getTransform(),scale=Math.min(1,Math.ceil(Math.hypot(T.a,T.b)*1.25*4)/4)||1,qa=Math.round(ang/BAKE_STEP)*BAKE_STEP,ql=Math.round(lift/BAKE_STEP)*BAKE_STEP,key=set+k+'|'+(opt.leafState||0)+'|'+qa.toFixed(3)+'|'+ql.toFixed(3)+'|'+scale;
+  const T=c.getTransform(),scale=Math.min(1,Math.ceil(Math.hypot(T.a,T.b)*1.25*4)/4)||1,qa=Math.round(ang/BAKE_STEP)*BAKE_STEP,ql=Math.round(lift/BAKE_STEP)*BAKE_STEP,key=bladeId(im)+'|'+set+k+'|'+(opt.leafState||0)+'|'+qa.toFixed(3)+'|'+ql.toFixed(3)+'|'+scale;
   let cv=bakes.get(key);if(cv){bakes.delete(key);bakes.set(key,cv);}
   else{cv=makeCanvas(Math.ceil(560*scale),Math.ceil(460*scale));const o=cv.getContext('2d');o.scale(scale,scale);o.translate(40,20);const keep=c;c=o;try{bentLive(k,py,qa,ql,false);}finally{c=keep;}bakes.set(key,cv);if(bakes.size>BAKE_MAX)bakes.delete(bakes.keys().next().value);}
   c.drawImage(cv,-40,-20,560,460);if(snowy&&E)E.snow(c,im,snow,0,0,480,420);};
