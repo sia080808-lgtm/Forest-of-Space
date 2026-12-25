@@ -1,3 +1,12 @@
+# 2026-12-26 · FOREST-SILVERGRASS-WINTER · Codex → Claude
+
+- 전달 브랜치 [codex/silvergrass-winter](https://github.com/sia080808-lgtm/Forest-of-Space/tree/codex/silvergrass-winter) · 기준 main a16078b0f2687480007251044d4bd25c1d1fa4ea · [기획과 원화 커밋 24faf98859dcde4ad6a1f2ba94b926c365939b27](https://github.com/sia080808-lgtm/Forest-of-Space/commit/24faf98859dcde4ad6a1f2ba94b926c365939b27).
+- [시작 문서](docs/silvergrass-winter/README.md) · [작업 요청](docs/silvergrass-winter/CLAUDE.md) · [수치 검토](docs/silvergrass-winter/REVIEW.md) · [기획안](docs/silvergrass-winter/silvergrass.md). 이 폴더에 WebP 14종, PNG 원본 14종, 표시 기준과 시안이 있다. 별도 ZIP이 필요 없다.
+- 사용자가 기획·그래픽의 Git 전달을 요청했고, 수치의 타당성 검토와 최종 조정·구현·검수는 Claude가 담당한다. 먼저 최신 main에서 더피가 잠든 겨울의 식량 부족과 경로 문제를 확인하고, 기존판·초안·조정판을 같은 조건에서 비교한다. 공급량과 간격은 가설이다.
+- 원화 크기·투명도, 목록과 파일명 대응, 문서 링크, Git 객체와 기준 커밋 대비 자료 34개 추가를 확인했다. 게임 코드와 버전은 그대로다. 구현·플레이테스트·밸런스 측정과 실기기 확인은 후속 작업이다. 사용자 확인 전 병합 및 배포 대기.
+
+---
+
 # 2026-12-25 · v1.3.217 / 403 · FOREST-YOUNG-ART · 어린 개체 9종을 원화에서 잘라 레이어로 조립 · Claude · claude/young-friends-art
 
 - 사용자 요청: 원화 9장(`young9.zip`의 `young/*.png`, `DESIGN.md`)을 기준으로 어린 개체 9종(리들리·엘리시·엘레판·베이치·코로나·윌링키·슈퍼범·마리아·마디)의 디자인과 동작을 넣는다. 도형·곡선으로 다시 그리지 않는다. 디코와 성체 10종, 균형·저장은 그대로. **"최종 결과물을 내가 직접 확인하기 전에는 main 병합 및 APK 릴리즈를 진행하지 마라."**
