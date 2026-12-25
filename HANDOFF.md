@@ -15,6 +15,8 @@
 - 실제 앱(393×800 Chromium)에서 같은 저장으로 고치기 전·후·계속 실패 세 경우를 비교했다. 고친 뒤에는 성장 단계·잎색·특별한 빛깔이 바로 반영되고, 계속 실패해도 옵션을 따라 크기와 종이 바뀐다.
 - Android 실기기 미검증 — 기기의 첫 오류가 남아 있으면 미리보기 옆에 그 글이 보인다. 그 글로 다음 원인을 잡는다.
 
+**병합·릴리스**: [PR #441](https://github.com/sia080808-lgtm/Forest-of-Space/pull/441) main 병합 `93da4973bd34fee84c0fcbec3c69150869703943`(사용자 "ㄱㄱ 머지하고 APK까지"). PR 직전과 병합 직전에 원격 main은 `bec05cc` 그대로였다. head `8417159` 기준 simulation(전체 자동 검사)·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 그대로 열려 있다. main에서 분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 같다(`98843a41`). 릴리스 v1.3.206 `Forest-of-Space-1.3.206.apk` 95,016,073 bytes, SHA-256 `56ad15a1d99e0854b9abe1bb0b0818ac5487199557cd38c2e7a2dbe50e41ecf0` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), APK 안 `engine.js`의 `VERSION='1.3.206'`, `coat-art.js`의 `coatTrouble`, `forest-app.js`의 `studio-trouble`이 있고 dex에 `LambdaMetafactory` 없음. Android 실기기 미검증.
+
 ---
 
 # 2026-12-25 KST · FOREST-CHARACTER-HEREDITY-RULE · Codex · codex/character-heredity-rule
