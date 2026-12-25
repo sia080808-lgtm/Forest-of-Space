@@ -2463,13 +2463,23 @@ function sendAway(s,ids,confirmed=false){
  for(const [k,v] of Object.entries(obj.friendships||{}))if(v.ids.some(id=>leaving.has(id)))delete obj.friendships[k];
  for(const [k,v] of Object.entries(obj.meadowMeals||{}))if(v.seats.some(q=>leaving.has(q.id)))delete obj.meadowMeals[k];
  for(const q of s.individuals)if(leaving.has(q.stroll?.benchHost)){delete q.stroll;delete q.walkPlan;}
+ // 1.3.206: 남은 기록이 떠난 친구를 가리키면 저장 검사가 보내기 자체를 거절했다(산책 습관·잎 도시락·햇볕).
+ for(const q of s.individuals){
+  if(leaving.has(q.stroll?.walkMate)||leaving.has(q.stroll?.learnedFrom)){delete q.stroll;delete q.walkPlan;}
+  for(const row of q.recentWalks||[])for(const k of ['walkMate','learnedFrom'])if(leaving.has(row[k]))delete row[k];
+ }
+ for(const f of [...s.shelters.facilities,...s.shelters.stored||[]]){
+  const m=f.compostMeal;if(!m)continue;
+  if(leaving.has(m.eater)){delete m.eater;delete m.started;}
+  if(leaving.has(m.lastEater))delete m.lastEater;
+ }
  const pests=obj.creatures;
  if(pests){
   pests.groups=pests.groups.filter(g=>!['mite','keeper','mealy','lady'].includes(g.kind)||!leaving.has(g.host));
   for(const id of leaving)for(const k of ['miteReady','keeperReady','mealyReady','ladyReady'])if(pests[k])delete pests[k][id];
  }
  s.shelters.plannedRoster=s.shelters.plannedRoster.filter(id=>!leaving.has(id));
- // 마지막으로 햇볕을 얻은 친구가 떠나면 그 표시(머리 위 +1)도 거둔다. 남겨 두면 없는 친구를 가리켜 저장 검사가 거절한다.
+ // 마지막으로 햇볕을 얻은 친구가 떠나면 그 표시(머리 위 +1)도 거둔다.
  if(leaving.has(s.sunlight?.gain?.id))delete s.sunlight.gain;
  s.ledger.outflow+=before-totalWater(s);
  event(s,'farewell',group.length===1?Rec.josa(group[0].name,'이','가')+' 숲으로 떠났어요.':group.length+'명의 친구가 숲으로 떠났어요.');

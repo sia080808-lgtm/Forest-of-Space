@@ -430,6 +430,35 @@ test('1.3.206 마지막으로 햇볕을 얻은 친구도 숲으로 보낼 수 �
  assert.equal(F.migrate(F.clone(s)).individuals.some(q=>q.id===go.id),false);
 });
 
+test('1.3.206 잎 도시락을 싸 둔 친구와 마지막으로 먹은 친구도 숲으로 보낼 수 있다',()=>{
+ const {s:first,p}=grove();
+ let s=F.transaction(first,v=>F.createSpecimen(v,{species:'duri',coat:{body:'mid',bodyGene:'mid',leaf:['grass','deep']}}),()=>true);
+ const duri=s.individuals.find(q=>q.species==='duri'),pal=friend(s,s.individuals[0],'pal');
+ s.shelters.facilities[0].compostMeal={amount:1,by:duri.id,at:s.worldTick,u:.5,v:.5,eater:pal.id,started:s.worldTick,lastEater:pal.id};
+ F.valid(s);
+ s=F.transaction(s,v=>F.sendAway(v,[pal.id],true),()=>true);
+ assert.deepEqual(Object.keys(s.shelters.facilities[0].compostMeal).sort(),['amount','at','by','u','v']);
+ s=F.transaction(s,v=>F.sendAway(v,[duri.id],true),()=>true);
+ // 도시락은 쉼터에 남고, 다시 열어도 그대로다.
+ assert.equal(F.migrate(F.clone(s)).shelters.facilities[0].compostMeal.amount,1);
+ // 싸 둔 친구가 숲의 기록 어디에도 없는 도시락은 여전히 거절한다.
+ s.shelters.facilities[0].compostMeal.by='nobody';
+ assert.throws(()=>F.valid(s),/잎 도시락/);
+});
+
+test('1.3.206 함께 걷거나 길을 배운 친구가 떠나도 남은 친구의 산책 기록이 저장을 막지 않는다',()=>{
+ const s=start(),p=s.individuals[0],a=friend(s,p,'pal-a'),b=friend(s,p,'pal-b');
+ a.recentWalks=[{phase:Object.keys(T.WALK_PHASES)[0],distance:.2,stay:10,walkMate:b.id,stop:{x:.5,y:.5}},
+  {phase:Object.keys(T.WALK_PHASES)[0],distance:.3,stay:12,learnedFrom:b.id}];
+ a.stroll={x:.5,y:.6,ordinaryDistance:.2,since:s.worldTick,deadline:s.worldTick+90,linger:20,walkMate:b.id};
+ F.valid(s);
+ const next=F.transaction(s,v=>F.sendAway(v,[b.id],true),()=>true),left=next.individuals.find(q=>q.id===a.id);
+ assert.equal(left.stroll,undefined);
+ assert.equal(left.recentWalks.length,2,'걸은 기록은 남는다');
+ assert.ok(left.recentWalks.every(r=>r.walkMate===undefined&&r.learnedFrom===undefined));
+});
+
+
 test('배선: 스크립트 목록과 화면이 새 모듈을 읽는다',()=>{
  for(const file of ['index.html','wallpaper.html']){
   const html=fs.readFileSync(web+'/'+file,'utf8');
