@@ -2469,6 +2469,8 @@ function sendAway(s,ids,confirmed=false){
   for(const id of leaving)for(const k of ['miteReady','keeperReady','mealyReady','ladyReady'])if(pests[k])delete pests[k][id];
  }
  s.shelters.plannedRoster=s.shelters.plannedRoster.filter(id=>!leaving.has(id));
+ // 마지막으로 햇볕을 얻은 친구가 떠나면 그 표시(머리 위 +1)도 거둔다. 남겨 두면 없는 친구를 가리켜 저장 검사가 거절한다.
+ if(leaving.has(s.sunlight?.gain?.id))delete s.sunlight.gain;
  s.ledger.outflow+=before-totalWater(s);
  event(s,'farewell',group.length===1?Rec.josa(group[0].name,'이','가')+' 숲으로 떠났어요.':group.length+'명의 친구가 숲으로 떠났어요.');
 }

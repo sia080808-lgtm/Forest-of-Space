@@ -394,6 +394,42 @@ test('HD-AC01 엘레판은 첫 친구의 모색·취향·출생 기록을 물려
  F.valid(s);
 });
 
+/* 1.3.206 버그 사냥에서 나온 것. */
+test('1.3.206 포자를 여물리러 나무로 가는 길과 나무 위에서는 고유 스킬이 끼어들지 않는다',()=>{
+ // 코로나 둘레에 긁어모을 낱잎이 있고, 나무로 떠난 뒤에 스킬 대기가 풀리는 장면.
+ const Admin=require(web+'/admin.js'),Skills=require(web+'/skills.js');
+ let {s,p}=grove();
+ Object.assign(p,{species:'jureong',x:.6,y:.9});delete p.coat;   // 이끼숲에서 남쪽 숲의 나무까지 간다
+ friend(s,p,'mate',{x:1.2,y:1.8});   // 상대는 멀리 둔다(같은 코로나라 곁에 있으면 제가 먼저 긁는다)
+ s=F.migrate(s);F.valid(s);
+ const me=()=>s.individuals[0];
+ Admin.run(F,s,'skillShow',me().id);                      // 둘레에 낱잎을 떨어뜨린다
+ assert.equal(me().skill?.k,'rake');
+ Skills.stop(s,me());
+ me().skillRest={rake:s.worldTick+9};me().sporeSac='mate';
+ let left=false,down=false;
+ for(let i=0;i<110;i++){
+  F.step(s);
+  const q=me();
+  if(q.stroll?.perch){left=true;assert.equal(q.skill,undefined,i+'틱째: 나무 산책 중에 스킬이 시작됐다');}
+  else if(left)down=true;
+  if(!down&&left&&!q.stroll?.perch)assert.fail('나무 산책이 사라졌다');
+ }
+ assert.ok(left,'나무로 떠난다');
+ assert.ok(me().sporeSeconds>=20,'나무에 닿아 머무는 동안 여문다: '+me().sporeSeconds);
+ F.valid(s);
+});
+
+test('1.3.206 마지막으로 햇볕을 얻은 친구도 숲으로 보낼 수 있다',()=>{
+ const s=start(),p=s.individuals[0];friend(s,p,'stay');const go=friend(s,p,'go');
+ s.sunlight={...(s.sunlight||{balance:0,units:0}),gain:{tick:s.worldTick,amount:1,id:go.id}};
+ F.valid(s);
+ F.sendAway(s,[go.id],true);
+ assert.equal(s.sunlight.gain,undefined);
+ F.valid(s);
+ assert.equal(F.migrate(F.clone(s)).individuals.some(q=>q.id===go.id),false);
+});
+
 test('배선: 스크립트 목록과 화면이 새 모듈을 읽는다',()=>{
  for(const file of ['index.html','wallpaper.html']){
   const html=fs.readFileSync(web+'/'+file,'utf8');
