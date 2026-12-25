@@ -1,3 +1,11 @@
+# 2026-12-25 KST · FOREST-YOUNG-MOTION · Codex · codex/young-friends
+
+- [PR #448](https://github.com/sia080808-lgtm/Forest-of-Space/pull/448) · [codex/young-friends](https://github.com/sia080808-lgtm/Forest-of-Space/tree/codex/young-friends) · 기준 af2bdc6d56056f1081b11482890f4d3753968507 · [기능 변경 f5a51ade6b2fbf724c920633cd041cb7650b7c46](https://github.com/sia080808-lgtm/Forest-of-Space/commit/f5a51ade6b2fbf724c920633cd041cb7650b7c46).
+- young-rig.js와 scene.js에서 리들리의 잎과 팔, 슈퍼범의 물줄기는 받는 개체의 체형과 방향에 맞춘다. 코로나는 실제 낙엽을 향해 몸을 돌리고 더미로 긁어당긴다. 멀리 있는 낙엽은 기존 이동 경로를 유지하며 잎 길이는 제한한다. 엘레판의 우산은 펼칠수록 말린 끝의 음영이 사라지고 아치가 드러난다. tools/build-young.cjs와 해당 WebP도 수정했다.
+- 엘리시 안개, 베이치 앞발, 윌링키 도시락, 마리아 수영, 마디 온기와 바람의 준비 동작 및 회수, 어린 두 단계의 잎 비율과 보폭을 구분했다. 독립 검토에서 확인한 잎 위 이웃 위치, forest-app.js 초상화 캐시, 안개 판정 중복도 수정했다. 디코와 성체 그림, 성장 조건, 저장, 보상 및 스킬 판정은 유지했다.
+- [일반 월드 비교](docs/qa-young/contacts.jpg)는 왼쪽 이전 PR, 오른쪽 보완 후다. 동일한 초기 상태와 위치에서 비 오는 날의 세 쌍을 게임의 ForestScene과 Node Canvas로 재현했다. 각 동작을 지정하고 기본 배속으로 0.72초 진행한 화면이다. 실제 플레이 중 자연 발동을 녹화한 화면은 아니다.
+- 관련 검사 316개 및 UI 51개 통과. 첫 검사에서 리들리의 잎 위 표시가 벗어나 재조정했다. 9종 두 성장 단계의 양쪽 표시 위치와 잎 손상·눈·특별 모색 조합을 재검사했다. Android 기기와 라이브 바탕화면의 성능, 관리자에서의 모든 조합은 미확인이다. 다음 검수는 실기기에서 성장 전환과 스킬의 자연 발동을 확인한다. 작업 범위는 기존 PR 갱신까지이며 병합과 APK 배포는 제외한다.
+
 # 2026-12-25 KST · FOREST-YOUNG · Codex · codex/young-friends
 
 - 원본 sia080808-lgtm/Forest-of-Space main 643d10afda82d111371adb1b669ccb8f4376ff0a (1.3.211, #446). [기능 커밋 2a09ff50ba54e0218c03b79492ddf1fefdce9b34](https://github.com/sia080808-lgtm/Forest-of-Space/commit/2a09ff50ba54e0218c03b79492ddf1fefdce9b34). 별도 작업 사본에서 원본의 변경 대상 파일이 같은지 확인함.
