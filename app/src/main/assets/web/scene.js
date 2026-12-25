@@ -3750,7 +3750,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     if(still)pose=at(X,Y)==='water'?G.afloat(X,Y,o.tx>=o.x?1:-1,0,q.hash):{kind:'frog',x:X,y:Y,frame:0,face:o.tx>=o.x?1:-1};
     else{
      show=q.show??={x:X,y:Y,at:now};held=true;
-     pose=G.chase(show,X,Y,now,t,q.hash,at,{hx:(o.tx-q.x)*w,hy:(o.ty-q.y)*h});
+     const hx=(o.tx-q.x)*w,hy=(o.ty-q.y)*h;
+     if(Math.hypot(hx,hy)<4){
+      // 거의 다 왔다: 남은 걸음을 기다리지 않고 닿을 자리로 바로 간다(도착하는 순간 자리가 튀지 않게).
+      const end=G.seat(W,pads,{x:o.tx,y:o.ty},o.tx*w,o.ty*h);
+      pose=G.chase(show,end.x,end.y,now,t,q.hash,at,{near:1.5})??
+       (at(show.x,show.y)==='water'?G.afloat(show.x,show.y,show.face||face,t,q.hash):{kind:'frog',x:show.x,y:show.y,gy:show.y,frame:0,face:show.face||face});
+     }else pose=G.chase(show,X,Y,now,t,q.hash,at,{hx,hy});
     }
    }else{
     // 막 도착했으면 쉬는 자리까지 마저 가서 앉고, 앉는 것부터 쉬기 시작한다.
