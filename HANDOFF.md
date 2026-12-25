@@ -1,3 +1,11 @@
+# 2026-12-25 10:40 KST · FOREST-LEAF-WASH · Codex · codex/individual-leaves
+
+- 기준 74f49fdab27bb2b7ec5d64f073c1e353c48d9cec. 열 종 잎별 발현의 경계, 잎맥, 담채와 같은 장면 전후 검수.
+- [변경 9e8015019423c17737e262fa8a3b9fde26606a2f](https://github.com/sia080808-lgtm/Forest-of-Space/commit/9e8015019423c17737e262fa8a3b9fde26606a2f) · sia080808-lgtm/Forest-of-Space · v1.3.205 후보 유지. 이번 범위는 그래픽 재검수와 작업 브랜치까지. 저장·출생 확률·능력치·움직임 불변.
+- coat-art.js. 10종 각각의 원화에서 잎맥과 갈래 방향을 따고, 개별 발현 부위와 면적에 따라 끝·가장자리·중앙·줄·산반의 경계를 구움. 금묵·비묵·사계절·홍옥·은하·오로라 9종의 안료와 금선·물빛·서리 등을 조정. 포즈별 가이드 공유, 엘레판의 펼친 앞잎도 같은 맥을 따름. 독립 검수 후 금선의 잔가지와 웅크리기·펼침 자세 추가 확인.
+- tests/forest/editions.test.cjs에 면적·알파·재사용·펼침 21단계·자세 검증 추가. node --test tests/forest/{editions,ellisii-legacy,rig,madi,neolbi-front,willinckii-rig,leaf-appearance}.test.cjs 53건 통과. node tools/coat-review.cjs 로 10종×16종 특별 빛깔 시트 확인. Chromium의 같은 저장·배율에서 비교용 개체를 지정해 평상시 월드를 기본 배속으로 촬영. 15가지 전후 이동 좌표 및 동작 기록 일치.
+- 대화에 Forest-Leaf-Wash.mp4 (6종 18초), Forest-Leaf-Wash-Compare.jpg, Forest-Leaf-Wash-Seasons.jpg, Forest-Leaf-Wash-Ten.jpg 제공. Android 실기기·배경화면 및 전체 회귀 검사는 이번에 실행하지 않음. 배포 시 원격 main 버전 재확인과 CI, 실기기 초기 표시 비용 확인 필요.
+
 # 2026-12-25 · FOREST-INDIVIDUAL · Codex · codex/individual-leaves
 
 - 기준 main 48b072b652a6f286f9d8980d4ebadc80013c0fe2 (v1.3.204와 동일 트리). 개체별 잎 발현·엘리시 정리, 모색 전승·발견, 관리자 생성과 숲으로 보내기. 실플레이 전후 비교.
