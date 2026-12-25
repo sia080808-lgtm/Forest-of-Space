@@ -13,6 +13,8 @@
 - #446을 합친 코드로 전체 자동 검사 **1,677개 통과**, UI 검사 PASS 51줄·FAIL 0.
 - 같은 저장(열 종, 새순 세 색)을 393×800 Chromium 일반 월드에서 전후 촬영, 개체 생성 미리보기 세 종 확인, 콘솔 오류 0. Android 실기기 미검증.
 
+**병합·릴리스**: [PR #447](https://github.com/sia080808-lgtm/Forest-of-Space/pull/447) main 병합 `2e0e05053e378e41e7c5ed7dbfc1d90ca4676505`(사용자 "ㄱㄱ 머지하고 APK까지"). 병합 직전 원격 main은 `643d10a` 그대로였다. head `2524c6a`의 simulation은 첫 실행이 checkout 단계에서 10분 멈춰 취소됐고(테스트는 시작하지 못함), 다시 돌려 통과했다. CodeQL 분석 3종·코드 스캐닝 체크도 success — v1.3.175의 WebView 경고 2건은 그대로 열려 있다. main의 CodeQL success, simulation은 확인 시점에 진행 중. 병합 트리가 검수한 트리와 같다(`e8f9a1be`). 릴리스 v1.3.212 `Forest-of-Space-1.3.212.apk` 95,028,432 bytes, SHA-256 `333b460a799e51c469f190d3e84e787567e1cf179eab16a82b9c55277a9242c3` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), APK 안 `engine.js`의 `VERSION='1.3.212'`, `coat-art.js`는 저장소 파일과 같고 dex에 `LambdaMetafactory` 없음. Android 실기기 미검증.
+
 ---
 
 # 2026-12-25 KST · FOREST-LEAF-RELEASE · Codex · codex/leaf-contour-audit
