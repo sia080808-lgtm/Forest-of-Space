@@ -84,7 +84,7 @@ function free(s,p,held,busy,forMending=false){
  const canLeave=forMending?canPauseForMending(p):!p.sleepHere&&(!task||canSetAsideVisit&&task.free);
  return p.active&&!p.mounted&&p.id!==held&&!busy.has(p.id)&&!p.skill&&!p.skillHold&&!p.warmVisit&&
   canLeave&&
-  !p.braceHere&&!p.restSelf&&!(p.stroll&&(p.stroll.lake||p.stroll.puddle))&&!p.guideTo;
+  !p.braceHere&&!p.restSelf&&!(p.stroll&&(p.stroll.lake||p.stroll.puddle||p.stroll.perch))&&!p.guideTo;
 }
 const thirsty=p=>p.active&&!p.mounted&&p.B<band(p).warnLo;
 function ready(s,p,k){return !(p.skillRest?.[k]>s.worldTick);}
@@ -521,7 +521,7 @@ function prepare(s,{held=null,busy=new Set(),event,discovery,visible=true}={}){i
   if(p.species==='madi'){
    const postpone=canPostponeShelter(s,p);
    if(p.id!==held&&!busy.has(p.id)&&!p.skill&&!p.skillHold&&!(p.settleUntil>=s.worldTick)&&
-    (!p.objectTask||p.objectTask.free)&&!p.carriedLeaf&&!p.stroll?.shelf&&!(p.stroll?.lake||p.stroll?.puddle)&&
+    (!p.objectTask||p.objectTask.free)&&!p.carriedLeaf&&!p.stroll?.shelf&&!(p.stroll?.lake||p.stroll?.puddle||p.stroll?.perch)&&
     s.world?.lake?.boat?.rider!==p.id&&madiWell(s,p,postpone))startMadi(s,p,{held,busy},postpone);
    continue;
   }

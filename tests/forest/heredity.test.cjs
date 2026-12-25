@@ -394,6 +394,125 @@ test('HD-AC01 엘레판은 첫 친구의 모색·취향·출생 기록을 물려
  F.valid(s);
 });
 
+/* 모색 유전 버그 사냥(v1.3.205 기준)에서 나온 것. */
+test('모색 버그 사냥: 포자를 여물리러 나무로 가는 길과 나무 위에서는 고유 스킬이 끼어들지 않는다',()=>{
+ // 코로나 둘레에 긁어모을 낱잎이 있고, 나무로 떠난 뒤에 스킬 대기가 풀리는 장면.
+ const Admin=require(web+'/admin.js'),Skills=require(web+'/skills.js');
+ let {s,p}=grove();
+ Object.assign(p,{species:'jureong',x:.6,y:.9});delete p.coat;   // 이끼숲에서 남쪽 숲의 나무까지 간다
+ friend(s,p,'mate',{x:1.2,y:1.8});   // 상대는 멀리 둔다(같은 코로나라 곁에 있으면 제가 먼저 긁는다)
+ s=F.migrate(s);F.valid(s);
+ const me=()=>s.individuals[0];
+ Admin.run(F,s,'skillShow',me().id);                      // 둘레에 낱잎을 떨어뜨린다
+ assert.equal(me().skill?.k,'rake');
+ Skills.stop(s,me());
+ me().skillRest={rake:s.worldTick+9};me().sporeSac='mate';
+ let left=false,down=false;
+ for(let i=0;i<110;i++){
+  F.step(s);
+  const q=me();
+  if(q.stroll?.perch){left=true;assert.equal(q.skill,undefined,i+'틱째: 나무 산책 중에 스킬이 시작됐다');}
+  else if(left)down=true;
+  if(!down&&left&&!q.stroll?.perch)assert.fail('나무 산책이 사라졌다');
+ }
+ assert.ok(left,'나무로 떠난다');
+ assert.ok(me().sporeSeconds>=20,'나무에 닿아 머무는 동안 여문다: '+me().sporeSeconds);
+ F.valid(s);
+});
+
+test('모색 버그 사냥: 마지막으로 햇볕을 얻은 친구도 숲으로 보낼 수 있다',()=>{
+ const s=start(),p=s.individuals[0];friend(s,p,'stay');const go=friend(s,p,'go');
+ s.sunlight={...(s.sunlight||{balance:0,units:0}),gain:{tick:s.worldTick,amount:1,id:go.id}};
+ F.valid(s);
+ F.sendAway(s,[go.id],true);
+ assert.equal(s.sunlight.gain,undefined);
+ F.valid(s);
+ assert.equal(F.migrate(F.clone(s)).individuals.some(q=>q.id===go.id),false);
+});
+
+test('모색 버그 사냥: 잎 도시락을 싸 둔 친구와 마지막으로 먹은 친구도 숲으로 보낼 수 있다',()=>{
+ const {s:first,p}=grove();
+ let s=F.transaction(first,v=>F.createSpecimen(v,{species:'duri',coat:{body:'mid',bodyGene:'mid',leaf:['grass','deep']}}),()=>true);
+ const duri=s.individuals.find(q=>q.species==='duri'),pal=friend(s,s.individuals[0],'pal');
+ s.shelters.facilities[0].compostMeal={amount:1,by:duri.id,at:s.worldTick,u:.5,v:.5,eater:pal.id,started:s.worldTick,lastEater:pal.id};
+ F.valid(s);
+ s=F.transaction(s,v=>F.sendAway(v,[pal.id],true),()=>true);
+ assert.deepEqual(Object.keys(s.shelters.facilities[0].compostMeal).sort(),['amount','at','by','u','v']);
+ s=F.transaction(s,v=>F.sendAway(v,[duri.id],true),()=>true);
+ // 도시락은 쉼터에 남고, 다시 열어도 그대로다.
+ assert.equal(F.migrate(F.clone(s)).shelters.facilities[0].compostMeal.amount,1);
+ // 싸 둔 친구가 숲의 기록 어디에도 없는 도시락은 여전히 거절한다.
+ s.shelters.facilities[0].compostMeal.by='nobody';
+ assert.throws(()=>F.valid(s),/잎 도시락/);
+});
+
+test('모색 버그 사냥: 함께 걷거나 길을 배운 친구가 떠나도 남은 친구의 산책 기록이 저장을 막지 않는다',()=>{
+ const s=start(),p=s.individuals[0],a=friend(s,p,'pal-a'),b=friend(s,p,'pal-b');
+ a.recentWalks=[{phase:Object.keys(T.WALK_PHASES)[0],distance:.2,stay:10,walkMate:b.id,stop:{x:.5,y:.5}},
+  {phase:Object.keys(T.WALK_PHASES)[0],distance:.3,stay:12,learnedFrom:b.id}];
+ a.stroll={x:.5,y:.6,ordinaryDistance:.2,since:s.worldTick,deadline:s.worldTick+90,linger:20,walkMate:b.id};
+ F.valid(s);
+ const next=F.transaction(s,v=>F.sendAway(v,[b.id],true),()=>true),left=next.individuals.find(q=>q.id===a.id);
+ assert.equal(left.stroll,undefined);
+ assert.equal(left.recentWalks.length,2,'걸은 기록은 남는다');
+ assert.ok(left.recentWalks.every(r=>r.walkMate===undefined&&r.learnedFrom===undefined));
+});
+
+
+test('모색 버그 사냥: 두 부모에게서 잎 유전자를 하나씩 받는 굴림은 서로 닮지 않는다',()=>{
+ // 부모 둘 다 [보이는 색, 숨은 색]이 다를 때 아이가 받는 네 조합은 고르게 나와야 한다.
+ const a={species:'ridley',coat:{body:'mid',bodyGene:'mid',leaf:['grass','deep']}},b={species:'ridley',coat:{body:'mid',bodyGene:'mid',leaf:['lime','olive']}};
+ const seen={};let n=0;
+ for(let d=0;d<400;d++)for(let i=1;i<=25;i++){
+  const c=H.inherit('spore-'+i,a,b,{salt:'device-'+d*7919});
+  const key=[...c.coat.leaf].sort().join('+');seen[key]=(seen[key]||0)+1;n++;
+ }
+ assert.equal(Object.keys(seen).length,4,JSON.stringify(seen));
+ for(const [k,v] of Object.entries(seen))assert.ok(Math.abs(v/n-.25)<.012,k+' '+(v/n*100).toFixed(2)+'%');
+});
+
+
+test("모색 버그 사냥: '으로/로'는 ㄹ받침 뒤에서 '로'이고, 종 이름 안내와 빛깔 수첩 분모가 맞다",()=>{
+ const josa=(w)=>R.josa(w,'으로','로');
+ assert.deepEqual(['엘레판','슈퍼범','리들리','달','대숲','호숫가'].map(josa),['엘레판으로','슈퍼범으로','리들리로','달로','대숲으로','호숫가로']);
+ assert.equal(R.josa('달','이','가'),'달이');
+ const app=fs.readFileSync(web+'/forest-app.js','utf8');
+ assert.ok(!app.includes("speciesName(p)+'로 유지돼요"),'종 이름 뒤 조사를 고정하지 않는다');
+ // 희귀 몸통 셋이 더해져 여덟 칸을 그리는데 분모는 5로 남아 "몸통 8 / 5"가 나왔다.
+ assert.ok(app.includes("' / '+H.BODY_PALETTE.length")&&app.includes("' / '+H.LEAVES.length")&&!app.includes("bodies.size+' / 5"));
+ // 새싹에서 '정원에서 보기'를 누르면 대기 안내가 아니라 자라는 자리를 비춘다.
+ assert.ok(app.includes('F.sendAway(s,ids,second,spore)')&&app.includes('포자를 지닌 친구가 있어요'));
+ const at=app.indexOf("if(a==='find-pet')"),end=app.indexOf("if(a==='visit')",at);
+ assert.ok(app.slice(at,end).indexOf('isSprout(p)')>0&&app.slice(at,end).indexOf('isSprout(p)')<app.slice(at,end).indexOf('대기 중인 친구예요'));
+});
+
+
+test('모색 버그 사냥: 포자를 지닌 친구도 한 번 더 확인하면 숲으로 보낼 수 있고, 나무 자리는 비워진다',()=>{
+ // 나무에 착생해 포자를 여물리던 친구.
+ const {s,p}=grove(),mate=friend(s,p,'mate',{x:1.42,y:1.72}),next=friend(s,p,'next',{x:1.45,y:1.75});
+ p.sporeSac=mate.id;F.step(s);
+ assert.equal(p.perchTree,'cherry-1');
+ for(let i=0;i<40;i++)F.step(s);
+ assert.ok(p.sporeSeconds>0,'여무는 중');
+ assert.throws(()=>F.sendAway(F.clone(s),[p.id],true),/포자를 지닌 친구/);
+ const after=F.transaction(s,v=>F.sendAway(v,[p.id],true,true),()=>true);
+ assert.equal(after.individuals.some(q=>q.id===p.id),false);
+ assert.equal(after.departed.at(-1).id,p.id);
+ for(const k of ['sporeSac','sporeSeconds','sporeStored','perchTree'])assert.equal(after.departed.at(-1)[k],undefined,k);
+ F.valid(F.migrate(F.clone(after)));
+ // 비워진 나무에는 다음 친구가 착생한다.
+ const heir=after.individuals.find(q=>q.id===next.id);heir.sporeSac=mate.id;
+ for(let i=0;i<5&&!heir.perchTree;i++)F.step(after);
+ assert.equal(heir.perchTree,'cherry-1');
+ F.valid(after);
+ // 채집해 둔 포자를 지닌 친구도 같다.
+ const {s:t2,p:holder}=grove();friend(t2,holder,'stay');
+ holder.sporeStored=true;F.valid(t2);
+ assert.throws(()=>F.sendAway(F.clone(t2),[holder.id],true),/포자를 지닌 친구/);
+ F.transaction(t2,v=>F.sendAway(v,[holder.id],true,true),()=>true);
+});
+
+
 test('배선: 스크립트 목록과 화면이 새 모듈을 읽는다',()=>{
  for(const file of ['index.html','wallpaper.html']){
   const html=fs.readFileSync(web+'/'+file,'utf8');
