@@ -8,7 +8,8 @@ const MadiMotion=typeof module==='object'?require('./madi-motion.js'):globalThis
 const Species=typeof module==='object'?require('./species-rig.js'):globalThis.ForestSpeciesRig;
 const Art=typeof module==='object'?require('./creature-art.js'):globalThis.ForestCreatureArt;
 const effects=()=>typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
-const files=Object.freeze({editionLeaves:'assets/forest/edition-leaves.webp',maria:'assets/forest/species/maria.webp',dico:'assets/forest/species/dico.webp',dicoYoung:'assets/forest/species/dico-young.webp',sporeCapsules:'assets/forest/spore-capsules.webp',...Species.files,...MadiRig.files,...Neolbi.files,...Superbum.files,...(Art?.ANT_FILES||{}),rigBody:'assets/forest/rig/body.png',rigLeaves:'assets/forest/rig/leaves.png',rigLegLeft:'assets/forest/rig/leg-left.png',rigLegRight:'assets/forest/rig/leg-right.png',rigPalm:'assets/forest/rig/palm.png',rigFace:'assets/forest/rig/face.png'});
+const Young=typeof module==='object'?require('./young-rig.js'):globalThis.ForestYoung;
+const files=Object.freeze({...Young?.files,editionLeaves:'assets/forest/edition-leaves.webp',maria:'assets/forest/species/maria.webp',dico:'assets/forest/species/dico.webp',dicoYoung:'assets/forest/species/dico-young.webp',sporeCapsules:'assets/forest/spore-capsules.webp',...Species.files,...MadiRig.files,...Neolbi.files,...Superbum.files,...(Art?.ANT_FILES||{}),rigBody:'assets/forest/rig/body.png',rigLeaves:'assets/forest/rig/leaves.png',rigLegLeft:'assets/forest/rig/leg-left.png',rigLegRight:'assets/forest/rig/leg-right.png',rigPalm:'assets/forest/rig/palm.png',rigFace:'assets/forest/rig/face.png'});
 // Species share the intact-body invariant; armless Neolbi uses its dedicated leaf/foot rig.
 // Species-specific art may replace these independent layers without replacing the motion renderer.
 const definition=Object.freeze({width:1254,height:1254,body:'rigBody',leaves:'rigLeaves',legs:Object.freeze(['rigLegLeft','rigLegRight']),palm:'rigPalm'});
@@ -257,6 +258,18 @@ function drawCore(c,assets,opt={}){
  const cover=bodyCover&&(()=>{
   c.save();c.setTransform(origin);bodyCover(c);c.restore();
  });
+ if(young&&Young?.has(assets,species)){
+  const reach=species==='duri'&&bundle?Species.willBundlePose(bundle):null;
+  const t=opt.phase||0,k=opt.kind||'idle',clip=opt.madiClip||k;
+  const cast=species==='madi'&&(clip==='wind'||clip==='warmth')?
+   MadiRig.poseAt(clip,opt.madiAge??t,reduced):null;
+  const nest=species==='superbum'&&['share','collect'].includes(k)?Superbum.pose(k,t,opt):null;
+  const hoodPose=species==='neolbi'&&['shade','umbrella','fold'].includes(opt.clip||k)?
+   Neolbi.Motion.pose(opt.clip||k,t,opt):null;
+  const stride=species==='maria'?pose(opt.swimming||k==='swim'?'walk':k,t,reduced).left:0;
+  Young.draw(c,assets,opt,{cover,reach,cast,nest,hoodPose,stride,stream:Superbum.stream});
+  return;
+ }
  if(species==='maria'&&assets.maria)return drawMaria(c,assets.maria,{ink:assets.coatInk,kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt,tap,sporeSprout});
  if(species==='dico'&&assets.dico)return drawDico(c,young&&assets.dicoYoung||assets.dico,{ink:assets.coatInk,kind,phase,reduced,expression,cover,sit,leafState,leafTilt,snow,beforeFronds,dicoYoyo,young:young&&!!assets.dicoYoung,tap,sporeSprout});
  if(species==='superbum')return Superbum.draw(c,assets,{rainGesture:opt.rainGesture,kind,phase,reduced,expression,seed,snow,restBlend,water,side,huddle,sit,droop,cover,crownSprout,leafState,leafTilt,tap,sporeSprout});
@@ -305,7 +318,7 @@ const TAP=1.6;function brushHands(){return [[400,920,.25],[930,925,-.1]];}
 function tapAmount(t,reduced){if(reduced)return 0;const u=mod(t,TAP);return u<.9?Math.max(0,Math.sin(u/.3*Math.PI)):0;}
 // where the curled leaf tip (leaves.png about (965,445)) is when the leaves tilt by lr around (640,690)
 function leafTip(lr){const x=325,y=-245,c=Math.cos(lr),s=Math.sin(lr);return [640+x*c-y*s,690+x*s+y*c];}
-function tapFx(c,t,reduced){if(reduced)return;const u=mod(t,TAP);if(u>=.9)return;const k=(u%.3)/.3,tap=tapAmount(t,false),p=leafTip(.14+.1*tap);
+function tapFx(c,t,reduced,tip){if(reduced)return;const u=mod(t,TAP);if(u>=.9)return;const k=(u%.3)/.3,tap=tapAmount(t,false),p=tip||leafTip(.14+.1*tap);
  if(tap>.8){c.save();c.strokeStyle='rgba(224,178,79,.9)';c.lineWidth=7;c.lineCap='round';for(let i=0;i<4;i++){const a=-1.5+i*.55;c.beginPath();c.moveTo(p[0]+Math.cos(a)*50,p[1]+Math.sin(a)*50);c.lineTo(p[0]+Math.cos(a)*85,p[1]+Math.sin(a)*85);c.stroke();}c.restore();}
  if(k>.45){const q=(k-.45)/.55,x=p[0]+40+q*150,y=p[1]-70*Math.sin(q*Math.PI)+q*90;c.save();c.globalAlpha=1-q;c.fillStyle='#fff6e2';c.beginPath();c.arc(x,y,15,0,Math.PI*2);c.fill();c.fillStyle='#8a5a2c';c.beginPath();c.ellipse(x,y,9,7,q*4,0,Math.PI*2);c.fill();c.restore();}}
 // shiver (0.6.34: the common motion of a friend with spider mites on its leaves; 0.6.33 used it for grooming): crouch, a quick shiver that fades, then a satisfied tilt
@@ -480,7 +493,7 @@ function drawMadi(c,assets,opt){
 }
 function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridley',t=opt.phase||0,h=H[sp]||1000;
  if(sp==='madi'&&!opt.vigorDone&&(opt.tiredWalk||(!opt.madiClip&&VIGOR_KINDS.includes(kind)&&['low','faint'].includes(opt.vigor))))return vigor(c,assets,opt,kind,sp,t,h);
- if(sp==='madi'&&drawMadi(c,assets,opt))return;
+ if(sp==='madi'&&!(opt.young&&Young?.has(assets,sp))&&drawMadi(c,assets,opt))return;
  if(opt.vigor&&!opt.vigorDone&&VIGOR_KINDS.includes(kind))return vigor(c,assets,opt,kind,sp,t,h);
  if(kind==='litter'){
   if(opt.reduced){drawCore(c,assets,{...opt,kind:['ridley','bosong'].includes(sp)?'litter':'idle'});leafToss(c,assets,0,h,opt.litterCalendar);return;}
@@ -502,7 +515,15 @@ function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridl
   drawCore(c,assets,{...opt,kind:'idle'});c.restore();specks(c,t,h);return;}
  // 0.6.34: a friend whose leaves carry spider mites (the leaf-damaging pest) shivers now and then, every species alike:
  // every ITCH seconds a short crouch-and-shiver plays over whatever it is doing (not while held, resting or asleep).
- if(kind==='brush'&&sp==='ridley'){const tap=tapAmount(t,opt.reduced);c.save();c.translate(FEET[0],FEET[1]);c.rotate(.07);c.translate(-FEET[0],-FEET[1]);drawCore(c,assets,{...opt,kind:'brush',leafTilt:.14+.1*tap,expression:opt.expression||'focused'});tapFx(c,t,opt.reduced);c.restore();return;}
+ if(kind==='brush'&&sp==='ridley'){
+  const tilt=.14+.1*tapAmount(t,opt.reduced);
+  c.save();c.translate(...FEET);c.rotate(.07);c.translate(-FEET[0],-FEET[1]);
+  drawCore(c,assets,{...opt,leafTilt:tilt,expression:opt.expression||'focused'});
+  if(opt.young&&Young?.has(assets,sp)){
+   c.translate(...Young.brushTip(opt,tilt));c.scale(.72,.72);tapFx(c,t,opt.reduced,[0,0]);
+  }else tapFx(c,t,opt.reduced);
+  c.restore();return;
+ }
  if(opt.itch&&!opt.reduced&&!NO_ITCH.includes(kind)){const u=mod(t+(opt.seed||0)*1.7,ITCH);if(u<1.35){const m=shake(u);c.save();c.translate(FEET[0]+m.dx,FEET[1]);c.rotate(m.rot);c.scale(1/Math.sqrt(m.sq),m.sq);c.translate(-FEET[0],-FEET[1]);drawCore(c,assets,opt);c.restore();specks(c,u,h);return;}}
  // 0.6.34: while 베이치 scratches the back of its head (hand hidden behind it, fingertips at the crown) it leans its head into the hand
  if(kind==='groom'&&sp==='bosong'&&!opt.reduced){const u=mod(t,8),q=ease(u/.9)*(1-ease((u-6.7)/1.3));c.save();c.translate(FEET[0],FEET[1]);c.rotate(.07*q);c.translate(-FEET[0],-FEET[1]);drawCore(c,assets,opt);c.restore();return;}

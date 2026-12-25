@@ -72,6 +72,18 @@ const rear=['ridley','bonbon','neolbi','bosong','jureong','duri','superbum'];
 // are keyed by species and counted inside the 160 px tile.
 const GOLD='gold';   // Willinckii's curls carry their own yellow ends
 const tips={
+ // Young tiles use the same leaf identity as the adult shoot. Their
+ // folded contours have fewer forks and move with the front or rear rig.
+ 'bud:ridley:0':[[.33,.025,.355,.185,.084]],
+ 'bud:bonbon:1':[[.739,.092,.68,.207,.055]],
+ 'bud:neolbi:0':[[.38,.142,.505,.243,.069]],
+ 'bud:bosong:1':[[.645,.045,.566,.16,.041]],
+ 'bud:jureong:2':[[.925,.558,.839,.405,.075]],
+ 'bud:duri:0':[[.077,.66,.146,.462,.073]],
+ 'bud:duri:2':[[.948,.691,.885,.504,.073]],
+ 'bud:superbum:0':[[.037,.235,.181,.312,.058],[.312,.038,.345,.181,.073]],
+ 'bud:maria:2':[[.063,.786,.19,.582,.07]],
+ 'bud:madi:0':[[.739,.255,.666,.387,.045],[.821,.35,.711,.413,.035]],
  rigLeaves:[[.222,.245,.335,.285,.062],[.370,.140,.385,.262,.066],[.562,.212,.462,.285,.060]],
  ellisiiFronds:[[.945,.262,.765,.375,.13]],ellisiiFrondRight:[[.945,.262,.765,.375,.13]],
  neolbiRear:[[.060,.470,.215,.300,.085]],
@@ -298,6 +310,7 @@ function boundary(name){
  boundaries.set(name,m);return m;
 }
 function blade(sp,name,px,py,w,h,u,v,mask,outline){
+ if(name.startsWith('bud:'))return Number(name.at(-1));
  if(outline?.slots)return outline.slots[(py%outline.height)*outline.width+px%outline.width];
  if(mask){
   const x=(px+.5)/w,y=(py+.5)/h;
@@ -495,7 +508,22 @@ function leafWeight(role,paint,x,y,outline){
  if(!outline)return 0;
  return outline.weight[(Math.floor(y)%outline.height)*outline.width+Math.floor(x)%outline.width]/255;
 }
+// Process each painted tile independently, so a fully marked rear leaf
+// cannot bleed into the body or adjacent blades, even during unfolding.
+function seedling(src,paint,fast){
+ const n=src.height,w=src.width,out=canvas(w,n),c=out.getContext('2d');
+ const part=canvas(n,n),g=part.getContext('2d');
+ for(let i=0;i<w/n;i++){
+  g.clearRect(0,0,n,n);g.drawImage(src,i*n,0,n,n,0,0,n,n);
+  const name='bud:'+paint.species+':'+(i-1),role=i?'leaf':'skin';
+  const plain=i?!paint.edition&&!paint.tones&&!paint.spots&&!(paint.tip&&tips[name]):!paint.skin;
+  const image=plain?part:fast?underpaint(part,name,role,paint):bake(part,name,role,paint);
+  c.drawImage(image,i*n,0);
+ }
+ return out;
+}
 function bake(src,name,role,paint,tile){
+ if(role==='seedling')return seedling(src,paint,false);
  if(paint.edition&&!['skin','face','ink'].includes(role)){
   // Atlas and rear views can contain the body in the same image. Recolour
   // those pixels independently, keeping the original source as the mask.
@@ -837,7 +865,7 @@ function bakeEdition(src,name,role,paint,tile,body){
  // The rain/sun canopy grows to the right over 21 poses. Unstretch
  // that tile into the closed front guide to keep veins on the same blade.
  const hood=name==='hood',open=hood?(tile[1]/450*7+tile[0]/670)/20:0;
- const [b,m]=E.looks[paint.edition],p=paint.blades,focus=lead[sp],seal=m==='void'&&p[focus]===100&&sealTargets.has(name)?new Uint8Array(w*h):null;
+ const [b,m]=E.looks[paint.edition],p=paint.blades,focus=lead[sp],seal=m==='void'&&p[focus]===100&&(sealTargets.has(name)||name==='bud:'+sp+':'+focus)?new Uint8Array(w*h):null;
  const low=rgb(E.materials[b][1]),high=rgb(E.materials[b][2]);
  const ridGold=sp==="ridley"&&name==="rigLeaves"&&m==="gold"?goldLines(p):null;
  const guides=p.map((_,i)=>anatomyFor(hood?'neolbiFront':name,i));
@@ -870,6 +898,10 @@ function bakeEdition(src,name,role,paint,tile,body){
    const px=gx*718-guide.left,py=gy*658-guide.top,r=guide.vein,row=guide.width;
    const i=px|0,j=py|0,n=j*row+i;
    vein=px<0||py<0||i>=row-1||j>=guide.height-1?0:mix(mix(r[n],r[n+1],px-i),mix(r[n+row],r[n+row+1],px-i),py-j)/255;
+  }else if(name.startsWith('bud:')){
+   // Per-tile midrib and side veins use the actual painted extent.
+   const dx=Math.abs(u-.5+.06*Math.sin(v*5)),branch=Math.abs(((v+.62*dx)*5)%1-.5);
+   vein=Math.max(smooth(1-dx/.055),.78*smooth(1-branch/.095)*smooth((.48-dx)*5));
   }else vein=smooth(1-Math.abs((.5-u)*p.length+(p.length-1)*.5-k+.08*Math.sin(7*v))/.047);
   const detail=noise(X*.13,Y*.12),wash=.72*noise(X*.04+31,Y*.043-15)+.4*detail+.25*noise(X*.45,Y*.47),tint=noise(t*5,s*8+wash);
   const l=.31*r+.50*g+.19*b-(sp==='ridley'?186:light);
@@ -1001,6 +1033,7 @@ function enqueue(src,name,role,paint,tile,done){
 // Keep the correct base pigment while the worker lays in the fine pattern.
 // A single composite preserves the original silhouette and translucency.
 function underpaint(src,name,role,paint,tile){
+ if(role==='seedling')return seedling(src,paint,true);
  const material=paint.edition&&E.materials[E.looks[paint.edition][0]];
  const tone=material?'#'+material[1]:paint.tones&&'rgb('+paint.tones[1].join(',')+')';
  const body=paint.skin&&H.BODY_CHIP[paint.skinID];
@@ -1086,6 +1119,7 @@ function forPet(assets,p,live=false){
   catch{return null;}
  }});
  const entries={...layers[sp]};
+ if(sp!=='dico')entries['bud_'+sp]='seedling';
  if(sp!=='duri'&&sp!=='madi')entries[sp==='maria'||sp==='dico'?'shelfDicoMariaBacks':'shelfBacks']='back';
  for(const [name,role] of Object.entries(entries)){
   if(role==='skin'&&!paint.skin||role==='face'&&!paint.skin||role==='leaf'&&!changeLeaf&&!(tip&&tipSpots(name,role,paint))||role==='ink'&&!ink)continue;
@@ -1157,7 +1191,8 @@ function warm(assets,pets){
   if(!p.active||H.plain(p))continue;
   if(!available())return;
   const view=forPet(assets,p,true);
-  for(const name of Object.keys(layers[p.species]||{})){
+  const bud=p.visualStage<2&&p.species!=='dico'?'bud_'+p.species:null;
+  for(const name of bud?[bud]:Object.keys(layers[p.species]||{})){
    if(name.includes('_wet_')||/(?:FrondLeft|FrondRight|Tucked|BackSeat|Back)$/.test(name))continue;
    if(p.species==='dico'&&name!==(p.visualStage<2?'dicoYoung':'dico'))continue;
    if(!wanted.has(name))wanted.set(name,new Set());
