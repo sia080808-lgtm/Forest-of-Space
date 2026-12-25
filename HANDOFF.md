@@ -1,3 +1,10 @@
+# 2026-12-25 KST · 어린 개체의 스킬 동작을 성체에 맞춤 · codex/young-friends
+
+- [PR #448](https://github.com/sia080808-lgtm/Forest-of-Space/pull/448)에서 이전의 강제 접촉 방식을 폐기했다. 리들리는 성체의 잎 털기와 같은 기울기·박자·먼지 효과를 사용한다. 코로나는 성체와 같은 발 중심 회전과 좌우 이동을 사용한다. 거리에 따라 잎이나 팔을 늘리거나 낙엽마다 방향을 바꾸지 않는다. 멀리 선 친구나 낙엽과 그림이 항상 맞닿지는 않는다.
+- 엘레판은 성체의 우산 진행도와 어린 앞잎의 21단계 펼침을 연결했다. 베이치는 월드의 물 찾기 동작을 한 번만 적용하고 엘리시는 안개가 피는 동안 잎을 조금만 움직인다. 윌링키는 보따리 동작의 회전과 쥐는 시점을 따르고, 슈퍼범은 성체와 같은 기울기와 물줄기를 사용한다. 마리아는 수영할 때 성체의 보폭에 맞춰 잎을 살짝 흔들고 마디는 온기와 산들바람의 성체 동작 값을 사용한다. 디코·스킬 판정·저장 규칙·앱 버전은 유지했다.
+- [성체와 어린 개체 비교](docs/qa-young/motion.svg)는 종별로 같은 시각의 ForestScene.pet을 두 열로 배치했다. [일반 월드](docs/qa-young/motion-world.svg)는 원본, 첫 잎 발현, 전체 발현, 부분 금묵 순서다. 둘 다 Node Canvas에서 상태를 지정해 그렸다.
+- 관련 검사 224개, UI 51개 통과. 윌링키 보따리와 마디 손의 마지막 조정 후 중복 포함 관련 검사 104개 통과. 양방향 두 성장 단계에서 회전각과 실루엣 면적, 젖은 둥지의 물줄기, 잎별 발현과 수선 표시를 확인했다. Android 실기기와 라이브 바탕화면 성능, 관리자 전체 조합, 월드에서의 스킬 자연 발동은 미확인이다. 병합과 배포는 하지 않았다.
+
 # 2026-12-25 KST · FOREST-YOUNG-MOTION · Codex · codex/young-friends
 
 - [PR #448](https://github.com/sia080808-lgtm/Forest-of-Space/pull/448) · [codex/young-friends](https://github.com/sia080808-lgtm/Forest-of-Space/tree/codex/young-friends) · 기준 af2bdc6d56056f1081b11482890f4d3753968507 · [기능 변경 f5a51ade6b2fbf724c920633cd041cb7650b7c46](https://github.com/sia080808-lgtm/Forest-of-Space/commit/f5a51ade6b2fbf724c920633cd041cb7650b7c46).
