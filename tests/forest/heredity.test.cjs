@@ -481,8 +481,35 @@ test("모색 버그 사냥: '으로/로'는 ㄹ받침 뒤에서 '로'이고, 종
  // 희귀 몸통 셋이 더해져 여덟 칸을 그리는데 분모는 5로 남아 "몸통 8 / 5"가 나왔다.
  assert.ok(app.includes("' / '+H.BODY_PALETTE.length")&&app.includes("' / '+H.LEAVES.length")&&!app.includes("bodies.size+' / 5"));
  // 새싹에서 '정원에서 보기'를 누르면 대기 안내가 아니라 자라는 자리를 비춘다.
+ assert.ok(app.includes('F.sendAway(s,ids,second,spore)')&&app.includes('포자를 지닌 친구가 있어요'));
  const at=app.indexOf("if(a==='find-pet')"),end=app.indexOf("if(a==='visit')",at);
  assert.ok(app.slice(at,end).indexOf('isSprout(p)')>0&&app.slice(at,end).indexOf('isSprout(p)')<app.slice(at,end).indexOf('대기 중인 친구예요'));
+});
+
+
+test('모색 버그 사냥: 포자를 지닌 친구도 한 번 더 확인하면 숲으로 보낼 수 있고, 나무 자리는 비워진다',()=>{
+ // 나무에 착생해 포자를 여물리던 친구.
+ const {s,p}=grove(),mate=friend(s,p,'mate',{x:1.42,y:1.72}),next=friend(s,p,'next',{x:1.45,y:1.75});
+ p.sporeSac=mate.id;F.step(s);
+ assert.equal(p.perchTree,'cherry-1');
+ for(let i=0;i<40;i++)F.step(s);
+ assert.ok(p.sporeSeconds>0,'여무는 중');
+ assert.throws(()=>F.sendAway(F.clone(s),[p.id],true),/포자를 지닌 친구/);
+ const after=F.transaction(s,v=>F.sendAway(v,[p.id],true,true),()=>true);
+ assert.equal(after.individuals.some(q=>q.id===p.id),false);
+ assert.equal(after.departed.at(-1).id,p.id);
+ for(const k of ['sporeSac','sporeSeconds','sporeStored','perchTree'])assert.equal(after.departed.at(-1)[k],undefined,k);
+ F.valid(F.migrate(F.clone(after)));
+ // 비워진 나무에는 다음 친구가 착생한다.
+ const heir=after.individuals.find(q=>q.id===next.id);heir.sporeSac=mate.id;
+ for(let i=0;i<5&&!heir.perchTree;i++)F.step(after);
+ assert.equal(heir.perchTree,'cherry-1');
+ F.valid(after);
+ // 채집해 둔 포자를 지닌 친구도 같다.
+ const {s:t2,p:holder}=grove();friend(t2,holder,'stay');
+ holder.sporeStored=true;F.valid(t2);
+ assert.throws(()=>F.sendAway(F.clone(t2),[holder.id],true),/포자를 지닌 친구/);
+ F.transaction(t2,v=>F.sendAway(v,[holder.id],true,true),()=>true);
 });
 
 

@@ -1625,16 +1625,21 @@ function editionDetails(p){
   '<div class="kin-actions"><button class="secondary" data-action="pet-lock" aria-pressed="'+!!p.favorite+'" data-id="'+escape(p.id)+'">'+(p.favorite?'★ 잠금 해제':'☆ 즐겨찾기')+'</button>'+
   '<button class="secondary" data-action="pet-send" data-id="'+escape(p.id)+'" '+(p.favorite?'disabled':'')+'>숲으로 보내기</button></div></div>';
 }
-function confirmSend(ids,second=false){
+function confirmSend(ids,second=false,spore=false){
+ // 차례: 고른 친구 확인 → (희귀한 친구) → (포자를 지닌 친구). 뒤의 둘은 해당하는 친구가 있을 때만 묻는다.
  const group=state.individuals.filter(p=>ids.includes(p.id)),rare=group.filter(F.rareFriend);
+ const carrying=group.filter(p=>p.sporeStored||F.Recruitment.hasSporeSac(p));
  if(!group.length){notice('보낼 친구를 골라 주세요.');return;}
- const names=(second?rare:group).map(p=>p.name+(p.birthEdition?' · '+Editions.catalog[p.birthEdition][0]:'')).join(', ');
- dialog(second?'희귀한 친구가 포함돼 있어요':group.length+'명을 숲으로 보낼까요?',
-  names+'\n'+(second?'보내면 다시 데려올 수 없어요.':'도감과 핏줄 기록은 남아요. 떠난 친구는 돌아오거나 새 포자를 맺을 수 없어요.'),
-  [{label:'취소',fn:closeDialog},{label:rare.length&&!second?'계속':'숲으로 보내기',fn:()=>{
-   if(rare.length&&!second)return confirmSend(ids,true);
+ const step=spore?'spore':second?'rare':'base';
+ const next=step==='base'&&rare.length?'rare':step!=='spore'&&carrying.length?'spore':null;
+ const names=(step==='spore'?carrying:step==='rare'?rare:group).map(p=>p.name+(p.birthEdition?' · '+Editions.catalog[p.birthEdition][0]:'')).join(', ');
+ // '포자를 지닌 친구' 문구는 사용자 검수 전 초안이다.
+ dialog(step==='spore'?'포자를 지닌 친구가 있어요':step==='rare'?'희귀한 친구가 포함돼 있어요':group.length+'명을 숲으로 보낼까요?',
+  names+'\n'+(step==='spore'?'함께 떠나면 그 포자는 새싹이 되지 못해요.':step==='rare'?'보내면 다시 데려올 수 없어요.':'도감과 핏줄 기록은 남아요. 떠난 친구는 돌아오거나 새 포자를 맺을 수 없어요.'),
+  [{label:'취소',fn:closeDialog},{label:next?'계속':'숲으로 보내기',fn:()=>{
+   if(next)return confirmSend(ids,second||next==='rare',next==='spore');
    closeDialog();
-   commit(s=>F.sendAway(s,ids,second),()=>{
+   commit(s=>F.sendAway(s,ids,second,spore),()=>{
     selected=null;kin='friends';scene.syncWorld();targets();switchTab('friends');renderPage();notice('친구가 숲으로 떠났어요.');
    });
   }}]);
