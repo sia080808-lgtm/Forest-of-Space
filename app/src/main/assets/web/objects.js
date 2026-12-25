@@ -1161,6 +1161,46 @@ function homeStep(s,p){
  if(!tally)tally=p.areaDay={day,at:{}};
  tally.at[area]=(tally.at[area]??0)+1;
 }
+/* 철 나기 1단계(SRS v2.41 SR-04~08): 더위·추위가 개체마다 천천히 쌓인다. 이 단계는 쌓고 적기만 하고
+   행동은 하나도 바꾸지 않는다 — 나들이 점수·분가·수분·영양·기운 어디에서도 이 값을 읽지 않는다.
+   재는 것은 그 자리의 바깥 공기(위도 보정 포함)가 그 친구의 적정 구간을 벗어난 만큼이고, 단위는
+   나들이 점수가 이미 쓰는 감점과 같다(weatherPreference와 같은 식). 양수는 더위, 음수는 추위다.
+   v는 반나절(600틱) 이동평균이다 — 한 계절이 사흘이라 하루 단위로 모으면 철이 끝난 뒤에야 움직인다.
+   norm은 한 해(14,400틱) 이동평균, 곧 그 친구가 익숙해진 날씨다. 기울기는 v-norm이다.
+   익숙해진 날씨를 빼지 않으면 서늘한 숲에서는 일 년 내내 남쪽만 바라고, 네 기후 가운데 셋에서는
+   여름에도 북쪽을 바라지 않았다(측정, SRS SR-05). 처음 잴 때는 둘 다 지금 값으로 시작해 기울기가 0이다.
+   wish는 문턱을 넘으면 서고 절반 아래로 내려와야 풀린다(문턱 언저리에서 오락가락하지 않게).
+   숫자는 전부 초안이다. */
+const HEAT_COST=.38,coldCost=traits=>.18-.038*traits.cold;
+const comfortWarmth=traits=>55+((traits.light[0]+traits.light[1])/2-53)*.21-traits.cold*1.35;
+const thermalStrain=(temperature,warmth)=>({hot:Math.max(0,temperature-warmth-5),cold:Math.max(0,warmth-9-temperature)});
+const SEASON_LEAN=Object.freeze({every:10,window:600,year:14400,enter:1,leave:.5,max:12,persona:.2,adapt:.25});
+function thermalCost(s,p,traits=dep('traits').preference(p)){
+ const {hot,cold}=thermalStrain(dep('weather-care').feltAir(s,p),comfortWarmth(traits));
+ return HEAT_COST*hot-coldCost(traits)*cold;
+}
+// 활동성이 높으면 먼저 움직이고, 조심성이 높으면 심해지기 전에 움직인다. 적응한 땅은 덜 떠난다.
+function seasonThreshold(p){
+ const ch=dep('traits').persona(p);
+ return SEASON_LEAN.enter*(1-SEASON_LEAN.persona*(ch.a+ch.c))+SEASON_LEAN.adapt*adaptLevel(p);
+}
+const seasonLeanOf=p=>p.seasonLean?p.seasonLean.v-p.seasonLean.norm:0;
+function seasonStep(s,p){
+ if(s.worldTick%SEASON_LEAN.every)return;
+ const L=SEASON_LEAN,cost=thermalCost(s,p);
+ if(!Number.isFinite(cost))return;      // 깨진 기후 값으로 쌓인 기록을 지우지 않는다
+ const row=p.seasonLean??={v:cost||0,norm:cost||0};
+ // ||0: 반올림이 -0을 내면 저장(JSON)을 거친 값과 달라진다.
+ // 한 해 평균은 한 번에 차이의 1/1,440만 움직인다. 1e-4로 자르면 차이 0.07 아래에서 멈춰 서서 1e-6까지 둔다.
+ const keep=x=>Math.round(Math.max(-L.max,Math.min(L.max,x))*1e6)/1e6||0;
+ row.v=keep(row.v+(cost-row.v)*L.every/L.window);
+ row.norm=keep(row.norm+(cost-row.norm)*L.every/L.year);
+ const lean=row.v-row.norm,limit=seasonThreshold(p),side=lean>0?'north':'south',size=Math.abs(lean);
+ if(row.wish&&(size<limit*L.leave||row.wish!==side)){delete row.wish;delete row.since;}
+ if(!row.wish&&size>=limit){row.wish=side;row.since=s.worldTick;}
+ // 시계가 되돌아가면(관리자 시간 이동) 시작 시각만 지금으로 당긴다.
+ else if(row.since>s.worldTick)row.since=s.worldTick;
+}
 // 적응한 땅에서만 쓴다. 적응은 지역을 고르는 점수에만 더하고 수분·영양·기운은 건드리지 않는다.
 const adaptLevel=p=>p.homeArea?Math.min(ADAPT_MAX,Math.max(0,p.lineageAdapt??0)):0;
 /* SRS v2.40 HD-05 숲의 수용력. 대기 목록이 하던 인구 조절을 태어나기 전으로 옮긴다.
@@ -1313,16 +1353,16 @@ function weatherPreference(s,p,q,traits){
  const W=dep('weather-care'),V=dep('vitals');
  const site={x:q.x,y:q.y,id:p.id,active:true};
  const shade=V.isDay(s)?dep('social').shadeFactor(s,site):0;
- const warmth=55+((traits.light[0]+traits.light[1])/2-53)*.21-traits.cold*1.35;
+ const warmth=comfortWarmth(traits);
  const temperature=V.temperatureValue(s,site,1,shade),breeze=W.wind(s,site);
  const field=W.meadowExposure(s,site),sunlight=s.climate.L*(1-shade)+8*field-4;
  const lightCost=V.isDay(s)?Math.abs(sunlight-(traits.light[0]+traits.light[1])/2)*.046:0;
- const hot=Math.max(0,temperature-warmth-5),cold=Math.max(0,warmth-9-temperature);
+ const {hot,cold}=thermalStrain(temperature,warmth);
  const windCost=Math.max(0,breeze-22)*(temperature>62?.018:.055)*traits.leaf;
  const openSun=V.isDay(s)?field*(traits.hex.sun-3)*.58*clamp((sunlight-29)/40,0,1):0;
  const summerBreeze=dep('environment').season(s)==='summer'?
   field*1.65*clamp((s.climate.T-65)/10,0,1)*clamp((breeze-10)/22,0,1):0;
- return openSun+summerBreeze-lightCost-.38*hot-(.18-.038*traits.cold)*cold-windCost;
+ return openSun+summerBreeze-lightCost-HEAT_COST*hot-coldCost(traits)*cold-windCost;
 }
 function regionalSeasonStep(s,previousIce){
  const cal=dep('environment').calendar(s);
@@ -3509,6 +3549,13 @@ function validate(s){
     !p.areaDay.at||typeof p.areaDay.at!=='object'||Array.isArray(p.areaDay.at)||
     Object.entries(p.areaDay.at).some(([id,n])=>!Object.hasOwn(LIFE_AREAS,id)||!Number.isSafeInteger(n)||n<1)))
    throw Error('친구가 자리 잡은 땅의 기록을 확인해 주세요.');
+  if(p.seasonLean!==undefined&&(!p.seasonLean||typeof p.seasonLean!=='object'||Array.isArray(p.seasonLean)||
+    ['v','norm'].some(k=>!Number.isFinite(p.seasonLean[k])||Math.abs(p.seasonLean[k])>SEASON_LEAN.max)||
+    Object.keys(p.seasonLean).some(k=>!['v','norm','wish','since'].includes(k))||
+    (p.seasonLean.wish===undefined)!==(p.seasonLean.since===undefined)||
+    p.seasonLean.wish!==undefined&&(!['north','south'].includes(p.seasonLean.wish)||
+     !Number.isSafeInteger(p.seasonLean.since)||p.seasonLean.since<0)))
+   throw Error('친구가 철을 나는 기록을 확인해 주세요.');
   if(p.lastMeadowVisit!==undefined&&!['arch','wall','trail'].includes(p.lastMeadowVisit))
    throw Error('억새숲 방문 기록을 확인해 주세요.');
   if(stroll?.meadowVisit!==undefined&&(!['arch','wall','trail'].includes(stroll.meadowVisit)||
@@ -3564,5 +3611,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','snow','splash','litterPlay','nutrition'].includes(t.kind)||t.kind==='snow'&&!GROUND_SNOW.kinds.includes(kindOf(t.object))||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,litterCap,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,GROUND_SNOW,snowLies,toward,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,trackRoofMeeting,roofPairs,roofScene,SHELTER_SHARED,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,family,familyArea,sporeArea,sporeRoom,independence,AREA_SEATS_MAX,FOREST_SEATS_MAX,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,litterCap,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,GROUND_SNOW,snowLies,toward,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,trackRoofMeeting,roofPairs,roofScene,SHELTER_SHARED,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,family,familyArea,sporeArea,sporeRoom,independence,AREA_SEATS_MAX,FOREST_SEATS_MAX,ADAPT_MAX,homeStep,seasonStep,seasonThreshold,seasonLeanOf,thermalCost,SEASON_LEAN,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
 });

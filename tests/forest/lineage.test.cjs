@@ -169,7 +169,8 @@ test('LN-11 적응은 지역 점수에만 더하고 수분·영양·기운은 �
  O.settleHome(s,p,'lakeshore');
  assert.deepEqual({B:p.B,Q:p.Q,nutrition:p.nutrition,energy:p.energy,mood:p.mood,xp:p.xp},before);
  const src=fs.readFileSync(path.join(web,'objects.js'),'utf8');
- assert.equal((src.match(/adaptLevel\(p\)/g)||[]).length,1,'적응을 읽는 곳은 지역 점수 하나다');
+ // 둘째는 철 나기 1단계(SRS v2.41)의 문턱이다. 적기만 하고 점수·수분·영양·기운은 건드리지 않는다.
+ assert.equal((src.match(/adaptLevel\(p\)/g)||[]).length,2,'적응을 읽는 곳은 지역 점수와 철 나기 문턱뿐이다');
  assert.match(src,/\(id===p\.homeArea\?\.30\*adapt\+\(p\.independent\?\.to===id\?INDEPENDENT_PULL:0\):0\)/);
 });
 
