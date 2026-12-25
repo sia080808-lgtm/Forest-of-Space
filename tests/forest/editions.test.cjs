@@ -248,6 +248,38 @@ test('a blade map whose seam pixels read as an even mix still paints every speci
  }
  a.ok(seam>100,'가장자리 픽셀을 실제로 바꿔 읽었다: '+seam);
 });
+// 반엽은 얼룩 덩이 다섯 자리에만 나타난다. 반엽 구역(갈래 끝에서 몇 %)에 덩이가 걸리지 않으면 기록만 반엽이고 잎은 민무늬였다.
+test('a speckled founder always shows speckles on its expressed blade, and rich ones keep their look',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),source=fs.readFileSync(web+'coat-art.js','utf8');
+ const knobs='const SPECKLE_SHARE=.12,SPECKLE_FLOOR=.012,SPECKLE_MOST=.6;';
+ a.ok(source.includes(knobs));
+ const load=text=>{const ctx={ForestHeredity:H,ForestEditions:E,OffscreenCanvas:createCanvas,setTimeout,clearTimeout,performance};vm.runInNewContext(text,ctx);return ctx.ForestCoatArt;};
+ const now=load(source),before=load(source.replace(knobs,'const SPECKLE_SHARE=0,SPECKLE_FLOOR=0,SPECKLE_MOST=.6;'));
+ for(const [species,name] of [['ridley','rigLeaves'],['bosong','species_bosong']]){
+  const assets=await coatAssets(name);let bare=0,kept=0;
+  for(let i=0,k=0;k<6;i++){
+   const p={id:'f'+i,species,visualStage:3};E.welcome(p,'salt');
+   if(p.coat.vari!=='speckle')continue;
+   k++;
+   const shown=api=>{
+    // 같은 id로 그려 앞 친구의 그림을 붙들지 않는다. 그림은 합으로만 남긴다.
+    const on=pixels(api.forPet(assets,{...p,id:'probe',patternSeed:p.id})[name]),off=pixels(api.forPet(assets,{...p,id:'probe-plain',patternSeed:p.id,blades:p.blades.map(()=>0)})[name]);
+    let n=0,sum=0;
+    for(let j=0;j<on.length;j+=4){
+     if(Math.abs(on[j]-off[j])+Math.abs(on[j+1]-off[j+1])+Math.abs(on[j+2]-off[j+2])>30)n++;
+     sum=(sum*31+on[j]+on[j+1]*3+on[j+2]*7)|0;
+    }
+    return [n,sum];
+   };
+   const [was,old]=shown(before),[is,fresh]=shown(now);
+   a.ok(is>=900,species+' '+p.id+' '+p.blades.join('/')+': '+is);
+   if(was<100)bare++;
+   a.ok(is>=was,species+' '+p.id+': 얼룩은 줄지 않는다 '+was+' → '+is);
+   if(fresh===old)kept++;
+  }
+  a.ok(bare>=1,species+': 예전에는 안 보이던 친구가 표본에 있다');a.ok(kept>=1,species+': 이미 잘 보이던 친구는 그림이 그대로다');
+ }
+});
 test('live layers queue once, replace provisional art and recover if the worker fails',async()=>{
  const fs=require('node:fs'),vm=require('node:vm');
  const sent=[];let worker;
