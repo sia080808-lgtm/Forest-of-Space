@@ -242,7 +242,6 @@ def pillbug():
     dome = np.clip(np.maximum(src[..., 3] / 255 * ((x > 60) | ((x > 46.6) & (y < 62))), first), 0, 1)
     part = 30 + (y - 62) * .5
     whisk_m = [((x > 14) & (x < part) & (y > 64) & (y < 84)), ((x > part) & (x < 47) & (y > 63) & (y < 84))]
-    dark = lum < 112
     antenna = ndimage.binary_dilation((whisk_m[0] | whisk_m[1]) & (lum < 122), iterations=2)
     solid = src[..., 3] > 250
     valid = solid & (ellipse(S, 45.4, 96.8, 24, 22.8) < .05) & ~antenna & (above(S, [(a, b - 3) for a, b in floor]) > .9)
@@ -282,7 +281,6 @@ def pillbug():
         far = lambda th: np.interp(th, angles, edge)
         size = lambda src_th: far(src_th) * (1 - e) + BALL * e
         # 공의 바닥이 늘 땅에 닿는다.
-        low = (GROUND - 6) * (1 - e) + GROUND * e
         cy = CY * (1 - e) + (GROUND - BALL) * e
         cx = CX
         dx, dy = gx - cx, cy - gy
@@ -396,7 +394,6 @@ def snail(name, line, mouth, lip, path, size=160, shrink=1, **kw):
     cut = above(S, line) * (x < max(p[0] for p in line) + .5)
     shell = src.copy()
     shell[..., 3] = 255 * a * cut
-    flesh = src.copy()
     # 몸은 껍데기 뒤로 조금 이어 둔다.
     skin = (cut < .02) & (a > .95)
     under = np.clip(np.minimum(a, above(S, [(p, q) for p, q in line])), 0, 1) * (y > np.interp(x, *zip(*sorted((p, q - 9) for p, q in line))))
