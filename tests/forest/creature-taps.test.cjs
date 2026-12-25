@@ -5,7 +5,7 @@ const web='../../app/src/main/assets/web/',F=require(web+'engine'),T=require(web
 const read=f=>fs.readFileSync(__dirname+'/'+web+f,'utf8');
 const Scene=vm.runInNewContext(read('scene.js')+'\nForestScene',{
  Forest:F,ForestEffects:require(web+'world-effects'),ForestSeasonArt:require(web+'season-art'),
- ForestMeadowButterfly:require(web+'meadow-butterfly'),ForestCreatureTaps:T
+ ForestMeadowButterfly:require(web+'meadow-butterfly'),ForestCreatureTaps:T,ForestLakeFrogs:require(web+'lake-frogs')
 });
 const W=360,H=576,lake={x:2.25,y:.56};
 function game(life=[]){

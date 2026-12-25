@@ -330,7 +330,9 @@ function creek(p,q,w,h,inside){
  let dx,dy,extra={};
  if(kind==='creek-minnow'){
   const e=ease(age/.2)*(1-ease((age-.45)/1.2));
-  dx=q.dx*33*e;dy=q.dy*15*e;extra=age<.6?{face:q.side,angle:(p.angle||0)*(p.face===q.side?1:-1)+.2*Math.sin(age*25)}:{};
+  // 달아날 때는 달아나는 쪽을, 제자리로 돌아올 때는 돌아오는 쪽을 본다(꼬리 쪽으로 헤엄치지 않게).
+  dx=q.dx*33*e;dy=q.dy*15*e;extra=age<.6?{face:q.side,angle:(p.angle||0)*(p.face===q.side?1:-1)+.2*Math.sin(age*25)}:
+   age<1.5&&Math.abs(q.dx)>.25?{face:-q.side,angle:(p.angle||0)*(p.face===-q.side?1:-1)}:{};
  }else{ // 가재: 꼬리를 세 번 튕겨 뒷걸음으로 달아난다.
   let far=0;for(const at of [0,.24,.48])far+=10*dash((age-at)/.2);
   const e=1-ease((age-1.2)/1.45);

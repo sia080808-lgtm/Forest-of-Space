@@ -5,6 +5,8 @@ function paintGrowth(p){
  return Forest.Shelter.growth(p)*(small?1.14:1);
 }
 const LAKE_LIFE_SPRITES=['strider','snail','snail-tuck','eggs','tadpole','frog','frogswim','nymph','dragonfly','beetle','medaka','larva','pupa','mosquito'];
+// 연잎 아래로 지나가는 생물. 소금쟁이는 수면에 있지만 잎과 꽃을 밟고 지나가 보이지 않게 여기에 둔다.
+const LAKE_UNDER=new Set(['eggs','tadpole','beetle','medaka','larva','pupa','strider']);
 const LAKE_JOURNAL_KIND={'snail-tuck':'snail',eggs:'frog',tadpole:'frog',frogswim:'frog',nymph:'dragonfly',pupa:'larva',mosquito:'larva'};
 const LAKE_JOURNAL_RANK={eggs:0,tadpole:1,frogswim:2,frog:3,nymph:0,dragonfly:1,pupa:0,mosquito:1};
 const LAKE_LIFE_SIZE={strider:16,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8,pupa:9,mosquito:12};
@@ -2402,15 +2404,21 @@ class ForestScene {
     else if(g.kind==='soilmite'){if(A.soilMite)this.observeJournal('soil-mite',z);const a=t*.3,x=zx+Math.cos(a)*w*.02,y=zy+w*.008+Math.sin(a)*w*.005;const m=globalThis.ForestCreatureTaps?.move(this.critter('soilmite',g.id,x,y,8));Art.neighbour(c,A,'soilMite',{x,y:y+(m?.y??0),size:w*.011,dir:-Math.sin(a)>=0?1:-1,phase:t,still,alpha:m?.alpha??1});}
     else{// 쏙쏙이: hunts around the wet litter, slips behind its rock/crevice now and then and comes back out
      const hd=s.patches.find(q=>q.id===g.hide)||z,cyc=still?0:(t%14),hx=hd.x*w,hy=(hd.y+.02)*h;let x,y,dir;
-     if(cyc<6){const a=t*.45;x=zx+Math.cos(a)*w*.025;y=zy+w*.01+Math.sin(a)*w*.006;dir=-Math.sin(a)>=0?1:-1;}
-     else if(cyc<8){const u=(cyc-6)/2;x=zx+(hx-zx)*u;y=zy+w*.01+(hy-zy-w*.01)*u;dir=hx>=zx?1:-1;}
+     // 맴돌던 그 자리에서 숨으러 떠나고, 돌아와서는 맴돌 자리로 바로 들어선다(가운데로 튀지 않게).
+     const ring=a=>[zx+Math.cos(a)*w*.025,zy+w*.01+Math.sin(a)*w*.006];
+     const [ox,oy]=ring((t-cyc+6)*.45),[bx,by]=ring((t-cyc+14)*.45);
+     // 먼 은신처는 2초에 주파하지 않는다. 걸음 속도에 맞춰 최대 4초까지 늘린다.
+     const go=Math.min(4,Math.max(2,Math.hypot(hx-ox,hy-oy)/26));let fade=1;
+     if(cyc<6){const a=t*.45;[x,y]=ring(a);dir=-Math.sin(a)>=0?1:-1;}
+     else if(cyc<6+go){const u=(cyc-6)/go;x=ox+(hx-ox)*u;y=oy+(hy-oy)*u;dir=hx>=ox?1:-1;fade=Math.min(1,(6+go-cyc)/.3);}
      // 톡 쳐서 반응하는 중이면 다 보일 때까지 숨지 않는다.
      else if(cyc<11){if(this.creatureTaps?.get('rove',g.id)){x=hx;y=hy;dir=hx>=zx?1:-1;}else x=null;}
-     else{const u=(cyc-11)/3;x=hx+(zx-hx)*u;y=hy+(zy+w*.01-hy)*u;dir=zx>=hx?1:-1;}
+     else{const u=(cyc-11)/3;x=hx+(bx-hx)*u;y=hy+(by-hy)*u;dir=bx>=hx?1:-1;fade=Math.min(1,(cyc-11)/.3);}
      if(x!=null){
       if(A.roveBeetle)this.observeJournal('rove-beetle',{x:x/w,y:y/h});
       const m=globalThis.ForestCreatureTaps?.move(this.critter('rove',g.id,x,y-2,9));
       c.save();c.translate(x+(m?.x??0),y+(m?.y??0));dir=m?.face||dir;
+      if(fade<1&&!this.creatureTaps?.get('rove',g.id))c.globalAlpha*=Math.max(0,fade);
       if(m?.raise>.02&&A.roveRaise)Art.roveRaise(c,A,{size:w*.028,dir,raise:m.raise});else Art.neighbour(c,A,'roveBeetle',{x:0,y:0,size:w*.028,dir,phase:t*(m?.rate??1),still});c.restore();
      }}
     continue;}
@@ -3694,39 +3702,79 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(o.kind!=='frog'||!o.reedVisit||this.preview?.[o.reedVisit.id])return null;
   return Forest.World.Reeds.frogPose(s,o,time,rippleAt);
  }
+ /* 호수 개구리가 이번 장에 취할 자세. 딛고 있는 곳(연잎·뭍·물)은 lake-frogs.js가 가린다.
+    q.show는 지난 장에 그린 자리라, 쉬다가 떠나거나 도착해 앉을 때 그 자리에서 이어 간다. */
  lakeFrogs(s,w,h,view){
   const result=new Map(),life=s.world?.lake?.life||[],now=this.phase||0,still=s.settings.reducedMotion;
   const positions=this.lakeLifePositions(s,life),t=still?0:now,worldTime=this.lakeLifeTime(s,now);
+  const G=globalThis.ForestLakeFrogs,W=Forest.World;
+  let pads=null,padKey='';
+  const at=(x,y)=>G.ground(W,pads,x,y,w,h);
   for(const o of life){
-   if(o.kind!=='frog'||!overlapsView(view,o.x-68/w,o.y-54/h,o.x+68/w,o.y+54/h))continue;
+   // 쉬는 자리에서 뛰어드는 물까지 넉넉히 본다.
+   if(o.kind!=='frog'||!overlapsView(view,o.x-112/w,o.y-96/h,o.x+112/w,o.y+96/h))continue;
    if(this.reedFrog(s,o,worldTime))continue;
+   if(!pads){pads=G.pads(s,W,w,h);padKey=pads.map(p=>p.id+':'+p.rx.toFixed(1)).join();}
    const q=this.lakeLifePoint(positions,o,now,still),X=q.x*w,Y=q.y*h,face=q.hash&1?1:-1;
-   const elapsed=worldTime-(o.dive??-Infinity),startled=!still&&elapsed>=0&&elapsed<12.5;
+   let show=still?null:q.show;
+   if(show&&(now-show.at>.6||now<show.at))show=null;
+   q.show=show;
+   const moving=o.tx!=null,st=moving?null:G.seat(W,pads,o,X,Y);
+   const dipOf=seat=>{
+    const key=seat.on+Math.round(seat.x)+','+Math.round(seat.y)+'|'+padKey;
+    if(q.dipKey!==key){q.dipKey=key;q.dip=G.dip(W,pads,seat,q.hash,w,h);}
+    return q.dip;
+   };
+   // 친구가 다가와 놀란 개구리는 그 순간 앉아 있던 자리에서 물로 뛰어든다. 이미 물에 있으면 그대로 간다.
+   const elapsed=worldTime-(o.dive??-Infinity);
+   let jolt=null;
+   if(!still&&elapsed>=0&&elapsed<G.BACK-G.SIT){
+    jolt=q.jolt;
+    if(jolt?.dive!==o.dive){
+     const from=show??{x:st?.x??X,y:st?.y??Y},wet=at(from.x,from.y)==='water';
+     const seat=wet?null:st??{on:at(from.x,from.y),x:from.x,y:from.y};
+     jolt={dive:o.dive,st:seat,d:seat&&(st?dipOf(seat):G.dip(W,pads,seat,q.hash,w,h))};
+    }
+   }
+   q.jolt=jolt;
+   const startled=!!jolt?.d,base=(q.hash%100)/100*6.283*4;
    const tapped=startled?null:this.creatureTaps?.get('frog',o.id);
+   let pose,held=false;
    if(tapped){
     // 톡 치면 가까운 물로 퐁. 다녀오는 동안 앉아 쉬는 시계는 멈춰 둔다.
-    const T=globalThis.ForestCreatureTaps,data=tapped.data,seat=data.seat??={x:X,y:Y};
+    const T=globalThis.ForestCreatureTaps,data=tapped.data,hx=st?.x??X,hy=st?.y??Y,seat=data.seat??={x:hx,y:hy};
     if(!data.held){data.held=true;q.tapShift=(q.tapShift||0)-T.SECONDS.frog;}
-    const home=gentle((tapped.age-3.4)/.8);
-    result.set(o.id,T.frog(tapped,seat.x+(X-seat.x)*home,seat.y+(Y-seat.y)*home,
-     data.way??=this.wayToWater(s,seat.x,seat.y,w,h,face),face));
-    continue;
-   }
-   const swim=(x,y,dx,dy)=>({kind:'frogswim',x,y,dx,dy,face:dx>=0?1:-1,frame:Math.floor(t*5+q.hash)});
-   let pose;
-   if(o.tx!=null&&!startled){
-    pose=swim(X,Y,(o.tx-q.x)*w,(o.ty-q.y)*h);
+    const home=gentle((tapped.age-3.4)/.8),d=st&&dipOf(st);
+    pose=T.frog(tapped,seat.x+(hx-seat.x)*home,seat.y+(hy-seat.y)*home,
+     data.way??=d?{x:d.x,y:d.y}:this.wayToWater(s,seat.x,seat.y,w,h,face),face);
+   }else if(startled){
+    const u=G.SIT+elapsed;
+    q.tapShift=u-t-base;
+    pose=G.rest(u,jolt.st,jolt.d,face,t,q.hash);
+   }else if(moving){
+    q.away=true;
+    if(still)pose=at(X,Y)==='water'?G.afloat(X,Y,o.tx>=o.x?1:-1,0,q.hash):{kind:'frog',x:X,y:Y,frame:0,face:o.tx>=o.x?1:-1};
+    else{
+     show=q.show??={x:X,y:Y,at:now};held=true;
+     const hx=(o.tx-q.x)*w,hy=(o.ty-q.y)*h;
+     if(Math.hypot(hx,hy)<4){
+      // 거의 다 왔다: 남은 걸음을 기다리지 않고 닿을 자리로 바로 간다(도착하는 순간 자리가 튀지 않게).
+      const end=G.seat(W,pads,{x:o.tx,y:o.ty},o.tx*w,o.ty*h);
+      pose=G.chase(show,end.x,end.y,now,t,q.hash,at,{near:1.5})??
+       (at(show.x,show.y)==='water'?G.afloat(show.x,show.y,show.face||face,t,q.hash):{kind:'frog',x:show.x,y:show.y,gy:show.y,frame:0,face:show.face||face});
+     }else pose=G.chase(show,X,Y,now,t,q.hash,at,{hx,hy});
+    }
    }else{
-    const u=startled?8+elapsed:(((t+(q.hash%100)/100*6.283*4+(q.tapShift||0))%24)+24)%24;
-    if(u<8)this.critter('frog',o.id,X,Y,11,{water:true});
-    if(u<8)pose={kind:'frog',x:X,y:Y,frame:0,face};
-    else if(u<9.2)pose={kind:'frog',x:X+face*(u-8)*8,y:Y,frame:Math.floor((u-8)/1.2*5),face};
-    else if(u<20.5){
-     const a=(u-9.2)/11.3*6.283;
-     pose=swim(X+face*(10+Math.sin(a)*16),Y+(1-Math.cos(a))*7,Math.cos(a)*16*face,Math.sin(a)*7);
-    }else pose={kind:'frog',x:X+face*(1-(u-20.5)/3.5)*10,y:Y,frame:u<21.7?Math.floor((u-20.5)/1.2*5):0,face};
-    if(startled&&elapsed>1&&elapsed<3.2)pose.splash={x:X+face*10,y:Y+1,age:(elapsed-1)/2.2};
+    // 막 도착했으면 쉬는 자리까지 마저 가서 앉고, 앉는 것부터 쉬기 시작한다.
+    if(q.away&&show){pose=G.chase(show,st.x,st.y,now,t,q.hash,at,{near:1.5});held=!!pose;}
+    if(!pose){
+     if(q.away){q.away=false;q.tapShift=-t-base;}
+     const u=still?0:(((t+base+(q.tapShift||0))%G.LOOP)+G.LOOP)%G.LOOP;
+     pose=G.rest(u,st,dipOf(st),face,t,q.hash);
+     if(pose.seated)this.critter('frog',o.id,pose.x,pose.y,11,{water:true});
+    }
    }
+   if(!held)q.show=still?null:{x:pose.x,y:pose.gy??pose.y,at:now,face:pose.face};
    result.set(o.id,pose);
   }
   return result;
@@ -3771,6 +3819,29 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    else c.drawImage(im,sx,0,fw,im.height,x-d/2,y-d/2,d,d);
    c.globalAlpha=opacity;
   };
+ }
+ /* 물가 풀숲에 선 작은 생물의 발치를 그 자리의 풀로 다시 덮는다. 풀은 바닥에 그려 둔 바로 그 풀이라
+    생물이 풀 앞에 붙여 놓은 것처럼 보이지 않고 풀 사이에 앉은 것으로 보인다. gy는 발 디딘 땅의 높이다. */
+ shoreGrassOver(c,s,w,h,kind,x,y,frame,face,size,gy,alpha=1){
+  const R=globalThis.ForestRegionalArt?.lake,im=this.assets['life_'+kind];
+  if(!R?.front||!im||Forest.World.waterD(x/w,gy/h)<.985)return;
+  const leaves=R.front(this,s);
+  if(!leaves)return;
+  const d=size*1.6,S=128,scratch=this.shoreGrassScratch??=ForestEffects.canvas(S,S),q=scratch.getContext('2d');
+  const n=Math.max(1,Math.round(im.width/im.height)),fw=im.width/n,sx=((frame%n+n)%n)*fw;
+  q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='source-over';q.globalAlpha=1;q.clearRect(0,0,S,S);
+  R.frontAt(q,leaves,x-d/2,y-d/2,d,d,w,h,S);
+  // 생물 몸에 걸친 풀만 남긴다.
+  q.globalCompositeOperation='destination-in';
+  q.save();if(face<0){q.translate(S,0);q.scale(-1,1);}q.drawImage(im,sx,0,fw,im.height,0,0,S,S);q.restore();
+  // 발치는 다 덮고 몸 가운데부터 위로는 드러낸다.
+  const foot=(gy+d*.19-(y-d/2))/d*S,rise=d*.2/d*S,g=q.createLinearGradient(0,foot-rise,0,foot-rise*.3);
+  g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,1)');
+  q.fillStyle=g;q.fillRect(0,0,S,S);
+  q.globalCompositeOperation='source-over';
+  const opacity=c.globalAlpha;c.globalAlpha=opacity*alpha;
+  c.drawImage(scratch,x-d/2,y-d/2,d,d);
+  c.globalAlpha=opacity;
  }
  drawMedaka(s,o,q,t,time,w,h,view,sprite,refuge){
   const W=Forest.World,meal=s.world.lake.catfishMeal,age=time-(meal?.tick??-Infinity);
@@ -3820,20 +3891,23 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const q=this.lakeLifePoint(positions,school,now,false);
   this.drawMedaka(s,school,q,now,this.lakeLifeTime(s,now),w,h,view,this.lakeSprite(c,w,h,view),refuge);
  }
- drawLakeLife(c,w,h,view,carpBite,frogs,refuge){
+ /* layer 'under'는 물속 생물(연잎 아래), 'over'는 수면 위와 연잎·뭍에 올라선 생물이다. 없으면 한 번에 다 그린다. */
+ drawLakeLife(c,w,h,view,carpBite,frogs,refuge,layer){
   const s=this.state(),red=s.settings.reducedMotion,t=red?0:this.phase||0;
+  const below=layer==='under',surface=layer!=='under',wants=kind=>!layer||LAKE_UNDER.has(kind)===below;
   const storm=s.weather.kind==='rain'&&s.weather.intensity>=.4||s.weather.wind>=60;
   const dragonfliesVisible=Forest.World.dragonfliesVisible(s),sprite=this.lakeSprite(c,w,h,view);
   const SZ=LAKE_LIFE_SIZE,FPS={strider:4,snail:2,tadpole:6,nymph:3,dragonfly:14,beetle:3,larva:3,pupa:2,mosquito:16};
   const rain=Forest.Environment.precipitation(s,'rain')||0;
-  if(rain>0&&!Forest.World.frozen(s))this.drawLakeRain(c,w,h,view,rain,t);
-  if(this.natureTaps)this.paintTapRings(c,w,h);
-  if(this.fishTaps)for(const q of this.fishTaps)if(q)globalThis.ForestCreatureTaps.fishWater(c,q);
+  if(surface&&rain>0&&!Forest.World.frozen(s))this.drawLakeRain(c,w,h,view,rain,t);
+  if(surface&&this.natureTaps)this.paintTapRings(c,w,h);
+  if(surface&&this.fishTaps)for(const q of this.fishTaps)if(q)globalThis.ForestCreatureTaps.fishWater(c,q);
   const lake=s.world?.lake,life=lake?.life||[],now=this.phase||0;
   const worldTime=this.lakeLifeTime(s,now),chase=red?null:Forest.World.mosquitoChase(s,worldTime);
   const LP=this.lakeLifePositions(s,life);
   frogs??=this.lakeFrogs(s,w,h,view);
   for(const o of life){
+   if(o.kind!=='frog'&&!wants(o.kind))continue;
    if(o.kind==='mosquito'){
     if(!Forest.World.mosquitoesVisible(s))continue;
     const flight=Forest.World.mosquitoFlight(o,red?s.worldTick:worldTime);
@@ -3845,7 +3919,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    }
    if(o.kind==='frog'){
     const pose=frogs.get(o.id);
-    if(!pose)continue;
+    if(!pose||layer&&!!pose.under!==below)continue;
     if(pose.splash){
      const {x,y,age}=pose.splash;
      c.save();c.strokeStyle='rgba(236,244,240,.8)';c.lineWidth=.6;
@@ -3857,6 +3931,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     }
     if(pose.dip)globalThis.ForestCreatureTaps.frogWater(c,pose.dip);
     if(pose.alpha!==0)sprite(pose.kind,pose.x,pose.y,pose.frame,pose.face,18,pose.alpha??(pose.kind==='frogswim'?.9:1));
+    if(pose.kind==='frog'&&pose.alpha!==0)this.shoreGrassOver(c,s,w,h,'frog',pose.x,pose.y,pose.frame,pose.face,18,pose.gy??pose.y,pose.alpha??1);
     continue;
    }
    // Include the stroke and wingbeat plus the interpolation from the previous position.
@@ -3902,7 +3977,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    else if(o.kind==='larva'||o.kind==='pupa'){const m=this.lakeCritter(c,s,o.kind,o.id,X,Y,w,h,7);
     sprite(o.kind,X+(m?.x??0),Y+(m?.y??0),fr(o.kind),1,SZ[o.kind],m?.alpha??1,m?.angle??0);}
   }
-  if(carpBite?.age<0){
+  if(carpBite?.age<0&&(!layer||below)){
    const {x,y}=carpBite.meal;
    sprite('larva',x*w,y*h,Math.floor(t*FPS.larva));
   }
@@ -5695,7 +5770,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const seed=Forest.BambooGrove.hash((a.stem??0)*3.7+Number(String(a.id).replace(/\D/g,''))*1.9);
   const side=seed<.5?-1:1,size=Life.STICK.SIZE*h,still=s.settings?.reducedMotion;
   const tm=globalThis.ForestCreatureTaps?.move(this.critter('stick',a.id??'stick',x,y,12));
-  const frame=still||tm?.hold||Life.frozen(s,a)?0:Math.floor((this.phase||0)*5+(a.x+1)*6)%6,cell=art.height;
+  // 다리는 실제로 대를 오르내리는 동안만 움직인다(낮에 가만히 붙어 있을 때는 멈춘 칸).
+  const frame=still||tm?.hold||Life.frozen(s,a)||!(a.climb>0)?0:Math.floor((this.phase||0)*5+(a.x+1)*6)%6,cell=art.height;
   c.save();
   c.globalAlpha=1;
   c.translate(x,y);c.rotate(tilt+(tm?.angle??0));c.scale(side,1);
@@ -6806,13 +6882,18 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      const margin=32+(p.motion?.tick===s.worldTick?p.motion.distance||0:0)*w;
      const dy=(root.y-p.y)*h;
      return dy>=-margin&&dy<=root.size+margin&&Math.abs(root.x-p.x)*w<=root.size+margin;
+    })||
+    // 방문 동물(도롱뇽·달팽이·청설모·고슴도치)도 발보다 앞에 뿌리내린 고사리 뒤에 선다.
+    // 동물 자세는 풍경 뒤에 정해지므로 직전 장의 자리로 가까운 포기를 고른다.
+    (this.southPoseNear??[]).some(q=>{
+     const dy=(root.y-q.y)*h;
+     return dy>=-36&&dy<=root.size+36&&Math.abs(root.x-q.x)*w<=root.size+36;
     });
    }
    if(near)fans.push({root,image,m:ink.getTransform(),alpha,x,y,width,height});
   };
  }
- paintSouthFernTips(c,p,pos){
-  const size=this.petSize(p);
+ paintSouthFernTips(c,p,pos,size=this.petSize(p),veil=1){
   let ink,left,top,width,height,rx,ry,cx,cy;
   for(const fan of this.southFernFans){
    const {root,image,m,alpha,x,y}=fan,dy=(root.y-pos.y)*this.h,dx=Math.abs(root.x-pos.x)*this.w;
@@ -6844,7 +6925,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   fade.addColorStop(0,'#000');fade.addColorStop(1,'transparent');
   ink.globalAlpha=.98;ink.globalCompositeOperation='destination-in';ink.fillStyle=fade;
   ink.fillRect(-2,-2,4,4);ink.restore();
-  c.save();c.setTransform(1,0,0,1,0,0);
+  c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=veil;
   c.drawImage(this.fernFootTile,0,0,width,height,left,top,width,height);c.restore();
  }
  drawLandscape(c,w,h,s,trees,cal,view,fish,reedLayers,creekWater,meadowLayers,paper){
@@ -7108,7 +7189,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     if(!ice)this.drawLakeDuckweed(c,w,h,s,cal,view,frogs);
     const refuge=fish?.moonPass?.refuge;
     if(!ice&&refuge)this.drawShelteringMedaka(c,s,w,h,view,refuge);
-    this.drawLilies(c,w,h);if(!ice){if(!reedCover)this.drawReeds(c,s,w,h,view,cal,false,fish?.reedWave,reedLayers);this.drawLakeLife(c,w,h,view,fish?.carpBite,frogs,refuge);this.drawLakeLeaves(c,w,h,this.lakeLeaves);}
+    // 물속 생물과 헤엄치는 개구리는 연잎 아래, 수면 위와 연잎·뭍에 오른 생물은 연잎 위에 그린다.
+    if(!ice)this.drawLakeLife(c,w,h,view,fish?.carpBite,frogs,refuge,'under');
+    this.drawLilies(c,w,h);if(!ice){if(!reedCover)this.drawReeds(c,s,w,h,view,cal,false,fish?.reedWave,reedLayers);this.drawLakeLife(c,w,h,view,fish?.carpBite,frogs,refuge,'over');this.drawLakeLeaves(c,w,h,this.lakeLeaves);}
     if(fish)ForestLakeFish.paint(c,w,h,fish,A,inView,true,ForestEffects.canvas);
    }
    for(const {x,y,fern,scale,flip,fit} of this.mossPlants(s).ferns){
@@ -7789,6 +7872,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      const pose=layer.southNeighbor;
      if(pose.kind!=='hedgehog'||!globalThis.ForestRegionalArt?.south?.visitor(this,c,s,cal,w,h,south,pose,s.worldTick+fraction-hedgeVisit.at,trees))
       south.paint(c,pose,w,h,this.assets[pose.climb?'squirrelClimb':south.sightingId(pose.kind)],this.assets.landSnailTuck);
+     if(this.southFernFans?.length&&!pose.climb&&!pose.behindTree&&pose.opacity>.6&&!(pose.lift>5))
+      // 작은 동물은 몸 전체가 잎에 묻히지 않게 발치만, 조금 옅게 덮는다.
+      this.paintSouthFernTips(c,null,{x:pose.x,y:pose.y},south.SPECIES[pose.kind].size,.85);
      const leaf=pose.looseLeaf;
      if(leaf)this.drawFallenLeaf(leaf.x,leaf.y,leaf.rot,leaf.size,leaf.index,leaf.alpha*pose.opacity);
     }
@@ -7900,7 +7986,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    meadowSeasons?.cricketPose(cricketStart,time,cricketGround,s.settings.reducedMotion):null;
   const cricket=cricketPose&&inFrame(cricketPose)?this.creatureTaps?globalThis.ForestCreatureTaps.cricket(cricketPose,
    this.critter('cricket',cricketStart,cricketPose.x*w,cricketPose.y*h-4,11)):cricketPose:null;
-  const southPoses=[];
+  const southPoses=this.southPoseNear=[];
   if(southInView&&southVisits.length){
    for(const event of southVisits){
     const id=south.sightingId(event.kind);
