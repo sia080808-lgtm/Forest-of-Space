@@ -149,14 +149,18 @@ function boundary(name){
  default:return null;
  }
  const pixels=c.getImageData(0,0,720,660).data,m=new Uint8Array(720*660);
- for(let j=0;j<m.length;j++){const i=4*j;m[j]=pixels[i+3]<128?0:pixels[i]>127?1:pixels[i+1]>127?2:3;}
+ // 구역이 맞닿는 가장자리는 두 색이 섞여 나온다. 문턱값(>127)으로 가르면 딱 반반(127,127)으로 읽히는 기기에서
+ // 빨강도 초록도 아닌 3번 갈래가 되어, 갈래가 셋뿐인 친구는 칠하다가 "Cannot read properties of undefined"로 멈췄다
+ // (기기의 GPU 래스터에서만 났다). 가장 센 색으로 가른다.
+ for(let j=0;j<m.length;j++){const i=4*j,r=pixels[i],g=pixels[i+1],b=pixels[i+2];m[j]=pixels[i+3]<128?0:r>=g&&r>=b?1:g>=b?2:3;}
  boundaries.set(name,m);return m;
 }
 function blade(sp,name,x,y,u,v,back,mask){
  if(mask){
   const a=sp==='ridley'?(x*1254-211)/850:sp==='bosong'||sp==='jureong'?u:x;
   const b=sp==='ridley'?(y*1254-140)/820:sp==='bosong'||sp==='jureong'?v:y;
-  return mask[Math.round(659*clamp(b))*720+Math.round(719*clamp(a))];
+  // 없는 갈래 번호는 내놓지 않는다(위 지도가 어긋나도 칠은 끝까지 간다).
+  return Math.min(E.parts[sp].length-1,mask[Math.round(659*clamp(b))*720+Math.round(719*clamp(a))]);
  }
  if(back)return Math.min(E.parts[sp].length-1,Math.floor((1-clamp(u))*E.parts[sp].length));
  switch(sp){
