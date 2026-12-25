@@ -1563,7 +1563,7 @@ function coatBook(own){
  const vari=coats.some(c=>c.vari==='speckle');
  const row=(keys,seen,colors,name)=>'<div class="swatch-row">'+keys.map(k=>
   seen.has(k)?chip(colors[k],name(k)):'<span class="coat-chip unmet"><i aria-hidden="true"></i>'+name(k)+'</span>').join('')+'</div>';
- return '<details class="guide-traits coat-book" open><summary>빛깔 수첩 <small>잎 '+leaves.size+' / 12 · 몸통 '+bodies.size+' / 5</small></summary>'+
+ return '<details class="guide-traits coat-book" open><summary>빛깔 수첩 <small>잎 '+leaves.size+' / '+H.LEAVES.length+' · 몸통 '+bodies.size+' / '+H.BODY_PALETTE.length+'</small></summary>'+
   row(H.LEAVES,leaves,H.LEAF_CHIP,H.leafName)+row(H.BODY_PALETTE,bodies,H.BODY_CHIP,H.bodyName)+
   '<p class="coat-line"><span class="coat-chip vari'+(vari?'':' unmet')+'"><i aria-hidden="true"></i>반엽'+(vari?'':' ?')+'</span></p>'+
   '<p class="sub">함께 지낸 친구가 타고난 빛깔을 기록해요.</p></details>'+editionGuide(grown);
@@ -5174,6 +5174,12 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='detail-back'){const id=selected;switchTab(returnPage==='dex'?'dex':returnPage==='friends'?'friends':'world');if(tab==='world')scene.onSelect('pet',id);}
  if(a==='find-pet'){
   const p=state.individuals.find(p=>p.id===(selected||state.individuals[0].id));
+  // 새싹은 맞이할 수 없다. 대기 안내 대신 자라는 나무 곁을 비춘다(1.3.206).
+  if(p&&F.Recruitment.isSprout(p)){
+   const at=F.Recruitment.sproutSite(state,F.Trees,p),cam=scene.camera;
+   scene.firstMorning=null;adminOpen=false;switchTab('world');scene.syncWorld();
+   cam.setOverview(false);cam.cx=at.x;cam.cy=at.y;cam.clamp();scene.cameraChanged();return;
+  }
   if(!p?.active){notice('대기 중인 친구예요. 먼저 정원에 들여주세요.');return;}
   findFriend(p);return;
  }
@@ -5260,7 +5266,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   return;
  }
 
- if(a==='rename'){const p=state.individuals.find(x=>x.id===selected)||state.individuals[0];dialog('어떻게 부를까요?','종 이름은 '+speciesName(p)+'로 유지돼요.',[{label:'취소',fn:closeDialog},{label:'이름 저장',fn:()=>{const name=$('dialog-input').value.trim();if(!name){notice('별명을 한 글자 이상 적어주세요.');return;}commit(s=>{const pet=s.individuals.find(x=>x.id===p.id);pet.name=name;pet.customName=true;},()=>{closeDialog();renderPage();targets();});}}],p.name);}
+ if(a==='rename'){const p=state.individuals.find(x=>x.id===selected)||state.individuals[0];dialog('어떻게 부를까요?','종 이름은 '+F.Recruitment.josa(speciesName(p),'으로','로')+' 유지돼요.',[{label:'취소',fn:closeDialog},{label:'이름 저장',fn:()=>{const name=$('dialog-input').value.trim();if(!name){notice('별명을 한 글자 이상 적어주세요.');return;}commit(s=>{const pet=s.individuals.find(x=>x.id===p.id);pet.name=name;pet.customName=true;},()=>{closeDialog();renderPage();targets();});}}],p.name);}
  if(a==='save-layout'&&!Object.keys(scene.preview).length){showOwnedList();return;}
  if(a==='save-layout'){
   let openedPath=false;

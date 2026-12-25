@@ -472,6 +472,20 @@ test('1.3.206 두 부모에게서 잎 유전자를 하나씩 받는 굴림은 �
 });
 
 
+test("1.3.206 '으로/로'는 ㄹ받침 뒤에서 '로'이고, 종 이름 안내와 빛깔 수첩 분모가 맞다",()=>{
+ const josa=(w)=>R.josa(w,'으로','로');
+ assert.deepEqual(['엘레판','슈퍼범','리들리','달','대숲','호숫가'].map(josa),['엘레판으로','슈퍼범으로','리들리로','달로','대숲으로','호숫가로']);
+ assert.equal(R.josa('달','이','가'),'달이');
+ const app=fs.readFileSync(web+'/forest-app.js','utf8');
+ assert.ok(!app.includes("speciesName(p)+'로 유지돼요"),'종 이름 뒤 조사를 고정하지 않는다');
+ // 희귀 몸통 셋이 더해져 여덟 칸을 그리는데 분모는 5로 남아 "몸통 8 / 5"가 나왔다.
+ assert.ok(app.includes("' / '+H.BODY_PALETTE.length")&&app.includes("' / '+H.LEAVES.length")&&!app.includes("bodies.size+' / 5"));
+ // 새싹에서 '정원에서 보기'를 누르면 대기 안내가 아니라 자라는 자리를 비춘다.
+ const at=app.indexOf("if(a==='find-pet')"),end=app.indexOf("if(a==='visit')",at);
+ assert.ok(app.slice(at,end).indexOf('isSprout(p)')>0&&app.slice(at,end).indexOf('isSprout(p)')<app.slice(at,end).indexOf('대기 중인 친구예요'));
+});
+
+
 test('배선: 스크립트 목록과 화면이 새 모듈을 읽는다',()=>{
  for(const file of ['index.html','wallpaper.html']){
   const html=fs.readFileSync(web+'/'+file,'utf8');
