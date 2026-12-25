@@ -1,3 +1,37 @@
+# 2026-12-25 KST · FOREST-SEASON-MEMORY · Codex · codex/individual-leaves
+
+- 사용자 요청에 따라 v1.3.205 / 391에 계절의 기억을 추가하고 모색 개편을 GitHub에 올려 main 머지와 APK 프리릴리스를 진행한다. 기준 sia080808-lgtm/Forest-of-Space 브랜치 ddb388bec880e886201a7d7e24766ddc85c604f2, main 48b072b652a6f286f9d8980d4ebadc80013c0fe2 (1.3.204).
+- 친구 상세 → 빛깔 → 계절의 기억. 숲 전체에서 계절마다 한 번, 기억이 없는 성목 한 그루를 선택한다. 각 나무에 최대 한 번의 기억이 남고, 그 나무의 다음 발아만 관찰 계절과 환경 발현율 2배를 적용한다. 다른 나무·보관·복원·다시 열기에는 소진하지 않는다. 교배·하늘 관찰과 최근 하루 날씨는 그대로. 예전 전역 관찰 효과는 한 번 적용한 뒤 사라진다.
+- editions.js, recruitment.js, forest-app.js, forest.css에 판정과 UI 연결. engine.js에서 실제 시작은 숲마다 무작위로, 같은 시드 재생은 동일하게 처리. coat-art.js의 첫 렌더 임시 픽셀 객체를 고정 크기 수치 배열로 교체했다. 기존 공유 착용은 해제되며 출생 모색과 발견 기록은 유지된다.
+- 로컬 Node 24에서 editions, coat-balance, heredity, trees, lineage, lake-sky, package 86건과 engine 동일 시드 재생 1건 통과. tools/ui-smoke.mjs 50개 항목 통과. 신규 UI 관찰부터 자동 발아 후 소진까지 확인. Android 실기기 성능과 설치는 미확인.
+- 이 기록은 PR 제출 전 기준이다. 원격 검사·머지·서명 APK 발행 결과는 GitHub PR 및 Actions에서 확인한다.
+
+# 2026-12-25 · FOREST-COAT-BALANCE · Codex · codex/individual-leaves
+
+- 기준 ddb388bec880e886201a7d7e24766ddc85c604f2, main 48b072b652a6f286f9d8980d4ebadc80013c0fe2. 로컬 검토본. 발현 조건 21종, 기상 이력과 관찰, 지정 교배 4쌍, 확률 검증.
+- 포자가 광합성으로 자동 발아해 밤·강수의 순간 조건은 맞추기 어려움. 실제 성목의 최근 하루 기록과 부모의 하늘 관찰을 사용. 친밀도·이동·성장 속도는 유지.
+- 4종은 지정 교배로 최초 발현. 부모 순서 무관 35%. 부모가 실제로 무지개/별똥별을 본 경우 다음 출생 1회 20%/15%. 실패 보정 없음. 남은 구간의 10/25/40% 부모 유전 후 환경 추첨. 환경만 성목 관찰로 2배. 수첩 힌트·친구 정보와 21종의 바탕색 및 무늬 렌더 연결.
+- 자동 출생 30게임일씩 관측. 성장 2단계 6명, 추가 영입과 조작 없음. 시드 18·42, 산벚 한 그루로 시작한 기초 실험 2·6회. 세 종류 나무로 시작한 실험 6·4회. 후자에서 가을 출생 0회. 현 버전에는 계절 저장 기능을 넣지 않았고, 관찰 시점 계절을 해당 나무의 다음 포자 1회까지 보관하는 방안은 별도 검토 대상.
+- node tools/coat-balance.cjs 결과 17조건 × 100,000번. 네 교배 각 34.922~35.099%. 8,192개 환경 조합 확인. 관련 Node 검사 201개, UI 스모크 50개 항목 통과. 새 손님 첫 방문 시 묘사 보정 뒤 관련 검사 재확인. 전체 CI·Android 실기기·신규 버전 게시 미실시.
+
+# 2026-12-25 10:40 KST · FOREST-LEAF-WASH · Codex · codex/individual-leaves
+
+- 기준 74f49fdab27bb2b7ec5d64f073c1e353c48d9cec. 열 종 잎별 발현의 경계, 잎맥, 담채와 같은 장면 전후 검수.
+- [변경 9e8015019423c17737e262fa8a3b9fde26606a2f](https://github.com/sia080808-lgtm/Forest-of-Space/commit/9e8015019423c17737e262fa8a3b9fde26606a2f) · sia080808-lgtm/Forest-of-Space · v1.3.205 후보 유지. 이번 범위는 그래픽 재검수와 작업 브랜치까지. 저장·출생 확률·능력치·움직임 불변.
+- coat-art.js. 10종 각각의 원화에서 잎맥과 갈래 방향을 따고, 개별 발현 부위와 면적에 따라 끝·가장자리·중앙·줄·산반의 경계를 구움. 금묵·비묵·사계절·홍옥·은하·오로라 9종의 안료와 금선·물빛·서리 등을 조정. 포즈별 가이드 공유, 엘레판의 펼친 앞잎도 같은 맥을 따름. 독립 검수 후 금선의 잔가지와 웅크리기·펼침 자세 추가 확인.
+- tests/forest/editions.test.cjs에 면적·알파·재사용·펼침 21단계·자세 검증 추가. node --test tests/forest/{editions,ellisii-legacy,rig,madi,neolbi-front,willinckii-rig,leaf-appearance}.test.cjs 53건 통과. node tools/coat-review.cjs 로 10종×16종 특별 빛깔 시트 확인. Chromium의 같은 저장·배율에서 비교용 개체를 지정해 평상시 월드를 기본 배속으로 촬영. 15가지 전후 이동 좌표 및 동작 기록 일치.
+- 대화에 Forest-Leaf-Wash.mp4 (6종 18초), Forest-Leaf-Wash-Compare.jpg, Forest-Leaf-Wash-Seasons.jpg, Forest-Leaf-Wash-Ten.jpg 제공. Android 실기기·배경화면 및 전체 회귀 검사는 이번에 실행하지 않음. 배포 시 원격 main 버전 재확인과 CI, 실기기 초기 표시 비용 확인 필요.
+
+# 2026-12-25 · FOREST-INDIVIDUAL · Codex · codex/individual-leaves
+
+- 기준 main 48b072b652a6f286f9d8980d4ebadc80013c0fe2 (v1.3.204와 동일 트리). 개체별 잎 발현·엘리시 정리, 모색 전승·발견, 관리자 생성과 숲으로 보내기. 실플레이 전후 비교.
+- 10:33 KST · sia080808-lgtm/Forest-of-Space · v1.3.205 후보 / 391 · [기능 변경](https://github.com/sia080808-lgtm/Forest-of-Space/commit/025d676fcc03cfb563bde2b0bc11c160010edf7a) · codex/individual-leaves. 이번 범위는 작업 브랜치와 인게임 비교까지. main 병합·APK 배포 전.
+- editions.js, heredity.js, recruitment.js, engine.js. 옷장·연속 실패 보정 폐지. 기존 발견과 타고난 특별 모색 보존, 입히기만 한 외형은 해제. 옛 특별 개체와 반엽은 같은 저장에서 같은 발현 부위를 배정한다. 특별 모색 전승은 부모 한쪽 10%, 양쪽이 다르면 25%, 같으면 40%. 전승되지 않으면 수묵 0.5%, 계절 2.5%, 희귀 반엽 1%로 각각 후보 조건 검사. 계절마다 한 번 관찰한 나무의 효과는 다음 포자 한 번에만 후보 확률 두 배. 여백은 나머지 수묵 7종을 모은 뒤 출생 후보에 들어간다.
+- coat-art.js, scene.js, superbum.js, species-rig.js 및 ellisii-body.png. 몸통색을 따로 유지하고 열 종마다 잎이나 붙은 갈래 2~4개를 나눠 위치와 면적을 저장. 원화에 붙은 엘리시의 겹 테두리를 정리. 조합별로 한 번 구운 그림을 월드와 바탕화면에서 재사용. 면적은 픽셀 분포 기준 근삿값. 초상화는 대표 그림 유지.
+- forest-app.js, forest.css, objects.js 등. 관리자 모드 → 공구 → 개체 생성. 미리보기와 정원 배치, 관리자 표기 및 특별 모색 발견·전승 제외. 친구 빛깔에서 즐겨찾기 잠금과 숲으로 보내기, 목록에서 여러 명 선택. 희귀 개체 재확인. 마지막 활동 개체·새싹·포자 성장 중 등 보호. 떠난 친구는 명단 자리에서 빼고 핏줄과 수집 기록에 남긴다.
+- Node에서 node --test --test-concurrency=5 tests/forest/*.test.cjs 1,649건 중 1,647건 통과. 엘리시 레이어와 핏줄 표시 두 실패 수정 후 두 항목과 신규 2건 포함 editions, heredity, lineage, rig, package, ellisii-legacy 64건 전부 통과. 별도 render 종별 그림 검사 재통과. npm run test:ui 50건 통과. Chromium 375×800에서 꽃비 [100,0,68] 생성·재시작·잠금·해제·희귀 확인·보내기·재시작·가계도 확인. 4종 각 5만 회 발현 분포 확인.
+- 비교 자료는 대화의 Forest-Leaf-Motion.mp4, Ellisii-Before-After.jpg, Forest-Leaf-Variations.jpg, Forest-Ten-Species.jpg, Forest-Studio.jpg. 204와 수정판 월드에서 같은 장면을 1배속 촬영. 비교용 발현은 지정함. 최종 수정 뒤 전체 일괄 재실행과 Android 실기기 검수 전. 배포 시 원격 main 및 버전 재확인 후 CI, 실기기 저장 전환 및 바탕화면 확인 필요.
+
 # 2026-12-25 · FOREST-COAT-ART · Codex · codex/heredity-art
 
 - 기준 main ab42bee0aa63126baccf80564ae45e8ea285d882 (v1.3.203). 리들리의 색상 시안을 열 종의 월드 그림에 적용. 같은 저장의 동작을 비교한다.

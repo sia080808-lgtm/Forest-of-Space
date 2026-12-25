@@ -25,7 +25,7 @@ const R=require(root+'rig'),H=require(root+'heredity'),E=require(root+'editions'
   const [x,y,w,h]=rect(draw(p)),f=Math.min(164/w,146/h);
   for(const [j,edition] of [null,'basic',...E.keys].entries()){
    const body=H.BODY_PALETTE[i%5];
-   const image=draw(edition==='basic'?{...p,coat:{body,bodyGene:body,leaf:[H.LEAVES[(i+3)%12],'grass'],tip:'cherry',vari:'speckle'}}:{...p,edition});
+   const image=draw(edition==='basic'?{...p,coat:{body,bodyGene:body,leaf:[H.LEAVES[(i+3)%12],'grass'],tip:'cherry',vari:'speckle'}}:{...p,birthEdition:edition,blades:edition?E.expression(species,p.id+edition):undefined});
    let g=sprites[j>=10?1:0].getContext('2d'),row=j<2?0:j<10?j-1:j-9;
    if(j<2)g=sprites[j].getContext('2d');
    g.drawImage(image,x,y,w,h,175*i+(175-w*f)/2,row*159+(159-h*f)/2,w*f,h*f);
