@@ -1478,12 +1478,57 @@ class ForestScene {
    }
   }
  }
+ // 톡 친 생물이 하는 짓 (creature-taps.js). 그리는 자리에서 부르면 자리를 알리고, 진행 중인 반응을 돌려받는다.
+ // 멀리서 볼 때는 생물이 점처럼 작고 배경 버퍼에 그려지기도 해서 쉬게 둔다.
+ beginCreatureTaps(s){
+  const T=globalThis.ForestCreatureTaps;
+  this.creatureTaps=T&&!this.farFrame&&!this.camera?.overview&&this.livingTap(s)?this.creatureTapMemo??=T.create():null;
+  if(this.creatureTaps)this.creatureTaps.begin(this.phase||0,s.deviceId+':'+s.createdAt+':'+s.layoutRevision);
+  else this.creatureTapMemo=null;
+ }
+ critter(kind,id,x,y,r,options){return this.creatureTaps?.mark(kind,id,x,y,r,options)??null;}
+ // 개구리가 뛰어들 물. 물가에 앉았으면 호수 안쪽으로, 물 위에 있으면 바로 앞으로.
+ wayToWater(s,x,y,w,h,face){
+  const W=Forest.World,wet=(dx,dy)=>W.waterD((x+dx)/w,(y+dy)/h)<.95;
+  if(wet(0,0))for(const [dx,dy] of [[face*26,5],[-face*26,5],[0,16]])if(wet(dx,dy))return {x:dx,y:dy};
+  const dx=W.LAKE.cx*w-x,dy=W.LAKE.cy*h-y,d=Math.hypot(dx,dy)||1;
+  for(let r=16;r<=110;r+=4)if(wet(dx/d*r,dy/d*r))return {x:dx/d*(r+5),y:dy/d*(r+5)};
+  return {x:face*24,y:0};
+ }
+ lakeCritter(c,s,kind,id,x,y,w,h,r=9){
+  const T=globalThis.ForestCreatureTaps,q=this.critter(kind,id,x,y,r,{water:true});
+  if(!q)return null;
+  const m=T.move(q),W=Forest.World;
+  let k=1;
+  if(!W.inWater(s,{x:(x+m.x)/w,y:(y+m.y)/h})){
+   let lo=0,hi=1;
+   for(let i=0;i<6;i++){const u=(lo+hi)/2;if(W.inWater(s,{x:(x+m.x*u)/w,y:(y+m.y*u)/h}))lo=u;else hi=u;}
+   k=lo;
+  }
+  m.x*=k;m.y*=k;
+  T.under(c,q,x+m.x,y+m.y);
+  return m;
+ }
+ touchCreature(point,water){
+  const taps=this.creatureTaps,T=globalThis.ForestCreatureTaps;
+  if(!taps)return false;
+  const hit=taps.touch(point.x*this.w,point.y*this.h,this.camera.scale,water);
+  for(const spot of hit){
+   const cue=T.CUES[spot.kind];
+   if(cue)this.onMarker?.('creature-tap:'+spot.kind+':'+spot.id+':'+Math.round(this.phase*100),cue[0],undefined,
+    {level:cue[1],position:{x:spot.x/this.w,y:spot.y/this.h}});
+  }
+  return hit.length>0;
+ }
  touchNature(point,hit){
   const s=this.state(),W=Forest.World,E=Forest.Environment,at=this.phase;
   if(!this.livingTap(s)||this.dialogueEnabled?.()===false||!W.areaContains(s,point))return;
   const last=this.natureTaps?.at(-1);
   if(last&&at-last.at<.32)return;
   let effect;
+  const water=!hit&&(W.inWater(s,point)&&W.areaOpen(s,'lakeshore')&&W.liquidLake(s)||
+   W.areaOpen(s,'creek')&&W.inStream(s,point)&&W.streamIce(s)<=.25);
+  const met=hit?.kind!=='pet'&&this.touchCreature(point,water);
   if(hit?.kind==='patch'&&Forest.Trees.kind(hit.id)){
    const tree=Forest.Trees.active(s).find(t=>t.id===hit.id);
    if(!tree||point.y>tree.y-Forest.Trees.visual(tree).height*.19)return;
@@ -1495,6 +1540,10 @@ class ForestScene {
   }else if(!hit&&W.inWater(s,point)){
    if(!W.areaOpen(s,'lakeshore')||!W.liquidLake(s))return;
    effect={...point,kind:'ring',duration:1.65};
+  }else if(water){
+   effect={...point,kind:'ring',creek:true,duration:1.65};
+  }else if(met){
+   effect={...point,kind:'poke',duration:1.4};
   }else if(!hit&&!W.inStream(s,point)){
    if(this.natureTaps?.some(q=>q.kind==='flutter'))return;
    const site=this.rustleSite(s,point);
@@ -1502,6 +1551,7 @@ class ForestScene {
    const side=site.x<point.x?-1:1;
    effect={x:site.x,y:site.y,kind:'flutter',duration:2.2,side};
   }
+  if(!effect&&met)effect={...point,kind:'poke',duration:1.4};
   if(!effect)return;
   const taps=this.natureTaps??=[];
   taps.push({...effect,at,world:s.deviceId,created:s.createdAt,layout:s.layoutRevision});
@@ -1514,7 +1564,7 @@ class ForestScene {
   for(let i=taps.length-1;i>=0;i--){
    const q=taps[i],age=this.phase-q.at;
    if(age<0||age>=q.duration||q.world!==s.deviceId||q.created!==s.createdAt||q.layout!==s.layoutRevision||
-    q.kind==='ring'&&(!Forest.World.areaOpen(s,'lakeshore')||!Forest.World.liquidLake(s)))taps.splice(i,1);
+    q.kind==='ring'&&(q.creek?!Forest.World.areaOpen(s,'creek'):!Forest.World.areaOpen(s,'lakeshore')||!Forest.World.liquidLake(s)))taps.splice(i,1);
   }
   if(!taps.length)this.natureTaps=null;
  }
@@ -1527,13 +1577,13 @@ class ForestScene {
   if(amount>.005)return {kind:'tap',side:Math.sign(dx),amount};
  }
  paintTapRings(c,w,h){
-  if(!this.natureTaps?.some(q=>q.kind==='ring'))return;
+  if(!this.natureTaps?.some(q=>q.kind==='ring'&&!q.creek))return;
   c.save();c.beginPath();
   this.lakeOutline().forEach((p,i)=>i?c.lineTo(p.x*w,p.y*h):c.moveTo(p.x*w,p.y*h));
   c.closePath();c.clip();
   const alpha=c.globalAlpha;
   for(const q of this.natureTaps){
-   if(q.kind!=='ring')continue;
+   if(q.kind!=='ring'||q.creek)continue;
    for(let i=0;i<3;i++){
     const u=(this.phase-q.at-i*.21)/1.23;
     if(u<0||u>=1)continue;
@@ -1548,11 +1598,36 @@ class ForestScene {
   }
   c.restore();
  }
+ // 시냇물의 물결은 둑에서 끊긴다.
+ paintCreekRings(c,w,h){
+  const W=Forest.World,s=this.state(),taps=this.natureTaps?.filter(q=>q.creek);
+  if(!taps?.length)return;
+  c.save();
+  const alpha=c.globalAlpha;
+  for(const q of taps)for(let i=0;i<3;i++){
+   const u=(this.phase-q.at-i*.21)/1.23;
+   if(u<0||u>=1)continue;
+   const r=2+30*u*(1.7-.7*u);
+   c.globalAlpha=alpha*(1-u)**1.45*(1-i*.22);
+   for(const shadow of [true,false]){
+    let wet=false;
+    c.beginPath();
+    for(let k=0;k<=36;k++){
+     const a=k/36*2*Math.PI,x=q.x*w+r*Math.cos(a),y=q.y*h+(shadow?1:0)+.41*r*Math.sin(a),inside=W.inStream(s,{x:x/w,y:y/h});
+     if(inside){if(wet)c.lineTo(x,y);else c.moveTo(x,y);}
+     wet=inside;
+    }
+    c.strokeStyle=shadow?'rgba(64,108,119,.45)':'rgba(253,253,234,.95)';
+    c.lineWidth=shadow?1.8:1.15;c.stroke();
+   }
+  }
+  c.restore();
+ }
  paintTapAir(c,w,h){
   if(!this.natureTaps)return;
   for(const q of this.natureTaps){
    const age=this.phase-q.at,u=age/q.duration;
-   if(q.kind==='ring')continue;
+   if(q.kind==='ring'||q.kind==='poke')continue;
    if(q.kind==='flutter'){
     const arc=Math.sin(Math.PI*u),wave=Math.sin(Math.PI*u*3);
     globalThis.ForestMeadowButterfly?.paint(c,{x:q.x+q.side*(.14*u+.035*wave),y:q.y-.02-.108*u-.025*arc,
@@ -2317,29 +2392,41 @@ class ForestScene {
       const fly=g.adults>0,phase=t*1.46;
       const x=zx+(fly?.016*Math.cos(phase):-.009)*w;
       const y=zy+(fly?-.022+.007*Math.sin(phase*1.6):.011)*w;
-      Art.puff(c,fly?'gnat':'bud',{x,y,size:w*(fly?.019:.014),phase:t,still});
+      const q=this.critter(fly?'gnat':'soilmite','gnat:'+g.id,x,y,9),m=globalThis.ForestCreatureTaps?.move(q);
+      c.save();if(q)c.globalAlpha*=m.alpha;
+      Art.puff(c,fly?'gnat':'bud',{x:x+(m?.x??0),y:y+(m?.y??0),size:w*(fly?.019:.014),phase:t,still});
+      c.restore();
      }
     }
-    else if(g.kind==='soilmite'){if(A.soilMite)this.observeJournal('soil-mite',z);const a=t*.3,x=zx+Math.cos(a)*w*.02,y=zy+w*.008+Math.sin(a)*w*.005;Art.neighbour(c,A,'soilMite',{x,y,size:w*.011,dir:-Math.sin(a)>=0?1:-1,phase:t,still});}
+    else if(g.kind==='soilmite'){if(A.soilMite)this.observeJournal('soil-mite',z);const a=t*.3,x=zx+Math.cos(a)*w*.02,y=zy+w*.008+Math.sin(a)*w*.005;const m=globalThis.ForestCreatureTaps?.move(this.critter('soilmite',g.id,x,y,8));Art.neighbour(c,A,'soilMite',{x,y:y+(m?.y??0),size:w*.011,dir:-Math.sin(a)>=0?1:-1,phase:t,still,alpha:m?.alpha??1});}
     else{// 쏙쏙이: hunts around the wet litter, slips behind its rock/crevice now and then and comes back out
      const hd=s.patches.find(q=>q.id===g.hide)||z,cyc=still?0:(t%14),hx=hd.x*w,hy=(hd.y+.02)*h;let x,y,dir;
      if(cyc<6){const a=t*.45;x=zx+Math.cos(a)*w*.025;y=zy+w*.01+Math.sin(a)*w*.006;dir=-Math.sin(a)>=0?1:-1;}
      else if(cyc<8){const u=(cyc-6)/2;x=zx+(hx-zx)*u;y=zy+w*.01+(hy-zy-w*.01)*u;dir=hx>=zx?1:-1;}
-     else if(cyc<11){x=null;}
+     // 톡 쳐서 반응하는 중이면 다 보일 때까지 숨지 않는다.
+     else if(cyc<11){if(this.creatureTaps?.get('rove',g.id)){x=hx;y=hy;dir=hx>=zx?1:-1;}else x=null;}
      else{const u=(cyc-11)/3;x=hx+(zx-hx)*u;y=hy+(zy+w*.01-hy)*u;dir=zx>=hx?1:-1;}
      if(x!=null){
       if(A.roveBeetle)this.observeJournal('rove-beetle',{x:x/w,y:y/h});
-      Art.neighbour(c,A,'roveBeetle',{x,y,size:w*.028,dir,phase:t,still});
+      const m=globalThis.ForestCreatureTaps?.move(this.critter('rove',g.id,x,y-2,9));
+      c.save();c.translate(x+(m?.x??0),y+(m?.y??0));dir=m?.face||dir;if(m?.angle)c.rotate(dir*m.angle);
+      Art.neighbour(c,A,'roveBeetle',{x:0,y:0,size:w*.028,dir,phase:t*(m?.rate??1),still});c.restore();
      }}
     continue;}
    if(g.kind==='ant'){const n=g.nest;Art.nestSprite(c,A,{x:n.x*w,y:n.y*h,size:w*.11});
+    const awake=Forest.Creatures?.antActive?.(s)!==false,rush=this.critter('ant-nest',g.id,n.x*w,n.y*h-w*.012,13);
+    if(rush)for(const a of globalThis.ForestCreatureTaps.nestAnts(rush,w*.11,awake).sort((p,q)=>p.y-q.y)){
+     c.save();c.globalAlpha*=a.alpha;
+     Art.antSprite(c,A,{x:n.x*w+a.x,y:n.y*h+a.y,size:w*.027,dir:a.dir,phase:a.phase,still:false});c.restore();
+    }
     // two workers patrol around the nest by day in dry, calm weather; at night, in rain, snow or strong wind they stay inside (0.7.1)
     if(Forest.Creatures?.antActive?.(s)!==false)for(let k=0;k<2;k++){
      const a=t*.35+k*Math.PI,x=n.x*w+Math.cos(a)*w*.06,y=n.y*h+w*.006+Math.sin(a)*w*.02,dir=-Math.sin(a)>=0?1:-1;
      const point={x:x/w,y:y/h};
      if(!Forest.World.inWater(s,point)){
       if(A.antBody)this.observeJournal('ant-body',point);
-      Art.antSprite(c,A,{x,y,size:w*.03,dir,phase:t+k*.4,still:s.settings.reducedMotion});
+      const m=globalThis.ForestCreatureTaps?.move(this.critter('ant',g.id+':'+k,x,y-2,8));
+      Art.antSprite(c,A,{x:x+(m?.x??0),y:y+(m?.y??0),size:w*.03,dir:m?.face||dir,phase:(t+k*.4)*(m?.rate??1),still:s.settings.reducedMotion});
      }
     }
     const carrier=Forest.Creatures.antCarryPose(g,s.worldTick+frac);
@@ -2355,7 +2442,7 @@ class ForestScene {
      }
     }
    }
-   else{const p=(s.objects.litter.piles||[]).find(z=>z.id===g.pile);if(!p)continue;if(A.springtailRest)this.observeJournal('springtail-rest',p);for(let k=0;k<4;k++){const a=k*1.6+((+g.id.slice(3))||0),r=w*(.022+.008*(k%2));Art.springtailSprite(c,A,{x:p.x*w+Math.cos(a)*r,y:p.y*h+Math.sin(a)*r*.4,size:w*.016,phase:t,seed:k+1,still:s.settings.reducedMotion});}}}
+   else{const p=(s.objects.litter.piles||[]).find(z=>z.id===g.pile);if(!p)continue;if(A.springtailRest)this.observeJournal('springtail-rest',p);const jump=this.critter('springtail',g.id,p.x*w,p.y*h,16);for(let k=0;k<4;k++){const a=k*1.6+((+g.id.slice(3))||0),r=w*(.022+.008*(k%2)),up=jump?globalThis.ForestCreatureTaps.pop(jump,k):{x:0,y:0};Art.springtailSprite(c,A,{x:p.x*w+Math.cos(a)*r+up.x,y:p.y*h+Math.sin(a)*r*.4+up.y,size:w*.016,phase:t,seed:k+1,still:s.settings.reducedMotion});}}}
  }
  // 0.6.33: the leaf-shade plant is drawn in two parts. The stems and the grass tuft around their base ('base', below
  // the leaves' undersides: image row 262 left of the stems, 300 to the right) stand on the ground and take part in the normal depth order like the stones; the leaves ('leaves', above
@@ -3527,7 +3614,7 @@ class ForestScene {
  }
 // 0.9.3 여름밤 반딧불: soft lights drifting over the lake shore, drawn after grading so they glow at night. Render only.
 fireflies(c){const s=this.state();if(!Forest.World?.fireflies?.(s))return;const t=s.settings.reducedMotion?0:this.phase||0,hs=q=>{const x=Math.sin(q*127.1+311.7)*43758.5453;return x-Math.floor(x);};c.save();
- for(let i=0;i<30;i++){const x=1.2+hs(i+1)*1.9+Math.sin(t*.13+i)*.025,y=-.05+hs(i+7)*1.1+Math.sin(t*.17+i*2)*.03,q=this.camera.screen({x,y}),b=Math.max(0,Math.sin(t*(.6+hs(i+3)*.7)+i*1.9)),r=(2.4+b*2.2)*this.camera.scale;if(b<.05)continue;
+ for(let i=0;i<30;i++){const x=1.2+hs(i+1)*1.9+Math.sin(t*.13+i)*.025,y=-.05+hs(i+7)*1.1+Math.sin(t*.17+i*2)*.03,q=this.camera.screen({x,y});let b=Math.max(0,Math.sin(t*(.6+hs(i+3)*.7)+i*1.9));const lit=this.creatureTaps?globalThis.ForestCreatureTaps.glow(this.creatureTaps.last,this.phase,x*this.w,y*this.h):null;if(lit){q.x+=lit.x*this.camera.scale;q.y+=lit.y*this.camera.scale;b=Math.max(b,lit.light);}const r=(2.4+b*2.2)*(1+.35*(lit?.light??0))*this.camera.scale;if(b<.05)continue;
   if(b>.4)this.observeJournal('lake-fireflies',{x,y});
   const g=c.createRadialGradient(q.x,q.y,0,q.x,q.y,r*2.4);g.addColorStop(0,`rgba(254,224,129,${.92*b})`);g.addColorStop(.16,`rgba(242,202,100,${.72*b})`);g.addColorStop(.47,`rgba(229,184,80,${.28*b})`);g.addColorStop(1,'rgba(211,165,67,0)');c.fillStyle=g;c.beginPath();c.arc(q.x,q.y,r*2.4,0,Math.PI*2);c.fill();
   const fly=this.assets?.firefly;
@@ -3614,12 +3701,23 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(this.reedFrog(s,o,worldTime))continue;
    const q=this.lakeLifePoint(positions,o,now,still),X=q.x*w,Y=q.y*h,face=q.hash&1?1:-1;
    const elapsed=worldTime-(o.dive??-Infinity),startled=!still&&elapsed>=0&&elapsed<12.5;
+   const tapped=startled?null:this.creatureTaps?.get('frog',o.id);
+   if(tapped){
+    // 톡 치면 가까운 물로 퐁. 다녀오는 동안 앉아 쉬는 시계는 멈춰 둔다.
+    const T=globalThis.ForestCreatureTaps,data=tapped.data,seat=data.seat??={x:X,y:Y};
+    if(!data.held){data.held=true;q.tapShift=(q.tapShift||0)-T.SECONDS.frog;}
+    const home=gentle((tapped.age-3.4)/.8);
+    result.set(o.id,T.frog(tapped,seat.x+(X-seat.x)*home,seat.y+(Y-seat.y)*home,
+     data.way??=this.wayToWater(s,seat.x,seat.y,w,h,face),face));
+    continue;
+   }
    const swim=(x,y,dx,dy)=>({kind:'frogswim',x,y,dx,dy,face:dx>=0?1:-1,frame:Math.floor(t*5+q.hash)});
    let pose;
    if(o.tx!=null&&!startled){
     pose=swim(X,Y,(o.tx-q.x)*w,(o.ty-q.y)*h);
    }else{
-    const u=startled?8+elapsed:(t+(q.hash%100)/100*6.283*4)%24;
+    const u=startled?8+elapsed:(((t+(q.hash%100)/100*6.283*4+(q.tapShift||0))%24)+24)%24;
+    if(u<8)this.critter('frog',o.id,X,Y,11,{water:true});
     if(u<8)pose={kind:'frog',x:X,y:Y,frame:0,face};
     else if(u<9.2)pose={kind:'frog',x:X+face*(u-8)*8,y:Y,frame:Math.floor((u-8)/1.2*5),face};
     else if(u<20.5){
@@ -3679,7 +3777,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const scatter=!red&&meal?.school===o.id&&age>=0&&age<2.4?Math.sin(Math.PI*age/2.4):0;
   let startled=0;
   if(this.natureTaps&&!red&&!refuge)for(const tap of this.natureTaps){
-   if(tap.kind!=='ring')continue;
+   if(tap.kind!=='ring'||tap.creek)continue;
    const d=Math.hypot((q.x-tap.x)*w,(q.y-tap.y)*h),after=this.phase-tap.at-d*.003;
    startled=Math.max(startled,(1-gentle((d-26)/42))*gentle(after/.24)*(1-gentle((after-.32)/1.05)));
   }
@@ -3729,6 +3827,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const rain=Forest.Environment.precipitation(s,'rain')||0;
   if(rain>0&&!Forest.World.frozen(s))this.drawLakeRain(c,w,h,view,rain,t);
   if(this.natureTaps)this.paintTapRings(c,w,h);
+  if(this.fishTaps)for(const q of this.fishTaps)if(q)globalThis.ForestCreatureTaps.fishWater(c,q);
   const lake=s.world?.lake,life=lake?.life||[],now=this.phase||0;
   const worldTime=this.lakeLifeTime(s,now),chase=red?null:Forest.World.mosquitoChase(s,worldTime);
   const LP=this.lakeLifePositions(s,life);
@@ -3739,7 +3838,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     const flight=Forest.World.mosquitoFlight(o,red?s.worldTick:worldTime);
     const age=worldTime-o.born;
     if(!red&&age<2)sprite('pupa',o.x*w,o.y*h,0,1,SZ.pupa,.35*(1-flight.lift));
-    sprite('mosquito',flight.x*w,flight.y*h-18*flight.lift,Math.floor(t*FPS.mosquito),flight.face,SZ.mosquito,flight.alpha);
+    const x=flight.x*w,y=flight.y*h-18*flight.lift,m=globalThis.ForestCreatureTaps?.move(this.critter('mosquito',o.id,x,y,8));
+    sprite('mosquito',x+(m?.x??0),y+(m?.y??0),Math.floor(t*FPS.mosquito),flight.face,SZ.mosquito,flight.alpha);
     continue;
    }
    if(o.kind==='frog'){
@@ -3754,7 +3854,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      }
      c.restore();
     }
-    sprite(pose.kind,pose.x,pose.y,pose.frame,pose.face,18,pose.kind==='frogswim'?.9:1);
+    if(pose.dip)globalThis.ForestCreatureTaps.frogWater(c,pose.dip);
+    if(pose.alpha!==0)sprite(pose.kind,pose.x,pose.y,pose.frame,pose.face,18,pose.alpha??(pose.kind==='frogswim'?.9:1));
     continue;
    }
    // Include the stroke and wingbeat plus the interpolation from the previous position.
@@ -3763,11 +3864,16 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const hsh=q.hash;
    const moving=o.tx!=null,mdir=moving?(o.tx>=o.x?1:-1):0;
    const ph=(hsh%100)/100*6.283,X=q.x*w,Y=q.y*h,fr=k=>Math.floor(t*(FPS[k]||4)+hsh);
-   if(o.kind==='strider'){if(storm)continue;const a=t*.35+ph,r=7;sprite('strider',X+Math.cos(a)*r,Y+Math.sin(a)*r*.5,fr('strider'),moving?-mdir:Math.sin(a)>0?1:-1);}
-   else if(o.kind==='snail'){const dx=Math.sin(t*.05+ph)*4;sprite('snail',moving?X:X+dx,Y,fr('snail'),moving?mdir:Math.cos(t*.05+ph)>0?1:-1);}
-   else if(o.kind==='eggs')sprite('eggs',X,Y+Math.sin(t*.8+ph)*.4,0);
-   else if(o.kind==='tadpole'){for(let i=0;i<Math.min(4,o.n??4);i++){const a=t*.9+ph+i*1.57,r=5+i;sprite('tadpole',X+Math.cos(a)*r,Y+Math.sin(a)*r*.6,fr('tadpole')+i,moving?-mdir:Math.sin(a)>0?-1:1);}}
-   else if(o.kind==='nymph')sprite('nymph',X,Y-6,fr('nymph'));
+   if(o.kind==='strider'){if(storm)continue;const a=t*.35+ph,r=7,x=X+Math.cos(a)*r,y=Y+Math.sin(a)*r*.5,m=this.lakeCritter(c,s,'strider',o.id,x,y,w,h,10);
+    sprite('strider',x+(m?.x??0),y+(m?.y??0),fr('strider'),m?-m.face:moving?-mdir:Math.sin(a)>0?1:-1);}
+   else if(o.kind==='snail'){const x=moving?X:X+Math.sin(t*.05+ph)*4,m=this.lakeCritter(c,s,'snail',o.id,x,Y,w,h,8);
+    sprite('snail',x+(m?.x??0),Y+(m?.y??0),m?.hold?0:fr('snail'),moving?mdir:Math.cos(t*.05+ph)>0?1:-1,SZ.snail,1,m?.angle??0,m?.stretch??1);}
+   else if(o.kind==='eggs'){const m=this.lakeCritter(c,s,'eggs',o.id,X,Y,w,h,10);sprite('eggs',X,Y+Math.sin(t*.8+ph)*.4,0,1,SZ.eggs,1,0,m?.stretch??1);}
+   else if(o.kind==='tadpole'){const m=this.lakeCritter(c,s,'tadpole',o.id,X,Y,w,h,12);
+    for(let i=0;i<Math.min(4,o.n??4);i++){const a=t*.9+ph+i*1.57,dx=Math.cos(a)*(5+i),dy=Math.sin(a)*(5+i)*.6;let k=1+(m?.spread??0);
+     while(k>1&&!Forest.World.inWater(s,{x:(X+dx*k)/w,y:(Y+dy*k)/h}))k=Math.max(1,k-.5);
+     sprite('tadpole',X+dx*k,Y+dy*k,(m?Math.floor(t*15+hsh):fr('tadpole'))+i,m?.spread>.6?(dx>0?-1:1):moving?-mdir:Math.sin(a)>0?-1:1);}}
+   else if(o.kind==='nymph'){const m=this.lakeCritter(c,s,'nymph',o.id,X,Y-6,w,h,9);sprite('nymph',X,Y-6+(m?.y??0),fr('nymph'));}
    else if(o.kind==='dragonfly'){
     if(!dragonfliesVisible)continue;
     const R=Forest.World.Reeds,age=worldTime-o.born;
@@ -3779,13 +3885,18 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
      const reach=gentle((chase.progress-.55)/.45)*turn*8;
      sprite('dragonfly',chase.x*w+bobX*(1-turn)-Math.sin(heading)*reach,
       chase.y*h-18+bobY*(1-turn)+Math.cos(heading)*reach,fr('dragonfly'),1,SZ.dragonfly,1,(heading+2.02)*turn);
-    }else sprite('dragonfly',X+bobX,Y-18+bobY,fr('dragonfly'));
+    }else{
+     const x=X+bobX,y=Y-18+bobY,m=globalThis.ForestCreatureTaps?.move(this.critter('dragonfly',o.id,x,y,15));
+     sprite('dragonfly',x+(m?.x??0),y+(m?.y??0),fr('dragonfly'));
+    }
    }
-   else if(o.kind==='beetle'){const a=t*.2+ph;sprite('beetle',X+Math.cos(a)*6,Y+Math.sin(a)*3,fr('beetle'),moving?mdir:1,SZ.beetle,.85);}
+   else if(o.kind==='beetle'){const a=t*.2+ph,x=X+Math.cos(a)*6,y=Y+Math.sin(a)*3,m=this.lakeCritter(c,s,'beetle',o.id,x,y,w,h,10);
+    sprite('beetle',x+(m?.x??0),y+(m?.y??0),fr('beetle'),moving?mdir:1,SZ.beetle,.85*(m?.alpha??1),0,m?.stretch??1);}
    else if(o.kind==='medaka'){
     if(refuge?.school!==o.id)this.drawMedaka(s,o,q,t,worldTime,w,h,view,sprite);
    }
-   else if(o.kind==='larva'||o.kind==='pupa')sprite(o.kind,X,Y,fr(o.kind));
+   else if(o.kind==='larva'||o.kind==='pupa'){const m=this.lakeCritter(c,s,o.kind,o.id,X,Y,w,h,7);
+    sprite(o.kind,X+(m?.x??0),Y+(m?.y??0),fr(o.kind),1,SZ[o.kind],m?.alpha??1,m?.angle??0);}
   }
   if(carpBite?.age<0){
    const {x,y}=carpBite.meal;
@@ -5446,8 +5557,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    this.liveHabitatFrames.push({kind:'meadow-bunting-fluff',episode:flock.start,point:flock.from,
     face:Math.sign(flock.to.x-flock.from.x),completesAt:flock.flushed+1.9});
   }
+  if(flock&&flock.flushed===undefined&&this.creatureTaps?.get('bunting',flock.start))flock.flushed=time;
   if(playing&&life&&this.assets.windMeadowBunting)for(const bird of life.birds(flock,time,s.settings.reducedMotion)){
    const top=bird.y-bird.lift/h;
+   if(!bird.flying&&bird.alpha>.6&&flock.flushed===undefined)this.critter('bunting',flock.start,bird.x*w,top*h-4,12);
    // Paint behind the actual grass, even during takeoff and landing. Lift reveals the bird.
    if(overlapsView(view,bird.x-.08,top-.045,bird.x+.08,top+.025))
     drawAt(bird.grassDepth-.001,()=>life.paint(c,this.assets.windMeadowBunting,globalThis.ForestRegionalArt?.meadow?.flight(this,bird)??bird,w,h),
@@ -5456,7 +5569,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(bird.alpha>.4)(this.windMeadowSightings??=[]).push(['wind-bunting',{x:bird.x,y:bird.y},bird.lift]);
   }
   if(playing&&life&&this.windMeadowLizardRig&&this.assets.windMeadowLizard){
-   const pose=life.lizard(this.windMeadowLizard?.visit,time,s.settings.reducedMotion);
+   const visit=this.windMeadowLizard?.visit;
+   if(visit&&this.creatureTaps?.get('lizard',visit.start))life.startle(visit,time);
+   const pose=life.lizard(visit,time,s.settings.reducedMotion);
+   if(pose&&['bask','walk','peek'].includes(pose.phase))this.critter('lizard',visit.start,pose.x*w,pose.y*h-4,15);
    if(pose&&overlapsView(view,pose.x-.12,pose.y-.07,pose.x+.12,pose.y+.02))
     drawAt(pose.depth,()=>life.paintLizard(c,this.assets.windMeadowLizard,this.windMeadowLizardRig,pose,w,h),
      [pose.x-.12,pose.y-.07,pose.x+.12,pose.y+.02],true);
@@ -5479,7 +5595,8 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(overlapsView(view,p.x-.12,p.y-.035,p.x+.12,p.y+.025))
     drawAt(p.y-.002,()=>this.paintGobiMound(c,w,h,p,time),[p.x-.12,p.y-.035,p.x+.12,p.y+.025],true);
   }
-  for(const gobi of gobiPoses){
+  for(let gobi of gobiPoses){
+   if(this.creatureTaps)gobi=globalThis.ForestCreatureTaps.gobi(gobi,this.critter('gobi',gobi.id,gobi.x*w,gobi.y*h-6,13),w,h);
    if(overlapsView(view,gobi.x-.08,gobi.y-.12,gobi.x+.08,gobi.y+.02))
     drawAt(gobi.y,()=>this.paintMeadowGobi(c,w,h,gobi),[gobi.x-.08,gobi.y-.12,gobi.x+.08,gobi.y+.02],true);
    if(gobi.depth<Forest.MeadowGobi.VISIBLE_DEPTH)
@@ -5573,10 +5690,11 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const tilt=Math.atan2((perch.high[0]-perch.low[0])*dw*flip+sway*rise,rise);
   const seed=Forest.BambooGrove.hash((a.stem??0)*3.7+Number(String(a.id).replace(/\D/g,''))*1.9);
   const side=seed<.5?-1:1,size=Life.STICK.SIZE*h,still=s.settings?.reducedMotion;
-  const frame=still||Life.frozen(s,a)?0:Math.floor((this.phase||0)*5+(a.x+1)*6)%6,cell=art.height;
+  const tm=globalThis.ForestCreatureTaps?.move(this.critter('stick',a.id??'stick',x,y,12));
+  const frame=still||tm?.hold||Life.frozen(s,a)?0:Math.floor((this.phase||0)*5+(a.x+1)*6)%6,cell=art.height;
   c.save();
   c.globalAlpha=1;
-  c.translate(x,y);c.rotate(tilt);c.scale(side,1);
+  c.translate(x,y);c.rotate(tilt+(tm?.angle??0));c.scale(side,1);
   // 그림 한 칸(160)에서 다리는 몸 왼쪽으로 뻗는다. 대의 가운데가 다리 중간에 오게 몸을 옆으로 뺀다
   c.translate(size*.10+perch.width*dw*.5,-size*.04);
   c.rotate(2.00);
@@ -5598,15 +5716,16 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const layoutChanged=a.leg?.layout!==undefined&&a.leg.layout!==s.layoutRevision;
    const pose=Life.mousePose(a,fraction,still||layoutChanged);
    if(!seen(pose))continue;
+   const fright=this.critter('mouse',a.id??'mouse',pose.x*w,pose.y*h-6,13),tm=fright?globalThis.ForestCreatureTaps.move(fright):null;
    const food=Life.mouseFeeding(a,shoots);
-   const heading=food?Math.sign(food.x-a.x):pose.heading;
-   const frame=pose.gait===null?m.idle:m.walk[Math.floor(pose.gait*m.fps)%m.walk.length];
-   const dw=m.w*w,dh=m.h*h,x=pose.x*w,y=pose.y*h;
+   const heading=tm?.face||(food?Math.sign(food.x-a.x):pose.heading);
+   const frame=tm?tm.run?m.walk[Math.floor(fright.age*17)%m.walk.length]:m.idle:pose.gait===null?m.idle:m.walk[Math.floor(pose.gait*m.fps)%m.walk.length];
+   const dw=m.w*w,dh=m.h*h,x=pose.x*w+(tm?.x??0),y=pose.y*h;
    const nibble=food&&!still?(.5+.5*Math.sin((s.worldTick+fraction)*Math.PI*7.2))**2:0;
    drawAt(pose.y,()=>{
     c.globalAlpha=1;
     ForestSurfaces.wash(c,x,y+dh*.035,dw*.32*pose.turnWidth,dh*.14,'76,62,40',.27,1.4);
-    c.save();c.translate(x,y);c.scale(heading*pose.turnWidth,1);
+    c.save();c.translate(x,y-(tm?.lift??0));c.scale(heading*pose.turnWidth,1);
     if(nibble)c.rotate(nibble*.055);
     // Anchor the body under its shoulders and the visible feet on the ground in every atlas cell.
     c.drawImage(mouseArt,frame*m.fw,0,m.fw,m.fh,-dw*.59,-dh*.96,dw,dh);
@@ -5618,9 +5737,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  drawDudeogi(c,w,h,s,Life,npc,assets,fraction,drawAt){
   const art=Life.DUDEOGI_ART,sprite=assets['bambooArt_'+art.a];
   if(!sprite)return;
-  const pose=Life.dudeogiPose(s,npc,fraction,s.settings?.reducedMotion);
+  let pose=Life.dudeogiPose(s,npc,fraction,s.settings?.reducedMotion);
   const width=art.w*w,height=art.w*art.fh/art.fw/1.6*h;
   const x=pose.x*w,y=pose.y*h;
+  if(this.creatureTaps&&pose.alpha>.8)pose=globalThis.ForestCreatureTaps.dudeogi(pose,this.critter('dudeogi','dudeogi',x,y-height*.4,Math.max(15,width*.42)),art);
   drawAt(pose.y,()=>{
    ForestSurfaces.wash(c,x,y,width*.40,height*.11,'80,66,45',.22*pose.alpha,1.4);
    globalThis.ForestRegionalArt?.bamboo?.dudeogi(this,c,s,npc,pose,fraction,x,y,width,height);
@@ -5628,7 +5748,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const sleeping=assets['bambooArt_'+art.sleepAsset],sleep=sleeping?pose.sleep:0;
    const left=-width*art.anchorX/art.fw,top=-height*art.anchorY/art.fh;
    c.translate(x,y);
-   c.scale(pose.heading,1);
+   c.scale(pose.face||pose.heading,1);
    if(sleep>0){
     c.save();
     c.globalAlpha=pose.alpha*sleep;
@@ -6760,6 +6880,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const creekWaterPath=W.areaOpen(s,'creek')&&this.streamInView(s,view,creekWater)?
    this.streamPreview?.draw(c,w,h,s,view,creekWater):null;
   if(creekWaterPath)globalThis.ForestRegionalArt?.creek?.ground(this,c,w,h,s,cal,view);
+  if(this.natureTaps&&creekWaterPath)this.paintCreekRings(c,w,h);
   this.seasonProps(c,w,h,view,trees,creekWaterPath);
   for(const paint of groundDecor)paint();
   this.drawOuterLand(c,w,h,s,cal,view,true);
@@ -7346,7 +7467,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   return {pos,path,travelDx,travel,nook,nookTuck,creviceExit:crevice?.exiting,routeFraction,pose,perch,seatMotion,treeDepth,sphagnum};
  }
  drawWorld(seconds){this.hoodPasses=[];const s=this.state(),c=this.ctx,w=this.w,h=this.h,phase=s.settings.reducedMotion?0:this.phase,far=this.farFrame;
-  this.updateNatureTaps(s);
+  this.updateNatureTaps(s);this.beginCreatureTaps(s);
   if(this.tick!==s.worldTick){this.tick=s.worldTick;this.tickAt=this.phase;}
   this.prepareSporeReleases(s);
   const moment=this.inspector?.momentFrame;
@@ -7416,6 +7537,15 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const meadowSeasons=globalThis.ForestMeadowSeasons,fishArt=globalThis.ForestLakeFish;
   const lakeFish=lakeVisible&&overlapsView(view,LAKE_FLOOR.x0,LAKE_FLOOR.y0,LAKE_FLOOR.x1,LAKE_FLOOR.y1)?
    fishArt?.frame(s,s.worldTick+fraction):null;
+  if(lakeFish&&this.creatureTaps){
+   const T=globalThis.ForestCreatureTaps,{carp,catfish}=lakeFish;
+   const free=p=>p.depth<.62&&!p.lift&&!(p.moonGlow>.05);
+   const call=free(carp)&&!lakeFish.leap&&!lakeFish.carpBite?this.critter('carp','lake',carp.x*w,carp.y*h,22,{water:true,reach:118}):this.creatureTaps.get('carp','lake');
+   const scare=!lakeFish.strike&&!lakeFish.moonPass&&free(catfish)?this.critter('catfish','lake',catfish.x*w,catfish.y*h,24,{water:true,reach:66}):this.creatureTaps.get('catfish','lake');
+   if(!lakeFish.leap&&!lakeFish.carpBite)lakeFish.carp=T.carp(carp,call,w,h);
+   lakeFish.catfish=T.catfish(catfish,scare);
+   this.fishTaps=[call,scare];
+  }else this.fishTaps=null;
   const butterflyArt=globalThis.ForestMeadowButterfly;
   this.meadowBrood=!this.editing&&(!this.inspector||this.inspector.seasonPreview)?butterflyArt?.development(s,cal):null;
   this.meadowTracks=!this.inspector&&!this.editing?
@@ -7430,12 +7560,19 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const route=this.shoreBirdRoute.site;
    shoreBird=shoreBirdArt.visit(s,s.worldTick+fraction,route,birdStart,this.shoreBirdBranchShift(route?.branch,s,cal));
   }
+  if(shoreBird&&this.creatureTaps)shoreBird=globalThis.ForestCreatureTaps.shoreBird(shoreBird,
+   this.critter('shore-bird',birdStart,shoreBird.x*w,shoreBird.y*h-shoreBird.lift-9,14));
   this.bankVisitor=this.assets.shoreBird&&shoreBird;
   this.bankArrival=birdStart;
   const creek=globalThis.ForestCreekNeighbors;
   const creekFrame=view.y1>=1.65&&W.areaOpen(s,'creek')?
    this.streamPreview?.mode==='path'?{sites:creek.sites(s),flora:[],neighbors:[]}:
     creek.frame(s,cal,fraction,(this.creekSchoolMotion??={})):null;
+  if(creekFrame&&this.creatureTaps){
+   const inside=(x,y)=>W.inStream(s,{x,y});
+   creekFrame.neighbors=creekFrame.neighbors.map((p,i)=>p.opacity<.4?p:globalThis.ForestCreatureTaps.creek(p,
+    this.critter(p.id,i,p.x*w,p.y*h-(p.lift||0)-(p.id==='creek-kingfisher'?10:0),p.id==='creek-kingfisher'?15:10,{water:p.id!=='creek-kingfisher'}),w,h,inside));
+  }
   globalThis.ForestRegionalArt?.creek?.prepare(this,s,cal,view,creekFrame);
   const creekDraft=this.streamPreview?.bankDraft;
   const creekVisible=creekFrame?[...creekFrame.sites,...creekFrame.neighbors,...creekFrame.flora].filter(p=>this.assets[creek.artKey(p.id)]&&
@@ -7604,11 +7741,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   // strong (render only — the visit itself is the engine's neighbour rule)
   const pillbug=Forest.World.pillbugPoint(s);
   if(pillbug){if(this.assets.pillbug)this.observeJournal('pillbug',pillbug);const Art=typeof ForestCreatureArt!=='undefined'?ForestCreatureArt:null,{x:bx,y:by}=pillbug;
-   const rolled=s.weather.wind>=60||s.individuals.some(q=>q.active&&!q.mounted&&Math.hypot(q.x-bx,q.y-by)<.08),still=s.settings.reducedMotion,tt=still?0:this.phase;
+   const touch=this.critter('pillbug','pillbug',(bx+(this.pillSway??0)*.012)*w,by*h-3,10),tm=touch?globalThis.ForestCreatureTaps.move(touch):null;
+   const rolled=tm?.curl||s.weather.wind>=60||s.individuals.some(q=>q.active&&!q.mounted&&Math.hypot(q.x-bx,q.y-by)<.08),still=s.settings.reducedMotion,tt=still?0:this.phase;
    // 0.6.38: it curls up (and opens again) over 0.7 s instead of switching pictures; reduced motion snaps
    const want=rolled?1:0,dtp=Math.max(0,Math.min(.1,this.phase-(this.pillPhase??this.phase)));this.pillPhase=this.phase;this.pillRoll??=want;this.pillRoll+=Math.sign(want-this.pillRoll)*Math.min(Math.abs(want-this.pillRoll),dtp/.7);if(still)this.pillRoll=want;
-   if(Art&&this.assets.pillbug){const r=this.pillRoll,walk=r<.001,sw=walk?Math.sin(tt*.25):(this.pillSway??0),x=(bx+sw*.012)*w,dir=walk?(Math.cos(tt*.25)>=0?1:-1):(this.pillDir??1);if(walk){this.pillSway=sw;this.pillDir=dir;}
-    if(r>=.999)Art.neighbour(c,this.assets,'pillbugBall',{x,y:by*h,size:w*.02,still:true});else if(walk)Art.neighbour(c,this.assets,'pillbug',{x,y:by*h,size:w*.04,dir,phase:tt,still});else Art.pillbugCurl(c,this.assets,{x,y:by*h,size:w*.04,ball:w*.02,dir,r});}
+   if(Art&&this.assets.pillbug){const r=this.pillRoll,walk=r<.001,sw=walk?Math.sin(tt*.25):(this.pillSway??0),x=(bx+sw*.012)*w+(tm?.x??0),dir=walk?tm?.face||(Math.cos(tt*.25)>=0?1:-1):(this.pillDir??1);if(walk){this.pillSway=sw;this.pillDir=dir;}
+    if(r>=.999){c.save();c.translate(x,by*h-w*.009);c.rotate(tm?.roll??0);Art.neighbour(c,this.assets,'pillbugBall',{x:0,y:w*.009,size:w*.02,still:true});c.restore();}else if(walk)Art.neighbour(c,this.assets,'pillbug',{x,y:by*h,size:w*.04,dir,phase:tt,still});else Art.pillbugCurl(c,this.assets,{x,y:by*h,size:w*.04,ball:w*.02,dir,r});}
    else{const x=bx*w,y=by*h;c.fillStyle='#777a69';c.beginPath();c.ellipse(x,y,5,3.6,-.2,0,Math.PI*2);c.fill();}}
   const drawOrder=p=>swimFor(p.id)?.y??p.y;
   const vegetation=this.vegetationLayers(trees,patches,view,restore),paintedDrops=new Set();
@@ -7703,9 +7841,16 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const butterflyStart=!this.inspector&&!this.editing ? butterflyArt?.interval(s,cal) : null;
   const seedHead=this.butterflyPerch;
   const perch=seedHead&&overlapsView(view,seedHead.x,seedHead.y,seedHead.x,seedHead.y)?seedHead:null;
+  const flight=this.creatureTaps?.get('butterfly','meadow');
+  if(flight&&!flight.data.flown&&this.butterflyClock?.key){flight.data.flown=true;this.butterflyClock.takeoff={id:null,at:time,side:flight.side};}
   const butterfly=butterflyArt?.frame(this.butterflyClock??={},s,butterflyStart??null,perch,time,
    sharedLive&&!!perch&&inFrame(perch),p=>{const pos=placementFor(p).pos;return inFrame(pos)?pos:null;},this.meadowBrood,this.butterflyHost);
-  const youngButterfly=butterflyArt?.youngPose(s,this.meadowBrood,this.butterflyHost,time,this.paused||!!this.inspector);
+  let youngButterfly=butterflyArt?.youngPose(s,this.meadowBrood,this.butterflyHost,time,this.paused||!!this.inspector);
+  if(this.creatureTaps){
+   if(butterfly&&butterfly.opacity>.5)this.critter('butterfly','meadow',butterfly.x*w,butterfly.y*h,13);
+   if(youngButterfly)youngButterfly=globalThis.ForestCreatureTaps.youngButterfly(youngButterfly,
+    this.critter(youngButterfly.kind,'meadow',youngButterfly.point.x*w,youngButterfly.point.y*h,11));
+  }
   const cricketClock=this.meadowCricketClock??={};
   const cricketGround=this.meadowCricketSite;
   const cricketSite=interactions&&!this.paused&&cricketGround&&inFrame(cricketGround.from)?cricketGround.from:null;
@@ -7744,14 +7889,19 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   if(splash)this.onMarker?.(splash.id,'carpSplash',undefined,{level:splash.level,pan:splash.pan});
   const cricketPose=interactions&&!this.paused&&cricketGround?
    meadowSeasons?.cricketPose(cricketStart,time,cricketGround,s.settings.reducedMotion):null;
-  const cricket=cricketPose&&inFrame(cricketPose)?cricketPose:null;
+  const cricket=cricketPose&&inFrame(cricketPose)?this.creatureTaps?globalThis.ForestCreatureTaps.cricket(cricketPose,
+   this.critter('cricket',cricketStart,cricketPose.x*w,cricketPose.y*h-4,11)):cricketPose:null;
   const southPoses=[];
   if(southInView&&southVisits.length){
    for(const event of southVisits){
     const id=south.sightingId(event.kind);
     if(!this.assets[id])continue;
-    const pose=event===hedgeVisit?hedgehog:south.frame(this.southVisitMemo??={},s,event,time,this.southPerches??[],s.settings.reducedMotion);
+    let pose=event===hedgeVisit?hedgehog:south.frame(this.southVisitMemo??={},s,event,time,this.southPerches??[],s.settings.reducedMotion);
     if(!pose)continue;
+    if(this.creatureTaps&&!pose.climb&&pose.opacity>.5){
+     const q=this.critter(pose.kind,event.at,pose.x*w,pose.y*h-(pose.lift||0)-5,14);
+     if(q){q.data.lift??=(pose.lift||0)+5;pose=globalThis.ForestCreatureTaps.south(pose,q,w,h);}
+    }
     const y=pose.y-pose.lift/h;
     if(!overlapsView(view,pose.x-.10,y-.12,pose.x+.10,y+.04))continue;
     southPoses.push(pose);

@@ -394,7 +394,7 @@ function paint(c,q,w,h,art){
   c.strokeStyle=gleam;c.lineWidth=.82;c.stroke();
   c.restore();c.save();
  }
- c.globalAlpha*=q.opacity;c.translate(x,y+(q.sniff||0)*.45);c.scale(q.face,1);
+ c.globalAlpha*=q.opacity;c.translate(x,y+(q.sniff||0)*.45);c.scale(q.face*(1-.34*(q.tuck||0)),1-.05*(q.tuck||0));
  if(q.kind==='hedgehog'){
   c.fillStyle='rgba(71,52,39,.15)';c.beginPath();c.ellipse(0,.5,7.2-(q.curl||0)*1.5,1.2,0,0,2*Math.PI);c.fill();
  }
