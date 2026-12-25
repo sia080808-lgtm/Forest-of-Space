@@ -1147,6 +1147,11 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .edition-row{display:flex;align-items:center;gap:12px;padding:7px 0;font-size:13px}
 .edition-row small{display:block;line-height:1.45;color:var(--muted);font-size:12px}
 .edition-closet .secondary{width:100%;margin-top:4px}
+.season-memory{margin:12px 0;padding:12px;border-radius:14px;background:rgba(104,127,88,.08)}
+.season-memory ul{list-style:none;padding:0;max-height:112px;overflow:auto;font-size:14px}
+.season-memory li b{display:inline-block;min-width:34px;color:var(--muted)}
+.season-memory summary{cursor:pointer;min-height:42px;line-height:42px;font-weight:600}
+.season-memory button span{display:block;font-size:12px;font-weight:400;opacity:.8}
 /* Individual coats */
 .adm[data-tab=studio]{height:min(86%,720px)}
 .studio{display:grid;gap:10px;padding:2px 2px 18px}

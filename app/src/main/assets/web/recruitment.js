@@ -378,7 +378,8 @@ function germinate(s,id,personality,event,ctx={}){
  const born=Heredity.inherit(child.id,parent,mate,{area,tree:kind,salt,
   adapt:parent.homeArea&&parent.homeArea===area?parent.lineageAdapt??0:0});
  child.coat=Heredity.express(born.coat,child.id,salt,born.touched);
- const newly=Editions.birth(s,child,parent,mate,kind);
+ const sky=Editions.exposure(s,tree,tree&&World.regionAt(s,tree)==='north');
+ const newly=Editions.birth(s,child,parent,mate,kind,sky,tree);
  const discovery=newly.length?' '+newly.map(key=>Editions.catalog[key][0]).join(' · ')+' 빛깔을 발견했어요.':'';
  const bornAt={...(area?{area}:{}),...(kind?{tree:kind}:{}),...(mate?{mate:mate.id}:{})};
  if(Object.keys(bornAt).length)child.bornAt=bornAt;
@@ -708,6 +709,7 @@ function arrive(s,species,personality,event,options={}){
  Object.assign(r.progress[species],{actions:{},rest:0,comfortable:0});
  const v=r.visitor={id,species,pet:makePet(s,species,id,personality),open:false,ready:false,
   arrivedAt:s.worldTick,unattended:0,journey:{phase:'intro',index:0,seconds:0,activityVersion:1,activitySource:source}};
+ Editions.welcome(v.pet,s.deviceId);
  if(species==='bonbon'&&s.firstDay&&(!starterVisit(s)||pendingStarter(s)?.species===species)&&
     !s.individuals.some(p=>p.species==='bonbon'))v.firstDay=true;
  Object.assign(v.pet,point??spawn(s,v));
@@ -722,6 +724,7 @@ function migrate(s){
  if(s.recruitment.visitor)migrateVisit(s,s.recruitment.visitor);
 }
 function migrateVisit(s,v){
+ if(v.pet&&!Heredity.valid(v.pet.coat))Editions.welcome(v.pet,s.deviceId);
  v.open=false;
  v.arrivedAt??=s.worldTick;
  v.unattended??=0;
@@ -1075,7 +1078,7 @@ function settle(s,event,join){
  const firstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
  firstLife.attach(s,p,v);
  // HD-10: 새로 영입하는 1세의 몸통과 잎색은 범위 안에서 저마다 다르다.
- if(!Heredity.valid(p.coat))p.coat=Heredity.founder(p.id,p.species);
+ if(!Heredity.valid(p.coat))Editions.welcome(p,s.deviceId);
  s.individuals.push(p);
  join?.(p);
  r.settled.push(v.id);

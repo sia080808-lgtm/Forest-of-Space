@@ -19,10 +19,11 @@ test('legacy wear is cleared, actual lineage, old discoveries and deterministic 
 test('one observation bonuses only the next birth, no gifts or duplicate observation',()=>{
  const s=F.create(0,51);
  a.throws(()=>E.observe(s,F.Trees),/나무/);
- E.observe(s,trees);a.equal(s.editions.boost,true);a.deepEqual(E.known(s),[]);
+ const tree={id:'cherry-1'},grove={...trees,active:()=>[tree]};
+ E.observe(s,grove,tree.id);a.equal(tree.seasonMemory,'spring');a.deepEqual(E.known(s),[]);
  a.throws(()=>E.observe(s,trees));
  const p=s.individuals[0];
- E.birth(s,{id:'test',species:p.species},p,null,'cherry');
+ E.birth(s,{id:'test',species:p.species},p,null,'cherry',{},tree);a.equal(tree.seasonMemory,undefined);
  a.equal(s.editions.boost,undefined);a.throws(()=>E.observe(s,trees),/계절/);
 });
 test('misses and previously worn looks never affect a roll, inheritance can change the blade count',()=>{
@@ -37,7 +38,7 @@ test('misses and previously worn looks never affect a roll, inheritance can chan
   E.birth(other,r,{...p,birthEdition:'geum',blades:[0,100,0]},null,'cherry');
   if(r.birthEdition==='geum'&&r.blades.filter(Boolean).length===2)two=true;
  }
- a.ok(longest>10&&two&&ordinary>0&&ordinary<120);a.deepEqual(s.rng,rng);
+ a.ok(longest>10&&two&&ordinary>0&&ordinary<210);a.deepEqual(s.rng,rng);
 });
 test('blade distribution and variable anatomy',()=>{
  const counts=[0,0,0,0,0];
@@ -89,7 +90,7 @@ test('all base pigments express and geographic genes survive initial transfer',(
   if(area==='south')a.ok(!c.leaf.some(k=>H.LAND.includes(k)));
   for(const k of c.leaf)colors.add(k);skins.add(c.body);
  }
- a.equal(skins.size,5);a.equal(colors.size,12);
+ a.deepEqual(skins,new Set(H.BODY_PALETTE));a.equal(colors.size,12);
  const land={...parent,coat:{...parent.coat,leaf:['teal','teal']}};
  const roll=Array.from({length:200},(_,i)=>H.express(H.inherit('x'+i,parent,land).coat,'x'+i,'s',false));
  a.ok(roll.some(c=>c.leaf[0]==='teal'));
@@ -142,7 +143,7 @@ test('tree observation doubles the eligibility threshold once and does not turn 
   E.birth(s,child,p,null,'cherry');if(child.birthEdition)tally[boost]++;
   a.equal(s.editions.boost,undefined);
  }
- a.ok(tally[0]>140&&tally[0]<335&&tally[1]>tally[0]*1.6&&tally[1]<640,tally.join());
+ a.ok(Math.abs(tally[0]/6000-.13)<.02&&Math.abs(tally[1]/6000-.26)<.025,tally.join());
 });
 async function coatAssets(...names){
  const assets={};
@@ -159,9 +160,12 @@ const artPet=(species,blades)=>({id:'watercolour',species,visualStage:3,birthEdi
  coat:{body:'mid',bodyGene:'mid',leaf:[H.native(species),'grass']}});
 test('partial ink follows the selected blade, respects its area and reuses the baked cutout',async()=>{
  const assets=await coatAssets('rigLeaves');
- const p=artPet('ridley',[0,58,0]),part=A.forPet(assets,p).rigLeaves;
+ // Compare a light mark with the same dark unmarked base. The base now
+ // colours all leaves, so using raw green as the denominator measures pigment.
+ const p={...artPet('ridley',[0,58,0]),birthEdition:'pied'},part=A.forPet(assets,p).rigLeaves;
  a.equal(A.forPet(assets,{...p,blades:p.blades.slice()}).rigLeaves,part);
  const full=A.forPet(assets,{...p,blades:[0,100,0]}).rigLeaves;
+ const base=pixels(A.forPet(assets,{...p,blades:[0,0,0]}).rigLeaves);
  const c=createCanvas(part.width,part.height);
  c.getContext('2d').drawImage(assets.rigLeaves,0,0,c.width,c.height);
  const d=pixels(part),all=pixels(full),src=pixels(c);
@@ -169,12 +173,13 @@ test('partial ink follows the selected blade, respects its area and reuses the b
  for(let i=0;i<d.length;i+=4){
   if(d[i+3]!==src[i+3])a.fail('source alpha changed');
   if(src[i+3]<190)continue;
-  const delta=src[i+1]-all[i+1];
-  if(delta>55){area++;if(src[i+1]-d[i+1]>.5*delta)n++;}
-  else if(!delta&&Math.abs(d[i+1]-src[i+1])>4&&all[i]===src[i])a.fail('tint leaked');
+  const delta=all[i+1]-base[i+1];
+  if(delta>55){area++;if(d[i+1]-base[i+1]>.5*delta)n++;}
+  else if(!delta&&Math.abs(d[i+1]-base[i+1])>4)a.fail('tint leaked');
  }
  a.ok(area>1000&&Math.abs(n/area-.58)<.04,n+'/'+area);
- a.ok(goldCount(part)>40);
+ const gold=n=>goldCount(A.forPet(assets,artPet('ridley',[0,n,0])).rigLeaves);
+ a.ok(gold(58)>40&&gold(100)>gold(58));
  a.deepEqual(pixels(A.forPet({...assets},p).rigLeaves),d);
 });
 test('gold vein persists through 21 canopy poses, tucked leaves and independent fronds',async()=>{

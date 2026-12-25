@@ -1786,12 +1786,19 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="restore-object-save"]');
  assert.equal(F.Trees.stored(saved).length,0);
  click('[data-action="cancel-layout"]');
+ click('[data-tab="friends"]');click('#page [data-action="detail"][data-id="'+adult.id+'"]');
+ click('#page .season-memory summary');click('#page [data-action="edition-observe"][data-id="cherry-1"]');
+ const rememberedTree=()=>F.Trees.active(getState()).find(t=>t.id==='cherry-1');
+ assert.equal(rememberedTree().seasonMemory,F.Environment.season(getState()));
+ assert.match(win.document.querySelector('#page .season-memory ul').textContent,/산벚나무/);
+ click('#page [data-action="detail-back"]');click('[data-tab="world"]');
  const parent=getState().individuals.find(p=>p.id===adult.id);
  if(!parent.perchTree)F.Trees.assignPerch(getState(),'cherry-1',parent.id);   // 포자는 착생한 나무에서 여문다
  parent.sporeSeconds=F.Recruitment.SPORE_SECONDS;
  F.advance(getState(),2);                                   // 다 여문 포자는 엔진이 거두어 심는다(1.3.158)
  assert.equal(getState().individuals.at(-1).parentId,parent.id);
  assert.equal(parent.sporeStored,undefined);
+ assert.equal(rememberedTree().seasonMemory,undefined);
  const kid=getState().individuals.at(-1);
  click('[data-tab="friends"]');click('#page [data-action="detail"][data-id="'+kid.id+'"]');
  assert.match(win.document.querySelector('#spore-detail').textContent,/2세/);

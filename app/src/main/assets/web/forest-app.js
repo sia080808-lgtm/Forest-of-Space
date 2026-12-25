@@ -1570,13 +1570,19 @@ function coatBook(own){
 }
 function editionSample(key){
  const i=Editions.keys.indexOf(key);
+ if(i>=16){
+  const [base,mark]=Editions.looks[key],bg='#'+Editions.materials[base][1];
+  const bands=mark==='silk'?'#ac3b46 20%,#eec448 20% 40%,#378977 40% 60%,#315483 60% 80%,#df8da0 80%':
+   mark==='half'?'#f3e8c9 48%,#222925 49%':bg+' 43%,#d7aa49 45% 54%,#'+Editions.materials[base][2]+' 56%';
+  return '<i class="edition-sample" aria-hidden="true" style="background:linear-gradient(55deg,'+bands+')"></i>';
+ }
  return '<i class="edition-sample" aria-hidden="true" style="background-position:'+(i%4*100/3)+'% '+(Math.floor(i/4)*100/3)+'%"></i>';
 }
 function editionGuide(grown){
  const found=new Set(grown.filter(p=>!p.adminMade).map(p=>p.birthEdition).filter(Boolean));
  const old=Editions.known(state).filter(k=>!Editions.all(state).some(p=>p.birthEdition===k&&!p.adminMade));
- return '<details class="guide-traits coat-book"><summary>이 종의 특별한 빛깔 <small>'+found.size+' / 16</small></summary>'+
-  '<p class="sub">이 종으로 태어난 친구만 기록해요. 숲으로 떠난 뒤에도 기록은 남아요.</p>'+
+ return '<details class="guide-traits coat-book"><summary>이 종의 특별한 빛깔 <small>'+found.size+' / '+Editions.keys.length+'</small></summary>'+
+  '<p class="sub">이 종으로 태어난 친구만 기록해요. 숲으로 떠난 뒤에도 기록은 남아요. 나무가 겪은 날씨는 게임 하루 동안 남고, 계절을 기억한 나무는 다음 포자 한 번에 그 계절을 적용해요. 반엽 기질에는 숨은 기질도 포함돼요.</p><p class="sub">지정 교배와 하늘 관찰을 먼저 판정해요. 그 외에는 특별 부모 한 명은 10%, 서로 다른 두 명은 25%, 같은 두 명은 40%로 부모 모색을 물려받아요. 남은 경우에 아래 환경 확률을 적용해요.</p>'+
   Editions.groups.map(([name,keys])=>'<h4>'+name+'</h4>'+keys.map(k=>{
    const [label,,,hint]=Editions.catalog[k],seen=found.has(k);
    return '<div class="edition-row">'+editionSample(k)+'<span><b>'+label+'</b>'+(seen?' · 발견':'')+'<small>'+hint+'</small></span></div>';
@@ -1585,13 +1591,37 @@ function editionGuide(grown){
 function bladeLine(p){
  return p.blades?.map((n,i)=>n?Editions.parts[p.species][i]+' '+(n===100?'전체':n+'%'):'').filter(Boolean).join(' · ')||'';
 }
+function seasonMemoryHtml(p){
+ const T=F.Trees,names=F.Environment.SEASON_NAMES,now=F.Environment.season(state);
+ const {reason,choices}=Editions.observation(state,T);
+ const waiting=(state.world.trees||[]).filter(t=>t.seasonMemory);
+ const label=t=>{
+  const friend=T.perchOwner(state,t.id);
+  return escape(T.name(t.id))+(t.stored?' · 보관 중':friend?' · '+escape(friend.name):'');
+ };
+ const hint=t=>({cherry:'봄에 꽃비·홍묵',willow:'여름에 물비늘',zelkova:'가을에 금묵·단풍'})[T.kind(t.id)]||'';
+ const saved=waiting.map(t=>'<li><b>'+names[t.seasonMemory]+'</b> '+label(t)+'</li>').join('');
+ const preferred=p.sporeOrigin?.tree||p.perchTree;
+ choices.sort((a,b)=>Number(b.id===preferred)-Number(a.id===preferred));
+ const buttons=reason?'':choices.map(t=>'<button class="secondary" data-action="edition-observe" data-id="'+escape(t.id)+
+  '" data-period="'+Editions.period(state)+'">'+label(t)+'<span>'+hint(t)+'</span></button>').join('');
+ return '<section class="season-memory"><h4>계절의 기억</h4>'+
+  (saved?'<ul>'+saved+'</ul>':'')+
+  '<p class="sub">한 계절에 한 그루를 관찰해요. 그 나무의 다음 포자 한 번에 기억한 계절을 적용하고 환경 발현 확률을 2배로 높여요. 날씨는 최근 하루만 반영해요.</p>'+
+  (reason?'<p class="sub">'+reason+'</p>':'<details><summary>'+names[now]+' · 기억할 나무 고르기</summary>'+buttons+'</details>')+'</section>';
+}
 function editionDetails(p){
  if(p.sprout)return '';
- const {reason}=Editions.observation(state,F.Trees);
+ const opportunity=[p.rainbowReady&&'무지개 · 색동 20%',p.meteorReady&&'별똥별 · 은하 15%'].filter(Boolean);
+ const mate=Editions.all(state).find(q=>q.id===(p.sporeOrigin?.mate||p.sporeSac));
+ if(mate&&!mate.adminMade&&!p.adminMade){
+  const special=Editions.forecast({family:[p.birthEdition,mate.birthEdition]}).direct;
+  for(const [k,v] of Object.entries(special))opportunity.push('교배 · '+Editions.catalog[k][0]+' '+v+'%');
+ }
  return '<div class="edition-closet">'+(p.adminMade?'<p class="sub">관리자 생성 · 자연 발견 기록에서 제외</p>':'')+
+  (opportunity.length?'<p>다음 포자 한 번 · '+opportunity.join(' / ')+'</p>':'')+
   (p.blades?'<h4>'+(p.birthEdition?Editions.catalog[p.birthEdition][0]:'반엽')+' <small>'+p.blades.filter(Boolean).length+' / '+p.blades.length+'장</small></h4><p>'+bladeLine(p)+'</p>':'')+
-  '<p class="sub">'+(reason||'숲에서 한 계절에 한 번, 다음 포자 하나에 특별한 빛깔이 나타날 가능성을 높여요.')+'</p>'+
-  (reason?'':'<button class="secondary" data-action="edition-observe">나무 관찰하기</button>')+
+  seasonMemoryHtml(p)+
   '<div class="kin-actions"><button class="secondary" data-action="pet-lock" aria-pressed="'+!!p.favorite+'" data-id="'+escape(p.id)+'">'+(p.favorite?'★ 잠금 해제':'☆ 즐겨찾기')+'</button>'+
   '<button class="secondary" data-action="pet-send" data-id="'+escape(p.id)+'" '+(p.favorite?'disabled':'')+'>숲으로 보내기</button></div></div>';
 }
@@ -5134,7 +5164,9 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  }
  if(a==='detail'){returnPage=tab;const id=b.dataset.id;inspectLeafDamage(id);switchTab('detail');selected=id;renderPage();}
  if(a==='edition-observe'){
-  commit(s=>Editions.observe(s,F.Trees),()=>{renderPage();notice('다음 포자의 특별한 빛깔 확률이 높아졌어요.');});return;
+  const id=b.dataset.id,period=Number(b.dataset.period);
+  if(period!==Editions.period(state)){renderPage();notice('계절이 바뀌었어요. 나무를 다시 골라 주세요.');return;}
+  commit(s=>Editions.observe(s,F.Trees,id,period),()=>{renderPage();notice(F.Trees.name(id)+' · '+F.Environment.SEASON_NAMES[F.Environment.season(state)]+'의 기억을 남겼어요.');});return;
  }
  if(a==='pet-lock'){commit(s=>F.favorite(s,b.dataset.id),renderPage);return;}
  if(a==='pet-send'){confirmSend([b.dataset.id]);return;}

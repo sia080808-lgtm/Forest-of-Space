@@ -195,9 +195,11 @@ test('HD-AC11 땅의 빛은 그 땅에서 발아한 아이의 숨은 색으로�
  for(let i=1;i<=40;i++)assert.equal(H.inherit('spore-'+i,carrier,mixed,{area:'forest'}).coat.leaf[0],'deep');
 });
 
-test('HD-AC13 반엽은 1세에게 없고, 반엽 부모의 아이도 반드시 반엽은 아니며, 연속 실패가 확률을 바꾸지 않는다',()=>{
- for(const species of Object.keys(T.HEX))for(let i=0;i<30;i++)
-  assert.equal(H.founder('visit-'+i+'-'+species,species).vari,undefined);
+test('HD-AC13 첫 리들리는 무늬가 없고 이후 손님에게 5%,, 반엽 부모의 아이도 반드시 반엽은 아니며, 연속 실패가 확률을 바꾸지 않는다',()=>{
+ const arrivals=Array.from({length:10000},(_,i)=>H.founder('visit-'+i+'-ridley','ridley'));
+ const spotted=arrivals.filter(c=>c.vari==='speckle').length;
+ assert.ok(spotted>420&&spotted<580);
+ for(let i=0;i<300;i++)assert.equal(H.starter('forest-'+i).vari,undefined);
  const plain={id:'p',species:'ridley',coat:{body:'mid',bodyGene:'mid',leaf:['grass','grass']}};
  const vari={id:'v',species:'ridley',coat:{...plain.coat,vari:'speckle'}};
  const rate=(parent,miss)=>{let n=0;for(let i=1;i<=3000;i++)if(H.inherit('spore-x'+i,parent,plain,{miss}).speckle)n++;return n/3000;};
@@ -239,12 +241,12 @@ test('HD-AC01·17 기존 저장: 겉은 보통·종 고유색 그대로, 숨은 
  const parent={id:'legacy',species:'ridley',coat:{body:'mid',bodyGene:'brown',leaf:['grass','grass']}};
  let brown=0;for(let i=1;i<=50;i++)if(H.inherit('spore-z'+i,parent,parent,{}).coat.body==='brown')brown++;
  assert.ok(brown>=40);
- // 새로 영입하는 1세는 몸통이 저마다 다르고 기질과 겉이 같다.
+ // 새로 영입하는 1세는 보통 몸통 5색 중 하나이며 희귀 기질을 숨겨 올 수 있다.
  const bodies=new Set(),leaves=new Set();
- for(let i=1;i<=60;i++){const coat=H.founder('visit-'+i+'-ridley','ridley');
-  assert.equal(coat.body,coat.bodyGene);assert.ok(coat.leaf.every(c=>H.COMMON.includes(c)));
+ for(let i=1;i<=1000;i++){const coat=H.founder('visit-'+i+'-ridley','ridley');
+  assert.ok(coat.body===coat.bodyGene||H.RARE_BODIES.includes(coat.bodyGene));assert.ok(H.COMMON.includes(coat.leaf[1]));
   bodies.add(coat.body);leaves.add(coat.leaf[0]);}
- assert.equal(bodies.size,3);assert.ok(leaves.size>=2);
+ assert.equal(bodies.size,5);assert.equal(leaves.size,5);
  const bad=F.clone(back);bad.individuals[0].coat.leaf=['grass'];assert.throws(()=>F.valid(bad),/모색/);
 });
 
@@ -361,7 +363,7 @@ test('HD-AC17 굴림은 숲마다 다르고, 같은 숲에서는 다시 굴려�
  assert.notEqual(coats('forest-a'),coats('forest-b'));
  assert.equal(coats(''),JSON.stringify(Array.from({length:40},(_,i)=>H.inherit('spore-'+i,parent,mate,{area:'south',tree:'cherry'}).coat)),'소금이 없는 옛 저장은 그대로');
  // 발아가 숲의 소금을 실제로 쓴다: 같은 숲은 같은 아이, 숲이 다르면 열두 번 중 어딘가는 다르다.
- const born=device=>{const {s,p}=grove();s.deviceId=device;const kid=ripen(s,p,friend(s,p,'mate',{active:false}));return JSON.stringify([kid.coat,kid.taste]);};
+ const born=device=>{const {s,p}=grove();s.deviceId=device;p.coat=H.starter(device+'|'+p.id);const kid=ripen(s,p,friend(s,p,'mate',{active:false}));return JSON.stringify([kid.coat,kid.taste]);};
  assert.equal(born('forest-a'),born('forest-a'));
  assert.ok(new Set(Array.from({length:12},(_,i)=>born('forest-'+i))).size>1);
 });
@@ -387,7 +389,7 @@ test('HD-AC01 엘레판은 첫 친구의 모색·취향·출생 기록을 물려
  Object.assign(p,{taste:{water:2,sun:-1,nutr:-1},bornAt:{area:'forest',tree:'cherry'},independent:{at:0}});
  assert.equal(F.welcomeNeolbi(s),true);
  const n=s.individuals[1];
- assert.deepEqual(n.coat,H.founder(n.id,n.species));
+ assert.deepEqual(n.coat,H.founder(n.id+'|'+s.deviceId,n.species));
  for(const key of ['taste','bornAt','sprout','independent','sporeOrigin'])assert.equal(key in n,false,key);
  F.valid(s);
 });

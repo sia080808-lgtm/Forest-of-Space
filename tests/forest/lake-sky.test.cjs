@@ -98,6 +98,7 @@ test('a rainbow pauses relaxed walkers once and the wallpaper handoff preserves 
    if(p.motion.sky){
     pauses++;a.equal(p.y,y);
     a.equal(p.motion.sky.kind,'rainbow');
+    a.equal(p.rainbowReady,true);
     a.match(F.Objects.reason(s,p),/무지개/);
     a.equal(p.stroll.y,before.y);
    }
@@ -112,6 +113,7 @@ test('the early meteor follows the reflected star, shares one journal entry, and
  F.step(s);
  const sky=W.lakeSky(s),r=p.motion.sky;
  a.equal(r.kind,'meteor');
+ a.equal(p.meteorReady,true);
  const lift=u=>FX.skyLook(sky,r,p,u).lift;
  a.ok(lift(.85)>lift(.1));
  a.equal(FX.skyLook(sky,r,p,0).amount,0);
