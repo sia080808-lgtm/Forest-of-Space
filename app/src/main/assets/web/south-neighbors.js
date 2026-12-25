@@ -300,19 +300,24 @@ function groundPose(kind,route,age,still){
  }
  if(still)return {...(site?first:between(from,to,.34)),habitat,habitatId,face:workFace,frame:SPECIES[kind].still,lift:0};
  if(kind==='hedgehog'){
-  if(age<5)return {...between(from,to,ease(age/5)),face,frame:age<1.5?0:2+Math.floor(age*3)%2,lift:0};
+  // 엎드린 칸(0)으로는 제자리에 있다가, 걷는 칸이 시작될 때 움직이기 시작한다.
+  if(age<5)return {...between(from,to,ease((age-1.5)/3.5)),face,frame:age<1.5?0:2+Math.floor(age*3)%2,lift:0};
   if(age<19)return {...to,habitat,habitatId,face,frame:Math.floor(age*1.2)%4===0?1:4,lift:0,
    sniff:site?Math.max(0,Math.sin(age*4.2))*(1-ease((age-16)/3)):0};
-  return {...between(to,from,ease((age-19)/8)),face:-face,frame:age>25?5:2+Math.floor(age*3)%2,lift:0};
+  // 다 돌아간 뒤에 웅크린다(웅크린 칸 5로 미끄러지지 않게 25초에 걸음을 끝낸다).
+  return {...between(to,from,ease((age-19)/6)),face:-face,frame:age>25?5:2+Math.floor(age*3)%2,lift:0};
  }
  if(kind==='squirrel'){
   if(age<17){
    if(!stop)return {...between(from,to,.10*ease(age/2)),face,frame:age<3?0:age<7?1:1+Math.floor(age*1.6)%2,lift:0};
-   const at=ease(age/5.2),cacheAge=age-10;
-   return {...between(from,stop,at),habitat,habitatId,face:age<5.2?face:workFace,frame:age<.9?0:age<5.2?3:age<10?1:age<14?2:1,lift:0,
+   // 달리는 칸(3)일 때만 나아가고, 나무로 갈 때처럼 폴짝폴짝 뛴다.
+   const at=ease((age-.9)/4.3),cacheAge=age-10;
+   return {...between(from,stop,at),habitat,habitatId,face:age<5.2?face:workFace,frame:age<.9?0:age<5.2?3:age<10?1:age<14?2:1,
+    lift:age>=.9&&age<5.2?4*Math.abs(Math.sin((age-.9)*7))*ease((5.2-age)/.76):0,
     seed:cacheAge>=0&&cacheAge<3.2?(route.reclaim?1-cacheAge/3.2:cacheAge/3.2):route.carryingSeed&&age<10?0:null,seedHome};
   }
-  if(stop&&!route.tree)return {...between(stop,from,ease((age-17)/5.8)),face:-face,frame:age<22?3:4,lift:0};
+  if(stop&&!route.tree)return {...between(stop,from,ease((age-17)/5)),face:-face,frame:age<22?3:4,
+   lift:age<22?4*Math.abs(Math.sin((age-17)*7))*ease((22-age)/.76):0};
   const end=route.tree?CLIMB_START:CLIMB_END;
   if(age<end){
    if(route.tree&&age>=CLIMB_START-.42){
@@ -333,7 +338,8 @@ function groundPose(kind,route,age,still){
    trail:progress>.012?trail:null};
  }
  const progress=ease((age-4)/31);
- return {...between(from,to,progress),face,frame:age<2?0:age<4?1:age<28?2+Math.floor(age*2.8)%2:age<32?4:5,lift:0};
+ // 걷는 칸은 시간이 아니라 간 거리로 넘긴다(느린 걸음에 발만 바쁘지 않게).
+ return {...between(from,to,progress),face,frame:age<2?0:age<4?1:age<28?2+Math.floor(progress*16)%2:age<32?4:5,lift:0};
 }
 
 function frame(memo,s,event,time,perches,still){

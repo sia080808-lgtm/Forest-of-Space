@@ -83,12 +83,18 @@ test('dragonfly touches the actual channel twice and never moves a saved actor',
 
    const cal=change?.(sc,s,frame)??summer;
    const snap=JSON.stringify(s);
+   let last,swum=0,backwards=0;
    for(let i=0;i<=8*24;i++){
      sc.phase=i/24;
      const f={...frame,neighbors:frame.neighbors.map(p=>({...p}))};
      art.prepare(sc,s,cal,view,f);art.over(sc,ctx,360,576,s,view);
      assert(WW.contains(geometry,f.neighbors[0]));
+     // 1.3.216: 흩어질 때도 돌아올 때도 헤엄치는 쪽을 본다.
+     const fish=f.neighbors[0],vx=last===undefined?0:(fish.x-last)*360*24;
+     if(Math.abs(vx)>4){swum++;if(Math.sign(vx)!==fish.face)backwards++;}
+     last=fish.x;
    }
+   if(expect)assert.ok(swum>20&&backwards<=swum*.12,`a scattered minnow swam tail-first for ${backwards} of ${swum} frames`);
    assert.equal(JSON.stringify(s),snap);
    assert.equal(markers.length,expect);
    for(const m of markers){

@@ -402,7 +402,11 @@ function schoolStir(s,g,crossing,now,fraction,visual){
 function minnows(s,g,now,fraction,still,visual,plants){
  const schools=g.crossings.length?g.crossings:[null];
  return schools.flatMap((bridge,index)=>{
+  const before=bridge&&!still?visual?.schools?.get(bridge.id):null;
   const center=bridge?.x??1.46,stir=still?0:schoolStir(s,g,bridge,now,fraction,visual);
+  // 흩어졌다 돌아올 때도 가는 쪽을 보게, 직전 장의 흩어짐 세기와 견줘 실제 속도를 잰다.
+  const past=before&&now>before.now&&now-before.now<.5?before:{now:now-.25,force:stir};
+  const faces=visual?(visual.minnowFaces??=new Map()):null;
   const near=p=>p.submerged&&Math.abs(p.channelX-center)<.45;
   const cover=plants.find(p=>p.id!==MILFOIL&&near(p))??plants.find(near);
   const cycle=(now+index*3)%22;
@@ -410,12 +414,21 @@ function minnows(s,g,now,fraction,still,visual,plants){
   return [-1,0,1].flatMap((slot,i)=>{
    const phase=now*(.79+i*.02)+i*.37+index;
    const drift=still?0:.065*Math.sin(phase);
-   const direction=still||Math.cos(phase)>=0?1:-1;
+   // 실제로 물길을 따라 나아가는 쪽을 본다(수초로 들고 날 때 꼬리 쪽으로 헤엄치지 않게).
+   const along=(time,push)=>{
+    const ph=time*(.79+i*.02)+i*.37+index,x0=center+slot*(.067+.12*push)-.08+.065*Math.sin(ph)+.07*push;
+    if(!cover)return x0;
+    const c=(time+index*3)%22,hide=smooth((c-3)/3)*(1-smooth((c-11)/3))*(1-Math.min(1,push*2));
+    return x0+(cover.channelX+slot*.032-x0)*hide;
+   };
+   const key=(bridge?.id??'-')+':'+i,speed=still?0:(along(now,stir)-along(past.now,past.force))/(now-past.now);
+   const direction=still?1:Math.abs(speed)>.006?Math.sign(speed):faces?.get(key)??(Math.cos(phase)>=0?1:-1);
+   faces?.set(key,direction);
    const x=center+slot*(.067+.12*stir)-.08+drift+.07*stir;
    const lane=(i-1)*(.24+.21*stir)+(still?0:.09*Math.sin(phase+i));
    const point=shelter?creekPoint(g,x+(cover.channelX+slot*.032-x)*shelter,lane+(cover.lane-lane)*shelter):creekPoint(g,x,lane);
    if(!point||World.regionAt(s,point)!=='south'||!World.inStream(s,point))return [];
-   const face=stir>.30&&slot?Math.sign(slot):direction;
+   const face=direction;
    const length=SPECIES['creek-minnow'].width;
    return [{...point,id:'creek-minnow',width:length-i,face,submerged:true,opacity:.72+(i===0?.06:0)-(shelter||0)*.31,
     depth:point.y,angle:(point.angle+(still?0:.08*Math.sin(phase*3)))*face,anchor:[.5,.52]}];
