@@ -266,6 +266,24 @@ test('SR-AC20 철 거처에 머무는 동안은 그 땅의 물·먹이를 걸어
  a.equal(score('litter','nutrition','nutrition'),plain.food);
 });
 
+test('SR-AC21 철 거처에 머무는 친구의 산책은 그 땅 안에서 돌고, 밖에 있으면 그 땅으로 돌아간다',()=>{
+ const s=world(),p=first(s),rng=()=>.37;
+ const plain=O.strollTarget(s,p,rng);
+ wish(s,p,'north');O.seasonRangeStep(s);a.equal(p.seasonLean.to,'lower');
+ // 아직 이끼숲에 있다: 산책 목적지가 대숲이다.
+ const home=O.strollTarget(s,p,rng);
+ a.equal(O.lifeArea(s,home),'lower');a.equal(home.far,true);
+ // 대숲에 닿은 뒤에도 대숲 안에서 돈다.
+ Object.assign(p,{x:O.LIFE_AREAS.lower.spots[0][0],y:O.LIFE_AREAS.lower.spots[0][1]});
+ for(const r of [.05,.37,.61,.93]){const q=O.strollTarget(s,p,()=>r);a.equal(O.lifeArea(s,q),'lower');a.equal(q.far,false);}
+ // 돌아가는 길과 철 거처가 없는 친구는 예전 산책 그대로다.
+ Object.assign(p,{x:.77,y:.87});
+ Object.assign(p.seasonLean,{to:'forest',from:'forest',back:true});delete p.seasonLean.dir;
+ a.deepEqual(O.strollTarget(s,p,rng),plain);
+ delete p.seasonLean;
+ a.deepEqual(O.strollTarget(s,p,rng),plain);
+});
+
 test('SR-AC16 잘못된 철 거처 기록은 거절한다',()=>{
  const s=world(),ok={v:3,norm:0,wish:'north',since:0,to:'lower',from:'forest',dir:'north',at:0};
  const set=row=>{const x=F.clone(s);x.individuals[0].seasonLean=row;return x;};

@@ -2142,6 +2142,15 @@ function stairPair(s){
 }
 function strollTarget(s,p,rng){const W=dep('world'),Space=dep('spatial'),b=W.accessWalk(s),G=W.GARDEN;
  const bank=W.WIND_MEADOW.bank;
+ /* SR-13: 철 거처에 머무는 친구의 산책은 그 땅 안에서 돈다. 밖에 나와 있으면 산책 삼아 그 땅으로 돌아간다.
+    예전에는 평범한 산책이 이끼숲 쪽을 목적지로 잡아, 한 번 나가면 수백 틱씩 철 거처를 비웠다(측정). */
+ if(seasonStay(p)&&!(p.seasonLean.to==='meadow'&&inMeadow(s,p))){
+  const to=p.seasonLean.to,spots=LIFE_AREAS[to].spots,first=Math.floor(rng(s,'behavior')*spots.length);
+  for(let i=0;i<spots.length;i++){
+   const [x,y]=spots[(first+i)%spots.length],q={x,y};
+   if(lifeArea(s,q)===to&&!W.inWater(s,q)&&Math.hypot(x-p.x,y-p.y)>=STROLL.min&&Space.walkable(s,q,p.id)&&Space.route(s,p,q,p.id))return {...q,far:lifeArea(s,p)!==to};
+  }
+ }
  if(inMeadow(s,p)&&strollWeather(s)&&s.weather.wind<40)return meadowStrollTarget(s,p,rng);
  if(W.areaOpen(s,'meadow')&&p.y>b.y1)return Space.route(s,p,bank,p.id)?{...bank,south:true,far:true}:null;
  const seat=dep('creek-neighbors').seatDestination(s,p);
