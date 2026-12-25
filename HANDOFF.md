@@ -31,6 +31,7 @@
 - 전체 `npm test` 1,698개 통과(1099f125), UI 검사 exit 0·PASS 51·FAIL 0.
 - 실제 앱(Chromium, 같은 저장·같은 카메라)에서 전후를 찍었다. 호수는 1배속 영상, 호수 밖은 프레임 기록과 도롱뇽 전후 그림. 콘솔 오류 0.
 - Android 실기기 미검증. 프레임 비용은 재지 않았다(고사리 덧그리기는 방문 동물이 화면에 있을 때만 한 번 더 돈다).
+- 병합·릴리스: PR #452 CI(simulation·CodeQL·분석 3종) success → 스쿼시 병합 main bc0a649d(트리 = 검수 트리 24f2f1ee). main에서 APK 빌드·분석 3종 success(simulation은 확인 시점에 진행 중). 프리릴리스 v1.3.216 APK 95,598,233 bytes, SHA-256 3a4fbdc09d100876f45a8ce5b7b87a6e5a614d719fcba1a2129fc1e5726417df(파일·.sha256·digest 일치), 서명 인증서는 이전 릴리스와 같음, APK 안 VERSION='1.3.216'과 lake-frogs.js·고친 코드 확인, dex에 LambdaMetafactory 없음.
 
 # 2026-12-25 · v1.3.215 / 401 · FOREST-SPECKLE-VISIBLE · Claude · claude/heredity-impl
 
