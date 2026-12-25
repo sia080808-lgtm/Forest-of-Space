@@ -4,7 +4,8 @@ const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorl
 const Heredity=typeof module==='object'?require('./heredity.js'):globalThis.ForestHeredity;
 const Editions=typeof module==='object'?require('./editions.js'):globalThis.ForestEditions;
 const Traits=typeof module==='object'?require('./traits.js'):globalThis.ForestTraits;
-const josa=(w,a,b)=>{const c=String(w).charCodeAt(String(w).length-1)-0xac00;return w+(c>=0&&c<11172&&c%28?a:b);};
+// '으로/로'는 ㄹ받침 뒤에서도 '로'다(대숲으로, 달로).
+const josa=(w,a,b)=>{const c=String(w).charCodeAt(String(w).length-1)-0xac00,tail=c>=0&&c<11172?c%28:0;return w+(tail&&!(tail===8&&a==='으로')?a:b);};
 const ids=['ridley','bonbon','neolbi','bosong','jureong','duri','superbum','maria','dico','madi'],names=['리들리','엘리시','엘레판','베이치','코로나','윌링키','슈퍼범','마리아','디코','마디'];
 const needs={madi:'걸어갈 수 있는 쉼터 곁의 고요한 자리',dico:'걸어서 갈 수 있는 바위틈',maria:'열린 호수와 걸어갈 수 있는 물가',ridley:'쉼터와 주울 낙엽 1개',bonbon:'촉촉하고 물이 고이지 않는 이끼와 바위 틈',neolbi:'가까이 이어진 밝은 자리와 넓은 그늘',bosong:'건조하고 고요한 자리, 마실 물',jureong:'주울 낙엽과 마른 정리 자리',duri:'통로가 열린 조용한 쉼터',superbum:'물이 3할 넘게 찬 샘터와 그곳으로 가는 길'};
 const goals={madi:'인사를 건네고 조용히 20초 기다리기',dico:'인사를 나누고 조용히 20초 쉬기',maria:'물가에서 인사를 건네고 잠깐 기다리기',ridley:'편안하게 120초 머물고 인사하기',bonbon:'잎틈을 살핀 뒤 편안하게 120초 머물기',neolbi:'햇빛과 그늘을 살핀 뒤 20초 쉬기',bosong:'마실 물을 찾아보기',jureong:'낙엽 한 장을 주워 옮기기',duri:'쉼터 앞을 살피고 조용히 쉬기',superbum:'샘터를 살피고 하늘을 올려다본 뒤 20초 쉬기'};

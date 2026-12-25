@@ -1563,7 +1563,7 @@ function coatBook(own){
  const vari=coats.some(c=>c.vari==='speckle');
  const row=(keys,seen,colors,name)=>'<div class="swatch-row">'+keys.map(k=>
   seen.has(k)?chip(colors[k],name(k)):'<span class="coat-chip unmet"><i aria-hidden="true"></i>'+name(k)+'</span>').join('')+'</div>';
- return '<details class="guide-traits coat-book" open><summary>빛깔 수첩 <small>잎 '+leaves.size+' / 12 · 몸통 '+bodies.size+' / 5</small></summary>'+
+ return '<details class="guide-traits coat-book" open><summary>빛깔 수첩 <small>잎 '+leaves.size+' / '+H.LEAVES.length+' · 몸통 '+bodies.size+' / '+H.BODY_PALETTE.length+'</small></summary>'+
   row(H.LEAVES,leaves,H.LEAF_CHIP,H.leafName)+row(H.BODY_PALETTE,bodies,H.BODY_CHIP,H.bodyName)+
   '<p class="coat-line"><span class="coat-chip vari'+(vari?'':' unmet')+'"><i aria-hidden="true"></i>반엽'+(vari?'':' ?')+'</span></p>'+
   '<p class="sub">함께 지낸 친구가 타고난 빛깔을 기록해요.</p></details>'+editionGuide(grown);
@@ -1625,16 +1625,21 @@ function editionDetails(p){
   '<div class="kin-actions"><button class="secondary" data-action="pet-lock" aria-pressed="'+!!p.favorite+'" data-id="'+escape(p.id)+'">'+(p.favorite?'★ 잠금 해제':'☆ 즐겨찾기')+'</button>'+
   '<button class="secondary" data-action="pet-send" data-id="'+escape(p.id)+'" '+(p.favorite?'disabled':'')+'>숲으로 보내기</button></div></div>';
 }
-function confirmSend(ids,second=false){
+function confirmSend(ids,second=false,spore=false){
+ // 차례: 고른 친구 확인 → (희귀한 친구) → (포자를 지닌 친구). 뒤의 둘은 해당하는 친구가 있을 때만 묻는다.
  const group=state.individuals.filter(p=>ids.includes(p.id)),rare=group.filter(F.rareFriend);
+ const carrying=group.filter(p=>p.sporeStored||F.Recruitment.hasSporeSac(p));
  if(!group.length){notice('보낼 친구를 골라 주세요.');return;}
- const names=(second?rare:group).map(p=>p.name+(p.birthEdition?' · '+Editions.catalog[p.birthEdition][0]:'')).join(', ');
- dialog(second?'희귀한 친구가 포함돼 있어요':group.length+'명을 숲으로 보낼까요?',
-  names+'\n'+(second?'보내면 다시 데려올 수 없어요.':'도감과 핏줄 기록은 남아요. 떠난 친구는 돌아오거나 새 포자를 맺을 수 없어요.'),
-  [{label:'취소',fn:closeDialog},{label:rare.length&&!second?'계속':'숲으로 보내기',fn:()=>{
-   if(rare.length&&!second)return confirmSend(ids,true);
+ const step=spore?'spore':second?'rare':'base';
+ const next=step==='base'&&rare.length?'rare':step!=='spore'&&carrying.length?'spore':null;
+ const names=(step==='spore'?carrying:step==='rare'?rare:group).map(p=>p.name+(p.birthEdition?' · '+Editions.catalog[p.birthEdition][0]:'')).join(', ');
+ // '포자를 지닌 친구' 문구는 사용자 검수 전 초안이다.
+ dialog(step==='spore'?'포자를 지닌 친구가 있어요':step==='rare'?'희귀한 친구가 포함돼 있어요':group.length+'명을 숲으로 보낼까요?',
+  names+'\n'+(step==='spore'?'함께 떠나면 그 포자는 새싹이 되지 못해요.':step==='rare'?'보내면 다시 데려올 수 없어요.':'도감과 핏줄 기록은 남아요. 떠난 친구는 돌아오거나 새 포자를 맺을 수 없어요.'),
+  [{label:'취소',fn:closeDialog},{label:next?'계속':'숲으로 보내기',fn:()=>{
+   if(next)return confirmSend(ids,second||next==='rare',next==='spore');
    closeDialog();
-   commit(s=>F.sendAway(s,ids,second),()=>{
+   commit(s=>F.sendAway(s,ids,second,spore),()=>{
     selected=null;kin='friends';scene.syncWorld();targets();switchTab('friends');renderPage();notice('친구가 숲으로 떠났어요.');
    });
   }}]);
@@ -5187,6 +5192,12 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='detail-back'){const id=selected;switchTab(returnPage==='dex'?'dex':returnPage==='friends'?'friends':'world');if(tab==='world')scene.onSelect('pet',id);}
  if(a==='find-pet'){
   const p=state.individuals.find(p=>p.id===(selected||state.individuals[0].id));
+  // 새싹은 맞이할 수 없다. 대기 안내 대신 자라는 나무 곁을 비춘다.
+  if(p&&F.Recruitment.isSprout(p)){
+   const at=F.Recruitment.sproutSite(state,F.Trees,p),cam=scene.camera;
+   scene.firstMorning=null;adminOpen=false;switchTab('world');scene.syncWorld();
+   cam.setOverview(false);cam.cx=at.x;cam.cy=at.y;cam.clamp();scene.cameraChanged();return;
+  }
   if(!p?.active){notice('대기 중인 친구예요. 먼저 정원에 들여주세요.');return;}
   findFriend(p);return;
  }
@@ -5273,7 +5284,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   return;
  }
 
- if(a==='rename'){const p=state.individuals.find(x=>x.id===selected)||state.individuals[0];dialog('어떻게 부를까요?','종 이름은 '+speciesName(p)+'로 유지돼요.',[{label:'취소',fn:closeDialog},{label:'이름 저장',fn:()=>{const name=$('dialog-input').value.trim();if(!name){notice('별명을 한 글자 이상 적어주세요.');return;}commit(s=>{const pet=s.individuals.find(x=>x.id===p.id);pet.name=name;pet.customName=true;},()=>{closeDialog();renderPage();targets();});}}],p.name);}
+ if(a==='rename'){const p=state.individuals.find(x=>x.id===selected)||state.individuals[0];dialog('어떻게 부를까요?','종 이름은 '+F.Recruitment.josa(speciesName(p),'으로','로')+' 유지돼요.',[{label:'취소',fn:closeDialog},{label:'이름 저장',fn:()=>{const name=$('dialog-input').value.trim();if(!name){notice('별명을 한 글자 이상 적어주세요.');return;}commit(s=>{const pet=s.individuals.find(x=>x.id===p.id);pet.name=name;pet.customName=true;},()=>{closeDialog();renderPage();targets();});}}],p.name);}
  if(a==='save-layout'&&!Object.keys(scene.preview).length){showOwnedList();return;}
  if(a==='save-layout'){
   let openedPath=false;
