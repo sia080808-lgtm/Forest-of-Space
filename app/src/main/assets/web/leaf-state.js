@@ -36,7 +36,7 @@ const make=(w,h)=>{
 };
 // Use a darker faded pigment where the bright leaves would blend into the garden paper.
 const earthyPale=new Set(['dico','dicoYoung','madiLeaf','madiBakedLeaf']);
-function layerPixels(canvas,full,recolor,split,topLeaf,preserveWater,paleBase){
+function layerPixels(canvas,full,recolor,split,topLeaf,preserveWater,paleBase,original){
  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
  const src=c.getImageData(0,0,w,h),leaf=split?make(w,h):canvas,lc=leaf.getContext('2d');
  const art=split?lc.createImageData(w,h):src;
@@ -44,7 +44,8 @@ function layerPixels(canvas,full,recolor,split,topLeaf,preserveWater,paleBase){
   const r=src.data[i],g=src.data[i+1],b=src.data[i+2],a=src.data[i+3];
   // Maria's olive leaves can overlap the face along a curve. Use the
   // source palette through that whole curve instead of rectangular exclusions.
-  const isLeaf=a>0&&(!full||y/h<topLeaf||(g>=96&&2*g-r-b>=14));
+  const mask=original||src.data;
+  const isLeaf=a>0&&(!full||y/h<topLeaf||(mask[i+1]>=96&&2*mask[i+1]-mask[i]-mask[i+2]>=14));
   if(!isLeaf)continue;
   if(split){
    art.data[i]=r;art.data[i+1]=g;art.data[i+2]=b;art.data[i+3]=a;
@@ -604,7 +605,12 @@ function texture(src,key,state,rect){
  const heavy=!!(state&WET&&state&WATER_DANGER&&shape&&!full&&!shape.dryPad&&!wetCrown);
  const apart=full||dry||heavy;
  const paleBase=(key==='maria'?180:earthyPale.has(key)?171:168)+(state&FOOD_DANGER?17:0);
- const leaf=apart||state&PALE?layerPixels(canvas,full,!!(state&PALE),apart,dry?shape.topLeaf:0,wetCrown,paleBase):canvas;
+ let original;
+ if(full&&src.coatSource){
+  const ctx=make(w,h).getContext('2d');
+  ctx.drawImage(src.coatSource,...r,0,0,w,artHeight);original=ctx.getImageData(0,0,w,h).data;
+ }
+ const leaf=apart||state&PALE?layerPixels(canvas,full,!!(state&PALE),apart,dry?shape.topLeaf:0,wetCrown,paleBase,original):canvas;
  let points=null;
  if(state&RICH&&richPigment[key])tintFronds(leaf,richPigment[key],state&FOOD_DANGER);
  // Only tint isolated foliage. Keep the painted body and the water in the

@@ -4,14 +4,17 @@
    난수를 쓰지 않는다. 모든 갈림은 아이 id의 해시로 정해서 같은 저장은 늘 같은 아이를 기른다.
    보이는 값을 저장에 적어 두므로, 뒤에 확률이나 해시를 고쳐도 이미 있는 친구는 변하지 않는다. */
 const BODIES=Object.freeze(['pale','mid','brown']);
-const BODY_NAMES=Object.freeze({pale:'연두빛',mid:'보통',brown:'갈빛'});
+// First-generation and legacy friends retain their three original body genes.
+const BODY_PALETTE=Object.freeze(['cream','pale','mid','brown','russet']);
+const BODY_NAMES=Object.freeze({cream:'크림빛',pale:'연두빛',mid:'갈색',brown:'짙은 갈색',russet:'적갈색'});
 const COMMON=Object.freeze(['deep','grass','red']);
 const LAND=Object.freeze(['teal','silver','bamboo']);
-const LEAVES=Object.freeze([...COMMON,...LAND]);
-const LEAF_NAMES=Object.freeze({deep:'짙은 초록',grass:'풀빛',red:'붉은 기',teal:'청록',silver:'은빛',bamboo:'대잎빛'});
-// 화면의 색 칩과 새싹의 첫 잎(이미 있던 절차 그림)에 쓰는 값이다. 친구의 월드 그림은 물들이지 않는다(그림은 사용자가 맡는다).
-const BODY_CHIP=Object.freeze({pale:'#b9c38a',mid:'#a08a66',brown:'#7d6245'});
-const LEAF_CHIP=Object.freeze({deep:'#4f6b3c',grass:'#86a455',red:'#a9705a',teal:'#5c9a8f',silver:'#b7c2b4',bamboo:'#b8bf62'});
+const LEAVES=Object.freeze([...COMMON,'olive','lime','teal','silver','bamboo','slate','plum','gold','pink']);
+const LEAF_NAMES=Object.freeze({deep:'짙은 초록',grass:'풀빛',red:'적갈빛',olive:'올리브빛',lime:'연둣빛',teal:'청록빛',silver:'은빛',bamboo:'대잎빛',slate:'청회빛',plum:'자줏빛',gold:'황금빛',pink:'분홍빛'});
+// Shared swatches for the notebook, sprouts and the world renderer.
+const BODY_CHIP=Object.freeze({cream:'#dfc99f',pale:'#98a66e',mid:'#675746',brown:'#463330',russet:'#935341'});
+const LEAF_CHIP=Object.freeze({deep:'#477253',grass:'#c3b974',red:'#b26046',olive:'#838546',lime:'#96c46f',
+ teal:'#44998c',silver:'#a2b3aa',bamboo:'#89a344',slate:'#637f9b',plum:'#885977',gold:'#d89a37',pink:'#d88388'});
 // 종 고유색(초안): 기존 친구의 보이는 잎색은 늘 이 값이고, 그 색인 친구의 그림은 지금과 같다.
 const NATIVE=Object.freeze({ridley:'grass',bonbon:'deep',neolbi:'deep',bosong:'grass',jureong:'grass',duri:'grass',superbum:'deep',maria:'deep',dico:'red',madi:'grass'});
 // 땅의 빛(HD-09): 이끼숲과 남쪽 숲에는 없다.
@@ -48,9 +51,11 @@ function inherit(child,parent,mate,{area,adapt=0,tree,miss=0,salt=''}={}){
  const id=salt?child+'\u0002'+salt:child;
  const from=valid(parent?.coat)?parent.coat:legacy(parent??{id:child,species:undefined}),other=mate?valid(mate.coat)?mate.coat:legacy(mate):from;
  let at=BODIES.indexOf(from.bodyGene);
- if(at<0)at=1;
- if(roll(id,'body-shift')<BODY_SHIFT)at+=at===0?1:at===2?-1:roll(id,'body-way')<.5?-1:1;
- const body=BODIES[at];
+ // The outermost colours shift one step inward.
+ const range=at<0?BODY_PALETTE:BODIES;
+ if(at<0)at=range.indexOf(from.bodyGene);
+ if(roll(id,'body-shift')<BODY_SHIFT)at+=at===0?1:at===range.length-1?-1:roll(id,'body-way')<.5?-1:1;
+ const body=range[at];
  const a=from.leaf[roll(id,'leaf-a')<.5?0:1],b=other.leaf[roll(id,'leaf-b')<.5?0:1];
  const first=rank(a)<rank(b)||rank(a)===rank(b)&&roll(id,'leaf-show')<.5;
  const leaf=first?[a,b]:[b,a];
@@ -65,8 +70,21 @@ function inherit(child,parent,mate,{area,adapt=0,tree,miss=0,salt=''}={}){
  else if(from.vari)coat.vari='carrier';
  return {coat,speckle,touched};
 }
+// A new spore can show a mutation. Keep the hidden allele and any tree marking.
+// An unusual inherited colour need not wait for two recessive parents.
+function express(coat,child,salt,touched){
+ const id=child+'|'+salt+'|bloom';
+ if(roll(id,'body')<.10)coat.body=coat.bodyGene=pick(id,'wood',['cream','russet']);
+ const leaf=coat.leaf;
+ if(!touched&&rank(leaf[1])>rank(leaf[0])&&roll(id,'recessive')<.22)leaf.reverse();
+ const q=roll(id,'pigment');
+ if(q<.035)leaf[0]=pick(id,'rare',['gold','pink']);
+ else if(q<.115)leaf[0]=pick(id,'hills',['slate','plum']);
+ else if(q<.30)leaf[0]=pick(id,'field',['olive','lime']);
+ return coat;
+}
 function valid(coat){
- return !!coat&&typeof coat==='object'&&!Array.isArray(coat)&&BODIES.includes(coat.body)&&BODIES.includes(coat.bodyGene)&&
+ return !!coat&&typeof coat==='object'&&!Array.isArray(coat)&&BODY_PALETTE.includes(coat.body)&&BODY_PALETTE.includes(coat.bodyGene)&&
   Array.isArray(coat.leaf)&&coat.leaf.length===2&&coat.leaf.every(c=>LEAVES.includes(c))&&
   (coat.tip===undefined||Object.hasOwn(TIPS,coat.tip))&&(coat.vari===undefined||VARI.includes(coat.vari))&&
   Object.keys(coat).every(k=>['body','bodyGene','leaf','tip','vari'].includes(k));
@@ -86,8 +104,8 @@ function migrate(individuals){
 const bodyName=k=>BODY_NAMES[k]??BODY_NAMES.mid;
 const leafName=k=>LEAF_NAMES[k]??LEAF_NAMES.grass;
 // 겉이 종 고유 그대로인지: 월드 그림을 물들이는 단계가 오면 이 값이 참인 친구는 손대지 않는다.
-const plain=p=>!p?.coat||p.coat.body==='mid'&&p.coat.leaf[0]===native(p.species)&&!p.coat.tip&&p.coat.vari!=='speckle';
-return Object.freeze({BODIES,BODY_NAMES,COMMON,LAND,LEAVES,LEAF_NAMES,BODY_CHIP,LEAF_CHIP,NATIVE,AREA_LIGHT,LIGHT_CHANCE,TIPS,TIP_CHIP,VARI,
+const plain=p=>!p?.edition&&(!p?.coat||p.coat.body==='mid'&&p.coat.leaf[0]===native(p.species)&&!p.coat.tip&&p.coat.vari!=='speckle');
+return Object.freeze({BODIES,BODY_PALETTE,BODY_NAMES,COMMON,LAND,LEAVES,LEAF_NAMES,BODY_CHIP,LEAF_CHIP,NATIVE,AREA_LIGHT,LIGHT_CHANCE,TIPS,TIP_CHIP,VARI,
  BODY_SHIFT,FOUNDER_NATIVE,VARI_BASE,VARI_PARENT,VARI_CARRIER,VARI_PITY,VARI_PITY_MAX,
- hash,roll,native,rank,founder,legacy,inherit,valid,migrate,bodyName,leafName,plain});
+ hash,roll,native,rank,founder,legacy,inherit,express,valid,migrate,bodyName,leafName,plain});
 });

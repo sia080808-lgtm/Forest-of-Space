@@ -1553,25 +1553,45 @@ function guideTraits(id){
  const list=(name,items)=>'<div><b>'+name+'</b><ul>'+items.map(v=>'<li>'+escape(v)+'</li>').join('')+'</ul></div>';
  return '<details class="guide-traits"><summary>강한 점과 약한 점</summary>'+list('강한 점',t.good)+list('약한 점',t.bad)+'</details>';
 }
-/* SRS v2.40 HD-12 도감: 종마다 잎색 × 몸통색 칸. 함께 지낸(지내는) 친구의 겉빛깔이 칸을 채운다. 반엽은 따로 한 칸이고
-   나무 흔적(새순 물듦)은 칸으로 세지 않는다. 저장에 따로 적지 않고 지금 친구 기록에서 읽는다(친구 기록은 지워지지 않는다).
-   색은 칩 값 그대로이고 그림이 아니다. 문구는 사용자 검수 전 초안이다. */
+// Count observed colours separately. A save can hold fewer friends than the
+// number of combinations. The special collection is shared by all species.
 function coatBook(own){
  const H=window.ForestHeredity,grown=own.filter(p=>!F.Recruitment.isSprout(p));
  if(!H||!grown.length)return '';
- const coat=p=>H.valid(p.coat)?p.coat:H.legacy(p,state.individuals.find(x=>x.id===p.parentId));
- const seen=new Set();let vari=false;
- for(const p of grown){const c=coat(p);seen.add(c.leaf[0]+'|'+c.body);vari||=c.vari==='speckle';}
- const cell=(leaf,body)=>{
-  const on=seen.has(leaf+'|'+body),label=H.leafName(leaf)+' 잎, '+H.bodyName(body)+' 몸통';
-  return '<span class="coat-cell'+(on?' on':'')+'" role="img" aria-label="'+label+(on?'':' · 아직 못 만났어요')+'"'+
-   (on?' style="--leaf:'+H.LEAF_CHIP[leaf]+';--body:'+H.BODY_CHIP[body]+'"':'')+'></span>';
- };
- return '<details class="guide-traits coat-book" open><summary>빛깔 수첩 <small>'+seen.size+' / '+H.LEAVES.length*H.BODIES.length+'</small></summary>'+
-  '<div class="coat-grid" style="--cols:'+H.BODIES.length+'"><span></span>'+H.BODIES.map(b=>'<b>'+H.bodyName(b)+'</b>').join('')+
-  H.LEAVES.map(l=>'<b class="coat-leaf">'+H.leafName(l)+'</b>'+H.BODIES.map(b=>cell(l,b)).join('')).join('')+'</div>'+
+ const coats=grown.map(coatOf),leaves=new Set(coats.map(c=>c.leaf[0])),bodies=new Set(coats.map(c=>c.body));
+ const vari=coats.some(c=>c.vari==='speckle');
+ const row=(keys,seen,colors,name)=>'<div class="swatch-row">'+keys.map(k=>
+  seen.has(k)?chip(colors[k],name(k)):'<span class="coat-chip unmet"><i aria-hidden="true"></i>'+name(k)+'</span>').join('')+'</div>';
+ return '<details class="guide-traits coat-book" open><summary>빛깔 수첩 <small>잎 '+leaves.size+' / 12 · 몸통 '+bodies.size+' / 5</small></summary>'+
+  row(H.LEAVES,leaves,H.LEAF_CHIP,H.leafName)+row(H.BODY_PALETTE,bodies,H.BODY_CHIP,H.bodyName)+
   '<p class="coat-line"><span class="coat-chip vari'+(vari?'':' unmet')+'"><i aria-hidden="true"></i>반엽'+(vari?'':' ?')+'</span></p>'+
-  '<p class="sub">함께 지낸 친구의 잎빛과 몸통빛이 칸에 채워져요.</p></details>';
+  '<p class="sub">함께 지낸 친구가 타고난 빛깔을 기록해요.</p></details>'+editionGuide();
+}
+function editionSample(key){
+ const i=Editions.keys.indexOf(key);
+ return '<i class="edition-sample" aria-hidden="true" style="background-position:'+(i%4*100/3)+'% '+(Math.floor(i/4)*100/3)+'%"></i>';
+}
+function editionGuide(){
+ const found=Editions.known(state);
+ return '<details class="guide-traits coat-book"><summary>숲의 특별한 빛깔 <small>'+found.length+' / 16</small></summary>'+
+  '<p class="sub">포자가 싹틀 때 발견하거나, 친구 자세히 보기에서 다 자란 나무를 관찰해요. 한번 발견한 빛깔은 모든 종에게 입힐 수 있어요.</p>'+
+  Editions.groups.map(([name,keys])=>'<h4>'+name+'</h4>'+keys.map(k=>{
+   const [label,,,hint]=Editions.catalog[k],seen=found.includes(k);
+   return '<div class="edition-row">'+editionSample(k)+'<span><b>'+label+'</b>'+(seen?' · 발견':'')+'<small>'+hint+'</small></span></div>';
+  }).join('')).join('')+'</details>';
+}
+function editionCloset(p){
+ if(p.sprout)return '';
+ const found=Editions.known(state),{reason,fresh}=Editions.observation(state,F.Trees);
+ const button=(key,label)=>'<button class="edition-pick" data-action="edition-wear" data-id="'+escape(p.id)+'" data-key="'+key+'" aria-pressed="'+((p.edition||'')===key)+'">'+
+  (key?editionSample(key):'<i class="edition-sample natural" style="background:'+Heredity.LEAF_CHIP[coatOf(p).leaf[0]]+'"></i>')+label+'</button>';
+ const available=fresh.map(([k])=>Editions.catalog[k][0]).join(' · ');
+ return '<div class="edition-closet"><h4>특별한 빛깔 <small>'+found.length+' / 16</small></h4>'+
+  (p.birthEdition?'<p class="sub">태어날 때 발견한 빛깔 · '+Editions.catalog[p.birthEdition][0]+'</p>':'')+
+  (found.length?'<div class="edition-grid">'+button('','기본')+Editions.keys.filter(k=>found.includes(k)).map(k=>button(k,Editions.catalog[k][0])).join('')+'</div>'+
+   '<p class="sub">입힌 빛깔은 유전에 영향을 주지 않아요.</p>':'')+
+  (reason?'<p class="sub">'+reason+'</p>':'<p class="sub">숲 전체에서 한 계절에 한 번, 이 중 한 가지를 발견해요.</p><p class="edition-candidates">'+available+'</p>'+
+  '<button class="secondary" data-action="edition-observe">나무 관찰하기</button>')+'</div>';
 }
 function showSpeciesGuide(id){
  const species=F.SPECIES.find(x=>x[0]===id);
@@ -4288,8 +4308,7 @@ function kinHtml(){
  const seen=new Set();
  return note+roots.map(p=>'<section class="panel">'+kinBranch(p,byParent,0,seen)+'</section>').join('');
 }
-/* SRS v2.40 HD-12: 모색과 태어난 자리를 글과 색 칩으로 읽는다. 월드 그림은 물들이지 않는다.
-   문구는 전부 사용자 검수 전 초안이다. */
+const Editions=window.ForestEditions;
 const Heredity=window.ForestHeredity;
 const coatOf=p=>Heredity.valid(p.coat)?p.coat:Heredity.legacy(p,state.individuals.find(x=>x.id===p.parentId));
 const kidsOf=p=>state.individuals.filter(x=>x.parentId===p.id);
@@ -4297,7 +4316,8 @@ const chip=(color,label)=>'<span class="coat-chip"><i style="background:'+color+
 function coatChips(p){
  const coat=coatOf(p),kids=kidsOf(p);
  const hiddenShown=coat.leaf[1]===coat.leaf[0]||kids.some(k=>coatOf(k).leaf.includes(coat.leaf[1])&&coatOf(k).leaf[0]===coat.leaf[1]);
- return chip(Heredity.BODY_CHIP[coat.body],'몸통 '+Heredity.bodyName(coat.body))
+ return (p.edition?chip(Editions.catalog[p.edition][1],Editions.catalog[p.edition][0]+' 착용'):'')
+  +chip(Heredity.BODY_CHIP[coat.body],'몸통 '+Heredity.bodyName(coat.body))
   +(coat.body===coat.bodyGene?'':kids.length?chip(Heredity.BODY_CHIP[coat.bodyGene],'숨은 몸통빛 '+Heredity.bodyName(coat.bodyGene)):'<span class="coat-chip hidden"><i aria-hidden="true"></i>숨은 몸통빛 ?</span>')
   +chip(Heredity.LEAF_CHIP[coat.leaf[0]],'잎 '+Heredity.leafName(coat.leaf[0]))
   +(hiddenShown?chip(Heredity.LEAF_CHIP[coat.leaf[1]],'숨은 빛 '+Heredity.leafName(coat.leaf[1])):'<span class="coat-chip hidden"><i aria-hidden="true"></i>숨은 빛 ?</span>')
@@ -4306,7 +4326,7 @@ function coatChips(p){
 }
 function coatHtml(p){
  const taste=window.ForestTraits.tasteText(p);
- return '<section class="panel coat-panel"><h3>빛깔</h3><p class="coat-line">'+coatChips(p)+'</p>'+(taste?'<p class="sub">'+taste+'</p>':'')+'</section>';
+ return '<section class="panel coat-panel"><h3>빛깔</h3><p class="coat-line">'+coatChips(p)+'</p>'+(taste?'<p class="sub">'+taste+'</p>':'')+editionCloset(p)+'</section>';
 }
 function bornLines(p,parent){
  const born=p.bornAt;
@@ -5008,6 +5028,17 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   return;
  }
  if(a==='detail'){returnPage=tab;const id=b.dataset.id;inspectLeafDamage(id);switchTab('detail');selected=id;renderPage();}
+ if(a==='edition-observe'){
+  let found;
+  commit(s=>{found=Editions.observe(s,F.Trees);},()=>{
+   renderPage();notice(found.map(k=>Editions.catalog[k][0]).join(' · ')+' 빛깔을 발견했어요.');
+  });return;
+ }
+ if(a==='edition-wear'){
+  commit(s=>Editions.wear(s,b.dataset.id,b.dataset.key||null),()=>{
+   renderPage();notice(b.dataset.key?Editions.catalog[b.dataset.key][0]+' 빛깔을 입었어요.':'타고난 빛깔로 돌아왔어요.');
+  });return;
+ }
  if(a==='detail-back'){const id=selected;switchTab(returnPage==='dex'?'dex':returnPage==='friends'?'friends':'world');if(tab==='world')scene.onSelect('pet',id);}
  if(a==='find-pet'){
   const p=state.individuals.find(p=>p.id===(selected||state.individuals[0].id));
