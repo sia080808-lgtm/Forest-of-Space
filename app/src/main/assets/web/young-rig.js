@@ -130,128 +130,28 @@ function face(c,m,e,closed,look,ink){
  }
  c.restore();
 }
-// ----- Elephan's leaf umbrella -----------------------------------------------------------------------------------
-// The painted front leaf ends in a roll, held in the hook of the blade. Opening it is three things at once, all the
-// same leaf: the hook lifts on the blade, the roll pays its length out along the leaf's line, turning and shrinking
-// as it does, and the leaf it leaves behind stays where it was laid. `open` is the adult's own canopy progress
-// (0..1); folding runs the same frames backwards and ends as the painted roll.
-// Opening is the adult's: the same progress value lays the leaf out along the same roof line. The young leaf has one
-// thing the adult's has not, the roll at its end: it lets go in the first third and the leaf runs on with a plain
-// rounded tip; coming back, the leaf draws in and its end rolls up again into the painted roll.
-// The line is laid so that its underside sits on the adult's shelter roof (neolbi.js `roof`), which is what the
-// rain test uses. Numbers are tile pixels.
-const HOOD={steps:20,rest:.5,box:[236,0,434,300],pivot:[60,225],lift:-.22,home:[326,216],radius:50,cut:[294,152,.55,20],
- line:[[256,122],[300,108],[354,97],[410,96],[465,113],[521,146],[576,181],[602,204]]};
-const turned=([x,y],a)=>{const [px,py]=HOOD.pivot,c=Math.cos(a),s=Math.sin(a);return [px+(x-px)*c-(y-py)*s,py+(x-px)*s+(y-py)*c];};
-function hoodPath(m){
- if(m.path)return m.path;
- const half=m.d.tongue[3]*.5,pts=HOOD.line,fine=[];
- for(let i=0;i<pts.length-1;i++){
-  const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
-  for(let j=0;j<16;j++){const t=j/16,t2=t*t,t3=t2*t;
-   fine.push([.5*(2*p1[0]+(p2[0]-p0[0])*t+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2+(3*p1[0]-p0[0]-3*p2[0]+p3[0])*t3),
-              .5*(2*p1[1]+(p2[1]-p0[1])*t+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2+(3*p1[1]-p0[1]-3*p2[1]+p3[1])*t3)]);}
- }
- fine.push(pts.at(-1));
- const len=[0];for(let i=1;i<fine.length;i++)len.push(len[i-1]+Math.hypot(fine[i][0]-fine[i-1][0],fine[i][1]-fine[i-1][1]));
- const total=len.at(-1);
- const pointAt=s=>{s=Math.max(0,Math.min(total,s));let i=1;while(i<len.length-1&&len[i]<s)i++;
-  const f=(s-len[i-1])/Math.max(1e-6,len[i]-len[i-1]),a=fine[i-1],b=fine[i];
-  return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,Math.atan2(b[1]-a[1],b[0]-a[0])];};
- // the roof the shelter test expects, in tile pixels, for the tests and the review sheet
- const roof=[[175,84],[200,78],[225,79],[250,87],[275,102],[300,117],[308,126]].map(([x,y])=>
-  [m.cx+(x-127)*7.0538/m.unit,m.ground-(192-y)*7.0538/m.unit]);
- return m.path={total,pointAt,roof,half};
+const HOOD={pivot:[60,225],turn:-.2,long:1.62,high:1.36,home:[326,216],radius:50};
+// Elephan's umbrella. The front leaf is the painted leaf, roll and all: nothing unrolls. It opens as the adult's does,
+// the whole blade swinging up from its root and reaching out over the friend, and comes home the same way. The blade
+// keeps its painted curve (it only gets longer along its length); the roll keeps its round shape and rides on the
+// blade's end, under the same transform. ctx is in tile pixels.
+function hoodAt(e,[x,y]){
+ const [px,py]=HOOD.pivot,a=HOOD.turn*e,sx=1+(HOOD.long-1)*e,sy=1+(HOOD.high-1)*e,X=(x-px)*sx,Y=(y-py)*sy,c=Math.cos(a),n=Math.sin(a);
+ return [px+X*c-Y*n,py+X*n+Y*c];
 }
-// The blade in two: the dome that stays, and the hook that holds the roll. The hook is the first of the rolled
-// length, so it goes as the roll leaves it; the cut is soft and lies under the laid leaf.
-const hoodParts=new WeakMap();
-function hoodBlade(m,sheet,state){
- let all=hoodParts.get(sheet);
- if(!all){all=new Map();hoodParts.set(sheet,all);}
- if(all.has(state))return all.get(state);
- const n=m.n,front=Leaf.texture(part(sheet,n,m.index.front),'bud:neolbi:front',state),k=front.width/n;
- const [x,y,a,soft]=HOOD.cut,dx=Math.cos(a),dy=Math.sin(a);
- const make=op=>{
-  const im=fx().canvas(front.width,front.height),c=im.getContext('2d');
-  c.drawImage(front,0,0);c.scale(k,k);c.globalCompositeOperation=op;
-  const g=c.createLinearGradient(x,y,x+dx*soft,y+dy*soft);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'#000');
-  c.fillStyle=g;c.fillRect(0,0,n,front.height/k);return im;
- };
- const parts={dome:make('destination-out'),hook:make('destination-in'),h:front.height/k};
- all.set(state,parts);if(all.size>4)all.delete(all.keys().next().value);
- return parts;
-}
-const hoodFrames=new WeakMap();
-function hoodFrame(m,sheet,state,step){
- const key=state+':'+step;
- let frames=hoodFrames.get(sheet);
- if(!frames){frames=new Map();hoodFrames.set(sheet,frames);}
- if(frames.has(key))return frames.get(key);
- const q=step/HOOD.steps,[bx,by,bw,bh]=HOOD.box;
- const out=fx().canvas(bw,bh),c=out.getContext('2d');
- c.translate(-bx,-by);
- const tex=name=>Leaf.texture(part(sheet,m.n,m.index[name]),'bud:neolbi:'+name,state&~Leaf.TORN);
- const path=hoodPath(m),[tx,ty,tl,th]=m.d.tongue,n=m.n;
- // The leaf already reaches the roll: unrolling goes on from there and its end never draws back.
- const reach0=.25*Math.min(1,q/.1),raise=ease(q/.3),laid=path.total*(reach0+(1-reach0)*ease((q-.02)/.98));
- // The roll is what has not been paid out yet: it is on the leaf's end until the end, and gets smaller as a roll
- // does (its radius goes with the root of the length left in it). It does not spin: it stays tangent to the leaf.
- const curl=tex('curl'),tongue=tex('tongue'),kx=tongue.width/n,left=clamp(1-(laid/path.total-.25)/.75),size=q>=1?0:Math.sqrt(left);
- const r=HOOD.radius*size,[ex,ey,ea]=path.pointAt(laid);
- // until the blade is up, the leaf it has paid out rises with the blade
- const at0=[HOOD.cut[0],HOOD.cut[1]],now=turned(at0,HOOD.lift*raise),full=turned(at0,HOOD.lift),dx=now[0]-full[0],dy=now[1]-full[1];
- c.save();c.translate(dx,dy);
- // the laid leaf, in thin slices along its line; it comes out of the blade at the blade's width and narrows to its tip
- const ds=1.5,stretch=tl/path.total,tipLength=30;
- for(let s=0;s<laid;s+=ds){
-  // its end is a leaf's rounded tip; while the roll is still on it, the roll is the end
-  const [x,y,a]=path.pointAt(s+ds/2),f=s/path.total,back=(laid-s)/tipLength,round=back<1?Math.sqrt(1-(1-back)*(1-back)):1;
-  // one blade: as wide as the dome where it leaves it, narrowing evenly to the tip
-  // one blade: it leaves the dome as broad as the dome's own side and narrows evenly to the tip. It widens upward,
-  // so its underside stays on the roof line.
-  const base=th*(1.06-.44*ease(f)),full=th*(1.4-.78*ease(f*1.15)),wide=full*round,up=(full-base)/2;
-  c.save();c.translate(x,y);c.rotate(a);c.translate(0,-up);c.globalAlpha=clamp((s+2)/44);
-  c.drawImage(tongue,(tx+s*stretch)*kx,(ty+th*.25)*kx,Math.max(1,(ds+2)*stretch)*kx,th*.5*kx,-ds/2-1,-wide/2,ds+2.5,wide);
-  c.restore();
- }
- c.restore();
- // The roll leaves the hook and rides under the leading end of the leaf it is paying out.
- const endWide=th*(1.06-.44*ease(laid/path.total)),under=r-endWide*.32;
- const ride=[ex+dx-Math.sin(ea)*under-Math.cos(ea)*r*.8,ey+dy+Math.cos(ea)*under-Math.sin(ea)*r*.8],held=turned(HOOD.home,HOOD.lift*raise),go=ease(q/.28);
- const px=mix(held[0],ride[0],go),py=mix(held[1],ride[1],go);
- if(size>.06){c.save();c.translate(px,py);c.rotate((ea-HOOD.rest)*go);c.scale(size,size);c.translate(-HOOD.home[0],-HOOD.home[1]);
-  c.globalAlpha=clamp((size-.06)/.12);c.drawImage(curl,0,0,n,n);c.restore();}
- const frame={out,x:bx,y:by,w:bw,h:bh,tip:[px+r*.2,py+r]};
- frames.set(key,frame);
- if(frames.size>44)frames.delete(frames.keys().next().value);
- return frame;
-}
-// Draws the whole front leaf (blade, laid length and roll). ctx is in tile pixels.
 function hood(c,bud,o){
  if(bud.sheet){const own={};for(const k in o)if(o[k]!==undefined)own[k]=o[k];o={...bud,...own};}
- const m=model('neolbi'),sheet=bud.sheet||bud,state=o.leafState||0,open=clamp(o.open),n=m.n;
- const step=Math.round(open*HOOD.steps),front=part(sheet,n,m.index.front);
- if(!step){
-  Leaf.draw(c,part(sheet,n,m.index.curl),'bud:neolbi:curl',state&~Leaf.TORN,0,0,n,n,o.snow||0);
-  Leaf.draw(c,front,'bud:neolbi:front',state,0,0,n,n,o.snow||0);
-  return;
- }
- const f=hoodFrame(m,sheet,state,step);
- const q=step/HOOD.steps,blade=hoodBlade(m,sheet,state),gone=ease(q/.24);
- c.save();pivot(c,HOOD.pivot[0],HOOD.pivot[1],HOOD.lift*ease(q/.3));
- c.drawImage(blade.dome,0,0,n,blade.h);
- if(gone<1){c.globalAlpha*=1-gone;c.drawImage(blade.hook,0,0,n,blade.h);}
- c.restore();
- if(o.snow>0)fx().leafSnow(c,blade.dome,o.snow,0,0,n,blade.h);
- // the laid leaf is the same blade going on: it lies over the dome and fades into it at its root
- c.drawImage(f.out,f.x,f.y,f.w,f.h);
- if(o.snow>0)fx().leafSnow(c,f.out,o.snow,f.x,f.y,f.w,f.h);
+ const m=model('neolbi'),sheet=bud.sheet||bud,state=o.leafState||0,n=m.n,snow=o.snow||0;
+ const open=clamp(o.open),e=ease(open),[px,py]=HOOD.pivot,roll=1+(HOOD.high-1)*e,[hx,hy]=hoodAt(e,HOOD.home);
+ // roll and blade are one leaf: one transform, so they never part at the join
+ c.save();c.translate(px,py);c.rotate(HOOD.turn*e);c.scale(1+(HOOD.long-1)*e,1+(HOOD.high-1)*e);c.translate(-px,-py);
+ Leaf.draw(c,part(sheet,n,m.index.curl),'bud:neolbi:curl',state&~Leaf.TORN,0,0,n,n,snow);
+ Leaf.draw(c,part(sheet,n,m.index.front),'bud:neolbi:front',state,0,0,n,n,snow);c.restore();
  if(o.rain&&open>.15){
-  // rain runs off the lowest point, the end of the leaf
-  const t=o.reduced?0:((o.time||0)*.97)%1;
+  // rain runs off the lowest point, the roll at the end of the leaf
+  const t=o.reduced?0:((o.time||0)*.97)%1,r=HOOD.radius*roll;
   c.save();c.fillStyle='#a3d4d2';c.globalAlpha*=.83*(1-t);
-  c.beginPath();c.ellipse(f.tip[0],f.tip[1]+t*26,1.7,2.5,0,0,7);c.fill();c.restore();
+  c.beginPath();c.ellipse(hx+r*.2,hy+r+t*26,1.7,2.5,0,0,7);c.fill();c.restore();
  }
 }
 // ----- one friend ------------------------------------------------------------------------------------------------
@@ -336,9 +236,10 @@ function draw(c,a,o,h){
   const nudge=cast?cast.reach*10*m.k*((o.side||1)>0?1:-1):0;
   // The rear dome never shows through the front leaf's arch: it ends behind the arch, however far the leaf is lifted.
   c.save();c.translate(0,-lift*.3);c.beginPath();c.rect(-n,-n,n*3,n+m.at(0,272)[1]-Math.max(0,lift)*.7);c.clip();paintBehind();c.restore();
-  // under a lifted leaf the body goes on up to the leaf: the same body, drawn once more behind itself
-  if(lift>0){c.save();c.translate(nudge,-lift);torso();c.restore();}
-  c.save();c.translate(nudge,0);torso();
+  // under a lifted leaf the body goes on up to the leaf: one body, a little taller from the ground up (no second copy)
+  c.save();c.translate(nudge,0);
+  if(lift>0){const top=m.at(0,278)[1],tall=1+lift/Math.max(1,m.ground-top);c.save();c.translate(0,m.ground);c.scale(1,tall);c.translate(0,-m.ground);torso();c.restore();}
+  else torso();
   if(!rear&&!shy)paintFace(c,m,a,T,e,blink,look);
   c.restore();
   h.cover?.();
@@ -484,5 +385,5 @@ function water(c,m,o,nest,t,still,stream,NK,turn){
  }
 }
 function tiles(sp){const d=Data[sp];return d?d.tiles.map((name,i)=>({name,role:d.roles[i]})):null;}
-return Object.freeze({files,has,draw,hood,brushTip,perches,tiles,model,rigPoint,names,hoodPath:()=>hoodPath(model('neolbi'))});
+return Object.freeze({files,has,draw,hood,brushTip,perches,tiles,model,rigPoint,names});
 });
