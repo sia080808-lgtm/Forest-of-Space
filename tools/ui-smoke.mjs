@@ -1549,6 +1549,12 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
   const age=panel.querySelector('[data-studio=age]');age.value='young';age.dispatchEvent(new win.Event('change',{bubbles:true}));
   tick(200);assert.deepEqual(shown.at(-1),['ridley',true]);assert.equal(win.document.getElementById('studio-trouble').hidden,true);
   age.value='adult';age.dispatchEvent(new win.Event('change',{bubbles:true}));tick(300);assert.equal(shown.at(-1)[1],false);
+  // 기본 빛깔로 열린다. 특별한 빛깔은 잎을 덮으니, 고르면 잎색·새순·반엽이 미리보기에 안 보인다고 알린다
+  const edition=panel.querySelector('[data-studio=edition]'),covered=win.document.getElementById('studio-covered'),leafLabel=()=>panel.querySelector('[data-studio=leaf]').closest('label');
+  assert.equal(edition.value,'');assert.equal(covered.hidden,true);assert.equal(leafLabel().classList.contains('covered'),false);
+  edition.value='geum';edition.dispatchEvent(new win.Event('change',{bubbles:true}));
+  assert.equal(covered.hidden,false);assert.equal(leafLabel().classList.contains('covered'),true);assert.equal(panel.querySelector('[data-studio=body]').closest('label').classList.contains('covered'),false);
+  edition.value='';edition.dispatchEvent(new win.Event('change',{bubbles:true}));assert.equal(covered.hidden,true);
   win.ForestRig=rig;win.requestAnimationFrame=raf;click('[data-tab-id=time]');console.log('PASS: specimen preview survives a failed frame and keeps following the options');}
  const t0=getState().worldTick,run=args=>{const b=[...panel.querySelectorAll('[data-action="admin-run"]')].find(x=>x.dataset.args===JSON.stringify(args));assert.ok(b,'button '+args);b.click();};
  run(['time','night']);assert.ok(getState().worldTick>t0);assert.equal(((saved.worldTick%1200)+1200)%1200,1000);

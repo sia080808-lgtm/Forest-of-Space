@@ -63,6 +63,87 @@ function commit(fn,after){if(inspector){notice('검수 화면에서는 실제 �
  update();return true;
 }catch(e){notice(e.message);return false;}}
 const portrait=id=>id==='madi'?'assets/forest/species/madi/portrait.png':id==='dico'?'assets/forest/species/dico.webp':id==='maria'?'assets/forest/species/maria.webp':id==='bonbon'?'assets/forest/species/ellisii-portrait.png':id==='superbum'?'assets/forest/species/superbum-portrait.png':id==='neolbi'?'assets/forest/neolbi/portrait.png':['bonbon','bosong','jureong','duri'].includes(id)?'assets/forest/species/'+id+'-portrait.png':'assets/forest/ridley.png';
+// 모색을 입은 친구는 카드 초상도 그 빛깔로 그린다. 전에는 늘 종 기본 초상이라 잎색을 바꾼 친구도 기본 그림으로 보였다.
+// 월드와 같은 조각(ForestRig·ForestCoatArt)으로 한 번 그려 두고, 기본 빛깔이면 종 초상을 그대로 쓴다.
+const coatPortraits=new Map(),portraitQueue=[];
+let portraitTimer=0;
+const PORTRAIT_RIG={neolbi:.165,superbum:.185,maria:.193,dico:.195,duri:.19,madi:.205,bonbon:.25};
+function portraitKey(p){const c=p.coat;return [p.species,p.birthEdition||'',c.body,c.leaf[0],c.tip||'',c.vari||'',p.visualStage<2,(p.blades||[]).join('.'),p.patternSeed??''].join('|');}
+// 종 초상마다 그림이 차지하는 자리가 다르다(솜털이는 가운데 작게, 니들은 가득). 모색 초상도 그 자리에 맞춰 넣는다.
+const portraitFrames=new Map();
+function portraitFrame(species){
+ if(!portraitFrames.has(species))portraitFrames.set(species,new Promise(done=>{
+  const im=new Image();
+  im.onerror=()=>done(null);
+  im.onload=()=>{
+   try{
+    const w=160,h=Math.max(1,Math.round(w*im.naturalHeight/im.naturalWidth)),c=document.createElement('canvas');c.width=w;c.height=h;
+    const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0,w,h);
+    const d=g.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;
+    for(let y=0,i=3;y<h;y++)for(let x=0;x<w;x++,i+=4)if(d[i]>12){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+    done(x1<0?null:{ratio:h/w,x0:x0/w,x1:(x1+1)/w,y0:y0/h,y1:(y1+1)/h});
+   }catch{done(null);}
+  };
+  im.src=portrait(species);
+ }));
+ return portraitFrames.get(species);
+}
+function drawPortrait(p,frame){
+ const view=window.ForestCoatArt.forPet(scene.assets,p,true);
+ if(view===scene.assets)return null;
+ const young=p.visualStage<2,S=480,work=document.createElement('canvas');work.width=work.height=S;
+ const c=work.getContext('2d',{willReadFrequently:true}),k=(young ? .75 : 1)*(PORTRAIT_RIG[p.species]||.212)*1.25;
+ c.translate(S/2,S*.88);c.scale(k,k);c.translate(-627,-1065.9);
+ window.ForestRig.draw(c,view,{species:p.species,young,kind:'idle',phase:0,reduced:true,expression:'neutral',leafState:0,seed:0});
+ // 그려진 부분만 잘라 발을 아래에 맞춘다. 같은 그림이면 다시 바꾸지 않게 합도 센다.
+ const d=c.getImageData(0,0,S,S).data;let x0=S,y0=S,x1=-1,y1=-1,sum=0;
+ for(let y=0,i=3;y<S;y++)for(let x=0;x<S;x++,i+=4)if(d[i]>12){
+  if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+  sum=(sum*31+d[i-3]+d[i-2]*3+d[i-1]*7+d[i])|0;
+ }
+ if(x1<0)return null;
+ const w=x1-x0+1,h=y1-y0+1,out=document.createElement('canvas'),box=frame||{ratio:1,x0:.1,x1:.9,y0:.08,y1:.94};
+ out.width=240;out.height=Math.round(240*box.ratio);
+ const bw=(box.x1-box.x0)*out.width,bh=(box.y1-box.y0)*out.height,f=Math.min(bw/w,bh/h);
+ out.getContext('2d').drawImage(work,x0,y0,w,h,box.x0*out.width+(bw-w*f)/2,box.y1*out.height-h*f,w*f,h*f);
+ return {canvas:out,sum};
+}
+function queuePortrait(id){
+ if(!portraitQueue.includes(id))portraitQueue.push(id);
+ if(!portraitTimer)portraitTimer=setTimeout(runPortraits,30);
+}
+function runPortraits(){
+ portraitTimer=0;
+ const id=portraitQueue.shift(),hit=coatPortraits.get(id);
+ if(portraitQueue.length)portraitTimer=setTimeout(runPortraits,60);   // 한 번에 하나씩만 그린다
+ if(!hit)return;
+ // 색은 먼저 대강 칠해지고 조금 뒤에 다 칠한 그림으로 바뀐다(coat-art의 작업자). 몇 번 더 그려 그 그림을 받는다.
+ const again=()=>{if(++hit.pass<4)setTimeout(()=>{if(coatPortraits.get(id)===hit)queuePortrait(id);},900*hit.pass);};
+ portraitFrame(hit.pet.species).then(frame=>{
+  let made=null;
+  try{made=drawPortrait(hit.pet,frame);}catch{}
+  if(!made||made.sum===hit.sum||coatPortraits.get(id)!==hit){again();return;}
+  made.canvas.toBlob(blob=>{
+   if(!blob||coatPortraits.get(id)!==hit){again();return;}
+   const old=hit.url;hit.url=URL.createObjectURL(blob);hit.sum=made.sum;
+   for(const img of document.querySelectorAll('img[data-portrait-id]'))if(img.dataset.portraitId===id){img.removeAttribute('data-fit');img.src=hit.url;}
+   if(old)setTimeout(()=>URL.revokeObjectURL(old),2000);
+   again();
+  },'image/png');
+ });
+}
+function petPortrait(p){
+ const base=portrait(p.species),H=window.ForestHeredity;
+ if(!p.coat||!H?.valid(p.coat)||H.plain(p)||!window.ForestCoatArt||!window.ForestRig||!scene?.ready)return base;
+ const key=portraitKey(p);let hit=coatPortraits.get(p.id);
+ if(hit?.key!==key){
+  if(hit?.url){const old=hit.url;setTimeout(()=>URL.revokeObjectURL(old),5000);}
+  if(coatPortraits.size>120)for(const [id,row] of coatPortraits)if(!state.individuals.some(q=>q.id===id)){if(row.url)URL.revokeObjectURL(row.url);coatPortraits.delete(id);}
+  hit={key,url:null,sum:null,pass:0,pet:p};coatPortraits.set(p.id,hit);queuePortrait(p.id);
+ }else hit.pet=p;
+ return hit.url||base;
+}
+const petPortraitAttrs=p=>'src="'+petPortrait(p)+'" data-portrait-id="'+escape(p.id)+'"';
 const speciesName=p=>F.SPECIES.find(x=>x[0]===p.species)?.[1]||'친구';
 // small neighbours on this friend's leaves (SRS ECO-09: say what they do and why, no raw density)
 function leafNote(p){const on=F.Creatures?.onLeaf?.(state,p.id);if(!on)return '';const roots=F.Creatures.rootsNear?.(state,p);const m=on.mite,k=on.keeper;
@@ -913,7 +994,7 @@ function guestCard(card,v){
  if(card.dataset.guestKey!==key){
   card.dataset.guestKey=key;
   card.scrollTop=0;
-  card.innerHTML='<div class="select-head"><img class="portrait" src="'+portrait(p.species)+'" alt="">'
+  card.innerHTML='<div class="select-head"><img class="portrait" '+petPortraitAttrs(p)+' alt="">'
    +'<div><h2>'+escape(p.name)+'</h2><p>숲에 온 손님</p></div>'
    +'<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+icon('close')+'</button></div>'
    +'<p class="sub guest-status"></p>'
@@ -1053,7 +1134,7 @@ function showCard(){if(editor)return;updateToday();const card=$('select-card');i
    refreshStats(card,p);
   }else{
    card.dataset.key=key;
-   card.innerHTML='<div class="select-head follow-head"><img class="portrait" src="'+portrait(p.species)+'" alt="">'+
+   card.innerHTML='<div class="select-head follow-head"><img class="portrait" '+petPortraitAttrs(p)+' alt="">'+
     '<div class="follow-title"><h2><span class="follow-name">'+escape(p.name)+'</span> <span class="badge">Lv.'+F.level(p)+'</span></h2>'+
     '<p>'+escape(activity)+escape(leafNote(p))+'</p></div><div class="follow-actions">'+
     '<button class="follow-toggle" data-action="follow-friend" aria-pressed="false" aria-label="따라보기">'+
@@ -1103,7 +1184,7 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
      정원 친구와 기다리는 친구를 나누고, 기다리는 줄에서 바로 들인다. */
   const inGarden=state.individuals.filter(x=>x.active),sprouts=state.individuals.filter(x=>!x.active&&x.sprout),waiting=state.individuals.filter(x=>!x.active&&!x.sprout);
   const kinWaiting=waiting.filter(x=>(x.generation||1)>1).length;
-  const friendCard=(x,wait)=>{const body='<img src="'+portrait(x.species)+'" alt=""><div><h3>'+(x.favorite?'★ ':'')+escape(x.name)+'</h3><p>'+speciesName(x)+(x.birthEdition?' · '+Editions.catalog[x.birthEdition][0]:'')+(x.adminMade?' · 관리자':'')+(x.parentId?' · '+x.generation+'세':'')+' · <span data-friend-level>Lv.'+F.level(x)+'</span></p><p class="sub" data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p></div>';
+  const friendCard=(x,wait)=>{const body='<img '+petPortraitAttrs(x)+' alt=""><div><h3>'+(x.favorite?'★ ':'')+escape(x.name)+'</h3><p>'+speciesName(x)+(x.birthEdition?' · '+Editions.catalog[x.birthEdition][0]:'')+(x.adminMade?' · 관리자':'')+(x.parentId?' · '+x.generation+'세':'')+' · <span data-friend-level>Lv.'+F.level(x)+'</span></p><p class="sub" data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p></div>';
    return wait?'<div class="friend-card waiting"><button class="card-main" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button><button class="adopt" data-action="adopt" data-id="'+escape(x.id)+'">정원에<br>들이기</button></div>'
     :'<button class="friend-card" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button>';};
   page.innerHTML='<h2>함께 지내는 친구</h2><p class="sub">각자의 속도로, 같은 정원에서.</p>'+kinChips
@@ -1117,7 +1198,7 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
      +(kinWaiting?'<p class="sub">포자에서 자란 친구 '+kinWaiting+'명이 기다려요.</p><button class="secondary" data-action="adopt-all">모두 맞이하기</button>':'')
      +waiting.map(x=>friendCard(x,true)).join(''):'')
    +sendList([...inGarden,...waiting])+(choosingGuest()?'':recruitmentPanel());}
- else if(tab==='detail'){const x=state.individuals.find(x=>x.id===selected)||p;page.innerHTML='<button class="text-button" data-action="detail-back">‹ 돌아가기</button><div class="detail-hero"><img src="'+portrait(x.species)+'" alt="'+speciesName(x)+'"><h2>'+escape(x.name)+' <span class="badge" data-detail-level>Lv.'+F.level(x)+'</span></h2><p class="sub">'+speciesName(x)+' · '+F.SPECIES.find(z=>z[0]===x.species)[3]+'</p></div><div class="panel"><p data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p>'+stats(x)+'<div class="data-grid"><div><small>성장 경험</small><strong data-detail-xp>'+x.xp+' XP</strong></div><div><small>좋아하는 볕</small><strong>'+window.ForestTraits.ofPet(x).light.join('~')+'</strong></div></div>'+hangoutRow(x)+'</div>'+'<div id="spore-detail">'+sporeDetails(x)+'</div>'+coatHtml(x)+hexHtml(x)+skillHtml(x)+traitHtml(x.species,x)+walkHabitHtml(x)+'<p class="sub">낮에 볕을 받아 광합성을 하면 물을 조금 쓰고 기운과 성장 경험을 얻어요. 좋아하는 밝기에서 가장 잘 자라요. 한곳에 머물러 광합성하면 꾸미기에 쓸 햇볕도 모여요.</p><button class="secondary" data-action="rename">별명 바꾸기</button>'+(x.sprout?'':'<button class="secondary" data-action="roster" data-id="'+escape(x.id)+'">'+(x.active?'대기로 옮기기':'정원에 들이기')+'</button>')+'<button class="primary" data-action="find-pet">정원에서 보기</button>';}
+ else if(tab==='detail'){const x=state.individuals.find(x=>x.id===selected)||p;page.innerHTML='<button class="text-button" data-action="detail-back">‹ 돌아가기</button><div class="detail-hero"><img '+petPortraitAttrs(x)+' alt="'+speciesName(x)+'"><h2>'+escape(x.name)+' <span class="badge" data-detail-level>Lv.'+F.level(x)+'</span></h2><p class="sub">'+speciesName(x)+' · '+F.SPECIES.find(z=>z[0]===x.species)[3]+'</p></div><div class="panel"><p data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p>'+stats(x)+'<div class="data-grid"><div><small>성장 경험</small><strong data-detail-xp>'+x.xp+' XP</strong></div><div><small>좋아하는 볕</small><strong>'+window.ForestTraits.ofPet(x).light.join('~')+'</strong></div></div>'+hangoutRow(x)+'</div>'+'<div id="spore-detail">'+sporeDetails(x)+'</div>'+coatHtml(x)+hexHtml(x)+skillHtml(x)+traitHtml(x.species,x)+walkHabitHtml(x)+'<p class="sub">낮에 볕을 받아 광합성을 하면 물을 조금 쓰고 기운과 성장 경험을 얻어요. 좋아하는 밝기에서 가장 잘 자라요. 한곳에 머물러 광합성하면 꾸미기에 쓸 햇볕도 모여요.</p><button class="secondary" data-action="rename">별명 바꾸기</button>'+(x.sprout?'':'<button class="secondary" data-action="roster" data-id="'+escape(x.id)+'">'+(x.active?'대기로 옮기기':'정원에 들이기')+'</button>')+'<button class="primary" data-action="find-pet">정원에서 보기</button>';}
  else if(tab==='dex'){
   let heading,content;
   if(dex==='species'){
@@ -2242,7 +2323,8 @@ function syncAdminWeather(){
  }else if(label)syncAdminWeatherSlider(input);
 }
 function adminPick(){const list=state.individuals.filter(p=>p.active);if(!list.some(p=>p.id===adminFriend))adminFriend=null;return adminFriend?list.find(p=>p.id===adminFriend):null;}
-let sample={species:'ridley',body:'mid',leaf:'grass',tip:'',edition:'geum',vari:'',age:'adult',seed:1,blades:[100,0,0]};
+// 특별한 빛깔은 잎을 통째로 덮는다. 처음부터 금묵으로 열면 잎색·새순·반엽을 바꿔도 미리보기가 그대로라 '옵션이 안 먹는다'로 보였다. 기본으로 연다.
+let sample={species:'ridley',body:'mid',leaf:'grass',tip:'',edition:'',vari:'',age:'adult',seed:1,blades:[100,0,0]};
 function specimen(){
  const m=sample,coat={body:m.body,bodyGene:m.body,leaf:[m.leaf,m.leaf]};
  if(m.tip)coat.tip=m.tip;
@@ -2259,6 +2341,7 @@ function studioPanel(){
  field('body','몸통색',H.BODY_NAMES)+field('leaf','기본 잎색',H.LEAF_NAMES)+
  field('tip','새순',{'':'없음',...H.TIPS})+field('vari','일반 반엽',{'':'없음',speckle:'밝은 반점'})+'</div>'+
  field('edition','특별한 빛깔',{'':'기본',...Object.fromEntries(E.groups.flatMap(([name,keys])=>keys.map(k=>[k,name+' · '+E.catalog[k][0]])))})+
+ '<small id="studio-covered" hidden>특별한 빛깔이 잎을 덮어서 기본 잎색·새순·일반 반엽은 미리보기에 나타나지 않아요.</small>'+
  '<div class="studio-leaves">'+E.parts[m.species].map((label,i)=>'<label><span>'+label+'</span><input type="range" min="0" max="100" step="1" data-blade="'+i+'" value="'+m.blades[i]+'"><output>'+m.blades[i]+'%</output></label>').join('')+
  '<small>0%는 원래 잎, 100%는 잎 전체에 무늬가 나타나요.</small></div>'+
  '<div class="kin-actions"><button class="secondary" data-action="studio-random">랜덤 조합</button><button class="primary" data-action="studio-add">정원에 추가</button></div>'+
@@ -2278,6 +2361,9 @@ function mountStudio(panel){
   panel.querySelector('[data-action="studio-pattern"]').disabled=!show;
   const invalid=show&&!pet.blades.some(Boolean);
   panel.querySelector('[data-action="studio-add"]').disabled=invalid;
+  // 덮여서 보이지 않는 옵션은 흐리게 하고 까닭을 적는다(고를 수는 있다. 유전자로는 남는다).
+  for(const k of ['leaf','tip','vari'])panel.querySelector('[data-studio="'+k+'"]').closest('label').classList.toggle('covered',!!m.edition);
+  $('studio-covered').hidden=!m.edition;
   $('studio-label').textContent=m.edition?Editions.catalog[m.edition][0]:m.vari?'반엽':Heredity.leafName(m.leaf);
   $('studio-desc').textContent=invalid?'잎을 하나 이상 골라 주세요.':bladeLine(pet)||Heredity.bodyName(m.body)+' 몸통';
  }
@@ -2286,8 +2372,11 @@ function mountStudio(panel){
   if(k==='species'){m.leaf=Heredity.native(m.species);changePattern();renderAdmin();return;}
   refresh();
  };
+ // 막대를 끄는 동안에는 숫자만 따라가고, 손이 멈추면 한 번 칠한다(눈금마다 새로 칠하지 않는다).
+ let settle=0;
  for(const el of panel.querySelectorAll('[data-blade]'))el.oninput=()=>{
-  m.blades[Number(el.dataset.blade)]=Number(el.value);el.nextElementSibling.textContent=el.value+'%';refresh();
+  m.blades[Number(el.dataset.blade)]=Number(el.value);el.nextElementSibling.textContent=el.value+'%';
+  clearTimeout(settle);settle=setTimeout(()=>{if(canvas.isConnected)refresh();},140);
  };
  refresh();
  function show(art,scale,t){
@@ -2304,7 +2393,9 @@ function mountStudio(panel){
    const small=pet.young ? .75 : 1,scale=small*({neolbi:.165,superbum:.185,maria:.193,dico:.195,duri:.19,madi:.205,bonbon:.25}[pet.species]||.212);
    let trouble='';
    try{
-    if(changed){pet.view=window.ForestCoatArt.forPet(scene.assets,pet);changed=false;}
+    // 월드와 같은 길로 칠한다: 바탕색을 바로 보이고 고운 무늬는 작업자가 뒤에서 칠해 넘긴다.
+    // 화면을 그리는 쪽에서 통째로 칠하면 폰에서는 옵션을 바꿀 때마다 화면이 멈췄다.
+    if(changed){pet.view=window.ForestCoatArt.forPet(scene.assets,pet,true);changed=false;}
     show(pet.view,scale,t);
     trouble=pet.view.coatTrouble||'';
    }catch(error){
@@ -2327,7 +2418,7 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
  if(adminTab==='friend'){
   if(!p)body='<p class="adm-note">월드에서 친구를 눌러 고르세요. 고른 친구의 수치를 바로 바꿀 수 있어요.</p>'+row([chips]);
   else{const V=window.ForestVitals,band=V.band(p),e=V.shown(p),sl=(key,name,val,min,max,shown,lo,hi)=>'<label class="adm-sl"><span>'+name+'</span><div class="adm-track">'+(lo!=null?'<i class="band" style="left:'+(lo-min)/(max-min)*100+'%;width:'+(hi-lo)/(max-min)*100+'%"></i>':'')+'<input type="range" min="'+min+'" max="'+max+'" step="1" value="'+val+'" data-admin-set="'+key+'" aria-label="'+name+'"></div><output>'+shown+'</output></label>';
-   body='<div class="adm-who"><img src="'+portrait(p.species)+'" alt=""><div><b>'+escape(p.name)+'</b> <small>Lv.'+F.level(p)+'</small><small class="doing">'+escape(actionReason(p))+'</small></div></div>'
+   body='<div class="adm-who"><img '+petPortraitAttrs(p)+' alt=""><div><b>'+escape(p.name)+'</b> <small>Lv.'+F.level(p)+'</small><small class="doing">'+escape(actionReason(p))+'</small></div></div>'
     +sl('B','수분',Math.round(p.B),0,100,Math.round(p.B),band.lo,band.hi)+sl('nutrition','영양',Math.round(p.nutrition),0,100,Math.round(p.nutrition),band.lo,band.hi)+sl('energy','기운',Math.round(p.energy),0,100,e.now+' / '+e.max)+'<p class="adm-note" data-admin-leaf-damage>손상 '+leafConditionLabel(p)+'</p>'+sl('level','레벨',F.level(p),1,F.LEVELS.length,'Lv.'+F.level(p))
     +(window.ForestSkills?.INFO[p.species]?lbl('고유 스킬 · '+escape(window.ForestSkills.INFO[p.species].name))+row([p.species==='maria'||p.species==='dico'?motionButton(p.species==='maria'?'swim':'mend','스킬 보기',p.species):b('스킬 보기',['skillShow',p.id])]):'')+row([b('스킬 대기 없애기',['skillReady',p.id]),...Object.entries(A.STATS).map(([k,v])=>b(v[0],['stats',p.id,k]))])
     +lbl('다른 친구')+row([chips])
@@ -4516,8 +4607,8 @@ function relationshipRow({friend,points,sharedPlace,sharedSpore,firstHelp,firstA
   points>=F.Objects.AFFINITY.familiar?'친한 친구':'친해지는 중';
  const cause=relationshipCauses[firstHelp?.kind??firstActivity]||
   (sharedSpore?'함께 포자낭을 맺은 적 있어요.':'');
- const src=portrait(friend.species);
- return '<li class="bond-row'+(isRecent?' bond-recent':'')+'"><span class="bond-avatar"><img src="'+src+'" data-fit="'+src+'" alt=""></span>'+
+ const base=portrait(friend.species),src=petPortrait(friend);   // 모색 초상은 이미 딱 맞게 잘라 둔 그림이다
+ return '<li class="bond-row'+(isRecent?' bond-recent':'')+'"><span class="bond-avatar"><img src="'+src+'" data-portrait-id="'+escape(friend.id)+'"'+(src===base?' data-fit="'+src+'"':'')+' alt=""></span>'+
   '<strong>'+escape(friend.name)+'</strong><span class="bond-state">'+label+'</span>'+
   (cause?'<p class="bond-cause">'+cause+'</p>':'')+
   (sharedPlace?'<p class="bond-cause">둘만의 단골 자리가 있어요.</p>':'')+'</li>';
