@@ -1,5 +1,6 @@
-/* 철 나기 1단계(SRS v2.41 SR-04~08): 더위·추위가 개체마다 쌓이고 적히기만 한다.
-   행동을 바꾸는 것은 2단계부터다. 이 파일은 "적기만 한다"를 지킨다. */
+/* 철 나기 1단계(SRS v2.41 SR-04~08): 더위·추위가 개체마다 쌓이고 적힌다.
+   그 기록을 읽어 행동을 바꾸는 것은 2단계(seasonRangeStep, season-range.test.cjs) 하나뿐이다.
+   이 파일은 "누적 자체는 적기만 한다"를 지킨다. */
 const {test}=require('node:test');
 const a=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
@@ -21,15 +22,16 @@ function soak(s,p,n,T0){
 }
 const fresh=(s,over={})=>{const p=s.individuals[0];delete p.seasonLean;delete p.homeArea;delete p.lineageAdapt;Object.assign(p,{x:.5,y:.5,personality:{a:0,c:0,e:0}},over);return p;};
 
-test('SR-AC01 누적은 적기만 하고 숲의 다른 어떤 값도 바꾸지 않는다',()=>{
+test('SR-AC01 누적은 적기만 한다 — 철 거처(2단계)를 끄면 숲의 다른 어떤 값도 바뀌지 않는다',()=>{
  // 겨울에서 여름으로 넘겨 남쪽·북쪽 바람이 모두 서게 하고, 중간에 저장했다 연다.
  const run=on=>{
   let s=world(11);
   s.deviceId='season-lean-test'; // 기기 id가 모색을 정하므로 두 실행을 같게 맞춘다
   for(const sp of ['bonbon','neolbi','jureong','superbum'])A.run(F,s,'welcome',sp);
   A.run(F,s,'climate','C02');A.run(F,s,'season',3);
-  const real=O.seasonStep,seen=new Set();
-  // Objects는 얼리지 않은 객체라 엔진이 부르는 자리만 잠깐 비운다.
+  const real=O.seasonStep,range=O.seasonRangeStep,seen=new Set();
+  // Objects는 얼리지 않은 객체라 엔진이 부르는 자리만 잠깐 비운다. 기록을 읽는 2단계는 두 쪽 모두 끈다.
+  O.seasonRangeStep=()=>{};
   if(!on)O.seasonStep=()=>{};
   try{
    for(let i=0;i<2400;i++){
@@ -38,7 +40,7 @@ test('SR-AC01 누적은 적기만 하고 숲의 다른 어떤 값도 바꾸지 �
     F.step(s);
     for(const p of s.individuals)if(p.seasonLean?.wish)seen.add(p.seasonLean.wish);
    }
-  }finally{O.seasonStep=real;}
+  }finally{O.seasonStep=real;O.seasonRangeStep=range;}
   return {s,seen};
  };
  const on=run(true),off=run(false);
@@ -49,8 +51,9 @@ test('SR-AC01 누적은 적기만 하고 숲의 다른 어떤 값도 바꾸지 �
  a.deepEqual(JSON.parse(JSON.stringify(on.s)),JSON.parse(JSON.stringify(off.s)));
 });
 
-test('SR-AC02 이 기록과 그 계산을 쓰는 곳은 누적 함수와 저장 검증뿐이다',()=>{
- const words=/seasonLean\w*|seasonThreshold|thermalCost|seasonStep/g;
+const OBJECTS_COUNT={homeLandOf:10,seasonLean:46,thermalCost:3,seasonThreshold:3,seasonLeanOf:2,seasonStep:2,seasonTarget:3,seasonBlocked:3,seasonRangeStep:2};
+test('SR-AC02 이 기록을 읽는 곳은 objects.js 안뿐이고, 수분·영양·기운 계산은 읽지 않는다',()=>{
+ const words=/seasonLean\w*|seasonThreshold|thermalCost|seasonStep|seasonRangeStep|homeLandOf|seasonTarget|seasonBlocked/g;
  const count=file=>{
   const out={};
   for(const w of fs.readFileSync(path.join(web,file),'utf8').match(words)||[])out[w]=(out[w]||0)+1;
@@ -58,13 +61,18 @@ test('SR-AC02 이 기록과 그 계산을 쓰는 곳은 누적 함수와 저장 
  };
  for(const file of fs.readdirSync(web).filter(f=>f.endsWith('.js'))){
   if(file==='objects.js')continue;
-  // engine.js: 틱마다 부르는 한 줄과, 엘레판을 첫 친구에서 베껴 만들 때 지우는 한 줄.
-  a.deepEqual(count(file),file==='engine.js'?{seasonStep:1,seasonLean:1}:{},file+'은 철 나기 기록을 읽지 않는다');
+  // engine.js: 틱마다 부르는 두 줄과, 엘레판을 첫 친구에서 베껴 만들 때 지우는 한 줄.
+  a.deepEqual(count(file),file==='engine.js'?{seasonRangeStep:1,seasonStep:1,seasonLean:1}:{},file+'은 철 나기 기록을 읽지 않는다');
  }
- /* objects.js 전체를 센다. 숫자가 늘면 누군가 이 값을 읽기 시작한 것이다.
-    thermalCost: 정의 + seasonStep. seasonThreshold: 정의 + seasonStep. seasonLeanOf: 정의(화면·도구용, 엔진은 안 부른다).
-    seasonStep: 정의. seasonLean: seasonLeanOf 3 + seasonStep 1 + 검증 13. 내보내기 줄이 넷을 한 번씩 더한다. */
- a.deepEqual(count('objects.js'),{thermalCost:3,seasonThreshold:3,seasonLeanOf:2,seasonStep:2,seasonLean:17});
+ // objects.js 안에서 읽는 곳이 늘면 여기서 걸린다. 늘릴 때는 그 자리가 무엇을 바꾸는지 SRS에 적고 숫자를 고친다.
+ a.deepEqual(count('objects.js'),OBJECTS_COUNT);
+ // 날씨 궁합 점수와 땅의 살림 계산은 기록을 읽지 않는다(철 거처는 homeLandOf로만 닿는다).
+ const src=fs.readFileSync(path.join(web,'objects.js'),'utf8');
+ for(const [from,to] of [['function weatherPreference(','function regionalSeasonStep('],['function areaConditions(','function weatherPreference(']]){
+  const i=src.indexOf(from),j=src.indexOf(to,i);
+  a.ok(i>0&&j>i,from);
+  a.equal(/seasonLean|homeLandOf/.test(src.slice(i,j)),false,from);
+ }
 });
 
 test('SR-AC03 더위는 북쪽, 추위는 남쪽 바람으로 쌓이고, 익숙해진 날씨에서는 0이다',()=>{

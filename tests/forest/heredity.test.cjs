@@ -146,7 +146,8 @@ test('HD-AC07·08 취향은 부모와 두 항목만 한 칸씩 다르고 합계�
  // 취향을 읽는 곳은 지역 점수와 독립 판단뿐이다.
  const src=fs.readFileSync(web+'/objects.js','utf8');
  // 철 나기 1단계(SRS v2.41)의 누적 기록이 셋째다. 적기만 하고 어떤 점수도 바꾸지 않는다(season-lean.test.cjs).
- assert.equal((src.match(/\.preference\(p\)/g)||[]).length,3);
+ // 넷째는 철 나기 2단계(SR-10)의 '갈 수 있는 땅인가'다. 지역을 고르는 판단이라 취향이 닿는 범위 안이다.
+ assert.equal((src.match(/\.preference\(p\)/g)||[]).length,4);
  for(const file of ['vitals.js','engine.js','creatures.js','weather-care.js','social.js','skills.js'])
   assert.equal(/\.taste\b|preference\(/.test(fs.readFileSync(web+'/'+file,'utf8')),false,file+'은 취향을 읽지 않는다');
 });

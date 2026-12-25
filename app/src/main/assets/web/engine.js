@@ -470,6 +470,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  AfterRain.groundStep(s,rainIntensity);
  if(World.areaOpen(s,'meadow'))MeadowPuddles.step(s,rainIntensity,World.streamIce(s),W.rainCover,W.patchRain({exposure:.30},1));
  for(const [to,amount]of transfers)put(s,to,amount);
+ Obj.seasonRangeStep(s);
  const active=rotate(s.individuals.filter(p=>p.active),s.worldTick),requests=[],photoWork=[];
  const lakeSky=World.lakeSky(s);
  const leavingIce=World.iceState(s).stage==='leaving';
