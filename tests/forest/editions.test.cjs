@@ -284,3 +284,53 @@ test('Ellisii and Ridley share a soft contact shadow only on recoloured views',a
   if(species==='bonbon')a.equal(view[leaf].height,assets[leaf].height);
  }
 });
+
+test('single-blade masks follow the folds of the resting and rear poses of every species',async()=>{
+ const assets=await coatAssets('madiTucked','madiBackSeat','dicoYoung','dico','willinckiiBack','willinckiiCurl');
+ assets.shelfBacks=await loadImage(web+'assets/forest/shelf-backs.webp');
+ assets.shelfDicoMariaBacks=await loadImage(web+'assets/forest/shelf-backs-dico-maria.webp');
+ // Interior landmarks on the original sprites. Pairs on the same row or
+ // column catch geometric splits that a whole-image colour count cannot.
+ const cases=[
+  ['madi','madiTucked',0,[[[185,66],[213,92],[81,86]],[[122,104],[179,127],[45,146]]],[116,163]],
+  ['madi','madiBackSeat',0,[[[134,68],[156,98]],[[141,143],[209,201]]],[170,251]],
+  ['dico','dico',0,[[[95,115],[119,238]],[[227,135],[217,262]],[[90,317],[263,342]]],[165,431]],
+  ['duri','willinckiiBack',0,[[[49,109]],[[82,93]],[[111,110]]],[78,137]],
+  ['ridley','shelfBacks',0,[[[61,109],[76,109]],[[63,132],[84,125]],[[95,115]]],[79,144]],
+  ['bonbon','shelfBacks',1,[[[71,89],[87,85]],[[99,99]],[[59,123],[78,114]]],[81,139]],
+  ['neolbi','shelfBacks',2,[[[52,94],[108,85]],[[46,119],[103,108]]],[79,143]],
+  ['bosong','shelfBacks',3,[[[68,104]],[[83,95]],[[72,130],[85,121]]],[79,147]],
+  ['jureong','shelfBacks',4,[[[48,119],[51,138]],[[85,106],[95,135]],[[121,135]]],[81,144]],
+  ['superbum','shelfBacks',6,[[[51,69],[110,71]],[[36,139]],[[126,141]]],[81,130]],
+  ['dico','shelfDicoMariaBacks',0,[[[84,114]],[[69,115]],[[72,138]]],[80,152]],
+  ['maria','shelfDicoMariaBacks',2,[[[69,101]],[[92,104]],[[58,132]],[[102,133]]],[79,148]]
+ ];
+ for(const [species,name,tile,points,body] of cases){
+  const count=E.parts[species].length;
+  a.equal(points.length,count);
+  for(let k=0;k<count;k++){
+   const pet={...artPet(species,points.map((_,i)=>i===k?100:0)),birthEdition:'pied'};
+   const view=A.forPet(assets,pet),im=view[name],d=pixels(im);
+   const read=([x,y])=>{
+    const i=4*((y+(tile>>2)*160)*im.width+x+(tile%4)*160);
+    return d.subarray(i,i+4);
+   };
+   for(const [slot,samples] of points.entries())for(const point of samples){
+    const [r,,,alpha]=read(point);
+    a.ok(alpha>160&&(slot===k?r>155:r<105),species+' '+name+' '+point+' blade '+k+' '+read(point));
+   }
+   const [r,g,b,alpha]=read(body);
+   a.ok(alpha>160&&r>g&&g>b&&r<160,species+' skin '+read(body));
+  }
+ }
+ for(const name of ['dicoYoung','shelfDicoMariaBacks']){
+  const render=blades=>pixels(A.forPet(assets,{...artPet('dico',blades),birthEdition:'pied',visualStage:0})[name]);
+  const whole=render([100,0,0]);
+  a.deepEqual(whole,render([0,100,0]));
+  const x=name==='dicoYoung'?105:240,y=name==='dicoYoung'?120:109;
+  a.ok(whole[4*(y*assets[name].width+x)]>155);
+ }
+ const curl=blades=>pixels(A.forPet(assets,{...artPet('duri',blades),birthEdition:'pied'}).willinckiiCurl);
+ const at=(201*assets.willinckiiCurl.width+233)*4;
+ a.ok(curl([0,0,100])[at]>155&&curl([100,0,0])[at]<105);
+});
