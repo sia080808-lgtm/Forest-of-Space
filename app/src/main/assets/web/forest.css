@@ -1175,3 +1175,7 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .send-list .secondary{width:100%;margin-top:12px}
 .studio-hero{position:sticky;top:0;z-index:2;background:var(--panel);border:1px solid var(--line);box-shadow:0 3px 9px #3325150a}
 @media(max-height:560px){.studio-hero{position:static}}
+
+.guide-stages{display:flex;gap:4px;align-items:end;font-size:11px;text-align:center;flex:none}
+.guide-profile .guide-stages .dex-art,.guide-stages>span>img{display:block;width:clamp(48px,15vw,70px);height:clamp(48px,15vw,70px);margin:0 auto 3px;object-fit:contain}
+.guide-stages>span:first-child>img{width:clamp(40px,12vw,56px)}
