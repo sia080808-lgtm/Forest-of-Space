@@ -65,12 +65,12 @@ SPEC = {
         grow=[P((196, 122), (248, 118), (250, 170), (200, 170))]),
    dict(name='cap', blade=2, seeds=[[(60, 250), (150, 170), (240, 150)], [(40, 290), (100, 270)], [(120, 200), (200, 160)]], under=0),
   ]),
- 'neolbi': dict(file='03-neolbi', behind=['rear'], purify=[('rear', 'front')], feet=[E(256, 738, 56, 34), E(551, 738, 56, 34)], floor=722,
-  hidden=[E(407, 560, 345, 210)],
+ 'neolbi': dict(file='03-neolbi', behind=['rear'], purify=[('rear', 'front')], round=True, feet=[E(256, 738, 56, 34), E(551, 738, 56, 34)], floor=722,
+  hidden=[E(407, 560, 345, 210), E(500, 480, 175, 158)],
   leaves=[
-   dict(name='rear', blade=0, seeds=[[(380, 60), (560, 40), (700, 160), (750, 280)], [(300, 110), (420, 95)]], under=150, fringe=5, bound=[E(508, 272, 259, 266)],
+   dict(name='rear', blade=0, seeds=[[(380, 60), (560, 40), (700, 160), (750, 280)], [(300, 110), (420, 95)]], under=150, fringe=5, blunt=131, bound=[E(508, 272, 259, 266)],
         grow=[E(508, 272, 259, 266)]),
-   dict(name='front', blade=1, seeds=[[(60, 440), (200, 250), (380, 170), (560, 230), (600, 300)], [(230, 180), (300, 138), (360, 128)], [(100, 470), (300, 420)], [(520, 380), (575, 372)]], under=26, share=['curl']),
+   dict(name='front', blade=1, seeds=[[(60, 440), (200, 250), (380, 170), (560, 230), (600, 300)], [(230, 180), (300, 138), (360, 128)], [(100, 470), (300, 420)], [(520, 380), (575, 372)]], under=26, blunt=35, clean='rear', share=['curl']),
    # The rolled end is its own piece: it rolls out along the leaf when the umbrella opens.
    dict(name='curl', blade=1, seeds=[], under=0, exact=[E(697, 415, 107, 107)]),
   ]),
@@ -408,6 +408,14 @@ def build(sp, review=None):
     tw = cv2.copyMakeBorder(trunk_want.astype(np.uint8), 0, pad, 0, 0, cv2.BORDER_REPLICATE)
     trunk_want = cv2.morphologyEx(tw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (4 * mr + 1, 4 * mr + 1)))[:trunk_want.shape[0]] > 0
     trunk_want |= trunk_seen
+    if cfg.get('round'):
+        # a dent in the body's outline that only a leaf was hiding is filled: the body is a round mass
+        hullm = np.zeros((h, w), np.uint8)
+        cv2.fillConvexPoly(hullm, cv2.convexHull(cv2.findNonZero(trunk_want.astype(np.uint8))), 255)
+        hk = max(31, int(min(h, w) * .22) | 1)
+        hullm = cv2.copyMakeBorder(hullm, 0, hk, 0, 0, cv2.BORDER_REPLICATE)
+        hullm = cv2.morphologyEx(hullm, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (hk, hk)))[:h]
+        trunk_want = ((hullm > 0) | trunk_seen) & solid
     if cfg.get('blunt'):
         # thin points of body left showing between leaves are not part of the body's shape
         kb = cfg['blunt']
@@ -468,6 +476,19 @@ def build(sp, review=None):
             # where the outline runs along the cover's edge it leaves slivers; a leaf has none
             ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41))
             want = own | (cv2.morphologyEx(want.astype(np.uint8), cv2.MORPH_OPEN, ker) > 0)
+        if leaf.get('blunt'):
+            # a thin point of this leaf showing past the leaf over it is not part of its shape
+            kb = leaf['blunt']
+            body = cv2.morphologyEx(want.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kb, kb))) > 0
+            want &= body; own = own & body; real = real & body
+        if leaf.get('clean'):
+            # paint of the leaf behind caught in this leaf's rim is washed over with this leaf's own colour
+            f32 = cv2.GaussianBlur(rgb, (0, 0), 1).astype(np.float32)
+            mine = np.median(f32[cv2.erode(own.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0], 0)
+            their = np.median(f32[cv2.erode(masks[leaf['clean']].astype(np.uint8), np.ones((15, 15), np.uint8)) > 0], 0)
+            rim = (cv2.distanceTransform(own.astype(np.uint8), cv2.DIST_L2, 5) < 12) & (cv2.distanceTransform((~masks[leaf['clean']]).astype(np.uint8), cv2.DIST_L2, 5) < 14)
+            foreign = np.linalg.norm(f32 - their, axis=-1) < np.linalg.norm(f32 - mine, axis=-1)
+            real = real & ~(cv2.dilate((rim & foreign & own).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
         # close to its own paint only: a restored patch must be attached
         n, cl = cv2.connectedComponents(want.astype(np.uint8), connectivity=8)
         keep = np.unique(cl[own]); want &= np.isin(cl, keep)
