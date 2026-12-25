@@ -180,3 +180,34 @@ test('both young guest perches land on visible pixels at rest and in action',()=
   }
  }
 });
+test('1.3.212 shoot tint follows the designated young frond on both sides, with no tint under a special coat',()=>{
+ const H=require(web+'/heredity');
+ const tips={
+  ridley:{0:[[.33,.06]]},bonbon:{1:[[.73,.13]]},neolbi:{0:[[.40,.16]]},
+  bosong:{1:[[.62,.07]]},jureong:{2:[[.9,.53]]},duri:{0:[[.10,.61]],2:[[.92,.65]]},
+  superbum:{0:[[.076,.25],[.318,.07]]},maria:{2:[[.082,.746]]},madi:{0:[[.727,.29],[.795,.36]]}
+ };
+ for(const [species,points] of Object.entries(tips)){
+  const key='bud_'+species,raw=assets[key],w=raw.width,h=raw.height,c=createCanvas(w,h).getContext('2d');
+  const sample=im=>{c.clearRect(0,0,w,h);c.drawImage(im,0,0);return c.getImageData(0,0,w,h).data;};
+  const render=(tip,birthEdition)=>{
+   const p=pet(species,birthEdition,birthEdition?E.parts[species].map(()=>100):undefined);
+   p.coat={body:'mid',bodyGene:'mid',leaf:[H.native(species),'grass']};
+   if(tip)p.coat.tip='cherry';
+   const view=A.forPet(assets,p),result=sample(view[key]);assert.equal(view.coatTrouble,null);
+   return result;
+  };
+  const a=sample(raw),b=render(true);
+  const changed=(x,y)=>{const i=(w*y+x)*4;return a[i+3]>180&&Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>45;};
+  for(let k=-1;k<E.parts[species].length;k++){
+   const left=(k+1)*h;
+   if(points[k]){
+    for(const [u,v] of points[k])assert.ok(changed(left+Math.round(u*h),Math.round(v*h)),species+' tip '+k+' '+u);
+   }else{
+    let count=0;for(let y=0;y<h;y++)for(let x=left;x<left+h;x++)if(changed(x,y))count++;
+    assert.equal(count,0,species+' tint leak '+k);
+   }
+  }
+  assert.ok(Buffer.from(render(true,'geum')).equals(Buffer.from(render(false,'geum'))),species+' special');
+ }
+});

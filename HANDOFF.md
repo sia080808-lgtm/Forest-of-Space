@@ -1,6 +1,7 @@
 # 2026-12-25 KST · FOREST-YOUNG-MOTION · Codex · codex/young-friends
 
 - [PR #448](https://github.com/sia080808-lgtm/Forest-of-Space/pull/448) · [codex/young-friends](https://github.com/sia080808-lgtm/Forest-of-Space/tree/codex/young-friends) · 기준 af2bdc6d56056f1081b11482890f4d3753968507 · [기능 변경 f5a51ade6b2fbf724c920633cd041cb7650b7c46](https://github.com/sia080808-lgtm/Forest-of-Space/commit/f5a51ade6b2fbf724c920633cd041cb7650b7c46).
+- 원격 main이 v1.3.212 (#447, 2e0e05053e378e41e7c5ed7dbfc1d90ca4676505)로 갱신되어 PR 작업 브랜치로 통합했다. coat-art.js에서 새순 물듦을 각 종의 대응하는 어린 잎끝에만 적용하고 특별 모색 아래에서는 숨긴다. 아직 갈라지지 않은 어린 잎은 같은 잎의 단일 끝을 사용한다. [9종 새순 월드 확인](docs/qa-young/tips.jpg). 통합 후 관련 검사 318개와 UI 51개 통과. 이번 PR에서 별도 버전은 만들지 않았다.
 - young-rig.js와 scene.js에서 리들리의 잎과 팔, 슈퍼범의 물줄기는 받는 개체의 체형과 방향에 맞춘다. 코로나는 실제 낙엽을 향해 몸을 돌리고 더미로 긁어당긴다. 멀리 있는 낙엽은 기존 이동 경로를 유지하며 잎 길이는 제한한다. 엘레판의 우산은 펼칠수록 말린 끝의 음영이 사라지고 아치가 드러난다. tools/build-young.cjs와 해당 WebP도 수정했다.
 - 엘리시 안개, 베이치 앞발, 윌링키 도시락, 마리아 수영, 마디 온기와 바람의 준비 동작 및 회수, 어린 두 단계의 잎 비율과 보폭을 구분했다. 독립 검토에서 확인한 잎 위 이웃 위치, forest-app.js 초상화 캐시, 안개 판정 중복도 수정했다. 디코와 성체 그림, 성장 조건, 저장, 보상 및 스킬 판정은 유지했다.
 - [일반 월드 비교](docs/qa-young/contacts.jpg)는 왼쪽 이전 PR, 오른쪽 보완 후다. 동일한 초기 상태와 위치에서 비 오는 날의 세 쌍을 게임의 ForestScene과 Node Canvas로 재현했다. 각 동작을 지정하고 기본 배속으로 0.72초 진행한 화면이다. 실제 플레이 중 자연 발동을 녹화한 화면은 아니다.
@@ -14,6 +15,23 @@
 - coat-art.js와 leaf-state.js에서 26개 잎별 발현과 수선 표시를 분리함. 기존 성체 그림을 검증하는 render.test.cjs 두 사례에 성장 단계를 명시하고 어린 모습은 young-rig.test.cjs에 별도로 추가함.
 - 관련 테스트 276개, UI 51개 통과. 21단계 우산, 26장 개별 100% 발현, 손상과 복구, 21개 특별 모색의 코로나 표본을 검사함. [일반 월드](docs/qa-young/world.jpg)는 위쪽부터 변경 전·적용 후·반엽, 금묵·첫 잎 100%·전체 100% 순서. [비 오는 날의 우산](docs/qa-young/umbrella.jpg)도 확인함. 같은 초기 데이터와 게임의 ForestScene을 사용한 Node Canvas 렌더이며 일반 월드의 친구 위치와 날씨는 검사 목적으로 지정함.
 - 사용자 승인 범위는 [codex/young-friends](https://github.com/sia080808-lgtm/Forest-of-Space/tree/codex/young-friends) 공개와 main 대상 PR 개설까지임. 수영 시 팔 연결을 보강한 뒤 어린 개체 검사 22개를 재실행해 모두 통과함. 실제 Android WebView, 라이브 바탕화면의 실기기 동작, 관리자 조합 전체와 장시간 성능은 미확인. 다음 확인은 실기기에서 성장 전환, 모색 미리보기, 비와 눈 속 스킬의 위치 및 프레임 속도. 버전 및 릴리즈 변경 없음.
+
+# 2026-12-25 · v1.3.212 새순 물듦을 종마다 정한 잎 끝으로
+
+- FOREST-SHOOT-TIPS · Claude Code · `claude/sharp-albattani-8um1yx` · 처음 기준 main `123d7a0`(v1.3.210), 승인 뒤 `643d10a`(v1.3.211, #446)를 합쳤다. Android 1.3.212 / versionCode 398.
+- 사용자 **"새순이라는 그 위치가 케릭마다 다 동일하게 설정되어 있음. … 케릭터마다 특정 잎 끝 부분으로 설정하는 게 맞는 거 같은데 아닌 애들이 많음. 검토해봐봐"** → 전후 시안 → **"이 위치대로 가고 특별한 빛깔은 그대로 둬 ㄱㄱ"**.
+- **원인(`coat-art.js`):** 레이어마다 점 하나를 두고 같은 크기의 둥근 얼룩을 찍었다. 엘리시(감싸는 잎 어깨)·엘레판(뒷잎 등성이)·코로나(휘는 꼭대기)·윌링키(가마)는 잎 끝이 아니었고, 돌선반 뒷모습은 여덟 종이 한 좌표를 같이 썼다.
+- **고친 것:** `tips`(앞모습·특수 자세)와 `backTips`(뒷모습)에 끝점·끝나는 점·폭을 적고 잎 방향으로 옅어지게 했다. 리들리 선 잎 세 갈래, 엘리시 오른쪽 작은 잎, 엘레판 뒷잎이 뻗은 끝, 베이치 긴 잎 두 갈래, 코로나 오른쪽 늘어진 잎, 윌링키 곱슬잎의 노란 끝(원화 색으로 찾음), 슈퍼범 왼쪽 둥지잎 갈래(마른·물 고인 둘 다), 마리아 늘어진 왼쪽 잎, 디코 긴 머리잎, 마디 정수리 새순 둘.
+- 새순만 있는 친구는 새순이 없는 잎을 다시 칠하지 않는다. 특별한 빛깔에서는 전처럼 새순이 보이지 않는다. 저장·확률·원화 파일 불변.
+- [PR #446](https://github.com/sia080808-lgtm/Forest-of-Space/pull/446)(잎 경계)이 같은 번호 1.3.211로 먼저 병합돼 번호를 올렸다. 충돌은 `coat-art.js`의 두 줄과 `editions.test.cjs`·이 문서의 새 항목이었고, 양쪽 내용을 모두 살렸다. 새순은 그 PR의 경계 함수를 쓰지 않는다.
+
+**검증**
+
+- 새 `editions` 1.3.212 검사: 열 종의 앞·뒤·특수 자세와 어린 디코에서 끝점이 물들고 다른 잎으로 번지지 않는다. 고치기 전 코드는 실패.
+- #446을 합친 코드로 전체 자동 검사 **1,677개 통과**, UI 검사 PASS 51줄·FAIL 0.
+- 같은 저장(열 종, 새순 세 색)을 393×800 Chromium 일반 월드에서 전후 촬영, 개체 생성 미리보기 세 종 확인, 콘솔 오류 0. Android 실기기 미검증.
+
+---
 
 # 2026-12-25 KST · FOREST-LEAF-RELEASE · Codex · codex/leaf-contour-audit
 
@@ -105,6 +123,8 @@
 - 새 검사: `editions` 1.3.206(한 번 실패 → 원래 잎 → 다시 칠함, 거듭 실패하면 다섯 번에서 그침), UI 검사에 미리보기 단계 추가(PASS 51줄).
 - 실제 앱(393×800 Chromium)에서 같은 저장으로 고치기 전·후·계속 실패 세 경우를 비교했다. 고친 뒤에는 성장 단계·잎색·특별한 빛깔이 바로 반영되고, 계속 실패해도 옵션을 따라 크기와 종이 바뀐다.
 - Android 실기기 미검증 — 기기의 첫 오류가 남아 있으면 미리보기 옆에 그 글이 보인다. 그 글로 다음 원인을 잡는다.
+
+**병합·릴리스**: [PR #441](https://github.com/sia080808-lgtm/Forest-of-Space/pull/441) main 병합 `93da4973bd34fee84c0fcbec3c69150869703943`(사용자 "ㄱㄱ 머지하고 APK까지"). PR 직전과 병합 직전에 원격 main은 `bec05cc` 그대로였다. head `8417159` 기준 simulation(전체 자동 검사)·CodeQL 분석 3종·코드 스캐닝 체크 다섯 가지 모두 success — v1.3.175의 WebView 경고 2건은 그대로 열려 있다. main에서 분석 3종 success(simulation은 확인 시점에 진행 중). 병합 트리가 검수한 트리와 같다(`98843a41`). 릴리스 v1.3.206 `Forest-of-Space-1.3.206.apk` 95,016,073 bytes, SHA-256 `56ad15a1d99e0854b9abe1bb0b0818ac5487199557cd38c2e7a2dbe50e41ecf0` — 내려받은 파일·`.sha256` 자산·GitHub digest 세 값 일치, 인증서 `F8:07:CF:CA…58:7E:3D`(기존 설치와 같음), APK 안 `engine.js`의 `VERSION='1.3.206'`, `coat-art.js`의 `coatTrouble`, `forest-app.js`의 `studio-trouble`이 있고 dex에 `LambdaMetafactory` 없음. Android 실기기 미검증.
 
 ---
 
