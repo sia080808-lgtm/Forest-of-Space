@@ -3056,16 +3056,14 @@ class ForestScene {
   c.save();c.scale(size/1254,size/1254);c.translate(-627,-1065.9);
   const artSet=globalThis.ForestCoatArt?.forPet(this.assets,p,true)??this.assets;
   const expression=this.inspector?.expression!=='auto'&&this.inspector?.expression|| (RX?.k==='watch'?'happy':RX?'surprised':glance?'focused':kind==='photo'?'happy':kind==='bask'?'sleepy':rest?'sleepy':held?'surprised':p.B<35||p.energy<40||p.burden>=40?'sad':groom||drink||kind==='sniff'?'focused':this.selected===p.id?'happy':'neutral');const onLeaf=Forest.Creatures?.onLeaf?.(s,p.id);const rigOpt={kind:ride?.reach?'drink':p.species==='superbum'&&kind==='idle'&&p.harvestTick>0?'collect':kind==='sniff'?'drink':RX&&RX.k!=='watch'&&['bosong','neolbi'].includes(p.species)?RX.k:kind,water:p.species==='superbum'?(p.V||0)/Forest.Social.NEST:0,phase:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?s.worldTick-(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null).start+(phase%1):phase,reduced,wiggle,seed,restBlend:v.rest,huddle:v.huddle||0,vigor:held||RX||rest||swimming?null:p.energy>=80?'high':p.energy<15?'faint':p.energy<40?'low':null,photo:['bask','photo'].includes(kind)&&this.photoOnRock?.[p.id],expression:swimming?(kind==='sniff'?'focused':'neutral'):expression,species:p.species,young:p.visualStage<2,leafState:Forest.Leaf.appearance(p),itch:!mend&&!recipient&&(onLeaf?.mite?.density||0)>=5,personality:p.personality,clip:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?.id,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wetFilm:p.wetFilm||0,damage:p.damage||0,burden:p.burden||0,canopy:v.canopy,wind:s.weather.wind,rain:s.weather.kind==='rain',deferFront:p.species==='neolbi'&&!held&&!recipient&&v.canopy>.001,onHood:(m,bud)=>{if(!m||![m.a,m.b,m.c,m.d,m.e,m.f].every(Number.isFinite))return false;(this.hoodPasses??=[]).push({id:p.id,bud,coatCanopy:artSet.coatCanopy,x:pos.x,y:pos.y,matrix:[m.a,m.b,m.c,m.d,m.e,m.f],leafState:Forest.Leaf.appearance(p),open:v.canopy,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wet:p.wetFilm||0,time:phase,reduced,filter:c.filter,alpha:c.globalAlpha,rain:s.weather.kind==='rain'});return true;}};{
-   if(rigOpt.young){
+   if(rigOpt.young&&globalThis.ForestYoung?.has(artSet,p.species)){
+    rigOpt.stage=p.visualStage;
     rigOpt.swimming=swimming;
-    rigOpt.sniff=kind==='sniff';
     if(p.species==='bonbon'&&this.frameMisters?.includes(p))
      rigOpt.mist=(this.phase+p.id.length*1.37)%5;
-    if(globalThis.ForestYoung?.has(artSet,p.species)){
-     rigOpt.stage=p.visualStage;
-     if(p.species==='jureong'&&kind==='rake'&&Number.isFinite(p.skill?.at)){
-      rigOpt.rakeClock=s.worldTick-p.skill.at+Math.max(0,Math.min(1,this.phase-(this.tickAt??this.phase)));
-     }
+    if(p.species==='superbum'&&kind==='share'){
+     const friend=s.individuals.find(q=>q.id===current?.recipient&&q.active);
+     if(friend)rigOpt.side=(friend.x<pos.x?-1:1)*mirror;
     }
    }
    // Apply before the drawing and picking paths split. Anchor the feet
@@ -3129,16 +3127,6 @@ class ForestScene {
      rigOpt.madiClip='peek';rigOpt.madiAge=(age+seed*3)%17;
     }else rigOpt.madiAge=skill?MadiRig.castPhase(Math.max(0,s.worldTick-skill.at+frac)):
       RX?RX.u*(MadiMotion.catalog[rigOpt.madiClip]?.[0]??1):rigOpt.litterAge??age;
-   }
-   if(rigOpt.stage!=null){
-    globalThis.ForestYoung.interact(rigOpt,v,p,{state:s,pos,w:this.w,h:this.h,size,mirror,elapsed,
-     position:q=>this.display?.[q.id]||q,facing:q=>(this.facing?.[q.id]||1)*(q.species==='madi'?-1:1),
-     petSize:q=>this.petSize(q),adultSites:ForestScene.LEAF_SITES});
-    if(rigOpt.bundle&&Number.isFinite(bundle.x)&&Number.isFinite(bundle.y)){
-     const wrap=bundle.phase==='wrap';
-     rigOpt.packagePoint={x:mirror*(bundle.x-pos.x)*this.w*(wrap?.48:1)/size,
-      y:(wrap?.006:bundle.y-pos.y)*this.h/size};
-    }
    }
    if(skate){
     rigOpt.kind=skate.push>.01?'walk':'idle';
@@ -7942,14 +7930,6 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(p.skill?.k==='climate'&&p.skill.phase==='do'){
     const r=s.individuals.find(q=>q.id===p.skill.target);
     if(r)this.facing[p.id]=(p.skill.impactX??r.x)<pos.x?-1:1;
-   }
-   if(p.species==='jureong'&&p.visualStage<2&&kind==='rake'){
-    const leaf=globalThis.ForestYoung?.rakeTarget(s,p.skill);
-    if(leaf){
-     // Corona's unmirrored reaching frond is on the left.
-     const dx=leaf.x-pos.x;
-     if(Math.abs(dx)>.002)this.facing[p.id]=dx>0?-1:1;
-    }
    }
    if(p.skill?.k==='brush'&&p.skill.phase==='do'){const r=s.individuals.find(q=>q.id===p.skill.target);if(r)this.facing[p.id]=r.x<p.x?-1:1;}   /* 1.2.7: 리들리 faces the friend whose leaves it taps */
    if(kind==='drink'&&(motion?.rainSip==='drink'||motion?.bambooBasin))this.facing[p.id]=motion.sipX<pos.x?-1:1;
