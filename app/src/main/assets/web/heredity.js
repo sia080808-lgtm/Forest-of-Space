@@ -75,7 +75,8 @@ function inherit(child,parent,mate,{area,adapt=0,tree,salt=''}={}){
   if(chance<.50)bodyGene=donor.bodyGene;
   if(chance<rate)body=bodyGene;
  }
- const a=from.leaf[roll(id,'leaf-a')<.5?0:1],b=other.leaf[roll(id,'leaf-b')<.5?0:1];
+ // 두 굴림의 꼬리표가 끝 글자만 다르면('leaf-a'·'leaf-b') 서로 닮아 네 조합이 26.7/23.3%로 기울었다(1.3.206).
+ const a=from.leaf[roll(id,'leaf-a')<.5?0:1],b=other.leaf[roll(id,'mate-leaf')<.5?0:1];
  const first=rank(a)<rank(b)||rank(a)===rank(b)&&roll(id,'leaf-show')<.5;
  const leaf=first?[a,b]:[b,a];
  const light=AREA_LIGHT[area],level=Math.min(2,Math.max(0,adapt|0));

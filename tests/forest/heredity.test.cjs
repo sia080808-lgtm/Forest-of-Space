@@ -459,6 +459,19 @@ test('1.3.206 함께 걷거나 길을 배운 친구가 떠나도 남은 친구�
 });
 
 
+test('1.3.206 두 부모에게서 잎 유전자를 하나씩 받는 굴림은 서로 닮지 않는다',()=>{
+ // 부모 둘 다 [보이는 색, 숨은 색]이 다를 때 아이가 받는 네 조합은 고르게 나와야 한다.
+ const a={species:'ridley',coat:{body:'mid',bodyGene:'mid',leaf:['grass','deep']}},b={species:'ridley',coat:{body:'mid',bodyGene:'mid',leaf:['lime','olive']}};
+ const seen={};let n=0;
+ for(let d=0;d<400;d++)for(let i=1;i<=25;i++){
+  const c=H.inherit('spore-'+i,a,b,{salt:'device-'+d*7919});
+  const key=[...c.coat.leaf].sort().join('+');seen[key]=(seen[key]||0)+1;n++;
+ }
+ assert.equal(Object.keys(seen).length,4,JSON.stringify(seen));
+ for(const [k,v] of Object.entries(seen))assert.ok(Math.abs(v/n-.25)<.012,k+' '+(v/n*100).toFixed(2)+'%');
+});
+
+
 test('배선: 스크립트 목록과 화면이 새 모듈을 읽는다',()=>{
  for(const file of ['index.html','wallpaper.html']){
   const html=fs.readFileSync(web+'/'+file,'utf8');
