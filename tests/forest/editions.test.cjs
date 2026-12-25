@@ -4,41 +4,77 @@ const {createCanvas,loadImage}=require('@napi-rs/canvas');
 const web=path.resolve(__dirname,'../../app/src/main/assets/web')+'/';
 const F=require(web+'engine'),H=require(web+'heredity'),E=require(web+'editions'),A=require(web+'coat-art'),R=require(web+'rig');
 const trees={active:()=>['cherry','willow','zelkova'].map(id=>({id})),stage:()=>2,kind:x=>x};
-test('all 16 are obtainable through observations without a single free friend slot',()=>{
- let s=F.create(0,51);s.deviceId='garden';
- const first=s.individuals[0],gene=F.clone(first.coat);
- a.throws(()=>E.observe(s,F.Trees),/나무/);
- a.throws(()=>E.wear(s,first.id,'geum'));
- for(let n=0;n<48&&E.known(s).length<16;n++){
-  s.worldTick=n*3600+120;s.weather.kind=n%3?'rain':'sun';
-  let available=E.observation(s,trees);
-  if(!available.fresh.length)continue;
-  const before=[...E.known(s)],got=E.observe(s,trees);
-  a.ok(got.every(k=>!before.includes(k)));
-  a.throws(()=>E.observe(s,trees));
-  if(got.includes('yeobaek'))a.equal(E.keys.slice(0,7).every(k=>E.known(s).includes(k)),true);
- }
- a.equal(E.known(s).length,16);
- E.wear(s,first.id,'yeobaek');a.deepEqual(first.coat,gene);
- a.equal(first.birthEdition,undefined);
- s.weather.kind='sun';s.worldTick=0;
- const reload=F.migrate(JSON.parse(JSON.stringify(s)));
- a.equal(reload.individuals[0].edition,'yeobaek');
- E.wear(reload,first.id,null);a.equal(reload.individuals[0].edition,undefined);
- a.deepEqual(reload.individuals[0].coat,gene);
- const bad=F.clone(s);bad.editions.found=['invalid'];a.throws(()=>F.valid(bad));
+test('legacy wear is cleared, actual lineage, old discoveries and deterministic marks survive reload',()=>{
+ const s=F.create(0,51);s.editions={found:['geum','bi'],misses:3};
+ const p=s.individuals[0];p.edition='geum';
+ const plain=F.migrate(s);
+ a.equal(plain.individuals[0].birthEdition,undefined);a.equal(plain.individuals[0].edition,undefined);
+ a.deepEqual(E.known(plain),['geum','bi']);a.equal(E.wear,undefined);
+ p.birthEdition='bi';
+ const q=F.migrate(s),r=F.migrate(q);
+ a.equal(q.individuals[0].birthEdition,'bi');a.equal(q.individuals[0].edition,undefined);
+ a.deepEqual(q.individuals[0].blades,r.individuals[0].blades);
+ r.individuals[0].blades=[-1,1,90];a.throws(()=>F.valid(r),/잎 무늬/);
 });
-test('birth rolls never consume game RNG, every fourth spore is protected, dressing up is not genetic',()=>{
- const s=F.create(0,456);s.deviceId='mist';
- const p=s.individuals[0],other=F.clone(p),rng=F.clone(s.rng);
- const original=F.clone(s);p.edition='geum';let misses=0;
- for(let i=0;i<120;i++){
-  const kid={id:'spore-'+i},q=F.clone(kid);
-  E.birth(s,kid,p,other,'cherry');E.birth(original,q,original.individuals[0],other,'cherry');
-  a.deepEqual(kid,q);a.equal(kid.birthEdition,kid.edition);
-  misses=kid.edition?0:misses+1;a.ok(misses<4);
+test('one observation bonuses only the next birth, no gifts or duplicate observation',()=>{
+ const s=F.create(0,51);
+ a.throws(()=>E.observe(s,F.Trees),/나무/);
+ E.observe(s,trees);a.equal(s.editions.boost,true);a.deepEqual(E.known(s),[]);
+ a.throws(()=>E.observe(s,trees));
+ const p=s.individuals[0];
+ E.birth(s,{id:'test',species:p.species},p,null,'cherry');
+ a.equal(s.editions.boost,undefined);a.throws(()=>E.observe(s,trees),/계절/);
+});
+test('misses and previously worn looks never affect a roll, inheritance can change the blade count',()=>{
+ const s=F.create(0,456);s.deviceId='mist';const p=s.individuals[0],rng=F.clone(s.rng);
+ const other=F.clone(s);let longest=0,run=0,two=false,ordinary=0;
+ for(let i=0;i<1200;i++){
+  const kid={id:'spore-'+i,species:'ridley'},q=F.clone(kid),r=F.clone(kid);
+  s.editions={found:[],misses:3};other.editions={found:[],misses:0};
+  E.birth(s,kid,{...p,edition:'geum'},null,'cherry');E.birth(other,q,p,null,'cherry');
+  a.deepEqual(kid,q);
+  if(kid.birthEdition){run=0;ordinary++;}else longest=Math.max(longest,++run);
+  E.birth(other,r,{...p,birthEdition:'geum',blades:[0,100,0]},null,'cherry');
+  if(r.birthEdition==='geum'&&r.blades.filter(Boolean).length===2)two=true;
  }
- a.deepEqual(s.rng,rng);
+ a.ok(longest>10&&two&&ordinary>0&&ordinary<120);a.deepEqual(s.rng,rng);
+});
+test('blade distribution and variable anatomy',()=>{
+ const counts=[0,0,0,0,0];
+ for(let i=0;i<15000;i++){
+  const x=E.expression('ridley','id-'+i),n=x.filter(Boolean).length;
+  counts[n===3?4:(n-1)*2+Number(x.includes(100))]++;
+ }
+ for(const [i,rate] of [.45,.30,.15,.08,.02].entries())a.ok(Math.abs(counts[i]/15000-rate)<.025,counts.join());
+ for(const sp of Object.keys(H.NATIVE))for(let i=0;i<80;i++){
+  const x=E.expression(sp,'id-'+i);
+  a.equal(x.length,E.parts[sp].length);a.ok(x.some(Boolean));
+ }
+});
+const specimen={species:'ridley',coat:{body:'cream',bodyGene:'cream',leaf:['grass','deep']},birthEdition:'blossom',blades:[100,0,48]};
+test('studio, favorites, double confirmation, water, history, leaving and rollback',()=>{
+ const first=F.create(0,34),start=F.totalWater(first);
+ const s=F.transaction(first,v=>F.createSpecimen(v,specimen),()=>true);
+ const p=s.individuals[1];a.ok(p.active&&p.adminMade);a.deepEqual(E.known(s),[]);
+ a.equal(s.ledger.admin,50);
+ F.favorite(s,p.id);a.throws(()=>F.sendAway(s,[p.id],true),/즐겨찾기/);F.favorite(s,p.id);
+ a.throws(()=>F.sendAway(s,[p.id]),/희귀/);
+ a.throws(()=>F.transaction(s,v=>F.sendAway(v,[p.id],true),()=>false),/저장/);a.equal(s.individuals.length,2);
+ const t=F.transaction(s,v=>F.sendAway(v,[p.id],true),()=>true);
+ a.equal(t.individuals.length,1);a.equal(F.totalWater(t),start);a.equal(t.departed[0].id,p.id);
+ a.throws(()=>F.sendAway(t,[t.individuals[0].id],true),/남겨/);
+ const r=F.migrate(t);F.valid(r);a.notEqual(F.createSpecimen(r,specimen),p.id);
+ F.step(r);F.valid(r);
+});
+test('departed parent keeps the family tree and spore IDs cannot be reused',()=>{
+ const s=F.create(0,86);s.settings.adoptByHand=true;
+ const p=s.individuals[0];p.sporeStored=true;
+ const q=F.Recruitment.germinate(s,p.id,F.personality,F.event);
+ q.sporeStored=true;const kid=F.Recruitment.germinate(s,q.id,F.personality,F.event);
+ F.sendAway(s,[q.id],true);F.valid(s);F.valid(F.migrate(s));
+ a.equal(kid.parentId,s.departed[0].id);
+ p.sporeStored=true;const next=F.Recruitment.germinate(s,p.id,F.personality,F.event);
+ a.notEqual(next.id,kid.parentId);F.valid(s);
 });
 test('all base pigments express and geographic genes survive initial transfer',()=>{
  const species='ridley',parent={id:'one',species,coat:{body:'mid',bodyGene:'mid',leaf:['grass','deep']}};
@@ -68,11 +104,43 @@ test('world and wallpaper keep plain assets, share identical looks and render ea
   const shot=(art,opt={})=>{c.resetTransform();c.clearRect(0,0,260,260);c.translate(130,220);c.scale(.10,.10);c.translate(-627,-1065.9);
    R.draw(c,art,{species,phase:2.1,kind:'walk',leafState:0,seed:2,...opt});return c.canvas.toBuffer('image/png');};
   const before=shot(assets);
-  p.edition='yeobaek';const saved=JSON.stringify(p);
-  const view=A.forPet(assets,p);a.equal(view,A.forPet(assets,{...p,id:'copy-'+i}));
+  // Same pose and assets across different individuals, including both
+  // animated skirts of Superbum, must use each individual's own colour.
+  const seen=new Set([before.toString('base64')]);
+  for(const i of E.parts[species].keys()){
+   const pet={...p,id:species+i,birthEdition:'geum',blades:E.parts[species].map((_,j)=>i===j?100:0)};
+   const picture=shot(A.forPet(assets,pet)).toString('base64');
+   a.ok(!seen.has(picture),species+' '+i);seen.add(picture);
+  }
+  a.deepEqual(shot(assets),before);
+  p.birthEdition='yeobaek';p.blades=E.parts[species].map(()=>100);const saved=JSON.stringify(p);
+  const view=A.forPet(assets,p);a.equal(view,A.forPet(assets,{...p,id:'copy-'+i,patternSeed:p.id}));
   a.notDeepEqual(shot(view),before,species);
   shot(view,{leafState:F.Leaf.PALE|F.Leaf.DRY,expression:'happy'});
   a.equal(JSON.stringify(p),saved);
-  delete p.edition;a.equal(A.forPet(assets,p),assets);a.deepEqual(shot(assets),before);
+  delete p.birthEdition;delete p.blades;a.equal(A.forPet(assets,p),assets);a.deepEqual(shot(assets),before);
  }
+});
+test('release multiple friends at the 50-record limit and fill free slots without reusing their IDs',()=>{
+ const s=F.create(0,51);s.settings.adoptByHand=true;
+ const p=s.individuals[0],R=F.Recruitment;
+ for(let i=0;i<49;i++){p.sporeStored=true;R.germinate(s,p.id,F.personality,F.event);}
+ F.valid(s);
+ const ids=s.individuals.slice(1,4).map(q=>q.id);
+ const next=F.transaction(s,t=>F.sendAway(t,ids,true),()=>true);
+ a.equal(next.individuals.length,47);a.equal(next.departed.length,3);
+ next.individuals[0].sporeStored=true;
+ const q=R.germinate(next,p.id,F.personality,F.event);
+ a.equal(q.id,'spore-50');a.ok(!ids.includes(q.id));F.valid(F.migrate(next));
+});
+test('tree observation doubles the eligibility threshold once and does not turn into a guarantee',()=>{
+ const s=F.create(0,19),p=s.individuals[0];s.deviceId='orchard';
+ const tally=[0,0];
+ for(let i=0;i<6000;i++)for(const boost of [0,1]){
+  s.editions={found:[],...(boost?{boost:true}:{})};
+  const child={id:'q-'+i,species:'ridley',coat:p.coat};
+  E.birth(s,child,p,null,'cherry');if(child.birthEdition)tally[boost]++;
+  a.equal(s.editions.boost,undefined);
+ }
+ a.ok(tally[0]>140&&tally[0]<335&&tally[1]>tally[0]*1.6&&tally[1]<640,tally.join());
 });

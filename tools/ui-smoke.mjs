@@ -1538,7 +1538,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(win.document.querySelector(sharp).getAttribute('aria-checked'),'false');
  settingsBack();assert.equal(headings(),'설정');
  win.RidleyApp.back();delete win.RidleyNative.wallpaper;delete win.RidleyNative.wallpaperPicker;
- adminPanel('time');const panel=win.document.getElementById('admin-panel');assert.equal(panel.hidden,false);assert.equal(panel.querySelectorAll('.adm-tab').length,10);
+ adminPanel('time');const panel=win.document.getElementById('admin-panel');assert.equal(panel.hidden,false);assert.equal(panel.querySelectorAll('.adm-tab').length,11);assert.ok(panel.querySelector('[data-tab-id=studio]'));
  const t0=getState().worldTick,run=args=>{const b=[...panel.querySelectorAll('[data-action="admin-run"]')].find(x=>x.dataset.args===JSON.stringify(args));assert.ok(b,'button '+args);b.click();};
  run(['time','night']);assert.ok(getState().worldTick>t0);assert.equal(((saved.worldTick%1200)+1200)%1200,1000);
  click('[data-tab-id="weather"]');run(['weather','rain']);assert.equal(getState().weather.kind==='rain'||getState().weather.kind==='snow',true);

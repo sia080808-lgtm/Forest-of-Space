@@ -195,23 +195,23 @@ test('HD-AC11 땅의 빛은 그 땅에서 발아한 아이의 숨은 색으로�
  for(let i=1;i<=40;i++)assert.equal(H.inherit('spore-'+i,carrier,mixed,{area:'forest'}).coat.leaf[0],'deep');
 });
 
-test('HD-AC13 반엽은 1세에게 없고, 반엽 부모의 아이도 반드시 반엽은 아니며, 못 본 만큼 조금씩 오른다',()=>{
+test('HD-AC13 반엽은 1세에게 없고, 반엽 부모의 아이도 반드시 반엽은 아니며, 연속 실패가 확률을 바꾸지 않는다',()=>{
  for(const species of Object.keys(T.HEX))for(let i=0;i<30;i++)
   assert.equal(H.founder('visit-'+i+'-'+species,species).vari,undefined);
  const plain={id:'p',species:'ridley',coat:{body:'mid',bodyGene:'mid',leaf:['grass','grass']}};
  const vari={id:'v',species:'ridley',coat:{...plain.coat,vari:'speckle'}};
  const rate=(parent,miss)=>{let n=0;for(let i=1;i<=3000;i++)if(H.inherit('spore-x'+i,parent,plain,{miss}).speckle)n++;return n/3000;};
  const base=rate(plain,0),fromVari=rate(vari,0),pity=rate(plain,20);
- assert.ok(base>.01&&base<.06,'기본 '+base);
+ assert.ok(base>.04&&base<.08,'기본 '+base);
  assert.ok(fromVari>.2&&fromVari<.4,'반엽 부모 '+fromVari);
- assert.ok(pity>base+.05&&pity<.2,'불운 방지 '+pity);
+ assert.equal(pity,base);
  const child=Array.from({length:60},(_,i)=>H.inherit('spore-y'+i,vari,plain,{}).coat).find(c=>c.vari!=='speckle');
  assert.equal(child.vari,'carrier','무늬 없이 태어난 아이는 반엽 기질을 가진다');
- // 숲의 집계: 반엽 없이 태어나면 하나 오르고, 나오면 0으로 돌아간다.
+ // 이전 저장의 실패 횟수는 읽을 수 있지만 새로 쌓지 않는다.
  const {s,p}=grove(),mate=friend(s,p,'mate',{active:false});
  const kid=ripen(s,p,mate);
- assert.equal(s.heredity.variMiss,kid.coat.vari==='speckle'?0:1);
- const bad=F.clone(s);bad.heredity.variMiss=-1;assert.throws(()=>F.valid(bad),/핏줄/);
+ assert.ok(kid);assert.equal(s.heredity?.variMiss,undefined);
+ const bad=F.clone(s);bad.heredity={variMiss:-1};assert.throws(()=>F.valid(bad),/핏줄/);
 });
 
 test('HD-AC01·17 기존 저장: 겉은 보통·종 고유색 그대로, 숨은 색과 기질만 정해지고 다시 열어도 같다',()=>{

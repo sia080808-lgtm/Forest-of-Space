@@ -4441,9 +4441,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(age<SPORE_VISUAL_SECONDS&&[...this.sporeReleases?.values()??[]].some(r=>r.petId===p.parentId))continue;
    const landing=this.sporeLanding(s,site,site.tree);
    const grown=Math.min(1,age/R.SPROUT_TICKS),coat=p.coat;
-   const tint=globalThis.ForestEditions?.catalog[p.edition]?.[1]??(coat&&H&&coat.leaf[0]!==H.native(p.species)?H.LEAF_CHIP[coat.leaf[0]]:null);
+   const tint=globalThis.ForestEditions?.catalog[p.birthEdition]?.[1]??(coat&&H&&coat.leaf[0]!==H.native(p.species)?H.LEAF_CHIP[coat.leaf[0]]:null);
    c.save();c.translate(landing.x*this.w+n*7,landing.y*this.h+(n%2)*2);c.scale(1+.55*grown,1+.55*grown);
-   this.paintSprout(c,0,0,1,1,1,1,tint,!p.edition&&coat?.vari==='speckle');
+   this.paintSprout(c,0,0,1,1,1,1,tint,!p.birthEdition&&coat?.vari==='speckle');
    c.restore();
   }
  }

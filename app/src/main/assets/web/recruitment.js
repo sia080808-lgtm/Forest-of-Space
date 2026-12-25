@@ -361,26 +361,25 @@ function germinate(s,id,personality,event,ctx={}){
  if(!parent?.sporeStored)throw Error('먼저 포자를 채집해 주세요.');
  if(s.individuals.length>=50)throw Error('친구 기록이 50명으로 가득해요. 포자는 그대로 보관해요.');
  let n=1;
- while(s.individuals.some(p=>p.id==='spore-'+n))n++;
+ const family=Editions.all(s),used=new Set(family.map(p=>p.id));
+ while(used.has('spore-'+n))n++;
  const child=makePet(s,parent.species,'spore-'+n,personality);
  child.parentId=parent.id;child.generation=generation(parent)+1;
  // 1.3.142: 성격은 부모에게서 온다. 어느 포자를 심느냐가 그래서 선택이 된다.
  child.personality=personality(child.id,parent.personality);
  const origin=parent.sporeOrigin??{};
  const tree=ctx.Trees?.active(s).find(t=>t.id===(origin.tree??parent.perchTree));
- const mate=s.individuals.find(p=>p.id===origin.mate&&p.id!==parent.id);
+ const mate=family.find(p=>p.id===origin.mate&&p.id!==parent.id);
  const site=tree??parent,area=ctx.Obj?.lifeArea(s,site)||undefined,kind=tree?ctx.Trees.kind(tree.id):undefined;
  // HD-06·08~11: 취향은 부모에게서 한 걸음, 몸통은 부모의 기질, 잎색은 부모와 상대에게서 하나씩.
  const salt=typeof s.deviceId==='string'?s.deviceId:'';
  const taste=Traits.inheritTaste(salt?child.id+'\u0002'+salt:child.id,child.species,parent.taste);
  if(taste)child.taste=taste;
- const heredity=s.heredity??={variMiss:0};
- const born=Heredity.inherit(child.id,parent,mate,{area,tree:kind,miss:heredity.variMiss,salt,
+ const born=Heredity.inherit(child.id,parent,mate,{area,tree:kind,salt,
   adapt:parent.homeArea&&parent.homeArea===area?parent.lineageAdapt??0:0});
  child.coat=Heredity.express(born.coat,child.id,salt,born.touched);
  const newly=Editions.birth(s,child,parent,mate,kind);
  const discovery=newly.length?' '+newly.map(key=>Editions.catalog[key][0]).join(' · ')+' 빛깔을 발견했어요.':'';
- heredity.variMiss=born.speckle?0:Math.min(9999,heredity.variMiss+1);
  const bornAt={...(area?{area}:{}),...(kind?{tree:kind}:{}),...(mate?{mate:mate.id}:{})};
  if(Object.keys(bornAt).length)child.bornAt=bornAt;
  delete parent.sporeStored;delete parent.sporeOrigin;s.individuals.push(child);
@@ -433,11 +432,12 @@ function independenceStep(s,Obj,event){
 }
 function validateLineage(s){
  Editions.validate(s);
- const byId=new Map(s.individuals.map(p=>[p.id,p]));
+ const family=Editions.all(s),byId=new Map(family.map(p=>[p.id,p]));
+ if(byId.size!==family.length)throw Error('친구 번호가 겹쳐요.');
  const h=s.heredity;
  if(h!==undefined&&(!h||typeof h!=='object'||Array.isArray(h)||!Number.isSafeInteger(h.variMiss)||h.variMiss<0||h.variMiss>9999||
     Object.keys(h).some(k=>k!=='variMiss')))throw Error('숲의 핏줄 기록을 확인해 주세요.');
- for(const p of s.individuals){
+ for(const p of family){
   if(p.sporeSac!==undefined&&(p.sporeSac===p.id||!byId.has(p.sporeSac)||p.sporeStored))throw Error('포자낭 기록을 확인해 주세요.');
   if(p.sporeSeconds!==undefined&&(!Number.isInteger(p.sporeSeconds)||p.sporeSeconds<0||p.sporeSeconds>SPORE_SECONDS)||
      p.sporeStored!==undefined&&(p.sporeStored!==true||p.sporeSeconds!==undefined))throw Error('포자 성장 기록을 확인해 주세요.');
@@ -458,7 +458,7 @@ function validateLineage(s){
    throw Error('친구가 태어난 자리의 기록을 확인해 주세요.');
   if(p.parentId===undefined&&p.generation===undefined)continue;
   const parent=byId.get(p.parentId);
-  if(!parent||parent.species!==p.species||!Number.isSafeInteger(p.generation)||p.generation!==generation(parent)+1||p.generation<2||p.generation>s.individuals.length)throw Error('친구의 세대 기록을 확인해 주세요.');
+  if(!parent||parent.species!==p.species||!Number.isSafeInteger(p.generation)||p.generation!==generation(parent)+1||p.generation<2||p.generation>family.length)throw Error('친구의 세대 기록을 확인해 주세요.');
  }
 }
 function remembered(s){
@@ -717,6 +717,7 @@ function arrive(s,species,personality,event,options={}){
  return v;
 }
 function migrate(s){
+ Editions.migrate(s);
  for(const v of remembered(s))migrateVisit(s,v);
  if(s.recruitment.visitor)migrateVisit(s,s.recruitment.visitor);
 }
@@ -1127,5 +1128,5 @@ function validate(s){
  if(r.visitor)validateVisit(s,r.visitor);
 }
 
-return {SPORE_SECONDS,SPORE_STAGE,INDEPENDENT_RECHECK,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_WAIT_SECONDS,ELLISII_RADIUS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,sporeStep,SPROUT_TICKS,isSprout,sproutSite,sproutsAt,sproutLeft,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
+return {makePet,SPORE_SECONDS,SPORE_STAGE,INDEPENDENT_RECHECK,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_WAIT_SECONDS,ELLISII_RADIUS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,sporeStep,SPROUT_TICKS,isSprout,sproutSite,sproutsAt,sproutLeft,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
 });

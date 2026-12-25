@@ -24,7 +24,7 @@ const TIPS=Object.freeze({cherry:'분홍 기',willow:'물빛',zelkova:'황금빛
 const TIP_CHIP=Object.freeze({cherry:'#e3a9b4',willow:'#9fc7cf',zelkova:'#d9b65a'});
 const VARI=Object.freeze(['speckle','carrier']);
 // 전부 초안이다(HD-16). 출생 속도를 잰 뒤 정한다.
-const BODY_SHIFT=.08,FOUNDER_NATIVE=.70,VARI_BASE=.03,VARI_PARENT=.27,VARI_CARRIER=.07,VARI_PITY=.005,VARI_PITY_MAX=.10;
+const BODY_SHIFT=.08,FOUNDER_NATIVE=.70,VARI_BASE=.06,VARI_PARENT=.27,VARI_CARRIER=.07;
 function hash(str){let h=2166136261;for(const c of String(str))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;}
 // xorshift 한 번으로 섞어, 꼬리표만 다른 굴림끼리 서로 닮지 않게 한다.
 function roll(id,tag){let x=hash(id+'\u0001'+tag)||1;x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296;}
@@ -46,7 +46,7 @@ function legacy(p,parent){
 }
 /* 숲에서 태어난 아이. 몸통은 포자낭을 맺은 부모의 기질에서, 잎색 둘은 부모와 상대에게서 하나씩.
    흔한 색이 땅의 빛을 덮고, 같은 무리끼리는 아이 id가 정한다. 땅의 빛은 숨은 쪽에만 들어온다. */
-function inherit(child,parent,mate,{area,adapt=0,tree,miss=0,salt=''}={}){
+function inherit(child,parent,mate,{area,adapt=0,tree,salt=''}={}){
  // 굴림은 아이 id와 숲의 소금(기기 id)으로 정한다. 소금이 없으면 어느 숲에서나 n번째 아이가 같은 빛깔로 태어난다.
  const id=salt?child+'\u0002'+salt:child;
  const from=valid(parent?.coat)?parent.coat:legacy(parent??{id:child,species:undefined}),other=mate?valid(mate.coat)?mate.coat:legacy(mate):from;
@@ -64,7 +64,7 @@ function inherit(child,parent,mate,{area,adapt=0,tree,miss=0,salt=''}={}){
  if(touched)leaf[1]=light;
  const coat={body,bodyGene:body,leaf};
  if(Object.hasOwn(TIPS,tree))coat.tip=tree;
- const chance=VARI_BASE+(from.vari==='speckle'?VARI_PARENT:from.vari==='carrier'?VARI_CARRIER:0)+Math.min(VARI_PITY_MAX,Math.max(0,miss)*VARI_PITY);
+ const chance=VARI_BASE+(from.vari==='speckle'?VARI_PARENT:from.vari==='carrier'?VARI_CARRIER:0);
  const speckle=roll(id,'vari')<chance;
  if(speckle)coat.vari='speckle';
  else if(from.vari)coat.vari='carrier';
@@ -79,8 +79,8 @@ function express(coat,child,salt,touched){
  if(!touched&&rank(leaf[1])>rank(leaf[0])&&roll(id,'recessive')<.22)leaf.reverse();
  const q=roll(id,'pigment');
  if(q<.035)leaf[0]=pick(id,'rare',['gold','pink']);
- else if(q<.115)leaf[0]=pick(id,'hills',['slate','plum']);
- else if(q<.30)leaf[0]=pick(id,'field',['olive','lime']);
+ else if(q<.15)leaf[0]=pick(id,'hills',['slate','plum']);
+ else if(q<.32)leaf[0]=pick(id,'field',['olive','lime']);
  return coat;
 }
 function valid(coat){
@@ -104,8 +104,8 @@ function migrate(individuals){
 const bodyName=k=>BODY_NAMES[k]??BODY_NAMES.mid;
 const leafName=k=>LEAF_NAMES[k]??LEAF_NAMES.grass;
 // 겉이 종 고유 그대로인지: 월드 그림을 물들이는 단계가 오면 이 값이 참인 친구는 손대지 않는다.
-const plain=p=>!p?.edition&&(!p?.coat||p.coat.body==='mid'&&p.coat.leaf[0]===native(p.species)&&!p.coat.tip&&p.coat.vari!=='speckle');
+const plain=p=>!p?.birthEdition&&(!p?.coat||p.coat.body==='mid'&&p.coat.leaf[0]===native(p.species)&&!p.coat.tip&&p.coat.vari!=='speckle');
 return Object.freeze({BODIES,BODY_PALETTE,BODY_NAMES,COMMON,LAND,LEAVES,LEAF_NAMES,BODY_CHIP,LEAF_CHIP,NATIVE,AREA_LIGHT,LIGHT_CHANCE,TIPS,TIP_CHIP,VARI,
- BODY_SHIFT,FOUNDER_NATIVE,VARI_BASE,VARI_PARENT,VARI_CARRIER,VARI_PITY,VARI_PITY_MAX,
+ BODY_SHIFT,FOUNDER_NATIVE,VARI_BASE,VARI_PARENT,VARI_CARRIER,
  hash,roll,native,rank,founder,legacy,inherit,express,valid,migrate,bodyName,leafName,plain});
 });

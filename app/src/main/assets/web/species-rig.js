@@ -153,7 +153,7 @@ function leafLayer(c,d,t,p){
   return;}
  const f=d.fol,held=p.mode==='held',safe=d===data.bosong?.018:.045,ang=(p.leafAngle||0)+Math.sin(t*(held?5:d.tempo*1.5))*(held?safe:.012);c.save();c.translate(0,-d.h*.78);c.rotate(ang);c.translate(0,d.h*.78);img(c,d,d.leaf,...f);c.restore();}
 // Ellisii (legacy key 'bonbon') is drawn from layers cut out of the user-approved target art (01_APPROVED_Ellisii_TARGET):
-// back fertile fronds (gentle sway) + one body layer (body, draped nest leaf, eyes, tiny feet). No arms, as in the target.
+// back fertile fronds (gentle sway) + one body layer (smooth head and eyes; moving nest leaf and feet on separate layers). No arms, as in the target.
 const ELLI={rect:[-10.23,-33,24.63,33],frondRect:[-10.23,-34.574,26.202,34.574],pivot:{x:3.33,y:-21.35},leafPivot:{x:3.59,y:-21.35},feet:[{x:-4.28},{x:3.49}],eyes:[[3.84,-13.54],[6.61,-14.9]],eyeR:[1.15,1.8],patch:[238,450,50,70]};
 function ellisiiEyes(c,body,face){
  c.save();c.strokeStyle=c.fillStyle=A.coatInk||'#fff2d6';c.lineCap='round';c.lineWidth=.52;

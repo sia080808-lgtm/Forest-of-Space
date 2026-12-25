@@ -45,7 +45,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.204', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.205', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -1581,11 +1581,8 @@ function carryPlacement(s,id,point){
  if(p?.active&&(s.weather.wind>=60||p.B<20))return {ok:false,message:'지금은 쉼터 안에만 내려놓을 수 있어요.'};
  return Space.placement(s,id,point,true,{meadow:true});
 }
-function relocate(s,id,point,{assist=false}={}){
- const result=assist?carryPlacement(s,id,point):Space.placement(s,id,point,false,{meadow:true});
- if(!result.ok||assist&&!result.assist)throw Error(result.message||'지금은 쉼터에 도와줄 수 없어요.');
- const p=s.individuals.find(x=>x.id===id);
- Social.cancel(s,id);Boat.leaveForMove(s,p);Swim.cancel(s,id);AfterRain.cancel(s,id);
+function stopFriendTasks(s,p){
+ const id=p.id;
  for(const helper of s.individuals){
   const task=helper.skill;
   if(task?.target===id&&(task.k==='brush'||task.k==='mend'||task.k==='climate'&&!task.applied)){
@@ -1593,6 +1590,13 @@ function relocate(s,id,point,{assist=false}={}){
   }
  }
  Skills.stop(s,p);Hangouts.stop(s,p);
+}
+function relocate(s,id,point,{assist=false}={}){
+ const result=assist?carryPlacement(s,id,point):Space.placement(s,id,point,false,{meadow:true});
+ if(!result.ok||assist&&!result.assist)throw Error(result.message||'지금은 쉼터에 도와줄 수 없어요.');
+ const p=s.individuals.find(x=>x.id===id);
+ Social.cancel(s,id);Boat.leaveForMove(s,p);Swim.cancel(s,id);AfterRain.cancel(s,id);
+ stopFriendTasks(s,p);
  Obj.release(s,p,'move');Sh.release(p,s.worldTick);
  for(const key of ['stroll','walkPlan','guideTo','skillHold','sleepHere','braceHere','restSelf','shelterRequest'])delete p[key];
  if(s.shelters.nextGuest===id)delete s.shelters.nextGuest;
@@ -2405,11 +2409,70 @@ function migrate(old,now=Date.now()){
  event(s,'migration','이전 수분·체력·기분·영양을 이어왔어요. 구버전 성장·다크리·업무 기록은 원본 보관 중이에요.');return valid(s);
 }
 
+// Called inside transaction(), so full-garden and storage errors roll back
+// both placement and the water ledger. Editor specimens are never discoveries.
+function createSpecimen(s,draft){
+ const {species,coat,blades,birthEdition,patternSeed}=draft;
+ if(!Rec.ids.includes(species)||!Heredity.valid(coat))throw Error('종과 빛깔을 확인해 주세요.');
+ if(s.individuals.length>=50||s.individuals.filter(p=>p.active).length>=20)throw Error('친구가 머물 자리를 먼저 비워 주세요.');
+ if(s.recruitment.waiting?.species===species)throw Error('먼저 이 종의 기다림을 마쳐 주세요.');
+ const ids=new Set([...s.individuals,...s.departed||[]].map(p=>p.id));
+ let n=1;while(ids.has('studio-'+n))n++;
+ const p=Rec.makePet(s,species,'studio-'+n,personality),before=totalWater(s);
+ Object.assign(p,{adminMade:true,coat:clone(coat),patternSeed:String(patternSeed??p.id),xp:draft.young?0:120,visualStage:draft.young?0:3});
+ if(birthEdition)p.birthEdition=birthEdition;
+ if(blades)p.blades=blades.slice();
+ s.individuals.push(p);Social.roster(s,p.id,true);
+ s.ledger.admin=(s.ledger.admin||0)+totalWater(s)-before;
+ return p.id;
+}
+function favorite(s,id){
+ const p=s.individuals.find(q=>q.id===id&&!q.sprout);
+ if(!p)throw Error('친구를 찾지 못했어요.');
+ if(p.favorite)delete p.favorite;else p.favorite=true;
+}
+function sendAway(s,ids,confirmed=false){
+ const leaving=new Set(ids),group=s.individuals.filter(p=>leaving.has(p.id));
+ if(!group.length||group.length!==leaving.size||group.some(p=>p.sprout))throw Error('친구를 다시 골라 주세요.');
+ if(group.some(p=>p.favorite))throw Error('즐겨찾기한 친구는 보낼 수 없어요.');
+ if(!confirmed&&group.some(rareFriend))throw Error('희귀한 친구를 한 번 더 확인해 주세요.');
+ if(!s.individuals.some(p=>p.active&&!leaving.has(p.id)))throw Error('정원에 한 친구는 남겨 주세요.');
+ if(group.some(p=>p.mounted||s.world?.lake?.boat?.rider===p.id))throw Error('친구가 돌아온 뒤에 보내 주세요.');
+ if(group.some(p=>p.sporeStored||Rec.hasSporeSac(p)))throw Error('포자가 자라서 새싹이 된 뒤에 보내 주세요.');
+ const before=totalWater(s);
+ for(const p of group){
+  Friendship.cancel(s,p.id);AfterRain.cancel(s,p.id);stopFriendTasks(s,p);
+  if(s.shelters.nextGuest===p.id)delete s.shelters.nextGuest;
+  if(p.active)Social.roster(s,p.id,false);
+  const record={sent:true,coat:p.coat||Heredity.legacy(p)};
+  for(const key of ['id','name','species','xp','personality','parentId','generation','homeArea','lineageAdapt','bornAt','birthEdition','blades','adminMade','patternSeed']){
+   if(p[key]!==undefined)record[key]=p[key];
+  }
+  (s.departed??=[]).push(record);
+ }
+ s.individuals=s.individuals.filter(p=>!leaving.has(p.id));
+ const obj=s.objects;
+ for(const [k,v] of Object.entries(obj.friendships||{}))if(v.ids.some(id=>leaving.has(id)))delete obj.friendships[k];
+ for(const [k,v] of Object.entries(obj.meadowMeals||{}))if(v.seats.some(q=>leaving.has(q.id)))delete obj.meadowMeals[k];
+ for(const q of s.individuals)if(leaving.has(q.stroll?.benchHost)){delete q.stroll;delete q.walkPlan;}
+ const pests=obj.creatures;
+ if(pests){
+  pests.groups=pests.groups.filter(g=>!['mite','keeper','mealy','lady'].includes(g.kind)||!leaving.has(g.host));
+  for(const id of leaving)for(const k of ['miteReady','keeperReady','mealyReady','ladyReady'])if(pests[k])delete pests[k][id];
+ }
+ s.shelters.plannedRoster=s.shelters.plannedRoster.filter(id=>!leaving.has(id));
+ s.ledger.outflow+=before-totalWater(s);
+ event(s,'farewell',group.length===1?Rec.josa(group[0].name,'이','가')+' 숲으로 떠났어요.':group.length+'명의 친구가 숲으로 떠났어요.');
+}
+function rareFriend(p){
+ return !!p.birthEdition||p.coat?.vari==='speckle'||['gold','pink','slate','plum','teal','silver','bamboo'].includes(p.coat?.leaf[0])||['cream','russet'].includes(p.coat?.body);
+}
 function welcomeNeolbi(s){
  if(s.individuals.some(p=>p.species==='neolbi'))return false;
  const id='neolbi-welcome-'+s.deviceId;
+ if(s.departed?.some(p=>p.id===id))return false;
  const p={...clone(s.individuals[0]),id,species:'neolbi',name:'엘레판',B:45,Q:0,V:0,energy:70,mood:70,nutrition:50,vit:2,damage:0,burden:0,wetSeconds:0,x:.5,y:.55,xp:0,growthSeconds:0,mounted:false,active:false,action:'wander',actionSeconds:0,target:null,drinkCycle:false,first:{},personality:personality(id),sources:{rain:0,other:0,unknown:0}};
- for(const k of ['edition','birthEdition','coat','taste','bornAt','sprout','independent','sporeOrigin','parentId','generation','sporeSac','sporeStored','sporeSeconds','perchTree','perchAfter','stroll','walkPlan','motion','firstLife','hangout','canopy','canopyProgress','canopyClosing','socialUntil','socialRole','customName','objectTask','objectWait','objectNeeds','objectContact','carriedLeaf','bundleTrip','bundleAfter','rootLitter','nextObjectChoice','lastObject','lastMeadowVisit','litterRouteRetry','objectDebug','objectArrived','skill','skillRest','skillDay','skillHold','mendedAt','brushedAt','guideTo','madiCare','warmVisit','warmReturnAt','heatSince','heatAfter','rainCompostExposure','rainCompostEpoch'])delete p[k];
+ for(const k of ['edition','birthEdition','blades','adminMade','favorite','patternSeed','coat','taste','bornAt','sprout','independent','sporeOrigin','parentId','generation','sporeSac','sporeStored','sporeSeconds','perchTree','perchAfter','stroll','walkPlan','motion','firstLife','hangout','canopy','canopyProgress','canopyClosing','socialUntil','socialRole','customName','objectTask','objectWait','objectNeeds','objectContact','carriedLeaf','bundleTrip','bundleAfter','rootLitter','nextObjectChoice','lastObject','lastMeadowVisit','litterRouteRetry','objectDebug','objectArrived','skill','skillRest','skillDay','skillHold','mendedAt','brushedAt','guideTo','madiCare','warmVisit','warmReturnAt','heatSince','heatAfter','rainCompostExposure','rainCompostEpoch'])delete p[k];
  delete p.playerShelterHelp;p.coat=Heredity.founder(p.id,p.species);
  delete p.recentWalks;delete p.areaMemories;delete p.areaWalkAfter;delete p.meadowShelter;delete p.creekFavorites;delete p.bambooRegular;
  s.individuals.push(p);for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])p[k]=0;p.wetRecovery=p.leafRecovery=false;delete p.weatherExposure;delete p.protectedBy;event(s,'welcome','엘레판이 숲에 찾아왔어요. 친구 목록에서 정원에 들일 수 있어요.',{individual:id,arrivalWater:35});return true;
@@ -2454,5 +2517,5 @@ function transaction(s,change,write){
  if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');
  return next;
 }
-return {SouthFerns,MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,tickClone,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,restoreSpot,validateRestore,objectDrafts};
+return {createSpecimen,favorite,sendAway,rareFriend,SouthFerns,MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,tickClone,personality,event,dist,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,restoreSpot,validateRestore,objectDrafts};
 });
