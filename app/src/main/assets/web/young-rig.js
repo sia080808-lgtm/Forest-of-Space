@@ -140,7 +140,7 @@ function face(c,m,e,closed,look,ink){
 // rounded tip; coming back, the leaf draws in and its end rolls up again into the painted roll.
 // The line is laid so that its underside sits on the adult's shelter roof (neolbi.js `roof`), which is what the
 // rain test uses. Numbers are tile pixels.
-const HOOD={steps:20,rest:.5,box:[236,30,434,270],pivot:[60,225],lift:-.22,home:[326,216],radius:50,cut:[294,152,.55,20],
+const HOOD={steps:20,rest:.5,box:[236,0,434,300],pivot:[60,225],lift:-.22,home:[326,216],radius:50,cut:[294,152,.55,20],
  line:[[256,122],[300,108],[354,97],[410,96],[465,113],[521,146],[576,181],[602,204]]};
 const turned=([x,y],a)=>{const [px,py]=HOOD.pivot,c=Math.cos(a),s=Math.sin(a);return [px+(x-px)*c-(y-py)*s,py+(x-px)*s+(y-py)*c];};
 function hoodPath(m){
@@ -208,8 +208,10 @@ function hoodFrame(m,sheet,state,step){
   // its end is a leaf's rounded tip; while the roll is still on it, the roll is the end
   const [x,y,a]=path.pointAt(s+ds/2),f=s/path.total,back=(laid-s)/tipLength,round=back<1?Math.sqrt(1-(1-back)*(1-back)):1;
   // one blade: as wide as the dome where it leaves it, narrowing evenly to the tip
-  const wide=th*(1.06-.44*ease(f))*round;
-  c.save();c.translate(x,y);c.rotate(a);
+  // one blade: it leaves the dome as broad as the dome's own side and narrows evenly to the tip. It widens upward,
+  // so its underside stays on the roof line.
+  const base=th*(1.06-.44*ease(f)),full=th*(1.4-.78*ease(f*1.15)),wide=full*round,up=(full-base)/2;
+  c.save();c.translate(x,y);c.rotate(a);c.translate(0,-up);c.globalAlpha=clamp((s+2)/44);
   c.drawImage(tongue,(tx+s*stretch)*kx,(ty+th*.25)*kx,Math.max(1,(ds+2)*stretch)*kx,th*.5*kx,-ds/2-1,-wide/2,ds+2.5,wide);
   c.restore();
  }
@@ -236,14 +238,15 @@ function hood(c,bud,o){
   return;
  }
  const f=hoodFrame(m,sheet,state,step);
- c.drawImage(f.out,f.x,f.y,f.w,f.h);
- if(o.snow>0)fx().leafSnow(c,f.out,o.snow,f.x,f.y,f.w,f.h);
  const q=step/HOOD.steps,blade=hoodBlade(m,sheet,state),gone=ease(q/.24);
  c.save();pivot(c,HOOD.pivot[0],HOOD.pivot[1],HOOD.lift*ease(q/.3));
  c.drawImage(blade.dome,0,0,n,blade.h);
  if(gone<1){c.globalAlpha*=1-gone;c.drawImage(blade.hook,0,0,n,blade.h);}
  c.restore();
  if(o.snow>0)fx().leafSnow(c,blade.dome,o.snow,0,0,n,blade.h);
+ // the laid leaf is the same blade going on: it lies over the dome and fades into it at its root
+ c.drawImage(f.out,f.x,f.y,f.w,f.h);
+ if(o.snow>0)fx().leafSnow(c,f.out,o.snow,f.x,f.y,f.w,f.h);
  if(o.rain&&open>.15){
   // rain runs off the lowest point, the end of the leaf
   const t=o.reduced?0:((o.time||0)*.97)%1;
