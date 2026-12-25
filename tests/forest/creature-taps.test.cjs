@@ -80,3 +80,8 @@ test('a startled lizard retreats through its own route, and both pages load the 
   const html=read(page);a.ok(html.indexOf('creature-taps.js')>0&&html.indexOf('creature-taps.js')<html.indexOf('"scene.js"'),page);
  }
 });
+test('돌돌이 rolls exactly one turn before it opens, and a snail peeks out before it walks on',()=>{
+ const pill=age=>T.move({kind:'pillbug',age,side:1,dx:1,dy:0,data:{}}),snail=age=>T.move({kind:'snail',age,side:1,dx:1,dy:0,data:{}}).tuck;
+ a.equal(pill(.7).spin,0);a.ok(pill(.7).curl);a.equal(pill(2.59).spin,1);a.ok(pill(2.59).curl&&!pill(2.61).curl);a.equal(pill(3.4).spin,1);a.equal(pill(5.85).spin,0);
+ a.equal(snail(0),0);a.ok(snail(1)>.99);a.ok(Math.abs(snail(2.5)-.4)<.05);a.ok(snail(T.SECONDS.snail)<1e-9);
+});

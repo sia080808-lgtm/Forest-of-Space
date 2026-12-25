@@ -700,7 +700,8 @@ function paintPreening(c,asset,bounds,dip,settle){
   c.drawImage(asset,0,top,asset.width,bottom-top,left,localY(a),w,localY(b)-localY(a)+.18);
  }
 }
-function paint(c,p,w,h,asset){
+// tuckArt: 다슬기가 껍데기로 들어가는 여덟 칸.
+function paint(c,p,w,h,asset,tuckArt){
  if(!asset||p.opacity<=0)return;
  if(p.phase&&!p.phase.flower){paintYoung(c,p,w,h);return;}
  if(p.ring!==undefined){
@@ -719,6 +720,7 @@ function paint(c,p,w,h,asset){
  c.save();c.globalAlpha*=p.opacity*(p.wet?.73:1);placeSprite(c,p,w,h);
  const bounds=spriteBounds(p,asset);
  if(p.dip||p.settle)paintPreening(c,asset,bounds,p.dip??0,p.settle??0);
+ else if(p.tuck>0&&tuckArt)c.drawImage(tuckArt,Math.round(p.tuck*7)*tuckArt.width/8,0,tuckArt.width/8,tuckArt.height,...bounds);
  else c.drawImage(asset,...(artFrame(p.id)??[]),...bounds);
  c.restore();
 }

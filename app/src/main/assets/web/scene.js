@@ -4,8 +4,8 @@ function paintGrowth(p){
  const small=p.species==='ridley'||p.species==='bonbon'||p.species==='dico';
  return Forest.Shelter.growth(p)*(small?1.14:1);
 }
-const LAKE_LIFE_SPRITES=['strider','snail','eggs','tadpole','frog','frogswim','nymph','dragonfly','beetle','medaka','larva','pupa','mosquito'];
-const LAKE_JOURNAL_KIND={eggs:'frog',tadpole:'frog',frogswim:'frog',nymph:'dragonfly',pupa:'larva',mosquito:'larva'};
+const LAKE_LIFE_SPRITES=['strider','snail','snail-tuck','eggs','tadpole','frog','frogswim','nymph','dragonfly','beetle','medaka','larva','pupa','mosquito'];
+const LAKE_JOURNAL_KIND={'snail-tuck':'snail',eggs:'frog',tadpole:'frog',frogswim:'frog',nymph:'dragonfly',pupa:'larva',mosquito:'larva'};
 const LAKE_JOURNAL_RANK={eggs:0,tadpole:1,frogswim:2,frog:3,nymph:0,dragonfly:1,pupa:0,mosquito:1};
 const LAKE_LIFE_SIZE={strider:16,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8,pupa:9,mosquito:12};
 const LAKE_FLOOR={x0:1.05,y0:-.25,x1:3.3,y1:1.25};
@@ -573,6 +573,7 @@ class ForestScene {
    o.southernWatercolor='assets/forest/southern-watercolor.webp';
    for(const name of ['pebble','river-stone','mossy-stone'])o['bank_'+name]='assets/forest/forage/'+name+'.png';
    for(const id of Object.keys(creek.CATALOG))if(!creek.isSeat(id))o[id]=creek.artPath(id);
+   o.riverSnailTuck='assets/forest/creek-neighbors/river-snail-tuck.webp';
   }
   o.mendingBody='assets/forest/creatures/mending-spider.png';
   o.firefly='assets/forest/creatures/firefly.png';
@@ -583,7 +584,7 @@ class ForestScene {
   const south=globalThis.ForestSouthNeighbors;
   if(south){
    for(const kind of Object.keys(south.SPECIES))o[south.sightingId(kind)]=south.imagePath(kind);
-   o.squirrelClimb=south.CLIMB_ART;
+   o.squirrelClimb=south.CLIMB_ART;o.landSnailTuck='assets/forest/south-neighbors/land-snail-tuck.png';
   }
   o.carp='assets/forest/lake/life-carp.png';o.catfish='assets/forest/lake/life-catfish.png';
   o.shoreBird='assets/forest/lake/life-shore-bird.webp';
@@ -1280,7 +1281,7 @@ class ForestScene {
  paintCreek(c,pose,w,h){
   const creek=globalThis.ForestCreekNeighbors,art=this.assets[creek.artKey(pose.id)];
   if(pose.flip===undefined&&creek.flipped(this.state(),pose.id))pose={...pose,flip:true};
-  creek.paint(c,pose,w,h,art);
+  creek.paint(c,pose,w,h,art,this.assets.riverSnailTuck);
   if(!this.drawingPicks||!art||!creek.kind(pose.id)||this.editing&&!creek.isPurchasedId(pose.id)&&creek.isPlant(pose.id))return;
   if(pose.phase&&!pose.phase.flower){
    this.rememberPick(c,'creek-prop',pose.id,[pose.x*w-14,pose.y*h-16,28,18],
@@ -2409,8 +2410,8 @@ class ForestScene {
      if(x!=null){
       if(A.roveBeetle)this.observeJournal('rove-beetle',{x:x/w,y:y/h});
       const m=globalThis.ForestCreatureTaps?.move(this.critter('rove',g.id,x,y-2,9));
-      c.save();c.translate(x+(m?.x??0),y+(m?.y??0));dir=m?.face||dir;if(m?.angle)c.rotate(dir*m.angle);
-      Art.neighbour(c,A,'roveBeetle',{x:0,y:0,size:w*.028,dir,phase:t*(m?.rate??1),still});c.restore();
+      c.save();c.translate(x+(m?.x??0),y+(m?.y??0));dir=m?.face||dir;
+      if(m?.raise>.02&&A.roveRaise)Art.roveRaise(c,A,{size:w*.028,dir,raise:m.raise});else Art.neighbour(c,A,'roveBeetle',{x:0,y:0,size:w*.028,dir,phase:t*(m?.rate??1),still});c.restore();
      }}
     continue;}
    if(g.kind==='ant'){const n=g.nest;Art.nestSprite(c,A,{x:n.x*w,y:n.y*h,size:w*.11});
@@ -3867,7 +3868,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(o.kind==='strider'){if(storm)continue;const a=t*.35+ph,r=7,x=X+Math.cos(a)*r,y=Y+Math.sin(a)*r*.5,m=this.lakeCritter(c,s,'strider',o.id,x,y,w,h,10);
     sprite('strider',x+(m?.x??0),y+(m?.y??0),fr('strider'),m?-m.face:moving?-mdir:Math.sin(a)>0?1:-1);}
    else if(o.kind==='snail'){const x=moving?X:X+Math.sin(t*.05+ph)*4,m=this.lakeCritter(c,s,'snail',o.id,x,Y,w,h,8);
-    sprite('snail',x+(m?.x??0),Y+(m?.y??0),m?.hold?0:fr('snail'),moving?mdir:Math.cos(t*.05+ph)>0?1:-1,SZ.snail,1,m?.angle??0,m?.stretch??1);}
+const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
+    // 껍데기 숨기 칸은 0.05 넘게 들어갔을 때만 쓴다.
+    if(m?.tuck>.05&&this.assets['life_snail-tuck'])sprite('snail-tuck',x,Y,Math.round(m.tuck*7),face,SZ.snail);
+    else sprite('snail',x,Y,m?0:fr('snail'),face);}
    else if(o.kind==='eggs'){const m=this.lakeCritter(c,s,'eggs',o.id,X,Y,w,h,10);sprite('eggs',X,Y+Math.sin(t*.8+ph)*.4,0,1,SZ.eggs,1,0,m?.stretch??1);}
    else if(o.kind==='tadpole'){const m=this.lakeCritter(c,s,'tadpole',o.id,X,Y,w,h,12);
     for(let i=0;i<Math.min(4,o.n??4);i++){const a=t*.9+ph+i*1.57,dx=Math.cos(a)*(5+i),dy=Math.sin(a)*(5+i)*.6;let k=1+(m?.spread??0);
@@ -7742,11 +7746,16 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const pillbug=Forest.World.pillbugPoint(s);
   if(pillbug){if(this.assets.pillbug)this.observeJournal('pillbug',pillbug);const Art=typeof ForestCreatureArt!=='undefined'?ForestCreatureArt:null,{x:bx,y:by}=pillbug;
    const touch=this.critter('pillbug','pillbug',(bx+(this.pillSway??0)*.012)*w,by*h-3,10),tm=touch?globalThis.ForestCreatureTaps.move(touch):null;
-   const rolled=tm?.curl||s.weather.wind>=60||s.individuals.some(q=>q.active&&!q.mounted&&Math.hypot(q.x-bx,q.y-by)<.08),still=s.settings.reducedMotion,tt=still?0:this.phase;
+   const size=w*.04,rolled=tm?.curl||s.weather.wind>=60||s.individuals.some(q=>q.active&&!q.mounted&&Math.hypot(q.x-bx,q.y-by)<.08),still=s.settings.reducedMotion,tt=still?0:this.phase;
    // 0.6.38: it curls up (and opens again) over 0.7 s instead of switching pictures; reduced motion snaps
    const want=rolled?1:0,dtp=Math.max(0,Math.min(.1,this.phase-(this.pillPhase??this.phase)));this.pillPhase=this.phase;this.pillRoll??=want;this.pillRoll+=Math.sign(want-this.pillRoll)*Math.min(Math.abs(want-this.pillRoll),dtp/.7);if(still)this.pillRoll=want;
-   if(Art&&this.assets.pillbug){const r=this.pillRoll,walk=r<.001,sw=walk?Math.sin(tt*.25):(this.pillSway??0),x=(bx+sw*.012)*w+(tm?.x??0),dir=walk?tm?.face||(Math.cos(tt*.25)>=0?1:-1):(this.pillDir??1);if(walk){this.pillSway=sw;this.pillDir=dir;}
-    if(r>=.999){c.save();c.translate(x,by*h-w*.009);c.rotate(tm?.roll??0);Art.neighbour(c,this.assets,'pillbugBall',{x:0,y:w*.009,size:w*.02,still:true});c.restore();}else if(walk)Art.neighbour(c,this.assets,'pillbug',{x,y:by*h,size:w*.04,dir,phase:tt,still});else Art.pillbugCurl(c,this.assets,{x,y:by*h,size:w*.04,ball:w*.02,dir,r});}
+   if(Art&&this.assets.pillbug){
+    // 말려 있거나 톡 쳐서 구르는 동안에는 거닐던 자리의 시계를 멈춰, 풀리고 나서 옆으로 튀지 않는다.
+    const r=this.pillRoll,walk=r<.001;this.pillClock=still?0:(this.pillClock??tt)+(walk&&!tm?dtp:0);
+    const sw=Math.sin(this.pillClock*.25),away=(tm?.spin??0)*2*Math.PI*Art.pillbugRadius(size),x=(bx+sw*.012)*w+away,y=by*h;
+    const dir=walk?tm?.face||(Math.cos(this.pillClock*.25)>=0?1:-1):(this.pillDir??1);this.pillSway=sw;if(walk)this.pillDir=dir;
+    if(walk||!this.assets.pillbugCurl)Art.neighbour(c,this.assets,'pillbug',{x,y,size,dir,phase:tt,still});
+    else Art.pillbugCurl(c,this.assets,{x,y,size,dir,r,roll:r>=.999?away/Art.pillbugRadius(size):0});}
    else{const x=bx*w,y=by*h;c.fillStyle='#777a69';c.beginPath();c.ellipse(x,y,5,3.6,-.2,0,Math.PI*2);c.fill();}}
   const drawOrder=p=>swimFor(p.id)?.y??p.y;
   const vegetation=this.vegetationLayers(trees,patches,view,restore),paintedDrops=new Set();
@@ -7779,7 +7788,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
     else if(layer.southNeighbor){
      const pose=layer.southNeighbor;
      if(pose.kind!=='hedgehog'||!globalThis.ForestRegionalArt?.south?.visitor(this,c,s,cal,w,h,south,pose,s.worldTick+fraction-hedgeVisit.at,trees))
-      south.paint(c,pose,w,h,this.assets[pose.climb?'squirrelClimb':south.sightingId(pose.kind)]);
+      south.paint(c,pose,w,h,this.assets[pose.climb?'squirrelClimb':south.sightingId(pose.kind)],this.assets.landSnailTuck);
      const leaf=pose.looseLeaf;
      if(leaf)this.drawFallenLeaf(leaf.x,leaf.y,leaf.rot,leaf.size,leaf.index,leaf.alpha*pose.opacity);
     }

@@ -17,14 +17,16 @@ const mix=(a,b,u)=>a+(b-a)*u;
 
 // 반응이 이어지는 시간(초). 여기 없는 종류는 반응하지 않는다.
 const SECONDS=Object.freeze({
- strider:3.4,tadpole:1.9,beetle:3.4,snail:3,dragonfly:2.8,mosquito:1.9,nymph:2.4,eggs:1.6,larva:3.2,pupa:3.2,
+ strider:3.4,tadpole:1.9,beetle:3.4,snail:3.7,dragonfly:2.8,mosquito:1.9,nymph:2.4,eggs:1.6,larva:3.2,pupa:3.2,
  frog:4.3,carp:4.8,catfish:4.6,'shore-bird':1.7,
- ant:1.7,'ant-nest':4.9,springtail:2.4,gnat:2.3,soilmite:2.5,rove:2.6,pillbug:4.7,
- hedgehog:3.8,squirrel:1.9,'land-snail':3.4,salamander:2.2,grasshopper:.75,
+ ant:1.7,'ant-nest':4.9,springtail:2.4,gnat:2.3,soilmite:2.5,rove:2.8,pillbug:5.9,
+ hedgehog:3.8,squirrel:1.9,'land-snail':4,salamander:2.2,grasshopper:.75,
  butterfly:1.4,caterpillar:2.3,chrysalis:2.2,cricket:.5,
  mouse:1.9,dudeogi:1.9,stick:3.4,gobi:3.3,bunting:2,lizard:1.4,
- 'creek-kingfisher':1.3,'creek-minnow':1.7,'creek-crayfish':2.7,'creek-river-snail':2.8
+ 'creek-kingfisher':1.3,'creek-minnow':1.7,'creek-crayfish':2.7,'creek-river-snail':3.8
 });
+// 달팽이: 껍데기 속으로 쏙 들어갔다가, 빼꼼 내다보고 천천히 나온다. 1이면 껍데기만 남는다.
+const tuck=(t,life)=>ease(t/.42)*(1-.6*ease((t-life*.52)/.4))*(1-ease((t-life*.72)/(life*.27)));
 // 이미 있는 효과음만 가까이에서 작게 쓴다.
 const CUES=Object.freeze({
  frog:['creekDip',.62],beetle:['creekDip',.26],springtail:['leaf',.24],hedgehog:['hedgehogSniff',.7],
@@ -101,8 +103,7 @@ const MOVES={
  },
  // 물달팽이: 껍데기 속으로 쏙.
  snail(q,m){
-  const d=pulse(q.age,0,.17,1.7,2.95);
-  m.stretch=1-.36*d;m.y=1.1*d;m.angle=.15*Math.sin(q.age*22)*Math.exp(-5*q.age);m.hold=d>.05;
+  m.tuck=tuck(q.age,SECONDS.snail);m.hold=true;
  },
  // 잠자리: 직각으로 홱홱 꺾어 난 뒤 잠깐 멈췄다 돌아온다.
  dragonfly(q,m){
@@ -136,15 +137,15 @@ const MOVES={
  soilmite(q,m){const d=pulse(q.age,0,.35,1.5,2.4);m.alpha=1-d;m.y=2.6*d;},
  // 쏙쏙이: 꽁무니를 번쩍 들어 겁주고는 잽싸게 물러난다.
  rove(q,m){
-  m.angle=.5*pulse(q.age,0,.16,.75,1);
-  const e=ease((q.age-.85)/.3)*(1-ease((q.age-1.4)/1.1));
-  m.x=q.dx*21*e;m.y=q.dy*7*e;m.face=q.age>.8?(q.age<1.4?q.side:-q.side):0;m.rate=2.2;
+  m.raise=pulse(q.age,0,.24,.95,1.2);
+  const e=ease((q.age-1.15)/.32)*(1-ease((q.age-1.75)/1));
+  m.x=q.dx*21*e+.35*Math.sin(q.age*44)*m.raise;m.y=q.dy*7*e;m.face=q.age>1.12?(q.age<1.75?q.side:-q.side):0;m.rate=2.2;
  },
  // 돌돌이: 공처럼 말려 데구루루 구른다.
  pillbug(q,m){
-  m.curl=q.age<2.5;
-  m.x=q.side*19*dash((q.age-.6)/1.05)*(1-ease((q.age-3.1)/1.55));
-  m.roll=m.x/3.4;if(q.age>3.15)m.face=-q.side;
+  // 다 말린 다음 딱 한 바퀴 구르고, 그 자리에서 풀려 제 발로 돌아온다. 거리는 공의 둘레라 미끄러지지 않는다.
+  m.curl=q.age<2.6;m.spin=q.side*dash((q.age-.74)/1.35)*(1-ease((q.age-3.4)/2.4));
+  if(q.age>3.3)m.face=-q.side;
  },
  // 대벌레: 바람에 흔들리는 잔가지인 척한다.
  stick(q,m){m.angle=.34*Math.sin(q.age*6.2)*ease(q.age/.25)*Math.exp(-.9*q.age)*(1-ease((q.age-2.6)/.8));m.hold=true;},
@@ -285,7 +286,7 @@ function south(p,q,w,h){
  }else if(kind==='squirrel'){
   out.lift=(p.lift||0)+16*hop(age/.42)+6*hop((age-.42)/.26);out.frame=age<.68?3:age<1.35?1:p.frame;out.face=age<1.2?-q.side:p.face;
  }else if(kind==='land-snail'){
-  const d=pulse(age,0,.35,1.9,3.2);out.tuck=d;out.frame=0;out.trail=p.trail;
+  out.tuck=tuck(age,life);out.frame=2;out.trail=p.trail;
  }else if(kind==='salamander'){
   const e=ease(age/.3)*(1-ease((age-.9)/1.2));
   out.x+=q.side*20*e/w;out.y+=2.5*Math.sin(age*17)*e/h;out.face=age<.9?q.side:p.face;out.frame=2+Math.floor(age*13)%2;
@@ -325,7 +326,7 @@ function creek(p,q,w,h,inside){
  const {age,kind}=q;
  if(kind==='creek-kingfisher')return p.ring!==undefined||p.preen?p:
   {...p,lift:p.lift+17*Math.sin(Math.PI*clamp(age/.8)),angle:(p.angle||0)-.22*Math.sin(Math.PI*clamp(age/.8))+.10*Math.sin(age*30)*pulse(age,.8,.86,1,1.25)};
- if(kind==='creek-river-snail')return {...p,width:p.width*(1-.3*pulse(age,0,.25,1.6,2.7))};
+ if(kind==='creek-river-snail')return {...p,tuck:tuck(age,SECONDS[kind])};
  let dx,dy,extra={};
  if(kind==='creek-minnow'){
   const e=ease(age/.2)*(1-ease((age-.45)/1.2));
