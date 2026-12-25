@@ -263,11 +263,12 @@ function drawCore(c,assets,opt={}){
   const t=opt.phase||0,k=opt.kind||'idle',clip=opt.madiClip||k;
   const cast=species==='madi'&&(clip==='wind'||clip==='warmth')?
    MadiRig.poseAt(clip,opt.madiAge??t,reduced):null;
-  const nest=species==='superbum'&&['share','collect'].includes(k)?Superbum.pose(k,t,opt):null;
-  const hoodPose=species==='neolbi'&&['shade','umbrella','fold'].includes(opt.clip||k)?
-   Neolbi.Motion.pose(opt.clip||k,t,opt):null;
-  const stride=species==='maria'?pose(opt.swimming||k==='swim'?'walk':k,t,reduced).left:0;
-  Young.draw(c,assets,opt,{cover,reach,cast,nest,hoodPose,stride,stream:Superbum.stream});
+  // The young rig takes its timing from the adult's own pose functions.
+  const nest=species==='superbum'?Superbum.pose(k,t,opt):null;
+  const hoodKind=species==='neolbi'?(opt.clip||(k==='idle'&&!(canopy>0)&&(t%18)<5?'hoodpeek':k)):null;
+  const hoodPose=hoodKind?Neolbi.Motion.pose(hoodKind,t,opt):null;
+  const gait=pose(opt.swimming||k==='swim'?'walk':k,t,reduced,wiggle);
+  Young.draw(c,assets,opt,{cover,reach,cast,nest,hoodPose,gait,stream:Superbum.stream});
   return;
  }
  if(species==='maria'&&assets.maria)return drawMaria(c,assets.maria,{ink:assets.coatInk,kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt,tap,sporeSprout});
@@ -500,7 +501,7 @@ function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridl
   const b=playBody(t);c.save();c.translate(FEET[0],FEET[1]);c.scale(1/Math.sqrt(b.sq),b.sq);c.translate(0,b.dy);c.translate(-FEET[0],-FEET[1]);
   drawCore(c,assets,{...opt,kind:['ridley','superbum','bosong'].includes(sp)?'litter':'idle',litterUp:litterUp(t),expression:opt.expression==='focused'?'happy':opt.expression});c.restore();leafToss(c,assets,t,h,opt.litterCalendar,opt.passPetal&&t<PLAY);return;}
  // SRS v2.36 코로나 긁어모으기: the body sweeps side to side over the feet (its long leaves sweep the ground)
- if(kind==='rake'){const u=opt.reduced?0:Math.sin(t*4.2);c.save();c.translate(FEET[0],FEET[1]);c.rotate(.09*u);c.translate(-FEET[0]+u*24,-FEET[1]);drawCore(c,assets,{...opt,kind:'idle',expression:opt.expression||'focused'});c.restore();return;}
+ if(kind==='rake'){const u=opt.reduced?0:Math.sin(t*4.2);c.save();c.translate(FEET[0],FEET[1]);c.rotate(.09*u);c.translate(-FEET[0]+u*24,-FEET[1]);drawCore(c,assets,{...opt,kind:'idle',rake:u,expression:opt.expression||'focused'});c.restore();return;}
  if(kind==='photo'){const b=photoBody(t,opt.reduced);c.save();c.translate(FEET[0],FEET[1]);c.rotate(b.rot);c.scale(1/Math.sqrt(b.sy),b.sy);c.translate(-FEET[0],-FEET[1]);
   drawCore(c,assets,{...opt,kind:'idle',expression:opt.expression||'happy'});c.restore();motes(c,t,h,opt.reduced,opt.photo?1.8:1);return;}
  if(kind==='bask'){const b=baskBody(t,opt.reduced);if(opt.baskGlow!==false)warmth(c,t,h,opt.reduced,false);c.save();c.translate(FEET[0],FEET[1]);c.scale(b.sx,b.sy);c.translate(-FEET[0],-FEET[1]);

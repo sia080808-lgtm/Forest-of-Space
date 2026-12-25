@@ -2524,7 +2524,7 @@ class ForestScene {
   c.save();c.setTransform(...pass.matrix);c.filter=pass.filter;c.globalAlpha=pass.alpha;
   if(pass.bud){
    const paint=ctx=>globalThis.ForestYoung.hood(ctx,pass.bud,pass);
-   this.rememberPick(c,'pet',pass.id,[-16,-25,480,310],paint);paint(c);c.restore();return;
+   this.rememberPick(c,'pet',pass.id,[0,0,660,384],paint);paint(c);c.restore();return;
   }
   this.rememberPick(c,'pet',pass.id,[-190,-210,650,420],ctx=>
    ForestNeolbi.front(ctx,pass.rain?this.assets.neolbiRainCanopy:this.assets.neolbiCanopy,pass.open,pass.leafState,pass.snow,pass.coatCanopy));

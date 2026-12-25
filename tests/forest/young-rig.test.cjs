@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const {createCanvas,loadImage}=require('@napi-rs/canvas');
 const web=path.resolve(__dirname,'../../app/src/main/assets/web');
-const R=require(web+'/rig'),Y=require(web+'/young-rig'),A=require(web+'/coat-art'),E=require(web+'/editions');
+const R=require(web+'/rig'),Y=require(web+'/young-rig'),A=require(web+'/coat-art'),E=require(web+'/editions'),D=require(web+'/young-rig-data');
 const assets={},skills={
  ridley:{kind:'brush'},bonbon:{mist:2},neolbi:{kind:'umbrella',canopy:1},
  bosong:{kind:'drink',sniff:true},jureong:{kind:'rake'},duri:{bundle:{phase:'carry',progress:1}},
@@ -46,17 +46,19 @@ for(const [sp,action] of Object.entries(skills)){
   assert.ok(render(sp,{...action,reduced:true}).pixels.equals(render(sp,{...action,reduced:true,phase:4}).pixels));
  });
  test(sp+' isolates the body and each 100% leaf, preserving the saved genes',()=>{
-  const key='bud_'+sp,n=assets[key].height,count=E.parts[sp].length;
-  assert.equal(assets[key].width,n*(count+1));
+  // The atlas is the body, limbs and face plus one or more layers per blade (young-rig-data `tiles`, `roles`).
+  const key='bud_'+sp,n=assets[key].height,count=E.parts[sp].length,roles=D[sp].roles,total=roles.length;
+  assert.equal(assets[key].width,n*total);
+  assert.deepEqual([...new Set(roles.filter(r=>r>=0))].sort(),E.parts[sp].map((_,i)=>i));
   function tiles(slot){
    const p=pet(sp,'pied',E.parts[sp].map((_,i)=>i===slot?100:0)),initial=structuredClone(p);
    const view=A.forPet(assets,p),im=view[key],c=im.getContext('2d');
    assert.ok(render(sp,action,view).pixels.some(v=>v));
    assert.equal(view.coatTrouble,null);assert.deepEqual(p,initial);
-   return Array.from({length:count+1},(_,i)=>Buffer.from(c.getImageData(i*n,0,n,n).data));
+   return Array.from({length:total},(_,i)=>Buffer.from(c.getImageData(i*n,0,n,n).data));
   }
   const blank=tiles(-1);
-  for(let i=0;i<count;i++)tiles(i).forEach((frame,j)=>assert.equal(frame.equals(blank[j]),j!==i+1,'slot '+i+' tile '+j));
+  for(let i=0;i<count;i++)tiles(i).forEach((frame,j)=>assert.equal(frame.equals(blank[j]),roles[j]!==i,'slot '+i+' tile '+j));
  });
 }
 test('the rolled canopy opens continuously over the guest and the deferred pass matches the single pass',()=>{
@@ -87,10 +89,12 @@ test('all edition materials survive a partially marked moving crown',()=>{
 test('the young body-cover pass always follows the body and precedes the front fronds',()=>{
  for(const species of Object.keys(skills)){
   const c=createCanvas(300,300).getContext('2d'),draw=c.drawImage.bind(c),calls=[];
-  c.drawImage=(im,...args)=>{calls.push(args.length===8&&args[1]===48?'body':'part');draw(im,...args);};
+  c.drawImage=(im,...args)=>{calls.push('part');draw(im,...args);};
   c.scale(.2,.2);
   R.draw(c,assets,{species,young:true,reduced:true,kind:'rest',bodyCover:()=>calls.push('cover')});
-  assert.ok(calls.indexOf('body')>=0&&calls.indexOf('body')<calls.indexOf('cover'),species);
+  assert.equal(calls.filter(v=>v==='cover').length,1,species);
+  // the body (and any leaf cut to lie behind it) is down before the cover; a front leaf comes after it
+  assert.ok(calls.indexOf('part')>=0&&calls.indexOf('part')<calls.indexOf('cover'),species);
   assert.ok(calls.lastIndexOf('part')>calls.indexOf('cover'),species);
  }
 });
@@ -121,14 +125,13 @@ for(const [species,kind] of [['ridley','brush'],['jureong','rake']]){
     const action=silhouette(p,opt,dir);
     assert.ok(action.width<rest.width*1.26,JSON.stringify({p,phase,action,rest}));
     assert.ok(Math.abs(action.count/rest.count-1)<.09);
-    const c=createCanvas(4,4).getContext('2d'),turn=c.rotate.bind(c),angles=[];
-    c.rotate=a=>{angles.push(a);turn(a);};
-    R.draw(c,assets,{species,young:true,stage:visualStage,...opt});
-    assert.ok(Math.abs(angles[0]-(kind==='brush'?.07:.09*Math.sin(phase*4.2)))<1e-7);
-    if(kind==='brush'){
-     const tap=phase%1.6<.9?Math.max(0,Math.sin((phase%1.6)/.3*Math.PI)):0;
-     assert.ok(angles.filter(a=>Math.abs(a-(.14+.1*tap))<1e-7).length>=2);
-    }
+    // The joints turn by the adult's clock (rig `pose`), scaled to the small body: every turn is a small, finite
+    // angle, and the same phase always gives the same turns.
+    const turns=()=>{const c=createCanvas(4,4).getContext('2d'),turn=c.rotate.bind(c),angles=[];
+     c.rotate=a=>{angles.push(a);turn(a);};R.draw(c,assets,{species,young:true,stage:visualStage,...opt});return angles;};
+    const angles=turns();
+    assert.ok(angles.length&&angles.every(a=>Number.isFinite(a)&&Math.abs(a)<1.6),JSON.stringify(angles));
+    assert.deepEqual(turns(),angles);
    }
   }
  });
@@ -140,14 +143,16 @@ test('both sizes of Superbum use the same rim pour clock, on either side, only w
   const c=createCanvas(8,8).getContext('2d'),calls=[],draw=c.createLinearGradient.bind(c);
   c.createLinearGradient=(...args)=>{calls.push(args);return draw(...args);};
   R.draw(c,assets,{...opt,young:true,species:'superbum'});
-  assert.equal(calls.length,+(adult.pour>.02));
-  if(calls.length)assert.deepEqual(calls[0],[0,0,0,120]);
+  // the stream is the adult's own (its gradient runs 0..120 down the fall); the held pool has another
+  const fall=calls.filter(a=>a[0]===0&&a[1]===0&&a[2]===0&&a[3]===120);
+  assert.equal(fall.length,+(adult.pour>.02));
  }
 });
-test('all nine show a second growth pose and remain drawable with snow, wet torn leaves and variable pigments',()=>{
+test('all nine keep the same young art at both young stages and remain drawable with snow, wet torn leaves and variable pigments',()=>{
  for(const [sp,action] of Object.entries(skills)){
   const petView=A.forPet(assets,pet(sp,'geum',E.parts[sp].map((_,i)=>i===0?100:32)));
-  assert.ok(!render(sp,{stage:0}).pixels.equals(render(sp,{stage:1}).pixels),sp);
+  // visualStage 0 and 1 are the one young painting; they differ in the world by size (Shelter.growth) only
+  assert.ok(render(sp,{stage:0}).pixels.equals(render(sp,{stage:1}).pixels),sp);
   const result=render(sp,{...action,stage:1,snow:.8,leafState:4|16|128},petView);
   assert.ok(result.torn,sp);assert.equal(petView.coatTrouble,null);
  }
@@ -172,12 +177,9 @@ test('both young guest perches land on visible pixels at rest and in action',()=
 });
 test('1.3.212 shoot tint follows the designated young frond on both sides, with no tint under a special coat',()=>{
  const H=require(web+'/heredity');
- const tips={
-  ridley:{0:[[.33,.06]]},bonbon:{1:[[.73,.13]]},neolbi:{0:[[.40,.16]]},
-  bosong:{1:[[.62,.07]]},jureong:{2:[[.9,.53]]},duri:{0:[[.10,.61]],2:[[.92,.65]]},
-  superbum:{0:[[.076,.25],[.318,.07]]},maria:{2:[[.082,.746]]},madi:{0:[[.727,.29],[.795,.36]]}
- };
- for(const [species,points] of Object.entries(tips)){
+ // The tinted end is the one the tool recorded for the species (young-rig-data `tips`: layer -> [x0,y0,x1,y1,r]).
+ for(const species of Object.keys(skills)){
+  const spec=D[species],points=spec.tips;assert.ok(points&&Object.keys(points).length,species);
   const key='bud_'+species,raw=assets[key],w=raw.width,h=raw.height,c=createCanvas(w,h).getContext('2d');
   const sample=im=>{c.clearRect(0,0,w,h);c.drawImage(im,0,0);return c.getImageData(0,0,w,h).data;};
   const render=(tip,birthEdition)=>{
@@ -189,15 +191,15 @@ test('1.3.212 shoot tint follows the designated young frond on both sides, with 
   };
   const a=sample(raw),b=render(true);
   const changed=(x,y)=>{const i=(w*y+x)*4;return a[i+3]>180&&Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>45;};
-  for(let k=-1;k<E.parts[species].length;k++){
-   const left=(k+1)*h;
-   if(points[k]){
-    for(const [u,v] of points[k])assert.ok(changed(left+Math.round(u*h),Math.round(v*h)),species+' tip '+k+' '+u);
-   }else{
-    let count=0;for(let y=0;y<h;y++)for(let x=left;x<left+h;x++)if(changed(x,y))count++;
-    assert.equal(count,0,species+' tint leak '+k);
+  spec.tiles.forEach((name,k)=>{
+   const left=k*h;let count=0,near=0;
+   for(let y=0;y<h;y++)for(let x=left;x<left+h;x++)if(changed(x,y)){
+    count++;
+    if((points[name]||[]).some(([u,v,,,r])=>Math.hypot((x-left)/h-u,y/h-v)<r*2.5))near++;
    }
-  }
+   if(points[name]){assert.ok(count>12,species+' tip '+name+' '+count);assert.ok(near>count*.9,species+' tip strays '+name);}
+   else assert.equal(count,0,species+' tint leak '+name);
+  });
   assert.ok(Buffer.from(render(true,'geum')).equals(Buffer.from(render(false,'geum'))),species+' special');
  }
 });

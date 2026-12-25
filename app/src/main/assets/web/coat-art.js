@@ -72,18 +72,6 @@ const rear=['ridley','bonbon','neolbi','bosong','jureong','duri','superbum'];
 // are keyed by species and counted inside the 160 px tile.
 const GOLD='gold';   // Willinckii's curls carry their own yellow ends
 const tips={
- // Young tiles use the same leaf identity as the adult shoot. Their
- // folded contours have fewer forks and move with the front or rear rig.
- 'bud:ridley:0':[[.33,.025,.355,.185,.084]],
- 'bud:bonbon:1':[[.739,.092,.68,.207,.055]],
- 'bud:neolbi:0':[[.38,.142,.505,.243,.069]],
- 'bud:bosong:1':[[.645,.045,.566,.16,.041]],
- 'bud:jureong:2':[[.925,.558,.839,.405,.075]],
- 'bud:duri:0':[[.077,.66,.146,.462,.073]],
- 'bud:duri:2':[[.948,.691,.885,.504,.073]],
- 'bud:superbum:0':[[.037,.235,.181,.312,.058],[.312,.038,.345,.181,.073]],
- 'bud:maria:2':[[.063,.786,.19,.582,.07]],
- 'bud:madi:0':[[.739,.255,.666,.387,.045],[.821,.35,.711,.413,.035]],
  rigLeaves:[[.222,.245,.335,.285,.062],[.370,.140,.385,.262,.066],[.562,.212,.462,.285,.060]],
  ellisiiFronds:[[.945,.262,.765,.375,.13]],ellisiiFrondRight:[[.945,.262,.765,.375,.13]],
  neolbiRear:[[.060,.470,.215,.300,.085]],
@@ -107,7 +95,11 @@ const backTips={
  maria:[[.235,.955,.325,.855,.032],[.320,.995,.350,.890,.034]],
  dico:[[.505,.590,.515,.690,.075]],dicoYoung:[[.525,.590,.505,.690,.090]]
 };
-const tipSpots=(name,role,paint)=>role==='back'?backTips[paint.young?'dicoYoung':paint.species]:tips[name];
+// Young friends are cut from one painting each (tools/rig-young.py). A tile is named
+// 'bud:<species>:<layer>:<blade>'; the tool marks where its shoot tip is.
+const YoungData=()=>typeof module==='object'?require('./young-rig-data.js'):globalThis.ForestYoungData;
+const budTips=name=>{const [,sp,layer]=name.split(':');return YoungData()?.[sp]?.tips?.[layer];};
+const tipSpots=(name,role,paint)=>role==='back'?backTips[paint.young?'dicoYoung':paint.species]:name.startsWith('bud:')?budTips(name):tips[name];
 const brows={cream:'#493a32',pale:'#303b27',porcelain:'#453e3c',peach:'#603530',ebony:'#f8e9cd'};
 const skinCenter={ridley:87,bonbon:94,neolbi:82,bosong:83,jureong:82,duri:87,superbum:100,maria:95,dico:83,madi:87};
 const leafCenter={ridley:175,bonbon:156,neolbi:178,bosong:132,jureong:154,duri:145,superbum:160,maria:153,dico:140,madi:146};
@@ -512,11 +504,13 @@ function leafWeight(role,paint,x,y,outline){
 // cannot bleed into the body or adjacent blades, even during unfolding.
 function seedling(src,paint,fast){
  const n=src.height,w=src.width,out=canvas(w,n),c=out.getContext('2d');
- const part=canvas(n,n),g=part.getContext('2d');
+ const part=canvas(n,n),g=part.getContext('2d'),d=YoungData()[paint.species];
  for(let i=0;i<w/n;i++){
   g.clearRect(0,0,n,n);g.drawImage(src,i*n,0,n,n,0,0,n,n);
-  const name='bud:'+paint.species+':'+(i-1),role=i?'leaf':'skin';
-  const plain=i?!paint.edition&&!paint.tones&&!paint.spots&&!(paint.tip&&tips[name]):!paint.skin;
+  const slot=d.roles[i],role=slot===-1?'skin':slot===-2?'ink':'leaf';
+  const name='bud:'+paint.species+':'+d.tiles[i]+':'+Math.max(0,slot);
+  const plain=role==='skin'?!paint.skin:role==='ink'?!paint.ink:
+   !paint.edition&&!paint.tones&&!paint.spots&&!(paint.tip&&budTips(name));
   const image=plain?part:fast?underpaint(part,name,role,paint):bake(part,name,role,paint);
   c.drawImage(image,i*n,0);
  }
@@ -865,7 +859,7 @@ function bakeEdition(src,name,role,paint,tile,body){
  // The rain/sun canopy grows to the right over 21 poses. Unstretch
  // that tile into the closed front guide to keep veins on the same blade.
  const hood=name==='hood',open=hood?(tile[1]/450*7+tile[0]/670)/20:0;
- const [b,m]=E.looks[paint.edition],p=paint.blades,focus=lead[sp],seal=m==='void'&&p[focus]===100&&(sealTargets.has(name)||name==='bud:'+sp+':'+focus)?new Uint8Array(w*h):null;
+ const [b,m]=E.looks[paint.edition],p=paint.blades,focus=lead[sp],seal=m==='void'&&p[focus]===100&&(sealTargets.has(name)||name.startsWith('bud:'+sp+':')&&name.endsWith(':'+focus))?new Uint8Array(w*h):null;
  const low=rgb(E.materials[b][1]),high=rgb(E.materials[b][2]);
  const ridGold=sp==="ridley"&&name==="rigLeaves"&&m==="gold"?goldLines(p):null;
  const guides=p.map((_,i)=>anatomyFor(hood?'neolbiFront':name,i));
