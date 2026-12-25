@@ -229,11 +229,13 @@ function status(s,p){
 function validate(s){
  const tick=t=>Number.isSafeInteger(t)&&t>=0&&t<=s.worldTick;
  const people=new Map(s.individuals.map(p=>[p.id,p])),facilities=allShelters(s),destinations=new Set();
+ // 도시락을 싸 둔 친구가 숲으로 떠나도 도시락은 쉼터에 남는다.
+ const packer=id=>people.get(id)||(s.departed||[]).find(p=>p.id===id);
  const fail=()=>{throw Error('쉼터 잎 도시락 기록을 확인해 주세요.');};
  for(const f of facilities){
   if(f.compostMeal===undefined)continue;
   const m=f.compostMeal;
-  if(!m||!Number.isFinite(m.amount)||m.amount<=0||m.amount>MEAL||!people.has(m.by)||!isCarrier(people.get(m.by))||!tick(m.at)||
+  if(!m||!Number.isFinite(m.amount)||m.amount<=0||m.amount>MEAL||!packer(m.by)||!isCarrier(packer(m.by))||!tick(m.at)||
    !Number.isFinite(m.u)||m.u<0||m.u>1||!Number.isFinite(m.v)||m.v<0||m.v>1||
    m.eater!==undefined&&(m.eater===m.by||!people.has(m.eater)||!tick(m.started))||
    m.lastEater!==undefined&&!people.has(m.lastEater)||m.fromGobi!==undefined&&m.fromGobi!==true)fail();

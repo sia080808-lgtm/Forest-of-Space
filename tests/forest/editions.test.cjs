@@ -215,3 +215,40 @@ test('1.3.206: a leaf that fails to paint once still draws the whole friend and 
   a.equal(calls,5);a.equal(stuck.coatTrouble,'no');
  }finally{napi.createCanvas=make;performance.now=now;}
 });
+
+test('live layers queue once, replace provisional art and recover if the worker fails',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const sent=[];let worker;
+ const ctx={ForestHeredity:H,ForestEditions:E,OffscreenCanvas:createCanvas,createImageBitmap:async src=>src,
+  Worker:class {constructor(){worker=this;}postMessage(job){sent.push(job);}terminate(){}},
+  setTimeout,clearTimeout,performance};
+ vm.runInNewContext(fs.readFileSync(web+'coat-art.js','utf8'),ctx);
+ const api=ctx.ForestCoatArt,assets=await coatAssets('ellisiiLeaf','ellisiiBody');
+ const pet={...artPet('bonbon',[0,60,100]),active:true},saved=JSON.stringify(pet);
+ const warm=api.warm(assets,[pet]);warm('ellisiiLeaf');
+ const view=api.forPet(assets,pet,true),first=view.ellisiiLeaf;
+ a.equal(view.ellisiiLeaf,first);a.notEqual(first,assets.ellisiiLeaf);
+ await new Promise(setImmediate);
+ a.equal(sent.length,1);a.equal(sent[0].name,'ellisiiLeaf');
+ const painted=createCanvas(470,629);
+ worker.onmessage({data:{image:painted}});
+ a.equal(api.forPet(assets,pet,true).ellisiiLeaf,painted);
+ const next=api.forPet(assets,{...pet,birthEdition:'yeobaek'},true);
+ a.notEqual(next.ellisiiLeaf,painted);
+ await new Promise(setImmediate);
+ a.equal(sent.length,2);worker.onerror();
+ a.ok(next.ellisiiLeaf.width===assets.ellisiiLeaf.width);
+ a.equal(next.coatTrouble,null);a.equal(JSON.stringify(pet),saved);
+});
+test('Ellisii and Ridley share a soft contact shadow only on recoloured views',async()=>{
+ for(const [species,leaf,body] of [['bonbon','ellisiiLeaf','ellisiiBody'],['ridley','rigLeaves','rigBody']]){
+  const assets=await coatAssets(leaf,body),p=artPet(species,[0,50,100]);
+  const view=A.forPet(assets,p),shadow=view.coatShadow;
+  const alphas=pixels(shadow).filter((_,i)=>i%4===3);
+  a.ok(alphas.some(a=>a>0&&a<80));a.ok(alphas.every(a=>a<90));
+  a.equal(A.forPet(assets,{...p,birthEdition:'seol'}).coatShadow,shadow);
+  a.equal(A.forPet(assets,{...p,birthEdition:undefined,blades:undefined}),assets);
+  a.equal(assets.coatShadow,undefined);
+  if(species==='bonbon')a.equal(view[leaf].height,assets[leaf].height);
+ }
+});
