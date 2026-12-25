@@ -394,8 +394,8 @@ test('HD-AC01 엘레판은 첫 친구의 모색·취향·출생 기록을 물려
  F.valid(s);
 });
 
-/* 1.3.206 버그 사냥에서 나온 것. */
-test('1.3.206 포자를 여물리러 나무로 가는 길과 나무 위에서는 고유 스킬이 끼어들지 않는다',()=>{
+/* 모색 유전 버그 사냥(v1.3.205 기준)에서 나온 것. */
+test('모색 버그 사냥: 포자를 여물리러 나무로 가는 길과 나무 위에서는 고유 스킬이 끼어들지 않는다',()=>{
  // 코로나 둘레에 긁어모을 낱잎이 있고, 나무로 떠난 뒤에 스킬 대기가 풀리는 장면.
  const Admin=require(web+'/admin.js'),Skills=require(web+'/skills.js');
  let {s,p}=grove();
@@ -420,7 +420,7 @@ test('1.3.206 포자를 여물리러 나무로 가는 길과 나무 위에서는
  F.valid(s);
 });
 
-test('1.3.206 마지막으로 햇볕을 얻은 친구도 숲으로 보낼 수 있다',()=>{
+test('모색 버그 사냥: 마지막으로 햇볕을 얻은 친구도 숲으로 보낼 수 있다',()=>{
  const s=start(),p=s.individuals[0];friend(s,p,'stay');const go=friend(s,p,'go');
  s.sunlight={...(s.sunlight||{balance:0,units:0}),gain:{tick:s.worldTick,amount:1,id:go.id}};
  F.valid(s);
@@ -430,7 +430,7 @@ test('1.3.206 마지막으로 햇볕을 얻은 친구도 숲으로 보낼 수 �
  assert.equal(F.migrate(F.clone(s)).individuals.some(q=>q.id===go.id),false);
 });
 
-test('1.3.206 잎 도시락을 싸 둔 친구와 마지막으로 먹은 친구도 숲으로 보낼 수 있다',()=>{
+test('모색 버그 사냥: 잎 도시락을 싸 둔 친구와 마지막으로 먹은 친구도 숲으로 보낼 수 있다',()=>{
  const {s:first,p}=grove();
  let s=F.transaction(first,v=>F.createSpecimen(v,{species:'duri',coat:{body:'mid',bodyGene:'mid',leaf:['grass','deep']}}),()=>true);
  const duri=s.individuals.find(q=>q.species==='duri'),pal=friend(s,s.individuals[0],'pal');
@@ -446,7 +446,7 @@ test('1.3.206 잎 도시락을 싸 둔 친구와 마지막으로 먹은 친구�
  assert.throws(()=>F.valid(s),/잎 도시락/);
 });
 
-test('1.3.206 함께 걷거나 길을 배운 친구가 떠나도 남은 친구의 산책 기록이 저장을 막지 않는다',()=>{
+test('모색 버그 사냥: 함께 걷거나 길을 배운 친구가 떠나도 남은 친구의 산책 기록이 저장을 막지 않는다',()=>{
  const s=start(),p=s.individuals[0],a=friend(s,p,'pal-a'),b=friend(s,p,'pal-b');
  a.recentWalks=[{phase:Object.keys(T.WALK_PHASES)[0],distance:.2,stay:10,walkMate:b.id,stop:{x:.5,y:.5}},
   {phase:Object.keys(T.WALK_PHASES)[0],distance:.3,stay:12,learnedFrom:b.id}];
@@ -459,7 +459,7 @@ test('1.3.206 함께 걷거나 길을 배운 친구가 떠나도 남은 친구�
 });
 
 
-test('1.3.206 두 부모에게서 잎 유전자를 하나씩 받는 굴림은 서로 닮지 않는다',()=>{
+test('모색 버그 사냥: 두 부모에게서 잎 유전자를 하나씩 받는 굴림은 서로 닮지 않는다',()=>{
  // 부모 둘 다 [보이는 색, 숨은 색]이 다를 때 아이가 받는 네 조합은 고르게 나와야 한다.
  const a={species:'ridley',coat:{body:'mid',bodyGene:'mid',leaf:['grass','deep']}},b={species:'ridley',coat:{body:'mid',bodyGene:'mid',leaf:['lime','olive']}};
  const seen={};let n=0;
@@ -472,7 +472,7 @@ test('1.3.206 두 부모에게서 잎 유전자를 하나씩 받는 굴림은 �
 });
 
 
-test("1.3.206 '으로/로'는 ㄹ받침 뒤에서 '로'이고, 종 이름 안내와 빛깔 수첩 분모가 맞다",()=>{
+test("모색 버그 사냥: '으로/로'는 ㄹ받침 뒤에서 '로'이고, 종 이름 안내와 빛깔 수첩 분모가 맞다",()=>{
  const josa=(w)=>R.josa(w,'으로','로');
  assert.deepEqual(['엘레판','슈퍼범','리들리','달','대숲','호숫가'].map(josa),['엘레판으로','슈퍼범으로','리들리로','달로','대숲으로','호숫가로']);
  assert.equal(R.josa('달','이','가'),'달이');

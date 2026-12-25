@@ -46,7 +46,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.205', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.206', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -2463,7 +2463,7 @@ function sendAway(s,ids,confirmed=false){
  for(const [k,v] of Object.entries(obj.friendships||{}))if(v.ids.some(id=>leaving.has(id)))delete obj.friendships[k];
  for(const [k,v] of Object.entries(obj.meadowMeals||{}))if(v.seats.some(q=>leaving.has(q.id)))delete obj.meadowMeals[k];
  for(const q of s.individuals)if(leaving.has(q.stroll?.benchHost)){delete q.stroll;delete q.walkPlan;}
- // 1.3.206: 남은 기록이 떠난 친구를 가리키면 저장 검사가 보내기 자체를 거절했다(산책 습관·잎 도시락·햇볕).
+ // 남은 기록이 떠난 친구를 가리키면 저장 검사가 보내기 자체를 거절했다(산책 습관·잎 도시락·햇볕).
  for(const q of s.individuals){
   if(leaving.has(q.stroll?.walkMate)||leaving.has(q.stroll?.learnedFrom)){delete q.stroll;delete q.walkPlan;}
   for(const row of q.recentWalks||[])for(const k of ['walkMate','learnedFrom'])if(leaving.has(row[k]))delete row[k];

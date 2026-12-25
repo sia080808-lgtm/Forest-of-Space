@@ -229,7 +229,7 @@ function status(s,p){
 function validate(s){
  const tick=t=>Number.isSafeInteger(t)&&t>=0&&t<=s.worldTick;
  const people=new Map(s.individuals.map(p=>[p.id,p])),facilities=allShelters(s),destinations=new Set();
- // 도시락을 싸 둔 친구가 숲으로 떠나도 도시락은 쉼터에 남는다(1.3.206).
+ // 도시락을 싸 둔 친구가 숲으로 떠나도 도시락은 쉼터에 남는다.
  const packer=id=>people.get(id)||(s.departed||[]).find(p=>p.id===id);
  const fail=()=>{throw Error('쉼터 잎 도시락 기록을 확인해 주세요.');};
  for(const f of facilities){

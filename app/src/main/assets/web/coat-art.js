@@ -26,6 +26,7 @@ const rgb=s=>s.match(/[0-9a-f]{2}/gi).map(v=>parseInt(v,16));
 const clamp=x=>Math.min(1,Math.max(0,x));
 function smooth(t){t=clamp(t);return t*t*(3-2*t);}
 const mix=(a,b,t)=>a+(b-a)*t;
+const RETRY_MS=500,MAX_TRIES=5,clock=()=>globalThis.performance?.now?.()??Date.now();
 function canvas(w,h){
  if(typeof document==='undefined')return require('@napi-rs/canvas').createCanvas(w,h);
  const out=document.createElement('canvas');out.width=w;out.height=h;return out;
@@ -786,16 +787,17 @@ function forPet(assets,p){
   tones:color===H.native(sp)?null:[rgb(tone[0]),rgb(H.LEAF_CHIP[color]),rgb(tone[1])],
   tip:tip&&rgb(H.TIP_CHIP[tip]),spots:individual&&pattern(individual)};
  const view=Object.create(assets),changeLeaf=edition||paint.tones||tip||individual;
- view.coatInk=ink;
+ view.coatInk=ink;view.coatTrouble=null;
  const entries={...layers[sp]};
  if(sp!=='duri'&&sp!=='madi')entries[sp==='maria'||sp==='dico'?'shelfDicoMariaBacks':'shelfBacks']='back';
  for(const [name,role] of Object.entries(entries)){
   if(role==='skin'&&!paint.skin||role==='face'&&!paint.skin||role==='leaf'&&!changeLeaf||role==='ink'&&!ink)continue;
   // Lazy so wet/dry sets, uncommon poses and rear views cost nothing until seen.
-  let source,painted;
+  let source,painted,failures=0,wait=0;
   Object.defineProperty(view,name,{get(){
    const im=assets[name];if(!im)return im;
-   if(source!==im){
+   if(source===im||failures&&clock()<wait)return painted;
+   try{
     if(role==='skin'||role==='face'||role==='ink'){
      let colors=solids.get(im);
      if(!colors){colors=new Map();solids.set(im,colors);}
@@ -804,6 +806,13 @@ function forPet(assets,p){
      painted=colors.get(shade);
     }else painted=bake(im,name,role,paint);
     source=im;
+    if(failures){failures=0;view.coatTrouble=null;}
+   }catch(error){
+    // 1.3.206: 칠하다 난 오류를 그리는 쪽으로 던지면 그 친구가 몸통까지만 그려진 채 끊긴다.
+    // 원래 그림으로 마저 그리고 잠시 뒤 다시 칠한다. 거듭 실패하면 원래 그림으로 둔다.
+    painted=im;view.coatTrouble=String(error?.message||error);
+    wait=clock()+RETRY_MS*++failures;
+    if(failures>=MAX_TRIES){source=im;failures=0;}
    }
    return painted;
   }});
@@ -812,7 +821,12 @@ function forPet(assets,p){
   const sheets=new WeakMap();
   view.coatCanopy=(src,i,r)=>{
    let a=sheets.get(src);if(!a){a=[];sheets.set(src,a);}
-   return a[i]??=bake(src,'hood','leaf',paint,r);
+   if(a[i])return a[i];
+   try{return a[i]=bake(src,'hood','leaf',paint,r);}
+   catch(error){   // 이 자세만 원래 잎으로 그리고, 다음에 그릴 때 다시 칠한다
+    view.coatTrouble=String(error?.message||error);
+    const plain=canvas(335,225);plain.getContext('2d').drawImage(src,...r,0,0,335,225);return plain;
+   }
   };
  }
  cache.set(p.id,{key,view});return view;

@@ -195,3 +195,23 @@ test('gold vein persists through 21 canopy poses, tucked leaves and independent 
   for(const k of names)a.ok(goldCount(aSet[k])>8,k);
  }
 });
+test('1.3.206: a leaf that fails to paint once still draws the whole friend and is painted again',async()=>{
+ const napi=require('@napi-rs/canvas'),make=napi.createCanvas,im=await loadImage(web+'assets/forest/rig/leaves.png');
+ const art=()=>({rigLeaves:im});
+ const pet={id:'studio-preview',species:'ridley',visualStage:3,coat:{body:'mid',bodyGene:'mid',leaf:['silver','silver']},patternSeed:'pattern-1',birthEdition:'geum',blades:[100,67,0]};
+ const now=performance.now,clock={t:1000};performance.now=()=>clock.t;
+ try{
+  napi.createCanvas=()=>{throw RangeError('Out of memory at ImageData creation');};
+  const view=A.forPet(art(),pet);
+  a.equal(view.rigLeaves,im,'칠하지 못한 동안은 원래 잎');a.match(view.coatTrouble,/Out of memory/);
+  napi.createCanvas=make;
+  a.equal(view.rigLeaves,im,'바로 되풀이하지 않는다');
+  clock.t+=600;
+  const painted=view.rigLeaves;a.notEqual(painted,im);a.equal(view.coatTrouble,null);a.equal(view.rigLeaves,painted);
+  // 끝내 안 되면 원래 잎으로 두고 더 애쓰지 않는다
+  let calls=0;napi.createCanvas=()=>{calls++;throw RangeError('no');};
+  const stuck=A.forPet(art(),{...pet,blades:[100,66,0]});
+  for(let i=0;i<40;i++){a.equal(stuck.rigLeaves,im);clock.t+=5000;}
+  a.equal(calls,5);a.equal(stuck.coatTrouble,'no');
+ }finally{napi.createCanvas=make;performance.now=now;}
+});
