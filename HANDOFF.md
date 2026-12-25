@@ -1,3 +1,13 @@
+# 2026-12-25 · FOREST-INDIVIDUAL · Codex · codex/individual-leaves
+
+- 기준 main 48b072b652a6f286f9d8980d4ebadc80013c0fe2 (v1.3.204와 동일 트리). 개체별 잎 발현·엘리시 정리, 모색 전승·발견, 관리자 생성과 숲으로 보내기. 실플레이 전후 비교.
+- 10:33 KST · sia080808-lgtm/Forest-of-Space · v1.3.205 후보 / 391 · [기능 변경](https://github.com/sia080808-lgtm/Forest-of-Space/commit/025d676fcc03cfb563bde2b0bc11c160010edf7a) · codex/individual-leaves. 이번 범위는 작업 브랜치와 인게임 비교까지. main 병합·APK 배포 전.
+- editions.js, heredity.js, recruitment.js, engine.js. 옷장·연속 실패 보정 폐지. 기존 발견과 타고난 특별 모색 보존, 입히기만 한 외형은 해제. 옛 특별 개체와 반엽은 같은 저장에서 같은 발현 부위를 배정한다. 특별 모색 전승은 부모 한쪽 10%, 양쪽이 다르면 25%, 같으면 40%. 전승되지 않으면 수묵 0.5%, 계절 2.5%, 희귀 반엽 1%로 각각 후보 조건 검사. 계절마다 한 번 관찰한 나무의 효과는 다음 포자 한 번에만 후보 확률 두 배. 여백은 나머지 수묵 7종을 모은 뒤 출생 후보에 들어간다.
+- coat-art.js, scene.js, superbum.js, species-rig.js 및 ellisii-body.png. 몸통색을 따로 유지하고 열 종마다 잎이나 붙은 갈래 2~4개를 나눠 위치와 면적을 저장. 원화에 붙은 엘리시의 겹 테두리를 정리. 조합별로 한 번 구운 그림을 월드와 바탕화면에서 재사용. 면적은 픽셀 분포 기준 근삿값. 초상화는 대표 그림 유지.
+- forest-app.js, forest.css, objects.js 등. 관리자 모드 → 공구 → 개체 생성. 미리보기와 정원 배치, 관리자 표기 및 특별 모색 발견·전승 제외. 친구 빛깔에서 즐겨찾기 잠금과 숲으로 보내기, 목록에서 여러 명 선택. 희귀 개체 재확인. 마지막 활동 개체·새싹·포자 성장 중 등 보호. 떠난 친구는 명단 자리에서 빼고 핏줄과 수집 기록에 남긴다.
+- Node에서 node --test --test-concurrency=5 tests/forest/*.test.cjs 1,649건 중 1,647건 통과. 엘리시 레이어와 핏줄 표시 두 실패 수정 후 두 항목과 신규 2건 포함 editions, heredity, lineage, rig, package, ellisii-legacy 64건 전부 통과. 별도 render 종별 그림 검사 재통과. npm run test:ui 50건 통과. Chromium 375×800에서 꽃비 [100,0,68] 생성·재시작·잠금·해제·희귀 확인·보내기·재시작·가계도 확인. 4종 각 5만 회 발현 분포 확인.
+- 비교 자료는 대화의 Forest-Leaf-Motion.mp4, Ellisii-Before-After.jpg, Forest-Leaf-Variations.jpg, Forest-Ten-Species.jpg, Forest-Studio.jpg. 204와 수정판 월드에서 같은 장면을 1배속 촬영. 비교용 발현은 지정함. 최종 수정 뒤 전체 일괄 재실행과 Android 실기기 검수 전. 배포 시 원격 main 및 버전 재확인 후 CI, 실기기 저장 전환 및 바탕화면 확인 필요.
+
 # 2026-12-25 · FOREST-COAT-ART · Codex · codex/heredity-art
 
 - 기준 main ab42bee0aa63126baccf80564ae45e8ea285d882 (v1.3.203). 리들리의 색상 시안을 열 종의 월드 그림에 적용. 같은 저장의 동작을 비교한다.
