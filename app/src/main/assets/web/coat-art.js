@@ -34,8 +34,11 @@ function canvas(w,h){
 }
 // A small, deterministic field in leaf coordinates. Long pigment streaks plus
 // short broken edges are clustered, leaving the veins and the fold legible.
+// 반엽 구역에서 눈에 띄어야 하는 얼룩의 양: 구역의 SHARE, 잎 전체의 FLOOR 가운데 큰 쪽, 단 구역의 MOST까지.
+const SPECKLE_SHARE=.12,SPECKLE_FLOOR=.012,SPECKLE_MOST=.6;
+const blotAt=p=>.66*smooth((p-.693)/.08)+.29*smooth((p-.63)/.10);
 function pattern(id){
- const seed=H.hash(id+'|speckle'),n=160,mask=new Uint8Array(n*n);
+ const seed=H.hash(id+'|speckle'),n=160,mask=new Uint8Array(n*n),field=new Float32Array(n*n);
  function hash(x,y){
   let a=Math.imul(x,198491317)^Math.imul(y,6542989)^seed;
   a=Math.imul(a^a>>>15,0x2c1b3c6d);a=Math.imul(a^a>>>12,0x297a2d39);
@@ -54,12 +57,13 @@ function pattern(id){
    const dx=u-cx,dy=v-cy;
    strength=Math.max(strength,1-.42*(((dx-.55*dy)/w)**2+((dy+.55*dx)/h)**2));
   }
-  if(!strength)continue;
   const a=x-y*.55,b=y+x*.55+noise(x/10,y/11)*4;
   const pigment=.43*noise(a/17,b/5)+.28*noise(a/7,b/2.6)+.18*noise(x/2,y/2)+.11*hash(x,y)+.30*strength;
-  mask[y*n+x]=255*(.66*smooth((pigment-.693)/.08)+.29*smooth((pigment-.63)/.10));
+  // 덩이 밖의 세기도 남긴다. 반엽 구역에 덩이가 걸리지 않은 잎에서만 쓴다(bake의 lift).
+  field[y*n+x]=pigment;
+  if(strength)mask[y*n+x]=255*blotAt(pigment);
  }
- return mask;
+ return {mask,field};
 }
 const rear=['ridley','bonbon','neolbi','bosong','jureong','duri','superbum'];
 // Where the birth tree tints the new shoot. One leaf per species, at every fork of
@@ -495,7 +499,7 @@ function bake(src,name,role,paint,tile){
  if(paint.edition&&!['skin','face','ink'].includes(role)){
   // Atlas and rear views can contain the body in the same image. Recolour
   // those pixels independently, keeping the original source as the mask.
-  const body=paint.skin&&role!=='leaf'?bake(src,name,role,{...paint,edition:null,blades:null,tones:null,tip:null,spots:null},tile):null;
+  const body=paint.skin&&role!=='leaf'?bake(src,name,role,{...paint,edition:null,blades:null,tones:null,tip:null,spots:null,spotField:null},tile):null;
   return bakeEdition(src,name,role,paint,tile,body);
  }
  const {species:sp,skin,eye,tones,tip,spots}=paint;
@@ -602,6 +606,44 @@ function bake(src,name,role,paint,tile){
    limits[i]=j/639*2.1-.55;
   }
  }
+ const cell=(u,v)=>Math.floor(clamp(v)*159)*160+Math.floor(clamp(u)*159);
+ const reached=(slot,amount,x,y,u,v)=>{
+  if(amount===100)return 1;
+  const delta=limits[slot]-distance(slot,x,y,u,v);
+  return .74*smooth(.5+delta/.105)+.26*smooth(.5+delta/.32);
+ };
+ // 반엽은 얼룩 덩이 다섯 자리에만 나타난다. 반엽으로 정해진 구역(갈래의 끝에서 몇 %)에 덩이가 하나도
+ // 걸리지 않으면 기록에는 반엽인데 잎은 민무늬였다(첫 친구 열에 하나, 잎이 가는 베이치는 절반 넘게).
+ // 갈래마다 보이는 얼룩을 재고, 모자란 갈래만 같은 물감 결의 문턱을 낮춘다. 이미 보이던 잎은 그대로다.
+ const lift=guides&&spots&&paint.spotField?paint.blades.map(()=>0):null;
+ if(lift){
+  const field=paint.spotField,n=lift.length,pigments=lift.map(()=>[]),weights=lift.map(()=>[]);
+  const shown=new Float64Array(n),cover=new Float64Array(n);let whole=0;
+  for(let y=y0;y<endY;y+=2)for(let x=x0;x<endX;x+=2){
+   const i=4*(y*w+x);if(!d[i+3])continue;
+   const r=d[i],g=d[i+1],b=d[i+2];
+   if(wet&&g-b<47&&y>107)continue;
+   const leaf=leafWeight(role,paint,x,y,outline);if(!leaf)continue;
+   whole+=leaf;
+   const u=(x-left)*invW,v=(y-top)*invH,slot=blade(sp,name,x,y,w,h,u,v,mask,outline),amount=paint.blades[slot];
+   if(!amount)continue;
+   const weight=leaf*reached(slot,amount,x,y,u,v);if(weight<.02)continue;
+   const j=cell(u,v);
+   cover[slot]+=weight;shown[slot]+=weight*spots[j]/255;pigments[slot].push(field[j]);weights[slot].push(weight);
+  }
+  for(let k=0;k<n;k++){
+   if(!cover[k])continue;
+   const want=Math.min(SPECKLE_MOST*cover[k],Math.max(SPECKLE_SHARE*cover[k],SPECKLE_FLOOR*whole));
+   if(shown[k]>=want)continue;
+   let lo=0,hi=1;
+   for(let step=0;step<12;step++){
+    const mid=(lo+hi)/2;let sum=0;
+    for(let j=0;j<weights[k].length;j++)sum+=weights[k][j]*blotAt(pigments[k][j]+mid);
+    if(sum>=want)hi=mid;else lo=mid;
+   }
+   lift[k]=hi;
+  }
+ }
  for(let y=y0;y<endY;y++)for(let x=x0;x<endX;x++){
   const i=(y*w+x)*4;
   if(!d[i+3])continue;
@@ -619,17 +661,13 @@ function bake(src,name,role,paint,tile){
   const l=.31*r+.50*g+.19*b;
   const bright=l-light,t=bright<0?Math.max(-.24,1+bright/49):Math.min(1.14,bright/35);
   const u=(x-left)*invW,v=(y-top)*invH;
-  let strength=0;
+  let strength=0,slot=-1;
   if(leaf&&guides){
-   const slot=blade(sp,name,x,y,w,h,u,v,mask,outline),amount=paint.blades[slot];
-   if(amount===100)strength=1;
-   else if(amount){
-    const delta=limits[slot]-distance(slot,x,y,u,v);
-    strength=.74*smooth(.5+delta/.105)+.26*smooth(.5+delta/.32);
-
-   }
+   slot=blade(sp,name,x,y,w,h,u,v,mask,outline);
+   const amount=paint.blades[slot];
+   if(amount)strength=reached(slot,amount,x,y,u,v);
   }
-  const blot=spots&&leaf?spots[Math.floor(clamp(v)*159)*160+Math.floor(clamp(u)*159)]/255:0;
+  const blot=!spots||!leaf?0:lift&&lift[slot]?blotAt(paint.spotField[cell(u,v)]+lift[slot]):spots[cell(u,v)]/255;
   const flush=shoot&&leaf?shootAt(x,y,r,g,b):0;
   for(let k=0;k<3;k++){
    const old=d[i+k];
@@ -1039,7 +1077,8 @@ function forPet(assets,p,live=false){
  const paint={species:sp,young,ink,edition,skinID:body,
   blades,phase:H.roll(seed,'pattern')*6.28,skin:body!=='mid'?rgb(H.BODY_CHIP[body]):null,eye:ink&&rgb(ink),
   tones:color===H.native(sp)?null:[rgb(tone[0]),rgb(H.LEAF_CHIP[color]),rgb(tone[1])],
-  tip:tip&&rgb(H.TIP_CHIP[tip]),spots:individual&&pattern(individual)};
+  tip:tip&&rgb(H.TIP_CHIP[tip]),spots:null,spotField:null};
+ if(individual){const marks=pattern(individual);paint.spots=marks.mask;paint.spotField=marks.field;}
  const view=Object.create(assets),changeLeaf=edition||paint.tones||individual;
  view.coatInk=ink;view.coatTrouble=null;
  if(sp==='bonbon'||sp==='ridley')Object.defineProperty(view,'coatShadow',{get(){
