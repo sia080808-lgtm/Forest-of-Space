@@ -284,3 +284,97 @@ test('Ellisii and Ridley share a soft contact shadow only on recoloured views',a
   if(species==='bonbon')a.equal(view[leaf].height,assets[leaf].height);
  }
 });
+test('1.3.212: the birth tree tints the ends of one chosen leaf per species, front and back',async()=>{
+ // [layer, box the tint stays inside, the ends that must be tinted], as fractions of the image or shelf tile.
+ const spec={
+  ridley:[['rigLeaves',[.19,.13,.59,.31],[[.23,.25],[.37,.17],[.55,.215]]],['back',[.33,.61,.56,.73],[[.36,.68],[.43,.64],[.52,.665]]]],
+  bonbon:[['ellisiiFronds',[.74,.19,.96,.38],[[.90,.27]]],['ellisiiFrondRight',[.74,.19,.96,.38],[[.90,.27]]],['back',[.59,.57,.72,.67],[[.67,.61]]]],
+  neolbi:[['neolbiRear',[.04,.27,.25,.50],[[.08,.44]]],['back',[.16,.54,.29,.67],[[.19,.63]]]],
+  bosong:[['species_bosong',[.74,.02,.90,.14],[[.795,.05],[.865,.06]]],['back',[.49,.54,.62,.64],[[.53,.57],[.59,.59]]]],
+  jureong:[['species_jureong',[.89,.27,1,.41],[[.97,.38]]],['back',[.70,.85,.83,1],[[.785,.95]]]],
+  duri:[['willinckiiFronds',null,[[.161,.422],[.816,.402],[.109,.813],[.201,.883]]],['willinckiiCurl',null,[[.789,.914],[.891,.809]]],['willinckiiBack',null,[[.225,.819],[.731,.613]]]],
+  superbum:[['superbum_dry_crown',[0,.04,.49,.53],[[.28,.08],[.03,.37],[.13,.18],[.43,.15]]],
+   ['superbum_wet_crown',[0,.04,.49,.45],[[.265,.09],[.05,.34],[.135,.18],[.42,.16]]],['back',[.05,.23,.50,.62],[[.29,.28],[.09,.50]]]],
+  maria:[['maria',[.01,.68,.28,1],[[.03,.81],[.12,.95],[.24,.93]]],['back',[.22,.84,.38,1],[[.25,.94],[.325,.97]]]],
+  dico:[['dico',[.14,0,.52,.23],[[.40,.03]]],['back',[.42,.58,.61,.70],[[.505,.62]]]],
+  madi:[['madiCore',[.70,.03,.89,.17],[[.78,.06],[.85,.12]]],['madiTucked',[.62,.07,.82,.25],[[.72,.10],[.77,.19]]],['madiBackSeat',[.10,0,.30,.22],[[.19,.03],[.15,.16]]]]
+ };
+ a.deepEqual(Object.keys(spec).sort(),Object.keys(H.NATIVE).sort());
+ const art={shelfBacks:await loadImage(web+'assets/forest/shelf-backs.webp'),shelfDicoMariaBacks:await loadImage(web+'assets/forest/shelf-backs-dico-maria.webp')};
+ for(const [k,f] of Object.entries(R.files))art[k]=await loadImage(web+f);
+ const pixels=(im,crop,w,h)=>{const c=createCanvas(w,h).getContext('2d');c.drawImage(im,...crop,0,0,w,h);return c.getImageData(0,0,w,h).data;};
+ function check(p,layer,box,ends){
+  const label=p.species+(p.visualStage<2?' young ':' ')+layer,view=A.forPet(art,p);let crop,name=layer;
+  if(layer==='back'){
+   const extra=p.species==='dico'||p.species==='maria';name=extra?'shelfDicoMariaBacks':'shelfBacks';
+   const i=extra?(p.species==='maria'?2:p.visualStage<2?1:0):['ridley','bonbon','neolbi','bosong','jureong','duri','superbum'].indexOf(p.species);
+   crop=[i%4*160,Math.floor(i/4)*160,160,160];
+  }
+  const im=view[name];a.equal(view.coatTrouble,null,label);crop??=[0,0,im.width,im.height];
+  const [w,h]=[crop[2],crop[3]],now=pixels(im,crop,w,h),old=pixels(art[name],layer==='back'?crop:[0,0,art[name].width,art[name].height],w,h);
+  const tinted=(x,y)=>{const i=4*(y*w+x);return now[i+3]>200&&Math.abs(now[i]-old[i])+Math.abs(now[i+1]-old[i+1])+Math.abs(now[i+2]-old[i+2])>45;};
+  for(const [u,v] of ends)a.ok(tinted(Math.round(u*w),Math.round(v*h)),`${label} end ${u},${v}`);
+  // Willinckii is tinted by its own yellow curl ends. They stay a small part of the mane.
+  if(!box){let on=0,all=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(now[4*(y*w+x)+3]>200){all++;on+=tinted(x,y);}a.ok(on/all<.16,`${label} covers ${on/all}`);}
+  else for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(tinted(x,y))a.ok(x>=box[0]*w-2&&x<=box[2]*w+2&&y>=box[1]*h-2&&y<=box[3]*h+2,`${label} leaks to ${(x/w).toFixed(3)},${(y/h).toFixed(3)}`);
+ }
+ const pet=(species,more={})=>({id:'tip-'+species,species,visualStage:3,coat:{body:'mid',bodyGene:'mid',leaf:[H.native(species),'grass'],tip:'cherry'},...more});
+ for(const [species,layers] of Object.entries(spec))for(const row of layers)check(pet(species),...row);
+ const young=pet('dico',{id:'tip-young',visualStage:1});
+ check(young,'dicoYoung',[.30,0,.75,.23],[[.62,.03]]);check(young,'back',[.44,.58,.61,.71],[[.525,.62]]);
+ // Leaves that carry no shoot keep the untouched source, and special coats still cover the tint.
+ const neolbi=A.forPet(art,pet('neolbi'));a.equal(neolbi.neolbiFront,art.neolbiFront);a.equal(neolbi.coatCanopy,undefined);
+ a.equal(A.forPet(art,pet('bonbon')).ellisiiLeaf,art.ellisiiLeaf);
+ const special=tip=>{const p=pet('ridley',{id:'tip-gold'+tip,patternSeed:'gold',birthEdition:'geum',blades:[100,0,0]});if(!tip)delete p.coat.tip;return A.forPet(art,p).rigLeaves.toBuffer('image/png');};
+ a.deepEqual(special(true),special(false));
+});
+
+test('single-blade masks follow the folds of the resting and rear poses of every species',async()=>{
+ const assets=await coatAssets('madiTucked','madiBackSeat','dicoYoung','dico','willinckiiBack','willinckiiCurl');
+ assets.shelfBacks=await loadImage(web+'assets/forest/shelf-backs.webp');
+ assets.shelfDicoMariaBacks=await loadImage(web+'assets/forest/shelf-backs-dico-maria.webp');
+ // Interior landmarks on the original sprites. Pairs on the same row or
+ // column catch geometric splits that a whole-image colour count cannot.
+ const cases=[
+  ['madi','madiTucked',0,[[[185,66],[213,92],[81,86]],[[122,104],[179,127],[45,146]]],[116,163]],
+  ['madi','madiBackSeat',0,[[[134,68],[156,98]],[[141,143],[209,201]]],[170,251]],
+  ['dico','dico',0,[[[95,115],[119,238]],[[227,135],[217,262]],[[90,317],[263,342]]],[165,431]],
+  ['duri','willinckiiBack',0,[[[49,109]],[[82,93]],[[111,110]]],[78,137]],
+  ['ridley','shelfBacks',0,[[[61,109],[76,109]],[[63,132],[84,125]],[[95,115]]],[79,144]],
+  ['bonbon','shelfBacks',1,[[[71,89],[87,85]],[[99,99]],[[59,123],[78,114]]],[81,139]],
+  ['neolbi','shelfBacks',2,[[[52,94],[108,85]],[[46,119],[103,108]]],[79,143]],
+  ['bosong','shelfBacks',3,[[[68,104]],[[83,95]],[[72,130],[85,121]]],[79,147]],
+  ['jureong','shelfBacks',4,[[[48,119],[51,138]],[[85,106],[95,135]],[[121,135]]],[81,144]],
+  ['superbum','shelfBacks',6,[[[51,69],[110,71]],[[36,139]],[[126,141]]],[81,130]],
+  ['dico','shelfDicoMariaBacks',0,[[[84,114]],[[69,115]],[[72,138]]],[80,152]],
+  ['maria','shelfDicoMariaBacks',2,[[[69,101]],[[92,104]],[[58,132]],[[102,133]]],[79,148]]
+ ];
+ for(const [species,name,tile,points,body] of cases){
+  const count=E.parts[species].length;
+  a.equal(points.length,count);
+  for(let k=0;k<count;k++){
+   const pet={...artPet(species,points.map((_,i)=>i===k?100:0)),birthEdition:'pied'};
+   const view=A.forPet(assets,pet),im=view[name],d=pixels(im);
+   const read=([x,y])=>{
+    const i=4*((y+(tile>>2)*160)*im.width+x+(tile%4)*160);
+    return d.subarray(i,i+4);
+   };
+   for(const [slot,samples] of points.entries())for(const point of samples){
+    const [r,,,alpha]=read(point);
+    a.ok(alpha>160&&(slot===k?r>155:r<105),species+' '+name+' '+point+' blade '+k+' '+read(point));
+   }
+   const [r,g,b,alpha]=read(body);
+   a.ok(alpha>160&&r>g&&g>b&&r<160,species+' skin '+read(body));
+  }
+ }
+ for(const name of ['dicoYoung','shelfDicoMariaBacks']){
+  const render=blades=>pixels(A.forPet(assets,{...artPet('dico',blades),birthEdition:'pied',visualStage:0})[name]);
+  const whole=render([100,0,0]);
+  a.deepEqual(whole,render([0,100,0]));
+  const x=name==='dicoYoung'?105:240,y=name==='dicoYoung'?120:109;
+  a.ok(whole[4*(y*assets[name].width+x)]>155);
+ }
+ const curl=blades=>pixels(A.forPet(assets,{...artPet('duri',blades),birthEdition:'pied'}).willinckiiCurl);
+ const at=(201*assets.willinckiiCurl.width+233)*4;
+ a.ok(curl([0,0,100])[at]>155&&curl([100,0,0])[at]<105);
+});
