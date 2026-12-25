@@ -331,14 +331,10 @@ function draw(c,a,o,h){
   // leans out to nudge the warm stone (cast.reveal, cast.reach). Both clocks are the adult's.
   const lift=(cast?34*cast.reveal-(cast.leaf>0?12:30)*cast.leaf:shy?-24:moving?7:16*peek)*m.k,flap=cast?.07*cast.leaf:0;
   const nudge=cast?cast.reach*10*m.k*((o.side||1)>0?1:-1):0;
-  c.save();c.translate(0,-lift*.3);paintBehind();c.restore();
-  if(lift>1){
-   // what shows under a lifted leaf is the leaf's own shaded underside, not the sky
-   const tl=strips.get(sheet);let shade=tl.shade;
-   if(!shade){shade=tl.shade=fx().canvas(n,n);const g=shade.getContext('2d');g.drawImage(T('front'),0,0);
-    g.globalCompositeOperation='source-atop';g.fillStyle='rgba(58,66,38,.46)';g.fillRect(0,0,n,n);}
-   c.save();c.translate(0,-lift*.62);pivot(c,m.leaves[1].p[0],m.leaves[1].p[1],tilt*m.leaves[1].gain+flap);c.drawImage(shade,0,0,n,n);c.restore();
-  }
+  // The rear dome never shows through the front leaf's arch: it ends behind the arch, however far the leaf is lifted.
+  c.save();c.translate(0,-lift*.3);c.beginPath();c.rect(-n,-n,n*3,n+m.at(0,272)[1]-Math.max(0,lift)*.7);c.clip();paintBehind();c.restore();
+  // under a lifted leaf the body goes on up to the leaf: the same body, drawn once more behind itself
+  if(lift>0){c.save();c.translate(nudge,-lift);torso();c.restore();}
   c.save();c.translate(nudge,0);torso();
   if(!rear&&!shy)paintFace(c,m,a,T,e,blink,look);
   c.restore();
