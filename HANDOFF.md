@@ -1,3 +1,9 @@
+# 2026-12-25 KST · FOREST-CHARACTER-HEREDITY-RULE · Codex · codex/character-heredity-rule
+
+- 사용자 요청으로 신규 식물 친구의 모색 유전 연동과 기존 그림·모션 변경 시 잎별 발현 검수를 공통 규칙으로 정했다. 기준은 sia080808-lgtm/Forest-of-Space main 5cff6d268b35a00941f0e9cc5bb73df5fb7ba39e이다.
+- AGENTS.md와 AI_COLLABORATION.md에서 [캐릭터 모색 유전 공통 규칙](docs/CHARACTER_HEREDITY.md)을 함께 참조한다. 다음 캐릭터 작업부터 기획·교배·렌더링·저장 복원·실제 월드 검수에 적용한다.
+- 문서 링크와 현행 구현 대조, git diff --check 확인. 문서만 변경해 앱 실행·빌드·배포는 진행하지 않았다.
+
 # 2026-12-25 KST · FOREST-SEASON-MEMORY · Codex · codex/individual-leaves
 
 - 사용자 요청에 따라 v1.3.205 / 391에 계절의 기억을 추가하고 모색 개편을 GitHub에 올려 main 머지와 APK 프리릴리스를 진행한다. 기준 sia080808-lgtm/Forest-of-Space 브랜치 ddb388bec880e886201a7d7e24766ddc85c604f2, main 48b072b652a6f286f9d8980d4ebadc80013c0fe2 (1.3.204).
