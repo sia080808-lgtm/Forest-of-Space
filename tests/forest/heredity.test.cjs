@@ -513,6 +513,21 @@ test('모색 버그 사냥: 포자를 지닌 친구도 한 번 더 확인하면 
 });
 
 
+test('모색을 입은 친구의 카드 초상은 종 기본 그림이 아니라 그 빛깔로 그린다(배선)',()=>{
+ const app=fs.readFileSync(web+'/forest-app.js','utf8');
+ // 월드 카드 둘, 친구 목록, 자세히 보기, 관리자 친구 줄, 사이 목록.
+ assert.equal(app.split("'+petPortraitAttrs(").length-1,5);
+ assert.ok(app.includes('src=petPortrait(friend)'));
+ assert.ok(!/<img[^>]*src="'\+portrait\((p|x|friend)\.species\)/.test(app),'친구 초상에 종 기본 그림을 바로 쓰지 않는다');
+ // 월드와 같은 조각으로 그리고, 기본 빛깔이면 종 초상을 그대로 쓴다.
+ const at=app.indexOf('function petPortrait(p)'),body=app.slice(at,app.indexOf('const petPortraitAttrs',at));
+ assert.ok(body.includes('H.plain(p)')&&body.includes('return hit.url||base'));
+ assert.ok(app.includes('window.ForestCoatArt.forPet(scene.assets,p,true)'));
+ // 개체 생성은 기본 빛깔로 연다(특별한 빛깔이 잎색·새순·반엽을 덮어 옵션이 안 먹는 것처럼 보였다).
+ assert.ok(/let sample=\{[^}]*edition:''/.test(app));
+});
+
+
 test('배선: 스크립트 목록과 화면이 새 모듈을 읽는다',()=>{
  for(const file of ['index.html','wallpaper.html']){
   const html=fs.readFileSync(web+'/'+file,'utf8');
