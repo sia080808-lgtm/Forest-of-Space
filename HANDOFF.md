@@ -1,3 +1,9 @@
+# 2026-12-25 KST · FOREST-LEAF-RELEASE · Codex · codex/leaf-contour-audit
+
+- 사용자 승인에 따라 PR #446 검사 통과 후 main 병합과 서명 APK 공개를 진행한다. 버전 작성 직전 원격 main 123d7a0602f44c282021f3c9d98f8cc94260ac84 (v1.3.210 / 396) 및 v1.3.211 태그·릴리즈 미사용을 확인했다.
+- 통합 커밋 bbc714096a67ee52a82b31801e7c838f48a96b52의 모색과 보행 수정은 유지했다. Android, 엔진, npm 패키지 및 버전 검사에 1.3.211 / 397을 반영했다. 패키지 검사 4건과 git diff --check 통과.
+- 이 기록은 최종 CI 이전이다. PR #446 및 main 자동 빌드와 v1.3.211 릴리즈에서 최종 결과를 확인한다. Android 실기기 설치와 업데이트는 미검증이다.
+
 # 2026-12-25 KST · FOREST-LEAF-CONTOUR · Codex · codex/leaf-contour-audit
 
 - 기준 main aea81a96 (v1.3.209 / 395). 관리자 개체 생성에서 어린 마디, 복숭아빛, 흑백 반엽, 뒷잎 100% · 앞잎 0%로 V자 끊김을 재현했다.
