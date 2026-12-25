@@ -2090,7 +2090,8 @@ return Object.freeze({
    const ferns=cold?[]:Array.from({length:6},(_,n)=>sc.sa?.('fern'+(n+1))||G['fern'+(n+1)])
    const [shade,middle,tip]=cold?['#768389','#aba28c','#fffcf3']:fall?['#706044','#b68745','#f0cb7e']:
     spring?['#526c4b','#8da963','#d8dc89']:['#30554a','#698953','#b7c778']
-   const image=sheet(720,720,q=>{
+   // full이 아니면 모래·물·돌 없이 풀과 꽃만 그린다(front가 생물 발치를 덮을 때 쓴다).
+   const paint=(q,wash,full)=>{
     q.translate(360,360)
     const rim=a=>{
      const u=cos(a),v=sin(a)
@@ -2100,7 +2101,7 @@ return Object.freeze({
     }
     // A brush along the tangent gives the coves broad sand flats and
     // the steeper banks a narrow mossy lip. Keep breaks in the pigment.
-    for(let i=0;i<192;i++){
+    for(let i=0;full&&i<192;i++){
      const a=i*PI/96,[x,y]=rim(a),[nx,ny]=rim(a+.015)
      const shoal=(1+cos(a*4-1.6+.46*sin(a*7)))*.5
      const wet=.5+.5*sin(a*7+.75*cos(a*3)),n=seed(i),depth=12+20*shoal
@@ -2218,7 +2219,7 @@ return Object.freeze({
     }
     // Keep the larger rocks on the exposed ends of the banks, clear of
     // the three landings. Vary their weight and bury the bases in water.
-    for(const [i,[a,size]] of [[-2.15,1.05],[-1.21,.85],[-.48,.67],[.26,.83],[1.27,.62],[1.87,1],[2.88,.72]].entries()){
+    if(full)for(const [i,[a,size]] of [[-2.15,1.05],[-1.21,.85],[-.48,.67],[.26,.83],[1.27,.62],[1.87,1],[2.88,.72]].entries()){
      const [x,y]=rim(a),dir=i%2?-1:1
      for(let j=0;j<5;j++){
       const w=[36,24,12,16,8][j]*size,sx=x+[0,15,-17,23,-24][j]*size*dir,sy=y+[0,5,7,11,8][j]*size
@@ -2233,10 +2234,24 @@ return Object.freeze({
     const fade=q.createRadialGradient(0,0,300,0,0,359)
     fade.addColorStop(0,'#000');fade.addColorStop(1,'#0000')
     q.globalCompositeOperation='destination-in';q.fillStyle=fade;q.fillRect(-360,-360,720,720)
-   },cold?1:1.5)
+   }
+   const image=sheet(720,720,q=>paint(q,wash,true),cold?1:1.5)
    if(cold)frost={plant,pack:G,season,image}
-   else margins={plant,pack:G,season,image}
+   else margins={plant,pack:G,season,image,paint}
    return image
+  }
+  // 물가의 풀과 꽃만 따로 그린 장. 바닥에 구운 것과 같은 자리·같은 붓이다.
+  function front(sc,s){
+   if(!afloat(s)||sc.camera.overview||sc.camera.z<.62)return null
+   const season=Forest.Environment.season(s)
+   shoreline(sc,Forest.World.LAKE,season)
+   if(!margins?.paint||margins.season!==season)return null
+   return margins.front??=sheet(720,720,q=>margins.paint(q,()=>{},false),1.5)
+  }
+  // 화면의 네모(x,y,width,height)에 놓인 풀을 q의 (0,0,size,size)에 옮겨 그린다.
+  function frontAt(q,leaves,x,y,width,height,w,h,size){
+   const L=Forest.World.LAKE,k=leaves.width/720,ux=264/(L.ru*w),uy=264/(L.rv*h)
+   q.drawImage(leaves,((x-L.cx*w)*ux+360)*k,((y-L.cy*h)*uy+360)*k,width*ux*k,height*uy*k,0,0,size,size)
   }
   // Match the visibility envelope to the actual brush, including the
   // feathered outer rim when only a sliver of bank is in the viewport.
@@ -2420,7 +2435,7 @@ return Object.freeze({
    art(c,fire(),x,y,820+105*sin(5*u),opacity)
    c.restore()
   }
-  return {paper,winterEdge,ground,over,reflect,branches,reed,pad,wake,visit,rider}
+  return {paper,winterEdge,ground,over,reflect,branches,reed,pad,wake,visit,rider,front,frontAt}
  })(),
  creek: (function(){
   // All offsets are relative to the current waterway. Keep only transient scene data.
