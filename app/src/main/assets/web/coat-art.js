@@ -28,6 +28,7 @@ function smooth(t){t=clamp(t);return t*t*(3-2*t);}
 const mix=(a,b,t)=>a+(b-a)*t;
 const RETRY_MS=500,MAX_TRIES=5,clock=()=>globalThis.performance?.now?.()??Date.now();
 function canvas(w,h){
+ if(typeof document==='undefined'&&typeof OffscreenCanvas==='function')return new OffscreenCanvas(w,h);
  if(typeof document==='undefined')return require('@napi-rs/canvas').createCanvas(w,h);
  const out=document.createElement('canvas');out.width=w;out.height=h;return out;
 }
@@ -327,6 +328,30 @@ function margin(d,w,h,left,top,right,bottom){
  }
  return a;
 }
+// Only the canopy arrives cropped from the worker. Keep the original
+// tile coordinates for the geometry pass, which uses the unfolding pose.
+// Ellisii's narrow leaf/body edge needs its full original resolution.
+function sourceLayer(src,name,tile){
+ const half=name==='rigLeaves'||name==='rigBody'||name==='rigFace';
+ const reduced=name.startsWith('neolbi')&&name!=='neolbiLegs'||name.startsWith('ellisiiFoot');
+ const w=tile?335:half?627:reduced?Math.ceil(src.width/2):src.width,h=tile?225:half?627:reduced?Math.ceil(src.height/2):src.height,im=canvas(w,h),c=im.getContext('2d',{willReadFrequently:true});
+ if(tile&&src.width!==tile[2])c.drawImage(src,...tile,0,0,w,h);else c.drawImage(src,0,0,w,h);
+ return {im,c,w,h};
+}
+const atlasRects={bosong:[770,29,342,617],jureong:[626,169,615,367]};
+function leafWeight(name,role,paint,x,y,r,g,b){
+ if(role==='leaf')return 1;
+ if(role==='atlas'){
+  const [left,top,w,h]=atlasRects[paint.species];
+  return +(x>=left&&x<left+w&&y>=top&&y<top+h);
+ }
+ if(role==='core')return +(y<285);
+ if(role!=='mixed'&&role!=='back')return 0;
+ if(paint.species==='dico'&&role!=='back'&&y<(paint.young?193:286))return 1;
+ if(name==='maria'&&y<263)return 1;
+ if(role==='back'&&paint.species==='bosong'&&g>r)return 1;
+ return smooth((g-b-26)/18);
+}
 function bake(src,name,role,paint,tile){
  if(paint.edition&&!['skin','face','ink'].includes(role)){
   // Atlas and rear views can contain the body in the same image. Recolour
@@ -335,10 +360,7 @@ function bake(src,name,role,paint,tile){
   return bakeEdition(src,name,role,paint,tile,body);
  }
  const {species:sp,skin,eye,tones,tip,spots}=paint;
- const half=name==='rigLeaves'||name==='rigBody'||name==='rigFace';
- const reduced=name.startsWith('neolbi')&&name!=='neolbiLegs'||name.startsWith('ellisii')&&name!=='ellisiiBody';
- const w=tile?335:half?627:reduced?Math.ceil(src.width/2):src.width,h=tile?225:half?627:reduced?Math.ceil(src.height/2):src.height,im=canvas(w,h),c=im.getContext('2d');
- if(tile)c.drawImage(src,...tile,0,0,w,h);else c.drawImage(src,0,0,w,h);
+ const {im,c,w,h}=sourceLayer(src,name,tile);
  if(role==='ink'){c.globalCompositeOperation='source-in';c.fillStyle=paint.ink;c.fillRect(0,0,w,h);return im;}
  const frame=c.getImageData(0,0,w,h),d=frame.data;
  const atlas=role==='atlas',back=role==='back',core=role==='core',mixed=role==='mixed'||back;
@@ -351,7 +373,7 @@ function bake(src,name,role,paint,tile){
  let left=w,right=0,top=h,bottom=0;
  // Bounds include transparent atlas padding only where two pieces share
  // an anchor (Ellisii's separating fronds).
- const rect=sp==='bosong'?[770,29,342,617]:[626,169,615,367];
+ const rect=atlasRects[sp];
  const frond=name.startsWith('ellisiiFrond');
  if(atlas){left=rect[0];top=rect[1];right=left+rect[2];bottom=top+rect[3];}
  else if(frond){left=0;top=0;right=w;bottom=h;}
@@ -433,15 +455,7 @@ function bake(src,name,role,paint,tile){
   const r=d[i],g=d[i+1],b=d[i+2];
   // The wet crown contains real water and its reflected sky.
   if(wet&&g-b<47&&y>107)continue;
-  let leaf=leafOnly?1:0;
-  if(atlas)leaf=+(x>=left&&x<right&&y>=top&&y<bottom);
-  if(core)leaf=+(y<285);
-  if(mixed){
-   leaf=smooth((g-b-26)/18);
-   if(feather&&!back&&y<(paint.young?193:286))leaf=1;
-   if(name==='maria'&&y<263)leaf=1;
-   if(back&&sp==='bosong'&&g>r)leaf=1;
-  }
+  const leaf=leafWeight(name,role,paint,x,y,r,g,b);
 
   if(!leaf&&!skin)continue;
   if(!leaf&&eye&&(role==='face'||name==='maria')&&g>152){
@@ -604,28 +618,22 @@ function lineArt(key,slot,amount){
  return art;
 }
 function bakeEdition(src,name,role,paint,tile,body){
- const {species:sp,skin,eye,tones,tip,spots}=paint;
- const half=name==='rigLeaves'||name==='rigBody'||name==='rigFace';
- const reduced=name.startsWith('neolbi')&&name!=='neolbiLegs'||name.startsWith('ellisii')&&name!=='ellisiiBody';
- const w=tile?335:half?627:reduced?Math.ceil(src.width/2):src.width,h=tile?225:half?627:reduced?Math.ceil(src.height/2):src.height,im=canvas(w,h),c=im.getContext('2d');
- if(tile)c.drawImage(src,...tile,0,0,w,h);else c.drawImage(src,0,0,w,h);
- if(role==='ink'){c.globalCompositeOperation='source-in';c.fillStyle=paint.ink;c.fillRect(0,0,w,h);return im;}
+ const sp=paint.species;
+ const {im,c,w,h}=sourceLayer(src,name,tile);
  const frame=c.getImageData(0,0,w,h),d=frame.data;
- const atlas=role==='atlas',back=role==='back',core=role==='core',mixed=role==='mixed'||back;
- const wet=name==='superbum_wet_crown',crown=name.endsWith('_crown');
- const feather=sp==='dico',index=back?(name==='shelfBacks'?rear.indexOf(sp):sp==='maria'?2:paint.young?1:0):0;
+ const atlas=role==='atlas',back=role==='back',core=role==='core';
+ const wet=name==='superbum_wet_crown';
+ const index=back?(name==='shelfBacks'?rear.indexOf(sp):sp==='maria'?2:paint.young?1:0):0;
  const x0=back?index%4*160:0,y0=back?Math.floor(index/4)*160:0;
  const endX=back?x0+160:w,endY=back?y0+160:h;
- const leafOnly=role==='leaf';
- const main=tip&&(tips[name]||crown&&[.35,.08]||back&&[.55,.16]);
  let left=w,right=0,top=h,bottom=0;
  // Bounds include transparent atlas padding only where two pieces share
  // an anchor (Ellisii's separating fronds).
- const rect=sp==='bosong'?[770,29,342,617]:[626,169,615,367];
+ const rect=atlasRects[sp];
  const frond=name.startsWith('ellisiiFrond');
  if(atlas){left=rect[0];top=rect[1];right=left+rect[2];bottom=top+rect[3];}
  else if(frond){left=0;top=0;right=w;bottom=h;}
- else if((spots||tip||paint.edition)&&role!=='skin'&&role!=='face'){
+ else{
   for(let y=y0;y<endY;y++)for(let x=x0;x<endX;x++){
    if(d[(y*w+x)*4+3]<40||core&&y>=285)continue;
    if(x<left)left=x;if(x>right)right=x;if(y<top)top=y;if(y>bottom)bottom=y;
@@ -633,7 +641,7 @@ function bakeEdition(src,name,role,paint,tile,body){
  }
  const invW=1/Math.max(1,right-left),invH=1/Math.max(1,bottom-top);
  const mask=paint.blades&&boundary(name);
- const light=leafCenter[sp],shade=skinCenter[sp];
+ const light=leafCenter[sp];
  // The rain/sun canopy grows to the right over 21 poses. Unstretch
  // that tile into the closed front guide to keep veins on the same blade.
  const hood=name==='hood',open=hood?(tile[1]/450*7+tile[0]/670)/20:0;
@@ -656,15 +664,7 @@ function bakeEdition(src,name,role,paint,tile,body){
   {const b=d[i+2];
   // The wet crown contains real water and its reflected sky.
   if(wet&&g-b<47&&y>107)continue;
-  let leaf=leafOnly?1:0;
-  if(atlas)leaf=+(x>=left&&x<right&&y>=top&&y<bottom);
-  if(core)leaf=+(y<285);
-  if(mixed){
-   leaf=smooth((g-b-26)/18);
-   if(feather&&!back&&y<(paint.young?193:286))leaf=1;
-   if(name==='maria'&&y<263)leaf=1;
-   if(back&&sp==='bosong'&&g>r)leaf=1;
-  }
+  const leaf=leafWeight(name,role,paint,x,y,r,g,b);
 
   if(!leaf)continue;
 
@@ -761,9 +761,105 @@ function bakeEdition(src,name,role,paint,tile,body){
 }
 const silk=['305c85','f5cf65','ce4b49','f7e8cd','419283','ec9390','51476b','df6254'].map(rgb);
 const lead={ridley:1,bonbon:2,neolbi:1,bosong:2,jureong:1,duri:1,superbum:0,maria:2,dico:2,madi:1};
-function forPet(assets,p){
+// Only live scenes defer the pixel pass. Studio, exports and older WebViews
+// retain the synchronous API, including its bounded retry behaviour.
+const liveViews=new WeakMap(),queue=[];
+let worker,active,timeout,disabled=false;
+function stopWorker(){
+ disabled=true;worker?.terminate();worker=null;
+ clearTimeout(timeout);
+ if(active)active.done(null);
+ active=null;
+ for(const job of queue.splice(0))job.done(null);
+}
+function available(){
+ if(disabled||typeof Worker!=='function'||typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function')return false;
+ if(!worker){
+  try{
+   worker=new Worker('coat-worker.js');
+   worker.onerror=stopWorker;
+   worker.onmessageerror=stopWorker;
+   worker.onmessage=({data})=>{
+    clearTimeout(timeout);
+    const job=active;active=null;
+    if(job)job.done(data.image);else data.image?.close();
+    pump();
+   };
+  }catch{stopWorker();}
+ }
+ return !!worker;
+}
+async function pump(){
+ if(active||!worker||!queue.length)return;
+ const job=active=queue.shift();
+ // Only one decoded input in transit, even with a full garden. Send only
+ // the requested canopy tile, not its 21-frame source sheet.
+ timeout=setTimeout(stopWorker,15000);
+ try{
+  const {src,name,role,paint,tile}=job;
+  const input=await createImageBitmap(src,...(tile||[]));
+  if(active!==job){input.close();return;}
+  worker.postMessage({input,name,role,paint,tile},[input]);
+ }catch{if(active===job)stopWorker();}
+}
+function enqueue(src,name,role,paint,tile,done){
+ queue.push({src,name,role,paint,tile,done});pump();
+}
+// Keep the correct base pigment while the worker lays in the fine pattern.
+// A single composite preserves the original silhouette and translucency.
+function underpaint(src,name,role,paint,tile){
+ const material=paint.edition&&E.materials[E.looks[paint.edition][0]];
+ const tone=material?'#'+material[1]:paint.tones&&'rgb('+paint.tones[1].join(',')+')';
+ const body=paint.skin&&H.BODY_CHIP[paint.skinID];
+ if(role==='back'||(!tile&&!tone&&!body))return src;
+ const w=tile?335:src.width,h=tile?225:src.height;
+ if((role==='leaf'&&name!=='superbum_wet_crown')||role==='skin'||tile){
+  const color=role==='skin'?body:tone;
+  if(!tile&&!color)return src;
+  // The two legs use absolute source rectangles in one atlas.
+  const k=tile||name==='neolbiLegs'?1:Math.min(1,360/Math.max(w,h));
+  const im=canvas(Math.ceil(w*k),Math.ceil(h*k)),c=im.getContext('2d');
+  if(tile)c.drawImage(src,...tile,0,0,w,h);else c.drawImage(src,0,0,im.width,im.height);
+  if(color){c.globalCompositeOperation='source-atop';c.globalAlpha=.88;c.fillStyle=color;c.fillRect(0,0,w,h);}
+  return im;
+ }
+ // Mixed sheets need their original coordinates, including face patches.
+ // Use the same segmentation at thumbnail scale until the final pass arrives.
+ const k=Math.min(1,192/Math.max(w,h)),tw=Math.ceil(w*k),th=Math.ceil(h*k);
+ const thumb=canvas(tw,th),g=thumb.getContext('2d');g.drawImage(src,0,0,tw,th);
+ const frame=g.getImageData(0,0,tw,th),d=frame.data;
+ const pigment=material?rgb(material[1]):paint.tones?.[1];
+ for(let v=0;v<th;v++)for(let u=0;u<tw;u++){
+  const i=(v*tw+u)*4;if(!d[i+3])continue;
+  const x=u*w/tw,y=v*h/th;
+  if(name==='superbum_wet_crown'&&d[i+1]-d[i+2]<47&&y>107)continue;
+  const leaf=leafWeight(name,role,paint,x,y,d[i],d[i+1],d[i+2])>.5;
+  const color=leaf?pigment:paint.eye&&d[i+1]>180?paint.eye:paint.skin;
+  if(color)for(let a=0;a<3;a++)d[i+a]=mix(d[i+a],color[a],.9);
+ }
+ g.putImageData(frame,0,0);
+ const im=canvas(w,h),c=im.getContext('2d');
+ c.drawImage(src,0,0);c.globalCompositeOperation='source-atop';c.drawImage(thumb,0,0,w,h);
+ if(name==='maria')im.coatSource=src;
+ return im;
+}
+// Soft shadow below the nest leaf, clipped to the body. Generated once
+// from the ORIGINAL alpha masks, independent of the chosen pigments.
+const shadows=new WeakMap();
+function contact(leaf,body){
+ if(!leaf||!body)return null;
+ if(shadows.has(leaf))return shadows.get(leaf);
+ const w=288,h=Math.round(w*leaf.height/leaf.width);
+ const im=canvas(w,h),c=im.getContext('2d');
+ c.filter='blur(2.4px)';c.drawImage(leaf,0,3,w,h);c.filter='none';
+ c.globalCompositeOperation='source-in';c.fillStyle='rgba(48,30,20,.32)';c.fillRect(0,0,w,h);
+ c.globalCompositeOperation='destination-in';c.drawImage(body,0,0,w,h);
+ shadows.set(leaf,im);return im;
+}
+function forPet(assets,p,live=false){
+ const pool=live?liveViews:views;
  if(!H||!p||H.plain(p)||!layers[p.species]||!H.valid(p.coat)){
-  if(p)views.get(assets)?.delete(p.id);
+  if(p)pool.get(assets)?.delete(p.id);
   return assets;
  }
  const edition=E.validKey(p.birthEdition)?p.birthEdition:null;
@@ -771,8 +867,8 @@ function forPet(assets,p){
  const seed=p.patternSeed??p.id,individual=coat.vari==='speckle'?seed:null;
  const blades=edition||individual?p.blades??E.expression(sp,seed):null;
  const key=[sp,edition,body,color,tip,young,individual,blades,blades?seed:''].join('|');
- let cache=views.get(assets);
- if(!cache){cache=new Map();views.set(assets,cache);}
+ let cache=pool.get(assets);
+ if(!cache){cache=new Map();pool.set(assets,cache);}
  // One current look per friend. IDs stay stable across simulation snapshots.
  const previous=cache.get(p.id);
  if(previous?.key===key)return previous.view;
@@ -788,23 +884,40 @@ function forPet(assets,p){
   tip:tip&&rgb(H.TIP_CHIP[tip]),spots:individual&&pattern(individual)};
  const view=Object.create(assets),changeLeaf=edition||paint.tones||tip||individual;
  view.coatInk=ink;view.coatTrouble=null;
+ if(sp==='bonbon'||sp==='ridley')Object.defineProperty(view,'coatShadow',{get(){
+  try{return sp==='bonbon'?contact(assets.ellisiiLeaf,assets.ellisiiBody):contact(assets.rigLeaves,assets.rigBody);}
+  catch{return null;}
+ }});
  const entries={...layers[sp]};
  if(sp!=='duri'&&sp!=='madi')entries[sp==='maria'||sp==='dico'?'shelfDicoMariaBacks':'shelfBacks']='back';
  for(const [name,role] of Object.entries(entries)){
   if(role==='skin'&&!paint.skin||role==='face'&&!paint.skin||role==='leaf'&&!changeLeaf||role==='ink'&&!ink)continue;
   // Lazy so wet/dry sets, uncommon poses and rear views cost nothing until seen.
-  let source,painted,failures=0,wait=0;
+  let source,painted,pending,sync=false,failures=0,wait=0;
   Object.defineProperty(view,name,{get(){
    const im=assets[name];if(!im)return im;
-   if(source===im||failures&&clock()<wait)return painted;
+   if(source===im||pending===im||failures&&clock()<wait)return painted;
    try{
-    if(role==='skin'||role==='face'||role==='ink'){
-     let colors=solids.get(im);
-     if(!colors){colors=new Map();solids.set(im,colors);}
-     const shade=role==='ink'?ink:body;
-     if(!colors.has(shade))colors.set(shade,bake(im,name,role,paint));
-     painted=colors.get(shade);
-    }else painted=bake(im,name,role,paint);
+    const solid=role==='skin'||role==='face'||role==='ink',shade=role==='ink'?ink:body;
+    let colors=solid&&solids.get(im);
+    if(solid&&!colors){colors=new Map();solids.set(im,colors);}
+    if(colors&&colors.has(shade))painted=colors.get(shade);
+    else if(live&&!sync&&role!=='ink'&&available()){
+     painted=underpaint(im,name,role,paint);
+     pending=im;
+     enqueue(im,name,role,paint,null,result=>{
+      if(pending!==im){result?.close();return;}
+      pending=null;
+      if(!result){sync=true;return;}
+      if(name==='maria')result.coatSource=im;
+      if(colors)colors.set(shade,result);
+      source=im;painted=result;
+     });
+     return painted;
+    }else{
+     painted=bake(im,name,role,paint);
+     if(colors)colors.set(shade,painted);
+    }
     source=im;
     if(failures){failures=0;view.coatTrouble=null;}
    }catch(error){
@@ -822,7 +935,14 @@ function forPet(assets,p){
   view.coatCanopy=(src,i,r)=>{
    let a=sheets.get(src);if(!a){a=[];sheets.set(src,a);}
    if(a[i])return a[i];
-   try{return a[i]=bake(src,'hood','leaf',paint,r);}
+   try{
+    if(live&&available()&&a[i]!==null){
+     a[i]=underpaint(src,'hood','leaf',paint,r);
+     enqueue(src,'hood','leaf',paint,r,image=>{a[i]=image||null;});
+     return a[i];
+    }
+    return a[i]=bake(src,'hood','leaf',paint,r);
+   }
    catch(error){   // 이 자세만 원래 잎으로 그리고, 다음에 그릴 때 다시 칠한다
     view.coatTrouble=String(error?.message||error);
     const plain=canvas(335,225);plain.getContext('2d').drawImage(src,...r,0,0,335,225);return plain;
@@ -831,5 +951,27 @@ function forPet(assets,p){
  }
  cache.set(p.id,{key,view});return view;
 }
-return Object.freeze({forPet});
+// Warm the normal pose behind the title, including friends outside the
+// initial viewport. Alternate poses stay lazy until they are actually used.
+function warm(assets,pets){
+ if(!H||!E)return;
+ const wanted=new Map();
+ for(const p of pets||[]){
+  if(!p.active||H.plain(p))continue;
+  if(!available())return;
+  const view=forPet(assets,p,true);
+  for(const name of Object.keys(layers[p.species]||{})){
+   if(name.includes('_wet_')||/(?:FrondLeft|FrondRight|Tucked|BackSeat|Back)$/.test(name))continue;
+   if(p.species==='dico'&&name!==(p.visualStage<2?'dicoYoung':'dico'))continue;
+   if(!wanted.has(name))wanted.set(name,new Set());
+   wanted.get(name).add(view);
+  }
+ }
+ return name=>{
+  if(!worker)return;
+  for(const view of wanted.get(name)||[])void view[name];
+  wanted.delete(name);
+ };
+}
+return Object.freeze(typeof document==='undefined'&&typeof importScripts==='function'?{bake}:{forPet,warm});
 });
