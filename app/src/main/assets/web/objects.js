@@ -1412,8 +1412,8 @@ function areaConditions(s,p){
  if(basin?.water>=.5)resource('water',site,Math.min(basin.water,2),{x:site.drinkX,y:site.drinkY});
  if(World.liquidLake(s))areas.lakeshore.water=2;
  for(const z of dep('skills').puddles(s))if(z.W>=.5)resource('water',z,Math.min(z.W,2));
- for(const z of MeadowPuddles.active(s))if(z.water>=.35&&!MeadowPuddles.frozen(s,z))
-  resource('water',z,Math.min(z.water,2),{x:z.x,y:z.y+z.ry+.08});
+ for(const z of MeadowPuddles.active(s))if(MeadowPuddles.offered(s,z))
+  resource('water',z,Math.min(MeadowPuddles.offered(s,z),2),{x:z.x,y:z.y+z.ry+.08});
  for(const z of [...patchesOf(s,'litter'),...L.piles(s),...Gobi.piles(s),...Bamboo.liveShoots(s),...Bamboo.logs(s)])if(z.U>eps&&z.W<=1)
   resource('food',z,Math.min(2,z.U/(feedingRate(p)*20)),isLog(z.id)?Bamboo.compostSpot(z):{x:z.x+.13,y:z.y+.03});
  for(const z of Bamboo.logs(s)){
@@ -2366,7 +2366,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
  if(t.creek&&cancelCreekStroll(s,p,needs(p,{...p.objectNeeds})))return null;
  if(t.lake==='drink'&&!World.liquidLake(s)){delete p.stroll;p.nextObjectChoice=s.worldTick;return null;}
  const meadow=MeadowPuddles.isId(t.puddle);
- const basin=meadow?MeadowPuddles.liquid(s,t.puddle):null;
+ const basin=meadow?MeadowPuddles.usable(s,t.puddle):null;
  const bowl=Decor.typeOf(t.puddle)===Decor.BASIN;
  const stone=bowl?Decor.basin(s,t.puddle):null;
  if((meadow||bowl)&&(t.layout!==s.layoutRevision||(meadow?!basin:!(stone?.water>eps)))){
@@ -2477,7 +2477,8 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
  if(t.puddle){
   const bambooSpring=Bamboo.isSpring(t.puddle);
   const d=meadow?basin:bowl?stone:bambooSpring?Bamboo.spring(s):isLog(t.puddle)?Bamboo.log(s,t.puddle):dep('skills').puddles(s).find(x=>x.id===t.puddle);
-  const key=meadow||bowl||bambooSpring||isLog(t.puddle)?'water':'W';
+  // 억새숲 웅덩이는 얼지 않은 물이 먼저, 없으면 쌓인 눈을 먹는다(SR-14).
+  const key=meadow?(d&&MeadowPuddles.key(s,d))||'water':bowl||bambooSpring||isLog(t.puddle)?'water':'W';
   const n=d?Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B,d[key])):0;
   if(d){d[key]-=n;p.B+=n;}
   if(!d||d[key]<=eps||p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){
@@ -2489,7 +2490,8 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   }
   if(meadow&&n>0){
    const sip={kind:'drink',water:n,distance:0,rainSip:'drink',sipX:d.x};
-   if((s.worldTick-t.arrivedAt)%4===1)sip.meadowSip=d.id;
+   if(key==='snow')sip.springSnow=true;
+   else if((s.worldTick-t.arrivedAt)%4===1)sip.meadowSip=d.id;
    return sip;
   }
   if(bowl&&n>0)return {kind:'drink',water:n,distance:0,bambooBasin:d.id,sipX:d.x};
@@ -2573,7 +2575,7 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
  if(walk?.puddle){
   const retained=Decor.typeOf(walk.puddle)===Decor.BASIN?walk.layout===s.layoutRevision&&Decor.basin(s,walk.puddle)?.water>eps:
    Bamboo.isSpring(walk.puddle)?!!Bamboo.spring(s):
-   !MeadowPuddles.isId(walk.puddle)||walk.layout===s.layoutRevision&&MeadowPuddles.liquid(s,walk.puddle);
+   !MeadowPuddles.isId(walk.puddle)||walk.layout===s.layoutRevision&&MeadowPuddles.usable(s,walk.puddle);
   if(retained&&(walk.arrivedAt!=null||s.worldTick<=walk.deadline))return true;
   delete p.stroll;delete p.walkPlan;
  }
@@ -2588,7 +2590,7 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
   if(!forced&&Bamboo.inside(p))pools.push(...Decor.basins(s).filter(q=>q.water>=.25&&Decor.distance(p,q)<.95));
  }
  if(!forced&&p.y>=World.SOUTH_STREAM.end-.10)
-  pools.push(...MeadowPuddles.active(s).filter(d=>d.water>=.35&&!MeadowPuddles.frozen(s,d)&&(resident||Space.distance(p,d)<.68)));
+  pools.push(...MeadowPuddles.active(s).filter(d=>MeadowPuddles.offered(s,d)&&(resident||Space.distance(p,d)<.68)));
  const sites=pools.flatMap(d=>{
   const meadow=MeadowPuddles.isId(d.id);
   if(Decor.typeOf(d.id)===Decor.BASIN)return Decor.banks(d).map(point=>({id:d.id,point,bowl:true}));

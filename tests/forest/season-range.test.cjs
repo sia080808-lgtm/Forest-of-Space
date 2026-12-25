@@ -284,6 +284,44 @@ test('SR-AC21 철 거처에 머무는 친구의 산책은 그 땅 안에서 돌�
  a.deepEqual(O.strollTarget(s,p,rng),plain);
 });
 
+test('SR-AC22 억새숲 웅덩이 자리에 쌓인 눈은 겨울 물이다: 살림으로 세고, 친구가 먹고, 녹으면 물이 된다',()=>{
+ const P=MeadowPuddles,s=world({meadow:false}),p=first(s);
+ a.equal(O.areaConditions(s,p).meadow.water,0);
+ // 눈이 쌓이면 그 땅의 물로 센다(얼었든 말랐든).
+ for(const z of s.world.meadowPuddles)z.snow=z.capacity*.5;
+ F.valid(s);
+ a.ok(O.areaConditions(s,p).meadow.water>=1);
+ a.equal(P.key(s,s.world.meadowPuddles[0]),'snow');
+ a.equal(P.offered(s,{...s.world.meadowPuddles[0],snow:P.SNOW.least/2}),0,'조금 남은 눈은 고르지 않는다');
+ // 얼지 않은 물이 있으면 물이 먼저다.
+ a.equal(P.key(s,{...s.world.meadowPuddles[0],water:1}),'water');
+ // 눈이 내리면 쌓이고 원장에 적힌다. 따뜻해지면 녹아 물이 된다(합계는 그대로).
+ const w=world({meadow:false}),cover=()=>0,before=w.ledger.snow;
+ w.climate.T=0;
+ P.step(w,0,1,cover,.3,1);
+ const lying=w.world.meadowPuddles.reduce((n,z)=>n+(z.snow||0),0);
+ a.ok(lying>0);a.ok(Math.abs(w.ledger.snow-before-lying)<1e-9);
+ // 얼음이 낀 동안은 녹지 않고, 풀리면 녹아 물이 된다. 녹는 것은 눈에서 물로 옮기는 것이라 합계가 같다(넘친 몫만 빠진다).
+ w.climate.T=40;
+ P.step(w,0,1,cover,.3,0);
+ a.ok(w.world.meadowPuddles.every(z=>z.water===0));
+ const total=P.total(w),out=w.ledger.outflow,gone=w.ledger.evaporation;
+ P.step(w,0,0,cover,.3,0);
+ a.ok(w.world.meadowPuddles.some(z=>z.water>0));
+ a.ok(Math.abs(total-P.total(w)-(w.ledger.outflow-out)-(w.ledger.evaporation-gone))<1e-9);
+ // 겨울, 물은 없고 눈만 있는 억새숲에서 목마른 친구가 눈을 먹는다.
+ A.run(F,s,'season',3);
+ const q=first(s);
+ for(const z of s.world.meadowPuddles){z.water=0;z.snow=z.capacity*.5;}
+ const pool=s.world.meadowPuddles[2];
+ Object.assign(q,{x:pool.x,y:pool.y+pool.ry+.12,B:15,nutrition:70,energy:80});
+const thirst=q.B;
+ for(let i=0;i<120;i++){Object.assign(s.weather,{kind:'cloud',wind:5,remaining:240,transition:0});s.climate.T=0;F.step(s);}
+ a.ok(s.world.meadowPuddles.some(z=>(z.snow||0)<z.capacity*.5-1e-6),'눈이 줄었다');
+ a.ok(q.B>thirst+5,'눈을 먹어 수분이 올랐다 '+q.B);
+ F.valid(s);
+});
+
 test('SR-AC16 잘못된 철 거처 기록은 거절한다',()=>{
  const s=world(),ok={v:3,norm:0,wish:'north',since:0,to:'lower',from:'forest',dir:'north',at:0};
  const set=row=>{const x=F.clone(s);x.individuals[0].seasonLean=row;return x;};

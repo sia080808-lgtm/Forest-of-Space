@@ -468,7 +468,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const evaporation=take(p,Math.min(p.S+p.W,(Obj.kindOf(p.id)==='moss'?(.05+.1*light(s,p)/100+.1*w.wind/100):(.2+.6*light(s,p)/100+.4*w.wind/100))/60));s.ledger.evaporation+=evaporation;
  }
  AfterRain.groundStep(s,rainIntensity);
- if(World.areaOpen(s,'meadow'))MeadowPuddles.step(s,rainIntensity,World.streamIce(s),W.rainCover,W.patchRain({exposure:.30},1));
+ if(World.areaOpen(s,'meadow'))MeadowPuddles.step(s,rainIntensity,World.streamIce(s),W.rainCover,W.patchRain({exposure:.30},1),Env.precipitation(s,'snow'));
  for(const [to,amount]of transfers)put(s,to,amount);
  Obj.seasonRangeStep(s);
  const active=rotate(s.individuals.filter(p=>p.active),s.worldTick),requests=[],photoWork=[];
