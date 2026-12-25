@@ -2249,7 +2249,7 @@ function specimen(){
 function studioPanel(){
  const m=sample,H=Heredity,E=Editions;
  const field=(k,label,options)=>'<label>'+label+'<select data-studio="'+k+'">'+Object.entries(options).map(([id,name])=>'<option value="'+id+'" '+(m[k]===id?'selected':'')+'>'+name+'</option>').join('')+'</select></label>';
- return '<div class="studio"><div class="studio-hero"><canvas width="390" height="274" id="studio-pet"></canvas><div><strong id="studio-label"></strong><small id="studio-desc"></small><button class="pill" data-action="studio-pattern">무늬 다시 뽑기</button></div></div>'+
+ return '<div class="studio"><div class="studio-hero"><canvas width="390" height="274" id="studio-pet"></canvas><div><strong id="studio-label"></strong><small id="studio-desc"></small><small id="studio-trouble" hidden></small><button class="pill" data-action="studio-pattern">무늬 다시 뽑기</button></div></div>'+
  '<div class="studio-fields">'+field('species','종',Object.fromEntries(F.SPECIES.map(([id,n])=>[id,n])))+field('age','성장 단계',{young:'어린 친구',adult:'다 자란 친구'})+
  field('body','몸통색',H.BODY_NAMES)+field('leaf','기본 잎색',H.LEAF_NAMES)+
  field('tip','새순',{'':'없음',...H.TIPS})+field('vari','일반 반엽',{'':'없음',speckle:'밝은 반점'})+'</div>'+
@@ -2264,7 +2264,7 @@ function changePattern(){
  sample.blades=Editions.expression(sample.species,sample.species+'|'+sample.seed);
 }
 function mountStudio(panel){
- const canvas=$('studio-pet'),ctx=canvas.getContext('2d'),m=sample;
+ const canvas=$('studio-pet'),ctx=canvas.getContext('2d'),note=$('studio-trouble'),m=sample;
  let pet,changed=true,last=-Infinity;
  function refresh(){
   pet=specimen();changed=true;
@@ -2285,17 +2285,30 @@ function mountStudio(panel){
   m.blades[Number(el.dataset.blade)]=Number(el.value);el.nextElementSibling.textContent=el.value+'%';refresh();
  };
  refresh();
+ function show(art,scale,t){
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,390,274);
+  ctx.translate(192,241);ctx.scale(scale,scale);ctx.translate(-627,-1065.9);
+  window.ForestRig.draw(ctx,art,{species:pet.species,young:pet.young,kind:'idle',phase:t/1000,reduced:!!state.settings.reducedMotion,expression:'neutral',leafState:0,seed:0});
+ }
  function paint(t){
   if(!canvas.isConnected||!adminOpen||!adminOn||adminTab!=='studio'||panel.hidden)return;
-  if(scene.ready&&t-last>65){
-   const small=pet.young ? .75 : 1,scale=small*({neolbi:.165,superbum:.185,maria:.193,dico:.195,duri:.19,madi:.205,bonbon:.25}[pet.species]||.212);
-   if(changed){changed=false;pet.view=window.ForestCoatArt.forPet(scene.assets,pet);}
-   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,390,274);
-   ctx.translate(192,241);ctx.scale(scale,scale);ctx.translate(-627,-1065.9);
-   window.ForestRig.draw(ctx,pet.view,{species:pet.species,young:pet.young,kind:'idle',phase:t/1000,reduced:!!state.settings.reducedMotion,expression:'neutral',leafState:0,seed:0});
-   last=t;
-  }
+  // 1.3.206 (user: "옵션 적용해도 미리보기 안댐"): 다음 장을 먼저 예약한다. 예전에는 한 장이 오류로 끊기면 미리보기가 영영 멈췄다
   requestAnimationFrame(paint);
+  if(scene.ready&&t-last>65){
+   last=t;
+   const small=pet.young ? .75 : 1,scale=small*({neolbi:.165,superbum:.185,maria:.193,dico:.195,duri:.19,madi:.205,bonbon:.25}[pet.species]||.212);
+   let trouble='';
+   try{
+    if(changed){pet.view=window.ForestCoatArt.forPet(scene.assets,pet);changed=false;}
+    show(pet.view,scale,t);
+    trouble=pet.view.coatTrouble||'';
+   }catch(error){
+    // 반쯤 그린 그림과 풀리지 않은 save를 걷어내고, 까닭은 패널에 적어 둔다
+    trouble=String(error?.message||error);
+    canvas.width=390;
+   }
+   if(note.textContent!==trouble){note.textContent=trouble;note.hidden=!trouble;}
+  }
  }
  requestAnimationFrame(paint);
 }

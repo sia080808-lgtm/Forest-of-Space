@@ -1539,6 +1539,17 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  settingsBack();assert.equal(headings(),'설정');
  win.RidleyApp.back();delete win.RidleyNative.wallpaper;delete win.RidleyNative.wallpaperPicker;
  adminPanel('time');const panel=win.document.getElementById('admin-panel');assert.equal(panel.hidden,false);assert.equal(panel.querySelectorAll('.adm-tab').length,11);assert.ok(panel.querySelector('[data-tab-id=studio]'));
+ // 1.3.206: 한 장이 오류로 끊겨도 개체 생성 미리보기는 이어지고, 까닭을 적었다가 지운다
+ {const raf=win.requestAnimationFrame,rig=win.ForestRig;let next=null;win.requestAnimationFrame=f=>{next=f;return 1;};
+  const tick=t=>{const f=next;next=null;assert.ok(f,'미리보기가 멈췄다');f(t);};
+  click('[data-tab-id=studio]');let shown=[];
+  win.ForestRig={...rig,draw(){throw Error('칠하다 멈춤');}};tick(100);
+  assert.equal(win.document.getElementById('studio-trouble').textContent,'칠하다 멈춤');
+  win.ForestRig={...rig,draw:(c,view,opt)=>shown.push([opt.species,opt.young])};
+  const age=panel.querySelector('[data-studio=age]');age.value='young';age.dispatchEvent(new win.Event('change',{bubbles:true}));
+  tick(200);assert.deepEqual(shown.at(-1),['ridley',true]);assert.equal(win.document.getElementById('studio-trouble').hidden,true);
+  age.value='adult';age.dispatchEvent(new win.Event('change',{bubbles:true}));tick(300);assert.equal(shown.at(-1)[1],false);
+  win.ForestRig=rig;win.requestAnimationFrame=raf;click('[data-tab-id=time]');console.log('PASS: specimen preview survives a failed frame and keeps following the options');}
  const t0=getState().worldTick,run=args=>{const b=[...panel.querySelectorAll('[data-action="admin-run"]')].find(x=>x.dataset.args===JSON.stringify(args));assert.ok(b,'button '+args);b.click();};
  run(['time','night']);assert.ok(getState().worldTick>t0);assert.equal(((saved.worldTick%1200)+1200)%1200,1000);
  click('[data-tab-id="weather"]');run(['weather','rain']);assert.equal(getState().weather.kind==='rain'||getState().weather.kind==='snow',true);
