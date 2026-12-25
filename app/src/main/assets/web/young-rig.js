@@ -130,26 +130,45 @@ function face(c,m,e,closed,look,ink){
  }
  c.restore();
 }
-const HOOD={pivot:[60,225],turn:-.09,long:1.6,high:1.14,home:[326,216],radius:50};
+const HOOD={pivot:[60,225],turn:-.09,reach:1.6,grow:1.14,root:[70,150],stretch:[190,262],end:376,home:[326,216],radius:50,cuts:10};
 // Elephan's umbrella. The front leaf is the painted leaf, roll and all: nothing unrolls. It opens as the adult's does,
-// the whole blade swinging up from its root and reaching out over the friend, and comes home the same way. The blade
-// keeps its painted curve (it only gets longer along its length); the roll keeps its round shape and rides on the
-// blade's end, under the same transform. ctx is in tile pixels.
+// the whole blade swinging up a little from its root and reaching out over the friend, and comes home the same way.
+// Only the middle of the blade gets longer. Its root, and its end with the roll, just grow a little the same in both
+// directions, so the roll stays round and the root stays on the head; the stretch eases in and out between them, so
+// the blade's curve has no kink.
+// ctx is in tile pixels.
+function hoodMap(e){
+ const [px]=HOOD.pivot,[r0,r1]=HOOD.root,[a,b]=HOOD.stretch,g=1+(HOOD.grow-1)*e,want=(HOOD.end-px)*(1+(HOOD.reach-1)*e);
+ const mid=(want-g*(r0-px)-g*(r1-r0)/2-g*(b-a)/2-g*(HOOD.end-b))/((r1-r0)/2+(a-r1)+(b-a)/2),n=HOOD.cuts,cuts=[];
+ // pieces: [from,to,scale,start] along the blade; start is where `from` lands, measured from the pivot
+ let at=(r0-px)*g;
+ cuts.push([-1e4,r0,g,at-(r0+1e4)*g]);
+ const ramp=(x0,x1,s0,s1)=>{for(let i=0;i<n;i++){const u=x0+(x1-x0)*i/n,v=x0+(x1-x0)*(i+1)/n,sc=s0+(s1-s0)*ease((i+.5)/n);cuts.push([u,v,sc,at]);at+=(v-u)*sc;}};
+ ramp(r0,r1,g,mid);cuts.push([r1,a,mid,at]);at+=(a-r1)*mid;ramp(a,b,mid,g);
+ cuts.push([b,1e4,g,at]);
+ return {g,cuts};
+}
 function hoodAt(e,[x,y]){
- const [px,py]=HOOD.pivot,a=HOOD.turn*e,sx=1+(HOOD.long-1)*e,sy=1+(HOOD.high-1)*e,X=(x-px)*sx,Y=(y-py)*sy,c=Math.cos(a),n=Math.sin(a);
+ const [px,py]=HOOD.pivot,{g,cuts}=hoodMap(e),a=HOOD.turn*e,cut=cuts.find(q=>x<q[1])||cuts[cuts.length-1];
+ const X=cut[3]+(x-cut[0])*cut[2],Y=(y-py)*g,c=Math.cos(a),n=Math.sin(a);
  return [px+X*c-Y*n,py+X*n+Y*c];
 }
 function hood(c,bud,o){
  if(bud.sheet){const own={};for(const k in o)if(o[k]!==undefined)own[k]=o[k];o={...bud,...own};}
  const m=model('neolbi'),sheet=bud.sheet||bud,state=o.leafState||0,n=m.n,snow=o.snow||0;
- const open=clamp(o.open),e=ease(open),[px,py]=HOOD.pivot,roll=1+(HOOD.high-1)*e,[hx,hy]=hoodAt(e,HOOD.home);
- // roll and blade are one leaf: one transform, so they never part at the join
- c.save();c.translate(px,py);c.rotate(HOOD.turn*e);c.scale(1+(HOOD.long-1)*e,1+(HOOD.high-1)*e);c.translate(-px,-py);
- Leaf.draw(c,part(sheet,n,m.index.curl),'bud:neolbi:curl',state&~Leaf.TORN,0,0,n,n,snow);
- Leaf.draw(c,part(sheet,n,m.index.front),'bud:neolbi:front',state,0,0,n,n,snow);c.restore();
+ const open=clamp(o.open),e=ease(open),[px,py]=HOOD.pivot,{g,cuts}=hoodMap(e),[hx,hy]=hoodAt(e,HOOD.home);
+ c.save();c.translate(px,py);c.rotate(HOOD.turn*e);
+ const piece=(q,draw)=>{c.save();c.transform(q[2],0,0,g,q[3]-q[0]*q[2],-py*g);draw();c.restore();};
+ // the roll, whole, with the leaf's end
+ piece(cuts[cuts.length-1],()=>Leaf.draw(c,part(sheet,n,m.index.curl),'bud:neolbi:curl',state&~Leaf.TORN,0,0,n,n,snow));
+ const blade=part(sheet,n,m.index.front);
+ if(e<.002)piece(cuts[cuts.length-1],()=>Leaf.draw(c,blade,'bud:neolbi:front',state,0,0,n,n,snow));
+ else for(let i=0;i<cuts.length;i++){const q=cuts[i],x0=Math.max(-n,q[0]),x1=Math.min(2*n,q[1]);
+  piece(q,()=>{c.beginPath();c.rect(x0-(i?.6/q[2]:0),-n,x1-x0+(i?.6/q[2]:0)+.6/q[2],n*3);c.clip();Leaf.draw(c,blade,'bud:neolbi:front',state,0,0,n,n,snow);});}
+ c.restore();
  if(o.rain&&open>.15){
   // rain runs off the lowest point, the roll at the end of the leaf
-  const t=o.reduced?0:((o.time||0)*.97)%1,r=HOOD.radius*roll;
+  const t=o.reduced?0:((o.time||0)*.97)%1,r=HOOD.radius*g;
   c.save();c.fillStyle='#a3d4d2';c.globalAlpha*=.83*(1-t);
   c.beginPath();c.ellipse(hx+r*.2,hy+r+t*26,1.7,2.5,0,0,7);c.fill();c.restore();
  }
