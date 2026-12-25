@@ -144,3 +144,49 @@ test('tree observation doubles the eligibility threshold once and does not turn 
  }
  a.ok(tally[0]>140&&tally[0]<335&&tally[1]>tally[0]*1.6&&tally[1]<640,tally.join());
 });
+async function coatAssets(...names){
+ const assets={};
+ for(const k of names)assets[k]=await loadImage(web+R.files[k]);
+ return assets;
+}
+const pixels=im=>im.getContext('2d').getImageData(0,0,im.width,im.height).data;
+function goldCount(im){
+ const d=pixels(im);let n=0;
+ for(let i=0;i<d.length;i+=4)if(d[i+3]>200&&d[i]>140&&d[i]-d[i+2]>49)n++;
+ return n;
+}
+const artPet=(species,blades)=>({id:'watercolour',species,visualStage:3,birthEdition:'geum',blades,
+ coat:{body:'mid',bodyGene:'mid',leaf:[H.native(species),'grass']}});
+test('partial ink follows the selected blade, respects its area and reuses the baked cutout',async()=>{
+ const assets=await coatAssets('rigLeaves');
+ const p=artPet('ridley',[0,58,0]),part=A.forPet(assets,p).rigLeaves;
+ a.equal(A.forPet(assets,{...p,blades:p.blades.slice()}).rigLeaves,part);
+ const full=A.forPet(assets,{...p,blades:[0,100,0]}).rigLeaves;
+ const c=createCanvas(part.width,part.height);
+ c.getContext('2d').drawImage(assets.rigLeaves,0,0,c.width,c.height);
+ const d=pixels(part),all=pixels(full),src=pixels(c);
+ let n=0,area=0;
+ for(let i=0;i<d.length;i+=4){
+  if(d[i+3]!==src[i+3])a.fail('source alpha changed');
+  if(src[i+3]<190)continue;
+  const delta=src[i+1]-all[i+1];
+  if(delta>55){area++;if(src[i+1]-d[i+1]>.5*delta)n++;}
+  else if(!delta&&Math.abs(d[i+1]-src[i+1])>4&&all[i]===src[i])a.fail('tint leaked');
+ }
+ a.ok(area>1000&&Math.abs(n/area-.58)<.04,n+'/'+area);
+ a.ok(goldCount(part)>40);
+ a.deepEqual(pixels(A.forPet({...assets},p).rigLeaves),d);
+});
+test('gold vein persists through 21 canopy poses, tucked leaves and independent fronds',async()=>{
+ const assets=await coatAssets('neolbiCanopy','neolbiRainCanopy','madiTucked','madiBackSeat','willinckiiCurl','ellisiiFrondLeft','ellisiiFrondRight');
+ const view=A.forPet(assets,artPet('neolbi',[0,100]));
+ for(const im of [assets.neolbiCanopy,assets.neolbiRainCanopy])for(let i=0;i<=20;i++){
+  const r=[i%7*670,Math.floor(i/7)*450,670,450],tile=view.coatCanopy(im,i,r);
+  a.equal(view.coatCanopy(im,i,r),tile);
+  a.ok(goldCount(tile)>30,'canopy '+i);
+ }
+ for(const [species,names] of [['madi',['madiTucked','madiBackSeat']],['duri',['willinckiiCurl']],['bonbon',['ellisiiFrondLeft','ellisiiFrondRight']]]){
+  const aSet=A.forPet(assets,artPet(species,E.parts[species].map(()=>100)));
+  for(const k of names)a.ok(goldCount(aSet[k])>8,k);
+ }
+});

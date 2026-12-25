@@ -189,6 +189,170 @@ function reach(name,slot,u,v,x,y){
  if(name==='madiLeaf')return 1-Math.abs(u-.5)*2;
  return v;
 }
+// Botanical coordinates. Each line follows a vein from the base to the tip
+// in the 360 x 330 guide above. Additional lines are forks of that vein.
+// Keep one guide for a joined frond and its independently moving cutouts.
+const ribs={
+ rigLeaves:[
+  [[149,132,143,96,136,55],[145,108,125,85,82,84],[144,105,162,82,196,67]],
+  [[223,104,198,136,141,156,99,184,81,221],[177,143,155,137,128,144],[142,156,136,169,116,175],[202,127,197,152,164,165],[118,171,111,164,96,170],[103,184,100,194,92,205]],
+  [[221,99,239,91,256,96,283,118],[254,95,264,107,265,121]]],
+ ellisiiFronds:[[[196,131,174,79,135,62,91,68]],[[205,136,240,97,291,87,328,95]]],
+ ellisiiLeaf:[,,[[241,136,171,129,98,149,44,180,22,226]]],
+ neolbiFront:[,[[314,166,247,109,185,125,113,175,59,199]]],
+ neolbiRear:[[[176,253,202,164,197,92,206,37],[203,133,128,99,31,141]]],
+ species_bosong:[[[164,194,147,163,92,131,30,97],[115,145,105,117,111,98]],
+  [[185,181,169,117,224,68,331,23],[193,89,194,54,233,19]],
+  [[168,161,230,175,200,205,90,244,31,310]]],
+ species_jureong:[[[121,46,89,82,60,186,25,269],[104,60,98,172,69,301]],
+  [[111,38,170,33,198,110,222,199,274,231,288,271]],[[114,134,172,146,288,150,323,248,345,284]]],
+ willinckiiCurl:[[[277,229,265,251,282,297],[275,228,305,243,319,269]]],
+ willinckiiBack:[[[169,159,101,193,87,267]],[[179,154,189,187,155,226,184,265]],[[207,169,247,197,269,274]]],
+ madiTucked:[[[217,81,233,55,262,37],[218,85,209,78,121,105]],[[154,158,227,190,302,270],[155,159,75,174,33,260]]],
+ madiBackSeat:[[[96,57,92,25,74,21],[99,59,138,53,193,87]],[[155,160,264,169,338,252],[155,159,75,174,33,240]]],
+ willinckiiFronds:[[[157,40,96,92,42,147],[126,63,102,154,45,216],[113,146,111,213,62,275]],
+  [[181,39,211,76,170,112,111,133]],[[206,35,261,92,262,135,287,188,253,254]]],
+ superbum_crown:[[[180,153,133,108,91,35],[158,136,96,131,21,127],[180,153,221,95,258,36],[201,126,283,87,301,68],[203,139,263,137,330,129]]],
+ 'superbum_skirt-left':[ ,[[117,188,82,222,32,279],[109,203,108,252,112,291]]],
+ 'superbum_skirt-right':[,,[[250,193,282,224,310,300],[259,202,253,236,238,270]]],
+ maria:[[[193,130,152,74,101,56]],[[194,127,224,73,266,41]],[[191,128,146,169,88,206,43,292]],[[195,125,236,166,284,213,306,282]]],
+ dico:[[[143,191,129,143,132,94,124,62,142,25],[130,155,116,136,97,127],[128,86,112,69,94,64]],[[203,193,202,156,237,103,277,63]],[[173,196,105,205,16,258],[174,196,270,201,341,254]]],
+ dicoYoung:[[[166,175,170,93,227,26]],,[[151,179,106,186,61,211],[151,178,248,192,321,231]]],
+ madiLeaf:[,[[150,44,215,89,247,181,288,284],[177,51,128,89,86,133,43,270]]],
+ madiCore:[[[198,66,239,45,265,20],[222,54,254,47,303,42],[215,58,165,74,89,121],[215,58,245,90,293,128]]]
+};
+// A low resolution vector field carries length along the midrib and distance
+// across it. Cache by anatomy, independent of individual colour and seed.
+const anatomy=new Map(),cols=121,rows=111;
+function anatomyFor(name,slot){
+ const key=name.replace(/^ellisiiFrond.*/,'ellisiiFronds').replace(/superbum_(wet|dry)_/,'superbum_');
+ const lines=ribs[key]?.[slot];if(!lines)return null;
+ const tag=key+slot;
+ if(anatomy.has(tag))return anatomy.get(tag);
+ const length=new Float32Array(cols*rows),side=new Float32Array(cols*rows);
+ const c=canvas(720,660).getContext('2d');c.scale(2,2);
+ c.lineCap='round';c.lineJoin='round';c.strokeStyle='#fff';
+ const weights=new Float32Array(cols*rows),root=lines[0];
+ for(const [index,points] of lines.entries()){
+  const seg=[];
+  let total=0;
+  for(let i=2;i<points.length;i+=2){
+   const x=points[i-2],y=points[i-1],dx=points[i]-x,dy=points[i+1]-y,len=Math.hypot(dx,dy);
+   seg.push({x,y,dx:dx/len,dy:dy/len,len,start:total});total+=len;
+  }
+  // Only primary and basal forks influence the wash. Short side veins
+  // carry gilding but shouldn't create a second front of colour.
+  if(!index||Math.hypot(points[0]-root[0],points[1]-root[1])<40&&total>64){
+   for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+    let t=0,s=0,w=0;
+    for(const p of seg){
+     const x=i*3-p.x,y=j*3-p.y,q=x*p.dx+y*p.dy,d=y*p.dx-x*p.dy;
+     const overshoot=q-clamp(q/p.len)*p.len;
+     const weight=1/(120+d*d+overshoot*overshoot)**2;
+     w+=weight;s+=d*weight;t+=(p.start+q-.65*overshoot)*weight;
+    }
+    const a=j*cols+i;
+    weights[a]+=w;
+    length[a]=mix(length[a],t/w/total,w/weights[a]);
+    side[a]=mix(side[a],s/w/55,w/weights[a]);
+   }
+  }
+  function point(f){
+   const q=f*arcs.length,t=q%1,r=1-t;
+   const [x,y,a,b,u,v]=arcs[Math.floor(q)];
+   const dx=(a-x)*r+(u-a)*t,dy=(b-y)*r+(v-b)*t,len=Math.hypot(dx,dy)||1;
+   return [x*r*r+2*a*t*r+u*t*t,y*r*r+2*b*t*r+v*t*t,dx/len,dy/len];
+  }
+  function stroke(x,y,a,b,u,v,width,alpha){
+   c.globalAlpha=alpha;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(a,b,u,v);c.stroke();
+  }
+  // Midpoints on the very same quadratic arcs are used for side veins.
+  const arcs=[];
+  let x=points[0],y=points[1];
+  for(let i=2;i<points.length;i+=2){
+   const a=points[i],b=points[i+1],u=i+2<points.length?(a+points[i+2])/2:a,v=i+2<points.length?(b+points[i+3])/2:b;
+   arcs.push([x,y,a,b,u,v]);
+   stroke(x,y,a,b,u,v,(index?1.95:2.65)*(1-.54*i/points.length),.96);x=u;y=v;
+  }
+  // Tight turns on Ridley's lobes get shorter hand-placed branches.
+  if(key==='rigLeaves'){
+   if(!index){
+    const shoots=[
+     [[.56,136,82,122,76],[.37,148,94,152,89]],
+     [[.18,200,113,193,116],[.56,129,159,121,163]],
+     [[.46,254,91,260,90]]
+    ];
+    for(const [f,a,b,u,v] of shoots[slot]){
+     const [x,y]=point(f);stroke(x,y,a,b,u,v,1.05,.90);
+    }
+   }else if(slot===0){
+    const [x,y]=point(.57);
+    if(index===1)stroke(x,y,101,85,98,91,1.1,.9);
+    else stroke(x,y,175,78,184,82,1.1,.9);
+   }
+   continue;
+  }
+  const pairs=Math.max(1,Math.round(total/(index?45:37)));
+  for(let j=1;j<=pairs;j++){
+   const t=(j-.35)/(pairs+1),[x,y,dx,dy]=point(t),sign=j%2?1:-1;
+   const l=Math.min(31,total*.26)*(1-.36*t),ax=dx*l,ay=dy*l,bx=-ay*sign,by=ax*sign;
+   stroke(x,y,x+ax*.25+bx*.81,y+ay*.25+by*.81,x+ax+bx,y+ay+by,1.1,.84);
+   stroke(x+ax*.375+bx*.655,y+ay*.375+by*.655,x+ax*.52+bx,y+ay*.52+by,x+ax*.62+bx*1.33,y+ay*.62+by*1.33,.68,.72);
+  }
+ }
+ // Only keep the cropped alpha of the strokes, not a full RGBA layer.
+ let left=720,top=660,right=0,bottom=0;
+ for(const line of lines)for(let i=0;i<line.length;i+=2){
+  left=Math.min(left,line[i]*2);top=Math.min(top,line[i+1]*2);
+  right=Math.max(right,line[i]*2);bottom=Math.max(bottom,line[i+1]*2);
+ }
+ left=Math.max(0,left-96);top=Math.max(0,top-96);
+ const width=Math.min(720,right+96)-left,height=Math.min(660,bottom+96)-top;
+ const rgba=c.getImageData(left,top,width,height).data,vein=new Uint8Array(width*height);
+ for(let i=0;i<vein.length;i++)vein[i]=rgba[4*i+3];
+ const value={length,side,vein,left,top,width,height};anatomy.set(tag,value);return value;
+}
+function sample(a,x,y){
+ const u=x*119.999,v=y*109.999,i=u|0,j=v|0,n=j*cols+i;
+ return mix(mix(a[n],a[n+1],u-i),mix(a[n+cols],a[n+cols+1],u-i),v-j);
+}
+// Transparent washes from shadow to paper. The original illustration supplies
+// the folds, and the same granulation is used for every edition.
+const washes={
+ geum:['10181e','22292a','4a5148','edc370'],
+ blossom:['a64559','e6818b','fff2d8','fff2dc'],
+ ripple:['215959','58ac99','d2edcd','e6ffed'],
+ maple:['913f2c','d87d3b','ffd48b','f9d68c'],
+ frost:['526d83','8bb4c6','f2f6e9','fcfff7'],
+ ruby:['671f40','b9435a','ffc4a0','ffc297'],
+ galaxy:['151f35','353e6c','b49bd1','ffe7af'],
+ aurora:['465e87','78c7b8','f1bbc9','fff8da'],
+ bi:['253338','71807a','fdf4db','faf4dc']
+};
+for(const k of Object.keys(washes))washes[k]=washes[k].map(rgb);
+function grain(x,y){
+ let n=Math.imul(x,374761393)+Math.imul(y,668265263);
+ n=Math.imul(n^(n>>>13),1274126177);
+ return ((n^(n>>>16))>>>0)/4294967296;
+}
+function noise(x,y){
+ const i=Math.floor(x),j=Math.floor(y),a=smooth(x-i),b=smooth(y-j);
+ return mix(mix(grain(i,j),grain(i+1,j),a),mix(grain(i,j+1),grain(i+1,j+1),a),b)-.5;
+}
+// Distance to the actual edge in source pixels. Frost deposits on the lip
+// of the leaf, never over the transparent corners of the source image.
+function margin(d,w,h,left,top,right,bottom){
+ const a=new Uint8Array(w*h);
+ for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+  const i=y*w+x;
+  if(d[4*i+3]>120)a[i]=1+Math.min(80,x===left?0:a[i-1],y===top?0:a[i-w]);
+ }
+ for(let y=bottom-1;y>=top;y--)for(let x=right-1;x>=left;x--){
+  const i=y*w+x;
+  a[i]=Math.min(a[i],1+(x+1===right?0:a[i+1]),1+(y+1===bottom?0:a[i+w]));
+ }
+ return a;
+}
 function bake(src,name,role,paint,tile){
  const {species:sp,skin,eye,tones,tip,spots}=paint;
  const half=name==='rigLeaves'||name==='rigBody'||name==='rigFace';
@@ -220,15 +384,73 @@ function bake(src,name,role,paint,tile){
  const invW=1/Math.max(1,right-left),invH=1/Math.max(1,bottom-top);
  const mask=paint.blades&&boundary(name);
  const light=leafCenter[sp],shade=skinCenter[sp];
- const pigment=paint.edition&&(leafOnly||mixed||core||atlas)?field(paint.sheet,paint.edition):null;
- const fallback=paint.edition&&!pigment?rgb(E.catalog[paint.edition][1]):null;
+ const style=paint.edition,wash=washes[style];
+ const pigment=!wash&&paint.edition&&(leafOnly||mixed||core||atlas)?field(paint.sheet,paint.edition):null;
+ const fallback=!wash&&paint.edition&&!pigment?rgb(E.catalog[paint.edition][1]):null;
  const white=paint.edition==='yeobaek',edge=Math.max(1,Math.round(Math.min(w,h)*.005));
+ // The rain/sun canopy grows to the right over 21 poses. Unstretch
+ // that tile into the closed front guide to keep veins on the same blade.
+ const hood=name==='hood',open=hood?(tile[1]/450*7+tile[0]/670)/20:0;
+ const guides=paint.blades&&(leafOnly||mixed||core||atlas)?
+  paint.blades.map((v,i)=>v&&(wash||v<100)&&anatomyFor(hood?'neolbiFront':name,i)):null;
+ const ice=style==='frost'&&guides?
+  margin(d,w,h,atlas?left:x0,atlas?top:y0,atlas?right:endX,atlas?bottom:endY):null;
+ const span=Math.min(right-left,bottom-top);
  const seal=white&&sealTargets.has(name)?new Uint8Array(w*h):null;
  // Quantile of painted area, per physical blade. A thin stalk must not
  // consume the whole slider. Measure on a 2px grid at bake time only.
- function distance(slot,x,y,u,v){
-  const a=paint.phase+slot*1.7;
-  return reach(name,slot,u,v,x/w,y/h)-.062*Math.sin(12*u+5*v+a)-.026*Math.sin(46*v-23*u+a)-.014*Math.sin((x+y*3)*.42);
+ // Different growth along each midrib. The histogram and final pass
+ // share a field, keeping the requested area for each pattern.
+ let along,across,vein,cloud,fibre,grit,accent;
+ function distance(slot,x,y,u,v,detail=false){
+  const guide=guides[slot],a=paint.phase+slot*1.7;
+  let gx=clamp(atlas||back?u:x/w),gy=clamp(atlas||back?v:y/h);
+  if(hood){
+   gx=clamp((.092+(gx-.092)/(1+.413*open))*335/255);
+   gy=clamp((gy+open*(.098*Math.sin(Math.PI*gx)-.047*gx))*225/208);
+  }
+  along=guide?sample(guide.length,gx,gy):1-reach(name,slot,u,v,gx,gy);
+  across=guide?sample(guide.side,gx,gy):2*(u-.5);
+  if(guide){
+   const px=gx*718-guide.left,py=gy*658-guide.top,r=guide.vein,row=guide.width;
+   const i=px|0,j=py|0,n=j*row+i;
+   vein=px<0||py<0||i>=row-1||j>=guide.height-1?0:
+    mix(mix(r[n],r[n+1],px-i),mix(r[n+row],r[n+row+1],px-i),py-j)/255;
+  }else{
+   // Small rear-facing atlas cutouts share a fan of veins.
+   const mid=back?(.5-u)*E.parts[sp].length+(E.parts[sp].length-1)*.5-slot:across;
+   vein=smooth(1-Math.abs(mid*(1.25-v)+.08*Math.sin(7*v))/.058);
+  }
+  const tx=gx*360,ty=gy*330;
+  // Highlights are broken into seeded flurries. Size is measured in
+  // the original guide so zoom and frame swaps never move a fleck.
+  accent=0;
+  if(detail&&(style==='blossom'||style==='geum'||style==='galaxy'||style==='ruby')){
+   const px=tx/19+a,py=ty/17+a*.33,i=px|0,j=py|0;
+   const h=grain(i,j);
+   if(h>(style==='galaxy'?.84:.52)){
+    const dx=px-i-.22-.56*grain(j,i+37),dy=py-j-.22-.56*grain(i+21,j);
+    const m=dx*dx+dy*dy;
+    if(style==='blossom'){
+     const rot=(h-.75)*4,u=dx+dy*rot,v=dy-dx*rot;
+     accent=.94*smooth(1-(u*u*50+v*v*13)/(1+rot*rot));
+    }else if(style==='galaxy'){
+     accent=(.35+4*(h-.84))*(.34*smooth(1-m*15)+smooth(1-m*220)+.89*smooth(1-10*Math.sqrt(Math.abs(dx*dy))-m*12));
+    }else accent=smooth(1-m*(h>.87?65:205));
+   }
+  }
+  cloud=noise(tx*.04+a,ty*.04-a);
+  fibre=noise(4*along+a,13*across+.52*cloud);
+  grit=noise(tx*.32,ty*.32+a);
+  const side=Math.min(1,Math.max(-1,across)),tilt=Math.sin(a*3.3);
+  const front=(1-along)*.61+.21+side*(tilt<0?-.25:.25)+.12*Math.sin(6*along+a+side*2);
+  const mode=Math.cos(a);
+  let flow=front; // sector from the tip
+  if(mode<-.66)flow=.56-.28*Math.abs(side)+.16*Math.sin(4*along+side*2+a)-.31*(along-.5); // margin
+  else if(mode<-.26)flow=.12+.66*Math.abs(side)+.15*(1-along); // centre
+  else if(mode<.02)flow=.44+.14*Math.cos(11*across+1.4*along+cloud)+.25*(1-along)+.13*side; // streaks
+  else if(mode<.22)flow=.44+.44*cloud+.24*(1-along)-.18*fibre; // islands
+  return flow-.175*fibre-.12*cloud-.065*grit-.036*vein;
  }
  const limits=paint.blades?.map(n=>n*.01);
  if(limits?.some(v=>v>0&&v<1)&&(leafOnly||mixed||core||atlas)){
@@ -240,12 +462,12 @@ function bake(src,name,role,paint,tile){
    if(mixed&&d[i+1]-d[i+2]<35&&!(feather&&!back&&y<(paint.young?193:286)||name==='maria'&&y<263))continue;
    const u=(x-left)*invW,v=(y-top)*invH,slot=blade(sp,name,x/w,y/h,u,v,back,mask);
    if(!limits[slot]||limits[slot]===1)continue;
-   hist[slot][Math.round(clamp((distance(slot,x,y,u,v)+.125)*.8)*639)]++;totals[slot]++;
+   hist[slot][Math.round(clamp((distance(slot,x,y,u,v)+.55)/2.1)*639)]++;totals[slot]++;
   }
   for(let i=0;i<limits.length;i++)if(totals[i]){
    let n=0,j=0;
    while(j<639&&(n+=hist[i][j])<totals[i]*limits[i])j++;
-   limits[i]=j/639*1.25-.125;
+   limits[i]=j/639*2.1-.55;
   }
  }
  const rim=(x,y,i)=>x<edge||y<edge||x>=w-edge||y>=h-edge||
@@ -275,11 +497,59 @@ function bake(src,name,role,paint,tile){
   const l=.31*r+.50*g+.19*b;
   const bright=l-light,t=bright<0?Math.max(-.24,1+bright/49):Math.min(1.14,bright/35);
   const u=(x-left)*invW,v=(y-top)*invH;
-  let strength=0;
-  if(leaf&&paint.blades){
+  let strength=0,pool=0;
+  if(leaf&&guides){
    const slot=blade(sp,name,x/w,y/h,u,v,back,mask),amount=paint.blades[slot];
-   if(amount===100)strength=1;
-   else if(amount)strength=smooth(.5+(limits[slot]-distance(slot,x,y,u,v))/.045);
+   if(amount===100&&!wash)strength=1;
+   else if(amount){
+    const delta=limits[slot]-distance(slot,x,y,u,v,true);
+    strength=amount===100?1:.74*smooth(.5+delta/.105)+.26*smooth(.5+delta/.32);
+    if(amount!==100)pool=4*strength*(1-strength);
+   }
+  }
+  let lum=0,glint=0,veil=0;
+  if(wash&&strength){
+   const t=clamp(along),s=Math.abs(across),a=paint.phase;
+   const grainy=grain(x,y)-.5;
+   const mottling=.26*cloud+.13*fibre+.15*grit+.047*grainy;
+   const dust=grain(x>>1,y>>1);
+   const bend=Math.sin(t*5+across*2+a*.45);
+   lum=.38+.30*t+.1*bend+mottling;
+   glint=.28*vein;
+   switch(style){
+    case 'geum':
+     lum=.35+.23*t+.12*bend+mottling*.89;
+     glint=Math.max(vein*(1+.12*grit),accent,dust>.96&&cloud>.06?.63+grit*.6:0);
+     break;
+    case 'blossom':
+     lum=.79-.44*t+.16*bend+1.17*mottling;
+     veil=Math.max(accent,smooth((cloud+.35*grit+.23*fibre-.17)/.27)*.74);
+     break;
+    case 'ripple':
+     lum=.26+.40*t+.18*bend+mottling*.67;
+     glint=.55*vein+.42*smooth((Math.cos(14*across+5*t+cloud*.55)-.80)/.20)*(.63+cloud);
+     break;
+    case 'galaxy':{
+     const nebula=smooth(1-Math.abs(across*1.08+.28*bend+.29*cloud));
+     lum=.16+.49*nebula+.08*t+mottling;
+     glint=Math.max(.10*vein,accent*(.69+.39*nebula),dust>.989&&nebula>.18?.7+grit*.47:grainy>.455?.32:0);
+     break;
+    }
+    case 'frost':{
+     const frost=smooth(1-ice[y*w+x]/Math.max(3,span*.175)+cloud*.53);
+     lum=.25+.26*t+.14*s+.41*frost+mottling*.75;
+     glint=Math.max(.66*vein,dust>.96&&cloud>0?.66:0);
+     break;
+    }
+    case 'maple':lum=.75-.48*t+.15*bend+mottling;glint=.52*vein;break;
+    case 'ruby':lum=.61-.31*t+.2*bend+mottling;glint=Math.max(.59*vein,accent,dust>.977&&cloud>.05?.74:0);break;
+    case 'aurora':lum=.53+.40*Math.sin(4*t+across*2.3+a)+mottling*.52;break;
+    case 'bi':
+     lum=.1+.95*t+.15*bend+1.3*mottling;
+     if(dust>.966&&cloud>.06)lum*=.09;
+     break;
+   }
+   lum=clamp(lum);
   }
   if(seal&&leaf>.95&&strength>.95&&d[i+3]>240)seal[i/4]=1;
   const tex=leaf&&pigment?4*(Math.round(clamp(v*.94+paint.offset)*383)*384+Math.round(clamp(u*.94+.06-paint.offset)*383)):0;
@@ -291,11 +561,16 @@ function bake(src,name,role,paint,tile){
    let dye=old;
    if(leaf){
     if(tones)dye=bright<0?mix(tones[0][k],tones[1][k],t):mix(tones[1][k],tones[2][k],t);
-
-
-
     if(flush)dye=mix(dye,tip[k]+.48*bright,flush*.96);
-    if(strength&&pigment)dye=mix(dye,pigment[tex+k]+(l-(sp==='ridley'?187:light))*(white?.54:.79),strength);
+    if(strength&&wash){
+     const base=lum<.5?mix(wash[0][k],wash[1][k],lum*2):mix(wash[1][k],wash[2][k],lum*2-1);
+     const fold=l-(sp==='ridley'?187:light);
+     const paper=mix(base,wash[2][k],veil)+fold*(style==='geum'?.42:.84);
+     const color=mix(paper,wash[3][k]+grit*24,clamp(glint));
+     dye=mix(dye,color,strength);
+     if(pool)dye=mix(dye,wash[2][k]+fold*.4,pool*(style==='geum'?.14:.28));
+    }
+    else if(strength&&pigment)dye=mix(dye,pigment[tex+k]+(l-(sp==='ridley'?187:light))*(white?.54:.79),strength);
     else if(strength&&fallback)dye=mix(dye,fallback[k]+bright*.7,strength);
     if(strength&&blot)dye=mix(dye,[255,248,218][k]+.36*bright,blot*strength);
    }
