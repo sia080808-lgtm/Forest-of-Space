@@ -90,10 +90,11 @@ function drawMaria(c,image,{ink,kind,phase,reduced,expression,cover,sit,droop,sn
   c.clip();paintLeaf(0,top,656,600-top);c.restore();
  };
  if(leafTilt){
-  // Keep the textured face in place. The upper layer bends around this seam.
+  // The shear is zero at the join. Overlap by two source pixels so
+  // fractional walking scales cannot expose a line of background.
   const bend=leafTilt*.48;
   c.save();c.transform(1,0,-bend,1,bend*join,0);
-  paintLeaf(0,0,656,join);mariaSnowCap(c,leaf,image,snow,join);c.restore();
+  paintLeaf(0,0,656,join+2);mariaSnowCap(c,leaf,image,snow,join);c.restore();
   lowerLeaves(join);
  }else {lowerLeaves(0);mariaSnowCap(c,leaf,image,snow,join);}
  sporeSprout?.(c,{x:355.4+(leafTilt||0)*.48*(join-223.1),y:223.1,scale:k});

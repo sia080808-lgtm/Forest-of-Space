@@ -106,8 +106,123 @@ function stamp(ctx,mask,w,h,left,top,right,bottom){
 // when the animated rig swaps the joined image for two separate fronds.
 // Trace overlapping edges in the 360 x 330 art guide. Render a lookup
 // once per source, outside the animation loop. No rectangular slices.
+// Flattened poses need two outlines: which blade is on top, and where
+// the body shows through. Coordinates are local to each original image
+// (160px for shelf tiles). Slot 0 is the unpainted background of the map.
+const silhouettes={
+ madiTucked:{
+  blades:[null,'M0 103 L44 107 C59 99 68 90 89 88 C110 79 121 82 136 84 C160 82 169 86 191 96 C209 106 227 104 240 110 L288 104 V204 H0Z'],
+  body:'M73 174 C88 151 103 146 116 146 C136 146 147 154 157 175 L157 200 H73Z'
+ },
+ madiBackSeat:{
+  blades:[null,'M0 181 C26 162 47 183 88 144 C110 124 152 108 179 112 C233 113 220 124 249 121 Q280 119 296 134 L347 130 V273 H0Z'],
+  body:'M49 233 C83 245 91 240 112 230 C139 217 145 239 183 241 C226 244 222 215 258 229 Q278 239 293 236 V273 H49Z'
+ },
+ dicoYoung:{
+  blades:[null,null,'M0 202 L65 202 C77 192 86 199 99 186 C110 180 116 198 130 196 Q138 196 151 201 L229 224 V380 H0Z'],
+  body:'M0 261 L32 252 Q37 276 63 259 C78 250 79 220 111 219 C152 221 178 251 157 288 C140 321 177 336 184 301 L229 344 V380 H0Z'
+ },
+ dico:{
+  blades:[null,'M179 0 L182 161 C153 210 141 252 181 299 H345 V0Z',
+   'M0 336 L84 303 Q114 290 168 299 Q218 298 251 315 L345 333 V520 H0Z'],
+  body:'M0 450 L39 406 C46 453 88 438 69 404 Q51 371 75 338 C108 356 110 298 170 299 C236 296 294 361 267 402 C229 453 282 444 285 417 L294 421 L294 485 L345 500 V520 H0Z'
+ },
+ maria:{
+  body:'M138 600 L189 519 C215 449 221 403 278 364 C318 335 348 310 354 258 C369 328 475 352 482 402 Q487 431 485 464 L520 492 L547 600Z'
+ },
+ willinckiiBack:{
+  blades:[null,'M78 57 Q73 80 63 85 C62 91 56 93 46 91 C58 96 66 100 73 90 C69 108 45 101 56 115 C60 121 78 118 70 131 L86 144 Q107 136 104 125 C102 115 86 110 95 103 Q115 88 99 62Z',
+   'M99 62 Q115 88 95 103 C86 110 102 115 104 125 Q107 136 86 144 L160 160 V0Z'],
+  body:'M59 132 C63 129 80 132 85 129 L85 134 Q91 138 99 134 L100 149 H56Z'
+ },
+ 'back-ridley':{
+  blades:[null,'M36 117 Q67 121 80 119 L112 119 V160 H36Z',
+   'M80 119 Q84 115 86 108 L113 104 V127 L92 124 Q89 118 80 119Z'],
+  body:'M45 160 L61 149 C63 140 75 137 82 134 Q91 131 89 122 L111 132 V160Z'
+ },
+ 'back-bonbon':{
+  blades:[null,'M85 109 Q84 95 103 86 L126 94 V120Z','M36 100 Q62 99 80 106 Q93 110 109 114 V160 H36Z'],
+  body:'M36 145 L52 140 C58 131 66 135 74 126 Q86 111 95 115 L108 120 V160 H36Z'
+ },
+ 'back-neolbi':{
+  blades:[null,'M0 114 L44 108 C75 104 85 84 119 99 L160 109 V160 H0Z'],
+  body:'M26 160 L43 129 C78 137 99 107 118 123 L133 138 V160Z'
+ },
+ 'back-bosong':{
+  blades:[null,'M75 92 Q74 101 78 113 Q82 117 81 128 H103 V72Z','M51 135 L74 121 Q84 117 82 111 L102 114 V160 H51Z'],
+  body:'M62 160 L67 141 C69 131 85 133 89 124 L104 131 V160Z'
+ },
+ 'back-jureong':{
+  blades:[null,'M59 102 Q76 102 82 127 Q87 143 104 144 Q109 147 109 158 L119 150 Q116 140 108 135 C95 125 106 105 86 94 Q74 92 59 102Z',
+   'M60 126 Q73 115 81 123 Q86 137 100 143 L99 156 H61Z M99 113 Q102 129 110 135 Q118 142 114 157 L146 160 V106Z'],
+  body:'M33 160 L48 155 C63 152 51 132 63 129 L85 129 Q89 142 103 144 L109 157 V160Z'
+ },
+ 'back-superbum':{
+  blades:[null,'M0 103 Q38 106 62 108 L80 130 V160 H0Z','M160 104 Q111 105 99 108 L80 130 V160 H160Z'],
+  body:'M42 160 L55 147 C58 129 42 111 80 97 C122 108 101 133 107 147 L118 160Z'
+ },
+ 'back-maria':{
+  blades:[null,'M80 70 Q81 97 80 121 H153 V70Z','M25 146 L60 120 Q78 115 80 109 L80 160 H25Z','M80 109 Q82 114 100 120 L145 141 V160 H80Z'],
+  body:'M47 160 L59 151 C63 127 74 138 80 123 C84 136 99 132 101 152 L112 160Z'
+ },
+ 'back-dico':{
+  blades:[null,'M70 100 Q83 112 82 122 Q81 132 75 140 H20 V100Z','M25 145 L69 135 Q81 130 93 135 L135 145 V160 H25Z'],
+  body:'M54 160 L67 154 Q68 143 71 146 L80 139 L90 146 Q93 143 94 154 L110 160Z'
+ },
+ 'back-dicoYoung':{
+  blades:[null,null,'M50 147 L72 132 Q80 127 88 132 L107 148 V160 H50Z'],
+  body:'M52 160 L64 152 Q68 151 70 150 Q81 131 90 150 L98 153 V160Z'
+ }
+};
+const cutouts=new Map();
+function cutout(name,paint,back,w,h){
+ const key=back?'back-'+(paint.young?'dicoYoung':paint.species):name;
+ const shape=silhouettes[key];
+ if(!shape)return null;
+ if(cutouts.has(key))return cutouts.get(key);
+ if(back)w=h=160;
+ const ctx=canvas(w,h).getContext('2d');
+ const Path=typeof module==='object'?require('@napi-rs/canvas').Path2D:globalThis.Path2D;
+ const raster=path=>{
+  ctx.clearRect(0,0,w,h);ctx.fill(new Path(path));
+  return ctx.getImageData(0,0,w,h).data;
+ };
+ const skin=raster(shape.body),weight=new Uint8Array(w*h);
+ for(let j=0;j<weight.length;j++)weight[j]=255-skin[4*j+3];
+ const slots=shape.blades&&new Uint8Array(w*h),edges=[];
+ shape.blades?.forEach((path,k)=>{
+  if(!path)return;
+  const data=raster(path);
+  for(let j=0;j<slots.length;j++){
+   const a=data[4*j+3];
+   if(a>=128)slots[j]=k;
+   if(a>0&&a<255)edges.push([j,Math.min(a,255-a)/255]);
+  }
+ });
+ const result={slots,weight,width:w,height:h,edges};
+ cutouts.set(key,result);return result;
+}
+
+// Restore subpixel coverage where two blades meet. Mix only with a
+// differently labelled leaf pixel in this tile, never with skin or sky.
+function softenEdges(outline,d,stride,x0,y0){
+ if(!outline?.edges.length)return;
+ const {width:w,height:h,weight,edges,slots}=outline;
+ for(const [j,amount] of edges){
+  const x=j%w,y=Math.floor(j/w),i=4*((y+y0)*stride+x+x0);
+  if(!x||!y||x===w-1||y===h-1||weight[j]<255||d[i+3]<128)continue;
+  for(const n of [j-w,j+w,j-1,j+1]){
+   if(slots[n]===slots[j]||weight[n]<255)continue;
+   const at=i+4*(Math.floor(n/w)-y)*stride+4*(n%w-x);
+   if(d[at+3]<128)continue;
+   for(let k=0;k<3;k++)d[i+k]=mix(d[i+k],d[at+k],amount);
+   break;
+  }
+ }
+}
+
 const boundaries=new Map();
-const traced=new Set(['rigLeaves','ellisiiFronds','species_bosong','species_jureong','willinckiiFronds','maria','dico']);
+const traced=new Set(['rigLeaves','ellisiiFronds','species_bosong','species_jureong','willinckiiFronds','maria']);
 function boundary(name){
  if(!traced.has(name))return null;
  if(boundaries.has(name))return boundaries.get(name);
@@ -122,16 +237,16 @@ function boundary(name){
   region(1,c=>{c.moveTo(292,0);c.lineTo(360,0);c.lineTo(360,170);c.lineTo(202,151);c.bezierCurveTo(188,107,220,85,264,67);c.lineTo(291,52);});
   break;
  case 'species_bosong':
-  region(1,c=>{c.moveTo(140,0);c.lineTo(144,118);c.bezierCurveTo(149,153,178,153,181,189);c.lineTo(255,167);c.lineTo(360,0);});
-  region(2,c=>{c.moveTo(0,247);c.lineTo(140,181);c.lineTo(143,198);c.bezierCurveTo(179,188,199,174,200,164);c.lineTo(185,144);c.lineTo(205,124);c.lineTo(360,162);c.lineTo(360,330);c.lineTo(0,330);});
+  region(1,c=>{c.moveTo(140,0);c.lineTo(144,118);c.bezierCurveTo(149,153,178,153,181,189);c.lineTo(210,155);c.lineTo(360,120);c.lineTo(360,0);});
+  region(2,c=>{c.moveTo(0,236);c.lineTo(143,198);c.bezierCurveTo(187,188,217,168,184,144);c.lineTo(211,123);c.lineTo(360,149);c.lineTo(360,330);c.lineTo(0,330);});
   break;
  case 'species_jureong':
-  region(2,c=>{c.moveTo(103,120);c.bezierCurveTo(149,95,200,151,255,138);c.lineTo(282,106);c.lineTo(360,126);c.lineTo(360,330);c.lineTo(273,321);c.lineTo(202,203);c.lineTo(153,180);c.bezierCurveTo(137,162,122,128,103,120);});
+  region(2,c=>{c.moveTo(109,124);c.bezierCurveTo(149,98,200,151,255,138);c.lineTo(282,106);c.lineTo(360,126);c.lineTo(360,330);c.lineTo(273,321);c.lineTo(202,203);c.lineTo(153,180);c.bezierCurveTo(137,162,122,128,109,124);});
   region(1,c=>{c.moveTo(99,0);c.lineTo(113,43);c.bezierCurveTo(183,56,163,176,211,228);c.bezierCurveTo(244,257,272,218,298,268);c.lineTo(306,267);c.bezierCurveTo(298,188,242,222,228,106);c.lineTo(202,0);});
   break;
  case 'willinckiiFronds':
-  region(1,c=>{c.moveTo(163,0);c.bezierCurveTo(143,49,147,83,92,113);c.bezierCurveTo(77,137,116,154,143,154);c.lineTo(148,224);c.lineTo(211,212);c.bezierCurveTo(261,120,277,71,210,0);});
-  region(2,c=>{c.moveTo(211,0);c.bezierCurveTo(277,71,261,120,211,212);c.lineTo(189,330);c.lineTo(360,330);c.lineTo(360,0);});
+  region(2,c=>{c.moveTo(193,0);c.lineTo(192,38);c.bezierCurveTo(251,49,258,105,218,151);c.lineTo(218,330);c.lineTo(360,330);c.lineTo(360,0);});
+  region(1,c=>{c.moveTo(161,0);c.bezierCurveTo(168,69,135,58,132,100);c.bezierCurveTo(94,106,124,142,70,134);c.bezierCurveTo(103,148,117,140,135,132);c.bezierCurveTo(151,123,155,146,154,160);c.lineTo(218,151);c.bezierCurveTo(258,105,251,49,192,38);c.lineTo(193,0);});
   break;
  case 'maria':
   region(1,c=>{c.moveTo(217,0);c.lineTo(192,128);c.lineTo(360,202);c.lineTo(360,0);});
@@ -142,30 +257,26 @@ function boundary(name){
    c.fill();
   }
   break;
- case 'dico':
-  region(1,c=>{c.moveTo(197,0);c.lineTo(185,109);c.bezierCurveTo(154,139,155,171,188,193);c.lineTo(360,243);c.lineTo(360,0);});
-  region(2,c=>{c.moveTo(0,232);c.lineTo(87,194);c.bezierCurveTo(116,181,196,190,255,200);c.lineTo(360,224);c.lineTo(360,330);c.lineTo(0,330);});
-  break;
  default:return null;
  }
  const pixels=c.getImageData(0,0,720,660).data,m=new Uint8Array(720*660);
  for(let j=0;j<m.length;j++){const i=4*j;m[j]=pixels[i+3]<128?0:pixels[i]>127?1:pixels[i+1]>127?2:3;}
  boundaries.set(name,m);return m;
 }
-function blade(sp,name,x,y,u,v,back,mask){
+function blade(sp,name,px,py,w,h,u,v,mask,outline){
+ if(outline?.slots)return outline.slots[(py%outline.height)*outline.width+px%outline.width];
  if(mask){
+  const x=(px+.5)/w,y=(py+.5)/h;
   const a=sp==='ridley'?(x*1254-211)/850:sp==='bosong'||sp==='jureong'?u:x;
   const b=sp==='ridley'?(y*1254-140)/820:sp==='bosong'||sp==='jureong'?v:y;
   return mask[Math.round(659*clamp(b))*720+Math.round(719*clamp(a))];
  }
- if(back)return Math.min(E.parts[sp].length-1,Math.floor((1-clamp(u))*E.parts[sp].length));
  switch(sp){
  case 'bonbon':return name==='ellisiiLeaf'?2:+(name==='ellisiiFrondRight');
  case 'neolbi':return name==='neolbiRear'?0:1;
- case 'duri':return name==='willinckiiCurl'?0:x<.35?0:x<.68?1:2;
+ case 'duri':return 2; // The moving curl belongs to the right frond.
  case 'superbum':return name.endsWith('left')?1:name.endsWith('right')?2:0;
- case 'dico':return y>.52+.12*Math.abs(x-.5)?2:+(x>.48);
- case 'madi':return name==='madiLeaf'?1:name==='madiCore'?0:name==='madiBackSeat'?+(y>.39):+(y>.285+.51*Math.abs(x-.5));
+ case 'madi':return +(name==='madiLeaf');
  }
 }
 function reach(name,slot,u,v,x,y){
@@ -195,7 +306,7 @@ const ribs={
   [[168,161,230,175,200,205,90,244,31,310]]],
  species_jureong:[[[121,46,89,82,60,186,25,269],[104,60,98,172,69,301]],
   [[111,38,170,33,198,110,222,199,274,231,288,271]],[[114,134,172,146,288,150,323,248,345,284]]],
- willinckiiCurl:[[[277,229,265,251,282,297],[275,228,305,243,319,269]]],
+ willinckiiCurl:[,,[[277,229,265,251,282,297],[275,228,305,243,319,269]]],
  willinckiiBack:[[[169,159,101,193,87,267]],[[179,154,189,187,155,226,184,265]],[[207,169,247,197,269,274]]],
  madiTucked:[[[217,81,233,55,262,37],[218,85,209,78,121,105]],[[154,158,227,190,302,270],[155,159,75,174,33,260]]],
  madiBackSeat:[[[96,57,92,25,74,21],[99,59,138,53,193,87]],[[155,160,264,169,338,252],[155,159,75,174,33,240]]],
@@ -339,18 +450,15 @@ function sourceLayer(src,name,tile){
  return {im,c,w,h};
 }
 const atlasRects={bosong:[770,29,342,617],jureong:[626,169,615,367]};
-function leafWeight(name,role,paint,x,y,r,g,b){
+function leafWeight(role,paint,x,y,outline){
  if(role==='leaf')return 1;
  if(role==='atlas'){
   const [left,top,w,h]=atlasRects[paint.species];
   return +(x>=left&&x<left+w&&y>=top&&y<top+h);
  }
  if(role==='core')return +(y<285);
- if(role!=='mixed'&&role!=='back')return 0;
- if(paint.species==='dico'&&role!=='back'&&y<(paint.young?193:286))return 1;
- if(name==='maria'&&y<263)return 1;
- if(role==='back'&&paint.species==='bosong'&&g>r)return 1;
- return smooth((g-b-26)/18);
+ if(!outline)return 0;
+ return outline.weight[(Math.floor(y)%outline.height)*outline.width+Math.floor(x)%outline.width]/255;
 }
 function bake(src,name,role,paint,tile){
  if(paint.edition&&!['skin','face','ink'].includes(role)){
@@ -365,7 +473,7 @@ function bake(src,name,role,paint,tile){
  const frame=c.getImageData(0,0,w,h),d=frame.data;
  const atlas=role==='atlas',back=role==='back',core=role==='core',mixed=role==='mixed'||back;
  const wet=name==='superbum_wet_crown',crown=name.endsWith('_crown');
- const feather=sp==='dico',index=back?(name==='shelfBacks'?rear.indexOf(sp):sp==='maria'?2:paint.young?1:0):0;
+ const index=back?(name==='shelfBacks'?rear.indexOf(sp):sp==='maria'?2:paint.young?1:0):0;
  const x0=back?index%4*160:0,y0=back?Math.floor(index/4)*160:0;
  const endX=back?x0+160:w,endY=back?y0+160:h;
  const leafOnly=role==='leaf';
@@ -384,7 +492,7 @@ function bake(src,name,role,paint,tile){
   }
  }
  const invW=1/Math.max(1,right-left),invH=1/Math.max(1,bottom-top);
- const mask=paint.blades&&boundary(name);
+ const outline=cutout(name,paint,back,w,h),mask=paint.blades&&boundary(name);
  const light=leafCenter[sp],shade=skinCenter[sp];
  // The rain/sun canopy grows to the right over 21 poses. Unstretch
  // that tile into the closed front guide to keep veins on the same blade.
@@ -438,8 +546,8 @@ function bake(src,name,role,paint,tile){
    const i=4*(y*w+x);
    if(d[i+3]<100||core&&y>=285||wet&&d[i+1]-d[i+2]<47&&y>107||
       atlas&&(x<left||x>=right||y<top||y>=bottom))continue;
-   if(mixed&&d[i+1]-d[i+2]<35&&!(feather&&!back&&y<(paint.young?193:286)||name==='maria'&&y<263))continue;
-   const u=(x-left)*invW,v=(y-top)*invH,slot=blade(sp,name,x/w,y/h,u,v,back,mask);
+   if(mixed&&leafWeight(role,paint,x,y,outline)<.5)continue;
+   const u=(x-left)*invW,v=(y-top)*invH,slot=blade(sp,name,x,y,w,h,u,v,mask,outline);
    if(!limits[slot]||limits[slot]===1)continue;
    hist[slot][Math.round(clamp((distance(slot,x,y,u,v)+.55)/2.1)*639)]++;totals[slot]++;
   }
@@ -455,7 +563,7 @@ function bake(src,name,role,paint,tile){
   const r=d[i],g=d[i+1],b=d[i+2];
   // The wet crown contains real water and its reflected sky.
   if(wet&&g-b<47&&y>107)continue;
-  const leaf=leafWeight(name,role,paint,x,y,r,g,b);
+  const leaf=leafWeight(role,paint,x,y,outline);
 
   if(!leaf&&!skin)continue;
   if(!leaf&&eye&&(role==='face'||name==='maria')&&g>152){
@@ -468,7 +576,7 @@ function bake(src,name,role,paint,tile){
   const u=(x-left)*invW,v=(y-top)*invH;
   let strength=0;
   if(leaf&&guides){
-   const slot=blade(sp,name,x/w,y/h,u,v,back,mask),amount=paint.blades[slot];
+   const slot=blade(sp,name,x,y,w,h,u,v,mask,outline),amount=paint.blades[slot];
    if(amount===100)strength=1;
    else if(amount){
     const delta=limits[slot]-distance(slot,x,y,u,v);
@@ -503,6 +611,7 @@ function bake(src,name,role,paint,tile){
    for(let k=0;k<3;k++)d[i+k]=mix(d[i+k]-(hand?(china?10:4):0),ink[k],amount);
   }
  }
+ if(paint.blades)softenEdges(outline,d,w,x0,y0);
  c.putImageData(frame,0,0);
 
  if(name==='maria')im.coatSource=src;
@@ -576,7 +685,7 @@ const curves={
  [[151,54,65,105,133,195,47,267],[.22,100,98,72,102,59,134],[.44,84,158,58,172,41,193],[.61,85,210,75,227,73,279],[.7,79,234,91,251,107,282]],
  [[178,34,274,60,139,96,108,132],[.14,214,61,228,98,183,128],[.46,176,87,150,85,125,98],[.78,146,109,142,121,134,130]],
  [[218,46,232,103,305,187,252,255],[.29,265,109,270,112,279,131],[.5,241,149,269,163,261,181],[.73,287,195,306,208,319,233]]],
- willinckiiCurl:[[[279,231,264,246,275,262,286,294],[.17,286,245,301,245,320,266]]],
+ willinckiiCurl:[,,[[279,231,264,246,275,262,286,294],[.17,286,245,301,245,320,266]]],
  superbum_crown:[[[180,151,154,124,130,69,92,33],[.01,209,117,246,53,265,37],[.13,133,134,58,106,22,119],[.07,232,113,305,133,330,123],[.36,130,90,107,89,65,66],[.49,126,74,145,64,145,52],[.7,102,68,78,58,65,54],[.85,93,47,96,45,89,41],[.035,219,109,289,80,301,65]]],
  'superbum_skirt-left':[,[[118,188,86,210,76,266,68,297],[.16,96,220,60,228,33,277],[.31,100,245,111,251,118,283]]],
  'superbum_skirt-right':[,,[[247,188,273,210,283,258,292,302],[.16,270,226,291,224,309,265],[.35,267,242,251,252,241,275]]],
@@ -640,7 +749,7 @@ function bakeEdition(src,name,role,paint,tile,body){
   }
  }
  const invW=1/Math.max(1,right-left),invH=1/Math.max(1,bottom-top);
- const mask=paint.blades&&boundary(name);
+ const outline=cutout(name,paint,back,w,h),mask=paint.blades&&boundary(name);
  const light=leafCenter[sp];
  // The rain/sun canopy grows to the right over 21 poses. Unstretch
  // that tile into the closed front guide to keep veins on the same blade.
@@ -664,11 +773,11 @@ function bakeEdition(src,name,role,paint,tile,body){
   {const b=d[i+2];
   // The wet crown contains real water and its reflected sky.
   if(wet&&g-b<47&&y>107)continue;
-  const leaf=leafWeight(name,role,paint,x,y,r,g,b);
+  const leaf=leafWeight(role,paint,x,y,outline);
 
   if(!leaf)continue;
 
-  const u=(x-left)*invW,v=(y-top)*invH,k=blade(sp,name,x/w,y/h,u,v,back,mask);
+  const u=(x-left)*invW,v=(y-top)*invH,k=blade(sp,name,x,y,w,h,u,v,mask,outline);
   const guide=guides[k];let gx=clamp(atlas||back?u:x/w),gy=clamp(atlas||back?v:y/h);
   if(hood){gx=clamp((.092+(gx-.092)/(1+.413*open))*335/255);gy=clamp((gy+open*(.098*Math.sin(Math.PI*gx)-.047*gx))*225/208);}
   const t=clamp(guide?sample(guide.length,gx,gy):1-reach(name,k,u,v,gx,gy)),s=guide?sample(guide.side,gx,gy):2*(u-.5);
@@ -754,6 +863,7 @@ function bakeEdition(src,name,role,paint,tile,body){
   }
 
  }
+ if(paint.blades)softenEdges(outline,d,w,x0,y0);
  c.putImageData(frame,0,0);
  if(seal)stamp(c,seal,w,h,left,top,right,bottom);
  if(name==='maria')im.coatSource=src;
@@ -828,12 +938,13 @@ function underpaint(src,name,role,paint,tile){
  const k=Math.min(1,192/Math.max(w,h)),tw=Math.ceil(w*k),th=Math.ceil(h*k);
  const thumb=canvas(tw,th),g=thumb.getContext('2d');g.drawImage(src,0,0,tw,th);
  const frame=g.getImageData(0,0,tw,th),d=frame.data;
+ const outline=cutout(name,paint,false,w,h);
  const pigment=material?rgb(material[1]):paint.tones?.[1];
  for(let v=0;v<th;v++)for(let u=0;u<tw;u++){
   const i=(v*tw+u)*4;if(!d[i+3])continue;
   const x=u*w/tw,y=v*h/th;
   if(name==='superbum_wet_crown'&&d[i+1]-d[i+2]<47&&y>107)continue;
-  const leaf=leafWeight(name,role,paint,x,y,d[i],d[i+1],d[i+2])>.5;
+  const leaf=leafWeight(role,paint,x,y,outline)>.5;
   const color=leaf?pigment:paint.eye&&d[i+1]>180?paint.eye:paint.skin;
   if(color)for(let a=0;a<3;a++)d[i+a]=mix(d[i+a],color[a],.9);
  }
@@ -865,7 +976,9 @@ function forPet(assets,p,live=false){
  const edition=E.validKey(p.birthEdition)?p.birthEdition:null;
  const sp=p.species,coat=p.coat,color=coat.leaf[0],body=coat.body,tip=coat.tip,young=sp==='dico'&&p.visualStage<2;
  const seed=p.patternSeed??p.id,individual=coat.vari==='speckle'?seed:null;
- const blades=edition||individual?p.blades??E.expression(sp,seed):null;
+ const genes=edition||individual?p.blades??E.expression(sp,seed):null;
+ // Young Dico has one unsplit upper frond. Preserve both adult values.
+ const blades=young&&genes?[Math.max(genes[0],genes[1]),0,genes[2]]:genes;
  const key=[sp,edition,body,color,tip,young,individual,blades,blades?seed:''].join('|');
  let cache=pool.get(assets);
  if(!cache){cache=new Map();pool.set(assets,cache);}
