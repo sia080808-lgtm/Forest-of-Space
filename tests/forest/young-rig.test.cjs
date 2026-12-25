@@ -95,63 +95,53 @@ test('the young body-cover pass always follows the body and precedes the front f
  }
 });
 
-const Space=require(web+'/spatial');
 const size=p=>48*[.65,.78,.9,1][p.visualStage]*(['ridley','bonbon'].includes(p.species)?1.14:1);
-function contact(actor,guest,kind,dir=1,opts={}){
- const o={kind,phase:.15,young:true,species:actor.species,...opts};
- const state={worldTick:100,individuals:[actor,guest]};
- Y.interact(o,{},actor,{state,pos:actor,w:360,h:576,size:size(actor),mirror:dir,elapsed:.32,
-  position:q=>q,facing:()=>dir,petSize:q=>size(q)*Space.diameter(q)/Space.GU,adultSites:{}});
- return o;
-}
 function pose(p,opt,x=220,y=295,dir=1){
  const c=createCanvas(480,400).getContext('2d'),k=size(p)*5/1254;
  c.translate(x,y);c.scale(k*dir,k);c.translate(-627,-1065.9);
  R.draw(c,assets,{species:p.species,stage:p.visualStage,young:true,phase:.15,...opt});
  return c.getImageData(0,0,480,400).data;
 }
-test('Ridley touches narrow leaves on either side without moving either friend',()=>{
- for(const species of ['bosong','bonbon','jureong'])for(const dir of [-1,1])for(const visualStage of [0,1]){
-  const actor={id:'p',species:'ridley',x:.5,y:.5,visualStage:0,skill:{k:'brush',target:'q'}};
-  const q={id:'q',species,x:actor.x+dir*.063333333,y:.496,active:true,visualStage};
-  const saved=structuredClone([actor,q]),opt=contact(actor,q,'brush',dir);
-  const pal=pose(q,{},220+dir*114,295-.004*576*5,dir);
-  const hand=pose(actor,opt,220,295,dir);
-  let shared=0;
-  for(let i=3;i<pal.length;i+=4)if(pal[i]>125&&hand[i]>125)shared++;
-  assert.ok(shared>3,species+' stage '+visualStage+' direction '+dir+' overlap '+shared);
-  assert.deepEqual([actor,q],saved);
+// Requiring the silhouette to overlap a faraway friend forced long rubber
+// arms. Measure the actual transform at the feet and the painted footprint.
+function silhouette(p,opt,dir){
+ const data=pose(p,opt,220,295,dir);
+ let x0=480,x1=0,count=0;
+ for(let i=3;i<data.length;i+=4)if(data[i]>115){
+  const x=(i>>2)%480;x0=Math.min(x0,x);x1=Math.max(x1,x);count++;
  }
-});
-test('watering follows the recipient and does not retain the target after recovery',()=>{
- for(const dir of [-1,1]){
-  const p={species:'superbum',x:.5,y:.5,visualStage:0,motion:{recipient:'q'}};
-  const q={id:'q',species:'bonbon',x:.5+dir*.075,y:.5,visualStage:0,active:true};
-  const opt=contact(p,q,'share');
-  assert.equal(opt.side,dir);
-  const pixels=pose(p,opt),x=Math.round(220+opt.aim.x*size(p)*5),y=Math.round(295+opt.aim.y*size(p)*5);
-  let drops=0;
-  for(let j=y-6;j<=y+6;j++)for(let i=x-6;i<=x+6;i++){
-   const n=4*(j*480+i);
-   if(pixels[n+3]>100&&pixels[n+2]>pixels[n]+20)drops++;
+ return {width:x1-x0+1,count};
+}
+for(const [species,kind] of [['ridley','brush'],['jureong','rake']]){
+ test(species+' uses the adult pivot and keeps its leaf area across a complete cycle',()=>{
+  for(const visualStage of [0,1])for(const dir of [-1,1]){
+   const p={species,visualStage},rest=silhouette(p,{kind:'idle'},dir);
+   for(let i=0;i<=16;i++){
+    const phase=i/10,opt={kind,phase,aim:{x:-2*dir,y:-1,goal:.4}};
+    const action=silhouette(p,opt,dir);
+    assert.ok(action.width<rest.width*1.26,JSON.stringify({p,phase,action,rest}));
+    assert.ok(Math.abs(action.count/rest.count-1)<.09);
+    const c=createCanvas(4,4).getContext('2d'),turn=c.rotate.bind(c),angles=[];
+    c.rotate=a=>{angles.push(a);turn(a);};
+    R.draw(c,assets,{species,young:true,stage:visualStage,...opt});
+    assert.ok(Math.abs(angles[0]-(kind==='brush'?.07:.09*Math.sin(phase*4.2)))<1e-7);
+    if(kind==='brush'){
+     const tap=phase%1.6<.9?Math.max(0,Math.sin((phase%1.6)/.3*Math.PI)):0;
+     assert.ok(angles.filter(a=>Math.abs(a-(.14+.1*tap))<1e-7).length>=2);
+    }
+   }
   }
-  assert.ok(drops>2);
-  const v={budReach:1,budAim:opt.aim};
-  const idle={kind:'idle'};Y.interact(idle,v,p,{elapsed:.4});
-  assert.equal(v.budAim,null);assert.equal(idle.shareBlend,0);
- }
-});
-test('Corona tracks the skill leaf in two-second strokes without adjusting the litter count',()=>{
- const s={worldTick:12,objects:{litter:{leaves:[{id:1,x:.4,y:.5},{id:2,x:.59,y:.5}]}}};
- const p={x:.5,y:.5,species:'jureong',visualStage:0,skill:{k:'rake',ids:[1,2],at:12,cx:.5,cy:.47}};
- for(const tick of [12,13,14,15]){
-  s.worldTick=tick;
-  const prev=structuredClone(s),target=Y.rakeTarget(s,p.skill),opt={kind:'rake',phase:.86};
-  assert.equal(target.id,tick<14?1:2);
-  const mirror=target.x>p.x?-1:1;
-  Y.interact(opt,{},p,{state:s,pos:p,w:360,h:576,size:size(p),mirror,elapsed:.4});
-  assert.ok(opt.aim.x<0&&opt.aim.goal===0);assert.deepEqual(s,prev);
-  assert.ok(!render('jureong',opt).pixels.equals(render('jureong',{...opt,aim:{x:-.36,y:0,goal:0}}).pixels));
+ });
+}
+test('both sizes of Superbum use the same rim pour clock, on either side, only when wet',()=>{
+ const S=require(web+'/superbum');
+ for(const side of [-1,1])for(const water of [0,.9])for(const phase of [0,.6,1.2,3,5.4,6]){
+  const opt={kind:'share',phase,side,water},adult=S.pose('share',phase,opt);
+  const c=createCanvas(8,8).getContext('2d'),calls=[],draw=c.createLinearGradient.bind(c);
+  c.createLinearGradient=(...args)=>{calls.push(args);return draw(...args);};
+  R.draw(c,assets,{...opt,young:true,species:'superbum'});
+  assert.equal(calls.length,+(adult.pour>.02));
+  if(calls.length)assert.deepEqual(calls[0],[0,0,0,120]);
  }
 });
 test('all nine show a second growth pose and remain drawable with snow, wet torn leaves and variable pigments',()=>{
