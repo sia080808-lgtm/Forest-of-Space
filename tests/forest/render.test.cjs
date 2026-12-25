@@ -1659,3 +1659,26 @@ test('bamboo entrance warp draws one continuous seasonal floor at fractional cam
  a.equal(scene.bambooFloorWarp.source,scene.assets.bambooFloor_autumn);
  a.deepEqual([...first.getContext('2d').getImageData(64,100,1,1).data],[183,89,36,255]);
 });
+
+test('first leaf uses the adult material from opening to sprout, not the discovery swatch',()=>{
+ const {scene,sandbox,s}=sceneFixture();
+ const E=sandbox.ForestEditions=require('../../app/src/main/assets/web/editions.js');
+ const H=sandbox.ForestHeredity=require('../../app/src/main/assets/web/heredity.js');
+ const styles=[],ctx=new Proxy({},{get:()=>()=>{},set:(o,k,v)=>{if(k==='fillStyle'||k==='strokeStyle')styles.push(v);return true;}});
+ for(const key of E.keys){
+  styles.length=0;
+  scene.paintSprout(ctx,0,0,1,1,1,1,{birthEdition:key});
+  const [base,mark]=E.looks[key],colors=E.materials[base];
+  a.deepEqual(styles.slice(2,4),['#'+colors[1],'#'+colors[2]]);
+  if(mark==='gold')a.equal(styles[4],'#e3ba60');
+ }
+ const pet={species:'ridley',coat:{leaf:['silver','grass'],vari:'speckle'}};
+ styles.length=0;scene.paintSprout(ctx,0,0,1,1,1,1,pet);
+ a.equal(styles[3],H.LEAF_CHIP.silver);a.ok(styles.includes('#f3eed4'));
+ const parent=s.individuals[0];
+ const sprout={...pet,birthEdition:'geum',parentId:parent.id,active:false,sprout:{at:s.worldTick}};
+ s.individuals.push(sprout);
+ scene.sporeReleases=new Map([['release',{age:4,petId:parent.id,landing:{x:.4,y:.5}}]]);
+ styles.length=0;scene.paintSporeReleases(ctx,s);
+ a.deepEqual(styles.slice(2,5),['#161b1e','#39423f','#e3ba60']);
+});
