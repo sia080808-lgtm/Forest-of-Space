@@ -40,7 +40,7 @@ function willFace(c,assets,p,t){
  let e=p.expression;
  if(e==='neutral'&&!p.reduced&&((t+(p.seed||0))%4.7)<.13)e='sleepy';
  if((e==='neutral'||!e)&&assets.willinckiiFace){c.drawImage(assets.willinckiiFace,0,0,WILL.width,WILL.height);return;}
- c.save();c.fillStyle='#efe3cc';c.strokeStyle='#efe3cc';c.lineWidth=1.6;c.lineCap='round';
+ c.save();c.fillStyle=c.strokeStyle=assets.coatInk||'#efe3cc';c.lineWidth=1.6;c.lineCap='round';
  for(const [x,side] of [[74,-1],[92,1]]){
   c.beginPath();
   if(e==='happy'){c.moveTo(x-2.4,65);c.quadraticCurveTo(x,61.3,x+2.4,65);}
@@ -153,10 +153,10 @@ function leafLayer(c,d,t,p){
   return;}
  const f=d.fol,held=p.mode==='held',safe=d===data.bosong?.018:.045,ang=(p.leafAngle||0)+Math.sin(t*(held?5:d.tempo*1.5))*(held?safe:.012);c.save();c.translate(0,-d.h*.78);c.rotate(ang);c.translate(0,d.h*.78);img(c,d,d.leaf,...f);c.restore();}
 // Ellisii (legacy key 'bonbon') is drawn from layers cut out of the user-approved target art (01_APPROVED_Ellisii_TARGET):
-// back fertile fronds (gentle sway) + one body layer (body, draped nest leaf, eyes, tiny feet). No arms, as in the target.
+// back fertile fronds (gentle sway) + one body layer (smooth head and eyes; moving nest leaf and feet on separate layers). No arms, as in the target.
 const ELLI={rect:[-10.23,-33,24.63,33],frondRect:[-10.23,-34.574,26.202,34.574],pivot:{x:3.33,y:-21.35},leafPivot:{x:3.59,y:-21.35},feet:[{x:-4.28},{x:3.49}],eyes:[[3.84,-13.54],[6.61,-14.9]],eyeR:[1.15,1.8],patch:[238,450,50,70]};
 function ellisiiEyes(c,body,face){
- c.save();c.strokeStyle=c.fillStyle='#fff2d6';c.lineCap='round';c.lineWidth=.52;
+ c.save();c.strokeStyle=c.fillStyle=A.coatInk||'#fff2d6';c.lineCap='round';c.lineWidth=.52;
  for(const [i,[x,y]] of ELLI.eyes.entries()){
   c.save();c.beginPath();c.ellipse(x,y,ELLI.eyeR[0]+.25,ELLI.eyeR[1]+.25,0,0,7);c.clip();
   c.drawImage(body,...ELLI.patch,x-1.8,y-2.5,3.6,5);c.restore();
@@ -213,15 +213,15 @@ function ellisiiActor(c,x,y,t,p){const d=data.bonbon,g=p.growth??.65,m=p.mode||'
 // this runs after that.)
 const FACE={bosong:{eyes:[[.353,.625],[.667,.625]],mouth:[.51,.701],paint:{w:52,h:22},scale:1.58},jureong:{eyes:[[.342,.523],[.567,.523]],mouth:[.457,.6],paint:{w:53,h:21},paintMouth:[.46,.58,34,16]}};
 // 코로나: the painted face (thick cream crescents, faint dash mouth) is the base; other expressions are redrawn in the same strokes
-function coronaFace(c,d,e,E,M){const u=d.w/d.body[2];c.save();c.lineCap='round';c.strokeStyle='#f1e6cd';c.lineWidth=7*u;
+function coronaFace(c,d,e,E,M){const u=d.w/d.body[2];c.save();c.lineCap='round';c.strokeStyle=A.coatInk||'#f1e6cd';c.lineWidth=7*u;
  for(const q of E){const x=q.x,y=q.y,sd=q===E[0]?-1:1;c.beginPath();
   if(e==='neutral'){c.lineWidth=10*u;c.moveTo(x,y-10*u);c.lineTo(x,y+10*u);c.stroke();c.lineWidth=7*u;}   // 기본 얼굴: 짧은 세로 눈 (사용자 지정)
   else if(e==='happy'){c.moveTo(x-20*u,y+4*u);c.quadraticCurveTo(x,y-6*u,x+20*u,y+4*u);c.stroke();}
   else if(e==='sad'){c.moveTo(x-22*u,y);c.lineTo(x+22*u,y);c.stroke();}
-  else if(e==='surprised'){c.fillStyle='#f1e6cd';c.ellipse(x,y,10*u,12*u,0,0,7);c.fill();}
+  else if(e==='surprised'){c.fillStyle=A.coatInk||'#f1e6cd';c.ellipse(x,y,10*u,12*u,0,0,7);c.fill();}
   else if(e==='focused'){c.moveTo(x-20*u,y);c.quadraticCurveTo(x,y+8*u,x+20*u,y);c.stroke();}
   else if(e==='sleepy'){c.lineWidth=5*u;c.moveTo(x-20*u,y+4*u);c.quadraticCurveTo(x,y+12*u,x+20*u,y+4*u);c.stroke();c.lineWidth=7*u;}}
- c.strokeStyle='rgba(190,170,150,.75)';c.fillStyle=c.strokeStyle;c.lineWidth=5*u;c.beginPath();
+ c.strokeStyle=A.coatInk||'rgba(190,170,150,.75)';c.fillStyle=c.strokeStyle;c.lineWidth=5*u;c.beginPath();
  if(e==='surprised'){c.ellipse(M.x,M.y+2*u,6*u,7*u,0,0,7);c.fill();}
  else if(e==='sad'){c.moveTo(M.x-12*u,M.y+2*u);c.lineTo(M.x+12*u,M.y+2*u);c.stroke();}
  else if(e==='focused'||e==='neutral'){c.moveTo(M.x-10*u,M.y);c.lineTo(M.x+10*u,M.y);c.stroke();}
@@ -237,14 +237,14 @@ function faceExpr(c,d,k,p,m,t=0){const F=FACE[k];if(!F)return;const ex0=p.expr||
  if(k==='jureong'){coronaFace(c,d,e0,d.eyes.map(P),P([.457,.6]));return;}
  // 리들리's face, measured from rig.js: eyes 170 apart, 37 tall, line 9, mouth 26 wide 56 below the eye line
  const E=F.eyes.map(P),S=Math.hypot(E[1].x-E[0].x,E[1].y-E[0].y)*F.scale/170,M=P(F.mouth),blink=!p.reduced&&(t%4.7)<.16;
- c.save();c.strokeStyle='#efe4c7';c.fillStyle='#efe4c7';c.lineWidth=10.8*S;c.lineCap='round';
+ c.save();c.strokeStyle=c.fillStyle=A.coatInk||'#efe4c7';c.lineWidth=10.8*S;c.lineCap='round';
  const e=blink&&ex0==='neutral'?'sleepy':ex0;
  for(const q of E){const x=q.x,y=q.y;c.beginPath();
   if(e==='sleepy'){c.moveTo(x-17*S,y);c.quadraticCurveTo(x,y+16*S,x+17*S,y);}
   else if(e==='happy'){c.moveTo(x-16*S,y+3*S);c.quadraticCurveTo(x,y-18*S,x+16*S,y+3*S);}
   else if(e==='sad'&&k!=='bosong'){const sd=q===E[0]?-1:1;c.moveTo(x-15*S,y+(sd<0?-4:4)*S);c.lineTo(x+15*S,y+(sd<0?4:-4)*S);}
   else if(k==='bosong'&&e==='sad'){c.moveTo(x-15*S,y);c.lineTo(x+15*S,y);}   // 베이치 -_- (사용자 "화 났을 때 -_-")
-  else if(k==='bosong'){c.stroke();c.beginPath();c.arc(x,y,(e==='surprised'?19:e==='focused'?10.5:14.4)*S,0,7);c.fillStyle='#f7f2e8';c.fill();c.fillStyle='#efe4c7';continue;}   // 베이치: round white eyes, as the user drew them ("눈 땡그랗게")
+  else if(k==='bosong'){c.stroke();c.beginPath();c.arc(x,y,(e==='surprised'?19:e==='focused'?10.5:14.4)*S,0,7);c.fillStyle=A.coatInk||'#f7f2e8';c.fill();c.fillStyle=A.coatInk||'#efe4c7';continue;}   // 베이치: round white eyes, as the user drew them ("눈 땡그랗게")
   else {c.moveTo(x,y-(e==='surprised'?22:18)*S);c.lineTo(x,y+(e==='surprised'?20:18)*S);}
   c.stroke();}
  c.beginPath();
@@ -313,6 +313,6 @@ for(const part of ['Body','Face','Fronds','Curl','FootLeft','FootRight','Arm','B
  const name=part.replace(/([a-z])([A-Z])/g,'$1-$2').toLowerCase();
  files['willinckii'+part]='assets/forest/species/willinckii/'+name+'.png';
 }
-function draw(c,assets,opt){const k=opt.species;if(k==='duri')return willinckii(c,assets,opt);if(!['bonbon','bosong','jureong'].includes(k))return false;for(const name of Object.keys(data)){data[name].im=assets['species_'+name];data[name].snow=opt.snow||0;}A={snow:opt.snow||0,ellisiiBody:assets.ellisiiBody,ellisiiFronds:Leaf.texture(assets.ellisiiFronds,'ellisiiFronds',opt.leafState&~Leaf.DRY),ellisiiFrondLeft:Leaf.texture(assets.ellisiiFrondLeft,'ellisiiFrondLeft',opt.leafState),ellisiiFrondRight:Leaf.texture(assets.ellisiiFrondRight,'ellisiiFrondRight',opt.leafState),ellisiiLeaf:Leaf.texture(assets.ellisiiLeaf,'ellisiiLeaf',opt.leafState&~Leaf.DRY),ellisiiFootLeft:assets.ellisiiFootLeft,ellisiiFootRight:assets.ellisiiFootRight,body:assets.rigBody,palm:assets.rigPalm,'leg-left':assets.rigLegLeft,'leg-right':assets.rigLegRight};c.save();c.translate(627,1065.9);c.scale(1254/48,1254/48);actor(c,k,0,0,opt.reduced?1:opt.phase,{mode:opt.kind,growth:1,expr:opt.expression,noShadow:true,reduced:opt.reduced,litterUp:opt.litterUp||0,sit:opt.sit||0,droop:opt.droop||0,cover:opt.cover,crownSprout:opt.crownSprout,leafState:opt.leafState,windTilt:opt.leafTilt||0,ladyGuest:opt.ladyGuest,hands:opt.hands,windLeaf:opt.windLeaf,tap:opt.tap,...(k==='bonbon'&&opt.sit!=null?{rest:opt.sit}:{})});c.restore();return true;}
+function draw(c,assets,opt){const k=opt.species;if(k==='duri')return willinckii(c,assets,opt);if(!['bonbon','bosong','jureong'].includes(k))return false;for(const name of Object.keys(data)){data[name].im=assets['species_'+name];data[name].snow=opt.snow||0;}A={coatInk:assets.coatInk,snow:opt.snow||0,ellisiiBody:assets.ellisiiBody,ellisiiFronds:Leaf.texture(assets.ellisiiFronds,'ellisiiFronds',opt.leafState&~Leaf.DRY),ellisiiFrondLeft:Leaf.texture(assets.ellisiiFrondLeft,'ellisiiFrondLeft',opt.leafState),ellisiiFrondRight:Leaf.texture(assets.ellisiiFrondRight,'ellisiiFrondRight',opt.leafState),ellisiiLeaf:Leaf.texture(assets.ellisiiLeaf,'ellisiiLeaf',opt.leafState&~Leaf.DRY),ellisiiFootLeft:assets.ellisiiFootLeft,ellisiiFootRight:assets.ellisiiFootRight,body:assets.rigBody,palm:assets.rigPalm,'leg-left':assets.rigLegLeft,'leg-right':assets.rigLegRight};c.save();c.translate(627,1065.9);c.scale(1254/48,1254/48);actor(c,k,0,0,opt.reduced?1:opt.phase,{mode:opt.kind,growth:1,expr:opt.expression,noShadow:true,reduced:opt.reduced,litterUp:opt.litterUp||0,sit:opt.sit||0,droop:opt.droop||0,cover:opt.cover,crownSprout:opt.crownSprout,leafState:opt.leafState,windTilt:opt.leafTilt||0,ladyGuest:opt.ladyGuest,hands:opt.hands,windLeaf:opt.windLeaf,tap:opt.tap,...(k==='bonbon'&&opt.sit!=null?{rest:opt.sit}:{})});c.restore();return true;}
 return {files,draw};
 });

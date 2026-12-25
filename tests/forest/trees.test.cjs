@@ -271,6 +271,7 @@ test('only photosynthesis during occupied cherry rest ripens a spore, even at th
 test('one saved spore creates one young friend with traceable generations and its own state',()=>{
  const {s,p}=cherryVisit(),R=F.Recruitment;
  p.name='달빛';delete p.sporeSac;p.sporeStored=true;
+ s.settings.adoptByHand=true;   // SRS v2.40: 직접 맞이하기를 켠 숲은 예전처럼 대기 목록에서 들인다
  const before=F.totalWater(s);
  const child=R.germinate(s,p.id,F.personality,F.event);
  assert.equal(F.totalWater(s)-before,child.B);

@@ -31,6 +31,51 @@ function of(species,lv=1){const h=hex(species,lv),w=k=>WEAK[h[k]-1];
  return {hex:h,keep:w('water'),wet:w('water'),absorb:1,sun:w('sun'),leaf:w('leaf'),wind:w('leaf'),mite:w('pest'),miteGrow:w('pest'),mealy:w('pest'),
   cold:COLD[h.cold-1],rain:RAIN[species]??0,nutr:GAIN[h.nutr-1],nutrWeak:w('nutr'),light:LIGHT[h.sun-1],sunEnergy:0};}
 function ofPet(p){return of(p?.species,level(p?.xp));}
+/* SRS v2.40 HD-06 개체 취향. 숲에서 태어난 아이는 부모의 취향에서 한 항목이 한 칸 오르고 다른 항목이
+   한 칸 내린다. 합계는 그대로이고, 항목마다 종족값에서 두 칸을 넘지 않는다. 취향은 지역을 고르는
+   점수에만 쓴다 — 목마름·추위 피해·광합성 같은 생존 계산은 ofPet의 종족값을 그대로 쓴다(D3).
+   해충 칸은 지역 점수에 닿는 곳이 없어 취향으로 움직이지 않는다. 난수 없이 아이 id의 해시로 정한다. */
+const TASTE_KEYS=Object.freeze(['water','sun','leaf','cold','nutr']),TASTE_MAX=2;
+const TASTE_TEXT=Object.freeze({water:'물가를 좋아하는 핏줄이에요',sun:'볕 드는 자리를 좋아하는 핏줄이에요',leaf:'바람 부는 곳을 좋아하는 핏줄이에요',
+ cold:'서늘한 곳을 좋아하는 핏줄이에요',nutr:'먹이가 넉넉한 땅을 좋아하는 핏줄이에요'});
+function tasteHash(str){let h=2166136261;for(const c of String(str))h=Math.imul(h^c.charCodeAt(0),16777619);h^=h<<13;h^=h>>>17;h^=h<<5;return h>>>0;}
+function validTaste(species,taste){
+ if(!taste||typeof taste!=='object'||Array.isArray(taste)||!HEX[species])return false;
+ const rows=Object.entries(taste);
+ return rows.length>0&&rows.every(([k,v])=>TASTE_KEYS.includes(k)&&Number.isInteger(v)&&v!==0&&Math.abs(v)<=TASTE_MAX&&
+  HEX[species][k]+v>=1&&HEX[species][k]+v<=5)&&rows.reduce((sum,[,v])=>sum+v,0)===0;
+}
+function inheritTaste(id,species,parent){
+ const base=HEX[species];
+ if(!base)return null;
+ const from=validTaste(species,parent)?parent:{},at=k=>from[k]??0;
+ const moves=[];
+ for(const up of TASTE_KEYS)for(const down of TASTE_KEYS){
+  if(up===down||at(up)>=TASTE_MAX||at(down)<=-TASTE_MAX||base[up]+at(up)+1>5||base[down]+at(down)-1<1)continue;
+  moves.push([up,down]);
+ }
+ const next={...from};
+ if(moves.length){
+  const [up,down]=moves[tasteHash(id+'\u0001taste')%moves.length];
+  next[up]=at(up)+1;next[down]=at(down)-1;
+ }
+ for(const k of Object.keys(next))if(!next[k])delete next[k];
+ return Object.keys(next).length?next:null;
+}
+// 지역을 고를 때만 쓰는 특성. 취향이 없는 친구는 ofPet과 같은 값을 돌려준다.
+function preference(p){
+ const base=ofPet(p);
+ if(!validTaste(p?.species,p?.taste))return base;
+ const h={...base.hex};
+ for(const [k,v] of Object.entries(p.taste))h[k]=Math.min(5,Math.max(1,h[k]+v));
+ return {...base,hex:h,light:LIGHT[h.sun-1],cold:COLD[h.cold-1],leaf:WEAK[h.leaf-1],tasteWater:p.taste.water??0,tasteFood:p.taste.nutr??0};
+}
+// 가장 크게 오른 항목 하나로 적는다. 오른 항목이 없으면(취향 없음) 적지 않는다.
+function tasteText(p){
+ if(!validTaste(p?.species,p?.taste))return '';
+ const top=TASTE_KEYS.filter(k=>p.taste[k]>0).sort((a,b)=>p.taste[b]-p.taste[a])[0];
+ return top?TASTE_TEXT[top]:'';
+}
 // 엘레판 the tank: while its open leaf shelters a friend (CANOPY session) its own energy rises 1/min up to 80
 const TANK_MOOD=1,TANK_MOOD_MAX=80;
 const TEXT={
@@ -107,5 +152,5 @@ function walkSummary(p,friends=[]){
  const learned=teacher?' '+teacher.name+'의 산책 버릇도 조금씩 닮아 가요.':'';
  return timing+range+(n===1?'':'평균 ')+Math.round(stay/n)+'초 머물렀어요.'+company+learned;
 }
-return Object.freeze({KEYS,NAMES,HEX,WEAK,GAIN,COLD,LIGHT,RAIN,LEVELS,level,hex,of,ofPet,TANK_MOOD,TANK_MOOD_MAX,TEXT,text,PERSONA,PERSONA_KEYS,persona,personaText,personaAxes,walkStyle,walkSummary,WALK_LIMIT,WALK_PHASES});
+return Object.freeze({KEYS,NAMES,HEX,WEAK,GAIN,COLD,LIGHT,RAIN,LEVELS,level,hex,of,ofPet,TASTE_KEYS,TASTE_MAX,TASTE_TEXT,validTaste,inheritTaste,preference,tasteText,TANK_MOOD,TANK_MOOD_MAX,TEXT,text,PERSONA,PERSONA_KEYS,persona,personaText,personaAxes,walkStyle,walkSummary,WALK_LIMIT,WALK_PHASES});
 });

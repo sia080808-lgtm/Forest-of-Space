@@ -1,6 +1,9 @@
 (function(root,factory){const api=factory();if(typeof module==='object')module.exports=api;else root.ForestRecruitment=api;})(globalThis,function(){
 'use strict';
 const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorld;
+const Heredity=typeof module==='object'?require('./heredity.js'):globalThis.ForestHeredity;
+const Editions=typeof module==='object'?require('./editions.js'):globalThis.ForestEditions;
+const Traits=typeof module==='object'?require('./traits.js'):globalThis.ForestTraits;
 const josa=(w,a,b)=>{const c=String(w).charCodeAt(String(w).length-1)-0xac00;return w+(c>=0&&c<11172&&c%28?a:b);};
 const ids=['ridley','bonbon','neolbi','bosong','jureong','duri','superbum','maria','dico','madi'],names=['리들리','엘리시','엘레판','베이치','코로나','윌링키','슈퍼범','마리아','디코','마디'];
 const needs={madi:'걸어갈 수 있는 쉼터 곁의 고요한 자리',dico:'걸어서 갈 수 있는 바위틈',maria:'열린 호수와 걸어갈 수 있는 물가',ridley:'쉼터와 주울 낙엽 1개',bonbon:'촉촉하고 물이 고이지 않는 이끼와 바위 틈',neolbi:'가까이 이어진 밝은 자리와 넓은 그늘',bosong:'건조하고 고요한 자리, 마실 물',jureong:'주울 낙엽과 마른 정리 자리',duri:'통로가 열린 조용한 쉼터',superbum:'물이 3할 넘게 찬 샘터와 그곳으로 가는 길'};
@@ -304,14 +307,17 @@ function growSpore(p,photo){
    심기를 눌러야 2세가 나왔다. 돌보지 않고 100게임일을 돌린 두 판에서 2세가 0명이었다 —
    한 판은 21게임일에 포자낭이 맺히고도 80일을 그대로 있었다. 세 단계 모두 고를 것이 없는
    클릭이라 엔진이 맡는다. 사람이 정하는 것은 나무를 심을지와, 자란 2세를 정원에 들일지다. */
-function sporeStep(s,Trees,personality,event){
+function sporeStep(s,Trees,personality,event,ctx={}){
+ const world={...ctx,Trees};
  for(const p of s.individuals){
   if(!p.active||p.mounted)continue;
   // 다 여문 포자는 그 자리에서 떨어져 어린 친구가 된다.
   if(p.sporeSeconds===SPORE_SECONDS&&!p.sporeStored)collectSpore(s,p.id);
   // 친구 기록이 가득 차면 포자는 그대로 보관한다(기존 규칙).
-  if(p.sporeStored&&s.individuals.length<50)germinate(s,p.id,personality,event);
+  if(p.sporeStored&&s.individuals.length<50)germinate(s,p.id,personality,event,world);
  }
+ sproutStep(s,world,event);
+ if(ctx.Obj)independenceStep(s,ctx.Obj,event);
  /* 1.3.162: 포자가 여문 뒤에도 그 친구가 나무 자리를 쥐고 있어, 다른 친구가 포자낭을 맺어도
     영영 못 올라갔다 — 자리를 지우는 길이 사람이 나무 카드를 누를 때뿐이었다. 친구 여섯·나무
     한 그루로 30게임일을 돌린 세 판에서 착생해 본 친구가 한두 명뿐이었다. 기다리는 친구가
@@ -337,31 +343,123 @@ function sporeStep(s,Trees,personality,event){
 function collectSpore(s,id){
  const p=s.individuals.find(p=>p.id===id);
  if(!p||p.sporeStored||p.sporeSeconds!==SPORE_SECONDS)throw Error('여문 포자가 필요해요.');
+ // 잎색은 친밀도를 쌓은 상대에게서도 오고, 새싹은 포자가 여문 나무 밑동에 돋는다. 포자가 보관되는
+ // 동안 나무 자리를 내주거나 포자낭 기록이 지워져도 알 수 있게 떨어지는 순간에 적어 둔다.
+ const origin={...(p.sporeSac?{mate:p.sporeSac}:{}),...(p.perchTree?{tree:p.perchTree}:{})};
  delete p.sporeSeconds;delete p.sporeSac;p.sporeStored=true;
+ if(Object.keys(origin).length)p.sporeOrigin=origin;
 }
-function germinate(s,id,personality,event){
+/* SRS v2.40 HD-04: 2세는 대기 목록 대신 포자가 여문 나무 밑동의 새싹으로 월드에 나온다. 새싹은
+   정원 밖 친구와 같은 '쉬는' 기록이라 물·먹이·쉼 자리를 쓰지 않고 누구의 행동 후보에도 들지 않는다.
+   두 게임일(초안)이 지나면 스스로 걸어 나와 식구가 된다. 설정 '새 식구를 내가 직접 맞이하기'를
+   켜면 예전처럼 대기 목록으로 들어온다. */
+const SPROUT_TICKS=2400,SPROUT_RETRY=20,INDEPENDENT_RECHECK=1200;
+const isSprout=p=>!!p?.sprout&&!p.active;
+const AREA_IDS=['forest','lakeshore','south','creek','meadow','lower'];
+function germinate(s,id,personality,event,ctx={}){
  const parent=s.individuals.find(p=>p.id===id);
  if(!parent?.sporeStored)throw Error('먼저 포자를 채집해 주세요.');
  if(s.individuals.length>=50)throw Error('친구 기록이 50명으로 가득해요. 포자는 그대로 보관해요.');
  let n=1;
- while(s.individuals.some(p=>p.id==='spore-'+n))n++;
+ const family=Editions.all(s),used=new Set(family.map(p=>p.id));
+ while(used.has('spore-'+n))n++;
  const child=makePet(s,parent.species,'spore-'+n,personality);
  child.parentId=parent.id;child.generation=generation(parent)+1;
  // 1.3.142: 성격은 부모에게서 온다. 어느 포자를 심느냐가 그래서 선택이 된다.
  child.personality=personality(child.id,parent.personality);
- delete parent.sporeStored;s.individuals.push(child);
- event(s,'welcome',parent.name+'의 포자에서 '+child.generation+'세 친구가 자라났어요.',{individual:child.id,arrivalWater:child.B});
+ const origin=parent.sporeOrigin??{};
+ const tree=ctx.Trees?.active(s).find(t=>t.id===(origin.tree??parent.perchTree));
+ const mate=family.find(p=>p.id===origin.mate&&p.id!==parent.id);
+ const site=tree??parent,area=ctx.Obj?.lifeArea(s,site)||undefined,kind=tree?ctx.Trees.kind(tree.id):undefined;
+ // HD-06·08~11: 취향은 부모에게서 한 걸음, 몸통은 부모의 기질, 잎색은 부모와 상대에게서 하나씩.
+ const salt=typeof s.deviceId==='string'?s.deviceId:'';
+ const taste=Traits.inheritTaste(salt?child.id+'\u0002'+salt:child.id,child.species,parent.taste);
+ if(taste)child.taste=taste;
+ const born=Heredity.inherit(child.id,parent,mate,{area,tree:kind,salt,
+  adapt:parent.homeArea&&parent.homeArea===area?parent.lineageAdapt??0:0});
+ child.coat=Heredity.express(born.coat,child.id,salt,born.touched);
+ const sky=Editions.exposure(s,tree,tree&&World.regionAt(s,tree)==='north');
+ const newly=Editions.birth(s,child,parent,mate,kind,sky,tree);
+ const discovery=newly.length?' '+newly.map(key=>Editions.catalog[key][0]).join(' · ')+' 빛깔을 발견했어요.':'';
+ const bornAt={...(area?{area}:{}),...(kind?{tree:kind}:{}),...(mate?{mate:mate.id}:{})};
+ if(Object.keys(bornAt).length)child.bornAt=bornAt;
+ delete parent.sporeStored;delete parent.sporeOrigin;s.individuals.push(child);
+ if(s.settings?.adoptByHand){
+  event(s,'welcome',parent.name+'의 포자에서 '+child.generation+'세 친구가 자라났어요.'+discovery,{individual:child.id,arrivalWater:child.B});
+  return child;
+ }
+ child.x=site.x;child.y=site.y;
+ child.sprout={at:s.worldTick,...(tree?{tree:tree.id}:{})};
+ event(s,'sprout',parent.name+'의 포자가 '+(tree?ctx.Trees.data(tree).name+' 밑동에서':'떨어진 자리에서')+' 싹을 틔웠어요.'+discovery,
+  {individual:child.id,arrivalWater:child.B,viewPoint:{x:site.x,y:site.y},...(born.speckle?{speckle:true}:{})});   // 몸 물은 이 틱에 숲에 들어온다
  return child;
 }
-function validateLineage(s){
- const byId=new Map(s.individuals.map(p=>[p.id,p]));
+// 새싹이 자라는 자리. 나무가 옮겨지면 새싹도 밑동을 따라간다.
+function sproutSite(s,Trees,p){
+ const tree=p.sprout?.tree&&Trees?.active(s).find(t=>t.id===p.sprout.tree);
+ return tree?{x:tree.x,y:tree.y,tree}:{x:p.x,y:p.y};
+}
+const sproutsAt=(s,tree)=>s.individuals.filter(p=>isSprout(p)&&p.sprout.tree===tree);
+const sproutLeft=(s,p)=>Math.max(0,SPROUT_TICKS-(s.worldTick-p.sprout.at));
+function sproutStep(s,ctx,event){
  for(const p of s.individuals){
+  if(!isSprout(p))continue;
+  const age=s.worldTick-p.sprout.at;
+  if(age<SPROUT_TICKS||(age-SPROUT_TICKS)%SPROUT_RETRY||!ctx.Social)continue;
+  const site=sproutSite(s,ctx.Trees,p),record=p.sprout;
+  p.x=site.x;p.y=site.y;delete p.sprout;
+  // 밑동 둘레에서 설 자리를 찾는다. 자리가 없으면 새싹으로 남아 잠시 뒤 다시 찾는다.
+  const preferred=[[-.06,.05],[.06,.05],[0,.08],[-.11,.03],[.11,.03],[-.09,.10],[.09,.10]].map(([x,y])=>({x:site.x+x,y:site.y+y}));
+  try{ctx.Social.roster(s,p.id,true,{preferred});}
+  catch(e){p.sprout=record;p.x=site.x;p.y=site.y;continue;}
+  event(s,'welcome',josa(p.name,'이','가')+' 새싹에서 걸어 나와 식구가 되었어요.',{individual:p.id,sprouted:true});
+ }
+}
+/* HD-07 독립: 숲에서 태어난 아이가 다 자라면(2단계) 판단한다. 사는 땅이 붐비고, 열린 땅 가운데 살 수
+   있고 취향에 더 맞고 자리가 있는 곳이 있으면 그곳을 집으로 삼는다. 분가는 평생 한 번뿐이다. 남기로 한
+   아이는 하루 뒤에 다시 본다 — 그사이 다른 땅에 쉼터와 먹이가 놓이면 그때 떠날 수 있다. */
+function independenceStep(s,Obj,event){
+ for(const p of s.individuals){
+  if(!p.active||p.mounted||!p.bornAt?.area||p.visualStage<SPORE_STAGE)continue;
+  if(p.independent&&(p.independent.to||s.worldTick-p.independent.at<INDEPENDENT_RECHECK))continue;
+  if(s.worldTick%SPROUT_RETRY)continue;
+  const to=Obj.independence(s,p);
+  if(to===undefined)return;       // 밤·궂은 날은 모두에게 같다
+  // 한 틱에 한 아이만 본다. 길을 재는 일이라, 같은 날 자란 아이들을 한꺼번에 보면 그 틱이 길어진다.
+  p.independent={at:s.worldTick,...(to?{to}:{})};
+  if(to)event(s,'independent',josa(p.name,'이','가')+' '+josa(Obj.LIFE_AREAS[to].label,'으로','로')+' 분가했어요.',{individual:p.id,area:to});
+  return;
+ }
+}
+function validateLineage(s){
+ Editions.validate(s);
+ const family=Editions.all(s),byId=new Map(family.map(p=>[p.id,p]));
+ if(byId.size!==family.length)throw Error('친구 번호가 겹쳐요.');
+ const h=s.heredity;
+ if(h!==undefined&&(!h||typeof h!=='object'||Array.isArray(h)||!Number.isSafeInteger(h.variMiss)||h.variMiss<0||h.variMiss>9999||
+    Object.keys(h).some(k=>k!=='variMiss')))throw Error('숲의 핏줄 기록을 확인해 주세요.');
+ for(const p of family){
   if(p.sporeSac!==undefined&&(p.sporeSac===p.id||!byId.has(p.sporeSac)||p.sporeStored))throw Error('포자낭 기록을 확인해 주세요.');
   if(p.sporeSeconds!==undefined&&(!Number.isInteger(p.sporeSeconds)||p.sporeSeconds<0||p.sporeSeconds>SPORE_SECONDS)||
      p.sporeStored!==undefined&&(p.sporeStored!==true||p.sporeSeconds!==undefined))throw Error('포자 성장 기록을 확인해 주세요.');
+  const origin=p.sporeOrigin;
+  if(origin!==undefined&&(!origin||typeof origin!=='object'||Array.isArray(origin)||!p.sporeStored||
+     origin.mate!==undefined&&(origin.mate===p.id||!byId.has(origin.mate))||origin.tree!==undefined&&typeof origin.tree!=='string'||
+     Object.keys(origin).some(k=>!['mate','tree'].includes(k))))throw Error('포자 성장 기록을 확인해 주세요.');
+  if(p.coat!==undefined&&!Heredity.valid(p.coat)||p.taste!==undefined&&!Traits.validTaste(p.species,p.taste))throw Error('친구의 모색·취향 기록을 확인해 주세요.');
+  const born=p.bornAt,sprout=p.sprout,own=p.independent;
+  if(born!==undefined&&(!born||typeof born!=='object'||Array.isArray(born)||born.area!==undefined&&!AREA_IDS.includes(born.area)||
+      born.tree!==undefined&&!Object.hasOwn(Heredity.TIPS,born.tree)||born.mate!==undefined&&typeof born.mate!=='string'||
+      Object.keys(born).some(k=>!['area','tree','mate'].includes(k)))||
+     sprout!==undefined&&(!sprout||typeof sprout!=='object'||Array.isArray(sprout)||p.active||p.parentId===undefined||
+      !Number.isSafeInteger(sprout.at)||sprout.at<0||sprout.at>s.worldTick||sprout.tree!==undefined&&typeof sprout.tree!=='string'||
+      Object.keys(sprout).some(k=>!['at','tree'].includes(k)))||
+     own!==undefined&&(!own||typeof own!=='object'||Array.isArray(own)||!Number.isSafeInteger(own.at)||own.at<0||own.at>s.worldTick||
+      own.to!==undefined&&!AREA_IDS.includes(own.to)||own.arrived!==undefined&&(own.arrived!==true||!own.to)||Object.keys(own).some(k=>!['at','to','arrived'].includes(k))))
+   throw Error('친구가 태어난 자리의 기록을 확인해 주세요.');
   if(p.parentId===undefined&&p.generation===undefined)continue;
   const parent=byId.get(p.parentId);
-  if(!parent||parent.species!==p.species||!Number.isSafeInteger(p.generation)||p.generation!==generation(parent)+1||p.generation<2||p.generation>s.individuals.length)throw Error('친구의 세대 기록을 확인해 주세요.');
+  if(!parent||parent.species!==p.species||!Number.isSafeInteger(p.generation)||p.generation!==generation(parent)+1||p.generation<2||p.generation>family.length)throw Error('친구의 세대 기록을 확인해 주세요.');
  }
 }
 function remembered(s){
@@ -611,6 +709,7 @@ function arrive(s,species,personality,event,options={}){
  Object.assign(r.progress[species],{actions:{},rest:0,comfortable:0});
  const v=r.visitor={id,species,pet:makePet(s,species,id,personality),open:false,ready:false,
   arrivedAt:s.worldTick,unattended:0,journey:{phase:'intro',index:0,seconds:0,activityVersion:1,activitySource:source}};
+ Editions.welcome(v.pet,s.deviceId);
  if(species==='bonbon'&&s.firstDay&&(!starterVisit(s)||pendingStarter(s)?.species===species)&&
     !s.individuals.some(p=>p.species==='bonbon'))v.firstDay=true;
  Object.assign(v.pet,point??spawn(s,v));
@@ -620,10 +719,12 @@ function arrive(s,species,personality,event,options={}){
  return v;
 }
 function migrate(s){
+ Editions.migrate(s);
  for(const v of remembered(s))migrateVisit(s,v);
  if(s.recruitment.visitor)migrateVisit(s,s.recruitment.visitor);
 }
 function migrateVisit(s,v){
+ if(v.pet&&!Heredity.valid(v.pet.coat))Editions.welcome(v.pet,s.deviceId);
  v.open=false;
  v.arrivedAt??=s.worldTick;
  v.unattended??=0;
@@ -976,6 +1077,8 @@ function settle(s,event,join){
  if(v.species==='neolbi'&&v.journey.visitedShade)p.welcomeShade=v.journey.visitedShade;
  const firstLife=typeof module==='object'?require('./first-life.js'):globalThis.ForestFirstLife;
  firstLife.attach(s,p,v);
+ // HD-10: 새로 영입하는 1세의 몸통과 잎색은 범위 안에서 저마다 다르다.
+ if(!Heredity.valid(p.coat))Editions.welcome(p,s.deviceId);
  s.individuals.push(p);
  join?.(p);
  r.settled.push(v.id);
@@ -1028,5 +1131,5 @@ function validate(s){
  if(r.visitor)validateVisit(s,r.visitor);
 }
 
-return {SPORE_SECONDS,SPORE_STAGE,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_WAIT_SECONDS,ELLISII_RADIUS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,sporeStep,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
+return {makePet,SPORE_SECONDS,SPORE_STAGE,INDEPENDENT_RECHECK,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_WAIT_SECONDS,ELLISII_RADIUS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,sporeStep,SPROUT_TICKS,isSprout,sproutSite,sproutsAt,sproutLeft,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
 });

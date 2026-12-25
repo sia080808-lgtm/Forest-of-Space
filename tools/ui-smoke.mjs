@@ -503,7 +503,7 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  click('[data-action="admin-motion-next"]');
  assert.match(panel.textContent,/채집한 포자/);
  click('[data-action="admin-motion-next"]');
- assert.match(panel.textContent,/2세 코로나가 친구 목록에서 기다려요/);
+ assert.match(panel.textContent,/2세 코로나가 새싹으로 돋았어요/);
  const child=scene.inspector.state.individuals.at(-1);assert.equal(child.active,false);
  click('[data-action="admin-motion-next"]');
  assert.equal(child.active,true);
@@ -1538,7 +1538,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(win.document.querySelector(sharp).getAttribute('aria-checked'),'false');
  settingsBack();assert.equal(headings(),'설정');
  win.RidleyApp.back();delete win.RidleyNative.wallpaper;delete win.RidleyNative.wallpaperPicker;
- adminPanel('time');const panel=win.document.getElementById('admin-panel');assert.equal(panel.hidden,false);assert.equal(panel.querySelectorAll('.adm-tab').length,10);
+ adminPanel('time');const panel=win.document.getElementById('admin-panel');assert.equal(panel.hidden,false);assert.equal(panel.querySelectorAll('.adm-tab').length,11);assert.ok(panel.querySelector('[data-tab-id=studio]'));
  const t0=getState().worldTick,run=args=>{const b=[...panel.querySelectorAll('[data-action="admin-run"]')].find(x=>x.dataset.args===JSON.stringify(args));assert.ok(b,'button '+args);b.click();};
  run(['time','night']);assert.ok(getState().worldTick>t0);assert.equal(((saved.worldTick%1200)+1200)%1200,1000);
  click('[data-tab-id="weather"]');run(['weather','rain']);assert.equal(getState().weather.kind==='rain'||getState().weather.kind==='snow',true);
@@ -1786,17 +1786,36 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="restore-object-save"]');
  assert.equal(F.Trees.stored(saved).length,0);
  click('[data-action="cancel-layout"]');
+ click('[data-tab="friends"]');click('#page [data-action="detail"][data-id="'+adult.id+'"]');
+ click('#page .season-memory summary');click('#page [data-action="edition-observe"][data-id="cherry-1"]');
+ const rememberedTree=()=>F.Trees.active(getState()).find(t=>t.id==='cherry-1');
+ assert.equal(rememberedTree().seasonMemory,F.Environment.season(getState()));
+ assert.match(win.document.querySelector('#page .season-memory ul').textContent,/산벚나무/);
+ click('#page [data-action="detail-back"]');click('[data-tab="world"]');
  const parent=getState().individuals.find(p=>p.id===adult.id);
+ if(!parent.perchTree)F.Trees.assignPerch(getState(),'cherry-1',parent.id);   // 포자는 착생한 나무에서 여문다
  parent.sporeSeconds=F.Recruitment.SPORE_SECONDS;
  F.advance(getState(),2);                                   // 다 여문 포자는 엔진이 거두어 심는다(1.3.158)
  assert.equal(getState().individuals.at(-1).parentId,parent.id);
  assert.equal(parent.sporeStored,undefined);
+ assert.equal(rememberedTree().seasonMemory,undefined);
  const kid=getState().individuals.at(-1);
  click('[data-tab="friends"]');click('#page [data-action="detail"][data-id="'+kid.id+'"]');
  assert.match(win.document.querySelector('#spore-detail').textContent,/2세/);
  assert.equal(win.document.querySelector('#page [data-action="spore-collect"]'),null);
- click('#page [data-action="roster"]');assert.equal(saved.individuals.at(-1).active,true);
- console.log('PASS: mountain cherry, spore collection, germination, lineage and entering the garden');
+ // SRS v2.40: 2세는 대기 목록이 아니라 나무 밑동의 새싹이다. 들이는 버튼이 없고, 때가 되면 스스로 걸어 나온다.
+ assert.equal(kid.sprout.tree,'cherry-1');
+ assert.equal(win.document.querySelector('#page [data-action="roster"]'),null,'a sprout has no roster button');
+ assert.match(win.document.querySelector('#page .coat-panel').textContent,/몸통/);
+ assert.match(win.document.querySelector('#spore-detail').textContent,/산벚나무 아래서 태어났어요/);
+ click('#page [data-action="detail-back"]');
+ assert.match(win.document.getElementById('page').textContent,/자라는 새싹/);
+ assert.match(win.document.querySelector('#page .family-seats').textContent,/숲 전체/);
+ assert.equal(win.document.querySelector('#page button.adopt'),null,'a sprout is not a waiting friend');
+ kid.sprout.at=getState().worldTick-F.Recruitment.SPROUT_TICKS+1;
+ F.advance(getState(),2);
+ assert.equal(kid.active,true);assert.equal(kid.sprout,undefined);
+ console.log('PASS: mountain cherry, a ripe spore sprouts under its tree, lineage, and the sprout walks out by itself');
 }
 {
  const doc=win.document,s=getState(),pet=s.individuals.find(p=>p.active);

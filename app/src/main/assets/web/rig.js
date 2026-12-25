@@ -8,7 +8,7 @@ const MadiMotion=typeof module==='object'?require('./madi-motion.js'):globalThis
 const Species=typeof module==='object'?require('./species-rig.js'):globalThis.ForestSpeciesRig;
 const Art=typeof module==='object'?require('./creature-art.js'):globalThis.ForestCreatureArt;
 const effects=()=>typeof module==='object'?require('./world-effects.js'):globalThis.ForestEffects;
-const files=Object.freeze({maria:'assets/forest/species/maria.webp',dico:'assets/forest/species/dico.webp',dicoYoung:'assets/forest/species/dico-young.webp',sporeCapsules:'assets/forest/spore-capsules.webp',...Species.files,...MadiRig.files,...Neolbi.files,...Superbum.files,...(Art?.ANT_FILES||{}),rigBody:'assets/forest/rig/body.png',rigLeaves:'assets/forest/rig/leaves.png',rigLegLeft:'assets/forest/rig/leg-left.png',rigLegRight:'assets/forest/rig/leg-right.png',rigPalm:'assets/forest/rig/palm.png',rigFace:'assets/forest/rig/face.png'});
+const files=Object.freeze({editionLeaves:'assets/forest/edition-leaves.webp',maria:'assets/forest/species/maria.webp',dico:'assets/forest/species/dico.webp',dicoYoung:'assets/forest/species/dico-young.webp',sporeCapsules:'assets/forest/spore-capsules.webp',...Species.files,...MadiRig.files,...Neolbi.files,...Superbum.files,...(Art?.ANT_FILES||{}),rigBody:'assets/forest/rig/body.png',rigLeaves:'assets/forest/rig/leaves.png',rigLegLeft:'assets/forest/rig/leg-left.png',rigLegRight:'assets/forest/rig/leg-right.png',rigPalm:'assets/forest/rig/palm.png',rigFace:'assets/forest/rig/face.png'});
 // Species share the intact-body invariant; armless Neolbi uses its dedicated leaf/foot rig.
 // Species-specific art may replace these independent layers without replacing the motion renderer.
 const definition=Object.freeze({width:1254,height:1254,body:'rigBody',leaves:'rigLeaves',legs:Object.freeze(['rigLegLeft','rigLegRight']),palm:'rigPalm'});
@@ -60,9 +60,10 @@ function mariaWithoutFace(image){
  const data=c.getImageData(0,0,canvas.width,canvas.height);
  eraseFace(data,[[321,360,352,419],[416,359,444,418],[377,413,400,427]]);
  c.putImageData(data,0,0);
+ if(image.coatSource)canvas.coatSource=image.coatSource;
  mariaSkin.set(image,canvas);return canvas;
 }
-function drawMaria(c,image,{kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt,tap,sporeSprout}){
+function drawMaria(c,image,{ink,kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt,tap,sporeSprout}){
  // Coordinates are in the same 1254-unit rig as the other friends; the visible
  // body is 594 units across, and the extra width belongs to the dangling leaves.
  const stride=pose(kind,phase,reduced).left;
@@ -101,7 +102,7 @@ function drawMaria(c,image,{kind,phase,reduced,expression,cover,sit,droop,snow,w
   cover();paintLeaf(302,354,145,55);
  }
  if(newFace){
-  c.strokeStyle='#ecdfc5';c.fillStyle='#ecdfc5';c.lineWidth=5.5;c.lineCap='round';
+  c.strokeStyle=c.fillStyle=ink||'#ecdfc5';c.lineWidth=5.5;c.lineCap='round';
   for(const [side,x] of [[-1,345],[1,423]]){
    const y=expression==='focused'&&side<0?392:388;
    c.beginPath();
@@ -177,9 +178,9 @@ function splitDico(image,spec){
  const layers={body,fronds,feet};
  dicoLayers.set(image,layers);return layers;
 }
-function dicoFace(c,spec,closed,gesture,expression){
+function dicoFace(c,spec,closed,gesture,expression,ink){
  const e=gesture?.focus!=null?'neutral':expression,u=spec.stroke;
- c.save();c.strokeStyle=c.fillStyle='#f4e7ca';c.lineCap='round';
+ c.save();c.strokeStyle=c.fillStyle=ink||'#f4e7ca';c.lineCap='round';
  c.translate(u*(gesture?.lookX||0),u*(gesture?.lookY||0));
  for(const [i,[x,y]] of spec.eyes.entries()){
   c.lineWidth=u*.82;c.beginPath();
@@ -245,7 +246,7 @@ function drawDico(c,image,opt){
  Leaf.draw(c,fronds,spec.key,leafState,0,0,w,fronds.height,opt.snow);
  opt.sporeSprout?.(c,{x:cx,y:spec.leafHeight+14,scale:rigScale});
  if(leafTilt)c.restore();
- dicoFace(c,spec,closed,yoyo||(peek?{lookX:peek*.9,lookY:-peek*.6}:null),expression);
+ dicoFace(c,spec,closed,yoyo||(peek?{lookX:peek*.9,lookY:-peek*.6}:null),expression,opt.ink);
  c.restore();
 }
 function drawCore(c,assets,opt={}){
@@ -255,8 +256,8 @@ function drawCore(c,assets,opt={}){
  const cover=bodyCover&&(()=>{
   c.save();c.setTransform(origin);bodyCover(c);c.restore();
  });
- if(species==='maria'&&assets.maria)return drawMaria(c,assets.maria,{kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt,tap,sporeSprout});
- if(species==='dico'&&assets.dico)return drawDico(c,young&&assets.dicoYoung||assets.dico,{kind,phase,reduced,expression,cover,sit,leafState,leafTilt,snow,beforeFronds,dicoYoyo,young:young&&!!assets.dicoYoung,tap,sporeSprout});
+ if(species==='maria'&&assets.maria)return drawMaria(c,assets.maria,{ink:assets.coatInk,kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt,tap,sporeSprout});
+ if(species==='dico'&&assets.dico)return drawDico(c,young&&assets.dicoYoung||assets.dico,{ink:assets.coatInk,kind,phase,reduced,expression,cover,sit,leafState,leafTilt,snow,beforeFronds,dicoYoyo,young:young&&!!assets.dicoYoung,tap,sporeSprout});
  if(species==='superbum')return Superbum.draw(c,assets,{rainGesture:opt.rainGesture,kind,phase,reduced,expression,seed,snow,restBlend,water,side,huddle,sit,droop,cover,crownSprout,leafState,leafTilt,tap,sporeSprout});
  if(species==='neolbi')return Neolbi.draw(c,assets,{kind,phase,reduced,wiggle,expression,canopy,wind,rain,deferFront,onHood,personality,clip,hasProp,snow,sit,droop,cover,leafState,leafTilt,tap,sporeSprout});
  if(Species.draw(c,assets,{hands:opt.hands,windLeaf:opt.windLeaf,ladyGuest:opt.ladyGuest,kind,phase,reduced,wiggle,expression,species,snow,litterUp,sit,droop,cover,crownSprout,leafState,leafTilt,tap,bundle,seed}))return;
@@ -264,7 +265,7 @@ function drawCore(c,assets,opt={}){
  for(const [i,x]of [515,795].entries()){c.save();tap?.(c,i?1:-1,x,1066,935);c.translate(x,930);c.rotate(i?p.right:p.left);c.drawImage(assets[definition.legs[i]],-49,-45,98,202.385);c.restore();}
  // 0.8.7 sit (stroll rest): the legs stay on the ground, everything above settles over them like 엘리시
  c.translate(0,sit*70+droop*30);
- c.save();c.globalAlpha*=bodyAlpha;c.drawImage(assets[definition.body],0,0);c.restore();
+ c.save();c.globalAlpha*=bodyAlpha;c.drawImage(assets[definition.body],0,0,1254,1254);c.restore();
  const paintHands=()=>{
  const hands=kind==='splash'?[[420,935+Math.sin(phase*7)*16,.2],[930,935-Math.sin(phase*7)*16,-.2]]:kind==='drink'?[[500,870,.2],[930,935,-.2]]:kind==='litter'?litterHands(phase,reduced):kind==='brush'?brushHands(phase,reduced):null;
  for(const [x,y,angle]of (hands||[[391,906+restBlend*10+droop*34,['walk','slow','hurry','run','duck','step','avoid'].includes(kind)?p.swing:.2],[968-210*p.reach,898-232*p.reach+p.stroke+droop*34,-.2-.5*p.reach]])){c.save();const wave=opt.antWatch&&(x<627?-1:1)===opt.antWatch.side?opt.antWatch.wave:0;c.translate(x,y-109*wave);c.rotate(angle+wave*.42);c.drawImage(assets[definition.palm],-43,-52,86,104);c.restore();}
@@ -273,12 +274,12 @@ function drawCore(c,assets,opt={}){
  if(bodyAlpha===1){
   const e=expression|| (kind==='rest'?'sleepy':kind==='groom'||kind==='drink'?'focused':kind==='held'?'surprised':'neutral');
   const blink=!reduced&&((phase+seed)%4.7)<.16;
-  if(e==='neutral'&&!blink&&assets.rigFace)c.drawImage(assets.rigFace,0,0);
-  else {c.save();c.strokeStyle='#efe4c7';c.fillStyle='#efe4c7';c.lineWidth=9;c.lineCap='round';
+  if(e==='neutral'&&!blink&&assets.rigFace)c.drawImage(assets.rigFace,0,0,1254,1254);
+  else {c.save();c.strokeStyle=c.fillStyle=assets.coatInk||'#efe4c7';c.lineWidth=9;c.lineCap='round';
    for(const x of [592,762]){c.beginPath();if(e==='sleepy'||blink){c.moveTo(x-17,793);c.quadraticCurveTo(x,809,x+17,793);}else if(e==='happy'){c.moveTo(x-16,796);c.quadraticCurveTo(x,775,x+16,796);}else if(e==='sad'){c.moveTo(x-15,796);c.lineTo(x+15,803);}else {c.moveTo(x,775);c.lineTo(x,812);}c.stroke();}
    if(e==='surprised'){c.beginPath();c.ellipse(678,849,13,17,0,0,Math.PI*2);c.fill();}else if(e!=='sleepy'){c.beginPath();c.moveTo(664,849);if(opt.antWatch&&e==='happy')c.quadraticCurveTo(677,865,690,849);else c.lineTo(690,849);c.stroke();}c.restore();}
   cover?.();
-  c.save();c.translate(640,690);c.rotate(leafTilt+restBlend*.04+droop*.07+(reduced?0:Math.sin(phase*1.4+seed)*.008));c.scale(1+droop*.05,1-droop*.06);c.translate(-640,-690);Leaf.draw(c,assets[definition.leaves],'ridley',leafState,0,restBlend*12+droop*34,undefined,undefined,snow);c.restore();
+  c.save();c.translate(640,690);c.rotate(leafTilt+restBlend*.04+droop*.07+(reduced?0:Math.sin(phase*1.4+seed)*.008));c.scale(1+droop*.05,1-droop*.06);c.translate(-640,-690);Leaf.draw(c,assets[definition.leaves],'ridley',leafState,0,restBlend*12+droop*34,1254,1254,snow);c.restore();
  }
  if(!cover)paintHands();
  c.restore();
