@@ -1092,6 +1092,7 @@ class ForestScene {
  async load(){
   if(typeof fetch==='function')fetch('assets/forest/wind-meadow-lizard-rig.json')
    .then(response=>response.ok?response.json():null).then(rig=>this.windMeadowLizardRig=rig).catch(()=>{});
+  const warm=globalThis.ForestCoatArt?.warm?.(this.assets,this.state()?.individuals);
   const seasonal=ForestScene.seasonFiles();   /* 1.3.189: 그림 288장마다 이 표를 두 번씩 새로 만들고 있었다 */
   const paths={...seasonal,shadePlant:'assets/forest/shade-plant.png',shadeGround:'assets/forest/shade-ground.png',gardenWide:'assets/forest/garden-wide.png',frame:'assets/forest/frame.png',shelterArt:'assets/forest/shelter-art.png',rockShelterSeasons:'assets/forest/seasons/rock-shelter-seasons.webp',zelkovaSeasons:'assets/forest/seasons/zelkova-seasons-aligned.webp',cherrySeasons:'assets/forest/seasons/cherry-seasons-aligned.webp',cherrySphagnum:'assets/forest/cherry-sphagnum.webp',willowSeasons:'assets/forest/seasons/willow-seasons-aligned.webp',stoneShelf:'assets/forest/stone-shelf.webp',stoneShelfSeasons:'assets/forest/seasons/stone-shelf-seasons.webp',shelfBacks:'assets/forest/shelf-backs.webp',shelfDicoMariaBacks:'assets/forest/shelf-backs-dico-maria.webp',springArt:'assets/forest/spring-art.png',lakeFloor:'assets/forest/lake/lake-floor.png',lakeIce:'assets/forest/lake/lake-ice.png',lakeDusk:'assets/forest/lake/lake-dusk.webp',...Object.fromEntries(['leaf','bud','half','full','sink','wither'].map(n=>['lily_'+n,'assets/forest/lake/lily-'+n+'.png'])),...Object.fromEntries(LAKE_LIFE_SPRITES.map(n=>['life_'+n,'assets/forest/lake/life-'+n+'.png'])),...Object.fromEntries([1,2,3,4,5,6].map(i=>['fern'+i,'assets/forest/ferns/fern-'+i+'.png']))};
   await Promise.all([...Object.keys(seasonal),'shadePlant','shadeGround','garden','gardenWide','frame','shelterArt','rockShelterSeasons','zelkovaSeasons','cherrySeasons','cherrySphagnum','willowSeasons','stoneShelf','stoneShelfSeasons','shelfBacks','shelfDicoMariaBacks','springArt','fern1','fern2','fern3','fern4','fern5','fern6','ridley','terrain','basin','lakeFloor','lakeIce','lakeDusk','lily_leaf','lily_bud','lily_half','lily_full','lily_sink','lily_wither',...LAKE_LIFE_SPRITES.map(n=>'life_'+n),...Object.keys(ForestRig.files)].map(n=>{
@@ -1102,7 +1103,7 @@ class ForestScene {
    if(!pending.has(n)){
     const job=new Promise((resolve,reject)=>{
      const im=new Image();
-     im.onload=()=>{this.assets[n]=im;resolve();};
+     im.onload=()=>{this.assets[n]=im;resolve();warm?.(n);};
      im.onerror=()=>reject(Error('정원 그림을 불러오지 못했어요.'));
      im.src=paths[n]||ForestRig.files[n]||'assets/forest/'+(n==='garden'?'garden-open':n==='basin'?'garden-dry':n)+'.png';
     }).finally(()=>pending.delete(n));
@@ -1700,7 +1701,7 @@ class ForestScene {
   c.scale(pet.species==='madi'?-direction:pet.species==='dico'?1:direction,1);
   c.scale(48*growth*scale/1254,48*growth*scale/1254);
   c.translate(-627,-1065.9);
-  ForestRig.draw(c,globalThis.ForestCoatArt?.forPet(this.assets,pet)??this.assets,{
+  ForestRig.draw(c,globalThis.ForestCoatArt?.forPet(this.assets,pet,true)??this.assets,{
    species:pet.species,young:pet.visualStage<2,kind:pet.species==='madi'?(greeting?'greet':'peek'):'idle',
    phase:reduced?0:(reactionAge??time),expression:greeting?'happy':'neutral',reduced,personality:pet.personality
   });
@@ -2618,7 +2619,7 @@ class ForestScene {
   const visual=this.visual?.[p.id];
   if(visual){visual.leafGuests=null;visual.mapGuest=null;}
   const snow=Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p)));
-  const artSet=globalThis.ForestCoatArt?.forPet(this.assets,p)??this.assets;
+  const artSet=globalThis.ForestCoatArt?.forPet(this.assets,p,true)??this.assets;
   if(p.species==='madi'){
    const art=MadiRig.artFor(artSet);
    if(!art?.backSeat)return false;
@@ -3035,7 +3036,7 @@ class ForestScene {
   }:undefined;
   // Common intact-body renderer for every current and future character.
   c.save();c.scale(size/1254,size/1254);c.translate(-627,-1065.9);
-  const artSet=globalThis.ForestCoatArt?.forPet(this.assets,p)??this.assets;
+  const artSet=globalThis.ForestCoatArt?.forPet(this.assets,p,true)??this.assets;
   const expression=this.inspector?.expression!=='auto'&&this.inspector?.expression|| (RX?.k==='watch'?'happy':RX?'surprised':glance?'focused':kind==='photo'?'happy':kind==='bask'?'sleepy':rest?'sleepy':held?'surprised':p.B<35||p.energy<40||p.burden>=40?'sad':groom||drink||kind==='sniff'?'focused':this.selected===p.id?'happy':'neutral');const onLeaf=Forest.Creatures?.onLeaf?.(s,p.id);const rigOpt={kind:ride?.reach?'drink':p.species==='superbum'&&kind==='idle'&&p.harvestTick>0?'collect':kind==='sniff'?'drink':RX&&RX.k!=='watch'&&['bosong','neolbi'].includes(p.species)?RX.k:kind,water:p.species==='superbum'?(p.V||0)/Forest.Social.NEST:0,phase:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?s.worldTick-(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null).start+(phase%1):phase,reduced,wiggle,seed,restBlend:v.rest,huddle:v.huddle||0,vigor:held||RX||rest||swimming?null:p.energy>=80?'high':p.energy<15?'faint':p.energy<40?'low':null,photo:['bask','photo'].includes(kind)&&this.photoOnRock?.[p.id],expression:swimming?(kind==='sniff'?'focused':'neutral'):expression,species:p.species,young:p.visualStage<2,leafState:Forest.Leaf.appearance(p),itch:!mend&&!recipient&&(onLeaf?.mite?.density||0)>=5,personality:p.personality,clip:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?.id,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wetFilm:p.wetFilm||0,damage:p.damage||0,burden:p.burden||0,canopy:v.canopy,wind:s.weather.wind,rain:s.weather.kind==='rain',deferFront:p.species==='neolbi'&&!held&&!recipient&&v.canopy>.001,onHood:m=>{if(!m||![m.a,m.b,m.c,m.d,m.e,m.f].every(Number.isFinite))return false;(this.hoodPasses??=[]).push({id:p.id,coatCanopy:artSet.coatCanopy,x:pos.x,y:pos.y,matrix:[m.a,m.b,m.c,m.d,m.e,m.f],leafState:Forest.Leaf.appearance(p),open:v.canopy,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wet:p.wetFilm||0,time:phase,reduced,filter:c.filter,alpha:c.globalAlpha,rain:s.weather.kind==='rain'});return true;}};{
    // Apply before the drawing and picking paths split. Anchor the feet
    // and let the leaf settle slightly after the body, without moving a seat.
@@ -4423,14 +4424,14 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    const stem=still?1:gentle((age-2.28)/.95);
    const unfold=still?1:gentle((age-2.96)/1.04);
    // 새싹으로 남는 포자(SRS v2.40)는 사라지지 않고 paintSprouts가 그대로 이어 그린다.
-   const stays=s.individuals.some(q=>q.sprout&&!q.active&&q.parentId===release.petId&&q.sprout.at>=s.worldTick-SPORE_VISUAL_SECONDS-1);
-   this.paintSprout(c,x,y,root,stem,unfold,stays?1:Math.min(1,(SPORE_VISUAL_SECONDS-age)/1.15));
+   const stays=s.individuals.find(q=>q.sprout&&!q.active&&q.parentId===release.petId&&q.sprout.at>=s.worldTick-SPORE_VISUAL_SECONDS-1);
+   this.paintSprout(c,x,y,root,stem,unfold,stays?1:Math.min(1,(SPORE_VISUAL_SECONDS-age)/1.15),stays);
   }
  }
  /* SRS v2.40 HD-04: 나무 밑동에서 자라는 새싹. 포자가 떨어져 돋는 기존 첫 잎 그림을 그대로 쓰고,
     두 게임일 동안 조금 자란다. 보이는 잎색이 종 고유색과 다르면 첫 잎에서 먼저 보이고, 반엽이면 점이 찍힌다. */
  paintSprouts(c,s){
-  const R=Forest.Recruitment,H=globalThis.ForestHeredity,counts=new Map();
+  const R=Forest.Recruitment,counts=new Map();
   const fraction=Math.max(0,Math.min(1,this.phase-(this.tickAt??this.phase)));
   for(const p of s.individuals){
    if(!R.isSprout(p))continue;
@@ -4440,10 +4441,9 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    // 떨어지는 연출이 도는 동안에는 그쪽이 그린다(같은 자리, 같은 그림).
    if(age<SPORE_VISUAL_SECONDS&&[...this.sporeReleases?.values()??[]].some(r=>r.petId===p.parentId))continue;
    const landing=this.sporeLanding(s,site,site.tree);
-   const grown=Math.min(1,age/R.SPROUT_TICKS),coat=p.coat;
-   const tint=globalThis.ForestEditions?.catalog[p.birthEdition]?.[1]??(coat&&H&&coat.leaf[0]!==H.native(p.species)?H.LEAF_CHIP[coat.leaf[0]]:null);
+   const grown=Math.min(1,age/R.SPROUT_TICKS);
    c.save();c.translate(landing.x*this.w+n*7,landing.y*this.h+(n%2)*2);c.scale(1+.55*grown,1+.55*grown);
-   this.paintSprout(c,0,0,1,1,1,1,tint,!p.birthEdition&&coat?.vari==='speckle');
+   this.paintSprout(c,0,0,1,1,1,1,p);
    c.restore();
   }
  }
@@ -4452,7 +4452,13 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const log=globalThis.ForestCreekNeighbors.sites(s).find(q=>q.id==='creek-moss-log'&&Math.hypot(q.x-bark.x,1.6*(q.y-bark.y))<.28);
   return log?{x:log.x-12/this.w,y:log.y-11/this.h}:{x:bark.x-11/this.w,y:bark.y+2/this.h};
  }
- paintSprout(c,x,y,root,stem,unfold,alpha,tint=null,speckle=false){
+ paintSprout(c,x,y,root,stem,unfold,alpha,pet){
+   // Use the same leaf material during release and growth. A collection
+   // swatch may represent the accent (gold), not the base pigment (ink).
+   const E=globalThis.ForestEditions,H=globalThis.ForestHeredity,coat=pet?.coat;
+   const look=E?.looks?.[pet?.birthEdition],material=look&&E.materials[look[0]];
+   const tint=coat&&H&&coat.leaf[0]!==H.native(pet.species)?H.LEAF_CHIP[coat.leaf[0]]:null;
+   const speckle=!look&&coat?.vari==='speckle',gold=look?.[1]==='gold';
    c.save();c.translate(x,y);c.globalAlpha*=alpha;
    c.strokeStyle='#7c7049';c.lineWidth=.78;c.lineCap='round';
    c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(-3*root,1.8*root,-7*root,.5*root);
@@ -4463,12 +4469,12 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
    if(stem>0){
     c.translate(.25*stem,-8.2*stem);c.rotate(-.94*(1-unfold));
     c.scale(stem*(.26+.74*unfold),stem);
-    c.fillStyle='#89974e';c.beginPath();c.moveTo(0,0);
+    c.fillStyle=material?'#'+material[1]:'#89974e';c.beginPath();c.moveTo(0,0);
     c.bezierCurveTo(-2.9,-3.4,1,-7,7.9,-5.4);
     c.bezierCurveTo(6.8,-1.7,4.6,1.1,0,0);c.fill();
-    c.fillStyle=tint??'#aaba65';c.beginPath();c.moveTo(0,0);
+    c.fillStyle=material?'#'+material[2]:tint??'#aaba65';c.beginPath();c.moveTo(0,0);
     c.bezierCurveTo(-2.9,-3.4,1,-7,7.9,-5.4);c.quadraticCurveTo(2,-3.6,0,0);c.fill();
-    c.strokeStyle='#d8d590';c.lineWidth=.58;c.beginPath();c.moveTo(0,0);
+    c.strokeStyle=gold?'#e3ba60':material?'rgba(255,248,216,.54)':'#d8d590';c.lineWidth=.58;c.beginPath();c.moveTo(0,0);
     c.quadraticCurveTo(2.1,-3.3,6.4,-4.8);c.stroke();
     if(unfold>.6){
      c.globalAlpha*=gentle((unfold-.6)/.4);

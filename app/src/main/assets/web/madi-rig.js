@@ -15,8 +15,12 @@
     if (!assets.madiCore || !assets.madiEyes || !assets.madiLeaf || !assets.madiFoot || !assets.madiArm) return null;
     let art = mapped.get(assets);
     if (!art) {
-      art = {ink:assets.coatInk,core:assets.madiCore,eyes:assets.madiEyes,leaf:assets.madiLeaf,foot:assets.madiFoot,
-        arm:assets.madiArm,stone:assets.madiStone,backSeat:assets.madiBackSeat,tucked:assets.madiTucked};
+      // Resolve baked layers at draw time. A view can outlive its first
+      // provisional images and the tucked poses need not load on entry.
+      art = {ink:assets.coatInk,eyes:assets.madiEyes,stone:assets.madiStone,
+        get core(){return assets.madiCore;},get leaf(){return assets.madiLeaf;},
+        get arm(){return assets.madiArm;},get foot(){return assets.madiFoot;},
+        get backSeat(){return assets.madiBackSeat;},get tucked(){return assets.madiTucked;}};
       mapped.set(assets,art);
     }
     return art;
