@@ -2432,6 +2432,10 @@ class ForestScene {
  }
  paintHood(c,pass){
   c.save();c.setTransform(...pass.matrix);c.filter=pass.filter;c.globalAlpha=pass.alpha;
+  if(pass.bud){
+   const paint=ctx=>globalThis.ForestYoung.hood(ctx,pass.bud,pass);
+   this.rememberPick(c,'pet',pass.id,[-16,-25,480,310],paint);paint(c);c.restore();return;
+  }
   this.rememberPick(c,'pet',pass.id,[-190,-210,650,420],ctx=>
    ForestNeolbi.front(ctx,pass.rain?this.assets.neolbiRainCanopy:this.assets.neolbiCanopy,pass.open,pass.leafState,pass.snow,pass.coatCanopy));
   ForestNeolbi.front(c,pass.rain?this.assets.neolbiRainCanopy:this.assets.neolbiCanopy,pass.open,pass.leafState,pass.snow,pass.coatCanopy);
@@ -2620,6 +2624,18 @@ class ForestScene {
   if(visual){visual.leafGuests=null;visual.mapGuest=null;}
   const snow=Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p)));
   const artSet=globalThis.ForestCoatArt?.forPet(this.assets,p,true)??this.assets;
+  if(p.visualStage<2&&globalThis.ForestYoung?.has(artSet,p.species)){
+   const scale=Forest.Shelter.growth(p),x=pos.x*this.w,y=pos.y*this.h;
+   const rear=ctx=>{
+    ctx.save();ctx.translate(x,y);ctx.scale(-48*scale/1254,48*scale/1254);ctx.translate(-627,-1065.9);
+    ForestRig.draw(ctx,artSet,{species:p.species,young:true,rear:true,kind:'idle',phase:this.phase,
+     reduced:!!this.state().settings.reducedMotion,sit:settle,leafTilt:greeting*.06+leafSway,leafState:Forest.Leaf.appearance(p),snow});
+    ctx.restore();
+   };
+   ForestSurfaces.wash(this.ctx,x,y,10*scale,2*scale,'68,61,42',.18,1);
+   this.rememberPick(this.ctx,'pet',p.id,[x-55*scale,y-75*scale,110*scale,85*scale],rear);
+   rear(this.ctx);return true;
+  }
   if(p.species==='madi'){
    const art=MadiRig.artFor(artSet);
    if(!art?.backSeat)return false;
@@ -3025,7 +3041,7 @@ class ForestScene {
   const release=this.sporeReleases?.get(p.id);
   const spore=release?(release.age<1.4?2:3):Forest.Recruitment.hasSporeSac(p)?(p.sporeSeconds>=45?1:0):null;
   const paintSpore=spore===null?undefined:(ctx,anchor)=>this.drawSporeSac(ctx,p,spore,release,anchor);
-  const followsRig=['maria','dico','superbum','neolbi'].includes(p.species);
+  const followsRig=(!(p.visualStage<2)||p.species==='dico')&&['maria','dico','superbum','neolbi'].includes(p.species);
   const behindHood=p.species==='madi'&&paintSpore;
   const sporeLayer=paintSpore&&!followsRig&&!behindHood?(ctx,drawBody)=>{
    paintSpore(ctx,{part:'base'});drawBody();paintSpore(ctx,{part:'bud'});
@@ -3037,7 +3053,25 @@ class ForestScene {
   // Common intact-body renderer for every current and future character.
   c.save();c.scale(size/1254,size/1254);c.translate(-627,-1065.9);
   const artSet=globalThis.ForestCoatArt?.forPet(this.assets,p,true)??this.assets;
-  const expression=this.inspector?.expression!=='auto'&&this.inspector?.expression|| (RX?.k==='watch'?'happy':RX?'surprised':glance?'focused':kind==='photo'?'happy':kind==='bask'?'sleepy':rest?'sleepy':held?'surprised':p.B<35||p.energy<40||p.burden>=40?'sad':groom||drink||kind==='sniff'?'focused':this.selected===p.id?'happy':'neutral');const onLeaf=Forest.Creatures?.onLeaf?.(s,p.id);const rigOpt={kind:ride?.reach?'drink':p.species==='superbum'&&kind==='idle'&&p.harvestTick>0?'collect':kind==='sniff'?'drink':RX&&RX.k!=='watch'&&['bosong','neolbi'].includes(p.species)?RX.k:kind,water:p.species==='superbum'?(p.V||0)/Forest.Social.NEST:0,phase:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?s.worldTick-(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null).start+(phase%1):phase,reduced,wiggle,seed,restBlend:v.rest,huddle:v.huddle||0,vigor:held||RX||rest||swimming?null:p.energy>=80?'high':p.energy<15?'faint':p.energy<40?'low':null,photo:['bask','photo'].includes(kind)&&this.photoOnRock?.[p.id],expression:swimming?(kind==='sniff'?'focused':'neutral'):expression,species:p.species,young:p.visualStage<2,leafState:Forest.Leaf.appearance(p),itch:!mend&&!recipient&&(onLeaf?.mite?.density||0)>=5,personality:p.personality,clip:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?.id,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wetFilm:p.wetFilm||0,damage:p.damage||0,burden:p.burden||0,canopy:v.canopy,wind:s.weather.wind,rain:s.weather.kind==='rain',deferFront:p.species==='neolbi'&&!held&&!recipient&&v.canopy>.001,onHood:m=>{if(!m||![m.a,m.b,m.c,m.d,m.e,m.f].every(Number.isFinite))return false;(this.hoodPasses??=[]).push({id:p.id,coatCanopy:artSet.coatCanopy,x:pos.x,y:pos.y,matrix:[m.a,m.b,m.c,m.d,m.e,m.f],leafState:Forest.Leaf.appearance(p),open:v.canopy,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wet:p.wetFilm||0,time:phase,reduced,filter:c.filter,alpha:c.globalAlpha,rain:s.weather.kind==='rain'});return true;}};{
+  const expression=this.inspector?.expression!=='auto'&&this.inspector?.expression|| (RX?.k==='watch'?'happy':RX?'surprised':glance?'focused':kind==='photo'?'happy':kind==='bask'?'sleepy':rest?'sleepy':held?'surprised':p.B<35||p.energy<40||p.burden>=40?'sad':groom||drink||kind==='sniff'?'focused':this.selected===p.id?'happy':'neutral');const onLeaf=Forest.Creatures?.onLeaf?.(s,p.id);const rigOpt={kind:ride?.reach?'drink':p.species==='superbum'&&kind==='idle'&&p.harvestTick>0?'collect':kind==='sniff'?'drink':RX&&RX.k!=='watch'&&['bosong','neolbi'].includes(p.species)?RX.k:kind,water:p.species==='superbum'?(p.V||0)/Forest.Social.NEST:0,phase:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?s.worldTick-(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null).start+(phase%1):phase,reduced,wiggle,seed,restBlend:v.rest,huddle:v.huddle||0,vigor:held||RX||rest||swimming?null:p.energy>=80?'high':p.energy<15?'faint':p.energy<40?'low':null,photo:['bask','photo'].includes(kind)&&this.photoOnRock?.[p.id],expression:swimming?(kind==='sniff'?'focused':'neutral'):expression,species:p.species,young:p.visualStage<2,leafState:Forest.Leaf.appearance(p),itch:!mend&&!recipient&&(onLeaf?.mite?.density||0)>=5,personality:p.personality,clip:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?.id,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wetFilm:p.wetFilm||0,damage:p.damage||0,burden:p.burden||0,canopy:v.canopy,wind:s.weather.wind,rain:s.weather.kind==='rain',deferFront:p.species==='neolbi'&&!held&&!recipient&&v.canopy>.001,onHood:(m,bud)=>{if(!m||![m.a,m.b,m.c,m.d,m.e,m.f].every(Number.isFinite))return false;(this.hoodPasses??=[]).push({id:p.id,bud,coatCanopy:artSet.coatCanopy,x:pos.x,y:pos.y,matrix:[m.a,m.b,m.c,m.d,m.e,m.f],leafState:Forest.Leaf.appearance(p),open:v.canopy,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wet:p.wetFilm||0,time:phase,reduced,filter:c.filter,alpha:c.globalAlpha,rain:s.weather.kind==='rain'});return true;}};{
+   if(rigOpt.young){
+    // Carry the return stroke across the tick where a skill finishes.
+    const action={ridley:'brush',jureong:'rake',superbum:'share'}[p.species];
+    if(action){
+     const target=+(kind===action),prev=v.budReach??0;
+     v.budReach=reduced||held?target:prev+Math.sign(target-prev)*Math.min(Math.abs(target-prev),elapsed/.28);
+     rigOpt[action+'Blend']=v.budReach;
+     if(action==='share'&&v.budReach)rigOpt.side=v.pourSide||1;
+    }
+    rigOpt.swimming=swimming;
+    rigOpt.sniff=kind==='sniff';
+    if(p.species==='bonbon'&&globalThis.ForestSkills?.misters(s).includes(p))
+     rigOpt.mist=(this.phase+p.id.length*1.37)%5;
+    if(p.species==='superbum'&&kind==='share'){
+     const guest=s.individuals.find(q=>q.id===p.motion?.recipient);
+     if(guest)rigOpt.side=v.pourSide=(guest.x<pos.x?-1:1)*mirror;
+    }
+   }
    // Apply before the drawing and picking paths split. Anchor the feet
    // and let the leaf settle slightly after the body, without moving a seat.
    const quiet=(kind==='idle'||kind==='rest'||kind==='sleep')&&!reduced&&!held&&!swimming&&

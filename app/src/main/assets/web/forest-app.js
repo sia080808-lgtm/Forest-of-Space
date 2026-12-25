@@ -90,7 +90,7 @@ function portraitFrame(species){
 }
 function drawPortrait(p,frame){
  const view=window.ForestCoatArt.forPet(scene.assets,p,true);
- if(view===scene.assets)return null;
+ if(view===scene.assets&&!(p.visualStage<2))return null;
  const young=p.visualStage<2,S=480,work=document.createElement('canvas');work.width=work.height=S;
  const c=work.getContext('2d',{willReadFrequently:true}),k=(young ? .75 : 1)*(PORTRAIT_RIG[p.species]||.212)*1.25;
  c.translate(S/2,S*.88);c.scale(k,k);c.translate(-627,-1065.9);
@@ -134,7 +134,7 @@ function runPortraits(){
 }
 function petPortrait(p){
  const base=portrait(p.species),H=window.ForestHeredity;
- if(!p.coat||!H?.valid(p.coat)||H.plain(p)||!window.ForestCoatArt||!window.ForestRig||!scene?.ready)return base;
+ if(!p.coat||!H?.valid(p.coat)||H.plain(p)&&!(p.visualStage<2)||!window.ForestCoatArt||!window.ForestRig||!scene?.ready)return base;
  const key=portraitKey(p);let hit=coatPortraits.get(p.id);
  if(hit?.key!==key){
   if(hit?.url){const old=hit.url;setTimeout(()=>URL.revokeObjectURL(old),5000);}
@@ -1528,6 +1528,17 @@ function dexPortrait(id,known){
  const src=portrait(id);
  return '<span class="dex-art'+(known?'':' silhouette')+'"><img src="'+src+'" data-fit="'+src+'" alt=""></span>';
 }
+const youngGuides=new Map();
+function guideArt(id,known){
+ const adult=dexPortrait(id,known);
+ if(!known||!scene?.ready||!window.ForestRig||!window.ForestCoatArt)return adult;
+ if(!youngGuides.has(id)){
+  const made=drawPortrait({species:id,id:'guide-'+id,visualStage:0});
+  if(!made)return adult;
+  youngGuides.set(id,made.canvas.toDataURL());
+ }
+ return '<span class="guide-stages"><span><img alt="" src="'+youngGuides.get(id)+'">어린 모습</span><span>'+adult+'자란 모습</span></span>';
+}
 function dexSpecies(){
  return F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id)||state.individuals.some(p=>p.species===id));
 }
@@ -1766,7 +1777,7 @@ function showSpeciesGuide(id){
  const body=document.createElement('div');
  body.className='guide-scroll';
  const about=skillPanel(id)+guideTraits(id)+coatBook(own);
- body.innerHTML='<div class="guide-profile">'+dexPortrait(id,known)+'<div><strong>'+escape(species[3])+'</strong><em>'+escape(species[2])+'</em></div></div>'+
+ body.innerHTML='<div class="guide-profile">'+guideArt(id,known)+'<div><strong>'+escape(species[3])+'</strong><em>'+escape(species[2])+'</em></div></div>'+
   '<div class="dex-summary"><p>'+escape(clue)+'</p></div>'+
   (checks?'<ul class="dex-checks">'+checks+'</ul>':'')+
   (known?about:'<details class="guide-more"><summary>종과 습성 자세히 보기</summary><p>'+escape(F.Recruitment.goal(state,id))+'</p>'+about+'</details>');

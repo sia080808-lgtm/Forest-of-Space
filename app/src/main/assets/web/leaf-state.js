@@ -154,6 +154,7 @@ const dicoInk=(u,v)=>{
 };
 const olive=(r,g,b)=>smooth((g-b-38)/12)*smooth((g-87)/26);
 const richPigment={
+ bud:[[.24,.20,.36],(u,v)=>.32+.68*smooth(1-v)],
  ridley:[[.23,.08,.18],(u,v)=>smooth((.39-v)/.16)],
  ellisiiFronds: [[.29,.27,.39],ellisiiInk],
  ellisiiFrondLeft: [[.29,.27,.39],ellisiiInk],
@@ -353,6 +354,7 @@ const ellisiiDamage={
  patch:[.62,.128,-18,.145]
 };
 const damageArt={
+ bud:{cuts:[[.47,.09,87,.065,.042],[.64,.15,114,.05,.036],[.3,.18,79,.04,.04],[.36,.08,90,.05,.032],[.69,.24,90,.05,.032]],patch:[.48,.3,-15,.09]},
  ridley:{
   cuts:[[.25,.22,53,.047,.039],[.382,.145,96,.038,.032],[.566,.214,148,.051,.040]],
   patch:[.349,.537,-17,.105]
