@@ -1,3 +1,10 @@
+# 2026-12-25 KST · v1.3.208 / 394 · FOREST-COAT-RELEASE · Codex · codex/coat-render-fixes
+
+- 사용자가 PR #443 검사 통과 후 main 병합과 서명 APK 릴리즈를 승인했다. 기준 main 9bcfef2e3b8d1be9c9e657ff241fd12c10f7d250 (1.3.207 / 393), PR 70ad0fd778a71fca67cd287458f5f6d9e80c5443.
+- 이전 PR 커밋에서 시뮬레이션은 성공했지만 CodeQL이 새 경고 2건을 냈다. coat-worker.js에서 신뢰된 전용 워커 이벤트와 발신 출처를 확인하고 coat-art.js에서 미리 그리지 않을 레이어의 접미사와 습윤 상태 구분을 분리했다.
+- Android, 앱, 패키지, 버전 검사 값을 맞췄다. 로컬 패키지 검사 4건, JS 구문과 공백 검사, Chromium 10종 15개 레이어의 워커 합성 결과 비교가 통과했다. 실기기 설치와 성능은 미확인이다.
+- 이 기록은 최종 커밋 검사 전이다. 최종 검사와 병합은 PR #443, 서명과 공개 결과는 main 자동 빌드와 v1.3.208 릴리즈에서 확인한다.
+
 # 2026-12-25 KST · FOREST-COAT-RENDER · Codex · codex/coat-render-fixes
 
 - 사용자에게 전달받은 첫 그리기 멈춤, 엘리시·리들리 경계와 그림자, 특별 모색 새싹의 잎색을 수정했다. sia080808-lgtm/Forest-of-Space main 93da4973bd34fee84c0fcbec3c69150869703943 (v1.3.206) 기준. 기능 커밋 67a817dfb405617186f72ccc5b18429df8eafc3b.

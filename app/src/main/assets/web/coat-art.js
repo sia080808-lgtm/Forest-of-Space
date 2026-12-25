@@ -961,7 +961,7 @@ function warm(assets,pets){
   if(!available())return;
   const view=forPet(assets,p,true);
   for(const name of Object.keys(layers[p.species]||{})){
-   if(/FrondLeft|FrondRight|_wet_|Tucked|BackSeat|Back$/.test(name))continue;
+   if(name.includes('_wet_')||/(?:FrondLeft|FrondRight|Tucked|BackSeat|Back)$/.test(name))continue;
    if(p.species==='dico'&&name!==(p.visualStage<2?'dicoYoung':'dico'))continue;
    if(!wanted.has(name))wanted.set(name,new Set());
    wanted.get(name).add(view);
