@@ -161,6 +161,9 @@ function petPortrait(p){
  return hit.url||base;
 }
 const petPortraitAttrs=p=>'src="'+petPortrait(p)+'" data-portrait-id="'+escape(p.id)+'"';
+function friendPortraitHtml(p){
+ return '<span class="friend-portrait"><img data-friend-species="'+escape(p.species)+'" '+petPortraitAttrs(p)+(p.visualStage<2?' data-young':'')+' alt=""></span>';
+}
 const speciesName=p=>F.SPECIES.find(x=>x[0]===p.species)?.[1]||'친구';
 // small neighbours on this friend's leaves (SRS ECO-09: say what they do and why, no raw density)
 function leafNote(p){const on=F.Creatures?.onLeaf?.(state,p.id);if(!on)return '';const roots=F.Creatures.rootsNear?.(state,p);const m=on.mite,k=on.keeper;
@@ -1209,7 +1212,7 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
      정원 친구와 기다리는 친구를 나누고, 기다리는 줄에서 바로 들인다. */
   const inGarden=state.individuals.filter(x=>x.active),sprouts=state.individuals.filter(x=>!x.active&&x.sprout),waiting=state.individuals.filter(x=>!x.active&&!x.sprout);
   const kinWaiting=waiting.filter(x=>(x.generation||1)>1).length;
-  const friendCard=(x,wait)=>{const body='<span class="friend-portrait"><img data-friend-species="'+escape(x.species)+'" '+petPortraitAttrs(x)+(x.visualStage<2?' data-young':'')+' alt=""></span><div><h3>'+(x.favorite?'★ ':'')+escape(x.name)+'</h3><p>'+speciesName(x)+(x.birthEdition?' · '+Editions.catalog[x.birthEdition][0]:'')+(x.adminMade?' · 관리자':'')+(x.parentId?' · '+x.generation+'세':'')+' · <span data-friend-level>Lv.'+F.level(x)+'</span></p><p class="sub" data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p></div>';
+  const friendCard=(x,wait)=>{const body=friendPortraitHtml(x)+'<div><h3>'+(x.favorite?'★ ':'')+escape(x.name)+'</h3><p>'+speciesName(x)+(x.birthEdition?' · '+Editions.catalog[x.birthEdition][0]:'')+(x.adminMade?' · 관리자':'')+(x.parentId?' · '+x.generation+'세':'')+' · <span data-friend-level>Lv.'+F.level(x)+'</span></p><p class="sub" data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p></div>';
    return wait?'<div class="friend-card waiting"><button class="card-main" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button><button class="adopt" data-action="adopt" data-id="'+escape(x.id)+'">정원에<br>들이기</button></div>'
     :'<button class="friend-card" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button>';};
   page.innerHTML='<h2>함께 지내는 친구</h2><p class="sub">각자의 속도로, 같은 정원에서.</p>'+kinChips
@@ -4709,9 +4712,6 @@ function refreshFamilySeats(){
  const sheet=$('area-friends');
  if(sheet)syncAreaFriends(sheet,f);
 }
-function areaPortrait(p){
- return '<span class="friend-portrait"><img data-friend-species="'+escape(p.species)+'" '+petPortraitAttrs(p)+(p.visualStage<2?' data-young':'')+' alt=""></span>';
-}
 function syncAreaPortrait(container,p){
  const img=container.querySelector('img');
  if(img.hasAttribute('data-young')===(p.visualStage<2))return;
@@ -4802,7 +4802,7 @@ function openAreaCard(sheet,id){
  sheet.querySelector('[data-area-back]').hidden=false;
  const card=sheet.querySelector('.area-card');
  card.hidden=false;
- card.innerHTML='<div class="area-hero">'+areaPortrait(p)+'<h3 id="area-name">'+escape(p.name)+' <span class="badge"></span></h3><p></p></div>'
+ card.innerHTML='<div class="area-hero">'+friendPortraitHtml(p)+'<h3 id="area-name">'+escape(p.name)+' <span class="badge"></span></h3><p></p></div>'
   +'<div class="area-vitals"></div><div class="area-actions"><button class="secondary" data-area-detail>자세히 보기</button>'
   +'<button class="primary" data-area-find><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>정원에서 보기</button></div>';
  fitFriendPortrait(card.querySelector('img'));
@@ -4845,7 +4845,7 @@ function syncAreaFriends(sheet,f){
   let b=buttons.get(p.id);
   if(!b){
    b=document.createElement('button');b.type='button';b.dataset.areaPet=p.id;
-   b.innerHTML='<span class="area-kind"></span>'+areaPortrait(p)+'<span class="area-caption"><strong></strong><small></small></span><span class="area-activity"></span>';
+   b.innerHTML='<span class="area-kind"></span>'+friendPortraitHtml(p)+'<span class="area-caption"><strong></strong><small></small></span><span class="area-activity"></span>';
    grid.insertBefore(b,next);
    fitFriendPortrait(b.querySelector('img'));
   }else if(b!==next)grid.insertBefore(b,next);
