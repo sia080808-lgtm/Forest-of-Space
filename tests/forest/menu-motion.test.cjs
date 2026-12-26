@@ -55,6 +55,23 @@ test('tab movement follows direction, coalesces editor navigation and limits sta
  assert(!doc.querySelector('.menu-ink'));
 });
 
+test('the bag adds a third step between friends and decorate and one step from the guide',async t=>{
+ const {api,effects,doc}=await fixture(t);
+ const bag=doc.createElement('button');
+ bag.dataset.tab='bag';
+ Object.defineProperty(bag,'offsetWidth',{value:92});
+ doc.querySelector('[data-tab="decorate"]').before(bag);
+ api.move('dex','bag');
+ await Promise.resolve();
+ assert.equal(effects[0].target.parentElement,bag);
+ assert.equal(effects[0].frames[0].transform,'translateX(-92px)');
+ effects.length=0;
+ api.move('friends','world');
+ api.move('world','decorate');
+ await Promise.resolve();
+ assert.equal(effects[0].frames[0].transform,'translateX(-276px)');
+});
+
 test('species details leave the modal stack on back and return focus to the chosen card',async t=>{
  const {api,effects,doc}=await fixture(t);
  const button=doc.querySelector('.dex-card'),modal=doc.getElementById('detail');
