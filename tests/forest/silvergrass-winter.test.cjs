@@ -66,6 +66,8 @@ test('SG-02 늦가을에 한 묶음(다섯 장)이 한 자리에 내려앉아 �
  a.equal(s.objects.arrivedToday,off.objects.arrivedToday);
  a.equal(s.rng.litter,off.rng.litter,'숲 낙엽의 난수 순서는 그대로다');
  a.equal(s.rng.behavior,off.rng.behavior);
+ // 숲 바닥이 가득 차 있어도 들판의 억새는 떨어진다(억새는 숲 바닥 한도에 들지 않는다).
+ a.equal(L.floor(s),L.floor(off));
  // 그해 가을에는 더 만들지 않는다.
  run(s,600);
  a.equal(heaps(s).reduce((v,z)=>v+z.put,0),5);
