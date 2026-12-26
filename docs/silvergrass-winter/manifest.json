@@ -1,0 +1,145 @@
+{
+  "units": "Reference widths in logical pixels for a 360-wide view at 1x. Anchor origin is top left. Use a ground contact for a landed blade. Tufts keep original game rectangles.",
+  "assets": [
+    {
+      "name": "blade-a",
+      "width": 315,
+      "height": 99,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "referenceWidth": 19
+    },
+    {
+      "name": "blade-b",
+      "width": 353,
+      "height": 62,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "referenceWidth": 19
+    },
+    {
+      "name": "blade-c",
+      "width": 301,
+      "height": 101,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "referenceWidth": 19
+    },
+    {
+      "name": "heap-a",
+      "width": 325,
+      "height": 145,
+      "anchor": [
+        0.5,
+        0.9379
+      ],
+      "referenceWidth": 48
+    },
+    {
+      "name": "heap-b",
+      "width": 377,
+      "height": 109,
+      "anchor": [
+        0.5,
+        0.9174
+      ],
+      "referenceWidth": 48
+    },
+    {
+      "name": "heap-c",
+      "width": 325,
+      "height": 155,
+      "anchor": [
+        0.5,
+        0.9419
+      ],
+      "referenceWidth": 48
+    },
+    {
+      "name": "mellow-a",
+      "width": 334,
+      "height": 123,
+      "anchor": [
+        0.5,
+        0.9268
+      ],
+      "referenceWidth": 45
+    },
+    {
+      "name": "mellow-b",
+      "width": 351,
+      "height": 108,
+      "anchor": [
+        0.5,
+        0.9167
+      ],
+      "referenceWidth": 45
+    },
+    {
+      "name": "mellow-c",
+      "width": 335,
+      "height": 116,
+      "anchor": [
+        0.5,
+        0.9224
+      ],
+      "referenceWidth": 45
+    },
+    {
+      "name": "humus-a",
+      "width": 312,
+      "height": 126,
+      "anchor": [
+        0.5,
+        0.9286
+      ],
+      "referenceWidth": 40
+    },
+    {
+      "name": "humus-b",
+      "width": 338,
+      "height": 123,
+      "anchor": [
+        0.5,
+        0.9268
+      ],
+      "referenceWidth": 40
+    },
+    {
+      "name": "humus-c",
+      "width": 307,
+      "height": 115,
+      "anchor": [
+        0.5,
+        0.9217
+      ],
+      "referenceWidth": 40
+    },
+    {
+      "name": "tuft-high",
+      "width": 1207,
+      "height": 775,
+      "anchor": [
+        0.55,
+        1
+      ],
+      "referenceWidth": "existing"
+    },
+    {
+      "name": "tuft-low",
+      "width": 1231,
+      "height": 384,
+      "anchor": [
+        0.55,
+        1
+      ],
+      "referenceWidth": "existing"
+    }
+  ]
+}

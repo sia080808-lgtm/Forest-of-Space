@@ -92,24 +92,32 @@ test('moving a basin preserves its water, checks the footprint and survives relo
 });
 
 test('a frozen basin retains its water and snow does not fill dry basins with liquid',()=>{
+ // SRS v2.41 SR-14부터 웅덩이 자리에 눈이 쌓인다(P.total에 든다). 이 검사가 지키는 것은 그대로다:
+ // 언 물은 줄지 않고, 눈이 내린다고 액체 물이 생기지 않는다. 그래서 물만 따로 센다.
+ const liquid=s=>P.active(s).reduce((n,p)=>n+p.water,0),lying=s=>P.active(s).reduce((n,p)=>n+(p.snow||0),0);
  const s=meadow();
  weather(s,'rain');
  advance(s,60);
  const wet=P.total(s);
  assert.ok(wet>0);
+ assert.equal(lying(s),0);
  A.run(F,s,'season',3);
  s.worldTick+=150;
  weather(s,'snow');
  W.updateIce(s);
  assert.equal(W.streamIce(s),1);
  advance(s,25);
- assert.equal(P.total(s),wet);
+ assert.equal(liquid(s),wet);
+ assert.ok(lying(s)>0,'눈은 쌓인다');
+ assert.ok(Math.abs(P.total(s)-liquid(s)-lying(s))<1e-9);
  const dry=meadow();
  A.run(F,dry,'season',3);
  weather(dry,'snow');
  advance(dry,100);
- assert.equal(P.total(dry),0);
+ assert.equal(liquid(dry),0);
+ assert.ok(lying(dry)>0);
  assert.equal(P.active(dry).length,5);
+ F.valid(dry);
 });
 
 test('a friend drinking at night records real sip bursts for its meadow basin',()=>{

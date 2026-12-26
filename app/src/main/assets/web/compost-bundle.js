@@ -19,8 +19,10 @@ const source=(s,id)=>Obj().patch(s,id)||s.objects?.stored?.find(z=>z.id===id);
 const clock=(phase,at)=>({phase,at});
 const still=p=>({kind:'idle',distance:0,path:[{x:p.x,y:p.y}]});
 
+// 겨울 억새: 억새 더미의 거름은 더피 더미처럼 숲의 거름 한도 밖이다. 거기서 싼 도시락도 한도에 세지 않는다.
+const outside=(s,id)=>Gobi().isPile(id)||source(s,id)?.kind==='silvergrass';
 function stored(s){
- const carrying=s.individuals.reduce((n,p)=>n+(isCarrying(p.bundleTrip)&&!Gobi().isPile(p.bundleTrip.source)?MEAL:0),0);
+ const carrying=s.individuals.reduce((n,p)=>n+(isCarrying(p.bundleTrip)&&!outside(s,p.bundleTrip.source)?MEAL:0),0);
  return allShelters(s).reduce((n,f)=>n+(f.compostMeal?.fromGobi?0:f.compostMeal?.amount||0),carrying);
 }
 function localToWorld(f,u,v){
@@ -192,7 +194,7 @@ function afterMove(s,p,event){
   f.compostMeal.fromGobi=true;
   const pile=Gobi().pile(s,trip.source);
   if(pile&&s.worldTick<pile.until)pile.lastEatenAt=s.worldTick;
- }
+ }else if(outside(s,trip.source))f.compostMeal.fromGobi=true;   // 한도 밖에서 온 도시락이라는 표시를 같이 쓴다.
  delete p.bundleTrip;
  use('skills','ForestSkills').recordUse(s,p,null,'친구가 먹을 잎 도시락을 쉼터에 챙겨 뒀어요.');
  event(s,'bundle-place',p.name+'가 쉼터에 잎 도시락을 두고 가요.',{individual:p.id,amount:MEAL,object:f.id,viewPoint:q});
