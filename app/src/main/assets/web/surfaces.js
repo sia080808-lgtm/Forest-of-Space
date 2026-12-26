@@ -2,14 +2,27 @@
 'use strict';
 // Presentation only. No simulation RNG, resource writes or persistent visual state.
 const clamp=v=>Math.max(0,Math.min(1,v));
-function outline(c,x,y,rx,ry,seed=0){
+function traceOutline(c,x,y,rx,ry,seed){
  const pts=[];for(let i=0;i<18;i++){const a=i*Math.PI/9,r=1+.12*Math.sin(a*3+seed)+.07*Math.cos(a*5-seed);pts.push([x+Math.cos(a)*rx*r,y+Math.sin(a)*ry*r]);}
- c.beginPath();c.moveTo((pts[17][0]+pts[0][0])/2,(pts[17][1]+pts[0][1])/2);
+ c.moveTo((pts[17][0]+pts[0][0])/2,(pts[17][1]+pts[0][1])/2);
  for(let i=0;i<18;i++){const p=pts[i],q=pts[(i+1)%18];c.quadraticCurveTo(p[0],p[1],(p[0]+q[0])/2,(p[1]+q[1])/2);}c.closePath();
 }
+function outline(c,x,y,rx,ry,seed=0){c.beginPath();traceOutline(c,x,y,rx,ry,seed);}
+// 1.3.221: 번짐과 샘터의 윤곽은 늘 같은 모양인데 매 장 곡선 스무 개를 다시 그었다(평소 화면 한 장의 호출 넷 중 하나).
+// 모양을 한 번 만들어 두고(Path2D) 채우거나 오려 낼 때 그대로 쓴다. 그려지는 것은 같다. Path2D가 없으면 예전처럼 긋는다.
+let reuse=true;
+const PathType=()=>reuse&&typeof Path2D==='function'&&typeof Path2D.prototype?.quadraticCurveTo==='function'?Path2D:null;
+const pathReuse=on=>{reuse=!!on;};       // 검수용: 끄면 예전처럼 매번 긋는다
+const unitPaths=new Map(),basinPaths=new Map();
+function kept(map,key,limit,make){
+ let path=map.get(key);
+ if(!path){path=make();map.set(key,path);if(map.size>limit)map.delete(map.keys().next().value);}
+ return path;
+}
+function unitPath(seed){const P=PathType();return P?kept(unitPaths,seed,400,()=>{const path=new P();traceOutline(path,0,0,1,1,seed);return path;}):null;}
 function wash(c,x,y,rx,ry,color,alpha,seed=0){
- if(alpha<=0)return;c.save();c.translate(x,y);c.scale(rx,ry);outline(c,0,0,1,1,seed);
- const g=c.createRadialGradient(-.12,-.12,0,0,0,1.18);g.addColorStop(0,`rgba(${color},${alpha})`);g.addColorStop(.45,`rgba(${color},${alpha*.62})`);g.addColorStop(.8,`rgba(${color},${alpha*.17})`);g.addColorStop(1,`rgba(${color},0)`);c.fillStyle=g;c.fill();c.restore();
+ if(alpha<=0)return;c.save();c.translate(x,y);c.scale(rx,ry);const shape=unitPath(seed);if(!shape)outline(c,0,0,1,1,seed);
+ const g=c.createRadialGradient(-.12,-.12,0,0,0,1.18);g.addColorStop(0,`rgba(${color},${alpha})`);g.addColorStop(.45,`rgba(${color},${alpha*.62})`);g.addColorStop(.8,`rgba(${color},${alpha*.17})`);g.addColorStop(1,`rgba(${color},0)`);c.fillStyle=g;if(shape)c.fill(shape);else c.fill();c.restore();
 }
 function ground(c,p,x,y,size,wet){
  const seed={rock:1.1,moss:2.8,shade:4.2,crevice:5.6,litter:7.1}[p.id]||0;
@@ -29,10 +42,17 @@ function ground(c,p,x,y,size,wet){
 // Match the exposed inner stone boundary in garden-dry.png (not an ellipse).
 const rim=[[151,1127],[156,1110],[169,1100],[188,1095],[209,1093],[231,1093],[253,1097],[273,1103],[291,1111],[305,1118],[310,1126],[304,1138],[284,1145],[267,1151],[251,1157],[232,1152],[209,1151],[190,1153],[176,1156],[169,1143],[157,1132]];
 function waterShape(amount){const a=clamp(amount),sx=.55+.45*Math.sqrt(a),sy=.35+.65*a;return {sx,sy,drop:(1-a)*12};}
-function basin(c,x,y,amount=1){
+function basin(c,x,y,amount=1){c.beginPath();traceBasin(c,x,y,amount);}
+function traceBasin(c,x,y,amount){
  const {sx,sy,drop}=waterShape(amount);
  const points=rim.map(([u,v])=>[x+(230+(u-230)*sx-216.17778)*.3515625,y+(1134+(v-1134)*sy+drop-1119.25333)*.375]);
- c.beginPath();const last=points.at(-1),first=points[0];c.moveTo((last[0]+first[0])/2,(last[1]+first[1])/2);for(let i=0;i<points.length;i++){const p=points[i],q=points[(i+1)%points.length];c.quadraticCurveTo(p[0],p[1],(p[0]+q[0])/2,(p[1]+q[1])/2);}c.closePath();
+ const last=points.at(-1),first=points[0];c.moveTo((last[0]+first[0])/2,(last[1]+first[1])/2);for(let i=0;i<points.length;i++){const p=points[i],q=points[(i+1)%points.length];c.quadraticCurveTo(p[0],p[1],(p[0]+q[0])/2,(p[1]+q[1])/2);}c.closePath();
+}
+// 샘터 물의 윤곽으로 오려 낸다(basin(...) 다음 clip()과 같다).
+function basinClip(c,x,y,amount=1){
+ const P=PathType();
+ if(!P){basin(c,x,y,amount);c.clip();return;}
+ c.clip(kept(basinPaths,x+'|'+y+'|'+amount,48,()=>{const path=new P();traceBasin(path,x,y,amount);return path;}));
 }
 const hash=n=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v);};
 function drops(s,w,h,t){const count=s.settings.reducedMotion?8:Math.round(28+s.weather.intensity*.5),wind=s.weather.wind;return Array.from({length:count},(_,i)=>{const speed=135+hash(i+2)*180,period=(h+40)/speed,cycle=Math.floor(t/period+hash(i+90)),age=((t/period+hash(i+90))%1+1)%1;return {x:(hash(i*19+cycle*137)*w+(wind-25)*age*.35+w)%w,y:age*(h+40)-20,len:5+hash(i+30)*12,slant:-1-wind*.08-hash(i+55)*3,alpha:.13+hash(i+71)*.32,width:.4+hash(i+23)*.6};});}
@@ -51,7 +71,7 @@ function spring(c,s,x,y,phase){
  const water=clamp(s.spring.water/(s.spring.capacity||60)),reduced=s.settings.reducedMotion,t=reduced?0:phase;
  const flowing=s.started&&s.mode==='game'&&!s.offline&&(s.spring.inflow||0)>0;
  if(water>0){
-  c.save();basin(c,x,y,1);c.clip();basin(c,x,y,water);c.clip();
+  c.save();basinClip(c,x,y,1);basinClip(c,x,y,water);
   // Translucent depth keeps the painted basin texture visible under the surface.
   const g=c.createLinearGradient(x,y-11,x+6,y+16);g.addColorStop(0,`rgba(60,91,77,${.43+.25*water})`);g.addColorStop(.32,`rgba(97,132,113,${.34+.25*water})`);g.addColorStop(.67,'rgba(140,163,136,.43)');g.addColorStop(1,'rgba(162,170,135,.28)');c.fillStyle=g;c.fillRect(x-40,y-18,80,38);
   c.globalAlpha=.25+.75*Math.sqrt(water);
@@ -70,7 +90,7 @@ function spring(c,s,x,y,phase){
  const snow=clamp((s.spring.snowWater||0)/36);
  if(snow>0){
   const drift=Math.sqrt(snow);
-  c.save();basin(c,x,y,1);c.clip();
+  c.save();basinClip(c,x,y,1);
   wash(c,x-15,y+7,6+12*drift,2+4*drift,'232,238,233',Math.min(1,drift*2),.7);
   wash(c,x+9,y+3,4+10*drift,2+3*drift,'242,245,235',Math.min(.93,drift*1.8),1.7);
   c.restore();
@@ -282,5 +302,5 @@ function splashBeat(c,at,side,t,volume,spread,reach,seed,passing,front,shore){
   }
  }
 }
-return {bead,splashBeat,waveStroke,waveShore,springShore,outline,wash,ground,basin,spring,puddle,rain,drops,rainPoolSize,rainPoolPaint,RAIN_POOL_PAINT_MIN,shadeSway};
+return {bead,splashBeat,waveStroke,waveShore,springShore,outline,wash,ground,basin,basinClip,pathType:PathType,pathReuse,spring,puddle,rain,drops,rainPoolSize,rainPoolPaint,RAIN_POOL_PAINT_MIN,shadeSway};
 });
