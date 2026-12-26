@@ -572,8 +572,8 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
     // A running app that the wallpaper brings back starts here, before its window is drawn again.
-    @Override protected void onStart() { super.onStart(); if (entryPending()) veil(); }
-    @Override protected void onStop() { unveil(false); super.onStop(); }
+    @Override protected void onStart() { super.onStart(); if (entryPending()) veil(); ForestWallpaperService.appForeground(true); }
+    @Override protected void onStop() { unveil(false); ForestWallpaperService.appForeground(false); super.onStop(); }
     @Override protected void onResume() {
         super.onResume(); foreground = true;
         if (web == null) return;

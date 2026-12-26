@@ -30,6 +30,7 @@ test('1.3.175 월페이퍼 서비스는 세대 확인을 거치는 진행 전송
 
 // 바탕화면 스크립트를 가짜 화면과 실제 엔진으로 돌린다. 시계와 타이머는 손으로 넘긴다.
 function boot(save,{stamp='1',view='',worker=false,loadFailures=0}={}){
+ const heard={},page={hash:'',reloads:0,reload(){page.reloads++;}};
  const calls=[];let now=1000,interval=null;const frames=[],timeouts=[];
  const native=new Proxy({read(){calls.push('read');return native.__save;},stamp(){calls.push('stamp');return native.__stamp;},view(){calls.push('view');return native.__view||'';}},
   {get(t,k){if((k in t)||k==='__save'||k==='__stamp'||k==='__view')return t[k];calls.push('other:'+String(k));return undefined;},set(t,k,v){t[k]=v;return true;}});
@@ -46,12 +47,12 @@ function boot(save,{stamp='1',view='',worker=false,loadFailures=0}={}){
   cameraChanged(){this.moved++;}}
  let made=null;
  class FakeWorker{constructor(p){this.path=p;this.sent=[];this.dead=false;made=this;}postMessage(m){if(this.dead)throw Error('dead');this.sent.push(m);}terminate(){this.dead=true;}}
- const box={Forest:F,ForestScene:Scene,RidleyNative:native,document:{getElementById:()=>({}),scripts:worker?['world.js','engine.js','scene.js','wallpaper.js'].map(src=>({getAttribute:()=>src})):[]},...(worker?{Worker:FakeWorker}:{}),
+ const box={Forest:F,ForestScene:Scene,RidleyNative:native,location:page,document:{getElementById:()=>({addEventListener:(k,fn)=>{heard[k]=fn;}}),scripts:worker?['world.js','engine.js','scene.js','wallpaper.js'].map(src=>({getAttribute:()=>src})):[]},...(worker?{Worker:FakeWorker}:{}),
   performance:{now:()=>now},setInterval:fn=>{interval=fn;return 1;},clearInterval:()=>{interval=null;},requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},
   setTimeout:(fn,ms)=>{const t={fn,at:now+ms};timeouts.push(t);return t;},clearTimeout:t=>{const i=timeouts.indexOf(t);if(i>=0)timeouts.splice(i,1);},localStorage:{getItem:()=>{calls.push('localStorage');return null;}}};
  box.globalThis=box;
  vm.runInNewContext(fs.readFileSync(path.join(web,'wallpaper.js'),'utf8'),box);
- return {F,calls,get worker(){return made;},api:box.ForestWallpaper,pass(ms){now+=ms;interval?.();},running:()=>!!interval,native,
+ return {heard,page,F,calls,get worker(){return made;},api:box.ForestWallpaper,pass(ms){now+=ms;interval?.();},running:()=>!!interval,native,
   glide(ms){now+=ms;const run=frames.splice(0);for(const fn of run)fn(now);return run.length;},clock:()=>now,
   // 예약해 둔 일(setTimeout) 가운데 때가 된 것을 돌린다
   due(){const run=timeouts.filter(t=>t.at<=now);for(const t of run){timeouts.splice(timeouts.indexOf(t),1);t.fn();}return run.length;},waiting:()=>timeouts.length};
@@ -74,18 +75,55 @@ test('바탕화면 첫 그림이 한 번 누락되면 같은 숲에서 다시 �
  a.equal(w.waiting(),0);
 });
 
-test('바탕화면 그림 재시도는 횟수가 제한되고 가려질 때 취소된다. 새로 보일 때는 새 저장 권한을 따른다',()=>{
+// 1.3.218: 세 번 실패한 뒤 멈추던 것을, 보이는 동안 15초마다 느리게 다시 불러오게 바꿨다(멈추면 종이색 화면으로 남았다).
+test('바탕화면 그림 재시도는 세 번 뒤 느려지고 가려질 때 취소된다. 새로 보일 때는 새 저장 권한을 따른다',()=>{
  const s=saved(require(path.join(web,'engine.js')));
  const w=boot(JSON.stringify(s),{stamp:'live:1',loadFailures:4});
  w.api.show(false);w.pass(60000);
  a.equal(w.due(),0);a.equal(w.api.scene.attempts,1);
  w.api.show(true);
  for(let i=0;i<5;i++){w.pass(3000);w.due();w.api.show(true);}
- a.equal(w.waiting(),0);a.equal(w.api.scene.attempts,4);a.equal(w.running(),false);
- w.api.show(false);w.native.__stamp='preview:2';w.api.show(true);
+ a.equal(w.waiting(),1,'느린 재시도 하나가 기다린다');a.equal(w.api.scene.attempts,4);a.equal(w.running(),false);
+ w.api.show(false);a.equal(w.waiting(),0,'가려지면 취소한다');w.native.__stamp='preview:2';w.api.show(true);
  a.equal(w.api.scene.attempts,5);a.equal(w.api.scene.paused,false);
  w.pass(1000);a.equal(w.api.state().worldTick,s.worldTick+1);
  a.ok(!w.calls.includes('other:publish'));
+});
+
+test('1.3.218 세 번 실패한 뒤에도 보이는 동안에는 다시 불러와 숲이 돌아온다',()=>{
+ const s=saved(require(path.join(web,'engine.js')));
+ const w=boot(JSON.stringify(s),{loadFailures:5});
+ w.api.show(true);
+ for(let i=0;i<4;i++){w.pass(3000);w.due();}
+ a.equal(w.api.scene.ready,false);a.equal(w.api.pulse(),0);
+ for(let i=0;i<6&&!w.api.scene.ready;i++){w.pass(15000);w.due();}
+ a.equal(w.api.scene.ready,true);a.equal(w.api.scene.paused,false);a.equal(w.api.pulse(),1);
+ w.api.scene.last=5;a.equal(w.api.pulse(),2);
+});
+
+test('1.3.218 그림판이 그래픽 메모리를 잃으면 페이지를 다시 불러온다: 보일 때만, 1분에 한 번만, 저장은 쓰지 않는다',()=>{
+ const s=saved(require(path.join(web,'engine.js')));
+ const w=boot(JSON.stringify(s));
+ a.equal(typeof w.heard.contextlost,'function');
+ // 가려져 있을 때 잃으면 기다렸다가 다음에 보일 때 한다
+ w.api.show(false);w.heard.contextlost();w.pass(5000);w.due();a.equal(w.page.reloads,0);
+ w.api.show(true);w.pass(1000);w.due();a.equal(w.page.reloads,1);a.match(w.page.hash,/^h\d+$/);
+ // 곧바로 또 잃어도 맴돌지 않는다
+ w.heard.contextlost();w.pass(3000);w.due();a.equal(w.page.reloads,1);
+ w.pass(61000);w.due();a.equal(w.page.reloads,1,'시계가 실제로 1분 지나야 한다(주소 꼬리표의 시각)');
+ w.page.hash='h'+(Date.now()-61000);w.pass(61000);w.due();a.equal(w.page.reloads,2);
+ a.ok(!w.calls.includes('other:publish'));
+});
+
+test('1.3.218 앱이 앞에 있는 동안 바탕화면의 숲을 내려놓고, 다시 만든 숲은 그린 뒤에 붙인다',()=>{
+ const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8');
+ a.match(service,/Runnable rest[\s\S]*?if \(appFront && !shown && web != null\) release\(\);/);
+ a.match(service,/static void appForeground\(boolean on\)[\s\S]*?if \(on\) s\.ui\.postDelayed\(s\.rest, REST_AFTER\);\s*else if \(s\.web == null\) s\.choose\(null\);/);
+ a.match(service,/createVirtualDisplay\("forest-wallpaper", w, h, dpi, hold \? null : holder\.getSurface\(\), 0\);\s*if \(hold\) ui\.postDelayed\(attach, ATTACH_LATEST\);/);
+ a.match(service,/catch \(Throwable t\) \{ if \(!hold\) throw t; release\(\); build\(holder, e\.w, e\.h, false\); \}/);   // 붙이지 않고 만들 수 없는 기기에서는 예전처럼
+ a.match(service,/ForestWallpaper\.pulse\?ForestWallpaper\.pulse\(\):0/);
+ a.match(service,/now - answered > SILENT[\s\S]*?release\(\);\s*rebuildSoon\(\);/);                                   // 대답 없는 페이지는 다시 만든다
+ a.match(service,/w = 0; h = 0; painted = false;/);
 });
 
 test('1.3.175 바탕화면은 저장을 읽기만 하고, 보일 때만 흐르며, 앱이 새로 저장하면 그 기록에서 다시 시작한다',()=>{
@@ -317,11 +355,14 @@ test('1.3.179 미리보기와 실제 바탕화면은 숲 하나를 같이 쓰고
  a.ok(!/->|::/.test(service.replace(/\/\/.*$/gm,'').replace(/\/\*[\s\S]*?\*\//g,'')),'셸 소스에 람다를 쓰지 않는다');
 });
 
-test('바탕화면을 보는 중 렌더러가 사라지면 보이는 표면에 한 번만 다시 연결한다',()=>{
+// 1.3.218: 한 번만 다시 연결하던 것을 세 번까지(0.5·2·8초 뒤)로 늘렸다. 한 번에 안 되면 홈 화면이 종이색으로 남았다.
+test('바탕화면을 보는 중 렌더러가 사라지면 보이는 표면에 세 번까지 다시 연결한다',()=>{
  const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8');
- a.match(service,/onRenderProcessGone[\s\S]*?if \(v != web\) return true;\s*release\(\);\s*if \(!retried && owner != null && owner\.ready\(\)\) \{\s*retried = true;\s*ui\.postDelayed\(recover,/);
+ a.match(service,/onRenderProcessGone[\s\S]*?if \(v != web\) return true;\s*release\(\);\s*rebuildSoon\(\);/);
+ a.match(service,/void rebuildSoon\(\) \{\s*ui\.removeCallbacks\(recover\);\s*if \(retries >= RETRIES \|\| owner == null \|\| !owner\.ready\(\)\) return;\s*ui\.postDelayed\(recover, 500L << \(2 \* retries\)\);/);
+ a.match(service,/RETRIES = 3/);
  a.match(service,/Runnable recover[\s\S]*?if \(web != null\) return;[\s\S]*?if \(e\.ready\(\)\) \{ choose\(null\); return; \}/);
- a.match(service,/if \(next == null\) \{\s*ui\.removeCallbacks\(recover\);\s*retried = false;/);
+ a.match(service,/if \(next == null\) \{\s*ui\.removeCallbacks\(recover\);\s*retries = 0;/);
  a.match(service,/void onDestroy\(\) \{ ui\.removeCallbacks\(recover\)/);
  a.match(service,/onSurfaceRedrawNeeded[\s\S]*?web\.postInvalidateOnAnimation\(\)/);
 });
@@ -436,8 +477,8 @@ test('1.3.182 벌려 들어가는 길에는 시작 창도 앱의 지난 화면�
  a.match(entry,/startActivity\(main\);[\s\S]*finish\(\);\s*overridePendingTransition\(0, 0\);/);
  // 앱의 창: 진입을 기다리는 동안만 비쳐 보이고, 반드시 걷힌다(알림·시한·화면을 떠날 때)
  a.match(main,/if \(entryPending\(\)\) veil\(\);\s*long wait = settleWait\(\);[^\n]*\n\s*if \(wait > 0\) ui\.postDelayed\(openPage, wait\); else web\.loadUrl\(ORIGIN\);/);
- a.match(main,/protected void onStart\(\) \{ super\.onStart\(\); if \(entryPending\(\)\) veil\(\); \}/);
- a.match(main,/protected void onStop\(\) \{ unveil\(false\); super\.onStop\(\); \}/);
+ a.match(main,/protected void onStart\(\) \{ super\.onStart\(\); if \(entryPending\(\)\) veil\(\); ForestWallpaperService\.appForeground\(true\); \}/);
+ a.match(main,/protected void onStop\(\) \{ unveil\(false\); ForestWallpaperService\.appForeground\(false\); super\.onStop\(\); \}/);
  a.match(main,/ui\.postDelayed\(unveilLate, loaded \? VEIL_WARM_MS : VEIL_COLD_MS\)/);
  a.match(main,/FLAG_SHOW_WALLPAPER/);a.match(main,/web\.setAlpha\(0f\)/);
  a.match(main,/@JavascriptInterface public void entryShown\(\)/);
