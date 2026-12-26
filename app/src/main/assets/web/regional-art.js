@@ -1493,6 +1493,21 @@ return Object.freeze({
    const Water=typeof module==='object'?require('./waterway.js'):globalThis.ForestWaterway;
    return Water.contains(g,p);
   }
+  // 1.3.218 멀리서 볼 때의 고사리. 한 포기는 그림자·흙·잎 서너 장(그리기 호출 약 60번)이고 전체 보기에서는 예순 포기가
+  // 한꺼번에 보인다. 화면을 끄는 동안에는 배경 버퍼(far-cache)를 쓸 수 없어 매 장 그 호출이 다 나갔다. 포기마다 바람 없는
+  // 모습을 작은 그림 한 장으로 구워 두고(최근 것 260장), 그릴 때 밑동에서 기울인다.
+  const FERN_BOX=[1.45,1.45,2.9,1.95],fernBakes=new Map();
+  function fernSprite(id,size,k,draw){
+   let im=fernBakes.get(id);
+   if(im){fernBakes.delete(id);fernBakes.set(id,im);return im;}
+   const W=Math.ceil(size*FERN_BOX[2]*k),H=Math.ceil(size*FERN_BOX[3]*k);
+   if(W<2||H<2||W*H>400000)return null;
+   im=canvas(W,H);const o=im.getContext('2d');o.imageSmoothingQuality='high';
+   o.scale(k,k);o.translate(size*FERN_BOX[0],size*FERN_BOX[1]);draw(o);
+   fernBakes.set(id,im);
+   if(fernBakes.size>260)fernBakes.delete(fernBakes.keys().next().value);
+   return im;
+  }
   function ferns(sc,c,w,h,s,cal,view,capture){
    if(!cal||!sc.assets?.bambooUnderstory||!Forest.World.areaOpen(s,'south')||
     view&&(view.y1<1.02||view.y0>=Forest.World.SOUTH_STREAM.end||view.x1<-.53||view.x0>3.61))return;
@@ -1503,6 +1518,12 @@ return Object.freeze({
    const wind=s.settings?.reducedMotion||sc.editing?0:s.weather.wind;
    const rain=Forest.Environment.precipitation(s,'rain');
    const phase=sc.phase||0,mix=ease(cal.blend??1);
+   // 1.3.218: 멀리서 볼 때(전체 보기, 배율 .54 이하)만 포기를 구워 쓴다. 가까이서는 그림이 커서 굽지 않는다.
+   let farK=0,baking=false;
+   if(!detail&&!sc.editing&&sc.fernBake!==false&&(sc.camera?.overview||(sc.camera?.z??1)<=.54)&&typeof c.getTransform==='function'){
+    const T=c.getTransform(),k=Math.hypot(T.a,T.b);            // 정원 화소 하나가 화면 화소 몇 개인가
+    if(k>0&&k<=1.25)farK=Math.ceil(k*1.5*8)/8;               // 두 번 옮겨 그려도 흐려지지 않게 한 배 반으로 굽는다
+   }
    function paint(season,opacity){
     if(opacity<.002)return;
     const ink=fernInk(sc.assets,season),winter=season==='winter';
@@ -1525,7 +1546,8 @@ return Object.freeze({
      const bend=height*(1-.17*rain-Math.min(.12,.27*Math.abs(lean)));
      const strength=opacity*(p.weight??1)*(winter?.49:1)*(.47+.53*north)*(low?.82:1);
      const width=d*Math.min(p.front?.89:1,p.edge?.width??1);
-     c.save();c.translate(x*w,y*h);c.scale(side,1);
+     // 1.3.218: 한 포기를 그리는 일. 가까이서는 화면에 바로, 멀리서는 포기마다 한 장으로 구워 둔 그림에 그린다(아래).
+     const plant=(c,lean,tip,bend,strength)=>{
      stamp(c,ink.shadow,0,2,d*(1.1+.36*mature),(.10+.07*mature)*strength,0,.23);
      stamp(c,ink.soil,0,0,d*1.32,.09*strength,0,.40);
      c.globalAlpha*=strength;
@@ -1536,7 +1558,7 @@ return Object.freeze({
       c.save();c.globalAlpha*=a;c.translate(dx*width,0);
       c.transform(1,0,-side*(shear+(p.edge?.lean||0)),bend,0,0);c.rotate(slant);
       const span=width*k;
-      capture?.(p,im,c,c.globalAlpha,-span*.5,-anchor*span*stretch,span,span*stretch);
+      if(!baking)capture?.(p,im,c,c.globalAlpha,-span*.5,-anchor*span*stretch,span,span*stretch);
       c.drawImage(im,-span*.5,-anchor*span*stretch,span,span*stretch);
       c.restore();
      }
@@ -1548,12 +1570,12 @@ return Object.freeze({
       fan(ink.low,.04,1.08,.78,.91,.12,lean*.39,.854);
       const bloom=p.bloom&&!winter&&season!=='autumn'&&sc.assets['prop_bloom-'+(key%3+1)];
       if(bloom)fan(bloom,.14,.55,.84,.90,.18,tip);
-      c.restore();continue;
+      return;
      }
      if(form===5){
       fan(ink.low,.02,1.10,.65,.82,((key*43)%17-8)*.018,lean*.45,.854);
       fan(key%3===1?ink.sedge:ink.fine,-.10,.92,.88,.89,-.23,tip*.92);
-      c.restore();continue;
+      return;
      }
      if(growth<.94){
       const unfurl=1-ease((growth-.34)/.6);
@@ -1566,7 +1588,7 @@ return Object.freeze({
       fan(ink.fine,.14,.78,open*.88,rise*.88,.44-tilt,tip*.55);
       // Leave the aster heads beside the stone doorway in view.
       fan(ink.broad,-.22,.75,key===29?.52:.92,mature*.7,tilt-.45,lean*.51);
-      c.restore();continue;
+      return;
      }
      if((verge>.42||crest>.79)&&!p.front)fan(ink.sedge,-.09,1.16,open*1.14,mature*.83,tilt-.19,tip*.85);
      fan(ink.broad,-.085,1.10,open*(form===3?.82:1),mature*.84,tilt-.35,lean*.8);
@@ -1580,6 +1602,18 @@ return Object.freeze({
       if(key===14||key===52)stamp(c,flower,.07*d,-.018*d,.13*d,mature*.59,-.27);
      }
      if(form===1&&key%3!==0&&season==='spring')fan(ink.curl,-.12,.34+.035*(key%5),.91,mature*.57,tilt-.34,tip,.91);
+     };
+     c.save();c.translate(x*w,y*h);c.scale(side,1);
+     const flex=1-.17*rain-Math.min(.12,.27*Math.abs(lean));
+     const baked=farK?fernSprite(season+'|'+key+'|'+side+'|'+farK+'|'+Math.round(growth*24)+'|'+Math.round(x*999)+'|'+Math.round(y*999)+'|'+(p.front?1:0)+'|'+Math.round(strength/opacity*200)+'|'+(p.edge?Math.round((p.edge.height??1)*50)+'/'+Math.round((p.edge.width??1)*50)+'/'+Math.round((p.edge.lean||0)*99):''),size,farK,o=>{baking=true;try{plant(o,0,0,height,strength/opacity);}finally{baking=false;}}):null;
+     if(baked){
+      // 바람과 비는 구운 그림을 밑동에서 통째로 기울이고 눕혀 흉내 낸다(멀리서는 잎마다 따로 흔들지 않았다: tip===lean)
+      // 겹친 잎의 짙기는 구울 때 정해 둔다(포기의 짙기). 계절이 섞이는 동안의 비율만 그릴 때 곱한다
+      c.globalAlpha*=clamp(opacity);c.transform(1,0,-side*lean*.8,flex,0,0);
+      const bx=-size*FERN_BOX[0],by=-size*FERN_BOX[1],bw=baked.width/farK,bh=baked.height/farK;
+      capture?.(p,baked,c,c.globalAlpha,bx,by,bw,bh);        // 친구 발치에 덧그릴 잎도 같은 그림에서
+      c.drawImage(baked,bx,by,bw,bh);
+     }else plant(c,lean,tip,bend,strength);
      c.restore();
     }
    }

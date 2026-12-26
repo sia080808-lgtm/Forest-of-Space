@@ -77,3 +77,33 @@ test('winter, summer and a growing replacement all have distinct ink, with conti
  s.worldTick+=600;const grown=draw();
  assert(!young.equals(sprout)&&!young.equals(grown)&&!grown.equals(start));
 });
+
+// 1.3.218: 멀리서 볼 때는 한 포기를 그림 한 장으로 구워 쓴다. 화면은 거의 같고 그리기 호출이 크게 준다.
+test('far-view ferns are baked one sprite per plant: far fewer calls, nearly the same picture, the save untouched',async()=>{
+ const {s,sc}=await setup(),save=JSON.stringify(s);
+ const draw=(opt)=>{
+  const c=createCanvas(520,260).getContext('2d');let calls=0;
+  c.fillStyle='#e9efd8';c.fillRect(0,0,520,260);
+  for(const k of ['drawImage','save','restore','translate','rotate','transform','scale']){const f=c[k].bind(c);c[k]=(...a)=>{calls++;return f(...a);};}
+  c.scale(.6,.6);c.translate(190,-560);
+  const before=c.getTransform();
+  art.ferns({...sc,camera:{z:.3,overview:true},...opt},c,360,576,s,summer,bounds);
+  assert.deepEqual(c.getTransform(),before);assert.equal(c.globalAlpha,1);
+  return {calls,data:c.getImageData(0,0,520,260).data};
+ };
+ const differ=(a,b)=>{let soft=0,hard=0;for(let i=0;i<a.length;i+=4){const d=Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]));if(d>12)soft++;if(d>48)hard++;}return {soft:soft/(a.length/4),hard:hard/(a.length/4)};};
+ for(const wind of [0,53]){
+  s.weather.wind=wind;
+  const live=draw({fernBake:false}),first=draw({}),again=draw({});
+  assert(again.calls<live.calls*.4,`baked ${again.calls} / live ${live.calls}`);
+  assert.equal(first.calls,again.calls);assert(Buffer.from(first.data.buffer).equals(Buffer.from(again.data.buffer)),'a reused sprite paints the same picture');
+  const blank=draw({assets:{}}),inked=differ(live.data,blank.data),off=differ(live.data,again.data);
+  assert(inked.soft>.05,'ferns are in view: '+inked.soft);
+  assert(off.soft<.08&&off.hard<.01,`wind ${wind}: differing ${off.soft} / ${off.hard}`);
+ }
+ // up close nothing is baked
+ const near=draw({camera:{z:1}}),nearLive=draw({camera:{z:1},fernBake:false});
+ assert.equal(near.calls,nearLive.calls);
+ s.weather.wind=53;
+ assert.equal(JSON.stringify(s),save);
+});
