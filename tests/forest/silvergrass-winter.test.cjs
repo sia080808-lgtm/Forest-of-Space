@@ -128,6 +128,21 @@ test('SG-04 배고픈 친구가 들판의 억새 거름을 스스로 찾아가 �
  a.equal(O.nameOf(p.id),'낙엽더미');
 });
 
+test('SG-09 숲의 거름과 바닥 낙엽이 한도까지 차 있어도 억새 더미는 삭아서 먹을 거름이 된다',()=>{
+ const s=world({season:3,into:10});
+ // 숲의 낙엽 자리에 거름을 한도까지 채운다.
+ const bed=s.patches.find(z=>z.id==='litter');
+ bed.U=O.litterCap(s);
+ a.ok(L.compost(s)>=O.litterCap(s)-1e-6);
+ run(s,700);
+ const p=heaps(s)[0];
+ a.ok(p,'바닥·거름 한도와 무관하게 더미가 생긴다');
+ a.ok(p.U>.2,'삭은 만큼 거름이 남는다 '+p.U);
+ a.ok(Math.abs(p.O+p.U-5)<1e-6,'억새 잎은 흙으로 새지 않고 거름이 된다');
+ a.ok(O.areaConditions(s,first(s)).meadow.food>0);
+ F.valid(s);
+});
+
 test('SG-05 날고 있는 잎이 있는 채로 저장했다 불러와도 같은 잎이 두 번 내려앉지 않는다',()=>{
  const s=world({season:3,into:10});
  let guard=0;

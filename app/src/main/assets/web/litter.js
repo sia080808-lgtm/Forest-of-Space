@@ -87,7 +87,8 @@ function carried(s,from){return s.individuals.reduce((v,p)=>v+(p.carriedLeaf&&(f
 function floor(s,withSpot=false){return leaves(s).filter(l=>l.kind!==SILVER.kind).length+piles(s).reduce((v,p)=>v+(p.kind===SILVER.kind?0:p.O),0)+carried(s)+antCarry(s)+(withSpot?beds(s).reduce((v,z)=>v+z.O,0):0);}
 // leaves an ant is carrying right now (each L=1, between two sectors)
 function antCarry(s){return (s.objects?.creatures?dep('creatures').carried(s):0)+(dep('skills')?.carried?.(s)||0);}   // + leaves 코로나 is carrying (SRS v2.36 SK-04)
-function compost(s){return [...piles(s),...beds(s)].reduce((v,p)=>v+p.U,dep('compost-bundle').stored(s));}
+// 억새 거름은 숲의 거름 한도에 들지 않는다(아래 decompose 참고).
+function compost(s){return [...piles(s),...beds(s)].reduce((v,p)=>v+(p.kind===SILVER.kind?0:p.U),dep('compost-bundle').stored(s));}
 function sectorRaw(s,i){
  const p=piles(s).find(p=>p.sector===i);
  // A new shoreline carry may have to return its leaf if the destination changes.
@@ -310,7 +311,9 @@ function decompose(s){
  // N01/P0-1: only piles and the old litter spot decompose; loose leaves do not. Compost above the level's capacity
  // soaks into the soil (recorded outflow), so a full compost store never stops leaves from breaking down and falling.
  const o=s.objects;let room=Math.max(0,ucap(s)-compost(s));
- const go=q=>{const n=Math.min(q.O,rates(s,q).perMinute/60);if(n<=0)return;const keep=Math.min(n,room);q.O-=n;q.U+=keep;room-=keep;o.decomposedTotal+=n;o.ledger.soil=(o.ledger.soil||0)+n-keep;};
+ /* 겨울 억새: 숲의 거름이 한도까지 차 있으면(2년째 C03 겨울) 억새 더미는 삭는 족족 흙으로 스며 거름이 0에 머물렀다 —
+    더미는 줄어드는데 먹을 것은 생기지 않았다. 억새 더미는 숲의 한도와 따로 센다. 제 몫은 떨어진 잎 수로 이미 묶여 있다. */
+ const go=q=>{const n=Math.min(q.O,rates(s,q).perMinute/60);if(n<=0)return;const own=q.kind===SILVER.kind,keep=own?n:Math.min(n,room);q.O-=n;q.U+=keep;if(!own)room-=keep;o.decomposedTotal+=n;o.ledger.soil=(o.ledger.soil||0)+n-keep;};
  const wetRain=s.weather.kind==='rain'&&s.weather.rainEpoch>0&&dep('environment').precipitation(s,'rain')>=.15;
  for(const p of [...piles(s)].sort((a,b)=>a.id.localeCompare(b.id))){
   soak(s,p);
