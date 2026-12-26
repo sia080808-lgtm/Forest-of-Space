@@ -1,3 +1,9 @@
+# 2026-12-26 17:25 KST · v1.3.228 / 414 · FOREST-VEGETATION-CLUSTERS · Codex
+
+- 사용자 승인에 따라 대숲·억새숲 군락 렌더링을 병합하고 Android 릴리스 진행. sia080808-lgtm/Forest-of-Space · `codex/forest-clusters` · main `e8281ac16c19a6af08db5afaaf0f40772808672e` · 기능 커밋 `4516ca1fc451e20dafdea1bef236544e1eb04b30`.
+- 두 숲 수량과 줌 한도를 유지. 기존 관련 검사 21건을 재사용하고 Gradle·매니페스트·엔진·npm·패키지 검사 버전만 맞춤. package.test.cjs 4건 통과. 배포 설정과 서명 변경 없음.
+- 배포 직전 기록. 최종 병합·빌드 상태는 PR과 main Actions, APK는 v1.3.228 릴리스 참조. 실기기 프레임 시간과 메모리는 미측정.
+
 # 2026-12-26 17:21 KST · FOREST-VEGETATION-CLUSTERS · Codex · 대숲·억새숲 군락 렌더링
 
 - sia080808-lgtm/Forest-of-Space · `codex/forest-clusters` · main `e8281ac16c19a6af08db5afaaf0f40772808672e` (v1.3.227)과 `claude/zoom-limit` `94a4c24d90a12212807d967ca90311465e646d30` 통합. 원래 브랜치는 보존. 양쪽에 겹친 대숲 풀 변환은 Claude의 변환·대체 경로와 main의 paintOnly를 함께 유지.
