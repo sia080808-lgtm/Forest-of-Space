@@ -93,7 +93,7 @@ function world(){
   live.end();
   return {live:true,still,log:[...log]};
  };
- return {far,frame,scene,main,layers,canvases,log};
+ return {far,frame,scene,main,layers,canvases,log,state};
 }
 const GROUND=['land-a','ferns-1','ferns-2','ferns-3','land-b','ground'];
 const drawn=(log,on)=>log.filter(q=>q.kind==='drawImage'&&(!on||on(q.on))).map(q=>typeof q.args[0]==='string'?q.args[0]:'<buffer>');
@@ -174,15 +174,15 @@ test('cached leaves skip only paint-only callbacks and keep per-frame hit regist
  }finally{delete globalThis.CanvasRenderingContext2D;delete globalThis.document;}
 });
 
-test('world-space stands survive a pan, preserve hit order and split at actors and live layers',()=>{
+test('individual brush strokes preserve hit order and split at actors and live layers',()=>{
  const {scene,main,canvases,log}=world();
  try{
-  const groups=new Far.Clusters(),state={mode:'game',settings:{},weather:{},individuals:[{active:true,x:.8,y:3}]};
+  const groups=new Far.PlantRows(),state={mode:'game',settings:{},weather:{},individuals:[{active:true,x:.8,y:3}]};
   Object.assign(scene,{canvas:main.canvas,w:360,h:576,phase:1});
   scene.camera.scale=.32;
-  const begin=()=>groups.begin(scene,state,{id:'spring',into:1});
+  const begin=()=>groups.begin(scene,state);
   const hits=[],plants=Array.from({length:10},(_,i)=>({
-   at:i*.01,still:true,cluster:'b'+i,sway:.03,box:[.25,-.14,.55,.1],
+   at:i*.01,still:true,cluster:true,box:[.25,-.14,.55,.1],
    paintMeadow(c,t){groups.plant(c,t,10+i,20,1,.03);c.globalAlpha=.5;c.drawImage('leaf'+i,0,0);},
    onReuse(){hits.push(i);}
   }));
@@ -190,13 +190,13 @@ test('world-space stands survive a pan, preserve hit order and split at actors a
   a.equal(groups.clearOfFriends(.8,3.05),false);
   a.equal(groups.clearOfFriends(.3,3.05),true);
   a.equal(groups.paint(plants,0,main),10);
-  a.equal(canvases.length,1);
+  a.equal(canvases.length,0);
   const order=plants.map((_,i)=>i);
   a.deepEqual(hits,order);
   hits.length=0;log.length=0;
   scene.camera.cy+=.1;scene.phase+=.05;main.translate(3,4);begin();
   a.equal(groups.paint(plants,0,main),10);
-  a.deepEqual(drawn(log),['<buffer>']);
+  a.deepEqual(drawn(log),order.map(i=>'leaf'+i));
   a.deepEqual(main.m,[1,0,0,1,3,4]);
   a.equal(main.globalAlpha,1);
   a.deepEqual(hits,order);
@@ -204,33 +204,78 @@ test('world-space stands survive a pan, preserve hit order and split at actors a
   a.equal(groups.paint(plants,0,main,.02,true),2);
   plants[4].still=false;
   a.equal(groups.paint(plants,0,main),4);
-  state.layoutRevision=2;begin();
-  a.equal(groups.pixels,0);
-  a.equal(groups.tiles.size,0);
+  a.equal(canvases.length,0);
   scene.camera.z=1;a.equal(begin(),false);
   scene.camera.z=.3;scene.editing=true;a.equal(begin(),false);
  }finally{delete globalThis.CanvasRenderingContext2D;delete globalThis.document;}
 });
 
-test('standing vegetation bounds cached pixels and falls back to individual brush strokes',()=>{
- const {scene,main}=world();
+test('adjacent stems follow opposite gusts around their own roots without cached sprites',()=>{
+ const {scene,main,canvases}=world();
  try{
-  const groups=new Far.Clusters(),state={mode:'game',settings:{},weather:{},individuals:[]};
-  Object.assign(scene,{canvas:main.canvas,w:360,h:576,phase:1});
-  scene.camera.scale=.32;
-  let painted=0;
-  const leaves=Array.from({length:12},(_,i)=>({at:i*.005,still:true,box:[0,0,1.8,1],sway:.04,
-   paintMeadow(){painted++;}}));
-  for(let i=0;i<80;i++){
-   groups.begin(scene,state,{id:'summer',into:4});
-   leaves.forEach((p,j)=>p.cluster='m'+i+'-'+j);
-   a.equal(groups.paint(leaves,0,main),12);
-   a.ok(groups.pixels<=3*1024*1024&&groups.tiles.size<=64);
+  const rows=new Far.PlantRows(),state={mode:'game',individuals:[]};
+  main.translate(16,5);main.scale(.5,.5);
+  let wind=.08;
+  const poses=[],leaves=[1,-1].map((dir,i)=>({at:1+i*.002,still:true,cluster:true,
+   paintMeadow(c,t){
+    rows.plant(c,t,100+i*20,30,1,wind*dir);
+    poses.push([c.m[2],c.m[4],c.m[5]]);
+    c.drawImage('leaf',0,0);
+   }}));
+  for(const t of [0,.04,.9]){
+   scene.phase=t;
+   a.ok(rows.begin(scene,state));
+   a.equal(rows.paint(leaves,0,main),2);
+   wind=-wind;
   }
-  a.ok(groups.pixels>0);
-  groups.budget=0;
-  leaves[0].cluster='other';
-  a.equal(groups.paint(leaves,0,main),12);
-  a.equal(painted,81*12);
+  a.deepEqual(poses,[[-.04,66,20],[.04,76,20],[.04,66,20],[-.04,76,20],[-.04,66,20],[.04,76,20]]);
+  a.equal(canvases.length,0);
+ }finally{delete globalThis.CanvasRenderingContext2D;delete globalThis.document;}
+});
+
+test('vertical panning scrolls only still foliage, clips new edges and resets on zoom or stop',()=>{
+ const {scene,main,far,frame,canvases,layers}=world();
+ try{
+  const cam=Object.assign(scene.camera,{ty:0,height:200,scale:1});
+  const move=y=>{cam.ty=y;cam.cy=1-y/200;return frame();};
+  frame();frame();
+  const start=move(-1);
+  a.ok(far.pan&&!far.reuse);
+  a.deepEqual(drawn(start.log,n=>n==='screen'),[...GROUND,'<buffer>','friend']);
+  a.ok(drawn(start.log,n=>n.startsWith('buffer')).every(n=>n.startsWith('plant')));
+  let picked=0;
+  layers[1].box=[0,.3,1,.4];layers[1].onReuse=()=>picked++;
+  const down=move(-7);
+  a.ok(far.reuse);a.equal(far.shift,-12);a.equal(picked,1);
+  const screen=drawn(down.log,n=>n==='screen');
+  a.ok(!screen.includes('plant1')&&screen.includes('plant2'));
+  a.equal(screen.at(-1),'friend');
+  const up=move(4);
+  a.equal(far.shift,10);a.ok(far.reuse);
+  a.ok(!drawn(up.log,n=>n==='screen').includes('plant1'));
+  move(70);a.equal(far.reuse,false);
+  frame();a.ok(far.complete&&!far.pan);
+  cam.z=.29;a.equal(frame().live,false);
+  a.equal(far.anchor,null);a.equal(canvases.length,2);
+  a.ok([main,...canvases.map(cv=>cv.ctx)].every(ctx=>ctx.stack.length===0));
+ }finally{delete globalThis.CanvasRenderingContext2D;delete globalThis.document;}
+});
+
+test('wind and live wallpaper never replay sliced or shifted movement',()=>{
+ const {state,scene,frame,far}=world();
+ try{
+  Object.assign(scene.camera,{ty:0,height:200,scale:1});
+  state.weather={wind:0};state.settings={reducedMotion:false};
+  frame();a.ok(frame().live);
+  state.weather.wind=35;
+  a.equal(frame().live,false);a.equal(far.front,null);
+  for(let i=0;i<12;i++){
+   scene.camera.cy+=.01;scene.camera.ty-=2;
+   a.equal(frame().live,false);
+  }
+  state.weather.wind=0;scene.liveWallpaper=true;
+  frame();a.equal(frame().live,false);
+  state.settings.reducedMotion=true;
+  frame();a.ok(frame().live);
  }finally{delete globalThis.CanvasRenderingContext2D;delete globalThis.document;}
 });

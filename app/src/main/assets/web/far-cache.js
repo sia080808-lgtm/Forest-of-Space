@@ -103,32 +103,17 @@ function canvasOf(width,height){
  cv.width=width;cv.height=height;return cv;
 }
 function sliceCount(n){return n<40?1:n<160?2:n<360?3:4;}
-// Cache only consecutive plants in painter's order. World coordinates survive
-// a pinch, unlike the full-screen buffers. No characters or contact animation
-// go into the tiles. RepaintInFront still sees every original layer.
-const TILE_PIXELS=3*1024*1024, MAX_TILES=64;
-class Clusters{
- constructor(){this.tiles=new Map();this.pixels=0;this.frame=0;}
- begin(scene,s,cal){
-  const {camera,assets}=scene;
-  if(!camera||camera.z>=.54||!canBuffer(scene,s))return false;
-  const k=camera.scale*scene.canvas.width/scene.vw;
-  const stamp=[cal.id,s.layoutRevision,scene.regionalLite,s.settings.reducedMotion,
-   s.weather.kind,Math.floor(cal.into/48),scene.w,scene.h].join('|');
-  if(this.assets!==assets||this.world!==s.deviceId||this.stamp!==stamp){
-   this.tiles.clear();this.pixels=0;this.assets=assets;this.world=s.deviceId;this.stamp=stamp;
-  }
-  this.frame++;this.hits=this.baked=0;
-  // Keep individual strokes beside a friend. Never add an actor to a tile.
+// Share the canvas transform stack only. Each plant uses its own root and
+// instantaneous wind. Never bake moving foliage into a sheared bitmap.
+class PlantRows{
+ begin(scene,s){
+  if(!scene.camera||scene.camera.z>=.54||!canBuffer(scene,s))return false;
+  // Keep full detail and individual strokes beside a friend.
   this.near=[];
   for(const p of s.individuals)if(p.active){
    const q=scene.display?.[p.id]||p;
    if(q.y<.1||q.y>2.25)this.near.push(q);
   }
-  this.time=scene.phase;this.w=scene.w;this.h=scene.h;
-  this.scale=Math.min(1.25,Math.max(.625,Math.round(k*8)/8));
-  this.close=camera.z>=.46;
-  this.budget=540000;
   return true;
  }
  clearOfFriends(x,y){
@@ -150,57 +135,14 @@ class Clusters{
  // 'before' is the next actor's depth in the live pass or the exclusive
  // boundary of this slice in the background pass. Never reorder across it.
  paint(list,start,c,before=Infinity,exclusive=false){
-  const first=list[start],step=this.close?36:8,band=Math.floor(first.at*step);
-  let end=start,key='',wind=0,left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
-  for(;end<list.length&&end-start<(this.close?5:20);end++){
+  let end=start;
+  for(;end<list.length;end++){
    const p=list[end];
-   if(!p.cluster||!p.still||Math.floor(p.at*step)!==band||
-      (exclusive?p.at>=before:p.at>before))break;
-   const b=p.tileBox||p.box;
-   left=Math.min(left,b[0]);top=Math.min(top,b[1]);right=Math.max(right,b[2]);bottom=Math.max(bottom,b[3]);
-   wind+=p.sway;key+=p.cluster+';';
+   if(!p.cluster||!p.still||(exclusive?p.at>=before:p.at>before))break;
   }
   const count=end-start;
   if(count<2)return 0;
-  // A short or sparse row still shares a single transform stack. No bitmap
-  // allocation is needed in this path, including on a first, rapid pinch.
-  const direct=()=>{
-   this.row(list,start,end,c);
-   for(let i=start;i<end;i++)list[i].onReuse?.();
-   return count;
-  };
-  if(count<(this.close?3:7))return direct();
-  wind/=count;
-  let tile=this.tiles.get(key);
-  const age=tile?this.time-tile.time:Infinity;
-  if(!tile||tile.ink.isContextLost?.()||tile.scale<this.scale*.84||age<0||age>.85||Math.abs(wind-tile.wind)>.065){
-   // Stagger refreshes. When over budget draw the originals for this frame.
-   const k=this.scale,x=Math.floor(left*this.w*k)-2,y=Math.floor(top*this.h*k)-2;
-   const w=Math.ceil(right*this.w*k)-x+2,h=Math.ceil(bottom*this.h*k)-y+2,n=w*h;
-   if(n>this.budget||n>270000||n>count*15500||n<=0||this.baked>=6)return direct();
-   if(tile){this.pixels-=tile.n;this.tiles.delete(key);}
-   while(this.tiles.size>=MAX_TILES||this.pixels+n>TILE_PIXELS){
-    const [id,old]=this.tiles.entries().next().value;
-    // Do not churn a full cache while the same dense stand stays on screen.
-    if(this.frame-old.used<=1)return direct();
-    this.tiles.delete(id);this.pixels-=old.n;
-   }
-   const image=tile?.image.width===w&&tile.image.height===h?tile.image:canvasOf(w,h);
-   const ink=image?.getContext('2d');
-   if(!ink||ink.isContextLost?.())return direct();
-   if(tile?.image===image){ink.setTransform(1,0,0,1,0,0);ink.clearRect(0,0,w,h);}
-   ink.setTransform(k,0,0,k,-x,-y);
-   ink.imageSmoothingQuality=c.imageSmoothingQuality;
-   this.row(list,start,end,ink);
-   tile={image,ink,n,scale:k,x:x/k,y:y/k,width:w/k,height:h/k,wind,time:this.time};
-   this.pixels+=n;this.budget-=n;this.baked++;
-  }else{this.tiles.delete(key);this.hits++;}
-  this.tiles.set(key,tile);tile.used=this.frame;
-  // Shear the group around its roots between refreshes, not around the screen.
-  const delta=wind-tile.wind;
-  if(delta){c.save();c.transform(1,0,-delta,1,delta*first.at*this.h,0);}
-  c.drawImage(tile.image,tile.x,tile.y,tile.width,tile.height);
-  if(delta)c.restore();
+  this.row(list,start,end,c);
   for(let i=start;i<end;i++)list[i].onReuse?.();
   return count;
  }
@@ -215,14 +157,24 @@ class Far{
  // 이번 장에 버퍼를 쓸지 정한다. 쓰지 않으면 null(예전처럼 화면에 바로 그린다).
  begin(scene,main,state){
   const cam=scene.camera,cv=main?.canvas;
-  const ok=cv&&cam&&cam.z<FAR_Z&&canBuffer(scene,state)&&
+  // Both the sliced background and the scrolling layer contain moving
+  // plants. Use the live depth pass for wind, even when the camera is still.
+  // The wallpaper also has motion on calm days, including animals and water.
+  const live=(scene.liveWallpaper||state?.weather?.wind>0)&&!state?.settings?.reducedMotion;
+  const ok=cv&&cam&&cam.z<FAR_Z&&!live&&canBuffer(scene,state)&&
    typeof CanvasRenderingContext2D==='function'&&main instanceof CanvasRenderingContext2D;
   if(!ok){this.drop();return null;}
-  const key=[cv.width,cv.height,scene.vw,scene.vh,cam.z,cam.cx,cam.cy,cam.bottom,cam.overview?1:0,scene.regionalLite?1:0].join('|');
+  const projection=[cv.width,cv.height,scene.vw,scene.vh,cam.z,cam.cx,cam.bottom,cam.overview?1:0,scene.regionalLite?1:0].join('|');
+  const key=projection+'|'+cam.cy;
+  const pan=key!==this.key&&projection===this.projection&&
+   cam.z<=.32&&Number.isFinite(cam.ty)&&cam.scale>0&&cam.height>0;
+  this.projection=projection;
+  if(!pan||this.main!==main)this.anchor=null;
   if(key!==this.key){
-   // 카메라가 움직이는 동안에는 화면 기준 버퍼를 쓸 수 없다. 멈춘 첫 장에 통째로 새로 그린다.
-   this.key=key;this.complete=false;this.step=-1;this.active=false;return null;
+   this.key=key;this.complete=false;this.step=-1;this.active=false;
+   if(!pan)return null;
   }
+  this.pan=!!pan;
   if(this.front?.width!==cv.width||this.front.height!==cv.height){
    this.front=canvasOf(cv.width,cv.height);this.back=canvasOf(cv.width,cv.height);this.complete=false;this.step=-1;
   }
@@ -237,14 +189,31 @@ class Far{
   this.ink.save();this.ink.setTransform(this.scale,0,0,this.scale,0,0);
   this.nul.reset();this.nul.setTransform(this.scale,0,0,this.scale,0,0);
   this.active=true;this.done=false;
+  if(this.pan){
+   // During a vertical drag only the transparent still vegetation is reusable.
+   // Paper and the fern border are screen-aligned. Keep painting them on main.
+   const y=cam.ty*this.scale;
+   const dy=this.anchor?Math.round(y-this.anchor.y):0;
+   this.reuse=!!this.anchor&&Math.abs(dy)<cv.height*.3&&this.anchor.age<10;
+   this.shift=this.reuse?dy:0;
+   if(this.reuse)this.anchor.age++;
+   else{
+    this.anchor=null;this.origin=y;
+    this.ink.clearRect(0,0,scene.vw,scene.vh);
+   }
+   this.edge=((dy>0?dy:cv.height+dy)-y)/(cam.height*cam.scale*this.scale);
+   this.aim(main);
+   return this;
+  }
   this.part(0);
   if(this.to===this.ink)this.ink.clearRect(0,0,scene.vw,scene.vh);
   return this;
  }
  // 이번 장에 버퍼로 갈 조각이면 버퍼로, 아니면 아무것도 그리지 않는 그림판으로.
- part(index){this.aim(this.full||this.step===index?this.ink:this.nul);}
+ part(index){if(this.pan)return;this.aim(this.full||this.step===index?this.ink:this.nul);}
  // 지형을 그리는 도중에 조각을 넘긴다. 열려 있던 세계 변환과 자르기를 닫고, 받는 쪽에서 다시 연다.
  split(index){
+  if(this.pan)return;
   const next=this.full||this.step===index?this.ink:this.nul;
   if(next===this.to||!this.reenter)return;
   this.ctx.restore();this.aim(next);this.reenter();
@@ -254,6 +223,23 @@ class Far{
  // 같은 풀을 두 번 그리거나 빼먹지 않는다.
  layers(list,enter,paint,clusters){
   const c=this.ctx,still=list.filter(layer=>layer.still);
+  if(this.pan&&this.reuse){
+   // Keep the source untouched. Sampling the last shifted result repeatedly
+   // would blur the leaves and accumulate rounding errors on slow drags.
+   const m=this.main,dy=this.shift,{width,height}=m.canvas;
+   m.save();m.setTransform(1,0,0,1,0,0);m.drawImage(this.back,0,dy);
+   m.beginPath();m.rect(0,dy>0?0:height+dy,width,Math.abs(dy));m.clip();
+   this.aim(m);enter();this.aim(this.nul);enter();
+   for(const layer of still){
+    const b=layer.box;
+    const hit=dy!==0&&(!b||(dy>0?b[1]<=this.edge+.1:b[3]>=this.edge-.1));
+    if(!hit&&layer.onReuse){layer.onReuse();continue;}
+    if(!hit&&layer.paintOnly)continue;
+    this.aim(hit?m:this.nul);paint(layer);
+   }
+   this.aim(this.nul);c.restore();this.aim(m);c.restore();m.restore();
+   return still;
+  }
   if(this.full||this.step===0||!this.cuts){
    const n=sliceCount(still.length);this.cuts=[];
    for(let i=1;i<n;i++)this.cuts.push(still[Math.floor(still.length*i/n)]?.at??Infinity);
@@ -286,6 +272,14 @@ class Far{
  }
  // 버퍼를 화면에 옮기고, 이 뒤로는 화면에 바로 그린다
  present(){
+  if(this.pan){
+   this.close();this.aim(this.main);
+   if(!this.reuse){
+    this.main.save();this.main.setTransform(1,0,0,1,0,0);this.main.drawImage(this.back,0,0);this.main.restore();
+    this.anchor={y:this.origin,age:0};
+   }
+   return;
+  }
   if(this.done){const old=this.front;this.front=this.back;this.back=old;this.complete=true;this.step=-1;}
   this.close();
   this.aim(this.main);
@@ -293,7 +287,7 @@ class Far{
  }
  close(){if(this.ink){this.ink.restore();this.ink=null;}}
  end(){this.close();if(this.ctx)this.ctx.t=this.main;this.active=false;}
- drop(){this.key='';this.complete=false;this.step=-1;this.active=false;this.front=this.back=null;this.main=null;this.ctx=this.nul=null;}
+ drop(){this.key='';this.anchor=null;this.pan=false;this.projection=null;this.complete=false;this.step=-1;this.active=false;this.front=this.back=null;this.main=null;this.ctx=this.nul=null;}
 }
-return {Clusters,FAR_Z,PARTS,STATE,blank,relay,sliceCount,Far,create:()=>new Far()};
+return {PlantRows,FAR_Z,PARTS,STATE,blank,relay,sliceCount,Far,create:()=>new Far()};
 });

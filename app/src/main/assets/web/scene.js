@@ -3660,7 +3660,7 @@ class ForestScene {
  }
  silenceDialogue(){this.dialogue?.advance(performance.now()/1000,[],null,false);this.dialogueSpeech=null;}
  draw(seconds=0){const target=this.ctx,d=this.canvas.width/this.vw;   /* 1.1.4: the world is drawn straight onto the screen and lit in place (no world buffer and no whole-frame filter each frame) */target.save();target.setTransform(d,0,0,d,0,0);target.clearRect(0,0,this.vw,this.vh);target.restore();target.save();target.setTransform(d,0,0,d,0,0);this.ringPass=null;this.habitatFrames=null;this.liveHabitatFrames=this.liveHabitatEnabled?.()?[]:null;this.drawingPicks=this.inspector||this.recording?null:[];
-  // 1.3.201: 멀리서 볼 때(카메라가 멈춰 있을 때)는 움직이지 않는 배경을 버퍼에 그려 두고 다시 쓴다 (far-cache.js)
+  // 1.3.201: 멀리서 볼 때(바람에 흔들리지 않을 때)는 움직이지 않는 배경을 버퍼에 그려 두고 다시 쓴다 (far-cache.js)
   const far=this.farLive&&globalThis.ForestFarCache?(this.far??=ForestFarCache.create()).begin(this,target,this.state()):null;
   this.farFrame=far;if(far)this.ctx=far.ctx;
   try{this.drawWorld(seconds);this.pickFrame=this.drawingPicks;}finally{this.drawingPicks=null;this.pickClip=null;this.clusterFrame=null;this.ctx=target;this.farFrame=null;far?.end();target.restore();}target.save();target.setTransform(d,0,0,d,0,0);ForestEffects.gradeOver?ForestEffects.gradeOver(target,this.state(),this.vw,this.vh):ForestEffects.grade(target,target.canvas,this.state(),this.vw,this.vh);const s=this.state(),period=Forest.Environment.timeKey(s),night=['night','deep','dawn'].includes(period);if(night){for(let i=0;i<(s.settings.reducedMotion?2:6);i++){target.fillStyle=`rgba(234,234,163,${.2+.4*Math.abs(Math.sin(this.phase*.5+i))})`;target.beginPath();const q=this.camera.screen({x:i%2?.94:.05,y:.2+(i*.139)%.7});target.arc(q.x,q.y,1.3*this.camera.scale,0,Math.PI*2);target.fill();}}globalThis.ForestSeasonalLight?.over(this,target);ForestEffects.fog?.(target,s,this.vw,this.vh,this.phase||0);this.fireflies(target);globalThis.ForestRegionalArt?.lake?.over(this,target,s);this.ringGlow(target);
@@ -4210,8 +4210,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const imageRect=[-size/2,-height*BAMBOO_UNDERSTORY_ROOT,size,height];
    const group=!id&&this.clusterFrame?.clearOfFriends(x,y);
    layers.push({at:y,still:true,box:[x-width/2,y-size/h,x+width/2,y+.04],
-    cluster:group&&'u'+x+','+y,sway,
-    tileBox:group&&[x-size/w,y-height/h,x+size/w,y+height/h],
+    cluster:group,
     onReuse:group?()=>this.foliagePick(c,x*w,y*h,flip,sway,imageRect,
      ctx=>ctx.drawImage(art,sx,sy,span,span,...imageRect)):null,
     paintMeadow:(ink=c,root)=>{
@@ -5705,11 +5704,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      this.drawSnowDrift(c,(plant.x+.014*Math.cos(plant.seed*1.13))*w,plant.y*h+2,driftWidth,rootSnow);
     }
    },contact||touch?null:[left,top,right,plant.y+.04],false,!this.editing);
-   if(group){
-    const layer=meadowLayers[meadowLayers.length-1];
-    layer.cluster=(wintered?'w':'m')+plant.seed+','+plant.x+','+plant.y;
-    layer.sway=sway;
-   }
+   if(group)meadowLayers[meadowLayers.length-1].cluster=true;
   }
   for(const tuft of foreground?.values()??[])
    drawAt(tuft.friend.pos.y+.0005,()=>this.paintGrassShelterForeground(c,tuft,w,h));
@@ -6810,7 +6805,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const brush=group&&bambooSeasonImage(art,season,season==='autumn'&&B.hash(o.id*7.12)<.28?'golden':'plants');
    const box=[o.x-o.w/2-reach,o.y-o.h,o.x+o.w/2+reach,o.y+.05];
    const note=()=>this.scenery(rock?'lower-clearing-rock':'lower-bamboo',{x:o.x,y:o.y},0);
-   // Skip the outer save and restore. The offscreen tile records paint only.
+   // The row pass registers individual picks and sightings after painting.
    drawAt(o.y,(ink=c,root)=>{
     const before=ink.globalAlpha;
     ink.globalAlpha=(o.o??1)*(1-.39*Math.max(0,-bank));
@@ -6826,8 +6821,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    },rub?null:box,false,true);
    if(group){
     const layer=layers[layers.length-1];
-    layer.cluster='b'+o.id;
-    layer.sway=sway;
+    layer.cluster=true;
     layer.onReuse=()=>{
      const rect=[-o.w*w/2,-o.h*h,o.w*w,o.h*h];
      this.foliagePick(c,o.x*w,o.y*h,o.f,sway,rect,ctx=>ctx.drawImage(brush,...rect));
@@ -7859,12 +7853,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   if(!paper)this.drawPaper(c,this.vw,this.vh,cal);
   if(far)far.reenter=()=>enter(false);
   enter(false);
-  // Release the extra bitmaps once back at normal scale. Avoid holding
-  // two forests across background/foreground changes and live wallpapers.
-  if(this.clusters&&(this.camera.z>=.75||this.paused))this.clusters=null;
-  const clusters=this.farLive&&this.camera.z<.54&&globalThis.ForestFarCache?.Clusters?
-   (this.clusters??=new ForestFarCache.Clusters()):null;
-  this.clusterFrame=clusters?.begin(this,s,cal)?clusters:null;
+  const rows=this.farLive&&this.camera.z<.54&&globalThis.ForestFarCache?.PlantRows?
+   (this.plantRows??=new ForestFarCache.PlantRows()):null;
+  this.clusterFrame=rows?.begin(this,s)?rows:null;
   const creekWaterPath=this.drawLandscape(c,w,h,s,trees,cal,view,lakeFish,reedLayers,[...creekVisible.filter(p=>p.submerged),...(creekDraft?.submerged?[{...creekDraft,opacity:.75}]:[])],meadowLayers,paper);
   if(creekWaterPath&&this.assets.frame&&s.settings?.showFrame!==false&&Forest.World.streamIce(s)>=.975)
    this.streamPreview.clipFrameToBanks(c,w,h,view,creekWaterPath);

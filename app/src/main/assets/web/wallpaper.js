@@ -25,18 +25,14 @@ let state=null,stamp='',visible=true,last=0,acc=0,timer=null,held=false,glide=nu
 let cfg={mode:'auto'},center=null,pinchK=1,drift=0,driftOrigin=null,tapped=null,cameraFrame=null,ranAt=0;
 let writable=false;
 let sim=null,simReady=false,gen=0;
-let dive=null,saving=false,activeUntil=0;
+let dive=null,saving=false;
 let loading=false,loadTries=0,retry=null;
-const REST_FRAME_MS=49; // ~20 fps on 60 Hz screens, only after a quiet spell
-function wake(){
- activeUntil=performance.now()+12000;
- scene.frameGap=saving?SAVER_MS:FRAME_MS;
-}
 const scene=new ForestScene(canvas,()=>state);
 // Match the renderer by object identity. Only the accepted tick owns this visual.
 let splash=null;
 scene.wallpaperRain=frame=>frame===state?splash:null;
 scene.paused=true;
+scene.liveWallpaper=true;
 scene.temporaryCamera=true;          // 여기서 움직인 카메라는 앱의 구도로 남기지 않는다
 delete scene.initialCamera;scene.camera.reset();   // 앱에서 보던 구도가 아니라, 바탕화면용으로 고른 구도를 쓴다
 scene.frameGap=FRAME_MS;
@@ -149,7 +145,6 @@ function run(t){
  if(!visible||!state){cameraFrame=null;return;}
  cameraFrame=requestAnimationFrame(run);
  if(t-ranAt<(scene.frameGap||FRAME_MS)-12)return;ranAt=t;
- if(!saving)scene.frameGap=held||dive||glide||t<activeUntil?FRAME_MS:REST_FRAME_MS;
  if(dive){
   // 앱으로 들어가는 걸음: 다가간 뒤 그 장면을 그려 두고 멈춰 선다
   dive.at||=t;
@@ -242,7 +237,6 @@ function accept(next,text,rain,hold=false){
    if(!sent){reload();return;}
   }
  }
- if(next.individuals.some(p=>p.active&&p.motion?.distance>0))wake();
  state=next;splash=null;
  if(rain){
   const pet=next.individuals.find(p=>p.id===rain.pet);
@@ -331,7 +325,8 @@ function show(on,saver){
  }
  if(timer){clearInterval(timer);timer=null;}
  held=false;pinchK=1;
- wake();
+ // A stationary camera does not mean a stationary forest.
+ scene.frameGap=saving?SAVER_MS:FRAME_MS;
  if(visible){
   load(false);
   // 앱에서 구도를 바꿨으면 홈 화면으로 돌아오는 이때 따라 바꾼다
@@ -359,7 +354,7 @@ const reach=most=>Math.max(1,Math.min(most,restSpan()*3));
 // 두 손가락을 벌리는 동안 숲으로 살짝 다가간다. 손을 떼면 원래 구도로 돌아온다.
 function pinch(k){
  if(!Number.isFinite(k)||!center||dive)return;
- wake();held=true;pinchK=Math.max(1,Math.min(reach(PINCH_MAX),k));apply();
+ held=true;pinchK=Math.max(1,Math.min(reach(PINCH_MAX),k));apply();
 }
 function pinchEnd(){if(dive||!held&&pinchK===1)return;held=false;pinchK=1;apply();}
 // 앱을 열 때 넘겨주는 지금 구도: 화면 가운데와, 벌리기 전의 가로 폭, 벌린 정도.
@@ -382,7 +377,7 @@ function diveIn(){
  if(dive)return dive.view;
  if(!scene.ready||!center||!visible||!state)return null;
  const from=Math.max(1,pinchK),to=reduced()?from:Math.max(from,reach(DIVE)),out=frameAt(to);
- wake();held=true;glide=null;tapped=null;
+ held=true;glide=null;tapped=null;
  dive={from,to,at:0,still:0,view:out,timer:setTimeout(release,DIVE_HOLD_MS)};
  if(cameraFrame===null)cameraFrame=requestAnimationFrame(run);
  return out;
@@ -393,14 +388,14 @@ function driftTo(x,stepX){
  driftOrigin??=x;
  const d=Math.max(-1,Math.min(1,x-driftOrigin))*DRIFT;
  if(Math.abs(d-drift)<.0005)return;
- wake();drift=d;if(!held&&scene.ready&&visible)apply();
+ drift=d;if(!held&&scene.ready&&visible)apply();
 }
 // 빈 곳을 톡 치면 그 자리에 먹빛 파장이 번지고, 곁에서 쉬던 친구가 그쪽을 돌아본다(숲은 바뀌지 않는다).
 function tap(px,py){
  if(!state||!scene.ready||!visible||held)return;
  const point=scene.camera.world(px,py);
  if(!Number.isFinite(point.x)||!Number.isFinite(point.y))return;
- wake();scene.destinationMark={point};
+ scene.destinationMark={point};
  tapped=reduced()?null:{point,at:performance.now()};
 }
 scene.extraLook=(p,pos)=>{
