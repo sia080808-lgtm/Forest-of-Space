@@ -158,3 +158,18 @@ test('1.3.201: the scene routes the background through the buffer and skips what
   a.ok(html.indexOf('far-cache.js')>0&&html.indexOf('far-cache.js')<html.indexOf('"scene.js"'),page);
  }
 });
+
+test('cached leaves skip only paint-only callbacks and keep per-frame hit registration',()=>{
+ const {frame,layers}=world();
+ try{
+  let leaves=0,masks=0;
+  Object.defineProperty(layers[1],'name',{get(){leaves++;return 'leaf';}});
+  Object.defineProperty(layers[2],'name',{get(){masks++;return 'touch';}});
+  layers[1].paintOnly=true;
+  frame();frame();
+  a.deepEqual([leaves,masks],[1,1]);
+  const count=Far.PARTS+Far.sliceCount(layers.filter(l=>l.still).length);
+  for(let i=0;i<count;i++)frame();
+  a.deepEqual([leaves,masks],[2,count+1]);
+ }finally{delete globalThis.CanvasRenderingContext2D;delete globalThis.document;}
+});

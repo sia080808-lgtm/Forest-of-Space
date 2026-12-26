@@ -107,3 +107,23 @@ test('far-view ferns are baked one sprite per plant: far fewer calls, nearly the
  s.weather.wind=53;
  assert.equal(JSON.stringify(s),save);
 });
+
+test('zooming out reuses the same fern drawings without moving their roots',async()=>{
+ const {s,sc}=await setup(),original=JSON.stringify(s);
+ const sample=k=>{
+  const c=createCanvas(1300,600).getContext('2d'),fans=[];
+  c.scale(k,k);c.translate(90,-574);
+  art.ferns({...sc,camera:{z:k/2}},c,360,576,s,summer,bounds,(root,im,ink,alpha,x,y,w,h)=>{
+   const m=ink.getTransform();
+   fans.push({im,x,y,w,h,u:m.e/k,v:m.f/k});
+  });
+  return fans;
+ };
+ const sharp=sample(1),small=sample(.5);
+ assert(sharp.length>10);assert.equal(sharp.length,small.length);
+ small.forEach(({im,...box},i)=>{
+  const {im:source,...before}=sharp[i];
+  assert.equal(im,source);assert.deepEqual(box,before);
+ });
+ assert.equal(JSON.stringify(s),original);
+});

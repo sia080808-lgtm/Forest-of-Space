@@ -200,3 +200,18 @@ test('thaw keeps the snowy bank and spring paper cached together without changin
  assert.ok(!alpha(0,0,edge.width,1)&&!alpha(0,0,1,edge.height),'outer edge is transparent');
  assert.equal(JSON.stringify(spring),original);
 });
+
+test('zooming before idle work finishes draws the complete lake in the original order',()=>{
+ const s=F.create(10000,18);
+ admin.run(F,s,'area','lakeshore',true);
+ const spring=admin.seasonPreview(F,s,0,3,{timeKey:'noon'}).state;
+ const source=JSON.stringify(spring),floor=ForestEffects.canvas(405,432);
+ const scene=()=>({assets:{lakeFloor:floor},featherTerrain:image=>image});
+ const paint=sc=>Buffer.from(A.lake.paper(sc,spring,floor).getContext('2d').getImageData(0,0,405,432).data);
+ const direct=paint(scene()),partial=scene(),ready=scene();
+ assert.equal(A.lake.warm(partial,spring,-1),false);
+ assert(direct.equals(paint(partial)));
+ assert.equal(A.lake.warm(ready,spring,Infinity),true);
+ assert(direct.equals(paint(ready)));
+ assert.equal(JSON.stringify(spring),source);
+});

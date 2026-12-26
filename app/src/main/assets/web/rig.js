@@ -273,7 +273,7 @@ function drawCore(c,assets,opt={}){
  }
  if(species==='maria'&&assets.maria)return drawMaria(c,assets.maria,{ink:assets.coatInk,kind,phase,reduced,expression,cover,sit,droop,snow,wetFilm,leafState,leafTilt,tap,sporeSprout});
  if(species==='dico'&&assets.dico)return drawDico(c,young&&assets.dicoYoung||assets.dico,{ink:assets.coatInk,kind,phase,reduced,expression,cover,sit,leafState,leafTilt,snow,beforeFronds,dicoYoyo,young:young&&!!assets.dicoYoung,tap,sporeSprout});
- if(species==='superbum')return Superbum.draw(c,assets,{rainGesture:opt.rainGesture,kind,phase,reduced,expression,seed,snow,restBlend,water,side,huddle,sit,droop,cover,crownSprout,leafState,leafTilt,tap,sporeSprout});
+ if(species==='superbum')return Superbum.draw(c,assets,{distant:opt.distant,rainGesture:opt.rainGesture,kind,phase,reduced,expression,seed,snow,restBlend,water,side,huddle,sit,droop,cover,crownSprout,leafState,leafTilt,tap,sporeSprout});
  if(species==='neolbi')return Neolbi.draw(c,assets,{kind,phase,reduced,wiggle,expression,canopy,wind,rain,deferFront,onHood,personality,clip,hasProp,snow,sit,droop,cover,leafState,leafTilt,tap,sporeSprout});
  if(Species.draw(c,assets,{hands:opt.hands,windLeaf:opt.windLeaf,ladyGuest:opt.ladyGuest,kind,phase,reduced,wiggle,expression,species,snow,litterUp,sit,droop,cover,crownSprout,leafState,leafTilt,tap,bundle,seed}))return;
  const p=pose(kind,phase,reduced,wiggle);c.save();if(assets.coatShadow)c.imageSmoothingQuality='medium';c.translate(0,p.bob);
@@ -375,14 +375,17 @@ function specks(c,t,height){const u=mod(t,GROOM);if(u<.4||u>1.6)return;const k=(
 // glow with a faint heat shimmer rising (only on a cold day: the rock warming it). 슈퍼 광합성 on the rock (opt.photo)
 // draws the light motes 1.8x bigger than on the ground, in either pose (user).
 const PHOTO=5,BASK=6;
-function motes(c,t,height,reduced,big=1){c.save();c.translate(FEET[0],FEET[1]);
+function motes(c,t,height,reduced,big=1,distant=false){c.save();c.translate(FEET[0],FEET[1]);
  // Feather both sides of the ray, including when the rig turns to face the light.
  c.save();c.translate(-height*.21,-height*1.04);c.rotate(-.34);c.scale(height*.65,height*1.22);
  const beam=c.createRadialGradient(0,0,0,0,0,1);
  beam.addColorStop(0,'rgba(255,246,200,.32)');beam.addColorStop(.42,'rgba(255,246,200,.19)');
  beam.addColorStop(1,'rgba(255,246,200,0)');c.fillStyle=beam;c.fillRect(-1,-1,2,2);c.restore();
  for(let i=0;i<9;i++){const u=reduced?.3+i*.07:mod(t*.45+i/9,1),x=height*(-.4+.8*((i*37%11)/11))+Math.sin(t*1.3+i)*height*.03,y=-height*(.5+.8*u),a=Math.sin(u*Math.PI),r=height*(.024+.012*(i%3))*big;
-  const g=c.createRadialGradient(x,y,0,x,y,r*3);g.addColorStop(0,'rgba(255,252,214,'+a+')');g.addColorStop(.3,'rgba(236,240,150,'+a*.7+')');g.addColorStop(1,'rgba(228,236,150,0)');c.fillStyle=g;c.beginPath();c.arc(x,y,r*3,0,7);c.fill();}
+  const g=c.createRadialGradient(x,y,0,x,y,r*3);g.addColorStop(0,'rgba(255,252,214,'+a+')');g.addColorStop(.3,'rgba(236,240,150,'+a*.7+')');g.addColorStop(1,'rgba(228,236,150,0)');c.fillStyle=g;
+  // The last stop is transparent, so the corners of the bounding square add no ink.
+  if(distant&&c.globalCompositeOperation==='source-over')c.fillRect(x-r*3,y-r*3,r*6,r*6);
+  else{c.beginPath();c.arc(x,y,r*3,0,7);c.fill();}}
  c.restore();}
 function warmth(c,t,height,reduced,over){c.save();c.translate(FEET[0],FEET[1]);
  if(!over){const g=c.createRadialGradient(0,-height*.25,height*.1,0,-height*.25,height*.85);g.addColorStop(0,'rgba(255,180,96,.45)');g.addColorStop(1,'rgba(255,190,110,0)');c.fillStyle=g;c.beginPath();c.ellipse(0,-height*.25,height*.85,height*.62,0,0,7);c.fill();c.restore();return;}
@@ -503,7 +506,7 @@ function draw(c,assets,opt={}){const kind=opt.kind||'idle',sp=opt.species||'ridl
  // SRS v2.36 코로나 긁어모으기: the body sweeps side to side over the feet (its long leaves sweep the ground)
  if(kind==='rake'){const u=opt.reduced?0:Math.sin(t*4.2);c.save();c.translate(FEET[0],FEET[1]);c.rotate(.09*u);c.translate(-FEET[0]+u*24,-FEET[1]);drawCore(c,assets,{...opt,kind:'idle',rake:u,expression:opt.expression||'focused'});c.restore();return;}
  if(kind==='photo'){const b=photoBody(t,opt.reduced);c.save();c.translate(FEET[0],FEET[1]);c.rotate(b.rot);c.scale(1/Math.sqrt(b.sy),b.sy);c.translate(-FEET[0],-FEET[1]);
-  drawCore(c,assets,{...opt,kind:'idle',expression:opt.expression||'happy'});c.restore();motes(c,t,h,opt.reduced,opt.photo?1.8:1);return;}
+  drawCore(c,assets,{...opt,kind:'idle',expression:opt.expression||'happy'});c.restore();motes(c,t,h,opt.reduced,opt.photo?1.8:1,opt.distant);return;}
  if(kind==='bask'){const b=baskBody(t,opt.reduced);if(opt.baskGlow!==false)warmth(c,t,h,opt.reduced,false);c.save();c.translate(FEET[0],FEET[1]);c.scale(b.sx,b.sy);c.translate(-FEET[0],-FEET[1]);
   drawCore(c,assets,{...opt,kind:'idle',sit:.5,expression:opt.expression||'sleepy'});c.restore();if(opt.baskGlow!==false)warmth(c,t,h,opt.reduced,true);if(opt.photo)motes(c,t,h,opt.reduced,1.8);return;}
  if(kind==='inspect-frond'&&sp==='dico'){
