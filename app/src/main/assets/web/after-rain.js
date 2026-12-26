@@ -54,7 +54,7 @@ function readyFriend(s,p,leaving=false,finished=null){
   !p.sleepHere&&!p.restSelf&&!p.braceHere&&!(p.guideTo?.until>s.worldTick)&&
   (p.action==='wander'||freeVisit||finishedVisit)&&p.damage<10&&p.burden<30&&
   !p.objectNeeds?.water&&!p.objectNeeds?.nutrition&&!p.objectNeeds?.energy&&
-  p.B>=band.warnLo&&p.B<=band.hi&&p.nutrition>=band.warnLo&&p.energy>=55&&!dep('objects').coldCall(s,p);
+  p.B>=band.warnLo&&p.B<=band.hi&&p.nutrition>=V.band(p,'n').warnLo&&p.energy>=55&&!dep('objects').coldCall(s,p);
 }
 function forRain(s,rain){
  let scene=scenes.get(s);
