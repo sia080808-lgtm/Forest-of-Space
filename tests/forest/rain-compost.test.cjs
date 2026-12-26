@@ -34,7 +34,7 @@ test('ordinary rain can lead to one voluntary rest, conserved uptake and an imme
   assert.equal(occurred,false);
   occurred=true;
   assert.ok(sat&&p.motion.distance===0);
-  assert.equal(p.nutrition,Vitals.band(p).hi+3);
+  assert.equal(p.nutrition,Vitals.band(p,'n').hi+3);
   assert.equal(Vitals.photoStatus(p).cause,'영양 과잉');
   assert.match(Objects.reason(s,p),/거름에서 뿌리로 영양/);
   assert.ok(Today.collect(s).history.some(e=>e.target?.individual===p.id&&e.text.includes('영양을 너무 많이')));

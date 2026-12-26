@@ -13,19 +13,25 @@ const Warm=typeof module==='object'?require('./warm-stone.js'):globalThis.Forest
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 const NUTRITION_USE=.12/60,COMPOST_FEED=1.5/60;
 const T=()=>dep('traits');
-/* 적정 구간. band(p) 는 수분, band(p,'n') 은 영양이다. 지금은 두 띠의 숫자가 같고 레벨만 넓혀 준다
-   (레벨 10에서 양쪽 10). 읽는 쪽은 이미 둘을 나눠 읽으므로, 종마다 다르게 하려면 여기 숫자만 바꾸면 된다.
-   체감온도 띠 tempBand(p) 는 종마다 다르다: 하한은 추위 칸(35-3d), 상한은 햇빛 칸(65+2d), d 는 종족값-3.
-   추위에 강한 종은 더 낮은 기온까지, 볕을 좋아하는 종은 더 높은 기온까지 적정이다. 레벨이 올린 종족값도 따른다.
+/* 적정 구간은 종마다 다르다. d 는 종족값에서 3을 뺀 칸 수(레벨이 올린 종족값도 따른다).
+   수분 band(p): 물 칸이 3보다 높으면 35-2d ~ 65+4d, 아니면 35~65
+   영양 band(p,'n'): 영양 칸이 3보다 높으면 35-2d ~ 65+3d, 아니면 35~65
+   체감온도 tempBand(p): 하한은 추위 칸(35-3d), 상한은 햇빛 칸(65+2d)
+   물·영양은 강한 종만 넓어지고 약한 종은 좁아지지 않는다. 좁히는 쪽을 넣어 보니 닿는 곳이 넓었다:
+   하한을 올리면 물을 찾으러 가는 시점이 당겨져 광합성할 틈이 줄고(첫 친구 리들리가 첫 이끼를 살 때까지
+   141초 → 215~537초), 상한을 내리면 약한 비에도 쉼터로 들어간다(objects.js rainRefuge 의 1.3.141 주석이
+   경고한 바로 그 일). 물·영양에 약한 것은 이미 소모 속도와 피해 배율에 들어 있다.
+   레벨이 넓혀 주는 폭(레벨 10에서 양쪽 10)은 수분·영양에 그대로 더한다.
    개체 취향은 여기서 읽지 않는다 — 생존 계산은 종족값 그대로(SRS v2.40 D3). */
 const FIT=new Map();
+const span=(d,up)=>d>0?[35-2*d,65+up*d]:[35,65];
 function fit(p){
  const tr=T(),L=tr.level(p?.xp),key=(p?.species||'')+'|'+L;
  let f=FIT.get(key);
  if(!f){
-  const h=tr.hex(p?.species,L),k=(L-1)*10/9,lo=Math.round(35-k),hi=Math.round(65+k);
-  const care=Object.freeze({L,lo,hi,warnLo:lo+5,warnHi:hi-5,mid:50,max:60+Math.round((L-1)*40/9)});
-  f={water:care,nutr:care,temp:Object.freeze({lo:35-3*(h.cold-3),hi:65+2*(h.sun-3)})};
+  const h=tr.hex(p?.species,L),k=(L-1)*10/9,max=60+Math.round((L-1)*40/9);
+  const care=([lo,hi])=>{lo=Math.round(lo-k);hi=Math.round(hi+k);return Object.freeze({L,lo,hi,warnLo:lo+5,warnHi:hi-5,mid:50,max});};
+  f={water:care(span(h.water-3,4)),nutr:care(span(h.nutr-3,3)),temp:Object.freeze({lo:35-3*(h.cold-3),hi:65+2*(h.sun-3)})};
   FIT.set(key,f);
  }
  return f;

@@ -63,7 +63,8 @@ test('drizzle defers drinking only if it can restore the friend within two minut
   ['ridley',33,false,35,180,null],
   ['ridley',33,false,35,20,'water'],
   ['ridley',30,false,35,180,'water'],
-  ['maria',33,false,35,180,'water'],
+  // two points under her own lower limit, as 33 was under the shared 35
+  ['maria',require('../../app/src/main/assets/web/vitals').band({species:'maria',xp:0}).lo-2,false,35,180,'water'],
   ['ridley',30,true,35,180,'water'],
   ['ridley',30,false,60,180,'shelterRain'],
  ]){

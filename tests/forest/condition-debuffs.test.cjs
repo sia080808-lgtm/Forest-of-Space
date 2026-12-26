@@ -17,8 +17,9 @@ function garden(fields = {}) {
 test('both care stats trigger immediately outside each level band and preserve emergency thresholds', () => {
   for (const xp of [0, 150]) {
     const { friend } = garden({ xp });
-    const { lo, hi } = Vitals.band(friend);
     for (const stat of ['B', 'nutrition']) {
+      // water and nutrition each have their own band
+      const { lo, hi } = Vitals.band(friend, stat === 'nutrition' ? 'n' : undefined);
       const thresholds = [
         [14.99, [true, true]], [15, [true, true]], [15.01, [true, false]],
         [lo - .01, [true, false]], [lo, [false, false]], [lo + .01, [false, false]],
@@ -99,9 +100,11 @@ test('serious damage stops photo water use, growth, and sunlight until recovery 
 test('reward settlement uses the same tick as care and water use, with no delay on recovery', () => {
   const { state, friend } = garden();
   Forest.advance(state, 45);
+  // the same margins as before, measured from this friend's own water and nutrition bands
+  const water = Vitals.band(friend), food = Vitals.band(friend, 'n');
   const cases = [
-    [{ nutrition: 35.001 }, false], [{ B: 35.02 }, false], [{ damage: 5, damageSync: 5 }, false],
-    [{ nutrition: 65.001 }, true], [{ B: 34.99, snowWater: 1 }, true]
+    [{ nutrition: food.lo + .001 }, false], [{ B: water.lo + .02 }, false], [{ damage: 5, damageSync: 5 }, false],
+    [{ nutrition: food.hi + .001 }, true], [{ B: water.lo - .01, snowWater: 1 }, true]
   ];
   for (const [fields, shouldEarn] of cases) {
     const next = Forest.clone(state);
@@ -146,7 +149,7 @@ test('rest outside rich compost metabolizes nutrition at one point per minute to
   Forest.step(state);
   assert.equal(friend.motion.kind, 'sleep');
   assert.ok(Math.abs(friend.nutrition - (70 - 1/60)) < 1e-8);
-  const hi = Vitals.band(friend).hi;
+  const hi = Vitals.band(friend, 'n').hi;
   friend.nutrition = hi + .005;
   Forest.step(state);
   assert.equal(friend.nutrition, hi);

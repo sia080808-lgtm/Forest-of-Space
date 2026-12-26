@@ -118,7 +118,7 @@ test('Ridley curls the crown and the hooked front fork on actual overflow and re
  const s=F.create(0),p=s.individuals[0],V=require(web+'/vitals.js');
  for(const xp of [0,150]){
   p.xp=xp;
-  const {hi}=V.band(p);
+  const {hi}=V.band(p,'n');
   p.nutrition=hi;
   assert.equal(Leaf.flags(p)&Leaf.RICH,0);
   p.nutrition=hi+.001;
@@ -202,7 +202,7 @@ test('all active species show independent leaf conditions and deepening snow',as
   return Buffer.from(ctx.getImageData(0,0,152,160).data);
  };
  for(const [species] of F.SPECIES.filter(([id])=>!F.Recruitment.retired.includes(id))){
-  const p={species,B:50,xp:0,nutrition:66};
+  const p={species,B:50,xp:0};p.nutrition=require(web+'/vitals.js').band(p,'n').hi+1; // just past this species' own nutrition limit
   assert.equal(Leaf.flags(p),Leaf.RICH,species+' derives the visual state from its actual nutrition');
   const normal=render(species,0);
   const changed=pixels=>{let n=0;for(let i=0;i<normal.length;i+=4)if(normal[i+3]>200&&pixels[i]-normal[i]>8)n++;return n;};
@@ -426,12 +426,14 @@ test('Healthy Dico mends a friend resting outdoors in the deep night, then rests
 });
 
 test('Dico mends during nonurgent feeding and resumes eating afterward',()=>{
- for(const [nutrition,success] of [[46,true],[35,false]]){
+ for(const [urgent,success] of [[false,true],[true,false]]){
   const {s,p,buddy}=mendingWorld(8);
   s.environment.tutorialDone=true;
   Object.assign(s.weather,{kind:'sun',wind:8,remaining:240,intensity:0});
-  Object.assign(p,{x:.43,y:.71,xp:25,visualStage:1,B:45,nutrition,energy:95,
+  Object.assign(p,{x:.43,y:.71,xp:25,visualStage:1,B:45,energy:95,
    objectNeeds:{nutrition:true},nextObjectChoice:s.worldTick});
+  // one point under the friend's own feeding threshold is urgent; 46 is not
+  p.nutrition=urgent?require(web+'/vitals.js').band(p,'n').warnLo-1:46;
   Object.assign(buddy,{x:.50,y:.71,energy:75});
   Object.assign(F.Objects.patch(s,'litter'),{U:15,S:1,W:0});
   F.advance(s,8);

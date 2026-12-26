@@ -175,7 +175,7 @@ function setPlanned(s,ids){if(!Array.isArray(ids)||ids.length>50||new Set(ids).s
 function intersects(f,p,q=p){const poly=polygon(f),out=outline(p,q);if(out.some(a=>inPoly(a,poly))||poly.some(a=>inPoly(a,out)))return true;for(let i=0;i<out.length;i++){const a=out[i],b=out[(i+1)%out.length],n=Math.ceil(Math.hypot((a.x-b.x)*360,(a.y-b.y)*576));for(let j=0;j<=n;j++)if(inPoly({x:a.x+(b.x-a.x)*j/Math.max(1,n),y:a.y+(b.y-a.y)*j/Math.max(1,n)},poly))return true;}return false;}
 // 1.2.6: 영양 40 was the old (pre-1.0) line; with the 1.0 band (Lv1 35~65) a friend at 영양 38 is fine but could never leave — after a free
 // visit it stayed inside holding a seat for good (seen with 슈퍼범). It now uses the friend's own band, like 수분.
-function recovered(p){const lo=(typeof module==='object'?require('./vitals.js'):globalThis.ForestVitals)?.band?.(p)?.lo??35;return p.B>=35&&p.energy>=75&&p.nutrition>=Math.min(40,lo)&&p.burden<40&&p.damage<10&&!p.wetRecovery&&!p.leafRecovery;}
+function recovered(p){const lo=(typeof module==='object'?require('./vitals.js'):globalThis.ForestVitals)?.band?.(p,'n')?.lo??35;return p.B>=35&&p.energy>=75&&p.nutrition>=Math.min(40,lo)&&p.burden<40&&p.damage<10&&!p.wetRecovery&&!p.leafRecovery;}
 // 1.2.6 (user: "큰 비에도 안들어가"): a friend sheltering from rain, wind or cold, or asleep, no longer gives its seat to the friend waiting
 // outside — both need it as much, so they only swapped places and one of them always stood in the rain. Free visits and plain rest still yield.
 function holds(p){const t=p.objectTask;return !!t&&!t.free&&t.object==='shelter'&&['shelterRain','safety','warm','sleep'].includes(t.reason);}

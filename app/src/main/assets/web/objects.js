@@ -2823,7 +2823,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  const lookForMeal=mealOptions?.some(id=>id!==current.object&&!litterPathCooling(s,p,id)&&mealStock(p,patch(s,id)));
  // In the wetland, look on this side of the creek before keeping a trip back
  // to the garden. Existing guidance and a meal already in progress keep priority.
- const resident=inMeadow(s,p),lo=V.band(p).lo;
+ const resident=inMeadow(s,p),lo=V.band(p,'n').lo;
  const deferDrink=n.water&&(heavyRain(s,p)&&p.B>=20||W.rainRestoresWater(s,p,dep('environment').precipitation(s,'rain')));
  const wantsDrink=n.water&&!deferDrink&&(p.B<lo||!n.energy&&!n.nutrition||p.B/50<=Math.min(p.energy/80,p.nutrition/50));
  const wantsMeal=n.nutrition&&!(heavyRain(s,p)&&p.nutrition>=20)&&(p.nutrition<lo||!n.energy||p.nutrition/50<p.energy/80);
@@ -2840,7 +2840,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  // 1.3.186: a friend that came to the moss to drink and drank it dry kept "resting on the dry moss" for the rest of the
  // five-minute hold, still thirsty, though it could drink elsewhere. A drink at a spent moss is no longer held.
  const spent=valid&&current.reason==='water'&&current.arrived&&kindOf(current.object)==='moss'&&(patch(s,current.object)?.S||0)<=eps&&n.water;
- if(valid&&!spent&&!emergencyChange&&!danger&&!weatherCall&&!lookForMeal&&!switchToLocalMeal&&s.worldTick-(current.since??s.worldTick)<HOLD){if(['water','nutrition'].includes(current.reason)||current.reason==='energy'&&p.B>=lo-3&&p.nutrition>=lo-3){p.nextObjectChoice=s.worldTick+5;return;}}
+ if(valid&&!spent&&!emergencyChange&&!danger&&!weatherCall&&!lookForMeal&&!switchToLocalMeal&&s.worldTick-(current.since??s.worldTick)<HOLD){if(['water','nutrition'].includes(current.reason)||current.reason==='energy'&&p.B>=V.band(p).lo-3&&p.nutrition>=lo-3){p.nextObjectChoice=s.worldTick+5;return;}}
  if(valid&&current.object===Ruins.STEPS&&current.free&&!danger&&!weatherCall&&!Object.values(n).some(Boolean)){
   p.nextObjectChoice=s.worldTick+5;return;
  }
