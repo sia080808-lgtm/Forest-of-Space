@@ -40,6 +40,8 @@
 
 수치는 게임 온도 단위다. [`latitudeShift`](../app/src/main/assets/web/weather-care.js)는 열린 지역의 남북 위치와 시간대를 기준으로 보정한다. 기준 기온은 계절에 따라 달라진다. 체감 온도를 판단할 때는 [같은 모듈의 `feltAir`와 `wind`](../app/src/main/assets/web/weather-care.js), [`vitals.js`](../app/src/main/assets/web/vitals.js)의 그늘·풍속 계산도 확인한다.
 
+위도가 친구들이 지내는 땅을 바꾸게 하는 일은 [철 나기 SRS v2.41](Forest-Seasonal-Range-SRS-v2.41.md)에 있다. v1.3.215까지는 이 온도 차가 체류 분포를 바꾸지 못했다(같은 문서 SR-01).
+
 ## 위도와 얼음
 
 고인 물이 어는 두께도 그 자리의 위도를 따른다. [`iceDepth`](../app/src/main/assets/web/world.js)는 기후의 겨울 기온에 위도 보정을 더해 기준(45)에서 얼마나 떨어졌는지로 두께 0~1을 정한다. 보정은 시간대를 뺀 낮 기준값인 [`latitudeBase`](../app/src/main/assets/web/weather-care.js)를 쓴다. 얼음은 하루가 아니라 계절 단위로 얼고 녹기 때문이다.

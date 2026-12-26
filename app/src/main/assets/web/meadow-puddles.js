@@ -29,7 +29,15 @@ const isId=id=>typeof id==='string'&&id.startsWith('meadow-puddle-');
    위도를 보지 않으므로 전과 같다. */
 const frozen=(s,p)=>World.streamIce(s)*World.iceDepth(s,p)>=FREEZE_LIMIT;
 const liquid=(s,id)=>{const p=find(s,id);return p?.water>0&&!frozen(s,p)?p:null;};
-const total=s=>s.world?.meadowPuddles?.reduce((sum,p)=>sum+p.water,0)??0;
+/* SRS v2.41 SR-14 (user: "쌓인 눈을 겨울 물로 쳐"): 웅덩이 자리에는 눈도 쌓인다. 물이 얼었거나 말랐어도
+   쌓인 눈이 있으면 친구가 그 눈을 먹는다. 샘터의 snowWater와 같은 결이다: 내릴 때 원장에 적고,
+   따뜻해지면 녹아 웅덩이 물이 된다. 눈이 없던 저장에는 snow 칸이 없다(0과 같다). */
+const SNOW=Object.freeze({share:12/60,least:.35,melt:.2});
+// 지금 마실(먹을) 수 있는 것: 얼지 않은 물이 먼저, 없으면 쌓인 눈. 고를 때는 least 이상이어야 한다.
+const key=(s,p)=>p.water>0&&!frozen(s,p)?'water':(p.snow||0)>0?'snow':null;
+const usable=(s,id)=>{const p=find(s,id);return p&&key(s,p)?p:null;};
+const offered=(s,p)=>p.water>=SNOW.least&&!frozen(s,p)?p.water:(p.snow||0)>=SNOW.least?p.snow:0;
+const total=s=>s.world?.meadowPuddles?.reduce((sum,p)=>sum+p.water+(p.snow||0),0)??0;
 
 function trailX(y){
  const {x,y:base}=World.WIND_MEADOW.arch,dy=y-base;
@@ -61,8 +69,8 @@ function move(s,pose){
  s.layoutRevision++;
 }
 
-function step(s,rain,ice,cover,exposure){
- if(!World.areaOpen(s,'meadow')||!s.world.meadowPuddles&&rain<=0)return;
+function step(s,rain,ice,cover,exposure,snowfall=0){
+ if(!World.areaOpen(s,'meadow')||!s.world.meadowPuddles&&rain<=0&&snowfall<=0)return;
  const pools=s.world.meadowPuddles??=defaults.map(p=>({...p}));
  const dryness=clamp((65-s.climate.H)/65),heat=clamp(s.climate.T/100),wind=clamp(s.weather.wind/100);
  for(const p of pools){
@@ -73,6 +81,17 @@ function step(s,rain,ice,cover,exposure){
   const loss=Math.min(stored,(input>0?.005:dryLoss)*VOLUME_SCALE*(1-ice)*(1-ice)/Math.sqrt(p.capacity/VOLUME_SCALE));
   p.water=stored-loss;
   s.ledger.rain+=input;s.ledger.evaporation+=loss;s.ledger.outflow+=raw-stored;
+  if(snowfall>0){
+   const fall=VOLUME_SCALE*SNOW.share*snowfall*exposure*(1-cover(s,p))*(.77+p.capacity/VOLUME_SCALE*.26);
+   const kept=Math.min(fall,p.capacity-(p.snow||0));
+   p.snow=(p.snow||0)+kept;s.ledger.snow+=fall;s.ledger.outflow+=fall-kept;
+  }
+  if(p.snow>0&&s.climate.T>10&&ice<1){
+   // 얼음이 낀 동안은 녹지 않는다(눈이 내린다고 액체 물이 생기지 않는다는 기존 약속 그대로).
+   const melt=Math.min(p.snow,(1-ice)*p.capacity*SNOW.melt*(.2+1.8*clamp((s.climate.T-10)/60))/60),room=p.capacity-p.water;
+   p.snow-=melt;p.water+=Math.min(melt,room);s.ledger.outflow+=Math.max(0,melt-room);
+  }
+  if(p.snow!==undefined&&p.snow<=1e-9){s.ledger.outflow+=p.snow;delete p.snow;}
  }
 }
 
@@ -88,8 +107,9 @@ function validate(s){
  if(!Array.isArray(pools)||pools.length!==defaults.length||pools.some((p,i)=>{
   const d=defaults[i];
   return !p||p.id!==d.id||p.rx!==d.rx||p.ry!==d.ry||p.seed!==d.seed||p.capacity!==d.capacity||
-   !Number.isFinite(p.x)||!Number.isFinite(p.y)||!fits(footprint(p,1.12))||!Number.isFinite(p.water)||p.water<0||p.water>d.capacity;
+   !Number.isFinite(p.x)||!Number.isFinite(p.y)||!fits(footprint(p,1.12))||!Number.isFinite(p.water)||p.water<0||p.water>d.capacity||
+   p.snow!==undefined&&!(Number.isFinite(p.snow)&&p.snow>=0&&p.snow<=d.capacity+1e-9);
  }))throw Error('바람 들판의 웅덩이 기록을 확인해 주세요.');
 }
-return {label,active,find,isId,frozen,liquid,total,trailX,footprint,preview,move,step,migrate,validate};
+return {label,active,find,isId,frozen,liquid,SNOW,key,usable,offered,total,trailX,footprint,preview,move,step,migrate,validate};
 });

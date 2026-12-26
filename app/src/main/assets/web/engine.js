@@ -46,7 +46,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.221', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.223', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -476,8 +476,9 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const evaporation=take(p,Math.min(p.S+p.W,(Obj.kindOf(p.id)==='moss'?(.05+.1*light(s,p)/100+.1*w.wind/100):(.2+.6*light(s,p)/100+.4*w.wind/100))/60));s.ledger.evaporation+=evaporation;
  }
  AfterRain.groundStep(s,rainIntensity);
- if(World.areaOpen(s,'meadow'))MeadowPuddles.step(s,rainIntensity,World.streamIce(s),W.rainCover,W.patchRain({exposure:.30},1));
+ if(World.areaOpen(s,'meadow'))MeadowPuddles.step(s,rainIntensity,World.streamIce(s),W.rainCover,W.patchRain({exposure:.30},1),Env.precipitation(s,'snow'));
  for(const [to,amount]of transfers)put(s,to,amount);
+ Obj.seasonRangeStep(s);
  const active=rotate(s.individuals.filter(p=>p.active),s.worldTick),requests=[],photoWork=[];
  const lakeSky=World.lakeSky(s);
  const leavingIce=World.iceState(s).stage==='leaving';
@@ -486,6 +487,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
  for(const p of active){
   p.motion={kind:'idle',path:[{x:p.x,y:p.y}],distance:0,water:0,tick:s.worldTick};
   Obj.homeStep(s,p);
+  Obj.seasonStep(s,p);
   if(p.creekRouteChange&&s.worldTick-p.creekRouteChange.tick>18)delete p.creekRouteChange;
   // species traits (SRS v2.28): water use, strong-light use and root absorption scale by the motif fern's traits
   // SRS v2.34: basic water use by the water stat; strong light now costs water through photosynthesis (vitals.js)
@@ -2351,6 +2353,8 @@ function migrateBambooSpacing(s){
  for(const q of litter?.leaves??[]){move(q);move(q.drift);}
  moveAll(litter?.piles);
  for(const q of litter?.bambooFlights??[]){move(q.from);move(q.to);}
+ for(const q of litter?.silver?.flights??[]){move(q.from);move(q.to);}
+ move(litter?.silver?.batch);move(litter?.silver?.batch?.tuft);
  const creatures=s.objects?.creatures;
  for(const g of creatures?.groups??[]){
   move(g.nest);move(g.stockpile);move(g.carry,'fromY');move(g.carry?.to);
@@ -2504,7 +2508,7 @@ function welcomeNeolbi(s){
  const p={...clone(s.individuals[0]),id,species:'neolbi',name:'엘레판',B:45,Q:0,V:0,energy:70,mood:70,nutrition:50,vit:2,damage:0,burden:0,wetSeconds:0,x:.5,y:.55,xp:0,growthSeconds:0,mounted:false,active:false,action:'wander',actionSeconds:0,target:null,drinkCycle:false,first:{},personality:personality(id),sources:{rain:0,other:0,unknown:0}};
  for(const k of ['meteorSeen','meteorReady','rainbowSeen','rainbowReady','edition','birthEdition','blades','adminMade','favorite','patternSeed','coat','taste','bornAt','sprout','independent','sporeOrigin','parentId','generation','sporeSac','sporeStored','sporeSeconds','perchTree','perchAfter','stroll','walkPlan','motion','firstLife','hangout','canopy','canopyProgress','canopyClosing','socialUntil','socialRole','customName','objectTask','objectWait','objectNeeds','objectContact','carriedLeaf','bundleTrip','bundleAfter','rootLitter','nextObjectChoice','lastObject','lastMeadowVisit','litterRouteRetry','objectDebug','objectArrived','skill','skillRest','skillDay','skillHold','mendedAt','brushedAt','guideTo','madiCare','warmVisit','warmReturnAt','heatSince','heatAfter','rainCompostExposure','rainCompostEpoch'])delete p[k];
  delete p.playerShelterHelp;Editions.welcome(p,s.deviceId);
- delete p.recentWalks;delete p.areaMemories;delete p.areaWalkAfter;delete p.meadowShelter;delete p.creekFavorites;delete p.bambooRegular;
+ delete p.recentWalks;delete p.areaMemories;delete p.seasonLean;delete p.areaWalkAfter;delete p.meadowShelter;delete p.creekFavorites;delete p.bambooRegular;
  s.individuals.push(p);for(const k of ['gustExposure','braceSeconds','windCalmSeconds','wet85Seconds','wetFilm'])p[k]=0;p.wetRecovery=p.leafRecovery=false;delete p.weatherExposure;delete p.protectedBy;event(s,'welcome','엘레판이 숲에 찾아왔어요. 친구 목록에서 정원에 들일 수 있어요.',{individual:id,arrivalWater:35});return true;
 }
 
