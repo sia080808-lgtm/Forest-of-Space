@@ -1179,6 +1179,11 @@ test('snow covers painted earth and leaves but does not hide raised walkable gro
  layers[0].paintMeadow();
  a.deepEqual(order(),[...groundOrder,'fence']);
  a.deepEqual(picks,kinds.map(kind=>['patch',id(kind)]));
+ scene.editing=false;scene.drawingPicks=[];picks.length=0;
+ const worldLayers=[];
+ scene.drawLandscape(scene.ctx,360,576,s,[],{id:'winter'},undefined,null,[],[],worldLayers);
+ worldLayers.forEach(layer=>layer.paintMeadow());
+ a.deepEqual(picks,kinds.map(kind=>['patch',id(kind)]),'normal world keeps the same path, fence and prop targets');
  for(const kind of [...buried,...raised])a.equal(D.footprint({id:id(kind),x:1.5,y:-1}),null);
  a.equal(JSON.stringify(s),before);
 });
@@ -1681,4 +1686,28 @@ test('first leaf uses the adult material from opening to sprout, not the discove
  scene.sporeReleases=new Map([['release',{age:4,petId:parent.id,landing:{x:.4,y:.5}}]]);
  styles.length=0;scene.paintSporeReleases(ctx,s);
  a.deepEqual(styles.slice(2,5),['#161b1e','#39423f','#e3ba60']);
+});
+
+test('ground sprout picks follow the painted landing and scale without grabbing a tree or a sibling',()=>{
+ const {scene,s,sandbox}=sceneFixture(),{createCanvas}=require('@napi-rs/canvas');
+ const canvas=createCanvas(420,690),ctx=canvas.getContext('2d');
+ sandbox.document.createElement=()=>createCanvas(15,15);
+ scene.ctx=ctx;scene.canvas=canvas;scene.drawingPicks=[];
+ scene.habitatTraceAt=()=>null;
+ const point=scene.camera.world(145,145);
+ const p={id:'spore-1',species:'ridley',active:false,sprout:{at:0}};
+ s.worldTick=F.Recruitment.SPROUT_TICKS/2;s.individuals.push(p);
+ scene.sporeLanding=()=>({x:145/scene.w,y:154/scene.h});
+ scene.rememberPick(ctx,'patch','cherry-1',[110,98,70,100],probe=>probe.fillRect(110,98,70,100));
+ scene.paintSprouts(ctx,s);
+ scene.pickFrame=scene.drawingPicks;
+ const choices=[];
+ a.equal(scene.targetAt(point,choices)?.id,'sprout:spore-1');
+ a.deepEqual(choices.map(q=>q.kind),['sprout']);
+ scene.paintSprout(ctx,150,152,1,1,1,1,{...p,id:'spore-2'});
+ const siblings=[];
+ scene.targetAt(point,siblings);
+ a.deepEqual(siblings.map(q=>q.id),['sprout:spore-2','sprout:spore-1']);
+ scene.editing=true;scene.drawingPicks=[];scene.paintSprouts(ctx,s);
+ a.equal(scene.drawingPicks.length,0);
 });

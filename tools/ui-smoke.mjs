@@ -1920,9 +1920,19 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.deepEqual([...seats.querySelectorAll('tfoot td:not([aria-hidden])')].map(cell=>Number(cell.textContent)),[family.total.family,family.total.family,family.total.coming,family.total.seats]);
  assert.ok(!seats.textContent.includes('undefined'));
  assert.equal(win.document.querySelector('#page button.adopt'),null,'a sprout is not a waiting friend');
+ click('[data-tab="world"]');
+ scene.onSelect('sprout','sprout:'+kid.id);
+ assert.equal(card.hidden,false);
+ assert.match(card.textContent,/새싹/);
+ assert.equal(card.querySelector('[data-action="move-pet"],[data-action="roster"]'),null);
  kid.sprout.at=getState().worldTick-F.Recruitment.SPROUT_TICKS+1;
+ win.__qa.update();
+ assert.equal(card.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'),'99');
  F.advance(getState(),2);
  assert.equal(kid.active,true);assert.equal(kid.sprout,undefined);
+ win.__qa.update();
+ assert.equal(card.hidden,true,'the sprout card leaves when its friend walks out');
+ click('[data-tab="friends"]');
  console.log('PASS: mountain cherry, a ripe spore sprouts under its tree, lineage, and the sprout walks out by itself');
 }
 {
