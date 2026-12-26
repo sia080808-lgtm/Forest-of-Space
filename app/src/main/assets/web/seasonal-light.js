@@ -784,7 +784,7 @@ function reflection(sc,c,s,x,y){
  const m=frames.get(sc),p=s.spring;
  if(!m||!garden(p)||!(p.water>0))return;
  const water=clamp(p.water/(p.capacity||60));
- c.save();ForestSurfaces.basin(c,x,y,1);c.clip();ForestSurfaces.basin(c,x,y,water);c.clip();
+ c.save();ForestSurfaces.basinClip(c,x,y,1);ForestSurfaces.basinClip(c,x,y,water);
  const level=y+3+(1-water)*5;
  c.globalAlpha*=Math.sqrt(water)*m.detail;
  wash(c,'#35bcb8',x+3,level,37,16,.46*m.summer);
