@@ -28,7 +28,7 @@ function dudeogiGrove(){
  const p=s.individuals[0];
  Object.assign(p,{x:.47,y:.38,B:56,Q:0,energy:85,nutrition:74,action:'wander',
   shelter:{phase:'outside',since:s.worldTick},firstSouthAfter:1e9,windMeadowAfter:1e9,perchAfter:1e9,areaWalkAfter:0,nextObjectChoice:0});
- F.discoverBambooTrail(s);F.unlockArea(s,'lower');
+ s.world.bambooTrailFound=true;/* 1.3.233: 대숲은 바람들판 다음에 열린다. 검사는 샛길을 이미 찾은 숲에서 시작한다. */F.unlockArea(s,'lower');
  s.world.bambooCycle={year:E.calendar(s).year,gone:[],dry:[215,246,283],fallen:[],young:[]};
  return s;
 }

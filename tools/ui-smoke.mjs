@@ -2215,7 +2215,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  Object.assign(grove,{started:true,worldTick:4724});
  grove.environment.tutorialDone=true;
  grove.sunlight.balance=450;
- F.discoverBambooTrail(grove);
+ grove.world.bambooTrailFound=true;
  F.unlockArea(grove,'lower');
  F.step(grove);
  importSave(grove);
@@ -2241,7 +2241,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  Object.assign(grove,{started:true,worldTick:4724});
  grove.environment.tutorialDone=true;
  grove.sunlight.balance=500;
- F.discoverBambooTrail(grove);
+ grove.world.bambooTrailFound=true;
  F.unlockArea(grove,'lower');
  const type='bamboo-decor-pebble-path';
  for(let i=0;i<10;i++){
@@ -2321,7 +2321,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
 {
  const grove=F.create(33,341),D=F.BambooDecor,ed=win.document.getElementById('editor');
  grove.started=true;grove.environment.tutorialDone=true;grove.sunlight.balance=400;
- F.discoverBambooTrail(grove);F.unlockArea(grove,'lower');
+ grove.world.bambooTrailFound=true;F.unlockArea(grove,'lower');
  const id=D.ROAD+'-1',point={x:1.5,y:-1.45,flip:false,turn:0};
  F.layout(grove,{[id]:point},{purchase:true});
  importSave(grove);openOwnedEditor();
@@ -2829,7 +2829,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const current=F.create(Date.now(),341),B=F.BambooGrove;
  current.started=true;current.environment.tutorialDone=true;current.sunlight.balance=400;
  current.worldTick=3980;current.recruitment.nextAttempt=1e9;
- F.discoverBambooTrail(current);F.unlockArea(current,'lower');
+ current.world.bambooTrailFound=true;F.unlockArea(current,'lower');
  Object.assign(current.weather,{kind:'cloud',intensity:0,wind:8,remaining:240,transition:0});
  F.advance(current,67);current.worldTick=4150;
  const spring=B.springSite(current),p=current.individuals[0];

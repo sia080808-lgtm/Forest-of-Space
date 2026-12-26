@@ -142,7 +142,11 @@ const regionDay=s=>Math.floor(s.worldTick/Env.DAY_SECONDS);
 function regionUnlock(s,id){
  if(!Object.hasOwn(REGION_UNLOCKS,id))return null;
  const area=REGION_UNLOCKS[id],owned=World.areaOpen(World.withOwnedAreas(s),id);
- const available=!owned&&!s.world.adminClosedAreas?.includes(id)&&World.areaReady(s,id);
+ // 1.3.233 (사용자: "조건 없이 지금 화면 처음부터 시작하자마자 위쪽 대숲 열기 뭐 이런 버튼이 있단 말이야"): 대숲만 앞 지역과
+ // 무관하게 첫날부터 샛길 버튼이 떴다. 호수 → 남쪽 숲 → 시냇가 → 바람들판 다음, 맨 끝에 둔다. 이미 샛길을 찾아 둔 숲은
+ // 그대로 열 수 있고, 관리자와 이미 연 대숲(World.areaReady·areaOpen)은 건드리지 않는다.
+ const inOrder=id!=='lower'||s.world.bambooTrailFound===true||World.areaOpen(World.withOwnedAreas(s),'meadow');
+ const available=!owned&&!s.world.adminClosedAreas?.includes(id)&&World.areaReady(s,id)&&inOrder;
  if(!available)return {...area,id,owned,available,ready:false};
  const days=s.world.creekActivityDays??[];
  let waiting='';
