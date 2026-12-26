@@ -32,7 +32,7 @@ function ready(s,p,held){
   !p.wetRecovery&&!p.leafRecovery&&!p.shelterRequest&&!p.shelter?.facilityId&&
   p.shelter?.phase==='outside'&&p.damage<30&&p.burden<40&&!(p.canopyProgress>0)&&
   !(p.settleUntil>=s.worldTick)&&!(p.guideTo?.until>s.worldTick)&&
-  p.B>=V.band(p).warnLo&&p.nutrition>=V.band(p).warnLo&&p.energy>=50&&
+  p.B>=V.band(p).warnLo&&p.nutrition>=V.band(p,'n').warnLo&&p.energy>=50&&
   !V.sleepTime(s,p)&&!O.coldCall(s,p)&&
   !s.social.sessions.some(a=>a.ids.includes(p.id))&&!dep('friendship').busy(s,p.id);
 }

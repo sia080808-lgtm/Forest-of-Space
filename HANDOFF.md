@@ -1,3 +1,20 @@
+# 2026-12-26 12:54 KST · v1.3.219 / 405 · FOREST-BAG · Codex
+
+- 사용자 승인 범위는 공용 가방과 계절의 조각 [PR #457](https://github.com/sia080808-lgtm/Forest-of-Space/pull/457) 병합 및 Android APK 배포. Forest-of-Space · `codex/season-shards` · 기능 `e72c8faa4783eaf6d0a6bf536e9b1ec6b90e81fc` · 통합 기준 main `e1ee939b965541451275f212c3bb4c8d0ab2cfea`.
+- 실제 계절 전환 때 직전 계절의 조각 1개 지급. 공용 가방에서 배치한 성목을 선택해 사용하며 다음 포자 발아에 한 번 반영. 종별 체감온도와 UI 검사 유지. Gradle·매니페스트·엔진·npm 버전과 패키지 검사 동기화.
+- 기능 커밋의 GitHub 기능 검사와 CodeQL 성공. 통합본의 package·menu-motion·fit-bands 14건 및 git diff --check 통과. 이 기록 시점에 통합본 CI와 배포 대기. 최종 상태는 #457과 main의 Build and release Forest APK 실행 내역에서 확인. Android 실기기 확인은 남아 있음.
+
+# 2026-12-26 · v1.3.218 / 404 · FOREST-FIT-BANDS · 체감온도 적정 구간을 종마다 다르게 · Claude · claude/fit-bands
+
+- Forest-of-Space · `claude/fit-bands` · 기준 main `b85a897d`
+- 사용자 요청: "종류 개체별로 적정치가 달라져야 하는 게 맞지 않나" → 초안·비교표 → "걍 니가 검사하고 합리적으로 적용해줘".
+- **적용한 것**: 체감온도 적정 구간이 종마다 다르다. 하한 35−3×(추위 칸−3), 상한 65+2×(햇빛 칸−3). `vitals.js` 의 `tempBand(p)`. 상태 바·추움 판정·더위 물 소모·더위 피하기·따뜻한 돌·마디 스킬·물가 이웃이 모두 이 값을 읽는다. 친구가 아닌 자리를 점수 매길 때는 공통 35~65 그대로.
+- **넣지 않은 것**: 수분·영양 구간은 숫자 그대로다. 읽는 쪽만 `band(p)`(수분)·`band(p,'n')`(영양)으로 나눴다. 세 가지 다 종별로 한 1차 초안에서 수분은 차이가 1.5%p 이하, 영양은 잴 수 없었고, 기존 검사 46개의 장면을 다시 짜야 해서 뺐다. 개체 취향도 넣지 않았다(SRS v2.40 D3, `heredity.test.cjs` 가 지킨다). 성격도 넣지 않았다.
+- 측정(10종, 2년, 기후 4 × 시드 4): 슈퍼범 추움 18.9 → 14.2%, 마디 17.0 → 13.7%(더움 2.8 → 5.9%), 코로나 더움 2.7 → 5.5%. 10종 평균 기운 79.4 → 78.9(회 사이 표준편차 5.4). 전체 표와 초안 세 판의 기록은 `docs/Forest-Fit-Bands.md`. 도구 `tools/fit-band-review.cjs`.
+- 기존 검사 고친 곳: `madi.test.cjs`·`stroll.test.cjs` 에서 "65 까지 식는다 / 35 까지 데워진다"를 그 친구의 구간 끝으로 바꿨다(13곳). `traits.test.cjs` 물 소모 기준 장면은 기온을 50 으로 고정했다(더위 물 소모가 종의 상한부터 붙으므로). `nothing-nearby.test.cjs` 는 소스 문자열 검사라 새 호출로 맞췄다. 지우거나 느슨하게 한 검사는 없다. 새 검사 `fit-bands.test.cjs` 5개.
+- 확인: `npm test` 1,732개 통과, `npm run test:ui` 통과(종료 코드 0). **첫 푸시 때 `test:ui` 를 통과라고 적었지만 틀렸다** — PASS 줄만 세고 종료 코드를 보지 않았고, CI 가 잡았다. `tools/ui-smoke.mjs` 세 곳이 65·50 을 적어 두고 있었다(마디 바람이 식히는 끝, 쉼터 안 체감온도와 그 막대 위치). 그 친구의 구간에서 계산하도록 고쳤다. 쉼터 안 추운 날의 체감온도는 이제 그 친구 구간의 가운데다(예 52.5). Android 실기기·브라우저 화면은 확인하지 않았다.
+- **다음 사람이 알아야 할 것**: 철 나기 PR(453·454)의 `comfortWarmth` 와 이 구간은 식이 다르다. 둘 중 하나에 맞춰야 한다. `docs/Forest-Fit-Bands.md` "남은 것".
+
 # 2026-12-26 · FOREST-FRIEND-PORTRAITS · 친구들 목록 초상 정렬 · Codex
 
 - Forest-of-Space · `codex/friend-list-portraits` · 기준 main `a16078b0f2687480007251044d4bd25c1d1fa4ea`

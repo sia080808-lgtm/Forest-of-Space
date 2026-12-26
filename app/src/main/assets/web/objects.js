@@ -255,7 +255,7 @@ function sunnyIceBreak(s,p){
  // In the cool forest a settled sunny winter day reaches T=25 (35 - 15 + 5).
  return s.climate.T>=25&&p.energy>=60&&s.weather.kind==='sun'&&iceWeather(s);
 }
-function coldCall(s,p){const V=dep('vitals');if(!V.isCold(s,p)||dep('traits').ofPet(p).cold>=0||p.mounted)return false;if(sunnyIceBreak(s,p)||V.careActive(s,p,'warmth')&&V.temperature(s,p).value>=V.TEMPERATURE_BAND.lo)return false;if(dep('shelter').inside(s,p)||V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask.object)>0)return false;return true;}
+function coldCall(s,p){const V=dep('vitals');if(!V.isCold(s,p)||dep('traits').ofPet(p).cold>=0||p.mounted)return false;if(sunnyIceBreak(s,p)||V.careActive(s,p,'warmth')&&V.temperature(s,p).value>=V.tempBand(p).lo)return false;if(dep('shelter').inside(s,p)||V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask.object)>0)return false;return true;}
 // 1.2.1: a friend waits by 엘레판 for its leaf only when that can really happen (both healthy enough for a leaf umbrella,
 // 엘레판 outside and not tied up) or the umbrella is already over it; otherwise it takes cover like everyone else
 /* 1.2.19 (user: "우산문제도 pr"): two friends under 엘레판's leaf umbrella can stand right by the shelter door for the whole rain. A friend
@@ -310,7 +310,7 @@ function goalsDone(s,p,t){const n=needs(p);if(t.complete)return true;if(t.free)r
  if(t.reason==='bundleMeal')return !Bundle().hasMeal(s,p)||n.water;
  if(t.reason==='safety')return dep('weather-care').wind(s,{...p,shelter:{phase:'outside'}})<50&&!p.wetRecovery&&!p.leafRecovery&&p.burden<40&&p.damage<10&&s.weather.wind<50;
  if(t.reason==='sleep')return !sleepTime(s,p);if(t.reason==='shelterRain')return !rainy(s)&&!(t.nearRefuge&&Bamboo.lightRain(s));if(t.reason==='dry')return p.B<=dep('vitals').band(p).mid+2;if(t.reason==='warm'){const V=dep('vitals');return !V.isCold(s,p)||sunnyIceBreak(s,p)||
-  V.careActive(s,p,'warmth')&&!dep('shelter').inside(s,p)&&V.temperature(s,p).value>=V.TEMPERATURE_BAND.lo;}
+  V.careActive(s,p,'warmth')&&!dep('shelter').inside(s,p)&&V.temperature(s,p).value>=V.tempBand(p).lo;}
  if(t.reason==='water')return !n.water;if(t.reason==='nutrition')return !n.nutrition;
  if(kindOf(t.object)==='moss')return !n.energy&&!n.mood;
  return t.reason==='energy'?!n.energy:t.reason==='mood'?!n.mood:false;
@@ -1020,7 +1020,7 @@ function endHeatWalk(s,p){
 }
 function heatDestination(s,p){
  const V=dep('vitals'),S=dep('spatial'),T=dep('trees');
- const coolerThan=Math.max(V.TEMPERATURE_BAND.hi,V.temperature(s,p).value-HEAT_WALK.drop),spots=[];
+ const coolerThan=Math.max(V.tempBand(p).hi,V.temperature(s,p).value-HEAT_WALK.drop),spots=[];
  const add=(x,y,heat)=>{
   const q={x,y},distance=S.distance(p,q);
   if(distance>.025&&distance<=HEAT_WALK.reach)spots.push({...q,heat,distance});
@@ -1412,7 +1412,7 @@ function startWeatherBench(s,p){
     old&&(old.arrivedAt!=null||old.areaVisit||old.south||old.perch||old.shelf||old.heat||old.puddle||old.lake||
     old.cool||old.view||old.ice||old.board||old.creek||old.meadowVisit||old.windMeadow||old.windbreak||old.shade||old.amble))return false;
  const weather=Bamboo.lightRain(s)?'rain':s.weather.kind==='sun'&&
-  dep('weather-care').feltAir(s,p)>=V.TEMPERATURE_BAND.hi?'heat':null;
+  dep('weather-care').feltAir(s,p)>=V.tempBand(p).hi?'heat':null;
  if(!weather)return false;
  const seat=bambooBenchGoal(s,p,weather,!!old);
  if(!seat)return false;
@@ -2561,7 +2561,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
    p.skill||p.skillHold||p.shelter?.facilityId||p.shelterRequest||p.objectTask||
    p.wetRecovery||p.leafRecovery||p.burden>=40||p.damage>=10||p.B>V.band(p).hi;
   const noLongerHot=t.arrivedAt==null&&(s.climate.T<heatWalkThreshold(s)&&!inMeadow(s,p)||
-   V.careActive(s,p,'wind')&&V.temperature(s,p).value<=V.TEMPERATURE_BAND.hi);
+   V.careActive(s,p,'wind')&&V.temperature(s,p).value<=V.tempBand(p).hi);
   if(!interrupted&&!noLongerHot)return;
   endHeatWalk(s,p);
  }
