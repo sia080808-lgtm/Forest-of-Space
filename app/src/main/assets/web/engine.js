@@ -46,7 +46,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.230', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.231', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -2435,7 +2435,10 @@ function createSpecimen(s,draft){
  const {species,coat,blades,birthEdition,patternSeed}=draft;
  if(!Rec.ids.includes(species)||!Heredity.valid(coat))throw Error('종과 빛깔을 확인해 주세요.');
  if(s.individuals.length>=50||s.individuals.filter(p=>p.active).length>=20)throw Error('친구가 머물 자리를 먼저 비워 주세요.');
- if(s.recruitment.waiting?.species===species)throw Error('먼저 이 종의 기다림을 마쳐 주세요.');
+ // 1.3.231 (사용자: "관리자모드에서 마디 개체생성할 때 … 생성 안댐"): 기다리던 종은 만들 수 없다고 막았는데, 기다리는 종이
+ // 바로 관리자가 만들고 싶은 종이다. 들이면 기다림은 끝난 것으로 한다(같은 종을 기다리며 함께 살 수는 없다).
+ // 숲 입구에 와 있는 같은 종 손님은 그대로 둔다.
+ if(s.recruitment.waiting?.species===species)Rec.cancelWaiting(s);
  const ids=new Set([...s.individuals,...s.departed||[]].map(p=>p.id));
  let n=1;while(ids.has('studio-'+n))n++;
  const p=Rec.makePet(s,species,'studio-'+n,personality),before=totalWater(s);
