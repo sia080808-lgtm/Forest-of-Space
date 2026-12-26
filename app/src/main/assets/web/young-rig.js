@@ -79,7 +79,11 @@ function limb(sheet,m,which,i){
  while(stack.length){
   const q=stack.pop(),x=q%n,y=(q-x)/n;
   if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
-  for(const d of [-1,1,-n,n]){const k=q+d;if(k<0||k>=n*n||seen[k]||(d===1&&x===n-1)||(d===-1&&!x)||!(a[k*4+3]>8))continue;seen[k]=1;stack.push(k);}
+  // 1.3.228: 화소마다 이웃 목록을 새로 만들지 않는다(같은 네 방향, 같은 결과)
+  if(x&&!seen[q-1]&&a[(q-1)*4+3]>8){seen[q-1]=1;stack.push(q-1);}
+  if(x<n-1&&!seen[q+1]&&a[(q+1)*4+3]>8){seen[q+1]=1;stack.push(q+1);}
+  if(q>=n&&!seen[q-n]&&a[(q-n)*4+3]>8){seen[q-n]=1;stack.push(q-n);}
+  if(q+n<n*n&&!seen[q+n]&&a[(q+n)*4+3]>8){seen[q+n]=1;stack.push(q+n);}
  }
  for(let k=0;k<n*n;k++)if(!seen[k])a[k*4+3]=0;
  const im=fx().canvas(n,n);im.getContext('2d').putImageData(px,0,0);

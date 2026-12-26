@@ -57,7 +57,40 @@ function outdoorBounds(f,p){
 }
 
 function fits(f,p,q=p){return fitsOutline(polygon(f),p,q);}
-function fitsOutline(poly,p,q){const points=outline(p,q);return points.every((a,i)=>{const b=points[(i+1)%points.length],n=Math.ceil(Math.hypot((b.x-a.x)*360,(b.y-a.y)*576));for(let j=0;j<=n;j++)if(!inPoly({x:a.x+(b.x-a.x)*j/Math.max(1,n),y:a.y+(b.y-a.y)*j/Math.max(1,n)},poly))return false;return true;});}
+// 1.3.228: 자리 후보는 쉼터·종·성장 단계마다 격자 3천 곳에서 이 판정을 한다. 예전에는 몸 윤곽의 변마다 화소 간격으로
+// 점을 찍어 하나씩 쉼터 안인지 물었다(자리 하나에 수백 번). 변의 두 끝이 안에 있고 변이 쉼터 벽과 만나지 않으면 그 변 위의
+// 점은 모두 안이므로 묻지 않는다. 벽과 만나거나 스치는 변만 예전처럼 점을 찍는다. 답은 같다.
+const outlineOffsets=new Map();
+function offsetsOf(p){
+ const name=p.species==="superbum"?"superbumHuddle":p.species,g=growth(p),key=name+':'+g;
+ let o=outlineOffsets.get(key);
+ if(!o){const profile=PROFILES[name]||PROFILES.ridley;o={x:profile.map(a=>a[0]*g/360),y:profile.map(a=>a[1]*g/576)};if(outlineOffsets.size>200)outlineOffsets.clear();outlineOffsets.set(key,o);}
+ return o;
+}
+function inside2(x,y,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)c=!c;}return c;}
+function edgeClear(ax,ay,bx,by,poly){
+ for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+  const c=poly[i],d=poly[j];
+  const o1=(bx-ax)*(c.y-ay)-(by-ay)*(c.x-ax),o2=(bx-ax)*(d.y-ay)-(by-ay)*(d.x-ax);
+  if(o1*o2>1e-13)continue;
+  const o3=(d.x-c.x)*(ay-c.y)-(d.y-c.y)*(ax-c.x),o4=(d.x-c.x)*(by-c.y)-(d.y-c.y)*(bx-c.x);
+  if(o3*o4>1e-13)continue;
+  return false;
+ }
+ return true;
+}
+function fitsOutline(poly,p,q){
+ const o=offsetsOf(p),n=o.x.length;
+ for(let i=0;i<n;i++)if(!inside2(q.x+o.x[i],q.y+o.y[i],poly))return false;
+ for(let i=0;i<n;i++){
+  const k=(i+1)%n,ax=q.x+o.x[i],ay=q.y+o.y[i],bx=q.x+o.x[k],by=q.y+o.y[k];
+  if(edgeClear(ax,ay,bx,by,poly))continue;
+  const m=Math.ceil(Math.hypot((bx-ax)*360,(by-ay)*576));
+  for(let j=0;j<=m;j++)if(!inside2(ax+(bx-ax)*j/Math.max(1,m),ay+(by-ay)*j/Math.max(1,m),poly))return false;
+ }
+ return true;
+}
+function fitsOutlineSlow(poly,p,q){const points=outline(p,q);return points.every((a,i)=>{const b=points[(i+1)%points.length],n=Math.ceil(Math.hypot((b.x-a.x)*360,(b.y-a.y)*576));for(let j=0;j<=n;j++)if(!inPoly({x:a.x+(b.x-a.x)*j/Math.max(1,n),y:a.y+(b.y-a.y)*j/Math.max(1,n)},poly))return false;return true;});}
 function overlap(p,q,r,z=r){const a=bounds(p,q),b=bounds(r,z),gap=1/360;return a.left<b.right+gap&&a.right+gap>b.left&&a.top<b.bottom&&a.bottom>b.top;}
 function facility(s,id){return s.shelters?.facilities.find(f=>f.id===id);}
 // The polygon is shared by copies of the same room. Seated friends keep the same outline across ticks.
@@ -506,5 +539,5 @@ function validate(s){const sh=s.shelters;if(!sh||sh.version!==1||!Number.isSafeI
  if((World.southOpen(s)?rocks<1||rocks>MAX_PER_TYPE:rocks!==0)||all.length-rocks>MAX_PER_TYPE)throw Error('쉼터 기록을 확인해 주세요.');
  const ids=new Set();for(const f of all){if(f.kind!==undefined&&(!isRock(f)||f.base)||ids.has(f.id)||(f.flip!==undefined&&typeof f.flip!=='boolean')||!/^shelter-\d+$/.test(f.id)||![1,2,3].includes(f.level)||!Number.isInteger(f.revision)||f.revision<0||!Number.isFinite(f.x)||!Number.isFinite(f.y)||!World.inside(s,f,World.decorInner(s,f,.08,.23,.15,.15))||Number(f.id.slice(8))>=sh.nextId)throw Error('쉼터 위치와 크기를 확인해 주세요.');ids.add(f.id);if(ledger(s,f).free<0)throw Error('쉼터 공간이 겹쳐요.');}if(sh.facilities.filter(f=>f.base).length!==1||!sh.facilities.some(f=>f.base&&f.id==='shelter-0'&&Number.isFinite(f.x)&&Number.isFinite(f.y)))   /* 1.2.6: the base shelter can be moved in 꾸미기 */throw Error('기본 쉼터 기록을 확인해 주세요.');for(const p of s.individuals){const a=p.shelter;if(!a||!PHASES.concat('held').includes(a.phase)||![0,1,2,3].includes(p.visualStage)||!Number.isFinite(a.since))throw Error('쉼터 상태를 확인해 주세요.');if(a.facilityId&&(!facility(s,a.facilityId)||![a.x,a.y,a.units].every(Number.isFinite)||a.units!==units(p)||!Number.isInteger(a.revision)))throw Error('쉼터 예약을 확인해 주세요.');}}
 function rebuild(s){init(s);const old=new Map(s.individuals.map(p=>[p.id,{...p.shelter}]));for(const p of s.individuals)p.shelter={phase:'outside',since:old.get(p.id)?.since??s.worldTick};for(const p of s.individuals.filter(p=>p.active&&!p.mounted).sort((a,b)=>a.id.localeCompare(b.id)))for(const f of s.shelters.facilities){if(fits(f,p)&&room(s,f,p)&&!s.individuals.some(z=>z.id!==p.id&&inside(s,z)&&overlap(p,p,z))){p.shelter={phase:'restingInside',facilityId:f.id,x:p.x,y:p.y,units:units(p),since:old.get(p.id)?.since??s.worldTick,revision:f.revision};break;}}return s;}
-return {MAX_PER_TYPE,canCopy,editBlocked,setupBounds,springApproaches,discoverSouth,isRock,name,standardRoom,storedFor,projectedNeed,seats,room,setPlanned,intersects,safeExit,recovered,outline,plan,build,init,stage,desiredStage,growth,units,capacity,shape,transform,sourceX,polygon,inPoly,bounds,outdoorBounds,fits,overlap,facility,inside,cover,underArt,ledger,entry,seat,warmSeats,reachableSeat,nearestRefuge,priority,wants,release,book,reserve,prepare,doorGoal,waitingAtDoor,move,pathWalls,overlapsPathBounds,blocked,label,validate,rebuild};
+return {MAX_PER_TYPE,canCopy,editBlocked,setupBounds,springApproaches,discoverSouth,isRock,name,standardRoom,storedFor,projectedNeed,seats,room,setPlanned,intersects,safeExit,recovered,outline,plan,build,init,stage,desiredStage,growth,units,capacity,shape,transform,sourceX,polygon,inPoly,bounds,outdoorBounds,fits,overlap,facility,inside,cover,underArt,ledger,entry,seat,warmSeats,fitsOutline,fitsOutlineSlow,reachableSeat,nearestRefuge,priority,wants,release,book,reserve,prepare,doorGoal,waitingAtDoor,move,pathWalls,overlapsPathBounds,blocked,label,validate,rebuild};
 });

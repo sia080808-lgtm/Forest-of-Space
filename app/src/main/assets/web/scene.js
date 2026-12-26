@@ -380,23 +380,33 @@ function crossfadeBambooSoils(ink,image,groveTop,pixelsPerUnit){
   n=Math.imul(n^(n>>>16),0x45d9f3b);
   return ((n^(n>>>16))>>>0)/2147483648-1;
  };
- const field=(x,y,seed)=>{
-  const ix=Math.floor(x),iy=Math.floor(y),t=gentle(x-ix),u=gentle(y-iy);
-  const top=hash(ix,iy,seed)*(1-t)+hash(ix+1,iy,seed)*t;
-  const bottom=hash(ix,iy+1,seed)*(1-t)+hash(ix+1,iy+1,seed)*t;
-  return top*(1-u)+bottom*u;
- };
  const raw=fine.data,diffuse=wash.data;
+ // 1.3.228: 네 겹의 결(field)은 화소마다 격자 값을 열여섯 번 새로 뽑았다. 한 줄에서는 세로 격자가 같으므로 줄마다
+ // 격자 값을 한 번씩만 뽑아 두고 같은 식으로 섞는다(같은 값, 같은 계산 순서).
+ const LAYERS=[[3.25,0,1.8,1.65,3,19],[8.2,0,-1,4.2,1,502],[29,10.4,0,16,0,731],[79,-6,0,62,0,883]];   // x 배율, y가 x에 주는 몫, x 더하기, y 배율, y 더하기, 씨앗
+ const rows=LAYERS.map(()=>({ix0:0,u:0,top:new Float64Array(0),bottom:new Float64Array(0)}));
+ const value=[0,0,0,0];
  for(let r=0;r<tail;r++){
   const y=groveTop+(north+r)/pixelsPerUnit;
+  for(let l=0;l<4;l++){
+   const [kx,ky,ox,sy,oy,seed]=LAYERS[l],row=rows[l],fy=y*sy+oy,iy=Math.floor(fy);
+   const lo=ky*y+ox,hi=kx+ky*y+ox,ix0=Math.floor(Math.min(lo,hi))-1,n=Math.floor(Math.max(lo,hi))+3-ix0;
+   if(row.top.length<n){row.top=new Float64Array(n);row.bottom=new Float64Array(n);}
+   row.ix0=ix0;row.u=gentle(fy-iy);
+   for(let k=0;k<n;k++){row.top[k]=hash(ix0+k,iy,seed);row.bottom[k]=hash(ix0+k,iy+1,seed);}
+  }
+  // 이 셋은 줄마다 같다
+  const glaze=.83*gentle((y+1.02)/.54),carry=.16*gentle((y+.74)/.48),sourceRow=Math.max(0,r-Math.round(carry*pixelsPerUnit));
   for(let c=0;c<width;c++){
    const x=c/(width-1);
-   const drift=.16*field(x*3.25+1.8,y*1.65+3,19)+.08*field(x*8.2-1,y*4.2+1,502);
-   const threads=.026*field(x*29+y*10.4,y*16,731)+.012*field(x*79-y*6,y*62,883);
+   for(let l=0;l<4;l++){
+    const L=LAYERS[l],row=rows[l],fx=l<2?x*L[0]+L[2]:x*L[0]+y*L[1],ix=Math.floor(fx),t=gentle(fx-ix),k=ix-row.ix0,u=row.u;
+    const top=row.top[k]*(1-t)+row.top[k+1]*t,bottom=row.bottom[k]*(1-t)+row.bottom[k+1]*t;
+    value[l]=top*(1-u)+bottom*u;
+   }
+   const drift=.16*value[0]+.08*value[1];
+   const threads=.026*value[2]+.012*value[3];
    const fade=1-gentle((y-drift-threads+.80)/1.10);
-   const glaze=.83*gentle((y+1.02)/.54);
-   const carry=.16*gentle((y+.74)/.48);
-   const sourceRow=Math.max(0,r-Math.round(carry*pixelsPerUnit));
    const i=4*(r*width+c),j=4*(sourceRow*width+c);
    const paper=(1-glaze)*raw[i+3];
    const pigment=glaze*diffuse[j+3];
