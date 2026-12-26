@@ -8,7 +8,7 @@
  const system=doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
  const skip=()=>reduced()||system?.matches||doc.hidden;
  const byId=id=>doc.getElementById(id);
- const tabs=['world','friends','dex','decorate'];
+ const tabs=['world','friends','dex','bag','decorate'];
  const routes=new Set(),dialogs=new Set();
  let pending,detail;
  function clear(group){for(const stop of group)stop();}
