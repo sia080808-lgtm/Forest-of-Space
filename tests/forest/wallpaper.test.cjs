@@ -48,7 +48,7 @@ function boot(save,{stamp='1',view='',worker=false,loadFailures=0}={}){
  let made=null;
  class FakeWorker{constructor(p){this.path=p;this.sent=[];this.dead=false;made=this;}postMessage(m){if(this.dead)throw Error('dead');this.sent.push(m);}terminate(){this.dead=true;}}
  const box={Forest:F,ForestScene:Scene,RidleyNative:native,location:page,document:{getElementById:()=>({addEventListener:(k,fn)=>{heard[k]=fn;}}),scripts:worker?['world.js','engine.js','scene.js','wallpaper.js'].map(src=>({getAttribute:()=>src})):[]},...(worker?{Worker:FakeWorker}:{}),
-  performance:{now:()=>now},setInterval:fn=>{interval=fn;return 1;},clearInterval:()=>{interval=null;},requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},
+  performance:{now:()=>now},setInterval:fn=>{interval=fn;return 1;},clearInterval:()=>{interval=null;},requestAnimationFrame:fn=>{frames.push(fn);return fn;},cancelAnimationFrame:fn=>{const i=frames.indexOf(fn);if(i>=0)frames.splice(i,1);},
   setTimeout:(fn,ms)=>{const t={fn,at:now+ms};timeouts.push(t);return t;},clearTimeout:t=>{const i=timeouts.indexOf(t);if(i>=0)timeouts.splice(i,1);},localStorage:{getItem:()=>{calls.push('localStorage');return null;}}};
  box.globalThis=box;
  vm.runInNewContext(fs.readFileSync(path.join(web,'wallpaper.js'),'utf8'),box);
@@ -119,6 +119,24 @@ test('바탕화면은 이번에 보인 뒤 끝까지 그린 새 프레임만 정
  frame(400);a.equal(api.pulse(),1);
  scene.ctx.isContextLost=()=>false;
  frame(500);a.equal(api.pulse(),2);
+});
+
+test('다른 앱에서 돌아오면 중단된 그리기와 카메라를 한 번씩만 다시 예약한다',()=>{
+ const w=boot(''),{api}=w,scene=api.scene;
+ let draws=0;
+ scene.frame=t=>{draws++;scene.lastDrawn=scene.last=t;};
+ for(let i=0;i<6;i++){
+  api.show(false);
+  a.equal(w.glide(30000),0);
+  api.show(true);api.show(true);
+  a.equal(api.pulse(),1);
+  a.equal(w.glide(50),2);
+  a.equal(draws,i+1);
+  a.equal(api.pulse(),2);
+ }
+ w.heard.contextlost();
+ api.show(false);api.show(true);w.glide(50);
+ a.equal(api.pulse(),1,'캔버스가 손상되면 그리기가 끝나도 정상으로 보고하지 않는다');
 });
 
 test('1.3.218 그림판이 그래픽 메모리를 잃으면 페이지를 다시 불러온다: 보일 때만, 1분에 한 번만, 저장은 쓰지 않는다',()=>{

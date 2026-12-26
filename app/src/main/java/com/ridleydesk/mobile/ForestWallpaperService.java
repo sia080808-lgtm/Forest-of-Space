@@ -332,9 +332,16 @@ public final class ForestWallpaperService extends WallpaperService {
         if (web == null) { shown = false; return; }
         if (on == shown && !force) return;
         MainActivity.SAVE_QUEUE.display(bridge.surface, on && owner != null && !owner.isPreview());
+        // Coming home from another app usually reuses a paused, already painted view.
+        boolean returning = on && !shown && loaded && attached && owner != null && owner.painted;
         shown = on;
-        watch = on ? new WallpaperHealth(SystemClock.uptimeMillis()) : null;
-        if (on) { web.onResume(); ui.removeCallbacks(rest); schedulePulse(0); }
+        watch = on ? new WallpaperHealth(SystemClock.uptimeMillis(), returning) : null;
+        if (on) {
+            web.onResume();
+            if (returning) web.postInvalidateOnAnimation();
+            ui.removeCallbacks(rest);
+            schedulePulse(0);
+        }
         else { ui.removeCallbacks(pulse); if (appFront) { ui.removeCallbacks(rest); ui.postDelayed(rest, REST_AFTER); } }
         if (loaded) web.evaluateJavascript("window.ForestWallpaper&&ForestWallpaper.show(" + on + "," + (on && saving()) + ")", null);
         if (!on) web.onPause();

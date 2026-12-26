@@ -9,15 +9,15 @@ public final class WallpaperHealthTest {
     }
 
     public static void main(String[] args) {
-        WallpaperHealth loading = new WallpaperHealth(100);
+        WallpaperHealth loading = new WallpaperHealth(100, false);
         check(!loading.expired(30099) && loading.expired(30100)); // no onPageFinished
         for (int t = 100; t < 30100; t += 1000) loading.heard(0, t);
         check(loading.expired(30100)); // still answering, but no scene
 
-        WallpaperHealth ready = new WallpaperHealth(0);
+        WallpaperHealth ready = new WallpaperHealth(0, false);
         for (int t = 1000; t < 13000; t += 1000) ready.heard(1, t);
         check(ready.idleReady == 12 && ready.expired(13000));
-        WallpaperHealth live = new WallpaperHealth(80000);
+        WallpaperHealth live = new WallpaperHealth(80000, false);
         for (int t = 81000; t <= 101000; t += 5000) {
             check(!live.expired(t));
             live.pending = true;
@@ -28,7 +28,10 @@ public final class WallpaperHealthTest {
         check(!live.expired(108000)); // intentional app-entry pause
         live.heard(1, 112000);
         check(live.expired(113000)); // old frame must not extend deadline
-        WallpaperHealth resumed = new WallpaperHealth(900000);
+        WallpaperHealth resumed = new WallpaperHealth(900000, true);
+        WallpaperHealth stuck = new WallpaperHealth(900000, true);
+        stuck.heard(1, 901000);
+        check(!stuck.expired(904999) && stuck.expired(905000));
         check(!resumed.expired(900001) && !resumed.drawing);
         resumed.heard(2, 900100);
         resumed.pending = true;

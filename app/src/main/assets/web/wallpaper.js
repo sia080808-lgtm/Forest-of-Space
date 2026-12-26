@@ -22,7 +22,7 @@ const PINCH_MAX=1.35,DRIFT=.12,TAP_SECONDS=2.6,TAP_REACH=150;
 const DIVE=1.6,DIVE_MS=260,DIVE_STILL_MS=150,DIVE_HOLD_MS=7000;   // 앱을 열 때 다가가는 정도와 걸음, 멈춰 서서 기다리는 한도
 const canvas=document.getElementById('garden');
 let state=null,stamp='',visible=true,last=0,acc=0,timer=null,held=false,glide=null,restUntil=0;
-let cfg={mode:'auto'},center=null,pinchK=1,drift=0,driftOrigin=null,tapped=null,looping=false,ranAt=0;
+let cfg={mode:'auto'},center=null,pinchK=1,drift=0,driftOrigin=null,tapped=null,cameraFrame=null,ranAt=0;
 let writable=false;
 let sim=null,simReady=false,gen=0;
 let dive=null,saving=false,activeUntil=0;
@@ -146,8 +146,8 @@ function aim(instant){
 }
 // 구도가 움직이는 동안의 걸음(옮겨 가기, 친구 따라가기). 그리는 박자에 맞춰 돈다.
 function run(t){
- if(!visible||!state){looping=false;return;}
- requestAnimationFrame(run);
+ if(!visible||!state){cameraFrame=null;return;}
+ cameraFrame=requestAnimationFrame(run);
  if(t-ranAt<(scene.frameGap||FRAME_MS)-12)return;ranAt=t;
  if(!saving)scene.frameGap=held||dive||glide||t<activeUntil?FRAME_MS:REST_FRAME_MS;
  if(dive){
@@ -313,7 +313,7 @@ let checkedFrame=0;
 function pulse(){
  if(!scene.ready)return 0;
  const done=scene.lastDrawn;
- if(!visible||!done||done!==scene.last||done===checkedFrame||scene.ctx?.isContextLost?.())return 1;
+ if(!visible||wounded||!done||done!==scene.last||done===checkedFrame||scene.ctx?.isContextLost?.())return 1;
  checkedFrame=done;
  return 2;
 }
@@ -323,6 +323,12 @@ function show(on,saver){
   clearTimeout(dive.timer);dive=null;
  }
  visible=!!on;saving=!!saver;checkedFrame=scene.lastDrawn||0;
+ // 다른 앱에 가려진 동안 중단된 콜백에 의존하지 않는다. 보일 때 한 줄씩만 다시 시작한다.
+ if(cameraFrame!==null){cancelAnimationFrame(cameraFrame);cameraFrame=null;}
+ if(scene.ready&&typeof scene.frame==='function'){
+  if(scene.frameRequest!=null)cancelAnimationFrame(scene.frameRequest);
+  scene.frameRequest=visible?requestAnimationFrame(t=>scene.frame(t)):null;
+ }
  if(timer){clearInterval(timer);timer=null;}
  held=false;pinchK=1;
  wake();
@@ -333,7 +339,7 @@ function show(on,saver){
   if(JSON.stringify(next)!==JSON.stringify(cfg)){cfg=next;glide=null;restUntil=0;}
   quality();
   if(scene.ready){aim(true);apply();}
-  if(!looping){looping=true;requestAnimationFrame(run);}
+  if(cameraFrame===null)cameraFrame=requestAnimationFrame(run);
  }else{
   if(retry!==null){clearTimeout(retry);retry=null;}
   loadTries=0;
@@ -378,7 +384,7 @@ function diveIn(){
  const from=Math.max(1,pinchK),to=reduced()?from:Math.max(from,reach(DIVE)),out=frameAt(to);
  wake();held=true;glide=null;tapped=null;
  dive={from,to,at:0,still:0,view:out,timer:setTimeout(release,DIVE_HOLD_MS)};
- if(!looping){looping=true;requestAnimationFrame(run);}
+ if(cameraFrame===null)cameraFrame=requestAnimationFrame(run);
  return out;
 }
 // 홈 화면을 옆으로 넘기면 숲이 살짝 따라 움직인다. 처음 알려 온 쪽을 기준으로 삼아, 고른 자리는 그 화면에서 그대로 보인다.

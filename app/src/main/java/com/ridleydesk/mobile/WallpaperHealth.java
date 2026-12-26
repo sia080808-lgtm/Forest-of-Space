@@ -2,13 +2,13 @@ package com.ridleydesk.mobile;
 
 /** One visible run. Time is monotonic, and no hidden time counts towards a stall. */
 final class WallpaperHealth {
-    private static final long LOAD_MS = 30000, STALL_MS = 12000;
+    private static final long LOAD_MS = 30000, STALL_MS = 12000, RESUME_MS = 5000;
     private long deadline;
     private int blanks;
     boolean pending, sampling, drawing;
     int idleReady;
 
-    WallpaperHealth(long now) { deadline = now + LOAD_MS; }
+    WallpaperHealth(long now, boolean returning) { deadline = now + (returning ? RESUME_MS : LOAD_MS); }
 
     boolean expired(long now) { return now >= deadline; }
 
