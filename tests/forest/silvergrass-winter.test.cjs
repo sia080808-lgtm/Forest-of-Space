@@ -141,6 +141,16 @@ test('SG-09 숲의 거름과 바닥 낙엽이 한도까지 차 있어도 억새 
  a.ok(Math.abs(p.O+p.U-5)<1e-6,'억새 잎은 흙으로 새지 않고 거름이 된다');
  a.ok(O.areaConditions(s,first(s)).meadow.food>0);
  F.valid(s);
+ // 다 삭고 하루가 지나 흘러나가는 거름은 숲의 낙엽 자리가 아니라 그 자리 흙으로 간다(숲의 한도를 넘기지 않는다).
+ run(s,600);
+ p.O=0;p.dry=0;
+ a.ok(s.worldTick>1200);
+ const before=bed.U,soil=s.objects.ledger.soil||0,left=p.U;
+ run(s,120);
+ a.ok(bed.U<=before+1e-9);
+ a.ok(heaps(s)[0].U<left);
+ a.ok((s.objects.ledger.soil||0)>soil);
+ F.valid(s);
 });
 
 test('SG-05 날고 있는 잎이 있는 채로 저장했다 불러와도 같은 잎이 두 번 내려앉지 않는다',()=>{
