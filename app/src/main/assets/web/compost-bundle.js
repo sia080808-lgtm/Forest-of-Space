@@ -55,7 +55,7 @@ function available(f,p){
  const meal=f?.compostMeal;
  if(!meal||meal.amount<=EPS||meal.by===p.id||meal.eater&&meal.eater!==p.id)return false;
  const band=Vit().band(p);
- return p.nutrition<(meal.eater===p.id?band.mid:band.warnLo);
+ return p.nutrition<(meal.eater===p.id?Vit().band(p,'n').mid:Vit().band(p,'n').warnLo);
 }
 function residentMeal(s,p){
  const f=Sh().facility(s,p.shelter?.facilityId);
@@ -98,13 +98,13 @@ function prepare(s,held){
 }
 function needsCare(p){
  const band=Vit().band(p);
- return p.B<band.lo||p.nutrition<band.lo||p.energy<20||p.wetRecovery||p.leafRecovery||p.burden>=40;
+ return p.B<band.lo||p.nutrition<Vit().band(p,'n').lo||p.energy<20||p.wetRecovery||p.leafRecovery||p.burden>=40;
 }
 function clearForCollect(s,p){
  const band=Vit().band(p);
  return !s.environment.storm&&s.weather.wind<45&&
   Env().precipitation(s,'rain')+Env().precipitation(s,'snow')<.2&&p.energy>=22&&
-  p.B>=band.warnLo&&p.nutrition>=band.warnLo&&!needsCare(p);
+  p.B>=band.warnLo&&p.nutrition>=Vit().band(p,'n').warnLo&&!needsCare(p);
 }
 function sourceReady(s,p,z){
  return z&&z.U>=MEAL&&z.W<=1&&(!Gobi().isPile(z.id)||s.worldTick<z.until)&&Obj().windAt(s,p,z,z.id)<45&&

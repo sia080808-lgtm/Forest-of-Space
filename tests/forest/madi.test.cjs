@@ -64,7 +64,7 @@ test('the normal engine automatically cools a friend without stopping them',()=>
  assert.equal(r.madiCare?.repeatUntil,s.worldTick+90);
  assert.equal(m.skillRest.climate,s.worldTick+10);
  assert.equal(r.skillHold,undefined);
- assert.equal(V.temperature(s,r).value,65);
+ assert.equal(V.temperature(s,r).value,V.tempBand(r).hi);
  assert.equal(V.baseWaterUse(s,r),.8*Traits.ofPet(r).keep*.5/60);
  F.valid(s);
  const copy=F.migrate(JSON.parse(JSON.stringify(s)));
@@ -85,7 +85,7 @@ test('the normal engine puts a warm stone in the garden and the intended friend 
  assert.equal(stone.until-stone.born,75);
  assert.equal(m.skillRest.warmth,stone.born+30);
  assert.equal(r.madiCare,undefined);
- assert.equal(V.temperature(s,r).value,35);
+ assert.equal(V.temperature(s,r).value,V.tempBand(r).lo);
  assert.equal(V.coldExposure(s,r),0);
  assert.equal(r.skillHold,undefined);
  F.step(s);assert.equal(r.motion.kind,'bask');
@@ -112,7 +112,7 @@ test('the active friend feels the shore and daytime tree shade, with a cap when 
  willow.x+=shore.x-canopy.x;willow.y+=shore.y-canopy.y;
  s.world.trees=[willow];
  assert(F.Social.shadeFactor(s,Object.assign(r,shore))>0);
- assert.equal(at(shore).value,65);
+ assert.equal(at(shore).value,V.tempBand(r).hi);
  const leafShade=s.patches.find(z=>z.id==='shade'),previousShade={x:leafShade.x,y:leafShade.y};
  Object.assign(leafShade,shore);
  s.climate.T=85;
@@ -126,7 +126,7 @@ test('the active friend feels the shore and daytime tree shade, with a cap when 
  assert.equal(at(shore).value,72,'lake relief still works without daylight');
  s.worldTick=E.SEASON_LEN+300;
  s.climate.T=68;
- assert.deepEqual(at(shore),{value:65,label:'적정'});
+ assert.deepEqual(at(shore),{value:V.tempBand(r).hi,label:'적정'});
  s.world.trees=[];
  s.environment.climate='C03';
  s.worldTick=3*E.SEASON_LEN+300;
@@ -146,14 +146,14 @@ test('Madi helps with heat remaining after local cooling',()=>{
  const {s,m,r}=garden(70);
  const shade=s.patches.find(z=>z.id==='shade');
  Object.assign(shade,{x:r.x,y:r.y});
- assert.deepEqual(V.temperature(s,r),{value:65,label:'적정'});
+ assert.deepEqual(V.temperature(s,r),{value:V.tempBand(r).hi,label:'적정'});
  skillTick(s);
  assert.equal(m.skill,undefined);
  s.climate.T=80;
  assert.equal(V.temperature(s,r).value,72);
  for(let i=0;i<12&&!r.madiCare;i++)skillTick(s);
  assert.equal(r.madiCare?.mode,'wind');
- assert.deepEqual(V.temperature(s,r),{value:65,label:'적정'});
+ assert.deepEqual(V.temperature(s,r),{value:V.tempBand(r).hi,label:'적정'});
 });
 
 test('base water use rises smoothly above 65 after the shore, shade and Madi cool the friend',()=>{
@@ -161,13 +161,14 @@ test('base water use rises smoothly above 65 after the shore, shade and Madi coo
  s.worldTick=E.SEASON_LEN+300;
  W.openLake(s);
  const baseline=V.baseWaterUse(s,r),used=ratio=>assert(Math.abs(V.baseWaterUse(s,r)/baseline-ratio)<1e-12);
- for(const [ambient,ratio] of [[65,1],[67,1.06],[70,1.15],[75,1.30],[80,1.45],[90,1.45]]){
+ const top=V.tempBand(r).hi; // heat adds water use above the friend's own upper limit
+ for(const [over,ratio] of [[0,1],[2,1.06],[5,1.15],[10,1.30],[15,1.45],[25,1.45]]){const ambient=top+over;
   s.climate.T=ambient;used(ratio);
  }
  s.climate.T=80;
  const shore=W.shorePoint(s,r);assert(shore);
  const open={x:r.x,y:r.y};
- Object.assign(r,shore);used(.5*1.21);
+ Object.assign(r,shore);used(.5*(1+(72-top)*.03));
  const willow={id:'willow-1',...shore},canopy=F.Trees.canopy(willow);
  willow.x+=shore.x-canopy.x;willow.y+=shore.y-canopy.y;
  s.world.trees=[willow];
@@ -175,9 +176,9 @@ test('base water use rises smoothly above 65 after the shore, shade and Madi coo
  Object.assign(r,open);
  r.madiCare={mode:'wind',amount:8,by:m.id,until:s.worldTick+30};
  assert.equal(V.temperature(s,r).value,72);
- used(.5*1.21);
+ used(.5*(1+(72-top)*.03));
  r.madiCare.amount=16;used(.5);
- r.madiCare.until=s.worldTick;used(1.45);
+ r.madiCare.until=s.worldTick;used(1+Math.min(.45,(80-top)*.03));
 });
 
 test('wind reaches other friends after ten seconds, the same friend after ninety, and retries after ten',()=>{
@@ -265,7 +266,7 @@ test('two visitors reserve separate warm seats and make room for another friend'
  assert.equal(Warm.at(s,r),stone);
  assert.equal(Warm.at(s,other),stone);
  assert(Warm.at(s,r).until>r.warmVisit.until);
- assert.equal(V.temperature(s,other).value,35);
+ assert.equal(V.temperature(s,other).value,Math.min(V.tempBand(other).lo,12+stone.amount)); // the stone warms by its own amount, up to the friend's lower limit
  other.B=12;K.prepare(s);
  assert.equal(other.warmVisit,undefined);
  assert.equal(V.temperature(s,other).value,12);
@@ -316,7 +317,7 @@ test('an older saved warmth buff can finish without spawning an extra stone',()=
  const {s,m,r}=garden(20);
  r.madiCare={mode:'warmth',amount:24,until:s.worldTick+55,repeatUntil:s.worldTick+70,by:m.id};
  const copy=F.migrate(JSON.parse(JSON.stringify(s)));
- assert.equal(V.temperature(copy,copy.individuals[0]).value,35);
+ assert.equal(V.temperature(copy,copy.individuals[0]).value,V.tempBand(copy.individuals[0]).lo);
  assert.deepEqual(Warm.list(copy),[]);
 });
 

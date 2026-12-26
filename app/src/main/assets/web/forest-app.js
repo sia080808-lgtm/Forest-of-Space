@@ -221,9 +221,9 @@ function rangeStat(label,value,band,status,readout,style){
  return '<div class="stat two '+style+'"><span>'+label+'</span><div class="track" role="meter" aria-label="'+label+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+position+'" aria-valuetext="'+readout+'"><i class="fit" style="left:'+band.lo+'%;width:'+(band.hi-band.lo)+'%"></i><i class="mark" style="left:'+position+'%"></i></div><b>'+status+'</b></div>';
 }
 function stats(p){
- const V=window.ForestVitals,{band,water}=V.targets(p),energy=V.shown(p);
+ const V=window.ForestVitals,{band:waterBand,nutritionBand,water}=V.targets(p),energy=V.shown(p);
  const needsWater=p.active&&!p.mounted&&(p.B<water.start||p.objectNeeds?.water&&p.B<water.end);
- const care=(label,value,low,high,replenish=false)=>{
+ const care=(label,value,band,low,high,replenish=false)=>{
   const zone=V.zone(value,band),soon=zone==='ok'&&replenish;
   const name=zone==='ok'?(soon?'보충':'적정'):value<band.lo?low:high;
   const rounded=Math.round(value);
@@ -234,13 +234,13 @@ function stats(p){
  };
  const temp=V.temperature(state,p);
  const tempReadout=(Math.round(temp.value*10)/10)+' · '+temp.label;
- const temperature=p.active?rangeStat('체감온도',temp.value,V.TEMPERATURE_BAND,tempReadout,tempReadout,'temperature'):
+ const temperature=p.active?rangeStat('체감온도',temp.value,V.tempBand(p),tempReadout,tempReadout,'temperature'):
   '<div class="stat two temperature"><span>체감온도</span><div class="track" aria-hidden="true"></div><b>—</b></div>';
  const vigor='<div class="stat"><span>기운</span><progress max="100" value="'+p.energy+'" aria-label="기운"></progress><b>'+energy.now+' / '+energy.max+'</b></div>';
- const {halted,cause}=V.photoStatus(p,band);
+ const {halted,cause}=V.photoStatus(p,waterBand);
  const debuff=p.active&&cause?'<div class="condition-effect">'+cause+' · '+(halted?'광합성 정지':'성장·햇볕 적립 중지')+'</div>':'';
- return '<div class="stats">'+vigor+care('수분',p.B,'마름','과습',needsWater)+
-  leafDamageStat(p)+care('영양',p.nutrition,'결핍','과잉')+growthStat(p)+temperature+debuff+'</div>';
+ return '<div class="stats">'+vigor+care('수분',p.B,waterBand,'마름','과습',needsWater)+
+  leafDamageStat(p)+care('영양',p.nutrition,nutritionBand,'결핍','과잉')+growthStat(p)+temperature+debuff+'</div>';
 }
 function refreshStats(container,p){
  const current=container.querySelector('.stats');
@@ -2446,9 +2446,9 @@ function renderAdmin(){const panel=$('admin-panel');if(!panel)return;adminButton
  let body='';
  if(adminTab==='friend'){
   if(!p)body='<p class="adm-note">월드에서 친구를 눌러 고르세요. 고른 친구의 수치를 바로 바꿀 수 있어요.</p>'+row([chips]);
-  else{const V=window.ForestVitals,band=V.band(p),e=V.shown(p),sl=(key,name,val,min,max,shown,lo,hi)=>'<label class="adm-sl"><span>'+name+'</span><div class="adm-track">'+(lo!=null?'<i class="band" style="left:'+(lo-min)/(max-min)*100+'%;width:'+(hi-lo)/(max-min)*100+'%"></i>':'')+'<input type="range" min="'+min+'" max="'+max+'" step="1" value="'+val+'" data-admin-set="'+key+'" aria-label="'+name+'"></div><output>'+shown+'</output></label>';
+  else{const V=window.ForestVitals,band=V.band(p),nBand=V.band(p,'n'),e=V.shown(p),sl=(key,name,val,min,max,shown,lo,hi)=>'<label class="adm-sl"><span>'+name+'</span><div class="adm-track">'+(lo!=null?'<i class="band" style="left:'+(lo-min)/(max-min)*100+'%;width:'+(hi-lo)/(max-min)*100+'%"></i>':'')+'<input type="range" min="'+min+'" max="'+max+'" step="1" value="'+val+'" data-admin-set="'+key+'" aria-label="'+name+'"></div><output>'+shown+'</output></label>';
    body='<div class="adm-who"><img '+petPortraitAttrs(p)+' alt=""><div><b>'+escape(p.name)+'</b> <small>Lv.'+F.level(p)+'</small><small class="doing">'+escape(actionReason(p))+'</small></div></div>'
-    +sl('B','수분',Math.round(p.B),0,100,Math.round(p.B),band.lo,band.hi)+sl('nutrition','영양',Math.round(p.nutrition),0,100,Math.round(p.nutrition),band.lo,band.hi)+sl('energy','기운',Math.round(p.energy),0,100,e.now+' / '+e.max)+'<p class="adm-note" data-admin-leaf-damage>손상 '+leafConditionLabel(p)+'</p>'+sl('level','레벨',F.level(p),1,F.LEVELS.length,'Lv.'+F.level(p))
+    +sl('B','수분',Math.round(p.B),0,100,Math.round(p.B),band.lo,band.hi)+sl('nutrition','영양',Math.round(p.nutrition),0,100,Math.round(p.nutrition),nBand.lo,nBand.hi)+sl('energy','기운',Math.round(p.energy),0,100,e.now+' / '+e.max)+'<p class="adm-note" data-admin-leaf-damage>손상 '+leafConditionLabel(p)+'</p>'+sl('level','레벨',F.level(p),1,F.LEVELS.length,'Lv.'+F.level(p))
     +(window.ForestSkills?.INFO[p.species]?lbl('고유 스킬 · '+escape(window.ForestSkills.INFO[p.species].name))+row([p.species==='maria'||p.species==='dico'?motionButton(p.species==='maria'?'swim':'mend','스킬 보기',p.species):b('스킬 보기',['skillShow',p.id])]):'')+row([b('스킬 대기 없애기',['skillReady',p.id]),...Object.entries(A.STATS).map(([k,v])=>b(v[0],['stats',p.id,k]))])
     +lbl('다른 친구')+row([chips])
     +lbl('정원 친구 모두')+row([b('모두 적정하게',['stats','all','full']),b('모두 스킬 대기 없애기',['skillReady','all']),b('모든 친구 레벨 초기화',['resetLevels'],'warn')]);}

@@ -556,7 +556,7 @@ function seatDestination(s,p,shadeOnly=false){
  if(origin.d>.74)return null;
  const bankSide=(q,a=Waterway.projection(g.main,q))=>Math.sign((q.x-a.x)*a.normal.x+(q.y-a.y)*a.normal.y*Space.ASPECT);
  const side=bankSide(p,origin);
- const hot=shadeOnly||Vit.temperature(s,p).value>=Vit.TEMPERATURE_BAND.hi;
+ const hot=shadeOnly||Vit.temperature(s,p).value>=Vit.tempBand(p).hi;
  const options=sites(s).filter(q=>isSeat(q.id)).map(q=>({q,gap:Space.distance(p,q)}))
   .filter(({q,gap})=>gap>.08&&gap<.72&&side===bankSide(q)&&!seatWet(s,q)&&seatFree(s,p,q))
   .map(({q,gap})=>({q,gap,shade:hot&&willowShade(s,q)}))
@@ -604,7 +604,7 @@ function rest(s,p){
  if(p.energy<40||p.energy>=(ongoing?LOG_REST.limit:LOG_REST.start)||
   !ongoing&&before?.after>s.worldTick)return null;
  const band=Vit.band(p);
- if(p.B<band.warnLo||p.nutrition<band.warnLo)return null;
+ if(p.B<band.warnLo||p.nutrition<Vit.band(p,'n').warnLo)return null;
  const log=sites(s).filter(site=>kind(site.id)==='creek-moss-log')
   .sort((a,b)=>Space.distance(p,a)-Space.distance(p,b))[0];
  if(!log||World.inStream(s,p)||Space.distance(p,log)>LOG_REST.reach||
