@@ -207,8 +207,9 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  assert.equal(JSON.stringify(saved),untouched);
  assert.equal(ed.querySelector(shopCard('moss')).disabled,true);
  assert.match(ed.querySelector(shopCard('moss')).textContent,/햇볕 8 부족/);
- assert.equal(ed.querySelector(shopCard('willow')).disabled,true);
- assert.match(ed.querySelector(shopCard('willow')).textContent,/호수 발견 후/);
+ // 1.3.236: 아직 열리지 않은 지역의 품목은 상점에 보이지 않는다.
+ assert.equal(ed.querySelector(shopCard('willow')),null);
+ assert.equal(ed.querySelector(shopCard('stone-shelf')),null);
 
  getState().sunlight.balance=20;
  win.__qa.update();
@@ -2746,10 +2747,11 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('#sunlight-balance');
  const available=all('.shop-grid .ed-product:not([hidden])').length;
  assert.ok(available>0&&available<all('.shop-grid .ed-product').length);
- assert.equal(q(shopCard('willow')).hidden,true);
+ const heldBack=q('.shop-grid .ed-product[hidden]').dataset.id;
+ assert.equal(q(shopCard('willow')),null);
  click('[data-action="shop-filter"]');
- assert.equal(q(shopCard('willow')).hidden,false);
- assert.equal(q(shopCard('willow')).disabled,true);
+ assert.equal(q(shopCard(heldBack)).hidden,false);
+ assert.equal(q(shopCard(heldBack)).disabled,true);
  click('[data-action="shop-filter"]');
  assert.equal(all('.shop-grid .ed-product:not([hidden])').length,available);
  click('[data-action="cancel-layout"]');
