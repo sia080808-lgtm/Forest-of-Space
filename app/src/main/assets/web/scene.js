@@ -5129,8 +5129,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const x=q.x+offset*.08*(t<4?-1:1),y=q.y-.55*height/h-offset*(.04+.012*Math.sin(t*4));
    const base={x,y,depth:q.y,opacity:q.strength*Math.min(1,t,18-t),air:offset,
     fold:still?.58:.55+.16*Math.cos(t*3)+offset*.28*Math.sin(t*36),tilt:-.38+offset*.3};
-   if(!globalThis.ForestFriendNature?.pathVisit(this,s,visit,t,base))
-    ForestMeadowButterfly.paint(c,base,w,h,this.assets.meadowButterfly);
+   // 1.3.235 (사용자: "쉼터 뒷 레이어로 날아가더라고 … 나비가 사실 맨 앞으로 나와야"): 꽃은 바닥 층이라 여기서 바로 그리면
+   // 나비가 쉼터·풀·친구 뒤에 깔렸다. 자리만 적어 두고 친구들을 다 그린 뒤 맨 위에 그린다.
+   if(!globalThis.ForestFriendNature?.pathVisit(this,s,visit,t,base))this.flowerWings.push(base);
   }
  }
  drawFootpathGrass(c,s,view){
@@ -7905,7 +7906,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   enter();this.drawFootpathGrass(c,s,view);
   const nature=globalThis.ForestFriendNature;
   nature?.wetGround(this,s,s.worldTick+fraction);
-  this.pathWing=null;
+  this.pathWing=null;this.flowerWings=[];
   this.drawPathFlowers(c,s,w,h,view,fraction);
   if(!this.pathWing)this.flowerFlight=null;
   globalThis.ForestRegionalArt?.south?.ground(this,c,w,h,s,cal,view,trees,creekWaterPath);
@@ -8646,6 +8647,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
         !Forest.World.inWater(s,pos)&&!Forest.World.onIce(s,pos)&&!Forest.World.inStream(s,pos))this.footprint(id+':foot:'+step,pos,p);}
    }
   }
+  for(const wing of this.flowerWings)globalThis.ForestMeadowButterfly.paint(c,wing,w,h,this.assets.meadowButterfly);
   if(this.pathWing)nature.paintVisit(this,globalThis.ForestMeadowButterfly);
   if(spray)nature.paintSpray(c,spray);
   if(participants?.lead&&participants.friend){
