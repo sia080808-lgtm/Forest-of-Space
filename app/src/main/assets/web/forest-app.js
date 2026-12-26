@@ -106,7 +106,22 @@ function drawPortrait(p,frame){
  out.width=240;out.height=Math.round(240*box.ratio);
  const bw=(box.x1-box.x0)*out.width,bh=(box.y1-box.y0)*out.height,f=Math.min(bw/w,bh/h);
  out.getContext('2d').drawImage(work,x0,y0,w,h,box.x0*out.width+(bw-w*f)/2,box.y1*out.height-h*f,w*f,h*f);
- return {canvas:out,sum};
+ // 목록은 종 초상의 여백 대신 방금 그린 개체의 실제 영역을 쓴다.
+ const cx=(box.x0+box.x1)/2,fw=w*f/out.width,fh=h*f/out.height;
+ return {canvas:out,sum,frame:{ratio:out.height/out.width,x0:cx-fw/2,x1:cx+fw/2,y0:box.y1-fh,y1:box.y1}};
+}
+function fitFriendPortrait(img){
+ const hit=coatPortraits.get(img.dataset.portraitId),src=img.getAttribute('src');
+ const fit=box=>{
+  if(!box||!img.isConnected||img.getAttribute('src')!==src)return;
+  // 긴 변 70px. 투명 여백을 제외한 그림 중심을 카드의 고정 칸 가운데에 놓는다.
+  const {x0,x1,y0,y1,ratio}=box;
+  img.style.width=70/Math.max(x1-x0,(y1-y0)*ratio)+'px';
+  img.style.height='auto';
+  img.style.transform='translate('+(-50*(x0+x1))+'%,'+(-50*(y0+y1))+'%)';
+ };
+ if(hit?.url===src)fit(hit.frame);
+ else portraitFrame(img.dataset.friendSpecies).then(fit);
 }
 function queuePortrait(id){
  if(!portraitQueue.includes(id))portraitQueue.push(id);
@@ -125,8 +140,8 @@ function runPortraits(){
   if(!made||made.sum===hit.sum||coatPortraits.get(id)!==hit){again();return;}
   made.canvas.toBlob(blob=>{
    if(!blob||coatPortraits.get(id)!==hit){again();return;}
-   const old=hit.url;hit.url=URL.createObjectURL(blob);hit.sum=made.sum;
-   for(const img of document.querySelectorAll('img[data-portrait-id]'))if(img.dataset.portraitId===id){img.removeAttribute('data-fit');img.src=hit.url;}
+   const old=hit.url;hit.url=URL.createObjectURL(blob);hit.sum=made.sum;hit.frame=made.frame;
+   for(const img of document.querySelectorAll('img[data-portrait-id]'))if(img.dataset.portraitId===id){img.removeAttribute('data-fit');img.src=hit.url;if(img.dataset.friendSpecies)fitFriendPortrait(img);}
    if(old)setTimeout(()=>URL.revokeObjectURL(old),2000);
    again();
   },'image/png');
@@ -1184,7 +1199,7 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
      정원 친구와 기다리는 친구를 나누고, 기다리는 줄에서 바로 들인다. */
   const inGarden=state.individuals.filter(x=>x.active),sprouts=state.individuals.filter(x=>!x.active&&x.sprout),waiting=state.individuals.filter(x=>!x.active&&!x.sprout);
   const kinWaiting=waiting.filter(x=>(x.generation||1)>1).length;
-  const friendCard=(x,wait)=>{const body='<img '+petPortraitAttrs(x)+' alt=""><div><h3>'+(x.favorite?'★ ':'')+escape(x.name)+'</h3><p>'+speciesName(x)+(x.birthEdition?' · '+Editions.catalog[x.birthEdition][0]:'')+(x.adminMade?' · 관리자':'')+(x.parentId?' · '+x.generation+'세':'')+' · <span data-friend-level>Lv.'+F.level(x)+'</span></p><p class="sub" data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p></div>';
+  const friendCard=(x,wait)=>{const body='<span class="friend-portrait"><img data-friend-species="'+escape(x.species)+'" '+petPortraitAttrs(x)+' alt=""></span><div><h3>'+(x.favorite?'★ ':'')+escape(x.name)+'</h3><p>'+speciesName(x)+(x.birthEdition?' · '+Editions.catalog[x.birthEdition][0]:'')+(x.adminMade?' · 관리자':'')+(x.parentId?' · '+x.generation+'세':'')+' · <span data-friend-level>Lv.'+F.level(x)+'</span></p><p class="sub" data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p></div>';
    return wait?'<div class="friend-card waiting"><button class="card-main" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button><button class="adopt" data-action="adopt" data-id="'+escape(x.id)+'">정원에<br>들이기</button></div>'
     :'<button class="friend-card" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button>';};
   page.innerHTML='<h2>함께 지내는 친구</h2><p class="sub">각자의 속도로, 같은 정원에서.</p>'+kinChips
@@ -1197,7 +1212,9 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
    +(waiting.length?'<div class="section-title"><span>기다리는 친구</span><span class="badge">'+waiting.length+'명</span></div>'
      +(kinWaiting?'<p class="sub">포자에서 자란 친구 '+kinWaiting+'명이 기다려요.</p><button class="secondary" data-action="adopt-all">모두 맞이하기</button>':'')
      +waiting.map(x=>friendCard(x,true)).join(''):'')
-   +sendList([...inGarden,...waiting])+(choosingGuest()?'':recruitmentPanel());}
+   +sendList([...inGarden,...waiting])+(choosingGuest()?'':recruitmentPanel());
+  page.querySelectorAll('img[data-friend-species]').forEach(fitFriendPortrait);
+ }
  else if(tab==='detail'){const x=state.individuals.find(x=>x.id===selected)||p;page.innerHTML='<button class="text-button" data-action="detail-back">‹ 돌아가기</button><div class="detail-hero"><img '+petPortraitAttrs(x)+' alt="'+speciesName(x)+'"><h2>'+escape(x.name)+' <span class="badge" data-detail-level>Lv.'+F.level(x)+'</span></h2><p class="sub">'+speciesName(x)+' · '+F.SPECIES.find(z=>z[0]===x.species)[3]+'</p></div><div class="panel"><p data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p>'+stats(x)+'<div class="data-grid"><div><small>성장 경험</small><strong data-detail-xp>'+x.xp+' XP</strong></div><div><small>좋아하는 볕</small><strong>'+window.ForestTraits.ofPet(x).light.join('~')+'</strong></div></div>'+hangoutRow(x)+'</div>'+'<div id="spore-detail">'+sporeDetails(x)+'</div>'+coatHtml(x)+hexHtml(x)+skillHtml(x)+traitHtml(x.species,x)+walkHabitHtml(x)+'<p class="sub">낮에 볕을 받아 광합성을 하면 물을 조금 쓰고 기운과 성장 경험을 얻어요. 좋아하는 밝기에서 가장 잘 자라요. 한곳에 머물러 광합성하면 꾸미기에 쓸 햇볕도 모여요.</p><button class="secondary" data-action="rename">별명 바꾸기</button>'+(x.sprout?'':'<button class="secondary" data-action="roster" data-id="'+escape(x.id)+'">'+(x.active?'대기로 옮기기':'정원에 들이기')+'</button>')+'<button class="primary" data-action="find-pet">정원에서 보기</button>';}
  else if(tab==='dex'){
   let heading,content;
