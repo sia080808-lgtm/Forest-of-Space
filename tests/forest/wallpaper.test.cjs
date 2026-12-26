@@ -156,7 +156,7 @@ test('1.3.218 그림판이 그래픽 메모리를 잃으면 페이지를 다시 
 test('1.3.218 앱이 앞에 있는 동안 바탕화면의 숲을 내려놓고, 다시 만든 숲은 그린 뒤에 붙인다',()=>{
  const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8');
  a.match(service,/Runnable rest[\s\S]*?if \(appFront && !shown && web != null\) release\(\);/);
- a.match(service,/static void appForeground\(boolean on\)[\s\S]*?if \(on\) s\.ui\.postDelayed\(s\.rest, REST_AFTER\);\s*else if \(s\.web == null\) s\.choose\(null\);/);
+ a.match(service,/static void appForeground\(boolean on\)[\s\S]*?if \(on\) s\.ui\.postDelayed\(s\.rest, s\.restAfter\(\)\);\s*else if \(s\.web == null\) s\.choose\(null\);/);
  a.match(service,/createVirtualDisplay\("forest-wallpaper", w, h, dpi, hold \? null : holder\.getSurface\(\), 0\);/);
  a.match(service,/catch \(Throwable t\) \{ if \(!hold\) throw t; release\(\); build\(holder, e\.w, e\.h, false\); \}/);   // 붙이지 않고 만들 수 없는 기기에서는 예전처럼
  a.match(service,/ForestWallpaper\.pulse\?ForestWallpaper\.pulse\(\):0/);

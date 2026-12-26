@@ -3203,7 +3203,10 @@ function shopProducts(){
   type:d.type,name:d.name,id:F.BambooDecor.nextId(state,d.type),limit:d.limit,
   count:F.BambooDecor.records(state).filter(p=>F.BambooDecor.typeOf(p.id)===d.type).length,locked:F.BambooDecor.locked(state,d.type)
  });
- return products;
+ // 1.3.236 (사용자: "이끼숲인데 꾸미기에 다른 지역 오브젝트들이 들어가 있어 … 해금 조건 풀리고 나서 보이게"): 아직 열리지 않은
+ // 지역의 품목은 잠긴 카드로도 보이지 않는다. 지역이 열리면 그때 목록에 나타난다. 나무는 제 지역(버들·호수, 산벚·남쪽 숲,
+ // 느티·시냇가)이 열려야 풀리므로 그 잠금을 그대로 따른다. 이미 가진 것(보관함·숲에 놓인 것)은 다른 목록이라 그대로다.
+ return products.filter(p=>T.TYPES[p.type]?!T.unlockReason(state,p.type):specialtyRegions(p.type).some(regionReady));
 }
 function shopPrice(p){
  const decor=F.BambooDecor.spec(p.type);

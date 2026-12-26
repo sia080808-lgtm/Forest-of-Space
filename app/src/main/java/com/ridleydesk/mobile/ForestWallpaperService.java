@@ -83,11 +83,15 @@ public final class ForestWallpaperService extends WallpaperService {
     // 1.3.218: the app and the wallpaper share one renderer. While the app is in front the wallpaper is not seen, so
     // its whole forest (every picture, every baked canvas) is put down after a short wait and loaded again on the way home.
     private static ForestWallpaperService live;
-    private static final long REST_AFTER = 20000, PULSE = 5000, PULSE_LOADING = 1000;
+    // 1.3.236 (사용자: "바탕화면 설정 들어갔다가 게임 돌아오면 렉이 엄청 걸리거든"): the forest loaded for the picker's preview
+    // shares the app's renderer; it is let go the moment the app is back in front (REST_PREVIEW), and a forest that is the
+    // real wallpaper after a few seconds instead of twenty.
+    private static final long REST_AFTER = 3000, REST_PREVIEW = 0, PULSE = 5000, PULSE_LOADING = 1000;
     private boolean appFront;
     private final Runnable rest = new Runnable() {
         @Override public void run() { if (appFront && !shown && web != null) release(); }
     };
+    private long restAfter() { return inUse() ? REST_AFTER : REST_PREVIEW; }
     /** The forest is set as the wallpaper (an engine that is not the picker's preview exists). */
     static boolean inUse() {
         ForestWallpaperService s = live;
@@ -100,7 +104,7 @@ public final class ForestWallpaperService extends WallpaperService {
         if (s == null) return;
         s.appFront = on;
         s.ui.removeCallbacks(s.rest);
-        if (on) s.ui.postDelayed(s.rest, REST_AFTER);
+        if (on) s.ui.postDelayed(s.rest, s.restAfter());
         else if (s.web == null) s.choose(null);
     }
 
@@ -342,7 +346,7 @@ public final class ForestWallpaperService extends WallpaperService {
             ui.removeCallbacks(rest);
             schedulePulse(0);
         }
-        else { ui.removeCallbacks(pulse); if (appFront) { ui.removeCallbacks(rest); ui.postDelayed(rest, REST_AFTER); } }
+        else { ui.removeCallbacks(pulse); if (appFront) { ui.removeCallbacks(rest); ui.postDelayed(rest, restAfter()); } }
         if (loaded) web.evaluateJavascript("window.ForestWallpaper&&ForestWallpaper.show(" + on + "," + (on && saving()) + ")", null);
         if (!on) web.onPause();
     }
