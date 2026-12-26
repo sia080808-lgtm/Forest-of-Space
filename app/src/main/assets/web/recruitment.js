@@ -111,6 +111,7 @@ const goal=(_s,species)=>({
  bosong:'마른 자리에서 물이 있는 자리로 가기',jureong:'낙엽을 마른 자리로 옮기기',superbum:World.guidedRegions(_s)?'시냇물을 살피고 하늘 올려다보기':'샘터를 살피고 하늘 올려다보기',
  maria:'서쪽 갈대와 다른 물가 굽이 살피기',dico:'바위틈과 앞의 조용한 자리 살피기',madi:'쉼터 앞에서 바람이 덜 닿는 자리로 가기'
 })[species]??goals[species];
+const GUEST_REST=1200;
 function init(s){s.recruitment??={version:1,serial:0,target:null,visitor:null,progress:{},settled:[],pending:[]};for(const id of ids)s.recruitment.progress[id]??={valid:0,failures:0,comfortable:0,actions:{},rest:0};s.rng.recruitment??=(s.rng.neighbor^0x51f15e5d)>>>0||1;
  const r=s.recruitment,owned=s.individuals.some(p=>p.species==='bonbon');let swap=false;
  r.records??={};
@@ -593,6 +594,9 @@ function tick(s,{Space,Social,rng,event,personality,guestPresent}){
   arrive(s,selected,personality,event,{point:waiting.point,source:'selected'});
   return;
  }
+ // 1.3.235 (사용자: "한 명씩 만났는데 전개 속도가 너무 빠른 게 아닐까"): 한 친구를 맞이한 뒤 게임 하루는 새 손님이 오지 않는다.
+ // 직접 기다리기로 고른 친구와 다시 만나러 오는 친구는 위에서 먼저 처리되어 그대로다.
+ if(s.worldTick<(r.restUntil||0))return;
  const candidates=ids.filter(id=>available(id)&&firstSlot(s,id)&&(id!==selected||waiting.eligible))
   .sort((a,b)=>(b===r.target)-(a===r.target)||r.progress[b].valid-r.progress[a].valid||ids.indexOf(a)-ids.indexOf(b));
  let mariaArrival,beychiArrival;
@@ -1083,6 +1087,7 @@ function settle(s,event,join){
  s.individuals.push(p);
  join?.(p);
  r.settled.push(v.id);
+ r.restUntil=s.worldTick+GUEST_REST;
  const starter=pendingStarter(s);
  if(starter?.species===v.species){
   const sunlight=typeof module==='object'?require('./sunlight.js'):globalThis.ForestSunlight;
