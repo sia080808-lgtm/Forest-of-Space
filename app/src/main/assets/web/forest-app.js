@@ -1204,7 +1204,7 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
    return wait?'<div class="friend-card waiting"><button class="card-main" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button><button class="adopt" data-action="adopt" data-id="'+escape(x.id)+'">정원에<br>들이기</button></div>'
     :'<button class="friend-card" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button>';};
   page.innerHTML='<h2>함께 지내는 친구</h2><p class="sub">각자의 속도로, 같은 정원에서.</p>'+kinChips
-   +(choosingGuest()?guestChoice():'')
+   +(choosingGuest()?guestChoice():'')+seasonMemoryHtml()
    +'<div class="section-title"><span>정원에서 생활 중</span><span class="badge">'+inGarden.length+'명</span></div>'
    +familySeatsHtml()
    +inGarden.map(x=>friendCard(x,false)).join('')
@@ -1701,24 +1701,43 @@ function editionGuide(grown){
 function bladeLine(p){
  return p.blades?.map((n,i)=>n?Editions.parts[p.species][i]+' '+(n===100?'전체':n+'%'):'').filter(Boolean).join(' · ')||'';
 }
-function seasonMemoryHtml(p){
- const T=F.Trees,names=F.Environment.SEASON_NAMES,now=F.Environment.season(state);
+// The bag belongs to the whole forest. Selections live only in the open panel.
+function seasonMemoryHtml(p,season='',id='',open=false){
+ const T=F.Trees,{SEASON_NAMES:names,SEASONS:seasons}=F.Environment;
+ const count=k=>Editions.shardCount(state,k);
+ const total=seasons.reduce((sum,k)=>sum+count(k),0);
+ const icon=k=>'<i class="shard-icon shard-'+k+'" aria-hidden="true"></i>';
  const {reason,choices}=Editions.observation(state,T);
+ const preferred=p?.sporeOrigin?.tree||p?.perchTree;
+ if(preferred)choices.sort((a,b)=>Number(b.id===preferred)-Number(a.id===preferred));
  const waiting=(state.world.trees||[]).filter(t=>t.seasonMemory);
- const label=t=>{
-  const friend=T.perchOwner(state,t.id);
-  return escape(T.name(t.id))+(t.stored?' · 보관 중':friend?' · '+escape(friend.name):'');
- };
- const hint=t=>({cherry:'봄에 꽃비·홍묵',willow:'여름에 물비늘',zelkova:'가을에 금묵·단풍'})[T.kind(t.id)]||'';
- const saved=waiting.map(t=>'<li><b>'+names[t.seasonMemory]+'</b> '+label(t)+'</li>').join('');
- const preferred=p.sporeOrigin?.tree||p.perchTree;
- choices.sort((a,b)=>Number(b.id===preferred)-Number(a.id===preferred));
- const buttons=reason?'':choices.map(t=>'<button class="secondary" data-action="edition-observe" data-id="'+escape(t.id)+
-  '" data-period="'+Editions.period(state)+'">'+label(t)+'<span>'+hint(t)+'</span></button>').join('');
- return '<section class="season-memory"><h4>계절의 기억</h4>'+
-  (saved?'<ul>'+saved+'</ul>':'')+
-  '<p class="sub">한 계절에 한 그루를 관찰해요. 그 나무의 다음 포자 한 번에 기억한 계절을 적용하고 환경 발현 확률을 2배로 높여요. 날씨는 최근 하루만 반영해요.</p>'+
-  (reason?'<p class="sub">'+reason+'</p>':'<details><summary>'+names[now]+' · 기억할 나무 고르기</summary>'+buttons+'</details>')+'</section>';
+ const chosen=!reason&&count(season)?choices.find(t=>t.id===id):null;
+ if(!count(season))season='';
+ const cards=seasons.map(k=>'<button type="button" data-action="shard-pick" data-season="'+k+'" aria-pressed="'+(season===k)+'"'+
+  (count(k)?'':' disabled')+'>'+icon(k)+'<span>'+names[k]+' '+count(k)+'개</span></button>').join('');
+ const owner=t=>{const who=T.perchOwner(state,t.id);return who?escape(who.name):'착생한 친구 없음';};
+ const hint={spring:'산벚나무 · 꽃비와 홍묵',summer:'수양버들 · 물비늘',autumn:'느티나무 · 금묵과 단풍',winter:'모든 나무 · 설묵'}[season];
+ const trees=choices.map(t=>'<button type="button" data-action="shard-tree" data-id="'+escape(t.id)+'" aria-pressed="'+(chosen===t)+'">'+
+  '<b>'+escape(T.name(t.id))+'</b><small>'+owner(t)+'</small><i aria-hidden="true"></i></button>').join('');
+ const saved=waiting.map(t=>'<li>'+icon(t.seasonMemory)+'<span>'+escape(T.name(t.id))+' · '+names[t.seasonMemory]+
+  '</span><small>'+(t.stored?'보관 중':'다음 포자까지')+'</small></li>').join('');
+ const help=reason||(!total?'다음 계절이 오면 첫 조각을 받을 수 있어요.':!season?'기억할 계절의 조각을 골라 주세요.':'');
+ const action=chosen?escape(T.name(chosen.id))+'에 '+names[season]+' 조각 1개 쓰기':'나무를 골라 주세요';
+ return '<details class="season-memory"'+(open?' open':'')+' data-season="'+season+'" data-tree="'+(chosen?escape(chosen.id):'')+'">'+
+  '<summary><b>계절의 조각</b><span>보유 '+total+'개</span></summary>'+
+  '<p>계절이 지나면 그 계절의 조각을 하나 받아요.</p><div class="shard-bag">'+cards+'</div>'+
+  (help?'<p class="shard-help">'+help+'</p>':'<h4>'+names[season]+'을 기억할 나무</h4><p class="shard-hint">'+hint+' 기회</p><div class="shard-trees">'+trees+'</div>'+
+   '<p>다음 포자 한 번에 '+names[season]+'을 적용해요.<br><small>환경 발현 확률은 2배, 날씨는 최근 하루 기준이에요.</small></p>'+
+   '<button type="button" class="shard-use" data-action="shard-use"'+(chosen?'':' disabled')+'>'+action+'</button>')+
+  (saved?'<h4 class="shard-saved">기억을 간직한 나무</h4><ul>'+saved+'</ul>':'')+'</details>';
+}
+function refreshShardPanel(box,season=box.dataset.season,id=box.dataset.tree,focus){
+ const p=tab==='detail'?state.individuals.find(x=>x.id===selected):null;
+ const scroll=box.querySelector('.shard-trees')?.scrollTop||0;
+ box.outerHTML=seasonMemoryHtml(p,season,id,box.open);
+ const panel=$('page').querySelector('.season-memory'),trees=panel?.querySelector('.shard-trees');
+ if(trees)trees.scrollTop=scroll;
+ if(focus)panel?.querySelector(focus)?.focus({preventScroll:true});
 }
 function editionDetails(p){
  if(p.sprout)return '';
@@ -5301,10 +5320,17 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
   return;
  }
  if(a==='detail'){returnPage=tab;const id=b.dataset.id;inspectLeafDamage(id);switchTab('detail');selected=id;renderPage();}
- if(a==='edition-observe'){
-  const id=b.dataset.id,period=Number(b.dataset.period);
-  if(period!==Editions.period(state)){renderPage();notice('계절이 바뀌었어요. 나무를 다시 골라 주세요.');return;}
-  commit(s=>Editions.observe(s,F.Trees,id,period),()=>{renderPage();notice(F.Trees.name(id)+' · '+F.Environment.SEASON_NAMES[F.Environment.season(state)]+'의 기억을 남겼어요.');});return;
+ if(a==='shard-pick'||a==='shard-tree'||a==='shard-use'){
+  const box=b.closest('.season-memory');
+  if(!box||!box.isConnected)return;
+  const {season,tree}=box.dataset;
+  if(a==='shard-pick')return refreshShardPanel(box,b.dataset.season,'','.shard-bag [aria-pressed="true"]');
+  if(a==='shard-tree')return refreshShardPanel(box,season,b.dataset.id,'.shard-trees [aria-pressed="true"]');
+  commit(s=>Editions.useShard(s,F.Trees,tree,season),()=>{
+   refreshShardPanel(box,'','','summary');
+   notice(F.Trees.name(tree)+'에 '+F.Environment.SEASON_NAMES[season]+'의 기억을 남겼어요.');
+  });
+  return;
  }
  if(a==='pet-lock'){commit(s=>F.favorite(s,b.dataset.id),renderPage);return;}
  if(a==='pet-send'){confirmSend([b.dataset.id]);return;}
@@ -5533,8 +5559,15 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  const decorReward=next.events.find(e=>['bamboo-decor-reward','meadow-decor-reward'].includes(e.type)&&e.tick===next.worldTick);
  const treePromoted=F.Trees.promotedNow(next),seedChanged=next.world.squirrelSeed?.buriedAt!==state.world.squirrelSeed?.buriedAt;
  lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const regionProgress=next.world.lake?.ready!==state.world.lake?.ready||next.world.creekActivityDays?.length!==state.world.creekActivityDays?.length;
- const important=decorReward||regionProgress||streamChange||balanceChanged||treePromoted||seedChanged||F.PlaceMemories.updated(next)||next.events.some(e=>['transfer','object-upgrade','spore','sprout','independent','welcome','friendship','after-rain','rain-nutrition','gobi-watch','gobi-ant-aid','gobi-corona-aid','gobi-ant-harvest','gobi-corona-harvest','first-day','visitor','visitor-activity','visit-milestone','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat','bundle-pickup','bundle-place','bundle-eat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if((lastSave>=5||important)&&!checkpoint(next)){saveFailure();break;}state=next;
- if(decorReward)notice(decorReward.text);
+ const shardChanged=next.editions?.shardPeriod!==state.editions?.shardPeriod;
+ const shardReward=shardChanged&&next.events.find(e=>e.type==='season'&&e.shard&&e.tick===next.worldTick);
+ const important=shardChanged||decorReward||regionProgress||streamChange||balanceChanged||treePromoted||seedChanged||F.PlaceMemories.updated(next)||next.events.some(e=>['transfer','object-upgrade','spore','sprout','independent','welcome','friendship','after-rain','rain-nutrition','gobi-watch','gobi-ant-aid','gobi-corona-aid','gobi-ant-harvest','gobi-corona-harvest','first-day','visitor','visitor-activity','visit-milestone','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat','bundle-pickup','bundle-place','bundle-eat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if((lastSave>=5||important)&&!checkpoint(next)){saveFailure();break;}state=next;
+ if(shardReward)notice(F.Environment.SEASON_NAMES[shardReward.shard]+' 조각 1개를 받았어요. 친구들에서 나무를 골라 보세요.');
+ else if(decorReward)notice(decorReward.text);
+ if((tab==='friends'||tab==='detail')&&(shardChanged||treePromoted||important&&next.events.some(e=>e.tick===next.worldTick&&['sprout','welcome'].includes(e.type)))){
+  const panel=$('page').querySelector('.season-memory');
+  if(panel)refreshShardPanel(panel);
+ }
  for(const e of state.events)if(e.type==='welcome'&&e.sprouted&&e.tick===state.worldTick&&!sproutNames.includes(e.individual))sproutNames.push(e.individual);
  offerSproutName();
  if(streamEvent&&tab==='world'&&!editor&&!scene.streamPreview?.active&&

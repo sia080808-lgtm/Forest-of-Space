@@ -1147,11 +1147,37 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .edition-row{display:flex;align-items:center;gap:12px;padding:7px 0;font-size:13px}
 .edition-row small{display:block;line-height:1.45;color:var(--muted);font-size:12px}
 .edition-closet .secondary{width:100%;margin-top:4px}
-.season-memory{margin:12px 0;padding:12px;border-radius:14px;background:rgba(104,127,88,.08)}
-.season-memory ul{list-style:none;padding:0;max-height:112px;overflow:auto;font-size:14px}
-.season-memory li b{display:inline-block;min-width:34px;color:var(--muted)}
-.season-memory summary{cursor:pointer;min-height:42px;line-height:42px;font-weight:600}
-.season-memory button span{display:block;font-size:12px;font-weight:400;opacity:.8}
+.season-memory{margin:14px 0;padding:0 clamp(10px,4vw,17px);border-radius:18px;background:var(--panel);border:1px solid var(--line);text-align:left;color:var(--ink)}
+.season-memory[open]{padding-bottom:16px}
+.season-memory summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;min-height:54px}
+.season-memory summary::-webkit-details-marker{display:none}
+.season-memory summary b{font:700 18px Gowun,sans-serif}
+.season-memory summary span{margin-left:auto;color:var(--green);font-size:13px;font-weight:600}
+.season-memory summary:after{content:"";width:7px;height:7px;border:solid var(--green);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 4px 4px 0}
+.season-memory[open] summary:after{transform:rotate(225deg);margin-top:7px}
+.season-memory p,.season-memory small{float:none;color:var(--muted);font:400 13px/1.55 Pretendard,sans-serif;word-break:keep-all;margin:0}
+.season-memory h4{font:700 16px Gowun,sans-serif;margin:18px 0 10px}
+.shard-bag{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:14px}
+.shard-icon{display:block;flex:none;width:26px;aspect-ratio:1;background:url(assets/forest/season-shards.webp) 0 0/200% 200% no-repeat}
+.shard-summer{background-position:100% 0}.shard-autumn{background-position:0 100%}.shard-winter{background-position:100% 100%}
+.shard-bag .shard-icon{margin:0 auto 5px;width:min(100%,62px)}
+.shard-bag button,.shard-trees button{background:var(--bg);color:var(--ink);border-radius:13px;border:1px solid var(--line);padding:8px 2px;font-size:13px;overflow-wrap:anywhere}
+.shard-bag button:disabled{opacity:.58}
+.season-memory button[aria-pressed=true]{background:var(--wash);border-color:var(--green);font-weight:700}
+.season-memory .shard-hint{margin:-4px 0 10px;color:var(--green)}
+.shard-trees{display:grid;gap:7px;max-height:208px;overflow-y:auto;overscroll-behavior:contain}
+.shard-trees button{display:flex;align-items:center;text-align:left;min-height:50px;gap:10px;padding:9px 12px;background:var(--panel);font-size:14px}
+.shard-trees b,.season-memory li small{flex:none}
+.shard-trees i{flex:none;margin-left:auto;border-radius:50%;border:1px solid var(--line);width:20px;height:20px}
+.shard-trees [aria-pressed=true] i{border-color:var(--green);background:var(--green)}
+.shard-trees [aria-pressed=true] i:after{content:"";display:block;width:5px;height:10px;border:solid var(--panel);border-width:0 2px 2px 0;transform:rotate(45deg);margin:2px auto}
+.season-memory .shard-help,.shard-trees+p{margin-top:14px;color:var(--ink);font-size:14px}
+.season-memory .shard-use{margin-top:14px;border:none;width:100%;padding:12px 7px;min-height:48px;background:var(--green);color:var(--button-ink);border-radius:15px;font-weight:600;font-size:15px}
+.shard-use:disabled{opacity:.48}
+.season-memory .shard-saved{border-top:1px solid var(--line);padding-top:14px;color:var(--muted);font:600 13px Pretendard,sans-serif}
+.season-memory ul{list-style:none;padding:0;margin:0;max-height:132px;overflow-y:auto;font-size:14px}
+.season-memory li{display:flex;align-items:center;gap:7px;padding:3px 0}
+.season-memory li small{margin-left:auto}
 /* Individual coats */
 .adm[data-tab=studio]{height:min(86%,720px)}
 .studio{display:grid;gap:10px;padding:2px 2px 18px}

@@ -16,15 +16,47 @@ test('legacy wear is cleared, actual lineage, old discoveries and deterministic 
  a.deepEqual(q.individuals[0].blades,r.individuals[0].blades);
  r.individuals[0].blades=[-1,1,90];a.throws(()=>F.valid(r),/잎 무늬/);
 });
-test('one observation bonuses only the next birth, no gifts or duplicate observation',()=>{
- const s=F.create(0,51);
- a.throws(()=>E.observe(s,F.Trees),/나무/);
- const tree={id:'cherry-1'},grove={...trees,active:()=>[tree]};
- E.observe(s,grove,tree.id);a.equal(tree.seasonMemory,'spring');a.deepEqual(E.known(s),[]);
- a.throws(()=>E.observe(s,trees));
- const p=s.individuals[0];
- E.birth(s,{id:'test',species:p.species},p,null,'cherry',{},tree);a.equal(tree.seasonMemory,undefined);
- a.equal(s.editions.boost,undefined);a.throws(()=>E.observe(s,trees),/계절/);
+test('season shards follow real calendar changes once, without a tree or open UI',()=>{
+ const s=F.create(0,51),len=F.Environment.SEASON_LEN;
+ s.started=true;s.environment.calendar.start=17;
+ for(let n=1;n<=5;n++){
+  s.worldTick=17+n*len-1;
+  a.equal(E.collectShard(s),undefined);
+  F.step(s,{visible:false});
+  const k=F.Environment.SEASONS[(n-1)%4];
+  a.equal(s.events.find(e=>e.type==='season'&&e.tick===s.worldTick)?.shard,k);
+  a.equal(E.collectShard(s),undefined);
+ }
+ a.deepEqual(s.editions.shards,{spring:2,summer:1,autumn:1,winter:1});
+ const saved=F.migrate(F.clone(s));
+ a.equal(E.collectShard(saved),undefined);
+ a.deepEqual(saved.editions.shards,s.editions.shards);
+ saved.editions.shards.spring=-1;a.throws(()=>F.valid(saved),/조각/);
+});
+test('preview pays nothing and a legacy observation does not block the first real shard',()=>{
+ const s=F.create(0,51);s.worldTick=s.environment.calendar.start+F.Environment.SEASON_LEN;
+ s.previewTime='night';a.equal(E.collectShard(s),undefined);
+ delete s.previewTime;s.editions={found:[],season:0};a.equal(E.collectShard(s),'spring');
+ a.equal(E.shardCount(s,'spring'),1);
+ s.worldTick+=F.Environment.SEASON_LEN;a.equal(E.collectShard(s),'summer');
+});
+test('shards are spent only on an eligible tree, then remembered until its next birth',()=>{
+ const s=F.create(0,51),p=s.individuals[0];
+ const tree={id:'cherry-1'},other={id:'willow-1'},grove={...trees,active:()=>[tree,other]};
+ s.editions={found:[],shards:{winter:2}};
+ a.throws(()=>E.useShard(s,grove,tree.id,'spring'),/조각/);
+ a.throws(()=>E.useShard(s,grove,'missing','winter'),/성목/);
+ a.throws(()=>E.useShard(s,{...grove,stage:()=>1},tree.id,'winter'),/나무/);
+ a.equal(E.shardCount(s,'winter'),2);
+ E.useShard(s,grove,tree.id,'winter');
+ a.throws(()=>E.useShard(s,grove,tree.id,'winter'));
+ a.equal(E.shardCount(s,'winter'),1);
+ a.equal(E.plan(s,'cherry',[p],{},tree).rates.seol,8);
+ E.birth(s,{id:'test',species:p.species},p,null,'willow',{},other);a.equal(tree.seasonMemory,'winter');
+ E.birth(s,{id:'test2',species:p.species},p,null,'cherry',{},tree);a.equal(tree.seasonMemory,undefined);
+ a.equal(E.plan(s,'cherry',[p],{},tree).rates.seol,undefined);
+ E.useShard(s,grove,other.id,'winter');a.equal(E.shardCount(s,'winter'),0);
+ a.throws(()=>E.useShard(s,grove,tree.id,'winter'),/조각/);
 });
 test('misses and previously worn looks never affect a roll, inheritance can change the blade count',()=>{
  const s=F.create(0,456);s.deviceId='mist';const p=s.individuals[0],rng=F.clone(s.rng);
