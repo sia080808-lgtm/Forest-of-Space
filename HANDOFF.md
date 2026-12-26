@@ -1,8 +1,7 @@
-# 2026-12-26 17:25 KST · v1.3.228 / 414 · FOREST-VEGETATION-CLUSTERS · Codex
+# 2026-12-26 17:34 KST · v1.3.229 / 415 · FOREST-VEGETATION-CLUSTERS · Codex
 
-- 사용자 승인에 따라 대숲·억새숲 군락 렌더링을 병합하고 Android 릴리스 진행. sia080808-lgtm/Forest-of-Space · `codex/forest-clusters` · main `e8281ac16c19a6af08db5afaaf0f40772808672e` · 기능 커밋 `4516ca1fc451e20dafdea1bef236544e1eb04b30`.
-- 두 숲 수량과 줌 한도를 유지. 기존 관련 검사 21건을 재사용하고 Gradle·매니페스트·엔진·npm·패키지 검사 버전만 맞춤. package.test.cjs 4건 통과. 배포 설정과 서명 변경 없음.
-- 배포 직전 기록. 최종 병합·빌드 상태는 PR과 main Actions, APK는 v1.3.228 릴리스 참조. 실기기 프레임 시간과 메모리는 미측정.
+- [PR #468](https://github.com/sia080808-lgtm/Forest-of-Space/pull/468) · `codex/forest-clusters` · 기능 커밋 `4516ca1fc451e20dafdea1bef236544e1eb04b30`. 검사 중 Claude의 시작 속도 개선 [PR #467](https://github.com/sia080808-lgtm/Forest-of-Space/pull/467)이 v1.3.228로 병합됨. 새 main `9f6efb7b3d5122984a879f2e964237e752d5c91e` 기반으로 두 변경을 통합하고 1.3.229 / 415로 조정.
+- 변경 전 PR 기능 검사 및 CodeQL 성공. 통합 후 scene.js 문법 및 패키지 4건 확인. 아래 결과는 군락 렌더링 작업 당시 측정값. 배포 최종 상태는 main Actions 및 v1.3.229 릴리스 참조.
 
 # 2026-12-26 17:21 KST · FOREST-VEGETATION-CLUSTERS · Codex · 대숲·억새숲 군락 렌더링
 
@@ -11,6 +10,19 @@
 - 대숲·억새숲·이끼숲 순서로 통합 직후 대비 기본 배율 Canvas 호출 변화 0. 반복 축소 19.9%·16.5%·3.5%, 최대 축소 유지 7.4%·3.3%·3.2%, 최대 축소 이동 26.6%·12.7%·9.3% 감소. 틱 코드는 변경하지 않아 틱 시간 미측정. 표시량 약 30% 추가 감축은 정지 화면에서 약 2% 더 줄고 빈 곳이 늘어 제외.
 - [성능 노하우와 재현 방법](docs/VEGETATION_RENDERING.md) 및 docs/PERFORMANCE.md 연결. 봄, 친구 20명 일반 월드 Chromium 비교 9개 구도에서 친구 좌표 및 측정 프레임의 터치 후보 수 일치. 먼 식생의 바람과 가장자리 차이 있음. JS 문법 및 관련 검사 15+6건 통과. 기기 FPS·메모리·다른 계절 미검증.
 - 기능 브랜치 작업. 병합·릴리스는 별도 요청 시 진행. 다음 확인은 Android에서 첫 핀치, 전체 보기 끌기 및 정지, 이끼숲에서 대숲으로 이동 후 홈 복귀.
+
+# 2026-12-27 · FOREST-ENTRY-LAG · 켠 직후의 렉, 렉 줄이기 노하우 문서 · Claude · claude/entry-lag
+
+- 사용자: **"대나무 묶기는 지피티가 하고 있고, 넌 초반 렉 줄이기 할래?"**, **"하면서 렉줄이기 노하우는 md로 스킬 정리해놔"**, "검사 최적 최소로만 해". 기준 main e8281ac1(v1.3.227). 사용자 "ㄱㄱ 검사 최적 최소만"으로 v1.3.228(코드 414)로 올려 PR·병합한다.
+- 별도 브랜치 `claude/zoom-limit`(94a4c24d, 대숲 풀·잎 뭉치·줄기 감싸기의 호출 줄이기: 대숲 기본 배율 3,977 → 2,516)은 **아직 PR이 없다.** Codex의 대나무 묶기와 같은 파일(`regional-art.js`·`scene.js`의 대숲)을 건드리므로 합칠 때 견줘야 한다.
+- 잰 것(친구 10명 숲, CPU 4배 늦춤, 구간별 자바스크립트 시간 — 캔버스 네이티브 제외): 월드에 들어온 뒤 20초 동안 **쉼터 자리 후보 계산이 약 1,600ms**(`shelter.js` `inPoly` 등), 들어오기 전에는 대숲 흙 섞기 약 900ms, 모색 밑칠 약 500ms, 어린 친구 팔다리 떼기 약 300ms, 접지 그림자 약 250ms. 프레임 간격은 이 환경에서 쓸 수 없어 보지 않았다.
+- 고친 것(답은 그대로)
+  - `shelter.js` `fitsOutline`: 몸 윤곽의 변마다 화소 간격으로 점을 찍어 쉼터 안인지 묻던 것을, 변의 두 끝이 안이고 변이 벽과 만나지 않으면 묻지 않는다(만나거나 스치는 변만 예전처럼 점을 찍는다). 윤곽 좌표는 종·성장 단계마다 한 번 만든다. 예전 판정은 `fitsOutlineSlow`로 남겼다. **열한 종 × 네 단계 × 쉼터 스무 가지 × 격자 = 2,436,720건에서 불일치 0**, 4배 빠름. 같은 프로파일에서 자리 계산 약 1,600 → 150ms.
+  - `scene.js` `crossfadeBambooSoils`: 화소마다 격자 값을 열여섯 번 뽑던 것을 줄마다 한 번, 줄마다 같은 세 값도 줄마다 한 번. 구운 그림의 해시가 main과 같다(3505400359). 대숲 바닥 한 번 굽기 약 195 → 125ms(1배속).
+  - `young-rig.js` `limb`: 화소마다 이웃 목록을 새로 만들지 않는다(같은 네 방향).
+- 새 도구·문서: `tools/perf-probe.cjs`(calls·entry·tick), [렉 줄이기 노하우](docs/LAG_HUNTING.md), `.claude/skills/lag-hunting/SKILL.md`. `docs/PERFORMANCE.md`·`AGENTS.md`에서 연결.
+- 검증(최소): 쉼터·쉼 자리·틱 비용·렌더·어린 리그 검사 168개 통과. 자리 판정과 흙 섞기는 위의 전수 비교·해시. 전체 `npm test`·UI 검사는 돌리지 않았다(화면 코드는 바꾸지 않았다. CI가 돈다). 기기 미검증.
+- 손대지 않은 것: 모색 밑칠(`coat-art.js` `underpaint`·`seedling`), 접지 그림자(`contactMask`), 그림 297장을 처음부터 다 싣는 것, 스크립트 100개를 따로 읽는 것. 켠 직후에 남은 큰 덩어리다.
 
 # 2026-12-26 16:15 KST · v1.3.227 / 413 · FOREST-ZOOM-WORLD-PERF · Codex
 
