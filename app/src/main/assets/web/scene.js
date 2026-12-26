@@ -5131,7 +5131,17 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     fold:still?.58:.55+.16*Math.cos(t*3)+offset*.28*Math.sin(t*36),tilt:-.38+offset*.3};
    // 1.3.235 (사용자: "쉼터 뒷 레이어로 날아가더라고 … 나비가 사실 맨 앞으로 나와야"): 꽃은 바닥 층이라 여기서 바로 그리면
    // 나비가 쉼터·풀·친구 뒤에 깔렸다. 자리만 적어 두고 친구들을 다 그린 뒤 맨 위에 그린다.
-   if(!globalThis.ForestFriendNature?.pathVisit(this,s,visit,t,base))this.flowerWings.push(base);
+   if(globalThis.ForestFriendNature?.pathVisit(this,s,visit,t,base))continue;
+   // 1.3.237 (사용자: "길가 꽃 나비도 톡 치기 넣어줘"): 톡 치면 파르르 날아올랐다가 제 꽃으로 돌아와 앉는다. 렌더 전용.
+   if(base.opacity>.5){
+    const tap=this.critter('flower-butterfly',Math.round(q.x*1000)+':'+Math.round(q.y*1000),x*w,y*h,13);
+    if(tap){
+     const u=tap.age/1.6,rise=Math.min(1,u/.22)*Math.min(1,(1-u)/.4),lift=rise*rise*(3-2*rise);
+     base.x+=.022*lift*Math.sin(tap.age*5.2);base.y-=.05*lift;base.air=Math.max(base.air,lift);
+     base.fold=.55+.3*Math.sin(tap.age*34)*lift+(1-lift)*(base.fold-.55);base.tilt+=.3*lift*Math.sin(tap.age*5.2);
+    }
+   }
+   this.flowerWings.push(base);
   }
  }
  drawFootpathGrass(c,s,view){
