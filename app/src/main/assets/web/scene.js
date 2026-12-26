@@ -563,6 +563,9 @@ class ForestScene {
   o.meadowWallStones='assets/forest/regions/wind-meadow/decor/dry-stones.webp';
   o.windMeadowGrass='assets/forest/wind-meadow-silvergrass.webp';
   o.windMeadowGrassLow='assets/forest/wind-meadow-silvergrass-low.webp';
+  // 겨울 억새(docs/silvergrass-winter): 겨울 군락 둘과 마른 잎·잎더미·삭는 더미·거름 각 세 모양.
+  for(const name of ['tuft-high','tuft-low',...['blade','heap','mellow','humus'].flatMap(n=>['a','b','c'].map(v=>n+'-'+v))])
+   o['silver_'+name]='assets/forest/regions/wind-meadow/silvergrass-winter/'+name+'.webp';
   o.windMeadowArch='assets/forest/wind-meadow-ruined-arch.webp';
   for(const key of ['wall','steps'])o['fortress-'+key]='assets/forest/fortress-'+key+'.webp';
   o.windMeadowBunting='assets/forest/wind-meadow-bunting.webp';
@@ -2152,6 +2155,7 @@ class ForestScene {
     this.paintBambooLitter(x*w,y*h,l.rot+Math.sin(Math.PI*drift)*.6,size,l.id,1);
     continue;
    }
+   if(l.kind==='silvergrass'){this.paintSilverBlade(this.ctx,x*w,y*h,l.id,(l.rot/6.28-.5)*.9,1,1);continue;}
    this.drawBrushedLeaf(x*w,y*h,l.rot+Math.sin(Math.PI*drift)*.7,size,l.id,1,hit?.x===l.x&&hit.y===l.y&&hit.moved===l.moved?hit:null,view);
   }
   for(const p of L.piles){
@@ -2161,6 +2165,7 @@ class ForestScene {
    if(!away)this.rememberPick(this.ctx,'patch',p.id,[x-R*1.6,y-R*.7,R*3.2,R*1.4],ctx=>{
     ctx.beginPath();ctx.ellipse(x,y,R*1.6,R*.65,0,0,2*Math.PI);ctx.fill();
    });
+   if(p.kind==='silvergrass'){if(!away)this.paintSilverHeap(p,x,y);continue;}
    if(p.U>.01&&!away)this.compostStain(x,y+R*.1,R*1.6,R*.6,.45+.55*Math.min(1,p.U/8),seed);
    const animal=hedgehog?.habitatId===p.id&&hedgehog.leafAge!=null?hedgehog:null;
    const leaves=animal?Array.from({length:n},(_,k)=>pileLeaf(k,n,seed,R)):null;
@@ -5385,7 +5390,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   }
  }
 
- silvergrassArt(image,sprout=false){
+ silvergrassArt(image,sprout=false,tint=true){
   const cache=this.silvergrassArtCache??=new WeakMap();
   const tiles=cache.get(image)??new Map();
   if(!cache.has(image))cache.set(image,tiles);
@@ -5400,9 +5405,12 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    edge.addColorStop(0,'#0000');edge.addColorStop(1,'#000');
    ink.fillStyle=edge;ink.fillRect(0,0,width,height);
   }
-  ink.globalCompositeOperation='source-atop';
-  ink.fillStyle='rgba(187,164,121,.17)';
-  ink.fillRect(0,0,width,height);
+  // 겨울 원화는 이미 마른 색이다. 색을 한 번 더 얹으면 누렇게 뜬다.
+  if(tint){
+   ink.globalCompositeOperation='source-atop';
+   ink.fillStyle='rgba(187,164,121,.17)';
+   ink.fillRect(0,0,width,height);
+  }
   tiles.set(sprout,tile);return tile;
  }
 
@@ -5544,6 +5552,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   if(!overlapsView(view,W.MAP_SIDES.x0,2.29,W.MAP_SIDES.x1,end))return;
   const {windMeadowGrass:grass,windMeadowGrassLow:lowGrass,windMeadowArch:stonework}=this.assets;
   if(!grass||!lowGrass||!stonework)return;
+  const winterHigh=this.assets['silver_tuft-high'],winterLow=this.assets['silver_tuft-low'],third=Forest.Environment.SEASON_LEN/3;
+  const winterTufts=!winterHigh||!winterLow?0:cal.id==='winter'?1:cal.id==='autumn'?Math.max(0,(cal.into-2*third)/third):
+   cal.id==='spring'?Math.max(0,1-cal.into/third):0;
   const wet=this.wetMeadowContacts(s,wetSites,view,playing);
   const liquid=wet?.size?pools.filter(p=>!Forest.MeadowPuddles.frozen(s,p)):[];
   const sheltered=this.grassShelterFriends(s,time,view,playing),foreground=sheltered.length?new Map():null;
@@ -5607,7 +5618,10 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const gobiPiles=Forest.MeadowGobi.piles(s),gobiPoses=Forest.MeadowGobi.poses(s,time,s.settings.reducedMotion);
   let seedMarks=0;
   for(const plant of tufts){
-   const source=plant.low?lowGrass:grass,style=plant.style;
+   const style=plant.style;
+   // 겨울 군락: 이삭이 선 다 자란 포기만, 늦가을에 한 포기씩 바뀌고 이른 봄에 한 포기씩 돌아온다.
+   const wintered=winterTufts>0&&style.heads&&style.stage===3&&winterTufts>=(plant.seed*.61803%1+1)%1;
+   const source=wintered?(plant.low?winterLow:winterHigh):plant.low?lowGrass:grass;
    const width=plant.width*w*style.width;
    const height=plant.width*w*source.height/source.width*style.height;
    const exposure=.16+.84*gentle((plant.y-2.62)/.86);
@@ -5620,7 +5634,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const top=plant.y-height/h*(sheaf?1.5:1);
    if(!overlapsView(view,left,top,right,plant.y+(sheaf?.04:.01))||openings.some(poly=>Sh.inPoly(plant,poly)))continue;
    if(plant.y<W.SOUTH_STREAM.end&&W.inStream(s,plant))continue;
-   const art=this.silvergrassArt(source,!style.heads);
+   const art=this.silvergrassArt(source,!style.heads,!wintered);
    const wave=phase*2-plant.x*3.1-plant.y*2.7;
    const gust=playing&&breeze&&life?life.gust(plant,time,direction,s.weather.wind):0;
    const touch=wet?.get(plant.seed),age=touch?phase-touch.start:0;
@@ -5956,6 +5970,43 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  paintBambooLitter(x,y,angle,size,seed,alpha){
   const art=this.bambooLeafArt();
   bambooLeafMark(this.ctx,seed%4===0?art.ochre:art.dry,x,y,size*.58,angle,.85,alpha);
+ }
+ // 겨울 억새. 그림 너비는 360 너비 화면 기준(docs/silvergrass-winter/manifest.json).
+ paintSilverBlade(c,x,y,seed,angle,flutter,alpha){
+  const art=this.assets['silver_blade-'+'abc'[Math.abs(seed)%3]];
+  if(!art)return;
+  const width=this.w*19/360,height=width*art.height/art.width;
+  c.save();c.globalAlpha*=alpha;c.translate(x,y);c.rotate(angle);c.scale(seed%2?-1:1,flutter);
+  c.drawImage(art,-width/2,-height/2,width,height);c.restore();
+ }
+ paintSilverHeap(p,x,y){
+  const L=Forest.Litter,c=this.ctx,{stage}=L.silverStage(p),names=['heap','mellow','humus'],widths=[48,45,40];
+  // 단계가 바뀌면 같은 바닥점에서 0.4초 동안 겹쳐 넘긴다.
+  const seen=this.silverHeapStages??=new Map(),prior=seen.get(p.id),now=this.phase;
+  if(!prior||prior.stage!==stage)seen.set(p.id,{stage,from:prior?.stage,since:prior?now:-1});
+  const cur=seen.get(p.id),blend=cur.from===undefined||this.state().settings.reducedMotion?1:Math.min(1,(now-cur.since)/.4);
+  // 거름은 먹은 만큼 낮아진다. 금빛 잎 흔적은 끝까지 남는다.
+  const left=stage===2?.72+.28*Math.min(1,p.U/2.5):1;
+  const draw=(k,alpha,scale)=>{
+   const art=this.assets['silver_'+names[k]+'-'+'abc'[p.look??0]];
+   if(!art||alpha<=0)return;
+   const width=this.w*widths[k]/360*scale,height=width*art.height/art.width;
+   c.save();c.globalAlpha*=alpha;c.drawImage(art,x-width/2,y-height*.93,width,height);c.restore();
+  };
+  if(blend<1)draw(cur.from,1-blend,1);
+  draw(stage,blend,left);
+ }
+ drawSilverAir(c,w,h,s,view){
+  const L=Forest.Litter,W=Forest.World;
+  if(s.settings.reducedMotion||!overlapsView(view,W.MAP_SIDES.x0,W.MEADOW_BAND.y0-.3,W.MAP_SIDES.x1,W.MEADOW_BAND.y1))return;
+  const fraction=Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)));
+  for(const q of L.silverFlights(s)){
+   const t=Math.min(1,(s.worldTick+fraction-q.at)/q.span),ease=gentle(t);
+   // 군락 아래쪽에서 떨어져 휘청이다 돌아눕고 멈춘다.
+   const x=(q.from.x+(q.to.x-q.from.x)*t)*w+Math.sin(q.at+t*9)*7*Math.sin(Math.PI*t);
+   const y=(q.from.y+(q.to.y-q.from.y)*ease)*h-Math.sin(Math.PI*t)*.012*h;
+   this.paintSilverBlade(c,x,y,q.at,Math.sin(q.at+t*7)*.9*(1-t)+.2*t,.45+.55*Math.abs(Math.cos(t*8+q.at)),Math.min(1,t*8));
+  }
  }
  drawBambooAir(c,w,h,s,view){
   const W=Forest.World,B=Forest.BambooGrove;
@@ -8578,6 +8629,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   this.paintSprouts(c,s);this.paintSporeReleases(c,s);
   if(groveOpen)globalThis.ForestRegionalArt?.bamboo?.over(this,c,w,h,s,cal,view);
   this.drawBambooAir(c,w,h,s,view);
+  this.drawSilverAir(c,w,h,s,view);
   this.classicWind(c,base,w,h,s,cal);
   this.petalsFromBranch(c,base);this.shelterDebug();c.restore();
   ForestEffects.rain(c,s,this.vw,this.vh,phase);

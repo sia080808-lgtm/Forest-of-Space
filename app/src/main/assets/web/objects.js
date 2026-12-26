@@ -73,7 +73,8 @@ const patchesOf=(s,kind)=>{
 };
 /* 1.3.187: '바위틈로'·'죽순로'가 되지 않게. 받침이 없거나 ㄹ받침이면 '로', 나머지는 '으로'. */
 const toward=w=>{const c=String(w).charCodeAt(String(w).length-1)-0xac00,f=c>=0&&c<11172?c%28:0;return w+(f&&f!==8?'으로':'로');};
-const nameOf=id=>isPile(id)?'낙엽더미':Gobi.isPile(id)?'더피 양분 더미':isShoot(id)?'죽순':isLog(id)?'쓰러진 대나무':Bamboo.isSpring(id)?Bamboo.SPRING.name:Ruins.DESIGNS[id]?.name??names[kindOf(id)];
+const silverPile=(s,id)=>{const z=isPile(id)&&s?dep('litter').pile(s,id):null;return z?.kind==='silvergrass'?z:null;};
+const nameOf=(id,s)=>isPile(id)?(silverPile(s,id)?(dep('litter').silverStage(silverPile(s,id)).stage===2?'억새 거름':'억새 잎더미'):'낙엽더미'):Gobi.isPile(id)?'더피 양분 더미':isShoot(id)?'죽순':isLog(id)?'쓰러진 대나무':Bamboo.isSpring(id)?Bamboo.SPRING.name:Ruins.DESIGNS[id]?.name??names[kindOf(id)];
 const level=(s,id)=>s.objects?.upgrades?.[id]?.level||1;
 const capacity=(s,id)=>(capacities[kindOf(id)]||[0])[level(s,kindOf(id))-1];
 /* 1.3.163: 숲 전체가 담을 수 있는 낙엽·거름은 열린 땅만큼 넓어진다. v1.3.145에서 하루 낙엽을
@@ -255,7 +256,7 @@ function sunnyIceBreak(s,p){
  // In the cool forest a settled sunny winter day reaches T=25 (35 - 15 + 5).
  return s.climate.T>=25&&p.energy>=60&&s.weather.kind==='sun'&&iceWeather(s);
 }
-function coldCall(s,p){const V=dep('vitals');if(!V.isCold(s,p)||dep('traits').ofPet(p).cold>=0||p.mounted)return false;if(sunnyIceBreak(s,p)||V.careActive(s,p,'warmth')&&V.temperature(s,p).value>=V.tempBand(p).lo)return false;if(dep('shelter').inside(s,p)||V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask.object)>0)return false;return true;}
+function coldCall(s,p){const V=dep('vitals');if(!V.isCold(s,p)||dep('traits').ofPet(p).cold>=0||p.mounted)return false;if(sunnyIceBreak(s,p)||V.careActive(s,p,'warmth')&&V.temperature(s,p).value>=V.tempBand(p).lo)return false;if(dep('shelter').inside(s,p)||V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask.object)>0)return false;/* SR-17: 억새숲에 사는(철 거처 포함) 친구에게는 억새 지붕 쉼터가 몸 덥히는 자리다 */if(homeLandOf(p)==='meadow'&&Decor.meadowRoof(s,p))return false;return true;}
 // 1.2.1: a friend waits by 엘레판 for its leaf only when that can really happen (both healthy enough for a leaf umbrella,
 // 엘레판 outside and not tied up) or the umbrella is already over it; otherwise it takes cover like everyone else
 /* 1.2.19 (user: "우산문제도 pr"): two friends under 엘레판's leaf umbrella can stand right by the shelter door for the whole rain. A friend
@@ -372,7 +373,10 @@ function option(s,p,id,kind,reason,free=false,avoidFriends=false){
   if(id==='moss'&&needs(p).energy&&needs(p).mood)score+=20*Math.max((75-p.energy)/75,(80-p.mood)/80);
   if(reason==='energy')score+=(rates[type]||0)*8;/* 1.0.1: a friend that feels the cold rests in the warm shelter on a cold day */if(['energy','sleep','warm'].includes(reason)&&dep('traits').ofPet(p).cold<0&&dep('vitals').isCold(s))score+=id==='shelter'?60:type==='rock'&&dep('vitals').rockSun(s,id)>5?30+dep('vitals').rockSun(s,id)*.5:0;/* 1.0.2: a sun rock that holds a lot of sun (over 60) is chosen before the shelter */if(!p.objectTask&&p.action==='rest'&&p.target==='shelter'&&id==='shelter'&&reason==='energy')score+=35;if(reason==='safety'&&dry(s,id))score+=20;if(reason==='water')score+=type==='spring'?45:type==='moss'&&dep('traits').ofPet(p).hex.water<=2&&p.B>=dep('vitals').band(p).lo?60:-30;if((reason==='sleep'||reason==='shelterRain')&&id==='shelter')score+=40;if(reason==='dry')score+=type==='rock'&&dep('vitals').rockSun(s,id)>5?60:id==='shelter'?40:20;
   // SRS v2.40 HD-07: 분가한 친구는 집이 있는 땅의 잠자리·쉼 자리를 조금 멀어도 먼저 고른다(걸어서 30초 몫).
-  if(p.independent?.to&&HOME_REST.includes(reason)&&lifeArea(s,q)===p.independent.to)score+=INDEPENDENT_HOME;
+  // SRS v2.41 SR-09: 철 거처도 같은 끌림을 받는다(homeLand).
+  /* SR-12: 철 거처에 머무는 동안은 그 땅의 물과 먹이도 같은 몫만큼 먼저 고른다(분가한 집은 예전 그대로 잠자리·쉼만).
+     그 땅에 쓸 수 있는 것이 없으면 다른 땅의 것을 그대로 고른다 — 목마름·배고픔을 참게 하지 않는다. */
+  if(homeLandOf(p)&&(HOME_REST.includes(reason)||seasonStay(p)&&SEASON_KEEP.includes(reason))&&lifeArea(s,q)===homeLandOf(p))score+=INDEPENDENT_HOME;
   if(free)score=30+(type==='moss'?(p.personality.c||0)*3:kindOf(id)==='litter'?(p.personality.a||0)*3:0);
   score-=seconds*2+(p.lastObject?.object===id&&s.worldTick-p.lastObject.tick<60?20:0);
   const option={...t,score,travelSeconds:seconds,...(ascending?{stairLeg:0}:{})};
@@ -421,7 +425,8 @@ function grassPocket(s,p,W){
 }
 function meadowMeal(s,p){
  const Space=dep('spatial');
- const piles=Gobi.piles(s).filter(z=>z.U>eps&&!litterPathCooling(s,p,z.id))
+ // 겨울 억새: 바람들판에 쌓인 낙엽더미(억새 거름)도 이곳 끼니다. 더피 더미와 같은 순서로 고른다.
+ const piles=[...Gobi.piles(s),...dep('litter').piles(s).filter(z=>inMeadow(s,z))].filter(z=>z.U>eps&&!litterPathCooling(s,p,z.id))
   .sort((a,b)=>Number(mealStock(p,b))-Number(mealStock(p,a))||
    Space.distance(p,a)-Space.distance(p,b)||a.id.localeCompare(b.id));
  for(const pile of piles){
@@ -1153,13 +1158,140 @@ function homeStep(s,p){
  if(tally&&tally.day!==day){
   const best=Object.entries(tally.at).sort((a,b)=>b[1]-a[1])[0];
   // 분가해서 정한 집은 하루 머문 자리로 다시 바뀌지 않는다(SRS v2.40 HD-07).
-  if(best&&best[1]>=HOME_MIN&&!p.independent?.to)settleHome(s,p,best[0]);
+  // 철 거처에 머문 날은 집을 다시 적지 않는다. 철이 끝나면 돌아오므로 적응이 깎이면 안 된다(SRS v2.41 SR-09).
+  if(best&&best[1]>=HOME_MIN&&!p.independent?.to&&!p.seasonLean?.to)settleHome(s,p,best[0]);
   tally=null;
  }
+ /* 철 거처가 정해져 있는 동안의 시간은 아예 세지 않는다. 세어 두면 돌아온 날의 합계에서
+    철 거처가 가장 길어, 다음 날 집이 그 땅으로 바뀐다(독립 검토 F1). */
+ if(p.seasonLean?.to){if(!tally)delete p.areaDay;return;}
  const area=lifeArea(s,p);
  if(!area){if(!tally)delete p.areaDay;return;}
  if(!tally)tally=p.areaDay={day,at:{}};
  tally.at[area]=(tally.at[area]??0)+1;
+}
+/* 철 나기 1단계(SRS v2.41 SR-04~08): 더위·추위가 개체마다 천천히 쌓인다. 이 단계는 쌓고 적기만 하고
+   행동은 하나도 바꾸지 않는다 — 나들이 점수·분가·수분·영양·기운 어디에서도 이 값을 읽지 않는다.
+   재는 것은 그 자리의 바깥 공기(위도 보정 포함)가 그 친구의 적정 구간을 벗어난 만큼이고, 단위는
+   나들이 점수가 이미 쓰는 감점과 같다(weatherPreference와 같은 식). 양수는 더위, 음수는 추위다.
+   v는 반나절(600틱) 이동평균이다 — 한 계절이 사흘이라 하루 단위로 모으면 철이 끝난 뒤에야 움직인다.
+   norm은 한 해(14,400틱) 이동평균, 곧 그 친구가 익숙해진 날씨다. 기울기는 v-norm이다.
+   익숙해진 날씨를 빼지 않으면 서늘한 숲에서는 일 년 내내 남쪽만 바라고, 네 기후 가운데 셋에서는
+   여름에도 북쪽을 바라지 않았다(측정, SRS SR-05). 처음 잴 때는 둘 다 지금 값으로 시작해 기울기가 0이다.
+   wish는 문턱을 넘으면 서고 절반 아래로 내려와야 풀린다(문턱 언저리에서 오락가락하지 않게).
+   숫자는 전부 초안이다. */
+const HEAT_COST=.38,coldCost=traits=>.18-.038*traits.cold;
+const comfortWarmth=traits=>55+((traits.light[0]+traits.light[1])/2-53)*.21-traits.cold*1.35;
+const thermalStrain=(temperature,warmth)=>({hot:Math.max(0,temperature-warmth-5),cold:Math.max(0,warmth-9-temperature)});
+const SEASON_LEAN=Object.freeze({every:10,window:600,year:14400,enter:1,leave:.5,max:12,persona:.2,adapt:.25});
+function thermalCost(s,p,traits=dep('traits').preference(p)){
+ const {hot,cold}=thermalStrain(dep('weather-care').feltAir(s,p),comfortWarmth(traits));
+ return HEAT_COST*hot-coldCost(traits)*cold;
+}
+// 활동성이 높으면 먼저 움직이고, 조심성이 높으면 심해지기 전에 움직인다. 적응한 땅은 덜 떠난다.
+function seasonThreshold(p){
+ const ch=dep('traits').persona(p);
+ return SEASON_LEAN.enter*(1-SEASON_LEAN.persona*(ch.a+ch.c))+SEASON_LEAN.adapt*adaptLevel(p);
+}
+const seasonLeanOf=p=>p.seasonLean?p.seasonLean.v-p.seasonLean.norm:0;
+function seasonStep(s,p){
+ if(s.worldTick%SEASON_LEAN.every)return;
+ const L=SEASON_LEAN,cost=thermalCost(s,p);
+ if(!Number.isFinite(cost))return;      // 깨진 기후 값으로 쌓인 기록을 지우지 않는다
+ const row=p.seasonLean??={v:cost||0,norm:cost||0};
+ // ||0: 반올림이 -0을 내면 저장(JSON)을 거친 값과 달라진다.
+ // 한 해 평균은 한 번에 차이의 1/1,440만 움직인다. 1e-4로 자르면 차이 0.07 아래에서 멈춰 서서 1e-6까지 둔다.
+ const keep=x=>Math.round(Math.max(-L.max,Math.min(L.max,x))*1e6)/1e6||0;
+ row.v=keep(row.v+(cost-row.v)*L.every/L.window);
+ row.norm=keep(row.norm+(cost-row.norm)*L.every/L.year);
+ const lean=row.v-row.norm,limit=seasonThreshold(p),side=lean>0?'north':'south',size=Math.abs(lean);
+ if(row.wish&&(size<limit*L.leave||row.wish!==side)){delete row.wish;delete row.since;}
+ if(!row.wish&&size>=limit){row.wish=side;row.since=s.worldTick;}
+ // 시계가 되돌아가면(관리자 시간 이동) 시작 시각만 지금으로 당긴다.
+ else if(row.since>s.worldTick)row.since=s.worldTick;
+ if(row.at>s.worldTick)row.at=s.worldTick;
+}
+/* 철 나기 2단계(SRS v2.41 SR-09~11): 바람이 선 친구가 철 거처를 정하고, 철이 끝나면 돌아온다.
+   온도가 다른 땅은 대숲(서늘)·가운데 네 지역(0)·억새숲(따뜻) 셋뿐이라 '한 칸'은 이 기후대 한 칸이다.
+   가는 길·머무는 끌림·잠자리는 분가가 쓰던 것을 그대로 쓴다(homeLandOf). 철 거처가 있는 동안은 그곳이 집이다.
+   가는 땅은 살 수 있어야 하고(물·먹이·쉼 자리), 자리가 남아야 하고, 길이 있어야 한다. 없으면 왜 못 갔는지 적어 둔다.
+   하루는 머물고, 돌아온 뒤 하루는 다시 떠나지 않는다. 숫자는 전부 초안이다. */
+// thirsty·breezy는 지금 레벨의 종족값으로 본다(레벨이 오르면 값도 올라, 다 자란 친구는 바람을 덜 탄다).
+const SEASON_RANGE=Object.freeze({retry:150,stay:1200,rest:1200,stage:2,thirsty:5,water:1,breezy:2,wind:18});
+const SEASON_BLOCKS=Object.freeze(['closed','water','food','rest','seats','wind','route']);
+const SEASON_BAND={lower:-1,meadow:1};
+const homeLandOf=p=>p.seasonLean?.to??p.independent?.to;
+const SEASON_KEEP=['water','nutrition'],seasonStay=p=>!!p.seasonLean?.to&&!p.seasonLean.back;
+const seasonOpen=(s,id)=>id==='forest'||World.areaOpen(s,id);
+// 사는 곳: 분가한 집, 없으면 집, 그 땅이 닫혔으면 지금 있는 땅.
+function seasonBase(s,p){const id=p.independent?.to??p.homeArea;return id&&seasonOpen(s,id)?id:lifeArea(s,p)??'forest';}
+function seasonReach(s,p,to){
+ const Space=dep('spatial');
+ const spot=LIFE_AREAS[to].spots.map(([x,y])=>({x,y})).find(q=>lifeArea(s,q)===to&&!World.inWater(s,q)&&Space.walkable(s,q,p.id));
+ return !!(spot&&Space.route(s,p,spot,p.id));
+}
+function seasonTarget(s,p){
+ const base=seasonBase(s,p),band=(SEASON_BAND[base]??0)+(p.seasonLean.wish==='north'?-1:1);
+ if(Math.abs(band)>1)return null;
+ // 끝 땅에 사는 친구는 가운데(이끼숲)로 나온다.
+ return band<0?'lower':band>0?'meadow':'forest';
+}
+function seasonBlocked(s,p,to,rows){
+ if(!seasonOpen(s,to))return 'closed';
+ const hex=dep('traits').preference(p).hex,row=areaConditions(s,p)[to];
+ // 물을 많이 쓰는 친구는 물이 넉넉한 땅으로만 간다. 바람에 약한 친구는 바람 부는 날 억새숲으로 떠나지 않는다.
+ if(row.water<(hex.water>=SEASON_RANGE.thirsty?SEASON_RANGE.water:LIVABLE.water))return 'water';
+ if(row.food<LIVABLE.food)return 'food';
+ if(row.rest<LIVABLE.rest)return 'rest';
+ const guests=s.individuals.filter(q=>q.active&&q.id!==p.id&&q.seasonLean?.to===to&&!q.seasonLean.back).length;
+ /* 철 손님은 그 땅의 자리 수까지만 든다. 그 땅에 사는 식구는 빼지 않는다 — 처음에는 뺐더니 대숲(자리 4)에
+    이미 집을 둔 친구들 때문에 여름마다 대부분 '자리 없음'으로 막혔다(측정, SRS SR-10). */
+ if(guests>=rows[to].seats)return 'seats';
+ if(to==='meadow'&&hex.leaf<=SEASON_RANGE.breezy&&s.weather.wind>=SEASON_RANGE.wind)return 'wind';
+ return seasonReach(s,p,to)?null:'route';
+}
+function seasonHome(row){delete row.to;delete row.from;delete row.dir;delete row.back;delete row.blocked;}
+function seasonRangeStep(s){
+ /* 머무는 친구·돌아가는 친구는 매 틱 모두 본다. 새로 정하는 일만 한 틱에 한 친구다(길을 재는 일이다).
+    정하는 일을 마쳤다고 여기서 나가 버리면 뒤 순서 친구의 도착·귀가 처리가 밀린다(독립 검토 F2). */
+ let weather,decided=false;
+ for(const p of s.individuals){
+  const row=p.seasonLean;
+  if(!row||!p.active||p.mounted)continue;
+  if(row.to){
+   // 돌아가는 길: 닿으면 끝. 돌아갈 땅이 닫혔으면 닿을 수 없으니 그 자리에서 접는다(F3).
+   if(row.back){if(lifeArea(s,p)===row.to||!seasonOpen(s,row.to)){seasonHome(row);row.at=s.worldTick;}continue;}
+   /* 머무는 조건: 그 땅이 열려 있고, 여전히 살 수 있고(물·먹이·쉼 자리 — 겨울에 웅덩이가 얼면 돌아온다),
+      아직 닿지 못했다면 길이 있고(F4), 하루를 못 채웠거나 떠날 때의 바람이 그대로 서 있다.
+      살림과 길은 retry 틱마다 한 번만 다시 본다. */
+   const open=seasonOpen(s,row.to);
+   let livable=true;
+   if(open&&(s.worldTick-row.at)%SEASON_RANGE.retry===0&&s.worldTick>row.at){
+    const land=areaConditions(s,p)[row.to];
+    livable=land.water>=LIVABLE.water&&land.food>=LIVABLE.food&&land.rest>=LIVABLE.rest&&
+     (lifeArea(s,p)===row.to||seasonReach(s,p,row.to));
+   }
+   if(open&&livable&&(s.worldTick-row.at<SEASON_RANGE.stay||row.wish===row.dir))continue;
+   // 머무는 사이 분가했으면 새 집으로 돌아간다(F5).
+   const home=p.independent?.to??row.from;
+   if(home===row.to||lifeArea(s,p)===home||!seasonOpen(s,home)){seasonHome(row);row.at=s.worldTick;}
+   else{row.to=row.from=home;row.back=true;delete row.dir;row.at=s.worldTick;}
+   continue;
+  }
+  if(!row.wish){if(row.blocked)delete row.blocked;continue;}
+  if(decided||p.visualStage<SEASON_RANGE.stage||s.worldTick<(row.at??-1e9)+(row.blocked?SEASON_RANGE.retry:SEASON_RANGE.rest))continue;
+  // 밤·궂은 날은 모두에게 같다.
+  weather??=dep('vitals').isDay(s)&&strollWeather(s)&&s.weather.wind<40;
+  if(!weather)continue;
+  const to=seasonTarget(s,p),from=seasonBase(s,p);
+  // 이미 그쪽 끝 땅에 산다. 더 갈 곳이 없으니 길을 재지 않고 다음 친구를 본다.
+  if(!to||to===from){row.at=s.worldTick;delete row.blocked;continue;}
+  const blocked=seasonBlocked(s,p,to,family(s).areas);
+  row.at=s.worldTick;
+  if(blocked)row.blocked=blocked;
+  else{delete row.blocked;row.to=to;row.from=from;row.dir=row.wish;delete p.areaWalkAfter;}
+  decided=true;
+ }
 }
 // 적응한 땅에서만 쓴다. 적응은 지역을 고르는 점수에만 더하고 수분·영양·기운은 건드리지 않는다.
 const adaptLevel=p=>p.homeArea?Math.min(ADAPT_MAX,Math.max(0,p.lineageAdapt??0)):0;
@@ -1250,10 +1382,12 @@ function independence(s,p){
    할 일이 없어지면 집으로 돌아간다. 이 귀갓길이 없으면 사물이 모인 이끼숲이 붙잡아서, 집만 바뀌고 낮의
    16~27%만 새 땅에 머물렀다(측정). 목마름·배고픔·비 피하기·잠은 그대로 먼저다(여유로울 때만 불린다). */
 function independenceTrip(s,p){
- const own=p.independent;
- if(!own?.to)return null;
- if(lifeArea(s,p)===own.to){own.arrived=true;return null;}
- if(!World.areaOpen(s,own.to)&&own.to!=='forest')return null;
+ // SRS v2.41 SR-09: 철 거처가 있으면 그곳이 지금의 집이다. 분가 기록(arrived)은 분가한 집에 닿았을 때만 적는다.
+ const to=homeLandOf(p);
+ if(!to)return null;
+ if(lifeArea(s,p)===to){if(p.independent?.to===to)p.independent.arrived=true;return null;}
+ if(!World.areaOpen(s,to)&&to!=='forest')return null;
+ const own={to};
  const Space=dep('spatial');
  for(const [x,y] of LIFE_AREAS[own.to].spots){
   const q={x,y};
@@ -1280,8 +1414,8 @@ function areaConditions(s,p){
  if(basin?.water>=.5)resource('water',site,Math.min(basin.water,2),{x:site.drinkX,y:site.drinkY});
  if(World.liquidLake(s))areas.lakeshore.water=2;
  for(const z of dep('skills').puddles(s))if(z.W>=.5)resource('water',z,Math.min(z.W,2));
- for(const z of MeadowPuddles.active(s))if(z.water>=.35&&!MeadowPuddles.frozen(s,z))
-  resource('water',z,Math.min(z.water,2),{x:z.x,y:z.y+z.ry+.08});
+ for(const z of MeadowPuddles.active(s))if(MeadowPuddles.offered(s,z))
+  resource('water',z,Math.min(MeadowPuddles.offered(s,z),2),{x:z.x,y:z.y+z.ry+.08});
  for(const z of [...patchesOf(s,'litter'),...L.piles(s),...Gobi.piles(s),...Bamboo.liveShoots(s),...Bamboo.logs(s)])if(z.U>eps&&z.W<=1)
   resource('food',z,Math.min(2,z.U/(feedingRate(p)*20)),isLog(z.id)?Bamboo.compostSpot(z):{x:z.x+.13,y:z.y+.03});
  for(const z of Bamboo.logs(s)){
@@ -1296,6 +1430,11 @@ function areaConditions(s,p){
    resource('rest',z,.75,{x:z.x,y:z.y+.12});
  }
  if(World.areaOpen(s,'lower'))resource('rest',Bamboo.REST,1.25);
+ // SR-18: 억새숲에 놓은 쉼 자리도 쉴 곳이다. 억새 지붕 쉼터는 비·눈에도 쓰고, 지붕 없는 자리는 젖지 않는 날에만 센다.
+ if(World.areaOpen(s,'meadow')){
+  const wet=rainy(s)||['rain','snow','storm'].includes(s.weather.kind);
+  for(const q of Decor.meadowSeats(s))if((q.type===Decor.ROOF||!wet)&&decorSeatOpen(s,p,q,Space))resource('rest',q,.75);
+ }
  for(const f of s.shelters.facilities)if(World.areaContains(s,f)&&Sh.room(s,f,p))resource('rest',f,1.5,Sh.entry(f));
  for(const q of s.individuals){
   if(q.id===p.id||!q.active||q.mounted)continue;
@@ -1313,16 +1452,16 @@ function weatherPreference(s,p,q,traits){
  const W=dep('weather-care'),V=dep('vitals');
  const site={x:q.x,y:q.y,id:p.id,active:true};
  const shade=V.isDay(s)?dep('social').shadeFactor(s,site):0;
- const warmth=55+((traits.light[0]+traits.light[1])/2-53)*.21-traits.cold*1.35;
+ const warmth=comfortWarmth(traits);
  const temperature=V.temperatureValue(s,site,1,shade),breeze=W.wind(s,site);
  const field=W.meadowExposure(s,site),sunlight=s.climate.L*(1-shade)+8*field-4;
  const lightCost=V.isDay(s)?Math.abs(sunlight-(traits.light[0]+traits.light[1])/2)*.046:0;
- const hot=Math.max(0,temperature-warmth-5),cold=Math.max(0,warmth-9-temperature);
+ const {hot,cold}=thermalStrain(temperature,warmth);
  const windCost=Math.max(0,breeze-22)*(temperature>62?.018:.055)*traits.leaf;
  const openSun=V.isDay(s)?field*(traits.hex.sun-3)*.58*clamp((sunlight-29)/40,0,1):0;
  const summerBreeze=dep('environment').season(s)==='summer'?
   field*1.65*clamp((s.climate.T-65)/10,0,1)*clamp((breeze-10)/22,0,1):0;
- return openSun+summerBreeze-lightCost-.38*hot-(.18-.038*traits.cold)*cold-windCost;
+ return openSun+summerBreeze-lightCost-HEAT_COST*hot-coldCost(traits)*cold-windCost;
 }
 function regionalSeasonStep(s,previousIce){
  const cal=dep('environment').calendar(s);
@@ -1433,7 +1572,27 @@ function bambooBenchCurrent(s,t){
  return seat&&Math.hypot(seat.x-t.x,seat.y-t.y)<.001;
 }
 
-const REFUGE_REASONS=new Set(['safety','shelterRain','sleep','energy']);
+const REFUGE_REASONS=new Set(['safety','shelterRain','sleep','energy','warm']);
+// SR-17: 억새숲이 집(분가·철 거처)인 친구가 억새숲 안에 있고, 놓인 억새 지붕 쉼터가 있을 때.
+function warmRoofs(s,p){
+ return homeLandOf(p)==='meadow'&&inMeadow(s,p)&&dep('traits').ofPet(p).cold<0&&Decor.meadowSeats(s).some(q=>q.type===Decor.ROOF);
+}
+function warmRoofPlan(s,p,Space){
+ const seats=Decor.meadowSeats(s).filter(q=>q.type===Decor.ROOF).map(q=>({q,min:Space.distance(p,q)})).sort((a,b)=>a.min-b.min);
+ let checks=0;
+ for(const {q} of seats){
+  if(!decorSeatOpen(s,p,q,Space)||!World.travelSite(s,q)||!Space.walkable(s,q,p.id))continue;
+  if(checks++>=3)break;
+  const route=Space.route(s,p,q,p.id,true);
+  if(route)return {decor:q,travel:route.reduce((sum,z,i)=>sum+Space.distance(i?route[i-1]:p,z),0)};
+ }
+ return null;
+}
+// SR-17: 남쪽 철 거처(억새숲)로 가는 중인 친구는 추위를 숲의 은신처가 아니라 그 걸음으로 푼다. 억새 지붕 쉼터가 놓여 있을 때만.
+function seasonWarmTrip(s,p){
+ return seasonStay(p)&&p.seasonLean.to==='meadow'&&!inMeadow(s,p)&&World.areaOpen(s,'meadow')&&
+  Decor.meadowSeats(s).some(q=>q.type===Decor.ROOF)&&coldCall(s,p);
+}
 function refugeNeed(s,p,n){
  const W=dep('weather-care'),V=dep('vitals'),t=p.stroll;
  // Check outside wind for an occupied seat so its own protection cannot end a visit.
@@ -1442,6 +1601,8 @@ function refugeNeed(s,p,n){
  if(p.B<20||p.nutrition<20)return null;
  const lightRain=Bamboo.lightRain(s)&&V.isDay(s)&&p.B<V.band(p).hi;
  if(lightRain?(!t||t.benchRefuge||t.decorSeat||t.bambooBench&&!t.benchWeather):rainy(s)&&rainRefuge(s,p))return 'shelterRain';
+ // SR-17: 지붕 밑에 앉아 있어도 '밖이라면 추운가'로 본다(지붕 덕에 추위가 풀려 자리를 뜨고 다시 추워지는 왕복을 막는다).
+ if(warmRoofs(s,p)&&coldCall(s,{...p,stroll:undefined}))return 'warm';
  if(coldCall(s,p))return null;
  if(sleepTime(s,p))return 'sleep';
  return n.energy&&!n.water&&!n.nutrition?'energy':null;
@@ -1813,7 +1974,7 @@ function areaOuting(s,p,rng){
  const moving=independenceTrip(s,p);
  if(moving){p.areaWalkAfter=s.worldTick+50;return moving;}
  // 집으로 가는 길이 막혀 있으면 잠깐 쉬었다 다시 본다(고를 때마다 실패하는 길을 재지 않게).
- if(p.independent?.to&&lifeArea(s,p)!==p.independent.to){p.areaWalkAfter=s.worldTick+50;return null;}
+ if(homeLandOf(p)&&lifeArea(s,p)!==homeLandOf(p)){p.areaWalkAfter=s.worldTick+50;return null;}
  if(!World.areaOpen(s,'creek')&&!World.areaOpen(s,'lower')&&
     !(p.bambooRegular&&Bamboo.benchSites(s).some(site=>regularBench(p,site.id))))return null;
  const current=lifeArea(s,p);
@@ -1843,7 +2004,7 @@ function areaOuting(s,p,rng){
   const familiar=memory===undefined?0:.55*Math.max(0,1-(s.worldTick-memory)/AREA_MEMORY);
   return (2+.3*tasteWater)*Math.min(1,row.water)+(1.75+.25*tasteFood)*Math.min(1,row.food)+(.9+.18*ch.c)*Math.min(1,row.rest)+
    (.36+.14*ch.e)*row.bond+familiar+weather(id)-(.60-.12*ch.e)*Math.max(0,row.crowd-1)+
-   (id===p.homeArea?.30*adapt+(p.independent?.to===id?INDEPENDENT_PULL:0):0);
+   (id===p.homeArea?.30*adapt:0)+(homeLandOf(p)===id?INDEPENDENT_PULL:0);
  };
  const exploring=rng(s,'behavior')<.12+.05*ch.a;
  // A lively friend holds on to where it already is a little less, so it moves between areas more often.
@@ -2010,6 +2171,15 @@ function stairPair(s){
 }
 function strollTarget(s,p,rng){const W=dep('world'),Space=dep('spatial'),b=W.accessWalk(s),G=W.GARDEN;
  const bank=W.WIND_MEADOW.bank;
+ /* SR-13: 철 거처에 머무는 친구의 산책은 그 땅 안에서 돈다. 밖에 나와 있으면 산책 삼아 그 땅으로 돌아간다.
+    예전에는 평범한 산책이 이끼숲 쪽을 목적지로 잡아, 한 번 나가면 수백 틱씩 철 거처를 비웠다(측정). */
+ if(seasonStay(p)&&!(p.seasonLean.to==='meadow'&&inMeadow(s,p))){
+  const to=p.seasonLean.to,spots=LIFE_AREAS[to].spots,first=Math.floor(rng(s,'behavior')*spots.length);
+  for(let i=0;i<spots.length;i++){
+   const [x,y]=spots[(first+i)%spots.length],q={x,y};
+   if(lifeArea(s,q)===to&&!W.inWater(s,q)&&Math.hypot(x-p.x,y-p.y)>=STROLL.min&&Space.walkable(s,q,p.id)&&Space.route(s,p,q,p.id))return {...q,far:lifeArea(s,p)!==to};
+  }
+ }
  if(inMeadow(s,p)&&strollWeather(s)&&s.weather.wind<40)return meadowStrollTarget(s,p,rng);
  if(W.areaOpen(s,'meadow')&&p.y>b.y1)return Space.route(s,p,bank,p.id)?{...bank,south:true,far:true}:null;
  const seat=dep('creek-neighbors').seatDestination(s,p);
@@ -2225,7 +2395,7 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
  if(t.creek&&cancelCreekStroll(s,p,needs(p,{...p.objectNeeds})))return null;
  if(t.lake==='drink'&&!World.liquidLake(s)){delete p.stroll;p.nextObjectChoice=s.worldTick;return null;}
  const meadow=MeadowPuddles.isId(t.puddle);
- const basin=meadow?MeadowPuddles.liquid(s,t.puddle):null;
+ const basin=meadow?MeadowPuddles.usable(s,t.puddle):null;
  const bowl=Decor.typeOf(t.puddle)===Decor.BASIN;
  const stone=bowl?Decor.basin(s,t.puddle):null;
  if((meadow||bowl)&&(t.layout!==s.layoutRevision||(meadow?!basin:!(stone?.water>eps)))){
@@ -2336,7 +2506,8 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
  if(t.puddle){
   const bambooSpring=Bamboo.isSpring(t.puddle);
   const d=meadow?basin:bowl?stone:bambooSpring?Bamboo.spring(s):isLog(t.puddle)?Bamboo.log(s,t.puddle):dep('skills').puddles(s).find(x=>x.id===t.puddle);
-  const key=meadow||bowl||bambooSpring||isLog(t.puddle)?'water':'W';
+  // 억새숲 웅덩이는 얼지 않은 물이 먼저, 없으면 쌓인 눈을 먹는다(SR-14).
+  const key=meadow?(d&&MeadowPuddles.key(s,d))||'water':bowl||bambooSpring||isLog(t.puddle)?'water':'W';
   const n=d?Math.max(0,Math.min(LAKE_DRINK.rate,LAKE_DRINK.target-p.B,d[key])):0;
   if(d){d[key]-=n;p.B+=n;}
   if(!d||d[key]<=eps||p.B>=LAKE_DRINK.target-eps||s.worldTick-t.arrivedAt>=LAKE_DRINK.most){
@@ -2348,7 +2519,8 @@ function stroll(s,p,recordMeeting,pace=1){const t=p.stroll;if(!t)return null;if(
   }
   if(meadow&&n>0){
    const sip={kind:'drink',water:n,distance:0,rainSip:'drink',sipX:d.x};
-   if((s.worldTick-t.arrivedAt)%4===1)sip.meadowSip=d.id;
+   if(key==='snow')sip.springSnow=true;
+   else if((s.worldTick-t.arrivedAt)%4===1)sip.meadowSip=d.id;
    return sip;
   }
   if(bowl&&n>0)return {kind:'drink',water:n,distance:0,bambooBasin:d.id,sipX:d.x};
@@ -2432,7 +2604,7 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
  if(walk?.puddle){
   const retained=Decor.typeOf(walk.puddle)===Decor.BASIN?walk.layout===s.layoutRevision&&Decor.basin(s,walk.puddle)?.water>eps:
    Bamboo.isSpring(walk.puddle)?!!Bamboo.spring(s):
-   !MeadowPuddles.isId(walk.puddle)||walk.layout===s.layoutRevision&&MeadowPuddles.liquid(s,walk.puddle);
+   !MeadowPuddles.isId(walk.puddle)||walk.layout===s.layoutRevision&&MeadowPuddles.usable(s,walk.puddle);
   if(retained&&(walk.arrivedAt!=null||s.worldTick<=walk.deadline))return true;
   delete p.stroll;delete p.walkPlan;
  }
@@ -2447,7 +2619,7 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
   if(!forced&&Bamboo.inside(p))pools.push(...Decor.basins(s).filter(q=>q.water>=.25&&Decor.distance(p,q)<.95));
  }
  if(!forced&&p.y>=World.SOUTH_STREAM.end-.10)
-  pools.push(...MeadowPuddles.active(s).filter(d=>d.water>=.35&&!MeadowPuddles.frozen(s,d)&&(resident||Space.distance(p,d)<.68)));
+  pools.push(...MeadowPuddles.active(s).filter(d=>MeadowPuddles.offered(s,d)&&(resident||Space.distance(p,d)<.68)));
  const sites=pools.flatMap(d=>{
   const meadow=MeadowPuddles.isId(d.id);
   if(Decor.typeOf(d.id)===Decor.BASIN)return Decor.banks(d).map(point=>({id:d.id,point,bowl:true}));
@@ -2688,6 +2860,19 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
   if(all.length>1)all.sort((a,b)=>dep('spatial').distance(p,patch(s,a))-dep('spatial').distance(p,patch(s,b)));
   for(const target of all.length?all:[id])definitions.push([target,k,r,free]);
  };
+ if(!danger&&!rainCover(s,p)&&!wantsDrink&&!wantsMeal&&!p.shelter?.facilityId&&!p.shelterRequest&&!p.skill&&!p.skillHold&&
+    !p.carriedLeaf&&!(p.guideTo?.until>s.worldTick)&&(!current||current.free||!valid||current.reason==='warm'&&!p.objectArrived)&&seasonWarmTrip(s,p)){
+  if(p.stroll?.areaVisit==='meadow'&&p.stroll.layout===s.layoutRevision&&s.worldTick<=p.stroll.deadline){p.nextObjectChoice=s.worldTick+5;return;}
+  if(s.worldTick>=(p.areaWalkAfter??0)){
+   const trip=independenceTrip(s,p);
+   if(trip){
+    if(current)release(s,p,'replace');
+    delete p.objectWait;delete p.walkPlan;
+    p.stroll=trip;p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
+   }
+   p.areaWalkAfter=s.worldTick+50;   // 길이 없으면 잠깐 뒤에 다시 본다. 그동안은 예전처럼 은신처로 간다.
+  }
+ }
  const mealOption=!danger&&!n.water&&Bundle().hasMeal(s,p)?option(s,p,'shelter','rest','bundleMeal'):null;
  // 1.2.1: with nothing to drink (empty spring, no snow, dry moss) a thirsty friend no longer stands in the open waiting — it
  // falls through to cover/warmth/rest and comes back when water arrives
@@ -2711,7 +2896,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
     (!current||current.free||!valid||emergencyChange||weatherCall&&current.object!=='shelter')){
   const reason=refugeNeed(s,p,n);
   if(reason&&(!danger||reason==='safety')&&(reason==='safety'||!wantsDrink&&!wantsMeal)){
-   const plan=nearestRefuge(s,p,Space,Sh,reason);
+   const plan=reason==='warm'?warmRoofPlan(s,p,Space):nearestRefuge(s,p,Space,Sh,reason);
    const seconds=plan&&plan.travel/Space.gait(p,s).speed;
    if(plan&&reason==='energy'&&Bamboo.inside(p)){
     const nearby=Bamboo.logs(s).filter(log=>log.run<=Bamboo.LOG.WET&&Space.distance(p,log)<.5)
@@ -2865,7 +3050,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
     /* SRS v2.40 HD-07: 분가한 친구는 집이 있는 땅에서 논다. 산책 자리가 집 밖으로 나오면 두 번까지 다시 고르고,
        들를 사물도 집 안이거나 바로 곁(0.42)의 것만 본다. 시냇가가 열리기 전의 숲에는 '사는 구역 안에서 지내는'
        규칙(1.3.92)이 없어서, 이게 없으면 산책과 들르기로 하루 다섯 번쯤 이끼숲으로 넘어가 거기 붙잡혔다(측정). */
-    const homeLand=p.independent?.to;
+    const homeLand=homeLandOf(p);
     if(doneFree&&!P.mite&&roll>=groomUp&&roll<groomUp+walkChance){
      let q=strollTarget(s,p,rng);
      for(let again=0;q&&homeLand&&again<2&&lifeArea(s,q)!==homeLand&&lifeArea(s,p)===homeLand;again++){
@@ -3340,7 +3525,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  if(!t)return null;
  if(t.object==='shelter')return dep('shelter').label(s,p);
  // The grant can drain the pile to zero after a successful feeding tick.
- const nutritionLabel=isShoot(t.object)?'죽순을 갉아 먹고 있어요':isLog(t.object)?'삭은 대나무에서 영양을 얻고 있어요':Gobi.isPile(t.object)?'더피가 남긴 양분 더미를 먹고 있어요':'분해된 낙엽에서 영양을 얻고 있어요';
+ const nutritionLabel=isShoot(t.object)?'죽순을 갉아 먹고 있어요':isLog(t.object)?'삭은 대나무에서 영양을 얻고 있어요':Gobi.isPile(t.object)?'더피가 남긴 양분 더미를 먹고 있어요':silverPile(s,t.object)?'억새 잎이 남긴 거름에서 양분을 얻고 있어요':'분해된 낙엽에서 영양을 얻고 있어요';
  if(t.kind==='nutrition'&&p.motion?.tick===s.worldTick&&p.motion.nutrition>0)return nutritionLabel;
  if(!at(s,p)){
   const motion=p.motion?.tick===s.worldTick?p.motion:null;
@@ -3348,7 +3533,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   if(motion?.kind==='land')return '새로운 자리를 살펴보고 있어요';
   if(p.canopyClosing)return '걸음을 떼기 전에 큰 잎을 접고 있어요';
   if(t.unfit)return '이곳에서 머물 자리를 살펴보고 있어요';
-  const place=nameOf(t.object);
+  const place=nameOf(t.object,s);
   if(motion?.distance>0)return t.reason==='welcomeShade'?'처음 살핀 잎 그늘로 돌아가고 있어요':toward(place)+' 가고 있어요';
   if(t.stalled||t.replans)return place+'까지 갈 길을 찾고 있어요';
   return toward(place)+' 갈 준비를 하고 있어요';
@@ -3509,6 +3694,21 @@ function validate(s){
     !p.areaDay.at||typeof p.areaDay.at!=='object'||Array.isArray(p.areaDay.at)||
     Object.entries(p.areaDay.at).some(([id,n])=>!Object.hasOwn(LIFE_AREAS,id)||!Number.isSafeInteger(n)||n<1)))
    throw Error('친구가 자리 잡은 땅의 기록을 확인해 주세요.');
+  if(p.seasonLean!==undefined&&(!p.seasonLean||typeof p.seasonLean!=='object'||Array.isArray(p.seasonLean)||
+    ['v','norm'].some(k=>!Number.isFinite(p.seasonLean[k])||Math.abs(p.seasonLean[k])>SEASON_LEAN.max)||
+    Object.keys(p.seasonLean).some(k=>!['v','norm','wish','since','to','from','dir','back','at','blocked'].includes(k))||
+    (p.seasonLean.to===undefined)!==(p.seasonLean.from===undefined)||
+    p.seasonLean.to!==undefined&&(!Object.hasOwn(LIFE_AREAS,p.seasonLean.to)||!Object.hasOwn(LIFE_AREAS,p.seasonLean.from)||
+     !Number.isSafeInteger(p.seasonLean.at))||
+    p.seasonLean.back!==undefined&&(p.seasonLean.back!==true||p.seasonLean.to===undefined)||
+    p.seasonLean.dir!==undefined&&(!['north','south'].includes(p.seasonLean.dir)||p.seasonLean.to===undefined||p.seasonLean.back!==undefined)||
+    p.seasonLean.to!==undefined&&p.seasonLean.back===undefined&&p.seasonLean.dir===undefined||
+    p.seasonLean.at!==undefined&&(!Number.isSafeInteger(p.seasonLean.at)||p.seasonLean.at<0)||
+    p.seasonLean.blocked!==undefined&&(!SEASON_BLOCKS.includes(p.seasonLean.blocked)||p.seasonLean.to!==undefined)||
+    (p.seasonLean.wish===undefined)!==(p.seasonLean.since===undefined)||
+    p.seasonLean.wish!==undefined&&(!['north','south'].includes(p.seasonLean.wish)||
+     !Number.isSafeInteger(p.seasonLean.since)||p.seasonLean.since<0)))
+   throw Error('친구가 철을 나는 기록을 확인해 주세요.');
   if(p.lastMeadowVisit!==undefined&&!['arch','wall','trail'].includes(p.lastMeadowVisit))
    throw Error('억새숲 방문 기록을 확인해 주세요.');
   if(stroll?.meadowVisit!==undefined&&(!['arch','wall','trail'].includes(stroll.meadowVisit)||
@@ -3564,5 +3764,5 @@ function validate(s){
  }
  for(const p of s.individuals){const t=p.objectTask;if(t&&(!nameOf(t.object)||(Gobi.isPile(t.object)||isShoot(t.object))&&t.kind!=='nutrition'||isLog(t.object)&&!['nutrition','rest'].includes(t.kind)||(isPile(t.object)||isCopy(t.object))&&!patch(s,t.object)||!['moss','rest','drink','edgeDrink','rootDrink','snow','splash','litterPlay','nutrition'].includes(t.kind)||t.kind==='snow'&&!GROUND_SNOW.kinds.includes(kindOf(t.object))||!Number.isFinite(t.x)||!Number.isFinite(t.y)||!Number.isInteger(t.serial)||t.serial<1||t.serial>=st.nextSession||!f(t.since)||!Number.isFinite(t.remaining)||t.fedSince!=null&&(!f(t.fedSince)||t.fedSince<t.since)))throw Error('오브젝트 이용 기록을 확인해 주세요.');if(p.carriedLeaf&&(!f(p.carriedLeaf.amount,.5)||p.carriedLeaf.pile!=='litter'&&!patch(s,p.carriedLeaf.pile)||typeof p.carriedLeaf.key!=='string'))throw Error('운반 중인 낙엽을 확인해 주세요.');}
 }
-return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,litterCap,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,GROUND_SNOW,snowLies,toward,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,trackRoofMeeting,roofPairs,roofScene,SHELTER_SHARED,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,family,familyArea,sporeArea,sporeRoom,independence,AREA_SEATS_MAX,FOREST_SEATS_MAX,ADAPT_MAX,homeStep,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
+return {COPY_KINDS,objectId,kindOf,isCopy,patchesOf,springs,nextCopyId,litterInit:s=>{if(s.objects&&s.shelters){{const k=OLD_DAILY.indexOf(s.objects.dayQuota);if(k>=0)s.objects.dayQuota=BASE_DAILY[k];}dep('litter').init(s);(typeof module==='object'?require('./creatures.js'):globalThis.ForestCreatures).init(s);}return s;},litterRates,litterSpots,isPile,nameOf,relayout,init,migrate,resources,springWater,storedLeaf,patch,level,capacity,litterCap,scale,rates,REST_ENERGY_LIMIT,SPRING_USE,GROUND_SNOW,snowLies,toward,shelterRestRate,region,fits,groundAt,windAt,dry,spaceCapacity,used,option,prepare,choose,at,move,stroll,strollPlace,strollPose,strollTarget,creekSeatRetreat,shelfTarget,shelfPose,shelfDeparture,shelfVisitors,shelfWalkPairs,finishShelfVisit,trackRoofMeeting,roofPairs,roofScene,SHELTER_SHARED,inviteToShelf,shelfArrivals,shelfGreeting,shelterNeed,shelterRest,copyForTick,AFFINITY,pairKey,affinity,affinityTotal,closestFriend,crossingActive,crossingFrame,crossingMotion,bambooCompanyFrame,bambooCompanyMotion,bambooCompanyScene,finishBambooCompany,stairPair,friendRelationships,awardAffinity,awardFirstHelp,learnedDance,coldCall,STROLL,SHORE_WALK,receive,meadowMealRest,shareMeadowMealRequests,finishMeadowMeals,feedingRate,requestNutrition,rootRequests,grant,needs,release,invalidate,progress,planUpgrade,upgrade,upgradeStatus,reason,validate,lifeArea,areaConditions,LIFE_AREAS,openAreas,leafScale,family,familyArea,sporeArea,sporeRoom,independence,AREA_SEATS_MAX,FOREST_SEATS_MAX,ADAPT_MAX,homeStep,seasonStep,seasonRangeStep,seasonTarget,seasonBlocked,homeLandOf,option,SEASON_RANGE,SEASON_BLOCKS,seasonThreshold,seasonLeanOf,thermalCost,SEASON_LEAN,settleHome,adaptLevel,regionalSeasonStep,regionalArrival,regionalLabel,regionalFavorite,regionalMeadowSafe,meadowWindbreak,rainRefuge,SPECIES_VISITS,NEAR_VISITS,visitRows,speciesOuting,FRIEND_VISIT,friendOuting};
 });
