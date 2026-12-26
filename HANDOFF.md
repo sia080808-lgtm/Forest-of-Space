@@ -1,3 +1,10 @@
+# 2026-12-26 · FOREST-FRIEND-PORTRAITS · 친구들 목록 초상 정렬 · Codex
+
+- Forest-of-Space · `codex/friend-list-portraits` · 기준 main `a16078b0f2687480007251044d4bd25c1d1fa4ea`
+- [기능 커밋 51ace2999d47b9e05f2db83e0a3da08aeda82e91](https://github.com/sia080808-lgtm/Forest-of-Space/commit/51ace2999d47b9e05f2db83e0a3da08aeda82e91)
+- 요청과 변경 범위 — 친구들 목록에서 베이치·코로나 등이 작게 보이는 문제. `forest-app.js`와 `forest.css`에서 정원·새싹·대기 카드의 80×90 칸 안에 투명 영역을 제외한 긴 변을 70px로 맞추고 가운데 정렬. 기본 초상의 종별 측정값과 어린 개체·모색 렌더 시 이미 계산한 경계를 재사용한다. 월드 크기, 모색 유전, 저장, 계절의 기억 규칙은 그대로 유지.
+- 검증 — node --check 통과. Node Canvas로 실제 기본 초상 10종과 어린 리그 10종을 카드 배율로 렌더링해 중심 (40,45)과 긴 변 69.5~70.75px 확인. 브라우저 실행 파일 부재로 WebView·실기기 화면과 실제 모색 전환은 미확인. 다음 확인은 모바일에서 목록 재진입과 대기 카드, 비기본 모색 교체. 병합·APK 배포 전.
+
 # 2026-12-25 · v1.3.217 / 403 · FOREST-YOUNG-ART · 어린 개체 9종을 원화에서 잘라 레이어로 조립 · Claude · claude/young-friends-art
 
 - 사용자 요청: 원화 9장(`young9.zip`의 `young/*.png`, `DESIGN.md`)을 기준으로 어린 개체 9종(리들리·엘리시·엘레판·베이치·코로나·윌링키·슈퍼범·마리아·마디)의 디자인과 동작을 넣는다. 도형·곡선으로 다시 그리지 않는다. 디코와 성체 10종, 균형·저장은 그대로. **"최종 결과물을 내가 직접 확인하기 전에는 main 병합 및 APK 릴리즈를 진행하지 마라."**
