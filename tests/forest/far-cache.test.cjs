@@ -147,7 +147,7 @@ test('1.3.201: the scene routes the background through the buffer and skips what
  a.match(scene,/globalThis\.ForestRegionalArt\?\.south\?\.ferns[^\n]*\n\s*this\.farFrame\?\.split\(4\);/);
  a.match(fs.readFileSync(web+'regional-art.js','utf8'),/if\(far&&index%third===0\)far\.split\(1\+index\/third\);/);
  a.equal(Far.PARTS,6);
- a.match(scene,/stillLayers=far\.layers\(vegetation,enter,layer=>layer\.paintMeadow\(\)\)\.filter\(layer=>layer\.box\);\s*far\.present\(\);\s*enter\(\);/);
+ a.match(scene,/stillLayers=far\.layers\(vegetation,enter,layer=>layer\.paintMeadow\(\),this\.clusterFrame\)\.filter\(layer=>layer\.box\);\s*far\.present\(\);\s*enter\(\);/);
  a.match(scene,/if\(stillLayers&&layer\.still\)continue;/);
  a.match(scene,/repaintInFront\(c,layers,depth,x0,y0,x1,y1,w,h\)\{/);
  a.match(scene,/const shown=carry\|\|overlapsView\(view,pos\.x-\.45,pos\.y-\.7,pos\.x\+\.45,pos\.y\+\.35\),screenInk=this\.ctx;\s*if\(!shown\)this\.ctx=this\.unseenInk\(c\);/);
@@ -171,5 +171,66 @@ test('cached leaves skip only paint-only callbacks and keep per-frame hit regist
   const count=Far.PARTS+Far.sliceCount(layers.filter(l=>l.still).length);
   for(let i=0;i<count;i++)frame();
   a.deepEqual([leaves,masks],[2,count+1]);
+ }finally{delete globalThis.CanvasRenderingContext2D;delete globalThis.document;}
+});
+
+test('world-space stands survive a pan, preserve hit order and split at actors and live layers',()=>{
+ const {scene,main,canvases,log}=world();
+ try{
+  const groups=new Far.Clusters(),state={mode:'game',settings:{},weather:{},individuals:[{active:true,x:.8,y:3}]};
+  Object.assign(scene,{canvas:main.canvas,w:360,h:576,phase:1});
+  scene.camera.scale=.32;
+  const begin=()=>groups.begin(scene,state,{id:'spring',into:1});
+  const hits=[],plants=Array.from({length:10},(_,i)=>({
+   at:i*.01,still:true,cluster:'b'+i,sway:.03,box:[.25,-.14,.55,.1],
+   paintMeadow(c,t){groups.plant(c,t,10+i,20,1,.03);c.globalAlpha=.5;c.drawImage('leaf'+i,0,0);},
+   onReuse(){hits.push(i);}
+  }));
+  a.ok(begin());
+  a.equal(groups.clearOfFriends(.8,3.05),false);
+  a.equal(groups.clearOfFriends(.3,3.05),true);
+  a.equal(groups.paint(plants,0,main),10);
+  a.equal(canvases.length,1);
+  const order=plants.map((_,i)=>i);
+  a.deepEqual(hits,order);
+  hits.length=0;log.length=0;
+  scene.camera.cy+=.1;scene.phase+=.05;main.translate(3,4);begin();
+  a.equal(groups.paint(plants,0,main),10);
+  a.deepEqual(drawn(log),['<buffer>']);
+  a.deepEqual(main.m,[1,0,0,1,3,4]);
+  a.equal(main.globalAlpha,1);
+  a.deepEqual(hits,order);
+  a.equal(groups.paint(plants,0,main,.02),3);
+  a.equal(groups.paint(plants,0,main,.02,true),2);
+  plants[4].still=false;
+  a.equal(groups.paint(plants,0,main),4);
+  state.layoutRevision=2;begin();
+  a.equal(groups.pixels,0);
+  a.equal(groups.tiles.size,0);
+  scene.camera.z=1;a.equal(begin(),false);
+  scene.camera.z=.3;scene.editing=true;a.equal(begin(),false);
+ }finally{delete globalThis.CanvasRenderingContext2D;delete globalThis.document;}
+});
+
+test('standing vegetation bounds cached pixels and falls back to individual brush strokes',()=>{
+ const {scene,main}=world();
+ try{
+  const groups=new Far.Clusters(),state={mode:'game',settings:{},weather:{},individuals:[]};
+  Object.assign(scene,{canvas:main.canvas,w:360,h:576,phase:1});
+  scene.camera.scale=.32;
+  let painted=0;
+  const leaves=Array.from({length:12},(_,i)=>({at:i*.005,still:true,box:[0,0,1.8,1],sway:.04,
+   paintMeadow(){painted++;}}));
+  for(let i=0;i<80;i++){
+   groups.begin(scene,state,{id:'summer',into:4});
+   leaves.forEach((p,j)=>p.cluster='m'+i+'-'+j);
+   a.equal(groups.paint(leaves,0,main),12);
+   a.ok(groups.pixels<=3*1024*1024&&groups.tiles.size<=64);
+  }
+  a.ok(groups.pixels>0);
+  groups.budget=0;
+  leaves[0].cluster='other';
+  a.equal(groups.paint(leaves,0,main),12);
+  a.equal(painted,81*12);
  }finally{delete globalThis.CanvasRenderingContext2D;delete globalThis.document;}
 });
