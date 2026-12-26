@@ -82,7 +82,9 @@ function pile(s,id){return piles(s).find(p=>p.id===id)||null;}
 function carried(s,from){return s.individuals.reduce((v,p)=>v+(p.carriedLeaf&&(from?p.carriedLeaf.pile===from:dep('objects').isPile(p.carriedLeaf.pile))?p.carriedLeaf.amount:0),0);}
 // Floor leaves that gate the natural fall: loose leaves, piles and pieces carried from them. The old litter spot is the
 // legacy compost heap and does not gate the fall; withSpot adds its raw leaves for "any leaves at all" checks.
-function floor(s,withSpot=false){return leaves(s).length+(state(s)?.silver?.flights.length??0)+piles(s).reduce((v,p)=>v+p.O,0)+carried(s)+antCarry(s)+(withSpot?beds(s).reduce((v,z)=>v+z.O,0):0);}
+// 억새 잎과 억새 더미는 세지 않는다: 숲 바닥이 가득 차도(가을 C03 에서 314/315) 들판의 억새는 떨어지고,
+// 억새가 숲의 낙엽 몫을 줄이지도 않는다. 억새는 제 한도(하루 장수, 자리 둘, 구역당 SECTOR)로 묶인다.
+function floor(s,withSpot=false){return leaves(s).filter(l=>l.kind!==SILVER.kind).length+piles(s).reduce((v,p)=>v+(p.kind===SILVER.kind?0:p.O),0)+carried(s)+antCarry(s)+(withSpot?beds(s).reduce((v,z)=>v+z.O,0):0);}
 // leaves an ant is carrying right now (each L=1, between two sectors)
 function antCarry(s){return (s.objects?.creatures?dep('creatures').carried(s):0)+(dep('skills')?.carried?.(s)||0);}   // + leaves 코로나 is carrying (SRS v2.36 SK-04)
 function compost(s){return [...piles(s),...beds(s)].reduce((v,p)=>v+p.U,dep('compost-bundle').stored(s));}
@@ -436,8 +438,7 @@ function silverFall(s){
  if(v.day!==day){v.day=day;v.landed=0;}
  for(const f of v.flights.filter(q=>q.at+q.span<=s.worldTick)){
   const i=f.sector,p=piles(s).find(q=>q.sector===i),target=p??f.to;
-  // floor() 는 날고 있는 이 잎을 이미 센다.
-  if(floor(s)<=cap(s)+eps&&open(s,i)&&sectorRaw(s,i)+1<=SECTOR+eps&&(p||silverGround(s,target))){
+  if(open(s,i)&&sectorRaw(s,i)+1<=SECTOR+eps&&(p||silverGround(s,target))){
    land(s,i,target,SILVER.kind);s.objects.ledger.leafInput+=1;v.landed++;
   }
  }
@@ -458,7 +459,7 @@ function silverFall(s){
   const stock=meadowStock(s),busy=v.flights.length>0;
   // 늦가을: 한 해에 한 묶음을 미리. 겨울: 먹을 거름과 삭고 있는 원료를 합쳐도 모자랄 때만.
   const want=phase==='autumn'?v.autumn!==year:!busy&&v.landed<SILVER.day&&stock.U+stock.raw<SILVER.need;
-  const site=want&&floor(s)+1<=cap(s)+eps?silverSite(s):null;
+  const site=want?silverSite(s):null;
   if(site){
    v.batch={sector:site.sector,x:site.x,y:site.y,left:Math.min(site.left,phase==='autumn'?SILVER.autumn:SILVER.day-v.landed)};
    if(site.tuft)v.batch.tuft=site.tuft;
@@ -469,7 +470,7 @@ function silverFall(s){
  const b=v.batch;
  if(!b||s.worldTick<v.next)return;
  if(phase==='winter'&&v.landed+v.flights.length>=SILVER.day){v.next=s.worldTick+SILVER.check;return;}   // 오늘 몫은 끝. 남은 장은 내일 몫에서.
- if(floor(s)+1>cap(s)+eps||sectorRaw(s,b.sector)+v.flights.filter(q=>q.sector===b.sector).length+1>SECTOR+eps){v.next=s.worldTick+SILVER.check;return;}
+ if(sectorRaw(s,b.sector)+v.flights.filter(q=>q.sector===b.sector).length+1>SECTOR+eps){v.next=s.worldTick+SILVER.check;return;}
  const wind=s.weather.wind??0,a=s.weather.wind_dir||0,n=b.left;
  const to={x:b.x+(chance(s,n*5)-.5)*.05,y:b.y+(chance(s,n*5+1)-.5)*.026};
  const from=b.tuft?{x:b.tuft.x+(chance(s,n*5+2)-.5)*.05,y:b.tuft.y-.11-.05*chance(s,n*5+3)}:{x:b.x-Math.cos(a)*.12,y:b.y-.16};
