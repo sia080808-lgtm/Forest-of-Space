@@ -1,3 +1,10 @@
+# 2026-12-26 13:44 KST · FOREST-REGION-FRIENDS · Codex · 지역별 현재 친구 목록
+
+- Forest-of-Space · `codex/garden-seats-ui` · [PR #461](https://github.com/sia080808-lgtm/Forest-of-Space/pull/461) · 작업 기준 `1728d68cbd014c0f4368d3299180965bb79df51a`. 승인된 시안에 따라 지역 행 선택 → 현재 친구 3열 목록 → 상태 카드와 상세·정원 이동을 연결.
+- forest-app.js와 forest.css에서 활성 친구의 현재 위치(수영 위치 포함)와 거주지를 구분. 자리 수와 포자·새싹 집계는 기존 엔진 사용. 빈 지역, 이동 중인 친구, 개체별 초상, 상태 표시 설정, 목록 복귀와 스크롤 위치 처리. 세이브와 게임 규칙 그대로.
+- tools/ui-smoke.mjs에 빈 지역·방문 중인 친구·경계 이동·카드와 뒤로 가기·세계 이동 검사 추가. 로컬 npm run test:ui 52건 성공 후 활동 문구·초상과 복귀 검사 보완. 최종 변경은 해당 경로만 분리해 재검사. Chromium 320·360·390px에서 표 확인, 320·390px에서 목록·카드 확인, 상세 복귀와 실제 리들리 선택까지 통과.
+- 기존 PR에 추가. GitHub 기능 검사 및 CodeQL 결과는 최신 커밋 기준으로 확인. 실기기 확인, 머지, 버전 변경 및 배포는 진행하지 않음.
+
 # 2026-12-26 13:21 KST · FOREST-GARDEN-SEATS · Codex · 친구들 자리 현황
 
 - Forest-of-Space · `codex/garden-seats-ui` · 기준 main `dcf4c6d85650e825d707fae4bcb40ea21889b617` · 사용자 요청은 ‘정원에서 생활 중’ GUI 개선.

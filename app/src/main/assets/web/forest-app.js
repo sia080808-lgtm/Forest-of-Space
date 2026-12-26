@@ -1188,6 +1188,8 @@ new MutationObserver(ms=>{if(!slides.size)return;const sel=[...slideSel].join(',
 const menuMotion=globalThis.ForestMenuMotion?.(document,()=>state.settings.reducedMotion);
 let bagOrigin=null;
 function switchTab(next){
+ if($('area-friends'))dismissAreaFriends();
+ if(next!=='detail'&&next!=='bag')areaReturn=null;
  if(next==='bag'&&tab==='detail')bagOrigin={id:selected,scroll:$('page').scrollTop};
  else if(next!=='bag')bagOrigin=null;
  const oldMenu=editor?'decorate':tab;scene.firstMorning=null;scene.streamPreview?.cancel(false);closeSeasonShot();closeWallFrame();if(next!==tab){scene.silenceDialogue();liveHabitats.observe(state,0,null);habitatTraces.pause();}if(tab==='visit'&&next!=='visit'){if(state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;clearTimeout(visitTimer);visitReaction=null;}stopMotionPreview();if(tab==='album'&&next!=='album')releaseAlbum();if(next!==tab){slides.clear();slideSel.clear();pageView='';}setTimeout(()=>renderAdmin(),0);editorReturn=null;clearPlacement();scene.camera.setBottomOcclusion(0);$('world').classList.remove('editing-layout');carry.cancel();audio.cancelShots();scene.silentTick=scene.sunlightSeen=state.worldTick;scene.sunlightPulse=null;gainMark.hidden=true;$('sunlight-balance').setAttribute('aria-expanded','false');if(editor){editor=false;scene.editing=false;scene.preview={};$('editor').hidden=true;$('targets').hidden=false;}tab=next;$('shell').classList.toggle('settings-open',next==='settings');$('shell').classList.toggle('dex-open',next==='dex');closeCard();$('world').hidden=next!=='world';$('page').hidden=next==='world';scene.paused=next!=='world'||!foreground;$('nav').querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===(next==='detail'?returnPage:next);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(next==='world'){scene.measure();targets();}else renderPage();menuMotion?.move(oldMenu,next);}
@@ -4645,7 +4647,7 @@ function bornLines(p,parent){
 }
 // Friends and developing spores/sprouts share seats. The forest has its own cap.
 function familySeatsHtml(){
- const f=F.Objects.family(state);
+ const f=areaRoster();
  return '<details class="family-seats section-title" data-counts="'+seatCounts(f)+'">'
   +'<summary><svg class="seat-leaves" viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'
   +'<path fill="currentColor" fill-opacity=".12" d="M19 22C8 23 5 17 4 9c9 0 15 3 15 13Z"/><path fill="currentColor" fill-opacity=".23" d="M20 19C20 8 27 5 36 4c-1 10-5 16-16 15Z"/>'
@@ -4654,36 +4656,218 @@ function familySeatsHtml(){
   +'<div class="seat-breakdown">'+seatBreakdown(f)+'</div></details>';
 }
 function seatCounts(f){
- return Object.entries(f.areas).map(([id,r])=>[id,r.family,r.coming,r.seats].join(':')).join('|');
+ return Object.entries(f.areas).map(([id,r])=>[id,r.family,r.coming,r.seats,r.here.length].join(':')).join('|');
 }
 function seatOverview(t){
  const free=Math.max(0,t.seats-t.family-t.coming);
  return '<span>정원에서 생활 중 <strong>'+t.family+'명</strong></span>'
   +'<small>빈자리 '+(free?free+'곳':'없음')+(t.coming?' · 포자·새싹 '+t.coming+'개':'')+'</small>';
 }
-function seatBreakdown({areas,total}){
- const rows=Object.values(areas);
- function row(r,label){
-  const taken=r.family+r.coming;
-  const tag=taken<r.seats?'':'<span class="seat-limit">'+(taken>r.seats?'초과':'가득')+'</span>';
-  return '<tr><th scope="row">'+escape(label)+tag+'</th><td>'+r.family+'</td><td>'+r.coming+'</td><td>'+r.seats+'</td></tr>';
+// Use the same visible position as findFriend (including a swim), not the home used for seats.
+function currentArea(p){
+ return F.Objects.lifeArea(state,F.Swim.pose(state,p.id,1)||p);
+}
+function areaRoster(){
+ const f=F.Objects.family(state);
+ for(const row of Object.values(f.areas))row.here=[];
+ f.total.here=0;
+ for(const p of state.individuals){
+  if(!p.active)continue;
+  const area=currentArea(p);
+  if(!f.areas[area])continue;
+  f.areas[area].here.push(p);
+  f.total.here++;
  }
- const limit=total.family+total.coming>=total.seats;
- const tip=limit?'숲 전체가 가득 차서 지역에 빈자리가 있어도 새 포자낭이 맺히지 않아요.':
-  rows.some(r=>r.family+r.coming>=r.seats)?'자리가 찬 지역에서는 새 포자낭이 맺히지 않아요.':'';
- return '<table aria-label="지역별 자리 현황"><thead><tr><th scope="col">지역</th><th scope="col">친구</th><th scope="col">포자·새싹</th><th scope="col">자리</th></tr></thead>'
-  +'<tbody>'+rows.map(r=>row(r,r.label)).join('')+'</tbody><tfoot>'+row(total,'숲 전체')+'</tfoot></table>'
-  +'<p>'+(tip?tip+' ':'')+'포자와 새싹도 한 자리씩 차지해요.</p>'
-  +'<p>물자리와 쉼 자리를 늘리면 지역별 자리가 늘어요. 숲 전체는 최대 '+F.Objects.FOREST_SEATS_MAX+'명이에요.</p>';
+ return f;
+}
+function seatBreakdown({areas,total}){
+ function row(r,id){
+  const taken=r.family+r.coming,label=id?escape(r.label):'숲 전체';
+  const tag=taken<r.seats?'':'<span class="seat-limit">'+(taken>r.seats?'초과':'가득')+'</span>';
+  const trigger=id?'<button type="button" data-area-list="'+id+'" aria-haspopup="dialog" aria-label="'+label+'에 있는 친구 보기">'+label+tag+'</button>':label+tag;
+  return '<tr'+(id?' data-seat-area="'+id+'"':'')+'><th scope="row">'+trigger+'</th><td>'+(id?r.here.length:r.here)+'</td><td>'+r.family+'</td><td>'+r.coming+'</td><td>'+r.seats+'</td><td aria-hidden="true">'+(id?icon('arrow'):'')+'</td></tr>';
+ }
+ return '<table aria-label="지역별 자리 현황"><thead><tr><th scope="col">지역</th><th scope="col">현재</th><th scope="col">거주</th><th scope="col">포자·새싹</th><th scope="col">자리</th><th aria-hidden="true"></th></tr></thead>'
+  +'<tbody>'+Object.entries(areas).map(([id,r])=>row(r,id)).join('')+'</tbody><tfoot>'+row(total)+'</tfoot></table>'
+  +'<p>지역을 누르면 <strong>지금 그곳에 있는 친구</strong>를 볼 수 있어요.</p>'
+  +'<details class="seat-guide"><summary>자리는 어떻게 정해지나요?</summary><p>거주하는 친구와 포자·새싹이 한 자리씩 차지해요. 놀러 온 친구는 원래 살던 곳에 자리를 둬요.</p>'
+  +'<p>지역이나 숲 전체가 가득 차면 새 포자낭이 맺히지 않아요. 물자리와 쉼 자리를 놓으면 지역별 자리가 늘어요. 숲 전체는 최대 '+F.Objects.FOREST_SEATS_MAX+'명이에요.</p></details>';
 }
 function refreshFamilySeats(){
  const panel=$('page').querySelector('.family-seats');
  if(!panel)return;
- const f=F.Objects.family(state),counts=seatCounts(f);
- if(panel.dataset.counts===counts)return;
- panel.dataset.counts=counts;
- panel.querySelector('.seat-overview').innerHTML=seatOverview(f.total);
- panel.querySelector('.seat-breakdown').innerHTML=seatBreakdown(f);
+ const f=areaRoster(),counts=seatCounts(f);
+ if(panel.dataset.counts!==counts){
+  const guide=panel.querySelector('.seat-guide').open;
+  const focus=document.activeElement?.dataset?.areaList;
+  panel.dataset.counts=counts;
+  panel.querySelector('.seat-overview').innerHTML=seatOverview(f.total);
+  panel.querySelector('.seat-breakdown').innerHTML=seatBreakdown(f);
+  panel.querySelector('.seat-guide').open=guide;
+  if(focus)panel.querySelector('[data-area-list="'+focus+'"]')?.focus({preventScroll:true});
+ }
+ const sheet=$('area-friends');
+ if(sheet)syncAreaFriends(sheet,f);
+}
+function areaPortrait(p){
+ return '<span class="friend-portrait"><img data-friend-species="'+escape(p.species)+'" '+petPortraitAttrs(p)+(p.visualStage<2?' data-young':'')+' alt=""></span>';
+}
+function syncAreaPortrait(container,p){
+ const img=container.querySelector('img');
+ if(img.hasAttribute('data-young')===(p.visualStage<2))return;
+ img.toggleAttribute('data-young',p.visualStage<2);
+ img.src=petPortrait(p);
+ fitFriendPortrait(img);
+}
+function areaActivity(p){
+ if(F.Swim.pose(state,p.id,1))return '함께 수영 중';
+ const canopy=state.social?.sessions.find(a=>a.type==='CANOPY'&&a.ids.includes(p.id));
+ if(canopy){
+  if(canopy.ids[0]===p.id)return state.weather.kind==='rain'?'비 막아 주는 중':'그늘 나누는 중';
+  return canopy.phase==='rest'?'잎 아래서 쉬는 중':'이동 중';
+ }
+ const together=ForestFriendship.pose(state,p)?.type;
+ if(together==='walk')return '함께 산책 중';
+ if(together==='dance')return '함께 춤추는 중';
+ if(together==='chat')return '이야기 중';
+ if(p.motion?.sunlight)return '햇볕 쬐는 중';
+ if(p.motion?.kind==='umbrella')return '잎 우산을 펴는 중';
+ if(p.protectedBy)return '잎 아래서 쉬는 중';
+ if(p.motion?.kind==='share')return '물 나누는 중';
+ if(p.motion?.tick===state.worldTick&&p.motion.distance>0)return p.stroll?'산책 중':'이동 중';
+ if(p.action==='drink'&&p.motion?.water>0)return '물 마시는 중';
+ if(p.action==='groom')return '잎 정돈 중';
+ if(p.action==='rest'||p.mounted)return '쉬는 중';
+ const text=actionReason(p);
+ return text==='정원의 작은 변화를 살피고 있어요'?'둘러보는 중':text;
+}
+let areaReturn=null;
+function dismissAreaFriends(){
+ const sheet=$('area-friends');
+ if(!sheet)return;
+ const trigger=$('page').querySelector('[data-area-list="'+sheet.dataset.area+'"]');
+ sheet.close();sheet.remove();
+ trigger?.focus({preventScroll:true});
+}
+function showAreaFriends(id,restore){
+ const f=areaRoster();
+ if(!f.areas[id])return;
+ const sheet=document.createElement('dialog');
+ sheet.id='area-friends';sheet.dataset.area=id;
+ sheet.setAttribute('aria-labelledby','area-title');
+ sheet.innerHTML='<div class="area-handle"></div><div class="area-heading"><h2 id="area-title">지금 '+escape(f.areas[id].label)+'에 있는 친구 <span class="badge"></span></h2>'
+  +'<button type="button" data-area-back hidden>‹ '+escape(f.areas[id].label)+' 친구들</button>'
+  +'<button type="button" class="area-close" data-area-close aria-label="닫기">'+icon('close')+'</button></div>'
+  +'<div class="area-list"><div class="area-legend"><span></span><span></span></div><div class="area-grid"></div><p class="area-empty" hidden>지금은 이곳에 친구가 없어요.</p></div>'
+  +'<div class="area-card" hidden></div>';
+ $('dialog-root').append(sheet);
+ sheet.oncancel=e=>{e.preventDefault();backAreaFriends();};
+ sheet.onclick=e=>{
+  if(e.target!==sheet)return;
+  const r=sheet.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismissAreaFriends();
+ };
+ syncAreaFriends(sheet,f);
+ sheet.showModal();
+ if(restore){
+  sheet.scrollTop=restore.scroll;
+  if(restore.pet)openAreaCard(sheet,restore.pet);
+ }
+}
+function backAreaFriends(){
+ const sheet=$('area-friends');
+ if(!sheet)return false;
+ if(!sheet.dataset.pet){dismissAreaFriends();return true;}
+ const pet=sheet.dataset.pet;
+ delete sheet.dataset.pet;
+ sheet.querySelector('.area-card').replaceChildren();
+ sheet.querySelector('.area-card').hidden=true;
+ sheet.querySelector('.area-list').hidden=false;
+ sheet.querySelector('h2').hidden=false;
+ sheet.querySelector('[data-area-back]').hidden=true;
+ sheet.setAttribute('aria-labelledby','area-title');
+ syncAreaFriends(sheet,areaRoster());
+ sheet.scrollTop=Number(sheet.dataset.scroll)||0;
+ const previous=[...sheet.querySelectorAll('[data-area-pet]')].find(b=>b.dataset.areaPet===pet);
+ (previous||sheet.querySelector('[data-area-close]')).focus({preventScroll:true});
+ return true;
+}
+function openAreaCard(sheet,id){
+ const p=state.individuals.find(q=>q.active&&q.id===id);
+ if(!p)return;
+ sheet.dataset.scroll=sheet.scrollTop;
+ sheet.dataset.pet=id;
+ sheet.querySelector('h2').hidden=true;
+ sheet.querySelector('.area-list').hidden=true;
+ sheet.querySelector('[data-area-back]').hidden=false;
+ const card=sheet.querySelector('.area-card');
+ card.hidden=false;
+ card.innerHTML='<div class="area-hero">'+areaPortrait(p)+'<h3 id="area-name">'+escape(p.name)+' <span class="badge"></span></h3><p></p></div>'
+  +'<div class="area-vitals"></div><div class="area-actions"><button class="secondary" data-area-detail>자세히 보기</button>'
+  +'<button class="primary" data-area-find><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>정원에서 보기</button></div>';
+ fitFriendPortrait(card.querySelector('img'));
+ sheet.setAttribute('aria-labelledby','area-name');
+ syncAreaCard(sheet,p);
+ sheet.scrollTop=0;
+ sheet.querySelector('[data-area-back]').focus({preventScroll:true});
+}
+function syncAreaCard(sheet,p){
+ syncAreaPortrait(sheet.querySelector('.area-hero'),p);
+ const area=currentArea(p);
+ const moved=area&&area!==sheet.dataset.area?'지금은 '+F.Objects.LIFE_AREAS[area].label+' · ':'';
+ updateText(sheet.querySelector('#area-name .badge'),'Lv.'+F.level(p));
+ updateText(sheet.querySelector('.area-hero p'),moved+actionReason(p));
+ const box=sheet.querySelector('.area-vitals');
+ const html=state.settings.showState?stats(p):'<p>상태 수치는 설정에서 다시 켤 수 있어요.</p>';
+ if(box._lastStats!==html){box.innerHTML=html;box._lastStats=html;}
+}
+function syncAreaFriends(sheet,f){
+ const id=sheet.dataset.area,row=f.areas[id];
+ if(!row){dismissAreaFriends();return;}
+ if(sheet.dataset.pet){
+  // Keep the card attached to the individual even after it crosses a boundary.
+  const p=state.individuals.find(q=>q.active&&q.id===sheet.dataset.pet);
+  if(p)syncAreaCard(sheet,p);else backAreaFriends();
+  return;
+ }
+ const grid=sheet.querySelector('.area-grid'),list=row.here;
+ const home=p=>F.Objects.familyArea(state,p,f.areas)===id;
+ const residents=list.filter(home).length;
+ updateText(sheet.querySelector('h2 .badge'),list.length+'명');
+ const legend=sheet.querySelector('.area-legend');
+ updateText(legend.firstElementChild,'거주 중 '+residents+'명');
+ updateText(legend.lastElementChild,'놀러 옴 '+(list.length-residents)+'명');
+ sheet.querySelector('.area-empty').hidden=!!list.length;
+ // Reuse portrait nodes and focus when a friend changes activity or moves.
+ const buttons=new Map([...grid.children].map(b=>[b.dataset.areaPet,b]));
+ let next=grid.firstElementChild;
+ for(const p of list){
+  let b=buttons.get(p.id);
+  if(!b){
+   b=document.createElement('button');b.type='button';b.dataset.areaPet=p.id;
+   b.innerHTML='<span class="area-kind"></span>'+areaPortrait(p)+'<span class="area-caption"><strong></strong><small></small></span><span class="area-activity"></span>';
+   grid.insertBefore(b,next);
+   fitFriendPortrait(b.querySelector('img'));
+  }else if(b!==next)grid.insertBefore(b,next);
+  buttons.delete(p.id);next=b.nextElementSibling;
+  syncAreaPortrait(b,p);
+  const local=home(p);
+  b.classList.toggle('visiting',!local);
+  updateText(b.querySelector('.area-kind'),local?'거주 중':'놀러 옴');
+  updateText(b.querySelector('strong'),p.name);
+  updateText(b.querySelector('small'),'Lv.'+F.level(p));
+  updateText(b.querySelector('.area-activity'),areaActivity(p));
+ }
+ for(const b of buttons.values())b.remove();
+}
+function restoreAreaCard(){
+ if(!areaReturn||tab!=='detail'||selected!==areaReturn.pet)return false;
+ const origin=areaReturn;
+ switchTab('friends');
+ $('page').querySelector('.family-seats').open=true;
+ $('page').scrollTop=origin.pageScroll;
+ showAreaFriends(origin.id,origin);
+ return true;
 }
 function sporeDetails(p){
  const r=F.Recruitment,parent=Editions.all(state).find(other=>other.id===p.parentId);
@@ -5020,7 +5204,25 @@ function update(){if(!state)return;syncRegionTrail();updateSeasonShot();updateFr
  }
  updateHint();
  $('world-note').textContent=editor?'배치를 살펴보는 동안에도 게임 시간은 흘러요.':'';if(tab==='visit'&&!state.recruitment.visitor)switchTab('world');showCard();if(native&&!storySession)native.theme(night);}
-function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;const a=b.dataset.action;
+function handle(e){
+ const areaRow=e.target.closest('[data-seat-area]');
+ if(areaRow){showAreaFriends(areaRow.dataset.seatArea);return;}
+ const b=e.target.closest('button');if(!b||b.disabled)return;const a=b.dataset.action;
+ const sheet=$('area-friends');
+ if(sheet&&sheet.contains(b)){
+  if(b.hasAttribute('data-area-close'))dismissAreaFriends();
+  else if(b.hasAttribute('data-area-back'))backAreaFriends();
+  else if(b.dataset.areaPet)openAreaCard(sheet,b.dataset.areaPet);
+  else if(b.hasAttribute('data-area-find')||b.hasAttribute('data-area-detail')){
+   const p=state.individuals.find(q=>q.active&&q.id===sheet.dataset.pet);
+   if(!p){backAreaFriends();return;}
+   if(b.hasAttribute('data-area-find')){dismissAreaFriends();findFriend(p);return;}
+   areaReturn={id:sheet.dataset.area,pet:p.id,scroll:Number(sheet.dataset.scroll),pageScroll:$('page').scrollTop};
+   dismissAreaFriends();
+   returnPage='friends';inspectLeafDamage(p.id);switchTab('detail');selected=p.id;renderPage();
+  }
+  return;
+ }
  if((a==='admin-preview-season'||a==='admin-preview-day')&&(!inspector||inspector.seasonPreview)){
   const cal=F.Environment.calendar(state),value=Number(b.dataset.v);
   const season=inspector?.index??cal.index,day=inspector?.day??1;
@@ -5404,7 +5606,7 @@ function handle(e){const b=e.target.closest('button');if(!b||b.disabled)return;c
  if(a==='pet-lock'){commit(s=>F.favorite(s,b.dataset.id),renderPage);return;}
  if(a==='pet-send'){confirmSend([b.dataset.id]);return;}
  if(a==='send-group'){confirmSend([...document.querySelectorAll('[data-send-id]:checked')].map(el=>el.dataset.sendId));return;}
- if(a==='detail-back'){const id=selected;switchTab(returnPage==='dex'?'dex':returnPage==='friends'?'friends':'world');if(tab==='world')scene.onSelect('pet',id);}
+ if(a==='detail-back'){if(restoreAreaCard())return;const id=selected;switchTab(returnPage==='dex'?'dex':returnPage==='friends'?'friends':'world');if(tab==='world')scene.onSelect('pet',id);}
  if(a==='find-pet'){
   const p=state.individuals.find(p=>p.id===(selected||state.individuals[0].id));
   // 새싹은 맞이할 수 없다. 대기 안내 대신 자라는 나무 곁을 비춘다.
@@ -5580,11 +5782,11 @@ function nativeResume(){
  update();enterFromWallpaper();
 }
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
-function back(){if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();openSettings('wall');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='dex'&&dex==='neighbors'&&dexRegion){
+function back(){if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if(backAreaFriends())return true;if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();openSettings('wall');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='dex'&&dex==='neighbors'&&dexRegion){
  const open=$('page').querySelector('[data-neighbor-tile][aria-expanded=true]');
  if(open)toggleNeighbor(open);else backToRegions();
  return true;
-}if(tab==='bag'){backFromBag();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){if(editorMode==='owned'&&ownedDetail&&!editorReturn)showOwnedList();else cancelEditorPlacement();return true;}if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='settings'&&settingsSection){settingsNavigate('');return true;}if(tab==='admin'){openSettings();return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
+}if(tab==='bag'){backFromBag();return true;}if(tab==='album'){backFromAlbum();return true;}if(adminOpen&&tab==='world'){adminOpen=false;renderAdmin();return true;}if(editor){if(editorMode==='owned'&&ownedDetail&&!editorReturn)showOwnedList();else cancelEditorPlacement();return true;}if(restoreAreaCard())return true;if(selected||patchSelected){closeCard();if(tab==='detail')switchTab('friends');return true;}if(tab==='settings'&&settingsSection){settingsNavigate('');return true;}if(tab==='admin'){openSettings();return true;}if(tab!=='world'){switchTab('world');return true;}if(storySession){endStory();return true;}return false;}
 window.RidleyApp={nativePause:pause,nativeResume,back,notice,offerImport,checkpointFinished,entryRevealed};
 function puddleOnScreen(friend,pool){
  if(editor)return false;
