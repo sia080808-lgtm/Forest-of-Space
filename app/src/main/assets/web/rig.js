@@ -399,7 +399,14 @@ function baskBody(t,reduced){if(reduced)return {sx:1.08,sy:.93};const b=Math.sin
 const VIGOR_KINDS=['idle','walk','slow','hurry'],SIGH=4;
 // Sparkle origin as a fraction of the drawn height.
 const VTOP={ridley:.82,bonbon:1.12,neolbi:1.08,bosong:.86,jureong:1.22,superbum:.84,duri:.82};
-function sparkle(c,x,y,r,a){c.save();c.globalAlpha=a;c.fillStyle='#ffe9a0';c.strokeStyle='rgba(214,170,70,.8)';c.lineWidth=r*.15;c.beginPath();for(let i=0;i<8;i++){const q=i*Math.PI/4,rr=i%2?r*.35:r;c.lineTo(x+Math.cos(q)*rr,y+Math.sin(q)*rr);}c.closePath();c.fill();c.stroke();c.restore();}
+// 1.3.227: 별 모양은 늘 같다. 한 번 만들어 두고 자리와 크기만 옮겨 그린다(반짝임 하나에 호출 열네 번 → 여섯 번)
+let sparkleStar;
+function sparkle(c,x,y,r,a){
+ if(typeof Path2D==='function'&&typeof Path2D.prototype?.lineTo==='function'){
+  if(!sparkleStar){sparkleStar=new Path2D();for(let i=0;i<8;i++){const q=i*Math.PI/4,rr=i%2?.35:1;sparkleStar.lineTo(Math.cos(q)*rr,Math.sin(q)*rr);}sparkleStar.closePath();}
+  c.save();c.globalAlpha=a;c.fillStyle='#ffe9a0';c.strokeStyle='rgba(214,170,70,.8)';c.lineWidth=.15;c.transform(r,0,0,r,x,y);c.fill(sparkleStar);c.stroke(sparkleStar);c.restore();return;
+ }
+ c.save();c.globalAlpha=a;c.fillStyle='#ffe9a0';c.strokeStyle='rgba(214,170,70,.8)';c.lineWidth=r*.15;c.beginPath();for(let i=0;i<8;i++){const q=i*Math.PI/4,rr=i%2?r*.35:r;c.lineTo(x+Math.cos(q)*rr,y+Math.sin(q)*rr);}c.closePath();c.fill();c.stroke();c.restore();}
 // Crown height and exhale origin in each rig's local height units. The
 // larger crowns extend past the default bounds, especially Madi and Duri.
 const fatigue={

@@ -4191,10 +4191,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    layers.push({at:y,still:true,box:[x-width/2,y-size/h,x+width/2,y+.04],paintMeadow:()=>{
     const span=BAMBOO_UNDERSTORY_CELL;
     const sx=(cell%3)*span,sy=Math.floor(cell/3)*span;
-    c.save();c.translate(x*w,y*h);
     const sway=this.bambooSway(breeze,{x,y},(1-dry*.36)*1.21)+(pose?.lean||0);
-    if(sway)c.transform(1,0,-sway,1,0,0);
-    if(flip)c.scale(-1,1);
+    // 1.3.227: 옮기기·기울이기·뒤집기를 변환 한 번으로
+    c.save();c.transform(flip?-1:1,0,-sway,1,x*w,y*h);
     const imageRect=[-size/2,-height*BAMBOO_UNDERSTORY_ROOT,size,height];
     const paint=ctx=>{
      if(dry<=0){ctx.drawImage(art,sx,sy,span,span,...imageRect);return;}
@@ -6682,7 +6681,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const sprout=P.shoots[0],sproutArt=sprout&&A['bambooArt_'+sprout.a];
   const dryArt=A['bambooArt_bamboo-single-dry.webp'];
   // 1.3.201: 범위(box)를 주면 '가만한' 식생이다. 멀리서 볼 때 배경 버퍼에 들어간다 (far-cache.js)
-  const drawAt=(at,paintMeadow,box,live)=>layers.push({at,paintMeadow:()=>{
+  const drawAt=(at,paintMeadow,box,live,bare)=>layers.push({at,paintMeadow:bare?paintMeadow:()=>{
    c.save();paintMeadow();c.restore();
   },...(box&&{still:!live,box})});
   if(youngArt)for(const q of C.young){
@@ -6766,12 +6765,15 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(!art)continue;
    const lean=bundle?.082*bank+.047*(variation-.5):0;
    const sway=rock?0:this.bambooSway(breeze,o,dry ? .68 : 1)+rub+lean;
+   // 1.3.227: 줄기는 짙기만 바꾸고 되돌린다(줄기와 잎 뭉치는 제 변환을 스스로 되돌린다). 저장·되돌리기 두 번을 던다.
    drawAt(o.y,()=>{
+    const before=c.globalAlpha;
     c.globalAlpha=(o.o??1)*(1-.39*Math.max(0,-bank));
     this.paintBambooStem(c,w,h,o,art,sway,!rock);
     if(!rock&&!dry)globalThis.ForestRegionalArt?.bamboo?.sprayAtNode?.(this,c,o,w,h,breeze,sway,basin);
     this.scenery(rock?'lower-clearing-rock':'lower-bamboo',{x:o.x,y:o.y},0);
-   },rub?null:[o.x-o.w/2-reach,o.y-o.h,o.x+o.w/2+reach,o.y+.05]);
+    c.globalAlpha=before;
+   },rub?null:[o.x-o.w/2-reach,o.y-o.h,o.x+o.w/2+reach,o.y+.05],false,true);
    // 1.3.202: 이 대에 붙은 대벌레. 제 대 바로 앞, 더 앞에 선 줄기보다는 뒤에 그린다
    const riders=!dry&&!rock&&stickArt&&clinging.get(o.id);
    if(riders)drawAt(o.y+1e-4,()=>{
