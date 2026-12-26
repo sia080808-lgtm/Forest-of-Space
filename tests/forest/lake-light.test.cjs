@@ -165,8 +165,9 @@ test('meadow moon uses the liquid footprint and isolates real sip ripples to the
  s.environment.climate='C03';
  s.environment.calendar.start=s.worldTick-3*F.Environment.SEASON_LEN-700;
  F.World.updateIce(s);
- assert.ok(F.MeadowPuddles.frozen(s));
- draw();assert.equal(calls.length,0);
+ // 1.3.222: 바람들판 웅덩이는 한겨울에도 얼지 않는다. 달빛도 그대로 비친다.
+ assert.ok(!F.MeadowPuddles.frozen(s,F.MeadowPuddles.active(s)[0]));
+ draw();assert.ok(calls.length>0);
  delete s.world.lake.ice;s.worldTick=360;s.environment.calendar.start=0;
  draw();assert.equal(calls.length,0);
 });

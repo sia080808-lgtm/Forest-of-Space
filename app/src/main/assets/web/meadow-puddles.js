@@ -6,7 +6,11 @@
 /* 1.3.165: 얼음 문턱을 .30에서 .55로. 두께가 .33이면 살얼음이라 화면에는 거의 물로 보이는데
    마실 수 없다고 판정해 어긋났다. 절반쯤 얼어야 못 마신다. 포근한 겨울(촉촉한 숲)의 바람들판은
    두께가 .33을 넘지 않으므로 다섯 웅덩이가 모두 물로 남고, 온화한 겨울부터는 전부 언다. */
-const NAME='빗물 웅덩이', VOLUME_SCALE=6, FREEZE_LIMIT=.55;
+/* 1.3.222 (user: "억새숲 물웅덩이 물량 늘리고(지금의 3배)", "다섯 웅덩이 다 안얼게. 그래야 의미 있을 거 같음. 애들이 물 찾으러
+   내려올 거 아냐."): 물량을 세 배로(6 → 18) 늘리고, 바람들판의 웅덩이는 얼지 않는다. 근거는 샘솟는 물이다 — 땅속 물은 한 해 내내
+   10~15도 안팎이라 바닥에서 물이 스며 나오는 웅덩이는 한겨울에도 열려 있고, 겨울에 짐승이 모이는 물자리가 그런 곳이다.
+   FREEZE_LIMIT 와 iceDepth 를 읽던 판정(1.3.165)은 쓰지 않는다. */
+const NAME='빗물 웅덩이', VOLUME_SCALE=18, OLD_SCALES=Object.freeze([1,6]);
 const WETLAND_EVAPORATION=1/36;
 const clamp=n=>Math.max(0,Math.min(1,n));
 const bounds=Object.freeze({x0:World.MAP_SIDES.x0+.20,x1:World.MAP_SIDES.x1-.20,y0:World.SOUTH_STREAM.end,y1:World.SOUTH_SCROLL_END-.09});
@@ -27,7 +31,7 @@ const isId=id=>typeof id==='string'&&id.startsWith('meadow-puddle-');
    얼면 같이 얼었다. 이제 겨울 진행도(시냇가 얼음)에 그 자리의 두께를 곱한다. 포근한 겨울에는
    남쪽 웅덩이가 물로 남고, 서늘한 겨울에는 바람들판도 예외 없이 언다. 자리를 넘기지 않으면
    위도를 보지 않으므로 전과 같다. */
-const frozen=(s,p)=>World.streamIce(s)*World.iceDepth(s,p)>=FREEZE_LIMIT;
+const frozen=()=>false;
 const liquid=(s,id)=>{const p=find(s,id);return p?.water>0&&!frozen(s,p)?p:null;};
 /* SRS v2.41 SR-14 (user: "쌓인 눈을 겨울 물로 쳐"): 웅덩이 자리에는 눈도 쌓인다. 물이 얼었거나 말랐어도
    쌓인 눈이 있으면 친구가 그 눈을 먹는다. 샘터의 snowWater와 같은 결이다: 내릴 때 원장에 적고,
@@ -69,7 +73,8 @@ function move(s,pose){
  s.layoutRevision++;
 }
 
-function step(s,rain,ice,cover,exposure,snowfall=0){
+function step(s,rain,_ice,cover,exposure,snowfall=0){
+ const ice=0;   // 1.3.222: 얼지 않는다. 호출하는 쪽의 인자 자리는 그대로 둔다.
  if(!World.areaOpen(s,'meadow')||!s.world.meadowPuddles&&rain<=0&&snowfall<=0)return;
  const pools=s.world.meadowPuddles??=defaults.map(p=>({...p}));
  const dryness=clamp((65-s.climate.H)/65),heat=clamp(s.climate.T/100),wind=clamp(s.weather.wind/100);
@@ -98,7 +103,8 @@ function step(s,rain,ice,cover,exposure,snowfall=0){
 function migrate(s){
  for(const p of s.world?.meadowPuddles??[]){
   const d=defaults.find(c=>c.id===p.id);
-  if(d&&p.capacity===Math.round(d.capacity/VOLUME_SCALE*100)/100)p.capacity=d.capacity;
+  // 예전 판의 용량(1배, 6배)을 지금 용량으로 올린다. 담긴 물은 그대로 둔다(비가 오면 찬다).
+  if(d&&OLD_SCALES.some(k=>p.capacity===Math.round(d.capacity/VOLUME_SCALE*k*100)/100))p.capacity=d.capacity;
  }
 }
 function validate(s){

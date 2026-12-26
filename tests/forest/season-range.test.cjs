@@ -212,7 +212,7 @@ test('SR-AC17 철 거처에 머문 시간은 집을 정하는 합계에 들지 �
 
 test('SR-AC18 앞 순서 친구가 밤에 바람이 서 있어도 뒤 순서 친구의 귀가 처리는 밀리지 않는다',()=>{
  const s=world();
- const q=guest(s,'second');
+ guest(s,'second');
  A.run(F,s,'time','night');
  const p=first(s),back=s.individuals.find(z=>z.id==='second');
  wish(s,p,'north');
@@ -301,12 +301,11 @@ test('SR-AC22 억새숲 웅덩이 자리에 쌓인 눈은 겨울 물이다: 살�
  P.step(w,0,1,cover,.3,1);
  const lying=w.world.meadowPuddles.reduce((n,z)=>n+(z.snow||0),0);
  a.ok(lying>0);a.ok(Math.abs(w.ledger.snow-before-lying)<1e-9);
- // 얼음이 낀 동안은 녹지 않고, 풀리면 녹아 물이 된다. 녹는 것은 눈에서 물로 옮기는 것이라 합계가 같다(넘친 몫만 빠진다).
- w.climate.T=40;
- P.step(w,0,1,cover,.3,0);
+ // 1.3.222: 바람들판 웅덩이는 얼지 않는다. 따뜻해지면 눈이 녹아 물이 된다. 녹는 것은 눈에서 물로 옮기는 것이라 합계가 같다(넘친 몫만 빠진다).
  a.ok(w.world.meadowPuddles.every(z=>z.water===0));
+ w.climate.T=40;
  const total=P.total(w),out=w.ledger.outflow,gone=w.ledger.evaporation;
- P.step(w,0,0,cover,.3,0);
+ P.step(w,0,1,cover,.3,0);
  a.ok(w.world.meadowPuddles.some(z=>z.water>0));
  a.ok(Math.abs(total-P.total(w)-(w.ledger.outflow-out)-(w.ledger.evaporation-gone))<1e-9);
  // 겨울, 물은 없고 눈만 있는 억새숲에서 목마른 친구가 눈을 먹는다.
