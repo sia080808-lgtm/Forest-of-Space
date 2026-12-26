@@ -14,6 +14,12 @@
    그래서 가득 찬 웅덩이는 가뭄에 세 배 오래 가고, 빈 웅덩이가 가득 차는 데도 세 배 걸린다. FLOW_SCALE 이 그 예전 양이다. */
 const NAME='빗물 웅덩이', VOLUME_SCALE=18, FLOW_SCALE=6, OLD_SCALES=Object.freeze([1,6]);
 const WETLAND_EVAPORATION=1/36;
+/* (user: "억새 숲 전체가 지하수 개념으로 조금씩 찬다는 개념도 넣음이 좋을 거 같음. 다만, 증발량이 차는 속도보다 높으면 마르는 거고.
+   물론 바싹 마를 경우는 거의 없을 거 같긴 하지만"): 다섯 웅덩이 모두 땅속 물이 조금씩 스며든다. 속도는 증발식과 같은 단위의
+   계수 하나(SEEP)다. 증발 계수는 축축하고 서늘하고 잔잔하면 .005, 건조·더위·바람이 겹치면 .05 가까이 오른다. 수면이 낮으면 증발이
+   55 % 까지 줄므로, 계수가 .016/.55 ≈ .029 를 넘는 날이 이어질 때만 바닥까지 마른다. 그 아래에서는 어느 높이에서 멈춘다.
+   들어온 물은 대숲 샘물과 같은 원장 칸(spring)에 적는다. 가득 차면 더 스미지 않는다(넘쳐 흐르지 않는다). */
+const SEEP=.016;
 const clamp=n=>Math.max(0,Math.min(1,n));
 const bounds=Object.freeze({x0:World.MAP_SIDES.x0+.20,x1:World.MAP_SIDES.x1-.20,y0:World.SOUTH_STREAM.end,y1:World.SOUTH_SCROLL_END-.09});
 const defaults=Object.freeze([
@@ -40,7 +46,8 @@ const liquid=(s,id)=>{const p=find(s,id);return p?.water>0&&!frozen(s,p)?p:null;
    따뜻해지면 녹아 웅덩이 물이 된다. 눈이 없던 저장에는 snow 칸이 없다(0과 같다). */
 const SNOW=Object.freeze({share:12/60,least:.35,melt:.2});
 // 지금 마실(먹을) 수 있는 것: 얼지 않은 물이 먼저, 없으면 쌓인 눈. 고를 때는 least 이상이어야 한다.
-const key=(s,p)=>p.water>0&&!frozen(s,p)?'water':(p.snow||0)>0?'snow':null;
+// 땅속 물이 늘 조금은 스미므로, 고를 만큼(least) 고인 물이 먼저고 그다음이 쌓인 눈, 마지막이 바닥에 남은 물이다.
+const key=(s,p)=>p.water>=SNOW.least?'water':(p.snow||0)>0?'snow':p.water>0?'water':null;
 const usable=(s,id)=>{const p=find(s,id);return p&&key(s,p)?p:null;};
 const offered=(s,p)=>p.water>=SNOW.least&&!frozen(s,p)?p.water:(p.snow||0)>=SNOW.least?p.snow:0;
 const total=s=>s.world?.meadowPuddles?.reduce((sum,p)=>sum+p.water+(p.snow||0),0)??0;
@@ -77,18 +84,19 @@ function move(s,pose){
 
 function step(s,rain,_ice,cover,exposure,snowfall=0){
  const ice=0;   // 1.3.222: 얼지 않는다. 호출하는 쪽의 인자 자리는 그대로 둔다.
- if(!World.areaOpen(s,'meadow')||!s.world.meadowPuddles&&rain<=0&&snowfall<=0)return;
+ if(!World.areaOpen(s,'meadow'))return;   // 땅속 물이 스미므로 비가 오지 않아도 웅덩이 기록이 생긴다
  const pools=s.world.meadowPuddles??=defaults.map(p=>({...p}));
  const dryness=clamp((65-s.climate.H)/65),heat=clamp(s.climate.T/100),wind=clamp(s.weather.wind/100);
  for(const p of pools){
   const size=p.capacity/VOLUME_SCALE;   // 웅덩이의 크기(배율을 뺀 값). 흐름은 이 크기와 FLOW_SCALE 로 센다.
   const input=rain>0?FLOW_SCALE*rain*exposure*(1-cover(s,p))*(.77+size*.26)*(1-ice):0;
-  const raw=p.water+input,stored=Math.min(raw,p.capacity);
+  const seep=Math.min(Math.max(0,p.capacity-p.water),SEEP*WETLAND_EVAPORATION*FLOW_SCALE/Math.sqrt(size));
+  const raw=p.water+seep+input,stored=Math.min(raw,p.capacity);
   const exposedSurface=.55+.45*Math.min(1,stored/(size*FLOW_SCALE));   // 예전 그릇이 가득일 때의 수면을 넘지 않는다
   const dryLoss=(.005+.023*dryness+.010*heat+.013*wind)*WETLAND_EVAPORATION*exposedSurface;
   const loss=Math.min(stored,(input>0?.005:dryLoss)*FLOW_SCALE*(1-ice)*(1-ice)/Math.sqrt(size));
   p.water=stored-loss;
-  s.ledger.rain+=input;s.ledger.evaporation+=loss;s.ledger.outflow+=raw-stored;
+  s.ledger.rain+=input;s.ledger.spring=(s.ledger.spring||0)+seep;s.ledger.evaporation+=loss;s.ledger.outflow+=raw-stored;
   if(snowfall>0){
    const fall=FLOW_SCALE*SNOW.share*snowfall*exposure*(1-cover(s,p))*(.77+size*.26);
    const kept=Math.min(fall,p.capacity-(p.snow||0));
@@ -120,5 +128,5 @@ function validate(s){
    p.snow!==undefined&&!(Number.isFinite(p.snow)&&p.snow>=0&&p.snow<=d.capacity+1e-9);
  }))throw Error('바람 들판의 웅덩이 기록을 확인해 주세요.');
 }
-return {label,active,find,isId,frozen,liquid,SNOW,key,usable,offered,total,trailX,footprint,preview,move,step,migrate,validate};
+return {SEEP,label,active,find,isId,frozen,liquid,SNOW,key,usable,offered,total,trailX,footprint,preview,move,step,migrate,validate};
 });

@@ -38,9 +38,9 @@ test('five meadow depressions appear on older saves and fill and dry with conser
  assert.ok(after.find(p=>p.id==='meadow-puddle-3').water>after.find(p=>p.id==='meadow-puddle-4').water);
  for(let i=0;i<210;i++)P.step(s,0,0,()=>0,1);
  assert.ok(P.active(s).every(p=>p.water>0),'wetland puddles persist for several clear minutes');
- // 1.3.222: 그릇이 세 배라 예전에는 넘쳐 나가던 비도 담긴다. 그만큼 마르는 데 오래 걸린다(예전: 엿새).
+ // 1.3.222: 땅속 물이 스며든다. 보통 날씨의 가뭄에는 바닥까지 마르지 않고 어느 높이에서 멈춘다(예전: 엿새에 말랐다).
  for(let i=0;i<18*F.Environment.DAY_SECONDS;i++)P.step(s,0,0,()=>0,1);
- assert.ok(P.active(s).every(p=>p.water===0));
+ assert.ok(P.active(s).every(p=>p.water>0&&p.water<p.capacity));
  assert.deepEqual(P.active(s).map(p=>[p.x,p.y]),initial.map(p=>[p.x,p.y]));
  assert.ok(Math.abs(waterBudget(s)-budget)<1e-6);
  F.valid(s);
@@ -59,11 +59,20 @@ test('full wetland puddles outlast a typical clear morning but dry in a prolonge
  // 1.3.222: 용량만 세 배이고 증발은 예전 양이다. 가득 찬 웅덩이는 가뭄에 세 배쯤 오래 간다(예전: 하루 / 엿새).
  clear(F.Environment.DAY_SECONDS);
  assert.ok(P.active(s).every(p=>p.water>0),'하루 가뭄에는 하나도 마르지 않는다');
- clear(2*F.Environment.DAY_SECONDS);
- assert.equal(P.find(s,'meadow-puddle-4').water,0);
- assert.ok(P.find(s,'meadow-puddle-3').water>0);
- clear(15*F.Environment.DAY_SECONDS);
+ // 땅속 물이 스며들어, 이 정도 가뭄(습도 55·기온 65·바람 16)은 아무리 길어도 바닥까지 마르지 않는다. 가득에서 내려와 멈춘다.
+ clear(77*F.Environment.DAY_SECONDS);   // 가득에서 한 달 넘게 천천히 내려와 용량의 3할 가까이에서 멈춘다
+ const settled=P.active(s).map(p=>p.water);
+ assert.ok(P.active(s).every(p=>p.water>0&&p.water<p.capacity));
+ clear(F.Environment.DAY_SECONDS);
+ assert.ok(P.active(s).every((p,i)=>Math.abs(p.water-settled[i])<.05*p.capacity),'더 줄지 않는다');
+ // 증발이 스미는 속도를 넘으면 마른다: 바싹 마르고 뜨겁고 바람이 센 날이 이어질 때.
+ Object.assign(s.climate,{H:5,T:95});s.weather.wind=60;
+ clear(18*F.Environment.DAY_SECONDS);
  assert.equal(P.total(s),0);
+ // 날이 풀리면 비가 없어도 다시 찬다.
+ Object.assign(s.climate,{H:80,T:40});s.weather.wind=5;
+ clear(F.Environment.DAY_SECONDS);
+ assert.ok(P.active(s).every(p=>p.water>0));
  assert.ok(Math.abs(waterBudget(s)-budget)<1e-6);
 });
 
@@ -120,7 +129,7 @@ test('a friend drinking at night records real sip bursts for its meadow basin',(
  assert.equal(F.Environment.timeKey(s),'night');
  assert.equal(bursts.length,3);
  assert.ok(bursts.slice(1).every((t,i)=>t-bursts[i]===4));
- assert.ok(drank>1&&pool.water<=initial-drank+1e-8);
+ assert.ok(drank>1&&pool.water<initial);   // 땅속 물이 스며 정확히 마신 만큼은 아니다
  F.valid(s);
 });
 

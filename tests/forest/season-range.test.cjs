@@ -302,12 +302,13 @@ test('SR-AC22 억새숲 웅덩이 자리에 쌓인 눈은 겨울 물이다: 살�
  const lying=w.world.meadowPuddles.reduce((n,z)=>n+(z.snow||0),0);
  a.ok(lying>0);a.ok(Math.abs(w.ledger.snow-before-lying)<1e-9);
  // 1.3.222: 바람들판 웅덩이는 얼지 않는다. 따뜻해지면 눈이 녹아 물이 된다. 녹는 것은 눈에서 물로 옮기는 것이라 합계가 같다(넘친 몫만 빠진다).
- a.ok(w.world.meadowPuddles.every(z=>z.water===0));
  w.climate.T=40;
- const total=P.total(w),out=w.ledger.outflow,gone=w.ledger.evaporation;
+ const total=P.total(w),out=w.ledger.outflow,gone=w.ledger.evaporation,seep=w.ledger.spring,snow=lying;
  P.step(w,0,1,cover,.3,0);
+ a.ok(w.world.meadowPuddles.reduce((n,z)=>n+(z.snow||0),0)<snow,'눈이 녹았다');
  a.ok(w.world.meadowPuddles.some(z=>z.water>0));
- a.ok(Math.abs(total-P.total(w)-(w.ledger.outflow-out)-(w.ledger.evaporation-gone))<1e-9);
+ // 땅속에서 스민 물(spring)을 빼면 합계가 같다.
+ a.ok(Math.abs(total+(w.ledger.spring-seep)-P.total(w)-(w.ledger.outflow-out)-(w.ledger.evaporation-gone))<1e-9);
  // 겨울, 물은 없고 눈만 있는 억새숲에서 목마른 친구가 눈을 먹는다.
  A.run(F,s,'season',3);
  const q=first(s);
