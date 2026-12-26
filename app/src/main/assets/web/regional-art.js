@@ -1115,11 +1115,39 @@ return Object.freeze({
     const mossEdge=.65+.35*Math.min(1,(-y-.44)*3.6);
     const strength=(winter?.54:1)*(edge?.93:.78)*mossEdge;
     const base=x*w,heel=y*h;
-    c.save();c.globalAlpha*=strength*(edge?.31:.4);
+    const bedAlpha=c.globalAlpha;c.globalAlpha=bedAlpha*strength*(edge?.31:.4);
     c.drawImage(material.bed,base-width*.73,heel-width*.21,1.46*width,.42*width);
-    c.restore();
+    c.globalAlpha=bedAlpha;
     // 1.3.201: 가만한 식생 (멀리서 볼 때 배경 버퍼에 들어간다)
     layers.push({at:y+.006,still:true,box:[x-width*.85/w,y-width*1.1*high/h,x+width*.85/w,y+.03],paintMeadow:()=>{
+     // 1.3.227: 잎 한 장마다 저장·옮기기·기울이기·돌리기·되돌리기를 따로 불렀다(한 포기에 약 50번, 대숲이 다른 땅의
+     // 두세 배 무거운 까닭). 같은 변환을 직접 곱해 잎 한 장을 변환 한 번과 그리기 한 번으로 끝낸다. 그림은 같다.
+     const T=typeof c.getTransform==='function'&&typeof c.setTransform==='function'?c.getTransform():null;
+     if(T){
+      const before=c.globalAlpha,a0=before*strength,m=compose([T.a,T.b,T.c,T.d,T.e,T.f],side,0,0,1,base,heel);
+      const fan=(im,offset,scale,length,tilt,power,alpha)=>{
+       const span=width*scale,sh=-(sway*power+(pose?.lean||0))*side,co=Math.cos(tilt),si=Math.sin(tilt);
+       const q=compose(m,co+sh*si,high*si,sh*co-si,high*co,offset*width,0);
+       c.globalAlpha=a0*alpha;c.setTransform(q[0],q[1],q[2],q[3],q[4],q[5]);
+       c.drawImage(im,-span*.5,-span*.866*length,span,span*length);
+      };
+      fan(material.fern,.02,.97,.79,.1-hash*.6,.65,.95);
+      fan(hash<.55?material.sasa:material.sedge,.09,.76,.68+.51*hash,.32-hand*.48,1,.94);
+      fan(material.low,-.17,.68,.63,hand*.42-.31,.43,.94);
+      if(!winter&&hand>.32){
+       const tips=material.tips[hash>.52?2:1],a=width*(.63+hash*.43),r=-.40-hand*.49+sway*side,co=Math.cos(r),si=Math.sin(r);
+       const q=compose(m,co,si,-si,co,.12*width,-.12*width*high);
+       c.globalAlpha=a0*.82;c.setTransform(q[0],q[1],q[2],q[3],q[4],q[5]);
+       c.drawImage(tips,-a*.066,-a*.326,a,a*.829);
+      }
+      if(edge){
+       fan(material.sasa,.25,.8,.6+hand*.33,.45,1.09,.89);
+       fan(material.fern,-.29,.83,.66+hand*.31,-.49,.93,.81);
+      }
+      if(dense||edge)fan(material.fern,.31,.66,.56,.4,.78,.64);
+      c.setTransform(T);c.globalAlpha=before;
+      return;
+     }
      c.save();c.translate(base,heel);c.scale(side,1);c.globalAlpha*=strength;
      function fan(im,offset,scale,length,tilt,power,alpha){
       const span=width*scale;
@@ -1146,6 +1174,8 @@ return Object.freeze({
     }});
    }
   }
+  // 변환 m 뒤에 (a,b,c,d,e,f)를 잇는다
+  function compose(m,a,b,c,d,e,f){return [m[0]*a+m[2]*b,m[1]*a+m[3]*b,m[0]*c+m[2]*d,m[1]*c+m[3]*d,m[0]*e+m[2]*f+m[4],m[1]*e+m[3]*f+m[5]];}
   function sprayAtNode(sc,c,o,w,h,breeze,sway,basin){
    const sheet=sc.assets?.bambooUnderstory;
    if(!sheet?.width||typeof document==='undefined'||o.growthScale<.47||o.a==='bamboo-dry.webp')return;
@@ -1160,8 +1190,19 @@ return Object.freeze({
    const length=Math.min(o.h*h*.75,o.w*w*1.18)*(edge?1:verge?1.06:.87);
    const lag=breeze?Math.sin(breeze.time*3.5+v*8)*breeze.strength*.12:0;
    const light=seed(o.id+98);
+   const turn=-.20+.4*v+facing*(sway*.74+lag),T=typeof c.getTransform==='function'&&typeof c.setTransform==='function'?c.getTransform():null;
+   if(T){
+    // 1.3.227: 옮기기·뒤집기·돌리기를 변환 한 번으로 (위 compose)
+    const before=c.globalAlpha,base=[T.a,T.b,T.c,T.d,T.e,T.f];
+    const put=angle=>{const co=Math.cos(angle),si=Math.sin(angle),q=compose(base,facing*co,si,-facing*si,co,x+level*sway,y-level);c.setTransform(q[0],q[1],q[2],q[3],q[4],q[5]);};
+    c.globalAlpha=before*(season==='winter'?.38:.89)*(edge?.97:.84);
+    put(turn);c.drawImage(bank.tips[light>.80?2:light>.38?1:0],-.066*length,-.326*length,length,.829*length);
+    if(verge&&v>.42){put(turn-.42-lag*.7);c.drawImage(bank.tips[light>.48?1:0],-.046*length,-.228*length,.7*length,.58*length);}
+    c.setTransform(T);c.globalAlpha=before;
+    return;
+   }
    c.save();c.translate(x+level*sway,y-level);c.scale(facing,1);
-   c.rotate(-.20+.4*v+facing*(sway*.74+lag));
+   c.rotate(turn);
    c.globalAlpha*=(season==='winter'?.38:.89)*(edge?.97:.84);
    c.drawImage(bank.tips[light>.80?2:light>.38?1:0],-.066*length,-.326*length,length,.829*length);
    if(verge&&v>.42){
