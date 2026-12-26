@@ -28,8 +28,9 @@ test('ST-AC01c pest arrival chances and the leaf harm of spider mites scale by s
 
 test('ST-AC01d body water use, strong-light use and root absorption scale by species',()=>{
  for(const sp of SPECIES){const t=T.of(sp);
-  // one second with no root water: the body loses .8*keep/60 (night, so no strong-light term)
-  {const {s,p}=game(sp);s.environment.timeOfDay=.0;Object.assign(p,{x:.12,y:.86,B:50,Q:0});const L=s.climate.L;s.climate.L=0;const b=p.B,before=s.ledger.physiology;F.step(s);near(s.ledger.physiology-before,.8*t.keep/60+(L&&0),1e-6);void b;}
+  // one second with no root water: the body loses .8*keep/60 (night, so no strong-light term; mild air, so no heat term —
+  // heat adds use above each species' own upper temperature limit)
+  {const {s,p}=game(sp);s.environment.timeOfDay=.0;Object.assign(p,{x:.12,y:.86,B:50,Q:0});s.climate.T=50;const L=s.climate.L;s.climate.L=0;const b=p.B,before=s.ledger.physiology;F.step(s);near(s.ledger.physiology-before,.8*t.keep/60+(L&&0),1e-6);void b;}
  }
 });
 

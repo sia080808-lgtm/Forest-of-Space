@@ -528,7 +528,12 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  click('[data-action="admin-motion-close"]');
  click('[data-action="admin-motion-play"][data-id="madiWind"]');
  scene.inspector.update(8);
- assert.match(scene.inspector.status(),/친구 온도 65/);
+ {
+  // Madi's breeze cools the guest to that guest's own upper temperature limit
+  const cooled=scene.inspector.state.individuals.find(p=>p.madiCare?.mode==='wind');
+  assert.ok(cooled);
+  assert.ok(scene.inspector.status().includes('친구 온도 '+win.ForestVitals.tempBand(cooled).hi),scene.inspector.status());
+ }
  click('[data-action="admin-motion-close"]');
  const rain=win.ForestAfterRain;
  for(const [id,label] of Object.entries(win.ForestAdmin.RAIN_MOTIONS)){
@@ -1628,8 +1633,9 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  Object.assign(pet,{x:seat.x,y:seat.y,shelter:{...seat,phase:'restingInside',facilityId:home.id},objectTask:{reason:'warm'},damage:5.85});
  assert.equal(F.Shelter.inside(s,pet),true);
  win.__qa.update();
- assert.equal(stat('체감온도').querySelector('b').textContent,'50 · 적정');
- assert.equal(stat('체감온도').querySelector('[role="meter"]').getAttribute('aria-valuenow'),'50');
+ {const t=win.ForestVitals.tempBand(pet); // under a roof in the cold a friend sits at the middle of its own range
+  assert.equal(stat('체감온도').querySelector('b').textContent,((t.lo+t.hi)/2)+' · 적정');}
+ assert.equal(stat('체감온도').querySelector('[role="meter"]').getAttribute('aria-valuenow'),String((win.ForestVitals.tempBand(pet).lo+win.ForestVitals.tempBand(pet).hi)/2));
  assert.equal(win.document.getElementById('weather').textContent,'안개 · 추움');
  const meter='progress[aria-label="잎 상태 · 찢어짐"]';
  assert.equal(win.document.querySelector('#select-card '+meter).value,94.15);

@@ -58,5 +58,5 @@ test('1.3.198 친구 카드의 오른쪽 열 이름표 칸에 네 글자(체감�
  // 좁은 화면에서는 수분·영양 막대를 줄이지 않고 체감온도 줄만 넓힌다.
  a.match(css,/@media\(max-width:350px\)\{\.stats \.stat\.two\{grid-template-columns:2em minmax\(0,1fr\) 56px\}\.stats \.stat\.two\.temperature\{grid-template-columns:3\.6em minmax\(0,1fr\) 56px\}\}/);
  const app=fs.readFileSync(web+'/forest-app.js','utf8');
- a.match(app,/rangeStat\('체감온도',temp\.value,V\.TEMPERATURE_BAND,tempReadout,tempReadout,'temperature'\)/);
+ a.match(app,/rangeStat\('체감온도',temp\.value,V\.tempBand\(p\),tempReadout,tempReadout,'temperature'\)/);
 });

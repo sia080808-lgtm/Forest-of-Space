@@ -12,7 +12,7 @@ const full=(s,p)=>list(s).filter(stone=>stone.by===p.id&&live(s,stone)).length>=
 function fitsWeather(s,p){
  const V=dep('vitals'),band=V.band(p);
  return p.active&&!p.mounted&&!p.sleepHere&&!p.braceHere&&!p.wetRecovery&&!p.leafRecovery&&
-  p.burden<40&&p.damage<10&&p.B>=band.warnLo&&p.B<=band.hi&&p.nutrition>=band.warnLo&&
+  p.burden<40&&p.damage<10&&p.B>=band.warnLo&&p.B<=band.hi&&p.nutrition>=V.band(p,'n').warnLo&&
   !(p.settleUntil>=s.worldTick)&&!p.guideTo&&!V.sleepTime(s,p)&&s.weather.wind<60&&!s.environment?.storm&&
   dep('environment').precipitation(s,'rain')<.35;
 }
@@ -39,7 +39,7 @@ function landing(s,actor,target,planned){
  const spots=[[-dir*.047,0],[dir*.047,0],[0,.033]].map(([dx,dy])=>({x:target.x+dx,y:target.y+dy}));
  if(planned&&Number.isFinite(planned.x)&&S.distance(target,planned)<=.14)spots.unshift(planned);
  const others=s.individuals.filter(p=>p.active&&!p.mounted),V=dep('vitals');
- const share=V.temperature(s,actor).value<V.TEMPERATURE_BAND.lo;
+ const share=V.temperature(s,actor).value<V.tempBand(actor).lo;
  let fallback=null;
  for(const q of spots){
   if(!ground(s,q,obs)||!S.segment(s,target,q,target.id,obs))continue;
@@ -81,7 +81,7 @@ function visit(s,p,specific,extraReach=0){
  if(!list(s).length||!guest(s,p))return false;
  const S=dep('spatial');
  const near=(specific?[specific]:list(s)).filter(stone=>live(s,stone)&&S.distance(p,stone)<=RULE.reach+extraReach);
- if(!near.length||dep('vitals').temperature(s,p).value>=dep('vitals').TEMPERATURE_BAND.lo)return false;
+ if(!near.length||dep('vitals').temperature(s,p).value>=dep('vitals').tempBand(p).lo)return false;
  near.sort((a,b)=>S.distance(p,a)-S.distance(p,b)||a.born-b.born);
  const obs=S.obstacles(s);
  for(const stone of near){
