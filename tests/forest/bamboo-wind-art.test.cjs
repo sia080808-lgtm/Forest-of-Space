@@ -90,3 +90,34 @@ test('grove tufts and leaf sprays fold their transforms: far fewer calls, the sa
  assert(off<inked*.002,`differing ${off} of ${inked}`);
  assert.equal(JSON.stringify(s),saved);
 });
+
+test('zoom leaves individual bamboo wind unchanged across consecutive frames',()=>{
+ const sc=Object.create(Scene.prototype),s=F.create(10000,18);
+ s.settings.reducedMotion=false;s.weather.wind=40;s.weather.wind_dir=.35;
+ const motion=z=>{
+  sc.camera={z};
+  return Array.from({length:12},(_,i)=>{
+   sc.phase=i/30;
+   return sc.bambooSway(sc.bambooBreeze(s),{x:.6,y:-.8});
+  });
+ };
+ const near=motion(1);
+ assert.equal(new Set(near).size,12);
+ for(const z of [.26,.32,.42,.54,.75])assert.deepEqual(motion(z),near);
+ s.settings.reducedMotion=true;
+ assert.equal(sc.bambooBreeze(s),null);
+});
+
+test('distant understory keeps every root and preserves the full detail beside a friend',async t=>{
+ const {sc,draw,s}=await setup(t),rows=B.stems(s);
+ sc.camera.z=.28;
+ const full=draw(rows);
+ sc.clusterFrame={clearOfFriends:()=>false};
+ const near=draw(rows);
+ assert.deepEqual(near.order,full.order);
+ assert.ok(near.data.equals(full.data));
+ sc.clusterFrame.clearOfFriends=()=>true;
+ const far=draw(rows);
+ assert.deepEqual(far.order,full.order);
+ assert(!far.data.equals(full.data));
+});

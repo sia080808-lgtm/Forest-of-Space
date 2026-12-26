@@ -1148,6 +1148,10 @@ return Object.freeze({
    }
    const shoots=Forest.BambooGrove.liveShoots(s);
    const dense=sc.camera?.z>.52&&!sc.regionalLite;
+   // Fade only the overlapping accents. Each tuft keeps its own fern,
+   // side leaves, tips and root. Never thin the culms or touch targets.
+   const fade=sc.clusterFrame?Math.max(0,Math.min(1,(sc.camera.z-.32)/.18)):1;
+   const accents=fade*fade*(3-2*fade);
    for(const o of stems){
     if(!o.a.startsWith('bamboo-')||C.gone.has(o.id)||C.fallen.has(o.id)||C.dry.has(o.id)||
        o.replantShoot!==undefined||o.growthScale<.40||o.a==='bamboo-dry.webp')continue;
@@ -1169,8 +1173,9 @@ return Object.freeze({
     c.drawImage(material.bed,base-width*.73,heel-width*.21,1.46*width,.42*width);
     c.globalAlpha=bedAlpha;
     // 1.3.201: 가만한 식생 (멀리서 볼 때 배경 버퍼에 들어간다)
-    layers.push({at:y+.006,still:true,paintOnly:true,cluster:sc.clusterFrame?.clearOfFriends(x,y)&&'f'+id+','+x+','+y,sway,
-     box:[x-width*.85/w,y-width*1.1*high/h,x+width*.85/w,y+.03],tileBox:sc.clusterFrame&&[x-width*1.32/w,y-width*1.28/h,x+width*1.32/w,y+width*.5/h],paintMeadow:(ink=c,root)=>{
+    const independent=sc.clusterFrame?.clearOfFriends(x,y),detail=independent?accents:1;
+    layers.push({at:y+.006,still:true,paintOnly:true,cluster:independent,
+     box:[x-width*.85/w,y-width*1.1*high/h,x+width*.85/w,y+.03],paintMeadow:(ink=c,root)=>{
      const c=ink;
      // 1.3.227: 잎 한 장마다 저장·옮기기·기울이기·돌리기·되돌리기를 따로 불렀다(한 포기에 약 50번, 대숲이 다른 땅의
      // 두세 배 무거운 까닭). 같은 변환을 직접 곱해 잎 한 장을 변환 한 번과 그리기 한 번으로 끝낸다. 그림은 같다.
@@ -1185,7 +1190,7 @@ return Object.freeze({
       };
       fan(material.fern,.02,.97,.79,.1-hash*.6,.65,.95);
       fan(hash<.55?material.sasa:material.sedge,.09,.76,.68+.51*hash,.32-hand*.48,1,.94);
-      fan(material.low,-.17,.68,.63,hand*.42-.31,.43,.94);
+      if(detail)fan(material.low,-.17,.68,.63,hand*.42-.31,.43,.94*detail);
       if(!winter&&hand>.32){
        const tips=material.tips[hash>.52?2:1],a=width*(.63+hash*.43),r=-.40-hand*.49+sway*side,co=Math.cos(r),si=Math.sin(r);
        const q=compose(m,co,si,-si,co,.12*width,-.12*width*high);
@@ -1193,10 +1198,10 @@ return Object.freeze({
        c.drawImage(tips,-a*.066,-a*.326,a,a*.829);
       }
       if(edge){
-       fan(material.sasa,.25,.8,.6+hand*.33,.45,1.09,.89);
+       if(detail)fan(material.sasa,.25,.8,.6+hand*.33,.45,1.09,.89*detail);
        fan(material.fern,-.29,.83,.66+hand*.31,-.49,.93,.81);
       }
-      if(dense||edge)fan(material.fern,.31,.66,.56,.4,.78,.64);
+      if(detail&&(dense||edge))fan(material.fern,.31,.66,.56,.4,.78,.64*detail);
       if(!root)c.setTransform(T);
       c.globalAlpha=before;
       return;
@@ -1457,7 +1462,7 @@ return Object.freeze({
   }
   // The canopy and the ground sample the same travelling wind front. Each
   // fan responds at a slightly different rate. Only the tip moves far.
-  function fernMotion(p,phase,wind,bearing,rain,detail){
+  function fernMotion(p,phase,wind,bearing,rain){
    const wave=globalThis.ForestTreeWind?.windPhase;
    if(!wave||wind<=2)return {lean:0,tip:0};
    const {direction,t}=wave(phase,bearing,p.x*360,p.y*576);
@@ -1466,9 +1471,9 @@ return Object.freeze({
    const amplitude=(.84+.28*(p.key*11%17)/16)*(.72+.28*p.size/120);
    const swell=Math.sin((t-.23-lag)*Math.PI*.5);
    const flow=.5+.78*swell+.22*Math.sin(3.14*t-lag);
-   const breeze=detail?Math.sin(t*(2.6+lag)+p.key)*.15:0;
+   const breeze=Math.sin(t*(2.6+lag)+p.key)*.15;
    const lean=direction*scale*amplitude*(flow+breeze)*.245;
-   return {lean,tip:detail?lean*.73+direction*scale*.08*Math.sin((t-lag)*4.6+p.key):lean};
+   return {lean,tip:lean*.73+direction*scale*.08*Math.sin((t-lag)*4.6+p.key)};
   }
   // Low ground cover follows the two bends leading to the water. Keep the
   // route from the stone shelter and the ford open between the spurs.
@@ -1614,13 +1619,12 @@ return Object.freeze({
    const roots=Forest.SouthFerns.active(s,sc.preview,sc.facilityPreview,sc.restorePreview);
    if(!roots.length)return;
    const cover=coverFor(sc,s,roots);
-   const detail=!sc.regionalLite&&!sc.camera?.overview&&(sc.camera?.z??1)>.54;
    const wind=s.settings?.reducedMotion||sc.editing?0:s.weather.wind;
    const rain=Forest.Environment.precipitation(s,'rain');
    const phase=sc.phase||0,mix=ease(cal.blend??1);
-   // 1.3.218: 멀리서 볼 때(전체 보기, 배율 .54 이하)만 포기를 구워 쓴다. 가까이서는 그림이 커서 굽지 않는다.
+   // A single sprite can only represent a still tuft. Wind bends each leaf independently.
    let farK=0,baking=false;
-   if(!detail&&!sc.editing&&sc.fernBake!==false&&(sc.camera?.overview||(sc.camera?.z??1)<=.54)&&typeof c.getTransform==='function'){
+   if(wind<=2&&!sc.editing&&sc.fernBake!==false&&(sc.camera?.overview||(sc.camera?.z??1)<=.54)&&typeof c.getTransform==='function'){
     const T=c.getTransform(),k=Math.hypot(T.a,T.b);            // 정원 화소 하나가 화면 화소 몇 개인가
     if(k>0&&k<=1.25)farK=Math.ceil(k*1.5*8)/8;               // 두 번 옮겨 그려도 흐려지지 않게 한 배 반으로 굽는다
    }
@@ -1629,6 +1633,14 @@ return Object.freeze({
     const ink=fernInk(sc.assets,season),winter=season==='winter';
     // 1.3.201: 멀리서 볼 때는 고사리를 세 묶음으로 나눠 배경 버퍼에 그린다 (far-cache.js의 조각 1~3)
     const far=sc.farFrame,third=Math.max(1,Math.ceil(cover.length/3));let index=0;
+    // The pan pass never switches contexts between fern slices. Keep the
+    // parent transform once, but preserve each capture's exact foot matrix.
+    const parent=farK&&far?.pan?c.getTransform():null,alpha=c.globalAlpha;
+    // The live path composes each original leaf transform from a single
+    // world matrix. Only the arithmetic is shared, never a wind sample.
+    const world=wind>2&&!far&&c.getTransform&&c.setTransform?c.getTransform():null;
+    let shifted=false;
+    const reset=()=>{if(shifted){c.setTransform(parent);c.globalAlpha=alpha;shifted=false;}};
     for(const p of cover){
      if(far&&index%third===0)far.split(1+index/third);
      index++;
@@ -1642,25 +1654,49 @@ return Object.freeze({
      const scale=form===5?1:.64+.31*crest+.16*verge;
      const d=size*(.31+.69*ease(growth))*scale;
      const height=Math.min(p.front?.61:1,p.edge?.height??1)*(winter?.49:1)*(.72+.28*north)*(low?.74:1)*(.86+.24*(key%7)/6);
-     const {lean,tip}=fernMotion(p,phase,wind,s.weather.wind_dir||0,rain,detail);
+     const {lean,tip}=fernMotion(p,phase,wind,s.weather.wind_dir||0,rain);
      const bend=height*(1-.17*rain-Math.min(.12,.27*Math.abs(lean)));
      const strength=opacity*(p.weight??1)*(winter?.49:1)*(.47+.53*north)*(low?.82:1);
      const width=d*Math.min(p.front?.89:1,p.edge?.width??1);
-     // 1.3.218: 한 포기를 그리는 일. 가까이서는 화면에 바로, 멀리서는 포기마다 한 장으로 구워 둔 그림에 그린다(아래).
+     const rootX=world&&world.e+world.a*(x*w)+world.c*(y*h);
+     const rootY=world&&world.f+world.b*(x*w)+world.d*(y*h);
+     const placeRoot=()=>c.setTransform(world.a*side,world.b*side,world.c,world.d,rootX,rootY);
      const plant=(c,lean,tip,bend,strength)=>{
-     stamp(c,ink.shadow,0,2,d*(1.1+.36*mature),(.10+.07*mature)*strength,0,.23);
-     stamp(c,ink.soil,0,0,d*1.32,.09*strength,0,.40);
-     c.globalAlpha*=strength;
+     if(world){
+      placeRoot();
+      // Shadow and soil are square washes, aligned with the root.
+      const wash=(image,y,span,opacity,sy)=>{
+       if(opacity<.004)return;
+       c.globalAlpha=alpha*clamp(opacity);
+       const high=span*image.height/image.width*sy;
+       c.drawImage(image,-span/2,y-high/2,span,high);
+      };
+      wash(ink.shadow,2,d*(1.1+.36*mature),(.10+.07*mature)*strength,.23);
+      wash(ink.soil,0,d*1.32,.09*strength,.40);
+     }else{
+      stamp(c,ink.shadow,0,2,d*(1.1+.36*mature),(.10+.07*mature)*strength,0,.23);
+      stamp(c,ink.soil,0,0,d*1.32,.09*strength,0,.40);
+      c.globalAlpha*=strength;
+     }
      // Pin the foot of each original 320 px cell to y=0. Curl, fronds and
      // foreground leaf cover share a pivot, never the sprite centre.
      function fan(im,dx,k,stretch,a,slant,shear,anchor=.868){
       if(a<.003)return;
-      c.save();c.globalAlpha*=a;c.translate(dx*width,0);
-      c.transform(1,0,-side*(shear+(p.edge?.lean||0)),bend,0,0);c.rotate(slant);
+      const skew=-side*(shear+(p.edge?.lean||0));
+      if(world){
+       const u=world.a*side,v=world.b*side;
+       const r=u*skew+world.c*bend,t=v*skew+world.d*bend;
+       const co=Math.cos(slant),si=Math.sin(slant);
+       c.globalAlpha=alpha*strength*a;
+       c.setTransform(u*co+r*si,v*co+t*si,r*co-u*si,t*co-v*si,rootX+u*dx*width,rootY+v*dx*width);
+      }else{
+       c.save();c.globalAlpha*=a;c.translate(dx*width,0);
+       c.transform(1,0,skew,bend,0,0);c.rotate(slant);
+      }
       const span=width*k;
       if(!baking)capture?.(p,im,c,c.globalAlpha,-span*.5,-anchor*span*stretch,span,span*stretch);
       c.drawImage(im,-span*.5,-anchor*span*stretch,span,span*stretch);
-      c.restore();
+      if(!world)c.restore();
      }
      if(p.shore){
       if(p.rush){
@@ -1696,6 +1732,7 @@ return Object.freeze({
      fan(form===3?ink.low:ink.broad,.14,.84,open*.87,mature*.88,.39-tilt,tip,form===3?.854:.868);
      if(form===0&&key%2)fan(ink.gold,.19,.64,.8,mature*.64,.26-tilt,tip);
      if(!winter&&(key===14||key===15||key===49||key===52||key===51)){
+      if(world){placeRoot();c.globalAlpha=alpha*strength;}
       const petal=season==='autumn'?'maple':'bloom';
       const flower=sc.assets['prop_'+petal+'-'+(1+key%2)];
       stamp(c,flower,-.21*d,-.04*d,(.16+.042*(key%4))*d,mature*.73,tilt);
@@ -1703,20 +1740,28 @@ return Object.freeze({
      }
      if(form===1&&key%3!==0&&season==='spring')fan(ink.curl,-.12,.34+.035*(key%5),.91,mature*.57,tilt-.34,tip,.91);
      };
-     c.save();
+     if(world){plant(c,lean,tip,bend,strength);continue;}
      const flex=1-.17*rain-Math.min(.12,.27*Math.abs(lean));
      const sprite=farK?fernSprite(season+'|'+key+'|'+side+'|'+size+'|'+Math.round(growth*24)+'|'+Math.round(x*999)+'|'+Math.round(y*999)+'|'+(p.front?1:0)+'|'+Math.round(strength/opacity*200)+'|'+(p.edge?Math.round((p.edge.height??1)*50)+'/'+Math.round((p.edge.width??1)*50)+'/'+Math.round((p.edge.lean||0)*99):''),size,farK,o=>{baking=true;try{plant(o,0,0,height,strength/opacity);}finally{baking=false;}}):null;
+     if(!sprite||!parent){reset();c.save();}
      if(sprite){
       const {im:baked,k}=sprite;
-      // 바람과 비는 구운 그림을 밑동에서 통째로 기울이고 눕혀 흉내 낸다(멀리서는 잎마다 따로 흔들지 않았다: tip===lean)
+      // 정지한 포기도 비가 내리면 높이를 낮춘다.
       // 겹친 잎의 짙기는 구울 때 정해 둔다(포기의 짙기). 계절이 섞이는 동안의 비율만 그릴 때 곱한다
-      c.globalAlpha*=clamp(opacity);c.transform(side,0,-lean*.8,flex,x*w,y*h);
+      if(parent){
+       const {a,b,c:cx,d,e,f}=parent;
+       c.globalAlpha=alpha*clamp(opacity);
+       c.setTransform(a*side,b*side,cx*flex-a*lean*.8,d*flex-b*lean*.8,e+a*x*w+cx*y*h,f+b*x*w+d*y*h);
+       shifted=true;
+      }else{c.globalAlpha*=clamp(opacity);c.transform(side,0,-lean*.8,flex,x*w,y*h);}
       const bx=-size*FERN_BOX[0],by=-size*FERN_BOX[1],bw=baked.width/k,bh=baked.height/k;
       capture?.(p,baked,c,c.globalAlpha,bx,by,bw,bh);        // 친구 발치에 덧그릴 잎도 같은 그림에서
       c.drawImage(baked,bx,by,bw,bh);
      }else{c.transform(side,0,0,1,x*w,y*h);plant(c,lean,tip,bend,strength);}
-     c.restore();
+     if(!shifted)c.restore();
     }
+    if(world){c.setTransform(world);c.globalAlpha=alpha;}
+    reset();
    }
    if(mix<1)paint(cal.prev,1-mix);
    paint(cal.id,mix);

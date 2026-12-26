@@ -575,11 +575,12 @@ test('앱이 숲을 맡는 동안 계산을 멈추고 권한을 넘겨받은 뒤
  w.api.show(false);a.equal(w.running(),false);
 });
 
-test('가만히 둔 숲은 그리는 횟수만 줄이고 터치·절전 설정에는 즉시 반응한다',()=>{
+test('친구가 멈춰도 바탕화면 전체의 갱신 간격을 유지하고 절전 모드만 감속한다',()=>{
  const w=boot('',{view:JSON.stringify({mode:'spot',cx:.5,cy:.5,span:.7})});
- w.glide(12500);a.equal(w.api.scene.frameGap,49);
+ a.equal(w.api.scene.liveWallpaper,true);
+ w.glide(12500);a.equal(w.api.scene.frameGap,33);
  w.api.tap(190,450);a.equal(w.api.scene.frameGap,33);
- w.glide(13000);a.equal(w.api.scene.frameGap,49);
+ w.glide(13000);a.equal(w.api.scene.frameGap,33);
  w.api.pinch(1.2);a.equal(w.api.scene.frameGap,33);
  w.api.show(true,true);w.api.tap(190,450);a.equal(w.api.scene.frameGap,66);
 });

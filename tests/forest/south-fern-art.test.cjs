@@ -79,12 +79,12 @@ test('winter, summer and a growing replacement all have distinct ink, with conti
 });
 
 // 1.3.218: 멀리서 볼 때는 한 포기를 그림 한 장으로 구워 쓴다. 화면은 거의 같고 그리기 호출이 크게 준다.
-test('far-view ferns are baked one sprite per plant: far fewer calls, nearly the same picture, the save untouched',async()=>{
+test('only still far-view ferns use a cached sprite, wind keeps every leaf live',async()=>{
  const {s,sc}=await setup(),save=JSON.stringify(s);
  const draw=(opt)=>{
   const c=createCanvas(520,260).getContext('2d');let calls=0;
   c.fillStyle='#e9efd8';c.fillRect(0,0,520,260);
-  for(const k of ['drawImage','save','restore','translate','rotate','transform','scale']){const f=c[k].bind(c);c[k]=(...a)=>{calls++;return f(...a);};}
+  for(const k of ['drawImage','save','restore','translate','rotate','transform','setTransform','scale']){const f=c[k].bind(c);c[k]=(...a)=>{calls++;return f(...a);};}
   c.scale(.6,.6);c.translate(190,-560);
   const before=c.getTransform();
   art.ferns({...sc,camera:{z:.3,overview:true},...opt},c,360,576,s,summer,bounds);
@@ -95,6 +95,22 @@ test('far-view ferns are baked one sprite per plant: far fewer calls, nearly the
  for(const wind of [0,53]){
   s.weather.wind=wind;
   const live=draw({fernBake:false}),first=draw({}),again=draw({});
+  if(wind){
+   assert.equal(again.calls,live.calls);
+   const full=draw({camera:{z:1}});
+   assert.deepEqual(again.data,full.data);
+   for(const phase of [sc.phase,sc.phase+1/30,sc.phase+2/30]){
+    const reference=draw({phase,farFrame:{split(){}}});
+    const actual=draw({phase,regionalLite:true});
+    assert(differ(actual.data,reference.data).soft<.001);
+    assert(actual.calls<reference.calls*.6);
+    if(phase!==sc.phase)assert.notDeepEqual(actual.data,again.data);
+   }
+   continue;
+  }
+  const pan=draw({farFrame:{pan:true,split(){}}});
+  assert(pan.calls<again.calls);
+  assert(differ(pan.data,again.data).soft<.001);
   assert(again.calls<live.calls*.4,`baked ${again.calls} / live ${live.calls}`);
   assert.equal(first.calls,again.calls);assert(Buffer.from(first.data.buffer).equals(Buffer.from(again.data.buffer)),'a reused sprite paints the same picture');
   const blank=draw({assets:{}}),inked=differ(live.data,blank.data),off=differ(live.data,again.data);
