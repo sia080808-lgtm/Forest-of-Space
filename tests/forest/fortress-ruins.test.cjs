@@ -236,8 +236,9 @@ test('a nearby thirsty friend walks to a basin and drinking draws from its store
   if(p.motion?.rainSip==='drink')drank+=p.motion.water;
  }
  assert.ok(drank>0);
- assert.ok(pool.water<pool.capacity-drank);
+ assert.ok(pool.water<pool.capacity);   // 마신 만큼 줄지만 땅속 물이 조금씩 스며 정확히 그만큼은 아니다(합계는 아래 원장으로 본다)
  assert.equal(Math.abs(debited()-initial)<1e-6,true);
- assert.notEqual(p.stroll?.puddle,pool.id);
+ // 1.3.222: 물량이 세 배가 되어 이 웅덩이는 32틱 안에 바닥나지 않는다(예전에는 비워서 다음 웅덩이로 옮겼다).
+ assert.ok(pool.water>0);
  F.valid(s);
 });

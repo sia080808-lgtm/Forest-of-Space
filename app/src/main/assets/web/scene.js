@@ -5316,7 +5316,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const picked=draft?.id===saved.id,p=picked?draft:saved,b=Forest.MeadowPuddles.footprint(p,1.18);
    if(!overlapsView(view,b.x0,b.y0,b.x1,b.y1))continue;
    const art=this.meadowPuddleArt(p.seed),x=p.x*w,y=p.y*h,rx=p.rx*w,ry=p.ry*h;
-   const ice=Math.min(1,winter*Forest.World.iceDepth(s,p));
+   const ice=Forest.MeadowPuddles.frozen(s,p)?Math.min(1,winter*Forest.World.iceDepth(s,p)):0;   // 1.3.222: 바람들판 웅덩이는 얼지 않는다
    const liquid=meadowLiquidShape(saved),{amount,spread}=liquid;
    const draw=(image,sx=1,sy=sx)=>c.drawImage(image,x-rx*sx,y-ry*sy,rx*2*sx,ry*2*sy);
    const opacity=c.globalAlpha*(picked?.80:1);

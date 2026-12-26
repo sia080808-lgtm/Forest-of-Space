@@ -45,7 +45,7 @@ test('friends deep in the meadow walk to nearby-region water and food before ret
   advance(thirsty,1);
   if(drink.motion.rainSip==='drink')drank+=drink.motion.water;
  }
- assert.ok(drank>0&&pool.water<=pool.capacity-drank+1e-8);
+ assert.ok(drank>0&&pool.water<pool.capacity);   // 1.3.222: 땅속 물이 스며 정확히 마신 만큼 줄지는 않는다
  assert.ok(drink.B>22);
  const hungry=lowerMeadow(52,16),eat=hungry.individuals[0],mound=soilForLowerMeadow(hungry);
  assert.ok(F.dist(eat,mound)>.90);

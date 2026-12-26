@@ -104,7 +104,7 @@ test('a starter handles its ordinary needs, explores the meadow on foot and walk
   const before=p.stroll?.windMeadow,point={x:p.x,y:p.y};
   F.step(s);
   const now=p.stroll?.windMeadow;
-  if(p.objectTask?.reason==='water')drank=true;
+  if(p.objectTask?.reason==='water'||p.motion?.rainSip==='drink')drank=true;   // 1.3.222: 땅속 물이 스민 들판 웅덩이에서 마셔도 된다
   if(now||before)a.ok(Space.distance(p,point)<.10,'the friend walks between consecutive ticks');
   if(now&&p.y!==point.y&&W.inStream(s,p)&&W.streamStep(s,p)){
    a.ok(Space.distance(p,stone)<.20);
@@ -141,7 +141,7 @@ test('a starter handles its ordinary needs, explores the meadow on foot and walk
  A.run(F,thirsty,'stats','all','thirsty');
  F.step(thirsty);
  a.equal(thirsty.individuals[0].stroll?.windMeadow,undefined);
- a.ok(thirsty.individuals[0].objectTask?.reason==='water'||thirsty.individuals[0].stroll?.lake==='drink');
+ a.ok(thirsty.individuals[0].objectTask?.reason==='water'||thirsty.individuals[0].stroll?.lake==='drink'||thirsty.individuals[0].stroll?.puddle);   // 1.3.222: 물이 스민 웅덩이도 마실 곳이다
  F.valid(thirsty);
 
 
