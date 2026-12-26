@@ -1994,12 +1994,14 @@ class ForestScene {
   c.restore();}
  get leafShapes(){return ForestScene.LEAVES??=[[[594,713],[626,710],[669,704],[706,711],[738,731],[764,742],[755,763],[708,780],[662,774],[632,757],[610,731]],[[746,695],[778,677],[806,678],[835,688],[852,703],[867,704],[848,725],[811,742],[786,739],[765,725]],[[782,773],[826,750],[864,732],[900,734],[934,744],[955,738],[947,754],[919,780],[882,803],[845,806],[817,794]],[[565,820],[598,792],[631,790],[657,788],[679,782],[669,808],[653,828],[621,838],[591,834]],[[692,799],[730,786],[766,785],[796,803],[825,823],[840,829],[815,846],[775,863],[745,858],[717,841]]];}
  // v2.24 sectors: loose leaves (one each, no compost) and piles (5~12 raw leaves + compost) on the ground.
- drawFallenLeaf(x,y,rot,size,idx,alpha=1){const cal=this.cal(),sp=this.springAmt(cal);if(sp>0){const im=idx%3?null:this.assets[idx%2?'prop_cherry-1':'prop_cherry-2'];if(im){const c=this.ctx,k=size*.36/Math.max(im.width,im.height);c.save();c.globalAlpha*=alpha*sp;c.translate(x,y);c.scale(1,.7);c.rotate(rot);c.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);c.restore();}if(sp>=1)return;alpha*=1-sp;}const c=this.ctx,shapes=this.leafShapes,si=idx%shapes.length,pts=shapes[si],cx=pts.reduce((v,q)=>v+q[0],0)/pts.length,cy=pts.reduce((v,q)=>v+q[1],0)/pts.length;
+ drawFallenLeaf(x,y,rot,size,idx,alpha=1){const cal=this.cal(),sp=this.springAmt(cal);if(sp>0){const im=idx%3?null:this.assets[idx%2?'prop_cherry-1':'prop_cherry-2'];if(im){const c=this.ctx,k=size*.36/Math.max(im.width,im.height);const pc=Math.cos(rot),ps=Math.sin(rot);c.save();c.globalAlpha*=alpha*sp;c.transform(pc,.7*ps,-ps,.7*pc,x,y);c.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);c.restore();}if(sp>=1)return;alpha*=1-sp;}const c=this.ctx,shapes=this.leafShapes,si=idx%shapes.length,mid=ForestScene.LEAF_MID??=shapes.map(pts=>[pts.reduce((v,q)=>v+q[0],0)/pts.length,pts.reduce((v,q)=>v+q[1],0)/pts.length]),cx=mid[si][0],cy=mid[si][1];
   // 1.1.6: every fallen leaf used to run a blur filter for its shadow plus a clipped texture draw each frame (in the browser
   // that was over half a frame with a few dozen leaves). Each leaf shape is now baked once into a small sprite (texture,
   // blurred shadow, winter/autumn tint) at the screen's resolution and drawn with the same transform.
   const sp2=this.bakeLeaf(si,this.leafQ(c,size/512),{dy:1.75,sa:.16,...this.litterTint(cal,idx)});
-  c.save();c.globalAlpha*=alpha;c.translate(x,y);c.scale(1,.62);c.rotate(rot);c.scale(size/512,size/512);c.translate(-cx,-cy);c.drawImage(sp2.cv,sp2.x0,sp2.y0,sp2.w,sp2.h);c.restore();}
+  // 1.3.221: 옮기기·눕히기·돌리기·줄이기를 변환 한 번으로 합친다(잎 한 장에 호출 여덟 번 → 네 번, 같은 그림)
+  const k=size/512,ca=Math.cos(rot)*k,sa=Math.sin(rot)*k,ta=ca,tb=.62*sa,tc=-sa,td=.62*ca;
+  c.save();c.globalAlpha*=alpha;c.transform(ta,tb,tc,td,x-ta*cx-tc*cy,y-tb*cx-td*cy);c.drawImage(sp2.cv,sp2.x0,sp2.y0,sp2.w,sp2.h);c.restore();}
  // 1.1.6: a leaf shape baked once into a sprite in leaf (512) space at scale q: optional blurred shadow, the terrain
  // texture clipped to the shape (with a one-time filter), winter white and autumn tint. Drawn later with the leaf's transform.
  // 1.1.6: one terrain tile with the damp filter baked in, per source image, tile and wetness step (1/20); null when dry
@@ -2560,7 +2562,7 @@ class ForestScene {
   this.springSeason(c,s,x+4,y+5,phase);c.restore();}
  // 0.8.1: winter ice over the water (a pale paper-white sheet with fine ink cracks); autumn: a few maple/ginkgo leaves float
  springSeason(c,s,x,y,phase){const cal=this.cal();if(!cal||!(s.spring?.water>=Forest.Objects.SPRING_USE.drinkRate/60))return;const A=this.assets,amt=se=>cal.id===se?cal.blend:cal.prev===se?1-cal.blend:0,ice=amt('winter'),fall=amt('autumn'),lvl=Math.max(.15,Math.min(1,s.spring.water/(s.spring.capacity||60)));
-  if(ice>0){c.save();c.globalAlpha*=ice;ForestSurfaces.basin(c,x,y,1);c.clip();ForestSurfaces.basin(c,x,y,lvl);c.clip();const g=c.createLinearGradient(x-30,y-14,x+20,y+16);g.addColorStop(0,'rgba(248,248,244,.78)');g.addColorStop(1,'rgba(214,222,224,.62)');c.fillStyle=g;c.fillRect(x-42,y-20,84,42);c.strokeStyle='rgba(96,104,108,.4)';c.lineWidth=.6;for(const [a,b,d,e] of [[-18,-4,2,3],[2,3,14,-6],[2,3,6,12],[-8,6,-20,9]]){c.beginPath();c.moveTo(x+a,y+b);c.lineTo(x+d,y+e);c.stroke();}c.restore();}
+  if(ice>0){c.save();c.globalAlpha*=ice;ForestSurfaces.basinClip(c,x,y,1);ForestSurfaces.basinClip(c,x,y,lvl);const g=c.createLinearGradient(x-30,y-14,x+20,y+16);g.addColorStop(0,'rgba(248,248,244,.78)');g.addColorStop(1,'rgba(214,222,224,.62)');c.fillStyle=g;c.fillRect(x-42,y-20,84,42);c.strokeStyle='rgba(96,104,108,.4)';c.lineWidth=.6;for(const [a,b,d,e] of [[-18,-4,2,3],[2,3,14,-6],[2,3,6,12],[-8,6,-20,9]]){c.beginPath();c.moveTo(x+a,y+b);c.lineTo(x+d,y+e);c.stroke();}c.restore();}
   if(fall>0){c.save();c.globalAlpha*=fall;const t=s.settings.reducedMotion?0:phase;for(const [i,dx,dy] of [[0,-16,0],[1,8,-4],[2,18,6]]){const im=A['prop_'+['maple-1','ginkgo-1','maple-2'][i]];if(!im)continue;const k=11/Math.max(im.width,im.height);c.save();c.translate(x+dx+Math.sin(t*.3+i)*2,y+dy);c.scale(1,.55);c.rotate(i*2.1+Math.sin(t*.2+i)*.3);c.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);c.restore();}c.restore();}}
 
  drinkContact(p){
@@ -3416,8 +3418,8 @@ class ForestScene {
    if(spring){
     const transform=c.getTransform();
     c.translate(spring.cx,spring.cy);c.scale(spring.flip?-spring.g:spring.g,spring.g);
-    ForestSurfaces.basin(c,0,0,1);c.clip();
-    if(spring.level<1){ForestSurfaces.basin(c,0,0,spring.level);c.clip();}
+    ForestSurfaces.basinClip(c,0,0,1);
+    if(spring.level<1)ForestSurfaces.basinClip(c,0,0,spring.level);
     c.setTransform(transform);
    }else if(shape){
     c.save();c.translate(pool.point.x*w,pool.point.y*h);c.scale(shape.wide,shape.high);
@@ -4813,9 +4815,14 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  }
  clipLakeLand(c,s,w,h,b=Forest.World.bounds(s)){
   if(!Forest.World.areaOpen(s,'lakeshore'))return;
-  c.beginPath();c.rect(b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
-  this.lakeOutline().forEach((q,i)=>i?c.lineTo(q.x*w,q.y*h):c.moveTo(q.x*w,q.y*h));
-  c.closePath();c.clip('evenodd');
+  // 1.3.221: 호수 둘레(96점)는 늘 같은 모양이다. 한 번 만들어 두고 오려 낼 때 그대로 쓴다.
+  const trace=g=>{g.rect(b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);this.lakeOutline().forEach((q,i)=>i?g.lineTo(q.x*w,q.y*h):g.moveTo(q.x*w,q.y*h));g.closePath();};
+  const Path=globalThis.ForestSurfaces?.pathType?.();
+  if(!Path){c.beginPath();trace(c);c.clip('evenodd');return;}
+  const key=b.x0+'|'+b.y0+'|'+b.x1+'|'+b.y1+'|'+w+'|'+h,memo=this.lakeLandClip;
+  let path=memo?.key===key&&memo.edge===this.lakeOutline()?memo.path:null;
+  if(!path){path=new Path();trace(path);this.lakeLandClip={key,edge:this.lakeOutline(),path};}
+  c.clip(path,'evenodd');
  }
  /* 1.3.103 (user: "물에 비친 나무 그림자 하나도 안 맞음. 이렇게 할거면 걍 지우는 게 나음"): 호수에 비치던
     수양버들 그림자를 없앴다. 물 안쪽으로 잘라 내려고 호수 가운데 쪽으로 밀어 둔 그림이라 나무 밑동과 어긋날
