@@ -160,6 +160,18 @@ function petPortrait(p){
  }else hit.pet=p;
  return hit.url||base;
 }
+// 1.3.231 (사용자: "색을 가진 케릭터를 눌렀을 때 … 기본 케릭터 이미지로 떳다가 해당케릭터로 변하는 잡버그"): 모색 초상을 카드가
+// 처음 열릴 때에야 그리기 시작해서, 그동안 종 기본 초상이 먼저 보였다. 함께 사는 친구의 초상은 숲이 열린 뒤 한가할 때
+// 하나씩 미리 그려 둔다(1.5초에 한 친구. 이미 그린 친구는 열쇠만 견주고 지나간다).
+const portraitWarm=new Map();
+setInterval(()=>{
+ try{
+  if(document.hidden||!scene?.ready||!state?.started||portraitQueue.length)return;
+  // 기본 빛깔 친구는 종 초상을 그대로 써서 기록이 남지 않는다. 본 친구는 따로 적어 두어 같은 친구에서 멈추지 않게 한다.
+  const p=state.individuals.find(q=>q.active&&!q.sprout&&q.coat&&portraitWarm.get(q.id)!==portraitKey(q));
+  if(p){portraitWarm.set(p.id,portraitKey(p));petPortrait(p);}
+ }catch{}
+},1500);
 const petPortraitAttrs=p=>'src="'+petPortrait(p)+'" data-portrait-id="'+escape(p.id)+'"';
 function friendPortraitHtml(p){
  return '<span class="friend-portrait"><img data-friend-species="'+escape(p.species)+'" '+petPortraitAttrs(p)+(p.visualStage<2?' data-young':'')+' alt=""></span>';

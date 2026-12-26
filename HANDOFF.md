@@ -1,3 +1,10 @@
+# 2026-12-27 · FOREST-CARD-PORTRAIT-ADMIN-MADI · 카드 초상이 기본 그림으로 먼저 뜨던 것, 관리자가 기다리던 종을 못 만들던 것 · Claude · claude/card-and-admin-fix
+
+- 사용자: **"색을 가진 케릭터를 눌렀을 때 밑에서 뜨는 케릭터 카드가 기본 케릭터 이미지로 떳다가 해당케릭터로 변하는 잡버그"**, **"관리자모드에서 마디 개체생성할 때 케릭터 맞이할 조건 맞추라고 하면서 생성 안댐"**. 기준 main f11bb05d(v1.3.230). 버전은 올리지 않았다(주석의 1.3.231은 예정 번호). PR·병합·릴리스 없음.
+- 카드 초상(`forest-app.js`): 모색 초상을 카드가 처음 열릴 때에야 그리기 시작해 그동안 종 기본 초상이 보였다. 숲이 열린 뒤 함께 사는 친구의 초상을 1.5초에 하나씩 미리 그린다(`portraitWarm`). 실제 앱(친구 10명 숲)에서 카드를 한 번도 열지 않고 초상 10장이 만들어지는 것을 확인(전에는 0장). **막 태어났거나 방금 색이 바뀐 친구를 1.5초 안에 누르면 여전히 기본 그림이 잠깐 보일 수 있다.**
+- 관리자 개체 생성(`engine.js` `createSpecimen`): 그 종을 기다리는 중이면 '먼저 이 종의 기다림을 마쳐 주세요.'로 막았다. 이제 만들면 그 기다림을 끝낸다(`Rec.cancelWaiting`). 다른 종의 기다림과 숲 입구의 손님은 그대로. **사용자가 본 문구를 정확히 받지 못해, 막힌 까닭이 이것이라는 것은 코드에서 본 추정이다** — 다른 문구였다면 원인이 따로 있다.
+- 검증(최소): 새 검사 `tests/forest/admin-specimen-waiting.test.cjs` 2개와 유전 검사 통과(26개), UI 검사 통과. 전체 `npm test`는 돌리지 않았다. 기기 미검증.
+
 # 2026-12-26 17:34 KST · v1.3.229 / 415 · FOREST-VEGETATION-CLUSTERS · Codex
 
 - [PR #468](https://github.com/sia080808-lgtm/Forest-of-Space/pull/468) · `codex/forest-clusters` · 기능 커밋 `4516ca1fc451e20dafdea1bef236544e1eb04b30`. 검사 중 Claude의 시작 속도 개선 [PR #467](https://github.com/sia080808-lgtm/Forest-of-Space/pull/467)이 v1.3.228로 병합됨. 새 main `9f6efb7b3d5122984a879f2e964237e752d5c91e` 기반으로 두 변경을 통합하고 1.3.229 / 415로 조정.
