@@ -342,7 +342,8 @@ function drain(s){
   let near=null,best=Infinity;
   for(const b of bedList){const d=Math.hypot(b.x-p.x,(b.y-p.y)*1.6);if(d<best){best=d;near=b;}}
   p.U-=n;
-  if(near)near.U+=n;else o.ledger.soil=(o.ledger.soil||0)+n;
+  // 억새 거름은 먼 숲의 낙엽 자리로 옮겨 가지 않고 그 자리 흙으로 스민다(숲의 한도 밖에서 생긴 거름이다).
+  if(near&&p.kind!==SILVER.kind)near.U+=n;else o.ledger.soil=(o.ledger.soil||0)+n;
  }
 }
 const inUse=(s,id)=>s.individuals.some(q=>q.objectTask?.object===id||q.carriedLeaf?.pile===id||q.bundleTrip?.source===id);
