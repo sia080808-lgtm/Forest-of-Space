@@ -1829,7 +1829,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.match(win.document.querySelector('[data-bag-count]').textContent,/0종 · 0개/);
  click('#page [data-action="bag-back"]');
  assert.equal(win.document.querySelector('#page [data-action="pet-lock"]').dataset.id,adult.id);
- click('#page [data-action="bag-open"]');
+ click('[data-tab="bag"]');
  assert.equal(win.RidleyApp.back(),true);
  assert.equal(win.document.querySelector('#page [data-action="pet-lock"]').dataset.id,adult.id);
  click('#page [data-action="detail-back"]');click('[data-tab="world"]');
