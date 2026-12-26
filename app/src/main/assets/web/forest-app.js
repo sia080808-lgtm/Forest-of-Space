@@ -114,9 +114,10 @@ function fitFriendPortrait(img){
  const hit=coatPortraits.get(img.dataset.portraitId),src=img.getAttribute('src');
  const fit=box=>{
   if(!box||!img.isConnected||img.getAttribute('src')!==src)return;
-  // 긴 변 70px. 투명 여백을 제외한 그림 중심을 카드의 고정 칸 가운데에 놓는다.
+  // 종 기본 초상에서 개체 그림으로 교체될 때도 성장 단계별 표시 크기는 유지한다.
   const {x0,x1,y0,y1,ratio}=box;
-  img.style.width=70/Math.max(x1-x0,(y1-y0)*ratio)+'px';
+  const size=img.hasAttribute('data-young')?46:70;
+  img.style.width=size/Math.max(x1-x0,(y1-y0)*ratio)+'px';
   img.style.height='auto';
   img.style.transform='translate('+(-50*(x0+x1))+'%,'+(-50*(y0+y1))+'%)';
  };
@@ -1199,7 +1200,7 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
      정원 친구와 기다리는 친구를 나누고, 기다리는 줄에서 바로 들인다. */
   const inGarden=state.individuals.filter(x=>x.active),sprouts=state.individuals.filter(x=>!x.active&&x.sprout),waiting=state.individuals.filter(x=>!x.active&&!x.sprout);
   const kinWaiting=waiting.filter(x=>(x.generation||1)>1).length;
-  const friendCard=(x,wait)=>{const body='<span class="friend-portrait"><img data-friend-species="'+escape(x.species)+'" '+petPortraitAttrs(x)+' alt=""></span><div><h3>'+(x.favorite?'★ ':'')+escape(x.name)+'</h3><p>'+speciesName(x)+(x.birthEdition?' · '+Editions.catalog[x.birthEdition][0]:'')+(x.adminMade?' · 관리자':'')+(x.parentId?' · '+x.generation+'세':'')+' · <span data-friend-level>Lv.'+F.level(x)+'</span></p><p class="sub" data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p></div>';
+  const friendCard=(x,wait)=>{const body='<span class="friend-portrait"><img data-friend-species="'+escape(x.species)+'" '+(x.visualStage<2?'data-young ':'')+petPortraitAttrs(x)+' alt=""></span><div><h3>'+(x.favorite?'★ ':'')+escape(x.name)+'</h3><p>'+speciesName(x)+(x.birthEdition?' · '+Editions.catalog[x.birthEdition][0]:'')+(x.adminMade?' · 관리자':'')+(x.parentId?' · '+x.generation+'세':'')+' · <span data-friend-level>Lv.'+F.level(x)+'</span></p><p class="sub" data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p></div>';
    return wait?'<div class="friend-card waiting"><button class="card-main" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button><button class="adopt" data-action="adopt" data-id="'+escape(x.id)+'">정원에<br>들이기</button></div>'
     :'<button class="friend-card" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button>';};
   page.innerHTML='<h2>함께 지내는 친구</h2><p class="sub">각자의 속도로, 같은 정원에서.</p>'+kinChips
