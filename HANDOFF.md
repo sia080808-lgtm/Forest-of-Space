@@ -1,3 +1,9 @@
+# 2026-12-26 13:47 KST · v1.3.221 / 407 · FOREST-REGION-FRIENDS · Codex
+
+- 사용자 승인 범위는 지역별 현재 친구 목록과 카드 [PR #461](https://github.com/sia080808-lgtm/Forest-of-Space/pull/461)의 병합 및 Android 배포. Forest-of-Space · `codex/garden-seats-ui` · 기능 커밋 `22be71d8d66fe528aa717237b97568b27af737e4` · 기준 main `dcf4c6d85650e825d707fae4bcb40ea21889b617`.
+- Gradle·매니페스트·엔진·npm 및 패키지 검사 버전만 동기화. node --test tests/forest/package.test.cjs 4건, 버전 일치·기능 포함 여부, forest-app.js 구문과 git diff --check 통과.
+- 이 기록은 배포 직전 작성. 최종 병합 및 CI는 #461과 main의 Actions, APK는 v1.3.221 릴리스에서 확인. Android 기기 내 업데이트와 저장 유지 확인은 남아 있음.
+
 # 2026-12-26 13:44 KST · FOREST-REGION-FRIENDS · Codex · 지역별 현재 친구 목록
 
 - Forest-of-Space · `codex/garden-seats-ui` · [PR #461](https://github.com/sia080808-lgtm/Forest-of-Space/pull/461) · 작업 기준 `1728d68cbd014c0f4368d3299180965bb79df51a`. 승인된 시안에 따라 지역 행 선택 → 현재 친구 3열 목록 → 상태 카드와 상세·정원 이동을 연결.
