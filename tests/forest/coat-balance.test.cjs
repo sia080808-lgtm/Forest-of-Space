@@ -103,15 +103,18 @@ test('autumn is kept by one tree through storage and winter, not consumed by its
  F.layout(s,{'zelkova-1':{x:1.65,y:1.58},'zelkova-2':{x:2.7,y:1.48}});
  const T=F.Trees,first='zelkova-1',second='zelkova-2';
  const tree=id=>T.active(s).find(t=>t.id===id);
- const season=E.period(s);
- a.throws(()=>E.observe(s,T,'missing'),/성목/);
- E.observe(s,T,first,season);a.throws(()=>E.observe(s,T,second),/계절/);
+ // Saved from last year, in addition to the summer shard earned above.
+ a.equal(E.shardCount(s,'summer'),1);
+ Object.assign(s.editions.shards,{autumn:1,winter:1});
+ a.throws(()=>E.useShard(s,T,'missing','autumn'),/성목/);
+ E.useShard(s,T,first,'autumn');a.throws(()=>E.useShard(s,T,second,'autumn'),/조각/);
  a.equal(tree(first).seasonMemory,'autumn');
  F.storeObject(s,first);s=F.migrate(F.clone(s));
  a.equal(T.stored(s)[0].seasonMemory,'autumn');
  s.worldTick=11000;
- a.throws(()=>E.observe(s,T,second,season),/바뀌/);
- a.throws(()=>E.observe(s,T,first),/성목/);
+ a.equal(E.shardCount(s,'autumn'),0);
+ a.throws(()=>E.useShard(s,T,first,'winter'),/성목/);
+ a.equal(E.shardCount(s,'winter'),1);
  s.world.trees=T.restoreDrafts(s,first,{x:1.65,y:1.58});
  s=F.migrate(F.clone(s));const p=s.individuals[0];s.settings.adoptByHand=true;
  const rates=id=>E.plan(s,'zelkova',[p],{},tree(id)).rates;
@@ -120,7 +123,8 @@ test('autumn is kept by one tree through storage and winter, not consumed by its
  const sprout=id=>{p.sporeStored=true;p.sporeOrigin={tree:id};
   return F.Recruitment.germinate(s,p.id,F.personality,F.event,{Trees:T,Obj:F.Objects});};
  sprout(second);a.equal(tree(first).seasonMemory,'autumn');
- E.observe(s,T,second);a.equal(rates(second).seol,8);
+ E.useShard(s,T,second,'winter');a.equal(rates(second).seol,8);
+ a.equal(E.shardCount(s,'winter'),0);
  sprout(first);a.equal(tree(first).seasonMemory,undefined);a.equal(rates(first).seol,4);
  a.equal(tree(second).seasonMemory,'winter');F.valid(F.migrate(s));
  tree(second).seasonMemory='made-up';a.throws(()=>E.validate(s),/계절/);
