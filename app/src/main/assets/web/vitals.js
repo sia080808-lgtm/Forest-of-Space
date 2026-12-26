@@ -13,11 +13,29 @@ const Warm=typeof module==='object'?require('./warm-stone.js'):globalThis.Forest
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 const NUTRITION_USE=.12/60,COMPOST_FEED=1.5/60;
 const T=()=>dep('traits');
-function band(p){const L=T().level(p.xp),k=(L-1)*10/9;const lo=Math.round(35-k),hi=Math.round(65+k);return {L,lo,hi,warnLo:lo+5,warnHi:hi-5,mid:50,max:60+Math.round((L-1)*40/9)};}
+/* 적정 구간. band(p) 는 수분, band(p,'n') 은 영양이다. 지금은 두 띠의 숫자가 같고 레벨만 넓혀 준다
+   (레벨 10에서 양쪽 10). 읽는 쪽은 이미 둘을 나눠 읽으므로, 종마다 다르게 하려면 여기 숫자만 바꾸면 된다.
+   체감온도 띠 tempBand(p) 는 종마다 다르다: 하한은 추위 칸(35-3d), 상한은 햇빛 칸(65+2d), d 는 종족값-3.
+   추위에 강한 종은 더 낮은 기온까지, 볕을 좋아하는 종은 더 높은 기온까지 적정이다. 레벨이 올린 종족값도 따른다.
+   개체 취향은 여기서 읽지 않는다 — 생존 계산은 종족값 그대로(SRS v2.40 D3). */
+const FIT=new Map();
+function fit(p){
+ const tr=T(),L=tr.level(p?.xp),key=(p?.species||'')+'|'+L;
+ let f=FIT.get(key);
+ if(!f){
+  const h=tr.hex(p?.species,L),k=(L-1)*10/9,lo=Math.round(35-k),hi=Math.round(65+k);
+  const care=Object.freeze({L,lo,hi,warnLo:lo+5,warnHi:hi-5,mid:50,max:60+Math.round((L-1)*40/9)});
+  f={water:care,nutr:care,temp:Object.freeze({lo:35-3*(h.cold-3),hi:65+2*(h.sun-3)})};
+  FIT.set(key,f);
+ }
+ return f;
+}
+function band(p,kind){const f=fit(p);return kind==='n'?f.nutr:f.water;}
+function tempBand(p){return p?.species?fit(p).temp:TEMPERATURE_BAND;}
 function zone(v,b){return v<=15?'dangerLow':v<b.lo?'low':v<=b.hi?'ok':v<=85?'high':'dangerHigh';}
 const bad=z=>z==='low'||z==='high',danger=z=>z==='dangerLow'||z==='dangerHigh';
 function photoStatus(p,b=band(p)){
- const water=zone(p.B,b),nutrition=zone(p.nutrition,b),damage=p.damage||0;
+ const water=zone(p.B,b),nutrition=zone(p.nutrition,band(p,'n')),damage=p.damage||0;
  if(danger(water))return {halted:true,cause:water==='dangerLow'?'수분 부족':'과습'};
  if(danger(nutrition))return {halted:true,cause:nutrition==='dangerLow'?'영양 부족':'영양 과잉'};
  if(p.wetRecovery)return {halted:true,cause:'뿌리 과습 회복 중'};
@@ -40,12 +58,12 @@ function awardPhotoGrowth(p,xp){
 function loseConditionEnergy(p,status){
  if(!status.cause)return;
  const b=band(p),tr=T().ofPet(p);
- const intensity=value=>{const z=zone(value,b);return danger(z)?2:bad(z)?1:0;};
- const rate=Math.max(status.halted?3:2,intensity(p.B)*tr.wet+intensity(p.nutrition)*tr.nutrWeak);
+ const intensity=(value,fit)=>{const z=zone(value,fit);return danger(z)?2:bad(z)?1:0;};
+ const rate=Math.max(status.halted?3:2,intensity(p.B,b)*tr.wet+intensity(p.nutrition,band(p,'n'))*tr.nutrWeak);
  energyPts(p,-rate/60);
 }
 function restNutrition(s,p){
- const excess=p.nutrition-band(p).hi;
+ const excess=p.nutrition-band(p,'n').hi;
  if(excess>0&&!compostAt(s,p))p.nutrition-=Math.min(excess,1/60-NUTRITION_USE);
 }
 function compostAt(s,p){
@@ -91,12 +109,12 @@ const TEMPERATURE_BAND=Object.freeze({lo:35,hi:65});
 const HEAT_RELIEF=Object.freeze({lake:5,shadeScale:25,shadeMax:8,max:10});
 const SUMMER_HEAT_RELIEF=Object.freeze({lake:8,shadeScale:36,shadeMax:12,max:16});
 const HEAT_WATER=Object.freeze({perPoint:.03,maxExtra:.45});
-const isCold=(s,p)=>s.weather.kind==='snow'||Weather().feltAir(s,p)<TEMPERATURE_BAND.lo;
+const isCold=(s,p)=>s.weather.kind==='snow'||Weather().feltAir(s,p)<tempBand(p).lo;
 function chill(s,p){if(restingAt(p,'rock')&&rockSun(s,p.objectTask?.object)>0)return 0;const warm=[...Obj().patchesOf(s,'litter'),...(s.objects?.litter?.piles||[])].some(z=>z&&z.U>=5&&Math.hypot(z.x-p.x,(z.y-p.y)*1.6)<.1);return warm?.5:1;}
 // Apply local relief before skill targeting and display. Daytime shade softens heat
 // in proportion to the same cover used for light. Lake cooling also works at night.
 function temperatureValue(s,p,exposure,shadeFactor){
- const {lo,hi}=TEMPERATURE_BAND,ambient=clamp(Weather().feltAir(s,p)),cold=ambient<lo||s.weather.kind==='snow';
+ const {lo,hi}=tempBand(p),ambient=clamp(Weather().feltAir(s,p)),cold=ambient<lo||s.weather.kind==='snow';
  let value=cold?Math.min(ambient,lo-1):ambient;
  if(cold&&p?.active){
   exposure??=p.mounted||dep('shelter').inside(s,p)?0:chill(s,p);
@@ -110,13 +128,13 @@ function temperatureValue(s,p,exposure,shadeFactor){
  return value;
 }
 function careActive(s,p,mode){const care=p?.madiCare;return care?.mode===mode&&care.until>s.worldTick;}
-function windCooling(s,p,local){return local>TEMPERATURE_BAND.hi&&careActive(s,p,'wind')?p.madiCare.amount:0;}
+function windCooling(s,p,local){return local>tempBand(p).hi&&careActive(s,p,'wind')?p.madiCare.amount:0;}
 function warmth(s,p){
  const old=careActive(s,p,'warmth')?p.madiCare.amount:0;
  return Math.max(old,Warm.at(s,p)?.amount||0);
 }
 function temperature(s,p){
- const {lo,hi}=TEMPERATURE_BAND,raw=temperatureValue(s,p);
+ const {lo,hi}=tempBand(p),raw=temperatureValue(s,p);
  const value=raw<lo?Math.min(lo,raw+warmth(s,p)):raw>hi?Math.max(hi,raw-windCooling(s,p,raw)):raw;
  return {value,label:value<lo?'추움':value>hi?'더움':'적정'};
 }
@@ -124,11 +142,11 @@ function coldExposure(s,p){
  const exposure=chill(s,p),heat=warmth(s,p);
  const W=Weather();
  if(W.meadowExposure(s,p)){
-  const lo=TEMPERATURE_BAND.lo,open=W.feltAir(s,p,W.outdoorWind(s,p));
+  const lo=tempBand(p).lo,open=W.feltAir(s,p,W.outdoorWind(s,p));
   return clamp((lo-temperatureValue(s,p,exposure)-heat)/Math.max(1,lo-open),0,1);
  }
  if(!exposure||!heat)return exposure;
- const left=TEMPERATURE_BAND.lo-temperatureValue(s,p,exposure);
+ const left=tempBand(p).lo-temperatureValue(s,p,exposure);
  return left>0?exposure*Math.max(0,left-heat)/left:exposure;
 }
 const restingAt=(p,id)=>p.objectArrived&&Obj().kindOf(p.objectTask?.object)===id&&['rest','moss'].includes(p.objectTask.kind);
@@ -141,7 +159,7 @@ function photoGrade(s,p,light,inside,status){if(!isDay(s)||inside||restingAt(p,'
  return L>=a&&L<=c?'good':L<a?(L>=a-15?'near':'dark'):(L<=c+15?'near':'strong');}
 const PHOTO_WATER={good:.3,near:.2,strong:.6,dark:0};
 function baseWaterUse(s,p,tr=T().ofPet(p)){
- const hi=TEMPERATURE_BAND.hi,shade=dep('social').shadeFactor(s,p);
+ const hi=tempBand(p).hi,shade=dep('social').shadeFactor(s,p);
  const local=s.climate.T>hi||Weather().meadowExposure(s,p)?temperatureValue(s,p,undefined,shade):hi;
  const wind=windCooling(s,p,local);
  const extra=clamp((local-wind-hi)*HEAT_WATER.perPoint,0,HEAT_WATER.maxExtra);
@@ -188,8 +206,8 @@ function step(s,p,{light,inside,moving,held,ledger}){const b=band(p),tr=T().ofPe
   if(compost){p.compostSeconds=(p.compostSeconds||0)+1;if(p.compostSeconds>300){const n=Math.min(compost.U,.5/60*tr.nutr,100-p.nutrition);compost.U-=n;p.nutrition+=n;if(s.objects?.ledger)s.objects.ledger.absorbed+=n;}}else p.compostSeconds=0;}
  p.energy=clamp(p.energy);p.mood=p.energy;p.moodSync=p.mood;p.damageSync=p.damage||0;return out;}
 // the drink / feed / rest targets the behaviour layer uses
-function targets(p){const b=band(p);return {water:{start:b.warnLo,end:b.mid},nutrition:{start:b.warnLo,end:b.mid},energy:{start:40,end:80},band:b};}
+function targets(p){const b=band(p),nb=band(p,'n');return {water:{start:b.warnLo,end:b.mid},nutrition:{start:nb.warnLo,end:nb.mid},energy:{start:40,end:80},band:b,nutritionBand:nb};}
 function validate(s){for(const p of s.individuals){if(p.vit!==undefined&&p.vit!==2)throw Error('능력치 기록을 확인해 주세요.');for(const k of ['moodSync','damageSync','compostSeconds'])if(p[k]!==undefined&&!(Number.isFinite(p[k])&&p[k]>=0&&p[k]<=1e9))throw Error('능력치 기록을 확인해 주세요.');}
  if(Obj().patchesOf(s,'rock').some(r=>r.sun!==undefined&&!(Number.isFinite(r.sun)&&r.sun>=0&&r.sun<=100)))throw Error('햇살 바위 기록을 확인해 주세요.');}
-return Object.freeze({ROCK_BOOST,ROOT_XP,ROOT_BOOST,rooted,NUTRITION_USE,COMPOST_FEED,baseWaterUse,photoWaterUse,photoGrade,photoStatus,awardPhotoGrowth,loseConditionEnergy,restNutrition,restingAt,band,zone,energyPts,shown,sleepTime,isDay,coolAt,COOL,isCold,chill,coldExposure,careActive,TEMPERATURE_BAND,temperature,temperatureValue,rockSun,sunStep,migrate,step,targets,validate,SUN});
+return Object.freeze({tempBand,ROCK_BOOST,ROOT_XP,ROOT_BOOST,rooted,NUTRITION_USE,COMPOST_FEED,baseWaterUse,photoWaterUse,photoGrade,photoStatus,awardPhotoGrowth,loseConditionEnergy,restNutrition,restingAt,band,zone,energyPts,shown,sleepTime,isDay,coolAt,COOL,isCold,chill,coldExposure,careActive,TEMPERATURE_BAND,temperature,temperatureValue,rockSun,sunStep,migrate,step,targets,validate,SUN});
 });

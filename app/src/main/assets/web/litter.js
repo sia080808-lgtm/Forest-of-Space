@@ -280,7 +280,7 @@ function rainCompostNear(s,p,reach,epoch){
 }
 function rainCompostVisits(s,p){
  const epoch=rainCompostEpoch(s),V=dep('vitals');
- if(!epoch||p.rainCompostEpoch===epoch||p.nutrition>V.band(p).hi||p.damage>=10||p.wetRecovery||p.leafRecovery)return [];
+ if(!epoch||p.rainCompostEpoch===epoch||p.nutrition>V.band(p,'n').hi||p.damage>=10||p.wetRecovery||p.leafRecovery)return [];
  return rainCompostNear(s,p,RAIN_COMPOST.visitReach,epoch).slice(0,2).map(Obj().objectId);
 }
 function canFinishRainCompost(s,travelSeconds){

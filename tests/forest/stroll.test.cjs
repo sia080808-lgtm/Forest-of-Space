@@ -108,7 +108,7 @@ test('after 15 hot seconds a friend finds nearby relief, walks there and rests f
   for(let i=0;i<22&&p.stroll?.arrivedAt==null;i++)F.step(s);
   const arrived=p.stroll?.arrivedAt;
   a.ok(arrived);
-  a.equal(Math.round(V.temperature(s,p).value),cooled);
+  a.equal(Math.round(V.temperature(s,p).value),Math.max(cooled,V.tempBand(p).hi)); // relief never cools past the friend's own upper limit
   const copy=F.migrate(JSON.parse(JSON.stringify(s)));
   a.deepEqual(copy.individuals[0].stroll,p.stroll);
   while(s.worldTick<arrived+23){
@@ -132,7 +132,7 @@ test('a friend takes a short detour to shade when the path straight there is blo
  a.equal(Space.segment(s,start,p.stroll,p.id),false);
  for(let i=0;i<22&&p.stroll?.arrivedAt==null;i++)F.step(s);
  a.ok(p.stroll?.arrivedAt);
- a.equal(V.temperature(s,p).value,65);
+ a.equal(V.temperature(s,p).value,V.tempBand(p).hi);
  F.valid(s);
 });
 
@@ -184,7 +184,7 @@ test('a summer friend below 70 still picks shade that reaches the comfort range'
  a.equal(p.stroll?.heat,'shade');
  for(let i=0;i<22&&p.stroll?.arrivedAt==null;i++)F.step(s);
  a.ok(p.stroll.arrivedAt);
- a.equal(V.temperature(s,p).value,65);
+ a.equal(V.temperature(s,p).value,V.tempBand(p).hi);
  F.valid(s);
 });
 

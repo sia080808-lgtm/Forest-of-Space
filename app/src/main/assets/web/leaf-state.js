@@ -14,9 +14,10 @@ const richSpecies=new Set(['ridley','bonbon','neolbi','bosong','jureong','duri',
 function flags(p){return leafFlags(p,V().band(p));}
 function leafFlags(p,fit){
  const damage=p.damage||0;
- return (p.B<fit.lo?DRY:p.B>fit.hi?WET:0)|(p.nutrition<fit.lo?PALE:0)|
+ const food=V().band(p,'n');
+ return (p.B<fit.lo?DRY:p.B>fit.hi?WET:0)|(p.nutrition<food.lo?PALE:0)|
   (damage>=DAMAGE_ON||p.tornLeaves&&damage>=DAMAGE_OFF?TORN:0)|
-  (richSpecies.has(p.species)&&p.nutrition>fit.hi?RICH:0);
+  (richSpecies.has(p.species)&&p.nutrition>food.hi?RICH:0);
 }
 function danger(zone){return zone==='dangerLow'||zone==='dangerHigh';}
 function appearance(p){
