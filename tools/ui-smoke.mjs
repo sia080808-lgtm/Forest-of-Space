@@ -1857,7 +1857,16 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.match(win.document.querySelector('#spore-detail').textContent,/산벚나무 아래서 태어났어요/);
  click('#page [data-action="detail-back"]');
  assert.match(win.document.getElementById('page').textContent,/자라는 새싹/);
- assert.match(win.document.querySelector('#page .family-seats').textContent,/숲 전체/);
+ const seats=win.document.querySelector('#page details.family-seats'),family=win.Forest.Objects.family(getState());
+ assert.equal(seats.hasAttribute('open'),false);
+ assert.match(seats.querySelector('summary').textContent,/자리 현황/);
+ assert.equal(seats.querySelector('summary strong').textContent,family.total.family+'명');
+ assert.ok(family.total.coming>0);
+ assert.ok(seats.querySelector('summary small').textContent.includes('포자·새싹 '+family.total.coming+'개'));
+ assert.equal(seats.querySelectorAll('tbody tr').length,Object.keys(family.areas).length);
+ assert.match(seats.querySelector('tfoot').textContent,/숲 전체/);
+ assert.deepEqual([...seats.querySelectorAll('tfoot td')].map(cell=>Number(cell.textContent)),[family.total.family,family.total.coming,family.total.seats]);
+ assert.ok(!seats.textContent.includes('undefined'));
  assert.equal(win.document.querySelector('#page button.adopt'),null,'a sprout is not a waiting friend');
  kid.sprout.at=getState().worldTick-F.Recruitment.SPROUT_TICKS+1;
  F.advance(getState(),2);

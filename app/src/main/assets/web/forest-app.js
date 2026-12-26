@@ -1199,7 +1199,8 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
  if(tab==='visit'){renderVisit();return;}
  if(tab==='bag'){renderBag(page);return;}
  if(tab==='album'){renderAlbum(page);return;}
- if(tab==='friends'){const kinChips='<div class="chips">'+[['friends','함께 지내는 친구'],['kin','핏줄']].map(([key,label])=>'<button class="chip '+(key===kin?'active':'')+'" data-kin="'+key+'">'+label+'</button>').join('')+'</div>';
+ if(tab==='friends'){const seatsOpen=page.querySelector('.family-seats')?.open;
+  const kinChips='<div class="chips">'+[['friends','함께 지내는 친구'],['kin','핏줄']].map(([key,label])=>'<button class="chip '+(key===kin?'active':'')+'" data-kin="'+key+'">'+label+'</button>').join('')+'</div>';
   if(kin==='kin'){page.innerHTML='<h2>핏줄</h2><p class="sub">포자에서 자란 친구는 부모의 성격을 물려받고, 한 가지만 달라져요.</p>'+kinChips+kinHtml();return;}
   /* 1.3.164: 포자가 잘 돌게 되자 2세가 30게임일에 열세 마리까지 대기 목록에 쌓였다. 맞이하는 길은
      친구 자세히 보기 안의 버튼 하나뿐이라 목록 → 열기 → 누르기 → 돌아가기를 열세 번 되풀이해야 했다.
@@ -1211,7 +1212,6 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
     :'<button class="friend-card" data-action="detail" data-id="'+escape(x.id)+'">'+body+'</button>';};
   page.innerHTML='<h2>함께 지내는 친구</h2><p class="sub">각자의 속도로, 같은 정원에서.</p>'+kinChips
    +(choosingGuest()?guestChoice():'')
-   +'<div class="section-title"><span>정원에서 생활 중</span><span class="badge">'+inGarden.length+'명</span></div>'
    +familySeatsHtml()
    +inGarden.map(x=>friendCard(x,false)).join('')
    +(sprouts.length?'<div class="section-title"><span>자라는 새싹</span><span class="badge">'+sprouts.length+'</span></div>'
@@ -1220,6 +1220,7 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
      +(kinWaiting?'<p class="sub">포자에서 자란 친구 '+kinWaiting+'명이 기다려요.</p><button class="secondary" data-action="adopt-all">모두 맞이하기</button>':'')
      +waiting.map(x=>friendCard(x,true)).join(''):'')
    +sendList([...inGarden,...waiting])+(choosingGuest()?'':recruitmentPanel());
+  if(seatsOpen)page.querySelector('.family-seats').open=true;
   page.querySelectorAll('img[data-friend-species]').forEach(fitFriendPortrait);
  }
  else if(tab==='detail'){const x=state.individuals.find(x=>x.id===selected)||p;page.innerHTML='<button class="text-button" data-action="detail-back">‹ 돌아가기</button><div class="detail-hero"><img '+petPortraitAttrs(x)+' alt="'+speciesName(x)+'"><h2>'+escape(x.name)+' <span class="badge" data-detail-level>Lv.'+F.level(x)+'</span></h2><p class="sub">'+speciesName(x)+' · '+F.SPECIES.find(z=>z[0]===x.species)[3]+'</p></div><div class="panel"><p data-activity-for="'+escape(x.id)+'">'+escape(actionReason(x))+'</p>'+stats(x)+'<div class="data-grid"><div><small>성장 경험</small><strong data-detail-xp>'+x.xp+' XP</strong></div><div><small>좋아하는 볕</small><strong>'+window.ForestTraits.ofPet(x).light.join('~')+'</strong></div></div>'+hangoutRow(x)+'</div>'+'<div id="spore-detail">'+sporeDetails(x)+'</div>'+coatHtml(x)+hexHtml(x)+skillHtml(x)+traitHtml(x.species,x)+walkHabitHtml(x)+'<p class="sub">낮에 볕을 받아 광합성을 하면 물을 조금 쓰고 기운과 성장 경험을 얻어요. 좋아하는 밝기에서 가장 잘 자라요. 한곳에 머물러 광합성하면 꾸미기에 쓸 햇볕도 모여요.</p><button class="secondary" data-action="rename">별명 바꾸기</button>'+(x.sprout?'':'<button class="secondary" data-action="roster" data-id="'+escape(x.id)+'">'+(x.active?'대기로 옮기기':'정원에 들이기')+'</button>')+'<button class="primary" data-action="find-pet">정원에서 보기</button>';}
@@ -4642,12 +4643,47 @@ function bornLines(p,parent){
  const own=p.independent?.to&&F.Objects.LIFE_AREAS[p.independent.to]?'<p class="sub">다 자라서 '+F.Recruitment.josa(F.Objects.LIFE_AREAS[p.independent.to].label,'으로','로')+' 분가했어요.</p>':'';
  return where+from+own;
 }
+// Friends and developing spores/sprouts share seats. The forest has its own cap.
 function familySeatsHtml(){
- const f=F.Objects.family(state),rows=Object.values(f.areas);
- const full=rows.some(r=>r.family+r.coming>=r.seats)||f.total.family+f.total.coming>=f.total.seats;
- return '<p class="sub family-seats" aria-label="땅마다 식구와 자리">'+rows.map(r=>'<span'+(r.family+r.coming>=r.seats?' class="full"':'')+'>'+escape(r.label)+' '+r.family+(r.coming?'(+'+r.coming+')':'')+' / '+r.seats+'</span>').join('')
-  +'<span class="total">숲 전체 '+f.total.family+(f.total.coming?'(+'+f.total.coming+')':'')+' / '+f.total.seats+'</span></p>'
-  +(full?'<p class="sub">식구 / 자리예요. 자리가 찬 땅의 나무에서는 포자낭이 맺히지 않아요. 물자리와 쉼 자리를 놓으면 자리가 늘어요.</p>':'');
+ const f=F.Objects.family(state);
+ return '<details class="family-seats section-title" data-counts="'+seatCounts(f)+'">'
+  +'<summary><svg class="seat-leaves" viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'
+  +'<path fill="currentColor" fill-opacity=".12" d="M19 22C8 23 5 17 4 9c9 0 15 3 15 13Z"/><path fill="currentColor" fill-opacity=".23" d="M20 19C20 8 27 5 36 4c-1 10-5 16-16 15Z"/>'
+  +'<path d="M20 33c1-10-2-14-9-19m9 9c0-5 4-9 9-13m-9 21c3-4 7-6 11-7M8 34q12-4 24 0"/><path d="M23 28c1-5 6-8 13-7-2 6-6 9-13 7Z"/></svg>'
+  +'<span class="seat-overview">'+seatOverview(f.total)+'</span><span class="seat-toggle">자리 현황</span></summary>'
+  +'<div class="seat-breakdown">'+seatBreakdown(f)+'</div></details>';
+}
+function seatCounts(f){
+ return Object.entries(f.areas).map(([id,r])=>[id,r.family,r.coming,r.seats].join(':')).join('|');
+}
+function seatOverview(t){
+ const free=Math.max(0,t.seats-t.family-t.coming);
+ return '<span>정원에서 생활 중 <strong>'+t.family+'명</strong></span>'
+  +'<small>빈자리 '+(free?free+'곳':'없음')+(t.coming?' · 포자·새싹 '+t.coming+'개':'')+'</small>';
+}
+function seatBreakdown({areas,total}){
+ const rows=Object.values(areas);
+ function row(r,label){
+  const taken=r.family+r.coming;
+  const tag=taken<r.seats?'':'<span class="seat-limit">'+(taken>r.seats?'초과':'가득')+'</span>';
+  return '<tr><th scope="row">'+escape(label)+tag+'</th><td>'+r.family+'</td><td>'+r.coming+'</td><td>'+r.seats+'</td></tr>';
+ }
+ const limit=total.family+total.coming>=total.seats;
+ const tip=limit?'숲 전체가 가득 차서 지역에 빈자리가 있어도 새 포자낭이 맺히지 않아요.':
+  rows.some(r=>r.family+r.coming>=r.seats)?'자리가 찬 지역에서는 새 포자낭이 맺히지 않아요.':'';
+ return '<table aria-label="지역별 자리 현황"><thead><tr><th scope="col">지역</th><th scope="col">친구</th><th scope="col">포자·새싹</th><th scope="col">자리</th></tr></thead>'
+  +'<tbody>'+rows.map(r=>row(r,r.label)).join('')+'</tbody><tfoot>'+row(total,'숲 전체')+'</tfoot></table>'
+  +'<p>'+(tip?tip+' ':'')+'포자와 새싹도 한 자리씩 차지해요.</p>'
+  +'<p>물자리와 쉼 자리를 늘리면 지역별 자리가 늘어요. 숲 전체는 최대 '+F.Objects.FOREST_SEATS_MAX+'명이에요.</p>';
+}
+function refreshFamilySeats(){
+ const panel=$('page').querySelector('.family-seats');
+ if(!panel)return;
+ const f=F.Objects.family(state),counts=seatCounts(f);
+ if(panel.dataset.counts===counts)return;
+ panel.dataset.counts=counts;
+ panel.querySelector('.seat-overview').innerHTML=seatOverview(f.total);
+ panel.querySelector('.seat-breakdown').innerHTML=seatBreakdown(f);
 }
 function sporeDetails(p){
  const r=F.Recruitment,parent=Editions.all(state).find(other=>other.id===p.parentId);
@@ -4660,6 +4696,7 @@ function sporeDetails(p){
  return '<section class="panel"><h3>착생과 세대 · '+r.generation(p)+'세</h3>' +lineage+settled+bond+progress+'</section>';
 }
 function updateFriendActivities(){
+ if(tab==='friends'&&kin==='friends')refreshFamilySeats();
  if(tab!=='friends'&&tab!=='detail')return;
  const box=$('spore-detail');
  if(box){

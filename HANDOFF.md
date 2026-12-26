@@ -1,3 +1,10 @@
+# 2026-12-26 13:21 KST · FOREST-GARDEN-SEATS · Codex · 친구들 자리 현황
+
+- Forest-of-Space · `codex/garden-seats-ui` · 기준 main `dcf4c6d85650e825d707fae4bcb40ea21889b617` · 사용자 요청은 ‘정원에서 생활 중’ GUI 개선.
+- forest-app.js와 forest.css에서 친구 수·빈자리·포자와 새싹 수를 요약하고, 자리 현황을 펼쳐 지역별 수와 전체 한도를 비교하도록 변경. 기존 family 계산과 저장 형식 유지. tools/ui-smoke.mjs에 새싹 발생 시의 총계와 지역 행 검증 추가.
+- Node 24에서 npm run test:ui 51건 및 node --test tests/forest/heredity.test.cjs 24건 성공. Chromium 검수 저장에서 친구 20명과 포자 2개, 320·360·394·430px 폭의 표와 접기, 친구 상세 진입 확인. 실기기 미확인.
+- 작업 브랜치에 PR로 제출. 버전 변경·main 병합·APK 배포는 이번 범위에 포함하지 않음. 다음 단계는 PR 검토.
+
 # 2026-12-26 · v1.3.220 / 406 · FOREST-WALLPAPER-WHITE · 홈 화면이 하얗게 남던 문제, 앱·바탕화면의 메모리, 전체 보기의 고사리 · Claude · claude/wallpaper-white-recovery
 
 - 사용자 제보: **"여백의 숲 렉이 좀 걸리는데 전체화면에서, 그게 바탕화면에도 영향을 미침. 폰 쓰다보면 바탕화면이 하얗게 되고 그럼. 그러다가 최적화 시키면 다시 화면 돌아오고. 방법없나"**. 처음 기준 main b85a897d(v1.3.217 / 403). 사용자 승인("ㄱㄱ") 뒤 원격 main이 e1ee939b(v1.3.218 / 404, #459 체감온도)로 올라가 있어 합치고 v1.3.219로 올려 PR #460을 열었다. 검사가 도는 사이 main이 또 8cae5d92(v1.3.219 / 405, #457 공용 가방)로 올라가 한 번 더 합치고 **v1.3.220 / versionCode 406**으로 올렸다. 코드 주석과 검사 이름에는 작업할 때의 번호 1.3.218이 남아 있다.
