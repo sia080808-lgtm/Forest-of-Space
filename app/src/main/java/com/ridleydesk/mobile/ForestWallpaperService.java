@@ -88,6 +88,13 @@ public final class ForestWallpaperService extends WallpaperService {
     private final Runnable rest = new Runnable() {
         @Override public void run() { if (appFront && !shown && web != null) release(); }
     };
+    /** The forest is set as the wallpaper (an engine that is not the picker's preview exists). */
+    static boolean inUse() {
+        ForestWallpaperService s = live;
+        if (s == null) return false;
+        for (int i = 0; i < s.engines.size(); i++) if (!s.engines.get(i).isPreview()) return true;
+        return false;
+    }
     static void appForeground(boolean on) {
         ForestWallpaperService s = live;
         if (s == null) return;

@@ -477,8 +477,9 @@ test('1.3.182 벌려 들어가는 길에는 시작 창도 앱의 지난 화면�
  a.match(entry,/startActivity\(main\);[\s\S]*finish\(\);\s*overridePendingTransition\(0, 0\);/);
  // 앱의 창: 진입을 기다리는 동안만 비쳐 보이고, 반드시 걷힌다(알림·시한·화면을 떠날 때)
  a.match(main,/if \(entryPending\(\)\) veil\(\);\s*long wait = settleWait\(\);[^\n]*\n\s*if \(wait > 0\) ui\.postDelayed\(openPage, wait\); else web\.loadUrl\(ORIGIN\);/);
- a.match(main,/protected void onStart\(\) \{ super\.onStart\(\); if \(entryPending\(\)\) veil\(\); ForestWallpaperService\.appForeground\(true\); \}/);
- a.match(main,/protected void onStop\(\) \{ unveil\(false\); ForestWallpaperService\.appForeground\(false\); super\.onStop\(\); \}/);
+ a.match(main,/protected void onStart\(\) \{ super\.onStart\(\); ui\.removeCallbacks\(idleClose\); if \(entryPending\(\)\) veil\(\); ForestWallpaperService\.appForeground\(true\); \}/);
+ a.match(main,/protected void onStop\(\) \{ unveil\(false\); ForestWallpaperService\.appForeground\(false\); ui\.removeCallbacks\(idleClose\); ui\.postDelayed\(idleClose, IDLE_CLOSE\); super\.onStop\(\); \}/);
+ a.match(main,/Runnable idleClose[\s\S]*?if \(!foreground && !isFinishing\(\) && ForestWallpaperService\.inUse\(\)\) finish\(\);/);   // 1.3.218: 바탕화면을 쓰는 동안 뒤에 둔 앱은 5분 뒤 닫는다
  a.match(main,/ui\.postDelayed\(unveilLate, loaded \? VEIL_WARM_MS : VEIL_COLD_MS\)/);
  a.match(main,/FLAG_SHOW_WALLPAPER/);a.match(main,/web\.setAlpha\(0f\)/);
  a.match(main,/@JavascriptInterface public void entryShown\(\)/);
