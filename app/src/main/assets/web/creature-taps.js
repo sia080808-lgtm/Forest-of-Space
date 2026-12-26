@@ -21,7 +21,7 @@ const SECONDS=Object.freeze({
  frog:4.3,carp:4.8,catfish:4.6,'shore-bird':1.7,
  ant:1.7,'ant-nest':4.9,springtail:2.4,gnat:2.3,soilmite:2.5,rove:2.8,pillbug:5.9,
  hedgehog:3.8,squirrel:1.9,'land-snail':4,salamander:2.2,grasshopper:.75,
- butterfly:1.4,caterpillar:2.3,chrysalis:2.2,cricket:.5,
+ butterfly:1.4,'flower-butterfly':1.6,caterpillar:2.3,chrysalis:2.2,cricket:.5,
  mouse:1.9,dudeogi:1.9,stick:3.4,gobi:3.3,bunting:2,lizard:1.4,
  'creek-kingfisher':1.3,'creek-minnow':1.7,'creek-crayfish':2.7,'creek-river-snail':3.8
 });

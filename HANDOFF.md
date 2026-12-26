@@ -1,3 +1,9 @@
+# 2026-12-27 · FOREST-FLOWER-BUTTERFLY-TAP · 길가 꽃 나비 톡 치기 · Claude · claude/flower-butterfly-tap
+
+- 사용자: "길가 꽃 나비도 톡 치기 넣어줘". 기준 main 33612f6b(v1.3.236 / 422, #475 병합 — 상점은 열린 지역 품목만, 바탕화면 미리보기 숲 바로 내려놓기. main의 APK 빌드 성공, APK 내려받기·서명 확인은 사용자 지시로 하지 않았다). 버전은 올리지 않았다. PR·병합 없음.
+- `scene.js` `drawPathFlowers`·`creature-taps.js`: 길가 꽃에 앉은 나비를 톡 치면 1.6초 동안 파르르 날아올랐다가 제 꽃으로 돌아온다(새 종류 `flower-butterfly`). 기존 나비 그림의 날갯짓 칸만 쓴다. 렌더 전용 — 저장·난수·관찰 기록·소리 없음. 친구 잎에 앉으러 가는 나비(`pathVisit`)와 동작 줄이기·전체 보기에서는 반응하지 않는다.
+- 확인: `node --check`, creature-taps·worn-grass·friend-nature 검사 22개 통과. **화면으로는 확인하지 못했다**(길가 꽃 나비가 나오는 장면을 세우지 못했다). 기기 미검증.
+
 # 2026-12-27 · FOREST-WALLPAPER-PICKER-LAG · 바탕화면 설정에 다녀오면 렉 · Claude · claude/decor-by-region (같은 브랜치)
 
 - 사용자: "바탕화면 설정 들어갔다가 게임 돌아오면 렉이 엄청 걸리거든. 디버깅 필요". **기기에서 재현·측정하지 못했다. 원인은 코드에서 본 추정이다.**
