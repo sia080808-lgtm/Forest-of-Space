@@ -7,7 +7,7 @@ const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{litter:'
 // SRS v2.34: the pest stat (and level) sets arrival and harm; a friend fed too rich (영양 과잉) has soft leaves that draw
 // spider mites and mealybugs x1.5
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
-const trait=p=>{const t=p?dep('traits').ofPet(p):dep('traits').of(undefined);if(p&&Number.isFinite(p.nutrition)&&p.nutrition>dep('vitals').band(p).hi){t.mite*=1.5;t.mealy*=1.5;}return t;};
+const trait=p=>{const t=p?dep('traits').ofPet(p):dep('traits').of(undefined);if(p&&Number.isFinite(p.nutrition)&&p.nutrition>dep('vitals').band(p,'n').hi){t.mite*=1.5;t.mealy*=1.5;}return t;};
 /* 1.3.145 지역별 생태: 숲이 여섯 생활권으로 늘었는데 유입 쿨다운과 종류별 상한은 생활권이 하나뿐이던
    v0.6~0.7 값 그대로여서, 600초에 도움 이웃 하나·해충 하나가 숲 전체에서 나왔다. 여섯 지역을 연 숲을
    7게임일 재어 보니 판정 43번 가운데 해충은 41번이 쿨다운에 막혔고, 여러 지역에 흩어진 낙엽더미 14곳과
