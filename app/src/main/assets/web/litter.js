@@ -4,7 +4,7 @@ const World=typeof module==='object'?require('./world.js'):globalThis.ForestWorl
 const Bamboo=()=>typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;
 // ECO24-L01~L06 / N01~N05 step 1 (0.6.20): natural leaf fall into 12 fixed world sectors, loose leaves, piles,
 // pile decomposition, and the one-time move of an old save's raw leaves into real piles. No creatures yet.
-const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills',trees:'ForestTrees',shelter:'ForestShelter',vitals:'ForestVitals',traits:'ForestTraits','compost-bundle':'ForestCompostBundle'}[n]];
+const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{spatial:'ForestSpace',environment:'ForestEnvironment',objects:'ForestObjects',creatures:'ForestCreatures',skills:'ForestSkills',trees:'ForestTrees',shelter:'ForestShelter',vitals:'ForestVitals',traits:'ForestTraits','compost-bundle':'ForestCompostBundle',silvergrass:'ForestSilvergrass','meadow-gobi':'ForestMeadowGobi','meadow-puddles':'ForestMeadowPuddles'}[n]];
 // 0.7.0 넓은 숲: 6x5 sectors over the forest's walkable ground (cells about as big as the old 4x3 garden cells); the floor
 // leaf cap grows with the area (40 -> 90). Old saves are re-sectored once on load (grid 2), see regrid().
 const WB=World.walk(null),COLS=6,ROWS=5,LCAP=90,SECTOR=12,PILE=5,eps=1e-8,GRID=2,AREA_MAX=6,DRY_WAIT=1200;
@@ -30,11 +30,20 @@ for(let row=MIN_ROW;row<=MAX_ROW;row++)for(let col=0;col<=MAX_COL;col++){
 }
 // Append only: sector IDs already present in older saves keep their original coordinates.
 for(let row=BAMBOO_MIN_ROW;row<MIN_ROW;row++)for(let col=0;col<=MAX_COL;col++)addSector(col,row);
+/* 겨울 억새(docs/silvergrass-winter): 바람들판은 남쪽 숲 끝보다 아래라, 그 좌표가 모두 남쪽 마지막 행으로
+   몰렸다(멀리 떨어진 두 군락이 한 구역). 바람들판 구역을 맨 뒤에 붙인다 — 이미 저장된 구역 번호는 그대로다.
+   숲 쪽 구역과는 이웃하지 않는다: 강풍·개미가 낙엽을 들판으로 넘기지 않고, 억새 잎도 숲으로 가지 않는다. */
+const MEADOW_BASE=sectors.length;
+const MEADOW_ROW0=Math.floor((World.MEADOW_BAND.y0-WB.y0)/DY),MEADOW_ROW1=Math.ceil((World.MEADOW_BAND.y1-WB.y0)/DY)-1;
+for(let row=MEADOW_ROW0;row<=MEADOW_ROW1;row++)for(let col=0;col<=MAX_COL;col++)addSector(col,row);
+const meadowSector=i=>i>=MEADOW_BASE;
 const original=Array.from({length:BASE},(_,i)=>i);
 const extended=i=>i>=BASE;
 const MIGRATE_PILES=3;
 function rnd(s){let x=s.rng.litter>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;s.rng.litter=x>>>0;return (x>>>0)/4294967296;}
 function sectorOf(q,s){
+ if(q.y>=World.MEADOW_BAND.y0)return byCell.get(Math.max(0,Math.min(MAX_COL,Math.floor((q.x-WB.x0)/DX)))+':'+
+  Math.max(MEADOW_ROW0,Math.min(MEADOW_ROW1,Math.floor((q.y-WB.y0)/DY))));
  const y=s?.world?.lowerScrollPreview?World.legacyBambooY(q.y):q.y;
  const c=Math.max(0,Math.min(q.x<=WB.x1?COLS-1:MAX_COL,Math.floor((q.x-WB.x0)/DX)));
  const r=Math.max(BAMBOO_MIN_ROW,Math.min(y<=WB.y1?ROWS-1:MAX_ROW,Math.floor((y-WB.y0)/DY)));
@@ -48,7 +57,8 @@ const groveSectors=sectors.map(b=>{
 const bounds=(i,s)=>s?.world?.lowerScrollPreview?groveSectors[i]:sectors[i];
 function neighbor(i,dc,dr){
  const b=bounds(i);
- return b?byCell.get((b.col+dc)+':'+(b.row+dr)):undefined;
+ const j=b?byCell.get((b.col+dc)+':'+(b.row+dr)):undefined;
+ return j!==undefined&&meadowSector(j)!==meadowSector(i)?undefined:j;
 }
 function adjacent(i){
  return [neighbor(i,-1,0),neighbor(i,1,0),neighbor(i,0,-1),neighbor(i,0,1)]
@@ -57,6 +67,7 @@ function adjacent(i){
 function open(s,i){
  const b=bounds(i,s);
  if(!b)return false;
+ if(meadowSector(i))return World.areaOpen(s,'meadow');
  if(b.y0<World.NORTH_PATH.y1&&World.areaOpen(s,'lower'))
   return World.boxesOverlap(b,World.accessTravel(s));
  return !extended(i)||World.lakeOpen(s)&&World.boxesOverlap(b,World.walk(s));
@@ -71,7 +82,7 @@ function pile(s,id){return piles(s).find(p=>p.id===id)||null;}
 function carried(s,from){return s.individuals.reduce((v,p)=>v+(p.carriedLeaf&&(from?p.carriedLeaf.pile===from:dep('objects').isPile(p.carriedLeaf.pile))?p.carriedLeaf.amount:0),0);}
 // Floor leaves that gate the natural fall: loose leaves, piles and pieces carried from them. The old litter spot is the
 // legacy compost heap and does not gate the fall; withSpot adds its raw leaves for "any leaves at all" checks.
-function floor(s,withSpot=false){return leaves(s).length+piles(s).reduce((v,p)=>v+p.O,0)+carried(s)+antCarry(s)+(withSpot?beds(s).reduce((v,z)=>v+z.O,0):0);}
+function floor(s,withSpot=false){return leaves(s).length+(state(s)?.silver?.flights.length??0)+piles(s).reduce((v,p)=>v+p.O,0)+carried(s)+antCarry(s)+(withSpot?beds(s).reduce((v,z)=>v+z.O,0):0);}
 // leaves an ant is carrying right now (each L=1, between two sectors)
 function antCarry(s){return (s.objects?.creatures?dep('creatures').carried(s):0)+(dep('skills')?.carried?.(s)||0);}   // + leaves 코로나 is carrying (SRS v2.36 SK-04)
 function compost(s){return [...piles(s),...beds(s)].reduce((v,p)=>v+p.U,dep('compost-bundle').stored(s));}
@@ -113,25 +124,34 @@ function factor(s){
  const sky=snow>.05?.6:rain>=.6?1.2:rain>.05?1.1:w.kind==='fog'?.85:1,wind=w.wind>=60?2:w.wind>=45?1.5:1;
  return Math.min(2,Math.max(sky,wind));
 }
+/* 겨울 억새 — 늦가을과 겨울에 바람들판의 다 자란 억새에서 마른 잎이 떨어져 한 자리에 모이고, 기존 낙엽더미로 삭는다.
+   수치의 근거와 측정은 docs/silvergrass-winter/silvergrass.md. 날·자리·보충 기준만 여기서 정하고 분해·식사·운반은 기존 규칙이다. */
+const SILVER=Object.freeze({kind:'silvergrass',day:5,autumn:5,sites:2,need:1.5,check:60,first:15,gap:45,windy:30,calm:60,lateAutumn:2/3});
+// 상태 없는 난수: 같은 저장이면 같은 값. 낙엽 난수(s.rng.litter)는 건드리지 않는다.
+function chance(s,salt){let x=(Math.imul(s.worldTick+1,2654435761)^Math.imul(salt+7,40503)^(state(s).nextLeaf<<7))>>>0;x^=x<<13;x>>>=0;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296;}
+const pileKind=list=>list.some(l=>l.kind==='bamboo')?'bamboo':list.some(l=>l.kind===SILVER.kind)?SILVER.kind:undefined;
 function newPile(s,i,O,at,kind){
  const st=state(s),p={id:'pile:'+st.nextPile++,sector:i,x:at.x,y:at.y,O,U:0,S:50,cap:100,W:0,playBoostUntil:0,born:s.worldTick};
- if(kind==='bamboo')p.kind=kind;
+ if(kind)p.kind=kind;
+ // 억새 더미는 들어온 잎의 누계를 적는다. 그림 단계는 (put-O)/put 로 정한다 — 먹어서 준 거름으로 따지면 먹을 때마다 새 잎으로 보인다.
+ if(kind===SILVER.kind){p.put=O;p.look=st.nextPile%3;}
  st.piles.push(p);return p;
 }
 // Lay one raw leaf (L=1) in sector i at point q. Five loose leaves in a sector become a pile on the fifth landing.
 function land(s,i,q,kind){
  const st=state(s),p=piles(s).find(p=>p.sector===i);
- if(p){p.O+=1;return 'pile';}
- const leaf={id:st.nextLeaf++,sector:i,x:q.x,y:q.y,rot:Math.round(rnd(s)*628)/100,moved:0};
- if(kind==='bamboo')leaf.kind=kind;
+ if(p){p.O+=1;if(p.put!==undefined)p.put+=1;return 'pile';}
+ // 억새 잎은 낙엽 난수를 쓰지 않는다(다른 지역의 난수 순서를 바꾸지 않는다).
+ const leaf={id:st.nextLeaf++,sector:i,x:q.x,y:q.y,rot:kind===SILVER.kind?Math.round(chance(s,st.nextLeaf)*628)/100:Math.round(rnd(s)*628)/100,moved:0};
+ if(kind)leaf.kind=kind;
  st.leaves.push(leaf);
  const here=st.leaves.filter(l=>l.sector===i);
- if(here.length>=PILE){const c={x:here.reduce((v,l)=>v+l.x,0)/here.length,y:here.reduce((v,l)=>v+l.y,0)/here.length};const at=(extended(i)&&World.inWater(s,c)||blocked(s,c,.0))?{x:here.at(-1).x,y:here.at(-1).y}:c;st.leaves=st.leaves.filter(l=>l.sector!==i);newPile(s,i,here.length,at,here.some(l=>l.kind==='bamboo')?'bamboo':undefined);return 'formed';}
+ if(here.length>=PILE){const c={x:here.reduce((v,l)=>v+l.x,0)/here.length,y:here.reduce((v,l)=>v+l.y,0)/here.length};const at=(extended(i)&&World.inWater(s,c)||blocked(s,c,.0))?{x:here.at(-1).x,y:here.at(-1).y}:c;st.leaves=st.leaves.filter(l=>l.sector!==i);newPile(s,i,here.length,at,pileKind(here));return 'formed';}
  return 'loose';
 }
 // SRS v2.36 SK-04 코로나 긁어모으기: these loose leaves of one sector become one pile at `at` (or join the sector's pile)
 function gather(s,i,ids,at){const st=state(s),take=st.leaves.filter(l=>l.sector===i&&ids.includes(l.id));if(!take.length)return 0;st.leaves=st.leaves.filter(l=>!take.includes(l));
- const p=piles(s).find(p=>p.sector===i);if(p)p.O+=take.length;else{const q=blocked(s,at,.0)?{x:take[0].x,y:take[0].y}:at;newPile(s,i,take.length,q,take.some(l=>l.kind==='bamboo')?'bamboo':undefined);}return take.length;}
+ const p=piles(s).find(p=>p.sector===i);if(p){p.O+=take.length;if(p.put!==undefined)p.put+=take.length;}else{const q=blocked(s,at,.0)?{x:take[0].x,y:take[0].y}:at;newPile(s,i,take.length,q,pileKind(take));}return take.length;}
 function pick(s){
  const down=new Set(downwind(s)),open=[...Array(COLS*ROWS).keys()].filter(i=>sectorRaw(s,i)+1<=SECTOR+eps);if(!open.length)return null;
  const w=open.map(i=>down.has(i)?2:1),total=w.reduce((a,b)=>a+b,0);let r=rnd(s)*total;for(let k=0;k<open.length;k++){r-=w[k];if(r<0)return open[k];}return open.at(-1);
@@ -216,7 +236,7 @@ function blow(s){
  if(w.wind<60&&!breaks.length)return;
  const chance=w.wind>=70?.30:w.wind>=60?.18:.14;
  for(const l of [...st.leaves].sort((p,q)=>p.id-q.id)){
-  if(!st.leaves.includes(l)||s.worldTick-l.moved<30)continue;
+  if(!st.leaves.includes(l)||s.worldTick-l.moved<30||l.kind===SILVER.kind)continue;
   const covered=breaks.some(q=>{
    const v=leeVector(l,q);
    return v.forward>=q.face+.013&&v.forward<q.face+.21&&Math.abs(v.side)<q.width;
@@ -361,7 +381,105 @@ function bambooFall(s){
  if(!World.inside(s,from,World.travelBounds(s)))return;
  st.bambooFlights.push({from,to:{x:target.x,y:target.y},at:s.worldTick,span:3+Math.floor(rnd(s)*2)});
 }
-function step(s){fall(s);bambooFall(s);blow(s);decompose(s);tidy(s);}
+const silverPhase=s=>{const c=dep('environment').calendar(s);return c.id==='winter'?'winter':c.id==='autumn'&&c.into>=dep('environment').SEASON_LEN*SILVER.lateAutumn?'autumn':null;};
+const inMeadow=q=>q.y>=World.MEADOW_BAND.y0;
+// 친구가 바람들판에서 먹을 수 있는 거름과, 삭으면 거름이 될 억새 원료.
+function meadowStock(s){
+ let U=0,raw=0;
+ for(const p of piles(s))if(inMeadow(p)){U+=p.U;raw+=p.O;}
+ for(const m of dep('meadow-gobi').piles(s))U+=m.U;
+ return {U,raw,loose:leaves(s).filter(l=>l.kind===SILVER.kind).length};
+}
+function silverGround(s,q){
+ const P=dep('meadow-puddles'),W=World.WIND_MEADOW;
+ if(q.y<World.MEADOW_BAND.y0+.06||!World.inside(s,q,World.travelBounds(s))||World.inWater(s,q)||blocked(s,q))return false;
+ if(P.active(s).some(z=>Math.hypot((q.x-z.x)/(z.rx+.05),(q.y-z.y)/(z.ry+.05))<1))return false;
+ if(Math.abs(q.x-W.arch.x)<.16&&Math.abs(q.y-W.arch.y)<.24)return false;
+ if(dep('meadow-gobi').piles(s).some(m=>Math.hypot(q.x-m.x,(q.y-m.y)*1.6)<.16))return false;
+ if(dep('meadow-gobi').poses(s).some(m=>Math.hypot(q.x-m.x,(q.y-m.y)*1.6)<.14))return false;
+ return true;
+}
+// 다음 묶음이 내려앉을 자리. 낱잎이 흩어진 자리가 있으면 그곳부터 채운다. 자리는 동시에 둘까지.
+function silverSite(s){
+ const mine=leaves(s).filter(l=>l.kind===SILVER.kind&&meadowSector(l.sector)&&!piles(s).some(p=>p.sector===l.sector));
+ if(mine.length){
+  const first=mine.reduce((a,b)=>a.id<b.id?a:b),here=mine.filter(l=>l.sector===first.sector);
+  return {sector:first.sector,x:first.x,y:first.y,left:Math.max(1,PILE-here.length)};
+ }
+ const heaps=piles(s).filter(p=>p.kind===SILVER.kind&&meadowSector(p.sector)&&(p.O>eps||p.U>eps));
+ if(heaps.length>=SILVER.sites){
+  const p=heaps.reduce((a,b)=>a.O+a.U<=b.O+b.U?a:b);
+  return sectorRaw(s,p.sector)+PILE<=SECTOR+eps?{sector:p.sector,x:p.x,y:p.y,left:PILE}:null;
+ }
+ const tufts=dep('silvergrass').oldLeafSites(s,World.WIND_MEADOW.rest,9),Space=dep('spatial');
+ if(!tufts.length)return null;
+ const a=s.weather.wind_dir||0,dx=Math.cos(a),dy=Math.sin(a);
+ for(let k=0;k<16;k++){
+  const t=tufts[Math.floor(chance(s,k*3)*tufts.length)],r=.07+.07*chance(s,k*3+1),side=(chance(s,k*3+2)-.5)*.10;
+  // 군락의 바람 아래쪽, 조금 앞.
+  const q={x:t.x+dx*r-dy*side,y:t.y+.045+Math.max(0,dy)*r*.6+dx*side*.4},i=sectorOf(q,s);
+  if(!meadowSector(i)||piles(s).some(p=>p.sector===i)||heaps.some(p=>Math.hypot(p.x-q.x,p.y-q.y)<.5)||!silverGround(s,q))continue;
+  if(!Space.route(s,World.WIND_MEADOW.rest,q)&&!Space.route(s,World.WIND_MEADOW.approach,q))continue;
+  return {sector:i,x:q.x,y:q.y,left:PILE,tuft:{x:t.x,y:t.y}};
+ }
+ return null;
+}
+function silverFall(s){
+ const st=state(s);let v=st.silver;
+ if(!World.areaOpen(s,'meadow')){if(v){v.flights=[];delete v.batch;}return;}   // 닫히면 아직 내려앉지 않은 예약만 푼다.
+ const phase=silverPhase(s);
+ if(!v&&!phase)return;
+ const day=Math.floor(s.worldTick/1200);
+ v=st.silver??={flights:[],landed:0,day,check:s.worldTick,next:0};
+ if(v.day!==day){v.day=day;v.landed=0;}
+ for(const f of v.flights.filter(q=>q.at+q.span<=s.worldTick)){
+  const i=f.sector,p=piles(s).find(q=>q.sector===i),target=p??f.to;
+  // floor() 는 날고 있는 이 잎을 이미 센다.
+  if(floor(s)<=cap(s)+eps&&open(s,i)&&sectorRaw(s,i)+1<=SECTOR+eps&&(p||silverGround(s,target))){
+   land(s,i,target,SILVER.kind);s.objects.ledger.leafInput+=1;v.landed++;
+  }
+ }
+ v.flights=v.flights.filter(q=>q.at+q.span>s.worldTick);
+ if(!phase){
+  // 봄: 새 잎은 없다. 흩어진 낱잎은 그 자리에서 작은 더미로 모아 삭게 둔다(더하지 않는다).
+  delete v.batch;
+  if(v.flights.length)return;
+  for(const i of new Set(leaves(s).filter(l=>l.kind===SILVER.kind).map(l=>l.sector))){
+   const here=leaves(s).filter(l=>l.sector===i&&l.kind===SILVER.kind);
+   gather(s,i,here.map(l=>l.id),{x:here[0].x,y:here[0].y});
+  }
+  delete st.silver;return;
+ }
+ const year=dep('environment').calendar(s).year;
+ if(!v.batch&&s.worldTick>=v.check){
+  v.check=s.worldTick+SILVER.check;
+  const stock=meadowStock(s),busy=v.flights.length>0;
+  // 늦가을: 한 해에 한 묶음을 미리. 겨울: 먹을 거름과 삭고 있는 원료를 합쳐도 모자랄 때만.
+  const want=phase==='autumn'?v.autumn!==year:!busy&&v.landed<SILVER.day&&stock.U+stock.raw<SILVER.need;
+  const site=want&&floor(s)+1<=cap(s)+eps?silverSite(s):null;
+  if(site){
+   v.batch={sector:site.sector,x:site.x,y:site.y,left:Math.min(site.left,phase==='autumn'?SILVER.autumn:SILVER.day-v.landed)};
+   if(site.tuft)v.batch.tuft=site.tuft;
+   v.next=s.worldTick+1+Math.floor(chance(s,91)*SILVER.first);
+   if(phase==='autumn')v.autumn=year;
+  }
+ }
+ const b=v.batch;
+ if(!b||s.worldTick<v.next)return;
+ if(phase==='winter'&&v.landed+v.flights.length>=SILVER.day){v.next=s.worldTick+SILVER.check;return;}   // 오늘 몫은 끝. 남은 장은 내일 몫에서.
+ if(floor(s)+1>cap(s)+eps||sectorRaw(s,b.sector)+v.flights.filter(q=>q.sector===b.sector).length+1>SECTOR+eps){v.next=s.worldTick+SILVER.check;return;}
+ const wind=s.weather.wind??0,a=s.weather.wind_dir||0,n=b.left;
+ const to={x:b.x+(chance(s,n*5)-.5)*.05,y:b.y+(chance(s,n*5+1)-.5)*.026};
+ const from=b.tuft?{x:b.tuft.x+(chance(s,n*5+2)-.5)*.05,y:b.tuft.y-.11-.05*chance(s,n*5+3)}:{x:b.x-Math.cos(a)*.12,y:b.y-.16};
+ v.flights.push({from,to:silverGround(s,to)?to:{x:b.x,y:b.y},sector:b.sector,at:s.worldTick,span:2+Math.floor(chance(s,n*5+4)*2)});
+ b.left--;
+ v.next=s.worldTick+(wind>=34?SILVER.windy:wind<10?SILVER.calm:SILVER.gap);
+ if(b.left<=0)delete v.batch;
+}
+const silverFlights=s=>World.areaOpen(s,'meadow')?state(s)?.silver?.flights??[]:[];
+// 그림 단계: 0 잎더미 · 1 삭아 가는 더미 · 2 거름. ratio 는 들어온 잎 가운데 삭은 몫.
+function silverStage(p){const put=Math.max(p.put??0,p.O),ratio=put>eps?Math.max(0,Math.min(1,(put-p.O)/put)):1;return {ratio,stage:p.O<=eps||ratio>=.8?2:ratio>=.25?1:0};}
+function step(s){fall(s);bambooFall(s);silverFall(s);blow(s);decompose(s);tidy(s);}
 // Layout changes may cover a leaf or pile with a stone or the spring: move it to the nearest open spot in its sector.
 function relocate(s){
  for(const l of leaves(s))delete l.drift;
@@ -405,16 +523,22 @@ function validate(s){
  const st=state(s),f=(v,max=1e15)=>Number.isFinite(v)&&v>=-eps&&v<=max;if(!st)return;
  if(st.version!==1||(st.grid!==undefined&&st.grid!==GRID)||!Array.isArray(st.leaves)||!Array.isArray(st.piles)||!Number.isSafeInteger(st.nextLeaf)||!Number.isSafeInteger(st.nextPile)||!Number.isInteger(s.rng.litter))throw Error('낙엽 구역 기록을 확인해 주세요.');
  const owned=World.withOwnedAreas(s),bounds=World.travelBounds(owned);
- const recordOpen=i=>open(s,i)||i>=BASE&&sectors[i]?.y0<World.NORTH_PATH.y1&&open(owned,i);
+ const recordOpen=i=>open(s,i)||i>=BASE&&(meadowSector(i)||sectors[i]?.y0<World.NORTH_PATH.y1)&&open(owned,i);
  if(st.nextBambooFall!==undefined&&(!Number.isSafeInteger(st.nextBambooFall)||st.nextBambooFall<0)||
   st.bambooDrift!==undefined&&(!Number.isSafeInteger(st.bambooDrift)||st.bambooDrift<0||st.bambooDrift>=BAMBOO_CATCHMENTS.length*3)||
   st.bambooFlights!==undefined&&(!Array.isArray(st.bambooFlights)||st.bambooFlights.length>4||
    st.bambooFlights.some(q=>!q||!Number.isSafeInteger(q.at)||q.at<0||q.at>s.worldTick||![3,4].includes(q.span)||
     !World.inside(owned,q.from,bounds)||!World.inside(owned,q.to,bounds))))
   throw Error('대숲에서 날아오는 낙엽 기록을 확인해 주세요.');
+ const v=st.silver,point=q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&World.inside(owned,q,bounds),count=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
+ if(v!==undefined&&(!v||!Array.isArray(v.flights)||v.flights.length>SILVER.day+SILVER.autumn||!count(v.landed,SECTOR)||!count(v.day,1e12)||!count(v.check,1e15)||!count(v.next,1e15)||
+  v.autumn!==undefined&&!count(v.autumn,1e9)||
+  v.flights.some(q=>!q||!count(q.at,s.worldTick)||![2,3].includes(q.span)||!meadowSector(q.sector)||!sectors[q.sector]||!point(q.from)||!point(q.to))||
+  v.batch!==undefined&&(!v.batch||!meadowSector(v.batch.sector)||!sectors[v.batch.sector]||!point(v.batch)||!count(v.batch.left,PILE)||v.batch.left<1||v.batch.tuft!==undefined&&!point(v.batch.tuft))))
+  throw Error('억새 잎이 떨어지는 기록을 확인해 주세요.');
  const seen=new Set();
- for(const l of st.leaves){if(!Number.isInteger(l.sector)||!recordOpen(l.sector)||!World.inside(owned,l,bounds)||l.kind!==undefined&&l.kind!=='bamboo'||!Number.isFinite(l.rot)||seen.has('l'+l.id)||l.drift&&(!Number.isSafeInteger(l.moved)||l.moved>s.worldTick||!Number.isFinite(l.drift.x)||!Number.isFinite(l.drift.y)||!World.inside(owned,l.drift,bounds)))throw Error('낙엽 구역 기록을 확인해 주세요.');seen.add('l'+l.id);}
- for(const p of st.piles){if(typeof p.id!=='string'||!p.id.startsWith('pile:')||seen.has(p.id)||!Number.isInteger(p.sector)||!recordOpen(p.sector)||!World.inside(owned,p,bounds)||p.kind!==undefined&&p.kind!=='bamboo'||!f(p.O,SECTOR)||!f(p.U)||!f(p.S,100)||!f(p.W)||!f(p.playBoostUntil)||p.dry!==undefined&&(!Number.isSafeInteger(p.dry)||p.dry<0))throw Error('낙엽더미 기록을 확인해 주세요.');seen.add(p.id);}
+ for(const l of st.leaves){if(!Number.isInteger(l.sector)||!recordOpen(l.sector)||!World.inside(owned,l,bounds)||l.kind!==undefined&&l.kind!=='bamboo'&&l.kind!==SILVER.kind||!Number.isFinite(l.rot)||seen.has('l'+l.id)||l.drift&&(!Number.isSafeInteger(l.moved)||l.moved>s.worldTick||!Number.isFinite(l.drift.x)||!Number.isFinite(l.drift.y)||!World.inside(owned,l.drift,bounds)))throw Error('낙엽 구역 기록을 확인해 주세요.');seen.add('l'+l.id);}
+ for(const p of st.piles){if(typeof p.id!=='string'||!p.id.startsWith('pile:')||seen.has(p.id)||!Number.isInteger(p.sector)||!recordOpen(p.sector)||!World.inside(owned,p,bounds)||p.kind!==undefined&&p.kind!=='bamboo'&&p.kind!==SILVER.kind||p.put!==undefined&&(p.kind!==SILVER.kind||!f(p.put)||![0,1,2].includes(p.look))||!f(p.O,SECTOR)||!f(p.U)||!f(p.S,100)||!f(p.W)||!f(p.playBoostUntil)||p.dry!==undefined&&(!Number.isSafeInteger(p.dry)||p.dry<0))throw Error('낙엽더미 기록을 확인해 주세요.');seen.add(p.id);}
  const validEpoch=k=>Number.isSafeInteger(k)&&k>0&&k<=(s.weather.rainEpoch||0);
  for(const z of [...beds(s),...st.piles]){
   if(z.rainFedEpoch!==undefined&&!validEpoch(z.rainFedEpoch))throw Error('비 맞은 거름 기록을 확인해 주세요.');
@@ -443,5 +567,5 @@ function validate(s){
  if(floor(s)>Math.max(LCAP*AREA_MAX,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
  if(compost(s)>ucap(s)+(s.objects.overflow||0)+1e-6)throw Error('부식층 영양이 상한을 넘었어요.');
 }
-return {gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
+return {SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
 });

@@ -73,7 +73,8 @@ const patchesOf=(s,kind)=>{
 };
 /* 1.3.187: '바위틈로'·'죽순로'가 되지 않게. 받침이 없거나 ㄹ받침이면 '로', 나머지는 '으로'. */
 const toward=w=>{const c=String(w).charCodeAt(String(w).length-1)-0xac00,f=c>=0&&c<11172?c%28:0;return w+(f&&f!==8?'으로':'로');};
-const nameOf=id=>isPile(id)?'낙엽더미':Gobi.isPile(id)?'더피 양분 더미':isShoot(id)?'죽순':isLog(id)?'쓰러진 대나무':Bamboo.isSpring(id)?Bamboo.SPRING.name:Ruins.DESIGNS[id]?.name??names[kindOf(id)];
+const silverPile=(s,id)=>{const z=isPile(id)&&s?dep('litter').pile(s,id):null;return z?.kind==='silvergrass'?z:null;};
+const nameOf=(id,s)=>isPile(id)?(silverPile(s,id)?(dep('litter').silverStage(silverPile(s,id)).stage===2?'억새 거름':'억새 잎더미'):'낙엽더미'):Gobi.isPile(id)?'더피 양분 더미':isShoot(id)?'죽순':isLog(id)?'쓰러진 대나무':Bamboo.isSpring(id)?Bamboo.SPRING.name:Ruins.DESIGNS[id]?.name??names[kindOf(id)];
 const level=(s,id)=>s.objects?.upgrades?.[id]?.level||1;
 const capacity=(s,id)=>(capacities[kindOf(id)]||[0])[level(s,kindOf(id))-1];
 /* 1.3.163: 숲 전체가 담을 수 있는 낙엽·거름은 열린 땅만큼 넓어진다. v1.3.145에서 하루 낙엽을
@@ -421,7 +422,8 @@ function grassPocket(s,p,W){
 }
 function meadowMeal(s,p){
  const Space=dep('spatial');
- const piles=Gobi.piles(s).filter(z=>z.U>eps&&!litterPathCooling(s,p,z.id))
+ // 겨울 억새: 바람들판에 쌓인 낙엽더미(억새 거름)도 이곳 끼니다. 더피 더미와 같은 순서로 고른다.
+ const piles=[...Gobi.piles(s),...dep('litter').piles(s).filter(z=>inMeadow(s,z))].filter(z=>z.U>eps&&!litterPathCooling(s,p,z.id))
   .sort((a,b)=>Number(mealStock(p,b))-Number(mealStock(p,a))||
    Space.distance(p,a)-Space.distance(p,b)||a.id.localeCompare(b.id));
  for(const pile of piles){
@@ -3340,7 +3342,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  if(!t)return null;
  if(t.object==='shelter')return dep('shelter').label(s,p);
  // The grant can drain the pile to zero after a successful feeding tick.
- const nutritionLabel=isShoot(t.object)?'죽순을 갉아 먹고 있어요':isLog(t.object)?'삭은 대나무에서 영양을 얻고 있어요':Gobi.isPile(t.object)?'더피가 남긴 양분 더미를 먹고 있어요':'분해된 낙엽에서 영양을 얻고 있어요';
+ const nutritionLabel=isShoot(t.object)?'죽순을 갉아 먹고 있어요':isLog(t.object)?'삭은 대나무에서 영양을 얻고 있어요':Gobi.isPile(t.object)?'더피가 남긴 양분 더미를 먹고 있어요':silverPile(s,t.object)?'억새 잎이 남긴 거름에서 양분을 얻고 있어요':'분해된 낙엽에서 영양을 얻고 있어요';
  if(t.kind==='nutrition'&&p.motion?.tick===s.worldTick&&p.motion.nutrition>0)return nutritionLabel;
  if(!at(s,p)){
   const motion=p.motion?.tick===s.worldTick?p.motion:null;
@@ -3348,7 +3350,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   if(motion?.kind==='land')return '새로운 자리를 살펴보고 있어요';
   if(p.canopyClosing)return '걸음을 떼기 전에 큰 잎을 접고 있어요';
   if(t.unfit)return '이곳에서 머물 자리를 살펴보고 있어요';
-  const place=nameOf(t.object);
+  const place=nameOf(t.object,s);
   if(motion?.distance>0)return t.reason==='welcomeShade'?'처음 살핀 잎 그늘로 돌아가고 있어요':toward(place)+' 가고 있어요';
   if(t.stalled||t.replans)return place+'까지 갈 길을 찾고 있어요';
   return toward(place)+' 갈 준비를 하고 있어요';

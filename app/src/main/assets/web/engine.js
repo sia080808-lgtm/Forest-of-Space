@@ -2343,6 +2343,8 @@ function migrateBambooSpacing(s){
  for(const q of litter?.leaves??[]){move(q);move(q.drift);}
  moveAll(litter?.piles);
  for(const q of litter?.bambooFlights??[]){move(q.from);move(q.to);}
+ for(const q of litter?.silver?.flights??[]){move(q.from);move(q.to);}
+ move(litter?.silver?.batch);move(litter?.silver?.batch?.tuft);
  const creatures=s.objects?.creatures;
  for(const g of creatures?.groups??[]){
   move(g.nest);move(g.stockpile);move(g.carry,'fromY');move(g.carry?.to);
