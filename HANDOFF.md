@@ -1,6 +1,6 @@
-# 2026-12-26 · v1.3.222 / 408 · FOREST-DEFAULT-CALLS · 평소 화면 한 장의 그리기 호출 · Claude · claude/default-view-calls
+# 2026-12-26 · v1.3.223 / 409 · FOREST-DEFAULT-CALLS · 평소 화면 한 장의 그리기 호출 · Claude · claude/default-view-calls
 
-- 사용자: **"평소 화면 렉도 줄여줘"**. 처음 기준 main dcf4c6d8(v1.3.220 / 406). 사용자 승인("ㄱㄱ") 뒤 원격 main이 b6d272e9(v1.3.221 / 407, #454 철 나기)로 올라가 있어 합치고 **v1.3.222 / versionCode 408**로 올렸다. 주석과 검사 이름에는 작업할 때의 번호 1.3.221이 남아 있다. 같은 PR에 공통 규칙 [그리기와 계산 비용](docs/PERFORMANCE.md)을 넣었다(사용자 "항상 개발할 때 이런 렉 줄이는 거 고려하며 업데이트 하라고 md 공통규칙").
+- 사용자: **"평소 화면 렉도 줄여줘"**. 처음 기준 main dcf4c6d8(v1.3.220 / 406). 사용자 승인("ㄱㄱ") 뒤 원격 main이 b6d272e9(v1.3.221 / 407, #454 철 나기)로 올라가 있어 합치고 v1.3.222로 올려 PR #462를 열었다. 그사이 main이 또 545e6409(v1.3.222 / 408, #461 지역별 친구 목록)로 올라가 한 번 더 합치고 **v1.3.223 / versionCode 409**로 올렸다. 주석과 검사 이름에는 작업할 때의 번호 1.3.221이 남아 있다. 같은 PR에 공통 규칙 [그리기와 계산 비용](docs/PERFORMANCE.md)을 넣었다(사용자 "항상 개발할 때 이런 렉 줄이는 거 고려하며 업데이트 하라고 md 공통규칙").
 - 앞 작업(FOREST-WALLPAPER-WHITE, v1.3.220)의 마무리: [PR #460](https://github.com/sia080808-lgtm/Forest-of-Space/pull/460) main 병합 `dcf4c6d85650e825d707fae4bcb40ea21889b617`(사용자 "ㄱㄱ", 병합 트리 = 검수 트리 d179b0a0). 프리릴리스 v1.3.220 APK 96,205,535 bytes, SHA-256 `bd91a7c7aec8292ceb8bd0acbbed8fb247f0ba88fbec637631aa13b507b0a20f`(파일·`.sha256` 자산·digest 일치), 인증서 `F8:07:CF:CA…58:7E:3D`(기존과 같음), APK 안 VERSION 1.3.220·`fernSprite`·`appForeground`·`idleClose` 확인. 확인 시점에 main의 simulation·android-release 체크는 진행 중이었다. 기기 미검증.
 - **기기의 프레임은 재지 못했다.** 헤드리스의 그리기 시간은 믿을 수 없어(v1.3.220 기록) 결정적인 그리기 호출 수로 봤다.
 - 무엇이 많았나(393×800, 기본 배율): 번짐(`ForestSurfaces.wash`)·샘터 물·호수 둘레가 **늘 같은 윤곽을 매 장 곡선으로 다시 그었다**(번짐 하나에 곡선 18개, 한 장에 약 440번 + 샘터 92번 + 호수 96번). 낙엽이 쌓인 숲에서는 떨어진 잎 한 장마다 옮기기·눕히기·돌리기·줄이기를 따로 불러 여덟 번씩이었다.
@@ -18,6 +18,25 @@
 - 검증: 새 `surface-paths.test.cjs`(같은 화소, 곡선 호출 0, Path2D 없으면 예전 길, 스위치), 렌더·낙엽·배경 버퍼·계절 빛·호수 검사 통과. 전체 `npm test` 1,740개 통과, UI 검사 PASS 51·FAIL 0. 처음 돌렸을 때는 둘(`ground-projection`, 겨울 시냇가 눈)과 UI 검사가 깨졌다 — 검사 환경에 `ForestSurfaces` 전역이 없거나 Path2D가 빈 껍데기여서였고, 그런 곳에서는 예전처럼 긋도록 고쳤다.
 - **틱은 손대지 않았다.** 친구 10명 저장에서 CPU 4배 늦춤으로 틱 평균 31ms · 90% 46ms · 가장 긴 것 99ms(90틱)다. 1초에 한 번 그 프레임이 그만큼 멎는다. 줄이려면 앱의 틱을 워커로 옮겨야 하고(바탕화면은 이미 그렇게 돈다) 큰 작업이다.
 - 남은 호출: 낙엽(잎마다 4번), 닳은 풀 124번(이미 한 번씩), 거름 얼룩 72번, 친구 한 명당 100~200번.
+# 2026-12-26 13:57 KST · v1.3.222 / 408 · FOREST-REGION-FRIENDS · Codex
+
+- 사용자 승인 범위는 지역별 현재 친구 목록과 카드 [PR #461](https://github.com/sia080808-lgtm/Forest-of-Space/pull/461)의 병합 및 Android 배포. Forest-of-Space · `codex/garden-seats-ui` · 기능 커밋 `22be71d8d66fe528aa717237b97568b27af737e4` · 통합 main `b6d272e9b6e0772aee2412bb53cd4e9aa7a0a522`.
+- Gradle·매니페스트·엔진·npm 및 패키지 검사 버전을 동기화. #454가 먼저 배포되어 v1.3.222로 조정. 지역 목록과 기존 목록의 초상 렌더링을 공통화한 `f04350c0a5cfc737a16b70827e92ccfe5057184a` 반영. 기존 모색 검사 기준 유지. node --test tests/forest/package.test.cjs 4건, 버전 일치·기능 포함 여부, forest-app.js 구문과 git diff --check 통과.
+- 이 기록은 배포 직전 작성. 최종 병합 및 CI는 #461과 main의 Actions, APK는 v1.3.222 릴리스에서 확인. Android 기기 내 업데이트와 저장 유지 확인은 남아 있음.
+
+# 2026-12-26 13:44 KST · FOREST-REGION-FRIENDS · Codex · 지역별 현재 친구 목록
+
+- Forest-of-Space · `codex/garden-seats-ui` · [PR #461](https://github.com/sia080808-lgtm/Forest-of-Space/pull/461) · 작업 기준 `1728d68cbd014c0f4368d3299180965bb79df51a`. 승인된 시안에 따라 지역 행 선택 → 현재 친구 3열 목록 → 상태 카드와 상세·정원 이동을 연결.
+- forest-app.js와 forest.css에서 활성 친구의 현재 위치(수영 위치 포함)와 거주지를 구분. 자리 수와 포자·새싹 집계는 기존 엔진 사용. 빈 지역, 이동 중인 친구, 개체별 초상, 상태 표시 설정, 목록 복귀와 스크롤 위치 처리. 세이브와 게임 규칙 그대로.
+- tools/ui-smoke.mjs에 빈 지역·방문 중인 친구·경계 이동·카드와 뒤로 가기·세계 이동 검사 추가. 로컬 npm run test:ui 52건 성공 후 활동 문구·초상과 복귀 검사 보완. 최종 변경은 해당 경로만 분리해 재검사. Chromium 320·360·390px에서 표 확인, 320·390px에서 목록·카드 확인, 상세 복귀와 실제 리들리 선택까지 통과.
+- 기존 PR에 추가. GitHub 기능 검사 및 CodeQL 결과는 최신 커밋 기준으로 확인. 실기기 확인, 머지, 버전 변경 및 배포는 진행하지 않음.
+
+# 2026-12-26 13:21 KST · FOREST-GARDEN-SEATS · Codex · 친구들 자리 현황
+
+- Forest-of-Space · `codex/garden-seats-ui` · 통합 main `b6d272e9b6e0772aee2412bb53cd4e9aa7a0a522` · 사용자 요청은 ‘정원에서 생활 중’ GUI 개선.
+- forest-app.js와 forest.css에서 친구 수·빈자리·포자와 새싹 수를 요약하고, 자리 현황을 펼쳐 지역별 수와 전체 한도를 비교하도록 변경. 기존 family 계산과 저장 형식 유지. tools/ui-smoke.mjs에 새싹 발생 시의 총계와 지역 행 검증 추가.
+- Node 24에서 npm run test:ui 51건 및 node --test tests/forest/heredity.test.cjs 24건 성공. Chromium 검수 저장에서 친구 20명과 포자 2개, 320·360·394·430px 폭의 표와 접기, 친구 상세 진입 확인. 실기기 미확인.
+- 작업 브랜치에 PR로 제출. 버전 변경·main 병합·APK 배포는 이번 범위에 포함하지 않음. 다음 단계는 PR 검토.
 
 # 2026-12-26 · v1.3.221 / 407 · FOREST-SEASONAL-RANGE + SILVERGRASS-WINTER · 철 나기 1·2단계와 겨울 억새 거름 · Claude · claude/latitude-range
 

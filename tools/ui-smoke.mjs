@@ -40,6 +40,58 @@ assert.ok(win.RidleyApp,'boot');assert.equal(win.document.getElementById('world'
 const click=sel=>{const b=win.document.querySelector(sel);assert.ok(b,sel);b.click();};
 // 1.2.1: the title screen shows on every launch, even for a started forest, and '숲에 들어가기' closes it
 assert.equal(win.document.getElementById('welcome').hidden,false,'title screen on launch');click('#enter');assert.equal(win.document.getElementById('welcome').hidden,true);
+{
+ const s=getState(),initial=F.clone(s),doc=win.document,q=sel=>doc.querySelector(sel),cam=scene.camera,old=cam.snapshot();
+ F.World.openLake(s);scene.syncWorld(F.World.bounds(s));
+ const p=s.individuals[0];
+ Object.assign(p,{homeArea:'forest',x:1.65,y:.91,xp:8});
+ const other={...F.clone(p),id:'area-local',homeArea:'lakeshore',name:'같은 이름'};
+ s.individuals.push(other,{...F.clone(other),id:'area-wait',active:false});
+ click('[data-tab="friends"]');
+ const panel=q('.family-seats');panel.open=true;
+ const row=id=>q('[data-seat-area="'+id+'"]');
+ const counts=id=>[...row(id).querySelectorAll('td')].slice(0,2).map(td=>td.textContent);
+ assert.deepEqual(counts('forest'),['0','1']);
+ assert.deepEqual(counts('lakeshore'),['2','1']);
+ click('[data-area-list="forest"]');
+ assert.equal(q('.area-empty').hidden,false);
+ assert.ok(win.RidleyApp.back());assert.ok(!q('#area-friends'));
+ click('[data-seat-area="lakeshore"] td');
+ const tile=q('.area-grid .visiting'),img=tile.querySelector('img');
+ assert.equal(tile.dataset.areaPet,p.id);
+ assert.equal(q('.area-grid').children.length,2);
+ assert.equal(q('.area-kind').textContent,'놀러 옴');
+ p.xp=15;win.__qa.update();
+ assert.equal(tile.querySelector('small').textContent,'Lv.4');
+ assert.equal(tile.querySelector('img'),img);
+ tile.click();
+ assert.match(q('#area-name').textContent,/Lv.4/);
+ s.settings.showState=false;win.__qa.update();
+ assert.equal(q('.area-vitals .stats'),null);
+ s.settings.showState=true;win.__qa.update();
+ assert.equal(q('.area-vitals .stat').textContent.includes('기운'),true);
+ p.x=.52;win.__qa.update();
+ assert.match(q('.area-hero p').textContent,/이끼숲/);
+ assert.ok(win.RidleyApp.back());
+ assert.equal(q('.area-grid').children.length,1);
+ assert.deepEqual(counts('forest'),['1','1']);
+ assert.equal(q('.area-grid button').dataset.areaPet,other.id);
+ click('.area-grid button');click('[data-area-detail]');
+ assert.equal(q('[data-detail-level]').textContent,'Lv.3');
+ click('[data-action="detail-back"]');
+ assert.equal(q('#area-friends').dataset.pet,other.id);
+ click('[data-area-detail]');
+ assert.ok(win.RidleyApp.back());
+ assert.equal(q('#area-friends').dataset.pet,other.id);
+ click('[data-area-back]');click('[data-area-close]');
+ assert.equal(q('.family-seats').open,true);
+ click('[data-area-list="lakeshore"]');click('.area-grid button');click('[data-area-find]');
+ assert.equal(q('#world').hidden,false);assert.ok(!q('#area-friends'));
+ assert.equal(q('#select-card [data-action="detail"]').dataset.id,other.id);
+ click('#select-card [data-action="close-card"]');
+ Object.assign(s,initial);scene.syncWorld(F.World.bounds(s));Object.assign(cam,old);cam.clamp();
+ console.log('PASS: regional presence, home, empty area, live crossing, back stack and world focus');
+}
 function openOwnedEditor(){click('[data-tab="decorate"]');click('[data-action="editor-mode"][data-id="owned"]');}
 const shopCard=type=>'[data-action="shop-place"][data-id="'+type+'"]';
 function openEditorMenu(){
@@ -1857,7 +1909,16 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.match(win.document.querySelector('#spore-detail').textContent,/산벚나무 아래서 태어났어요/);
  click('#page [data-action="detail-back"]');
  assert.match(win.document.getElementById('page').textContent,/자라는 새싹/);
- assert.match(win.document.querySelector('#page .family-seats').textContent,/숲 전체/);
+ const seats=win.document.querySelector('#page details.family-seats'),family=win.Forest.Objects.family(getState());
+ assert.equal(seats.hasAttribute('open'),false);
+ assert.match(seats.querySelector('summary').textContent,/자리 현황/);
+ assert.equal(seats.querySelector('summary strong').textContent,family.total.family+'명');
+ assert.ok(family.total.coming>0);
+ assert.ok(seats.querySelector('summary small').textContent.includes('포자·새싹 '+family.total.coming+'개'));
+ assert.equal(seats.querySelectorAll('tbody tr').length,Object.keys(family.areas).length);
+ assert.match(seats.querySelector('tfoot').textContent,/숲 전체/);
+ assert.deepEqual([...seats.querySelectorAll('tfoot td:not([aria-hidden])')].map(cell=>Number(cell.textContent)),[family.total.family,family.total.family,family.total.coming,family.total.seats]);
+ assert.ok(!seats.textContent.includes('undefined'));
  assert.equal(win.document.querySelector('#page button.adopt'),null,'a sprout is not a waiting friend');
  kid.sprout.at=getState().worldTick-F.Recruitment.SPROUT_TICKS+1;
  F.advance(getState(),2);
