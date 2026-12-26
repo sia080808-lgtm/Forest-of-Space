@@ -182,6 +182,8 @@ function model(s,id){
   // v2.24 step 1: the floor-leaf budget (loose leaves + piles) gates the natural fall; compost has its own cap.
   const L=F.Litter,pile=O.isPile(id),floor=L.floor(s),lcap=L.LCAP,ucap=O.litterCap(s),compost=L.compost(s),carry=s.individuals.reduce((n,p)=>n+(p.carriedLeaf?.pile===id?p.carriedLeaf.amount:0),0),rates=O.litterRates(s,id),remaining=Math.max(0,s.objects.dayQuota-s.objects.arrivedToday),until=id==='litter'?s.objects.playBoostUntil:z.playBoostUntil;
   if(pile){m.name=z.O<1&&z.U>0?'낮은 부식층':'낙엽더미';m.description='한 구역에 낙엽이 다섯 장 모여 생긴 더미예요. 천천히 거름이 돼요.';}
+  // 겨울 억새: 문구는 docs/silvergrass-winter/silvergrass.md 의 화면 문구.
+  if(pile&&z.kind==='silvergrass'){const stage=L.silverStage(z).stage;m.name=stage===2?'억새 거름':'억새 잎더미';m.description=stage===2?'더피가 잠든 날에도 친구들이 여기서 양분을 얻을 수 있어요.':'마른 잎 아래로 흙빛이 조금씩 번져요.';}
   else m.description='오래 모인 거름 자리예요. 남은 낙엽으로 놀고, 거름에서 영양을 얻어요.';
   m.metrics=[metric('raw','놀이용 낙엽',amount(z.O),pile?'이 더미의 낙엽':'이 자리에 남은 낙엽'),metric('compost','흡수할 거름',amount(z.U),'영양으로 바뀌는 양'),metric('free','바닥 낙엽 여유',amount(Math.max(0,lcap-floor)),'숲 전체 '+amount(floor)+' / '+number(lcap)),metric('capacity','숲의 거름 용량',amount(compost)+' / '+number(ucap))];
   m.gauge={label:'숲 바닥 낙엽 '+amount(floor)+' / '+number(lcap),max:lcap,parts:[{label:'낱잎',value:L.leaves(s).length,tone:'raw'},{label:'더미',value:L.piles(s).reduce((v,p)=>v+p.O,0),tone:'compost'},{label:'운반',value:Math.max(0,floor-L.leaves(s).length-L.piles(s).reduce((v,p)=>v+p.O,0)),tone:'carry'}],free:Math.max(0,lcap-floor)};

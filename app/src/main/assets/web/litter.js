@@ -414,10 +414,12 @@ function silverSite(s){
  const tufts=dep('silvergrass').oldLeafSites(s,World.WIND_MEADOW.rest,9),Space=dep('spatial');
  if(!tufts.length)return null;
  const a=s.weather.wind_dir||0,dx=Math.cos(a),dy=Math.sin(a);
- for(let k=0;k<16;k++){
+ for(let k=0;k<40;k++){
   const t=tufts[Math.floor(chance(s,k*3)*tufts.length)],r=.07+.07*chance(s,k*3+1),side=(chance(s,k*3+2)-.5)*.10;
   // 군락의 바람 아래쪽, 조금 앞.
   const q={x:t.x+dx*r-dy*side,y:t.y+.045+Math.max(0,dy)*r*.6+dx*side*.4},i=sectorOf(q,s);
+  // 더미는 바닥에 그려진다. 앞쪽 포기의 잎에 가려지는 자리는 고르지 않는다(화면에 보이고 친구가 설 수 있는 맨땅).
+  if(tufts.some(u=>u.y>q.y+.004&&u.y<q.y+.25&&Math.abs(u.x-q.x)<.17))continue;
   if(!meadowSector(i)||piles(s).some(p=>p.sector===i)||heaps.some(p=>Math.hypot(p.x-q.x,p.y-q.y)<.5)||!silverGround(s,q))continue;
   if(!Space.route(s,World.WIND_MEADOW.rest,q)&&!Space.route(s,World.WIND_MEADOW.approach,q))continue;
   return {sector:i,x:q.x,y:q.y,left:PILE,tuft:{x:t.x,y:t.y}};
