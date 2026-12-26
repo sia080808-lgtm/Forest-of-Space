@@ -272,7 +272,7 @@ function quiet(){
 // A single transient image failure rejects the whole scene. Keep one load in flight,
 // and leave the simulation paused until the renderer has its first complete set.
 function loadScene(){
- if(!visible||scene.ready||loading||retry!==null||loadTries>=3)return;
+ if(!visible||scene.ready||loading||retry!==null)return;
  loading=true;loadTries++;
  scene.load().then(()=>{
   loading=false;
@@ -281,9 +281,35 @@ function loadScene(){
   show(visible,saving);
  },()=>{
   loading=false;
-  if(visible&&loadTries<3)retry=setTimeout(()=>{retry=null;loadScene();},loadTries===1?500:2000);
+  // 1.3.218: 세 번 실패한 뒤에도 보이는 동안에는 느리게 계속 다시 불러온다(전에는 거기서 멈춰 종이색 화면으로 남았다)
+  if(visible)retry=setTimeout(()=>{retry=null;loadScene();},loadTries===1?500:loadTries<3?2000:15000);
  });
 }
+/* 1.3.218: 그림판이 그래픽 메모리를 잃으면(contextlost) 한 번 구워 둔 그림들이 빈 채로 남아 숲이 종이색으로만 보인다.
+   구운 그림은 수백 장이고 어느 것이 비었는지 알 수 없으므로 페이지를 통째로 다시 불러온다. 숲은 저장에서 다시 읽는다.
+   연달아 잃을 때 맴돌지 않게 1분에 한 번만 한다. 가려져 있을 때 잃었으면 다음에 보일 때 한다. */
+let wounded=false,healTimer=null;
+function heal(){
+ healTimer=null;
+ if(!wounded)return;
+ if(!visible||dive){return;}
+ // 마지막으로 다시 불러온 때는 주소 꼬리표에 적는다(이 페이지는 어디에도 저장하지 않는다)
+ const last=+String(location.hash||'').replace(/\D/g,'')||0,now=Date.now(),wait=60000-(now-last);
+ if(last&&wait>0){healTimer=setTimeout(heal,wait);return;}
+ wounded=false;location.hash='h'+now;location.reload();
+}
+function lost(){wounded=true;if(healTimer===null)healTimer=setTimeout(heal,1500);}
+canvas.addEventListener?.('contextlost',lost);
+if(typeof document.createElement==='function'){
+ const make=document.createElement;
+ document.createElement=function(tag,options){
+  const el=make.call(document,tag,options);
+  if(typeof tag==='string'&&tag.toLowerCase()==='canvas')el.addEventListener('contextlost',lost);
+  return el;
+ };
+}
+// 셸이 묻는다: 0 아직 불러오는 중, 1 다 불러옴, 2 그리는 중
+const pulse=()=>!scene.ready?0:scene.last>0?2:1;
 function show(on,saver){
  if(dive){
   if(on)return;                      // 앱을 기다리며 멈춰 선 동안에는 다시 보이라는 말에 움직이지 않는다
@@ -308,6 +334,7 @@ function show(on,saver){
  scene.paused=!visible||!state||!scene.ready;
  syncClock();
  if(visible&&!scene.ready)loadScene();
+ if(visible&&wounded&&healTimer===null)healTimer=setTimeout(heal,300);
 }
 /* 1.3.182: 얼마나 다가갈 수 있나. 앱의 월드는 화면 폭에 숲 3분의 1까지만 다가갈 수 있다(배율 상한 3). 바탕화면이 그보다 더
    다가가 서면 앱이 같은 구도를 놓지 못해, 들어가는 순간 화면이 물러난다. 그래서 벌릴 때도 앱을 열 때도 그 안에서만 다가간다. */
@@ -371,6 +398,6 @@ scene.extraLook=(p,pos)=>{
  if(d>TAP_REACH||d<8)return null;
  return {kind:'tap',side:Math.sign(tapped.point.x-pos.x)||1,amount:.5*Math.min(1,age/.3)*Math.min(1,(TAP_SECONDS-age)/.6)};
 };
-globalThis.ForestWallpaper={show,pinch,pinchEnd,view,dive:diveIn,diving:()=>!!dive,drift:driftTo,tap,aim,reload,scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
+globalThis.ForestWallpaper={show,pulse,pinch,pinchEnd,view,dive:diveIn,diving:()=>!!dive,drift:driftTo,tap,aim,reload,scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
 load(true);cfg=readView();quality();startSim();loadScene();
 })();

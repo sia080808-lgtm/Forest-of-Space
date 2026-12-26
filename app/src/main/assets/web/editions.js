@@ -56,6 +56,13 @@ function validate(s){
   !book.found.every(validKey)||new Set(book.found).size!==book.found.length||
   book.misses!==undefined&&(!Number.isInteger(book.misses)||book.misses<0||book.misses>3)||
   (book.season!==undefined&&(!Number.isSafeInteger(book.season)||book.season<0))))throw Error('빛깔 수첩을 확인해 주세요.');
+ if(book?.shards!==undefined){
+  const bag=book.shards;
+  if(!bag||typeof bag!=='object'||Array.isArray(bag)||Object.entries(bag).some(([k,v])=>
+   !Env.SEASONS.includes(k)||!Number.isSafeInteger(v)||v<0))throw Error('계절의 조각 수량을 확인해 주세요.');
+ }
+ if(book?.shardPeriod!==undefined&&(!Number.isSafeInteger(book.shardPeriod)||book.shardPeriod<1))
+  throw Error('계절의 조각 지급 기록을 확인해 주세요.');
  if(book?.boost!==undefined&&book.boost!==true)throw Error('나무 관찰 기록을 확인해 주세요.');
  for(const t of s.world?.trees||[]){
   if(t.seasonMemory!==undefined&&!Env.SEASONS.includes(t.seasonMemory))
@@ -226,23 +233,36 @@ function birth(s,child,parent,mate,tree,sky,source){
  if(!b.found.includes(key))b.found.push(key);
  return first?[key]:[];
 }
+// One shard for the season just completed, even without a tree. Only the live
+// calendar boundary calls this. Restoring a save or previewing a season pays nothing.
+function collectShard(s){
+ const n=period(s),cal=Env.calendar(s);
+ if(s.previewTime||!n||cal.into!==0||n<=(s.editions?.shardPeriod??0))return;
+ const book=init(s);
+ book.shardPeriod=n;
+ const bag=book.shards??={};
+ bag[cal.prev]=(bag[cal.prev]??0)+1;
+ return cal.prev;
+}
+function shardCount(s,season){
+ return Env.SEASONS.includes(season)?s.editions?.shards?.[season]??0:0;
+}
 function observation(s,Trees){
  const mature=Trees.active(s).filter(t=>Trees.stage(t)===2);
  const choices=mature.filter(t=>!t.seasonMemory);
  const reason=s.editions?.boost?'이전 관찰 효과가 남아 있어요. 다음 포자 한 번의 환경 발현 확률이 2배예요.':
-  s.editions?.season===period(s)?'다음 계절에 다시 관찰할 수 있어요.':
-  !mature.length?'다 자란 나무가 있어야 관찰할 수 있어요.':
+  !mature.length?'숲에 다 자란 나무가 있어야 쓸 수 있어요.':
   !choices.length?'다 자란 나무들이 이미 계절을 기억하고 있어요.':'';
  return {reason,choices};
 }
-function observe(s,Trees,id,expectedPeriod){
+function useShard(s,Trees,id,season){
+ if(!shardCount(s,season))throw Error('보유한 계절의 조각을 골라 주세요.');
  const {reason,choices}=observation(s,Trees);
  if(reason)throw Error(reason);
- if(expectedPeriod!==undefined&&expectedPeriod!==period(s))throw Error('계절이 바뀌었어요. 나무를 다시 골라 주세요.');
  const tree=choices.find(t=>t.id===id);
  if(!tree)throw Error('아직 계절을 기억하지 않은 성목을 골라 주세요.');
- tree.seasonMemory=Env.season(s);
- init(s).season=period(s);
+ s.editions.shards[season]--;
+ tree.seasonMemory=season;
 }
-return Object.freeze({catalog,groups,keys,parts,looks,materials,marks,crosses,chances,forecast,plan,rememberWeather,exposure,watchMeteor,welcome,watchRainbow,validKey,known,all,migrate,validate,expression,birth,period,observation,observe});
+return Object.freeze({catalog,groups,keys,parts,looks,materials,marks,crosses,chances,forecast,plan,rememberWeather,exposure,watchMeteor,welcome,watchRainbow,validKey,known,all,migrate,validate,expression,birth,period,collectShard,shardCount,observation,useShard});
 });
