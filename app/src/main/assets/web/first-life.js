@@ -47,7 +47,7 @@ function otherOuting(stroll){
 }
 function available(s,p){
  const V=dep('vitals'),E=dep('environment'),O=dep('objects'),band=V.band(p);
- if(!p.active||p.mounted||p.B<band.lo||p.B>band.hi||p.energy<50||p.nutrition<band.lo||
+ if(!p.active||p.mounted||p.B<band.lo||p.B>band.hi||p.energy<50||p.nutrition<V.band(p,'n').lo||
     p.burden>=40||p.damage>=10||p.wetRecovery||p.leafRecovery||V.sleepTime(s,p)||V.isCold(s)||
     s.environment?.storm||s.weather.wind>=45||E.precipitation(s,'rain')+E.precipitation(s,'snow')>=.25)return false;
  if(p.skill||p.skillHold||p.shelterRequest||p.shelter?.facilityId||p.shelter?.phase!=='outside'||p.warmVisit||

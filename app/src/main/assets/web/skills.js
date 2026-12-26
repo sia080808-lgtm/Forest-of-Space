@@ -60,7 +60,7 @@ function init(s){s.skills??={puddles:[],nextId:1,seen:{}};s.skills.puddles??=[];
 const puddles=s=>s.skills?.puddles||[];
 function water(s){return puddles(s).reduce((v,p)=>v+p.W,0);}
 function precip(s){const E=dep('environment');return E.precipitation(s,'rain')+E.precipitation(s,'snow');}
-function band(p){return dep('vitals').band(p);}
+function band(p,k){return dep('vitals').band(p,k);}
 function unsafeOutside(s,p,postponeShelter=false){
  const Sh=dep('shelter');
  const takingShelter=!postponeShelter&&(p.shelterRequest||p.shelter?.facilityId||Sh.inside?.(s,p));
@@ -70,13 +70,13 @@ function unsafeOutside(s,p,postponeShelter=false){
 function well(s,p,postponeShelter=false){
  const b=band(p),dico=p.species==='dico';
  const needsSleep=dep('vitals').sleepTime(s,p)&&(!dico||p.energy<50);
- return p.active&&!p.mounted&&p.B>=b.warnLo&&p.nutrition>=b.warnLo&&p.energy>=40&&
+ return p.active&&!p.mounted&&p.B>=b.warnLo&&p.nutrition>=dep('vitals').band(p,'n').warnLo&&p.energy>=40&&
   !p.wetRecovery&&!p.leafRecovery&&p.burden<40&&!needsSleep&&!unsafeOutside(s,p,postponeShelter);
 }
 function outdoorRest(task){return task?.reason==='sleep'&&task.object!=='shelter';}
 function canPauseForMending(p){
  const task=p.objectTask;
- return !task||task.free||outdoorRest(task)||task.reason==='nutrition'&&p.nutrition>=band(p).warnLo;
+ return !task||task.free||outdoorRest(task)||task.reason==='nutrition'&&p.nutrition>=band(p,'n').warnLo;
 }
 function free(s,p,held,busy,forMending=false){
  const task=p.objectTask;
@@ -338,11 +338,11 @@ function runMend(s,p,t,walk,ctx){
 function madiWell(s,p,postpone=false){
  const V=dep('vitals'),b=V.band(p);
  return p.active&&!p.mounted&&!p.sleepHere&&!p.braceHere&&!p.wetRecovery&&!p.leafRecovery&&!p.warmVisit&&
-  p.energy>=40&&p.B>=b.warnLo&&p.nutrition>=b.warnLo&&p.burden<40&&s.weather.wind<60&&
+  p.energy>=40&&p.B>=b.warnLo&&p.nutrition>=dep('vitals').band(p,'n').warnLo&&p.burden<40&&s.weather.wind<60&&
   !s.environment?.storm&&!V.sleepTime(s,p)&&(postpone||(!p.shelterRequest&&!p.shelter?.facilityId));
 }
 function madiNeed(s,p){
- const V=dep('vitals'),{lo,hi}=V.TEMPERATURE_BAND,T=V.temperatureValue(s,p);
+ const V=dep('vitals'),{lo,hi}=V.tempBand(p),T=V.temperatureValue(s,p);
  return T<lo?T-lo:T>hi?T-hi:0;
 }
 function madiTarget(s,p,q,ctx,mode){
@@ -350,7 +350,7 @@ function madiTarget(s,p,q,ctx,mode){
   q.stroll?.perch||q.stroll?.shelf||q.stroll?.lake||q.stroll?.puddle||q.warmVisit||
   q.id===ctx.held||ctx.busy?.has(q.id)||
   dep('vitals').sleepTime(s,q))return false;
- if(mode==='warmth')return Warm.guest(s,q)&&!Warm.inRange(s,q)&&dep('vitals').temperature(s,q).value<dep('vitals').TEMPERATURE_BAND.lo;
+ if(mode==='warmth')return Warm.guest(s,q)&&!Warm.inRange(s,q)&&dep('vitals').temperature(s,q).value<dep('vitals').tempBand(q).lo;
  return !(q.madiCare?.repeatUntil>s.worldTick)&&!q.shelter?.facilityId&&!q.shelterRequest&&(!q.objectTask||q.objectTask.free);
 }
 function madiGap(p,r){

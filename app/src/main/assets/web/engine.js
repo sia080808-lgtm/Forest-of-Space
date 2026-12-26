@@ -46,7 +46,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.217', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.218', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -552,16 +552,16 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   /* 1.3.187: 쉬는 동안 잎이 낫는 것은 사물에서 쉴 때(Obj.receive)뿐이었다. 다 자란 슈퍼범은 쉼터·이끼에 몸이 맞지 않아
      제자리 쉼이나 대잎 처마에서 쉬는데, 거기서는 잎이 낫지 않아 손상 5 이상이 기운을 분당 2씩 깎는 동안(1.3.75) 제자리 쉼의
      분당 1.5로는 영영 일어나지 못했다(한 판에서 9게임일을 처마에 앉아 있었다). 어디서든 가만히 쉬면 바깥 속도로 낫는다. */
-  const mend=rate=>{const fit=Vit.band(p);if(p.damage>0&&p.B>=fit.lo&&p.nutrition>=fit.lo&&p.burden<40&&!weatherDamage){p.damage=clamp(p.damage-rate/60);Leaf.update(p);}};
+  const mend=rate=>{const fit=Vit.band(p);if(p.damage>0&&p.B>=fit.lo&&p.nutrition>=Vit.band(p,'n').lo&&p.burden<40&&!weatherDamage){p.damage=clamp(p.damage-rate/60);Leaf.update(p);}};
   if(p.sleepHere){const still=Vit.sleepTime(s,p)||Env.precipitation(s,'rain')+Env.precipitation(s,'snow')>=.25;
    // 1.1.1: every 20 s it looks again for a real spot (a shelter seat held by a friend still walking frees up, the rain stops),
    // instead of sleeping out in the open for the rest of the night
-   if(!still||s.worldTick>=p.nextObjectChoice||p.B<Vit.band(p).warnLo||p.nutrition<Vit.band(p).warnLo||p.objectTask||p.shelterRequest||p.shelter?.facilityId||s.weather.wind>=60||p.mounted||!p.active){delete p.sleepHere;if(p.objectWait?.reason==='sleep_here')delete p.objectWait;p.nextObjectChoice=s.worldTick;}
+   if(!still||s.worldTick>=p.nextObjectChoice||p.B<Vit.band(p).warnLo||p.nutrition<Vit.band(p,'n').warnLo||p.objectTask||p.shelterRequest||p.shelter?.facilityId||s.weather.wind>=60||p.mounted||!p.active){delete p.sleepHere;if(p.objectWait?.reason==='sleep_here')delete p.objectWait;p.nextObjectChoice=s.worldTick;}
    else{p.motion.kind='sleep';p.motion.distance=0;p.action='rest';p.energy=Math.min(80,p.energy+1.5/60);p.nutrition=clamp(p.nutrition-NUTR_USE);Vit.restNutrition(s,p);mend(1);continue;}}
   if(p.braceHere){if(s.weather.wind<60||p.objectTask||p.shelterRequest||p.shelter?.facilityId||p.mounted||!p.active){delete p.braceHere;if(p.objectWait?.reason==='brace_here')delete p.objectWait;p.nextObjectChoice=s.worldTick;}
    else{p.motion.kind='rest';p.motion.distance=0;p.action='rest';continue;}}
   // SRS v2.34: resting where it stands never hides thirst or hunger (water or 영양 under the warning line ends it)
-  const vNeed=p.B<Vit.band(p).warnLo||p.nutrition<Vit.band(p).warnLo;
+  const vNeed=p.B<Vit.band(p).warnLo||p.nutrition<Vit.band(p,'n').warnLo;
   // 1.3.187: 이미 쉼 자리에 앉아 있으면(대잎 처마·평상·꾸미기 의자) 제자리 쉼이 끼어들지 않고 그 자리의 쉼(분당 3)을 따른다.
   const seated=p.stroll?.arrivedAt!=null&&!!(p.stroll.benchRefuge||p.stroll.decorSeat);
   if(p.species==='superbum'){if(p.energy<40&&!vNeed&&!seated&&!p.objectTask&&!p.shelterRequest&&!p.shelter?.facilityId&&s.weather.wind<60)p.restSelf=true;if(p.restSelf&&(p.energy>=75||vNeed||seated||p.objectTask||p.shelterRequest||s.weather.wind>=60))delete p.restSelf;
@@ -675,7 +675,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,pu
   const absorbed=Litter.absorbRainCompost(s,p,held===p.id||p.mounted||busy.has(p.id)||s.world?.lake?.boat?.rider===p.id||Swim.busy(s,p.id));
   if(absorbed>0){
    p.motion.rainCompost=true;
-   if(p.nutrition>Vit.band(p).hi&&visible)
+   if(p.nutrition>Vit.band(p,'n').hi&&visible)
     event(s,'rain-nutrition',p.name+' · 비에 젖은 거름에서 영양을 너무 많이 흡수했어요.',{individual:p.id});
   }
   const status=Vit.photoStatus(p);
