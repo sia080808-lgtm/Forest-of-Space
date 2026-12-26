@@ -43,15 +43,15 @@ test('Maria swims with every existing species and each finishes at its own water
     if(q?.depth===1)assert(F.World.inWater(s,q));
    }
   }
-  assert.equal(p.B,65,species);
-  assert.equal(m.B,75);
+  assert.equal(p.B,Vit.band(p).hi,species);
+  assert.equal(m.B,Vit.band(m).hi);
   assert((s.ledger.lake||0)-lakeBefore>p.B-before);
   assert.equal(s.events.filter(e=>e.type==='swim').length,2);
   assert.equal(Skills.today(s,m),1);
   assert.equal(Skills.today(s,p),0);
   assert.equal(F.Objects.affinity(s,m,p),1);
   assert.deepEqual(F.Objects.closestFriend(s,p).firstHelp,{kind:'swim',by:m.id});
-  assert.equal(m.skillDay?.last,'함께 수영 · '+p.name+' 수분 '+Math.round(before)+' → 65');
+  assert.equal(m.skillDay?.last,'함께 수영 · '+p.name+' 수분 '+Math.round(before)+' → '+Vit.band(p).hi);
   const saved=F.migrate(F.clone(s));
   assert.equal(saved.individuals[1].skillDay?.last,m.skillDay?.last);
   F.valid(s);
@@ -64,11 +64,11 @@ test('Maria swims with every existing species and each finishes at its own water
 });
 test('a completed swim with under 10 points gained by the companion gives no first affinity',()=>{
  const {s,m,p}=game();
- p.B=62;
+ p.B=Vit.band(p).hi-3;
  const session=started(s);
  F.advance(s,session.started+F.Swim.END-s.worldTick);
  assert.equal(Skills.today(s,m),1);
- assert.equal(p.B,65);
+ assert.equal(p.B,Vit.band(p).hi);
  assert.equal(F.Objects.affinity(s,m,p),0);
 });
 test('a sudden wind cancels water intake after a save round trip; no completion refill',()=>{
@@ -165,9 +165,9 @@ test('a swim saved by the previous build completes its original 20-second swim',
  delete a.buddyWater;
  const restored=F.migrate(F.clone(s));
  F.advance(restored,a.started+27-restored.worldTick);
- assert.equal(restored.individuals.find(q=>q.id===p.id).B,65);
- assert.equal(restored.individuals.find(q=>q.id===m.id).B,75);
- assert.equal(restored.individuals.find(q=>q.id===m.id).skillDay?.last,'함께 수영 · '+p.name+' 수분 65');
+ assert.equal(restored.individuals.find(q=>q.id===p.id).B,Vit.band(p).hi);
+ assert.equal(restored.individuals.find(q=>q.id===m.id).B,Vit.band(m).hi);
+ assert.equal(restored.individuals.find(q=>q.id===m.id).skillDay?.last,'함께 수영 · '+p.name+' 수분 '+Vit.band(p).hi);
  F.step(restored);assert.equal(restored.world.lake.swim,undefined);
  F.valid(restored);
 });

@@ -59,14 +59,44 @@ test('the label, the cold rule and the heat rule all read the same per-friend ra
  assert(split>=8,'a band of air that only the tender friend finds cold: '+split);
 });
 
-test('water and nutrition are read through separate bands that still hold the same numbers',()=>{
+test('water and nutrition each have their own band: a species strong in one is wider there, nobody is narrower than 35~65',()=>{
+ const level1={   // [water, nutrition] at level 1
+  ridley:['35~65','33~68'],bonbon:['35~65','35~65'],neolbi:['35~65','35~65'],bosong:['35~65','35~65'],
+  jureong:['31~73','31~71'],superbum:['31~73','35~65'],duri:['35~65','35~65'],maria:['31~73','35~65'],
+  dico:['35~65','33~68'],madi:['35~65','35~65']};
+ assert.deepEqual(Object.keys(level1).sort(),[...SPECIES].sort());
+ for(const sp of SPECIES){
+  const p={species:sp,xp:0},w=V.band(p),n=V.band(p,'n');
+  assert.deepEqual([w.lo+'~'+w.hi,n.lo+'~'+n.hi],level1[sp],sp);
+ }
  for(const sp of SPECIES)for(const xp of [0,8,60,150]){
-  const p={species:sp,xp},w=V.band(p),n=V.band(p,'n'),L=T.level(xp),k=(L-1)*10/9;
-  assert.deepEqual({...w},{...n},sp+' '+xp);
-  assert.deepEqual([w.lo,w.hi,w.warnLo,w.warnHi,w.mid],[Math.round(35-k),Math.round(65+k),Math.round(35-k)+5,Math.round(65+k)-5,50],sp+' '+xp);
+  const p={species:sp,xp},w=V.band(p),n=V.band(p,'n'),L=T.level(xp),k=(L-1)*10/9,h=T.hex(sp,L);
+  for(const [b,stat,up] of [[w,h.water,4],[n,h.nutr,3]]){
+   const d=Math.max(0,stat-3),lo=Math.round(35-2*d-k),hi=Math.round(65+up*d+k);
+   assert.deepEqual([b.lo,b.hi,b.warnLo,b.warnHi,b.mid],[lo,hi,lo+5,hi-5,50],sp+' '+xp);
+   // never narrower than the shared band every friend used to have
+   assert(b.lo<=Math.round(35-k)&&b.hi>=Math.round(65+k),sp+' '+xp);
+   assert(b.warnLo<b.mid&&b.mid<b.warnHi,sp+' '+xp);
+  }
   const t=V.targets(p);
   assert.equal(t.band,w);assert.equal(t.nutritionBand,n);
   assert.equal(t.water.start,w.warnLo);assert.equal(t.nutrition.start,n.warnLo);
+ }
+ // the two bands are independent: 슈퍼범 is wide in water only, 리들리 in nutrition only
+ const sb={species:'superbum',xp:0},rd={species:'ridley',xp:0};
+ assert(V.band(sb).hi>V.band(sb,'n').hi);assert(V.band(rd,'n').hi>V.band(rd).hi);
+});
+
+test('a friend outside the shared 35~65 but inside its own band is fine, and the same value troubles another species',()=>{
+ for(const [stat,kind,strong,plain] of [['B',undefined,'jureong','bonbon'],['nutrition','n','ridley','bonbon']]){
+  const a={species:strong,xp:0,B:50,nutrition:50,energy:80},b={...a,species:plain};
+  const hi=V.band(a,kind).hi,lo=V.band(a,kind).lo;
+  assert(hi>65&&lo<35);
+  for(const value of [lo,hi]){
+   assert.ok(!V.photoStatus({...a,[stat]:value}).cause,strong+' '+stat+' '+value);
+   assert.ok(V.photoStatus({...b,[stat]:value}).cause,plain+' '+stat+' '+value);
+  }
+  assert.ok(V.photoStatus({...a,[stat]:hi+.01}).cause);assert.ok(V.photoStatus({...a,[stat]:lo-.01}).cause);
  }
 });
 

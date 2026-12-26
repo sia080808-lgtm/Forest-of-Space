@@ -5,7 +5,11 @@ function garden(weather={},condition={},seed=3){
  const s=F.create(0,seed),p=s.individuals[0],f=s.shelters.facilities[0];
  s.started=true;s.worldTick=280;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
  Object.assign(s.weather,{kind:'sun',wind:10,intensity:0,transition:0,remaining:220,...weather});
- Object.assign(p,{x:.55,y:.62,B:63,energy:78,nutrition:65,...condition});
+ // a healthy friend: water and nutrition inside its own bands (the shared defaults were 63 and 65)
+ Object.assign(p,{x:.55,y:.62,energy:78,...condition});
+ const V=require('../../app/src/main/assets/web/vitals');
+ if(!('B' in condition))p.B=V.band(p).hi-2;
+ if(!('nutrition' in condition))p.nutrition=V.band(p,'n').hi;
  const t=S.transform(f),roof={x:(t.x+108)/360,y:(t.y+32)/576};
  return {s,p,f,roof};
 }

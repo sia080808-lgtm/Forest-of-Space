@@ -17,10 +17,11 @@ function garden(){
 test('수분·영양 경계와 회복이 겹쳐도 친구 카드와 같은 원인과 심각도를 표시한다',()=>{
  const {s,p}=garden();
  for(const xp of [0,150]){
-  const {lo,hi}=V.band({xp});
+  // this friend's own water band and nutrition band
+  const {lo,hi}=V.band({...p,xp}),food=V.band({...p,xp},'n');
   for(const fields of [
    {B:lo-.01},{B:lo},{B:hi,wetFilm:1},{B:hi+.01},{B:85},{B:85.01,wetRecovery:true},
-   {nutrition:lo-.01},{nutrition:hi+.01},{nutrition:15,damage:30},{nutrition:86,wetRecovery:true},
+   {nutrition:food.lo-.01},{nutrition:food.hi+.01},{nutrition:15,damage:30},{nutrition:86,wetRecovery:true},
    {wetRecovery:true,B:hi},{leafRecovery:true,damage:20},{damage:5},{damage:4.9,tornLeaves:true}
   ]){
    const q={...p,xp,...fields},status=V.photoStatus(q);

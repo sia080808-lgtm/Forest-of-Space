@@ -290,7 +290,7 @@ function canFinishRainCompost(s,travelSeconds){
 function absorbRainCompost(s,p,unavailable){
  const epoch=rainCompostEpoch(s);
  const still=!unavailable&&p.motion?.distance===0&&['idle','rest','moss','groom','sleep'].includes(p.motion.kind);
- const hi=dep('vitals').band(p).hi;
+ const hi=dep('vitals').band(p,'n').hi;
  const ready=epoch&&still&&p.rainCompostEpoch!==epoch&&p.nutrition<=hi&&
   p.shelter?.phase==='outside'&&!p.stroll?.perch;
  const source=ready?rainCompostNear(s,p,RAIN_COMPOST.rootReach,epoch)[0]:null;
