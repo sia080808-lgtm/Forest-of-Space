@@ -10,7 +10,9 @@
    내려올 거 아냐."): 물량을 세 배로(6 → 18) 늘리고, 바람들판의 웅덩이는 얼지 않는다. 근거는 샘솟는 물이다 — 땅속 물은 한 해 내내
    10~15도 안팎이라 바닥에서 물이 스며 나오는 웅덩이는 한겨울에도 열려 있고, 겨울에 짐승이 모이는 물자리가 그런 곳이다.
    FREEZE_LIMIT 와 iceDepth 를 읽던 판정(1.3.165)은 쓰지 않는다. */
-const NAME='빗물 웅덩이', VOLUME_SCALE=18, OLD_SCALES=Object.freeze([1,6]);
+/* (user: "증발은 예전 양으로 두고 용량만 3배로 해"): 그릇만 커진다. 비로 차는 양·증발·눈이 쌓이고 녹는 양은 예전(6배 때) 그대로다.
+   그래서 가득 찬 웅덩이는 가뭄에 세 배 오래 가고, 빈 웅덩이가 가득 차는 데도 세 배 걸린다. FLOW_SCALE 이 그 예전 양이다. */
+const NAME='빗물 웅덩이', VOLUME_SCALE=18, FLOW_SCALE=6, OLD_SCALES=Object.freeze([1,6]);
 const WETLAND_EVAPORATION=1/36;
 const clamp=n=>Math.max(0,Math.min(1,n));
 const bounds=Object.freeze({x0:World.MAP_SIDES.x0+.20,x1:World.MAP_SIDES.x1-.20,y0:World.SOUTH_STREAM.end,y1:World.SOUTH_SCROLL_END-.09});
@@ -79,21 +81,22 @@ function step(s,rain,_ice,cover,exposure,snowfall=0){
  const pools=s.world.meadowPuddles??=defaults.map(p=>({...p}));
  const dryness=clamp((65-s.climate.H)/65),heat=clamp(s.climate.T/100),wind=clamp(s.weather.wind/100);
  for(const p of pools){
-  const input=rain>0?VOLUME_SCALE*rain*exposure*(1-cover(s,p))*(.77+p.capacity/VOLUME_SCALE*.26)*(1-ice):0;
+  const size=p.capacity/VOLUME_SCALE;   // 웅덩이의 크기(배율을 뺀 값). 흐름은 이 크기와 FLOW_SCALE 로 센다.
+  const input=rain>0?FLOW_SCALE*rain*exposure*(1-cover(s,p))*(.77+size*.26)*(1-ice):0;
   const raw=p.water+input,stored=Math.min(raw,p.capacity);
-  const exposedSurface=.55+.45*stored/p.capacity;
+  const exposedSurface=.55+.45*Math.min(1,stored/(size*FLOW_SCALE));   // 예전 그릇이 가득일 때의 수면을 넘지 않는다
   const dryLoss=(.005+.023*dryness+.010*heat+.013*wind)*WETLAND_EVAPORATION*exposedSurface;
-  const loss=Math.min(stored,(input>0?.005:dryLoss)*VOLUME_SCALE*(1-ice)*(1-ice)/Math.sqrt(p.capacity/VOLUME_SCALE));
+  const loss=Math.min(stored,(input>0?.005:dryLoss)*FLOW_SCALE*(1-ice)*(1-ice)/Math.sqrt(size));
   p.water=stored-loss;
   s.ledger.rain+=input;s.ledger.evaporation+=loss;s.ledger.outflow+=raw-stored;
   if(snowfall>0){
-   const fall=VOLUME_SCALE*SNOW.share*snowfall*exposure*(1-cover(s,p))*(.77+p.capacity/VOLUME_SCALE*.26);
+   const fall=FLOW_SCALE*SNOW.share*snowfall*exposure*(1-cover(s,p))*(.77+size*.26);
    const kept=Math.min(fall,p.capacity-(p.snow||0));
    p.snow=(p.snow||0)+kept;s.ledger.snow+=fall;s.ledger.outflow+=fall-kept;
   }
   if(p.snow>0&&s.climate.T>10&&ice<1){
    // 얼음이 낀 동안은 녹지 않는다(눈이 내린다고 액체 물이 생기지 않는다는 기존 약속 그대로).
-   const melt=Math.min(p.snow,(1-ice)*p.capacity*SNOW.melt*(.2+1.8*clamp((s.climate.T-10)/60))/60),room=p.capacity-p.water;
+   const melt=Math.min(p.snow,(1-ice)*size*FLOW_SCALE*SNOW.melt*(.2+1.8*clamp((s.climate.T-10)/60))/60),room=p.capacity-p.water;
    p.snow-=melt;p.water+=Math.min(melt,room);s.ledger.outflow+=Math.max(0,melt-room);
   }
   if(p.snow!==undefined&&p.snow<=1e-9){s.ledger.outflow+=p.snow;delete p.snow;}

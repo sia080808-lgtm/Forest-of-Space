@@ -38,7 +38,8 @@ test('five meadow depressions appear on older saves and fill and dry with conser
  assert.ok(after.find(p=>p.id==='meadow-puddle-3').water>after.find(p=>p.id==='meadow-puddle-4').water);
  for(let i=0;i<210;i++)P.step(s,0,0,()=>0,1);
  assert.ok(P.active(s).every(p=>p.water>0),'wetland puddles persist for several clear minutes');
- for(let i=0;i<6*F.Environment.DAY_SECONDS;i++)P.step(s,0,0,()=>0,1);
+ // 1.3.222: 그릇이 세 배라 예전에는 넘쳐 나가던 비도 담긴다. 그만큼 마르는 데 오래 걸린다(예전: 엿새).
+ for(let i=0;i<18*F.Environment.DAY_SECONDS;i++)P.step(s,0,0,()=>0,1);
  assert.ok(P.active(s).every(p=>p.water===0));
  assert.deepEqual(P.active(s).map(p=>[p.x,p.y]),initial.map(p=>[p.x,p.y]));
  assert.ok(Math.abs(waterBudget(s)-budget)<1e-6);
@@ -55,10 +56,13 @@ test('full wetland puddles outlast a typical clear morning but dry in a prolonge
  };
  clear(600);
  assert.ok(P.active(s).every(p=>p.water>0));
+ // 1.3.222: 용량만 세 배이고 증발은 예전 양이다. 가득 찬 웅덩이는 가뭄에 세 배쯤 오래 간다(예전: 하루 / 엿새).
  clear(F.Environment.DAY_SECONDS);
+ assert.ok(P.active(s).every(p=>p.water>0),'하루 가뭄에는 하나도 마르지 않는다');
+ clear(2*F.Environment.DAY_SECONDS);
  assert.equal(P.find(s,'meadow-puddle-4').water,0);
  assert.ok(P.find(s,'meadow-puddle-3').water>0);
- clear(5*F.Environment.DAY_SECONDS);
+ clear(15*F.Environment.DAY_SECONDS);
  assert.equal(P.total(s),0);
  assert.ok(Math.abs(waterBudget(s)-budget)<1e-6);
 });
@@ -90,6 +94,39 @@ test('moving a basin preserves its water, checks the footprint and survives relo
  A.run(F,s,'southScrollPreview',true);
  assert.deepEqual(P.active(s)[0],{...p,...point});
 });
+
+test('a friend drinking at night records real sip bursts for its meadow basin',()=>{
+ const s=meadow();
+ s.worldTick=4350;s.environment.calendar.start=0;
+ s.environment.climateMode='fixed';
+ Object.assign(s.climate,{T:60,H:72,L:19});
+ weather(s,'sun');A.run(F,s,'wind',20);s.weather.transition=0;
+ s.world.meadowPuddles=P.active(s).map((p,i)=>({...p,water:p.capacity*(i===0?.17:i===2?1:0)}));
+ const pool=P.active(s)[2],p=s.individuals[0];
+ Object.assign(p,{x:1.02,y:4.06,B:17,nutrition:61,energy:80});
+ const initial=pool.water,bursts=[];
+ let drank=0;
+ for(let i=0;i<11;i++){
+  advance(s,1);
+  const motion=p.motion;
+  if(motion.rainSip==='drink')drank+=motion.water;
+  if(motion.meadowSip){
+   assert.equal(motion.tick,s.worldTick);
+   assert.equal(motion.meadowSip,pool.id);
+   assert.ok(motion.water>0);
+   bursts.push(s.worldTick);
+  }
+ }
+ assert.equal(F.Environment.timeKey(s),'night');
+ assert.equal(bursts.length,3);
+ assert.ok(bursts.slice(1).every((t,i)=>t-bursts[i]===4));
+ assert.ok(drank>1&&pool.water<=initial-drank+1e-8);
+ F.valid(s);
+});
+
+/* 1.3.165 (user: "바람들판 웅덩이는 안 언다고 해야하나? 위도가 내려갈 수록 따듯해지니까?")
+   웅덩이는 시냇가 얼음을 그대로 복사했다. 제 자리가 네 도 가까이 따뜻한 남쪽 웅덩이도 시냇가가 얼면
+   같이 얼었다. 이제 겨울 진행도에 그 자리의 두께를 곱한다. 고치기 전 코드에서는 첫 단언부터 실패한다. */
 
 test('1.3.222 한겨울에도 웅덩이는 얼지 않는다: 물은 마실 물로 남고, 내린 눈은 쌓였다가 녹아 물이 된다',()=>{
  const liquid=s=>P.active(s).reduce((n,p)=>n+p.water,0),lying=s=>P.active(s).reduce((n,p)=>n+(p.snow||0),0);
