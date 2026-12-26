@@ -1968,7 +1968,7 @@ function regionCards(){
     (id==='creek'&&F.World.areaOpen(state,'creek')?'<button class="secondary" data-action="show-creek">시냇가 둘러보기</button>':'')+'</details>'+
     sceneryFold(id,name)+'</article>';
   }
-  const offer=F.regionUnlock(state,id);
+  const offer=groveInOrder(F.regionUnlock(state,id));
   const findTrail=offer.available&&(offer.ready||id==='meadow'&&state.world.creekActivityDays?.length)?'<button class="secondary" data-action="find-region-trail" data-id="'+id+'">길 찾아가기</button>':'';
   return '<article class="region-entry unmet"><h3>'+escape(name)+' <span class="badge">햇볕 '+offer.price+'</span></h3><p class="sub">'+escape(offer.waiting||hint)+'</p>'+findTrail+'</article>';
  }).join('');
@@ -4342,6 +4342,7 @@ function closeSeasonShot(){
    쓰므로, 보이는 그대로 바탕화면이 된다(위아래로 조금 더 보인다).
    mode: auto 친구들이 모인 곳을 따라감 · spot 고른 자리 · friend 한 친구를 따라감. */
 const WALL_KEY='forest-wallpaper-view';
+const groveInOrder=offer=>offer?.id==='lower'&&offer.available&&!F.World.areaOpen(F.World.withOwnedAreas(state),'meadow')?{...offer,available:false,ready:false,waiting:'바람들판 너머에서 대숲으로 이어지는 길이 드러나요.'}:offer;
 function wallRead(){
  let raw='';
  try{raw=native?.wallpaperView?String(native.wallpaperView()||''):(localStorage.getItem(WALL_KEY)||'');}catch{}
@@ -5159,7 +5160,9 @@ function syncRegionTrail(){
   atMeadowTrail=nearTrail;
   if(arrived&&F.meadowRevisitDue(state)&&commit(F.revisitMeadowTrail))return;
  }
- const bamboo=F.regionUnlock(state,'lower');
+ // 1.3.234 (사용자: "여전히 이거 뜨잖아"): 1.3.233은 샛길을 이미 찾아 둔 숲을 예외로 둬서, 고치기 전에 한 번 눌러 본 숲에는
+ // "그늘 대숲 길 열기"가 그대로 남았다. 화면에서는 예외 없이 바람들판이 열린 뒤에만 대숲 길을 권한다.
+ const bamboo=groveInOrder(F.regionUnlock(state,'lower'));
  const bambooOnScreen=bamboo?.available&&cam.screen(bamboo.trail);
  const nearBamboo=!cam.overview&&bambooOnScreen&&bambooOnScreen.x>=18&&bambooOnScreen.x<=cam.vw-18&&
   bambooOnScreen.y>=34&&bambooOnScreen.y<cam.visibleHeight*.34;

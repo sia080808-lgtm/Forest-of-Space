@@ -1,3 +1,10 @@
+FOREST-GROVE-BUTTON-AFTER-MEADOW (v1.3.234 / 420, 브랜치 claude/grove-button-after-meadow, 기준 main 508c6f61 = v1.3.233 #472 병합)
+- 사용자(v1.3.233 기기 스크린샷, 봄 1일째에 "그늘 대숲 길 열기 · 햇볕 200"): "여전히 이거 뜨잖아".
+- 원인: 1.3.233의 regionUnlock은 bambooTrailFound=true인 숲을 예외로 뒀다. 고치기 전에 "샛길 살펴보기"를 한 번 누른 숲은 버튼이 그대로 남는다.
+- 수정: forest-app.js groveInOrder — 화면(월드 버튼, 지역 목록의 "길 찾아가기")에서는 예외 없이 바람들판이 열린 뒤에만 대숲 길을 권한다. 엔진 규칙(unlockArea)과 이미 연 대숲, 관리자 해금은 그대로. 대기 문구 '바람들판 너머에서 대숲으로 이어지는 길이 드러나요.'는 초안(사용자 문구 확인 필요).
+- 확인: Chromium에서 샛길을 찾아 둔 새 숲으로 재현(v1.3.233 버튼 뜸 → 수정본 안 뜸), npm run test:ui PASS, package 검사. 전체 검사는 CI. Android 실기기 미검증.
+- v1.3.233 APK sha256 c2906a35049e3d5d907338b0ccdf2c8f1bc9e06a2d0eb6fe5470d20b78890208 (서명·내용 확인함).
+
 # 2026-12-27 · FOREST-UNLOCK-ORDER-NEW-GAME-VIEW · 새 게임에서 바로 뜨던 대숲 버튼, 새 게임의 너무 넓은 화면 · Claude · claude/unlock-order-and-new-game-view
 
 - 사용자: **"조건 없이 지금 화면 처음부터 시작하자마자 위쪽 대숲 열기 뭐 이런 버튼이 있단 말이야"**, **"게임 처음부터 시작할 때 … 사용자가 보는 맵 넓이가 기존에 정해져 있었는데 지금 너무 크거든"** → 대숲을 맨 끝 순서로("1번으로가거 ㄱㄱ 검사 최적 최소만"). 기준 main bfd34eef(v1.3.232). 사용자 "걍 pr 병합 apk 진행 ㄱㄱ"로 v1.3.233(코드 419)로 올려 PR·병합한다.
