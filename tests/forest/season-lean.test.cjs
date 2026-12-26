@@ -51,7 +51,8 @@ test('SR-AC01 누적은 적기만 한다 — 철 거처(2단계)를 끄면 숲�
  a.deepEqual(JSON.parse(JSON.stringify(on.s)),JSON.parse(JSON.stringify(off.s)));
 });
 
-const OBJECTS_COUNT={homeLandOf:10,seasonLean:50,thermalCost:3,seasonThreshold:3,seasonLeanOf:2,seasonStep:2,seasonTarget:3,seasonBlocked:3,seasonRangeStep:2};
+// SR-17: 추위를 철 거처로 가는 걸음으로 푸는 자리(seasonLean 1)와 억새 지붕 쉼터를 덥히는 자리로 치는 두 곳(homeLandOf 2).
+const OBJECTS_COUNT={homeLandOf:12,seasonLean:51,thermalCost:3,seasonThreshold:3,seasonLeanOf:2,seasonStep:2,seasonTarget:3,seasonBlocked:3,seasonRangeStep:2};
 test('SR-AC02 이 기록을 읽는 곳은 objects.js 안뿐이고, 수분·영양·기운 계산은 읽지 않는다',()=>{
  const words=/seasonLean\w*|seasonThreshold|thermalCost|seasonStep|seasonRangeStep|homeLandOf|seasonTarget|seasonBlocked/g;
  const count=file=>{

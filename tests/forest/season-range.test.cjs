@@ -334,3 +334,47 @@ test('SR-AC16 잘못된 철 거처 기록은 거절한다',()=>{
   a.throws(()=>F.valid(set(row)),/철을 나는 기록/,JSON.stringify(row));
  }
 });
+
+// SR-17: 추위를 타는 친구가 남쪽 철 거처로 가는 길에 숲의 은신처에 묶이지 않고, 억새 지붕 쉼터에서 몸을 덥힌다.
+function winterGuest({roof=true}={}){
+ const s=world(),D=require(web+'/bamboo-decor');
+ s.sunlight.balance=5000;
+ if(roof)F.layout(s,{[D.nextId(s,D.ROOF)]:{x:1.2,y:3.6,flip:false}},{purchase:true});
+ A.run(F,s,'season',3);A.run(F,s,'time','noon');A.run(F,s,'weather','cloud');A.run(F,s,'wind',5);
+ const g=s.world.meadowGobi;
+ g.mounds.length=0;g.mounds.push({id:'gobi-soil-'+g.nextMound++,x:1.23,y:3.47,U:1.5,W:0,born:s.worldTick,until:s.worldTick+500});
+ s.world.meadowPuddles=MeadowPuddles.active(s).map(z=>({...z,water:z.capacity}));
+ const p=first(s);
+ Object.assign(p,{x:.77,y:.87,B:58,nutrition:63,energy:77});
+ p.seasonLean={v:-3,norm:0,wish:'south',since:s.worldTick,to:'meadow',from:'forest',dir:'south',at:s.worldTick};
+ F.valid(s);
+ return {s,D};
+}
+const coldStep=s=>{Object.assign(s.weather,{kind:'cloud',wind:5,remaining:240,transition:0});s.climate.T=20;F.step(s);};
+
+test('SR-AC23 추위를 타는 철 손님은 추워도 억새숲으로 걸어가 억새 지붕 쉼터에서 몸을 덥힌다',()=>{
+ const {s,D}=winterGuest();
+ a.ok(require(web+'/traits').ofPet(first(s)).cold<0,'첫 친구는 추위를 탄다');
+ let under=0,shelter=0;
+ for(let i=0;i<400;i++){
+  coldStep(s);
+  const p=first(s);
+  if(p.objectTask?.object==='shelter'||p.shelter?.facilityId)shelter++;
+  if(D.meadowRoof(s,p)){under++;a.equal(p.stroll.decorReason,'warm');}
+ }
+ a.equal(shelter,0,'숲의 은신처로 가지 않았다');
+ a.ok(under>250,'지붕 밑에 머문 틱 '+under);
+ a.equal(O.lifeArea(s,first(s)),'meadow');
+ F.valid(s);
+ F.valid(F.clone(s));
+});
+
+test('SR-AC24 억새 지붕 쉼터가 없거나, 철 거처가 없거나, 위험하면 예전처럼 은신처로 간다',()=>{
+ const run=({s},n=200)=>{let shelter=0;for(let i=0;i<n;i++){coldStep(s);const p=first(s);if(p.objectTask?.object==='shelter'||p.shelter?.facilityId)shelter++;}F.valid(s);return shelter;};
+ a.ok(run(winterGuest({roof:false}))>0,'지붕 쉼터가 없으면 은신처');
+ const plain=winterGuest();
+ delete first(plain.s).seasonLean;
+ a.ok(run(plain)>0,'철 거처가 없으면 은신처');
+ a.notEqual(O.lifeArea(plain.s,first(plain.s)),'meadow');
+});
+

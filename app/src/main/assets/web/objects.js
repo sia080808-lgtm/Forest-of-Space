@@ -256,7 +256,7 @@ function sunnyIceBreak(s,p){
  // In the cool forest a settled sunny winter day reaches T=25 (35 - 15 + 5).
  return s.climate.T>=25&&p.energy>=60&&s.weather.kind==='sun'&&iceWeather(s);
 }
-function coldCall(s,p){const V=dep('vitals');if(!V.isCold(s,p)||dep('traits').ofPet(p).cold>=0||p.mounted)return false;if(sunnyIceBreak(s,p)||V.careActive(s,p,'warmth')&&V.temperature(s,p).value>=V.TEMPERATURE_BAND.lo)return false;if(dep('shelter').inside(s,p)||V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask.object)>0)return false;return true;}
+function coldCall(s,p){const V=dep('vitals');if(!V.isCold(s,p)||dep('traits').ofPet(p).cold>=0||p.mounted)return false;if(sunnyIceBreak(s,p)||V.careActive(s,p,'warmth')&&V.temperature(s,p).value>=V.TEMPERATURE_BAND.lo)return false;if(dep('shelter').inside(s,p)||V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask.object)>0)return false;/* SR-17: 억새숲에 사는(철 거처 포함) 친구에게는 억새 지붕 쉼터가 몸 덥히는 자리다 */if(homeLandOf(p)==='meadow'&&Decor.meadowRoof(s,p))return false;return true;}
 // 1.2.1: a friend waits by 엘레판 for its leaf only when that can really happen (both healthy enough for a leaf umbrella,
 // 엘레판 outside and not tied up) or the umbrella is already over it; otherwise it takes cover like everyone else
 /* 1.2.19 (user: "우산문제도 pr"): two friends under 엘레판's leaf umbrella can stand right by the shelter door for the whole rain. A friend
@@ -1567,7 +1567,27 @@ function bambooBenchCurrent(s,t){
  return seat&&Math.hypot(seat.x-t.x,seat.y-t.y)<.001;
 }
 
-const REFUGE_REASONS=new Set(['safety','shelterRain','sleep','energy']);
+const REFUGE_REASONS=new Set(['safety','shelterRain','sleep','energy','warm']);
+// SR-17: 억새숲이 집(분가·철 거처)인 친구가 억새숲 안에 있고, 놓인 억새 지붕 쉼터가 있을 때.
+function warmRoofs(s,p){
+ return homeLandOf(p)==='meadow'&&inMeadow(s,p)&&dep('traits').ofPet(p).cold<0&&Decor.meadowSeats(s).some(q=>q.type===Decor.ROOF);
+}
+function warmRoofPlan(s,p,Space){
+ const seats=Decor.meadowSeats(s).filter(q=>q.type===Decor.ROOF).map(q=>({q,min:Space.distance(p,q)})).sort((a,b)=>a.min-b.min);
+ let checks=0;
+ for(const {q} of seats){
+  if(!decorSeatOpen(s,p,q,Space)||!World.travelSite(s,q)||!Space.walkable(s,q,p.id))continue;
+  if(checks++>=3)break;
+  const route=Space.route(s,p,q,p.id,true);
+  if(route)return {decor:q,travel:route.reduce((sum,z,i)=>sum+Space.distance(i?route[i-1]:p,z),0)};
+ }
+ return null;
+}
+// SR-17: 남쪽 철 거처(억새숲)로 가는 중인 친구는 추위를 숲의 은신처가 아니라 그 걸음으로 푼다. 억새 지붕 쉼터가 놓여 있을 때만.
+function seasonWarmTrip(s,p){
+ return seasonStay(p)&&p.seasonLean.to==='meadow'&&!inMeadow(s,p)&&World.areaOpen(s,'meadow')&&
+  Decor.meadowSeats(s).some(q=>q.type===Decor.ROOF)&&coldCall(s,p);
+}
 function refugeNeed(s,p,n){
  const W=dep('weather-care'),V=dep('vitals'),t=p.stroll;
  // Check outside wind for an occupied seat so its own protection cannot end a visit.
@@ -1576,6 +1596,8 @@ function refugeNeed(s,p,n){
  if(p.B<20||p.nutrition<20)return null;
  const lightRain=Bamboo.lightRain(s)&&V.isDay(s)&&p.B<V.band(p).hi;
  if(lightRain?(!t||t.benchRefuge||t.decorSeat||t.bambooBench&&!t.benchWeather):rainy(s)&&rainRefuge(s,p))return 'shelterRain';
+ // SR-17: 지붕 밑에 앉아 있어도 '밖이라면 추운가'로 본다(지붕 덕에 추위가 풀려 자리를 뜨고 다시 추워지는 왕복을 막는다).
+ if(warmRoofs(s,p)&&coldCall(s,{...p,stroll:undefined}))return 'warm';
  if(coldCall(s,p))return null;
  if(sleepTime(s,p))return 'sleep';
  return n.energy&&!n.water&&!n.nutrition?'energy':null;
@@ -2833,6 +2855,19 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
   if(all.length>1)all.sort((a,b)=>dep('spatial').distance(p,patch(s,a))-dep('spatial').distance(p,patch(s,b)));
   for(const target of all.length?all:[id])definitions.push([target,k,r,free]);
  };
+ if(!danger&&!rainCover(s,p)&&!wantsDrink&&!wantsMeal&&!p.shelter?.facilityId&&!p.shelterRequest&&!p.skill&&!p.skillHold&&
+    !p.carriedLeaf&&!(p.guideTo?.until>s.worldTick)&&(!current||current.free||!valid||current.reason==='warm'&&!p.objectArrived)&&seasonWarmTrip(s,p)){
+  if(p.stroll?.areaVisit==='meadow'&&p.stroll.layout===s.layoutRevision&&s.worldTick<=p.stroll.deadline){p.nextObjectChoice=s.worldTick+5;return;}
+  if(s.worldTick>=(p.areaWalkAfter??0)){
+   const trip=independenceTrip(s,p);
+   if(trip){
+    if(current)release(s,p,'replace');
+    delete p.objectWait;delete p.walkPlan;
+    p.stroll=trip;p.action='wander';p.target=null;p.nextObjectChoice=s.worldTick+5;return;
+   }
+   p.areaWalkAfter=s.worldTick+50;   // 길이 없으면 잠깐 뒤에 다시 본다. 그동안은 예전처럼 은신처로 간다.
+  }
+ }
  const mealOption=!danger&&!n.water&&Bundle().hasMeal(s,p)?option(s,p,'shelter','rest','bundleMeal'):null;
  // 1.2.1: with nothing to drink (empty spring, no snow, dry moss) a thirsty friend no longer stands in the open waiting — it
  // falls through to cover/warmth/rest and comes back when water arrives
@@ -2856,7 +2891,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
     (!current||current.free||!valid||emergencyChange||weatherCall&&current.object!=='shelter')){
   const reason=refugeNeed(s,p,n);
   if(reason&&(!danger||reason==='safety')&&(reason==='safety'||!wantsDrink&&!wantsMeal)){
-   const plan=nearestRefuge(s,p,Space,Sh,reason);
+   const plan=reason==='warm'?warmRoofPlan(s,p,Space):nearestRefuge(s,p,Space,Sh,reason);
    const seconds=plan&&plan.travel/Space.gait(p,s).speed;
    if(plan&&reason==='energy'&&Bamboo.inside(p)){
     const nearby=Bamboo.logs(s).filter(log=>log.run<=Bamboo.LOG.WET&&Space.distance(p,log)<.5)
