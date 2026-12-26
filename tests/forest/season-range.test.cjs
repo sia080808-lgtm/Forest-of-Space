@@ -378,3 +378,23 @@ test('SR-AC24 억새 지붕 쉼터가 없거나, 철 거처가 없거나, 위험
  a.notEqual(O.lifeArea(plain.s,first(plain.s)),'meadow');
 });
 
+test('SR-AC25 억새숲에 놓은 쉼 자리는 쉴 곳으로 센다: 지붕 쉼터는 눈 오는 날에도, 지붕 없는 자리는 마른 날에만',()=>{
+ const D=require(web+'/bamboo-decor');
+ const rest=s=>O.areaConditions(s,first(s)).meadow.rest;
+ const bare=world();
+ A.run(F,bare,'season',3);A.run(F,bare,'weather','snow');
+ const none=rest(bare);
+ const {s}=winterGuest();
+ A.run(F,s,'weather','snow');
+ a.ok(rest(s)>=none+1.5-1e-9,'지붕 쉼터 두 자리 '+rest(s)+' / '+none);
+ a.ok(rest(s)>=.65);
+ const t=world();
+ t.sunlight.balance=5000;
+ F.layout(t,{[D.nextId(t,D.STONE_BENCH)]:{x:1.2,y:3.6,flip:false}},{purchase:true});
+ A.run(F,t,'weather','sun');
+ const dry=rest(t);
+ A.run(F,t,'weather','snow');
+ a.ok(dry>rest(t),'돌벤치는 눈 오는 날에는 세지 않는다');
+ F.valid(s);F.valid(t);
+});
+

@@ -1430,6 +1430,11 @@ function areaConditions(s,p){
    resource('rest',z,.75,{x:z.x,y:z.y+.12});
  }
  if(World.areaOpen(s,'lower'))resource('rest',Bamboo.REST,1.25);
+ // SR-18: 억새숲에 놓은 쉼 자리도 쉴 곳이다. 억새 지붕 쉼터는 비·눈에도 쓰고, 지붕 없는 자리는 젖지 않는 날에만 센다.
+ if(World.areaOpen(s,'meadow')){
+  const wet=rainy(s)||['rain','snow','storm'].includes(s.weather.kind);
+  for(const q of Decor.meadowSeats(s))if((q.type===Decor.ROOF||!wet)&&decorSeatOpen(s,p,q,Space))resource('rest',q,.75);
+ }
  for(const f of s.shelters.facilities)if(World.areaContains(s,f)&&Sh.room(s,f,p))resource('rest',f,1.5,Sh.entry(f));
  for(const q of s.individuals){
   if(q.id===p.id||!q.active||q.mounted)continue;
