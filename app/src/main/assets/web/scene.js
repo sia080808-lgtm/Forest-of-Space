@@ -3714,7 +3714,10 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
  syncWorld(){
   const s=this.state(),W=Forest.World,cam=this.camera,stream=W.SOUTH_STREAM;
   const b=W.viewBounds(s),editingPath=W.areaOpen(s,'creek')&&this.streamPreview?.mode==='path';
-  const x0=editingPath?stream.x:W.MAP_SIDES.x0,x1=editingPath?stream.x+stream.width:W.MAP_SIDES.x1;
+  // 1.3.233 (사용자: "사용자가 보는 맵 넓이가 기존에 정해져 있었는데 지금 너무 크거든"): 1.3.83부터 가로 범위를 숲과 호수
+  // 전체 폭으로 고정해, 이끼의 숲만 열린 새 게임에서도 전체 폭까지 축소됐다(숲은 그 폭의 40%). 동쪽이 열리기 전에는
+  // 열린 폭까지만 본다. 호수를 연 뒤에는 전과 같은 고정 폭이다.
+  const x0=editingPath?stream.x:W.MAP_SIDES.x0,x1=editingPath?stream.x+stream.width:Math.min(W.MAP_SIDES.x1,Math.max(b.x1,W.MAP_SIDES.x0+1.5));
   let y1=b.y1;
   if(editingPath)y1=Math.max(y1,ForestWaterway.editMaxY+.24);
   const fitWidth=!editingPath,old=cam.bounds;

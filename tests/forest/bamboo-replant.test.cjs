@@ -10,7 +10,7 @@ function grove(){
  s.started=true;
  s.environment.tutorialDone=true;
  s.sunlight.balance=200;
- F.discoverBambooTrail(s);
+ s.world.bambooTrailFound=true;/* 1.3.233: 대숲은 바람들판 다음에 열린다. 검사는 샛길을 이미 찾은 숲에서 시작한다. */
  F.unlockArea(s,'lower');
  return s;
 }

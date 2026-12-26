@@ -10,7 +10,7 @@ const name=kind=>type(kind)+'-1';
 const grove=()=>{
  const s=F.create(0,341);
  s.started=true;s.environment.tutorialDone=true;s.sunlight.balance=450;
- F.discoverBambooTrail(s);F.unlockArea(s,'lower');
+ s.world.bambooTrailFound=true;/* 1.3.233: 대숲은 바람들판 다음에 열린다. 검사는 샛길을 이미 찾은 숲에서 시작한다. */F.unlockArea(s,'lower');
  return s;
 };
 const buy=(s,id,point)=>F.transaction(s,q=>F.layout(q,{[id]:point},{purchase:true}),()=>true);

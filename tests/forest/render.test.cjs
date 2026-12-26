@@ -80,9 +80,13 @@ test('the scrolling map keeps its width through unlocks and isolates the creek e
  const sides=()=>[cam.bounds.x0,cam.bounds.x1];
  scene.syncWorld(W.bounds(s));
  const fixed=[W.MAP_SIDES.x0,W.MAP_SIDES.x1];
- a.deepEqual(sides(),fixed);
+ // 1.3.233: 이끼의 숲만 열린 숲은 그 폭까지만 본다. 동쪽 호수를 연 뒤에는 폭이 고정된다.
+ a.deepEqual(sides(),[W.MAP_SIDES.x0,W.REGIONS.forest.x1]);
  a.equal(W.bounds(s).x1,W.REGIONS.forest.x1);
 
+ admin.run(F,s,'openLake');
+ scene.syncWorld(W.bounds(s));
+ a.deepEqual(sides(),fixed);
  cam.setOverview(true);
  const scale=cam.scale;
  const assertWidth=()=>{
@@ -91,8 +95,6 @@ test('the scrolling map keeps its width through unlocks and isolates the creek e
   a.ok(Math.abs(cam.screen({x:fixed[0],y:0}).x)<1e-9);
   a.ok(Math.abs(cam.screen({x:fixed[1],y:0}).x-cam.vw)<1e-9);
  };
- admin.run(F,s,'openLake');
- scene.syncWorld(W.bounds(s));
  assertWidth();
  admin.run(F,s,'openCreek');
  scene.syncWorld(W.bounds(s));
@@ -1143,7 +1145,7 @@ test('snow covers painted earth and leaves but does not hide raised walkable gro
  const {scene,s,calls,sandbox}=sceneFixture(),D=F.BambooDecor;
  const {createCanvas}=require('@napi-rs/canvas');
  sandbox.ForestEffects={canvas:createCanvas};
- s.sunlight.balance=400;F.discoverBambooTrail(s);F.unlockArea(s,'lower');
+ s.sunlight.balance=400;s.world.bambooTrailFound=true;F.unlockArea(s,'lower');
  const buried=['straight-path','curved-path','fallen-leaves'];
  const raised=['slab-path','pebble-path','twig-pile','pinecones'];
  const kinds=[...buried,...raised,'fence'];

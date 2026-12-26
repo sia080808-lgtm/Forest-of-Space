@@ -101,12 +101,17 @@ test('an older opened or administratively hidden region retains ownership and su
  F.valid(s);
 });
 
-test('the northern bamboo trail opens directly from moss and costs 200 sunlight',()=>{
+// 1.3.233 (사용자: "처음부터 시작하자마자 위쪽 대숲 열기 뭐 이런 버튼이 있단 말이야"): 대숲은 바람들판 다음, 맨 끝이다.
+test('the bamboo trail is not offered before the meadow; a trail found earlier still opens for 200 sunlight',()=>{
  let s=garden();
  s.sunlight.balance=200;
- assert.equal(F.regionUnlock(s,'lower').ready,false);
- assert.throws(()=>buy(s,'lower'),/이끼의 숲 북쪽/);
- assert.equal(F.discoverBambooTrail(s),true);
+ assert.equal(F.regionUnlock(s,'lower').available,false);
+ assert.equal(F.discoverBambooTrail(s),false);
+ assert.equal(s.world.bambooTrailFound,undefined);
+ assert.throws(()=>buy(s,'lower'));
+ assert.notEqual(F.nextRegionUnlock(s)?.id,'lower');
+ s.world.bambooTrailFound=true;   // 전에 샛길을 찾아 둔 숲
+ assert.equal(F.regionUnlock(s,'lower').available,true);
  s=F.migrate(F.clone(s));
  assert.equal(F.regionUnlock(s,'lower').ready,true);
  s=buy(s,'lower');
@@ -128,7 +133,7 @@ test('opening the bamboo approach allows both trees along the trail before south
  s.sunlight.balance=240;
  const T=F.Trees,y=W.bambooPathY(.59),center=W.bambooConnectorX(y);
  const trees={'zelkova-1':{x:center-.42,y},'cherry-1':{x:center+.42,y}};
- F.discoverBambooTrail(s);
+ s.world.bambooTrailFound=true;
  assert.throws(()=>F.validateLayout(s,trees),/발견 후/);
  s=buy(s,'lower');
 
@@ -163,7 +168,7 @@ test('player-placed bamboo ferns keep their position and storage across old save
  const id='bamboo-fern-1',approach={x:.56,y:W.bambooPathY(.65)},grove={x:1.16,y:-1.12,flip:true};
  assert.deepEqual(W.BambooFerns.all(s),[]);
  assert.throws(()=>F.layout(s,{[id]:approach},{purchase:true}),/대숲/);
- assert.equal(F.discoverBambooTrail(s),true);
+ s.world.bambooTrailFound=true;
  s=buy(s,'lower');
  assert.equal(W.BambooFerns.all(s).length,20);
  const old=F.migrate(F.clone(s));
@@ -271,7 +276,7 @@ test('a friend from a fresh moss-only map walks to the grove and stops there',()
  const s=F.create(0,25),p=s.individuals[0];
  s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;
  s.sunlight.balance=200;
- F.discoverBambooTrail(s);F.unlockArea(s,'lower');
+ s.world.bambooTrailFound=true;F.unlockArea(s,'lower');
  Admin.run(F,s,'season',0);Admin.run(F,s,'weather','sun');
  for(let i=0;i<500;i++){
   F.step(s);

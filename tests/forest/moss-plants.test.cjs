@@ -106,7 +106,7 @@ test('같은 바위라도 이끼의 숲, 깊은 대숲, 남쪽 숲의 가장자�
  s.worldTick=19560;W.openLake(s);s.sunlight.balance=19000;
  F.unlockArea(s,'south');
  if(!W.streamPreviewOpen(s))F.discoverCreek(s);
- F.discoverBambooTrail(s);F.unlockArea(s,'lower');
+ s.world.bambooTrailFound=true;/* 1.3.233: 대숲은 바람들판 다음에 열린다. 검사는 샛길을 이미 찾은 숲에서 시작한다. */F.unlockArea(s,'lower');
  const sc=scene(s),before=JSON.stringify(s);
  const accents=(sc,t)=>sc.mossPlants(t).sprigs.filter(p=>p.owner==='rock');
  for(const [x,y,cell] of [[.88,1.15,0],[2.22,-1.4,3],[.21,1.74,4]]){
