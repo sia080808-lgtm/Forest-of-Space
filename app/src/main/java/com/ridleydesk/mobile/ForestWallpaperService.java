@@ -5,9 +5,8 @@ import android.app.Presentation;
 import android.app.WallpaperManager;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Canvas;
+import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.net.Uri;
@@ -18,6 +17,7 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.service.wallpaper.WallpaperService;
 import android.view.MotionEvent;
+import android.view.PixelCopy;
 import android.view.SurfaceHolder;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -61,7 +61,7 @@ public final class ForestWallpaperService extends WallpaperService {
     private int width, height;
     private ForestEngine owner;      // the engine whose surface the forest is drawn on
     // A renderer can be reclaimed while the launcher stays visible. Android need not send
-    // another visibility callback. Rebuild once per visible session, after the dead view is gone.
+    // another visibility callback. Back off after three fast retries, but never give up while visible.
     private final Handler ui = new Handler(Looper.getMainLooper());
     private static final int RETRIES = 3;
     private int retries;
@@ -75,15 +75,15 @@ public final class ForestWallpaperService extends WallpaperService {
     };
     private void rebuildSoon() {
         ui.removeCallbacks(recover);
-        if (retries >= RETRIES || owner == null || !owner.ready()) return;
-        ui.postDelayed(recover, 500L << (2 * retries));   // 0.5s, 2s, 8s
-        retries++;
+        if (owner == null || !owner.ready()) return;
+        ui.postDelayed(recover, retries < RETRIES ? 500L << (2 * retries) : 60000L);
+        if (retries < RETRIES) retries++;
     }
 
     // 1.3.218: the app and the wallpaper share one renderer. While the app is in front the wallpaper is not seen, so
     // its whole forest (every picture, every baked canvas) is put down after a short wait and loaded again on the way home.
     private static ForestWallpaperService live;
-    private static final long REST_AFTER = 20000, ATTACH_LATEST = 12000, PULSE = 10000, PULSE_LOADING = 700, SILENT = 30000;
+    private static final long REST_AFTER = 20000, PULSE = 5000, PULSE_LOADING = 1000;
     private boolean appFront;
     private final Runnable rest = new Runnable() {
         @Override public void run() { if (appFront && !shown && web != null) release(); }
@@ -106,44 +106,94 @@ public final class ForestWallpaperService extends WallpaperService {
 
     // A forest rebuilt for a surface that already showed one is drawn off-screen first (attached == false).
     private boolean attached = true;
-    private int idleReady;
-    private long answered, asked;
-    private final Runnable attach = new Runnable() {
-        @Override public void run() {
-            if (attached || display == null) return;
-            if (owner == null || !owner.surfaced()) { ui.postDelayed(this, PULSE_LOADING); return; }
-            try { display.setSurface(owner.getSurfaceHolder().getSurface()); } catch (Throwable ignored) { }
+    private WallpaperHealth watch;
+
+    private void restart(String reason) {
+        android.util.Log.w("ForestWallpaper", reason);
+        release();
+        rebuildSoon();
+    }
+
+    private void schedulePulse(long delay) {
+        ui.removeCallbacks(pulse);
+        if (shown) ui.postDelayed(pulse, delay);
+    }
+
+    // Sample only the wallpaper's own output. No launcher UI, full-size copy or saved image.
+    // A failed readback is inconclusive, not evidence of a blank frame.
+    private void checkOutput(final WallpaperHealth run) {
+        if (owner == null || !owner.ready() || run.sampling) return;
+        run.sampling = true;
+        final int w = 16, h = 24;
+        try {
+            final Bitmap sample = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            PixelCopy.request(owner.getSurfaceHolder().getSurface(), sample, new PixelCopy.OnPixelCopyFinishedListener() {
+                @Override public void onPixelCopyFinished(int result) {
+                    try {
+                        if (run != watch || !shown) return;
+                        boolean blank = false;
+                        if (result == PixelCopy.SUCCESS) {
+                            int[] pixels = new int[w * h];
+                            sample.getPixels(pixels, 0, w, 0, 0, w, h);
+                            blank = WallpaperHealth.paper(pixels);
+                        }
+                        if (run.blankAgain(blank)) restart("Repeated blank wallpaper frames");
+                        else if (blank) {
+                            web.postInvalidateOnAnimation();
+                            schedulePulse(PULSE_LOADING);
+                        } else retries = 0;
+                    } finally { run.sampling = false; sample.recycle(); }
+                }
+            }, ui);
+        } catch (RuntimeException unavailable) {
+            run.sampling = false;
+            run.blankAgain(false);
+            retries = 0;
+        }
+    }
+
+    private void heard(WallpaperHealth run, String value) {
+        if (watch != run || !shown) return;
+        int n = "2".equals(value) ? 2 : "1".equals(value) ? 1 : 0;
+        run.heard(n, SystemClock.uptimeMillis());
+        if (!attached) {
+            // Some displays suspend animation until they have an output. Allow a ready
+            // page to start there, but never attach a still-loading page on a timer.
+            if (n != 2 && run.idleReady < 3) return;
+            if (owner == null || !owner.ready()) return;
+            try { display.setSurface(owner.getSurfaceHolder().getSurface()); }
+            catch (RuntimeException failure) { restart("Could not attach wallpaper"); return; }
             attached = true;
+            web.postInvalidateOnAnimation();
+            return;
+        }
+        if (n == 2) {
             owner.painted = true;
-        }
-    };
-    // The page is asked how it is doing: 0 still loading, 1 loaded, 2 drawing. No answer for a long while = rebuild.
-    private final ValueCallback<String> heard = new ValueCallback<String>() {
-        @Override public void onReceiveValue(String value) {
-            answered = SystemClock.uptimeMillis();
-            int n = "2".equals(value) ? 2 : "1".equals(value) ? 1 : 0;
-            if (n == 2) retries = 0;
-            if (attached) return;
-            idleReady = n == 1 ? idleReady + 1 : 0;
-            if (n == 2 || idleReady >= 3) { ui.removeCallbacks(attach); attach.run(); }
-        }
-    };
+            schedulePulse(PULSE);
+            checkOutput(run);
+        } else if (n == 1) web.postInvalidateOnAnimation();
+    }
+
     private final Runnable pulse = new Runnable() {
         @Override public void run() {
-            ui.removeCallbacks(this);
-            if (web == null || !shown) return;
-            long now = SystemClock.uptimeMillis();
-            if (loaded && asked > 0 && now - answered > SILENT && now - asked < PULSE * 2) {
-                release();
-                rebuildSoon();
+            final WallpaperHealth run = watch;
+            if (web == null || !shown || run == null) return;
+            if (run.expired(SystemClock.uptimeMillis())) {
+                restart(run.drawing ? "Wallpaper stopped drawing" : "Wallpaper failed to start drawing");
                 return;
             }
-            if (loaded) {
-                if (asked == 0) answered = now;
-                asked = now;
-                web.evaluateJavascript("window.ForestWallpaper&&ForestWallpaper.pulse?ForestWallpaper.pulse():0", heard);
+            // Keep the deadline running even before onPageFinished and during a pending
+            // JS call. Never queue more work behind a page that stopped responding.
+            schedulePulse(PULSE_LOADING);
+            if (loaded && !run.pending) {
+                run.pending = true;
+                try {
+                    web.evaluateJavascript("window.ForestWallpaper&&ForestWallpaper.pulse?ForestWallpaper.pulse():0",
+                        new ValueCallback<String>() {
+                            @Override public void onReceiveValue(String value) { heard(run, value); }
+                        });
+                } catch (RuntimeException failure) { restart("Wallpaper probe failed"); }
             }
-            ui.postDelayed(this, attached ? PULSE : PULSE_LOADING);
         }
     };
 
@@ -189,13 +239,15 @@ public final class ForestWallpaperService extends WallpaperService {
         SurfaceHolder holder = e.getSurfaceHolder();
         try {
             if (display != null && web != null && window != null && window.isShowing() && e.w == width && e.h == height) {
-                display.setSurface(holder.getSurface());
-                ui.removeCallbacks(attach);
-                attached = true;
-                e.painted = true;
+                if (attached || !e.painted) {
+                    display.setSurface(holder.getSurface());
+                    attached = true;
+                }
             } else {
                 release();
-                boolean hold = e.painted;
+                // Keep the previous frame on the first rebuild. If a device cannot load
+                // without an active surface, let the following retry start attached.
+                boolean hold = e.painted && retries <= 1;
                 try { build(holder, e.w, e.h, hold); }
                 catch (Throwable t) { if (!hold) throw t; release(); build(holder, e.w, e.h, false); }
             }
@@ -203,8 +255,9 @@ public final class ForestWallpaperService extends WallpaperService {
             e.lastOffset = -1;
         } catch (Throwable t) {
             release();
-            owner = null;
-            e.paintFailure(holder, t);
+            owner = e;
+            rebuildSoon();
+            android.util.Log.w("ForestWallpaper", "Wallpaper bind failed: " + t.getClass().getSimpleName());
         }
     }
     private void unbind(ForestEngine e) {
@@ -214,11 +267,10 @@ public final class ForestWallpaperService extends WallpaperService {
     }
     private void build(SurfaceHolder holder, int w, int h, boolean hold) {
         width = w; height = h;
-        attached = !hold; idleReady = 0; asked = 0;
+        attached = !hold;
         DisplayManager manager = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
         int dpi = getResources().getDisplayMetrics().densityDpi;
         display = manager.createVirtualDisplay("forest-wallpaper", w, h, dpi, hold ? null : holder.getSurface(), 0);
-        if (hold) ui.postDelayed(attach, ATTACH_LATEST);
         window = new Presentation(this, display.getDisplay());
         web = new WebView(window.getContext());
         web.setBackgroundColor(Color.parseColor(PAPER));
@@ -281,7 +333,8 @@ public final class ForestWallpaperService extends WallpaperService {
         if (on == shown && !force) return;
         MainActivity.SAVE_QUEUE.display(bridge.surface, on && owner != null && !owner.isPreview());
         shown = on;
-        if (on) { web.onResume(); asked = 0; if (attached && owner != null) owner.painted = true; ui.removeCallbacks(rest); ui.post(pulse); }
+        watch = on ? new WallpaperHealth(SystemClock.uptimeMillis()) : null;
+        if (on) { web.onResume(); ui.removeCallbacks(rest); schedulePulse(0); }
         else { ui.removeCallbacks(pulse); if (appFront) { ui.removeCallbacks(rest); ui.postDelayed(rest, REST_AFTER); } }
         if (loaded) web.evaluateJavascript("window.ForestWallpaper&&ForestWallpaper.show(" + on + "," + (on && saving()) + ")", null);
         if (!on) web.onPause();
@@ -290,7 +343,7 @@ public final class ForestWallpaperService extends WallpaperService {
     private void release() {
         if (bridge != null) MainActivity.SAVE_QUEUE.display(bridge.surface, false);
         bridge = null;
-        ui.removeCallbacks(attach); ui.removeCallbacks(pulse);
+        watch = null; ui.removeCallbacks(pulse);
         attached = true;
         loaded = false; shown = false; width = 0; height = 0;
         if (web != null) {
@@ -358,29 +411,6 @@ public final class ForestWallpaperService extends WallpaperService {
                 js("window.ForestWallpaper&&ForestWallpaper.tap(" + (x / d) + "," + (y / d) + ")");
             }
             return super.onCommand(action, x, y, z, extras, resultRequested);
-        }
-
-        /** A test build aid: when the forest cannot be shown, say why on the wallpaper itself. */
-        void paintFailure(SurfaceHolder holder, Throwable e) {
-            Canvas c = null;
-            try {
-                c = holder.lockCanvas();
-                if (c == null) return;
-                c.drawColor(Color.parseColor(PAPER));
-                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                p.setColor(Color.parseColor("#5B6257"));
-                float d = getResources().getDisplayMetrics().density;
-                p.setTextSize(15 * d);
-                c.drawText("숲 바탕화면을 띄우지 못했어요", 24 * d, c.getHeight() * .42f, p);
-                p.setTextSize(11 * d);
-                String detail = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : " · " + e.getMessage());
-                int line = 0;
-                for (int i = 0; i < detail.length() && line < 6; i += 42, line++)
-                    c.drawText(detail.substring(i, Math.min(detail.length(), i + 42)), 24 * d, c.getHeight() * .42f + (22 + 16 * line) * d, p);
-            } catch (Throwable ignored) {
-            } finally {
-                if (c != null) { try { holder.unlockCanvasAndPost(c); } catch (Throwable ignored) { } }
-            }
         }
 
         // Spreading two fingers on the home screen leans into the forest, then opens the app.

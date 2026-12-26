@@ -1754,6 +1754,7 @@ class ForestScene {
   if(this.canvas)this.resizeBacking();
   this.farLive=true;
   try{this.draw(this.dt);}finally{this.farLive=false;}
+  this.lastDrawn=t;   // last is set before drawing and also advances when draw throws.
   if(!this.primed){this.primed=true;this.primeSeen=null;}
   this.paintedMoment=player?.clip?{player,time:player.time}:null;
   if(this.onSunlightGain)this.presentSunlight(t/1000);

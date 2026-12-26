@@ -308,14 +308,21 @@ if(typeof document.createElement==='function'){
   return el;
  };
 }
-// 셸이 묻는다: 0 아직 불러오는 중, 1 다 불러옴, 2 그리는 중
-const pulse=()=>!scene.ready?0:scene.last>0?2:1;
+// 2는 이번에 보인 뒤, 직전 확인 이후 끝까지 그린 새 프레임에만 보낸다.
+let checkedFrame=0;
+function pulse(){
+ if(!scene.ready)return 0;
+ const done=scene.lastDrawn;
+ if(!visible||!done||done!==scene.last||done===checkedFrame||scene.ctx?.isContextLost?.())return 1;
+ checkedFrame=done;
+ return 2;
+}
 function show(on,saver){
  if(dive){
   if(on)return;                      // 앱을 기다리며 멈춰 선 동안에는 다시 보이라는 말에 움직이지 않는다
   clearTimeout(dive.timer);dive=null;
  }
- visible=!!on;saving=!!saver;
+ visible=!!on;saving=!!saver;checkedFrame=scene.lastDrawn||0;
  if(timer){clearInterval(timer);timer=null;}
  held=false;pinchK=1;
  wake();
