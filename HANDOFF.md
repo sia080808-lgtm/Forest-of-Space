@@ -1,3 +1,9 @@
+# 2026-12-26 15:19 KST · v1.3.226 / 412 · FOREST-WALLPAPER-FRAME-RECOVERY · Codex
+
+- 사용자 요청에 따라 [PR #465](https://github.com/sia080808-lgtm/Forest-of-Space/pull/465) 병합과 Android 릴리스 진행. sia080808-lgtm/Forest-of-Space · `codex/wallpaper-frame-recovery` · main `6361ffc86c09ee8583d415948100c3c8c6f74346` · 기능 커밋 `fc7143320c94e8f9771ebaa5921ee99ed8663ca4`.
+- 다른 앱에서 홈으로 복귀할 때 숲과 카메라 다시 시작, 흰 화면·그리기 중단 감지와 자동 복구 포함. 위 기능 커밋에서 GitHub 기능 검사와 CodeQL 성공. 이번에는 Gradle·매니페스트·엔진·npm과 패키지 검사 버전만 동기화하고 로컬 package.test.cjs 통과.
+- 배포 직전 기록. 최종 병합과 필수 검사는 PR 및 main Actions, APK는 v1.3.226 릴리스 참조. 실기기 업데이트와 타 앱 전환 뒤 복귀, 메모리 압박 시 동작은 별도 확인 필요.
+
 # 2026-12-26 15:08 KST · FOREST-WALLPAPER-FRAME-RECOVERY · Codex · 라이브 바탕화면 백화 재발
 
 - 사용자 요청은 바탕화면이 반복해서 흰색으로 남는 문제의 긴급 디버깅. sia080808-lgtm/Forest-of-Space · `codex/wallpaper-frame-recovery` · main `6361ffc86c09ee8583d415948100c3c8c6f74346` (v1.3.225). 같은 브랜치 PR로 제출. 버전·서명·배포 변경 없음.
