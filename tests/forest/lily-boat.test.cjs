@@ -8,7 +8,7 @@ function setup(){
  Object.assign(s.weather,{kind:'sun',wind:0,remaining:180,transition:0});
  F.World.openLake(s);F.Boat.step(s,null,()=>0);
  const b=s.world.lake.boat,p=s.individuals[0];
- Object.assign(p,{x:b.x,y:b.y,nutrition:55,B:64,energy:60,stroll:{view:true,x:b.x,y:b.y,arrivedAt:200,since:190,deadline:260,linger:14}});
+ Object.assign(p,{x:b.x,y:b.y,nutrition:55,B:V.band(p).hi-1,energy:60,stroll:{view:true,x:b.x,y:b.y,arrivedAt:200,since:190,deadline:260,linger:14}});
  return {s,p,b};
 }
 test('loop, point caps, saved milestones and old personal cooldown migration',()=>{
@@ -18,10 +18,10 @@ test('loop, point caps, saved milestones and old personal cooldown migration',()
  F.Boat.step(s,null,()=>0);assert.equal(b.rider,p.id);
  for(let age=1;age<=30;age++){
   s.worldTick++;F.Boat.step(s,null,()=>0);
-  if(age===10){assert.equal(p.B,65);assert.ok(F.World.inWater(s,p));s=F.migrate(JSON.parse(JSON.stringify(s)));b=s.world.lake.boat;p=s.individuals.find(q=>q.id===b.rider);}
+  if(age===10){assert.equal(p.B,V.band(p).hi);assert.ok(F.World.inWater(s,p));s=F.migrate(JSON.parse(JSON.stringify(s)));b=s.world.lake.boat;p=s.individuals.find(q=>q.id===b.rider);}
   if(age===15)assert.ok(Math.abs(p.energy-startEnergy-300/V.band(p).max)<1e-6);
  }
- assert.equal(b.rider,undefined);assert.equal(p.B,65);assert.deepEqual({x:p.x,y:p.y},origin);
+ assert.equal(b.rider,undefined);assert.equal(p.B,V.band(p).hi);assert.deepEqual({x:p.x,y:p.y},origin);
  assert.equal(p.boatAfter,undefined);assert.equal(cards.model(s,'lily-boat').name,'떠다니는 연잎');
  assert.equal(p.stroll.boatChecked,true);assert.equal(p.stroll.arrivedAt,s.worldTick);
 });
@@ -47,7 +47,7 @@ test('a loop resumes the original walk and the next walk can board without a per
 test('failed boarding is checked once and wind aborts before dew',()=>{
  const {s,p,b}=setup();F.Boat.step(s,null,()=>.99);F.Boat.step(s,null,()=>0);assert.equal(b.rider,undefined);
  delete p.stroll.boatChecked;F.Boat.step(s,null,()=>0);assert.equal(b.rider,p.id);
- s.weather.wind=30;s.worldTick++;F.Boat.step(s,null,()=>0);assert.equal(b.rider,undefined);assert.equal(p.B,64);
+ s.weather.wind=30;s.worldTick++;F.Boat.step(s,null,()=>0);assert.equal(b.rider,undefined);assert.equal(p.B,V.band(p).hi-1);
  assert.equal(p.stroll,undefined);
 });
 test('engine lets rider stay afloat and disembark once',()=>{
@@ -56,13 +56,13 @@ test('engine lets rider stay afloat and disembark once',()=>{
  assert.equal(b.rider,undefined);assert.ok(!F.World.inWater(s,p));
 });
 test('dew respects the fit band and shaking removes each pest once',()=>{
- const {s,p,b}=setup();p.B=65;
+ const {s,p,b}=setup();p.B=V.band(p).hi;
  const groups=s.objects.creatures.groups;
  groups.push({kind:'mite',host:p.id,density:5},{kind:'mealy',host:p.id,density:1});
  F.Boat.step(s,null,()=>0);assert.equal(b.rider,p.id);
  for(let i=0;i<18;i++){s.worldTick++;F.Boat.step(s,null,()=>0);}
  const leaf=F.Creatures.onLeaf(s,p.id);
- assert.equal(leaf.mite.density,3);assert.equal(leaf.mealy.density,0);assert.equal(p.B,65);
+ assert.equal(leaf.mite.density,3);assert.equal(leaf.mealy.density,0);assert.equal(p.B,V.band(p).hi);
 });
 test('empty leaf drifts to another bank while a thirsty visitor stays ashore',()=>{
  const {s,p,b}=setup();p.B=20;F.Boat.step(s,null,()=>0);assert.equal(b.rider,undefined);

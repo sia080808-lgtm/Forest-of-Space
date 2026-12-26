@@ -4,12 +4,14 @@ const F=require('../../app/src/main/assets/web/engine.js');
 const {Objects:O,Litter:L,Shelter:Sh,Bundle:B}=F;
 const V=require('../../app/src/main/assets/web/vitals.js');
 
-function world({nutrition=40.05,compost=8,raw=5}={}){
+function world({nutrition,compost=8,raw=5}={}){
  const s=F.firstGarden(0,{starterVisit:true});
  s.started=true;
  Object.assign(s.firstDay.starter,{species:'bonbon',complete:true});
  Object.assign(s.shelters.facilities[0],{x:.42,y:.29});
  const eater=s.individuals[0],will=F.clone(eater);
+ // by default the eater is a hair above its own hunger line (40.05 when every friend's line was 40)
+ nutrition??=V.band(eater,'n').warnLo+.05;
  Object.assign(eater,{x:.48,y:.62,B:55,energy:25,nutrition});
  Object.assign(will,{id:'will-20',name:'윌링키',species:'duri',x:.46,y:.42,B:56,energy:23,nutrition:55});
  s.individuals.push(will);

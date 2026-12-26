@@ -1618,7 +1618,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.match(stat('수분').querySelector('[role="meter"]').getAttribute('aria-valuetext'),/적정 범위/);
  pet.B=50;win.__qa.update();
  assert.equal(stat('수분').querySelector('b').textContent,'50 · 적정');
- const {lo,hi}=win.ForestVitals.band(pet);
+ const {lo}=win.ForestVitals.band(pet),{hi}=win.ForestVitals.band(pet,'n');   // water floor, nutrition ceiling
  pet.B=lo-.02;pet.nutrition=hi+.02;win.__qa.update();
  assert.equal(stat('수분').querySelector('b').textContent,(lo-.1)+' · 마름');
  assert.equal(stat('수분').querySelector('[role="meter"]').getAttribute('aria-valuenow'),String(pet.B));
