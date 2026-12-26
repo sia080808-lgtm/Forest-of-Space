@@ -3159,7 +3159,7 @@ class ForestScene {
   // Common intact-body renderer for every current and future character.
   c.save();c.scale(size/1254,size/1254);c.translate(-627,-1065.9);
   const artSet=globalThis.ForestCoatArt?.forPet(this.assets,p,true)??this.assets;
-  const expression=this.inspector?.expression!=='auto'&&this.inspector?.expression|| (RX?.k==='watch'?'happy':RX?'surprised':glance?'focused':kind==='photo'?'happy':kind==='bask'?'sleepy':rest?'sleepy':held?'surprised':p.B<35||p.energy<40||p.burden>=40?'sad':groom||drink||kind==='sniff'?'focused':this.selected===p.id?'happy':'neutral');const onLeaf=Forest.Creatures?.onLeaf?.(s,p.id);const rigOpt={kind:ride?.reach?'drink':p.species==='superbum'&&kind==='idle'&&p.harvestTick>0?'collect':kind==='sniff'?'drink':RX&&RX.k!=='watch'&&['bosong','neolbi'].includes(p.species)?RX.k:kind,water:p.species==='superbum'?(p.V||0)/Forest.Social.NEST:0,phase:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?s.worldTick-(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null).start+(phase%1):phase,reduced,wiggle,seed,restBlend:v.rest,huddle:v.huddle||0,vigor:held||RX||rest||swimming?null:p.energy>=80?'high':p.energy<15?'faint':p.energy<40?'low':null,photo:['bask','photo'].includes(kind)&&this.photoOnRock?.[p.id],expression:swimming?(kind==='sniff'?'focused':'neutral'):expression,species:p.species,young:p.visualStage<2,leafState:Forest.Leaf.appearance(p),itch:!mend&&!recipient&&(onLeaf?.mite?.density||0)>=5,personality:p.personality,clip:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?.id,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wetFilm:p.wetFilm||0,damage:p.damage||0,burden:p.burden||0,canopy:v.canopy,wind:s.weather.wind,rain:s.weather.kind==='rain',deferFront:p.species==='neolbi'&&!held&&!recipient&&v.canopy>.001,onHood:(m,bud)=>{if(!m||![m.a,m.b,m.c,m.d,m.e,m.f].every(Number.isFinite))return false;(this.hoodPasses??=[]).push({id:p.id,bud,coatCanopy:artSet.coatCanopy,x:pos.x,y:pos.y,matrix:[m.a,m.b,m.c,m.d,m.e,m.f],leafState:Forest.Leaf.appearance(p),open:v.canopy,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wet:p.wetFilm||0,time:phase,reduced,filter:c.filter,alpha:c.globalAlpha,rain:s.weather.kind==='rain'});return true;}};{
+  const expression=this.inspector?.expression!=='auto'&&this.inspector?.expression|| (RX?.k==='watch'?'happy':RX?'surprised':glance?'focused':kind==='photo'?'happy':kind==='bask'?'sleepy':rest?'sleepy':held?'surprised':p.B<35||p.energy<40||p.burden>=40?'sad':groom||drink||kind==='sniff'?'focused':this.selected===p.id?'happy':'neutral');const onLeaf=Forest.Creatures?.onLeaf?.(s,p.id);const rigOpt={distant:this.farLive&&this.camera.z<.54&&!this.inspector&&!this.recording&&!this.editing&&!held,kind:ride?.reach?'drink':p.species==='superbum'&&kind==='idle'&&p.harvestTick>0?'collect':kind==='sniff'?'drink':RX&&RX.k!=='watch'&&['bosong','neolbi'].includes(p.species)?RX.k:kind,water:p.species==='superbum'?(p.V||0)/Forest.Social.NEST:0,phase:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?s.worldTick-(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null).start+(phase%1):phase,reduced,wiggle,seed,restBlend:v.rest,huddle:v.huddle||0,vigor:held||RX||rest||swimming?null:p.energy>=80?'high':p.energy<15?'faint':p.energy<40?'low':null,photo:['bask','photo'].includes(kind)&&this.photoOnRock?.[p.id],expression:swimming?(kind==='sniff'?'focused':'neutral'):expression,species:p.species,young:p.visualStage<2,leafState:Forest.Leaf.appearance(p),itch:!mend&&!recipient&&(onLeaf?.mite?.density||0)>=5,personality:p.personality,clip:(typeof ForestNeolbi!=='undefined'&&p.species==='neolbi'?ForestNeolbi.Motion.active(s,p):null)?.id,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wetFilm:p.wetFilm||0,damage:p.damage||0,burden:p.burden||0,canopy:v.canopy,wind:s.weather.wind,rain:s.weather.kind==='rain',deferFront:p.species==='neolbi'&&!held&&!recipient&&v.canopy>.001,onHood:(m,bud)=>{if(!m||![m.a,m.b,m.c,m.d,m.e,m.f].every(Number.isFinite))return false;(this.hoodPasses??=[]).push({id:p.id,bud,coatCanopy:artSet.coatCanopy,x:pos.x,y:pos.y,matrix:[m.a,m.b,m.c,m.d,m.e,m.f],leafState:Forest.Leaf.appearance(p),open:v.canopy,snow:Math.min(1,(p.snowWater||0)/(12*Forest.Environment.area(p))),wet:p.wetFilm||0,time:phase,reduced,filter:c.filter,alpha:c.globalAlpha,rain:s.weather.kind==='rain'});return true;}};{
    if(rigOpt.young&&globalThis.ForestYoung?.has(artSet,p.species)){
     rigOpt.stage=p.visualStage;
     rigOpt.swimming=swimming;
@@ -5562,7 +5562,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const meadowLayers=layers??[];
   // 1.3.201: 범위(box)를 주면 '가만한' 식생이다. 멀리서 볼 때 배경 버퍼에 들어간다 (far-cache.js)
   // live면 움직이는 것이다: 매 장 화면에 그리되, 앞에 선 가만한 식생을 그 둘레만 덧그린다.
-  const drawAt=(at,paintMeadow,box,live)=>meadowLayers.push(box?{at,paintMeadow,box,still:!live}:{at,paintMeadow});
+  const drawAt=(at,paintMeadow,box,live,paintOnly=false)=>meadowLayers.push(box?{at,paintMeadow,box,still:!live,paintOnly}:{at,paintMeadow});
   const archWidth=.77,openingAnchor=.589,archHeight=archWidth*w*stonework.height/stonework.width/h;
   const archLeft=arch&&arch.x-archWidth*(arch.flip?1-openingAnchor:openingAnchor);
   if(playing&&arch)this.scenery?.('wind-arch',{x:arch.x,y:arch.y},archHeight*h*.5);
@@ -5671,7 +5671,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      const driftWidth=width*(.62+.21*Math.sin(plant.seed*2.15)**2);
      this.drawSnowDrift(c,(plant.x+.014*Math.cos(plant.seed*1.13))*w,plant.y*h+2,driftWidth,rootSnow);
     }
-   },contact||touch?null:[left,top,right,plant.y+.04]);
+   },contact||touch?null:[left,top,right,plant.y+.04],false,!this.editing);
   }
   for(const tuft of foreground?.values()??[])
    drawAt(tuft.friend.pos.y+.0005,()=>this.paintGrassShelterForeground(c,tuft,w,h));
@@ -6769,7 +6769,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    drawAt(o.y,()=>{
     c.globalAlpha=(o.o??1)*(1-.39*Math.max(0,-bank));
     this.paintBambooStem(c,w,h,o,art,sway,!rock);
-    if(!rock&&!dry)globalThis.ForestRegionalArt?.bamboo?.sprayAtNode?.(this,c,o,w,h,breeze,sway,basin);
+    if(!rock&&!dry&&(!this.farFrame||this.farFrame.to!==this.farFrame.nul))globalThis.ForestRegionalArt?.bamboo?.sprayAtNode?.(this,c,o,w,h,breeze,sway,basin);
     this.scenery(rock?'lower-clearing-rock':'lower-bamboo',{x:o.x,y:o.y},0);
    },rub?null:[o.x-o.w/2-reach,o.y-o.h,o.x+o.w/2+reach,o.y+.05]);
    // 1.3.202: 이 대에 붙은 대벌레. 제 대 바로 앞, 더 앞에 선 줄기보다는 뒤에 그린다

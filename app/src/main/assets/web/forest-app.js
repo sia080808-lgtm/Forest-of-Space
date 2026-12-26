@@ -678,7 +678,10 @@ function followToday(action,id){
 
 /* 0.8.2: two small see-through icons (user: "작고 투명한 아이콘으로 전체모드, 원래 화면 배율") */
 /* 0.8.2: one button (user: "두 개로 나누지 말고 한 개 버튼"): in the overview it brings the default scale back, otherwise it shows the whole forest */
-const viewButtons=()=>{const o=!!scene.camera.overview;$('overview').innerHTML=icon(o?'home':'expand');$('overview').setAttribute('aria-label',o?'기본 화면 배율로':'세로 지도 보기');$('overview').title=o?'기본 배율':'세로 지도 보기';};
+let overviewIcon;
+const viewButtons=()=>{const o=!!scene.camera.overview;
+ if(overviewIcon===o)return;
+ overviewIcon=o;$('overview').innerHTML=icon(o?'home':'expand');$('overview').setAttribute('aria-label',o?'기본 화면 배율로':'세로 지도 보기');$('overview').title=o?'기본 배율':'세로 지도 보기';};
 scene.onCamera=()=>{
  viewButtons();syncRegionTrail();
  if(editor&&editorMode==='owned'&&!ownedDetail)queueCatalogView();
@@ -5924,6 +5927,7 @@ F.valid(state);if(!write(state))throw Error('첫 저장을 완료하지 못했�
  /* The title screen opens on every launch. Enter can be tapped while the artwork loads. */
  $('welcome').hidden=false;scene.paused=true;$('welcome').addEventListener('click',welcomeSkip);
  targets();await scene.load();ready=true;update();
+ globalThis.ForestRegionalArt?.warmMap?.(scene);
  if(!foreground||document.hidden)pause();
  if(!enterFromWallpaper()&&!$('welcome').hidden){welcomeStart();startPrime();}
  requestAnimationFrame(tick);

@@ -163,6 +163,8 @@ class Far{
     let slot=0;while(slot<last&&layer.at>=this.cuts[slot])slot++;
     hit=slot===window;
    }
+   // Only opt-in paint callbacks have no per-frame work such as hit masks or sightings.
+   if(!hit&&layer.paintOnly)continue;
    this.aim(hit?this.ink:this.nul);
    paint(layer);
   }

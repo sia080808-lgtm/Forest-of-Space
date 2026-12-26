@@ -87,6 +87,7 @@ function bodyPose(c,p,sit){
  c.translate(...ANCHOR);c.rotate(p.tilt);c.scale(1/Math.sqrt(p.squash),p.squash);c.translate(-ANCHOR[0],-ANCHOR[1]);
 }
 function drawSet(c,a,set,p,opt,t,part){
+ const target=c;
  const m=META[set],L=k=>{
   const im=a['superbum_'+set+'_'+k];
   if(k==='crown')return Leaf.texture(im,set==='wet'?'superbumWetCrown':'superbumCrown',opt.leafState);
@@ -107,8 +108,15 @@ function drawSet(c,a,set,p,opt,t,part){
   // The high side of the nest rises when pouring. Its overlapping leaf tip
   // follows the rim, then blends back to the cheek below the join.
   c.save();if(joint)crownPose();c.beginPath();c.rect(-60,-60,600,top+60);c.clip();c.drawImage(im,0,0,480,420);c.restore();
-  for(let y=top;y<420;y+=STRIP){
-   const h=Math.min(STRIP,420-y),f=Math.max(0,(y+h/2-py)/span),w=f*f*(3-2*f),dx=-ang*span*w,dy=-lift*span*.35*w;
+  // Keep the same pose on every frame. At map scale multiple six-unit
+  // strips can occupy a single pixel. Keep the pouring joint and bakes exact.
+  let strip=STRIP;
+  if(opt.distant&&!joint&&c===target){
+   const m=c.getTransform(),scale=Math.hypot(m.c,m.d);
+   if(scale>0)strip=Math.max(STRIP,Math.min(18,Math.floor(2/scale)));
+  }
+  for(let y=top;y<420;y+=strip){
+   const h=Math.min(strip,420-y),f=Math.max(0,(y+h/2-py)/span),w=f*f*(3-2*f),dx=-ang*span*w,dy=-lift*span*.35*w;
    const tip=joint?1-ease((y+h/2-top)/78):0,overlap=tip>0?2.5:.75;
    c.save();if(tip>0)crownPose(tip);
    c.beginPath();c.rect(-60,y+dy-overlap,600,h+2*overlap);c.clip();c.drawImage(im,dx,dy,480,420);c.restore();

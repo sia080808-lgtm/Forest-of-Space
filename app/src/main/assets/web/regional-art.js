@@ -22,8 +22,26 @@ function sample(scene,elapsed){
  }else q.healthy=0;
  q.count=q.slow=0;
 }
+// Build the existing static layers in small idle slices. If the camera reaches
+// one early, finish that same iterator before exposing the canvas.
+function advance(job,until){
+ let part;
+ do{part=job.next();}while(!part.done&&(!until||performance.now()<until));
+ return part.done?part.value:null;
+}
+function warmMap(sc){
+ if(typeof globalThis.requestIdleCallback!=='function')return;
+ const jobs=[this.lake.warm,this.bamboo.warm,this.meadow.warm];
+ const next=deadline=>{
+  if(document.hidden||!sc.ready||sc.inspector)return;
+  const budget=deadline.didTimeout?1:Math.min(2,deadline.timeRemaining()-.5);
+  if(budget>0&&jobs[0](sc,sc.state(),performance.now()+budget))jobs.shift();
+  if(jobs.length)globalThis.requestIdleCallback(next,{timeout:100});
+ };
+ globalThis.requestIdleCallback(next,{timeout:100});
+}
 return Object.freeze({
- sample,
+ sample,warmMap,
  meadow: (function(){
   // The trail and evening light belong to the ground. Only local contact
   // and nearby wild grass may respond to the position of the stone arch.
@@ -37,8 +55,19 @@ return Object.freeze({
   }
   // Keep it on the ground so that custom trails, water, furnishings and friends stay above it.
   const fieldTop=2.49;
-  let terrain;
-  function landscape(brush){
+  let terrain,painting;
+  function field(brush,until){
+   if(!terrain){
+    terrain=advance(painting??=landscape(brush),until);
+    if(terrain)painting=null;
+   }
+   return terrain;
+  }
+  function warm(sc,s,until){
+   const brush=sc.assets.windMeadowGrass;
+   return !brush||!Forest.World.areaOpen(s,'meadow')||!!field(brush,until);
+  }
+  function* landscape(brush){
    const {x0,x1,y1}=Forest.World.MEADOW_BAND;
    const image=canvas(768,Math.ceil(768*1.6*(y1-fieldTop)/(x1-x0)));
    const c=image.getContext('2d'),width=image.width,height=image.height;
@@ -70,6 +99,7 @@ return Object.freeze({
    pool(edge(4.10),Y(4.10),323,238,'#86987c',.36);
    const ink=['#7d8251','#91815b','#616e5a','#e9d697','#fff4cc'];
    for(let i=1;i<=470;i++){
+    if(i%32===0)yield;
     const x=width*seed(i),y=2.65+2.42*seed(i+121);
     const r=15+113*seed(i*.752),angle=-.1+.22*sin(y*11+x*.006);
     const col=ink[Math.floor(seed(i*8.6)*ink.length)];
@@ -77,6 +107,7 @@ return Object.freeze({
    }
    // Link the clumps into banks of straw. Keep the crossing and central dirt trail bare.
    for(let row=0;row<23;row++){
+    yield;
     for(const side of [-1,1]){
      const n=row+side*59,y=2.99+.093*row+.06*seed(n+99);
      const d=127+169*seed(n),x=edge(y)+side*d;
@@ -102,6 +133,7 @@ return Object.freeze({
    // and a broken sunlit edge. Stop at the real trail, including on its bends.
    for(const side of [-1,1]){
     for(let j=0;j<22;j++){
+    if(j%2===0)yield;
      const n=j+31*side,y=2.83+.107*j+.069*seed(n+.73);
      const v=ramp(y,2.83,3.38),distance=81+seed(n+.22)*235;
      const cx=edge(y)+side*distance,r=98+113*seed(n+.67);
@@ -132,6 +164,7 @@ return Object.freeze({
    pool(735,Y(4.05),215,56,'#fce29b',.43,-.26);
    // Broken banks of shade leave a light, tapering opening on the actual walkable axis.
    for(let i=0;i<145;i++){
+    if(i%12===0)yield;
     const y=2.65+i*.017,x=edge(y),a=ramp(y,2.65,3.20);
     const shoulder=45+10*sin(y*18)+9*sin(y*9.1)+11*ramp(y,4.24,4.9);
     for(const side of [-1,1]){
@@ -143,6 +176,7 @@ return Object.freeze({
     pool(x+4*sin(y*14),Y(y),shoulder*.74,13,'#b28d68',a*.24);
    }
    for(let i=1;i<720;i++){
+    if(i%64===0)yield;
     const y=2.91+2.11*seed(i*1.28),x=edge(y)+(seed(i*.82)-.5)*76;
     dot(c,x,Y(y),.32+1.21*seed(i+.13),.23+seed(i)*.51,i%4?'#91623e':'#fff1c5',.09+seed(i*.37)*.24,.5*sin(i));
    }
@@ -150,6 +184,7 @@ return Object.freeze({
    // drifts of straw, with clean ground left along the walkable bend.
    // Only pigment here: no static duplicate of the live seed heads.
    for(const side of [-1,1])for(let row=0;row<19;row++){
+    if(row%2===0)yield;
     const n=side*59+row*4.7,y=3.06+row*.102+.043*seed(n+2);
     const len=36+65*seed(n+.3),bank=edge(y)+side*(54+21*seed(n+8));
     const tilt=.16*sin(n*2.7)-.16,scale=.40+.54*seed(n+.27);
@@ -171,6 +206,7 @@ return Object.freeze({
    }
    // Dry brush speckles across the washes are fixed in world space, even on slow pans.
    for(let i=0;i<1900;i++){
+    if(i%64===0)yield;
     const x=seed(i*2.68)*width,y=seed(i*1.17)*height;
     const v=seed(i+.38);
     dot(c,x,y,1+6*v,.3+.77*seed(i*.23),i%4?'#fcf6c9':'#846433',(.04+.14*v)*ramp(y,39,135),-.21+.19*sin(y*.077));
@@ -384,7 +420,7 @@ return Object.freeze({
    // Share the daylight masks, including when a friend parts a stand.
    const silver=.81*sun.clear*ramp(sun.night,.52,.98);
    m.tint=(sun.warmth*(.79+.19*amount('autumn'))-silver)*(1-winter);
-   terrain??=landscape(sc.assets.windMeadowGrass);
+   field(sc.assets.windMeadowGrass);
    const paint=ctx=>{
     base?.(ctx);ctx.save();ctx.globalAlpha*=weight;
     ctx.drawImage(terrain,x0*w,fieldTop*h,(x1-x0)*w,(y1-fieldTop)*h);
@@ -505,7 +541,7 @@ return Object.freeze({
    if(!bird.flying||sc.editing)return bird;
    return {...bird,scale:bird.scale*(1+.16*ramp(bird.lift,31,78))};
   }
-  return {ground,reed,flight,shade};
+  return {ground,reed,flight,shade,warm};
  })(),
  bamboo: (function(){
   // Atmospheric grove art is drawn in garden units under the live depth-sorted plants.
@@ -1046,8 +1082,18 @@ return Object.freeze({
   }
   // Low moss and fallen bamboo leaves meet the garden in uneven coves.
   // This paper wash never carries a living stem or a placeable fern.
-  function threshold(bank,season){
-   if(bank.threshold)return bank.threshold;
+  function warm(sc,s,until){
+   const sheet=sc.assets.bambooUnderstory,season=sc.cal()?.id||'summer';
+   return !sheet||!Forest.World.areaOpen(s,'lower')||!!threshold(leaves(sheet,season),season,until);
+  }
+  function threshold(bank,season,until){
+   if(!bank.threshold){
+    bank.threshold=advance(bank.painting??=paintThreshold(bank,season),until);
+    if(bank.threshold)bank.painting=null;
+   }
+   return bank.threshold;
+  }
+  function* paintThreshold(bank,season){
    const tile=cn(1278,644),g=tile.getContext('2d');
    g.translate(90,805);
    const winter=season==='winter',autumn=season==='autumn';
@@ -1063,6 +1109,7 @@ return Object.freeze({
     const px=x*360,py=y*576;
     wash(g,px,py,rx*1.28,ry*1.6,base,a*.66,t);
     for(let j=0;j<40;j++){
+     if(j%10===0)yield;
      const n=x*208+j*93,u=seed(n)-.5,v=seed(n+7)-.5;
      const tx=px+u*rx*1.49,ty=py+v*ry*1.06+u*rx*t;
      const size=18+seed(n+27)*51,k=(.96-1.25*Math.abs(u))*(.99-1.4*Math.abs(v));
@@ -1083,7 +1130,7 @@ return Object.freeze({
    const fade=g.createLinearGradient(0,0,0,tile.height);
    fade.addColorStop(0,'#fff0');fade.addColorStop(.22,'#fff');fade.addColorStop(.77,'#fff');fade.addColorStop(1,'#fff0');
    g.fillStyle=fade;g.fillRect(0,0,tile.width,tile.height);
-   return bank.threshold=tile;
+   return tile;
   }
   function livingBank(sc,c,w,h,s,view,layers,stems,covered,breeze,fit){
    const sheet=sc.assets?.bambooUnderstory;
@@ -1119,23 +1166,28 @@ return Object.freeze({
     c.drawImage(material.bed,base-width*.73,heel-width*.21,1.46*width,.42*width);
     c.restore();
     // 1.3.201: 가만한 식생 (멀리서 볼 때 배경 버퍼에 들어간다)
-    layers.push({at:y+.006,still:true,box:[x-width*.85/w,y-width*1.1*high/h,x+width*.85/w,y+.03],paintMeadow:()=>{
-     c.save();c.translate(base,heel);c.scale(side,1);c.globalAlpha*=strength;
+    layers.push({at:y+.006,still:true,paintOnly:true,box:[x-width*.85/w,y-width*1.1*high/h,x+width*.85/w,y+.03],paintMeadow:()=>{
+     // Every leaf shares a root. Compose its shear and rotation once instead of
+     // pushing, modifying and popping the canvas state for each fan.
+     c.save();c.transform(side,0,0,1,base,heel);c.globalAlpha*=strength;
+     const root=c.getTransform(),opacity=c.globalAlpha;
      function fan(im,offset,scale,length,tilt,power,alpha){
-      const span=width*scale;
-      c.save();c.translate(offset*width,0);c.transform(1,0,-(sway*power+(pose?.lean||0))*side,high,0,0);
-      c.rotate(tilt);c.globalAlpha*=alpha;
+      const span=width*scale,dx=offset*width,shear=-(sway*power+(pose?.lean||0))*side;
+      const cos=Math.cos(tilt),sin=Math.sin(tilt);
+      const u=root.a*shear+root.c*high,v=root.b*shear+root.d*high;
+      c.setTransform(root.a*cos+u*sin,root.b*cos+v*sin,u*cos-root.a*sin,v*cos-root.b*sin,
+       root.e+root.a*dx,root.f+root.b*dx);
+      c.globalAlpha=opacity*alpha;
       c.drawImage(im,-span*.5,-span*.866*length,span,span*length);
-      c.restore();
      }
      fan(material.fern,.02,.97,.79,.1-hash*.6,.65,.95);
      fan(hash<.55?material.sasa:material.sedge,.09,.76,.68+.51*hash,.32-hand*.48,1,.94);
      fan(material.low,-.17,.68,.63,hand*.42-.31,.43,.94);
      if(!winter&&hand>.32){
       const tips=material.tips[hash>.52?2:1],a=width*(.63+hash*.43);
-      c.save();c.translate(.12*width,-.12*width*high);
+      c.setTransform(root);c.globalAlpha=opacity;c.translate(.12*width,-.12*width*high);
       c.rotate(-.40-hand*.49+sway*side);c.globalAlpha*=.82;
-      c.drawImage(tips,-a*.066,-a*.326,a,a*.829);c.restore();
+      c.drawImage(tips,-a*.066,-a*.326,a,a*.829);
      }
      if(edge){
       fan(material.sasa,.25,.8,.6+hand*.33,.45,1.09,.89);
@@ -1170,7 +1222,7 @@ return Object.freeze({
    }
    c.restore();
   }
-  return {ground,over,dudeogi,shoot,livingBank,sprayAtNode};
+  return {ground,over,dudeogi,shoot,livingBank,sprayAtNode,warm};
  })(),
  south: (function(){
   // Artwork is in garden pixels. Never attach visual state to a tree, shelter or save.
@@ -1498,15 +1550,20 @@ return Object.freeze({
   // 모습을 작은 그림 한 장으로 구워 두고(최근 것 260장), 그릴 때 밑동에서 기울인다.
   const FERN_BOX=[1.45,1.45,2.9,1.95],fernBakes=new Map();
   function fernSprite(id,size,k,draw){
-   let im=fernBakes.get(id);
-   if(im){fernBakes.delete(id);fernBakes.set(id,im);return im;}
+   // One resolution per plant. Reuse the sharper image throughout a pinch,
+   // upgrading only when the previous bake no longer covers the screen pixels.
+   const prior=fernBakes.get(id);
+   if(prior&&prior.k>=k*.8){
+    fernBakes.delete(id);fernBakes.set(id,prior);return prior;
+   }
    const W=Math.ceil(size*FERN_BOX[2]*k),H=Math.ceil(size*FERN_BOX[3]*k);
    if(W<2||H<2||W*H>400000)return null;
-   im=canvas(W,H);const o=im.getContext('2d');o.imageSmoothingQuality='high';
+   const im=canvas(W,H),o=im.getContext('2d');o.imageSmoothingQuality='high';
    o.scale(k,k);o.translate(size*FERN_BOX[0],size*FERN_BOX[1]);draw(o);
-   fernBakes.set(id,im);
+   const entry={im,k};
+   fernBakes.delete(id);fernBakes.set(id,entry);
    if(fernBakes.size>260)fernBakes.delete(fernBakes.keys().next().value);
-   return im;
+   return entry;
   }
   function ferns(sc,c,w,h,s,cal,view,capture){
    if(!cal||!sc.assets?.bambooUnderstory||!Forest.World.areaOpen(s,'south')||
@@ -1603,17 +1660,18 @@ return Object.freeze({
      }
      if(form===1&&key%3!==0&&season==='spring')fan(ink.curl,-.12,.34+.035*(key%5),.91,mature*.57,tilt-.34,tip,.91);
      };
-     c.save();c.translate(x*w,y*h);c.scale(side,1);
+     c.save();
      const flex=1-.17*rain-Math.min(.12,.27*Math.abs(lean));
-     const baked=farK?fernSprite(season+'|'+key+'|'+side+'|'+farK+'|'+Math.round(growth*24)+'|'+Math.round(x*999)+'|'+Math.round(y*999)+'|'+(p.front?1:0)+'|'+Math.round(strength/opacity*200)+'|'+(p.edge?Math.round((p.edge.height??1)*50)+'/'+Math.round((p.edge.width??1)*50)+'/'+Math.round((p.edge.lean||0)*99):''),size,farK,o=>{baking=true;try{plant(o,0,0,height,strength/opacity);}finally{baking=false;}}):null;
-     if(baked){
+     const sprite=farK?fernSprite(season+'|'+key+'|'+side+'|'+size+'|'+Math.round(growth*24)+'|'+Math.round(x*999)+'|'+Math.round(y*999)+'|'+(p.front?1:0)+'|'+Math.round(strength/opacity*200)+'|'+(p.edge?Math.round((p.edge.height??1)*50)+'/'+Math.round((p.edge.width??1)*50)+'/'+Math.round((p.edge.lean||0)*99):''),size,farK,o=>{baking=true;try{plant(o,0,0,height,strength/opacity);}finally{baking=false;}}):null;
+     if(sprite){
+      const {im:baked,k}=sprite;
       // 바람과 비는 구운 그림을 밑동에서 통째로 기울이고 눕혀 흉내 낸다(멀리서는 잎마다 따로 흔들지 않았다: tip===lean)
       // 겹친 잎의 짙기는 구울 때 정해 둔다(포기의 짙기). 계절이 섞이는 동안의 비율만 그릴 때 곱한다
-      c.globalAlpha*=clamp(opacity);c.transform(1,0,-side*lean*.8,flex,0,0);
-      const bx=-size*FERN_BOX[0],by=-size*FERN_BOX[1],bw=baked.width/farK,bh=baked.height/farK;
+      c.globalAlpha*=clamp(opacity);c.transform(side,0,-lean*.8,flex,x*w,y*h);
+      const bx=-size*FERN_BOX[0],by=-size*FERN_BOX[1],bw=baked.width/k,bh=baked.height/k;
       capture?.(p,baked,c,c.globalAlpha,bx,by,bw,bh);        // 친구 발치에 덧그릴 잎도 같은 그림에서
       c.drawImage(baked,bx,by,bw,bh);
-     }else plant(c,lean,tip,bend,strength);
+     }else{c.transform(side,0,0,1,x*w,y*h);plant(c,lean,tip,bend,strength);}
      c.restore();
     }
    }
@@ -2115,17 +2173,32 @@ return Object.freeze({
   // the lake centre, but its radius varies with the actual walk mask.
   // During spring thaw both layers can be visible in the same frame.
   let margins,frost
-  function shoreline(sc,L,season){
+  let pending
+  function warm(sc,s,until){
+   return !sc.assets.lakeFloor||!afloat(s)||!!shoreline(sc,Forest.World.LAKE,Forest.Environment.season(s),until)
+  }
+  function shoreline(sc,L,season,until){
    const G=sc.assets
    if(!G?.lakeFloor)return null
    const cold=season==='winter',fall=season==='autumn',spring=season==='spring'
    const plant=cold?null:sc.sa?.('fern1')||G.fern1,cache=cold?frost:margins
    if(cache?.pack===G&&cache.plant===plant&&cache.season===season)return cache.image
+   if(pending?.pack!==G||pending.plant!==plant||pending.season!==season)
+    pending={pack:G,plant,season,job:paintShore(sc,L,season,plant,cold,fall,spring)}
+   const result=advance(pending.job,until)
+   if(!result)return null
+   pending=null
+   if(cold)frost=result
+   else margins=result
+   return result.image
+  }
+  function* paintShore(sc,L,season,plant,cold,fall,spring){
+   const G=sc.assets
    const ferns=cold?[]:Array.from({length:6},(_,n)=>sc.sa?.('fern'+(n+1))||G['fern'+(n+1)])
    const [shade,middle,tip]=cold?['#768389','#aba28c','#fffcf3']:fall?['#706044','#b68745','#f0cb7e']:
     spring?['#526c4b','#8da963','#d8dc89']:['#30554a','#698953','#b7c778']
    // full이 아니면 모래·물·돌 없이 풀과 꽃만 그린다(front가 생물 발치를 덮을 때 쓴다).
-   const paint=(q,wash,full)=>{
+   function* paint(q,wash,full){
     q.translate(360,360)
     const rim=a=>{
      const u=cos(a),v=sin(a)
@@ -2136,6 +2209,7 @@ return Object.freeze({
     // A brush along the tangent gives the coves broad sand flats and
     // the steeper banks a narrow mossy lip. Keep breaks in the pigment.
     for(let i=0;full&&i<192;i++){
+     if(i%8===0)yield
      const a=i*PI/96,[x,y]=rim(a),[nx,ny]=rim(a+.015)
      const shoal=(1+cos(a*4-1.6+.46*sin(a*7)))*.5
      const wet=.5+.5*sin(a*7+.75*cos(a*3)),n=seed(i),depth=12+20*shoal
@@ -2188,6 +2262,7 @@ return Object.freeze({
      q.restore()
     }
     for(const {x,y,px,py,k,r,i,j,count} of roots.sort((a,b)=>a.py-b.py)){
+     yield
      if(!cold){
       const fern=ferns[Math.floor(seed(k+2)*6)]
       if(fern&&seed(k+4)>.34)art(q,fern,px,py-12*r,126*r,.65)
@@ -2227,6 +2302,7 @@ return Object.freeze({
      q.globalAlpha=1
      if(!cold&&k%3)wash(q,x,y+5,23*r,1.45,'#fff9d8',.61)
     }
+    yield
     // Break up the sandy gaps with scattered sedges and silt. Thin
     // horizontal marks stay on the water side of the three landing sites.
     if(!cold){
@@ -2269,10 +2345,10 @@ return Object.freeze({
     fade.addColorStop(0,'#000');fade.addColorStop(1,'#0000')
     q.globalCompositeOperation='destination-in';q.fillStyle=fade;q.fillRect(-360,-360,720,720)
    }
-   const image=sheet(720,720,q=>paint(q,wash,true),cold?1:1.5)
-   if(cold)frost={plant,pack:G,season,image}
-   else margins={plant,pack:G,season,image,paint}
-   return image
+   const scale=cold?1:1.5,image=ForestEffects.canvas(720*scale,720*scale),q=image.getContext('2d')
+   q.scale(scale,scale)
+   yield* paint(q,wash,true)
+   return {plant,pack:G,season,image,paint}
   }
   // 물가의 풀과 꽃만 따로 그린 장. 바닥에 구운 것과 같은 자리·같은 붓이다.
   function front(sc,s){
@@ -2280,7 +2356,7 @@ return Object.freeze({
    const season=Forest.Environment.season(s)
    shoreline(sc,Forest.World.LAKE,season)
    if(!margins?.paint||margins.season!==season)return null
-   return margins.front??=sheet(720,720,q=>margins.paint(q,()=>{},false),1.5)
+   return margins.front??=sheet(720,720,q=>advance(margins.paint(q,()=>{},false)),1.5)
   }
   // 화면의 네모(x,y,width,height)에 놓인 풀을 q의 (0,0,size,size)에 옮겨 그린다.
   function frontAt(q,leaves,x,y,width,height,w,h,size){
@@ -2469,7 +2545,7 @@ return Object.freeze({
    art(c,fire(),x,y,820+105*sin(5*u),opacity)
    c.restore()
   }
-  return {paper,winterEdge,ground,over,reflect,branches,reed,pad,wake,visit,rider,front,frontAt}
+  return {paper,winterEdge,ground,over,reflect,branches,reed,pad,wake,visit,rider,front,frontAt,warm}
  })(),
  creek: (function(){
   // All offsets are relative to the current waterway. Keep only transient scene data.
