@@ -1,3 +1,9 @@
+# 2026-12-26 12:54 KST · v1.3.219 / 405 · FOREST-BAG · Codex
+
+- 사용자 승인 범위는 공용 가방과 계절의 조각 [PR #457](https://github.com/sia080808-lgtm/Forest-of-Space/pull/457) 병합 및 Android APK 배포. Forest-of-Space · `codex/season-shards` · 기능 `e72c8faa4783eaf6d0a6bf536e9b1ec6b90e81fc` · 통합 기준 main `e1ee939b965541451275f212c3bb4c8d0ab2cfea`.
+- 실제 계절 전환 때 직전 계절의 조각 1개 지급. 공용 가방에서 배치한 성목을 선택해 사용하며 다음 포자 발아에 한 번 반영. 종별 체감온도와 UI 검사 유지. Gradle·매니페스트·엔진·npm 버전과 패키지 검사 동기화.
+- 기능 커밋의 GitHub 기능 검사와 CodeQL 성공. 통합본의 package·menu-motion·fit-bands 14건 및 git diff --check 통과. 이 기록 시점에 통합본 CI와 배포 대기. 최종 상태는 #457과 main의 Build and release Forest APK 실행 내역에서 확인. Android 실기기 확인은 남아 있음.
+
 # 2026-12-26 · v1.3.218 / 404 · FOREST-FIT-BANDS · 체감온도 적정 구간을 종마다 다르게 · Claude · claude/fit-bands
 
 - Forest-of-Space · `claude/fit-bands` · 기준 main `b85a897d`

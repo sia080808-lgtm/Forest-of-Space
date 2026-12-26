@@ -8,7 +8,6 @@
  const system=doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
  const skip=()=>reduced()||system?.matches||doc.hidden;
  const byId=id=>doc.getElementById(id);
- const tabs=['world','friends','dex','decorate'];
  const routes=new Set(),dialogs=new Set();
  let pending,detail;
  function clear(group){for(const stop of group)stop();}
@@ -21,9 +20,8 @@
   if(effect.finished)effect.finished.then(done,done);
   else effect.onfinish=effect.oncancel=done;
  }
- function underline(nav,from,to){
+ function underline(button,from,to){
   if(from<0||to<0||from===to)return;
-  const button=nav.querySelector('[data-tab="'+tabs[to]+'"]');
   if(!button||!button.offsetWidth)return;
   const delta=button.offsetWidth*(from-to);
   const trace=doc.createElement('i');
@@ -54,8 +52,10 @@
    const {from,to}=pending;pending=null;
    clear(routes);clear(dialogs);
    if(from===to||skip())return;
-   const i=tabs.indexOf(from),j=tabs.indexOf(to),panel=byId('editor');
-   underline(byId('nav'),i,j);
+   // The navigation is populated after initialization. Read its live order for each move.
+   const buttons=[...byId('nav').querySelectorAll('button[data-tab]')];
+   const i=buttons.findIndex(b=>b.dataset.tab===from),j=buttons.findIndex(b=>b.dataset.tab===to),panel=byId('editor');
+   underline(buttons[j],i,j);
    if(to==='decorate'){
     play(routes,panel,[{transform:'translateY(6%)',opacity:.18},{transform:'none',opacity:1}],253);
     cards(panel);
