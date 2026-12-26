@@ -54,6 +54,14 @@ function creekModel(s,id){
   status:F.World.streamIce(s)>=.25?'물이 얼어 쉬러 오지 않아요.':F.World.streamWater(s).rise>=.5?'물이 불어나 친구들이 가까이 오지 않아요.':'잔잔한 아침에 친구가 마른 둑으로 쉬러 와요.',
   rows:[['배치','물길 위 · 기본 1개'],['휴식','12초를 마치면 기운 최대 1 회복']],
   effects:['비가 내리거나 물이 불고 얼음이 생기면 산책을 멈춰요.'],metrics:[],actions:[],facility:true};
+ if(Creek.isSeat(id)){
+  const seat=Creek.at(s,id);
+  if(!seat)return null;
+  const friend=s.individuals.find(p=>p.active&&p.stroll?.creek===id&&p.stroll.arrivedAt!=null);
+  return {id,name,description:'시냇가에서 잠시 쉬어 가는 자리예요.',
+   status:Creek.seatWet(s,seat)?'물이 빠지면 다시 쉴 수 있어요.':friend?'친구가 쉬고 있어요.':'지금은 비어 있어요.',
+   metrics:[metric('visitor','쉬는 친구',friend?.name||'없음')],rows:[],effects:[],actions:[]};
+ }
  const def=Creek.CATALOG[type],plant=Creek.isPlant(id),phase=record&&type===Creek.BALSAM?Creek.growth(s,record):null;
  const stage=phase?['어린 싹','잎이 자라는 포기','성숙한 포기'][phase.stage]:null;
  const habitat=type===Creek.MILFOIL?'시냇가의 얕은 물':type===Creek.BALSAM?'시냇가의 마른 둑':'물가의 마른 둑';
@@ -66,7 +74,118 @@ function creekModel(s,id){
  return {id,name,description:def.text,status,metrics:stage?[metric('growth','성장 단계',stage)]:[],actions:[],facility:true,
   rows:[['배치',habitat],...(phase?[[phase.remaining?'다음 성장 단계':'개화 시기',phase.remaining?'게임 시간 약 '+Math.ceil(phase.remaining/60)+'분 뒤':'늦여름~가을']]:[])],effects};
 }
+function sproutModel(s,id){
+ const R=F.Recruitment,p=s.individuals.find(p=>'sprout:'+p.id===id&&R.isSprout(p));
+ if(!p)return null;
+ const site=R.sproutSite(s,F.Trees,p),left=R.sproutLeft(s,p);
+ const species=F.SPECIES.find(row=>row[0]===p.species)?.[1]||p.name;
+ const parent=s.individuals.find(q=>q.id===p.parentId);
+ const place=site.tree?F.Trees.name(site.tree.id)+' 밑동':F.World.REGION_NAMES[F.World.regionAt(s,site)]||'숲 바닥';
+ const percent=Math.floor(100*(R.SPROUT_TICKS-left)/R.SPROUT_TICKS);
+ return {id,name:species+' 새싹',description:place+' · '+R.generation(p)+'세',progress:percent,
+  status:left?'때가 되면 스스로 걸어 나와 식구가 돼요.':'다 자랐어요. 걸어 나올 자리를 기다리고 있어요.',
+  metrics:[metric('remaining','걸어 나오기까지',left?'약 '+Math.ceil(left/60)+'분':'성장 완료',left?'게임 시간 기준':''),
+   ...(parent?[metric('parent','포자를 맺은 친구',parent.name)]:[])],rows:[],actions:[],effects:[]};
+}
+function decorModel(s,id,d){
+ const D=F.BambooDecor,W=F.World;
+ const p=D.records(s,d.region).find(p=>p.id===id&&!p.stored);
+ if(!p||!W.areaOpen(s,d.region))return null;
+ const type=d.type,area=W.REGION_NAMES[d.region],module=D.family(id);
+ const m={id,name:d.name,description:area+' · 꾸미기',metrics:[],rows:[],actions:[],effects:[],
+  status:'꾸미기에서 자리를 옮기거나 보관할 수 있어요.'};
+ if(type===D.BASIN){
+  const water=p.water??0;
+  m.metrics=[metric('water','모인 빗물',amount(water)+' / '+D.BASIN_CAPACITY)];
+  m.status=water>0?'친구들이 돌확에 고인 물을 마실 수 있어요.':'비가 내리면 돌확에 물이 고여요.';
+ }else if(type===D.CHIME){
+  const wind=s.weather.wind;
+  m.metrics=[metric('wind','현재 바람',number(wind)+' / 100')];
+  m.status=wind>=14&&wind<55&&!s.environment.storm?'친구가 가까이 오면 풍경이 울려요.':'바람이 알맞게 불 때 소리가 나요.';
+ }else if(type===D.LANTERN){
+  m.status=['dusk','night','deep'].includes(F.Environment.timeKey(s))?'돌등에 불이 켜졌어요.':'해가 지면 돌등에 불이 들어와요.';
+ }else if(type===D.FLAG){
+  m.metrics=[metric('wind','현재 바람',number(s.weather.wind)+' / 100')];
+  m.status='깃발이 펄럭이는 모습을 보면 바람의 방향을 알 수 있어요.';
+ }else if(module){
+  const group=D.records(s,d.region).filter(q=>!q.stored&&D.family(q.id)===module);
+  m.metrics=[metric('count',D.moduleName(id)+' 조각',group.length+'개',area+'에 놓인 수량')];
+  m.status=d.variant==='gate'?'돌담 사이로 친구들이 지나다닐 수 있어요.':
+   D.isBarrier(id)?'친구들은 막힌 곳을 돌아서 가요.':'꾸미기에서 길 조각을 이어 놓을 수 있어요.';
+ }else{
+  const seats=d.group==='shelter'?D.meadowSeats(s).filter(q=>q.id===id).length:0;
+  if(seats){
+   const visitors=s.individuals.filter(q=>q.active&&q.stroll?.decorSeat===id&&q.stroll.layout===s.layoutRevision);
+   const resting=visitors.filter(q=>q.stroll.arrivedAt!=null);
+   m.metrics=[metric('visitors','쉬는 친구',resting.length+' / '+seats+'명'),metric('moving','가는 중',visitors.length-resting.length+'명')];
+   m.status=resting.length?resting.map(q=>q.name).join(' · ')+' 휴식 중':'아직 쉬고 있는 친구가 없어요.';
+  }else{
+   const count=D.records(s,d.region).filter(q=>!q.stored&&D.typeOf(q.id)===type).length;
+   m.metrics=[metric('count','같은 장식',count+'개',area+'에 놓인 수량')];
+  }
+ }
+ return m;
+}
+function plantModel(s,id){
+ const W=F.World,B=F.BambooGrove,G=F.Silvergrass,Fern=W.BambooFerns;
+ const m={id,rows:[],actions:[],effects:[],metrics:[]};
+ if(id==='squirrel-seed'){
+  const seed=s.world.squirrelSeed;
+  if(!seed)return null;
+  return {...m,name:F.Trees.TYPES[seed.type].name+' 씨앗',description:'청설모가 땅에 묻어 둔 씨앗이에요.',
+   status:'청설모가 다시 찾으러 오거나, 이 자리에서 묘목이 자랄 수 있어요.',
+   metrics:[metric('age','묻힌 지',Math.floor((s.worldTick-seed.buriedAt)/F.Environment.DAY_SECONDS)+'일','게임 시간 기준')]};
+ }
+ if(Fern.is(id)){
+  const p=Fern.all(s).find(q=>q.id===id&&!q.stored&&!q.dormant);
+  if(!p||!W.areaOpen(s,'lower'))return null;
+  const stage=Fern.stage(p);
+  return {...m,name:Fern.name(id),description:W.REGION_NAMES[W.regionAt(s,p)]||'그늘 대숲',
+   status:p.regrowAt!=null?'새순이 다시 돋을 때까지 쉬고 있어요.':stage===3?'잎이 마르고 있어요. 포자가 떨어지면 새순이 돋아요.':'그늘을 따라 잎이 자라요.',
+   metrics:[metric('stage','성장 단계',Fern.stageNames[stage])]};
+ }
+ if(id.startsWith('silvergrass-')){
+  const p=G.active(s).find(q=>q.id===id);
+  if(!p)return null;
+  const look=G.appearance({...p,planted:true},F.Environment.calendar(s));
+  return {...m,name:G.label(id),description:'바람들판에 심은 억새예요.',
+   status:look.heads?'이삭이 바람에 흔들려요.':'아직 이삭이 나기 전이에요.',
+   metrics:[metric('stage','성장 단계',['새순','어린 포기','다 자란 포기'][look.stage-1])]};
+ }
+ if(id.startsWith('bamboo-regrowth:')){
+  const stem=B.stems(s).find(p=>'bamboo-regrowth:'+p.id===id&&p.replantShoot!=null);
+  if(!stem)return null;
+  return {...m,name:'어린 죽순',description:'그늘 대숲',status:'새 자리에 뿌리를 내리고 어린 대나무로 자라요.',
+   progress:Math.floor(stem.replantShoot*100)};
+ }
+ const shoot=B.shoot(s,id);
+ if(!shoot)return null;
+ return {...m,name:'죽순',description:'그늘 대숲',status:'친구들이 죽순을 조금씩 갉아 먹어요.',
+  metrics:[metric('nutrition','남은 양분',amount(shoot.U)+' / '+amount(B.SHOOT_U)),
+   metric('stage','성장 단계',B.shootGrowth(s,shoot)<1?'자라는 중':'다 자람')]};
+}
 function model(s,id){
+ if(typeof id!=='string')return null;
+ if(id.startsWith('sprout:'))return sproutModel(s,id);
+ if(['lower-bamboo','lower-clearing-rock','lakeshore-lily','lakeshore-duckweed','forest-ferns','wind-silvergrass'].includes(id)){
+  const catalog=typeof module==='object'?require('./region-scenery.js'):globalThis.ForestRegionScenery;
+  const entry=catalog.CATALOG[id];
+  return {id,name:entry.name,description:'',status:entry.note,metrics:[],rows:[],effects:[],actions:[]};
+ }
+ if(id.startsWith('sf-')){
+  const plant=F.SouthFerns.active(s).find(q=>q.id===id);
+  return plant?{id,name:'고사리',description:'남쪽 숲',status:plant.growth<1?'새 잎이 자라고 있어요.':'잎이 활짝 펼쳐졌어요.',
+   progress:Math.floor(plant.growth*100),metrics:[],rows:[],effects:[],actions:[]}:null;
+ }
+ const decor=F.BambooDecor.spec(id);
+ if(decor)return decorModel(s,id,decor);
+ if(F.World.BambooFerns.is(id)||F.BambooGrove.isShoot(id)||id.startsWith('silvergrass-')||
+    id.startsWith('bamboo-regrowth:')||id==='squirrel-seed')return plantModel(s,id);
+ if(id===F.World.MEADOW_RUIN.id){
+  if(!F.World.meadowRuin(s))return null;
+  return {id,name:F.World.MEADOW_RUIN.name,description:'바람들판에 남은 오래된 돌문이에요.',
+   status:'산책을 나온 친구들이 아치 곁에 머물러요.',metrics:[],rows:[],effects:[],actions:[]};
+ }
  if(F.BambooGrove.isBench(id)){
   const bench=F.BambooGrove.benchSites(s).find(p=>p.id===id);
   if(!bench)return null;
@@ -171,11 +290,13 @@ function model(s,id){
  const u=f?null:usage(s,id),meter=(label,value,max,tone='water')=>({label,max,parts:[{label,value,tone}],free:Math.max(0,max-value)});
  const sample=f?f:type==='spring'?z:O.region(s,id,'rest'),light=Math.round(F.light(s,sample)),probe={...s.individuals[0],...sample,mounted:false,shelter:{phase:'outside'}};
  const wind=Math.round(F.Weather.wind(s,probe)),weatherSafe=wind<60;
- if(f){const v=Sh.ledger(s,f),actual=s.individuals.filter(p=>p.active&&!p.mounted&&p.shelter?.facilityId===id&&Sh.inside(s,p)).length;
+ if(f){const v=Sh.ledger(s,f),resting=s.individuals.filter(p=>p.active&&!p.mounted&&p.shelter?.facilityId===id&&Sh.inside(s,p)),actual=resting.length;
   m.description=Sh.isRock(f)?'이끼 덮인 바위 아래에서 몸과 잎을 쉬게 하는 자리예요.':'몸과 잎까지 안에 들어와 쉬는 자리예요.';m.status='쉬는 친구 '+actual+'명 · 전체 '+number(v.total/4)+'공간';
-  m.metrics=[metric('used','사용 중',number(v.used/4)+'공간','퇴실 중인 공간 포함'),metric('free','빈 공간',number(v.free/4)+'공간'),metric('reserved','예약 중',number(v.reserved/4)+'공간'),metric('recovery','이용 시 기운','+'+O.shelterRestRate(s)+'%p / 분','최대 기운의 '+O.REST_ENERGY_LIMIT+'%까지')];
+  m.metrics=[metric('used','사용 중',number(v.used/4)+'공간','퇴실 중인 공간 포함'),metric('reserved','예약 중',number(v.reserved/4)+'공간'),metric('free','빈 공간',number(v.free/4)+'공간'),metric('recovery','이용 시 기운','+'+O.shelterRestRate(s)+'%p / 분','최대 기운의 '+O.REST_ENERGY_LIMIT+'%까지')];
   m.gauge={label:'쉼터 공간',max:v.total/4,parts:[{label:'사용',value:v.used/4,tone:'moss'},{label:'예약',value:v.reserved/4,tone:'raw'}],free:v.free/4};
   m.rows=[['함께 쉬는 친구',v.seats+'명까지'],['성체 리들리','1공간'],['성체 엘레판','2공간'],['성체가 되면 필요한 공간',number(Sh.projectedNeed(s)/4)+'공간'],['빗방울 차단','90%'],['바람 줄임','80%']];
+  m.rows.unshift(['사용 중인 공간','퇴실 중인 공간 포함']);
+  if(actual)m.rows.unshift(['지금 쉬는 친구',resting.map(p=>p.name).join(' · ')]);
   if(f.compostMeal?.amount>0)m.rows.push(['윌링키가 챙긴 거름',f.compostMeal.eater?'친구가 먹는 중':'한 끼 있어요']);
   m.effects=['쉬거나 자는 동안 기운을 회복해요. 추운 날에는 더 빠르게 회복해요. 비·바람을 막고, 과습한 친구는 안에서 수분이 −1.5/분씩 말라요. 어두워서 광합성은 안 돼요.','빈 공간이 있어도 몸과 잎이 맞고 입구가 열려 있어야 들어갈 수 있어요.'];
  }else if(type==='litter'||O.isPile(id)){
@@ -184,7 +305,7 @@ function model(s,id){
   if(pile){m.name=z.O<1&&z.U>0?'낮은 부식층':'낙엽더미';m.description='한 구역에 낙엽이 다섯 장 모여 생긴 더미예요. 천천히 거름이 돼요.';}
   // 겨울 억새: 문구는 docs/silvergrass-winter/silvergrass.md 의 화면 문구.
   if(pile&&z.kind==='silvergrass'){const stage=L.silverStage(z).stage;m.name=stage===2?'억새 거름':'억새 잎더미';m.description=stage===2?'더피가 잠든 날에도 친구들이 여기서 양분을 얻을 수 있어요.':'마른 잎 아래로 흙빛이 조금씩 번져요.';}
-  else m.description='오래 모인 거름 자리예요. 남은 낙엽으로 놀고, 거름에서 영양을 얻어요.';
+  else if(!pile)m.description='오래 모인 거름 자리예요. 남은 낙엽으로 놀고, 거름에서 영양을 얻어요.';
   m.metrics=[metric('raw','놀이용 낙엽',amount(z.O),pile?'이 더미의 낙엽':'이 자리에 남은 낙엽'),metric('compost','흡수할 거름',amount(z.U),'영양으로 바뀌는 양'),metric('free','바닥 낙엽 여유',amount(Math.max(0,lcap-floor)),'숲 전체 '+amount(floor)+' / '+number(lcap)),metric('capacity','숲의 거름 용량',amount(compost)+' / '+number(ucap))];
   m.gauge={label:'숲 바닥 낙엽 '+amount(floor)+' / '+number(lcap),max:lcap,parts:[{label:'낱잎',value:L.leaves(s).length,tone:'raw'},{label:'더미',value:L.piles(s).reduce((v,p)=>v+p.O,0),tone:'compost'},{label:'운반',value:Math.max(0,floor-L.leaves(s).length-L.piles(s).reduce((v,p)=>v+p.O,0)),tone:'carry'}],free:Math.max(0,lcap-floor)};
   m.status=L.rainCompostReady(s,z)?'비가 그쳐 뿌리가 이 거름의 영양을 빠르게 흡수해요.':z.O<.5?(z.U>0?'놀이할 낙엽은 부족하지만 거름은 흡수할 수 있어요.':'새 낙엽이 모이길 기다려요.'):z.U<=0?'놀이할 낙엽이 있어요. 거름은 천천히 생겨요.':'낙엽 놀이와 영양 보충을 할 수 있어요.';
@@ -228,8 +349,25 @@ function model(s,id){
  if(!f){const upgrade=O.upgradeStatus(s,id);if(upgrade){if(upgrade.level<3)m.rows.push(['확장까지 실제 이용',Math.floor(upgrade.stageUseSeconds)+' / '+upgrade.requiredSeconds+'초'],['공간·물량 부족 경험',upgrade.pressureEvidence?'충족':'아직 없음']);if(upgrade.level<3)m.actions.push({action:'object-expand',label:upgrade.ready?'넓어질 모습 보기':'확장 조건 확인',disabled:!upgrade.ready});else m.rows.push(['확장 단계','가장 넓은 자리']);}}
  return m;
 }
-function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelter'?'shelter-0':id)){const m=model(s,id);if(!m)return '';const gauge=m.gauge?'<div class="object-gauge" role="img" aria-label="'+escape(m.gauge.label)+'"><div class="object-meter">'+m.gauge.parts.map(p=>'<i class="tone-'+p.tone+'" style="width:'+Math.max(0,Math.min(100,p.value/m.gauge.max*100))+'%"></i>').join('')+'</div><div class="object-legend">'+m.gauge.parts.filter(p=>p.value>0).map(p=>'<span class="tone-'+p.tone+'">'+escape(p.label)+' '+escape(amount(p.value))+'</span>').join('')+'<span>여유 '+escape(amount(m.gauge.free))+'</span></div></div>':'';
- const metrics=m.metrics.map(v=>'<div data-metric="'+v.id+'"><span>'+escape(v.label)+'</span><strong>'+escape(v.value)+'</strong>'+(v.note?'<small>'+escape(v.note)+'</small>':'')+'</div>').join('');
+function gaugeHtml(m){
+ if(m.progress!=null){
+  const n=m.progress;
+  return '<div class="object-growth"><span>성장률</span><strong>'+n+'%</strong></div>'+
+   '<div class="object-meter" role="progressbar" aria-label="성장률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+n+'"><i class="tone-moss" style="width:'+n+'%"></i></div>';
+ }
+ const g=m.gauge;
+ if(!g)return '';
+ const bars=g.parts.map(p=>'<i class="tone-'+p.tone+'" style="width:'+Math.max(0,Math.min(100,p.value/g.max*100))+'%"></i>').join('');
+ // Shelter values already have precise labels below the meter (including quarter spaces).
+ const legend=m.facility||g.parts.length===1?'':'<div class="object-legend">'+g.parts.filter(p=>p.value>0).map(p=>'<span class="tone-'+p.tone+'">'+escape(p.label)+' '+escape(amount(p.value))+'</span>').join('')+'<span>여유 '+escape(amount(g.free))+'</span></div>';
+ return '<div class="object-gauge"><div class="object-meter" role="img" aria-label="'+escape(g.label)+'">'+bars+'</div>'+legend+'</div>';
+}
+function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelter'?'shelter-0':id)){
+ const m=model(s,id);
+ if(!m)return '';
+ const shelter=m.facility&&m.gauge;
+ const metrics=m.metrics.map(v=>'<div data-metric="'+v.id+'"><span>'+escape(v.label)+'</span><strong>'+escape(v.value)+'</strong>'+
+  (v.note&&(!shelter||v.id==='recovery')?'<small>'+escape(v.note)+'</small>':'')+'</div>').join('');
  const facts=m.rows.map(([k,v])=>'<div><dt>'+escape(k)+'</dt><dd>'+escape(v)+'</dd></div>').join('');
  const effects=m.effects.map(t=>'<p class="sub">'+escape(t)+'</p>').join('');
  const memoryNote=memory?'<section class="object-memory" aria-label="이 자리의 기억"><div><small>이 자리의 기억 · '+escape(memory.label)+'</small>'
@@ -240,13 +378,15 @@ function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelte
   +(history.frames.length>1?'<button type="button" class="secondary" data-action="tree-history-photo" data-id="'+escape(id)+'">성장 사진 저장</button>':'')+'</section>':'';
  const status=m.passage?'<strong class="crossing-status" data-passage="'+m.passage+'">'+escape(m.status)+'</strong><br>'+escape(m.passageNote):escape(m.status);
  const actions=m.actions.map(a=>'<button class="secondary" data-action="'+a.action+'" data-id="'+escape(m.id)+'" '+(a.friend?'data-friend="'+escape(a.friend)+'" ':'')+(a.disabled?'disabled':'')+'>'+escape(a.label)+'</button>').join('');
- return '<div class="select-head object-head"><div data-object-content="heading"><h2>'+escape(m.name)+'</h2>'+(m.description?'<p>'+escape(m.description)+'</p>':'')+'</div>'+
+ return '<div class="select-head object-head"><div class="object-thumb" aria-hidden="true"></div><div data-object-content="heading"><h2>'+escape(m.name)+'</h2>'+(m.description?'<p>'+escape(m.description)+'</p>':'')+'</div>'+
   '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+closeIcon+'</button></div>'+
-  '<div class="object-metrics" data-object-content="metrics">'+metrics+'</div>'+
-  '<div data-object-content="gauge">'+gauge+'</div><p class="object-status" data-object-content="status"'+(m.passage?' role="status"':'')+'>'+status+'</p>'+
+  '<div class="object-summary'+(shelter?' shelter-summary':'')+'">'+
+  '<p class="object-status" data-object-content="status"'+(m.passage?' role="status"':'')+'>'+status+'</p>'+
+  '<div data-object-content="gauge">'+gaugeHtml(m)+'</div>'+
+  '<div class="object-metrics" data-object-content="metrics">'+metrics+'</div></div>'+
   '<div class="object-memory-wrap" data-object-content="memory">'+memoryNote+'</div>'+
   '<div class="object-tree-history-wrap" data-object-content="treeHistory">'+treeRecord+'</div>'+
-  '<details data-object-details="conditions"'+(m.passage||!(facts||effects||actions)?' hidden':'')+'><summary>'+(m.facility?'이용 안내':'이용·보충·확장 조건')+'</summary>'+
+  '<details data-object-details="conditions"'+(m.passage||!(facts||effects||actions)?' hidden':'')+'><summary>'+(m.facility?'이용 안내':m.actions.some(a=>a.action==='object-expand')?'이용·보충·확장 조건':'자세히 보기')+'</summary>'+
   '<dl class="object-facts" data-object-content="facts">'+facts+'</dl><div data-object-content="effects">'+effects+'</div>'+
   '<div class="button-pair object-actions"'+(actions?'':' hidden')+'>'+actions+'</div></details>';
 }

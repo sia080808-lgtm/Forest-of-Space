@@ -97,3 +97,54 @@ test('a squirrel-grown cherry keeps its recorded place and actual growth dates t
  F.storeObject(s,'cherry-1');
  a.equal(C.treeHistory(s,'cherry-1'),null);
 });
+
+test('ground sprouts follow their tree, show actual progress and retire when they walk out',()=>{
+ const s=F.create(0,2),R=F.Recruitment,parent=s.individuals[0];
+ F.World.openLake(s);F.Shelter.discoverSouth(s);
+ s.worldTick=R.SPROUT_TICKS/2;
+ s.world.trees=[{id:'cherry-1',x:1.92,y:1.83}];
+ parent.name='<친구>';
+ const child={...parent,id:'spore-8',name:'리들리',active:false,generation:2,parentId:parent.id,sprout:{at:0,tree:'cherry-1'}};
+ s.individuals.push(child);
+ const id='sprout:'+child.id,before=JSON.stringify(s),html=C.render(s,id);
+ a.match(html,/산벚나무 1 밑동 · 2세/);
+ a.match(html,/&lt;친구&gt;/);
+ a.match(html,/aria-valuenow="50"/);
+ a.match(html,/약 20분/);
+ a.doesNotMatch(html,/move-pet|roster|object-expand|tree-assign/);
+ a.equal(JSON.stringify(s),before);
+ s.world.trees=[];s.worldTick=R.SPROUT_TICKS+1;
+ a.equal(C.model(s,id).progress,100);
+ a.doesNotMatch(C.render(s,id),/밑동|약 0분/);
+ child.active=true;delete child.sprout;
+ a.equal(C.render(s,id),'');
+});
+
+test('every grove and meadow decoration has a read-only card for the placed instance',()=>{
+ const Admin=require('../../app/src/main/assets/web/admin'),D=F.BambooDecor,s=F.create(0,25);
+ for(const area of F.World.ADMIN_AREAS)Admin.run(F,s,'area',area,true);
+ for(const d of [...Object.values(D.catalog),...Object.values(D.meadowCatalog)]){
+  const id=d.type+'-1',p={id,x:1.27,y:d.region==='meadow'?3.73:-1,flip:false};
+  if(d.type===D.BASIN)p.water=2.5;
+  const items=D.state(s,d.region).items;
+  items.push(p);
+  const before=JSON.stringify(s),html=C.render(s,id);
+  a.ok(html.includes(d.name),id);
+  a.doesNotMatch(html,/undefined|NaN|null/);
+  if(d.type===D.BASIN)a.match(html,/2.5 \/ 8/);
+  if(d.type===D.ROOF)a.match(html,/0 \/ 2명/);
+  a.equal(JSON.stringify(s),before);
+  p.stored=true;
+  a.equal(C.render(s,id),'');
+  items.pop();
+ }
+ a.match(C.render(s,F.World.MEADOW_RUIN.id),/고성 아치/);
+ s.world.silvergrassPlants=[{x:1,y:3.75,id:'silvergrass-1',growthStart:F.Silvergrass.growthClock(F.Environment.calendar(s))}];
+ a.match(C.render(s,'silvergrass-1'),/새순/);
+ const fern=F.World.BambooFerns.all(s)[0];
+ a.match(C.render(s,fern.id),/성장 단계/);
+ F.BambooGrove.spawnShoots(s);
+ const shoot=F.BambooGrove.liveShoots(s)[0];
+ a.match(C.render(s,shoot.id),/남은 양분/);
+ a.doesNotMatch(C.render(s,shoot.id),/낙엽|NaN/);
+});

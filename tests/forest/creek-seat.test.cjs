@@ -115,3 +115,12 @@ test('a creek sitter turns only for a nearby moving kingfisher',()=>{
  assert.equal(glance(7269,.25),null);
  assert.equal(glance(7266,.45,true),null);
 });
+
+test('waterfront seat card reads the seated visitor, never the empty catalog fields',()=>{
+ const cards=require('../../app/src/main/assets/web/object-cards.js');
+ const setup=garden(),{s,id,p}=setup;
+ assert.equal(cards.model(s,id).metrics[0].value,'없음');
+ sit(setup);
+ assert.equal(cards.model(s,id).metrics[0].value,p.name);
+ assert.doesNotMatch(cards.render(s,id),/undefined|NaN/);
+});
