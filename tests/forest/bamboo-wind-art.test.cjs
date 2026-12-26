@@ -62,3 +62,31 @@ test('live nodes stop at the bamboo basin, and never leave a floating branch on 
  assert(!draw(o,{x:o.x,y:o.y-o.h*.55}));
  assert(!draw({...o,a:'bamboo-dry.webp'}));
 });
+
+// 1.3.227: 대숲 풀과 잎 뭉치는 변환을 직접 곱해 잎 한 장을 호출 두 번으로 그린다. 예전 순서(저장·옮기기·기울이기·돌리기)와 같은 그림이다.
+test('grove tufts and leaf sprays fold their transforms: far fewer calls, the same picture as the step-by-step path',async t=>{
+ const {s,sc}=await setup(t),saved=JSON.stringify(s);
+ const rows=B.stems(s).filter(p=>p.a.startsWith('bamboo-')).slice(0,60);
+ const paint=old=>{
+  const c=createCanvas(900,700).getContext('2d'),queue=[];let calls=0;
+  for(const k of ['drawImage','save','restore','translate','rotate','transform','scale','setTransform']){const f=c[k].bind(c);c[k]=(...a)=>{calls++;return f(...a);};}
+  if(old)c.getTransform=undefined;                                // 변환을 읽을 수 없는 그림판은 예전 길로 간다
+  c.setTransform(1.3,0,0,1.3,-60,1150);calls=0;
+  A.livingBank(sc,c,360,576,s,F.World.BAMBOO_BAND,queue,rows,()=>false,sc.bambooBreeze(s));
+  for(const row of queue)row.paintMeadow();
+  for(const o of rows)A.sprayAtNode(sc,c,o,360,576,sc.bambooBreeze(s),.04,null);
+  assert.equal(c.globalAlpha,1);
+  return {calls,rows:queue.length,data:c.getImageData(0,0,900,700).data};
+ };
+ const before=paint(true),after=paint(false);
+ assert(after.rows>8,'tufts in view: '+after.rows);
+ assert(after.calls<before.calls*.5,`folded ${after.calls} / step by step ${before.calls}`);
+ let inked=0,off=0;
+ for(let i=3;i<before.data.length;i+=4){
+  if(before.data[i]>8)inked++;
+  if(Math.abs(before.data[i]-after.data[i])>6||Math.abs(before.data[i-2]-after.data[i-2])>10)off++;
+ }
+ assert(inked>20000,'painted pixels: '+inked);
+ assert(off<inked*.002,`differing ${off} of ${inked}`);
+ assert.equal(JSON.stringify(s),saved);
+});

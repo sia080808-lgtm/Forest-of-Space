@@ -103,14 +103,119 @@ function canvasOf(width,height){
  cv.width=width;cv.height=height;return cv;
 }
 function sliceCount(n){return n<40?1:n<160?2:n<360?3:4;}
+// Cache only consecutive plants in painter's order. World coordinates survive
+// a pinch, unlike the full-screen buffers. No characters or contact animation
+// go into the tiles. RepaintInFront still sees every original layer.
+const TILE_PIXELS=3*1024*1024, MAX_TILES=64;
+class Clusters{
+ constructor(){this.tiles=new Map();this.pixels=0;this.frame=0;}
+ begin(scene,s,cal){
+  const {camera,assets}=scene;
+  if(!camera||camera.z>=.54||!canBuffer(scene,s))return false;
+  const k=camera.scale*scene.canvas.width/scene.vw;
+  const stamp=[cal.id,s.layoutRevision,scene.regionalLite,s.settings.reducedMotion,
+   s.weather.kind,Math.floor(cal.into/48),scene.w,scene.h].join('|');
+  if(this.assets!==assets||this.world!==s.deviceId||this.stamp!==stamp){
+   this.tiles.clear();this.pixels=0;this.assets=assets;this.world=s.deviceId;this.stamp=stamp;
+  }
+  this.frame++;this.hits=this.baked=0;
+  // Keep individual strokes beside a friend. Never add an actor to a tile.
+  this.near=[];
+  for(const p of s.individuals)if(p.active){
+   const q=scene.display?.[p.id]||p;
+   if(q.y<.1||q.y>2.25)this.near.push(q);
+  }
+  this.time=scene.phase;this.w=scene.w;this.h=scene.h;
+  this.scale=Math.min(1.25,Math.max(.625,Math.round(k*8)/8));
+  this.close=camera.z>=.46;
+  this.budget=540000;
+  return true;
+ }
+ clearOfFriends(x,y){
+  for(const p of this.near)if(Math.abs(x-p.x)<.22&&Math.abs(y-p.y)<.19)return false;
+  return true;
+ }
+ row(list,start,end,c){
+  const root=c.getTransform(),alpha=c.globalAlpha;
+  try{
+   for(let i=start;i<end;i++){
+    c.globalAlpha=alpha;
+    list[i].paintMeadow(c,root);
+   }
+  }finally{c.setTransform(root);c.globalAlpha=alpha;}
+ }
+ plant(c,t,x,y,dir,lean){
+  c.setTransform(t.a*dir,t.b*dir,t.c-t.a*lean,t.d-t.b*lean,t.e+t.a*x+t.c*y,t.f+t.b*x+t.d*y);
+ }
+ // 'before' is the next actor's depth in the live pass or the exclusive
+ // boundary of this slice in the background pass. Never reorder across it.
+ paint(list,start,c,before=Infinity,exclusive=false){
+  const first=list[start],step=this.close?36:8,band=Math.floor(first.at*step);
+  let end=start,key='',wind=0,left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  for(;end<list.length&&end-start<(this.close?5:20);end++){
+   const p=list[end];
+   if(!p.cluster||!p.still||Math.floor(p.at*step)!==band||
+      (exclusive?p.at>=before:p.at>before))break;
+   const b=p.tileBox||p.box;
+   left=Math.min(left,b[0]);top=Math.min(top,b[1]);right=Math.max(right,b[2]);bottom=Math.max(bottom,b[3]);
+   wind+=p.sway;key+=p.cluster+';';
+  }
+  const count=end-start;
+  if(count<2)return 0;
+  // A short or sparse row still shares a single transform stack. No bitmap
+  // allocation is needed in this path, including on a first, rapid pinch.
+  const direct=()=>{
+   this.row(list,start,end,c);
+   for(let i=start;i<end;i++)list[i].onReuse?.();
+   return count;
+  };
+  if(count<(this.close?3:7))return direct();
+  wind/=count;
+  let tile=this.tiles.get(key);
+  const age=tile?this.time-tile.time:Infinity;
+  if(!tile||tile.ink.isContextLost?.()||tile.scale<this.scale*.84||age<0||age>.85||Math.abs(wind-tile.wind)>.065){
+   // Stagger refreshes. When over budget draw the originals for this frame.
+   const k=this.scale,x=Math.floor(left*this.w*k)-2,y=Math.floor(top*this.h*k)-2;
+   const w=Math.ceil(right*this.w*k)-x+2,h=Math.ceil(bottom*this.h*k)-y+2,n=w*h;
+   if(n>this.budget||n>270000||n>count*15500||n<=0||this.baked>=6)return direct();
+   if(tile){this.pixels-=tile.n;this.tiles.delete(key);}
+   while(this.tiles.size>=MAX_TILES||this.pixels+n>TILE_PIXELS){
+    const [id,old]=this.tiles.entries().next().value;
+    // Do not churn a full cache while the same dense stand stays on screen.
+    if(this.frame-old.used<=1)return direct();
+    this.tiles.delete(id);this.pixels-=old.n;
+   }
+   const image=tile?.image.width===w&&tile.image.height===h?tile.image:canvasOf(w,h);
+   const ink=image?.getContext('2d');
+   if(!ink||ink.isContextLost?.())return direct();
+   if(tile?.image===image){ink.setTransform(1,0,0,1,0,0);ink.clearRect(0,0,w,h);}
+   ink.setTransform(k,0,0,k,-x,-y);
+   ink.imageSmoothingQuality=c.imageSmoothingQuality;
+   this.row(list,start,end,ink);
+   tile={image,ink,n,scale:k,x:x/k,y:y/k,width:w/k,height:h/k,wind,time:this.time};
+   this.pixels+=n;this.budget-=n;this.baked++;
+  }else{this.tiles.delete(key);this.hits++;}
+  this.tiles.set(key,tile);tile.used=this.frame;
+  // Shear the group around its roots between refreshes, not around the screen.
+  const delta=wind-tile.wind;
+  if(delta){c.save();c.transform(1,0,-delta,1,delta*first.at*this.h,0);}
+  c.drawImage(tile.image,tile.x,tile.y,tile.width,tile.height);
+  if(delta)c.restore();
+  for(let i=start;i<end;i++)list[i].onReuse?.();
+  return count;
+ }
+}
+function canBuffer(scene,state){
+ return state?.mode==='game'&&!scene.paused&&!scene.inspector&&!scene.editing&&!scene.recording&&
+  !scene.carry&&!scene.shopPreview&&!scene.restorePreview&&!scene.facilityPreview&&!scene.streamPreview?.active&&
+  !scene.moduleBatch&&!scene.decorRestoreBatch&&!scene.objectExpansionPreview&&!scene.firstMorning;
+}
 class Far{
  constructor(){this.key='';this.complete=false;this.step=-1;this.cuts=[];this.frames=0;this.fulls=0;}
  // 이번 장에 버퍼를 쓸지 정한다. 쓰지 않으면 null(예전처럼 화면에 바로 그린다).
  begin(scene,main,state){
   const cam=scene.camera,cv=main?.canvas;
-  const ok=cv&&cam&&cam.z<FAR_Z&&state?.mode==='game'&&!scene.paused&&!scene.inspector&&!scene.editing&&!scene.recording&&
-   !scene.carry&&!scene.shopPreview&&!scene.restorePreview&&!scene.facilityPreview&&!scene.streamPreview?.active&&
-   !scene.moduleBatch&&!scene.decorRestoreBatch&&!scene.objectExpansionPreview&&!scene.firstMorning&&
+  const ok=cv&&cam&&cam.z<FAR_Z&&canBuffer(scene,state)&&
    typeof CanvasRenderingContext2D==='function'&&main instanceof CanvasRenderingContext2D;
   if(!ok){this.drop();return null;}
   const key=[cv.width,cv.height,scene.vw,scene.vh,cam.z,cam.cx,cam.cy,cam.bottom,cam.overview?1:0,scene.regionalLite?1:0].join('|');
@@ -147,7 +252,7 @@ class Far{
  aim(target){this.to=target;this.ctx.t=target;}
  // 깊이 순서에 드는 식생 가운데 가만한 것들. 묶음은 깊이 값으로 나눠서, 한 바퀴 도는 사이 목록이 조금 바뀌어도
  // 같은 풀을 두 번 그리거나 빼먹지 않는다.
- layers(list,enter,paint){
+ layers(list,enter,paint,clusters){
   const c=this.ctx,still=list.filter(layer=>layer.still);
   if(this.full||this.step===0||!this.cuts){
    const n=sliceCount(still.length);this.cuts=[];
@@ -157,14 +262,20 @@ class Far{
   const inked=this.full||window>=0;
   this.aim(this.nul);enter();
   if(inked){this.aim(this.ink);enter();}
-  for(const layer of still){
+  for(let i=0;i<still.length;i++){
+   const layer=still[i];
    let hit=this.full;
    if(!hit&&window>=0){
     let slot=0;while(slot<last&&layer.at>=this.cuts[slot])slot++;
     hit=slot===window;
    }
    // Only opt-in paint callbacks have no per-frame work such as hit masks or sightings.
+   if(!hit&&clusters&&layer.onReuse){layer.onReuse();continue;}
    if(!hit&&layer.paintOnly)continue;
+   if(hit&&clusters&&layer.cluster){
+    const n=clusters.paint(still,i,this.ink,this.full?Infinity:this.cuts[window]??Infinity,true);
+    if(n){i+=n-1;continue;}
+   }
    this.aim(hit?this.ink:this.nul);
    paint(layer);
   }
@@ -184,5 +295,5 @@ class Far{
  end(){this.close();if(this.ctx)this.ctx.t=this.main;this.active=false;}
  drop(){this.key='';this.complete=false;this.step=-1;this.active=false;this.front=this.back=null;this.main=null;this.ctx=this.nul=null;}
 }
-return {FAR_Z,PARTS,STATE,blank,relay,sliceCount,Far,create:()=>new Far()};
+return {Clusters,FAR_Z,PARTS,STATE,blank,relay,sliceCount,Far,create:()=>new Far()};
 });
