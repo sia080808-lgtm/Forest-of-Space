@@ -1,3 +1,19 @@
+# 2026-12-26 15:19 KST · v1.3.226 / 412 · FOREST-WALLPAPER-FRAME-RECOVERY · Codex
+
+- 사용자 요청에 따라 [PR #465](https://github.com/sia080808-lgtm/Forest-of-Space/pull/465) 병합과 Android 릴리스 진행. sia080808-lgtm/Forest-of-Space · `codex/wallpaper-frame-recovery` · main `6361ffc86c09ee8583d415948100c3c8c6f74346` · 기능 커밋 `fc7143320c94e8f9771ebaa5921ee99ed8663ca4`.
+- 다른 앱에서 홈으로 복귀할 때 숲과 카메라 다시 시작, 흰 화면·그리기 중단 감지와 자동 복구 포함. 위 기능 커밋에서 GitHub 기능 검사와 CodeQL 성공. 이번에는 Gradle·매니페스트·엔진·npm과 패키지 검사 버전만 동기화하고 로컬 package.test.cjs 통과.
+- 배포 직전 기록. 최종 병합과 필수 검사는 PR 및 main Actions, APK는 v1.3.226 릴리스 참조. 실기기 업데이트와 타 앱 전환 뒤 복귀, 메모리 압박 시 동작은 별도 확인 필요.
+
+# 2026-12-26 15:08 KST · FOREST-WALLPAPER-FRAME-RECOVERY · Codex · 라이브 바탕화면 백화 재발
+
+- 사용자 요청은 바탕화면이 반복해서 흰색으로 남는 문제의 긴급 디버깅. sia080808-lgtm/Forest-of-Space · `codex/wallpaper-frame-recovery` · main `6361ffc86c09ee8583d415948100c3c8c6f74346` (v1.3.225). 같은 브랜치 PR로 제출. 버전·서명·배포 변경 없음.
+- 기존에는 draw 도중 실패하거나 복귀 후 다음 프레임이 없어도 scene.last가 한 번 양수였으면 계속 정상 응답. Chromium 393×851 DPR 2.75, 친구 20명 시험 정원에서 그리기 중단과 예외를 주입해 두 경우 모두 기존 2, 변경 후 1, 다시 그리면 2 확인. 실제 폰에서 발생한 원인을 확정한 것은 아님.
+- scene.js는 draw 성공 후 시각만 추가 기록. wallpaper.js는 이번에 보인 뒤 새로 완성된 프레임만 정상으로 보고. 숲의 프레임별 그리기 호출·틱 계산 추가 0, 저장 형식과 권한 유지. ForestWallpaperService와 WallpaperHealth는 로딩·무응답 30초, 준비 후 그리기 정지 12초를 감시. 정상 시 5초 간격으로 바탕화면 표면의 16×24 표본만 확인. 밝은 단색이 연속 두 번이면 다시 만들고 읽기 실패는 백화로 간주하지 않음. 가려지면 감시 중단, 옛 콜백 무시. 세 번 실패 뒤 보이는 동안 1분 간격 재시도. 연결 실패 시 표면에 직접 오류를 그리던 코드는 로그로 대체.
+- Node 24에서 wallpaper·render·android-shell-dex·package 106건 통과. 마지막 Android 연결·표본 중복 방지 보완 후 관련 37건 재통과. JS 문법, JDK 21로 Android API 35 부트 클래스패스 Java 8 컴파일, JVM WallpaperHealthTest·ForestClockTest 통과. Chromium 정상·백화 캡처 표본을 JVM 판정에 넣어 단발은 유지, 연속 백화만 복구 요청 확인.
+- 15:11 KST 추가. 사용자 확인으로 주 발생 시점을 다른 앱 사용 후 홈 복귀로 좁힘. 1차 수정 `dfd6bc21c79ab003edb5de9f38c32807beb4dcf4`에 이어, 가려질 때 숲·카메라의 예약을 취소하고 홈 복귀마다 한 번씩만 다시 예약. 이미 보여 준 WebView를 재개하면 즉시 다시 그리기를 요청하고 첫 새 프레임 대기는 5초로 단축. 캔버스 손상 복구 대기 중에는 정상 신호를 보내지 않음.
+- 추가 검증. Chromium에서 같은 정원을 정지·재개 6회(일반·절전 교대), 가려진 동안 contextlost 주입 후 복귀·자동 재로딩과 친구 20명 재표시 확인. 페이지 오류 0건. 위 4개와 first-frame·moments를 합친 Node 143건, JS 문법, Android API 35 컴파일, JVM 2종 재통과.
+- 기기 검수 남음. 실제 PixelCopy 지원 여부와 부하, 앱을 20초 넘게 사용한 뒤 홈 복귀, 잠금 해제 반복, 메모리 압박 후 복구와 저장 유지 확인 필요. 재발 시 ForestWallpaper 로그와 발생 시점 대조. 전체 CI·CodeQL 결과는 해당 PR에서 별도 확인. main 병합·릴리스 미진행.
+
 # 2026-12-26 · v1.3.225 / 411 · FOREST-MEADOW-OPEN-PUDDLES · 바람들판 웅덩이: 용량 세 배, 얼지 않음, 땅속 물이 스밈 · Claude · claude/meadow-open-puddles
 
 - 사용자 결정(2026-12-26): **"억새숲 물웅덩이 물량 늘리고(지금의 3배)", "다섯 웅덩이 다 안얼게. 그래야 의미 있을 거 같음. 애들이 물 찾으러 내려올 거 아냐."** 앞서 정한 "언 웅덩이는 녹았을 때만 마신다, 다른 물 보충은 따로 기획"을 이 결정이 대신한다(v1.3.221 항목의 그 줄은 여기서 뒤집혔다). 기준 main `b6d272e`(v1.3.221). 사용자 지시 "머지 릴리즈"로 main `9a31852`(v1.3.224)을 합치고 v1.3.225 로 내보낸다. 코드 해설의 '1.3.222'는 작업 당시 예상한 번호다.

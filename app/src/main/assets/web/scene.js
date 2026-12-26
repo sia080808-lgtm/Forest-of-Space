@@ -1117,7 +1117,7 @@ class ForestScene {
    }
    return pending.get(n);
   }));
-  this.prepareLitter();this.ready=true;requestAnimationFrame(t=>this.frame(t));
+  this.prepareLitter();this.ready=true;this.frameRequest=requestAnimationFrame(t=>this.frame(t));
  }
 
  prepareLitter(){const im=this.assets.terrain,c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');x.drawImage(im,512,512,512,512,0,0,512,512);const silhouette=document.createElement('canvas');silhouette.width=silhouette.height=512;const q=silhouette.getContext('2d');q.drawImage(c,0,0);q.globalCompositeOperation='source-in';q.fillStyle='rgba(62,53,30,.19)';q.fillRect(0,0,512,512);this.litterShadow=silhouette;{/* 1.1.6: the litter shadow's soft edge is baked once (it was a blur filter every frame) */const soft=document.createElement('canvas');soft.width=soft.height=512;const sx=soft.getContext('2d');sx.filter='blur(.6px)';sx.drawImage(silhouette,0,0);this.litterShadowSoft=soft;}this.litterPicked=document.createElement('canvas');this.litterPicked.width=im.width;this.litterPicked.height=im.height;const v=this.litterPicked.getContext('2d');v.drawImage(im,0,0);v.save();v.globalCompositeOperation='destination-out';v.beginPath();v.ellipse(803,714,62,29,-.12,0,Math.PI*2);v.fill();v.restore();}
@@ -1743,7 +1743,7 @@ class ForestScene {
   if(whole||failed||this.primeSlices>=900){this.primed=true;this.primeSeen=null;}
   return !!this.primed;
  }
- frame(t){requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<(this.frameGap||33))return;   /* 1.3.175: 바탕화면은 더 느리게 그린다(frameGap). 앱은 예전처럼 33ms */
+ frame(t){this.frameRequest=requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<(this.frameGap||33))return;   /* 1.3.175: 바탕화면은 더 느리게 그린다(frameGap). 앱은 예전처럼 33ms */
   const elapsed=(t-this.last)/1000||.033;
   if(!this.inspector)globalThis.ForestRegionalArt?.sample(this,elapsed);
   this.dt=Math.min(.1,elapsed);this.last=t;
@@ -1754,6 +1754,7 @@ class ForestScene {
   if(this.canvas)this.resizeBacking();
   this.farLive=true;
   try{this.draw(this.dt);}finally{this.farLive=false;}
+  this.lastDrawn=t;   // last is set before drawing and also advances when draw throws.
   if(!this.primed){this.primed=true;this.primeSeen=null;}
   this.paintedMoment=player?.clip?{player,time:player.time}:null;
   if(this.onSunlightGain)this.presentSunlight(t/1000);

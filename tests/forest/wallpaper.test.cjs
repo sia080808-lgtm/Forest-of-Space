@@ -48,7 +48,7 @@ function boot(save,{stamp='1',view='',worker=false,loadFailures=0}={}){
  let made=null;
  class FakeWorker{constructor(p){this.path=p;this.sent=[];this.dead=false;made=this;}postMessage(m){if(this.dead)throw Error('dead');this.sent.push(m);}terminate(){this.dead=true;}}
  const box={Forest:F,ForestScene:Scene,RidleyNative:native,location:page,document:{getElementById:()=>({addEventListener:(k,fn)=>{heard[k]=fn;}}),scripts:worker?['world.js','engine.js','scene.js','wallpaper.js'].map(src=>({getAttribute:()=>src})):[]},...(worker?{Worker:FakeWorker}:{}),
-  performance:{now:()=>now},setInterval:fn=>{interval=fn;return 1;},clearInterval:()=>{interval=null;},requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},
+  performance:{now:()=>now},setInterval:fn=>{interval=fn;return 1;},clearInterval:()=>{interval=null;},requestAnimationFrame:fn=>{frames.push(fn);return fn;},cancelAnimationFrame:fn=>{const i=frames.indexOf(fn);if(i>=0)frames.splice(i,1);},
   setTimeout:(fn,ms)=>{const t={fn,at:now+ms};timeouts.push(t);return t;},clearTimeout:t=>{const i=timeouts.indexOf(t);if(i>=0)timeouts.splice(i,1);},localStorage:{getItem:()=>{calls.push('localStorage');return null;}}};
  box.globalThis=box;
  vm.runInNewContext(fs.readFileSync(path.join(web,'wallpaper.js'),'utf8'),box);
@@ -98,7 +98,45 @@ test('1.3.218 세 번 실패한 뒤에도 보이는 동안에는 다시 불러�
  a.equal(w.api.scene.ready,false);a.equal(w.api.pulse(),0);
  for(let i=0;i<6&&!w.api.scene.ready;i++){w.pass(15000);w.due();}
  a.equal(w.api.scene.ready,true);a.equal(w.api.scene.paused,false);a.equal(w.api.pulse(),1);
- w.api.scene.last=5;a.equal(w.api.pulse(),2);
+ w.api.scene.last=w.api.scene.lastDrawn=5;a.equal(w.api.pulse(),2);
+});
+
+test('바탕화면은 이번에 보인 뒤 끝까지 그린 새 프레임만 정상으로 보고한다',()=>{
+ const {api}=boot(''),scene=api.scene;
+ const box={requestAnimationFrame:()=>{}};
+ vm.runInNewContext(fs.readFileSync(path.join(web,'scene.js'),'utf8')+'\nthis.frame=ForestScene.prototype.frame;',box);
+ const frame=t=>box.frame.call(scene,t);
+ Object.assign(scene,{w:393,draw(){}});
+ frame(100);
+ a.equal(api.pulse(),2);
+ a.equal(api.pulse(),1,'같은 그림을 또 보고하지 않는다');
+ frame(200);
+ api.show(false);api.show(true);a.equal(api.pulse(),1,'가려지기 전 그림');
+ scene.draw=()=>{throw Error('failed draw');};
+ a.throws(()=>frame(300),/failed draw/);
+ a.equal(scene.last,300);a.equal(scene.lastDrawn,200);a.equal(api.pulse(),1);
+ scene.draw=()=>{};scene.ctx={isContextLost:()=>true};
+ frame(400);a.equal(api.pulse(),1);
+ scene.ctx.isContextLost=()=>false;
+ frame(500);a.equal(api.pulse(),2);
+});
+
+test('다른 앱에서 돌아오면 중단된 그리기와 카메라를 한 번씩만 다시 예약한다',()=>{
+ const w=boot(''),{api}=w,scene=api.scene;
+ let draws=0;
+ scene.frame=t=>{draws++;scene.lastDrawn=scene.last=t;};
+ for(let i=0;i<6;i++){
+  api.show(false);
+  a.equal(w.glide(30000),0);
+  api.show(true);api.show(true);
+  a.equal(api.pulse(),1);
+  a.equal(w.glide(50),2);
+  a.equal(draws,i+1);
+  a.equal(api.pulse(),2);
+ }
+ w.heard.contextlost();
+ api.show(false);api.show(true);w.glide(50);
+ a.equal(api.pulse(),1,'캔버스가 손상되면 그리기가 끝나도 정상으로 보고하지 않는다');
 });
 
 test('1.3.218 그림판이 그래픽 메모리를 잃으면 페이지를 다시 불러온다: 보일 때만, 1분에 한 번만, 저장은 쓰지 않는다',()=>{
@@ -119,10 +157,13 @@ test('1.3.218 앱이 앞에 있는 동안 바탕화면의 숲을 내려놓고, �
  const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8');
  a.match(service,/Runnable rest[\s\S]*?if \(appFront && !shown && web != null\) release\(\);/);
  a.match(service,/static void appForeground\(boolean on\)[\s\S]*?if \(on\) s\.ui\.postDelayed\(s\.rest, REST_AFTER\);\s*else if \(s\.web == null\) s\.choose\(null\);/);
- a.match(service,/createVirtualDisplay\("forest-wallpaper", w, h, dpi, hold \? null : holder\.getSurface\(\), 0\);\s*if \(hold\) ui\.postDelayed\(attach, ATTACH_LATEST\);/);
+ a.match(service,/createVirtualDisplay\("forest-wallpaper", w, h, dpi, hold \? null : holder\.getSurface\(\), 0\);/);
  a.match(service,/catch \(Throwable t\) \{ if \(!hold\) throw t; release\(\); build\(holder, e\.w, e\.h, false\); \}/);   // 붙이지 않고 만들 수 없는 기기에서는 예전처럼
  a.match(service,/ForestWallpaper\.pulse\?ForestWallpaper\.pulse\(\):0/);
- a.match(service,/now - answered > SILENT[\s\S]*?release\(\);\s*rebuildSoon\(\);/);                                   // 대답 없는 페이지는 다시 만든다
+ a.match(service,/if \(n != 2 && run\.idleReady < 3\) return;[\s\S]*?display\.setSurface\(/);
+ a.match(service,/run\.expired\(SystemClock\.uptimeMillis\(\)\)[\s\S]*?restart\([\s\S]*?if \(loaded && !run\.pending\)/);
+ a.match(service,/if \(watch != run \|\| !shown\) return;/);
+ a.match(service,/PixelCopy\.request\(owner\.getSurfaceHolder\(\)\.getSurface\(\)[\s\S]*?if \(run != watch \|\| !shown\) return;[\s\S]*?run\.blankAgain\(blank\)\) restart\(/);
  a.match(service,/w = 0; h = 0; painted = false;/);
 });
 
@@ -355,11 +396,10 @@ test('1.3.179 미리보기와 실제 바탕화면은 숲 하나를 같이 쓰고
  a.ok(!/->|::/.test(service.replace(/\/\/.*$/gm,'').replace(/\/\*[\s\S]*?\*\//g,'')),'셸 소스에 람다를 쓰지 않는다');
 });
 
-// 1.3.218: 한 번만 다시 연결하던 것을 세 번까지(0.5·2·8초 뒤)로 늘렸다. 한 번에 안 되면 홈 화면이 종이색으로 남았다.
-test('바탕화면을 보는 중 렌더러가 사라지면 보이는 표면에 세 번까지 다시 연결한다',()=>{
+test('렌더러 복구를 세 번 빠르게 시도하고 보이는 동안에는 1분 간격으로 이어간다',()=>{
  const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8');
  a.match(service,/onRenderProcessGone[\s\S]*?if \(v != web\) return true;\s*release\(\);\s*rebuildSoon\(\);/);
- a.match(service,/void rebuildSoon\(\) \{\s*ui\.removeCallbacks\(recover\);\s*if \(retries >= RETRIES \|\| owner == null \|\| !owner\.ready\(\)\) return;\s*ui\.postDelayed\(recover, 500L << \(2 \* retries\)\);/);
+ a.match(service,/if \(owner == null \|\| !owner\.ready\(\)\) return;\s*ui\.postDelayed\(recover, retries < RETRIES \? 500L << \(2 \* retries\) : 60000L\);\s*if \(retries < RETRIES\) retries\+\+;/);
  a.match(service,/RETRIES = 3/);
  a.match(service,/Runnable recover[\s\S]*?if \(web != null\) return;[\s\S]*?if \(e\.ready\(\)\) \{ choose\(null\); return; \}/);
  a.match(service,/if \(next == null\) \{\s*ui\.removeCallbacks\(recover\);\s*retries = 0;/);
