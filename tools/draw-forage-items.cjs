@@ -56,8 +56,6 @@ item('acorn',90,100,c=>{shadow(c,45,86,22);const nut=()=>{c.beginPath();c.moveTo
  c.save();nut();c.clip();const g=c.createLinearGradient(30,0,60,0);g.addColorStop(0,'rgba(255,240,210,.25)');g.addColorStop(1,'rgba(255,240,210,0)');c.fillStyle=g;c.fillRect(0,0,99,99);c.restore();
  const cup=()=>{c.beginPath();c.ellipse(45,46,20,12,0,Math.PI,0);c.lineTo(65,48);c.quadraticCurveTo(45,56,25,48);c.closePath();};wash(c,cup,'rgba(140,116,82,.9)','rgba(86,68,46,.8)',1,4);
  c.save();cup();c.clip();for(let k=0;k<30;k++){c.fillStyle='rgba(80,62,42,.45)';c.beginPath();c.arc(27+rnd()*36,36+rnd()*16,1.2,0,7);c.fill();}c.restore();stroke(c,[[45,34],[47,24]],2.2,'rgba(86,64,44,.8)');});
-item('pinecone',100,120,c=>{shadow(c,50,106,26);for(let row=0;row<7;row++){const y=24+row*11,w=12+Math.sin(row/6*Math.PI)*16;for(let k=-1;k<=1;k++){const x=50+k*w*.62;
- wash(c,()=>{c.beginPath();c.ellipse(x,y,w*.42,6,0,0,Math.PI*2);},row%2?'rgba(150,108,70,.92)':'rgba(166,122,80,.92)','rgba(92,64,40,.8)',.9,3);}}stroke(c,[[50,20],[51,10]],2,'rgba(86,64,44,.8)');});
 const fall=(c,shape,light,dark,base,bx,by,R)=>{c.save();c.filter=`blur(${R*.04}px)`;shape();c.fillStyle=light;c.fill();c.restore();
  c.save();shape();c.clip();c.filter=`blur(${R*.07}px)`;c.lineWidth=R*.14;c.strokeStyle=dark;shape();c.stroke();c.filter='none';const g=c.createRadialGradient(bx,by,0,bx,by,R*1.1);g.addColorStop(0,base);g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(bx-R*2,by-R*2,R*4,R*4);c.restore();};
 item('maple-leaf',110,110,c=>{const cx=55,cy=54,R=40,pts=[];for(let k=0;k<5;k++){const a=-Math.PI/2+(k-2)*.62,ra=R*(k===2?1:k===1||k===3?.9:.62),b1=a-.3,b2=a+.3;
@@ -84,7 +82,7 @@ item('bird-nest',130,90,c=>{shadow(c,65,74,48);const bowl=()=>{c.beginPath();c.e
 // --- 나뭇잎 바구니: empty / a few / full (items peek out over the rim) ---------------------------------------------------
 const basket=(c,fill)=>{const cx=110,top=70,bw=78,bh=62;shadow(c,cx,top+bh+10,bw*1.02,10,.24);
  const back=()=>{c.beginPath();c.ellipse(cx,top,bw,18,0,Math.PI,0);c.closePath();};wash(c,back,'rgba(120,100,70,.85)','rgba(80,62,40,.8)',1,4);
- const peek=[[['acorn',.55,-28,-18,-.3],['petals',.5,22,-12,0]],[['pinecone',.5,-40,-30,-.2],['acorn',.55,-8,-22,.2],['feather',.55,36,-52,.5],['maple-leaf',.5,12,-22,.4],['pebble',.5,-60,-10,0],['mushroom',.42,50,-18,0]]][fill-1]||[];
+ const peek=[[['acorn',.55,-28,-18,-.3],['petals',.5,22,-12,0]],[['acorn',.55,-8,-22,.2],['feather',.55,36,-52,.5],['maple-leaf',.5,12,-22,.4],['pebble',.5,-60,-10,0],['mushroom',.42,50,-18,0]]][fill-1]||[];
  for(const [id,s,dx,dy,r] of peek){const im=ITEMS[id];c.save();c.translate(cx+dx,top+dy);c.rotate(r);c.drawImage(im,-im.width*s/2,-im.height*s/2,im.width*s,im.height*s);c.restore();}
  const body=()=>{c.beginPath();c.moveTo(cx-bw,top);c.quadraticCurveTo(cx-bw+6,top+bh,cx-bw*.62,top+bh+6);c.lineTo(cx+bw*.62,top+bh+6);c.quadraticCurveTo(cx+bw-6,top+bh,cx+bw,top);c.ellipse(cx,top,bw,18,0,0,Math.PI);c.closePath();};
  wash(c,body,'rgba(182,154,108,.95)','rgba(118,92,58,.85)',1.2,7);
@@ -95,8 +93,8 @@ const basket=(c,fill)=>{const cx=110,top=70,bw=78,bh=62;shadow(c,cx,top+bh+10,bw
 for(const f of [0,1,2])save('basket-'+f,220,170,c=>basket(c,f));
 
 // draft sheet
-const ids=Object.keys(ITEMS),SEASON={pebble:'사계절',  'mossy-stone':'사계절',twig:'사계절',feather:'사계절','snail-shell':'사계절',bark:'사계절',petals:'봄',fiddlehead:'봄',dandelion:'봄','cicada-shell':'여름','grass-blade':'여름',mushroom:'여름',acorn:'가을',pinecone:'가을','maple-leaf':'가을','chestnut-burr':'가을','berry-twig':'겨울','ice-shard':'겨울','spore-leaf':'드묾','river-stone':'드묾','bird-nest':'드묾'};
-const NAME={pebble:'조약돌','mossy-stone':'이끼 낀 돌',twig:'마른 나뭇가지',feather:'새 깃털','snail-shell':'달팽이 껍데기',bark:'나무껍질 조각',petals:'벚꽃잎 한 줌',fiddlehead:'고사리 순',dandelion:'민들레 홀씨','cicada-shell':'매미 허물','grass-blade':'이슬 맺힌 풀잎',mushroom:'작은 버섯',acorn:'도토리',pinecone:'솔방울','maple-leaf':'단풍잎','chestnut-burr':'밤송이','berry-twig':'붉은 열매 가지','ice-shard':'얼음 조각','spore-leaf':'박쥐란 포자 잎','river-stone':'매끈한 강돌','bird-nest':'빈 새 둥지'};
+const ids=Object.keys(ITEMS),SEASON={pebble:'사계절',  'mossy-stone':'사계절',twig:'사계절',feather:'사계절','snail-shell':'사계절',bark:'사계절',petals:'봄',fiddlehead:'봄',dandelion:'봄','cicada-shell':'여름','grass-blade':'여름',mushroom:'여름',acorn:'가을','maple-leaf':'가을','chestnut-burr':'가을','berry-twig':'겨울','ice-shard':'겨울','spore-leaf':'드묾','river-stone':'드묾','bird-nest':'드묾'};
+const NAME={pebble:'조약돌','mossy-stone':'이끼 낀 돌',twig:'마른 나뭇가지',feather:'새 깃털','snail-shell':'달팽이 껍데기',bark:'나무껍질 조각',petals:'벚꽃잎 한 줌',fiddlehead:'고사리 순',dandelion:'민들레 홀씨','cicada-shell':'매미 허물','grass-blade':'이슬 맺힌 풀잎',mushroom:'작은 버섯',acorn:'도토리','maple-leaf':'단풍잎','chestnut-burr':'밤송이','berry-twig':'붉은 열매 가지','ice-shard':'얼음 조각','spore-leaf':'박쥐란 포자 잎','river-stone':'매끈한 강돌','bird-nest':'빈 새 둥지'};
 module.exports={ids,SEASON,NAME};
 if(require.main===module){const {GlobalFonts,loadImage}=require('@napi-rs/canvas');const web=path.resolve(__dirname,'../app/src/main/assets/web');for(const f of fs.readdirSync(web+'/fonts').filter(f=>/\.(ttf|otf|woff2)$/.test(f)))try{GlobalFonts.registerFromPath(web+'/fonts/'+f,'Forest');}catch{}
  (async()=>{const cols=7,cw=150,ch=150,rows=Math.ceil(ids.length/cols),sheet=createCanvas(cols*cw,rows*ch+230),g=sheet.getContext('2d');g.fillStyle='#f6ece0';g.fillRect(0,0,sheet.width,sheet.height);

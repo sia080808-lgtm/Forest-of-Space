@@ -99,12 +99,12 @@ test('bamboo chimes react to entering the audible range in wind without changing
  a.equal(D.hearChime(s,friend,from),null);
 });
 
-test('opening the grove offers 17 art assets and retains three condition gates',async()=>{
+test('opening the grove offers 16 unlocked decorations and retains three condition gates',async()=>{
  const initial=F.create(0,341),s=grove();
  const catalog=Object.values(D.catalog);
- a.equal(catalog.length,20);
- a.equal(catalog.filter(p=>D.locked(initial,p.type)).length,20);
- a.equal(catalog.filter(p=>!D.locked(s,p.type)).length,17);
+ a.equal(catalog.length,19);
+ a.equal(catalog.filter(p=>D.locked(initial,p.type)).length,19);
+ a.equal(catalog.filter(p=>!D.locked(s,p.type)).length,16);
  a.deepEqual(catalog.filter(p=>D.locked(s,p.type)).map(p=>p.type),['rain-basin','chime','lantern'].map(type));
  const atlases=new Map();
  for(const {art,frame:[x,y,w,h]} of catalog){
@@ -328,4 +328,14 @@ test('grove placements save during active water sharing or leaf cover without ch
   F.valid(F.migrate(saved));
   a.equal(s.social.sessions[0]?.type,mode,'transaction leaves the previous state untouched');
  }
+});
+test('retiring pine cones drops only those decorations and never changes sunlight',()=>{
+ const s=grove(),p={x:1.47,y:-1,flip:false};
+ const other={...p,id:name('wildflowers'),stored:true};
+ D.state(s).items.push({...p,id:name('pinecones')},{...p,id:type('pinecones')+'-2',stored:true},other);
+ const t=F.migrate(s);
+ a.equal(D.spec(type('pinecones')),null);
+ a.equal(D.nextId(t,type('pinecones')),null);
+ a.deepEqual(D.records(t),[other]);a.equal(t.sunlight.balance,s.sunlight.balance);
+ a.equal(D.records(s).length,3);F.valid(F.migrate(t));
 });

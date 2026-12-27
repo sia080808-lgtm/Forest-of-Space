@@ -2390,7 +2390,7 @@ function showGarden(garden,showWelcome){
  switchTab('world');
  state=garden;
  scene.tick=null;scene.display={};scene.sunlightSeen=scene.silentTick=state.worldTick;
- hintKey='';hintUntil=0;seenGuestHints.clear();acc=0;last=performance.now();lastSave=0;
+ hintKey='';hintUntil=0;seenGuestHints.clear();shownNeighborVisit=null;shownRain=false;acc=0;last=performance.now();lastSave=0;
  scene.measure();scene.syncWorld();scene.cameraChanged();
  $('welcome').hidden=!showWelcome;scene.paused=showWelcome||!foreground;
  if(showWelcome){
@@ -3135,7 +3135,8 @@ function editorCards(items){
   for(const p of F.Silvergrass.active(state))
    cards.push({id:p.id,x:p.x,y:p.y,name:F.Silvergrass.label(p.id),kind:'silvergrass',action:'move-silvergrass'});
  }
- for(const p of F.FieldCraft.placed(state))cards.push({...p,name:F.FieldCraft.spec(p.type).name,kind:p.type,action:'field-edit'});
+ for(const p of F.FieldCraft.items(state))cards.push({...p,name:F.FieldCraft.spec(p.type).name,kind:p.type,
+  kept:!!p.stored,action:p.stored?'field-restore':'field-edit'});
  const first=['moss','shade','crevice','shelter-0'];
  const order=id=>first.includes(id)?first.indexOf(id):first.length;
  cards.sort((a,b)=>order(a.id)-order(b.id));
@@ -3200,7 +3201,7 @@ function drawStorage(){
  ed.querySelector('.ed-storage-list').scrollTop=storageScroll;
 }
 function storageKey(){
- return state.layoutRevision+':'+F.BambooDecor.records(state).length;
+ return state.layoutRevision+':'+F.BambooDecor.records(state).length+':'+F.FieldCraft.items(state).filter(p=>p.stored).length;
 }
 function editorGroupButtons(category){
  return '<div class="ed-tabs" aria-label="꾸미기 종류">'+CATALOG_GROUPS.map(([id,label])=>
@@ -3274,7 +3275,7 @@ function shopPrice(p){
 }
 function shopAvailability(p,preview=false){
  if(p.natural){
-  if(p.room<(fieldUI.sale(p.type)?F.FieldCraft.STARTER_MOSS:1))return '숲에 놓을 수 있는 수에 도달했어요.';
+  if(p.room<(fieldUI.sale(p.type)?F.FieldCraft.STARTER_MOSS:1))return '보관함을 포함한 자연물 보유 한도에 도달했어요.';
   return F.Sunlight.status(state,p.price);
  }
  if(p.count>=p.limit)return '보유 한도 도달';
@@ -5118,8 +5119,9 @@ function displaySeason(view,previewDay){
  label.dataset.season=cal.id;
 }
 const seenGuestHints=new Set();
+let shownNeighborVisit=null,shownRain=false;
 function creviceNeed(){
- const rocks=F.FieldCraft.placed(state).filter(p=>p.type==='boulder').length;
+ const rocks=F.FieldCraft.items(state).filter(p=>p.type==='boulder').length;
  return Math.max(0,2-rocks)*F.FieldCraft.spec('boulder').price;
 }
 function tutorialPiece(){
@@ -5148,7 +5150,10 @@ function updateHint(){
   visitor?.ready?F.Recruitment.josa(visitor.pet.name,'이','가')+' 여기서 지내고 싶어 해요.':
   visitor?.journey.phase==='intro'?F.Recruitment.josa(visitor.pet.name,'이','가')+(visitor.returnedAt!=null?' 숲에 다시 들렀어요':' 찾아왔어요 · 눌러서 만나기'):
   visitor?.returnedAt!=null?F.Recruitment.josa(visitor.pet.name,'이','가')+' 숲에 다시 들렀어요':'';
- const ambient=state.weather.kind==='rain'?'비가 내리면, 자리마다 물기가 달라져요.':state.neighbor.stage==='visiting'?'바위 틈에 작은 이웃이 쉬고 있어요.':'';
+ const raining=state.weather.kind==='rain';
+ if(!raining)shownRain=false;
+ if(state.neighbor.stage!=='visiting')shownNeighborVisit=null;
+ const ambient=raining?'비가 내리면, 자리마다 물기가 달라져요.':state.neighbor.stage==='visiting'?'바위 틈에 작은 이웃이 쉬고 있어요.':'';
  const starter=!visitor&&!F.Recruitment.onTrail(state)&&state.firstDay?.followShown&&F.Recruitment.pendingStarter(state)?.species===null&&
   (!latest||latest.guide==='starter');
  const piece=tutorialPiece(),collecting=piece==='collect';
@@ -5175,11 +5180,17 @@ function updateHint(){
   return;
  }
  const message=latest?.text||visitorMessage||ambient;
- const key=latest?'event:'+latest.id+':'+message:visitorMessage?'visitor:'+visitor.id+':'+(visitor.returnedAt??'first')+':'+visitor.journey.phase:message;
+ const key=latest?'event:'+latest.id+':'+message:visitorMessage?'visitor:'+visitor.id+':'+(visitor.returnedAt??'first')+':'+visitor.journey.phase:ambient&&!raining?'neighbor:'+state.neighbor.visits:message;
  const now=performance.now();
  if(key!==hintKey){
   hintKey=key;
-  hintUntil=message&&(!visitorMessage||latest||!seenGuestHints.has(key))?now+5000:0;
+  // A higher priority message must not restart the same rain or neighbour visit.
+  const repeated=latest?false:visitorMessage?seenGuestHints.has(key):
+   raining?shownRain:shownNeighborVisit===state.neighbor.visits;
+  hintUntil=message&&!repeated?now+5000:0;
+  if(ambient&&!latest&&!visitorMessage){
+   if(raining)shownRain=true;else shownNeighborVisit=state.neighbor.visits;
+  }
   hint.textContent=message;
   if(latest?.guide==='south-expanse'&&tab==='world'&&!editor&&!inspector&&!carry.session&&!adminOpen&&!rec&&!seasonShot&&!wallFrame&&
     focusedFriend===null&&!selected&&!patchSelected)showForestOverview();
@@ -5218,6 +5229,10 @@ function followHint(){
   if(stored){startEditor('storage');startRestore(piece);return;}
   const type=piece==='moss'?'small-moss':'boulder',C=F.FieldCraft;
   const materials=C.placed(state).filter(p=>p.type===type);
+  const kept=C.items(state).find(p=>p.type===type&&p.stored);
+  if(kept&&materials.length<(piece==='moss'?C.STARTER_MOSS:2)){
+   startEditor('storage');fieldUI.handle('restore',kept.id);return;
+  }
   if(materials.length>=(piece==='moss'?C.STARTER_MOSS:2)){
    fieldUI.handle('edit',materials[0].id);return;
   }

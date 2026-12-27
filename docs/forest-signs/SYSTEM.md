@@ -3,25 +3,25 @@
 2026-12-27 · 브랜치 `claude/forest-signs-system` (기준 `codex/forest-signs-ui` 277012fd) · 버전 변경·병합·배포 없음
 [공통 규칙](../ITEM_CRAFTING.md) · [조합 분류표](../ITEM_CRAFTING_CATALOG.md) · [Codex 인계](README.md) · 검사 `tests/forest/field-craft.test.cjs`
 
-**자재 관리는 없다(사용자 결정 2026-12-27, [PR 482 방향](https://github.com/sia080808-lgtm/Forest-of-Space/pull/482#issuecomment-8116204934)).** 자연물은 사는 순간 숲에 놓이고, 그대로 장식이거나 그 자리에서 완성품이 된다. 보관함·보유 수량·채집·벌목 보상·그루터기는 없앴다. 화면(#483)은 아래 함수만 부른다. 전부 `F.transaction` 안에서 부른다.
+꾸미기에서 구매한 자연물은 바로 놓는다. 배치한 장식에 한해 기존 보관함으로 옮길 수 있다. 보관한 장식은 다시 놓을 때까지 현장 조합에 쓰이지 않는다.
 
-## 4차에서 바뀐 것 (#483이 맞출 것)
+## 자연물 보관과 현장 조합
 
 | 바뀐 것 | 전 | 지금 |
 |---|---|---|
 | `F.buyNatural(s,type,point)` | point 없으면 보관함 | **point 필수**. 놓지 못하면 햇볕도 줄지 않는다 |
 | `F.claimStarterMoss(s,points?)` | 보관함에 5포기 | **바닥에 5포기**. `points`(다섯 자리)를 주면 그 자리에, 없으면 이끼 자리 둘레에 놓는다 |
-| `F.storeNatural` `F.FieldCraft.store/fill` `F.gatherSign` `F.fellPreview` `F.fellTree` `Trees.stump/resprout/fell` | 있음 | **삭제** |
+| `F.storeNatural` `F.FieldCraft.fill` `F.gatherSign` `F.fellPreview` `F.fellTree` `Trees.stump/resprout/fell` | 있음 | **삭제** |
 | `F.craftPreview/craft(s,recipe,ids,point?,treeId?)` | 인자 넷 | 다섯째 `treeId`. 반환에 `treeId`, `sites`, 나무 조합이면 `tree:{id,name,canopy,cover:{shade,rain,wind}}`(사라질 그늘·가림) |
 | `candidates/options` 한 줄 | `{key,recipe,name,ids,spot}` | 나무 조합은 `treeId`,`treeName` 추가, `spot`=밑동. 현장 재료를 쓴 조합은 `sites:[흔적 id]` 추가 |
-| 자연물 항목의 `stored` | 있을 수 있음 | 없다 |
+| 자연물 항목의 `stored` | 없음 | 보관 중에만 true |
 
-**forest-field-ui.js에서 고칠 한 곳**: 첫 이끼 놓기가 `q.gift&&q.stored`를 찾는다. `F.claimStarterMoss(s,mossCluster(p))` 한 번으로 바꾸면 된다(임시 사본에서 field-interface 검사 통과 확인). 나머지 호출(`o.treeId?F.craft(s,o.recipe,o.ids,o.spot,o.treeId):…`)은 그대로 맞는다.
+첫 이끼는 미리보기 좌표 다섯 개를 한 번에 전달한다. 보관은 `F.FieldCraft.store(s,id)`, 다시 놓기는 `F.moveNatural(s,id,point)`를 사용한다.
 
 ## 저장
 
 `world.naturals` 선택 필드 하나. 없으면 예전 저장 그대로다.
-`{seq, items:[{id:'nat-<n>', type, x, y, flip?:true, gift?:true}], passed?:[key], used?:[흔적 id], starter?:1|2}`
+`{seq, items:[{id:'nat-<n>', type, x, y, flip?:true, gift?:true, stored?:true}], passed?:[key], used?:[흔적 id], starter?:1|2}`
 - `passed` 열쇠: `조합:nat-1,nat-2` 또는 나무 조합이면 `조합:nat-1,nat-2:나무id`.
 - `used`: 현장 조합에 한 번 쓴 쓰러진 대·억새 잎더미. 그 자리가 사라지면 다음 조합 때 지운다.
 - 놓을 수 있는 자리(`fits`)와 저장돼 있어도 되는 자리(`lies`)를 나눴다. 비로 물이 불거나 물길을 고쳐 잠겨도 기록은 유효하고, 물이 빠지면 그대로 보인다. 잠긴 동안 새로 놓기만 막는다.
@@ -89,7 +89,7 @@
 
 ## 새로 쓴 화면 문구 (사용자 검수 대상)
 
-`아직 구할 수 없는 자연물이에요.` `놓을 자리를 골라 주세요.` `열린 숲의 마른 땅을 골라 주세요.` `자연물은 숲에 60개까지 놓을 수 있어요.` `자연물을 조금 더 가까이 모아 주세요.` `자연물을 나무 곁으로 모아 주세요.` `다 자란 나무 곁에서 지을 수 있어요.` `이 나무에 머무는 친구가 있어요. 친구가 자리를 옮긴 뒤에 지을 수 있어요.` `판돌 다섯 장을 시냇물 위에 이어 놓아 주세요.` `이끼 다섯 포기를 함께 놓을 수 없어요.` `○○에 쓸 자연물이 모자라요.` `○○에 쓰지 않는 자연물이 섞였어요.` `○○은(는) 제 지역에서 지을 수 있어요.` `○○은(는) 더 가질 수 없어요.` `보관함의 쉼터를 먼저 꺼내 주세요.` 생활 기록 `○○ · 숲에서 지었어요.`
+`아직 구할 수 없는 자연물이에요.` `놓을 자리를 골라 주세요.` `열린 숲의 마른 땅을 골라 주세요.` `자연물은 보관함을 포함해 60개까지 가질 수 있어요.` `자연물을 조금 더 가까이 모아 주세요.` `자연물을 나무 곁으로 모아 주세요.` `다 자란 나무 곁에서 지을 수 있어요.` `이 나무에 머무는 친구가 있어요. 친구가 자리를 옮긴 뒤에 지을 수 있어요.` `판돌 다섯 장을 시냇물 위에 이어 놓아 주세요.` `이끼 다섯 포기를 함께 놓을 수 없어요.` `○○에 쓸 자연물이 모자라요.` `○○에 쓰지 않는 자연물이 섞였어요.` `○○은(는) 제 지역에서 지을 수 있어요.` `○○은(는) 더 가질 수 없어요.` `보관함의 쉼터를 먼저 꺼내 주세요.` 생활 기록 `○○ · 숲에서 지었어요.`
 
 ## 그림 요청
 

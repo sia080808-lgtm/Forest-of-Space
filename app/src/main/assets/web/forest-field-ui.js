@@ -56,12 +56,9 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
    c.beginPath();c.ellipse(0,-height*.1,rx,ry,0,0,Math.PI*2);
    c.fillStyle='#fffcdb55';c.fill();c.strokeStyle=draft&&!C.fits(s,p.type,p)?'#a94c34':'#fff7c7';c.lineWidth=2*px;c.stroke();
   }
-  // The river stone already includes its own painted contact shadow.
-  if(p.type!=='round-stone'){
-   c.save();c.globalAlpha*=wet?.28:.17;
-   c.drawImage(shadow(d,art),rect[0],rect[1]+Math.min(3*px,height*.12),width,height);
-   c.restore();
-  }
+  c.save();c.globalAlpha*=wet?.28:.17;
+  c.drawImage(shadow(d,art),rect[0],rect[1]+Math.min(3*px,height*.12),width,height);
+  c.restore();
   if(draft)c.globalAlpha*=.84;
   c.drawImage(art,...d.frame,...rect);
   if(!draft)scene.rememberSprite(c,'natural',p.id,art,rect,d.frame);
@@ -297,11 +294,11 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
    hint='징검다리 · 시냇물 위 판돌 '+n+' / 5장. 물 위에 한 장씩 놓아 주세요.';
   }
   const recipes=activeRecipes(p.type);
-  const unchanged=move&&origin.x===p.x&&origin.y===p.y;
-  const caption=gift?'다섯 포기 · 첫 선물':move?'자리 옮기기':'햇볕 '+d.price;
+  const unchanged=move&&origin.x===p.x&&origin.y===p.y&&!!origin.flip===!!p.flip;
+  const caption=gift?'다섯 포기 · 첫 선물':move?'자리 옮기기':buy?'햇볕 '+d.price:'보관함에서 꺼내기';
   show(head(d.name,caption,thumb(p.type))+note(blocked?escape(blocked):hint)+
    (recipes.length?'<details class="fc-needs"><summary>만들 수 있는 것 · '+recipes.length+'종</summary>'+recipes.map(r=>'<p><b>'+escape(r.name)+'</b> · '+ingredients(r)+'</p>').join('')+'</details>':'')+
-   actions(action('flip','뒤집기')+action('place',gift?'다섯 포기 놓기':buy?'사서 놓기':'옮기기','','primary',!!blocked||unchanged)));
+   actions(action('flip','뒤집기')+action('place',gift?'다섯 포기 놓기':buy?'사서 놓기':move?'옮기기':'다시 놓기','','primary',!!blocked||unchanged)));
  }
  function ingredients(r){
   return (r.tree?'다 자란 나무 1 · ':'')+Object.entries(r.needs).map(([t,n])=>escape(title(t))+' '+n).join(' · ');
@@ -344,7 +341,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   show(head(d.name,'숲에 놓인 자연물',thumb(p.type))+synergies(p.id).map(note).join('')+
    (rows?'<div class="fc-options">'+rows+'</div>':'')+
    (details?'<details class="fc-needs" '+(!rows&&recipes.length<=3?'open':'')+'><summary>조합에 필요한 재료</summary>'+details+'</details>':'')+
-   actions(action('move','옮기기')+action('back','꾸미기')+(canRepeat?action('more','더 놓기','','primary'):'')));
+   actions(action('move','옮기기')+action('store','보관하기')+(canRepeat?action('more','더 놓기','','primary'):'')));
  }
  function confirm(i){
   const o=options[i];if(!o)return;
@@ -368,6 +365,11 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   if(page.kind==='place')place();else if(page.kind==='detail')info();else {confirmation();showResult();}
  }
  function handle(key,id){
+  if(key==='restore'){
+   const p=item(id);
+   if(p?.stored&&begin())open(p.type,id);
+   return;
+  }
   if(key==='edit'){if(item(id)&&begin())detail(id);return;}
   if(!page)return;
   if(key==='back')return back();
@@ -391,6 +393,12 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   }
   if(page.kind==='detail'){
    const p=item(page.id);if(!p)return back();
+   if(key==='store'){
+    if(commit(s=>C.store(s,p.id))){
+     clear();finish();notice(F.Recruitment.josa(title(p.type),'을','를')+' 보관함에 넣었어요.');
+    }
+    return;
+   }
    if(key==='move')return open(p.type,p.id);
    if(key==='more')return open(p.type,null,{x:p.x+.07,y:p.y});
    if(key==='confirm')confirm(Number(id));

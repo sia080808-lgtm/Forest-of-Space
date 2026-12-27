@@ -35,7 +35,7 @@ test('first moss is a single field gesture, cancelling does not grant materials,
 test('natural decoration purchases land directly and moving never spends twice',()=>{
  const {ui,read,html}=session(open());
  ui.open('log');a.doesNotMatch(html(),/보관|꺼내기/);ui.handle('place');
- const [log]=F.FieldCraft.placed(read());a.ok(log);a.doesNotMatch(html(),/보관|꺼내기/);
+ const [log]=F.FieldCraft.placed(read());a.ok(log);a.match(html(),/보관하기/);
  ui.handle('move');ui.tap({x:.43,y:.38},false);ui.handle('place');
  a.equal(read().sunlight.balance,396);a.equal(F.FieldCraft.find(read(),log.id).x,.43);F.valid(read());
 });
