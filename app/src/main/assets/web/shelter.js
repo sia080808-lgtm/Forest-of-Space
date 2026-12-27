@@ -13,7 +13,7 @@ const growth=p=>[.65,.78,.9,1][stage(p)];
 const units=p=>((p.species==='superbum'||p.species==='neolbi')?[4,5,6,8]:[2,3,4,4])[stage(p)];
 // SRS v2.24 SH24: the base shelter holds three grown regular friends (12 units) and at most 3 friends; levels 2/3 keep 16/24 units with 4/5 friends.
 const ROCK_SITE='south-rock-shelter';
-const DISCOVERY='남쪽 숲에서 바위쉼터를 발견했어요. 북쪽 숲길도 이어졌어요.';
+const DISCOVERY='남쪽 숲에서 바위쉼터를 발견했어요.';
 const isRock=f=>f?.kind==='stone';
 const name=f=>isRock(f)?['','바위쉼터','넓은 바위쉼터','큰 바위쉼터'][f.level]:['','기본 쉼터','넓은 쉼터','큰 쉼터'][f.level];
 const MAX_PER_TYPE=6;

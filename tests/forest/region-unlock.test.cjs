@@ -37,11 +37,12 @@ test('region purchases gate each new area and charge exactly once through save t
  for(const [id,left] of [['lakeshore',520],['south',450],['creek',350]]){
   s=buy(s,id);
   assert.ok(W.areaOpen(s,id));
+  assert.equal(W.viewBounds(s).y0,W.REGIONS.forest.y0,id);
   assert.equal(s.sunlight.balance,left);
   s=buy(s,id);
   assert.equal(s.sunlight.balance,left);
  }
- assert.ok(W.areaOpen(s,'north'));
+ assert.equal(W.areaOpen(s,'north'),false);
  assert.equal(W.areaOpen(s,'meadow'),false);
  assert.throws(()=>buy(s,'meadow'),/0\/2일/);
 
@@ -73,11 +74,14 @@ test('region purchases gate each new area and charge exactly once through save t
  s=buy(s,'meadow');
  assert.equal(s.sunlight.balance,200);
  assert.equal(W.streamCrossings(s).length,1,'one crossing is included in the meadow opening');
+ assert.equal(W.viewBounds(s).y0,W.REGIONS.forest.y0);
  assert.ok(F.Space.route(s,W.WIND_MEADOW.northBank,W.WIND_MEADOW.approach,s.individuals[0].id));
  assert.ok(F.discoverBambooTrail(s));
  s=buy(s,'lower');
  assert.equal(s.sunlight.balance,0);
  assert.ok(W.areaOpen(s,'lower'));
+ assert.ok(W.areaOpen(s,'north'));
+ assert.equal(W.viewBounds(s).y0,W.BAMBOO_BAND.y0);
  assert.equal(F.nextRegionUnlock(s),null);
  F.valid(s);
 });
@@ -134,7 +138,7 @@ test('opening the bamboo approach allows both trees along the trail before south
  const T=F.Trees,y=W.bambooPathY(.59),center=W.bambooConnectorX(y);
  const trees={'zelkova-1':{x:center-.42,y},'cherry-1':{x:center+.42,y}};
  s.world.bambooTrailFound=true;
- assert.throws(()=>F.validateLayout(s,trees),/발견 후/);
+ assert.throws(()=>F.validateLayout(s,trees),/북쪽 샛길/);
  s=buy(s,'lower');
 
  for(const [type,id] of [['zelkova','zelkova-1'],['cherry','cherry-1']]){

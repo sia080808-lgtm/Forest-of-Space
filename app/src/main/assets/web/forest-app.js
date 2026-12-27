@@ -1421,7 +1421,7 @@ function neighborRegions(){
    locked:'첫 여름이 지나면 햇볕으로 남쪽 숲길을 열 수 있어요.'},
   {region:'north',name:'북쪽 숲길',open:W.areaOpen(state,'north'),species:[],
    note:'이끼의 숲에서 대숲 쪽으로 이어지는 길이에요. 여기서 만난 이웃이 기록돼요.',
-   locked:'이끼의 숲 북쪽에서 샛길을 찾으면 이 길을 열 수 있어요.'},
+   locked:'그늘 대숲을 열면 이 길이 이어져요.'},
   ...(creek?[creek]:[]),
   {region:'meadow',name:'바람들판',open:W.areaOpen(state,'meadow'),species:windMeadowNeighbors(),
    locked:'시냇가를 지나 바람들판이 열리면 만날 수 있어요.'}
@@ -1983,7 +1983,7 @@ function regionCards(){
    '숲 동쪽으로 넓게 펼쳐진 물이에요. 여름에는 수련이 피고, 추운 겨울에는 얼어붙어 그 위를 걸어요.',
    '만난 이웃 '+countSeen(lake)+' / '+lake.length,'첫 봄이 지나야 호숫길을 열 수 있어요.'],
   ['south','남쪽 숲',
-   '호수 아래로 이어지는 넓은 숲이에요. 가을 저녁이면 빈터에서 풀벌레 소리가 들려요. 북쪽 숲길도 함께 이어져요.',
+   '호수 아래로 이어지는 넓은 숲이에요. 가을 저녁이면 빈터에서 풀벌레 소리가 들려요.',
    '만난 이웃 '+countSeen(meadow)+' / '+meadow.length,'동쪽 호수를 열고 첫 여름을 보내면 길이 드러나요.'],
   ['creek','시냇가',
    '남쪽 숲 끝에서 물소리를 따라가면 나와요. 비가 오면 물이 불어 건너기 어려워져요.',
@@ -2192,7 +2192,7 @@ let adminOn=(()=>{try{return localStorage.getItem('forest-admin-mode')==='1';}ca
 const ADMIN_TABS=[['friend','친구'],['studio','개체 생성'],['motion','모션 보기'],['story','스토리 체험'],['time','시간'],['weather','날씨'],['object','사물'],['creature','생물'],['lake','호수'],['unlock','해금'],['view','보기']];
 const ADMIN_MAP_AREAS={
  lakeshore:['동쪽 호수','숲 동쪽 물가'],
- south:['남쪽 숲','북쪽 숲길도 함께 열려요.','동쪽 호수를 먼저 열어 주세요.'],
+ south:['남쪽 숲','숲 아래 바위쉼터로 가는 길이에요.','동쪽 호수를 먼저 열어 주세요.'],
  creek:['시냇가','시냇물과 징검다리 구간','남쪽 숲을 먼저 열어 주세요.'],
  meadow:['바람 들판','억새밭과 돌 아치 산책길','시냇가를 먼저 열어 주세요.'],
  lower:[F.World.REGION_NAMES.lower,'죽순이 돋고 공터에 반그늘이 있는 대나무 숲','이끼의 숲 북쪽에서 샛길을 찾아 주세요.']
@@ -5657,7 +5657,7 @@ function openRegionOffer(id){
  const missing=F.Sunlight.status(state,offer.price);
  const price='햇볕 '+offer.price;
  const story={lakeshore:'첫 봄이 지나고 숲 동쪽으로 가는 길이 드러났어요.',
-  south:'숲 아래 바위쉼터로 가는 길을 열어요. 북쪽 숲길도 함께 이어져요.',
+  south:'숲 아래 바위쉼터로 가는 길을 열어요.',
   creek:state.firstDay?.trail?.discovery?'낙엽 아래에서 시작된 물길이 숲 너머로 이어져요. 물소리를 따라 내려가 볼까요?':'물소리를 따라 시냇가로 내려가는 길을 열어요.',
   meadow:'억새 솜털이 날아온 건너편 길을 열어요.',lower:'이끼의 숲 북쪽 샛길을 따라 '+offer.name+'으로 들어가요.'};
  const buttons=offer.ready&&!missing?[{label:'나중에',fn:closeDialog},{label:id==='creek'&&F.World.creekClue(state)?'물소리 따라가기':price+'으로 길 열기',fn:()=>{
