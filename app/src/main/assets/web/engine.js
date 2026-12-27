@@ -1527,7 +1527,13 @@ function purchaseShelter(s,id,kind,point){
  Sunlight.spend(s,cost);
  return s;
 }
-function layout(s,positions,{purchase=false,brookCurve}={}){
+function layout(s,positions,options){
+ const out=layoutCore(s,positions,options);
+ // 첫 이끼 자리가 어느 길로든 놓이면 남은 선물 포기는 한 번만 정산한다.
+ if(s.world.naturals?.starter===1&&(Obj.patch(s,'moss')||s.objects.stored?.some(p=>p.id==='moss')))FieldCraft.settleStarter(s);
+ return out;
+}
+function layoutCore(s,positions,{purchase=false,brookCurve}={}){
  const point=brookCurve===undefined?checkBrookClearance(s,positions):validateBrookSource(s,positions,brookCurve);
  if(!point)return applyLayout(s,positions,purchase);
  const rest={...positions};delete rest[World.BROOK_ID];
@@ -2827,33 +2833,34 @@ function copyForTick(s){
  if(s.world?.waterway)next.world.waterway=s.world.waterway;
  return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,QuietSocial.copyForTick(s,next))));
 }
-// ── 현장 조합 (docs/ITEM_CRAFTING.md) ──────────────────────────────────────────────
-// 자연물 재료는 발에 걸리지 않는 바닥 장식이라 통행·사회 장면을 무효로 하지 않는다. 완성품은 기존 구매·배치 경로를
-// 그대로 타므로 지형·통행·해금·보유 한도 검사가 상점에서 살 때와 같다. 값은 재료를 살 때 이미 냈으므로 다시 받지 않는다.
+// ── 현장 조합 (docs/ITEM_CRAFTING.md, docs/forest-signs/SYSTEM.md) ───────────────────────
+// 자재 관리는 없다: 자연물은 사는 순간 숲에 놓이고 보관함·채집·벌목 보상이 없다. 자연물은 발에 걸리지 않는 바닥
+// 장식이라 통행·사회 장면을 무효로 하지 않는다. 완성품은 기존 구매·배치 경로를 그대로 타므로 지형·통행·해금·보유
+// 한도 검사가 상점에서 살 때와 같다. 값은 자연물을 살 때 이미 냈으므로 다시 받지 않는다.
+function naturalShop(s){
+ const room=FieldCraft.LIMIT-FieldCraft.items(s).length;
+ return Object.values(FieldCraft.MATERIALS).filter(d=>FieldCraft.sold(s,d.type)).map(d=>({type:d.type,name:d.name,price:d.price,
+  count:FieldCraft.stock(s,d.type),room,art:d.art,atlas:d.atlas,frame:d.frame,width:d.width,
+  makes:Object.values(FieldCraft.RECIPES).filter(r=>r.needs[d.type]&&(!r.regions||r.regions.some(id=>World.areaOpen(s,id)))).map(r=>r.id)}));
+}
+// 사서 놓기는 한 번에 일어난다. 놓을 자리가 없으면 햇볕도 줄지 않는다.
 function buyNatural(s,type,point){
  const d=FieldCraft.MATERIALS[type];
  if(!d||!FieldCraft.sold(s,type))throw Error('아직 구할 수 없는 자연물이에요.');
+ if(!point)throw Error('놓을 자리를 골라 주세요.');
  const error=Sunlight.status(s,d.price);
  if(error)throw Error(error);
  const p=FieldCraft.add(s,type,point);
  Sunlight.spend(s,d.price);
  return p;
 }
-// 꾸미기 상점에 낼 자연물 카드 자료. 화면은 이 목록과 FieldCraft.CRAFTED(조합으로만 새로 얻는 완성품)를 읽는다.
-function naturalShop(s){
- const room=FieldCraft.LIMIT-FieldCraft.items(s).length;
- return Object.values(FieldCraft.MATERIALS).filter(d=>FieldCraft.sold(s,d.type)).map(d=>({type:d.type,name:d.name,price:d.price,
-  count:FieldCraft.stock(s,d.type),stored:FieldCraft.items(s).filter(p=>p.stored&&p.type===d.type).length,room,
-  art:d.art,atlas:d.atlas,frame:d.frame,width:d.width,
-  makes:Object.values(FieldCraft.RECIPES).filter(r=>r.needs[d.type]&&(!r.regions||r.regions.some(id=>World.areaOpen(s,id)))).map(r=>r.id)}));
-}
 const moveNatural=(s,id,point)=>FieldCraft.move(s,id,point);
-const storeNatural=(s,id)=>FieldCraft.store(s,id);
-function claimStarterMoss(s){
+// 첫 이끼 다섯 포기는 받는 순간 바닥에 놓인다. points를 주지 않으면 이끼 자리 둘레의 빈 땅에 놓는다.
+function claimStarterMoss(s,points){
  if(!Rec.starterGift(s,'moss')||Obj.patch(s,'moss')||s.objects.stored?.some(p=>p.id==='moss'))return false;
- return FieldCraft.grantStarter(s);
+ return FieldCraft.grantStarter(s,points);
 }
-function craftProduct(s,recipe,spot){
+function craftProduct(s,recipe,spot,treeId){
  const {via,type}=recipe.result,full=()=>Error(recipe.name+'은(는) 더 가질 수 없어요.');
  if(via==='object'){
   const id=Obj.nextCopyId(s,type);
@@ -2875,8 +2882,16 @@ function craftProduct(s,recipe,spot){
   if(!id)throw full();
   moveCreekProp(s,spot,id);return id;
  }
- if(via==='shelter'){
+ if(via==='shelter'||via==='tree-shelter'){
   if(Sh.storedFor(s,'add'))throw Error('보관함의 쉼터를 먼저 꺼내 주세요.');
+  if(via==='tree-shelter'){
+   // 성목 한 그루가 그 밑동 자리의 쉼터 하나로 바뀐다. 그루터기·목재·재생 예약은 없다.
+   const tree=Trees.active(s).find(t=>t.id===treeId);
+   if(Rec.sproutsAt(s,treeId).length)throw Error('이 나무 밑동에서 새싹이 자라고 있어요. 새싹이 걸어 나온 뒤에 지을 수 있어요.');
+   if(Trees.perchOwner(s,treeId))throw Error('이 나무에 머무는 친구가 있어요. 친구가 자리를 옮긴 뒤에 지을 수 있어요.');
+   s.world.trees=s.world.trees.filter(t=>t!==tree);
+   Friendship.cancel(s);
+  }
   const id='shelter-'+s.shelters.nextId;
   purchaseShelter(s,null,'add',spot);return id;
  }
@@ -2886,82 +2901,58 @@ function craftProduct(s,recipe,spot){
   const id='shelter-'+s.shelters.nextId;
   purchaseShelter(s,rock.id,'copy',spot);return id;
  }
- const id=BambooDecor.nextId(s,type),decor=BambooDecor.spec(type);
+ const id=BambooDecor.nextId(s,type);
  if(!id)throw full();
- // 목표 보상으로 풀리던 품목도 손수 지으면 그때부터 제 것이다(이후 같은 보상은 다시 오지 않는다).
- if(decor.goal&&World.areaOpen(s,decor.region))BambooDecor.state(s,decor.region).unlocked[type]=true;
  layout(s,{[id]:BambooDecor.family(type)?{...spot,turn:spot.turn??0}:spot},{purchase:true});
  return id;
 }
-// 재료를 지우고 완성품 하나를 올린다. 실패하면 던지고, 부르는 쪽 사본은 버려진다.
+// 자연물을 지우고 완성품 하나를 올린다. 실패하면 던지고, 부르는 쪽 사본은 버려진다.
 function craftApply(s,plan,spot){
  const balance=s.sunlight.balance;
  s.sunlight.balance=balance+1000;
- const id=craftProduct(s,plan.recipe,spot);
- s.sunlight.balance=balance;
+ // 자연물을 먼저 치운다(첫 이끼는 놓이는 순간 남은 선물 포기를 정산하므로 순서가 바뀌면 두 번 지워진다).
  FieldCraft.consume(s,plan.ids);
- if(plan.recipe.result.type==='moss'||id==='moss')FieldCraft.settleStarter(s);
+ const id=craftProduct(s,plan.recipe,spot,plan.treeId);
+ s.sunlight.balance=balance;
+ FieldCraft.pruneUsed(s);
+ FieldCraft.useSites(s,plan.sites);
  return id;
 }
 const CRAFT_RING=[[0,0],...[.07,.13,.19].flatMap(r=>Array.from({length:8},(_,i)=>[r*Math.cos(i*Math.PI/4),r*.62*Math.sin(i*Math.PI/4)]))];
-// 완성 미리보기: 쓸 재료와 완성품이 설 자리. 숲은 바꾸지 않는다. 재료 한가운데가 막히면 바로 곁을 찾는다.
-function craftPreview(s,recipeId,ids,point){
+// 완성 미리보기: 쓸 자연물과 완성품이 설 자리. 숲은 바꾸지 않는다. 자연물 한가운데가 막히면 바로 곁을 찾지만,
+// 자리를 지정했거나(point) 나무·징검다리처럼 자리가 정해진 조합은 그 자리에서만 본다.
+function craftPreview(s,recipeId,ids,point,treeId){
  let plan;
- try{plan=FieldCraft.plan(s,recipeId,ids,point);}catch(e){return {ok:false,reason:e.message};}
+ try{plan=FieldCraft.plan(s,recipeId,ids,point,treeId);}catch(e){return {ok:false,recipe:recipeId,ids,treeId:treeId??null,reason:e.message};}
+ const base={recipe:recipeId,name:plan.recipe.name,ids:plan.ids,key:plan.key,treeId:plan.treeId,sites:plan.sites};
+ const fixed=point||plan.treeId||recipeId==='stream-crossing';
  let reason='';
- for(const [dx,dy] of point?[[0,0]]:CRAFT_RING){
+ for(const [dx,dy] of fixed?[[0,0]]:CRAFT_RING){
   const spot={...point,x:plan.spot.x+dx,y:plan.spot.y+dy},next=copyForTick(s);
   try{
    const id=craftApply(next,plan,spot);
-   return {ok:true,recipe:recipeId,name:plan.recipe.name,ids:plan.ids,key:plan.key,spot,id};
+   valid(next);
+   const out={ok:true,...base,spot,id};
+   if(plan.treeId){
+    const tree=Trees.active(s).find(t=>t.id===plan.treeId),cover=Trees.protection(s,tree);
+    // 사라지는 것: 이 나무의 그늘과 비·바람 가림.
+    out.tree={id:tree.id,name:Trees.name(tree.id),canopy:Trees.canopy(tree),cover:{shade:cover.shade,rain:cover.rain,wind:cover.wind}};
+   }
+   return out;
   }catch(e){reason||=e.message;}
  }
- return {ok:false,recipe:recipeId,name:plan.recipe.name,ids:plan.ids,key:plan.key,reason};
+ return {ok:false,...base,reason};
 }
-function craft(s,recipeId,ids,point){
- const fit=craftPreview(s,recipeId,ids,point);
+function craft(s,recipeId,ids,point,treeId){
+ const fit=craftPreview(s,recipeId,ids,point,treeId);
  if(!fit.ok)throw Error(fit.reason);
- const id=craftApply(s,FieldCraft.plan(s,recipeId,ids,point),fit.spot);
+ const id=craftApply(s,FieldCraft.plan(s,recipeId,ids,point,treeId),fit.spot);
  event(s,'craft',fit.name+' · 숲에서 지었어요.',{viewPoint:{x:fit.spot.x,y:fit.spot.y}});
- return {id,spot:fit.spot};
+ return {id,spot:fit.spot,treeId:fit.treeId};
 }
 const craftPass=(s,key)=>FieldCraft.pass(s,key);
-// 나무 베기. 미리보기는 숲을 바꾸지 않고 사라질 그늘과 돌아오는 때를 알려 준다. 벌점은 없다.
-function fellPreview(s,id){
- const t=Trees.active(s).find(q=>q.id===id),name=t?Trees.name(id):'';
- let reason=Trees.fellReason(s,id);
- if(!reason&&Rec.sproutsAt(s,id).length)reason='이 나무 밑동에서 새싹이 자라고 있어요. 새싹이 걸어 나온 뒤에 벨 수 있어요.';
- const count=Object.values(Trees.FELL_YIELD).reduce((a,b)=>a+b,0);
- if(!reason&&FieldCraft.items(s).length+count>FieldCraft.LIMIT)reason='자연물 보관함에 자리가 모자라요.';
- if(reason)return {ok:false,id,name,reason};
- const d=Trees.data(t),cover=Trees.protection(s,t);
- return {ok:true,id,name,canopy:Trees.canopy(t),cover:{shade:cover.shade,rain:cover.rain,wind:cover.wind,full:{shade:d.shade,rain:d.rain,wind:d.wind}},
-  perch:Trees.perchOwner(s,id)?.id??null,yields:{...Trees.FELL_YIELD},sproutsIn:Trees.STUMP_REST,returnsIn:Trees.STUMP_REST+Trees.MATURE_AGE};
-}
-function fellTree(s,id){
- const view=fellPreview(s,id);
- if(!view.ok)throw Error(view.reason);
- Trees.assignPerch(s,id,null);
- Trees.fell(s,id);
- for(const [type,n] of Object.entries(view.yields))for(let i=0;i<n;i++)FieldCraft.add(s,type,null);
- Friendship.cancel(s);s.layoutRevision++;
- event(s,'layout',view.name+' · 베어 냈어요. 그루터기에서 움싹이 돋을 거예요.',{viewPoint:{x:view.canopy.x,y:view.canopy.y}});
- return view;
-}
-// 숲의 흔적에서 재료로 거둘 수 있는지는 표시 문구가 아니라 이 판정으로 정한다.
-// 마르는 중인 쓰러진 대 → 마른 대 마디, 아직 마른 억새 잎더미 → 마른 풀단. 살아 있는 개체 수는 줄지 않는다.
-const SIGN_SOURCES=[
- {type:'bamboo-segment',is:(s,id)=>BambooGrove.isLog(id),can:(s,id)=>BambooGrove.canGather(s,id),take:(s,id)=>BambooGrove.gather(s,id)},
- {type:'dry-grass',is:(s,id)=>Litter.piles(s).some(p=>p.id===id&&p.kind===Litter.SILVER.kind),can:(s,id)=>Litter.canTakeSilver(s,id),take:(s,id)=>Litter.takeSilver(s,id)}
-];
-const signSource=(s,id)=>SIGN_SOURCES.find(q=>q.is(s,id)&&q.can(s,id))??null;
-const signUsable=(s,id)=>FieldCraft.items(s).length<FieldCraft.LIMIT&&!!signSource(s,id);
-function gatherSign(s,id){
- if(!signUsable(s,id))throw Error('지금은 거둘 수 없어요.');
- const source=signSource(s,id),p=FieldCraft.add(s,source.type,null);
- source.take(s,id);
- return p;
-}
+// 숲의 흔적: 이 자리 곁에서 현장 조합의 재료로 쓸 수 있는지. 표시 문구가 아니라 이 판정으로 정한다. 거두는 동작은 없다.
+const signUsable=(s,id)=>FieldCraft.siteUsable(s,id);
 function transaction(s,change,write){
  const next=copyForTick(s);
  change(next);
@@ -2985,5 +2976,5 @@ function transaction(s,change,write){
  if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');
  return next;
 }
-return {validateBrookSource,shapeBrook,createSpecimen,favorite,sendAway,rareFriend,SouthFerns,MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,firstBridgeDue,inspectMeadowRuin,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,tickClone,personality,event,dist,FieldCraft,Synergy,naturalShop,buyNatural,moveNatural,storeNatural,claimStarterMoss,craftPreview,craft,craftPass,signUsable,gatherSign,fellPreview,fellTree,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,restoreSpot,validateRestore,objectDrafts};
+return {validateBrookSource,shapeBrook,createSpecimen,favorite,sendAway,rareFriend,SouthFerns,MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,firstBridgeDue,inspectMeadowRuin,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,tickClone,personality,event,dist,FieldCraft,Synergy,naturalShop,buyNatural,moveNatural,claimStarterMoss,craftPreview,craft,craftPass,signUsable,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,restoreSpot,validateRestore,objectDrafts};
 });

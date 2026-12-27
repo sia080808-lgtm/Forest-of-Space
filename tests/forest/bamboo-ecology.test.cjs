@@ -498,6 +498,13 @@ test('ordinary rock and shelter placement clear grove roots, keep the entrance u
  a.equal(culms(B.stems(s)).length,culms(stemsBefore).length);
  a.equal(culms(B.stems(s)).some(covered),false);
  a.ok(blocked.every(q=>B.stems(s).some(moved=>moved.id===q.id&&moved.growthAge===0)));
+ // 돌아온 줄기는 한 포기씩만 돌아오고, 그 사이 자연 죽순·어린 대가 잡은 자리와 겹치지 않는다. 다시 불러도 예약이 또 생기지 않는다.
+ const back=B.stems(s).filter(q=>blocked.some(b=>b.id===q.id));
+ a.equal(new Set(back.map(q=>q.id)).size,blocked.length);
+ const taken=[...(s.world.bambooShoots?.list??[]).filter(q=>!q.dormant&&q.U>1e-6),...(s.world.bambooCycle?.young??[]).filter(q=>!q.dormant)];
+ a.equal(back.some(q=>taken.some(r=>Math.hypot(q.x-r.x,q.y-r.y)<.01)),false);
+ const settled=JSON.stringify(s.world.bambooRegrowth);B.replant(s,F.bambooFootprints(s),undefined,true);
+ a.equal(JSON.stringify(s.world.bambooRegrowth),settled);
  const nextFern=F.World.BambooFerns.all(s).find(q=>q.id===fernId);
  a.ok(covered(oldFern)&&!covered(nextFern));
  a.equal(nextFern.growthAge,0);

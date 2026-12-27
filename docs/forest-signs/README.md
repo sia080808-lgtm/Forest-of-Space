@@ -50,7 +50,7 @@ Codex가 원화와 화면, 목록에서 위치로 가는 동작을 맡는다. Cl
 | app/src/main/assets/web/assets/forest/signs | water, drying, grass | 물, 마르는 물자리, 마른 억새용 목록 그림 3종 |
 | 같은 폴더 | forest, lakeshore, south, creek, meadow, lower | 기존 게임 배경으로 만든 지역 그림 6종 |
 | docs/forest-signs/art | old-log, moss-log, fungi | 쓰러진 고목, 이끼와 버섯이 붙은 고목 |
-| 같은 폴더 | stump, stump-shoot, new-shoot | 그루터기와 움싹, 새순이 난 넓은 밑동 |
+| 같은 폴더 | stump, stump-shoot, new-shoot | 그루터기와 움싹, 새순이 난 넓은 밑동 (그루터기 기능은 만들지 않기로 해 쓰지 않는다) |
 | 같은 폴더 | wood, fork, vine, bamboo-bundle, leaf, earth | 나무토막, 갈래목, 덩굴, 마른 대 더미, 큰 잎, 흙 |
 
 후보 12종은 앱 용량에서 제외했다. 관련 시스템을 연결할 때 필요한 그림만 런타임으로 옮긴다. 일반 월드에서 접지, 가림, 통행 폭과 보관함 크기를 확인한 뒤 확정한다. 생목과 그루터기의 기준점은 통일한다. 후보 그림만으로 신규 채집과 보상을 활성화하지 않는다.
