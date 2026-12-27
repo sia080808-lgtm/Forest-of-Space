@@ -3177,11 +3177,15 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  const candidates=options.filter(o=>!o.fail);
  if(!definitions[0]?.[3])candidates.sort((a,b)=>Number(stocked(b))-Number(stocked(a))||b.score-a.score||a.object.localeCompare(b.object));
  let next=candidates[0];
- // A different leisure spot should not pull a friend away from a booked door mid-approach.
- if(valid&&current.free&&next?.free&&!emergencyChange&&current.object==='shelter'&&
-    p.shelter?.facilityId&&['moving','entering'].includes(p.shelter.phase))next=null;
  if(valid&&!spent&&!emergencyChange&&next&&current.reason===next.reason&&!switchToLocalMeal&&!(lookForMeal&&stocked(next))&&
    (s.worldTick-current.since<3||next.score<(current.score??-1e3)+15))next=null;
+ // If terrain covers the preferred door, finish the detour to the reserved one
+ // before choosing another leisure spot. Needs and safety still take priority.
+ if(valid&&current.free&&next?.free&&!emergencyChange&&current.object==='shelter'&&
+    p.shelter?.facilityId&&['moving','entering'].includes(p.shelter.phase)){
+  const room=Sh.facility(s,p.shelter.facilityId),first=room&&Sh.seat(s,room,p);
+  if(first&&first.x!==p.shelter.x&&!dep('spatial').walkable(s,Sh.entry(room,first),p.id))next=null;
+ }
  if(!next&&valid&&!emergencyChange){p.nextObjectChoice=s.worldTick+5;return;}
  if(next){if(current?.object===next.object&&current.kind===next.kind&&valid){current.score=next.score;if(current.reason!==next.reason){current.reason=next.reason;current.free=next.free;current.grade=grade;}   /* 0.8.5: already at the same spot for another reason (a free visit to the shelter when the heavy rain starts) keeps the spot but takes the new reason */p.nextObjectChoice=s.worldTick+5;return;}
   startObjectTask(s,p,next,rng,grade);
