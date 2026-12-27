@@ -103,7 +103,7 @@ const VISIT_SOURCES=['natural','selected','direct'];
 const CORONA_INSPECTION=[...ACTIVITIES.jureong.slice(0,2),['inspectLeaf',4]];
 const ACTIVITY_TITLES={entry:'숲 입구',restSafe:'쉬어 갈 자리',moss:'이끼 자리',leafNook:'바위틈',rest:'잠깐 쉬는 자리',
  sun:'볕 드는 자리',shade:'잎 그늘',dry:'마른 자리',water:'물이 있는 자리',pick:'주울 낙엽',carry:'낙엽 놓을 자리',
- secondPick:'한 장 더',secondCarry:'낙엽 모으는 자리',spring:'샘터',sky:'하늘이 보이는 자리',shoreFirst:'서쪽 갈대 물가',
+ secondPick:'한 장 더',secondCarry:'낙엽 모으는 자리',spring:'샘터',sky:'하늘이 보이는 자리',shoreFirst:'호수 서쪽 갈대밭',
  shoreSecond:'호숫가 굽이',repairSpot:'바위틈 앞의 마른 자리',shelter:'쉼터 앞',restCalm:'바람이 덜 닿는 자리',inspectLeaf:'지난번 낙엽을 놓은 자리'};
 const ACTIVITY_TEXT={entry:'숲 입구를 살펴봐요.',restSafe:'가까운 쉼터 곁으로 가요.',dry:'발밑의 마른 자리를 살펴봐요.',
  secondPick:'아직 남아 있는 다른 낙엽을 찾고 있어요.',secondCarry:'주운 낙엽을 마른 자리에 나란히 놓아요.',
@@ -1301,7 +1301,7 @@ function activityInfo(s){
  const {v,task}=activity,w=v.journey;
  const regionalWater=v.species==='superbum'&&World.guidedRegions(s)&&task==='spring';
  const title=regionalWater?'시냇물 가장자리':ACTIVITY_TITLES[task];
- if(!activityWeather(s,v))return {title,text:v.species==='maria'?'물가 날씨가 잔잔해지면 이어가요.':'날씨가 잔잔해지면 이어가요.'};
+ if(!activityWeather(s,v))return {title,text:v.species==='maria'?'마리아가 호숫가를 둘러보기 좋은 날씨를 기다리고 있어요.':'날씨가 잔잔해지면 이어가요.'};
  if(w.blocked)return {title,text:task==='shoreSecond'?'호숫가 굽이에 이어진 길을 살펴봐요.':title+'에 걸어서 닿을 길을 살피고 있어요.'};
  const options=!w.goal&&!leafTask(task)?siteOptions(s,v,task):[];
  const option=options.find(o=>o.id===w.optionId)??options[0];
