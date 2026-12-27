@@ -170,37 +170,12 @@ function copyForTick(from,to){
   GROWTH_LIMITS.set(to.world,{...cached,records:to.world.trees});
  return to;
 }
-// 나무 베기(docs/forest-signs/REGROWTH.md). 다 자란 나무면 어느 것이든 벤다(사용자 2026-12-27: "왜 막음? 막지마" —
-// 처음부터 있던 나무와 청설모가 심은 나무도 같다). 밑동 기록은 하나뿐이고(felled), 그루터기에서는 다시 벨 것이 없다.
-const STUMP_REST=2400,FELL_YIELD=Object.freeze({log:1,twig:2});
-const stump=t=>!!t.felled&&t.felled.sprouted===undefined;
-const resprout=t=>!!t.felled&&t.felled.sprouted!==undefined&&stage(t)<2;
-function fellReason(s,id){
- const t=active(s).find(q=>q.id===id);
- if(!t)return '숲에 놓인 나무가 아니에요.';
- if(t.felled)return stump(t)?'그루터기에서 움싹이 돋기를 기다려요.':'다시 다 자란 뒤에 벨 수 있어요.';
- if(stage(t)<2)return '다 자란 나무만 벨 수 있어요.';
- return '';
-}
-function fell(s,id){
- const reason=fellReason(s,id);
- if(reason)throw Error(reason);
- const t=active(s).find(q=>q.id===id);
- t.growthAge=0;t.felled={at:s.worldTick};
- delete t.youngAt;delete t.matureAt;
- return t;
-}
 function grow(s,tick){
  const records=s.world?.trees;
  if(!records?.some(t=>!t.stored&&stage(t)<2))return;
  const limits=currentLimits(s);
  for(const t of records){
   if(t.stored||stage(t)===2)continue;
-  // 그루터기는 게임 이틀을 쉰 뒤 제자리에서 움싹이 돋고, 그때부터 여느 묘목처럼 자란다.
-  if(t.felled&&t.felled.sprouted===undefined){
-   if(s.worldTick<t.felled.at+STUMP_REST)continue;
-   t.felled={at:t.felled.at,sprouted:s.worldTick};
-  }
   const next=[0,YOUNG_AGE,MATURE_AGE][limits.get(t.id).limit];
   if(t.growthAge>=next)continue;
   t.growthAge++;
@@ -208,7 +183,6 @@ function grow(s,tick){
    if(t.growthAge===YOUNG_AGE)t.youngAt=tick;
    if(t.growthAge===MATURE_AGE)t.matureAt=tick;
   }
-  if(t.growthAge===MATURE_AGE)delete t.felled;
  }
 }
 function stageStatus(t,limit){
@@ -355,7 +329,7 @@ function effects(s,p){
  if(!trees.length||p.mounted||World.inWater(s,p))return NO_COVER;
  let cover=null;
  for(const t of trees){
-  if(t.stored||t.felled)continue;
+  if(t.stored)continue;
   const type=kind(t.id),d=TYPES[type],m=coverScale(t);
   const dy=p.y-(t.y+.043*m),ry=d.ry*m;
   if(Math.abs(dy)>=ry)continue;
@@ -428,7 +402,6 @@ function assignPerch(s,id,friend){
   if(owner){leavePerch(s,owner);delete owner.perchTree;}
   return;
  }
- if(stump(t))throw Error('그루터기에서 움싹이 자란 뒤에 자리를 줄 수 있어요.');
  const p=s.individuals.find(p=>p.id===friend);
  if(stage(t)<2)throw Error('성목이 되면 친구가 착생할 수 있어요.');
  if(owner||!p||!canAssign(p,id))throw Error('이 나무에 맞는 자란 친구 중 착생 자리가 없는 친구를 골라주세요.');
@@ -467,10 +440,6 @@ function validate(s){
   if(t.growthAge!==undefined&&(!Number.isInteger(t.growthAge)||t.growthAge<0||t.growthAge>MATURE_AGE))
    throw Error('나무 성장 기록을 확인해 주세요.');
   const validTick=tick=>Number.isSafeInteger(tick)&&tick>0&&tick<=s.worldTick;
-  const f=t.felled;
-  if(f!==undefined&&(!f||t.growthAge===undefined||!Number.isSafeInteger(f.at)||f.at<0||f.at>s.worldTick||
-   (f.sprouted===undefined?t.growthAge!==0:!Number.isSafeInteger(f.sprouted)||f.sprouted<f.at+STUMP_REST||f.sprouted>s.worldTick)))
-   throw Error('그루터기 기록을 확인해 주세요.');
   const story=t.seedHistory;
   if(story!==undefined&&(t.origin!=='squirrel'||!story||!validTick(story.buriedAt)||
    !validTick(story.emergedAt)||story.emergedAt<story.buriedAt||!Number.isFinite(story.x)||!Number.isFinite(story.y)||
@@ -481,5 +450,5 @@ function validate(s){
   ids.add(t.id);
  }
 }
-return Object.freeze({STUMP_REST,FELL_YIELD,stump,resprout,fellReason,fell,YOUNG_AGE,MATURE_AGE,PERCH_RETURN,perchEntry,perchSeat,perchOwner,canAssign,fitsPerch,leavePerch,assignPerch,migratePerches,TYPES,ABSORPTION,kind,data,stage,visual,artPoint,coverScale,blossoms,grow,growthStatus,growthGuide,promotedNow,copyForTick,all,active,stored,number,name,unlocked,unlockReason,seedRegion,count,nextId,drafts,restoreDrafts,direction,canopy,inside,trunk,extent,plantingOverlap,spotError,candidates,season,leafiness,protection,effects,absorption,validate});
+return Object.freeze({YOUNG_AGE,MATURE_AGE,PERCH_RETURN,perchEntry,perchSeat,perchOwner,canAssign,fitsPerch,leavePerch,assignPerch,migratePerches,TYPES,ABSORPTION,kind,data,stage,visual,artPoint,coverScale,blossoms,grow,growthStatus,growthGuide,promotedNow,copyForTick,all,active,stored,number,name,unlocked,unlockReason,seedRegion,count,nextId,drafts,restoreDrafts,direction,canopy,inside,trunk,extent,plantingOverlap,spotError,candidates,season,leafiness,protection,effects,absorption,validate});
 });

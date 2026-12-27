@@ -31,9 +31,21 @@
  #editor .ed-tabs button{font-size:12px}
 }
 .fc-pin{position:absolute;pointer-events:none;left:0;top:0;z-index:3;width:0;height:0}
-.fc-pin .object-thumb{position:absolute;left:-31px;bottom:25px;width:62px;height:62px;border-radius:50%;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 14px #49391a22}
+.fc-pin .object-thumb{position:absolute;left:-31px;bottom:var(--pin-gap,25px);width:62px;height:62px;border-radius:50%;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 14px #49391a22}
 .fc-pin:before,.fc-pin:after{position:absolute;content:"";background:#fff9de}
-.fc-pin:before{left:-1px;width:2px;height:26px;bottom:0}
+.fc-pin:before{left:-1px;width:2px;height:calc(var(--pin-gap,25px) + 1px);bottom:0}
 .fc-pin:after{left:-5px;top:-5px;width:10px;height:10px;border:2px solid #65704c;border-radius:50%}
-.fc-pin.below .object-thumb{bottom:auto;top:25px}
+.fc-pin.below .object-thumb{bottom:auto;top:var(--pin-gap,25px)}
 .fc-pin.below:before{bottom:auto;top:0}
+/* The invisible margins keep a 44px touch target around the small paper label. */
+.fc-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:3}
+#world:is(.editing-layout,.playing-moment,.season-framing,.wall-framing,.carrying) .fc-labels{display:none}
+.fc-labels .fc-label{
+ position:absolute;top:0;left:0;pointer-events:auto;height:44px;min-width:44px;width:max-content;
+ padding:0 13px;background:none;color:#465637;font-size:13px;font-weight:600;
+ border:0;white-space:nowrap;box-shadow:none;letter-spacing:-.025em;line-height:44px;
+}
+.fc-label:before,.fc-label:after{position:absolute;content:"";background:#fffdf4f5;z-index:-1}
+.fc-label:before{inset:6px 0;border-radius:17px;border:1px solid #786e4838;box-shadow:0 2px 6px #49371318}
+.fc-label:after{bottom:3px;left:calc(50% + var(--tip) - 5px);width:10px;height:6px;clip-path:polygon(0 0,100% 0,50% 100%)}
+.fc-label.below:after{top:3px;bottom:auto;transform:rotate(180deg)}
