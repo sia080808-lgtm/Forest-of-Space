@@ -6,7 +6,7 @@
 // smaller than the screen is centred.
 const FOREST={x0:-.25,y0:-.25,x1:1.25,y1:1.25};
 class Camera {
- constructor(saved,bounds=FOREST,fitWidth=false){this.width=360;this.height=576;this.vw=360;this.vh=576;this.bottom=0;this.z=1;this.cx=.5;this.cy=.5;this.bounds={...bounds};this.fitWidth=fitWidth;if(saved&&[saved.z,saved.cx,saved.cy].every(Number.isFinite)){this.z=saved.z;this.cx=saved.cx;this.cy=saved.cy;}this.clamp();}
+ constructor(saved,bounds=FOREST,fitWidth=false){this.width=360;this.height=576;this.vw=360;this.vh=576;this.bottom=0;this.z=1;this.cx=.5;this.cy=.5;this.bounds={...bounds};this.fitWidth=fitWidth;this.maxSpan=Infinity;if(saved&&[saved.z,saved.cx,saved.cy].every(Number.isFinite)){this.z=saved.z;this.cx=saved.cx;this.cy=saved.cy;}this.clamp();}
  // zoom 1 = the garden (one unit) covers the screen, as before 0.7.0
  get fit(){return Math.max(this.vw/this.width,this.vh/this.height);}
  get normalZoom(){return 1;}
@@ -18,10 +18,11 @@ class Camera {
  get visibleHeight(){return Math.max(48,this.vh-this.bottom);}
  get tx(){return this.vw/2-this.cx*this.width*this.scale;}
  get ty(){return this.visibleHeight/2-this.cy*this.height*this.scale;}
- // A vertically scrolling map keeps the same minimum scale as more land opens below it.
+ // Limit the width in view without shortening the distances the player can pan.
+ // The path editor fits both axes and needs its complete bounds.
  get zMin(){
   const b=this.bounds,w=(b.x1-b.x0)*this.width,h=(b.y1-b.y0)*this.height;
-  const widthScale=this.vw/w;
+  const widthScale=this.vw/Math.min(w,this.maxSpan*this.width);
   return Math.min(1,(this.fitWidth?widthScale:Math.min(widthScale,this.visibleHeight/h))/this.fit);
  }
  clamp(){const min=this.zMin;this.z=this.overview&&this.fitWidth?min:Math.min(3,Math.max(min,this.z));const b=this.bounds,hx=this.vw/(2*this.width*this.scale),hy=this.visibleHeight/(2*this.height*this.scale);
@@ -38,10 +39,11 @@ class Camera {
   this.clamp();
  }
  setBounds(width,height){if(!(width>0&&height>0))throw Error('Invalid world bounds');this.width=width;this.height=height;this.clamp();}
- setWorld(b,fitWidth=this.fitWidth){
+ setWorld(b,fitWidth=this.fitWidth,maxSpan=Infinity){
   if(!b||![b.x0,b.y0,b.x1,b.y1].every(Number.isFinite)||!(b.x1>b.x0&&b.y1>b.y0))throw Error('Invalid world bounds');
   this.bounds={x0:b.x0,y0:b.y0,x1:b.x1,y1:b.y1};
   this.fitWidth=fitWidth;
+  this.maxSpan=fitWidth&&maxSpan>0?maxSpan:Infinity;
   if(this.overview&&!fitWidth){this.z=0;this.cx=(b.x0+b.x1)/2;this.cy=(b.y0+b.y1)/2;}
   this.clamp();
  }
@@ -63,7 +65,15 @@ class Camera {
  follow(point){this.cx=point.x;this.cy=point.y;this.clamp();}
  // the default view: today's size, centred on the garden
  reset(){this.z=this.normalZoom;this.cx=this.cy=.5;this.clamp();}
- snapshot(){const view=this.overview&&this.previous?this.previous:this;const camera=new Camera({z:view.z,cx:view.cx,cy:view.cy},this.bounds,this.fitWidth);camera.resize(this.vw,this.vh);return {z:camera.z,cx:camera.cx,cy:camera.cy};}
+ snapshot(){
+  const {z,cx,cy}=this.overview&&this.previous?this.previous:this;
+  // Clamp the saved view on the real screen, without any temporary panel.
+  const camera=new Camera();
+  camera.resize(this.vw,this.vh);
+  Object.assign(camera,{z,cx,cy});
+  camera.setWorld(this.bounds,this.fitWidth,this.maxSpan);
+  return {z:camera.z,cx:camera.cx,cy:camera.cy};
+ }
 }
 return Camera;
 });
