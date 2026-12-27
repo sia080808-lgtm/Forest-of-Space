@@ -760,7 +760,7 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  assert.equal(firstMaria.journey.shortFinished,undefined);
  assert.equal(q('#world').hidden,false);
  const firstActivityTitle=q('#guest-activity-title').textContent;
- assert.match(firstActivityTitle,/물가|호숫가/);
+ assert.equal(firstActivityTitle,'호수 서쪽 갈대밭');
  assert.ok(q('#guest-activity-text').textContent.trim());
  assert.ok(!q('#visit-settle'),'the short first visit does not offer settlement');
  advanceGuestUntil(s=>s.recruitment.records.maria?.journey.shortFinished);
@@ -1205,7 +1205,7 @@ assert.equal(win.document.querySelectorAll('[data-planned]').length,0,'no roster
  click('#waiting-guest [data-action="visit"]');
  click('#visit-greet');
  assert.equal(q('#world').hidden,false);
- assert.match(q('#guest-activity-title').textContent,/물가|호숫가/);
+ assert.equal(q('#guest-activity-title').textContent,'호수 서쪽 갈대밭');
  const focus=q('#select-card [data-action="visit-focus"]');
  assert.ok(focus&&!focus.hidden&&!focus.disabled,'the real shore can be framed from the activity card');
  const beforeFocus=JSON.stringify(saved);
@@ -2874,6 +2874,11 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-rain-basin')),null);
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-chime')),null);
  assert.ok(win.document.querySelector(shopCard('bamboo-segment')));
+ assert.equal(win.document.querySelector('#editor [data-action="editor-group"][data-id="shelter"]'),null);
+ click('#editor [data-action="editor-group"][data-id="object"]');
+ assert.ok(win.document.querySelector(shopCard('bamboo-decor-seat-stone')));
+ click('[data-action="editor-mode"][data-id="owned"]');
+ assert.ok(win.document.querySelector('#editor [data-action="editor-group"][data-id="shelter"]'));
  click('[data-action="cancel-layout"]');
  console.log('PASS: live dusk and drinking observations grant and save bamboo décor, and its shop gates update');
 }

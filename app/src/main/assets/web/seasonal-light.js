@@ -22,7 +22,6 @@ function profile(s,cal,phase){
  return {spring,summer,autumn,winter,night,evening,morning,clear,sun,cast,wind,
   time:s.settings.reducedMotion?0:phase,
   length:.19+.21*(1-elevation)+.04*autumn,
-  shade:(.20*spring+.39*summer+.28*autumn+.22*winter)*sun+.085*night*clear,
   warmth:(.14+.08*autumn)*sun+.57*light.warmth};
 }
 // Small feathered watercolor stamps shared across seasons. Colors are a fixed
@@ -154,17 +153,13 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,s
 // per game tick). No capture or copy of the live scene.
 const ambientSheets=new WeakMap();
 // Work in sheet pixels. Leave a transparent rim even with bilinear sampling.
-function edgeFade(g,w,h,soft=false){
+function edgeFade(g,w,h){
  const stop=g.createLinearGradient(0,0,w,h);
  stop.addColorStop(0,'#fff0');stop.addColorStop(.01,'#fff0');
- if(soft){
-  // Ease the blurred sheet into bare paper without a straight inner seam.
-  for(let i=1;i<=12;i++){
-   const t=i/12,at=.01+.25*t,color='rgba(255,255,255,'+t*t*(3-2*t)+')';
-   stop.addColorStop(at,color);stop.addColorStop(1-at,color);
-  }
- }else{
-  stop.addColorStop(.16,'#fff');stop.addColorStop(.84,'#fff');
+ // Ease the blurred sheet into bare paper without a straight inner seam.
+ for(let i=1;i<=12;i++){
+  const t=i/12,at=.01+.25*t,color='rgba(255,255,255,'+t*t*(3-2*t)+')';
+  stop.addColorStop(at,color);stop.addColorStop(1-at,color);
  }
  stop.addColorStop(.99,'#fff0');stop.addColorStop(1,'#fff0');
  return stop;
@@ -174,7 +169,7 @@ function ambient(sc,c,w,h,m){
  if(!slot){
   const image=ForestEffects.canvas(90,144),raw=ForestEffects.canvas(90,144);
   const g=image.getContext('2d'),ink=raw.getContext('2d');
-  slot={image,g,ink,sides:edgeFade(g,180,0),across:edgeFade(g,90,0,true),ends:edgeFade(g,0,144,true)};
+  slot={image,g,ink,across:edgeFade(g,90,0),ends:edgeFade(g,0,144)};
   ambientSheets.set(sc,slot);
  }
  const old=slot.light;
@@ -200,7 +195,6 @@ function ambient(sc,c,w,h,m){
  c.globalAlpha*=.18+.12*m.clear+.10*m.sun;
  c.drawImage(slot.image,-w*.25,-h*.25,w*1.5,h*1.5);
  c.restore();
- return slot;
 }
 function paintAmbient(c,w,h,m){
  const evening=m.evening*m.sun,night=m.night;
@@ -217,20 +211,6 @@ function paintAmbient(c,w,h,m){
  wash(c,'#356f57',w*.52,h*1.02,248,158,.32*m.summer+.12*m.spring,.05);
  wash(c,'#344c77',w*.49,h*1.02,254,166,.66*night+.24*m.winter*m.sun);
  wash(c,'#7c4132',w*.5,h*1.01,245,150,.23*m.autumn);
-}
-// The two off-map crowns share a small reusable strip. Mask their wind and
-// sun projection here, never a rectangle cut from the live ground or lake.
-function canopy(sc,c,w,h,s,cal,m,slot){
- const strip=slot.strip??=ForestEffects.canvas(180,112);
- const g=strip.getContext('2d');
- g.save();g.clearRect(0,0,180,112);
- g.setTransform(120/w,0,0,192/h,30,-34);
- project(sc,g,m,cal,'zelkova',1.03*w,.52*h,355,252,.51,-1,s,m.shade);
- project(sc,g,m,cal,'cherry',-.085*w,.23*h,321,285,.445,1,s,m.shade*.81);
- g.restore();g.save();
- g.globalCompositeOperation='destination-in';g.fillStyle=slot.sides;g.fillRect(0,0,180,112);
- g.restore();
- c.drawImage(strip,-w*.25,h*34/192,w*1.5,h*112/192);
 }
 // Count settled guests, never a reservation or a friend passing the doorway.
 // Animation belongs to the scene, keyed by the placed instance (not its art).
@@ -344,7 +324,7 @@ function ground(sc,c,w,h,s,cal,view,trees){
  m.lite=!!sc.regionalLite;
  frames.set(sc,m);
  c.save();c.globalAlpha*=m.detail;
- const slot=ambient(sc,c,w,h,m);
+ ambient(sc,c,w,h,m);
  if(m.lite){c.restore();return;}
  // Damp earth fades away from the live rim and the moss. Follow preview
  // locations rather than painting another fixed garden onto the paper.
@@ -374,7 +354,6 @@ function ground(sc,c,w,h,s,cal,view,trees){
  const draft=sc.preview&&Forest.objectDrafts(s,sc.preview);
  for(const p of draft?.springs||Forest.Objects.springs(s))damp(p,true);
  for(const p of draft?.patches||s.patches)if(Forest.Objects.kindOf(p.id)==='moss')damp(p,false);
- if(m.shade>=.01&&visible(view,.5,.47,.75,.30))canopy(sc,c,w,h,s,cal,m,slot);
  // Rooted trees use the common pass in drawTreeGround, including in the garden.
  c.restore();
 }
