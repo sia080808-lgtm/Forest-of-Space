@@ -2949,12 +2949,17 @@ function fellTree(s,id){
  return view;
 }
 // 숲의 흔적에서 재료로 거둘 수 있는지는 표시 문구가 아니라 이 판정으로 정한다.
-const SIGN_MATERIAL=id=>BambooGrove.isLog(id)?'bamboo-segment':null;
-const signUsable=(s,id)=>!!SIGN_MATERIAL(id)&&BambooGrove.canGather(s,id)&&FieldCraft.items(s).length<FieldCraft.LIMIT;
+// 마르는 중인 쓰러진 대 → 마른 대 마디, 아직 마른 억새 잎더미 → 마른 풀단. 살아 있는 개체 수는 줄지 않는다.
+const SIGN_SOURCES=[
+ {type:'bamboo-segment',is:(s,id)=>BambooGrove.isLog(id),can:(s,id)=>BambooGrove.canGather(s,id),take:(s,id)=>BambooGrove.gather(s,id)},
+ {type:'dry-grass',is:(s,id)=>Litter.piles(s).some(p=>p.id===id&&p.kind===Litter.SILVER.kind),can:(s,id)=>Litter.canTakeSilver(s,id),take:(s,id)=>Litter.takeSilver(s,id)}
+];
+const signSource=(s,id)=>SIGN_SOURCES.find(q=>q.is(s,id)&&q.can(s,id))??null;
+const signUsable=(s,id)=>FieldCraft.items(s).length<FieldCraft.LIMIT&&!!signSource(s,id);
 function gatherSign(s,id){
  if(!signUsable(s,id))throw Error('지금은 거둘 수 없어요.');
- const p=FieldCraft.add(s,SIGN_MATERIAL(id),null);
- BambooGrove.gather(s,id);
+ const source=signSource(s,id),p=FieldCraft.add(s,source.type,null);
+ source.take(s,id);
  return p;
 }
 function transaction(s,change,write){

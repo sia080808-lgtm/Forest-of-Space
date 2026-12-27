@@ -153,3 +153,16 @@ test('shop data lists only naturals whose region is open and never charges for f
  a.ok(F.naturalShop(forest()).some(p=>p.type==='bamboo-segment'&&p.makes.includes('bamboo-platform')));
  a.ok(C.CRAFTED.has('moss')&&C.CRAFTED.has('meadow-decor-stone-bench')&&!C.CRAFTED.has('meadow-decor-gravel'));
 });
+test('forest signs: a still-dry silvergrass leaf pile yields a grass bundle, keeps one leaf and its look',()=>{
+ const UI=require(web+'/forest-signs'),R=require(web+'/after-rain'),L=F.Litter;
+ const s=forest();
+ const q={x:1.3,y:3.75};
+ s.objects.litter.piles.push({id:'pile:900',kind:L.SILVER.kind,sector:L.sectorOf(q),...q,born:0,O:3,put:3,U:0,S:50,cap:100,W:0,playBoostUntil:0});
+ const pile=s.objects.litter.piles.at(-1);
+ const row=()=>UI.collect(F,s,R).rows.find(r=>r.id===pile.id),look=L.silverStage(pile).ratio,had=pile.O;
+ a.equal(row().usable,true);
+ a.equal(F.gatherSign(s,pile.id).type,'dry-grass');a.equal(pile.O,had-1);a.ok(Math.abs(L.silverStage(pile).ratio-look)<1e-9);
+ while(pile.O>=2)F.gatherSign(s,pile.id);
+ a.ok(pile.O>=1);a.equal(row().usable,false);a.throws(()=>F.gatherSign(s,pile.id),/거둘 수 없어요/);
+ a.equal(C.stock(s,'dry-grass'),2);a.equal(s.objects.ledger.soil,2);
+});

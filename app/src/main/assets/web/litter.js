@@ -486,6 +486,16 @@ function silverFall(s){
 const silverFlights=s=>World.areaOpen(s,'meadow')?state(s)?.silver?.flights??[]:[];
 // 그림 단계: 0 잎더미 · 1 삭아 가는 더미 · 2 거름. ratio 는 들어온 잎 가운데 삭은 몫.
 function silverStage(p){const put=Math.max(p.put??0,p.O),ratio=put>eps?Math.max(0,Math.min(1,(put-p.O)/put)):1;return {ratio,stage:p.O<=eps||ratio>=.8?2:ratio>=.25?1:0};}
+// 숲의 흔적: 아직 마른 억새 잎더미에서 잎 한 장 몫을 거둔다. 더미에 한 장은 남기고, 거둔 만큼 뒤에 생길 거름이 준다.
+// 삭은 정도(ratio)는 그대로 두어 더미의 모습이 건너뛰지 않게 한다.
+function canTakeSilver(s,id){const p=piles(s).find(q=>q.id===id);return !!p&&p.kind===SILVER.kind&&silverStage(p).stage===0&&p.O>=2;}
+function takeSilver(s,id){
+ if(!canTakeSilver(s,id))return false;
+ const p=piles(s).find(q=>q.id===id),o=s.objects;
+ if(p.put!==undefined)p.put=Math.max(p.put,p.O)*(p.O-1)/p.O;
+ p.O-=1;o.ledger.soil=(o.ledger.soil||0)+1;
+ return true;
+}
 function step(s){fall(s);bambooFall(s);silverFall(s);blow(s);decompose(s);tidy(s);}
 // Layout changes may cover a leaf or pile with a stone or the spring: move it to the nearest open spot in its sector.
 function relocate(s){
@@ -574,5 +584,5 @@ function validate(s){
  if(floor(s)>Math.max(LCAP*AREA_MAX,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
  if(compost(s)>ucap(s)+(s.objects.overflow||0)+1e-6)throw Error('부식층 영양이 상한을 넘었어요.');
 }
-return {SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
+return {SILVER,canTakeSilver,takeSilver,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
 });

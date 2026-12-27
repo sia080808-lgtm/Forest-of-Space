@@ -10,13 +10,16 @@ function planted(){
  return {s,id};
 }
 const tree=(s,id)=>T.all(s).find(t=>t.id===id);
-test('only a planted, fully grown tree can be felled; forest-grown trees are protected',()=>{
+test('any fully grown tree can be felled — planted, forest-grown or squirrel-sown — but not a growing one',()=>{
  const {s,id}=planted();
  a.match(F.fellPreview(s,id).reason,/다 자란 나무만/);a.throws(()=>F.fellTree(s,id),/다 자란 나무만/);
- const wild=T.all(s).find(t=>t.growthAge===undefined);
- if(wild)a.match(F.fellPreview(s,wild.id).reason,/숲이 키운 나무/);
- tree(s,id).origin='squirrel';tree(s,id).growthAge=T.MATURE_AGE;
- a.match(F.fellPreview(s,id).reason,/숲이 키운 나무/);
+ const sown=tree(s,id);sown.origin='squirrel';sown.growthAge=T.MATURE_AGE;
+ a.ok(F.fellPreview(s,id).ok);F.fellTree(s,id);a.ok(T.stump(tree(s,id)));a.equal(tree(s,id).origin,'squirrel');F.valid(s);
+ const old=T.active(s).find(t=>t.growthAge===undefined);
+ if(old){
+  a.ok(F.fellPreview(s,old.id).ok,F.fellPreview(s,old.id).reason);
+  F.fellTree(s,old.id);a.ok(T.stump(tree(s,old.id)));F.valid(s);F.valid(F.migrate(F.clone(s)));
+ }
 });
 test('felling shows what changes first, then leaves one stump, drops wood once and removes the shade',()=>{
  const {s,id}=planted();tree(s,id).growthAge=T.MATURE_AGE;
@@ -29,6 +32,7 @@ test('felling shows what changes first, then leaves one stump, drops wood once a
  a.equal(s.sunlight.balance,paid);a.ok(T.stump(tree(s,id)));a.equal(T.effects(s,under).shade,0);
  a.equal(C.stock(s,'log'),1);a.equal(C.stock(s,'twig'),2);a.ok(C.items(s).every(p=>p.stored));
  a.throws(()=>F.fellTree(s,id),/움싹이 돋기를/);a.equal(C.items(s).length,3);
+ a.throws(()=>T.assignPerch(s,id,s.individuals[0].id),/그루터기에서 움싹이/);
  F.valid(s);F.valid(F.migrate(F.clone(s)));
  const row=UI.collect(F,s,R).rows.find(r=>r.id==='stump-'+id);
  a.equal(row.stage,'움싹을 기다리는 중');a.equal(row.usable,false);a.ok(fs.existsSync(path.join(web,row.image)));

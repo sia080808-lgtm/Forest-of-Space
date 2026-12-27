@@ -170,8 +170,8 @@ function copyForTick(from,to){
   GROWTH_LIMITS.set(to.world,{...cached,records:to.world.trees});
  return to;
 }
-// 나무 베기(docs/forest-signs/REGROWTH.md). 직접 심어 다 자란 나무만 벤다. 처음부터 있던 나무(growthAge 없음)와
-// 청설모가 심은 나무는 보호한다. 밑동 기록은 하나뿐이고(felled), 그루터기에서는 다시 벨 것이 없다.
+// 나무 베기(docs/forest-signs/REGROWTH.md). 다 자란 나무면 어느 것이든 벤다(사용자 2026-12-27: "왜 막음? 막지마" —
+// 처음부터 있던 나무와 청설모가 심은 나무도 같다). 밑동 기록은 하나뿐이고(felled), 그루터기에서는 다시 벨 것이 없다.
 const STUMP_REST=2400,FELL_YIELD=Object.freeze({log:1,twig:2});
 const stump=t=>!!t.felled&&t.felled.sprouted===undefined;
 const resprout=t=>!!t.felled&&t.felled.sprouted!==undefined&&stage(t)<2;
@@ -179,7 +179,6 @@ function fellReason(s,id){
  const t=active(s).find(q=>q.id===id);
  if(!t)return '숲에 놓인 나무가 아니에요.';
  if(t.felled)return stump(t)?'그루터기에서 움싹이 돋기를 기다려요.':'다시 다 자란 뒤에 벨 수 있어요.';
- if(t.growthAge===undefined||t.origin)return '숲이 키운 나무는 베지 않아요.';
  if(stage(t)<2)return '다 자란 나무만 벨 수 있어요.';
  return '';
 }
@@ -429,6 +428,7 @@ function assignPerch(s,id,friend){
   if(owner){leavePerch(s,owner);delete owner.perchTree;}
   return;
  }
+ if(stump(t))throw Error('그루터기에서 움싹이 자란 뒤에 자리를 줄 수 있어요.');
  const p=s.individuals.find(p=>p.id===friend);
  if(stage(t)<2)throw Error('성목이 되면 친구가 착생할 수 있어요.');
  if(owner||!p||!canAssign(p,id))throw Error('이 나무에 맞는 자란 친구 중 착생 자리가 없는 친구를 골라주세요.');
@@ -468,7 +468,7 @@ function validate(s){
    throw Error('나무 성장 기록을 확인해 주세요.');
   const validTick=tick=>Number.isSafeInteger(tick)&&tick>0&&tick<=s.worldTick;
   const f=t.felled;
-  if(f!==undefined&&(!f||t.origin!==undefined||t.growthAge===undefined||!Number.isSafeInteger(f.at)||f.at<0||f.at>s.worldTick||
+  if(f!==undefined&&(!f||t.growthAge===undefined||!Number.isSafeInteger(f.at)||f.at<0||f.at>s.worldTick||
    (f.sprouted===undefined?t.growthAge!==0:!Number.isSafeInteger(f.sprouted)||f.sprouted<f.at+STUMP_REST||f.sprouted>s.worldTick)))
    throw Error('그루터기 기록을 확인해 주세요.');
   const story=t.seedHistory;
