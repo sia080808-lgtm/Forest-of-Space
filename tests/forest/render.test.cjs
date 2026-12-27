@@ -73,47 +73,78 @@ test('wall and stair snow stays on the upper stone faces and recedes into smalle
  }
 });
 
-test('the scrolling map keeps its width through unlocks and isolates the creek editor handles',()=>{
+test('unlocking land expands the widest view in stages without shortening panning or hiding path handles',()=>{
  const {scene,s,sandbox}=sceneFixture(),W=F.World,cam=scene.camera;
  const admin=require('../../app/src/main/assets/web/admin.js');
  sandbox.ForestWaterway=require('../../app/src/main/assets/web/waterway.js');
+ const near=(x,y)=>a.ok(Math.abs(x-y)<1e-8,x+' != '+y);
  const sides=()=>[cam.bounds.x0,cam.bounds.x1];
- scene.syncWorld(W.bounds(s));
  const fixed=[W.MAP_SIDES.x0,W.MAP_SIDES.x1];
- // 1.3.233: 이끼의 숲만 열린 숲은 그 폭까지만 본다. 동쪽 호수를 연 뒤에는 폭이 고정된다.
+ cam.resize(378,656);
+ scene.syncWorld();
  a.deepEqual(sides(),[W.MAP_SIDES.x0,W.REGIONS.forest.x1]);
- a.equal(W.bounds(s).x1,W.REGIONS.forest.x1);
-
- admin.run(F,s,'openLake');
- scene.syncWorld(W.bounds(s));
- a.deepEqual(sides(),fixed);
  cam.setOverview(true);
- const scale=cam.scale;
- const assertWidth=()=>{
+ near(cam.span,1.5);
+ const check=width=>{
+  scene.syncWorld();
   a.deepEqual(sides(),fixed);
-  a.equal(cam.scale,scale);
-  a.ok(Math.abs(cam.screen({x:fixed[0],y:0}).x)<1e-9);
-  a.ok(Math.abs(cam.screen({x:fixed[1],y:0}).x-cam.vw)<1e-9);
+  near(cam.span,width);
+  cam.pan(10000,0);
+  near(cam.world(0,0).x,fixed[0]);
+  cam.pan(-10000,0);
+  near(cam.world(cam.vw,0).x,fixed[1]);
  };
- assertWidth();
- admin.run(F,s,'openCreek');
- scene.syncWorld(W.bounds(s));
+ admin.run(F,s,'area','lakeshore',true);
+ check(2);
+ cam.follow({x:W.LAKE.cx,y:W.LAKE.cy});
+ near(cam.cx,W.LAKE.cx);
+ cam.setOverview(false);
+ near(cam.z,1);
+ cam.zoom(0);
+ near(cam.span,2);
+ admin.run(F,s,'area','south',true);
+ check(2);
+ admin.run(F,s,'area','creek',true);
+ scene.syncWorld();
+ near(cam.span,2); // newly available zoom should not move a manually framed shot
+ cam.setOverview(true);
+ check(2.6);
  a.equal(cam.bounds.y1,W.SOUTH_STREAM.end);
- assertWidth();
- admin.run(F,s,'southScrollPreview',true);
- scene.syncWorld(W.bounds(s));
- a.equal(cam.bounds.y1,W.SOUTH_SCROLL_END);
- cam.pan(10000,-10000);
- assertWidth();
- a.ok(cam.cy>W.SOUTH_STREAM.end);
-
  scene.streamPreview={mode:'path'};
- scene.syncWorld(W.bounds(s));
+ scene.syncWorld();
  a.deepEqual(sides(),[W.SOUTH_STREAM.x,W.SOUTH_STREAM.x+W.SOUTH_STREAM.width]);
  a.equal(cam.fitWidth,false);
+ a.ok(cam.span>=W.SOUTH_STREAM.width-1e-8);
  scene.streamPreview.mode=null;
- scene.syncWorld(W.bounds(s));
- assertWidth();
+ check(2.6);
+ admin.run(F,s,'area','meadow',true);
+ check(3.55);
+ a.equal(cam.bounds.y1,W.SOUTH_SCROLL_END);
+ cam.pan(0,-10000);
+ a.ok(cam.cy>W.SOUTH_STREAM.end);
+ admin.run(F,s,'area','lower',true);
+ check(3.55);
+ admin.run(F,s,'area','lower',false);
+ admin.run(F,s,'area','meadow',false);
+ check(2.6);
+ admin.run(F,s,'area','creek',false);
+ check(2);
+ admin.run(F,s,'area','lakeshore',false);
+ scene.syncWorld();
+ near(cam.span,1.5);
+});
+
+test('old full-width lake saves are clamped on first draw while closer framing survives',()=>{
+ for(const z of [.25,1.4]){
+  const {scene,s}=sceneFixture(),cam=scene.camera;
+  F.World.openLake(s);
+  cam.resize(378,656);
+  scene.initialCamera={cx:2.25,cy:.5,z};
+  scene.syncWorld();
+  a.equal(cam.z,z===.25?cam.zMin:z);
+  a.ok(Math.abs(cam.cx-2.25)<1e-9);
+  a.ok(cam.span<=2+1e-9);
+ }
 });
 
 test('the south scroll preview draws independent scenery and reclamps the camera when closed',()=>{

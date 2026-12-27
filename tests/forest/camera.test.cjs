@@ -40,3 +40,20 @@ test('following centers each position above the card at the same zoom and respec
  const corner=c.screen({x:c.bounds.x1,y:c.bounds.y1});
  near(corner.x,c.vw);near(corner.y,c.visibleHeight);
 });
+
+test('pinching, overview, saved framing and wallpaper spans share the visible width limit',()=>{
+ const bounds={x0:-.25,x1:3.3,y0:-.25,y1:1.25};
+ const c=new Camera();
+ c.setWorld(bounds,true,2);
+ for(const [w,h] of [[320,420],[378,656],[412,820]]){
+  c.resize(w,h);c.zoom(.01);near(c.span,2);
+  c.follow({x:2.25,y:.5});
+  const saved=c.snapshot();
+  near(saved.z,c.z);near(saved.cx,c.cx);
+  c.setSpan(3.55);near(c.span,2);
+  c.setSpan(1.25);near(c.span,1.25);
+  c.setOverview(true);near(c.span,2);
+  c.setOverview(false);near(c.span,1.25);
+  c.zoom(20);near(c.z,3);
+ }
+});
