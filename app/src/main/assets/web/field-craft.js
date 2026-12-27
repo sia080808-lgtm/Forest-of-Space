@@ -66,7 +66,7 @@
  // 꾸미기에서 완성품으로 팔지 않고 조합으로만 새로 얻는 품목(기존 보유품·보관함은 그대로).
  const CRAFTED=Object.freeze(new Set(recipes.map(r=>r[3].type??r[0])));
 
- const names={'bamboo-grove':'ForestBambooGrove',litter:'ForestLitter',trees:'ForestTrees',environment:'ForestEnvironment'};
+ const names={'bamboo-grove':'ForestBambooGrove','creek-neighbors':'ForestCreekNeighbors',litter:'ForestLitter',trees:'ForestTrees',environment:'ForestEnvironment'};
  const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[names[n]];
  const bag=s=>s.world?.naturals;
  const state=s=>s.world.naturals??={seq:0,items:[]};
@@ -128,7 +128,9 @@
  const order=ids=>[...ids].sort((a,b)=>+a.slice(4)-+b.slice(4));
  const keyOf=(recipe,ids,treeId)=>recipe+':'+order(ids).join(',')+(treeId?':'+treeId:'');
  const centre=points=>({x:points.reduce((a,p)=>a+p.x,0)/points.length,y:points.reduce((a,p)=>a+p.y,0)/points.length});
- const inRegions=(s,recipe,point)=>!recipe.regions||recipe.regions.includes(W.regionAt(s,point));
+ // 시냇가는 지도 구역이 아니라(그 구간은 남쪽 숲이다) 기존 물가 사물과 같은 둑 거리로 판정한다.
+ const inRegions=(s,recipe,point)=>!recipe.regions||recipe.regions.some(r=>r==='creek'?
+  W.areaOpen(s,'creek')&&dep('creek-neighbors').nearBank(s,point):r===W.regionAt(s,point));
  // 숲이 만든 현장 재료. 거두지 않고 그 자리에서 쓴다: 곁에서 지으면 모자란 재료를 SITE_CREDIT개까지 대신한다.
  // 쓰러진 대와 잎더미는 줄지 않고(거름·죽순도 그대로), 한 자리는 한 번만 쓴다(world.naturals.used).
  function sites(s){
@@ -159,53 +161,47 @@
  }
  // 성목: 수종·출처에 상관없이 다 자란 나무. 서 있는 대나무는 나무가 아니다.
  const matureTrees=s=>{const T=dep('trees');return T.active(s).filter(t=>T.stage(t)===2&&W.areaContains(s,t));};
- // centre 곁에서 조합법을 채운다. 놓인 자연물을 가까운 것부터 쓰고, 모자라면 현장 재료가 대신한다.
- function gather(s,recipe,origin,reach,pool,used,grounds,must){
-  const picked=[],credit=[];
-  for(const [type,count] of Object.entries(recipe.needs)){
-   const near=pool.filter(p=>p.type===type&&!used.has(p.id)&&distance(p,origin)<=reach)
-    .sort((a,b)=>(b.id===must)-(a.id===must)||distance(a,origin)-distance(b,origin)||+a.id.slice(4)-+b.id.slice(4)).slice(0,count);
-   let lack=count-near.length;
-   for(const q of grounds){
-    if(lack<=0)break;
-    if(q.type!==type||distance(q,origin)>reach||credit.includes(q.id))continue;
-    lack-=q.count;credit.push(q.id);
-   }
-   if(lack>0)return null;
-   picked.push(...near);
-  }
-  return picked.length?{picked,credit}:null;
+ // origin 곁에 놓인 자연물을 가까운 것부터 고른다. 모자라도 돌려주고, 채워졌는지·거리·현장 재료는 plan이 정한다
+ // (제안과 확정이 같은 판정을 쓰도록 후보는 모두 plan을 통과한 것만 낸다).
+ function gather(recipe,origin,reach,pool,used,must){
+  const picked=[];
+  for(const [type,count] of Object.entries(recipe.needs))
+   picked.push(...pool.filter(p=>p.type===type&&!used.has(p.id)&&distance(p,origin)<=reach)
+    .sort((a,b)=>(b.id===must)-(a.id===must)||distance(a,origin)-distance(b,origin)||+a.id.slice(4)-+b.id.slice(4)).slice(0,count));
+  return picked;
  }
+ const tryPlan=(s,recipe,ids,treeId)=>{try{return plan(s,recipe,ids,undefined,treeId);}catch{return null;}};
  const acrossStream=(s,list)=>list.length===5&&list.every(p=>W.inStream(s,p))&&
   Math.max(...list.flatMap(a=>list.map(b=>distance(a,b))))>=.06;
  function candidates(s,{only,all=false}={}){
   const pool=items(s),out=[],passed=new Set(bag(s)?.passed??[]);
   if(!pool.length)return out;
-  const grounds=sites(s),trees=matureTrees(s),T=dep('trees');
-  const push=(recipe,ids,spot,extra)=>{
-   const key=keyOf(recipe.id,ids,extra?.treeId);
-   if(all||!passed.has(key))out.push({key,recipe:recipe.id,name:recipe.name,ids:order(ids),spot,...extra});
+  const trees=matureTrees(s),T=dep('trees');
+  const push=(recipe,fit,extra)=>{
+   if(all||!passed.has(fit.key))out.push({key:fit.key,recipe:recipe.id,name:recipe.name,ids:order(fit.ids),spot:fit.spot,
+    ...(fit.sites.length?{sites:fit.sites}:{}),...extra});
   };
   for(const recipe of Object.values(RECIPES)){
    if(recipe.regions&&!recipe.regions.some(r=>W.areaOpen(s,r)))continue;
    if(recipe.tree){
     // 자동 제안은 자연물에 가장 가까운 나무 하나, 직접 열었을 때는 닿는 나무를 모두 보여 고르게 한다.
-    const found=trees.map(tree=>({tree,fit:gather(s,recipe,tree,TREE_REACH,pool,new Set(),[],only)}))
-     .filter(q=>q.fit&&(!only||q.fit.picked.some(p=>p.id===only)))
-     .sort((a,b)=>distance(centre(a.fit.picked),a.tree)-distance(centre(b.fit.picked),b.tree));
-    for(const {tree,fit} of only?found:found.filter((q,i)=>!found.slice(0,i).some(z=>z.fit.picked.some(p=>q.fit.picked.includes(p)))))
-     push(recipe,fit.picked.map(p=>p.id),{x:tree.x,y:tree.y},{treeId:tree.id,treeName:T.name(tree.id)});
+    const found=trees.map(tree=>({tree,fit:tryPlan(s,recipe.id,gather(recipe,tree,TREE_REACH,pool,new Set(),only).map(p=>p.id),tree.id)}))
+     .filter(q=>q.fit&&(!only||q.fit.ids.includes(only)))
+     .sort((a,b)=>distance(centre(a.fit.ids.map(id=>find(s,id))),a.tree)-distance(centre(b.fit.ids.map(id=>find(s,id))),b.tree));
+    for(const {tree,fit} of only?found:found.filter((q,i)=>!found.slice(0,i).some(z=>z.fit.ids.some(id=>q.fit.ids.includes(id)))))
+     push(recipe,fit,{treeId:tree.id,treeName:T.name(tree.id)});
     continue;
    }
+   // 한 묶음이 거절돼도 그 자연물을 쓴 것으로 치지 않으므로, 바로 곁의 되는 묶음은 다른 기준점에서 그대로 잡힌다.
    const used=new Set();
    for(const anchor of pool){
     if(used.has(anchor.id)||!recipe.needs[anchor.type])continue;
-    const fit=gather(s,recipe,anchor,REACH,pool,used,grounds,anchor.id);
-    if(!fit||!fit.picked.includes(anchor)||only&&!fit.picked.some(p=>p.id===only))continue;
-    const spot=centre(fit.picked);
-    if(recipe.id==='stream-crossing'?!acrossStream(s,fit.picked):!inRegions(s,recipe,spot))continue;
-    for(const p of fit.picked)used.add(p.id);
-    push(recipe,fit.picked.map(p=>p.id),spot,fit.credit.length?{sites:fit.credit}:undefined);
+    const picked=gather(recipe,anchor,REACH,pool,used,anchor.id);
+    if(!picked.includes(anchor)||only&&!picked.some(p=>p.id===only))continue;
+    const fit=tryPlan(s,recipe.id,picked.map(p=>p.id));
+    if(!fit)continue;
+    for(const p of picked)used.add(p.id);
+    push(recipe,fit);
    }
   }
   return out;

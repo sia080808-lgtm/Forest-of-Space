@@ -1,6 +1,6 @@
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const web=path.resolve(__dirname,'../../app/src/main/assets/web');
-const F=require(web+'/engine'),A=require(web+'/admin'),C=F.FieldCraft,W=F.World,T=F.Trees;
+const F=require(web+'/engine'),A=require(web+'/admin'),CN=require(web+'/creek-neighbors'),C=F.FieldCraft,W=F.World,T=F.Trees;
 function forest(all=true){
  const s=F.create(0,341);s.started=true;s.environment.tutorialDone=true;s.sunlight.balance=400;
  if(all)for(const id of ['lakeshore','south','creek','meadow','lower'])A.run(F,s,'area',id,true);
@@ -236,4 +236,66 @@ test('a tree whose spot cannot hold a shelter is refused in place: no other tree
  a.equal(view.ok,false);a.ok(view.reason);a.equal(view.treeId,tree.id);
  a.throws(()=>commit(s,n=>F.craft(n,'tree-shelter',ids,null,tree.id)));
  a.equal(JSON.stringify(s),before);
+});
+function creekForest(){
+ const s=F.create(1,341);s.started=true;s.environment.tutorialDone=true;s.sunlight.balance=400;
+ for(const id of ['lakeshore','south','creek','meadow','lower'])A.run(F,s,'area',id,true);
+ return s;
+}
+const CREEK={
+ 'creek-moss-log':[['log',.23337,1.99706],['small-moss',.12687,2.03334],['small-moss',.12687,1.96078]],
+ 'creek-riffle-stone':[['boulder',.2,2.0],['round-stone',.14,2.03],['round-stone',.14,1.97],['round-stone',.26,2.03]],
+ 'creek-bank-seat':[['slab',.2,2.0],['round-stone',.14,2.03],['round-stone',.14,1.97]]
+};
+for(const [id,layout] of Object.entries(CREEK))test(id+': offered on the creek bank, previewed, built once and restored from a save',()=>{
+ const s=creekForest();
+ a.equal(W.regionAt(s,{x:layout[0][1],y:layout[0][2]}),'south');
+ const ids=layout.map(([type,x,y])=>F.buyNatural(s,type,{x,y}).id);
+ const c=C.candidates(s).find(c=>c.recipe===id);
+ a.ok(c,'candidate');a.deepEqual([...c.ids].sort(),[...ids].sort());
+ a.ok(C.options(s,ids[0]).some(o=>o.key===c.key));
+ const view=F.craftPreview(s,c.recipe,c.ids);a.ok(view.ok,view.reason);
+ const next=commit(s,n=>F.craft(n,c.recipe,c.ids));
+ a.equal(CN.kind(view.id),id);a.ok(CN.at(next,view.id));a.equal(C.items(next).length,0);
+ const back=F.migrate(JSON.parse(JSON.stringify(next)));F.valid(back);a.ok(CN.at(back,view.id));
+ a.throws(()=>F.craft(next,c.recipe,c.ids));
+});
+test('creek-only products are refused away from the bank and before the creek opens; the south forest as a whole is not allowed',()=>{
+ const s=creekForest(),far=ground(s,{x:1.5,y:1.5});
+ a.equal(W.regionAt(s,far),'south');a.equal(CN.nearBank(s,far),false);
+ const ids=[['slab',0,0],['round-stone',-.04,.02],['round-stone',.04,.02]].map(([type,dx,dy])=>C.add(s,type,{x:far.x+dx,y:far.y+dy}).id);
+ a.equal(C.candidates(s).some(c=>c.recipe==='creek-bank-seat'),false);
+ a.match(F.craftPreview(s,'creek-bank-seat',ids).reason,/제 지역/);
+ const shut=F.create(1,341);shut.started=true;shut.sunlight.balance=400;
+ for(const id of ['lakeshore','south'])A.run(F,shut,'area',id,true);
+ a.equal(W.areaOpen(shut,'creek'),false);
+ const at=ground(shut,{x:1.5,y:1.5});
+ const more=[['slab',0,0],['round-stone',-.04,.02],['round-stone',.04,.02]].map(([type,dx,dy])=>C.add(shut,type,{x:at.x+dx,y:at.y+dy}).id);
+ a.equal(C.candidates(shut).some(c=>c.recipe.startsWith('creek-')),false);
+ a.equal(F.craftPreview(shut,'creek-bank-seat',more).ok,false);
+});
+test('what is offered can be built: suggestions, options and the build use one distance rule, and a failed bunch does not hide a good one beside it',()=>{
+ const s=F.firstGarden(1,{discovery:true});s.sunlight.balance=100;
+ const xs=[.50,.32,.66,.67,.68],ids=xs.map(x=>C.add(s,'small-moss',{x,y:.4}).id);
+ a.equal(F.craftPreview(s,'moss',ids).ok,false);
+ a.equal(C.candidates(s).some(c=>c.recipe==='moss'),false);
+ for(const id of ids)a.equal(C.options(s,id).some(c=>c.recipe==='moss'),false);
+ const more=[.62,.64].map(x=>C.add(s,'small-moss',{x,y:.41}).id);
+ const found=C.candidates(s).filter(c=>c.recipe==='moss');
+ a.equal(found.length,1);a.ok(more.every(id=>found[0].ids.includes(id)));a.equal(found[0].ids.includes(ids[1]),false);
+ for(const c of [...C.candidates(s),...ids.concat(more).flatMap(id=>C.options(s,id))]){
+  const view=F.craftPreview(s,c.recipe,c.ids,c.treeId?c.spot:undefined,c.treeId);
+  a.ok(view.ok||!/가까이|모자라요|제 지역|섞였어요/.test(view.reason),c.recipe+' '+view.reason);
+ }
+});
+test('with fallen bamboo, the suggestion, preview and confirmation name the same site',()=>{
+ const B=F.BambooGrove,s=forest();B.cycleStep(s,()=>F.bambooFootprints(s));
+ const stem=B.stems(s).find(o=>o.a==='bamboo-single.webp');
+ s.world.bambooCycle.dry=[stem.id];B.fallDryCulm(s,stem.id);
+ const site=C.sites(s)[0],at=ground(s,site),twig=F.buyNatural(s,'twig',at).id;
+ const c=C.candidates(s).find(c=>c.sites);a.ok(c);
+ const view=F.craftPreview(s,c.recipe,c.ids);
+ a.deepEqual(view.sites,c.sites);a.deepEqual(C.plan(s,c.recipe,c.ids).sites,c.sites);
+ a.deepEqual(C.options(s,twig).find(o=>o.key===c.key).sites,c.sites);
+ if(view.ok){const next=commit(s,n=>F.craft(n,c.recipe,c.ids));a.deepEqual(next.world.naturals.used,c.sites);}
 });
