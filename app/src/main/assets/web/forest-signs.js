@@ -40,6 +40,13 @@ function collect(F,s,rain,paintMin){
     icons+(low?'drying':'water')+'.webp',q);
   }
  }
+ // 직접 벤 나무의 밑동. 움싹이 다 자라면 여느 나무로 돌아가 목록에서 빠진다.
+ for(const q of F.Trees.active(s)){
+  const waiting=F.Trees.stump(q);
+  if(!waiting&&!F.Trees.resprout(q))continue;
+  add('stump-'+q.id,F.World.regionAt(s,q)??'forest','wood',F.Trees.name(q.id)+' 그루터기',waiting?'움싹을 기다리는 중':'움싹이 자라는 중',
+   icons+(waiting?'stump':'stump-shoot')+'.webp',q);
+ }
  if(s.weather.kind!=='snow'){
   const wet=s.weather.kind==='rain';
   function pool(id,a,name,p){

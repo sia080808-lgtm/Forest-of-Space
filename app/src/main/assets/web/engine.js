@@ -2926,6 +2926,28 @@ function craft(s,recipeId,ids,point){
  return {id,spot:fit.spot};
 }
 const craftPass=(s,key)=>FieldCraft.pass(s,key);
+// 나무 베기. 미리보기는 숲을 바꾸지 않고 사라질 그늘과 돌아오는 때를 알려 준다. 벌점은 없다.
+function fellPreview(s,id){
+ const t=Trees.active(s).find(q=>q.id===id),name=t?Trees.name(id):'';
+ let reason=Trees.fellReason(s,id);
+ if(!reason&&Rec.sproutsAt(s,id).length)reason='이 나무 밑동에서 새싹이 자라고 있어요. 새싹이 걸어 나온 뒤에 벨 수 있어요.';
+ const count=Object.values(Trees.FELL_YIELD).reduce((a,b)=>a+b,0);
+ if(!reason&&FieldCraft.items(s).length+count>FieldCraft.LIMIT)reason='자연물 보관함에 자리가 모자라요.';
+ if(reason)return {ok:false,id,name,reason};
+ const d=Trees.data(t),cover=Trees.protection(s,t);
+ return {ok:true,id,name,canopy:Trees.canopy(t),cover:{shade:cover.shade,rain:cover.rain,wind:cover.wind,full:{shade:d.shade,rain:d.rain,wind:d.wind}},
+  perch:Trees.perchOwner(s,id)?.id??null,yields:{...Trees.FELL_YIELD},sproutsIn:Trees.STUMP_REST,returnsIn:Trees.STUMP_REST+Trees.MATURE_AGE};
+}
+function fellTree(s,id){
+ const view=fellPreview(s,id);
+ if(!view.ok)throw Error(view.reason);
+ Trees.assignPerch(s,id,null);
+ Trees.fell(s,id);
+ for(const [type,n] of Object.entries(view.yields))for(let i=0;i<n;i++)FieldCraft.add(s,type,null);
+ Friendship.cancel(s);s.layoutRevision++;
+ event(s,'layout',view.name+' · 베어 냈어요. 그루터기에서 움싹이 돋을 거예요.',{viewPoint:{x:view.canopy.x,y:view.canopy.y}});
+ return view;
+}
 // 숲의 흔적에서 재료로 거둘 수 있는지는 표시 문구가 아니라 이 판정으로 정한다.
 const SIGN_MATERIAL=id=>BambooGrove.isLog(id)?'bamboo-segment':null;
 const signUsable=(s,id)=>!!SIGN_MATERIAL(id)&&BambooGrove.canGather(s,id)&&FieldCraft.items(s).length<FieldCraft.LIMIT;
@@ -2958,5 +2980,5 @@ function transaction(s,change,write){
  if(!write(next))throw Error('저장하지 못했어요. 변경은 적용되지 않았어요.');
  return next;
 }
-return {validateBrookSource,shapeBrook,createSpecimen,favorite,sendAway,rareFriend,SouthFerns,MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,firstBridgeDue,inspectMeadowRuin,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,tickClone,personality,event,dist,FieldCraft,Synergy,naturalShop,buyNatural,moveNatural,storeNatural,claimStarterMoss,craftPreview,craft,craftPass,signUsable,gatherSign,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,restoreSpot,validateRestore,objectDrafts};
+return {validateBrookSource,shapeBrook,createSpecimen,favorite,sendAway,rareFriend,SouthFerns,MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,firstBridgeDue,inspectMeadowRuin,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,tickClone,personality,event,dist,FieldCraft,Synergy,naturalShop,buyNatural,moveNatural,storeNatural,claimStarterMoss,craftPreview,craft,craftPass,signUsable,gatherSign,fellPreview,fellTree,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,restoreSpot,validateRestore,objectDrafts};
 });
