@@ -2881,9 +2881,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  // five-minute hold, still thirsty, though it could drink elsewhere. A drink at a spent moss is no longer held.
  const spent=valid&&current.reason==='water'&&current.arrived&&kindOf(current.object)==='moss'&&(patch(s,current.object)?.S||0)<=eps&&n.water;
  if(valid&&!spent&&!emergencyChange&&!danger&&!weatherCall&&!lookForMeal&&!switchToLocalMeal&&s.worldTick-(current.since??s.worldTick)<HOLD){if(['water','nutrition'].includes(current.reason)||current.reason==='energy'&&p.B>=V.band(p).lo-3&&p.nutrition>=lo-3){p.nextObjectChoice=s.worldTick+5;return;}}
- // Keep a booked alternate entrance while walking around a blocked door.
- const approachingRoom=current?.object==='shelter'&&p.shelter?.facilityId&&['moving','entering'].includes(p.shelter.phase);
- if(valid&&(current.object===Ruins.STEPS||approachingRoom)&&current.free&&!danger&&!weatherCall&&!Object.values(n).some(Boolean)){
+ if(valid&&current.object===Ruins.STEPS&&current.free&&!danger&&!weatherCall&&!Object.values(n).some(Boolean)){
   p.nextObjectChoice=s.worldTick+5;return;
  }
  if(valid&&!emergencyChange&&current.reason==='safety'&&danger){p.nextObjectChoice=s.worldTick+5;return;}
@@ -3179,6 +3177,9 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  const candidates=options.filter(o=>!o.fail);
  if(!definitions[0]?.[3])candidates.sort((a,b)=>Number(stocked(b))-Number(stocked(a))||b.score-a.score||a.object.localeCompare(b.object));
  let next=candidates[0];
+ // A different leisure spot should not pull a friend away from a booked door mid-approach.
+ if(valid&&current.free&&next?.free&&!emergencyChange&&current.object==='shelter'&&
+    p.shelter?.facilityId&&['moving','entering'].includes(p.shelter.phase))next=null;
  if(valid&&!spent&&!emergencyChange&&next&&current.reason===next.reason&&!switchToLocalMeal&&!(lookForMeal&&stocked(next))&&
    (s.worldTick-current.since<3||next.score<(current.score??-1e3)+15))next=null;
  if(!next&&valid&&!emergencyChange){p.nextObjectChoice=s.worldTick+5;return;}
