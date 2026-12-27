@@ -6,6 +6,7 @@ Object.assign(icons,{sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v
 icons.catalogSearch='<circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/>';
 icons.bag='<path d="M9 5V4a3 2 0 0 1 6 0v1M4 18l1-8c.4-3.5 3.4-5 7-5s6.6 1.5 7 5l1 8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3Z"/><rect x="8" y="12" width="8" height="6" rx="2"/><path d="M10 9h4"/>';
 icons.catalogDown='<path d="m5 9 7 7 7-7"/>';
+icons.dots='<circle cx="5" cy="12" r="1.65" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.65" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.65" fill="currentColor" stroke="none"/>';
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[k]+'</svg>';
 const native=window.RidleyNative,KEY=F.World.STREAM_PREVIEW?'forest-of-space-stream-preview-v5':'forest-of-space-v1';let inspector=null,inspectionCamera=null,storySession=null,storySpecies='bonbon',visitReaction=null,visitTimer;let hintKey='',hintUntil=0,hintAction=null,state,tab='world',selected=null,patchSelected=null,dex='species',dexRegion=null,kin='friends',editor=false,ready=false,storageFailed=false,foreground=!document.hidden,last=performance.now(),acc=0,lastSave=0,toastTimer,returnPage='world',pendingImport=null,facilityDraft=null;
 function notice(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5500);}
@@ -548,7 +549,25 @@ function deleteMoment(id){
   }}
  ]);
 }
-todayLauncher.insertAdjacentHTML('afterbegin',icon('book'));
+const worldTools=$('world-tools'),worldToolsToggle=$('world-tools-toggle'),worldToolsPanel=$('world-tools-panel');
+function worldToolIcon(id,name){$(id).querySelector('.world-tool-icon').innerHTML=icon(name);}
+function setWorldTools(open){
+ worldToolsPanel.hidden=!open;
+ worldToolsToggle.setAttribute('aria-expanded',String(open));
+ worldToolsToggle.innerHTML=icon(open?'close':'dots');
+}
+function closeWorldTools(restoreFocus=false){
+ if(worldToolsPanel.hidden)return false;
+ setWorldTools(false);
+ if(restoreFocus)worldToolsToggle.focus({preventScroll:true});
+ return true;
+}
+setWorldTools(false);
+worldToolsToggle.onclick=()=>setWorldTools(worldToolsPanel.hidden);
+worldToolsPanel.addEventListener('click',e=>{if(e.target.closest('button:not(:disabled)'))closeWorldTools(e.detail===0);},true);
+worldTools.addEventListener('keydown',e=>{if(e.key==='Escape'&&closeWorldTools(true))e.preventDefault();});
+document.addEventListener('pointerdown',e=>{if(!worldToolsPanel.hidden&&!worldTools.contains(e.target))closeWorldTools();},true);
+worldToolIcon('today-open','book');
 $('today-close').innerHTML=icon('close');
 const forestSigns=ForestSigns.mount({
  panel:todayPanel,world:$('world'),read:()=>ForestSigns.collect(F,state,ForestAfterRain,ForestSurfaces.RAIN_POOL_PAINT_MIN),
@@ -560,7 +579,7 @@ function closeToday(restoreFocus=false){
  if(todayPanel.hidden)return;
  todayPanel.hidden=true;
  todayLauncher.setAttribute('aria-expanded','false');
- if(restoreFocus)todayLauncher.focus({preventScroll:true});
+ if(restoreFocus)worldToolsToggle.focus({preventScroll:true});
 }
 todayPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();if(!forestSigns.back())closeToday(true);}});
 function toggleToday(){
@@ -574,6 +593,8 @@ function updateToday(keepCompleted=true){
  const unread=todayPanel.hidden&&(moments.hasUnread(state)||liveHabitats.list(state).some(row=>row.endedAt===undefined));
  if(todayLauncher.hasAttribute('data-new-moment')!==unread){
   todayLauncher.toggleAttribute('data-new-moment',unread);
+  worldToolsToggle.toggleAttribute('data-new-moment',unread);
+  worldToolsToggle.setAttribute('aria-label',unread?'월드 메뉴, 오늘의 숲 새 장면 있음':'월드 메뉴');
   if(unread)todayLauncher.setAttribute('aria-label','오늘의 숲, 새 장면 있음');
   else todayLauncher.removeAttribute('aria-label');
  }
@@ -711,7 +732,7 @@ function followToday(action,id){
 let overviewIcon;
 const viewButtons=()=>{const o=!!scene.camera.overview;
  if(overviewIcon===o)return;
- overviewIcon=o;$('overview').innerHTML=icon(o?'home':'expand');$('overview').setAttribute('aria-label',o?'기본 화면 배율로':'세로 지도 보기');$('overview').title=o?'기본 배율':'세로 지도 보기';};
+  overviewIcon=o;worldToolIcon('overview',o?'home':'expand');$('overview').querySelector('.world-tool-label').textContent=o?'기본 배율':'지도 보기';$('overview').setAttribute('aria-label',o?'기본 화면 배율로':'세로 지도 보기');$('overview').title=o?'기본 배율':'세로 지도 보기';};
 scene.onCamera=()=>{
  if(forestSigns.locating)forestSigns.pinpoint();
  scene.fieldUI?.pin();
@@ -1262,6 +1283,7 @@ new MutationObserver(ms=>{if(!slides.size)return;const sel=[...slideSel].join(',
 const menuMotion=globalThis.ForestMenuMotion?.(document,()=>state.settings.reducedMotion);
 let bagOrigin=null;
 function switchTab(next){
+ closeWorldTools();
  forestSigns.clear();
  if($('area-friends'))dismissAreaFriends();
  if(next!=='detail'&&next!=='bag')areaReturn=null;
@@ -4251,6 +4273,7 @@ const fieldUI=scene.fieldUI=ForestFieldUI.mount({
  finish:endEditor
 });
 function startEditor(mode='owned',selection=null,firstKit=false){
+ closeWorldTools();
  guestKit=firstKit;
  scene.firstMorning=null;
  if(tab==='visit'&&state.recruitment.visitor?.open&&!commit(s=>F.Recruitment.close(s)))return;
@@ -4290,7 +4313,7 @@ function closeDialog(){
 
 // 1.2.6 (user: "관리자모드에서 검수실 기능 삭제"): the 검수실 (fixture scenes and a motion player) is gone from the app; a friend's skill is now shown
 // from the admin 친구 tab with '스킬 보기' on the real garden.
-viewButtons();$('photo').innerHTML=icon('camera');
+viewButtons();worldToolIcon('photo','camera');
 $('overview').onclick=()=>{carry.cancel();scene.onManualCamera();if(scene.camera.overview){scene.camera.setOverview(false);scene.camera.reset();}else scene.camera.setOverview(true);viewButtons();scene.cameraChanged();scene.saveCamera();};
 /* 0.8.2 사진 (user: "카메라 버튼 … 줌 하거나 줌 아웃 하면 지금 월드 화면 딱 그 구도가 스샷 … 버튼들은 안 찍히는 구조"): only the world
    canvas is saved (buttons, hints and cards are page elements, not part of it); the selection ring is left out of the photo */
@@ -4662,7 +4685,13 @@ async function captureSeason(){
    On Android the pieces go straight into the gallery (동영상/여백의 숲) every second, so a minute of video is never held as one string. */
 const REC_MAX=60;let rec=null;
 function recFormat(){const M=window.MediaRecorder;if(!M||!M.isTypeSupported)return null;for(const t of ['video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'])if(M.isTypeSupported(t)){const mime=t.split(';')[0];return {type:t,mime,ext:mime==='video/mp4'?'mp4':'webm'};}return null;}
-function recButton(){const b=$('record');if(!rec){b.classList.remove('recording');b.innerHTML=icon('video');b.setAttribute('aria-label','월드 영상 찍기');return;}const left=Math.max(0,REC_MAX-Math.floor((performance.now()-rec.start)/1000));b.classList.add('recording');b.innerHTML='<span class="rec-stop"></span><span class="rec-time">'+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+'</span>';b.setAttribute('aria-label','영상 멈추기');}
+function recButton(){
+ const b=$('record');
+ b.hidden=!rec;$('world-tools-record').hidden=!!rec;b.classList.toggle('recording',!!rec);
+ if(!rec)return;
+ const left=Math.max(0,REC_MAX-Math.floor((performance.now()-rec.start)/1000));
+ b.innerHTML='<span class="rec-stop"></span><span class="rec-time">'+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+'</span>';
+}
 /* 1.1.7.1: the data URL's type can itself hold a comma ("video/mp4;codecs=avc1,mp4a.40.2"), so the data is what follows ";base64," */
 function toBase64(blob){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const t=String(r.result),i=t.indexOf(';base64,');i<0?no(Error('no data')):ok(t.slice(i+8));};r.onerror=no;r.readAsDataURL(blob);});}
 function startRecording(){if(rec||!scene.ready||inspector||storySession)return;const f=recFormat(),canvas=$('garden');if(!f||!canvas.captureStream){notice('이 기기에서는 영상을 찍을 수 없어요.');return;}
@@ -4677,7 +4706,9 @@ function startRecording(){if(rec||!scene.ready||inspector||storySession)return;c
  try{mr.start(1000);}catch{rec=null;scene.recording=false;if(toGallery)native.videoEnd(false);notice('영상을 찍지 못했어요.');return;}
  r.timer=setInterval(()=>{recButton();if(performance.now()-r.start>=REC_MAX*1000)stopRecording();},250);recButton();notice('영상을 찍고 있어요 · 다시 누르면 멈춰요 (최대 1분)');}
 function stopRecording(){const r=rec;if(!r)return;rec=null;clearInterval(r.timer);scene.recording=false;recButton();try{if(r.mr.state!=='inactive')r.mr.stop();}catch{if(r.toGallery)native.videoEnd(false);}}
-$('admin-tool').innerHTML=icon('tool');adminButton();recButton();$('record').onclick=()=>rec?stopRecording():startRecording();
+worldToolIcon('admin-tool','tool');worldToolIcon('world-tools-record','video');adminButton();recButton();
+$('world-tools-record').onclick=startRecording;
+$('record').onclick=()=>{stopRecording();worldToolsToggle.focus({preventScroll:true});};
 function exportData(data){if(storySession)return;if(!write(state)){notice('저장 실패로 내보내기를 멈췄어요. 다시 시도해 주세요.');return;}const text=JSON.stringify(data,null,2);if(native)native.exportBackup(text);else{const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='Forest-of-Space-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}}
 function archiveBeforeRestart(s,slot){
  try{
@@ -5620,10 +5651,19 @@ function syncRegionTrail(){
   $('world').append(button);
  }
  button.dataset.id=offer.id;
+ const meadowDays=state.world.creekActivityDays?.length??0;
  const label=offer.id==='lower'&&!offer.ready?offer.name+' 샛길 살펴보기':offer.id==='creek'?'물소리 따라가기':offer.id==='meadow'?
-  offer.ready?'건너편 길 열기':meadowClue===1?'억새 솜털 살펴보기':'건너편의 작은 잎':offer.name+' 길 열기';
- const bridgeLabel='꾸미기 · 징검다리 놓기';
- updateText(button,lightPath?'호숫길 따라가기':offer.bridge?bridgeLabel:offer.ready?label+' · 햇볕 '+offer.price:label);
+  offer.ready?'건너편 길 열기':F.meadowRevisitDue(state)?'시냇가 단서 확인하기':'시냇가 기록 · '+meadowDays+'/2일':offer.name+' 길 열기';
+ const marker=offer.id==='meadow'?(offer.bridge?'bridge':'silvergrass'):'';
+ const text=lightPath?'호숫길 따라가기':offer.bridge?'징검다리 놓기':offer.ready?label+' · 햇볕 '+offer.price:label;
+ if(marker){
+  if(button.dataset.marker!==marker)button.dataset.marker=marker;
+  const accessibleLabel=marker==='silvergrass'?'억새 솜털 · '+text:text;
+  if(button.getAttribute('aria-label')!==accessibleLabel)button.setAttribute('aria-label',accessibleLabel);
+  updateText(button,'');
+ }else{
+  delete button.dataset.marker;button.removeAttribute('aria-label');updateText(button,text);
+ }
  const brook=offer.id==='creek'&&F.World.creekClue(state);
  let point=brook?{x:F.World.brookX(offer.trail.y+.122),y:offer.trail.y+.122}:offer.trail;
  if(offer.id==='meadow'&&F.World.brookMovable(state)){
@@ -5648,7 +5688,7 @@ function openRegionOffer(id){
  if(!offer?.available)return;
  if(offer.bridge){showBridgeShop();return;}
  if(id==='meadow'&&state.firstDay?.trail?.discovery&&F.meadowRevisitDue(state)){
-  focusWorld(offer.trail,1.1);commit(F.revisitMeadowTrail);return;
+  focusWorld(offer.trail,1.1);if(commit(F.revisitMeadowTrail))showBridgeShop();return;
  }
  if(id==='lower'&&!offer.ready){
   if(!commit(F.discoverBambooTrail))return;
@@ -5681,7 +5721,7 @@ function openRegionOffer(id){
   notice(id==='meadow'&&!F.World.streamCrossings(state).length?
    '바람들판이 열렸어요. 징검다리를 놓으면 친구도 건널 수 있어요.':offer.name+' 길이 열렸어요.');
  }}]:[{label:'확인',fn:closeDialog}];
- dialog(offer.name,(offer.waiting||story[id])+(offer.price?'\n\n필요한 햇볕 '+offer.price:'')+(offer.ready&&missing?'\n'+missing:''),buttons);
+ dialog(id==='meadow'&&!offer.ready?'억새 솜털':offer.name,(offer.waiting||story[id])+(offer.price?'\n\n필요한 햇볕 '+offer.price:'')+(offer.ready&&missing?'\n'+missing:''),buttons);
 }
 const shadePreviewTopology=()=>[state.layoutRevision,F.World.iceState(state).stage,F.World.streamClosed(state)].join('|');
 function update(){if(!state)return;fieldUI.update();if(forestSigns.locating)forestSigns.syncLocation();syncRegionTrail();updateSeasonShot();updateFriendActivities();updateWaitingGuest();updateWaitingFriends();updateVisitHistory();syncGuestTarget();updateFirstGuest();
@@ -6259,6 +6299,7 @@ function handle(e){
 let handedOff=false;
 // The in-app title screen pauses the clock without giving the home screen the save.
 function pause(allowHandoff=true){
+ closeWorldTools();
  foreground=false;
  if(handedOff||!state||!ready)return;
  scene.firstMorning=null;scene.silenceDialogue();moments.discard();
@@ -6303,7 +6344,7 @@ function nativeResume(){
  update();enterFromWallpaper();
 }
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
-function back(){if(forestSigns.back())return true;if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if(backAreaFriends())return true;if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();openSettings('wall');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='dex'&&dex==='neighbors'&&dexRegion){
+function back(){if(forestSigns.back())return true;if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if(backAreaFriends())return true;if($('dialog-root').children.length){closeDialog();return true;}if(closeWorldTools(true))return true;if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();openSettings('wall');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='dex'&&dex==='neighbors'&&dexRegion){
  const open=$('page').querySelector('[data-neighbor-tile][aria-expanded=true]');
  if(open)toggleNeighbor(open);else backToRegions();
  return true;

@@ -155,8 +155,8 @@ test('1.3.218 그림판이 그래픽 메모리를 잃으면 페이지를 다시 
 
 test('1.3.218 앱이 앞에 있는 동안 바탕화면의 숲을 내려놓고, 다시 만든 숲은 그린 뒤에 붙인다',()=>{
  const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8');
- a.match(service,/Runnable rest[\s\S]*?if \(appFront && !shown && web != null\) release\(\);/);
- a.match(service,/static void appForeground\(boolean on\)[\s\S]*?if \(on\) s\.ui\.postDelayed\(s\.rest, s\.restAfter\(\)\);\s*else if \(s\.web == null\) s\.choose\(null\);/);
+ a.match(service,/Runnable rest[\s\S]*?if \(\(appFront \|\| gameCoveringWallpaper\) && !shown && web != null\) release\(\);/);
+ a.match(service,/static void appForeground\(boolean on\)[\s\S]*?if \(on\) s\.ui\.postDelayed\(s\.rest, s\.restAfter\(\)\);\s*else s\.choose\(null, true\);/);
  a.match(service,/createVirtualDisplay\("forest-wallpaper", w, h, dpi, hold \? null : holder\.getSurface\(\), 0\);/);
  a.match(service,/catch \(Throwable t\) \{ if \(!hold\) throw t; release\(\); build\(holder, e\.w, e\.h, false\); \}/);   // 붙이지 않고 만들 수 없는 기기에서는 예전처럼
  a.match(service,/ForestWallpaper\.pulse\?ForestWallpaper\.pulse\(\):0/);
@@ -404,7 +404,7 @@ test('렌더러 복구를 세 번 빠르게 시도하고 보이는 동안에는 
  a.match(service,/RETRIES = 3/);
  a.match(service,/Runnable recover[\s\S]*?if \(web != null\) return;[\s\S]*?if \(e\.ready\(\)\) \{ choose\(null\); return; \}/);
  a.match(service,/if \(next == null\) \{\s*ui\.removeCallbacks\(recover\);\s*retries = 0;/);
- a.match(service,/void onDestroy\(\) \{ ui\.removeCallbacks\(recover\)/);
+ a.match(service,/void onDestroy\(\) \{\s*ui\.removeCallbacks\(recover\)/);
  a.match(service,/onSurfaceRedrawNeeded[\s\S]*?web\.postInvalidateOnAnimation\(\)/);
 });
 
@@ -438,10 +438,10 @@ test('1.3.182 앱을 열 때 바탕화면은 더 다가가 그 구도에서 멈�
  w.api.show(false);a.equal(w.api.diving(),false);
  w.api.show(true,false);
  a.ok(Math.abs(cam.span-.6)<1e-9);a.equal(sc.paused,false);a.ok(w.running());
- // 앱이 끝내 뜨지 않으면 몇 초 뒤 스스로 풀린다
+ // 앱이 끝내 뜨지 않으면 곧 스스로 풀린다
  w.api.pinch(1.4);w.api.dive();w.glide(40);w.glide(300);w.glide(200);
  a.equal(sc.paused,true);a.equal(w.due(),0,'아직은 기다린다');
- w.glide(7000);a.equal(w.due(),1);
+ w.glide(600);a.equal(w.due(),1);
  a.equal(w.api.diving(),false);a.ok(Math.abs(cam.span-.6)<1e-9,'원래 구도로');a.equal(sc.paused,false);a.ok(w.running());
  // 가려진 동안이나 준비 전에는 열 구도가 없다
  w.api.show(false);a.equal(w.api.dive(),null);
@@ -490,6 +490,36 @@ test('핀치는 한 프레임에 한 번만 적용하고 홈으로 돌아오면 
  a.ok(w.running());
  a.ok(Math.abs(sc.camera.span-.6)<1e-9);
  a.equal(w.waiting(),0);
+});
+
+test('화면을 다시 켜면 진행 중이던 제스처와 앱 진입을 버리고 설정 구도부터 그린다',()=>{
+ const w=boot('',{view:JSON.stringify({mode:'spot',cx:.5,cy:.5,span:.6})}),sc=w.api.scene;
+ w.api.pinch(1.3);w.glide(33);
+ a.equal(w.api.view().k,1.3);
+ w.api.show(false,false,true);
+ a.ok(Math.abs(sc.camera.span-.6)<1e-9,'화면이 꺼질 때 카메라를 되돌린다');
+ w.api.pinch(1.3);
+ w.api.show(true,false,true);w.glide(33);
+ a.equal(w.api.view().k,1);
+ w.api.dive();w.api.confirmEntry();
+ for(const ms of [33,300,200,700])w.glide(ms);
+ a.equal(w.due(),0,'비쳐 보이는 실제 앱 창에는 준비할 시간을 더 준다');
+ a.equal(sc.paused,true);
+ w.api.show(true,false,true);
+ a.equal(w.api.diving(),false);a.equal(w.waiting(),0);
+ a.equal(sc.paused,false);a.equal(w.api.view().k,1);
+});
+
+test('화면 전원과 처음 배경화면을 지정하고 돌아오는 길은 가시성 콜백에만 의존하지 않는다',()=>{
+ const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8'),main=fs.readFileSync(path.join(java,'MainActivity.java'),'utf8');
+ a.match(service,/screenOn = !Intent\.ACTION_SCREEN_OFF\.equals\(intent\.getAction\(\)\);\s*if \(!screenOn\) MainActivity\.discardEntryView\(\);\s*choose\(null, true\);/);
+ a.match(service,/filter\.addAction\(Intent\.ACTION_USER_PRESENT\);/);
+ a.match(service,/return screenOn && \(!gameCoveringWallpaper \|\| locked\(\)\);/);
+ a.match(service,/currentGesture != gesture \|\| !shown \|\| !screenOn \|\| locked\(\)\) return;/);
+ a.match(service,/showPage\(on, becameVisible \|\| force\)/);
+ a.match(main,/gameCoversWallpaper\(foreground && hasWindowFocus\(\) && !showingWallpaper\)/);
+ a.match(main,/onWindowFocusChanged\(boolean hasFocus\) \{\s*super\.onWindowFocusChanged\(hasFocus\);\s*updateWallpaperCoverage\(\);/);
+ a.match(main,/showingWallpaper = seeThrough;\s*updateWallpaperCoverage\(\);/);
 });
 
 test('다시 불러온 바탕화면은 새 그림을 완성한 뒤 한 번만 연결을 알린다',()=>{

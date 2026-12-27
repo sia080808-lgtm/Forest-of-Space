@@ -154,6 +154,7 @@ public final class MainActivity extends Activity {
     private static long entryAt;
     private static final long ENTRY_FRESH_MS = 5000;
     static synchronized void offerEntryView(String json) { entryView = json; entryAt = android.os.SystemClock.elapsedRealtime(); }
+    static synchronized void discardEntryView() { entryView = null; }
     /** Taken once. It counts while the window is still waiting for it, or for a few seconds after the fingers spread. */
     static synchronized String takeEntryView(boolean waiting) {
         String v = entryView; entryView = null;
@@ -178,10 +179,14 @@ public final class MainActivity extends Activity {
     private final Runnable openPage = new Runnable() { @Override public void run() { if (web != null) web.loadUrl(ORIGIN); } };
     private final Runnable resumePage = new Runnable() { @Override public void run() { if (web != null && loaded && foreground) web.evaluateJavascript("window.RidleyApp && RidleyApp.nativeResume()", null); } };
     private volatile boolean veiled;
+    private boolean showingWallpaper;
     private float insetTop, insetLeft;
     private final Runnable unveilLate = new Runnable() { @Override public void run() { unveil(false); } };
     private final Runnable unveilSoft = new Runnable() { @Override public void run() { unveil(true); } };
     private final Runnable solid = new Runnable() { @Override public void run() { if (!veiled) window(false); } };
+    private void updateWallpaperCoverage() {
+        ForestWallpaperService.gameCoversWallpaper(foreground && hasWindowFocus() && !showingWallpaper);
+    }
     private void window(boolean seeThrough) {
         try {
             android.view.Window w = getWindow();
@@ -191,6 +196,8 @@ public final class MainActivity extends Activity {
             w.setStatusBarColor(seeThrough ? Color.TRANSPARENT : PAPER_COLOR);
             w.setNavigationBarColor(seeThrough ? Color.TRANSPARENT : PAPER_COLOR);
         } catch (Throwable ignored) { }
+        showingWallpaper = seeThrough;
+        updateWallpaperCoverage();
     }
     private void veil() {
         if (veiled || web == null) return;
@@ -199,6 +206,7 @@ public final class MainActivity extends Activity {
         web.animate().cancel();
         web.setAlpha(0f);
         window(true);
+        ForestWallpaperService.confirmGameEntry();
         ui.removeCallbacks(unveilLate);
         ui.postDelayed(unveilLate, loaded ? VEIL_WARM_MS : VEIL_COLD_MS);
     }
@@ -566,6 +574,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause() {
         foreground = false;
+        updateWallpaperCoverage();
         ui.removeCallbacks(resumePage);
         if (loaded) web.evaluateJavascript("RidleyApp.nativePause()", new android.webkit.ValueCallback<String>() { @Override public void onReceiveValue(String value) { if (!foreground && web != null) web.onPause(); } });
         else web.onPause();
@@ -583,11 +592,16 @@ public final class MainActivity extends Activity {
     @Override protected void onStop() { unveil(false); ForestWallpaperService.appForeground(false); ui.removeCallbacks(idleClose); ui.postDelayed(idleClose, IDLE_CLOSE); super.onStop(); }
     @Override protected void onResume() {
         super.onResume(); foreground = true;
+        updateWallpaperCoverage();
         if (web == null) return;
         web.onResume();
         ui.removeCallbacks(resumePage);
         long wait = settleWait();
         if (wait > 0) ui.postDelayed(resumePage, wait); else resumePage.run();
+    }
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        updateWallpaperCoverage();
     }
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); /* No large backup payload in Bundle. */ }
     @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); SAVE_QUEUE.leave(session); if (web != null) { web.removeJavascriptInterface("RidleyNative"); web.destroy(); web = null; } super.onDestroy(); }

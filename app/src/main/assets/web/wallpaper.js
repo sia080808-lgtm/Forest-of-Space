@@ -12,14 +12,14 @@
    - 1초마다 도는 숲 계산은 다른 실(wallpaper-sim.js)에서 돈다. 그리는 쪽은 결과만 받는다. 워커를 쓸 수 없으면 예전처럼 여기서 돈다.
    1.3.182 (user: "줌인 모션하면 어떠한 중간 이미지 같은 거 없어, 끊김 없이 게임내 딱 그 화면으로 … 좀 더 확대된 게임화면으로"):
    - 앱을 열 때(dive) 숲으로 조금 더 다가가 그 구도에서 멈춰 선다. 앱은 이 화면을 비쳐 보이며 같은 구도를 맞춘 뒤 드러나고,
-     거기서 더 다가간다. 멈춰 선 동안은 그리지도 계산하지도 않는다(앱이 뜨는 데 힘을 다 쓰게). 앱이 끝내 뜨지 않으면 몇 초 뒤 풀린다. */
+     거기서 더 다가간다. 멈춰 선 동안은 그리지도 계산하지도 않는다. 앱의 창이 실제로 올라오면 준비할 시간을 더 주고, 그 외에는 곧 풀린다. */
 (function(){
 'use strict';
 const F=globalThis.Forest,native=globalThis.RidleyNative;
 const FRAME_MS=33,SAVER_MS=66,LIGHT=1.5,SHARP=2,TICK_MS=250,KEY='forest-of-space-v1',VIEW_KEY='forest-wallpaper-view';
 const REST_MS=20000;   // 한 구도에 적어도 20초 머문다. 옮길 때는 거리에 따라 5~20초에 걸쳐 천천히 간다
 const PINCH_MAX=1.35,DRIFT=.12,TAP_SECONDS=2.6,TAP_REACH=150;
-const DIVE=1.6,DIVE_MS=260,DIVE_STILL_MS=150,DIVE_HOLD_MS=7000;   // 앱을 열 때 다가가는 정도와 걸음, 멈춰 서서 기다리는 한도
+const DIVE=1.6,DIVE_MS=260,DIVE_STILL_MS=150,DIVE_HOLD_MS=1100,ENTRY_HOLD_MS=7000;
 const canvas=document.getElementById('garden');
 let state=null,stamp='',visible=true,last=0,acc=0,timer=null,held=false,glide=null,restUntil=0;
 let cfg={mode:'auto'},center=null,pinchK=1,drift=0,driftOrigin=null,tapped=null,cameraFrame=null,ranAt=0;
@@ -343,6 +343,7 @@ function show(on,saver,returning=false,waitForFrame=false){
   if(scene.ready){aim(true);apply();}
   if(cameraFrame===null)cameraFrame=requestAnimationFrame(run);
  }else{
+  apply(false);
   if(retry!==null){clearTimeout(retry);retry=null;}
   loadTries=0;
  }
@@ -360,7 +361,7 @@ function restSpan(){
 const reach=most=>Math.max(1,Math.min(most,restSpan()*3));
 // 두 손가락을 벌리는 동안 숲으로 살짝 다가간다. 손을 떼면 원래 구도로 돌아온다.
 function pinch(k){
- if(!Number.isFinite(k)||!center||dive)return;
+ if(!Number.isFinite(k)||!visible||!center||dive)return;
  held=true;pendingPinch=k;
 }
 function applyPinch(){
@@ -390,6 +391,10 @@ function frameAt(k){
  return out;
 }
 function release(){if(!dive)return;clearTimeout(dive.timer);dive=null;show(visible,saving);}
+function confirmEntry(){
+ if(!dive)return;
+ clearTimeout(dive.timer);dive.timer=setTimeout(release,ENTRY_HOLD_MS);
+}
 function diveIn(){
  if(dive)return dive.view;
  if(!scene.ready||!center||!visible||!state)return null;
@@ -424,6 +429,6 @@ scene.extraLook=(p,pos)=>{
  if(d>TAP_REACH||d<8)return null;
  return {kind:'tap',side:Math.sign(tapped.point.x-pos.x)||1,amount:.5*Math.min(1,age/.3)*Math.min(1,(TAP_SECONDS-age)/.6)};
 };
-globalThis.ForestWallpaper={show,pulse,pinch,pinchEnd,view,dive:diveIn,diving:()=>!!dive,drift:driftTo,tap,aim,reload,scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
+globalThis.ForestWallpaper={show,pulse,pinch,pinchEnd,view,dive:diveIn,confirmEntry,diving:()=>!!dive,drift:driftTo,tap,aim,reload,scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
 load(true);cfg=readView();quality();startSim();loadScene();
 })();

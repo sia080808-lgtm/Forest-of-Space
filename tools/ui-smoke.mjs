@@ -37,9 +37,39 @@ for(const {src} of win.document.createRange().createContextualFragment(fs.readFi
 await new Promise(r=>setTimeout(r,50));
 const {scene,carry,getState}=win.__qa;
 assert.ok(win.RidleyApp,'boot');assert.equal(win.document.getElementById('world').hidden,false);
-const click=sel=>{const b=win.document.querySelector(sel);assert.ok(b,sel);b.click();};
+const click=sel=>{
+ const b=win.document.querySelector(sel),worldTools=win.document.getElementById('world-tools-panel');
+ assert.ok(b,sel);
+ if(worldTools.hidden&&worldTools.contains(b))win.document.getElementById('world-tools-toggle').click();
+ b.click();
+};
 // 1.2.1: the title screen shows on every launch, even for a started forest, and '숲에 들어가기' closes it
 assert.equal(win.document.getElementById('welcome').hidden,false,'title screen on launch');click('#enter');assert.equal(win.document.getElementById('welcome').hidden,true);
+{
+ const doc=win.document,toggle=doc.getElementById('world-tools-toggle'),toolsPanel=doc.getElementById('world-tools-panel');
+ assert.equal(toolsPanel.hidden,true);
+ assert.equal(toggle.getAttribute('aria-expanded'),'false');
+ toggle.click();
+ assert.equal(toolsPanel.hidden,false);
+ doc.getElementById('garden').dispatchEvent(new win.Event('pointerdown',{bubbles:true}));
+ assert.equal(toolsPanel.hidden,true);
+ toggle.click();assert.equal(win.RidleyApp.back(),true);
+ assert.equal(toolsPanel.hidden,true);assert.equal(doc.activeElement,toggle);
+ click('#today-open');
+ assert.equal(toolsPanel.hidden,true);assert.equal(doc.getElementById('today-panel').hidden,false);
+ assert.equal(win.RidleyApp.back(),true);
+ const record=doc.getElementById('record'),garden=doc.getElementById('garden');
+ const recorder=win.MediaRecorder,capture=garden.captureStream;
+ win.MediaRecorder=class {static isTypeSupported(){return true;} start(){this.state='recording';} stop(){this.state='inactive';}};
+ garden.captureStream=()=>({addTrack(){}});
+ assert.equal(record.hidden,true);
+ click('#world-tools-record');
+ assert.equal(toolsPanel.hidden,true);assert.equal(record.hidden,false);
+ assert.ok(record.classList.contains('recording'));
+ click('#record');assert.equal(record.hidden,true);
+ assert.equal(doc.getElementById('world-tools-record').hidden,false);
+ win.MediaRecorder=recorder;garden.captureStream=capture;
+}
 {
  const s=getState(),initial=F.clone(s),doc=win.document,q=sel=>doc.querySelector(sel),cam=scene.camera,old=cam.snapshot();
  F.World.openLake(s);scene.syncWorld(F.World.bounds(s));
@@ -1979,7 +2009,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('#today-open');
  assert.equal(doc.getElementById('select-card').hidden,true);
  assert.equal(win.RidleyApp.back(),true);
- assert.equal(doc.activeElement,open);
+ assert.equal(doc.activeElement,doc.getElementById('world-tools-toggle'));
  click('#today-open');
  const destination=[...panel.querySelectorAll('[data-action="today-story"]')].find(b=>b.textContent.includes('반딧불이'));
  destination.click();
@@ -2560,8 +2590,10 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const doc=win.document;
  const openDex=id=>{click('[data-tab="dex"]');click('[data-dex="neighbors"]');if(id)click('[data-dex-region="'+id+'"]');};
  // 1.3.101: '작은 이웃'은 동물만 모으고, 관찰 기록은 그 카드 안에 들어간다(따로 모은 수첩은 없다).
+ openDex(null);
+ assert.equal(doc.querySelector('[data-dex-region="north"]'),null,'남쪽 숲과 시냇가를 열어도 북쪽 숲길은 잠겨 있어요.');
  let guided=0;
- for(const region of ['forest','lakeshore','south','north','creek']){
+ for(const region of ['forest','lakeshore','south','creek']){
   openDex(region);
   assert.equal(doc.getElementById('observation-journal-'+region),null,region+' 수첩은 카드 안으로 들어갔다');
   guided+=doc.querySelectorAll('[data-observation-guide]').length;
