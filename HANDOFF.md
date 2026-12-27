@@ -1,3 +1,11 @@
+# 2026-12-27 · Codex · 나무 없는 자리에 생긴 나무 그림자 수정
+
+- PR #485의 `codex/tutorial-sunlight-copy`에 추가. 기준 `232779ac3e2d326c698f98fb282cd5077f084e67`, 수정 커밋 `44a78f56e2ff11dd96be5d8061640b457dcb8e87`.
+- `seasonal-light.js`에서 실제 나무 없이 이끼숲 가장자리 두 곳에 고정 투영하던 나무 그림자를 제거했다. 계절 조명과 배치된 나무 및 뿌리의 그림자는 기존 렌더링 경로를 사용한다.
+- `node --test tests/forest/seasonal-light.test.cjs tests/forest/render.test.cjs` 105건 통과. 나무가 없는 장면의 회귀 검사가 수정 전 실패하고 수정 후 통과했으며, 수종·성장 단계·방향별 실제 나무 그림자 검사를 통과했다.
+- Chromium 360×780의 일반 월드에서 나무가 없는 같은 여름 1일째 맑은 낮 저장을 전후 비교했다. 가상 그림자 레이어가 그려지던 호출은 수정 후 0회였다. 같은 렌더 입력의 바닥 레이어에서 프레임당 drawImage 8→5회, transform 2→0회, clearRect 1→0회. 180×112 버퍼를 제거했고 시뮬레이션 코드는 건드리지 않았다.
+- Android 실기기 확인, main 병합, APK 배포는 남았다.
+
 # 2026-12-27 · Codex · 마리아 첫 만남 카드 문구
 
 - PR #485의 `codex/tutorial-sunlight-copy`에 추가. 기준 커밋 `a13cd1812b493e9e2a741c41d1eb73cca5733764`, 수정 커밋 `900c3d1fe50a28047f29e036faf079516d3dba8f`.
