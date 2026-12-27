@@ -2994,6 +2994,7 @@ const SHOP_BENEFITS={
  shelter:'비와 바람을 피하고 기운을 회복해요.'
 };
 const CATALOG_GROUPS=[['all','전체'],['natural','자연물'],['ground','길·바닥'],['plant','식물'],['shelter','쉼터'],['object','소품']];
+const SHOP_GROUPS=CATALOG_GROUPS.filter(([id])=>id!=='shelter');
 const EDIT_ART=['moss','shade','crevice','shelter','rock','spring','litter',null,'rock-shelter','zelkova','willow','cherry'];
 const editGroup=id=>F.BambooDecor.spec(id)?'bamboo':F.Trees.kind(id)||Object.hasOwn(F.Trees.TYPES,id)?'tree':
  id==='reed'||id==='bamboo-fern'||F.World.BambooFerns.is(id)||id==='silvergrass'||id.startsWith('silvergrass-')||F.World.Reeds.is(id)||ForestCreekNeighbors.isPlant(id)?'plant':
@@ -3203,8 +3204,8 @@ function drawStorage(){
 function storageKey(){
  return state.layoutRevision+':'+F.BambooDecor.records(state).length+':'+F.FieldCraft.items(state).filter(p=>p.stored).length;
 }
-function editorGroupButtons(category){
- return '<div class="ed-tabs" aria-label="꾸미기 종류">'+CATALOG_GROUPS.map(([id,label])=>
+function editorGroupButtons(category,groups=CATALOG_GROUPS){
+ return '<div class="ed-tabs" aria-label="꾸미기 종류">'+groups.map(([id,label])=>
   '<button data-action="editor-group" data-id="'+id+'" aria-pressed="'+(id===category)+'">'+label+'</button>').join('')+'</div>';
 }
 function streamCrossingCount(){
@@ -3299,8 +3300,12 @@ function renderShop(){
  const bridge=F.firstBridgeDue(state);
  const rank=p=>bridge&&p.type==='slab'?-5:p.natural?fieldUI.sale(p.type)?-4:p.type==='boulder'&&tutorialPiece()==='crevice'?-3:-2:SHOP_FIRST.includes(p.type)?SHOP_FIRST.indexOf(p.type):SHOP_FIRST.length;
  const cards=shopProducts().sort((a,b)=>(shopCategory==='all'||bridge?rank(a)-rank(b):0)||shopPrice(a)-shopPrice(b));
- const matches=cards.filter(p=>(shopCategory==='all'||shopCategory===catalogGroup(p.type))&&matchesEditorQuery(p.name)&&
-  (editorRegion==='all'||specialtyRegions(p.type).includes(editorRegion)));
+ const matches=cards.filter(p=>{
+  const group=catalogGroup(p.type);
+  const shopGroup=group==='shelter'?'object':group;
+  return (shopCategory==='all'||shopCategory===shopGroup)&&matchesEditorQuery(p.name)&&
+   (editorRegion==='all'||specialtyRegions(p.type).includes(editorRegion));
+ });
  // Keep the normal shop order within each group. Locked items remain searchable.
  const products=matches.map(p=>({p,reason:shopAvailability(p)}));
  const available=products.filter(row=>!row.reason),locked=products.filter(row=>row.reason);
@@ -3308,7 +3313,7 @@ function renderShop(){
  const count=filter?'바로 놓을 수 있는 '+available.length+'종':'장식 '+products.length+'종';
  const toggle=available.length&&locked.length?'<button class="text-button" data-action="shop-filter">'+
   (filter?'전체 '+products.length+'종 보기':'배치 가능 '+available.length+'종')+' 〉</button>':'';
- ed.innerHTML=editorHeader()+'<div class="ed-body">'+editorBrowseControls()+editorGroupButtons(shopCategory)
+ ed.innerHTML=editorHeader()+'<div class="ed-body">'+editorBrowseControls()+editorGroupButtons(shopCategory,SHOP_GROUPS)
   +(typeof guestKitLink==='function'?guestKitLink():'')
   +'<div class="ed-result-count shop-count"><strong>'+count+'</strong>'+toggle+'</div>'
   +'<div class="ed-catalog shop-grid" aria-label="햇볕으로 놓을 수 있는 사물">'+available.concat(locked).map(({p,reason})=>{
