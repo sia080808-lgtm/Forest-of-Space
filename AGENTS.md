@@ -1,4 +1,4 @@
-> **아이템 제작 공통 규칙** · 꾸미기 아이템을 만들거나 개편할 때 [현장 조합 70% · DIY 30%](docs/ITEM_CRAFTING.md)를 적용하고 [지역별 조합 분류표](docs/ITEM_CRAFTING_CATALOG.md)를 확인한다.
+> **아이템 제작 공통 규칙** · 꾸미기 아이템을 만들거나 개편할 때 [현장 조합과 완성 확인](docs/ITEM_CRAFTING.md)을 적용하고 [지역별 조합 분류표](docs/ITEM_CRAFTING_CATALOG.md)를 확인한다.
 
 > **캐릭터 작업 필수** · 식물 친구를 새로 만들거나 기존 친구의 그림·모션을 바꿀 때는 별도 요청 없이 [캐릭터 모색 유전 공통 규칙](docs/CHARACTER_HEREDITY.md)을 적용한다. 개체별 유전과 잎별 발현을 실제 월드에서 확인해야 완료된다.
 

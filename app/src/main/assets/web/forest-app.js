@@ -550,13 +550,19 @@ function deleteMoment(id){
 }
 todayLauncher.insertAdjacentHTML('afterbegin',icon('book'));
 $('today-close').innerHTML=icon('close');
+const forestSigns=ForestSigns.mount({
+ panel:todayPanel,world:$('world'),read:()=>ForestSigns.collect(F,state,ForestAfterRain,ForestSurfaces.RAIN_POOL_PAINT_MIN),
+ locate:point=>focusWorld(point,1.25),position:point=>scene.camera.screen(point),
+ open:toggleToday,reduced:()=>state.settings.reducedMotion
+});
 function closeToday(restoreFocus=false){
+ if(forestSigns.locating||forestSigns.active)forestSigns.reset();
  if(todayPanel.hidden)return;
  todayPanel.hidden=true;
  todayLauncher.setAttribute('aria-expanded','false');
  if(restoreFocus)todayLauncher.focus({preventScroll:true});
 }
-todayPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeToday(true);}});
+todayPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();if(!forestSigns.back())closeToday(true);}});
 function toggleToday(){
  if(!todayPanel.hidden){closeToday(true);return;}
  if(tab!=='world'||editor||carry.session||inspector||adminOpen||seasonShot||wallFrame)return;
@@ -572,6 +578,7 @@ function updateToday(keepCompleted=true){
   else todayLauncher.removeAttribute('aria-label');
  }
  if(todayPanel.hidden)return;
+ forestSigns.refresh();
  if(!moments.markRead(state))notice('새 장면의 읽음 상태를 저장하지 못했어요.');
  const clips=moments.list(state);
  const {now,history,wallpaper,growth,habitats}=ForestToday.collect(state,moments.hiddenEvents(state)),live=$('today-live');
@@ -706,11 +713,12 @@ const viewButtons=()=>{const o=!!scene.camera.overview;
  if(overviewIcon===o)return;
  overviewIcon=o;$('overview').innerHTML=icon(o?'home':'expand');$('overview').setAttribute('aria-label',o?'기본 화면 배율로':'세로 지도 보기');$('overview').title=o?'기본 배율':'세로 지도 보기';};
 scene.onCamera=()=>{
+ if(forestSigns.locating)forestSigns.pinpoint();
  if(scene.brookDraft)syncBrookPoints();
  viewButtons();syncRegionTrail();
  if(editor&&editorMode==='owned'&&!ownedDetail)queueCatalogView();
 };
-scene.onManualCamera=()=>{scene.firstMorning=null;regionReveal=null;closeOverlap();if(scene.followFrame)releaseFriendFocus();};
+scene.onManualCamera=()=>{forestSigns.clear();scene.firstMorning=null;regionReveal=null;closeOverlap();if(scene.followFrame)releaseFriendFocus();};
 const carry=new ForestCarry($('world'),scene,()=>state,commit,notice);
 const overlapPicker=$('overlap-picker'),overlapOptions=$('overlap-options');
 function closeOverlap(restoreFocus=false){
@@ -1249,6 +1257,7 @@ new MutationObserver(ms=>{if(!slides.size)return;const sel=[...slideSel].join(',
 const menuMotion=globalThis.ForestMenuMotion?.(document,()=>state.settings.reducedMotion);
 let bagOrigin=null;
 function switchTab(next){
+ forestSigns.clear();
  if($('area-friends'))dismissAreaFriends();
  if(next!=='detail'&&next!=='bag')areaReturn=null;
  if(next==='bag'&&tab==='detail')bagOrigin={id:selected,scroll:$('page').scrollTop};
@@ -5605,7 +5614,7 @@ function openRegionOffer(id){
  dialog(offer.name,(offer.waiting||story[id])+(offer.price?'\n\n필요한 햇볕 '+offer.price:'')+(offer.ready&&missing?'\n'+missing:''),buttons);
 }
 const shadePreviewTopology=()=>[state.layoutRevision,F.World.iceState(state).stage,F.World.streamClosed(state)].join('|');
-function update(){if(!state)return;syncRegionTrail();updateSeasonShot();updateFriendActivities();updateWaitingGuest();updateWaitingFriends();updateVisitHistory();syncGuestTarget();updateFirstGuest();
+function update(){if(!state)return;if(forestSigns.locating)forestSigns.syncLocation();syncRegionTrail();updateSeasonShot();updateFriendActivities();updateWaitingGuest();updateWaitingFriends();updateVisitHistory();syncGuestTarget();updateFirstGuest();
  if(tab==='settings'&&settingsSection==='climate')syncSettingsClimate();
  if(adminOpen&&adminTab==='weather')syncAdminWeather();
  if(tab==='dex'&&dex==='neighbors')updateNeighborSightings();
@@ -6222,7 +6231,7 @@ function nativeResume(){
  update();enterFromWallpaper();
 }
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
-function back(){if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if(backAreaFriends())return true;if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();openSettings('wall');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='dex'&&dex==='neighbors'&&dexRegion){
+function back(){if(forestSigns.back())return true;if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if(backAreaFriends())return true;if($('dialog-root').children.length){closeDialog();return true;}if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();openSettings('wall');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='dex'&&dex==='neighbors'&&dexRegion){
  const open=$('page').querySelector('[data-neighbor-tile][aria-expanded=true]');
  if(open)toggleNeighbor(open);else backToRegions();
  return true;

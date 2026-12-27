@@ -1,3 +1,10 @@
+# FOREST-SIGNS-UI · 2026-12-27 · Codex → Claude
+
+- sia080808-lgtm/Forest-of-Space · codex/forest-signs-ui · 기준 main 1f13cecc25106c1974b830d9aae5095f95d68c57
+- [Claude 시스템 인계 및 그림 경로](docs/forest-signs/README.md)를 먼저 확인한다. **현장 조합으로 통일**하며 이전 70/30 안은 사용하지 않는다.
+- 오늘의 숲에 숲의 흔적 탭과 지역별 수량, 상태, 찾기와 목록 복귀를 연결했다. 수묵담채 15종 중 목록용 3종을 연결했고 나머지 12종은 제안 원화다. 지역 썸네일은 6종이다. 월드 시뮬레이션, 세이브와 보상에는 새 규칙을 넣지 않았다.
+- 관련 테스트 115건 통과, 웹 게임과 반응형 시안 점검 완료. Android 실기기와 새 원화 12종의 일반 월드 배치 검수는 남았다. 다음 작업은 Claude의 현장 조합 및 재생 상태 구현이다. 이번 작업은 머지와 배포를 포함하지 않는다.
+
 # FOREST-ITEM-CRAFTING · 2026-12-27 15:35 KST · Codex
 
 - 요청 범위는 전 지역 공통 제작 기준과 억새숲·대숲 준비 상태 확인이다. 저장소 `sia080808-lgtm/Forest-of-Space`, 브랜치 `codex/item-crafting-rules`, 기준 main `c8376a034b28b1c32b2f9cbd7a858675193a17df`, [규칙 커밋](https://github.com/sia080808-lgtm/Forest-of-Space/commit/16619f7ee718e512d8379fb4b336f3ada92e3e55).
