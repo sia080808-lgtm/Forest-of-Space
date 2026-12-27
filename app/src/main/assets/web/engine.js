@@ -48,7 +48,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.244', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.245', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -213,6 +213,8 @@ function discoverCreek(s,{admin=false}={}){
  Obj.relayout(s);
  const log=CreekNeighbors.sites(s)[0];
  event(s,'world','물소리를 따라 시냇가를 발견했어요.',{region:'creek',viewPoint:log?{x:log.x,y:log.y}:World.CREEK_TRAIL});
+ if(!admin&&firstBridgeDue(s))
+  event(s,'world','시냇가에 억새 솜털이 날아왔어요. 징검다리를 놓아 보세요.',{guide:'bridge',region:'creek',viewPoint:bridgeTrail(s)});
 }
 const REGION_UNLOCKS=Object.freeze({
  lakeshore:{name:'동쪽 호수',price:40,trail:{x:1.15,y:World.LAKE.cy},entry:{x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy}},
@@ -241,6 +243,11 @@ function bambooClue(s,d){
  if(s.worldTick<(d.meadowAt??0)+300)return '대나무 잎이 바람에 흔들려요. 조금 더 들판에서 놀아 보세요.';
  return '';
 }
+// Keep the marker on the bank visible at the end of the brook reveal.
+function bridgeTrail(s){
+ const mouth=World.brookMouth(s);
+ return {x:mouth.x+(mouth.x<.2 ? .14 : -.14),y:mouth.y+mouth.r+.055};
+}
 function regionUnlock(s,id){
  if(!Object.hasOwn(REGION_UNLOCKS,id))return null;
  // The bridge purchase opens the meadow in the same save transaction.
@@ -265,14 +272,15 @@ function regionUnlock(s,id){
   waiting=creekWait(s);
   return {...area,id,owned,available,waiting,ready:!waiting,trail:World.WET_STONE};
  }
- if(id==='meadow'){
+ // Only legacy gardens that buy the region use the old visit counter.
+ if(id==='meadow'&&!manual){
   if(days.length<2)waiting='친구가 시냇가 물가에서 쉬거나 둘러본 날을 이틀 기록해요. 현재 '+days.length+'/2일. 친구를 마른 물가에 내려놓아 보세요.';
   else if(s.world.meadowRevisitDay===undefined)waiting=meadowRevisitDue(s)?'시냇가의 단서를 확인하거나, 물 위에 모은 판돌로 징검다리를 만들어 보세요.':'시냇가 기록이 2/2일이에요. 게임 속 다른 날에 물가를 다시 찾아오면 징검다리를 만들 수 있어요.';
  }
  if(manual&&!waiting&&!World.streamCrossings(s).length){
   const stored=World.storedStreamCrossings(s)[0];
-  const help=stored?'보관한 징검다리를 시냇물에 다시 놓아 주세요.':'시냇물에 징검다리를 놓아 주세요. 다리값은 햇볕 '+Sunlight.prices['stream-crossing']+'이에요.';
-  return {...area,id,owned,available,ready:false,bridge:stored?.id??'new',waiting:help+(waiting?' '+waiting:'')};
+  const help=stored?'보관한 징검다리를 시냇물에 다시 놓아 주세요.':'시냇물 위에 판돌 다섯 장을 놓아 징검다리를 만들어 보세요.';
+  return {...area,id,owned,available,ready:false,bridge:stored?.id??'new',waiting:help,trail:bridgeTrail(s)};
  }
  if(id==='lower'&&s.firstDay?.trail?.discovery&&!s.world.bambooTrailFound){
   const clue=bambooClue(s,s.firstDay.trail.discovery);
@@ -293,6 +301,7 @@ function nextRegionUnlock(s){
  return id?regionUnlock(s,id):null;
 }
 function meadowRevisitDue(s){
+ if(s.firstDay?.trail?.discovery)return false;
  const secondDay=s.world.creekActivityDays?.[1];
  return secondDay!==undefined&&regionDay(s)>secondDay&&s.world.meadowRevisitDay===undefined&&
   !s.world.adminClosedAreas?.includes('meadow')&&World.areaOpen(s,'creek')&&!World.southScrollOpen(s);
@@ -300,7 +309,6 @@ function meadowRevisitDue(s){
 function revisitMeadowTrail(s){
  if(!meadowRevisitDue(s))return false;
  s.world.meadowRevisitDay=regionDay(s);
- if(s.firstDay?.trail?.discovery)event(s,'world','꾸미기에 징검다리가 생겼어요. 시냇물 위에 놓아 보세요.',{guide:'bridge'});
  return true;
 }
 function recordCreekActivity(s,active,held){
@@ -872,7 +880,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,de
  Rec.tick(s,{Space,Social,rng,event,personality,guestPresent});
  Rec.sporeStep(s,Trees,personality,event,{Obj,Social});
  firstDayGuides(s,visible);World.lakeStep(s,event);
- recordCreekActivity(s,active,held);
+ if(!s.firstDay?.trail?.discovery)recordCreekActivity(s,active,held);
  MeadowButterfly?.advance(s);
  if(visible){
   greetPlayerAfterHelp(s,held,busy,playerGreetingOnScreen);
@@ -1971,12 +1979,12 @@ function checkCreekFacing(point){
 }
 
 function firstBridgeDue(s){
- return !!s.firstDay?.trail?.discovery&&s.world.meadowRevisitDay!==undefined&&
+ return !!s.firstDay?.trail?.discovery&&
   !World.southScrollOpen(s)&&World.areaOpen(s,'creek')&&!s.world.adminClosedAreas?.includes('meadow');
 }
 function previewStreamCrossing(s,point,id){
- if(!id&&s.firstDay?.trail?.discovery&&!World.southScrollOpen(s)&&!firstBridgeDue(s)&&!meadowRevisitDue(s))
-  throw Error(regionUnlock(s,'meadow').waiting||'시냇가에서 친구가 이틀을 보낸 뒤 다른 날 물가에 다시 와 보세요.');
+ if(!id&&s.firstDay?.trail?.discovery&&!World.southScrollOpen(s)&&!firstBridgeDue(s))
+  throw Error(regionUnlock(s,'meadow').waiting||'시냇가로 이어지는 길을 먼저 열어 주세요.');
  if(!Number.isFinite(point?.x)||!Number.isFinite(point?.y))throw Error('물길 위에 징검다리를 놓아주세요.');
  checkCreekFacing(point);
  needSouthernStream(s);
@@ -1993,7 +2001,6 @@ function placeStreamCrossing(s,point,id){
  const slot=id??World.nextStreamCrossing(s);
  if(!id){
   Sunlight.spend(s,Sunlight.prices['stream-crossing']);
-  if(s.firstDay?.trail?.discovery)revisitMeadowTrail(s);
  }
  else{
   const before=World.streamGeometry(s).crossings.find(p=>p.id===id),after=fitted.objects.find(p=>p.id===id);

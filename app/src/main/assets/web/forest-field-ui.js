@@ -2,7 +2,7 @@
 // Keep the session here. The only persistent writes go through the engine transaction.
 (function(root){
 'use strict';
-function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,browse,finish,begin,guide,guard}){
+function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,browse,finish,begin,guide,guard,revealMeadow}){
  const C=F.FieldCraft,cam=scene.camera;
  const images=new Map(),snow=new Map(),shadows=new Map();
  let labelLayer=null,labelView=null;
@@ -149,7 +149,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
  function refreshMarks(){
   const s=read(),a=s.world?.naturals?.items;
   if(!a?.length){if(marks.length)labelLayer?.replaceChildren();marks=[];revision='';labelView=null;return;}
-  const bridgeReady=F.firstBridgeDue(s)||F.meadowRevisitDue(s);
+  const bridgeReady=F.firstBridgeDue(s);
   const k=JSON.stringify([a,s.world?.naturals?.passed,C.sites(s),C.matureTrees(s).map(t=>[t.id,t.x,t.y]),s.world?.regions,s.layoutRevision,s.firstDay?.starter?.complete,bridgeReady]);
   if(k===revision)return;
   revision=k;marks=[];labelView=null;labelLayer?.replaceChildren();
@@ -245,7 +245,9 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
  function nextSlab(last){
   const s=read(),line=F.World.streamGeometry(s)?.main;
   if(!line?.length)return;
-  const center=last||{x:.5,y:2.27},near=line.reduce((a,b)=>C.distance(a,center)<C.distance(b,center)?a:b);
+  // Anchor the row by x so the previous stone's offset never drifts along a bend.
+  const x=last?.x??F.World.WIND_MEADOW.northBank.x;
+  const near=line.reduce((a,b)=>Math.abs(a.x-x)<Math.abs(b.x-x)?a:b);
   const stones=C.placed(s).filter(p=>p.type==='slab'&&F.World.inStream(s,p)&&C.distance(p,near)<=C.REACH);
   for(const k of [-.8,-.4,0,.4,.8]){
    const p={x:near.x,y:near.y+near.r*k};
@@ -282,6 +284,14 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   scene.placementGrab=q=>{if(!scene.handleHit(q,point))return false;grabStart={...point,dx:point.x-q.x,dy:point.y-q.y};return true;};
   scene.placementDrag=q=>{point.x=q.x+grabStart.dx;point.y=q.y+grabStart.dy;};
   render();focus(point);
+ }
+ function startBridge(){
+  const s=read();
+  // Resume a ready set or a stored slab before proposing another purchase.
+  const ready=C.candidates(s,{all:true}).find(o=>o.recipe==='stream-crossing'&&waterOK(s,o));
+  if(ready){detail(ready.ids[0],false,[ready]);confirm(0);return;}
+  const stored=C.items(s).find(p=>p.type==='slab'&&p.stored);
+  open('slab',stored?.id);
  }
  function place(){
   const {point:p,gift,firstRock}=page,s=read(),d=C.spec(p.type);
@@ -410,8 +420,10 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   if(key==='make'&&lit.ok){
    const fresh=preview(o);
    if(!fresh.ok||fresh.sites.join()!==lit.sites.join()||fresh.spot.x!==lit.spot.x||fresh.spot.y!==lit.spot.y){lit=fresh;render();return;}
+   const firstCrossing=o.recipe==='stream-crossing'&&F.firstBridgeDue(read());
    if(commit(s=>o.treeId?F.craft(s,o.recipe,o.ids,o.spot,o.treeId):F.craft(s,o.recipe,o.ids))){
     const {name,spot}=lit;clear();finish();
+    if(firstCrossing){revealMeadow(spot);return;}
     const center=cam.screen(spot);
     if(center.y<cam.visibleHeight*.36||center.y>cam.visibleHeight*.78||center.x<80||center.x>cam.vw-80){
      cam.follow(spot);scene.cameraChanged();
@@ -420,7 +432,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
    }
   }
  }
- return {layers,hints,pin,refreshMarks,open,handle,back,render,clear,synergies,sale,
+ return {layers,hints,pin,refreshMarks,open,startBridge,handle,back,render,clear,synergies,sale,
   get active(){return !!page;},
   drop(cancel){if(page?.kind==='place'){if(cancel&&grabStart)Object.assign(page.point,{x:grabStart.x,y:grabStart.y});render();}},
   tap(point,grabbed){

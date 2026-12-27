@@ -9,15 +9,17 @@
 <span class="clock-labels" aria-hidden="true"><span data-at="morning">아침</span><span data-at="noon">낮</span><span data-at="dusk">노을</span><span data-at="night">밤</span></span>
 </button>
 </header><section id="story-bar" aria-label="스토리 체험" hidden><div><strong>스토리 체험</strong><small id="story-start-label"></small></div><button type="button" data-action="story-restart">다시 시작</button><button type="button" data-action="story-exit">내 숲으로 돌아가기</button></section><main id="world" aria-label="나의 정원"><canvas id="garden" tabindex="-1"></canvas><button id="walk-invite" type="button" hidden>같이 갈래?</button><div id="shelter-thanks" role="status" hidden></div><div id="sunlight-gain" class="sunlight-gain" aria-hidden="true" hidden></div><div id="world-tools" class="view-buttons">
-<button id="world-tools-toggle" type="button" aria-label="월드 메뉴" aria-controls="world-tools-panel" aria-expanded="false"></button>
-<div id="world-tools-panel" aria-label="월드 도구" hidden>
 <button id="today-open" class="world-tool today-open" type="button" data-action="today-toggle" aria-controls="today-panel" aria-expanded="false"><span class="world-tool-icon" aria-hidden="true"></span><span class="world-tool-label">오늘의 숲</span></button>
-<button id="overview" class="world-tool" type="button" aria-label="세로 지도 보기" title="세로 지도 보기"><span class="world-tool-icon" aria-hidden="true"></span><span class="world-tool-label">지도 보기</span></button>
-<button id="photo" class="world-tool" type="button" aria-label="월드 사진 찍기" title="사진"><span class="world-tool-icon" aria-hidden="true"></span><span class="world-tool-label">사진 촬영</span></button>
-<button id="world-tools-record" class="world-tool" type="button" aria-label="월드 영상 찍기" title="영상 (최대 1분)"><span class="world-tool-icon" aria-hidden="true"></span><span class="world-tool-label">영상 촬영</span></button>
-<button id="admin-tool" class="world-tool" type="button" data-action="admin-toggle" aria-label="관리자 모드" hidden><span class="world-tool-icon" aria-hidden="true"></span><span class="world-tool-label">관리자 모드</span></button>
-</div>
 <button id="record" class="view-icon" type="button" aria-label="영상 멈추기" hidden></button>
+<div class="world-shortcuts">
+<button id="admin-tool" class="world-tool" type="button" data-action="admin-toggle" aria-label="관리자 모드" title="관리자 모드" hidden><span class="world-tool-icon" aria-hidden="true"></span></button>
+<button id="overview" class="world-tool" type="button" aria-label="숲 전체 보기" title="숲 전체 보기"><span class="world-tool-icon" aria-hidden="true"></span></button>
+<button id="world-tools-toggle" type="button" class="world-tool" aria-label="사진·동영상 촬영" aria-controls="world-tools-panel" aria-expanded="false"></button>
+</div>
+<div id="world-tools-panel" role="group" aria-label="촬영 방식" hidden>
+<button id="photo" class="world-tool" type="button" aria-label="월드 사진 찍기" title="사진"><span class="world-tool-icon" aria-hidden="true"></span><span class="world-tool-label">사진</span></button>
+<button id="world-tools-record" class="world-tool" type="button" aria-label="월드 영상 찍기" title="영상 (최대 1분)"><span class="world-tool-icon" aria-hidden="true"></span><span class="world-tool-label">동영상</span></button>
+</div>
 </div><svg id="admin-view" aria-hidden="true"></svg><div id="targets"></div><button id="hint" class="hint" hidden></button><div id="select-card" class="select-card" hidden></div><section id="overlap-picker" aria-labelledby="overlap-heading" hidden><div><h2 id="overlap-heading">무엇을 볼까요?</h2><button id="overlap-close" class="icon" type="button" aria-label="선택 닫기">×</button></div><ul id="overlap-options"></ul></section><section id="today-panel" class="select-card today-panel" aria-labelledby="today-heading" hidden>
 <div class="today-head"><h2 id="today-heading">오늘의 숲</h2><button class="today-album" data-action="album-open" aria-label="숲의 앨범 열기">앨범</button><button id="today-close" class="icon" data-action="today-close" aria-label="오늘의 숲 닫기">×</button></div>
 <div id="today-live" class="today-live" hidden><div><span class="today-time">지금</span><p id="today-live-text"></p></div><button class="primary" data-action="today-live">보러 가기</button></div>

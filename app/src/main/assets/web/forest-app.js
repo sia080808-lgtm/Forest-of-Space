@@ -6,7 +6,10 @@ Object.assign(icons,{sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v
 icons.catalogSearch='<circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/>';
 icons.bag='<path d="M9 5V4a3 2 0 0 1 6 0v1M4 18l1-8c.4-3.5 3.4-5 7-5s6.6 1.5 7 5l1 8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3Z"/><rect x="8" y="12" width="8" height="6" rx="2"/><path d="M10 9h4"/>';
 icons.catalogDown='<path d="m5 9 7 7 7-7"/>';
-icons.dots='<circle cx="5" cy="12" r="1.65" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.65" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.65" fill="currentColor" stroke="none"/>';
+icons.journal='<path d="M12 11Q8 8 2 9v11q5-1 10 1 5-2 10-1V9q-6-1-10 2v10M12 11V8M12 8Q7 8 6 4q5 0 6 4Zm0 0q1-5 7-6-1 5-7 6Z"/>';
+icons.widen='<path d="M9 3H5.5A2.5 2.5 0 0 0 3 5.5V9m12-6h3.5A2.5 2.5 0 0 1 21 5.5V9M3 15v3.5A2.5 2.5 0 0 0 5.5 21H9m6 0h3.5a2.5 2.5 0 0 0 2.5-2.5V15"/>';
+icons.narrow='<path d="M3 9h4a2 2 0 0 0 2-2V3m6 0v4a2 2 0 0 0 2 2h4M3 15h4a2 2 0 0 1 2 2v4m6 0v-4a2 2 0 0 1 2-2h4"/>';
+icons.movie='<rect x="2" y="6" width="13" height="12" rx="2.5"/><path d="m15 10 6-3v10l-6-3"/>';
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[k]+'</svg>';
 const native=window.RidleyNative,KEY=F.World.STREAM_PREVIEW?'forest-of-space-stream-preview-v5':'forest-of-space-v1';let inspector=null,inspectionCamera=null,storySession=null,storySpecies='bonbon',visitReaction=null,visitTimer;let hintKey='',hintUntil=0,hintAction=null,state,tab='world',selected=null,patchSelected=null,dex='species',dexRegion=null,kin='friends',editor=false,ready=false,storageFailed=false,foreground=!document.hidden,last=performance.now(),acc=0,lastSave=0,toastTimer,returnPage='world',pendingImport=null,facilityDraft=null;
 function notice(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5500);}
@@ -288,8 +291,7 @@ const scene=new ForestScene($('garden'),()=>inspector?.state||state),audio=new F
    ()=>{
     if(crossing){
      scene.streamPreview.cancel(false);
-     revealRegion('meadow',{trail:point,entry:F.World.WIND_MEADOW.approach});
-     notice('징검다리 너머로 바람들판이 펼쳐졌어요.');
+     revealMeadow(point);
     }else notice(target.purchase||target.stored||!target.id?F.Recruitment.josa(target.name,'을','를')+' 놓았어요.':target.name+' 배치를 저장했어요.');
    });
   },
@@ -554,7 +556,8 @@ function worldToolIcon(id,name){$(id).querySelector('.world-tool-icon').innerHTM
 function setWorldTools(open){
  worldToolsPanel.hidden=!open;
  worldToolsToggle.setAttribute('aria-expanded',String(open));
- worldToolsToggle.innerHTML=icon(open?'close':'dots');
+ worldToolsToggle.setAttribute('aria-label',open?'촬영 메뉴 닫기':'사진·동영상 촬영');
+ worldToolsToggle.innerHTML=icon(open?'close':'camera');
 }
 function closeWorldTools(restoreFocus=false){
  if(worldToolsPanel.hidden)return false;
@@ -563,11 +566,14 @@ function closeWorldTools(restoreFocus=false){
  return true;
 }
 setWorldTools(false);
-worldToolsToggle.onclick=()=>setWorldTools(worldToolsPanel.hidden);
+worldToolsToggle.onclick=()=>{
+ if(worldToolsPanel.hidden)closeToday();
+ setWorldTools(worldToolsPanel.hidden);
+};
 worldToolsPanel.addEventListener('click',e=>{if(e.target.closest('button:not(:disabled)'))closeWorldTools(e.detail===0);},true);
 worldTools.addEventListener('keydown',e=>{if(e.key==='Escape'&&closeWorldTools(true))e.preventDefault();});
-document.addEventListener('pointerdown',e=>{if(!worldToolsPanel.hidden&&!worldTools.contains(e.target))closeWorldTools();},true);
-worldToolIcon('today-open','book');
+document.addEventListener('pointerdown',e=>{if(!worldToolsPanel.hidden&&!worldToolsPanel.contains(e.target)&&!worldToolsToggle.contains(e.target))closeWorldTools();},true);
+worldToolIcon('today-open','journal');
 $('today-close').innerHTML=icon('close');
 const forestSigns=ForestSigns.mount({
  panel:todayPanel,world:$('world'),read:()=>ForestSigns.collect(F,state,ForestAfterRain,ForestSurfaces.RAIN_POOL_PAINT_MIN),
@@ -579,10 +585,11 @@ function closeToday(restoreFocus=false){
  if(todayPanel.hidden)return;
  todayPanel.hidden=true;
  todayLauncher.setAttribute('aria-expanded','false');
- if(restoreFocus)worldToolsToggle.focus({preventScroll:true});
+ if(restoreFocus)todayLauncher.focus({preventScroll:true});
 }
 todayPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();if(!forestSigns.back())closeToday(true);}});
 function toggleToday(){
+ closeWorldTools();
  if(!todayPanel.hidden){closeToday(true);return;}
  if(tab!=='world'||editor||carry.session||inspector||adminOpen||seasonShot||wallFrame)return;
  closeCard();todayPanel.hidden=false;todayLauncher.setAttribute('aria-expanded','true');
@@ -593,8 +600,6 @@ function updateToday(keepCompleted=true){
  const unread=todayPanel.hidden&&(moments.hasUnread(state)||liveHabitats.list(state).some(row=>row.endedAt===undefined));
  if(todayLauncher.hasAttribute('data-new-moment')!==unread){
   todayLauncher.toggleAttribute('data-new-moment',unread);
-  worldToolsToggle.toggleAttribute('data-new-moment',unread);
-  worldToolsToggle.setAttribute('aria-label',unread?'월드 메뉴, 오늘의 숲 새 장면 있음':'월드 메뉴');
   if(unread)todayLauncher.setAttribute('aria-label','오늘의 숲, 새 장면 있음');
   else todayLauncher.removeAttribute('aria-label');
  }
@@ -730,9 +735,15 @@ function followToday(action,id){
 /* 0.8.2: two small see-through icons (user: "작고 투명한 아이콘으로 전체모드, 원래 화면 배율") */
 /* 0.8.2: one button (user: "두 개로 나누지 말고 한 개 버튼"): in the overview it brings the default scale back, otherwise it shows the whole forest */
 let overviewIcon;
-const viewButtons=()=>{const o=!!scene.camera.overview;
- if(overviewIcon===o)return;
-  overviewIcon=o;worldToolIcon('overview',o?'home':'expand');$('overview').querySelector('.world-tool-label').textContent=o?'기본 배율':'지도 보기';$('overview').setAttribute('aria-label',o?'기본 화면 배율로':'세로 지도 보기');$('overview').title=o?'기본 배율':'세로 지도 보기';};
+const viewButtons=()=>{
+ const overview=!!scene.camera.overview;
+ if(overviewIcon===overview)return;
+ overviewIcon=overview;
+ const button=$('overview'),label=overview?'기본 배율로 돌아가기':'숲 전체 보기';
+ worldToolIcon('overview',overview?'narrow':'widen');
+ button.setAttribute('aria-label',label);
+ button.title=label;
+};
 scene.onCamera=()=>{
  if(forestSigns.locating)forestSigns.pinpoint();
  scene.fieldUI?.pin();
@@ -2013,7 +2024,7 @@ function regionCards(){
    '남쪽 숲 끝에서 물소리가 들려요.'],
   ['meadow','바람들판',
    '은빛 억새가 바람에 눕는 넓은 들판이에요. 가을에 이삭이 패고, 야생 더피가 흙 속에서 양분을 모아요.',
-   '만난 이웃 '+countSeen(wind)+' / '+wind.length,state.firstDay?.trail?.discovery?'친구가 서로 다른 이틀 동안 시냇가에서 놀고 나면 다음 날 물가를 찾아와 징검다리를 놓아 보세요.':'시냇가에서 서로 다른 날에 이틀 활동한 뒤 다시 물가를 찾아와 보세요.']
+   '만난 이웃 '+countSeen(wind)+' / '+wind.length,state.firstDay?.trail?.discovery?'시냇가를 발견하면 판돌 다섯 장으로 징검다리를 놓아 보세요.':'시냇가에서 서로 다른 날에 이틀 활동한 뒤 다시 물가를 찾아와 보세요.']
  ];
  const owned=F.World.withOwnedAreas(state);
  const heading=dexHeading('발견한 지역',regions.filter(([id])=>F.World.areaOpen(owned,id)).length,regions.length);
@@ -2030,7 +2041,7 @@ function regionCards(){
   const offer=groveInOrder(F.regionUnlock(state,id));
   if(id==='lakeshore'&&state.firstDay?.trail)return '<article class="region-entry unmet"><h3>'+escape(name)+'</h3><p class="sub">'+(offer.waiting||'동쪽에서 물소리가 들려요.')+'</p>'+
    (offer.ready?'<button class="secondary" data-action="find-region-trail" data-id="lakeshore">호숫길 따라가기</button>':'')+'</article>';
-  const badge=id==='meadow'&&state.firstDay?.trail?.discovery?'징검다리 · 햇볕 '+F.Sunlight.prices['stream-crossing']:'햇볕 '+offer.price;
+  const badge=id==='meadow'&&state.firstDay?.trail?.discovery?'징검다리 · 판돌 5장':'햇볕 '+offer.price;
   const findTrail=offer.available&&(offer.ready||id==='lower'||id==='meadow'||id==='creek')?'<button class="secondary" data-action="find-region-trail" data-id="'+id+'">길 찾아가기</button>':'';
   return '<article class="region-entry unmet"><h3>'+escape(name)+' <span class="badge">'+badge+'</span></h3><p class="sub">'+escape(offer.waiting||hint)+'</p>'+findTrail+'</article>';
  }).join('');
@@ -4270,7 +4281,7 @@ const fieldUI=scene.fieldUI=ForestFieldUI.mount({
  },
  guard:()=>!inspector&&!storySession&&!adminOpen&&!editor&&!carry.session&&!selected&&!patchSelected&&todayPanel.hidden&&tab==='world',
  browse:()=>{clearPlacement();scene.editing=editorMode==='owned';scene.inputLocked=!scene.editing;renderEditor();syncEditorViewport();},
- finish:endEditor
+ finish:endEditor,revealMeadow
 });
 function startEditor(mode='owned',selection=null,firstKit=false){
  closeWorldTools();
@@ -4314,7 +4325,7 @@ function closeDialog(){
 // 1.2.6 (user: "관리자모드에서 검수실 기능 삭제"): the 검수실 (fixture scenes and a motion player) is gone from the app; a friend's skill is now shown
 // from the admin 친구 tab with '스킬 보기' on the real garden.
 viewButtons();worldToolIcon('photo','camera');
-$('overview').onclick=()=>{carry.cancel();scene.onManualCamera();if(scene.camera.overview){scene.camera.setOverview(false);scene.camera.reset();}else scene.camera.setOverview(true);viewButtons();scene.cameraChanged();scene.saveCamera();};
+$('overview').onclick=()=>{closeWorldTools();carry.cancel();scene.onManualCamera();if(scene.camera.overview){scene.camera.setOverview(false);scene.camera.reset();}else scene.camera.setOverview(true);viewButtons();scene.cameraChanged();scene.saveCamera();};
 /* 0.8.2 사진 (user: "카메라 버튼 … 줌 하거나 줌 아웃 하면 지금 월드 화면 딱 그 구도가 스샷 … 버튼들은 안 찍히는 구조"): only the world
    canvas is saved (buttons, hints and cards are page elements, not part of it); the selection ring is left out of the photo */
 function saveForestPhoto(url,caption,download=false,tag){
@@ -4706,7 +4717,7 @@ function startRecording(){if(rec||!scene.ready||inspector||storySession)return;c
  try{mr.start(1000);}catch{rec=null;scene.recording=false;if(toGallery)native.videoEnd(false);notice('영상을 찍지 못했어요.');return;}
  r.timer=setInterval(()=>{recButton();if(performance.now()-r.start>=REC_MAX*1000)stopRecording();},250);recButton();notice('영상을 찍고 있어요 · 다시 누르면 멈춰요 (최대 1분)');}
 function stopRecording(){const r=rec;if(!r)return;rec=null;clearInterval(r.timer);scene.recording=false;recButton();try{if(r.mr.state!=='inactive')r.mr.stop();}catch{if(r.toGallery)native.videoEnd(false);}}
-worldToolIcon('admin-tool','tool');worldToolIcon('world-tools-record','video');adminButton();recButton();
+worldToolIcon('admin-tool','tool');worldToolIcon('world-tools-record','movie');adminButton();recButton();
 $('world-tools-record').onclick=startRecording;
 $('record').onclick=()=>{stopRecording();worldToolsToggle.focus({preventScroll:true});};
 function exportData(data){if(storySession)return;if(!write(state)){notice('저장 실패로 내보내기를 멈췄어요. 다시 시도해 주세요.');return;}const text=JSON.stringify(data,null,2);if(native)native.exportBackup(text);else{const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='Forest-of-Space-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}}
@@ -5174,8 +5185,12 @@ function updateHint(){
  let latest=null;
  for(let i=events.length-1;i>=0;i--){
   const e=events[i];
-  if(state.worldTick-e.tick>6)break;
+  // Let the bridge prompt remain readable after the five-second camera move.
+  const age=state.worldTick-e.tick;
+  if(age>10)break;
+  if(age>6&&e.guide!=='bridge')continue;
   if(e.guide==='starter'&&F.Recruitment.pendingStarter(state)?.species!==null)continue;
+  if(e.guide==='bridge'&&!F.firstBridgeDue(state))continue;
   if(e.type==='rain-nutrition'||e.type==='first-life-start'||e.type==='visitor-departed'&&e.shortFinished||e.type==='world'||e.type==='visit-milestone'||e.type==='waiting-habitat'||e.type==='elephan-shade-path'||e.type==='season'&&e.climate||e.type==='first-day'&&!state.recruitment.visitor){latest=e;break;}
  }
  const visitor=state.recruitment.visitor;
@@ -5223,7 +5238,7 @@ function updateHint(){
   // A higher priority message must not restart the same rain or neighbour visit.
   const repeated=latest?false:visitorMessage?seenGuestHints.has(key):
    raining?shownRain:shownNeighborVisit===state.neighbor.visits;
-  hintUntil=message&&!repeated?now+5000:0;
+  hintUntil=message&&!repeated?now+(latest?.guide==='bridge'?10000:5000):0;
   if(ambient&&!latest&&!visitorMessage){
    if(raining)shownRain=true;else shownNeighborVisit=state.neighbor.visits;
   }
@@ -5249,8 +5264,15 @@ function startFirstPhotoFollow(){
 function showBridgeShop(){
  editorRegion='creek';startEditor('shop');shopCategory='natural';renderEditor();
 }
+function startBridge(){
+ if(!F.firstBridgeDue(state))return;
+ const stored=F.World.storedStreamCrossings(state)[0];
+ if(stored){openStreamCrossing(stored.id);return;}
+ startEditor('shop');
+ fieldUI.startBridge();
+}
 function followHint(){
- if(hintAction?.guide==='bridge'&&F.firstBridgeDue(state)){showBridgeShop();return;}
+ if(hintAction?.guide==='bridge'&&F.firstBridgeDue(state)){startBridge();return;}
  if(hintAction?.guide==='meadow-play'){
   editorRegion='meadow';startEditor('shop');
   if(!F.Sunlight.status(state,F.Sunlight.prices.silvergrass))openShopPlacement('silvergrass');
@@ -5545,6 +5567,10 @@ scene.onBrookTap=()=>{
  if(offer.ready)openRegionOffer('creek');else notice(offer.waiting);
  return true;
 };
+function revealMeadow(point){
+ revealRegion('meadow',{trail:point,entry:F.World.WIND_MEADOW.approach});
+ notice('징검다리 너머로 바람들판이 펼쳐졌어요.');
+}
 function revealRegion(id,offer){
  const W=F.World,cam=scene.camera;
  if(state.firstDay?.trail?.discovery&&id!=='lakeshore'){
@@ -5614,10 +5640,8 @@ function syncRegionTrail(){
   return;
  }
  const cam=scene.camera,trail=F.World.WIND_MEADOW.northBank;
- if(!cam.overview){
-  const nearTrail=state.firstDay?.trail?.discovery?
-   F.World.creekRegionPoint(state,{x:cam.cx,y:cam.cy})&&Math.abs(cam.cy-2.31)<.41:
-   Math.abs(cam.cx-trail.x)<.55&&Math.abs(cam.cy-trail.y)<.30;
+ if(!cam.overview&&!state.firstDay?.trail?.discovery){
+  const nearTrail=Math.abs(cam.cx-trail.x)<.55&&Math.abs(cam.cy-trail.y)<.30;
   const arrived=nearTrail&&!atMeadowTrail;
   atMeadowTrail=nearTrail;
   if(arrived&&F.meadowRevisitDue(state)&&commit(F.revisitMeadowTrail))return;
@@ -5635,7 +5659,7 @@ function syncRegionTrail(){
   return;
  }
  const meadowClue=offer?.id==='meadow'&&(offer.bridge||state.world.creekActivityDays?.length);
- if(scene.streamPreview.active||offer?.bridge&&state.events.some(e=>e.guide==='bridge'&&state.worldTick-e.tick<6)){
+ if(scene.streamPreview.active){
   if(button)button.hidden=true;
   return;
  }
@@ -5666,7 +5690,7 @@ function syncRegionTrail(){
  }
  const brook=offer.id==='creek'&&F.World.creekClue(state);
  let point=brook?{x:F.World.brookX(offer.trail.y+.122),y:offer.trail.y+.122}:offer.trail;
- if(offer.id==='meadow'&&F.World.brookMovable(state)){
+ if(offer.id==='meadow'&&!offer.bridge&&F.World.brookMovable(state)){
   const q=F.World.brookStone(state),mouth=F.World.brookMouth(state,q);
   // Where the tributary crosses the old label, anchor the clue on the
   // opposite bank. At close zoom keep it in reach at the original marker.
@@ -5686,10 +5710,7 @@ function openRegionOffer(id){
  if(id==='lakeshore'&&state.firstDay?.trail){switchTab('world');followLight();return;}
  let offer=F.regionUnlock(state,id);
  if(!offer?.available)return;
- if(offer.bridge){showBridgeShop();return;}
- if(id==='meadow'&&state.firstDay?.trail?.discovery&&F.meadowRevisitDue(state)){
-  focusWorld(offer.trail,1.1);if(commit(F.revisitMeadowTrail))showBridgeShop();return;
- }
+ if(offer.bridge){startBridge();return;}
  if(id==='lower'&&!offer.ready){
   if(!commit(F.discoverBambooTrail))return;
   offer=F.regionUnlock(state,id);
@@ -5923,7 +5944,6 @@ function handle(e){
   if(offer?.id==='lakeshore'&&state.firstDay?.trail){switchTab('world');followLight();return;}
   if(offer?.available){
    switchTab('world');focusWorld(offer.trail,offer.id==='creek'&&F.World.creekClue(state)?2.18:1.1);
-   if(offer.id==='meadow'&&state.firstDay?.trail?.discovery&&F.meadowRevisitDue(state))commit(F.revisitMeadowTrail);
   }
   return;
  }
@@ -6108,7 +6128,7 @@ function handle(e){
  // 1.2.1 (user: "설정에 온화한 숲 촉촉한 숲 이런거 선택이 안됨"): the pick only queued a 30 s change, so no card lit up and it looked like nothing happened. The queued climate now shows as picked.
  if(a==='climate-set'){const v=b.dataset.v;commit(s=>{const e=s.environment;if(v==='season'){delete e.climateMode;delete e.pendingClimate;}else{if(v===e.climate)delete e.pendingClimate;else F.Environment.changeClimate(s,v);e.climateMode='fixed';}},renderPage);return;}
  if(a==='admin-mode'){setAdminMode(!adminOn);renderPage();notice(adminOn?'관리자 모드를 켰어요. 월드 오른쪽 위 공구 버튼으로 패널을 열어요.':'관리자 모드를 껐어요.');return;}
- if(a==='admin-toggle'){closeToday();adminOpen=!adminOpen;if(adminOpen&&tab!=='world')switchTab('world');renderAdmin();return;}if(a==='admin-close'){adminOpen=false;renderAdmin();return;}if(a==='admin-advance-stop'){if(adminAdvance)adminAdvance.stop=true;return;}
+ if(a==='admin-toggle'){closeWorldTools();closeToday();adminOpen=!adminOpen;if(adminOpen&&tab!=='world')switchTab('world');renderAdmin();return;}if(a==='admin-close'){adminOpen=false;renderAdmin();return;}if(a==='admin-advance-stop'){if(adminAdvance)adminAdvance.stop=true;return;}
  if(a==='studio-pattern'||a==='studio-random'||a==='studio-add'){
   if(!adminOn||!adminOpen||adminTab!=='studio'||storySession||inspector)return;
   if(a==='studio-add'){
