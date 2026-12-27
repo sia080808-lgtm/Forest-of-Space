@@ -1632,6 +1632,10 @@ return Object.freeze({
     if(opacity<.002)return;
     const ink=fernInk(sc.assets,season),winter=season==='winter';
     const far=sc.farFrame,alpha=c.globalAlpha;
+    // Only immediate draws share a transform. Sorted tufts can have other layers between them.
+    const parent=!layers&&farK&&far?.pan?c.getTransform():null;
+    let shifted=false;
+    const reset=()=>{if(shifted){c.setTransform(parent);c.globalAlpha=alpha;shifted=false;}};
     // The live path composes each original leaf transform from a single
     // world matrix. Only the arithmetic is shared, never a wind sample.
     const world=wind>2&&!far&&c.getTransform&&c.setTransform?c.getTransform():null;
@@ -1734,25 +1738,31 @@ return Object.freeze({
      };
      // A tuft is one draw at its root, including every wind-bent frond.
      // Distant still plants use the same bounded cache as bamboo and silvergrass.
+     if(world&&!layers){plant(c,lean,tip,bend,strength);continue;}
      const paintMeadow=()=>{
-      c.save();
-      if(world)plant(c,lean,tip,bend,strength);
-      else{
-       const flex=1-.17*rain-Math.min(.12,.27*Math.abs(lean));
-       const sprite=farK?fernSprite(season+'|'+key+'|'+side+'|'+size+'|'+Math.round(growth*24)+'|'+Math.round(x*999)+'|'+Math.round(y*999)+'|'+(p.front?1:0)+'|'+Math.round(strength/opacity*200)+'|'+(p.edge?Math.round((p.edge.height??1)*50)+'/'+Math.round((p.edge.width??1)*50)+'/'+Math.round((p.edge.lean||0)*99):''),size,farK,o=>{baking=true;try{plant(o,0,0,height,strength/opacity);}finally{baking=false;}}):null;
-       if(sprite){
-        const {im:baked,k}=sprite;
-        c.globalAlpha*=clamp(opacity);c.transform(side,0,-lean*.8,flex,x*w,y*h);
-        const bx=-size*FERN_BOX[0],by=-size*FERN_BOX[1],bw=baked.width/k,bh=baked.height/k;
-        capture?.(p,baked,c,c.globalAlpha,bx,by,bw,bh);
-        c.drawImage(baked,bx,by,bw,bh);
-       }else{c.transform(side,0,0,1,x*w,y*h);plant(c,lean,tip,bend,strength);}
-      }
-      c.restore();
+      if(world){c.save();plant(c,lean,tip,bend,strength);c.restore();return;}
+      const flex=1-.17*rain-Math.min(.12,.27*Math.abs(lean));
+      const sprite=farK?fernSprite(season+'|'+key+'|'+side+'|'+size+'|'+Math.round(growth*24)+'|'+Math.round(x*999)+'|'+Math.round(y*999)+'|'+(p.front?1:0)+'|'+Math.round(strength/opacity*200)+'|'+(p.edge?Math.round((p.edge.height??1)*50)+'/'+Math.round((p.edge.width??1)*50)+'/'+Math.round((p.edge.lean||0)*99):''),size,farK,o=>{baking=true;try{plant(o,0,0,height,strength/opacity);}finally{baking=false;}}):null;
+      if(!sprite||!parent){reset();c.save();}
+      if(sprite){
+       const {im:baked,k}=sprite;
+       if(parent){
+        const {a,b,c:cx,d,e,f}=parent;
+        c.globalAlpha=alpha*clamp(opacity);
+        c.setTransform(a*side,b*side,cx*flex-a*lean*.8,d*flex-b*lean*.8,e+a*x*w+cx*y*h,f+b*x*w+d*y*h);
+        shifted=true;
+       }else{c.globalAlpha*=clamp(opacity);c.transform(side,0,-lean*.8,flex,x*w,y*h);}
+       const bx=-size*FERN_BOX[0],by=-size*FERN_BOX[1],bw=baked.width/k,bh=baked.height/k;
+       capture?.(p,baked,c,c.globalAlpha,bx,by,bw,bh);
+       c.drawImage(baked,bx,by,bw,bh);
+      }else{c.transform(side,0,0,1,x*w,y*h);plant(c,lean,tip,bend,strength);}
+      if(!shifted)c.restore();
      };
      if(layers)layers.push({at:y,paintMeadow,still:wind<=2,box:[x-1.34*size/w,y-1.32*size/h,x+1.34*size/w,y+.45*size/h]});
      else paintMeadow();
     }
+    if(world&&!layers){c.setTransform(world);c.globalAlpha=alpha;}
+    reset();
    }
    if(mix<1)paint(cal.prev,1-mix);
    paint(cal.id,mix);

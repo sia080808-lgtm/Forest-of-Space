@@ -2881,7 +2881,9 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  // five-minute hold, still thirsty, though it could drink elsewhere. A drink at a spent moss is no longer held.
  const spent=valid&&current.reason==='water'&&current.arrived&&kindOf(current.object)==='moss'&&(patch(s,current.object)?.S||0)<=eps&&n.water;
  if(valid&&!spent&&!emergencyChange&&!danger&&!weatherCall&&!lookForMeal&&!switchToLocalMeal&&s.worldTick-(current.since??s.worldTick)<HOLD){if(['water','nutrition'].includes(current.reason)||current.reason==='energy'&&p.B>=V.band(p).lo-3&&p.nutrition>=lo-3){p.nextObjectChoice=s.worldTick+5;return;}}
- if(valid&&current.object===Ruins.STEPS&&current.free&&!danger&&!weatherCall&&!Object.values(n).some(Boolean)){
+ // Keep a booked alternate entrance while walking around a blocked door.
+ const approachingRoom=current?.object==='shelter'&&p.shelter?.facilityId&&['moving','entering'].includes(p.shelter.phase);
+ if(valid&&(current.object===Ruins.STEPS||approachingRoom)&&current.free&&!danger&&!weatherCall&&!Object.values(n).some(Boolean)){
   p.nextObjectChoice=s.worldTick+5;return;
  }
  if(valid&&!emergencyChange&&current.reason==='safety'&&danger){p.nextObjectChoice=s.worldTick+5;return;}

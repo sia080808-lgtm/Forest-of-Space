@@ -57,7 +57,7 @@ function stoneClearance(type,p){
 }
 function baseSpan(z){
  switch(z.type){
- case 'crevice':case 'rock':return z.steps?z.rx:STONE[z.type].span;
+ case 'crevice':case 'rock':return z.steps?0:STONE[z.type].span;
  // The two arch supports flank a walkable doorway. Its existing foot
  // clearance is intentional, even for Superbum's broad crown.
  case 'meadow-wall':return z.id==='wind-meadow-wall-left'||z.id==='wind-meadow-wall-right'?0:z.rx;

@@ -182,7 +182,7 @@ test('a favorite never cancels a stroll already under way or a new ordinary choi
 
 test('a landmark that needs a long detour is skipped even when it looks close',()=>{
  const {s,p}=garden('ridley');
- Object.assign(p,{x:.92,y:.04});
+ Object.assign(p,{x:.93,y:.01});
  p.hangout={favorite:'rock'};
  const speed=F.Space.gait({...p},s).speed;
  const points=[{x:.61,y:.385},{x:.85,y:.385},{x:.73,y:.415}];

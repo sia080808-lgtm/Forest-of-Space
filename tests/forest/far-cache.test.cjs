@@ -142,7 +142,7 @@ test('1.3.201: the scene routes the background through the buffer and skips what
  a.match(scene,/this\.farLive=true;\s*try\{this\.draw\(this\.dt\);\}finally\{this\.farLive=false;\}/,'평소 프레임에서만 쓴다(사진·녹화·미리 그리기는 예전대로)');
  a.match(scene,/const far=this\.farLive&&globalThis\.ForestFarCache\?\(this\.far\?\?=ForestFarCache\.create\(\)\)\.begin\(this,target,this\.state\(\)\):null;/);
  a.match(scene,/this\.ctx=target;this\.farFrame=null;far\?\.end\(\);target\.restore\(\);/);
- a.match(scene,/far\?\.part\(2\);\s*enter\(\);this\.drawFootpathGrass/);
+ a.match(scene,/far\?\.part\(2\);\s*enter\(\);if\(W\.creekClue\(s\)\)this\.brook\(s,view,s\.worldTick\+fraction\);\s*this\.drawFootpathGrass/);
  a.match(scene,/globalThis\.ForestRegionalArt\?\.south\?\.ferns[^\n]*\n\s*this\.farFrame\?\.split\(1\);/);
  a.match(fs.readFileSync(web+'regional-art.js','utf8'),/layers\.push\(\{at:y,paintMeadow,still:wind<=2,box:/);
  a.equal(Far.PARTS,3);

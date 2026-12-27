@@ -95,7 +95,8 @@ test('a friend remembers a saved rescue and greets once on screen after leaving 
  let ordinary=F.migrate(JSON.parse(JSON.stringify(s)));
  delete ordinary.individuals[0].playerShelterHelp;
  const onScreen=()=>true;
- for(let i=0;i<26;i++){
+ // The side entrance puts Ridley at rest on tick 307. Return to view on the last walking tick.
+ for(let i=0;i<25;i++){
   const visible=i<19;
   remembered=F.step(F.copyForTick(remembered),{playerGreetingOnScreen:()=>visible});
   ordinary=F.step(F.copyForTick(ordinary),{playerGreetingOnScreen:()=>visible});
@@ -106,7 +107,7 @@ test('a friend remembers a saved rescue and greets once on screen after leaving 
  F.step(remembered,{playerGreetingOnScreen:onScreen});
  F.step(ordinary,{playerGreetingOnScreen:onScreen});
  const friend=remembered.individuals[0];
- assert.deepEqual(friend.playerShelterHelp,{helpedAt:280,greetedAt:307});
+ assert.deepEqual(friend.playerShelterHelp,{helpedAt:280,greetedAt:306});
  assert.equal(friend.motion.playerGreeting,true);
  const same=F.clone(remembered);
  delete same.individuals[0].playerShelterHelp;
