@@ -291,8 +291,7 @@ const scene=new ForestScene($('garden'),()=>inspector?.state||state),audio=new F
    ()=>{
     if(crossing){
      scene.streamPreview.cancel(false);
-     revealRegion('meadow',{trail:point,entry:F.World.WIND_MEADOW.approach});
-     notice('징검다리 너머로 바람들판이 펼쳐졌어요.');
+     revealMeadow(point);
     }else notice(target.purchase||target.stored||!target.id?F.Recruitment.josa(target.name,'을','를')+' 놓았어요.':target.name+' 배치를 저장했어요.');
    });
   },
@@ -2025,7 +2024,7 @@ function regionCards(){
    '남쪽 숲 끝에서 물소리가 들려요.'],
   ['meadow','바람들판',
    '은빛 억새가 바람에 눕는 넓은 들판이에요. 가을에 이삭이 패고, 야생 더피가 흙 속에서 양분을 모아요.',
-   '만난 이웃 '+countSeen(wind)+' / '+wind.length,state.firstDay?.trail?.discovery?'친구가 서로 다른 이틀 동안 시냇가에서 놀고 나면 다음 날 물가를 찾아와 징검다리를 놓아 보세요.':'시냇가에서 서로 다른 날에 이틀 활동한 뒤 다시 물가를 찾아와 보세요.']
+   '만난 이웃 '+countSeen(wind)+' / '+wind.length,state.firstDay?.trail?.discovery?'시냇가를 발견하면 판돌 다섯 장으로 징검다리를 놓아 보세요.':'시냇가에서 서로 다른 날에 이틀 활동한 뒤 다시 물가를 찾아와 보세요.']
  ];
  const owned=F.World.withOwnedAreas(state);
  const heading=dexHeading('발견한 지역',regions.filter(([id])=>F.World.areaOpen(owned,id)).length,regions.length);
@@ -2042,7 +2041,7 @@ function regionCards(){
   const offer=groveInOrder(F.regionUnlock(state,id));
   if(id==='lakeshore'&&state.firstDay?.trail)return '<article class="region-entry unmet"><h3>'+escape(name)+'</h3><p class="sub">'+(offer.waiting||'동쪽에서 물소리가 들려요.')+'</p>'+
    (offer.ready?'<button class="secondary" data-action="find-region-trail" data-id="lakeshore">호숫길 따라가기</button>':'')+'</article>';
-  const badge=id==='meadow'&&state.firstDay?.trail?.discovery?'징검다리 · 햇볕 '+F.Sunlight.prices['stream-crossing']:'햇볕 '+offer.price;
+  const badge=id==='meadow'&&state.firstDay?.trail?.discovery?'징검다리 · 판돌 5장':'햇볕 '+offer.price;
   const findTrail=offer.available&&(offer.ready||id==='lower'||id==='meadow'||id==='creek')?'<button class="secondary" data-action="find-region-trail" data-id="'+id+'">길 찾아가기</button>':'';
   return '<article class="region-entry unmet"><h3>'+escape(name)+' <span class="badge">'+badge+'</span></h3><p class="sub">'+escape(offer.waiting||hint)+'</p>'+findTrail+'</article>';
  }).join('');
@@ -4282,7 +4281,7 @@ const fieldUI=scene.fieldUI=ForestFieldUI.mount({
  },
  guard:()=>!inspector&&!storySession&&!adminOpen&&!editor&&!carry.session&&!selected&&!patchSelected&&todayPanel.hidden&&tab==='world',
  browse:()=>{clearPlacement();scene.editing=editorMode==='owned';scene.inputLocked=!scene.editing;renderEditor();syncEditorViewport();},
- finish:endEditor
+ finish:endEditor,revealMeadow
 });
 function startEditor(mode='owned',selection=null,firstKit=false){
  closeWorldTools();
@@ -5186,8 +5185,12 @@ function updateHint(){
  let latest=null;
  for(let i=events.length-1;i>=0;i--){
   const e=events[i];
-  if(state.worldTick-e.tick>6)break;
+  // Let the bridge prompt remain readable after the five-second camera move.
+  const age=state.worldTick-e.tick;
+  if(age>10)break;
+  if(age>6&&e.guide!=='bridge')continue;
   if(e.guide==='starter'&&F.Recruitment.pendingStarter(state)?.species!==null)continue;
+  if(e.guide==='bridge'&&!F.firstBridgeDue(state))continue;
   if(e.type==='rain-nutrition'||e.type==='first-life-start'||e.type==='visitor-departed'&&e.shortFinished||e.type==='world'||e.type==='visit-milestone'||e.type==='waiting-habitat'||e.type==='elephan-shade-path'||e.type==='season'&&e.climate||e.type==='first-day'&&!state.recruitment.visitor){latest=e;break;}
  }
  const visitor=state.recruitment.visitor;
@@ -5235,7 +5238,7 @@ function updateHint(){
   // A higher priority message must not restart the same rain or neighbour visit.
   const repeated=latest?false:visitorMessage?seenGuestHints.has(key):
    raining?shownRain:shownNeighborVisit===state.neighbor.visits;
-  hintUntil=message&&!repeated?now+5000:0;
+  hintUntil=message&&!repeated?now+(latest?.guide==='bridge'?10000:5000):0;
   if(ambient&&!latest&&!visitorMessage){
    if(raining)shownRain=true;else shownNeighborVisit=state.neighbor.visits;
   }
@@ -5261,8 +5264,15 @@ function startFirstPhotoFollow(){
 function showBridgeShop(){
  editorRegion='creek';startEditor('shop');shopCategory='natural';renderEditor();
 }
+function startBridge(){
+ if(!F.firstBridgeDue(state))return;
+ const stored=F.World.storedStreamCrossings(state)[0];
+ if(stored){openStreamCrossing(stored.id);return;}
+ startEditor('shop');
+ fieldUI.startBridge();
+}
 function followHint(){
- if(hintAction?.guide==='bridge'&&F.firstBridgeDue(state)){showBridgeShop();return;}
+ if(hintAction?.guide==='bridge'&&F.firstBridgeDue(state)){startBridge();return;}
  if(hintAction?.guide==='meadow-play'){
   editorRegion='meadow';startEditor('shop');
   if(!F.Sunlight.status(state,F.Sunlight.prices.silvergrass))openShopPlacement('silvergrass');
@@ -5557,6 +5567,10 @@ scene.onBrookTap=()=>{
  if(offer.ready)openRegionOffer('creek');else notice(offer.waiting);
  return true;
 };
+function revealMeadow(point){
+ revealRegion('meadow',{trail:point,entry:F.World.WIND_MEADOW.approach});
+ notice('징검다리 너머로 바람들판이 펼쳐졌어요.');
+}
 function revealRegion(id,offer){
  const W=F.World,cam=scene.camera;
  if(state.firstDay?.trail?.discovery&&id!=='lakeshore'){
@@ -5626,10 +5640,8 @@ function syncRegionTrail(){
   return;
  }
  const cam=scene.camera,trail=F.World.WIND_MEADOW.northBank;
- if(!cam.overview){
-  const nearTrail=state.firstDay?.trail?.discovery?
-   F.World.creekRegionPoint(state,{x:cam.cx,y:cam.cy})&&Math.abs(cam.cy-2.31)<.41:
-   Math.abs(cam.cx-trail.x)<.55&&Math.abs(cam.cy-trail.y)<.30;
+ if(!cam.overview&&!state.firstDay?.trail?.discovery){
+  const nearTrail=Math.abs(cam.cx-trail.x)<.55&&Math.abs(cam.cy-trail.y)<.30;
   const arrived=nearTrail&&!atMeadowTrail;
   atMeadowTrail=nearTrail;
   if(arrived&&F.meadowRevisitDue(state)&&commit(F.revisitMeadowTrail))return;
@@ -5647,7 +5659,7 @@ function syncRegionTrail(){
   return;
  }
  const meadowClue=offer?.id==='meadow'&&(offer.bridge||state.world.creekActivityDays?.length);
- if(scene.streamPreview.active||offer?.bridge&&state.events.some(e=>e.guide==='bridge'&&state.worldTick-e.tick<6)){
+ if(scene.streamPreview.active){
   if(button)button.hidden=true;
   return;
  }
@@ -5678,7 +5690,7 @@ function syncRegionTrail(){
  }
  const brook=offer.id==='creek'&&F.World.creekClue(state);
  let point=brook?{x:F.World.brookX(offer.trail.y+.122),y:offer.trail.y+.122}:offer.trail;
- if(offer.id==='meadow'&&F.World.brookMovable(state)){
+ if(offer.id==='meadow'&&!offer.bridge&&F.World.brookMovable(state)){
   const q=F.World.brookStone(state),mouth=F.World.brookMouth(state,q);
   // Where the tributary crosses the old label, anchor the clue on the
   // opposite bank. At close zoom keep it in reach at the original marker.
@@ -5698,10 +5710,7 @@ function openRegionOffer(id){
  if(id==='lakeshore'&&state.firstDay?.trail){switchTab('world');followLight();return;}
  let offer=F.regionUnlock(state,id);
  if(!offer?.available)return;
- if(offer.bridge){showBridgeShop();return;}
- if(id==='meadow'&&state.firstDay?.trail?.discovery&&F.meadowRevisitDue(state)){
-  focusWorld(offer.trail,1.1);if(commit(F.revisitMeadowTrail))showBridgeShop();return;
- }
+ if(offer.bridge){startBridge();return;}
  if(id==='lower'&&!offer.ready){
   if(!commit(F.discoverBambooTrail))return;
   offer=F.regionUnlock(state,id);
@@ -5935,7 +5944,6 @@ function handle(e){
   if(offer?.id==='lakeshore'&&state.firstDay?.trail){switchTab('world');followLight();return;}
   if(offer?.available){
    switchTab('world');focusWorld(offer.trail,offer.id==='creek'&&F.World.creekClue(state)?2.18:1.1);
-   if(offer.id==='meadow'&&state.firstDay?.trail?.discovery&&F.meadowRevisitDue(state))commit(F.revisitMeadowTrail);
   }
   return;
  }

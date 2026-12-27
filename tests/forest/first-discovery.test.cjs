@@ -12,12 +12,12 @@ function creek(){
  s.worldTick=8680;s.sunlight.balance=2000;
  W.openLake(s);F.unlockArea(s,'south');
  Object.assign(W.creekClue(s),{since:7260,visited:true,sweeps:3,wet:7400,flow:8400});
- F.unlockArea(s,'creek');s.world.creekActivityDays=[4,5];
+ F.unlockArea(s,'creek');
  return s;
 }
 const bridge={x:1.58,y:2.40};
 function meadow(){
- const s=creek();F.revisitMeadowTrail(s);F.placeStreamCrossing(s,bridge);
+ const s=creek();F.placeStreamCrossing(s,bridge);
  return s;
 }
 test('only the moss is free, use and release lead to Dico and Ellisii, then fireflies, Maria and Madi',()=>{
@@ -59,12 +59,14 @@ test('only the moss is free, use and release lead to Dico and Ellisii, then fire
  }
  assert.deepEqual(order,['dico','bonbon','maria','madi']);
 });
-test('revisit unlocks the item, bridge and meadow are one purchase, cancelling does not open the meadow',()=>{
- let s=creek();assert.equal(F.firstBridgeDue(s),false);
- const sameDay=F.clone(s);sameDay.worldTick=5*E.DAY_SECONDS+300;
- assert.throws(()=>F.previewStreamCrossing(sameDay,bridge),/2\/2일/);
- assert.equal(F.revisitMeadowTrail(s),true);
- assert.equal(F.firstBridgeDue(s),true);
+test('creek discovery immediately offers the bridge, only a saved crossing opens the meadow',()=>{
+ let s=creek();
+ assert.ok(F.firstBridgeDue(s));
+ assert.equal(F.nextRegionUnlock(s).bridge,'new');
+ assert.match(F.nextRegionUnlock(s).waiting,/판돌 다섯 장/);
+ assert.ok(s.events.some(e=>e.guide==='bridge'&&e.tick===W.creekClue(s).opened&&e.text.includes('억새 솜털')));
+ assert.ok(F.previewStreamCrossing(s,bridge));
+ assert.equal(W.areaOpen(s,'meadow'),false);
  assert.throws(()=>F.unlockArea(s,'meadow'),/징검다리/);
  s.sunlight.balance=13;assert.throws(()=>F.placeStreamCrossing(s,bridge),/1 더 필요/);
  s.sunlight.balance=14;
@@ -77,41 +79,49 @@ test('revisit unlocks the item, bridge and meadow are one purchase, cancelling d
  F.storeStreamCrossing(s,W.streamCrossings(s)[0].id);
  assert.equal(W.areaOpen(s,'meadow'),true);F.valid(s);
 });
-test('dry-bank rest counts on separate days and ready slabs can complete the meadow on the next day',()=>{
- const s=creek(),friend=s.individuals[0],original=F.clone(friend);
- delete s.world.creekActivityDays;
- const center=W.streamGeometry(s).main.reduce((a,b)=>Math.abs(a.x-bridge.x)<Math.abs(b.x-bridge.x)?a:b);
- const bank={x:center.x,y:center.y-center.r-.044};
- function restAtBank(day){
-  s.worldTick=day*E.DAY_SECONDS+300;
-  Object.assign(s.weather,{kind:'sun',wind:8,remaining:240,intensity:0,transition:0});
-  F.Shelter.release(friend,s.worldTick);
-  Object.assign(friend,bank,{species:'superbum',energy:65,B:63,nutrition:65,nextObjectChoice:1e9,action:'rest',restSelf:true,
-   objectTask:null,shelterRequest:null,guideTo:null,stroll:null,wetRecovery:false,leafRecovery:false});
+test('older discovery saves resume at the bridge regardless of activity or return days',()=>{
+ for(const old of [{},{creekActivityDays:[5]},{creekActivityDays:[4,5]},{creekActivityDays:[4,5],meadowRevisitDay:6}]){
+  const snapshot=creek();Object.assign(snapshot.world,old);
+  snapshot.events=[];
+  const s=F.valid(F.migrate(F.clone(snapshot)));
+  assert.equal(F.firstBridgeDue(s),true);
+  assert.equal(F.revisitMeadowTrail(s),false);
+  assert.equal(F.nextRegionUnlock(s).bridge,'new');
+  F.step(s);F.valid(s);
+  assert.deepEqual(s.world.creekActivityDays,old.creekActivityDays);
+  assert.equal(s.world.meadowRevisitDay,old.meadowRevisitDay);
+  F.placeStreamCrossing(s,bridge);
+  assert.ok(W.areaOpen(s,'meadow'));
+  assert.equal(F.firstBridgeDue(F.valid(F.migrate(F.clone(s)))),false);
  }
- restAtBank(7);
- F.step(s,{held:friend.id});
- assert.equal(s.world.creekActivityDays,undefined);
- F.step(s);
- assert.equal(friend.motion.kind,'rest');
- assert.deepEqual(s.world.creekActivityDays,[7]);
- F.step(s);
- assert.deepEqual(s.world.creekActivityDays,[7]);
- restAtBank(8);
- F.step(s);
- assert.equal(friend.motion.kind,'rest');
- assert.deepEqual(s.world.creekActivityDays,[7,8]);
- s.individuals[0]=original;
+});
+test('no bridge before the flowing creek is opened or while the meadow is disabled',()=>{
+ const locked=south();
+ assert.equal(F.firstBridgeDue(locked),false);
+ assert.throws(()=>F.previewStreamCrossing(locked,bridge),/시냇가/);
+ const s=creek();s.world.adminClosedAreas=['meadow'];
+ assert.equal(F.firstBridgeDue(s),false);
+ assert.throws(()=>F.placeStreamCrossing(s,bridge),/시냇가/);
+});
+test('five slabs work on the discovery tick with no extra charge or progress on failed save',()=>{
+ const s=creek(),tick=s.worldTick;
+ const center=W.streamGeometry(s).main.reduce((a,b)=>Math.abs(a.x-bridge.x)<Math.abs(b.x-bridge.x)?a:b);
  const slabs=[-.8,-.4,0,.4,.8].map(k=>F.buyNatural(s,'slab',{x:center.x,y:center.y+center.r*k}).id);
- assert.match(F.craftPreview(s,'stream-crossing',slabs).reason,/2\/2일/);
- s.worldTick+=E.DAY_SECONDS;
+ const balance=F.Sunlight.balance(s);
  assert.equal(F.craftPreview(s,'stream-crossing',slabs).ok,true);
- assert.equal(s.world.meadowRevisitDay,undefined);
- F.craft(s,'stream-crossing',slabs);
- assert.equal(s.world.meadowRevisitDay,9);
- assert.ok(W.areaOpen(s,'meadow'));
- assert.equal(W.streamCrossings(s).length,1);
- assert.equal(F.FieldCraft.items(s).length,0);
+ assert.equal(W.areaOpen(s,'meadow'),false);
+ const make=n=>F.craft(n,'stream-crossing',slabs);
+ assert.throws(()=>F.transaction(s,make,()=>false),/저장/);
+ assert.equal(F.FieldCraft.items(s).length,5);
+ assert.equal(W.areaOpen(s,'meadow'),false);
+ const next=F.transaction(s,make,()=>true);
+ assert.ok(W.areaOpen(next,'meadow'));
+ assert.equal(next.firstDay.trail.discovery.meadowAt,tick);
+ assert.equal(F.Sunlight.balance(next),balance);
+ assert.equal(W.streamCrossings(next).length,1);
+ assert.equal(F.FieldCraft.items(next).length,0);
+ assert.equal(next.world.meadowRevisitDay,undefined);
+ assert.ok(F.BambooDecor.meadowStarter(next));
 });
 test('money alone cannot open bamboo, meadow exploration and a rest both persist until the next day',()=>{
  let s=meadow();
@@ -155,7 +165,7 @@ test('placing the gifted footpath also counts, but neither money nor a day bound
  s.worldTick+=E.DAY_SECONDS;
  assert.equal(F.discoverBambooTrail(s),false);
  const edge=creek();
- edge.worldTick=8*E.DAY_SECONDS-1;F.revisitMeadowTrail(edge);F.placeStreamCrossing(edge,bridge);
+ edge.worldTick=8*E.DAY_SECONDS-1;F.placeStreamCrossing(edge,bridge);
  F.inspectMeadowRuin(edge,W.MEADOW_RUIN.id);
  edge.firstDay.trail.discovery.grassRest=edge.worldTick;
  edge.worldTick++;

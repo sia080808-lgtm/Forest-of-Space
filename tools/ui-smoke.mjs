@@ -2470,6 +2470,50 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: reed repeat placement keeps the camera, writes once, and stops when sunlight runs out');
 }
 {
+ const garden=F.firstGarden(Date.now(),{discovery:true}),W=F.World,doc=win.document;
+ garden.started=true;garden.worldTick=8680;garden.sunlight.balance=300;
+ W.openLake(garden);F.unlockArea(garden,'south');
+ Object.assign(W.creekClue(garden),{since:7260,visited:true,sweeps:3,wet:7400,flow:8400});
+ F.unlockArea(garden,'creek');
+ importSave(garden);
+ scene.camera.setOverview(false);
+ scene.syncWorld();
+ const mouth=W.brookMouth(garden);
+ Object.assign(scene.camera,{cx:mouth.x,cy:mouth.y,z:1.68});
+ scene.camera.clamp();scene.cameraChanged();
+ const marker=doc.getElementById('region-trail');
+ assert.equal(marker.hidden,false,'bridge stays visible where the creek reveal ends');
+ assert.equal(marker.dataset.marker,'bridge');
+ assert.equal(marker.getAttribute('aria-label'),'징검다리 놓기');
+ const balance=getState().sunlight.balance,tick=getState().worldTick;
+ click('#region-trail');
+ assert.match(doc.getElementById('editor').textContent,/판돌 0 \/ 5장/);
+ assert.equal(getState().sunlight.balance,balance);
+ click('[data-action="field-close"]');
+ assert.equal(W.areaOpen(getState(),'meadow'),false);
+ click('#region-trail');
+ for(let i=0;i<5;i++){
+  if(i)click('[data-action="field-more"]');
+  click('[data-action="field-place"]');
+  assert.equal(F.FieldCraft.items(getState()).length,i+1);
+ }
+ const make='[data-action="field-make"]';
+ assert.equal(doc.querySelector(make).disabled,false);
+ assert.equal(W.areaOpen(getState(),'meadow'),false);
+ click('[data-action="field-pass"]');
+ click('#region-trail');
+ assert.equal(doc.querySelector(make).disabled,false);
+ click(make);
+ assert.equal(getState().worldTick,tick);
+ assert.equal(getState().sunlight.balance,balance-5*F.FieldCraft.spec('slab').price);
+ assert.equal(W.areaOpen(saved,'meadow'),true);
+ assert.equal(W.streamCrossings(saved).length,1);
+ assert.equal(F.firstBridgeDue(saved),false);
+ assert.equal(scene.regionWelcome?.id,'meadow');
+ importSave(initialSave);
+ console.log('PASS: creek discovery to five suggested slabs, confirmation and meadow reveal in the same tick');
+}
+{
  const native=win.Forest,W=native.World,garden=native.clone(initialSave);
  garden.worldTick=14475;garden.sunlight.balance=80;
  native.World.openLake(garden);assert.ok(native.Shelter.discoverSouth(garden));
