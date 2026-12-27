@@ -84,9 +84,8 @@ function world(){
   const c=live.ctx,enter=()=>{c.save();c.translate(1,1);c.beginPath();c.rect(0,0,1,1);c.clip();};
   live.reenter=enter;
   enter();c.drawImage('land-a');
-  for(const i of [1,2,3]){live.split(i);c.drawImage('ferns-'+i);}
-  live.split(4);c.drawImage('land-b');c.restore();
-  live.part(5);enter();c.drawImage('ground');c.restore();
+  live.split(1);c.drawImage('land-b');c.restore();
+  live.part(2);enter();c.drawImage('ground');c.restore();
   const still=live.layers(layers,enter,layer=>c.drawImage(layer.name));
   live.present();
   enter();c.drawImage('friend');c.restore();
@@ -95,7 +94,7 @@ function world(){
  };
  return {far,frame,scene,main,layers,canvases,log,state};
 }
-const GROUND=['land-a','ferns-1','ferns-2','ferns-3','land-b','ground'];
+const GROUND=['land-a','land-b','ground'];
 const drawn=(log,on)=>log.filter(q=>q.kind==='drawImage'&&(!on||on(q.on))).map(q=>typeof q.args[0]==='string'?q.args[0]:'<buffer>');
 
 test('1.3.201: a still camera paints the background once, then refreshes it in pieces over a few frames',()=>{
@@ -143,10 +142,10 @@ test('1.3.201: the scene routes the background through the buffer and skips what
  a.match(scene,/this\.farLive=true;\s*try\{this\.draw\(this\.dt\);\}finally\{this\.farLive=false;\}/,'평소 프레임에서만 쓴다(사진·녹화·미리 그리기는 예전대로)');
  a.match(scene,/const far=this\.farLive&&globalThis\.ForestFarCache\?\(this\.far\?\?=ForestFarCache\.create\(\)\)\.begin\(this,target,this\.state\(\)\):null;/);
  a.match(scene,/this\.ctx=target;this\.farFrame=null;far\?\.end\(\);target\.restore\(\);/);
- a.match(scene,/far\?\.part\(5\);\s*enter\(\);this\.drawFootpathGrass/);
- a.match(scene,/globalThis\.ForestRegionalArt\?\.south\?\.ferns[^\n]*\n\s*this\.farFrame\?\.split\(4\);/);
- a.match(fs.readFileSync(web+'regional-art.js','utf8'),/if\(far&&index%third===0\)far\.split\(1\+index\/third\);/);
- a.equal(Far.PARTS,6);
+ a.match(scene,/far\?\.part\(2\);\s*enter\(\);if\(W\.creekClue\(s\)\)this\.brook\(s,view,s\.worldTick\+fraction\);\s*this\.drawFootpathGrass/);
+ a.match(scene,/globalThis\.ForestRegionalArt\?\.south\?\.ferns[^\n]*\n\s*this\.farFrame\?\.split\(1\);/);
+ a.match(fs.readFileSync(web+'regional-art.js','utf8'),/layers\.push\(\{at:y,paintMeadow,still:wind<=2,box:/);
+ a.equal(Far.PARTS,3);
  a.match(scene,/stillLayers=far\.layers\(vegetation,enter,layer=>layer\.paintMeadow\(\),this\.clusterFrame\)\.filter\(layer=>layer\.box\);\s*far\.present\(\);\s*enter\(\);/);
  a.match(scene,/if\(stillLayers&&layer\.still\)continue;/);
  a.match(scene,/repaintInFront\(c,layers,depth,x0,y0,x1,y1,w,h\)\{/);

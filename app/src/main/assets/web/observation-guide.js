@@ -142,7 +142,7 @@ function guide(s,F,kind,region,sightings){
  if(found)return {text:found.detail??'지금 '+found.place+'에 있어요.',point:found.point,action:found.action??'지금 보러 가기',live:true};
  const locked=region==='lakeshore'&&!W.lakeOpen(s)?'첫 봄이 지나 호수가 열리면 관찰할 수 있어요.':
   region==='south'&&!W.southOpen(s)?'첫 여름이 지나 남쪽 숲이 열리면 관찰할 수 있어요.':
-  region==='creek'&&!W.streamPreviewOpen(s)?W.creekDiscoverable(s)?'남쪽 숲에서 물소리를 따라가 시냇가를 발견해 주세요.':'남쪽 숲이 열리면 시냇가로 가는 길이 생겨요.':
+  region==='creek'&&!W.streamPreviewOpen(s)?W.creekDiscoverable(s)?W.creekClue(s)&&W.creekClue(s).flow==null?'남쪽 숲 낙엽 아래 숨은 물길을 찾아보세요.':'남쪽 숲에서 물소리를 따라가 시냇가를 발견해 주세요.':'남쪽 숲이 열리면 시냇가로 가는 길이 생겨요.':
   region==='meadow'&&!W.areaOpen(s,'meadow')?'시냇가를 지나 바람들판이 열리면 관찰할 수 있어요.':null;
  if(locked)return {text:locked};
  if(region==='meadow')return windGuide(s,F,kind)??{text:'지금은 모습을 볼 수 없어요.'};

@@ -537,5 +537,5 @@ test('배선: 스크립트 목록과 화면이 새 모듈을 읽는다',()=>{
  }
  const app=fs.readFileSync(web+'/forest-app.js','utf8');
  for(const word of ['familySeatsHtml','coatChips','offerSproutName','adoptByHand','sproutLine'])assert.ok(app.includes(word),word);
- assert.ok(fs.readFileSync(web+'/scene.js','utf8').includes('paintSprouts(c,s)'));
+ assert.ok(fs.readFileSync(web+'/scene.js','utf8').includes('this.paintSprouts(c,s,meadowLayers)'));
 });

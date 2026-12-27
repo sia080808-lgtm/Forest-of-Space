@@ -2687,6 +2687,8 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(win.document.getElementById('welcome').hidden,false);
  click('#enter');
  assert.equal(getState().firstDay.starter.species,null);
+ assert.ok(getState().firstDay.trail);
+ assert.ok(getState().firstDay.trail.discovery);
  assert.deepEqual(Array.from(getState().patches,p=>p.id),['shelter']);
  assert.equal(F.Sunlight.balance(getState()),0);
  click('#settings');click('[data-section="backup"]');

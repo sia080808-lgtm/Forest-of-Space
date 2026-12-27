@@ -56,6 +56,10 @@ function hint(s,species,F,existing){
  const R=F.Recruitment;
  if(!R.ids.includes(species)||R.retired.includes(species)||s.individuals.some(p=>p.species===species))return null;
  const {ok,cause,point,reason}=existing??R.conditions(s,species,F.Space,F.Social);
+ if(s.firstDay?.trail&&R.habitats?.[species]&&!s.recruitment.records[species]){
+  const text=reason;
+  return point&&F.World.inside(s,point,F.World.accessTravel(s))?{text,point:{x:point.x,y:point.y}}:{text};
+ }
  const regional=F.World.guidedRegions(s);
  if(regional&&species==='superbum'&&ok)return {text:'시냇물 곁에 하늘이 트인 자리가 있어요.',point};
  if(regional&&species==='jureong'&&!ok&&cause==='leavesMissing')return {text:'남쪽 숲에 옮길 낙엽이 떨어지면 찾아와요.'};
@@ -74,13 +78,15 @@ const LABELS={
  leafDamageUnseen:'잎이 찢어진 친구의 상태 확인',shelterRestUnseen:'첫 정착 뒤 친구가 쉼터에서 쉼',
  willinckiiWind:'바람 수치 35 미만',quietWind:'바람 수치 35 미만',arrival:'입구의 빈자리',habitat:'머물 자리'
 };
-const REGIONS=new Set(['lakeClosed','southClosed','creekClosed']);
+const REGIONS=new Set(['regionClosed','lakeClosed','southClosed','creekClosed']);
 const WAIT_CAUSES=new Set(['weather','leavesMissing','heavyRain','ellisiiFog','lightLow','lakeFrozen','shoreWeather','quietWind','willinckiiWind']);
 function location(s,species,F,status,clue,locked){
  if(!F.Recruitment.canWait(s,species))return null;
  if(locked){
   if(locked.cause==='creekClosed'&&F.World.creekDiscoverable(s))
-   return {point:F.World.CREEK_TRAIL,label:'물소리가 들리는 곳 보기'};
+   return F.World.creekClue(s)&&!F.regionUnlock(s,'creek').ready?
+    {point:F.World.WET_STONE,label:'남쪽 숲 낙엽 아래 살펴보기'}:
+    {point:F.World.CREEK_TRAIL,label:'물소리가 들리는 곳 보기'};
   return null;
  }
  if(WAIT_CAUSES.has(status.cause)||status.cause==='arrival')return null;
@@ -104,9 +110,9 @@ function availability(s,species,F,existing){
   checks.push({label:LABELS[status.cause],ok:false});
  const badge=locked?'지역 잠김':status.eligible?'준비됨':'부족함';
  const clue=hint(s,species,F,c);
- const guidance=locked?CAUSES[locked.cause]:!status.eligible&&c.ok?status.reason:
+ const guidance=locked?(CAUSES[locked.cause]??status.reason):!status.eligible&&c.ok?status.reason:
   status.eligible&&s.recruitment.visitor?'지금 손님이 다녀간 뒤 기다릴 수 있어요.':clue?.text;
- return {badge,guidance,checks,canInvite:c.milestone?.met!==false,location:location(s,species,F,status,clue,locked)};
+ return {badge,guidance,checks,canInvite:c.milestone?.met!==false&&!(s.firstDay?.trail&&locked),location:location(s,species,F,status,clue,locked)};
 }
 return {hint,availability};
 });

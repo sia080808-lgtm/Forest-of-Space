@@ -19,7 +19,7 @@ function obstacles(s){
   if(!World.areaContains(s,p)||!['rock','crevice','shade'].includes(type))return [];
   const t=STONE[type],direction=p.flip?-1:1;
   const shape=t?(LEGACY?{rx:.09,ry:.042}:{x:p.x+t.dx*direction,y:p.y+t.dy,rx:t.rx,ry:t.ry}):{x:p.x-.034*direction,y:p.y+.004,rx:.024,ry:.012};
-  return [{...p,...shape,type,...(type==='rock'?{top:rockSurface(p)}:{})}];
+  return [{...p,...shape,type,baseX:t?p.x+t.dx*direction:shape.x,baseY:p.y,...(type==='rock'?{top:rockSurface(p)}:{})}];
  });
  return [...s.individuals.filter(p=>p.active&&p.species==='neolbi'&&p.canopyProgress>0).map(Neolbi.barrier),...springs,...terrain,...Trees.active(s).filter(t=>World.areaContains(s,t)).map(Trees.trunk),...World.Reeds.roots(s).filter(p=>World.areaContains(s,p)),...World.meadowRuinWalls(World.meadowRuin(s)),...Ruins.obstacles(s),
   ...(typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove).benchWalls(s),
@@ -28,7 +28,7 @@ function obstacles(s){
 // Stone footprints follow the drawn art, which sits above the patch anchor (terrain cell drawn at -0.75..+0.25 of its size).
 // Routes try these first. If no route exists, the pre-0.6.15 footprint (centred on the anchor) is used so that saved
 // layouts, shelter entrances and paths valid before stay valid; nothing becomes stuck or unloadable.
-const STONE={rock:{dx:.01,dy:-.028,rx:.10,ry:.032},crevice:{dx:.003,dy:-.026,rx:.095,ry:.03}};
+const STONE={rock:{span:.116,dx:.01,dy:-.028,rx:.10,ry:.032},crevice:{span:.104,dx:.003,dy:-.026,rx:.095,ry:.03}};
 let LEGACY=false;
 const DETOUR=.3,NEAR_FRIENDS=10,REACH=1;
 const ROUTE_SAMPLE=.012;
@@ -43,6 +43,43 @@ function inside(z,p){return Math.hypot((p.x-z.x)/z.rx,(p.y-z.y)/z.ry)<1;}
 // body width (and a little in depth), so the body never sinks into the side of the stone art.
 const STONES=['rock','crevice','tree','meadow-wall'];
 function pad(s,id){const p=id&&s.individuals?.find(x=>x.id===id);return p?diameter(p)*.55:0;}
+// A foot can clear an oval while half of the visible body is still behind
+// the object. Cross the depth line beyond the solid base plus the wider
+// shoulder. Soft foliage, grass and ground mats stay traversable.
+function shoulder(p){
+ if(!p)return 0;
+ const b=Shelter.bounds(p,{x:0,y:0});
+ return Math.max(diameter(p)*.57,-b.left,b.right)+.008;
+}
+function stoneClearance(type,p){
+ const t=STONE[type];
+ return Math.abs(t.dx)+t.span+shoulder(p);
+}
+function baseSpan(z){
+ switch(z.type){
+ case 'crevice':case 'rock':return z.steps?0:STONE[z.type].span;
+ // The two arch supports flank a walkable doorway. Its existing foot
+ // clearance is intentional, even for Superbum's broad crown.
+ case 'meadow-wall':return z.id==='wind-meadow-wall-left'||z.id==='wind-meadow-wall-right'?0:z.rx;
+ case 'tree':case 'shade':case 'spring':
+ case 'bamboo-fence':case 'decor-roof-post':return z.rx;
+ default:return 0;
+ }
+}
+function crossesBase(a,b,x,y,half){
+ if((a.y<y)===(b.y<y))return false;
+ const at=a.x+(b.x-a.x)*((y-a.y)/(b.y-a.y));
+ return Math.abs(at-x)<half;
+}
+function roomBases(s,friend){
+ if(!friend)return [];
+ const assigned=friend.shelter;
+ return (s.shelters?.facilities||[]).flatMap(f=>{
+  if(!World.areaContains(s,f)||assigned?.facilityId===f.id&&assigned.phase!=='moving')return [];
+  const t=Shelter.transform(f),width=220+t.extra;
+  return [{x:(t.x+width/2)/360,y:f.y,half:(width/2-8)/360}];
+ });
+}
 function solid(z,p,w){return w&&STONES.includes(z.type||z.id)?Math.hypot((p.x-z.x)/(z.rx+w),(p.y-z.y)/(z.ry+w*.2))<1:inside(z,p);}
 function obstacleBlocks(z,p,w){
  return solid(z,p,w)&&!(z.top&&onRaised(z,p))&&!(z.type==='spring'&&p.y>=z.y+.008&&Math.abs(p.x-z.x)<z.rx/3);
@@ -80,10 +117,20 @@ function segment(s,a,b,id,obs=obstacles(s),search){
  const dx=b.x-a.x,dy=b.y-a.y,n=Math.ceil(distance(a,b)/ROUTE_SAMPLE);
  if(!n)return true;
  const w=search?.pad??pad(s,id),left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),top=Math.min(a.y,b.y),bottom=Math.max(a.y,b.y);
+ const friend=!search&&id&&s.individuals?.find(p=>p.id===id);
+ const width=search?.width??shoulder(friend);
+ if(width&&dy)for(const room of search?.rooms??roomBases(s,friend)){
+  if(crossesBase(a,b,room.x,room.y,room.half+width))return false;
+ }
  const blockers=[],escape=[];
  for(let i=0;i<obs.length;i++){
   const z=obs[i],extra=search?0:(w&&STONES.includes(z.type||z.id)?w:0);
   const rx=search?search.footprints[i].rx:z.rx+extra,ry=search?search.footprints[i].ry:z.ry+extra*.2;
+  const y=z.baseY??z.y;
+  if(width&&top<y&&bottom>=y){
+   const span=search?search.footprints[i].span:baseSpan(z);
+   if(span&&crossesBase(a,b,z.baseX??z.x,y,span+width)&&!(z.top&&(onRaised(z,a)||onRaised(z,b))))return false;
+  }
   const t=closestFootprintPoint(z,a,dx,dy,rx,ry,left,right,top,bottom);
   if(t<0)continue;
   if(z.top&&(onRaised(z,a)||onRaised(z,b)))continue;
@@ -187,7 +234,7 @@ function copyForTick(from,to){
  if(edges)edgeMemo.set(to,edges);
  return to;
 }
-function shapeKey(z){const t=z.top;return [z.id,z.type,z.x,z.y,z.rx,z.ry,t?.x,t?.y,t?.rx,t?.ry].join(',');}
+function shapeKey(z){const t=z.top;return [z.id,z.type,z.x,z.y,z.rx,z.ry,z.baseX,z.baseY,t?.x,t?.y,t?.rx,t?.ry].join(',');}
 function layoutKey(s,obs=obstacles(s)){
  const {x0,y0,x1,y1}=World.accessTravel(s);
  let k=obs.map(shapeKey).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage+'|'+[x0,y0,x1,y1].join(',');
@@ -210,7 +257,7 @@ function edgeChecks(s,obs,search,assigned,nodes,stableEnd){
   cache={layout,stream:search.stream,closed:search.closed,points:new Map(),profiles:new Map(),edges:new Map()};
   saved[pass]=cache;
  }
- const actor=[search.pad,search.ice,assigned?.facilityId,assigned?.phase==='moving'].join(':');
+ const actor=[search.pad,search.width,search.ice,assigned?.facilityId,assigned?.phase==='moving'].join(':');
  if(!cache.profiles.has(actor))cache.profiles.set(actor,cache.profiles.size);
  const base=cache.profiles.get(actor)*EDGE_POINTS*EDGE_POINTS;
  const points=[];
@@ -237,7 +284,7 @@ function avoidsBounds(a,b,bounds){
 function route(s,start,end,id,avoidFriends=false,bounds){
  const bank=floodRouteBank(s,start,end);
  if(bank===false||avoidFriends&&stonesTaken(s,start,end,id))return null;
- let memo=null,key=null;if(!bounds&&!avoidFriends&&start&&end&&s&&typeof s==='object'){const p=id&&s.individuals?.find(x=>x.id===id);key=(LEGACY?'L':'P')+'|'+(p?diameter(p)+'|'+(p.shelter?.facilityId||'')+'|'+(p.shelter?.phase==='moving'):'-')+'|'+iceAccess(s,id)+'|'+start.x+','+start.y+'|'+end.x+','+end.y;
+ let memo=null,key=null;if(!bounds&&!avoidFriends&&start&&end&&s&&typeof s==='object'){const p=id&&s.individuals?.find(x=>x.id===id);key=(LEGACY?'L':'P')+'|'+(p?diameter(p)+'|'+shoulder(p)+'|'+(p.shelter?.facilityId||'')+'|'+(p.shelter?.phase==='moving'):'-')+'|'+iceAccess(s,id)+'|'+start.x+','+start.y+'|'+end.x+','+end.y;
   const lk=layoutKey(s);memo=routeMemo.get(s);if(!memo||memo.lk!==lk){memo={lk,map:new Map()};routeMemo.set(s,memo);}if(memo.map.has(key)){const r=memo.map.get(key);return r&&r.map(q=>({...q}));}}
  let out=routeOnce(s,start,end,id,avoidFriends,bounds,bank);if(!out&&!LEGACY){LEGACY=true;try{out=routeOnce(s,start,end,id,avoidFriends,bounds,bank);}finally{LEGACY=false;}}
  if(memo){if(memo.map.size>4000)memo.map.clear();memo.map.set(key,out&&out.map(q=>({x:q.x,y:q.y})));}return out;
@@ -253,15 +300,26 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
   return distance(p,end)<r-2e-8&&distance(p,start)>r;
  }))return null;
  const stream=activeStream(s);
- const size=friend?diameter(friend)*.55:0;
- const footprints=obs.map(z=>{const extra=size&&STONES.includes(z.type||z.id)?size:0;return {rx:z.rx+extra,ry:z.ry+extra*.2};});
- const search={pad:size,footprints,box:World.accessTravel(s),ice:iceAccess(s,id),stream,closed:!!stream&&World.streamClosed(s),walls:Shelter.pathWalls(s,friend?.shelter)};
+ const size=friend?diameter(friend)*.55:0,width=shoulder(friend);
+ const footprints=obs.map(z=>{const extra=size&&STONES.includes(z.type||z.id)?size:0;return {rx:z.rx+extra,ry:z.ry+extra*.2,span:baseSpan(z)};});
+ const search={pad:size,width,rooms:roomBases(s,friend),footprints,box:World.accessTravel(s),ice:iceAccess(s,id),stream,closed:!!stream&&World.streamClosed(s),walls:Shelter.pathWalls(s,friend?.shelter)};
  const walk=q=>walkable(s,q,id,null,obs,search.pad,true,search);
  const clearDynamic=(a,b)=>avoidsBounds(a,b,bounds)&&(!actor||clearFriends(s,actor,a,b));
  const clear=(a,b)=>clearDynamic(a,b)&&segment(s,a,b,id,obs,search);
  if(!walk(end))return null;if(clear(start,end))return [end];
  const nodes=[{x:start.x,y:start.y},{x:end.x,y:end.y}];
- const usable=q=>(!bank||bank(q))&&walk(q);
+ // A walk onto a sun rock is a destination, never a shortcut across it.
+ const tops=width?obs.filter(z=>z.top&&!z.steps):[];
+ const usable=q=>(!bank||bank(q))&&walk(q)&&!tops.some(z=>onRaised(z,q));
+ const roundSide=(x,y,span,slim=false)=>{
+  for(const side of [-1,1]){
+   const edge=x+side*(span+width+(slim?.002:.009));
+   for(const dy of slim?[0]:[-.017,.014]){
+    const q={x:edge,y:y+dy};
+    if(usable(q))nodes.push(q);
+   }
+  }
+ };
  if(World.areaOpen(s,'lower')&&Math.min(start.y,end.y)<World.NORTH_PATH.y1){
   for(const q of [[1.10,.07],[null,.33],[null,.71]].map(([x,fraction])=>{
    const y=World.bambooPathY(fraction);
@@ -300,12 +358,15 @@ function routeOnce(s,start,end,id,avoidFriends,bounds,bank){
  for(const z of obs){
   if(z.type==='reed'&&Math.max(start.x,end.x)<1.25)continue;
   if(toWay(z)>REACH+Math.max(z.rx,z.ry))continue;
+  const span=width&&baseSpan(z);
+  if(span)roundSide(z.baseX??z.x,z.baseY??z.y,span,z.rx<.08);
   const rx=z.rx+.018,ry=z.ry+(z.type==='reed'?.009:.018);
   const corners=[[-rx,-ry],[rx,-ry],[-rx,ry],[rx,ry]];
   if(z.type!=='reed')corners.push([0,-ry],[0,ry],[-rx,0],[rx,0]);
   for(const [dx,dy]of corners){const p={x:z.x+dx,y:z.y+dy};if(usable(p))nodes.push(p);}
  }
  for(const f of s.shelters?.facilities||[]){const t=Shelter.transform(f);for(const [x,y]of [[15,10],[210+t.extra,10],[15,190],[210+t.extra,190]]){const q={x:(t.x+x)/360,y:(t.y+y)/576};if(usable(q))nodes.push(q);}}
+ for(const room of search.rooms)roundSide(room.x,room.y,room.half);
  const fixedEdges=edgeChecks(s,obs,search,friend?.shelter,nodes,nodes.length);
  for(const b of bounds||[])for(const x of [b.left-.012,b.right+.012])for(const y of [b.top-.01,b.bottom+.01]){
   const q={x,y};
@@ -432,6 +493,7 @@ function keptPlan(s,p,destination,bounds,ice){const wp=p.walkPlan;if(!wp||!wp.pt
     umbrella by the shelter door) missed this cache each time, so the slowest kind of search — one that finds no way — ran every
     second (~60 ms a tick for one friend). A failed search now also covers targets within 0.03 of the one that failed. */
  if(!wp.pts.length)return s.worldTick-wp.at<NOWAY&&Math.abs(wp.fx-p.x)<1e-9&&Math.abs(wp.fy-p.y)<1e-9&&Math.hypot(wp.tx-destination.x,wp.ty-destination.y)<.03?false:null;
+ if(wp.shoulder!==shoulder(p))return null;
  if(Math.abs(wp.tx-destination.x)>1e-9||Math.abs(wp.ty-destination.y)>1e-9)return null;
  while(wp.pts.length>1&&distance(p,wp.pts[0])<1e-6)wp.pts.shift();
  const was=LEGACY;LEGACY=!!wp.legacy;try{const obs=obstacles(s),ok=q=>avoidsBounds(p,q,bounds)&&segment(s,p,q,p.id,obs)&&clearFriends(s,p,p,q);
@@ -440,13 +502,13 @@ function keptPlan(s,p,destination,bounds,ice){const wp=p.walkPlan;if(!wp||!wp.pt
    return ok(wp.pts[0])&&(!bounds||wp.pts.every((q,i)=>!i||avoidsBounds(wp.pts[i-1],q,bounds)))?wp.pts.slice():null;}finally{LEGACY=was;}}
 function planFor(s,p,destination,replanAfter,bounds){const ice=iceAccess(s,p.id),kept=keptPlan(s,p,destination,bounds,ice);if(kept)return kept;if(kept===false)return null;
  const old=p.walkPlan;
- if(replanAfter&&old?.tx===destination.x&&old.ty===destination.y&&old.layout===s.layoutRevision&&!!old.ice===ice&&s.worldTick-old.at<replanAfter)return null;
+ if(replanAfter&&(!old?.pts?.length||old.shoulder===shoulder(p))&&old?.tx===destination.x&&old.ty===destination.y&&old.layout===s.layoutRevision&&!!old.ice===ice&&s.worldTick-old.at<replanAfter)return null;
  const bank=floodRouteBank(s,p,destination);let legacy=false,plan=null;
  if(bank!==false&&!stonesTaken(s,p,destination,p.id)){
   plan=routeOnce(s,p,destination,p.id,true,bounds,bank);
   if(!plan&&!LEGACY){LEGACY=true;try{plan=routeOnce(s,p,destination,p.id,true,bounds,bank);legacy=!!plan;}finally{LEGACY=false;}}
  }
- p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};
+ p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,shoulder:shoulder(p),legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};
  if(bank===false)p.walkPlan.floodBlocked=true;
  p.walkPlan.layout=s.layoutRevision;if(ice)p.walkPlan.ice=true;return plan;}
 function travel(s,p,destination,replanAfter=0,bounds,pace=1,waypoints){
@@ -657,5 +719,5 @@ function stepDirectly(s,p,to){
  p.x+=(to.x-p.x)*moved/d;p.y+=(to.y-p.y)*moved/d;
  return {kind:g.kind,path:[from,{x:p.x,y:p.y}],distance:moved,duration:moved/g.speed,arrived:moved===d};
 }
-return {diameter,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,shortestWay,copyForTick,placement,gait,travel,floodSeparates,preparePassing,passageStep,canStepDirectly,stepDirectly,rockTop,onRock};
+return {diameter,shoulder,stoneClearance,obstacles,context,GU,ASPECT,distance,socket,walkable,segment,route,shortestWay,copyForTick,placement,gait,travel,floodSeparates,preparePassing,passageStep,canStepDirectly,stepDirectly,rockTop,onRock};
 });

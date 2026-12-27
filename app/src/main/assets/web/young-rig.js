@@ -341,10 +341,10 @@ function draw(c,a,o,h){
   leaf('right',nod);
   if(reach?.held&&a.willinckiiBundle){
    // the bundle is held in the fold of the right lock and rides with the mop
-   const [bx,by]=m.at(292,190);
+   const [bx,by]=o.bundle?.arrival?m.at(317,176):m.at(292,190);
    c.save();pivot(c,mop[0],mop[1],tilt*m.q.mop[2]+nod);
    c.globalAlpha*=reach.held;c.translate(bx,by-3*grip*f);c.rotate(.26*grip);
-   const w=250/u;c.drawImage(a.willinckiiBundle,-w*.5,-w*.2,w,w*.625);c.restore();
+   const w=(o.bundle?.arrival?390:250)/u;c.drawImage(a.willinckiiBundle,-w*.5,-w*.2,w,w*.625);c.restore();
   }
   leaf('left',nod);leaf('middle',nod);
   break;}

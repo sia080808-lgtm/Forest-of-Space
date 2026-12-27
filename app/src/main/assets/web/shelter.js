@@ -462,6 +462,8 @@ function springApproaches(s,Space){
  return O.springs(s).map(O.objectId).map(id=>({id,point:Space.socket(s,id)}));
 }
 function placementError(s,f,replaceId){
+ if(World.brookMovable(s)&&World.boxesOverlap(setupBounds(f),World.brookBounds(World.brookStone(s))))
+  return '젖은 돌에서 조금 떨어진 곳에 쉼터를 놓아 주세요.';
  const Trees=typeof module==='object'?require('./trees.js'):globalThis.ForestTrees;
  if(Trees.active(s).some(t=>World.boxesOverlap(setupBounds(f),Trees.extent(t))))return '나무 줄기와 쉼터 입구를 떨어뜨려 놓아주세요.';
  const Bamboo=typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;

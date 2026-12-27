@@ -57,7 +57,8 @@ function available(s,p){
 function dicoGoals(s,p,preferred){
  const O=dep('objects'),Space=dep('spatial'),Sh=dep('shelter');
  // At the welcome crevice, keep the approach to its opposite front corner.
- return O.patchesOf(s,'crevice').sort((a,b)=>Number(O.objectId(b)===preferred)-Number(O.objectId(a)===preferred)||
+ const sites=s.firstDay?.trail?.discovery&&preferred==='moss'?O.patchesOf(s,'moss'):O.patchesOf(s,'crevice');
+ return sites.sort((a,b)=>Number(O.objectId(b)===preferred)-Number(O.objectId(a)===preferred)||
   Space.distance(p,a)-Space.distance(p,b)).flatMap(z=>{
   const side=p.x>=z.x?-1:1;
   return [side,-side,0].flatMap(dir=>[.035,.052].map(dy=>({

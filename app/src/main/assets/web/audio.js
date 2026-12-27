@@ -197,6 +197,7 @@ class Player {
  }
  loopLevel(id){
   const bamboo=this.groveMix??0,meadow=this.meadowMix??0,wind=this.regionalWind??0;
+  if(id==='spring')return this.springLevel??1;
   if(id==='bambooBed')return bamboo*(.52+.36*wind);
   if(id==='meadowBed')return meadow*(.52+.46*wind);
   // Keep the general ambience in place while entering a region whose clip is still decoding.
@@ -264,7 +265,17 @@ class Player {
   if(rain)desired.push('rain');
   else if(s.worldTick-s.weather.lastRainEnd<60&&s.patches.some(p=>p.S/p.cap>.2))desired.push('drops');
   if(s.weather.wind>=45)desired.push('wind');
-  if(s.mode==='game'&&springVisible&&(s.spring.inflow||0)>0)desired.push('spring');
+  const b=s.firstDay?.trail?.discovery?.brook,stone=globalThis.ForestWorld?.brookStone?.(s);
+  let localWater=0;
+  if(stone&&b?.wet!=null&&!b.stored&&camera&&!camera.overview&&(!s.world?.creekDiscovered||b.opened!=null)){
+   const W=globalThis.ForestWorld,mouth=W.brookMouth(s);
+   const y=Math.max(stone.y,Math.min(camera.cy,b.opened!=null?mouth.y:stone.y));
+   const level=b.flow==null?.23:Math.min(1,Math.max(0,(W.brookWater(b)-.20)/.62))*
+    (.63+.37*(y-stone.y)/Math.max(.001,mouth.y-stone.y));
+   localWater=level*Math.max(0,1-Math.hypot(camera.cx-W.brookX(y,mouth,stone),(camera.cy-y)*1.6)/.65);
+  }
+  this.springLevel=springVisible&&(s.spring.inflow||0)>0?1:localWater;
+  if(s.mode==='game'&&this.springLevel>0)desired.push('spring');
   if(this.desiredLoops.length!==desired.length||desired.some((id,i)=>id!==this.desiredLoops[i])){
    for(const id of this.desiredLoops)if(!desired.includes(id)&&!this.loops.has(id))delete this.buffers[id];
    this.desiredLoops=desired;

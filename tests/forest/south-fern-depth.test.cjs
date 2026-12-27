@@ -17,7 +17,7 @@ function setup(){
  const sc=Object.assign(Object.create(Scene.prototype),{w,h,state:()=>s,camera:{z:1},phase:1});
  return {sc,s,p};
 }
-test('south fern cover follows the current wind and projection and leaves faces clear',async()=>{
+test('the complete wind-bent fern is deferred to its root, without a second foot overlay',async()=>{
  const {sc,s,p}=setup();
  sc.assets={bambooUnderstory:await loadImage(web+'assets/forest/regions/bamboo-grove/sprites/north-bamboo-understory.webp')};
  Object.assign(s.weather,{wind:55,wind_dir:0,kind:'sun',transition:0});
@@ -25,48 +25,75 @@ test('south fern cover follows the current wind and projection and leaves faces 
  function draw(){
   const c=createCanvas(224,224).getContext('2d');
   c.setTransform(2.5,0,0,2.5,112-w*p.x*2.5,174-h*p.y*2.5);
-  const world=c.getTransform();
-  south.ferns(sc,c,w,h,s,{id:'summer',blend:1},F.World.REGIONS.south,sc.captureSouthFerns(s,w,h));
-  const pixels=()=>c.getImageData(0,0,224,224).data,ground=pixels();
-  c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,224,224);c.restore();
-  sc.paintSouthFernTips(c,p,p);
-  assert.deepEqual(c.getTransform(),world);
-  const tips=pixels(),size=sc.petSize(p)*2.5;
-  let count=0;
-  for(let i=3;i<tips.length;i+=4)if(tips[i]>5){
-   const x=(i>>2)%224,y=Math.floor(i/4/224);
-   assert(y>174-size*.22&&y<174+size*.13&&Math.abs(x-112)<size*.36);
-   assert(ground[i]>0,'every foreground leaf occupies an existing fan');
-   count++;
+  const world=c.getTransform(),layers=[],roots=[];
+  south.ferns(sc,c,w,h,s,{id:'summer',blend:1},F.World.REGIONS.south,r=>roots.push(r),layers);
+  const pixels=()=>c.getImageData(0,0,224,224).data;
+  assert.ok(layers.length);
+  assert.ok(!pixels().some(Boolean),'the landscape pass has not baked in an extra copy');
+  for(const layer of layers){
+   roots.length=0;
+   layer.paintMeadow();
+   assert.ok(roots.every(root=>root.y===layer.at));
+   assert.deepEqual(c.getTransform(),world);
   }
-  assert(count>80);
-  return tips;
+  const all=pixels();
+  assert.ok(all.slice(0,224*145*4).some(Boolean),'fronds extend above the old ankle mask');
+  return all;
  }
- const first=draw(),tile=sc.fernFootTile;
- sc.phase=3.2;
+ const first=draw();sc.phase=3.2;
  assert.notDeepEqual(draw(),first);
- assert.equal(sc.fernFootTile,tile);
  assert.equal(JSON.stringify(s),save);
 });
-test('a single root fades at the feet and cannot draw over a rock or a distant walker',()=>{
- const {sc,s,p}=setup();
- const c=createCanvas(100,100).getContext('2d');
- c.translate(50-w*p.x,60-h*p.y);
- const leaf=createCanvas(100,100);leaf.getContext('2d').fillRect(0,0,100,100);
- const capture=sc.captureSouthFerns(s,w,h);
- capture({x:3,y:1.7,size:80},leaf,c,1,0,0,100,100);
- assert.equal(sc.southFernFans.length,0);
- const root={x:p.x,y:p.y,size:80};
- capture(root,leaf,c,1,w*p.x-50,h*p.y-60,100,100);
- function opacity(depth){
-  root.y=p.y+depth*sc.petSize(p)/h;
-  c.clearRect(w*p.x-50,h*p.y-60,100,100);
-  sc.paintSouthFernTips(c,p,p);
-  return c.getImageData(50,58,1,1).data[3];
+test('the wide camera draws a whole front plant over a walker only while the feet are behind its root',()=>{
+ const {sc,p}=setup();
+ const c=createCanvas(80,90).getContext('2d');
+ c.translate(40-w*p.x,75-h*p.y);
+ const plants=[{at:p.y,box:[p.x-.1,p.y-.12,p.x+.1,p.y+.01],paintMeadow(){
+  c.fillStyle='#1aaf21';c.fillRect(w*p.x-20,h*p.y-55,40,55);
+ }}];
+ for(const [dy,color] of [[-.001,175],[0,0],[.001,0]]){
+  c.fillStyle='#ff0000';c.fillRect(w*p.x-30,h*p.y-60,60,70);
+  sc.repaintInFront(c,plants,p.y+dy,p.x-.08,p.y-.14,p.x+.08,p.y+.01,w,h);
+  assert.equal(c.getImageData(40,30,1,1).data[1],color);
  }
- assert.equal(opacity(-.14),0);
- const behind=opacity(-.03),crossing=opacity(0),front=opacity(.03);
- assert(behind>0&&behind<crossing&&crossing<front&&front<opacity(.15));
- sc.onRock=()=>true;
- assert.equal(opacity(.15),0);
+});
+test('Coronarium starts behind the rock, crosses its base, then reaches the landing without depth bobbing',()=>{
+ const {s,sc}=setup();
+ const api=vm.runInNewContext(fs.readFileSync(web+'first-morning.js','utf8')+'\nForestFirstMorning',{Forest:F});
+ const rock=F.Objects.patch(s,'rock');Object.assign(rock,{x:1.15,y:1.68});
+ const v={species:'jureong',pet:s.individuals[0],debut:{id:rock.id,x:rock.x,y:rock.y,seen:0}};
+ const landing={x:1.15,y:1.765};
+ sc.tickAt=0;sc.phase=0;
+ let prev=-Infinity;
+ for(let i=0;i<=144;i++){
+  v.debut.seen=1+i/24;
+  const {foot}=api.regionalEntrance(sc,null,s,v,landing);
+  if(i<55)assert.ok(foot<rock.y);
+  if(i>105)assert.ok(foot>rock.y);
+  if(i>25)assert.ok(foot>=prev);
+  prev=foot;
+ }
+ assert.ok(Math.abs(prev-landing.y)<1e-9);
+});
+test('Coronarium clears the outside edge before stepping in front of a sun rock facing either way',()=>{
+ const {s,sc,p}=setup();
+ const api=vm.runInNewContext(fs.readFileSync(web+'first-morning.js','utf8')+'\nForestFirstMorning',{Forest:F});
+ const rock=F.Objects.patch(s,'rock');
+ Object.assign(rock,{x:1.15,y:1.68});
+ Object.assign(p,{species:'jureong',visualStage:0,xp:0});
+ const v={species:p.species,id:p.id,pet:p,debut:{id:rock.id,x:rock.x,y:rock.y,seen:0}};
+ sc.tickAt=0;sc.phase=0;sc.display={};
+ for(const flip of [false,true]){
+  rock.flip=flip;
+  let crossed=false;
+  for(let i=20;i<=144;i++){
+   v.debut.seen=i/24;
+   const {foot,draw}=api.regionalEntrance(sc,{save(){},restore(){}},s,v,{x:rock.x,y:rock.y+.085});
+   if(foot<rock.y)continue;
+   draw(pos=>assert.ok((pos.x-rock.x)*(flip?-1:1)>.126+F.Space.shoulder(p)));
+   crossed=true;
+   break;
+  }
+  assert.ok(crossed);
+ }
 });

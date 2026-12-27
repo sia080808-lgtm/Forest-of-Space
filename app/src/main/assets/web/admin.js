@@ -135,7 +135,7 @@ function openCreek(F,s){
  if(!W.southOpen(s)&&!F.Shelter.discoverSouth(s,F.event,{skipTime:true}))
   throw Error('남쪽 숲에 바위쉼터를 둘 자리가 없어요.');
  s.world.creekDiscovered??=false;
- F.discoverCreek(s);
+ F.discoverCreek(s,{admin:true});
  return '시냇가를 열었어요.';
 }
 const AREA_NAMES=Object.freeze({lakeshore:'동쪽 호수',south:'남쪽 숲',creek:'시냇가',meadow:'바람 들판',lower:World.REGION_NAMES.lower});
@@ -196,7 +196,7 @@ function area(F,s,id,on){
    next.world.creekDiscovered??=false;
    if(!F.Shelter.discoverSouth(next,F.event,{skipTime:true}))throw Error('남쪽 숲에 바위쉼터를 둘 자리가 없어요.');
   }
-  if(id==='creek'&&!W.streamPreviewOpen(next)){next.world.creekDiscovered??=false;F.discoverCreek(next);}
+  if(id==='creek'&&!W.streamPreviewOpen(next)){next.world.creekDiscovered??=false;F.discoverCreek(next,{admin:true});}
   if(id==='meadow')next.world.southScrollPreview=true;
   if(id==='lower'){
    if(!next.world.lowerScrollPreview)F.remapNorthJournal(next);
