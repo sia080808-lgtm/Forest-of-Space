@@ -33,7 +33,7 @@ win.HTMLCanvasElement.prototype.getContext=function(){return new Proxy({
 },{get:(o,k)=>o[k]??(k.startsWith('create')?()=>({addColorStop(){}}):()=>{}),set:()=>true});};
 win.Image=class {set src(src){this.width=1280;this.height=1280;setTimeout(()=>this.onload?.(),0);}};
 win.document.write(fs.readFileSync(web+'index.html','utf8').replace(/<script[^>]*><\/script>/g,''));
-for(const {src} of win.document.createRange().createContextualFragment(fs.readFileSync(web+'index.html','utf8')).querySelectorAll('script[src]')){const f=new URL(src).pathname.slice(1);let code=fs.readFileSync(web+f,'utf8');if(f==='forest-app.js')code=code.replace('boot();','window.__qa={scene,carry,getState:()=>state,update,tick};boot();');win.eval(code+(f==='scene.js'?'\nglobalThis.ForestScene=ForestScene;':f==='carry.js'?'\nglobalThis.ForestCarry=ForestCarry;':''));}
+for(const {src} of win.document.createRange().createContextualFragment(fs.readFileSync(web+'index.html','utf8')).querySelectorAll('script[src]')){const f=new URL(src).pathname.slice(1);let code=fs.readFileSync(web+f,'utf8');if(f==='forest-app.js')code=code.replace('boot();','window.__qa={scene,carry,getState:()=>state,update,tick,openStreamCrossing,startFacilityEdit};boot();');win.eval(code+(f==='scene.js'?'\nglobalThis.ForestScene=ForestScene;':f==='carry.js'?'\nglobalThis.ForestCarry=ForestCarry;':''));}
 await new Promise(r=>setTimeout(r,50));
 const {scene,carry,getState}=win.__qa;
 assert.ok(win.RidleyApp,'boot');assert.equal(win.document.getElementById('world').hidden,false);
@@ -192,11 +192,11 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  click('[data-action="editor-find"]');
  assert.equal(ed.querySelector('.ed-filters').hidden,false);
  const searchField=ed.querySelector('.ed-search');
- searchField.value='잎 그늘';searchField.dispatchEvent(new win.Event('input',{bubbles:true}));
- assert.ok(ed.querySelector(shopCard('shade')));
+ searchField.value='넓은 잎';searchField.dispatchEvent(new win.Event('input',{bubbles:true}));
+ assert.ok(ed.querySelector(shopCard('broad-leaf')));
  assert.equal(ed.querySelector(shopCard('moss')),null);
  click('[data-action="editor-find"]');
- assert.match(ed.querySelector('.ed-reset').textContent,/잎 그늘/);
+ assert.match(ed.querySelector('.ed-reset').textContent,/넓은 잎/);
  click('[data-action="editor-reset"]');
  click('[data-action="editor-mode"][data-id="storage"]');
  assert.ok(ed.querySelector('.ed-first'));
@@ -205,41 +205,36 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  assert.ok(ed.querySelector('.ed-owned-list'));
  click('[data-action="editor-mode"][data-id="shop"]');
  assert.equal(JSON.stringify(saved),untouched);
- assert.equal(ed.querySelector(shopCard('moss')).disabled,true);
- assert.match(ed.querySelector(shopCard('moss')).textContent,/햇볕 8 부족/);
+ assert.equal(ed.querySelector(shopCard('small-moss')).disabled,true);
+ assert.match(ed.querySelector(shopCard('small-moss')).textContent,/햇볕/);
  // 1.3.236: 아직 열리지 않은 지역의 품목은 상점에 보이지 않는다.
  assert.equal(ed.querySelector(shopCard('willow')),null);
  assert.equal(ed.querySelector(shopCard('stone-shelf')),null);
 
  getState().sunlight.balance=20;
  win.__qa.update();
- assert.equal(ed.querySelector(shopCard('moss')).disabled,false);
+ assert.equal(ed.querySelector(shopCard('small-moss')).disabled,false);
  const stored=JSON.stringify(saved);
- click(shopCard('moss'));
- assert.ok(scene.preview['moss-2']);
- assert.deepEqual(Object.keys(scene.preview),['moss-2']);
- assert.equal(scene.shopPreview.valid,true);
- assert.match(ed.querySelector('.ed-balance').textContent,/12/);
- assert.match(ed.querySelector('.ed-benefit').textContent,/기운/);
+ click(shopCard('small-moss'));
+ assert.equal(ed.dataset.mode,'field');
+ assert.ok(!ed.querySelector('[data-action="field-buybag"]'));
  assert.equal(JSON.stringify(saved),stored);
  assert.equal(win.RidleyApp.back(),true);
- assert.ok(ed.querySelector(shopCard('moss')));
+ assert.ok(ed.querySelector(shopCard('small-moss')));
  assert.equal(JSON.stringify(saved),stored);
-
- click(shopCard('moss'));
+ click(shopCard('small-moss'));
  failed=true;
- click('[data-action="shop-save"]');
+ click('[data-action="field-place"]');
  assert.equal(getState().sunlight.balance,20);
- assert.equal(F.Objects.patchesOf(getState(),'moss').length,1);
+ assert.equal(F.FieldCraft.items(getState()).length,0);
  assert.equal(JSON.stringify(saved),stored);
  failed=false;
- click('[data-action="shop-save"]');
- assert.equal(ed.hidden,false);
- assert.equal(ed.dataset.mode,'shop');
- assert.equal(saved.sunlight.balance,12);
- assert.equal(F.Objects.patchesOf(saved,'moss').length,2);
- assert.equal(win.document.getElementById('sunlight-balance').getAttribute('aria-expanded'),'true');
-
+ click('[data-action="field-place"]');
+ assert.equal(saved.sunlight.balance,18);
+ assert.equal(F.FieldCraft.placed(saved).length,1);
+ assert.equal(F.Objects.patchesOf(saved,'moss').length,1);
+ assert.equal(ed.querySelector('[data-action="field-store"]'),null);
+ click('[data-action="field-close"]');
  importSave(initialSave);
  getState().sunlight.balance=300;
  win.__qa.update();
@@ -982,8 +977,8 @@ assert.equal(saved.sunlight.balance,balanceBeforeMirror);
 assert.equal(scene.facilityPreview,null);
 assert.equal(scene.layoutImpact,null);
 click('[data-action="editor-mode"][data-id="shop"]');
-assert.match(win.document.querySelector(shopCard("shelter")).textContent,/1[\/]6/);
-click(shopCard('shelter'));
+assert.equal(win.document.querySelector(shopCard("shelter")),null);
+win.__qa.startFacilityEdit(null,'add'); // still used by older saves and story sessions
 assert.ok(scene.facilityPreview);assert.notEqual(scene.facilityPreview.id,'shelter-0');
 click('[data-action="cancel-layout"]');
 click('[data-action="cancel-layout"]');
@@ -2420,7 +2415,10 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  scene.pickAt=pickAt;scene.pickFrame=null;
  click('[data-action="save-layout"]');
  assert.equal(native.Trees.direction(native.Trees.active(saved)[0]),-dir);
- click('#sunlight-balance');click(shopCard('stream-crossing'));
+ click('#sunlight-balance');
+ assert.equal(win.document.querySelector(shopCard('stream-crossing')),null);
+ assert.ok(win.document.querySelector(shopCard('slab')));
+ win.__qa.openStreamCrossing(); // exercise the pre-existing crossing editor directly
  assert.ok(stream.ui.classList.contains('stream-placement'));
  assert.equal(stream.title.textContent,'징검다리 놓기');
  assert.equal(stream.status.textContent,'배치 가능');
@@ -2747,6 +2745,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.match(q('.dex-checks').textContent,/잎이 찢어진 친구의 상태 확인준비됨/);
  click('[data-dialog="0"]');
  click('#sunlight-balance');
+ getState().sunlight.balance=2;win.__qa.update(); // only some of the new naturals are affordable
  const available=all('.shop-grid .ed-product:not([hidden])').length;
  assert.ok(available>0&&available<all('.shop-grid .ed-product').length);
  const heldBack=q('.shop-grid .ed-product[hidden]').dataset.id;
@@ -2807,27 +2806,13 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const stored=JSON.stringify(saved);
  const q=sel=>win.document.querySelector(sel);
  click('#sunlight-balance');
- assert.equal(q(shopCard('shade')).disabled,false);
- assert.match(q(shopCard('shade')).textContent,/햇볕 10 부족.*배치 미리보기/);
- click(shopCard('shade'));
- assert.equal(q('[data-action="shop-save"]').disabled,true);
- assert.equal(q('#editor .ed-status').textContent,'햇볕 부족');
- const note=q('[data-layout-impact="shade"]');
- assert.equal(note.dataset.status,'open');
- assert.match(note.textContent,/이 그늘까지/);
- assert.equal(scene.layoutImpact.purchaseShade.path.at(-1).x,.78);
- getState().climate.L=40;
- win.__qa.update();
- assert.equal(note.dataset.status,'low-light');
- assert.equal(scene.layoutImpact.purchaseShade.path,undefined);
- getState().climate.L=80;
- win.__qa.update();
- assert.equal(note.dataset.status,'open');
+ assert.equal(q(shopCard('shade')),null);
+ assert.ok(q(shopCard('broad-leaf')));
+ assert.ok(q(shopCard('twig')));
  assert.equal(getState().recruitment.waiting.species,'bonbon');
  assert.equal(JSON.stringify(saved),stored);
  click('[data-action="cancel-layout"]');
- assert.equal(scene.layoutImpact,null);
- console.log('PASS: unpaid Elephan shade preview shows actual draft path and updates when light changes');
+ console.log('PASS: leaf shade ingredients keep the visiting friend and current balance untouched');
 }
 {
  const current=F.create(Date.now(),341),B=F.BambooGrove;
@@ -2852,11 +2837,12 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="editor-mode"][data-id="shop"]');
  click('[data-action="editor-region-open"]');
  [...win.document.querySelectorAll('[data-dialog]')].find(b=>b.textContent.startsWith('그늘 대숲')).click();
- assert.equal(win.document.querySelectorAll('#editor .ed-product[data-id^="bamboo-decor-"]').length,20);
+ assert.equal(win.document.querySelectorAll('#editor .ed-product[data-id^="bamboo-decor-"]').length,13);
  assert.ok(win.document.querySelector(shopCard('bamboo-fern')));
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-lantern')).disabled,false);
- assert.equal(win.document.querySelector(shopCard('bamboo-decor-rain-basin')).disabled,false);
- assert.equal(win.document.querySelector(shopCard('bamboo-decor-chime')).disabled,true);
+ assert.equal(win.document.querySelector(shopCard('bamboo-decor-rain-basin')),null);
+ assert.equal(win.document.querySelector(shopCard('bamboo-decor-chime')),null);
+ assert.ok(win.document.querySelector(shopCard('bamboo-segment')));
  click('[data-action="cancel-layout"]');
  console.log('PASS: live dusk and drinking observations grant and save bamboo décor, and its shop gates update');
 }

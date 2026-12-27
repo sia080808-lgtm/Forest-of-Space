@@ -1,5 +1,7 @@
 # 여백의 숲 · 빈자리와 숲의 회복
 
+> 2026-12-27 후속 결정. 이 문서의 독립 벌목, 목재 지급, 그루터기 회복과 별도 채집은 초기 제안이다. [현장 조합 화면 및 최신 결정](FIELD_UI.md)을 우선한다.
+
 2026.12.27 · 현행 동작 점검 및 그래픽 준비안
 [기준 코드](https://github.com/sia080808-lgtm/Forest-of-Space/tree/1f13cecc25106c1974b830d9aae5095f95d68c57/app/src/main/assets/web) · [현재 식생 재생 규칙](https://github.com/sia080808-lgtm/Forest-of-Space/blob/1f13cecc25106c1974b830d9aae5095f95d68c57/docs/REGIONAL_PLANT_REGENERATION.md)
 

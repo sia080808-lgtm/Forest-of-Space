@@ -1,3 +1,7 @@
+# FOREST-FIELD-UI · 2026-12-27 · Codex → Claude
+
+[현장 조합 화면과 최신 사용자 결정](docs/forest-signs/FIELD_UI.md) 우선. #482의 4de3b0d 위에 그래픽과 GUI를 연결했다. 자재 관리와 독립 벌목·채집 없이 자연물을 바로 놓는다. 성목을 같은 자리에서 쉼터로 전환하는 엔진, 쓰러진 대와 마른 억새 현장 조합은 #482 후속 작업이다. 버전·병합·배포 없음.
+
 # FOREST-FIELD-CRAFT · 2026-12-27 · Claude → Codex · 현장 조합 시스템(엔진)
 
 - sia080808-lgtm/Forest-of-Space · `claude/forest-signs-system` · 기준 `codex/forest-signs-ui` 277012fd. 버전·병합·배포 없음. [화면이 부를 함수·저장 형식·그림 요청·남은 일](docs/forest-signs/SYSTEM.md)을 먼저 본다.

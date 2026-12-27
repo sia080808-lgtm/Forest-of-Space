@@ -1,0 +1,334 @@
+// Natural materials use the same art and projection in the catalogue and on the map.
+// Keep the session here. The only persistent writes go through the engine transaction.
+(function(root){
+'use strict';
+function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,browse,finish,begin,guide,guard}){
+ const C=F.FieldCraft,cam=scene.camera;
+ const images=new Map(),snow=new Map();
+ let page=null,options=[],chosen=null,lit=null,marks=[],revision='',grabStart,lastLight,pinNode;
+ const item=id=>C.find(read(),id);
+ const recipe=id=>C.RECIPES[id];
+ const locked=r=>r.result.via==='decor'&&F.BambooDecor.spec(r.result.type)?.goal&&
+  !F.BambooDecor.unlocked(read(),r.result.type);
+ const bridge=r=>r.id==='stream-crossing';
+ const recipeType=r=>r.result.type||r.id;
+ const available=r=>!r.regions||r.regions.some(id=>F.World.areaOpen(read(),id));
+ const activeRecipes=type=>Object.values(C.RECIPES).filter(r=>r.needs[type]&&available(r));
+ const title=type=>C.spec(type).name;
+ const sale=type=>F.Recruitment.starterGift(read(),'moss')&&type==='small-moss'&&!read().world.naturals?.starter;
+ function image(spec){
+  if(!images.has(spec.art)){const im=new Image();im.src=spec.art;images.set(spec.art,im);}
+  return images.get(spec.art);
+ }
+ function frost(d,img){
+  if(!snow.has(d.type)){
+   const a=document.createElement('canvas'),g=a.getContext('2d');
+   a.width=150;a.height=Math.max(1,Math.round(150*d.frame[3]/d.frame[2]));
+   g.drawImage(img,...d.frame,0,0,a.width,a.height);
+   g.globalCompositeOperation='source-in';
+   const wash=g.createLinearGradient(0,0,0,a.height);
+   wash.addColorStop(0,'#fdfefe');wash.addColorStop(.46,'#edf3f5ce');wash.addColorStop(1,'#eef7ff00');
+   g.fillStyle=wash;g.fillRect(0,0,a.width,a.height);snow.set(d.type,a);
+  }
+  return snow.get(d.type);
+ }
+ function drawItem(c,w,h,s,p,draft){
+  const d=C.spec(p.type),art=image(d);
+  if(!art.naturalWidth)return;
+  const width=w*d.width,height=width*d.frame[3]/d.frame[2],px=1/cam.scale;
+  const rect=[-width/2,-height*.82,width,height];
+  c.save();c.translate(p.x*w,p.y*h);
+  if(p.flip)c.scale(-1,1);
+  const selected=draft||chosen?.ids.includes(p.id),wet=p.type==='slab'&&F.World.inStream(s,p);
+  if(selected){
+   const rx=Math.max(16*px,width*.56),ry=Math.max(8*px,height*.36);
+   c.beginPath();c.ellipse(0,-height*.1,rx,ry,0,0,Math.PI*2);
+   c.fillStyle='#fffcdb55';c.fill();c.strokeStyle=draft&&!C.fits(s,p.type,p)?'#a94c34':'#fff7c7';c.lineWidth=2*px;c.stroke();
+  }
+  c.beginPath();c.ellipse(0,height*.035,width*.42,height*.15,0,0,Math.PI*2);
+  c.fillStyle=wet?'#354f524f':'#49412c25';c.fill();
+  if(draft)c.globalAlpha*=.84;
+  c.drawImage(art,...d.frame,...rect);
+  if(!draft)scene.rememberSprite(c,'natural',p.id,art,rect,d.frame);
+  if(scene.groundSnowLayer?.settled&&!wet)c.drawImage(frost(d,art),...rect);
+  if(wet){
+   c.beginPath();c.ellipse(0,.08*height,width*.53,height*.21,0,.15,3.05);
+   c.strokeStyle='#ecf7efbc';c.lineWidth=px;c.stroke();
+  }
+  c.restore();
+ }
+ function layers(c,w,h,s,out){
+  const items=s.world?.naturals?.items;
+  if(!items?.length&&!page)return;
+  const draft=page?.kind==='place'?page.point:null;
+  const add=(p,preview)=>{
+   const at=cam.screen(p);
+   if(at.x< -w*cam.scale*.24||at.x>cam.vw+w*cam.scale*.24||at.y< -40||at.y>cam.vh+h*cam.scale*.2)return;
+   out.push({at:p.y,paintMeadow:()=>drawItem(c,w,h,s,p,preview)});
+  };
+  if(items)for(const p of items)if(!p.stored&&p.id!==draft?.id&&F.World.areaContains(s,p))add(p,false);
+  if(draft)for(const p of page.gift?mossCluster(draft):[draft])add(p,true);
+ }
+ function waterOK(s,c){
+  return c.recipe!=='stream-crossing'||c.ids.length===5&&c.ids.every(id=>{
+   const p=C.find(s,id);
+   return p&&!p.stored&&p.type==='slab'&&F.World.inStream(s,p);
+  });
+ }
+ function refreshMarks(){
+  const s=read(),a=s.world?.naturals?.items;
+  if(!a?.length){marks=[];revision='';return;}
+  const k=JSON.stringify([a,s.world?.naturals?.passed,s.world?.regions,s.layoutRevision,s.firstDay?.starter?.complete,F.firstBridgeDue(s)]);
+  if(k===revision)return;
+  revision=k;marks=[];
+  const seen=new Set();
+  for(const o of C.candidates(s)){
+   if(!waterOK(s,o)||locked(recipe(o.recipe))||seen.has(o.ids[0]))continue;
+   if(o.recipe==='crevice'&&s.firstDay?.trail?.discovery&&!s.firstDay.starter.complete)continue;
+   if(o.recipe==='stream-crossing'&&s.firstDay?.trail?.discovery&&!F.World.southScrollOpen(s)&&!F.firstBridgeDue(s))continue;
+   seen.add(o.ids[0]);marks.push(o);
+  }
+ }
+ function hints(c,w,h){
+  if(!marks.length&&!page)return;
+  if(page?.kind==='place'){
+   const g=page.guide;
+   if(g){
+    c.save();c.lineWidth=1.5/cam.scale;c.strokeStyle='#fff5c4';c.fillStyle='#e9eda026';
+    c.setLineDash([5/cam.scale,4/cam.scale]);c.beginPath();c.arc(g.x*w,g.y*h,g.radius*w,0,Math.PI*2);c.stroke();c.fill();c.restore();
+   }
+   return;
+  }
+  if(page||!guard())return;
+  const px=1/cam.scale;
+  for(const o of marks){
+   const p=o.spot;
+   c.save();c.translate(p.x*w,p.y*h-29*px);c.scale(px,px);
+   c.fillStyle='#fffcf2ed';c.beginPath();c.arc(0,0,12,0,Math.PI*2);c.fill();
+   c.strokeStyle='#486039';c.lineWidth=1.5;c.beginPath();c.moveTo(-6,6);c.quadraticCurveTo(-4,0,2,-2);c.stroke();
+   c.fillStyle='#798c54';c.beginPath();c.moveTo(-4,2);c.quadraticCurveTo(-6,-5,6,-6);c.quadraticCurveTo(5,5,-4,2);c.fill();c.restore();
+  }
+ }
+ const action=(key,label,id='',cls='secondary',disabled=false)=>'<button class="'+cls+'" data-action="field-'+key+'" data-id="'+escape(id)+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
+ const art=r=>thumb(recipeType(r));
+ function head(name,sub,pic){
+  return '<div class="fc-line"><button class="ed-icon" data-action="field-back" aria-label="뒤로">'+icon('back')+'</button>'+pic+
+   '<div class="fc-caption"><strong>'+escape(name)+'</strong><small>'+escape(sub)+'</small></div><button class="ed-icon" data-action="field-close" aria-label="닫기">'+icon('close')+'</button></div>';
+ }
+ const actions=html=>'<div class="fc-buttons">'+html+'</div>';
+ const note=html=>'<p class="fc-note" role="status">'+html+'</p>';
+ function show(html){
+  panel.classList.remove('folded');panel.dataset.mode='field';panel.innerHTML='<div class="fc-wrap">'+html+'</div>';
+  panel.scrollTop=0;layout();
+ }
+ function pin(){
+  if(!pinNode)return;
+  const p=cam.screen(lit.spot);
+  pinNode.hidden=p.x<0||p.x>scene.vw||p.y<0||p.y>cam.visibleHeight;
+  pinNode.style.transform='translate('+p.x+'px,'+p.y+'px)';
+  pinNode.classList.toggle('below',p.y<94);
+ }
+ function showResult(){
+  pinNode?.remove();pinNode=null;
+  if(!lit?.ok)return;
+  pinNode=document.createElement('div');
+  pinNode.className='fc-pin';pinNode.setAttribute('aria-hidden','true');
+  pinNode.innerHTML='<div class="object-thumb">'+art(recipe(chosen.recipe))+'</div>';
+  panel.parentElement.append(pinNode);pin();
+ }
+ function clear(){
+  pinNode?.remove();pinNode=null;
+  page=null;chosen=null;options=[];lit=null;grabStart=null;
+ }
+ function back(){
+  if(page?.kind==='confirm'&&item(page.id)){detail(page.id);return;}
+  clear();browse();
+ }
+ function issue(type,point){
+  if(!C.fits(read(),type,point))return type==='slab'?'시냇물 위나 마른 땅에 놓아 주세요.':'열린 숲의 마른 땅을 골라 주세요.';
+  return '';
+ }
+ function startPoint(type,near){
+  const s=read(),m=near||cam.world(scene.vw/2,cam.visibleHeight*.58);
+  for(let j=0;j<10;j++)for(let i=0;i<(j?12:1);i++){
+   const p={x:m.x+j*.036*Math.cos(i*Math.PI/6),y:m.y+j*.0225*Math.sin(i*Math.PI/6)};
+   if(C.fits(s,type,p))return p;
+  }
+  return {x:m.x,y:m.y};
+ }
+ // Follow the stream normal, spaced across the banks. Each slab still needs a tap.
+ function nextSlab(last){
+  const s=read(),line=F.World.streamGeometry(s)?.main;
+  if(!line?.length)return;
+  const center=last||{x:.5,y:2.27},near=line.reduce((a,b)=>C.distance(a,center)<C.distance(b,center)?a:b);
+  const stones=C.placed(s).filter(p=>p.type==='slab'&&F.World.inStream(s,p)&&C.distance(p,near)<=C.REACH);
+  for(const k of [-.8,-.4,0,.4,.8]){
+   const p={x:near.x,y:near.y+near.r*k};
+   if(F.World.inStream(s,p)&&stones.every(q=>C.distance(p,q)>.016))return p;
+  }
+ }
+ // The free clump lives only in the preview until all five can be placed together.
+ function mossCluster(p){
+  return [[0,0],[-.06,-.017],[.056,-.023],[-.033,.022],[.04,.015]].map(([dx,dy],i)=>({
+   x:p.x+(p.flip?-dx:dx),y:p.y+dy,type:p.type,flip:i%2?!p.flip:p.flip
+  }));
+ }
+ function open(type,id,near){
+  if(!C.spec(type)||id&&!item(id))return;
+  const p=id?item(id):null,isGift=!p&&sale(type);
+  const last=C.placed(read()).filter(x=>x.type===type&&x.id!==id).at(-1);
+  const firstRock=type==='boulder'&&read().firstDay?.trail?.discovery&&!F.Objects.patch(read(),'crevice')&&read().firstDay.starter.complete;
+  let target=near,g=null;
+  if(isGift&&!last)target=target||{x:.64,y:.52};
+  if(firstRock&&!last)target=target||guide('crevice');
+  if(firstRock){
+   const moss=F.Objects.patch(read(),'moss');
+   if(moss)g={x:moss.x,y:moss.y,radius:.2};
+  }
+  if(last&&(isGift||firstRock||type==='slab'||near)){
+   target=target||{x:last.x+.07,y:last.y};
+   if(!g)g={x:last.x,y:last.y,radius:C.REACH};
+  }
+  if(type==='slab'&&(F.firstBridgeDue(read())||last&&F.World.inStream(read(),last))){
+   target=nextSlab(last&&F.World.inStream(read(),last)?last:null)||target;
+  }
+  const point={...(p&&!p.stored?p:startPoint(type,target)),type,id,flip:!!p?.flip};
+  clear();page={kind:'place',point,guide:g,gift:isGift,firstRock};
+  scene.placementGrab=q=>{if(!scene.handleHit(q,point))return false;grabStart={...point,dx:point.x-q.x,dy:point.y-q.y};return true;};
+  scene.placementDrag=q=>{point.x=q.x+grabStart.dx;point.y=q.y+grabStart.dy;};
+  render();focus(point);
+ }
+ function place(){
+  const {point:p,gift,firstRock}=page,s=read(),d=C.spec(p.type);
+  const origin=item(p.id),buy=!origin,move=origin&&!origin.stored;
+  const blocked=gift?mossCluster(p).map(q=>issue(p.type,q)).find(Boolean):issue(p.type,p)||(buy?F.Sunlight.status(s,d.price):'');
+  let hint='땅을 누르거나 그림을 끌어 자리를 정해 주세요.';
+  if(gift&&!move)hint='다섯 포기를 한 번에 놓아요. 이대로 두거나 이끼 자리로 만들 수 있어요.';
+  if(firstRock&&!move)hint='이끼 곁에 큰 바위 두 개를 모아 바위틈을 만들어 보세요.';
+  if(p.type==='slab'&&F.World.areaOpen(s,'creek')){
+   const n=C.placed(s).filter(q=>q.id!==p.id&&q.type==='slab'&&F.World.inStream(s,q)).length;
+   hint='징검다리 · 시냇물 위 판돌 '+n+' / 5장. 물 위에 한 장씩 놓아 주세요.';
+  }
+  const recipes=activeRecipes(p.type);
+  const unchanged=move&&origin.x===p.x&&origin.y===p.y;
+  const caption=gift?'다섯 포기 · 첫 선물':move?'자리 옮기기':'햇볕 '+d.price;
+  show(head(d.name,caption,thumb(p.type))+note(blocked?escape(blocked):hint)+
+   (recipes.length?'<details class="fc-needs"><summary>만들 수 있는 것 · '+recipes.length+'종</summary>'+recipes.map(r=>'<p><b>'+escape(r.name)+'</b> · '+ingredients(r)+'</p>').join('')+'</details>':'')+
+   actions(action('flip','뒤집기')+action('place',gift?'다섯 포기 놓기':buy?'사서 놓기':'옮기기','','primary',!!blocked||unchanged)));
+ }
+ function ingredients(r){
+  return Object.entries(r.needs).map(([t,n])=>escape(title(t))+' '+n).join(' · ');
+ }
+ function choices(id){
+  const s=read();
+  return C.options(s,id).filter(o=>waterOK(s,o));
+ }
+ function preview(o){
+  const s=read(),r=recipe(o.recipe);
+  if(!waterOK(s,o))return {reason:'시냇물 위에 판돌 다섯 장을 놓아 주세요.'};
+  if(locked(r))return {reason:'숲의 목표를 달성하면 만들 수 있어요.'};
+  if(r.id==='crevice'&&s.firstDay?.trail?.discovery&&!s.firstDay.starter.complete)return {reason:'디코가 숲에 머물면 만들 수 있어요.'};
+  return o.treeId?F.craftPreview(s,o.recipe,o.ids,o.spot,o.treeId):F.craftPreview(s,o.recipe,o.ids);
+ }
+ function synergies(id){
+  return F.Synergy.list(read()).filter(q=>q.id===id||q.with===id).map(q=>{
+   if(q.kind==='leaf-drip')return q.active?'잎을 타고 빗물이 15% 더 모여요.':'비가 오면 잎을 타고 빗물이 15% 더 모여요.';
+   if(q.kind==='shade-water')return q.active?'그늘 덕분에 물이 15% 덜 말라요.':'맑은 낮에는 그늘에서 물이 15% 덜 말라요.';
+   return q.active?'돌담이 바람을 막아 줘요.':'바람이 불면 돌담이 바람을 막아 줘요.';
+  });
+ }
+ function detail(id,auto=false){
+  clear();const p=item(id);if(!p||p.stored)return browse();
+  scene.placementGrab=scene.placementDrag=null;
+  page={kind:'detail',id};options=choices(id);
+  if(auto&&options.length===1&&!read().world.naturals.passed?.includes(options[0].key))return confirm(0);
+  render();focus(p);
+ }
+ function info(){
+  const p=item(page.id),d=C.spec(p.type),s=read();
+  const rows=options.map((o,i)=>{const r=recipe(o.recipe);return action('confirm',art(r)+'<span>'+escape(r.name)+'</span> 〉',String(i),'fc-option');}).join('');
+  const recipes=activeRecipes(p.type);
+  const details=recipes.map(r=>'<p>'+escape(r.name)+' · '+ingredients(r)+'</p>').join('');
+  const canRepeat=(!F.Sunlight.status(s,d.price)&&C.items(s).length<C.LIMIT);
+  show(head(d.name,'숲에 놓인 자연물',thumb(p.type))+synergies(p.id).map(note).join('')+
+   (rows?'<div class="fc-options">'+rows+'</div>':'')+
+   (details?'<details class="fc-needs" '+(!rows&&recipes.length<=3?'open':'')+'><summary>조합에 필요한 재료</summary>'+details+'</details>':'')+
+   actions(action('move','옮기기')+action('back','꾸미기')+(canRepeat?action('more','더 놓기','','primary'):'')));
+ }
+ function confirm(i){
+  const o=options[i];if(!o)return;
+  chosen=o;lit=preview(o);page.kind='confirm';render();if(lit.ok)focus(lit.spot);
+ }
+ function confirmation(){
+  const r=recipe(chosen.recipe),tree=chosen.treeId?F.Trees.name(chosen.treeId):'';
+  show(head(r.name,tree?tree+' 자리':'완성 미리보기',art(r))+
+   '<div class="fc-recipe">'+Object.entries(r.needs).map(([t,n])=>'<div>'+thumb(t)+'<span>'+escape(title(t))+' × '+n+'</span></div>').join('')+'</div>'+
+   note(lit.ok?(tree?escape(tree)+'와 그늘이 사라지고 이 자리에 '+escape(r.name)+'만 남아요. ':'')+'완성한 뒤에는 되돌릴 수 없어요.':escape(lit.reason))+
+   actions(action('pass','그대로 두기')+action('make',escape(r.name)+' 만들기','','primary',!lit.ok)));
+ }
+ function render(){
+  if(!page)return;
+  lastLight=F.Sunlight.balance(read());
+  if(page.kind==='place')place();else if(page.kind==='detail')info();else {confirmation();showResult();}
+ }
+ function handle(key,id){
+  if(key==='edit'){if(item(id)&&begin())detail(id);return;}
+  if(!page)return;
+  if(key==='back')return back();
+  if(key==='close'){clear();finish();return;}
+  if(page.kind==='place'){
+   const p=page.point;
+   if(key==='flip'){p.flip=!p.flip;render();return;}
+   if(key==='place'){
+    let saved;
+    if(commit(s=>{
+     if(page.gift){
+      if(!F.claimStarterMoss(s))throw Error('첫 선물을 이미 놓았어요.');
+      const gifts=C.items(s).filter(q=>q.gift&&q.stored);
+      if(gifts.length!==C.STARTER_MOSS)throw Error('이끼 다섯 포기를 함께 놓을 수 없어요.');
+      mossCluster(p).forEach((q,i)=>F.moveNatural(s,gifts[i].id,q));saved=gifts[0].id;
+     }else if(p.id){F.moveNatural(s,p.id,p);saved=p.id;}
+     else {const q=F.buyNatural(s,p.type,p);if(p.flip)q.flip=true;saved=q.id;}
+    }))detail(saved,true);
+   }
+   return;
+  }
+  if(page.kind==='detail'){
+   const p=item(page.id);if(!p)return back();
+   if(key==='move')return open(p.type,p.id);
+   if(key==='more')return open(p.type,null,{x:p.x+.07,y:p.y});
+   if(key==='confirm')confirm(Number(id));
+   return;
+  }
+  const o=chosen;
+  if(key==='pass'&&commit(s=>F.craftPass(s,o.key))){clear();finish();notice('자연물을 그대로 두었어요.');}
+  if(key==='make'&&lit.ok){
+   const fresh=preview(o);
+   if(!fresh.ok||fresh.spot.x!==lit.spot.x||fresh.spot.y!==lit.spot.y){lit=fresh;render();return;}
+   if(commit(s=>o.treeId?F.craft(s,o.recipe,o.ids,o.spot,o.treeId):F.craft(s,o.recipe,o.ids))){
+    const name=lit.name;clear();finish();notice(F.Recruitment.josa(name,'을','를')+' 숲에 놓았어요.');
+   }
+  }
+ }
+ return {layers,hints,pin,refreshMarks,open,handle,back,render,clear,synergies,sale,
+  get active(){return !!page;},
+  drop(cancel){if(page?.kind==='place'){if(cancel&&grabStart)Object.assign(page.point,{x:grabStart.x,y:grabStart.y});render();}},
+  tap(point,grabbed){
+   if(page){
+    if(page.kind==='place'&&!grabbed){Object.assign(page.point,{x:point.x,y:point.y});render();}
+    return true;
+   }
+   if(guard()){
+    const p=cam.screen(point);
+    for(const mark of marks){
+     const a=cam.screen(mark.spot);
+     if(Math.hypot(p.x-a.x,p.y-a.y+29)<20){if(begin())detail(mark.ids[0],true);return true;}
+    }
+   }
+   return false;
+  },
+  update(){refreshMarks();if(page?.kind==='place'&&!scene.drag&&lastLight!==F.Sunlight.balance(read()))render();}
+ };
+}
+root.ForestFieldUI={mount};
+})(globalThis);
