@@ -49,15 +49,25 @@ assert.equal(win.document.getElementById('welcome').hidden,false,'title screen o
  const doc=win.document,toggle=doc.getElementById('world-tools-toggle'),toolsPanel=doc.getElementById('world-tools-panel');
  assert.equal(toolsPanel.hidden,true);
  assert.equal(toggle.getAttribute('aria-expanded'),'false');
+ const today=doc.getElementById('today-open');
+ for(const id of ['today-open','overview','admin-tool'])assert.equal(toolsPanel.contains(doc.getElementById(id)),false);
+ for(const id of ['photo','world-tools-record'])assert.equal(toolsPanel.contains(doc.getElementById(id)),true);
+ assert.equal(toggle.getAttribute('aria-label'),'사진·동영상 촬영');
  toggle.click();
  assert.equal(toolsPanel.hidden,false);
  doc.getElementById('garden').dispatchEvent(new win.Event('pointerdown',{bubbles:true}));
  assert.equal(toolsPanel.hidden,true);
  toggle.click();assert.equal(win.RidleyApp.back(),true);
  assert.equal(toolsPanel.hidden,true);assert.equal(doc.activeElement,toggle);
- click('#today-open');
+ toggle.click();
+ today.click();
  assert.equal(toolsPanel.hidden,true);assert.equal(doc.getElementById('today-panel').hidden,false);
  assert.equal(win.RidleyApp.back(),true);
+ assert.equal(doc.activeElement,today);
+ today.click();toggle.click();
+ assert.equal(doc.getElementById('today-panel').hidden,true);
+ assert.equal(toolsPanel.hidden,false);
+ toggle.click();
  const record=doc.getElementById('record'),garden=doc.getElementById('garden');
  const recorder=win.MediaRecorder,capture=garden.captureStream;
  win.MediaRecorder=class {static isTypeSupported(){return true;} start(){this.state='recording';} stop(){this.state='inactive';}};
@@ -998,7 +1008,21 @@ win.RidleyApp.nativePause();assert.ok(saved.offline);win.RidleyApp.nativeResume(
  click('[data-action="admin-close"]');
  console.log('PASS: first-day story, full world visit, waiting and species checkpoints, restart and save isolation');
 }
-click('#overview');assert.equal(scene.camera.overview,true);assert.equal(win.document.getElementById('overview').getAttribute('aria-label'),'기본 화면 배율로');click('#overview');assert.equal(scene.camera.overview,false);assert.equal(scene.camera.z,1);assert.equal(win.document.getElementById('overview').getAttribute('aria-label'),'세로 지도 보기');assert.equal(win.document.getElementById('home-view'),null,'one zoom button');assert.ok(win.document.getElementById('photo'),'photo button');{const before=JSON.stringify(getState());const sel=scene.selected;click('#photo');assert.equal(scene.selected,sel,'photo keeps the selection');assert.equal(JSON.stringify(getState()),before,'photo changes nothing');}assert.equal(win.document.getElementById('mode'),null,'no landscape mode button');
+{
+ const button=win.document.getElementById('overview'),corners=()=>button.querySelector('svg path').getAttribute('d');
+ const normal=corners();
+ assert.equal(button.getAttribute('aria-label'),'숲 전체 보기');
+ click('#overview');
+ assert.equal(scene.camera.overview,true);
+ assert.equal(button.getAttribute('aria-label'),'기본 배율로 돌아가기');
+ assert.notEqual(corners(),normal);
+ click('#overview');
+ assert.equal(scene.camera.overview,false);
+ assert.equal(scene.camera.z,1);
+ assert.equal(button.getAttribute('aria-label'),'숲 전체 보기');
+ assert.equal(corners(),normal);
+}
+assert.equal(win.document.getElementById('home-view'),null,'one zoom button');assert.ok(win.document.getElementById('photo'),'photo button');{const before=JSON.stringify(getState());const sel=scene.selected;click('#photo');assert.equal(scene.selected,sel,'photo keeps the selection');assert.equal(JSON.stringify(getState()),before,'photo changes nothing');}assert.equal(win.document.getElementById('mode'),null,'no landscape mode button');
 // Detail controls must target the selected individual, and roster saves must preserve identity.
 const companion=JSON.parse(JSON.stringify(getState().individuals[0]));companion.id='ridley-qa-owned';companion.name='검수 친구';companion.active=false;companion.mounted=false;getState().individuals.push(companion);
 click('[data-tab="friends"]');click('[data-action="detail"][data-id="ridley-qa-owned"]');/* 1.2.3: 목부작으로 쉬기 is gone from the detail page */assert.equal(win.document.querySelector('[data-toggle="mounted"]'),null);
@@ -2009,7 +2033,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('#today-open');
  assert.equal(doc.getElementById('select-card').hidden,true);
  assert.equal(win.RidleyApp.back(),true);
- assert.equal(doc.activeElement,doc.getElementById('world-tools-toggle'));
+ assert.equal(doc.activeElement,open);
  click('#today-open');
  const destination=[...panel.querySelectorAll('[data-action="today-story"]')].find(b=>b.textContent.includes('반딧불이'));
  destination.click();
