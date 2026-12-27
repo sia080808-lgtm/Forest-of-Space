@@ -1,3 +1,11 @@
+# FOREST-ITEM-CRAFTING · 2026-12-27 15:35 KST · Codex
+
+- 요청 범위는 전 지역 공통 제작 기준과 억새숲·대숲 준비 상태 확인이다. 저장소 `sia080808-lgtm/Forest-of-Space`, 브랜치 `codex/item-crafting-rules`, 기준 main `c8376a034b28b1c32b2f9cbd7a858675193a17df`, [규칙 커밋](https://github.com/sia080808-lgtm/Forest-of-Space/commit/16619f7ee718e512d8379fb4b336f3ada92e3e55).
+- [공통 규칙](docs/ITEM_CRAFTING.md)과 [지역별 적용표](docs/ITEM_CRAFTING_CATALOG.md)를 추가했다. AGENTS.md, CLAUDE.md, AI_COLLABORATION.md, docs/OBJECT_PLACEMENT.md에서 연결한다. 새 제작 품목의 기본 방식은 현장 70% · DIY 30%를 목표로 한다.
+- 기존 상점 62종 중 제작 후보 26종의 재료와 수량을 기획 데이터에 대조했다. 현장 18종, DIY 8종이다. 바람들판과 그늘 대숲은 기존 각 21종을 검토했고 제작 후보는 각각 6종과 7종이다. 신규 재료 원화 시안은 별도 작업물이며 이 브랜치에는 문서만 있다.
+- 로컬에서 Python으로 추가 링크·중복·분류·조합 수량을 검증하고 `git diff --check`를 통과했다. 원격 반영과 병합 여부는 해당 브랜치와 PR에서 확인한다. 게임 변경·APK 빌드·배포·실기기 시험은 하지 않았다.
+- 후속 제작 시 두 문서를 먼저 확인하고 미구현 조합의 실제 월드 검수 결과를 기록한다. 기획표의 상태는 구현 여부와 구분한다.
+
 # FOREST-CAMERA-STAGES · v1.3.239 / 425 · 2026-12-27 · Codex · 해금 단계별 줌아웃
 
 - 기준 main v1.3.238 b56b4917c49e664c6e47c90f047471a5d9d0442d, 작업 codex/progressive-camera. 호수·남쪽 숲, 시냇가, 억새숲에서 단계별로 최대 시야를 넓히고 이동 범위와 물길 편집은 유지.
