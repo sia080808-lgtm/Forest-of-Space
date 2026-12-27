@@ -106,14 +106,15 @@ function mount({panel,world,read,locate,open,position,asset=x=>x,reduced=()=>fal
  function enter(){
   mode(true);panel.scrollTop=0;refresh();
  }
+ const stateLabel=q=>q.stage+(q.usable?' · 조합 가능':'');
  function jump(id){
   const q=group(read()).flatMap(a=>a.items).find(q=>q.id===id);
   if(!q){refresh();note.textContent='이 흔적은 사라졌어요.';return;}
   const prev={kind,area,savedY,rowY:list.scrollTop,focusId:id};
   locate(q.point);
   current={...q,prev};
-  backButton.replaceChildren(el('span','back','‹'),pic(q.image,'tiny'),el('span','location',q.name+' · '+q.stage));
-  backButton.setAttribute('aria-label',q.name+' · '+q.stage+' · 흔적 목록으로');
+  backButton.replaceChildren(el('span','back','‹'),pic(q.image,'tiny'),el('span','location',q.name+' · '+stateLabel(q)));
+  backButton.setAttribute('aria-label',q.name+' · '+stateLabel(q)+' · 흔적 목록으로');
   returnBar.hidden=marker.hidden=false;pinpoint();backButton.focus({preventScroll:true});
  }
  function resume(){
@@ -138,10 +139,10 @@ function mount({panel,world,read,locate,open,position,asset=x=>x,reduced=()=>fal
   if(!current)return;
   const row=group(read()).flatMap(a=>a.items).find(r=>r.id===current.id);
   if(!row||row.area!==current.area||row.point.x!==current.point.x||row.point.y!==current.point.y){clear();return;}
-  if(current.stage===row.stage&&current.name===row.name)return;
+  if(current.stage===row.stage&&current.name===row.name&&current.usable===row.usable)return;
   Object.assign(current,row);
-  backButton.replaceChildren(el('span','back','‹'),pic(row.image,'tiny'),el('span','location',row.name+' · '+row.stage));
-  backButton.setAttribute('aria-label',row.name+' · '+row.stage+' · 흔적 목록으로');
+  backButton.replaceChildren(el('span','back','‹'),pic(row.image,'tiny'),el('span','location',row.name+' · '+stateLabel(row)));
+  backButton.setAttribute('aria-label',row.name+' · '+stateLabel(row)+' · 흔적 목록으로');
  }
  function refresh(){
   if(!active||panel.hidden)return;
@@ -167,9 +168,9 @@ function mount({panel,world,read,locate,open,position,asset=x=>x,reduced=()=>fal
     const b=button('item','',()=>jump(q.id));
     const label=q.name+(multiple?' '+i:'');
     const text=el('span','copy');
-    text.append(el('strong','name',label),el('span','state',q.stage));
+    text.append(el('strong','name',label),el('span','state',stateLabel(q)));
     b.append(pic(q.image,'object'),text,el('span','goto','찾기'));
-    b.setAttribute('aria-label',label+' · '+q.stage+' 위치 찾기');
+    b.setAttribute('aria-label',label+' · '+stateLabel(q)+' 위치 찾기');
     b.dataset.uid=b.dataset.fsFocus=q.id;list.append(b);
    }
    if(!here.items.length)note.textContent='지금 이곳에 남은 흔적이 없어요.';

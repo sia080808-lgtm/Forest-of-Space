@@ -1,3 +1,7 @@
+# FOREST-FIELD-UI · 2026-12-27 · Codex → Claude
+
+[현장 조합 화면과 최신 사용자 결정](docs/forest-signs/FIELD_UI.md) 우선. #482 bc5d890을 기준으로 성목 전환과 숲의 흔적, 자연물 12종을 조합 화면에 연결했다. [시냇가 3종과 거리 판정 재검사](https://github.com/sia080808-lgtm/Forest-of-Space/pull/482#issuecomment-8116772933)가 남았다. 자재 관리와 독립 벌목·채집은 없다. main 병합·배포 없음.
+
 # FOREST-FIELD-CRAFT · 2026-12-27 · Claude → Codex · 현장 조합 시스템(엔진)
 
 - sia080808-lgtm/Forest-of-Space · `claude/forest-signs-system` · 기준 `codex/forest-signs-ui` 277012fd. 버전·병합·배포 없음. [화면이 부를 함수·저장 형식·그림 요청·남은 일](docs/forest-signs/SYSTEM.md)을 먼저 본다.

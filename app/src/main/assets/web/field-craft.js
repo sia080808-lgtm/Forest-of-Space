@@ -7,22 +7,20 @@
 })(globalThis,function(W){
  'use strict';
  const FORAGE='assets/forest/forage/',NATURAL='assets/forest/naturals/';
- const BAMBOO='assets/forest/regions/bamboo-grove/decor/placement-atlas.webp';
- const MEADOW='assets/forest/regions/wind-meadow/decor/field-furnishings.webp';
  const whole=(art,w,h)=>({art,atlas:[w,h],frame:[0,0,w,h]});
  // sold: 이 지역 가운데 하나가 열리면 꾸미기에서 판다. interim: 제 그림이 아직 없어 기존 그림을 빌려 쓴다(인계 목록).
  const rows=[
-  ['round-stone','둥근 돌',2,.075,['forest'],whole(FORAGE+'pebble.png',78,44)],
-  ['slab','판돌',3,.15,['forest'],{art:BAMBOO,atlas:[1536,1024],frame:[633,70,266,150]},true],
-  ['boulder','큰 바위',5,.17,['forest'],whole(FORAGE+'river-stone.png',82,57),true],
+  ['round-stone','둥근 돌',2,.068,['forest'],whole(FORAGE+'river-stone.png',82,57)],
+  ['slab','판돌',3,.086,['forest'],whole(NATURAL+'slab.webp',385,157)],
+  ['boulder','큰 바위',5,.17,['forest'],whole(NATURAL+'boulder.webp',367,225)],
   ['twig','잔가지',1,.10,['forest'],whole(FORAGE+'twig.png',124,54)],
   ['bent-branch','휜 가지',2,.13,['forest'],whole(NATURAL+'fork.webp',281,225)],
-  ['log','통나무',4,.17,['forest'],whole(NATURAL+'wood.webp',318,177)],
+  ['log','통나무',4,.22,['forest'],whole(NATURAL+'log.webp',428,185)],
   ['broad-leaf','넓은 잎',2,.10,['forest'],whole(NATURAL+'leaf.webp',301,208)],
-  ['small-moss','작은 이끼',2,.07,['forest'],whole(FORAGE+'mossy-stone.png',90,55),true],
-  ['leaf-handful','낙엽 한 줌',2,.07,['forest'],whole(FORAGE+'maple-leaf.png',54,90),true],
-  ['dry-grass','마른 풀단',3,.14,['forest'],{art:MEADOW,atlas:[1774,887],frame:[1049,236,341,163]},true],
-  ['bamboo-segment','마른 대 마디',2,.20,['lower'],whole(NATURAL+'bamboo-bundle.webp',724,164)],
+  ['small-moss','작은 이끼',2,.085,['forest'],whole(NATURAL+'small-moss.webp',361,178)],
+  ['leaf-handful','낙엽 한 줌',2,.11,['forest'],whole(NATURAL+'leaf-handful.webp',395,179)],
+  ['dry-grass','마른 풀 더미',3,.14,['forest'],whole(NATURAL+'dry-grass.webp',421,165)],
+  ['bamboo-segment','마른 대 더미',2,.39,['lower'],whole(NATURAL+'bamboo-bundle.webp',724,164)],
   ['silvergrass-ear','억새 이삭',3,.13,['meadow'],whole('assets/forest/signs/grass.webp',307,229)]
  ];
  const MATERIALS=Object.freeze(Object.fromEntries(rows.map(([type,name,price,width,sold,art,interim])=>

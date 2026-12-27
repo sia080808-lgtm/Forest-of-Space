@@ -362,7 +362,7 @@ function gaugeHtml(m){
  const legend=m.facility||g.parts.length===1?'':'<div class="object-legend">'+g.parts.filter(p=>p.value>0).map(p=>'<span class="tone-'+p.tone+'">'+escape(p.label)+' '+escape(amount(p.value))+'</span>').join('')+'<span>여유 '+escape(amount(g.free))+'</span></div>';
  return '<div class="object-gauge"><div class="object-meter" role="img" aria-label="'+escape(g.label)+'">'+bars+'</div>'+legend+'</div>';
 }
-function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelter'?'shelter-0':id)){
+function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelter'?'shelter-0':id),links=[]){
  const m=model(s,id);
  if(!m)return '';
  const shelter=m.facility&&m.gauge;
@@ -382,7 +382,7 @@ function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelte
   '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+closeIcon+'</button></div>'+
   '<div class="object-summary'+(shelter?' shelter-summary':'')+'">'+
   '<p class="object-status" data-object-content="status"'+(m.passage?' role="status"':'')+'>'+status+'</p>'+
-  '<div data-object-content="gauge">'+gaugeHtml(m)+'</div>'+
+  '<div data-object-content="gauge">'+links.map(text=>'<p class="fc-note">'+escape(text)+'</p>').join('')+gaugeHtml(m)+'</div>'+
   '<div class="object-metrics" data-object-content="metrics">'+metrics+'</div></div>'+
   '<div class="object-memory-wrap" data-object-content="memory">'+memoryNote+'</div>'+
   '<div class="object-tree-history-wrap" data-object-content="treeHistory">'+treeRecord+'</div>'+
