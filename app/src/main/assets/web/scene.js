@@ -4018,19 +4018,19 @@ fireflies(c){const s=this.state();if(!Forest.World?.fireflies?.(s))return;const 
 ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.58))):0;if(!n)return;// Night: add light after grading, only on the near half of the ring so the body still covers the back half.
   t.save();t.translate(this.camera.tx,this.camera.ty);t.scale(this.camera.scale,this.camera.scale);t.globalCompositeOperation='lighter';t.lineCap='round';
   for(const [wd,al] of [[5,.10],[3,.18],[1.6,.32],[.7,.5]]){t.strokeStyle=`rgba(255,${wd<1?236:196},${wd<1?170:80},${al*n*(.8+.4*r.pulse)})`;t.lineWidth=wd*r.lw;t.beginPath();t.ellipse(r.x,r.y,r.rx,r.ry,0,.05,Math.PI-.05);t.stroke();}t.restore();}
- // World navigation follows the same sides at every unlock. The creek editor includes its end handles.
+ // Travel stays open to both shores. Only the widest framing grows with discoveries.
  syncWorld(){
   const s=this.state(),W=Forest.World,cam=this.camera,stream=W.SOUTH_STREAM;
   const b=W.viewBounds(s),editingPath=W.areaOpen(s,'creek')&&this.streamPreview?.mode==='path';
-  // 1.3.233 (사용자: "사용자가 보는 맵 넓이가 기존에 정해져 있었는데 지금 너무 크거든"): 1.3.83부터 가로 범위를 숲과 호수
-  // 전체 폭으로 고정해, 이끼의 숲만 열린 새 게임에서도 전체 폭까지 축소됐다(숲은 그 폭의 40%). 동쪽이 열리기 전에는
-  // 열린 폭까지만 본다. 호수를 연 뒤에는 전과 같은 고정 폭이다.
   const x0=editingPath?stream.x:W.MAP_SIDES.x0,x1=editingPath?stream.x+stream.width:Math.min(W.MAP_SIDES.x1,Math.max(b.x1,W.MAP_SIDES.x0+1.5));
+  // Use the visible southern edge, including old saves and temporarily closed areas.
+  // Before the lake, the forest itself limits the span to 1.5 garden widths.
+  const maxSpan=editingPath||b.y1>=W.SOUTH_SCROLL_END?Infinity:b.y1>=stream.end?2.6:2;
   let y1=b.y1;
   if(editingPath)y1=Math.max(y1,ForestWaterway.editMaxY+.24);
   const fitWidth=!editingPath,old=cam.bounds;
-  if(old.x0!==x0||old.y0!==b.y0||old.x1!==x1||old.y1!==y1||cam.fitWidth!==fitWidth)
-   cam.setWorld({x0,y0:b.y0,x1,y1},fitWidth);
+  if(old.x0!==x0||old.y0!==b.y0||old.x1!==x1||old.y1!==y1||cam.fitWidth!==fitWidth||cam.maxSpan!==maxSpan)
+   cam.setWorld({x0,y0:b.y0,x1,y1},fitWidth,maxSpan);
   if(this.initialCamera){
    const {z,cx,cy}=this.initialCamera;
    delete this.initialCamera;
