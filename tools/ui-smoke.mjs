@@ -2560,8 +2560,10 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const doc=win.document;
  const openDex=id=>{click('[data-tab="dex"]');click('[data-dex="neighbors"]');if(id)click('[data-dex-region="'+id+'"]');};
  // 1.3.101: '작은 이웃'은 동물만 모으고, 관찰 기록은 그 카드 안에 들어간다(따로 모은 수첩은 없다).
+ openDex(null);
+ assert.equal(doc.querySelector('[data-dex-region="north"]'),null,'남쪽 숲과 시냇가를 열어도 북쪽 숲길은 잠겨 있어요.');
  let guided=0;
- for(const region of ['forest','lakeshore','south','north','creek']){
+ for(const region of ['forest','lakeshore','south','creek']){
   openDex(region);
   assert.equal(doc.getElementById('observation-journal-'+region),null,region+' 수첩은 카드 안으로 들어갔다');
   guided+=doc.querySelectorAll('[data-observation-guide]').length;
