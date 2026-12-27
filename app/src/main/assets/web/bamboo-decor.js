@@ -9,7 +9,7 @@
  const PEBBLES='bamboo-decor-pebble-path';
  const PEBBLE_ART='assets/forest/regions/bamboo-grove/decor/stepping-stones.webp';
  const PEBBLE_WIDTHS=[.132,.145,.128,.144,.137,.150];
- const raisedGround=new Set(['slab-path','pebble-path','twig-pile','pinecones']);
+ const raisedGround=new Set(['slab-path','pebble-path','twig-pile']);
  const rows=[
   ['straight-path','곧은 흙길',3,.46,0,[33,108,274,90]],
   ['curved-path','굽은 흙길',3,.39,0,[350,47,238,190]],
@@ -29,7 +29,6 @@
   ['chime','대나무 풍경',7,.13,.39,[85,764,144,193],'대숲 꾸미기 아이템 3종을 놓아요.'],
   ['lantern','작은 돌등',8,.11,.59,[388,775,163,169],'노을이나 밤에 대숲을 둘러봐요.'],
   ['fallen-leaves','대잎 더미',2,.20,0,[641,819,260,110]],
-  ['pinecones','솔방울',2,.12,0,[990,812,168,109]],
   ['wildflowers','흰 들꽃 장식',4,.19,.30,[1238,779,255,167]]
  ];
  const catalog=Object.freeze(Object.fromEntries(rows.map(([kind,name,price,width,base,frame,goal],index)=>{

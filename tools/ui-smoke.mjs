@@ -180,6 +180,22 @@ function importSave(snapshot){
 importSave(interruptedVisit);
 checkInterruptedVisit();
 importSave(initialSave);
+{
+ const state=getState(),hint=win.document.getElementById('hint'),clock=now;
+ const before=F.clone(state);
+ state.recruitment.visitor=null;state.settings.showSpeech=true;state.events=[];
+ state.neighbor.stage='visiting';state.neighbor.visits=3;state.weather.kind='clear';
+ win.__qa.update();
+ assert.match(hint.textContent,/바위 틈에 작은 이웃/);
+ assert.ok(hint.classList.contains('show'));
+ now+=6000;win.__qa.update();assert.ok(!hint.classList.contains('show'));
+ state.events=[{id:999,type:'world',text:'다른 소식',tick:state.worldTick}];win.__qa.update();
+ assert.equal(hint.textContent,'다른 소식');
+ state.events=[];win.__qa.update();assert.ok(!hint.classList.contains('show'));
+ state.neighbor.visits++;win.__qa.update();assert.ok(hint.classList.contains('show'));
+ now=clock;Object.assign(state,before);win.__qa.update();
+ console.log('PASS: a neighbour hint expires, stays quiet after another notice, and returns on a new visit');
+}
 console.log('PASS: launch and backup import resume garden movement while preserving an interrupted guest encounter');
 {
  const ed=win.document.getElementById('editor');
@@ -233,7 +249,21 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  assert.equal(saved.sunlight.balance,18);
  assert.equal(F.FieldCraft.placed(saved).length,1);
  assert.equal(F.Objects.patchesOf(saved,'moss').length,1);
- assert.equal(ed.querySelector('[data-action="field-store"]'),null);
+ const natural=F.FieldCraft.placed(saved)[0];
+ failed=true;click('[data-action="field-store"]');failed=false;
+ assert.equal(F.FieldCraft.placed(getState()).length,1);
+ click('[data-action="field-store"]');
+ assert.equal(F.FieldCraft.placed(saved).length,0);
+ openOwnedEditor();
+ click('[data-action="editor-mode"][data-id="storage"]');
+ click('[data-action="field-restore"]');
+ assert.match(ed.textContent,/보관함에서 꺼내기/);
+ click('[data-action="field-back"]');
+ assert.ok(F.FieldCraft.find(saved,natural.id).stored);
+ click('[data-action="field-restore"]');
+ click('[data-action="field-place"]');
+ assert.equal(F.FieldCraft.placed(saved)[0].id,natural.id);
+ assert.equal(saved.sunlight.balance,18);
  click('[data-action="field-close"]');
  importSave(initialSave);
  getState().sunlight.balance=300;
@@ -2837,7 +2867,8 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="editor-mode"][data-id="shop"]');
  click('[data-action="editor-region-open"]');
  [...win.document.querySelectorAll('[data-dialog]')].find(b=>b.textContent.startsWith('그늘 대숲')).click();
- assert.equal(win.document.querySelectorAll('#editor .ed-product[data-id^="bamboo-decor-"]').length,13);
+ assert.equal(win.document.querySelectorAll('#editor .ed-product[data-id^="bamboo-decor-"]').length,12);
+ assert.ok(!win.document.querySelector(shopCard("bamboo-decor-pinecones")));
  assert.ok(win.document.querySelector(shopCard('bamboo-fern')));
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-lantern')).disabled,false);
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-rain-basin')),null);

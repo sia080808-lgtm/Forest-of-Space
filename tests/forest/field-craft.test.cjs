@@ -21,7 +21,7 @@ function lay(s,needs,near){
  return ids;
 }
 const recipe=id=>C.RECIPES[id].needs;
-test('recipes use known naturals and existing art; there is no storage, gathering or felling entry point',()=>{
+test('recipes use known naturals and existing art; no gathering, stock crafting or felling entry point',()=>{
  a.equal(Object.keys(C.RECIPES).length,27);a.ok(C.RECIPES['tree-shelter'].tree);
  for(const r of Object.values(C.RECIPES))for(const type of Object.keys(r.needs))a.ok(C.MATERIALS[type],type);
  for(const d of Object.values(C.MATERIALS)){
@@ -29,7 +29,7 @@ test('recipes use known naturals and existing art; there is no storage, gatherin
   a.ok(d.frame[0]+d.frame[2]<=d.atlas[0]&&d.frame[1]+d.frame[3]<=d.atlas[1]);
  }
  for(const name of ['storeNatural','gatherSign','fellTree','fellPreview'])a.equal(F[name],undefined);
- for(const name of ['store','fill'])a.equal(C[name],undefined);
+ a.equal(C.fill,undefined);a.equal(typeof C.store,'function');
 });
 test('buying and placing is one step: no spot or a bad spot costs nothing; a single natural stays as decoration',()=>{
  const s=forest(false),at=ground(s,{x:.8,y:.6}),before=s.sunlight.balance;
@@ -298,4 +298,17 @@ test('with fallen bamboo, the suggestion, preview and confirmation name the same
  a.deepEqual(view.sites,c.sites);a.deepEqual(C.plan(s,c.recipe,c.ids).sites,c.sites);
  a.deepEqual(C.options(s,twig).find(o=>o.key===c.key).sites,c.sites);
  if(view.ok){const next=commit(s,n=>F.craft(n,c.recipe,c.ids));a.deepEqual(next.world.naturals.used,c.sites);}
+});
+test('stored naturals survive reload but cannot be offered, consumed or spent remotely',()=>{
+ const s=forest(),ids=lay(s,recipe('rock'),{x:.63,y:.46}),before=s.sunlight.balance;
+ const o=C.candidates(s).find(q=>q.recipe==='rock');a.ok(o);
+ F.craftPass(s,o.key);C.store(s,ids[0]);
+ const t=F.migrate(F.clone(s)),p=C.find(t,ids[0]);F.valid(t);
+ a.equal(p.stored,true);a.equal(C.items(t).length,3);a.equal(C.placed(t).length,2);
+ a.equal(C.options(t,ids[0]).length,0);a.equal(C.candidates(t).length,0);
+ a.equal(F.craftPreview(t,'rock',ids).ok,false);
+ a.throws(()=>C.consume(t,ids));a.throws(()=>F.craftPass(t,o.key));
+ a.throws(()=>C.store(t,p.id));a.throws(()=>F.moveNatural(t,p.id,{x:-9,y:-9}));a.equal(p.stored,true);
+ F.moveNatural(t,p.id,{x:p.x,y:p.y});a.equal(p.stored,undefined);
+ a.equal(C.candidates(t)[0].key,o.key);a.equal(t.sunlight.balance,before);F.valid(t);
 });

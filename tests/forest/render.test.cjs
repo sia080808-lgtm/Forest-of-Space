@@ -1178,7 +1178,7 @@ test('snow covers painted earth and leaves but does not hide raised walkable gro
  sandbox.ForestEffects={canvas:createCanvas};
  s.sunlight.balance=400;s.world.bambooTrailFound=true;F.unlockArea(s,'lower');
  const buried=['straight-path','curved-path','fallen-leaves'];
- const raised=['slab-path','pebble-path','twig-pile','pinecones'];
+ const raised=['slab-path','pebble-path','twig-pile'];
  const kinds=[...buried,...raised,'fence'];
  const id=kind=>'bamboo-decor-'+kind+'-1';
  D.state(s).items=kinds.map((kind,i)=>({id:id(kind),x:1.05+i*.12,y:-1,flip:false}));

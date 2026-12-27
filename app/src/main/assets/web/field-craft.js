@@ -1,20 +1,20 @@
 // 현장 조합(자연물 재료 → 완성품)의 자료와 판정. docs/ITEM_CRAFTING.md, docs/forest-signs/README.md.
-// 자재 관리는 없다(사용자 결정 2026-12-27): 자연물은 사는 순간 숲에 놓이고, 보관함·수량·채집이 없다.
+// 자재 관리는 없다(사용자 결정 2026-12-27): 자연물은 사는 순간 숲에 놓인다. 놓은 장식은 그대로 보관하고 꺼낼 수 있다.
 // 이 모듈은 놓인 자연물과 조합 후보만 다룬다. 완성품을 숲에 올리는 일은 engine.js가 기존 배치 경로로 한다.
 (function(root,factory){
  const api=factory(typeof module==='object'?require('./world.js'):root.ForestWorld);
  if(typeof module==='object')module.exports=api;else root.ForestFieldCraft=api;
 })(globalThis,function(W){
  'use strict';
- const FORAGE='assets/forest/forage/',NATURAL='assets/forest/naturals/';
+ const NATURAL='assets/forest/naturals/';
  const whole=(art,w,h)=>({art,atlas:[w,h],frame:[0,0,w,h]});
  // sold: 이 지역 가운데 하나가 열리면 꾸미기에서 판다. interim: 제 그림이 아직 없어 기존 그림을 빌려 쓴다(인계 목록).
  const rows=[
-  ['round-stone','둥근 돌',2,.068,['forest'],whole(FORAGE+'river-stone.png',82,57)],
-  ['slab','판돌',3,.086,['forest'],whole(NATURAL+'slab.webp',385,157)],
+  ['round-stone','둥근 돌',2,.068,['forest'],whole(NATURAL+'round-stone.webp',306,189)],
+  ['slab','판돌',3,.086,['forest'],whole(NATURAL+'slab.webp',402,171)],
   ['boulder','큰 바위',5,.17,['forest'],whole(NATURAL+'boulder.webp',367,225)],
-  ['twig','잔가지',1,.10,['forest'],whole(FORAGE+'twig.png',124,54)],
-  ['bent-branch','휜 가지',2,.13,['forest'],whole(NATURAL+'fork.webp',281,225)],
+  ['twig','잔가지',1,.10,['forest'],whole(NATURAL+'twig.webp',414,123)],
+  ['bent-branch','휜 가지',2,.13,['forest'],whole(NATURAL+'fork.webp',362,285)],
   ['log','통나무',4,.22,['forest'],whole(NATURAL+'log.webp',428,185)],
   ['broad-leaf','넓은 잎',2,.10,['forest'],whole(NATURAL+'leaf.webp',301,208)],
   ['small-moss','작은 이끼',2,.085,['forest'],whole(NATURAL+'small-moss.webp',361,178)],
@@ -69,8 +69,9 @@
  const bag=s=>s.world?.naturals;
  const state=s=>s.world.naturals??={seq:0,items:[]};
  const items=s=>bag(s)?.items??[];
- const placed=items;
+ const placed=s=>items(s).filter(p=>!p.stored);
  const find=(s,id)=>items(s).find(p=>p.id===id)??null;
+ const onGround=(s,id)=>{const p=find(s,id);return p&&!p.stored?p:null;};
  const spec=type=>MATERIALS[type]??null;
  const specOf=(s,id)=>MATERIALS[find(s,id)?.type]??null;
  const distance=(a,b)=>Math.hypot(a.x-b.x,1.6*(a.y-b.y));
@@ -100,18 +101,25 @@
   if(!d)throw Error('자연물을 확인해 주세요.');
   if(!fits(s,type,point))throw Error('열린 숲의 마른 땅을 골라 주세요.');
   const b=state(s);
-  if(b.items.length>=LIMIT)throw Error('자연물은 숲에 '+LIMIT+'개까지 놓을 수 있어요.');
+  if(b.items.length>=LIMIT)throw Error('자연물은 보관함을 포함해 '+LIMIT+'개까지 가질 수 있어요.');
   const p={id:'nat-'+(++b.seq),type,x:point.x,y:point.y};
   if(point.flip)p.flip=true;
   if(gift)p.gift=true;
   b.items.push(p);
   return p;
  }
+ function store(s,id){
+  const p=onGround(s,id);
+  if(!p)throw Error('숲에 놓인 자연물을 확인해 주세요.');
+  p.stored=true;
+  forget(s,[id]);
+ }
  function move(s,id,point){
   const p=find(s,id);
   if(!p)throw Error('자연물을 찾지 못했어요.');
   if(!fits(s,p.type,point))throw Error('열린 숲의 마른 땅을 골라 주세요.');
-  if(p.x===point.x&&p.y===point.y&&(point.flip===undefined||!!point.flip===!!p.flip))throw Error('바뀐 위치가 없어요.');
+  if(!p.stored&&p.x===point.x&&p.y===point.y&&(point.flip===undefined||!!point.flip===!!p.flip))throw Error('바뀐 위치가 없어요.');
+  delete p.stored;
   p.x=point.x;p.y=point.y;
   if(point.flip!==undefined)point.flip?p.flip=true:delete p.flip;
   forget(s,[id]);
@@ -119,7 +127,7 @@
  }
  function consume(s,ids){
   const b=state(s),gone=new Set(ids);
-  if(ids.some(id=>!find(s,id))||gone.size!==ids.length)throw Error('조합할 자연물을 다시 확인해 주세요.');
+  if(ids.some(id=>!onGround(s,id))||gone.size!==ids.length)throw Error('조합할 자연물을 다시 확인해 주세요.');
   b.items=b.items.filter(p=>!gone.has(p.id));
   forget(s,ids);
  }
@@ -172,7 +180,7 @@
  const acrossStream=(s,list)=>list.length===5&&list.every(p=>W.inStream(s,p))&&
   Math.max(...list.flatMap(a=>list.map(b=>distance(a,b))))>=.06;
  function candidates(s,{only,all=false}={}){
-  const pool=items(s),out=[],passed=new Set(bag(s)?.passed??[]);
+  const pool=placed(s),out=[],passed=new Set(bag(s)?.passed??[]);
   if(!pool.length)return out;
   const trees=matureTrees(s),T=dep('trees');
   const push=(recipe,fit,extra)=>{
@@ -205,12 +213,12 @@
   return out;
  }
  // 사용자가 자연물을 직접 눌렀을 때: '그대로 두기'를 고른 조합도 다시 보여 준다.
- const options=(s,id)=>find(s,id)?candidates(s,{only:id,all:true}):[];
+ const options=(s,id)=>onGround(s,id)?candidates(s,{only:id,all:true}):[];
  // 확정 직전 재검사. 쓸 자연물(ids)과 나무(treeId)는 화면이 보여 준 그대로여야 하고, 다른 것으로 바꿔 고르지 않는다.
  function plan(s,recipeId,ids,point,treeId){
   const recipe=RECIPES[recipeId];
   if(!recipe)throw Error('조합을 확인해 주세요.');
-  const list=ids.map(id=>find(s,id));
+  const list=ids.map(id=>onGround(s,id));
   if(!list.length||list.some(p=>!p)||new Set(ids).size!==ids.length)throw Error('조합할 자연물을 다시 확인해 주세요.');
   if(list.some(p=>!recipe.needs[p.type]))throw Error(recipe.name+'에 쓰지 않는 자연물이 섞였어요.');
   let spot,tree=null;
@@ -252,7 +260,7 @@
  }
  function pass(s,key){
   const {recipe,ids,treeId}=parseKey(key),r=RECIPES[recipe];
-  if(!r||!ids.length||ids.some(id=>!find(s,id))||!!treeId!==r.tree||keyOf(recipe,ids,treeId)!==key)throw Error('조합을 확인해 주세요.');
+  if(!r||!ids.length||ids.some(id=>!onGround(s,id))||!!treeId!==r.tree||keyOf(recipe,ids,treeId)!==key)throw Error('조합을 확인해 주세요.');
   const b=state(s);
   if(!b.passed?.includes(key))(b.passed??=[]).push(key);
  }
@@ -290,12 +298,12 @@
   const ok=b&&typeof b==='object'&&Number.isSafeInteger(b.seq)&&b.seq>=0&&Array.isArray(b.items)&&b.items.length<=LIMIT&&
    (b.starter===undefined||b.starter===1||b.starter===2)&&b.items.every(p=>{
     const n=typeof p?.id==='string'&&/^nat-[1-9]\d*$/.test(p.id)?+p.id.slice(4):0;
-    if(!n||n>b.seq||ids.has(p.id)||!MATERIALS[p.type]||p.flip!==undefined&&p.flip!==true||
+    if(!n||n>b.seq||ids.has(p.id)||!MATERIALS[p.type]||p.stored!==undefined&&p.stored!==true||p.flip!==undefined&&p.flip!==true||
      p.gift!==undefined&&(p.gift!==true||b.starter!==1||p.type!=='small-moss')||!lies(owned,p))return false;
     ids.add(p.id);return true;
    })&&(b.passed===undefined||Array.isArray(b.passed)&&b.passed.length>0&&b.passed.every(key=>{
     const {recipe,ids:use,treeId}=parseKey(key),r=RECIPES[recipe];
-    return r&&use.length>0&&use.length<=r.count&&use.every(id=>ids.has(id))&&!!treeId===r.tree&&
+    return r&&use.length>0&&use.length<=r.count&&use.every(id=>ids.has(id)&&onGround(s,id))&&!!treeId===r.tree&&
      (!treeId||dep('trees').kind(treeId))&&keyOf(recipe,use,treeId)===key;
    })&&new Set(b.passed).size===b.passed.length)&&
    (b.used===undefined||Array.isArray(b.used)&&b.used.length>0&&b.used.length<=64&&new Set(b.used).size===b.used.length&&
@@ -303,5 +311,5 @@
   if(!ok)throw Error('자연물 기록을 확인해 주세요.');
  }
  return {MATERIALS,RECIPES,CRAFTED,LIMIT,REACH,TREE_REACH,STARTER_MOSS,SITE_CREDIT,items,placed,find,spec,specOf,pose,sold,stock,usable,fits,lies,distance,
-  add,move,consume,sites,siteUsable,useSites,pruneUsed,matureTrees,candidates,options,plan,pass,keyOf,grantStarter,settleStarter,validate};
+  add,move,store,consume,sites,siteUsable,useSites,pruneUsed,matureTrees,candidates,options,plan,pass,keyOf,grantStarter,settleStarter,validate};
 });
