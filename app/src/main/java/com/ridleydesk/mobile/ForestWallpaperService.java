@@ -106,6 +106,7 @@ public final class ForestWallpaperService extends WallpaperService {
         s.ui.removeCallbacks(s.rest);
         if (on) s.ui.postDelayed(s.rest, s.restAfter());
         else if (s.web == null) s.choose(null);
+        else if (s.shown) s.showPage(true, true);
     }
 
     // A forest rebuilt for a surface that already showed one is drawn off-screen first (attached == false).
@@ -215,6 +216,13 @@ public final class ForestWallpaperService extends WallpaperService {
             return MainActivity.publishWallpaper(ForestWallpaperService.this, surface, stamp, json);
         }
         @JavascriptInterface public String view() { return MainActivity.wallpaperView(ForestWallpaperService.this); }
+        @JavascriptInterface public void frameReady() {
+            ui.post(new Runnable() {
+                @Override public void run() {
+                    if (bridge == WallpaperBridge.this && shown && !attached && watch != null) heard(watch, "2");
+                }
+            });
+        }
     }
 
     /** Who shows the forest now: an engine that is visible and has a surface; the preview first, otherwise whoever has it. */
@@ -337,7 +345,8 @@ public final class ForestWallpaperService extends WallpaperService {
         if (on == shown && !force) return;
         MainActivity.SAVE_QUEUE.display(bridge.surface, on && owner != null && !owner.isPreview());
         // Coming home from another app usually reuses a paused, already painted view.
-        boolean returning = on && !shown && loaded && attached && owner != null && owner.painted;
+        boolean becameVisible = on && !shown;
+        boolean returning = becameVisible && loaded && attached && owner != null && owner.painted;
         shown = on;
         watch = on ? new WallpaperHealth(SystemClock.uptimeMillis(), returning) : null;
         if (on) {
@@ -347,8 +356,11 @@ public final class ForestWallpaperService extends WallpaperService {
             schedulePulse(0);
         }
         else { ui.removeCallbacks(pulse); if (appFront) { ui.removeCallbacks(rest); ui.postDelayed(rest, restAfter()); } }
-        if (loaded) web.evaluateJavascript("window.ForestWallpaper&&ForestWallpaper.show(" + on + "," + (on && saving()) + ")", null);
+        showPage(on, becameVisible);
         if (!on) web.onPause();
+    }
+    private void showPage(boolean on, boolean returning) {
+        js("window.ForestWallpaper&&ForestWallpaper.show(" + on + "," + (on && saving()) + "," + returning + "," + (on && !attached) + ")");
     }
     private void js(String code) { if (web != null && loaded) web.evaluateJavascript(code, null); }
     private void release() {
@@ -430,11 +442,11 @@ public final class ForestWallpaperService extends WallpaperService {
             if (owner != this) return;
             if (action == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() == 2) {
                 pinchStart = span(e); pinching = pinchStart > 1; opened = false; lastScale = 1;
-            } else if (action == MotionEvent.ACTION_MOVE && pinching && e.getPointerCount() >= 2) {
+            } else if (action == MotionEvent.ACTION_MOVE && pinching && !opened && e.getPointerCount() >= 2) {
                 float now = span(e), scale = now / pinchStart;
                 if (Math.abs(scale - lastScale) >= .02f) { lastScale = scale; js("window.ForestWallpaper&&ForestWallpaper.pinch(" + scale + ")"); }
                 float grown = (now - pinchStart) / getResources().getDisplayMetrics().density;
-                if (!opened && !isPreview() && scale >= 1.4f && grown >= 90) { opened = true; openApp(); }
+                if (!isPreview() && scale >= 1.4f && grown >= 90) { opened = true; openApp(); }
             } else if (pinching && (action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
                 pinching = false;
                 js("window.ForestWallpaper&&ForestWallpaper.pinchEnd()");

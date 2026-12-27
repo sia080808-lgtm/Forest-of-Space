@@ -25,7 +25,7 @@ let state=null,stamp='',visible=true,last=0,acc=0,timer=null,held=false,glide=nu
 let cfg={mode:'auto'},center=null,pinchK=1,drift=0,driftOrigin=null,tapped=null,cameraFrame=null,ranAt=0;
 let writable=false;
 let sim=null,simReady=false,gen=0;
-let dive=null,saving=false;
+let dive=null,saving=false,pendingPinch=null,attachAfterFrame=false;
 let loading=false,loadTries=0,retry=null;
 const scene=new ForestScene(canvas,()=>state);
 // Match the renderer by object identity. Only the accepted tick owns this visual.
@@ -96,10 +96,11 @@ function readView(){
 }
 const reduced=()=>!!state?.settings?.reducedMotion;
 // 화면에 올리는 구도 = 바탕 자리(center) + 홈 화면 넘김(drift) + 벌리는 손가락(pinchK). 크기는 가로 폭으로 맞춘다.
-function apply(){
+function apply(notify=true){
  const cam=scene.camera;if(!center)return;
  if(cfg.span)cam.setSpan(cfg.span/pinchK);else{cam.z=cam.normalZoom*pinchK;cam.clamp();}
- cam.cx=center.x+(reduced()?0:drift)*cam.span*pinchK;cam.cy=center.y;cam.clamp();scene.cameraChanged();
+ cam.cx=center.x+(reduced()?0:drift)*cam.span*pinchK;cam.cy=center.y;cam.clamp();
+ if(notify)scene.cameraChanged();
 }
 // 따라가기로 고른 친구. 정원에 없으면(보관·떠남) 친구들이 모인 곳을 따라가는 기본 구도로 돌아간다.
 function followed(){
@@ -144,6 +145,10 @@ function aim(instant){
 function run(t){
  if(!visible||!state){cameraFrame=null;return;}
  cameraFrame=requestAnimationFrame(run);
+ if(attachAfterFrame&&scene.lastDrawn&&scene.lastDrawn!==checkedFrame&&!wounded){
+  attachAfterFrame=false;
+  native?.frameReady?.();
+ }
  if(t-ranAt<(scene.frameGap||FRAME_MS)-12)return;ranAt=t;
  if(dive){
   // 앱으로 들어가는 걸음: 다가간 뒤 그 장면을 그려 두고 멈춰 선다
@@ -155,7 +160,8 @@ function run(t){
   }else if(!scene.paused&&t-dive.still>=DIVE_STILL_MS){scene.paused=true;quiet();}
   return;
  }
- if(held||!center||!scene.ready)return;
+ if(held){applyPinch();return;}
+ if(!center||!scene.ready)return;
  if(glide){
   const k=Math.min(1,(t-glide.at)/glide.ms),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
   center={x:glide.from.x+(glide.to.x-glide.from.x)*e,y:glide.from.y+(glide.to.y-glide.from.y)*e};apply();
@@ -272,7 +278,7 @@ function loadScene(){
   loading=false;
   try{scene.syncWorld();}catch{}
   center={x:scene.camera.cx,y:scene.camera.cy};
-  show(visible,saving);
+  show(visible,saving,false,attachAfterFrame);
  },()=>{
   loading=false;
   // 1.3.218: 세 번 실패한 뒤에도 보이는 동안에는 느리게 계속 다시 불러온다(전에는 거기서 멈춰 종이색 화면으로 남았다)
@@ -311,12 +317,13 @@ function pulse(){
  checkedFrame=done;
  return 2;
 }
-function show(on,saver){
+function show(on,saver,returning=false,waitForFrame=false){
  if(dive){
-  if(on)return;                      // 앱을 기다리며 멈춰 선 동안에는 다시 보이라는 말에 움직이지 않는다
+  if(on&&!returning)return;           // 진입 중의 중복 표시만 무시한다. 홈 복귀는 확대를 풀어 준다.
   clearTimeout(dive.timer);dive=null;
  }
  visible=!!on;saving=!!saver;checkedFrame=scene.lastDrawn||0;
+ attachAfterFrame=visible&&waitForFrame;
  // 다른 앱에 가려진 동안 중단된 콜백에 의존하지 않는다. 보일 때 한 줄씩만 다시 시작한다.
  if(cameraFrame!==null){cancelAnimationFrame(cameraFrame);cameraFrame=null;}
  if(scene.ready&&typeof scene.frame==='function'){
@@ -324,7 +331,7 @@ function show(on,saver){
   scene.frameRequest=visible?requestAnimationFrame(t=>scene.frame(t)):null;
  }
  if(timer){clearInterval(timer);timer=null;}
- held=false;pinchK=1;
+ held=false;pendingPinch=null;pinchK=1;
  // A stationary camera does not mean a stationary forest.
  scene.frameGap=saving?SAVER_MS:FRAME_MS;
  if(visible){
@@ -354,9 +361,19 @@ const reach=most=>Math.max(1,Math.min(most,restSpan()*3));
 // 두 손가락을 벌리는 동안 숲으로 살짝 다가간다. 손을 떼면 원래 구도로 돌아온다.
 function pinch(k){
  if(!Number.isFinite(k)||!center||dive)return;
- held=true;pinchK=Math.max(1,Math.min(reach(PINCH_MAX),k));apply();
+ held=true;pendingPinch=k;
 }
-function pinchEnd(){if(dive||!held&&pinchK===1)return;held=false;pinchK=1;apply();}
+function applyPinch(){
+ if(pendingPinch===null)return;
+ const next=Math.max(1,Math.min(reach(PINCH_MAX),pendingPinch));
+ pendingPinch=null;
+ if(next!==pinchK){pinchK=next;apply();}
+}
+function pinchEnd(){
+ if(dive)return;
+ held=false;pendingPinch=null;
+ if(pinchK!==1){pinchK=1;apply();}
+}
 // 앱을 열 때 넘겨주는 지금 구도: 화면 가운데와, 벌리기 전의 가로 폭, 벌린 정도.
 function view(){
  const cam=scene.camera;if(!scene.ready||!center)return null;
@@ -366,16 +383,17 @@ function view(){
    벌리기 전의 가로 폭, 그 폭이 몇 분의 일로 줄었는지, 그리고 이 화면의 크기다(앱이 같은 숲을 같은 자리에 겹쳐 놓을 수 있게). */
 function frameAt(k){
  const cam=scene.camera,keep=pinchK;
- pinchK=1;apply();const rest=cam.span;
- pinchK=k;apply();
+ pinchK=1;apply(false);const rest=cam.span;
+ pinchK=k;apply(false);
  const out={cx:+cam.cx.toFixed(4),cy:+cam.cy.toFixed(4),span:+rest.toFixed(4),k:+(rest/cam.span).toFixed(3),w:Math.round(cam.vw),h:Math.round(cam.vh)};
- pinchK=keep;apply();
+ pinchK=keep;apply(false);
  return out;
 }
 function release(){if(!dive)return;clearTimeout(dive.timer);dive=null;show(visible,saving);}
 function diveIn(){
  if(dive)return dive.view;
  if(!scene.ready||!center||!visible||!state)return null;
+ applyPinch();
  const from=Math.max(1,pinchK),to=reduced()?from:Math.max(from,reach(DIVE)),out=frameAt(to);
  held=true;glide=null;tapped=null;
  dive={from,to,at:0,still:0,view:out,timer:setTimeout(release,DIVE_HOLD_MS)};

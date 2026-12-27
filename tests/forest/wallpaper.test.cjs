@@ -17,7 +17,7 @@ test('1.3.175 바탕화면 페이지는 앱의 그리기 스크립트를 그대�
 test('1.3.175 월페이퍼 서비스는 세대 확인을 거치는 진행 전송만 허용하고, 매니페스트에 시스템 전용으로 등록된다',()=>{
  const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8');
  const bridged=[...service.matchAll(/@JavascriptInterface public \w+ (\w+)\(/g)].map(m=>m[1]).sort();
- a.deepEqual(bridged,['publish','read','stamp','view']);
+ a.deepEqual(bridged,['frameReady','publish','read','stamp','view']);
  const manifest=fs.readFileSync(path.join(root,'app/src/main/AndroidManifest.xml'),'utf8');
  a.match(manifest,/<service android:name="\.ForestWallpaperService"[^>]*android:permission="android\.permission\.BIND_WALLPAPER"/);
  a.match(manifest,/android\.service\.wallpaper\.WallpaperService/);
@@ -213,7 +213,7 @@ test('1.3.175 친구가 화면 밖에 모여 있으면 천천히 그쪽으로 �
  w.glide(30000);for(let i=0;i<8;i++)w.pass(250);
  a.ok(Math.hypot(cam.cx-still.x,cam.cy-still.y)<.25,'곁에 친구가 있으면 구도를 지킨다');
  // 두 손가락을 벌리면 다가가고, 떼면 돌아온다
- const z=cam.z;w.api.pinch(1.3);a.ok(Math.abs(cam.z-z*1.3)<1e-9);w.api.pinch(9);a.ok(cam.z<=z*1.35+1e-9);w.api.pinchEnd();a.equal(cam.z,z);
+ const z=cam.z;w.api.pinch(1.3);w.glide(33);a.ok(Math.abs(cam.z-z*1.3)<1e-9);w.api.pinch(9);w.glide(33);a.ok(cam.z<=z*1.35+1e-9);w.api.pinchEnd();a.equal(cam.z,z);
  // 친구가 화면 밖 먼 곳에 가 있으면(다른 땅으로 떠난 것처럼) 한 번에 뛰지 않고 여러 초에 걸쳐 옮겨 간다
  const friend=w.api.state().individuals[0],from={x:cam.cx,y:cam.cy};
  friend.x=cam.cx<.5?1.1:-.1;friend.y=cam.cy<.5?1.1:-.1;delete friend.objectTask;delete friend.stroll;delete friend.walkPlan;
@@ -290,6 +290,7 @@ test('1.3.177 톡 치면 파장과 돌아봄, 홈 화면을 넘기면 살짝 따
  w.api.drift(.5,.25);
  // 벌리는 동안 다가가고, 그때의 구도(가운데·벌리기 전 너비·벌린 정도)를 넘겨준다
  w.api.pinch(1.5);
+ w.glide(33);
  a.ok(Math.abs(cam.span-.5/1.35)<1e-9);
  const v=w.api.view();
  a.deepEqual(Object.keys(v).sort(),['cx','cy','k','span']);a.equal(v.cx,.5);a.equal(v.cy,.5);a.equal(v.span,.5);a.equal(v.k,1.35);
@@ -449,9 +450,11 @@ test('1.3.182 앱을 열 때 바탕화면은 더 다가가 그 구도에서 멈�
  const t=tight.api.dive();
  a.equal(t.span,.45);a.equal(t.k,1.35);a.ok(t.span/t.k>=1/3-1e-9);
  tight.api.show(false);tight.api.show(true,false);tight.api.pinch(1.5);
+ tight.glide(33);
  a.ok(Math.abs(tight.api.scene.camera.span-.45/1.35)<1e-9,'벌릴 때도 같은 한도 안이다');
  const close=boot(JSON.stringify(s),{view:JSON.stringify({mode:'spot',cx:.5,cy:.5,span:.36})});
  close.api.pinch(1.5);
+ close.glide(33);
  a.ok(Math.abs(close.api.scene.camera.span-1/3)<1e-9,'앱이 놓을 수 있는 데까지만 벌어진다: '+close.api.scene.camera.span);
  const c=close.api.dive();a.equal(c.k,1.08);a.ok(c.span/c.k>=1/3-1e-3);
  const tiny=boot(JSON.stringify(s),{view:JSON.stringify({mode:'spot',cx:.5,cy:.5,span:.3})});
@@ -466,6 +469,44 @@ test('1.3.182 움직임 줄이기에서는 더 다가가지 않고 벌린 그대
  const v=w.api.dive();
  a.equal(v.k,1.2);a.equal(v.span,.5);
  w.glide(40);w.glide(40);a.ok(Math.abs(cam.span-.5/1.2)<1e-9);
+});
+
+test('핀치는 한 프레임에 한 번만 적용하고 홈으로 돌아오면 진입 대기를 즉시 해제한다',()=>{
+ const w=boot('',{view:JSON.stringify({mode:'spot',cx:.5,cy:.5,span:.6})}),sc=w.api.scene;
+ const moves=sc.moved;
+ for(let i=1;i<=8;i++)w.api.pinch(1+i*.03);
+ a.equal(sc.moved,moves);
+ w.glide(33);
+ a.equal(sc.moved,moves+1);
+ a.equal(w.api.view().k,1.24);
+ w.api.pinch(1.35);
+ a.equal(w.api.dive().k,1.6);
+ a.equal(w.api.view().k,1.35,'아직 그리지 않은 손가락 위치에서 진입을 시작한다');
+ for(const ms of [33,300,200])w.glide(ms);
+ a.equal(sc.paused,true);
+ w.api.show(true,false,true);
+ a.equal(w.api.diving(),false);
+ a.equal(sc.paused,false);
+ a.ok(w.running());
+ a.ok(Math.abs(sc.camera.span-.6)<1e-9);
+ a.equal(w.waiting(),0);
+});
+
+test('다시 불러온 바탕화면은 새 그림을 완성한 뒤 한 번만 연결을 알린다',()=>{
+ const w=boot(''),sc=w.api.scene;
+ let attached=0;
+ w.native.frameReady=()=>{attached++;};
+ sc.lastDrawn=1000;
+ w.api.show(true,false,true,true);
+ w.glide(33);
+ a.equal(attached,0,'돌아오기 전에 그린 프레임은 재사용하지 않는다');
+ sc.lastDrawn=1033;
+ w.glide(33);w.glide(33);
+ a.equal(attached,1);
+ w.api.show(false,false,false,true);
+ sc.lastDrawn=1100;
+ w.glide(33);
+ a.equal(attached,1);
 });
 
 test('1.3.182 앱의 월드는 바탕화면과 같은 숲을 같은 화면 자리에 겹쳐 놓고, 거기서 한가운데를 붙든 채 더 다가간다',()=>{
