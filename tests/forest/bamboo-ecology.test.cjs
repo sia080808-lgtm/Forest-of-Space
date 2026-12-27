@@ -485,6 +485,16 @@ test('ordinary rock and shelter placement clear grove roots, keep the entrance u
  const culms=rows=>rows.filter(q=>q.a.startsWith('bamboo-'));
  const blocked=culms(stemsBefore).filter(covered);
  a.ok(blocked.length>0);
+ // 꾸미기에 밀린 줄기는 빈자리를 남기고 하루 뒤부터 5분 간격으로 한 포기씩 돋는다(docs/forest-signs/REGROWTH.md).
+ a.equal(culms(B.stems(s)).length,culms(stemsBefore).length-blocked.length);
+ const waiting=Object.values(s.world.bambooRegrowth).filter(q=>q.due);
+ a.equal(waiting.length,blocked.length);
+ a.ok(waiting.every(q=>q.dormant&&q.due>=s.worldTick+B.REGROW_DELAY));
+ a.equal(new Set(waiting.map(q=>q.due)).size>1||waiting.length===1,true);
+ F.valid(F.migrate(F.clone(s)));
+ s.worldTick+=B.REGROW_DELAY-1;B.replant(s,F.bambooFootprints(s));
+ a.equal(culms(B.stems(s)).length,culms(stemsBefore).length-blocked.length);
+ s.worldTick=Math.max(...waiting.map(q=>q.due));B.replant(s,F.bambooFootprints(s));
  a.equal(culms(B.stems(s)).length,culms(stemsBefore).length);
  a.equal(culms(B.stems(s)).some(covered),false);
  a.ok(blocked.every(q=>B.stems(s).some(moved=>moved.id===q.id&&moved.growthAge===0)));

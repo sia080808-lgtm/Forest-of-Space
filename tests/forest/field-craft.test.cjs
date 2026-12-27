@@ -115,3 +115,41 @@ test('old saves without naturals stay valid and bad records are rejected',()=>{
  }
  const t=JSON.parse(JSON.stringify(s));t.world.naturals.passed=['meadow-cairn:nat-1'];a.throws(()=>F.valid(t),/자연물 기록/);
 });
+test('forest signs: a drying fallen culm yields one segment once, the grove keeps its stems and gives less compost',()=>{
+ const UI=require(web+'/forest-signs'),R=require(web+'/after-rain'),B=F.BambooGrove;
+ const s=forest();B.cycleStep(s,()=>F.bambooFootprints(s));
+ const stem=B.stems(s).find(o=>o.a==='bamboo-single.webp'),standing=B.stems(s).length;
+ s.world.bambooCycle.dry=[stem.id];B.fallDryCulm(s,stem.id);
+ const row=()=>UI.collect(F,s,R).rows.find(r=>r.kind==='wood');
+ a.equal(row().usable,false);a.throws(()=>F.gatherSign(s,row().id),/거둘 수 없어요/);
+ s.worldTick+=1800;
+ const before=JSON.stringify(s);a.equal(row().usable,true);a.equal(JSON.stringify(s),before);
+ const got=F.gatherSign(s,row().id);
+ a.equal(got.type,'bamboo-segment');a.ok(got.stored);a.equal(row().usable,false);
+ a.throws(()=>F.gatherSign(s,row().id),/거둘 수 없어요/);
+ a.equal(C.stock(s,'bamboo-segment'),1);a.equal(B.stems(s).length,standing);F.valid(s);
+ s.worldTick+=5400-1;B.cycleStep(s,()=>F.bambooFootprints(s));
+ const q=s.world.bambooCycle.fallen[0];
+ if(q)a.ok(q.seep<=3*(1-B.TAKEN_SHARE)+1e-9);
+});
+test('stepping stones: five slabs laid one by one change nothing until the finished crossing is confirmed',()=>{
+ const s=forest(),W=F.World;let at=null;
+ for(let y=2.2;y<3.1&&!at;y+=.02)for(let x=.5;x<2.5&&!at;x+=.05)if(W.inStream(s,{x,y})&&C.fits(s,'slab',{x,y}))at={x,y};
+ a.ok(at);
+ const crossings=W.streamCrossings(s).length,regions=[...s.world.regions],ids=[];
+ for(let i=0;i<5;i++){
+  ids.push(F.buyNatural(s,'slab',{x:at.x+.012*(i-2),y:at.y+.008*(i-2)}).id);
+  a.equal(W.streamCrossings(s).length,crossings);a.deepEqual(s.world.regions,regions);
+  a.equal(C.candidates(s).some(c=>c.recipe==='stream-crossing'),i===4);
+ }
+ a.throws(()=>F.buyNatural(s,'round-stone',at),/마른 땅/);
+ const view=F.craftPreview(s,'stream-crossing',ids);
+ if(view.ok){F.craft(s,'stream-crossing',ids);a.equal(W.streamCrossings(s).length,crossings+1);a.equal(C.items(s).length,0);F.valid(s);}
+ else a.equal(C.items(s).length,5);
+});
+test('shop data lists only naturals whose region is open and never charges for finished products',()=>{
+ const s=forest(false),types=F.naturalShop(s).map(p=>p.type);
+ a.ok(types.includes('round-stone'));a.equal(types.includes('bamboo-segment'),false);a.equal(types.includes('silvergrass-ear'),false);
+ a.ok(F.naturalShop(forest()).some(p=>p.type==='bamboo-segment'&&p.makes.includes('bamboo-platform')));
+ a.ok(C.CRAFTED.has('moss')&&C.CRAFTED.has('meadow-decor-stone-bench')&&!C.CRAFTED.has('meadow-decor-gravel'));
+});

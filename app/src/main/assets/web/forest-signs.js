@@ -1,4 +1,4 @@
-// Read-only view of existing objects. No save fields, rewards or harvesting.
+// Read-only view of existing objects. No save fields or rewards. usable는 엔진의 별도 판정(F.signUsable)을 그대로 옮긴다.
 (function(root,factory){
  const api=factory();
  if(typeof module==='object')module.exports=api;else root.ForestSigns=api;
@@ -13,7 +13,7 @@ function collect(F,s,rain,paintMin){
  const open=new Set(areas.map(a=>a.id)),rows=[];
  const add=(id,area,kind,name,stage,image,p)=>{
   if(open.has(area)&&Number.isFinite(p.x)&&Number.isFinite(p.y))
-   rows.push({id,area,kind,name,stage,image,point:{x:p.x,y:p.y}});
+   rows.push({id,area,kind,name,stage,image,point:{x:p.x,y:p.y},usable:!!F.signUsable?.(s,id)});
  };
  if(open.has('lower')){
   // logs() annotates the supplied fallen records. Keep those transient fields out of the save.
