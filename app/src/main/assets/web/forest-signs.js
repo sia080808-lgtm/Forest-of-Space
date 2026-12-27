@@ -87,7 +87,7 @@ function mount({panel,world,read,locate,open,position,asset=x=>x,reduced=()=>fal
  returnBar.append(backButton,dismiss);world.append(marker,returnBar);
  function clear(focus=false){
   const wasOpen=!!current;current=null;marker.hidden=returnBar.hidden=true;
-  if(focus&&wasOpen)world.querySelector('#today-open')?.focus({preventScroll:true});
+  if(focus&&wasOpen)world.querySelector('#world-tools-toggle')?.focus({preventScroll:true});
  }
  function pinpoint(){
   if(!current)return;
