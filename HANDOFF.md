@@ -1,3 +1,10 @@
+# v1.3.240 · 2026-12-27 · Claude · 자연물을 사서 놓고 그 자리에서 조합하기
+
+- 사용자 승인으로 PR #483(Codex 화면) → #482(Claude 엔진) → #481(Codex 숲의 흔적)을 main에 병합하고 1.3.240(426)으로 올렸다. APK는 main 푸시로 도는 release-apk 워크플로가 만든다.
+- 내용은 아래 FOREST-FIELD-UI, FOREST-FIELD-CRAFT, FOREST-SIGNS-UI 기록과 [연동 명세](docs/forest-signs/SYSTEM.md). 바탕화면 페이지에 새 모듈 두 개(field-craft, synergy)를 싣는 것을 빠뜨려 검사 1건이 실패하던 것을 병합 전에 고쳤다.
+- 검사: 전체 tests/forest와 `npm run test:ui` 통과. 브라우저 실제 화면과 Android 실기기는 Claude가 확인하지 않았다.
+- 시험값으로 남은 것: 성목 쉼터 수량, 현장 재료가 대신하는 개수, 돌담·쉼터 값 차이, 새 안내 문구.
+
 # FOREST-FIELD-UI · 2026-12-27 · Codex → Claude
 
 [현장 조합 화면과 최신 사용자 결정](docs/forest-signs/FIELD_UI.md) 우선. #482 bc5d890을 기준으로 성목 전환과 숲의 흔적, 자연물 12종을 조합 화면에 연결했다. [시냇가 3종과 거리 판정 재검사](https://github.com/sia080808-lgtm/Forest-of-Space/pull/482#issuecomment-8116772933)가 남았다. 자재 관리와 독립 벌목·채집은 없다. main 병합·배포 없음.
