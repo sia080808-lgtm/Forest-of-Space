@@ -5,6 +5,7 @@
 @AGENTS.md
 @AI_COLLABORATION.md
 @docs/ITEM_CRAFTING.md
+@docs/OBJECT_SCALE.md
 @docs/forest-signs/README.md
 @HANDOFF.md
 
