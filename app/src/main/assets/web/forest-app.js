@@ -5167,7 +5167,7 @@ function updateHint(){
   const need=creviceNeed(),have=F.Sunlight.balance(state);
   if(collecting){
    hint.style.setProperty('--earned',Math.min(100,100*have/need)+'%');
-   updateText(hint,have<need?'큰 바위 살 햇볕 모으는 중  '+have+' / '+need:'햇볕을 다 모았어요 · 첫 손님을 기다려요');
+   updateText(hint,have<need?'바위틈을 만들 햇볕을 모으고 있어요  '+have+' / '+need:'햇볕을 다 모았어요 · 첫 손님을 기다려요');
   }else updateText(hint,stored?guestPiece(piece)+' 다시 놓기':piece==='moss'?'작은 이끼 다섯 포기 놓기 · 무료':need?'바위틈 만들기 · 햇볕 '+need:'바위틈 만들기');
   hint.hidden=!visible;hint.disabled=!visible;hint.classList.toggle('show',visible);return;
  }
