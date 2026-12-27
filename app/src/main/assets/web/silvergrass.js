@@ -189,11 +189,13 @@ function withReplanted(base,s,cal){
  const records=s.world.silvergrassReplanted;
  return records?base.map(p=>{
   const q=records[p.seed];
-  return q&&q.born===p.born?{...p,x:q.x,y:q.y,growthStart:q.growthStart}:p;
- }).sort((a,b)=>a.y-b.y):base;
+  return q&&q.born===p.born?{...p,x:q.x,y:q.y,growthStart:q.growthStart,...(q.due>s.worldTick?{waiting:true}:{})}:p;
+ }).filter(p=>!p.waiting||cal?.keepWaiting).sort((a,b)=>a.y-b.y):base;
 }
 
 const rootDistance=(p,q)=>Math.hypot(p.x-q.x,1.6*(p.y-q.y));
+const REGROW_DELAY=1200,REGROW_GAP=300;
+const waitingCount=s=>Object.values(s.world?.silvergrassReplanted??{}).filter(q=>q.due>s.worldTick).length;
 function archDepth(p,arch){return arch&&p.y-arch.y>=-.09&&p.y-arch.y<=.16;}
 const archGap=(p,arch)=>archDepth(p,arch)&&Math.abs(p.x-arch.x)<.071;
 function renderedTufts(roots,cal,pools,blocks,owned,end,draft){
@@ -306,7 +308,10 @@ function growGobiShoots(s,cal,obstructions,mounds){
 function replant(s,cal,changed,blocks){
  if(!changed.some(b=>b.y1>World.SOUTH_STREAM.end))return;
  const end=World.SOUTH_SCROLL_END,pools=Puddles.active(s),owned=active(s);
- const roots=withReplanted(layout(meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal);
+ // docs/forest-signs/REGROWTH.md: 꾸미기에 밀린 포기는 빈자리를 남기고 게임 하루 뒤 새 자리에 돋는다. 함께 밀린 포기는
+ // 5분 간격이다. 자리는 지금 정해 두므로(다른 포기가 겹쳐 앉지 않게) 기다리는 동안은 어디에도 그려지지 않는다.
+ const roots=withReplanted(layout(meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,{...cal,keepWaiting:true});
+ let queued=waitingCount(s);
  const available=site=>dryGround(site,end,.12)&&!contact(site,blocks)&&!World.streamFlooded(s,site)&&
   !pools.some(pool=>nearBank(site,pool))&&!owned.some(plant=>rootDistance(plant,site)<.12)&&
   !roots.some(root=>rootDistance(root,site)<.062);
@@ -334,7 +339,7 @@ function replant(s,cal,changed,blocks){
   }
   if(!site)continue;
   const replanted=s.world.silvergrassReplanted??={};
-  replanted[p.seed]={...site,born:p.born,growthStart:growthClock(cal)};
+  replanted[p.seed]={...site,born:p.born,growthStart:growthClock(cal),due:replanted[p.seed]?.due>s.worldTick?replanted[p.seed].due:s.worldTick+REGROW_DELAY+REGROW_GAP*queued++};
   Object.assign(p,site);
  }
 }
@@ -354,7 +359,8 @@ function validate(s){
  if(replanted!==undefined&&(!replanted||typeof replanted!=='object'||Array.isArray(replanted)||
   Object.entries(replanted).some(([key,p])=>!/^\d+$/.test(key)||Number(key)<1||Number(key)>512||
    !p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!dryGround(p,World.LOWER_SCROLL_END,.12)||
-   !Number.isSafeInteger(p.born)||p.born<0||!Number.isSafeInteger(p.growthStart)||p.growthStart<0)))
+   !Number.isSafeInteger(p.born)||p.born<0||!Number.isSafeInteger(p.growthStart)||p.growthStart<0||
+   p.due!==undefined&&(!Number.isSafeInteger(p.due)||p.due<0))))
   throw Error('새 억새 군락 기록을 확인해 주세요.');
  const seedbed=s.world.silvergrassGobiSites;
  if(seedbed!==undefined&&(!seedbed||!Number.isSafeInteger(seedbed.year)||seedbed.year<2||
@@ -400,7 +406,7 @@ function meadowAnchors(lower){
  if(!beds.has(lower))beds.set(lower,anchors(lower));
  return beds.get(lower);
 }
-return {LIMIT,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
+return {LIMIT,REGROW_DELAY,REGROW_GAP,waitingCount,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
  meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant,rememberGobiSoil,growGobiShoots,oldLeafSites,
  obstructions,renderedTufts,archGap,windCover,newHeads:s=>windBed(s).newHeads,copyWindForTick};
 });

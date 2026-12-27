@@ -1,3 +1,33 @@
+# v1.3.240 · 2026-12-27 · Claude · 자연물을 사서 놓고 그 자리에서 조합하기
+
+- 사용자 승인으로 PR #483(Codex 화면) → #482(Claude 엔진) → #481(Codex 숲의 흔적)을 main에 병합하고 1.3.240(426)으로 올렸다. APK는 main 푸시로 도는 release-apk 워크플로가 만든다.
+- 내용은 아래 FOREST-FIELD-UI, FOREST-FIELD-CRAFT, FOREST-SIGNS-UI 기록과 [연동 명세](docs/forest-signs/SYSTEM.md). 바탕화면 페이지에 새 모듈 두 개(field-craft, synergy)를 싣는 것을 빠뜨려 검사 1건이 실패하던 것을 병합 전에 고쳤다.
+- 검사: 전체 tests/forest와 `npm run test:ui` 통과. 브라우저 실제 화면과 Android 실기기는 Claude가 확인하지 않았다.
+- 시험값으로 남은 것: 성목 쉼터 수량, 현장 재료가 대신하는 개수, 돌담·쉼터 값 차이, 새 안내 문구.
+
+# FOREST-FIELD-UI · 2026-12-27 · Codex → Claude
+
+[현장 조합 화면과 최신 사용자 결정](docs/forest-signs/FIELD_UI.md) 우선. #482 bc5d890을 기준으로 성목 전환과 숲의 흔적, 자연물 12종을 조합 화면에 연결했다. [시냇가 3종과 거리 판정 재검사](https://github.com/sia080808-lgtm/Forest-of-Space/pull/482#issuecomment-8116772933)가 남았다. 자재 관리와 독립 벌목·채집은 없다. main 병합·배포 없음.
+
+# FOREST-FIELD-CRAFT · 2026-12-27 · Claude → Codex · 현장 조합 시스템(엔진)
+
+- sia080808-lgtm/Forest-of-Space · `claude/forest-signs-system` · 기준 `codex/forest-signs-ui` 277012fd. 버전·병합·배포 없음. [화면이 부를 함수·저장 형식·그림 요청·남은 일](docs/forest-signs/SYSTEM.md)을 먼저 본다.
+- 한 것: `field-craft.js`(자연물 12종, 조합 26종, 보유·배치·보관, 조합 후보와 '그대로 두기', 저장 검사) · `engine.js`(자연물 사기, 완성 미리보기, 만들기 — 완성품은 기존 구매·배치 경로를 값 없이 타므로 한도·해금·통행 검사가 그대로다 / 첫 이끼 다섯 포기 / 숲의 흔적 채집) · `bamboo-grove.js`(꾸미기에 밀린 줄기는 하루 뒤부터 5분 간격으로 돋음, 쓰러진 대에서 마디 하나 거두기) · `forest-signs.js`(행마다 `usable`).
+- 화면에는 연결하지 않았다. 상점은 예전 그대로 완성품을 판다. 재료 5종은 기존 그림을 빌려 쓴다.
+- 검사: field-craft 13건, 관련 회귀 20개 묶음 249건, `npm run test:ui` 통과. 26종을 여섯 지역을 연 숲에서 하나씩 지어 `F.valid`까지 확인. `bamboo-ecology`의 재생 검사 1건은 새 지연 규칙에 맞게 고쳤다. 브라우저 화면과 Android 실기기는 확인하지 않았다.
+- 2차(같은 브랜치, PR #482): 꾸미기에 밀린 억새도 하루 뒤부터 5분 간격으로 돋는다. `synergy.js` — 그늘 닿는 샘터는 맑은 낮 증발 −15%, 잎 그늘막·넓은 잎 곁 빗물 돌확은 빗물 +15%, 돌담 뒤 억새 지붕은 기존 효과를 알리기만 한다. synergy 3건 추가, `silvergrass` 재생 검사 1건을 지연 규칙에 맞게 수정. 효과의 숲 전체 영향은 재지 않았다.
+- 3차(4차에서 철회): 나무 베기(`F.fellPreview`·`F.fellTree`). 다 자란 나무면 어느 것이든(사용자 결정: 숲이 키운 나무도 막지 않음), 통나무 1·잔가지 2, 그늘 즉시 0, 이틀 뒤 제자리 움싹 → 기존 60분 생장. 숲의 흔적에 그루터기 행. tree-felling 4건 추가. 월드의 그루터기 그림은 없다(묘목으로 보임).
+- **4차(Codex 검수 반영, 자재 관리 제외)**: 3차의 나무 베기·그루터기·흔적 채집과 자연물 보관함을 모두 뺐다. 자연물은 사는 순간 놓인다(`F.buyNatural`에 자리 필수). 성목(출처 무관)은 곁에 둥근 돌 2·마른 풀 더미 2를 놓고 확정하면 밑동 자리의 기본 쉼터 하나로 바뀐다(`tree-shelter`, `treeId` 인자). 쓰러진 대·마른 억새 잎더미는 줄지 않고 곁 조합의 재료 2개를 한 번 대신한다. Codex 재현 5건(범람 중 저장·구매, 징검다리 보관함·마른 땅, 첫 이끼 중복) 수정. 보상 잠금 3종 먼저 짓기는 철회. field-craft 16건, 관련 묶음과 `npm run test:ui` 52건 통과. #483 화면은 첫 이끼 한 줄만 고치면 맞는다(SYSTEM.md '4차에서 바뀐 것').
+- 5차(#483 통합 검수 2건): 시냇가 전용 3종이 지역 판정 때문에 전부 막히던 것을 기존 물가 둑 거리 판정으로 고쳤다. 조합 제안과 확정이 같은 `plan`을 쓰게 해 거리 판정을 맞췄다. field-craft 22건, `npm run test:ui` 통과.
+- 사용자 확인 필요: 자연물 값(돌담·쉼터 차이), 성목 쉼터 수량, 현장 재료가 대신하는 개수, 새 문구.
+
+# FOREST-SIGNS-UI · 2026-12-27 · Codex → Claude
+
+- sia080808-lgtm/Forest-of-Space · codex/forest-signs-ui · 기준 main 1f13cecc25106c1974b830d9aae5095f95d68c57
+- [Claude 시스템 인계 및 그림 경로](docs/forest-signs/README.md)를 먼저 확인한다. **현장 조합으로 통일**하며 이전 70/30 안은 사용하지 않는다.
+- 오늘의 숲에 숲의 흔적 탭과 지역별 수량, 상태, 찾기와 목록 복귀를 연결했다. 수묵담채 15종 중 목록용 3종을 연결했고 나머지 12종은 제안 원화다. 지역 썸네일은 6종이다. 월드 시뮬레이션, 세이브와 보상에는 새 규칙을 넣지 않았다.
+- 관련 테스트 115건 통과, 웹 게임과 반응형 시안 점검 완료. Android 실기기와 새 원화 12종의 일반 월드 배치 검수는 남았다. 다음 작업은 Claude의 현장 조합 및 재생 상태 구현이다. 이번 작업은 머지와 배포를 포함하지 않는다.
+
 # FOREST-ITEM-CRAFTING · 2026-12-27 15:35 KST · Codex
 
 - 요청 범위는 전 지역 공통 제작 기준과 억새숲·대숲 준비 상태 확인이다. 저장소 `sia080808-lgtm/Forest-of-Space`, 브랜치 `codex/item-crafting-rules`, 기준 main `c8376a034b28b1c32b2f9cbd7a858675193a17df`, [규칙 커밋](https://github.com/sia080808-lgtm/Forest-of-Space/commit/16619f7ee718e512d8379fb4b336f3ada92e3e55).

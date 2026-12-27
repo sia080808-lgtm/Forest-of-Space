@@ -1491,6 +1491,7 @@ class ForestScene {
   if(this.pickFrame){
    const hit=this.pickAt(point,true);
    if(hit?.kind==='bamboo-foliage')return;
+   if(hit?.kind==='natural')return this.onSelect(hit.kind,hit.id);
    if(hit?.kind==='facility'||hit?.kind==='creek-prop'||hit?.kind==='stream-crossing'||hit?.kind==='meadow-ruin'||hit?.kind==='fortress-ruin'||hit?.kind==='meadow-puddle'||hit?.kind==='silvergrass')return this.onSelect(hit.kind,hit.id);
    if(hit)return this.onMove(hit.id);
    return;
@@ -5873,7 +5874,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const time=s.worldTick+Math.min(1,Math.max(0,phase-(this.tickAt??phase)));
   const G=Forest.Silvergrass,year=cal.year;
   const layoutKey=[s.deviceId,year,s.layoutRevision,s.world.silvergrassWind?.[year]?.slot,
-   s.world.silvergrassGobiSites?.year===year].join(':');
+   s.world.silvergrassGobiSites?.year===year,G.waitingCount(s)].join(':');
   if(this.silvergrassLayout?.key!==layoutKey){
    const rows=G.layout(G.meadowAnchors(false),year,s.world.silvergrassWind,end);
    this.silvergrassLayout={key:layoutKey,roots:G.withReplanted(rows,s,cal)};
@@ -8305,6 +8306,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const visitor=s.recruitment?.visitor;
   const vegetation=this.vegetationLayers(trees,patches,view,restore),paintedDrops=new Set();
   this.paintSprouts(c,s,meadowLayers);
+  this.fieldUI?.layers(c,w,h,s,meadowLayers);
   if(meadowLayers.length){vegetation.push(...meadowLayers);vegetation.sort((a,b)=>a.at-b.at);}
   const insertLayer=layer=>{
    const next=vegetation.findIndex(q=>q.at>layer.at);
@@ -8997,6 +8999,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   // The rest of the shade still sits above nearby visitors and their umbrellas.
   for(const pass of this.hoodPasses)this.paintHood(c,pass);
   vegetationBefore(Infinity);
+  this.fieldUI?.hints(c,w,h);
   drips?.air(c,dripFrame.air.filter(drop=>!paintedDrops.has(drop.shade)));
   if(touched)drips.air(c,touched.air.filter(drop=>!paintedDrops.has(drop.shade)));
   if(this.natureTaps)this.paintTapAir(c,w,h);

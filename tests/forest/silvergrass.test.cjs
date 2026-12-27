@@ -142,7 +142,14 @@ test('covering a natural grass root replants one seed elsewhere without copying 
  const movedPool=F.meadowObstructions(s).find(box=>box.id===id);
  assert.deepEqual(hits.map(([seed])=>Number(seed)).sort((a,b)=>a-b),
   old.filter(root=>G.contact(root,[movedPool])==='behind').map(root=>root.seed).sort((a,b)=>a-b));
- const cal=E.calendar(s),rows=G.withReplanted(old,s,cal);
+ // 밀린 포기는 빈자리를 남기고 하루 뒤부터 5분 간격으로 돋는다(docs/forest-signs/REGROWTH.md).
+ const cal=E.calendar(s),dues=hits.map(([,p])=>p.due).sort((a,b)=>a-b);
+ assert.equal(dues[0],s.worldTick+G.REGROW_DELAY);
+ assert.ok(dues.every((due,i)=>due===dues[0]+i*G.REGROW_GAP));
+ assert.equal(G.waitingCount(s),hits.length);
+ assert.equal(G.withReplanted(old,s,cal).filter(r=>hits.some(([seed])=>r.seed===Number(seed))).length,0);
+ assert.equal(G.withReplanted(old,{...s,worldTick:dues[0]},cal).filter(r=>hits.some(([seed])=>r.seed===Number(seed))).length,1);
+ const rows=G.withReplanted(old,{...s,worldTick:dues.at(-1)},cal);
  for(const [seed,p] of hits){
   assert.equal(rows.filter(r=>r.seed===Number(seed)).length,1);
   const root=old.find(q=>q.seed===Number(seed));

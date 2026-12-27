@@ -485,9 +485,26 @@ test('ordinary rock and shelter placement clear grove roots, keep the entrance u
  const culms=rows=>rows.filter(q=>q.a.startsWith('bamboo-'));
  const blocked=culms(stemsBefore).filter(covered);
  a.ok(blocked.length>0);
+ // 꾸미기에 밀린 줄기는 빈자리를 남기고 하루 뒤부터 5분 간격으로 한 포기씩 돋는다(docs/forest-signs/REGROWTH.md).
+ a.equal(culms(B.stems(s)).length,culms(stemsBefore).length-blocked.length);
+ const waiting=Object.values(s.world.bambooRegrowth).filter(q=>q.due);
+ a.equal(waiting.length,blocked.length);
+ a.ok(waiting.every(q=>q.dormant&&q.due>=s.worldTick+B.REGROW_DELAY));
+ a.equal(new Set(waiting.map(q=>q.due)).size>1||waiting.length===1,true);
+ F.valid(F.migrate(F.clone(s)));
+ s.worldTick+=B.REGROW_DELAY-1;B.replant(s,F.bambooFootprints(s));
+ a.equal(culms(B.stems(s)).length,culms(stemsBefore).length-blocked.length);
+ s.worldTick=Math.max(...waiting.map(q=>q.due));B.replant(s,F.bambooFootprints(s));
  a.equal(culms(B.stems(s)).length,culms(stemsBefore).length);
  a.equal(culms(B.stems(s)).some(covered),false);
  a.ok(blocked.every(q=>B.stems(s).some(moved=>moved.id===q.id&&moved.growthAge===0)));
+ // 돌아온 줄기는 한 포기씩만 돌아오고, 그 사이 자연 죽순·어린 대가 잡은 자리와 겹치지 않는다. 다시 불러도 예약이 또 생기지 않는다.
+ const back=B.stems(s).filter(q=>blocked.some(b=>b.id===q.id));
+ a.equal(new Set(back.map(q=>q.id)).size,blocked.length);
+ const taken=[...(s.world.bambooShoots?.list??[]).filter(q=>!q.dormant&&q.U>1e-6),...(s.world.bambooCycle?.young??[]).filter(q=>!q.dormant)];
+ a.equal(back.some(q=>taken.some(r=>Math.hypot(q.x-r.x,q.y-r.y)<.01)),false);
+ const settled=JSON.stringify(s.world.bambooRegrowth);B.replant(s,F.bambooFootprints(s),undefined,true);
+ a.equal(JSON.stringify(s.world.bambooRegrowth),settled);
  const nextFern=F.World.BambooFerns.all(s).find(q=>q.id===fernId);
  a.ok(covered(oldFern)&&!covered(nextFern));
  a.equal(nextFern.growthAge,0);

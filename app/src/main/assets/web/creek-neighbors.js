@@ -250,6 +250,11 @@ function collisionText(site){
  return caption(site.id)+' 자리를 비워 주세요.';
 }
 
+// 현장 조합이 시냇가 전용 조합을 제안할 자리: 기존 물가 사물과 같은 둑 거리(bankPlacement의 마른 둑 기준).
+function nearBank(s,point){
+ const g=World.streamGeometry(s),a=g&&Waterway.projection(g.main,point);
+ return !!a&&a.d<=.28&&a.x>=Waterway.minX&&a.x<=Waterway.maxX;
+}
 function bankPlacement(s,id,point){
  const g=World.streamGeometry(s),anchor=g&&Waterway.projection(g.main,point),type=kind(id);
  const wet=type===MILFOIL;
@@ -740,7 +745,7 @@ function paint(c,p,w,h,asset,tuckArt){
 
 return {HABITATS,PLANTS,SPECIES,JOURNAL_SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,SEAT,SEAT_LIFT,SEAT_SECONDS,
  kind,artKey,artPath,artFrame,records,storedBanks,flipped,stock,nextId,isPurchasedId,isPlant,isSeat,caption,growth,validateDecor,
- recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,placementPose,
+ recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,nearBank,placementPose,
  frame,observations,strollSafe,strollSite,strollDestination,seatWet,seatFree,seatDestination,higherBank,kingfisherGlance,
  watchTarget,rest,validateRest,favoriteId,rememberRest,favorite,captureMeetings,spriteBounds,placeSprite,paint};
 });

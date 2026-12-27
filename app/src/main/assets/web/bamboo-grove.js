@@ -386,7 +386,8 @@ const hasPending=s=>Object.values(regrowth(s)??{}).some(q=>q.dormant)||
  World.BambooFerns.all(s).some(p=>!p.stored&&(p.regrowAt===undefined?p.dormant:p.regrowAt<=s.worldTick))||
  (s.world?.bambooCycle?.young??[]).some(q=>q.dormant)||
  !!s.world?.bambooShoots&&seasonalShoots(s,Env().calendar(s)).some(q=>q.U>1e-6&&(q.foraged?q.foraged.at<=s.worldTick:q.dormant));
-function replant(s,boxes=[],cal=Env().calendar(s)){
+const REGROW_DELAY=1200,REGROW_GAP=300;
+function replant(s,boxes=[],cal=Env().calendar(s),delay=false){
  if(!World.areaOpen(s,'lower'))return;
  const rows=regrowth(s)??{};
  const footprints=boxes.filter(box=>!box.sightlineOnly);
@@ -445,7 +446,12 @@ function replant(s,boxes=[],cal=Env().calendar(s)){
  const activeSeeds=new Set(shoots.map(q=>q.id));
  roots.push(...shootSites.filter(q=>!activeSeeds.has('bamboo-shoot-'+q.seed)));
  const find=replantSpace(s,boxes,roots);
+ // docs/forest-signs/REGROWTH.md: 꾸미기에 밀린 줄기는 빈자리를 잠시 남긴다. 게임 하루 뒤부터 자리를 찾고,
+ // 함께 밀린 줄기는 5분 간격으로 한 포기씩 돋는다. 자리가 없으면 예정 시각이 지나도 기다린다.
+ let queued=Object.values(rows).filter(q=>q.due>s.worldTick).length;
  for(const {i,point} of pendingStems){
+  const old=rows[i],due=old?.dormant?old.due:delay?s.worldTick+REGROW_DELAY+REGROW_GAP*queued++:undefined;
+  if(due>s.worldTick){rows[i]={x:point.x,y:point.y,age:0,dormant:true,due};continue;}
   const site=find(i,point);
   rows[i]=site?{...site,age:0}:{x:point.x,y:point.y,age:0,dormant:true};
  }
@@ -488,7 +494,7 @@ function validateReplants(s){
  if(!rows||typeof rows!=='object'||Array.isArray(rows)||!World.areaOpen(owned,'lower')||
     Object.entries(rows).some(([key,q])=>!stemIds.has(Number(key))||String(Number(key))!==key||
      !World.inside(s,q,walk)||!Number.isSafeInteger(q.age)||q.age<0||q.age>CYCLE.GROW||
-     q.dormant!==undefined&&q.dormant!==true))throw Error('대숲에서 다시 자라는 줄기 기록을 확인해 주세요.');
+     q.dormant!==undefined&&q.dormant!==true||q.due!==undefined&&(!q.dormant||!Number.isSafeInteger(q.due)||q.due<0)))throw Error('대숲에서 다시 자라는 줄기 기록을 확인해 주세요.');
 }
 const cycleOf=s=>!s?.world||!World.areaOpen(s,'lower')?null
  :(s.world.bambooCycle??={year:0,gone:[],dry:[],fallen:[],young:[]});
@@ -658,6 +664,8 @@ function compostSpot(q){
  return {x:q.x+(q.flip?-c.x:c.x),y:q.y+c.y};
 }
 const log=(s,id)=>logs(s).find(q=>q.id===id)||null;
+// 현장 조합(field-craft.js)이 쓰러진 대의 삭은 정도를 읽는다. 기록은 바꾸지 않는다.
+const cycleClock=s=>clock(Env().calendar(s));
 function stormReturnWeather(s){
  const E=Env();
  return s.weather.wind<28&&!s.environment.storm&&E.precipitation(s,'rain')+E.precipitation(s,'snow')<.04;
@@ -747,7 +755,7 @@ const clearing=()=>CLEARING;
 return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
  liveShoots,spawnShoots,shoot,forageShoot,shootGrowth,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
  CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,dryCulms,fallDryCulm,
- stems,replant,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX,
+ stems,cycleClock,ROT_SECONDS:CYCLE.ROT,replant,REGROW_DELAY,REGROW_GAP,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX,
  EAVES,ROCK_BENCH,benchDesign,isBench,benchPose,benchRecords,seedBenches,benchSites,benchFootprint,benchPlantSpace,benchSeats,benchWalls,
  validateBenches,seatedBench,lightRain,eavesTips};
 });

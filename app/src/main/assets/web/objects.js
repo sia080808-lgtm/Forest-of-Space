@@ -6,7 +6,7 @@ const Grass=typeof module==='object'?require('./silvergrass.js'):globalThis.Fore
 const Gobi=typeof module==='object'?require('./meadow-gobi.js'):globalThis.ForestMeadowGobi;
 const Decor=typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor;
 const Bamboo=typeof module==='object'?require('./bamboo-grove.js'):globalThis.ForestBambooGrove;
-const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{trees:'ForestTrees',recruitment:'ForestRecruitment',friendship:'ForestFriendship',spatial:'ForestSpace',shelter:'ForestShelter','weather-care':'ForestWeatherCare',environment:'ForestEnvironment',social:'ForestSocial',litter:'ForestLitter',creatures:'ForestCreatures',traits:'ForestTraits',world:'ForestWorld',vitals:'ForestVitals',skills:'ForestSkills','lily-boat':'ForestLilyBoat','after-rain':'ForestAfterRain','creek-neighbors':'ForestCreekNeighbors'}[n]];
+const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[{trees:'ForestTrees',recruitment:'ForestRecruitment',friendship:'ForestFriendship',spatial:'ForestSpace',shelter:'ForestShelter','weather-care':'ForestWeatherCare',environment:'ForestEnvironment',social:'ForestSocial',litter:'ForestLitter',creatures:'ForestCreatures',traits:'ForestTraits',world:'ForestWorld',vitals:'ForestVitals',skills:'ForestSkills','lily-boat':'ForestLilyBoat','after-rain':'ForestAfterRain','creek-neighbors':'ForestCreekNeighbors',synergy:'ForestSynergy'}[n]];
 const Ruins=typeof module==='object'?require('./fortress-ruins.js'):globalThis.ForestFortressRuins;
 const Bundle=()=>typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v)),eps=1e-8;
@@ -153,7 +153,8 @@ function springWater(s){
     흙으로 갈 뿐이라 그대로 둔다. */
  const melt=s.climate.T>10?Math.min(z.snowWater,3*(.2+1.8*clamp((s.climate.T-10)/60,0,1))/60):0;z.snowWater-=melt;
  const input=rain+melt,stored=Math.min(input,Math.max(0,z.capacity-z.water));z.water+=stored;z.inflow=input;s.ledger.outflow+=input-stored;
- const evap=Math.min(z.water,(.2+.6*s.climate.L/100+.4*s.weather.wind/100)/60);z.water-=evap;s.ledger.evaporation+=evap;
+ // 그늘이 닿는 샘터는 맑은 낮에 덜 마른다(synergy.js, 한 단계).
+ const evap=Math.min(z.water,(.2+.6*s.climate.L/100+.4*s.weather.wind/100)/60*dep('synergy').springEvaporation(s,z));z.water-=evap;s.ledger.evaporation+=evap;
  }
 }
 function resources(s){
