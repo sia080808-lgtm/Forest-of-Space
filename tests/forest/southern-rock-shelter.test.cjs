@@ -47,25 +47,29 @@ test('an existing lake save buys the south once and preserves all three ordinary
  assert.deepEqual(F.World.entrance(s),entrance);
  assert.ok(F.Space.route(s,F.Space.socket(s,'spring'),Sh.entry(f)));
  assert.ok(F.Space.route(s,{x:1.03,y:1.05},{x:2.23,y:1.70}));
- assert.equal(F.World.regionAt(s,{x:.67,y:-.53}),'north');
- assert.ok(F.Space.route(s,{x:.67,y:-.53},{x:1.54,y:1.77}));
+ assert.equal(F.World.viewBounds(s).y0,F.World.REGIONS.forest.y0);
+ assert.equal(F.Space.walkable(s,{x:.67,y:-.53}),false);
  assert.ok(s.events.some(e=>/남쪽 숲.*바위쉼터/.test(e.text)));
  F.advance(s,6);
  assert.equal(s.events.filter(e=>e.discovery==='south-rock-shelter').length,1);
  F.valid(s);
 });
 
-test('the south flag in an existing save opens both strips without moving any scenery or friends',()=>{
+test('a previous north-side placement is preserved but inaccessible until the grove opens',()=>{
  const s=garden();discover(s,{legacy:true});
- const before={regions:[...s.world.regions],shelters:s.shelters.facilities,positions:s.individuals.map(p=>[p.x,p.y])};
- const loaded=F.migrate(F.clone(s));
- assert.deepEqual({regions:loaded.world.regions,shelters:loaded.shelters.facilities,positions:loaded.individuals.map(p=>[p.x,p.y])},before);
  const north={x:.67,y:-.53},meadow={x:1.54,y:2.21};
- F.layout(loaded,{'cherry-1':north,'zelkova-1':meadow});
+ F.layout(s,{'zelkova-1':meadow});
+ s.world.trees.push({id:'cherry-1',...north,growthAge:0});
+ Object.assign(s.individuals[0],{x:.80,y:-.53});
+ const loaded=F.migrate(F.clone(s));
+ assert.deepEqual(loaded.world.regions,s.world.regions);
+ assert.deepEqual(loaded.shelters.facilities,s.shelters.facilities);
+ assert.equal(F.World.areaContains(loaded,north),false);
+ assert.ok(F.World.areaContains(loaded,loaded.individuals[0]));
+ assert.throws(()=>F.validateLayout(loaded,{'cherry-2':north}),/북쪽 샛길/);
  F.valid(loaded);
- const opened=F.migrate(F.clone(loaded));
  for(const [id,point] of [['cherry-1',north],['zelkova-1',meadow]]){
-  const tree=opened.world.trees.find(t=>t.id===id);
+  const tree=loaded.world.trees.find(t=>t.id===id);
   assert.deepEqual({x:tree.x,y:tree.y},point);
  }
 });
@@ -250,7 +254,9 @@ test('nearby leaf shade does not replace the first walk in its departure tick',(
 });
 
 test('fern-side leisure walks slow down locally and only longer meadow visits sit',()=>{
- const s=discoveryWalkGarden(),p=s.individuals[0],O=F.Objects;
+ const s=discoveryWalkGarden(),O=F.Objects;
+ require('../../app/src/main/assets/web/admin').run(F,s,'area','lower',true);
+ const p=s.individuals[0];
  delete s.world.southWalk;
  const target={x:.39,y:-.59};
  const record=q=>({...q,south:true,since:s.worldTick,deadline:s.worldTick+90,linger:16});

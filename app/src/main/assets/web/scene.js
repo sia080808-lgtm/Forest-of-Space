@@ -4507,25 +4507,19 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  }
  drawOuterLand(c,w,h,s,cal,view,details,layers){
   const W=Forest.World;
-  if(!W.areaOpen(s,'north'))return;
+  if(details||!W.areaOpen(s,'south'))return;
   const cover=cal?.id==='spring'||cal?.id==='winter'?1:seasonAmount(cal,'winter');
-  const pad=LANDSCAPE_OVERLAP;
-  const areas=W.areaOpen(s,'lower')?[]:[['north',W.NORTH_PATH]];
-  if(W.areaOpen(s,'south'))areas.push(['south',W.REGIONS.south]);
+  const pad=LANDSCAPE_OVERLAP,id='south',r=W.REGIONS.south;
+  if(!overlapsView(view,r.x0-.16,r.y0-.18,r.x1+.16,r.y1+pad/h))return;
   // The live bank in regional-art follows the editable channel.
-  for(const [id,r] of areas){
-   if(!overlapsView(view,r.x0-.16,r.y0-.18,r.x1+.16,r.y1+pad/h))continue;
-   // Pebbles on the southern slope sit underneath the live fronds.
-   if(details&&id==='south')continue;
-   const draw=season=>{
-    if(!details&&OUTER_SCENERY[id].washes.length)c.drawImage(this.outerLandscape(id,r,w,h,season),r.x0*w-pad,r.y0*h-pad,(r.x1-r.x0)*w+2*pad,(r.y1-r.y0)*h+2*pad);
-    if(details||id==='south')this.drawOuterDetails(c,w,h,s,id,season,cal,view,cover,layers);
-   };
-   if(cal?.blend<1){
-    c.save();c.globalAlpha*=1-cal.blend;draw(cal.prev);c.restore();
-    c.save();c.globalAlpha*=cal.blend;draw(cal.id);c.restore();
-   }else draw(cal?.id||'summer');
-  }
+  const draw=season=>{
+   if(OUTER_SCENERY[id].washes.length)c.drawImage(this.outerLandscape(id,r,w,h,season),r.x0*w-pad,r.y0*h-pad,(r.x1-r.x0)*w+2*pad,(r.y1-r.y0)*h+2*pad);
+   this.drawOuterDetails(c,w,h,s,id,season,cal,view,cover,layers);
+  };
+  if(cal?.blend<1){
+   c.save();c.globalAlpha*=1-cal.blend;draw(cal.prev);c.restore();
+   c.save();c.globalAlpha*=cal.blend;draw(cal.id);c.restore();
+  }else draw(cal?.id||'summer');
  }
  drawBambooUnderstory(c,w,h,s,view,layers,stems,rootCovered,fit){
   if(!Forest.World.areaOpen(s,'lower')||!overlapsView(view,Forest.World.MAP_SIDES.x0,Forest.BambooGrove.Y0-.21,Forest.World.MAP_SIDES.x1,.14))return;

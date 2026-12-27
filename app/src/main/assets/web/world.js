@@ -22,7 +22,7 @@ const REGIONS=Object.freeze({
  lakeshore:Object.freeze({x0:1.25,y0:-.25,x1:MAP_SIDES.x1,y1:1.25}),
  south:Object.freeze({...MAP_SIDES,y0:1.25,y1:2.53})
 });
-// Discovering the south connects this path too, including in saves that already have the south flag.
+// Keep the original coordinates for old placements and records along the northern path.
 const NORTH_PATH=Object.freeze({...MAP_SIDES,y0:-.83,y1:-.25});
 const BAMBOO_DEPTH=3,BAMBOO_ADVANCE=.40;
 const BAMBOO_BAND=Object.freeze({...MAP_SIDES,y0:-3.43,y1:-.43});
@@ -116,7 +116,7 @@ const southScrollOpen=s=>streamPreviewOpen(s)&&s.world.southScrollPreview===true
 function areaOpen(s,id){
  const index=ADMIN_AREAS.indexOf(id);
  if(id==='forest')return true;
- if(id==='north')return areaOpen(s,'south')||areaOpen(s,'lower');
+ if(id==='north')return areaOpen(s,'lower');
  if(index<0)return false;
  const closed=s.world?.adminClosedAreas;
  if(Array.isArray(closed)&&closed.includes(id)||!areaReady(s,id))return false;
@@ -399,30 +399,43 @@ const trimAccess=b=>Object.freeze({x0:b.x0+.08,x1:b.x1-.08,y0:b.y0+.15,y1:b.y1-.
 const WALK_ACCESS=new Map([REGIONS.forest,LAKE_ACCESS,SOUTH_ACCESS,CREEK_ACCESS].map(b=>[b,trimAccess(b)]));
 const areaMasked=s=>Array.isArray(s.world?.adminClosedAreas)&&s.world.adminClosedAreas.length>0;
 const withOwnedAreas=s=>areaMasked(s)?{...s,world:{...s.world,adminClosedAreas:undefined}}:s;
-function accessGroundBounds(s){
+function ownedGroundAccess(s){
  if(!areaMasked(s))return bounds(s);
  if(areaOpen(s,'creek'))return CREEK_ACCESS;
  if(areaOpen(s,'south'))return SOUTH_ACCESS;
  if(areaOpen(s,'lakeshore'))return LAKE_ACCESS;
  return REGIONS.forest;
 }
+// Store and validate existing north-side placements in the owned bounds, but only
+// expose the northern path to the camera and navigation when the grove is open.
+const northLimits=new WeakMap();
+function limitNorth(s,box,edge){
+ if(box.y0>=edge||areaOpen(s,'north'))return box;
+ let limited=northLimits.get(box);
+ if(!limited){limited={...box,y0:edge};northLimits.set(box,limited);}
+ return limited;
+}
+const northEdge=NORTH_PATH.y1,northWalkEdge=REGIONS.forest.y0+.15;
+const accessGroundBounds=s=>limitNorth(s,ownedGroundAccess(s),northEdge);
 const accessTravelBounds=s=>{
- if(!areaMasked(s))return travelBounds(s);
- const base=areaOpen(s,'meadow')?MEADOW_TRAVEL_BOUNDS:accessGroundBounds(s);
- return areaOpen(s,'lower')?bambooBounds(base):base;
+ if(!areaMasked(s))return limitNorth(s,travelBounds(s),northEdge);
+ const base=areaOpen(s,'meadow')?MEADOW_TRAVEL_BOUNDS:ownedGroundAccess(s);
+ return areaOpen(s,'lower')?bambooBounds(base):limitNorth(s,base,northEdge);
 };
-const accessWalk=s=>areaMasked(s)?WALK_ACCESS.get(accessGroundBounds(s)):walk(s);
+const accessWalk=s=>limitNorth(s,areaMasked(s)?WALK_ACCESS.get(ownedGroundAccess(s)):walk(s),northWalkEdge);
 const accessTravel=s=>{
- if(!areaMasked(s))return travel(s);
+ if(!areaMasked(s))return limitNorth(s,travel(s),northWalkEdge);
  const base=areaOpen(s,'meadow')?MEADOW_TRAVEL:accessWalk(s);
- return areaOpen(s,'lower')?bambooBounds(base,.08):base;
+ return areaOpen(s,'lower')?bambooBounds(base,.08):limitNorth(s,base,northWalkEdge);
 };
 // The north expansion widens the camera envelope without opening the lake to the east.
 const travelSite=(s,p)=>!areaOpen(s,'lower')||p.y<NORTH_PATH.y1||areaOpen(s,'lakeshore')||
   p.x<=REGIONS.forest.x1-.08||p.y>=REGIONS.south.y0&&areaOpen(s,'south');
 const viewBounds=accessTravelBounds;
 function areaContains(s,p){
- if(!areaMasked(s)||!p)return true;
+ if(!p)return true;
+ if(p.y<northEdge&&!areaOpen(s,'north'))return false;
+ if(!areaMasked(s))return true;
  const owned=travelBounds(s),open=accessTravelBounds(s);
  const hiddenLake=areaOpen(s,'lower')&&lakeOpen(s)&&!areaOpen(s,'lakeshore')&&
   p.y>=NORTH_PATH.y1&&p.y<REGIONS.south.y0&&p.x>REGIONS.forest.x1;
