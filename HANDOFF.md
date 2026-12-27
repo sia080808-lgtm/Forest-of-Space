@@ -1,3 +1,11 @@
+# FOREST-FIELD-CRAFT · 2026-12-27 · Claude → Codex · 현장 조합 시스템(엔진)
+
+- sia080808-lgtm/Forest-of-Space · `claude/forest-signs-system` · 기준 `codex/forest-signs-ui` 277012fd. 버전·병합·배포 없음. [화면이 부를 함수·저장 형식·그림 요청·남은 일](docs/forest-signs/SYSTEM.md)을 먼저 본다.
+- 한 것: `field-craft.js`(자연물 12종, 조합 26종, 보유·배치·보관, 조합 후보와 '그대로 두기', 저장 검사) · `engine.js`(자연물 사기, 완성 미리보기, 만들기 — 완성품은 기존 구매·배치 경로를 값 없이 타므로 한도·해금·통행 검사가 그대로다 / 첫 이끼 다섯 포기 / 숲의 흔적 채집) · `bamboo-grove.js`(꾸미기에 밀린 줄기는 하루 뒤부터 5분 간격으로 돋음, 쓰러진 대에서 마디 하나 거두기) · `forest-signs.js`(행마다 `usable`).
+- 화면에는 연결하지 않았다. 상점은 예전 그대로 완성품을 판다. 재료 5종은 기존 그림을 빌려 쓴다.
+- 검사: field-craft 13건, 관련 회귀 20개 묶음 249건, `npm run test:ui` 통과. 26종을 여섯 지역을 연 숲에서 하나씩 지어 `F.valid`까지 확인. `bamboo-ecology`의 재생 검사 1건은 새 지연 규칙에 맞게 고쳤다. 브라우저 화면과 Android 실기기는 확인하지 않았다.
+- 사용자 확인 필요: 재료 값(돌담·쉼터 차이), 보상 잠금 3종을 먼저 지을 수 있게 한 것, 새 문구 10개, 억새 지연 재생과 나무 베기 범위.
+
 # FOREST-SIGNS-UI · 2026-12-27 · Codex → Claude
 
 - sia080808-lgtm/Forest-of-Space · codex/forest-signs-ui · 기준 main 1f13cecc25106c1974b830d9aae5095f95d68c57
