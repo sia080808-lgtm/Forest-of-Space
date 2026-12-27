@@ -172,6 +172,15 @@ function options(s,visitor,task,deps={}){
   }
  }
 
+ if(visitor.debut&&visitor.species==='neolbi'){
+  const z=s.world.bambooDecor?.items.find(p=>p.id===visitor.debut.id&&!p.stored);
+  if(z&&['sun','shade'].includes(requested)){
+   const sun=requested==='sun';
+   const point=find(positions(z,sun?[[.21,.05],[-.21,.05],[0,.15]]:[[0,.005],[-.04,0],[.04,0]]),from,
+    q=>outdoor(q)&&(!sun||s.climate.L*(1-Social.shadeFactor(s,q))>=50));
+   return point?[make(z.id,sun?'그늘막 옆 햇볕':'잎 그늘막 아래',point,z.id)]:[];
+  }
+ }
  if(visitor.species==='neolbi'){
   if(requested==='sun'){
    return sorted(shadePairs().map(({sun,p})=>make(sun.id,objectName(sun.id)+'의 볕',p,sun.id)));
@@ -192,6 +201,13 @@ function options(s,visitor,task,deps={}){
   const waterSites=watered.map(z=>({z,points:positions(socket(z),OUTSIDE).filter(q=>clear(q,outdoor))}));
   if(requested==='dry'&&waterSites.some(({points})=>points.length)){
    const places=[];
+   const clump=visitor.debut&&s.world.silvergrassPlants?.find(p=>p.id===visitor.debut.id);
+   if(clump){
+    const point=find(positions(clump,OUTSIDE),from,outdoor);
+    const water=point&&waterSites.find(({points})=>points.some(w=>reachable(point,w)));
+    if(water)return [make(clump.id,'은빛 억새 밑의 마른 자리',point,clump.id)];
+    return [];
+   }
    for(const z of s.patches.filter(beychiDry)){
     let pair;
     const point=find(positions(socket(z),OUTSIDE),from,q=>{
@@ -251,6 +267,13 @@ function options(s,visitor,task,deps={}){
  }
 
  if(visitor.species==='dico'){
+  if(s.firstDay?.trail?.discovery&&!s.firstDay.starter.complete){
+   const moss=Objects.patch(s,'moss');
+   if(moss&&['leafNook','repairSpot'].includes(requested)){
+    const offsets=requested==='leafNook'?OUTSIDE:[[-.07,.055],[.07,.055],[0,.085]];
+    return sorted([siteOption(moss,positions(socket(moss),offsets),outdoor)]);
+   }
+  }
   if(requested==='leafNook')return sorted(terrain('crevice').map(z=>siteOption(z,creviceSpots(z),outdoor)));
   if(requested==='repairSpot'){
    const picked=Objects.patch(s,earlier(visitor,'leafNook'));
@@ -265,6 +288,21 @@ function options(s,visitor,task,deps={}){
   }
  }
 
+ if(visitor.species==='duri'&&visitor.debut&&['shelter','restCalm'].includes(requested)){
+  if(visitor.debut.id==='bamboo-lunch'){
+   const site=visitor.debut;
+   const point=find(positions(site,requested==='shelter'?[[.08,.04],[-.08,.04],[0,.065]]:[[-.12,.06],[.12,.06],[0,.11]]),from,outdoor)??find([from],from,outdoor);
+   return point?[make(site.id,'도시락 곁',point,site.id)]:[];
+  }
+  const seat=s.world.bambooDecor?.items.find(q=>q.id===visitor.debut.id&&!q.stored);
+  if(seat){
+   const point=find(positions(seat,requested==='shelter'?[[0,.09],[-.12,.07],[.12,.07]]:[[.18,.05],[-.18,.05],[0,.15]]),from,outdoor);
+   return point?[make(seat.id,'대나무 평상 곁',point,seat.id)]:[];
+  }
+ }
+ if(visitor.species==='duri'&&requested==='firstShade'){
+  return sorted(terrain('shade').map(z=>siteOption(z,positions(socket(z),OUTSIDE),outdoor)));
+ }
  if(visitor.species==='madi'||visitor.species==='duri'){
   if(requested==='shelter'){
    return sorted(facilities().map(({f,door,label})=>{

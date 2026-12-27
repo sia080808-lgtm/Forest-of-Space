@@ -57,7 +57,9 @@ class ForestCarry {
   if(this.held){if(e.pointerId===this.session.pointer)this.preview(e);this.consume(e);return;}
   if(this.pinch){const pts=[...this.pointers.values()];if(pts.length===2){const r=this.scene.canvas.getBoundingClientRect(),dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);this.scene.camera.zoom(this.pinch.z*dist/this.pinch.distance,(pts[0].x+pts[1].x)/2-r.left,(pts[0].y+pts[1].y)/2-r.top,this.pinch.anchor);this.scene.cameraChanged();}this.consume(e);return;}
   const start=this.start;if(!start||start.id!==e.pointerId)return;if(!start.moved&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>8){start.moved=true;this.clearCandidate();if(!this.scene.drag)this.scene.onManualCamera?.();}
-  if(start.moved){if(this.scene.drag)this.movePlacement(e);else {this.scene.camera.pan(e.clientX-start.lastX,e.clientY-start.lastY);this.scene.cameraChanged();}this.consume(e);}start.lastX=e.clientX;start.lastY=e.clientY;
+  if(start.moved){if(this.scene.drag)this.movePlacement(e);else {this.scene.camera.pan(e.clientX-start.lastX,e.clientY-start.lastY);
+    if(e.clientX<start.lastX&&e.clientX<start.x-24)this.scene.onEastDrag?.();
+    this.scene.cameraChanged();}this.consume(e);}start.lastX=e.clientX;start.lastY=e.clientY;
  }
  movePlacement(e){
   const id=this.scene.drag,point=this.scene.point(e);

@@ -160,7 +160,49 @@ function rakeFor(s,p){const L=dep('litter'),n=lv(p,'rake','count'),leaves=L.leav
  const withPile=new Set(piles.map(q=>q.sector));
  for(const a of leaves)if(!withPile.has(a.sector)&&dist(a,p)<SK.rake.reach){const ids=take(a,a.id);if(ids.length&&room(a.sector,ids))out.push({pile:null,anchor:a.id,sector:a.sector,x:a.x,y:a.y,ids});}
  return out.sort((a,b)=>b.ids.length-a.ids.length||(a.pile?0:1)-(b.pile?0:1)||dist(a,p)-dist(b,p)||a.sector-b.sector)[0]||null;}
-function startRake(s,p){if(!ready(s,p,'rake')||p.energy<lv(p,'rake','energy')||!dep('vitals').isDay(s)||precip(s)>=.25)return false;const c=rakeFor(s,p);if(!c)return false;const Space=dep('spatial');
+// The three layers on the stone are scenery, never added to the compost inventory.
+function startBrook(s,p){
+ const W=dep('world'),b=W.creekClue(s);
+ if(!b||b.wet!=null||b.sweeps>=3||!W.creekDiscoverable(s)||W.regionAt(s,p)!=='south'||
+    p.firstLife?.phase==='pending'||(b.retry??0)>s.worldTick||s.individuals.some(a=>a.skill?.brook))return false;
+ const {x,y}=W.WET_STONE,Space=dep('spatial');
+ for(const dx of [.049,-.049]){
+  const at={x:x+dx,y:y+.009};
+  if(!Space.walkable(s,at,p.id)||!Space.route(s,p,at,p.id,true))continue;
+  p.skill={k:'rake',brook:true,ids:[],sector:0,cx:x,cy:y,...at,phase:'go',start:s.worldTick};
+  rest(s,p,'rake',SK.rake.rest);return true;
+ }
+ b.retry=s.worldTick+30;
+ return false;
+}
+function sweepBrook(s,p,t,walk,ctx){
+ const W=dep('world'),b=W.creekClue(s);
+ if(!b||!W.creekDiscoverable(s)||b.wet!=null&&t.phase!=='look'){stop(s,p);return null;}
+ if(t.phase==='go'){
+  const m=walk(t);
+  if(m.arrived||dist(p,t)<.012){
+   t.phase='rake';t.at=s.worldTick;b.visited=true;b.side=Math.sign(p.x-t.cx)||1;
+   if(!b.sweeps)ctx.event?.(s,'world','코로나가 돌 위에 쌓인 낙엽을 걷어 내고 있어요.',{viewPoint:W.WET_STONE,region:'south'});
+  }
+  else if(s.worldTick-t.start>SK.rake.go||t.stall>=4)stop(s,p);
+  return m;
+ }
+ if(t.phase==='look'){
+  if(s.worldTick-t.at>=3)stop(s,p,true);
+  return {kind:'idle',distance:0};
+ }
+ if(s.worldTick-t.at>=SK.rake.per){
+  b.sweeps++;t.at=s.worldTick;
+  dep('vitals').energyPts(p,-SK.rake.cost);
+  if(b.sweeps===3){
+   t.phase='look';
+   complete(s,p,ctx,'돌 위에 쌓인 낙엽을 걷어 냈어요.');
+   return {kind:'idle',distance:0};
+  }
+ }
+ return {kind:'rake',distance:0};
+}
+function startRake(s,p){if(!ready(s,p,'rake')||p.energy<lv(p,'rake','energy')||!dep('vitals').isDay(s)||precip(s)>=.25)return false;if(startBrook(s,p))return true;const c=rakeFor(s,p);if(!c)return false;const Space=dep('spatial');
  let at=null;for(const q of [{x:c.x,y:c.y+.03},{x:c.x+.04,y:c.y+.02},{x:c.x-.04,y:c.y+.02},{x:c.x,y:c.y}])if(Space.walkable(s,q,p.id)){at=q;break;}if(!at||!Space.route(s,p,at))return false;
  p.skill={k:'rake',sector:c.sector,ids:c.ids.map(l=>l.id),pile:c.pile,anchor:c.anchor,cx:c.x,cy:c.y,x:at.x,y:at.y,phase:'go',start:s.worldTick};rest(s,p,'rake',SK.rake.rest);return true;}
 function startMeadowRake(s,p){
@@ -478,7 +520,7 @@ function waitingForStone(s,p,ctx){
 function keepSkill(s,p){
  const key=p.skill?.k;
  if(key==='climate')return !p.objectTask&&madiWell(s,p);
- if(key==='mend'||key==='brush'||key==='dig'||key==='guide')return !p.objectTask&&well(s,p);
+ if(p.skill?.brook||key==='mend'||key==='brush'||key==='dig'||key==='guide')return !p.objectTask&&well(s,p);
  const holder=p.skillHold&&skillHolder(s,p);
  return holder?.skill?.k==='mend'&&canMend(s,holder,p);
 }
@@ -509,6 +551,7 @@ function prepare(s,{held=null,busy=new Set(),event,discovery,visible=true}={}){i
   const t=p.skill;
   if(p.madiCare?.repeatUntil<=s.worldTick)delete p.madiCare;
   if(t?.k==='climate'&&(p.id===held||busy.has(p.id)||p.settleUntil>=s.worldTick||p.objectTask||!madiWell(s,p)))stop(s,p);
+  if(t?.brook&&(p.id===held||p.mounted||busy.has(p.id)||p.objectTask||!well(s,p)))stop(s,p);
   if(t?.k==='meadowRake'&&(p.id===held||p.mounted||busy.has(p.id)||p.objectTask||t.layout!==s.layoutRevision||!well(s,p)))stop(s,p);
   if(t?.k==='mend'&&(p.id===held||busy.has(p.id)||p.settleUntil>=s.worldTick||p.objectTask||
    !well(s,p)||!canMend(s,p,s.individuals.find(r=>r.id===t.target),held,busy)))stop(s,p);
@@ -539,7 +582,7 @@ function stop(s,p,completed=false){const t=p.skill;if(!t)return;
   if(t.k==='brush')rest(s,p,'brush',SK.brush.rest);
  }
  if(t.k==='brush'||t.k==='mend'){const r=s.individuals.find(q=>q.id===t.target);if(r&&r.skillHold===p.id)delete r.skillHold;}
- if(t.k==='climate'||t.k==='meadowRake')delete p.walkPlan;
+ if(t.brook||t.k==='climate'||t.k==='meadowRake')delete p.walkPlan;
  delete p.skill;p.nextObjectChoice=s.worldTick;}
 // the engine calls this for every active friend; a returned motion means the friend spent this tick on a skill
 function act(s,p,ctx={}){const Space=dep('spatial'),Vit=dep('vitals');
@@ -565,6 +608,7 @@ function act(s,p,ctx={}){const Space=dep('spatial'),Vit=dep('vitals');
  if(t.k==='guide'){const m=walk(t);if(m.arrived||age>SK.guide.go||t.stall>=4)stop(s,p);return m;}
  // 코로나 긁어모으기: walks to the spot, sweeps the chosen leaves in (2 s a leaf, they slide to the spot) and adds them to
  // the pile there, or makes a pile with the leaf already there. Leaves only move; the floor-leaf count stays the same.
+ if(t.k==='rake'&&t.brook)return sweepBrook(s,p,t,walk,ctx);
  if(t.k==='rake'){const L=dep('litter'),st=s.objects.litter,mine=()=>st.leaves.filter(l=>t.ids.includes(l.id)),
    target=()=>t.pile?L.piles(s).find(q=>q.id===t.pile):st.leaves.find(l=>l.id===t.anchor&&!L.piles(s).some(q=>q.sector===l.sector));
   if(t.phase==='go'){const m=walk(t);if(m.arrived||dist(p,t)<.02){if(!mine().length||!target()){stop(s,p);return m;}t.phase='rake';t.at=s.worldTick;t.ids=mine().map(l=>l.id);}else if(age>SK.rake.go||t.stall>=4)stop(s,p);return m;}
@@ -624,6 +668,9 @@ function levelLines(p){const f=LINE[p?.species];if(!f)return null;const L=levelO
 function validate(s){const st=s.skills;if(st!==undefined){if(!st||typeof st!=='object'||!Array.isArray(st.puddles)||st.puddles.length>SK.dig.max||!Number.isInteger(st.nextId)||st.nextId<1||typeof st.seen!=='object')throw Error('고유 스킬 기록을 확인해 주세요.');
   for(const d of st.puddles)if(typeof d.id!=='string'||!Number.isFinite(d.x)||!Number.isFinite(d.y)||!(d.W>=0&&d.W<=LEVEL.dig.amount.at(-1)+eps)||![...s.patches,...(s.objects?.stored||[])].some(z=>z.id===d.from)||!(d.born<=s.worldTick))throw Error('웅덩이 기록을 확인해 주세요.');}
  for(const p of s.individuals){const t=p.skill;if(t!==undefined&&(!t||!KINDS.includes(t.k)||!Number.isFinite(t.start)||t.start>s.worldTick||t.k==='mend'&&!(typeof t.target==='string'&&(t.phase==='go'||t.phase==='do'&&Number.isSafeInteger(t.at)&&t.at>=t.start&&t.at<=s.worldTick&&Number.isFinite(t.x)&&Number.isFinite(t.y)))||t.k==='rake'&&!(Array.isArray(t.ids)&&t.ids.length<=8&&Number.isInteger(t.sector)&&(t.pile==null||typeof t.pile==='string'))))throw Error('고유 스킬 기록을 확인해 주세요.');
+  if(t?.brook!==undefined&&!(t.brook===true&&t.k==='rake'&&p.species==='jureong'&&['go','rake','look'].includes(t.phase)&&
+   Number.isFinite(t.x)&&Number.isFinite(t.y)&&(t.phase==='go'||Number.isInteger(t.at)&&t.at>=t.start&&t.at<=s.worldTick)))
+   throw Error('물길의 낙엽 기록을 확인해 주세요.');
   if(t?.k==='meadowRake'&&!(p.species==='jureong'&&['go','gather','carry'].includes(t.phase)&&
    [t.leaf,t.stand,t.to].every(q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y))&&
    Number.isSafeInteger(t.layout)&&t.layout>=0&&t.layout<=s.layoutRevision&&

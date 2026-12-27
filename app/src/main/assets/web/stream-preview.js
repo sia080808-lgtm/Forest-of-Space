@@ -740,6 +740,13 @@
   get meadowRuinDraft(){return this.target?.kind==='meadow-ruin'?this.previewProp:null;}
   hidesProp(id){return this.target?.id===id&&!!this.previewProp;}
 
+  frontStone(c,bridge,i){
+   const sc=this.scene,s=sc.state(),p=bridge.stones[i],flip=ForestCreekNeighbors.flipped(s,bridge.id);
+   c.save();c.globalAlpha*=1-submergedStone(bridge,i,Forest.World.streamWater(s).rise)*.88;
+   stone(c,sc.sa('terrain'),p.x*sc.w,p.y*sc.h,p.size,(i%2===1)!==!!flip);
+   c.restore();
+  }
+
   drawCrossing(c,art,prop,w,h,rise){
    const flip=ForestCreekNeighbors.flipped(this.scene.state(),prop.id);
    const {image,dry,box}=crossingLayer(prop,art,flip,w,h,rise);

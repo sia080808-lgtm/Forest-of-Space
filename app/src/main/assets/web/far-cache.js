@@ -12,9 +12,9 @@
 // 그리는 코드는 그대로 돈다. 이번 장에 버퍼로 가지 않는 조각은 '아무것도 그리지 않는 그림판'(blank)으로 보내므로
 // 판단·소리·터치 판정·관찰 기록은 매 장 그대로이고 캔버스 호출만 사라진다. 저장과 엔진은 건드리지 않는다.
 const FAR_Z=.46;
-// 배경을 나눠 그리는 조각: 0 바닥과 지형 · 1~3 남쪽 숲 고사리(세 묶음) · 4 나머지 지형 · 5 땅 위의 것들.
+// 배경을 나눠 그리는 조각: 0 바닥과 지형 · 1 나머지 지형 · 2 땅 위의 것들. 남쪽 고사리도 뒤의 식생 묶음에서 처리.
 // 그 뒤로 식생 묶음이 이어진다.
-const PARTS=6;
+const PARTS=3;
 const STATE=['globalAlpha','globalCompositeOperation','fillStyle','strokeStyle','lineWidth','lineCap','lineJoin','miterLimit','lineDashOffset','font','textAlign','textBaseline','direction','shadowBlur','shadowColor','shadowOffsetX','shadowOffsetY','filter','imageSmoothingEnabled','imageSmoothingQuality'];
 const DEFAULTS={globalAlpha:1,globalCompositeOperation:'source-over',fillStyle:'#000000',strokeStyle:'#000000',lineWidth:1,lineCap:'butt',lineJoin:'miter',miterLimit:10,lineDashOffset:0,font:'10px sans-serif',textAlign:'start',textBaseline:'alphabetic',direction:'ltr',shadowBlur:0,shadowColor:'rgba(0, 0, 0, 0)',shadowOffsetX:0,shadowOffsetY:0,filter:'none',imageSmoothingEnabled:true,imageSmoothingQuality:'low'};
 const noop=()=>{};

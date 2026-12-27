@@ -109,7 +109,6 @@ test('두덕이는 발을 떼기 전에 제자리걸음을 하지 않고, 마지
 
 test('남쪽 숲 방문 동물도 발보다 앞에 뿌리내린 고사리 뒤에 선다(장면 배선)',()=>{
  const scene=require('node:fs').readFileSync(web+'/scene.js','utf8');
- assert.match(scene,/const southPoses=this\.southPoseNear=\[\]/);
- assert.match(scene,/\(this\.southPoseNear\?\?\[\]\)\.some\(/);
- assert.match(scene,/this\.paintSouthFernTips\(c,null,\{x:pose\.x,y:pose\.y\},south\.SPECIES\[pose\.kind\]\.size,\.85\)/);
+ assert.match(scene,/insertLayer\(\{at:pose\.depth\?\?pose\.y,southNeighbor:pose\}\)/);
+ assert.match(scene,/south\?\.ferns\?\.\(this,c,w,h,s,cal,view,null,meadowLayers\)/);
 });

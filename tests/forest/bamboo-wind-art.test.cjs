@@ -30,9 +30,9 @@ async function setup(t){
 }
 test('grove understory follows the actual foot, not a stored base or covered shoot',async t=>{
  const {s,o,draw}=await setup(t),saved=JSON.stringify(s);
- assert.deepEqual(draw([o]).order,[o.y+.006]);
+ assert.deepEqual(draw([o]).order,[o.y]);
  const moved={...o,x:.52,y:-.69,growthScale:.89};
- assert.deepEqual(draw([moved]).order,[moved.y+.006]);
+ assert.deepEqual(draw([moved]).order,[moved.y]);
  assert.deepEqual(draw([o],p=>p.id===o.id).order,[]);
  assert.deepEqual(draw([{...o,replantShoot:.88},{...o,growthScale:.23},{...o,a:'shelter-rock.webp'}]).order,[]);
  assert.equal(JSON.stringify(s),saved);

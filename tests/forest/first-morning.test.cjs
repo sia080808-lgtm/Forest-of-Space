@@ -69,3 +69,110 @@ test('ten species and the spore cycle have distinct, cached, spatial effects',()
  a.equal(sounds.size,13);p.settings.effects=0;
  a.ok(!p.marker('silent','firstLeaf',undefined,{position}));
 });
+
+test('the visible ripples share the moving waterline and the guest has one position',()=>{
+ const api=vm.runInNewContext(fs.readFileSync(web+'first-morning.js','utf8')+'\nForestFirstMorning',{Forest:F});
+ const s=fresh(),c=createCanvas(360,576).getContext('2d');
+ const sc={w:360,h:576,phase:.2,tickAt:0,petSize:()=>31,display:{}};
+ const v={id:'visit',species:'maria',pet:{},debut:{x:1.45,y:.415,seen:0}};
+ const pos={x:1.44,y:.426},rings=[],previous=JSON.stringify(pos);
+ let line,body;
+ sc.clipForPick=(_,trace)=>trace({rect(x,y,w,h){line=y+h;}});
+ c.ellipse=(x,y,rx,ry)=>{if(rx>ry)rings.push([x,y]);}; // Ignore vertical splash droplets.
+ for(const seen of [1,2,3]){
+  rings.length=0;v.debut.seen=seen;
+  a.ok(api.regionalEntrance(sc,c,s,v,pos,q=>{body=q;}));
+  a.equal(body,sc.display.visit);
+  a.ok(rings.length>=2);
+  for(const [x,y] of rings){
+   a.ok(Math.abs(x-body.x*sc.w)<.001);
+   a.ok(Math.abs(y-line)<.001);
+  }
+ }
+ a.equal(JSON.stringify(pos),previous);
+ s.settings.reducedMotion=true;
+ a.equal(api.regionalEntrance(sc,c,s,v,pos,()=>a.fail()),false);
+});
+
+test('the meadow guest leaves the back of the planted grass and ends at the real landing depth',()=>{
+ const sc={phase:0,tickAt:0},z={x:1.1,y:3.72,seen:0},pos={x:1.24,y:3.87};
+ let last=morning.meadowFoot(sc,z,pos);
+ a.ok(last.y<z.y);
+ for(let i=1;i<=7;i++){
+  z.seen=i;
+  const next=morning.meadowFoot(sc,z,pos);
+  a.ok(next.y>=last.y&&next.y<=pos.y);
+  last=next;
+ }
+ a.deepEqual(last,pos);
+});
+
+test('region silhouettes flatten all coat colors and never ask the rig for a lunch bundle',()=>{
+ let color='magenta';
+ const api=vm.runInNewContext(fs.readFileSync(web+'first-morning.js','utf8')+'\nForestFirstMorning',{
+  Forest:{World:{areaOpen:()=>true}},ForestEffects:{canvas:createCanvas},
+  ForestRig:{draw(c,assets,opt){
+   a.equal(opt.bundle,undefined);
+   c.fillStyle=color;c.fillRect(320,300,700,730);
+  }}
+ });
+ const sc={phase:2.6,w:360,h:576,regionWelcome:{start:0,id:'lower',point:{x:.50,y:.5},pet:{species:'duri'}}};
+ const render=()=>{
+  const c=createCanvas(360,576).getContext('2d');
+  api.welcome(sc,c,{settings:{}});
+  return c.getImageData(0,0,360,576).data;
+ };
+ const before=render(),alpha=before.filter((_,i)=>i%4===3);
+ const peak=alpha.reduce((m,x)=>Math.max(m,x),0);
+ a.ok(peak>85&&peak<155,'ink remains visible but translucent');
+ a.ok(alpha.some(v=>v>0&&v<peak/4),'a faint edge surrounds the core');
+ color='yellow';a.deepEqual(render(),before);
+ sc.phase=7; a.ok(!render().some(Boolean));a.equal(sc.regionWelcome,null);
+});
+
+test('the first lake shadow peeks through the water and swims with a wake, without a leap or a visit',()=>{
+ const api=vm.runInNewContext(fs.readFileSync(web+'first-morning.js','utf8')+'\nForestFirstMorning',{
+  Forest:{World:{areaOpen:()=>true}},ForestEffects:{canvas:createCanvas},
+  ForestRig:{draw(c){c.fillRect(315,280,600,780);}}
+ });
+ const s={settings:{},recruitment:{visitor:null}},initial=JSON.stringify(s);
+ const show={start:0,id:'lakeshore',point:{x:.42,y:.5},pet:{species:'maria'}};
+ const sc={phase:0,w:360,h:576,regionWelcome:show};
+ let x,clipY,lastX,firstX,wake;
+ const c={
+  globalAlpha:1,save(){},restore(){},beginPath(){},clip(){},stroke(){},rotate(){},scale(){},drawImage(){},
+  translate(px,py){x=px;a.ok(py>=clipY,'the feet stay below the surface');},
+  rect(l,t,w,h){clipY=t+h;},
+  ellipse(...args){wake=args;}
+ };
+ for(let i=15;i<158;i++){
+  sc.phase=i/24;x=clipY=wake=undefined;
+  api.welcome(sc,c,s);
+  a.ok(Math.abs(clipY-api.welcomeFoot(sc,show)*sc.h)<1e-6);
+  a.ok(Math.abs(wake[0]-x)<.01&&Math.abs(wake[1]-clipY)<1);
+  if(lastX!==undefined)a.ok(x>=lastX&&x-lastX<1.5);
+  firstX??=x;lastX=x;
+ }
+ a.ok(lastX-firstX>70);
+ a.equal(JSON.stringify(s),initial);
+ s.settings.reducedMotion=true;sc.phase=2;x=undefined;api.welcome(sc,c,s);
+ a.equal(sc.regionWelcome,null);a.equal(x,undefined);
+});
+
+test('Elephantotis drops under the existing canopy without a second roof sprite, mirrored or upright',()=>{
+ const api=vm.runInNewContext(fs.readFileSync(web+'first-morning.js','utf8')+'\nForestFirstMorning',{Forest:F});
+ for(const flip of [false,true]){
+  const site={id:'bamboo-decor-leaf-canopy-1',x:1.55,y:-1.04,flip};
+  const s={settings:{},world:{bambooDecor:{items:[site]}}};
+  const v={id:'guest',species:'neolbi',pet:{},debut:{...site,seen:1}};
+  const c=createCanvas(360,576).getContext('2d'),sc={w:360,h:576,phase:.5,tickAt:0,display:{},
+   petSize:()=>40,clipForPick(ctx,path){ctx.beginPath();path(ctx);ctx.clip();}};
+  const pos={x:site.x,y:site.y+.04};
+  const draw=()=>api.regionalEntrance(sc,c,s,v,pos,()=>{});
+  draw();const start=sc.display.guest.y;
+  v.debut.seen=2;draw();
+  a.ok(start<site.y-.03&&sc.display.guest.y>=site.y-.01);
+  v.debut.seen=6;draw();
+  a.ok(F.Space.distance(sc.display.guest,pos)<.001);
+ }
+});

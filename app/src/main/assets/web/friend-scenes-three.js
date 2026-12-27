@@ -96,7 +96,8 @@ function puddle(sc,s,p,pos,opt,mirror,growth){
 // tip keeps hold of the leaf even during the original side-to-side rake stroke.
 function catchLeaf(sc,s,p,pos,opt){
  const t=p.skill;
- const raking=t?.k==='rake'&&t.phase==='rake';
+ if(t?.brook)return; // The stone interaction owns the gaze and the fronds.
+ const raking=t?.k==='rake' &&t.phase==='rake';
  if(!raking&&(opt.kind!=='idle'||p.skill||s.weather.wind<4||sc.cal().id!=='autumn'))return;
  const now=time(sc,s),start=raking?t.at:Math.floor((now+opt.seed)/31)*31-opt.seed;
  const age=now-start;

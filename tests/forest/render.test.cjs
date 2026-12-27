@@ -6,7 +6,7 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/../../app/
 test('sleep preserves body proportions',()=>{const {scene,s,calls}=sceneFixture();Object.assign(s.individuals[0],{B:50,nutrition:50});scene.pet(s.individuals[0],{x:.5,y:.5},'rest',2,false);for(const x of calls.filter(x=>x.k==='scale'&&Math.abs(x.args[0])===1))a.equal(x.args[1],1);});
 function sceneFixture(){return scene();}
 
-test('only sitting triggers the silvergrass brush and the leaves cover the settled lower body',()=>{
+test('only sitting triggers the silvergrass brush and roots strictly below the feet are in front',()=>{
  const {scene,s,calls}=sceneFixture(),p=s.individuals[0],w=360,h=576;
  const x=.57,y=3.90,view={x0:.15,y0:3.6,x1:.9,y1:4.25};
  Object.assign(p,{x,y,active:true,mounted:false,
@@ -27,9 +27,9 @@ test('only sitting triggers the silvergrass brush and the leaves cover the settl
  const contact=scene.grassShelterContact(root,94,63,seated,w,h);
  a.ok(contact.foreground&&contact.calm<.6);
  a.equal(Math.abs(contact.bend),0);
- scene.paintGrassShelterForeground(scene.ctx,{...contact,plant:root,art:{},width:94,height:63,sway:0},w,h);
- const clip=calls.findLast(c=>c.k==='rect');
- a.ok(clip&&clip.args[1]>=y*h-friend.size*.14&&clip.args[3]<friend.size*.20);
+ for(const dy of [-.001,0,.001]){
+  a.equal(scene.grassShelterContact({...root,y:y+dy},94,63,seated,w,h).foreground,dy>0);
+ }
  s.settings.reducedMotion=true;
  const [still]=scene.grassShelterFriends(s,s.worldTick,view,true);
  a.equal(still.settle,1);a.equal(still.brush,0);
@@ -1279,7 +1279,7 @@ test('the spring shelter feathers the white cutout without changing the recessed
  a.deepEqual(a1(275,130),a0(275,130));
 });
 
-test('trees use their current crown size and the leaf shade projects ahead of its stem',()=>{
+test('trees and shades use the same ground line at every growth stage',()=>{
  const {scene}=sceneFixture(),shade={id:'shade',x:.78,y:.73};
  const visible={x0:0,x1:1.3,y0:0,y1:1.3};
  scene.assets.treeGrowth={};
@@ -1287,13 +1287,13 @@ test('trees use their current crown size and the leaf shade projects ahead of it
  for(const growthAge of [0,1199,1200,3599,3600,undefined]){
   const tree={id:'zelkova-1',x:shade.x,y:.80,growthAge};
   a.deepEqual(ordered(tree),['shade',tree.id]);
-  a.deepEqual(ordered({...tree,y:.748}),[tree.id,'shade'],'the resting edge still belongs to the shade');
+  a.deepEqual(ordered({...tree,y:.748}),['shade',tree.id],'leaves use the stem as their ground line');
   a.deepEqual(ordered(null,{...tree,stored:true}),['shade',tree.id]);
  }
  const tall={id:'zelkova-1',x:.78,y:.97,growthAge:3600};
  const sapling={...tall,growthAge:0};
  a.deepEqual(ordered(tall),['shade',tall.id]);
- a.deepEqual(ordered(sapling),[sapling.id,'shade'],'a short sapling does not move a leaf it cannot reach');
+ a.deepEqual(ordered(sapling),['shade',sapling.id],'a short sapling keeps its ground line');
 });
 
 test('shade copies and restoration previews keep one foliage pass in perspective order',()=>{
@@ -1701,7 +1701,11 @@ test('ground sprout picks follow the painted landing and scale without grabbing 
  s.worldTick=F.Recruitment.SPROUT_TICKS/2;s.individuals.push(p);
  scene.sporeLanding=()=>({x:145/scene.w,y:154/scene.h});
  scene.rememberPick(ctx,'patch','cherry-1',[110,98,70,100],probe=>probe.fillRect(110,98,70,100));
- scene.paintSprouts(ctx,s);
+ const planted=[];
+ scene.paintSprouts(ctx,s,planted);
+ a.equal(planted.length,1);
+ a.equal(planted[0].at,154/scene.h);
+ planted[0].paintMeadow();
  scene.pickFrame=scene.drawingPicks;
  const choices=[];
  a.equal(scene.targetAt(point,choices)?.id,'sprout:spore-1');
@@ -1712,4 +1716,48 @@ test('ground sprout picks follow the painted landing and scale without grabbing 
  a.deepEqual(siblings.map(q=>q.id),['sprout:spore-2','sprout:spore-1']);
  scene.editing=true;scene.drawingPicks=[];scene.paintSprouts(ctx,s);
  a.equal(scene.drawingPicks.length,0);
+});
+
+test('resting friends turn in from the open side of the crevice, including its mirror',()=>{
+ for(const flip of [false,true]){
+  const {scene,s}=sceneFixture(),p=s.individuals[0],z=F.Objects.patch(s,'crevice');
+  z.flip=flip;
+  const o=F.Objects.option(s,p,z.id,'rest','energy');
+  a.ok(!o.fail,o.fail);
+  const sign=flip?1:-1;
+  a.ok((o.x-z.x)*sign>.06);
+  Object.assign(p,{x:o.x,y:o.y,objectTask:{...o,arrived:true}});
+  delete p.motion;
+  let last=Infinity,center=false;
+  for(let i=0;i<100;i++){
+   scene.phase=i/24;
+   const {pos,nookTuck}=scene.friendPlacement(s,p,1);
+   const dx=(pos.x-z.x)*sign;
+   a.ok(dx<=last+1e-6);
+   if(Math.abs(dx)<.03){center=true;a.ok(pos.y<z.y,'already inside when crossing the center');}
+   if(i===99)a.equal(nookTuck,1);
+   last=dx;
+  }
+  a.ok(center);
+ }
+});
+
+test('Corona clears the spring with a grounded whole-body rub, leaving the crown in its normal pose',()=>{
+ const {scene,s,calls,sandbox}=sceneFixture(),q=F.World.WET_STONE,p=s.individuals[0];
+ s.settings.reducedMotion=false;
+ s.firstDay={trail:{discovery:{brook:{sweeps:1,visited:true}}}};
+ Object.assign(p,{species:'jureong',B:65,energy:87,nutrition:70,y:q.y+.009,
+  skill:{k:'rake',brook:true,cx:q.x,cy:q.y,at:s.worldTick-1,phase:'rake'}});
+ scene.tickAt=0;scene.phase=.31;
+ let pose;
+ sandbox.ForestRig={...sandbox.ForestRig,draw(c,art,opt){pose=opt;}};
+ for(const side of [-1,1])for(const stage of [0,1,2,3]){
+  Object.assign(p,{x:q.x+.049*side,visualStage:stage});
+  scene.facing={[p.id]:-side};calls.length=0;pose=null;
+  scene.pet(p,p,'rake',scene.phase,false);
+  a.equal(pose.kind,'idle');a.equal(pose.brookReach,undefined);a.ok(!pose.leafTilt);
+  const shifts=calls.filter(q=>q.k==='translate'&&q.args[1]===1065.9);
+  a.ok(shifts.some(q=>q.args[0]>627),'hip moves toward the leaves on either side');
+  a.ok(calls.some(q=>q.k==='scale'&&q.args[0]>1&&q.args[1]>.85&&q.args[1]<1));
+ }
 });

@@ -89,8 +89,8 @@ test('Madi walks around the side of the shelter art to reach the outdoor peek sp
  const s=garden('madi'),visit=explore(s,'madi');
  const p=F.settleVisit(s),home=F.Shelter.facility(s,visit.journey.sites.restCalm);
  F.relocate(s,p.id,{x:.629,y:.08});
- const art=F.Shelter.outdoorBounds(home,p);
- let walking=0;
+ const art=F.Shelter.outdoorBounds(home,p),rock=F.Objects.patch(s,'rock');
+ let walking=0,crossed=false;
  for(let i=0;i<45&&p.firstLife.phase==='pending';i++){
   F.step(s);F.valid(s);
   if(!p.motion.distance)continue;
@@ -98,13 +98,19 @@ test('Madi walks around the side of the shelter art to reach the outdoor peek sp
   walking+=p.motion.distance;
   for(const [j,a] of p.motion.path.slice(0,-1).entries()){
    const b=p.motion.path[j+1];
+   // Madi cannot squeeze between the shelter and the sun rock.
+   if(a.y<rock.y&&b.y>=rock.y){
+    const x=a.x+(b.x-a.x)*(rock.y-a.y)/(b.y-a.y);
+    assert.ok(x>=rock.x+.01+.116+F.Space.shoulder(p)-1e-8);
+    crossed=true;
+   }
    for(let k=0;k<=16;k++){
     const x=a.x+(b.x-a.x)*k/16,y=a.y+(b.y-a.y)*k/16;
     assert.ok(x<=art.left||x>=art.right||y<=art.top||y>=art.bottom);
    }
   }
  }
- assert.ok(walking>.58&&walking<.85);
+ assert.ok(crossed&&walking>.58&&walking<1.15);
  assert.equal(p.firstLife.phase,'complete');
  assert.equal(p.motion.kind,'peek');
  assert.match(F.FirstLife.info(s,p).label,/쉼터 앞에서/);

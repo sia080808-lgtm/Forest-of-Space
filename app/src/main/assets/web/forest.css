@@ -800,6 +800,8 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 #nav button svg{width:23px;height:23px}
 
 .hint.first-guest-cta{min-height:44px;padding:10px 19px;color:#fffdf1;background:#435739;border:1px solid #f6f2d164;box-shadow:0 3px 9px #43361b25;font-size:14px;font-weight:600}
+.hint.earning{padding-bottom:16px;min-width:220px;font-variant-numeric:tabular-nums}
+.hint.earning::before{content:'';position:absolute;bottom:8px;left:19px;right:19px;height:4px;border-radius:5px;background:linear-gradient(90deg,#ffda83 var(--earned),#ffffff38 var(--earned))}
 .hint.first-guest-cta::after{content:'›';display:inline-block;margin-left:11px;color:#ece5bf}
 
 /* First visit • keep the selection, habitat and countdown in the garden palette. */
@@ -1330,3 +1332,37 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .guide-stages{display:flex;gap:4px;align-items:end;font-size:11px;text-align:center;flex:none}
 .guide-profile .guide-stages .dex-art,.guide-stages>span>img{display:block;width:clamp(48px,15vw,70px);height:clamp(48px,15vw,70px);margin:0 auto 3px;object-fit:contain}
 .guide-stages>span:first-child>img{width:clamp(40px,12vw,56px)}
+
+#nav .new-bridge{position:relative;color:#456039}
+#nav .new-bridge::after{content:'';position:absolute;top:7px;left:calc(50% + 11px);width:9px;height:9px;background:#e4a241;border:2px solid #fff9e6;border-radius:50%}
+.ed-product.bridge-new{border:2px solid #96ac72;background:#f4f5df;color:#35462a}
+.ed-product.bridge-new .ed-count{color:#466332;font-weight:700}
+@keyframes bridge-bounce{0%,65%,100%{transform:translateY(0)}25%{transform:translateY(-5px)}45%{transform:translateY(-1px)}}
+@media(prefers-reduced-motion:no-preference){#nav .new-bridge.bridge-motion svg{animation:bridge-bounce .92s ease-out 3}}
+
+/* Wet stone — the handles stay finger-sized at every garden zoom. */
+#world.editing-layout #editor[data-mode=brook]{overflow:auto;max-height:58%;padding:12px 14px}
+.brook-heading{display:flex;align-items:center;justify-content:space-between}
+.brook-heading h2{font-size:18px;margin:0}
+#brook-status{color:var(--green);font-size:13px}
+.brook-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+.brook-presets button{display:grid;place-items:center;gap:3px;padding:6px 2px;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:13px;font-size:13px}
+.brook-presets svg{width:34px;height:20px;fill:none;stroke:#689795;stroke-linecap:round;stroke-width:2.7px}
+.brook-presets [aria-pressed=true]{background:#e0eee8;border-color:#507c70;color:#29564c;font-weight:700}
+.brook-presets [aria-pressed=true] svg{stroke:currentColor}
+#brook-points{position:absolute;inset:0;z-index:9;touch-action:none}
+#brook-points button{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:46px;height:46px;padding:0;border:none;background:none;touch-action:none;cursor:grab}
+#brook-points span{width:19px;height:19px;border:3px solid #fffdf3;border-radius:50%;background:#477f79;box-shadow:0 0 0 1px #355b578f,0 2px 6px #182c2a55;pointer-events:none}
+#brook-points button:nth-child(3) span{width:38px;height:24px;background:#fdfaed;color:#386260;font:bold 21px/17px sans-serif;border-radius:20px}
+#brook-points .active span{box-shadow:0 0 0 8px #fffdf370,0 2px 9px #182c2a69;transform:scale(1.15)}
+@media(max-height:680px){
+ #world.editing-layout #editor[data-mode=brook]{padding:7px 10px}
+ .brook-heading h2{font-size:16px}
+ .brook-presets{margin:4px 0}
+ .brook-presets button{padding:3px 2px}
+}
+
+#brook-points .brook-source{width:38px;height:30px;border:2px solid #fffdf3;background:transparent;color:#386260;position:relative;top:-3px}
+#brook-points .brook-source::before,#brook-points .brook-source::after{content:"";position:absolute;left:50%;width:8px;height:8px;background:#fffdf3;border:solid currentColor;border-width:2px 2px 0 0;transform:translateX(-50%) rotate(135deg);bottom:-6px}
+#brook-points .brook-source::before{top:-6px;transform:translateX(-50%) rotate(-45deg)}
+#brook-points.invalid .brook-source{border-color:#a4462c;color:#a4462c;background:#ab492530}

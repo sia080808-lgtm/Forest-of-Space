@@ -96,7 +96,8 @@ const MEADOW_TRAVEL_BOUNDS=Object.freeze({...MAP_SIDES,y0:NORTH_PATH.y0,y1:SOUTH
 const MEADOW_TRAVEL=Object.freeze({x0:MAP_SIDES.x0+.08,x1:MAP_SIDES.x1-.08,y0:NORTH_PATH.y0+.15,y1:SOUTH_SCROLL_END-.09});
 const meadowLegs=Object.freeze([WIND_MEADOW.approach,WIND_MEADOW.arch,WIND_MEADOW.rest,WIND_MEADOW.arch,
  WIND_MEADOW.northBank,WIND_MEADOW.lower,WIND_MEADOW.rest]);
-const strollGoal=(s,t)=>t?.windMeadow===2?meadowRuin(s)??WIND_MEADOW.rest:
+const strollGoal=(s,t)=>t?.windMeadow===3&&t.grassStop?.layout===s.layoutRevision?t.grassStop:
+ t?.windMeadow===2?meadowRuin(s)??WIND_MEADOW.rest:
  t?.windMeadow===4?meadowRuin(s)??WIND_MEADOW.approach:
  t?.windMeadow?meadowLegs[t.windMeadow-1]:t?.shore??t?.bambooVia??t?.archWalk?.via?.[0]??t;
 // 0.9.5 (user: "호수는 확장시켜 놓자"): the shore region now holds the whole lake and the land around it (north, south and
@@ -131,6 +132,9 @@ function areaReady(s,id){
  return index===0||index>0&&areaOpen(s,ADMIN_AREAS[index-1]);
 }
 const SOUTH_BEFORE_CREEK_EDGE=1.86;
+// The clue stays above the old southern camera limit until the banks open.
+const WET_STONE=Object.freeze({x:1.696,y:1.646});
+const creekClue=s=>s.firstDay?.trail?.discovery?.brook;
 const CREEK_TRAIL=Object.freeze({x:1.76,y:1.71});
 const SOUTH_TRAIL=Object.freeze({x:1.36,y:1.44});
 const creekDiscoverable=s=>areaOpen(s,'south')&&!s.world?.adminClosedAreas?.includes?.('creek')&&!streamPreviewOpen(s);
@@ -178,6 +182,106 @@ function streamGeometry(s){
  const layout=streamLayout(s);if(!layout)return null;
  if(!streamCache.has(layout))streamCache.set(layout,Waterway.geometry(layout));
  return streamCache.get(layout);
+}
+// Only the first encounter is anchored. In a settled garden a single movable
+// stone feeds a purely visual tributary. It never changes the crossing graph.
+const BROOK_ID='wet-stone';
+const brookBounds=p=>({x0:p.x-.08,y0:p.y-.042,x1:p.x+.08,y1:p.y+.042});
+const brookStone=s=>creekClue(s)?.stone??WET_STONE;
+const brookOwned=s=>creekClue(s)?.opened!=null&&areaOpen(s,'creek');
+const brookMovable=s=>brookOwned(s)&&!creekClue(s).stored;
+function storedBrook(s){
+ if(!brookOwned(s)||!creekClue(s).stored)return null;
+ const {x,y}=brookStone(s);
+ return {id:BROOK_ID,name:'젖은 돌',x,y};
+}
+const validStone=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=.18&&p.x<=2.94&&p.y>=1.33&&p.y<=2.38;
+const brookWater=b=>b?.opened!=null?(b.moisture??1):b?.flow!=null?1:0;
+// Bends are points *on* the water. Store their position along and across
+// the straight route so a moved source retains the shape, even after storage.
+const BROOK_SHAPES=Object.freeze({
+ natural:Object.freeze({u:.26,v:.68,a:.114,b:-.142}),
+ winding:Object.freeze({u:.25,v:.71,a:.224,b:-.248}),
+ bow:Object.freeze({u:.32,v:.68,a:-.232,b:-.232}),
+ line:Object.freeze({u:.3,v:.7,a:0,b:0})
+});
+const brookCurve=s=>creekClue(s)?.curve??BROOK_SHAPES.natural;
+const bounded=(v,min,max)=>Math.min(max,Math.max(min,v));
+function validBrookCurve(c){
+ return !!c&&[c.u,c.v,c.a,c.b,c.dx??.24].every(Number.isFinite)&&
+  c.u>=.15&&c.u<=.46&&c.v>=.54&&c.v<=.82&&c.v-c.u>=.175&&
+  Math.abs(c.a)<=.34&&Math.abs(c.b)<=.34&&(c.dx===undefined||Number.isFinite(c.dx)&&Math.abs(c.dx)<=.44);
+}
+const defaultMouth=Object.freeze({x:1.936,y:2.407,r:.0415,slope:-.09,curve:BROOK_SHAPES.natural});
+const mouths=new WeakMap();
+function brookMouth(s,q=brookStone(s),curve=brookCurve(s)){
+ const g=streamGeometry(s);
+ if(!g?.main.length)return defaultMouth;
+ const old=mouths.get(g);
+ if(old?.x===q.x&&old.y===q.y&&old.point.curve===curve)return old.point;
+ // Existing gardens keep the outlet that was valid at placement.
+ const drift=.24+.11*Math.sin((q.x-WET_STONE.x)*3+(q.y-WET_STONE.y)*4);
+ const x=bounded(q.x+(curve.dx??drift),.04,3.14);
+ const line=g.main;
+ let lo=0,hi=line.length-1;
+ while(hi-lo>1){const mid=(lo+hi)>>1;if(line[mid].x<x)lo=mid;else hi=mid;}
+ const a=line[lo],b=line[hi],u=bounded((x-a.x)/Math.max(.0001,b.x-a.x),0,1);
+ const point={x:a.x+u*(b.x-a.x),y:a.y+u*(b.y-a.y),r:a.r+u*(b.r-a.r),
+  slope:bounded((b.y-a.y)/Math.max(.0001,b.x-a.x),-.5,.5),curve};
+ mouths.set(g,{x:q.x,y:q.y,point});
+ return point;
+}
+const brookSpan=(q,m)=>bounded((m.y-q.y)*1.6,.24,1.38);
+function dragBrook(s,q,c,index,p){
+ if(index===2){
+  const next={...c,dx:bounded(p.x-q.x,Math.max(-.44,.04-q.x),Math.min(.44,3.14-q.x))};
+  return brookMouth(s,q,next).y>=q.y+.16?next:c;
+ }
+ const m=brookMouth(s,q,c),t=(p.y-q.y)/(m.y-q.y);
+ const u=index===0?bounded(t,.15,Math.min(.46,c.v-.18)):bounded(t,Math.max(.54,c.u+.18),.82);
+ const offset=(p.x-q.x-(m.x-q.x)*u)/brookSpan(q,m);
+ const bend=Math.abs(offset)<.013?0:bounded(offset,-.34,.34);
+ return index===0?{...c,u,a:bend}:{...c,v:u,b:bend};
+}
+// Natural cubic spline through both handles. Each span is a cubic Bézier
+// with matching derivatives at the shared knots. Ease only the submerged
+// tip into the tangent of the receiving stream.
+function brookPath(m,q){
+ const {u,v,a,b}=m.curve??BROOK_SHAPES.natural,L=brookSpan(q,m),dx=m.x-q.x;
+ const t=[0,u,v,1],x=[q.x,bounded(q.x+dx*u+a*L,-.1,3.18),bounded(q.x+dx*v+b*L,-.1,3.18),m.x];
+ const h=[u,v-u,1-v],s=h.map((d,i)=>(x[i+1]-x[i])/d);
+ const A=2*v,B=v-u,C=2*(1-u),r=6*(s[1]-s[0]),k=6*(s[2]-s[1]);
+ const d2=[0,(C*r-B*k)/(A*C-B*B),(A*k-B*r)/(A*C-B*B),0];
+ const slopes=h.map((h,i)=>s[i]-h*(2*d2[i]+d2[i+1])/6);
+ slopes.push(s[2]+h[2]*(d2[2]+2*d2[3])/6);
+ const gap=m.y-q.y,tip=Math.min(.14,Math.max(.06,m.r*1.65/Math.max(.16,gap)));
+ const at=t0=>{
+  const i=t0<u?0:t0<v?1:2,f=(t0-t[i])/h[i],g=1-f;
+  return x[i]*g+x[i+1]*f+f*g*((slopes[i]-s[i])*g+(s[i]-slopes[i+1])*f)*h[i];
+ };
+ const end=1-tip,start=at(end),rate=(start-at(end-.00001))/.00001*tip;
+ const tail=tip*L*.76;
+ return t0=>{
+  if(t0<=0)return q;
+  if(t0>=1)return m;
+  if(t0<end)return {x:bounded(at(t0),-.17,3.24),y:q.y+gap*t0};
+  const f=(t0-end)/tip,g=1-f,e=f*f*(3-2*f);
+  return {x:start+(m.x-start)*e+f*g*(rate*g-tail*f),
+   y:m.y-gap*tip*g*g*(1+f)-(m.slope??0)*tail*f*f*g};
+ };
+}
+function brookPoint(t,mouth=defaultMouth,q=WET_STONE){return brookPath(mouth,q)(t);}
+function brookX(y,mouth=defaultMouth,q=WET_STONE){
+ if(y<=q.y)return q.x;
+ if(y>=mouth.y)return mouth.x;
+ const at=brookPath(mouth,q),v=(y-q.y)/(mouth.y-q.y);
+ if(v<.86)return at(v).x;
+ let lo=.86,hi=1;
+ for(let i=0;i<12;i++){
+  const mid=(lo+hi)*.5;
+  if(at(mid).y<y)lo=mid;else hi=mid;
+ }
+ return at((lo+hi)*.5).x;
 }
 function inStream(s,p){const g=streamGeometry(s);return !!g&&Waterway.contains(g,p);}
 const streamBanks=new WeakMap();
@@ -1239,7 +1343,23 @@ function shoreAnywhere(s,p,r,eastOnly=false){
  const free=RING.filter(q=>q.x>=left&&q.x<=b.x1-.03&&q.y>=b.y0+.03&&q.y<=b.y1-.03&&Math.hypot(q.x-p.x,q.y-p.y)>.6);
  return free.length?{...free[Math.min(free.length-1,Math.floor(r*free.length))]}:null;
 }
+const TRAIL_LIGHT=620;
+function lightAt(s){
+ const t=s.firstDay?.trail;
+ return t?.discovery?(t.discovery.light??Math.max(660,(t.joined??0)+100)):TRAIL_LIGHT;
+}
+const trailReady=s=>(!s.firstDay?.trail?.discovery||s.recruitment.settled.length>=2)&&s.worldTick>=lightAt(s);
 function lakeStep(s,event){if(!s.world)return;if(lakeOpen(s)){lilyStep(s);lifeStep(s,event);fxStep(s,event);return;}s.world.lake??={ready:false,scents:0};
+ if(s.firstDay?.trail){
+  if(!s.world.lake.ready&&trailReady(s)){
+   if(s.firstDay.trail.discovery)s.firstDay.trail.discovery.light=s.worldTick;
+   s.world.lake.ready=true;
+  }
+  if(s.world.lake.ready&&s.worldTick===lightAt(s)+8){
+   event?.(s,'world','동쪽에서 물소리가 들려요.',{guide:'lake-light'});
+  }
+  return;
+ }
  if(s.world.lake.ready||s.worldTick-(s.environment?.calendar?.start??0)<LAKE.season)return;
  s.world.lake.ready=true;
  event?.(s,'world','봄이 지나고 숲 동쪽으로 이어지는 길이 드러났어요.',{viewPoint:{x:1.15,y:LAKE.cy}});}
@@ -1324,5 +1444,5 @@ function validate(s){if(s.world===undefined)return;
   if(boxes.some((box,i)=>boxes.slice(i+1).some(other=>boxesOverlap(box,other))))throw Error('돌 선반끼리 겹쳐 있어요.');
  }
  {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive)||q?.regrowAt!=null&&(!Number.isSafeInteger(q.regrowAt)||q.regrowAt<0))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
-return Object.freeze({HISTORY_BOUNDS,lakeSky,BambooFerns,decorBounds,decorInner,guidedRegions,openCreek,creekDiscoverable,CREEK_TRAIL,SOUTH_TRAIL,Reeds,nearShore,freeLanding,dryLanding,fillLake,MAP_SIDES,REGIONS,NORTH_PATH,BAMBOO_BAND,BAMBOO_ADVANCE,OLD_BAMBOO_TOP,BAMBOO_TRAIL,BAMBOO_ENTRY,bambooY,legacyBambooY,bambooPathY,bambooConnectorX,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,rememberObservation,validObservation,pillbugCrevice,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,travelBounds,inner,walk,travel,accessGroundBounds,accessWalk,accessTravel,accessTravelBounds,travelSite,viewBounds,areaOpen,areaReady,areaContains,withOwnedAreas,ADMIN_AREAS,LOWER_SCROLL_END,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,SOUTH_SCROLL_END,southScrollOpen,MEADOW_BAND,WIND_MEADOW,MEADOW_RUIN,MEADOW_RUIN_BOUNDS,meadowRuinRecord,meadowRuin,meadowRuinWalls,meadowRuinFootprint,meadowTreeBounds,meadowTreeSite,strollGoal,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamWaterline,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceDepth,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
+return Object.freeze({TRAIL_LIGHT,lightAt,trailReady,HISTORY_BOUNDS,lakeSky,BambooFerns,decorBounds,decorInner,guidedRegions,openCreek,creekDiscoverable,creekClue,WET_STONE,BROOK_ID,storedBrook,brookMovable,brookBounds,brookStone,validStone,brookWater,brookMouth,brookX,brookPoint,BROOK_SHAPES,brookCurve,validBrookCurve,dragBrook,brookPath,CREEK_TRAIL,SOUTH_TRAIL,Reeds,nearShore,freeLanding,dryLanding,fillLake,MAP_SIDES,REGIONS,NORTH_PATH,BAMBOO_BAND,BAMBOO_ADVANCE,OLD_BAMBOO_TOP,BAMBOO_TRAIL,BAMBOO_ENTRY,bambooY,legacyBambooY,bambooPathY,bambooConnectorX,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,rememberObservation,validObservation,pillbugCrevice,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,travelBounds,inner,walk,travel,accessGroundBounds,accessWalk,accessTravel,accessTravelBounds,travelSite,viewBounds,areaOpen,areaReady,areaContains,withOwnedAreas,ADMIN_AREAS,LOWER_SCROLL_END,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,SOUTH_SCROLL_END,southScrollOpen,MEADOW_BAND,WIND_MEADOW,MEADOW_RUIN,MEADOW_RUIN_BOUNDS,meadowRuinRecord,meadowRuin,meadowRuinWalls,meadowRuinFootprint,meadowTreeBounds,meadowTreeSite,strollGoal,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamWaterline,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceDepth,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
 });
