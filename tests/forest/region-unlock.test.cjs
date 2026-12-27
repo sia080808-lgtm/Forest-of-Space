@@ -61,7 +61,7 @@ test('region purchases gate each new area and charge exactly once through save t
  assert.throws(()=>buy(s,'meadow'),/다른 날/);
  assert.equal(F.revisitMeadowTrail(s),false);
  s.worldTick+=E.DAY_SECONDS;
- assert.throws(()=>buy(s,'meadow'),/다른 날/,'a new day alone does not count as a return');
+ assert.throws(()=>buy(s,'meadow'),/단서를 확인/,'a new day alone does not count as a return');
  assert.equal(F.revisitMeadowTrail(s),true);
  s=F.migrate(F.clone(s));
  assert.equal(s.world.meadowRevisitDay,9);

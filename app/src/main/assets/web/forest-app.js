@@ -5651,10 +5651,19 @@ function syncRegionTrail(){
   $('world').append(button);
  }
  button.dataset.id=offer.id;
+ const meadowDays=state.world.creekActivityDays?.length??0;
  const label=offer.id==='lower'&&!offer.ready?offer.name+' 샛길 살펴보기':offer.id==='creek'?'물소리 따라가기':offer.id==='meadow'?
-  offer.ready?'건너편 길 열기':meadowClue===1?'억새 솜털 살펴보기':'건너편의 작은 잎':offer.name+' 길 열기';
- const bridgeLabel='꾸미기 · 징검다리 놓기';
- updateText(button,lightPath?'호숫길 따라가기':offer.bridge?bridgeLabel:offer.ready?label+' · 햇볕 '+offer.price:label);
+  offer.ready?'건너편 길 열기':F.meadowRevisitDue(state)?'시냇가 단서 확인하기':'시냇가 기록 · '+meadowDays+'/2일':offer.name+' 길 열기';
+ const marker=offer.id==='meadow'?(offer.bridge?'bridge':'silvergrass'):'';
+ const text=lightPath?'호숫길 따라가기':offer.bridge?'징검다리 놓기':offer.ready?label+' · 햇볕 '+offer.price:label;
+ if(marker){
+  if(button.dataset.marker!==marker)button.dataset.marker=marker;
+  const accessibleLabel=marker==='silvergrass'?'억새 솜털 · '+text:text;
+  if(button.getAttribute('aria-label')!==accessibleLabel)button.setAttribute('aria-label',accessibleLabel);
+  updateText(button,'');
+ }else{
+  delete button.dataset.marker;button.removeAttribute('aria-label');updateText(button,text);
+ }
  const brook=offer.id==='creek'&&F.World.creekClue(state);
  let point=brook?{x:F.World.brookX(offer.trail.y+.122),y:offer.trail.y+.122}:offer.trail;
  if(offer.id==='meadow'&&F.World.brookMovable(state)){
@@ -5679,7 +5688,7 @@ function openRegionOffer(id){
  if(!offer?.available)return;
  if(offer.bridge){showBridgeShop();return;}
  if(id==='meadow'&&state.firstDay?.trail?.discovery&&F.meadowRevisitDue(state)){
-  focusWorld(offer.trail,1.1);commit(F.revisitMeadowTrail);return;
+  focusWorld(offer.trail,1.1);if(commit(F.revisitMeadowTrail))showBridgeShop();return;
  }
  if(id==='lower'&&!offer.ready){
   if(!commit(F.discoverBambooTrail))return;
@@ -5712,7 +5721,7 @@ function openRegionOffer(id){
   notice(id==='meadow'&&!F.World.streamCrossings(state).length?
    '바람들판이 열렸어요. 징검다리를 놓으면 친구도 건널 수 있어요.':offer.name+' 길이 열렸어요.');
  }}]:[{label:'확인',fn:closeDialog}];
- dialog(offer.name,(offer.waiting||story[id])+(offer.price?'\n\n필요한 햇볕 '+offer.price:'')+(offer.ready&&missing?'\n'+missing:''),buttons);
+ dialog(id==='meadow'&&!offer.ready?'억새 솜털':offer.name,(offer.waiting||story[id])+(offer.price?'\n\n필요한 햇볕 '+offer.price:'')+(offer.ready&&missing?'\n'+missing:''),buttons);
 }
 const shadePreviewTopology=()=>[state.layoutRevision,F.World.iceState(state).stage,F.World.streamClosed(state)].join('|');
 function update(){if(!state)return;fieldUI.update();if(forestSigns.locating)forestSigns.syncLocation();syncRegionTrail();updateSeasonShot();updateFriendActivities();updateWaitingGuest();updateWaitingFriends();updateVisitHistory();syncGuestTarget();updateFirstGuest();

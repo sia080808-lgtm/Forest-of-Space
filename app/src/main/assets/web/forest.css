@@ -673,6 +673,20 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .friend-travel{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px}.friend-travel[hidden]{display:none}.friend-travel small{flex-basis:100%;color:var(--muted,#625b4c)}.friend-travel button{padding:6px 11px;min-height:36px;font-size:.82rem}
 
 #region-trail{position:absolute;z-index:5;margin:0;transform:translate(-50%,-50%);width:max-content;max-width:calc(100% - 16px);min-height:34px;padding:5px 12px;box-shadow:0 2px 8px #403d2430}
+#region-trail[data-marker]{
+ --trail-paper:#fff9e9;--trail-edge:#a199726e;
+ width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;
+}
+#region-trail[data-marker]::before,#region-trail[data-marker]::after{content:'';position:absolute;pointer-events:none;background-color:var(--trail-paper);border:1px solid var(--trail-edge)}
+#region-trail[data-marker]::before{
+ z-index:1;inset:5px;width:32px;height:32px;border-radius:50%;box-shadow:0 2px 6px #403d2429;
+ background-image:url(assets/forest/signs/grass.webp);background-repeat:no-repeat;background-position:center;background-size:24px 23px;
+}
+#region-trail[data-marker]::after{bottom:4px;left:18px;width:7px;height:7px;transform:rotate(45deg);border-top:0;border-left:0;border-bottom-right-radius:2px}
+#region-trail[data-marker=bridge]::before{
+ background-image:url(assets/forest/naturals/slab.webp),url(assets/forest/naturals/slab.webp),url(assets/forest/naturals/slab.webp);
+ background-position:66% 31%,51% 50%,36% 69%;background-size:14px 6px;
+}
 #world.editing-layout #region-trail,#world.playing-moment #region-trail,#world.season-framing #region-trail{display:none}
 #world.editing-layout #editor:is([data-mode=shop],[data-mode=storage],[data-mode=owned]):not([hidden]){display:flex;flex-direction:column;max-height:calc(100% - 12px);overflow:hidden}
 #world.editing-layout #editor:is([data-mode=shop],[data-mode=storage],[data-mode=owned]):not(.folded){height:calc(100% - 56px)}

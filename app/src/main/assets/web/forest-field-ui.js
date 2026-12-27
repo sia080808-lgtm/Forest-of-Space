@@ -149,7 +149,8 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
  function refreshMarks(){
   const s=read(),a=s.world?.naturals?.items;
   if(!a?.length){if(marks.length)labelLayer?.replaceChildren();marks=[];revision='';labelView=null;return;}
-  const k=JSON.stringify([a,s.world?.naturals?.passed,C.sites(s),C.matureTrees(s).map(t=>[t.id,t.x,t.y]),s.world?.regions,s.layoutRevision,s.firstDay?.starter?.complete,F.firstBridgeDue(s)]);
+  const bridgeReady=F.firstBridgeDue(s)||F.meadowRevisitDue(s);
+  const k=JSON.stringify([a,s.world?.naturals?.passed,C.sites(s),C.matureTrees(s).map(t=>[t.id,t.x,t.y]),s.world?.regions,s.layoutRevision,s.firstDay?.starter?.complete,bridgeReady]);
   if(k===revision)return;
   revision=k;marks=[];labelView=null;labelLayer?.replaceChildren();
   const eligible=[];
@@ -164,7 +165,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
    if(!inReach(s,o))continue;
    if(!waterOK(s,o)||locked(recipe(o.recipe)))continue;
    if(o.recipe==='crevice'&&s.firstDay?.trail?.discovery&&!s.firstDay.starter.complete)continue;
-   if(o.recipe==='stream-crossing'&&s.firstDay?.trail?.discovery&&!F.World.southScrollOpen(s)&&!F.firstBridgeDue(s))continue;
+   if(o.recipe==='stream-crossing'&&s.firstDay?.trail?.discovery&&!F.World.southScrollOpen(s)&&!bridgeReady)continue;
    eligible.push(o);
   }
   // One label per overlapping set. Keep every offered recipe accessible in its list.

@@ -61,7 +61,8 @@ test('only the moss is free, use and release lead to Dico and Ellisii, then fire
 });
 test('revisit unlocks the item, bridge and meadow are one purchase, cancelling does not open the meadow',()=>{
  let s=creek();assert.equal(F.firstBridgeDue(s),false);
- assert.throws(()=>F.previewStreamCrossing(s,bridge),/이틀/);
+ const sameDay=F.clone(s);sameDay.worldTick=5*E.DAY_SECONDS+300;
+ assert.throws(()=>F.previewStreamCrossing(sameDay,bridge),/2\/2일/);
  assert.equal(F.revisitMeadowTrail(s),true);
  assert.equal(F.firstBridgeDue(s),true);
  assert.throws(()=>F.unlockArea(s,'meadow'),/징검다리/);
@@ -75,6 +76,42 @@ test('revisit unlocks the item, bridge and meadow are one purchase, cancelling d
  assert.equal(W.streamCrossings(s).length,1);
  F.storeStreamCrossing(s,W.streamCrossings(s)[0].id);
  assert.equal(W.areaOpen(s,'meadow'),true);F.valid(s);
+});
+test('dry-bank rest counts on separate days and ready slabs can complete the meadow on the next day',()=>{
+ const s=creek(),friend=s.individuals[0],original=F.clone(friend);
+ delete s.world.creekActivityDays;
+ const center=W.streamGeometry(s).main.reduce((a,b)=>Math.abs(a.x-bridge.x)<Math.abs(b.x-bridge.x)?a:b);
+ const bank={x:center.x,y:center.y-center.r-.044};
+ function restAtBank(day){
+  s.worldTick=day*E.DAY_SECONDS+300;
+  Object.assign(s.weather,{kind:'sun',wind:8,remaining:240,intensity:0,transition:0});
+  F.Shelter.release(friend,s.worldTick);
+  Object.assign(friend,bank,{species:'superbum',energy:65,B:63,nutrition:65,nextObjectChoice:1e9,action:'rest',restSelf:true,
+   objectTask:null,shelterRequest:null,guideTo:null,stroll:null,wetRecovery:false,leafRecovery:false});
+ }
+ restAtBank(7);
+ F.step(s,{held:friend.id});
+ assert.equal(s.world.creekActivityDays,undefined);
+ F.step(s);
+ assert.equal(friend.motion.kind,'rest');
+ assert.deepEqual(s.world.creekActivityDays,[7]);
+ F.step(s);
+ assert.deepEqual(s.world.creekActivityDays,[7]);
+ restAtBank(8);
+ F.step(s);
+ assert.equal(friend.motion.kind,'rest');
+ assert.deepEqual(s.world.creekActivityDays,[7,8]);
+ s.individuals[0]=original;
+ const slabs=[-.8,-.4,0,.4,.8].map(k=>F.buyNatural(s,'slab',{x:center.x,y:center.y+center.r*k}).id);
+ assert.match(F.craftPreview(s,'stream-crossing',slabs).reason,/2\/2일/);
+ s.worldTick+=E.DAY_SECONDS;
+ assert.equal(F.craftPreview(s,'stream-crossing',slabs).ok,true);
+ assert.equal(s.world.meadowRevisitDay,undefined);
+ F.craft(s,'stream-crossing',slabs);
+ assert.equal(s.world.meadowRevisitDay,9);
+ assert.ok(W.areaOpen(s,'meadow'));
+ assert.equal(W.streamCrossings(s).length,1);
+ assert.equal(F.FieldCraft.items(s).length,0);
 });
 test('money alone cannot open bamboo, meadow exploration and a rest both persist until the next day',()=>{
  let s=meadow();
