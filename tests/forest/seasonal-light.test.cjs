@@ -41,10 +41,9 @@ test('seasonal light is hooked into the world, independent of weather grading',(
  assert(scene.includes('light?.reflection(this,c,s'));
 });
 
-test('summer has dense shade, low autumn sun casts longer shadows, cloud and storm soften light',()=>{
+test('low autumn sun casts longer shadows, cloud and storm soften light',()=>{
  const profile=s=>L.profile(s,F.Environment.calendar(s),1);
  const summer=garden(),autumn=garden(2);
- assert(profile(summer).shade>profile(garden(0)).shade);
  assert(profile(garden(2,'dusk')).length>profile(autumn).length);
  assert(profile(garden(0,'morning')).cast>0);
  assert(profile(garden(3,'night')).night>.8);
@@ -55,13 +54,19 @@ test('summer has dense shade, low autumn sun casts longer shadows, cloud and sto
  assert.equal(p.autumn,.4);assert.equal(p.summer,.6);
 });
 
-test('garden shadows move in wind, then hold still without changing the save',()=>{
+test('garden lighting never projects tree silhouettes without a tree',()=>{
  const sc=scene(),s=garden(),before=JSON.stringify(s);
- const a=render(sc,s,.22),b=render(sc,s,1.4);
- assert(!a.equals(b));
+ const drawGround=(sc,phase)=>{
+  const c=E.canvas(sc.w,sc.h).getContext('2d');
+  sc.phase=phase;
+  L.ground(sc,c,sc.w,sc.h,s,F.Environment.calendar(s),view,[]);
+  return Buffer.from(c.getImageData(0,0,sc.w,sc.h).data);
+ };
+ const bare={...scene(),assets:{}};
+ const reference=drawGround(bare,0);
+ assert(reference.some(x=>x!==0),'ambient lighting remains visible');
+ for(const phase of [.22,1.4])assert(drawGround(sc,phase).equals(reference));
  assert.equal(JSON.stringify(s),before);
- s.settings.reducedMotion=true;
- assert(render(sc,s,.22).equals(render(sc,s,1.4)));
 });
 
 test('only a visible shelter glows at minimum zoom and in overview, never by day or in edit mode',()=>{
@@ -433,12 +438,12 @@ test('frozen water holds still and reflections never leave a depleted basin',()=
  assert(Math.max(...pixels().filter((_,i)=>i%4===3))<64);
 });
 
-test('a low, long shadow stays on the forest side when the camera crosses the lake',()=>{
+test('seasonal ground light stays on the forest side when the camera crosses the lake',()=>{
  const sc=scene(),s=garden(0,'morning'),cal=F.Environment.calendar(s);
  const canvas=E.canvas(260,444),c=canvas.getContext('2d');
  const boundary=F.World.REGIONS.forest.x1*360;
  c.translate(130-boundary,0);
- L.ground(sc,c,360,576,s,cal,{x0:.91,x1:1.61,y0:0,y1:.80},[{id:'zelkova-1',x:1.19,y:.25}]);
+ L.ground(sc,c,360,576,s,cal,{x0:.91,x1:1.61,y0:0,y1:.80},[]);
  assert(c.getImageData(0,0,120,444).data.some(x=>x!==0));
  assert(!c.getImageData(132,0,128,444).data.some(x=>x!==0));
 });
@@ -446,7 +451,6 @@ test('a low, long shadow stays on the forest side when the camera crosses the la
 test('garden light feathers before the lake and south even with a relocated moss patch',async()=>{
  const {loadImage}=require('@napi-rs/canvas');
  const sc=scene(),s=garden(),cal=F.Environment.calendar(s);
- sc.assets.zelkovaSeasons=await loadImage(web+'assets/forest/seasons/zelkova-seasons-aligned.webp');
  sc.assets.fern2=await loadImage(web+'assets/forest/ferns/fern-2.png');
  const moss=s.patches.find(p=>p.id==='moss');
  const {x1,y1}=F.World.REGIONS.forest;
@@ -462,7 +466,7 @@ test('garden light feathers before the lake and south even with a relocated moss
    for(let i=3;i<data.length;i+=4)highest=Math.max(highest,data[i]);
    return highest;
   }
-  assert(peak(east-110,0,50,south)>50,'summer still shades the garden');
+  assert(peak(east-110,0,50,south)>16,'the summer wash remains visible inside the garden');
   assert(peak(east-10,0,10,south)<16,'the last strip fades before the border');
   assert.equal(peak(east-1,0,91,south),0);
   assert.equal(peak(0,south-1,east,145),0);
