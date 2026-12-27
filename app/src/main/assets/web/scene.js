@@ -5873,7 +5873,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const time=s.worldTick+Math.min(1,Math.max(0,phase-(this.tickAt??phase)));
   const G=Forest.Silvergrass,year=cal.year;
   const layoutKey=[s.deviceId,year,s.layoutRevision,s.world.silvergrassWind?.[year]?.slot,
-   s.world.silvergrassGobiSites?.year===year].join(':');
+   s.world.silvergrassGobiSites?.year===year,G.waitingCount(s)].join(':');
   if(this.silvergrassLayout?.key!==layoutKey){
    const rows=G.layout(G.meadowAnchors(false),year,s.world.silvergrassWind,end);
    this.silvergrassLayout={key:layoutKey,roots:G.withReplanted(rows,s,cal)};

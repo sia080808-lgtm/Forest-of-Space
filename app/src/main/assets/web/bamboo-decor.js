@@ -188,7 +188,8 @@
   for(const p of basins(s)){
    const amount=p.water??0;
    if(rain>0){
-    const collected=Math.min(BASIN_CAPACITY-amount,rain*.095);
+    // 잎 끝 아래에 놓인 돌확은 빗물이 더 모인다(synergy.js, 한 단계).
+    const collected=Math.min(BASIN_CAPACITY-amount,rain*.095*(typeof module==='object'?require('./synergy.js'):globalThis.ForestSynergy).basinRain(s,p));
     if(collected>0){p.water=amount+collected;s.ledger.rain+=collected;}
    }else if(amount>0){
     const lost=Math.min(amount,.005+s.weather.wind*.00012);
