@@ -191,7 +191,7 @@ test('player-placed bamboo ferns keep their position and storage across old save
  assert.throws(()=>F.validateLayout(restored,{'bamboo-fern-2':{x:.48,y:0}}),/대숲/);
  Admin.run(F,restored,'area','lower',true);
  F.unstoreObject(restored,id);
- assert.deepEqual(W.BambooFerns.all(restored).find(q=>q.id===id),{id,...grove,growthAge:0});
+ assert.deepEqual(W.BambooFerns.all(restored).find(q=>q.id===id),{id,...grove,growthAge:0,planted:true});
  assert.equal(restored.sunlight.balance,paid);
  Admin.run(F,restored,'area','lakeshore',true);
  assert.throws(()=>F.validateLayout(restored,{'bamboo-fern-2':{x:3.02,y:-.09}}),/대숲/);
@@ -215,7 +215,7 @@ test('bamboo fern growth follows active ticks and survives storage, mirroring, a
  assert.equal(ferns.stage(placed(s)),1);
  const restored=F.migrate(F.clone(s));
  F.unstoreObject(restored,id,{...point,flip:true});
- assert.deepEqual(placed(restored),{id,...point,flip:true,growthAge:ferns.matureAge-1});
+ assert.deepEqual(placed(restored),{id,...point,flip:true,planted:true,growthAge:ferns.matureAge-1});
  F.step(restored);
  assert.equal(ferns.stage(placed(restored)),2);
  F.step(restored);
@@ -224,7 +224,7 @@ test('bamboo fern growth follows active ticks and survives storage, mirroring, a
  const legacy=F.migrate(F.clone(restored));
  assert.equal(ferns.stage(placed(legacy)),2);
  F.step(legacy);
- assert.deepEqual(placed(legacy),{id,...point,flip:true,growthAge:ferns.matureAge+1});
+ assert.deepEqual(placed(legacy),{id,...point,flip:true,planted:true,growthAge:ferns.matureAge+1});
  assert.equal(ferns.stage(placed(legacy)),2);
  F.valid(legacy);
 });
@@ -257,6 +257,8 @@ test('a drying fern survives storage and reload, then produces one spore sprout'
  assert.deepEqual(ferns.all(loaded),ferns.all(twin));
  assert.equal(ferns.all(loaded).length,1);
  assert.equal(sprout.id,id);
+ assert.equal(ferns.stage(sprout),4);
+ for(let i=0;i<E.DAY_SECONDS;i++)ferns.grow(loaded);
  assert.equal(ferns.stage(sprout),0);
  assert.ok(distance>=.119&&distance<=.201);
  assert.ok(Math.abs(sprout.x-W.bambooConnectorX(sprout.y))>=.25);
@@ -270,7 +272,7 @@ test('a spore renews its parent slot if the nearby ground is part of the trail',
  const parent={id:'bamboo-fern-1',...W.BAMBOO_TRAIL,flip:false};
  parent.growthAge=ferns.dryAge(parent)+ferns.dryDuration-1;
  s.world.bambooFerns=[parent];
- const original={...parent,growthAge:0};
+ const original={...parent,growthAge:0,rest:E.DAY_SECONDS};
  ferns.grow(s);
  assert.deepEqual(ferns.all(s),[original]);
  assert.ok(F.valid(s));

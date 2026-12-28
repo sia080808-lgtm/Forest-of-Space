@@ -450,24 +450,44 @@ function regionAt(s,point){
  if(southScrollOpen(s)&&inside(s,point,MEADOW_BAND))return 'meadow';
  return Object.keys(REGIONS).reverse().find(id=>s?.world?.regions?.includes(id)&&inside(s,point,REGIONS[id]));
 }
-// Decorative ferns have their own records and never alter walking or plant resources.
+// Fern roots are passable. Their spent fronds feed the local compost supply.
 const BAMBOO_FERN_IDS=Object.freeze(Array.from({length:64},(_,i)=>'bamboo-fern-'+(i+1)));
 const FERN_YOUNG=1200,FERN_MATURE=3600;
 const FERN_DAY=1200,FERN_SPACING=.064,FERN_TRAIL_CLEARANCE=.25;
-const FERN_STAGE_NAMES=Object.freeze(['새순','어린 포기','다 자란 포기','시드는 포기']);
+const FERN_STAGE_NAMES=Object.freeze(['새순','어린 포기','다 자란 포기','시드는 포기','뿌리 회복 중','겨울눈']);
 const bambooFernId=id=>BAMBOO_FERN_IDS.includes(id);
 const fernSlot=id=>Number(id.slice('bamboo-fern-'.length));
-const fernDryAge=p=>FERN_MATURE+5*FERN_DAY+fernSlot(p.id)*997%(2*FERN_DAY+1);
+// Both woods use game seconds. The ID staggers each crown without touching RNG.
+const dryAt=key=>FERN_MATURE+5*FERN_DAY+key*997%(2*FERN_DAY+1);
+const drySpan=key=>FERN_DAY+((key-1)*647%(FERN_DAY+1));
+const fernDryAge=p=>dryAt(fernSlot(p.id));
+const fernDrySpan=p=>drySpan(fernSlot(p.id));
+function fernWeather(s){
+ const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
+ const rain=E.precipitation(s,'rain')>.05;
+ const dry=!rain&&s.environment.dryActiveSeconds>=480&&s.weather.kind==='sun'&&s.climate.H<50;
+ return {wet:rain&&s.worldTick%2===0,hot:dry&&s.worldTick%3===0};
+}
+function fernLife(key,age,winter=false){
+ const end=dryAt(key),span=drySpan(key);
+ if(age>=end+span)age=(age+FERN_DAY)%(end+span+FERN_DAY)-FERN_DAY;
+ const stage=winter?5:age<0?4:age<FERN_YOUNG?0:age<FERN_MATURE?1:age<end?2:3;
+ return {age,stage,untilRest:end+span-age,growth:winter?0:Math.max(0,Math.min(1,age/FERN_MATURE)),
+  dry:winter?1:stage===3?(age-end)/span:0};
+}
 const fernAge=p=>p.growthAge??FERN_MATURE;
 const fernStage=p=>{
+ if(p.winterRest)return 5;
+ if(p.rest)return 4;
  const age=fernAge(p);
  return age>=fernDryAge(p)?3:age>=FERN_MATURE?2:age>=FERN_YOUNG?1:0;
 };
-const fernDryProgress=p=>Math.max(0,Math.min(1,(fernAge(p)-fernDryAge(p))/FERN_DAY));
+const fernDryProgress=p=>Math.max(0,Math.min(1,(fernAge(p)-fernDryAge(p))/fernDrySpan(p)));
 const FERN_GRAZE_MAX=.36,FERN_GRAZE_RECOVERY=480,FERN_FORAGE_DELAY=2*FERN_DAY;
 const fernGraze=(s,p)=>p.regrowAt!==undefined?p.grazed:
  Math.max(0,(p.grazed??0)-Math.max(0,s.worldTick-(p.grazedAt??s.worldTick))/FERN_GRAZE_RECOVERY);
 function fernResprout(p){
+ delete p.rest;delete p.winterRest;
  p.growthAge=0;
  delete p.grazed;delete p.grazedAt;delete p.regrowAt;
 }
@@ -481,18 +501,38 @@ function takeFernLeaves(s,p,amount){
  return bite;
 }
 const bambooFerns=s=>s.world?.bambooFerns??[];
-function bambooFernGrowth(s,getFootprints){
+function bambooFernGrowth(s,getFootprints,weather=fernWeather(s),onWilt){
  if(!areaOpen(s,'lower'))return;
  const records=bambooFerns(s);
+ const winter=seasonAt(s).i===3;
  let footprints;
  for(const fern of records){
   if(fern.stored||fern.dormant||fern.regrowAt!==undefined)continue;
-  const age=fernAge(fern)+1;
-  if(age<fernDryAge(fern)+FERN_DAY)fern.growthAge=age;
-  else {
-   footprints??=getFootprints?.()??[];
-   Object.assign(fern,fernSporeLanding(s,fern,records,footprints));
+  if(winter){
+   if(fernStage(fern)===3)onWilt?.(s,fern);
+   fern.winterRest=true;continue;
+  }
+  if(fern.winterRest){
    fernResprout(fern);
+   fern.rest=1+fernSlot(fern.id)*137%480;
+  }
+  if(fern.rest){
+   fern.rest-=weather.wet?2:1;
+   if(fern.rest<=0)delete fern.rest;
+   continue;
+  }
+  const current=fernAge(fern);
+  const age=current+1+Number(current<FERN_MATURE?weather.wet:weather.hot);
+  if(age<fernDryAge(fern)+fernDrySpan(fern))fern.growthAge=age;
+  else {
+   onWilt?.(s,fern);
+   // Only wild, untouched crowns disperse spores to a neighbouring site.
+   if(!fern.planted){
+    footprints??=getFootprints?.()??[];
+    Object.assign(fern,fernSporeLanding(s,fern,records,footprints));
+   }
+   fernResprout(fern);
+   fern.rest=FERN_DAY;
   }
  }
 }
@@ -543,6 +583,8 @@ function bambooFernPlan(s,positions){
   if(fern.stored)throw Error('보관함에서 고사리를 먼저 꺼내 주세요.');
   if(fern.dormant)throw Error('새순이 돋은 뒤 고사리를 옮길 수 있어요.');
   checkBambooFern(s,fern,id,records);
+  const old=bambooFerns(s).find(r=>r.id===id);
+  if(!old||old.x!==fern.x||old.y!==fern.y)fern.planted=true;
  }
  return records;
 }
@@ -563,7 +605,9 @@ function validateBambooFerns(s){
  if(!Array.isArray(records)||records.length>BAMBOO_FERN_IDS.length||
   new Set(records.map(p=>p?.id)).size!==records.length||records.some(p=>
    !p||!bambooFernId(p.id)||!bambooFernSite(owned,p)||typeof p.flip!=='boolean'||
-   p.growthAge!==undefined&&(!Number.isSafeInteger(p.growthAge)||p.growthAge<0||p.growthAge>=fernDryAge(p)+FERN_DAY)||
+   p.growthAge!==undefined&&(!Number.isSafeInteger(p.growthAge)||p.growthAge<0||p.growthAge>=fernDryAge(p)+fernDrySpan(p))||
+   p.planted!==undefined&&typeof p.planted!=='boolean'||p.winterRest!==undefined&&p.winterRest!==true||
+   p.rest!==undefined&&(!Number.isSafeInteger(p.rest)||p.rest<=0||p.rest>FERN_DAY||p.growthAge!==0)||
    (p.grazed===undefined)!==(p.grazedAt===undefined)||
    p.grazed!==undefined&&(!Number.isFinite(p.grazed)||p.grazed<0||p.grazed>FERN_GRAZE_MAX+1e-9||
     !Number.isSafeInteger(p.grazedAt)||p.grazedAt<0||p.grazedAt>s.worldTick)||
@@ -595,24 +639,37 @@ const BAMBOO_FERN_PLANTING=[
  [0.81222,-1.09654,false,FERN_MATURE],
  [2.21208,-1.23362,true,0]
 ];
+function nativeFernPlots(){
+ return BAMBOO_FERN_PLANTING.map(([x,y,flip,growthAge],i)=>{
+  const t=Math.max(0,Math.min(1,(y-NORTH_PATH.y0)/oldConnectorDepth));
+  const edgeX=i===2?-.028:i===3?.025:0;
+  return {id:BAMBOO_FERN_IDS[44+i],x:x+edgeX,y:y+BAMBOO_ADVANCE*(1-t*t*(3-2*t)),flip,growthAge};
+ });
+}
+// Old saves lack an explicit transplant marker. Preserve purchased plots
+// and any root already away from its seed position on the first load.
+function restoreFernPlots(s){
+ if(!bambooFerns(s).length||s.world.fernClimate)return;
+ const plots=nativeFernPlots();
+ for(const fern of bambooFerns(s)){
+  const origin=plots[fernSlot(fern.id)-45];
+  if(fern.planted===undefined)fern.planted=!origin||origin.x!==fern.x||origin.y!==fern.y;
+ }
+}
 function seedBambooFerns(s){
  const owned=withOwnedAreas(s);
  if(!areaOpen(owned,'lower')||s.world.bambooFernsSeeded)return;
  s.world.bambooFernsSeeded=true;
  if(bambooFerns(s).length)return;
- const records=BAMBOO_FERN_PLANTING.map(([x,y,flip,growthAge],i)=>{
-  const t=Math.max(0,Math.min(1,(y-NORTH_PATH.y0)/oldConnectorDepth));
-  const edgeX=i===2?-.028:i===3?.025:0;
-  return {id:BAMBOO_FERN_IDS[44+i],x:x+edgeX,y:y+BAMBOO_ADVANCE*(1-t*t*(3-2*t)),flip,growthAge};
- });
+ const records=nativeFernPlots().map(p=>({...p,planted:false}));
  for(const record of records)checkBambooFern(owned,record,record.id,records);
  s.world.bambooFerns=records;
 }
 const BambooFerns=Object.freeze({ids:BAMBOO_FERN_IDS,slot:fernSlot,is:bambooFernId,name:bambooFernName,all:bambooFerns,
- seed:seedBambooFerns,drafts:bambooFernDrafts,plan:bambooFernPlan,check:checkBambooFern,candidates:bambooFernCandidates,
- stage:fernStage,stageNames:FERN_STAGE_NAMES,grow:bambooFernGrowth,dryAge:fernDryAge,dryProgress:fernDryProgress,
+ seed:seedBambooFerns,restorePlots:restoreFernPlots,drafts:bambooFernDrafts,plan:bambooFernPlan,check:checkBambooFern,candidates:bambooFernCandidates,
+ life:fernLife,weather:fernWeather,stage:fernStage,stageNames:FERN_STAGE_NAMES,grow:bambooFernGrowth,dryAge:fernDryAge,dryProgress:fernDryProgress,
  graze:fernGraze,takeLeaves:takeFernLeaves,resprout:fernResprout,grazeMax:FERN_GRAZE_MAX,forageDelay:FERN_FORAGE_DELAY,
- youngAge:FERN_YOUNG,matureAge:FERN_MATURE,dryDuration:FERN_DAY});
+ youngAge:FERN_YOUNG,matureAge:FERN_MATURE,dryDuration:FERN_DAY,drySpan:fernDrySpan});
 function rememberObservation(rows,id,tick,point,context){
  const current={tick,point:{x:point.x,y:point.y},...context};
  const previous=rows[id];
@@ -703,7 +760,7 @@ const originalReedSpot=r=>sameReedSpot(r,reedArt(r.id));
 function initShoreReeds(s){
  if(!lakeOpen(s)||s.world.reeds!==undefined&&!Array.isArray(s.world.reeds)||s.world.storedReeds!==undefined&&!Array.isArray(s.world.storedReeds))return;
  const placements=s.world.reeds??=[];
- for(const [id,{x,y}] of Object.entries(SHORE_REEDS))if(![...placements,...storedReeds(s)].some(r=>r?.id===id))placements.push({id,x,y,age:REED_MATURE});
+ for(const [id,{x,y}] of Object.entries(SHORE_REEDS))if(!s.world.wildPlants?.cleared?.[id]&&![...placements,...storedReeds(s)].some(r=>r?.id===id))placements.push({id,x,y,age:REED_MATURE});
 }
 function lakeReedSpot(s,p){
  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||regionAt(s,p)!=='lakeshore')return false;

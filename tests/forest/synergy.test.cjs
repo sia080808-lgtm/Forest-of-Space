@@ -26,7 +26,7 @@ test('a rain basin under a leaf canopy or beside a laid broad leaf collects one 
  D.state(s,'lower').items.push({id:D.BASIN+'-1',x:at.x,y:at.y,flip:false});
  const basin=D.basin(s,D.BASIN+'-1');
  a.equal(S.basinRain(s,basin),1);a.equal(S.list(s).some(r=>r.kind==='leaf-drip'),false);
- const leaf=F.buyNatural(s,'broad-leaf',{x:at.x+.05,y:at.y});
+ const leaf=F.FieldCraft.add(s,'broad-leaf',{x:at.x+.05,y:at.y});
  a.equal(S.basinRain(s,basin),1+S.STEP);
  D.state(s,'lower').items.push({id:'bamboo-decor-leaf-canopy-1',x:at.x-.1,y:at.y,flip:false});
  a.equal(S.basinRain(s,basin),1+S.STEP);

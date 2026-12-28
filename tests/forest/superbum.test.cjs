@@ -129,3 +129,12 @@ test('1.3.187 a tired 슈퍼범 with torn leaves mends them while it rests where
  {const g=game();Object.assign(g.p,{energy:30,damage:9,B:50,nutrition:50,restSelf:true});const lo=require(web+'/vitals.js').band(g.p).lo;
   g.s.weather.wind=10;g.p.nextObjectChoice=g.s.worldTick+10;g.p.nutrition=lo-1;const before=g.p.damage;F.step(g.s);a.ok(g.p.damage>=before-1e-9);}
 });
+
+test('crevice protection is limited to a tired wet Superbum resting for safety',()=>{
+ for(const [species,wetRecovery,energy,rate] of [['superbum',true,38,3],['superbum',false,38,1],['superbum',true,55,1],['ridley',true,38,1]]){
+  const s=F.create(0,7),p=s.individuals[0],point={x:.278,y:.492};
+  Object.assign(p,{...point,species,wetRecovery,energy,objectArrived:true,
+   objectTask:{...point,object:'crevice',kind:'rest',reason:'safety',arrived:true},motion:{kind:'rest'}});
+  a.ok(F.Objects.receive(s,p,[]));near(60*(p.energy-energy),rate);
+ }
+});

@@ -174,7 +174,7 @@ const pestRoom=(s,kind,area)=>{const k=area===undefined?pestKinds(s):pestKindsAt
 function sites(s){return [...Obj().patchesOf(s,'litter'),...dep('litter').piles(s)];}
 const site=(s,id)=>sites(s).find(z=>z.id===id)||null;
 const siteM=z=>z.cap?100*z.S/z.cap:0;
-function gnatFit(s,z){const T=s.climate.T;return siteM(z)>=GNAT.FIT_M&&(z.O||0)+(z.U||0)>=GNAT.ORGANIC&&T>=GNAT.T_MIN&&T<=GNAT.T_MAX&&s.weather.kind!=='snow';}
+function gnatFit(s,z){if(z.fernHumus&&z.O<=1e-8)return false;const T=s.climate.T;return siteM(z)>=GNAT.FIT_M&&(z.O||0)+(z.U||0)>=GNAT.ORGANIC&&T>=GNAT.T_MIN&&T<=GNAT.T_MAX&&s.weather.kind!=='snow';}
 // SRS M 35~65: the litter soil saturates at 100 easily (like the moss fix in 0.6.22), so 'moist but drained' = M>=35, W<10
 function soilFit(s,z){const M=siteM(z);return M>=SOIL.M_MIN&&z.W<SOIL.W_MAX;}
 const gnatAt=(s,id)=>groups(s).find(g=>g.kind==='gnat'&&g.site===id)||null;
@@ -290,7 +290,7 @@ function antTarget(s,g,leaf,obstacles){
  const opts=[],sourceCount=L.leaves(s).filter(l=>l.sector===leaf.sector).length;
  for(const i of L.adjacent(leaf.sector)){
   if(!L.open(s,i)||L.sectorRaw(s,i)+1>L.SECTOR)continue;
-  const pile=L.piles(s).find(z=>z.sector===i),loose=L.leaves(s).filter(l=>l.sector===i);
+  const pile=L.leafPile(s,i),loose=L.leaves(s).filter(l=>l.sector===i);
   const expanded=outer||L.extended(i);
   if(expanded&&!outer&&!dryRoute(s,nest,leaf,obstacles))continue;
   const q=pile||(loose.length>=(expanded?sourceCount:2)?loose[0]:null);
@@ -305,7 +305,7 @@ function firstStockpile(s,g,leaves,obstacles){
  for(const l of leaves){
   if(!dryRoute(s,g.nest,l,obstacles))continue;
   for(const i of L.adjacent(l.sector)){
-   if(!L.open(s,i)||L.sectorRaw(s,i)+1>L.SECTOR||L.piles(s).some(p=>p.sector===i))continue;
+   if(!L.open(s,i)||L.sectorRaw(s,i)+1>L.SECTOR||L.leafPile(s,i))continue;
    const q=L.spot(s,i,4);
    if(!q||Math.hypot(q.x-g.nest.x,q.y-g.nest.y)>ANT.RANGE||!dryRoute(s,l,q,obstacles))continue;
    g.stockpile={...q,sector:i};
@@ -331,7 +331,7 @@ function antStep(s,g){const L=dep('litter'),st=state(s);
    W.inWater(s,g.stockpile)||Math.hypot(g.stockpile.x-g.nest.x,g.stockpile.y-g.nest.y)>ANT.RANGE))delete g.stockpile;
  const distance=p=>Math.hypot(p.x-g.nest.x,p.y-g.nest.y);
  const sources=L.leaves(s).filter(l=>distance(l)<ANT.RANGE&&l.sector!==g.stockpile?.sector&&
-  !L.piles(s).some(p=>p.sector===l.sector)).sort((a,b)=>distance(a)-distance(b)||a.id-b.id);
+  !L.leafPile(s,l.sector)).sort((a,b)=>distance(a)-distance(b)||a.id-b.id);
  let pick=null;
  for(const l of sources){const t=antTarget(s,g,l,obstacles);if(t){pick={l,t};break;}}
  if(!pick&&outer&&!g.stockpile)pick=firstStockpile(s,g,sources,obstacles);
