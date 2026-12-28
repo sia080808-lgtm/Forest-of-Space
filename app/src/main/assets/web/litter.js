@@ -244,26 +244,124 @@ function driftGroups(s){
  if(north)groups.push([northDrifts,9],[groveEdge,2]);
  return {groups,line};
 }
+// Use the same pockets on load and when a new leaf falls. Offsets depend on
+// the garden, not the clock. Planted trees and relocated props participate.
+function pocketZone(s,q,line){
+ switch(World.regionAt(s,q)){
+  case 'forest':return mossDrifts;
+  case 'lakeshore':return shoreDrifts;
+  case 'north':return northDrifts;
+  case 'lower':return groveEdge;
+  case 'south':return line&&q.y>bankY(line,q.x)?farDrifts:southDrifts;
+ }
+}
+function pockets(s,sites,line){
+ const cover=[],wild=[],gap=[];
+ let seed=(s.createdAt^0x6f31a7)>>>0;
+ const noise=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)-.5;
+ function add(list,x,y,spread=.046){
+  const q={x:x+noise()*spread,y:y+noise()*spread*.66};
+  if(pocketZone(s,q,line)===sites)list.push(q);
+ }
+ function around(p,offsets){
+  for(const [x,y] of offsets)add(cover,p.x+x,p.y+y);
+ }
+ if(sites!==groveEdge){
+  for(const t of dep('trees').active(s)){
+   if(pocketZone(s,t,line)!==sites)continue;
+   const d=(t.x<.22||t.x<2.7&&noise()>0)?1:-1;
+   around(t,[[d*.128,.033],[d*.224,-.036],[-d*.137,.067]]);
+  }
+  for(const f of s.shelters?.facilities||[]){
+   const d=f.flip?-1:1;
+   around(f,[[-d*(.23+.04*(f.level-1)),.012],[-d*.13,.074]]);
+  }
+  for(const p of Obj().springs(s))around(p,[[-.188,-.051],[-.103,.105]]);
+  for(const [type,offsets] of [
+   ['rock',[[.143,.04],[.239,-.028]]],
+   ['crevice',[[-.097,-.083],[-.171,.023]]],
+   ['shade',[[.133,.012],[-.152,.06]]],
+   ['moss',[[-.133,.034],[.116,.057]]]
+  ])for(const p of Obj().patchesOf(s,type))around(p,offsets);
+ }
+ if(sites===mossDrifts){
+  for(const [x,y] of [[.319,1.093],[1.052,.172],[.944,.934],[-.107,.93],[1.112,.65],[.41,1.088]])add(wild,x,y,.098);
+  add(gap,.627,.071,.09);add(gap,.55,.934,.13);
+ }else{
+  if(sites===shoreDrifts){
+   const {cx,cy,ru,rv}=World.LAKE;
+   for(const angle of [3.72,2.29,.52,5.52,2.99,1.38,4.45,.17,2.58,5.31,1.15,3.48]){
+    const r=1.14+noise()*.105;
+    add(cover,cx+Math.cos(angle)*ru*r,cy+Math.sin(angle)*rv*r);
+   }
+  }
+  sites.forEach(([x,y],i)=>{
+   const q=driftPoint(s,sites,x,y,line);
+   add(i%5===3?gap:wild,q.x,q.y,.136);
+  });
+ }
+ return [cover,wild,gap];
+}
+// Reposition existing groups inside their own habitat and bank. Retain
+// every record and use only sectors freed by this group or previously empty.
+function settle(s,zones,line,occupied,held){
+ for(const z of zones){
+  const sites=z.sites,items=z.items;
+  if(!items.length||sites===groveEdge)continue;
+  const lists=pockets(s,sites,line),used=new Set(),near=[];
+  const safe=q=>pocketZone(s,q,line)===sites&&clearDrift(s,q,sites,line)&&!blocked(s,q,0);
+  const target=Math.round(items.length*.7);
+  
+  // First fill sites in their own bookkeeping cells, then open cells.
+  const remaining=new Set(items);
+  function place(q,group){
+   const sector=sectorOf(q,s),old=group.items[0].sector;
+   if(used.has(sector)||held.has(sector)||sector!==old&&occupied.has(sector)||!open(s,sector))return false;
+   // Keep distant pairs from extending a conspicuous row or column.
+   if(near.filter(p=>Math.abs(p.x-q.x)<.078).length>=2||
+      near.filter(p=>Math.abs(p.y-q.y)<.043).length>=2)return false;
+   if(near.some(p=>Math.hypot(p.x-q.x,1.6*(p.y-q.y))<.128)||!safe(q))return false;
+   if(stillBusy.some(p=>Math.hypot(p.x-q.x,1.6*(p.y-q.y))<.11))return false;
+   occupied.delete(old);occupied.add(sector);used.add(sector);near.push(q);
+   group.items.forEach((p,k)=>{
+    const t={x:q.x+.043*Math.cos(k*2.4),y:q.y+.029*Math.sin(k*2.4)};
+    const at=k&&sectorOf(t,s)===sector&&safe(t)?t:q;
+    p.x=at.x;p.y=at.y;p.sector=sector;delete p.drift;
+   });
+   remaining.delete(group);return true;
+  }
+  const stillBusy=piles(s).filter(p=>held.has(p.sector)||p.kind);
+  function fill(list,limit){
+   let n=0;
+   for(const q of list){
+    if(!remaining.size||n>=limit)break;
+    const sector=sectorOf(q,s);
+    const group=occupied.has(sector)?items.find(a=>remaining.has(a)&&a.items[0].sector===sector):remaining.values().next().value;
+    if(group&&place(q,group))n++;
+   }
+   return n;
+  }
+  const anchored=fill(lists[0],target);
+  fill(lists[1],Math.ceil(items.length*.2)+target-anchored);
+  fill(lists[2],1);
+  fill(lists.flat(),remaining.size);
+ }
+}
 // 1.3.257: move existing records, never replay land() or consume the world's RNG.
 // An occupied sector stays together so a return trip, loose-leaf limit or
 // compost ledger cannot be invalidated by the move.
 function redistributeOnce(s){
  const st=state(s);
- if(!st||st.driftsPlaced)return;
+ if(!st||st.pocketsPlaced&&st.driftsPlaced)return;
+ const distribute=!st.driftsPlaced;
+ st.pocketsPlaced=true;
  st.driftsPlaced=true;
  const {groups,line}=driftGroups(s);
- if(groups.length===1)return;
+ if(!s.started&&groups.length===1)return;
  const zones=groups.map(([sites,weight])=>({sites,weight,stock:0,items:[],spots:[]}));
- function zone(q){
-  switch(World.regionAt(s,q)){
-   case 'forest':return mossDrifts;
-   case 'lakeshore':return shoreDrifts;
-   case 'north':return northDrifts;
-   case 'lower':return groveEdge;
-   case 'south':return line&&q.y>bankY(line,q.x)?farDrifts:southDrifts;
-  }
- }
+ const zone=q=>pocketZone(s,q,line);
  const occupied=new Set(),held=new Set(),busy=new Set(),cells=new Map();
+ busy.add(s.world?.squirrelVisit?.pile);
  for(const g of s.objects.creatures?.groups||[]){
   held.add(g.stockpile?.sector);held.add(g.carry?.fromSector);held.add(g.carry?.to?.sector);
   busy.add(g.pile);
@@ -290,6 +388,7 @@ function redistributeOnce(s){
  }
  const total=zones.reduce((n,z)=>n+z.stock,0),weights=zones.reduce((n,z)=>n+z.weight,0);
  if(!total)return;
+ if(!distribute||groups.length===1)return settle(s,zones,line,occupied,held);
  for(const z of zones){
   z.need=total*z.weight/weights-z.stock;
   z.donor=z.need<0;
@@ -319,7 +418,7 @@ function redistributeOnce(s){
    }
    if(!dest)continue;
    const spot=dest.spots.shift();
-   occupied.add(spot.sector);
+   occupied.delete(items[0].sector);occupied.add(spot.sector);
    items.forEach((q,k)=>{
     const offset={x:spot.x+.026*Math.cos(k*2.4),y:spot.y+.017*Math.sin(k*2.4)};
     const spread=k&&sectorOf(offset,s)===spot.sector&&zone(offset)===dest.sites&&clearDrift(s,offset,dest.sites,line)&&!blocked(s,offset,0);
@@ -329,19 +428,42 @@ function redistributeOnce(s){
    src.stock-=amount;src.need+=amount;dest.need-=amount;
   }
  }
+ for(const z of zones)z.items=[];
+ for(const [i,items] of cells){
+  if(held.has(i))continue;
+  const z=zones.find(z=>z.sites===zone(items[0]));
+  if(z&&items.every(p=>zone(p)===z.sites))z.items.push({items});
+ }
+ settle(s,zones,line,occupied,held);
 }
 
 function driftFall(s){
  const {groups,line}=driftGroups(s);
- if(groups.length===1)return null;
+
  // Start with a weighted region, then try its neighbouring sites before
  // overflowing elsewhere. A closed, flooded or full patch costs no leaves.
  let roll=rnd(s)*groups.reduce((v,g)=>v+g[1],0),first=0;
  while(first<groups.length-1&&(roll-=groups[first][1])>=0)first++;
  for(let n=0;n<groups.length;n++){
-  const sites=groups[(first+n)%groups.length][0],start=Math.floor(rnd(s)*sites.length);
+  const sites=groups[(first+n)%groups.length][0];
+  const bins=pockets(s,sites,line),roll=rnd(s),top=roll<.7?0:roll<.9?1:2;
+  const list=bins[top].length?bins[top]:bins[1],start=Math.floor(rnd(s)*list.length);
+  for(let j=0;j<list.length;j++){
+   const center=list[(start+j)%list.length],i=sectorOf(center,s);
+   if(!open(s,i)||sectorRaw(s,i)+1>SECTOR+eps)continue;
+   const p=piles(s).find(p=>p.sector===i);
+   if(p){
+    if(p.kind===undefined&&pocketZone(s,p,line)===sites&&clearDrift(s,p,sites,line))return p;
+    continue;
+   }
+   const loose=leaves(s).find(p=>p.sector===i);
+   if(loose&&(loose.kind||pocketZone(s,loose,line)!==sites||!clearDrift(s,loose,sites,line)))continue;
+   const q={x:center.x+(rnd(s)-.5)*.085,y:center.y+(rnd(s)-.5)*.052};
+   if(sectorOf(q,s)===i&&pocketZone(s,q,line)===sites&&clearDrift(s,q,sites,line)&&!blocked(s,q))return q;
+  }
+  const fallback=Math.floor(rnd(s)*sites.length);
   for(let j=0;j<sites.length;j++){
-   const index=(start+j)%sites.length,[x,y]=sites[index];
+   const index=(fallback+j)%sites.length,[x,y]=sites[index];
    const center=sites===mossDrifts?mossPoint(s,index):driftPoint(s,sites,x,y,line);
    const i=sectorOf(center,s);
    if(!open(s,i)||sectorRaw(s,i)+1>SECTOR+eps)continue;
@@ -701,7 +823,7 @@ function regrid(s){const st=state(s);
 function init(s){
  const o=s.objects;if(o.litter){if(o.litter.grid!==GRID)regrid(s);return s;}
  s.rng.litter??=((s.rng.weather^0x6c8e9cf5)>>>0)||1;
- o.litter={version:1,grid:GRID,driftsPlaced:true,nextLeaf:1,nextPile:1,leaves:[],piles:[],fallen:0,missed:0,moves:0,migration:null};
+ o.litter={version:1,grid:GRID,driftsPlaced:true,pocketsPlaced:true,nextLeaf:1,nextPile:1,leaves:[],piles:[],fallen:0,missed:0,moves:0,migration:null};
  const z=s.patches.find(p=>p.id==='litter');
  if(z&&z.O>eps){
   // An old save's raw leaves become real piles (max 5 x 12) in the sectors nearest the old litter spot. The rest
