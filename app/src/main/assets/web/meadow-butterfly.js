@@ -70,6 +70,8 @@ function frame(memo,s,start,site,time,canReact,position,brood,host){
  const key=start===null?null:[s.deviceId,s.createdAt,s.layoutRevision,start].join(':');
  if(memo.key!==key||time<memo.last){
   memo.key=key;memo.takeoff=null;
+  // 앉는 방향은 방문마다 다르다. 날아오르면 가는 쪽을 보고, 돌아와 앉은 방향을 그대로 둔다.
+  memo.face=start!==null&&Math.floor(start)%2?-1:1;
  }
  memo.last=time;
  if(key===null||!site)return null;
@@ -93,12 +95,13 @@ function frame(memo,s,start,site,time,canReact,position,brood,host){
  }
  const lift=memo.takeoff,age=lift?time-lift.at:Infinity;
  if(still||age>=FLIGHT)return {...site,depth:site.rootY,fold:still ? .48 : .38+.14*ease((Math.cos(time*2.8)+1)/2),
-  tilt:-.37,opacity,air:0};
+  tilt:-.37,opacity,air:0,face:memo.face};
  const u=age/FLIGHT,arc=Math.sin(u*Math.PI);
  const x=site.x+lift.side*.071*arc;
  const depth=site.rootY-.024*Math.sin(2*Math.PI*u)*arc;
  const y=site.y+(depth-site.rootY)-.037*arc**.82;
- return {x,y,depth,opacity,air:arc,tilt:-.37+lift.side*.62*arc*Math.cos(Math.PI*u),
+ const face=memo.face=u<.5?-lift.side:lift.side;
+ return {x,y,depth,opacity,air:arc,face,tilt:-.37+face*lift.side*.62*arc*Math.cos(Math.PI*u),
   fold:.48+.52*(.5+.5*Math.cos(age*2*Math.PI*7.5)),watch:lift.id,age};
 }
 
@@ -165,7 +168,8 @@ function paint(c,pose,w,h,art){
   c.fillStyle=`rgba(110,86,48,${.09*pose.air})`;
   c.beginPath();c.ellipse(pose.x*w,pose.depth*h,6,2,0,0,2*Math.PI);c.fill();
  }
- c.translate(pose.x*w,pose.y*h);c.rotate(pose.tilt);
+ // 원화는 머리가 왼쪽이다. face -1이면 오른쪽을 본다(기울기도 함께 뒤집힌다).
+ c.translate(pose.x*w,pose.y*h);if(pose.face===-1)c.scale(-1,1);c.rotate(pose.tilt);
  const frame=Math.max(0,Math.min(5,Math.round((1-pose.fold)*6)));
  const side=art.height;
  // Keep the thorax on the seed head while the wings close.
