@@ -3004,7 +3004,12 @@ class ForestScene {
   const bw=Math.min(W+pad,Math.ceil(Math.max(...pts.map(q=>q[0]))))-bx,bh=Math.min(H+pad,Math.ceil(Math.max(...pts.map(q=>q[1]))))-by;
   if(bx>=W||by>=H||bx+bw<=0||by+bh<=0)return;
   // Extra sunlight detail is limited to a small, already isolated rig.
-  const limit=rim?.fire?(this.regionalLite?384:640):(this.regionalLite?224:384);
+  const moon=rim&&!rim.fire&&rim.night>0&&!rim.direct;
+  if(moon){
+   rim=globalThis.ForestSeasonalLight.moonRim(this,rim,bw,bh);
+   if(!rim)return fn(c);
+  }
+  const limit=rim?.fire?(this.regionalLite?384:640):(this.regionalLite&&!moon?224:384);
   if(rim&&(bw>limit||bh>limit||bw<28||bh<28))return fn(c);
   const buf=this.dimBuf??=document.createElement('canvas');if(buf.width<bw||buf.height<bh){buf.width=Math.max(buf.width,bw);buf.height=Math.max(buf.height,bh);}const o=buf.getContext('2d');o.setTransform(1,0,0,1,0,0);o.globalCompositeOperation='source-over';o.globalAlpha=1;o.clearRect(0,0,bw,bh);
   o.setTransform(T.a,T.b,T.c,T.d,T.e-bx,T.f-by);
@@ -3342,7 +3347,7 @@ class ForestScene {
    clearingPose(p.skill.phase,s.worldTick+Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)))-p.skill.at,Math.sign(p.skill.cx-p.x),Forest.World.creekClue(s)?.sweeps??0,size,this.w/390):null;
   if(!held&&!swimming&&!ride&&!glance?.air){
    const footX=brookPose?x+brookPose.dx*brookPose.side*size/1254:x;
-   globalThis.ForestSeasonalLight?.foot(c,Forest.Environment.solar(s),footX,y,size);
+   globalThis.ForestSeasonalLight?.foot(c,Forest.Environment.solar(s),footX,y,size,this);
    ForestSurfaces.wash(c,footX,y,9*growth,2*growth,'68,61,42',.20,1);
   }
   const mend=this.mending?.actors.get(p.id),recipient=this.mending?.targets.get(p.id);
@@ -5133,21 +5138,21 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const leaves=art&&Number.isFinite(cal?.into)?art.style(cal,'shade'):
    cal?T.leafiness(cal.id)*cal.blend+T.leafiness(cal.prev)*(1-cal.blend):.8;
   const solar=Forest.Environment.solar(s),L=globalThis.ForestSeasonalLight;
-  const light=L&&cal?L.profile(s,cal,this.phase||0):null;
-  const contrast=.15+.85*solar.direct;
+  const light=L&&cal?L.treeProfile(s,cal,this.phase||0):null;
+  const contrast=.15+.85*(light?.lunar?light.sun*2:solar.direct);
   const castX=solar.cast*.10*solar.direct;
   for(const t of trees){
    const type=T.kind(t.id),trunk=T.trunk(t),x=t.x*w,y=t.y*h;
    const maturity=T.coverScale(t),stage=T.stage(t),facing=T.direction(t);
    const shape=T.visual(t),width=shape.width*w,height=shape.height*h;
    const root=L?.treeFoot?.(type,x,y,width,height,shape.anchor,facing,stage,cal);
-   const sxRange=shape.width+Math.abs(solar.cast)*height/w;
+   const sxRange=shape.width+Math.abs(light?.cast??solar.cast)*height/w;
    const rootAtlas=stage===2?this.assets[type+'Seasons']:this.assets.treeGrowth;
    if(light&&rootAtlas){
     if(overlapsView(view,t.x-sxRange,t.y-.06,t.x+sxRange,t.y+.46*shape.height)){
      // All ages cast from the same root as the seasonal artwork.
      L.project(this,c,light,cal,type,x,y,width,height,shape.anchor,facing,s,
-      solar.direct*(.20+.29*leaves)*maturity,root,shape,
+      light.sun*(.20+.29*leaves)*maturity,root,shape,
       shape.sweep?cell=>cherryCrown(this,t.id,this.assets.cherrySeasons,'main',cell):null,T.number(t.id));
     }
    }else{
@@ -8047,6 +8052,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   this.mending=this.mendingFrame(s,fraction);
   const base=c.getTransform();
   const a=this.camera.world(0,0),b=this.camera.world(this.vw,this.vh),view={x0:a.x,y0:a.y,x1:b.x,y1:b.y};
+  globalThis.ForestSeasonalLight?.cloudFrame?.(this,s,fraction,view);
   const enter=(clipHeight=true)=>{
    c.save();c.translate(this.camera.tx,this.camera.ty);c.scale(this.camera.scale,this.camera.scale);
    const y0=clipHeight||clipVertical?wb.y0:view.y0,y1=clipHeight||clipVertical?wb.y1:view.y1;
@@ -9001,6 +9007,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   // The rest of the shade still sits above nearby visitors and their umbrellas.
   for(const pass of this.hoodPasses)this.paintHood(c,pass);
   vegetationBefore(Infinity);
+  globalThis.ForestSeasonalLight?.cloudShadow?.(this,c,w,h,view);
   this.fieldUI?.hints(c,w,h);
   drips?.air(c,dripFrame.air.filter(drop=>!paintedDrops.has(drop.shade)));
   if(touched)drips.air(c,touched.air.filter(drop=>!paintedDrops.has(drop.shade)));
