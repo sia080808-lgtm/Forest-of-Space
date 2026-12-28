@@ -231,7 +231,7 @@ function visitPose(wing,w,h){
  const y=mix(base.y,(tip.y-3.4)/h,u)-air*(.033+.007*Math.sin(t*6));
  return {...base,x,y,air,depth:mix(base.depth,tip.y/h+.04,u),
   fold:mix(base.fold,.41+.13*Math.cos(t*4.1),u)+air*.32*Math.sin(t*32),
-  tilt:mix(base.tilt,side*.19,u)+side*air*(returning?.6:-.5)};
+  tilt:mix(base.tilt,(base.face??1)*side*.19,u)+(base.face??1)*side*air*(returning?.6:-.5)};
 }
 function paintVisit(scene,art){
  if(scene.pathWing)art.paint(scene.ctx,visitPose(scene.pathWing,scene.w,scene.h),scene.w,scene.h,scene.assets.meadowButterfly);

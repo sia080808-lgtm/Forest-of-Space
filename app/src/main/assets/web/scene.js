@@ -5430,8 +5430,10 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(!visit||!globalThis.ForestMeadowButterfly)continue;
    const still=s.settings.reducedMotion,t=visit.age+(still?0:fraction);
    const offset=still?0:Math.max(0,1-t/4,(t-14)/4);
-   const x=q.x+offset*.08*(t<4?-1:1),y=q.y-.55*height/h-offset*(.04+.012*Math.sin(t*4));
-   const base={x,y,depth:q.y,opacity:q.strength*Math.min(1,t,18-t),air:offset,
+   // 꽃마다 날아오는 쪽이 다르고, 나비는 가는 쪽을 본다(원화는 머리가 왼쪽).
+   const heading=q.seed%2?1:-1;
+   const x=q.x+offset*.08*(t<4?-heading:heading),y=q.y-.55*height/h-offset*(.04+.012*Math.sin(t*4));
+   const base={face:-heading,x,y,depth:q.y,opacity:q.strength*Math.min(1,t,18-t),air:offset,
     fold:still?.58:.55+.16*Math.cos(t*3)+offset*.28*Math.sin(t*36),tilt:-.38+offset*.3};
    // 1.3.235 (사용자: "쉼터 뒷 레이어로 날아가더라고 … 나비가 사실 맨 앞으로 나와야"): 꽃은 바닥 층이라 여기서 바로 그리면
    // 나비가 쉼터·풀·친구 뒤에 깔렸다. 자리만 적어 두고 친구들을 다 그린 뒤 맨 위에 그린다.
