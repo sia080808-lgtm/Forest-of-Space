@@ -261,6 +261,75 @@ test('a passing friend shades the wet threshold, the lamp stays lit and weather 
  assert(!frame('rain',8).pixels.equals(frame('rain',10).pixels));
 });
 
+test('the hut oval stays inside, behind guests, through a quality switch and foot traffic',()=>{
+ const sc=scene(),s=garden(1,'night'),guests=seatedGuests(s,3);
+ const f=s.shelters.facilities[0],c=E.canvas(360,576).getContext('2d');
+ Object.assign(s.weather,{kind:'cloud',wind:75,transition:0});
+ sc.state=()=>s;
+ const walker={id:'passing',active:true,x:.02,y:.04};
+ guests.push(walker);
+ const before=JSON.stringify(s);
+ function frame(t,lite,x=8,y=20){
+  sc.phase=t;sc.regionalLite=lite;
+  sc.display={passing:{x:x/360,y:y/576}};
+  L.ground(sc,c,360,576,s,F.Environment.calendar(s),view,[]);
+  c.fillStyle='#383838';c.fillRect(0,0,360,576);
+  L.porch(sc,c,'shelter',[70,200,220,160],f);
+  // A painted sample standing in for a guest must not get an amber overlay.
+  c.fillStyle='#383838';c.fillRect(186,319,3,3);
+  L.over(sc,c);
+  const red=(x,y)=>c.getImageData(x,y,1,1).data[0];
+  return {lamp:red(196,266),pool:red(196,306),guest:red(187,320),side:red(151,346),
+   foot:red(185,349),fire:L.backlight(sc,{x:.5,y:315.2/576})?.fire};
+ }
+ sc.camera.z=1.5;
+ const base=frame(0,false);
+ assert.deepEqual(frame(0,true),base);
+ assert(base.pool>base.foot+50);
+ assert.equal(base.foot,56);
+ assert.equal(base.side,56);
+ assert.equal(base.guest,56);
+ const pass=frame(0,true,185,344);
+ assert.deepEqual(pass,base);
+ assert.equal(frame(0,false,196,289).lamp,base.lamp);
+ for(let t=0;t<=12;t+=.5)assert(Math.abs(frame(t,false).fire/base.fire-1)<.04);
+ assert.equal(JSON.stringify(s),before);
+});
+
+test('all lit shelters keep the oval on their seat through traffic and quality changes',()=>{
+ const s=garden(1,'night'),sc=scene(),group=seatedGuests(s,2);
+ s.settings.reducedMotion=true;
+ Object.assign(s.weather,{kind:'cloud',transition:0});
+ const c=E.canvas(360,576).getContext('2d'),cal=F.Environment.calendar(s);
+ group.push({id:'pass',active:true,x:.02,y:.02});
+ for(const [kind,u,v,sill] of [['shelter',.574,.658,.86],['rockShelter',.46,.658,.776],
+  [F.BambooGrove.EAVES,.5,.698,.888],[F.BambooGrove.ROCK_BENCH,.5,.78,.925],
+  [F.BambooDecor.ROOF,.51,.765,.892]])for(const flip of [false,true]){
+  const site={id:s.shelters.facilities[0].id,x:.5,flip};
+  const draw=(lite,passing)=>{
+   sc.regionalLite=lite;
+   sc.display={pass:passing?{x:.5,y:(200+sill*160+7)/576}:group.at(-1)};
+   L.ground(sc,c,360,576,s,cal,view,[]);
+   c.clearRect(0,0,360,576);
+   L.porch(sc,c,kind,[70,200,220,160],site);
+   const alpha=(x,y)=>c.getImageData(x,y,1,1).data[3];
+   const seat=alpha(70+220*(flip?1-u:u),200+160*v);
+   const wick=180+(flip?1:-1)*.056*220;
+   if(kind==='rockShelter'){
+    assert(alpha(wick,272)>100);
+    c.clearRect(wick-3,269,6,6);
+   }
+   L.over(sc,c);
+   if(kind==='rockShelter')assert.equal(alpha(wick,272),0);
+   return [seat,alpha(180,200+sill*160+14)];
+  };
+  const normal=draw(false,false);
+  assert(normal[0]>65,kind);
+  assert.equal(normal[1],0,kind);
+  assert.deepEqual(draw(true,true),normal,kind);
+ }
+});
+
 test('light follows only painted leaf edges and skips distant or empty shelters',()=>{
  const s=garden(1,'night'),sc=scene(),f=s.shelters.facilities[0];
  seatedGuests(s,2);s.settings.reducedMotion=true;
@@ -612,7 +681,10 @@ test('tree shadows connect to the painted roots across species, growth stages an
  const w=360,h=576;
  sc.assets.treeGrowth=await loadImage(web+"assets/forest/seasons/tree-growth-readable.webp");
  // Measure the root flares in the shipped sprite cells, independently of the renderer.
- for(const [type,rootU,rootV] of [['zelkova',.53,.95],['cherry',.445,.954],['willow',.155,.953]]){
+ const roots={zelkova:[.53,.95],cherry:[.445,.954],willow:[.155,.953]};
+ for(const type of Object.keys(F.Trees.TYPES)){
+  assert(roots[type],type+' needs a measured trunk contact for the shared shadow test');
+  const [rootU,rootV]=roots[type];
   sc.assets[type+'Seasons']=await loadImage(web+'assets/forest/seasons/'+type+'-seasons-aligned.webp');
   for(const face of [1,-1])for(const time of ['morning','noon','dusk','night']){
    const s=garden(0,time),cal=F.Environment.calendar(s),before=JSON.stringify(s);

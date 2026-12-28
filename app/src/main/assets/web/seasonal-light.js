@@ -798,12 +798,14 @@ function foot(c,light,x,y,size,sc){
 }
 // UVs refer to the painted opening, plank and ground, in the unmirrored art.
 // Use the very same destination rectangle as the sprite, including old upgrades.
+// pool = [centre u, centre v, depth, tilt] in the unmirrored floor or seat art.
+// Keep the weather and firefly anchor (floor) separate from the indoor glow.
 const porches={
- shelter:{u:.574,v:.413,seat:.72,floor:.86,reach:.33},
- rockShelter:{u:.366,v:.56,seat:.675,floor:.776,reach:.245},
- 'bamboo-leaf-eaves':{u:.683,v:.532,seat:.718,floor:.888,reach:.29,cord:.407,tips:[[340,211],[377,214],[414,221],[430,226]],artW:640,artH:471},
- 'bamboo-rock-bench':{u:.666,v:.644,seat:.798,floor:.925,reach:.245,cord:.542,tips:[[485,312],[521,294],[491,343]],artW:640,artH:402},
- 'meadow-decor-thatch-shelter':{u:.766,v:.816,seat:.779,floor:.892,reach:.31,stone:true,tips:[[273,164],[303,172],[332,155],[415,136]],artW:484,artH:311}
+ shelter:{u:.574,v:.413,seat:.72,floor:.86,reach:.33,pool:[.574,.658,.119,-.135]},
+ rockShelter:{u:.444,v:.45,seat:.675,floor:.776,reach:.245,pool:[.46,.658,.085,-.08],recessed:true},
+ 'bamboo-leaf-eaves':{u:.683,v:.532,seat:.718,floor:.888,reach:.29,pool:[.50,.698,.073,.14],cord:.407,tips:[[340,211],[377,214],[414,221],[430,226]],artW:640,artH:471},
+ 'bamboo-rock-bench':{u:.666,v:.644,seat:.798,floor:.925,reach:.245,pool:[.50,.78,.071,.12],cord:.542,tips:[[485,312],[521,294],[491,343]],artW:640,artH:402},
+ 'meadow-decor-thatch-shelter':{u:.766,v:.816,seat:.779,floor:.892,reach:.31,pool:[.51,.765,.084,-.035],stone:true,tips:[[273,164],[303,172],[332,155],[415,136]],artW:484,artH:311}
 };
 function entrance(sc,c,f){
  if(!lamps.has(sc))return;
@@ -824,44 +826,34 @@ function porch(sc,c,kind,rect,site,pivot=site.x*sc.w){
  const spread=.54+.60*Math.max(level,levels[1]);
  const fixture=m.warm*clamp(level/levels[1]);
  const k=Math.min(w/220,h/160);
- const gust=!m.far?m.wind*(.70*Math.sin(m.time*2.1+cx*.037)+.30*Math.sin(m.time*3.6+seat*.05)):0;
+ const gust=d.cord&&!m.far?m.wind*(.70*Math.sin(m.time*2.1+cx*.037)+.30*Math.sin(m.time*3.6+seat*.05)):0;
  // Rotate only the hanging fixtures, keeping their suspension point fixed.
  const swing=d.cord?gust*.14:0,drop=d.cord?(d.v-d.cord)*h+3*k:0;
  const x=cx+sign*(d.u-.5)*w-drop*Math.sin(swing);
  const y=top+h*d.v+drop*(Math.cos(swing)-1);
  const sill=cx+(x-cx)*(d.stone?.68:.34);
- let exposed=1,open=1;
- if(!m.far)for(const p of m.people){
-  if(p.mounted||!p.active)continue;
-  const pos=sc.display?.[p.id]||p,size=sc.petSize?.(p)||48;
-  const px=pos.x*sc.w,py=pos.y*sc.h;
-  const u=(px-x)/size,v=(py-y)/size-.48;
-  exposed=Math.min(exposed,clamp((u*u+v*v*.61-.042)*9));
-  if(p.shelter?.phase==='restingInside'||p.stroll?.arrivedAt!=null)continue;
-  // A passing silhouette interrupts the pool outside, never the room itself.
-  const dx=(px-sill)/(size*.68),dy=(py-floor-size*.14)/(size*.55);
-  open=Math.min(open,clamp(dx*dx+dy*dy));
- }
- const pulse=m.still?1:1+.027*Math.sin(m.time*1.57+cx*.051)+.015*Math.sin(m.time*2.35+seat*.044)+.077*gust;
+ const pulse=m.still?1:1+.012*Math.sin(m.time*.93+cx*.051)+.006*Math.sin(m.time*1.38+seat*.044);
  const power=m.warm*level*pulse,r=w*d.reach*spread;
- const spill=power*(.20+.80*open);
- m.sources.push({x,y,cx,seat,r,power,k,d,exposed,spread,level,floor,sign,sill,spill,
+ m.sources.push({x,y,cx,seat,r,power,k,d,spread,level,floor,sign,sill,
   flight:room.count?m.flight*clamp(level/.55):0});
  // Warm reflected light belongs behind the occupants, including on the floor.
- wash(c,'#fb9a40',cx+(x-cx)*.46,y+h*(d.stone?-.087:.066),r*1.14,h*.297,.65*power);
- wash(c,'#ffcf72',x,y,r*.63,h*.183,.76*power);
- wash(c,'#ffdf8f',cx+(x-cx)*.37,seat,r*.92,h*.071,.66*power,sign*(d.cord?.086:-.045));
+ const wall=y+h*(d.stone?-.087:.066);
+ wash(c,'#fb9a40',cx+(x-cx)*.46,wall,r*1.14,Math.min(h*.297,floor-wall),.65*power);
+ wash(c,'#ffcf72',x,y,r*.63,Math.min(h*.183,floor-y),.76*power);
+ // The rear wall of a rock shelter overlaps its back row of seats.
+ // Let seated sprites cover the wick without dimming the room.
+ if(d.recessed&&!m.far){
+  wash(c,'#ffda77',x,y,18*k,16*k,.53*power);
+  wash(c,'#fff6cc',x,y,3.4*k,4.2*k,1.26*power);
+ }
+ const [u,v,depth,angle]=d.pool;
+ const px=cx+sign*(u-.5)*w,py=top+v*h;
+ wash(c,'#faba63',px,py,r*1.04,h*depth*spread,.88*power,sign*angle);
  if(m.far)return;
- wash(c,'#faba63',cx+(x-cx)*.35,top+h*d.floor,r*1.18,h*.108*spread,.47*spill,sign*-.035);
- if(!sc.regionalLite){
-  // Overlap soft strokes instead of drawing a hard-edged cone on the paper.
-  wash(c,'#f6b95c',sill,(seat+floor)/2,r*.72,(floor-seat)*.99,.33*spill,sign*.12);
-  wash(c,'#ffc363',sill,floor+7*k,r*.91,21*k*spread,.39*spill,-sign*.065);
-  wash(c,'#ffda87',sill-sign*9*k,floor+18*k,r*.59,13*k*spread,.35*spill,sign*.055);
-  if(d.tips)for(const [u,v] of d.tips){
-   const tx=cx+sign*(u/d.artW-.5)*w,ty=top+v/d.artH*h;
-   wash(c,'#ffd580',tx,ty,10*k,2*k,spill*.71,-sign*.77);
-  }
+ wash(c,'#ffc363',px-sign*5*k,py+3*k,r*.74,h*Math.min(.071,depth*.60)*spread,.65*power,sign*Math.max(-.11,Math.min(.11,angle)));
+ if(d.tips&&!sc.regionalLite)for(const [u,v] of d.tips){
+  const tx=cx+sign*(u/d.artW-.5)*w,ty=top+v/d.artH*h;
+  wash(c,'#ffd580',tx,ty,10*k,2*k,power*.71,-sign*.77);
  }
  if(d.stone)wash(c,'#553826',x,y+11*k,13*k,3.4*k,fixture*.72);
  if(d.cord||d.stone){
@@ -914,7 +906,7 @@ function leafLight(sc,c,art,x,y,w,h,rootX,rootY,sway,dir){
   g.globalCompositeOperation='destination-out';
   g.drawImage(art,left,top+2,w*scale,h*scale);
   g.globalCompositeOperation='source-in';g.fillStyle=ink;g.fillRect(0,0,128,128);
-  c.save();c.globalAlpha*=clamp(.90*a.spill);c.drawImage(tile,dx-r,dy-r,2*r,2*r);c.restore();
+  c.save();c.globalAlpha*=clamp(.90*a.power);c.drawImage(tile,dx-r,dy-r,2*r,2*r);c.restore();
  }
 }
 // Only the small luminous centers and their soft bloom survive the night grade.
@@ -924,27 +916,23 @@ function over(sc,c){
  if(!m)return;
  for(const a of m.sources){
   const {x,y}=sc.camera.screen({x:a.x/sc.w,y:a.y/sc.h});
-  const z=sc.camera.scale,k=a.k*z,p=a.power,core=p*a.exposed;
+  const z=sc.camera.scale,k=a.k*z,p=a.power;
   const far=clamp((.83-k)/.6),r=Math.max(9*a.spread,a.r*z*.81);
-  wash(c,'#ff9c43',x,y,r,r*.79,(.42*p+.58*core)*(.33+.43*far));
-  wash(c,'#ffda77',x,y,Math.max(5,18*k),Math.max(4,16*k),core*(.40+.50*far));
-  const built=a.d.cord||a.d.stone;
-  // Keep overlapping washes from whitening a dim flame. At map scale,
-  // preserve the small center while leaving its surroundings subdued.
-  const focus=1-.55*(1-clamp(a.level))*(1-far);
-  wash(c,'#fff6cc',x,y,Math.max(2.7,(built?5.5:3.4)*k),Math.max(2.6,(built?6.6:4.2)*k),core*1.26*focus);
+  if(!a.d.recessed||m.far){
+   wash(c,'#ff9c43',x,y,r,r*.79,p*(.33+.43*far));
+   wash(c,'#ffda77',x,y,Math.max(5,18*k),Math.max(4,16*k),p*(.40+.50*far));
+   const built=a.d.cord||a.d.stone;
+   const focus=1-.55*(1-clamp(a.level))*(1-far);
+   wash(c,'#fff6cc',x,y,Math.max(2.7,(built?5.5:3.4)*k),Math.max(2.6,(built?6.6:4.2)*k),p*1.26*focus);
+  }
   if(m.far)continue;
-  // Reflect the light on the threshold and seat, below the face.
-  const foot=x+(a.cx-a.x)*z*(a.d.stone?.16:.51);
-  wash(c,'#ffbd67',foot,y+(a.floor-a.y)*z,r*1.19,18*k*a.spread,a.spill*(a.d.stone?.25:.135),-a.sign*.035);
-  if(a.d.cord)wash(c,'#ffdb87',foot,y+(a.seat-a.y)*z,r*.78,6*k,core*.13,a.sign*.09);
-  const sx=x+(a.sill-a.x)*z,sy=y+(a.floor-a.y)*z,light=a.spill;
-  wash(c,'#ffc46a',sx,sy+12*k,r,21*k*a.spread,.24*light,-a.sign*.06);
+  // Only weather reflects light beyond the seat.
+  const sx=x+(a.sill-a.x)*z,sy=y+(a.floor-a.y)*z;
   if(m.fog)wash(c,'#ffce86',x,y,r*1.64,r*1.21,.32*m.fog*p);
-  if(m.snow)wash(c,'#fff1bc',sx,sy+15*k,r*1.26,30*k*a.spread,.40*m.snow*light);
+  if(m.snow)wash(c,'#fff1bc',sx,sy+15*k,r*1.26,30*k*a.spread,.40*m.snow*p);
   if(m.rain){
    // Stable horizontal breaks in the wet reflection move only in brightness.
-   const wet=m.rain*light;
+   const wet=m.rain*p;
    wash(c,'#ffb656',sx,sy+21*k,r*.55,26*k,.42*wet);
    for(let i=0;i<11;i+=sc.regionalLite?3:1){
     const offset=Math.sin(i*13.65+1.2)*r*(.13+.12*Math.cos(i*2.1));
@@ -952,6 +940,17 @@ function over(sc,c){
     const width=r*(.095+.05*Math.cos(i*3.9));
     wash(c,'#ffdf93',sx+offset,sy+(7+i*2.74+1.7*Math.sin(i*4))*k,width,.86*k,.56*wet*glint);
    }
+  }
+  // Occlude only the lit patch under each passing foot, after wet glints.
+  // The sprites have been drawn, so these are this frame's display positions.
+  if(m.rain||m.snow)for(const p of m.people){
+   if(!p.active||p.mounted||p.shelter?.phase==='restingInside'||p.stroll?.arrivedAt!=null)continue;
+   const pos=sc.display?.[p.id]||p,size=sc.petSize?.(p)||48;
+   const dx=pos.x*sc.w-a.sill,dy=pos.y*sc.h-a.floor;
+   const u=dx/(a.r*.94),v=(dy-size*.1)/(size*.65);
+   const shade=clamp(1-u*u-v*v);
+   if(shade>0)wash(c,'#272637',sx+dx*z,sy+(dy+size*.11)*z,size*.49*z,size*.19*z,
+    (.69*m.rain+.34*m.snow)*a.power*shade*shade,-a.sign*.10);
   }
   if(!a.flight||sc.regionalLite||m.still)continue;
   // Two staggered arcs flank the entrance. A third stays low by the sill.
