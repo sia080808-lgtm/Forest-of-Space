@@ -1102,56 +1102,22 @@ test('the entire inner root fan stays shaded between the painted roots, with a s
  }
 });
 
-test('a passing cloud reaches the eastern bank, friend and reflection in world order',()=>{
- const s=F.create(0,18),sc=scene(),pos={x:2.055,y:.082},lake=E.moonReflection(F.World.LAKE);
- Object.assign(s.weather,{kind:'sun',transition:0,wind:26});
+test('clear moonlight stays steady at the lake and in the meadow throughout a night pass',()=>{
+ const s=F.create(0,18),sc=scene(),cal=F.Environment.calendar(s);
  sc.state=()=>s;
- const shade=t=>{
-  s.worldTick=Math.floor(t);
-  L.cloudFrame(sc,s,t-s.worldTick);
-  return L.moonAt(sc,pos.x,pos.y);
+ Object.assign(s.weather,{kind:'sun',transition:0,wind:26});
+ const light=t=>{
+  s.worldTick=t;
+  const sun=F.Environment.solar(s);
+  const clear=[{x:2.055,y:.082},{x:.7,y:.3},{x:1.4,y:3.3}].map(pos=>L.backlight(sc,pos).clear);
+  assert.deepEqual(clear,[sun.clear,sun.clear,sun.clear]);
+  return [E.lakeLightProfile(s).moon,L.treeProfile(s,cal,0).sun,...clear];
  };
- const a=shade(4447);
- assert(L.moonAt(sc,2.44,.08)<a&&a<.55);
- assert.equal(L.moonAt(sc,lake.x,lake.y),1);
- assert.equal(L.backlight(sc,pos).clear,a);
- assert.equal(L.backlight(sc,{x:.7,y:.3}).clear,1);
- const b=shade(4450);
- assert(b<.3&&L.moonAt(sc,lake.x,lake.y)<.4);
- const snapshot=JSON.stringify(s);
- sc.regionalLite=true;sc.camera.z=1.5;
- assert.equal(shade(4450),b,'switching quality never moves the cloud');
- assert.equal(JSON.stringify(s),snapshot);
- let last=shade(4442);
- for(let i=1;i<=570;i++){
-  const value=shade(4442+i/30);
-  assert(Math.abs(value-last)<.012,'soft edge across a clock tick');
-  last=value;
- }
- assert.equal(last,1);
- s.settings.reducedMotion=true;assert.equal(shade(4450),1);
- s.settings.reducedMotion=false;
- assert.equal(shade(9250),1,'new moon');
- assert.equal(shade(3900),1,'noon');
- s.weather.kind='rain';assert.equal(shade(4450),1);
-});
-
-test('cloud ink stays on the same ground when cropped, with one shared brush and no offscreen pass',()=>{
- const s=F.create(0,18),sc=scene(),c=E.canvas(240,240).getContext('2d');
- Object.assign(s.weather,{kind:'sun',wind:26,transition:0});s.worldTick=4450;
- const draw=c.drawImage.bind(c),tiles=[];
- c.drawImage=(tile,...args)=>{tiles.push(tile);draw(tile,...args);};
- const sample=x=>{
-  const v={x0:x,y0:0,x1:x+1,y1:1};
-  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,240,240);c.translate(-240*x,0);
-  L.cloudFrame(sc,s,0,v);L.cloudShadow(sc,c,240,240,v);
-  assert.equal(c.globalAlpha,1);
-  return c.getImageData(Math.round((2.1-x)*240),24,1,1).data[3];
- };
- const a=sample(1.5),b=sample(1.8);
- assert(a>30&&Math.abs(a-b)<3);
- assert.equal(tiles.length,2);assert.equal(tiles[0],tiles[1]);
- L.cloudFrame(sc,s,0,{x0:-.25,x1:.25,y0:0,y1:1});
- L.cloudShadow(sc,c,240,240,view);
- assert.equal(tiles.length,2);
+ const initial=light(4442);
+ assert.ok(initial.every(value=>value>0));
+ for(let t=4443;t<=4466;t++)assert.deepEqual(light(t),initial);
+ s.settings.reducedMotion=true;assert.deepEqual(light(4450),initial);
+ s.weather.kind='rain';assert.ok(E.lakeLightProfile(s).moon<initial[0]*.1);
+ for(const file of ['scene.js','seasonal-light.js','regional-art.js'])
+  assert.doesNotMatch(fs.readFileSync(web+file,'utf8'),/\b(?:cloudFrame|cloudShadow|cloudDisk|moonAt)\b/);
 });

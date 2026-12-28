@@ -273,6 +273,7 @@ test('a clear summer meadow reuses the same soil through the day while pool ligh
   s.worldTick=t;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,380,360);
   c.translate(20,-470);
   art.ground(sc,c,100,160,s,summer,{...band,y0:3.02},()=>{},paper);
+  art.gaps(sc,c,100,160,{...band,y0:3.02}); // Sun flecks now cross both ground and painted paths.
   return Buffer.from(c.getImageData(0,0,380,360).data);
  }
  const paper={};

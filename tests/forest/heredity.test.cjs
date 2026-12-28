@@ -485,7 +485,7 @@ test("모색 버그 사냥: '으로/로'는 ㄹ받침 뒤에서 '로'이고, 종
  // 새싹에서 '정원에서 보기'를 누르면 대기 안내가 아니라 자라는 자리를 비춘다.
  assert.ok(app.includes('F.sendAway(s,ids,second,spore)')&&app.includes('포자를 지닌 친구가 있어요'));
  const at=app.indexOf("if(a==='find-pet')"),end=app.indexOf("if(a==='visit')",at);
- assert.ok(app.slice(at,end).indexOf('isSprout(p)')>0&&app.slice(at,end).indexOf('isSprout(p)')<app.slice(at,end).indexOf('대기 중인 친구예요'));
+ assert.ok(app.slice(at,end).indexOf('isSprout(p)')>0&&app.slice(at,end).indexOf('isSprout(p)')<app.slice(at,end).indexOf('if(!p?.active)'));
 });
 
 

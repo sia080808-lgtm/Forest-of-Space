@@ -3447,7 +3447,8 @@ class ForestScene {
    clearingPose(p.skill.phase,s.worldTick+Math.min(1,Math.max(0,this.phase-(this.tickAt??this.phase)))-p.skill.at,Math.sign(p.skill.cx-p.x),Forest.World.creekClue(s)?.sweeps??0,size,this.w/390):null;
   if(!held&&!swimming&&!ride&&!glance?.air){
    const footX=brookPose?x+brookPose.dx*brookPose.side*size/1254:x;
-   globalThis.ForestSeasonalLight?.foot(c,Forest.Environment.solar(s),footX,y,size,this);
+   if(gesture?.thatchSit!=null)ForestSurfaces.wash(c,footX,y,12*growth,2.6*growth,'61,42,30',.37,0);
+   else globalThis.ForestSeasonalLight?.foot(c,Forest.Environment.solar(s),footX,y,size);
    ForestSurfaces.wash(c,footX,y,9*growth,2*growth,'68,61,42',.20,1);
   }
   const mend=this.mending?.actors.get(p.id),recipient=this.mending?.targets.get(p.id);
@@ -3544,7 +3545,7 @@ class ForestScene {
   // 0.8.7 (user: "앉아 있는 모션 좀 성의가 없는데, 엘리시처럼 다리가 짧아졌다가 일어날 때 원래 길이로"): sitting down at a walk's
   // end, the legs shorten over 0.6 s and grow back when it stands up: the part above the legs moves down, the leg band is
   // kept on the ground while the body settles over them, like 엘리시 (rig option sit). Render only.
-  const shelfSit=gesture?.shelfSit;
+  const shelfSit=gesture?.thatchSit??gesture?.shelfSit;
   const sitTo=shelfSit??(ride?(ride.sit?1:0):gesture?.stairSeat||kind==='rest'&&
    (p.stroll?.arrivedAt!=null||p.motion?.quietSeat||gesture?.creviceSeat)?1:0);
   v.sit??=sitTo;v.sit+=Math.sign(sitTo-v.sit)*Math.min(Math.abs(sitTo-v.sit),elapsed/.6);
@@ -3614,7 +3615,7 @@ class ForestScene {
    // Apply before the drawing and picking paths split. Anchor the feet
    // and let the leaf settle slightly after the body, without moving a seat.
    const quiet=(kind==='idle'||kind==='rest'||kind==='sleep')&&!reduced&&!held&&!swimming&&
-    !ride&&!mend&&!recipient&&!RX&&!glance&&!gesture&&!footfall&&!eating&&!stoneBask&&
+    !ride&&!mend&&!recipient&&!RX&&!glance&&(!gesture||gesture.thatchSit!=null)&&!footfall&&!eating&&!stoneBask&&
     !v.canopy&&!p.motion?.distance&&shakeAge==null&&s.mode==='game'&&
     (p.shelter?.phase==='restingInside'||p.stroll?.arrivedAt!=null);
    const porch=quiet&&globalThis.ForestSeasonalLight?.shelterPose?.(this,p,seed);
@@ -5995,40 +5996,23 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const preview=Object.fromEntries(Object.entries(this.preview).filter(([id])=>isPreview(id)));
   for(const point of this.moduleBatch?.points??[])if(isPreview(point.id))preview[point.id]=point;
   const benchPreview=Object.entries(preview);
-  const benchStamp=[...benchPreview.map(([,p])=>p),...(restore?[restore]:[])].map(p=>[p.x,p.y,p.flip,p.turn].join(',')).join(';');
+  const benchStamp=[...benchPreview,...(restore?[[restore.id,restore]]:[])].map(([id,p])=>[id,p.x,p.y,p.flip,p.turn].join(',')).join(';');
   const layoutStamp=[layoutKey,cal.id,Math.floor(cal.into/48),
    pools.map(p=>p.x+','+p.y).join(';'),arch?.x,arch?.y,arch?.flip,grassDraft?.x,grassDraft?.y,fortressDraft?.x,fortressDraft?.y,benchStamp].join(':');
   if(this.silvergrassPaint?.key!==layoutStamp){
    const blocks=Forest.meadowObstructions(s,pools,arch,Object.fromEntries(benchPreview),restore).filter(q=>q.id!==fortressDraft?.id);
    if(fortressDraft)blocks.push(Forest.Ruins.footprint(fortressDraft));
-   const trail=new Map(),band=y=>Math.floor(y/.22);
-   for(const p of D.sites(s,preview,restore)){
-    if(D.family(p.id)!=='gravel')continue;
-     const line=D.shape(p);
-    for(let i=0;i<=10;i++){
-     const q=line.at(i/10),row=band(q.y);
-     if(!trail.has(row))trail.set(row,[]);
-     trail.get(row).push(q);
-    }
-   }
-   const rendered=G.renderedTufts(this.silvergrassLayout.roots,cal,pools,blocks,owned,end,grassDraft).flatMap(plant=>{
-    if(plant.planted)return [plant];
-    const margin=.077;
-    let gap=arch&&Math.abs(plant.y-arch.y)<.13?Math.abs(plant.x-arch.x):Infinity;
-    const row=band(plant.y);
-    for(const index of [row-1,row,row+1])for(const q of trail.get(index)??[])gap=Math.min(gap,D.distance(plant,q));
-    if(gap<margin)return [];
-    const edge=margin+plant.width*.47;
-    if(gap<edge)return [{...plant,low:true}];
-    return [plant];
-   });
+   const roots=G.renderedTufts(this.silvergrassLayout.roots,cal,pools,blocks,owned,end,grassDraft);
+   const rendered=G.partForTrail(s,roots,blocks,arch,preview,restore);
    const cover=rendered.flatMap(p=>{
     const width=p.width*p.style.width*p.style.opacity*p.style.height;
     return !p.low&&width>=.20?[{...p,width}]:[];
    });
    const wetSites=rendered.filter(p=>p.y>W.SOUTH_STREAM.end&&p.style.opacity>.25)
     .map(p=>({i:p.seed,x:p.x,y:p.y}));
-   this.silvergrassPaint={key:layoutStamp,rendered,cover,wetSites};
+   const atArch=arch&&D.sites(s,preview,restore).some(p=>D.family(p.id)==='gravel'&&
+    D.shape(p)?.ends.some(q=>D.distance(arch,q)<.18));
+   this.silvergrassPaint={key:layoutStamp,rendered,cover,wetSites,atArch};
   }
   const {rendered:tufts,cover,wetSites}=this.silvergrassPaint;
   const playing=!this.inspector&&!this.editing&&!this.streamPreview?.active&&
@@ -6058,6 +6042,10 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(arch.flip)c.scale(-1,1);
    if(ruinDraft)c.globalAlpha*=.8;
    const artRect=[-archWidth*openingAnchor*w,-archHeight*h,archWidth*w,archHeight*h];
+   // A recess inside the stone opening so the worn earth continues under the lintel.
+   if(this.silvergrassPaint?.atArch){
+    ForestSurfaces.wash(c,0,-.046*h,.123*w,.071*h,'64,53,38',.39,0);
+   }
    this.paintFortressStone(c,s,W.MEADOW_RUIN.id,stonework,artRect,cal);
    this.rememberSprite(c,'meadow-ruin',W.MEADOW_RUIN.id,stonework,artRect);
    c.restore();
@@ -6640,6 +6628,24 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  }
  // Source pixels. Fade the painted earth while protecting each leg,
  // post and the separate stepping stones with their original silhouettes.
+ // Lengthen only the posts in the clear strip above the bench.
+ thatchArt(art,p){
+  if(this.thatchTile?.source===art)return this.thatchTile;
+  const base=this.seatFloorArt(art,Forest.BambooDecor.ROOF,p.frame);
+  const rise=36,tile=ForestEffects.canvas(base.width,base.height+rise);
+  const g=tile.getContext('2d');
+  g.drawImage(base,0,0,484,181,0,0,484,181);
+  g.drawImage(base,0,181,484,14,0,181,484,14+rise);
+  g.drawImage(base,0,195,484,116,0,195+rise,484,116);
+  const front=ForestEffects.canvas(tile.width,tile.height),f=front.getContext('2d');
+  f.drawImage(tile,45,0,310,181,45,0,310,181);
+  for(const x of [65,304])f.drawImage(tile,x,181,35,135,x,181,35,135);
+  return this.thatchTile={source:art,tile,front,rise};
+ }
+ thatchRect(rect){
+  const extra=rect[3]*36/311;
+  return [rect[0],rect[1]-extra,rect[2],rect[3]+extra];
+ }
  seatFloorArt(art,id,frame){
   const cache=this.seatFloorTiles??=new WeakMap();
   if(cache.has(art))return cache.get(art);
@@ -6820,7 +6826,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     const dirt=p.flat,shapePoints=[line.at(0),line.at(.5),line.at(1)];
     const xs=shapePoints.map(q=>q.x),ys=shapePoints.map(q=>q.y);
     const left=Math.min(...xs)-.15,top=Math.min(...ys)-.14,right=Math.max(...xs)+.15,bottom=Math.max(...ys)+.085;
-    if(!overlapsView(view,left,top,right,bottom))continue;
+    const visible=overlapsView(view,left,top,right,bottom);
+    if(!visible&&!(meadow&&dirt))continue;
     const paint=()=>{
      const draw=ink=>{
       ink.beginPath();
@@ -6832,7 +6839,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      }
      this.rememberPick(c,'patch',p.id,[left*w,top*h,(right-left)*w,(bottom-top)*h],draw);
     };
-    if(dirt){paths.push({line,taper:d.variant==='end'});paint();}
+    if(dirt){paths.push({line,taper:d.variant==='end',visible});if(visible)paint();}
     else{
      if(meadow)this.queueMeadowWall(c,w,h,p,line,layers);
      layers.push({at:Math.max(...ys),paintMeadow:paint});
@@ -6850,7 +6857,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     aboveSnow.push(()=>globalThis.ForestSeasonalLight?.grounded(c,Forest.Environment.solar(s),art,rect,p.flip,type,
      p.flat?0:.25,p.frame,anchor));
    const right=p.flip?p.x+p.width*anchor:left+p.width;
-   if(!overlapsView(view,right-p.width,top,right,top+p.height))continue;
+   const roofTop=type===D.ROOF?top-p.height*36/311:top;
+   if(!overlapsView(view,right-p.width,roofTop,right,top+p.height))continue;
    const paint=()=>{
     c.save();
     if(p.flip){c.translate(2*p.x*w,0);c.scale(-1,1);}
@@ -6864,16 +6872,25 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
       const width=p.width*w,height=width*grass.height/grass.width;
       this.rememberSprite(c,'patch',p.id,grass,[p.x*w-width*.55,p.y*h-height,width,height]);
      }else if(p.flat&&this.editing)this.rememberPick(c,'patch',p.id,rect,probe=>probe.fillRect(...rect));
+     else if(type===D.ROOF)this.rememberSprite(c,'patch',p.id,this.thatchArt(art,p).tile,this.thatchRect(rect));
      else this.rememberSprite(c,'patch',p.id,art,rect,p.frame);
     }
     c.restore();
     if(type===D.ROOF)globalThis.ForestSeasonalLight?.porch(this,c,type,rect,p);
    };
-   if(!p.flat)layers.push({at:meadow&&d.group==='shelter'?p.y-.027:p.y,box:[p.x-p.width,top,p.x+p.width,top+p.height],paintMeadow:paint});
+   if(!p.flat)layers.push({at:meadow&&d.group==='shelter'?p.y-.027:p.y,box:[p.x-p.width,roofTop,p.x+p.width,top+p.height],paintMeadow:paint});
    else if(p.aboveSnow)aboveSnow.push(paint);
    else ground.push(paint);
+   if(type===D.ROOF&&s.individuals.some(q=>q.stroll?.decorSeat===p.id&&q.stroll.arrivedAt!=null)){
+    // Restore just the near thatch and uprights over the occupants.
+    layers.push({at:p.y-.012,paintMeadow:()=>{
+     c.save();
+     if(p.flip){c.translate(2*p.x*w,0);c.scale(-1,1);}
+     c.drawImage(this.thatchArt(art,p).front,...this.thatchRect(rect));c.restore();
+    }});
+   }
   }
-  if(paths.length)this.drawGroundPaths(c,w,h,region,paths);
+  if(paths.some(p=>p.visible))this.drawGroundPaths(c,w,h,region,paths);
   for(const paint of ground)paint();
   return aboveSnow;
  }
@@ -6955,8 +6972,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    for(let i=0;i<=24;i++){
     const t=first+(last-first)*i/24,p=line.at(t),a=line.at(t-.005),b=line.at(t+.005);
     const dx=b.x-a.x,dy=(b.y-a.y)*1.6,n=Math.hypot(dx,dy);
-    // 억새숲 길은 겹마다 물결을 어긋나게 해 가장자리가 일자로 떨어지지 않고 번진다(wobble, phase).
-    const ripple=1+wobble*(.057*Math.sin(p.x*31+p.y*15+phase)+.032*Math.sin(p.x*73-p.y*39+phase*1.7));
+     const ripple=1+wobble*(.057*Math.sin(p.x*31+p.y*15+phase)+.032*Math.sin(p.x*73-p.y*39+phase*1.7));
     const outside=openStart&&t<fade?fade-t:openEnd&&t>1-fade?t-1+fade:0;
     const soften=Math.sqrt(Math.max(0,1-(outside/bleed)**2));
     const r=radius*ripple*soften*(taper?Math.max(.025,1-gentle((t-.16)/.84)):1);
@@ -6974,7 +6990,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const key=JSON.stringify([w,h,...paths.map((path,i)=>[path.taper,limits[i]])]);
   const cache=this.groundPathLayers??={};
   if(cache[region]?.key!==key){
-   const points=limits.flat(),xs=points.map(q=>q.x*w),ys=points.map(q=>q.y*h),padding=.16*w;
+   const points=limits.flat(),xs=points.map(q=>q.x*w),ys=points.map(q=>q.y*h),padding=.21*w;
    const x=Math.floor(Math.min(...xs)-padding),y=Math.floor(Math.min(...ys)-padding);
    const image=ForestEffects.canvas(Math.ceil(Math.max(...xs)+padding-x),Math.ceil(Math.max(...ys)+padding-y));
    const ink=image.getContext('2d');ink.translate(-x,-y);this.paintGroundPaths(ink,w,h,region,paths);
@@ -6982,41 +6998,128 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   }
   const {image,x,y}=cache[region];c.drawImage(image,x,y);
  }
+ paintMeadowTread(c,w,h,paths){
+  // Rasterise the union once on layout change. The seeded paper pigment,
+  // broken edges and gravel stay fixed in world space while panning.
+  const strips=Forest.BambooDecor.meadowTread(paths),all=strips.flatMap(s=>s.points);
+  const xs=all.map(p=>p.x*w),ys=all.map(p=>p.y*h),border=Math.ceil(.19*w);
+  const left=Math.floor(Math.min(...xs))-border,top=Math.floor(Math.min(...ys))-border;
+  const width=Math.ceil(Math.max(...xs))+border-left,height=Math.ceil(Math.max(...ys))+border-top;
+  const tile=ForestEffects.canvas(width,height),ink=tile.getContext('2d');
+  const field=new Float32Array(width*height),side=new Int8Array(width*height),pic=ink.createImageData(width,height),data=pic.data;
+  const hash=(x,y)=>{
+   let a=Math.imul(x,374761393)+Math.imul(y,668265263);
+   a=Math.imul(a^(a>>>13),1274126177);
+   return ((a^(a>>>16))>>>0)/4294967296;
+  };
+  const noise=(x,y,n)=>{
+   x/=n;y/=n;
+   const i=Math.floor(x),j=Math.floor(y),u=gentle(x-i),v=gentle(y-j);
+   return ((1-u)*hash(i,j)+u*hash(i+1,j))*(1-v)+((1-u)*hash(i,j+1)+u*hash(i+1,j+1))*v;
+  };
+  for(const {points} of strips){
+   for(let j=1;j<points.length;j++){
+    const a=points[j-1],b=points[j],x=a.x*w-left,y=a.y*h-top;
+    const dx=(b.x-a.x)*w,dy=(b.y-a.y)*h,len=dx*dx+dy*dy||1;
+    const pad=Math.max(a.radius,b.radius)*w;
+    const x0=Math.max(0,Math.floor(x+Math.min(dx,0)-pad)),x1=Math.min(width,Math.ceil(x+Math.max(dx,0)+pad));
+    const y0=Math.max(0,Math.floor(y+Math.min(dy,0)-pad)),y1=Math.min(height,Math.ceil(y+Math.max(dy,0)+pad));
+    for(let yy=y0;yy<y1;yy++)for(let xx=x0;xx<x1;xx++){
+     const sx=xx+.5-x,sy=yy+.5-y,u=Math.max(0,Math.min(1,(sx*dx+sy*dy)/len));
+     const d2=(sx-dx*u)**2+(sy-dy*u)**2;
+     if(d2>pad*pad)continue;
+     const amount=1-Math.sqrt(d2)/(w*(a.radius+u*(b.radius-a.radius)));
+     const index=yy*width+xx;
+     if(amount>field[index]){
+      field[index]=amount;
+      const nx=sx-dx*u,ny=sy-dy*u;
+      side[index]=Math.round(100*(ny*.84-nx*.54)/(Math.sqrt(d2)||1));
+     }
+    }
+   }
+  }
+  for(let k=0;k<field.length;k++){
+   if(!field[k])continue;
+   const x=k%width+left,y=Math.floor(k/width)+top;
+   const depth=gentle((y/h-2.46)/1.78),rise=gentle((y/h-2.49)/.38);
+   const sand=noise(x,y,26),dust=noise(x+53,y-41,6),grain=hash(x,y);
+   const fleck=noise(x,y*1.65,2.6),bank=field[k]+(sand-.5)*.24+(dust-.5)*.18+(fleck-.5)*.112;
+   const body=gentle((bank-.044)/.58),tread=gentle((bank-.20)/.58);
+   const rim=gentle((bank-.18)/.17)*(1-gentle((bank-.34)/.27));
+   const sun=side[k]*.01,vein=noise(x*.71,y*1.40,13);
+   const tooth=(.60+.43*depth)*(1-.39*tread);
+   const worn=(sand-.5)*23+(vein-.5)*14+((dust-.5)*19+(fleck-.5)*25+(grain-.5)*18)*tooth;
+   const lip=(sun*18-7)*rim*(.20+1.27*vein);
+   const shade=(1-tread)*gentle((.72-vein)*2.6)*16;
+   const v=worn+lip-shade;
+   const offset=4*k;
+   data[offset]=165+59*tread+v+depth*5;
+   data[offset+1]=147+48*tread+v+depth*3;
+   data[offset+2]=108+39*tread+v*.76+(1-depth)*14;
+   data[offset+3]=body*(107+84*tread+16*depth)*(1-.26*gentle((dust-.66)*3))*(.61+.39*rise);
+  }
+  ink.putImageData(pic,0,0);
+  // Tiny chipped stones, low brush strokes and loose grains at the verge.
+  for(let k=0;k<field.length;k+=2){
+   const f=field[k];if(f<.20)continue;
+   const x=k%width,y=Math.floor(k/width),i=x+left,j=y+top;
+   const depth=gentle((j/h-2.46)/1.78);
+   if(hash(i+242,j-176)>(.024+.019*depth)*(f>.66?.21:1))continue;
+   const r=hash(i-21,j),p=hash(i,j+9),size=(.44+2.65*r**5)*(.59+.56*depth);
+   const color=p<.4?'113,81,53':p<.57?'139,126,84':'255,239,193';
+   ink.fillStyle='rgba('+color+','+(.17+.37*r)*gentle((f-.2)/.26)+')';
+   ink.beginPath();ink.ellipse(x+p,y+r,size*(p<.08?2.2:1.18),size*.58,(p-.5)*1.2,0,Math.PI*2);ink.fill();
+   if(size>1.35&&p<.57){
+    ink.fillStyle='rgba(255,238,192,.45)';ink.fillRect(x-size*.42,y-size*.32,size*.85,.68);
+   }
+  }
+  // Broken blades at the verge are part of the dry wash, under any snow.
+  for(let k=0;k<field.length;k+=3){
+   const f=field[k];if(f<.13||f>.33)continue;
+   const x=k%width,y=Math.floor(k/width),i=x+left,j=y+top;
+   if(hash(i+46,j+29)>.022||noise(i+4,j,14)<.45)continue;
+   const h0=(1+3*hash(i+9,j))*(.55+.6*gentle((j/h-2.48)/1.73));
+   ink.lineWidth=.62;
+   for(let n=0;n<4;n++){
+    const lean=hash(i+13*n,j+6)*2-1,z=h0*(1.2-.6*Math.abs(lean));
+    ink.beginPath();ink.moveTo(x,y);
+    ink.quadraticCurveTo(x+lean*z*.65,y-z,x+lean*z*1.45,y-z*.82);
+    ink.strokeStyle=n===1?'rgba(254,227,165,.66)':'rgba(97,104,60,.41)';
+    ink.stroke();
+   }
+  }
+  c.drawImage(tile,left,top);
+ }
  paintGroundPaths(c,w,h,region,paths){
+  if(region==='meadow')return this.paintMeadowTread(c,w,h,paths);
   const D=Forest.BambooDecor;
   for(const path of paths){
    const joined=end=>end&&paths.some(other=>other!==path&&other.line.ports.some(q=>q&&D.distance(end,q)<.016));
    path.openStart=!joined(path.line.ports[0]);path.openEnd=!path.taper&&!joined(path.line.ports[1]);
   }
-  // 1.3.256 (사용자: "그 길 색이 예쁘단 말이지 … 그 길을 오브젝트 그래픽으로"): 억새숲 마사토길은 예전 가운데 흙길의
-  // 물감(밝은 모래 #feebc4, 속의 황토 #b28d68, 흙 알갱이 #91623e·#fff1c5)을 그대로 쓴다.
-  const meadow=region==='meadow',radius=meadow?.19:.058;
-  const pigments=meadow?['145,98,62','254,235,196','255,241,197']:['116,80,38','147,103,54','187,146,89'];
+  const radius=.058,pigments=['116,80,38','147,103,54','187,146,89'];
   const grains=this.groundPathGrains??={};
   if(!grains[region]){
    const size=128,texture=grains[region]=ForestEffects.canvas(size,size),ink=texture.getContext('2d');
    const random=n=>{const v=Math.sin(n*17.153+9.47)*27131.513;return v-Math.floor(v);};
-   for(let i=0;i<(meadow?150:550);i++){
+   for(let i=0;i<550;i++){
     const x=size*random(i+111),y=size*random(i+1701),r=.23+.65*random(i+3897);
-    const brush=!meadow&&i%5===0,angle=Math.sin(i*11);
-    ink.fillStyle='rgba('+pigments[meadow&&i%4?0:i%3]+','+(meadow?(i%4?.13:.38):brush?.13:i%3===2?.32:.28)+')';
-    ink.beginPath();ink.ellipse(x,y,r*(brush?4.8:meadow?1.6:1.7),r*(brush?1.2:.55),angle,0,Math.PI*2);ink.fill();
+    const brush=i%5===0,angle=Math.sin(i*11);
+    ink.fillStyle='rgba('+pigments[i%3]+','+(brush?.13:i%3===2?.32:.28)+')';
+    ink.beginPath();ink.ellipse(x,y,r*(brush?4.8:1.7),r*(brush?1.2:.55),angle,0,Math.PI*2);ink.fill();
    }
   }
   const grain=c.createPattern(grains[region],'repeat');
   c.save();
   for(let i=0;i<11;i++){
-   c.fillStyle='rgba('+(meadow?'244,231,198':pigments[1])+','+(meadow?.04+.18*gentle(i/10):.046)+')';
-   this.traceGroundPaths(c,w,h,paths,radius*(1-i*(meadow?.075:.064)),i*.015,meadow?2.6:1,meadow?i*1.9:0);
+   c.fillStyle='rgba('+pigments[1]+',.046)';
+   this.traceGroundPaths(c,w,h,paths,radius*(1-i*.064),i*.015);
    c.fill();
   }
-  if(grain)for(const [reach,alpha] of meadow?[[.78,.3],[.58,.4],[.38,.45]]:[[.64,1]]){
-   // 억새숲은 알갱이가 가장자리로 갈수록 성기게, 테두리 없이 번진다.
-   c.globalAlpha=alpha;
-   this.traceGroundPaths(c,w,h,paths,radius*reach,meadow?.03:.05,meadow?2.6:1,meadow?reach*9:0);
+  if(grain){
+   this.traceGroundPaths(c,w,h,paths,radius*.64,.05);
    c.fillStyle=grain;c.fill();
   }
-  c.globalAlpha=1;
   c.restore();
  }
  queueMeadowWall(c,w,h,p,line,layers){
@@ -7071,7 +7174,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   if(type==='meadow-decor-dry-grass'||type==='meadow-decor-loose-leaves')c.globalAlpha*=.72;
   if(type===D.ROOF){
    this.seatFooting(c,rect,p,true);
-   c.drawImage(this.seatFloorArt(art,type,p.frame),...rect);
+   c.drawImage(this.thatchArt(art,p).tile,...this.thatchRect(rect));
   }
   else if(type===D.FLAG&&!still){
    const split=Math.round(sw*.24),width=dw*split/sw;
@@ -7527,6 +7630,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   },paper&&this.assets.garden);
   else this.drawWindMeadowGround(c,w,h,s,cal,view);
   if(W.areaOpen(s,'meadow'))groundDecor.push(...this.drawRegionalDecor(c,w,h,s,view,groveLayers,'meadow'));
+  field?.gaps?.(this,c,w,h,view);
   const creekWaterPath=W.areaOpen(s,'creek')&&this.streamInView(s,view,creekWater)?
    this.streamPreview?.draw(c,w,h,s,view,creekWater):null;
   if(creekWaterPath)globalThis.ForestRegionalArt?.creek?.ground(this,c,w,h,s,cal,view);
@@ -8062,6 +8166,44 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   }
   return {seatMotion,offset};
  }
+ // The navigation slots straddle the shelter. The board itself is foreshortened
+ // and off centre in the 484 x 311 painting. Keep saves and route endpoints intact.
+ thatchSeat(s,p,pos,fraction){
+  const r=p.stroll,D=Forest.BambooDecor,now=s.worldTick+fraction;
+  const last=this.thatchSeats?.get(p.id);
+  if(this.carry?.id===p.id||s.mode!=='game'||p.mounted){
+   if(last)this.thatchSeats.delete(p.id);
+   return;
+  }
+  if(r?.decorSeat&&r.layout===s.layoutRevision&&D.typeOf(r.decorSeat)===D.ROOF&&
+     !p.objectTask&&D.distance(r,pos)<.13){
+   const house=D.records(s,'meadow').find(q=>q.id===r.decorSeat&&!q.stored);
+   if(!house){if(last)this.thatchSeats.delete(p.id);return;}
+   const d=D.spec(house.id),scale=d.width/d.frame[2],right=Boolean(r.decorSlot)!==Boolean(house.flip);
+   const x=house.x+(house.flip?-1:1)*((right?267:176)-d.frame[2]*.5)*scale;
+   const y=house.y+((right?234:227)-d.anchor*d.frame[3])*scale/1.6;
+   // Approach the board between the posts, including the side near the lamp.
+   const arrived=r.arrivedAt!=null&&now>=r.arrivedAt;
+   const approach=gentle(1-D.distance(r,pos)/.12);
+   const startX=pos.x+(x-r.x)*approach*.83;
+   if(!arrived)return {feet:{x:startX,y:pos.y},depth:pos.y,sit:0};
+   const t=s.settings.reducedMotion?1:gentle((now-r.arrivedAt-.05)/.72);
+   const sit=s.settings.reducedMotion?1:gentle((now-r.arrivedAt-.49)/.61);
+   const feet={x:startX+(x-startX)*t,y:pos.y+(y-pos.y)*t-.006*4*t*(1-t)};
+   const depth=house.y-.022+(right?.001:0);
+   (this.thatchSeats??=new Map()).set(p.id,{feet,depth,now,sit});
+   return {feet,depth,sit,face:r.decorSlot?-1:1};
+  }
+  if(!last)return;
+  // Blend into the next walk, also when rain stops before the visit times out.
+  const age=now-last.now;
+  if(age<0||age>=.66||s.settings.reducedMotion||D.distance(pos,last.feet)>.27){
+   this.thatchSeats.delete(p.id);return;
+  }
+  const t=gentle(age/.66);
+  return {feet:{x:last.feet.x+(pos.x-last.feet.x)*t,y:last.feet.y+(pos.y-last.feet.y)*t-.003*4*t*(1-t)},
+   depth:last.depth+(pos.y-last.depth)*t,sit:last.sit*(1-gentle(age/.35))};
+ }
  friendPlacement(s,p,fraction,swim){
   if(swim&&this.carry?.id!==p.id){
    if(this.nookS)delete this.nookS[p.id];
@@ -8119,7 +8261,15 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     sphagnum=s.settings.reducedMotion?1:cover*cover*(3-2*cover);
    }
   }
-  return {pos,path,travelDx,travel,nook,nookTuck,creviceExit:crevice?.exiting,routeFraction,pose,perch,seatMotion,treeDepth,sphagnum};
+  const thatch=(p.stroll?.decorSeat||this.thatchSeats?.has(p.id))&&this.thatchSeat(s,p,pos,fraction);
+  if(thatch){
+   pos=thatch.feet;treeDepth=thatch.depth;
+   if(thatch.face){
+    (this.facing??={})[p.id]=thatch.face;
+    pose=p.stroll.decorReason==='sleep'?'sleep':thatch.sit>.01?'rest':'idle';
+   }
+  }
+  return {pos,path,travelDx,travel,nook,nookTuck,thatch,creviceExit:crevice?.exiting,routeFraction,pose,perch,seatMotion,treeDepth,sphagnum};
  }
  drawWorld(seconds){this.hoodPasses=[];const s=this.state(),c=this.ctx,w=this.w,h=this.h,phase=s.settings.reducedMotion?0:this.phase,far=this.farFrame;
   this.frameMisters=globalThis.ForestSkills?.misters(s);
@@ -8158,7 +8308,6 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   this.mending=this.mendingFrame(s,fraction);
   const base=c.getTransform();
   const a=this.camera.world(0,0),b=this.camera.world(this.vw,this.vh),view={x0:a.x,y0:a.y,x1:b.x,y1:b.y};
-  globalThis.ForestSeasonalLight?.cloudFrame?.(this,s,fraction,view);
   const enter=(clipHeight=true)=>{
    c.save();c.translate(this.camera.tx,this.camera.ty);c.scale(this.camera.scale,this.camera.scale);
    const y0=clipHeight||clipVertical?wb.y0:view.y0,y1=clipHeight||clipVertical?wb.y1:view.y1;
@@ -9004,6 +9153,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      if(width!==1){c.save();c.translate(pos.x*w,0);c.scale(width,1);c.translate(-pos.x*w,0);}
      if(!(seatMotion?.rear&&this.shelfBack(p,pos,shelfSway*seatMotion.sit,seatMotion.sit,seatMotion.leafSway))){
       if(seatMotion)little={...little,shelfSit:seatMotion.sit,shelfLeaf:seatMotion.leafSway};
+      if(placement.thatch)little={...little,thatchSit:placement.thatch.sit};
       if(shown&&entry)entry.draw((q,pose,look)=>this.pet(p,q,pose,phase,night,false,0,false,null,null,look));
       else this.pet(p,paintPos,paintKind,phase,night,kind==='held',sphagnum,false,footfall,shakeAge,glance,little);
       const frond=motion?.tick===s.worldTick&&motion.meadowLeaf;
@@ -9113,7 +9263,6 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   // The rest of the shade still sits above nearby visitors and their umbrellas.
   for(const pass of this.hoodPasses)this.paintHood(c,pass);
   vegetationBefore(Infinity);
-  globalThis.ForestSeasonalLight?.cloudShadow?.(this,c,w,h,view);
   this.fieldUI?.hints(c,w,h);
   drips?.air(c,dripFrame.air.filter(drop=>!paintedDrops.has(drop.shade)));
   if(touched)drips.air(c,touched.air.filter(drop=>!paintedDrops.has(drop.shade)));

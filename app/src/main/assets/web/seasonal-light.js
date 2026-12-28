@@ -55,74 +55,6 @@ const ink=['#726076','#385855','#766066','#53647c'];
 // Keep headroom for bright flecks by thinning only the cached shade. Its
 // opacity is restored when drawing the combined tile, without a second pass.
 const shadeInk=.5;
-// A high cloud crosses the world from east to west. Use the same soft
-// edge for the ground, a friend's leaf highlights, tree ink and the lake.
-// The night clock owns the motion. A quality change never starts a cloud.
-const cloudPasses=[619,724,826,957,1061],cloudTop=-4,cloudSpan=8;
-const clouds=new WeakMap();
-let cloudPaper;
-function cloudAxis(y){
- return .26*Math.sin(2.9*y-.39)+.06*Math.sin(7*y+.05)+.04*Math.cos(10.3*y+.65);
-}
-function cloudWeight(u,y){
- const extent=.77+.074*Math.cos(4*y)+.052*Math.sin(8.8*y+.2);
- const distance=Math.abs(u-cloudAxis(y))/extent;
- const k=clamp((1-distance)/.675);
- return k*k*(3-2*k)*(.93+.05*Math.cos(5.2*y+3*u)+.02*Math.sin(16*y-9*u));
-}
-function cloudFrame(sc,s,fraction,view){
- const band=clouds.get(sc);
- if(band)band.depth=0;
- if(s.settings.reducedMotion||sc.inspector||sc.editing||s.previewTime)return;
- const t=Forest.Environment.dayTime(s)+fraction;
- if(t<619||t>1128)return;
- const day=Math.floor(s.worldTick/Forest.Environment.DAY_SECONDS);
- for(let i=0;i<cloudPasses.length;i++){
-  const age=t-cloudPasses[i]-(day*7+i*3)%11;
-  if(age<0)return;
-  if(age>61)continue;
-  const center=4.65-age*(i%2?.116:.131);
-  if(view&&(center+1.25<view.x0||center-1.25>view.x1))return;
-  const moon=globalThis.ForestEffects?.lakeLightProfile?.(s);
-  if(!moon?.moon||!moon.sun.clear)return;
-  const depth=Math.sqrt(moon.moon*moon.sun.clear)*(.91+.09*Math.cos(i*3.1));
-  if(depth<.005)return;
-  if(band){band.center=center;band.depth=depth;}
-  else clouds.set(sc,{center,depth});
-  return;
- }
-}
-function moonAt(sc,x,y){
- const band=clouds.get(sc);
- return band?.depth?1-.78*band.depth*cloudWeight(x-band.center,y):1;
-}
-function cloudShadow(sc,c,w,h,view){
- const band=clouds.get(sc);
- if(!band?.depth)return;
- const left=band.center-1.25,top=cloudTop;
- const x0=Math.max(left,view.x0),y0=Math.max(top,view.y0);
- const dx=Math.min(left+2.5,view.x1)-x0,dy=Math.min(top+cloudSpan,view.y1)-y0;
- if(dx<=0||dy<=0)return;
- if(!cloudPaper){
-  const width=96,height=288;
-  cloudPaper=ForestEffects.canvas(width,height);
-  const g=cloudPaper.getContext('2d'),im=g.createImageData(width,height);
-  for(let row=0,i=0;row<height;row++){
-   const y=cloudTop+(row+.5)*cloudSpan/height;
-   for(let col=0;col<width;col++){
-    const u=((col+.5)/width-.5)*2.5;
-    im.data[i++]=22;im.data[i++]=34;im.data[i++]=57;
-    im.data[i++]=Math.round(255*cloudWeight(u,y));
-   }
-  }
-  g.putImageData(im,0,0);
- }
- const alpha=c.globalAlpha;
- c.globalAlpha=alpha*.205*band.depth;
- const sx=cloudPaper.width/2.5,sy=cloudPaper.height/cloudSpan;
- c.drawImage(cloudPaper,(x0-left)*sx,(y0-top)*sy,dx*sx,dy*sy,x0*w,y0*h,dx*w,dy*h);
- c.globalAlpha=alpha;
-}
 // Share the lake's lunar clock and weather, with three distinct levels
 // for tree shadows on either side of the full moon. No cast at new moon.
 const treeMoonStrength=[0,.60,.80,1,1,1,.80,.60];
@@ -402,7 +334,7 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,s
  const growing=foot?.row!=null;
  // The moon mask is solid ink with transparent holes, without the half-
  // strength underpainting used for sunlight. Compensate for the night wash.
- if(m.lunar)opacity*=(growing?3.2:moonDensity[type])*moonAt(sc,x/sc.w,y/sc.h);
+ if(m.lunar)opacity*=growing?3.2:moonDensity[type];
  const atlas=growing?sc.assets.treeGrowth:sc.assets[type+'Seasons'];
  if(!atlas||opacity<.006)return;
  const wind=globalThis.ForestTreeWind;
@@ -782,10 +714,10 @@ function grounded(c,light,src,bounds,flip,kind,amount=0,cell=null,anchor=.5){
 }
 // A contact wash remains at the feet through the night. This softer shadow
 // belongs only to a grounded friend and never changes its rig or touch mask.
-function foot(c,light,x,y,size,sc){
+function foot(c,light,x,y,size){
  // A low, cool reflection on the paper, broken by a narrow dark contact
  // at the toes. Both are behind the actor, never around its outline.
- const moon=light.night*light.clear*(sc&&light.night?moonAt(sc,x/sc.w,y/sc.h):1);
+ const moon=light.night*light.clear;
  if(moon>.03){
   wash(c,'#c9e4e5',x-size*.14,y-size*.043,size*.67,size*.153,.49*moon,-.12);
   wash(c,'#2c3742',x+size*.09,y+size*.03,size*.31,size*.072,.61*moon);
@@ -805,7 +737,7 @@ const porches={
  rockShelter:{u:.444,v:.45,seat:.675,floor:.776,reach:.245,pool:[.46,.658,.085,-.08],recessed:true},
  'bamboo-leaf-eaves':{u:.683,v:.532,seat:.718,floor:.888,reach:.29,pool:[.50,.698,.073,.14],cord:.407,tips:[[340,211],[377,214],[414,221],[430,226]],artW:640,artH:471},
  'bamboo-rock-bench':{u:.666,v:.644,seat:.798,floor:.925,reach:.245,pool:[.50,.78,.071,.12],cord:.542,tips:[[485,312],[521,294],[491,343]],artW:640,artH:402},
- 'meadow-decor-thatch-shelter':{u:.766,v:.816,seat:.779,floor:.892,reach:.31,pool:[.51,.765,.084,-.035],stone:true,tips:[[273,164],[303,172],[332,155],[415,136]],artW:484,artH:311}
+ 'meadow-decor-thatch-shelter':{u:.766,v:.816,seat:.779,floor:.892,reach:.31,pool:[.51,.765,.084,-.035],stone:true,tips:[[273,128],[303,136],[332,119],[415,100]],artW:484,artH:311}
 };
 function entrance(sc,c,f){
  if(!lamps.has(sc))return;
@@ -988,10 +920,7 @@ function backlight(sc,pos){
  // slow frame budget. Distant friends still get the two foot stamps.
  const moon=sun.night*sun.clear;
  if(sc.regionalLite&&(!moon||!quality.get(sc))&&(sc.camera?.z<1.15||moon<.4))return;
- if(moon>.004&&(!sc.regionalLite||!sun.direct)){
-  const transmission=pos?moonAt(sc,pos.x,pos.y):1;
-  return transmission<1?{...sun,clear:sun.clear*transmission}:sun;
- }
+ if(moon>.004&&(!sc.regionalLite||!sun.direct))return sun;
  if(sun.warmth+.33*sun.direct+.30*sun.night*sun.clear<.07)return;
  return sun;
 }
@@ -1131,5 +1060,5 @@ function air(sc,c,w,h,s,cal,view){
   }
  }
 }
-return {profile,treeProfile,cloudFrame,cloudShadow,moonAt,moonRim,object,grounded,lowStone,foot,treeFoot,treeContact,canopyLight,drawShade,project,ground,entrance,porch,shelterPose,leafLight,over,backlight,rim,surfaceState,reflection,air};
+return {profile,treeProfile,moonRim,object,grounded,lowStone,foot,treeFoot,treeContact,canopyLight,drawShade,project,ground,entrance,porch,shelterPose,leafLight,over,backlight,rim,surfaceState,reflection,air};
 });

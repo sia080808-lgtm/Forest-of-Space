@@ -276,3 +276,76 @@ test('the dry-stone wall keeps visible volume through all eight turns with a cle
  paint(fixture(D.WALL+'-gap-1',.5,.5));
  assert.equal(ctx.getImageData(180,280,1,1).data[3],0,'standing stone does not fill the center opening');
 });
+
+test('meadow gravel reaches the dry stepping-stone approach, including storage and reload',()=>{
+ const s=meadow(),g=W.streamGeometry(s);
+ const center=g.main.reduce((a,b)=>Math.abs(a.x-1.58)<Math.abs(b.x-1.58)?a:b);
+ const tip={...fixture(D.GRAVEL+'-1',center.x,center.y+.21,6)};
+ assert.ok(tip.y<W.MEADOW_BAND.y0);
+ for(const y of [center.y,center.y-.22]){
+  assert.throws(()=>F.planModulePlacement(s,[{...tip,y}]),/시냇물/);
+ }
+ assert.throws(()=>F.planModulePlacement(s,[{...tip,id:D.WALL+'-1'}]),/바람들판/);
+ assert.ok(D.candidates(s,tip,tip.id).some(p=>D.distance(p,tip)<.001));
+ F.placeModules(s,[tip]);
+ const loaded=F.migrate(JSON.parse(JSON.stringify(s)),0);
+ assert.ok(D.sites(loaded).some(p=>p.id===tip.id&&D.distance(p,tip)<.001));
+ F.storeObject(loaded,tip.id);
+ assert.equal(F.planModulePlacement(loaded,[tip]).cost,0);
+ F.placeModules(loaded,[tip]);
+ F.valid(loaded);
+});
+
+test('gravel parts wild and planted silvergrass during preview and placement without moving saved roots',()=>{
+ const s=meadow(),path=fixture(D.GRAVEL+'-1',1.41,3.75,6);
+ const style={width:1,height:1,opacity:1,heads:true,stage:3};
+ const roots=[{x:path.x,y:path.y,width:.23,seed:24,style},
+  {x:path.x,y:3.68,width:.31,seed:521,style,planted:true,id:'silvergrass-1'}];
+ const before=JSON.stringify(roots),part=(state,preview)=>F.Silvergrass.partForTrail(state,roots,[],null,preview);
+ const showing=part(s,{[path.id]:path});
+ assert.equal(showing.length,2);
+ const line=D.meadowTread([{line:D.shape(path)}])[0].points;
+ for(const p of showing){
+  assert.ok(p.verge);
+  assert.ok(line.every(q=>D.distance(p,q)>q.radius*.6+p.width*.28));
+ }
+ F.placeModules(s,[path]);
+ assert.deepEqual(part(s),showing);
+ const saved=F.migrate(JSON.parse(JSON.stringify(s)),0);
+ assert.deepEqual(part(saved),showing);
+ assert.deepEqual(part(saved,{[path.id]:{...path,x:2.15}}),roots);
+ F.storeObject(saved,path.id);
+ assert.deepEqual(part(saved),roots);
+ assert.equal(JSON.stringify(roots),before);
+});
+
+test('both thatch occupants settle on the painted plank, mirrored or not, without moving route endpoints',()=>{
+ const Scene=require('node:vm').runInNewContext(fs.readFileSync(require.resolve('../../app/src/main/assets/web/scene.js'),'utf8')+'\nForestScene',{Forest:F});
+ const id=D.ROOF+'-1';
+ for(const flip of [false,true]){
+  const house={id,x:1.27,y:3.73,flip},s=control(meadow(),house),sc=Object.create(Scene.prototype);
+  const seats=D.meadowSeats(s).filter(p=>p.id===id),paint=[];
+  assert.equal(seats.length,2);
+  for(const q of seats){
+   const p={id:'friend-'+q.slot,x:q.x,y:q.y,stroll:{...q,decorSeat:id,decorSlot:q.slot,arrivedAt:s.worldTick,layout:s.layoutRevision}};
+   const old=JSON.stringify(p);
+   let prev=sc.thatchSeat(s,p,p,0);
+   assert.equal(prev.feet.y,q.y);
+   for(let i=1;i<=20;i++){
+    const next=sc.thatchSeat(s,p,p,i/20);
+    assert.ok(D.distance(next.feet,prev.feet)<.012);
+    prev=next;
+   }
+   const target=prev.feet,fx=242+(flip?-1:1)*(target.x-house.x)*484/.46,fy=311*.93+(target.y-house.y)*1.6*484/.46;
+   assert.ok(fx>154&&fx<285&&fy>208&&fy<236);
+   assert.ok(Math.abs(fx-321)>45);
+   assert.ok(prev.depth>house.y-.027&&prev.depth<house.y-.012);
+   assert.equal(JSON.stringify(p),old);paint.push(target);
+   s.settings.reducedMotion=true;
+   assert.equal(sc.thatchSeat(s,p,p,0).sit,1);
+   delete p.stroll;assert.equal(sc.thatchSeat(s,p,p,.4),undefined);
+   s.settings.reducedMotion=false;
+  }
+  assert.ok(paint[1].x-paint[0].x>.08);
+ }
+});

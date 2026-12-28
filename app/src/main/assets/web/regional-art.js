@@ -421,7 +421,7 @@ return Object.freeze({
    // of small stamps, even as the direction changes every second.
    if(base&&sc.soilPair&&view?.y0>2.77)sc.soilPair(c,paper||terrain,weight,paint,winter);
    else paint(c);
-   if(sun.direct>.01){c.save();c.globalAlpha*=weight;gapsInReeds(c,w,h,sun,view);c.restore();}
+   m.gapWeight=weight;
   }
   // Camera and time of day only change the ink and the wind. The same blade
   // geometry is reused when the front of a clump is redrawn over a friend's feet.
@@ -455,8 +455,8 @@ return Object.freeze({
   // seed heads stay in the depth-sorted pass. No clock or camera atlas.
   function shade(sc,c,w,h,tufts,view,openings){
    const m=contexts.get(sc);
-   if(!m?.field||m.sun.direct<.015||view?.y1<3||!tufts.length)return;
-   const {x0,x1,y1}=Forest.World.MEADOW_BAND,top=2.96,bottom=y1+.17;
+   if(!m?.field||m.sun.direct<.015||view?.y1<2.39||!tufts.length)return;
+   const {x0,x1,y1}=Forest.World.MEADOW_BAND,top=2.36,bottom=y1+.17;
    const {cast,elevation,direct}=m.sun,dx=Math.round(cast*48),dy=Math.round((1-elevation)*38);
    const ratio=h/w,art=sc.assets.windMeadowGrass;
    const span=560/(x1-x0);
@@ -477,13 +477,27 @@ return Object.freeze({
      g.globalCompositeOperation='source-in';g.fillStyle='#3b4350';g.fillRect(0,0,mask.width,mask.height);
     }
     ink.setTransform(1,0,0,1,0,0);ink.clearRect(0,0,image.width,image.height);
+    const foot=bank.foot??=canvas(72,28);
+    if(!bank.hasFoot){
+     const k=foot.getContext('2d');
+     k.scale(36,14);
+     const g=k.createRadialGradient(1,1,.05,1,1,1);
+     g.addColorStop(0,'rgba(63,55,38,.89)');g.addColorStop(.57,'rgba(75,65,44,.46)');g.addColorStop(1,'rgba(75,65,44,0)');
+     k.fillStyle=g;k.fillRect(0,0,2,2);bank.hasFoot=true;
+    }
     for(const p of tufts){
-     if(p.low||p.front||p.planted||!p.style.heads||p.y<=Forest.World.SOUTH_STREAM.end||
+     if((!p.verge&&(p.low||p.front||p.planted||!p.style.heads||p.y<=Forest.World.SOUTH_STREAM.end))||
         openings.some(poly=>Forest.Shelter.inPoly(p,poly)))continue;
      const shape=form(p),width=p.width*p.style.width*shape.width;
      const height=p.width*art.height/art.width*p.style.height*shape.height*archScale(p,m.gate);
-     ink.globalAlpha=p.opacity*p.style.opacity*shape.density;
-     ink.setTransform(span*shape.flip,0,-dx/48*.83*span,-(.09+.23*dy/38)*sy/ratio,(p.x-x0)*span,(p.y-top)*sy);
+     ink.globalAlpha=Math.min(1,p.opacity*p.style.opacity*shape.density*(p.verge?(p.low?.72:1.24):1));
+     if(p.verge){
+      const size=width*(p.low?.71:.86);
+      ink.setTransform(span,0,0,sy/ratio,(p.x-x0)*span,(p.y-top)*sy);
+      ink.drawImage(foot,-size,-size*.34,size*2,size*.75);
+     }
+     const stretch=p.verge?1.18:.83;
+     ink.setTransform(span*shape.flip,0,-dx/48*stretch*span,-(.09+.23*dy/38)*sy/ratio,(p.x-x0)*span,(p.y-top)*sy);
      ink.drawImage(bank.mask,-width*.55,-height,width,height);
     }
     Object.assign(bank,{tufts,dx,dy,ratio,doors,art});
@@ -534,7 +548,11 @@ return Object.freeze({
    if(!bird.flying||sc.editing)return bird;
    return {...bird,scale:bird.scale*(1+.16*ramp(bird.lift,31,78))};
   }
-  return {ground,reed,flight,shade,warm};
+  function lightPatches(sc,c,w,h,view){
+   const m=contexts.get(sc);if(!m?.field||m.sun.direct<=.01)return;
+   c.save();c.globalAlpha*=m.gapWeight;gapsInReeds(c,w,h,m.sun,view);c.restore();
+  }
+  return {ground,reed,flight,shade,warm,gaps:lightPatches};
  })(),
  bamboo: (function(){
   // Atmospheric grove art is drawn in garden units under the live depth-sorted plants.
@@ -2508,8 +2526,7 @@ return Object.freeze({
    const night=s.previewTime?Number(['deep','night'].includes(s.previewTime)):pulse(t,590,654,1100,1150)
    // Hold the same value as the cached bed at both ends of the transition.
    const opacity=dayWater+(nightWater-dayWater)*night+.09*eve*(1-night)
-   const moon=p.moon>0?(globalThis.ForestSeasonalLight?.moonAt?.(sc,m.x,m.y)??1):1
-   const strength=p.phase?Math.max(Math.min(1,p.moon**.61*1.12)*moon,eve*.73):0
+   const strength=p.phase?Math.max(Math.min(1,p.moon**.61*1.12),eve*.73):0
    if(!painted)paintGlaze(c,L,w,h,opacity,shoreline(sc,L,Forest.Environment.season(s)))
    // The last glint extends below the disk by up to (274-51+1.4+1.14)*.77.
    if(strength<=.001||!visible(sc,m,176*sc.camera.scale))return

@@ -211,6 +211,71 @@ function renderedTufts(roots,cal,pools,blocks,owned,end,draft){
  return rendered;
 }
 
+// Work on the seasonal display only: stored roots, age and IDs do not move.
+// The ecology and renderer share these centres, including across tile seams.
+function partForTrail(s,tufts,blocks,arch,preview,restore){
+ const D=typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor;
+ const paths=D?.sites(s,preview,restore).filter(p=>D.family(p.id)==='gravel')
+  .map(p=>({line:D.shape(p),taper:D.spec(p.id).variant==='end'}))||[];
+ const rows=new Map(),row=y=>Math.floor(y/.32);
+ for(const strip of D?.meadowTread(paths)||[])for(const pt of strip.points){
+  const i=row(pt.y);
+  if(!rows.has(i))rows.set(i,[]);
+  rows.get(i).push(pt);
+ }
+ function closest(p){
+  let d2=.48*.48,point;
+  const i=row(p.y);
+  for(let j=i-1;j<=i+1;j++){
+   const bucket=rows.get(j);if(!bucket)continue;
+   for(const a of bucket){
+    const dx=p.x-a.x,dy=(p.y-a.y)*1.6,d=dx*dx+dy*dy;
+    if(d<d2){d2=d;point=a;}
+   }
+  }
+  return point&&{point,d:Math.sqrt(d2)};
+ }
+ const kept=[],shift=[];
+ for(const p of tufts){
+  const a=closest(p);
+  const gate=arch&&Math.abs(p.y-arch.y)<.13?Math.abs(p.x-arch.x):Infinity;
+  if(!p.planted&&gate<.069)continue;
+  const width=p.width*p.style.width;
+  const nearGate=!p.planted&&gate<.069+p.width*.47;
+  if(!a||a.d>a.point.radius+width*.66+.02){
+   kept.push(nearGate?{...p,low:true}:p);continue;
+  }
+  // Allow the soft tips to overhang the verge, never the walking line.
+  const edge=a.point.radius*.61+width*(p.low?.32:.36);
+  if(a.d>=edge){
+   kept.push({...p,verge:true,low:p.low||nearGate});continue;
+  }
+  shift.push({p,a,edge,width});
+ }
+ if(!shift.length)return kept;
+ shift.sort((a,b)=>Number(b.p.planted)-Number(a.p.planted)||b.width-a.width);
+ for(const {p,a,edge,width} of shift){
+  const q=a.point,side=(p.x-q.x)*q.nx+1.6*(p.y-q.y)*q.ny;
+  const first=side<0?-1:1;
+  let best=null;
+  for(let i=0;i<(p.planted?12:6);i++){
+   const along=(unit(p.seed+53*i)-.5)*(i<2?.065:.24);
+   const across=(i%3===2?-first:first)*(edge+.008+.062*unit(p.seed+83*i)+(i>5?.065:0));
+   const t={x:q.x+across*q.nx-along*q.ny,y:q.y+(across*q.ny+along*q.nx)/1.6};
+   if(!World.inside(s,t,World.accessTravel(s))||!World.areaContains(s,t)||
+      blocks.some(b=>inBox(t,b))||World.inStream(s,t)||World.streamFlooded(s,t))continue;
+   const other=closest(t);
+   if(other&&other.d<other.point.radius*.61+width*.29)continue;
+   if(kept.some(v=>(v.planted||i<5)&&Math.abs(t.y-v.y)<.1&&
+      rootDistance(t,v)<Math.min(.124,.19*(width+v.width*v.style.width))))continue;
+   best=t;break;
+  }
+  if(best)kept.push({...p,...best,verge:true,low:p.low||(!p.planted&&unit(p.seed+42)<.32)});
+  else if(p.planted)kept.push({...p,verge:true,low:true});
+ }
+ return kept.sort((a,b)=>a.y-b.y);
+}
+
 const windBeds=new WeakMap(),WIND_CELL=.24;
 function copyWindForTick(from,to){
  const index=windBeds.get(from);
@@ -224,7 +289,8 @@ function windBed(s){
  if(cached?.key===key)return cached;
  const end=World.SOUTH_SCROLL_END,pools=Puddles.active(s),arch=World.meadowRuin(s);
  const roots=withReplanted(layout(meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal),cells=new Map(),mature=[],newHeads=[];
- const render=renderedTufts(roots,cal,pools,obstructions(s,pools,arch),active(s),end);
+ const blocks=obstructions(s,pools,arch);
+ const render=partForTrail(s,renderedTufts(roots,cal,pools,blocks,active(s),end),blocks,arch);
  for(const p of render){
   if(p.y<World.SOUTH_STREAM.end||archGap(p,arch))continue;
   if(p.style.stage===3&&p.style.opacity>.55)mature.push({x:p.x,y:p.y});
@@ -421,5 +487,5 @@ function meadowAnchors(lower){
 }
 return {LIMIT,REGROW_DELAY,REGROW_GAP,waitingCount,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
  meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant,rememberGobiSoil,growGobiShoots,oldLeafSites,
- obstructions,renderedTufts,archGap,windCover,newHeads:s=>windBed(s).newHeads,copyWindForTick};
+ obstructions,partForTrail,renderedTufts,archGap,windCover,newHeads:s=>windBed(s).newHeads,copyWindForTick};
 });
