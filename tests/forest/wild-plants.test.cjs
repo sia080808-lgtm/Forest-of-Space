@@ -89,7 +89,7 @@ test('southern ferns can move and divide on both dry banks, but not in water or 
  a.equal(F.Space.distance(root(q.id),near),0);
  a.equal(F.Space.distance(root('sf-div-1'),across),0);
  a.equal(root('sf-div-1').growth,0);
- v.worldTick+=F.Environment.DAY_SECONDS;
+ v.worldTick+=3*F.Environment.DAY_SECONDS;
  a.equal(root('sf-div-1').growth,1);
  a.equal(P.list(v,'south').find(p=>p.key===q.key).reason,'');
 });
@@ -140,4 +140,75 @@ test('removing a planted grass clump leaves the other IDs stable and makes its s
  a.equal(G.plants(v)[0].id,'silvergrass-2');
  G.place(v,{x:1.27,y:3.73},cal);F.valid(v);
  a.equal(G.plants(v)[1].id,'silvergrass-1');
+});
+
+test('only wilted fronds yield one leaf per root, keep the crown and recover after a day',()=>{
+ const S=F.SouthFerns,L=F.Litter,B=W.BambooFerns,Cards=require(web+'/object-cards');
+ for(const [kind,id,key] of [['wood','mf-0',300],['south','sf-60',60],['south','sf-bank-94',94],['fern','bamboo-fern-45']]){
+  const s=garden(),find=v=>P.list(v,kind).find(p=>p.id===id),src=find(s);
+  if(kind==='fern'){
+   const b=B.all(s).find(p=>p.id===id);b.growthAge=B.dryAge(b)+1;
+  }else{
+   const row=S.record(s,src,B.dryAge({id:'bamboo-fern-'+key})+1);
+   if(kind==='wood')s.world.wildPlants.mossFerns={[id]:{...row,from:src.from}};
+   else (s.world.southFerns??={})[id]=row;
+  }
+  s.layoutRevision++;
+  const q=find(s);a.equal(q.stage,3,id);a.match(Cards.render(s,id),/trim-fern/);
+  a.throws(()=>change(s,n=>P.place(n,q.key,{x:.2,y:1.68},true)),/시든/);
+  const before=F.clone(s);
+  a.throws(()=>F.transaction(s,n=>P.trim(n,q),()=>false),/저장/);a.deepEqual(s,before);
+  const v=F.migrate(change(s,n=>P.trim(n,q)));F.valid(v);
+  a.equal(L.floor(v)-L.floor(s),1,id);a.equal(v.objects.ledger.leafInput-s.objects.ledger.leafInput,1);
+  a.equal(find(v).stage,4);a.equal(F.Space.distance(find(v),q),0);
+  a.throws(()=>change(v,n=>P.trim(n,q)),/시든/);
+  for(let i=0;i<F.Environment.DAY_SECONDS;i++){v.worldTick++;if(kind==='fern')B.grow(v,undefined,{wet:false,hot:false});}
+  a.equal(find(v).stage,0,id);a.equal(F.Space.distance(find(v),q),0);F.valid(v);
+ }
+});
+test('wet and dry days, a sheltered bank, winter and spring all affect the fern clock',()=>{
+ const s=garden(),S=F.SouthFerns,B=W.BambooFerns,D=F.Environment.DAY_SECONDS,p=S.sites[1];
+ const row=S.record(s,p);
+ s.worldTick+=D;
+ const c=S.season(s),age=(clock,r=row,bank=false)=>S.life(s,p,r,clock,bank).age;
+ a.equal(age(c),D);a.equal(age({...c,wet:600}),1800);
+ const mature={...row,age:3*D};
+ a.ok(age({...c,hot:400},mature)>age(c,mature));
+ a.ok(age(c,mature,true)<age(c,mature));
+ const old={x:p.x,y:p.y,start:s.worldTick-D};
+ a.equal(S.life(s,p,old).stage,2);
+ s.worldTick=10801;B.grow(s);a.equal(B.stage(B.all(s)[0]),5);
+ a.ok(P.list(s,'south').every(q=>q.stage===5&&q.reason));
+ s.worldTick=14401;B.grow(s);a.equal(B.stage(B.all(s)[0]),4);
+ s.worldTick+=500;
+ a.ok(P.list(s,'south').every(q=>q.stage===0));F.valid(s);
+});
+test('transplants preserve age, divisions start small and a planted bamboo fern never drifts at renewal',()=>{
+ const s=garden(),B=W.BambooFerns,p=P.list(s,'fern').find(q=>!q.reason);
+ const v=change(s,n=>P.place(n,p.key,{x:.70873,y:-.547}));
+ const f=B.all(v).find(t=>t.id===p.id),at={x:f.x,y:f.y};
+ a.ok(f.planted);
+ f.growthAge=B.dryAge(f)+B.drySpan(f)-1;
+ B.grow(v);a.equal(B.stage(f),4);a.equal(F.Space.distance(f,at),0);
+ const q=P.list(s,'wood').find(t=>!t.reason);
+ const divided=change(s,n=>P.place(n,q.key,{x:.32,y:.61},true));
+ const child=P.list(divided,'wood').find(t=>t.id==='mf-11');
+ a.equal(child.stage,0);a.ok(child.reason);
+ const cut=change(divided,n=>P.cut(n,q));F.valid(F.migrate(cut));
+ a.ok(P.list(cut,'wood').some(t=>t.key===child.key));
+});
+
+test('legacy bamboo transplants stay rooted after reload while native crowns still disperse',()=>{
+ const s=garden(),B=W.BambooFerns;
+ delete s.world.fernClimate;
+ const [moved,native]=B.all(s);
+ delete moved.planted;delete native.planted;
+ moved.x+=.005;
+ const saved=F.migrate(s),[p,q]=B.all(saved);
+ a.equal(p.planted,true);a.ok(!q.planted);
+ for(const f of [p,q])f.growthAge=B.dryAge(f)+B.drySpan(f)-1;
+ B.grow(saved);
+ a.equal(p.x,moved.x);a.equal(p.y,moved.y);
+ a.ok(F.Space.distance(q,native)>.1);
+ F.valid(saved);
 });

@@ -396,6 +396,10 @@ test('a real bamboo flight lands once, forms a pile on the fifth leaf, and yield
  }
  a.ok(seenFlight);
  a.ok(pile);
+ // Five intact leaves remain available for the manual broad-leaf action.
+ a.equal(pile.O,5);a.equal(pile.U,0);
+ s.worldTick=pile.born+45;
+ L.step(s);
  a.ok(Math.abs(pile.O+pile.U-5)<1e-8);
  a.ok(pile.U>0);
  a.ok(Math.abs(L.floor(s)+L.compost(s)-initial-(s.objects.ledger.leafInput-input))<1e-8);

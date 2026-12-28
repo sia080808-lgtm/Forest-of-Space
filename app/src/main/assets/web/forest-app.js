@@ -1172,7 +1172,7 @@ function objectThumb(id){
  const entry=ForestRegionScenery.CATALOG[id];
  if(entry?.art)return editImageThumb(entry.art);
  if(F.BambooGrove.isShoot(id)||id.startsWith('bamboo-regrowth:'))return editImageThumb(ForestRegionScenery.CATALOG['lower-shoot'].art);
- if(id.startsWith('sf-'))return editThumb('bamboo-fern',id);
+ if(/^(sf|mf)-/.test(id))return editThumb('bamboo-fern',id);
  if(F.Ruins.types.includes(id))return editThumb('fortress-ruin',id);
  if(id===F.World.MEADOW_RUIN.id)return editThumb('meadow-ruin',id);
  if(id.startsWith('silvergrass-'))return editThumb('silvergrass',id);
@@ -3804,7 +3804,7 @@ function confirmCut(q){
  if(reason){wild.error=reason;renderWild();syncEditorViewport();return;}
  const season=q.kind==='shoot'?' 다음 봄에 죽순이 다시 돋을 수 있어요.':
   q.kind==='bamboo'?' 대숲이 자라면서 새 대나무가 돋을 수 있어요.':'';
- dialog(q.name+' '+cutLabel(q),'선택한 식물만 없애요. 보관함에 남지 않고 되돌릴 수 없어요.'+season,[
+ dialog(q.name+' '+cutLabel(q),(q.stage!=null?'뿌리까지 없애서 다시 자라지 않아요. ':'선택한 식물만 없애요. ')+'보관함에 남지 않고 되돌릴 수 없어요.'+season,[
   {label:'취소',fn:closeDialog},
   {label:cutLabel(q),fn:()=>{
    closeDialog();
@@ -3823,12 +3823,13 @@ function renderWild(){
  }
  const {selected:q,mode,target,error}=wild;
  const button=(id,text,primary=false,disabled=false)=>'<button class="'+(primary?'primary':'secondary')+'" data-action="wild-action" data-id="'+id+'"'+(disabled?' disabled':'')+'>'+text+'</button>';
- const title=!q?'숲에서 자라는 식물':q.name+(mode==='divide'?' · 포기 나누기':mode?' · 옮겨 심기':'');
+ const stage=q?.stage!=null&&!mode?' · '+F.World.BambooFerns.stageNames[q.stage]:'';
+ const title=!q?'숲에서 자라는 식물':q.name+stage+(mode==='divide'?' · 포기 나누기':mode?' · 옮겨 심기':'');
  const hint=error||(mode?(target?'주황색 표시가 새 자리예요. 다른 곳을 눌러도 돼요.':q.tip+'에 새 자리를 골라 주세요.'):
   q?q.reason||'포기를 나누면 원래 자리에 어미가 남아요.':wild.list.length?'초록 점을 눌러 식물을 고르세요.':'아직 옮겨 심을 식물이 없어요.');
  let buttons='';
  if(mode)buttons=button('back','취소')+button('apply','이곳에 심기',true,!target);
- else if(q)buttons=button('back','다시 고르기')+(!['shoot','moss','tree'].includes(q.kind)?button('divide','포기 나누기',false,!!q.reason):'')+button('move','옮겨 심기',true);
+ else if(q)buttons=button('back','다시 고르기')+(q.stage===3?button('trim','잎 거두기'):!['shoot','moss','tree'].includes(q.kind)?button('divide','포기 나누기',false,!!q.reason):'')+button('move','옮겨 심기',true);
  else if(wild.list.length)buttons=button('find','가까운 식물 찾기');
  const cut=q&&!mode?button('cut',cutLabel(q)):'';
  $('editor').innerHTML=editorHeader(true)+'<section class="wild-info">'+cut+'<strong>'+escape(title)+'</strong><p aria-live="polite">'+escape(hint)+'</p><div>'+buttons+'</div></section>';
@@ -3861,6 +3862,12 @@ function wildTap(point){
 function wildAction(action){
  if(!wild)return;
  const {list,mode,point,selected:q}=wild;
+ if(action==='trim'&&q&&!mode){
+  if(commit(s=>F.WildPlants.trim(s,q))){
+   closeWild();renderWild();syncEditorViewport();notice('낙엽 한 장을 얻었어요. 뿌리는 남겨 뒀어요.');
+  }
+  return;
+ }
  if(action==='cut'&&q&&!mode)return confirmCut(q);
  if(action==='apply'&&mode&&wild.target){
   if(commit(n=>F.WildPlants.place(n,q.key,point,mode==='divide'))){
@@ -6051,11 +6058,18 @@ function handle(e){
   }
   if(a==='open-sunlight-shop'){cancelBrookEditor();return;}
  }
+ if(a==='trim-fern'&&!storySession&&!editor){
+  const id=b.dataset.id;
+  if(patchSelected!==id)return;
+  const q=F.WildPlants.list(state,id.startsWith('mf-')?'wood':id.startsWith('sf-')?'south':'fern').find(p=>p.id===id);
+  if(q)commit(s=>F.WildPlants.trim(s,q),()=>{closeCard();notice('낙엽 한 장을 얻었어요. 뿌리는 남겨 뒀어요.');});
+  return;
+ }
  if(a==='move-south-fern'&&!storySession&&!editor){
   const id=b.dataset.id;
   if(patchSelected!==id)return;
   closeCard();startEditor('wild');
-  const fern=wild?.list.find(p=>p.kind==='south'&&p.id===id);
+  const fern=wild?.list.find(p=>p.id===id);
   if(fern){wild.selected=fern;wildAction('move');}
   return;
  }

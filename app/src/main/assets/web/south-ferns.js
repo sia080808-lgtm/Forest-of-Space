@@ -14,6 +14,43 @@ const ids=new Set(sites.map(p=>p.id)),south=World.REGIONS.south;
 const distance=(p,q)=>Math.hypot(p.x-q.x,1.6*(p.y-q.y));
 const box=(p,rx,ry)=>({id:p.id,x0:p.x-rx,x1:p.x+rx,y0:p.y-ry,y1:p.y+ry});
 const seen=new WeakMap();
+const mossSites=[[-.17,.06,1,.5,0],[1.15,.22,2,.55,1],[-.15,.55,3,.6,0],[1.17,.62,6,.7,1],[.18,-.13,5,.5,0],[.78,-.15,4,.55,1],[.25,1.17,2,.5,1],[.88,1.15,3,.55,0],[-.12,1.05,6,.6,1],[1.12,1.02,1,.45,0],[.5,-.17,6,.55,0]];
+function mossRoots(s,blocks=obstructions(s,{},null,null,World.travelBounds(s)),fitAt){
+ const W=World,rows=s.world.wildPlants?.mossFerns??{};
+ fitAt??=p=>!blocks.some(b=>W.inside(s,p,b));
+ const ferns=[];
+ function add(id,from){
+  if(rows[id]===false)return;
+  const [x,y,fern,scale,flip]=mossSites[from],p=rows[id]??{x,y};
+  ferns.push({id,key:300+Number(id.slice(3)),from,fern,scale,flip,x:p.x,y:p.y,fit:fitAt(p)});
+ }
+ mossSites.forEach((_,i)=>add('mf-'+i,i));
+ for(const [id,row] of Object.entries(rows))if(row&&Number(id.slice(3))>=mossSites.length)add(id,row.from);
+  for(const p of ferns){
+   if(p.fit)continue;
+   const box=blocks.find(b=>W.inside(s,p,b));
+   if(!box)continue;
+   // Try the nearest side first. Stay in the moss forest and leave room
+   // for every other root, even if that fern is outside the current view.
+   const sides=[box.x0-.052,box.x1+.052];
+   if(p.x>(box.x0+box.x1)/2)sides.reverse();
+   search:for(const dy of [0,.045,-.045,.09,-.09])for(const x of sides){
+    const y=p.y+dy,q={x,y};
+    if(!W.inside(s,q,W.REGIONS.forest)||W.inWater(s,q)||W.inStream(s,q)||
+       Math.hypot(x-p.x,1.6*dy)>.41||
+       blocks.some(b=>x>b.x0-.028&&x<b.x1+.028&&y>b.y0-.018&&y<b.y1+.018)||
+       ferns.some(r=>r.fit&&Math.hypot(x-r.x,1.6*(y-r.y))<.13))continue;
+    const fit=fitAt(q);
+    if(fit){Object.assign(p,q,{fit});break search;}
+   }
+  }
+
+ return ferns.filter(p=>p.fit);
+}
+function mossPlants(s){
+ const clock=season(s),rows=s.world.wildPlants?.mossFerns;
+ return mossRoots(s).map(p=>({...p,...life(s,p,rows?.[p.id],clock)}));
+}
 // Low ground cover follows the two bends leading to the water. Keep the
 // route from the stone shelter and the ford open between the spurs.
 // x, home y, span, slope and vigour of the waterside tufts
@@ -113,11 +150,69 @@ function bankLayout(s,guide){
 }
 
 const site=id=>bankSites.get(id)??sites.find(p=>p.id===id);
+// One clock per forest, not a save record or a traversal per wild tuft.
+// An edited root snapshots the weather counters at the time it was moved.
+function step(s,weather){
+ const c=Env.calendar(s),w=s.world;
+ const spring=s.worldTick-c.index*Env.SEASON_LEN-c.into;
+ if(!w.fernClimate||w.fernClimate.spring!==spring||w.fernClimate.open>s.worldTick||w.fernClimate.wet+w.fernClimate.hot>s.worldTick)w.fernClimate={spring,wet:0,hot:0};
+ const a=w.fernClimate;
+ if(World.areaOpen(s,'south')&&a.open==null)a.open=s.worldTick;
+ if(c.id!=='winter'){
+  if(weather.wet)a.wet++;
+  if(weather.hot)a.hot++;
+ }
+}
+function season(s){
+ const c=Env.calendar(s),spring=s.worldTick-c.index*Env.SEASON_LEN-c.into;
+ const a=s.world.fernClimate;
+ return {spring,first:c.year===1,winter:c.id==='winter',wet:0,hot:0,...(a?.spring===spring?a:null)};
+}
+function record(s,p,age=0){
+ const {wet,hot}=season(s);
+ return {x:p.x,y:p.y,start:s.worldTick,age,wet,hot};
+}
+function life(s,p,row,clock=season(s),bank=false){
+ const day=Env.DAY_SECONDS,base=p.key;
+ const key=p.id?.startsWith('sf-div-')?210+Number(p.id.slice(7)):base;
+ // A pre-patch transplanted root reached its full size in one day.
+ const prior=row&&(row.start>=clock.spring||clock.first);
+ let age,wet=clock.wet,hot=clock.hot;
+ if(prior){
+  const elapsed=s.worldTick-row.start;
+  age=elapsed+(row.age??0);
+  if(row.age==null)age+=Math.min(day,elapsed)*2;
+  wet=Math.max(0,wet-(row.wet??0));hot=Math.max(0,hot-(row.hot??0));
+ }else if(clock.first){
+  age=3*day+key*853%(5*day)+s.worldTick-(p.id?.startsWith('mf-')?clock.spring:clock.open??s.worldTick);
+  wet=0;
+ }else{
+  // New leaves return progressively after winter.
+  age=s.worldTick-clock.spring-key*137%480;
+ }
+ const initial=prior?row.age??0:clock.first?3*day:0;
+ const boost=Math.min(wet,Math.max(0,Math.floor((3*day-initial)/3)));
+ age+=boost;
+ const mature=Math.max(0,age-Math.max(3*day,initial));
+ // Soil beside the water holds moisture longer than the open forest.
+ if(bank)age-=Math.floor(mature/6);
+ else age+=Math.min(hot,Math.floor(mature/3));
+ return World.BambooFerns.life(key,age,clock.winter);
+}
+function nearBank(s,p){
+ if(!World.areaOpen(s,'creek')||p.y<1.56)return false;
+ const g=World.streamGeometry(s);
+ const Water=typeof module==='object'?require('./waterway.js'):globalThis.ForestWaterway;
+ const q=g&&Water.projection(g.main,p);
+ return !!q&&q.d<=q.r*1.6+.18;
+}
 function bankRoots(s,blocks,bank=bankLayout(s)){
  if(!bank)return [];
  blocks??=obstructions(s);
  const cleared=s.world.wildPlants?.cleared,placed=s.world.southFerns;
- return bank.tufts.filter(p=>!placed?.[p.id]&&!cleared?.[p.id]&&!contact(p,blocks));
+ const clock=season(s);
+ return bank.tufts.filter(p=>!placed?.[p.id]&&!cleared?.[p.id]&&!contact(p,blocks))
+  .map(p=>({...p,...life(s,p,null,clock,true)}));
 }
 function selectable(s){
  return active(s).concat(bankRoots(s));
@@ -198,14 +293,14 @@ function active(s,positions={},facility,restore){
  const draft=facility||restore||Object.keys(positions).length;
  const cached=!draft&&seen.get(s);
  if(cached&&cached.tick===s.worldTick&&cached.layout===s.layoutRevision&&cached.world===s.world)return cached.list;
- const blocks=obstructions(s,positions,facility,restore),list=[],end=southEnd(s);
+ const blocks=obstructions(s,positions,facility,restore),list=[],end=southEnd(s),clock=season(s);
  for(const site of crowns(s)){
   const row=s.world.southFerns?.[site.id];
   if(row?.dormant)continue;
   const plant=location(site,row),hit=contact(plant,blocks);
   if(!within(plant,end)||hit==='behind'||World.inStream(s,plant))continue;
-  const growth=row?Math.min(1,Math.max(0,(s.worldTick-row.start)/Env.DAY_SECONDS)):1;
-  list.push({...plant,growth,front:hit==='front'});
+  const bank=nearBank(s,plant);
+  list.push({...plant,...life(s,plant,row,clock,bank),front:hit==='front'});
  }
  list.sort((a,b)=>a.y-b.y);
  if(!draft)seen.set(s,{tick:s.worldTick,layout:s.layoutRevision,world:s.world,list});
@@ -259,11 +354,24 @@ function replant(s,blocks){
  for(const plant of waiting.concat(displaced)){
   const point=replacement(s,plant,blocks,roots);
   const records=s.world.southFerns??={};
-  records[plant.id]=point?{...point,start:s.worldTick}:{dormant:true};
+  records[plant.id]=point?record(s,point):{dormant:true};
   if(point)roots.push({...plant,...point});
  }
 }
 function validate(s){
+ const a=s.world?.fernClimate;
+ const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=s.worldTick;
+ if(a!==undefined&&(!a||!count(a.wet)||!count(a.hot)||!Number.isSafeInteger(a.spring)||a.spring>s.worldTick||
+    a.open!==undefined&&!count(a.open)))throw Error('고사리의 계절 기록을 확인해 주세요.');
+ const moss=s.world.wildPlants?.mossFerns;
+ if(moss!==undefined&&(!moss||typeof moss!=='object'||Array.isArray(moss)||Object.entries(moss).some(([id,r])=>{
+  if(!/^mf-(0|[1-9]|[12]\d|3[0-4])$/.test(id))return true;
+  const i=Number(id.slice(3));
+  if(r===false)return i>=mossSites.length;
+  return !r||!Number.isInteger(r.from)||!mossSites[r.from]||i<mossSites.length&&r.from!==i||
+   !Number.isFinite(r.x)||!Number.isFinite(r.y)||!World.inside(s,r,World.REGIONS.forest)||
+   !count(r.start)||!count(r.wet)||!count(r.hot)||!Number.isSafeInteger(r.age)||r.age< -Env.DAY_SECONDS||r.age>=12*Env.DAY_SECONDS;
+ })))throw Error('이끼숲 고사리 기록을 확인해 주세요.');
  const records=s.world?.southFerns;
  if(records===undefined)return;
  const fail=()=>{throw Error('남쪽 숲 고사리의 위치와 생장 기록을 확인해 주세요.');};
@@ -274,7 +382,9 @@ function validate(s){
   if(!ids.has(id)&&!bankSites.has(id)&&!s.world.wildPlants?.ferns?.some(q=>q.id===id)||!p||typeof p!=='object'||Array.isArray(p))fail();
   if(p.dormant===true&&Object.keys(p).length===1)continue;
   if(!within(p,end)||!Number.isSafeInteger(p.start)||p.start< -Env.DAY_SECONDS||p.start>s.worldTick||
-     Object.keys(p).length!==3)fail();
+     (p.age===undefined?Object.keys(p).length!==3:Object.keys(p).length!==6||
+      !Number.isSafeInteger(p.age)||p.age< -Env.DAY_SECONDS||p.age>=12*Env.DAY_SECONDS||
+      !count(p.wet)||!count(p.hot)))fail();
  }
  const occupied=new Set();
  for(const site of crowns(s)){
@@ -285,5 +395,5 @@ function validate(s){
   occupied.add(key);
  }
 }
-return Object.freeze({sites,site,bankLayout,bankRoots,selectable,path,soil,active,obstructions,contact,replant,validate});
+return Object.freeze({mossSites,mossRoots,mossPlants,step,season,life,record,sites,site,bankLayout,bankRoots,selectable,path,soil,active,obstructions,contact,replant,validate});
 });

@@ -1497,6 +1497,25 @@ return Object.freeze({
     curl:fiddlehead(winter?shadow:autumn?earth:leaf,shadow+'69',sun)
    };
   }
+  // Retain the original wet edges and veins. Bake a few ochre washes
+  // per atlas, never a new bitmap per plant or animation frame.
+  const ageingInk=new WeakMap();
+  function spentInk(ink,level){
+   if(!level)return ink;
+   let cache=ageingInk.get(ink);
+   if(!cache)ageingInk.set(ink,cache=[]);
+   if(cache[level])return cache[level];
+   const out={...ink};
+   for(const name of ['sedge','broad','fine','low','gold']){
+    const tile=ink[name],paper=canvas(tile.width,tile.height),g=paper.getContext('2d');
+    g.drawImage(tile,0,0);g.globalCompositeOperation='source-atop';
+    const wash=g.createLinearGradient(0,0,0,tile.height);
+    wash.addColorStop(0,'#c29958');wash.addColorStop(.58,'#956a3a');wash.addColorStop(1,'#6b583c');
+    g.globalAlpha=level*.18;g.fillStyle=wash;g.fillRect(0,0,tile.width,tile.height);
+    out[name]=paper;
+   }
+   return cache[level]=out;
+  }
   // The canopy and the ground sample the same travelling wind front. Each
   // fan responds at a slightly different rate. Only the tip moves far.
   function fernMotion(p,phase,wind,bearing,rain){
@@ -1583,7 +1602,7 @@ return Object.freeze({
    }
    function paint(season,opacity){
     if(opacity<.002)return;
-    const ink=fernInk(sc.assets,season),winter=season==='winter';
+    const fresh=fernInk(sc.assets,season),winter=season==='winter';
     const far=sc.farFrame,alpha=c.globalAlpha;
     // Only immediate draws share a transform. Sorted tufts can have other layers between them.
     const parent=!layers&&farK&&far?.pan?c.getTransform():null;
@@ -1595,6 +1614,8 @@ return Object.freeze({
     for(const p of cover){
      const {key,form,x,y,side,size,growth}=p;
      if(view&&!visible(p,view,size*1.34/w,size*1.32/h))continue;
+     const rest=p.stage>=4,dry=p.dry??0,level=dry?Math.ceil(dry*4):0;
+     const ink=spentInk(fresh,level);
      const mature=ease((growth-.05)/.95),rise=ease(growth/.75);
      const north=ease((y-1.32)/.32),low=form===4;
      // Let the tall outer crowns taper into low scallops at the clearing.
@@ -1602,7 +1623,7 @@ return Object.freeze({
      const crest=.5+.5*Math.cos(x*10+y*8);
      const scale=form===5?1:.64+.31*crest+.16*verge;
      const d=size*(.31+.69*ease(growth))*scale;
-     const height=Math.min(p.front?.61:1,p.edge?.height??1)*(winter?.49:1)*(.72+.28*north)*(low?.74:1)*(.86+.24*(key%7)/6);
+     const height=(1-.31*dry)*Math.min(p.front?.61:1,p.edge?.height??1)*(winter?.49:1)*(.72+.28*north)*(low?.74:1)*(.86+.24*(key%7)/6);
      const {lean,tip}=fernMotion(p,phase,wind,s.weather.wind_dir||0,rain);
      const bend=height*(1-.17*rain-Math.min(.12,.27*Math.abs(lean)));
      const strength=opacity*(p.weight??1)*(winter?.49:1)*(.47+.53*north)*(low?.82:1);
@@ -1631,6 +1652,7 @@ return Object.freeze({
      // foreground leaf cover share a pivot, never the sprite centre.
      function fan(im,dx,k,stretch,a,slant,shear,anchor=.868){
       if(a<.003)return;
+      slant+=Math.sign(slant)*dry*.20;
       const skew=-side*(shear+(p.edge?.lean||0));
       if(world){
        const u=world.a*side,v=world.b*side;
@@ -1647,13 +1669,21 @@ return Object.freeze({
       c.drawImage(im,-span*.5,-anchor*span*stretch,span,span*stretch);
       if(!world)c.restore();
      }
+     if(rest){
+      fan(ink.low,0,1.35,.64,.88,.22,lean*.21,.854);
+      return;
+     }
+     if(form===5&&growth<.45){
+      fan(ink.curl,0,1.05,.91,.90,-.1,tip*.51,.91);
+      if(growth<.25)return;
+     }
      if(p.shore){
       if(p.rush){
        fan(ink.sedge,-.06,1.06,p.rush,.97,-.12+.12*Math.sin(key),tip);
        if(p.rush>.7)fan(ink.sedge,.06,.81,.83*p.rush,.83,.35,lean);
       }else fan(key%2?ink.fine:ink.broad,0,.94,.61,.83,-.21,lean);
       fan(ink.low,.04,1.08,.78,.91,.12,lean*.39,.854);
-      const bloom=p.bloom&&!winter&&season!=='autumn'&&sc.assets['prop_bloom-'+(key%3+1)];
+      const bloom=p.bloom&&!dry&&growth===1&&!winter&&season!=='autumn'&&sc.assets['prop_bloom-'+(key%3+1)];
       if(bloom)fan(bloom,.14,.55,.84,.90,.18,tip);
       return;
      }
@@ -1680,7 +1710,7 @@ return Object.freeze({
      fan(form===2?ink.broad:ink.fine,.04,1.09,open*(form===2?1.22:.97),rise,tilt+.09,lean);
      fan(form===3?ink.low:ink.broad,.14,.84,open*.87,mature*.88,.39-tilt,tip,form===3?.854:.868);
      if(form===0&&key%2)fan(ink.gold,.19,.64,.8,mature*.64,.26-tilt,tip);
-     if(!winter&&(key===14||key===15||key===49||key===52||key===51)){
+     if(!dry&&!winter&&(key===14||key===15||key===49||key===52||key===51)){
       if(world){placeRoot();c.globalAlpha=alpha*strength;}
       const petal=season==='autumn'?'maple':'bloom';
       const flower=sc.assets['prop_'+petal+'-'+(1+key%2)];
@@ -1695,7 +1725,7 @@ return Object.freeze({
      const paintMeadow=()=>{
       if(world){c.save();plant(c,lean,tip,bend,strength);c.restore();return;}
       const flex=1-.17*rain-Math.min(.12,.27*Math.abs(lean));
-      const sprite=farK?fernSprite(season+'|'+key+'|'+side+'|'+size+'|'+Math.round(growth*24)+'|'+Math.round(x*999)+'|'+Math.round(y*999)+'|'+(p.front?1:0)+'|'+Math.round(strength/opacity*200)+'|'+(p.edge?Math.round((p.edge.height??1)*50)+'/'+Math.round((p.edge.width??1)*50)+'/'+Math.round((p.edge.lean||0)*99):''),size,farK,o=>{baking=true;try{plant(o,0,0,height,strength/opacity);}finally{baking=false;}}):null;
+      const sprite=farK?fernSprite(season+'|'+level+'|'+p.stage+'|'+key+'|'+side+'|'+size+'|'+Math.round(growth*24)+'|'+Math.round(x*999)+'|'+Math.round(y*999)+'|'+(p.front?1:0)+'|'+Math.round(strength/opacity*200)+'|'+(p.edge?Math.round((p.edge.height??1)*50)+'/'+Math.round((p.edge.width??1)*50)+'/'+Math.round((p.edge.lean||0)*99):''),size,farK,o=>{baking=true;try{plant(o,0,0,height,strength/opacity);}finally{baking=false;}}):null;
       if(!sprite||!parent){reset();c.save();}
       if(sprite){
        const {im:baked,k}=sprite;
@@ -2025,7 +2055,7 @@ return Object.freeze({
    const amount=windowAt(age,4.3,5.14,6.9,8.2)*(.37+.21*Math.max(0,Math.sin((age-5.12)*5.2)));
    return {kind:'hedgehog',amount,side:Math.sign(q.x-pos.x)};
   }
-  return {terrain,ferns,snow,distance,ground,crown,air,visitor,look};
+  return {terrain,ferns,fernInk,snow,distance,ground,crown,air,visitor,look};
  })(),
  lake: (function(){
   // The lake keeps its fish, routes, growth, weather, ice transitions and pick masks.

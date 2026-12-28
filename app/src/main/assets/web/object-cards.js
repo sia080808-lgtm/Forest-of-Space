@@ -132,6 +132,8 @@ function decorModel(s,id,d){
  }
  return m;
 }
+const fernNotes=['돌돌 말린 새순이 올라왔어요.','어린 잎이 조금씩 펴지고 있어요.','잎이 활짝 펼쳐졌어요.',
+ '시든 잎을 거두면 낙엽 한 장이 남아요.','뿌리가 쉬고 있어요. 곧 새순이 돋아요.','겨울에는 뿌리로 쉬다가 봄에 다시 돋아요.'];
 function plantModel(s,id){
  const W=F.World,B=F.BambooGrove,G=F.Silvergrass,Fern=W.BambooFerns;
  const m={id,rows:[],actions:[],effects:[],metrics:[]};
@@ -147,7 +149,8 @@ function plantModel(s,id){
   if(!p||!W.areaOpen(s,'lower'))return null;
   const stage=Fern.stage(p);
   return {...m,name:Fern.name(id),description:W.REGION_NAMES[W.regionAt(s,p)]||'그늘 대숲',
-   status:p.regrowAt!=null?'새순이 다시 돋을 때까지 쉬고 있어요.':stage===3?'잎이 마르고 있어요. 포자가 떨어지면 새순이 돋아요.':'그늘을 따라 잎이 자라요.',
+   canTrim:stage===3&&p.regrowAt==null,
+   status:p.regrowAt!=null?'새순이 다시 돋을 때까지 쉬고 있어요.':fernNotes[stage],
    metrics:[metric('stage','성장 단계',Fern.stageNames[stage])]};
  }
  if(id.startsWith('silvergrass-')){
@@ -178,10 +181,12 @@ function model(s,id){
   const entry=catalog.CATALOG[id];
   return {id,name:entry.name,description:'',status:entry.note,metrics:[],rows:[],effects:[],actions:[]};
  }
- if(id.startsWith('sf-')){
-  const plant=F.SouthFerns.selectable(s).find(q=>q.id===id);
-  return plant?{id,name:plant.rush?'시냇가 풀':'고사리',description:'남쪽 숲',status:plant.growth<1?'새 잎이 자라고 있어요.':'잎이 활짝 펼쳐졌어요.',
-   progress:Math.floor(plant.growth*100),metrics:[],rows:[],effects:[],actions:[]}:null;
+ if(id.startsWith('sf-')||id.startsWith('mf-')){
+  const wood=id.startsWith('mf-');
+  const plant=(wood?F.SouthFerns.mossPlants(s):F.SouthFerns.selectable(s)).find(q=>q.id===id);
+  return plant?{id,name:plant.rush?'시냇가 풀':'고사리',description:wood?'이끼의 숲':'남쪽 숲',status:fernNotes[plant.stage],canTrim:plant.stage===3,
+   progress:plant.stage<3?Math.floor(plant.growth*100):undefined,
+   metrics:[metric('stage','성장 단계',F.World.BambooFerns.stageNames[plant.stage])],rows:[],effects:[],actions:[]}:null;
  }
  const decor=F.BambooDecor.spec(id);
  if(decor)return decorModel(s,id,decor);
@@ -385,7 +390,8 @@ function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelte
  const status=m.passage?'<strong class="crossing-status" data-passage="'+m.passage+'">'+escape(m.status)+'</strong><br>'+escape(m.passageNote):escape(m.status);
  const moss=F.RockMoss.source(s,id);
  const pick=moss?.count&&F.RockMoss.canPick(s)?'<button class="secondary" data-action="pick-rock-moss" data-id="'+escape(id)+'">이끼 옮겨 심기 · '+moss.count+'포기</button>':'';
- const transplant=id.startsWith('sf-')?'<button class="secondary" data-action="move-south-fern" data-id="'+escape(id)+'">옮겨 심기</button>':'';
+ const trim=m.canTrim?'<button class="secondary" data-action="trim-fern" data-id="'+escape(id)+'">시든 잎 거두기 · 낙엽 1장</button>':'';
+ const transplant=/^(sf|mf)-/.test(id)?'<button class="secondary" data-action="move-south-fern" data-id="'+escape(id)+'">옮겨 심기</button>':'';
  const leaf=F.leafSource(s,id)?'<button class="secondary" data-action="make-broad-leaf" data-id="'+escape(id)+'">큰 잎으로 바꾸기 · 낙엽 5장</button>':'';
  const growth=moss?'<p class="fc-note">이끼 '+moss.count+' / '+moss.max+'포기</p>'+pick:'';
  const actions=m.actions.map(a=>'<button class="secondary" data-action="'+a.action+'" data-id="'+escape(m.id)+'" '+(a.friend?'data-friend="'+escape(a.friend)+'" ':'')+(a.disabled?'disabled':'')+'>'+escape(a.label)+'</button>').join('');
@@ -393,7 +399,7 @@ function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelte
   '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+closeIcon+'</button></div>'+
   '<div class="object-summary'+(shelter?' shelter-summary':'')+'">'+
   '<p class="object-status" data-object-content="status"'+(m.passage?' role="status"':'')+'>'+status+'</p>'+
-  '<div data-object-content="gauge">'+transplant+leaf+growth+links.map(text=>'<p class="fc-note">'+escape(text)+'</p>').join('')+gaugeHtml(m)+'</div>'+
+  '<div data-object-content="gauge">'+trim+transplant+leaf+growth+links.map(text=>'<p class="fc-note">'+escape(text)+'</p>').join('')+gaugeHtml(m)+'</div>'+
   '<div class="object-metrics" data-object-content="metrics">'+metrics+'</div></div>'+
   '<div class="object-memory-wrap" data-object-content="memory">'+memoryNote+'</div>'+
   '<div class="object-tree-history-wrap" data-object-content="treeHistory">'+treeRecord+'</div>'+

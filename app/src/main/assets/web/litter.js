@@ -140,6 +140,21 @@ function newPile(s,i,O,at,kind){
  if(kind===SILVER.kind){p.put=O;p.look=st.nextPile%3;}
  st.piles.push(p);return p;
 }
+// Cut fronds become one ordinary fallen leaf. Respect the same local and
+// global budgets as a natural fall, including bamboo leaves already in flight.
+function dropFrond(s,plant){
+ const flights=state(s).bambooFlights??[];
+ if(floor(s)+flights.length+1>cap(s)+eps)throw Error('먼저 숲에 쌓인 낙엽을 조금 정리해 주세요.');
+ const accepts=q=>{
+  const i=sectorOf(q,s);
+  return open(s,i)&&!meadowSector(i)&&!World.inStream(s,q)&&!World.streamFlooded(s,q)&&
+   sectorRaw(s,i)+flights.filter(f=>sectorOf(f.to,s)===i).length+1<=SECTOR+eps;
+ };
+ const spot=nearbySpot(s,plant,.085,accepts)??nearbySpot(s,plant,.23,accepts);
+ if(!spot)throw Error('근처에 낙엽을 놓을 마른 땅이 필요해요.');
+ land(s,sectorOf(spot,s),spot);
+ s.objects.ledger.leafInput++;
+}
 // Lay one raw leaf (L=1) in sector i at point q. Five loose leaves in a sector become a pile on the fifth landing.
 function land(s,i,q,kind){
  const st=state(s),p=piles(s).find(p=>p.sector===i);
@@ -889,5 +904,5 @@ function validate(s){
  if(floor(s)>Math.max(LCAP*AREA_MAX,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
  if(compost(s)>ucap(s)+(s.objects.overflow||0)+1e-6)throw Error('부식층 영양이 상한을 넘었어요.');
 }
-return {tidy,redistributeOnce,SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
+return {dropFrond,tidy,redistributeOnce,SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
 });

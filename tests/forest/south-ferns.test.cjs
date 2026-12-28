@@ -70,7 +70,7 @@ test('a shelf moves exactly its covered roots once, without borrowing RNG or com
  const loaded=F.migrate(F.clone(t));
  const repeated=save(loaded,edit);
  assert.deepEqual(repeated.world.southFerns,t.world.southFerns);
- assert.equal(plant(repeated,21).growth,1/3);
+ assert.equal(plant(repeated,21).growth,1/9);
  check(repeated);
 });
 
@@ -80,14 +80,14 @@ test('a cherry or a rock leaves a shoot whose growth follows visible wallpaper a
   const start=s.worldTick;
   assert.equal(plant(s,21).growth,0);
   F.stepWallpaper(s,true);
-  assert.equal(plant(s,21).growth,1/DAY);
+  assert.equal(plant(s,21).growth,1/(3*DAY));
   s.worldTick=start+DAY/2;
   const loaded=F.migrate(F.clone(s));
-  assert.equal(plant(loaded,21).growth,.5);
+  assert.equal(plant(loaded,21).growth,1/6);
   F.step(loaded);
-  assert.equal(plant(loaded,21).growth,.5+1/DAY);
-  loaded.worldTick+=DAY;
-  assert.equal(plant(loaded,21).growth,1);
+  assert.equal(plant(loaded,21).growth,(DAY/2+1)/(3*DAY));
+  loaded.worldTick+=2*DAY;
+  assert.equal(plant(loaded,21).growth,(DAY*2.5+1)/(3*DAY));
   check(loaded);
  }
 });
@@ -103,7 +103,7 @@ test('storing and restoring the same object keeps the old sprout and rehomes onl
  const loaded=F.migrate(F.clone(restored));
  assert.deepEqual(plant(loaded,21),plant(s,21));
  assert.equal(plant(loaded,39).growth,0);
- assert.equal(plant(loaded,21).growth,.25);
+ assert.equal(plant(loaded,21).growth,1/12);
  check(loaded);
 });
 
@@ -118,7 +118,7 @@ test('an old save relocates blocked roots on load and does not restart them when
  s.worldTick+=100;
  const reopened=F.migrate(F.clone(s));
  assert.deepEqual(reopened.world.southFerns,s.world.southFerns);
- assert.equal(plant(reopened,21).growth,100/DAY);
+ assert.equal(plant(reopened,21).growth,100/(3*DAY));
 });
 
 test('a full ground waits rather than duplicating or dropping roots, then restores one sprout at a time',()=>{
@@ -153,7 +153,7 @@ test('a low fringe stays in front of the shelf and flipping it only moves newly 
  const flipped=move(moved,'stone-shelf',{...pose,flip:true});
  assert.equal(plant(flipped,45).front,true);
  assert.deepEqual(xy(plant(flipped,45)),point(45));
- assert.equal(plant(flipped,37).growth,100/DAY);
+ assert.equal(plant(flipped,37).growth,100/(3*DAY));
  assert.equal(plant(flipped,49).growth,0);
  check(flipped);
 });

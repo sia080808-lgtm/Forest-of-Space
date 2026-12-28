@@ -5,7 +5,7 @@
  if(typeof module==='object')module.exports=factory;else root.ForestWildPlants=factory;
 })(globalThis,function({Trees,Friendship,World:W,Space,Env:E,Obj,Silvergrass:G,SouthFerns:S,BambooGrove:B,
  BambooDecor:D,CreekNeighbors:C,MeadowPuddles:P,layout,previewSilvergrass,
- previewCreekProp,moveCreekProp,bambooFootprints,Rec,event,storeObject,discardStored}){
+ previewCreekProp,moveCreekProp,bambooFootprints,Rec,event,storeObject,discardStored,Litter}){
 const retired=new Set(['silvergrass','silvergrass-ear','reed','bamboo-fern',C.BALSAM,C.MILFOIL,
  'meadow-decor-sparse-grass','meadow-decor-dense-grass','meadow-decor-loose-leaves',
  'meadow-decor-asters','meadow-decor-dry-grass','bamboo-decor-fern','bamboo-decor-bracken','bamboo-decor-young-bamboo','bamboo-decor-wildflowers']);
@@ -62,9 +62,9 @@ function validate(s){
     Object.entries(d[name]).some(([id,v])=>!pattern.test(id)||(name==='recover'?(!Number.isSafeInteger(v)||v<0):v!==true)))invalid();
  }
 }
-const names={tree:'나무',moss:'이끼 자리',south:'남쪽 숲 고사리',reed:'갈대 군락',flower:'물봉선',waterleaf:'물수세미',
+const names={wood:'이끼숲 고사리',tree:'나무',moss:'이끼 자리',south:'남쪽 숲 고사리',reed:'갈대 군락',flower:'물봉선',waterleaf:'물수세미',
  lily:'수련',duck:'개구리밥',grass:'은빛 억새',fern:'대숲 고사리',shoot:'죽순',bamboo:'대나무'};
-const tips={tree:'다른 나무와 떨어진 빈 땅',moss:'이끼 자리를 옮길 마른 땅',south:'남쪽 숲이나 시냇물 양쪽의 마른 땅',reed:'호숫가나 시냇가의 얕은 물',
+const tips={wood:'이끼숲의 마른 땅',tree:'다른 나무와 떨어진 빈 땅',moss:'이끼 자리를 옮길 마른 땅',south:'남쪽 숲이나 시냇물 양쪽의 마른 땅',reed:'호숫가나 시냇가의 얕은 물',
  flower:'시냇물 옆의 마른 둑',waterleaf:'징검다리에서 떨어진 얕은 시냇물',lily:'호숫가 안쪽의 얕은 물',
  duck:'호숫가의 잔잔한 물',grass:'바람들판의 마른 땅',fern:'대숲의 그늘진 땅',shoot:'대숲 샛길 옆의 빈 땅',bamboo:'대숲 샛길 옆의 빈 땅'};
 function list(s,filter){
@@ -73,14 +73,16 @@ function list(s,filter){
   if(filter&&kind!==filter)return;
   const key=kind+'-'+id;
   const reason=kind==='tree'||kind==='shoot'||kind==='moss'?'옮겨 심을 수 있어요.':cal.id==='winter'?'겨울에는 포기를 나눌 수 없어요.':
+   extra?.stage===3?'시든 잎을 거두면 뿌리에서 새순이 돋아요.':extra?.stage===4?'뿌리에서 새순이 돋을 준비를 해요.':
    !mature?'다 자라면 나눌 수 있어요.':d?.recover?.[key]>s.worldTick?'포기를 나눈 뒤 회복하고 있어요.':'';
   out.push({key,id,kind,x:q.x,y:q.y,name:names[kind],reason,tip:tips[kind],...extra});
  }
  const want=k=>!filter||filter===k;
  if(want('tree'))for(const t of Trees.active(s))if(W.areaContains(s,t))add('tree',t.id,t,false,{name:Trees.name(t.id)});
  if(want('moss'))for(const p of Obj.patchesOf(s,'moss'))if(W.areaContains(s,p))add('moss',p.id,p,false);
- if(want('south'))for(const p of S.selectable(s))add('south',p.id,p,p.growth===1,
-  p.form===5?{name:p.rush?'시냇가 풀':'시냇가 고사리'}:undefined);
+ if(want('wood'))for(const p of S.mossPlants(s))add('wood',p.id,p,p.stage===2,{from:p.from,age:p.age,stage:p.stage});
+ if(want('south'))for(const p of S.selectable(s))add('south',p.id,p,p.stage===2,
+  {age:p.age,stage:p.stage,...(p.form===5?{name:p.rush?'시냇가 풀':'시냇가 고사리'}:{})});
  if(want('reed'))for(const p of W.Reeds.all(s))if(W.areaContains(s,p))add('reed',p.id,p,W.Reeds.stage(p)===2);
  if(W.areaOpen(s,'lakeshore')&&W.liquidLake(s)&&cal.id!=='winter'){
   if(want('lily'))for(const p of s.world.lake.lilies??[]){
@@ -106,7 +108,7 @@ function list(s,filter){
   }
  }
  if(W.areaOpen(s,'lower')){
-  if(want('fern'))for(const p of W.BambooFerns.all(s))if(!p.stored&&!p.dormant&&p.regrowAt==null)add('fern',p.id,p,W.BambooFerns.stage(p)===2);
+  if(want('fern'))for(const p of W.BambooFerns.all(s))if(!p.stored&&!p.dormant&&p.regrowAt==null)add('fern',p.id,p,W.BambooFerns.stage(p)===2,{stage:W.BambooFerns.stage(p)});
   if(want('shoot'))for(const p of B.liveShoots(s))add('shoot',p.id,p,false);
   if(want('bamboo')){
    const life=B.culmState(s);
@@ -133,6 +135,21 @@ function place(s,key,point,divide=false){
  switch(q.kind){
  case 'tree':case 'moss':
   layout(s,{[id]:p});break;
+ case 'wood':{
+  if(!W.inside(s,p,W.REGIONS.forest)||!Space.walkable(s,p)||W.inWater(s,p)||
+    S.contact(p,S.obstructions(s,{},null,null,W.travelBounds(s)))==='behind')far();
+  if(S.mossRoots(s).some(t=>(divide||t.id!==id)&&gap(p,t)<.13))crowded();
+  const rows=d.mossFerns??={};
+  child=id;
+  if(divide){
+   let i=S.mossSites.length;
+   while(rows['mf-'+i])i++;
+   if(i>=S.mossSites.length+24)full();
+   child='mf-'+i;
+  }
+  rows[child]={...S.record(s,p,divide?0:q.age),from:q.from};
+  break;
+ }
  case 'south':{
   if(!S.soil(s,p))far();
   const plants=S.selectable(s);
@@ -146,7 +163,7 @@ function place(s,key,point,divide=false){
    target='sf-div-'+slot;
    extra.push({id:target,from:extra.find(z=>z.id===id)?.from??id});
   }
-  records[target]={...p,start:divide?s.worldTick:records[id]?.start??(s.worldTick-E.DAY_SECONDS)};
+  records[target]=S.record(s,p,divide?0:q.age);
   child=target;break;
  }
  case 'grass':{
@@ -234,13 +251,29 @@ function cutReason(s,q){
  if(q.kind==='moss'&&!Obj.isCopy(q.id))return '기본 이끼 자리는 옮기거나 보관할 수 있어요.';
  if(q.kind==='tree'&&(Rec.sproutsAt(s,q.id).length||Trees.perchOwner(s,q.id)))
   return '새싹이나 친구가 머무는 나무는 베어낼 수 없어요.';
- if(q.kind==='south'&&S.selectable(s).length<=1||q.kind==='fern'&&W.BambooFerns.all(s).length<=1||
+ if(q.kind==='wood'&&S.mossRoots(s).length<=1||q.kind==='south'&&S.selectable(s).length<=1||q.kind==='fern'&&W.BambooFerns.all(s).length<=1||
     q.kind==='reed'&&W.Reeds.all(s).length+W.Reeds.stored(s).length<=1||
     q.kind==='duck'&&duckweed(s).length<=1)
   return '다시 포기를 나눌 수 있도록 마지막 한 포기는 남겨 주세요.';
  if(q.kind==='bamboo'&&!q.id.startsWith('young-')&&s.world.bambooCycle?.gone.length>=B.CYCLE.GONE_MAX)
   return '새 대나무가 자랄 때까지 기다려 주세요.';
  return '';
+}
+function trim(s,selected){
+ const q=list(s,selected.kind).find(p=>p.key===selected.key);
+ if(!q||q.x!==selected.x||q.y!==selected.y||!['fern','south','wood'].includes(q.kind)||
+    q.stage!==3||E.calendar(s).id==='winter')fail('시든 잎이 있는 포기를 다시 골라 주세요.');
+ Litter.dropFrond(s,q);
+ if(q.kind==='wood'){
+  (data(s).mossFerns??={})[q.id]={...S.record(s,q,-E.DAY_SECONDS),from:q.from};
+ }else if(q.kind==='south'){
+  (s.world.southFerns??={})[q.id]=S.record(s,q,-E.DAY_SECONDS);
+ }else{
+  const fern=W.BambooFerns.all(s).find(p=>p.id===q.id);
+  W.BambooFerns.resprout(fern);fern.rest=E.DAY_SECONDS;
+ }
+ s.layoutRevision++;
+ event(s,'layout','시든 잎 한 장을 뿌리 곁에 내려놓았어요.');
 }
 function cut(s,selected){
  const q=list(s,selected.kind).find(p=>p.key===selected.key);
@@ -250,6 +283,11 @@ function cut(s,selected){
  const {id,key,kind}=q,w=s.world,d=data(s);
  const without=rows=>rows.filter(p=>p.id!==id);
  switch(kind){
+ case 'wood':{
+  const roots=d.mossFerns??={};
+  if(Number(id.slice(3))>=S.mossSites.length)delete roots[id];else roots[id]=false;
+  break;
+ }
  case 'south':
   if(id.startsWith('sf-div-'))d.ferns=without(d.ferns);
   else (d.cleared??={})[id]=true;
@@ -296,5 +334,5 @@ function cut(s,selected){
  s.layoutRevision++;
  event(s,'layout',q.name+' 한 곳을 정리했어요.');
 }
-return {list,place,cut,cutReason,validate,migrate,isRetired,duckweed};
+return {list,place,trim,cut,cutReason,validate,migrate,isRetired,duckweed};
 });
