@@ -2645,7 +2645,7 @@ function puddleDrink(s,p,current,forced,meadowOnly=false){
   if(!forced&&Bamboo.inside(p))pools.push(...Decor.basins(s).filter(q=>q.water>=.25&&Decor.distance(p,q)<.95));
  }
  if(!forced&&p.y>=World.SOUTH_STREAM.end-.10)
-  pools.push(...MeadowPuddles.active(s).filter(d=>MeadowPuddles.offered(s,d)&&(resident||Space.distance(p,d)<.68)));
+  pools.push(...MeadowPuddles.active(s).filter(d=>MeadowPuddles.worth(s,d)&&(resident||Space.distance(p,d)<.68)));
  const sites=pools.flatMap(d=>{
   const meadow=MeadowPuddles.isId(d.id);
   if(Decor.typeOf(d.id)===Decor.BASIN)return Decor.banks(d).map(point=>({id:d.id,point,bowl:true}));

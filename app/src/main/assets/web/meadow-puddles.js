@@ -49,7 +49,11 @@ const SNOW=Object.freeze({share:12/60,least:.35,melt:.2});
 // 땅속 물이 늘 조금은 스미므로, 고를 만큼(least) 고인 물이 먼저고 그다음이 쌓인 눈, 마지막이 바닥에 남은 물이다.
 const key=(s,p)=>p.water>=SNOW.least?'water':(p.snow||0)>0?'snow':p.water>0?'water':null;
 const usable=(s,id)=>{const p=find(s,id);return p&&key(s,p)?p:null;};
+// 물이 한두 모금(.35)만 고여도 찾아가면 3틱 만에 비우고 다음 웅덩이로 옮겨 다니며 들판을 맴돈다(사용자 제보).
+// 마시러 걸어갈 자리는 worth로 고른다(WORTH만큼 고였을 때). 눈과 지역 물 사정(offered)은 예전 기준 그대로.
+const WORTH=2;
 const offered=(s,p)=>p.water>=SNOW.least&&!frozen(s,p)?p.water:(p.snow||0)>=SNOW.least?p.snow:0;
+const worth=(s,p)=>p.water>=WORTH&&!frozen(s,p)||(p.snow||0)>=SNOW.least;
 const total=s=>s.world?.meadowPuddles?.reduce((sum,p)=>sum+p.water+(p.snow||0),0)??0;
 
 function trailX(y){
@@ -125,5 +129,5 @@ function validate(s){
    p.snow!==undefined&&!(Number.isFinite(p.snow)&&p.snow>=0&&p.snow<=d.capacity+1e-9);
  }))throw Error('바람 들판의 웅덩이 기록을 확인해 주세요.');
 }
-return {SEEP,label,active,find,isId,frozen,liquid,SNOW,key,usable,offered,total,trailX,footprint,preview,move,step,migrate,validate};
+return {SEEP,label,active,find,isId,frozen,liquid,SNOW,key,usable,offered,worth,total,trailX,footprint,preview,move,step,migrate,validate};
 });
