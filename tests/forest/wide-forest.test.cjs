@@ -3,7 +3,8 @@ const {test}=require('node:test'),a=require('node:assert/strict'),F=require('../
 const game=(seed=7)=>{const s=F.create(0,seed);s.started=true;s.environment.tutorialDone=true;s.recruitment.nextAttempt=1e9;return s;};
 
 test('MX-AC01 the world is the open regions: a new game has the forest, its bounds are -0.25..1.25, unknown regions are rejected',()=>{
- const s=game();a.deepEqual(s.world,{version:1,regions:['forest']});a.deepEqual(W.bounds(s),{x0:-.25,y0:-.25,x1:1.25,y1:1.25});F.valid(s);
+ const s=game();a.deepEqual(s.world,{version:1,regions:['forest'],wildPlants:{version:1}});a.deepEqual(W.bounds(s),{x0:-.25,y0:-.25,x1:1.25,y1:1.25});F.valid(s);
+ a.deepEqual(F.migrate(F.clone(s)).world,s.world,'reopening a new forest preserves its plant migration marker');
  a.deepEqual(W.bounds({}),W.bounds(s),'a save from before 0.7.0 has the forest');
  const bad=F.clone(s);bad.world.regions=['moon'];a.throws(()=>F.valid(bad));
 });
