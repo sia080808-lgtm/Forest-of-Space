@@ -2518,7 +2518,8 @@ return Object.freeze({
    const night=s.previewTime?Number(['deep','night'].includes(s.previewTime)):pulse(t,590,654,1100,1150)
    // Hold the same value as the cached bed at both ends of the transition.
    const opacity=dayWater+(nightWater-dayWater)*night+.09*eve*(1-night)
-   const strength=p.phase?Math.max(Math.min(1,p.moon**.61*1.12),eve*.73):0
+   const moon=p.moon>0?(globalThis.ForestSeasonalLight?.moonAt?.(sc,m.x,m.y)??1):1
+   const strength=p.phase?Math.max(Math.min(1,p.moon**.61*1.12)*moon,eve*.73):0
    if(!painted)paintGlaze(c,L,w,h,opacity,shoreline(sc,L,Forest.Environment.season(s)))
    // The last glint extends below the disk by up to (274-51+1.4+1.14)*.77.
    if(strength<=.001||!visible(sc,m,176*sc.camera.scale))return

@@ -55,15 +55,103 @@ const ink=['#726076','#385855','#766066','#53647c'];
 // Keep headroom for bright flecks by thinning only the cached shade. Its
 // opacity is restored when drawing the combined tile, without a second pass.
 const shadeInk=.5;
-const leafGlow='#ffffed';
+// A high cloud crosses the world from east to west. Use the same soft
+// edge for the ground, a friend's leaf highlights, tree ink and the lake.
+// The night clock owns the motion. A quality change never starts a cloud.
+const cloudPasses=[619,724,826,957,1061],cloudTop=-4,cloudSpan=8;
+const clouds=new WeakMap();
+let cloudPaper;
+function cloudAxis(y){
+ return .26*Math.sin(2.9*y-.39)+.06*Math.sin(7*y+.05)+.04*Math.cos(10.3*y+.65);
+}
+function cloudWeight(u,y){
+ const extent=.77+.074*Math.cos(4*y)+.052*Math.sin(8.8*y+.2);
+ const distance=Math.abs(u-cloudAxis(y))/extent;
+ const k=clamp((1-distance)/.675);
+ return k*k*(3-2*k)*(.93+.05*Math.cos(5.2*y+3*u)+.02*Math.sin(16*y-9*u));
+}
+function cloudFrame(sc,s,fraction,view){
+ const band=clouds.get(sc);
+ if(band)band.depth=0;
+ if(s.settings.reducedMotion||sc.inspector||sc.editing||s.previewTime)return;
+ const t=Forest.Environment.dayTime(s)+fraction;
+ if(t<619||t>1128)return;
+ const day=Math.floor(s.worldTick/Forest.Environment.DAY_SECONDS);
+ for(let i=0;i<cloudPasses.length;i++){
+  const age=t-cloudPasses[i]-(day*7+i*3)%11;
+  if(age<0)return;
+  if(age>61)continue;
+  const center=4.65-age*(i%2?.116:.131);
+  if(view&&(center+1.25<view.x0||center-1.25>view.x1))return;
+  const moon=globalThis.ForestEffects?.lakeLightProfile?.(s);
+  if(!moon?.moon||!moon.sun.clear)return;
+  const depth=Math.sqrt(moon.moon*moon.sun.clear)*(.91+.09*Math.cos(i*3.1));
+  if(depth<.005)return;
+  if(band){band.center=center;band.depth=depth;}
+  else clouds.set(sc,{center,depth});
+  return;
+ }
+}
+function moonAt(sc,x,y){
+ const band=clouds.get(sc);
+ return band?.depth?1-.78*band.depth*cloudWeight(x-band.center,y):1;
+}
+function cloudShadow(sc,c,w,h,view){
+ const band=clouds.get(sc);
+ if(!band?.depth)return;
+ const left=band.center-1.25,top=cloudTop;
+ const x0=Math.max(left,view.x0),y0=Math.max(top,view.y0);
+ const dx=Math.min(left+2.5,view.x1)-x0,dy=Math.min(top+cloudSpan,view.y1)-y0;
+ if(dx<=0||dy<=0)return;
+ if(!cloudPaper){
+  const width=96,height=288;
+  cloudPaper=ForestEffects.canvas(width,height);
+  const g=cloudPaper.getContext('2d'),im=g.createImageData(width,height);
+  for(let row=0,i=0;row<height;row++){
+   const y=cloudTop+(row+.5)*cloudSpan/height;
+   for(let col=0;col<width;col++){
+    const u=((col+.5)/width-.5)*2.5;
+    im.data[i++]=22;im.data[i++]=34;im.data[i++]=57;
+    im.data[i++]=Math.round(255*cloudWeight(u,y));
+   }
+  }
+  g.putImageData(im,0,0);
+ }
+ const alpha=c.globalAlpha;
+ c.globalAlpha=alpha*.205*band.depth;
+ const sx=cloudPaper.width/2.5,sy=cloudPaper.height/cloudSpan;
+ c.drawImage(cloudPaper,(x0-left)*sx,(y0-top)*sy,dx*sx,dy*sy,x0*w,y0*h,dx*w,dy*h);
+ c.globalAlpha=alpha;
+}
+// Compute the ground light once per visible stand. The water keeps its
+// brighter crescent. The overhead canopy admits less of that faint light.
+const canopyTransmission=[0,.38,.66,.85,1,.85,.66,.38];
+function treeProfile(s,cal,time){
+ const m=profile(s,cal,time);
+ if(!m.sun&&m.night>0&&globalThis.ForestEffects?.lakeLightProfile){
+  const {moon,phase}=ForestEffects.lakeLightProfile(s);
+  if(moon>0&&m.clear>0){
+   m.lunar=true;
+   m.sun=.25*moon*m.clear*canopyTransmission[phase];
+   m.cast=.38;
+   m.length=.29;
+  }
+ }
+ return m;
+}
+// Moon shadows retain more pigment under the night wash. The broad,
+// open zelkova crown needs more depth than a weeping willow curtain.
+const moonDensity={cherry:3.75,zelkova:3.96,willow:2.85};
+const moonDepth={cherry:1.18,zelkova:1.08,willow:1.02};
+const leafGlow='#ffffed',moonInk='#192b42';
 const fleckGain={cherry:.90,zelkova:.85,willow:1};
 const openings=new WeakMap();
 let fleckSheet;
-function canopyLight(target,type,seed,gain,young=false,projected=!young){
+function canopyLight(target,type,seed,gain,young=false,projected=!young,lunar=false){
  const willow=type==='willow',broad=type==='zelkova';
  // Scale both the steady wash and the moving openings, leaving root ink alone.
  // Growth sprites already use a dedicated low gain of .58.
- if(!young)gain*=fleckGain[type]??1;
+ if(!young&&!lunar)gain*=fleckGain[type]??1;
  let state=173+seed*997+(willow?7:broad?71:0);
  const rand=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
  // A single scratch surface, shared even between growth stages. Clip the
@@ -75,11 +163,11 @@ function canopyLight(target,type,seed,gain,young=false,projected=!young){
  const centers=willow?[[38,36],[87,30],[70,24]]:broad?[[29,27],[82,31],[48,18]]:[[30,32],[77,25],[93,34]];
  const drift=rand()*8-4;
  const cluster=(ctx,x,y,size,n,strength)=>{
-  wash(ctx,'#ffedac',x,y,(willow?6:broad?10:12)*size,16*size,.52*strength);
+  wash(ctx,lunar?moonInk:'#ffedac',x,y,(willow?6:broad?10:12)*size,16*size,.52*strength);
   for(let j=0;j<n;j++){
    const r=size*(.43+.85*rand()),px=x+(rand()-.5)*(willow?7:16),py=y+20*(rand()-.5);
    const rx=(willow?1.55:broad?1.87:2.3)*r,ry=(willow?12:6.8)*r;
-   wash(ctx,leafGlow,px,py,rx*1.10,ry*1.10,strength,.28*(rand()-.5));
+   wash(ctx,lunar?moonInk:leafGlow,px,py,rx*(lunar?1.87:1.10),ry*(lunar?1.45:1.10),strength,.28*(rand()-.5));
   }
  };
  // Only the two outer openings breathe. Each occupies its own half of
@@ -111,9 +199,21 @@ function canopyLight(target,type,seed,gain,young=false,projected=!young){
   }
   if(!willow)cluster(g,58+drift,33,.7,4,.53);
  }
+ if(lunar){
+  // Leave the actual paper, moss and sand visible through the canopy.
+  // Cut both sets of openings only in the cached silhouette. The moving
+  // layer restores a little of the same ink as the crown swings back.
+  target.save();target.globalCompositeOperation='destination-out';
+  target.globalAlpha=gain;target.drawImage(tile,0,0);
+  p.globalCompositeOperation='destination-in';p.drawImage(target.canvas,0,0);
+  target.drawImage(gaps,0,0);
+  target.restore();
+  openings.set(target.canvas,{gaps,gain,lunar});
+  return;
+ }
  p.globalCompositeOperation='destination-in';
  p.drawImage(target.canvas,0,0,120,88);
- openings.set(target.canvas,{gaps,gain});
+ openings.set(target.canvas,{gaps,gain,lunar});
  g.save();g.globalCompositeOperation='destination-in';
  g.drawImage(target.canvas,0,0,120,88);g.restore();
  target.save();
@@ -133,7 +233,7 @@ function drawShade(c,tile,x,y,w,h,camera,pose,seed){
  if(!pose||camera?.overview||camera?.z<=.55)return;
  const layer=openings.get(tile);
  if(!layer)return;
- const detail=clamp(((camera?.z??1)-.55)/.35);
+ const detail=clamp(((camera?.z??1)-.55)/(layer.lunar?.25:.35));
  const strength=clamp((pose.wind-5)/26);
  const time=ForestTreeWind.windPhase(pose.phase,pose.bearing,pose.x,pose.y).t;
  const phase=time*Math.PI/2+seed*.73;
@@ -141,18 +241,19 @@ function drawShade(c,tile,x,y,w,h,camera,pose,seed){
  for(let i=0;i<2;i++){
   const t=phase+i*2.28;
   const gap=.5+.37*Math.sin(t)+.13*Math.sin(2*t+.8*i);
-  c.globalAlpha=peak*(.06+.88*gap*gap);
+  c.globalAlpha=peak*(layer.lunar?.87*(1-gap):.06+.88*gap*gap);
   c.drawImage(layer.gaps,i*60,0,60,64,x+i*w*.5,y,w*.5,h*64/88);
  }
  c.globalAlpha=alpha;
 }
 // Growth art is a 6x6 sheet. Use its actual planted silhouette, keyed by
 // row and season only. No per-tree copies or animation-time cache keys.
-function shadow(atlas,cell,rootContact,type,crownSeed,row){
+function shadow(atlas,cell,rootContact,type,crownSeed,row,lunar=false){
  const growing=row!=null;
  let slots=crowns.get(atlas);
  if(!slots){slots=[];crowns.set(atlas,slots);}
- const key=growing?row*4+cell:cell+(rootContact?4:0);
+ // Six rows of four seasons per palette, independent of moon phase.
+ const key=(lunar?24:0)+(growing?row*4+cell:cell+(rootContact?4:0));
  if(slots[key])return slots[key];
  const tile=ForestEffects.canvas(120,88),g=tile.getContext('2d');
  const grid=growing?6:2,w=atlas.width/grid,h=atlas.height/grid;
@@ -161,20 +262,21 @@ function shadow(atlas,cell,rootContact,type,crownSeed,row){
  const x=(growing?cell:cell%2)*w,y=(row??Math.floor(cell/2))*h;
  // Keep the fine root contact separate from the soft penumbra of high branches.
  const high=rootContact&&cell!==3,wide=type==='cherry'&&!!crownSeed;
- g.filter=high?'blur(3.6px)':wide?'blur(2.6px)':'blur(1.7px)';g.globalAlpha=high?.91:wide?.88:.74;
+ const blur=lunar?(high?2.35:wide?1.85:1.45):(high?3.6:wide?2.6:1.7);
+ g.filter='blur('+blur+'px)';g.globalAlpha=high?.91:wide?.88:.74;
  g.drawImage(atlas,x,y,w,h,0,0,120,88);
- g.filter='none';g.globalAlpha=high?.18:wide?.34:.52;
+ g.filter='none';g.globalAlpha=lunar?.62:high?.18:wide?.34:.52;
  g.drawImage(atlas,x,y,w,h,0,0,120,88);
- g.globalAlpha=1;g.globalCompositeOperation='source-in';g.fillStyle=high&&cell===1?'#4b6148':ink[cell];g.fillRect(0,0,120,88);
+ g.globalAlpha=1;g.globalCompositeOperation='source-in';g.fillStyle=lunar?moonInk:high&&cell===1?'#4b6148':ink[cell];g.fillRect(0,0,120,88);
  const fade=g.createLinearGradient(0,0,0,88);
- fade.addColorStop(0,'#fff0');fade.addColorStop(.19,'#ffffff8c');
+ fade.addColorStop(0,'#fff0');fade.addColorStop(.19,lunar?'#ffffffae':'#ffffff8c');
  fade.addColorStop(.57,'#ffffffcd');
  // The flare is already against the ground. Fade it out of the cast
  // silhouette so it does not appear again, turned over, in front of the roots.
  fade.addColorStop(rootContact?.91:.98,'#fff');
  fade.addColorStop(rootContact?.974:1,'#fff0');
  g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,120,88);
- if(cell!==3)canopyLight(g,type,crownSeed,(growing?.58:1)*(cell===2?.62:cell===0?.86:1),growing,true);
+ if(cell!==3)canopyLight(g,type,crownSeed,(growing?.58:1)*(cell===2?.62:cell===0?.86:1),growing,true,lunar);
  slots[key]=tile;return tile;
 }
 // The mature atlases share a registered root across their seasonal cells.
@@ -298,6 +400,9 @@ function trunkShade(c,root,type,breadth,height,shape,facing,slant,depth,opacity)
 }
 function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,shape,crown,seed=0){
  const growing=foot?.row!=null;
+ // The moon mask is solid ink with transparent holes, without the half-
+ // strength underpainting used for sunlight. Compensate for the night wash.
+ if(m.lunar)opacity*=(growing?3.2:moonDensity[type])*moonAt(sc,x/sc.w,y/sc.h);
  const atlas=growing?sc.assets.treeGrowth:sc.assets[type+'Seasons'];
  if(!atlas||opacity<.006)return;
  const wind=globalThis.ForestTreeWind;
@@ -308,7 +413,7 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,s
  // Rebase the projection onto the painted roots rather than the sprite box.
  const root=foot??treeFoot(type,x,y,width,height,anchor,facing);
  const breadth=willow&&!growing?width*.83:width;
- const rootContact=!growing&&type==='zelkova'&&!!foot,depth=m.length*1.18;
+ const rootContact=!growing&&type==='zelkova'&&!!foot,depth=m.length*(m.lunar&&!growing?moonDepth[type]:1.18);
  const detail=foot&&!sc.camera?.overview?clamp(((sc.camera?.z??1)-.55)/.28):0;
  const draw=(season,weight)=>{
   if(weight*opacity<.005)return;
@@ -319,12 +424,13 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,s
   const lean=!pose?0:growing?-wind.growingTip(pose)/height:wind.breezeShear(pose)+wind.distantShear({...pose,cell});
   // The long thin stem of a broad cherry otherwise reads as a hard
   // double line across the sunlit clearing at a shallow solar angle.
-  c.save();c.globalAlpha*=clamp(opacity*weight*(shape?.sweep?.64:1)/(cell===3?1:shadeInk));
+  const density=m.lunar?(shape?.sweep?.90:1):(shape?.sweep?.64:1)/(cell===3?1:shadeInk);
+  c.save();c.globalAlpha*=clamp(opacity*weight*density);
   // Project the moving tip, keeping the base fixed at its trunk.
   const slant=facing*lean-m.cast*reach;
   c.transform(facing,0,slant,-depth,root.x,root.y);
   if(shape?.sweep)c.transform(1,shape.rise*height/width,-shape.sweep*width/height,1,0,0);
-  const tile=shadow(crown?.(cell)??atlas,cell,rootContact,type,shape?.sweep?seed:0,root.row);
+  const tile=shadow(crown?.(cell)??atlas,cell,rootContact,type,shape?.sweep?seed:0,root.row,m.lunar);
   drawShade(c,tile,-root.u*breadth,-root.v*height,breadth,height,sc.camera,pose,seed);
   c.restore();
   if(detail)
@@ -489,7 +595,13 @@ function summerFlight(s,cal){
  const time=Forest.Environment.dayTime(s);
  return clamp((time-620)/24)*clamp((1150-time)/24)*clamp((30-s.weather.wind)/7)*(cal.blend??1);
 }
+// Ease only the illumination when frame pressure changes. The cheaper
+// pass still takes over completely, even if the simulation is paused.
+const quality=new WeakMap();
 function ground(sc,c,w,h,s,cal,view,trees){
+ const goal=sc.regionalLite?0:1,previous=quality.get(sc)??goal;
+ const step=Math.max(0,Math.min(.1,sc.dt??1/30))/.85;
+ quality.set(sc,previous<goal?Math.min(goal,previous+step):Math.max(goal,previous-step));
  frames.delete(sc);
  lamps.delete(sc);
  if(cal&&!sc.editing&&!sc.shopPreview&&!sc.restorePreview){
@@ -670,10 +782,10 @@ function grounded(c,light,src,bounds,flip,kind,amount=0,cell=null,anchor=.5){
 }
 // A contact wash remains at the feet through the night. This softer shadow
 // belongs only to a grounded friend and never changes its rig or touch mask.
-function foot(c,light,x,y,size){
+function foot(c,light,x,y,size,sc){
  // A low, cool reflection on the paper, broken by a narrow dark contact
  // at the toes. Both are behind the actor, never around its outline.
- const moon=light.night*light.clear;
+ const moon=light.night*light.clear*(sc&&light.night?moonAt(sc,x/sc.w,y/sc.h):1);
  if(moon>.03){
   wash(c,'#c9e4e5',x-size*.14,y-size*.043,size*.67,size*.153,.49*moon,-.12);
   wash(c,'#2c3742',x+size*.09,y+size*.03,size*.31,size*.072,.61*moon);
@@ -875,9 +987,26 @@ function backlight(sc,pos){
  }
  // Keep the tiny silhouette pass only in close nocturnal views on a
  // slow frame budget. Distant friends still get the two foot stamps.
- if(sc.regionalLite&&(sc.camera?.z<1.15||sun.night*sun.clear<.4))return;
+ const moon=sun.night*sun.clear;
+ if(sc.regionalLite&&(!moon||!quality.get(sc))&&(sc.camera?.z<1.15||moon<.4))return;
+ if(moon>.004&&(!sc.regionalLite||!sun.direct)){
+  const transmission=pos?moonAt(sc,pos.x,pos.y):1;
+  return transmission<1?{...sun,clear:sun.clear*transmission}:sun;
+ }
  if(sun.warmth+.33*sun.direct+.30*sun.night*sun.clear<.07)return;
  return sun;
+}
+// Fade both passes inside their existing zoom and buffer limits. At
+// steady low quality a distant friend never allocates an isolated pose.
+function moonRim(sc,sun,w,h){
+ const z=sc.camera?.z??1,extent=Math.max(w,h);
+ const near=clamp((Math.min(w,h)-28)/10);
+ const q=quality.get(sc)??(sc.regionalLite?0:1);
+ const full=q*clamp((z-.62)/.18)*clamp((384-extent)/48);
+ const low=(1-q)*clamp((z-1.15)/.18)*clamp((224-extent)/32)*clamp((sun.night*sun.clear-.4)/.16);
+ const edge=near*(full+low);
+ if(edge*sun.night*sun.clear<.004)return;
+ return {...sun,clear:sun.clear*edge,body:near*full*sun.night*sun.clear};
 }
 // This works in screen coordinates. The side that receives light is
 // independent of the rig's mirror, and the edge follows the current pose.
@@ -914,9 +1043,10 @@ function rim(g,w,h,sun,lite=false){
  // Lift the painted highlights with the rig's own pigment. Keep the eyes
  // and leaf veins distinct through the night wash, with no filter on the
  // world and no change to the actor's alpha or picking silhouette.
- if(!lite&&moon>.03){
+ const body=sun.body??(lite?0:moon);
+ if(body>.004){
   k.drawImage(g.canvas,0,0,w,h,0,0,w,h);
-  k.globalCompositeOperation='lighter';k.globalAlpha=.39*moon;
+  k.globalCompositeOperation='lighter';k.globalAlpha=.39*body;
   k.drawImage(g.canvas,0,0,w,h,0,0,w,h);
   g.globalCompositeOperation='source-atop';g.globalAlpha=1;
   g.drawImage(sheet,0,0,w,h,0,0,w,h);
@@ -1002,5 +1132,5 @@ function air(sc,c,w,h,s,cal,view){
   }
  }
 }
-return {profile,object,grounded,lowStone,foot,treeFoot,treeContact,canopyLight,drawShade,project,ground,entrance,porch,shelterPose,leafLight,over,backlight,rim,surfaceState,reflection,air};
+return {profile,treeProfile,cloudFrame,cloudShadow,moonAt,moonRim,object,grounded,lowStone,foot,treeFoot,treeContact,canopyLight,drawShade,project,ground,entrance,porch,shelterPose,leafLight,over,backlight,rim,surfaceState,reflection,air};
 });

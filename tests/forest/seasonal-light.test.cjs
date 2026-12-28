@@ -796,7 +796,60 @@ test('open seats cast a soft shadow between separate supports in both orientatio
  }
 });
 
-test('planted trees carry sun flecks through growth, wind, storage, a flip and a move',async()=>{
+test('tree moonlight shares the lake calendar and fades in poor weather',()=>{
+ const s=F.create(0,18);
+ Object.assign(s.weather,{kind:'sun',wind:12,transition:0});
+ const at=t=>{
+  s.worldTick=t;
+  return L.treeProfile(s,F.Environment.calendar(s),5);
+ };
+ const noon=at(3900);
+ assert.deepEqual(noon,L.profile(s,F.Environment.calendar(s),5));
+ const full=at(4450);
+ assert.equal(E.lakeLightProfile(s).phase,4);
+ assert(full.lunar&&full.cast>0&&full.sun>.24&&full.sun<=.25);
+ assert.equal(at(4450+1200*8).sun,full.sun);
+ assert.equal(at(9250).sun,0);
+ const crescent=at(8050);
+ assert(crescent.sun>0&&crescent.sun<full.sun*.25);
+ for(const kind of ['cloud','rain','snow','fog']){
+  s.weather.kind=kind;
+  assert(at(4450).sun<full.sun*(kind==='cloud'?.6:.01),kind);
+ }
+});
+
+test('night portrait keeps a continuous glaze through both quality changes and zoom limits',()=>{
+ const sc=scene(),s=garden(1,'night'),cal=F.Environment.calendar(s);
+ sc.state=()=>s;sc.dt=1/30;
+ const c=E.canvas(360,576).getContext('2d');
+ const read=(lite,w=150)=>{
+  sc.regionalLite=lite;
+  L.ground(sc,c,360,576,s,cal,view,[]);
+  const sun=L.backlight(sc);
+  return sun&&L.moonRim(sc,sun,w,w);
+ };
+ let last=read(false).body;
+ assert.equal(last,1);
+ for(const lite of [true,false]){
+  for(let i=0;i<30;i++){
+   const current=read(lite)?.body??0;
+   assert(Math.abs(current-last)<.041);
+   assert(lite?current<=last:current>=last);
+   last=current;
+  }
+  assert.equal(last,lite?0:1);
+ }
+ assert(read(false,383).body<.03);
+ assert.equal(read(false,384),undefined);
+ sc.camera.z=.63;assert(read(false).body<.06);
+ sc.camera.z=.62;assert.equal(read(false),undefined);
+ sc.camera.z=1.6;
+ for(let i=0;i<30;i++)read(true);
+ assert.equal(read(true).body,0);
+ assert.equal(read(true,224),undefined);
+});
+
+test('planted trees carry sun and moon shadows through growth, wind, storage, a flip and a move',async()=>{
  const {loadImage}=require('@napi-rs/canvas'),vm=require('node:vm');
  const Scene=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',{
   Forest:F,ForestSeasonalLight:L,ForestSeasonArt,ForestSurfaces,ForestTreeWind,ForestEffects:E,
@@ -870,7 +923,31 @@ test('planted trees carry sun flecks through growth, wind, storage, a flip and a
    s.settings.reducedMotion=false;
    s.weather.kind='rain';
    assert.equal(flecks(cast(t,0)[0].tile),0,'no glow in rain');
-   s.weather.kind='sun';s.worldTick=11100;
+   s.weather.kind='sun';s.worldTick=4450;
+   const night=cast(t,0),windy=cast(t,1.25);
+   assert.equal(night.length,base+2);
+   assert.notEqual(night[0].tile,a.tile);
+   assert.equal(night[0].tile,windy[0].tile);
+   assert.equal(night[1].tile,windy[1].tile);
+   assert.equal(flecks(night[0].tile),0,'no pale pigment in the moon shadow');
+   assert.equal(flecks(night[1].tile),0,'the moving layer only returns ink');
+   const openings=night[1].tile;
+   const pixels=openings.getContext('2d').getImageData(0,0,120,64).data;
+   assert(pixels.some((v,i)=>i%4===3&&v>8),'moving ink follows the crown');
+   assert.notEqual(night[1].alpha,windy[1].alpha);
+   if(age===3600)assert(night[0].alpha>.24,'full moon leaves a legible silhouette');
+   sc.camera.overview=true;
+   assert.equal(cast(t,0).length,2,'no extra drawing in overview');
+   sc.camera.overview=false;
+   assert.deepEqual(night[1].matrix,night[0].matrix);
+   assert.notDeepEqual(night[0].matrix,windy[0].matrix);
+   s.settings.reducedMotion=true;
+   assert.equal(cast(t,0).length,base,'still moonlight needs no animated layers');
+   assert.deepEqual(cast(t,0).map(p=>[p.alpha,p.matrix]),cast(t,1.25).map(p=>[p.alpha,p.matrix]));
+   s.settings.reducedMotion=false;
+   s.worldTick=9250;
+   assert.equal(cast(t,0).length,1,'new moon keeps only root contact');
+   s.worldTick=11100;
    assert.equal(flecks(cast(t,0)[0].tile),0,'bare winter branches');
    s.worldTick=3900;
   }
@@ -945,4 +1022,58 @@ test('the entire inner root fan stays shaded between the painted roots, with a s
    for(const offset of [-.2,.2])assert.ok(c.getImageData(x+offset*w,y,1,1).data[3]<12,label+' beyond tips');
   }
  }
+});
+
+test('a passing cloud reaches the eastern bank, friend and reflection in world order',()=>{
+ const s=F.create(0,18),sc=scene(),pos={x:2.055,y:.082},lake=E.moonReflection(F.World.LAKE);
+ Object.assign(s.weather,{kind:'sun',transition:0,wind:26});
+ sc.state=()=>s;
+ const shade=t=>{
+  s.worldTick=Math.floor(t);
+  L.cloudFrame(sc,s,t-s.worldTick);
+  return L.moonAt(sc,pos.x,pos.y);
+ };
+ const a=shade(4447);
+ assert(L.moonAt(sc,2.44,.08)<a&&a<.55);
+ assert.equal(L.moonAt(sc,lake.x,lake.y),1);
+ assert.equal(L.backlight(sc,pos).clear,a);
+ assert.equal(L.backlight(sc,{x:.7,y:.3}).clear,1);
+ const b=shade(4450);
+ assert(b<.3&&L.moonAt(sc,lake.x,lake.y)<.4);
+ const snapshot=JSON.stringify(s);
+ sc.regionalLite=true;sc.camera.z=1.5;
+ assert.equal(shade(4450),b,'switching quality never moves the cloud');
+ assert.equal(JSON.stringify(s),snapshot);
+ let last=shade(4442);
+ for(let i=1;i<=570;i++){
+  const value=shade(4442+i/30);
+  assert(Math.abs(value-last)<.012,'soft edge across a clock tick');
+  last=value;
+ }
+ assert.equal(last,1);
+ s.settings.reducedMotion=true;assert.equal(shade(4450),1);
+ s.settings.reducedMotion=false;
+ assert.equal(shade(9250),1,'new moon');
+ assert.equal(shade(3900),1,'noon');
+ s.weather.kind='rain';assert.equal(shade(4450),1);
+});
+
+test('cloud ink stays on the same ground when cropped, with one shared brush and no offscreen pass',()=>{
+ const s=F.create(0,18),sc=scene(),c=E.canvas(240,240).getContext('2d');
+ Object.assign(s.weather,{kind:'sun',wind:26,transition:0});s.worldTick=4450;
+ const draw=c.drawImage.bind(c),tiles=[];
+ c.drawImage=(tile,...args)=>{tiles.push(tile);draw(tile,...args);};
+ const sample=x=>{
+  const v={x0:x,y0:0,x1:x+1,y1:1};
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,240,240);c.translate(-240*x,0);
+  L.cloudFrame(sc,s,0,v);L.cloudShadow(sc,c,240,240,v);
+  assert.equal(c.globalAlpha,1);
+  return c.getImageData(Math.round((2.1-x)*240),24,1,1).data[3];
+ };
+ const a=sample(1.5),b=sample(1.8);
+ assert(a>30&&Math.abs(a-b)<3);
+ assert.equal(tiles.length,2);assert.equal(tiles[0],tiles[1]);
+ L.cloudFrame(sc,s,0,{x0:-.25,x1:.25,y0:0,y1:1});
+ L.cloudShadow(sc,c,240,240,view);
+ assert.equal(tiles.length,2);
 });
