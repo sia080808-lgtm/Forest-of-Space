@@ -12,7 +12,13 @@ icons.narrow='<path d="M3 9h4a2 2 0 0 0 2-2V3m6 0v4a2 2 0 0 0 2 2h4M3 15h4a2 2 0
 icons.movie='<rect x="2" y="6" width="13" height="12" rx="2.5"/><path d="m15 10 6-3v10l-6-3"/>';
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[k]+'</svg>';
 const native=window.RidleyNative,KEY=F.World.STREAM_PREVIEW?'forest-of-space-stream-preview-v5':'forest-of-space-v1';let inspector=null,inspectionCamera=null,storySession=null,storySpecies='bonbon',visitReaction=null,visitTimer;let hintKey='',hintUntil=0,hintAction=null,state,tab='world',selected=null,patchSelected=null,dex='species',dexRegion=null,kin='friends',editor=false,ready=false,storageFailed=false,foreground=!document.hidden,last=performance.now(),acc=0,lastSave=0,toastTimer,returnPage='world',pendingImport=null,facilityDraft=null;
-function notice(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5500);}
+function notice(t){
+ const toast=$('toast');
+ if(toast.classList.contains('show')&&toast.textContent===t)return;
+ toast.textContent=t;toast.classList.add('show');clearTimeout(toastTimer);
+ const duration=String(t).length>26||/못했|실패|확인해|다시 시도/.test(t)?5500:3000;
+ toastTimer=setTimeout(()=>toast.classList.remove('show'),duration);
+}
 function rawRead(){return native?native.read():localStorage.getItem(KEY)||'';}
 function copyForTick(s){return F.Space.copyForTick(s,F.copyForTick(s));}
 let checkpointId=0,pendingCheckpoint=null;
@@ -223,7 +229,7 @@ function offerSproutName(){
  notice(p.name+' · 새싹에서 걸어 나왔어요.');
  dialog('새 식구가 걸어 나왔어요','이름을 지어 줄까요? 그대로 두면 '+speciesName(p)+'라고 불러요.',[{label:'그대로 둘게요',fn:closeDialog},{label:'이름 저장',fn:()=>{
   const name=$('dialog-input').value.trim();
-  if(!name){notice('이름을 한 글자 이상 적어주세요.');return;}
+  if(!name){notice('이름을 한 글자 이상 적어 주세요.');return;}
   commit(s=>{const pet=s.individuals.find(x=>x.id===id);pet.name=name;pet.customName=true;},()=>{closeDialog();targets();});}}],p.name);
 }
 function sproutLine(p){
@@ -2141,7 +2147,7 @@ function settingsPage(page){
    body=group('친구 정보',option('tag','showName','이름 표시')+option('star','showLevel','레벨 표시')
     +option('card','showState','상태 표시','친구 카드에 수분, 영양, 기운을 보여줘요'))
     +group('대화와 소식',option('chat','showFriendSpeech','친구 말풍선','친구들의 대화와 혼잣말을 보여줘요')
-     +option('info','showSpeech','생활 안내','손님과 날씨 소식을 화면 아래에 띄워요'))
+     +option('info','showSpeech','생활 안내','손님이 찾아오거나 숲에 변화가 생기면 화면 아래에 알려요.'))
     +group('새 식구',option('leaf','adoptByHand','새 식구를 내가 직접 맞이하기','끄면 포자에서 돋은 새싹이 자라 스스로 식구가 돼요'));
    break;
   case 'sound':{
@@ -2423,7 +2429,7 @@ function showGarden(garden,showWelcome){
  switchTab('world');
  state=garden;
  scene.tick=null;scene.display={};scene.sunlightSeen=scene.silentTick=state.worldTick;
- hintKey='';hintUntil=0;seenGuestHints.clear();shownNeighborVisit=null;shownRain=false;acc=0;last=performance.now();lastSave=0;
+ resetHints();acc=0;last=performance.now();lastSave=0;
  scene.measure();scene.syncWorld();scene.cameraChanged();
  $('welcome').hidden=!showWelcome;scene.paused=showWelcome||!foreground;
  if(showWelcome){
@@ -2913,7 +2919,7 @@ function applyGardenLayout(s,positions,brookCurve){
  F.layout(s,positions,{purchase:true,brookCurve});
  if(!id||before||!canVisit())return false;
  const clue=globalThis.ForestVisitGuidance.hint(s,id,F);
- const text=id==='neolbi'?'볕 드는 자리에서 그늘까지 길이 이어졌어요.':'친구가 들를 자리가 마련됐어요.';
+ const text=id==='neolbi'?'햇살이 드는 곳에서 그늘까지 길이 이어졌어요.':'친구가 쉬어 갈 자리가 생겼어요.';
  F.event(s,id==='neolbi'?'elephan-shade-path':'waiting-habitat',text,clue?.point?{viewPoint:clue.point}:{});
  return true;
 }
@@ -3403,7 +3409,7 @@ function openShopPlacement(type){
  }else if(F.Trees.TYPES[p.type]){
   const candidates=F.Trees.candidates(state,p.type,{x:scene.camera.cx,y:scene.camera.cy});
   point=candidates.find(point=>F.Trees.growthStatus(state,p.id,{[p.id]:point}).canMature&&allowed(point))??candidates.find(allowed);
-  if(!point){notice('나무를 심을 빈자리가 부족해요. 주변 사물을 옮겨주세요.');return;}
+  if(!point){notice('나무를 심을 빈자리가 부족해요. 주변 사물을 옮겨 주세요.');return;}
  }else if(grove&&p.id!=='spring'){
   point=allowed(grove)?grove:adjacentCopyPosition(grove,valid);
  }else if(p.source)point=adjacentCopyPosition(p.source,valid);
@@ -3510,7 +3516,7 @@ function openCreekProp(id,purchase=false){
  const frozenOrFlooded=C.isPlant(id)&&(F.World.streamClosed(state)||water&&F.World.streamIce(state)>.48);
  const point=existing||((purchase||stored)&&!frozenOrFlooded&&
   (available(start)?start:candidates().find(available)))||start||(record&&g.main.find(p=>p.x>=record.x));
- if(!point){notice('시냇가에 놓을 수 있는 빈자리가 없어요.');return;}
+ if(!point){notice('시냇가에 빈자리가 없어요.');return;}
  const price=purchase?F.Sunlight.prices[C.kind(id)]:0;
  focusStreamPlacement(point,{id,kind:fall?'fall':'bank',name:C.caption(id),purchase,price,water,
   planting:C.isPlant(id),storable:!purchase,stored,pose:!fall&&existing?C.placementPose(state,existing,record):null});
@@ -3526,7 +3532,7 @@ function openSilvergrass(id){
    return Math.hypot(a.x-near.cx,a.y-near.cy)-Math.hypot(b.x-near.cx,b.y-near.cy);
   });
  const p=candidates.find(available);
- if(!p){notice('들판에 억새 군락을 심을 빈자리가 없어요.');return;}
+ if(!p){notice('들판에 억새를 심을 자리가 부족해요.');return;}
  focusStreamPlacement(p,{id,name:F.Silvergrass.label(id),kind:'silvergrass',flip:false,pose:{...p,id},
   purchase:!id,planting:true,price:F.Sunlight.prices.silvergrass});
 }
@@ -4524,7 +4530,7 @@ function wallCard(link,ic,group){
 function wallMode(mode){
  const cfg=wallRead();
  if(mode==='spot'&&cfg.cx==null){beginWallFrame(true);return;}     // 아직 고른 자리가 없으면 바로 고르러 간다
- if(mode==='friend'&&!wallFriends().some(p=>p.id===cfg.friend)){const first=wallFriends()[0];if(!first){notice('정원에 함께 지내는 친구가 없어요.');return;}cfg.friend=first.id;}
+ if(mode==='friend'&&!wallFriends().some(p=>p.id===cfg.friend)){const first=wallFriends()[0];if(!first){notice('아직 숲에 사는 친구가 없어요.');return;}cfg.friend=first.id;}
  cfg.mode=mode;
  if(wallWrite(cfg))renderPage();
 }
@@ -4715,7 +4721,7 @@ function startRecording(){if(rec||!scene.ready||inspector||storySession)return;c
  mr.onstop=()=>{for(const t of r.stream.getVideoTracks())t.stop();if(r.toGallery)notice('영상을 저장하고 있어요…');r.chain.then(ok=>new Promise(res=>setTimeout(()=>res(ok),60))).then(ok=>{if(r.toGallery){const saved=native.videoEnd(!!ok);notice(saved?'영상을 갤러리(동영상/여백의 숲)에 저장했어요.':'영상을 저장하지 못했어요.');return;}
   if(!r.parts.length){notice('영상을 저장하지 못했어요.');return;}const url=URL.createObjectURL(new Blob(r.parts,{type:r.f.mime})),a=document.createElement('a');a.href=url;a.download=r.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);notice('영상을 저장했어요.');});};
  try{mr.start(1000);}catch{rec=null;scene.recording=false;if(toGallery)native.videoEnd(false);notice('영상을 찍지 못했어요.');return;}
- r.timer=setInterval(()=>{recButton();if(performance.now()-r.start>=REC_MAX*1000)stopRecording();},250);recButton();notice('영상을 찍고 있어요 · 다시 누르면 멈춰요 (최대 1분)');}
+ r.timer=setInterval(()=>{recButton();if(performance.now()-r.start>=REC_MAX*1000)stopRecording();},250);recButton();notice('녹화 중 · 다시 누르면 멈춰요 (최대 1분)');}
 function stopRecording(){const r=rec;if(!r)return;rec=null;clearInterval(r.timer);scene.recording=false;recButton();try{if(r.mr.state!=='inactive')r.mr.stop();}catch{if(r.toGallery)native.videoEnd(false);}}
 worldToolIcon('admin-tool','tool');worldToolIcon('world-tools-record','movie');adminButton();recButton();
 $('world-tools-record').onclick=startRecording;
@@ -4760,7 +4766,7 @@ function confirmNewForest(){
 }
 function offerImport(text){if(storySession)return;carry.cancel();try{if(text.length>16*1024*1024)throw Error('백업 파일이 너무 커요.');pendingImport=F.migrate(JSON.parse(text));if(state.restartBackupSlot===undefined)delete pendingImport.restartBackupSlot;
  else pendingImport.restartBackupSlot=state.restartBackupSlot;
- dialog('백업을 불러올까요?','현재 기록을 먼저 안전 백업으로 보관한 뒤 선택한 파일로 바꿔요.',[{label:'취소',fn:closeDialog},{label:'불러오기',fn:()=>{const beforeRestore=F.clone(state);if(!beforeRestore.offline)F.pause(beforeRestore,Date.now());if(!write(beforeRestore)||!archive(beforeRestore)){notice('현재 기록을 백업하지 못해 복원을 멈췄어요.');return;}const next=F.clone(pendingImport);if(next.offline)F.resume(next);F.Recruitment.close(next);if(!write(next)){notice('저장하지 못했어요. 원래 기록을 유지해요.');return;}state=next;storageFailed=false;closeDialog();switchTab('world');targets();update();notice('기록을 불러왔어요.');}}]);}catch(e){notice('복원하지 않았어요. '+e.message);}}
+ dialog('백업을 불러올까요?','현재 기록을 먼저 안전 백업으로 보관한 뒤 선택한 파일로 바꿔요.',[{label:'취소',fn:closeDialog},{label:'불러오기',fn:()=>{const beforeRestore=F.clone(state);if(!beforeRestore.offline)F.pause(beforeRestore,Date.now());if(!write(beforeRestore)||!archive(beforeRestore)){notice('현재 기록을 백업하지 못해 복원을 멈췄어요.');return;}const next=F.clone(pendingImport);if(next.offline)F.resume(next);F.Recruitment.close(next);if(!write(next)){notice('저장하지 못했어요. 원래 기록을 유지해요.');return;}state=next;storageFailed=false;resetHints();closeDialog();notice('기록을 불러왔어요.');switchTab('world');targets();update();}}]);}catch(e){notice('복원하지 않았어요. '+e.message);}}
 /* 1.3.142: 핏줄 보기. 포자에서 자란 친구는 부모의 세 축을 그대로 받고 한 축만 달라지므로,
    세대를 들여써서 나란히 놓으면 그 한 축이 어디로 기울어 왔는지 한 화면에서 읽힌다.
    부모를 넘기면 달라진 축만 '보통 → 높음'으로 적고 나머지는 지금 값만 적는다. */
@@ -5166,7 +5172,16 @@ function displaySeason(view,previewDay){
  label.dataset.season=cal.id;
 }
 const seenGuestHints=new Set();
-let shownNeighborVisit=null,shownRain=false;
+let shownNeighborVisit=null;
+function resetHints(){
+ hintKey='';hintUntil=0;hintAction=null;seenGuestHints.clear();shownNeighborVisit=null;
+}
+function ambientHintVisible(){
+ return ready&&scene.dialogueEnabled()&&!scene.paused&&!inspector&&!storageFailed&&
+  !seasonShot&&!wallFrame&&!rec&&!scene.streamPreview.active&&!selected&&!patchSelected&&
+  !state.previewTime&&state.settings.showSpeech&&!$('first-guest')&&$('overlap-picker').hidden&&
+  !$('toast').classList.contains('show')&&!$('world').classList.contains('playing-moment');
+}
 function creviceNeed(){
  const rocks=F.FieldCraft.items(state).filter(p=>p.type==='boulder').length;
  return Math.max(0,2-rocks)*F.FieldCraft.spec('boulder').price;
@@ -5190,24 +5205,29 @@ function updateHint(){
   if(age>10)break;
   if(age>6&&e.guide!=='bridge')continue;
   if(e.guide==='starter'&&F.Recruitment.pendingStarter(state)?.species!==null)continue;
-  if(e.guide==='bridge'&&!F.firstBridgeDue(state))continue;
-  if(e.type==='rain-nutrition'||e.type==='first-life-start'||e.type==='visitor-departed'&&e.shortFinished||e.type==='world'||e.type==='visit-milestone'||e.type==='waiting-habitat'||e.type==='elephan-shade-path'||e.type==='season'&&e.climate||e.type==='first-day'&&!state.recruitment.visitor){latest=e;break;}
+  if(e.guide==='bridge'){
+   if(F.firstBridgeDue(state)){latest=e;break;}
+   continue;
+  }
+  if(latest)continue;
+  if(e.type==='rain-nutrition'||e.type==='first-life-start'||e.type==='visitor-departed'&&e.shortFinished||
+     e.type==='world'||e.type==='visit-milestone'||e.type==='waiting-habitat'||e.type==='elephan-shade-path'||
+     e.type==='season'&&e.climate||e.type==='first-day'&&!state.recruitment.visitor)latest=e;
  }
  const visitor=state.recruitment.visitor;
  if(latest?.guide==='lake-light'&&F.World.lakeOpen(state))latest=null;
  const visitorMessage=visitor?.debut&&visitor.journey.phase==='intro'?F.Recruitment.habitats[visitor.species][2]+' · 보러 가기':
   visitor?.origin&&visitor.journey.phase==='intro'?
-  ({bonbon:visitor.origin==='crevice'?'바위틈에서 작은 잎이 보여요.':'이끼 사이에서 잎이 살랑여요.',dico:visitor.origin==='moss'?'이끼에서 누가 빼꼼 고개를 내밀어요.':'바위틈에서 누가 빼꼼 고개를 내밀어요.',madi:'쉼터 안쪽에서 발소리가 들려요.',duri:'곱슬잎에 도시락을 들고 누군가 다가와요.'})[visitor.species]:
+  ({bonbon:visitor.origin==='crevice'?'바위틈에서 작은 잎이 보여요.':'이끼 사이에서 잎이 살랑여요.',dico:visitor.origin==='moss'?'이끼 사이로 누군가 빼꼼 고개를 내밀어요.':'바위틈에서 누군가 빼꼼 고개를 내밀어요.',madi:'쉼터 안쪽에서 발소리가 들려요.',duri:'곱슬잎 친구가 도시락을 들고 다가와요.'})[visitor.species]:
   visitor?.ready?F.Recruitment.josa(visitor.pet.name,'이','가')+' 여기서 지내고 싶어 해요.':
-  visitor?.journey.phase==='intro'?F.Recruitment.josa(visitor.pet.name,'이','가')+(visitor.returnedAt!=null?' 숲에 다시 들렀어요':' 찾아왔어요 · 눌러서 만나기'):
-  visitor?.returnedAt!=null?F.Recruitment.josa(visitor.pet.name,'이','가')+' 숲에 다시 들렀어요':'';
- const raining=state.weather.kind==='rain';
- if(!raining)shownRain=false;
- if(state.neighbor.stage!=='visiting')shownNeighborVisit=null;
- const ambient=raining?'비가 내리면, 자리마다 물기가 달라져요.':state.neighbor.stage==='visiting'?'바위 틈에 작은 이웃이 쉬고 있어요.':'';
+  visitor?.journey.phase==='intro'?F.Recruitment.josa(visitor.pet.name,'이','가')+(visitor.returnedAt!=null?' 숲에 다시 들렀어요.':' 찾아왔어요 · 만나기'):
+  visitor?.returnedAt!=null?F.Recruitment.josa(visitor.pet.name,'이','가')+' 숲에 다시 들렀어요.':'';
+ // A habitat discovery and the visitor introduction can describe the same arrival.
+ if(visitor?.debut&&visitor.journey.phase==='intro'&&latest?.type==='world'&&
+    latest.text===F.Recruitment.habitats[visitor.species][2])latest=null;
  const starter=!visitor&&!F.Recruitment.onTrail(state)&&state.firstDay?.followShown&&F.Recruitment.pendingStarter(state)?.species===null&&
   (!latest||latest.guide==='starter');
- const piece=tutorialPiece(),collecting=piece==='collect';
+ const piece=latest?.guide==='bridge'?null:tutorialPiece(),collecting=piece==='collect';
  hint.classList.toggle('earning',collecting);
  if(!collecting)hint.style.removeProperty('--earned');
  hint.classList.toggle('first-guest-cta',!!starter||!!piece);
@@ -5218,7 +5238,7 @@ function updateHint(){
   const need=creviceNeed(),have=F.Sunlight.balance(state);
   if(collecting){
    hint.style.setProperty('--earned',Math.min(100,100*have/need)+'%');
-   updateText(hint,have<need?'바위틈을 만들 햇볕을 모으고 있어요  '+have+' / '+need:'햇볕을 다 모았어요 · 첫 손님을 기다려요');
+   updateText(hint,have<need?'바위틈 만들기 · 햇볕 '+have+' / '+need:'햇볕이 모였어요. 첫 손님을 기다려 볼까요?');
   }else updateText(hint,stored?guestPiece(piece)+' 다시 놓기':piece==='moss'?'작은 이끼 다섯 포기 놓기 · 무료':need?'바위틈 만들기 · 햇볕 '+need:'바위틈 만들기');
   hint.hidden=!visible;hint.disabled=!visible;hint.classList.toggle('show',visible);return;
  }
@@ -5230,19 +5250,32 @@ function updateHint(){
   hint.hidden=!visible;hint.disabled=!visible;hint.classList.toggle('show',visible);
   return;
  }
- const message=latest?.text||visitorMessage||ambient;
- const key=latest?'event:'+latest.id+':'+message:visitorMessage?'visitor:'+visitor.id+':'+(visitor.returnedAt??'first')+':'+visitor.journey.phase:ambient&&!raining?'neighbor:'+state.neighbor.visits:message;
  const now=performance.now();
+ const visiting=state.neighbor.stage==='visiting';
+ const rain=state.weather.kind==='rain'&&(!state.rainHintSeen||hintKey==='rain'&&now<hintUntil);
+ let message=latest?.text||visitorMessage;
+ let key=latest?'event:'+latest.id:visitorMessage?'visitor:'+visitor.id+':'+(visitor.returnedAt??'first')+':'+(visitor.ready?'ready':visitor.journey.phase):'';
+ // Never put a spent background message back into a fading button.
+ if(!key&&(visiting||rain)&&ambientHintVisible()){
+  const neighborKey='neighbor:'+state.neighbor.visits;
+  if(visiting&&(shownNeighborVisit!==state.neighbor.visits||hintKey===neighborKey&&now<hintUntil)){
+   key=neighborKey;message='작은 이웃이 바위틈에서 쉬고 있어요.';
+  }else if(rain){
+   key='rain';message='빗방울이 숲을 적셔요.';
+  }
+ }
  if(key!==hintKey){
   hintKey=key;
-  // A higher priority message must not restart the same rain or neighbour visit.
-  const repeated=latest?false:visitorMessage?seenGuestHints.has(key):
-   raining?shownRain:shownNeighborVisit===state.neighbor.visits;
-  hintUntil=message&&!repeated?now+(latest?.guide==='bridge'?10000:5000):0;
-  if(ambient&&!latest&&!visitorMessage){
-   if(raining)shownRain=true;else shownNeighborVisit=state.neighbor.visits;
-  }
-  hint.textContent=message;
+  const repeated=!latest&&visitorMessage&&seenGuestHints.has(key);
+  const important=latest?.guide||!latest&&visitorMessage||latest?.type==='rain-nutrition'||
+   latest?.type==='first-life-start'||latest?.type==='visit-milestone'||latest?.shortFinished;
+  const duration=latest?.guide==='bridge'?10000:important?5000:3000;
+  hintUntil=message&&!repeated?now+duration:0;
+  if(key==='rain'){
+   state.rainHintSeen=true;
+   if(!checkpoint(state))saveFailure();
+  }else if(key.startsWith('neighbor:'))shownNeighborVisit=state.neighbor.visits;
+  if(message&&!repeated)hint.textContent=message;
   if(latest?.guide==='south-expanse'&&tab==='world'&&!editor&&!inspector&&!carry.session&&!adminOpen&&!rec&&!seasonShot&&!wallFrame&&
     focusedFriend===null&&!selected&&!patchSelected)showForestOverview();
   if(visitorMessage&&!latest){
@@ -5252,7 +5285,11 @@ function updateHint(){
  }
  hintAction=latest?(['first-life-start','rain-nutrition'].includes(latest.type)?{friend:latest.individual}:latest.shortFinished?{guide:'visit-history'}:
   latest.guide?{guide:latest.guide}:latest.type==='visit-milestone'?{guide:'visit-milestone'}:latest.viewPoint?{point:latest.viewPoint}:null):visitorMessage?{visitor:visitor.id}:null;
- const visible=!scene.streamPreview.active&&!!message&&(now<hintUntil||!latest&&visitor?.debut&&visitor.journey.phase==='intro'||!latest&&(visitor?.origin||visitor?.debut)&&visitor.ready&&!selected&&!patchSelected)&&state.settings.showSpeech&&!editor&&!carry.session;
+ const meeting=!latest&&visitorMessage&&(visitor.debut&&visitor.journey.phase==='intro'||
+  (visitor.origin||visitor.debut)&&visitor.ready&&!selected&&!patchSelected);
+ const visible=!scene.streamPreview.active&&!!message&&(now<hintUntil||meeting)&&state.settings.showSpeech&&!editor&&!carry.session;
+ if(visible&&meeting)updateText(hint,message);
+ if(!message&&hint.textContent)hint.textContent='';
  hint.hidden=!!inspector||!message;
  hint.classList.toggle('show',visible);
  hint.disabled=!visible||!hintAction;
@@ -5768,7 +5805,7 @@ function update(){if(!state)return;fieldUI.update();if(forestSigns.locating)fore
   else if(shopDraft.light!==state.climate.L)updateShopShadePreview();
  }
  updateHint();
- $('world-note').textContent=editor?'배치를 살펴보는 동안에도 게임 시간은 흘러요.':'';if(tab==='visit'&&!state.recruitment.visitor)switchTab('world');showCard();if(native&&!storySession)native.theme(night);}
+ $('world-note').textContent=editor?'꾸미는 동안에도 숲의 시간은 흘러요.':'';if(tab==='visit'&&!state.recruitment.visitor)switchTab('world');showCard();if(native&&!storySession)native.theme(night);}
 function handle(e){
  const areaRow=e.target.closest('[data-seat-area]');
  if(areaRow){showAreaFriends(areaRow.dataset.seatArea);return;}
@@ -5903,7 +5940,7 @@ function handle(e){
  }
  if(a==='guest-recommend'&&shopDraft?.guestGuide){
   const q=guestTools.recommend(state,shopDraft.id,F);
-  if(!q){notice('점선 안에 빈자리가 없어요. 먼저 놓은 자리를 옮겨 주세요.');return;}
+  if(!q){notice('점선 안이 꽉 찼어요. 먼저 놓은 물건을 옮겨 주세요.');return;}
   startShopPlacement(shopDraft,q);$('editor').querySelector('[data-action="shop-save"]')?.focus({preventScroll:true});return;
  }
  if(a==='dex-friends'){dexFriends();return;}
@@ -6046,7 +6083,7 @@ function handle(e){
  if(a==='edit-shelter'){editFacility(b.dataset.id,'move');return;}
  if(a==='unstore-shelter'){editFacility(b.dataset.id,'restore');return;}
  if(a==='store-object'){const id=b.dataset.id;commit(s=>F.storeObject(s,id),()=>{
-  delete scene.preview[id];scene.selectedPatch=null;showOwnedList();notice('보관했어요. 보관함에서 다시 꺼낼 수 있어요.');
+  delete scene.preview[id];scene.selectedPatch=null;showOwnedList();notice('보관함에 넣었어요.');
  });return;}
  if(a==='unstore-object'){startRestore(b.dataset.id);return;}
  if(a==='restore-mirror'&&scene.restorePreview){
@@ -6150,7 +6187,7 @@ function handle(e){
  if(a==='admin-lock'){adminLock=!adminLock;renderAdmin();return;}if(a==='admin-view'){adminView[b.dataset.key]=!adminView[b.dataset.key];adminDrawn=0;renderAdmin();return;}
  if(a==='admin-area'){const id=b.dataset.area;if(adminOn&&F.World.areaReady(state,id))adminRun(['area',id,!F.World.areaOpen(state,id)]);return;}
  if(a==='admin-friend'){adminFriend=b.dataset.id;scene.selected=adminFriend;adminFocus(adminFriend);renderAdmin();return;}
- if(a==='admin-run'){const args=JSON.parse(b.dataset.args),run=()=>adminRun(args);if(args[0]==='advance'){if(!adminAdvance){adminAdvance={left:args[1],total:args[1]};renderAdmin();}return;}if(args[0]==='resetLevels'||args[0]==='openLake'||args[0]==='openCreek'||args[0].startsWith('unlock'))dialog('정말 할까요?',{resetLevels:'모든 친구의 레벨과 성장 경험이 처음으로 돌아가요.',openLake:'숲 성장 조건과 동쪽 산책을 건너뛰고 물가를 열어요. 다시 닫을 수 없어요.',openCreek:'호수 물가와 남쪽 숲을 함께 열고 시냇가까지 이어져요. 다시 닫을 수 없어요.'}[args[0]]||'해금은 다시 닫을 수 없어요.',[{label:'취소',fn:closeDialog},{label:'하기',fn:()=>{closeDialog();run();}}]);else run();return;}if(a==='open-lake'&&adminOn){dialog('호수 물가를 바로 열까요?','관리자 기능이에요. 숲 성장 조건과 동쪽 산책을 건너뛰고 지금 물가를 열어요. 다시 닫을 수는 없어요.',[{label:'취소',fn:closeDialog},{label:'열기',fn:()=>{closeDialog();commit(s=>{F.World.openLake(s);},()=>{renderPage();notice('숲 동쪽에 물가가 열렸어요. 화면을 오른쪽으로 끌어 보세요.');});}}]);return;}
+ if(a==='admin-run'){const args=JSON.parse(b.dataset.args),run=()=>adminRun(args);if(args[0]==='advance'){if(!adminAdvance){adminAdvance={left:args[1],total:args[1]};renderAdmin();}return;}if(args[0]==='resetLevels'||args[0]==='openLake'||args[0]==='openCreek'||args[0].startsWith('unlock'))dialog('정말 할까요?',{resetLevels:'모든 친구의 레벨과 성장 경험이 처음으로 돌아가요.',openLake:'숲 성장 조건과 동쪽 산책을 건너뛰고 물가를 열어요. 다시 닫을 수 없어요.',openCreek:'호수 물가와 남쪽 숲을 함께 열고 시냇가까지 이어져요. 다시 닫을 수 없어요.'}[args[0]]||'해금은 다시 닫을 수 없어요.',[{label:'취소',fn:closeDialog},{label:'하기',fn:()=>{closeDialog();run();}}]);else run();return;}if(a==='open-lake'&&adminOn){dialog('호수 물가를 바로 열까요?','관리자 기능이에요. 숲 성장 조건과 동쪽 산책을 건너뛰고 지금 물가를 열어요. 다시 닫을 수는 없어요.',[{label:'취소',fn:closeDialog},{label:'열기',fn:()=>{closeDialog();commit(s=>{F.World.openLake(s);},()=>{renderPage();notice('숲 동쪽에 호수가 보여요. 오른쪽을 살펴보세요.');});}}]);return;}
  if(a==='fold-editor'){$('editor').classList.toggle('folded');renderEditor();syncEditorViewport();return;}
  if(a==='move-pet'){const id=b.dataset.id;carry.begin(id);return;}
  if(a==='follow-friend'){
@@ -6196,7 +6233,7 @@ function handle(e){
    cam.setOverview(false);cam.cx=at.x;cam.cy=at.y;cam.clamp();scene.cameraChanged();
    scene.onSelect('sprout','sprout:'+p.id);return;
   }
-  if(!p?.active){notice('대기 중인 친구예요. 먼저 정원에 들여주세요.');return;}
+  if(!p?.active){notice('기다리는 친구예요. 먼저 숲으로 맞아 주세요.');return;}
   findFriend(p);return;
  }
  if(a==='visit'){visitGuest();return;}
@@ -6246,9 +6283,9 @@ function handle(e){
    const added=F.Sunlight.balance(state)-before;
    const reward=added?' · 첫 손님 정착 보상 햇볕 +'+added:'';
    if(pet.active){
-    switchTab('world');targets();notice(F.Recruitment.josa(pet.name,'이','가')+' 정원에 들어왔어요.'+reward);
+    switchTab('world');targets();notice(F.Recruitment.josa(pet.name,'이','가')+' 숲에 들어왔어요.'+reward);
    }else{
-    switchTab('friends');targets();notice('새 친구가 함께 살기로 했어요. 정원에 들여주세요.'+reward);
+    switchTab('friends');targets();notice('새 친구가 함께 살기로 했어요. 숲으로 맞아 주세요.'+reward);
    }
   });
   return;
@@ -6282,7 +6319,7 @@ function handle(e){
   return;
  }
 
- if(a==='rename'){const p=state.individuals.find(x=>x.id===selected)||state.individuals[0];dialog('어떻게 부를까요?','종 이름은 '+F.Recruitment.josa(speciesName(p),'으로','로')+' 유지돼요.',[{label:'취소',fn:closeDialog},{label:'이름 저장',fn:()=>{const name=$('dialog-input').value.trim();if(!name){notice('별명을 한 글자 이상 적어주세요.');return;}commit(s=>{const pet=s.individuals.find(x=>x.id===p.id);pet.name=name;pet.customName=true;},()=>{closeDialog();renderPage();targets();});}}],p.name);}
+ if(a==='rename'){const p=state.individuals.find(x=>x.id===selected)||state.individuals[0];dialog('어떻게 부를까요?','종 이름은 '+F.Recruitment.josa(speciesName(p),'으로','로')+' 유지돼요.',[{label:'취소',fn:closeDialog},{label:'이름 저장',fn:()=>{const name=$('dialog-input').value.trim();if(!name){notice('별명을 한 글자 이상 적어 주세요.');return;}commit(s=>{const pet=s.individuals.find(x=>x.id===p.id);pet.name=name;pet.customName=true;},()=>{closeDialog();renderPage();targets();});}}],p.name);}
  if(a==='save-layout'&&!Object.keys(scene.preview).length){showOwnedList();return;}
  if(a==='save-layout'){
   let openedPath=false;
@@ -6408,7 +6445,7 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  if(carry.held){
   const friend=next.individuals.find(p=>p.id===carry.held);
   if((next.weather.wind>=60||friend?.B<20)&&!F.Objects.shelterNeed(next,friend)){
-   carry.cancel();carry.suppressUntil=performance.now()+700;notice('안전을 위해 원래 자리에서 대피해요.');
+   carry.cancel();carry.suppressUntil=performance.now()+700;notice('더 안전한 곳으로 옮겨 가요.');
   }
  }
  const streamChange=F.World.streamClosed(state)!==F.World.streamClosed(next);

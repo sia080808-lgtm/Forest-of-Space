@@ -131,16 +131,16 @@ function firstDayGuides(s,visible){
  if(guide.starter){
   if(!guide.followShown&&s.worldTick>=15){
    guide.followShown=true;
-   event(s,'first-day','친구들에서 첫 손님을 골라요 · 첫 꾸미기',{guide:'starter'});
+   event(s,'first-day','‘친구들’에서 첫 손님을 골라 보세요.',{guide:'starter'});
   }
   return;
  }
  if(!guide.followShown&&s.worldTick>=15){
   guide.followShown=true;
-  event(s,'first-day','리들리 따라보기 · 첫 사진 남기기',{guide:'follow'});
+  event(s,'first-day','리들리를 따라가며 첫 사진을 찍어 볼까요?',{guide:'follow'});
  }else if(!guide.sunlightShown&&Sunlight.balance(s)>=Sunlight.prices.moss){
   guide.sunlightShown=true;
-  event(s,'first-day','햇볕이 모였어요 · 새로 놓기',{guide:'sunlight'});
+  event(s,'first-day','햇볕이 모였어요. 이끼를 놓아 볼까요?',{guide:'sunlight'});
  }
 }
 // Only the discovery garden needs a physical clue. Its clock advances without a camera.
@@ -191,7 +191,7 @@ function brookStep(s,d,held){
  const rain=Env.precipitation(s,'rain');
  if(b.wet!=null&&now-b.wet>=12&&b.shower==null&&!(b.moisture>=1)){
   b.shower=now;
-  event(s,'world','젖은 돌 위로 소나기가 내려요.',{region:'south',viewPoint:point});
+  event(s,'world','젖은 돌 위로 소나기가 쏟아져요.',{region:'south',viewPoint:point});
  }
  const shower=b.shower!=null&&now-b.shower<22;
  b.moisture=Math.min(1,(b.moisture||0)+Math.max(rain,shower?.72:0)/14);
@@ -212,9 +212,9 @@ function discoverCreek(s,{admin=false}={}){
  Social.invalidate(s);
  Obj.relayout(s);
  const log=CreekNeighbors.sites(s)[0];
- event(s,'world','물소리를 따라 시냇가를 발견했어요.',{region:'creek',viewPoint:log?{x:log.x,y:log.y}:World.CREEK_TRAIL});
+ event(s,'world','물소리를 따라가니 시냇가가 보여요.',{region:'creek',viewPoint:log?{x:log.x,y:log.y}:World.CREEK_TRAIL});
  if(!admin&&firstBridgeDue(s))
-  event(s,'world','시냇가에 억새 솜털이 날아왔어요. 징검다리를 놓아 보세요.',{guide:'bridge',region:'creek',viewPoint:bridgeTrail(s)});
+  event(s,'world','억새 솜털이 날아왔어요. 징검다리를 놓아 볼까요?',{guide:'bridge',region:'creek',viewPoint:bridgeTrail(s)});
 }
 const REGION_UNLOCKS=Object.freeze({
  lakeshore:{name:'동쪽 호수',price:40,trail:{x:1.15,y:World.LAKE.cy},entry:{x:World.LAKE.cx-World.LAKE.ru,y:World.LAKE.cy}},
@@ -325,7 +325,7 @@ function recordCreekActivity(s,active,held){
  });
  if(!friend)return;
  s.world.creekActivityDays=[...days,today];
- const text=days.length?'시냇물 너머에서 작은 잎이 움직였어요. 다른 날 다시 와 볼까요?':'시냇가에 건너편에서 날아온 억새 솜털이 걸려 있었어요.';
+ const text=days.length?'시내 건너편에 작은 잎이 흔들려요. 다음에 또 와 볼까요?':'건너편에서 날아온 억새 솜털이 물가에 걸렸어요.';
  event(s,'world',text,{individual:friend.id,viewPoint:REGION_UNLOCKS.meadow.trail});
 }
 function openMeadowCrossing(s){
@@ -376,7 +376,7 @@ function unlockArea(s,id){
   Rec.leaveLunch(s);
  }
  if(id!=='south'&&id!=='creek')event(s,'world',{
-  lakeshore:s.firstDay?.trail?'숲 끝에 호수가 있었어요.':'숲 동쪽에 호수로 가는 길이 열렸어요.',meadow:'억새 솜털이 날아온 길 끝에 바람들판이 열렸어요.',lower:'이끼의 숲 북쪽에 '+World.REGION_NAMES.lower+'으로 이어지는 샛길이 열렸어요.'
+  lakeshore:s.firstDay?.trail?'숲 끝에 호수가 있었어요.':'숲 동쪽에 호수로 가는 길이 열렸어요.',meadow:'억새 솜털이 날아온 길 끝에 바람들판이 열렸어요.',lower:'이끼의 숲 북쪽에 '+World.REGION_NAMES.lower+'으로 가는 샛길이 생겼어요.'
  }[id],{viewPoint:offer.entry,region:id});
  s.layoutRevision++;
  for(const p of s.individuals)delete p.walkPlan;
@@ -826,7 +826,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,de
   if(absorbed>0){
    p.motion.rainCompost=true;
    if(p.nutrition>Vit.band(p,'n').hi&&visible)
-    event(s,'rain-nutrition',p.name+' · 비에 젖은 거름에서 영양을 너무 많이 흡수했어요.',{individual:p.id});
+    event(s,'rain-nutrition',p.name+' · 젖은 거름에서 영양을 너무 많이 흡수했어요.',{individual:p.id});
   }
   const status=Vit.photoStatus(p);
   if(held!==p.id&&!p.mounted)Vit.loseConditionEnergy(p,status);
@@ -873,7 +873,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,de
    event(s,'world','바람들판에 은빛 억새를 심어 볼까요?',{guide:'meadow-play'});
   if(d.meadowAt!==undefined&&!d.north&&!s.world.bambooTrailFound&&World.areaOpen(s,'meadow')&&!bambooClue(s,d)){
    d.north=s.worldTick;
-   event(s,'world','대나무 잎이 날아온 이끼의 숲 북쪽에 샛길이 보여요.',{viewPoint:World.BAMBOO_TRAIL});
+   event(s,'world','댓잎이 날아왔어요. 이끼의 숲 북쪽을 살펴볼까요?',{viewPoint:World.BAMBOO_TRAIL});
   }
  }
  Rec.worldStep(s,event,guestEngaged,debutVisible);
@@ -1606,7 +1606,7 @@ function applyLayout(s,positions,purchase){
   if(patches.some(z=>z.id===id)){
    delete discovery[id];delete discovery.contact;
    s.firstDay.trail.newPlace={id,after:s.worldTick+4,until:s.worldTick+120};
-   event(s,'first-day',id==='moss'?'리들리가 이끼 향을 맡았어요.':'이끼와 바위틈 사이에 촉촉한 은신처가 생겼어요.');
+   event(s,'first-day',id==='moss'?'리들리가 이끼 향을 맡았어요.':'이끼 곁에 숨기 좋은 바위틈이 생겼어요.');
   }
  }else if(purchase&&s.firstDay?.trail&&s.worldTick<900&&!discovery){
   const fresh=patches.find(z=>['shade','rock','moss','crevice'].includes(Obj.kindOf(z.id))&&!Obj.patch(s,z.id));
@@ -2403,6 +2403,7 @@ function valid(s){
  if(!s||s.schema!==1||s.app!=='ForestOfSpace'||s.rules!==RULES)throw Error('이 버전에서 읽을 수 있는 여백의 숲 백업이 아니에요.');
  const finite=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max;
  World.validate(s);SouthFerns.validate(s);Ruins.validate(s);CreekNeighbors.validateDecor(s);CreekNeighbors.validateJournal(s);validateNeighborObservations(s);Trees.validate(s);SouthNeighbors.validateSeeds(s);Boat.validate(s);Swim.validate(s);AfterRain.validateGround(s);MeadowPuddles.validate(s);MeadowGobi.validate(s);Silvergrass.validate(s);BambooGrove.validateShoots(s);BambooGrove.validateCycle(s);BambooGrove.validateReplants(s);BambooGrove.validateSpring(s);BambooGrove.validateBenches(s);BambooDecor.validate(s);FieldCraft.validate(s);BambooLife.validate(s);const travel=World.travelBounds(s);
+ if(s.rainHintSeen!==undefined&&typeof s.rainHintSeen!=='boolean')throw Error('첫 비 안내 기록을 확인해 주세요.');
  if(!finite(s.savedAt)||!finite(s.worldTick)||!Number.isInteger(s.worldTick)||!finite(s.layoutRevision)||!['game','landscape'].includes(s.mode)||typeof s.started!=='boolean')throw Error('시계 또는 모드 기록이 올바르지 않아요.');
  if(!s.weather||!['sun','cloud','rain','fog','snow'].includes(s.weather.kind)||!finite(s.weather.remaining,0,240)||!finite(s.weather.streak,1,2)||!finite(s.weather.intensity,0,100)||!finite(s.weather.wind,0,100)||!finite(s.weather.strongSeconds)||!finite(s.weather.transition,0,10)||!Number.isFinite(s.weather.lastRainEnd))throw Error('날씨 기록을 확인해 주세요.');
  for(const key of ['afterRainPlayedAt','afterRainSharedAt']){

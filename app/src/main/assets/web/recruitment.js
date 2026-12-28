@@ -40,7 +40,7 @@ function firstShelterRest(s,event){
  const first=starterVisit(s);
  if(!first?.complete||first.shelterRested||ownOrVisiting(s,'madi'))return false;
  first.shelterRested=true;
- if(!onTrail(s))event?.(s,'visit-milestone','친구가 쉼터에서 쉬었어요. 이제 마디를 기다릴 수 있어요.');
+ if(!onTrail(s))event?.(s,'visit-milestone','친구가 쉼터에서 쉬었어요. 마디를 기다려 볼까요?');
  return true;
 }
 function canObserveLeaf(s,p){
@@ -54,8 +54,8 @@ function observeLeaf(s,id,event){
  if(!canObserveLeaf(s,p))return false;
  const first=starterVisit(s);
  first.leafDamageSeen=true;
- event?.(s,'visit-milestone',first.complete?'친구의 잎 손상을 발견했어요. 이제 디코를 기다릴 수 있어요.':
-  '친구의 잎 손상을 발견해서 기억해 뒀어요.',{individual:p.id});
+ event?.(s,'visit-milestone',first.complete?'친구의 잎이 다쳤어요. 디코를 기다려 볼까요?':
+  '친구의 잎이 다쳤어요.',{individual:p.id});
  return true;
 }
 const southLeaf=(s,p)=>!World.guidedRegions(s)||World.regionAt(s,p)==='south';
@@ -167,7 +167,7 @@ function elephanHabitat(s,Space,Social,preferredSun,shadeId){
 const habitats={
  duri:['lower','대숲 오솔길','도시락을 놓고 간 곱슬잎 친구가 돌아왔어요.','대숲 오솔길의 도시락을 친구가 발견하면 만날 수 있어요.'],
  maria:['lakeshore','호숫가 갈대','호수에 작은 파문이 번져요.','호숫가에 갈대를 놓고 잔잔한 날을 기다려요.'],
- jureong:['south','남쪽 숲','바스락, 낙엽 너머에 누군가 있어요.','남쪽 숲에 햇살 바위나 낙엽 자리를 놓고 낙엽 한 장을 남겨 주세요.'],
+ jureong:['south','남쪽 숲','바스락, 낙엽 사이에 누군가 있어요.','남쪽 숲에 햇살 바위나 낙엽 자리를 놓고 낙엽 한 장을 남겨 주세요.'],
  superbum:['creek','시냇가 징검다리','가운데 디딤돌 뒤에서 잎이 살짝 보여요.','시냇물 위에 징검다리를 놓아 주세요.'],
  bosong:['meadow','바람들판 억새','은빛 억새가 양옆으로 갈라져요.','바람들판에 은빛 억새를 심고 마실 물이 있는 샘터까지 길을 열어 주세요.'],
  neolbi:['lower','그늘 대숲 잎 그늘막','그늘막 아래 커다란 잎이 흔들려요.','그늘 대숲에 잎 그늘막을 놓고 볕이 들 때 살펴보세요.']
@@ -266,7 +266,7 @@ function observeCombinations(s,event,held){
    !p.motion.distance&&['rest','moss','sleep'].includes(p.motion.kind)));
   if(grass){
    d.grassRest=s.worldTick;d.leafSite=grass.id;
-   event(s,'world','쉬고 있는 친구 옆에 대나무 잎 한 장이 내려앉았어요.',{viewPoint:{x:grass.x,y:grass.y}});
+   event(s,'world','쉬고 있는 친구 곁에 댓잎 한 장이 내려앉았어요.',{viewPoint:{x:grass.x,y:grass.y}});
   }
  }
  // A passing friend can remember the lunch even if Maria is still pending.
@@ -880,7 +880,7 @@ function firstArrival(s,space,social,event,personality){
  if(t.reminder&&s.worldTick<t.reminder)return;
  t.reminder=s.worldTick+90;
  const saved=(first?['bonbon','dico']:['madi','duri']).some(id=>r.records[id]);
- if(saved)event(s,'first-day','다음에 만나기로 한 친구를 다시 불러 볼까요?',{guide:'visit-history'});
+ if(saved)event(s,'first-day','지난번에 만난 친구를 다시 불러 볼까요?',{guide:'visit-history'});
  else if(first&&!s.patches.some(z=>z.id.startsWith('crevice')))
   event(s,'first-day','보관한 바위틈을 다시 놓으면 손님이 들러요.',{guide:'trail-storage'});
 }
@@ -1092,7 +1092,7 @@ function defer(s,event,shortFinished=false){
  r.records[v.species]=v;
  r.visitor=null;
  const name=josa(v.pet.name,'이','가');
- const message=shortFinished?name+(v.species==='maria'?' 갈대 물가를 둘러보고 돌아갔어요.':' 낙엽을 내려놓고 돌아갔어요.'):
+ const message=shortFinished?name+(v.species==='maria'?' 갈대가 자라는 물가를 둘러보고 돌아갔어요.':' 낙엽을 내려놓고 돌아갔어요.'):
   name+' 잠시 돌아갔어요. 다시 만날 수 있어요.';
  event?.(s,'visitor-departed',message,{species:v.species,individual:v.id,...(shortFinished?{shortFinished:true}:{})});
  return v;

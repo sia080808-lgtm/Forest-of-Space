@@ -297,12 +297,12 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   const {point:p,gift,firstRock}=page,s=read(),d=C.spec(p.type);
   const origin=item(p.id),buy=!origin,move=origin&&!origin.stored;
   const blocked=gift?mossCluster(p).map(q=>issue(p.type,q)).find(Boolean):issue(p.type,p)||(buy?F.Sunlight.status(s,d.price):'');
-  let hint='땅을 누르거나 그림을 끌어 자리를 정해 주세요.';
-  if(gift&&!move)hint='다섯 포기를 한 번에 놓아요. 이대로 두거나 이끼 자리로 만들 수 있어요.';
+  let hint='땅을 누르거나 끌어서 놓을 곳을 정해 주세요.';
+  if(gift&&!move)hint='이끼 다섯 포기를 한 번에 놓아요. 모아서 이끼 자리를 만들 수도 있어요.';
   if(firstRock&&!move)hint='이끼 곁에 큰 바위 두 개를 모아 바위틈을 만들어 보세요.';
   if(p.type==='slab'&&F.World.areaOpen(s,'creek')){
    const n=C.placed(s).filter(q=>q.id!==p.id&&q.type==='slab'&&F.World.inStream(s,q)).length;
-   hint='징검다리 · 시냇물 위 판돌 '+n+' / 5장. 물 위에 한 장씩 놓아 주세요.';
+   hint='판돌 '+n+' / 5장 · 시냇물 위에 한 장씩 놓아 주세요.';
   }
   const recipes=activeRecipes(p.type);
   const unchanged=move&&origin.x===p.x&&origin.y===p.y&&!!origin.flip===!!p.flip;
