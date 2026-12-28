@@ -1077,6 +1077,99 @@ function contact(leaf,body){
  c.globalCompositeOperation='destination-in';c.drawImage(body,0,0,w,h);
  shadows.set(leaf,im);return im;
 }
+// A rooted child has a coat already. The curled shoot, the two outer leaves
+// and (for Maria) the rear pair use the same blade order as the walking rig.
+// Slots: shoot, left, right, optional second rear leaf. Split folds share a blade.
+const sproutSlots={
+ ridley:[0,1,2],bonbon:[1,0,2],neolbi:[0,1,1],bosong:[1,0,2],jureong:[2,0,1],
+ duri:[2,0,1],superbum:[0,1,2],maria:[2,0,3,1],dico:[0,2,1],madi:[0,1,1]
+};
+const sprung=new Map();
+function sprout(p,stage){
+ const sp=p.species,coat=p.coat,color=coat?.leaf?.[0]??H.native(sp),body=coat?.body??'mid';
+ const edition=E.validKey(p.birthEdition)?p.birthEdition:null;
+ const seed=p.patternSeed??p.id,speckle=!edition&&coat?.vari==='speckle';
+ const blades=edition||speckle?p.blades??E.expression(sp,seed):null;
+ const tip=!edition&&H.TIP_CHIP[coat?.tip];
+ const key=[stage,sp,color,body,tip,edition,blades,blades?seed:''].join('|');
+ if(sprung.has(key))return sprung.get(key);
+ const slots=sproutSlots[sp],mark=speckle?pattern(seed):null;
+ const paint={species:sp,edition,blades,phase:H.roll(seed,'pattern')*6.28,spots:mark?.mask,spotField:mark?.field};
+ const n=120,h=108,out=canvas(n,h),c=out.getContext('2d',{willReadFrequently:true});
+ const Path=typeof Path2D==='function'?Path2D:require('@napi-rs/canvas').Path2D;
+ const [low,high]=ramp[color],mid=H.LEAF_CHIP[color];
+ const tones=color==='grass'?['#858749','#b6b56b','#e1d78a']:['#'+low,mid,'#'+high];
+ const skin=H.BODY_CHIP[body],ink=brows[body]||'#fff2d7';
+ const wash=(ctx,x,y,b,d,a,z)=>{
+  const g=ctx.createLinearGradient(x,y,b,d);g.addColorStop(0,a);g.addColorStop(1,z);return g;
+ };
+ const oval=(x,y,w,r,fill)=>{
+  c.fillStyle=fill;c.beginPath();c.ellipse(x,y,w,r,0,0,Math.PI*2);c.fill();
+ };
+ c.scale(.5,.5);
+ const shadow=c.createRadialGradient(120,201,0,120,201,89);
+ shadow.addColorStop(0,'rgba(62,43,21,.31)');shadow.addColorStop(1,'rgba(102,77,38,0)');
+ c.save();c.translate(0,171);c.scale(1,.15);oval(120,201,89,89,shadow);c.restore();
+ c.fillStyle=edition?"#"+E.materials[E.looks[edition][0]][1]:tones[0];c.fill(new Path('M113 183 Q116 192 112 202 Q121 207 126 202 L127 181Z'));
+ for(const [x,y,r] of [[82,202,4],[96,199,8],[107,202,6],[127,201,8],[138,199,6],[155,203,3]]){
+  c.globalAlpha=.54;oval(x,y,r,r*.56,'#797040');
+ }
+ c.globalAlpha=1;
+ // Tint each layer before stacking it. Keep the eyes, dew and ground out of the leaf mask.
+ const layer=blades?canvas(n,h):null;
+ function leaf(slot,path,from,to,light=2,dark=0,shoot=false){
+  const ctx=layer?layer.getContext('2d'):c;
+  if(layer){ctx.setTransform(.5,0,0,.5,0,0);ctx.clearRect(0,0,240,216);}
+  const shape=new Path(path);
+  ctx.fillStyle=wash(ctx,...from,...to,edition?'#d8d698':tones[light],edition?'#838348':tones[dark]);
+  ctx.fill(shape);
+  if(shoot&&tip){
+   const g=ctx.createRadialGradient(...from,1,...from,stage?38:25);
+   g.addColorStop(0,tip);g.addColorStop(1,tip+'00');ctx.fillStyle=g;ctx.fill(shape);
+  }
+  if(layer){
+   const name='bud:'+sp+':rooted:'+slot;
+   const image=edition||blades[slot]?bake(layer,name,'leaf',paint):layer;
+   c.drawImage(image,0,0,240,216);
+  }
+ }
+ const [shoot,left,right,rear]=slots;
+ if(stage===0){
+  leaf(left,'M117 188 C67 180 64 142 98 114 Q133 88 138 90 Q158 102 158 144 Q159 187 117 188Z',[105,111],[136,188]);
+  leaf(shoot,'M114 187 C72 178 69 146 101 115 C117 100 133 98 139 88 C157 82 167 101 157 107 Q150 111 149 100 C143 151 86 143 114 187Z',[150,91],[95,183],2,1,true);
+  oval(136,91,5.8,4.6,'#fff9df');
+ }else{
+  const open=stage===2;
+  leaf(rear??right,open?'M106 177 C136 139 168 92 211 96 Q237 103 217 150 L149 186Z':'M112 176 Q156 96 192 87 Q222 78 208 126 L161 178Z',[173,94],[152,166],1);
+  if(open){
+   leaf(shoot,'M121 76 L112 39 L125 38 L135 71Z',[113,39],[130,68],1);
+   leaf(shoot,'M97 31 C98 2 142 1 144 29 C147 57 97 60 97 31Z',[107,9],[132,59]);
+  }
+  const y=open?130:156;
+  oval(120,y,open?74:34,open?57:33,skin);
+  oval(120,y,open?74:34,open?57:33,wash(c,102,y-56,120,y+38,'#fff6d72b','#331d1d36'));
+  if(open){
+   c.strokeStyle=ink;c.lineCap='round';c.lineWidth=4.6;c.beginPath();
+   for(const x of [99,138]){c.moveTo(x,118);c.lineTo(x,126);}c.stroke();
+   c.lineWidth=2.6;c.beginPath();c.moveTo(115,131);c.lineTo(122,131);c.stroke();
+   leaf(shoot,'M41 132 Q53 58 119 57 C158 66 156 26 191 48 C209 60 196 87 182 73 Q178 69 188 66 Q169 52 151 93 C134 118 67 97 41 132Z',[192,55],[55,117],2,1,true);
+  }else{
+   leaf(shoot,'M84 138 C75 79 117 87 135 45 C153 9 186 42 163 55 Q152 59 154 45 C140 62 166 80 121 105 Q96 118 97 143Z',[155,39],[94,141],2,1,true);
+  }
+  leaf(left,open?'M122 188 C63 193 19 164 13 110 C12 90 36 77 47 94 Q36 123 70 126 Q107 129 136 163Z':'M122 188 C71 190 28 141 34 102 Q39 70 66 79 C93 91 115 140 142 159Z',[34,88],[130,182]);
+  leaf(right,open?'M106 187 C114 133 204 142 226 101 C242 145 194 199 106 187Z':'M108 188 C104 135 178 137 207 91 C226 135 178 190 108 188Z',[209,103],[117,198]);
+ }
+ // Fine paper grain is baked once. No simulation randomness, including after reload.
+ const frame=c.getImageData(0,0,n,h),d=frame.data;
+ for(let i=0;i<d.length;i+=4)if(d[i+3]){
+  const delta=(grain(i/4%n,i/4/n|0)-.5)*17;
+  for(let j=0;j<3;j++)d[i+j]+=delta;
+ }
+ c.resetTransform();c.putImageData(frame,0,0);
+ if(sprung.size>=52)sprung.delete(sprung.keys().next().value);
+ sprung.set(key,out);return out;
+}
+
 function forPet(assets,p,live=false){
  const pool=live?liveViews:views;
  if(!H||!p||H.plain(p)||!layers[p.species]||!H.valid(p.coat)){
@@ -1199,5 +1292,5 @@ function warm(assets,pets){
   wanted.delete(name);
  };
 }
-return Object.freeze(typeof document==='undefined'&&typeof importScripts==='function'?{bake}:{forPet,warm});
+return Object.freeze(typeof document==='undefined'&&typeof importScripts==='function'?{bake}:{forPet,warm,sprout});
 });
