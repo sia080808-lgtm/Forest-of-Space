@@ -2845,9 +2845,11 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  // Keep an active weather stay in the rock shelter as the friend warms or dries inside.
  // 사용자 제보("겨울에 쉼터에 들어갔다가 좀만 녹였다가 다시 나와서 … 왔다 갔다"): 바위 쉼터에서만 머물렀고 다른 쉼터에서는
  // 들어서자마자 '안이라 안 춥다'로 볼일이 끝나 1~5틱 만에 나왔다가 30~40틱 뒤 다시 들어왔다. 모든 쉼터에서 머문다.
- const inRockShelter=valid&&current.object==='shelter'&&Sh.inside(s,p);
+ // 1.3.263: 비 피하기는 예전대로 바위 쉼터에서만 붙든다(1.3.262에서 함께 넓혔다가 비 갠 뒤 장면 검사가 깨졌다).
+ const inShelter=valid&&current.object==='shelter'&&Sh.inside(s,p);
+ const inRockShelter=inShelter&&Sh.isRock(Sh.facility(s,p.shelter?.facilityId));
  const stayingForRain=inRockShelter&&current.reason==='shelterRain';
- const stayingForWarmth=inRockShelter&&current.reason==='warm';
+ const stayingForWarmth=inShelter&&current.reason==='warm';
  if(valid&&!emergencyChange&&s.worldTick<(p.nextObjectChoice||0))return;
  // 1.0.1: finish what was started. Without this a friend whose 수분 and 영양 sit right on the band edge flipped between
  // drinking, feeding and resting every 5 seconds and finished none of them. A drink or feed runs until its target; a rest
