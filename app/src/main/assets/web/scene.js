@@ -5142,11 +5142,12 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const shape=T.visual(t),width=shape.width*w,height=shape.height*h;
    const root=L?.treeFoot?.(type,x,y,width,height,shape.anchor,facing,stage,cal);
    const sxRange=shape.width+Math.abs(solar.cast)*height/w;
-   if(light&&stage===2&&this.assets[type+'Seasons']){
+   const rootAtlas=stage===2?this.assets[type+'Seasons']:this.assets.treeGrowth;
+   if(light&&rootAtlas){
     if(overlapsView(view,t.x-sxRange,t.y-.06,t.x+sxRange,t.y+.46*shape.height)){
-     // Each grown crown is projected exactly once, including the starting forest.
+     // All ages cast from the same root as the seasonal artwork.
      L.project(this,c,light,cal,type,x,y,width,height,shape.anchor,facing,s,
-      solar.direct*(.20+.29*leaves),root,shape,
+      solar.direct*(.20+.29*leaves)*maturity,root,shape,
       shape.sweep?cell=>cherryCrown(this,t.id,this.assets.cherrySeasons,'main',cell):null,T.number(t.id));
     }
    }else{
@@ -5171,22 +5172,12 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     }
    }
    if(!overlapsView(view,t.x-.16,t.y-.07,t.x+.16,t.y+.035))continue;
-   const rootAtlas=stage===2&&type==='zelkova'?this.assets.zelkovaSeasons:null;
-   if(root)L.treeContact(c,root,width,height,contrast,rootAtlas,facing,cal);
+   if(root)L.treeContact(c,root,width,height,contrast,rootAtlas,facing,cal,shape);
    else{
     const rootW=trunk.rx*w*1.19*maturity,rootH=trunk.ry*h*.53*maturity;
     c.save();c.globalAlpha*=.075+.075*contrast;
     c.drawImage(this.treeRootWash(t.id,T.number(t.id)*2.4),x-rootW,y-rootH,rootW*2,rootH*2);
     c.restore();
-   }
-   if(maturity===1&&leaves>.2&&type!=='willow'&&Forest.World.inside(s,t,Forest.World.REGIONS.south)){
-    const grass=this.sa('fern4');
-    if(grass){
-     c.save();c.globalAlpha*=Math.min(.48,leaves*.64);
-     c.drawImage(grass,x-trunk.rx*w*1.12,y-11,17,15);
-     c.drawImage(grass,x+trunk.rx*w*.73,y-5,12,10);
-     c.restore();
-    }
    }
   }
  }
@@ -7374,7 +7365,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  }
  drawGroundSprigs(c,w,h,s,cal,view,layers){
   if(!this.assets?.bambooUnderstory||!globalThis.ForestSurfaces)return;
-  const {sprigs}=this.mossPlants(s);
+  const {sprigs,blocks}=this.mossPlants(s);
   const winter=seasonAmount(cal,'winter')||0,phase=this.phase||0;
   const wind=s.settings?.reducedMotion||this.editing?0:Math.min(1,(s.weather.wind||0)/48);
   for(const {x,y,width,small,cell,seed,side} of sprigs){
@@ -7390,6 +7381,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     c.restore();
    });
   }
+  return blocks;
  }
  drawLandscape(c,w,h,s,trees,cal,view,fish,reedLayers,creekWater,meadowLayers,paper){
   const W=Forest.World,reedCover=W.areaOpen(s,'lakeshore')&&(cal?.id==='spring'||seasonAmount(cal,'winter')>0||W.iceState(s).amount>0);
@@ -7431,7 +7423,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   this.seasonProps(c,w,h,view,trees,creekWaterPath);
   for(const paint of groundDecor)paint();
   this.drawOuterLand(c,w,h,s,cal,view,true,meadowLayers);
-  this.drawGroundSprigs(c,w,h,s,cal,view,meadowLayers);
+  this.southTreeBlocks=this.drawGroundSprigs(c,w,h,s,cal,view,meadowLayers);
   const pools=Forest.MeadowPuddles.active(s),puddleDraft=this.streamPreview?.meadowPuddleDraft;
   this.drawMeadowPuddles(c,w,h,s,view,pools);
   this.drawSouthScrollPreview(c,w,h,s,cal,view,meadowLayers,puddleDraft?
@@ -8192,7 +8184,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   this.pathWing=null;this.flowerWings=[];
   this.drawPathFlowers(c,s,w,h,view,fraction,meadowLayers);
   if(!this.pathWing)this.flowerFlight=null;
-  globalThis.ForestRegionalArt?.south?.ground(this,c,w,h,s,cal,view,trees,creekWaterPath);
+  globalThis.ForestRegionalArt?.south?.ground(this,c,w,h,s,cal,view,trees,creekWaterPath,this.southTreeBlocks);
   globalThis.ForestSeasonalLight?.ground(this,c,w,h,s,cal,view,trees);
   this.drawTreeGround(c,s,trees,w,h,cal,view);this.drawReedGuide(c,s,view);this.drawLayoutShade(c);this.drawLayoutGrowth(c);
   const guestGuide=this.shopPreview?.guestGuide;

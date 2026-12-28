@@ -59,7 +59,7 @@ const leafGlow='#ffffed';
 const fleckGain={cherry:.90,zelkova:.85,willow:1};
 const openings=new WeakMap();
 let fleckSheet;
-function canopyLight(target,type,seed,gain,young=false){
+function canopyLight(target,type,seed,gain,young=false,projected=!young){
  const willow=type==='willow',broad=type==='zelkova';
  // Scale both the steady wash and the moving openings, leaving root ink alone.
  // Growth sprites already use a dedicated low gain of .58.
@@ -117,13 +117,13 @@ function canopyLight(target,type,seed,gain,young=false){
  g.save();g.globalCompositeOperation='destination-in';
  g.drawImage(target.canvas,0,0,120,88);g.restore();
  target.save();
- if(!young){
+ if(projected){
   target.globalCompositeOperation='destination-in';
   target.fillStyle='#fff';target.globalAlpha=shadeInk;target.fillRect(0,0,120,88);
  }
  target.globalCompositeOperation='source-over';target.globalAlpha=gain;
  target.drawImage(tile,0,0,target.canvas.width,target.canvas.height);
- if(!young)target.drawImage(tile,0,0,120,88);
+ if(projected)target.drawImage(tile,0,0,120,88);
  target.restore();
 }
 // Share the projection and the wind front with the crown. No per-frame
@@ -146,21 +146,24 @@ function drawShade(c,tile,x,y,w,h,camera,pose,seed){
  }
  c.globalAlpha=alpha;
 }
-function shadow(atlas,cell,rootContact,type,crownSeed){
+// Growth art is a 6x6 sheet. Use its actual planted silhouette, keyed by
+// row and season only. No per-tree copies or animation-time cache keys.
+function shadow(atlas,cell,rootContact,type,crownSeed,row){
+ const growing=row!=null;
  let slots=crowns.get(atlas);
  if(!slots){slots=[];crowns.set(atlas,slots);}
- const key=cell+(rootContact?4:0);
+ const key=growing?row*4+cell:cell+(rootContact?4:0);
  if(slots[key])return slots[key];
  const tile=ForestEffects.canvas(120,88),g=tile.getContext('2d');
- const w=atlas.width/2,h=atlas.height/2;
+ const grid=growing?6:2,w=atlas.width/grid,h=atlas.height/grid;
  // Reuse a soft bleed under the actual twigs. The fading tip is away
  // from the root. Cutting the lower quarter would detach the shadow.
- const x=cell%2*w,y=Math.floor(cell/2)*h;
+ const x=(growing?cell:cell%2)*w,y=(row??Math.floor(cell/2))*h;
  // Keep the fine root contact separate from the soft penumbra of high branches.
- const high=rootContact&&cell!==3;
- g.filter=high?'blur(3.6px)':'blur(1.7px)';g.globalAlpha=high?.91:.74;
+ const high=rootContact&&cell!==3,wide=type==='cherry'&&!!crownSeed;
+ g.filter=high?'blur(3.6px)':wide?'blur(2.6px)':'blur(1.7px)';g.globalAlpha=high?.91:wide?.88:.74;
  g.drawImage(atlas,x,y,w,h,0,0,120,88);
- g.filter='none';g.globalAlpha=high?.18:.52;
+ g.filter='none';g.globalAlpha=high?.18:wide?.34:.52;
  g.drawImage(atlas,x,y,w,h,0,0,120,88);
  g.globalAlpha=1;g.globalCompositeOperation='source-in';g.fillStyle=high&&cell===1?'#4b6148':ink[cell];g.fillRect(0,0,120,88);
  const fade=g.createLinearGradient(0,0,0,88);
@@ -171,87 +174,161 @@ function shadow(atlas,cell,rootContact,type,crownSeed){
  fade.addColorStop(rootContact?.91:.98,'#fff');
  fade.addColorStop(rootContact?.974:1,'#fff0');
  g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,120,88);
- if(cell!==3)canopyLight(g,type,crownSeed,cell===2?.62:cell===0?.86:1);
+ if(cell!==3)canopyLight(g,type,crownSeed,(growing?.58:1)*(cell===2?.62:cell===0?.86:1),growing,true);
  slots[key]=tile;return tile;
 }
 // The mature atlases share a registered root across their seasonal cells.
 // These are the points where the painted trunks widen into the root flare.
-const rootMarks={zelkova:[.53,.95,.13],cherry:[.445,.954,.13],willow:[.155,.953,.105]};
+const growthRow={cherry:0,zelkova:2,willow:4};
+const rootMarks={zelkova:[.53,.95,.158],cherry:[.445,.954,.134],willow:[.155,.953,.124]};
 function treeFoot(type,x,y,width,height,anchor,facing,stage=2,cal){
  const [trunk,base,spread]=rootMarks[type];
  // The young willow shifts its trunk as the growth atlas blends into winter.
  const blend=cal?.blend??1;
  const cold=(cal?.id==='winter'?blend:0)+(cal?.prev==='winter'?1-blend:0);
- const young=type==='willow'&&stage===1?.193+.045*cold:anchor;
+ const young=type==='willow'&&stage===1?.18+.055*cold:anchor;
  const u=stage===2?trunk:young,v=stage===2?base:.956;
- return {x:x+(u-anchor)*facing*width,y:y+(v-1)*height,u,v,spread};
+ return {x:x+(u-anchor)*facing*width,y:y+(v-1)*height,u,v,spread:stage===2?spread:stage===1?.136:.12,row:stage<2?growthRow[type]+stage:null};
 }
 const rootMasks=new WeakMap();
-const rootCrop={left:.28,right:.78,top:.86};
-function rootMask(atlas,cell){
+const rootTop=.86,rootDepth=.008;
+function rootMask(atlas,cell,foot){
  let masks=rootMasks.get(atlas);
  if(!masks){masks=[];rootMasks.set(atlas,masks);}
- if(masks[cell])return masks[cell];
- const w=atlas.width/2,h=atlas.height/2;
+ const {row}=foot,grid=row==null?2:6,key=(row??0)*4+cell;
+ if(masks[key])return masks[key];
+ const w=atlas.width/grid,h=atlas.height/grid;
  const tile=ForestEffects.canvas(160,40),g=tile.getContext('2d');
- const {left,right,top}=rootCrop;
- const x=(cell%2+left)*w,y=(Math.floor(cell/2)+top)*h;
+ const {u,v,spread}=foot,top=rootTop,left=Math.max(0,u-.25);
+ const x=((row==null?cell%2:cell)+left)*w,y=((row??Math.floor(cell/2))+top)*h;
  // Ink the actual root forks with a little bleed and room below each tip.
- g.filter='blur(2px)';
- g.drawImage(atlas,x,y,(right-left)*w,(1-top)*h,0,0,160,36);
+ const stamp=()=>g.drawImage(atlas,x,y,.5*w,(1-top)*h,0,0,160,36);
+ g.filter='blur(2.6px)';g.globalAlpha=.83;stamp();
+ g.filter='blur(.75px)';g.globalAlpha=.76;stamp();
+ g.globalAlpha=1;
  g.filter='none';
  g.globalCompositeOperation='source-in';g.fillStyle='#605449';g.fillRect(0,0,160,40);
  const fade=g.createLinearGradient(0,0,0,40);
- fade.addColorStop(0,'#fff0');fade.addColorStop(.30,'#fff');fade.addColorStop(.88,'#fff');fade.addColorStop(1,'#fff0');
+ fade.addColorStop(0,'#fff0');fade.addColorStop(.30,'#fff');fade.addColorStop(.93,'#fff');fade.addColorStop(1,'#fff0');
  g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,160,40);
- return (masks[cell]=tile);
+ // Bake the short soil wash behind the forks so each contact costs one draw.
+ g.globalCompositeOperation='destination-over';
+ const center=row===5?(cell===3?.235:.18):u;
+ // Occlusion fills the soil enclosed by the outer roots. Keep its core
+ // continuous across the open forks and feather only the exposed rim.
+ g.save();
+ const cx=(center-left)*320,cy=(v-top-rootDepth)*36/(1-top),radius=spread*320;
+ g.translate(cx,cy);
+ // The rear edge climbs up under the flare. The front follows the
+ // longer central roots, leaving the area beyond the tips unpainted.
+ g.filter='blur(2.7px)';
+ g.fillStyle='#514d42cc';
+ g.beginPath();
+ g.moveTo(-radius,2);
+ g.quadraticCurveTo(-radius*.30,-8,0,-9);
+ g.quadraticCurveTo(radius*.42,-7,radius,1);
+ g.bezierCurveTo(radius*.6,9,radius*.14,11,-radius*.12,10);
+ g.quadraticCurveTo(-radius*.55,10,-radius,2);
+ g.fill();g.restore();
+ return (masks[key]=tile);
 }
-function treeContact(c,foot,width,height,contrast,zelkovaAtlas,facing,cal){
- const rx=width*foot.spread,ry=height*.074;
- if(!zelkovaAtlas){
+function treeContact(c,foot,width,height,contrast,atlas,facing,cal,shape){
+ if(!atlas){
+  const rx=width*foot.spread,ry=height*.074;
   wash(c,'#665a50',foot.x,foot.y+ry*.32,rx,ry,.15+.24*contrast);
   return;
  }
- wash(c,'#665a50',foot.x,foot.y+ry*.34,rx*1.26,ry*1.06,.10+.15*contrast);
- const blend=cal?.blend??1,{left,right,top}=rootCrop;
+ // Ground contact follows the painted forks, never the solar shear.
+ const {u,v}=foot,blend=cal?.blend??1,top=rootTop,left=Math.max(0,u-.25);
+ c.save();
+ c.transform(facing,(shape?.rise||0)*height/width,-facing*(shape?.sweep||0)*width/height,1,foot.x,foot.y);
+ const alpha=c.globalAlpha;
  const paint=(season,weight)=>{
   if(weight<.005)return;
   const cell=Forest.Environment.SEASONS.indexOf(season??'spring');
   if(cell<0)return;
-  c.save();c.translate(foot.x,foot.y);c.scale(facing,1);
-  c.globalAlpha*=weight*(.29+.30*contrast);
-  c.drawImage(rootMask(zelkovaAtlas,cell),(left-foot.u)*width,(top-foot.v+.009)*height,
-   (right-left)*width,(1-top)*height*40/36);
-  c.restore();
+  c.globalAlpha=alpha*weight*(.33+.32*contrast);
+  c.drawImage(rootMask(atlas,cell,foot),(left-u)*width,(top-v+rootDepth)*height,
+   .5*width,(1-top)*height*40/36);
  };
  paint(cal?.id,blend);
  if(blend<1)paint(cal.prev,1-blend);
+ c.restore();
+}
+// The billboard projection collapses a round trunk to a line at low angles.
+// Project the measured first fork, then restore the missing transverse width
+// on the ground. The taper dissolves where the cast branches take over.
+const forkMarks={cherry:[.455,.672,.046],zelkova:[.524,.708,.074],willow:[.228,.649,.068]};
+const growthForks=[
+ [.491,.48,.035],[.493,.52,.054], // cherry
+ [.484,.52,.033],[.493,.58,.054], // zelkova
+ [.36,.52,.035],[.267,.64,.052]   // willow
+];
+let trunkBrush;
+function trunkPenumbra(){
+ if(trunkBrush)return trunkBrush;
+ const tile=ForestEffects.canvas(96,64),g=tile.getContext('2d');
+ g.fillStyle='#465344';
+ const taper=()=>{
+  g.beginPath();g.moveTo(9,13);g.bezierCurveTo(36,15,65,19,93,24);
+  g.lineTo(93,40);g.bezierCurveTo(65,45,36,49,9,51);
+  g.quadraticCurveTo(-2,32,9,13);g.fill();
+ };
+ g.filter='blur(5px)';taper();g.filter='blur(2px)';g.globalAlpha=.5;taper();
+ g.filter='none';g.globalAlpha=1;
+ const ramp=g.createLinearGradient(0,0,96,0);
+ ramp.addColorStop(0,'#fff0');ramp.addColorStop(.16,'#fff');
+ ramp.addColorStop(.5,'#ffffffc4');ramp.addColorStop(.78,'#ffffff68');ramp.addColorStop(.98,'#fff0');
+ g.globalCompositeOperation='destination-in';g.fillStyle=ramp;g.fillRect(0,0,96,64);
+ return trunkBrush=tile;
+}
+function trunkShade(c,root,type,breadth,height,shape,facing,slant,depth,opacity){
+ const [u,v,diameter]=growthForks[root.row]??forkMarks[type],du=u-root.u,dv=v-root.v;
+ const tx=(du-(shape?.sweep||0)*dv)*breadth,ty=(dv+(shape?.rise||0)*du)*height;
+ const dx=facing*tx+slant*ty,dy=-depth*ty;
+ const length=Math.hypot(dx,dy),d=diameter*breadth;
+ if(length<1)return;
+ // Use the component perpendicular to the projected stem. At noon the
+ // original projection already carries most of the trunk diameter.
+ const sideways=Math.abs(dx)/length;
+ const across=d*(.87+.075*sideways)/length;
+ c.save();c.globalAlpha*=opacity*(type==='cherry'?.625:.46)*(.32+.68*sideways);
+ c.transform(dx,dy,-dy*across,dx*across,root.x,root.y);
+ c.drawImage(trunkPenumbra(),-.14,-1,2.08,2);c.restore();
 }
 function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,shape,crown,seed=0){
- const atlas=sc.assets[type+'Seasons'];
+ const growing=foot?.row!=null;
+ const atlas=growing?sc.assets.treeGrowth:sc.assets[type+'Seasons'];
  if(!atlas||opacity<.006)return;
  const wind=globalThis.ForestTreeWind;
- const pose=wind?.band(m.wind)?{x,y,wind:m.wind,bearing:s.weather.wind_dir||0,
-  phase:m.time,facing,type,width,height}:null;
+ const moving=growing?m.wind>5&&wind&&!sc.editing&&!sc.preview?.[type+'-'+seed]:wind?.band(m.wind);
+ const pose=moving?{x,y,wind:m.wind,bearing:s.weather.wind_dir||0,
+  phase:m.time,facing,type,width,height,stage:growing?foot.row%2:2,seed}:null;
  const willow=type==='willow',reach=willow?.57:.74;
  // Rebase the projection onto the painted roots rather than the sprite box.
  const root=foot??treeFoot(type,x,y,width,height,anchor,facing);
- const breadth=willow?width*.83:width;
- const rootContact=type==='zelkova'&&!!foot;
+ const breadth=willow&&!growing?width*.83:width;
+ const rootContact=!growing&&type==='zelkova'&&!!foot,depth=m.length*1.18;
+ const detail=foot&&!sc.camera?.overview?clamp(((sc.camera?.z??1)-.55)/.28):0;
  const draw=(season,weight)=>{
   if(weight*opacity<.005)return;
   const cell=Forest.Environment.SEASONS.indexOf(season);
   if(cell<0)return;
-  const lean=pose?wind.breezeShear(pose)+wind.distantShear({...pose,cell}):0;
+  // Mirror the growing tip bend around the fixed root, including the
+  // opposite sign because source y is negative above the ground.
+  const lean=!pose?0:growing?-wind.growingTip(pose)/height:wind.breezeShear(pose)+wind.distantShear({...pose,cell});
   // The long thin stem of a broad cherry otherwise reads as a hard
   // double line across the sunlit clearing at a shallow solar angle.
   c.save();c.globalAlpha*=clamp(opacity*weight*(shape?.sweep?.64:1)/(cell===3?1:shadeInk));
   // Project the moving tip, keeping the base fixed at its trunk.
-  c.transform(facing,0,facing*lean-m.cast*reach,-m.length*1.18,root.x,root.y);
+  const slant=facing*lean-m.cast*reach;
+  c.transform(facing,0,slant,-depth,root.x,root.y);
   if(shape?.sweep)c.transform(1,shape.rise*height/width,-shape.sweep*width/height,1,0,0);
-  const tile=shadow(crown?.(cell)??atlas,cell,rootContact,type,shape?.sweep?seed:0);
+  const tile=shadow(crown?.(cell)??atlas,cell,rootContact,type,shape?.sweep?seed:0,root.row);
   drawShade(c,tile,-root.u*breadth,-root.v*height,breadth,height,sc.camera,pose,seed);
   c.restore();
+  if(detail)
+   trunkShade(c,root,type,breadth,height,shape,facing,slant,depth,opacity*weight*detail);
  };
  draw(cal.id,cal.blend??1);
  if(cal.blend<1)draw(cal.prev,1-cal.blend);

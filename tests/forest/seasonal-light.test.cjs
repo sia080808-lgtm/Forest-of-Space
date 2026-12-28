@@ -610,6 +610,7 @@ test('tree shadows connect to the painted roots across species, growth stages an
  });
  const sc=Object.assign(Object.create(Scene.prototype),scene());
  const w=360,h=576;
+ sc.assets.treeGrowth=await loadImage(web+"assets/forest/seasons/tree-growth-readable.webp");
  // Measure the root flares in the shipped sprite cells, independently of the renderer.
  for(const [type,rootU,rootV] of [['zelkova',.53,.95],['cherry',.445,.954],['willow',.155,.953]]){
   sc.assets[type+'Seasons']=await loadImage(web+'assets/forest/seasons/'+type+'-seasons-aligned.webp');
@@ -618,7 +619,7 @@ test('tree shadows connect to the painted roots across species, growth stages an
    for(const growthAge of [0,1600,3800]){
     const t={id:type+'-1',x:.50,y:.73,flip:face<0,growthAge};
     const {width,height,anchor}=F.Trees.visual(t);
-    const paintedU=growthAge===3800?rootU:type==='willow'&&growthAge===1600?.193:anchor;
+    const paintedU=growthAge===3800?rootU:type==='willow'&&growthAge===1600?.18:anchor;
     const rootX=(t.x+(paintedU-anchor)*face*width)*w;
     const rootY=(t.y+((growthAge===3800?rootV:.956)-1)*height)*h;
     const c=E.canvas(w,h).getContext('2d');
@@ -803,6 +804,7 @@ test('planted trees carry sun flecks through growth, wind, storage, a flip and a
  });
  const sc=Object.assign(Object.create(Scene.prototype),scene());
  const T=F.Trees,s=F.create(0,18),w=360,h=576;
+ sc.assets.treeGrowth=await loadImage(web+'assets/forest/seasons/tree-growth-readable.webp');
  s.started=true;s.worldTick=3900;s.sunlight.balance=3000;s.environment.tutorialDone=true;
  F.World.openLake(s);Object.assign(s.weather,{kind:'sun',wind:32,wind_dir:.2,transition:0});
  for(const [type,x,y] of [['cherry',.8,.92],['zelkova',.42,.94],['willow',2.2,.004]]){
@@ -832,7 +834,7 @@ test('planted trees carry sun flecks through growth, wind, storage, a flip and a
   for(const t of T.active(s)){
    const before=JSON.stringify(s),casts=cast(t,0),a=casts[0],b=cast(t,1.25)[0];
    assert.equal(t.growthAge,age);
-   const base=age===3600&&t.id==='zelkova-1'?3:2;
+   const base=3; // contact, cast and a near-field trunk for all growth stages
    assert.equal(casts.length,base+2,'only two partial highlights in a breeze');
    const [left,right]=casts.slice(1,3),later=cast(t,1.25);
    assert.equal(left.tile,right.tile);
@@ -851,9 +853,9 @@ test('planted trees carry sun flecks through growth, wind, storage, a flip and a
    assert.ok(Math.max(...differences)>.01&&Math.min(...differences)<-.01,
     "each opening takes a turn as the brighter one over a wind cycle");
    sc.camera.overview=true;
-   assert.equal(cast(t,0).length,base);
+   assert.equal(cast(t,0).length,2,'no extra trunk or gaps in overview');
    sc.camera.overview=false;sc.camera.z=.5;
-   assert.equal(cast(t,0).length,base);
+   assert.equal(cast(t,0).length,2,'distant contact and cast only');
    sc.camera.z=1;
    s.weather.wind=0;
    assert.equal(cast(t,0).length,base);
@@ -882,4 +884,65 @@ test('planted trees carry sun flecks through growth, wind, storage, a flip and a
  assert.equal(moved.matrix[0],-old.matrix[0]);
  assert.ok(Math.abs(moved.matrix[4]-old.matrix[4]-.04*w)<.01);
  F.valid(s);
+});
+
+test('summer cherry touches the soil at both outer roots and keeps a round cast across the morning and afternoon',async()=>{
+ const {loadImage}=require('@napi-rs/canvas');
+ const atlas=await loadImage(web+'assets/forest/seasons/cherry-seasons-aligned.webp');
+ const sc={camera:{z:1},assets:{cherrySeasons:atlas}};
+ const s=F.create(0,18),shape=F.Trees.visual({id:'cherry-3'}),w=900,h=540;
+ s.started=true;Object.assign(s.weather,{kind:'sun',wind:0,transition:0});
+ for(const facing of [-1,1]){
+  const foot=L.treeFoot('cherry',500,420,w,h,shape.anchor,facing);
+  const c=E.canvas(1100,720).getContext('2d');
+  const alpha=(x,y)=>c.getImageData(Math.round(x),Math.round(y),1,1).data[3];
+  s.worldTick=4945;
+  const cal=F.Environment.calendar(s);
+  L.treeContact(c,foot,w,h,1,atlas,facing,cal,shape);
+  // Painted tips in the summer atlas. Test the contact independently of sunlight.
+  for(const [u,v] of [[.339,.970],[.548,.954]]){
+   const x=foot.x+facing*w*(u-.445-shape.sweep*(v-.954));
+   const y=foot.y+h*(v-.954+shape.rise*(u-.445));
+   assert.ok(alpha(x,y+4)>55,'root tip is grounded');
+   assert.ok(alpha(x,y+28)<24,'no dark border beyond the tip');
+  }
+  for(const tick of [4945,5255]){
+   c.clearRect(0,0,1100,720);s.worldTick=tick;
+   const m=L.profile(s,cal,0);
+   L.project(sc,c,m,cal,'cherry',500,420,w,h,shape.anchor,facing,s,m.sun*.49,foot,shape,null,3);
+   // Sample a cross-section normal to the cast, 60% of the way to the
+   // first fork. The stem is 14–15 pixels wide in the 320px summer cell.
+   const ty=(-.282+shape.rise*.010)*h;
+   const dx=facing*(.010+.282*shape.sweep)*w-ty*m.cast*.74,dy=-ty*m.length*1.18;
+   const length=Math.hypot(dx,dy);
+   const sample=i=>alpha(foot.x+.6*dx-i*dy/length,foot.y+.6*dy+i*dx/length);
+   const middle=sample(0);
+   assert.ok(middle>40,'continuous cast');
+   let width=1;
+   for(const dir of [-1,1])for(let i=1;i<50&&sample(dir*i)>middle*.5;i++)width++;
+   assert.ok(width>=32&&width<=52,'cross-section width '+width);
+  }
+ }
+});
+
+test('the entire inner root fan stays shaded between the painted roots, with a soft outer edge',async()=>{
+ const {loadImage}=require('@napi-rs/canvas');
+ const growth=await loadImage(web+'assets/forest/seasons/tree-growth-readable.webp');
+ const c=E.canvas(600,160).getContext('2d'),w=900,h=560;
+ for(const [type,span] of [['zelkova',.100],['cherry',.082],['willow',.073]]){
+  const mature=await loadImage(web+'assets/forest/seasons/'+type+'-seasons-aligned.webp');
+  for(const stage of [0,1,2])for(const id of F.Environment.SEASONS)for(const facing of [-1,1]){
+   const cal={id,blend:1},t={id:type+'-1',growthAge:[0,1600,3800][stage]};
+   const {anchor}=F.Trees.visual(t);
+   const root=L.treeFoot(type,300,80,w,h,anchor,facing,stage,cal);
+   const radius=Math.round(w*(stage===2?span:.062));
+   const x=Math.round(root.x),y=Math.round(root.y);
+   c.clearRect(0,0,600,160);
+   L.treeContact(c,root,w,h,1,stage===2?mature:growth,facing,cal);
+   const band=c.getImageData(x-radius,y,radius*2+1,6).data;
+   const label=type+'/'+stage+'/'+id+'/'+facing;
+   for(let i=3;i<band.length;i+=4)assert.ok(band[i]>=70,label+' gap at '+i+' alpha '+band[i]);
+   for(const offset of [-.2,.2])assert.ok(c.getImageData(x+offset*w,y,1,1).data[3]<12,label+' beyond tips');
+  }
+ }
 });
