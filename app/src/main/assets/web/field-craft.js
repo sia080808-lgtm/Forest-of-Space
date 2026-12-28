@@ -19,9 +19,10 @@
   ['broad-leaf','넓은 잎',2,.10,['forest'],whole(NATURAL+'leaf.webp',301,208)],
   ['small-moss','작은 이끼',2,.085,['forest'],whole(NATURAL+'small-moss.webp',361,178)],
   ['leaf-handful','낙엽 한 줌',2,.11,['forest'],whole(NATURAL+'leaf-handful.webp',395,179)],
-  ['dry-grass','마른 풀 더미',3,.14,['forest'],whole(NATURAL+'dry-grass.webp',421,165)],
+  ['dry-grass','마른 풀 더미',3,.23,['forest','meadow'],{art:'assets/forest/regions/wind-meadow/decor/field-furnishings.webp',atlas:[1774,887],frame:[1049,236,341,163]}],
+  // Keep the legacy sprite and IDs for saved decorations only.
+  ['silvergrass-ear','억새 이삭',3,.13,['meadow'],whole('assets/forest/signs/grass.webp',307,229)],
   ['bamboo-segment','마른 대 더미',2,.39,['lower'],whole(NATURAL+'bamboo-bundle.webp',724,164)],
-  ['silvergrass-ear','억새 이삭',3,.13,['meadow'],whole('assets/forest/signs/grass.webp',307,229)]
  ];
  const MATERIALS=Object.freeze(Object.fromEntries(rows.map(([type,name,price,width,sold,art,interim])=>
   [type,Object.freeze({type,name,price,width,sold,...art,interim:!!interim})])));
@@ -53,7 +54,7 @@
   ['meadow-wall','낮은 돌담 직선',{'round-stone':6},{via:'decor',type:'meadow-decor-wall'},['meadow']],
   ['meadow-sun-rock','볕받이 너럭바위',{slab:2},{via:'decor',type:'meadow-decor-sun-rock'},['meadow']],
   ['meadow-stone-bench','낮은 돌벤치',{'round-stone':2,slab:1},{via:'decor',type:'meadow-decor-stone-bench'},['meadow']],
-  ['meadow-thatch-shelter','억새 지붕 쉼터',{log:1,twig:2,'silvergrass-ear':3},{via:'decor',type:'meadow-decor-thatch-shelter'},['meadow']],
+  ['meadow-thatch-shelter','억새 지붕 쉼터',{log:1,twig:2},{via:'decor',type:'meadow-decor-thatch-shelter'},['meadow']],
   ['meadow-wood-platform','작은 나무 평상',{log:1,twig:2},{via:'decor',type:'meadow-decor-wood-platform'},['meadow']],
   ['meadow-cairn','작은 돌탑',{'round-stone':3},{via:'decor',type:'meadow-decor-cairn'},['meadow']]
  ];
@@ -75,7 +76,7 @@
  const spec=type=>MATERIALS[type]??null;
  const specOf=(s,id)=>MATERIALS[find(s,id)?.type]??null;
  const distance=(a,b)=>Math.hypot(a.x-b.x,1.6*(a.y-b.y));
- const sold=(s,type)=>!!MATERIALS[type]?.sold.some(r=>W.areaOpen(s,r));
+ const sold=(s,type)=>type!=='silvergrass-ear'&&!(type==='small-moss'&&s.firstDay?.trail?.discovery?.stones)&&!!MATERIALS[type]?.sold.some(r=>W.areaOpen(s,r));
  const stock=(s,type)=>items(s).filter(p=>p.type===type).length;
  function pose(p){
   const d=MATERIALS[p?.type];
@@ -128,6 +129,7 @@
  function consume(s,ids){
   const b=state(s),gone=new Set(ids);
   if(ids.some(id=>!onGround(s,id))||gone.size!==ids.length)throw Error('조합할 자연물을 다시 확인해 주세요.');
+  if(s.world.rockMoss)for(const id of gone)delete s.world.rockMoss[id];
   b.items=b.items.filter(p=>!gone.has(p.id));
   forget(s,ids);
  }
@@ -151,8 +153,8 @@
   }
   if(W.areaOpen(s,'meadow')){
    const L=dep('litter');
-   for(const p of L.piles(s))if(p.kind===L.SILVER.kind&&!used.has(p.id)&&L.silverStage(p).stage===0&&p.O>=1)
-    out.push({id:p.id,type:'silvergrass-ear',count:SITE_CREDIT,x:p.x,y:p.y});
+   for(const p of L.piles(s))if(p.kind===L.SILVER.kind&&!used.has(p.id)&&L.silverStage(p).stage===0&&p.O>0)
+    out.push({id:p.id,type:'dry-silvergrass-pile',x:p.x,y:p.y});
   }
   return out;
  }
@@ -233,6 +235,12 @@
    if(list.some(p=>distance(p,spot)>REACH))throw Error('자연물을 조금 더 가까이 모아 주세요.');
   }
   const credit=[],grounds=recipe.tree?[]:sites(s);
+  if(recipe.id==='meadow-thatch-shelter'){
+   const pile=grounds.filter(q=>q.type==='dry-silvergrass-pile'&&distance(q,spot)<=REACH)
+    .sort((a,b)=>distance(a,spot)-distance(b,spot))[0];
+   if(!pile)throw Error('바람들판의 마른 억새 잎더미 곁에 통나무 1개와 잔가지 2개를 모아 주세요.');
+   credit.push(pile.id);
+  }
   for(const [type,count] of Object.entries(recipe.needs)){
    const have=list.filter(p=>p.type===type).length;
    if(have>count)throw Error(recipe.name+'에 쓰지 않는 자연물이 섞였어요.');
@@ -295,7 +303,9 @@
   const b=s.world?.naturals;
   if(b===undefined)return;
   const owned=W.withOwnedAreas(s),ids=new Set();
-  const ok=b&&typeof b==='object'&&Number.isSafeInteger(b.seq)&&b.seq>=0&&Array.isArray(b.items)&&b.items.length<=LIMIT&&
+  const ok=b&&typeof b==='object'&&Number.isSafeInteger(b.seq)&&b.seq>=0&&Array.isArray(b.items)&&
+   // Preserve up to twelve old meadow bundles even if storage was full. New purchases still stop at LIMIT.
+   b.items.length<=LIMIT+Math.min(12,b.items.filter(p=>p?.type==='dry-grass').length)&&
    (b.starter===undefined||b.starter===1||b.starter===2)&&b.items.every(p=>{
     const n=typeof p?.id==='string'&&/^nat-[1-9]\d*$/.test(p.id)?+p.id.slice(4):0;
     if(!n||n>b.seq||ids.has(p.id)||!MATERIALS[p.type]||p.stored!==undefined&&p.stored!==true||p.flip!==undefined&&p.flip!==true||

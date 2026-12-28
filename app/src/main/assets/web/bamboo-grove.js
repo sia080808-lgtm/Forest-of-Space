@@ -515,7 +515,7 @@ function ageOne(s,st){
 function sprout(s,st,cal,now,getFootprints){
  const sh=s.world.bambooShoots;
  if(!sh||shootSeason(cal)||sh.list.every(q=>q.dormant))return;
- const best=sh.list.filter(q=>!q.dormant&&q.U>1e-6).sort((a,b)=>b.U-a.U)[0];
+ const best=sh.list.filter(q=>!q.dormant&&q.U>1e-6).sort((a,b)=>Number(!!b.transplanted)-Number(!!a.transplanted)||b.U-a.U)[0];
  const matureSlot=st.young.length>=CYCLE.YOUNG_MAX?st.young.findIndex(q=>!q.dormant):-1;
  if(best&&st.young.length>=CYCLE.YOUNG_MAX&&matureSlot<0)best.dormant=true;
  if(best&&!best.dormant){
@@ -752,7 +752,7 @@ function windCover(s,p){
 const inside=p=>World.inside(null,p,World.BAMBOO_BAND);
 const clearing=()=>CLEARING;
 
-return {Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
+return {cycleOf,YOUNG_ROOT_OFFSET,Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
  liveShoots,spawnShoots,shoot,forageShoot,shootGrowth,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
  CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,dryCulms,fallDryCulm,
  stems,cycleClock,ROT_SECONDS:CYCLE.ROT,replant,REGROW_DELAY,REGROW_GAP,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX,

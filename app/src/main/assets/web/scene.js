@@ -28,11 +28,6 @@ const WIND_MEADOW_WASHES=[
  [.79,4.80,1.28,.45,'210,186,117',.24],
 
 ];
-const DUCKWEED_BEDS=[
- [[1.62,.69,0,13],[1.66,.70,1,11],[1.69,.68,2,16],[1.68,.73,3,12],[1.72,.72,4,10]],
- [[2.88,.45,5,15],[2.90,.48,0,10],[2.86,.49,1,13],[2.92,.52,2,11],[2.86,.53,4,14]],
- [[2.56,.91,3,12],[2.61,.92,2,10],[2.61,.87,4,14],[2.67,.88,5,11],[2.64,.89,0,16]]
-];
 // Match each rear sprite's visible silhouette to its front-facing seated rig.
 const SHELF_REAR_SCALE={ridley:.98,bonbon:.66,neolbi:.885,bosong:.91,jureong:.875,duri:.95,superbum:.95,maria:.90,dico:.90};
 const SHELF_REAR_SNOW={ridley:[94,32],bonbon:[73,34],neolbi:[66,48],bosong:[85,34],jureong:[95,39],superbum:[37,58],maria:[80,40],dico:[94,40]};
@@ -2049,7 +2044,9 @@ class ForestScene {
   }
   this.rememberSprite(c,'patch',p.id,im,[-size/2,-size*.75,size,size],[(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh]);
   if(type==='litter'&&this.litterShadow){c.save();c.drawImage(this.litterShadowSoft||this.litterShadow,-size/2,-size*.75+size*.009,size,size);c.restore();}
-  {/* 1.1.6: the damp look (brightness/saturate by wetness) is baked into the object's tile once per wetness step instead of a filter pass every frame */const src=type==='litter'&&this.litterPicked&&s.individuals.some(q=>q.target===p.id&&q.motion?.kind==='litter')?this.litterPicked:im,T=c.getTransform(),t=this.wetTile(src,ix,wet,size*Math.max(Math.hypot(T.a,T.b),Math.hypot(T.c,T.d)));if(t)c.drawImage(t,0,0,t.width,t.height,-size/2,-size*.75,size,size);else c.drawImage(src,(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh,-size/2,-size*.75,size,size);}c.restore();
+  {/* 1.1.6: the damp look (brightness/saturate by wetness) is baked into the object's tile once per wetness step instead of a filter pass every frame */const src=type==='litter'&&this.litterPicked&&s.individuals.some(q=>q.target===p.id&&q.motion?.kind==='litter')?this.litterPicked:im,T=c.getTransform(),t=this.wetTile(src,ix,wet,size*Math.max(Math.hypot(T.a,T.b),Math.hypot(T.c,T.d)));if(t)c.drawImage(t,0,0,t.width,t.height,-size/2,-size*.75,size,size);else c.drawImage(src,(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh,-size/2,-size*.75,size,size);}
+  if(s.world.rockMoss?.[p.id]>=1)globalThis.paintRockMoss(c,type,Forest.RockMoss.count(s,p.id),[-size/2,-size*.75,size,size]);
+  c.restore();
   if((p.snowWater||0)>.01){this.snowTiles??={};if(!this.snowTiles[p.id]){const tile=ForestEffects.canvas(sw,sh);tile.getContext('2d').drawImage(im,(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh,0,0,sw,sh);this.snowTiles[p.id]=tile;}
    c.save();if(p.flip){c.translate(2*x,0);c.scale(-1,1);}
    ForestEffects.snow(c,this.snowTiles[p.id],p.snowWater/(12*p.exposure),x-size/2,y-size*.75,size,size);c.restore();}
@@ -3034,6 +3031,8 @@ class ForestScene {
  // The spring as it looks in the world: the stone basin cut from the garden art, then the water surface. Also used by
  // the first-meeting card so its spring is the same object (0.6.29).
  springAt(c,s,x,y,g,phase){c.save();c.translate(x,y);c.scale(s.spring?.flip?-g:g,g);c.translate(-x,-y);/* 1.2.13: the stone basin is its own cut sprite (tools/cut-spring-art.py), so no paper blob shows round it; the old rounded clip of the garden picture stays as the fallback */const cut=this.sa('springArt'),im=cut?null:this.sa('basin');if(cut)c.drawImage(cut,x-72,y-47.22,147.65625,101.25);if(im){c.save();c.translate(x,y);c.beginPath();c.moveTo(-69,6);c.bezierCurveTo(-73,-21,-47,-43,-18,-43);c.bezierCurveTo(6,-51,45,-31,62,-5);c.bezierCurveTo(78,30,37,42,-6,40);c.bezierCurveTo(-46,39,-75,25,-69,6);c.closePath();c.clip();c.drawImage(im,0,980,420,270,-72,-47.22,147.65625,101.25);c.restore();}
+  const id=Forest.Objects.objectId(s.spring);
+  if(s.world.rockMoss?.[id]>=1)globalThis.paintRockMoss(c,'spring',Forest.RockMoss.count(s,id),[x-72,y-47.22,147.65625,101.25]);
   const light=globalThis.ForestSeasonalLight;
   ForestSurfaces.spring(c,light?.surfaceState(this,s)??s,x+4,y+5,phase);
   light?.reflection(this,c,s,x+4,y+5);
@@ -6065,7 +6064,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   if(this.silvergrassPaint?.key!==layoutStamp){
    const blocks=Forest.meadowObstructions(s,pools,arch,Object.fromEntries(benchPreview),restore).filter(q=>q.id!==fortressDraft?.id);
    if(fortressDraft)blocks.push(Forest.Ruins.footprint(fortressDraft));
-   const roots=G.renderedTufts(this.silvergrassLayout.roots,cal,pools,blocks,owned,end,grassDraft);
+   const roots=G.renderedTufts(this.silvergrassLayout.roots,cal,pools,blocks,owned,end,grassDraft,s.world.wildPlants?.grass);
    const rendered=G.partForTrail(s,roots,blocks,arch,preview,restore);
    const cover=rendered.flatMap(p=>{
     const width=p.width*p.style.width*p.style.opacity*p.style.height;
@@ -7863,9 +7862,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(length>.01)wakes.push({x:q.x,y:q.y,dx:q.dx/length,dy:q.dy/length});
   }
   c.save();c.globalAlpha*=season*.84;
-  for(const bed of DUCKWEED_BEDS)for(const [x,y,tile,size] of bed){
+  for(const {x,y,tile,size,phase} of Forest.WildPlants.duckweed(s)){
    if(!overlapsView(view,x-.075,y-.046,x+.075,y+.046))continue;
-   const a=time*.32+tile+bed[0][0]*3,dx=.007*Math.sin(a)+.003*wind*Math.cos(a*1.27),dy=.004*Math.sin(a*1.13);
+   const a=time*.32+tile+(phase??x)*3,dx=.007*Math.sin(a)+.003*wind*Math.cos(a*1.27),dy=.004*Math.sin(a*1.13);
    const baseX=x+dx,baseY=y+dy;
    const depth=W.waterD(baseX,baseY);
    if(depth>=.98)continue;

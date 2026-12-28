@@ -15,7 +15,8 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
  const available=r=>!r.regions||r.regions.some(id=>F.World.areaOpen(read(),id));
  const activeRecipes=type=>Object.values(C.RECIPES).filter(r=>r.needs[type]&&available(r));
  const title=type=>C.spec(type).name;
- const sale=type=>F.Recruitment.starterGift(read(),'moss')&&type==='small-moss'&&!read().world.naturals?.starter;
+ const M=F.RockMoss;
+ const sale=type=>!M.intro(read())&&F.Recruitment.starterGift(read(),'moss')&&type==='small-moss'&&!read().world.naturals?.starter;
  function image(spec){
   if(!images.has(spec.art)){const im=new Image();im.src=spec.art;images.set(spec.art,im);}
   return images.get(spec.art);
@@ -61,6 +62,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   c.restore();
   if(draft)c.globalAlpha*=.84;
   c.drawImage(art,...d.frame,...rect);
+  if(p.id&&s.world.rockMoss?.[p.id]>=1)root.paintRockMoss(c,p.type,M.count(s,p.id),rect);
   if(!draft)scene.rememberSprite(c,'natural',p.id,art,rect,d.frame);
   if(scene.groundSnowLayer?.settled&&!wet)c.drawImage(frost(d,art),...rect);
   if(wet){
@@ -79,7 +81,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
    out.push({at:p.y,paintMeadow:()=>drawItem(c,w,h,s,p,preview)});
   };
   if(items)for(const p of items)if(!p.stored&&p.id!==draft?.id&&F.World.areaContains(s,p))add(p,false);
-  if(draft)for(const p of page.gift?mossCluster(draft):[draft])add(p,true);
+  if(draft)for(const p of page.gift||page.source?mossCluster(draft).slice(0,page.amount):[draft])add(p,true);
  }
  function waterOK(s,c){
   return c.recipe!=='stream-crossing'||c.ids.length===5&&c.ids.every(id=>{
@@ -164,7 +166,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   for(const o of [...candidates.filter(q=>!q.treeId),...trees.values()]){
    if(!inReach(s,o))continue;
    if(!waterOK(s,o)||locked(recipe(o.recipe)))continue;
-   if(o.recipe==='crevice'&&s.firstDay?.trail?.discovery&&!s.firstDay.starter.complete)continue;
+   if(o.recipe==='crevice'&&s.firstDay?.trail?.discovery&&!M.intro(s)&&!s.firstDay.starter.complete)continue;
    if(o.recipe==='stream-crossing'&&s.firstDay?.trail?.discovery&&!F.World.southScrollOpen(s)&&!bridgeReady)continue;
    eligible.push(o);
   }
@@ -256,18 +258,36 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
  }
  // The free clump lives only in the preview until all five can be placed together.
  function mossCluster(p){
-  return [[0,0],[-.06,-.017],[.056,-.023],[-.033,.022],[.04,.015]].map(([dx,dy],i)=>({
+  const cluster=[[0,0],[-.06,-.017],[.056,-.023],[-.033,.022],[.04,.015]].map(([dx,dy],i)=>({
    x:p.x+(p.flip?-dx:dx),y:p.y+dy,type:p.type,flip:i%2?!p.flip:p.flip
   }));
+  if(page?.source){
+   // Fill the empty parts of the same bed when moving the tufts in several trips.
+   const planted=C.placed(read()).filter(z=>z.type==='small-moss');
+   const occupied=q=>planted.some(z=>C.distance(q,z)<.025);
+   cluster.sort((a,b)=>Number(occupied(a))-Number(occupied(b)));
+  }
+  return cluster;
+ }
+ function fromStone(id){
+  const s=read(),q=M.source(s,id);
+  if(!q?.count||!M.canPick(s)||!begin())return;
+  const nook=F.Objects.patch(s,'crevice');
+  const first=M.intro(s)&&nook&&!F.Objects.patch(s,'moss')&&s.recruitment.settled.length<2;
+  const near=first?guide('moss')||{x:nook.x+(nook.x<.5?.24:-.24),y:nook.y}:{x:q.x,y:q.y+.08};
+  open('small-moss',null,near);
+  page.source=id;page.amount=q.count;page.firstMoss=!!first;
+  if(first)page.guide={x:nook.x,y:nook.y,radius:F.Recruitment.ELLISII_RADIUS};
+  render();
  }
  function open(type,id,near){
   if(!C.spec(type)||id&&!item(id))return;
   const p=id?item(id):null,isGift=!p&&sale(type);
   const last=C.placed(read()).filter(x=>x.type===type&&x.id!==id).at(-1);
-  const firstRock=type==='boulder'&&read().firstDay?.trail?.discovery&&!F.Objects.patch(read(),'crevice')&&read().firstDay.starter.complete;
+  const firstRock=type==='boulder'&&read().firstDay?.trail?.discovery&&!F.Objects.patch(read(),'crevice')&&(M.intro(read())||read().firstDay.starter.complete);
   let target=near,g=null;
   if(isGift&&!last)target=target||{x:.64,y:.52};
-  if(firstRock&&!last)target=target||guide('crevice');
+  if(firstRock&&!last)target=target||(M.intro(read())?{x:.35,y:.49}:guide('crevice'));
   if(firstRock){
    const moss=F.Objects.patch(read(),'moss');
    if(moss)g={x:moss.x,y:moss.y,radius:.2};
@@ -295,24 +315,35 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
  }
  function place(){
   const {point:p,gift,firstRock}=page,s=read(),d=C.spec(p.type);
-  const origin=item(p.id),buy=!origin,move=origin&&!origin.stored;
-  const blocked=gift?mossCluster(p).map(q=>issue(p.type,q)).find(Boolean):issue(p.type,p)||(buy?F.Sunlight.status(s,d.price):'');
+  const origin=item(p.id),buy=!origin&&!page.source,move=origin&&!origin.stored;
+  const price=M.price(s,p.type);
+  if(page.source){
+   const q=M.source(s,page.source),points=mossCluster(p).slice(0,page.amount);
+   const blocked=!q||q.count<page.amount?'이끼가 더 자라야 해요.':C.items(s).length+page.amount>C.LIMIT?'자연물 보유 한도를 확인해 주세요.':
+    points.map(z=>issue(p.type,z)).find(Boolean);
+   const buttons=Array.from({length:q?.count||0},(_,i)=>action('amount',i+1+'포기',String(i+1),i+1===page.amount?'primary':'secondary')).join('');
+   show(head('이끼 옮겨 심기','바위에 남을 이끼 '+Math.max(0,(q?.count||0)-page.amount)+'포기',thumb(p.type))+
+    note(blocked||(page.firstMoss?'바위틈 곁의 점선 안에 다섯 포기를 모아 보세요.':'옮길 포기 수와 심을 곳을 골라 주세요.'))+
+    '<div class="fc-amount">'+buttons+'</div>'+actions(action('place',page.amount+'포기 옮겨 심기','','primary',!!blocked)));
+   return;
+  }
+  const blocked=gift?mossCluster(p).map(q=>issue(p.type,q)).find(Boolean):issue(p.type,p)||(buy&&price?F.Sunlight.status(s,price):'');
   let hint='땅을 누르거나 끌어서 놓을 곳을 정해 주세요.';
   if(gift&&!move)hint='이끼 다섯 포기를 한 번에 놓아요. 모아서 이끼 자리를 만들 수도 있어요.';
-  if(firstRock&&!move)hint='이끼 곁에 큰 바위 두 개를 모아 바위틈을 만들어 보세요.';
+  if(firstRock&&!move)hint=M.intro(s)?'큰 바위 두 개를 나란히 놓아 바위틈을 만들어 보세요.':'이끼 곁에 큰 바위 두 개를 모아 바위틈을 만들어 보세요.';
   if(p.type==='slab'&&F.World.areaOpen(s,'creek')){
    const n=C.placed(s).filter(q=>q.id!==p.id&&q.type==='slab'&&F.World.inStream(s,q)).length;
    hint='판돌 '+n+' / 5장 · 시냇물 위에 한 장씩 놓아 주세요.';
   }
   const recipes=activeRecipes(p.type);
   const unchanged=move&&origin.x===p.x&&origin.y===p.y&&!!origin.flip===!!p.flip;
-  const caption=gift?'다섯 포기 · 첫 선물':move?'자리 옮기기':buy?'햇볕 '+d.price:'보관함에서 꺼내기';
+  const caption=gift?'다섯 포기 · 첫 선물':move?'자리 옮기기':buy?price?'햇볕 '+price:'첫 바위틈 · 무료':'보관함에서 꺼내기';
   show(head(d.name,caption,thumb(p.type))+note(blocked?escape(blocked):hint)+
    (recipes.length?'<details class="fc-needs"><summary>만들 수 있는 것 · '+recipes.length+'종</summary>'+recipes.map(r=>'<p><b>'+escape(r.name)+'</b> · '+ingredients(r)+'</p>').join('')+'</details>':'')+
-   actions(action('flip','뒤집기')+action('place',gift?'다섯 포기 놓기':buy?'사서 놓기':move?'옮기기':'다시 놓기','','primary',!!blocked||unchanged)));
+   actions(action('flip','뒤집기')+action('place',gift?'다섯 포기 놓기':buy?price?'사서 놓기':'무료로 놓기':move?'옮기기':'다시 놓기','','primary',!!blocked||unchanged)));
  }
  function ingredients(r){
-  return (r.tree?'다 자란 나무 1 · ':'')+Object.entries(r.needs).map(([t,n])=>escape(title(t))+' '+n).join(' · ');
+  return (r.id==='meadow-thatch-shelter'?'마른 억새 잎더미 곁 · ':r.tree?'다 자란 나무 1 · ':'')+Object.entries(r.needs).map(([t,n])=>escape(title(t))+' '+n).join(' · ');
  }
  // Use the engine's final geometry, including the centre of the group and local traces.
  function inReach(s,o){
@@ -326,7 +357,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   const s=read(),r=recipe(o.recipe);
   if(!waterOK(s,o))return {reason:'시냇물 위에 판돌 다섯 장을 놓아 주세요.'};
   if(locked(r))return {reason:'숲의 목표를 달성하면 만들 수 있어요.'};
-  if(r.id==='crevice'&&s.firstDay?.trail?.discovery&&!s.firstDay.starter.complete)return {reason:'디코가 숲에 머물면 만들 수 있어요.'};
+  if(r.id==='crevice'&&s.firstDay?.trail?.discovery&&!M.intro(s)&&!s.firstDay.starter.complete)return {reason:'디코가 숲에 머물면 만들 수 있어요.'};
   return o.treeId?F.craftPreview(s,o.recipe,o.ids,o.spot,o.treeId):F.craftPreview(s,o.recipe,o.ids);
  }
  function synergies(id){
@@ -348,8 +379,10 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   const rows=options.map((o,i)=>{const r=recipe(o.recipe);return action('confirm',art(r)+'<span>'+escape(r.name+(o.treeId?' · '+o.treeName+' 자리':''))+'</span> 〉',String(i),'fc-option');}).join('');
   const recipes=activeRecipes(p.type);
   const details=recipes.map(r=>'<p>'+escape(r.name)+' · '+ingredients(r)+'</p>').join('');
-  const canRepeat=(!F.Sunlight.status(s,d.price)&&C.items(s).length<C.LIMIT);
-  show(head(d.name,'숲에 놓인 자연물',thumb(p.type))+synergies(p.id).map(note).join('')+
+  const price=M.price(s,p.type),q=M.source(s,p.id);
+  const canRepeat=C.sold(s,p.type)&&(!price||!F.Sunlight.status(s,price))&&C.items(s).length<C.LIMIT;
+  show(head(d.name,q?'이끼 '+q.count+' / '+q.max+'포기':'숲에 놓인 자연물',thumb(p.type))+
+   (q?.count&&M.canPick(s)?actions(action('pick','이끼 옮겨 심기',q.id,'primary')):'')+synergies(p.id).map(note).join('')+
    (rows?'<div class="fc-options">'+rows+'</div>':'')+
    (details?'<details class="fc-needs" '+(!rows&&recipes.length<=3?'open':'')+'><summary>조합에 필요한 재료</summary>'+details+'</details>':'')+
    actions(action('move','옮기기')+action('store','보관하기')+(canRepeat?action('more','더 놓기','','primary'):'')));
@@ -363,10 +396,11 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   const counts={};
   for(const id of chosen.ids){const p=item(id);if(p)counts[p.type]=(counts[p.type]||0)+1;}
   const traces=Object.entries(r.needs).filter(([t,n])=>n>(counts[t]||0)).map(([t,n])=>
-   (t==='bamboo-segment'?'쓰러진 대나무':'마른 억새 잎더미')+' 곁이라 '+title(t)+' '+(n-(counts[t]||0))+'개를 대신해요.');
+   '쓰러진 대나무 곁이라 '+title(t)+' '+(n-(counts[t]||0))+'개를 대신해요.');
+  if(r.id==='meadow-thatch-shelter')traces.push('근처의 마른 억새로 지붕을 덮어요.');
   show(head(r.name,tree?tree+' 자리':'완성 미리보기',art(r))+
    '<div class="fc-recipe">'+Object.entries(counts).map(([t,n])=>'<div>'+thumb(t)+'<span>'+escape(title(t))+' × '+n+'</span></div>').join('')+'</div>'+
-   (lit.ok&&traces.length?note(escape(traces.join(' '))+' 이 흔적은 한 번만 쓸 수 있어요.'):'')+
+   (lit.ok&&traces.length?note(escape(traces.join(' '))+' 한 곳에서 한 번만 쓸 수 있어요.'):'')+
    note(lit.ok?(tree?escape(tree)+'와 그늘이 사라지고 이 자리에 '+escape(r.name)+'만 남아요. ':'')+'완성한 뒤에는 되돌릴 수 없어요.':escape(lit.reason))+
    actions(action('pass','그대로 두기')+action('make',escape(r.name)+' 만들기','','primary',!lit.ok)));
  }
@@ -376,6 +410,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   if(page.kind==='place')place();else if(page.kind==='detail')info();else {confirmation();showResult();}
  }
  function handle(key,id){
+  if(key==='pick')return fromStone(id);
   if(key==='restore'){
    const p=item(id);
    if(p?.stored&&begin())open(p.type,id);
@@ -387,11 +422,14 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   if(key==='close'){clear();finish();return;}
   if(page.kind==='place'){
    const p=page.point;
+   if(key==='amount'&&page.source){page.amount=Number(id);render();return;}
    if(key==='flip'){p.flip=!p.flip;render();return;}
    if(key==='place'){
     let saved;
     if(commit(s=>{
-     if(page.gift){
+     if(page.source){
+      saved=M.transplant(s,page.source,mossCluster(p).slice(0,page.amount))[0].id;
+     }else if(page.gift){
       if(!F.claimStarterMoss(s,mossCluster(p)))throw Error('첫 선물을 이미 놓았어요.');
       const gifts=C.items(s).filter(q=>q.gift);
       if(gifts.length!==C.STARTER_MOSS)throw Error('이끼 다섯 포기를 함께 놓을 수 없어요.');
@@ -432,7 +470,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
    }
   }
  }
- return {layers,hints,pin,refreshMarks,open,startBridge,handle,back,render,clear,synergies,sale,
+ return {fromStone,layers,hints,pin,refreshMarks,open,startBridge,handle,back,render,clear,synergies,sale,
   get active(){return !!page;},
   drop(cancel){if(page?.kind==='place'){if(cancel&&grabStart)Object.assign(page.point,{x:grabStart.x,y:grabStart.y});render();}},
   tap(point,grabbed){
@@ -442,7 +480,15 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
    }
    return false;
   },
-  update(){refreshMarks();if(page?.kind==='place'&&!scene.drag&&lastLight!==F.Sunlight.balance(read()))render();}
+  update(){
+   refreshMarks();
+   if(!page||scene.drag)return;
+   const id=page.source||page.id;
+   const growth=id?M.count(read(),id):0;
+   if(page.kind==='place'&&lastLight!==F.Sunlight.balance(read())||page.growth!==growth&&['detail','place'].includes(page.kind)){
+    page.growth=growth;render();
+   }
+  }
  };
 }
 root.ForestFieldUI={mount};

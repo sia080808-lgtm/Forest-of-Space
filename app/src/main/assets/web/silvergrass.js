@@ -185,6 +185,8 @@ function bankTufts(pools,blocks,owned,end,year){
  return tufts;
 }
 function withReplanted(base,s,cal){
+ const moved=s.world.wildPlants?.grass;
+ if(moved)base=base.filter(p=>!moved[p.seed]);
  const records=s.world.silvergrassReplanted;
  return records?base.map(p=>{
   const q=records[p.seed];
@@ -197,12 +199,13 @@ const REGROW_DELAY=1200,REGROW_GAP=300;
 const waitingCount=s=>Object.values(s.world?.silvergrassReplanted??{}).filter(q=>q.due>s.worldTick).length;
 function archDepth(p,arch){return arch&&p.y-arch.y>=-.09&&p.y-arch.y<=.16;}
 const archGap=(p,arch)=>archDepth(p,arch)&&Math.abs(p.x-arch.x)<.071;
-function renderedTufts(roots,cal,pools,blocks,owned,end,draft){
+function renderedTufts(roots,cal,pools,blocks,owned,end,draft,moved){
  const background=roots.filter(p=>!pools.some(q=>nearBank(p,q))&&!owned.some(q=>rootDistance(p,q)<.12));
  const planted=owned.map((p,i)=>({...p,planted:true,seed:520+(Number(p.id?.split('-').at(-1))||i),
   width:.31,opacity:p===draft?.72:1,low:false,growthStart:p.growthStart??growthClock(cal)}));
  const rendered=[];
  for(const plant of [...background,...bankTufts(pools,blocks,owned,end,cal.year),...planted]){
+  if(!plant.planted&&moved?.[plant.seed])continue;
   const position=plant.planted?null:contact(plant,blocks);
   if(position==='behind')continue;
   const style=appearance(plant,cal),front=position==='front';
@@ -290,7 +293,7 @@ function windBed(s){
  const end=World.SOUTH_SCROLL_END,pools=Puddles.active(s),arch=World.meadowRuin(s);
  const roots=withReplanted(layout(meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal),cells=new Map(),mature=[],newHeads=[];
  const blocks=obstructions(s,pools,arch);
- const render=partForTrail(s,renderedTufts(roots,cal,pools,blocks,active(s),end),blocks,arch);
+ const render=partForTrail(s,renderedTufts(roots,cal,pools,blocks,active(s),end,undefined,s.world.wildPlants?.grass),blocks,arch);
  for(const p of render){
   if(p.y<World.SOUTH_STREAM.end||archGap(p,arch))continue;
   if(p.style.stage===3&&p.style.opacity>.55)mature.push({x:p.x,y:p.y});
@@ -412,7 +415,7 @@ function validate(s){
  const list=s.world.silvergrassPlants;
  if(list!==undefined&&(!Array.isArray(list)||list.length>LIMIT||list.some((p,i)=>!p||p.id!=='silvergrass-'+(i+1)||
   !Number.isFinite(p.x)||!Number.isFinite(p.y)||!dryGround(p,World.SOUTH_SCROLL_END,.12)||
-  !Number.isSafeInteger(p.growthStart)||p.growthStart<0)))
+  !Number.isSafeInteger(p.growthStart)||p.growthStart< -GROWTH)))
   throw Error('억새 배치 기록을 확인해 주세요.');
  const winds=s.world.silvergrassWind;
  if(winds!==undefined&&(!winds||typeof winds!=='object'||Array.isArray(winds)||Object.entries(winds).length>ROTATION+1||

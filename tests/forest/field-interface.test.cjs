@@ -22,7 +22,7 @@ const withPin=fn=>{
  try{fn();}finally{if(old)global.document=old;else delete global.document;}
 };
 test('first moss is a single field gesture, cancelling does not grant materials, keeping and reopening costs nothing',()=>withPin(()=>{
- const s=F.firstGarden(1,{discovery:true});s.worldTick=20;
+ const s=F.firstGarden(1,{discovery:true,rockStart:false});s.worldTick=20;
  const {ui,read,html}=session(s);
  ui.open('small-moss');ui.handle('close');a.equal(F.FieldCraft.items(read()).length,0);
  ui.open('small-moss');ui.handle('place');a.match(html(),/그대로 두기/);
@@ -90,4 +90,33 @@ test('tree conversion explicitly names the tree, preserves it until confirmed an
  ui.handle('confirm','0');a.match(html(),/그늘이 사라지고/);a.ok(F.Trees.active(read()).some(t=>t.id===tree.id));
  ui.handle('make');a.equal(F.Trees.active(read()).some(t=>t.id===tree.id),false);
  a.equal(F.FieldCraft.items(read()).length,0);F.valid(F.migrate(F.clone(read())));
+}));
+test('new garden: two free boulders, first rain, cancel and transplant, confirm and welcome Ellisii',()=>withPin(()=>{
+ const start=F.firstGarden(0,{discovery:true});start.started=true;
+ const {ui,read,html}=session(start),M=F.RockMoss,C=F.FieldCraft;
+ a.equal(F.claimStarterMoss(start),false);
+ ui.open('boulder');ui.handle('place');ui.handle('more');ui.handle('place');
+ a.match(html(),/바위틈 만들기/);ui.handle('make');
+ a.equal(read().sunlight.balance,0);a.ok(F.Objects.patch(read(),'crevice'));
+ for(let i=0;i<520&&!read().firstDay.starter.complete;i++){
+  F.step(read());a.notEqual(read().weather.kind,'rain');
+  if(read().recruitment.visitor?.ready){
+   a.equal(read().recruitment.visitor.species,'dico');F.settleVisit(read());
+  }
+ }
+ a.ok(read().firstDay.starter.complete);
+ for(let i=0;i<35;i++)F.step(read());
+ a.equal(M.count(read(),'crevice'),5);a.equal(read().weather.kind,'rain');
+ ui.fromStone('crevice');ui.handle('amount','1');ui.handle('close');
+ a.equal(M.count(read(),'crevice'),5);a.equal(C.stock(read(),'small-moss'),0);
+ ui.fromStone('crevice');ui.handle('place');a.match(html(),/이끼 자리 만들기/);
+ a.equal(M.count(read(),'crevice'),0);ui.handle('make');
+ a.ok(F.Objects.patch(read(),'moss'));
+ for(let i=0;i<550&&read().recruitment.settled.length<2;i++){
+  F.step(read());
+  if(read().recruitment.visitor?.ready){
+   a.equal(read().recruitment.visitor.species,'bonbon');F.settleVisit(read());
+  }
+ }
+ a.equal(read().recruitment.settled.length,2);F.valid(F.migrate(F.clone(read())));
 }));
