@@ -24,7 +24,7 @@ function sample(s,p){
 // Coordinates in a 48-unit adult rig. Use each silhouette's outer edge,
 // leaving the eyes, leaf guests, interactive objects and dialogue free.
 const edge={ridley:[20,-25],bonbon:[21,-19],bosong:[14,-22],jureong:[28,-26],
- duri:[28,-30],neolbi:[32,-36],superbum:[44,-48],maria:[21,-28],dico:[16.5,-19],madi:[40,-35]};
+ duri:[28,-30],neolbi:[32,-36],superbum:[44,-48],maria:[21,-28],dico:[16.5,-19],madi:[18,-22]};
 const tau=Math.PI*2;
 function oval(c,x,y,w,h,angle,ink){
  c.fillStyle=ink;c.beginPath();c.ellipse(x,y,w,h,angle,0,tau);c.fill();
