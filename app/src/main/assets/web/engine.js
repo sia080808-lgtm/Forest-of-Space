@@ -2950,6 +2950,7 @@ function discardStored(s,id){
  list.splice(list.findIndex(q=>q.id===id),1);
  s.ledger.outflow+=Math.max(0,before-totalWater(s));
  const w=s.world;
+ if(World.Reeds.art(id))((w.wildPlants??={version:1}).cleared??={})[id]=true;
  if(w.rockMoss)delete w.rockMoss[id];
  if(w.creekFlips)delete w.creekFlips[id];
  if(w.wildPlants?.recover)for(const key of ['fern','reed','tree','moss'])delete w.wildPlants.recover[key+'-'+id];
@@ -3099,7 +3100,7 @@ function transaction(s,change,write){
 const WildPlants=(typeof module==='object'?require('./wild-plants.js'):globalThis.ForestWildPlants)({
  Trees,Friendship,
  World,Space,Env,Obj,Silvergrass,SouthFerns,BambooGrove,BambooDecor,CreekNeighbors,FieldCraft,MeadowPuddles,
- layout,previewSilvergrass,previewCreekProp,moveCreekProp,bambooFootprints
+ layout,previewSilvergrass,previewCreekProp,moveCreekProp,bambooFootprints,Rec,event,storeObject,discardStored
 });
 const RockMoss=(typeof module==='object'?require('./rock-moss.js'):globalThis.ForestRockMoss)({Obj,World,Env,Trees,C:FieldCraft,event});
 return {leafSource,makeBroadLeaf,canDiscardStored,discardStored,RockMoss,WildPlants,validateBrookSource,shapeBrook,createSpecimen,favorite,sendAway,rareFriend,SouthFerns,MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,firstBridgeDue,inspectMeadowRuin,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,tickClone,personality,event,dist,FieldCraft,Synergy,naturalShop,buyNatural,moveNatural,claimStarterMoss,craftPreview,craft,craftPass,signUsable,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,restoreSpot,validateRestore,objectDrafts};

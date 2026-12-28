@@ -1408,9 +1408,10 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .wild-info{padding:12px 2px 0;word-break:keep-all}
 .wild-info strong{font:700 17px/1.4 Gowun,sans-serif;color:var(--green)}
 .wild-info p{margin:4px 0 10px;font-size:13px;line-height:1.5;color:var(--muted)}
-.wild-info div{display:flex;gap:6px}
+.wild-info div{display:flex;gap:6px;clear:both}
 .wild-info button{flex:1;padding-inline:3px;min-height:42px;font-size:14px}
 .wild-info button:disabled{opacity:.5}
+.wild-info>button[data-id="cut"]{float:right;width:auto;min-height:44px;margin:-6px 0 3px 8px;padding:0 8px;background:transparent;color:#915243;border:0;font-size:13px}
 @media(max-width:400px){.editor .ed-modes button{font-size:13px;min-width:0}.editor .ed-modes button:nth-child(2){flex:.8}}
 
 /* Connected decorations share a catalog row. The individual pieces retain their inventory. */

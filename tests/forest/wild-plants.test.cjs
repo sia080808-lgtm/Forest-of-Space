@@ -93,3 +93,51 @@ test('southern ferns can move and divide on both dry banks, but not in water or 
  a.equal(root('sf-div-1').growth,1);
  a.equal(P.list(v,'south').find(p=>p.key===q.key).reason,'');
 });
+test('closing the creek hides transplanted ferns and prevents placing new ones there until reopening',()=>{
+ const s=garden(),q=P.list(s,'south')[0],bank={x:2.89,y:2.66};
+ const v=change(s,n=>P.place(n,q.key,bank));
+ A.run(F,v,'area','creek',false);
+ a.ok(!P.list(v,'south').some(p=>p.key===q.key));
+ const other=P.list(v,'south')[0];
+ a.throws(()=>change(v,n=>P.place(n,other.key,bank)));
+ const loaded=F.migrate(F.clone(v));F.valid(loaded);
+ A.run(F,loaded,'area','creek',true);
+ a.equal(F.Space.distance(P.list(loaded,'south').find(p=>p.key===q.key),bank),0);
+});
+test('cutting a single plant persists for each habitat without paying out or affecting the original save',()=>{
+ const s=garden(),items=P.list(s),before=F.clone(s);
+ for(const kind of ['south','fern','reed','flower','waterleaf','lily','duck','grass','tree','bamboo','shoot']){
+  const q=items.find(p=>p.kind===kind);
+  const v=F.migrate(change(s,n=>P.cut(n,q)));F.valid(v);
+  const roots=P.list(v,kind);
+  a.equal(roots.some(p=>p.key===q.key),false,kind);
+  a.equal(roots.length,items.filter(p=>p.kind===kind).length-1,kind);
+  a.equal(v.sunlight.balance,s.sunlight.balance);
+  a.throws(()=>change(v,n=>P.cut(n,q)),/다시 골라/);
+ }
+ a.throws(()=>change(s,n=>P.cut(n,items.find(p=>p.kind==='moss'))),/기본 이끼/);
+ a.throws(()=>F.transaction(s,n=>P.cut(n,items.find(p=>p.kind==='south')),()=>false),/저장/);
+ a.deepEqual(s,before);
+});
+test('cutting divided ferns releases their slots, keeps siblings and never restores a cut mother',()=>{
+ let s=garden();
+ const fern=id=>P.list(s,'south').find(p=>p.id===id);
+ const [mother,second,third]=P.list(s,'south').filter(p=>!p.reason);
+ const split=(q,x)=>{s=change(s,n=>P.place(n,q.key,{x,y:2.91},true));};
+ split(mother,.2);split(second,.75);
+ s=change(s,n=>P.cut(n,fern('sf-div-1')));
+ split(third,1.12);
+ a.equal(fern('sf-div-2').x,.75);a.equal(fern('sf-div-1').x,1.12);
+ a.throws(()=>change(s,n=>P.cut(n,{...third,x:0})),/다시 골라/);
+ s=F.migrate(change(s,n=>P.cut(n,second)));F.valid(s);
+ a.ok(!fern(second.id));a.equal(fern('sf-div-2').x,.75);
+});
+test('removing a planted grass clump leaves the other IDs stable and makes its slot available',()=>{
+ const s=garden(),G=F.Silvergrass,cal=F.Environment.calendar(s);
+ for(const x of [1.27,1.62])G.place(s,{x,y:3.73},cal);
+ const q=P.list(s,'grass').find(p=>p.id==='silvergrass-1');
+ const v=change(s,n=>P.cut(n,q));
+ a.equal(G.plants(v)[0].id,'silvergrass-2');
+ G.place(v,{x:1.27,y:3.73},cal);F.valid(v);
+ a.equal(G.plants(v)[1].id,'silvergrass-1');
+});

@@ -703,7 +703,7 @@ const originalReedSpot=r=>sameReedSpot(r,reedArt(r.id));
 function initShoreReeds(s){
  if(!lakeOpen(s)||s.world.reeds!==undefined&&!Array.isArray(s.world.reeds)||s.world.storedReeds!==undefined&&!Array.isArray(s.world.storedReeds))return;
  const placements=s.world.reeds??=[];
- for(const [id,{x,y}] of Object.entries(SHORE_REEDS))if(![...placements,...storedReeds(s)].some(r=>r?.id===id))placements.push({id,x,y,age:REED_MATURE});
+ for(const [id,{x,y}] of Object.entries(SHORE_REEDS))if(!s.world.wildPlants?.cleared?.[id]&&![...placements,...storedReeds(s)].some(r=>r?.id===id))placements.push({id,x,y,age:REED_MATURE});
 }
 function lakeReedSpot(s,p){
  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||regionAt(s,p)!=='lakeshore')return false;

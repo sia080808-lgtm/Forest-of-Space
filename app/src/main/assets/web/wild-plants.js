@@ -5,7 +5,7 @@
  if(typeof module==='object')module.exports=factory;else root.ForestWildPlants=factory;
 })(globalThis,function({Trees,Friendship,World:W,Space,Env:E,Obj,Silvergrass:G,SouthFerns:S,BambooGrove:B,
  BambooDecor:D,CreekNeighbors:C,MeadowPuddles:P,layout,previewSilvergrass,
- previewCreekProp,moveCreekProp,bambooFootprints}){
+ previewCreekProp,moveCreekProp,bambooFootprints,Rec,event,storeObject,discardStored}){
 const retired=new Set(['silvergrass','silvergrass-ear','reed','bamboo-fern',C.BALSAM,C.MILFOIL,
  'meadow-decor-sparse-grass','meadow-decor-dense-grass','meadow-decor-loose-leaves',
  'meadow-decor-asters','meadow-decor-dry-grass','bamboo-decor-fern','bamboo-decor-bracken','bamboo-decor-young-bamboo','bamboo-decor-wildflowers']);
@@ -47,7 +47,15 @@ function validate(s){
  if(d?.version!==1||!array(d.ferns,24,q=>/^sf-div-([1-9]|1\d|2[0-4])$/.test(q.id)&&S.sites.some(p=>p.id===q.from)&&s.world.southFerns?.[q.id])||
   !array(d.duck,32,q=>/^duck-\d+$/.test(q.id)&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&W.waterD(q.x,q.y)<1&&
    Number.isInteger(q.tile)&&q.tile>=0&&q.tile<6&&q.size>0&&q.size<=16))invalid();
- for(const [name,pattern,limit] of [['grass',/^\d+$/,G.LIMIT],['creek',/^(flower-[0-3]-[01]|waterleaf-[0-3])$/,12],
+ if(d.cleared!==undefined){
+  const keys=d.cleared;
+  if(!keys||typeof keys!=='object'||Array.isArray(keys)||Object.keys(keys).length>S.sites.length+4||
+    Object.entries(keys).some(([id,value])=>value!==true||(W.Reeds.art(id)?
+     [...W.Reeds.all(s),...W.Reeds.stored(s)].some(q=>q.id===id):
+     !S.sites.some(p=>p.id===id)||s.world.southFerns?.[id])))invalid();
+ }
+ // Wild grass has hundreds of independent seeds. Only planted clumps use the 30 slots.
+ for(const [name,pattern,limit] of [['grass',/^\d+$/,4096],['creek',/^(flower-[0-3]-[01]|waterleaf-[0-3])$/,12],
   ['recover',/^[\w-]{1,64}$/,512]]){
   if(d[name]===undefined)continue;
   if(!d[name]||typeof d[name]!=='object'||Array.isArray(d[name])||Object.keys(d[name]).length>limit||
@@ -133,7 +141,8 @@ function place(s,key,point,divide=false){
   if(divide){
    const extra=d.ferns??=[];
    if(extra.length>=24)full();
-   target='sf-div-'+(extra.length+1);
+   let slot=1;while(extra.some(q=>q.id==='sf-div-'+slot))slot++;
+   target='sf-div-'+slot;
    extra.push({id:target,from:extra.find(z=>z.id===id)?.from??id});
   }
   records[target]={...p,start:divide?s.worldTick:records[id]?.start??(s.worldTick-E.DAY_SECONDS)};
@@ -184,7 +193,8 @@ function place(s,key,point,divide=false){
    child='lily'+(lake.nextId=(lake.nextId||0)+1);rows.push({...p,id:child,born:s.worldTick});
   }else{
    if(rows.length>=32)full();
-   child='duck-'+rows.length;rows.push({...rows.find(a=>a.id===id),...p,id:child,size:10});
+   let slot=0;while(rows.some(q=>q.id==='duck-'+slot))slot++;
+   child='duck-'+slot;rows.push({...rows.find(a=>a.id===id),...p,id:child,size:10});
   }
   break;
  }
@@ -217,5 +227,73 @@ function place(s,key,point,divide=false){
  if(s.layoutRevision===initial)s.layoutRevision++;
  return result;
 }
-return {list,place,validate,migrate,isRetired,duckweed};
+// Recheck the exact root after confirmation. Young bamboo uses array indices
+// and an old selection must never cut a neighbour that inherited an index.
+function cutReason(s,q){
+ if(q.kind==='moss'&&!Obj.isCopy(q.id))return '기본 이끼 자리는 옮기거나 보관할 수 있어요.';
+ if(q.kind==='tree'&&(Rec.sproutsAt(s,q.id).length||Trees.perchOwner(s,q.id)))
+  return '새싹이나 친구가 머무는 나무는 베어낼 수 없어요.';
+ if(q.kind==='south'&&S.active(s).length<=1||q.kind==='fern'&&W.BambooFerns.all(s).length<=1||
+    q.kind==='reed'&&W.Reeds.all(s).length+W.Reeds.stored(s).length<=1||
+    q.kind==='duck'&&duckweed(s).length<=1)
+  return '다시 포기를 나눌 수 있도록 마지막 한 포기는 남겨 주세요.';
+ if(q.kind==='bamboo'&&!q.id.startsWith('young-')&&s.world.bambooCycle?.gone.length>=B.CYCLE.GONE_MAX)
+  return '새 대나무가 자랄 때까지 기다려 주세요.';
+ return '';
+}
+function cut(s,selected){
+ const q=list(s,selected.kind).find(p=>p.key===selected.key);
+ if(!q||q.x!==selected.x||q.y!==selected.y)fail('식물의 자리가 바뀌었어요. 다시 골라 주세요.');
+ const reason=cutReason(s,q);
+ if(reason)fail(reason);
+ const {id,key,kind}=q,w=s.world,d=data(s);
+ const without=rows=>rows.filter(p=>p.id!==id);
+ switch(kind){
+ case 'south':
+  if(id.startsWith('sf-div-'))d.ferns=without(d.ferns);
+  else (d.cleared??={})[id]=true;
+  if(w.southFerns)delete w.southFerns[id];
+  break;
+ case 'tree':
+  Friendship.cancel(s);w.trees=without(w.trees);break;
+ case 'moss':
+  storeObject(s,id);discardStored(s,id);break;
+ case 'reed':
+  if(W.Reeds.art(id))(d.cleared??={})[id]=true;
+  w.reeds=without(w.reeds);break;
+ case 'fern':w.bambooFerns=without(w.bambooFerns);break;
+ case 'grass':
+  if(q.wild)(d.grass??={})[id]=true;
+  else w.silvergrassPlants=without(w.silvergrassPlants);
+  break;
+ case 'flower':case 'waterleaf':
+  if(q.wild)(d.creek??={})[id]=true;
+  else{
+   w.creekDecor=without(w.creekDecor);
+   if(w.creekFlips)delete w.creekFlips[id];
+  }
+  break;
+ case 'duck':d.duck=without(duckweed(s));break;
+ case 'lily':w.lake.lilies=without(w.lake.lilies);break;
+ case 'shoot':w.bambooShoots.list=without(w.bambooShoots.list);break;
+ case 'bamboo':{
+  const cycle=B.cycleOf(s);
+  if(id.startsWith('young-')){
+   const slot=Number(id.slice(6));
+   cycle.young.splice(slot,1);
+   if(d.recover)for(let i=slot;i<cycle.young.length;i++){
+    const from='bamboo-young-'+(i+1),to='bamboo-young-'+i;
+    if(d.recover[from])d.recover[to]=d.recover[from];else delete d.recover[to];
+   }
+   if(d.recover)delete d.recover['bamboo-young-'+cycle.young.length];
+  }else cycle.gone.push(Number(id));
+  break;
+ }
+ default:fail('식물을 다시 골라 주세요.');
+ }
+ if(d.recover&&!key.startsWith('bamboo-young-'))delete d.recover[key];
+ s.layoutRevision++;
+ event(s,'layout',q.name+' 한 곳을 정리했어요.');
+}
+return {list,place,cut,cutReason,validate,migrate,isRetired,duckweed};
 });

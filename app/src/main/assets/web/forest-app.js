@@ -3798,6 +3798,23 @@ function wildMarkers(){
  if(wild.selected)pin(wild.selected,true,false);
  if(wild.target)pin(wild.target,true,true);
 }
+const cutLabel=q=>['tree','reed','grass','bamboo','shoot'].includes(q.kind)?'베어내기':'제거하기';
+function confirmCut(q){
+ const reason=F.WildPlants.cutReason(state,q);
+ if(reason){wild.error=reason;renderWild();syncEditorViewport();return;}
+ const season=q.kind==='shoot'?' 다음 봄에 죽순이 다시 돋을 수 있어요.':
+  q.kind==='bamboo'?' 대숲이 자라면서 새 대나무가 돋을 수 있어요.':'';
+ dialog(q.name+' '+cutLabel(q),'선택한 식물만 없애요. 보관함에 남지 않고 되돌릴 수 없어요.'+season,[
+  {label:'취소',fn:closeDialog},
+  {label:cutLabel(q),fn:()=>{
+   closeDialog();
+   if(wild?.selected!==q||wild.mode)return;
+   if(commit(s=>F.WildPlants.cut(s,q))){
+    closeWild();renderWild();syncEditorViewport();notice('선택한 식물을 정리했어요.');
+   }
+  }}
+ ]);
+}
 function renderWild(){
  if(!wild){
   const layer=document.createElement('canvas');
@@ -3813,7 +3830,8 @@ function renderWild(){
  if(mode)buttons=button('back','취소')+button('apply','이곳에 심기',true,!target);
  else if(q)buttons=button('back','다시 고르기')+(!['shoot','moss','tree'].includes(q.kind)?button('divide','포기 나누기',false,!!q.reason):'')+button('move','옮겨 심기',true);
  else if(wild.list.length)buttons=button('find','가까운 식물 찾기');
- $('editor').innerHTML=editorHeader(true)+'<section class="wild-info"><strong>'+escape(title)+'</strong><p aria-live="polite">'+escape(hint)+'</p><div>'+buttons+'</div></section>';
+ const cut=q&&!mode?button('cut',cutLabel(q)):'';
+ $('editor').innerHTML=editorHeader(true)+'<section class="wild-info">'+cut+'<strong>'+escape(title)+'</strong><p aria-live="polite">'+escape(hint)+'</p><div>'+buttons+'</div></section>';
  wildMarkers();
 }
 function wildTap(point){
@@ -3843,6 +3861,7 @@ function wildTap(point){
 function wildAction(action){
  if(!wild)return;
  const {list,mode,point,selected:q}=wild;
+ if(action==='cut'&&q&&!mode)return confirmCut(q);
  if(action==='apply'&&mode&&wild.target){
   if(commit(n=>F.WildPlants.place(n,q.key,point,mode==='divide'))){
    closeWild();renderWild();syncEditorViewport();

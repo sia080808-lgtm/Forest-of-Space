@@ -77,7 +77,9 @@ const location=(site,row)=>row?{...site,x:row.x,y:row.y}:site;
 // to the save, even on a drag preview, camera move or seasonal change.
 function crowns(s){
  const extra=s.world.wildPlants?.ferns;
- return extra?.length?sites.concat(extra.map(({id,from})=>({...sites.find(p=>p.id===from),id}))):sites;
+ const cleared=s.world.wildPlants?.cleared;
+ const seeds=cleared?sites.filter(p=>!cleared[p.id]):sites;
+ return extra?.length?seeds.concat(extra.map(({id,from})=>({...sites.find(p=>p.id===from),id}))):seeds;
 }
 function active(s,positions={},facility,restore){
  if(!World.areaOpen(s,'south'))return [];

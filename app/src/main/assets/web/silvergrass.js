@@ -108,7 +108,11 @@ function place(s,pose,cal){
  const list=s.world.silvergrassPlants??=[];
  const existing=list.find(p=>p.id===pose.id);
  if(existing)Object.assign(existing,{x:pose.x,y:pose.y});
- else list.push({x:pose.x,y:pose.y,id:'silvergrass-'+(list.length+1),growthStart:growthClock(cal)});
+ else{
+  let slot=1;
+  while(list.some(p=>p.id==='silvergrass-'+slot))slot++;
+  list.push({x:pose.x,y:pose.y,id:'silvergrass-'+slot,growthStart:growthClock(cal)});
+ }
  s.layoutRevision++;
 }
 
@@ -413,7 +417,8 @@ function replant(s,cal,changed,blocks){
 }
 function validate(s){
  const list=s.world.silvergrassPlants;
- if(list!==undefined&&(!Array.isArray(list)||list.length>LIMIT||list.some((p,i)=>!p||p.id!=='silvergrass-'+(i+1)||
+ if(list!==undefined&&(!Array.isArray(list)||list.length>LIMIT||new Set(list.map(p=>p?.id)).size!==list.length||
+  list.some(p=>!p||!/^silvergrass-([1-9]|[12]\d|30)$/.test(p.id)||
   !Number.isFinite(p.x)||!Number.isFinite(p.y)||!dryGround(p,World.SOUTH_SCROLL_END,.12)||
   !Number.isSafeInteger(p.growthStart)||p.growthStart< -GROWTH)))
   throw Error('억새 배치 기록을 확인해 주세요.');
