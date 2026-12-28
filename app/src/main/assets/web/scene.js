@@ -6937,7 +6937,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   cache.set(type,thumbnail);
   return thumbnail;
  }
- traceGroundPaths(c,w,h,paths,radius,fade=0){
+ traceGroundPaths(c,w,h,paths,radius,fade=0,wobble=1,phase=0){
   // Construct one continuously filled silhouette for the connected pieces. Brush width is measured
   // on the ground plane, so viewport-vertical paths and rotated curves retain the same width at a joint.
   c.beginPath();
@@ -6949,7 +6949,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    for(let i=0;i<=24;i++){
     const t=first+(last-first)*i/24,p=line.at(t),a=line.at(t-.005),b=line.at(t+.005);
     const dx=b.x-a.x,dy=(b.y-a.y)*1.6,n=Math.hypot(dx,dy);
-    const ripple=1+.057*Math.sin(p.x*31+p.y*15)+.032*Math.sin(p.x*73-p.y*39);
+    // 억새숲 길은 겹마다 물결을 어긋나게 해 가장자리가 일자로 떨어지지 않고 번진다(wobble, phase).
+    const ripple=1+wobble*(.057*Math.sin(p.x*31+p.y*15+phase)+.032*Math.sin(p.x*73-p.y*39+phase*1.7));
     const outside=openStart&&t<fade?fade-t:openEnd&&t>1-fade?t-1+fade:0;
     const soften=Math.sqrt(Math.max(0,1-(outside/bleed)**2));
     const r=radius*ripple*soften*(taper?Math.max(.025,1-gentle((t-.16)/.84)):1);
@@ -6981,30 +6982,35 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const joined=end=>end&&paths.some(other=>other!==path&&other.line.ports.some(q=>q&&D.distance(end,q)<.016));
    path.openStart=!joined(path.line.ports[0]);path.openEnd=!path.taper&&!joined(path.line.ports[1]);
   }
-  const meadow=region==='meadow',radius=meadow?.113:.058;
-  const pigments=meadow?['128,112,85','196,161,107','240,230,205']:['116,80,38','147,103,54','187,146,89'];
+  // 1.3.256 (사용자: "그 길 색이 예쁘단 말이지 … 그 길을 오브젝트 그래픽으로"): 억새숲 마사토길은 예전 가운데 흙길의
+  // 물감(밝은 모래 #feebc4, 속의 황토 #b28d68, 흙 알갱이 #91623e·#fff1c5)을 그대로 쓴다.
+  const meadow=region==='meadow',radius=meadow?.19:.058;
+  const pigments=meadow?['145,98,62','254,235,196','255,241,197']:['116,80,38','147,103,54','187,146,89'];
   const grains=this.groundPathGrains??={};
   if(!grains[region]){
    const size=128,texture=grains[region]=ForestEffects.canvas(size,size),ink=texture.getContext('2d');
    const random=n=>{const v=Math.sin(n*17.153+9.47)*27131.513;return v-Math.floor(v);};
-   for(let i=0;i<(meadow?100:550);i++){
+   for(let i=0;i<(meadow?150:550);i++){
     const x=size*random(i+111),y=size*random(i+1701),r=.23+.65*random(i+3897);
     const brush=!meadow&&i%5===0,angle=Math.sin(i*11);
-    ink.fillStyle='rgba('+pigments[i%3]+','+(meadow?.17:brush?.13:i%3===2?.32:.28)+')';
+    ink.fillStyle='rgba('+pigments[meadow&&i%4?0:i%3]+','+(meadow?(i%4?.13:.38):brush?.13:i%3===2?.32:.28)+')';
     ink.beginPath();ink.ellipse(x,y,r*(brush?4.8:meadow?1.6:1.7),r*(brush?1.2:.55),angle,0,Math.PI*2);ink.fill();
    }
   }
   const grain=c.createPattern(grains[region],'repeat');
   c.save();
   for(let i=0;i<11;i++){
-   c.fillStyle='rgba('+pigments[1]+','+(meadow?.010+.037*gentle(i/10):.046)+')';
-   this.traceGroundPaths(c,w,h,paths,radius*(1-i*.064),meadow?0:i*.015);
+   c.fillStyle='rgba('+(meadow?'244,231,198':pigments[1])+','+(meadow?.04+.18*gentle(i/10):.046)+')';
+   this.traceGroundPaths(c,w,h,paths,radius*(1-i*(meadow?.075:.064)),i*.015,meadow?2.6:1,meadow?i*1.9:0);
    c.fill();
   }
-  if(grain){
-   this.traceGroundPaths(c,w,h,paths,radius*.64,meadow?0:.05);
+  if(grain)for(const [reach,alpha] of meadow?[[.78,.3],[.58,.4],[.38,.45]]:[[.64,1]]){
+   // 억새숲은 알갱이가 가장자리로 갈수록 성기게, 테두리 없이 번진다.
+   c.globalAlpha=alpha;
+   this.traceGroundPaths(c,w,h,paths,radius*reach,meadow?.03:.05,meadow?2.6:1,meadow?reach*9:0);
    c.fillStyle=grain;c.fill();
   }
+  c.globalAlpha=1;
   c.restore();
  }
  queueMeadowWall(c,w,h,p,line,layers){

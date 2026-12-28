@@ -244,7 +244,8 @@ test('the painted dirt and gravel joins keep a continuous tread and softly round
   assert.ok(Math.abs(middle-boundary)<28,'the shared end has no double-dark line or white seam');
   assert.ok(alpha(.53,.537)<middle,'the verge fades to the paper');
   assert.ok(alpha(.302,.50)>0,'a free end feathers beyond the straight section');
-  assert.ok(alpha(.302,.542)<=24,'only the translucent edge reaches the corner');
+  // 억새숲 마사토길은 예전 가운데 길만큼 넓어서(1.3.256) 모서리까지 옅은 물감이 닿는다.
+  assert.ok(alpha(.302,.542)<=(region==='meadow'?middle*.5:24),'only the translucent edge reaches the corner');
  }
 });
 

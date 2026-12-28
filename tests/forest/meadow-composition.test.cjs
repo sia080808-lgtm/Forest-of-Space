@@ -7,7 +7,7 @@ globalThis.ForestSurfaces=require(web+'surfaces.js');
 const art=require(web+'regional-art.js').meadow;
 const band=F.World.MEADOW_BAND,summer={id:'summer'};
 
-test('the wide meadow tracks the trail and movable gate while keeping interactive plants live',async t=>{
+test('the wide meadow has no bare middle trail, tracks its movable gate while keeping interactive plants live',async t=>{
  const dir=web+'assets/forest/';
  const assets={windMeadowGrass:await loadImage(dir+'wind-meadow-silvergrass.webp'),
   windMeadowGrassLow:await loadImage(dir+'wind-meadow-silvergrass-low.webp')};
@@ -38,10 +38,13 @@ test('the wide meadow tracks the trail and movable gate while keeping interactiv
   for(let i=0;i<data.length;i+=4)total+=data[i];
   return total/81;
  };
+ const gaps=[];
  for(const y of [3.15,3.35,3.75,4.55,4.75]){
   const x=F.MeadowPuddles.trailX(y);
-  for(const dx of [-.23,.23])assert.ok(tone(x,y)>tone(x+dx,y)+9,'clear path at '+y);
+  for(const dx of [-.23,.23])gaps.push(tone(x,y)-tone(x+dx,y));
  }
+ // 1.3.256: 가운데 기본 길을 없앴다. 예전 길 자리가 양옆보다 한결같이 밝게 비어 있지 않아야 한다.
+ assert.ok(gaps.filter(gap=>gap>9).length<=gaps.length*.7&&gaps.some(gap=>gap<-9),'the old trail is no longer a bare strip');
  const old=F.World.meadowRuin(s),moved=F.clone(s);
  F.moveMeadowRuin(moved,{x:2.33,y:4.12});
  const gate=F.World.meadowRuin(moved),movedBefore=JSON.stringify(moved);
@@ -81,8 +84,9 @@ test('the wide meadow tracks the trail and movable gate while keeping interactiv
  };
  draw();
  const [middle,side]=drawCount(true);
- assert.ok(middle.width<side.width*.65&&middle.opacity<side.opacity*.45,
-  'short tufts by the trail leave a sightline through the two banks');
+ // 1.3.256: 가운데 기본 길이 없어져 길 옆이라고 억새가 낮거나 옅어지지 않는다.
+ assert.ok(middle.width>side.width*.65&&middle.opacity>side.opacity*.45,
+  'tufts on the old trail grow like the rest of the field');
  // A single stamp is submitted per live daytime tuft, including contact.
  // Check the actual contours rather than counting tone or scale changes.
  const stamps=new Set();

@@ -43,7 +43,6 @@ function dryGround(p,end,padding=0){
  const {x0,x1}=World.MAP_SIDES,{arch}=World.WIND_MEADOW;
  return p.x>=x0+.10+padding&&p.x<=x1-.10-padding&&
   p.y>=World.SOUTH_STREAM.end+.09&&p.y<=end-.09&&
-  Math.abs(p.x-Puddles.trailX(p.y-.04))>.14+padding&&
   (Math.abs(p.x-arch.x)>.42+padding||Math.abs(p.y-arch.y)>.10);
 }
 
@@ -357,7 +356,7 @@ function validate(s){
   throw Error('억새 씨앗의 바람 기록을 확인해 주세요.');
  const replanted=s.world.silvergrassReplanted;
  if(replanted!==undefined&&(!replanted||typeof replanted!=='object'||Array.isArray(replanted)||
-  Object.entries(replanted).some(([key,p])=>!/^\d+$/.test(key)||Number(key)<1||Number(key)>512||
+  Object.entries(replanted).some(([key,p])=>!/^\d+$/.test(key)||Number(key)<1||Number(key)>512&&!(Number(key)>2000&&Number(key)<=2100)||
    !p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!dryGround(p,World.LOWER_SCROLL_END,.12)||
    !Number.isSafeInteger(p.born)||p.born<0||!Number.isSafeInteger(p.growthStart)||p.growthStart<0||
    p.due!==undefined&&(!Number.isSafeInteger(p.due)||p.due<0))))
@@ -384,6 +383,10 @@ const WIND_MEADOW_TAIL=[
  [1.23,5.30,.19,.11,6,.15],[2.02,5.36,.28,.10,5,.15],[.65,5.41,.28,.11,5,.13],
  [1.21,5.56,.16,.08,3,.12],[2.25,5.66,.14,.08,3,.10]
 ];
+// 1.3.256: 가운데 흙길을 없앴다(길은 사용자가 마사토길로 놓는다). 예전 길 자리에도 다른 곳처럼 억새가 자란다.
+// seed는 기존 포기(1~)·심은 포기(520~)·웅덩이 둑(600~)과 겹치지 않게 2000부터 쓴다.
+const WIND_MEADOW_TRAIL=[2.86,3.10,3.36,3.62,3.88,4.44,4.70,4.96,5.22,5.46].map((y,i)=>
+ [Puddles.trailX(y),y,.17,.10,y<3?4:6,y<3?.20:y>5.05?.20:.31]);
 function anchors(lower){
  const end=lower?World.LOWER_SCROLL_END:World.SOUTH_SCROLL_END;
  const tufts=[];
@@ -397,6 +400,16 @@ function anchors(lower){
   const variation=.5+.5*Math.cos(seed*1.81),width=size*(.69+.57*variation);
   if(y>=end)continue;
   tufts.push({x,y,width,seed,opacity:.77+.23*variation,low:seed%4===0||(cy<2.61||cy>5.27)&&seed%3!==0});
+ }
+ seed=2000;
+ for(const [cx,cy,rx,ry,count,size] of WIND_MEADOW_TRAIL)for(let i=0;i<count;i++){
+  seed++;
+  const a=i*2.39996+cy*9.57,r=Math.sqrt((i+.4)/count);
+  const x=cx+Math.cos(a)*rx*r+.043*Math.sin(seed*1.83);
+  const y=cy+Math.sin(a)*ry*r+.028*Math.cos(seed*2.57);
+  const variation=.5+.5*Math.cos(seed*1.81),width=size*(.69+.57*variation);
+  if(y>=end-.09)continue;
+  tufts.push({x,y,width,seed,opacity:.77+.23*variation,low:seed%4===0});
  }
  return tufts.sort((a,b)=>a.y-b.y);
 }

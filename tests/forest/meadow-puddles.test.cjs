@@ -84,7 +84,8 @@ test('moving a basin preserves its water, checks the footprint and survives relo
  const original=F.clone(s);
  assert.throws(()=>F.previewMeadowPuddle(s,other,p.id),/겹치지 않게/);
  assert.throws(()=>F.previewMeadowRuin(s,other),/아치와 웅덩이/);
- assert.throws(()=>F.previewMeadowPuddle(s,{x:1.58,y:3.70},p.id),/흙길/);
+ // 1.3.256: 가운데 기본 길이 없어져 웅덩이를 들판 한가운데로도 옮길 수 있다.
+ assert.doesNotThrow(()=>F.previewMeadowPuddle(s,{x:1.58,y:3.70},p.id));
  assert.throws(()=>F.previewMeadowPuddle(s,{x:.70,y:2.72},p.id),/들판 안/);
  assert.throws(()=>F.transaction(s,next=>F.moveMeadowPuddle(next,point,p.id),()=>false),/저장하지 못했어요/);
  assert.deepEqual(s,original);
