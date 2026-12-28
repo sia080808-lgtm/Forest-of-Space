@@ -78,7 +78,7 @@ test('several valid uses of the same stone open a list, including the regional r
 }));
 test('a loose cluster rejected by the final geometry has no misleading label',()=>withPin(()=>{
  const s=open();
- for(const x of [.5,.32,.66,.67,.68])F.buyNatural(s,'small-moss',{x,y:.4});
+ for(const x of [.5,.32,.66,.67,.68])F.FieldCraft.add(s,'small-moss',{x,y:.4});
  const {ui,labels}=session(s);ui.update();ui.hints();a.equal(labels().length,0);
 }));
 test('tree conversion explicitly names the tree, preserves it until confirmed and uses its root',()=>withPin(()=>{

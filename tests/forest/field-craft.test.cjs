@@ -96,7 +96,7 @@ test('first moss: five pieces land on the ground at once, once; built or bypasse
  const built=commit(s,n=>F.craft(n,'moss',c.ids));
  a.ok(F.Objects.patch(built,'moss'));a.equal(built.sunlight.balance,paid);a.equal(C.items(built).length,0);
  a.equal(built.world.naturals.starter,2);a.equal(F.claimStarterMoss(built),false);
- s.sunlight.balance=10;const mine=F.buyNatural(s,'small-moss',ground(s,{x:1.0,y:.8})).id;
+ s.sunlight.balance=10;const mine=C.add(s,'small-moss',ground(s,{x:1.0,y:.8})).id;
  const direct=commit(s,n=>F.layout(n,{moss:{x:.75,y:.62}},{purchase:true}));
  a.ok(F.Objects.patch(direct,'moss'));a.deepEqual(C.items(direct).map(p=>p.id),[mine]);a.equal(F.claimStarterMoss(direct),false);
  a.throws(()=>F.transaction(s,n=>F.layout(n,{moss:{x:.75,y:.62}},{purchase:true}),()=>false),/저장하지 못했어요/);
@@ -250,7 +250,7 @@ const CREEK={
 for(const [id,layout] of Object.entries(CREEK))test(id+': offered on the creek bank, previewed, built once and restored from a save',()=>{
  const s=creekForest();
  a.equal(W.regionAt(s,{x:layout[0][1],y:layout[0][2]}),'south');
- const ids=layout.map(([type,x,y])=>F.buyNatural(s,type,{x,y}).id);
+ const ids=layout.map(([type,x,y])=>C.add(s,type,{x,y}).id);
  const c=C.candidates(s).find(c=>c.recipe===id);
  a.ok(c,'candidate');a.deepEqual([...c.ids].sort(),[...ids].sort());
  a.ok(C.options(s,ids[0]).some(o=>o.key===c.key));

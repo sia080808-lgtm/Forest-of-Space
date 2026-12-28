@@ -631,6 +631,8 @@ function decompose(s){
  for(const p of [...piles(s)].sort((a,b)=>a.id.localeCompare(b.id))){
   soak(s,p);
   if(wetRain&&!dep('shelter').cover(s,p))p.rainEpoch=s.weather.rainEpoch;
+  // Keep the fifth leaf intact long enough to choose the manual craft.
+  if(p.kind!==SILVER.kind&&p.O===PILE&&p.U===0&&s.worldTick-p.born<45)continue;
   go(p);
  }
  for(const bed of beds(s))go(bed);
@@ -887,5 +889,5 @@ function validate(s){
  if(floor(s)>Math.max(LCAP*AREA_MAX,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
  if(compost(s)>ucap(s)+(s.objects.overflow||0)+1e-6)throw Error('부식층 영양이 상한을 넘었어요.');
 }
-return {redistributeOnce,SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
+return {tidy,redistributeOnce,SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
 });
