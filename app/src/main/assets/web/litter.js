@@ -233,15 +233,107 @@ function clearDrift(s,q,group,line){
  }
  return true;
 }
-function driftFall(s){
+function driftGroups(s){
  const lake=World.areaOpen(s,'lakeshore'),north=World.areaOpen(s,'north');
- if(!lake&&!north)return null;
+ if(!lake&&!north)return {groups:[[mossDrifts,22]],line:null};
  const line=World.areaOpen(s,'creek')?World.streamGeometry(s)?.main:null;
  const groups=[[mossDrifts,22]];
  if(lake)groups.push([shoreDrifts,8]);
  if(World.areaOpen(s,'south'))groups.push([southDrifts,42]);
  if(line)groups.push([farDrifts,17]);
  if(north)groups.push([northDrifts,9],[groveEdge,2]);
+ return {groups,line};
+}
+// 1.3.257: move existing records, never replay land() or consume the world's RNG.
+// An occupied sector stays together so a return trip, loose-leaf limit or
+// compost ledger cannot be invalidated by the move.
+function redistributeOnce(s){
+ const st=state(s);
+ if(!st||st.driftsPlaced)return;
+ st.driftsPlaced=true;
+ const {groups,line}=driftGroups(s);
+ if(groups.length===1)return;
+ const zones=groups.map(([sites,weight])=>({sites,weight,stock:0,items:[],spots:[]}));
+ function zone(q){
+  switch(World.regionAt(s,q)){
+   case 'forest':return mossDrifts;
+   case 'lakeshore':return shoreDrifts;
+   case 'north':return northDrifts;
+   case 'lower':return groveEdge;
+   case 'south':return line&&q.y>bankY(line,q.x)?farDrifts:southDrifts;
+  }
+ }
+ const occupied=new Set(),held=new Set(),busy=new Set(),cells=new Map();
+ for(const g of s.objects.creatures?.groups||[]){
+  held.add(g.stockpile?.sector);held.add(g.carry?.fromSector);held.add(g.carry?.to?.sector);
+  busy.add(g.pile);
+ }
+ for(const p of s.individuals){
+  if(p.skill?.k==='rake'&&!p.skill.brook){
+   held.add(p.skill.sector);
+   for(const l of st.leaves)if(p.skill.ids?.includes(l.id)||p.skill.anchor===l.id)held.add(l.sector);
+  }
+  busy.add(p.rainCompostExposure?.id);
+ }
+ for(const q of [...st.piles,...st.leaves]){
+  occupied.add(q.sector);
+  if(q.kind||inUse(s,q.id)||busy.has(q.id)||!World.areaContains(s,q))held.add(q.sector);
+  if(!cells.has(q.sector))cells.set(q.sector,[]);
+  cells.get(q.sector).push(q);
+ }
+ for(const [i,items] of cells){
+  const z=zones.find(z=>z.sites===zone(items[0]));
+  if(!z||items.some(q=>q.kind||zone(q)!==z.sites))continue;
+  const amount=items.reduce((v,q)=>v+(q.O===undefined?1:q.O+q.U),0);
+  z.stock+=amount;
+  if(!held.has(i)&&amount>eps)z.items.push({items,amount});
+ }
+ const total=zones.reduce((n,z)=>n+z.stock,0),weights=zones.reduce((n,z)=>n+z.weight,0);
+ if(!total)return;
+ for(const z of zones){
+  z.need=total*z.weight/weights-z.stock;
+  z.donor=z.need<0;
+  if(z.need<=0)continue;
+  const sites=z.sites;
+  // Sample each centre before looking nearby. A blocked site costs no leaves.
+  for(const [dx,dy] of [[0,0],[.115,.055],[-.115,-.055],[.065,-.10],[-.065,.10]]){
+   sites.forEach(([x,y],index)=>{
+    const c=sites===mossDrifts?mossPoint(s,index):driftPoint(s,sites,x,y,line);
+    const q={x:c.x+dx,y:c.y+dy},i=sectorOf(q,s);
+    if(occupied.has(i)||held.has(i)||!open(s,i)||zone(q)!==sites||!clearDrift(s,q,sites,line)||blocked(s,q))return;
+    z.spots.push({...q,sector:i});
+   });
+  }
+ }
+ for(const src of zones){
+  if(!src.donor)continue;
+  // Clear the middle first, then fit whole piles to the remaining deficit.
+  src.items.sort((a,b)=>(src.sites===mossDrifts&&Number(clearing(b.items[0]))-Number(clearing(a.items[0])))||b.amount-a.amount);
+  for(const {items,amount} of src.items){
+   if(amount>-2*src.need||src.sites===mossDrifts&&src.stock-amount<eps)continue;
+   let dest;
+   for(const z of zones){
+    if(z.need<amount/2||dest&&z.need<=dest.need)continue;
+    while(z.spots.length&&(occupied.has(z.spots[0].sector)||blocked(s,z.spots[0])))z.spots.shift();
+    if(z.spots.length)dest=z;
+   }
+   if(!dest)continue;
+   const spot=dest.spots.shift();
+   occupied.add(spot.sector);
+   items.forEach((q,k)=>{
+    const offset={x:spot.x+.026*Math.cos(k*2.4),y:spot.y+.017*Math.sin(k*2.4)};
+    const spread=k&&sectorOf(offset,s)===spot.sector&&zone(offset)===dest.sites&&clearDrift(s,offset,dest.sites,line)&&!blocked(s,offset,0);
+    Object.assign(q,spot,spread?offset:null);
+    delete q.drift;
+   });
+   src.stock-=amount;src.need+=amount;dest.need-=amount;
+  }
+ }
+}
+
+function driftFall(s){
+ const {groups,line}=driftGroups(s);
+ if(groups.length===1)return null;
  // Start with a weighted region, then try its neighbouring sites before
  // overflowing elsewhere. A closed, flooded or full patch costs no leaves.
  let roll=rnd(s)*groups.reduce((v,g)=>v+g[1],0),first=0;
@@ -609,7 +701,7 @@ function regrid(s){const st=state(s);
 function init(s){
  const o=s.objects;if(o.litter){if(o.litter.grid!==GRID)regrid(s);return s;}
  s.rng.litter??=((s.rng.weather^0x6c8e9cf5)>>>0)||1;
- o.litter={version:1,grid:GRID,nextLeaf:1,nextPile:1,leaves:[],piles:[],fallen:0,missed:0,moves:0,migration:null};
+ o.litter={version:1,grid:GRID,driftsPlaced:true,nextLeaf:1,nextPile:1,leaves:[],piles:[],fallen:0,missed:0,moves:0,migration:null};
  const z=s.patches.find(p=>p.id==='litter');
  if(z&&z.O>eps){
   // An old save's raw leaves become real piles (max 5 x 12) in the sectors nearest the old litter spot. The rest
@@ -673,5 +765,5 @@ function validate(s){
  if(floor(s)>Math.max(LCAP*AREA_MAX,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
  if(compost(s)>ucap(s)+(s.objects.overflow||0)+1e-6)throw Error('부식층 영양이 상한을 넘었어요.');
 }
-return {SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
+return {redistributeOnce,SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
 });
