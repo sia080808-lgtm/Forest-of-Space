@@ -3836,7 +3836,8 @@ function wildTap(point){
   }catch(e){wild.error=e.message;}
  }
  $('editor').classList.remove('folded');renderWild();syncEditorViewport();
- if(wild.target||wild.selected)focusPlacement(wild.target||wild.selected);
+ // A rejected bank tap should leave the camera at the bank, not back at the parent.
+ if(wild.target||wild.selected&&(!mode||selected.kind!=='south'))focusPlacement(wild.target||wild.selected);
  return true;
 }
 function wildAction(action){

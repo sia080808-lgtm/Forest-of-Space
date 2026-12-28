@@ -56,7 +56,7 @@ function validate(s){
 }
 const names={tree:'나무',moss:'이끼 자리',south:'남쪽 숲 고사리',reed:'갈대 군락',flower:'물봉선',waterleaf:'물수세미',
  lily:'수련',duck:'개구리밥',grass:'은빛 억새',fern:'대숲 고사리',shoot:'죽순',bamboo:'대나무'};
-const tips={tree:'다른 나무와 떨어진 빈 땅',moss:'이끼 자리를 옮길 마른 땅',south:'남쪽 숲의 길과 물가를 피한 빈 땅',reed:'호숫가나 시냇가의 얕은 물',
+const tips={tree:'다른 나무와 떨어진 빈 땅',moss:'이끼 자리를 옮길 마른 땅',south:'남쪽 숲이나 시냇물 양쪽의 마른 땅',reed:'호숫가나 시냇가의 얕은 물',
  flower:'시냇물 옆의 마른 둑',waterleaf:'징검다리에서 떨어진 얕은 시냇물',lily:'호숫가 안쪽의 얕은 물',
  duck:'호숫가의 잔잔한 물',grass:'바람들판의 마른 땅',fern:'대숲의 그늘진 땅',shoot:'대숲 샛길 옆의 빈 땅',bamboo:'대숲 샛길 옆의 빈 땅'};
 function list(s,filter){
@@ -125,8 +125,7 @@ function place(s,key,point,divide=false){
  case 'tree':case 'moss':
   layout(s,{[id]:p});break;
  case 'south':{
-  if(p.y>1.83||!W.inside(s,p,W.REGIONS.south)||S.path(p)||W.inWater(s,p)||W.streamCovers(s,{x0:p.x-.048,x1:p.x+.048,y0:p.y-.028,y1:p.y+.028})||
-   S.contact(p,S.obstructions(s))||!Space.walkable(s,p))far();
+  if(!S.soil(s,p))far();
   const plants=S.active(s);
   if(plants.some(z=>(divide||z.id!==id)&&gap(p,z)<.092))crowded();
   const records=w.southFerns??={};
