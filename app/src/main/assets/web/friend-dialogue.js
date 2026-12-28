@@ -8,7 +8,7 @@
 const CROWNS={
  ridley:[-.13,-.79],bonbon:[0,-.78],neolbi:[.02,-1.04],bosong:[-.02,-.85],
  jureong:[.03,-.73],duri:[-.07,-.82],superbum:[.02,-1.2],maria:[-.04,-.95],
- dico:[0,-.71],madi:[0,-.88]
+ dico:[0,-.71],madi:[0,-.48]
 };
 function thoughtKind(kind,leaf){
  if(leaf)return 'leaf';
