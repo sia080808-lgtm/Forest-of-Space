@@ -542,7 +542,7 @@ function snowfall(c,s,w,h,t){
  }
  c.restore();
 }
-function lakeLightProfile(s){
+function lakeLightProfile(s,phaseStrength=moonStrength){
  const E=environment();
  const sun=E.solar(s);
  const t=E.dayTime(s), forced=s.previewTime;
@@ -556,7 +556,7 @@ function lakeLightProfile(s){
  const precipitation=Math.max(E.precipitation(s,'rain'),E.precipitation(s,'snow'),E.precipitation(s,'fog'));
  const clear=incident**2*(1-unit(precipitation))**2;
  const calm=1-.63*smooth(18,65,s.weather.wind);
- return {sun,morning:morning*clear*calm,dusk:dusk*clear*calm,wash:dusk*incident*(1-unit(precipitation)*.86),moon:night*clear*calm*moonStrength[phase],phase};
+ return {sun,morning:morning*clear*calm,dusk:dusk*clear*calm,wash:dusk*incident*(1-unit(precipitation)*.86),moon:night*clear*calm*phaseStrength[phase],phase};
 }
 // A single translucent brush shared by the lake, bends of the active creek and
 // liquid puddles. Each caller clips to its water. The brush moves towards the

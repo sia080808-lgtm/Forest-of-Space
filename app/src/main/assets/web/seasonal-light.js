@@ -123,16 +123,16 @@ function cloudShadow(sc,c,w,h,view){
  c.drawImage(cloudPaper,(x0-left)*sx,(y0-top)*sy,dx*sx,dy*sy,x0*w,y0*h,dx*w,dy*h);
  c.globalAlpha=alpha;
 }
-// Compute the ground light once per visible stand. The water keeps its
-// brighter crescent. The overhead canopy admits less of that faint light.
-const canopyTransmission=[0,.38,.66,.85,1,.85,.66,.38];
+// Share the lake's lunar clock and weather, with three distinct levels
+// for tree shadows on either side of the full moon. No cast at new moon.
+const treeMoonStrength=[0,.60,.80,1,1,1,.80,.60];
 function treeProfile(s,cal,time){
  const m=profile(s,cal,time);
  if(!m.sun&&m.night>0&&globalThis.ForestEffects?.lakeLightProfile){
-  const {moon,phase}=ForestEffects.lakeLightProfile(s);
+  const {moon}=ForestEffects.lakeLightProfile(s,treeMoonStrength);
   if(moon>0&&m.clear>0){
    m.lunar=true;
-   m.sun=.25*moon*m.clear*canopyTransmission[phase];
+   m.sun=.25*moon*m.clear;
    m.cast=.38;
    m.length=.29;
   }

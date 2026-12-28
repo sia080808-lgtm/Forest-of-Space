@@ -810,8 +810,14 @@ test('tree moonlight shares the lake calendar and fades in poor weather',()=>{
  assert(full.lunar&&full.cast>0&&full.sun>.24&&full.sun<=.25);
  assert.equal(at(4450+1200*8).sun,full.sun);
  assert.equal(at(9250).sun,0);
- const crescent=at(8050);
- assert(crescent.sun>0&&crescent.sun<full.sun*.25);
+ const levels=[0,.60,.80,1,1,1,.80,.60],reflections=[0,.54,.73,.87,1,.87,.73,.54];
+ for(let phase=1;phase<=7;phase++){
+  const light=at(850+1200*(phase-1));
+  assert(Math.abs(light.sun/full.sun-levels[phase])<1e-9,'tree phase '+phase);
+  assert.equal(E.lakeLightProfile(s).moon,reflections[phase],'lake phase '+phase);
+  assert.equal(light.length,full.length);
+  assert.equal(light.cast,full.cast);
+ }
  for(const kind of ['cloud','rain','snow','fog']){
   s.weather.kind=kind;
   assert(at(4450).sun<full.sun*(kind==='cloud'?.6:.01),kind);
