@@ -1700,29 +1700,52 @@ test('bamboo entrance warp draws one continuous seasonal floor at fractional cam
 
 test('first leaf uses the adult material from opening to sprout, not the discovery swatch',()=>{
  const {scene,sandbox,s}=sceneFixture();
- const E=sandbox.ForestEditions=require('../../app/src/main/assets/web/editions.js');
- const H=sandbox.ForestHeredity=require('../../app/src/main/assets/web/heredity.js');
- const styles=[],ctx=new Proxy({},{get:()=>()=>{},set:(o,k,v)=>{if(k==='fillStyle'||k==='strokeStyle')styles.push(v);return true;}});
+ const E=require('../../app/src/main/assets/web/editions.js');
+ sandbox.ForestCoatArt=require('../../app/src/main/assets/web/coat-art.js');
+ // The scene composites one textured image. Inspect the actual pigment of
+ // the two folded leaves, excluding the dew, shadow and exposed stem.
+ let image;
+ const ctx={save(){},restore(){},translate(){},globalAlpha:1,drawImage(src){image=src;}};
+ const paint=pet=>{
+  image=null;scene.paintSprout(ctx,0,0,1,1,1,1,pet);a.ok(image);
+  const d=image.getContext('2d').getImageData(0,55,120,35).data,channels=[0,0,0];
+  let n=0,gold=0,white=0;
+  for(let i=0;i<d.length;i+=4)if(d[i+3]>210){
+   n++;
+   for(let j=0;j<3;j++)channels[j]+=d[i+j];
+   if(d[i]>170&&d[i+1]>100&&d[i+2]<155)gold++;
+   if(d[i]>220&&d[i+1]>210&&d[i+2]>180)white++;
+  }
+  a.ok(n>500);
+  return {mean:channels.map(v=>v/n),gold,white};
+ };
+ const pet={id:'spore-27',species:'ridley',coat:{body:'mid',leaf:['silver','grass']}};
  for(const key of E.keys){
-  styles.length=0;
-  scene.paintSprout(ctx,0,0,1,1,1,1,{birthEdition:key});
-  const [base,mark]=E.looks[key],colors=E.materials[base];
-  a.deepEqual(styles.slice(2,4),['#'+colors[1],'#'+colors[2]]);
-  if(mark==='gold')a.equal(styles[4],'#e3ba60');
+  // Mark only the still-hidden blade to expose the base of each edition.
+  const {mean}=paint({...pet,birthEdition:key,blades:[0,0,100]});
+  const [base,mark]=E.looks[key],colors=E.materials[base].slice(1).map(hex=>hex.match(/../g).map(q=>parseInt(q,16)));
+  mean.forEach((v,j)=>a.ok(v>=colors[0][j]-18&&v<=colors[1][j]+18,key));
+  if(mark==='gold'){
+   const marked=paint({...pet,birthEdition:key,blades:[100,100,0]});
+   a.ok(marked.gold>0,key);
+  }
  }
- const pet={species:'ridley',coat:{leaf:['silver','grass'],vari:'speckle'}};
- styles.length=0;scene.paintSprout(ctx,0,0,1,1,1,1,pet);
- a.equal(styles[3],H.LEAF_CHIP.silver);a.ok(styles.includes('#f3eed4'));
+ const silver=paint(pet);
+ a.ok(silver.mean[2]>silver.mean[0]&&silver.mean[1]>silver.mean[0]);
+ a.ok(paint({...pet,blades:[100,100,0],coat:{...pet.coat,vari:'speckle'}}).white>silver.white);
  const parent=s.individuals[0];
- const sprout={...pet,birthEdition:'geum',parentId:parent.id,active:false,sprout:{at:s.worldTick}};
+ const sprout={...pet,birthEdition:'geum',blades:[100,100,0],parentId:parent.id,active:false,sprout:{at:s.worldTick}};
  s.individuals.push(sprout);
+ const ink=paint(sprout);a.ok(ink.mean[0]<90&&ink.gold>0);
+ const rooted=image;image=null;
  scene.sporeReleases=new Map([['release',{age:4,petId:parent.id,landing:{x:.4,y:.5}}]]);
- styles.length=0;scene.paintSporeReleases(ctx,s);
- a.deepEqual(styles.slice(2,5),['#161b1e','#39423f','#e3ba60']);
+ scene.paintSporeReleases(ctx,s);
+ a.equal(image,rooted);
 });
 
 test('ground sprout picks follow the painted landing and scale without grabbing a tree or a sibling',()=>{
  const {scene,s,sandbox}=sceneFixture(),{createCanvas}=require('@napi-rs/canvas');
+ sandbox.ForestCoatArt=require('../../app/src/main/assets/web/coat-art.js');
  const canvas=createCanvas(420,690),ctx=canvas.getContext('2d');
  sandbox.document.createElement=()=>createCanvas(15,15);
  scene.ctx=ctx;scene.canvas=canvas;scene.drawingPicks=[];
