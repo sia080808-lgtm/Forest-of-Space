@@ -100,11 +100,13 @@ test('natural litter supports dry nests and carrying along the expanded shores a
   ['central south',2.00,1.78],['central north',1.85,-.38]]){
   const s=game(31);
   F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});F.Shelter.discoverSouth(s);delete s.world.southWalk;
+  // The northern trail now opens with the bamboo grove.
+  if(y<F.World.NORTH_PATH.y1)require('../../app/src/main/assets/web/admin').run(F,s,'area','lower',true);
   Object.assign(s.weather,{kind:'sun',wind:9,intensity:0,transition:0});s.climate.T=59;
   const r=ridley(s);
   Object.assign(r,{x,y,B:70,energy:76});
   delete r.stroll;delete r.walkPlan;
-  const sector=L.sectorOf(r),start=O.storedLeaf(s),ledger={...s.objects.ledger};
+  const sector=L.sectorOf(r,s),start=O.storedLeaf(s),ledger={...s.objects.ledger};
   a.ok(L.extended(sector)&&L.open(s,sector));
   let nest=null,carried=false,loaded=false,piled=false;
   for(let tick=1200;tick<6000;tick++){
