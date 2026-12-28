@@ -176,7 +176,7 @@ const lakeGuide='호수가 잔잔한 날 친구가 호숫가에서 물을 마시
 const combinations={
  jureong:'남쪽 숲에서 낙엽 곁에 햇살 바위를 놓고 친구가 볕을 쬐는 모습을 지켜보세요.',
  superbum:'징검다리를 놓고 친구가 시냇물을 건너게 해 주세요.',
- bosong:'바람들판에 억새를 심고 바람이 불 때 친구가 쉬어 가면 돼요.',
+ bosong:'바람들판에 억새를 심으면 친구가 보러 와요.',
  neolbi:'대숲 물받이나 샘터 근처에 잎 그늘막을 놓아 친구가 쉬게 해 주세요.',
  duri:habitats.duri[3]
 };
@@ -297,7 +297,9 @@ function observeCombinations(s,event,held){
      break;
     }
    }
-   if(id==='bosong')ok=s.weather.wind>=12&&friends.some(resting);
+   // 사용자("베이치 만나는 조건이 너무 까다롭다"): 바람 12 이상일 때 억새 곁에서 '쉬는 자세'여야 했다.
+   // 이제 심은 억새 곁에 친구가 와서 멈추기만 하면 된다. 바람 조건은 없앴다.
+   if(id==='bosong')ok=friends.some(p=>close(p)&&!p.motion.distance);
    if(bridge){
     const nodes=bridge.nodes,steps=d.steps??={},a=nodes[0],b=nodes.at(-1);
     for(const p of friends){
@@ -354,7 +356,8 @@ function discoveryWalk(s,p){
   if(ownOrVisiting(s,id)||d.found?.[id]||id==='superbum'&&World.streamClosed(s))continue;
   for(const {site:z,bridge} of pairs(s,id)){
    const going=s.individuals.filter(q=>q!==p&&q.stroll?.discovery===z.id);
-   if(going.length||near(z,p)>1.75||id==='duri'&&s.worldTick<z.at+6)continue;
+   // 베이치: 억새숲 밖에 있는 친구도 심은 억새를 보러 간다(전에는 1.75 안에 있을 때만).
+   if(going.length||near(z,p)>(id==='bosong'?9:1.75)||id==='duri'&&s.worldTick<z.at+6)continue;
    d.walkAt=s.worldTick+8;
    const end=bridge?.nodes.at(-1),start=bridge?.nodes[0];
    const aim=bridge?(near(p,start)<near(p,end)?end:start):id==='jureong'?space.socket(s,z.id):z;
