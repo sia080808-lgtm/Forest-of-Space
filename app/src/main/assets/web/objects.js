@@ -3378,7 +3378,12 @@ function receive(s,p,requests){
  const recover=(key,rate,max)=>{if(p[key]<max)p[key]=Math.min(max,p[key]+rate/60);};
  if(t.kind==='moss'){recover('energy',rates.moss,REST_ENERGY_LIMIT);p.motion.kind='moss';}
  else if(t.kind==='rest'){
-  recover('energy',t.object==='shelter'?shelterRestRate(s):rates[type]||1,REST_ENERGY_LIMIT);
+  // An exhausted Superbum can spend a whole wet night in the crevice
+  // when the shelter is full. Fold the nest frond for protected rest while
+  // drying. Keep the normal water loss and the existing recovery threshold.
+  const folded=type==='crevice'&&t.reason==='safety'&&p.species==='superbum'&&p.wetRecovery&&p.energy<40;
+  const rate=folded?rates.shelter:t.object==='shelter'?shelterRestRate(s):rates[type]||1;
+  recover('energy',rate,REST_ENERGY_LIMIT);
   p.motion.kind='rest';
  }
  else if(t.kind==='drink'||t.kind==='edgeDrink'){

@@ -243,7 +243,7 @@ test('wilt accounting respects available compost space and keeps the fifth loose
  a.equal(s.rng.litter,rng);a.equal(L.piles(s).length,1);a.equal(F.Objects.storedLeaf(s),amount+2);
  const p=L.piles(s)[0];
  for(let i=0;i<4;i++)a.equal(L.land(s,p.sector,p),'loose');
- a.equal(p.O,0);a.equal(L.land(s,p.sector,p),'formed');a.equal(p.O,5);a.equal(p.U,2);
+ a.equal(p.O,0);a.equal(L.leafPile(s,p.sector),undefined);a.equal(L.land(s,p.sector,p),'formed');a.equal(L.leafPile(s,p.sector),p);a.equal(p.O,5);a.equal(p.U,2);
  a.ok(F.leafSource(s,p.id));L.validate(s);
  p.U+=F.Objects.litterCap(s)-L.compost(s)-.25;
  const soil=s.objects.ledger.soil;
@@ -274,11 +274,17 @@ test('a continuous run and reloaded clocks agree on the tick of natural decay, a
  s.world.southFerns={[fern.id]:S.record(s,fern,B.dryAge(id)+B.drySpan(id)-52)};
  s.layoutRevision++;
  const hits=[];
- for(let i=0;i<3;i++){
+ for(let i=0;i<4;i++){
   let t=F.clone(s);
   const times=[];
   for(let tick=1;tick<=70;tick++){
    if(i===1&&tick%7===0)t=F.migrate(t);
+   if(i===3){
+    // A speculative tick may be discarded, then replayed for the real frame.
+    const draft=F.copyForTick(t);draft.worldTick++;
+    S.step(draft,{wet:false,hot:tick%3===0},()=>{});
+    t=F.copyForTick(t);
+   }
    if(i===2&&tick===12)P.trim(t,P.list(t,'south').find(p=>p.id===fern.id));
    t.worldTick++;
    S.step(t,{wet:false,hot:tick%3===0},(v,p)=>{if(p.id===fern.id)times.push(tick);});
@@ -286,5 +292,5 @@ test('a continuous run and reloaded clocks agree on the tick of natural decay, a
   hits.push(times);
  }
  a.equal(hits[0].length,1);a.ok(hits[0][0]<52);
- a.deepEqual(hits[1],hits[0]);a.deepEqual(hits[2],[]);
+ a.deepEqual(hits[1],hits[0]);a.deepEqual(hits[2],[]);a.deepEqual(hits[3],hits[0]);
 });

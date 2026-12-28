@@ -2887,6 +2887,7 @@ function tickClone(x){
 function copyForTick(s){
  const next=Trees.copyForTick(s,tickClone(s));
  Silvergrass.copyWindForTick(s,next);
+ SouthFerns.copyForTick(s,next);
  if(s.world?.waterway)next.world.waterway=s.world.waterway;
  return Obj.copyForTick(s,Friendship.copyForTick(s,AfterRain.copyForTick(s,QuietSocial.copyForTick(s,next))));
 }

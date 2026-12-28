@@ -89,6 +89,9 @@ function floor(s,withSpot=false){return leaves(s).filter(l=>l.kind!==SILVER.kind
 function antCarry(s){return (s.objects?.creatures?dep('creatures').carried(s):0)+(dep('skills')?.carried?.(s)||0);}   // + leaves 코로나 is carrying (SRS v2.36 SK-04)
 // 억새 거름은 숲의 거름 한도에 들지 않는다(아래 decompose 참고).
 function compost(s){return [...piles(s),...beds(s)].reduce((v,p)=>v+(p.kind===SILVER.kind?0:p.U),dep('compost-bundle').stored(s));}
+// The nutrient stain is edible but must not reserve a loose-leaf landing
+// or make a wind-blown leaf target a nonexistent heap.
+const leafPile=(s,i)=>piles(s).find(p=>p.sector===i&&(!p.fernHumus||p.O>eps));
 function sectorRaw(s,i){
  const p=piles(s).find(p=>p.sector===i);
  // A new shoreline carry may have to return its leaf if the destination changes.
@@ -100,7 +103,7 @@ function blocked(s,q,pad=.035){
  const Space=dep('spatial');if(!Space.walkable(s,q))return true;
  if(Obj().springs(s).some(z=>Math.hypot(q.x-z.x,(q.y-z.y)*1.6)<.16))return true;
  if(s.patches.some(z=>z.id!=='shelter'&&Math.hypot(q.x-z.x,(q.y-z.y)*1.6)<.11))return true;
- return piles(s).some(p=>Math.hypot(q.x-p.x,(q.y-p.y)*1.6)<pad*2);
+ return piles(s).some(p=>(!p.fernHumus||p.O>eps)&&Math.hypot(q.x-p.x,(q.y-p.y)*1.6)<pad*2);
 }
 function spot(s,i,tries=8){
  if(!open(s,i))return null;
@@ -149,8 +152,8 @@ function compostFrond(s,root){
  if(amount>eps){
   const sector=sectorOf(root,s);
   let best=.31;
-  for(const p of [...piles(s),...beds(s)]){
-   if(p.kind===SILVER.kind||!World.areaContains(s,p))continue;
+  for(const p of piles(s)){
+   if(!p.fernHumus||p.kind===SILVER.kind||!World.areaContains(s,p))continue;
    const d=Math.hypot(root.x-p.x,1.6*(root.y-p.y));
    if(d<best){target=p;best=d;}
   }
@@ -163,7 +166,7 @@ function compostFrond(s,root){
     if(!open(s,i)||meadowSector(i)||!World.inside(s,q,World.accessTravel(s))||World.inWater(s,q)||
        World.inStream(s,q)||World.streamFlooded(s,q)||blocked(s,q))continue;
     const existing=piles(s).find(p=>p.sector===i);
-    if(existing){target=existing;break;}
+    if(existing){if(!existing.fernHumus)continue;target=existing;break;}
     target=newPile(s,i,0,q);target.fernHumus=true;
     break;
    }
@@ -510,7 +513,7 @@ function driftFall(s){
   for(let j=0;j<list.length;j++){
    const center=list[(start+j)%list.length],i=sectorOf(center,s);
    if(!open(s,i)||sectorRaw(s,i)+1>SECTOR+eps)continue;
-   const p=piles(s).find(p=>p.sector===i);
+   const p=leafPile(s,i);
    if(p){
     if(p.kind===undefined&&pocketZone(s,p,line)===sites&&clearDrift(s,p,sites,line))return p;
     continue;
@@ -526,7 +529,7 @@ function driftFall(s){
    const center=sites===mossDrifts?mossPoint(s,index):driftPoint(s,sites,x,y,line);
    const i=sectorOf(center,s);
    if(!open(s,i)||sectorRaw(s,i)+1>SECTOR+eps)continue;
-   const p=piles(s).find(p=>p.sector===i);
+   const p=leafPile(s,i);
    if(p){
     if(p.kind!==undefined||!clearDrift(s,p,sites,line))continue;
     // A few windblown singles beyond the core keep ant routes supplied
@@ -534,7 +537,7 @@ function driftFall(s){
     if(sites!==mossDrifts&&sites!==groveEdge&&rnd(s)<.17){
      const a=(s.weather.wind_dir||0)+3*(rnd(s)-.5);
      const q={x:p.x+.17*Math.cos(a),y:p.y+.106*Math.sin(a)},next=sectorOf(q,s);
-     if(next!==i&&open(s,next)&&!piles(s).some(z=>z.sector===next)&&sectorRaw(s,next)<2&&
+     if(next!==i&&open(s,next)&&!leafPile(s,next)&&sectorRaw(s,next)<2&&
         clearDrift(s,q,sites,line)&&!blocked(s,q))return q;
     }
     return p;
@@ -556,7 +559,7 @@ function fall(s){
  const chance=1-Math.exp(-o.dayQuota*factor(s)/1200);if(rnd(s)>=chance)return;
  // Migrated piles may retain their position in a neighbouring bookkeeping sector.
  const drift=driftFall(s),i=drift?(drift.sector??sectorOf(drift,s)):pick(s);
- const q=drift||(i===null?null:(piles(s).find(p=>p.sector===i)||spot(s,i)));
+ const q=drift||(i===null?null:(leafPile(s,i)||spot(s,i)));
  if(!q){st.missed++;return;}
  const bed=beds(s).find(z=>z.id!=='litter'&&z.O+1<=SECTOR&&Math.hypot(q.x-z.x,(q.y-z.y)*1.6)<.24);
  if(bed)bed.O+=1;else land(s,i,q);
@@ -590,7 +593,7 @@ function leeDestination(s,leaf,breaks,obstacles){
    const lateral=sideSign*q.width*edge;
    const ahead=q.face+.067+(leaf.id%3)*.012;
    const p={x:q.x+q.dx*ahead-q.dy*lateral,y:q.y+(q.dy*ahead+q.dx*lateral)/q.aspect};
-   const i=sectorOf(p,s),pile=piles(s).find(p=>p.sector===i);
+   const i=sectorOf(p,s),pile=leafPile(s,i);
    const goal=pile??p,gap=S.distance(leaf,goal);
    const target=leeVector(goal,q);
    if(target.forward<forward-.009||target.forward>q.face+.22||Math.abs(target.side)>q.width||gap<.018||gap>=reach||!open(s,i)||sectorRaw(s,i)+(i===leaf.sector?0:1)>SECTOR+eps||
@@ -622,7 +625,7 @@ function blow(s){
   if(!target&&w.wind<60)continue;
   const i=target?.i??neighbor(l.sector,dc,dr);
   if(!open(s,i)||sectorRaw(s,i)+(i===l.sector?0:1)>SECTOR+eps)continue;
-  const q=target?.q??(piles(s).find(p=>p.sector===i)||spot(s,i,4));
+  const q=target?.q??(leafPile(s,i)||spot(s,i,4));
   if(!q)continue;
   st.leaves=st.leaves.filter(x=>x!==l);
   const kind=land(s,i,q,l.kind),moved=kind==='loose'?st.leaves.at(-1):null;
@@ -948,5 +951,5 @@ function validate(s){
  if(floor(s)>Math.max(LCAP*AREA_MAX,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
  if(compost(s)>ucap(s)+(s.objects.overflow||0)+1e-6)throw Error('부식층 영양이 상한을 넘었어요.');
 }
-return {compostFrond,dropFrond,tidy,redistributeOnce,SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
+return {leafPile,compostFrond,dropFrond,tidy,redistributeOnce,SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
 });

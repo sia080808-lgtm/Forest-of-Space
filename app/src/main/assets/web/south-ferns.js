@@ -205,6 +205,15 @@ function life(s,p,row,clock=season(s),bank=false,now=s.worldTick){
 // Schedule a recheck at the earliest possible crossing (at most 2 age ticks
 // per second once mature). All plants are checked at the start of winter.
 const checks=new WeakMap();
+// The WebView advances a draft. Share the pending timetable until either
+// branch consumes a batch. A discarded tick cannot consume the live batch.
+function copyForTick(s,next){
+ const plan=checks.get(s);
+ if(plan&&plan.clock===s.world.fernClimate&&plan.tick===s.worldTick){
+  plan.shared=true;
+  checks.set(next,{...plan,clock:next.world.fernClimate});
+ }
+}
 function settleFronds(s,c,a,weather,onWilt){
  const now=s.worldTick,w=s.world,winter=c.id==='winter';
  const southOpen=World.areaOpen(s,'south'),creekOpen=World.areaOpen(s,'creek');
@@ -219,6 +228,7 @@ function settleFronds(s,c,a,weather,onWilt){
  plan.tick=now;
  const batch=reset?[...mossPlants(s),...selectable(s)]:plan.due.get(now);
  if(!batch)return;
+ if(plan.shared){plan.due=new Map(plan.due);plan.shared=false;}
  plan.due.delete(now);
  const clock={...a,first:c.year===1,winter};
  const prev={...clock,winter:false,wet:a.wet-Number(!winter&&weather.wet),hot:a.hot-Number(!winter&&weather.hot)};
@@ -230,8 +240,7 @@ function settleFronds(s,c,a,weather,onWilt){
   if((winter||q.stage===4)&&row?.start!==now&&life(s,p,row,prev,bank,now-1).stage===3)onWilt(s,p);
   const next=now+Math.ceil(q.untilRest/2);
   if(!winter&&next<a.spring+3*Env.SEASON_LEN){
-   if(!plan.due.has(next))plan.due.set(next,[]);
-   plan.due.get(next).push(p);
+   plan.due.set(next,[...(plan.due.get(next)??[]),p]);
   }
  }
 }
@@ -431,5 +440,5 @@ function validate(s){
   occupied.add(key);
  }
 }
-return Object.freeze({mossSites,mossRoots,mossPlants,step,season,life,record,sites,site,bankLayout,bankRoots,selectable,path,soil,active,obstructions,contact,replant,validate});
+return Object.freeze({mossSites,mossRoots,mossPlants,step,copyForTick,season,life,record,sites,site,bankLayout,bankRoots,selectable,path,soil,active,obstructions,contact,replant,validate});
 });
