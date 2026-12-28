@@ -107,12 +107,14 @@ test('the same mature plume stays all year and new plants take three shapes befo
  F.valid(s);
 });
 
-test('Gobi soil redirects at most two existing spring renewals and cannot occupy the middle trail',()=>{
+test('Gobi soil redirects at most two existing spring renewals and may use the old middle trail',()=>{
  const s=meadow(),cal=at('spring',0,2,0);
  const sites=[[.30,3.20],[.90,3.45],[.45,3.66],[2.4,3.65],[2.1,4.14],[2.55,4.42]];
  const trail={x:F.MeadowPuddles.trailX(3.5-.04),y:3.5,year:1};
+ // 1.3.256: 가운데 기본 길이 없어져 예전 길 자리의 흙도 다른 들판처럼 기억한다.
  G.rememberGobiSoil(s,trail);
- assert.equal(s.world.silvergrassGobiSites,undefined);
+ assert.equal(s.world.silvergrassGobiSites.sites.length,1);
+ delete s.world.silvergrassGobiSites;
  for(const [x,y] of sites)G.rememberGobiSoil(s,{x,y,year:1});
  G.rememberGobiSoil(s,{x:.32,y:3.20,year:1});
  assert.equal(s.world.silvergrassGobiSites.sites.length,sites.length);

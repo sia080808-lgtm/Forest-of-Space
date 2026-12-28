@@ -148,9 +148,9 @@ return Object.freeze({
       const py=Y(y)+dx*angle+u*u*49+8*sin(u*9+n)+20*(seed(id*1.37)-.5);
       const worldY=fieldTop+(y1-fieldTop)*py/height;
       const gap=side*(px-edge(worldY)),rim=34+9*sin(worldY*15+side*1.9);
-      if(gap<rim||px<-21||px>width+29)continue;
+      if(px<-21||px>width+29)continue;
       const scale=.68+.32*sin(n*2.78+u*3);
-      const size=Math.min(25+(37+53*seed(id+.97))*scale,(gap-rim+24)*1.51);
+      const size=25+(37+53*seed(id+.97))*scale;
       const h=size*(.21+.19*seed(id+16.52));
       c.save();c.translate(px,py);c.rotate(angle*.46+.10*cos(k+n));
       c.globalAlpha=v*(.50+.39*seed(id+21.82))*(1-u*u*2.45);
@@ -162,23 +162,13 @@ return Object.freeze({
    pool(545,Y(3.49),223,53,'#fff1b2',.37,-.39);
    pool(49,Y(4.83),339,91,'#55474a',.59,.12);
    pool(735,Y(4.05),215,56,'#fce29b',.43,-.26);
-   // Broken banks of shade leave a light, tapering opening on the actual walkable axis.
-   for(let i=0;i<145;i++){
+   // 1.3.256: no bare central trail. The middle of the field carries the same straw banks as its sides.
+   for(let i=0;i<34;i++){
     if(i%12===0)yield;
-    const y=2.65+i*.017,x=edge(y),a=ramp(y,2.65,3.20);
-    const shoulder=45+10*sin(y*18)+9*sin(y*9.1)+11*ramp(y,4.24,4.9);
-    for(const side of [-1,1]){
-     const distance=shoulder+62*seed(i*1.2+side)+18*sin(y*21*side);
-     pool(x+side*distance,Y(y),18+43*seed(i+side),15,'#625e4b',a*.14,-.18);
-     pool(x+side*distance*1.29,Y(y)+8,24,4,'#fbe6aa',a*.29,-.1);
-    }
-    pool(x,Y(y),shoulder*1.47,18,'#feebc4',a*.37);
-    pool(x+4*sin(y*14),Y(y),shoulder*.74,13,'#b28d68',a*.24);
-   }
-   for(let i=1;i<720;i++){
-    if(i%64===0)yield;
-    const y=2.91+2.11*seed(i*1.28),x=edge(y)+(seed(i*.82)-.5)*76;
-    dot(c,x,Y(y),.32+1.21*seed(i+.13),.23+seed(i)*.51,i%4?'#91623e':'#fff1c5',.09+seed(i*.37)*.24,.5*sin(i));
+    const y=2.80+i*.071+.03*seed(i+.4),x=edge(y)+(seed(i*1.7)-.5)*150,a=ramp(y,2.75,3.25);
+    const r=70+90*seed(i+.9),angle=-.2+.14*sin(i*2.3);
+    pool(x,Y(y),r,20+12*seed(i*3.1),i%3?'#425b4f':'#654220',.52*a,angle);
+    pool(x-8,Y(y)-17,r*.9,11+9*seed(i),'#f9e8ba',.50*a,angle);
    }
    // Wind-cut shoulders in the paper. Break each ridge into a few
    // drifts of straw, with clean ground left along the walkable bend.
@@ -440,7 +430,7 @@ return Object.freeze({
    let shape=forms.get(p);
    if(shape)return shape;
    const path=Forest.MeadowPuddles.trailX(p.y);
-   const nearPath=ramp(Math.abs(p.x-path),.095,.32);
+   const nearPath=1;
    const short=p.low;
    // Sample the slow swells independently of each stem's random seed. A bank
    // catches light together, while its fringe breaks into single, sparser heads.

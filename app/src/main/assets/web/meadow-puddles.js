@@ -65,9 +65,6 @@ function preview(s,point,id){
  if(!old)throw Error('바람 들판의 웅덩이를 확인해 주세요.');
  const next={...old,x:point.x,y:point.y},box=footprint(next,1.12);
  if(!Number.isFinite(next.x)||!Number.isFinite(next.y)||!fits(box))throw Error('웅덩이는 바람 들판 안에 놓아주세요.');
- const trail=[box.y0,next.y,box.y1].map(trailX);
- if(box.x0<Math.max(...trail)+.12&&box.x1>Math.min(...trail)-.12)
-  throw Error('가운데 흙길을 비워주세요.');
  if(World.streamCovers(s,box))throw Error('시냇물에서 조금 떨어뜨려 주세요.');
  const ruin=World.meadowRuin(s);
  if(ruin&&World.boxesOverlap(box,World.meadowRuinFootprint(ruin)))
