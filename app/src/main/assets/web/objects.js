@@ -1648,7 +1648,10 @@ function archRest(s,p,walk){
 }
 function nearestRefuge(s,p,Space,Sh,reason){
  const sites=Bamboo.benchSites(s);
- const local=Decor.meadowSeats(s).filter(q=>Space.distance(p,q)<1.10&&(q.type===Decor.ROOF||
+ // 사용자("억새숲에 쉼터가 있는데도 남쪽 숲 바위 쉼터로 쉬러 가더라"): 1.10 안에 있을 때만 후보였다.
+ // 억새숲 안에 있는 친구는 거리와 상관없이 억새숲 자리를 후보로 본다(가장 가까운 3곳만 길을 찾는다).
+ const reach=inMeadow(s,p)?Infinity:1.10;
+ const local=Decor.meadowSeats(s).filter(q=>Space.distance(p,q)<reach&&(q.type===Decor.ROOF||
   reason==='energy'&&(q.type!==Decor.SUN_ROCK||dep('vitals').isDay(s)&&s.weather.kind==='sun')));
  if(!sites.length&&!local.length)return null;
  const seats=[...sites.flatMap(site=>Bamboo.benchSeats(site).map(q=>({site,q,min:Space.distance(p,q)}))),
@@ -2840,7 +2843,9 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  const grade=urgency(s,p),valid=current&&effectsValid(s,p,current)&&!goalsDone(s,p,current);
  const emergencyChange=current&&grade<(current.grade??2);
  // Keep an active weather stay in the rock shelter as the friend warms or dries inside.
- const inRockShelter=valid&&current.object==='shelter'&&Sh.isRock(Sh.facility(s,p.shelter?.facilityId))&&Sh.inside(s,p);
+ // 사용자 제보("겨울에 쉼터에 들어갔다가 좀만 녹였다가 다시 나와서 … 왔다 갔다"): 바위 쉼터에서만 머물렀고 다른 쉼터에서는
+ // 들어서자마자 '안이라 안 춥다'로 볼일이 끝나 1~5틱 만에 나왔다가 30~40틱 뒤 다시 들어왔다. 모든 쉼터에서 머문다.
+ const inRockShelter=valid&&current.object==='shelter'&&Sh.inside(s,p);
  const stayingForRain=inRockShelter&&current.reason==='shelterRain';
  const stayingForWarmth=inRockShelter&&current.reason==='warm';
  if(valid&&!emergencyChange&&s.worldTick<(p.nextObjectChoice||0))return;
