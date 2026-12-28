@@ -814,7 +814,7 @@ test('planted trees carry sun flecks through growth, wind, storage, a flip and a
   const draw=c.drawImage.bind(c),images=[];
   c.drawImage=(tile,...args)=>{
    const m=c.getTransform();
-   images.push({tile,matrix:[m.a,m.b,m.c,m.d,m.e,m.f]});
+   images.push({tile,args,alpha:c.globalAlpha,matrix:[m.a,m.b,m.c,m.d,m.e,m.f]});
    draw(tile,...args);
   };
   sc.phase=phase;
@@ -832,12 +832,38 @@ test('planted trees carry sun flecks through growth, wind, storage, a flip and a
   for(const t of T.active(s)){
    const before=JSON.stringify(s),casts=cast(t,0),a=casts[0],b=cast(t,1.25)[0];
    assert.equal(t.growthAge,age);
-   assert.equal(casts.length,age===3600&&t.id==='zelkova-1'?3:2,'no extra projection');
+   const base=age===3600&&t.id==='zelkova-1'?3:2;
+   assert.equal(casts.length,base+2,'only two partial highlights in a breeze');
+   const [left,right]=casts.slice(1,3),later=cast(t,1.25);
+   assert.equal(left.tile,right.tile);
+   assert.equal(left.tile,later[1].tile,'reuse both openings');
+   assert.equal(left.tile.width,120);
+   assert.equal(left.tile.height,64);
+   assert.deepEqual(left.args.slice(0,4),[0,0,60,64]);
+   assert.deepEqual(right.args.slice(0,4),[60,0,60,64]);
+   assert.deepEqual(left.matrix,a.matrix);
+   assert.deepEqual(right.matrix,a.matrix);
+   assert.ok(flecks(left.tile)>0);
+   const differences=Array.from({length:8},(_,i)=>{
+    const [,l,r]=cast(t,i*.5);
+    return l.alpha-r.alpha;
+   });
+   assert.ok(Math.max(...differences)>.01&&Math.min(...differences)<-.01,
+    "each opening takes a turn as the brighter one over a wind cycle");
+   sc.camera.overview=true;
+   assert.equal(cast(t,0).length,base);
+   sc.camera.overview=false;sc.camera.z=.5;
+   assert.equal(cast(t,0).length,base);
+   sc.camera.z=1;
+   s.weather.wind=0;
+   assert.equal(cast(t,0).length,base);
+   s.weather.wind=32;
    assert.equal(a.tile,b.tile,'reuse the same image as the breeze changes');
    assert.ok(flecks(a.tile)>0,t.id+' has sun at '+age);
    assert.notDeepEqual(a.matrix,b.matrix,'light and shade move together');
    assert.equal(JSON.stringify(s),before,'rendering is neutral');
    s.settings.reducedMotion=true;
+   assert.equal(cast(t,0).length,base);
    assert.deepEqual(cast(t,0)[0].matrix,cast(t,1.25)[0].matrix);
    s.settings.reducedMotion=false;
    s.weather.kind='rain';

@@ -32,8 +32,15 @@ function wash(c,color,x,y,rx,ry,a,angle=0){
  if(!brush){
   brush=ForestEffects.canvas(80,80);
   const g=brush.getContext('2d'),radial=g.createRadialGradient(40,40,0,40,40,40);
-  radial.addColorStop(0,color);radial.addColorStop(.40,color+'ae');
-  radial.addColorStop(.74,color+'38');radial.addColorStop(1,color+'00');
+  radial.addColorStop(0,color);
+  if(color===leafGlow){
+   // Roll the bright core off into a longer, faint edge on the cached brush.
+   radial.addColorStop(.36,color+'9c');radial.addColorStop(.69,color+'2b');
+   radial.addColorStop(.9,color+'05');
+  }else{
+   radial.addColorStop(.40,color+'ae');radial.addColorStop(.74,color+'38');
+  }
+  radial.addColorStop(1,color+'00');
   g.fillStyle=radial;g.fillRect(0,0,80,80);brushes.set(color,brush);
  }
  c.save();c.translate(x,y);if(angle)c.rotate(angle);
@@ -48,28 +55,65 @@ const ink=['#726076','#385855','#766066','#53647c'];
 // Keep headroom for bright flecks by thinning only the cached shade. Its
 // opacity is restored when drawing the combined tile, without a second pass.
 const shadeInk=.5;
+const leafGlow='#ffffed';
+const fleckGain={cherry:.90,zelkova:.85,willow:1};
+const openings=new WeakMap();
 let fleckSheet;
 function canopyLight(target,type,seed,gain,young=false){
  const willow=type==='willow',broad=type==='zelkova';
+ // Scale both the steady wash and the moving openings, leaving root ink alone.
+ // Growth sprites already use a dedicated low gain of .58.
+ if(!young)gain*=fleckGain[type]??1;
  let state=173+seed*997+(willow?7:broad?71:0);
  const rand=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
  // A single scratch surface, shared even between growth stages. Clip the
  // light against the actual soft canopy, keeping root ink and gaps clear.
  const tile=fleckSheet??=ForestEffects.canvas(120,88),g=tile.getContext('2d');
  g.clearRect(0,0,120,88);
- const count=willow?10:broad?14:9;
- for(let i=0;i<count;i++){
-  const u=(i+.12+.76*rand())/count;
-  const x=willow?27+81*u:12+96*u;
-  const y=willow?18+32*rand():16+20*rand()+10*(2*u-1)**2;
-  const size=.75+.55*rand(),strength=.55+.45*rand();
-  wash(g,'#ffedac',x,y,(willow?5:broad?8:12)*size,16*size,.52*strength);
-  for(let j=0;j<(willow?4:7);j++){
-   const r=size*(.43+.85*rand()),px=x+(rand()-.5)*(willow?6:14),py=y+20*(rand()-.5);
-   const rx=(willow?1.55:broad?1.82:2.32)*r,ry=(willow?12:6.8)*r;
-   wash(g,'#ffffed',px,py,rx,ry,strength,.28*(rand()-.5));
+ // Leave a stretch of uninterrupted shade. Small satellites belong to a
+ // branch, rather than occupying evenly spaced slots across the tree.
+ const centers=willow?[[38,36],[87,30],[70,24]]:broad?[[29,27],[82,31],[48,18]]:[[30,32],[77,25],[93,34]];
+ const drift=rand()*8-4;
+ const cluster=(ctx,x,y,size,n,strength)=>{
+  wash(ctx,'#ffedac',x,y,(willow?6:broad?10:12)*size,16*size,.52*strength);
+  for(let j=0;j<n;j++){
+   const r=size*(.43+.85*rand()),px=x+(rand()-.5)*(willow?7:16),py=y+20*(rand()-.5);
+   const rx=(willow?1.55:broad?1.87:2.3)*r,ry=(willow?12:6.8)*r;
+   wash(ctx,leafGlow,px,py,rx*1.10,ry*1.10,strength,.28*(rand()-.5));
   }
+ };
+ // Only the two outer openings breathe. Each occupies its own half of
+ // one small sheet, clipped before the shadow itself receives any light.
+ const gaps=ForestEffects.canvas(120,64),p=gaps.getContext('2d');
+ if(broad&&!young){
+  // A wide, open crown leaves narrow slivers of sun at different depths.
+  // Leave the trunk and the middle of the projected forks in shadow.
+  for(const [x,y,size,n,a] of [[14,36,.70,4,.65],[26,27,.85,6,.91],[34,42,.62,4,.62],
+   [43,20,.64,4,.73],[54,32,.57,3,.49],[72,19,.75,5,.8],[83,39,.7,4,.63],
+   [90,27,.86,6,.84],[105,38,.62,4,.65]]){
+   cluster(g,x+drift,y,size,n,a);
+  }
+  cluster(p,31+drift,30,.86,7,.95);
+  cluster(p,45+drift,23,.64,4,.79);
+  cluster(p,79+drift,26,.81,7,.91);
+  cluster(p,94+drift,33,.66,4,.74);
+ }else{
+  for(let i=0;i<centers.length;i++){
+   const x=centers[i][0]+drift,y=centers[i][1]+rand()*8-4;
+   const size=i===2?.81:1.08;
+   cluster(g,x,y,size,willow?5:broad?10:8,i===2?.63:.88);
+   if(i===2)continue;
+   const side=i?-1:1;
+   cluster(g,x-9*side,y+7,.84,willow?3:6,.65);
+   if(broad)cluster(g,x-16*side,y-3,.81,7,.71);
+   cluster(p,x+8*side,y+4,1.18,willow?8:12,1);
+   cluster(p,x-3*side,y-7,.91,5,.86);
+  }
+  if(!willow)cluster(g,58+drift,33,.7,4,.53);
  }
+ p.globalCompositeOperation='destination-in';
+ p.drawImage(target.canvas,0,0,120,88);
+ openings.set(target.canvas,{gaps,gain});
  g.save();g.globalCompositeOperation='destination-in';
  g.drawImage(target.canvas,0,0,120,88);g.restore();
  target.save();
@@ -82,7 +126,27 @@ function canopyLight(target,type,seed,gain,young=false){
  if(!young)target.drawImage(tile,0,0,120,88);
  target.restore();
 }
-function shadow(atlas,cell,rootContact,type,seed){
+// Share the projection and the wind front with the crown. No per-frame
+// paths, masking, filters or canvas allocation. Fade out detail on zoom-out.
+function drawShade(c,tile,x,y,w,h,camera,pose,seed){
+ c.drawImage(tile,x,y,w,h);
+ if(!pose||camera?.overview||camera?.z<=.55)return;
+ const layer=openings.get(tile);
+ if(!layer)return;
+ const detail=clamp(((camera?.z??1)-.55)/.35);
+ const strength=clamp((pose.wind-5)/26);
+ const time=ForestTreeWind.windPhase(pose.phase,pose.bearing,pose.x,pose.y).t;
+ const phase=time*Math.PI/2+seed*.73;
+ const alpha=c.globalAlpha,peak=alpha*layer.gain*detail*strength;
+ for(let i=0;i<2;i++){
+  const t=phase+i*2.28;
+  const gap=.5+.37*Math.sin(t)+.13*Math.sin(2*t+.8*i);
+  c.globalAlpha=peak*(.06+.88*gap*gap);
+  c.drawImage(layer.gaps,i*60,0,60,64,x+i*w*.5,y,w*.5,h*64/88);
+ }
+ c.globalAlpha=alpha;
+}
+function shadow(atlas,cell,rootContact,type,crownSeed){
  let slots=crowns.get(atlas);
  if(!slots){slots=[];crowns.set(atlas,slots);}
  const key=cell+(rootContact?4:0);
@@ -92,11 +156,13 @@ function shadow(atlas,cell,rootContact,type,seed){
  // Reuse a soft bleed under the actual twigs. The fading tip is away
  // from the root. Cutting the lower quarter would detach the shadow.
  const x=cell%2*w,y=Math.floor(cell/2)*h;
- g.filter='blur(1.7px)';g.globalAlpha=.74;
+ // Keep the fine root contact separate from the soft penumbra of high branches.
+ const high=rootContact&&cell!==3;
+ g.filter=high?'blur(3.6px)':'blur(1.7px)';g.globalAlpha=high?.91:.74;
  g.drawImage(atlas,x,y,w,h,0,0,120,88);
- g.filter='none';g.globalAlpha=.52;
+ g.filter='none';g.globalAlpha=high?.18:.52;
  g.drawImage(atlas,x,y,w,h,0,0,120,88);
- g.globalAlpha=1;g.globalCompositeOperation='source-in';g.fillStyle=ink[cell];g.fillRect(0,0,120,88);
+ g.globalAlpha=1;g.globalCompositeOperation='source-in';g.fillStyle=high&&cell===1?'#4b6148':ink[cell];g.fillRect(0,0,120,88);
  const fade=g.createLinearGradient(0,0,0,88);
  fade.addColorStop(0,'#fff0');fade.addColorStop(.19,'#ffffff8c');
  fade.addColorStop(.57,'#ffffffcd');
@@ -105,7 +171,7 @@ function shadow(atlas,cell,rootContact,type,seed){
  fade.addColorStop(rootContact?.91:.98,'#fff');
  fade.addColorStop(rootContact?.974:1,'#fff0');
  g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,120,88);
- if(cell!==3)canopyLight(g,type,seed,cell===2?.62:cell===0?.86:1);
+ if(cell!==3)canopyLight(g,type,crownSeed,cell===2?.62:cell===0?.86:1);
  slots[key]=tile;return tile;
 }
 // The mature atlases share a registered root across their seasonal cells.
@@ -146,7 +212,7 @@ function treeContact(c,foot,width,height,contrast,zelkovaAtlas,facing,cal){
   wash(c,'#665a50',foot.x,foot.y+ry*.32,rx,ry,.15+.24*contrast);
   return;
  }
- wash(c,'#665a50',foot.x,foot.y+ry*.27,rx,ry*.82,.08+.11*contrast);
+ wash(c,'#665a50',foot.x,foot.y+ry*.34,rx*1.26,ry*1.06,.10+.15*contrast);
  const blend=cal?.blend??1,{left,right,top}=rootCrop;
  const paint=(season,weight)=>{
   if(weight<.005)return;
@@ -161,7 +227,7 @@ function treeContact(c,foot,width,height,contrast,zelkovaAtlas,facing,cal){
  paint(cal?.id,blend);
  if(blend<1)paint(cal.prev,1-blend);
 }
-function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,shape,crown,seed){
+function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,shape,crown,seed=0){
  const atlas=sc.assets[type+'Seasons'];
  if(!atlas||opacity<.006)return;
  const wind=globalThis.ForestTreeWind;
@@ -183,7 +249,8 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,s
   // Project the moving tip, keeping the base fixed at its trunk.
   c.transform(facing,0,facing*lean-m.cast*reach,-m.length*1.18,root.x,root.y);
   if(shape?.sweep)c.transform(1,shape.rise*height/width,-shape.sweep*width/height,1,0,0);
-  c.drawImage(shadow(crown?.(cell)??atlas,cell,rootContact,type,seed),-root.u*breadth,-root.v*height,breadth,height);
+  const tile=shadow(crown?.(cell)??atlas,cell,rootContact,type,shape?.sweep?seed:0);
+  drawShade(c,tile,-root.u*breadth,-root.v*height,breadth,height,sc.camera,pose,seed);
   c.restore();
  };
  draw(cal.id,cal.blend??1);
@@ -858,5 +925,5 @@ function air(sc,c,w,h,s,cal,view){
   }
  }
 }
-return {profile,object,grounded,lowStone,foot,treeFoot,treeContact,canopyLight,project,ground,entrance,porch,shelterPose,leafLight,over,backlight,rim,surfaceState,reflection,air};
+return {profile,object,grounded,lowStone,foot,treeFoot,treeContact,canopyLight,drawShade,project,ground,entrance,porch,shelterPose,leafLight,over,backlight,rim,surfaceState,reflection,air};
 });
