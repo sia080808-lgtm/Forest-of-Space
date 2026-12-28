@@ -420,3 +420,36 @@ test('남쪽 숲 수풀은 산벚이 없는 저장에서도 길 양옆을 채우
  assert.ok(pixels(terrain(sc,s,{x0:.3,y0:1.27,x1:.8,y1:1.81})).equals(frame));
  assert.equal(JSON.stringify(s),saved);
 });
+
+test('southern tree undergrowth follows open ground, growth, preview and storage without changing the save',async()=>{
+ const {loadImage}=require('@napi-rs/canvas');
+ const sc=scene(),s=admin.seasonPreview(F,base,1,2,{timeKey:'noon',weatherKey:'sun'}).state;
+ sc.assets.bambooUnderstory=await loadImage(web+'assets/forest/regions/bamboo-grove/sprites/north-bamboo-understory.webp');
+ const cal=F.Environment.calendar(s),before=JSON.stringify(s);
+ const a={id:'cherry-1',x:1.26,y:1.77},b={...a,x:.70,y:1.98},free=[];
+ // Keep the root at the same canvas pixel while moving it between patches.
+ function paint(t,blocks=free,trees=[t]){
+  const c=createCanvas(400,224).getContext('2d');
+  c.translate(200-t.x*1080,122-t.y*1728);
+  art.south.ground(sc,c,1080,1728,s,cal,broad,trees,null,blocks);
+  return pixels(c);
+ }
+ const first=paint(a),next=paint(b);
+ assert.ok(hasInk(first)&&hasInk(next));
+ assert.ok(!first.equals(next));
+ assert.ok(first.equals(paint(a)));
+ sc.editing=true;
+ assert.ok(next.equals(paint(b)));
+ sc.restorePreview=b;
+ assert.ok(next.equals(paint(b,free,[])));
+ sc.restorePreview=null;sc.editing=false;
+ assert.ok(!hasInk(paint(a,free,[])));
+ const blocked=[{id:'rock',x0:a.x-.2,x1:a.x+.2,y0:a.y-.06,y1:a.y+.06}];
+ assert.ok(!hasInk(paint(a,blocked)));
+ const count=data=>data.reduce((n,v,i)=>n+Number(i%4===3&&v>12),0);
+ const tiny=count(paint({...a,growthAge:1})),young=count(paint({...a,growthAge:1500}));
+ assert.ok(tiny>0&&tiny<young&&young<count(first));
+ for(const id of ['zelkova-1','willow-1'])assert.ok(hasInk(paint({...a,id})));
+ assert.ok(!hasInk(paint({...a,y:.75})));
+ assert.equal(JSON.stringify(s),before);
+});

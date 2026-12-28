@@ -1371,40 +1371,69 @@ return Object.freeze({
   function distance(t){
    return windowAt(t.y,Forest.World.REGIONS.south.y0,1.45,1.50,1.68);
   }
-  const rootBeds=new WeakMap();
-  function rootBed(G,season,side){
-   let beds=rootBeds.get(G);
-   if(!beds){beds={};rootBeds.set(G,beds);}
-   const key=season+side;
-   if(beds[key])return beds[key];
-   const tile=canvas(236,96),g=tile.getContext('2d');
-   const [leaf,shadow,light]=palette[season].slice(0,3).map(wash);
-   const winter=season==='winter';
-   stamp(g,leaf,118,44,212,.31,-side*.06,.38);
-   stamp(g,shadow,118,49,174,.26,.02,.24);
-   stamp(g,shadow,120,48,83,.40,.03,.16);
-   stamp(g,light,117-34*side,60,111,.47,-side*.07,.18);
-   for(let i=0;i<10;i++){
-    const u=Math.sin(i*9.39+side*.75),v=Math.sin(i*4.945);
-    const x=118+side*(i<7?47+u*27:-42+u*18),y=51+v*12;
-    const a=(i<7?1:.7)*(.73+u*.22);
-    stamp(g,shadow,x,y+1,53,(winter?.13:.28)*a,0,.25);
-    if(winter){
-     const grass=G.meadowPlants;
-     if(!grass||i%2)continue;
-     const cell=grass.width/4,size=38+10*u;
-     g.drawImage(grass,i%3===0?cell:0,0,cell,grass.height,x-size*.5,y-size*.8,size,size);
-     stamp(g,light,x,y+2,32,.85,.03,.28);
-    }else{
-     const id='fern'+(1+i%5);
-     stamp(g,G[id+'_'+season]||G[id],x,y-6,61+16*v,a*.85,.24*u);
-     if(season==='autumn'&&i%3===0)stamp(g,G['prop_maple-'+(1+i%2)],x-9,y+5,24,a,u*.4,.76);
-    }
+  // A few small washes shared by all tree roots. Anchor the foliage to
+  // soil at the outer toes, leaving the shadow between the roots visible.
+  const sprigSheets=new WeakMap(),treeSites=new WeakMap();
+  function rootSprig(G,season,kind){
+   if(!G.bambooUnderstory)return null;
+   let tiles=sprigSheets.get(G);
+   if(!tiles)sprigSheets.set(G,tiles={});
+   const key=season+kind;
+   if(tiles[key])return tiles[key];
+   const tile=canvas(160,100),g=tile.getContext('2d');
+   const ink=fernInk(G,season),cold=season==='winter';
+   const leaf=(im,x,y,w,h,a)=>{
+    g.globalAlpha=a;g.drawImage(im,x-.5*w,y-.86*h,w,h);
+   };
+   stamp(g,ink.soil,79,74,154,.30,-.05,.24);
+   stamp(g,ink.shadow,82,75,108,.26,-.03,.15);
+   stamp(g,ink.soil,42,81,65,.28,.08,.22);
+   if(kind==='bank')leaf(ink.sedge,89,72,81,78,.81);
+   if(kind==='fern')leaf(ink.broad,76,73,94,81,.93);
+   if(kind==='fine')leaf(ink.fine,92,73,92,76,.88);
+   leaf(ink.low,kind==='low'?77:58,80,75,kind==='low'?53:39,.89);
+   leaf(ink.low,114,73,45,26,.72);
+   if(!cold&&kind==='fern')leaf(ink.curl,102,79,31,38,.75);
+   if(season==='autumn')stamp(g,G['prop_maple-1'],49,82,21,.82,.33,.75);
+   return tiles[key]=tile;
+  }
+  // Cache by the same layout as rocks. Growth can change without a layout
+  // revision. Pick the open side again only when a stage or layout changes.
+  function rootSites(s,t,blocks,water){
+   const T=Forest.Trees,W=Forest.World,stage=T.stage(t);
+   let cache=treeSites.get(blocks);
+   if(!cache)treeSites.set(blocks,cache=new Map());
+   const old=cache.get(t.id),face=T.direction(t);
+   if(old&&old.stage===stage&&old.x===t.x&&old.y===t.y&&old.face===face&&old.water===water)return old.sites;
+   const shape=T.visual(t),type=T.kind(t.id),sites=[];
+   const spread=stage===2?shape.width*(type==='zelkova'?.15:.12):stage===1?.042:.018;
+   const center=t.x+(stage===2&&type==='zelkova'?face*.02*shape.width:0);
+   const patch=Math.sin(9*t.x+4*t.y)+.62*Math.cos(15*t.y-3*t.x);
+   const first=patch<0?1:-1;
+   const scale=stage===0?.43:stage===1?.70:type==='zelkova'?1.17:1;
+   const bank=water?.main&&t.y>water.box.y0-.16&&
+    (typeof module==='object'?require('./waterway.js'):globalThis.ForestWaterway).projection(water.main,t);
+   for(const side of [first,-first]){
+    const small=sites.length>0;
+    if(small&&(stage===0||Math.abs(patch)>1.22))break;
+    const size=scale*(small?.105:.17+.016*patch);
+    const x=center+side*(spread+size*(small?.05:.106)),y=t.y+(small?.003:-.003+.004*patch)*scale;
+    const q={x,y};
+    if(!W.inside(s,q,W.REGIONS.south)||W.inWater(s,q)||water&&insideDraft(water,q))continue;
+    if(blocks.some(b=>b.id!==t.id&&x>b.x0-size*.31&&x<b.x1+size*.31&&y>b.y0-.019&&y<b.y1+.019))continue;
+    // Existing natural fronds take priority. Leave their growth and
+    // permanent positions to SouthFerns, including dormant plants.
+    const crowded=Forest.SouthFerns.sites.some(site=>{
+     const p=s.world.southFerns?.[site.id]??site;
+     return !p.dormant&&Math.abs(p.x-x)<.081*scale&&Math.abs(p.y-y)<.054*scale;
+    });
+    if(crowded&&small)continue;
+    const damp=bank&&bank.d<bank.r*1.6+.23;
+    const kind=stage===0||small||crowded?'low':damp?'bank':Math.cos(11*(t.x+.075*side)+7*t.y)>.1?'fine':'fern';
+    sites.push({x,y,size:crowded?size*.71:size,kind});
    }
-   if(season==='summer'){
-    g.globalCompositeOperation='source-atop';g.fillStyle='#28644668';g.fillRect(0,0,tile.width,tile.height);
-   }
-   return beds[key]=tile;
+   cache.set(t.id,{stage,x:t.x,y:t.y,face,water,sites});
+   return sites;
   }
   // A single ink drawing of a crozier, with two companion stems. Unfurled
   // pinnae are made from the same pigments as the mature understory.
@@ -1951,10 +1980,12 @@ return Object.freeze({
    const span=Forest.Environment.SEASON_LEN;
    return ease(cal.blend??1)*ease((span-cal.into)/430)*ForestSeasonArt.springBloom(s);
   }
-  function ground(sc,c,w,h,s,cal,view,trees,creekWaterPath){
+  function ground(sc,c,w,h,s,cal,view,trees,creekWaterPath,blocks){
    if(view.y1<1.04||view.y0>2.91||!cal||!Forest.World.areaOpen(s,'south'))return;
    const open=spring(s,cal),mix=ease(cal.blend??1),T=Forest.Trees;
    const showFlowers=open>.005;
+   const restore=sc.restorePreview;
+   if(T.kind(restore?.id))trees=trees.concat(restore);
    if(!showFlowers&&!trees.length)return;
    const G=sc.assets,{warmth,direct:sun,cast}=Forest.Environment.solar(s);
    // Only the local root and shelter accents follow their objects.
@@ -1969,7 +2000,12 @@ return Object.freeze({
      c.save();sc.streamPreview.clipFrameToBanks(c,w,h,view,creekWaterPath);
      clipped=true;
     }
-    stamp(c,im,x,y,width,alpha,angle,sy);
+    if(angle===0){
+     const saved=c.globalAlpha,height=width*ratio;
+     c.globalAlpha=saved*clamp(alpha);
+     c.drawImage(im,x-width/2,y-height/2,width,height);
+     c.globalAlpha=saved;
+    }else stamp(c,im,x,y,width,alpha,angle,sy);
    }
    if(showFlowers)for(const f of sc.visibleShelters(s)){
     if(!Forest.Shelter.isRock(f)||!south(f)||!visible(f,view,.75,.56))continue;
@@ -1983,14 +2019,25 @@ return Object.freeze({
     dab(light,x-47*k*cast,y+29*k,162*k,.45*sun*open,-.22,.31);
    }
    const fallen=!showFlowers||sc.regionalLite||sc.camera?.overview?0:ForestSeasonArt.style(cal,'petals')*ForestSeasonArt.springPetals(s);
+   const edit=sc.streamPreview;
+   const water=edit?.mode==='path'&&!edit.comparing&&edit.guide||Forest.World.streamGeometry(s);
    for(const t of trees){
     if(!south(t)||!visible(t,view,.87,.44))continue;
+    blocks??=Forest.SouthFerns.obstructions(s,sc.preview,sc.facilityPreview,restore);
+    for(const p of rootSites(s,t,blocks,water)){
+     const draw=(season,weight)=>{
+      const image=rootSprig(G,season,p.kind);
+      if(!image)return;
+      const d=p.size*w,k=season==='winter'?.48:1;
+      dab(image,p.x*w,p.y*h-d*.16*k,d,weight*(.91-.26*distance(t))*(season==='winter'?.46:1),0,k);
+     };
+     if(mix<1)draw(cal.prev,1-mix);
+     if(mix>0)draw(cal.id,mix);
+    }
+    if(!showFlowers)continue;
     const flowers=T.blossoms(t);if(!flowers)continue;
     const x=t.x*w,y=t.y*h,span=T.visual(t).width*w,idx=T.number(t.id);
-    const side=idx%2?1:-1,alpha=flowers*(.87-.48*distance(t))*(1-.43*open);
-    if(mix<1)dab(rootBed(G,cal.prev,side),x,y,span*1.24,alpha*(1-mix));
-    if(mix>0)dab(rootBed(G,cal.id,side),x,y,span*1.24,alpha*mix);
-    if(!showFlowers)continue;
+    const side=idx%2?1:-1;
     const data=prepare(G),{light,rose,scatter}=data,r=ForestSeasonArt.seed(t.id,4);
     const {fringe,petals}=cherryBank(G,data)[(idx+2)%3];
     const tip=side*(r+.55),angle=.13*tip;
