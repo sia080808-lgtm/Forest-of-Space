@@ -794,3 +794,66 @@ test('open seats cast a soft shadow between separate supports in both orientatio
   }
  }
 });
+
+test('planted trees carry sun flecks through growth, wind, storage, a flip and a move',async()=>{
+ const {loadImage}=require('@napi-rs/canvas'),vm=require('node:vm');
+ const Scene=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',{
+  Forest:F,ForestSeasonalLight:L,ForestSeasonArt,ForestSurfaces,ForestTreeWind,ForestEffects:E,
+  document:{createElement:()=>E.canvas(1,1)}
+ });
+ const sc=Object.assign(Object.create(Scene.prototype),scene());
+ const T=F.Trees,s=F.create(0,18),w=360,h=576;
+ s.started=true;s.worldTick=3900;s.sunlight.balance=3000;s.environment.tutorialDone=true;
+ F.World.openLake(s);Object.assign(s.weather,{kind:'sun',wind:32,wind_dir:.2,transition:0});
+ for(const [type,x,y] of [['cherry',.8,.92],['zelkova',.42,.94],['willow',2.2,.004]]){
+  sc.assets[type+'Seasons']=await loadImage(web+'assets/forest/seasons/'+type+'-seasons-aligned.webp');
+  F.layout(s,{[type+'-1']:{x,y}},{purchase:true});
+ }
+ function cast(t,phase){
+  const cal=F.Environment.calendar(s),c=E.canvas(360,576).getContext('2d');
+  const draw=c.drawImage.bind(c),images=[];
+  c.drawImage=(tile,...args)=>{
+   const m=c.getTransform();
+   images.push({tile,matrix:[m.a,m.b,m.c,m.d,m.e,m.f]});
+   draw(tile,...args);
+  };
+  sc.phase=phase;
+  sc.drawTreeGround(c,s,[t],w,h,cal,{x0:-.25,x1:3,y0:-.25,y1:1.25});
+  return images;
+ }
+ const flecks=tile=>{
+  const pixels=tile.getContext('2d').getImageData(0,0,tile.width,tile.height).data;
+  let n=0;
+  for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]>7&&pixels[i]>157&&pixels[i+1]>135)n++;
+  return n;
+ };
+ for(const age of [0,1600,3600]){
+  for(let i=T.active(s)[0].growthAge;i<age;i++)T.grow(s);
+  for(const t of T.active(s)){
+   const before=JSON.stringify(s),casts=cast(t,0),a=casts[0],b=cast(t,1.25)[0];
+   assert.equal(t.growthAge,age);
+   assert.equal(casts.length,age===3600&&t.id==='zelkova-1'?3:2,'no extra projection');
+   assert.equal(a.tile,b.tile,'reuse the same image as the breeze changes');
+   assert.ok(flecks(a.tile)>0,t.id+' has sun at '+age);
+   assert.notDeepEqual(a.matrix,b.matrix,'light and shade move together');
+   assert.equal(JSON.stringify(s),before,'rendering is neutral');
+   s.settings.reducedMotion=true;
+   assert.deepEqual(cast(t,0)[0].matrix,cast(t,1.25)[0].matrix);
+   s.settings.reducedMotion=false;
+   s.weather.kind='rain';
+   assert.equal(flecks(cast(t,0)[0].tile),0,'no glow in rain');
+   s.weather.kind='sun';s.worldTick=11100;
+   assert.equal(flecks(cast(t,0)[0].tile),0,'bare winter branches');
+   s.worldTick=3900;
+  }
+ }
+ const id='cherry-1',tree=()=>T.active(s).find(t=>t.id===id);
+ const old=cast(tree(),0)[0];
+ F.storeObject(s,id);assert.equal(tree(),undefined);
+ F.unstoreObject(s,id);F.layout(s,{[id]:{x:.84,y:.92,flip:true}},{purchase:true});
+ const moved=cast(tree(),0)[0];
+ assert.equal(moved.tile,old.tile);
+ assert.equal(moved.matrix[0],-old.matrix[0]);
+ assert.ok(Math.abs(moved.matrix[4]-old.matrix[4]-.04*w)<.01);
+ F.valid(s);
+});

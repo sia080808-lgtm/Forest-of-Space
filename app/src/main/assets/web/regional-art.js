@@ -1951,30 +1951,6 @@ return Object.freeze({
    const span=Forest.Environment.SEASON_LEN;
    return ease(cal.blend??1)*ease((span-cal.into)/430)*ForestSeasonArt.springBloom(s);
   }
-  // The oldest broad cherry catches broken patches of sunlight. Keep these
-  // in the local ground pass: they move and disappear with the tree, fade
-  // at dusk and in cloud, and respect the same creek clip as the root bed.
-  let sunPatch;
-  function underLeaves(){
-   if(sunPatch)return sunPatch;
-   const tile=canvas(412,154),c=tile.getContext('2d');
-   const pool=wash('#fff0b9'),milk=wash('#fffae8');
-   const seed=i=>{const z=Math.sin(21.85*i+43.8)*4132;return z-Math.floor(z);};
-   stamp(c,pool,211,76,387,.52,-.08,.37);
-   stamp(c,milk,224,78,253,.37,-.14,.42);
-   for(let i=0;i<26;i++){
-    const x=71+268*seed(i),y=85+62*(seed(i+73)-.5)-.105*(x-206);
-    const a=(1-Math.abs(x-206)/153);
-    stamp(c,pool,x,y,41+55*seed(i+44),.42*a,-.17,.36);
-    for(let j=0;j<6;j++){
-     const k=221+40*i+4*j;
-     const u=x+68*(seed(k)-.5),v=y+30*(seed(k+1)-.5);
-     const d=7+25*seed(k+2),r=-.35+.49*seed(k+3);
-     stamp(c,milk,u,v,d,.94*a,r,.28+.4*seed(k+4));
-    }
-   }
-   return sunPatch=tile;
-  }
   function ground(sc,c,w,h,s,cal,view,trees,creekWaterPath){
    if(view.y1<1.04||view.y0>2.91||!cal||!Forest.World.areaOpen(s,'south'))return;
    const open=spring(s,cal),mix=ease(cal.blend??1),T=Forest.Trees;
@@ -2014,11 +1990,6 @@ return Object.freeze({
     const side=idx%2?1:-1,alpha=flowers*(.87-.48*distance(t))*(1-.43*open);
     if(mix<1)dab(rootBed(G,cal.prev,side),x,y,span*1.24,alpha*(1-mix));
     if(mix>0)dab(rootBed(G,cal.id,side),x,y,span*1.24,alpha*mix);
-    if(t.id==='cherry-3'&&t.growthAge===undefined&&sun>.01){
-     const weight=id=>id==='winter'?.08:id==='autumn'?.66:1;
-     const power=weight(cal.id)*mix+weight(cal.prev)*(1-mix);
-     dab(underLeaves(),x+span*(.25+.12*cast),y+span*.068,span*1.05,sun*power*.96,-.07,.92);
-    }
     if(!showFlowers)continue;
     const data=prepare(G),{light,rose,scatter}=data,r=ForestSeasonArt.seed(t.id,4);
     const {fringe,petals}=cherryBank(G,data)[(idx+2)%3];

@@ -42,7 +42,47 @@ function wash(c,color,x,y,rx,ry,a,angle=0){
 // Downsample the actual foliage before inking. This softens tiny twigs without
 // filtering, reading back, or copying the world canvas on every frame.
 const ink=['#726076','#385855','#766066','#53647c'];
-function shadow(atlas,cell,rootContact){
+// Flecks are pigment inside the existing shadow, never a second pool on the
+// ground. Bake them in crown coordinates so the same projection, flip and
+// breeze move both. Shared brushes use no simulation RNG or pixel reads.
+// Keep headroom for bright flecks by thinning only the cached shade. Its
+// opacity is restored when drawing the combined tile, without a second pass.
+const shadeInk=.5;
+let fleckSheet;
+function canopyLight(target,type,seed,gain,young=false){
+ const willow=type==='willow',broad=type==='zelkova';
+ let state=173+seed*997+(willow?7:broad?71:0);
+ const rand=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
+ // A single scratch surface, shared even between growth stages. Clip the
+ // light against the actual soft canopy, keeping root ink and gaps clear.
+ const tile=fleckSheet??=ForestEffects.canvas(120,88),g=tile.getContext('2d');
+ g.clearRect(0,0,120,88);
+ const count=willow?10:broad?14:9;
+ for(let i=0;i<count;i++){
+  const u=(i+.12+.76*rand())/count;
+  const x=willow?27+81*u:12+96*u;
+  const y=willow?18+32*rand():16+20*rand()+10*(2*u-1)**2;
+  const size=.75+.55*rand(),strength=.55+.45*rand();
+  wash(g,'#ffedac',x,y,(willow?5:broad?8:12)*size,16*size,.52*strength);
+  for(let j=0;j<(willow?4:7);j++){
+   const r=size*(.43+.85*rand()),px=x+(rand()-.5)*(willow?6:14),py=y+20*(rand()-.5);
+   const rx=(willow?1.55:broad?1.82:2.32)*r,ry=(willow?12:6.8)*r;
+   wash(g,'#ffffed',px,py,rx,ry,strength,.28*(rand()-.5));
+  }
+ }
+ g.save();g.globalCompositeOperation='destination-in';
+ g.drawImage(target.canvas,0,0,120,88);g.restore();
+ target.save();
+ if(!young){
+  target.globalCompositeOperation='destination-in';
+  target.fillStyle='#fff';target.globalAlpha=shadeInk;target.fillRect(0,0,120,88);
+ }
+ target.globalCompositeOperation='source-over';target.globalAlpha=gain;
+ target.drawImage(tile,0,0,target.canvas.width,target.canvas.height);
+ if(!young)target.drawImage(tile,0,0,120,88);
+ target.restore();
+}
+function shadow(atlas,cell,rootContact,type,seed){
  let slots=crowns.get(atlas);
  if(!slots){slots=[];crowns.set(atlas,slots);}
  const key=cell+(rootContact?4:0);
@@ -65,6 +105,7 @@ function shadow(atlas,cell,rootContact){
  fade.addColorStop(rootContact?.91:.98,'#fff');
  fade.addColorStop(rootContact?.974:1,'#fff0');
  g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,120,88);
+ if(cell!==3)canopyLight(g,type,seed,cell===2?.62:cell===0?.86:1);
  slots[key]=tile;return tile;
 }
 // The mature atlases share a registered root across their seasonal cells.
@@ -120,7 +161,7 @@ function treeContact(c,foot,width,height,contrast,zelkovaAtlas,facing,cal){
  paint(cal?.id,blend);
  if(blend<1)paint(cal.prev,1-blend);
 }
-function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,shape,crown){
+function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,shape,crown,seed){
  const atlas=sc.assets[type+'Seasons'];
  if(!atlas||opacity<.006)return;
  const wind=globalThis.ForestTreeWind;
@@ -138,11 +179,11 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,s
   const lean=pose?wind.breezeShear(pose)+wind.distantShear({...pose,cell}):0;
   // The long thin stem of a broad cherry otherwise reads as a hard
   // double line across the sunlit clearing at a shallow solar angle.
-  c.save();c.globalAlpha*=opacity*weight*(shape?.sweep?.64:1);
+  c.save();c.globalAlpha*=clamp(opacity*weight*(shape?.sweep?.64:1)/(cell===3?1:shadeInk));
   // Project the moving tip, keeping the base fixed at its trunk.
-  c.transform(facing,0,facing*lean-m.cast*reach,-m.length,root.x,root.y);
+  c.transform(facing,0,facing*lean-m.cast*reach,-m.length*1.18,root.x,root.y);
   if(shape?.sweep)c.transform(1,shape.rise*height/width,-shape.sweep*width/height,1,0,0);
-  c.drawImage(shadow(crown?.(cell)??atlas,cell,rootContact),-root.u*breadth,-root.v*height,breadth,height);
+  c.drawImage(shadow(crown?.(cell)??atlas,cell,rootContact,type,seed),-root.u*breadth,-root.v*height,breadth,height);
   c.restore();
  };
  draw(cal.id,cal.blend??1);
@@ -817,5 +858,5 @@ function air(sc,c,w,h,s,cal,view){
   }
  }
 }
-return {profile,object,grounded,lowStone,foot,treeFoot,treeContact,project,ground,entrance,porch,shelterPose,leafLight,over,backlight,rim,surfaceState,reflection,air};
+return {profile,object,grounded,lowStone,foot,treeFoot,treeContact,canopyLight,project,ground,entrance,porch,shelterPose,leafLight,over,backlight,rim,surfaceState,reflection,air};
 });
