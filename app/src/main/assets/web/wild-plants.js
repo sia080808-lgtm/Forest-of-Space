@@ -44,15 +44,15 @@ function validate(s){
  if(d===undefined)return;
  const invalid=()=>fail('야생 식물의 자리와 생장 기록을 확인해 주세요.');
  const array=(a,n,valid)=>a===undefined||Array.isArray(a)&&a.length<=n&&new Set(a.map(q=>q?.id)).size===a.length&&a.every(q=>q&&valid(q));
- if(d?.version!==1||!array(d.ferns,24,q=>/^sf-div-([1-9]|1\d|2[0-4])$/.test(q.id)&&S.sites.some(p=>p.id===q.from)&&s.world.southFerns?.[q.id])||
+ if(d?.version!==1||!array(d.ferns,24,q=>/^sf-div-([1-9]|1\d|2[0-4])$/.test(q.id)&&S.site(q.from)&&s.world.southFerns?.[q.id])||
   !array(d.duck,32,q=>/^duck-\d+$/.test(q.id)&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&W.waterD(q.x,q.y)<1&&
    Number.isInteger(q.tile)&&q.tile>=0&&q.tile<6&&q.size>0&&q.size<=16))invalid();
  if(d.cleared!==undefined){
   const keys=d.cleared;
-  if(!keys||typeof keys!=='object'||Array.isArray(keys)||Object.keys(keys).length>S.sites.length+4||
+  if(!keys||typeof keys!=='object'||Array.isArray(keys)||
     Object.entries(keys).some(([id,value])=>value!==true||(W.Reeds.art(id)?
      [...W.Reeds.all(s),...W.Reeds.stored(s)].some(q=>q.id===id):
-     !S.sites.some(p=>p.id===id)||s.world.southFerns?.[id])))invalid();
+     !S.site(id)||s.world.southFerns?.[id])))invalid();
  }
  // Wild grass has hundreds of independent seeds. Only planted clumps use the 30 slots.
  for(const [name,pattern,limit] of [['grass',/^\d+$/,4096],['creek',/^(flower-[0-3]-[01]|waterleaf-[0-3])$/,12],
@@ -79,7 +79,8 @@ function list(s,filter){
  const want=k=>!filter||filter===k;
  if(want('tree'))for(const t of Trees.active(s))if(W.areaContains(s,t))add('tree',t.id,t,false,{name:Trees.name(t.id)});
  if(want('moss'))for(const p of Obj.patchesOf(s,'moss'))if(W.areaContains(s,p))add('moss',p.id,p,false);
- if(want('south'))for(const p of S.active(s))add('south',p.id,p,p.growth===1);
+ if(want('south'))for(const p of S.selectable(s))add('south',p.id,p,p.growth===1,
+  p.form===5?{name:p.rush?'시냇가 풀':'시냇가 고사리'}:undefined);
  if(want('reed'))for(const p of W.Reeds.all(s))if(W.areaContains(s,p))add('reed',p.id,p,W.Reeds.stage(p)===2);
  if(W.areaOpen(s,'lakeshore')&&W.liquidLake(s)&&cal.id!=='winter'){
   if(want('lily'))for(const p of s.world.lake.lilies??[]){
@@ -134,8 +135,8 @@ function place(s,key,point,divide=false){
   layout(s,{[id]:p});break;
  case 'south':{
   if(!S.soil(s,p))far();
-  const plants=S.active(s);
-  if(plants.some(z=>(divide||z.id!==id)&&gap(p,z)<.092))crowded();
+  const plants=S.selectable(s);
+  if(plants.some(z=>(divide||z.id!==id)&&gap(p,z)<(z.form===5?.032:.092)))crowded();
   const records=w.southFerns??={};
   let target=id;
   if(divide){
@@ -233,7 +234,7 @@ function cutReason(s,q){
  if(q.kind==='moss'&&!Obj.isCopy(q.id))return '기본 이끼 자리는 옮기거나 보관할 수 있어요.';
  if(q.kind==='tree'&&(Rec.sproutsAt(s,q.id).length||Trees.perchOwner(s,q.id)))
   return '새싹이나 친구가 머무는 나무는 베어낼 수 없어요.';
- if(q.kind==='south'&&S.active(s).length<=1||q.kind==='fern'&&W.BambooFerns.all(s).length<=1||
+ if(q.kind==='south'&&S.selectable(s).length<=1||q.kind==='fern'&&W.BambooFerns.all(s).length<=1||
     q.kind==='reed'&&W.Reeds.all(s).length+W.Reeds.stored(s).length<=1||
     q.kind==='duck'&&duckweed(s).length<=1)
   return '다시 포기를 나눌 수 있도록 마지막 한 포기는 남겨 주세요.';

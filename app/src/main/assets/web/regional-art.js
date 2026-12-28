@@ -1512,94 +1512,10 @@ return Object.freeze({
    const lean=direction*scale*amplitude*(flow+breeze)*.245;
    return {lean,tip:lean*.73+direction*scale*.08*Math.sin((t-lag)*4.6+p.key)};
   }
-  // Low ground cover follows the two bends leading to the water. Keep the
-  // route from the stone shelter and the ford open between the spurs.
-  // x, home y, span, slope and vigour of the waterside tufts
-  const spurs=[
-   [.24,1.882,93,.31,.98],[.325,1.908,58,.41,.71],
-   [.82,1.914,83,-.18,.84],[.91,1.975,57,.37,.71],
-   [1.055,2.167,77,.39,.94],[1.20,2.207,51,.16,.68],
-   [1.78,1.868,92,-.41,.97],[1.69,1.952,73,.09,.87],
-   [2.82,1.948,102,-.48,1],[2.75,2.033,72,-.56,.84],
-   [3.175,2.223,69,-.28,.81]
-  ];
-  // Channel x, bank side, span, setback and height of the rushes.
-  // Low shelves between the taller fans leave sightlines to the water.
-  const shoreBeds=[
-   [-.04,-1,81,.07,0],[.12,1,102,.055,1],[.41,1,62,.04,0],[.72,-1,83,.056,.77],
-   [.84,1,122,.092,1.12],[1.26,1,76,.022,0],[1.55,-1,75,.039,.73],
-   [1.72,1,78,.051,0],[2.07,-1,78,.046,0],[2.39,1,96,.115,.74],
-   [2.72,-1,107,.045,1.09],[2.86,1,93,.035,0],[3.16,-1,83,.07,1]
-  ];
-  // Follow the upper edge of the same smoothed channel used for gameplay.
-  // The saved, preview and comparison views all use the same drawing path.
-  const bankLayouts=new WeakMap(),bankCover=new WeakMap();
-  let originalChannel;
-  function upperEdge(g,x){
-   let y=Infinity;
-   for(const poly of g.outlines){
-    for(let i=0,j=poly.length-1;i<poly.length;j=i++){
-     const a=poly[j],b=poly[i];
-     if((a.x>x)===(b.x>x))continue;
-     y=Math.min(y,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));
-    }
-   }
-   return y;
-  }
-  function bankLayout(sc,s){
-   if(!Forest.World.areaOpen(s,'creek'))return null;
-   const edit=sc.streamPreview;
-   const g=edit?.mode==='path'&&!edit.comparing?edit.guide:Forest.World.streamGeometry(s);
-   if(!g)return null;
-   if(bankLayouts.has(g))return bankLayouts.get(g);
-   const Water=typeof module==='object'?require('./waterway.js'):globalThis.ForestWaterway;
-   originalChannel??=Water.geometry(Water.defaultLayout);
-   const tufts=[];
-   for(const [i,[x,home,size,a,power]] of spurs.entries()){
-    const normal=upperEdge(originalChannel,x),edge=upperEdge(g,x);
-    if(!Number.isFinite(edge))continue;
-    // The highest foliage is rooted on the ridge. The rest responds more
-    // strongly towards the water, even when the number of bends changes.
-    const follow=clamp((home-1.67)/(normal-1.67))**.65;
-    const y=Math.min(edge-.061,home+(edge-normal)*follow);
-    const scale=.53+.47*ease((edge-1.55)/.48);
-    const clearance=g.fixtures.reduce((k,q)=>Math.min(k,
-     ease((Math.hypot(x-q.x,(y-q.y)*1.6)-.09)/.14)),1);
-    const weight=clearance*ease((y-1.36)/.22);
-    if(weight<.01)continue;
-    for(const [j,u] of [-.29,.015,.29].entries()){
-     const d=size*scale,tx=x+u*d/360,ty=y+(u*Math.sin(a)+.04*Math.cos(i*13+j*5))*d/576;
-     if(ty>upperEdge(g,tx)-.012)continue;
-     tufts.push({x:tx,y:ty,size:d*(j===1?.84:.61)*power,key:81+i*3+j,
-      side:(i+j)%2?1:-1,form:5,growth:1,weight});
-    }
-   }
-   // Upright sedges and lower leaves share the wind and the occlusion
-   // pass with the forest. The feet follow the dry edge of either bank.
-   for(const [k,[x,side,width,reach,height]] of shoreBeds.entries()){
-    const p=g.main.findIndex(q=>q.x>=x);
-    if(p<1)continue;
-    const a=g.main[p-1],b=g.main[p],dx=b.x-a.x,dy=1.6*(b.y-a.y);
-    if(dx<=0)continue;
-    const slope=Math.hypot(dx,dy),nx=-dy/slope,ny=dx/slope;
-    const t=(x-a.x)/dx,y=a.y+t*(b.y-a.y),r=(a.r+t*(b.r-a.r))*1.6;
-    for(const [i,along] of [-.54,-.27,.04,.26,.57].entries()){
-     const offset=side*(r+reach+.028+.024*Math.sin(k*5+i*4));
-     const u=along*width/360,tx=x+ny*u+nx*offset,ty=y+(ny*offset-nx*u)/1.6;
-     const root={x:tx,y:ty};
-     if(ty>2.99||Water.contains(g,root)||g.fixtures.some(q=>
-      Math.hypot(tx-q.x,(ty-q.y)*1.6)<.19||q.nodes?.some(n=>Math.hypot(tx-n.x,(ty-n.y)*1.6)<.11)))continue;
-     const size=width*(1-Math.abs(along))*(.85+.14*Math.cos(i*7+k*4));
-     tufts.push({...root,size,key:140+k*5+i,side:i%2?side:-side,form:5,growth:1,
-      weight:ease((3-ty)/.10)*(height?1:.82),shore:true,
-      rush:i===2?height:i===(k%2?1:3)?height*.72:0,bloom:i===3&&k%3===1});
-    }
-   }
-   const result={tufts,water:g};
-   bankLayouts.set(g,result);return result;
-  }
+  const bankCover=new WeakMap();
   function coverFor(sc,s,roots){
-   const bank=bankLayout(sc,s);
+   const preview=sc.streamPreview;
+   const bank=Forest.SouthFerns.bankLayout(s,preview?.mode==='path'&&!preview.comparing?preview.guide:undefined);
    if(!bank&&!sc.groundFit)return roots;
    const edit=sc.streamPreview,prop=edit?.bankDraft;
    const cached=bankCover.get(roots);
@@ -1613,9 +1529,9 @@ return Object.freeze({
     if(old>=0)blocks.splice(old,1);
     blocks.push({id:prop.id,x0:prop.x-.10,x1:prop.x+.10,y0:prop.y-.045,y1:prop.y+.045});
    }
-   const low=bank?.tufts.filter(p=>!Forest.SouthFerns.contact(p,blocks))??[];
+   const low=Forest.SouthFerns.bankRoots(s,blocks,bank);
    const visibleRoots=!bank||bank.water===Forest.World.streamGeometry(s)?roots:
-    roots.filter(p=>p.y<upperEdge(bank.water,p.x)||!insideDraft(bank.water,p));
+    roots.filter(p=>!insideDraft(bank.water,p));
    const list=[];
    for(const p of visibleRoots.concat(low)){
     const edge=sc.groundFit?.(p,blocks);
@@ -1654,8 +1570,8 @@ return Object.freeze({
    if(!cal||!sc.assets?.bambooUnderstory||!Forest.World.areaOpen(s,'south')||
     view&&(view.y1<1.02||view.y0>=Forest.World.SOUTH_STREAM.end||view.x1<-.53||view.x0>3.61))return;
    const roots=Forest.SouthFerns.active(s,sc.preview,sc.facilityPreview,sc.restorePreview);
-   if(!roots.length)return;
    const cover=coverFor(sc,s,roots);
+   if(!cover.length)return;
    const wind=s.settings?.reducedMotion||sc.editing?0:s.weather.wind;
    const rain=Forest.Environment.precipitation(s,'rain');
    const phase=sc.phase||0,mix=ease(cal.blend??1);

@@ -69,3 +69,41 @@ test('reduced motion and temporary high water preserve the custom bank and saved
  assert.equal(W.streamSpread(s),0);
  assert(draw(s).equals(dry));
 });
+
+test('every painted bank root is selectable, moves once and stays put after a channel edit and reload',async()=>{
+ const {s,sc,draft}=await setup(),P=F.WildPlants,S=F.SouthFerns;
+ const cards=require(web+'object-cards.js');
+ function painted(v){
+  const c=createCanvas(width,height).getContext('2d'),seen=new Set();
+  art.ferns(sc,c,360,576,v,{id:'summer',blend:1},view,p=>{if(p.form===5)seen.add(p.id);});
+  return seen;
+ }
+ const before=painted(s),rows=P.list(s,'south');
+ assert.ok(before.size>4);
+ for(const id of before)assert.ok(id&&rows.some(q=>q.id===id),id);
+ const src=rows.find(q=>q.id==='sf-bank-94'),point={x:1.01,y:2.93};
+ assert.ok(before.has(src.id));assert.match(cards.render(s,src.id),/move-south-fern/);
+ const tx=(v,fn)=>F.transaction(v,fn,()=>true);
+ const moved=tx(s,n=>P.place(n,src.key,point));
+ assert.ok(!painted(moved).has(src.id));
+ assert.ok(!S.bankRoots(moved).some(p=>p.id===src.id));
+ const v=F.migrate(tx(moved,n=>F.setWaterway(n,draft)));F.valid(v);
+ const found=P.list(v,'south').filter(p=>p.id===src.id);
+ assert.equal(found.length,1);assert.equal(F.Space.distance(found[0],point),0);
+ const split=tx(v,n=>P.place(n,src.key,{x:1.4,y:2.94},true));
+ const cut=F.migrate(tx(split,n=>P.cut(n,found[0])));F.valid(cut);
+ assert.ok(!P.list(cut,'south').some(p=>p.id===src.id));
+ assert.equal(S.active(cut).find(p=>p.id==='sf-div-1').form,5);
+ assert.ok(painted(s).has(src.id));
+});
+
+test('dividing an untouched shore plant preserves the original, cutting it leaves only the child',async()=>{
+ const {s}=await setup(),P=F.WildPlants,S=F.SouthFerns;
+ const q=S.bankRoots(s).find(p=>p.shore&&!p.rush);
+ const mother=P.list(s,'south').find(p=>p.id===q.id);
+ const divided=F.transaction(s,n=>P.place(n,mother.key,{x:1.01,y:2.93},true),()=>true);
+ assert.ok(S.bankRoots(divided).some(p=>p.id===q.id));
+ const after=F.migrate(F.transaction(divided,n=>P.cut(n,mother),()=>true));F.valid(after);
+ assert.ok(!S.bankRoots(after).some(p=>p.id===q.id));
+ assert.ok(S.active(after).some(p=>p.id==='sf-div-1'&&p.shore));
+});

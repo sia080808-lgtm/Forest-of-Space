@@ -1535,9 +1535,15 @@ class ForestScene {
    if(im&&near(x,y,im.width*scale*.55,im.height*scale*.55,fit))return inspect?'forest-ferns':{x,y};
   }
   if(inspect){
-   if(point.y>1&&point.y<Forest.World.SOUTH_STREAM.end)for(const p of Forest.SouthFerns.active(s)){
-    const size=p.size*(.31+.69*p.growth);
-    if(near(p.x,p.y,size,size*.71))return p.id;
+   if(point.y>1&&point.y<Forest.World.SOUTH_STREAM.end){
+    let nearest,dist=Infinity;
+    for(const p of Forest.SouthFerns.selectable(s)){
+     const size=p.size*(.31+.69*p.growth);
+     if(!near(p.x,p.y,size,size*.71))continue;
+     const d=Math.hypot((point.x-p.x)*this.w,(point.y-p.y)*this.h);
+     if(d<dist){nearest=p;dist=d;}
+    }
+    if(nearest)return nearest.id;
    }
    for(const [id,site,lift] of this.scenerySightings??[]){
     if(id!=='lakeshore-lily'&&id!=='lakeshore-duckweed')continue;

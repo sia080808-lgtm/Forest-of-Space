@@ -179,8 +179,8 @@ function model(s,id){
   return {id,name:entry.name,description:'',status:entry.note,metrics:[],rows:[],effects:[],actions:[]};
  }
  if(id.startsWith('sf-')){
-  const plant=F.SouthFerns.active(s).find(q=>q.id===id);
-  return plant?{id,name:'고사리',description:'남쪽 숲',status:plant.growth<1?'새 잎이 자라고 있어요.':'잎이 활짝 펼쳐졌어요.',
+  const plant=F.SouthFerns.selectable(s).find(q=>q.id===id);
+  return plant?{id,name:plant.rush?'시냇가 풀':'고사리',description:'남쪽 숲',status:plant.growth<1?'새 잎이 자라고 있어요.':'잎이 활짝 펼쳐졌어요.',
    progress:Math.floor(plant.growth*100),metrics:[],rows:[],effects:[],actions:[]}:null;
  }
  const decor=F.BambooDecor.spec(id);
@@ -385,6 +385,7 @@ function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelte
  const status=m.passage?'<strong class="crossing-status" data-passage="'+m.passage+'">'+escape(m.status)+'</strong><br>'+escape(m.passageNote):escape(m.status);
  const moss=F.RockMoss.source(s,id);
  const pick=moss?.count&&F.RockMoss.canPick(s)?'<button class="secondary" data-action="pick-rock-moss" data-id="'+escape(id)+'">이끼 옮겨 심기 · '+moss.count+'포기</button>':'';
+ const transplant=id.startsWith('sf-')?'<button class="secondary" data-action="move-south-fern" data-id="'+escape(id)+'">옮겨 심기</button>':'';
  const leaf=F.leafSource(s,id)?'<button class="secondary" data-action="make-broad-leaf" data-id="'+escape(id)+'">큰 잎으로 바꾸기 · 낙엽 5장</button>':'';
  const growth=moss?'<p class="fc-note">이끼 '+moss.count+' / '+moss.max+'포기</p>'+pick:'';
  const actions=m.actions.map(a=>'<button class="secondary" data-action="'+a.action+'" data-id="'+escape(m.id)+'" '+(a.friend?'data-friend="'+escape(a.friend)+'" ':'')+(a.disabled?'disabled':'')+'>'+escape(a.label)+'</button>').join('');
@@ -392,7 +393,7 @@ function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelte
   '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+closeIcon+'</button></div>'+
   '<div class="object-summary'+(shelter?' shelter-summary':'')+'">'+
   '<p class="object-status" data-object-content="status"'+(m.passage?' role="status"':'')+'>'+status+'</p>'+
-  '<div data-object-content="gauge">'+leaf+growth+links.map(text=>'<p class="fc-note">'+escape(text)+'</p>').join('')+gaugeHtml(m)+'</div>'+
+  '<div data-object-content="gauge">'+transplant+leaf+growth+links.map(text=>'<p class="fc-note">'+escape(text)+'</p>').join('')+gaugeHtml(m)+'</div>'+
   '<div class="object-metrics" data-object-content="metrics">'+metrics+'</div></div>'+
   '<div class="object-memory-wrap" data-object-content="memory">'+memoryNote+'</div>'+
   '<div class="object-tree-history-wrap" data-object-content="treeHistory">'+treeRecord+'</div>'+

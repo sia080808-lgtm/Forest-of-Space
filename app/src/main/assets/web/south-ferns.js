@@ -14,6 +14,114 @@ const ids=new Set(sites.map(p=>p.id)),south=World.REGIONS.south;
 const distance=(p,q)=>Math.hypot(p.x-q.x,1.6*(p.y-q.y));
 const box=(p,rx,ry)=>({id:p.id,x0:p.x-rx,x1:p.x+rx,y0:p.y-ry,y1:p.y+ry});
 const seen=new WeakMap();
+// Low ground cover follows the two bends leading to the water. Keep the
+// route from the stone shelter and the ford open between the spurs.
+// x, home y, span, slope and vigour of the waterside tufts
+const spurs=[
+ [.24,1.882,93,.31,.98],[.325,1.908,58,.41,.71],
+ [.82,1.914,83,-.18,.84],[.91,1.975,57,.37,.71],
+ [1.055,2.167,77,.39,.94],[1.20,2.207,51,.16,.68],
+ [1.78,1.868,92,-.41,.97],[1.69,1.952,73,.09,.87],
+ [2.82,1.948,102,-.48,1],[2.75,2.033,72,-.56,.84],
+ [3.175,2.223,69,-.28,.81]
+];
+// Channel x, bank side, span, setback and height of the rushes.
+// Low shelves between the taller fans leave sightlines to the water.
+const shoreBeds=[
+ [-.04,-1,81,.07,0],[.12,1,102,.055,1],[.41,1,62,.04,0],[.72,-1,83,.056,.77],
+ [.84,1,122,.092,1.12],[1.26,1,76,.022,0],[1.55,-1,75,.039,.73],
+ [1.72,1,78,.051,0],[2.07,-1,78,.046,0],[2.39,1,96,.115,.74],
+ [2.72,-1,107,.045,1.09],[2.86,1,93,.035,0],[3.16,-1,83,.07,1]
+];
+// Follow the upper edge of the same smoothed channel used for gameplay.
+// The saved, preview and comparison views all use the same drawing path.
+// A stable ID belongs to a brush position in a bed, never the current
+// order of the visible leaves. A new ford may temporarily hide a neighbour.
+const bankSites=new Map(),bankLayouts=new WeakMap();
+function define(key,size,side,detail){
+ const p={id:'sf-bank-'+key,key,size,side,form:5,...detail};
+ bankSites.set(p.id,p);
+ return p;
+}
+const spurShapes=spurs.map(([,,size,,power],i)=>[-.29,.015,.29].map((u,j)=>({
+ u,shape:define(81+i*3+j,size*(j===1?.84:.61)*power,(i+j)%2?1:-1)
+})));
+const shoreShapes=shoreBeds.map(([,side,width,,height],k)=>[-.54,-.27,.04,.26,.57].map((along,i)=>({
+ along,shape:define(140+k*5+i,width*(1-Math.abs(along))*(.85+.14*Math.cos(i*7+k*4)),i%2?side:-side,
+  {shore:true,rush:i===2?height:i===(k%2?1:3)?height*.72:0,bloom:i===3&&k%3===1})
+})));
+const clamp=x=>Math.min(1,Math.max(0,x));
+const ease=x=>{const u=clamp(x);return u*u*(3-2*u);};
+let originalChannel;
+function upperEdge(g,x){
+ let y=Infinity;
+ for(const poly of g.outlines){
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+   const a=poly[j],b=poly[i];
+   if((a.x>x)===(b.x>x))continue;
+   y=Math.min(y,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));
+  }
+ }
+ return y;
+}
+function bankLayout(s,guide){
+ if(!World.areaOpen(s,'creek'))return null;
+ const g=guide??World.streamGeometry(s);
+ if(!g)return null;
+ if(bankLayouts.has(g))return bankLayouts.get(g);
+ const Water=typeof module==='object'?require('./waterway.js'):globalThis.ForestWaterway;
+ originalChannel??=Water.geometry(Water.defaultLayout);
+ const tufts=[];
+ for(const [i,[x,home,size,a]] of spurs.entries()){
+  const normal=upperEdge(originalChannel,x),edge=upperEdge(g,x);
+  if(!Number.isFinite(edge))continue;
+  // The highest foliage is rooted on the ridge. The rest responds more
+  // strongly towards the water, even when the number of bends changes.
+  const follow=clamp((home-1.67)/(normal-1.67))**.65;
+  const y=Math.min(edge-.061,home+(edge-normal)*follow);
+  const scale=.53+.47*ease((edge-1.55)/.48);
+  const clearance=g.fixtures.reduce((k,q)=>Math.min(k,
+   ease((Math.hypot(x-q.x,(y-q.y)*1.6)-.09)/.14)),1);
+  const weight=clearance*ease((y-1.36)/.22);
+  if(weight<.01)continue;
+  for(const [j,{u,shape}] of spurShapes[i].entries()){
+   const d=size*scale,tx=x+u*d/360,ty=y+(u*Math.sin(a)+.04*Math.cos(i*13+j*5))*d/576;
+   if(ty>upperEdge(g,tx)-.012)continue;
+   tufts.push({...shape,x:tx,y:ty,size:shape.size*scale,growth:1,weight});
+  }
+ }
+ // Upright sedges and lower leaves share the wind and the occlusion
+ // pass with the forest. The feet follow the dry edge of either bank.
+ for(const [k,[x,side,width,reach,height]] of shoreBeds.entries()){
+  const p=g.main.findIndex(q=>q.x>=x);
+  if(p<1)continue;
+  const a=g.main[p-1],b=g.main[p],dx=b.x-a.x,dy=1.6*(b.y-a.y);
+  if(dx<=0)continue;
+  const slope=Math.hypot(dx,dy),nx=-dy/slope,ny=dx/slope;
+  const t=(x-a.x)/dx,y=a.y+t*(b.y-a.y),r=(a.r+t*(b.r-a.r))*1.6;
+  for(const [i,{along,shape}] of shoreShapes[k].entries()){
+   const offset=side*(r+reach+.028+.024*Math.sin(k*5+i*4));
+   const u=along*width/360,tx=x+ny*u+nx*offset,ty=y+(ny*offset-nx*u)/1.6;
+   const root={x:tx,y:ty};
+   if(ty>2.99||Water.contains(g,root)||g.fixtures.some(q=>
+    Math.hypot(tx-q.x,(ty-q.y)*1.6)<.19||q.nodes?.some(n=>Math.hypot(tx-n.x,(ty-n.y)*1.6)<.11)))continue;
+   tufts.push({...shape,...root,growth:1,weight:ease((3-ty)/.10)*(height?1:.82)});
+  }
+ }
+ const result={tufts,water:g};
+ bankLayouts.set(g,result);return result;
+}
+
+const site=id=>bankSites.get(id)??sites.find(p=>p.id===id);
+function bankRoots(s,blocks,bank=bankLayout(s)){
+ if(!bank)return [];
+ blocks??=obstructions(s);
+ const cleared=s.world.wildPlants?.cleared,placed=s.world.southFerns;
+ return bank.tufts.filter(p=>!placed?.[p.id]&&!cleared?.[p.id]&&!contact(p,blocks));
+}
+function selectable(s){
+ return active(s).concat(bankRoots(s));
+}
 // A fern can root on either dry bank, up to the beginning of the meadow.
 // A temporary area mask hides the crown without invalidating the saved root.
 function southEnd(s){
@@ -78,8 +186,12 @@ const location=(site,row)=>row?{...site,x:row.x,y:row.y}:site;
 function crowns(s){
  const extra=s.world.wildPlants?.ferns;
  const cleared=s.world.wildPlants?.cleared;
+ // Only a transplanted bank tuft graduates to a permanent root. Moving
+ // the channel still moves every untouched tuft, including in previews.
+ const moved=Object.keys(s.world.southFerns??{}).filter(id=>bankSites.has(id));
  const seeds=cleared?sites.filter(p=>!cleared[p.id]):sites;
- return extra?.length?seeds.concat(extra.map(({id,from})=>({...sites.find(p=>p.id===from),id}))):seeds;
+ const rooted=moved.length?seeds.concat(moved.map(id=>bankSites.get(id))):seeds;
+ return extra?.length?rooted.concat(extra.map(({id,from})=>({...site(from),id}))):rooted;
 }
 function active(s,positions={},facility,restore){
  if(!World.areaOpen(s,'south'))return [];
@@ -134,7 +246,7 @@ function replant(s,blocks){
  if(!World.areaOpen(s,'south'))return;
  seen.delete(s);
  blocks??=obstructions(s);
- const roots=[],waiting=[],displaced=[],end=southEnd(s);
+ const roots=bankRoots(s,blocks),waiting=[],displaced=[],end=southEnd(s);
  for(const site of crowns(s)){
   const row=s.world.southFerns?.[site.id];
   if(row?.dormant){waiting.push(site);continue;}
@@ -159,7 +271,7 @@ function validate(s){
  // Validation follows permanent ownership even while a region is hidden.
  const end=World.streamPreviewOpen(s)?World.SOUTH_STREAM.end:south.y1;
  for(const [id,p] of Object.entries(records)){
-  if(!ids.has(id)&&!s.world.wildPlants?.ferns?.some(q=>q.id===id)||!p||typeof p!=='object'||Array.isArray(p))fail();
+  if(!ids.has(id)&&!bankSites.has(id)&&!s.world.wildPlants?.ferns?.some(q=>q.id===id)||!p||typeof p!=='object'||Array.isArray(p))fail();
   if(p.dormant===true&&Object.keys(p).length===1)continue;
   if(!within(p,end)||!Number.isSafeInteger(p.start)||p.start< -Env.DAY_SECONDS||p.start>s.worldTick||
      Object.keys(p).length!==3)fail();
@@ -173,5 +285,5 @@ function validate(s){
   occupied.add(key);
  }
 }
-return Object.freeze({sites,path,soil,active,obstructions,contact,replant,validate});
+return Object.freeze({sites,site,bankLayout,bankRoots,selectable,path,soil,active,obstructions,contact,replant,validate});
 });

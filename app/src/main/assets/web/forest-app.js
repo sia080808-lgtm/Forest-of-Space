@@ -6051,6 +6051,14 @@ function handle(e){
   }
   if(a==='open-sunlight-shop'){cancelBrookEditor();return;}
  }
+ if(a==='move-south-fern'&&!storySession&&!editor){
+  const id=b.dataset.id;
+  if(patchSelected!==id)return;
+  closeCard();startEditor('wild');
+  const fern=wild?.list.find(p=>p.kind==='south'&&p.id===id);
+  if(fern){wild.selected=fern;wildAction('move');}
+  return;
+ }
  if(a==='make-broad-leaf'&&!storySession&&!editor){
   const id=b.dataset.id;
   if(patchSelected!==id)return;
