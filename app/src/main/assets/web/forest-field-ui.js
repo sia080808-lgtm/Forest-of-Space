@@ -312,7 +312,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
    actions(action('flip','뒤집기')+action('place',gift?'다섯 포기 놓기':buy?'사서 놓기':move?'옮기기':'다시 놓기','','primary',!!blocked||unchanged)));
  }
  function ingredients(r){
-  return (r.tree?'다 자란 나무 1 · ':'')+Object.entries(r.needs).map(([t,n])=>escape(title(t))+' '+n).join(' · ');
+  return (r.id==='meadow-thatch-shelter'?'마른 억새 잎더미 곁 · ':r.tree?'다 자란 나무 1 · ':'')+Object.entries(r.needs).map(([t,n])=>escape(title(t))+' '+n).join(' · ');
  }
  // Use the engine's final geometry, including the centre of the group and local traces.
  function inReach(s,o){
@@ -363,10 +363,11 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   const counts={};
   for(const id of chosen.ids){const p=item(id);if(p)counts[p.type]=(counts[p.type]||0)+1;}
   const traces=Object.entries(r.needs).filter(([t,n])=>n>(counts[t]||0)).map(([t,n])=>
-   (t==='bamboo-segment'?'쓰러진 대나무':'마른 억새 잎더미')+' 곁이라 '+title(t)+' '+(n-(counts[t]||0))+'개를 대신해요.');
+   '쓰러진 대나무 곁이라 '+title(t)+' '+(n-(counts[t]||0))+'개를 대신해요.');
+  if(r.id==='meadow-thatch-shelter')traces.push('근처의 마른 억새로 지붕을 덮어요.');
   show(head(r.name,tree?tree+' 자리':'완성 미리보기',art(r))+
    '<div class="fc-recipe">'+Object.entries(counts).map(([t,n])=>'<div>'+thumb(t)+'<span>'+escape(title(t))+' × '+n+'</span></div>').join('')+'</div>'+
-   (lit.ok&&traces.length?note(escape(traces.join(' '))+' 이 흔적은 한 번만 쓸 수 있어요.'):'')+
+   (lit.ok&&traces.length?note(escape(traces.join(' '))+' 한 곳에서 한 번만 쓸 수 있어요.'):'')+
    note(lit.ok?(tree?escape(tree)+'와 그늘이 사라지고 이 자리에 '+escape(r.name)+'만 남아요. ':'')+'완성한 뒤에는 되돌릴 수 없어요.':escape(lit.reason))+
    actions(action('pass','그대로 두기')+action('make',escape(r.name)+' 만들기','','primary',!lit.ok)));
  }

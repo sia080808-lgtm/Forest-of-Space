@@ -1400,3 +1400,13 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 #brook-points .brook-source::before,#brook-points .brook-source::after{content:"";position:absolute;left:50%;width:8px;height:8px;background:#fffdf3;border:solid currentColor;border-width:2px 2px 0 0;transform:translateX(-50%) rotate(135deg);bottom:-6px}
 #brook-points .brook-source::before{top:-6px;transform:translateX(-50%) rotate(-45deg)}
 #brook-points.invalid .brook-source{border-color:#a4462c;color:#a4462c;background:#ab492530}
+
+.wild-roots{position:absolute;left:0;top:0;pointer-events:none}
+#world.editing-layout #editor[data-mode=wild]:not(.folded){height:auto;max-height:55%;overflow:auto;padding:5px 12px 12px}
+.wild-info{padding:12px 2px 0;word-break:keep-all}
+.wild-info strong{font:700 17px/1.4 Gowun,sans-serif;color:var(--green)}
+.wild-info p{margin:4px 0 10px;font-size:13px;line-height:1.5;color:var(--muted)}
+.wild-info div{display:flex;gap:6px}
+.wild-info button{flex:1;padding-inline:3px;min-height:42px;font-size:14px}
+.wild-info button:disabled{opacity:.5}
+@media(max-width:400px){.editor .ed-modes button{font-size:13px;min-width:0}.editor .ed-modes button:nth-child(2){flex:.8}}

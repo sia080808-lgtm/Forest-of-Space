@@ -1,0 +1,256 @@
+'use strict';
+// The wild-plant editor uses the same roots, growth clocks and collision
+// checks as the world. Enumerate plants only while selecting or committing.
+(function(root,factory){
+ if(typeof module==='object')module.exports=factory;else root.ForestWildPlants=factory;
+})(globalThis,function({Trees,Friendship,World:W,Space,Env:E,Obj,Silvergrass:G,SouthFerns:S,BambooGrove:B,
+ BambooDecor:D,CreekNeighbors:C,MeadowPuddles:P,layout,previewSilvergrass,
+ previewCreekProp,moveCreekProp,bambooFootprints}){
+const retired=new Set(['silvergrass','silvergrass-ear','reed','bamboo-fern',C.BALSAM,C.MILFOIL,
+ 'meadow-decor-sparse-grass','meadow-decor-dense-grass','meadow-decor-loose-leaves',
+ 'meadow-decor-asters','meadow-decor-dry-grass','bamboo-decor-fern','bamboo-decor-bracken','bamboo-decor-young-bamboo','bamboo-decor-wildflowers']);
+const isRetired=type=>retired.has(type)||Object.hasOwn(Trees.TYPES,type);
+const duckBeds=[
+ [[1.62,.69,0,13],[1.66,.70,1,11],[1.69,.68,2,16],[1.68,.73,3,12],[1.72,.72,4,10]],
+ [[2.88,.45,5,15],[2.90,.48,0,10],[2.86,.49,1,13],[2.92,.52,2,11],[2.86,.53,4,14]],
+ [[2.56,.91,3,12],[2.61,.92,2,10],[2.61,.87,4,14],[2.67,.88,5,11],[2.64,.89,0,16]]
+];
+const defaults=duckBeds.flat().map(([x,y,tile,size],i)=>({id:'duck-'+i,x,y,tile,size,phase:duckBeds[Math.floor(i/5)][0][0]}));
+const duckweed=s=>s.world.wildPlants?.duck??defaults;
+const data=s=>s.world.wildPlants??={version:1};
+const fail=message=>{throw Error(message);};
+const gap=Space.distance;
+function migrate(s){
+ const w=s.world;
+ if(!w||w.wildPlants?.version===1)return;
+ // In older gardens these slots were reserved for the original grove and
+ // shore plantings, even after being moved or put into storage.
+ // Meadow floor decorations and the shelter ingredient now share one record.
+ for(const item of w.meadowDecor?.items??[])if(D.typeOf(item.id)==='meadow-decor-dry-grass'){
+  const b=w.naturals??={seq:0,items:[]};
+  b.items.push({id:'nat-'+(++b.seq),type:'dry-grass',x:item.x,y:item.y,
+   ...(item.flip?{flip:true}:{}),...(item.stored?{stored:true}:{})});
+ }
+ for(const name of ['bambooDecor','meadowDecor']){
+  const bag=w[name];
+  if(bag?.items)bag.items=bag.items.filter(q=>!isRetired(D.typeOf(q.id)));
+ }
+ if(w.bambooFerns){
+  w.bambooFerns=w.bambooFerns.filter(q=>W.BambooFerns.slot(q.id)>=45);
+  if(!w.bambooFerns.length)delete w.bambooFernsSeeded;
+ }
+ for(const name of ['reeds','storedReeds'])if(w[name])w[name]=w[name].filter(q=>W.Reeds.art(q.id));
+ if(w.creekDecor)w.creekDecor=w.creekDecor.filter(q=>!C.isPlant(q.id));
+ if(w.creekFlips)for(const id in w.creekFlips)if(C.isPlant(id))delete w.creekFlips[id];
+ for(const o of w.lake?.life??[]){
+  if(o.reed&&!W.Reeds.art(o.reed))delete o.reed;
+  if(o.reedVisit&&!W.Reeds.art(o.reedVisit.id))delete o.reedVisit;
+ }
+ delete w.silvergrassPlants;
+ // Regional trees arrive without a growth clock. Squirrel seedlings have an explicit origin.
+ const bought=new Set(Trees.all(s).filter(t=>t.growthAge!==undefined&&!t.origin).map(t=>t.id));
+ if(bought.size){
+  for(const p of s.individuals){
+   if(bought.has(p.perchTree)){Trees.leavePerch(s,p);delete p.perchTree;}
+   if(bought.has(p.sprout?.tree))delete p.sprout.tree;
+   if(bought.has(p.sporeOrigin?.tree))delete p.sporeOrigin.tree;
+  }
+  w.trees=w.trees.filter(t=>!bought.has(t.id));
+  Friendship.cancel(s);
+ }
+ const b=w.naturals;
+ if(b?.items){
+  const removed=new Set(b.items.filter(p=>p.type==='silvergrass-ear').map(p=>p.id));
+  b.items=b.items.filter(p=>!removed.has(p.id));
+  if(b.passed){
+   b.passed=b.passed.filter(k=>!bought.has(k.split(':')[2])&&!k.startsWith('meadow-thatch-shelter:')&&!k.split(':')[1]?.split(',').some(id=>removed.has(id)));
+   if(!b.passed.length)delete b.passed;
+  }
+ }
+ for(const p of s.individuals??[]){
+  if(p.stroll?.decorSeat&&isRetired(D.typeOf(p.stroll.decorSeat)))delete p.stroll;
+  delete p.walkPlan;
+ }
+ w.wildPlants={version:1};s.layoutRevision=(s.layoutRevision??0)+1;
+}
+function validate(s){
+ const d=s.world.wildPlants;
+ if(d===undefined)return;
+ const invalid=()=>fail('야생 식물의 자리와 생장 기록을 확인해 주세요.');
+ const array=(a,n,valid)=>a===undefined||Array.isArray(a)&&a.length<=n&&new Set(a.map(q=>q?.id)).size===a.length&&a.every(q=>q&&valid(q));
+ if(d?.version!==1||!array(d.ferns,24,q=>/^sf-div-([1-9]|1\d|2[0-4])$/.test(q.id)&&S.sites.some(p=>p.id===q.from)&&s.world.southFerns?.[q.id])||
+  !array(d.duck,32,q=>/^duck-\d+$/.test(q.id)&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&W.waterD(q.x,q.y)<1&&
+   Number.isInteger(q.tile)&&q.tile>=0&&q.tile<6&&q.size>0&&q.size<=16))invalid();
+ for(const [name,pattern,limit] of [['grass',/^\d+$/,G.LIMIT],['creek',/^(flower-[0-3]-[01]|waterleaf-[0-3])$/,12],
+  ['recover',/^[\w-]{1,64}$/,512]]){
+  if(d[name]===undefined)continue;
+  if(!d[name]||typeof d[name]!=='object'||Array.isArray(d[name])||Object.keys(d[name]).length>limit||
+    Object.entries(d[name]).some(([id,v])=>!pattern.test(id)||(name==='recover'?(!Number.isSafeInteger(v)||v<0):v!==true)))invalid();
+ }
+}
+const names={tree:'나무',moss:'이끼 자리',south:'남쪽 숲 고사리',reed:'갈대 군락',flower:'물봉선',waterleaf:'물수세미',
+ lily:'수련',duck:'개구리밥',grass:'은빛 억새',fern:'대숲 고사리',shoot:'죽순',bamboo:'대나무'};
+const tips={tree:'다른 나무와 떨어진 빈 땅',moss:'이끼 자리를 옮길 마른 땅',south:'남쪽 숲의 길과 물가를 피한 빈 땅',reed:'호숫가나 시냇가의 얕은 물',
+ flower:'시냇물 옆의 마른 둑',waterleaf:'징검다리에서 떨어진 얕은 시냇물',lily:'호숫가 안쪽의 얕은 물',
+ duck:'호숫가의 잔잔한 물',grass:'바람들판의 마른 땅',fern:'대숲의 그늘진 땅',shoot:'대숲 샛길 옆의 빈 땅',bamboo:'대숲 샛길 옆의 빈 땅'};
+function list(s,filter){
+ const cal=E.calendar(s),out=[],d=s.world.wildPlants;
+ function add(kind,id,q,mature,extra){
+  if(filter&&kind!==filter)return;
+  const key=kind+'-'+id;
+  const reason=kind==='tree'||kind==='shoot'||kind==='moss'?'옮겨 심을 수 있어요.':cal.id==='winter'?'겨울에는 포기를 나눌 수 없어요.':
+   !mature?'다 자라면 나눌 수 있어요.':d?.recover?.[key]>s.worldTick?'포기를 나눈 뒤 회복하고 있어요.':'';
+  out.push({key,id,kind,x:q.x,y:q.y,name:names[kind],reason,tip:tips[kind],...extra});
+ }
+ const want=k=>!filter||filter===k;
+ if(want('tree'))for(const t of Trees.active(s))if(W.areaContains(s,t))add('tree',t.id,t,false,{name:Trees.name(t.id)});
+ if(want('moss'))for(const p of Obj.patchesOf(s,'moss'))if(W.areaContains(s,p))add('moss',p.id,p,false);
+ if(want('south'))for(const p of S.active(s))add('south',p.id,p,p.growth===1);
+ if(want('reed'))for(const p of W.Reeds.all(s))if(W.areaContains(s,p))add('reed',p.id,p,W.Reeds.stage(p)===2);
+ if(W.areaOpen(s,'lakeshore')&&W.liquidLake(s)&&cal.id!=='winter'){
+  if(want('lily'))for(const p of s.world.lake.lilies??[]){
+   const stage=W.lilyStage(s,p);
+   if(stage&&!['sink','wither'].includes(stage))add('lily',p.id,p,stage==='full');
+  }
+  if(want('duck')&&(cal.id!=='spring'||cal.into>550))for(const p of duckweed(s))if(W.waterD(p.x,p.y)<.98)add('duck',p.id,p,true);
+ }
+ if((want('flower')||want('waterleaf'))&&W.areaOpen(s,'creek')){
+  for(const p of C.vegetation(s,W.streamGeometry(s),C.sites(s),cal,0,true)){
+   const q=C.records(s).find(q=>q.id===p.id);
+   add(p.submerged?'waterleaf':'flower',p.root??p.id,p,!p.phase||p.phase.stage===2,{wild:!!p.root,record:q?.id});
+  }
+ }
+ if(want('grass')&&W.areaOpen(s,'meadow')){
+  const end=W.SOUTH_SCROLL_END,pools=P.active(s),arch=W.meadowRuin(s),blocks=G.obstructions(s,pools,arch);
+  const roots=G.withReplanted(G.layout(G.meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal);
+  const tufts=G.partForTrail(s,G.renderedTufts(roots,cal,pools,blocks,G.active(s),end,undefined,d?.grass),blocks,arch);
+  for(const p of tufts){
+   if(p.y<=W.SOUTH_STREAM.end||p.style.opacity<.2||G.archGap(p,arch))continue;
+   add('grass',p.id??String(p.seed),p,p.style.stage===3,{wild:!p.planted,
+    start:p.growthStart??(p.born?(p.born-1)*7200:-7200)});
+  }
+ }
+ if(W.areaOpen(s,'lower')){
+  if(want('fern'))for(const p of W.BambooFerns.all(s))if(!p.stored&&!p.dormant&&p.regrowAt==null)add('fern',p.id,p,W.BambooFerns.stage(p)===2);
+  if(want('shoot'))for(const p of B.liveShoots(s))add('shoot',p.id,p,false);
+  if(want('bamboo')){
+   const life=B.culmState(s);
+   for(const [i,t] of (s.world.bambooCycle?.young??[]).entries())if(!t.dormant)
+    add('bamboo','young-'+i,{x:t.x,y:t.y+B.YOUNG_ROOT_OFFSET},B.cycleClock(s)-t.at>=B.CYCLE.GROW);
+   for(const {o,i} of B.trunks(s))if(!life.gone.has(i)&&!life.dry.has(i)&&!life.fallen.has(i)&&
+     W.inside(s,o,W.travelBounds(s))&&o.a==='bamboo-single.webp')add('bamboo',String(i),o,(o.growthAge??B.CYCLE.GROW)>=B.CYCLE.GROW);
+  }
+ }
+ return out;
+}
+function place(s,key,point,divide=false){
+ const q=list(s,key.split('-')[0]).find(p=>p.key===key);
+ if(!q)fail('식물이 자리를 옮겼어요. 다시 골라 주세요.');
+ if(divide&&q.reason)fail(q.reason);
+ if(!Number.isFinite(point?.x)||!Number.isFinite(point?.y)||!W.areaContains(s,point))fail('열린 숲 안에서 자리를 골라 주세요.');
+ const p={x:point.x,y:point.y},w=s.world,d=data(s),cal=E.calendar(s),id=q.id;
+ const far=()=>fail('심을 곳을 다시 골라 주세요. '+q.tip+'에 심을 수 있어요.');
+ if(gap(q,p)<.025)fail('원래 자리에서 조금 떨어진 곳을 골라 주세요.');
+ const full=()=>fail('이곳에 더 심을 자리가 없어요. 다른 포기를 옮겨 보세요.');
+ const crowded=()=>fail('다른 식물과 조금 떨어뜨려 주세요.');
+ const initial=s.layoutRevision;
+ let child=null,result=p;
+ switch(q.kind){
+ case 'tree':case 'moss':
+  layout(s,{[id]:p});break;
+ case 'south':{
+  if(p.y>1.83||!W.inside(s,p,W.REGIONS.south)||S.path(p)||W.inWater(s,p)||W.streamCovers(s,{x0:p.x-.048,x1:p.x+.048,y0:p.y-.028,y1:p.y+.028})||
+   S.contact(p,S.obstructions(s))||!Space.walkable(s,p))far();
+  const plants=S.active(s);
+  if(plants.some(z=>(divide||z.id!==id)&&gap(p,z)<.092))crowded();
+  const records=w.southFerns??={};
+  let target=id;
+  if(divide){
+   const extra=d.ferns??=[];
+   if(extra.length>=24)full();
+   target='sf-div-'+(extra.length+1);
+   extra.push({id:target,from:extra.find(z=>z.id===id)?.from??id});
+  }
+  records[target]={...p,start:divide?s.worldTick:records[id]?.start??(s.worldTick-E.DAY_SECONDS)};
+  child=target;break;
+ }
+ case 'grass':{
+  if(divide&&gap(q,p)<.15)crowded();
+  const dest=divide||q.wild?undefined:id;
+  const pose=previewSilvergrass(s,p,dest);
+  G.place(s,pose,cal);
+  if(!dest){
+   const root=G.plants(s).at(-1);child=root.id;
+   if(!divide){(d.grass??={})[id]=true;root.growthStart=q.start;}
+  }
+  break;
+ }
+ case 'fern':case 'reed':{
+  const f=q.kind==='fern',model=f?W.BambooFerns:W.Reeds;
+  const taken=new Set([...model.all(s),...(f?[]:model.stored(s))].map(a=>a.id));
+  const target=divide?model.ids.find(k=>!taken.has(k)):id;
+  if(!target)full();
+  layout(s,{[target]:p});child=target;break;
+ }
+ case 'flower':case 'waterleaf':{
+  const type=q.kind==='flower'?C.BALSAM:C.MILFOIL;
+  const target=divide||q.wild?C.nextId(s,type):id;
+  if(!target)full();
+  const next=previewCreekProp(s,p,target);
+  if(divide&&gap(next.pose,q)<.075)crowded();
+  result={x:next.pose.x,y:next.pose.y};
+  if(next.purchase){
+   w.creekDecor=next.decor;
+   if(!divide){
+    (d.creek??={})[id]=true;
+    if(type===C.BALSAM)w.creekDecor.at(-1).plantedAt=Math.max(0,s.worldTick-1800);
+   }
+  }else moveCreekProp(s,p,target);
+  child=target;break;
+ }
+ case 'lily':case 'duck':{
+  const lake=w.lake,lily=q.kind==='lily',depth=W.waterD(p.x,p.y);
+  if(!W.inWater(s,p)||depth<(lily?.55:.58)||depth>(lily?.94:.95))far();
+  const rows=lily?lake.lilies:(d.duck??=defaults.map(a=>({...a})));
+  if(rows.some(a=>(divide||a.id!==id)&&Math.hypot(a.x-p.x,(a.y-p.y)*.62)<(lily?W.LILY.gap:.021)))crowded();
+  if(!divide)Object.assign(rows.find(a=>a.id===id),p);
+  else if(lily){
+   if(rows.length>=W.LILY.max)full();
+   child='lily'+(lake.nextId=(lake.nextId||0)+1);rows.push({...p,id:child,born:s.worldTick});
+  }else{
+   if(rows.length>=32)full();
+   child='duck-'+rows.length;rows.push({...rows.find(a=>a.id===id),...p,id:child,size:10});
+  }
+  break;
+ }
+ case 'shoot':case 'bamboo':{
+  if(!B.inside(p)||!W.inside(s,p,W.accessTravel(s))||W.inWater(s,p)||Math.abs(p.x-B.trailX(p.y))<.16||
+    !Space.walkable(s,p)||bambooFootprints(s).some(b=>p.x>=b.x0-.018&&p.x<=b.x1+.018&&p.y>=b.y0-.014&&p.y<=b.y1+.014))far();
+  const cycle=B.cycleOf(s);
+  if(B.trunks(s).some(o=>(divide||q.kind!=='bamboo'||String(o.i)!==id)&&gap(o.o,p)<.065)||
+    B.liveShoots(s).some(o=>(divide||o.id!==id)&&gap(o,p)<.075)||cycle.young.some(o=>gap({x:o.x,y:o.y+B.YOUNG_ROOT_OFFSET},p)<.08))crowded();
+  if(q.kind==='shoot')Object.assign(B.shoot(s,id),p,{transplanted:true});
+  else if(divide){
+   if(cycle.young.length>=B.CYCLE.YOUNG_MAX)full();
+   cycle.young.push({x:p.x,y:p.y-B.YOUNG_ROOT_OFFSET,at:B.cycleClock(s)});
+  }else{
+   if(id.startsWith('young-')){
+    Object.assign(cycle.young[Number(id.slice(6))],{x:p.x,y:p.y-B.YOUNG_ROOT_OFFSET});break;
+   }
+   const rows=w.bambooRegrowth??={};rows[id]={...p,age:rows[id]?.age??B.CYCLE.GROW};
+  }
+  break;
+ }
+ default:fail('옮길 식물을 다시 골라 주세요.');
+ }
+ if(divide){
+  const recovery=d.recover??={};
+  for(const k in recovery)if(recovery[k]<=s.worldTick)delete recovery[k];
+  recovery[key]=s.worldTick+E.DAY_SECONDS;
+  if(child)recovery[q.kind+'-'+child]=s.worldTick+E.DAY_SECONDS;
+ }else if(q.wild&&child&&d.recover?.[key])d.recover[q.kind+'-'+child]=d.recover[key];
+ if(s.layoutRevision===initial)s.layoutRevision++;
+ return result;
+}
+return {list,place,validate,migrate,isRetired,duckweed};
+});

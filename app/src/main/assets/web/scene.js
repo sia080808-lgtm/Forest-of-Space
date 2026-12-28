@@ -28,11 +28,6 @@ const WIND_MEADOW_WASHES=[
  [.79,4.80,1.28,.45,'210,186,117',.24],
 
 ];
-const DUCKWEED_BEDS=[
- [[1.62,.69,0,13],[1.66,.70,1,11],[1.69,.68,2,16],[1.68,.73,3,12],[1.72,.72,4,10]],
- [[2.88,.45,5,15],[2.90,.48,0,10],[2.86,.49,1,13],[2.92,.52,2,11],[2.86,.53,4,14]],
- [[2.56,.91,3,12],[2.61,.92,2,10],[2.61,.87,4,14],[2.67,.88,5,11],[2.64,.89,0,16]]
-];
 // Match each rear sprite's visible silhouette to its front-facing seated rig.
 const SHELF_REAR_SCALE={ridley:.98,bonbon:.66,neolbi:.885,bosong:.91,jureong:.875,duri:.95,superbum:.95,maria:.90,dico:.90};
 const SHELF_REAR_SNOW={ridley:[94,32],bonbon:[73,34],neolbi:[66,48],bosong:[85,34],jureong:[95,39],superbum:[37,58],maria:[80,40],dico:[94,40]};
@@ -6065,7 +6060,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   if(this.silvergrassPaint?.key!==layoutStamp){
    const blocks=Forest.meadowObstructions(s,pools,arch,Object.fromEntries(benchPreview),restore).filter(q=>q.id!==fortressDraft?.id);
    if(fortressDraft)blocks.push(Forest.Ruins.footprint(fortressDraft));
-   const roots=G.renderedTufts(this.silvergrassLayout.roots,cal,pools,blocks,owned,end,grassDraft);
+   const roots=G.renderedTufts(this.silvergrassLayout.roots,cal,pools,blocks,owned,end,grassDraft,s.world.wildPlants?.grass);
    const rendered=G.partForTrail(s,roots,blocks,arch,preview,restore);
    const cover=rendered.flatMap(p=>{
     const width=p.width*p.style.width*p.style.opacity*p.style.height;
@@ -7863,9 +7858,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(length>.01)wakes.push({x:q.x,y:q.y,dx:q.dx/length,dy:q.dy/length});
   }
   c.save();c.globalAlpha*=season*.84;
-  for(const bed of DUCKWEED_BEDS)for(const [x,y,tile,size] of bed){
+  for(const {x,y,tile,size,phase} of Forest.WildPlants.duckweed(s)){
    if(!overlapsView(view,x-.075,y-.046,x+.075,y+.046))continue;
-   const a=time*.32+tile+bed[0][0]*3,dx=.007*Math.sin(a)+.003*wind*Math.cos(a*1.27),dy=.004*Math.sin(a*1.13);
+   const a=time*.32+tile+(phase??x)*3,dx=.007*Math.sin(a)+.003*wind*Math.cos(a*1.27),dy=.004*Math.sin(a*1.13);
    const baseX=x+dx,baseY=y+dy;
    const depth=W.waterD(baseX,baseY);
    if(depth>=.98)continue;

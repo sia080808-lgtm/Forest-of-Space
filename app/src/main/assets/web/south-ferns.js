@@ -61,13 +61,17 @@ const location=(site,row)=>row?{...site,x:row.x,y:row.y}:site;
 
 // World ticks also advance in the wallpaper. Reading the plants never writes
 // to the save, even on a drag preview, camera move or seasonal change.
+function crowns(s){
+ const extra=s.world.wildPlants?.ferns;
+ return extra?.length?sites.concat(extra.map(({id,from})=>({...sites.find(p=>p.id===from),id}))):sites;
+}
 function active(s,positions={},facility,restore){
  if(!World.areaOpen(s,'south'))return [];
  const draft=facility||restore||Object.keys(positions).length;
  const cached=!draft&&seen.get(s);
  if(cached&&cached.tick===s.worldTick&&cached.layout===s.layoutRevision&&cached.world===s.world)return cached.list;
  const blocks=obstructions(s,positions,facility,restore),list=[];
- for(const site of sites){
+ for(const site of crowns(s)){
   const row=s.world.southFerns?.[site.id];
   if(row?.dormant)continue;
   const plant=location(site,row),hit=contact(plant,blocks);
@@ -112,7 +116,7 @@ function replant(s,blocks){
  seen.delete(s);
  blocks??=obstructions(s);
  const roots=[],waiting=[],displaced=[];
- for(const site of sites){
+ for(const site of crowns(s)){
   const row=s.world.southFerns?.[site.id];
   if(row?.dormant){waiting.push(site);continue;}
   const plant=location(site,row);
@@ -134,13 +138,13 @@ function validate(s){
  const fail=()=>{throw Error('남쪽 숲 고사리의 위치와 생장 기록을 확인해 주세요.');};
  if(!World.southOpen(s)||!records||typeof records!=='object'||Array.isArray(records))fail();
  for(const [id,p] of Object.entries(records)){
-  if(!ids.has(id)||!p||typeof p!=='object'||Array.isArray(p))fail();
+  if(!ids.has(id)&&!s.world.wildPlants?.ferns?.some(q=>q.id===id)||!p||typeof p!=='object'||Array.isArray(p))fail();
   if(p.dormant===true&&Object.keys(p).length===1)continue;
-  if(!World.inside(s,p,south)||!Number.isSafeInteger(p.start)||p.start<0||p.start>s.worldTick||
+  if(!World.inside(s,p,south)||!Number.isSafeInteger(p.start)||p.start< -Env.DAY_SECONDS||p.start>s.worldTick||
      Object.keys(p).length!==3)fail();
  }
  const occupied=new Set();
- for(const site of sites){
+ for(const site of crowns(s)){
   const p=records[site.id]??site;
   if(p.dormant)continue;
   const key=p.x+','+p.y;
@@ -148,5 +152,5 @@ function validate(s){
   occupied.add(key);
  }
 }
-return Object.freeze({sites,active,obstructions,contact,replant,validate});
+return Object.freeze({sites,path,active,obstructions,contact,replant,validate});
 });

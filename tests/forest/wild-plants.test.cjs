@@ -1,0 +1,76 @@
+const {test}=require('node:test'),a=require('node:assert/strict');
+const web=require('node:path').resolve(__dirname,'../../app/src/main/assets/web');
+const F=require(web+'/engine'),A=require(web+'/admin'),W=F.World,P=F.WildPlants,C=F.FieldCraft;
+function garden(){
+ const s=F.create(0,341);
+ for(const id of W.ADMIN_AREAS)A.run(F,s,'area',id,true);
+ s.started=true;s.worldTick=5600;s.environment.calendar.start=0;s.sunlight.balance=400;
+ W.fillLake(s);F.BambooGrove.spawnShoots(s);return s;
+}
+const change=(s,fn)=>F.transaction(s,fn,()=>true);
+test('legacy purchases are retired once, keeping regional trees, squirrel seedlings, equipment and both kinds of dry bundles',()=>{
+ const s=garden(),w=s.world;delete w.wildPlants;
+ const parents=F.Trees.all(s).map(t=>t.id);
+ w.trees.push({id:'cherry-6',x:.5,y:1.45,growthAge:3600},{id:'cherry-7',x:.5,y:1.5,growthAge:40,stored:true},
+  {id:'cherry-8',x:1.65,y:1.58,growthAge:42,origin:'squirrel'});
+ w.meadowDecor??={items:[],unlocked:{}};
+ const item=(name,n=1)=>({id:'meadow-decor-'+name+'-'+n,x:1.27,y:3.73,flip:true});
+ w.meadowDecor.items.push(item('dry-grass'),{...item('dry-grass',2),stored:true},item('dense-grass'),item('thatch-shelter'));
+ w.naturals={seq:3,items:['dry-grass','silvergrass-ear','small-moss'].map((type,i)=>({id:'nat-'+(i+1),type,x:.5,y:.4}))};
+ w.silvergrassPlants=[{id:'silvergrass-1',x:1.3,y:3.85,growthStart:100}];
+ w.bambooFerns.push({id:'bamboo-fern-1',x:.7,y:-.58,growthAge:0});
+ w.reeds.push({id:'reed-1',x:1.651,y:.374,age:0});
+ w.creekDecor=[{id:'creek-touch-me-not-1',x:.61,side:-1,plantedAt:123}];
+ const v=F.migrate(s);F.valid(v);
+ a.deepEqual(F.Trees.all(v).map(t=>t.id),[...parents,'cherry-8']);
+ a.equal(C.stock(v,'dry-grass'),3);a.equal(C.stock(v,'silvergrass-ear'),0);a.equal(C.stock(v,'small-moss'),1);
+ a.ok(C.items(v).some(t=>t.stored&&t.flip&&t.type==='dry-grass'));
+ a.ok(v.world.meadowDecor.items.some(t=>t.id===item('thatch-shelter').id));
+ a.ok(!v.world.meadowDecor.items.some(t=>P.isRetired(F.BambooDecor.typeOf(t.id))));
+ a.equal(v.world.creekDecor.length,0);a.equal(v.world.bambooFerns.length,20);a.equal(v.world.reeds.length,4);
+ a.equal(F.Silvergrass.plants(v).length,0);a.equal(v.sunlight.balance,s.sunlight.balance);
+ const d=F.BambooDecor.spec('meadow-decor-dry-grass');
+ for(const k of ['art','frame','atlas','width'])a.deepEqual(C.spec('dry-grass')[k],d[k]);
+ a.deepEqual(F.migrate(v).world.naturals,v.world.naturals);
+});
+test('a dry meadow pile supplies the roof once, keeps compost, and leaves platform as a separate choice',()=>{
+ const s=garden(),L=F.Litter,r='meadow-thatch-shelter';
+ const lay=()=>['log','twig','twig'].map((t,i)=>F.buyNatural(s,t,{x:1.22+.05*i,y:3.73}).id);
+ const ids=lay(),check=()=>F.craftPreview(s,r,ids);
+ a.equal(check().ok,false);a.ok(C.candidates(s).some(o=>o.recipe==='meadow-wood-platform'));
+ const sector=Array.from({length:500},(_,i)=>i).find(i=>L.meadowSector(i)&&L.open(s,i));
+ for(let i=0;i<5;i++)L.land(s,sector,{x:1.4,y:3.73},L.SILVER.kind);
+ const pile=L.piles(s)[0];pile.O=2;a.equal(check().ok,false);pile.O=5;
+ a.ok(check().ok);a.ok(C.candidates(s).some(o=>o.recipe===r));
+ a.ok(F.craft(s,r,ids).id.startsWith('meadow-decor-thatch-shelter-'));
+ a.equal(L.piles(s)[0].O,5);a.equal(C.items(s).length,0);a.equal(F.craftPreview(s,r,lay()).ok,false);
+ F.valid(F.migrate(s));
+});
+test('move and divide across unlocked regions for free, then reload without erasing the new roots',()=>{
+ const s=garden(),items=P.list(s);
+ const points={tree:[.16,1.285],moss:[1.006,.397],south:[3.141,1.26],reed:[1.651,.374],
+  lily:[2.3747,.8782],duck:[1.7,.485],flower:[.37675,2.05335],waterleaf:[1.11122,2.4771],
+  grass:[1.27,3.73],fern:[.70873,-.547],shoot:[1.7837,-.6269],bamboo:[1.1453,-3.2494]};
+ for(const [kind,[x,y]] of Object.entries(points)){
+  const canSplit=!['tree','moss','shoot'].includes(kind);
+  const q=items.find(t=>t.kind===kind&&(!canSplit||!t.reason));a.ok(q,kind);
+  for(const split of canSplit?[false,true]:[false]){
+   let end;
+   const output=change(s,n=>{end=P.place(n,q.key,{x,y},split);});
+   const v=F.migrate(output);F.valid(v);a.equal(v.sunlight.balance,s.sunlight.balance);
+   const list=P.list(v,kind);
+   a.ok(list.some(t=>F.Space.distance(t,end)<.015),kind);
+   const parent=list.find(t=>t.key===q.key);
+   if(split){a.ok(parent&&parent.reason,kind);a.ok(F.Space.distance(q,parent)<.001,kind);}
+   else if(q.wild)a.equal(parent,undefined,kind);
+  }
+ }
+ a.deepEqual(s.world.wildPlants,{version:1});
+});
+test('winter allows a move but forbids division, and an unsuccessful write leaves the original intact',()=>{
+ const s=garden();s.worldTick=10900;
+ const q=P.list(s,'south')[0];a.match(q.reason,/겨울/);
+ a.throws(()=>change(s,n=>P.place(n,q.key,{x:3.141,y:1.26},true)),/겨울/);
+ a.throws(()=>F.transaction(s,n=>P.place(n,q.key,{x:3.141,y:1.26}),()=>false),/저장/);
+ a.deepEqual(P.list(s,'south')[0],q);
+});

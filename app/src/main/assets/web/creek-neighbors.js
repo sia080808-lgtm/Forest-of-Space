@@ -346,13 +346,15 @@ function floraSites(s,g,places){
   for(const [i,offset] of [-.035,.026].entries()){
    const p=creekPoint(g,x+offset,(1.68+i*.17)*side);
    if(!p||World.inStream(s,p)||!Space.walkable(dry,p,undefined,undefined,obstacles))continue;
-   poses.push({...p,id:'creek-touch-me-not',side,width:i?23:27,face:i?-1:1,seed:count+i*.45,depth:p.y});
+   if(!s.world.wildPlants?.creek?.['flower-'+count+'-'+i])
+    poses.push({...p,root:'flower-'+count+'-'+i,id:'creek-touch-me-not',side,width:i?23:27,face:i?-1:1,seed:count+i*.45,depth:p.y});
   }
  }
  for(const [i,x] of [.78,1.21,1.75,2.24].entries()){
   const lane=i%2?.34:-.35,p=creekPoint(g,x,lane);
   if(p&&World.inStream(s,p)&&!g.fixtures.some(q=>Space.distance(q,p)<.12))
-   poses.push({...p,id:'creek-watermilfoil',channelX:x,lane,width:i%2?31:36,seed:i+.25,face:1,depth:p.y,submerged:true});
+   if(!s.world.wildPlants?.creek?.['waterleaf-'+i])
+    poses.push({...p,root:'waterleaf-'+i,id:'creek-watermilfoil',channelX:x,lane,width:i%2?31:36,seed:i+.25,face:1,depth:p.y,submerged:true});
  }
  floraCache.set(g,{revision:s.layoutRevision,world:s.deviceId,poses});
  return poses;
@@ -744,7 +746,7 @@ function paint(c,p,w,h,asset,tuckArt){
 }
 
 return {HABITATS,PLANTS,SPECIES,JOURNAL_SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,SEAT,SEAT_LIFT,SEAT_SECONDS,
- kind,artKey,artPath,artFrame,records,storedBanks,flipped,stock,nextId,isPurchasedId,isPlant,isSeat,caption,growth,validateDecor,
+ vegetation,kind,artKey,artPath,artFrame,records,storedBanks,flipped,stock,nextId,isPurchasedId,isPlant,isSeat,caption,growth,validateDecor,
  recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,nearBank,placementPose,
  frame,observations,strollSafe,strollSite,strollDestination,seatWet,seatFree,seatDestination,higherBank,kingfisherGlance,
  watchTarget,rest,validateRest,favoriteId,rememberRest,favorite,captureMeetings,spriteBounds,placeSprite,paint};
