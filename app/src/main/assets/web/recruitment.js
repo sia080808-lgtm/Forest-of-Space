@@ -79,7 +79,7 @@ function visitEntrance(s,species){
 }
 const pendingStarter=s=>{const visit=starterVisit(s);return visit&&!visit.complete?visit:null;};
 const starterGift=(s,id)=>s.firstDay?.trail?.discovery?
- id==='moss'&&!s.objects.stored?.some(z=>z.id===id)&&!Objects().patch(s,id):
+ id==='moss'&&(!s.firstDay.trail.discovery.stones||s.firstDay.trail.discovery.stones.done)&&!s.objects.stored?.some(z=>z.id===id)&&!Objects().patch(s,id):
  !s.firstDay?.trail&&STARTER_SETS[pendingStarter(s)?.species]?.includes(id)===true;
 const chooseStarterBeforePlacing=(s,id)=>!s.firstDay?.trail&&pendingStarter(s)?.species===null&&STARTER_SETS.bonbon.includes(id);
 const Space=()=>typeof module==='object'?require('./spatial.js'):globalThis.ForestSpace;
@@ -568,7 +568,7 @@ function conditions(s,id,Space,Social){
    break;
   }
   case 'dico': {
-   if(s.firstDay?.trail?.discovery&&pendingStarter(s)){
+   if(s.firstDay?.trail?.discovery&&!s.firstDay.trail.discovery.stones&&pendingStarter(s)){
     const moss=patch('moss');
     gates=[gate(moss,'mossMissing'),gate(accessible(moss),'habitatRoute',moss)];
     point=moss;break;
@@ -599,7 +599,7 @@ function conditions(s,id,Space,Social){
  if(milestone)gates.unshift(gate(milestone.met,milestone.cause,id==='madi'?shelter:undefined));
  const habitatFailure=gates.find(g=>!g.ok);
  const blocked=!safe?gate(false,'weather'):!base?gate(false,'entrance',shelter):habitatFailure;
- const need=id==='dico'&&s.firstDay?.trail?.discovery&&pendingStarter(s)?'걸어갈 수 있는 이끼':id==='superbum'&&World.guidedRegions(s)?'걸어서 닿을 수 있는 물가와 하늘이 트인 자리':
+ const need=id==='dico'&&s.firstDay?.trail?.discovery&&!s.firstDay.trail.discovery.stones&&pendingStarter(s)?'걸어갈 수 있는 이끼':id==='superbum'&&World.guidedRegions(s)?'걸어서 닿을 수 있는 물가와 하늘이 트인 자리':
   id==='jureong'&&World.guidedRegions(s)?'남쪽 숲에서 옮길 낙엽과 마른 자리':needs[id];
  return {ok:!blocked,safe,habitat:!habitatFailure,checks,gates,arrival,milestone,text:need,cause:blocked?.cause??null,
   point:blocked?blocked.point:point,
@@ -827,10 +827,14 @@ function returnStatus(s,v,space=Space(),social=Social()){
 const onTrail=s=>!!s.firstDay?.trail&&(s.recruitment.settled.length<(s.firstDay.trail.discovery?3:2)||s.worldTick<1200);
 const beginnings={bonbon:['moss','이끼 사이'],dico:['leafNook','바위틈'],madi:['shelter','쉼터 안쪽'],duri:['shelter','숲길']};
 // A reservation alone is not a discovery. Save entry and wait for the same visit to end.
+function discoverySite(s){
+ const first=!!pendingStarter(s);
+ return s.firstDay.trail.discovery.stones?(first?'crevice':'moss'):(first?'moss':'crevice');
+}
 function observeVisit(s,p,resting){
  const t=s.firstDay.trail,d=t.discovery,task=p.objectTask;
  if(s.recruitment.settled.length>=2)return;
- const site=pendingStarter(s)?'moss':'crevice';
+ const site=discoverySite(s);
  if(d[site]!==undefined||site==='moss'&&p.species!=='ridley')return;
  if(resting&&task?.object===site&&['rest','moss'].includes(task.kind)&&!d.contact)
   d.contact={site,who:p.id,serial:task.serial};
@@ -842,20 +846,20 @@ function observeVisit(s,p,resting){
 function pairArrival(s,space,social,event,personality){
  const r=s.recruitment,t=s.firstDay.trail,d=t.discovery,first=pendingStarter(s);
  if(r.settled.length>=2||s.worldTick<(t.retry||0))return;
- const id=first?'dico':'bonbon',site=first?'moss':'crevice';
+ const id=first?'dico':'bonbon',site=discoverySite(s);
  if(!Objects().patch(s,site)||ownOrVisiting(s,id))return;
  if(d[site]===undefined){
   if(d.contact&&!s.individuals.some(p=>p.active&&p.id===d.contact.who))delete d.contact;
   if(!d.contact&&!t.newPlace)t.newPlace={id:site,until:s.worldTick+100};
   return;
  }
- if(s.worldTick<Math.max(first?145:Math.max(405,t.joined+125),d[site]+8))return;
+ if(s.worldTick<Math.max(d.stones?(first?35:t.joined+40):first?145:Math.max(405,t.joined+125),d[site]+8))return;
  t.retry=s.worldTick+6;
  if(s.individuals.some(p=>p.objectTask?.object===site&&p.objectTask.arrived))return;
  const gate=waitingEligibility(s,id,space,social);
  if(!gate.eligible)return;
  const guest=prospectiveVisitor(s,id);
- const spot=siteOptions(s,guest,'leafNook',gate.point,space,social).find(q=>q.site===site);
+ const spot=siteOptions(s,guest,d.stones&&!first?'moss':'leafNook',gate.point,space,social).find(q=>q.site===site);
  if(!spot)return;
  if(first)first.species=id;
  arrive(s,id,personality,event,{source:'natural',point:spot.point,origin:site});
@@ -1585,5 +1589,5 @@ function validate(s){
  if(r.visitor)validateVisit(s,r.visitor);
 }
 
-return {leaveLunch,lakeGuide,combinations,pairs,pairGuide,observeCombinations,discoveryWalk,observeVisit,habitats,onTrail,makePet,SPORE_SECONDS,SPORE_STAGE,INDEPENDENT_RECHECK,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_WAIT_SECONDS,ELLISII_RADIUS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,sporeStep,SPROUT_TICKS,isSprout,sproutSite,sproutsAt,sproutLeft,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
+return {discoverySite,leaveLunch,lakeGuide,combinations,pairs,pairGuide,observeCombinations,discoveryWalk,observeVisit,habitats,onTrail,makePet,SPORE_SECONDS,SPORE_STAGE,INDEPENDENT_RECHECK,UNATTENDED_SECONDS,WAIT_SECONDS,STARTER_WAIT_SECONDS,ELLISII_RADIUS,STARTER_SETS,pendingStarter,starterGift,chooseStarterBeforePlacing,firstShelterRest,canObserveLeaf,observeLeaf,arrivalLabel,goal,generation,hasSporeSac,ripeningSpore,canReceiveSporeSac,sporeStatus,growSpore,collectSpore,germinate,sporeStep,SPROUT_TICKS,isSprout,sproutSite,sproutsAt,sproutLeft,arrive,migrate,retired,josa,init,tick,conditions,elephanHabitat,elephanSunlight,open,close,greet,worldStep,visible,status,activityInfo,activityOptions,selectActivityOption,settle,defer,remembered,requestReturn,returnStatus,canWait,startWaiting,cancelWaiting,waitingEligibility,waitingStatus,validate,ids,names,needs,goals};
 });

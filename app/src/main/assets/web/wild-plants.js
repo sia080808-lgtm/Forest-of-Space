@@ -23,53 +23,19 @@ const gap=Space.distance;
 function migrate(s){
  const w=s.world;
  if(!w||w.wildPlants?.version===1)return;
- // In older gardens these slots were reserved for the original grove and
- // shore plantings, even after being moved or put into storage.
+ // Retiring an item from the shop must not remove an existing planting or
+ // break its references (perches, seedlings, reed visits and stored plants).
  // Meadow floor decorations and the shelter ingredient now share one record.
  for(const item of w.meadowDecor?.items??[])if(D.typeOf(item.id)==='meadow-decor-dry-grass'){
   const b=w.naturals??={seq:0,items:[]};
   b.items.push({id:'nat-'+(++b.seq),type:'dry-grass',x:item.x,y:item.y,
    ...(item.flip?{flip:true}:{}),...(item.stored?{stored:true}:{})});
  }
- for(const name of ['bambooDecor','meadowDecor']){
-  const bag=w[name];
-  if(bag?.items)bag.items=bag.items.filter(q=>!isRetired(D.typeOf(q.id)));
- }
- if(w.bambooFerns){
-  w.bambooFerns=w.bambooFerns.filter(q=>W.BambooFerns.slot(q.id)>=45);
-  if(!w.bambooFerns.length)delete w.bambooFernsSeeded;
- }
- for(const name of ['reeds','storedReeds'])if(w[name])w[name]=w[name].filter(q=>W.Reeds.art(q.id));
- if(w.creekDecor)w.creekDecor=w.creekDecor.filter(q=>!C.isPlant(q.id));
- if(w.creekFlips)for(const id in w.creekFlips)if(C.isPlant(id))delete w.creekFlips[id];
- for(const o of w.lake?.life??[]){
-  if(o.reed&&!W.Reeds.art(o.reed))delete o.reed;
-  if(o.reedVisit&&!W.Reeds.art(o.reedVisit.id))delete o.reedVisit;
- }
- delete w.silvergrassPlants;
- // Regional trees arrive without a growth clock. Squirrel seedlings have an explicit origin.
- const bought=new Set(Trees.all(s).filter(t=>t.growthAge!==undefined&&!t.origin).map(t=>t.id));
- if(bought.size){
-  for(const p of s.individuals){
-   if(bought.has(p.perchTree)){Trees.leavePerch(s,p);delete p.perchTree;}
-   if(bought.has(p.sprout?.tree))delete p.sprout.tree;
-   if(bought.has(p.sporeOrigin?.tree))delete p.sporeOrigin.tree;
-  }
-  w.trees=w.trees.filter(t=>!bought.has(t.id));
-  Friendship.cancel(s);
- }
+ if(w.meadowDecor?.items)w.meadowDecor.items=w.meadowDecor.items.filter(q=>D.typeOf(q.id)!=='meadow-decor-dry-grass');
  const b=w.naturals;
- if(b?.items){
-  const removed=new Set(b.items.filter(p=>p.type==='silvergrass-ear').map(p=>p.id));
-  b.items=b.items.filter(p=>!removed.has(p.id));
-  if(b.passed){
-   b.passed=b.passed.filter(k=>!bought.has(k.split(':')[2])&&!k.startsWith('meadow-thatch-shelter:')&&!k.split(':')[1]?.split(',').some(id=>removed.has(id)));
-   if(!b.passed.length)delete b.passed;
-  }
- }
- for(const p of s.individuals??[]){
-  if(p.stroll?.decorSeat&&isRetired(D.typeOf(p.stroll.decorSeat)))delete p.stroll;
-  delete p.walkPlan;
+ if(b?.passed){
+  b.passed=b.passed.filter(k=>!k.startsWith('meadow-thatch-shelter:'));
+  if(!b.passed.length)delete b.passed;
  }
  w.wildPlants={version:1};s.layoutRevision=(s.layoutRevision??0)+1;
 }

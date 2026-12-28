@@ -20,6 +20,8 @@
   ['small-moss','작은 이끼',2,.085,['forest'],whole(NATURAL+'small-moss.webp',361,178)],
   ['leaf-handful','낙엽 한 줌',2,.11,['forest'],whole(NATURAL+'leaf-handful.webp',395,179)],
   ['dry-grass','마른 풀 더미',3,.23,['forest','meadow'],{art:'assets/forest/regions/wind-meadow/decor/field-furnishings.webp',atlas:[1774,887],frame:[1049,236,341,163]}],
+  // Keep the legacy sprite and IDs for saved decorations only.
+  ['silvergrass-ear','억새 이삭',3,.13,['meadow'],whole('assets/forest/signs/grass.webp',307,229)],
   ['bamboo-segment','마른 대 더미',2,.39,['lower'],whole(NATURAL+'bamboo-bundle.webp',724,164)],
  ];
  const MATERIALS=Object.freeze(Object.fromEntries(rows.map(([type,name,price,width,sold,art,interim])=>
@@ -74,7 +76,7 @@
  const spec=type=>MATERIALS[type]??null;
  const specOf=(s,id)=>MATERIALS[find(s,id)?.type]??null;
  const distance=(a,b)=>Math.hypot(a.x-b.x,1.6*(a.y-b.y));
- const sold=(s,type)=>!!MATERIALS[type]?.sold.some(r=>W.areaOpen(s,r));
+ const sold=(s,type)=>type!=='silvergrass-ear'&&!(type==='small-moss'&&s.firstDay?.trail?.discovery?.stones)&&!!MATERIALS[type]?.sold.some(r=>W.areaOpen(s,r));
  const stock=(s,type)=>items(s).filter(p=>p.type===type).length;
  function pose(p){
   const d=MATERIALS[p?.type];
@@ -127,6 +129,7 @@
  function consume(s,ids){
   const b=state(s),gone=new Set(ids);
   if(ids.some(id=>!onGround(s,id))||gone.size!==ids.length)throw Error('조합할 자연물을 다시 확인해 주세요.');
+  if(s.world.rockMoss)for(const id of gone)delete s.world.rockMoss[id];
   b.items=b.items.filter(p=>!gone.has(p.id));
   forget(s,ids);
  }

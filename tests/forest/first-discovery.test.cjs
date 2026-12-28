@@ -4,7 +4,7 @@ const F=require('../../app/src/main/assets/web/engine');
 const G=require('../../app/src/main/assets/web/guest-tools');
 const {World:W,Recruitment:R,Environment:E}=F;
 function fresh(){
- const s=F.firstGarden(0,{discovery:true});
+ const s=F.firstGarden(0,{discovery:true,rockStart:false});
  s.started=true;return s;
 }
 function creek(){

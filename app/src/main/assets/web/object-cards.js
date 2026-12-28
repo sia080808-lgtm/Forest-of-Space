@@ -383,12 +383,15 @@ function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelte
   +'<img data-tree-history-image alt="묘목과 성목 성장 기록" hidden>'
   +(history.frames.length>1?'<button type="button" class="secondary" data-action="tree-history-photo" data-id="'+escape(id)+'">성장 사진 저장</button>':'')+'</section>':'';
  const status=m.passage?'<strong class="crossing-status" data-passage="'+m.passage+'">'+escape(m.status)+'</strong><br>'+escape(m.passageNote):escape(m.status);
+ const moss=F.RockMoss.source(s,id);
+ const pick=moss?.count&&F.RockMoss.canPick(s)?'<button class="secondary" data-action="pick-rock-moss" data-id="'+escape(id)+'">이끼 옮겨 심기 · '+moss.count+'포기</button>':'';
+ const growth=moss?'<p class="fc-note">이끼 '+moss.count+' / '+moss.max+'포기</p>'+pick:'';
  const actions=m.actions.map(a=>'<button class="secondary" data-action="'+a.action+'" data-id="'+escape(m.id)+'" '+(a.friend?'data-friend="'+escape(a.friend)+'" ':'')+(a.disabled?'disabled':'')+'>'+escape(a.label)+'</button>').join('');
  return '<div class="select-head object-head"><div class="object-thumb" aria-hidden="true"></div><div data-object-content="heading"><h2>'+escape(m.name)+'</h2>'+(m.description?'<p>'+escape(m.description)+'</p>':'')+'</div>'+
   '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+closeIcon+'</button></div>'+
   '<div class="object-summary'+(shelter?' shelter-summary':'')+'">'+
   '<p class="object-status" data-object-content="status"'+(m.passage?' role="status"':'')+'>'+status+'</p>'+
-  '<div data-object-content="gauge">'+links.map(text=>'<p class="fc-note">'+escape(text)+'</p>').join('')+gaugeHtml(m)+'</div>'+
+  '<div data-object-content="gauge">'+growth+links.map(text=>'<p class="fc-note">'+escape(text)+'</p>').join('')+gaugeHtml(m)+'</div>'+
   '<div class="object-metrics" data-object-content="metrics">'+metrics+'</div></div>'+
   '<div class="object-memory-wrap" data-object-content="memory">'+memoryNote+'</div>'+
   '<div class="object-tree-history-wrap" data-object-content="treeHistory">'+treeRecord+'</div>'+

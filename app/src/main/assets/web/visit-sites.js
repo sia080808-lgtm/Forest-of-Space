@@ -267,7 +267,7 @@ function options(s,visitor,task,deps={}){
  }
 
  if(visitor.species==='dico'){
-  if(s.firstDay?.trail?.discovery&&!s.firstDay.starter.complete){
+  if(s.firstDay?.trail?.discovery&&!s.firstDay.trail.discovery.stones&&!s.firstDay.starter.complete){
    const moss=Objects.patch(s,'moss');
    if(moss&&['leafNook','repairSpot'].includes(requested)){
     const offsets=requested==='leafNook'?OUTSIDE:[[-.07,.055],[.07,.055],[0,.085]];

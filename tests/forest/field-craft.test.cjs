@@ -88,7 +88,7 @@ test('forest objects keep their own limits and functions: a crafted spring is a 
  a.equal(made.id,'spring-2');a.equal(F.Objects.springs(s).length,springs+1);F.valid(s);
 });
 test('first moss: five pieces land on the ground at once, once; built or bypassed, the gift is settled once and paid naturals stay',()=>{
- const s=F.firstGarden(1,{discovery:true}),paid=s.sunlight.balance;
+ const s=F.firstGarden(1,{discovery:true,rockStart:false}),paid=s.sunlight.balance;
  a.ok(F.claimStarterMoss(s));a.equal(F.claimStarterMoss(s),false);
  const gifts=C.items(s).filter(p=>p.gift);a.equal(gifts.length,5);a.equal(s.sunlight.balance,paid);
  const again=JSON.parse(JSON.stringify(s));F.valid(again);a.equal(F.claimStarterMoss(again),false);
@@ -275,7 +275,7 @@ test('creek-only products are refused away from the bank and before the creek op
  a.equal(F.craftPreview(shut,'creek-bank-seat',more).ok,false);
 });
 test('what is offered can be built: suggestions, options and the build use one distance rule, and a failed bunch does not hide a good one beside it',()=>{
- const s=F.firstGarden(1,{discovery:true});s.sunlight.balance=100;
+ const s=F.firstGarden(1,{discovery:true,rockStart:false});s.sunlight.balance=100;
  const xs=[.50,.32,.66,.67,.68],ids=xs.map(x=>C.add(s,'small-moss',{x,y:.4}).id);
  a.equal(F.craftPreview(s,'moss',ids).ok,false);
  a.equal(C.candidates(s).some(c=>c.recipe==='moss'),false);

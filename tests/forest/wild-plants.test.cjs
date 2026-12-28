@@ -8,27 +8,29 @@ function garden(){
  W.fillLake(s);F.BambooGrove.spawnShoots(s);return s;
 }
 const change=(s,fn)=>F.transaction(s,fn,()=>true);
-test('legacy purchases are retired once, keeping regional trees, squirrel seedlings, equipment and both kinds of dry bundles',()=>{
+test('retired shop items survive upgrades in place and in storage, including saplings and old materials',()=>{
  const s=garden(),w=s.world;delete w.wildPlants;
  const parents=F.Trees.all(s).map(t=>t.id);
- w.trees.push({id:'cherry-6',x:.5,y:1.45,growthAge:3600},{id:'cherry-7',x:.5,y:1.5,growthAge:40,stored:true},
+ w.trees.push({id:'cherry-6',x:.64,y:.77,growthAge:3600},{id:'cherry-7',x:.5,y:1.5,growthAge:40,stored:true},
   {id:'cherry-8',x:1.65,y:1.58,growthAge:42,origin:'squirrel'});
  w.meadowDecor??={items:[],unlocked:{}};
  const item=(name,n=1)=>({id:'meadow-decor-'+name+'-'+n,x:1.27,y:3.73,flip:true});
  w.meadowDecor.items.push(item('dry-grass'),{...item('dry-grass',2),stored:true},item('dense-grass'),item('thatch-shelter'));
  w.naturals={seq:3,items:['dry-grass','silvergrass-ear','small-moss'].map((type,i)=>({id:'nat-'+(i+1),type,x:.5,y:.4}))};
  w.silvergrassPlants=[{id:'silvergrass-1',x:1.3,y:3.85,growthStart:100}];
- w.bambooFerns.push({id:'bamboo-fern-1',x:.7,y:-.58,growthAge:0});
+ w.bambooFerns.push({id:'bamboo-fern-1',flip:false,x:.7,y:-.58,growthAge:0});
  w.reeds.push({id:'reed-1',x:1.651,y:.374,age:0});
  w.creekDecor=[{id:'creek-touch-me-not-1',x:.61,side:-1,plantedAt:123}];
  const v=F.migrate(s);F.valid(v);
- a.deepEqual(F.Trees.all(v).map(t=>t.id),[...parents,'cherry-8']);
- a.equal(C.stock(v,'dry-grass'),3);a.equal(C.stock(v,'silvergrass-ear'),0);a.equal(C.stock(v,'small-moss'),1);
+ a.deepEqual(F.Trees.all(v).map(t=>t.id),[...parents,'cherry-6','cherry-7','cherry-8']);
+ a.equal(C.stock(v,'dry-grass'),3);a.equal(C.stock(v,'silvergrass-ear'),1);a.equal(C.sold(v,'silvergrass-ear'),false);a.equal(C.stock(v,'small-moss'),1);
  a.ok(C.items(v).some(t=>t.stored&&t.flip&&t.type==='dry-grass'));
  a.ok(v.world.meadowDecor.items.some(t=>t.id===item('thatch-shelter').id));
- a.ok(!v.world.meadowDecor.items.some(t=>P.isRetired(F.BambooDecor.typeOf(t.id))));
- a.equal(v.world.creekDecor.length,0);a.equal(v.world.bambooFerns.length,20);a.equal(v.world.reeds.length,4);
- a.equal(F.Silvergrass.plants(v).length,0);a.equal(v.sunlight.balance,s.sunlight.balance);
+ a.ok(v.world.meadowDecor.items.some(t=>t.id===item('dense-grass').id));
+ a.ok(!v.world.meadowDecor.items.some(t=>t.id===item('dry-grass').id));
+ a.ok(F.Trees.stored(v).some(t=>t.id==='cherry-7'));
+ a.equal(v.world.creekDecor.length,1);a.equal(v.world.bambooFerns.length,21);a.equal(v.world.reeds.length,5);
+ a.equal(F.Silvergrass.plants(v).length,1);a.equal(v.sunlight.balance,s.sunlight.balance);
  const d=F.BambooDecor.spec('meadow-decor-dry-grass');
  for(const k of ['art','frame','atlas','width'])a.deepEqual(C.spec('dry-grass')[k],d[k]);
  a.deepEqual(F.migrate(v).world.naturals,v.world.naturals);

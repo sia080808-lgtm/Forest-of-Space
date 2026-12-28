@@ -19,6 +19,10 @@
  }
  function guide(s,id,F){
   const d=s.firstDay?.trail?.discovery;
+  if(d?.stones&&id==='moss'&&!F.Objects.patch(s,id)){
+   const z=F.Objects.patch(s,'crevice');
+   return z?{id:'crevice',x:z.x,y:z.y,radius:F.Recruitment.ELLISII_RADIUS}:null;
+  }
   if(d&&id==='crevice'&&s.firstDay.starter.complete&&!F.Objects.patch(s,id)){
    const z=F.Objects.patch(s,'moss');
    return z?{id:'moss',x:z.x,y:z.y,radius:F.Recruitment.ELLISII_RADIUS}:null;

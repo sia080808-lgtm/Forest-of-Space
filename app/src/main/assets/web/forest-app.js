@@ -3312,7 +3312,7 @@ function shopAvailability(p,preview=false){
  if(p.count>=p.limit)return '보유 한도 도달';
  if(p.locked)return p.locked;
  if(p.type==='stream-kit'&&p.count)return '';
- if(state.firstDay?.trail?.discovery&&p.id==='crevice'&&!state.firstDay.starter.complete)return '디코가 함께 살면 햇볕으로 살 수 있어요.';
+ if(state.firstDay?.trail?.discovery&&!F.RockMoss.intro(state)&&p.id==='crevice'&&!state.firstDay.starter.complete)return '디코가 함께 살면 햇볕으로 살 수 있어요.';
  if(F.Recruitment.chooseStarterBeforePlacing(state,p.id))return '친구들에서 첫 손님을 먼저 골라주세요.';
  if(!p.id)return '추가할 자리가 없어요.';
  if(preview)return '';
@@ -5270,6 +5270,13 @@ function creviceNeed(){
 function tutorialPiece(){
  const t=state.firstDay?.trail;
  if(!t?.discovery||storySession||state.recruitment.visitor||state.recruitment.settled.length>=2||state.worldTick<15)return;
+ if(t.discovery.stones){
+  if(!F.Objects.patch(state,'crevice'))return 'crevice';
+  if(!t.discovery.stones.done||F.Objects.patch(state,'moss'))return;
+  if(state.objects.stored?.some(p=>p.id==='moss')||F.FieldCraft.stock(state,'small-moss')>=5)return 'moss';
+  if(F.RockMoss.count(state,'crevice'))return 'transplant';
+  return;
+ }
  if(!F.Objects.patch(state,'moss'))return 'moss';
  if(F.Objects.patch(state,'crevice'))return;
  if(state.firstDay.starter.complete&&(F.Sunlight.balance(state)>=creviceNeed()||
@@ -5320,6 +5327,10 @@ function updateHint(){
   if(collecting){
    hint.style.setProperty('--earned',Math.min(100,100*have/need)+'%');
    updateText(hint,have<need?'바위틈 만들기 · 햇볕 '+have+' / '+need:'햇볕이 모였어요. 첫 손님을 기다려 볼까요?');
+  }else if(F.RockMoss.intro(state)&&!stored){
+   const n=F.FieldCraft.stock(state,'boulder');
+   updateText(hint,piece==='transplant'?'바위틈의 이끼 옮겨 심기':piece==='moss'?'이끼 다섯 포기 모아 이끼 자리 만들기':
+    n>=2?'바위틈 만들기':'큰 바위 놓기 · '+n+' / 2');
   }else updateText(hint,stored?guestPiece(piece)+' 다시 놓기':piece==='moss'?'작은 이끼 다섯 포기 놓기 · 무료':need?'바위틈 만들기 · 햇볕 '+need:'바위틈 만들기');
   hint.hidden=!visible;hint.disabled=!visible;hint.classList.toggle('show',visible);return;
  }
@@ -5400,6 +5411,7 @@ function followHint(){
  if(hintAction?.guide==='pair'){
   const {piece,stored}=hintAction;
   if(tutorialPiece()!==piece)return;
+  if(piece==='transplant'){fieldUI.fromStone('crevice');return;}
   if(piece==='collect'){
    dialog('햇볕 모으기','친구가 광합성을 하면 햇볕이 조금씩 쌓여요. 첫 손님이 함께 살게 되면 보너스도 받아요.\n\n첫 손님을 맞이하고 햇볕 '+creviceNeed()+'을 모아 이끼 옆에 큰 바위 두 개를 놓아 보세요.',[{label:'확인',fn:closeDialog}]);return;
   }
@@ -5942,6 +5954,7 @@ function handle(e){
   }
   if(a==='open-sunlight-shop'){cancelBrookEditor();return;}
  }
+ if(a==='pick-rock-moss'){closeCard();fieldUI.fromStone(b.dataset.id);return;}
  if(a?.startsWith('field-')){fieldUI.handle(a.slice(6),b.dataset.id);return;}
  if(a==='open-sunlight-shop'){
   if(fieldUI.active)return;

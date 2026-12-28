@@ -359,12 +359,10 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  win.__qa.update();
  openOwnedEditor();
  click('[data-action="editor-mode"][data-id="shop"]');
- for(const type of ['zelkova','cherry']){
-  click(shopCard(type));
-  const point=scene.preview[type+'-1'];
-  assert.ok(point&&F.World.inside(getState(),point,F.World.REGIONS.forest));
-  click('[data-action="cancel-layout"]');
- }
+ for(const type of ['zelkova','cherry'])assert.equal(ed.querySelector(shopCard(type)),null);
+ click('[data-action="editor-mode"][data-id="wild"]');
+ assert.ok(ed.querySelector('[data-action="wild-action"][data-id="find"]'));
+ click('[data-action="editor-mode"][data-id="shop"]');
  assert.equal(F.Trees.active(getState()).length,0);
  click('[data-action="cancel-layout"]');
  openOwnedEditor();click('[data-patch="moss"]');
@@ -1920,21 +1918,20 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const ed=win.document.getElementById('editor');
  openOwnedEditor();
  click('[data-action="editor-mode"][data-id="shop"]');
- assert.match(ed.querySelector(shopCard('zelkova')).textContent,/0[/]20/);
- click(shopCard('zelkova'));
- assert.equal(F.Trees.active(getState()).length,0,'new trees are drafts until saved');
- assert.match(ed.querySelector('[data-tree-growth]').textContent,/성목까지 자랄 수 있어요/);
- assert.equal(scene.layoutGrowth.canMature,true);
- click('[data-action="shop-save"]');
- assert.equal(scene.layoutGrowth,null,'the guide clears after planting');
- click('#sunlight-balance');
- click(shopCard('willow'));
- assert.ok(scene.preview['willow-1']);
- assert.equal(ed.querySelector('[data-action="shop-save"]').disabled,false);
- click('[data-action="shop-save"]');
- assert.equal(F.Trees.active(saved).length,2);
- assert.ok(F.Trees.active(saved).every(t=>F.Trees.stage(t)===0),'purchased trees are saplings');
+ // These saplings can still be found in older saves. No new plants are sold.
+ for(const t of ['zelkova','willow'])assert.equal(ed.querySelector(shopCard(t)),null);
  click('[data-action="cancel-layout"]');
+ const grove=F.clone(getState());
+ for(const type of ['zelkova','willow']){
+  const id=type+'-1',point=F.Trees.candidates(grove,type).find(p=>{
+   try{F.validateLayout(grove,{[id]:p});return true;}catch{return false;}
+  });
+  assert.ok(point,type);F.layout(grove,{[id]:point},{purchase:true});
+ }
+ delete grove.world.wildPlants;
+ importSave(grove);
+ assert.equal(F.Trees.active(saved).length,2);
+ assert.ok(F.Trees.active(saved).every(t=>F.Trees.stage(t)===0));
  scene.selectAt(F.Trees.active(getState()).find(t=>t.id==='willow-1'));
  assert.match(win.document.getElementById('select-card').textContent,/수양버들 1/);
  openOwnedEditor();
@@ -1942,7 +1939,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="store-object"][data-id="willow-1"]');
  assert.equal(F.Trees.stored(saved).length,1);
  click('[data-action="editor-mode"][data-id="shop"]');
- assert.match(ed.querySelector(shopCard('willow')).textContent,/1\/20/);
+ assert.equal(ed.querySelector(shopCard('willow')),null);
  click('[data-action="editor-mode"][data-id="storage"]');
  click('[data-action="unstore-object"][data-id="willow-1"]');
  assert.equal(F.Trees.stored(saved).length,1,'tree remains stored during preview');
@@ -1955,17 +1952,15 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
 {
  const addCherry=shopCard('cherry');
  click('#sunlight-balance');
- assert.match(win.document.querySelector(addCherry+' .sunlight-price').textContent,/18/);
- click(addCherry);
- assert.equal(scene.shopPreview.id,'cherry-1');
- const before=scene.preview['cherry-1'].y;
- openEditorMenu();click('[data-action="shop-shift"][data-dir="down"]');
- assert.equal(scene.preview['cherry-1'].y,before+.025);
- const balanceBeforeCherry=F.Sunlight.balance(getState());
- click('[data-action="shop-save"]');
- assert.equal(saved.sunlight.balance,balanceBeforeCherry-18);
- assert.equal(F.Trees.active(saved).filter(t=>F.Trees.kind(t.id)==='cherry').length,1);
+ assert.equal(win.document.querySelector(addCherry),null);
  click('[data-action="cancel-layout"]');
+ const grove=F.clone(getState());
+ const spot=F.Trees.candidates(grove,'cherry').find(p=>{
+  try{F.validateLayout(grove,{'cherry-1':p});return true;}catch{return false;}
+ });
+ assert.ok(spot);F.layout(grove,{'cherry-1':spot},{purchase:true});
+ importSave(grove);
+ assert.equal(F.Trees.active(saved).filter(t=>F.Trees.kind(t.id)==='cherry').length,1);
  const adult=getState().individuals.find(p=>p.active);
  adult.visualStage=3;adult.xp=120;
  scene.selectAt(F.Trees.active(getState()).find(t=>t.id==='cherry-1'));
@@ -1983,7 +1978,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-patch="cherry-1"]');
  click('[data-action="store-object"][data-id="cherry-1"]');
  click('[data-action="editor-mode"][data-id="shop"]');
- assert.match(win.document.querySelector(addCherry).textContent,/1[/]20/);
+ assert.equal(win.document.querySelector(addCherry),null);
  click('[data-action="editor-mode"][data-id="storage"]');
  click('[data-action="unstore-object"][data-id="cherry-1"]');
  assert.equal(F.Trees.stored(saved).length,1);
@@ -2486,37 +2481,30 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const ed=win.document.getElementById('editor'),measureEditor=ed.getBoundingClientRect;
  ed.getBoundingClientRect=()=>({top:550,bottom:762,left:0,right:420,width:420,height:212});
  click('#sunlight-balance');
- click(shopCard('reed'));
- const camera=scene.camera.snapshot(),firstPoint={...scene.shopPreview.point};
- const next='[data-action="shop-save-next"]';
- failed=true;
- click(next);
- assert.equal(R.all(getState()).length,4);
+ assert.equal(ed.querySelector(shopCard('reed')),null);
+ click('[data-action="editor-mode"][data-id="wild"]');
+ const action=k=>'[data-action="wild-action"][data-id="'+k+'"]';
+ const original=F.WildPlants.list(getState(),'reed')[0];
+ assert.ok(original);
+ scene.onPlacementTap(original);
+ assert.match(ed.textContent,/갈대/);
+ click(action('move'));
+ const point=R.candidates(getState(),original).find(p=>{
+  try{F.WildPlants.place(F.clone(getState()),original.key,p);return F.Space.distance(p,original)>.02;}catch{return false;}
+ });
+ assert.ok(point);scene.onPlacementTap(point);
+ assert.equal(ed.querySelector(action('apply')).disabled,false);
+ failed=true;click(action('apply'));failed=false;
+ assert.equal(R.at(getState(),original.id).x,original.x);
  assert.equal(getState().sunlight.balance,28);
- assert.deepEqual({...scene.shopPreview.point},firstPoint);
- failed=false;
- click(next);
- assert.equal(R.all(saved).length,5);
- assert.equal(saved.sunlight.balance,14);
- const stayed=scene.camera.snapshot();
- assert.equal(stayed.z,camera.z);
- assert.ok(Math.abs(stayed.cx-camera.cx)<1e-9&&Math.abs(stayed.cy-camera.cy)<1e-9);
- assert.equal(scene.shopPreview.id,'reed-2');
- assert.deepEqual({...scene.shopPreview.point},R.candidates(getState(),firstPoint)[0]);
- click('[data-action="cancel-layout"]');
- assert.equal(R.all(saved).length,5);
- assert.equal(getState().sunlight.balance,14);
- assert.equal(scene.shopPreview,null);
- click(shopCard('reed'));
- click(next);
- assert.equal(R.all(saved).length,6);
- assert.equal(saved.sunlight.balance,0);
- assert.equal(scene.shopPreview,null);
- assert.match(win.document.querySelector(shopCard('reed')).textContent,/6\/20.*부족/);
+ click(action('apply'));
+ assert.equal(R.all(saved).length,4);
+ assert.ok(F.Space.distance(R.at(saved,original.id),point)<.01);
+ assert.equal(saved.sunlight.balance,28);
  click('[data-action="cancel-layout"]');
  ed.getBoundingClientRect=measureEditor;
  importSave(initialSave);
- console.log('PASS: reed repeat placement keeps the camera, writes once, and stops when sunlight runs out');
+ console.log('PASS: reed transplant retries after a failed save without duplicating a root or charging sunlight');
 }
 {
  const garden=F.firstGarden(Date.now(),{discovery:true}),W=F.World,doc=win.document;
@@ -2701,9 +2689,11 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  creekEditor.saveButton.click();
  assert.ok(W.streamGeometry(saved).fixtures.some(p=>p.id==='stream-fall'));
  assert.equal(saved.sunlight.balance,sun);
- click('[data-action="editor-mode"][data-id="shop"]');click(category('plant'));
- for(const kind of ['reed','creek-touch-me-not','creek-watermilfoil'])assert.ok(win.document.querySelector(shopCard(kind)));
- assert.ok(win.document.querySelector(shopCard('willow')));
+ click('[data-action="editor-mode"][data-id="shop"]');
+ for(const kind of ['reed','creek-touch-me-not','creek-watermilfoil','willow'])assert.equal(win.document.querySelector(shopCard(kind)),null);
+ click('[data-action="editor-mode"][data-id="wild"]');
+ assert.ok(F.WildPlants.list(getState(),'reed').length);
+ assert.ok(win.document.querySelector('.wild-info'));
  const doc=win.document;
  const openDex=id=>{click('[data-tab="dex"]');click('[data-dex="neighbors"]');if(id)click('[data-dex-region="'+id+'"]');};
  // 1.3.101: '작은 이웃'은 동물만 모으고, 관찰 기록은 그 카드 안에 들어간다(따로 모은 수첩은 없다).
@@ -3016,9 +3006,11 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="editor-mode"][data-id="shop"]');
  click('[data-action="editor-region-open"]');
  [...win.document.querySelectorAll('[data-dialog]')].find(b=>b.textContent.startsWith('그늘 대숲')).click();
- assert.equal(win.document.querySelectorAll('#editor .ed-product[data-id^="bamboo-decor-"]').length,12);
+ assert.equal(win.document.querySelectorAll('#editor .ed-product[data-id^="bamboo-decor-"]').length,8);
+ for(const type of ["fern","bracken","young-bamboo","wildflowers"])assert.equal(win.document.querySelector(shopCard("bamboo-decor-"+type)),null);
  assert.ok(!win.document.querySelector(shopCard("bamboo-decor-pinecones")));
- assert.ok(win.document.querySelector(shopCard('bamboo-fern')));
+ assert.equal(win.document.querySelector(shopCard('bamboo-fern')),null);
+ assert.ok(F.WildPlants.list(getState(),'fern').length);
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-lantern')).disabled,false);
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-rain-basin')),null);
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-chime')),null);
