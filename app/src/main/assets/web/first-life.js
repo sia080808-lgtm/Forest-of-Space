@@ -9,16 +9,16 @@ const dep=name=>typeof module==='object'?require('./'+name+'.js'):globalThis[{
  shelter:'ForestShelter',vitals:'ForestVitals',litter:'ForestLitter', 'visit-sites':'ForestVisitSites'
 }[name]];
 const STUDY={
- ridley:{activity:'look-around',task:'restSafe',kind:'sniff',time:3,walk:'새 자리를 천천히 둘러보러 가요.',label:'새 자리를 두리번거려요.'},
+ ridley:{activity:'look-around',task:'restSafe',kind:'sniff',time:3,walk:'새 자리를 천천히 둘러보러 가요.',label:'주위를 두리번거려요.'},
  bonbon:{activity:'moss-rest',task:'moss',kind:'rest',time:4,walk:'쉬기 좋은 이끼 가장자리로 가요.',label:'이끼 가장자리에 기대 잠깐 쉬어요.'},
- neolbi:{activity:'shade-rest',task:'shade',kind:'rest',time:5,walk:'큰 잎을 접고 쉴 그늘로 가요.',label:'잎 그늘 아래에서 큰 잎을 접고 쉬어요.'},
- bosong:{activity:'spring-look',task:'water',kind:'sniff',time:3,walk:'샘터 곁 마른 발판으로 가요.',label:'샘터에 가만히 고개를 기울여요.'},
+ neolbi:{activity:'shade-rest',task:'shade',kind:'rest',time:5,walk:'큰 잎을 접고 쉬려고 그늘로 가요.',label:'잎 그늘 아래에서 큰 잎을 접고 쉬어요.'},
+ bosong:{activity:'spring-look',task:'water',kind:'sniff',time:3,walk:'샘터 옆 마른 땅으로 가요.',label:'샘터를 바라보며 고개를 갸웃해요.'},
  jureong:{activity:'leaf-inspection',kind:'sniff',time:4,walk:'낙엽이 모이는 자리로 가요.',label:'낙엽이 모이는 자리를 살펴봐요.'},
  duri:{activity:'shelter-rest',task:'restCalm',kind:'rest',time:4,walk:'쉼터 앞의 조용한 자리로 가요.',label:'쉼터 앞에서 곱슬잎을 내려놓고 쉬어요.'},
  superbum:{activity:'sky-look',task:'sky',kind:'collect',time:4,walk:'하늘이 보이는 자리로 가요.',label:'둥지잎을 들어 하늘을 올려다봐요.'},
- maria:{activity:'shore-look',task:'shoreSecond',kind:'rest',time:4,walk:'물결이 보이는 마른 물가로 가요.',label:'마른 물가에 멈춰 물결을 바라봐요.'},
- dico:{activity:'frond-inspection',task:'repairSpot',kind:'inspect-frond',time:4,walk:'잎을 살펴보기 좋은 바위틈으로 가요.',label:'바위틈 곁에서 자기 잎 가장자리를 살펴봐요.'},
- madi:{activity:'shelter-peek',task:'restCalm',kind:'peek',time:4,walk:'쉼터 앞의 빈터로 걸어가요.',label:'쉼터 앞에서 둥지잎 아래로 눈을 빼꼼 내밀어요.'}
+ maria:{activity:'shore-look',task:'shoreSecond',kind:'rest',time:4,walk:'물결을 보러 물가로 가요.',label:'물가에 멈춰 서서 물결을 바라봐요.'},
+ dico:{activity:'frond-inspection',task:'repairSpot',kind:'inspect-frond',time:4,walk:'잎을 살펴보기 좋은 바위틈으로 가요.',label:'바위틈 곁에서 잎 가장자리를 살펴봐요.'},
+ madi:{activity:'shelter-peek',task:'restCalm',kind:'peek',time:4,walk:'쉼터 앞의 빈터로 걸어가요.',label:'쉼터 앞에서 둥지잎 아래로 빼꼼 내다봐요.'}
 };
 const copy=p=>({x:p.x,y:p.y});
 const isPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y);

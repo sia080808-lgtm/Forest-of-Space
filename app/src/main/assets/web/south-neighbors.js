@@ -194,7 +194,7 @@ function seedStep(s,plantable,plant,event){
     const id=Trees.nextId(s,seed.type);
     if(id&&plant(id,seed)){
      delete w.squirrelSeed;
-     event?.(s,'world','청설모가 묻은 씨앗에서 '+Trees.TYPES[seed.type].name+' 묘목이 싹텄어요.',{viewPoint:{x:seed.x,y:seed.y}});
+     event?.(s,'world','청설모가 묻어 둔 '+Trees.TYPES[seed.type].name+' 씨앗에서 싹이 났어요.',{viewPoint:{x:seed.x,y:seed.y}});
     }
    }
   }
@@ -210,7 +210,7 @@ function seedStep(s,plantable,plant,event){
    const home=w.squirrelSeed;
    if(home){
     delete w.squirrelSeed;
-    event?.(s,'world','청설모가 전에 숨긴 씨앗을 다시 찾아 먹었어요.',{viewPoint:{x:home.x,y:home.y}});
+    event?.(s,'world','청설모가 숨겨 둔 씨앗을 다시 찾아 먹었어요.',{viewPoint:{x:home.x,y:home.y}});
    }
   }else if(!w.squirrelSeed){
    const type=Trees.kind(plan.tree);

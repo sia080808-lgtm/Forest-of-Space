@@ -103,10 +103,10 @@ function choose(s,rng,event,noStorm=false){const w=s.weather,e=s.environment,ks=
 // a hard one. The lake ice already reads the winter's climate, so a 건기 winter keeps open water.
 const SEASON_CLIMATE=Object.freeze({spring:{C01:40,C02:35,C03:15,C04:10},summer:{C01:40,C02:25,C03:10,C04:25},autumn:{C01:30,C02:35,C03:20,C04:15},winter:{C01:30,C02:25,C03:30,C04:15}});
 const FLAVOR=Object.freeze({
- spring:{C01:'촉촉한 봄이에요',C02:'포근한 봄이에요',C03:'서늘한 봄이에요 · 안개가 잦아요',C04:'메마른 봄이에요 · 물가가 소중해요'},
- summer:{C01:'장마예요 · 비가 잦고 가끔 폭풍이 와요',C02:'맑은 여름이에요',C03:'선선한 여름이에요',C04:'가뭄이에요 · 물가에서 더위를 식혀요'},
- autumn:{C01:'비 잦은 가을이에요',C02:'맑은 가을이에요',C03:'안개 낀 가을이에요',C04:'메마른 가을이에요'},
- winter:{C01:'눈 많은 겨울이에요',C02:'추운 겨울이에요 · 눈이 내려요',C03:'혹독한 겨울이에요 · 춥고 눈이 많아요',C04:'따뜻한 건기예요 · 비도 눈도 없지만 호수는 얼지 않아요'}});
+ spring:{C01:'촉촉한 봄이 왔어요.',C02:'포근한 봄이 왔어요.',C03:'서늘한 봄이 왔어요. 안개가 자주 껴요.',C04:'건조한 봄이 왔어요. 물가를 살펴보세요.'},
+ summer:{C01:'여름 장마가 시작됐어요. 가끔 폭풍이 몰아쳐요.',C02:'맑은 여름이 왔어요.',C03:'선선한 여름이 왔어요.',C04:'가뭄이 든 여름이에요. 물가에서 더위를 식혀요.'},
+ autumn:{C01:'비가 잦은 가을이 왔어요.',C02:'맑은 가을이 왔어요.',C03:'안개가 자주 끼는 가을이에요.',C04:'건조한 가을이 왔어요.'},
+ winter:{C01:'눈이 많이 내리는 겨울이에요.',C02:'추운 겨울이 왔어요. 눈이 내려요.',C03:'매서운 겨울이 왔어요. 눈도 많이 내려요.',C04:'따뜻하고 건조한 겨울이에요. 호수는 얼지 않아요.'}});
 const HARD=['C03','C04'];
 function seasonClimate(s,rng,id){const e=s.environment,odds={...SEASON_CLIMATE[id]};if(HARD.includes(e.climate))for(const k of HARD)delete odds[k];
  let total=0;for(const v of Object.values(odds))total+=v;let r=rng(s,'climate')*total;for(const [k,v] of Object.entries(odds)){r-=v;if(r<0)return k;}return Object.keys(odds)[0];}
@@ -122,7 +122,13 @@ function step(s,rng,event){init(s);const w=s.weather,e=s.environment,cal=calenda
  if(!e.storm&&w.wind>=60&&++w.strongSeconds>=90){w.wind=45;e.windTarget=45;}
  if(e.pendingClimate&&!e.storm){if(--e.pendingClimate.notice<=0){e.climateFrom={T:s.climate.T,H:s.climate.H,L:s.climate.L};e.climate=e.pendingClimate.id;e.climateBlend=60;e.seasonStart=s.worldTick;delete e.pendingClimate;choose(s,rng,event,true);}}
  e.dryActiveSeconds++;if(precipitation(s,'rain')+precipitation(s,'snow')>=.35)e.effectiveRainSeconds++;else e.effectiveRainSeconds=0;if(e.effectiveRainSeconds>=120){e.dryActiveSeconds=0;e.rainRescuePending=false;e.rescueActive=false;}if(e.dryActiveSeconds>=(['C01','C02'].includes(e.climate)?600:900)&&rescueKind(s))e.rainRescuePending=true;
- if(s.worldTick>e.calendar.start&&(s.worldTick-e.calendar.start)%SEASON_LEN===0){if(e.climateMode!=='fixed'&&!e.pendingClimate){const next=seasonClimate(s,rng,cal.id);if(next!==e.climate){e.climateFrom={T:s.climate.T,H:s.climate.H,L:s.climate.L};e.climate=next;e.climateBlend=60;}}const flavor=e.climateMode!=='fixed'?' 이번 '+cal.name+'은 '+FLAVOR[cal.id][e.climate]+'.':'';event?.(s,'season',{spring:'봄이 왔어요. 새 잎이 돋는 철이에요.',summer:'여름이 왔어요. 숲이 무성해져요.',autumn:'가을이 왔어요. 낙엽이 많이 떨어지는 철이에요.',winter:'겨울이 왔어요. 숲이 조용히 쉬는 철이에요.'}[cal.id]+flavor,{season:cal.id,climate:e.climate});}
+ if(s.worldTick>e.calendar.start&&(s.worldTick-e.calendar.start)%SEASON_LEN===0){if(e.climateMode!=='fixed'&&!e.pendingClimate){const next=seasonClimate(s,rng,cal.id);if(next!==e.climate){e.climateFrom={T:s.climate.T,H:s.climate.H,L:s.climate.L};e.climate=next;e.climateBlend=60;}}
+  const text=e.climateMode==='fixed'?{
+   spring:'봄이 왔어요. 새잎이 돋아요.',summer:'여름이 왔어요. 숲이 무성해져요.',
+   autumn:'가을이 왔어요. 낙엽이 하나둘 떨어져요.',winter:'겨울이 왔어요. 숲이 조용히 쉬어요.'
+  }[cal.id]:FLAVOR[cal.id][e.climate];
+  event?.(s,'season',text,{season:cal.id,climate:e.climate});
+ }
  const c=CLIMATES[e.climate],kind=w.kind,dayL={sun:80,cloud:50,rain:30,fog:25,snow:45}[kind],t=s.worldTick%1200;
  let L=t>=600&&t<1140?15:t>=1140?15+(dayL-15)*(t-1140)/60:t>=540?dayL+(15-dayL)*(t-540)/60:dayL;
  let T=c.T+({sun:5,cloud:0,rain:-5,fog:-3,snow:-8}[kind])+seasonFx(s).T;
