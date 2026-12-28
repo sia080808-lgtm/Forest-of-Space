@@ -77,6 +77,7 @@ test('opened shores and trails get the same natural litter with or without Ridle
  const s=F.create(0,31);
  s.started=true;F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});F.Shelter.discoverSouth(s);
  delete s.world.southWalk;
+ require('../../app/src/main/assets/web/admin').run(F,s,'area','lower',true);
  Object.assign(s.weather,{kind:'sun',wind:9,intensity:0,transition:0});
  const ridley=s.individuals[0];
  Object.assign(ridley,{x:3.10,y:.65});
@@ -98,7 +99,7 @@ test('opened shores and trails get the same natural litter with or without Ridle
  const outside=[...L.leaves(without),...L.piles(without)].filter(p=>L.extended(p.sector));
  a.ok(outside.length>0);
  a.ok(outside.every(p=>!F.World.inWater(without,p)));
- a.deepEqual(new Set(outside.map(p=>F.World.regionAt(without,p))),new Set(['lakeshore','north','south']));
+ a.deepEqual(new Set(outside.map(p=>F.World.regionAt(without,p))),new Set(['lakeshore','north','south','lower']));
  const fallen=without.objects.litter.fallen;
  for(let t=0;t<1200*12;t++){
   if(t%1200===0)without.objects.arrivedToday=0;
@@ -158,4 +159,78 @@ test('1.3.163 다 삭은 더미는 하루 뒤 거름을 낙엽 자리로 보내�
  a.ok(peak>bedStart+2,'낙엽 자리에 거름이 모인다: '+peak+' <- '+bedStart);
  near(balance(s,base),0);
  F.valid(s);
+});
+
+test('ordinary drifts keep the moss clearing open and reach both banks without spending extra leaves',()=>{
+ const s=game(11),W=F.World,A=require('../../app/src/main/assets/web/admin');
+ for(const id of W.ADMIN_AREAS)A.run(F,s,'area',id,true);
+ s.sunlight.balance=500;F.placeStreamCrossing(s,{x:1.58,y:2.44});
+ const base=O.storedLeaf(s),ledger={...s.objects.ledger};
+ let budget=s.objects.dayQuota;
+ const line=W.streamGeometry(s).main;
+ for(let tick=1;tick<=3600;tick++){
+  s.worldTick=tick;
+  Object.assign(s.weather,{kind:'cloud',wind:12,transition:0});
+  O.resources(s);
+  if(tick%1200===0)budget+=s.objects.dayQuota;
+  a.ok(s.objects.arrivedToday<=s.objects.dayQuota);
+ }
+ const sites=L.piles(s).filter(p=>!p.kind);
+ const far=p=>p.y>line.reduce((a,b)=>Math.abs(b.x-p.x)<Math.abs(a.x-p.x)?b:a).y;
+ const moss=sites.filter(p=>W.regionAt(s,p)==='forest'),south=sites.filter(p=>W.regionAt(s,p)==='south');
+ a.ok(moss.length>0&&moss.length<=10);
+ a.ok(south.length>moss.length&&south.some(far)&&south.some(p=>!far(p)));
+ a.ok(sites.every(p=>!W.inWater(s,p)&&!W.inStream(s,p)&&p.y<W.MEADOW_BAND.y0));
+ const natural=[...sites,...L.leaves(s).filter(l=>!l.kind)];
+ for(const region of ['lakeshore','north'])a.ok(natural.some(p=>W.regionAt(s,p)===region),region);
+ a.ok(sites.every(p=>p.y>W.BAMBOO_BAND.y1-.46));
+ const now=s.objects.ledger;
+ near(O.storedLeaf(s)-base+now.absorbed-ledger.absorbed+(now.soil||0)-(ledger.soil||0),now.leafInput-ledger.leafInput);
+ a.ok(s.objects.litter.fallen<=budget);
+ L.validate(s);
+});
+
+test('masked habitats receive no new drifts and old ground records are preserved on load',()=>{
+ const s=game(7),A=require('../../app/src/main/assets/web/admin');
+ for(const id of F.World.ADMIN_AREAS)A.run(F,s,'area',id,true);
+ for(const id of ['lower','creek'])A.run(F,s,'area',id,false);
+ for(let t=1;t<=1700;t++){
+  s.worldTick=t;Object.assign(s.weather,{kind:'sun',wind:9,transition:0});
+  O.resources(s);
+ }
+ const points=[...L.leaves(s),...L.piles(s)];
+ a.ok(points.some(p=>F.World.regionAt(s,p)==='south'));
+ a.ok(points.every(p=>F.World.areaContains(s,p)&&F.World.inside(s,p,F.World.accessTravel(s))));
+ const copy=F.migrate(JSON.parse(JSON.stringify(s)),0);
+ a.deepEqual(copy.objects.litter,s.objects.litter);
+});
+
+test('a saved pile in an adjacent bookkeeping sector keeps its own capacity when topped up',()=>{
+ const s=game(5);F.World.openLake(s);
+ const st=s.objects.litter;
+ st.leaves=[];st.grid=1;
+ st.piles=[12,5].map((O,i)=>({id:'pile:'+st.nextPile++,sector:i,x:.035+i*.003,y:.02,O,U:0,S:50,cap:100,W:0,playBoostUntil:0,born:0}));
+ L.init(s);
+ a.deepEqual(st.piles.map(p=>p.sector),[0,1]);
+ a.deepEqual(st.piles.map(p=>L.sectorOf(p,s)),[0,0]);
+ s.rng.litter=11;L.step(s);
+ a.ok(st.piles[0].O<=L.SECTOR&&st.piles[1].O>5);
+ L.validate(s);
+});
+
+test('moss drifts sit near the planted tree and rock and keep the central path clear',()=>{
+ const s=game(11),tree={x:.87,y:.94};
+ F.layout(s,{[F.Trees.nextId(s,'zelkova')]:tree});
+ F.World.openLake(s);
+ for(let tick=1;tick<=3600;tick++){
+  s.worldTick=tick;
+  Object.assign(s.weather,{kind:'cloud',wind:12,transition:0});
+  O.resources(s);
+ }
+ const at=[...L.piles(s),...L.leaves(s)].filter(p=>p.sector<L.COLS*L.ROWS);
+ for(const cover of [tree,O.patch(s,'rock')]){
+  a.ok(at.some(p=>Math.hypot(p.x-cover.x,(p.y-cover.y)*1.6)<.23));
+ }
+ a.ok(at.every(q=>((q.x-.5)/.275)**2+((q.y-.54)/.19)**2>=1));
+ L.validate(s);
 });

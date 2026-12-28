@@ -159,32 +159,131 @@ function pick(s){
  const down=new Set(downwind(s)),open=[...Array(COLS*ROWS).keys()].filter(i=>sectorRaw(s,i)+1<=SECTOR+eps);if(!open.length)return null;
  const w=open.map(i=>down.has(i)?2:1),total=w.reduce((a,b)=>a+b,0);let r=rnd(s)*total;for(let k=0;k<open.length;k++){r-=w[k];if(r<0)return open[k];}return open.at(-1);
 }
-// Leaves settle in several places along the banks, the northern trail and the southern meadow.
-const SHORE_FALL=[{x:1.43,y:.46},{x:3.10,y:.65}];
-const OPEN_FOREST_FALL=[
- ...SHORE_FALL,{x:.78,y:-.48},{x:1.85,y:-.38},{x:.64,y:1.77},{x:2.00,y:1.78}
+// The original garden stays self-sufficient until a neighbouring habitat
+// opens. After that, share the same leaf budget among small, uneven drifts.
+// A drift is a loose centre, not a new sector or a saved resource.
+const mossDrifts=[
+ [-.07,.08],[.13,.01],[.64,.035],[1.13,.18],
+ [-.04,.53],[1.04,.77],[.17,.98],[.76,1.05],
+ [.90,.34],[.22,.45]
 ];
-function outerFall(s){
- const count=state(s).fallen;
- if(!World.lakeOpen(s)||(count+1)%3)return null;
- const places=World.southOpen(s)?OPEN_FOREST_FALL:SHORE_FALL;
- // Two outer falls visit each patch before the next turn, so nearby leaves can form piles.
- const outerTurn=Math.floor(count/3),first=Math.floor(outerTurn/2)%places.length;
- for(let i=0;i<places.length;i++){
-  const center=places[(first+i)%places.length];
-  const leaf=nearbySpot(s,center,.19,q=>{
-   const sector=sectorOf(q,s);
-   return extended(sector)&&!piles(s).some(p=>p.sector===sector)&&sectorRaw(s,sector)+1<=SECTOR;
-  });
-  if(leaf)return leaf;
+const ROCK_SITE=8,TREE_SITE=9;
+const clearing=q=>((q.x-.5)/.275)**2+((q.y-.54)/.19)**2<1;
+// Reserve two of the ten sites for cover. A moved or planted tree changes
+// future landings only. No live heap, meal or ant destination is displaced.
+function mossPoint(s,index){
+ const [x,y]=mossDrifts[index];
+ if(index<ROCK_SITE)return {x,y};
+ const inGrove=p=>World.inside(s,p,WB);
+ const trees=dep('trees');
+ const tree=index===TREE_SITE&&trees.active(s).find(t=>inGrove(t)&&trees.stage(t)>=1);
+ const cover=tree||Obj().patchesOf(s,index===ROCK_SITE?'rock':'crevice').find(inGrove);
+ if(cover){
+  const side=cover.x<.5?-1:1;
+  for(const dir of [side,-side]){
+   const q={x:cover.x+dir*(tree ? .125 : .16),y:cover.y+.024};
+   if(inGrove(q)&&!clearing(q))return q;
+  }
+ }
+ return {x,y};
+}
+const shoreDrifts=[[1.40,.46],[1.61,.99],[2.41,1.15],[3.10,.59],[3.09,.75],[2.97,.13]];
+const northDrifts=[[.06,-.31],[.75,-.39],[.97,-.31],[1.86,-.37],[2.29,-.30],[2.95,-.39]];
+const groveEdge=[[.72,-.55],[1.95,-.69]];
+// South sites use a fraction of the available ground, measured from the
+// forest edge to the actual creek, then from the far bank to the tall grass.
+const southDrifts=[
+ [-.07,.18],[.11,.34],[.38,.14],[.69,.48],[.94,.19],[1.37,.27],
+ [1.66,.12],[1.92,.43],[2.30,.18],[2.68,.31],[3.04,.12],
+ [.06,.71],[.38,.84],[.55,.60],[.83,.76],[1.20,.60],[1.46,.82],
+ [1.95,.79],[2.23,.59],[2.59,.74],[2.82,.54],[3.13,.82]
+];
+const farDrifts=[[-.06,.21],[.28,.41],[.53,.19],[.89,.24],[1.13,.72],
+ [1.55,.32],[1.95,.16],[2.23,.41],[2.55,.68],[2.88,.23]];
+function bankY(line,x){
+ let lo=0,hi=line.length-1;
+ while(hi-lo>1){
+  const mid=(lo+hi)>>1;
+  if(line[mid].x<x)lo=mid;else hi=mid;
+ }
+ const a=line[lo],b=line[hi];
+ return a.y+(b.y-a.y)*(x-a.x)/Math.max(1e-6,b.x-a.x);
+}
+function driftPoint(s,group,x,y,line){
+ if(group!==southDrifts&&group!==farDrifts)return {x,y};
+ const edge=World.REGIONS.south.y0;
+ if(!line)return {x,y:edge+y*(World.accessTravel(s).y1-edge)};
+ const bank=bankY(line,x);
+ return {x,y:group===farDrifts?bank+(World.MEADOW_BAND.y0-bank)*y:edge+(bank-edge)*y};
+}
+function clearDrift(s,q,group,line){
+ if(!World.inside(s,q,World.accessTravel(s))||!World.areaContains(s,q)||!World.travelSite(s,q)||World.inWater(s,q))return false;
+ if(group===mossDrifts&&clearing(q))return false;
+ if(group===northDrifts&&q.y>=World.NORTH_PATH.y1||group===groveEdge&&q.y>=World.BAMBOO_BAND.y1)return false;
+ if(group===southDrifts||group===farDrifts){
+  if(q.y<=World.REGIONS.south.y0||q.y>=World.MEADOW_BAND.y0)return false;
+  if(line){
+   if((group===farDrifts?1:-1)*(q.y-bankY(line,q.x))<.07||World.streamFlooded(s,q))return false;
+   const b=World.creekClue(s);
+   if(b?.opened!=null&&!b.stored){
+    const stone=World.brookStone(s),mouth=World.brookMouth(s,stone);
+    if(q.y>=stone.y-.04&&q.y<=mouth.y&&Math.abs(q.x-World.brookX(q.y,mouth,stone))<.085)return false;
+   }
+  }
+ }
+ return true;
+}
+function driftFall(s){
+ const lake=World.areaOpen(s,'lakeshore'),north=World.areaOpen(s,'north');
+ if(!lake&&!north)return null;
+ const line=World.areaOpen(s,'creek')?World.streamGeometry(s)?.main:null;
+ const groups=[[mossDrifts,22]];
+ if(lake)groups.push([shoreDrifts,8]);
+ if(World.areaOpen(s,'south'))groups.push([southDrifts,42]);
+ if(line)groups.push([farDrifts,17]);
+ if(north)groups.push([northDrifts,9],[groveEdge,2]);
+ // Start with a weighted region, then try its neighbouring sites before
+ // overflowing elsewhere. A closed, flooded or full patch costs no leaves.
+ let roll=rnd(s)*groups.reduce((v,g)=>v+g[1],0),first=0;
+ while(first<groups.length-1&&(roll-=groups[first][1])>=0)first++;
+ for(let n=0;n<groups.length;n++){
+  const sites=groups[(first+n)%groups.length][0],start=Math.floor(rnd(s)*sites.length);
+  for(let j=0;j<sites.length;j++){
+   const index=(start+j)%sites.length,[x,y]=sites[index];
+   const center=sites===mossDrifts?mossPoint(s,index):driftPoint(s,sites,x,y,line);
+   const i=sectorOf(center,s);
+   if(!open(s,i)||sectorRaw(s,i)+1>SECTOR+eps)continue;
+   const p=piles(s).find(p=>p.sector===i);
+   if(p){
+    if(p.kind!==undefined||!clearDrift(s,p,sites,line))continue;
+    // A few windblown singles beyond the core keep ant routes supplied
+    // without making another row of piles or increasing the daily quota.
+    if(sites!==mossDrifts&&sites!==groveEdge&&rnd(s)<.17){
+     const a=(s.weather.wind_dir||0)+3*(rnd(s)-.5);
+     const q={x:p.x+.17*Math.cos(a),y:p.y+.106*Math.sin(a)},next=sectorOf(q,s);
+     if(next!==i&&open(s,next)&&!piles(s).some(z=>z.sector===next)&&sectorRaw(s,next)<2&&
+        clearDrift(s,q,sites,line)&&!blocked(s,q))return q;
+    }
+    return p;
+   }
+   // Stay on the same side even where the last saved row spans both banks.
+   const near=leaves(s).find(l=>l.sector===i);
+   if(near&&!clearDrift(s,near,sites,line))continue;
+   for(let k=0;k<4;k++){
+    const angle=2*Math.PI*rnd(s),r=(sites===mossDrifts&&index>=ROCK_SITE ? .065 : .118)*Math.sqrt(rnd(s));
+    const q={x:center.x+r*Math.cos(angle),y:center.y+r*Math.sin(angle)/1.6};
+    if(sectorOf(q,s)===i&&clearDrift(s,q,sites,line)&&!blocked(s,q))return q;
+   }
+  }
  }
  return null;
 }
 function fall(s){
  const o=s.objects,st=state(s);if(o.arrivedToday+1>o.dayQuota+eps||floor(s)+1>cap(s)+eps)return;
  const chance=1-Math.exp(-o.dayQuota*factor(s)/1200);if(rnd(s)>=chance)return;
- const outer=outerFall(s),i=outer?sectorOf(outer,s):pick(s);
- const q=outer||(i===null?null:(piles(s).find(p=>p.sector===i)||spot(s,i)));
+ // Migrated piles may retain their position in a neighbouring bookkeeping sector.
+ const drift=driftFall(s),i=drift?(drift.sector??sectorOf(drift,s)):pick(s);
+ const q=drift||(i===null?null:(piles(s).find(p=>p.sector===i)||spot(s,i)));
  if(!q){st.missed++;return;}
  const bed=beds(s).find(z=>z.id!=='litter'&&z.O+1<=SECTOR&&Math.hypot(q.x-z.x,(q.y-z.y)*1.6)<.24);
  if(bed)bed.O+=1;else land(s,i,q);
