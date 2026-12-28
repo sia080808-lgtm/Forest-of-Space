@@ -1132,7 +1132,7 @@ function windMeadowTarget(s,p){
  // Keep the first sightseeing loop. Ordinary trips use the same paths without booking a return leg.
  if(p.windMeadowAfter===undefined&&W.areaOpen(s,'meadow')&&p.y>=-.35&&p.y<=bank.y&&Math.abs(p.x-bank.x)<=1.45&&
   dep('environment').dayTime(s)<490&&strollWeather(s)&&s.weather.wind<40&&!coldCall(s,p)&&
-  !W.streamClosed(s)&&W.streamCrossings(s).length&&
+  !W.streamClosed(s)&&(W.streamIceEntry(s)||W.streamCrossings(s).length)&&
   !s.individuals.some(q=>q.active&&q.stroll?.windMeadow)&&
   Space.route(s,p,approach,p.id)&&Space.walkable(s,rest,p.id)&&Space.route(s,bank,northBank,p.id)){
   return {...rest,windMeadow:1,far:true};

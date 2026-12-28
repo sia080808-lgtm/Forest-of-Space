@@ -137,7 +137,7 @@ function init(s){s.recruitment??={version:1,serial:0,target:null,visitor:null,pr
  if(swap&&!owned&&!r.pending.includes('bonbon'))r.pending.unshift('bonbon');
  return s;}
 const routeCache=new Map();
-function route(s,Space,a,b){const key=JSON.stringify([s.layoutRevision,s.world?.regions,World.iceState(s).stage,World.streamClosed(s),s.patches.map(p=>[p.x,p.y]),s.shelters.facilities,s.spring.x,s.spring.y,Space.obstacles(s).map(o=>[o.id,o.x,o.y,o.rx,o.ry]),a,b]);if(routeCache.has(key))return routeCache.get(key);const result=Space.route(s,a,b);if(routeCache.size>128)routeCache.clear();routeCache.set(key,result);return result;}
+function route(s,Space,a,b){const key=JSON.stringify([s.layoutRevision,s.world?.regions,World.iceState(s).stage,World.streamClosed(s),World.streamIceEntry(s),s.patches.map(p=>[p.x,p.y]),s.shelters.facilities,s.spring.x,s.spring.y,Space.obstacles(s).map(o=>[o.id,o.x,o.y,o.rx,o.ry]),a,b]);if(routeCache.has(key))return routeCache.get(key);const result=Space.route(s,a,b);if(routeCache.size>128)routeCache.clear();routeCache.set(key,result);return result;}
 const Objects=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const rawLeaves=s=>(typeof module==='object'?require('./litter.js'):globalThis.ForestLitter).floor(s,true);
 const elephanSunlight=s=>s.climate.L>=ELEPHAN_LIGHT;

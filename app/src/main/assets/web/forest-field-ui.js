@@ -333,7 +333,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   return F.Synergy.list(read()).filter(q=>q.id===id||q.with===id).map(q=>{
    if(q.kind==='leaf-drip')return q.active?'잎을 타고 빗물이 15% 더 모여요.':'비가 오면 잎을 타고 빗물이 15% 더 모여요.';
    if(q.kind==='shade-water')return q.active?'그늘 덕분에 물이 15% 덜 말라요.':'맑은 낮에는 그늘에서 물이 15% 덜 말라요.';
-   return q.active?'돌담이 바람을 막아 줘요.':'바람이 불면 돌담이 바람을 막아 줘요.';
+   return q.active?'돌담 덕분에 쉼터 안에는 바람이 들지 않아요.':'이쪽에서 바람이 불면 돌담이 쉼터를 지켜 줘요.';
   });
  }
  function detail(id,auto=false,group=null){

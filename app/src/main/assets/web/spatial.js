@@ -10,7 +10,7 @@ const Waterway=typeof module==='object'?require('./waterway.js'):globalThis.Fore
 const GU=.10*2/3, ASPECT=1.6, distance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*ASPECT);
 const diameter=p=>GU*(p?.species==='neolbi'?Neolbi.SIZE:p?.species==='superbum'?1.7:1);
 const Obj=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
-const activeStream=s=>World.areaOpen(s,'creek')?World.streamRouteGeometry(s):null;
+const activeStream=s=>World.areaOpen(s,'creek')&&!World.streamIceEntry(s)?World.streamRouteGeometry(s):null;
 function obstacles(s){
  const O=Obj(),g=O.scale(s,'spring');
  const springs=O.springs(s).filter(z=>World.areaContains(s,z)).map(z=>({...z,id:O.objectId(z),type:'spring',rx:.12*g,ry:.065*g}));
@@ -239,7 +239,7 @@ function layoutKey(s,obs=obstacles(s)){
  const {x0,y0,x1,y1}=World.accessTravel(s);
  let k=obs.map(shapeKey).join(';')+'|'+(s.world?.regions||[]).join(',')+'|'+World.iceState(s).stage+'|'+[x0,y0,x1,y1].join(',');
  if(Array.isArray(s.world?.adminClosedAreas)&&s.world.adminClosedAreas.length)k+='|'+s.world.adminClosedAreas.join(',');
- if(World.streamPreviewOpen(s))k+='|'+s.layoutRevision+':'+(World.streamClosed(s)?World.streamSpread(s):'open');
+ if(World.streamPreviewOpen(s))k+='|'+s.layoutRevision+':'+(World.streamClosed(s)?World.streamSpread(s):World.streamIceEntry(s)?'ice':'open');
  for(const f of s.shelters?.facilities||[])k+='|'+f.id+','+f.kind+','+f.level+','+f.x+','+f.y+','+!!f.flip;
  return k;
 }
@@ -488,7 +488,7 @@ function gait(p,s,destination){
 // again when that stretch is blocked, the destination changes, the way runs out, or every REPLAN seconds (so a shorter
 // way that opened up is still found). A straight clear line to the destination always wins over the kept way.
 const REPLAN=8,NOWAY=3;   // a failed search (the slowest kind) is not repeated for NOWAY seconds
-function keptPlan(s,p,destination,bounds,ice){const wp=p.walkPlan;if(!wp||!wp.pts||wp.layout!==s.layoutRevision||!!wp.ice!==ice||s.worldTick-wp.at>=REPLAN)return null;
+function keptPlan(s,p,destination,bounds,ice){const wp=p.walkPlan;if(!wp||!wp.pts||wp.layout!==s.layoutRevision||!!wp.ice!==ice||!!wp.creekIce!==World.streamIceEntry(s)||s.worldTick-wp.at>=REPLAN)return null;
  /* 1.2.19 (user: "우산문제도 pr"): a target that drifts a little every second (the spot next to a friend standing under 엘레판's leaf
     umbrella by the shelter door) missed this cache each time, so the slowest kind of search — one that finds no way — ran every
     second (~60 ms a tick for one friend). A failed search now also covers targets within 0.03 of the one that failed. */
@@ -502,7 +502,7 @@ function keptPlan(s,p,destination,bounds,ice){const wp=p.walkPlan;if(!wp||!wp.pt
    return ok(wp.pts[0])&&(!bounds||wp.pts.every((q,i)=>!i||avoidsBounds(wp.pts[i-1],q,bounds)))?wp.pts.slice():null;}finally{LEGACY=was;}}
 function planFor(s,p,destination,replanAfter,bounds){const ice=iceAccess(s,p.id),kept=keptPlan(s,p,destination,bounds,ice);if(kept)return kept;if(kept===false)return null;
  const old=p.walkPlan;
- if(replanAfter&&(!old?.pts?.length||old.shoulder===shoulder(p))&&old?.tx===destination.x&&old.ty===destination.y&&old.layout===s.layoutRevision&&!!old.ice===ice&&s.worldTick-old.at<replanAfter)return null;
+ if(replanAfter&&(!old?.pts?.length||old.shoulder===shoulder(p))&&old?.tx===destination.x&&old.ty===destination.y&&old.layout===s.layoutRevision&&!!old.ice===ice&&!!old.creekIce===World.streamIceEntry(s)&&s.worldTick-old.at<replanAfter)return null;
  const bank=floodRouteBank(s,p,destination);let legacy=false,plan=null;
  if(bank!==false&&!stonesTaken(s,p,destination,p.id)){
   plan=routeOnce(s,p,destination,p.id,true,bounds,bank);
@@ -510,7 +510,7 @@ function planFor(s,p,destination,replanAfter,bounds){const ice=iceAccess(s,p.id)
  }
  p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,shoulder:shoulder(p),legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};
  if(bank===false)p.walkPlan.floodBlocked=true;
- p.walkPlan.layout=s.layoutRevision;if(ice)p.walkPlan.ice=true;return plan;}
+ p.walkPlan.layout=s.layoutRevision;if(ice)p.walkPlan.ice=true;if(World.streamIceEntry(s))p.walkPlan.creekIce=true;return plan;}
 function travel(s,p,destination,replanAfter=0,bounds,pace=1,waypoints){
  if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}
  delete p.canopyClosing;

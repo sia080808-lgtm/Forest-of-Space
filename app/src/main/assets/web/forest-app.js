@@ -5592,7 +5592,9 @@ function frameBrook(){
 scene.onBrookTap=()=>{
  if(tab==='world'&&!editor&&!adminOpen&&!storySession&&!inspector&&F.World.brookMovable(state)){
   const water=F.World.brookWater(F.World.creekClue(state));
-  const note=water>.5?'돌 사이로 빗물이 흘러 시냇가에 닿아요.':water>.16?'고인 물이 조금씩 잦아들고 있어요.':'지금은 말라 있어요. 비가 충분히 오면 물이 다시 흘러요.';
+  const ice=F.World.brookIce(state);
+  const note=water>.15&&ice===1?'돌 틈에 남은 물이 시냇물과 함께 얼었어요.':
+   water>.15&&ice>0?'물길에 얇은 얼음이 남아 있어요.':water>.5?'돌 사이로 빗물이 흘러 시냇가에 닿아요.':water>.16?'고인 물이 조금씩 잦아들고 있어요.':'지금은 말라 있어요. 비가 충분히 오면 물이 다시 흘러요.';
   dialog('젖은 돌',note+' 돌을 옮기면 물길도 달라져요.',[
    {label:'닫기',fn:closeDialog},{label:'돌 옮기기',fn:()=>{closeDialog();startEditor('owned',F.World.BROOK_ID);frameBrook();}},
    {label:'물길 편집',fn:()=>{closeDialog();startEditor('owned',F.World.BROOK_ID);enterBrookEditor();}}
@@ -5716,7 +5718,7 @@ function syncRegionTrail(){
  const label=offer.id==='lower'&&!offer.ready?offer.name+' 샛길 살펴보기':offer.id==='creek'?'물소리 따라가기':offer.id==='meadow'?
   offer.ready?'건너편 길 열기':F.meadowRevisitDue(state)?'시냇가 단서 확인하기':'시냇가 기록 · '+meadowDays+'/2일':offer.name+' 길 열기';
  const marker=offer.id==='meadow'?(offer.bridge?'bridge':'silvergrass'):'';
- const text=lightPath?'호숫길 따라가기':offer.bridge?'징검다리 놓기':offer.ready?label+' · 햇볕 '+offer.price:label;
+ const text=lightPath?'호숫길 따라가기':offer.iceTrail?'얼음길 건너기':offer.bridge?'징검다리 놓기':offer.ready?label+' · 햇볕 '+offer.price:label;
  if(marker){
   if(button.dataset.marker!==marker)button.dataset.marker=marker;
   const accessibleLabel=marker==='silvergrass'?'억새 솜털 · '+text:text;
@@ -5757,8 +5759,8 @@ function openRegionOffer(id){
  const story={lakeshore:'첫 봄이 지나고 숲 동쪽으로 가는 길이 드러났어요.',
   south:'숲 아래 바위쉼터로 가는 길을 열어요.',
   creek:state.firstDay?.trail?.discovery?'낙엽 아래에서 시작된 물길이 숲 너머로 이어져요. 물소리를 따라 내려가 볼까요?':'물소리를 따라 시냇가로 내려가는 길을 열어요.',
-  meadow:'억새 솜털이 날아온 건너편 길을 열어요.',lower:'이끼의 숲 북쪽 샛길을 따라 '+offer.name+'으로 들어가요.'};
- const buttons=offer.ready&&!missing?[{label:'나중에',fn:closeDialog},{label:id==='creek'&&F.World.creekClue(state)?'물소리 따라가기':price+'으로 길 열기',fn:()=>{
+  meadow:offer.iceTrail?'꽁꽁 언 시냇물을 건너 바람들판으로 가 볼까요? 얼음이 녹으면 징검다리가 필요해요.':'억새 솜털이 날아온 건너편 길을 열어요.',lower:'이끼의 숲 북쪽 샛길을 따라 '+offer.name+'으로 들어가요.'};
+ const buttons=offer.ready&&!missing?[{label:'나중에',fn:closeDialog},{label:offer.iceTrail?'얼음길 건너기':id==='creek'&&F.World.creekClue(state)?'물소리 따라가기':price+'으로 길 열기',fn:()=>{
   if(!commit(s=>F.unlockArea(s,id)))return;
   closeDialog();
   revealRegion(id,offer);
@@ -5776,7 +5778,7 @@ function openRegionOffer(id){
    return;
   }
   if(id==='creek'&&F.World.creekClue(state))return;
-  notice(id==='meadow'&&!F.World.streamCrossings(state).length?
+  notice(id==='meadow'&&!F.World.streamIceEntry(state)&&!F.World.streamCrossings(state).length?
    '바람들판이 열렸어요. 징검다리를 놓으면 친구도 건널 수 있어요.':offer.name+' 길이 열렸어요.');
  }}]:[{label:'확인',fn:closeDialog}];
  dialog(id==='meadow'&&!offer.ready?'억새 솜털':offer.name,(offer.waiting||story[id])+(offer.price?'\n\n필요한 햇볕 '+offer.price:'')+(offer.ready&&missing?'\n'+missing:''),buttons);

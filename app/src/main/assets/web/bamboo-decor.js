@@ -451,10 +451,38 @@
   if(t.arrivedAt==null||t.layout!==s.layoutRevision)return null;
   return meadowSeats(s).find(q=>q.id===t.decorSeat&&q.slot===t.decorSlot&&q.type===ROOF&&distance(q,p)<.055)??null;
  }
+ // A low wall shelters the whole bench when its solid span crosses the
+ // incoming wind at the middle of the seats. A gate's opening stays open.
+ const THATCH_COVER=.90;
+ function thatchWindbreak(s,id){
+  if(typeOf(id)!==ROOF||!W.areaOpen(s,'meadow'))return null;
+  const items=records(s,'meadow'),house=items.find(p=>p.id===id&&!p.stored);
+  if(!house)return null;
+  const dir=s.weather.wind_dir??0,c=Math.cos(dir),sn=Math.sin(dir);
+  const x=house.x,y=house.y-.022;
+  let best=null,reach=.44;
+  for(const z of items){
+   if(z.stored||family(z.id)!=='stone-wall'||Math.abs(z.x-x)>.72||Math.abs(z.y-y)>.45)continue;
+   const line=shape(z);
+   if(!line)continue;
+   for(const [from,to] of line.spans){
+    const a=line.at(from),b=line.at(to),dx=b.x-a.x,dy=(b.y-a.y)*1.6;
+    const cross=dy*c-dx*sn;
+    if(Math.abs(cross)<.38*Math.hypot(dx,dy))continue;
+    const u=((y-a.y)*1.6*c-(x-a.x)*sn)/cross;
+    if(u<0||u>1)continue;
+    const gap=(x-a.x-u*dx)*c+((y-a.y)*1.6-u*dy)*sn;
+    if(gap>0&&gap<reach){best=z;reach=gap;}
+   }
+  }
+  return best;
+ }
  function meadowWindCover(s,p){
   if(!W.areaOpen(s,'meadow')||!pointInRegion(s,p,'meadow'))return 0;
+  const seat=meadowRoof(s,p);
+  if(seat)return thatchWindbreak(s,seat.id)?1:THATCH_COVER;
   const angle=s.weather.wind_dir??0,c=Math.cos(angle),sn=Math.sin(angle);
-  let cover=meadowRoof(s,p)?.type===ROOF?.78:0;
+  let cover=0;
   for(const z of records(s,'meadow')){
    if(z.stored||!isBarrier(z.id)||distance(z,p)>.56)continue;
    const line=shape(z);
@@ -500,5 +528,5 @@
     throw Error('대나무 풍경 반응 기록을 확인해 주세요.');
   }
  }
- return {meadowTread,ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,STONE_BENCH,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,meadowApproach,meadowStarter,grantMeadowStarter,completeMeadowStarter,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
+ return {meadowTread,ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,STONE_BENCH,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,THATCH_COVER,thatchWindbreak,meadowWindCover,meadowApproach,meadowStarter,grantMeadowStarter,completeMeadowStarter,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
 });

@@ -272,7 +272,7 @@ class Player {
    const y=Math.max(stone.y,Math.min(camera.cy,b.opened!=null?mouth.y:stone.y));
    const level=b.flow==null?.23:Math.min(1,Math.max(0,(W.brookWater(b)-.20)/.62))*
     (.63+.37*(y-stone.y)/Math.max(.001,mouth.y-stone.y));
-   localWater=level*Math.max(0,1-Math.hypot(camera.cx-W.brookX(y,mouth,stone),(camera.cy-y)*1.6)/.65);
+   localWater=level*(1-W.brookIce(s,b))*Math.max(0,1-Math.hypot(camera.cx-W.brookX(y,mouth,stone),(camera.cy-y)*1.6)/.65);
   }
   this.springLevel=springVisible&&(s.spring.inflow||0)>0?1:localWater;
   if(s.mode==='game'&&this.springLevel>0)desired.push('spring');
