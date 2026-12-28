@@ -5093,12 +5093,19 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   c.drawImage(art,627+x*spread*scale,1065.9+(y+(1-rise)*h)*scale,w*spread*scale,h*rise*scale);
   c.restore();
  }
- treeShadow(type){
+ treeShadow(type,lit=false){
   this.treeShadows??={};
-  if(this.treeShadows[type])return this.treeShadows[type];
+  const key=lit?type+'-lit':type;
+  if(this.treeShadows[key])return this.treeShadows[key];
   const profile=TREE_SHADOWS[type],image=document.createElement('canvas');
   image.width=144;image.height=88;
-  const g=image.getContext('2d'),pixels=g.createImageData(image.width,image.height);
+  const g=image.getContext('2d');
+  if(lit){
+   g.drawImage(this.treeShadow(type),0,0);
+   globalThis.ForestSeasonalLight.canopyLight(g,type,0,.58,true);
+   return (this.treeShadows[key]=image);
+  }
+  const pixels=g.createImageData(image.width,image.height);
   const smooth=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
   for(let y=0;y<image.height;y++)for(let x=0;x<image.width;x++){
    const u=x/(image.width-1),v=y/(image.height-1);
@@ -5109,7 +5116,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    pixels.data.set([101,93,73,255*profile.opacity*Math.min(1,density*.86)*edge*wash],(y*image.width+x)*4);
   }
   g.putImageData(pixels,0,0);
-  return (this.treeShadows[type]=image);
+  return (this.treeShadows[key]=image);
  }
  treeRootWash(id,seed){
   this.treeRoots??=new Map();
@@ -5140,7 +5147,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      // Each grown crown is projected exactly once, including the starting forest.
      L.project(this,c,light,cal,type,x,y,width,height,shape.anchor,facing,s,
       solar.direct*(.20+.29*leaves),root,shape,
-      shape.sweep?cell=>cherryCrown(this,t.id,this.assets.cherrySeasons,'main',cell):null);
+      shape.sweep?cell=>cherryCrown(this,t.id,this.assets.cherrySeasons,'main',cell):null,T.number(t.id));
     }
    }else{
     const p=T.canopy(t);
@@ -5149,10 +5156,17 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     const ry=stage===2?p.ry*shadeScale:shape.height*.26;
     const sx=stage===2?p.x+castX:((root?.x??x)+solar.cast*height*.26)/w;
     const sy=stage===2?p.y-.010:(root?.y??y)/h+ry*.55;
-    if(overlapsView(view,sx-rx,sy-ry,sx+rx,sy+ry)){
+    const drift=stage<2?shape.height*h/w*.07:0;
+    if(overlapsView(view,sx-rx-drift,sy-ry,sx+rx+drift,sy+ry)){
+     const youngSun=stage<2&&solar.direct>.01&&leaves>.22&&!!L?.canopyLight;
+     const pose=youngSun&&!this.editing&&!this.preview?.[t.id]&&light?.wind>5&&globalThis.ForestTreeWind?
+      {wind:light.wind,bearing:s.weather.wind_dir||0,phase:light.time,x,y,height,facing,stage,seed:T.number(t.id)}:null;
+     const bend=pose?globalThis.ForestTreeWind.growingTip(pose):0;
      c.save();c.globalAlpha*=leaves*contrast*.63*maturity;
-     c.translate(sx*w,sy*h);c.scale(facing,1);
-     c.drawImage(this.treeShadow(type),-rx*w,-ry*h,rx*2*w,ry*2*h);
+     c.translate(sx*w+facing*bend*.55,sy*h);c.scale(facing,1);
+     const tile=this.treeShadow(type,youngSun);
+     if(pose)L.drawShade(c,tile,-rx*w,-ry*h,rx*2*w,ry*2*h,this.camera,pose,pose.seed);
+     else c.drawImage(tile,-rx*w,-ry*h,rx*2*w,ry*2*h);
      c.restore();
     }
    }
