@@ -105,6 +105,48 @@
   return {at,spans,ends:[a,b],ports:[end(a,control??b),d.variant==='end'?null:end(b,control??a)]};
  }
 
+ // Follow the actual connectors. Along a shared port, average across both
+ // pieces so a 45-degree turn reads as one continuous worn track.
+ function meadowTread(paths){
+  const gentle=t=>{const u=Math.max(0,Math.min(1,t));return u*u*(3-2*u);};
+  const portOf=(path,side)=>{
+   const end=path.line.ports[side];
+   if(end)for(const other of paths)if(other!==path){
+    const j=other.line.ports.findIndex(p=>p&&distance(p,end)<.016);
+    if(j!==-1)return t=>other.line.at(j===0?t:1-t);
+   }
+  };
+  return paths.map(path=>{
+   const a=portOf(path,0),b=portOf(path,1),at=path.line.at;
+   function sample(t){
+    return t<0&&a?a(-t):t>1&&b?b(t-1):at(t);
+   }
+   const points=[];
+   for(let k=0;k<=16;k++){
+    const t=k/16,p=at(t);
+    // Broad, soft corners with no change to anchors, cost or saved turns.
+    let x=0,y=0;
+    for(let j=-6;j<=6;j++){
+     const q=sample(t+j/7.6),weight=7-Math.abs(j);
+     x+=q.x*weight;y+=q.y*weight;
+    }
+    x/=49;y/=49;
+    const keep=(!a?gentle(t*3):1)*(!b?gentle((1-t)*3):1);
+    x=p.x+(x-p.x)*keep;y=p.y+(y-p.y)*keep;
+    const wx=.014*Math.sin(x*6+y*8.9)+.003*Math.sin(y*19-x*14);
+    const wy=.010*Math.sin(x*6.2-y*7.7)+.002*Math.sin(x*19+y*10);
+    const depth=gentle((y-2.46)/1.78);
+    const radius=(.084+.069*depth)*(1+.056*Math.sin(x*11+y*17)+.041*Math.sin(y*31-x*8));
+    const cap=(a?1:.80+.20*gentle(t*3))*(b?1:1-(path.taper?.43:.20)*gentle((t-.55)/.45));
+    points.push({x:x+wx*keep,y:y+wy*keep,t,radius:radius*cap});
+   }
+   for(let k=0;k<points.length;k++){
+    const p=points[Math.max(0,k-1)],q=points[Math.min(points.length-1,k+1)],d=distance(p,q)||1;
+    points[k].nx=(p.y-q.y)*1.6/d;points[k].ny=(q.x-p.x)/d;
+   }
+   return {points};
+  });
+ }
  const facing=(a,b)=>{
   const dot=a.dx*b.dx+2.56*a.dy*b.dy;
   return dot/(Math.hypot(a.dx,1.6*a.dy)*Math.hypot(b.dx,1.6*b.dy));
@@ -212,8 +254,25 @@
   const type=unlockKey(id),d=spec(type);
   return !!(d&&s.world[bags[d.region]]?.unlocked[type]);
  };
- const pointInRegion=(s,p,region)=>W.inside(s,p,region==='lower'?W.BAMBOO_BAND:W.MEADOW_BAND)&&W.areaContains(s,p);
- const usable=(s,p,region)=>pointInRegion(s,p,region)&&W.inside(s,p,W.accessTravel(s))&&W.travelSite(s,p)&&!W.inWater(s,p)&&!W.inStream(s,p)&&!W.streamFlooded(s,p);
+ // Gravel can continue across the dry apron to the south lip of the
+ // editable creek. Keep saved coordinates valid if the channel later moves.
+ const gravelBounds={...W.MEADOW_BAND,y0:W.REGIONS.south.y0};
+ const pointInRegion=(s,p,region,id=p.id)=>W.inside(s,p,region==='lower'?W.BAMBOO_BAND:
+  family(id)==='gravel'?gravelBounds:W.MEADOW_BAND)&&W.areaContains(s,p);
+ function southBank(s,q){
+  const g=W.streamGeometry(s);
+  if(!g)return q.y>=W.MEADOW_BAND.y0;
+  if(q.y>g.box.y1)return true;
+  const bank=g.outlines[0];
+  // Outermost intersection, including bends that double back.
+  for(let i=0;i<bank.length;i++){
+   const a=bank[i],b=bank[(i+1)%bank.length];
+   if((a.x>q.x)!==(b.x>q.x)&&q.y<=a.y+(q.x-a.x)*(b.y-a.y)/(b.x-a.x))return false;
+  }
+  return true;
+ }
+ const usable=(s,p,region,id)=>pointInRegion(s,p,region,id)&&W.inside(s,p,W.accessTravel(s))&&W.travelSite(s,p)&&
+  (family(id)!=='gravel'||southBank(s,p))&&!W.inWater(s,p)&&!W.inStream(s,p)&&!W.streamFlooded(s,p);
  function nextId(s,type,reserved=new Set()){
   const d=spec(type);
   if(!d)return null;
@@ -291,7 +350,7 @@
  }
  function candidates(s,near,id){
   const region=spec(id)?.region??'lower';
-  const seed=near&&pointInRegion(s,near,region)?{x:near.x,y:near.y}:home[region];
+  const seed=near&&usable(s,near,region,id)?{x:near.x,y:near.y}:home[region];
   const out=[seed];
   for(let r=.075;r<=.81;r+=.075)for(let i=0;i<12;i++){
    const a=i*Math.PI/6;
@@ -299,7 +358,7 @@
   }
   for(let y=-.53;y>=W.BAMBOO_BAND.y0+.22;y-=.22)for(const x of [.38,.75,1.14,1.51,1.89,2.26,2.65])out.push({x,y});
   if(region==='meadow')for(let y=3.22;y<=4.82;y+=.22)for(const x of [.42,.78,1.13,1.54,1.92,2.30,2.65])out.push({x,y});
-  return out.filter(p=>usable(s,p,region));
+  return out.filter(p=>usable(s,p,region,id));
  }
  function check(s,id,q,blocks,neighbors,purchased=false,restoring=false,reserved){
   const d=spec(id),existing=records(s).find(p=>p.id===id);
@@ -317,7 +376,16 @@
   const corners=line?Array.from({length:13},(_,i)=>line.at(i/12)).flatMap(q=>[
    {x:q.x-.027,y:q.y-.015},{x:q.x+.027,y:q.y+.015}]):boxes.length?boxes.flatMap(box=>[{x:box.x0,y:box.y0},{x:box.x1,y:box.y1}]):[
    {x:p.x-d.width*.36,y:p.y-height*.37},{x:p.x+d.width*.36,y:p.y+height*.32}];
-  if(typeof p.flip!=='boolean'||![p,...corners].every(q=>usable(s,q,d.region)&&
+  if(line&&d.module==='gravel'){
+   // Test both verges as well as the centre, including diagonal and bent pieces.
+   for(let i=0;i<=12;i++){
+    const t=i/12,mid=line.at(t),a=line.at(t-.01),b=line.at(t+.01);
+    const len=distance(a,b),dx=(b.y-a.y)*1.6*.058/len,dy=(a.x-b.x)*.058/len/1.6;
+    for(const v of [-1,0,1])if(!usable(s,{x:mid.x+v*dx,y:mid.y+v*dy},d.region,id))
+     throw Error('마사토길은 바람들판과 시냇물 남쪽의 마른 땅에 놓을 수 있어요.');
+   }
+  }
+  if(typeof p.flip!=='boolean'||![p,...corners].every(q=>usable(s,q,d.region,id)&&
    !blocks.some(b=>d.region==='meadow'&&String(b.id).startsWith('meadow-puddle-')&&W.inside(s,q,b))))
    throw Error(regionLabel[d.region]+' 안쪽의 마른 땅을 골라 주세요.');
   if(!boxes.length&&neighbors.some(old=>old.id!==id&&(line&&isModule(old)?family(old.id)===family(id):typeOf(old.id)===d.type)&&
@@ -432,5 +500,5 @@
     throw Error('대나무 풍경 반응 기록을 확인해 주세요.');
   }
  }
- return {ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,STONE_BENCH,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,meadowApproach,meadowStarter,grantMeadowStarter,completeMeadowStarter,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
+ return {meadowTread,ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,STONE_BENCH,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,meadowWindCover,meadowApproach,meadowStarter,grantMeadowStarter,completeMeadowStarter,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
 });
