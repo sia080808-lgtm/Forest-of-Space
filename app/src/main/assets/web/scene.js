@@ -121,10 +121,16 @@ function wetGrassDrop(plant,width,height,w,h,touch,i,pools){
 const reedStem=art=>art?Math.min(36,art.width*.63):36;
 const pileSeed=p=>+p.id.slice(5)||1;
 const pileCount=p=>Math.ceil(p.O-1e-6);
-const pileRadius=p=>.03+.02*Math.min(1,(p.O+p.U)/12);
+const pileRadius=p=>(.03+.02*Math.min(1,(p.O+p.U)/12))*(p.kind?1:.78+(pileSeed(p)*13%23)*.019);
 const pileLeafKey=(p,k)=>p.id+':'+k;
 const samePile=(hit,p,count)=>hit?.pileX===p.x&&hit.pileY===p.y&&hit.born===p.born&&hit.count===count;
-function pileLeaf(k,count,seed,radius){
+function pileLeaf(k,count,seed,radius,natural){
+ if(natural){
+  const hash=(seed*37+k*17+k*k*13)%31;
+  const angle=k*2.399+seed*1.7+hash*.053,rad=radius*(.22+.93*(k+.4)/count)*(.72+hash*.014);
+  const x=Math.cos(angle)*rad;
+  return {dx:x,dy:Math.sin(angle)*rad*.46+x*((seed*7%11)-5)*.05-radius*.21,rot:seed*.8+hash*.53,art:k+seed};
+ }
  const angle=k*2.399+seed*1.7,rad=Math.sqrt((k+.5)/count)*radius;
  return {dx:Math.cos(angle)*rad,dy:(Math.sin(angle)*rad*.45-(count-k)/count*radius*.5),rot:angle*1.3,art:k+seed};
 }
@@ -2156,7 +2162,7 @@ class ForestScene {
    const edge=[];
    // Select from the same outer leaves drawn later in this pass.
    for(let k=Math.floor(count/2);k<count;k++){
-    const leaf=pileLeaf(k,count,seed,radius),key=pileLeafKey(p,k);
+    const leaf=pileLeaf(k,count,seed,radius,!p.kind),key=pileLeafKey(p,k);
     if(spring>=1&&(leaf.art%3||!this.assets[leaf.art%2?'prop_cherry-1':'prop_cherry-2']))continue;
     const hit=old?.get(key);
     if(samePile(hit,p,count)){
@@ -2586,16 +2592,16 @@ class ForestScene {
    if(p.kind==='silvergrass'){if(!away)this.paintSilverHeap(p,x,y);continue;}
    if(p.U>.01&&!away)this.compostStain(x,y+R*.1,R*1.6,R*.6,.45+.55*Math.min(1,p.U/8),seed);
    const animal=hedgehog?.habitatId===p.id&&hedgehog.leafAge!=null?hedgehog:null;
-   const leaves=animal?Array.from({length:n},(_,k)=>pileLeaf(k,n,seed,R)):null;
+   const leaves=animal?Array.from({length:n},(_,k)=>pileLeaf(k,n,seed,R,!p.kind)):null;
    let touched=-1;
    if(animal&&n>0){
     const facing=animal.face,age=animal.leafAge;
     if(age>=7.8&&age<24)touched=leaves.reduce((best,leaf,i)=>facing*leaf.dx<facing*leaves[best].dx?i:best,0);
    }
    for(let k=n-1;k>=0;k--){
-    const leaf=leaves?.[k]??pileLeaf(k,n,seed,R),hit=this.leafFootfallHit(hits,pileLeafKey(p,k));
+    const leaf=leaves?.[k]??pileLeaf(k,n,seed,R,!p.kind),hit=this.leafFootfallHit(hits,pileLeafKey(p,k));
     if(away&&!hit)continue;
-    const alpha=Math.max(.25,Math.min(1,p.O-k)),drawSize=size*(1.1+.12*((k*7+seed)%3)/2);
+    const alpha=Math.max(.25,Math.min(1,p.O-k)),drawSize=size*(p.kind?1.1+.12*((k*7+seed)%3)/2:.89+.038*((k*7+seed*13)%13));
     if(p.kind==='bamboo'&&k!==touched)this.paintBambooLitter(x+leaf.dx,y+leaf.dy,leaf.rot,drawSize,leaf.art,alpha);
     else if(k===touched){
      const age=animal.leafAge,nudge=gentle((age-7.8)/2.0),onto=gentle((age-10.3)/2.55);

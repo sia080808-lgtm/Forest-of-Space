@@ -39,3 +39,14 @@ test('fresh saves keep their layout and an old unopened garden never sends leave
  const m=F.migrate(s,0);
  a.deepEqual(L.leaves(m),L.leaves(s));a.ok(m.objects.litter.driftsPlaced);
 });
+test('already apportioned garden breaks up the old grid once, without changing forest stock',()=>{
+ const s=crowded(),before=JSON.stringify(s.objects.litter.piles);
+ delete s.objects.litter.pocketsPlaced;
+ const u=F.migrate(s,0);
+ F.valid(u);
+ a.notEqual(JSON.stringify(L.piles(u)),before);
+ a.ok(L.piles(u).every(p=>W.regionAt(u,p)==='forest'));
+ a.equal(L.floor(s),L.floor(u));a.equal(L.compost(s),L.compost(u));
+ a.equal(s.rng.litter,u.rng.litter);
+ a.deepEqual(F.migrate(u,0).objects.litter,u.objects.litter);
+});
