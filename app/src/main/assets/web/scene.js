@@ -2256,72 +2256,166 @@ class ForestScene {
   };
   // Use the same wash while dragging. The convex bank widens on a bend,
   // while the inside accumulates gravel. Leave the centreline smooth.
-  const reach=Math.max(2,Math.round(count*.046));
+  const reach=Math.max(2,Math.round(count*.046)),size=Math.min(1,length/275);
+  const bell=(x,w)=>Math.exp(-(x*x)/(w*w));
   for(let i=0;i<=count;i++){
    const p=samples[i],t=p.u,d=p.arc;
    const a=samples[Math.max(0,i-reach)],b=samples[Math.min(count,i+reach)];
    const turn=Math.atan2(b.y-p.y,b.x-p.x)-Math.atan2(p.y-a.y,p.x-a.x);
    const bend=Math.sin(turn)*gentle(t/.15)*(1-gentle((t-.78)/.13));
    p.angle=Math.atan2(b.y-a.y,b.x-a.x);
-   p.r=2.3+4.8*t+.47*Math.sin(d*.067)+.27*Math.sin(d*.19)+
-    3.8*Math.abs(bend)+1.2*Math.sin(8*t)**2+6*gentle((t-.82)/.16);
-   p.x+=Math.sin(p.angle)*bend*2;p.y-=Math.cos(p.angle)*bend*2;
+   // The two shallow pools follow the handles. Reduce their size on a short
+   // route, so neither can swallow the source or the junction.
+   const basin=bell(t-(curve.u+.084),.058)+.67*bell(t-(curve.v+.062),.087);
+   const inlet=gentle((t-.78)/.19);
+   p.r=2.05+3.9*t+size*(10.7*basin+1.3*Math.abs(bend)+.8*Math.sin(d*.111)+.48*Math.sin(d*.229)+1.08*Math.sin(11*t)**2)+11.5*inlet;
+   const shift=size*(.75*Math.sin(d*.136)+.44*Math.sin(d*.297)-basin*2.6+2*bend);
+   p.x+=Math.sin(p.angle)*shift;p.y-=Math.cos(p.angle)*shift;
   }
-  {
+  // Bake both banks and the translucent current once per route. A coarse
+  // draft during dragging keeps the same pool positions and clear centre.
+  for(const p of samples){
+   const {x,y,r,u,angle}=p;
+   const edge=1-gentle((u-.84)/.117);
+   if(edge){
+    bank.globalAlpha=(preview?.72:.36+.13*Math.sin(p.arc*.09))*edge;
+    dab(bank,x,y,4,r+rand()*9,'#aa95581c',angle);
+    dab(bank,x,y,2.7,r+1.6+rand()*4,'#a2805014',angle);
+   }
+   g.globalAlpha=1-gentle((u-.875)/.122);
+   if(preview){
+    dab(g,x,y,5,r+2,'#66897836',angle);
+    dab(g,x,y,4,r,'#65a2a382',angle);
+    dab(g,x+.9,y,4,r*.62,'#b6d9ca48',angle);
+    continue;
+   }
+   const nx=Math.sin(angle),ny=-Math.cos(angle);
+   const bias=r*(.10+.11*Math.sin(p.arc*.06));
+   dab(g,x,y,4,r+rand()*2.8,'#64857120',angle);
+   dab(g,x,y,3.4,r*(.91+rand()*.14),'#507f7938',angle);
+   dab(g,x+nx*bias,y+ny*bias,3.5,r*(.58+rand()*.24),'#8ac4ba45',angle);
+   dab(g,x+nx*bias*2,y+ny*bias*2,3.8,r*(.26+rand()*.37),'#c8dfc819',angle);
+  }
+  bank.globalAlpha=g.globalAlpha=1;
+  if(A.southernWatercolor){
+   g.save();g.globalCompositeOperation='source-atop';g.globalAlpha=.43;
+   g.translate(left,H);g.rotate(-Math.PI/2);g.drawImage(A.southernWatercolor,0,0,H,width);g.restore();
+  }
+  if(!preview){
+   // A broken bank edge, small shallows, and granular washes on both sides.
+   // All noise uses the private brush seed, never the forest simulation.
+   const grit=['#68512e33','#fff0c046','#63734936','#a9865d3d'];
+   const stones=['#998770','#b7a587','#8c9080','#b0a189'];
+   const leaves=['#4f6c39a1','#76863bb0','#bfc575b8','#7c854ea6'];
    for(const p of samples){
-    const {x,y,r,u,angle}=p;
-    const edge=1-gentle((u-.83)/.14);
-    if(edge){
-     bank.globalAlpha=(preview?.72:.45)*edge;
-     dab(bank,x,y,4,r+rand()*10,'#947d4c0a',angle);
-     dab(bank,x,y,2.5,r+rand()*4,'#9e81570c',angle);
-    }
-    const feather=1-gentle((u-.91)/.09);
-    g.globalAlpha=feather;
-    if(preview){
-     dab(g,x,y,5,r+2,'#66897836',angle);
-     dab(g,x,y,4,r,'#65a2a382',angle);
-     dab(g,x+.9,y,4,r*.62,'#b6d9ca48',angle);
-     continue;
-    }
-    dab(g,x,y,4,r+rand()*5,'#6383731e',angle);
-    dab(g,x,y,3.2,r*(.86+rand()*.28),'#52888942',angle);
-    dab(g,x+.9,y,3.8,r*(.53+rand()*.29),'#a7cec033',angle);
+    const bar=Math.sin(p.arc*.037+1),off=bar*p.r*.91;
+    const x=p.x-off*Math.sin(p.angle),y=p.y+off*Math.cos(p.angle);
+    g.globalAlpha=.29*bar**4*(1-gentle((p.u-.81)/.14));
+    dab(g,x,y,3.2,p.r*(.36+rand()*.46),'#e9dfbd21',p.angle);
+    dab(g,x,y,1.6,p.r*.26,'#e6daae25',p.angle);
    }
-   bank.globalAlpha=g.globalAlpha=1;
-   if(A.southernWatercolor){
-    g.save();g.globalCompositeOperation='source-atop';g.globalAlpha=.54;
-    g.translate(left,H);g.rotate(-Math.PI/2);g.drawImage(A.southernWatercolor,0,0,H,width);g.restore();
+   g.globalAlpha=1;
+   for(let i=0;i<arc*2.55;i++){
+    const p=samples[Math.floor(rand()*count*.955)],side=rand()>.5?1:-1;
+    const off=side*(p.r*(.70+rand()*.41)+rand()**3*8);
+    const x=p.x-off*Math.sin(p.angle),y=p.y+off*Math.cos(p.angle);
+    bank.globalAlpha=1-gentle((p.u-.82)/.12);
+    dab(bank,x,y,.55+rand()**2*3,.28+rand()*1.1,
+     grit[i%4],p.angle+rand()-.5);
    }
-   for(let i=0;i<arc*(preview?.4:3);i++){
-    const p=samples[Math.floor(rand()*count*.94)],h=(rand()*2-1)*(p.r+7);
+   bank.globalAlpha=1;
+   const pebble=(ctx,x,y,w)=>{
+    const a=rand()*.58-.3,h=w*(.38+rand()*.27);
+    dab(ctx,x-.25,y+h*.5,w*1.14,h,'#49402c51',a);
+    dab(ctx,x,y,w,h,stones[Math.floor(rand()*4)],a);
+    dab(ctx,x+w*.1,y-h*.35,w*.83,h*.73,'#ffecc68c',a);
+   };
+   for(let i=0;i<arc*1.9;i++){
+    const p=samples[Math.floor(rand()*count*.966)],h=(rand()*2-1)*(p.r+5.5);
     const x=p.x-h*Math.sin(p.angle),y=p.y+h*Math.cos(p.angle);
-    const rim=Math.abs(h)>p.r;
-    dab(rim?bank:g,x,y,.26+rand()**3*3.7,.19+rand()*.49,
-     rim?(i%2?'#68543924':'#fffad532'):(i%3?'#ffffde36':'#3c686b26'),rand()*.35-.19);
-   }
-   // Group small stones instead of evenly spacing them on each bank.
-   // Stable clusters as the path length and draft sample count change.
-   seed=3674;
-   const groups=Math.max(1,Math.round(length/64));
-   for(let i=0;i<groups;i++){
-    const p=samples[Math.floor((.06+(i+rand())*.78/groups)*count)],side=rand()>.5?1:-1;
-    for(let j=0;j<3;j++){
-     const off=side*(p.r+rand()*6+2);
-     const x=p.x-off*Math.sin(p.angle)+rand()*7-3,y=p.y+off*Math.cos(p.angle)+rand()*9-4;
-     const w=j===0?6+rand()*9:2+rand()*6;
-     bank.save();bank.translate(x,y);bank.rotate(rand()*.54-.27);bank.scale(side,1);
-     if(w>11)bank.drawImage(A.terrain,512,0,512,512,-w,-w*.83,w*1.9,w*1.9);
-     bank.drawImage(A.terrain,0,0,512,512,-w/2,-w/2,w,w);bank.restore();
+    if(Math.abs(h)>p.r*.77&&i%4===0){
+     const ctx=Math.abs(h)>p.r?bank:g;
+     ctx.globalAlpha=(ctx===bank?.69:.32)*(1-gentle((p.u-.84)/.11));
+     pebble(ctx,x,y,.32+rand()**2*1.38);
+     ctx.globalAlpha=1;
+    }else{
+     dab(Math.abs(h)>p.r?bank:g,x,y,.28+rand()**3*3,.14+rand()*.55,
+      i%3?'#fffee13d':'#3c686b28',rand()*.47-.23);
     }
    }
-   const depth=g.createLinearGradient(0,length*.74,0,length);
-   depth.addColorStop(0,'#4f7a7900');depth.addColorStop(1,'#4e717bb0');
-   g.globalCompositeOperation='source-atop';g.fillStyle=depth;g.fillRect(left,0,width,H);
-   const alpha=g.createLinearGradient(0,length-15,0,length+7);
-   alpha.addColorStop(0,'#fff');alpha.addColorStop(1,'#fff0');
-   g.globalCompositeOperation='destination-in';g.fillStyle=alpha;g.fillRect(left,0,width,H);
+   // Leave stretches of open water between small outcrops. Keep the
+   // upstream side submerged, with a slip of reflected sky on the rim.
+   const sedge=(bx,by,scale)=>{
+    for(let j=0;j<11;j++){
+     const lean=((rand()-.5)*24+1.2)*scale,height=(6+rand()*15)*scale;
+     bank.fillStyle=leaves[j%4];
+     bank.beginPath();bank.moveTo(bx,by);
+     bank.quadraticCurveTo(bx+lean*.25,by-height,bx+lean,by-height*.73);
+     bank.quadraticCurveTo(bx+lean*.32+1.4*scale,by-height*.85,bx+1,by);
+     bank.fill();
+    }
+   };
+   seed=3674;
+   // Half-buried shingle under the spring rock.
+   for(let i=0;i<25;i++){
+    const a=rand()*Math.PI,r=14+rand()*7;
+    pebble(bank,-3+r*Math.cos(a),5+r*.36*Math.sin(a),.5+rand()**2*2.6);
+   }
+   const groups=Math.max(1,Math.round(length/78));
+   for(let i=0;i<groups;i++){
+    const p=samples[Math.floor((.06+(i+.12+rand()*.73)*.83/groups)*count)];
+    const side=(i%2?1:-1)*(rand()>.8?-1:1);
+    const off=side*(p.r+1.5+rand()*1.7);
+    const x=p.x-off*Math.sin(p.angle),y=p.y+off*Math.cos(p.angle);
+    const w=5.4+rand()*5.6,tilt=rand()*.38-.19;
+    dab(bank,x,y+.8,w*1.25,w*.52,'#64624438',tilt);
+    for(let j=0;j<10;j++)pebble(bank,x+(rand()-.5)*w*2.45,y+(rand()-.5)*w,.55+rand()**2*3.3);
+    if(i%3!==0){
+     bank.save();bank.translate(x-side*2,y);bank.rotate(tilt);bank.scale(side,1);
+     bank.globalAlpha=.83;
+     bank.drawImage(A.terrain,512,0,512,512,-w*1.21,-w*1.45,w*2.65,w*2.55);
+     bank.restore();
+    }
+    if(i%3!==1){
+     // Keep stones in the exposed bed when the current recedes.
+     bank.save();bank.translate(x,y);bank.rotate(tilt);bank.scale(side,1);
+     dab(bank,0,1,w*.73,w*.26,'#334c425c');
+     const art=A['creek-riffle-stone'];
+     if(art&&i%2)bank.drawImage(art,-w*.71,-w*.51,w*1.42,w*1.42*art.height/art.width);
+     else bank.drawImage(A.terrain,0,0,512,512,-w*1.34,-w*1.43,w*2.68,w*2.68);
+     bank.restore();
+     dab(g,x-side*2,y+w*.19,w*.41,.34,'#ffffdb7a',tilt);
+    }
+    // Fine arching sedges, drawn towards the sky regardless of the flow.
+    if(i%3!==2){
+     sedge(x-side*4,y,.86+rand()*.44);
+     sedge(x+side*6,y+1,.55);
+    }
+   }
+   // Keep the boulders near a single bank, with a low fringe of moss
+   // at the inside of the first pool.
+   if(length>255){
+    const p=samples[Math.round((curve.u+.11)*count)],side=curve.a>=0?1:-1;
+    const x=p.x-side*(p.r+4)*Math.sin(p.angle),y=p.y+side*(p.r+4)*Math.cos(p.angle);
+    bank.drawImage(A.terrain,512,0,512,512,x-19,y-19,38,36);
+    sedge(x-3,y-2,.91);
+    for(let j=0;j<10;j++)pebble(bank,x+rand()*12-5,y+rand()*5,rand()*1.85+.45);
+   }
+   g.lineCap='round';
+   for(let i=0;i<arc/12;i++){
+    const p=samples[Math.floor(rand()*count*.978)];
+    const w=p.r*(.14+rand()*.40),x=p.x+(rand()-.5)*p.r*.85;
+    g.strokeStyle=i%5?'#fffde25e':'#f5fff4a8';g.lineWidth=.24+rand()*.52;
+    g.beginPath();g.moveTo(x-w,p.y+.5);g.quadraticCurveTo(x,p.y-.55,x+w,p.y+.1);g.stroke();
+   }
   }
+  // Blend into the receiving water without a dark plug across the mouth.
+  const depth=g.createLinearGradient(0,length*.84,0,length);
+  depth.addColorStop(0,'#95ccb300');depth.addColorStop(1,'#789e9755');
+  g.globalCompositeOperation='source-atop';g.fillStyle=depth;g.fillRect(left,0,width,H);
+  const alpha=g.createLinearGradient(0,length-16,0,length+7);
+  alpha.addColorStop(0,'#fff');alpha.addColorStop(1,'#fff0');
+  g.globalCompositeOperation='destination-in';g.fillStyle=alpha;g.fillRect(left,0,width,H);
   return this.brookTile={key,tile:g.canvas,bed:bank.canvas,left,width,H,length,res,samples,slope:mouth.slope,x:q.x,y:q.y,mx:mouth.x,my:mouth.y,preview};
  }
  brook(s,view,now){
@@ -2369,13 +2463,13 @@ class ForestScene {
     c.stroke();c.restore();
    }
    if(!still&&water>0&&!preview){
-    c.lineWidth=.64;c.lineCap='round';c.strokeStyle='#ffffedac';c.beginPath();
+    c.lineWidth=.58;c.lineCap='round';c.strokeStyle='#ffffed99';c.beginPath();
     for(let i=0;i<Math.min(40,H/12);i++){
      const t=now*(.8+.27*Math.cos(i*3))+i*2.71;
      const p=samples[Math.floor(((i*.618+t*7/H)%1)*(samples.length-1))];
      if(p.y>front-9||p.u>.99)continue;
-     const x=p.x+Math.sin(i*17)*p.r*.43,w=2.15*Math.sin(t)**2;
-     c.moveTo(x-w,p.y);c.lineTo(x+w,p.y-.23);
+     const x=p.x+Math.sin(i*17)*p.r*.43,w=Math.min(3.2,p.r*.44)*Math.sin(t)**2;
+     c.moveTo(x-w,p.y);c.quadraticCurveTo(x,p.y+.28*w,x+w,p.y-.23);
     }
     c.stroke();
    }
@@ -2410,8 +2504,8 @@ class ForestScene {
    c.save();
    if(b.opened!=null)c.globalAlpha*=water;
    const v=still?1:gentle(wet/.95),p=still?1:gentle((wet-.68)/.89);
-   ForestSurfaces.wash(c,-2,6,14*v,6*v,'78,75,49',.62,1);
-   ForestSurfaces.wash(c,-2,8,11*p,4.4*p,'77,146,144',.9,1);
+   ForestSurfaces.wash(c,-2,6,19*v,8*v,'78,75,49',.53,1);
+   ForestSurfaces.wash(c,-2,7,15*p,5.9*p,'83,151,147',.88,1);
    const t=still?1.4:wet%2.44,u=gentle(t/.57),fall=Math.max(0,(t-.65)/.41)**2;
    if(t<1.06){
     const y=-3+11*fall;
