@@ -131,3 +131,22 @@ test('rain, general wind and nearby spring water can keep playing beside a regio
  assert.deepEqual(layers.map(id=>player.loops.get(id)),first);
  assert.ok(player.loopLevel('wind')<.05,'the older wind stays well below the local foliage');
 });
+
+test('frozen brook silences its own loop but leaves an independent spring audible',t=>{
+ const s=F.firstGarden(0,{discovery:true}),W=F.World,view=camera(),{player}=stubPlayer(view);
+ const old=globalThis.ForestWorld;
+ t.after(()=>{globalThis.ForestWorld=old;});
+ globalThis.ForestWorld=W;
+ s.started=true;s.worldTick=8680;s.sunlight.balance=2000;W.openLake(s);F.unlockArea(s,"south");W.openCreek(s);
+ Object.assign(W.creekClue(s),{wet:7400,flow:8400,opened:8680,moisture:1});
+ const q=W.brookStone(s);
+ view.cx=q.x;view.cy=q.y;view.overview=false;
+ player.volume=player.loadNextLoop=player.refreshLoops=()=>{};
+ s.environment.calendar.start=0;s.environment.climate='C02';
+ s.worldTick=3*F.Environment.SEASON_LEN-1;
+ player.sync(s,true,false);assert.ok(player.springLevel>0);
+ s.worldTick+=125;assert.equal(W.brookIce(s),1);
+ player.sync(s,true,false);assert.equal(player.springLevel,0);
+ assert.ok(!player.desiredLoops.includes('spring'));
+ s.spring.inflow=1;player.sync(s,true,true);assert.equal(player.springLevel,1);
+});

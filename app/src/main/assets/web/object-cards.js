@@ -110,6 +110,7 @@ function decorModel(s,id,d){
  }else if(module){
   const group=D.records(s,d.region).filter(q=>!q.stored&&D.family(q.id)===module);
   m.metrics=[metric('count',D.moduleName(id)+' 조각',group.length+'개',area+'에 놓인 수량')];
+  if(module==='stone-wall')m.effects.push('돌담 뒤에서는 물을 마실 때도 바람을 덜 맞아요.');
   m.status=d.variant==='gate'?'돌담 사이로 친구들이 지나다닐 수 있어요.':
    D.isBarrier(id)?'친구들은 막힌 곳을 돌아서 가요.':'꾸미기에서 길 조각을 이어 놓을 수 있어요.';
  }else{
@@ -118,6 +119,11 @@ function decorModel(s,id,d){
    const visitors=s.individuals.filter(q=>q.active&&q.stroll?.decorSeat===id&&q.stroll.layout===s.layoutRevision);
    const resting=visitors.filter(q=>q.stroll.arrivedAt!=null);
    m.metrics=[metric('visitors','쉬는 친구',resting.length+' / '+seats+'명'),metric('moving','가는 중',visitors.length-resting.length+'명')];
+   if(type===D.ROOF){
+    const wall=D.thatchWindbreak(s,id);
+    m.metrics.push(metric('wind','바람 차단',Math.round(100*(wall?1:D.THATCH_COVER))+'%'));
+    m.effects.push('바람이 불어오는 쪽에 돌담을 세우면 두 자리 모두 바람을 완전히 막아 줘요.');
+   }
    m.status=resting.length?resting.map(q=>q.name).join(' · ')+' 휴식 중':'아직 쉬고 있는 친구가 없어요.';
   }else{
    const count=D.records(s,d.region).filter(q=>!q.stored&&D.typeOf(q.id)===type).length;

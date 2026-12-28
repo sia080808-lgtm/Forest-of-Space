@@ -187,3 +187,27 @@ test('1.3.222 물량은 세 배다: 예전 판의 용량(1배·6배)은 불러�
   P.validate(old);
  }
 });
+
+test('a wall protects the actual drinking bank only when it is upwind',()=>{
+ const s=meadow();
+ s.worldTick=4350;s.environment.calendar.start=0;s.environment.climateMode='fixed';
+ Object.assign(s.climate,{T:60,H:72,L:19});
+ weather(s,'sun');A.run(F,s,'wind',20);s.weather.transition=0;s.weather.wind_dir=Math.PI;
+ s.world.meadowPuddles=P.active(s).map((p,i)=>({...p,water:i===2?p.capacity:0}));
+ s.sunlight.balance=400;
+ F.placeModules(s,[{id:F.BambooDecor.WALL+'-1',x:1.16,y:3.983,turn:2,flip:false}]);
+ const p=s.individuals[0];
+ Object.assign(p,{x:1.02,y:4.06,B:17,nutrition:61,energy:80});
+ let sips=0;
+ for(let i=0;i<11;i++){
+  advance(s,1);
+  if(!p.motion.meadowSip)continue;
+  assert.ok(p.motion.water>0);
+  const wind=p.weatherExposure.wind;
+  assert.ok(wind>0&&wind<F.Weather.outdoorWind(s,p));
+  s.weather.wind_dir=0;
+  assert.equal(F.BambooDecor.meadowWindCover(s,p),0);assert.ok(F.Weather.wind(s,p)>wind);
+  s.weather.wind_dir=Math.PI;sips++;
+ }
+ assert.ok(sips>0);
+});

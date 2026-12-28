@@ -517,3 +517,94 @@ test('brook length: use draft outlet for clearance and reject invalid moves befo
  assert.throws(()=>F.layout(s,{[id]:{x:1.22,y:2.02},'cherry-1':{x:1.22,y:2.02}},{brookCurve:c}),/젖은 돌/);
  assert.deepEqual(W.brookStone(s),p);
 });
+
+test('autumn rain leaves ice only in a wet brook and winter dries it without new flow',()=>{
+ const s=creek(),b=W.creekClue(s);
+ s.environment.calendar.start=0;s.environment.climate='C02';
+ s.worldTick=3*E.SEASON_LEN-2;
+ const weather=kind=>Object.assign(s.weather,{kind,intensity:kind==='rain'?85:0,wind:5,remaining:235,transition:0});
+ weather('rain');b.moisture=.6;
+ assert.equal(W.brookIce(s),0);
+ F.advance(s,44);
+ assert.ok(b.moisture>.6);
+ assert.ok(W.brookIce(s)>0&&W.brookIce(s)<1);
+ assert.equal(W.brookIce(s),W.streamIce(s));
+ weather('sun');F.advance(s,53);
+ assert.equal(W.brookIce(s),1);assert.ok(b.moisture>0&&b.moisture<1);
+ F.advance(s,160);assert.equal(b.moisture,0);
+ weather('rain');F.advance(s,12);assert.equal(b.moisture,0);
+ s.worldTick=4*E.SEASON_LEN+200;
+ assert.equal(W.brookIce(s),0);
+ F.advance(s,20);assert.ok(b.moisture>.5);
+});
+
+test('a frozen wet stone and its channel hold still and reuse their wash, then animate again in spring',()=>{
+ const {createCanvas}=require('@napi-rs/canvas'),web=__dirname+'/../../app/src/main/assets/web/';
+ const Scene=require('node:vm').runInNewContext(require('node:fs').readFileSync(web+'scene.js','utf8')+'\nForestScene',{
+  Forest:F,ForestSurfaces:require(web+'surfaces'),document:{createElement:()=>createCanvas(1,1)}
+ });
+ const s=creek(),q=W.brookStone(s),canvas=createCanvas(600,700),ctx=canvas.getContext('2d');
+ const scene=Object.assign(Object.create(Scene.prototype),{ctx,w:390,h:624,assets:{terrain:createCanvas(1024,512)}});
+ s.environment.calendar.start=0;s.environment.climate='C02';s.worldTick=3*E.SEASON_LEN+150;
+ const draw=(t)=>{
+  ctx.resetTransform();ctx.clearRect(0,0,600,700);ctx.translate(260-q.x*390,45-q.y*624);
+  scene.brook(s,null,s.worldTick+t);return canvas.toBuffer('image/png');
+ };
+ const first=draw(.2),ice=scene.brookTile.frost;
+ assert.ok(ice);assert.ok(first.equals(draw(1.7)));assert.equal(scene.brookTile.frost,ice);
+ s.worldTick=4*E.SEASON_LEN+300;
+ assert.ok(!first.equals(draw(.2)));assert.ok(!draw(.2).equals(draw(1.7)));
+});
+
+test('a frozen creek gives a direct route and a first meadow visit without buying stones, until spring',()=>{
+ const s=creek(),p=s.individuals[0],S=F.Space;
+ s.environment.calendar.start=0;s.environment.climate='C02';
+ const winter=3*E.SEASON_LEN;
+ s.worldTick=winter+89;W.updateIce(s);
+ assert.equal(F.regionUnlock(s,'meadow').bridge,'new');
+ assert.equal(W.streamIceEntry(s),false);
+ const q=W.streamGeometry(s).main.reduce((a,b)=>Math.abs(a.x-1.6)<Math.abs(b.x-1.6)?a:b);
+ const from={x:q.x,y:q.y-.115},to={x:q.x,y:q.y+.115};
+ assert.ok(!S.walkable(s,q,p.id));
+ s.worldTick++;const balance=s.sunlight.balance;
+ assert.equal(F.regionUnlock(s,'meadow').iceTrail,true);
+ F.unlockArea(s,'meadow');
+ assert.equal(s.sunlight.balance,balance);
+ assert.equal(W.streamCrossings(s).length,0);
+ Object.assign(p,from);
+ assert.equal(S.route(s,p,to,p.id).length,1);
+ let onIce=false;
+ for(let n=0;n<25&&S.distance(p,to)>1e-6;n++){
+  S.travel(s,p,to);s.worldTick++;
+  if(W.inStream(s,p))onIce=true;
+ }
+ assert.ok(onIce&&S.distance(p,to)<1e-6);
+ assert.ok(S.segment(s,p,from,p.id));
+ s.worldTick=4*E.SEASON_LEN-1;Object.assign(p,{x:q.x,y:q.y});
+ const saved=F.valid(F.migrate(F.clone(s))),friend=saved.individuals[0];
+ assert.ok(W.inStream(saved,friend));
+ F.step(saved);
+ assert.equal(W.streamIceEntry(saved),false);
+ assert.ok(!W.inStream(saved,friend)&&friend.motion.distance>0&&friend.motion.distance<=.20);
+ assert.ok(!S.segment(saved,from,to,friend.id));
+ assert.equal(W.streamCrossings(saved).length,0);
+ F.valid(saved);
+});
+
+test('creek ice shortcuts follow the creek even when the lake stays open, and respect a flood closure',()=>{
+ const s=meadow(),p=s.individuals[0],S=F.Space;
+ s.environment.calendar.start=0;s.environment.climate='C04';
+ const from={x:1,y:2.31},to={x:1,y:2.54};
+ s.worldTick=3*E.SEASON_LEN+89;W.updateIce(s);
+ assert.ok(!S.segment(s,from,to,p.id));
+ assert.notEqual(S.route(s,from,to,p.id)?.length,1);
+ s.worldTick++;
+ assert.ok(!W.iceEntry(s)&&W.streamIceEntry(s));
+ assert.equal(S.route(s,from,to,p.id).length,1);
+ s.world.streamWater={rise:1,closed:true};
+ assert.ok(!W.streamIceEntry(s)&&!S.segment(s,from,to,p.id));
+ delete s.world.streamWater;
+ s.worldTick=4*E.SEASON_LEN;
+ assert.ok(!W.streamIceEntry(s)&&!S.segment(s,from,to,p.id));
+ assert.ok(S.route(s,from,to,p.id)?.length>1);
+});

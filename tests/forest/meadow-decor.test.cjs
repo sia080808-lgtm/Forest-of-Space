@@ -349,3 +349,26 @@ test('both thatch occupants settle on the painted plank, mirrored or not, withou
   assert.ok(paint[1].x-paint[0].x>.08);
  }
 });
+
+test('both thatch seats block 90% wind or 100% behind a solid wall, with unchanged rain cover',()=>{
+ const id=D.ROOF+'-1',s=control(meadow(),{id,x:1.27,y:3.69,flip:false});
+ const cards=require('../../app/src/main/assets/web/object-cards');
+ Object.assign(s.weather,{wind:68,wind_dir:0,transition:0});
+ const check=cover=>{
+  const seats=D.meadowSeats(s).filter(q=>q.id===id);
+  assert.equal(seats.length,2);
+  for(const q of seats){
+   const p={...s.individuals[0],x:q.x,y:q.y,stroll:{decorSeat:id,decorSlot:q.slot,layout:s.layoutRevision,arrivedAt:0}};
+   assert.equal(F.Weather.rainCover(s,p),.86);
+   assert.ok(Math.abs(F.Weather.wind(s,p)/F.Weather.outdoorWind(s,p)-(1-cover))<1e-8);
+  }
+  assert.equal(cards.model(s,id).metrics.find(m=>m.id==='wind').value,cover*100+'%');
+  assert.equal(F.Synergy.list(s).some(r=>r.id===id&&r.kind==='wind-lee'),cover===1);
+ };
+ check(.9);
+ const wall=fixture(D.WALL+'-1',.96,3.668,2);
+ F.placeModules(s,[wall]);check(1);
+ s.weather.wind_dir=Math.PI;check(.9);
+ s.weather.wind_dir=0;F.storeObject(s,wall.id);check(.9);
+ F.placeModules(s,[{...wall,id:D.WALL+'-gap-1'}]);check(.9);
+});

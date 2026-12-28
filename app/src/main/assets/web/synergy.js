@@ -33,10 +33,10 @@
    const source=dripSource(s,p);
    if(source)rows.push({kind:'leaf-drip',id:p.id,with:source.id,point:{x:p.x,y:p.y},active:raining(s),amount:STEP});
   }
-  if(W.areaOpen(s,'meadow'))for(const q of D.meadowSeats(s)){
-   if(q.type!==D.ROOF||q.slot!==0)continue;
-   const cover=D.meadowWindCover(s,{x:q.x,y:q.y});
-   if(cover>0)rows.push({kind:'wind-lee',id:q.id,point:{x:q.x,y:q.y},active:s.weather.wind>=30,amount:cover,existing:true});
+  if(W.areaOpen(s,'meadow'))for(const q of D.records(s,'meadow')){
+   if(q.stored||D.typeOf(q.id)!==D.ROOF)continue;
+   const wall=D.thatchWindbreak(s,q.id);
+   if(wall)rows.push({kind:'wind-lee',id:q.id,with:wall.id,point:{x:q.x,y:q.y},active:s.weather.wind>0,amount:1,existing:true});
   }
   return rows;
  }

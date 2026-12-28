@@ -2424,6 +2424,50 @@ class ForestScene {
   g.globalCompositeOperation='destination-in';g.fillStyle=alpha;g.fillRect(left,0,width,H);
   return this.brookTile={key,tile:g.canvas,bed:bank.canvas,left,width,H,length,res,samples,slope:mouth.slope,x:q.x,y:q.y,mx:mouth.x,my:mouth.y,preview};
  }
+ // Keep the existing wash's grain and transparent join. Bake the pale
+ // margins and tiny fractures just once for this route, only in winter.
+ brookFrost(wash){
+  if(wash.frost)return wash.frost;
+  const {tile,res,left,width,H,samples,preview}=wash;
+  const sheet=document.createElement('canvas');
+  sheet.width=tile.width;sheet.height=tile.height;
+  const g=sheet.getContext('2d');
+  g.drawImage(tile,0,0);
+  g.setTransform(res,0,0,res,-left*res,0);
+  g.globalCompositeOperation='source-atop';
+  g.fillStyle='#a8c4d7ae';g.fillRect(left,0,width,H);
+  if(!preview){
+   for(const p of samples){
+    const r=p.r*(.85+.09*Math.cos(p.arc*.09)+.08*Math.sin(p.arc*.25));
+    const dx=Math.sin(p.angle)*r,dy=-Math.cos(p.angle)*r;
+    g.fillStyle='#f5ffff14';g.globalAlpha=.62+.38*Math.sin(p.arc*.13);
+    g.beginPath();g.ellipse(p.x+dx,p.y+dy,2.4,r*.34,p.angle,0,7);g.fill();
+    g.fillStyle='#eff9ff10';g.globalAlpha=.63+.37*Math.cos(p.arc*.06);
+    g.beginPath();g.ellipse(p.x-dx,p.y-dy,2.8,r*.31,p.angle,0,7);g.fill();
+   }
+   g.globalAlpha=1;
+   // Cold mineral flecks sit in uneven patches below the ice.
+   let seed=712;
+   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+   for(let i=0;i<samples.length*2;i++){
+    const p=samples[Math.floor(rnd()*samples.length)],d=(rnd()*2-1)*p.r;
+    const x=p.x+d*Math.sin(p.angle),y=p.y-d*Math.cos(p.angle);
+    g.fillStyle=rnd()<.5?'#fbffff25':'#506f800f';
+    g.beginPath();g.ellipse(x,y,.3+rnd()**3*3,.2+rnd()**3*1.6,rnd()-.5,0,7);g.fill();
+   }
+   g.lineWidth=.43;g.strokeStyle='#f9ffff9c';g.beginPath();
+   let next=31;
+   for(const p of samples){
+    if(p.arc<next||p.u>.91)continue;
+    const side=Math.sin(next)>.15?1:-1,dx=Math.sin(p.angle)*p.r*side,dy=-Math.cos(p.angle)*p.r*side;
+    g.moveTo(p.x+dx,p.y+dy);g.lineTo(p.x+dx*.3,p.y+dy*.3+2);
+    g.lineTo(p.x+dx*.38,p.y+dy*.38+3);g.lineTo(p.x-dx*.35,p.y-dy*.35+5);
+    next+=55+24*Math.cos(p.arc*.07);
+   }
+   g.stroke();
+  }
+  return wash.frost=sheet;
+ }
  brook(s,view,now){
   const W=Forest.World,b=W.creekClue(s);
   if(!b||this.streamPreview?.mode==='path'||b.opened==null&&s.world.creekDiscovered||!W.areaOpen(s,'south'))return;
@@ -2432,24 +2476,37 @@ class ForestScene {
   const draft=restore||this.brookOrigin||(this.editing&&this.preview?.[W.BROOK_ID]),q=draft||W.brookStone(s);
   const mouth=W.brookMouth(s,q,this.brookDraft);
   if(!overlapsView(view,q.x-1.06,q.y-(b.shower!=null?.17:.065),q.x+1.06,b.opened==null?q.y+.24:Math.max(q.y+.06,mouth.y+.03)))return;
-  const c=this.ctx,still=s.settings.reducedMotion,wet=b.wet==null?-1:now-b.wet;
+  const ice=W.brookIce(s,b),liquid=1-ice;
+  const c=this.ctx,still=s.settings.reducedMotion||ice===1,wet=b.wet==null?-1:now-b.wet;
   const flow=b.flow==null?-1:now-b.flow,scale=this.w/390;
   const selected=!!restore||this.editing&&this.selectedPatch===W.BROOK_ID;
   const water=selected?1:gentle((W.brookWater(b)-.15)/.7);
   c.save();c.translate(q.x*this.w,q.y*this.h);c.scale(scale,scale);
   if(flow>=0&&mouth.y>q.y+.035&&W.validStone(q)){
    const preview=this.drag===W.BROOK_ID||!!restore&&this.drag==='placement'||!!this.brookDragging;
-   const {tile,bed,left,width,H,res,samples}=this.brookWash(q,mouth,preview);
+   const wash=this.brookWash(q,mouth,preview);
+   const {tile,bed,left,width,H,res,samples}=wash;
+   const frost=ice&&water?this.brookFrost(wash):null;
    const elapsed=this.regionWelcome?.id==='creek'?this.phase-this.regionWelcome.start+5.15:now-b.opened;
    let front=b.opened==null?134*(still?1:gentle(flow/3.45)):
     Math.min(134,H+22)+Math.max(0,H+22-134)*(still?1:gentle(elapsed/4.55));
    if(selected)front=H+22;
    if(b.opened!=null){
-    c.save();c.globalAlpha*=selected?1:(.4+.6*water)*gentle(elapsed/4.55);c.drawImage(bed,left,0,width,H);c.restore();
+    c.save();c.globalAlpha*=selected?1:(.4+.6*water)*(1-.58*ice)*gentle(elapsed/4.55);c.drawImage(bed,left,0,width,H);c.restore();
    }
    c.save();c.globalAlpha*=water;
    if(!still&&!selected&&b.runAt!=null)front=Math.min(front,(H+22)*gentle((now-b.runAt)/5));
-   const draw=(y,h)=>{if(h>0)c.drawImage(tile,0,y*res,width*res,h*res,left,y,width,h);};
+   const draw=(y,h)=>{
+    if(h<=0)return;
+    if(liquid){
+     const a=c.globalAlpha;c.globalAlpha=a*(1-ice*ice);
+     c.drawImage(tile,0,y*res,width*res,h*res,left,y,width,h);c.globalAlpha=a;
+    }
+    if(frost){
+     const a=c.globalAlpha;c.globalAlpha=a*ice;
+     c.drawImage(frost,0,y*res,width*res,h*res,left,y,width,h);c.globalAlpha=a;
+    }
+   };
    if(water>0&&front>=H+20)draw(0,H);
    else if(water>0){
     c.save();
@@ -2461,7 +2518,8 @@ class ForestScene {
     c.restore();
    }
    // As the banks dry, the last runnel contracts to the deeper join.
-   if(water>0&&water<.85&&front>12&&!preview){
+   c.globalAlpha*=liquid;
+   if(liquid&&water>0&&water<.85&&front>12&&!preview){
     c.save();c.globalAlpha*=1-water/.85;
     c.lineWidth=1+4*water;c.lineCap='round';c.lineJoin='round';c.strokeStyle='#568988';
     c.beginPath();
@@ -2511,8 +2569,13 @@ class ForestScene {
    if(b.opened!=null)c.globalAlpha*=water;
    const v=still?1:gentle(wet/.95),p=still?1:gentle((wet-.68)/.89);
    ForestSurfaces.wash(c,-2,6,19*v,8*v,'78,75,49',.53,1);
-   ForestSurfaces.wash(c,-2,7,15*p,5.9*p,'83,151,147',.88,1);
-   const t=still?1.4:wet%2.44,u=gentle(t/.57),fall=Math.max(0,(t-.65)/.41)**2;
+   if(liquid)ForestSurfaces.wash(c,-2,7,15*p,5.9*p,'83,151,147',.88*liquid,1);
+   if(ice){
+    ForestSurfaces.wash(c,-2,7,15*p,5.9*p,'175,204,218',.97*ice,1);
+    ForestSurfaces.wash(c,-4,5,11*p,2*p,'235,247,249',.75*ice,1);
+    c.globalAlpha*=liquid;
+   }
+   const t=ice===1?2.44:still?1.4:wet%2.44,u=gentle(t/.57),fall=Math.max(0,(t-.65)/.41)**2;
    if(t<1.06){
     const y=-3+11*fall;
     c.fillStyle='#aadbd1';c.strokeStyle='#597d77';c.lineWidth=.48;
