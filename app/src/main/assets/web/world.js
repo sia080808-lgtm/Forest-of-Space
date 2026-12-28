@@ -450,7 +450,7 @@ function regionAt(s,point){
  if(southScrollOpen(s)&&inside(s,point,MEADOW_BAND))return 'meadow';
  return Object.keys(REGIONS).reverse().find(id=>s?.world?.regions?.includes(id)&&inside(s,point,REGIONS[id]));
 }
-// Decorative ferns have their own records and never alter walking or plant resources.
+// Fern roots are passable. Their spent fronds feed the local compost supply.
 const BAMBOO_FERN_IDS=Object.freeze(Array.from({length:64},(_,i)=>'bamboo-fern-'+(i+1)));
 const FERN_YOUNG=1200,FERN_MATURE=3600;
 const FERN_DAY=1200,FERN_SPACING=.064,FERN_TRAIL_CLEARANCE=.25;
@@ -472,7 +472,7 @@ function fernLife(key,age,winter=false){
  const end=dryAt(key),span=drySpan(key);
  if(age>=end+span)age=(age+FERN_DAY)%(end+span+FERN_DAY)-FERN_DAY;
  const stage=winter?5:age<0?4:age<FERN_YOUNG?0:age<FERN_MATURE?1:age<end?2:3;
- return {age,stage,growth:winter?0:Math.max(0,Math.min(1,age/FERN_MATURE)),
+ return {age,stage,untilRest:end+span-age,growth:winter?0:Math.max(0,Math.min(1,age/FERN_MATURE)),
   dry:winter?1:stage===3?(age-end)/span:0};
 }
 const fernAge=p=>p.growthAge??FERN_MATURE;
@@ -501,14 +501,17 @@ function takeFernLeaves(s,p,amount){
  return bite;
 }
 const bambooFerns=s=>s.world?.bambooFerns??[];
-function bambooFernGrowth(s,getFootprints,weather=fernWeather(s)){
+function bambooFernGrowth(s,getFootprints,weather=fernWeather(s),onWilt){
  if(!areaOpen(s,'lower'))return;
  const records=bambooFerns(s);
  const winter=seasonAt(s).i===3;
  let footprints;
  for(const fern of records){
   if(fern.stored||fern.dormant||fern.regrowAt!==undefined)continue;
-  if(winter){fern.winterRest=true;continue;}
+  if(winter){
+   if(fernStage(fern)===3)onWilt?.(s,fern);
+   fern.winterRest=true;continue;
+  }
   if(fern.winterRest){
    fernResprout(fern);
    fern.rest=1+fernSlot(fern.id)*137%480;
@@ -522,6 +525,7 @@ function bambooFernGrowth(s,getFootprints,weather=fernWeather(s)){
   const age=current+1+Number(current<FERN_MATURE?weather.wet:weather.hot);
   if(age<fernDryAge(fern)+fernDrySpan(fern))fern.growthAge=age;
   else {
+   onWilt?.(s,fern);
    // Only wild, untouched crowns disperse spores to a neighbouring site.
    if(!fern.planted){
     footprints??=getFootprints?.()??[];

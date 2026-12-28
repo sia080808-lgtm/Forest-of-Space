@@ -2085,6 +2085,20 @@ class ForestScene {
   });
  }
  // Compost soaked into the ground: a soft, uneven brown stain (no dots), stronger with more compost.
+ // Crowns can shed together in autumn. Reuse the same ink wash, bounded
+ // to twelve small tiles, instead of building four gradients per root per frame.
+ fernHumusStain(x,y,rx,ry,amount,seed){
+  const tiles=this.fernHumusTiles??=[],k=seed%12,c=this.ctx;
+  let tile=tiles[k];
+  if(!tile){
+   tile=tiles[k]=document.createElement('canvas');tile.width=96;tile.height=40;
+   this.compostStain.call({ctx:tile.getContext('2d')},48,20,44,16.5,1,k);
+  }
+  const alpha=c.globalAlpha;
+  c.globalAlpha=alpha*amount;
+  c.drawImage(tile,x-rx*48/44,y-ry*20/16.5,rx*96/44,ry*40/16.5);
+  c.globalAlpha=alpha;
+ }
  compostStain(x,y,rx,ry,amount,seed){const c=this.ctx,a=Math.max(0,Math.min(1,amount));if(a<=0)return;c.save();
   for(let k=0;k<4;k++){const ox=Math.cos(seed+k*1.9)*rx*.28,oy=Math.sin(seed*1.3+k*2.4)*ry*.3,r=rx*(.55+.18*((k+seed)%3)/2),g=c.createRadialGradient(x+ox,y+oy,0,x+ox,y+oy,r);g.addColorStop(0,`rgba(146,112,70,${.24*a})`);g.addColorStop(.6,`rgba(158,132,94,${.1*a})`);g.addColorStop(1,'rgba(160,134,96,0)');c.fillStyle=g;c.beginPath();c.ellipse(x+ox,y+oy,r,r*ry/rx,0,0,Math.PI*2);c.fill();}
   c.restore();}
@@ -2656,7 +2670,10 @@ class ForestScene {
     ctx.beginPath();ctx.ellipse(x,y,R*1.6,R*.65,0,0,2*Math.PI);ctx.fill();
    });
    if(p.kind==='silvergrass'){if(!away)this.paintSilverHeap(p,x,y);continue;}
-   if(p.U>.01&&!away)this.compostStain(x,y+R*.1,R*1.6,R*.6,.45+.55*Math.min(1,p.U/8),seed);
+   if(p.U>.01&&!away){
+    const stain=p.fernHumus?this.fernHumusStain:this.compostStain;
+    stain.call(this,x,y+R*.1,R*1.6,R*.6,.45+.55*Math.min(1,p.U/8),seed);
+   }
    const animal=hedgehog?.habitatId===p.id&&hedgehog.leafAge!=null?hedgehog:null;
    const leaves=animal?Array.from({length:n},(_,k)=>pileLeaf(k,n,seed,R,!p.kind)):null;
    let touched=-1;

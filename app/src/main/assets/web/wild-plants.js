@@ -73,7 +73,7 @@ function list(s,filter){
   if(filter&&kind!==filter)return;
   const key=kind+'-'+id;
   const reason=kind==='tree'||kind==='shoot'||kind==='moss'?'옮겨 심을 수 있어요.':cal.id==='winter'?'겨울에는 포기를 나눌 수 없어요.':
-   extra?.stage===3?'시든 잎을 거두면 뿌리에서 새순이 돋아요.':extra?.stage===4?'뿌리에서 새순이 돋을 준비를 해요.':
+   extra?.stage===3?'시든 잎은 두면 양분이 되고, 거두면 낙엽 한 장이 돼요.':extra?.stage===4?'뿌리에서 새순이 돋을 준비를 해요.':
    !mature?'다 자라면 나눌 수 있어요.':d?.recover?.[key]>s.worldTick?'포기를 나눈 뒤 회복하고 있어요.':'';
   out.push({key,id,kind,x:q.x,y:q.y,name:names[kind],reason,tip:tips[kind],...extra});
  }

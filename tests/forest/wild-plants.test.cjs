@@ -212,3 +212,79 @@ test('legacy bamboo transplants stay rooted after reload while native crowns sti
  a.ok(F.Space.distance(q,native)>.1);
  F.valid(saved);
 });
+
+test('spent fronds feed the original ground once, including after reloading just before or after renewal',()=>{
+ const B=W.BambooFerns,S=F.SouthFerns,L=F.Litter,Cards=require(web+'/object-cards');
+ for(const [kind,id,key] of [['wood','mf-0',300],['south','sf-60',60],['south','sf-bank-94',94],['fern','bamboo-fern-45',45]]){
+  const s=garden(),find=v=>P.list(v,kind).find(p=>p.id===id),p=find(s);
+  const ref={id:'bamboo-fern-'+key},age=B.dryAge(ref)+B.drySpan(ref)-1;
+  if(kind==='wood')s.world.wildPlants.mossFerns={[id]:{...S.record(s,p,age),from:p.from}};
+  if(kind==='south')s.world.southFerns={[id]:S.record(s,p,age)};
+  if(kind==='fern')B.all(s).find(b=>b.id===id).growthAge=age;
+  s.layoutRevision++;
+  const t=F.migrate(s),u=L.compost(t),input=t.objects.ledger.leafInput;
+  a.equal(find(t).stage,3);a.match(Cards.render(t,id),/양분/);
+  F.step(t);F.valid(t);
+  a.equal(find(t).stage,4);a.equal(L.compost(t),u+1);
+  a.equal(t.objects.ledger.leafInput,input+1);
+  const pile=L.piles(t).find(z=>z.fernHumus);
+  a.ok(F.Space.distance(pile,p)<.22);a.equal(pile.U,1);a.equal(pile.O,0);
+  a.match(Cards.render(t,pile.id),/시든 고사리/);
+  const saved=F.migrate(t);F.step(saved);a.equal(L.compost(saved),u+1);F.valid(saved);
+  const harvested=change(s,n=>P.trim(n,find(n)));
+  F.step(harvested);a.equal(L.compost(harvested),u);F.valid(harvested);
+ }
+});
+
+test('wilt accounting respects available compost space and keeps the fifth loose leaf usable',()=>{
+ const s=garden(),L=F.Litter,root=F.SouthFerns.active(s).find(p=>p.id==='sf-60');
+ const rng=s.rng.litter,amount=F.Objects.storedLeaf(s);
+ L.compostFrond(s,root);L.compostFrond(s,root);
+ a.equal(s.rng.litter,rng);a.equal(L.piles(s).length,1);a.equal(F.Objects.storedLeaf(s),amount+2);
+ const p=L.piles(s)[0];
+ for(let i=0;i<4;i++)a.equal(L.land(s,p.sector,p),'loose');
+ a.equal(p.O,0);a.equal(L.land(s,p.sector,p),'formed');a.equal(p.O,5);a.equal(p.U,2);
+ a.ok(F.leafSource(s,p.id));L.validate(s);
+ p.U+=F.Objects.litterCap(s)-L.compost(s)-.25;
+ const soil=s.objects.ledger.soil;
+ L.compostFrond(s,root);L.compostFrond(s,root);
+ a.equal(L.compost(s),F.Objects.litterCap(s));a.equal(s.objects.ledger.soil-soil,1.75);L.validate(s);
+});
+
+test('dry leaves at the winter boundary contribute once, green and recovering crowns do not',()=>{
+ const s=garden(),S=F.SouthFerns,B=W.BambooFerns,seen=[];
+ s.worldTick=10799;
+ const [dry,green,rest]=S.active(s);
+ s.world.southFerns={
+  [dry.id]:S.record(s,dry,B.dryAge({id:'bamboo-fern-'+dry.key})+12),
+  [green.id]:S.record(s,green,4000),[rest.id]:S.record(s,rest,-500)};
+ const fern=B.all(s)[0];fern.growthAge=B.dryAge(fern)+3;
+ const onWilt=(v,q)=>seen.push(q.id),weather={wet:false,hot:false};
+ for(let i=0;i<3;i++){
+  s.worldTick++;S.step(s,weather,onWilt);B.grow(s,null,weather,onWilt);
+ }
+ for(const q of [dry,fern])a.equal(seen.filter(id=>id===q.id).length,1);
+ for(const q of [green,rest])a.ok(!seen.includes(q.id));
+ F.valid(s);
+});
+
+test('a continuous run and reloaded clocks agree on the tick of natural decay, and trimmed roots stay quiet',()=>{
+ const S=F.SouthFerns,B=W.BambooFerns,s=garden(),fern=S.active(s).find(p=>p.id==='sf-60');
+ const id={id:'bamboo-fern-60'};
+ s.world.southFerns={[fern.id]:S.record(s,fern,B.dryAge(id)+B.drySpan(id)-52)};
+ s.layoutRevision++;
+ const hits=[];
+ for(let i=0;i<3;i++){
+  let t=F.clone(s);
+  const times=[];
+  for(let tick=1;tick<=70;tick++){
+   if(i===1&&tick%7===0)t=F.migrate(t);
+   if(i===2&&tick===12)P.trim(t,P.list(t,'south').find(p=>p.id===fern.id));
+   t.worldTick++;
+   S.step(t,{wet:false,hot:tick%3===0},(v,p)=>{if(p.id===fern.id)times.push(tick);});
+  }
+  hits.push(times);
+ }
+ a.equal(hits[0].length,1);a.ok(hits[0][0]<52);
+ a.deepEqual(hits[1],hits[0]);a.deepEqual(hits[2],[]);
+});

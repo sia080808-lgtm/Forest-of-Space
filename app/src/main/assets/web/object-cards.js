@@ -133,7 +133,7 @@ function decorModel(s,id,d){
  return m;
 }
 const fernNotes=['돌돌 말린 새순이 올라왔어요.','어린 잎이 조금씩 펴지고 있어요.','잎이 활짝 펼쳐졌어요.',
- '시든 잎을 거두면 낙엽 한 장이 남아요.','뿌리가 쉬고 있어요. 곧 새순이 돋아요.','겨울에는 뿌리로 쉬다가 봄에 다시 돋아요.'];
+ '시든 잎은 그대로 두면 뿌리 곁에서 양분이 돼요. 거두면 낙엽 한 장을 얻어요.','뿌리가 쉬고 있어요. 곧 새순이 돋아요.','겨울에는 뿌리로 쉬다가 봄에 다시 돋아요.'];
 function plantModel(s,id){
  const W=F.World,B=F.BambooGrove,G=F.Silvergrass,Fern=W.BambooFerns;
  const m={id,rows:[],actions:[],effects:[],metrics:[]};
@@ -313,7 +313,7 @@ function model(s,id){
  }else if(type==='litter'||O.isPile(id)){
   // v2.24 step 1: the floor-leaf budget (loose leaves + piles) gates the natural fall; compost has its own cap.
   const L=F.Litter,pile=O.isPile(id),floor=L.floor(s),lcap=L.LCAP,ucap=O.litterCap(s),compost=L.compost(s),carry=s.individuals.reduce((n,p)=>n+(p.carriedLeaf?.pile===id?p.carriedLeaf.amount:0),0),rates=O.litterRates(s,id),remaining=Math.max(0,s.objects.dayQuota-s.objects.arrivedToday),until=id==='litter'?s.objects.playBoostUntil:z.playBoostUntil;
-  if(pile){m.name=z.O<1&&z.U>0?'낮은 부식층':'낙엽더미';m.description='한 구역에 낙엽이 다섯 장 모여 생긴 더미예요. 천천히 거름이 돼요.';}
+  if(pile){m.name=z.O<1&&z.U>0?'낮은 부식층':'낙엽더미';m.description=z.fernHumus&&z.O<1?'시든 고사리 잎이 흙으로 돌아갔어요. 친구들이 여기서 양분을 흡수해요.':'한 구역에 낙엽이 다섯 장 모여 생긴 더미예요. 천천히 거름이 돼요.';}
   // 겨울 억새: 문구는 docs/silvergrass-winter/silvergrass.md 의 화면 문구.
   if(pile&&z.kind==='silvergrass'){const stage=L.silverStage(z).stage;m.name=stage===2?'억새 거름':'억새 잎더미';m.description=stage===2?'더피가 잠든 날에도 친구들이 여기서 양분을 얻을 수 있어요.':'마른 잎 아래로 흙빛이 조금씩 번져요.';}
   else if(!pile)m.description='오래 모인 거름 자리예요. 남은 낙엽으로 놀고, 거름에서 영양을 얻어요.';

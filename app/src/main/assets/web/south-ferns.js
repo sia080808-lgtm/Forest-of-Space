@@ -152,7 +152,7 @@ function bankLayout(s,guide){
 const site=id=>bankSites.get(id)??sites.find(p=>p.id===id);
 // One clock per forest, not a save record or a traversal per wild tuft.
 // An edited root snapshots the weather counters at the time it was moved.
-function step(s,weather){
+function step(s,weather,onWilt){
  const c=Env.calendar(s),w=s.world;
  const spring=s.worldTick-c.index*Env.SEASON_LEN-c.into;
  if(!w.fernClimate||w.fernClimate.spring!==spring||w.fernClimate.open>s.worldTick||w.fernClimate.wet+w.fernClimate.hot>s.worldTick)w.fernClimate={spring,wet:0,hot:0};
@@ -162,6 +162,7 @@ function step(s,weather){
   if(weather.wet)a.wet++;
   if(weather.hot)a.hot++;
  }
+ if(onWilt&&(c.id!=='winter'||c.into===0))settleFronds(s,c,a,weather,onWilt);
 }
 function season(s){
  const c=Env.calendar(s),spring=s.worldTick-c.index*Env.SEASON_LEN-c.into;
@@ -172,23 +173,23 @@ function record(s,p,age=0){
  const {wet,hot}=season(s);
  return {x:p.x,y:p.y,start:s.worldTick,age,wet,hot};
 }
-function life(s,p,row,clock=season(s),bank=false){
+function life(s,p,row,clock=season(s),bank=false,now=s.worldTick){
  const day=Env.DAY_SECONDS,base=p.key;
  const key=p.id?.startsWith('sf-div-')?210+Number(p.id.slice(7)):base;
  // A pre-patch transplanted root reached its full size in one day.
  const prior=row&&(row.start>=clock.spring||clock.first);
  let age,wet=clock.wet,hot=clock.hot;
  if(prior){
-  const elapsed=s.worldTick-row.start;
+  const elapsed=now-row.start;
   age=elapsed+(row.age??0);
   if(row.age==null)age+=Math.min(day,elapsed)*2;
   wet=Math.max(0,wet-(row.wet??0));hot=Math.max(0,hot-(row.hot??0));
  }else if(clock.first){
-  age=3*day+key*853%(5*day)+s.worldTick-(p.id?.startsWith('mf-')?clock.spring:clock.open??s.worldTick);
+  age=3*day+key*853%(5*day)+now-(p.id?.startsWith('mf-')?clock.spring:clock.open??s.worldTick);
   wet=0;
  }else{
   // New leaves return progressively after winter.
-  age=s.worldTick-clock.spring-key*137%480;
+  age=now-clock.spring-key*137%480;
  }
  const initial=prior?row.age??0:clock.first?3*day:0;
  const boost=Math.min(wet,Math.max(0,Math.floor((3*day-initial)/3)));
@@ -198,6 +199,41 @@ function life(s,p,row,clock=season(s),bank=false){
  if(bank)age-=Math.floor(mature/6);
  else age+=Math.min(hot,Math.floor(mature/3));
  return World.BambooFerns.life(key,age,clock.winter);
+}
+// Only the crossing from a dry crown to rest produces compost. The previous
+// tick is reconstructed from the same clock on reload, without a harvest log.
+// Schedule a recheck at the earliest possible crossing (at most 2 age ticks
+// per second once mature). All plants are checked at the start of winter.
+const checks=new WeakMap();
+function settleFronds(s,c,a,weather,onWilt){
+ const now=s.worldTick,w=s.world,winter=c.id==='winter';
+ const southOpen=World.areaOpen(s,'south'),creekOpen=World.areaOpen(s,'creek');
+ let plan=checks.get(s);
+ if(plan?.clock===a&&plan.tick===now)return;
+ const reset=!plan||plan.clock!==a||plan.tick!==now-1||plan.revision!==s.layoutRevision||
+  plan.southOpen!==southOpen||plan.creekOpen!==creekOpen||winter;
+ if(reset){
+  plan={clock:a,revision:s.layoutRevision,southOpen,creekOpen,due:new Map()};
+  checks.set(s,plan);
+ }
+ plan.tick=now;
+ const batch=reset?[...mossPlants(s),...selectable(s)]:plan.due.get(now);
+ if(!batch)return;
+ plan.due.delete(now);
+ const clock={...a,first:c.year===1,winter};
+ const prev={...clock,winter:false,wet:a.wet-Number(!winter&&weather.wet),hot:a.hot-Number(!winter&&weather.hot)};
+ for(const p of batch){
+  const wood=p.id.startsWith('mf-');
+  const row=wood?w.wildPlants?.mossFerns?.[p.id]:w.southFerns?.[p.id];
+  const bank=!wood&&(!row&&bankSites.has(p.id)||nearBank(s,p));
+  const q=reset?p:life(s,p,row,clock,bank);
+  if((winter||q.stage===4)&&row?.start!==now&&life(s,p,row,prev,bank,now-1).stage===3)onWilt(s,p);
+  const next=now+Math.ceil(q.untilRest/2);
+  if(!winter&&next<a.spring+3*Env.SEASON_LEN){
+   if(!plan.due.has(next))plan.due.set(next,[]);
+   plan.due.get(next).push(p);
+  }
+ }
 }
 function nearBank(s,p){
  if(!World.areaOpen(s,'creek')||p.y<1.56)return false;

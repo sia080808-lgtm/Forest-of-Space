@@ -520,8 +520,8 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,de
   }
  }
  const fernWeather=World.BambooFerns.weather(s);
- SouthFerns.step(s,fernWeather);
- World.Reeds.grow(s);World.BambooFerns.grow(s,()=>bambooFootprints(s),fernWeather);LakeFish.step(s,event);Trees.grow(s,s.worldTick);const w=s.weather;
+ SouthFerns.step(s,fernWeather,Litter.compostFrond);
+ World.Reeds.grow(s);World.BambooFerns.grow(s,()=>bambooFootprints(s),fernWeather,Litter.compostFrond);LakeFish.step(s,event);Trees.grow(s,s.worldTick);const w=s.weather;
  // These sightings were visible in the live scene before this tick began.
  if(visible&&neighborSightings)for(const id of neighborSightings){
   if(Object.hasOwn(NEIGHBOR_SIGHTING_TEXT,id)&&(!id.startsWith('south-')||World.southOpen(s))&&

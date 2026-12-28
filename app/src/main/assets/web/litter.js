@@ -140,6 +140,43 @@ function newPile(s,i,O,at,kind){
  if(kind===SILVER.kind){p.put=O;p.look=st.nextPile%3;}
  st.piles.push(p);return p;
 }
+// One uncut frond supplies the same compost as one fully decayed leaf.
+// Pool nearby nutrients so a large patch of ferns does not spawn a pile per root.
+// Do not roll the litter RNG, consume the fall quota or add a craftable leaf.
+function compostFrond(s,root){
+ const o=s.objects,room=Math.max(0,ucap(s)-compost(s)),amount=Math.min(1,room);
+ let target=null;
+ if(amount>eps){
+  const sector=sectorOf(root,s);
+  let best=.31;
+  for(const p of [...piles(s),...beds(s)]){
+   if(p.kind===SILVER.kind||!World.areaContains(s,p))continue;
+   const d=Math.hypot(root.x-p.x,1.6*(root.y-p.y));
+   if(d<best){target=p;best=d;}
+  }
+  if(!target){
+   // One pile per sector. Search outwards from the root on the dry bank.
+   for(let k=0;k<25;k++){
+    const r=k===0?0:k<=8?.075:k<=16?.145:.21,t=k*2.39996323;
+    const q={x:root.x+r*Math.cos(t),y:root.y+r*Math.sin(t)/1.6};
+    const i=k?sectorOf(q,s):sector;
+    if(!open(s,i)||meadowSector(i)||!World.inside(s,q,World.accessTravel(s))||World.inWater(s,q)||
+       World.inStream(s,q)||World.streamFlooded(s,q)||blocked(s,q))continue;
+    const existing=piles(s).find(p=>p.sector===i);
+    if(existing){target=existing;break;}
+    target=newPile(s,i,0,q);target.fernHumus=true;
+    break;
+   }
+  }
+ }
+ if(target){
+  target.U+=amount;
+  delete target.dry;
+ }
+ o.decomposedTotal++;
+ o.ledger.leafInput++;
+ o.ledger.soil=(o.ledger.soil||0)+(target?1-amount:1);
+}
 // Cut fronds become one ordinary fallen leaf. Respect the same local and
 // global budgets as a natural fall, including bamboo leaves already in flight.
 function dropFrond(s,plant){
@@ -158,12 +195,19 @@ function dropFrond(s,plant){
 // Lay one raw leaf (L=1) in sector i at point q. Five loose leaves in a sector become a pile on the fifth landing.
 function land(s,i,q,kind){
  const st=state(s),p=piles(s).find(p=>p.sector===i);
- if(p){p.O+=1;if(p.put!==undefined)p.put+=1;return 'pile';}
+ // A fern's humus alone must not turn the first loose leaf into a heap.
+ if(p&&(!p.fernHumus||p.O>eps)){p.O+=1;if(p.put!==undefined)p.put+=1;return 'pile';}
  // 억새 잎은 낙엽 난수를 쓰지 않는다(다른 지역의 난수 순서를 바꾸지 않는다).
  const leaf={id:st.nextLeaf++,sector:i,x:q.x,y:q.y,rot:kind===SILVER.kind?Math.round(chance(s,st.nextLeaf)*628)/100:Math.round(rnd(s)*628)/100,moved:0};
  if(kind)leaf.kind=kind;
  st.leaves.push(leaf);
  const here=st.leaves.filter(l=>l.sector===i);
+ if(p&&here.length>=PILE){
+  st.leaves=st.leaves.filter(l=>l.sector!==i);
+  p.O+=here.length;p.born=s.worldTick;
+  if(pileKind(here)==='bamboo')p.kind='bamboo';
+  return 'formed';
+ }
  if(here.length>=PILE){const c={x:here.reduce((v,l)=>v+l.x,0)/here.length,y:here.reduce((v,l)=>v+l.y,0)/here.length};const at=(extended(i)&&World.inWater(s,c)||blocked(s,c,.0))?{x:here.at(-1).x,y:here.at(-1).y}:c;st.leaves=st.leaves.filter(l=>l.sector!==i);newPile(s,i,here.length,at,pileKind(here));return 'formed';}
  return 'loose';
 }
@@ -647,7 +691,7 @@ function decompose(s){
   soak(s,p);
   if(wetRain&&!dep('shelter').cover(s,p))p.rainEpoch=s.weather.rainEpoch;
   // Keep the fifth leaf intact long enough to choose the manual craft.
-  if(p.kind!==SILVER.kind&&p.O===PILE&&p.U===0&&s.worldTick-p.born<45)continue;
+  if(p.kind!==SILVER.kind&&p.O===PILE&&s.worldTick-p.born<45)continue;
   go(p);
  }
  for(const bed of beds(s))go(bed);
@@ -875,7 +919,7 @@ function validate(s){
   throw Error('억새 잎이 떨어지는 기록을 확인해 주세요.');
  const seen=new Set();
  for(const l of st.leaves){if(!Number.isInteger(l.sector)||!recordOpen(l.sector)||!World.inside(owned,l,bounds)||l.kind!==undefined&&l.kind!=='bamboo'&&l.kind!==SILVER.kind||!Number.isFinite(l.rot)||seen.has('l'+l.id)||l.drift&&(!Number.isSafeInteger(l.moved)||l.moved>s.worldTick||!Number.isFinite(l.drift.x)||!Number.isFinite(l.drift.y)||!World.inside(owned,l.drift,bounds)))throw Error('낙엽 구역 기록을 확인해 주세요.');seen.add('l'+l.id);}
- for(const p of st.piles){if(typeof p.id!=='string'||!p.id.startsWith('pile:')||seen.has(p.id)||!Number.isInteger(p.sector)||!recordOpen(p.sector)||!World.inside(owned,p,bounds)||p.kind!==undefined&&p.kind!=='bamboo'&&p.kind!==SILVER.kind||p.put!==undefined&&(p.kind!==SILVER.kind||!f(p.put)||![0,1,2].includes(p.look))||!f(p.O,SECTOR)||!f(p.U)||!f(p.S,100)||!f(p.W)||!f(p.playBoostUntil)||p.dry!==undefined&&(!Number.isSafeInteger(p.dry)||p.dry<0))throw Error('낙엽더미 기록을 확인해 주세요.');seen.add(p.id);}
+ for(const p of st.piles){if(p.fernHumus!==undefined&&p.fernHumus!==true||typeof p.id!=='string'||!p.id.startsWith('pile:')||seen.has(p.id)||!Number.isInteger(p.sector)||!recordOpen(p.sector)||!World.inside(owned,p,bounds)||p.kind!==undefined&&p.kind!=='bamboo'&&p.kind!==SILVER.kind||p.put!==undefined&&(p.kind!==SILVER.kind||!f(p.put)||![0,1,2].includes(p.look))||!f(p.O,SECTOR)||!f(p.U)||!f(p.S,100)||!f(p.W)||!f(p.playBoostUntil)||p.dry!==undefined&&(!Number.isSafeInteger(p.dry)||p.dry<0))throw Error('낙엽더미 기록을 확인해 주세요.');seen.add(p.id);}
  const validEpoch=k=>Number.isSafeInteger(k)&&k>0&&k<=(s.weather.rainEpoch||0);
  for(const z of [...beds(s),...st.piles]){
   if(z.rainFedEpoch!==undefined&&!validEpoch(z.rainFedEpoch))throw Error('비 맞은 거름 기록을 확인해 주세요.');
@@ -904,5 +948,5 @@ function validate(s){
  if(floor(s)>Math.max(LCAP*AREA_MAX,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
  if(compost(s)>ucap(s)+(s.objects.overflow||0)+1e-6)throw Error('부식층 영양이 상한을 넘었어요.');
 }
-return {dropFrond,tidy,redistributeOnce,SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
+return {compostFrond,dropFrond,tidy,redistributeOnce,SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
 });
