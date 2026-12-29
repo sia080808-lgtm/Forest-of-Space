@@ -97,7 +97,9 @@ test('honeydew is tended by the nearest colony; an old single ant group is kept 
 
 test('natural litter supports dry nests and carrying along the expanded shores and trails',()=>{
  for(const [label,x,y] of [['east shore',3.10,.65],['southern meadow',.64,1.77],['north path',.78,-.48],
-  ['central south',2.00,1.78],['central north',1.85,-.38]]){
+  ['central south',2.00,1.78],
+  // 1.3.255~258에서 북쪽 숲길 낙엽이 여섯 자리에 9/83만 떨어지게 바뀌어, 가운데(1.85,-.38)는 둥지가 설 만큼 쌓이지 않는다.
+  ['north path east',.97,-.33]]){
   const s=game(31);
   F.World.openLake(s);s.worldTick=7199;F.step(s,{visible:false});F.Shelter.discoverSouth(s);delete s.world.southWalk;
   // The northern trail now opens with the bamboo grove.

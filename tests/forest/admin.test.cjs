@@ -59,7 +59,9 @@ test('admin can open the south walk and return friends safely when closing it',(
  a.equal(W.areaOpen(saved,'meadow'),false);
  a.ok(W.streamPreviewOpen(saved));
  a.deepEqual(W.bounds(saved),bounds);
- a.deepEqual(W.accessTravelBounds(saved),{...bounds,y0:W.NORTH_PATH.y0});
+ // 1.3.243부터 북쪽 숲길은 '북쪽'이 열려 있을 때만 걷는 범위에 든다. 여기서는 닫혀 있다.
+ a.equal(W.areaOpen(saved,'north'),false);
+ a.deepEqual(W.accessTravelBounds(saved),{...bounds,y0:W.NORTH_PATH.y1});
  a.equal(F.Space.walkable(saved,point),false);
  a.ok(F.Space.walkable(saved,saved.individuals[0],saved.individuals[0].id));
  a.equal(F.totalWater(saved),water);

@@ -213,7 +213,9 @@ test('a saved pile in an adjacent bookkeeping sector keeps its own capacity when
  L.init(s);
  a.deepEqual(st.piles.map(p=>p.sector),[0,1]);
  a.deepEqual(st.piles.map(p=>L.sectorOf(p,s)),[0,0]);
- s.rng.litter=11;L.step(s);
+ // 1.3.255부터 낙엽은 지형 자리(drift)로 떨어져, 난수 11이 이 구역에 닿는다는 전제가 사라졌다.
+ // 가득 찬 0번 더미 옆, 장부상 1번 구역에 잎을 직접 내려 같은 것을 확인한다.
+ a.equal(L.land(s,1,{x:.04,y:.03}),'pile');
  a.ok(st.piles[0].O<=L.SECTOR&&st.piles[1].O>5);
  L.validate(s);
 });
