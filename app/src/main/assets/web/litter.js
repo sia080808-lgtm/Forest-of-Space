@@ -732,7 +732,7 @@ function bambooFall(s){
  if(!World.areaOpen(s,'lower'))return;
  const st=state(s),pending=st.bambooFlights??=[];
  for(const flight of pending.filter(q=>q.at+q.span<=s.worldTick)){
-  const i=sectorOf(flight.to,s),p=piles(s).find(q=>q.sector===i);
+  const i=sectorOf(flight.to,s),p=leafPile(s,i);
   const target=p??flight.to;
   if(floor(s)+1<=cap(s)+eps&&open(s,i)&&sectorRaw(s,i)+1<=SECTOR+eps&&!World.inWater(s,target)&&(p||!blocked(s,target))){
    land(s,i,target,'bamboo');
@@ -747,20 +747,30 @@ function bambooFall(s){
  const cursor=st.bambooDrift??0;
  const center=BAMBOO_CATCHMENTS[Math.floor(cursor/3)%BAMBOO_CATCHMENTS.length];
  st.bambooDrift=(cursor+1)%(BAMBOO_CATCHMENTS.length*3);
- const sector=sectorOf(center,s),existing=piles(s).find(p=>p.sector===sector);
+ // Pick a live crown only when a leaf is due. The four old catchments
+ // distribute visits but cannot shed leaves after a stand is moved.
+ const angle=weather.wind_dir??0,dx=Math.cos(angle),dy=Math.sin(angle),cycle=B.culmState(s);
+ const limits=World.travelBounds(s);
+ let branch=null,best=Infinity;
+ for(const {o} of B.trunks(s)){
+  if(o.replantShoot!==undefined||o.growthScale<.65||o.a==='bamboo-dry.webp'||
+     cycle.dry.has(o.id)||cycle.gone.has(o.id)||cycle.fallen.has(o.id))continue;
+  const x=o.x-center.x,y=(o.y-center.y)*1.6;
+  const distance=x*x+y*y;
+  if(distance>=best||o.y-o.h*.62<limits.y0||!B.inside(o))continue;
+  best=distance;branch=o;
+ }
+ if(!branch)return;
+ // Keep the normal landing area and leaf supply schedule when its grove
+ // is still present. A moved stand takes its landing area along with it.
+ const drift=best<=.45*.45?center:{x:branch.x+dx*.067,y:branch.y+dy*.042};
+ const sector=sectorOf(drift,s),existing=leafPile(s,sector);
  const reserved=st.bambooFlights.filter(q=>sectorOf(q.to,s)===sector).length;
  if(!open(s,sector)||sectorRaw(s,sector)+reserved+1>SECTOR+eps)return;
- const target=existing??nearbySpot(s,center,.10,q=>sectorOf(q,s)===sector);
+ const accepts=q=>B.inside(q)&&sectorOf(q,s)===sector;
+ const target=existing??nearbySpot(s,drift,.10,accepts)??nearbySpot(s,branch,.072,accepts);
  if(!target)return;
- const angle=weather.wind_dir??0,dx=Math.cos(angle),dy=Math.sin(angle),cycle=B.culmState(s);
- let branch=null,best=.74;
- for(const {o} of B.trunks(s)){
-  if(cycle.gone.has(o.id)||cycle.fallen.has(o.id))continue;
-  const x=target.x-o.x,y=target.y-o.y,d=Math.hypot(x,y*1.6);
-  if(d<.045||d>best||x*dx+y*dy<.012)continue;
-  best=d;branch=o;
- }
- const from=branch?{x:branch.x,y:branch.y-branch.h*.62}:{x:target.x-dx*.12,y:target.y-.17-dy*.04};
+ const from={x:branch.x,y:branch.y-branch.h*.62};
  if(!World.inside(s,from,World.travelBounds(s)))return;
  st.bambooFlights.push({from,to:{x:target.x,y:target.y},at:s.worldTick,span:3+Math.floor(rnd(s)*2)});
 }

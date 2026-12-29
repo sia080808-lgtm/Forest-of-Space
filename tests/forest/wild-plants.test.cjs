@@ -296,7 +296,7 @@ test('a continuous run and reloaded clocks agree on the tick of natural decay, a
 });
 
 test('bamboo and grass stands move atomically, retaining offsets and age after reload',()=>{
- for(const [kind,id,x,y,count] of [['bamboo','1037',1.58,-2.15,3],['grass','2028',.2,3.73,12]]){
+ for(const [kind,id,x,y,count] of [['bamboo','1037',1.58,-2.15,5],['grass','2028',.2,3.73,12]]){
   const s=garden(),list=P.list(s,kind),first=list.find(q=>q.id===id);
   a.equal(new Set(list.map(t=>t.key)).size,list.length,'every visible root has a distinct edit key');
   const group=P.stand(list,first,.25);

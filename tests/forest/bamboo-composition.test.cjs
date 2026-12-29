@@ -37,18 +37,26 @@ test('a broken canopy replaces the bright trail without a rectangular inset',asy
  assert.equal(allocations,built,'the play view reuses the vertical map');
  // All three full-band layers share bounds. Leaf projections are affine
  // transforms rooted on living stems, independent of the camera.
- const blits=[],casts=[],stack=[];
+ const blits=[],casts=[],stack=[],washes=[];
  const probe={globalAlpha:1,
   save(){stack.push(this.globalAlpha)},restore(){this.globalAlpha=stack.pop()},
   beginPath(){},rect(){},clip(){},
   transform(a,b,k,d,x,y){casts.push({x:x/200,y:y/320,k,d,alpha:this.globalAlpha})},
-  drawImage(im,...args){blits.push(args)}};
+  drawImage(im,...args){if(washes.length<3)washes.push(im);blits.push(args)}};
  const bare=F.clone(s);
  bare.world.bambooBenches=[];
  art.ground(sc,probe,200,320,bare,summer,band);
  assert.ok(blits.length>3);
  assert.deepEqual(blits[1],blits[0]);
  assert.deepEqual(blits[2],blits[0]);
+ // Both the ambient wash and projected light must disappear before
+ // the last row, including the open sky between isolated crowns.
+ for(const image of washes.slice(1)){
+  const {width,height}=image,ctx=image.getContext('2d');
+  const alpha=y=>ctx.getImageData(0,y,width,1).data.filter((v,i)=>i%4===3);
+  assert.ok(alpha(Math.floor(.84*height)).some(v=>v>10),'interior light remains active');
+  assert.ok(alpha(height-1).every(v=>v===0),'no hard horizontal edge at the entrance');
+ }
  const [left,top,w,h]=blits[0];
  assert.ok(Math.abs(left-band.x0*200)<.01&&Math.abs(top-band.y0*320)<.01);
  assert.ok(Math.abs(w-710)<.01&&Math.abs(h-960)<.01);
@@ -72,7 +80,7 @@ test('a broken canopy replaces the bright trail without a rectangular inset',asy
   }
   return sum/81;
  }
- const light=[-2.99,-1.96,-1.55,-1.29].map(y=>trailLight(y,0));
+ const light=[-2.99,-1.96,-1.82,-1.55,-1.29,-.85].map(y=>trailLight(y,0));
  assert.ok(light.every(t=>t>150&&t<210),'sparse bamboo keeps a light, filtered floor');
  assert.ok(Math.max(...light)-Math.min(...light)>12,'natural variation');
  // The previous local card faded from full shade to paper in a straight horizontal stripe.
@@ -194,4 +202,27 @@ test('a broken canopy replaces the bright trail without a rectangular inset',asy
  assert.equal(JSON.stringify(s),before);
  assert.equal(c.globalAlpha,1);
  assert.equal(c.globalCompositeOperation,'source-over');
+ // A live close-up reuses its masked shadow, never the state of a different layout.
+ sc.farLive=true;sc.camera.z=2;sc.w=360;sc.preview=undefined;sc.state=()=>state;
+ state.worldTick=300;state.weather.kind='sun';
+ art.ground(sc,probe,200,320,state,summer,band);
+ const hits=[];
+ const receiver={drawImage(sheet){hits.push(sheet);}};
+ const paint=o=>art.receive(sc,receiver,assets['bambooArt_'+o.a],o,0,[-180*o.w,-576*o.h,360*o.w,576*o.h]);
+ const root=F.BambooGrove.stems(state).find(o=>{
+  if(!assets['bambooArt_'+o.a])return false;
+  paint(o);return hits.length;
+ });
+ assert.ok(root);
+ const sheet=hits[0],ink=sheet.getContext('2d');
+ let repaints=0;
+ const clear=ink.clearRect.bind(ink);
+ ink.clearRect=(...args)=>{repaints++;clear(...args);};
+ paint(root);assert.equal(hits.length,2);assert.equal(repaints,0);
+ state.layoutRevision=(state.layoutRevision||0)+1;
+ art.ground(sc,probe,200,320,state,summer,band);paint(root);
+ assert.equal(repaints,1);
+ const farX=root.x>1.5?0:2.9;art.ground(sc,probe,200,320,state,summer,{...band,x0:farX,x1:farX+.2});
+
+ const prior=hits.length;paint(root);assert.equal(hits.length,prior);
 });
