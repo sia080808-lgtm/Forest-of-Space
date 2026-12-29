@@ -761,10 +761,12 @@ function bambooFall(s){
   best=distance;branch=o;
  }
  if(!branch)return;
- const sector=sectorOf(branch,s),existing=leafPile(s,sector);
+ // Keep the normal landing area and leaf supply schedule when its grove
+ // is still present. A moved stand takes its landing area along with it.
+ const drift=best<=.45*.45?center:{x:branch.x+dx*.067,y:branch.y+dy*.042};
+ const sector=sectorOf(drift,s),existing=leafPile(s,sector);
  const reserved=st.bambooFlights.filter(q=>sectorOf(q.to,s)===sector).length;
  if(!open(s,sector)||sectorRaw(s,sector)+reserved+1>SECTOR+eps)return;
- const drift={x:branch.x+dx*.067,y:branch.y+dy*.042};
  const accepts=q=>B.inside(q)&&sectorOf(q,s)===sector;
  const target=existing??nearbySpot(s,drift,.10,accepts)??nearbySpot(s,branch,.072,accepts);
  if(!target)return;
