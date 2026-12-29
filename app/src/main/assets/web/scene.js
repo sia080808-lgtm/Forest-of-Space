@@ -6524,7 +6524,10 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   // Reuse the miniature where it still has more horizontal samples
   // than the display. Keep the source for hit tests and frost.
   const small=this.camera?.z<.46||dw*this.camera?.scale*(this.canvas?.width/this.vw)<=168;
-  c.drawImage(plant&&small?distantCulm(art):art,...rect);
+  const image=plant&&small?distantCulm(art):art;
+  const crop=plant&&occludes&&this.groveCrop;
+  if(crop)crop(c,image,...rect);
+  else c.drawImage(image,...rect);
   if(plant&&occludes){
    if(!bent){c.save();c.translate(x,y);}
    globalThis.ForestRegionalArt?.bamboo?.receive?.(this,c,art,o,sway,[-dw/2,-dh,dw,dh]);
@@ -7568,13 +7571,16 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  }
  // At a stable camera position, sample the soil and clock-only washes
  // together. Leave moving shadows, wind, objects, picking and friends live.
- // Use one bounded, device-resolution bitmap shared between distant regions.
- soilPair(c,source,opacity,paint,seasonKey=0){
+ // The regions share one base bitmap. Root litter sits above the moving shade.
+ soilPair(c,source,opacity,paint,seasonKey=0,grove=false){
   const canvas=this.canvas;
   if(!canvas||c!==this.ctx||this.editing||this.inspector||this.paused||
-     (!this.regionalLite&&source!==this.assets?.garden)||canvas.width*canvas.height>1500000){paint(c);return;}
+     (grove?(!this.farLive||this.farFrame||this.shopPreview||this.restorePreview||this.facilityPreview):
+      !this.regionalLite&&source!==this.assets?.garden)||canvas.width*canvas.height>1500000){paint(c);return;}
   const m=c.getTransform(),{width,height}=canvas;
-  const slot=this.soilLayer??={};
+  // Separate the two sides of moving canopy shadows. No world-sized
+  // buffers: at most two viewports, regardless of camera scale.
+  const slot=grove==='litter'?(this.groveLitter??={}):(this.soilLayer??={});
   if(slot.width!==width||slot.height!==height||
      slot.a!==m.a||slot.d!==m.d||slot.e!==m.e||slot.f!==m.f||m.b||m.c){
    Object.assign(slot,{source,opacity,seasonKey,width,height,a:m.a,d:m.d,e:m.e,f:m.f,stable:0});
@@ -7702,6 +7708,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   globalThis.ForestRegionalArt?.south?.ferns?.(this,c,w,h,s,cal,view,null,meadowLayers);
   this.farFrame?.split(1);
   const groveLayers=meadowLayers??[];
+  this.groveCrop=this.farLive&&!this.farFrame&&!this.clusterFrame&&this.camera?.z>=1.15&&
+   !this.inspector&&!this.editing&&!this.recording&&c===this.ctx&&globalThis.ForestRegionalArt?.bamboo?.crop;
   let groundDecor=[];
   if(W.areaOpen(s,'lower')){
    const grove=globalThis.ForestRegionalArt?.bamboo;
