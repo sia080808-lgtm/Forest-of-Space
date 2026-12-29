@@ -9,11 +9,12 @@ const band=F.World.BAMBOO_BAND,summer={id:'summer'};
 test('a broken canopy replaces the bright trail without a rectangular inset',async t=>{
  const dir=web+'assets/forest/regions/bamboo-grove/sprites/';
  const assets={bambooUnderstory:await loadImage(dir+'north-bamboo-understory.webp')};
- for(const name of ['dense','mixed','light','single']){
+ for(const name of ['dense','mixed','light','single','pair','arc','dry']){
   const file='bamboo-'+name+'.webp';
   assets['bambooArt_'+file]=await loadImage(dir+file);
  }
  const leaf=createCanvas(84,29),sc={assets,camera:{},phase:2,
+  bambooPose:o=>({o,lean:0,bank:0}),bambooBreeze:()=>null,bambooSway:()=>0,
   bambooLeafArt:()=>({ochre:leaf,dry:leaf,green:leaf})};
  let allocations=0;
  const original=globalThis.document;
@@ -34,18 +35,20 @@ test('a broken canopy replaces the bright trail without a rectangular inset',asy
  c.fillStyle='#e5d4ab';c.fillRect(band.x0*200,band.y0*320,710,960);
  draw(band);
  assert.equal(allocations,built,'the play view reuses the vertical map');
- // One untransformed terrain wash, plus the actual seats. The small
- // projected leaf shadows rotate around fixed canopy openings.
- const blits=[],angles=[],stack=[];
- const probe={globalAlpha:1,rotated:false,
-  save(){stack.push([this.globalAlpha,this.rotated])},restore(){[this.globalAlpha,this.rotated]=stack.pop()},
-  translate(){},rotate(angle){angles.push(angle);this.rotated=true},
-  drawImage(im,...args){if(!this.rotated)blits.push(args)}};
+ // All three full-band layers share bounds. Leaf projections are affine
+ // transforms rooted on living stems, independent of the camera.
+ const blits=[],casts=[],stack=[];
+ const probe={globalAlpha:1,
+  save(){stack.push(this.globalAlpha)},restore(){this.globalAlpha=stack.pop()},
+  beginPath(){},rect(){},clip(){},
+  transform(a,b,k,d,x,y){casts.push({x:x/200,y:y/320,k,d,alpha:this.globalAlpha})},
+  drawImage(im,...args){blits.push(args)}};
  const bare=F.clone(s);
  bare.world.bambooBenches=[];
  art.ground(sc,probe,200,320,bare,summer,band);
- assert.equal(blits.length,1);
- assert.ok(angles.length>1);
+ assert.ok(blits.length>3);
+ assert.deepEqual(blits[1],blits[0]);
+ assert.deepEqual(blits[2],blits[0]);
  const [left,top,w,h]=blits[0];
  assert.ok(Math.abs(left-band.x0*200)<.01&&Math.abs(top-band.y0*320)<.01);
  assert.ok(Math.abs(w-710)<.01&&Math.abs(h-960)<.01);
@@ -70,8 +73,8 @@ test('a broken canopy replaces the bright trail without a rectangular inset',asy
   return sum/81;
  }
  const light=[-2.99,-1.96,-1.55,-1.29].map(y=>trailLight(y,0));
- assert.ok(light.filter(t=>t<150).length>=2,'the old track now has shade');
- assert.ok(Math.max(...light)-Math.min(...light)>20,'natural variation');
+ assert.ok(light.every(t=>t>150&&t<210),'sparse bamboo keeps a light, filtered floor');
+ assert.ok(Math.max(...light)-Math.min(...light)>12,'natural variation');
  // The previous local card faded from full shade to paper in a straight horizontal stripe.
  for(const y of [-2.76,-1.58]){
   let step=0;
@@ -86,47 +89,62 @@ test('a broken canopy replaces the bright trail without a rectangular inset',asy
   draw(band,{id:'autumn',prev:'summer',blend:.3});
   art.over(sc,c,200,320,s,summer,band);
  }
- // The shafts and the little flecks of reflected sunlight share one weather gate.
- const clearing=(tick,kind)=>{
-  c.fillStyle='#343b34';c.fillRect(band.x0*200,band.y0*320,710,960);
-  art.over(sc,c,200,320,{...s,worldTick:tick,weather:{...s.weather,kind}},summer,band);
-  return c.getImageData(338,333,80,110).data;
+ // Rebuild the light for each state before checking the depth-sorted shafts.
+ const project=state=>{
+  casts.length=0;
+  art.ground(sc,probe,200,320,state,summer,band);
+  const layers=[];
+  art.shafts(sc,c,200,320,state,band,layers);
+  return {roots:casts.slice(),layers};
  };
- const wet=clearing(340,'rain'),dry=clearing(340,'sun');
- assert.deepEqual(wet,clearing(850,'sun'),'rain and night retain only the canopy');
- assert.ok(dry.some((v,i)=>i%4===0&&v>wet[i]+20),'light gets through on a clear day');
- const dawn=clearing(1199,'sun'),rise=clearing(0,'sun');
- assert.ok(dawn.every((v,i)=>Math.abs(v-rise[i])<10),'no flash when the dawn clock wraps');
- const projections=(tick,pass)=>{
-  angles.length=0;
-  art[pass](sc,probe,200,320,{...bare,worldTick:tick,settings:{reducedMotion:true}},summer,band);
-  return [...angles];
+ const at=(worldTick,kind='sun')=>project({...bare,worldTick,weather:{...bare.weather,kind}});
+ const am=at(90),pm=at(570);
+ assert.ok(am.roots.length>6&&am.roots.length===pm.roots.length);
+ assert.ok(am.roots.every((p,i)=>p.k<0&&pm.roots[i].k>0));
+ assert.ok(am.layers.length&&pm.layers.length);
+ assert.equal(at(340,'rain').layers.length,0);
+ assert.equal(at(750).layers.length,0);
+ const dawn=tick=>{
+  const sky=createCanvas(710,960).getContext('2d');sky.translate(-band.x0*200,-band.y0*320);
+  const state={...bare,worldTick:tick},layers=[];
+  art.ground(sc,sky,200,320,state,summer,band);art.shafts(sc,sky,200,320,state,band,layers);
+  for(const layer of layers)layer.paintMeadow();
+  return sky.getImageData(338,333,80,110).data;
  };
- const am=projections(90,'ground'),pm=projections(570,'ground');
- assert.deepEqual(am,projections(90,'over'),'light and shade share the same projections');
- assert.ok(am.length>0&&pm.length===am.length&&am.every((angle,i)=>Math.cos(angle)>.5&&Math.cos(pm[i])<-.5));
- assert.deepEqual(projections(750,'ground'),[],'no projected sun shadows during the night');
- // Undo the shadow rotation and make sure each brush starts at a live root.
- const roots=state=>{
-  const points=[];
-  let anchor,angle;
-  const brush={globalAlpha:1,save(){},restore(){this.globalAlpha=1;angle=undefined},
-   translate(x,y){anchor=[x,y]},rotate(a){angle=a},
-   drawImage(tile,left){
-    if(angle===undefined)return;
-    points.push({x:(anchor[0]+left*Math.cos(angle))/200,y:(anchor[1]+left*Math.sin(angle))/320});
-   }};
-  art.ground(sc,brush,200,320,state,summer,band);
-  return points;
- };
+ const end=dawn(1199),start=dawn(0);
+ assert.ok(end.every((v,i)=>Math.abs(v-start[i])<10),'no flash at dawn');
  const sunny={...bare,worldTick:90},stems=F.BambooGrove.stems(sunny);
  const same=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<1e-6;
- const projected=roots(sunny);
- assert.ok(projected.length>6&&projected.every(p=>stems.some(q=>same(p,q))),'shadows attach to stems');
- const held=stems.find(q=>same(projected[0],q));
+ assert.ok(am.roots.every(p=>stems.some(q=>same(p,q))),'shadows attach to stems');
+ for(const {at,box} of am.layers){
+  assert.ok(stems.some(o=>Math.abs(o.y-at-.00001)<1e-6&&box[1]>=o.y-o.h-.00001&&box[1]<o.y));
+  assert.ok(box[3]>box[1]);
+ }
+ const held=stems.find(q=>same(am.roots[0],q));
  sunny.world.bambooRegrowth={[held.id]:{dormant:true}};
  sunny.layoutRevision=(sunny.layoutRevision??0)+1;
- assert.equal(roots(sunny).some(p=>same(p,held)),false,'a covered stem no longer casts a shadow');
+ assert.equal(project(sunny).roots.some(p=>same(p,held)),false,'a covered stem no longer casts a shadow');
+ // The same centre stem under 3, 5 and 16 crowns. An open side should
+ // admit more light than a surrounded centre with the same stem count.
+ const B=F.BambooGrove,trees=B.trunks().filter(q=>q.o.a==='bamboo-single.webp').slice(0,16);
+ assert.equal(trees.length,16);
+ const isolated=F.clone(bare);
+ isolated.world.bambooRegrowth=Object.fromEntries(B.trunks().map(({i,o})=>[i,{x:o.x,y:o.y,age:0,dormant:true}]));
+ const centre={x:.41,y:-2.21};
+ function density(n,arc=1){
+  trees.forEach(({i},j)=>{
+   const angle=(j-1)*2*Math.PI*arc/(n-1),r=j?.19:0;
+   isolated.world.bambooRegrowth[i]={x:centre.x+r*Math.cos(angle),y:centre.y+r*Math.sin(angle)/1.6,
+    age:B.CYCLE.GROW,dormant:j>=n};
+  });
+  isolated.layoutRevision=(isolated.layoutRevision??0)+1;
+  const {roots}=project(isolated);
+  assert.equal(roots.length,n);
+  return roots.find(p=>same(p,centre)).alpha;
+ }
+ const three=density(3),five=density(5),full=density(16);
+ assert.ok(three<five&&five<.75*full&&density(16,.44)<full);
+ assert.equal(density(3),three,'reopening the stand leaves no extra shade');
  // Moving or storing the eaves must never leave a dark mark under the old seat.
  const state=F.clone(s),id=F.BambooGrove.EAVES;
  // 1.3.243부터 북쪽 숲길과 대숲은 따로 열린다. 닫힌 지역에 놓인 처마는 그려지지 않으므로 대숲을 연다.

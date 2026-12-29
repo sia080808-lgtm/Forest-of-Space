@@ -310,9 +310,35 @@ function centreStands(){
  added.push({id:1100,x:1.79,y:-1.617,w:.285,h:.256,a:'bamboo-single.webp',o:.93});
  return added;
 }
-const nativeStems=Place.objects.map(entranceRoot).concat(centreStands());
+// Stable root IDs. Keep the old catalogue for saved transplants and fallen culms.
+const planting=new Set([
+ 0,1,2,4,6,7,9,10,12,14,15,16,18,20,23,24,26,29,31,32,
+ 33,35,37,38,39,40,41,43,44,49,50,51,52,53,54,55,57,58,59,60,
+ 63,64,65,67,70,71,72,73,74,77,78,80,82,84,86,88,89,90,91,93,
+ 94,96,97,99,102,103,104,105,106,108,109,110,111,114,115,116,117,118,119,122,
+ 124,127,128,129,131,132,133,141,142,143,146,147,148,150,151,152,153,156,157,162,
+ 163,167,170,171,173,175,176,178,179,180,182,183,184,185,187,188,189,190,194,199,
+ 200,201,202,205,206,210,211,212,215,217,219,220,221,223,225,226,229,232,235,239,
+ 240,241,243,246,249,250,252,254,256,257,259,261,262,263,264,267,268,270,272,273,
+ 276,277,278,281,283,285,293,294,297,298,301,302,306,311,312,316,317,320,321,325,
+ 328,331,336,338,339,340,341,346,347,350,352,353,355,356,358,361,364,369,370,371,
+ 372,374,375,378,380,382,384,386,387,388,389,391,392,393,394,395,398,400,401,403,
+ 404,407,408,409,410,1002,1004,1006,1008,1010,1011,1013,1015,1016,1028,1029,1030,1031,1033,1036,
+ 1037,1038,1040,1042,1043,1044,1045,1048,1051,1100
+]);
+const catalogue=Place.objects.map(entranceRoot).concat(centreStands());
+const nativeStems=catalogue.filter(o=>!isStem(o)||planting.has(o.id));
+const catalogueTrunks=catalogue.filter(isStem).map(o=>({o,i:o.id}));
+function retained(s,i){
+ const cycle=s?.world?.bambooCycle;
+ return planting.has(i)||!!s?.world?.bambooRegrowth?.[i]||cycle?.fallen?.some(f=>f.i===i)||cycle?.dry?.includes(i);
+}
+function customRoots(s){
+ const cycle=s?.world?.bambooCycle;
+ return !!(s?.world?.bambooRegrowth||cycle?.fallen?.length||cycle?.dry?.length);
+}
 const nativeTrunks=nativeStems.filter(isStem).map(o=>({o,i:o.id}));
-const stemIds=new Set(nativeTrunks.map(q=>q.i));
+const stemIds=new Set(catalogueTrunks.map(q=>q.i));
 const REPLANT_YOUNG_MIN=.22,REPLANT_SHOOT_AGE=1200;
 const regrowth=s=>s?.world?.bambooRegrowth;
 const coveredBy=(q,boxes,pad=0)=>boxes.some(b=>
@@ -326,10 +352,11 @@ function stemAt(o,moved){
 }
 function stems(s){
  const rows=regrowth(s);
- if(!rows)return nativeStems;
+ if(!customRoots(s))return nativeStems;
  const fallen=new Set(s.world.bambooCycle?.fallen.map(q=>q.i));
- return nativeStems.flatMap(o=>{
-  const moved=rows[o.id];
+ return catalogue.flatMap(o=>{
+  if(isStem(o)&&!retained(s,o.id))return [];
+  const moved=rows?.[o.id];
   if(moved?.dormant)return fallen.has(o.id)?[o]:[];
   return [stemAt(o,moved)];
  });
@@ -337,8 +364,8 @@ function stems(s){
 // Legacy rows can still finish an already recorded lifecycle. New aging only selects individual culms.
 function trunks(s){
  const rows=regrowth(s);
- if(!rows)return nativeTrunks;
- return nativeTrunks.flatMap(({o,i})=>rows[i]?.dormant?[]:[{o:stemAt(o,rows[i]),i}]);
+ if(!customRoots(s))return nativeTrunks;
+ return catalogueTrunks.flatMap(({o,i})=>!retained(s,i)||rows?.[i]?.dormant?[]:[{o:stemAt(o,rows?.[i]),i}]);
 }
 function dryCulms(s){
  const dry=s.world?.bambooCycle?.dry;
@@ -419,7 +446,8 @@ function replant(s,boxes=[],cal=Env().calendar(s),delay=false){
  const decor=isForaged?(typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor).forageGround(s):[];
  const frozenRoots=new Map(cycle?.fallen.map(q=>[q.i,q])??[]);
  const pendingStems=[],pendingFerns=[],pendingYoung=[],pendingShoots=[],roots=[],movedShoots=new Set();
- for(const {o,i} of nativeTrunks){
+ for(const {o,i} of catalogueTrunks){
+  if(!retained(s,i))continue;
   const row=rows[i],point=row??o,fallen=frozenRoots.get(i);
   if(fallen){
    roots.push(Number.isFinite(fallen.x)?fallen:point);
@@ -630,7 +658,7 @@ function cycleStep(s,getFootprints,event){
  for(const q of st.fallen){
   // 삭는 동안 밑동에 거름이 배어 나온다. 이미 배어 나온 양(seep)과 남은 양(U)을 따로 센다.
   if(q.x===undefined){
-   const o=regrowth(s)?.[q.i]??nativeTrunks.find(z=>z.i===q.i)?.o;
+   const o=regrowth(s)?.[q.i]??catalogueTrunks.find(z=>z.i===q.i)?.o;
    q.x=o?.x??0;q.y=o?.y??Y0;
   }
   q.U??=0;q.W=0;q.water??=0;q.seep??=0;
