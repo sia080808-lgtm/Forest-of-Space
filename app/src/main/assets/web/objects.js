@@ -3202,7 +3202,7 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
   // 0.9.5 (user: "케릭터들 웰케 정적으로 멈춰만 있냐"): instead of standing still until a spot frees up, a friend with
   // nowhere to sleep sleeps where it stands, and one waiting for a spot (spring busy or empty, shelter full) ambles nearby.
   {const why=definitions[0]?.[2];if(danger&&s.weather.wind>=60&&!p.burden&&!p.wetRecovery){p.braceHere=true;p.objectWait.reason='brace_here';p.action='rest';p.nextObjectChoice=s.worldTick+10;}else if((why==='sleep'||why==='shelterRain')&&!danger){p.sleepHere=true;p.objectWait.reason='sleep_here';p.action='rest';p.nextObjectChoice=s.worldTick+20;}
-   else if(!danger){const q=ambleSpot(s,p,rng,p.objectWait.reason==='blocked_path');if(q){p.stroll={x:q.x,y:q.y,since:s.worldTick,deadline:s.worldTick+30,linger:4+Math.floor(rng(s,'behavior')*5),amble:true};}}}
+   else if(!danger){const q=ambleSpot(s,p,rng,p.objectWait.reason==='blocked_path');if(q){p.stroll={x:q.x,y:q.y,since:s.worldTick,deadline:s.worldTick+30,linger:4+Math.floor(rng(s,'behavior')*5),amble:true};p.objectWait.ambled=true;}}}
 
  }
 }
@@ -3590,7 +3590,8 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
   return p.stroll.arrivedAt==null?(shore?'더위를 식히러 호숫가로 가고 있어요':'더위를 식히러 그늘로 가고 있어요'):
    (shore?'호숫가에 앉아 더위를 식히고 있어요':'그늘에 앉아 더위를 식히고 있어요');
  }
- if(p.stroll?.amble&&!t)return w?.reason==='empty_water'?'샘터에 물이 모이길 기다리며 주변을 거닐고 있어요':w?.object==='spring'?'샘터 자리가 나길 기다리며 주변을 거닐고 있어요':'자리가 나길 기다리며 주변을 거닐고 있어요';
+ // 거닐기와 거닐기 사이 1틱 동안 '빈 자리를 찾고 있어요'가 끼어 문구가 깜빡였다. 거니는 기다림이면 같은 문구를 유지한다.
+ if((p.stroll?.amble||!p.stroll&&w?.ambled)&&!t)return w?.reason==='empty_water'?'샘터에 물이 모이길 기다리며 주변을 거닐고 있어요':w?.object==='spring'?'샘터 자리가 나길 기다리며 주변을 거닐고 있어요':'자리가 나길 기다리며 주변을 거닐고 있어요';
  if(p.stroll&&!t){if(p.stroll.board)return '물가에 떠 있는 연잎으로 걸어가고 있어요';if(p.stroll.ice)return p.stroll.arrivedAt!=null?'얼음 위에서 쉬고 있어요':p.stroll.gliding?'얼음 위에서 스케이트를 타고 있어요':'언 호수로 산책 가고 있어요';if(p.stroll.south){
  const north=World.regionAt(s,p.stroll)==='north';
  if(p.stroll.firstSouth&&p.stroll.arrivedAt==null)return '호숫가를 돌아 새로 발견한 남쪽 숲으로 가고 있어요';
