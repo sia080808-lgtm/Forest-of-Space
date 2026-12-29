@@ -249,12 +249,14 @@ test('water and evening rewards require an observed grove and each gift is grant
  a.equal(D.records(s).length,2);
 });
 
-test('a solid base replants covered native roots once while ground paths keep the same roots',()=>{
+test('a solid base replants covered native roots and ground paths now open a plant-free strip',()=>{
  const s=grove(),fern=W.BambooFerns.all(s).filter(p=>p.y<-.50);
  const id=name('platform'),p=first(s,id,fern);
  a.ok(p,'a native fern lies at an eligible base');
  const flat=buy(s,name('straight-path'),p);
- a.deepEqual(W.BambooFerns.all(flat),W.BambooFerns.all(s));
+ const shifted=W.BambooFerns.all(flat).find(t=>t.id===p.id);
+ a.ok(shifted.dormant||shifted.x!==p.x||shifted.y!==p.y);
+ a.equal(W.BambooFerns.all(flat).length,W.BambooFerns.all(s).length);
  const changed=buy(s,id,p);
  const displaced=W.BambooFerns.all(changed).find(q=>q.id===p.id);
  a.ok(displaced.dormant||displaced.x!==p.x||displaced.y!==p.y);

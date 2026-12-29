@@ -384,7 +384,7 @@ function groundSnow(c,s,bounds,w,h,thaw=false){
  const W=globalThis.ForestWorld,B=globalThis.ForestBambooGrove;
  const bamboo=bounds.y0<-.8&&W?.areaOpen(s,'lower')&&B?(x,y)=>{
   const trail=y<W.BAMBOO_BAND.y1?B.trailX(y):W.bambooConnectorX(y);
-  const side=smooth(.055,.40,Math.abs(x-trail));
+  const side=y<W.BAMBOO_BAND.y1?1:smooth(.055,.40,Math.abs(x-trail));
   const drift=snowNoise(x*4.4+y*.6,y*5.8);
   const pathCover=.72+.24*smooth(.55,.86,settled);
   const melting=thaw?1-.18*(1-drift):1;

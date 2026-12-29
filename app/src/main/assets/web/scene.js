@@ -593,7 +593,7 @@ class ForestScene {
     o.bambooDecor=Forest.BambooDecor.ART;
     o.bambooPebbles=Forest.BambooDecor.spec(Forest.BambooDecor.PEBBLES).art;
     for(const id of ['bamboo-leaf-eaves','bamboo-rock-bench'])o[id]=P.SPRITE_DIR+id+'.webp';
-    const names=new Set([...P.objects.map(q=>q.a),...P.shoots.map(q=>q.a),...P.ground.map(q=>q.a),
+    const names=new Set(['bamboo-pair.webp','bamboo-arc.webp',...P.objects.map(q=>q.a),...P.shoots.map(q=>q.a),...P.ground.map(q=>q.a),
      P.neighbors.stick.a,P.neighbors.mouse.a,Forest.BambooLife.DUDEOGI_ART.a,Forest.BambooLife.DUDEOGI_ART.sleepAsset,'bamboo-single-dry.webp','bamboo-young.webp']);
     for(const a of names)o['bambooArt_'+a]=P.SPRITE_DIR+a;
     const D=globalThis.ForestBambooDecay;
@@ -4787,20 +4787,22 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const dry=stage>=4?1:stage===3?.30+.70*F.dryProgress(fern):0;
    draw([stage>=4?2:slot%2?0:4,fern.x,fern.y,width,fern.flip,fern.id,dry,stage]);
   }
-  const understory=this.bambooUnderstorySites??=P.objects.flatMap(o=>{
+  const understory=this.bambooUnderstorySites??=B.stems().flatMap(o=>{
    const salt=B.hash(o.id*1.73+4);
-   if(!o.a.startsWith('bamboo-')||o.y>B.Y1-.36||salt>.39)return [];
+   if(!o.a.startsWith('bamboo-')||o.y>B.Y1-.12||salt>(o.id>=1000?.72:.39))return [];
    const dx=(B.hash(o.id*.81+1)-.5)*.19,dy=(B.hash(o.id*4.1+2)-.38)*.10;
    const x=o.x+dx,y=o.y+dy;
    const width=.12+B.hash(o.id*3.28+19)*.11;
    if(x-width*.32<W.MAP_SIDES.x0||x+width*.32>W.MAP_SIDES.x1||
-    y<B.Y0||y>B.Y1||Math.abs(x-B.trailX(y))<P.trailHalfWidth+width*.31)return [];
+    y<B.Y0||y>B.Y1)return [];
    const clearing=B.CLEARING;
    if(Math.hypot((x-clearing.x)/(clearing.rx+.05),(y-clearing.y)/(clearing.ry+.03))<1)return [];
    return [{id:o.id,x:o.x,y:o.y,fern:[Math.floor(B.hash(o.id*5.9+12)*6),x,y,width,dx<0]}];
   });
   const replanted=new Map(stems?.filter(q=>q.growthAge!==undefined).map(q=>[q.id,q]));
+  const life=B.culmState(s);
   for(const site of understory){
+   if(life.gone.has(site.id)||life.fallen.has(site.id)||s.world.bambooRegrowth?.[site.id]?.dormant)continue;
    const stem=replanted.get(site.id);
    if(!stem){draw(site.fern);continue;}
    const [cell,x,y,width,flip]=site.fern;
@@ -6675,6 +6677,19 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const cut=BAMBOO_ENTRANCE_BLEND,dy=(BAMBOO_SOIL_SOUTH-cut)/12;
    strip(y0,cut);
    for(let i=0;i<12;i++)strip(cut+dy*i,cut+dy*(i+1));
+   // Blend the two neighbouring washes over the pale track once per seasonal floor.
+   // Preserve the moss-forest approach and the soft transparent southern edge.
+   const wash=ForestEffects.canvas(image.width,image.height),brush=wash.getContext('2d');
+   brush.drawImage(image,-Math.round(image.width*.21),0);brush.globalAlpha=.5;
+   brush.drawImage(image,Math.round(image.width*.23),0);brush.globalAlpha=1;
+   brush.globalCompositeOperation='destination-in';
+   const mask=brush.createLinearGradient(0,0,image.width,0);
+   for(const [t,a] of [[0,0],[.29,0],[.42,1],[.59,1],[.71,0],[1,0]])mask.addColorStop(t,'rgba(0,0,0,'+a+')');
+   brush.fillStyle=mask;brush.fillRect(0,0,image.width,height);
+   const tail=brush.createLinearGradient(0,height*.73,0,height*.89);
+   tail.addColorStop(0,'black');tail.addColorStop(1,'transparent');
+   brush.fillStyle=tail;brush.fillRect(0,0,image.width,height);
+   ink.drawImage(wash,0,0);
    crossfadeBambooSoils(ink,image,groveTop,pixelsPerUnit);
    this.bambooFloorWarp=warped={source:floor,image};
   }
@@ -7151,7 +7166,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const joined=end=>end&&paths.some(other=>other!==path&&other.line.ports.some(q=>q&&D.distance(end,q)<.016));
    path.openStart=!joined(path.line.ports[0]);path.openEnd=!path.taper&&!joined(path.line.ports[1]);
   }
-  const radius=.058,pigments=['116,80,38','147,103,54','187,146,89'];
+  const radius=.074,pigments=['117,90,51','213,181,129','239,219,168'];
   const grains=this.groundPathGrains??={};
   if(!grains[region]){
    const size=128,texture=grains[region]=ForestEffects.canvas(size,size),ink=texture.getContext('2d');
@@ -7166,7 +7181,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const grain=c.createPattern(grains[region],'repeat');
   c.save();
   for(let i=0;i<11;i++){
-   c.fillStyle='rgba('+pigments[1]+',.046)';
+   c.fillStyle='rgba('+pigments[1]+',.087)';
    this.traceGroundPaths(c,w,h,paths,radius*(1-i*.064),i*.015);
    c.fill();
   }
@@ -7418,7 +7433,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    // Work in small stands, rather than putting each culm on the same
    // vertical grid. A stand shares a lean and a break in the light. Roots,
    // selectable single stems and the width of the walk do not move.
-   const bundle=stem.a!=='bamboo-single.webp'&&stem.a!=='bamboo-dry.webp'&&stem.a!=='shelter-rock.webp'&&!C.dry.has(stem.id);
+   const bundle=stem.id<1000&&stem.a!=='bamboo-single.webp'&&stem.a!=='bamboo-dry.webp'&&stem.a!=='shelter-rock.webp'&&!C.dry.has(stem.id);
    const bank=bundle?Math.sin(stem.x*7.12+stem.y*4.23)*.57+Math.cos(stem.y*11.5-stem.x*3.8)*.43:0;
    const variation=bundle?B.hash(stem.id*1.12+7):.5;
    const margin=bundle&&stem.a==='bamboo-light.webp'&&stem.y>-.99?
@@ -7434,7 +7449,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(!art)continue;
    const lean=bundle?.082*bank+.047*(variation-.5):0;
    const sway=rock?0:this.bambooSway(breeze,o,dry ? .68 : 1)+rub+lean;
-   const group=bundle&&!dry&&!clinging.has(o.id)&&o.growthScale===undefined&&!this.groundSnowLayer?.settled&&
+   const group=(bundle||stem.id>=1000)&&!dry&&!clinging.has(o.id)&&o.growthScale===undefined&&!this.groundSnowLayer?.settled&&
     this.clusterFrame?.clearOfFriends(o.x,o.y);
    const season=group&&this.cal()?.id;
    const brush=group&&bambooSeasonImage(art,season,season==='autumn'&&B.hash(o.id*7.12)<.28?'golden':'plants');
@@ -7621,7 +7636,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     const bamboo=W.areaOpen(s,'lower')&&W.inside(s,q,W.BAMBOO_BAND);
     const south=W.areaOpen(s,'south')&&y>=W.REGIONS.south.y0&&y<W.SOUTH_STREAM.end;
     if(!bamboo&&!south&&!W.inside(s,q,W.REGIONS.forest))continue;
-    if(bamboo&&Math.abs(x-Forest.BambooGrove.trailX(y))<.19)continue;
+
     if(blocks.some(o=>o!==b&&x>o.x0-.046&&x<o.x1+.046&&y>o.y0-.024&&y<o.y1+.024))continue;
     const cell=small?2:bamboo?3:wet?1:south?4:0;
     const width=(small?.104:bamboo?.224:south?.194:.17)*Math.sqrt(size)*(.95+.16*seed);

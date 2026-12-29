@@ -160,9 +160,7 @@ function density(x,y){
  else if(c<1.9)d*=1+.42*smooth(clamp((1.9-c)/1.02));   // 공터를 둘러싼 벽
  const r=Math.hypot((x-REST.x)/REST_CLEAR.rx,(y-REST.y)/REST_CLEAR.ry);
  if(r<1.3)d*=smooth(clamp((r-.55)/.75));
- // 샛길은 친구가 지나갈 만큼 넓게 비운다 (엘레판 100px까지 통과)
- const trail=Math.abs(x-trailX(y)),pathWidth=Place.trailHalfWidth;
- if(trail<pathWidth+.06)d*=smooth(clamp((trail-pathWidth)/.06));
+
  return clamp(d);
 }
 
@@ -293,7 +291,26 @@ function entranceRoot(o){
  const y=o.y+.29*smooth(clamp(t));
  return y===o.y?o:{...o,y};
 }
-const nativeStems=Place.objects.map(entranceRoot);
+// Stable IDs beyond the original 0..410. Never renumber old stems or affect the simulation RNG.
+function centreStands(){
+ const added=[];
+ for(let k=0;k<52;k++){
+  const y=Y0+.09+(k+hash(k+71)*.67)*.054;
+  let x=trailX(y)+(hash(k*7+98)-.5)*.43;
+  // Leave a short approach to either side of each seasonal shoot.
+  for(const q of shootSites)if(Math.abs(q.y-y)<.057&&Math.abs(x-q.x)<.27)x=q.x+Math.sign(x-q.x)*.32;
+  if(Math.hypot((x-CLEARING.x)/.29,(y-CLEARING.y)/.165)<1||
+     Math.hypot((x-REST.x)/.19,(y-REST.y)/.11)<1||
+     [...added,...Place.objects,...shootSites].some(o=>Math.hypot(x-o.x,1.6*(y-o.y))<.106))continue;
+  const young=y>-1.12,kind=young?k%2:k%4;
+  const a=['pair','arc','single','light'][kind],h=(young?.162:.208)+hash(k+131)*.075;
+  added.push({x,y,id:1000+k,a:'bamboo-'+a+'.webp',w:h*1.6*[.68,.92,.704,.82][kind],h,
+   o:.94,f:hash(k+83)>.5});
+ }
+ added.push({id:1100,x:1.79,y:-1.617,w:.285,h:.256,a:'bamboo-single.webp',o:.93});
+ return added;
+}
+const nativeStems=Place.objects.map(entranceRoot).concat(centreStands());
 const nativeTrunks=nativeStems.filter(isStem).map(o=>({o,i:o.id}));
 const stemIds=new Set(nativeTrunks.map(q=>q.i));
 const REPLANT_YOUNG_MIN=.22,REPLANT_SHOOT_AGE=1200;
@@ -331,15 +348,17 @@ function dryCulms(s){
 const REPLANT_CELL=.09;
 const occupiedCell=(x,y)=>x+':'+y;
 function replantSpace(s,boxes,roots){
- const ground=[];
+ const ground=[],legacyBank=[];
  const walk=World.accessTravel(s);
  for(let row=0,y=walk.y0+.035;y<Y1-.035;y+=.060,row++){
   for(let x=walk.x0+.035+(row%2)*.045;x<walk.x1-.035;x+=.09){
    const point={x,y};
-   if(Math.abs(x-trailX(y))<Place.trailHalfWidth+.075||coveredBy(point,boxes,.03)||World.inWater(s,point)||
+   if(coveredBy(point,boxes,.03)||World.inWater(s,point)||
       Math.hypot((x-CLEARING.x)/(CLEARING.rx+.065),(y-CLEARING.y)/(CLEARING.ry+.035))<1||
       Math.hypot((x-REST.x)/(REST_CLEAR.rx+.08),(y-REST.y)/(REST_CLEAR.ry+.04))<1)continue;
    ground.push(point);
+   // Keep historic seeded sites stable for old shelter layouts. New paths can use the entire grove.
+   if(Math.abs(x-trailX(y))>=Place.trailHalfWidth+.075)legacyBank.push(point);
   }
  }
  const occupied=new Map();
@@ -370,9 +389,10 @@ function replantSpace(s,boxes,roots){
    if(best)add(best);
    return best?{x:best.x,y:best.y}:null;
   }
-  const offset=Math.floor(hash(seed*17.3+origin.x*43+origin.y*19)*ground.length);
-  for(let i=0;i<ground.length;i++){
-   const point=ground[(offset+i)%ground.length];
+  const candidates=seed<1000?legacyBank:ground;
+  const offset=Math.floor(hash(seed*17.3+origin.x*43+origin.y*19)*candidates.length);
+  for(let i=0;i<candidates.length;i++){
+   const point=candidates[(offset+i)%candidates.length];
    if(!available(point))continue;
    add(point);
    return point;
@@ -448,12 +468,14 @@ function replant(s,boxes=[],cal=Env().calendar(s),delay=false){
  const find=replantSpace(s,boxes,roots);
  // docs/forest-signs/REGROWTH.md: 꾸미기에 밀린 줄기는 빈자리를 잠시 남긴다. 게임 하루 뒤부터 자리를 찾고,
  // 함께 밀린 줄기는 5분 간격으로 한 포기씩 돋는다. 자리가 없으면 예정 시각이 지나도 기다린다.
+ const roads=footprints.filter(b=>b.pathSoil);
  let queued=Object.values(rows).filter(q=>q.due>s.worldTick).length;
  for(const {i,point} of pendingStems){
-  const old=rows[i],due=old?.dormant?old.due:delay?s.worldTick+REGROW_DELAY+REGROW_GAP*queued++:undefined;
+  const old=rows[i],due=old?.dormant?old.due:delay&&!coveredBy(point,roads)?s.worldTick+REGROW_DELAY+REGROW_GAP*queued++:undefined;
   if(due>s.worldTick){rows[i]={x:point.x,y:point.y,age:0,dormant:true,due};continue;}
-  const site=find(i,point);
-  rows[i]=site?{...site,age:0}:{x:point.x,y:point.y,age:0,dormant:true};
+  const road=!old?.dormant&&coveredBy(point,roads);
+  const site=find(i,point,road?roads:null);
+  rows[i]=site?{...site,age:road?(old?.age??CYCLE.GROW):0}:{x:point.x,y:point.y,age:0,dormant:true};
  }
  if(pendingStems.length){
   s.world.bambooRegrowth=rows;
@@ -464,17 +486,17 @@ function replant(s,boxes=[],cal=Env().calendar(s),delay=false){
   }
  }
  for(const fern of pendingFerns){
-  const site=find(World.BambooFerns.slot(fern.id)+4096,fern,fern.regrowAt!==undefined?decor:null);
-  if(site){Object.assign(fern,site);World.BambooFerns.resprout(fern);delete fern.dormant;}
+  const site=find(World.BambooFerns.slot(fern.id)+4096,fern,fern.regrowAt!==undefined?decor:coveredBy(fern,roads)?roads:null);
+  if(site){const shift=coveredBy(fern,roads)&&fern.regrowAt===undefined;Object.assign(fern,site);if(!shift)World.BambooFerns.resprout(fern);delete fern.dormant;}
   else fern.dormant=true;
  }
  for(const {q,point} of pendingYoung){
-  const site=find(8192+q.at,point);
-  if(site){Object.assign(q,{x:site.x,y:site.y-YOUNG_ROOT_OFFSET,at:clock(cal)});delete q.dormant;}
+  const road=coveredBy(point,roads),site=find(8192+q.at,point,road?roads:null);
+  if(site){Object.assign(q,{x:site.x,y:site.y-YOUNG_ROOT_OFFSET,at:road?q.at:clock(cal)});delete q.dormant;}
   else q.dormant=true;
  }
  for(const q of pendingShoots){
-  const site=find(12288+Number(q.id.slice('bamboo-shoot-'.length)),q,q.foraged?decor:null);
+  const site=find(12288+Number(q.id.slice('bamboo-shoot-'.length)),q,q.foraged?decor:coveredBy(q,roads)?roads:null);
   if(site){
    Object.assign(q,site);delete q.dormant;
    if(q.foraged)resproutShoot(s,q);
@@ -733,10 +755,46 @@ function validateCycle(s){
 /* 1.3.107 반그늘: 줄기가 빽빽할수록 그늘이 짙다. 공터 가운데는 하늘이 열려 그늘이 거의 없지만,
    공터를 둘러싼 높은 벽이 북쪽 가장자리의 쉼 자리에는 하루 내내 그늘을 드리운다. */
 const SHADE_MAX=.56;
+// Index the unedited forest once. Only nearby roots and the relatively few edited rows
+// affect an environmental query. A move, a cut and regrowth all change the same canopy.
+const canopyCells=new Map(),cell=(x,y)=>x+64*y;
+for(const {o} of nativeTrunks){
+ const key=cell(Math.floor(o.x/.39),Math.floor(o.y/.25));
+ if(!canopyCells.has(key))canopyCells.set(key,[]);
+ canopyCells.get(key).push(o);
+}
+function canopy(s,p){
+ const life=s.world.bambooCycle,rows=regrowth(s);
+ const cx=Math.floor(p.x/.39),cy=Math.floor(p.y/.25);
+ const live=id=>!life||!life.gone.includes(id)&&!life.fallen.some(f=>f.i===id);
+ const weight=q=>{
+  const dx=q.x-p.x,dy=(q.y-p.y)*1.6;
+  return Math.max(0,1-(dx*dx+dy*dy)/.15)**2;
+ };
+ let base=0,total=0;
+ for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){
+  const group=canopyCells.get(cell(x,y));
+  if(!group)continue;
+  for(const o of group){
+   const w=weight(o);base+=w;
+   if(!rows?.[o.id]&&live(o.id))total+=w;
+  }
+ }
+ if(rows)for(const i in rows){
+  const r=rows[i];
+  if(!r.dormant&&live(+i))total+=weight(r)*clamp(r.age/CYCLE.GROW);
+ }
+ if(life?.young.length){
+  const now=cycleClock(s);
+  for(const q of life.young)if(!q.dormant)total+=weight(youngRoot(q))*(.12+.88*clamp((now-q.at)/CYCLE.GROW));
+ }
+ const natural=density(p.x,p.y);
+ return clamp(natural*Math.min(1,total/Math.max(.22,base))+.17*Math.max(0,total-base));
+}
 function shade(s,p){
  const benchShade=p&&seatedBench(s,p)?.id===ROCK_BENCH ? .44 : 0;
  if(!p||!World.areaOpen(s,'lower')||p.y<Y0-.02||p.y>Y1+.02)return benchShade;
- let v=Math.pow(density(p.x,p.y),.8)*SHADE_MAX;
+ let v=Math.pow(canopy(s,p),.8)*SHADE_MAX;
  const r=Math.hypot((p.x-REST.x)/(REST_CLEAR.rx*1.25),(p.y-REST.y)/(REST_CLEAR.ry*1.25));
  if(r<1)v=Math.max(v,.42*(1-r*r*.30));
  return clamp(Math.max(v,benchShade),0,SHADE_MAX);
@@ -744,7 +802,7 @@ function shade(s,p){
 const restSpot=s=>World.areaOpen(s,'lower')?{x:REST.x,y:REST.y}:null;
 function windCover(s,p){
  if(!p||!World.areaOpen(s,'lower'))return 0;
- const d=density(p.x,p.y);
+ const d=canopy(s,p);
  if(d<=0)return 0;
  return clamp(Math.pow(d,.7)*.62,0,.62);
 }

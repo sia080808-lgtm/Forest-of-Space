@@ -174,7 +174,7 @@ test('player-placed bamboo ferns keep their position and storage across old save
  assert.throws(()=>F.layout(s,{[id]:approach},{purchase:true}),/대숲/);
  s.world.bambooTrailFound=true;
  s=buy(s,'lower');
- assert.equal(W.BambooFerns.all(s).length,20);
+ assert.equal(W.BambooFerns.all(s).length,26);
  const old=F.migrate(F.clone(s));
  F.layout(old,{[id]:approach},{purchase:true});
  const paid=30-F.Sunlight.prices['bamboo-fern'];
