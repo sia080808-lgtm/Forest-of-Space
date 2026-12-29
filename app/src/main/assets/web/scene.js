@@ -6680,8 +6680,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    // Blend the two neighbouring washes over the pale track once per seasonal floor.
    // Preserve the moss-forest approach and the soft transparent southern edge.
    const wash=ForestEffects.canvas(image.width,image.height),brush=wash.getContext('2d');
-   brush.drawImage(image,-image.width*.21,0);brush.globalAlpha=.48;
-   brush.drawImage(image,image.width*.23,0);brush.globalAlpha=1;
+   brush.drawImage(image,-Math.round(image.width*.21),0);brush.globalAlpha=.5;
+   brush.drawImage(image,Math.round(image.width*.23),0);brush.globalAlpha=1;
    brush.globalCompositeOperation='destination-in';
    const mask=brush.createLinearGradient(0,0,image.width,0);
    for(const [t,a] of [[0,0],[.29,0],[.42,1],[.59,1],[.71,0],[1,0]])mask.addColorStop(t,'rgba(0,0,0,'+a+')');
