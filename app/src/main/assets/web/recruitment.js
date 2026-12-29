@@ -287,8 +287,11 @@ function observeCombinations(s,event,held){
    let ok=false;
    const close=p=>distance(p,z)<.16;
    const resting=p=>close(p)&&!p.motion.distance&&['rest','moss','sleep'].includes(p.motion.kind);
-   if(id==='jureong')ok=friends.some(p=>close(p)&&p.motion.photosynthesizing);
-   if(id==='neolbi')ok=friends.some(resting);
+   // 만남 조건 점검: 코로나는 낮에 볕을 쬐는 순간만, 엘레판은 '쉬는 자세'만 인정해 하루 이상 걸리곤 했다.
+   // 베이치처럼, 보러 온 친구가 그 곁에 멈춰 서면 인정한다(바위는 보러 온 친구가 자리 앞에 서므로 그 걸음도 센다).
+   const stopped=p=>!p.motion.distance&&(close(p)||p.stroll?.discovery===z.id&&distance(p,z)<.3);
+   if(id==='jureong')ok=friends.some(p=>close(p)&&p.motion.photosynthesizing||stopped(p));
+   if(id==='neolbi')ok=friends.some(stopped);
    if(id==='duri'&&s.worldTick>=z.at+6){
     const finder=friends.find(p=>passedLunch(p,z));
     if(finder){
@@ -356,8 +359,8 @@ function discoveryWalk(s,p){
   if(ownOrVisiting(s,id)||d.found?.[id]||id==='superbum'&&World.streamClosed(s))continue;
   for(const {site:z,bridge} of pairs(s,id)){
    const going=s.individuals.filter(q=>q!==p&&q.stroll?.discovery===z.id);
-   // 베이치: 억새숲 밖에 있는 친구도 심은 억새를 보러 간다(전에는 1.75 안에 있을 때만).
-   if(going.length||near(z,p)>(id==='bosong'?9:1.75)||id==='duri'&&s.worldTick<z.at+6)continue;
+   // 베이치·엘레판: 그 지역 밖에 있는 친구도 보러 간다(전에는 1.75 안에 있을 때만 — 대숲 물받이는 쉼터에서 그보다 멀다).
+   if(going.length||near(z,p)>(id==='bosong'||id==='neolbi'?9:1.75)||id==='duri'&&s.worldTick<z.at+6)continue;
    d.walkAt=s.worldTick+8;
    const end=bridge?.nodes.at(-1),start=bridge?.nodes[0];
    const aim=bridge?(near(p,start)<near(p,end)?end:start):id==='jureong'?space.socket(s,z.id):z;
