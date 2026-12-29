@@ -4161,7 +4161,10 @@ class ForestScene {
     const px=t.x+Sh.sourceX(x,f),py=t.y+(y-190)*t.sy;i?ctx.lineTo(px,py):ctx.moveTo(px,py);
    });ctx.closePath();
   });
-  this.shelterArt(f);this.pickClip=null;c.restore();
+  this.shelterArt(f);
+  // 사용자 제보("쉼터 그래픽 버그"): 덧그린 지붕 조각에는 쉼터 안 등불 빛이 없어 밤에 어두운 네모로 보였다.
+  if(Sh.isRock(f)&&Forest.World.areaContains(s,f))globalThis.ForestSeasonalLight?.entrance(this,c,f,true);
+  this.pickClip=null;c.restore();
  }
  shelterDebug(){if(!this.inspector?.scenario?.startsWith('SH'))return;const c=this.ctx,s=this.state(),Sh=Forest.Shelter;c.save();c.font='8px sans-serif';for(const f of s.shelters.facilities){const poly=Sh.polygon(f),a=Sh.ledger(s,f);c.strokeStyle='#4b8169';c.beginPath();poly.forEach((q,i)=>i?c.lineTo(q.x*360,q.y*576):c.moveTo(q.x*360,q.y*576));c.closePath();c.stroke();const t=Sh.transform(f);c.fillStyle='#334d40';c.fillText((a.used/4)+' used / '+(a.reserved/4)+' reserved / '+a.total/4,t.x+25,t.y+184);}for(const p of s.individuals){const b=Sh.bounds(p);c.strokeStyle=Sh.inside(s,p)?'#538661':'#b37a4d';c.strokeRect(b.left*360,b.top*576,(b.right-b.left)*360,(b.bottom-b.top)*576);}c.restore();}
 
