@@ -82,7 +82,8 @@ test('1.3.189 the app primes while the title is up and enters when the first pic
  a.match(shell,/private static final long SETTLE_MS = 440;/);
  a.match(shell,/long wait = settleWait\(\);[^\n]*\n\s*if \(wait > 0\) ui\.postDelayed\(openPage, wait\); else web\.loadUrl\(ORIGIN\);/);
  a.match(shell,/ui\.removeCallbacks\(resumePage\);\s*long wait = settleWait\(\);\s*if \(wait > 0\) ui\.postDelayed\(resumePage, wait\); else resumePage\.run\(\);/);
- a.match(shell,/protected void onPause\(\) \{\s*foreground = false;\s*ui\.removeCallbacks\(resumePage\);/);
+ // onPause는 foreground를 내린 뒤 다른 호출(바탕화면 가림 갱신)보다 늦지 않게 resumePage 예약을 걷는다.
+ a.match(shell,/protected void onPause\(\) \{\s*foreground = false;\s*(?:updateWallpaperCoverage\(\);\s*)?ui\.removeCallbacks\(resumePage\);/);
  const wall=fs.readFileSync(WEB+'wallpaper.js','utf8').match(/DIVE_MS=(\d+),DIVE_STILL_MS=(\d+)/);
  a.ok(440>=+wall[1]+ +wall[2],'셸의 기다림은 바탕화면이 다가가 멈춰 서는 시간보다 길다');
 });

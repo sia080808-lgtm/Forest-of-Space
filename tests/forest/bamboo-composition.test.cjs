@@ -131,6 +131,8 @@ test('the bamboo wash follows both sides of the real trail without a rectangular
  assert.equal(roots(sunny).some(p=>same(p,held)),false,'a covered stem no longer casts a shadow');
  // Moving or storing the eaves must never leave a dark mark under the old seat.
  const state=F.clone(s),id=F.BambooGrove.EAVES;
+ // 1.3.243부터 북쪽 숲길과 대숲은 따로 열린다. 닫힌 지역에 놓인 처마는 그려지지 않으므로 대숲을 연다.
+ require(web+'admin').run(F,state,'area','lower',true);
  state.world.bambooBenches=[{id,x:1.18,y:-.94,flip:false}];
  const under=x=>{
   c.fillStyle='#e5d4ab';c.fillRect(band.x0*200,band.y0*320,710,960);
