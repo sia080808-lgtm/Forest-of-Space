@@ -3025,7 +3025,8 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: leaf shade ingredients keep the visiting friend and current balance untouched');
 }
 {
- const current=F.create(Date.now(),341),B=F.BambooGrove;
+ // Camera, drinking pose and simulation must all use the map installed by index.html.
+ const F=win.Forest,current=F.create(Date.now(),341),B=F.BambooGrove;
  current.started=true;current.environment.tutorialDone=true;current.sunlight.balance=400;
  current.worldTick=3980;current.recruitment.nextAttempt=1e9;
  current.world.bambooTrailFound=true;F.unlockArea(current,'lower');

@@ -117,13 +117,43 @@
   landmark(w.fortressRuins?.['fortress-wall'],.39,3.46,.39,3.38);
   landmark(w.fortressRuins?.['fortress-steps'],2.60,4.57,2.60,4.085);
   landmark(w.meadowRuin,1.58,4.18,1.58,3.73);
-  for(const q of [s.patches,s.shelters,s.spring,s.objects,s.individuals,s.trailMemories,s.placeMemories])visit(q);
-  for(const key of ['bambooFerns','bambooShoots','bambooRegrowth','bambooSpring','bambooBenches','bambooDecor','meadowDecor','bambooCycle','bambooLife','trees','neighborObservations','meadowPuddles','meadowGobi','meadowRuin','fortressRuins','silvergrassPlants','silvergrassReplanted','silvergrassGobiSites','groundPuddles','meadowButterfly'])visit(w[key]);
+  const homes=new Map();
+  for(const q of [...(s.shelters?.facilities??[]),...(s.shelters?.stored??[])]){
+   if(q.y>=north)continue;
+   const before=q.y;
+   q.y=Math.max(-1.48,mapY(before));
+   homes.set(q.id,q.y-before);
+   seen.add(q);
+  }
+  // Seats are local to their shelter. Translate the occupant and the seat
+  // together instead of shortening the distance between them and the door.
+  for(const pet of s.individuals??[]){
+   const seat=pet.shelter,dy=homes.get(seat?.facilityId);
+   if(dy===undefined)continue;
+   if(seat.phase==='restingInside')pet.y+=dy;
+   if(Number.isFinite(seat.y))seat.y+=dy;
+   if(seat.exitPoint)seat.exitPoint.y+=dy;
+   seen.add(seat);
+   if(seat.phase==='restingInside'){
+    for(const value of Object.values(pet))visit(value);
+    seen.add(pet);
+   }
+  }
+  for(const q of [s.patches,s.shelters,s.spring,s.objects,s.individuals,s.trailMemories,s.placeMemories,s.snowPlay])visit(q);
+  // Worn paths store the ground coordinate in 1/1600 units rather than {x,y}.
+  for(const row of s.wornGrass??[])if(Array.isArray(row)&&Number.isSafeInteger(row[1]))
+   row[1]=Math.round(mapY(row[1]/1600)*1600);
+  for(const q of [...(s.patches??[]),...(s.objects?.stored??[])])if(q.y<north)q.y=Math.max(-1.55,q.y);
+  for(const q of s.objects?.springCopies??[])if(q.y<north)q.y=Math.max(-1.53,q.y);
+  for(const key of ['bambooFerns','bambooShoots','bambooRegrowth','bambooSpring','bambooBenches',
+    'bambooDecor','meadowDecor','bambooCycle','bambooLife','trees','neighborObservations','meadowPuddles',
+    'meadowGobi','meadowRuin','fortressRuins','silvergrassPlants','silvergrassReplanted','silvergrassGobiSites',
+    'groundPuddles','meadowButterfly'])visit(w[key]);
   for(const q of w.bambooFerns??[])q.y=Math.max(-1.56,q.y);
   for(const q of w.trees??[])if(q.y>south)q.y=Math.max(3.03,Math.min(4.08,q.y));
   const clampY=(p,lo,hi)=>{if(Number.isFinite(p?.y))p.y=Math.max(lo,Math.min(hi,p.y));};
   for(const q of s.individuals??[]){
-   clampY(q,-1.56,4.21);
+   if(q.shelter?.phase!=='restingInside')clampY(q,-1.56,4.21);
    if(q.stroll?.windMeadow)q.stroll.y=3.992;
   }
   for(const q of w.meadowPuddles??[])clampY(q,3.02+1.12*q.ry+.001,4.21-1.12*q.ry-.001);
@@ -141,6 +171,7 @@
   }
   for(const e of s.events??[])visit(e.viewPoint);
   w.compactRegions=1;
+  return true;
  }
  root.ForestRegionLayout=Object.freeze({depth,mapY,sourceY,groves,beds,seats,upgrade});
 })(globalThis);

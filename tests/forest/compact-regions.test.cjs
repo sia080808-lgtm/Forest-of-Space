@@ -35,6 +35,9 @@ test('upgrade keeps player plant IDs, grass, stored decor, visits, and the water
  const s=opened(),w=s.world;
  delete w.compactRegions;s.version='1.3.272';
  const channel=structuredClone(w.waterway);
+ s.wornGrass=[[500,-5040,1,1],[1500,7600,2,1]];
+ s.wornGrassTick=s.worldTick;
+ Object.assign(s.shelters.facilities[0],{x:2.76,y:-3.11});
  w.bambooRegrowth={409:{x:.45,y:-3.11,age:70}};
  w.bambooBenches[1].y=-2.81;
  w.bambooFerns[0].y=-3.24;
@@ -47,6 +50,9 @@ test('upgrade keeps player plant IDs, grass, stored decor, visits, and the water
  F.valid(migrated);
  const m=migrated.world;
  a.equal(m.compactRegions,1);
+ a.equal(migrated.shelters.facilities[0].y,-1.48);
+ a.equal(migrated.wornGrass[0][1],Math.round(W.layout.mapY(-3.15)*1600));
+ a.equal(migrated.wornGrass[1][1],Math.round(W.layout.mapY(4.75)*1600));
  a.equal(m.bambooRegrowth[409].age,70);
  a.ok(B.trunks(migrated).some(q=>q.i===409&&B.inside(q.o)));
  a.equal(m.bambooBenches[1].y,W.layout.mapY(-2.81));
