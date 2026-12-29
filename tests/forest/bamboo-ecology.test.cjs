@@ -609,7 +609,14 @@ test('fixed bench footprints replace one root with one distant shoot on unlock a
  const inFront=original.filter(root=>spaces.some(box=>box.sightlineOnly&&F.World.inside(before,root,box))&&
   !occupied.some(box=>F.World.inside(before,root,box)));
  a.ok(covered.length>1);
- a.ok(inFront.length>0);
+ // The new layout keeps the sightline open. Test an old transplanted root there.
+ const sight=spaces.find(box=>box.sightlineOnly);
+ const old={x:(sight.x0+sight.x1)/2,y:sight.y1-.05,age:B.CYCLE.GROW};
+ const legacy=F.clone(before);
+ legacy.world.bambooRegrowth={349:old};
+ const loaded=F.migrate(legacy);
+ a.deepEqual(loaded.world.bambooRegrowth[349],old);
+ a.ok(B.trunks(loaded).some(q=>q.i===349&&q.o.x===old.x&&q.o.y===old.y));
 
  const existing=original.find(root=>root.y<-2.92&&!spaces.some(box=>F.World.inside(before,root,box)));
  before.world.bambooRegrowth={[existing.id]:{x:existing.x,y:existing.y,age:1400}};

@@ -54,7 +54,9 @@ test('existing IDs survive infill and the glade, rest spot and entrance remain u
  a.equal(B.density(B.CLEARING.x,B.CLEARING.y),0);
  a.equal(B.density(B.REST.x,B.REST.y),0);
  const extra=B.stems().filter(q=>q.id>=1000);
- a.equal(new Set(extra.map(o=>o.id)).size,38);
+ a.equal(new Set(extra.map(o=>o.id)).size,25);
+ a.equal(B.trunks().length,250);
+ a.equal(new Set(B.trunks().map(t=>t.i)).size,250);
  a.ok(extra.every(p=>Math.hypot((p.x-B.CLEARING.x)/.29,(p.y-B.CLEARING.y)/.165)>=1));
  // The old centre line no longer excludes vegetation.
  for(const y of [5.5,6.5,7.5].map(north)){

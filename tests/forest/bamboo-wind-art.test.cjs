@@ -16,7 +16,9 @@ async function setup(t){
  const sc=Object.assign(Object.create(Scene.prototype),{camera:{z:1},phase:1,assets:{bambooUnderstory:await asset},cal:()=>({id:'summer'})});
  const s=F.create(0,410);s.world.lowerScrollPreview=true;
  Object.assign(s.weather,{wind:48,wind_dir:.3,kind:'sun',intensity:0});
- const o=B.stems(s).find(p=>p.id===3);
+ // Exercise a planted culm inside both test canvases, even after replanting.
+ const o=B.stems(s).find(p=>p.a==='bamboo-light.webp'&&p.x>.2&&p.x<1.1&&p.y>-.72&&p.y<-.48);
+ assert.ok(o,'a live entrance culm is visible in both frames');
  const draw=(rows,covered=()=>false)=>{
   const c=createCanvas(640,610).getContext('2d'),queue=[];
   c.translate(0,695);const m=c.getTransform();

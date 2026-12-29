@@ -3181,7 +3181,7 @@ class ForestScene {
  }
  // 1.1.6: draw fn into a buffer covering the friend (its box in the 1254 px rig frame, feet at 627,1066, tall enough for 슈퍼범), darken it by ×0.86
  // (= the old brightness(.86) filter) and put it back; the main canvas's clip and alpha still apply
- dimmed(c,fn,rim){const T=c.getTransform(),pts=[[-450,-1000],[1700,-1000],[-450,1350],[1700,1350]].map(([u,v])=>[T.a*u+T.c*v+T.e,T.b*u+T.d*v+T.f]);
+ dimmed(c,fn,rim,canopy,dim=true){const T=c.getTransform(),pts=[[-450,-1000],[1700,-1000],[-450,1350],[1700,1350]].map(([u,v])=>[T.a*u+T.c*v+T.e,T.b*u+T.d*v+T.f]);
   const W=this.canvas.width,H=this.canvas.height;
   // Keep the rim anchored to the full pose at the edges of the viewport.
   const pad=rim?384:0;
@@ -3192,17 +3192,21 @@ class ForestScene {
   const moon=rim&&!rim.fire&&rim.night>0&&!rim.direct;
   if(moon){
    rim=globalThis.ForestSeasonalLight.moonRim(this,rim,bw,bh);
-   if(!rim)return fn(c);
+   if(!rim&&!canopy)return fn(c);
   }
   const limit=rim?.fire?(this.regionalLite?384:640):(this.regionalLite&&!moon?224:384);
-  if(rim&&(bw>limit||bh>limit||bw<28||bh<28))return fn(c);
+  if(rim&&(bw>limit||bh>limit||bw<28||bh<28)){
+   if(!canopy)return fn(c);
+   rim=null;
+  }
   const buf=this.dimBuf??=document.createElement('canvas');if(buf.width<bw||buf.height<bh){buf.width=Math.max(buf.width,bw);buf.height=Math.max(buf.height,bh);}const o=buf.getContext('2d');o.setTransform(1,0,0,1,0,0);o.globalCompositeOperation='source-over';o.globalAlpha=1;o.clearRect(0,0,bw,bh);
   o.setTransform(T.a,T.b,T.c,T.d,T.e-bx,T.f-by);
   this.dimOrigin={x:bx,y:by};
   try{fn(o);}finally{this.dimOrigin=null;}
   o.setTransform(1,0,0,1,0,0);
   if(rim)globalThis.ForestSeasonalLight.rim(o,bw,bh,rim,this.regionalLite);
-  else{o.globalCompositeOperation='source-atop';o.globalAlpha=1;o.fillStyle='rgba(0,0,0,.14)';o.fillRect(0,0,bw,bh);o.globalCompositeOperation='source-over';}
+  else if(dim){o.globalCompositeOperation='source-atop';o.globalAlpha=1;o.fillStyle='rgba(0,0,0,.14)';o.fillRect(0,0,bw,bh);o.globalCompositeOperation='source-over';}
+  if(canopy)canopy(o,bx,by);
   c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(buf,0,0,bw,bh,bx,by,bw,bh);c.restore();}
  // The selection ring shares world lighting with the friend.
  selectionRing(p,pos,phase){const c=this.ctx,s=this.state(),k=this.petSize(p)/48,x=pos.x*this.w,y=pos.y*this.h+1.5*k,rx=21*k,ry=6.6*k,light=Forest.Environment.lighting?.(s)?.brightness||1,boost=Math.min(1.6,1/Math.max(.58,light)),pulse=s.settings.reducedMotion?.5:.5+.5*Math.sin(phase*2.4),a=v=>Math.min(1,v*boost);this.ringPass={x,y,rx,ry,lw:Math.max(1,k*.8),pulse,light};
@@ -3542,6 +3546,8 @@ class ForestScene {
   const beads=!held&&!swimming&&!ride&&p.wetFilm>.05&&p.species!=='neolbi'&&globalThis.ForestFriendNature;
   const wing=this.pathWing?.flight.id===p.id&&this.pathWing.look?this.pathWing:null;
   const worldMatrix=(footfall||beads||wing)&&c.getTransform();
+  const canopy=!held&&!swimming&&!ride&&!mend&&!recipient&&!dicoYoyo&&
+   globalThis.ForestRegionalArt?.bamboo?.friendShade?.(this,c,pos,size);
   c.save();c.translate(x,y);
   const playerGreeting=glance?.kind==='player',replyNod=glance?.kind==='reply-nod';
   if(gesture?.sprayHit){
@@ -3844,7 +3850,11 @@ class ForestScene {
      windLeaf:undefined,tap:undefined,baskGlow:false,dicoYoyo,ladyGuest:undefined,rainGesture:undefined};
     this.rememberPick(c,'pet',p.id,[-600,-700,2454,2100],ctx=>ForestRig.draw(ctx,artSet,shape));
    }
-   try{if(dim||rim)this.dimmed(c,go,rim);else go(c);}finally{if(recipient)delete c.onLeafTear;}
+   try{
+    const shadeBody=canopy&&!rigOpt.deferFront&&(!c.filter||c.filter==='none')&&canopy;
+    if(dim||rim||shadeBody)this.dimmed(c,go,rim,shadeBody,!!dim);
+    else go(c);
+   }finally{if(recipient)delete c.onLeafTear;}
    if(ride||lakeVisitor)globalThis.ForestRegionalArt?.lake?.rider(this,c,s,p,ride,lakeVisitor,direction*mirror);
    if(wing)globalThis.ForestFriendNature.perchPoint(wing,c,worldMatrix,rigOpt,sit);
    if(beads)beads.rainBeads(this,s,p,worldMatrix,v,rigOpt,sit,moving,size);
@@ -6465,6 +6475,23 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(pose.alpha>=.8)this.observeJournal('lower-dudeogi',pose,0);
   },[pose.x-art.w*.7,pose.y-height/h*1.15,pose.x+art.w*.7,pose.y+.03],true);
  }
+ // The caster and visible sprite use the same height, growth and bank.
+ bambooPose(stem,C){
+   const B=Forest.BambooGrove;
+   // Work in small stands, rather than putting each culm on the same
+   // vertical grid. A stand shares a lean and a break in the light. Roots,
+   // selectable single stems and the width of the walk do not move.
+   const bundle=stem.id<1000&&stem.a!=='bamboo-single.webp'&&stem.a!=='bamboo-dry.webp'&&stem.a!=='shelter-rock.webp'&&!C.dry.has(stem.id);
+   const bank=bundle?Math.sin(stem.x*7.12+stem.y*4.23)*.57+Math.cos(stem.y*11.5-stem.x*3.8)*.43:0;
+   const variation=bundle?B.hash(stem.id*1.12+7):.5;
+   const margin=bundle&&stem.a==='bamboo-light.webp'&&stem.y>-.99?
+    gentle((stem.y+.99)/.39)*(.29+.62*variation):0;
+   const growth=stem.growthScale??1;
+   const o=growth===1&&!bundle?stem:{...stem,w:stem.w*growth*(1+margin*.85+bank*.083),
+    h:stem.h*growth*(1+margin+bank*.19+(variation-.5)*.21)};
+   const lean=bundle?.082*bank+.047*(variation-.5):0;
+   return {o,bank,bundle,lean};
+ }
  bambooBreeze(s){
   const strength=Math.min(s.weather.wind/70,1);
   if(!strength||s.settings.reducedMotion||this.editing)return null;
@@ -6500,6 +6527,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   c.drawImage(plant&&small?distantCulm(art):art,...rect);
   if(plant&&occludes){
    if(!bent){c.save();c.translate(x,y);}
+   globalThis.ForestRegionalArt?.bamboo?.receive?.(this,c,art,o,sway,[-dw/2,-dh,dw,dh]);
    globalThis.ForestSeasonalLight?.leafLight?.(this,c,art,-dw/2,-dh,dw,dh,x,y,sway,o.f?-1:1);
    if(!bent)c.restore();
   }
@@ -6605,6 +6633,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     ForestSurfaces.wash(c,x+370*k+dx*.084,y+730*k+depth*.73,dw*.242,dh*.085,'65,58,44',.37*sun.direct,1.7);
    }
    c.drawImage(bed,x,y,dw,dh);
+   globalThis.ForestRegionalArt?.bamboo?.receive?.(this,c,bed,q,0,[x,y,dw,dh]);
    if(!restoring)this.rememberPick(c,'patch',q.id,[x,y,dw,dh],ctx=>ctx.drawImage(bed,x,y,dw,dh));
    const dry=1-gentle((basin?.water??0)/1.6);
    if(dry>.005){
@@ -6865,6 +6894,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     if(site.flip){c.translate(2*site.x*w,0);c.scale(-1,1);}
     if(site.id===B.ROCK_BENCH)this.seatFooting(c,rect,site,false);
     c.drawImage(painted,...rect);
+    globalThis.ForestRegionalArt?.bamboo?.receive?.(this,c,painted,site,0,rect);
     this.rememberSprite(c,this.editing?'patch':'bamboo-bench',site.id,art,rect);
     c.restore();
     globalThis.ForestSeasonalLight?.porch(this,c,site.id,rect,site);
@@ -7430,24 +7460,14 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     },[stem.x-.065,stem.y-.065,stem.x+.065,stem.y+.01]);
     continue;
    }
-   // Work in small stands, rather than putting each culm on the same
-   // vertical grid. A stand shares a lean and a break in the light. Roots,
-   // selectable single stems and the width of the walk do not move.
-   const bundle=stem.id<1000&&stem.a!=='bamboo-single.webp'&&stem.a!=='bamboo-dry.webp'&&stem.a!=='shelter-rock.webp'&&!C.dry.has(stem.id);
-   const bank=bundle?Math.sin(stem.x*7.12+stem.y*4.23)*.57+Math.cos(stem.y*11.5-stem.x*3.8)*.43:0;
-   const variation=bundle?B.hash(stem.id*1.12+7):.5;
-   const margin=bundle&&stem.a==='bamboo-light.webp'&&stem.y>-.99?
-    gentle((stem.y+.99)/.39)*(.29+.62*variation):0;
-   const growth=stem.growthScale??1;
-   const o=growth===1&&!bundle?stem:{...stem,w:stem.w*growth*(1+margin*.85+bank*.083),
-    h:stem.h*growth*(1+margin+bank*.19+(variation-.5)*.21)};
+   const {o,bank,bundle,lean}=this.bambooPose(stem,C);
    const rock=o.a==='shelter-rock.webp',dry=C.dry.has(o.id);
    const rub=dry&&brushing&&o.id===npc.culm?brushing.heading*brushing.rub*.11:0;
    const reach=rock?0:(bundle?.10*o.h*h/w:0)+((breeze||rub)?.19*o.h*h/w:0)+Math.min(.67*o.w,.42*o.h*h/w);
    if(!overlapsView(view,o.x-o.w/2-reach,o.y-o.h,o.x+o.w/2+reach,o.y+.05)||!rock&&rootCovered?.(o))continue;
    const art=dry?(dryArt||A['bambooArt_'+o.a]):A['bambooArt_'+o.a];
    if(!art)continue;
-   const lean=bundle?.082*bank+.047*(variation-.5):0;
+
    const sway=rock?0:this.bambooSway(breeze,o,dry ? .68 : 1)+rub+lean;
    const group=(bundle||stem.id>=1000)&&!dry&&!clinging.has(o.id)&&o.growthScale===undefined&&!this.groundSnowLayer?.settled&&
     this.clusterFrame?.clearOfFriends(o.x,o.y);
@@ -7463,6 +7483,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      this.clusterFrame.plant(ink,root,o.x*w,o.y*h,o.f?-1:1,sway);
      const small=this.camera.z<.46||o.w*w*this.camera.scale*this.canvas.width/this.vw<=168;
      ink.drawImage(small?distantCulm(brush):brush,-o.w*w/2,-o.h*h,o.w*w,o.h*h);
+     globalThis.ForestRegionalArt?.bamboo?.receive?.(this,ink,brush,o,sway,[-o.w*w/2,-o.h*h,o.w*w,o.h*h]);
     }else this.paintBambooStem(ink,w,h,o,art,sway,!rock);
     if(!rock&&!dry&&(root||ink!==c||!this.farFrame||this.farFrame.to!==this.farFrame.nul))
      globalThis.ForestRegionalArt?.bamboo?.sprayAtNode?.(this,ink,o,w,h,breeze,sway,basin,root);
@@ -7726,6 +7747,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     const spring=grove.isSpring(this.restorePreview?.id)?this.restorePreview:grove.springSite(s);
     if(spring)bases.push(grove.springFootprint({...spring,...this.preview?.[spring.id]}));
     this.drawBambooUnderstory(c,w,h,s,view,groveLayers,stems,rootCovered,q=>this.groundFit(q,bases));
+    globalThis.ForestRegionalArt?.bamboo?.shafts?.(this,c,w,h,s,view,groveLayers);
     this.drawBambooGrove(c,w,h,s,view,groveLayers,stems,rootCovered);
    }
    this.drawBambooSpring(c,w,h,s,view,groveLayers);

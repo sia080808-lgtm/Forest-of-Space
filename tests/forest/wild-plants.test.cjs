@@ -296,7 +296,7 @@ test('a continuous run and reloaded clocks agree on the tick of natural decay, a
 });
 
 test('bamboo and grass stands move atomically, retaining offsets and age after reload',()=>{
- for(const [kind,id,x,y,count] of [['bamboo','1037',1.58,-2.15,4],['grass','2028',.2,3.73,12]]){
+ for(const [kind,id,x,y,count] of [['bamboo','1037',1.58,-2.15,3],['grass','2028',.2,3.73,12]]){
   const s=garden(),list=P.list(s,kind),first=list.find(q=>q.id===id);
   a.equal(new Set(list.map(t=>t.key)).size,list.length,'every visible root has a distinct edit key');
   const group=P.stand(list,first,.25);
@@ -329,10 +329,10 @@ test('bamboo and grass stands move atomically, retaining offsets and age after r
 
 test('new grove paths move living roots, prevent planting and release soil when stored',()=>{
  const s=garden(),B=F.BambooGrove,D=F.BambooDecor,id=D.ROAD+'-1';
- const root=P.list(s,'bamboo').find(q=>q.id==='1035');
+ const root=P.list(s,'bamboo').find(q=>q.id==='1037');
  const pose={x:root.x,y:root.y,turn:0,flip:false};
  const paved=change(s,n=>F.layout(n,{[id]:pose},{purchase:true}));
- const shifted=B.trunks(paved).find(q=>q.i===1035).o;
+ const shifted=B.trunks(paved).find(q=>q.i===1037).o;
  a.ok(F.Space.distance(shifted,root)>.05);
  a.equal(shifted.growthAge,B.CYCLE.GROW);
  a.throws(()=>change(paved,n=>P.place(n,root.key,pose)),/심을 곳/);
