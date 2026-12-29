@@ -4230,7 +4230,7 @@ ringGlow(t){const r=this.ringPass,n=r?Math.min(1,Math.max(0,(.95-r.light)/(.95-.
   const x0=editingPath?stream.x:W.MAP_SIDES.x0,x1=editingPath?stream.x+stream.width:Math.min(W.MAP_SIDES.x1,Math.max(b.x1,W.MAP_SIDES.x0+1.5));
   // Use the visible southern edge, including old saves and temporarily closed areas.
   // Before the lake, the forest itself limits the span to 1.5 garden widths.
-  const maxSpan=editingPath||b.y1>=W.SOUTH_SCROLL_END?Infinity:b.y1>=stream.end?2.6:2;
+  const maxSpan=editingPath?Infinity:W.layout?2:b.y1>=W.SOUTH_SCROLL_END?Infinity:b.y1>=stream.end?2.6:2;
   let y1=b.y1;
   if(editingPath)y1=Math.max(y1,ForestWaterway.editMaxY+.24);
   const fitWidth=!editingPath,old=cam.bounds;
@@ -5743,7 +5743,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const ground=ForestEffects.canvas(Math.ceil((x1-x0)*w/2),Math.ceil((end-top)*h/2));
    const ink=ground.getContext('2d');ink.scale(.5,.5);
    for(let i=0;i<WIND_MEADOW_WASHES.length;i++){
-    const [x,y,rx,ry,color,opacity]=WIND_MEADOW_WASHES[i];
+    const [x,oldY,rx,ry,color,opacity]=WIND_MEADOW_WASHES[i],y=Forest.World.layout?.mapY(oldY)??oldY;
     ForestSurfaces.wash(ink,(x-x0)*w,(y-top)*h,rx*w,ry*h,color,opacity,i*1.67);
    }
    grounds.set(end,ground);
@@ -6722,7 +6722,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    crossfadeBambooSoils(ink,image,groveTop,pixelsPerUnit);
    this.bambooFloorWarp=warped={source:floor,image};
   }
-  c.drawImage(warped.image,x0*w,groveTop*h,(x1-x0)*w,(edge-groveTop)*h);
+  const crop=globalThis.ForestRegionalArt?.bamboo?.washInView;
+  if(crop&&!this.farFrame)crop(c,warped.image,w,h,view,x0,groveTop,x1-x0,edge-groveTop);
+  else c.drawImage(warped.image,x0*w,groveTop*h,(x1-x0)*w,(edge-groveTop)*h);
  }
  // Source pixels. Fade the painted earth while protecting each leg,
  // post and the separate stepping stones with their original silhouettes.
@@ -7469,6 +7471,11 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(!art)continue;
 
    const sway=rock?0:this.bambooSway(breeze,o,dry ? .68 : 1)+rub+lean;
+   // Sway pivots about the root. A crown can lean into view even when
+   // the root is outside. Its side spray has its own independent extent.
+   const shift=sway*o.h*h/w;
+   const visibleStem=!view||this.farFrame||this.clusterFrame||overlapsView(view,
+    o.x-o.w/2+Math.min(0,shift)-.01,o.y-o.h-.01,o.x+o.w/2+Math.max(0,shift)+.01,o.y+.01);
    const group=(bundle||stem.id>=1000)&&!dry&&!clinging.has(o.id)&&o.growthScale===undefined&&!this.groundSnowLayer?.settled&&
     this.clusterFrame?.clearOfFriends(o.x,o.y);
    const season=group&&this.cal()?.id;
@@ -7484,7 +7491,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      const small=this.camera.z<.46||o.w*w*this.camera.scale*this.canvas.width/this.vw<=168;
      ink.drawImage(small?distantCulm(brush):brush,-o.w*w/2,-o.h*h,o.w*w,o.h*h);
      globalThis.ForestRegionalArt?.bamboo?.receive?.(this,ink,brush,o,sway,[-o.w*w/2,-o.h*h,o.w*w,o.h*h]);
-    }else this.paintBambooStem(ink,w,h,o,art,sway,!rock);
+    }else if(visibleStem)this.paintBambooStem(ink,w,h,o,art,sway,!rock);
     if(!rock&&!dry&&(root||ink!==c||!this.farFrame||this.farFrame.to!==this.farFrame.nul))
      globalThis.ForestRegionalArt?.bamboo?.sprayAtNode?.(this,ink,o,w,h,breeze,sway,basin,root);
     if(!root)note();

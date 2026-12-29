@@ -28,7 +28,7 @@ const defaults=Object.freeze([
  [.83,3.93,.265,.062,1.40],
  [2.04,4.42,.122,.034,.55],
  [.89,4.66,.200,.052,1.02]
-].map(([x,y,rx,ry,capacity],i)=>Object.freeze({id:'meadow-puddle-'+(i+1),x,y,rx,ry,capacity:Math.round(capacity*VOLUME_SCALE*100)/100,seed:i*1.9+.7,water:0})));
+].map(([x,y,rx,ry,capacity],i)=>Object.freeze({id:'meadow-puddle-'+(i+1),x,y:World.layout?.mapY(y)??y,rx,ry,capacity:Math.round(capacity*VOLUME_SCALE*100)/100,seed:i*1.9+.7,water:0})));
 const label=id=>NAME+' '+id.at(-1);
 const records=s=>s.world?.meadowPuddles??defaults;
 const active=s=>World.areaOpen(s,'meadow')?records(s):[];

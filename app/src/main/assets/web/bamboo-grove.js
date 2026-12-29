@@ -10,16 +10,17 @@ const Env=()=>typeof module==='object'?require('./environment.js'):globalThis.Fo
 const Decay=()=>typeof module==='object'?require('./bamboo-decay.js'):globalThis.ForestBambooDecay;
 const Objects=()=>typeof module==='object'?require('./objects.js'):globalThis.ForestObjects;
 const {y0:Y0,y1:Y1}=World.BAMBOO_BAND;
-const ENTRY_END=Y1-1,DENSE_END=Y1-2;
-const CLEARING=Object.freeze(Place.clearing);
-const REST=Object.freeze(Place.rest);
+const layout=World.layout;
+const ENTRY_END=Y1-(layout?.5:1),DENSE_END=Y1-(layout?1:2);
+const CLEARING=Object.freeze(layout?{...Place.clearing,y:-1.138,ry:.15}:Place.clearing);
+const REST=Object.freeze(layout?{...Place.rest,y:-1.15}:Place.rest);
 const REST_CLEAR=Object.freeze({rx:.17,ry:.085});
 const EAVES='bamboo-leaf-eaves',ROCK_BENCH='bamboo-rock-bench';
 // Bench contact points are measured on the painted planks at the approved camera angle.
 const BENCHES=[
- {id:EAVES,name:'대잎 처마',place:'대숲 초입',y:-.94,side:-1,width:.62,ratio:471/640,reach:1.12,rainCover:.76,windCover:.70,
+ {id:EAVES,name:'대잎 처마',place:'대숲 초입',y:layout?.seats[0][1]??-.94,side:-1,width:.62,ratio:471/640,reach:1.12,rainCover:.76,windCover:.70,
   seats:[[.408,.680],[.593,.715]]},
- {id:ROCK_BENCH,name:'바위 곁 평상',place:'대숲 깊은 곳',y:-2.67,side:1,width:.69,ratio:402/640,reach:.94,rainCover:.68,windCover:.65,
+ {id:ROCK_BENCH,name:'바위 곁 평상',place:'대숲 깊은 곳',y:layout?.seats[1][1]??-2.67,side:1,width:.69,ratio:402/640,reach:.94,rainCover:.68,windCover:.65,
   seats:[[.421,.765],[.582,.795]]}
 ];
 const SIDES=World.MAP_SIDES;
@@ -27,7 +28,8 @@ const SIDES=World.MAP_SIDES;
 const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
 const smooth=t=>t*t*(3-2*t);
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v;
-function trailX(y){
+function trailX(y){return sourceTrailX(layout?.sourceY(y)??y);}
+function sourceTrailX(y){
  const knots=Place.trail;
  const slot=knots.findIndex(point=>point[0]>y);
  if(slot<=0)return knots[slot===0?0:knots.length-1][1];
@@ -75,7 +77,7 @@ function defaultBenches(s){
  // A previous layout may already occupy the ideal spot. Keep the player's objects in place.
  const sites=BENCHES.flatMap(design=>{
   for(const dy of [0,-.24,.24,-.42,.42]){
-   const y=design.y+dy,x=trailX(y)+design.side*.55;
+   const y=design.y+dy,x=layout?.seats[design.side<0?0:1][0]??trailX(y)+design.side*.55;
    const site=benchPose(design.id,{x,y});
    const footprint=benchFootprint(site);
    if(blocks.some(box=>World.boxesOverlap(box,footprint)))continue;
@@ -166,7 +168,7 @@ function density(x,y){
 
 /* 줄기 목록. 밑동 y가 깊이를 정해 아래쪽일수록 굵고 진하다.
    키는 한 화면을 넘지 않게 잘라, 밀생 구간의 줄기가 초입 화면까지 올라와 덮는 것을 막는다. */
-function layout(){
+function generateCulms(){
  const culms=[];
  const stepX=.115, stepY=.072;
  let n=0;
@@ -190,14 +192,14 @@ function layout(){
 }
 
 let cached=null;
-const culms=()=>cached??=layout();
+const culms=()=>cached??=generateCulms();
 
 // 죽순: 봄~초여름에만. 보이는 x 범위 안에서 화면마다 둘씩, 서로 떨어뜨려 둔다.
 // Keep the saved shoot IDs in source panel order.
 const SHOOT_IDS=[52,145,480,572,944,1074];
 const shootSites=Place.shoots.map(({x,y},i)=>{
  const seed=SHOOT_IDS[i];
- return {x,y,seed,size:.62+hash(seed*9.1)*.3};
+ return {x,y:layout?.mapY(y)??y,seed,size:.62+hash(seed*9.1)*.3};
 });
 const shootList=()=>shootSites;
 
@@ -293,10 +295,12 @@ function entranceRoot(o){
 }
 // Stable IDs beyond the original 0..410. Never renumber old stems or affect the simulation RNG.
 function centreStands(){
+ // Generate historical IDs in source space before applying either planting.
+ const {clearing:CLEARING,rest:REST,shoots:shootSites}=Place;
  const added=[];
  for(let k=0;k<52;k++){
-  const y=Y0+.09+(k+hash(k+71)*.67)*.054;
-  let x=trailX(y)+(hash(k*7+98)-.5)*.43;
+  const y=-3.43+.09+(k+hash(k+71)*.67)*.054;
+  let x=sourceTrailX(y)+(hash(k*7+98)-.5)*.43;
   // Leave a short approach to either side of each seasonal shoot.
   for(const q of shootSites)if(Math.abs(q.y-y)<.057&&Math.abs(x-q.x)<.27)x=q.x+Math.sign(x-q.x)*.32;
   if(Math.hypot((x-CLEARING.x)/.29,(y-CLEARING.y)/.165)<1||
@@ -311,7 +315,7 @@ function centreStands(){
  return added;
 }
 // Stable root IDs. Keep the old catalogue for saved transplants and fallen culms.
-const planting=new Set([
+const planting=layout?new Set(layout.groves.keys()):new Set([
  0,1,2,4,6,7,9,10,12,14,15,16,18,20,23,24,26,29,31,32,
  33,35,37,38,39,40,41,43,44,49,50,51,52,53,54,55,57,58,59,60,
  63,64,65,67,70,71,72,73,74,77,78,80,82,84,86,88,89,90,91,93,
@@ -401,7 +405,14 @@ function standRoot(o){
  const h=o.a==='bamboo-single.webp'||o.a==='bamboo-dry.webp'?o.h:height/1000;
  return {...o,x:x/1000,y:y/1000,h,w:o.w*h/o.h};
 }
-const catalogue=Place.objects.map(entranceRoot).concat(centreStands()).map(standRoot);
+function compactRoot(o){
+ const site=layout.groves.get(o.id);
+ if(o.id===85)return {...o,x:1.19,y:-1.151};
+ if(!site)return {...o,y:layout.mapY(standRoot(entranceRoot(o)).y)};
+ const [x,y,w,h]=site;
+ return {...o,x,y,w,h};
+}
+const catalogue=Place.objects.concat(centreStands()).map(layout?compactRoot:o=>standRoot(entranceRoot(o)));
 const nativeStems=catalogue.filter(o=>!isStem(o)||planting.has(o.id));
 const catalogueTrunks=catalogue.filter(isStem).map(o=>({o,i:o.id}));
 function retained(s,i){
@@ -656,8 +667,8 @@ function sprout(s,st,cal,now,getFootprints){
  else delete s.world.bambooShoots;
 }
 // A low stone basin catches the spout's water; the cup and the basin are separate volumes.
-const SPRING=Object.freeze({id:'bamboo-stone-spring',name:'대나무 물받이',x:1.905,y:-2.09,
- drinkX:1.789,drinkY:-2.067,width:.32,cup:1.6,flow:.053});
+const SPRING=Object.freeze({id:'bamboo-stone-spring',name:'대나무 물받이',x:layout?1.693:1.905,y:layout?-1.111:-2.09,
+ drinkX:layout?1.577:1.789,drinkY:layout?-1.088:-2.067,width:.32,cup:1.6,flow:.053});
 const isSpring=id=>id===SPRING.id;
 const springCapacity=s=>Objects().capacity(s,'spring');
 const springFootprint=q=>({id:SPRING.id,x0:q.x-.146,x1:q.x+.146,y0:q.y-.079,y1:q.y+.015});

@@ -467,7 +467,7 @@ function anchors(lower){
  const end=lower?World.LOWER_SCROLL_END:World.SOUTH_SCROLL_END;
  const tufts=[];
  let seed=0;
- const beds=lower?[...WIND_MEADOW_BEDS,...WIND_MEADOW_TAIL]:WIND_MEADOW_BEDS;
+ const beds=World.layout?.beds??(lower?[...WIND_MEADOW_BEDS,...WIND_MEADOW_TAIL]:WIND_MEADOW_BEDS);
  for(const [cx,cy,rx,ry,count,size] of beds)for(let i=0;i<count;i++){
   seed++;
   const a=i*2.39996+cy*9.57,r=Math.sqrt((i+.4)/count);
@@ -478,7 +478,7 @@ function anchors(lower){
   tufts.push({x,y,width,seed,opacity:.77+.23*variation,low:seed%4===0||(cy<2.61||cy>5.27)&&seed%3!==0});
  }
  seed=2000;
- for(const [cx,cy,rx,ry,count,size] of WIND_MEADOW_TRAIL)for(let i=0;i<count;i++){
+ for(const [cx,cy,rx,ry,count,size] of World.layout?[]:WIND_MEADOW_TRAIL)for(let i=0;i<count;i++){
   seed++;
   const a=i*2.39996+cy*9.57,r=Math.sqrt((i+.4)/count);
   const x=cx+Math.cos(a)*rx*r+.043*Math.sin(seed*1.83);

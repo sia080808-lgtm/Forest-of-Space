@@ -2,8 +2,8 @@
 'use strict';
 const STEPS='fortress-steps';
 const DESIGNS=Object.freeze({
- 'fortress-wall':Object.freeze({id:'fortress-wall',name:'고성 성벽',x:.39,y:3.46,rx:.240,ry:.045,width:.63,wind:.48}),
- [STEPS]:Object.freeze({id:STEPS,name:'고성 계단',x:2.60,y:4.57,rx:.182,ry:.055,width:.45,wind:.36}),
+ 'fortress-wall':Object.freeze({id:'fortress-wall',name:'고성 성벽',x:.39,y:World.layout?3.38:3.46,rx:.240,ry:.045,width:.63,wind:.48}),
+ [STEPS]:Object.freeze({id:STEPS,name:'고성 계단',x:2.60,y:World.layout?4.085:4.57,rx:.182,ry:.055,width:.45,wind:.36}),
 });
 const types=Object.keys(DESIGNS);
 // Ground contact follows the sloping stone bases in the art. Friends use the

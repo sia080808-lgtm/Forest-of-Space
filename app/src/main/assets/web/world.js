@@ -24,8 +24,9 @@ const REGIONS=Object.freeze({
 });
 // Keep the original coordinates for old placements and records along the northern path.
 const NORTH_PATH=Object.freeze({...MAP_SIDES,y0:-.83,y1:-.25});
-const BAMBOO_DEPTH=3,BAMBOO_ADVANCE=.40;
-const BAMBOO_BAND=Object.freeze({...MAP_SIDES,y0:-3.43,y1:-.43});
+const layout=globalThis.ForestRegionLayout;
+const BAMBOO_DEPTH=layout?.depth??3,BAMBOO_ADVANCE=.40;
+const BAMBOO_BAND=Object.freeze({...MAP_SIDES,y0:layout?-1.71:-3.43,y1:-.43});
 const OLD_BAMBOO_TOP=NORTH_PATH.y0-BAMBOO_DEPTH;
 const connectorDepth=NORTH_PATH.y1-BAMBOO_BAND.y1;
 const oldConnectorDepth=NORTH_PATH.y1-NORTH_PATH.y0;
@@ -51,7 +52,7 @@ const STREAM_PREVIEW=!globalThis.RidleyNative&&new URLSearchParams(globalThis.lo
 const STREAM_ENABLED=!!globalThis.RidleyNative||!!globalThis.ForestWallpaperWorker||STREAM_PREVIEW;
 // Source bounds for the creek paint and its editing handles.
 const SOUTH_STREAM=Object.freeze({x:-.72,y:1.91,width:4.50,end:3.02});
-const SOUTH_SCROLL_END=SOUTH_STREAM.end+2;
+const SOUTH_SCROLL_END=SOUTH_STREAM.end+(layout?.depth??2);
 const LOWER_SCROLL_END=8.02;
 // 바람들판은 시냇물 끝에서 억새밭 끝까지의 띠다. bounds(s)는 걷기·배치·저장 검증이 달려 있어 그대로 두고,
 // regionAt에만 띠를 더해 이 구간의 관찰 기록·사진·장면이 '바람들판'으로 잡히게 한다(시냇가와 같은 방식).
@@ -59,19 +60,19 @@ const MEADOW_BAND=Object.freeze({...MAP_SIDES,y0:SOUTH_STREAM.end,y1:SOUTH_SCROL
 const ADMIN_AREAS=Object.freeze(['lakeshore','south','creek','meadow','lower']);
 const SOUTH_CREEK_BOUNDS=Object.freeze({...REGIONS.south,y1:SOUTH_STREAM.end});
 const WIND_MEADOW=Object.freeze({
- approach:Object.freeze({x:1.58,y:3.88}),
- arch:Object.freeze({x:1.58,y:4.18}),
- rest:Object.freeze({x:1.60,y:4.49}),
+ approach:Object.freeze({x:1.58,y:layout?3.49:3.88}),
+ arch:Object.freeze({x:1.58,y:layout?3.73:4.18}),
+ rest:Object.freeze({x:1.60,y:layout?3.992:4.49}),
  lower:Object.freeze({x:1.58,y:5.48}),
  bank:Object.freeze({x:1.58,y:2.79}),
  northBank:Object.freeze({x:1.58,y:2.06}),
  walls:Object.freeze([
-  Object.freeze({id:'wind-meadow-wall-left',type:'meadow-wall',x:1.313,y:4.18,rx:.187,ry:.043}),
-  Object.freeze({id:'wind-meadow-wall-right',type:'meadow-wall',x:1.778,y:4.18,rx:.118,ry:.043})
+  Object.freeze({id:'wind-meadow-wall-left',type:'meadow-wall',x:1.313,y:layout?3.73:4.18,rx:.187,ry:.043}),
+  Object.freeze({id:'wind-meadow-wall-right',type:'meadow-wall',x:1.778,y:layout?3.73:4.18,rx:.118,ry:.043})
  ])
 });
 const MEADOW_RUIN=Object.freeze({id:'wind-meadow-ruin',name:'고성 아치',...WIND_MEADOW.arch});
-const MEADOW_RUIN_BOUNDS=Object.freeze({x0:.37,x1:2.78,y0:3.34,y1:4.74});
+const MEADOW_RUIN_BOUNDS=Object.freeze({x0:.37,x1:2.78,y0:3.34,y1:layout?4.18:4.74});
 const meadowRuinRecord=s=>s.world?.meadowRuin??MEADOW_RUIN;
 function meadowRuin(s){
  const ruin=meadowRuinRecord(s);
@@ -663,7 +664,8 @@ function seedBambooFerns(s){
  if(!fresh&&s.world.groveInfill)return;
  const records=fresh?nativeFernPlots().map(p=>({...p,planted:false})):bambooFerns(s);
  // Older forests may already have a purchased or divided plant in one of these slots.
- const plots=[[1.62,-.98],[1.42,-1.24],[1.8,-1.57],[1.67,-1.85],[1.52,-2.59],[1.48,-2.96]];
+ const plots=layout?[[1.80,-.72],[1.37,-1.04],[1.46,-1.24],[1.74,-1.36],[1.24,-1.491],[1.64,-1.528]]:
+  [[1.62,-.98],[1.42,-1.24],[1.8,-1.57],[1.67,-1.85],[1.52,-2.59],[1.48,-2.96]];
  plots.forEach(([x,y],i)=>{
   const id=BAMBOO_FERN_IDS[38+i],p={id,x,y,flip:!!(i%2),growthAge:i%3?FERN_MATURE:FERN_YOUNG,planted:false};
   if(!records.some(r=>r.id===id)&&!bambooFernCrowded(p,id,records))records.push(p);
@@ -1533,5 +1535,5 @@ function validate(s){if(s.world===undefined)return;
   if(boxes.some((box,i)=>boxes.slice(i+1).some(other=>boxesOverlap(box,other))))throw Error('돌 선반끼리 겹쳐 있어요.');
  }
  {const l=s.world?.lake;if(l!==undefined&&(!l||typeof l.ready!=='boolean'||!Number.isSafeInteger(l.scents)||l.scents<0||l.scents>99||l.openedAt!=null&&!Number.isSafeInteger(l.openedAt)||l.nextLily!=null&&!Number.isSafeInteger(l.nextLily)||l.nextId!=null&&!Number.isSafeInteger(l.nextId)||l.nextLife!=null&&!Number.isSafeInteger(l.nextLife)||l.nextLifeId!=null&&!Number.isSafeInteger(l.nextLifeId)||l.life!=null&&(!Array.isArray(l.life)||l.life.length>30||l.life.some(q=>!q||typeof q.id!=='string'||!LIFE_KINDS.includes(q.kind)||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.n!=null&&!Number.isSafeInteger(q.n)))||l.fx!=null&&(typeof l.fx!=='object'||Array.isArray(l.fx)||l.fx.react!=null&&(typeof l.fx.react!=='object'||Object.values(l.fx.react).some(r=>!r||!['startle','watch'].includes(r.k)||!Number.isSafeInteger(r.at)))||l.fx.fire!=null&&(!Number.isSafeInteger(l.fx.fire.night)||typeof l.fx.fire.on!=='boolean'))||l.life!=null&&l.life.some(q=>q?.dive!=null&&!Number.isSafeInteger(q.dive)||q?.regrowAt!=null&&(!Number.isSafeInteger(q.regrowAt)||q.regrowAt<0))||l.life!=null&&l.life.some(q=>q&&((q.tx!=null||q.ty!=null)&&!(Number.isFinite(q.tx)&&Number.isFinite(q.ty))||q.rest!=null&&!Number.isSafeInteger(q.rest)||q.mv!=null&&!Number.isSafeInteger(q.mv)))||l.seen!=null&&(typeof l.seen!=='object'||Array.isArray(l.seen)||Object.entries(l.seen).some(([k,v])=>!LIFE_KINDS.includes(k)||!Number.isSafeInteger(v)))||l.lilies!=null&&(!Array.isArray(l.lilies)||l.lilies.length>LILY.max||l.lilies.some(q=>!q||typeof q.id!=='string'||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isSafeInteger(q.born)||q.fall!=null&&!Number.isSafeInteger(q.fall)))))throw Error('호수 기록을 확인해 주세요.');}if(!s.world||s.world.version!==1||!Array.isArray(s.world.regions)||!s.world.regions.length||s.world.regions.some(id=>!REGIONS[id])||new Set(s.world.regions).size!==s.world.regions.length||southOpen(s)&&!lakeOpen(s))throw Error('숲 지역 기록을 확인해 주세요.');}
-return Object.freeze({TRAIL_LIGHT,lightAt,trailReady,HISTORY_BOUNDS,lakeSky,BambooFerns,decorBounds,decorInner,guidedRegions,openCreek,creekDiscoverable,creekClue,WET_STONE,BROOK_ID,storedBrook,brookMovable,brookBounds,brookStone,validStone,brookWater,brookIce,brookMouth,brookX,brookPoint,BROOK_SHAPES,brookCurve,validBrookCurve,dragBrook,brookPath,CREEK_TRAIL,SOUTH_TRAIL,Reeds,nearShore,freeLanding,dryLanding,fillLake,MAP_SIDES,REGIONS,NORTH_PATH,BAMBOO_BAND,BAMBOO_ADVANCE,OLD_BAMBOO_TOP,BAMBOO_TRAIL,BAMBOO_ENTRY,bambooY,legacyBambooY,bambooPathY,bambooConnectorX,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,rememberObservation,validObservation,pillbugCrevice,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,travelBounds,inner,walk,travel,accessGroundBounds,accessWalk,accessTravel,accessTravelBounds,travelSite,viewBounds,areaOpen,areaReady,areaContains,withOwnedAreas,ADMIN_AREAS,LOWER_SCROLL_END,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,SOUTH_SCROLL_END,southScrollOpen,MEADOW_BAND,WIND_MEADOW,MEADOW_RUIN,MEADOW_RUIN_BOUNDS,meadowRuinRecord,meadowRuin,meadowRuinWalls,meadowRuinFootprint,meadowTreeBounds,meadowTreeSite,strollGoal,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamWaterline,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,streamIceEntry,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceDepth,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
+return Object.freeze({layout,TRAIL_LIGHT,lightAt,trailReady,HISTORY_BOUNDS,lakeSky,BambooFerns,decorBounds,decorInner,guidedRegions,openCreek,creekDiscoverable,creekClue,WET_STONE,BROOK_ID,storedBrook,brookMovable,brookBounds,brookStone,validStone,brookWater,brookIce,brookMouth,brookX,brookPoint,BROOK_SHAPES,brookCurve,validBrookCurve,dragBrook,brookPath,CREEK_TRAIL,SOUTH_TRAIL,Reeds,nearShore,freeLanding,dryLanding,fillLake,MAP_SIDES,REGIONS,NORTH_PATH,BAMBOO_BAND,BAMBOO_ADVANCE,OLD_BAMBOO_TOP,BAMBOO_TRAIL,BAMBOO_ENTRY,bambooY,legacyBambooY,bambooPathY,bambooConnectorX,REGION_NAMES,SIGHTING_KINDS,HABITAT_SIGHTINGS,FIRST_PHOTO,FIRST_PHOTO_END,regionAt,rememberObservation,validObservation,pillbugCrevice,pillbugPoint,dragonfliesVisible,sighting,GARDEN,LAKE,init,bounds,travelBounds,inner,walk,travel,accessGroundBounds,accessWalk,accessTravel,accessTravelBounds,travelSite,viewBounds,areaOpen,areaReady,areaContains,withOwnedAreas,ADMIN_AREAS,LOWER_SCROLL_END,inside,entrance,validate,waterD,inWater,mayCrossWater,lakeOpen,lakeReady,lakeStep,southOpen,southReady,STREAM_PREVIEW,STREAM_ENABLED,SOUTH_STREAM,streamPreviewOpen,SOUTH_SCROLL_END,southScrollOpen,MEADOW_BAND,WIND_MEADOW,MEADOW_RUIN,MEADOW_RUIN_BOUNDS,meadowRuinRecord,meadowRuin,meadowRuinWalls,meadowRuinFootprint,meadowTreeBounds,meadowTreeSite,strollGoal,creekRegionPoint,streamKits,streamLayout,streamCrossings,storedStreamCrossings,nextStreamCrossing,streamGeometry,streamRouteGeometry,streamWaterline,streamSpread,streamWater,streamClosed,streamDryState,updateStreamWater,recordStreamPassage,streamIce,streamIceEntry,inStream,streamFlooded,streamStep,streamCovers,SHELF_IDS,stoneShelf,stoneShelves,shelfDrafts,shelfSeat,shelfBounds,shelfOnLand,boxesOverlap,lilyStage,LILY,openLake,LIFE,schoolSize,schoolCover,SCHOOL_RESERVE,SCHOOL_RECOVERY,BENTHOS_CAPACITY,waterDistance2,SWIM,FX,ICE,iceDepth,iceState,updateIce,iceEntry,liquidLake,frozen,onIce,fireflies,reaction,shorePoint,shoreAnywhere,mosquitoesVisible,mosquitoFlight,mosquitoChase});
 });

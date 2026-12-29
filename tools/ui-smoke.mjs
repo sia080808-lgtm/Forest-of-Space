@@ -1,5 +1,8 @@
 import {Window} from 'happy-dom';
-import {createRequire} from 'node:module';import fs from 'node:fs';import assert from 'node:assert/strict';const require=createRequire(import.meta.url),F=require('../app/src/main/assets/web/engine.js');
+import {createRequire} from 'node:module';import fs from 'node:fs';import assert from 'node:assert/strict';const require=createRequire(import.meta.url);
+// The device and wallpaper fixtures must advance the same map as the DOM game.
+require('../app/src/main/assets/web/compact-regions.js');
+const F=require('../app/src/main/assets/web/engine.js');
 const web=new URL('../app/src/main/assets/web/',import.meta.url).pathname,win=new Window({url:'https://app.test',settings:{disableJavaScriptFileLoading:true,enableJavaScriptEvaluation:true,suppressInsecureJavaScriptEnvironmentWarning:true}});
 let saved=F.create(Date.now(),88);saved.started=true;let failed=false,failRestartArchive=false,restartArchives=new Map(),now=0;
 const initialSave=F.clone(saved),maria=saved.individuals[0];

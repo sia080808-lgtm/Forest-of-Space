@@ -17,7 +17,7 @@ const CATALOG=Object.freeze({
 // 몸이 읽히는 문턱. scene.js가 depth<.994일 때만 몸통을 그리고, 그 직전에는 눈만 남는다.
 const VISIBLE_DEPTH=.9;
 const HOMES=Object.freeze([
- {x:1.09,y:3.37},{x:1.80,y:3.49},{x:.98,y:3.77},{x:2.12,y:3.84},{x:1.16,y:4.42}
+ {x:1.09,y:3.37},{x:1.80,y:3.49},{x:.98,y:3.77},{x:2.12,y:3.84},{x:1.16,y:World.layout?3.92:4.42}
 ]);
 const RINGS=[0,.12,.24,.40,.58], MAX_PILES=4, PILE_LIFE=Env.DAY_SECONDS, PILE_SETTLING=600;
 const LEGACY_LIFE=500, LEGACY_SETTLING=300, HARVEST_GAP=125;
