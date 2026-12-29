@@ -412,7 +412,7 @@ return Object.freeze({
    m.tint=(sun.warmth*(.79+.19*amount('autumn'))-silver)*(1-winter);
    field(sc.assets.windMeadowGrass);
    const paint=ctx=>{
-    base?.(ctx);ctx.save();ctx.globalAlpha*=weight;
+    base?.(ctx);ctx.save();ctx.globalAlpha*=weight*(Forest.World.layout?.52:1);
     ctx.drawImage(terrain,x0*w,fieldTop*h,(x1-x0)*w,(y1-fieldTop)*h);
     ctx.restore();
    };
@@ -687,7 +687,7 @@ return Object.freeze({
   // Screen-space-independent canopy projection. The wet ink underneath is neutral.
   // Model the broad shadow and penumbra on a small garden-space grid, then draw
   // the travelling, finer leaf gaps in the foreground. Never sample the screen.
-  const stands=new WeakMap(),NX=213,NY=288;
+  const stands=new WeakMap(),NX=213,NY=Math.round((globalThis.ForestRegionLayout?.depth??3)*96);
   const unit=x=>x<0?0:x>1?1:x;
   const fade=x=>{const t=unit(x);return t*t*(3-2*t)};
   // Store apertures in sprite space. A transparent pixel only qualifies
@@ -931,7 +931,10 @@ return Object.freeze({
    return a;
   }
   function lightBrushes(){
-   return [[255,249,191],[255,195,110],[177,223,255]].map(rgb=>[0,1,2,3,4].map(n=>lightArt(rgb,n)));
+   const lights=[[255,249,191],[255,195,110],[177,223,255]].map(rgb=>[0,1,2,3,4].map(n=>lightArt(rgb,n)));
+   // 낮빛과 노을빛을 섞어 담는 붓 다섯 장. 여기서 한 번만 만들고 mixedLight가 다시 쓴다.
+   lights.push([0,1,2,3,4].map(()=>({canvas:cn(144,180),step:-1})));
+   return lights;
   }
   // One small alpha sampler and a premultiplied ink silhouette per source.
   // Sample only the bundled sprites, never the display or a saved screenshot.
@@ -991,7 +994,7 @@ return Object.freeze({
   // above the receiving point, never its own silhouette or a tree behind it.
   function intersections(frame,x,y,width,height,id){
    const list=[];
-   for(const q of frame.projected){
+   for(const q of frame.rows.get(Math.floor(y*10))??[]){
     if(id!=null&&q.o.id===id)continue;
     const z=(y-q.y)/frame.dy;
     if(z<=0||z>=q.h)continue;
@@ -1156,7 +1159,7 @@ return Object.freeze({
    for(let j=0,i=0;j<NY;j++){
     // Fade both projected washes into the existing entrance terrain.
     // Keep coverage intact for canopy gaps and lighting on living objects.
-    const fringe=fade((NY-1-j)/(NY*.095));
+    const fringe=fade((NY-1-j)/(NY*(Forest.World.layout?.158:.095)));
     for(let k=PAD+(j+PAD)*SX,end=k+NX;k<end;k++,i++){
      const broad=grid.broad[k],local=grid.local[k],ink=grid.ink[k];
      const d=.38*ink+1.32*local+8.3*broad;
@@ -1224,7 +1227,7 @@ return Object.freeze({
      patches.push({q,j,z,sx,top:q.y-z,y:y/1.6,near,incident,width,gap});
     }
    }
-   const frame={s,sun,moving,dx,dy,epoch:{},receiver:cache?.receiver,rev:s.layoutRevision,tick:s.worldTick,depth,pixels,paper,grid,specks,exposure,patches,projected,moon,
+   const frame={s,sun,moving,dx,dy,epoch:{},receiver:cache?.receiver,rev:s.layoutRevision,tick:s.worldTick,depth,pixels,paper,grid,specks,exposure,patches,projected,rows,moon,
     warmth,lunar,direction,alt,direct,transmission:sum/(NX*NY)};
    stands.set(sc,frame);
    return poseFrame(sc,frame,s);
@@ -1232,11 +1235,11 @@ return Object.freeze({
   function groundDetail(sc,c,w,h,layer,frame,view){
    if(frame.direct<.005||frame.moving||sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul)return;
    const b=Forest.World.BAMBOO_BAND;
-   c.save();c.beginPath();c.rect(b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);c.clip();
+   c.save();c.beginPath();c.rect(b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0+(Forest.World.layout?.28:0))*h);c.clip();
    const base=c.globalAlpha;
    // This light is filtered by the entire stand before individual
    // moving leaf silhouettes cross it. There is no per-stem footprint.
-   band(c,frame.specks,w,h);
+   band(c,frame.specks,w,h,sc.farFrame?null:view);
 
    for(const q of frame.projected){
     const reach=frame.dx+q.sway,dy=frame.dy;
@@ -1244,7 +1247,7 @@ return Object.freeze({
     if(view&&(Math.max(q.x,tip)+q.w/2<view.x0||Math.min(q.x,tip)-q.w/2>view.x1||
       q.y+dy*q.h<view.y0*1.6||q.y>view.y1*1.6))continue;
     c.save();
-    c.globalAlpha=base*q.opacity*q.detail*frame.direct*(frame.lunar?.27:.36);
+    c.globalAlpha=base*q.opacity*q.detail*frame.direct*(frame.lunar?.27:.36)*(Forest.World.layout?.28+.72*fade((b.y1-q.o.y)/.26):1);
     c.transform(q.flip,0,-reach,-dy,q.x*w,q.y*w);
     c.drawImage(q.mask.ink,-q.w*w/2,-q.h*w,q.w*w,q.h*w);
     c.restore();
@@ -1292,9 +1295,21 @@ return Object.freeze({
    const b=Forest.World.BAMBOO_BAND;
    return !view||view.y0<b.y1&&view.y1>b.y0&&view.x0<b.x1&&view.x1>b.x0;
   }
-  function band(c,im,w,h){
+  // Sample only the part of the full-width washes visible at this zoom.
+  // Whole source pixels plus a border preserve bilinear filtering at the edges.
+  function washInView(c,im,w,h,view,x,y,width,height){
+   if(!view||!im.width||!im.height)return c.drawImage(im,x*w,y*h,width*w,height*h);
+   const sx=width/im.width,sy=height/im.height;
+   const left=Math.max(0,Math.floor((view.x0-x)/sx)-2),right=Math.min(im.width,Math.ceil((view.x1-x)/sx)+2);
+   const top=Math.max(0,Math.floor((view.y0-y)/sy)-2),bottom=Math.min(im.height,Math.ceil((view.y1-y)/sy)+2);
+   if(right<=left||bottom<=top)return;
+   if(!left&&!top&&right===im.width&&bottom===im.height)return c.drawImage(im,x*w,y*h,width*w,height*h);
+   c.drawImage(im,left,top,right-left,bottom-top,(x+left*sx)*w,(y+top*sy)*h,
+    (right-left)*sx*w,(bottom-top)*sy*h);
+  }
+  function band(c,im,w,h,view){
    const b=Forest.World.BAMBOO_BAND;
-   c.drawImage(im,b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);
+   washInView(c,im,w,h,view,b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);
   }
   function strength(cal){
    const now=palette[cal?.id]??.75,prior=palette[cal?.prev]??now;
@@ -1310,9 +1325,9 @@ return Object.freeze({
     frame.view=view;
     const paint=ctx=>{
      ctx.save();ctx.globalAlpha*=1-.69*sun.night;base?.(ctx);ctx.restore();
-     ctx.save();ctx.globalAlpha*=weight*(1-.74*sun.night);band(ctx,layer.ink,w,h);ctx.restore();
+     ctx.save();ctx.globalAlpha*=weight*(1-.74*sun.night);band(ctx,layer.ink,w,h,sc.farFrame?null:view);ctx.restore();
      ctx.save();ctx.globalAlpha*=.54+.46*weight;
-     band(ctx,frame.paper,w,h);ctx.restore();
+     band(ctx,frame.paper,w,h,sc.farFrame?null:view);ctx.restore();
     };
     if(floor&&base&&sc.soilPair&&view?.y1<-.24)sc.soilPair(c,sun,weight,paint,frame);
     else paint(c);
@@ -1341,6 +1356,25 @@ return Object.freeze({
    }
    c.restore();
   }
+  // Adapted from claude/bamboo-perf. Keep the same rays even on slow frames.
+  // 낮빛·노을빛 붓을 따로 두 번 칠하던 것을, 미리 섞은 붓 하나로 한 번만 칠한다.
+  // The masks are identical. Tint the existing alpha once, without
+  // multiplying translucent edges by the mask a second time.
+  function mixedLight(lights,n,warmth){
+   if(warmth<.01)return lights[0][n];
+   if(warmth>.99)return lights[1][n];
+   const mix=lights[3][n],step=Math.round(warmth*255);
+   if(mix.step!==step){
+    const g=mix.canvas.getContext('2d'),t=step/255;
+    g.globalCompositeOperation='copy';
+    g.drawImage(lights[0][n],0,0);
+    g.globalCompositeOperation='source-in';
+    g.fillStyle='rgb(255,'+Math.round(249-54*t)+','+Math.round(191-81*t)+')';
+    g.fillRect(0,0,mix.canvas.width,mix.canvas.height);
+    mix.step=step;
+   }
+   return mix.canvas;
+  }
   // Draw at the canopy's depth. Foreground leaves, roofs and
   // characters cover the beam through the normal world drawing order.
   function shafts(sc,c,w,h,s,view,layers){
@@ -1355,6 +1389,18 @@ return Object.freeze({
     const left=Math.min(start,x)-width/2,right=Math.max(start,x)+width/2;
     if(p.light<.019||view&&(left>view.x1||right<view.x0||top/1.6>view.y1||y<view.y0))continue;
     if(right<b.x0||left>b.x1||top/1.6>b.y1||y<b.y0)continue;
+    // Restrict the texture to the visible part of a long diagonal ray.
+    // Leave a filtering border and keep its original projection and phase.
+    let u0=0,u1=1,v0=0,v1=1;
+    if(view&&!sc.farFrame&&y>top/1.6&&width>0){
+     const height=y-top/1.6;
+     v0=unit((view.y0-top/1.6)/height-.02);
+     v1=unit((view.y1-top/1.6)/height+.02);
+     const x0=start+(x-start)*v0,x1=start+(x-start)*v1;
+     u0=unit(.48+(view.x0-Math.max(x0,x1))/width);
+     u1=unit(.52+(view.x1-Math.min(x0,x1))/width);
+    }
+    if(u1<=u0||v1<=v0)continue;
     const span=p.z*(1+frame.dy)*w;
     const glow=p.light*(.96+.04*Math.sin(phase*1.1+seed(j)*32));
     layers.push({at:p.q.o.y-.00001,still:true,box:[left,top/1.6,right,y],paintMeadow:()=>{
@@ -1363,13 +1409,18 @@ return Object.freeze({
      // A horizontal shear preserves both y endpoints even at sunset.
      // Do not rotate a long rectangle above the crown.
      c.transform(1,0,frame.dx/(1+frame.dy),1,start*w,top*w);
-     const draw=(index,weight)=>{
+     const draw=(art,weight)=>{
       if(weight<.01)return;
       c.globalAlpha=unit(weight*glow*(.82-.61*frame.alt*frame.alt));
-      c.drawImage(cached.lights[index][j%5],-width*w/2,0,width*w,span);
+      c.drawImage(art,u0*art.width,v0*art.height,(u1-u0)*art.width,(v1-v0)*art.height,
+       (u0-.5)*width*w,v0*span,(u1-u0)*width*w,(v1-v0)*span);
      };
-     if(frame.lunar){c.globalCompositeOperation='lighter';draw(2,.48);}
-     else{draw(0,1-frame.warmth);draw(1,frame.warmth);}
+     if(frame.lunar){c.globalCompositeOperation='lighter';draw(cached.lights[2][j%5],.48);}
+     else{
+      // 두 번 겹쳐 칠하면 겹친 만큼 조금 덜 밝았다. 그 차이를 맞춘다.
+      const a=glow*(.82-.61*frame.alt*frame.alt),mix=frame.warmth;
+      draw(mixedLight(cached.lights,j%5,frame.warmth),1-.45*a*mix*(1-mix));
+     }
      if(motion&&!sc.regionalLite&&glow>.22){
       c.fillStyle=frame.lunar?'#daf4ff':'#fff8ce';
       for(let k=0;k<2;k++){
@@ -1385,7 +1436,7 @@ return Object.freeze({
   function over(sc,c,w,h,s,cal,view){
    const frame=stands.get(sc);
    if(!active(sc,view)||!frame||frame.s!==s||frame.moving||frame.rev!==s.layoutRevision||frame.tick!==s.worldTick)return;
-   c.save();c.globalAlpha*=.12*strength(cal);band(c,frame.paper,w,h);c.restore();
+   c.save();c.globalAlpha*=.12*strength(cal);band(c,frame.paper,w,h,sc.farFrame?null:view);c.restore();
   }
   // Only touch the per-frame renderer pose, never the world record or its route.
   function dudeogi(sc,c,s,npc,pose,fraction,x,y,width,height){
@@ -1562,6 +1613,16 @@ return Object.freeze({
    g.fillStyle=fade;g.fillRect(0,0,tile.width,tile.height);
    return tile;
   }
+  // Reject only fully invisible quads, including shear, rotation and two pixels
+  // for filtering. Never use the viewport to prune a cached offscreen tile.
+  function outside(sc,c,m,x,y,w,h){
+   if(c!==sc.ctx||sc.farFrame||!sc.canvas?.width)return false;
+   const u=x+w*.5,v=y+h*.5;
+   const cx=m[0]*u+m[2]*v+m[4],cy=m[1]*u+m[3]*v+m[5];
+   const rx=(Math.abs(m[0]*w)+Math.abs(m[2]*h))*.5+2;
+   const ry=(Math.abs(m[1]*w)+Math.abs(m[3]*h))*.5+2;
+   return cx+rx<0||cy+ry<0||cx-rx>sc.canvas.width||cy-ry>sc.canvas.height;
+  }
   function livingBank(sc,c,w,h,s,view,layers,stems,covered,breeze,fit){
    const sheet=sc.assets?.bambooUnderstory;
    if(!sheet?.width||typeof document==='undefined'||!stems?.length)return;
@@ -1570,7 +1631,7 @@ return Object.freeze({
    const material=leaves(sheet,season);
    if(!view||view.y1> -1.40&&view.y0<.13){
     c.save();c.globalAlpha*=winter?.50:1;
-    c.drawImage(threshold(material,season),-.25*w,-805*h/576,3.55*w,878*h/576);
+    washInView(c,threshold(material,season),w,h,sc.farFrame?null:view,-.25,-805/576,3.55,878/576);
     c.restore();
    }
    const shoots=Forest.BambooGrove.liveShoots(s);
@@ -1596,10 +1657,13 @@ return Object.freeze({
     const mossEdge=.65+.35*Math.min(1,(-y-.44)*3.6);
     const strength=(winter?.54:1)*(edge?.93:.78)*mossEdge;
     const base=x*w,heel=y*h;
-    const bedAlpha=c.globalAlpha;c.globalAlpha=bedAlpha*strength*(season==='autumn'?.94:.82);
     const span=width*2.11;
+    if(!view||sc.farFrame||base+span*.5>=view.x0*w-2&&base-span*.5<=view.x1*w+2&&
+       heel+span*.28>=view.y0*h-2&&heel-span*.20<=view.y1*h+2){
+    const bedAlpha=c.globalAlpha;c.globalAlpha=bedAlpha*strength*(season==='autumn'?.94:.82);
     c.drawImage(material.beds[id%material.beds.length],base-span*.5,heel-span*.20,span,span*.48);
     c.globalAlpha=bedAlpha;
+    }
     // 1.3.201: 가만한 식생 (멀리서 볼 때 배경 버퍼에 들어간다)
     const independent=sc.clusterFrame?.clearOfFriends(x,y),detail=independent?accents:1;
     layers.push({at:y,still:true,paintOnly:true,cluster:independent,
@@ -1613,6 +1677,7 @@ return Object.freeze({
       const fan=(im,offset,scale,length,tilt,power,alpha)=>{
        const span=width*scale,sh=-(sway*power+(pose?.lean||0))*side,co=Math.cos(tilt),si=Math.sin(tilt);
        const q=compose(m,co+sh*si,high*si,sh*co-si,high*co,offset*width,0);
+       if(!root&&outside(sc,c,q,-span*.5,-span*.866*length,span,span*length))return;
        c.globalAlpha=a0*alpha;c.setTransform(q[0],q[1],q[2],q[3],q[4],q[5]);
        c.drawImage(im,-span*.5,-span*.866*length,span,span*length);
       };
@@ -1622,8 +1687,10 @@ return Object.freeze({
       if(!winter&&hand>.32){
        const tips=material.tips[hash>.52?2:1],a=width*(.63+hash*.43),r=-.40-hand*.49+sway*side,co=Math.cos(r),si=Math.sin(r);
        const q=compose(m,co,si,-si,co,.12*width,-.12*width*high);
+       if(root||!outside(sc,c,q,-a*.066,-a*.326,a,a*.829)){
        c.globalAlpha=a0*.82;c.setTransform(q[0],q[1],q[2],q[3],q[4],q[5]);
        c.drawImage(tips,-a*.066,-a*.326,a,a*.829);
+       }
       }
       if(edge){
        if(detail)fan(material.sasa,.25,.8,.6+hand*.33,.45,1.09,.89*detail);
@@ -1698,7 +1765,7 @@ return Object.freeze({
    }
    c.restore();
   }
-  return {receive,friendShade,ground,over,dudeogi,shafts,shoot,livingBank,sprayAtNode,warm};
+  return {washInView,receive,friendShade,ground,over,dudeogi,shafts,shoot,livingBank,sprayAtNode,warm};
  })(),
  south: (function(){
   // Artwork is in garden pixels. Never attach visual state to a tree, shelter or save.

@@ -14,7 +14,7 @@ const cap=s=>Math.round(LCAP*(Obj().leafScale?.(s)??1));
 const RAIN_COMPOST=Object.freeze({window:150,dwell:12,rich:22,reserve:4,rootReach:.12,visitReach:.65,uptake:28,overfit:3});
 const BASE=COLS*ROWS,DX=(WB.x1-WB.x0)/COLS,DY=(WB.y1-WB.y0)/ROWS;
 const MIN_ROW=Math.floor((World.NORTH_PATH.y0-WB.y0)/DY);
-const BAMBOO_MIN_ROW=Math.floor((World.OLD_BAMBOO_TOP-WB.y0)/DY);
+const BAMBOO_MIN_ROW=Math.floor((World.NORTH_PATH.y0-3-WB.y0)/DY);
 const MAX_ROW=Math.ceil((World.REGIONS.south.y1-WB.y0)/DY)-1;
 const MAX_COL=Math.ceil((World.REGIONS.lakeshore.x1-WB.x0)/DX)-1;
 const sectors=[],byCell=new Map();
@@ -34,27 +34,30 @@ for(let row=BAMBOO_MIN_ROW;row<MIN_ROW;row++)for(let col=0;col<=MAX_COL;col++)ad
    몰렸다(멀리 떨어진 두 군락이 한 구역). 바람들판 구역을 맨 뒤에 붙인다 — 이미 저장된 구역 번호는 그대로다.
    숲 쪽 구역과는 이웃하지 않는다: 강풍·개미가 낙엽을 들판으로 넘기지 않고, 억새 잎도 숲으로 가지 않는다. */
 const MEADOW_BASE=sectors.length;
-const MEADOW_ROW0=Math.floor((World.MEADOW_BAND.y0-WB.y0)/DY),MEADOW_ROW1=Math.ceil((World.MEADOW_BAND.y1-WB.y0)/DY)-1;
+const MEADOW_ROW0=Math.floor((World.MEADOW_BAND.y0-WB.y0)/DY),MEADOW_ROW1=Math.ceil((5.02-WB.y0)/DY)-1;
 for(let row=MEADOW_ROW0;row<=MEADOW_ROW1;row++)for(let col=0;col<=MAX_COL;col++)addSector(col,row);
 const meadowSector=i=>i>=MEADOW_BASE;
 const original=Array.from({length:BASE},(_,i)=>i);
 const extended=i=>i>=BASE;
 const MIGRATE_PILES=3;
 function rnd(s){let x=s.rng.litter>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;s.rng.litter=x>>>0;return (x>>>0)/4294967296;}
+// Sector IDs belong to the original grid. Project its bounds and invert only lookups.
+const mapY=World.layout?.mapY??(y=>y),sourceY=World.layout?.sourceY??(y=>y);
 function sectorOf(q,s){
  if(q.y>=World.MEADOW_BAND.y0)return byCell.get(Math.max(0,Math.min(MAX_COL,Math.floor((q.x-WB.x0)/DX)))+':'+
-  Math.max(MEADOW_ROW0,Math.min(MEADOW_ROW1,Math.floor((q.y-WB.y0)/DY))));
- const y=s?.world?.lowerScrollPreview?World.legacyBambooY(q.y):q.y;
+  Math.max(MEADOW_ROW0,Math.min(MEADOW_ROW1,Math.floor((sourceY(q.y)-WB.y0)/DY))));
+ const y=s?.world?.lowerScrollPreview?World.legacyBambooY(sourceY(q.y)):sourceY(q.y);
  const c=Math.max(0,Math.min(q.x<=WB.x1?COLS-1:MAX_COL,Math.floor((q.x-WB.x0)/DX)));
  const r=Math.max(BAMBOO_MIN_ROW,Math.min(y<=WB.y1?ROWS-1:MAX_ROW,Math.floor((y-WB.y0)/DY)));
  return byCell.get(c+':'+r);
 }
 // Stored sector IDs use the original grid. Only its northern geometry moves with the grove.
-const groveSectors=sectors.map(b=>{
- const y0=World.bambooY(b.y0),y1=World.bambooY(b.y1);
+const remap=f=>sectors.map(b=>{
+ const y0=mapY(f(b.y0)),y1=mapY(f(b.y1));
  return {...b,y0,y1,cy:(y0+y1)/2};
 });
-const bounds=(i,s)=>s?.world?.lowerScrollPreview?groveSectors[i]:sectors[i];
+const groveSectors=remap(World.bambooY),baseSectors=World.layout?remap(y=>y):sectors;
+const bounds=(i,s)=>s?.world?.lowerScrollPreview?groveSectors[i]:baseSectors[i];
 function neighbor(i,dc,dr){
  const b=bounds(i);
  const j=b?byCell.get((b.col+dc)+':'+(b.row+dr)):undefined;
@@ -727,7 +730,7 @@ const inUse=(s,id)=>s.individuals.some(q=>q.objectTask?.object===id||q.carriedLe
 function tidy(s){const st=state(s);st.piles=st.piles.filter(p=>p.O>eps||p.U>eps||inUse(s,p.id));}
 // Wait for a real landing before a leaf enters the stock that friends and ants can collect.
 const BAMBOO_CATCHMENTS=Object.freeze([{x:1.13,depth:.60},{x:2.05,depth:.85},{x:1.10,depth:1.59},{x:2.03,depth:1.99}]
-  .map(({x,depth})=>({x,y:World.BAMBOO_BAND.y1-depth})));
+  .map(({x,depth})=>({x,y:mapY(World.BAMBOO_BAND.y1-depth)})));
 function bambooFall(s){
  if(!World.areaOpen(s,'lower'))return;
  const st=state(s),pending=st.bambooFlights??=[];
@@ -917,7 +920,7 @@ function validate(s){
  const st=state(s),f=(v,max=1e15)=>Number.isFinite(v)&&v>=-eps&&v<=max;if(!st)return;
  if(st.version!==1||(st.grid!==undefined&&st.grid!==GRID)||!Array.isArray(st.leaves)||!Array.isArray(st.piles)||!Number.isSafeInteger(st.nextLeaf)||!Number.isSafeInteger(st.nextPile)||!Number.isInteger(s.rng.litter))throw Error('낙엽 구역 기록을 확인해 주세요.');
  const owned=World.withOwnedAreas(s),bounds=World.travelBounds(owned);
- const recordOpen=i=>open(s,i)||i>=BASE&&(meadowSector(i)||sectors[i]?.y0<World.NORTH_PATH.y1)&&open(owned,i);
+ const recordOpen=i=>open(s,i)||World.layout&&sectors[i]?.row<MIN_ROW&&World.areaOpen(owned,'lower')&&World.boxesOverlap(groveSectors[i],bounds)||i>=BASE&&(meadowSector(i)||sectors[i]?.y0<World.NORTH_PATH.y1)&&open(owned,i);
  if(st.nextBambooFall!==undefined&&(!Number.isSafeInteger(st.nextBambooFall)||st.nextBambooFall<0)||
   st.bambooDrift!==undefined&&(!Number.isSafeInteger(st.bambooDrift)||st.bambooDrift<0||st.bambooDrift>=BAMBOO_CATCHMENTS.length*3)||
   st.bambooFlights!==undefined&&(!Array.isArray(st.bambooFlights)||st.bambooFlights.length>4||
