@@ -596,14 +596,22 @@ test('a previous forest layout retains its decor when the entrance bench needs a
  a.deepEqual(B.benchSites(saved),[]);
 });
 
-test('fixed bench footprints replace one root with one distant shoot on unlock and old-save upgrade',()=>{
+test('fixed benches keep clear on unlock and relocate legacy roots on upgrade',()=>{
  const opened=grove();
  const before=F.clone(opened);
  delete before.world.bambooRegrowth;
  delete before.world.bambooBenches;
  before.version='1.3.122';
+ const sites=B.benchSites(before),spaces=sites.flatMap(B.benchPlantSpace);
+ // The new planting leaves both seats clear. Recreate two legacy transplants
+ // explicitly, so this still exercises relocation under each seat.
+ a.ok(B.trunks(opened).every(({o})=>!spaces.some(box=>F.World.inside(opened,o,box))));
+ before.world.bambooRegrowth=Object.fromEntries(sites.map((seat,j)=>[
+  [185,400][j],{x:seat.x,y:seat.y-.04,age:B.CYCLE.GROW}
+ ]));
+ const restored=F.clone(before);
+ B.replant(restored,F.bambooFootprints(restored));
  const original=B.trunks(before).map(({o})=>o);
- const spaces=B.benchSites(before).flatMap(B.benchPlantSpace);
  const occupied=spaces.filter(box=>!box.sightlineOnly);
  const covered=original.filter(root=>occupied.some(box=>F.World.inside(before,root,box)));
  const inFront=original.filter(root=>spaces.some(box=>box.sightlineOnly&&F.World.inside(before,root,box))&&
@@ -619,9 +627,9 @@ test('fixed bench footprints replace one root with one distant shoot on unlock a
  a.ok(B.trunks(loaded).some(q=>q.i===349&&q.o.x===old.x&&q.o.y===old.y));
 
  const existing=original.find(root=>root.y<-2.92&&!spaces.some(box=>F.World.inside(before,root,box)));
- before.world.bambooRegrowth={[existing.id]:{x:existing.x,y:existing.y,age:1400}};
+ before.world.bambooRegrowth[existing.id]={x:existing.x,y:existing.y,age:1400};
  const upgraded=F.migrate(before);
- for(const s of [opened,upgraded]){
+ for(const s of [restored,upgraded]){
   const stems=B.stems(s);
   a.equal(stems.length,B.stems(before).length);
   const replacements=stems.filter(q=>covered.some(root=>root.id===q.id));
@@ -699,4 +707,30 @@ test('1.3.187 a worn-out friend with torn leaves mends them while it sits under 
  a.doesNotThrow(()=>F.valid(s));
  // 굶주렸으면 낫지 않는다(사물에서 쉴 때와 같은 조건)
  {const before=p.damage;calm();p.nutrition=10;p.B=50;F.step(s);a.ok(p.damage>=before-1e-9);}
+});
+
+test('bamboo litter follows a moved crown and a bare clearing cannot shed leaves',()=>{
+ const s=grove();
+ s.objects.arrivedToday=s.objects.dayQuota;
+ const roots=B.trunks(s),source=roots.find(({o})=>o.a==='bamboo-light.webp');
+ const point={x:1.651,y:-2.249};
+ const rows=s.world.bambooRegrowth={};
+ for(const {i} of roots)rows[i]={...point,age:0,dormant:true};
+ const input=s.objects.ledger.leafInput;
+ s.worldTick++;
+ L.step(s);
+ a.equal(L.bambooFlights(s).length,0);
+ rows[source.i]={...point,age:B.CYCLE.GROW};
+ s.worldTick=s.objects.litter.nextBambooFall;
+ L.step(s);
+ const [f]=L.bambooFlights(s);
+ a.ok(f);
+ a.equal(f.from.x,point.x);
+ a.ok(f.from.y<point.y&&f.from.y>point.y-source.o.h);
+ a.ok(F.Space.distance(point,f.to)<.25);
+ a.equal(s.objects.ledger.leafInput,input);
+ s.worldTick=f.at+f.span;
+ L.step(s);
+ a.equal(s.objects.ledger.leafInput,input+1);
+ L.validate(s);
 });

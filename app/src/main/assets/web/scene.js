@@ -436,7 +436,7 @@ const bambooSeasonCache=new WeakMap();
 const bambooSeasonColor={
  spring:{plants:[3,12,-3,1.13]},
  summer:{plants:[-19,-10,-7,1.24]},
- autumn:{plants:[12,7,-4,1.13],golden:[22,7,-11,1.17]},
+ autumn:{plants:[12,7,-4,1.13],culm:[-16,-6,-8,1.26],golden:[18,3,-14,1.27]},
  winter:{plants:[-10,-3,7,.84]}
 };
 function bambooSeasonImage(image,season,part){
@@ -6510,7 +6510,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  paintBambooStem(c,w,h,o,art,sway=0,occludes=false){
   const season=this.cal()?.id,plant=o.a!=='shelter-rock.webp';
   const golden=season==='autumn'&&o.id!==undefined&&Forest.BambooGrove.hash(o.id*7.12)<.28;
-  if(plant)art=bambooSeasonImage(art,season,golden?'golden':'plants');
+  if(plant)art=bambooSeasonImage(art,season,golden?'golden':season==='autumn'?'culm':'plants');
   const snow=plant&&season==='winter'?ForestEffects.groundSnowAt(this.groundSnowLayer,o):0;
   const frost=snow>.08?snow*(.18+.25*(.5+.5*Math.sin(o.x*7.8+o.y*16.3))):0;
   const dw=o.w*w,dh=o.h*h,x=o.x*w,y=o.y*h;
@@ -7472,7 +7472,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const group=(bundle||stem.id>=1000)&&!dry&&!clinging.has(o.id)&&o.growthScale===undefined&&!this.groundSnowLayer?.settled&&
     this.clusterFrame?.clearOfFriends(o.x,o.y);
    const season=group&&this.cal()?.id;
-   const brush=group&&bambooSeasonImage(art,season,season==='autumn'&&B.hash(o.id*7.12)<.28?'golden':'plants');
+   const brush=group&&bambooSeasonImage(art,season,season==='autumn'&&B.hash(o.id*7.12)<.28?'golden':season==='autumn'?'culm':'plants');
    const box=[o.x-o.w/2-reach,o.y-o.h,o.x+o.w/2+reach,o.y+.05];
    const note=()=>this.scenery(rock?'lower-clearing-rock':'lower-bamboo',{x:o.x,y:o.y},0);
    // The row pass registers individual picks and sightings after painting.

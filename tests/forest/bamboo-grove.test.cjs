@@ -455,3 +455,25 @@ test('a hot friend near the open entrance can choose a reachable patch of deeper
  a.ok(V.temperature(s,{...p,...spot}).value<=start-3);
  F.valid(s);
 });
+
+test('grove plantings frame the two seats and keep player transplants after reload',()=>{
+ const s=F.create(0,341);
+ s.started=true;s.environment.tutorialDone=true;s.world.bambooTrailFound=true;
+ s.sunlight.balance=450;
+ F.unlockArea(s,'lower');
+ const roots=B.trunks(s),boxes=F.bambooFootprints(s);
+ const inArea=(x0,x1,y0,y1)=>roots.filter(({o})=>o.x>=x0&&o.x<=x1&&o.y>=y0&&o.y<=y1);
+ a.equal(roots.length,250);
+ a.ok(inArea(-.16,.59,-1.25,-.45).length>=9);
+ a.ok(inArea(2.08,3.21,-1.25,-.45).length>=16);
+ a.equal(inArea(.68,1.14,-.89,-.45).length,0,'clear ground in front of the eaves');
+ a.equal(inArea(1.76,2.22,-2.61,-2.40).length,0,'clear view of stone shelter');
+ for(const {o} of roots)a.ok(!boxes.some(b=>F.World.inside(s,o,b)));
+ const point={x:1.651,y:-2.249};
+ F.WildPlants.place(s,'bamboo-53',point,false);
+ const restored=F.migrate(F.clone(s));F.valid(restored);
+ const moved=B.trunks(restored).filter(q=>q.i===53);
+ a.equal(moved.length,1);
+ a.equal(moved[0].o.x,point.x);a.equal(moved[0].o.y,point.y);
+ a.equal(B.trunks(restored).length,250);
+});

@@ -123,3 +123,22 @@ test('distant understory keeps every root and preserves the full detail beside a
  assert.deepEqual(far.order,full.order);
  assert(!far.data.equals(full.data));
 });
+
+test('seasonal bamboo leaf strokes share one ground draw per tuft without touching nutrient stock',async t=>{
+ const {s,sc,made}=await setup(t),rows=B.stems(s),before=JSON.stringify(s);
+ const c=createCanvas(32,32).getContext('2d');
+ const frame=()=>{
+  let calls=0;
+  c.drawImage=()=>calls++;
+  const queue=[];
+  A.livingBank(sc,c,360,576,s,F.World.BAMBOO_BAND,queue,rows,()=>false,null);
+  assert.ok(queue.length>60);
+  assert.equal(calls,queue.length+1,'one cached entrance and one wash per visible tuft');
+ };
+ for(const id of ['autumn','winter','spring','summer']){
+  sc.cal=()=>({id});
+  frame();const count=made();
+  frame();assert.equal(made(),count);
+ }
+ assert.equal(JSON.stringify(s),before);
+});
