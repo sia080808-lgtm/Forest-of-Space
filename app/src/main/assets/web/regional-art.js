@@ -1015,7 +1015,7 @@ return Object.freeze({
   }
   function receiverFrame(sc,y){
    const f=stands.get(sc);
-   if(!f||f.moving||f.direct<.015||sc.editing||sc.inspector||sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul)return;
+   if(!f||f.simple||f.direct<.015||sc.editing||sc.inspector||sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul)return;
    const s=sc.state();
    if(f.s!==s||f.tick!==s.worldTick||f.rev!==s.layoutRevision||!Forest.World.areaOpen(s,'lower'))return;
    const band=Forest.World.BAMBOO_BAND;
@@ -1097,7 +1097,12 @@ return Object.freeze({
   function lightFrame(sc,s,cal,sun){
    const B=Forest.BambooGrove,band=Forest.World.BAMBOO_BAND,cache=stands.get(sc);
    const moving=sc.editing||sc.facilityPreview||sc.restorePreview||sc.shopPreview;
-   if(!moving&&cache?.s===s&&!cache.moving&&cache.sun===sun&&cache.rev===s.layoutRevision&&cache.tick===s.worldTick)return poseFrame(sc,cache,s);
+   // Photos and recordings always solve the full light field. A slow live
+   // view retains density-dependent ambient shade without per-stem passes.
+   const quiet=!!(sc.farLive&&sc.groveTiming?.quiet&&!sc.inspector&&!sc.recording);
+   const simple=!!moving||quiet;
+   if(!moving&&cache?.s===s&&!cache.moving&&cache.simple===simple&&cache.sun===sun&&
+      cache.rev===s.layoutRevision&&cache.tick===s.worldTick)return simple?cache:poseFrame(sc,cache,s);
    const cycle=B.culmState(s),boxes=Forest.bambooFootprints(s,sc.preview,sc.facilityPreview,sc.restorePreview);
    const moon=sun.night>0?(globalThis.ForestEffects?.lakeLightProfile?.(s)?.moon??0)*sun.clear:0;
    const lunar=moon>0&&!sun.direct;
@@ -1185,7 +1190,7 @@ return Object.freeze({
    // The light details travel with the crown. Multiply by the combined
    // transmitted light so a second canopy cannot brighten a blocked gap.
    const specks=cache?.specks??cn(RW,RH);
-   if(direct>.002&&!moving){
+   if(direct>.002&&!simple){
     const g=specks.getContext('2d');
     const mask=grid.mask??=g.createImageData(RW,RH),dst=grid.detail??=new Float32Array(RW*RH);
     dst.fill(1);
@@ -1200,7 +1205,7 @@ return Object.freeze({
    // Bin projected heights along the direction of travel. A ray can
    // only cross silhouettes whose ground projections reach this row.
    const rows=new Map();
-   if(direct>.002&&!moving)for(const q of projected){
+   if(direct>.002&&!simple)for(const q of projected){
     const end=Math.floor((q.y+dy*q.h)*10);
     for(let row=Math.floor(q.y*10);row<=end;row++){
      let list=rows.get(row);
@@ -1231,10 +1236,10 @@ return Object.freeze({
      patches.push({q,j,z,sx,top:q.y-z,y:y/1.6,near,incident,width,gap});
     }
    }
-   const frame={s,sun,moving,dx,dy,epoch:{},receiver:cache?.receiver,rev:s.layoutRevision,tick:s.worldTick,depth,pixels,paper,grid,specks,exposure,patches,projected,rows,moon,
+   const frame={s,sun,moving,simple,dx,dy,epoch:{},receiver:cache?.receiver,rev:s.layoutRevision,tick:s.worldTick,depth,pixels,paper,grid,specks,exposure,patches,projected,rows,moon,
     warmth,lunar,direction,alt,direct,transmission:sum/(NX*NY)};
    stands.set(sc,frame);
-   return poseFrame(sc,frame,s);
+   return simple?frame:poseFrame(sc,frame,s);
   }
   // Only soft, moving ink goes through these targets. Never downsample
   // the landscape, stems, text, picking or the photo/recording canvas.
@@ -1244,7 +1249,7 @@ return Object.freeze({
     !!c.canvas?.width&&!!c.canvas.height&&typeof c.getTransform==='function';
   }
   function groundDetail(sc,c,w,h,frame,view){
-   if(frame.direct<.005||frame.moving||sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul)return;
+   if(frame.direct<.005||frame.simple||sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul)return;
    const b=Forest.World.BAMBOO_BAND;
    c.save();c.beginPath();c.rect(b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0+(Forest.World.layout?.28:0))*h);c.clip();
    const target=c,base=c.globalAlpha;
@@ -1356,7 +1361,7 @@ return Object.freeze({
      band(ctx,frame.paper,w,h,sc.farFrame?null:view);ctx.restore();
      // This mask is computed once per light frame. Swaying silhouettes
      // remain outside this pass, on top of the filtered light.
-     if(frame.direct>=.005&&!frame.moving&&!(sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul))
+     if(frame.direct>=.005&&!frame.simple&&!(sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul))
       band(ctx,frame.specks,w,h,sc.farFrame?null:view);
     };
     if(floor&&base&&sc.soilPair&&view?.y1<-.24)sc.soilPair(c,floor,weight,paint,frame.epoch,'ground');
@@ -1409,7 +1414,7 @@ return Object.freeze({
   // characters cover the beam through the normal world drawing order.
   function shafts(sc,c,w,h,s,view,layers){
    const frame=stands.get(sc);
-   if(!frame||frame.s!==s||frame.moving||frame.direct<.004||frame.tick!==s.worldTick||
+   if(!frame||frame.s!==s||frame.simple||frame.direct<.004||frame.tick!==s.worldTick||
       frame.rev!==s.layoutRevision||!cached)return;
    const b=Forest.World.BAMBOO_BAND;
    const motion=!s.settings?.reducedMotion&&!sc.camera?.overview;
@@ -1508,7 +1513,7 @@ return Object.freeze({
   }
   function over(sc,c,w,h,s,cal,view){
    const frame=stands.get(sc);
-   if(!active(sc,view)||!frame||frame.s!==s||frame.moving||frame.rev!==s.layoutRevision||frame.tick!==s.worldTick)return;
+   if(!active(sc,view)||!frame||frame.s!==s||frame.simple||frame.rev!==s.layoutRevision||frame.tick!==s.worldTick)return;
    c.save();c.globalAlpha*=.12*strength(cal);band(c,frame.paper,w,h,sc.farFrame?null:view);c.restore();
   }
   // Only touch the per-frame renderer pose, never the world record or its route.

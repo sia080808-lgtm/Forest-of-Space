@@ -1169,8 +1169,46 @@ class ForestScene {
   this.camera?.resize(r.width,r.height);this.resizeBacking();
   this.pickFrame=null;this.paintedMoment=null;this.cameraChanged();
  }
- resizeBacking(){
-  const d=Math.min(devicePixelRatio||1,this.pixelCap||2);   /* 1.3.179: 바탕화면은 화면 전체를 그려서 조금 낮춘다(pixelCap). 앱은 예전처럼 2 */
+ // Sample only consecutive live grove frames. Hold a cheaper pass until
+ // leaving the grove so improved frame times cannot cause quality cycling.
+ grovePixelCap(elapsed){
+  const cam=this.camera,b=Forest.World.BAMBOO_BAND;
+  if(!cam?.world||cam.overview||cam.z<.54||this.liveWallpaper||this.frameGap>33||
+     this.inspector||this.editing||this.recording||this.paused||this.firstMorning||
+     this.facilityPreview||this.restorePreview||this.shopPreview){
+   this.groveTiming=null;return 2;
+  }
+  const a=cam.world(0,0),z=cam.world(this.vw,this.vh);
+  const dx=Math.max(0,Math.min(z.x,b.x1)-Math.max(a.x,b.x0));
+  const dy=Math.max(0,Math.min(z.y,b.y1)-Math.max(a.y,b.y0));
+  const coverage=dx*dy/((z.x-a.x)*(z.y-a.y));
+  if(!(coverage>=(this.groveTiming?.quiet ? .20 : .40))||!Forest.World.areaOpen(this.state(),'lower')){
+   this.groveTiming=null;return 2;
+  }
+  const q=this.groveTiming;
+  if(!q){
+   this.groveTiming={n:0,late:0,severe:0,quiet:false,cap:2};
+   return 2;
+  }
+  if(!Number.isFinite(elapsed)||elapsed<=0||elapsed>1.5){
+   q.n=q.late=q.severe=0;return q.cap;
+  }
+  if(elapsed>.046)q.late++;
+  if(elapsed>.080)q.severe++;
+  if(++q.n===4){
+   if(q.late>=3){
+    // First shed rays, moving silhouettes and receiver masks. Only
+    // reduce world pixels if sustained misses continue without them.
+    if(!q.quiet)q.quiet=true;
+    else if(q.cap===2)q.cap=q.severe>=3?1:1.25;
+    else if(q.severe>=3)q.cap=1;
+   }
+   q.n=q.late=q.severe=0;
+  }
+  return q.cap;
+ }
+ resizeBacking(liveCap=2){
+  const d=Math.min(devicePixelRatio||1,this.pixelCap||2,liveCap);   /* 1.3.179: 바탕화면은 화면 전체를 그려서 조금 낮춘다(pixelCap). 앱은 예전처럼 2 */
   const width=Math.max(1,Math.round(this.vw*d)),height=Math.max(1,Math.round(this.vh*d));
   if(this.canvas.width!==width||this.canvas.height!==height){
    this.canvas.width=width;this.canvas.height=height;
@@ -1841,7 +1879,7 @@ class ForestScene {
   if(player?.clip&&(player.paused||player.finished)&&this.hasMomentImage(player))return;
   if(player){player.update(player.clip?elapsed:this.dt);this.phase=player.time;}
   else this.phase=t/1000;
-  if(this.canvas)this.resizeBacking();
+  if(this.canvas)this.resizeBacking(this.grovePixelCap(elapsed));
   this.farLive=true;
   try{this.draw(this.dt);}finally{this.farLive=false;}
   this.lastDrawn=t;   // last is set before drawing and also advances when draw throws.

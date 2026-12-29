@@ -7,7 +7,7 @@ const web=__dirname+'/../../app/src/main/assets/web/';
 const F=globalThis.Forest=require(web+'engine');
 const art=require(web+'regional-art').bamboo;
 const Scene=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',
- {Forest:F,ForestEffects:{canvas:createCanvas}});
+ {Forest:F,ForestEffects:{canvas:createCanvas},devicePixelRatio:2});
 
 test('two static grove passes settle independently, refresh with light, layout and camera, bypass previews',()=>{
  const canvas=createCanvas(150,100),c=canvas.getContext('2d');
@@ -84,13 +84,49 @@ test('live light groups preserve depth, move with wind, clear between frames and
  assert.equal(sc.groveRays,rays);assert.equal(sc.groveShade,shade);
  assert.deepEqual(back.data,a.data);
  delete sc.groveRays;delete sc.groveShade;
+ sc.groveTiming={quiet:true};
+ const calm=render();
+ assert.equal(calm.depth.length,0);
+ assert.ok(!sc.groveRays&&!sc.groveShade);
+ assert.ok(calm.data.some((v,i)=>v!==a.data[i]));
  sc.farLive=false;
  const direct=render();
  assert.deepEqual([...new Set(direct.depth)],[...new Set(a.depth)]);
  assert.ok(direct.depth.length>a.depth.length);
  assert.ok(direct.data.reduce((n,v,i)=>n+Math.abs(v-a.data[i]),0)/a.data.length<2);
- sc.farLive=true;sc.recording=true;render();
+ sc.farLive=true;sc.recording=true;assert.deepEqual(render().depth,direct.depth);
  sc.recording=false;sc.editing=true;assert.equal(render().depth.length,0);
  assert.ok(!sc.groveRays&&!sc.groveShade);
  assert.equal(JSON.stringify(s),saved);
+});
+
+test('only repeated misses inside the grove shed effects, then pixels, without changing camera or photo scale',()=>{
+ const s=F.create(77,11);s.world.lowerScrollPreview=true;
+ const canvas=createCanvas(720,1096);
+ let top=-1.48;
+ const camera={z:1,world:(x,y)=>({x:x/360,y:top+y/548})};
+ const sc=Object.assign(Object.create(Scene.prototype),{state:()=>s,canvas,vw:360,vh:548,camera});
+ const sample=(dt,n=1)=>{for(let i=0;i<n;i++)sc.resizeBacking(sc.grovePixelCap(dt));};
+ sample(.033);sample(.120);sample(.033,3);sample(.040,8);
+ assert.equal(sc.groveTiming.quiet,false);
+ sample(2);sample(.3,4);
+ assert.equal(sc.groveTiming.quiet,true);
+ assert.equal(canvas.width,720);
+ sample(.033,8);assert.equal(canvas.width,720);
+ sample(.055,4);assert.equal(canvas.width,450);
+ sample(.1,4);assert.equal(canvas.width,360);
+ sample(.033,12);assert.equal(canvas.width,360);
+ assert.equal(camera.z,1);
+ sc.resizeBacking();assert.equal(canvas.width,720);
+ sample(.033);assert.equal(canvas.width,360);
+ top=-.70;sample(.040);assert.equal(canvas.width,360);
+ top=.10;sample(.090,12);assert.equal(canvas.width,720);
+ assert.equal(sc.groveTiming,null);
+ top=-1.48;
+ for(const key of ['editing','recording','paused','inspector','liveWallpaper','firstMorning']){
+  sc[key]=true;sample(.120,12);assert.equal(sc.groveTiming,null);sc[key]=false;
+ }
+ camera.overview=true;sample(.1,12);assert.equal(sc.groveTiming,null);
+ camera.overview=false;s.world.lowerScrollPreview=false;sample(.1,12);
+ assert.equal(sc.groveTiming,null);assert.equal(canvas.width,720);
 });
