@@ -931,7 +931,10 @@ return Object.freeze({
    return a;
   }
   function lightBrushes(){
-   return [[255,249,191],[255,195,110],[177,223,255]].map(rgb=>[0,1,2,3,4].map(n=>lightArt(rgb,n)));
+   const lights=[[255,249,191],[255,195,110],[177,223,255]].map(rgb=>[0,1,2,3,4].map(n=>lightArt(rgb,n)));
+   // 낮빛과 노을빛을 섞어 담는 붓 다섯 장. 여기서 한 번만 만들고 mixedLight가 다시 쓴다.
+   lights.push([0,1,2,3,4].map(()=>({canvas:cn(144,180),step:-1})));
+   return lights;
   }
   // One small alpha sampler and a premultiplied ink silhouette per source.
   // Sample only the bundled sprites, never the display or a saved screenshot.
@@ -1341,6 +1344,25 @@ return Object.freeze({
    }
    c.restore();
   }
+  // 빛줄기는 화면에서 가장 넓게 겹쳐 칠하는 층이다(확대한 대숲 한 프레임 그리기의 절반 이상).
+  // 낮빛·노을빛 붓을 따로 두 번 칠하던 것을, 미리 섞은 붓 하나로 한 번만 칠한다.
+  const LITE_SHAFT=.06;
+  function mixedLight(lights,n,warmth){
+   const step=Math.round(warmth*16);
+   if(step<=0)return lights[0][n];
+   if(step>=16)return lights[1][n];
+   const mix=lights[3][n];
+   if(mix.step!==step){
+    const g=mix.canvas.getContext('2d');
+    g.globalCompositeOperation='copy';g.globalAlpha=1;
+    g.drawImage(lights[0][n],0,0);
+    // 두 붓은 모양(알파)이 같고 색만 다르다. 모양은 그대로 두고 색만 섞는다.
+    g.globalCompositeOperation='source-atop';g.globalAlpha=step/16;
+    g.drawImage(lights[1][n],0,0);
+    mix.step=step;
+   }
+   return mix.canvas;
+  }
   // Draw at the canopy's depth. Foreground leaves, roofs and
   // characters cover the beam through the normal world drawing order.
   function shafts(sc,c,w,h,s,view,layers){
@@ -1357,19 +1379,25 @@ return Object.freeze({
     if(right<b.x0||left>b.x1||top/1.6>b.y1||y<b.y0)continue;
     const span=p.z*(1+frame.dy)*w;
     const glow=p.light*(.96+.04*Math.sin(phase*1.1+seed(j)*32));
+    // 프레임이 계속 밀리는 기기(regionalLite)에서는 거의 보이지 않는 옅은 빛줄기를 생략한다.
+    if(sc.regionalLite&&p.light*(.82-.61*frame.alt*frame.alt)*(frame.lunar?.48:1)<LITE_SHAFT)continue;
     layers.push({at:p.q.o.y-.00001,still:true,box:[left,top/1.6,right,y],paintMeadow:()=>{
      c.save();
      if(left<b.x0||right>b.x1||top/1.6<b.y0||y>b.y1){c.beginPath();c.rect(b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);c.clip();}
      // A horizontal shear preserves both y endpoints even at sunset.
      // Do not rotate a long rectangle above the crown.
      c.transform(1,0,frame.dx/(1+frame.dy),1,start*w,top*w);
-     const draw=(index,weight)=>{
+     const draw=(art,weight)=>{
       if(weight<.01)return;
       c.globalAlpha=unit(weight*glow*(.82-.61*frame.alt*frame.alt));
-      c.drawImage(cached.lights[index][j%5],-width*w/2,0,width*w,span);
+      c.drawImage(art,-width*w/2,0,width*w,span);
      };
-     if(frame.lunar){c.globalCompositeOperation='lighter';draw(2,.48);}
-     else{draw(0,1-frame.warmth);draw(1,frame.warmth);}
+     if(frame.lunar){c.globalCompositeOperation='lighter';draw(cached.lights[2][j%5],.48);}
+     else{
+      // 두 번 겹쳐 칠하면 겹친 만큼 조금 덜 밝았다. 그 차이를 맞춘다.
+      const a=glow*(.82-.61*frame.alt*frame.alt),mix=Math.round(frame.warmth*16)/16;
+      draw(mixedLight(cached.lights,j%5,frame.warmth),1-a*mix*(1-mix));
+     }
      if(motion&&!sc.regionalLite&&glow>.22){
       c.fillStyle=frame.lunar?'#daf4ff':'#fff8ce';
       for(let k=0;k<2;k++){
