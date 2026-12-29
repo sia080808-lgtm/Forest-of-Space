@@ -1,3 +1,10 @@
+# v1.3.267 · 2026-12-28 · Claude · 바위 쉼터 밤 장면의 어두운 조각 수정 (shelter-lip)
+
+- 사용자 제보(스크린샷): 밤에 바위 쉼터 안 친구의 잎 위로 어두운 네모 조각이 보인다.
+- 원인: scene.js shelterFront가 안에 든 친구 위로 지붕 그림을 덧그리는데, 그 조각에는 쉼터 안 등불 빛(ForestSeasonalLight.entrance)이 없어 주변 천장보다 어둡게 남았다. 다 자란 친구가 뒷자리에 앉아 잎이 천장에 닿을 때 보인다.
+- 수정: seasonal-light.js entrance/porch에 again 인자(광원 등록·소품 건너뜀) 추가, shelterFront에서 바위 쉼터면 덧그린 뒤 같은 빛을 클립 안에 한 번 더 입힌다.
+- 검사: 헤드리스 화면으로 재현 후 수정 확인(여름 밤 비, 다 자란 친구 3명). 전체 tests/forest 1946 통과, 실패 5건은 main 기존 실패. 기본 쉼터는 건드리지 않았다. 실기기 미확인.
+
 # 1.3.266 · Android 452 · 새싹 3단계와 모색 · 2026-12-29 07:43 KST · Codex · sprout-inherited-coat
 
 - sia080808-lgtm/Forest-of-Space main 579f83583162cc09d79344d46f2a7a35b962f1c6 기준. codex/sprout-inherited-coat 브랜치. Android와 엔진, npm 버전 및 패키지 검사를 맞췄다. APK 배포 상태는 해당 태그의 GitHub Actions에서 확인한다.

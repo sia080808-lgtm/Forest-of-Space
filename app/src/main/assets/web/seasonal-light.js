@@ -739,13 +739,14 @@ const porches={
  'bamboo-rock-bench':{u:.666,v:.644,seat:.798,floor:.925,reach:.245,pool:[.50,.78,.071,.12],cord:.542,tips:[[485,312],[521,294],[491,343]],artW:640,artH:402},
  'meadow-decor-thatch-shelter':{u:.766,v:.816,seat:.779,floor:.892,reach:.31,pool:[.51,.765,.084,-.035],stone:true,tips:[[273,128],[303,136],[332,119],[415,100]],artW:484,artH:311}
 };
-function entrance(sc,c,f){
+function entrance(sc,c,f,again){
  if(!lamps.has(sc))return;
  const t=Forest.Shelter.transform(f),w=220+t.extra,rock=Forest.Shelter.isRock(f);
  const rect=rock?[t.x-w*.1,t.y-20*t.sy,w*1.2,380*t.sy]:[t.x,t.y,w,330*t.sy];
- porch(sc,c,rock?'rockShelter':'shelter',rect,f,t.x+w/2);
+ porch(sc,c,rock?'rockShelter':'shelter',rect,f,t.x+w/2,again);
 }
-function porch(sc,c,kind,rect,site,pivot=site.x*sc.w){
+// again: 친구 위로 지붕을 덧그린 자리에 같은 빛을 한 번 더 입힌다(광원 등록과 소품은 건너뛴다).
+function porch(sc,c,kind,rect,site,pivot=site.x*sc.w,again=false){
  const m=lamps.get(sc),d=porches[kind];
  if(!m||!d)return;
  const [left,top,w,h]=rect,sign=site.flip?-1:1;
@@ -766,7 +767,7 @@ function porch(sc,c,kind,rect,site,pivot=site.x*sc.w){
  const sill=cx+(x-cx)*(d.stone?.68:.34);
  const pulse=m.still?1:1+.012*Math.sin(m.time*.93+cx*.051)+.006*Math.sin(m.time*1.38+seat*.044);
  const power=m.warm*level*pulse,r=w*d.reach*spread;
- m.sources.push({x,y,cx,seat,r,power,k,d,spread,level,floor,sign,sill,
+ if(!again)m.sources.push({x,y,cx,seat,r,power,k,d,spread,level,floor,sign,sill,
   flight:room.count?m.flight*clamp(level/.55):0});
  // Warm reflected light belongs behind the occupants, including on the floor.
  const wall=y+h*(d.stone?-.087:.066);
@@ -781,7 +782,7 @@ function porch(sc,c,kind,rect,site,pivot=site.x*sc.w){
  const [u,v,depth,angle]=d.pool;
  const px=cx+sign*(u-.5)*w,py=top+v*h;
  wash(c,'#faba63',px,py,r*1.04,h*depth*spread,.88*power,sign*angle);
- if(m.far)return;
+ if(m.far||again)return;
  wash(c,'#ffc363',px-sign*5*k,py+3*k,r*.74,h*Math.min(.071,depth*.60)*spread,.65*power,sign*Math.max(-.11,Math.min(.11,angle)));
  if(d.tips&&!sc.regionalLite)for(const [u,v] of d.tips){
   const tx=cx+sign*(u/d.artW-.5)*w,ty=top+v/d.artH*h;
