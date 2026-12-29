@@ -155,6 +155,7 @@ function openGround(x,y){
 
 // The solid bottoms of the watercolor sprites, measured separately from their overhanging leaves.
 const ROOT_BOUNDS={
+ 'bamboo-pair.webp':[.45,.55,.055], 'bamboo-arc.webp':[.47,.54,.05],
  'bamboo-single.webp':[.46,.54,.072], 'bamboo-single-dry.webp':[.45,.56,.074],
  'bamboo-light.webp':[.24,.49,.068], 'bamboo-dense.webp':[.36,.75,.072],
  'bamboo-mixed.webp':[.52,.83,.071], 'bamboo-dry.webp':[.28,.60,.071],

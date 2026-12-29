@@ -121,8 +121,8 @@ test('structure roots become one young plant elsewhere with matching identities'
  const replacement=root(s,parent.id);
  const spore=fern(s,donor.id);
  assert.equal(B.stems(s).length,initial.length);
- assert.equal(B.trunks(s).length,410);
- assert.equal(W.BambooFerns.all(s).length,20);
+ assert.equal(B.trunks(s).length,B.trunks().length);
+ assert.equal(W.BambooFerns.all(s).length,26);
  assert.equal(replacement.a,parent.a);
  assert.equal(replacement.growthScale,.22);
  assert.equal(spore.growthAge,0);
@@ -151,7 +151,7 @@ test('a blocked grove keeps dormant plant identities until there is clear ground
  assert.equal(root(s,stem.id),undefined);
  assert.equal(donor.dormant,true);
  assert.equal(B.trunks(s).length,0);
- assert.equal(W.BambooFerns.all(s).length,20);
+ assert.equal(W.BambooFerns.all(s).length,26);
  B.validateReplants(s);
  const saved=F.migrate(F.clone(s));
  assert.equal(B.hasPending(saved),true);
@@ -159,8 +159,8 @@ test('a blocked grove keeps dormant plant identities until there is clear ground
  B.replant(saved,[]);
  assert.ok(root(saved,stem.id));
  assert.ok(!fern(saved,donor.id).dormant);
- assert.equal(B.trunks(saved).length+Object.values(saved.world.bambooRegrowth).filter(q=>q.dormant).length,410);
- assert.equal(W.BambooFerns.all(saved).length,20);
+ assert.equal(B.trunks(saved).length+Object.values(saved.world.bambooRegrowth).filter(q=>q.dormant).length,B.trunks().length);
+ assert.equal(W.BambooFerns.all(saved).length,26);
  assert.ok(F.valid(saved));
 });
 

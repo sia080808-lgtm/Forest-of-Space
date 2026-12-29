@@ -3791,12 +3791,29 @@ function wildMarkers(){
   c.fillStyle=target?'#965824':selected?'#38563f':'#456444bc';c.fill();
   c.lineWidth=selected?2.4:1.45;c.strokeStyle='#fffce7';c.stroke();
   if(selected){
-   c.fillStyle='#fffce7';c.font='bold 14px sans-serif';c.textAlign='center';c.fillText(target?'+':'✓',x,y+5);
+   // Draw the glyphs ourselves so Android font fallback cannot drop the check.
+   c.beginPath();c.lineWidth=2;c.lineJoin='round';c.lineCap='round';
+   if(target){c.moveTo(x-4,y);c.lineTo(x+4,y);c.moveTo(x,y-4);c.lineTo(x,y+4);}
+   else{c.moveTo(x-4,y);c.lineTo(x-1,y+3);c.lineTo(x+4,y-3);}
+   c.stroke();
+   if(wild.group&&p===wild.selected){
+    c.beginPath();c.arc(x,y,14,0,Math.PI*2);c.stroke();
+   }
   }
  }
- if(!wild.mode)for(const p of wild.list)pin(p,false,false);
- if(wild.selected)pin(wild.selected,true,false);
- if(wild.target)pin(wild.target,true,true);
+ if(wild.group){
+  const centre=cam.screen(wild.selected),edge=cam.screen({...wild.selected,x:wild.selected.x+wild.radius});
+  c.beginPath();c.arc(centre.x,centre.y,Math.abs(edge.x-centre.x),0,2*Math.PI);
+  c.fillStyle='#e7f3c632';c.fill();c.strokeStyle='#fffdebdf';c.lineWidth=1.5;
+  c.setLineDash([5,5]);c.stroke();c.setLineDash([]);
+  if(!wild.mode)for(const p of wild.list)if(p.kind===wild.selected.kind)pin(p,false,false);
+  for(const p of wild.group)pin(p,true,false);
+  for(const p of wild.destinations??[])pin(p,true,true);
+ }else{
+  if(!wild.mode)for(const p of wild.list)pin(p,false,false);
+  if(wild.selected)pin(wild.selected,true,false);
+  if(wild.target)pin(wild.target,true,true);
+ }
 }
 const cutLabel=q=>['tree','reed','grass','bamboo','shoot'].includes(q.kind)?'베어내기':'제거하기';
 function confirmCut(q){
@@ -3804,12 +3821,14 @@ function confirmCut(q){
  if(reason){wild.error=reason;renderWild();syncEditorViewport();return;}
  const season=q.kind==='shoot'?' 다음 봄에 죽순이 다시 돋을 수 있어요.':
   q.kind==='bamboo'?' 대숲이 자라면서 새 대나무가 돋을 수 있어요.':'';
- dialog(q.name+' '+cutLabel(q),(q.stage!=null?'뿌리까지 없애서 다시 자라지 않아요. ':'선택한 식물만 없애요. ')+'보관함에 남지 않고 되돌릴 수 없어요.'+season,[
+ const group=wild.group?.length>1?wild.group.slice():null;
+ const count=group?group.length+'포기 ':'';
+ dialog(q.name+' '+count+cutLabel(q),(q.stage!=null?'뿌리까지 없애서 다시 자라지 않아요. ':'선택한 식물만 없애요. ')+'보관함에 남지 않고 되돌릴 수 없어요.'+season,[
   {label:'취소',fn:closeDialog},
-  {label:cutLabel(q),fn:()=>{
+  {label:count+cutLabel(q),fn:()=>{
    closeDialog();
    if(wild?.selected!==q||wild.mode)return;
-   if(commit(s=>F.WildPlants.cut(s,q))){
+   if(commit(s=>group?F.WildPlants.cutStand(s,group):F.WildPlants.cut(s,q))){
     closeWild();renderWild();syncEditorViewport();notice('선택한 식물을 정리했어요.');
    }
   }}
@@ -3824,22 +3843,37 @@ function renderWild(){
  const {selected:q,mode,target,error}=wild;
  const button=(id,text,primary=false,disabled=false)=>'<button class="'+(primary?'primary':'secondary')+'" data-action="wild-action" data-id="'+id+'"'+(disabled?' disabled':'')+'>'+text+'</button>';
  const stage=q?.stage!=null&&!mode?' · '+F.World.BambooFerns.stageNames[q.stage]:'';
- const title=!q?'숲에서 자라는 식물':q.name+stage+(mode==='divide'?' · 포기 나누기':mode?' · 옮겨 심기':'');
- const hint=error||(mode?(target?'주황색 표시가 새 자리예요. 다른 곳을 눌러도 돼요.':q.tip+'에 새 자리를 골라 주세요.'):
+ const group=wild.group;
+ const title=group?q.name+' 군락 · '+group.length+'포기':!q?'숲에서 자라는 식물':q.name+stage+(mode==='divide'?' · 포기 나누기':mode?' · 옮겨 심기':'');
+ const groupHint=group&&(mode?(target?'주황색 자리에 지금 간격 그대로 심어요.':'처음 고른 포기를 옮길 자리를 눌러 주세요.'):
+  '범위를 바꾸거나 같은 식물을 눌러 더하고 뺄 수 있어요.');
+ const hint=error||groupHint||(mode?(target?'주황색 표시가 새 자리예요. 다른 곳을 눌러도 돼요.':q.tip+'에 새 자리를 골라 주세요.'):
   q?q.reason||'포기를 나누면 원래 자리에 어미가 남아요.':wild.list.length?'초록 점을 눌러 식물을 고르세요.':'아직 옮겨 심을 식물이 없어요.');
  let buttons='';
  if(mode)buttons=button('back','취소')+button('apply','이곳에 심기',true,!target);
- else if(q)buttons=button('back','다시 고르기')+(q.stage===3?button('trim','잎 거두기'):!['shoot','moss','tree'].includes(q.kind)?button('divide','포기 나누기',false,!!q.reason):'')+button('move','옮겨 심기',true);
+ else if(group)buttons=button('back','취소')+button('shrink','좁게',false,wild.radius<=.15)+button('grow','넓게',false,wild.radius>=.55)+button('together','옮기기',true,group.length<2);
+ else if(q)buttons=button('back','다시 고르기')+(F.WildPlants.groupable(q)?button('stand','군락 선택'):'')+(q.stage===3?button('trim','잎 거두기'):!['shoot','moss','tree'].includes(q.kind)?button('divide','포기 나누기',false,!!q.reason):'')+button('move','옮겨 심기',true);
  else if(wild.list.length)buttons=button('find','가까운 식물 찾기');
- const cut=q&&!mode?button('cut',cutLabel(q)):'';
+ const cut=q&&!mode&&(!group||group.length>1)?button('cut',cutLabel(q)):'';
  $('editor').innerHTML=editorHeader(true)+'<section class="wild-info">'+cut+'<strong>'+escape(title)+'</strong><p aria-live="polite">'+escape(hint)+'</p><div>'+buttons+'</div></section>';
  wildMarkers();
 }
 function wildTap(point){
  if(!wild||$('dialog-root').children.length)return true;
  const {mode,selected}=wild;
- wild.error='';wild.target=null;
- if(!mode){
+ wild.error='';wild.target=null;wild.destinations=null;
+ if(wild.group&&!mode){
+  const cam=scene.camera,at=cam.screen(point);
+  let best=25,hit;
+  for(const p of wild.list)if(p.kind===selected.kind){
+   const v=cam.screen(p),d=Math.hypot(v.x-at.x,v.y-at.y);
+   if(d<best){hit=p;best=d;}
+  }
+  if(!hit)wild.error='같은 종류의 식물 밑동을 눌러 주세요.';
+  else if(hit===selected)wild.error='처음 고른 포기는 옮길 때 기준이 돼요.';
+  else if(wild.group.includes(hit))wild.group=wild.group.filter(q=>q!==hit);
+  else wild.group.push(hit);
+ }else if(!mode){
   const cam=scene.camera,at=cam.screen(point);
   let best=25;
   for(const p of wild.list){
@@ -3850,18 +3884,29 @@ function wildTap(point){
  }else{
   try{
    let target;
-   F.transaction(state,n=>{target=F.WildPlants.place(n,selected.key,point,mode==='divide');},()=>true);
+   let destinations;
+   F.transaction(state,n=>{
+    if(mode==='together'){
+     destinations=F.WildPlants.moveStand(n,wild.group,point);target=destinations[0];
+    }else target=F.WildPlants.place(n,selected.key,point,mode==='divide');
+   },()=>true);
+   wild.destinations=destinations;
    wild.point=point;wild.target=target;
   }catch(e){wild.error=e.message;}
  }
  $('editor').classList.remove('folded');renderWild();syncEditorViewport();
  // A rejected bank tap should leave the camera at the bank, not back at the parent.
- if(wild.target||wild.selected&&(!mode||selected.kind!=='south'))focusPlacement(wild.target||wild.selected);
+ if(wild.target||!wild.group&&wild.selected&&(!mode||selected.kind!=='south'))focusPlacement(wild.target||wild.selected);
  return true;
 }
 function wildAction(action){
  if(!wild)return;
  const {list,mode,point,selected:q}=wild;
+ if(action==='stand'||action==='shrink'||action==='grow'){
+  if(!F.WildPlants.groupable(q)||mode)return;
+  wild.radius=action==='stand'?.25:Math.max(.15,Math.min(.55,Math.round((wild.radius+(action==='grow'?.10:-.10))*100)/100));
+  wild.group=F.WildPlants.stand(list,q,wild.radius);
+ }else if(action==='together'&&wild.group?.length>=2)wild.mode=action;
  if(action==='trim'&&q&&!mode){
   if(commit(s=>F.WildPlants.trim(s,q))){
    closeWild();renderWild();syncEditorViewport();notice('낙엽 한 장을 얻었어요. 뿌리는 남겨 뒀어요.');
@@ -3870,13 +3915,17 @@ function wildAction(action){
  }
  if(action==='cut'&&q&&!mode)return confirmCut(q);
  if(action==='apply'&&mode&&wild.target){
-  if(commit(n=>F.WildPlants.place(n,q.key,point,mode==='divide'))){
+  const group=wild.group;
+  if(commit(n=>mode==='together'?F.WildPlants.moveStand(n,group,point):F.WildPlants.place(n,q.key,point,mode==='divide'))){
    closeWild();renderWild();syncEditorViewport();
-   notice(mode==='divide'?'새 포기를 심었어요.':'새 자리로 옮겨 심었어요.');
+   notice(group?group.length+'포기를 함께 옮겼어요.':mode==='divide'?'새 포기를 심었어요.':'새 자리로 옮겨 심었어요.');
   }
   return;
  }
- if(action==='back'){if(!mode)wild.selected=null;wild.mode='';}
+ if(action==='back'){
+  if(!mode){if(wild.group)wild.group=null;else wild.selected=null;}
+  wild.mode='';wild.destinations=null;
+ }
  else if(action==='find'){
   const cam=scene.camera,centre=cam.world(scene.vw/2,cam.visibleHeight/2);
   const dist=p=>F.Space.distance(centre,p);

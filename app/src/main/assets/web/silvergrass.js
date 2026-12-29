@@ -179,7 +179,9 @@ function bankTufts(pools,blocks,owned,end,year){
      owned.some(p=>Math.hypot(candidate.x-p.x,1.6*(candidate.y-p.y))<.14)||
      [...tufts,...bank].some(p=>Math.hypot(candidate.x-p.x,1.6*(candidate.y-p.y))<.072))continue;
     const born=candidate.y>World.SOUTH_STREAM.end+.12?birthYear(seed,year):0;
-    bank.push({...candidate,width,seed,born,opacity:.88,low:i>=2});
+    // A bank seed can overlap the 2000-series former path. Keep its art and rotation
+    // seed, but never remove another root when this bank is transplanted.
+    bank.push({...candidate,width,seed,rootId:seed>=2000&&seed<=2100?10000+seed:seed,born,opacity:.88,low:i>=2});
    }
    if(bank.length>best.length)best=bank;
    if(best.length===BANK_PLANTS.length)break;
@@ -209,7 +211,7 @@ function renderedTufts(roots,cal,pools,blocks,owned,end,draft,moved){
   width:.31,opacity:p===draft?.72:1,low:false,growthStart:p.growthStart??growthClock(cal)}));
  const rendered=[];
  for(const plant of [...background,...bankTufts(pools,blocks,owned,end,cal.year),...planted]){
-  if(!plant.planted&&moved?.[plant.seed])continue;
+  if(!plant.planted&&moved?.[plant.rootId??plant.seed])continue;
   const position=plant.planted?null:contact(plant,blocks);
   if(position==='behind')continue;
   const style=appearance(plant,cal),front=position==='front';

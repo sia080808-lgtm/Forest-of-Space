@@ -377,7 +377,7 @@ test('first opening plants a graduated mix of editable ferns and migration prese
  const legacy=F.clone(s);
  delete legacy.world.bambooFernsSeeded;
  delete legacy.world.bambooFerns;
- a.equal(ferns.all(F.migrate(legacy)).length,20);
+ a.equal(ferns.all(F.migrate(legacy)).length,26);
 });
 
 test('a real bamboo flight lands once, forms a pile on the fifth leaf, and yields compost',()=>{

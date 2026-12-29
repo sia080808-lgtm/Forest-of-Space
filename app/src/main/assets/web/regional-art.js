@@ -623,7 +623,7 @@ return Object.freeze({
    // The rim is deliberately broken. Smaller openings admit light on alternating banks.
    c.globalCompositeOperation='destination-out';
    for(let i=0;i<17;i++){
-    const y=i*60,x=trail(y);
+    const y=i*60,x=w*(.14+.72*seed(181+i));
     const opening=.5+.5*Math.sin(i*1.59+2.4);
     wash(c,x+18*Math.sin(i*1.13),y,61+opening*70,102,'#ffffff',.63+.33*opening,.48);
     if(i%2)wash(c,x+(i%4===1?1:-1)*197,y,171,75,'#ffffff',.46,-.77);
@@ -657,15 +657,15 @@ return Object.freeze({
    }
    for(let i=0;i<14;i++){
     const y=i*71+23*seed(i+53);
-    wash(c,trail(y)+Math.sin(i*1.78)*26,y,40+seed(i+34)*61,59+seed(i+44)*61,'#f3e8c8',.09+.19*seed(i+223),.27);
+    wash(c,w*(.18+.64*seed(i+503)),y,40+seed(i+34)*61,59+seed(i+44)*61,'#f3e8c8',.09+.19*seed(i+223),.27);
    }
    for(const [y,dx,r,alpha] of pools)wash(c,trail(y)+dx,y,r*1.2,r*.78,'#e3deb4',alpha*.65);
    for(let i=0;i<89;i++){
     const y=seed(i+713)*h,x=trail(y)+(i%2?1:-1)*(72+seed(i+32)*287);
     c.save();c.translate(x,y);c.transform(1,-.18,-.45,.48,0,0);
     art(c,canopy,0,0,72+104*seed(i+52),.26,-.18,1,1);c.restore();
-    // Keep the walking corridor and both resting spots free of simulated ground plants.
-    if(i%5===0||Math.abs(x-trail(y))<105||pools.some(([py,dx])=>Math.hypot(x-trail(py)-dx,y-py)<86))continue;
+    // Keep both resting spots free of simulated ground plants.
+    if(i%5===0||pools.some(([py,dx])=>Math.hypot(x-trail(py)-dx,y-py)<86))continue;
     const size=47+71*seed(i+211);
     wash(c,x,y,size*.53,size*.12,'#102e27',.46);
     art(c,fern[i%3],x,y-.2*size,size,.84,seed(i+35)*.6-.3,i%3?1:-1,.96);
@@ -1166,10 +1166,10 @@ return Object.freeze({
     const {x,y,id}=o,edge=y> -1.28,hash=seed(id+31),hand=seed(id+144);
     if((!edge&&hash>.49)||view&&(x<view.x0-.52||x>view.x1+.52||y<view.y0-.17||y>view.y1+.43))continue;
     const trail=B.trailX(y),side=x<trail?-1:1;
-    if(Math.abs(x-trail)<.19||covered?.(o))continue;
+    if(covered?.(o))continue;
     const pose=fit?.(o);
     if(fit&&!pose)continue;
-    const room=Math.abs(x-trail)-.115;
+    const room=Math.max(.09,Math.abs(x-trail)-.115);
     const width=Math.min(w*room*1.68,(edge?97:90)*(1.03+.58*hand))*(o.growthScale??1)*(pose?.width??1);
     const front=shoots.some(q=>Math.abs(q.x-x)<.14&&Math.abs(q.y-y)<.078);
     const high=(front?.62:1)*(winter?.56:1)*(1-.21*rain)*(pose?.height??1);

@@ -549,7 +549,7 @@ function fernSporeLanding(s,fern,records,footprints){
    const angle=heading+i*Math.PI/4;
    const point={x:fern.x+distance*Math.cos(angle),y:fern.y+distance/1.6*Math.sin(angle)};
    const trailX=point.y<BAMBOO_BAND.y1?grove.trailX(point.y):bambooConnectorX(point.y);
-   if(Math.abs(point.x-trailX)>=FERN_TRAIL_CLEARANCE&&bambooFernSite(s,point)&&
+   if((point.y<BAMBOO_BAND.y1||Math.abs(point.x-trailX)>=FERN_TRAIL_CLEARANCE)&&bambooFernSite(s,point)&&
       !footprints.some(b=>inside(s,point,b))&&
       !bambooFernCrowded(point,fern.id,records))return point;
   }
@@ -658,11 +658,18 @@ function restoreFernPlots(s){
 }
 function seedBambooFerns(s){
  const owned=withOwnedAreas(s);
- if(!areaOpen(owned,'lower')||s.world.bambooFernsSeeded)return;
- s.world.bambooFernsSeeded=true;
- if(bambooFerns(s).length)return;
- const records=nativeFernPlots().map(p=>({...p,planted:false}));
- for(const record of records)checkBambooFern(owned,record,record.id,records);
+ if(!areaOpen(owned,'lower'))return;
+ const fresh=!s.world.bambooFernsSeeded&&!bambooFerns(s).length;
+ if(!fresh&&s.world.groveInfill)return;
+ const records=fresh?nativeFernPlots().map(p=>({...p,planted:false})):bambooFerns(s);
+ // Older forests may already have a purchased or divided plant in one of these slots.
+ const plots=[[1.62,-.98],[1.42,-1.24],[1.8,-1.57],[1.67,-1.85],[1.52,-2.59],[1.48,-2.96]];
+ plots.forEach(([x,y],i)=>{
+  const id=BAMBOO_FERN_IDS[38+i],p={id,x,y,flip:!!(i%2),growthAge:i%3?FERN_MATURE:FERN_YOUNG,planted:false};
+  if(!records.some(r=>r.id===id)&&!bambooFernCrowded(p,id,records))records.push(p);
+ });
+ if(fresh)for(const record of records)checkBambooFern(owned,record,record.id,records);
+ s.world.bambooFernsSeeded=true;s.world.groveInfill=true;
  s.world.bambooFerns=records;
 }
 const BambooFerns=Object.freeze({ids:BAMBOO_FERN_IDS,slot:fernSlot,is:bambooFernId,name:bambooFernName,all:bambooFerns,

@@ -307,6 +307,19 @@
   const box=footprint(p);
   return box?[box]:[];
  }
+ // Paths are walkable. Sample the same curve as the painter, independently of walls.
+ function pathSoil(p){
+  if(family(p.id)==='dirt'){
+   const line=shape({...p,turn:p.turn??0});
+   return Array.from({length:11},(_,i)=>{
+    const {x,y}=line.at(i/10);
+    return {id:p.id,x0:x-.074,x1:x+.074,y0:y-.046,y1:y+.046,pathSoil:true};
+   });
+  }
+  if(![PEBBLES,'bamboo-decor-slab-path'].includes(typeOf(p.id)))return [];
+  const {x,y,width,height}=pose(p);
+  return [{id:p.id,x0:x-width*.42,x1:x+width*.42,y0:y-height*.44,y1:y+height*.44,pathSoil:true}];
+ }
  function forageGround(s){
   const rect=(p,x,y)=>({x0:p.x-x,x1:p.x+x,y0:p.y-y,y1:p.y+y});
   return records(s,'lower').flatMap(p=>{
@@ -528,5 +541,5 @@
     throw Error('대나무 풍경 반응 기록을 확인해 주세요.');
   }
  }
- return {meadowTread,ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,STONE_BENCH,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,THATCH_COVER,thatchWindbreak,meadowWindCover,meadowApproach,meadowStarter,grantMeadowStarter,completeMeadowStarter,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
+ return {pathSoil,meadowTread,ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,STONE_BENCH,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,THATCH_COVER,thatchWindbreak,meadowWindCover,meadowApproach,meadowStarter,grantMeadowStarter,completeMeadowStarter,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
 });

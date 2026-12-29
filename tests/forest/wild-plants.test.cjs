@@ -29,7 +29,7 @@ test('retired shop items survive upgrades in place and in storage, including sap
  a.ok(v.world.meadowDecor.items.some(t=>t.id===item('dense-grass').id));
  a.ok(!v.world.meadowDecor.items.some(t=>t.id===item('dry-grass').id));
  a.ok(F.Trees.stored(v).some(t=>t.id==='cherry-7'));
- a.equal(v.world.creekDecor.length,1);a.equal(v.world.bambooFerns.length,21);a.equal(v.world.reeds.length,5);
+ a.equal(v.world.creekDecor.length,1);a.equal(v.world.bambooFerns.length,27);a.equal(v.world.reeds.length,5);
  a.equal(F.Silvergrass.plants(v).length,1);a.equal(v.sunlight.balance,s.sunlight.balance);
  const d=F.BambooDecor.spec('meadow-decor-dry-grass');
  for(const k of ['art','frame','atlas','width'])a.deepEqual(C.spec('dry-grass')[k],d[k]);
@@ -293,4 +293,64 @@ test('a continuous run and reloaded clocks agree on the tick of natural decay, a
  }
  a.equal(hits[0].length,1);a.ok(hits[0][0]<52);
  a.deepEqual(hits[1],hits[0]);a.deepEqual(hits[2],[]);a.deepEqual(hits[3],hits[0]);
+});
+
+test('bamboo and grass stands move atomically, retaining offsets and age after reload',()=>{
+ for(const [kind,id,x,y,count] of [['bamboo','1037',1.58,-2.15,4],['grass','2028',.2,3.73,12]]){
+  const s=garden(),list=P.list(s,kind),first=list.find(q=>q.id===id);
+  a.equal(new Set(list.map(t=>t.key)).size,list.length,'every visible root has a distinct edit key');
+  const group=P.stand(list,first,.25);
+  a.equal(group.length,count);
+  const before=JSON.stringify(s);
+  a.throws(()=>change(s,n=>P.moveStand(n,group,{x:3.299,y})));
+  a.throws(()=>F.transaction(s,n=>P.moveStand(n,group,{x,y}),()=>false),/저장/);
+  a.equal(JSON.stringify(s),before);
+  const moved=F.migrate(change(s,n=>P.moveStand(n,group,{x,y})));F.valid(moved);
+  const found=P.list(moved,kind);
+  for(const q of group){
+   const pos={x:x+(q.x-first.x),y:y+(q.y-first.y)};
+   const root=found.find(p=>F.Space.distance(pos,p)<1e-6);
+   a.ok(root);
+   if(kind==='grass')a.equal(root.start,q.start);
+   else a.equal(root.key,q.key);
+  }
+  if(kind==='bamboo'){
+   const B=F.BambooGrove;
+   a.ok(B.shade(moved,first)<B.shade(s,first));
+   a.ok(B.windCover(moved,first)<B.windCover(s,first));
+   a.ok(B.shade(moved,{x,y})>B.shade(s,{x,y}));
+  }
+  a.throws(()=>change(moved,n=>P.moveStand(n,group,{x,y})),/달라졌/);
+  const cut=F.migrate(change(s,n=>P.cutStand(n,group)));
+  a.equal(P.list(cut,kind).length,list.length-count);
+  a.equal(cut.sunlight.balance,s.sunlight.balance);
+ }
+});
+
+test('new grove paths move living roots, prevent planting and release soil when stored',()=>{
+ const s=garden(),B=F.BambooGrove,D=F.BambooDecor,id=D.ROAD+'-1';
+ const root=P.list(s,'bamboo').find(q=>q.id==='1035');
+ const pose={x:root.x,y:root.y,turn:0,flip:false};
+ const paved=change(s,n=>F.layout(n,{[id]:pose},{purchase:true}));
+ const shifted=B.trunks(paved).find(q=>q.i===1035).o;
+ a.ok(F.Space.distance(shifted,root)>.05);
+ a.equal(shifted.growthAge,B.CYCLE.GROW);
+ a.throws(()=>change(paved,n=>P.place(n,root.key,pose)),/심을 곳/);
+ const back=F.migrate(change(paved,n=>F.storeObject(n,id)));F.valid(back);
+ a.equal(back.world.bambooCycle.young.length,(paved.world.bambooCycle?.young.length??0)+1);
+ a.ok(B.culmState(back).young.some(p=>F.Space.distance(p,root)<1e-6));
+ a.deepEqual(F.migrate(back).world.bambooCycle,back.world.bambooCycle);
+});
+
+test('older gardens keep custom fern slots and never reseed a cleared centre on reload',()=>{
+ const s=garden(),w=s.world;
+ delete w.groveInfill;
+ w.bambooFerns=w.bambooFerns.filter(q=>W.BambooFerns.slot(q.id)>44);
+ const custom={id:'bamboo-fern-40',x:1.71,y:-2.08,flip:false,planted:true,growthAge:250};
+ w.bambooFerns.push(custom);
+ const loaded=F.migrate(s);F.valid(loaded);
+ a.deepEqual(W.BambooFerns.all(loaded).find(q=>q.id===custom.id),custom);
+ const root=P.list(loaded,'fern').find(q=>q.id==='bamboo-fern-42');
+ const cut=F.migrate(change(loaded,n=>P.cut(n,root)));
+ a.ok(!P.list(cut,'fern').some(q=>q.key===root.key));
 });

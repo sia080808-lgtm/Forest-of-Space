@@ -46,17 +46,20 @@ test('cover never touches the latitude shift: same y, different cover, same shif
  a.equal(W.latitudeShift(s,open),W.latitudeShift(s,thick));
 });
 
-test('layout is deterministic, keeps the clearing and the rest spot empty, and leaves the trail walkable',()=>{
+test('existing IDs survive infill and the glade, rest spot and entrance remain usable',()=>{
  const placement=require('../../app/src/main/assets/web/bamboo-placement');
  const stems=placement.objects.filter(o=>o.a.startsWith('bamboo-'));
  a.equal(stems.length,410);
  a.equal(new Set(placement.objects.map(o=>o.id)).size,411);
  a.equal(B.density(B.CLEARING.x,B.CLEARING.y),0);
  a.equal(B.density(B.REST.x,B.REST.y),0);
- // 샛길은 친구가 지나갈 만큼 비어 있다
+ const extra=B.stems().filter(q=>q.id>=1000);
+ a.equal(new Set(extra.map(o=>o.id)).size,38);
+ a.ok(extra.every(p=>Math.hypot((p.x-B.CLEARING.x)/.29,(p.y-B.CLEARING.y)/.165)>=1));
+ // The old centre line no longer excludes vegetation.
  for(const y of [5.5,6.5,7.5].map(north)){
   const cx=B.trailX(y);
-  for(const dx of [-.06,0,.06])a.equal(B.density(cx+dx,y),0,'y='+y+' dx='+dx);
+  a.ok(B.density(cx,y)>0||Math.abs(y-B.CLEARING.y)<B.CLEARING.ry);
  }
  const band=(lo,hi)=>stems.filter(g=>g.y>lo&&g.y<=hi).length;
  a.deepEqual([band(B.ENTRY_END,B.Y1),band(B.DENSE_END,B.ENTRY_END),band(B.Y0,B.DENSE_END)],[100,200,110]);
