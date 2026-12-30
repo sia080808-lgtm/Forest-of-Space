@@ -1207,8 +1207,10 @@ class ForestScene {
   }
   return q.cap;
  }
- resizeBacking(liveCap=2){
-  const d=Math.min(devicePixelRatio||1,this.pixelCap||2,liveCap);   /* 1.3.179: 바탕화면은 화면 전체를 그려서 조금 낮춘다(pixelCap). 앱은 예전처럼 2 */
+ resizeBacking(liveCap=Infinity){
+  // Keep wallpaper quality independent from the live game budget.
+  const base=Math.min(devicePixelRatio||1,this.pixelCap||2);
+  const d=this.liveWallpaper?base:Math.min(base,liveCap);
   const width=Math.max(1,Math.round(this.vw*d)),height=Math.max(1,Math.round(this.vh*d));
   if(this.canvas.width!==width||this.canvas.height!==height){
    this.canvas.width=width;this.canvas.height=height;
