@@ -1015,7 +1015,7 @@ return Object.freeze({
   }
   function receiverFrame(sc,y){
    const f=stands.get(sc);
-   if(!f||f.moving||f.direct<.015||sc.editing||sc.inspector||sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul)return;
+   if(!f||f.simple||f.direct<.015||sc.editing||sc.inspector||sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul)return;
    const s=sc.state();
    if(f.s!==s||f.tick!==s.worldTick||f.rev!==s.layoutRevision||!Forest.World.areaOpen(s,'lower'))return;
    const band=Forest.World.BAMBOO_BAND;
@@ -1053,7 +1053,10 @@ return Object.freeze({
     slot=shadowSlot(sc,o.id);
     if(slot.epoch===frame.epoch&&slot.stamp===stamp&&slot.art===art&&
        slot.x===o.x&&slot.y===o.y&&slot.w===w&&slot.h===h){
-     if(slot.W)c.drawImage(slot.sheet,0,0,slot.W,slot.H,...rect);
+     if(slot.W){
+      if(sc.groveCrop)crop(c,slot.sheet,...rect,slot.W,slot.H);
+      else c.drawImage(slot.sheet,0,0,slot.W,slot.H,...rect);
+     }
      return;
     }
     Object.assign(slot,{epoch:frame.epoch,stamp,art,x:o.x,y:o.y,w,h,W:0});
@@ -1072,7 +1075,8 @@ return Object.freeze({
    projectUpright(g,hits,o.x,bend,(o.f||o.flip)?-1:1,frame.direct*(frame.lunar?.31:.52));
    g.restore();
    g.save();g.globalCompositeOperation='destination-in';g.drawImage(art,0,0,W,H);g.restore();
-   c.drawImage(sheet,0,0,W,H,...rect);
+   if(sc.groveCrop)crop(c,sheet,...rect,W,H);
+   else c.drawImage(sheet,0,0,W,H,...rect);
   }
   // Shade the isolated, fully posed friend in world coordinates. Leave the
   // condition indicators, input hit map, and gestures outside the mask.
@@ -1093,7 +1097,12 @@ return Object.freeze({
   function lightFrame(sc,s,cal,sun){
    const B=Forest.BambooGrove,band=Forest.World.BAMBOO_BAND,cache=stands.get(sc);
    const moving=sc.editing||sc.facilityPreview||sc.restorePreview||sc.shopPreview;
-   if(!moving&&cache?.s===s&&!cache.moving&&cache.sun===sun&&cache.rev===s.layoutRevision&&cache.tick===s.worldTick)return poseFrame(sc,cache,s);
+   // Photos and recordings always solve the full light field. A slow live
+   // view retains density-dependent ambient shade without per-stem passes.
+   const quiet=!!(sc.farLive&&sc.groveTiming?.quiet&&!sc.inspector&&!sc.recording);
+   const simple=!!moving||quiet;
+   if(!moving&&cache?.s===s&&!cache.moving&&cache.simple===simple&&cache.sun===sun&&
+      cache.rev===s.layoutRevision&&cache.tick===s.worldTick)return simple?cache:poseFrame(sc,cache,s);
    const cycle=B.culmState(s),boxes=Forest.bambooFootprints(s,sc.preview,sc.facilityPreview,sc.restorePreview);
    const moon=sun.night>0?(globalThis.ForestEffects?.lakeLightProfile?.(s)?.moon??0)*sun.clear:0;
    const lunar=moon>0&&!sun.direct;
@@ -1181,7 +1190,7 @@ return Object.freeze({
    // The light details travel with the crown. Multiply by the combined
    // transmitted light so a second canopy cannot brighten a blocked gap.
    const specks=cache?.specks??cn(RW,RH);
-   if(direct>.002&&!moving){
+   if(direct>.002&&!simple){
     const g=specks.getContext('2d');
     const mask=grid.mask??=g.createImageData(RW,RH),dst=grid.detail??=new Float32Array(RW*RH);
     dst.fill(1);
@@ -1196,7 +1205,7 @@ return Object.freeze({
    // Bin projected heights along the direction of travel. A ray can
    // only cross silhouettes whose ground projections reach this row.
    const rows=new Map();
-   if(direct>.002&&!moving)for(const q of projected){
+   if(direct>.002&&!simple)for(const q of projected){
     const end=Math.floor((q.y+dy*q.h)*10);
     for(let row=Math.floor(q.y*10);row<=end;row++){
      let list=rows.get(row);
@@ -1227,20 +1236,36 @@ return Object.freeze({
      patches.push({q,j,z,sx,top:q.y-z,y:y/1.6,near,incident,width,gap});
     }
    }
-   const frame={s,sun,moving,dx,dy,epoch:{},receiver:cache?.receiver,rev:s.layoutRevision,tick:s.worldTick,depth,pixels,paper,grid,specks,exposure,patches,projected,rows,moon,
+   const frame={s,sun,moving,simple,dx,dy,epoch:{},receiver:cache?.receiver,rev:s.layoutRevision,tick:s.worldTick,depth,pixels,paper,grid,specks,exposure,patches,projected,rows,moon,
     warmth,lunar,direction,alt,direct,transmission:sum/(NX*NY)};
    stands.set(sc,frame);
-   return poseFrame(sc,frame,s);
+   return simple?frame:poseFrame(sc,frame,s);
   }
-  function groundDetail(sc,c,w,h,layer,frame,view){
-   if(frame.direct<.005||frame.moving||sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul)return;
+  // Only soft, moving ink goes through these targets. Never downsample
+  // the landscape, stems, text, picking or the photo/recording canvas.
+  function liveInk(sc,c){
+   return sc.farLive&&!sc.farFrame&&!sc.clusterFrame&&!sc.inspector&&!sc.recording&&
+    !sc.paused&&sc.camera?.z>=.54&&c===sc.ctx&&c.canvas===sc.canvas&&
+    !!c.canvas?.width&&!!c.canvas.height&&typeof c.getTransform==='function';
+  }
+  function groundDetail(sc,c,w,h,frame,view){
+   if(frame.direct<.005||frame.simple||sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul)return;
    const b=Forest.World.BAMBOO_BAND;
    c.save();c.beginPath();c.rect(b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0+(Forest.World.layout?.28:0))*h);c.clip();
-   const base=c.globalAlpha;
-   // This light is filtered by the entire stand before individual
-   // moving leaf silhouettes cross it. There is no per-stem footprint.
-   band(c,frame.specks,w,h,sc.farFrame?null:view);
-
+   const target=c,base=c.globalAlpha;
+   // Soft silhouettes overlap many times. Combine them once per frame
+   // before crossing the sharp litter layer, retaining each stem's sway.
+   const m=liveInk(sc,c)&&c.getTransform();
+   if(m&&!m.b&&!m.c&&frame.projected.length>=6){
+    const W=c.canvas.width,H=c.canvas.height;
+    const k=Math.min(.4,512/Math.max(W,H));
+    const sw=Math.ceil(W*k),sh=Math.ceil(H*k);
+    const paper=sc.groveShade??=cn(sw,sh);
+    if(paper.width!==sw||paper.height!==sh){paper.width=sw;paper.height=sh;}
+    c=paper.getContext('2d');
+    c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,sw,sh);
+    c.setTransform(m.a*sw/W,0,0,m.d*sh/H,m.e*sw/W,m.f*sh/H);
+   }
    for(const q of frame.projected){
     const reach=frame.dx+q.sway,dy=frame.dy;
     const tip=q.x+reach*q.h;
@@ -1249,10 +1274,16 @@ return Object.freeze({
     c.save();
     c.globalAlpha=base*q.opacity*q.detail*frame.direct*(frame.lunar?.27:.36)*(Forest.World.layout?.28+.72*fade((b.y1-q.o.y)/.26):1);
     c.transform(q.flip,0,-reach,-dy,q.x*w,q.y*w);
-    c.drawImage(q.mask.ink,-q.w*w/2,-q.h*w,q.w*w,q.h*w);
+    if(sc.groveCrop)crop(c,q.mask.ink,-q.w*w/2,-q.h*w,q.w*w,q.h*w);
+    else c.drawImage(q.mask.ink,-q.w*w/2,-q.h*w,q.w*w,q.h*w);
     c.restore();
    }
-   c.restore();
+   if(c!==target){
+    c.restore();
+    target.globalAlpha=1;target.setTransform(1,0,0,1,0,0);
+    target.drawImage(c.canvas,0,0,target.canvas.width,target.canvas.height);
+   }
+   target.restore();
   }
   function build(sc){
    const G=sc.assets,D=G['bambooArt_bamboo-dense.webp'];
@@ -1319,20 +1350,30 @@ return Object.freeze({
    if(typeof document==='undefined')return base?.(c);
    const layer=active(sc,view)?(cached??=build(sc)):null;
    const sun=Forest.Environment.solar(s),weight=strength(cal)*(sc.editing?.49:1);
+   // The floor reaches past the last canopy. Keep its night opacity
+   // identical when a close camera can no longer see a crown.
+   const soil=ctx=>{
+    if(!base)return;
+    ctx.save();ctx.globalAlpha*=1-.69*sun.night;base(ctx);ctx.restore();
+   };
    if(layer){
     const floor=sc.assets['bambooFloor_'+cal?.id]||sc.assets.bambooFloor;
     const frame=lightFrame(sc,s,cal,sun);
     frame.view=view;
     const paint=ctx=>{
-     ctx.save();ctx.globalAlpha*=1-.69*sun.night;base?.(ctx);ctx.restore();
+     soil(ctx);
      ctx.save();ctx.globalAlpha*=weight*(1-.74*sun.night);band(ctx,layer.ink,w,h,sc.farFrame?null:view);ctx.restore();
      ctx.save();ctx.globalAlpha*=.54+.46*weight;
      band(ctx,frame.paper,w,h,sc.farFrame?null:view);ctx.restore();
+     // This mask is computed once per light frame. Swaying silhouettes
+     // remain outside this pass, on top of the filtered light.
+     if(frame.direct>=.005&&!frame.simple&&!(sc.farFrame?.to&&sc.farFrame.to===sc.farFrame.nul))
+      band(ctx,frame.specks,w,h,sc.farFrame?null:view);
     };
-    if(floor&&base&&sc.soilPair&&view?.y1<-.24)sc.soilPair(c,sun,weight,paint,frame);
+    if(floor&&base&&sc.soilPair&&view?.y1<-.24)sc.soilPair(c,floor,weight,paint,frame.epoch,'ground');
     else paint(c);
-    groundDetail(sc,c,w,h,layer,frame,view);
-   }else base?.(c);
+    groundDetail(sc,c,w,h,frame,view);
+   }else soil(c);
    c.save();c.globalAlpha*=weight;
    // Seats can be placed outside the grove. Cull against the projected
    // shadow itself, never against the original biome or the camera centre.
@@ -1379,11 +1420,12 @@ return Object.freeze({
   // characters cover the beam through the normal world drawing order.
   function shafts(sc,c,w,h,s,view,layers){
    const frame=stands.get(sc);
-   if(!frame||frame.s!==s||frame.moving||frame.direct<.004||frame.tick!==s.worldTick||
+   if(!frame||frame.s!==s||frame.simple||frame.direct<.004||frame.tick!==s.worldTick||
       frame.rev!==s.layoutRevision||!cached)return;
    const b=Forest.World.BAMBOO_BAND;
    const motion=!s.settings?.reducedMotion&&!sc.camera?.overview;
    const phase=motion?sc.phase:0;
+   const groups=view&&liveInk(sc,c)?new Map():null;
    for(const p of frame.patches){
     const {start,top,x,y,width,j}=p;
     const left=Math.min(start,x)-width/2,right=Math.max(start,x)+width/2;
@@ -1403,9 +1445,11 @@ return Object.freeze({
     if(u1<=u0||v1<=v0)continue;
     const span=p.z*(1+frame.dy)*w;
     const glow=p.light*(.96+.04*Math.sin(phase*1.1+seed(j)*32));
-    layers.push({at:p.q.o.y-.00001,still:true,box:[left,top/1.6,right,y],paintMeadow:()=>{
+    const beam={at:p.q.o.y-.00001,still:true,box:[left,top/1.6,right,y],paintMeadow:(ink=c)=>{
+     const c=ink;
      c.save();
-     if(left<b.x0||right>b.x1||top/1.6<b.y0||y>b.y1){c.beginPath();c.rect(b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);c.clip();}
+     if((!view||sc.farFrame||view.x0<b.x0||view.x1>b.x1||view.y0<b.y0||view.y1>b.y1)&&
+       (left<b.x0||right>b.x1||top/1.6<b.y0||y>b.y1)){c.beginPath();c.rect(b.x0*w,b.y0*h,(b.x1-b.x0)*w,(b.y1-b.y0)*h);c.clip();}
      // A horizontal shear preserves both y endpoints even at sunset.
      // Do not rotate a long rectangle above the crown.
      c.transform(1,0,frame.dx/(1+frame.dy),1,start*w,top*w);
@@ -1430,12 +1474,52 @@ return Object.freeze({
       }
      }
      c.restore();
+    }};
+    if(!groups){layers.push(beam);continue;}
+    let group=groups.get(p.q);
+    if(!group)groups.set(p.q,group=[]);
+    group.push(beam);
+   }
+   if(groups?.size)bundle(sc,c,w,h,groups,view,layers,frame.lunar);
+  }
+  // Repaint the openings of each crown together, once per live frame.
+  // Each has its own changing transmission, shear and landing point.
+  // Never blend across depth boundaries. One 1064 x 1248 atlas per scene,
+  // with a transparent gutter around each cell. Overflow draws directly.
+  function bundle(sc,c,w,h,groups,view,layers,lunar){
+   const cols=7,rows=6,W=152,H=208;
+   let n=0,g;
+   for(const group of groups.values()){
+    if(group.length===1||n>=cols*rows){layers.push(...group);continue;}
+    const x0=Math.max(view.x0,Math.min(...group.map(r=>r.box[0])));
+    const y0=Math.max(view.y0,Math.min(...group.map(r=>r.box[1])));
+    const x1=Math.min(view.x1,Math.max(...group.map(r=>r.box[2])));
+    const y1=Math.min(view.y1,Math.max(...group.map(r=>r.box[3])));
+    if(x1<=x0||y1<=y0)continue;
+    if(!g){
+     const sheet=sc.groveRays??=cn(cols*W,rows*H);
+     g=sheet.getContext('2d');
+     g.clearRect(0,0,sheet.width,sheet.height);
+    }
+    const x=x0*w,y=y0*h,dw=(x1-x0)*w,dh=(y1-y0)*h;
+    const u=n%cols*W+2,v=Math.floor(n/cols)*H+2;
+    const sx=(W-4)/dw,sy=(H-4)/dh;
+    n++;
+    g.save();g.beginPath();g.rect(u,v,W-4,H-4);g.clip();
+    g.setTransform(sx,0,0,sy,u-x*sx,v-y*sy);
+    for(const r of group)r.paintMeadow(g);
+    g.restore();
+    layers.push({at:group[0].at,still:true,box:[x0,y0,x1,y1],paintMeadow:()=>{
+     c.save();c.globalAlpha=1;
+     if(lunar)c.globalCompositeOperation='lighter';
+     c.drawImage(g.canvas,u,v,W-4,H-4,x,y,dw,dh);
+     c.restore();
     }});
    }
   }
   function over(sc,c,w,h,s,cal,view){
    const frame=stands.get(sc);
-   if(!active(sc,view)||!frame||frame.s!==s||frame.moving||frame.rev!==s.layoutRevision||frame.tick!==s.worldTick)return;
+   if(!active(sc,view)||!frame||frame.s!==s||frame.simple||frame.rev!==s.layoutRevision||frame.tick!==s.worldTick)return;
    c.save();c.globalAlpha*=.12*strength(cal);band(c,frame.paper,w,h,sc.farFrame?null:view);c.restore();
   }
   // Only touch the per-frame renderer pose, never the world record or its route.
@@ -1558,16 +1642,142 @@ return Object.freeze({
     }
    }
    const sheet=sc.assets.bambooUnderstory,season=sc.cal()?.id||'summer';
-   return !sheet||!Forest.World.areaOpen(s,'lower')||!!threshold(leaves(sheet,season),season,until);
+   return !sheet||!Forest.World.areaOpen(s,'lower')||!!threshold(leaves(sheet,season),season,sc.assets,until);
   }
-  function threshold(bank,season,until){
+  function threshold(bank,season,assets,until){
    if(!bank.threshold){
-    bank.threshold=advance(bank.painting??=paintThreshold(bank,season),until);
+    bank.threshold=advance(bank.painting??=paintThreshold(bank,season,assets),until);
     if(bank.threshold)bank.painting=null;
    }
    return bank.threshold;
   }
-  function* paintThreshold(bank,season){
+  // A broken bank of moss runs down each side of the clearing. Work in
+  // the same world-space paper as the root litter, never in screen space.
+  // These are low ground marks, not collectible leaves or new hit targets.
+  function* mossMargin(g,bank,season,assets){
+   const winter=season==='winter';
+   const [earth,moss,tip,straw,leaf]=({
+    spring:['#738059','#8eaa64','#dae19b','#c3aa65','#8c7846'],
+    summer:['#586947','#7d9852','#cdd77c','#cfb270','#816136'],
+    autumn:['#85724a','#9d9d5f','#dfd58c','#edb657','#a36231'],
+    winter:['#838275','#9b9d85','#f3eed9','#cbaf7b','#917352']
+   })[season];
+   // Leave an S-shaped opening. Lower fingers of green reach past the
+   // mouth on the west, upper pockets of pale loam climb up the east.
+   const banks=[
+    [-.10,-.30,170,71,.42,.28],[.30,-.24,154,65,.36,-.41],
+    [.65,-.38,162,69,.44,.35],[.82,-.23,116,47,.48,.34],
+    [.52,-.10,156,48,.37,-.34],[.30,-.012,121,43,.23,-.31],[.73,.027,90,53,.24,.30],
+    [.90,-.09,111,52,.27,-.47],[1.07,-.18,64,29,.28,-.62],
+    [1.77,-.51,175,88,.37,-.4],[1.57,-.36,136,51,.50,-.34],
+    [1.76,-.20,156,54,.39,.27],[1.54,-.088,124,50,.40,-.53],
+    [1.33,.028,98,50,.28,-.54],[2.06,-.21,126,59,.27,.5],
+    [2.47,-.38,163,79,.33,-.31],[2.70,-.247,162,63,.40,.34],
+    [2.91,-.055,157,68,.29,-.29],[3.22,-.146,120,78,.34,.52]
+   ];
+   for(const [x,y,r,d,a,t] of banks){
+    yield;
+    const X=x*360,Y=y*576;
+    wash(g,X,Y,r*1.35,d*1.5,moss,a*.68,t);
+    wash(g,X,Y+7,r,d,earth,a*.44,t);
+    for(let i=0;i<13;i++){
+     const n=x*863+i*19,u=seed(n)+seed(n+36)-1,v=seed(n+9)-.5;
+     const px=X+u*r,py=Y+v*d*1.22+u*r*t;
+     const w=(.14+seed(n+17)*.41)*r;
+     wash(g,px,py,w,w*(.26+.31*seed(n+6)),[moss,tip,earth,straw][i%4],a*.46,t+v*.67);
+    }
+   }
+   // Loose dry brush on the clearing. Warm paper appears between the
+   // bands of pigment, even where the ambient shadow is switched off.
+   for(const [x,y,r,d,t] of [[1.11,-.56,168,94,-.41],[1.28,-.28,155,74,.31],
+     [1.15,-.036,120,49,-.52],[.25,-.41,89,28,-.49],[2.66,-.32,105,43,.31]]){
+    wash(g,x*360,y*576,r,d,winter?'#eeeade':'#ffe4ab',.27,t);
+   }
+   // Each pocket has a broad damp centre, a broken moss rim and a few
+   // windrows of leaf fragments at the downhill edge.
+   const pockets=[
+    [-.06,-.265,86,.31],[.18,-.178,63,-.30],[.37,-.33,67,-.41],
+    [.45,-.066,56,-.13],[.665,-.328,81,-.09],[.83,-.217,76,.32],
+    [.977,-.165,48,-.28],[.745,-.096,59,.13],
+    [1.495,-.404,71,.12],[1.654,-.462,86,-.44],[1.67,-.304,64,.32],
+    [1.79,-.17,67,.31],[1.555,-.091,70,-.41],[1.40,-.003,43,-.31],
+    [2.065,-.192,57,.33],[2.416,-.35,69,-.26],
+    [2.678,-.217,77,.35],[3.02,-.151,63,-.28],[3.183,-.245,85,-.49]
+   ];
+   const terrain=assets['terrain_'+season]||assets.terrain;
+   // Use the moss forest's own painted ground cover in small, overlapping
+   // fragments. Keep them much smaller than the selectable moss sites.
+   function island(index,x,y,size,angle,opacity,flip){
+    if(!terrain?.width)return;
+    g.save();g.translate(x,y);g.rotate(angle);g.scale(flip,1);
+    g.globalAlpha=opacity;
+    g.drawImage(terrain,index%3*512,Math.floor(index/3)*512,512,512,-size*.5,-size*.66,size,size);
+    g.restore();
+   }
+   for(const [x,y,r,t] of pockets){
+    yield;
+    const X=x*360,Y=y*576,key=Math.round((x+1)*1639);
+    wash(g,X,Y+4,r*1.20,r*.52,earth,.38,t);
+    for(let i=0;i<15;i++){
+     if(i===7)yield;
+     const n=key+i*73,u=seed(n)-.5,v=seed(n+3)-.5;
+     const px=X+u*r*1.73,py=Y+v*r*.92+u*r*t*1.10+Math.sin(n*.48)*r*.076;
+     const size=(.10+.30*seed(n+7))*r;
+     wash(g,px,py+2,size*1.36,size*.69,earth,.23,t);
+     wash(g,px,py-2,size*1.30,size*.61,moss,.37,t+.21);
+     wash(g,px-2,py-4,size*.95,size*.39,tip,.28,t);
+     art(g,bank.low,px,py-size*.17,size*2.1,.46,t+v*.42,i%2?1:-1,.60);
+     if(i%3===1)island(1,px,py+2,size*1.85,v*.35,.43+seed(n+11)*.32,u<0?-1:1);
+     if(i%4===1)art(g,bank.sedge,px,py-size*.2,size*1.62,.83,v*.48,u<0?-1:1,.91);
+     for(let j=0;j<4;j++){
+      const k=n+j*13,dx=(seed(k+6)-.5)*size*1.74,dy=(seed(k+8)-.5)*size*.75;
+      g.fillStyle=[earth,tip,moss][j%3];g.globalAlpha=.22+.37*seed(k+1);
+      g.beginPath();g.ellipse(px+dx,py+dy+dx*t,1+seed(k)*1.7,.55+seed(k+5),t,0,Math.PI*2);g.fill();
+     }
+     g.globalAlpha=1;
+    }
+    if(r>60)art(g,bank.fern,X-r*.12,Y-r*.15,r*1.29,winter?.28:.87,t*.34,x<1.3?-1:1,.91);
+    if(y<-.22)art(g,bank.beds[key%6],X+r*.19,Y+r*.20,r*1.92,.60,t,1,1);
+    for(let i=0;i<17;i++){
+     const n=key+i*39,dx=(seed(n+1)-.5)*r*2.22;
+     const px=X+dx,py=Y+dx*t+r*(-.26+.94*seed(n+6));
+     const len=(7+seed(n+4)*15)*(x>1.4?.91:1);
+     const a=t+(seed(n+5)-.5)*1.64;
+     g.save();g.translate(px,py);g.rotate(a);g.scale(len,len);
+     g.globalAlpha=.38+.40*seed(n+7);g.fillStyle=[leaf,straw,tip,moss][i%4];
+     g.beginPath();g.moveTo(-.55,.07);g.quadraticCurveTo(-.12,-.25,.55,-.07);
+     g.quadraticCurveTo(.10,.045,-.55,.07);g.fill();g.restore();
+    }
+   }
+
+   // A few leaves escape into the gap between banks. Keep their curved
+   // drift distinct from the playable trail, which can be edited freely.
+   for(const [x,y,r,tilt] of [[.98,-.57,62,.31],[1.13,-.49,36,.42],[1.36,-.37,39,-.54],
+    [1.14,-.245,58,-.48],[1.25,-.099,43,.18],[.76,.021,40,-.33],[2.89,-.104,50,.13]]){
+    yield;
+    const X=x*360,Y=y*576;
+    for(let i=0;i<9;i++){
+     const n=i*73+X,u=seed(n)-.5;
+     const px=X+u*r*1.6,py=Y+u*r*tilt+(seed(n+7)-.5)*r*.75;
+     const size=4+seed(n+19)*10;
+     wash(g,px,py+1,size*.87,size*.25,earth,.19,tilt);
+     island(4,px,py,size*1.48,seed(n+1)*2.2,.57,i%2?1:-1);
+    }
+   }
+   // Scattered half-buried stones break the silhouette where the banks
+   // turn. Preserve the open centre, the pool and the shelter approach.
+   for(const [x,y,r,dir] of [[.15,-.225,39,1],[.86,-.212,53,-1],
+     [1.525,-.373,47,1],[1.64,-.109,36,-1],[2.65,-.24,41,1]]){
+    yield;
+    const X=x*360,Y=y*576;
+    wash(g,X,Y,r*.77,r*.20,earth,.43,-.18);
+    island(0,X,Y,r,-.06,.89,dir);
+    island(0,X-dir*r*.39,Y+r*.08,r*.51,.19,.83,-dir);
+    island(1,X+dir*r*.21,Y+r*.12,r*.72,.23*dir,.80,dir);
+    art(g,bank.sedge,X-r*.42*dir,Y-r*.12,r*1.14,.88,.23,dir,.94);
+   }
+  }
+  function* paintThreshold(bank,season,assets){
    const tile=cn(1278,878),g=tile.getContext('2d');
    g.translate(90,805);
    const winter=season==='winter',autumn=season==='autumn';
@@ -1588,7 +1798,9 @@ return Object.freeze({
     // Broken washes, smaller towards the moss side. The open centre
     // keeps the underlying seasonal paper, with no path decal.
     wash(g,px,py,rx*1.78,ry*1.94,base,power*.74,t);
-    for(let j=0;j<32;j++){
+    // Thin the old undergrowth only where the two seasonal washes overlap.
+    const tufts=tail>.35?12:32;
+    for(let j=0;j<tufts;j++){
      if(j%8===0)yield;
      const n=x*208+j*93,u=seed(n)-.5,v=seed(n+7)-.5;
      const tx=px+u*rx*1.78,ty=py+v*ry*1.56+u*rx*t;
@@ -1598,7 +1810,7 @@ return Object.freeze({
      art(g,j%4===2?bank.fern:bank.low,tx,ty-7,size*1.95,k*(winter?.29:.79),t+v*.55,u<0?1:-1,.70);
      if(!winter&&j%5===1)art(g,bank.sasa,tx,ty-6,size*1.84,k*.78,t*.65,v<0?1:-1,.73);
      // Small flecks of pigment and split leaf tips catch the light.
-     for(let z=0;z<5;z++){
+     for(let z=0;z<(tail>.35?2:5);z++){
       const sx=tx+39*(seed(n+z)-.5),sy=ty+19*(seed(n+z+4)-.5);
       const dx=(seed(n+z+3)-.5)*25,dy=(seed(n+9+z)-.5)*9;
       g.globalAlpha=.82*k;g.fillStyle=z===1?light:z<3?'#917548':base;
@@ -1607,11 +1819,35 @@ return Object.freeze({
      }
     }
    }
+   yield* mossMargin(g,bank,season,assets);
    g.resetTransform();g.globalCompositeOperation='destination-in';
    const fade=g.createLinearGradient(0,0,0,tile.height);
-   fade.addColorStop(0,'#fff0');fade.addColorStop(.22,'#fff');fade.addColorStop(.65,'#fff');fade.addColorStop(1,'#fff0');
+   fade.addColorStop(0,'#fff0');fade.addColorStop(.22,'#fff');fade.addColorStop(.82,'#fff');fade.addColorStop(.91,'#fffa');fade.addColorStop(1,'#fff0');
    g.fillStyle=fade;g.fillRect(0,0,tile.width,tile.height);
    return tile;
+  }
+  // Map screen corners through the inverse affine transform. Restrict the
+  // source, never the pose or the hit sprite. Retain two filtering texels.
+  function crop(c,im,x,y,w,h,sw=im.width,sh=im.height,m){
+   if(!c.canvas?.width||!c.canvas.height||(!m&&!c.getTransform)){
+    c.drawImage(im,0,0,sw,sh,x,y,w,h);return;
+   }
+   if(!m){
+    const t=c.getTransform();
+    m=[t.a,t.b,t.c,t.d,t.e,t.f];
+   }
+   const [a,b,k,d,e,f]=m,det=a*d-b*k;
+   if(!det||!sw||!sh)return;
+   const X=c.canvas.width*.5,Y=c.canvas.height*.5;
+   const u=((X-e)*d-(Y-f)*k)/det,v=((Y-f)*a-(X-e)*b)/det;
+   const rx=(X*Math.abs(d)+Y*Math.abs(k))/Math.abs(det);
+   const ry=(Y*Math.abs(a)+X*Math.abs(b))/Math.abs(det);
+   const dx=w/sw,dy=h/sh;
+   const l=Math.max(0,Math.floor((u-rx-x)/dx)-2),r=Math.min(sw,Math.ceil((u+rx-x)/dx)+2);
+   const t=Math.max(0,Math.floor((v-ry-y)/dy)-2),z=Math.min(sh,Math.ceil((v+ry-y)/dy)+2);
+   if(r<=l||z<=t)return;
+   if(!l&&!t&&r===im.width&&z===im.height)c.drawImage(im,x,y,w,h);
+   else c.drawImage(im,l,t,r-l,z-t,x+l*dx,y+t*dy,(r-l)*dx,(z-t)*dy);
   }
   // Reject only fully invisible quads, including shear, rotation and two pixels
   // for filtering. Never use the viewport to prune a cached offscreen tile.
@@ -1629,11 +1865,10 @@ return Object.freeze({
    const B=Forest.BambooGrove,C=B.culmState(s),season=sc.cal()?.id||'summer';
    const winter=season==='winter',rain=Forest.Environment.precipitation(s,'rain');
    const material=leaves(sheet,season);
-   if(!view||view.y1> -1.40&&view.y0<.13){
-    c.save();c.globalAlpha*=winter?.50:1;
-    washInView(c,threshold(material,season),w,h,sc.farFrame?null:view,-.25,-805/576,3.55,878/576);
-    c.restore();
-   }
+   // Collect only painted root litter. Its footprint can change independently
+   // of the calendar (growth, shelter previews, removed or relocated roots).
+   const beds=[];
+   const apron=!view||view.y1> -1.40&&view.y0<.13;
    const shoots=Forest.BambooGrove.liveShoots(s);
    const dense=sc.camera?.z>.52&&!sc.regionalLite;
    // Fade only the overlapping accents. Each tuft keeps its own fern,
@@ -1660,9 +1895,7 @@ return Object.freeze({
     const span=width*2.11;
     if(!view||sc.farFrame||base+span*.5>=view.x0*w-2&&base-span*.5<=view.x1*w+2&&
        heel+span*.28>=view.y0*h-2&&heel-span*.20<=view.y1*h+2){
-    const bedAlpha=c.globalAlpha;c.globalAlpha=bedAlpha*strength*(season==='autumn'?.94:.82);
-    c.drawImage(material.beds[id%material.beds.length],base-span*.5,heel-span*.20,span,span*.48);
-    c.globalAlpha=bedAlpha;
+     beds.push(id%material.beds.length,base,heel,span,strength);
     }
     // 1.3.201: 가만한 식생 (멀리서 볼 때 배경 버퍼에 들어간다)
     const independent=sc.clusterFrame?.clearOfFriends(x,y),detail=independent?accents:1;
@@ -1679,7 +1912,8 @@ return Object.freeze({
        const q=compose(m,co+sh*si,high*si,sh*co-si,high*co,offset*width,0);
        if(!root&&outside(sc,c,q,-span*.5,-span*.866*length,span,span*length))return;
        c.globalAlpha=a0*alpha;c.setTransform(q[0],q[1],q[2],q[3],q[4],q[5]);
-       c.drawImage(im,-span*.5,-span*.866*length,span,span*length);
+       if(sc.groveCrop&&!root)crop(c,im,-span*.5,-span*.866*length,span,span*length,im.width,im.height,q);
+       else c.drawImage(im,-span*.5,-span*.866*length,span,span*length);
       };
       fan(material.fern,.02,.97,.79,.1-hash*.6,.65,.95);
       fan(hash<.55?material.sasa:material.sedge,.09,.76,.68+.51*hash,.32-hand*.48,1,.94);
@@ -1726,6 +1960,23 @@ return Object.freeze({
      c.restore();
     }});
    }
+   const paint=ctx=>{
+    if(apron){
+     ctx.save();ctx.globalAlpha*=winter?.50:1;
+     washInView(ctx,threshold(material,season,sc.assets),w,h,sc.farFrame?null:view,-.25,-805/576,3.55,878/576);
+     ctx.restore();
+    }
+    const alpha=ctx.globalAlpha;
+    for(let i=0;i<beds.length;i+=5){
+     const span=beds[i+3];
+     ctx.globalAlpha=alpha*beds[i+4]*(season==='autumn'?.94:.82);
+     ctx.drawImage(material.beds[beds[i]],beds[i+1]-span*.5,beds[i+2]-span*.20,span,span*.48);
+    }
+    ctx.globalAlpha=alpha;
+   };
+   if(sc.soilPair&&sc.farLive&&!sc.farFrame&&view?.y1<.14){
+    sc.soilPair(c,material,apron,paint,beds.join(','),'litter');
+   }else paint(c);
   }
   // 변환 m 뒤에 (a,b,c,d,e,f)를 잇는다
   function compose(m,a,b,c,d,e,f){return [m[0]*a+m[2]*b,m[1]*a+m[3]*b,m[0]*c+m[2]*d,m[1]*c+m[3]*d,m[0]*e+m[2]*f+m[4],m[1]*e+m[3]*f+m[5]];}
@@ -1765,7 +2016,7 @@ return Object.freeze({
    }
    c.restore();
   }
-  return {washInView,receive,friendShade,ground,over,dudeogi,shafts,shoot,livingBank,sprayAtNode,warm};
+  return {crop,washInView,receive,friendShade,ground,over,dudeogi,shafts,shoot,livingBank,sprayAtNode,warm};
  })(),
  south: (function(){
   // Artwork is in garden pixels. Never attach visual state to a tree, shelter or save.

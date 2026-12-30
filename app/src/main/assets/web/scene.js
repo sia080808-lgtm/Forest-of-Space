@@ -1169,8 +1169,48 @@ class ForestScene {
   this.camera?.resize(r.width,r.height);this.resizeBacking();
   this.pickFrame=null;this.paintedMoment=null;this.cameraChanged();
  }
- resizeBacking(){
-  const d=Math.min(devicePixelRatio||1,this.pixelCap||2);   /* 1.3.179: 바탕화면은 화면 전체를 그려서 조금 낮춘다(pixelCap). 앱은 예전처럼 2 */
+ // Sample only consecutive live grove frames. Hold a cheaper pass until
+ // leaving the grove so improved frame times cannot cause quality cycling.
+ grovePixelCap(elapsed){
+  const cam=this.camera,b=Forest.World.BAMBOO_BAND;
+  if(!cam?.world||cam.overview||cam.z<.54||this.liveWallpaper||this.frameGap>33||
+     this.inspector||this.editing||this.recording||this.paused||this.firstMorning||
+     this.facilityPreview||this.restorePreview||this.shopPreview){
+   this.groveTiming=null;return 2;
+  }
+  const a=cam.world(0,0),z=cam.world(this.vw,this.vh);
+  const dx=Math.max(0,Math.min(z.x,b.x1)-Math.max(a.x,b.x0));
+  const dy=Math.max(0,Math.min(z.y,b.y1)-Math.max(a.y,b.y0));
+  const coverage=dx*dy/((z.x-a.x)*(z.y-a.y));
+  if(!(coverage>=(this.groveTiming?.quiet ? .20 : .40))||!Forest.World.areaOpen(this.state(),'lower')){
+   this.groveTiming=null;return 2;
+  }
+  const q=this.groveTiming;
+  if(!q){
+   this.groveTiming={n:0,late:0,severe:0,quiet:false,cap:2};
+   return 2;
+  }
+  if(!Number.isFinite(elapsed)||elapsed<=0||elapsed>1.5){
+   q.n=q.late=q.severe=0;return q.cap;
+  }
+  if(elapsed>.046)q.late++;
+  if(elapsed>.080)q.severe++;
+  if(++q.n===4){
+   if(q.late>=3){
+    // First shed rays, moving silhouettes and receiver masks. Only
+    // reduce world pixels if sustained misses continue without them.
+    if(!q.quiet)q.quiet=true;
+    else if(q.cap===2)q.cap=q.severe>=3?1:1.25;
+    else if(q.severe>=3)q.cap=1;
+   }
+   q.n=q.late=q.severe=0;
+  }
+  return q.cap;
+ }
+ resizeBacking(liveCap=Infinity){
+  // Keep wallpaper quality independent from the live game budget.
+  const base=Math.min(devicePixelRatio||1,this.pixelCap||2);
+  const d=this.liveWallpaper?base:Math.min(base,liveCap);
   const width=Math.max(1,Math.round(this.vw*d)),height=Math.max(1,Math.round(this.vh*d));
   if(this.canvas.width!==width||this.canvas.height!==height){
    this.canvas.width=width;this.canvas.height=height;
@@ -1841,7 +1881,7 @@ class ForestScene {
   if(player?.clip&&(player.paused||player.finished)&&this.hasMomentImage(player))return;
   if(player){player.update(player.clip?elapsed:this.dt);this.phase=player.time;}
   else this.phase=t/1000;
-  if(this.canvas)this.resizeBacking();
+  if(this.canvas)this.resizeBacking(this.grovePixelCap(elapsed));
   this.farLive=true;
   try{this.draw(this.dt);}finally{this.farLive=false;}
   this.lastDrawn=t;   // last is set before drawing and also advances when draw throws.
@@ -6524,7 +6564,10 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   // Reuse the miniature where it still has more horizontal samples
   // than the display. Keep the source for hit tests and frost.
   const small=this.camera?.z<.46||dw*this.camera?.scale*(this.canvas?.width/this.vw)<=168;
-  c.drawImage(plant&&small?distantCulm(art):art,...rect);
+  const image=plant&&small?distantCulm(art):art;
+  const crop=plant&&occludes&&this.groveCrop;
+  if(crop)crop(c,image,...rect);
+  else c.drawImage(image,...rect);
   if(plant&&occludes){
    if(!bent){c.save();c.translate(x,y);}
    globalThis.ForestRegionalArt?.bamboo?.receive?.(this,c,art,o,sway,[-dw/2,-dh,dw,dh]);
@@ -7568,13 +7611,16 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  }
  // At a stable camera position, sample the soil and clock-only washes
  // together. Leave moving shadows, wind, objects, picking and friends live.
- // Use one bounded, device-resolution bitmap shared between distant regions.
- soilPair(c,source,opacity,paint,seasonKey=0){
+ // The regions share one base bitmap. Root litter sits above the moving shade.
+ soilPair(c,source,opacity,paint,seasonKey=0,grove=false){
   const canvas=this.canvas;
   if(!canvas||c!==this.ctx||this.editing||this.inspector||this.paused||
-     (!this.regionalLite&&source!==this.assets?.garden)||canvas.width*canvas.height>1500000){paint(c);return;}
+     (grove?(!this.farLive||this.farFrame||this.shopPreview||this.restorePreview||this.facilityPreview):
+      !this.regionalLite&&source!==this.assets?.garden)||canvas.width*canvas.height>1500000){paint(c);return;}
   const m=c.getTransform(),{width,height}=canvas;
-  const slot=this.soilLayer??={};
+  // Separate the two sides of moving canopy shadows. No world-sized
+  // buffers: at most two viewports, regardless of camera scale.
+  const slot=grove==='litter'?(this.groveLitter??={}):(this.soilLayer??={});
   if(slot.width!==width||slot.height!==height||
      slot.a!==m.a||slot.d!==m.d||slot.e!==m.e||slot.f!==m.f||m.b||m.c){
    Object.assign(slot,{source,opacity,seasonKey,width,height,a:m.a,d:m.d,e:m.e,f:m.f,stable:0});
@@ -7702,6 +7748,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   globalThis.ForestRegionalArt?.south?.ferns?.(this,c,w,h,s,cal,view,null,meadowLayers);
   this.farFrame?.split(1);
   const groveLayers=meadowLayers??[];
+  this.groveCrop=this.farLive&&!this.farFrame&&!this.clusterFrame&&this.camera?.z>=1.15&&
+   !this.inspector&&!this.editing&&!this.recording&&c===this.ctx&&globalThis.ForestRegionalArt?.bamboo?.crop;
   let groundDecor=[];
   if(W.areaOpen(s,'lower')){
    const grove=globalThis.ForestRegionalArt?.bamboo;
