@@ -135,7 +135,12 @@ assert.equal(win.document.getElementById('welcome').hidden,false,'title screen o
  Object.assign(s,initial);scene.syncWorld(F.World.bounds(s));Object.assign(cam,old);cam.clamp();
  console.log('PASS: regional presence, home, empty area, live crossing, back stack and world focus');
 }
-function openOwnedEditor(){click('[data-tab="decorate"]');click('[data-action="editor-mode"][data-id="owned"]');}
+function openOwnedEditor(){
+ click('[data-tab="decorate"]');
+ if(win.document.querySelector('[data-dt="tab"]')){
+  click('[data-dt="tab"][data-value="owned"]');click('[data-dt="more"]');
+ }else click('[data-action="editor-mode"][data-id="owned"]'); // story and bridge introductions
+}
 const shopCard=type=>'[data-action="shop-place"][data-id="'+type+'"]';
 function openEditorMenu(){
  const menu=win.document.querySelector('#editor [data-action="editor-more"]');
@@ -2382,6 +2387,24 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  }
  const balance=F.Sunlight.balance(grove);
  importSave(grove);
+ // An inventory stack stays selected, but spends nothing on a failed tap.
+ click('[data-tab="decorate"]');click('[data-dt="tab"][data-value="storage"]');
+ const stack=()=>D.records(getState()).filter(p=>p.stored&&D.typeOf(p.id)===type);
+ const tile=[...doc.querySelectorAll('.dt-cards button')].find(b=>b.textContent.includes(D.spec(type).name));
+ assert.ok(tile);tile.click();
+ for(let i=0;i<2;i++){
+  const id=stack()[0].id;
+  const spot=D.candidates(getState()).find(q=>{
+   try{F.transaction(getState(),s=>F.unstoreObject(s,id,q),()=>true);return true;}catch{return false;}
+  });
+  assert.ok(spot);scene.onPlacementTap(spot);
+  assert.equal(stack().length,9-i);
+ }
+ scene.onPlacementTap({x:100,y:100});assert.equal(stack().length,8);
+ click('[data-dt="undo"]');assert.equal(stack().length,9);
+ click('[data-dt="redo"]');assert.equal(stack().length,8);
+ assert.equal(F.Sunlight.balance(saved),balance);
+ click('[data-dt="finish"]');importSave(grove);
  openOwnedEditor();
  assert.equal(doc.querySelectorAll('[data-patch^="'+type+'-"]').length,0,'stored decorations are outside placed objects');
  click('[data-action="editor-mode"][data-id="shop"]');
@@ -2530,6 +2553,29 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  importSave(garden);
  const ed=win.document.getElementById('editor'),measureEditor=ed.getBoundingClientRect;
  ed.getBoundingClientRect=()=>({top:550,bottom:762,left:0,right:420,width:420,height:212});
+ // Real editor entry and gesture route, including rollback when native save fails.
+ click('[data-tab="decorate"]');
+ const touch=(action,v)=>click('[data-dt="'+action+'"]'+(v?'[data-value="'+v+'"]':''));
+ assert.deepEqual(Array.from(ed.querySelectorAll('[data-dt="tab"]'),b=>b.dataset.value),['wild','owned','storage','shop']);
+ touch('tool','move');
+ const root=F.WildPlants.list(getState(),'reed')[0];
+ const free=R.candidates(getState(),root).find(p=>{
+  try{F.WildPlants.place(F.clone(getState()),root.key,p);return F.WildPlants.list(getState()).every(q=>F.Space.distance(scene.camera.screen(q),scene.camera.screen(p))>25);}catch{return false;}
+ });
+ assert.ok(free);
+ scene.onPlacementTap(root);
+ assert.equal(scene.placementGrab(root),true);
+ scene.placementDrag(free);scene.onPlacementEnd('placement',true);
+ assert.equal(R.at(getState(),root.id).x,root.x);
+ failed=true;scene.onPlacementTap(free);failed=false;
+ assert.equal(R.at(getState(),root.id).x,root.x);
+ scene.onPlacementTap(free);
+ assert.ok(F.Space.distance(R.at(saved,root.id),free)<.01);
+ touch('undo');assert.equal(R.at(saved,root.id).x,root.x);
+ touch('redo');assert.ok(F.Space.distance(R.at(saved,root.id),free)<.01);
+ touch('undo');touch('grip');assert.ok(ed.classList.contains('folded'));touch('grip');
+ touch('tab','shop');assert.ok(ed.querySelector('.dt-cards button'));
+ touch('finish');assert.ok(ed.hidden);assert.equal(scene.placementGrab,null);
  click('#sunlight-balance');
  assert.equal(ed.querySelector(shopCard('reed')),null);
  click('[data-action="editor-mode"][data-id="wild"]');

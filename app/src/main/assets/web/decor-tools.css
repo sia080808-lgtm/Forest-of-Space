@@ -1,0 +1,88 @@
+/* Full map with a thumb-reachable tool shelf. The existing precision editor
+   keeps its original viewport whenever this sheet is closed. */
+#shell.decor-touch>header,#shell.decor-touch #nav,#shell.decor-touch .view-buttons,
+#shell.decor-touch #sunlight-gain{visibility:hidden}
+#shell.decor-touch #world{inset:0;--pine:#37583f;--paper:#fffdf5;--edge:#e5e3d7;--dim:#676e5f}
+#shell.night.decor-touch #world{--pine:#bcd7ab;--paper:#27342e;--edge:#4a574e;--dim:#c6cdbf}
+#world.editing-layout #editor[data-mode=touch]{
+ left:0;right:0;bottom:0;border:0;margin:0;padding:0!important;border-radius:25px 25px 0 0;
+ max-height:60%;overflow:auto;box-shadow:0 -4px 18px #42391f21;background:var(--paper);
+ color:var(--pine);touch-action:pan-x pan-y;container-type:inline-size
+}
+.dt-panel,.dt-overlay{font:550 15px/1.25 Pretendard,sans-serif;letter-spacing:-.025em;color:var(--pine)}
+.dt-panel{padding-bottom:max(14px,env(safe-area-inset-bottom));--pad:4.4%;--pad:4.4cqw}
+.dt-panel button,.dt-overlay button,.dt-sun,.dt-anchor,.dt-tip{
+ display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;
+ margin:0;padding:0;gap:5px;min-width:0;min-height:0;font:inherit;letter-spacing:inherit;color:inherit
+}
+:is(.dt-overlay,.dt-panel) svg:not(.ed-thumb){
+ width:1.35em;height:1.35em;flex:none;stroke:currentColor;fill:none;
+ stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round
+}
+.dt-overlay{position:absolute;inset:0;pointer-events:none;z-index:9}
+.dt-overlay button{pointer-events:auto;height:42px}
+.dt-top,.dt-history,.dt-anchor,.dt-tip{position:absolute;z-index:1}
+.dt-top{top:max(15px,env(safe-area-inset-top));left:4%;right:4%;display:flex;gap:7px;font-weight:680}
+.dt-top button,.dt-sun,.dt-history,.dt-anchor,.dt-tip{
+ background:var(--paper);border-radius:28px;box-shadow:0 2px 10px #40331026,0 1px 2px #372c1414
+}
+.dt-top button,.dt-sun{padding:0 13px}
+.dt-sun svg{background:#bf882f;border:2px solid #efcb7e;border-radius:50%;padding:1px;color:#fff7d3}
+.dt-top [data-dt=area]:after{content:"";width:6px;height:6px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.6px 1.6px 0;margin:-3px 3px 0}
+.dt-top [data-dt=finish],.dt-tools button.dt-on{margin-left:auto;background:var(--pine);color:var(--paper);border-color:var(--pine)}
+.dt-history{top:calc(max(15px,env(safe-area-inset-top)) + 51px);right:4%;display:flex}
+.dt-history button,.dt-anchor button{width:42px}
+.dt-history button+button,.dt-anchor button+button{border-left:1px solid var(--edge)}
+.dt-anchor,.dt-tip{transform:translateX(-50%);font-weight:650}
+.dt-anchor{padding:0 3px;gap:0}
+.dt-anchor:not(:has(button)){padding:8px 13px;gap:6px;font-size:13px}
+.dt-tip{width:max-content;left:50%;padding:10px 15px;color:#ffffee;background:#2f4434ef;font-size:clamp(12px,3.55vw,15px);font-weight:520;max-width:97%;white-space:normal;text-align:center;word-break:keep-all}
+.dt-tip svg{color:#e3efb8}
+.dt-panel [data-dt=grip]{width:100%;height:23px;display:flex;touch-action:none}
+.dt-panel [data-dt=grip]:before{content:"";height:4px;width:38px;background:#bfbeb1;border-radius:6px}
+.dt-tabs,.dt-tools,.dt-title{display:flex;align-items:center;margin:0 var(--pad)}
+.dt-tabs{height:45px;border-bottom:1px solid var(--edge);gap:2%}
+.dt-tabs button{height:100%;flex:auto;position:relative;font-size:clamp(12px,3.98cqw,17px);padding-bottom:7px;color:var(--dim)}
+.dt-tabs .dt-on{color:var(--pine);font-weight:750}
+.dt-tabs .dt-on:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:3px;border-radius:3px;background:var(--pine)}
+.dt-tools{margin-top:15px;gap:7px}
+.dt-tools button{height:42px;flex:1;gap:4px;border:1px solid var(--edge);border-radius:12px;font-size:clamp(12px,3.65cqw,16px);font-weight:630;color:var(--dim)}
+.dt-title{height:48px;gap:7px;font-size:16px;font-weight:720}
+.dt-title small{color:var(--dim);font-size:13px;font-weight:570}
+.dt-title button{margin-left:auto;color:var(--dim);font-size:13px;height:42px;font-weight:560}
+.dt-cards{position:relative;display:flex;padding:0 var(--pad) 2px;overflow-x:auto;gap:9px;min-height:94px;touch-action:pan-x;scrollbar-width:none;overscroll-behavior-x:contain}
+.dt-cards::-webkit-scrollbar{display:none}
+.dt-cards p{margin:auto;color:var(--dim);font-size:14px}
+.dt-cards button{
+ position:relative;flex:0 0 clamp(74px,21cqw,106px);height:clamp(102px,28cqw,131px);
+ border-radius:15px;background:#95904e0d;border:1px solid var(--edge);font-size:clamp(11px,3.3cqw,15px);
+ font-weight:600;flex-direction:column;justify-content:flex-end;gap:5px;padding:7px 2px
+}
+.dt-cards button[aria-pressed=true]{border-color:var(--pine);box-shadow:inset 0 0 0 1px var(--pine);background:#94b05520;font-weight:720}
+.dt-cards .dt-locked{opacity:.62}
+.dt-cards .dt-name{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#editor .dt-cards .ed-thumb{width:55px;height:55px;max-height:59%;max-width:94%}
+.dt-cards b,.dt-cards i{position:absolute;top:6px;display:flex;align-items:center;justify-content:center;border-radius:15px;min-width:19px;min-height:19px;font-size:11px;font-weight:670;gap:2px}
+.dt-cards b{right:6px;background:var(--paper);padding:1px 5px}
+.dt-cards i,.dt-cards [aria-pressed=true] b{background:var(--pine);color:var(--paper)}
+.dt-cards i{left:6px}
+@media(max-width:360px){
+ .dt-tools,.dt-tabs{gap:3px}.dt-tools button,.dt-tabs button{gap:2px}
+ .dt-top{font-size:13px}.dt-top button,.dt-sun{padding:0 9px}
+}
+@media(max-height:740px){
+ .dt-panel{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+ .dt-panel [data-dt=grip]{height:18px}.dt-tabs{height:38px}.dt-title{height:39px;font-size:14px}
+ .dt-tools{margin-top:9px}.dt-tools button{height:37px}.dt-cards button{height:92px}
+}
+@media(max-height:500px){
+ .dt-title{height:32px}.dt-cards{min-height:76px}.dt-cards button{height:74px;gap:1px;padding-bottom:4px}
+ .dt-overlay .dt-tip{display:none}.dt-top{top:5px}.dt-history{top:53px}
+}
+.dt-ghost{position:absolute;transform:translate(-50%,-115%);opacity:.85;filter:drop-shadow(0 3px 3px #302d1760)}
+.dt-ghost .ed-thumb{display:block;width:55px;height:55px;background-image:url(assets/forest/decor-thumbnails.webp);background-size:400% 300%;background-repeat:no-repeat;object-fit:contain}
+.dt-ghost .ed-thumb:is(svg,img){background:none}
+.dt-ghost .ed-creek-thumb{background-size:contain;background-position:center}
+.dt-ghost .ed-reed-thumb{background-image:url(assets/forest/meadow-plants.webp);background-size:400% 100%;background-position:100% center}
+.editor .ed-modes button[data-id=owned]{flex:1.45}
+.editor .ed-modes button[data-id=shop]{flex:1}
