@@ -89,10 +89,10 @@ function nextId(s,type){
 }
 function caption(id){const type=kind(id);return id===FALL?'작은 폭포':CATALOG[type]?.name;}
 const flowerSeason=cal=>!!cal&&(cal.id==='summer'&&cal.day>=2||cal.id==='autumn');
-function growth(s,record){
+function growth(s,record,cal=Env.calendar(s)){
  const age=Math.max(0,s.worldTick-record.plantedAt);
  const stage=age<600?0:age<1800?1:2;
- return {age,stage,flower:stage===2&&flowerSeason(Env.calendar(s)),remaining:stage===0?600-age:stage===1?1800-age:0};
+ return {age,stage,winter:cal.id==='winter',flower:stage===2&&flowerSeason(cal),remaining:stage===0?600-age:stage===1?1800-age:0};
 }
 function validateDecor(s){
  const list=s.world.creekDecor,flips=s.world.creekFlips,stored=s.world.storedCreekBanks;
@@ -360,8 +360,8 @@ function floraSites(s,g,places){
  return poses;
 }
 
-function plantPose(s,p,record,now,still){
- const phase=record&&kind(p.id)===BALSAM?growth(s,record):null;
+function plantPose(s,p,record,now,still,cal){
+ const phase=record&&kind(p.id)===BALSAM?growth(s,record,cal):null;
  const sway=still?0:Math.sin(now*(p.submerged?1.5:1.12)+(p.seed??p.x)*3)*(p.submerged?.095:.045);
  const angle=p.submerged?p.angle+.19+sway:sway-.08*p.face;
  return {...p,angle,phase,opacity:p.submerged?.76:.92,anchor:p.submerged?[.14,.82]:[.49,.97]};
@@ -376,7 +376,7 @@ function vegetation(s,g,places,cal,now,still){
  return [...floraSites(s,g,places),...planted(s)].flatMap(p=>{
   const record=records(s).find(q=>q.id===p.id);
   if(p.submerged?(ice>.48||!cal||cal.id==='winter'):(!record&&!flowers||World.streamFlooded(s,p)))return [];
-  return [plantPose(s,p,record,now,still)];
+  return [plantPose(s,p,record,now,still,cal)];
  });
 }
 
@@ -684,6 +684,65 @@ function validateRest(s,p){
   r.after>r.last+LOG_REST.interval)throw Error('시냇가 쉼 기록을 확인해 주세요.');
 }
 
+// Keep the dormant plant at its planted foot. All three stages fit the
+// existing non-flowering pick bounds. Each stage shares one small drawing.
+const dryBalsam=[];
+function winterStalk(g,stage){
+ const line=(x,y,cx,cy,u,v,width,color)=>{
+  g.lineWidth=width;g.strokeStyle=color;
+  g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(cx,cy,u,v);g.stroke();
+ };
+ const husk=(x,y,dx,dy)=>{
+  g.beginPath();g.moveTo(x,y);
+  g.quadraticCurveTo(x+dx*.5-1.7,y+dy*.32,x+dx,y+dy);
+  g.quadraticCurveTo(x+dx*.5+1.1,y+dy*.5,x,y);
+  g.fillStyle='#97714fc4';g.fill();
+  line(x,y,x+dx*.48-.6,y+dy*.48,x+dx,y+dy,.27,'#efd7ac');
+ };
+ g.lineCap='round';
+ const umber='#795c42da',straw='#bc945fda';
+ line(0,0,-1,-4,-.5,-7,.82,umber);
+ line(.1,-.3,-.7,-3.6,-.38,-6.7,.32,'#e1c396');
+ line(-.6,-3,-3,-5,-4.7,-4.3,.56,straw);
+ husk(-4.7,-4.3,-1.6,2.8);
+ line(-.3,-1,2.4,-4,4.2,-3,.52,umber);
+ husk(4.2,-3,2.1,2.3);
+ if(stage===0)return;
+ line(-.5,-6.8,.8,-10,-.35,-12.8,.65,umber);
+ line(-.4,-7,2.3,-8.4,4,-8,.54,straw);
+ husk(4,-8,1.6,3.5);
+ line(-.5,-5.5,-3.3,-9,-5.6,-8.1,.48,umber);
+ husk(-5.6,-8.1,-1.8,3.1);
+ if(stage===1)return;
+ line(-.1,-10.9,-2.4,-14,-4.6,-12.6,.48,straw);
+ husk(-4.6,-12.6,-.5,2.7);
+ line(-.35,-12.8,.3,-15.2,2.1,-14.6,.46,umber);
+ husk(2.1,-14.6,.65,2.9);
+ line(.1,-9.5,3.6,-12.6,5.1,-11.3,.43,umber);
+ husk(5.1,-11.3,1.8,2.3);
+}
+function winterBalsamTile(stage){
+ if(!globalThis.ForestEffects?.canvas)return null;
+ if(!dryBalsam[stage]){
+  const tile=ForestEffects.canvas(120,108),g=tile.getContext('2d');
+  g.setTransform(6,0,0,6,60,96);winterStalk(g,stage);
+  dryBalsam[stage]=tile;
+ }
+ return dryBalsam[stage];
+}
+function paintWinterBalsam(c,p,w,h){
+ const stage=p.phase.stage;
+ c.save();c.globalAlpha*=p.opacity;c.translate(p.x*w,p.y*h);
+ c.fillStyle='#79604c33';c.beginPath();c.ellipse(0,0,3.8,.78,0,0,Math.PI*2);c.fill();
+ if(p.flip)c.scale(-1,1);
+ c.rotate((p.angle||0)*.45);
+ const size=[.74,.85,1][stage];
+ c.scale(size,size);
+ const tile=winterBalsamTile(stage);
+ if(tile)c.drawImage(tile,-10,-16,20,18);
+ else winterStalk(c,stage);
+ c.restore();
+}
 function paintYoung(c,p,w,h){
  const stage=p.phase.stage;
  c.save();c.globalAlpha*=p.opacity;c.translate(p.x*w,p.y*h);if(p.flip)c.scale(-1,1);c.rotate(p.angle||0);
@@ -723,6 +782,7 @@ function paintPreening(c,asset,bounds,dip,settle){
 // tuckArt: 다슬기가 껍데기로 들어가는 여덟 칸.
 function paint(c,p,w,h,asset,tuckArt){
  if(!asset||p.opacity<=0)return;
+ if(p.phase?.winter){paintWinterBalsam(c,p,w,h);return;}
  if(p.phase&&!p.phase.flower){paintYoung(c,p,w,h);return;}
  if(p.ring!==undefined){
   const q=p.ring/(BIRD_WAKE_END-BIRD_SPLASH),r=2.5+18*(1-Math.exp(-p.ring*.92));
@@ -746,7 +806,7 @@ function paint(c,p,w,h,asset,tuckArt){
 }
 
 return {HABITATS,PLANTS,SPECIES,JOURNAL_SPECIES,CATALOG,DECOR,FALL,BALSAM,MILFOIL,SEAT,SEAT_LIFT,SEAT_SECONDS,
- vegetation,kind,artKey,artPath,artFrame,records,storedBanks,flipped,stock,nextId,isPurchasedId,isPlant,isSeat,caption,growth,validateDecor,
+ vegetation,kind,artKey,artPath,artFrame,records,storedBanks,flipped,stock,nextId,isPurchasedId,isPlant,isSeat,caption,growth,winterBalsamTile,validateDecor,
  recordSightings,validateJournal,sites,fixedSites,at,storedSite,displaced,curveConflict,collisionText,bankPlacement,nearBank,placementPose,
  frame,observations,strollSafe,strollSite,strollDestination,seatWet,seatFree,seatDestination,higherBank,kingfisherGlance,
  watchTarget,rest,validateRest,favoriteId,rememberRest,favorite,captureMeetings,spriteBounds,placeSprite,paint};

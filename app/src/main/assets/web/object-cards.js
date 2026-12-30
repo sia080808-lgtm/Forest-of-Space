@@ -69,6 +69,9 @@ function creekModel(s,id){
   ['버들치 떼가 잎 사이에 잠깐 숨었다 나와요.']:[def.guide];
  if(type==='creek-moss-log')effects.push('시냇가 통나무에서는 한 번에 한 친구가 쉬어요.');
  if(type==='creek-riffle-stone')effects.push('비가 그치고 물이 잦아들면 다슬기가 바위 위에 올라와요.');
+ if(phase?.winter)return {id,name,description:'겨울이 되어 시냇가 물봉선의 잎이 졌어요.',
+  status:'봄이 오면 이 자리에 다시 잎이 돋아요.',metrics:[metric('season','겨울 모습',phase.stage===2?'마른 줄기와 씨방':'마른 줄기')],
+  actions:[],facility:true,rows:[['배치',habitat],['성장 단계',stage],['개화 시기','늦여름~가을']],effects};
  const status=phase?(phase.flower?'꽃이 피었어요.':phase.stage===2?'늦여름부터 가을 사이에 꽃이 피어요.':'물이 가까운 둑에서 자라고 있어요.'):
   plant?(record?'꾸미기에서 심은 포기예요.':'시냇가에 자연스럽게 자란 포기예요.'):'시냇가에서 친구와 작은 이웃이 쓰는 자리예요.';
  return {id,name,description:def.text,status,metrics:stage?[metric('growth','성장 단계',stage)]:[],actions:[],facility:true,

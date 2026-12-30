@@ -775,6 +775,54 @@ test('the balsam keeps three growth stages and flowers only in season',()=>{
  assert.equal(Creek.records(F.migrate(F.clone(s))).find(p=>p.id===id).plantedAt,start);
 });
 
+test('winter balsam keeps its planted root and growth while showing dry stems until spring',t=>{
+ const {createCanvas}=require('@napi-rs/canvas');
+ const old=globalThis.ForestEffects;
+ globalThis.ForestEffects={canvas:createCanvas};
+ t.after(()=>{if(old===undefined)delete globalThis.ForestEffects;else globalThis.ForestEffects=old;});
+ const cards=require(path.join(web,'object-cards')),s=decoratedCreek(),E=F.Environment;
+ const id=Creek.nextId(s,Creek.BALSAM);
+ F.moveCreekProp(s,creekSpotFor(s,id),id);
+ const record=Creek.records(s).find(p=>p.id===id),saved={...record};
+ const frost=()=>Creek.frame(s,E.calendar(s)).flora.find(p=>p.id===id);
+ const art=createCanvas(10,10),c=createCanvas(120,120).getContext('2d');
+ const sizes=[];
+ for(const [stage,age] of [0,600,1800].entries()){
+  s.worldTick=record.plantedAt+age;
+  s.environment.calendar.start=s.worldTick-3*E.SEASON_LEN-1300;
+  const p=frost();
+  assert.equal(p.phase.winter,true);assert.equal(p.phase.stage,stage);assert.equal(p.phase.flower,false);
+  assert.ok(Creek.placementPose(s,p,record).phase.winter);
+  assert.ok(!Creek.frame(s,E.calendar(s)).flora.some(q=>q.submerged||q.id===Creek.BALSAM));
+  const m=cards.model(s,id);
+  assert.doesNotMatch(m.description,/분홍|모여 핀/);
+  assert.match(m.status,/봄/);assert.match(m.metrics[0].value,/마른 줄기/);
+  assert.equal(m.metrics[0].value.includes('씨방'),stage===2);
+  const tile=Creek.winterBalsamTile(stage);
+  assert.equal(tile,Creek.winterBalsamTile(stage));
+  c.setTransform(3,0,0,3,60,90);c.clearRect(-20,-30,40,40);
+  const matrix=c.getTransform();
+  Creek.paint(c,{...p,x:0,y:0},360,576,art);
+  assert.deepEqual(c.getTransform(),matrix);
+  const data=c.getImageData(0,0,120,120).data;
+  let visible=0;
+  for(let i=0;i<data.length;i+=4)if(data[i+3]>40){
+   visible++;assert.ok(data[i]>=data[i+1],'no green leaves in winter');
+  }
+  sizes.push(visible);
+ }
+ assert.ok(sizes[0]>0&&sizes[0]<sizes[1]&&sizes[1]<sizes[2]);
+ const winter=frost();
+ s.environment.calendar.start=s.worldTick-100;
+ const spring=frost();
+ assert.ok(!spring.phase.winter&&!spring.phase.flower);
+ assert.deepEqual([winter.x,winter.y],[spring.x,spring.y]);
+ assert.match(cards.render(s,id),/성숙한 포기/);
+ s.environment.calendar.start=s.worldTick-2*E.SEASON_LEN-100;
+ assert.equal(frost().phase.flower,true);
+ assert.deepEqual(record,saved);
+});
+
 test('a planted milfoil shelters the same school during a quiet water cycle',()=>{
  const s=decoratedCreek(),E=F.Environment,school=F.World.streamGeometry(s).crossings[0]?.x??1.46;
  s.worldTick=8;
