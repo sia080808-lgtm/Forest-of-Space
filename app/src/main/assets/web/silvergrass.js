@@ -85,36 +85,43 @@ function appearance(p,cal){
 }
 
 const plants=s=>s.world.silvergrassPlants??[];
-const active=s=>World.areaOpen(s,'meadow')?plants(s):[];
-const label=id=>id?NAME+' '+id.slice('silvergrass-'.length):NAME;
+const waiting=(s,p)=>p.due>s.worldTick;
+const active=s=>World.areaOpen(s,'meadow')?plants(s).filter(p=>!waiting(s,p)):[];
+// Numeric IDs are the original 30 planting slots. A moved meadow root owns its seed.
+const movedSeed=id=>/^silvergrass-wild-([1-9]\d{0,5})$/.exec(id)?.[1];
+const label=id=>id&&!movedSeed(id)?NAME+' '+id.slice('silvergrass-'.length):NAME;
 const footprint=p=>({x0:p.x-.115,x1:p.x+.115,y0:p.y-.032,y1:p.y+.032});
 // The original arch and its broad buffer only guide automatic seed placement.
 // Hand planting needs room for the foot, including on the dry upper verge.
 const plantingBounds={x0:World.MAP_SIDES.x0+.035,x1:World.MAP_SIDES.x1-.035,
  y0:World.SOUTH_STREAM.end-.20,y1:World.SOUTH_SCROLL_END-.035};
-function preview(s,p,id){
+function onTrail(s,p,strips=trailStrips(s)){return strips.some(strip=>strip.points.some(q=>rootDistance(p,q)<q.radius*.61));}
+function preview(s,p,id,moving=false){
  if(!World.areaOpen(s,'meadow'))throw Error('바람 들판을 먼저 열어주세요.');
  const old=id&&plants(s).find(q=>q.id===id);
  if(id&&!old)throw Error('옮길 억새를 찾지 못했어요.');
- if(!id&&plants(s).length>=LIMIT)throw Error('억새 군락은 서른 개까지 함께해요.');
+ if(!id&&!moving&&plants(s).filter(q=>!movedSeed(q.id)).length>=LIMIT)
+  throw Error('새로 심을 억새 자리가 서른 곳 모두 찼어요. 기존 억새는 옮길 수 있어요.');
  if(!World.inside(s,p,plantingBounds))throw Error('바람들판 안쪽에 억새 밑동을 놓아 주세요.');
  if(World.inStream(s,p)||World.streamFlooded(s,p))throw Error('시냇물 밖의 마른 땅을 골라 주세요.');
- if(trailStrips(s).some(strip=>strip.points.some(q=>rootDistance(p,q)<q.radius*.61)))
+ if(onTrail(s,p))
   throw Error('마사토길에서 밑동을 조금 옆으로 옮겨 주세요.');
  const box=footprint(p),ruin=World.meadowRuin(s);
  if(Puddles.active(s).some(q=>World.boxesOverlap(box,Puddles.footprint(q,1.18))))
   throw Error('웅덩이 물가를 비워주세요.');
  if(ruin&&World.boxesOverlap(box,World.meadowRuinFootprint(ruin)))
   throw Error('고성 아치에서 조금 떨어뜨려 주세요.');
- if(active(s).some(q=>q.id!==id&&rootDistance(p,q)<.075))
+ if(plants(s).some(q=>q.id!==id&&rootDistance(p,q)<.075))
   throw Error('다른 억새 밑동과 조금 떨어뜨려 주세요.');
  return {x:p.x,y:p.y,id:old?.id,growthStart:old?.growthStart};
 }
-function place(s,pose,cal){
+function place(s,pose,cal,source){
  const list=s.world.silvergrassPlants??=[];
  const existing=list.find(p=>p.id===pose.id);
  if(existing)Object.assign(existing,{x:pose.x,y:pose.y});
- else{
+ else if(source){
+  list.push({x:pose.x,y:pose.y,id:'silvergrass-wild-'+source.id,growthStart:source.start});
+ }else{
   let slot=1;
   while(list.some(p=>p.id==='silvergrass-'+slot))slot++;
   list.push({x:pose.x,y:pose.y,id:'silvergrass-'+slot,growthStart:growthClock(cal)});
@@ -139,7 +146,11 @@ function obstructions(s,puddles=Puddles.active(s),ruin=World.meadowRuin(s),bench
  for(const p of World.stoneShelves(s))if(p.y>World.SOUTH_STREAM.end-.1)
   blocks.push({id:p.id,...World.shelfBounds(p)});
  const D=typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor;
- if(D)blocks.push(...D.sites(s,benchPreview,restore).filter(p=>p.region==='meadow').flatMap(D.footprints));
+ if(D)for(const p of D.sites(s,benchPreview,restore))if(p.region==='meadow'){
+  const bases=D.footprints(p);
+  if(D.typeOf(p.id)===D.ROOF)for(const b of bases){b.grassShelter=true;b.behindEdge=p.y-.012;}
+  blocks.push(...bases);
+ }
  const B=dep('bamboo-grove');
  for(const p of B.benchSites(s,benchPreview,restore))if(p.y>World.SOUTH_STREAM.end-.1){
   const b=B.benchFootprint(p);
@@ -185,7 +196,7 @@ function bankTufts(pools,blocks,owned,end,year){
     };
     if(!dryGround(candidate,end,width*.24)||
      pools.some(q=>bankDistance(candidate,q,.028,.013)<1)||
-     blocks.some(b=>inBox(candidate,b))||
+     blocks.some(b=>!b.grassShelter&&inBox(candidate,b))||
      [...tufts,...bank].some(p=>Math.hypot(candidate.x-p.x,1.6*(candidate.y-p.y))<.072))continue;
     const born=candidate.y>World.SOUTH_STREAM.end+.12?birthYear(seed,year):0;
     // A bank seed can overlap the 2000-series former path. Keep its art and rotation
@@ -216,20 +227,27 @@ function withReplanted(base,s,cal){
 
 const rootDistance=(p,q)=>Math.hypot(p.x-q.x,1.6*(p.y-q.y));
 const REGROW_DELAY=1200,REGROW_GAP=300;
-const waitingCount=s=>Object.values(s.world?.silvergrassReplanted??{}).filter(q=>q.due>s.worldTick).length;
+function waitingCount(s){
+ let count=0;
+ for(const p of plants(s))if(waiting(s,p))count++;
+ for(const p of Object.values(s.world?.silvergrassReplanted??{}))if(waiting(s,p))count++;
+ return count;
+}
 function archDepth(p,arch){return arch&&p.y-arch.y>=-.09&&p.y-arch.y<=.16;}
 const archGap=(p,arch)=>archDepth(p,arch)&&Math.abs(p.x-arch.x)<.071;
 function renderedTufts(roots,cal,pools,blocks,owned,end,draft,moved){
  const background=roots.filter(p=>!pools.some(q=>nearBank(p,q))&&!owned.some(q=>!q.divided&&rootDistance(p,q)<.12));
  const planted=owned.map((p,i)=>({...p,planted:true,seed:520+(Number(p.id?.split('-').at(-1))||i),
   width:.31,opacity:p===draft?.72:1,low:false,growthStart:p.growthStart??growthClock(cal)}));
- const rendered=[];
+ const rendered=[],roofs=blocks.filter(b=>b.grassShelter);
  for(const plant of [...background,...bankTufts(pools,blocks,owned,end,cal.year),...planted]){
   if(!plant.planted&&moved?.[plant.rootId??plant.seed])continue;
-  const position=plant.planted?null:contact(plant,blocks);
+  const position=contact(plant,plant.planted?roofs:blocks);
   if(position==='behind')continue;
   const style=appearance(plant,cal),front=position==='front';
-  rendered.push({...plant,style:{...style,height:style.height*(front?.66:1)},front,low:plant.low||front});
+  // Use one height adjustment at the porch. A second, flattened sprite hides the plumes.
+  const porch=front&&roofs.some(b=>inBox(plant,b));
+  rendered.push({...plant,style:{...style,height:style.height*(front?.66:1)},front,porch,low:plant.low||front});
  }
  return rendered;
 }
@@ -398,21 +416,32 @@ function growGobiShoots(s,cal,obstructions,mounds){
 }
 
 function replant(s,cal,changed,blocks){
- if(!changed.some(b=>b.y1>World.SOUTH_STREAM.end))return;
- const end=World.SOUTH_SCROLL_END,pools=Puddles.active(s),owned=active(s);
+ if(!changed.some(b=>b.y1>plantingBounds.y0))return;
+ const end=World.SOUTH_SCROLL_END,pools=Puddles.active(s),roofs=changed.filter(b=>b.grassShelter);
+ // Pool-edge roots are generated separately. Keep the bank on the same side
+ // and reserve only the covered roots, using the same IDs as a manual move.
+ if(roofs.length)for(const p of bankTufts(pools,blocks,plants(s),end,cal.year)){
+  const id=String(p.rootId);
+  if(s.world.wildPlants?.grass?.[id]||contact(p,roofs)!=='behind')continue;
+  const d=s.world.wildPlants??={version:1};
+  (d.grass??={})[id]=true;
+  (s.world.silvergrassPlants??=[]).push({id:'silvergrass-wild-'+id,x:p.x,y:p.y,growthStart:growthClock(cal)});
+ }
+ const owned=plants(s),strips=trailStrips(s);
  // docs/forest-signs/REGROWTH.md: 꾸미기에 밀린 포기는 빈자리를 남기고 게임 하루 뒤 새 자리에 돋는다. 함께 밀린 포기는
  // 5분 간격이다. 자리는 지금 정해 두므로(다른 포기가 겹쳐 앉지 않게) 기다리는 동안은 어디에도 그려지지 않는다.
  const roots=withReplanted(layout(meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,{...cal,keepWaiting:true});
  let queued=waitingCount(s);
- const available=site=>dryGround(site,end,.12)&&!contact(site,blocks)&&!World.streamFlooded(s,site)&&
+ const available=site=>dryGround(site,end,.12)&&!contact(site,blocks)&&!World.streamFlooded(s,site)&&!onTrail(s,site,strips)&&
   !pools.some(pool=>nearBank(site,pool))&&!owned.some(plant=>rootDistance(plant,site)<.12)&&
   !roots.some(root=>rootDistance(root,site)<.062);
  let fallback;
- for(const p of roots){
-  if(contact(p,changed)!=='behind')continue;
+ for(const p of [...owned,...roots]){
+  if(contact(p,p.id?roofs:changed)!=='behind')continue;
+  const seed=p.seed??Number(p.id.split('-').at(-1));
   let site;
   for(let i=0;i<48;i++){
-   const salt=p.seed*407+cal.year*4871+i*151;
+   const salt=seed*407+cal.year*4871+i*151;
    const angle=unit(salt)*Math.PI*2,distance=.45+.89*unit(salt+17);
    const candidate={x:p.x+Math.cos(angle)*distance,y:p.y+Math.sin(angle)*distance*.77};
    if(available(candidate)){site=candidate;break;}
@@ -429,6 +458,12 @@ function replant(s,cal,changed,blocks){
    }
    site=fallback.find(available);
   }
+  if(p.id){
+   if(!site)throw Error('가려질 억새가 다시 자랄 빈자리가 없어요.');
+   const due=waiting(s,p)?p.due:s.worldTick+REGROW_DELAY+REGROW_GAP*queued++;
+   Object.assign(p,site,{due,growthStart:growthClock(cal)});
+   continue;
+  }
   if(!site)continue;
   const replanted=s.world.silvergrassReplanted??={};
   replanted[p.seed]={...site,born:p.born,growthStart:growthClock(cal),due:replanted[p.seed]?.due>s.worldTick?replanted[p.seed].due:s.worldTick+REGROW_DELAY+REGROW_GAP*queued++};
@@ -437,8 +472,9 @@ function replant(s,cal,changed,blocks){
 }
 function validate(s){
  const list=s.world.silvergrassPlants;
- if(list!==undefined&&(!Array.isArray(list)||list.length>LIMIT||new Set(list.map(p=>p?.id)).size!==list.length||
-  list.some(p=>!p||!/^silvergrass-([1-9]|[12]\d|30)$/.test(p.id)||
+ if(list!==undefined&&(!Array.isArray(list)||list.length>LIMIT+4096||new Set(list.map(p=>p?.id)).size!==list.length||
+  list.some(p=>!p||(!/^silvergrass-([1-9]|[12]\d|30)$/.test(p.id)&&s.world.wildPlants?.grass?.[movedSeed(p.id)]!==true)||
+  p.due!==undefined&&(!Number.isSafeInteger(p.due)||p.due<0)||
   !World.inside(s,p,plantingBounds)||
   p.divided!==undefined&&p.divided!==true||!Number.isSafeInteger(p.growthStart)||p.growthStart< -GROWTH)))
   throw Error('억새 배치 기록을 확인해 주세요.');
@@ -513,7 +549,7 @@ function meadowAnchors(lower){
  if(!beds.has(lower))beds.set(lower,anchors(lower));
  return beds.get(lower);
 }
-return {visibleRoot,LIMIT,REGROW_DELAY,REGROW_GAP,waitingCount,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
+return {visibleRoot,onTrail,LIMIT,REGROW_DELAY,REGROW_GAP,waitingCount,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
  meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant,rememberGobiSoil,growGobiShoots,oldLeafSites,
  obstructions,partForTrail,renderedTufts,archGap,windCover,newHeads:s=>windBed(s).newHeads,copyWindForTick};
 });

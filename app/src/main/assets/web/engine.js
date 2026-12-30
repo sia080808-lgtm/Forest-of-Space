@@ -1418,17 +1418,18 @@ function meadowDecorBlocks(s,positions={}){
 function checkDecor(s,positions,decor,purchase,restore=false){
  const blocks=bambooFootprints(s,positions);
  const meadow=Object.keys(decor).some(id=>BambooDecor.spec(id).region==='meadow');
- if(meadow)blocks.push(...meadowDecorBlocks(s,positions),...Silvergrass.active(s).map(p=>({id:p.id,...Silvergrass.footprint(p)})));
+ if(meadow)blocks.push(...meadowDecorBlocks(s,positions));
  const neighbors=BambooDecor.sites(s,positions);
  for(const p of World.BambooFerns.drafts(s,positions))if(!p.stored&&!p.dormant&&World.BambooFerns.slot(p.id)<=44)
   blocks.push({id:p.id,x0:p.x-.025,x1:p.x+.025,y0:p.y-.015,y1:p.y+.015});
  for(const p of BambooGrove.logs(s))blocks.push({id:p.id,x0:p.x-.14,x1:p.x+.14,y0:p.y-.035,y1:p.y+.035});
  for(const p of BambooGrove.stems(s))if(p.a==='shelter-rock.webp')
   blocks.push({x0:p.x-p.w*.45,x1:p.x+p.w*.45,y0:p.y-p.h*.24,y1:p.y+p.h*.06});
+ const fixed=meadow?blocks.concat(Silvergrass.plants(s).map(p=>({id:p.id,...Silvergrass.footprint(p)}))):blocks;
  const reserved=new Set();
  const placed=Object.entries(decor).map(([id,point])=>{
   const restoring=restore==='mixed'?BambooDecor.records(s).some(p=>p.id===id&&p.stored):restore;
-  const placed=BambooDecor.check(s,id,point,blocks,neighbors,purchase,restoring,reserved);
+  const placed=BambooDecor.check(s,id,point,BambooDecor.typeOf(id)===BambooDecor.ROOF?blocks:fixed,neighbors,purchase,restoring,reserved);
   reserved.add(id);
   return placed;
  });
@@ -2152,11 +2153,11 @@ function previewMeadowRuin(s,point){
 }
 
 const meadowObstructions=Silvergrass.obstructions;
-const silvergrassClash=(s,box)=>Silvergrass.active(s).some(p=>World.boxesOverlap(box,Silvergrass.footprint(p)));
+const silvergrassClash=(s,box)=>!box.grassShelter&&World.areaOpen(s,'meadow')&&Silvergrass.plants(s).some(p=>World.boxesOverlap(box,Silvergrass.footprint(p)));
 const silvergrassClashMessage='심은 억새를 먼저 옮겨주세요.';
-function previewSilvergrass(s,point,id){
- const pose=Silvergrass.preview(s,point,id),box=Silvergrass.footprint(pose);
- if(meadowObstructions(s).some(p=>World.boxesOverlap(p,box)))throw Error('다른 사물에서 조금 떨어뜨려 주세요.');
+function previewSilvergrass(s,point,id,moving=false){
+ const pose=Silvergrass.preview(s,point,id,moving),box=Silvergrass.footprint(pose);
+ if(meadowObstructions(s).some(p=>p.grassShelter?Silvergrass.contact(pose,[p])==='behind':World.boxesOverlap(p,box)))throw Error('다른 사물에서 조금 떨어뜨려 주세요.');
  return pose;
 }
 function placeSilvergrass(s,point,id){

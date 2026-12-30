@@ -1738,7 +1738,8 @@ return Object.freeze({
   }
   function ferns(sc,c,w,h,s,cal,view,capture,layers){
    if(!cal||!sc.assets?.bambooUnderstory||!Forest.World.areaOpen(s,'south')||
-    view&&(view.y1<1.02||view.y0>=Forest.World.SOUTH_STREAM.end||view.x1<-.53||view.x0>3.61))return;
+    view&&(view.y1<1.02||view.y0>=Forest.World.SOUTH_STREAM.end||view.x1<-.53||view.x0>3.61)&&
+    !Object.values(s.world.southFerns??{}).some(p=>!p.dormant&&visible(p,view,.3,.3)))return;
    const roots=Forest.SouthFerns.active(s,sc.preview,sc.facilityPreview,sc.restorePreview);
    const cover=coverFor(sc,s,roots);
    if(!cover.length)return;

@@ -76,12 +76,17 @@ test('winter allows a move but forbids division, and an unsuccessful write leave
  a.throws(()=>F.transaction(s,n=>P.place(n,q.key,{x:3.141,y:1.26}),()=>false),/저장/);
  a.deepEqual(P.list(s,'south')[0],q);
 });
-test('southern ferns can move and divide on both dry banks, but not in water or in the meadow',()=>{
+test('southern ferns can move and divide on both dry banks and open meadow soil, but not in water',()=>{
  const s=garden(),q=P.list(s,'south').find(p=>!p.reason);
  const near={x:.75,y:2.30},water={x:.75,y:2.36},across={x:2.89,y:2.66};
  a.ok(W.inStream(s,water));
- for(const p of [water,{x:1,y:W.SOUTH_STREAM.end},{x:1,y:3.5}])
-  for(const split of [false,true])a.throws(()=>change(s,n=>P.place(n,q.key,p,split)));
+ for(const split of [false,true]){
+  a.throws(()=>change(s,n=>P.place(n,q.key,water,split)));
+  for(const p of [{x:1,y:W.SOUTH_STREAM.end},{x:1,y:3.5}]){
+   const t=F.migrate(change(s,n=>P.place(n,q.key,p,split)));
+   a.ok(P.list(t,'south').some(r=>F.Space.distance(r,p)===0));
+  }
+ }
  const moved=change(s,n=>P.place(n,q.key,near));
  const after=change(moved,n=>P.place(n,q.key,across,true));
  const v=F.migrate(F.clone(after));F.valid(v);
