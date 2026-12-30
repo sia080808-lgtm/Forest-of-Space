@@ -15,7 +15,7 @@ const smooth=t=>t*t*(3-2*t);
 const lerp=(a,b,t)=>a+(b-a)*t;
 
 const STICK=Object.freeze({
- MAX:3,GAP:.35,DENSE:.5,TRY:60,CHANCE:.25,
+ MAX:3,GAP:.35,TRY:60,CHANCE:.25,
  NEAR:.12,FREEZE:8,WIND:60,CLIMB:30,
  // 1.3.202: 예전 기록의 대벌레는 이 거리 안의 실제 대로 옮겨 붙는다. SIZE 는 그림 한 칸의 키(세계 y 단위)다
  REACH:.30,SIZE:.042
@@ -51,8 +51,8 @@ const CATALOG=Object.freeze({
  'lower-stick-insect':Object.freeze({
   name:'대벌레',classification:'Ramulus 계열 · 대벌레목 대벌레과',art:'assets/forest/regions/bamboo-grove/sprites/stick-insect.webp',
   text:'대숲 줄기에 붙어 바람인 척 흔들리는 대벌레를 만났어요.',
-  guide:'봄부터 가을까지 줄기가 빽빽한 곳에 붙어 지내요. 바람 따라 몸을 천천히 흔들다가 친구가 가까이 오면 그대로 굳어 버리고, 깊은 밤에만 줄기를 오르내리며 잎을 갉아요.',
-  absent:'줄기가 빽빽한 대숲 가운데를 천천히 살펴보세요.'
+  guide:'봄부터 가을까지 푸른 대나무 줄기에 붙어 지내요. 바람 따라 몸을 천천히 흔들다가 친구가 가까이 오면 그대로 굳어 버리고, 깊은 밤에만 줄기를 오르내리며 잎을 갉아요.',
+  absent:'대숲 입구부터 안쪽까지 푸른 줄기를 천천히 살펴보세요.'
  }),
  'lower-field-mouse':Object.freeze({
   name:'등줄쥐',classification:'Apodemus agrarius · 쥐목 쥣과',art:'assets/forest/regions/bamboo-grove/sprites/striped-field-mouse.webp',
@@ -82,7 +82,7 @@ const clock=s=>Env().dayTime(s);
 const nightly=s=>clock(s)>=Env().TIME_START.dusk;
 const wet=s=>{const E=Env();return E.precipitation(s,'rain')>=.12||E.precipitation(s,'snow')>=.12;};
 
-/* 대벌레는 줄기에 붙는다. 밀생 구간의 빽빽한 자리만 고르고, 서로 떨어져 앉는다.
+/* 대벌레는 줄기에 붙는다. 밀도에 관계없이 가려지지 않은 푸른 대를 무작위로 고르고, 서로 떨어져 앉는다.
    1.3.202: 실제로 서 있는 푸른 대 가운데 하나에 붙는다 (예전에는 빈 자리에 떠 있었다). */
 const stickPoint=(o,up)=>{
  const perch=PERCH[o.a],u=lerp(perch.low[0],perch.high[0],up),v=lerp(perch.low[1],perch.high[1],up);
@@ -93,9 +93,10 @@ function stickStems(s,covers){
  // 놓인 사물 밑동에 가린 줄기는 화면에 그리지 않는다. 그런 대에는 붙지 않는다
  const standing=Bamboo.stems(s).filter(o=>o.a.startsWith('bamboo-')&&!C.gone.has(o.id)&&!C.fallen.has(o.id)&&o.replantShoot===undefined&&
   !boxes.some(box=>World.inside(s,o,box)));
+ // 예전 넓은 맵에서만 초입의 풀섶이 줄기 아래를 덮는다.
+ const end=World.layout?b.y1:Math.min(b.y1,Bamboo.ENTRY_END);
  const hosts=standing.filter(o=>PERCH[o.a]&&!C.dry.has(o.id)&&(o.growthScale??1)>=1&&
-  // 초입은 앞쪽 풀섶이 줄기 아래를 덮는다. 그 안쪽의 대만 쓴다
-  o.x>=b.x0&&o.x<=b.x1&&o.y>=b.y0&&o.y<=Math.min(b.y1,Bamboo.ENTRY_END)&&Bamboo.density(o.x,o.y)>=STICK.DENSE);
+   o.x>=b.x0&&o.x<=b.x1&&o.y>=b.y0&&o.y<=end);
  return {standing,hosts};
 }
 // 더 앞에 선 줄기 그림이 붙는 자리를 덮지 않는 대만 고른다. 덮인 대에 붙으면 잎 뒤에서 영영 보이지 않는다
@@ -127,7 +128,6 @@ function settleSticks(s,g,covers){
 function stepStick(s,g,t,covers){
  const live=season(s)!=='winter'&&World.areaOpen(s,'lower');
  if(!live){g.stick.length=0;return;}
- g.stick=g.stick.filter(a=>Bamboo.density(a.x,a.y)>=STICK.DENSE*.8);
  if(g.stick.length&&(t%STICK.TRY===0||g.stick.some(a=>a.stem===undefined)))settleSticks(s,g,covers);
  if(g.stick.length<STICK.MAX&&t%STICK.TRY===0&&roll(g)<STICK.CHANCE){
   const q=stickSpot(s,g,covers);

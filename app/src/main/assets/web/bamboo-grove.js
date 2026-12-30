@@ -330,6 +330,12 @@ const planting=layout?new Set(layout.groves.keys()):new Set([
  404,407,408,409,410,1002,1004,1006,1008,1010,1011,1013,1015,1016,1028,1029,1030,1031,1033,1036,
  1037,1038,1040,1042,1043,1044,1045,1048,1051,1100
 ]);
+// Thin only the compact map's default planting. Keep the original slots,
+// sizes and IDs in the catalogue for saved transplants and lifecycle records.
+// Single culms still age and fall, and the clearing and trail edges stay open.
+if(layout)for(const id of [
+ 15, 16, 24, 44, 60, 63, 103, 104, 124, 129, 157, 189, 201, 205, 220, 262, 276, 298, 328, 338, 364, 407, 1004, 1043
+])planting.delete(id);
 // Each entry gives a stable root ID, then x, y and mature height in thousandths of a world unit.
 // The outer leaves of each stand step down towards the adjacent glade.
 // Saved transplants and growing shoots are still resolved by stemAt.

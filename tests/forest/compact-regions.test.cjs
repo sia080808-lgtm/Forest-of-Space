@@ -22,14 +22,56 @@ test('game and wallpaper load the compact map before constructing the world',()=
  a.equal(s.world.compactRegions,1);
  a.equal(W.viewBounds(s).y0,-1.71);
  a.equal(W.viewBounds(s).y1,4.30);
- a.equal(B.trunks(s).length,72);
- a.equal(new Set(B.trunks(s).map(q=>q.i)).size,72);
+ a.equal(B.trunks(s).length,48);
+ a.equal(new Set(B.trunks(s).map(q=>q.i)).size,48);
  a.ok(B.trunks(s).every(q=>B.inside(q.o)));
  a.ok(B.shootList().every(q=>W.inside(s,q,W.accessTravel(s))));
  a.ok(B.benchSites(s).every(q=>B.inside(q)&&!q.stored));
  a.equal(F.WildPlants.list(s,'grass').length,105);
  a.ok(G.meadowAnchors(false).every(q=>q.y<W.SOUTH_SCROLL_END));
  for(const p of [W.meadowRuin(s),...Object.values(s.world.fortressRuins)])a.ok(W.inside(s,p,W.MEADOW_BAND));
+});
+test('thinning keeps all six aging culms and a transplanted root across repeated loads',()=>{
+ let s=opened();
+ a.equal(B.trunks(s).filter(q=>q.o.a==='bamboo-single.webp').length,6);
+ a.ok(!B.trunks(s).some(q=>q.i===44));
+ s.version='1.3.275';
+ const moved={x:.45,y:-1.45,age:B.CYCLE.GROW};
+ s.world.bambooRegrowth={44:{...moved}};
+ for(let i=0;i<2;i++){
+  s=F.migrate(JSON.parse(JSON.stringify(s)));
+  F.valid(s);
+  a.deepEqual(s.world.bambooRegrowth[44],moved);
+  a.equal(B.trunks(s).length,49);
+  a.deepEqual(B.stems(s).filter(o=>o.id===44).map(o=>[o.x,o.y]),[[moved.x,moved.y]]);
+  a.equal(F.WildPlants.list(s,'bamboo').filter(q=>q.id==='44').length,1);
+ }
+});
+test('stick insects randomly choose exposed green culms, including sparse sites, then stay through reload',()=>{
+ const L=F.BambooLife,base=opened(),open=L.stickOpen(base,()=>F.bambooFootprints(base));
+ const seen=new Set();
+ function spawn(seed){
+  const s=structuredClone(base);
+  s.seed=seed;
+  s.worldTick=Math.ceil(s.worldTick/L.STICK.TRY)*L.STICK.TRY;
+  L.step(s,()=>F.bambooFootprints(s),()=>{},()=>F.bambooFootprints(s));
+  return s;
+ }
+ for(let seed=1;seed<=96;seed++){
+  const s=spawn(seed),q=L.sticks(s)[0];
+  if(!q)continue;
+  a.ok(open.some(o=>o.id===q.stem));
+  a.equal(L.sticks(spawn(seed))[0].stem,q.stem);
+  seen.add(q.stem);
+  const saved=F.migrate(JSON.parse(JSON.stringify(s)));
+  saved.worldTick+=L.STICK.TRY;
+  L.step(saved,()=>F.bambooFootprints(saved),()=>{},()=>F.bambooFootprints(saved));
+  a.equal(L.sticks(saved).find(r=>r.id===q.id)?.stem,q.stem);
+  F.valid(saved);
+ }
+ a.ok(seen.size>=4);
+ a.ok(open.some(o=>seen.has(o.id)&&B.density(o.x,o.y)<.5));
+ a.ok(open.some(o=>seen.has(o.id)&&o.y>B.ENTRY_END));
 });
 test('upgrade keeps player plant IDs, grass, stored decor, visits, and the waterway across two loads',()=>{
  const s=opened(),w=s.world;
