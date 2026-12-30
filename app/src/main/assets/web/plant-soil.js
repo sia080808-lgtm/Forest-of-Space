@@ -61,7 +61,7 @@
   for(const p of rows)p.density=1-Math.exp(-p.density*.65);
   return rows;
  }
- // Tiny torn washes, fallen leaves and new shoots are scenery only.
+ // Tiny torn washes, fallen leaves are scenery only.
  // Eight shared brushes per plant family bound memory even after division.
  const grains=new Map();
  function litter(kind,index){
@@ -94,66 +94,19 @@
   }
   grains.set(key,tile);return tile;
  }
- // Small leaves need finer edges than a map-sized wash can provide.
- // Reuse the same stamps in every garden and let the camera cull them.
- const details=new WeakMap();
- function accent(art,kind,index){
-  let sheet=details.get(art);
-  if(!sheet)details.set(art,sheet=new Map());
-  const key=kind+index;
-  if(sheet.has(key))return sheet.get(key);
-  const tile=ForestEffects.canvas(192,102),g=tile.getContext('2d');
-  const grass=kind==='grass',bamboo=kind==='bamboo';
-  g.globalAlpha=.64;g.drawImage(litter(kind,index),2,29,188,72);
-  if(grass){
-   // The sheltered shoots between mature clumps have short green blades.
-   const h=49+index*4;
-   g.globalAlpha=.95;
-   g.drawImage(art,4,79-h,184,h);
-   g.globalAlpha=.8;
-   g.drawImage(art,index%2?82:8,45,96,42);
-   g.globalCompositeOperation='source-atop';
-   const tone=g.createLinearGradient(0,16,0,75);
-   tone.addColorStop(0,'#e6cd9420');tone.addColorStop(1,'#76583265');
-   g.fillStyle=tone;g.fillRect(0,0,192,102);
-  }else{
-   for(let i=0;i<4;i++){
-    const n=index*61+i*17;
-    const cell=bamboo?[1,2,3,5][(i+index)%4]:[2,4,2,1][(i+index)%4];
-    const k=(i===1?83:38+unit(n+9)*33);
-    const x=34+i*37+unit(n+3)*11,y=63+unit(n+5)*23;
-    g.save();g.globalAlpha=.64+unit(n+4)*.36;
-    g.translate(x,y);if(n&1)g.scale(-1,1);
-    g.drawImage(art,cell%3*320,Math.floor(cell/3)*320,320,320,-k*.5,-k*.82,k,k*.94);
-    g.restore();
-   }
-  }
-  sheet.set(key,tile);return tile;
- }
- function companions(rows,assets,cal,clear){
+ // Keep fallen leaves between roots. Upright plants are drawn only from selectable roots.
+ function companions(rows,cal,clear){
   const chosen=new Map();
   if(cal.id==='winter')return [];
   for(const p of rows){
-   const seed=Math.round(313*p.x+p.y*641),grass=p.kind==='grass';
-   const art=grass?assets.windMeadowGrassLow:assets.bambooUnderstory;
-   const rich=p.density*p.mass;
-   if(!art||rich<.12)continue;
-   let x,y,w;
-   if(grass){
-    const q=p.link;
-    if(!q||q.mass<.36)continue;
-    const along=.36+.28*unit(seed+18);
-    x=p.x+(q.x-p.x)*along;y=p.y+(q.y-p.y)*along;
-    w=Math.min(.50,Math.sqrt(q.d2)*.44*(1.16+.55*rich));
-   }else{
-    x=p.x+(seed&1?1:-1)*Math.min(.23,p.r)*(.35+.51*unit(seed+52));
-    y=p.y+(unit(seed+55)-.43)*Math.min(.145,p.d);
-    w=(.155+.212*rich)*(.75+.48*unit(seed+62));
-   }
+   const seed=Math.round(313*p.x+p.y*641),rich=p.density*p.mass;
+   if(p.kind==='grass'||rich<.12)continue;
+   const x=p.x+(seed&1?1:-1)*Math.min(.23,p.r)*(.35+.51*unit(seed+52));
+   const y=p.y+(unit(seed+55)-.43)*Math.min(.145,p.d);
+   const w=(.155+.212*rich)*(.75+.48*unit(seed+62));
    const cell=Math.floor(x*2.8)+256*Math.floor(y*4.48);
    if((chosen.get(cell)?.rich??0)>=rich||!clear({x,y}))continue;
-   const image=accent(art,p.kind,seed&7);
-   const h=w*(grass?.382:.332);
+   const image=litter(p.kind,seed&7),h=w*.332;
    chosen.set(cell,{image,x:x-w*.5,y:y-h*.72,w,h,rich,alpha:(.42+.56*rich)*(cal.id==='autumn'?.74:1)});
   }
   return [...chosen.values()];
@@ -187,7 +140,9 @@
    const blocks=F.meadowObstructions(s,pools,arch);
    const anchors=G.withReplanted(G.layout(G.meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal);
    const tufts=G.partForTrail(s,G.renderedTufts(anchors,cal,pools,blocks,G.active(s),end,undefined,s.world.wildPlants?.grass),blocks,arch);
+   const openings=s.shelters.facilities.filter(f=>W.areaContains(s,f)).map(F.Shelter.entrancePolygon);
    for(const t of tufts){
+    if(!G.visibleRoot(s,t,openings))continue;
     const r=t.width*t.style.width*(t.low?1.2:1.56);
     put(t,'grass',r,r*.42,(t.low?.21:.32)*t.style.opacity);
    }
@@ -302,7 +257,7 @@
    c.globalCompositeOperation='source-over';
    if(t>.40)glaze(c,x-r*.44,y+.25*r,r*1.43,p.kind==='grass'?'grass':'fern',seed,.45*p.mass);
   }
-  if(W.areaOpen(s,'lakeshore')&&cal.id!=='winter'&&sc.assets.bambooUnderstory){
+  if(W.areaOpen(s,'lakeshore')&&cal.id!=='winter'){
    // Follow the west bank in world units. Use the same contour as the
    // lake, and keep water, resting places and player objects clear.
    const L=W.LAKE;
@@ -317,13 +272,6 @@
     const x=(q.x-b.x0)*px,y=(q.y-b.y0)*py;
     const span=px*(.26+island*.19);
     brush(c,x,y,span*.78,span*.34,'bank',.13+.22*island,i*13);
-    const art=sc.assets.bambooUnderstory;
-    c.globalAlpha=.88;
-    c.drawImage(accent(art,'fern',i&7),x-span*.5,y-span*.35,span,span*.48);
-    const blade=span*(.49+.31*unit(i*4));
-    c.globalAlpha=.61+.36*island;
-    c.drawImage(art,320,0,320,320,x-.22*blade,y-blade*.67,blade,blade*.76);
-    if(island>.6)c.drawImage(art,320,320,320,320,x-.65*blade,y-blade*.39,blade*.72,blade*.55);
    }
   }
   for(const p of rows){
@@ -349,7 +297,7 @@
    c.drawImage(stamp('contact'),x-w*.5,y-w*.135,w,w*.27);
   }
   c.restore();
-  const accents=companions(rows,sc.assets,cal,clear);
+  const accents=companions(rows,cal,clear);
   return sc.rootWash={image,key,b,accents};
  }
  function paint(sc,c,w,h,s,cal,view){

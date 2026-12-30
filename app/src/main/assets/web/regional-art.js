@@ -56,18 +56,18 @@ return Object.freeze({
   // Keep it on the ground so that custom trails, water, furnishings and friends stay above it.
   const fieldTop=2.49;
   let terrain,painting;
-  function field(brush,until){
+  function field(until){
    if(!terrain){
-    terrain=advance(painting??=landscape(brush),until);
+    terrain=advance(painting??=landscape(),until);
     if(terrain)painting=null;
    }
    return terrain;
   }
   function warm(sc,s,until){
    const brush=sc.assets.windMeadowGrass;
-   return !brush||!Forest.World.areaOpen(s,'meadow')||!!field(brush,until);
+   return !brush||!Forest.World.areaOpen(s,'meadow')||!!field(until);
   }
-  function* landscape(brush){
+  function* landscape(){
    const {x0,x1,y1}=Forest.World.MEADOW_BAND;
    const image=canvas(768,Math.ceil(768*1.6*(y1-fieldTop)/(x1-x0)));
    const c=image.getContext('2d'),width=image.width,height=image.height;
@@ -142,20 +142,6 @@ return Object.freeze({
      const head=Math.min(r,distance-35);
      pool(cx,Y(y),head*1.3,24+11*seed(n+83),color,.82*v,angle);
      pool(cx-13,Y(y)-21,head,15+8*seed(n+33),'#ffe2a2',.54*v,angle);
-     for(let k=0;k<19;k++){
-      const id=181*n+k,u=(k+seed(id))/19-.5;
-      const dx=r*1.93*u,px=cx+dx;
-      const py=Y(y)+dx*angle+u*u*49+8*sin(u*9+n)+20*(seed(id*1.37)-.5);
-      const worldY=fieldTop+(y1-fieldTop)*py/height;
-      const gap=side*(px-edge(worldY)),rim=34+9*sin(worldY*15+side*1.9);
-      if(px<-21||px>width+29)continue;
-      const scale=.68+.32*sin(n*2.78+u*3);
-      const size=25+(37+53*seed(id+.97))*scale;
-      const h=size*(.21+.19*seed(id+16.52));
-      c.save();c.translate(px,py);c.rotate(angle*.46+.10*cos(k+n));
-      c.globalAlpha=v*(.50+.39*seed(id+21.82))*(1-u*u*2.45);
-      c.drawImage(brush,-size*.54,-h,size,h);c.restore();
-     }
     }
    }
    pool(155,Y(3.14),212,102,'#819581',.54,-.28);
@@ -419,7 +405,7 @@ return Object.freeze({
    const silver=.81*sun.clear*ramp(sun.night,.52,.98);
    m.tint=(sun.warmth*(.79+.19*amount('autumn'))-silver)*(1-winter);
    if(globalThis.ForestPlantSoil&&!base){m.gapWeight=0;return;}
-   field(sc.assets.windMeadowGrass);
+   field();
    const paint=ctx=>{
     base?.(ctx);ctx.save();ctx.globalAlpha*=weight*(Forest.World.layout?.52:1);
     ctx.drawImage(terrain,x0*w,fieldTop*h,(x1-x0)*w,(y1-fieldTop)*h);
@@ -1825,46 +1811,33 @@ return Object.freeze({
       c.drawImage(im,-span*.5,-anchor*span*stretch,span,span*stretch);
       if(!world)c.restore();
      }
-     if(rest){
-      fan(ink.low,0,1.35,.64,.88,.22,lean*.21,.854);
-      return;
-     }
-     if(form===5&&growth<.45){
-      fan(ink.curl,0,1.05,.91,.90,-.1,tip*.51,.91);
-      if(growth<.25)return;
-     }
-     if(p.shore){
-      if(p.rush){
-       fan(ink.sedge,-.06,1.06,p.rush,.97,-.12+.12*Math.sin(key),tip);
-       if(p.rush>.7)fan(ink.sedge,.06,.81,.83*p.rush,.83,.35,lean);
-      }else fan(key%2?ink.fine:ink.broad,0,.94,.61,.83,-.21,lean);
-      fan(ink.low,.04,1.08,.78,.91,.12,lean*.39,.854);
+     const species=Forest.SouthFerns.species(p);
+     if(species==='clover'){
+      fan(ink.low,0,low?1.26:1.1,low?1.04:.77,.97,((key*43)%17-8)*.018,lean*.45,.854);
       const bloom=p.bloom&&!dry&&growth===1&&!winter&&season!=='autumn'&&sc.assets['prop_bloom-'+(key%3+1)];
       if(bloom)fan(bloom,.14,.55,.84,.90,.18,tip);
       return;
      }
-     if(form===5){
-      fan(ink.low,.02,1.10,.65,.82,((key*43)%17-8)*.018,lean*.45,.854);
-      fan(key%3===1?ink.sedge:ink.fine,-.10,.92,.88,.89,-.23,tip*.92);
+     if(species==='sedge'){
+      const reach=p.rush||.88;
+      fan(ink.sedge,-.06,1.06,reach,.97,-.12+.12*Math.sin(key),tip);
+      if(reach>.7)fan(ink.sedge,.06,.81,.83*reach,.83,.35,lean);
+      return;
+     }
+     if(rest){
+      fan(ink.fine,0,1.16,.54,.72,.22,lean*.21);
       return;
      }
      if(growth<.94){
       const unfurl=1-ease((growth-.34)/.6);
       fan(ink.curl,0,1.05-.33*rise,.91,.69*unfurl,-.1,tip*.51,.91);
-      fan(ink.low,0,.85,.51,.64*unfurl,.05,tip*.26,.854);
+      fan(ink.fine,0,.85,.51,.64*unfurl,.05,tip*.26);
      }
      const tilt=((key*47)%17-8)*.025,open=.64+.36*rise;
-     if(low){
-      fan(ink.low,-.08,1.26,open*1.13,rise*.97,tilt-.09,lean*.47,.854);
-      fan(ink.fine,.14,.78,open*.88,rise*.88,.44-tilt,tip*.55);
-      // Leave the aster heads beside the stone doorway in view.
-      fan(ink.broad,-.22,.75,key===29?.52:.92,mature*.7,tilt-.45,lean*.51);
-      return;
-     }
      if((verge>.42||crest>.79)&&!p.front)fan(ink.sedge,-.09,1.16,open*1.14,mature*.83,tilt-.19,tip*.85);
      fan(ink.broad,-.085,1.10,open*(form===3?.82:1),mature*.84,tilt-.35,lean*.8);
      fan(form===2?ink.broad:ink.fine,.04,1.09,open*(form===2?1.22:.97),rise,tilt+.09,lean);
-     fan(form===3?ink.low:ink.broad,.14,.84,open*.87,mature*.88,.39-tilt,tip,form===3?.854:.868);
+     fan(form===3?ink.fine:ink.broad,.14,.84,open*.87,mature*.88,.39-tilt,tip);
      if(form===0&&key%2)fan(ink.gold,.19,.64,.8,mature*.64,.26-tilt,tip);
      if(!dry&&!winter&&(key===14||key===15||key===49||key===52||key===51)){
       if(world){placeRoot();c.globalAlpha=alpha*strength;}

@@ -88,7 +88,7 @@ test('southern ferns can move and divide on both dry banks, but not in water or 
  const root=id=>F.SouthFerns.active(v).find(t=>t.id===id);
  a.equal(F.Space.distance(root(q.id),near),0);
  a.equal(F.Space.distance(root('sf-div-1'),across),0);
- a.equal(root('sf-div-1').growth,0);
+ a.equal(root('sf-div-1').growth,.5);a.equal(root(q.id).growth,.5);
  v.worldTick+=3*F.Environment.DAY_SECONDS;
  a.equal(root('sf-div-1').growth,1);
  a.equal(P.list(v,'south').find(p=>p.key===q.key).reason,'');
@@ -193,7 +193,7 @@ test('transplants preserve age, divisions start small and a planted bamboo fern 
  const q=P.list(s,'wood').find(t=>!t.reason);
  const divided=change(s,n=>P.place(n,q.key,{x:.32,y:.61},true));
  const child=P.list(divided,'wood').find(t=>t.id==='mf-11');
- a.equal(child.stage,0);a.ok(child.reason);
+ a.equal(child.stage,1);a.equal(P.list(divided,'wood').find(t=>t.id===q.id).stage,1);a.ok(child.reason);
  const cut=change(divided,n=>P.cut(n,q));F.valid(F.migrate(cut));
  a.ok(P.list(cut,'wood').some(t=>t.key===child.key));
 });
@@ -353,4 +353,37 @@ test('older gardens keep custom fern slots and never reseed a cleared centre on 
  const root=P.list(loaded,'fern').find(q=>q.id==='bamboo-fern-42');
  const cut=F.migrate(change(loaded,n=>P.cut(n,root)));
  a.ok(!P.list(cut,'fern').some(q=>q.key===root.key));
+});
+
+test('close moss divisions regrow on both sides and a move preserves the frond and age',()=>{
+ const s=garden(),S=F.SouthFerns,q=P.list(s,'wood').find(p=>!p.reason);
+ const split=change(s,n=>P.place(n,q.key,{x:.32,y:.61},true));
+ const v=F.migrate(split),mother=S.mossPlants(v).find(r=>r.id===q.id);
+ const child=S.mossPlants(v).find(r=>r.id==='mf-11');
+ a.equal(mother.growth,.5);a.equal(child.growth,.5);a.notEqual(child.fern,mother.fern);
+ const second=P.list(s,'wood').find(p=>p.id!==q.id&&!p.reason);
+ const near=change(v,n=>P.place(n,second.key,{x:.40,y:.61}));
+ const close=F.migrate(near);
+ a.equal(S.mossPlants(close).find(r=>r.id===child.id).fern,child.fern);
+ a.equal(P.list(close,'wood').find(r=>r.key===second.key).age,second.age);
+ a.throws(()=>change(close,n=>P.place(n,second.key,{x:.35,y:.61})),/떨어뜨려/);
+ close.worldTick+=F.Environment.DAY_SECONDS*1.5;
+ for(const id of [mother.id,child.id])a.equal(S.mossPlants(close).find(p=>p.id===id).growth,1);
+});
+
+test('clover, sedge and ferns keep plant names on cards and both halves after reload',()=>{
+ const s=garden(),Cards=require(web+'/object-cards');
+ for(const name of ['세잎클로버','사초','남쪽 숲 고사리','대숲 고사리']){
+  const grove=name==='대숲 고사리',kind=grove?'fern':'south',before=P.list(s,kind);
+  const mother=before.find(q=>q.name===name&&!q.reason);a.ok(mother,name);
+  const pos=grove?{x:.70873,y:-.547}:{x:3.141,y:1.26};
+  const v=F.migrate(change(s,n=>P.place(n,mother.key,pos,true)));
+  const after=P.list(v,kind),child=after.find(q=>!before.some(r=>r.id===q.id));
+  a.equal(after.length,before.length+1);
+  for(const q of [after.find(t=>t.id===mother.id),child]){
+   a.equal(q.name,name);a.equal(q.stage,1);a.ok(q.reason);
+   if(!grove)a.equal(Cards.model(v,q.id).name,name);
+   else a.equal(W.BambooFerns.all(v).find(t=>t.id===q.id).growthAge,W.BambooFerns.matureAge/2);
+  }
+ }
 });

@@ -81,6 +81,10 @@ const REGIONAL_TREES={
  south:['cherry',[[.08,1.49],[.39,1.65],[1.29,1.52],[1.94,1.66],[2.99,1.54]]],
  creek:['zelkova',[[2.37,2.31]]]
 };
+function shop(s){
+ return Object.entries(TYPES).filter(([type])=>unlocked(s,type)).map(([type,{name,limit}])=>
+  ({type,name,limit,id:nextId(s,type),count:count(s,type)}));
+}
 function seedRegion(s,region){
  if(!World.guidedRegions(s))return;
  const [type,points]=REGIONAL_TREES[region];
@@ -450,5 +454,5 @@ function validate(s){
   ids.add(t.id);
  }
 }
-return Object.freeze({YOUNG_AGE,MATURE_AGE,PERCH_RETURN,perchEntry,perchSeat,perchOwner,canAssign,fitsPerch,leavePerch,assignPerch,migratePerches,TYPES,ABSORPTION,kind,data,stage,visual,artPoint,coverScale,blossoms,grow,growthStatus,growthGuide,promotedNow,copyForTick,all,active,stored,number,name,unlocked,unlockReason,seedRegion,count,nextId,drafts,restoreDrafts,direction,canopy,inside,trunk,extent,plantingOverlap,spotError,candidates,season,leafiness,protection,effects,absorption,validate});
+return Object.freeze({YOUNG_AGE,MATURE_AGE,PERCH_RETURN,perchEntry,perchSeat,perchOwner,canAssign,fitsPerch,leavePerch,assignPerch,migratePerches,TYPES,ABSORPTION,kind,data,stage,visual,artPoint,coverScale,blossoms,grow,growthStatus,growthGuide,promotedNow,copyForTick,all,active,stored,number,name,unlocked,unlockReason,shop,seedRegion,count,nextId,drafts,restoreDrafts,direction,canopy,inside,trunk,extent,plantingOverlap,spotError,candidates,season,leafiness,protection,effects,absorption,validate});
 });

@@ -27,7 +27,9 @@ test('game and wallpaper load the compact map before constructing the world',()=
  a.ok(B.trunks(s).every(q=>B.inside(q.o)));
  a.ok(B.shootList().every(q=>W.inside(s,q,W.accessTravel(s))));
  a.ok(B.benchSites(s).every(q=>B.inside(q)&&!q.stored));
- a.equal(F.WildPlants.list(s,'grass').length,105);
+ const grass=F.WildPlants.list(s,'grass');
+ a.equal(grass.filter(p=>p.y>W.SOUTH_STREAM.end).length,105);
+ a.equal(grass.filter(p=>p.y<=W.SOUTH_STREAM.end).length,14);
  a.ok(G.meadowAnchors(false).every(q=>q.y<W.SOUTH_SCROLL_END));
  for(const p of [W.meadowRuin(s),...Object.values(s.world.fortressRuins)])a.ok(W.inside(s,p,W.MEADOW_BAND));
 });
@@ -172,4 +174,82 @@ test('fallen bamboo offers on-site material, then decays without creating stored
  a.match(cards.render(s,id),/시기가 지났/);
  s.worldTick+=B.CYCLE.ROT/2;B.cycleStep(s,()=>F.bambooFootprints(s));
  a.equal(B.log(s,id),null);a.equal(F.FieldCraft.items(s).length,total);F.valid(s);
+});
+
+test('shop lists the three unlocked saplings, charges once on planting and keeps grasses out',()=>{
+ const src=fs.readFileSync(web+'forest-app.js','utf8'),chunk=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
+ const s=opened(1);
+ const shop=require('node:vm').runInNewContext([
+  chunk('const EDIT_REGIONS=', 'function layoutRegion('),
+  chunk('function streamCrossingCount(', 'function shopRow('),
+  '({shopProducts,shopPrice,shopAvailability})'
+ ].join('\n'),{F,state:s,storySession:false,guestKit:false,fieldUI:{sale:()=>false},
+  ForestCreekNeighbors:require(web+'creek-neighbors'),ForestWaterway:require(web+'waterway')});
+ const products=shop.shopProducts();
+ a.ok(!products.some(p=>['silvergrass','bamboo-fern','bamboo-decor-young-bamboo'].includes(p.type)));
+ for(const [type,price] of [['zelkova',16],['cherry',18],['willow',20]]){
+  const p=products.find(q=>q.type===type);
+  a.ok(p?.id,type);a.equal(shop.shopAvailability(p),'');a.equal(shop.shopPrice(p),price);
+  const balance=F.Sunlight.balance(s),point=F.Trees.candidates(s,type).find(t=>{
+   try{F.validateLayout(s,{[p.id]:t});return true;}catch{return false;}
+  });
+  a.ok(point,type);a.equal(F.Sunlight.balance(s),balance);
+  const v=F.migrate(F.transaction(s,n=>F.layout(n,{[p.id]:point},{purchase:true}),()=>true));
+  a.equal(F.Sunlight.balance(v),balance-price);
+  a.equal(F.Trees.active(v).find(t=>t.id===p.id).growthAge,0);
+  a.equal(F.Trees.count(v,type),p.count+1);
+ }
+ const initial=F.firstGarden(0,{discovery:true});
+ a.ok(!F.Trees.shop(initial).some(q=>q.type==='willow'));
+});
+
+test('select dry grass above the meadow boundary and divide without shifting the other tufts',()=>{
+ const s=opened(1),P=F.WildPlants,before=P.list(s,'grass');
+ const parent=before.find(q=>q.y<W.SOUTH_STREAM.end&&!q.reason);
+ a.ok(parent);a.ok(!W.inStream(s,parent));
+ const cal=F.Environment.calendar(s),end=W.SOUTH_SCROLL_END,pools=F.MeadowPuddles.active(s);
+ const blocks=G.obstructions(s),arch=W.meadowRuin(s);
+ const roots=G.withReplanted(G.layout(G.meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal);
+ const rendered=G.partForTrail(s,G.renderedTufts(roots,cal,pools,blocks,G.active(s),end),blocks,arch);
+ const visible=rendered.filter(p=>p.style.opacity>0&&!(p.y<W.SOUTH_STREAM.end&&W.inStream(s,p)));
+ a.equal(before.length,visible.length);
+ for(const p of visible)a.ok(before.some(q=>p.x===q.x&&p.y===q.y));
+ const point={x:.1,y:3.3};
+ const v=F.migrate(F.transaction(s,n=>P.place(n,parent.key,point,true),()=>true));
+ const after=P.list(v,'grass');
+ a.equal(after.length,before.length+1);
+ for(const p of before)a.ok(after.some(q=>p.key===q.key&&p.x===q.x&&p.y===q.y));
+ const child=after.find(q=>q.x===point.x&&q.y===point.y);
+ a.ok(child&&!child.wild);
+ const cut=F.transaction(v,n=>P.cut(n,child),()=>true);
+ a.equal(P.list(cut,'grass').length,before.length);
+});
+
+test('small clumps can be moved and cleared without a duplicate on reload',()=>{
+ const s=opened(1),P=F.WildPlants,all=P.list(s,'herb');
+ a.equal(new Set(all.map(p=>p.key)).size,all.length);
+ for(const prefix of ['path','field','shore','edge','grove']){
+  const q=all.find(p=>p.id.startsWith(prefix+'-'));a.ok(q,prefix);
+  const pos=prefix==='grove'?{x:.70873,y:-.547}:{x:.16,y:1.285};
+  const v=F.migrate(F.transaction(s,n=>P.place(n,q.key,pos),()=>true));
+  const matches=P.list(v,'herb').filter(p=>p.key===q.key);
+  a.equal(matches.length,1);a.equal(matches[0].x,pos.x);a.equal(matches[0].y,pos.y);
+  const cut=F.migrate(F.transaction(v,n=>P.cut(n,matches[0]),()=>true));
+  a.ok(!P.list(cut,'herb').some(p=>p.key===q.key));
+ }
+});
+
+test('silvergrass can be divided at the left edge and replanted beside the stream with live obstacles enforced',()=>{
+ const s=opened(1),P=F.WildPlants;
+ const parent=P.list(s,'grass').find(p=>!p.reason),edge={x:-.17,y:3.5},bank={x:.5,y:2.95};
+ const split=F.migrate(F.transaction(s,n=>P.place(n,parent.key,edge,true),()=>true));
+ const child=P.list(split,'grass').find(p=>!p.wild&&p.x===edge.x&&p.y===edge.y);
+ a.ok(child);
+ const moved=F.migrate(F.transaction(split,n=>P.place(n,child.key,bank),()=>true));
+ a.ok(P.list(moved,'grass').some(q=>q.key===child.key&&q.x===bank.x&&q.y===bank.y));
+ a.throws(()=>F.previewSilvergrass(s,{x:-.4,y:3.5}),/들판/);
+ a.throws(()=>F.previewSilvergrass(s,W.meadowRuin(s)),/고성/);
+ a.throws(()=>F.previewSilvergrass(s,F.MeadowPuddles.active(s)[0]),/웅덩이/);
+ s.world.meadowRuin={...W.MEADOW_RUIN,stored:true};
+ a.doesNotThrow(()=>G.preview(s,W.MEADOW_RUIN));
 });
