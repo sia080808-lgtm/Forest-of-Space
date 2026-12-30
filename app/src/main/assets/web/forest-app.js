@@ -6126,6 +6126,11 @@ function handle(e){
   if(fern){wild.selected=fern;wildAction('move');}
   return;
  }
+ if(a==='move-leaf-pile'&&!storySession&&!editor){
+  const id=b.dataset.id;
+  if(patchSelected!==id||!F.Litter.movablePile(state,id))return;
+  closeCard();fieldUI.movePile(id);return;
+ }
  if(a==='make-broad-leaf'&&!storySession&&!editor){
   const id=b.dataset.id;
   if(patchSelected!==id)return;

@@ -500,6 +500,7 @@ function step(s,{visible=true,held=null,shelterCarry=false,guestEngaged=false,de
  if(visible&&journalSightings?.length)recordNeighborObservations(s,journalSightings,{...viewContext,year:observed.year});
  const previousCreekIce=World.areaOpen(s,'creek')?World.streamIce(s):0;
  s.worldTick++;
+ if(s.world.naturals)FieldCraft.expireMaterials(s);
  if(RockMoss.intro(s)&&!s.firstDay.starter.complete&&s.weather.kind==='sun')s.weather.remaining=Math.max(2,s.weather.remaining);
  Env.step(s,rng,event);RockMoss.step(s);World.updateIce(s);
  Editions.rememberWeather(s,Trees,World);
@@ -2930,6 +2931,7 @@ function makeBroadLeaf(s,id){
  const spot=spots.find(q=>FieldCraft.usable(s,q)&&World.regionAt(s,q)===World.regionAt(s,p));
  if(!spot)throw Error('낙엽더미 곁에 큰 잎을 놓을 마른 땅이 필요해요.');
  const leaf=FieldCraft.add(s,'broad-leaf',spot);
+ leaf.expiresAt=s.worldTick+Env.SEASON_LEN;
  p.O-=Litter.PILE;
  const ledger=s.objects.ledger;
  ledger.crafted=(ledger.crafted??0)+Litter.PILE;

@@ -109,9 +109,21 @@
   b.items.push(p);
   return p;
  }
+ // Only newly converted leaves have a lifetime. Player purchases,
+ // gifts and older saves have no deadline. Moving a leaf preserves its age.
+ function expireMaterials(s){
+  const b=bag(s);
+  if(!b)return;
+  let expired;
+  for(const p of b.items)if(p.expiresAt!==undefined&&p.expiresAt<=s.worldTick&&!p.stored)
+   (expired??=[]).push(p.id);
+  if(!expired)return;
+  consume(s,expired);
+ }
  function store(s,id){
   const p=onGround(s,id);
   if(!p)throw Error('숲에 놓인 자연물을 확인해 주세요.');
+  if(p.expiresAt!==undefined)throw Error('큰 잎은 숲에서 바로 조합해 주세요.');
   p.stored=true;
   forget(s,[id]);
  }
@@ -139,7 +151,7 @@
  // 시냇가는 지도 구역이 아니라(그 구간은 남쪽 숲이다) 기존 물가 사물과 같은 둑 거리로 판정한다.
  const inRegions=(s,recipe,point)=>!recipe.regions||recipe.regions.some(r=>r==='creek'?
   W.areaOpen(s,'creek')&&dep('creek-neighbors').nearBank(s,point):r===W.regionAt(s,point));
- // 숲이 만든 현장 재료. 거두지 않고 그 자리에서 쓴다: 곁에서 지으면 모자란 재료를 SITE_CREDIT개까지 대신한다.
+ // 쓰러진 대는 그 자리에서, 마른 억새 잎더미는 옮긴 자리에서도 한 번만 쓴다.
  // 쓰러진 대와 잎더미는 줄지 않고(거름·죽순도 그대로), 한 자리는 한 번만 쓴다(world.naturals.used).
  function sites(s){
   const out=[],used=new Set(bag(s)?.used??[]);
@@ -309,6 +321,7 @@
    (b.starter===undefined||b.starter===1||b.starter===2)&&b.items.every(p=>{
     const n=typeof p?.id==='string'&&/^nat-[1-9]\d*$/.test(p.id)?+p.id.slice(4):0;
     if(!n||n>b.seq||ids.has(p.id)||!MATERIALS[p.type]||p.stored!==undefined&&p.stored!==true||p.flip!==undefined&&p.flip!==true||
+     p.expiresAt!==undefined&&(p.type!=='broad-leaf'||p.stored||!Number.isSafeInteger(p.expiresAt)||p.expiresAt<0)||
      p.gift!==undefined&&(p.gift!==true||b.starter!==1||p.type!=='small-moss')||!lies(owned,p))return false;
     ids.add(p.id);return true;
    })&&(b.passed===undefined||Array.isArray(b.passed)&&b.passed.length>0&&b.passed.every(key=>{
@@ -321,5 +334,5 @@
   if(!ok)throw Error('자연물 기록을 확인해 주세요.');
  }
  return {MATERIALS,RECIPES,CRAFTED,LIMIT,REACH,TREE_REACH,STARTER_MOSS,SITE_CREDIT,items,placed,find,spec,specOf,pose,sold,stock,usable,fits,lies,distance,
-  add,move,store,consume,sites,siteUsable,useSites,pruneUsed,matureTrees,candidates,options,plan,pass,keyOf,grantStarter,settleStarter,validate};
+  add,move,store,consume,expireMaterials,sites,siteUsable,useSites,pruneUsed,matureTrees,candidates,options,plan,pass,keyOf,grantStarter,settleStarter,validate};
 });

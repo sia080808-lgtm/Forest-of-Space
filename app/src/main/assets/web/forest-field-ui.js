@@ -81,7 +81,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
    out.push({at:p.y,paintMeadow:()=>drawItem(c,w,h,s,p,preview)});
   };
   if(items)for(const p of items)if(!p.stored&&p.id!==draft?.id&&F.World.areaContains(s,p))add(p,false);
-  if(draft)for(const p of page.gift||page.source?mossCluster(draft).slice(0,page.amount):[draft])add(p,true);
+  if(draft&&!page.pile)for(const p of page.gift||page.source?mossCluster(draft).slice(0,page.amount):[draft])add(p,true);
  }
  function waterOK(s,c){
   return c.recipe!=='stream-crossing'||c.ids.length===5&&c.ids.every(id=>{
@@ -183,6 +183,11 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
  function hints(c,w,h){
   labelPositions();
   if(page?.kind==='place'){
+   if(page.pile){
+    const p=page.point;
+    c.save();c.lineWidth=2/cam.scale;c.strokeStyle=F.Litter.pileMoveIssue(read(),page.pile,p)?'#ad553d':'#fff7c7';
+    c.beginPath();c.ellipse(p.x*w,p.y*h,Math.max(18/cam.scale,w*.07),Math.max(9/cam.scale,w*.033),0,0,2*Math.PI);c.stroke();c.restore();
+   }
    const g=page.guide;
    if(g){
     c.save();c.lineWidth=1.5/cam.scale;c.strokeStyle='#fff5c4';c.fillStyle='#e9eda026';
@@ -280,6 +285,12 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   if(first)page.guide={x:nook.x,y:nook.y,radius:F.Recruitment.ELLISII_RADIUS};
   render();
  }
+ function movePile(id){
+  const p=F.Litter.movablePile(read(),id);
+  if(!p||!begin())return;
+  const point={x:p.x,y:p.y};
+  clear();page={kind:'place',point,pile:id};startDrag(point);
+ }
  function open(type,id,near){
   if(!C.spec(type)||id&&!item(id))return;
   const p=id?item(id):null,isGift=!p&&sale(type);
@@ -301,6 +312,9 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   }
   const point={...(p&&!p.stored?p:startPoint(type,target)),type,id,flip:!!p?.flip};
   clear();page={kind:'place',point,guide:g,gift:isGift,firstRock};
+  startDrag(point);
+ }
+ function startDrag(point){
   scene.placementGrab=q=>{if(!scene.handleHit(q,point))return false;grabStart={...point,dx:point.x-q.x,dy:point.y-q.y};return true;};
   scene.placementDrag=q=>{point.x=q.x+grabStart.dx;point.y=q.y+grabStart.dy;};
   render();focus(point);
@@ -314,6 +328,13 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   open('slab',stored?.id);
  }
  function place(){
+  if(page.pile){
+   const s=read(),blocked=F.Litter.pileMoveIssue(s,page.pile,page.point);
+   const silver=F.Litter.pile(s,page.pile)?.kind===F.Litter.SILVER.kind;
+   show(head(silver?'억새 잎더미':'낙엽더미','자리 옮기기',thumb(silver?'dry-grass':'leaf-handful'))+
+    note(blocked||'옮겨도 잎이 삭은 정도는 그대로예요.')+actions(action('place','옮기기','','primary',!!blocked)));
+   return;
+  }
   const {point:p,gift,firstRock}=page,s=read(),d=C.spec(p.type);
   const origin=item(p.id),buy=!origin&&!page.source,move=origin&&!origin.stored;
   const price=M.price(s,p.type);
@@ -370,12 +391,13 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
  function detail(id,auto=false,group=null){
   clear();const p=item(id);if(!p||p.stored)return browse();
   scene.placementGrab=scene.placementDrag=null;
-  page={kind:'detail',id,group};options=group||choices(id);
+  page={kind:'detail',id,group,expiresAt:p.expiresAt};options=group||choices(id);
   if(auto&&options.length===1&&!read().world.naturals.passed?.includes(options[0].key))return confirm(0);
   render();focus(p);
  }
  function info(){
-  const p=item(page.id),d=C.spec(p.type),s=read();
+  const p=item(page.id);if(!p)return clear();
+  const d=C.spec(p.type),s=read();
   const rows=options.map((o,i)=>{const r=recipe(o.recipe);return action('confirm',art(r)+'<span>'+escape(r.name+(o.treeId?' · '+o.treeName+' 자리':''))+'</span> 〉',String(i),'fc-option');}).join('');
   const recipes=activeRecipes(p.type);
   const details=recipes.map(r=>'<p>'+escape(r.name)+' · '+ingredients(r)+'</p>').join('');
@@ -383,13 +405,15 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   const canRepeat=C.sold(s,p.type)&&(!price||!F.Sunlight.status(s,price))&&C.items(s).length<C.LIMIT;
   show(head(d.name,q?'이끼 '+q.count+' / '+q.max+'포기':'숲에 놓인 자연물',thumb(p.type))+
    (q?.count&&M.canPick(s)?actions(action('pick','이끼 옮겨 심기',q.id,'primary')):'')+synergies(p.id).map(note).join('')+
+   (p.expiresAt!==undefined?note('한 계절 안에 조합해 주세요. 남은 시간은 숲의 시간으로 약 '+Math.max(1,Math.ceil((p.expiresAt-s.worldTick)/F.Environment.DAY_SECONDS))+'일이에요.'):'')+
    (rows?'<div class="fc-options">'+rows+'</div>':'')+
    (details?'<details class="fc-needs" '+(!rows&&recipes.length<=3?'open':'')+'><summary>조합에 필요한 재료</summary>'+details+'</details>':'')+
-   actions(action('move','옮기기')+action('store','보관하기')+(canRepeat?action('more','더 놓기','','primary'):'')));
+   actions(action('move','옮기기')+(p.expiresAt===undefined?action('store','보관하기'):'')+(canRepeat?action('more','더 놓기','','primary'):'')));
  }
  function confirm(i){
   const o=options[i];if(!o)return;
-  chosen=o;lit=preview(o);page.kind='confirm';render();if(lit.ok)focus(lit.spot);
+  chosen=o;lit=preview(o);page.kind='confirm';
+  page.expiresAt=Math.min(...o.ids.map(id=>item(id)?.expiresAt??Infinity));render();if(lit.ok)focus(lit.spot);
  }
  function confirmation(){
   const r=recipe(chosen.recipe),tree=chosen.treeId?F.Trees.name(chosen.treeId):'';
@@ -425,6 +449,10 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
    if(key==='amount'&&page.source){page.amount=Number(id);render();return;}
    if(key==='flip'){p.flip=!p.flip;render();return;}
    if(key==='place'){
+    if(page.pile){
+     if(commit(s=>F.Litter.movePile(s,page.pile,p))){clear();finish();notice('잎더미를 옮겼어요.');}
+     return;
+    }
     let saved;
     if(commit(s=>{
      if(page.source){
@@ -470,7 +498,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
    }
   }
  }
- return {fromStone,layers,hints,pin,refreshMarks,open,startBridge,handle,back,render,clear,synergies,sale,
+ return {movePile,get pileDraft(){return page?.pile?page:null;},fromStone,layers,hints,pin,refreshMarks,open,startBridge,handle,back,render,clear,synergies,sale,
   get active(){return !!page;},
   drop(cancel){if(page?.kind==='place'){if(cancel&&grabStart)Object.assign(page.point,{x:grabStart.x,y:grabStart.y});render();}},
   tap(point,grabbed){
@@ -483,6 +511,12 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   update(){
    refreshMarks();
    if(!page||scene.drag)return;
+   // Craft confirmation consumes the inputs before commit returns. Only actual
+   // expiration should close an active sheet during that synchronous update.
+   const until=page.kind==='place'?page.point.expiresAt:page.expiresAt;
+   if((page.pile&&!F.Litter.movablePile(read(),page.pile))||until<=read().worldTick){
+    clear();finish();notice('재료를 쓸 수 있는 시간이 지났어요.');return;
+   }
    const id=page.source||page.id;
    const growth=id?M.count(read(),id):0;
    if(page.kind==='place'&&lastLight!==F.Sunlight.balance(read())||page.growth!==growth&&['detail','place'].includes(page.kind)){

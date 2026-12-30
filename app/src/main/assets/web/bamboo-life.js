@@ -24,6 +24,7 @@ const STICK=Object.freeze({
    아래·위 두 점(그림 폭·높이에 대한 비율)과 대의 굵기(그림 폭에 대한 비율)를 적어 둔다.
    마른 줄기 그림에는 붙지 않는다 (곧 쓰러진다). */
 const PERCH=Object.freeze({
+ ...Bamboo.VARIANTS,
  'bamboo-single.webp':Object.freeze({low:[.500,.80],high:[.497,.50],width:.025}),
  'bamboo-light.webp':Object.freeze({low:[.422,.80],high:[.492,.50],width:.029}),
  'bamboo-dense.webp':Object.freeze({low:[.444,.80],high:[.429,.50],width:.047}),
@@ -155,6 +156,7 @@ function openGround(x,y){
 
 // The solid bottoms of the watercolor sprites, measured separately from their overhanging leaves.
 const ROOT_BOUNDS={
+ ...Object.fromEntries(Object.entries(Bamboo.VARIANTS).map(([a,v])=>[a,v.foot])),
  'bamboo-pair.webp':[.45,.55,.055], 'bamboo-arc.webp':[.47,.54,.05],
  'bamboo-single.webp':[.46,.54,.072], 'bamboo-single-dry.webp':[.45,.56,.074],
  'bamboo-light.webp':[.24,.49,.068], 'bamboo-dense.webp':[.36,.75,.072],

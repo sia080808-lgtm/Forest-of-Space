@@ -215,7 +215,9 @@ function model(s,id){
    compost:log.U>0?'밑동 한 곳에 거름이 모였어요.':'밑동을 중심으로 줄기가 흙에 섞이고 있어요.'
   };
   const stages={fallen:'쓰러짐',drying:'마름','leaf-litter':'삭음',compost:'거름'};
-  return {id,name:'쓰러진 대나무',description:'밑동은 꺾인 자리에 남아 있어요.',status:descriptions[log.stage],
+  const use=F.signUsable(s,id)?'곁에서 조합하면 한 번만 마른 대 더미 최대 '+F.FieldCraft.SITE_CREDIT+'개를 대신해요.':
+   s.world.naturals?.used?.includes(id)?'이 자리의 대나무는 이미 조합에 썼어요.':'재료로 쓸 수 있는 시기가 지났어요.';
+  return {id,name:'쓰러진 대나무',description:use,status:descriptions[log.stage],
    rows:[],effects:[],actions:[],
    metrics:[metric('stage','분해 단계',stages[log.stage]),
     ...(log.U>0?[metric('nutrition','남은 거름',amount(log.U))]:[]),
@@ -392,14 +394,15 @@ function render(s,id,closeIcon='×',memory=F.PlaceMemories.latest(s,id==='shelte
  const pick=moss?.count&&F.RockMoss.canPick(s)?'<button class="secondary" data-action="pick-rock-moss" data-id="'+escape(id)+'">이끼 옮겨 심기 · '+moss.count+'포기</button>':'';
  const trim=m.canTrim?'<button class="secondary" data-action="trim-fern" data-id="'+escape(id)+'">시든 잎 거두기 · 낙엽 1장</button>':'';
  const transplant=/^(sf|mf)-/.test(id)?'<button class="secondary" data-action="move-south-fern" data-id="'+escape(id)+'">옮겨 심기</button>':'';
- const leaf=F.leafSource(s,id)?'<button class="secondary" data-action="make-broad-leaf" data-id="'+escape(id)+'">큰 잎으로 바꾸기 · 낙엽 5장</button>':'';
+ const movePile=O.isPile(id)&&F.Litter.movablePile(s,id)?'<button class="secondary" data-action="move-leaf-pile" data-id="'+escape(id)+'">잎더미 옮기기</button>':'';
+ const leaf=F.leafSource(s,id)?'<button class="secondary" data-action="make-broad-leaf" data-id="'+escape(id)+'">큰 잎으로 바꾸기 · 낙엽 5장</button><p class="fc-note">큰 잎은 숲에서 바로 써요. 한 계절이 지나면 사라져요.</p>':'';
  const growth=moss?'<p class="fc-note">이끼 '+moss.count+' / '+moss.max+'포기</p>'+pick:'';
  const actions=m.actions.map(a=>'<button class="secondary" data-action="'+a.action+'" data-id="'+escape(m.id)+'" '+(a.friend?'data-friend="'+escape(a.friend)+'" ':'')+(a.disabled?'disabled':'')+'>'+escape(a.label)+'</button>').join('');
  return '<div class="select-head object-head"><div class="object-thumb" aria-hidden="true"></div><div data-object-content="heading"><h2>'+escape(m.name)+'</h2>'+(m.description?'<p>'+escape(m.description)+'</p>':'')+'</div>'+
   '<button class="icon close" data-action="close-card" aria-label="선택 닫기">'+closeIcon+'</button></div>'+
   '<div class="object-summary'+(shelter?' shelter-summary':'')+'">'+
   '<p class="object-status" data-object-content="status"'+(m.passage?' role="status"':'')+'>'+status+'</p>'+
-  '<div data-object-content="gauge">'+trim+transplant+leaf+growth+links.map(text=>'<p class="fc-note">'+escape(text)+'</p>').join('')+gaugeHtml(m)+'</div>'+
+  '<div data-object-content="gauge">'+trim+transplant+leaf+movePile+growth+links.map(text=>'<p class="fc-note">'+escape(text)+'</p>').join('')+gaugeHtml(m)+'</div>'+
   '<div class="object-metrics" data-object-content="metrics">'+metrics+'</div></div>'+
   '<div class="object-memory-wrap" data-object-content="memory">'+memoryNote+'</div>'+
   '<div class="object-tree-history-wrap" data-object-content="treeHistory">'+treeRecord+'</div>'+
