@@ -78,8 +78,47 @@
  const distance=(a,b)=>Math.hypot(a.x-b.x,1.6*(a.y-b.y));
  const sold=(s,type)=>!['silvergrass-ear','small-moss','broad-leaf','leaf-handful'].includes(type)&&!!MATERIALS[type]?.sold.some(r=>W.areaOpen(s,r));
  const stock=(s,type)=>items(s).filter(p=>p.type===type).length;
- function pose(p){
-  const d=MATERIALS[p?.type];
+ // Frames are trimmed independently. World height follows the painted aspect ratio.
+ const forms=[
+  [4,4,280,162],
+  [292,4,280,168],
+  [580,4,279,216],
+  [868,4,280,116],
+  [4,228,280,118],
+  [292,228,280,129],
+  [580,228,280,207],
+  [868,228,280,176],
+  [4,452,280,196],
+  [292,452,280,137],
+  [580,452,280,144],
+  [868,452,280,122],
+  [4,676,280,161],
+  [292,676,280,156],
+  [580,676,280,165],
+  [868,676,280,154]
+ ].map((frame,i)=>{
+  const type=i<3?'round-stone':i<6?'slab':i<9?'boulder':'small-moss';
+  const d=MATERIALS[type],scale=[.96,1,.93,1.02,1,.96,.94,1,1.04,.98,1,1.04,.45,.62,.78,.81][i];
+  return {...d,art:NATURAL+'ground-forms.webp',atlas:[1152,896],frame,width:d.width*scale,form:i};
+ });
+ function appearance(p,now=0,next=1){
+  const n=p.id?Number(p.id.slice(4)):next;
+  // One stable choice per item. Preview uses the upcoming serial, never a position.
+  const index=Math.floor((Math.imul(n,2654435761)>>>0)*3/4294967296);
+  switch(p.type){
+   case 'round-stone':return forms[index];
+   case 'slab':return forms[3+index];
+   case 'boulder':return forms[6+index];
+   case 'small-moss':{
+    // Old saves contain established cushions. Newly placed tufts fill out in one day.
+    const age=p.plantedAt===undefined?(p.id?1200:0):now-p.plantedAt;
+    return forms[age<240?12:age<600?13:age<1200?14+n%2:9+index];
+   }
+   default:return MATERIALS[p.type];
+  }
+ }
+ function pose(p,now){
+  const d=p&&appearance(p,now);
   return d?{...p,name:d.name,width:d.width,height:d.width*d.frame[3]/d.frame[2]/1.6,flat:true,frame:d.frame,atlas:d.atlas,art:d.art}:null;
  }
  // 새로 놓을 수 있는 자리: 열린 지역의 마른 땅. 물이 불어 있는 동안에는 물가에 새로 놓지 못한다.
@@ -104,6 +143,7 @@
   const b=state(s);
   if(b.items.length>=LIMIT)throw Error('자연물은 보관함을 포함해 '+LIMIT+'개까지 가질 수 있어요.');
   const p={id:'nat-'+(++b.seq),type,x:point.x,y:point.y};
+  if(type==='small-moss')p.plantedAt=s.worldTick;
   if(point.flip)p.flip=true;
   if(gift)p.gift=true;
   b.items.push(p);
@@ -321,6 +361,7 @@
    (b.starter===undefined||b.starter===1||b.starter===2)&&b.items.every(p=>{
     const n=typeof p?.id==='string'&&/^nat-[1-9]\d*$/.test(p.id)?+p.id.slice(4):0;
     if(!n||n>b.seq||ids.has(p.id)||!MATERIALS[p.type]||p.stored!==undefined&&p.stored!==true||p.flip!==undefined&&p.flip!==true||
+     p.plantedAt!==undefined&&(p.type!=='small-moss'||!Number.isSafeInteger(p.plantedAt)||p.plantedAt<0||p.plantedAt>s.worldTick)||
      p.expiresAt!==undefined&&(p.type!=='broad-leaf'||p.stored||!Number.isSafeInteger(p.expiresAt)||p.expiresAt<0)||
      p.gift!==undefined&&(p.gift!==true||b.starter!==1||p.type!=='small-moss')||!lies(owned,p))return false;
     ids.add(p.id);return true;
@@ -333,6 +374,6 @@
     b.used.every(id=>typeof id==='string'&&/^(bamboo-log-\d+|pile:\d+)$/.test(id)));
   if(!ok)throw Error('자연물 기록을 확인해 주세요.');
  }
- return {MATERIALS,RECIPES,CRAFTED,LIMIT,REACH,TREE_REACH,STARTER_MOSS,SITE_CREDIT,items,placed,find,spec,specOf,pose,sold,stock,usable,fits,lies,distance,
+ return {MATERIALS,RECIPES,CRAFTED,LIMIT,REACH,TREE_REACH,STARTER_MOSS,SITE_CREDIT,items,placed,find,spec,specOf,appearance,pose,sold,stock,usable,fits,lies,distance,
   add,move,store,consume,expireMaterials,sites,siteUsable,useSites,pruneUsed,matureTrees,candidates,options,plan,pass,keyOf,grantStarter,settleStarter,validate};
 });

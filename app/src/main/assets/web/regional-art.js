@@ -1620,17 +1620,24 @@ return Object.freeze({
    if(cache[season])return cache[season];
    const [leaf,shadow,sun,earth]=palette[season];
    const winter=season==='winter',autumn=season==='autumn';
-   function stain(i,colour){
-    const tile=canvas(256,256),g=tile.getContext('2d');
-    g.drawImage(sheet,i%3*320,Math.floor(i/3)*320,320,320,0,0,256,256);
+   function stain(i,colour,atlas=sheet,cell=320,cols=3){
+    const size=Math.min(cell,256),tile=canvas(size,size),g=tile.getContext('2d');
+    g.drawImage(atlas,i%cols*cell,Math.floor(i/cols)*cell,cell,cell,0,0,size,size);
     g.globalCompositeOperation='source-atop';
-    const tone=g.createLinearGradient(0,17,0,227);
+    const tone=g.createLinearGradient(0,size*.066,0,size*.887);
     tone.addColorStop(0,colour);tone.addColorStop(.48,colour.slice(0,7)+'63');
     tone.addColorStop(1,winter?'#b2b8b08a':shadow+'b3');
-    g.fillStyle=tone;g.fillRect(0,0,256,256);return tile;
+    g.fillStyle=tone;g.fillRect(0,0,size,size);return tile;
    }
    const deep=winter?'#eee8deeb':autumn?'#bc6731a6':season==='spring'?'#9eaf593e':'#67935b6b';
+   // All three woods share the same eight rooted cells, tinted once per season.
+   const fronds=[],atlas=G.fernFronds;
+   function frond(key,growth,wide){
+    const i=growth<.46?0:growth<.60?1:growth<1?2+key%2:(wide?5:2)+Math.floor(key/2)%3;
+    return fronds[i]??=stain(i,deep,atlas,208,4);
+   }
    return cache[season]={
+    frond:atlas?frond:null,
     shadow:wash(shadow),soil:wash(leaf),
     sedge:stain(1,deep),broad:stain(4,deep),fine:stain(0,deep),low:stain(2,winter?deep:leaf+'63'),
     gold:stain(0,winter?deep:autumn?'#f2ac57b3':season==='summer'?'#afc46a59':'#cad87550'),
@@ -1646,15 +1653,19 @@ return Object.freeze({
    if(!cache)ageingInk.set(ink,cache=[]);
    if(cache[level])return cache[level];
    const out={...ink};
-   for(const name of ['sedge','broad','fine','low','gold']){
-    const tile=ink[name],paper=canvas(tile.width,tile.height),g=paper.getContext('2d');
-    g.drawImage(tile,0,0);g.globalCompositeOperation='source-atop';
-    const wash=g.createLinearGradient(0,0,0,tile.height);
-    wash.addColorStop(0,'#c29958');wash.addColorStop(.58,'#956a3a');wash.addColorStop(1,'#6b583c');
-    g.globalAlpha=level*.18;g.fillStyle=wash;g.fillRect(0,0,tile.width,tile.height);
-    out[name]=paper;
-   }
+   for(const name of ['sedge','broad','fine','low','gold'])out[name]=agedFrond(ink[name],level);
    return cache[level]=out;
+  }
+  function agedFrond(tile,level){
+   let cache=ageingInk.get(tile);
+   if(!cache)ageingInk.set(tile,cache=[]);
+   if(cache[level])return cache[level];
+   const paper=canvas(tile.width,tile.height),g=paper.getContext('2d');
+   g.drawImage(tile,0,0);g.globalCompositeOperation='source-atop';
+   const wash=g.createLinearGradient(0,0,0,tile.height);
+   wash.addColorStop(0,'#c29958');wash.addColorStop(.58,'#956a3a');wash.addColorStop(1,'#6b583c');
+   g.globalAlpha=level*.18;g.fillStyle=wash;g.fillRect(0,0,tile.width,tile.height);
+   return cache[level]=paper;
   }
   // The canopy and the ground sample the same travelling wind front. Each
   // fan responds at a slightly different rate. Only the tip moves far.
@@ -1828,17 +1839,28 @@ return Object.freeze({
       fan(ink.fine,0,1.16,.54,.72,.22,lean*.21);
       return;
      }
-     if(growth<.94){
-      const unfurl=1-ease((growth-.34)/.6);
-      fan(ink.curl,0,1.05-.33*rise,.91,.69*unfurl,-.1,tip*.51,.91);
-      fan(ink.fine,0,.85,.51,.64*unfurl,.05,tip*.26);
+     const tilt=((key*47)%17-8)*.025;
+     if(fresh.frond&&!winter){
+      if(growth<1/3)fan(ink.curl,0,1.12,1,.94,-.1,tip*.51,.91);
+      else{
+       const seed=p.id?.startsWith('sf-div-')?Number(p.id.slice(7))+210:key;
+       const leaf=fresh.frond(seed,growth,form===2||form===3);
+       fan(level?agedFrond(leaf,level):leaf,0,1.23,1,.98,tilt*.56,lean);
+      }
+      if(growth<1)return;
+     }else{
+      if(growth<.94){
+       const unfurl=1-ease((growth-.34)/.6);
+       fan(ink.curl,0,1.05-.33*rise,.91,.69*unfurl,-.1,tip*.51,.91);
+       fan(ink.fine,0,.85,.51,.64*unfurl,.05,tip*.26);
+      }
+      const open=.64+.36*rise;
+      if((verge>.42||crest>.79)&&!p.front)fan(ink.sedge,-.09,1.16,open*1.14,mature*.83,tilt-.19,tip*.85);
+      fan(ink.broad,-.085,1.10,open*(form===3?.82:1),mature*.84,tilt-.35,lean*.8);
+      fan(form===2?ink.broad:ink.fine,.04,1.09,open*(form===2?1.22:.97),rise,tilt+.09,lean);
+      fan(form===3?ink.fine:ink.broad,.14,.84,open*.87,mature*.88,.39-tilt,tip);
+      if(form===0&&key%2)fan(ink.gold,.19,.64,.8,mature*.64,.26-tilt,tip);
      }
-     const tilt=((key*47)%17-8)*.025,open=.64+.36*rise;
-     if((verge>.42||crest>.79)&&!p.front)fan(ink.sedge,-.09,1.16,open*1.14,mature*.83,tilt-.19,tip*.85);
-     fan(ink.broad,-.085,1.10,open*(form===3?.82:1),mature*.84,tilt-.35,lean*.8);
-     fan(form===2?ink.broad:ink.fine,.04,1.09,open*(form===2?1.22:.97),rise,tilt+.09,lean);
-     fan(form===3?ink.fine:ink.broad,.14,.84,open*.87,mature*.88,.39-tilt,tip);
-     if(form===0&&key%2)fan(ink.gold,.19,.64,.8,mature*.64,.26-tilt,tip);
      if(!dry&&!winter&&(key===14||key===15||key===49||key===52||key===51)){
       if(world){placeRoot();c.globalAlpha=alpha*strength;}
       const petal=season==='autumn'?'maple':'bloom';

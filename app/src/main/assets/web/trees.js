@@ -49,11 +49,19 @@ function stageSize(t,current){
  if(current===0)return .78+.22*t.growthAge/YOUNG_AGE;
  return .82+.18*(t.growthAge-YOUNG_AGE)/(MATURE_AGE-YOUNG_AGE);
 }
+// Reuse the registered seasonal sheets. Keep one lean through the seasons
+// and scale both axes equally so a new tree never becomes a flattened crown.
+const plantedCrowns=Object.fromEntries(Object.keys(IDS).map(id=>{
+ const base=TYPES[kind(id)],n=Number(id.split('-')[1]),k=(n%3)-1,scale=1+k*.04;
+ return [id,Object.freeze({...base,width:base.width*scale,height:base.height*scale,
+  sweep:k*.032,rise:0,planted:true})];
+}));
 function visual(t){
  const current=stage(t),shape=GROWTH_ART[kind(t.id)]?.[current];
- if(!shape)return oldCherry(t)||data(t);
- const scale=stageSize(t,current);
- return {width:shape.width*scale,height:shape.height*scale,anchor:shape.anchor};
+ if(!shape)return t.growthAge===undefined?oldCherry(t)||data(t):plantedCrowns[t.id];
+ const side=current===0?0:number(t.id)%2?1:-1;
+ const scale=stageSize(t,current)*(1+side*.025);
+ return {width:shape.width*scale,height:shape.height*scale,anchor:shape.anchor,sweep:side*.022,rise:0,planted:true};
 }
 function coverScale(t){
  const current=stage(t);
@@ -380,18 +388,18 @@ const canAssign=(p,id)=>p.active&&!p.mounted&&p.visualStage>=sporeStage()&&!p.pe
 const CHERRY_SEATS={ridley:.012,bonbon:-.011,bosong:.024,duri:.007,jureong:.033};
 function perchSeat(t,p){
  const type=kind(t.id),dir=direction(t);
+ const seat=(dx,dy)=>oldCherry(t)||t.growthAge===MATURE_AGE?
+  artPoint(t,dx/TYPES[type].width,dy/TYPES[type].height):{x:t.x+dir*dx,y:t.y+dy};
  if(type==='zelkova'){
-  if(p.species==='superbum')return {x:t.x-.096*dir,y:t.y-.046};
-  if(p.species==='neolbi')return {x:t.x+.062*dir,y:t.y-.072};
-  return {x:t.x-.086*dir,y:t.y-.114};
+  if(p.species==='superbum')return seat(-.096,-.046);
+  if(p.species==='neolbi')return seat(.062,-.072);
+  return seat(-.086,-.114);
  }
  if(type==='willow'){
   const large=largePerch(p);
-  return {x:t.x+dir*(large?.015:.043),y:t.y-(large?.019:.079)};
+  return seat(large?.015:.043,large?-.019:-.079);
  }
- const dx=CHERRY_SEATS[p.species]??.012,dy=p.species==='jureong'?-.068:-.075;
- if(oldCherry(t))return artPoint(t,dx/TYPES.cherry.width,dy/TYPES.cherry.height);
- return {x:t.x+dir*dx,y:t.y+dy};
+ return seat(CHERRY_SEATS[p.species]??.012,p.species==='jureong'?-.068:-.075);
 }
 function leavePerch(s,p){
  if(!p.stroll?.perch)return;
