@@ -572,7 +572,8 @@ function bambooFernDrafts(s,positions={}){
  return records;
 }
 function checkBambooFern(s,point,id,records=bambooFerns(s)){
- if(!areaOpen(s,'lower')||!fernGround(s,point)||inStream(s,point)||streamFlooded(s,point))throw Error('열린 숲의 마른 땅에 고사리를 놓아주세요.');
+ if(!areaOpen(s,'lower'))throw Error('그늘 대숲을 먼저 열어 주세요.');
+ if(!fernGround(s,point)||inStream(s,point)||streamFlooded(s,point))throw Error('열린 숲의 마른 땅에 고사리를 놓아주세요.');
  if(point.flip!==undefined&&typeof point.flip!=='boolean')throw Error('고사리 방향을 확인해 주세요.');
  if(bambooFernCrowded(point,id,records))
   throw Error('고사리 밑동이 겹쳐요. 조금 떨어뜨려 주세요.');

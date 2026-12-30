@@ -1,6 +1,12 @@
+# v1.3.283 · 2026-12-31 · Codex · 고사리 이식과 억새 지붕 쉼터 배포 준비
+
+- [PR #531](https://github.com/sia080808-lgtm/Forest-of-Space/pull/531) · codex/lakeshore-ferns · 기능 커밋 b0165a5f12591daf674ef43fda3f987d9ec42a05. 사용자 요청에 따라 검사 통과 후 머지하고 서명된 APK를 배포한다.
+- 대숲을 열기 전에는 대숲 해금 안내를 복원했다. 지역 해금 검사에서 호숫가를 닫았을 때와 물속은 거절하고, 연 뒤 마른 땅으로 옮기면 저장 후에도 위치와 햇볕을 유지하는지 검증한다.
+- 앱과 패키지 버전을 1.3.283(469)으로 맞췄다. 지역 해금·패키지 14건 통과. GitHub 전체 검사 및 릴리즈 결과는 PR과 main 워크플로에서 확인한다. Android 실기기 미검증.
+
 # 2026-12-31 · Codex · 호숫가 고사리와 억새 지붕 쉼터 배치
 
-- 대상 브랜치 `codex/lakeshore-ferns` · [변경 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/lakeshore-ferns) · main 3633e645f6abe4d6d72c210ce0fbce1515bfac5b 기준. 이번 작업은 PR까지이며 버전과 배포 설정은 유지한다.
+- 대상 브랜치 `codex/lakeshore-ferns` · [변경 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/lakeshore-ferns) · main 3633e645f6abe4d6d72c210ce0fbce1515bfac5b 기준. 최초 요청은 PR까지였고 이후 머지와 배포가 승인됐다.
 - wild-plants.js, south-ferns.js, world.js, regional-art.js, scene.js에서 이끼숲·남쪽 숲·대숲 고사리를 열린 마른 땅에 옮기고 나눌 수 있게 하고 화면과 저장 판정을 맞췄다. 자생지의 포자 확산과 사초·클로버의 범위는 유지한다. 예전 이끼숲 가장자리 포기도 계속 불러온다.
 - silvergrass.js, engine.js, wild-plants.js에서 들판의 기존 억새는 원래 씨앗 번호로 이동 기록을 남긴다. 단독 및 군락 이동과 새 포기 추가를 구분했다. 과거 저장의 번호 1~30은 기존 구매·분주·이동 이력을 분리할 수 없어 유지한다. 이 포기들도 이동할 수 있다.
 - 억새 지붕 쉼터를 옮기면 앞쪽 이삭은 낮아지고 밑면 뒤쪽 포기는 마른 빈자리를 예약한다. 게임 하루 뒤부터 5분 간격으로 한 번씩 다시 돋는다. 웅덩이, 고정 시설, 다른 사물과 통행 검사는 유지한다. 배치 미리보기에서 저장은 바뀌지 않는다.
