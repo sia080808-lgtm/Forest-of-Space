@@ -442,9 +442,14 @@ function compactRoot(o){
 const catalogue=Place.objects.concat(centreStands()).map(layout?compactRoot:o=>standRoot(entranceRoot(o)));
 const nativeStems=catalogue.filter(o=>!isStem(o)||planting.has(o.id));
 const catalogueTrunks=catalogue.filter(isStem).map(o=>({o,i:o.id}));
+// Retain all six individually ageing stems. Select clustered neighbours,
+// never renumbering a stem or changing a saved regrowth position.
+const openIds=new Set([71,67,64,18,148,206,283,1016,387,1006,156,241,1038,331,89,235,1033]);
+const openStems=nativeStems.filter(o=>!isStem(o)||openIds.has(o.id));
+const openTrunks=catalogueTrunks.filter(q=>openIds.has(q.i)&&planting.has(q.i));
 function retained(s,i){
  const cycle=s?.world?.bambooCycle;
- return planting.has(i)||!!s?.world?.bambooRegrowth?.[i]||cycle?.fallen?.some(f=>f.i===i)||cycle?.dry?.includes(i);
+ return (planting.has(i)&&(!s?.world?.openPlanting||openIds.has(i)))||!!s?.world?.bambooRegrowth?.[i]||cycle?.fallen?.some(f=>f.i===i)||cycle?.dry?.includes(i);
 }
 function customRoots(s){
  const cycle=s?.world?.bambooCycle;
@@ -465,7 +470,7 @@ function stemAt(o,moved){
 }
 function stems(s){
  const rows=regrowth(s);
- if(!customRoots(s))return nativeStems;
+ if(!customRoots(s))return s?.world?.openPlanting?openStems:nativeStems;
  const fallen=new Set(s.world.bambooCycle?.fallen.map(q=>q.i));
  return catalogue.flatMap(o=>{
   if(isStem(o)&&!retained(s,o.id))return [];
@@ -477,7 +482,7 @@ function stems(s){
 // Legacy rows can still finish an already recorded lifecycle. New aging only selects individual culms.
 function trunks(s){
  const rows=regrowth(s);
- if(!customRoots(s))return nativeTrunks;
+ if(!customRoots(s))return s?.world?.openPlanting?openTrunks:nativeTrunks;
  return catalogueTrunks.flatMap(({o,i})=>!retained(s,i)||rows?.[i]?.dormant?[]:[{o:stemAt(o,rows?.[i]),i}]);
 }
 function dryCulms(s){
@@ -541,6 +546,9 @@ function replantSpace(s,boxes,roots){
  };
 }
 const YOUNG_ROOT_OFFSET=.035;
+// Legacy shoots acquire the same shape on first relocation, even if
+// older neighbours turn to litter and array indices shift.
+const shootForm=q=>q.form??Math.floor(12*hash(31*q.x+93*q.y+q.at));
 const youngRoot=q=>({x:q.x,y:q.y+YOUNG_ROOT_OFFSET});
 const hasPending=s=>Object.values(regrowth(s)??{}).some(q=>q.dormant)||
  World.BambooFerns.all(s).some(p=>!p.stored&&(p.regrowAt===undefined?p.dormant:p.regrowAt<=s.worldTick))||
@@ -633,7 +641,7 @@ function replant(s,boxes=[],cal=Env().calendar(s),delay=false){
  }
  for(const {q,point} of pendingYoung){
   const road=coveredBy(point,roads),site=find(8192+q.at,point,road?roads:null);
-  if(site){Object.assign(q,{x:site.x,y:site.y-YOUNG_ROOT_OFFSET,at:road?q.at:clock(cal)});delete q.dormant;}
+  if(site){Object.assign(q,{form:shootForm(q),x:site.x,y:site.y-YOUNG_ROOT_OFFSET,at:road?q.at:clock(cal)});delete q.dormant;}
   else q.dormant=true;
  }
  for(const q of pendingShoots){
@@ -863,7 +871,7 @@ function culmState(s){
   })),
   // 죽순 자리보다 반 뼘 앞으로 내어 세운다. 어린 줄기는 빛이 드는 쪽으로 돋고,
   // 그래야 뒤에 선 굵은 줄기에 묻히지 않는다.
-  young:st.young.filter(q=>!q.dormant).map(q=>({...youngRoot(q),
+  young:st.young.filter(q=>!q.dormant).map(q=>({...youngRoot(q),form:shootForm(q),
    size:CYCLE.YOUNG_MIN+(1-CYCLE.YOUNG_MIN)*clamp((now-q.at)/CYCLE.GROW)}))
  };
 }
@@ -887,6 +895,7 @@ function validateCycle(s){
    (q.seep===undefined||Number.isFinite(q.seep)&&q.seep>=0&&q.seep<=LOG.U+1e-9))||
   !Array.isArray(st.young)||st.young.length>CYCLE.YOUNG_MAX||
   !st.young.every(q=>q&&typeof q==='object'&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&when(q.at)&&
+   (q.form===undefined||Number.isInteger(q.form)&&q.form>=0&&q.form<12)&&
    (q.dormant===undefined||q.dormant===true)))
   throw Error('대숲 줄기 기록을 확인해 주세요.');
 }
@@ -917,6 +926,7 @@ function canopy(s,p){
   const group=canopyCells.get(cell(x,y));
   if(!group)continue;
   for(const o of group){
+   if(s.world.openPlanting&&!openIds.has(o.id))continue;
    const w=weight(o);base+=w;
    if(!rows?.[o.id]&&live(o.id))total+=w;
   }
@@ -951,7 +961,7 @@ function windCover(s,p){
 const inside=p=>World.inside(null,p,World.BAMBOO_BAND);
 const clearing=()=>CLEARING;
 
-return {VARIANTS,cycleOf,YOUNG_ROOT_OFFSET,Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
+return {VARIANTS,shootForm,cycleOf,YOUNG_ROOT_OFFSET,Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
  liveShoots,spawnShoots,shoot,forageShoot,shootGrowth,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
  CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,dryCulms,fallDryCulm,
  stems,cycleClock,ROT_SECONDS:CYCLE.ROT,replant,REGROW_DELAY,REGROW_GAP,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX,

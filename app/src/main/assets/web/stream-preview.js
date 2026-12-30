@@ -583,7 +583,7 @@
  }
 
  const stoneTiles=new WeakMap();
- function stone(c,art,x,y,size,flip=false,cluster=false){
+ function stone(c,art,x,y,size,flip=false,cluster=false,depth=0,capOnly=false){
   let tiles=stoneTiles.get(art);
   if(!tiles){tiles=[];stoneTiles.set(art,tiles);}
   const index=Number(cluster);
@@ -594,7 +594,9 @@
    tiles[index]=tile;
   }
   c.save();c.translate(x,y);if(flip)c.scale(-1,1);
-  c.drawImage(tiles[index],-size/2,-size*.51,size,size);c.restore();
+  if(!capOnly)c.drawImage(tiles[index],-size/2,-size*.51,size,size);
+  if(depth)ForestEffects.surfaceSnow(c,tiles[index],depth,[-size/2,-size*.51,size,size]);
+  c.restore();
  }
 
  let frozenFallTile;
@@ -639,11 +641,11 @@
   return frozenFallTile=tile;
  }
 
- function waterfall(c,art,x,y,t,still,ice,flip=false){
+ function waterfall(c,art,x,y,t,still,ice,flip=false,depth=0){
   c.save();
   if(flip){c.translate(2*x,0);c.scale(-1,1);}
-  stone(c,art,x-13,y-12,51,false,true);
-  stone(c,art,x+14,y-12,39,true);
+  stone(c,art,x-13,y-12,51,false,true,depth);
+  stone(c,art,x+14,y-12,39,true,false,depth);
   const frozen=clamp((ice-.59)/.39,0,1),alpha=c.globalAlpha;
   if(frozen<1){
    c.globalAlpha=alpha*(1-frozen);
@@ -743,7 +745,8 @@
   frontStone(c,bridge,i){
    const sc=this.scene,s=sc.state(),p=bridge.stones[i],flip=ForestCreekNeighbors.flipped(s,bridge.id);
    c.save();c.globalAlpha*=1-submergedStone(bridge,i,Forest.World.streamWater(s).rise)*.88;
-   stone(c,sc.sa('terrain'),p.x*sc.w,p.y*sc.h,p.size,(i%2===1)!==!!flip);
+   const snow=(sc.objectSnowAt?.(p)||0)*(1-submergedStone(bridge,i,Forest.World.streamWater(s).rise));
+   stone(c,sc.sa('terrain'),p.x*sc.w,p.y*sc.h,p.size,(i%2===1)!==!!flip,false,snow);
    c.restore();
   }
 
@@ -761,6 +764,10 @@
     c.restore();
    }
    c.drawImage(image,...box);
+   if(this.scene.groundSnowLayer?.art)for(const [i,p] of prop.stones.entries()){
+    const depth=this.scene.objectSnowAt(p)*(1-submergedStone(prop,i,rise));
+    if(depth)stone(c,art,p.x*w,p.y*h,p.size,(i%2===1)!==!!flip,false,depth,true);
+   }
    this.scene.rememberSprite(c,'stream-crossing',prop.id,dry,box);
   }
 
@@ -938,7 +945,7 @@
      const side=flip?-1:1,light=environment.solar(s);
      globalThis.ForestSeasonalLight?.lowStone(c,light,px-13*side,py-4,51,51);
      globalThis.ForestSeasonalLight?.lowStone(c,light,px+14*side,py-5,39,39);
-     waterfall(c,art,px,py,time,still,ice,flip);
+     waterfall(c,art,px,py,time,still,ice,flip,scene.objectSnowAt?.(prop));
      scene.rememberPick(c,'creek-prop',prop.id,[px-42,py-39,84,54],
       target=>waterfall(target,art,px,py,time,still,ice,flip));
     }

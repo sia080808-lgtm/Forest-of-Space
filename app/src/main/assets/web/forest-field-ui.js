@@ -4,7 +4,7 @@
 'use strict';
 function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,browse,finish,begin,guide,guard,revealMeadow}){
  const C=F.FieldCraft,cam=scene.camera;
- const images=new Map(),snow=new Map(),shadows=new Map();
+ const images=new Map(),shadows=new Map();
  let labelLayer=null,labelView=null;
  let page=null,options=[],chosen=null,lit=null,marks=[],revision='',grabStart,lastLight,pinNode;
  const item=id=>C.find(read(),id);
@@ -20,18 +20,6 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
  function image(spec){
   if(!images.has(spec.art)){const im=new Image();im.src=spec.art;images.set(spec.art,im);}
   return images.get(spec.art);
- }
- function frost(d,img){
-  if(!snow.has(d.type)){
-   const a=document.createElement('canvas'),g=a.getContext('2d');
-   a.width=150;a.height=Math.max(1,Math.round(150*d.frame[3]/d.frame[2]));
-   g.drawImage(img,...d.frame,0,0,a.width,a.height);
-   g.globalCompositeOperation='source-in';
-   const wash=g.createLinearGradient(0,0,0,a.height);
-   wash.addColorStop(0,'#fdfefe');wash.addColorStop(.46,'#edf3f5ce');wash.addColorStop(1,'#eef7ff00');
-   g.fillStyle=wash;g.fillRect(0,0,a.width,a.height);snow.set(d.type,a);
-  }
-  return snow.get(d.type);
  }
  // Cache a soft contact shadow from the actual silhouette, including the gaps between stems.
  function shadow(d,img){
@@ -64,7 +52,8 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   c.drawImage(art,...d.frame,...rect);
   if(p.id&&s.world.rockMoss?.[p.id]>=1)root.paintRockMoss(c,p.type,M.count(s,p.id),rect);
   if(!draft)scene.rememberSprite(c,'natural',p.id,art,rect,d.frame);
-  if(scene.groundSnowLayer?.settled&&!wet)c.drawImage(frost(d,art),...rect);
+  if(!wet&&scene.groundSnowLayer?.art)
+   root.ForestEffects.surfaceSnow(c,art,scene.objectSnowAt(p),rect,d.frame,p.type==='slab'?'slab':'stone');
   if(wet){
    c.beginPath();c.ellipse(0,.08*height,width*.53,height*.21,0,.15,3.05);
    c.strokeStyle='#ecf7efbc';c.lineWidth=px;c.stroke();

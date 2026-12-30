@@ -48,7 +48,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.276', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.277', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -96,6 +96,8 @@ function create(now=Date.now(),seed=3172026){const id='ridley-'+seed,deviceId=ui
 }
 function firstGarden(now=Date.now(),{starterVisit=false,firstTrail=false,discovery=false,rockStart=true}={}){
  const s=create(now);
+ // A new garden remembers its planting plan. Existing saves keep every root.
+ if(World.layout)s.world.openPlanting=1;
  // A fresh player's garden varies by device. Explicit seed replays stay deterministic.
  const first=s.individuals[0];first.coat=Heredity.starter(s.deviceId+'|'+first.id);
  s.firstDay={followShown:false,sunlightShown:false,habitatSeconds:0};

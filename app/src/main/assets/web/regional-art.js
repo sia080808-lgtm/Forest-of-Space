@@ -31,7 +31,7 @@ function advance(job,until){
 }
 function warmMap(sc){
  if(typeof globalThis.requestIdleCallback!=='function')return;
- const jobs=[this.lake.warm,this.bamboo.warm,this.meadow.warm];
+ const jobs=globalThis.ForestPlantSoil?[this.lake.warm]:[this.lake.warm,this.bamboo.warm,this.meadow.warm];
  const next=deadline=>{
   if(document.hidden||!sc.ready||sc.inspector)return;
   const budget=deadline.didTimeout?1:Math.min(2,deadline.timeRemaining()-.5);
@@ -327,14 +327,22 @@ return Object.freeze({
   }
   // A warmer tip and a cooler root on the existing brush. Keep the same
   // silhouette and use the same stamp in the foreground contact pass.
-  function reedStamp(brush,miniature,weight,side){
-   const src=miniature?brush.small:brush.tile;
+  const frostedRims=new WeakMap();
+  function reedStamp(brush,miniature,weight,side,load=0){
+   // Snow uses the immutable contour. Apply the changing twilight rim last.
+   const base=miniature?brush.small:brush.tile;
+   const src=load>.07?ForestEffects.snowHead(base,load):base;
    if(!weight)return src;
    // The facing of a clump affects which side receives the warm rim. Reuse
    // at most two small variants per contour, independent of the clock.
    // Silver tips use a vertical wash. Both wind directions can share
    // that source, so a twilight tick only rewrites it once per brush.
-   const slots=miniature?(brush.smallRims??=[]):(brush.rims??=[]),index=weight<0||side<0?0:1;
+   const index=weight<0||side<0?0:1;
+   let slots;
+   if(src!==base){
+    slots=frostedRims.get(src);
+    if(!slots)frostedRims.set(src,slots=[]);
+   }else slots=miniature?(brush.smallRims??=[]):(brush.rims??=[]);
    let cache=slots[index];
    if(!cache){
     const image=canvas(src.width,src.height),ink=image.getContext('2d');
@@ -410,6 +418,7 @@ return Object.freeze({
    // Share the daylight masks, including when a friend parts a stand.
    const silver=.81*sun.clear*ramp(sun.night,.52,.98);
    m.tint=(sun.warmth*(.79+.19*amount('autumn'))-silver)*(1-winter);
+   if(globalThis.ForestPlantSoil&&!base){m.gapWeight=0;return;}
    field(sc.assets.windMeadowGrass);
    const paint=ctx=>{
     base?.(ctx);ctx.save();ctx.globalAlpha*=weight*(Forest.World.layout?.52:1);
@@ -510,7 +519,7 @@ return Object.freeze({
     (1-ramp(Math.abs(p.y-arch.y-.064),.046,.17)):0;
    return 1-.225*foot;
   }
-  function reed(sc,c,p,art,width,height,sway,w,h,contact,root){
+  function reed(sc,c,p,art,width,height,sway,w,h,contact,root,load=0){
    const m=contexts.get(sc);
    if(!m?.field||p.planted||p.front||!p.style.heads||p.y<=2.77)return false;
    const shape=form(p),low=!!p.low,key=(+low*4+shape.variant)*3+shape.index;
@@ -538,7 +547,8 @@ return Object.freeze({
    // Offset the tint steps between contours so that a tick does not
    // rewrite every live brush at once. Contact uses the same contour.
    const tint=Math.sign(m.tint)*Math.floor(Math.abs(m.tint)*12+(brush.phase??=seed(key+38)))/12;
-   c.drawImage(reedStamp(brush,miniature,tint,m.cast*shape.flip),x,y,bw,bh);
+   const image=reedStamp(brush,miniature,tint,m.cast*shape.flip,load);
+   c.drawImage(image,x,y,bw,bh);
    globalThis.ForestSeasonalLight?.leafLight?.(sc,c,brush.tile,x,y,bw,bh,p.x*w,p.y*h,sway,shape.flip);
    if(!root)c.restore();
    return true;
@@ -549,7 +559,7 @@ return Object.freeze({
    return {...bird,scale:bird.scale*(1+.16*ramp(bird.lift,31,78))};
   }
   function lightPatches(sc,c,w,h,view){
-   const m=contexts.get(sc);if(!m?.field||m.sun.direct<=.01)return;
+   const m=contexts.get(sc);if(!m?.field||!m.gapWeight||m.sun.direct<=.01)return;
    c.save();c.globalAlpha*=m.gapWeight;gapsInReeds(c,w,h,m.sun,view);c.restore();
   }
   return {ground,reed,flight,shade,warm,gaps:lightPatches};
@@ -774,7 +784,7 @@ return Object.freeze({
   }
   function ground(sc,c,w,h,s,cal,view,base){
    if(typeof document==='undefined')return base?.(c);
-   const layer=active(sc,view)?(cached??=build(sc)):null;
+   const layer=(!globalThis.ForestPlantSoil||base)&&active(sc,view)?(cached??=build(sc)):null;
    const sun=Forest.Environment.solar(s),weight=strength(cal)*(sc.editing?.49:1);
    // The floor reaches past the last canopy. Keep its night opacity
    // identical when a close camera can no longer see a crown.
@@ -1159,6 +1169,73 @@ return Object.freeze({
    const ry=(Math.abs(m[1]*w)+Math.abs(m[3]*h))*.5+2;
    return cx+rx<0||cy+ry<0||cx-rx>sc.canvas.width||cy-ry>sc.canvas.height;
   }
+  // Composite in root coordinates, in the original painter's order.
+  // Each side of the independently rotating tip gets its own wind response.
+  // The scale, rain, shelter lean and wind stay outside the cache.
+  const tuftBanks=new WeakMap(),tuftPixels=2100000;
+  function bakeFans(fans,alpha,power){
+   const px=208;
+   let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+   for(const p of fans){
+    const [im,x,w,stretch,angle]=p,co=Math.cos(angle),si=Math.sin(angle);
+    const [left,top,right,bottom]=leafBounds.get(im);
+    for(const u of [left,right])for(const v of [top,bottom]){
+     const dx=(u/im.width-.5)*w,dy=(v/im.height-.866)*w*stretch;
+     const X=x+co*dx-si*dy,Y=si*dx+co*dy;
+     l=Math.min(l,X);r=Math.max(r,X);t=Math.min(t,Y);b=Math.max(b,Y);
+    }
+   }
+   const ox=Math.floor(l*px)-3,oy=Math.floor(t*px)-3;
+   const tile=cn(Math.ceil(r*px)-ox+3,Math.ceil(b*px)-oy+3),g=tile.getContext('2d');
+   for(const [im,x,w,stretch,angle,a] of fans){
+    const co=px*Math.cos(angle),si=px*Math.sin(angle),h=w*stretch;
+    g.setTransform(co,si,-si,co,x*px-ox,-oy);g.globalAlpha=alpha*a;
+    g.drawImage(im,-w*.5,-h*.866,w,h);
+   }
+   return {tile,x:ox/px,y:oy/px,w:tile.width/px,h:tile.height/px,power};
+  }
+  function tuftPair(sc,material,id,hash,hand,edge,detail,strength,budget){
+   let bank=tuftBanks.get(sc);
+   if(bank?.material!==material){
+    bank={material,rows:new Map(),pixels:0,epoch:0};
+    tuftBanks.set(sc,bank);
+   }
+   if(bank.frame!==budget){bank.frame=budget;bank.epoch++;}
+   const rows=bank.rows,last=rows.get(id);
+   if(last){
+    rows.delete(id);
+    if(last.strength===strength&&last.edge===edge&&last.detail===detail){
+     last.used=bank.epoch;rows.set(id,last);return last;
+    }
+    bank.pixels-=last.area;
+   }
+   // Limit first visits and season changes to two new roots per live frame.
+   if(budget.left<=0)return;
+   // Avoid thrashing on old, dense saves. If the oldest root was just
+   // visible, keep it and use the original live fans for overflow roots.
+   if(rows.size>=24||bank.pixels>tuftPixels-220000){
+    const oldest=rows.values().next().value;
+    if(oldest.used>=bank.epoch-1)return;
+   }
+   budget.left--;
+   const back=[[material.fern,.02,.97,.79,.1-hash*.6,.95],
+    [hash<.55?material.sasa:material.sedge,.09,.76,.68+.51*hash,.32-hand*.48,.94]];
+   if(detail)back.push([material.low,-.17,.68,.63,hand*.42-.31,.94]);
+   const rear=bakeFans(back,strength,.80);
+   const front=detail&&edge?bakeFans([
+    [material.sasa,.25,.8,.6+hand*.33,.45,.89],
+    [material.fern,-.29,.83,.66+hand*.31,-.49,.81],
+    [material.fern,.31,.66,.56,.4,.64]
+   ],strength,.97):null;
+   const area=rear.tile.width*rear.tile.height+(front?front.tile.width*front.tile.height:0);
+   const pair={rear,front,area,strength,edge,detail,used:bank.epoch};
+   while(rows.size&&(bank.pixels+area>tuftPixels||rows.size>=24)){
+    const first=rows.keys().next().value;
+    bank.pixels-=rows.get(first).area;rows.delete(first);
+   }
+   rows.set(id,pair);bank.pixels+=area;
+   return pair;
+  }
   function livingBank(sc,c,w,h,s,view,layers,stems,covered,breeze,fit){
    const sheet=sc.assets?.bambooUnderstory;
    if(!sheet?.width||typeof document==='undefined'||!stems?.length)return;
@@ -1175,6 +1252,10 @@ return Object.freeze({
    // side leaves, tips and root. Never thin the culms or touch targets.
    const fade=sc.clusterFrame?Math.max(0,Math.min(1,(sc.camera.z-.32)/.18)):1;
    const accents=fade*fade*(3-2*fade);
+   // Only on sustained frame misses, let cached companions replace the
+   // overlapping background fans. Keep the main fronds and wind live.
+   const budget={left:2};
+   const simplify=sc.farLive&&sc.groveTiming?.cap<2&&sc.rootWash?.accents?.length>0;
    for(const o of stems){
     if(!o.a.startsWith('bamboo-')||C.gone.has(o.id)||C.fallen.has(o.id)||C.dry.has(o.id)||
        o.replantShoot!==undefined||o.growthScale<.40||o.a==='bamboo-dry.webp')continue;
@@ -1187,10 +1268,11 @@ return Object.freeze({
     const room=Math.max(.09,Math.abs(x-trail)-.115);
     const width=Math.min(w*room*1.68,(edge?97:90)*(1.03+.58*hand))*(o.growthScale??1)*(pose?.width??1);
     const front=shoots.some(q=>Math.abs(q.x-x)<.14&&Math.abs(q.y-y)<.078);
-    const high=(front?.62:1)*(winter?.56:1)*(1-.21*rain)*(pose?.height??1);
+    const load=sc.groundSnowLayer?ForestEffects.snowLoad(sc.groundSnowLayer,o):0;
+    const high=(front?.62:1)*(winter?.88:1)*(1-.47*load)*(1-.21*rain)*(pose?.height??1);
     const sway=sc.bambooSway(breeze,o,1.25);
     const mossEdge=.65+.35*Math.min(1,(-y-.44)*3.6);
-    const strength=(winter?.54:1)*(edge?.93:.78)*mossEdge;
+    const strength=(winter?.72:1)*(edge?.93:.78)*mossEdge;
     const base=x*w,heel=y*h;
     const span=width*2.11;
     if(!view||sc.farFrame||base+span*.5>=view.x0*w-2&&base-span*.5<=view.x1*w+2&&
@@ -1198,7 +1280,7 @@ return Object.freeze({
      beds.push(id%material.beds.length,base,heel,span,strength);
     }
     // 1.3.201: 가만한 식생 (멀리서 볼 때 배경 버퍼에 들어간다)
-    const independent=sc.clusterFrame?.clearOfFriends(x,y),detail=independent?accents:1;
+    const independent=sc.clusterFrame?.clearOfFriends(x,y),detail=simplify?0:independent?accents:1;
     layers.push({at:y,still:true,paintOnly:true,cluster:independent,
      box:[x-width*.85/w,y-width*1.1*high/h,x+width*.85/w,y+.03],paintMeadow:(ink=c,root)=>{
      const c=ink;
@@ -1215,9 +1297,26 @@ return Object.freeze({
        if(sc.groveCrop&&!root)crop(c,im,-span*.5,-span*.866*length,span,span*length,im.width,im.height,q);
        else c.drawImage(im,-span*.5,-span*.866*length,span,span*length);
       };
-      fan(material.fern,.02,.97,.79,.1-hash*.6,.65,.95);
-      fan(hash<.55?material.sasa:material.sedge,.09,.76,.68+.51*hash,.32-hand*.48,1,.94);
-      if(detail)fan(material.low,-.17,.68,.63,hand*.42-.31,.43,.94*detail);
+      let pair;
+      if(sc.farLive&&!root&&!sc.farFrame&&!sc.clusterFrame&&!sc.editing&&!sc.inspector&&
+         c===sc.ctx&&before===1&&sc.camera?.z>=.54&&Number.isInteger(id)&&
+         !outside(sc,c,m,-width*1.35,-width*1.3,width*2.7,width*1.7)){
+       pair=tuftPair(sc,material,id,hash,hand,edge,detail,strength,budget);
+      }
+      const group=p=>{
+       const sh=-(sway*p.power+(pose?.lean||0))*side;
+       const q=compose(m,1,0,sh,high,0,0);
+       const x=p.x*width,y=p.y*width,w=p.w*width,h=p.h*width;
+       if(outside(sc,c,q,x,y,w,h))return;
+       c.globalAlpha=before;c.setTransform(q[0],q[1],q[2],q[3],q[4],q[5]);
+       crop(c,p.tile,x,y,w,h,p.tile.width,p.tile.height,q);
+      };
+      if(pair)group(pair.rear);
+      else{
+       fan(material.fern,.02,.97,.79,.1-hash*.6,.65,.95);
+       fan(hash<.55?material.sasa:material.sedge,.09,.76,.68+.51*hash,.32-hand*.48,1,.94);
+       if(detail)fan(material.low,-.17,.68,.63,hand*.42-.31,.43,.94*detail);
+      }
       if(!winter&&hand>.32){
        const tips=material.tips[hash>.52?2:1],a=width*(.63+hash*.43),r=-.40-hand*.49+sway*side,co=Math.cos(r),si=Math.sin(r);
        const q=compose(m,co,si,-si,co,.12*width,-.12*width*high);
@@ -1227,11 +1326,14 @@ return Object.freeze({
        else c.drawImage(tips,-a*.066,-a*.326,a,a*.829);
        }
       }
-      if(edge){
-       if(detail)fan(material.sasa,.25,.8,.6+hand*.33,.45,1.09,.89*detail);
-       fan(material.fern,-.29,.83,.66+hand*.31,-.49,.93,.81);
+      if(pair?.front)group(pair.front);
+      else{
+       if(edge){
+        if(detail)fan(material.sasa,.25,.8,.6+hand*.33,.45,1.09,.89*detail);
+        fan(material.fern,-.29,.83,.66+hand*.31,-.49,.93,.81);
+       }
+       if(detail&&(dense||edge))fan(material.fern,.31,.66,.56,.4,.78,.64*detail);
       }
-      if(detail&&(dense||edge))fan(material.fern,.31,.66,.56,.4,.78,.64*detail);
       if(!root)c.setTransform(T);
       c.globalAlpha=before;
       return;
@@ -1262,7 +1364,7 @@ return Object.freeze({
     }});
    }
    const paint=ctx=>{
-    if(apron){
+    if(apron&&!globalThis.ForestPlantSoil){
      ctx.save();ctx.globalAlpha*=winter?.50:1;
      washInView(ctx,threshold(material,season,sc.assets),w,h,sc.farFrame?null:view,-.25,-805/576,3.55,878/576);
      ctx.restore();
@@ -1678,7 +1780,9 @@ return Object.freeze({
      const rootY=world&&world.f+world.b*(x*w)+world.d*(y*h);
      const placeRoot=()=>c.setTransform(world.a*side,world.b*side,world.c,world.d,rootX,rootY);
      const plant=(c,lean,tip,bend,strength)=>{
-     if(world){
+     if(sc.rootWash&&!winter&&!sc.editing){
+      if(!world)c.globalAlpha*=strength;
+     }else if(world){
       placeRoot();
       // Shadow and soil are square washes, aligned with the root.
       const wash=(image,y,span,opacity,sy)=>{
@@ -1769,7 +1873,10 @@ return Object.freeze({
      // Distant still plants use the same bounded cache as bamboo and silvergrass.
      if(world&&!layers){plant(c,lean,tip,bend,strength);continue;}
      const paintMeadow=()=>{
-      if(world){c.save();plant(c,lean,tip,bend,strength);c.restore();return;}
+      // The snow field is populated after the tufts are queued. Keep the
+      // original frond and its bake, letting the bank cover only the low ink.
+      const load=sc.groundSnowLayer?.art&&sc.objectSnowAt?sc.objectSnowAt(p):0;
+      if(world){c.save();plant(c,lean,tip,bend,strength*(1-.74*load));c.restore();return;}
       const flex=1-.17*rain-Math.min(.12,.27*Math.abs(lean));
       const sprite=farK?fernSprite(season+'|'+level+'|'+p.stage+'|'+key+'|'+side+'|'+size+'|'+Math.round(growth*24)+'|'+Math.round(x*999)+'|'+Math.round(y*999)+'|'+(p.front?1:0)+'|'+Math.round(strength/opacity*200)+'|'+(p.edge?Math.round((p.edge.height??1)*50)+'/'+Math.round((p.edge.width??1)*50)+'/'+Math.round((p.edge.lean||0)*99):''),size,farK,o=>{baking=true;try{plant(o,0,0,height,strength/opacity);}finally{baking=false;}}):null;
       if(!sprite||!parent){reset();c.save();}
@@ -1777,14 +1884,14 @@ return Object.freeze({
        const {im:baked,k}=sprite;
        if(parent){
         const {a,b,c:cx,d,e,f}=parent;
-        c.globalAlpha=alpha*clamp(opacity);
+        c.globalAlpha=alpha*clamp(opacity)*(1-.74*load);
         c.setTransform(a*side,b*side,cx*flex-a*lean*.8,d*flex-b*lean*.8,e+a*x*w+cx*y*h,f+b*x*w+d*y*h);
         shifted=true;
-       }else{c.globalAlpha*=clamp(opacity);c.transform(side,0,-lean*.8,flex,x*w,y*h);}
+       }else{c.globalAlpha*=clamp(opacity)*(1-.74*load);c.transform(side,0,-lean*.8,flex,x*w,y*h);}
        const bx=-size*FERN_BOX[0],by=-size*FERN_BOX[1],bw=baked.width/k,bh=baked.height/k;
        capture?.(p,baked,c,c.globalAlpha,bx,by,bw,bh);
        c.drawImage(baked,bx,by,bw,bh);
-      }else{c.transform(side,0,0,1,x*w,y*h);plant(c,lean,tip,bend,strength);}
+      }else{c.transform(side,0,0,1,x*w,y*h);plant(c,lean,tip,bend,strength*(1-.74*load));}
       if(!shifted)c.restore();
      };
      if(layers)layers.push({at:y,paintMeadow,still:wind<=2,box:[x-1.34*size/w,y-1.32*size/h,x+1.34*size/w,y+.45*size/h]});

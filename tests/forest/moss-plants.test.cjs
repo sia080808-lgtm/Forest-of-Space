@@ -162,3 +162,24 @@ test('시냇가의 이끼 통나무 아래로 바위 가장자리 풀이 자라�
  sc.streamPreview.comparing=true;
  assert.deepEqual(log(sc.mossPlants(s)),b);
 });
+test('seasonal fern stamps soften translucent echoes and fade into the root without a cut edge',async()=>{
+ const rootInk=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nrootedFern',
+  {Forest:F,ForestEffects:require(web+'world-effects.js')});
+ for(const season of ['summer','spring','autumn','winter']){
+  const file=season==='summer'?'ferns/fern-6.png':'seasons/fern-6-'+season+'.png';
+  const source=await loadImage(web+'assets/forest/'+file);
+  const out=rootInk(source,6,season);
+  assert.equal(rootInk(source,6,season),out);
+  const {width:w,height:h}=source;
+  assert.equal(out.width,w);assert.equal(out.height,h);
+  const c=createCanvas(w,h).getContext('2d');c.drawImage(source,0,0);
+  const raw=c.getImageData(0,0,w,h).data,ink=out.getContext('2d').getImageData(0,0,w,h).data;
+  let before=0,after=0,solid=0;
+  for(let i=3;i<raw.length;i+=4){
+   before+=raw[i];after+=ink[i];
+   if(ink[i]>195)solid++;
+   if(i>=4*w*(h-1))assert.ok(ink[i]<20);
+  }
+  assert.ok(after<before&&solid>50,season);
+ }
+});
