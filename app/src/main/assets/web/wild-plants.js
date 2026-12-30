@@ -9,7 +9,7 @@
 const retired=new Set(['silvergrass','silvergrass-ear','reed','bamboo-fern',C.BALSAM,C.MILFOIL,
  'meadow-decor-sparse-grass','meadow-decor-dense-grass','meadow-decor-loose-leaves',
  'meadow-decor-asters','meadow-decor-dry-grass','bamboo-decor-fern','bamboo-decor-bracken','bamboo-decor-young-bamboo','bamboo-decor-wildflowers']);
-const isRetired=type=>retired.has(type)||Object.hasOwn(Trees.TYPES,type);
+const isRetired=type=>retired.has(type);
 const duckBeds=[
  [[1.62,.69,0,13],[1.66,.70,1,11],[1.69,.68,2,16],[1.68,.73,3,12],[1.72,.72,4,10]],
  [[2.88,.45,5,15],[2.90,.48,0,10],[2.86,.49,1,13],[2.92,.52,2,11],[2.86,.53,4,14]],
@@ -39,6 +39,138 @@ function migrate(s){
  }
  w.wildPlants={version:1};s.layoutRevision=(s.layoutRevision??0)+1;
 }
+// Small ground plants use the same seasonal art as the forest ferns.
+const FOOTPATH_GRASS=[
+ [.12,.54,4,16], [.26,.56,2,13], [.36,.57,2,18], [.48,.54,2,14], [.54,.58,3,12],
+ [.88,.50,4,18], [.95,.57,3,13], [.38,.711,4,15], [.46,.704,2,14], [.55,.716,3,20],
+ [.64,.699,3,15], [.93,.712,2,17], [.31,.87,2,17], [.37,.93,4,15], [.71,.93,4,16],
+ [.78,1.01,3,13], [.48,1.36,4,17], [.88,1.44,2,18], [1.49,1.39,4,16], [2.51,1.51,4,17],
+ [.40,-.26,2,13], [.56,1.75,4,14]
+];
+// World x/y, atlas cell, size in world pixels, and how far it stands above surface snow.
+const SHORE_PLANTS=[
+ [1.392,.384,0,27,.30],[1.423,.445,1,21,.22],[1.49,.46,1,19,.20],
+ [2.921,.226,0,29,.36],[3.01,.275,1,20,.23]
+];
+function herbPoint(s,id,[x,y]){
+ const change=s.world.wildPlants?.herbs?.[id];
+ return change??{x,y};
+}
+function sprigs(s,blocks,edit){
+  const plants=[],bounds=W.travelBounds(s);
+  const art=typeof module==='object'?require('./season-art.js'):globalThis.ForestSeasonArt;
+  const guide=edit?.mode==='path'&&!edit.comparing&&edit.guide;
+  for(const b of blocks){
+   const kind=Obj.kindOf(b.id);
+   if(!['rock','crevice','shade','spring','moss'].includes(kind))continue;
+   const wet=kind==='spring',size=(b.x1-b.x0)/(wet?.24:.20);
+   const seed=art.seed(b.id,114);
+   const main=seed<.5?1:-1;
+   for(const side of [main,-main]){
+    const small=side!==main&&plants[plants.length-1]?.owner===b.id;
+    const x=(side<0?b.x0:b.x1)+side*(wet?.055:.026)*size;
+    const y=b.y1-(small?.014:wet?.049:.033)*size;
+    const q={x,y};
+    if(!W.inside(s,q,bounds)||W.inWater(s,q)||
+       (guide?globalThis.ForestWaterway.contains(guide,q):W.inStream(s,q)))continue;
+    const bamboo=W.areaOpen(s,'lower')&&W.inside(s,q,W.BAMBOO_BAND);
+    const south=W.areaOpen(s,'south')&&y>=W.REGIONS.south.y0&&y<W.SOUTH_STREAM.end;
+    if(!bamboo&&!south&&!W.inside(s,q,W.REGIONS.forest))continue;
+
+    if(blocks.some(o=>o!==b&&x>o.x0-.046&&x<o.x1+.046&&y>o.y0-.024&&y<o.y1+.024))continue;
+    const cell=small?2:bamboo?3:wet?1:south?4:0;
+    const width=(small?.104:bamboo?.224:south?.194:.17)*Math.sqrt(size)*(.95+.16*seed);
+    plants.push({id:`edge-${b.id}-${side<0?0:1}`,owner:b.id,x,y,cell,width,side,small,seed});
+    if(kind==='moss'||kind==='shade')break;
+   }
+  }
+  // A moved sprig no longer follows its old rock, even if the rock is put away.
+  const changes=s.world.wildPlants?.herbs;
+  if(!changes)return plants;
+  const roots=plants.filter(p=>changes[p.id]===undefined);
+  for(const [id,p] of Object.entries(changes))if(p&&id.startsWith('edge-')&&W.areaContains(s,p)&&
+   !W.inWater(s,p)&&!W.inStream(s,p)&&S.contact(p,blocks)!=='behind')roots.push({...p,id,seed:art.seed(id,114)});
+  return roots;
+ }
+let understory;
+function groveHerbs(s,stems,draw){
+  understory??=B.stems().flatMap(o=>{
+   const salt=B.hash(o.id*1.73+4);
+   if(!o.a.startsWith('bamboo-')||o.y>B.Y1-.12||salt>(o.id>=1000?.72:.39))return [];
+   const dx=(B.hash(o.id*.81+1)-.5)*.19,dy=(B.hash(o.id*4.1+2)-.38)*.10;
+   const x=o.x+dx,y=o.y+dy;
+   const width=.12+B.hash(o.id*3.28+19)*.11;
+   if(x-width*.32<W.MAP_SIDES.x0||x+width*.32>W.MAP_SIDES.x1||
+    y<B.Y0||y>B.Y1)return [];
+   const clearing=B.CLEARING;
+   if(Math.hypot((x-clearing.x)/(clearing.rx+.05),(y-clearing.y)/(clearing.ry+.03))<1)return [];
+   return [{id:o.id,x:o.x,y:o.y,fern:[Math.floor(B.hash(o.id*5.9+12)*6),x,y,width,dx<0]}];
+  });
+  const standing=new Map((stems??B.stems(s)).map(q=>[q.id,q]));
+  const life=B.culmState(s);
+  for(const site of understory){
+   const id='grove-'+site.id,change=s.world.wildPlants?.herbs?.[id];
+   if(change===false)continue;
+   if(change){
+    const [cell,,,width,flip]=site.fern;
+    draw([cell,change.x,change.y,width,flip],id);continue;
+   }
+   if(life.gone.has(site.id)||life.fallen.has(site.id)||s.world.bambooRegrowth?.[site.id]?.dormant)continue;
+   const stem=standing.get(site.id);
+   if(!stem||stem.replantShoot!==undefined)continue;
+   if(stem.growthAge===undefined){draw(site.fern,id);continue;}
+   const [cell,x,y,width,flip]=site.fern;
+   draw([cell,x+stem.x-site.x,y+stem.y-site.y,width,flip],id);
+  }
+}
+
+function groundBlocks(s,blocks,region,preview,restorePreview,moduleBatch,decorRestoreBatch){
+  // A narrow path can be occupied even when its render layer is flat.
+  const decor=D.sites(s,preview,restorePreview);
+  for(const batch of [moduleBatch,decorRestoreBatch])if(batch){
+   for(const point of batch.points)decor.push(D.pose(point));
+  }
+  for(const site of decor)if(site?.region==='lower'){
+   const bases=D.footprints(site);
+   if(!bases.length&&D.family(site.id)==='dirt'){
+    const path=D.shape({...site,turn:site.turn??0});
+    if(path)for(let i=0;i<=8;i++){
+     const {x,y}=path.at(i/8);
+     bases.push({id:site.id,x0:x-.059,x1:x+.059,y0:y-.037,y1:y+.037});
+    }
+   }
+   for(const b of bases)if(W.boxesOverlap(b,region))blocks.push(b);
+  }
+  for(const site of B.benchSites(s,preview,restorePreview)){
+   const b=B.benchFootprint(site);
+   if(W.boxesOverlap(b,region))blocks.push(b);
+  }
+ return blocks;
+}
+const leafNames=['고사리','사초','세잎클로버','어린 대나무','고사리','넓은잎풀'];
+function herbRoots(s,add){
+ const bounds=W.travelBounds(s),blocks=groundBlocks(s,S.obstructions(s,{},null,null,bounds),bounds);
+ const Sh=typeof module==='object'?require('./shelter'):globalThis.ForestShelter;
+ const field=typeof module==='object'?require('./meadow-seasons'):globalThis.ForestMeadowSeasons;
+ for(const [group,plants,area] of [['path',FOOTPATH_GRASS],['shore',SHORE_PLANTS,'lakeshore'],['field',field.meadowPlants,'south']]){
+  if(area&&!W.areaOpen(s,area))continue;
+  plants.forEach((plant,i)=>{
+   const id=group+'-'+i,p=herbPoint(s,id,plant);
+   if(!p||!W.inside(s,p,bounds)||W.inWater(s,p))return;
+   if(area?Sh.cover(s,p):S.contact(p,blocks)==='behind')return;
+   add('herb',id,p,false,{name:area?'물가 들풀':'길가 풀'});
+  });
+ }
+ for(const p of sprigs(s,blocks))add('herb',p.id,p,false,{name:leafNames[p.cell],cell:p.cell,width:p.width,side:p.side,small:p.small});
+ if(W.areaOpen(s,'lower')){
+  const boxes=bambooFootprints(s);
+  groveHerbs(s,B.stems(s),([cell,x,y],id)=>{
+   const p={x,y};
+   if(S.contact(p,blocks)!=='behind'&&!boxes.some(b=>W.inside(s,p,b)))
+    add('herb',id,p,false,{name:leafNames[cell],tip:'대숲의 빈 땅'});
+  });
+ }
+}
 function validate(s){
  const d=s.world.wildPlants;
  if(d===undefined)return;
@@ -47,6 +179,16 @@ function validate(s){
  if(d?.version!==1||!array(d.ferns,24,q=>/^sf-div-([1-9]|1\d|2[0-4])$/.test(q.id)&&S.site(q.from)&&s.world.southFerns?.[q.id])||
   !array(d.duck,32,q=>/^duck-\d+$/.test(q.id)&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&W.waterD(q.x,q.y)<1&&
    Number.isInteger(q.tile)&&q.tile>=0&&q.tile<6&&q.size>0&&q.size<=16))invalid();
+ if(d.herbs!==undefined){
+  if(!d.herbs||Array.isArray(d.herbs)||typeof d.herbs!=='object'||Object.keys(d.herbs).length>1024)invalid();
+  for(const [id,p] of Object.entries(d.herbs)){
+   if(!/^(?:path-(?:[0-9]|1[0-9]|2[01])|shore-[0-4]|field-[0-5]|grove-\d{1,6}|edge-[a-z0-9-]{1,64}-[01])$/.test(id))invalid();
+   if(p===false)continue;
+   if(!Number.isFinite(p?.x)||!Number.isFinite(p?.y)||!W.inside(s,p,W.viewBounds(W.withOwnedAreas(s))))invalid();
+   if(id.startsWith('edge-')&&(!Number.isInteger(p.cell)||p.cell<0||p.cell>5||!(p.width>0&&p.width<1)||
+    ![1,-1].includes(p.side)||typeof p.small!=='boolean'))invalid();
+  }
+ }
  if(d.cleared!==undefined){
   const keys=d.cleared;
   if(!keys||typeof keys!=='object'||Array.isArray(keys)||
@@ -62,9 +204,9 @@ function validate(s){
     Object.entries(d[name]).some(([id,v])=>!pattern.test(id)||(name==='recover'?(!Number.isSafeInteger(v)||v<0):v!==true)))invalid();
  }
 }
-const names={wood:'이끼숲 고사리',tree:'나무',moss:'이끼 자리',south:'남쪽 숲 고사리',reed:'갈대 군락',flower:'물봉선',waterleaf:'물수세미',
+const names={herb:'들풀',wood:'이끼숲 고사리',tree:'나무',moss:'이끼 자리',south:'남쪽 숲 고사리',reed:'갈대 군락',flower:'물봉선',waterleaf:'물수세미',
  lily:'수련',duck:'개구리밥',grass:'은빛 억새',fern:'대숲 고사리',shoot:'죽순',bamboo:'대나무'};
-const tips={wood:'이끼숲의 마른 땅',tree:'다른 나무와 떨어진 빈 땅',moss:'이끼 자리를 옮길 마른 땅',south:'남쪽 숲이나 시냇물 양쪽의 마른 땅',reed:'호숫가나 시냇가의 얕은 물',
+const tips={herb:'숲의 마른 땅',wood:'이끼숲의 마른 땅',tree:'다른 나무와 떨어진 빈 땅',moss:'이끼 자리를 옮길 마른 땅',south:'남쪽 숲이나 시냇물 양쪽의 마른 땅',reed:'호숫가나 시냇가의 얕은 물',
  flower:'시냇물 옆의 마른 둑',waterleaf:'징검다리에서 떨어진 얕은 시냇물',lily:'호숫가 안쪽의 얕은 물',
  duck:'호숫가의 잔잔한 물',grass:'바람들판의 마른 땅',fern:'대숲의 그늘진 땅',shoot:'대숲의 빈 땅',bamboo:'대숲의 빈 땅'};
 function list(s,filter){
@@ -72,17 +214,20 @@ function list(s,filter){
  function add(kind,id,q,mature,extra){
   if(filter&&kind!==filter)return;
   const key=kind+'-'+id;
-  const reason=kind==='tree'||kind==='shoot'||kind==='moss'?'옮겨 심을 수 있어요.':cal.id==='winter'?'겨울에는 포기를 나눌 수 없어요.':
+  const reason=kind==='herb'||kind==='decor'?'옮겨 심을 수 있지만 포기는 나눌 수 없어요.':kind==='tree'||kind==='shoot'||kind==='moss'?'옮겨 심을 수 있어요.':cal.id==='winter'?'겨울에는 포기를 나눌 수 없어요.':
    extra?.stage===3?'시든 잎은 두면 양분이 되고, 거두면 낙엽 한 장이 돼요.':extra?.stage===4?'뿌리에서 새순이 돋을 준비를 해요.':
    !mature?'다 자라면 나눌 수 있어요.':d?.recover?.[key]>s.worldTick?'포기를 나눈 뒤 회복하고 있어요.':'';
   out.push({key,id,kind,x:q.x,y:q.y,name:names[kind],reason,tip:tips[kind],...extra});
  }
  const want=k=>!filter||filter===k;
+ if(want('herb'))herbRoots(s,add);
+ if(want('decor'))for(const p of D.sites(s))if(D.spec(p.id).group==='plant'||['fern','bracken','young-bamboo','wildflowers'].includes(D.typeOf(p.id).slice('bamboo-decor-'.length)))
+  add('decor',p.id,p,false,{name:p.name,tip:p.region==='lower'?'대숲의 빈 땅':'바람들판의 마른 땅'});
  if(want('tree'))for(const t of Trees.active(s))if(W.areaContains(s,t))add('tree',t.id,t,false,{name:Trees.name(t.id)});
  if(want('moss'))for(const p of Obj.patchesOf(s,'moss'))if(W.areaContains(s,p))add('moss',p.id,p,false);
  if(want('wood'))for(const p of S.mossPlants(s))add('wood',p.id,p,p.stage===2,{from:p.from,age:p.age,stage:p.stage});
  if(want('south'))for(const p of S.selectable(s))add('south',p.id,p,p.stage===2,
-  {age:p.age,stage:p.stage,...(p.form===5?{name:p.rush?'시냇가 풀':'시냇가 고사리'}:{})});
+  {age:p.age,stage:p.stage,name:S.plantName(p)});
  if(want('reed'))for(const p of W.Reeds.all(s))if(W.areaContains(s,p))add('reed',p.id,p,W.Reeds.stage(p)===2);
  if(W.areaOpen(s,'lakeshore')&&W.liquidLake(s)&&cal.id!=='winter'){
   if(want('lily'))for(const p of s.world.lake.lilies??[]){
@@ -101,8 +246,10 @@ function list(s,filter){
   const end=W.SOUTH_SCROLL_END,pools=P.active(s),arch=W.meadowRuin(s),blocks=G.obstructions(s,pools,arch);
   const roots=G.withReplanted(G.layout(G.meadowAnchors(false),cal.year,s.world.silvergrassWind,end),s,cal);
   const tufts=G.partForTrail(s,G.renderedTufts(roots,cal,pools,blocks,G.active(s),end,undefined,d?.grass),blocks,arch);
+  const Sh=typeof module==='object'?require('./shelter'):globalThis.ForestShelter;
+  const openings=s.shelters.facilities.filter(f=>W.areaContains(s,f)).map(Sh.entrancePolygon);
   for(const p of tufts){
-   if(p.y<=W.SOUTH_STREAM.end||p.style.opacity<.2||G.archGap(p,arch))continue;
+   if(!G.visibleRoot(s,p,openings))continue;
    add('grass',p.id??String(p.rootId??p.seed),p,p.style.stage===3,{wild:!p.planted,
     start:p.growthStart??(p.born?(p.born-1)*7200:-7200)});
   }
@@ -190,7 +337,7 @@ function moveCulm(s,q,p){
  rows[q.id]={...p,age:rows[q.id]?.age??B.CYCLE.GROW};
 }
 function place(s,key,point,divide=false){
- const q=list(s,key.split('-')[0]).find(p=>p.key===key);
+ const roots=list(s,key.split('-')[0]),q=roots.find(p=>p.key===key);
  if(!q)fail('식물이 자리를 옮겼어요. 다시 골라 주세요.');
  if(divide&&q.reason)fail(q.reason);
  if(!Number.isFinite(point?.x)||!Number.isFinite(point?.y)||!W.areaContains(s,point))fail('열린 숲 안에서 자리를 골라 주세요.');
@@ -200,14 +347,25 @@ function place(s,key,point,divide=false){
  const full=()=>fail('이곳에 더 심을 자리가 없어요. 다른 포기를 옮겨 보세요.');
  const crowded=()=>fail('다른 식물과 조금 떨어뜨려 주세요.');
  const initial=s.layoutRevision;
+ // Both halves retain leaves. Resume the existing weather and growth clocks at half maturity.
+ const half=W.BambooFerns.matureAge/2;
  let child=null,result=p;
  switch(q.kind){
- case 'tree':case 'moss':
+ case 'herb':{
+  if(!Space.walkable(s,p)||W.inWater(s,p)||W.inStream(s,p)||
+   S.contact(p,groundBlocks(s,S.obstructions(s,{},null,null,W.travelBounds(s)),W.travelBounds(s)))==='behind')far();
+  if(id.startsWith('grove-')&&(!B.inside(p)||bambooFootprints(s).some(b=>W.inside(s,p,b))))far();
+  if(roots.some(t=>t.id!==id&&gap(t,p)<.042))crowded();
+  const changes=d.herbs??={};
+  changes[id]=id.startsWith('edge-')?{...p,cell:q.cell,width:q.width,side:q.side,small:q.small}:p;
+  break;
+ }
+ case 'decor':case 'tree':case 'moss':
   layout(s,{[id]:p});break;
  case 'wood':{
   if(!W.inside(s,p,W.REGIONS.forest)||!Space.walkable(s,p)||W.inWater(s,p)||
     S.contact(p,S.obstructions(s,{},null,null,W.travelBounds(s)))==='behind')far();
-  if(S.mossRoots(s).some(t=>(divide||t.id!==id)&&gap(p,t)<.13))crowded();
+  if(S.mossRoots(s).some(t=>(divide||t.id!==id)&&gap(p,t)<S.MOSS_GAP))crowded();
   const rows=d.mossFerns??={};
   child=id;
   if(divide){
@@ -215,8 +373,9 @@ function place(s,key,point,divide=false){
    while(rows['mf-'+i])i++;
    if(i>=S.mossSites.length+24)full();
    child='mf-'+i;
+   rows[id]={...S.record(s,q,half),from:q.from};
   }
-  rows[child]={...S.record(s,p,divide?0:q.age),from:q.from};
+  rows[child]={...S.record(s,p,divide?half:q.age),from:q.from};
   break;
  }
  case 'south':{
@@ -231,18 +390,23 @@ function place(s,key,point,divide=false){
    let slot=1;while(extra.some(q=>q.id==='sf-div-'+slot))slot++;
    target='sf-div-'+slot;
    extra.push({id:target,from:extra.find(z=>z.id===id)?.from??id});
-  }
-  records[target]=S.record(s,p,divide?0:q.age);
+   if(id.startsWith('sf-bank-')&&!records[id]){
+    const {start,wet,hot,age}=S.record(s,q,half);
+    (d.bankGrowth??={})[id]={start,wet,hot,age};
+   }else records[id]=S.record(s,q,half);
+  }else if(d.bankGrowth)delete d.bankGrowth[id];
+  records[target]=S.record(s,p,divide?half:q.age);
   child=target;break;
  }
  case 'grass':{
-  if(divide&&gap(q,p)<.15)crowded();
+  if(roots.some(t=>(divide||t.key!==q.key)&&gap(t,p)<.060))crowded();
   const dest=divide||q.wild?undefined:id;
   const pose=previewSilvergrass(s,p,dest);
   G.place(s,pose,cal);
   if(!dest){
    const root=G.plants(s).at(-1);child=root.id;
-   if(!divide){(d.grass??={})[id]=true;root.growthStart=q.start;}
+   if(divide)root.divided=true;
+   else{(d.grass??={})[id]=true;root.growthStart=q.start;}
   }
   break;
  }
@@ -251,7 +415,9 @@ function place(s,key,point,divide=false){
   const taken=new Set([...model.all(s),...(f?[]:model.stored(s))].map(a=>a.id));
   const target=divide?model.ids.find(k=>!taken.has(k)):id;
   if(!target)full();
-  layout(s,{[target]:p});child=target;break;
+  layout(s,{[target]:p});child=target;
+  if(f&&divide)for(const fern of model.all(s))if(fern.id===id||fern.id===target)fern.growthAge=half;
+  break;
  }
  case 'flower':case 'waterleaf':{
   const type=q.kind==='flower'?C.BALSAM:C.MILFOIL;
@@ -333,6 +499,7 @@ function trim(s,selected){
  if(q.kind==='wood'){
   (data(s).mossFerns??={})[q.id]={...S.record(s,q,-E.DAY_SECONDS),from:q.from};
  }else if(q.kind==='south'){
+  if(data(s).bankGrowth)delete data(s).bankGrowth[q.id];
   (s.world.southFerns??={})[q.id]=S.record(s,q,-E.DAY_SECONDS);
  }else{
   const fern=W.BambooFerns.all(s).find(p=>p.id===q.id);
@@ -362,6 +529,8 @@ function removeRoot(s,q){
  const {id,key,kind}=q,w=s.world,d=data(s);
  const without=rows=>rows.filter(p=>p.id!==id);
  switch(kind){
+ case 'herb':(d.herbs??={})[id]=false;break;
+ case 'decor':storeObject(s,id);discardStored(s,id);break;
  case 'wood':{
   const roots=d.mossFerns??={};
   if(Number(id.slice(3))>=S.mossSites.length)delete roots[id];else roots[id]=false;
@@ -370,6 +539,7 @@ function removeRoot(s,q){
  case 'south':
   if(id.startsWith('sf-div-'))d.ferns=without(d.ferns);
   else (d.cleared??={})[id]=true;
+  if(d.bankGrowth)delete d.bankGrowth[id];
   if(w.southFerns)delete w.southFerns[id];
   break;
  case 'tree':
@@ -411,5 +581,5 @@ function removeRoot(s,q){
  }
  if(d.recover&&!key.startsWith('bamboo-young-'))delete d.recover[key];
 }
-return {groupable,stand,moveStand,cutStand,list,place,trim,cut,cutReason,validate,migrate,isRetired,duckweed};
+return {groundBlocks,FOOTPATH_GRASS,SHORE_PLANTS,herbPoint,sprigs,groveHerbs,groupable,stand,moveStand,cutStand,list,place,trim,cut,cutReason,validate,migrate,isRetired,duckweed};
 });

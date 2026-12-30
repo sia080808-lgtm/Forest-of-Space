@@ -16,9 +16,6 @@ const LAKE_JOURNAL_KIND={'snail-tuck':'snail',eggs:'frog',tadpole:'frog',frogswi
 const LAKE_JOURNAL_RANK={eggs:0,tadpole:1,frogswim:2,frog:3,nymph:0,dragonfly:1,pupa:0,mosquito:1};
 const LAKE_LIFE_SIZE={strider:16,snail:13,eggs:18,tadpole:9,frog:18,nymph:16,dragonfly:26,beetle:13,medaka:11,larva:8,pupa:9,mosquito:12};
 const LAKE_FLOOR={x0:1.05,y0:-.25,x1:3.3,y1:1.25};
-// Source-art contours from the right lip of the opening to the left lip.
-const ROCK_SHELTER_OPENING=[[377,454],[387,390],[403,377],[338,360],[272,338],[219,324],[172,320],[146,331],[135,367],[128,420],[144,454]];
-const BASE_SHELTER_OPENING=[[410,398],[400,364],[372,328],[326,300],[276,292],[218,307],[171,345],[143,396],[149,447]];
 const WIND_MEADOW_WASHES=[
  [.88,2.54,.63,.24,'161,180,168',.25],[1.51,2.62,.53,.23,'151,177,164',.26],
  [2.02,2.79,.51,.17,'163,183,163',.20],[2.65,2.97,.92,.22,'199,211,188',.22],
@@ -37,14 +34,6 @@ const SHELF_HALF_WIDTH={ridley:16,bonbon:23,neolbi:32,bosong:9,jureong:23,duri:2
 const overlapsView=(view,x0,y0,x1,y1)=>!view||x1>=view.x0&&x0<=view.x1&&y1>=view.y0&&y0<=view.y1;
 const seasonAmount=(cal,season)=>!cal?0:cal.id===season?cal.blend:cal.prev===season?1-cal.blend:0;
 const outsideSegment=(q,a,b,margin)=>q<Math.min(a,b)-margin||q>Math.max(a,b)+margin;
-// Small ground plants use the same seasonal art as the forest ferns.
-const FOOTPATH_GRASS=[
- [.12,.54,4,16], [.26,.56,2,13], [.36,.57,2,18], [.48,.54,2,14], [.54,.58,3,12],
- [.88,.50,4,18], [.95,.57,3,13], [.38,.711,4,15], [.46,.704,2,14], [.55,.716,3,20],
- [.64,.699,3,15], [.93,.712,2,17], [.31,.87,2,17], [.37,.93,4,15], [.71,.93,4,16],
- [.78,1.01,3,13], [.48,1.36,4,17], [.88,1.44,2,18], [1.49,1.39,4,16], [2.51,1.51,4,17],
- [.40,-.26,2,13], [.56,1.75,4,14]
-];
 // From the northern fern bed to the southern meadow, leave an open sweep beside the lake.
 const OUTER_SCENERY={
  north:{
@@ -58,11 +47,6 @@ const OUTER_SCENERY={
   stones:[[.28,1.70,0,32,.75],[.49,1.78,1,23,.56],[2.83,1.52,0,31,.66]]
  }
 };
-// World x/y, atlas cell, size in world pixels, and how far it stands above surface snow.
-const SHORE_PLANTS=[
- [1.392,.384,0,27,.30],[1.423,.445,1,21,.22],[1.49,.46,1,19,.20],
- [2.921,.226,0,29,.36],[3.01,.275,1,20,.23]
-];
 const GRASS_TOUCH=.026,GRASS_RECOVERY=1.05;
 const WET_GRASS_TOUCH=.064,WET_GRASS_EFFECT=1.60;
 const PRINT_LIFE=60,PRINT_REPLAY_LIFE=30,PRINT_SNOW_FILL=2.8;
@@ -564,6 +548,25 @@ function rootedFern(source,fern,season){
  }
  forestFronds.set(source,{season,image});return image;
 }
+// The six border paintings repeat their own reflection. For selectable crowns
+// combine two different fronds on one pivot. Reuse the brush across gardens.
+const mossFans=new WeakMap();
+function mossFan(ink,key){
+ let fans=mossFans.get(ink);
+ if(!fans)mossFans.set(ink,fans=[]);
+ const i=key%9;
+ if(fans[i])return fans[i];
+ const image=ForestEffects.canvas(224,224),g=image.getContext('2d');
+ const tall=i%3,spread=Math.floor(i/3);
+ function frond(art,width,height,tilt,flip){
+  g.save();g.translate(112,216);g.rotate(tilt);g.scale(flip?-1:1,1);
+  g.drawImage(art,-width/2,-height*.868,width,height);
+  g.restore();
+ }
+ frond(tall===1?ink.broad:ink.fine,155+spread*19,145+18*tall,-.32-.09*spread,true);
+ frond(tall===2?ink.fine:ink.broad,184+16*tall,237-16*spread,.06+.12*tall,false);
+ return fans[i]=image;
+}
 const dryFernCells=new WeakMap();
 function dryFernCell(art,cell,span){
  let cells=dryFernCells.get(art);
@@ -662,6 +665,7 @@ class ForestScene {
   for(const [key,name] of Object.entries({terrain:'terrain',shelterArt:'shelter-art',shadePlant:'shade-plant',springArt:'spring-art'}))
    o[key+'_springBase']='assets/forest/seasons/'+name+'-spring-base.webp';
   o.treeGrowth='assets/forest/seasons/tree-growth-readable.webp';
+  o.fernFronds='assets/forest/ferns/fronds.webp';
   o.cherrySeasons_budding='assets/forest/seasons/cherry-seasons-budding.webp';
   o.southCherryBloom='assets/forest/seasons/cherry-bloom.webp';
   o.lakeFloorThaw='assets/forest/lake/lake-floor-early-spring.webp';
@@ -1713,6 +1717,13 @@ class ForestScene {
    season==='spring'&&s.environment.cherryThawTick===null)return;
   return this.plantAt(s,point);
  }
+ mossShape(s,p,im,clock){
+  const life=Forest.SouthFerns.life(s,p,s.world.wildPlants?.mossFerns?.[p.id],clock);
+  const k=p.scale*.55*(.32+.68*life.growth);
+  const fan=(p.key*37%17)/16,rise=(p.key*23%13)/12;
+  const leafy=this.assets.bambooUnderstory&&globalThis.ForestRegionalArt?.south?.fernInk;
+  return {life,dw:(leafy?178:im.width)*k*(.86+.28*fan),dh:(leafy?166:im.height)*k*(.87+.24*rise)*(1-life.dry*.34)};
+ }
  // Resolve scenery only on an otherwise empty tap. No extra per-frame foliage masks.
  plantAt(s,point,inspect=false){
   const near=(x,y,width,height,fit)=>{
@@ -1727,10 +1738,17 @@ class ForestScene {
   for(const plant of sites){
    if(this.assets['fern'+plant.fern]&&near(plant.x,plant.y,plant.width,plant.width*.8,plant.fit))return inspect?'forest-ferns':plant;
   }
-  for(const {id,x,y,fern,scale,fit} of ferns){
-   const im=this.assets['fern'+fern];
-   if(im&&near(x,y,im.width*scale*.55,im.height*scale*.55,fit))return inspect?id:{x,y};
+  const clock=Forest.SouthFerns.season(s);
+  let nearestFern,best=Infinity;
+  for(const p of ferns){
+   const im=this.assets['fern'+p.fern];
+   if(!im)continue;
+   const {dw,dh}=this.mossShape(s,p,im,clock);
+   if(!near(p.x,p.y,dw,dh,p.fit))continue;
+   const distance=Math.hypot((point.x-p.x)*this.w,(point.y-p.y)*this.h);
+   if(distance<best){nearestFern=p;best=distance;}
   }
+  if(nearestFern)return inspect?nearestFern.id:{x:nearestFern.x,y:nearestFern.y};
   if(inspect){
    if(point.y>1&&point.y<Forest.World.SOUTH_STREAM.end){
     let nearest,dist=Infinity;
@@ -2191,7 +2209,7 @@ class ForestScene {
     c.save();c.translate(x+offset+wave*wide*.075,y-high*.96);c.transform(dir,0,wave*.17,-1,0,0);
     if(d.sweep)c.transform(1,d.rise*height/width,-d.sweep*width/height,1,-d.sweep*width*.046,0);
     c.globalAlpha*=strength*(.58-.30*reach/.27);
-    const frame=cherryCrown(this,d.sweep&&tree.id,atlas,'main',cell);
+    const frame=cherryCrown(this,d.sweep&&!d.planted&&tree.id,atlas,'main',cell);
     c.drawImage(frame,(cell%2)*sw,Math.floor(cell/2)*sh,sw,sh,-width*d.anchor,-height,width,height);
     c.restore();
    }
@@ -2250,7 +2268,7 @@ class ForestScene {
   this.rememberSprite(c,'patch',p.id,im,[-size/2,-size*.75,size,size],[(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh]);
   if(type==='litter'&&this.litterShadow){c.save();c.drawImage(this.litterShadowSoft||this.litterShadow,-size/2,-size*.75+size*.009,size,size);c.restore();}
   {/* 1.1.6: the damp look (brightness/saturate by wetness) is baked into the object's tile once per wetness step instead of a filter pass every frame */const src=type==='litter'&&this.litterPicked&&s.individuals.some(q=>q.target===p.id&&q.motion?.kind==='litter')?this.litterPicked:im,T=c.getTransform(),t=this.wetTile(src,ix,wet,size*Math.max(Math.hypot(T.a,T.b),Math.hypot(T.c,T.d)));if(t)c.drawImage(t,0,0,t.width,t.height,-size/2,-size*.75,size,size);else c.drawImage(src,(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh,-size/2,-size*.75,size,size);}
-  if(s.world.rockMoss?.[p.id]>=1)globalThis.paintRockMoss(c,type,Forest.RockMoss.count(s,p.id),[-size/2,-size*.75,size,size]);
+  if(s.world.rockMoss?.[p.id]>0)globalThis.paintRockMoss(c,type,s.world.rockMoss[p.id],[-size/2,-size*.75,size,size]);
   c.restore();
   if((p.snowWater||0)>.01){this.snowTiles??={};if(!this.snowTiles[p.id]){const tile=ForestEffects.canvas(sw,sh);tile.getContext('2d').drawImage(im,(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh,0,0,sw,sh);this.snowTiles[p.id]=tile;}
    c.save();if(p.flip){c.translate(2*x,0);c.scale(-1,1);}
@@ -3258,7 +3276,7 @@ class ForestScene {
  // the first-meeting card so its spring is the same object (0.6.29).
  springAt(c,s,x,y,g,phase){c.save();c.translate(x,y);c.scale(s.spring?.flip?-g:g,g);c.translate(-x,-y);/* 1.2.13: the stone basin is its own cut sprite (tools/cut-spring-art.py), so no paper blob shows round it; the old rounded clip of the garden picture stays as the fallback */const cut=this.sa('springArt'),im=cut?null:this.sa('basin');if(cut)c.drawImage(cut,x-72,y-47.22,147.65625,101.25);if(im){c.save();c.translate(x,y);c.beginPath();c.moveTo(-69,6);c.bezierCurveTo(-73,-21,-47,-43,-18,-43);c.bezierCurveTo(6,-51,45,-31,62,-5);c.bezierCurveTo(78,30,37,42,-6,40);c.bezierCurveTo(-46,39,-75,25,-69,6);c.closePath();c.clip();c.drawImage(im,0,980,420,270,-72,-47.22,147.65625,101.25);c.restore();}
   const id=Forest.Objects.objectId(s.spring);
-  if(s.world.rockMoss?.[id]>=1)globalThis.paintRockMoss(c,'spring',Forest.RockMoss.count(s,id),[x-72,y-47.22,147.65625,101.25]);
+  if(s.world.rockMoss?.[id]>0)globalThis.paintRockMoss(c,'spring',s.world.rockMoss[id],[x-72,y-47.22,147.65625,101.25]);
   const light=globalThis.ForestSeasonalLight;
   ForestSurfaces.spring(c,light?.surfaceState(this,s)??s,x+4,y+5,phase);
   light?.reflection(this,c,s,x+4,y+5);
@@ -3285,7 +3303,7 @@ class ForestScene {
  }
  doorwayClip(f){
   const Sh=Forest.Shelter,t=Sh.transform(f);
-  const arch=Sh.isRock(f)?ROCK_SHELTER_OPENING:BASE_SHELTER_OPENING;
+  const arch=Sh.isRock(f)?Sh.ROCK_SHELTER_OPENING:Sh.BASE_SHELTER_OPENING;
   this.clipForPick(this.ctx,ctx=>{
    arch.forEach(([u,v],i)=>{
     const x=t.x+Sh.sourceX(u,f),y=t.y+(v-190)*t.sy;
@@ -4358,7 +4376,7 @@ class ForestScene {
   const foliageMargin=p.species==='duri'?16*Sh.growth(p):0;
   this.clipForPick(c,ctx=>ctx.rect(b.left*360-2-foliageMargin,b.top*576-2-foliageMargin,
    (b.right-b.left)*360+4+2*foliageMargin,(b.bottom-b.top)*576+4+foliageMargin));
-  c.beginPath();const arch=Sh.isRock(f)?[[18,454],[18,210],[482,210],[482,454],...ROCK_SHELTER_OPENING]:[[35,470],[25,380],[70,315],[150,257],[240,238],[340,255],[415,310],[455,405],...BASE_SHELTER_OPENING];
+  c.beginPath();const arch=Sh.isRock(f)?[[18,454],[18,210],[482,210],[482,454],...Sh.ROCK_SHELTER_OPENING]:[[35,470],[25,380],[70,315],[150,257],[240,238],[340,255],[415,310],[455,405],...Sh.BASE_SHELTER_OPENING];
   this.clipForPick(c,ctx=>{
    arch.forEach(([x,y],i)=>{
     const px=t.x+Sh.sourceX(x,f),py=t.y+(y-190)*t.sy;i?ctx.lineTo(px,py):ctx.moveTo(px,py);
@@ -4926,7 +4944,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   if(!P)return;
   const breeze=this.bambooBreeze(s);
   globalThis.ForestRegionalArt?.bamboo?.livingBank?.(this,c,w,h,s,view,layers,stems,rootCovered,breeze,fit);
-  const draw=([cell,x,y,width,flip,id,dry=0,stage=2])=>{
+  const draw=([cell,x,y,width,flip,id,dry=0,stage=2,growth=1])=>{
    const pose=id?null:fit?.({x,y});
    if(!id&&fit&&!pose)return;
    const load=this.groundSnowLayer?ForestEffects.snowLoad(this.groundSnowLayer,{x,y}):0;
@@ -4938,7 +4956,10 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const imageRect=[-size/2,-height*BAMBOO_UNDERSTORY_ROOT,size,height];
    // Only trim transparent margins on the live pass. Keep the exact original
    // atlas cell, transform and bounds for taps, drying plants and curled tips.
-   const bounds=this.groveCrop&&!dry&&stage!==0&&fernCells.get(art)?.[cell];
+   const frond=id&&W.BambooFerns.is(id)&&stage>0&&stage<4&&
+    globalThis.ForestRegionalArt?.south?.fernInk?.(this.assets,this.cal()?.id||'summer').frond?.(
+     W.BambooFerns.slot(id),growth,cell===4);
+   const bounds=!frond&&this.groveCrop&&!dry&&stage!==0&&fernCells.get(art)?.[cell];
    const group=!id&&!load&&this.clusterFrame?.clearOfFriends(x,y);
    layers.push({at:y,still:true,box:[x-width/2,y-size/h,x+width/2,y+.04],
     cluster:group,
@@ -4956,6 +4977,14 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      if(stage===0){
       const curl=globalThis.ForestRegionalArt?.south?.fernInk?.(this.assets,this.cal()?.id||'summer').curl;
       if(curl){ctx.drawImage(curl,...imageRect);return;}
+     }
+     if(frond){
+      ctx.drawImage(frond,...imageRect);
+      if(dry){
+       ctx.save();ctx.globalAlpha*=dry;
+       ctx.drawImage(dryFernCell(frond,0,frond.width),...imageRect);ctx.restore();
+      }
+      return;
      }
      if(dry<=0){ctx.drawImage(art,sx,sy,span,span,...imageRect);return;}
      const tint=dryFernCell(art,cell,span);
@@ -4997,30 +5026,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const bitten=fern.regrowAt!==undefined,graze=F.graze(s,fern);
    const width=(.195+(slot%3)*.026)*[.46,.72,1,1,.36,.44][stage]*(1-(bitten?1.5:.63)*graze);
    const dry=stage>=4?1:stage===3?.30+.70*F.dryProgress(fern):0;
-   draw([stage>=4?2:slot%2?0:4,fern.x,fern.y,width,fern.flip,fern.id,dry,stage]);
+   draw([slot%2?0:4,fern.x,fern.y,width,fern.flip,fern.id,dry,stage,(fern.growthAge??F.matureAge)/F.matureAge]);
   }
-  const understory=this.bambooUnderstorySites??=B.stems().flatMap(o=>{
-   const salt=B.hash(o.id*1.73+4);
-   if(!o.a.startsWith('bamboo-')||o.y>B.Y1-.12||salt>(o.id>=1000?.72:.39))return [];
-   const dx=(B.hash(o.id*.81+1)-.5)*.19,dy=(B.hash(o.id*4.1+2)-.38)*.10;
-   const x=o.x+dx,y=o.y+dy;
-   const width=.12+B.hash(o.id*3.28+19)*.11;
-   if(x-width*.32<W.MAP_SIDES.x0||x+width*.32>W.MAP_SIDES.x1||
-    y<B.Y0||y>B.Y1)return [];
-   const clearing=B.CLEARING;
-   if(Math.hypot((x-clearing.x)/(clearing.rx+.05),(y-clearing.y)/(clearing.ry+.03))<1)return [];
-   return [{id:o.id,x:o.x,y:o.y,fern:[Math.floor(B.hash(o.id*5.9+12)*6),x,y,width,dx<0]}];
-  });
-  const standing=new Map((stems??B.stems(s)).map(q=>[q.id,q]));
-  const life=B.culmState(s);
-  for(const site of understory){
-   if(life.gone.has(site.id)||life.fallen.has(site.id)||s.world.bambooRegrowth?.[site.id]?.dormant)continue;
-   const stem=standing.get(site.id);
-   if(!stem||stem.replantShoot!==undefined)continue;
-   if(stem.growthAge===undefined){draw(site.fern);continue;}
-   const [cell,x,y,width,flip]=site.fern;
-   draw([cell,x+stem.x-site.x,y+stem.y-site.y,width,flip]);
-  }
+  Forest.WildPlants.groveHerbs(s,stems,draw);
  }
  drawSnowDrift(c,x,y,width,depth){
   const opacity=gentle((depth-.40)/.47);
@@ -5040,9 +5048,10 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const W=Forest.World,shore=W.areaOpen(s,'lakeshore'),meadow=W.areaOpen(s,'south');
   const winter=seasonAmount(cal,'winter'),thaw=globalThis.ForestSeasonArt?.thawLandscape(cal)??0;
   const cover=cal?.id==='spring'||cal?.id==='winter'?1:winter,size=atlas.width/4;
-  const draw=plant=>{
-   const [x,y,cell,width,height]=plant;
-   const q={x,y};
+  const draw=(plant,i,rows)=>{
+   const q=Forest.WildPlants.herbPoint(s,(rows===meadowPlants?'field-':'shore-')+i,plant);
+   if(!q)return;
+   const {x,y}=q,[,,cell,width,height]=plant;
    const visible=overlapsView(view,x-.12,y-.16,x+.12,y+.03);
    const perch=plant===meadowPlants[0]?0:plant===meadowPlants[1]?1:-1;
    const keepPerch=perch>=0&&this.southPerches;
@@ -5083,7 +5092,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     this.drawSnowDrift(c,x*w,y*h,width,Math.max(0,snow-.13));
    });
   };
-  if(shore)SHORE_PLANTS.forEach(draw);
+  if(shore)Forest.WildPlants.SHORE_PLANTS.forEach(draw);
   if(meadow)meadowPlants.forEach(draw);
  }
  treeBlendTile(name,atlas,layers,compact,crown){
@@ -5178,6 +5187,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    c.translate((t.x+(L.cx-t.x)*.27)*w,(t.y+(L.cy-t.y)*.43)*h);
    c.scale(dir,-.38);c.globalAlpha*=.17;
   }else{c.translate(t.x*w,t.y*h);c.scale(dir,1);}
+  if(d.sweep)c.transform(1,0,-d.sweep*width/height,1,-d.sweep*width*.046,0);
   if(!reflection)this.rememberSprite(c,'patch',t.id,image,[left,-height,width,height],[sx,sy,sw,sh]);
   this.drawTreeBend(c,{image,sx,sy,sw,sh},left,width,height,bend);
   c.restore();
@@ -5231,7 +5241,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   if(T.stage(t)<2&&this.assets.treeGrowth){this.drawGrowingTree(c,t,w,h,cal,reflection);return;}
   const type=T.kind(t.id),d=T.stage(t)===2?T.visual(t):T.data(t),name=type+'Seasons',atlas=this.assets[name];
   if(!atlas)return;
-  const crown=d.sweep&&t.id;
+  const crown=d.sweep&&!d.planted&&t.id;
   const tw=atlas.width/2,th=atlas.height/2,dir=T.direction(t),s=this.state();
   const windModule=globalThis.ForestTreeWind,art=globalThis.ForestSeasonArt;
   const compact=this.camera.overview||this.camera.z<.58;
@@ -5541,7 +5551,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      // All ages cast from the same root as the seasonal artwork.
      L.project(this,c,light,cal,type,x,y,width,height,shape.anchor,facing,s,
       light.sun*(.20+.29*leaves)*maturity,root,shape,
-      shape.sweep?cell=>cherryCrown(this,t.id,this.assets.cherrySeasons,'main',cell):null,T.number(t.id));
+      shape.sweep&&!shape.planted?cell=>cherryCrown(this,t.id,this.assets.cherrySeasons,'main',cell):null,T.number(t.id));
     }
    }else{
     const p=T.canopy(t);
@@ -5600,8 +5610,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  /* 1.3.103 (user: "물에 비친 나무 그림자 하나도 안 맞음. 이렇게 할거면 걍 지우는 게 나음"): 호수에 비치던
     수양버들 그림자를 없앴다. 물 안쪽으로 잘라 내려고 호수 가운데 쪽으로 밀어 둔 그림이라 나무 밑동과 어긋날
     수밖에 없었다. 빗물 웅덩이의 반영은 그대로 둔다(웅덩이 바로 곁의 나무를 비춘다). */
- // These are painted plants, not player-owned ferns. Taps, footsteps and
- // drawing share their roots. Moving the camera never chooses a new site.
+ // Taps, footsteps and drawing share the same edited roots.
  mossPlants(s){
   const draft=this.editing||this.facilityPreview||this.restorePreview||this.shopPreview||
    this.objectExpansionPreview||this.decorRestoreBatch||this.moduleBatch||this.streamPreview?.active||this.streamPreview?.mode==='path'||
@@ -5611,8 +5620,10 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   if(!draft&&cached?.layout===s.layoutRevision&&cached.open===open&&cached.world===s.deviceId&&
      cached.created===s.createdAt)return cached;
   const bounds=W.travelBounds(s),blocks=this.groundBlocks(s,bounds);
-  const sites=FOOTPATH_GRASS.flatMap(([x,y,fern,width],i)=>{
-   const root={x,y};
+  const sites=Forest.WildPlants.FOOTPATH_GRASS.flatMap((plant,i)=>{
+   const root=Forest.WildPlants.herbPoint(s,'path-'+i,plant);
+   if(!root)return [];
+   const {x,y}=root,[,,fern,width]=plant;
    if(!W.inside(s,root,bounds)||W.inWater(s,root))return [];
    const fit=this.groundFit(root,blocks);
    if(!fit)return [];
@@ -5622,8 +5633,18 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    return [{i,x,y,fern,width,fit}];
   });
   const ferns=Forest.SouthFerns.mossRoots(s,blocks,q=>this.groundFit(q,blocks));
+  // Lean away from the nearest crown without moving either foot.
+  for(const p of ferns)if(p.fit){
+   const tilt=((p.key*31%19)/18-.5)*.34;
+   let push=0;
+   for(const q of ferns)if(q!==p&&q.fit){
+    const d=Math.hypot(p.x-q.x,(p.y-q.y)*1.6);
+    if(d<.17)push+=Math.sign(p.x-q.x)*(.17-d);
+   }
+   p.fit.lean+=Math.max(-.23,Math.min(.23,tilt+push));
+  }
   const result={layout:s.layoutRevision,open,world:s.deviceId,created:s.createdAt,sites,
-   blocks,sprigs:this.groundSprigs(s,blocks),ferns:ferns.filter(p=>p.fit)};
+   blocks,sprigs:Forest.WildPlants.sprigs(s,blocks,this.streamPreview),ferns:ferns.filter(p=>p.fit)};
   if(!draft)this.grassGround=result;
   return result;
  }
@@ -6038,8 +6059,6 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    }
   }
   if(!this.pickClip){
-   const low=this.assets.windMeadowGrassLow;
-   if(low)edge?.drawTufts(c,id,rect,this.silvergrassArt(low));
    edge?.drawFringe(c,id,season,rect,true);
   }
  }
@@ -6161,13 +6180,6 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   // Cache the silhouette and wash together. Wind, wet contact and picking
   // all use this exact brush and a common ground anchor.
   if(form){
-   const skirt=this.assets.windMeadowGrassLow;
-   if(skirt){
-    const deep=height*(.30+.034*form);
-    ink.save();ink.globalAlpha=.73;
-    const fringe=width*(.79+.033*form);
-    ink.drawImage(skirt,(width-fringe)*(form%2?.28:.82),height-deep,fringe,deep);ink.restore();
-   }
    const flip=form%2?-1:1;
    ink.save();ink.translate(width*.55,height);
    ink.transform(flip*(flip<0?.89:1),0,(form%3-1)*.08,1,0,0);
@@ -6379,10 +6391,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   }
   const breeze=s.settings.reducedMotion?0:Math.min(1,s.weather.wind/32);
   const direction=s.weather.wind_dir||0,heading=Math.cos(direction);
-  const Sh=Forest.Shelter,openings=this.visibleShelters(s).map(f=>{
-   const t=Sh.transform(f),contour=Sh.isRock(f)?ROCK_SHELTER_OPENING:BASE_SHELTER_OPENING;
-   return contour.map(([x,y])=>({x:(t.x+Sh.sourceX(x,f))/360,y:(t.y+(y-190)*t.sy)/576}));
-  });
+  const openings=this.visibleShelters(s).map(Forest.Shelter.entrancePolygon);
   globalThis.ForestRegionalArt?.meadow?.shade?.(this,c,w,h,tufts,view,openings);
   const gobiPiles=Forest.MeadowGobi.piles(s),gobiPoses=Forest.MeadowGobi.poses(s,time,s.settings.reducedMotion);
   let seedMarks=0;
@@ -6412,8 +6421,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const envelope=form?width/w:plant.width;
    const left=plant.x-(sheaf?extent:envelope*.55+lean),right=plant.x+(sheaf?extent:envelope*.45+lean);
    const top=plant.y-height/h*(sheaf?1.5:1);
-   if(!overlapsView(view,left,top,right,plant.y+(sheaf?.04:.01))||openings.some(poly=>Sh.inPoly(plant,poly)))continue;
-   if(plant.y<W.SOUTH_STREAM.end&&W.inStream(s,plant))continue;
+   if(!overlapsView(view,left,top,right,plant.y+(sheaf?.04:.01))||!G.visibleRoot(s,plant,openings))continue;
    const bare=this.silvergrassArt(source,!style.heads,!wintered,form);
    const art=load&&style.heads&&!sheaf?ForestEffects.snowHead(bare,load):bare;
    const wave=phase*2-plant.x*3.1-plant.y*2.7;
@@ -7921,28 +7929,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const terrain=path?{...s,world:{...s.world,waterway:path},layoutRevision:s.layoutRevision+1}:s;
   const blocks=Forest.SouthFerns.obstructions(terrain,this.preview,this.facilityPreview,this.restorePreview,
    region,this.objectExpansionPreview);
-  // A narrow path can be occupied even when its render layer is flat.
-  const D=Forest.BambooDecor;
-  const decor=D.sites(s,this.preview,this.restorePreview);
-  for(const batch of [this.moduleBatch,this.decorRestoreBatch])if(batch){
-   for(const point of batch.points)decor.push(D.pose(point));
-  }
-  for(const site of decor)if(site?.region==='lower'){
-   const bases=D.footprints(site);
-   if(!bases.length&&D.family(site.id)==='dirt'){
-    const path=D.shape({...site,turn:site.turn??0});
-    if(path)for(let i=0;i<=8;i++){
-     const {x,y}=path.at(i/8);
-     bases.push({id:site.id,x0:x-.059,x1:x+.059,y0:y-.037,y1:y+.037});
-    }
-   }
-   for(const b of bases)if(Forest.World.boxesOverlap(b,region))blocks.push(b);
-  }
-  for(const site of Forest.BambooGrove.benchSites(s,this.preview,this.restorePreview)){
-   const b=Forest.BambooGrove.benchFootprint(site);
-   if(Forest.World.boxesOverlap(b,region))blocks.push(b);
-  }
-  return blocks;
+  return Forest.WildPlants.groundBlocks(s,blocks,region,this.preview,this.restorePreview,this.moduleBatch,this.decorRestoreBatch);
  }
  groundFit(p,blocks){
   let lean=0,height=1,width=1;
@@ -7960,38 +7947,6 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(Math.abs(bend)>Math.abs(lean))lean=bend;
   }
   return {height,width,lean};
- }
- // Low, local accents on the free side of a solid object. Keep the
- // entrance, water and trail open. These are strokes, never owned plants.
- groundSprigs(s,blocks){
-  const W=Forest.World,plants=[],bounds=W.travelBounds(s);
-  const edit=this.streamPreview;
-  const guide=edit?.mode==='path'&&!edit.comparing&&edit.guide;
-  for(const b of blocks){
-   const kind=Forest.Objects.kindOf(b.id);
-   if(!['rock','crevice','shade','spring','moss'].includes(kind))continue;
-   const wet=kind==='spring',size=(b.x1-b.x0)/(wet?.24:.20);
-   const seed=globalThis.ForestSeasonArt?.seed(b.id,114)??.56;
-   const main=seed<.5?1:-1;
-   for(const side of [main,-main]){
-    const small=side!==main&&plants[plants.length-1]?.owner===b.id;
-    const x=(side<0?b.x0:b.x1)+side*(wet?.055:.026)*size;
-    const y=b.y1-(small?.014:wet?.049:.033)*size;
-    const q={x,y};
-    if(!W.inside(s,q,bounds)||W.inWater(s,q)||
-       (guide?globalThis.ForestWaterway.contains(guide,q):W.inStream(s,q)))continue;
-    const bamboo=W.areaOpen(s,'lower')&&W.inside(s,q,W.BAMBOO_BAND);
-    const south=W.areaOpen(s,'south')&&y>=W.REGIONS.south.y0&&y<W.SOUTH_STREAM.end;
-    if(!bamboo&&!south&&!W.inside(s,q,W.REGIONS.forest))continue;
-
-    if(blocks.some(o=>o!==b&&x>o.x0-.046&&x<o.x1+.046&&y>o.y0-.024&&y<o.y1+.024))continue;
-    const cell=small?2:bamboo?3:wet?1:south?4:0;
-    const width=(small?.104:bamboo?.224:south?.194:.17)*Math.sqrt(size)*(.95+.16*seed);
-    plants.push({owner:b.id,x,y,cell,width,side,small,seed});
-    if(kind==='moss'||kind==='shade')break;
-   }
-  }
-  return plants;
  }
  drawGroundSprigs(c,w,h,s,cal,view,layers){
   if(!this.assets?.bambooUnderstory||!globalThis.ForestSurfaces)return;
@@ -8288,10 +8243,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    }
    const clock=Forest.SouthFerns.season(s);
    for(const p of this.mossPlants(s).ferns){
-    const {id,x,y,fern,scale,flip,fit}=p;
-    const life=Forest.SouthFerns.life(s,p,s.world.wildPlants?.mossFerns?.[id],clock);
+    const {x,y,fern,flip,fit}=p;
     const name='fern'+fern,im=A[name];if(!im)continue;
-    const k=scale*.55*(.32+.68*life.growth),dw=im.width*k,dh=im.height*k*(1-life.dry*.34);
+    const {life,dw,dh}=this.mossShape(s,p,im,clock);
     // Include the lean of the top leaf when skipping off-camera crowns.
     const reach=(dw*fit.width*.5+dh*Math.abs(fit.lean))/w;
     if(!overlapsView(view,x-reach,y-dh*fit.height/h,x+reach,y))continue;
@@ -8300,13 +8254,16 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      c.save();c.translate(x*w,y*h);c.transform(flip?-fit.width:fit.width,0,-fit.lean,fit.height*(1-.34*load),0,0);
      if(load)c.globalAlpha*=1-.63*load;
      const curl=life.stage===0&&A.bambooUnderstory&&globalThis.ForestRegionalArt?.south?.fernInk?.(A,cal?.id||"summer").curl;
-     if(curl)c.drawImage(curl,-dw/2,-dh,dw,dh);
+     if(curl)c.drawImage(curl,-dw/2,-dh*.91,dw,dh);
      else this.seasonal(name,(source,season)=>{
-      const f=rootedFern(source,fern,season);
-      c.drawImage(f,-dw/2,-dh,dw,dh);
+      const ink=A.bambooUnderstory&&globalThis.ForestRegionalArt?.south?.fernInk?.(A,season);
+      const frond=life.stage<4&&ink?.frond?.(p.key,life.growth,p.key%2===0);
+      const f=frond||(ink?mossFan(ink,p.key):rootedFern(source,fern,season));
+      const top=frond?-.87*dh:-dh;
+      c.drawImage(f,-dw/2,top,dw,dh);
       if(life.dry){
        c.save();c.globalAlpha*=life.dry;
-       c.drawImage(dryFernCell(f,0,Math.max(f.width,f.height)),0,0,f.width,f.height,-dw/2,-dh,dw,dh);
+       c.drawImage(dryFernCell(f,0,Math.max(f.width,f.height)),0,0,f.width,f.height,-dw/2,top,dw,dh);
        c.restore();
       }
      });c.restore();

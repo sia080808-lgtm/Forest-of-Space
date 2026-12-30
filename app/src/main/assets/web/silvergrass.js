@@ -88,20 +88,26 @@ const plants=s=>s.world.silvergrassPlants??[];
 const active=s=>World.areaOpen(s,'meadow')?plants(s):[];
 const label=id=>id?NAME+' '+id.slice('silvergrass-'.length):NAME;
 const footprint=p=>({x0:p.x-.115,x1:p.x+.115,y0:p.y-.032,y1:p.y+.032});
+// The original arch and its broad buffer only guide automatic seed placement.
+// Hand planting needs room for the foot, including on the dry upper verge.
+const plantingBounds={x0:World.MAP_SIDES.x0+.035,x1:World.MAP_SIDES.x1-.035,
+ y0:World.SOUTH_STREAM.end-.20,y1:World.SOUTH_SCROLL_END-.035};
 function preview(s,p,id){
  if(!World.areaOpen(s,'meadow'))throw Error('바람 들판을 먼저 열어주세요.');
  const old=id&&plants(s).find(q=>q.id===id);
  if(id&&!old)throw Error('옮길 억새를 찾지 못했어요.');
  if(!id&&plants(s).length>=LIMIT)throw Error('억새 군락은 서른 개까지 함께해요.');
- if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||!dryGround(p,World.SOUTH_SCROLL_END,.12))
-  throw Error('들판 안의 마른 땅에 놓고 흙길과 돌 주변을 비워주세요.');
+ if(!World.inside(s,p,plantingBounds))throw Error('바람들판 안쪽에 억새 밑동을 놓아 주세요.');
+ if(World.inStream(s,p)||World.streamFlooded(s,p))throw Error('시냇물 밖의 마른 땅을 골라 주세요.');
+ if(trailStrips(s).some(strip=>strip.points.some(q=>rootDistance(p,q)<q.radius*.61)))
+  throw Error('마사토길에서 밑동을 조금 옆으로 옮겨 주세요.');
  const box=footprint(p),ruin=World.meadowRuin(s);
  if(Puddles.active(s).some(q=>World.boxesOverlap(box,Puddles.footprint(q,1.18))))
   throw Error('웅덩이 물가를 비워주세요.');
  if(ruin&&World.boxesOverlap(box,World.meadowRuinFootprint(ruin)))
   throw Error('고성 아치에서 조금 떨어뜨려 주세요.');
- if(active(s).some(q=>q.id!==id&&World.boxesOverlap(box,footprint(q))))
-  throw Error('다른 억새 군락과 조금 떨어뜨려 주세요.');
+ if(active(s).some(q=>q.id!==id&&rootDistance(p,q)<.075))
+  throw Error('다른 억새 밑동과 조금 떨어뜨려 주세요.');
  return {x:p.x,y:p.y,id:old?.id,growthStart:old?.growthStart};
 }
 function place(s,pose,cal){
@@ -159,6 +165,10 @@ const nearBank=(root,pool)=>bankDistance(root,pool,.11,.053)<1;
 const BANK_PLANTS=[
  [.58,-1.12,.28],[1.12,-.69,.23],[1.57,-.28,.17],[-1.04,.44,.135],[-1.48,.75,.11],
 ];
+function visibleRoot(s,p,openings){
+ return p.style.opacity>.01&&!(p.y<World.SOUTH_STREAM.end&&World.inStream(s,p))&&
+  !openings.some(poly=>dep('shelter').inPoly(p,poly));
+}
 function bankTufts(pools,blocks,owned,end,year){
  const tufts=[];
  for(const pool of pools){
@@ -176,7 +186,6 @@ function bankTufts(pools,blocks,owned,end,year){
     if(!dryGround(candidate,end,width*.24)||
      pools.some(q=>bankDistance(candidate,q,.028,.013)<1)||
      blocks.some(b=>inBox(candidate,b))||
-     owned.some(p=>Math.hypot(candidate.x-p.x,1.6*(candidate.y-p.y))<.14)||
      [...tufts,...bank].some(p=>Math.hypot(candidate.x-p.x,1.6*(candidate.y-p.y))<.072))continue;
     const born=candidate.y>World.SOUTH_STREAM.end+.12?birthYear(seed,year):0;
     // A bank seed can overlap the 2000-series former path. Keep its art and rotation
@@ -188,7 +197,8 @@ function bankTufts(pools,blocks,owned,end,year){
   }
   tufts.push(...best);
  }
- return tufts;
+ // Choose the side once from terrain. A new root must never flip the whole bank.
+ return tufts.filter(p=>!owned.some(q=>!q.divided&&rootDistance(p,q)<.14));
 }
 // Keep shoulders of the field in drifts with gaps between them. Bank
 // plants and player transplants remain independent of the starting layout.
@@ -210,7 +220,7 @@ const waitingCount=s=>Object.values(s.world?.silvergrassReplanted??{}).filter(q=
 function archDepth(p,arch){return arch&&p.y-arch.y>=-.09&&p.y-arch.y<=.16;}
 const archGap=(p,arch)=>archDepth(p,arch)&&Math.abs(p.x-arch.x)<.071;
 function renderedTufts(roots,cal,pools,blocks,owned,end,draft,moved){
- const background=roots.filter(p=>!pools.some(q=>nearBank(p,q))&&!owned.some(q=>rootDistance(p,q)<.12));
+ const background=roots.filter(p=>!pools.some(q=>nearBank(p,q))&&!owned.some(q=>!q.divided&&rootDistance(p,q)<.12));
  const planted=owned.map((p,i)=>({...p,planted:true,seed:520+(Number(p.id?.split('-').at(-1))||i),
   width:.31,opacity:p===draft?.72:1,low:false,growthStart:p.growthStart??growthClock(cal)}));
  const rendered=[];
@@ -226,12 +236,15 @@ function renderedTufts(roots,cal,pools,blocks,owned,end,draft,moved){
 
 // Work on the seasonal display only: stored roots, age and IDs do not move.
 // The ecology and renderer share these centres, including across tile seams.
-function partForTrail(s,tufts,blocks,arch,preview,restore){
+function trailStrips(s,preview,restore){
  const D=typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor;
  const paths=D?.sites(s,preview,restore).filter(p=>D.family(p.id)==='gravel')
   .map(p=>({line:D.shape(p),taper:D.spec(p.id).variant==='end'}))||[];
+ return D?.meadowTread(paths)||[];
+}
+function partForTrail(s,tufts,blocks,arch,preview,restore){
  const rows=new Map(),row=y=>Math.floor(y/.32);
- for(const strip of D?.meadowTread(paths)||[])for(const pt of strip.points){
+ for(const strip of trailStrips(s,preview,restore))for(const pt of strip.points){
   const i=row(pt.y);
   if(!rows.has(i))rows.set(i,[]);
   rows.get(i).push(pt);
@@ -250,6 +263,7 @@ function partForTrail(s,tufts,blocks,arch,preview,restore){
  }
  const kept=[],shift=[];
  for(const p of tufts){
+  if(p.divided){kept.push(p);continue;}
   const a=closest(p);
   const gate=arch&&Math.abs(p.y-arch.y)<.13?Math.abs(p.x-arch.x):Infinity;
   if(!p.planted&&gate<.069)continue;
@@ -279,7 +293,7 @@ function partForTrail(s,tufts,blocks,arch,preview,restore){
       blocks.some(b=>inBox(t,b))||World.inStream(s,t)||World.streamFlooded(s,t))continue;
    const other=closest(t);
    if(other&&other.d<other.point.radius*.61+width*.29)continue;
-   if(kept.some(v=>(v.planted||i<5)&&Math.abs(t.y-v.y)<.1&&
+   if(kept.some(v=>!v.divided&&(v.planted||i<5)&&Math.abs(t.y-v.y)<.1&&
       rootDistance(t,v)<Math.min(.124,.19*(width+v.width*v.style.width))))continue;
    best=t;break;
   }
@@ -425,8 +439,8 @@ function validate(s){
  const list=s.world.silvergrassPlants;
  if(list!==undefined&&(!Array.isArray(list)||list.length>LIMIT||new Set(list.map(p=>p?.id)).size!==list.length||
   list.some(p=>!p||!/^silvergrass-([1-9]|[12]\d|30)$/.test(p.id)||
-  !Number.isFinite(p.x)||!Number.isFinite(p.y)||!dryGround(p,World.SOUTH_SCROLL_END,.12)||
-  !Number.isSafeInteger(p.growthStart)||p.growthStart< -GROWTH)))
+  !World.inside(s,p,plantingBounds)||
+  p.divided!==undefined&&p.divided!==true||!Number.isSafeInteger(p.growthStart)||p.growthStart< -GROWTH)))
   throw Error('억새 배치 기록을 확인해 주세요.');
  const winds=s.world.silvergrassWind;
  if(winds!==undefined&&(!winds||typeof winds!=='object'||Array.isArray(winds)||Object.entries(winds).length>ROTATION+1||
@@ -499,7 +513,7 @@ function meadowAnchors(lower){
  if(!beds.has(lower))beds.set(lower,anchors(lower));
  return beds.get(lower);
 }
-return {LIMIT,REGROW_DELAY,REGROW_GAP,waitingCount,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
+return {visibleRoot,LIMIT,REGROW_DELAY,REGROW_GAP,waitingCount,birthYear,observeAutumn,layout,appearance,growthClock,plants,active,label,footprint,preview,place,validate,
  meadowAnchors,contact,nearBank,bankTufts,withReplanted,replant,rememberGobiSoil,growGobiShoots,oldLeafSites,
  obstructions,partForTrail,renderedTufts,archGap,windCover,newHeads:s=>windBed(s).newHeads,copyWindForTick};
 });

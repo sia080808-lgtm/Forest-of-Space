@@ -48,7 +48,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.280', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.282', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -2329,6 +2329,8 @@ function checkedWaterway(s,draft,fixtureId){
  if(sameCurve)layout.points=previous.points;
  const next={...s,world:{...s.world,waterway:layout},layoutRevision:s.layoutRevision+1};
  const geometry=World.streamGeometry(next);
+ if(!sameCurve)for(const p of Silvergrass.plants(s))if(p.y<World.SOUTH_STREAM.end&&World.inStream(next,p))
+  throw placementIssue('물길이 심은 억새와 겹쳐요. 억새를 먼저 옮겨 주세요.',p);
  try{World.Reeds.plan(next,{});}catch(error){
   if(!sameCurve&&error.point)throw placementIssue('갈대 군락이 얕은 물을 벗어나거나 징검다리와 겹쳐요. 물길이나 갈대를 옮겨 주세요.',error.point);
   throw error;
