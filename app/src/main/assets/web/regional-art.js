@@ -1174,7 +1174,7 @@ return Object.freeze({
   // Composite in root coordinates, in the original painter's order.
   // Each side of the independently rotating tip gets its own wind response.
   // The scale, rain, shelter lean and wind stay outside the cache.
-  const tuftBanks=new WeakMap(),tuftPixels=2100000;
+  const tuftPixels=2100000;
   function bakeFans(fans,alpha,power){
    const px=208;
    let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
@@ -1197,10 +1197,11 @@ return Object.freeze({
    return {tile,x:ox/px,y:oy/px,w:tile.width/px,h:tile.height/px,power};
   }
   function tuftPair(sc,material,id,hash,hand,edge,detail,strength,budget){
-   let bank=tuftBanks.get(sc);
+   sc.groveArtAt=sc.last;
+   let bank=sc.groveTufts;
    if(bank?.material!==material){
     bank={material,rows:new Map(),pixels:0,epoch:0};
-    tuftBanks.set(sc,bank);
+    sc.groveTufts=bank;
    }
    if(bank.frame!==budget){bank.frame=budget;bank.epoch++;}
    const rows=bank.rows,last=rows.get(id);

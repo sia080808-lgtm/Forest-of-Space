@@ -439,10 +439,15 @@ const bambooSeasonColor={
  autumn:{plants:[12,7,-4,1.13],culm:[-16,-6,-8,1.26],golden:[18,3,-14,1.27]},
  winter:{plants:[-10,-3,7,.84]}
 };
-function bambooSeasonImage(image,season,part,ink=false,stem=false){
+function bambooSeasonImage(image,season,part,ink=false,scene=null){
  if(!image?.width||!image.height||typeof document==='undefined'||!bambooSeasonColor[season])return image;
- let cache=bambooSeasonCache.get(image);
- if(!cache){cache=new Map();bambooSeasonCache.set(image,cache);}
+ // Originals live for the lifetime of the page, so a WeakMap keyed by
+ // those originals alone never releases tinted crowns after leaving the grove.
+ const stem=!!scene;
+ const bank=stem?(scene.groveStems??=new WeakMap()):bambooSeasonCache;
+ if(stem)scene.groveArtAt=scene.last;
+ let cache=bank.get(image);
+ if(!cache){cache=new Map();bank.set(image,cache);}
  const key=season+'-'+part;
  if(cache.has(key))return cache.get(key);
  const art=document.createElement('canvas');
@@ -1261,26 +1266,45 @@ class ForestScene {
   this.camera?.resize(r.width,r.height);this.resizeBacking();
   this.pickFrame=null;this.paintedMoment=null;this.cameraChanged();
  }
- // If ordinary gameplay stalls too, temporarily reduce only the world
- // backing store. Ignore isolated ticks, time in the launcher and preview
- // modes. A long recovery window avoids resizing on every small fluctuation.
+ // Let unused crowns, fan composites and the litter viewport go together.
+ // Track real draws, not the camera centre: branches can cross the boundary.
+ // Keep the shared fern atlas (used elsewhere), original art and pick masks.
+ trimGroveArt(){
+  if(this.groveArtAt==null||this.last-this.groveArtAt<2000)return;
+  this.groveStems=this.groveTufts=this.groveLitter=null;
+  this.groveArtAt=null;
+ }
  worldPixelCap(elapsed){
+  const previous=this.groveTiming?.cap??2;
   const cap=this.grovePixelCap(elapsed);
-  if(this.groveTiming||!this.camera?.world||this.camera.overview||this.camera.z<.54||
-     this.liveWallpaper||this.frameGap>33||this.inspector||this.editing||this.recording||
-     this.paused||this.firstMorning||this.facilityPreview||this.restorePreview||this.shopPreview||
-     this.streamPreview?.active||this.inputLocked||!Number.isFinite(elapsed)||elapsed<=0||elapsed>.5){
+  if(!this.camera?.world||this.camera.overview||this.liveWallpaper||this.frameGap>33||
+     this.inspector||this.editing||this.recording||this.paused||this.firstMorning||
+     this.facilityPreview||this.restorePreview||this.shopPreview||this.streamPreview?.active||
+     this.inputLocked||!Number.isFinite(elapsed)||elapsed<=0||elapsed>1.5){
    this.worldTiming=null;
    return cap;
   }
-  const q=this.worldTiming??={frames:0,slow:0,stable:0,cap:2};
+  if(this.groveTiming){
+   // Don't undo a wide-view backoff while pinching across the grove boundary.
+   this.groveTiming.cap=Math.min(cap,this.worldTiming?.cap??2);
+   this.worldTiming=null;
+   return this.groveTiming.cap;
+  }
+  // Pinching out below .54 is still live play. The previous frame was
+  // rendered at the old scale, so carry its cap but start a new sample.
+  const q=this.worldTiming??={frames:0,slow:0,stable:0,cap:previous};
   if(elapsed>.070)q.slow++;
   if(elapsed>.050)q.stable=0;
   if(++q.frames===10){
-   if(q.slow>=7){q.cap=1.5;q.stable=0;}
-   else if(q.cap<2){
+   if(q.slow>=7){
+    q.cap=q.cap<=1.5?1:1.5;
+    q.stable=0;
+   }else if(q.cap<2){
     q.stable=q.slow?0:q.stable+1;
-    if(q.stable>=18){q.cap=2;q.stable=0;}
+    if(q.stable>=(q.cap<1.5?6:18)){
+     q.cap=q.cap<1.5?1.5:2;
+     q.stable=0;
+    }
    }
    q.frames=q.slow=0;
   }
@@ -1325,7 +1349,7 @@ class ForestScene {
     // Ground shadows are always simple. Keep the existing fallback
     // for sustained misses while zoomed into overlapping artwork.
     if(stalled||q.severe>=3)q.cap=1;
-    else if(q.cap===2)q.cap=1.25;
+    else if(q.cap>1.25)q.cap=1.25;
     if(close&&Number.isFinite(now))this.groveReturn={at:now,cap:q.cap,device:this.state().deviceId};
    }
    q.n=q.late=q.severe=0;
@@ -2017,6 +2041,7 @@ class ForestScene {
   if(this.canvas)this.resizeBacking(this.worldPixelCap(elapsed));
   this.farLive=true;
   try{this.draw(this.dt);}finally{this.farLive=false;}
+  if(this.groveArtAt!=null)this.trimGroveArt();
   this.lastDrawn=t;   // last is set before drawing and also advances when draw throws.
   if(!this.primed){this.primed=true;this.primeSeen=null;}
   this.paintedMoment=player?.clip?{player,time:player.time}:null;
@@ -6725,7 +6750,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   sway+=o.restLean??0;
   const season=this.cal()?.id,plant=o.a!=='shelter-rock.webp';
   const golden=season==='autumn'&&o.id!==undefined&&Forest.BambooGrove.hash(o.id*7.12)<.28;
-  if(plant)art=bambooSeasonImage(art,season,golden?'golden':season==='autumn'?'culm':'plants',Forest.BambooGrove.VARIANTS?.[o.a],true);
+  if(plant)art=bambooSeasonImage(art,season,golden?'golden':season==='autumn'?'culm':'plants',Forest.BambooGrove.VARIANTS?.[o.a],this);
   const snow=plant&&this.groundSnowLayer?ForestEffects.snowLoad(this.groundSnowLayer,o):0;
   const frost=snow*(.68+.18*Math.sin(o.x*7.8+o.y*16.3));
   const dw=o.w*w,dh=o.h*h,x=o.x*w,y=o.y*h;
@@ -7737,7 +7762,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const group=(bundle||stem.id>=1000)&&!dry&&!clinging.has(o.id)&&o.growthScale===undefined&&!this.groundSnowLayer?.settled&&
     this.clusterFrame?.clearOfFriends(o.x,o.y);
    const season=group&&this.cal()?.id;
-   const brush=group&&bambooSeasonImage(art,season,season==='autumn'&&B.hash(o.id*7.12)<.28?'golden':season==='autumn'?'culm':'plants',B.VARIANTS?.[o.a],true);
+   const brush=group&&bambooSeasonImage(art,season,season==='autumn'&&B.hash(o.id*7.12)<.28?'golden':season==='autumn'?'culm':'plants',B.VARIANTS?.[o.a],this);
    const box=[o.x-o.w/2-reach,o.y-o.h,o.x+o.w/2+reach,o.y+.05];
    const note=()=>this.scenery(rock?'lower-clearing-rock':'lower-bamboo',{x:o.x,y:o.y},0);
    // The row pass registers individual picks and sightings after painting.
@@ -7836,6 +7861,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const m=c.getTransform(),{width,height}=canvas;
   // Ground and root litter have independent invalidation. No world-sized
   // buffers: at most two viewports, regardless of camera scale.
+  if(grove==='litter')this.groveArtAt=this.last;
   const slot=grove==='litter'?(this.groveLitter??={}):(this.soilLayer??={});
   if(grove==='roots'&&!m.b&&!m.c&&m.a>0&&m.d>0){
    // Reuse one padded view while panning. The guard band is capped by
