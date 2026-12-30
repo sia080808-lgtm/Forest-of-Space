@@ -4947,9 +4947,6 @@ function recButton(){
 function toBase64(blob){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const t=String(r.result),i=t.indexOf(';base64,');i<0?no(Error('no data')):ok(t.slice(i+8));};r.onerror=no;r.readAsDataURL(blob);});}
 function startRecording(){if(rec||!scene.ready||inspector||storySession)return;const f=recFormat(),canvas=$('garden');if(!f||!canvas.captureStream){notice('이 기기에서는 영상을 찍을 수 없어요.');return;}
  carry.cancel();let stream;try{
-  if(scene.groveTiming?.cap<2){
-   scene.groveTiming=null;scene.resizeBacking();scene.draw();
-  }
   stream=canvas.captureStream(30);const sound=audio.stream?.();if(sound)for(const t of sound.getAudioTracks())stream.addTrack(t);}catch{notice('영상을 찍지 못했어요.');return;}
  const d=new Date(),p2=n=>String(n).padStart(2,'0'),name='여백의숲-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'-'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+'.'+f.ext;
  const toGallery=!!(native&&native.videoBegin);if(toGallery&&!native.videoBegin(name,f.mime)){notice('영상을 저장할 수 없어요.');return;}

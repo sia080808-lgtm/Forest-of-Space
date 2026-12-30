@@ -1573,7 +1573,8 @@ test('overview reuses static texture samples without using them at a closer zoom
 });
 
 test('bamboo sway leaves the root fixed and mirroring does not reverse the wind',()=>{
- const {scene,s,calls}=sceneFixture(),w=360,h=576;
+ const {scene,s,calls,sandbox}=sceneFixture(),w=360,h=576;
+ sandbox.ForestTreeWind=Wind;
  const stem={x:1.12,y:-1.38,w:.28,h:.33},art={};
  s.weather.wind=35;s.weather.wind_dir=.2;
  scene.phase=1.17;
@@ -1596,6 +1597,7 @@ test('bamboo sway leaves the root fixed and mirroring does not reverse the wind'
 
 test('grove wind reaches standing and young bamboo but leaves the rock and decay animation alone',()=>{
  const {scene,s,sandbox}=sceneFixture();
+ sandbox.ForestTreeWind=Wind;
  s.world.lowerScrollPreview=true;
  s.world.bambooCycle={dry:[2],gone:[],fallen:[{i:3,x:1.2,y:-1.6,at:0}],young:[{x:2.4,y:-1.5,at:0}]};
  s.weather.wind=38;
