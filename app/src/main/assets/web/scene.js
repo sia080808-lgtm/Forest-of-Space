@@ -5307,14 +5307,19 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   this.treeRoots.set(id,image);
   return image;
  }
- drawTreeGround(c,s,trees,w,h,cal,view){
-  if(!trees.length)return;
+ treeLighting(s,cal){
   const T=Forest.Trees,art=globalThis.ForestSeasonArt;
   const leaves=art&&Number.isFinite(cal?.into)?art.style(cal,'shade'):
    cal?T.leafiness(cal.id)*cal.blend+T.leafiness(cal.prev)*(1-cal.blend):.8;
   const solar=Forest.Environment.solar(s),L=globalThis.ForestSeasonalLight;
   const light=L&&cal?L.treeProfile(s,cal,this.phase||0):null;
   const contrast=.15+.85*(light?.lunar?light.sun*2:solar.direct);
+  return {light,solar,contrast,leaves};
+ }
+ drawTreeGround(c,s,trees,w,h,cal,view){
+  if(!trees.length)return;
+  const T=Forest.Trees,L=globalThis.ForestSeasonalLight;
+  const {light,solar,contrast,leaves}=this.treeLighting(s,cal);
   const castX=solar.cast*.10*solar.direct;
   for(const t of trees){
    const type=T.kind(t.id),trunk=T.trunk(t),x=t.x*w,y=t.y*h;
@@ -7409,18 +7414,38 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const drawAt=(at,paintMeadow,box,live,bare)=>layers.push({at,paintMeadow:bare?paintMeadow:()=>{
    c.save();paintMeadow();c.restore();
   },...(box&&{still:!live,box})});
-  const rootShadow=this.rootWash&&!this.editing&&this.cal()?.id!=='winter'?null:globalThis.ForestRegionalArt?.bamboo?.rootShadow;
+  // Each bamboo sprite is a single cell, with its foot at the bottom centre.
+  const L=globalThis.ForestSeasonalLight,cal=this.cal?.();
+  const lighting=L?.project&&cal?this.treeLighting(s,cal):null;
+  const shadow=(o,sprite,sway)=>{
+   if(!lighting){
+    if(!this.rootWash||this.editing||cal?.id==='winter')globalThis.ForestRegionalArt?.bamboo?.rootShadow?.(c,w,h,o,view);
+    return;
+   }
+   const {light,leaves,contrast}=lighting;
+   const width=o.w*w,height=o.h*h,facing=o.f?-1:1;
+   const range=o.w/2+(Math.abs(light.cast)+Math.abs(sway))*height/w;
+   if(!overlapsView(view,o.x-range,o.y-.14*o.h,o.x+range,o.y+.55*o.h))return;
+   const foot={x:o.x*w,y:o.y*h,u:.5,v:1,spread:.134};
+   const opacity=light.sun*(.20+.29*leaves);
+   if(opacity>=.006||light.lunar)L.project(this,c,light,cal,'bamboo',foot.x,foot.y,width,height,.5,facing,s,
+    opacity,foot,{sprite,sway});
+   if(overlapsView(view,o.x-o.w/2,o.y-.14*o.h,o.x+o.w/2,o.y+.04*o.h))
+    L.treeContact(c,foot,width,height,contrast,null,facing,cal);
+  };
   if(youngArt)for(const q of C.young){
-   if(!overlapsView(view,q.x-.32,q.y-.38,q.x+.32,q.y+.05)||rootCovered?.(q))continue;
+   if(rootCovered?.(q))continue;
    const [shape,tall,spread]=shootLooks[q.form??0];
    const single=A['bambooArt_bamboo-single.webp'];
    let growingArt=youngArt;
    if(q.size>=.82&&single)growingArt=shape===1?(A['bambooArt_bamboo-arc.webp']||single):single;
    const height=tall*q.size,stem={...q,f:q.form&1,w:height*h/w*spread*growingArt.width/growingArt.height,h:height};
-   rootShadow?.(c,w,h,stem,view);
+   const sway=this.bambooSway(breeze,stem);
+   shadow(stem,growingArt,sway);
+   if(!overlapsView(view,q.x-.32,q.y-.38,q.x+.32,q.y+.05))continue;
    drawAt(q.y,()=>{
     c.globalAlpha=.86+.14*q.size;
-    this.paintBambooStem(c,w,h,stem,growingArt,this.bambooSway(breeze,stem),true);
+    this.paintBambooStem(c,w,h,stem,growingArt,sway,true);
    },[q.x-.32,q.y-.38,q.x+.32,q.y+.05]);
   }
   // 바닥에 깔리는 그림자: 공터 쉼 자리의 그늘과 쉼터 돌의 접지. 지형 위, 줄기 아래에 둔다.
@@ -7495,8 +7520,11 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const box=[o.x-o.w/2+Math.min(0,shift),o.y-o.h,o.x+o.w/2+Math.max(0,shift),o.y];
    const riders=!dry&&!rock&&stickArt&&clinging.get(o.id);
    const pad=riders ? .06 : .01;
-   if(!overlapsView(view,box[0]-pad,box[1]-pad,box[2]+pad,box[3]+pad)||!rock&&rootCovered?.(o))continue;
-   if(!rock)rootShadow?.(c,w,h,o,view);
+   if(!rock){
+    if(rootCovered?.(o))continue;
+    shadow(o,art,sway);
+   }
+   if(!overlapsView(view,box[0]-pad,box[1]-pad,box[2]+pad,box[3]+pad))continue;
    drawAt(o.y,()=>{
     const before=c.globalAlpha;
     c.globalAlpha=o.o??1;

@@ -337,7 +337,7 @@
   // Static contact marks belong to the ground. Moving fronds still use
   // their individual wind transforms, silhouettes and touch targets.
   for(const p of rows){
-   if(p.kind==='tree'||p.kind==='willow')continue;
+   if(p.kind==='tree'||p.kind==='willow'||p.kind==='bamboo'&&globalThis.ForestSeasonalLight?.project)continue;
    const x=(p.x-b.x0)*px,y=(p.y-b.y0)*py;
    const w=px*(p.kind==='bamboo'?Math.min(.29,.61*p.r):p.kind==='grass'?.85*p.r:1.32*p.r);
    if(p.mossRoot){
