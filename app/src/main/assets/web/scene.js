@@ -1182,12 +1182,12 @@ class ForestScene {
   const dx=Math.max(0,Math.min(z.x,b.x1)-Math.max(a.x,b.x0));
   const dy=Math.max(0,Math.min(z.y,b.y1)-Math.max(a.y,b.y0));
   const coverage=dx*dy/((z.x-a.x)*(z.y-a.y));
-  if(!(coverage>=(this.groveTiming?.quiet ? .20 : .40))||!Forest.World.areaOpen(this.state(),'lower')){
+  if(!(coverage>=(this.groveTiming?.cap<2 ? .20 : .40))||!Forest.World.areaOpen(this.state(),'lower')){
    this.groveTiming=null;return 2;
   }
   const q=this.groveTiming;
   if(!q){
-   this.groveTiming={n:0,late:0,severe:0,quiet:false,cap:2};
+   this.groveTiming={n:0,late:0,severe:0,cap:2};
    return 2;
   }
   if(!Number.isFinite(elapsed)||elapsed<=0||elapsed>1.5){
@@ -1197,10 +1197,9 @@ class ForestScene {
   if(elapsed>.080)q.severe++;
   if(++q.n===4){
    if(q.late>=3){
-    // First shed rays, moving silhouettes and receiver masks. Only
-    // reduce world pixels if sustained misses continue without them.
-    if(!q.quiet)q.quiet=true;
-    else if(q.cap===2)q.cap=q.severe>=3?1:1.25;
+    // Ground shadows are always simple. Keep the existing fallback
+    // for sustained misses while zoomed into overlapping artwork.
+    if(q.cap===2)q.cap=q.severe>=3?1:1.25;
     else if(q.severe>=3)q.cap=1;
    }
    q.n=q.late=q.severe=0;
@@ -3221,7 +3220,7 @@ class ForestScene {
  }
  // 1.1.6: draw fn into a buffer covering the friend (its box in the 1254 px rig frame, feet at 627,1066, tall enough for 슈퍼범), darken it by ×0.86
  // (= the old brightness(.86) filter) and put it back; the main canvas's clip and alpha still apply
- dimmed(c,fn,rim,canopy,dim=true){const T=c.getTransform(),pts=[[-450,-1000],[1700,-1000],[-450,1350],[1700,1350]].map(([u,v])=>[T.a*u+T.c*v+T.e,T.b*u+T.d*v+T.f]);
+ dimmed(c,fn,rim,dim=true){const T=c.getTransform(),pts=[[-450,-1000],[1700,-1000],[-450,1350],[1700,1350]].map(([u,v])=>[T.a*u+T.c*v+T.e,T.b*u+T.d*v+T.f]);
   const W=this.canvas.width,H=this.canvas.height;
   // Keep the rim anchored to the full pose at the edges of the viewport.
   const pad=rim?384:0;
@@ -3232,12 +3231,11 @@ class ForestScene {
   const moon=rim&&!rim.fire&&rim.night>0&&!rim.direct;
   if(moon){
    rim=globalThis.ForestSeasonalLight.moonRim(this,rim,bw,bh);
-   if(!rim&&!canopy)return fn(c);
+   if(!rim)return fn(c);
   }
   const limit=rim?.fire?(this.regionalLite?384:640):(this.regionalLite&&!moon?224:384);
   if(rim&&(bw>limit||bh>limit||bw<28||bh<28)){
-   if(!canopy)return fn(c);
-   rim=null;
+   return fn(c);
   }
   const buf=this.dimBuf??=document.createElement('canvas');if(buf.width<bw||buf.height<bh){buf.width=Math.max(buf.width,bw);buf.height=Math.max(buf.height,bh);}const o=buf.getContext('2d');o.setTransform(1,0,0,1,0,0);o.globalCompositeOperation='source-over';o.globalAlpha=1;o.clearRect(0,0,bw,bh);
   o.setTransform(T.a,T.b,T.c,T.d,T.e-bx,T.f-by);
@@ -3246,7 +3244,6 @@ class ForestScene {
   o.setTransform(1,0,0,1,0,0);
   if(rim)globalThis.ForestSeasonalLight.rim(o,bw,bh,rim,this.regionalLite);
   else if(dim){o.globalCompositeOperation='source-atop';o.globalAlpha=1;o.fillStyle='rgba(0,0,0,.14)';o.fillRect(0,0,bw,bh);o.globalCompositeOperation='source-over';}
-  if(canopy)canopy(o,bx,by);
   c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(buf,0,0,bw,bh,bx,by,bw,bh);c.restore();}
  // The selection ring shares world lighting with the friend.
  selectionRing(p,pos,phase){const c=this.ctx,s=this.state(),k=this.petSize(p)/48,x=pos.x*this.w,y=pos.y*this.h+1.5*k,rx=21*k,ry=6.6*k,light=Forest.Environment.lighting?.(s)?.brightness||1,boost=Math.min(1.6,1/Math.max(.58,light)),pulse=s.settings.reducedMotion?.5:.5+.5*Math.sin(phase*2.4),a=v=>Math.min(1,v*boost);this.ringPass={x,y,rx,ry,lw:Math.max(1,k*.8),pulse,light};
@@ -3586,8 +3583,6 @@ class ForestScene {
   const beads=!held&&!swimming&&!ride&&p.wetFilm>.05&&p.species!=='neolbi'&&globalThis.ForestFriendNature;
   const wing=this.pathWing?.flight.id===p.id&&this.pathWing.look?this.pathWing:null;
   const worldMatrix=(footfall||beads||wing)&&c.getTransform();
-  const canopy=!held&&!swimming&&!ride&&!mend&&!recipient&&!dicoYoyo&&
-   globalThis.ForestRegionalArt?.bamboo?.friendShade?.(this,c,pos,size);
   c.save();c.translate(x,y);
   const playerGreeting=glance?.kind==='player',replyNod=glance?.kind==='reply-nod';
   if(gesture?.sprayHit){
@@ -3891,8 +3886,7 @@ class ForestScene {
     this.rememberPick(c,'pet',p.id,[-600,-700,2454,2100],ctx=>ForestRig.draw(ctx,artSet,shape));
    }
    try{
-    const shadeBody=canopy&&!rigOpt.deferFront&&(!c.filter||c.filter==='none')&&canopy;
-    if(dim||rim||shadeBody)this.dimmed(c,go,rim,shadeBody,!!dim);
+    if(dim||rim)this.dimmed(c,go,rim,!!dim);
     else go(c);
    }finally{if(recipient)delete c.onLeafTear;}
    if(ride||lakeVisitor)globalThis.ForestRegionalArt?.lake?.rider(this,c,s,p,ride,lakeVisitor,direction*mirror);
@@ -6515,7 +6509,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(pose.alpha>=.8)this.observeJournal('lower-dudeogi',pose,0);
   },[pose.x-art.w*.7,pose.y-height/h*1.15,pose.x+art.w*.7,pose.y+.03],true);
  }
- // The caster and visible sprite use the same height, growth and bank.
+ // Use the live dimensions for both the sprite and its small contact shadow.
  bambooPose(stem,C){
    const B=Forest.BambooGrove;
    // Work in small stands, rather than putting each culm on the same
@@ -6570,7 +6564,6 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   else c.drawImage(image,...rect);
   if(plant&&occludes){
    if(!bent){c.save();c.translate(x,y);}
-   globalThis.ForestRegionalArt?.bamboo?.receive?.(this,c,art,o,sway,[-dw/2,-dh,dw,dh]);
    globalThis.ForestSeasonalLight?.leafLight?.(this,c,art,-dw/2,-dh,dw,dh,x,y,sway,o.f?-1:1);
    if(!bent)c.restore();
   }
@@ -6676,7 +6669,6 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     ForestSurfaces.wash(c,x+370*k+dx*.084,y+730*k+depth*.73,dw*.242,dh*.085,'65,58,44',.37*sun.direct,1.7);
    }
    c.drawImage(bed,x,y,dw,dh);
-   globalThis.ForestRegionalArt?.bamboo?.receive?.(this,c,bed,q,0,[x,y,dw,dh]);
    if(!restoring)this.rememberPick(c,'patch',q.id,[x,y,dw,dh],ctx=>ctx.drawImage(bed,x,y,dw,dh));
    const dry=1-gentle((basin?.water??0)/1.6);
    if(dry>.005){
@@ -6930,7 +6922,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const art=this.assets[site.id],left=site.x-site.width*.5,top=site.y-site.height;
    if(!art||!overlapsView(view,left,top,left+site.width,site.y))continue;
    const rect=[left*w,top*h,site.width*w,site.height*h],seats=B.benchSeats(site);
-   // The canopy wash is in the soil pass. Stamp the feet above snow too.
+   // Stamp the feet above snow too.
    const painted=this.seatFloorArt(art,site.id);
    globalThis.ForestSeasonalLight?.grounded(c,Forest.Environment.solar(s),painted,rect,site.flip,site.id);
    // The eaves and bench back are behind both seated friends in the normal world depth pass.
@@ -6939,7 +6931,6 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     if(site.flip){c.translate(2*site.x*w,0);c.scale(-1,1);}
     if(site.id===B.ROCK_BENCH)this.seatFooting(c,rect,site,false);
     c.drawImage(painted,...rect);
-    globalThis.ForestRegionalArt?.bamboo?.receive?.(this,c,painted,site,0,rect);
     this.rememberSprite(c,this.editing?'patch':'bamboo-bench',site.id,art,rect);
     c.restore();
     globalThis.ForestSeasonalLight?.porch(this,c,site.id,rect,site);
@@ -7440,9 +7431,11 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const drawAt=(at,paintMeadow,box,live,bare)=>layers.push({at,paintMeadow:bare?paintMeadow:()=>{
    c.save();paintMeadow();c.restore();
   },...(box&&{still:!live,box})});
+  const rootShadow=globalThis.ForestRegionalArt?.bamboo?.rootShadow;
   if(youngArt)for(const q of C.young){
    if(!overlapsView(view,q.x-.19,q.y-.37,q.x+.19,q.y+.05)||rootCovered?.(q))continue;
    const height=.34*q.size,stem={...q,w:height*h/w*youngArt.width/youngArt.height,h:height};
+   rootShadow?.(c,w,h,stem,view);
    drawAt(q.y,()=>{
     c.globalAlpha=.86+.14*q.size;
     this.paintBambooStem(c,w,h,stem,youngArt,this.bambooSway(breeze,stem,1.12),true);
@@ -7513,6 +7506,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const art=dry?(dryArt||A['bambooArt_'+o.a]):A['bambooArt_'+o.a];
    if(!art)continue;
 
+   if(!rock)rootShadow?.(c,w,h,o,view);
    const sway=rock?0:this.bambooSway(breeze,o,dry ? .68 : 1)+rub+lean;
    // Sway pivots about the root. A crown can lean into view even when
    // the root is outside. Its side spray has its own independent extent.
@@ -7533,7 +7527,6 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      this.clusterFrame.plant(ink,root,o.x*w,o.y*h,o.f?-1:1,sway);
      const small=this.camera.z<.46||o.w*w*this.camera.scale*this.canvas.width/this.vw<=168;
      ink.drawImage(small?distantCulm(brush):brush,-o.w*w/2,-o.h*h,o.w*w,o.h*h);
-     globalThis.ForestRegionalArt?.bamboo?.receive?.(this,ink,brush,o,sway,[-o.w*w/2,-o.h*h,o.w*w,o.h*h]);
     }else if(visibleStem)this.paintBambooStem(ink,w,h,o,art,sway,!rock);
     if(!rock&&!dry&&(root||ink!==c||!this.farFrame||this.farFrame.to!==this.farFrame.nul))
      globalThis.ForestRegionalArt?.bamboo?.sprayAtNode?.(this,ink,o,w,h,breeze,sway,basin,root);
@@ -7618,7 +7611,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
      (grove?(!this.farLive||this.farFrame||this.shopPreview||this.restorePreview||this.facilityPreview):
       !this.regionalLite&&source!==this.assets?.garden)||canvas.width*canvas.height>1500000){paint(c);return;}
   const m=c.getTransform(),{width,height}=canvas;
-  // Separate the two sides of moving canopy shadows. No world-sized
+  // Ground and root litter have independent invalidation. No world-sized
   // buffers: at most two viewports, regardless of camera scale.
   const slot=grove==='litter'?(this.groveLitter??={}):(this.soilLayer??={});
   if(slot.width!==width||slot.height!==height||
@@ -7802,7 +7795,6 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     const spring=grove.isSpring(this.restorePreview?.id)?this.restorePreview:grove.springSite(s);
     if(spring)bases.push(grove.springFootprint({...spring,...this.preview?.[spring.id]}));
     this.drawBambooUnderstory(c,w,h,s,view,groveLayers,stems,rootCovered,q=>this.groundFit(q,bases));
-    globalThis.ForestRegionalArt?.bamboo?.shafts?.(this,c,w,h,s,view,groveLayers);
     this.drawBambooGrove(c,w,h,s,view,groveLayers,stems,rootCovered);
    }
    this.drawBambooSpring(c,w,h,s,view,groveLayers);
@@ -9461,7 +9453,6 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     this.drawLookMarker(c,this.destinationMark.point,1-(this.destinationMark.until-this.phase)/3);
   }
   this.paintSporeReleases(c,s);
-  if(groveOpen)globalThis.ForestRegionalArt?.bamboo?.over(this,c,w,h,s,cal,view);
   this.drawBambooAir(c,w,h,s,view);
   this.drawSilverAir(c,w,h,s,view);
   this.classicWind(c,base,w,h,s,cal);

@@ -142,3 +142,44 @@ test('seasonal bamboo leaf strokes share one ground draw per tuft without touchi
  }
  assert.equal(JSON.stringify(s),before);
 });
+
+test('zoom crops transparent margins without cutting the moving tips or fern blades',async t=>{
+ const {s,sc,o}=await setup(t);
+ const stems=Array.from({length:12},(_,i)=>({...o,x:.42+.21*(i%4),y:-.67+.12*Math.floor(i/4),id:8+i}));
+ sc.camera.z=3;
+ const sprites=new Set();
+ function paint(trim){
+  const c=createCanvas(480,580).getContext('2d'),queue=[];
+  sc.canvas=c.canvas;sc.ctx=c;sc.groveCrop=trim?A.crop:null;
+  c.setTransform(3,0,0,3,-510,1140);
+  const start=c.getTransform(),wind=sc.bambooBreeze(s);
+  const draw=c.drawImage.bind(c);
+  c.drawImage=(im,...args)=>{
+   if(args.length===8&&(im.width===192||im.width===304))sprites.add(im);
+   draw(im,...args);
+  };
+  A.livingBank(sc,c,360,576,s,F.World.BAMBOO_BAND,queue,stems,()=>false,wind);
+  for(const row of queue)row.paintMeadow();
+  for(const stem of stems)A.sprayAtNode(sc,c,stem,360,576,wind,sc.bambooSway(wind,stem),null);
+  assert.deepEqual(c.getTransform(),start);
+  assert.equal(c.globalAlpha,1);
+  return c.getImageData(0,0,480,580).data;
+ }
+ for(const phase of [1,3.7]){
+  sc.phase=phase;
+  const full=paint(false),trim=paint(true);
+  assert.ok(full.some(Boolean));
+  let error=0;
+  for(let i=0;i<full.length;i++)error+=Math.abs(full[i]-trim[i]);
+  assert.ok(error/full.length<.02);
+ }
+ assert.ok([...sprites].some(im=>im.width===304));
+ assert.ok([...sprites].some(im=>im.width===192));
+ // Check the entire padded source rectangles as well as the visible crop.
+ for(const im of sprites){
+  const {width:w,height:h}=im;
+  const c=createCanvas(w,h).getContext('2d');
+  A.crop(c,im,0,0,w,h);
+  assert.deepEqual(c.getImageData(0,0,w,h).data,im.getContext('2d').getImageData(0,0,w,h).data);
+ }
+});
