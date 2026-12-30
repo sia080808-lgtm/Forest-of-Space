@@ -1,3 +1,9 @@
+# 1.3.278 · 2026-12-30 · Codex · shelter-zoom-fix
+
+- 사용자 요청으로 PR #525의 가을 쉼터와 대숲 재확대, 시내 길찾기 수정을 배포 준비함. 브랜치 codex/shelter-zoom-fix, 기준 main a3d371012b5e5a93801f1e73cbca89394311fb26, 기능 커밋 3f49a25bb08b3b38ac3e5a950cfb6eda0cb920e0.
+- 기능 커밋의 GitHub 검사 1,999개와 UI, CodeQL 통과. Android와 게임 버전을 1.3.278(464)로 맞춘 뒤 패키지 검사 4개와 엔진 구문 검사 통과. 저장 형식과 배포 절차 유지.
+- 최종 커밋의 검사와 병합, 서명본 게시 결과는 PR 및 main 워크플로에서 확인. Android 실기기에서 기존 저장을 유지한 업데이트와 대숲 재확대 성능은 미확인.
+
 # 2026-12-30 19시 KST · Codex · shelter-zoom-fix
 
 - 기본 쉼터 가을 지붕, 대숲 재확대 부하 조사 및 수정. sia080808-lgtm/Forest-of-Space, codex/shelter-zoom-fix. 원격 main a3d371012b5e5a93801f1e73cbca89394311fb26, 동일 트리 로컬 3862778c72894b6bddc6d46f04cd41828e17d0ce.
