@@ -1350,12 +1350,18 @@ return Object.freeze({
    if(typeof document==='undefined')return base?.(c);
    const layer=active(sc,view)?(cached??=build(sc)):null;
    const sun=Forest.Environment.solar(s),weight=strength(cal)*(sc.editing?.49:1);
+   // The floor reaches past the last canopy. Keep its night opacity
+   // identical when a close camera can no longer see a crown.
+   const soil=ctx=>{
+    if(!base)return;
+    ctx.save();ctx.globalAlpha*=1-.69*sun.night;base(ctx);ctx.restore();
+   };
    if(layer){
     const floor=sc.assets['bambooFloor_'+cal?.id]||sc.assets.bambooFloor;
     const frame=lightFrame(sc,s,cal,sun);
     frame.view=view;
     const paint=ctx=>{
-     ctx.save();ctx.globalAlpha*=1-.69*sun.night;base?.(ctx);ctx.restore();
+     soil(ctx);
      ctx.save();ctx.globalAlpha*=weight*(1-.74*sun.night);band(ctx,layer.ink,w,h,sc.farFrame?null:view);ctx.restore();
      ctx.save();ctx.globalAlpha*=.54+.46*weight;
      band(ctx,frame.paper,w,h,sc.farFrame?null:view);ctx.restore();
@@ -1367,7 +1373,7 @@ return Object.freeze({
     if(floor&&base&&sc.soilPair&&view?.y1<-.24)sc.soilPair(c,floor,weight,paint,frame.epoch,'ground');
     else paint(c);
     groundDetail(sc,c,w,h,frame,view);
-   }else base?.(c);
+   }else soil(c);
    c.save();c.globalAlpha*=weight;
    // Seats can be placed outside the grove. Cull against the projected
    // shadow itself, never against the original biome or the camera centre.
@@ -1636,16 +1642,142 @@ return Object.freeze({
     }
    }
    const sheet=sc.assets.bambooUnderstory,season=sc.cal()?.id||'summer';
-   return !sheet||!Forest.World.areaOpen(s,'lower')||!!threshold(leaves(sheet,season),season,until);
+   return !sheet||!Forest.World.areaOpen(s,'lower')||!!threshold(leaves(sheet,season),season,sc.assets,until);
   }
-  function threshold(bank,season,until){
+  function threshold(bank,season,assets,until){
    if(!bank.threshold){
-    bank.threshold=advance(bank.painting??=paintThreshold(bank,season),until);
+    bank.threshold=advance(bank.painting??=paintThreshold(bank,season,assets),until);
     if(bank.threshold)bank.painting=null;
    }
    return bank.threshold;
   }
-  function* paintThreshold(bank,season){
+  // A broken bank of moss runs down each side of the clearing. Work in
+  // the same world-space paper as the root litter, never in screen space.
+  // These are low ground marks, not collectible leaves or new hit targets.
+  function* mossMargin(g,bank,season,assets){
+   const winter=season==='winter';
+   const [earth,moss,tip,straw,leaf]=({
+    spring:['#738059','#8eaa64','#dae19b','#c3aa65','#8c7846'],
+    summer:['#586947','#7d9852','#cdd77c','#cfb270','#816136'],
+    autumn:['#85724a','#9d9d5f','#dfd58c','#edb657','#a36231'],
+    winter:['#838275','#9b9d85','#f3eed9','#cbaf7b','#917352']
+   })[season];
+   // Leave an S-shaped opening. Lower fingers of green reach past the
+   // mouth on the west, upper pockets of pale loam climb up the east.
+   const banks=[
+    [-.10,-.30,170,71,.42,.28],[.30,-.24,154,65,.36,-.41],
+    [.65,-.38,162,69,.44,.35],[.82,-.23,116,47,.48,.34],
+    [.52,-.10,156,48,.37,-.34],[.30,-.012,121,43,.23,-.31],[.73,.027,90,53,.24,.30],
+    [.90,-.09,111,52,.27,-.47],[1.07,-.18,64,29,.28,-.62],
+    [1.77,-.51,175,88,.37,-.4],[1.57,-.36,136,51,.50,-.34],
+    [1.76,-.20,156,54,.39,.27],[1.54,-.088,124,50,.40,-.53],
+    [1.33,.028,98,50,.28,-.54],[2.06,-.21,126,59,.27,.5],
+    [2.47,-.38,163,79,.33,-.31],[2.70,-.247,162,63,.40,.34],
+    [2.91,-.055,157,68,.29,-.29],[3.22,-.146,120,78,.34,.52]
+   ];
+   for(const [x,y,r,d,a,t] of banks){
+    yield;
+    const X=x*360,Y=y*576;
+    wash(g,X,Y,r*1.35,d*1.5,moss,a*.68,t);
+    wash(g,X,Y+7,r,d,earth,a*.44,t);
+    for(let i=0;i<13;i++){
+     const n=x*863+i*19,u=seed(n)+seed(n+36)-1,v=seed(n+9)-.5;
+     const px=X+u*r,py=Y+v*d*1.22+u*r*t;
+     const w=(.14+seed(n+17)*.41)*r;
+     wash(g,px,py,w,w*(.26+.31*seed(n+6)),[moss,tip,earth,straw][i%4],a*.46,t+v*.67);
+    }
+   }
+   // Loose dry brush on the clearing. Warm paper appears between the
+   // bands of pigment, even where the ambient shadow is switched off.
+   for(const [x,y,r,d,t] of [[1.11,-.56,168,94,-.41],[1.28,-.28,155,74,.31],
+     [1.15,-.036,120,49,-.52],[.25,-.41,89,28,-.49],[2.66,-.32,105,43,.31]]){
+    wash(g,x*360,y*576,r,d,winter?'#eeeade':'#ffe4ab',.27,t);
+   }
+   // Each pocket has a broad damp centre, a broken moss rim and a few
+   // windrows of leaf fragments at the downhill edge.
+   const pockets=[
+    [-.06,-.265,86,.31],[.18,-.178,63,-.30],[.37,-.33,67,-.41],
+    [.45,-.066,56,-.13],[.665,-.328,81,-.09],[.83,-.217,76,.32],
+    [.977,-.165,48,-.28],[.745,-.096,59,.13],
+    [1.495,-.404,71,.12],[1.654,-.462,86,-.44],[1.67,-.304,64,.32],
+    [1.79,-.17,67,.31],[1.555,-.091,70,-.41],[1.40,-.003,43,-.31],
+    [2.065,-.192,57,.33],[2.416,-.35,69,-.26],
+    [2.678,-.217,77,.35],[3.02,-.151,63,-.28],[3.183,-.245,85,-.49]
+   ];
+   const terrain=assets['terrain_'+season]||assets.terrain;
+   // Use the moss forest's own painted ground cover in small, overlapping
+   // fragments. Keep them much smaller than the selectable moss sites.
+   function island(index,x,y,size,angle,opacity,flip){
+    if(!terrain?.width)return;
+    g.save();g.translate(x,y);g.rotate(angle);g.scale(flip,1);
+    g.globalAlpha=opacity;
+    g.drawImage(terrain,index%3*512,Math.floor(index/3)*512,512,512,-size*.5,-size*.66,size,size);
+    g.restore();
+   }
+   for(const [x,y,r,t] of pockets){
+    yield;
+    const X=x*360,Y=y*576,key=Math.round((x+1)*1639);
+    wash(g,X,Y+4,r*1.20,r*.52,earth,.38,t);
+    for(let i=0;i<15;i++){
+     if(i===7)yield;
+     const n=key+i*73,u=seed(n)-.5,v=seed(n+3)-.5;
+     const px=X+u*r*1.73,py=Y+v*r*.92+u*r*t*1.10+Math.sin(n*.48)*r*.076;
+     const size=(.10+.30*seed(n+7))*r;
+     wash(g,px,py+2,size*1.36,size*.69,earth,.23,t);
+     wash(g,px,py-2,size*1.30,size*.61,moss,.37,t+.21);
+     wash(g,px-2,py-4,size*.95,size*.39,tip,.28,t);
+     art(g,bank.low,px,py-size*.17,size*2.1,.46,t+v*.42,i%2?1:-1,.60);
+     if(i%3===1)island(1,px,py+2,size*1.85,v*.35,.43+seed(n+11)*.32,u<0?-1:1);
+     if(i%4===1)art(g,bank.sedge,px,py-size*.2,size*1.62,.83,v*.48,u<0?-1:1,.91);
+     for(let j=0;j<4;j++){
+      const k=n+j*13,dx=(seed(k+6)-.5)*size*1.74,dy=(seed(k+8)-.5)*size*.75;
+      g.fillStyle=[earth,tip,moss][j%3];g.globalAlpha=.22+.37*seed(k+1);
+      g.beginPath();g.ellipse(px+dx,py+dy+dx*t,1+seed(k)*1.7,.55+seed(k+5),t,0,Math.PI*2);g.fill();
+     }
+     g.globalAlpha=1;
+    }
+    if(r>60)art(g,bank.fern,X-r*.12,Y-r*.15,r*1.29,winter?.28:.87,t*.34,x<1.3?-1:1,.91);
+    if(y<-.22)art(g,bank.beds[key%6],X+r*.19,Y+r*.20,r*1.92,.60,t,1,1);
+    for(let i=0;i<17;i++){
+     const n=key+i*39,dx=(seed(n+1)-.5)*r*2.22;
+     const px=X+dx,py=Y+dx*t+r*(-.26+.94*seed(n+6));
+     const len=(7+seed(n+4)*15)*(x>1.4?.91:1);
+     const a=t+(seed(n+5)-.5)*1.64;
+     g.save();g.translate(px,py);g.rotate(a);g.scale(len,len);
+     g.globalAlpha=.38+.40*seed(n+7);g.fillStyle=[leaf,straw,tip,moss][i%4];
+     g.beginPath();g.moveTo(-.55,.07);g.quadraticCurveTo(-.12,-.25,.55,-.07);
+     g.quadraticCurveTo(.10,.045,-.55,.07);g.fill();g.restore();
+    }
+   }
+
+   // A few leaves escape into the gap between banks. Keep their curved
+   // drift distinct from the playable trail, which can be edited freely.
+   for(const [x,y,r,tilt] of [[.98,-.57,62,.31],[1.13,-.49,36,.42],[1.36,-.37,39,-.54],
+    [1.14,-.245,58,-.48],[1.25,-.099,43,.18],[.76,.021,40,-.33],[2.89,-.104,50,.13]]){
+    yield;
+    const X=x*360,Y=y*576;
+    for(let i=0;i<9;i++){
+     const n=i*73+X,u=seed(n)-.5;
+     const px=X+u*r*1.6,py=Y+u*r*tilt+(seed(n+7)-.5)*r*.75;
+     const size=4+seed(n+19)*10;
+     wash(g,px,py+1,size*.87,size*.25,earth,.19,tilt);
+     island(4,px,py,size*1.48,seed(n+1)*2.2,.57,i%2?1:-1);
+    }
+   }
+   // Scattered half-buried stones break the silhouette where the banks
+   // turn. Preserve the open centre, the pool and the shelter approach.
+   for(const [x,y,r,dir] of [[.15,-.225,39,1],[.86,-.212,53,-1],
+     [1.525,-.373,47,1],[1.64,-.109,36,-1],[2.65,-.24,41,1]]){
+    yield;
+    const X=x*360,Y=y*576;
+    wash(g,X,Y,r*.77,r*.20,earth,.43,-.18);
+    island(0,X,Y,r,-.06,.89,dir);
+    island(0,X-dir*r*.39,Y+r*.08,r*.51,.19,.83,-dir);
+    island(1,X+dir*r*.21,Y+r*.12,r*.72,.23*dir,.80,dir);
+    art(g,bank.sedge,X-r*.42*dir,Y-r*.12,r*1.14,.88,.23,dir,.94);
+   }
+  }
+  function* paintThreshold(bank,season,assets){
    const tile=cn(1278,878),g=tile.getContext('2d');
    g.translate(90,805);
    const winter=season==='winter',autumn=season==='autumn';
@@ -1666,7 +1798,9 @@ return Object.freeze({
     // Broken washes, smaller towards the moss side. The open centre
     // keeps the underlying seasonal paper, with no path decal.
     wash(g,px,py,rx*1.78,ry*1.94,base,power*.74,t);
-    for(let j=0;j<32;j++){
+    // Thin the old undergrowth only where the two seasonal washes overlap.
+    const tufts=tail>.35?12:32;
+    for(let j=0;j<tufts;j++){
      if(j%8===0)yield;
      const n=x*208+j*93,u=seed(n)-.5,v=seed(n+7)-.5;
      const tx=px+u*rx*1.78,ty=py+v*ry*1.56+u*rx*t;
@@ -1676,7 +1810,7 @@ return Object.freeze({
      art(g,j%4===2?bank.fern:bank.low,tx,ty-7,size*1.95,k*(winter?.29:.79),t+v*.55,u<0?1:-1,.70);
      if(!winter&&j%5===1)art(g,bank.sasa,tx,ty-6,size*1.84,k*.78,t*.65,v<0?1:-1,.73);
      // Small flecks of pigment and split leaf tips catch the light.
-     for(let z=0;z<5;z++){
+     for(let z=0;z<(tail>.35?2:5);z++){
       const sx=tx+39*(seed(n+z)-.5),sy=ty+19*(seed(n+z+4)-.5);
       const dx=(seed(n+z+3)-.5)*25,dy=(seed(n+9+z)-.5)*9;
       g.globalAlpha=.82*k;g.fillStyle=z===1?light:z<3?'#917548':base;
@@ -1685,9 +1819,10 @@ return Object.freeze({
      }
     }
    }
+   yield* mossMargin(g,bank,season,assets);
    g.resetTransform();g.globalCompositeOperation='destination-in';
    const fade=g.createLinearGradient(0,0,0,tile.height);
-   fade.addColorStop(0,'#fff0');fade.addColorStop(.22,'#fff');fade.addColorStop(.65,'#fff');fade.addColorStop(1,'#fff0');
+   fade.addColorStop(0,'#fff0');fade.addColorStop(.22,'#fff');fade.addColorStop(.82,'#fff');fade.addColorStop(.91,'#fffa');fade.addColorStop(1,'#fff0');
    g.fillStyle=fade;g.fillRect(0,0,tile.width,tile.height);
    return tile;
   }
@@ -1828,7 +1963,7 @@ return Object.freeze({
    const paint=ctx=>{
     if(apron){
      ctx.save();ctx.globalAlpha*=winter?.50:1;
-     washInView(ctx,threshold(material,season),w,h,sc.farFrame?null:view,-.25,-805/576,3.55,878/576);
+     washInView(ctx,threshold(material,season,sc.assets),w,h,sc.farFrame?null:view,-.25,-805/576,3.55,878/576);
      ctx.restore();
     }
     const alpha=ctx.globalAlpha;
