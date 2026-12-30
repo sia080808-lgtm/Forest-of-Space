@@ -1982,7 +1982,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-patch="cherry-1"]');
  click('[data-action="store-object"][data-id="cherry-1"]');
  click('[data-action="editor-mode"][data-id="shop"]');
- assert.equal(win.document.querySelector(addCherry),null);
+ assert.equal(win.document.querySelector(addCherry+' .ed-count')?.textContent,'1/20','stored cherry still counts toward the shop limit');
  click('[data-action="editor-mode"][data-id="storage"]');
  click('[data-action="unstore-object"][data-id="cherry-1"]');
  assert.equal(F.Trees.stored(saved).length,1);
