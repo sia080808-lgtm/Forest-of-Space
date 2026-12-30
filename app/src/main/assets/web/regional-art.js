@@ -887,7 +887,9 @@ return Object.freeze({
     return im;
    });
   }
-  const handBanks=new WeakMap();
+  // These 192px atlas cells and 304px sprays have broad clear gutters.
+  // Keep padded texel bounds so zooming never shades the empty area.
+  const handBanks=new WeakMap(),leafBounds=new WeakMap();
   function leaves(sheet,season){
    let cache=handBanks.get(sheet);
    if(!cache)handBanks.set(sheet,cache={});
@@ -904,13 +906,18 @@ return Object.freeze({
     g.globalCompositeOperation='source-atop';
     const tint=g.createLinearGradient(0,12,0,167);
     tint.addColorStop(0,colour+'6a');tint.addColorStop(.58,green+'58');tint.addColorStop(1,dark+'ab');
-    g.fillStyle=tint;g.fillRect(0,0,192,192);return im;
+    g.fillStyle=tint;g.fillRect(0,0,192,192);
+    // Source cells 1–4 are sedge, low leaves, sasa and fern respectively.
+    const top=[0,8,64,20,38][i];
+    if(top)leafBounds.set(im,[6,top,186,176]);
+    return im;
    }
    function spray(i,colour){
     const img=cn(304,252),g=img.getContext('2d');
     frond(g,21,102,176,-.13,dark,.44,i);
     frond(g,20,99,174,-.14,colour,.89,i);
     frond(g,60,82,113,-.27,colour,.61,i+13);
+    leafBounds.set(img,[12,32,262,178]);
     return img;
    }
    const bed=cn(384,176),g=bed.getContext('2d');
@@ -1127,8 +1134,9 @@ return Object.freeze({
    const rx=(X*Math.abs(d)+Y*Math.abs(k))/Math.abs(det);
    const ry=(Y*Math.abs(a)+X*Math.abs(b))/Math.abs(det);
    const dx=w/sw,dy=h/sh;
-   const l=Math.max(0,Math.floor((u-rx-x)/dx)-2),r=Math.min(sw,Math.ceil((u+rx-x)/dx)+2);
-   const t=Math.max(0,Math.floor((v-ry-y)/dy)-2),z=Math.min(sh,Math.ceil((v+ry-y)/dy)+2);
+   const bounds=leafBounds.get(im);
+   const l=Math.max(bounds?bounds[0]:0,Math.floor((u-rx-x)/dx)-2),r=Math.min(bounds?bounds[2]:sw,Math.ceil((u+rx-x)/dx)+2);
+   const t=Math.max(bounds?bounds[1]:0,Math.floor((v-ry-y)/dy)-2),z=Math.min(bounds?bounds[3]:sh,Math.ceil((v+ry-y)/dy)+2);
    if(r<=l||z<=t)return;
    if(!l&&!t&&r===im.width&&z===im.height)c.drawImage(im,x,y,w,h);
    else c.drawImage(im,l,t,r-l,z-t,x+l*dx,y+t*dy,(r-l)*dx,(z-t)*dy);
@@ -1207,7 +1215,8 @@ return Object.freeze({
        const q=compose(m,co,si,-si,co,.12*width,-.12*width*high);
        if(root||!outside(sc,c,q,-a*.066,-a*.326,a,a*.829)){
        c.globalAlpha=a0*.82;c.setTransform(q[0],q[1],q[2],q[3],q[4],q[5]);
-       c.drawImage(tips,-a*.066,-a*.326,a,a*.829);
+       if(sc.groveCrop&&!root)crop(c,tips,-a*.066,-a*.326,a,a*.829,tips.width,tips.height,q);
+       else c.drawImage(tips,-a*.066,-a*.326,a,a*.829);
        }
       }
       if(edge){
@@ -1282,10 +1291,17 @@ return Object.freeze({
    if(T){
     // 1.3.227: 옮기기·뒤집기·돌리기를 변환 한 번으로 (위 compose)
     const before=c.globalAlpha,base=[T.a,T.b,T.c,T.d,T.e,T.f];
-    const put=angle=>{const co=Math.cos(angle),si=Math.sin(angle),q=compose(base,facing*co,si,-facing*si,co,x+level*sway,y-level);c.setTransform(q[0],q[1],q[2],q[3],q[4],q[5]);};
+    const put=(angle,im,x0,y0,w0,h0)=>{
+     const co=Math.cos(angle),si=Math.sin(angle);
+     const q=compose(base,facing*co,si,-facing*si,co,x+level*sway,y-level);
+     if(!root&&outside(sc,c,q,x0,y0,w0,h0))return;
+     c.setTransform(q[0],q[1],q[2],q[3],q[4],q[5]);
+     if(sc.groveCrop&&!root)crop(c,im,x0,y0,w0,h0,im.width,im.height,q);
+     else c.drawImage(im,x0,y0,w0,h0);
+    };
     c.globalAlpha=before*(season==='winter'?.38:.89)*(edge?.97:.84);
-    put(turn);c.drawImage(bank.tips[light>.80?2:light>.38?1:0],-.066*length,-.326*length,length,.829*length);
-    if(verge&&v>.42){put(turn-.42-lag*.7);c.drawImage(bank.tips[light>.48?1:0],-.046*length,-.228*length,.7*length,.58*length);}
+    put(turn,bank.tips[light>.80?2:light>.38?1:0],-.066*length,-.326*length,length,.829*length);
+    if(verge&&v>.42)put(turn-.42-lag*.7,bank.tips[light>.48?1:0],-.046*length,-.228*length,.7*length,.58*length);
     if(!root)c.setTransform(T);
     c.globalAlpha=before;
     return;
