@@ -103,7 +103,7 @@
   const key=kind+index;
   if(sheet.has(key))return sheet.get(key);
   const tile=ForestEffects.canvas(192,102),g=tile.getContext('2d');
-  const grass=kind==='grass',bamboo=kind==='bamboo';
+  const grass=kind==='grass';
   g.globalAlpha=.64;g.drawImage(litter(kind,index),2,29,188,72);
   if(grass){
    // The sheltered shoots between mature clumps have short green blades.
@@ -119,7 +119,7 @@
   }else{
    for(let i=0;i<4;i++){
     const n=index*61+i*17;
-    const cell=bamboo?[1,2,3,5][(i+index)%4]:[2,4,2,1][(i+index)%4];
+    const cell=[2,4,2,1][(i+index)%4];
     const k=(i===1?83:38+unit(n+9)*33);
     const x=34+i*37+unit(n+3)*11,y=63+unit(n+5)*23;
     g.save();g.globalAlpha=.64+unit(n+4)*.36;
@@ -134,6 +134,7 @@
   const chosen=new Map();
   if(cal.id==='winter')return [];
   for(const p of rows){
+   if(p.kind==='bamboo')continue;
    const seed=Math.round(313*p.x+p.y*641),grass=p.kind==='grass';
    const art=grass?assets.windMeadowGrassLow:assets.bambooUnderstory;
    const rich=p.density*p.mass;
@@ -336,7 +337,7 @@
   // Static contact marks belong to the ground. Moving fronds still use
   // their individual wind transforms, silhouettes and touch targets.
   for(const p of rows){
-   if(p.kind==='tree'||p.kind==='willow')continue;
+   if(p.kind==='tree'||p.kind==='willow'||p.kind==='bamboo'&&globalThis.ForestSeasonalLight?.project)continue;
    const x=(p.x-b.x0)*px,y=(p.y-b.y0)*py;
    const w=px*(p.kind==='bamboo'?Math.min(.29,.61*p.r):p.kind==='grass'?.85*p.r:1.32*p.r);
    if(p.mossRoot){
@@ -359,7 +360,7 @@
   // Share the existing screen cache. Live fronds are drawn afterwards.
   const draw=(ink,px,py)=>paintGround(ink,w,h,!px?view:{
    x0:view.x0-px/w,y0:view.y0-py/h,x1:view.x1+px/w,y1:view.y1+py/h
-  },base,layer,fade,cal,sc.groveCrop);
+  },base,layer,fade,cal,sc.visibleCrop);
   if(sc.soilPair&&c.globalAlpha===1&&c.globalCompositeOperation==='source-over')
    sc.soilPair(c,layer,fade,draw,base,'roots');
   else draw(c);

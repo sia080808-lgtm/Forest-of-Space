@@ -7,25 +7,21 @@ const web=__dirname+'/../../app/src/main/assets/web/';
 const F=globalThis.Forest=require(web+'engine');
 const art=require(web+'regional-art').bamboo;
 const Scene=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',
- {Forest:F,ForestEffects:{canvas:createCanvas},devicePixelRatio:2});
+ {Forest:F,ForestEffects:{canvas:createCanvas},devicePixelRatio:2,requestAnimationFrame(){}});
 
-test('two static grove passes settle independently, refresh with light, layout and camera, bypass previews',()=>{
+test('shared ground refreshes with lighting and camera changes and bypasses previews',()=>{
  const canvas=createCanvas(150,100),c=canvas.getContext('2d');
- const sc=Object.assign(Object.create(Scene.prototype),{canvas,ctx:c,farLive:true,regionalLite:false});
- const floor={},leaves={},ticks=[0,0];
- let epoch={},foot='1,42,100';
- function paint(){
-  sc.soilPair(c,floor,.7,()=>ticks[0]++,epoch,'ground');
-  sc.soilPair(c,leaves,true,()=>ticks[1]++,foot,'litter');
- }
+ const sc=Object.assign(Object.create(Scene.prototype),{canvas,ctx:c,farLive:true});
+ const floor={};
+ let ticks=0,epoch={};
+ const paint=()=>sc.soilPair(c,floor,.7,()=>ticks++,epoch,'ground');
  for(let i=0;i<6;i++)paint();
- assert.deepEqual(ticks,[3,3]);
- epoch={};paint();paint();assert.deepEqual(ticks,[4,3]);
- foot='1,45,101';paint();paint();assert.deepEqual(ticks,[4,4]);
- c.translate(1,0);paint();paint();paint();paint();assert.deepEqual(ticks,[7,7]);
+ assert.equal(ticks,3);
+ epoch={};paint();paint();assert.equal(ticks,4);
+ c.translate(1,0);paint();paint();paint();paint();assert.equal(ticks,7);
  sc.editing=true;paint();sc.editing=false;
  sc.facilityPreview={};paint();sc.facilityPreview=null;
- sc.farLive=false;paint();assert.deepEqual(ticks,[10,10]);
+ sc.farLive=false;paint();assert.equal(ticks,10);
 });
 
 test('visible source crop preserves reflected and sheared artwork, omits offscreen blits',()=>{
@@ -109,131 +105,59 @@ test('the ground never projects crowns or allocates light buffers, including pho
  assert.equal(JSON.stringify(s),saved);
 });
 
-test('only repeated misses inside the grove lower pixel cost, without changing camera or photo scale',()=>{
- const s=F.create(77,11);s.world.lowerScrollPreview=true;
- const canvas=createCanvas(720,1096);
- let top=-1.48;
- const camera={z:1,world:(x,y)=>({x:x/360,y:top+y/548})};
- const sc=Object.assign(Object.create(Scene.prototype),{state:()=>s,canvas,vw:360,vh:548,camera});
- const sample=(dt,n=1)=>{for(let i=0;i<n;i++)sc.resizeBacking(sc.grovePixelCap(dt));};
- sample(.033);sample(.120);sample(.033,3);sample(.040,8);
- assert.equal(sc.groveTiming.cap,2);
- sample(2);sample(.3,2);sample(.033,2);
- assert.equal(canvas.width,720);
- sample(.033,8);assert.equal(canvas.width,720);
- sample(.055,4);assert.equal(canvas.width,450);
- sample(.1,4);assert.equal(canvas.width,360);
- sample(.033,12);assert.equal(canvas.width,360);
- assert.equal(camera.z,1);
- sc.resizeBacking();assert.equal(canvas.width,720);
- sample(.033);assert.equal(canvas.width,360);
- top=-.70;sample(.040);assert.equal(canvas.width,360);
- top=.10;sample(.090,12);assert.equal(canvas.width,720);
- assert.equal(sc.groveTiming,null);
- top=-1.48;
- for(const key of ['editing','recording','paused','inspector','liveWallpaper','firstMorning']){
-  sc[key]=true;sample(.120,12);assert.equal(sc.groveTiming,null);sc[key]=false;
- }
- camera.overview=true;sample(.1,12);assert.equal(sc.groveTiming,null);
- camera.overview=false;s.world.lowerScrollPreview=false;sample(.1,12);
- assert.equal(sc.groveTiming,null);assert.equal(canvas.width,720);
-});
-
-test('a second close-up remembers sustained slow grove frames across a short launcher visit',()=>{
- const s=F.create(0,27);s.world.lowerScrollPreview=true;
- const canvas=createCanvas(720,1096);
- let top=-1.34;
- const camera={z:2.1,world:(x,y)=>({x:x/(360*camera.z),y:top+y/(548*camera.z)})};
- const sc=Object.assign(Object.create(Scene.prototype),{state:()=>s,canvas,vw:360,vh:548,camera,last:0});
- const frame=ms=>{sc.last+=ms;sc.resizeBacking(sc.grovePixelCap(ms/1000));return canvas.width;};
- assert.equal(frame(34),720);
- assert.equal(frame(105),720);
- assert.equal(frame(34),720);
- assert.equal(frame(34),720);
- assert.equal(frame(34),720);
- assert.equal(frame(94),720);
- assert.equal(frame(91),360);
- camera.z=.51;assert.equal(frame(34),720);
- camera.z=1;assert.equal(frame(3200),720);
- camera.z=2.1;assert.equal(frame(34),360);
- for(const key of ['recording','editing','inspector','liveWallpaper']){
-  sc[key]=true;assert.equal(frame(34),720);sc[key]=false;
-  assert.equal(frame(34),360);
- }
- top=.2;assert.equal(frame(34),720);
- top=-1.34;assert.equal(frame(46000),720);
- assert.equal(frame(34),720);
- assert.equal(camera.z,2.1);
-});
-
-test('ordinary play backs off after persistent stalls only, then recovers without a relaunch',()=>{
- const s=F.create(0,42),canvas=createCanvas(720,1096);
- const camera={z:1,world:(x,y)=>({x:x/360,y:y/548})};
- const sc=Object.assign(Object.create(Scene.prototype),{state:()=>s,canvas,vw:360,vh:548,camera,last:0});
- const sample=(dt,n=1)=>{for(let i=0;i<n;i++)sc.resizeBacking(sc.worldPixelCap(dt));return canvas.width;};
- assert.equal(sample(.09,6),720);
- assert.equal(sample(2),720,'resume clears the earlier window');
- assert.equal(sample(.033,9),720);
- assert.equal(sample(.15),720);
- assert.equal(sample(.09,10),540);
- assert.equal(sample(.034,170),540);
- assert.equal(sample(.034,10),720);
- for(const key of ['editing','paused','recording','inspector','liveWallpaper','firstMorning']){
-  sc[key]=true;assert.equal(sample(.12,12),720);sc[key]=false;
- }
- camera.overview=true;assert.equal(sample(.12,12),720);
-});
-
-test('slow close-up → pinch to minimum zoom → another region keeps the pixel cap until stable',()=>{
+function liveScene(){
  const s=F.create(0,52);s.world.lowerScrollPreview=true;
  const Camera=require(web+'camera'),camera=new Camera(),canvas=createCanvas(720,1096);
  camera.resize(360,548);camera.setWorld({x0:-.25,x1:3.3,y0:-1.71,y1:4.3},true,2);
- const sc=Object.assign(Object.create(Scene.prototype),{state:()=>s,camera,canvas,vw:360,vh:548,last:0});
- const frame=(ms,n=1)=>{
-  for(let i=0;i<n;i++){sc.last+=ms;sc.resizeBacking(sc.worldPixelCap(ms/1000));}
-  return canvas.width;
- };
- camera.zoom(3);camera.follow({x:.2,y:-1});
- assert.equal(frame(34),720);
- assert.equal(frame(95,2),360);
- camera.zoom(camera.zMin);
- assert.equal(camera.z,.5);
- assert.equal(frame(34),360);
- camera.zoom(.56);assert.equal(frame(34),360);
- camera.zoom(.5);camera.follow({x:.7,y:2.1});
- const saved=camera.snapshot();
- assert.equal(frame(95,20),360);
- assert.equal(sc.groveTiming,null);
- assert.equal(frame(34,59),360);
- assert.equal(frame(34),540);
- assert.equal(frame(34,180),720);
- assert.deepEqual(camera.snapshot(),saved);
- assert.equal(frame(93,20),360,'ordinary wide play can also respond to sustained stalls');
- camera.setOverview(true);assert.equal(frame(93,20),720);
- camera.setOverview(false);assert.equal(frame(34),720);
+ const sc=Object.assign(Object.create(Scene.prototype),{state:()=>s,camera,canvas,w:360,h:576,
+  vw:360,vh:548,last:0,ready:true,draw(){}});
+ sc.resizeBacking();
+ return sc;
+}
+
+test('slow close-up, minimum zoom, garden, south and re-entry all keep the original resolution',()=>{
+ const sc=liveScene(),{camera,canvas}=sc;
+ let draws=0;
+ sc.draw=()=>{draws++;assert.equal(canvas.width,720);assert.equal(canvas.height,1096);};
+ for(const [x,y,z] of [[.2,-1,3],[.2,-1,camera.zMin],[.5,.6,1],[.7,2.1,.5],[.2,-1,3]]){
+  camera.zoom(z);camera.follow({x,y});
+  const saved=camera.snapshot();
+  for(const ms of [34,95,95,95,95,95,95,3200,34])sc.frame(sc.last+ms);
+  assert.deepEqual(camera.snapshot(),saved);
+ }
+ assert.equal(draws,45);
 });
 
-test('leaving the grove releases only idle grove canvases and rebuilds identical crowns on return',()=>{
- const env={Forest:F,ForestEffects:{canvas:createCanvas},devicePixelRatio:2,
-  document:{createElement:()=>createCanvas(1,1)},requestAnimationFrame(){}};
- const Live=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',env);
- const canvas=createCanvas(120,160),c=canvas.getContext('2d'),art=createCanvas(48,64);
- art.getContext('2d').fillRect(5,7,30,55);
- const sc=Object.assign(Object.create(Live.prototype),{canvas,ctx:c,w:360,vw:60,vh:80,ready:true,last:0,
-  cal:()=>({id:'autumn'}),camera:{scale:1,z:2},soilLayer:{},groveTufts:{},groveLitter:{}});
- const soil=sc.soilLayer,stem={a:'bamboo-single.webp',id:21,x:.16,y:.25,w:.25,h:.22};
+test('persistent stalls in ordinary play never shrink the drawing surface or reset the canvas',()=>{
+ const sc=liveScene(),c=sc.canvas.getContext('2d');
+ c.fillRect(0,0,1,1);
+ for(let n=0;n<100;n++)sc.frame(sc.last+100);
+ assert.equal(sc.canvas.width,720);assert.equal(sc.canvas.height,1096);
+ assert.equal(c.getImageData(0,0,1,1).data[3],255);
+});
+
+test('actual viewport changes and explicit wallpaper size still resize the canvas',()=>{
+ const sc=liveScene(),{canvas}=sc;
+ canvas.getBoundingClientRect=()=>({width:412,height:780});
+ sc.measure();
+ assert.equal(canvas.width,824);assert.equal(canvas.height,1560);
+ sc.liveWallpaper=true;sc.pixelCap=1.25;sc.resizeBacking();
+ sc.frame(95);assert.equal(canvas.width,515);assert.equal(canvas.height,975);
+});
+
+test('leaving the grove and returning uses the same source without allocating stem buffers',()=>{
+ const sc=liveScene(),canvas=sc.canvas,c=canvas.getContext('2d'),sprite=createCanvas(48,64);
+ sprite.getContext('2d').fillRect(5,7,30,55);
+ const stem={a:'bamboo-single.webp',id:21,x:.16,y:.25,w:.25,h:.22};
+ const originalDraw=c.drawImage.bind(c);
+ let count=0;
+ c.drawImage=(source,...args)=>{assert.equal(source,sprite);count++;originalDraw(source,...args);};
  let visible=true;
- sc.draw=()=>{c.clearRect(0,0,120,160);if(visible)sc.paintBambooStem(c,360,576,stem,art);};
+ sc.draw=()=>{c.clearRect(0,0,720,1096);if(visible)sc.paintBambooStem(c,360,576,stem,sprite);};
  sc.frame(100);
- const original=canvas.toBuffer('image/png'),bank=sc.groveStems;
- assert.ok(bank.has(art));
- visible=false;sc.frame(1700);assert.equal(sc.groveStems,bank);
- visible=true;sc.frame(1800);assert.equal(sc.groveStems,bank);
- visible=false;sc.frame(3700);assert.equal(sc.groveStems,bank);
- sc.frame(3850);
- for(const key of ['groveStems','groveTufts','groveLitter'])assert.equal(sc[key],null);
- assert.equal(sc.soilLayer,soil);
+ const original=canvas.toBuffer('image/png');
+ visible=false;sc.frame(1700);sc.frame(3850);
+ assert.notDeepEqual(canvas.toBuffer('image/png'),original);
  visible=true;sc.frame(3900);
- assert.notEqual(sc.groveStems,bank);
- assert.deepEqual(canvas.toBuffer('image/png'),original);
+ assert.equal(count,2);assert.deepEqual(canvas.toBuffer('image/png'),original);
 });

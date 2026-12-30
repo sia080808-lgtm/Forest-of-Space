@@ -181,17 +181,17 @@ function drawShade(c,tile,x,y,w,h,camera,pose,seed){
 // Growth art is a 6x6 sheet. Use its actual planted silhouette, keyed by
 // row and season only. No per-tree copies or animation-time cache keys.
 function shadow(atlas,cell,rootContact,type,crownSeed,row,lunar=false){
- const growing=row!=null;
+ const growing=row!=null,single=type==='bamboo';
  let slots=crowns.get(atlas);
  if(!slots){slots=[];crowns.set(atlas,slots);}
  // Six rows of four seasons per palette, independent of moon phase.
  const key=(lunar?24:0)+(growing?row*4+cell:cell+(rootContact?4:0));
  if(slots[key])return slots[key];
  const tile=ForestEffects.canvas(120,88),g=tile.getContext('2d');
- const grid=growing?6:2,w=atlas.width/grid,h=atlas.height/grid;
+ const grid=single?1:growing?6:2,w=atlas.width/grid,h=atlas.height/grid;
  // Reuse a soft bleed under the actual twigs. The fading tip is away
  // from the root. Cutting the lower quarter would detach the shadow.
- const x=(growing?cell:cell%2)*w,y=(row??Math.floor(cell/2))*h;
+ const x=single?0:(growing?cell:cell%2)*w,y=single?0:(row??Math.floor(cell/2))*h;
  // Keep the fine root contact separate from the soft penumbra of high branches.
  const high=rootContact&&cell!==3,wide=type==='cherry'&&!!crownSeed;
  const blur=lunar?(high?2.35:wide?1.85:1.45):(high?3.6:wide?2.6:1.7);
@@ -208,7 +208,7 @@ function shadow(atlas,cell,rootContact,type,crownSeed,row,lunar=false){
  fade.addColorStop(rootContact?.91:.98,'#fff');
  fade.addColorStop(rootContact?.974:1,'#fff0');
  g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,120,88);
- if(cell!==3)canopyLight(g,type,crownSeed,(growing?.58:1)*(cell===2?.62:cell===0?.86:1),growing,true,lunar);
+ if(!single&&cell!==3)canopyLight(g,type,crownSeed,(growing?.58:1)*(cell===2?.62:cell===0?.86:1),growing,true,lunar);
  slots[key]=tile;return tile;
 }
 // The mature atlases share a registered root across their seasonal cells.
@@ -331,21 +331,21 @@ function trunkShade(c,root,type,breadth,height,shape,facing,slant,depth,opacity)
  c.drawImage(trunkPenumbra(),-.14,-1,2.08,2);c.restore();
 }
 function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,shape,crown,seed=0){
- const growing=foot?.row!=null;
+ const growing=foot?.row!=null,single=type==='bamboo';
  // The moon mask is solid ink with transparent holes, without the half-
  // strength underpainting used for sunlight. Compensate for the night wash.
- if(m.lunar)opacity*=growing?3.2:moonDensity[type];
- const atlas=growing?sc.assets.treeGrowth:sc.assets[type+'Seasons'];
+ if(m.lunar)opacity*=growing?3.2:(moonDensity[type]??moonDensity.cherry);
+ const atlas=single?shape.sprite:growing?sc.assets.treeGrowth:sc.assets[type+'Seasons'];
  if(!atlas||opacity<.006)return;
  const wind=globalThis.ForestTreeWind;
- const moving=growing?m.wind>5&&wind&&!sc.editing&&!sc.preview?.[type+'-'+seed]:wind?.band(m.wind);
+ const moving=growing?m.wind>5&&wind&&!sc.editing&&!sc.preview?.[type+'-'+seed]:!single&&wind?.band(m.wind);
  const pose=moving?{x,y,wind:m.wind,bearing:s.weather.wind_dir||0,
   phase:m.time,facing,type,width,height,stage:growing?foot.row%2:2,seed}:null;
  const willow=type==='willow',reach=willow?.57:.74;
  // Rebase the projection onto the painted roots rather than the sprite box.
  const root=foot??treeFoot(type,x,y,width,height,anchor,facing);
  const breadth=willow&&!growing?width*.83:width;
- const rootContact=!growing&&type==='zelkova'&&!!foot,depth=m.length*(m.lunar&&!growing?moonDepth[type]:1.18);
+ const rootContact=!growing&&type==='zelkova'&&!!foot,depth=m.length*(m.lunar&&!growing?(moonDepth[type]??1.18):1.18);
  const detail=foot&&!sc.camera?.overview?clamp(((sc.camera?.z??1)-.55)/.28):0;
  const draw=(season,weight)=>{
   if(weight*opacity<.005)return;
@@ -353,10 +353,10 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,s
   if(cell<0)return;
   // Mirror the growing tip bend around the fixed root, including the
   // opposite sign because source y is negative above the ground.
-  const lean=!pose?0:growing?-wind.growingTip(pose)/height:wind.breezeShear(pose)+wind.distantShear({...pose,cell});
+  const lean=single?-facing*shape.sway:!pose?0:growing?-wind.growingTip(pose)/height:wind.breezeShear(pose)+wind.distantShear({...pose,cell});
   // The long thin stem of a broad cherry otherwise reads as a hard
   // double line across the sunlit clearing at a shallow solar angle.
-  const density=m.lunar?(shape?.sweep?.90:1):(shape?.sweep?.64:1)/(cell===3?1:shadeInk);
+  const density=m.lunar?(shape?.sweep?.90:1):(shape?.sweep?.64:1)/(single||cell===3?1:shadeInk);
   c.save();c.globalAlpha*=clamp(opacity*weight*density);
   // Project the moving tip, keeping the base fixed at its trunk.
   const slant=facing*lean-m.cast*reach;
@@ -365,7 +365,7 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,s
   const tile=shadow(crown?.(cell)??atlas,cell,rootContact,type,shape?.sweep?seed:0,root.row,m.lunar);
   drawShade(c,tile,-root.u*breadth,-root.v*height,breadth,height,sc.camera,pose,seed);
   c.restore();
-  if(detail)
+  if(detail&&!single)
    trunkShade(c,root,type,breadth,height,shape,facing,slant,depth,opacity*weight*detail);
  };
  draw(cal.id,cal.blend??1);
