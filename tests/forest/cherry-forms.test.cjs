@@ -22,7 +22,12 @@ test('five old cherries keep their crown after moving and loading without changi
  assert.deepEqual(trees.map(T.direction),[1,-1,1,1,-1]);
  for(const t of trees){
   const planted={...t,growthAge:T.MATURE_AGE};
-  assert.equal(T.visual(planted),T.TYPES.cherry);
+  const shape=T.visual(planted),base=T.TYPES.cherry;
+  assert.equal(shape.planted,true);
+  assert.equal(shape.anchor,base.anchor);
+  assert.ok(Math.abs(shape.width/base.width-1)<=.041);
+  assert.ok(Math.abs(shape.height/base.height-shape.width/base.width)<1e-10);
+  assert.equal(T.visual({...planted,x:t.x+.05,y:t.y-.02}),shape);
   assert.equal(T.direction(planted),1);
   assert.deepEqual(T.trunk(t),T.trunk(planted));
   assert.deepEqual(T.canopy(t),T.canopy(planted));
@@ -45,7 +50,10 @@ test('each season draws cherry roots and branch seats at the same points used by
   rememberSprite(ctx,kind,id,image,box){mask={id,matrix:ctx.getTransform(),image,box};}
  });
  const close=(a,b)=>assert.ok(Math.abs(a-b)<.002,a+' vs '+b);
- for(const t of cherries(s))for(const flip of [true,false])for(const id of F.Environment.SEASONS){
+ const originalTrees=cherries(s);
+ const planted=originalTrees.map(t=>({...t,growthAge:T.MATURE_AGE}));
+ assert.equal(new Set(planted.map(t=>T.visual(t).width)).size,3);
+ for(const t of [...originalTrees,...planted])for(const flip of [true,false])for(const id of F.Environment.SEASONS){
   const tree={...t,flip},d=T.visual(tree);
   assert.equal(T.direction(tree),flip?-1:1);
   c.resetTransform();c.clearRect(0,0,400,240);
@@ -53,14 +61,15 @@ test('each season draws cherry roots and branch seats at the same points used by
   mask=null;
   sc.paintTreeArt(c,tree,360,576,{id,blend:1},false);
   assert.equal(mask.id,t.id);
-  assert.equal(mask.image===atlas,id==='winter'&&t.id!=='cherry-2');
+  assert.equal(mask.image===atlas,!!d.planted||id==='winter'&&t.id!=='cherry-2');
   const [,,width,height]=mask.box;
   const root=mask.matrix.transformPoint({x:0,y:-.046*height});
   close(root.x,200);close(root.y,200-.046*d.height*576);
   assert.ok(c.getImageData(195,Math.round(root.y)-5,10,10).data.some((v,i)=>i%4===3&&v>60));
   const friend={species:'bosong'},seat=T.perchSeat(tree,friend),base=T.TYPES.cherry;
-  const original=T.perchSeat({...tree,growthAge:T.MATURE_AGE,flip:false},friend);
-  const point=mask.matrix.transformPoint({x:(original.x-tree.x)*width/base.width,y:(original.y-tree.y)*height/base.height});
+  // Bosong's seat on the untransformed seasonal sheet. A planted tree now
+  // has a lean of its own and cannot serve as the neutral reference.
+  const point=mask.matrix.transformPoint({x:.024*width/base.width,y:-.075*height/base.height});
   close(point.x,200+(seat.x-tree.x)*360);close(point.y,200+(seat.y-tree.y)*576);
  }
 });
