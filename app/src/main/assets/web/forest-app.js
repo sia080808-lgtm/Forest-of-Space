@@ -1193,6 +1193,8 @@ function updateObjectCard(card,id){
   card.querySelector('.object-thumb').innerHTML=objectThumb(id);
   card.dataset.objectId=id;card.classList.add('object-card');card.scrollTop=0;
  }else if(card.dataset.objectHtml!==html){
+  if(ForestCreekNeighbors.kind(id)===ForestCreekNeighbors.BALSAM)
+   card.querySelector('.object-thumb').innerHTML=objectThumb(id);
   const fresh=document.createElement('template');fresh.innerHTML=html;
   const scroll=card.scrollTop;
   for(const next of fresh.content.querySelectorAll('[data-object-content]')){
@@ -3065,6 +3067,7 @@ function editorMenu(content){
   +(editorMore?'<div class="ed-options">'+content+'</div>':'');
 }
 const editImageThumb=src=>'<img class="ed-thumb ed-image-thumb" src="'+escape(src)+'" alt="" draggable="false">';
+const winterBalsamThumbs=[];
 function editThumb(kind,id){
  const material=F.FieldCraft.spec(kind);
  if(material){
@@ -3097,6 +3100,14 @@ function editThumb(kind,id){
  if(ForestCreekNeighbors.isSeat(kind)){
   const art=F.BambooDecor.spec(F.BambooDecor.SUN_ROCK);
   return '<svg class="ed-thumb ed-bamboo-frame" viewBox="'+art.frame.join(' ')+'" aria-hidden="true"><image href="'+art.art+'" width="'+art.atlas[0]+'" height="'+art.atlas[1]+'"/></svg>';
+ }
+ if(kind===ForestCreekNeighbors.BALSAM){
+  const plant=ForestCreekNeighbors.records(state).find(q=>q.id===id);
+  const phase=plant&&ForestCreekNeighbors.growth(state,plant);
+  if(phase?.winter){
+   const tile=ForestCreekNeighbors.winterBalsamTile(phase.stage);
+   if(tile)return editImageThumb(winterBalsamThumbs[phase.stage]??=tile.toDataURL('image/png'));
+  }
  }
  if(ForestCreekNeighbors.kind(kind))
   return '<span class="ed-thumb ed-creek-thumb" style="background-image:url('+ForestCreekNeighbors.artPath(kind)+')" aria-hidden="true"></span>';
