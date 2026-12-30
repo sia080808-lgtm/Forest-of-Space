@@ -428,6 +428,131 @@ function groundSnowAt(layer,p){
  if(slope&&i>=slope.first&&i<slope.last)return slope.samples[i-slope.first]/255;
  return map.pixels.data[i*4+3]/255;
 }
+// The local snow field already follows wet patches, drifting and the thaw.
+// Return a continuous load and leave zero-depth winter plants standing.
+function snowLoad(layer,p){
+ const t=unit((groundSnowAt(layer,p)-.08)/.82);
+ return t*t*(3-2*t);
+}
+// An exposed surface is fixed in the sprite's coordinates. Depth, mirroring,
+// light and the moving parts of a prop belong to the world pass.
+const capSources=new WeakMap(),capTiles=new Set();
+let capPixels=0;
+function surfaceMask(im,frame,profile){
+ let bank=capSources.get(im);
+ if(!bank)capSources.set(im,bank=new Map());
+ const key=frame?profile+':'+frame.join(','):profile;
+ let tile=bank.get(key);
+ if(tile){capTiles.delete(tile);capTiles.add(tile);return tile.art;}
+ const [sx,sy,sw,sh]=frame??[0,0,im.width,im.height];
+ const roof=['eaves','bench','thatch','arch','stoneRoof'].includes(profile);
+ const scale=Math.min(1,(roof?384:144)/Math.max(sw,sh));
+ const w=Math.max(1,Math.round(sw*scale)),h=Math.max(1,Math.round(sh*scale));
+ const art=canvas(w,h),c=art.getContext('2d');
+ c.drawImage(im,sx,sy,sw,sh,0,0,w,h);
+ const pixels=c.getImageData(0,0,w,h),d=pixels.data;
+ const flat=profile==='slab',narrow=profile==='rim',light=profile==='lamp';
+ const span=h*(flat?.39:narrow?.085:light?.13:.225);
+ for(let i=0;i<w;i++){
+  const u=(i+.5)/w,dx=u*640;
+  let top=-1;
+  for(let j=0;j<h;j++){
+   const k=4*(j*w+i),a=d[k+3];
+   d[k+3]=0;
+   if(a<46)continue;
+   if(top<0&&a>128)top=j;
+   if(top<0)continue;
+   const v=(j+.5)/h;
+   // Follow the eaves and the separate rock ledge behind the slatted roof.
+   // Don't frost a vertical post, doorway, seat under cover, or lantern glass.
+   let f=(j-top)/Math.max(2,span),coverage=1;
+   if(profile==='eaves'){
+    const y=v*471;
+    const edge=Math.min(129+.17*dx,222-.035*(dx-480));
+    f=(j-top)/Math.max(1,edge*h/471-top);
+    if(y>edge+5||top>edge*h/471-3){
+     if(y<375||dx<145||dx>370)continue;
+     f=Math.min(Math.hypot((dx-212)/72,(y-390)/33),Math.hypot((dx-314)/58,(y-422)/24));
+    }
+   }else if(profile==='bench'){
+    const y=v*402;
+    f=(j-top)/(.175*h);
+    if(y>169&&dx<175)coverage=1-smooth(121,159,dx);
+    if(dx>=86&&dx<534){
+     const slope=.118*(dx-160),left=160-.98*(y-109),right=507-.89*(y-151);
+     if(y>100+slope&&y<180+slope&&dx>left-8&&dx<right+8)
+      {f=Math.min(f,(y-100-slope)/76);coverage=smooth(-6,8,dx-left)*smooth(-6,8,right-dx)*smooth(0,13,y-100-slope);}
+    }
+    if(y>221&&dx>148&&dx<487)continue;
+   }else if(profile==='thatch'){
+    const x=u*484,edge=164-.035*x-Math.max(0,x-310)*.48;
+    if(v*347>edge||top>edge*h/347-4)continue;
+    f=(j-top)/(edge*h/347-top);
+   }else if(profile==='arch'){
+    const x=u*500,y=v*330;
+    f=Math.abs(Math.hypot((x-250)/181,(y-246)/171)-1)/.128;
+    coverage=1-smooth(156,228,y);
+   }else if(profile==='stoneRoof'){
+    const x=u*600,y=v*380;
+    coverage=smooth(102,171,x)*(1-smooth(422,488,x))*(1-smooth(201,226,y));
+    f=Math.abs(y-(93+Math.max(0,x-213)*.405+Math.max(0,201-x)*.57))/24;
+   }else if(light&&v>.38)continue;
+   if(f>1.22||profile==='chime'&&v>=.18)continue;
+   const grain=snowGrain(i,j),drift=snowNoise(i*.091,j*.126);
+   const depth=f+.38*(drift-.5)+.17*(grain-.5);
+   const edge=smooth(.51,1,depth);
+   const shade=23*edge+10*(.56-drift)+6*(.5-grain);
+   const paper=(d[k]+d[k+1]+d[k+2])/765;
+   d[k]=248-shade;d[k+1]=250-.68*shade;d[k+2]=247-.30*shade;
+   d[k+3]=a*coverage*(.68+.29*paper)*(1-smooth(.61,1,depth));
+  }
+ }
+ c.putImageData(pixels,0,0);
+ tile={art,key,bank};bank.set(key,tile);capTiles.add(tile);capPixels+=w*h;
+ while(capTiles.size>96||capPixels>1600000){
+  const first=capTiles.values().next().value;
+  capTiles.delete(first);first.bank.delete(first.key);capPixels-=first.art.width*first.art.height;
+ }
+ return art;
+}
+function surfaceSnow(c,im,load,rect,frame,profile='stone'){
+ if(!(load>.005)||!im?.width||!im.height)return;
+ const alpha=c.globalAlpha;
+ c.globalAlpha=alpha*Math.sqrt(unit(load));
+ c.drawImage(surfaceMask(im,frame,profile),...rect);
+ c.globalAlpha=alpha;
+}
+// Frost the painted upper edges once. Use the same brush for the wind
+// pass and the front pass, without an extra draw per visible tuft.
+const snowyHeads=new WeakMap(),headTiles=new Set();
+function snowHead(source,load){
+ if(!(load>.07)||!source?.width)return source;
+ const heavy=load>.51,slot=heavy?1:0;
+ let pair=snowyHeads.get(source);
+ if(!pair)snowyHeads.set(source,pair=[]);
+ const old=pair[slot];
+ if(old){headTiles.delete(old);headTiles.add(old);return old.art;}
+ const scale=Math.min(1,208/Math.max(source.width,source.height));
+ const w=Math.max(1,Math.round(source.width*scale)),h=Math.max(1,Math.round(source.height*scale));
+ const art=canvas(w,h),c=art.getContext('2d');
+ c.drawImage(source,0,0,w,h);
+ c.globalCompositeOperation='source-in';
+ const ice=c.createLinearGradient(0,0,0,h);
+ ice.addColorStop(0,'#ffffff');ice.addColorStop(.43,'#e3f0f8');
+ ice.addColorStop(.71,'#c2d3e7a0');ice.addColorStop(1,'#c4dbea00');
+ c.fillStyle=ice;c.globalAlpha=heavy?.97:.65;c.fillRect(0,0,w,h);
+ c.globalCompositeOperation='destination-out';c.globalAlpha=heavy?.53:.75;
+ c.drawImage(source,0,h*(heavy?.046:.021),w,h);
+ c.globalCompositeOperation='destination-over';c.globalAlpha=1;
+ c.drawImage(source,0,0,w,h);
+ const entry=pair[slot]={pair,slot,art};
+ headTiles.add(entry);
+ if(headTiles.size>56){
+  const oldest=headTiles.values().next().value;
+  headTiles.delete(oldest);oldest.pair[oldest.slot]=null;
+ }
+ return art;
+}
 const lakePaperMasks=new WeakMap();
 function lakePaper(im){
  if(!im)return null;
@@ -959,5 +1084,5 @@ function snowGame(c,r,w,h,t,people,still){
   }
  }
 }
-return {snowFigure,snowGame,lakeSky,skyLook,canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,classicGustFrame,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon,waterSun};
+return {snowFigure,snowGame,lakeSky,skyLook,canvas,staticTexture,snow,leafSnow,ruinSnow,mask,groundSnow,meadowSnow,groundSnowAt,snowLoad,snowHead,surfaceSnow,lakePaper,partialLakeIce,rainProfile,rain,snowfall,windRegions,windWeight,airbornePetals,classicGustFrame,grade,gradeOver,fog,lakeLightProfile,lakeLight,moonReflection,puddleMoon,waterSun};
 });

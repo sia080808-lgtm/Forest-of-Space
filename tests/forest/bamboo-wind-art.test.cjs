@@ -7,7 +7,7 @@ const web=__dirname+'/../../app/src/main/assets/web/';
 const F=globalThis.Forest=require(web+'engine');
 const W=require(web+'tree-wind'),B=F.BambooGrove;
 const A=require(web+'regional-art').bamboo;
-const Scene=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',{Forest:F,ForestTreeWind:W});
+const Scene=vm.runInNewContext(fs.readFileSync(web+'scene.js','utf8')+'\nForestScene',{Forest:F,ForestTreeWind:W,ForestEffects:{canvas:createCanvas}});
 const asset=loadImage(web+'assets/forest/regions/bamboo-grove/sprites/north-bamboo-understory.webp');
 async function setup(t){
  const old=globalThis.document;let count=0;
@@ -182,4 +182,66 @@ test('zoom crops transparent margins without cutting the moving tips or fern bla
   A.crop(c,im,0,0,w,h);
   assert.deepEqual(c.getImageData(0,0,w,h).data,im.getContext('2d').getImageData(0,0,w,h).data);
  }
+});
+test('slow live frames can drop overlapping accents while keeping the rooted fan in motion',async t=>{
+ const {o,sc,draw}=await setup(t);
+ const full=draw([o]).data;
+ sc.farLive=true;sc.groveTiming={cap:1};
+ assert.ok(full.equals(draw([o]).data));
+ sc.rootWash={accents:[{}]};
+ const light=draw([o]);
+ assert.deepEqual(light.order,[o.y]);
+ assert.ok(!full.equals(light.data));
+ sc.phase+=2;
+ assert.ok(!light.data.equals(draw([o]).data));
+ sc.phase=1;sc.groveTiming.cap=2;
+ assert.ok(full.equals(draw([o]).data));
+});
+test('live bamboo batches retain depth, wind and contact without rebuilding on pan or rain',async t=>{
+ const {s,o,sc,made}=await setup(t);
+ const canvas=createCanvas(420,510),c=canvas.getContext('2d'),native=c.drawImage.bind(c);
+ let calls=0;
+ c.drawImage=(...args)=>{calls++;native(...args);};
+ Object.assign(sc,{canvas,ctx:c,farLive:true,groveCrop:A.crop});
+ const root={...o,id:17,x:.52,y:-.53,growthScale:1};
+ const draw=(pan=0)=>{
+  c.resetTransform();c.clearRect(0,0,420,510);c.setTransform(2,0,0,2,-160+pan,920);
+  const m=c.getTransform(),layers=[];
+  A.livingBank(sc,c,360,576,s,F.World.BAMBOO_BAND,layers,[root],()=>false,sc.bambooBreeze(s));
+  assert.deepEqual(layers.map(p=>p.at),[root.y]);
+  calls=0;layers[0].paintMeadow();
+  assert.deepEqual(c.getTransform(),m);assert.equal(c.globalAlpha,1);
+  return Buffer.from(c.getImageData(0,0,420,510).data.buffer);
+ };
+ const live=draw(),warm=made(),batched=calls;
+ assert.ok(batched>=2&&batched<=3);
+ sc.farLive=false;const direct=draw();
+ assert.equal(calls-batched,4);
+ let difference=0,weight=0;
+ for(let i=3;i<live.length;i+=4){
+  difference+=Math.abs(live[i]-direct[i]);weight+=direct[i];
+ }
+ assert.ok(difference/weight<.15,'relative coverage difference '+difference/weight);
+ sc.farLive=true;sc.phase+=2;assert.ok(!live.equals(draw()));
+ Object.assign(s.weather,{kind:'rain',intensity:65});draw(8);
+ s.settings.reducedMotion=true;const rest=draw(10);sc.phase+=3;
+ assert.ok(rest.equals(draw(10)));assert.equal(made(),warm);
+ sc.cal=()=>({id:'autumn'});assert.ok(!rest.equals(draw(10)));
+});
+test('dense old stands stop allocating tiles once the live view is warm',async t=>{
+ const {s,sc,made}=await setup(t);
+ const rows=B.stems(s),canvas=createCanvas(480,720),c=canvas.getContext('2d');
+ Object.assign(sc,{canvas,ctx:c,farLive:true,camera:{z:.6}});
+ c.translate(0,480);c.scale(.38,.38);
+ function paint(){
+  const queue=[];
+  A.livingBank(sc,c,360,576,s,F.World.BAMBOO_BAND,queue,rows,()=>false,sc.bambooBreeze(s));
+  for(const layer of queue)layer.paintMeadow();
+  sc.phase+=.11;
+  assert.ok(queue.length>30);
+ }
+ for(let i=0;i<16;i++)paint();
+ const count=made();
+ for(let i=0;i<6;i++)paint();
+ assert.equal(made(),count);
 });

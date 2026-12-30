@@ -182,7 +182,8 @@ function moveStand(s,selection,point){
 function moveCulm(s,q,p){
  if(q.kind==='shoot'){Object.assign(B.shoot(s,q.id),p,{transplanted:true});return;}
  if(q.id.startsWith('young-')){
-  Object.assign(B.cycleOf(s).young[Number(q.id.slice(6))],{x:p.x,y:p.y-B.YOUNG_ROOT_OFFSET});
+  const child=B.cycleOf(s).young[Number(q.id.slice(6))];
+  Object.assign(child,{form:B.shootForm(child),x:p.x,y:p.y-B.YOUNG_ROOT_OFFSET});
   return;
  }
  const rows=s.world.bambooRegrowth??={};

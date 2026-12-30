@@ -339,3 +339,59 @@ test('winter ground snow avoids the painted creek during partial and full ice bu
   a.ok(sample(bank)[0]>beforeBank[0]+40,'snow still paints the nearby bank');
  }
 });
+
+test('snow on bamboo and silvergrass follows each root through accumulation and thaw',()=>{
+ const fx=require(web+'/world-effects'),{createCanvas}=require('@napi-rs/canvas');
+ const source=createCanvas(80,100),c=source.getContext('2d');
+ c.fillStyle='#937238';c.fillRect(18,16,44,84);
+ const layer={extent:{x0:0,y0:0,x1:1,y1:1},art:{width:3,height:1},
+  map:{pixels:{data:new Uint8ClampedArray([0,0,0,0,0,0,0,110,0,0,0,235])}}};
+ const load=x=>fx.snowLoad(layer,{x,y:.5});
+ a.equal(load(.1),0);a.ok(load(.5)>0&&load(.5)<.5);a.equal(load(.9),1);
+ a.equal(fx.snowLoad(null,{x:0,y:0}),0);
+ const art=x=>fx.snowHead(source,load(x));
+ a.equal(art(.1),source);a.equal(art(.5),art(.5));a.notEqual(art(.5),art(.9));
+ const sample=(x,y)=>art(x).getContext('2d').getImageData(35,y,1,1).data[2];
+ a.ok(sample(.9,18)>sample(.5,18)&&sample(.5,18)>sample(.1,18));
+ a.ok(sample(.9,18)>sample(.9,94));
+ a.equal(art(.9).getContext('2d').getImageData(1,1,1,1).data[3],0);
+ layer.map.pixels.data[11]=0;
+ a.equal(art(.9),source);
+});
+
+test('local snow caps stay on the selected atlas cell and respect tint, flip and thaw',()=>{
+ const fx=require(web+'/world-effects'),im=fx.canvas(200,80),src=im.getContext('2d');
+ src.fillRect(0,0,100,80);src.fillRect(112,10,45,66);
+ const rect=[0,0,100,80],frame=[100,0,100,80],out=fx.canvas(100,80),ctx=out.getContext('2d');
+ const at=(x,y)=>ctx.getImageData(x,y,1,1).data[3];
+ ctx.globalAlpha=.8;const original=ctx.globalAlpha;
+ fx.surfaceSnow(ctx,im,0,rect,frame);a.equal(at(23,12),0);
+ fx.surfaceSnow(ctx,im,.2,rect,frame);const dust=at(23,12);a.ok(dust>0);
+ a.equal(at(3,12),0);a.equal(at(23,61),0);a.equal(ctx.globalAlpha,original);
+ ctx.clearRect(...rect);ctx.translate(100,0);ctx.scale(-1,1);
+ fx.surfaceSnow(ctx,im,1,rect,frame);a.ok(at(76,12)>dust);a.equal(at(23,12),0);
+ ctx.clearRect(...rect);fx.surfaceSnow(ctx,im,0,rect,frame);a.equal(at(76,12),0);
+});
+test('snow stays on shelter roofs, leaving the doorway and bench free',async()=>{
+ const fx=require(web+'/world-effects'),{loadImage}=require('@napi-rs/canvas');
+ const folder=web+'/assets/forest/regions/bamboo-grove/sprites/';
+ for(const [file,profile,ridge,seat] of [
+  ['bamboo-leaf-eaves','eaves',[248,93],[264,323]],['bamboo-rock-bench','bench',[284,150],[286,310]]]){
+  const art=await loadImage(folder+file+'.webp');
+  const c=fx.canvas(art.width,art.height).getContext('2d');
+  fx.surfaceSnow(c,art,.8,[0,0,art.width,art.height],null,profile);
+  a.ok(c.getImageData(...ridge,1,1).data[3]>70);
+  a.equal(c.getImageData(...seat,1,1).data[3],0);
+  a.equal(c.getImageData(4,4,1,1).data[3],0);
+ }
+});
+test('wind chime keeps snow on its fixed top and the swinging strip stays free',async()=>{
+ const fx=require(web+'/world-effects'),{loadImage}=require('@napi-rs/canvas');
+ const art=await loadImage(web+'/'+F.BambooDecor.ART);
+ const frame=F.BambooDecor.spec(F.BambooDecor.CHIME).frame,[,,w,h]=frame;
+ const c=fx.canvas(w,h).getContext('2d');
+ fx.surfaceSnow(c,art,1,[0,0,w,h],frame,'chime');
+ const ink=(y,n)=>c.getImageData(0,y,w,n).data.some((v,i)=>i%4===3&&v>8);
+ a.ok(ink(0,Math.floor(h*.18)));
+ a.ok(!ink(Math.ceil(h*.18),Math.floor(h*.82)));
+});

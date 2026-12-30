@@ -190,7 +190,11 @@ function bankTufts(pools,blocks,owned,end,year){
  }
  return tufts;
 }
+// Keep shoulders of the field in drifts with gaps between them. Bank
+// plants and player transplants remain independent of the starting layout.
+const openBeds=new Set([2,5,6,7,9,10,13,14,15,18,19,21,23,27,30,33,34,36,38,39,41,42,43,45,47,49,51,53,55,57,59,61,63,65,68,70,71,74,77,79,82,85,87,88,89,92,93,97,98,99,101,103]);
 function withReplanted(base,s,cal){
+ if(s.world.openPlanting)base=base.filter(p=>openBeds.has(p.seed)||s.world.silvergrassReplanted?.[p.seed]);
  const moved=s.world.wildPlants?.grass;
  if(moved)base=base.filter(p=>!moved[p.seed]);
  const records=s.world.silvergrassReplanted;

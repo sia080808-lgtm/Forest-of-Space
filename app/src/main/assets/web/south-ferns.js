@@ -256,7 +256,7 @@ function bankRoots(s,blocks,bank=bankLayout(s)){
  blocks??=obstructions(s);
  const cleared=s.world.wildPlants?.cleared,placed=s.world.southFerns;
  const clock=season(s);
- return bank.tufts.filter(p=>!placed?.[p.id]&&!cleared?.[p.id]&&!contact(p,blocks))
+ return bank.tufts.filter(p=>(!s.world.openPlanting||p.rush||p.bloom||p.key%3===1)&&!placed?.[p.id]&&!cleared?.[p.id]&&!contact(p,blocks))
   .map(p=>({...p,...life(s,p,null,clock,true)}));
 }
 function selectable(s){
@@ -323,13 +323,15 @@ const location=(site,row)=>row?{...site,x:row.x,y:row.y}:site;
 
 // World ticks also advance in the wallpaper. Reading the plants never writes
 // to the save, even on a drag preview, camera move or seasonal change.
+const openFans=new Set([1,2,3,9,10,12,13,16,18,20,21,22,25,26,28,29,36,37,38,41,43,45,48,52,53,54,57,61,62,65,66,68]);
 function crowns(s){
  const extra=s.world.wildPlants?.ferns;
  const cleared=s.world.wildPlants?.cleared;
  // Only a transplanted bank tuft graduates to a permanent root. Moving
  // the channel still moves every untouched tuft, including in previews.
  const moved=Object.keys(s.world.southFerns??{}).filter(id=>bankSites.has(id));
- const seeds=cleared?sites.filter(p=>!cleared[p.id]):sites;
+ const original=s.world.openPlanting?sites.filter(p=>openFans.has(p.key)||s.world.southFerns?.[p.id]):sites;
+ const seeds=cleared?original.filter(p=>!cleared[p.id]):original;
  const rooted=moved.length?seeds.concat(moved.map(id=>bankSites.get(id))):seeds;
  return extra?.length?rooted.concat(extra.map(({id,from})=>({...site(from),id}))):rooted;
 }
