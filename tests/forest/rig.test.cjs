@@ -72,3 +72,53 @@ test('Both trailing Maria leaf tips survive below the foot split without doublin
   a.equal(pixels(200,586,295,14),0);
  }
 });
+
+test('Dico keeps a closed round head under the moving rear leaf and both front locks',async()=>{
+ const images={};
+ for(const key of ['dico','dicoYoung'])images[key]=await loadImage(path.join(web,R.files[key]));
+ for(const young of [true,false]){
+  const {width:w,height:h}=young?images.dicoYoung:images.dico;
+  const c=createCanvas(w,h).getContext('2d'),draw=c.drawImage.bind(c),layers=[];
+  c.drawImage=(im,...args)=>{layers.push(im);draw(im,...args);};
+  const [pivot,left,right,top,temple]=young?[193,90,134,220,245]:[286,122,218,301,354];
+  let stable;
+  for(const tilt of [0,-.32,.32,-.18,.18]){
+   c.resetTransform();c.clearRect(0,0,w,h);layers.length=0;
+   c.translate(w*.5,h*.96);c.scale(h/(1.79*520),h/(1.79*520));c.translate(-627,-1065.9);
+   R.draw(c,images,{species:'dico',young,kind:'idle',phase:0,leafTilt:tilt,bodyCover:()=>layers.push('cover')});
+   const j=layers.indexOf('cover'),body=layers[j-1],locks=layers.slice(j+1);
+   a.equal(locks.length,2,'two separate front locks follow the intact body');
+   a.equal(body.height,h);a.equal(body.width,w);
+   const dome=body.getContext('2d');
+   a.ok(dome.getImageData(Math.floor(w*.47),top,1,1).data[3]>=245);
+   a.ok(dome.getImageData(young?50:66,temple,1,1).data[3]>=245,'skin under the left lock');
+   a.ok(dome.getImageData(young?164:268,temple,1,1).data[3]>=245,'skin under the right lock');
+   const pixels=c.getImageData(0,0,w,h).data;
+   for(let y=pivot-4;y<=pivot+4;y++)for(let x=left;x<=right;x++)
+    a.ok(pixels[4*(y*w+x)+3]>=245,'exposed root at '+[young,tilt,x,y]);
+   const lower=Buffer.from(pixels.subarray(4*w*temple));
+   if(stable)a.deepEqual(lower,stable,'tilting the back leaf must not move the face or temple locks');
+   else stable=lower;
+  }
+ }
+});
+
+test('Dico leaf pigment never enters the skin under a lock',async()=>{
+ const coat=require(web+'/coat-art'),assets={};
+ for(const key of ['dico','dicoYoung'])assets[key]=await loadImage(path.join(web,R.files[key]));
+ for(const young of [true,false]){
+  const parts=color=>{
+   const view=coat.forPet(assets,{id:'dico-'+color,species:'dico',visualStage:young?0:3,
+    coat:{body:'mid',bodyGene:'mid',leaf:[color,'grass']}},true);
+   const c=createCanvas(8,8).getContext('2d');
+   let last,body;
+   c.drawImage=im=>{last=im;};
+   R.draw(c,view,{species:'dico',young,kind:'idle',phase:0,reduced:true,bodyCover:()=>{body=last;}});
+   const pixels=im=>Buffer.from(im.getContext('2d').getImageData(0,0,im.width,im.height).data);
+   return {body:pixels(body),lock:pixels(last)};
+  };
+  const deep=parts('deep'),pink=parts('pink');
+  a.ok(!deep.lock.equals(pink.lock));
+  a.ok(deep.body.equals(pink.body),'the whole dome should be independent of leaf pigment');
+ }
+});

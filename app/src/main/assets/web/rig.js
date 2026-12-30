@@ -134,50 +134,92 @@ const DICO={
  adult:{
   key:'dico',leafHeight:286,face:[[122,344,139,389],[197,344,215,389],[155,383,184,396]],
   eyes:[[129.5,366.5],[206,366.5]],mouth:[169,389],stroke:8,eyeHeight:30,
-  feet:[[[84,487],[94,491],[111,495],[132,498]],[[200,498],[219,494],[236,490],[248,486]]],rootOverlap:13
+  feet:[[84,487,132,498],[200,498,248,486]],rootOverlap:13
  },
  young:{
   key:'dicoYoung',leafHeight:193,face:[[59,256,73,287],[110,255,123,287],[77,284,102,296]],
   eyes:[[65.9,272],[116,272]],mouth:[89.4,289.6],stroke:5.5,eyeHeight:18,
-  feet:[[[38,352],[49,357],[62,361],[76,364]],[[119,364],[131,362],[147,357],[157,351]]],rootOverlap:9
+  feet:[[38,352,76,364],[119,364,157,351]],rootOverlap:9
  }
 };
 const dicoLayers=new WeakMap();
-function dicoFoot(E,data,curve,rootOverlap,top){
- const [first,last]=[curve[0],curve.at(-1)],x=first[0],w=last[0]-x+1;
- const y=Math.min(...curve.map(q=>q[1]))-rootOverlap,h=data.height+top-y;
- const canvas=E.canvas(w,h),c=canvas.getContext('2d'),foot=c.createImageData(w,h);
- let segment=0;
- for(let col=0;col<w;col++){
-  const sx=x+col;
-  while(segment<curve.length-2&&sx>curve[segment+1][0])segment++;
-  const [x0,y0]=curve[segment],[x1,y1]=curve[segment+1];
-  const edge=y0+(y1-y0)*(sx-x0)/(x1-x0);
-  for(let row=Math.max(0,Math.floor(edge-rootOverlap-y));row<h;row++){
-   const sy=y+row,from=((sy-top)*data.width+sx)*4,to=(row*w+col)*4;
-   for(let k=0;k<4;k++)foot.data[to+k]=data.data[from+k];
-   // Leave the attachment in both layers. The body covers the root of the
-   // moving foot and keeps a continuous undersurface between both joints.
-   data.data[from+3]*=Math.max(0,Math.min(1,edge+.5-sy));
-  }
+function dicoFoot(E,image,[x,y0,end,y1],overlap){
+ const w=end-x+1,py=(y0+y1)*.5-overlap*.4,y=Math.min(y0,y1)-overlap,h=image.height-y;
+ const canvas=E.canvas(w,h),c=canvas.getContext('2d');
+ c.beginPath();c.moveTo(0,overlap);c.quadraticCurveTo(w*.5,-overlap,w,overlap);
+ c.lineTo(w,h);c.lineTo(0,h);c.closePath();c.clip();
+ c.drawImage(image,-x,-y);
+ return {canvas,x,y,px:x+w*.5,py};
+}
+// All paths use the original artwork coordinates, independent of coat colour.
+// The whole dome and the hands use uninterrupted skin from the same baked
+// coat, including the parts hidden by the two locks. Never sample the leaf rim.
+const dicoShape={
+ young:{
+  body:'M15 302 C15 257 54 213 105 213 C157 213 180 251 180 299 C180 352 151 364 94 364 C39 364 15 351 15 302Z',
+  skin:[78,244,66,99,14,212,167,153],grain:[99,306,47,45],
+  hands:[[0,295,36,39,3,309,11,15],[165,302,35,37,184,313,10,17]],
+  rear:'M0 0 H229 V182 H143 C141 196 141 209 133 216 C123 226 96 228 83 217 Q72 210 72 182 H0Z',
+  root:[73,182,68,3,45],
+  front:[
+   [27,180,127,92,'M57 226 C59 207 65 197 82 194 Q93 193 102 186 Q106 183 113 190 Q116 195 128 196 C143 196 150 209 148 228 Q131 217 109 219 C80 224 85 238 74 242 C62 262 54 270 42 264 Q27 258 33 241Z'],
+   [118,210,111,116,'M131 222 Q144 222 155 227 C187 228 193 253 229 271 V306 L192 305 L185 299 C182 318 171 325 160 320 Q144 314 155 291 C173 255 158 236 131 222Z']
+  ]
+ },
+ adult:{
+  body:'M52 424 C38 344 92 295 168 297 C246 298 293 344 282 424 C278 485 249 498 168 498 C88 498 55 478 52 424Z',
+  skin:[86,347,162,130,40,294,254,205],grain:[168,404,82,84],
+  hands:[[26,420,54,46,36,440,12,15],[256,413,50,50,282,432,10,20]],
+  rear:'M0 0 H345 V291 H237 C240 308 246 324 222 334 Q164 353 112 330 C87 319 89 306 88 291 H0Z',
+  root:[90,291,145,4,54],
+  front:[
+   [0,289,185,156,'M0 299 L84 305 C106 296 135 294 173 299 C120 299 112 355 75 339 Q52 372 70 404 C85 441 52 448 43 420 L0 435Z'],
+   [219,304,126,173,'M236 315 C256 316 270 317 295 339 L345 373 V476 H293 L294 420 L287 417 C277 446 245 444 257 414 C292 366 262 331 236 315Z']
+  ]
  }
- c.putImageData(foot,0,0);
- return {canvas,x,y,px:x+w*.5,py:(first[1]+last[1])*.5-rootOverlap*.4};
+};
+function dicoCut(E,source,Path,[x,y,w,h,path]){
+ const canvas=E.canvas(w,h),c=canvas.getContext('2d');
+ c.translate(-x,-y);c.clip(new Path(path));c.drawImage(source,0,0);
+ return {canvas,x,y};
 }
 function splitDico(image,spec){
  const cached=dicoLayers.get(image);
  if(cached)return cached;
- const E=effects(),w=image.width,h=image.height,top=spec.leafHeight;
- // The original leaf pixels extend behind the rim of the head wrap so
- // resampling the two layers cannot uncover a hairline across the stem.
- const stemOverlap=4,body=E.canvas(w,h-top),ctx=body.getContext('2d'),fronds=E.canvas(w,top+stemOverlap);
- ctx.drawImage(image,0,top,w,h-top,0,0,w,h-top);
- fronds.getContext('2d').drawImage(image,0,0,w,fronds.height,0,0,w,fronds.height);
- const data=ctx.getImageData(0,0,w,h-top);
- eraseFace(data,spec.face,top);
- const feet=spec.feet.map(curve=>dicoFoot(E,data,curve,spec.rootOverlap,top));
+ const Path=typeof module==='object'?require('@napi-rs/canvas').Path2D:globalThis.Path2D;
+ const E=effects(),w=image.width,h=image.height,shape=spec===DICO.young?dicoShape.young:dicoShape.adult;
+ const [x,y,width,rows,depth]=shape.root;
+ const fronds=E.canvas(w,y+depth),rear=fronds.getContext('2d');
+ rear.clip(new Path(shape.rear));
+ rear.drawImage(image,0,0,w,y,0,0,w,y);
+ // Continue each vein on its own axis all the way into the rounded root.
+ rear.drawImage(image,x,y,width,rows,x,y,width,depth);
+ rear.drawImage(image,x,y,1,rows,x-12,y,12,depth);
+ rear.drawImage(image,x+width-1,y,1,rows,x+width,y,12,depth);
+ const front=shape.front.map(part=>dicoCut(E,image,Path,part));
+ const clean=E.canvas(w,h),ctx=clean.getContext('2d');
+ ctx.drawImage(image,0,0);
+ const data=ctx.getImageData(0,0,w,h);
+ eraseFace(data,spec.face);
+ const feet=spec.feet.map(curve=>dicoFoot(E,image,curve,spec.rootOverlap));
  ctx.putImageData(data,0,0);
- const layers={body,fronds,feet};
+ const body=E.canvas(w,h),c=body.getContext('2d');
+ c.clip(new Path(shape.body));c.drawImage(clean,...shape.skin);
+ // Keep the unscaled, hand-painted face and belly. Feather into the same
+ // pigment beneath the locks without copying any edge or baked eye into it.
+ const [gx,gy,rx,ry]=shape.grain;
+ ctx.save();ctx.translate(gx,gy);ctx.scale(rx,ry);
+ const mask=ctx.createRadialGradient(0,0,.70,0,0,1);
+ mask.addColorStop(0,'white');mask.addColorStop(1,'transparent');
+ ctx.globalCompositeOperation='destination-in';ctx.fillStyle=mask;ctx.fillRect(-3,-3,6,6);ctx.restore();
+ c.drawImage(clean,0,0);
+ const hands=shape.hands.map(([x,y,w,h,sx,sy,sw,sh])=>{
+  const canvas=E.canvas(w,h),g=canvas.getContext('2d');
+  g.beginPath();g.ellipse(w/2,h/2,w/2,h/2,0,0,Math.PI*2);g.clip();
+  g.drawImage(image,sx,sy,sw,sh,0,0,w,h);
+  return {canvas,x,y};
+ });
+ const layers={body,fronds,front,feet,hands};
  dicoLayers.set(image,layers);return layers;
 }
 function dicoFace(c,spec,closed,gesture,expression,ink){
@@ -221,7 +263,7 @@ function drawDico(c,image,opt){
  const peek=curious?ease((cycle-1.76)/.38)*(1-ease((cycle-2.54)/.56)):0;
  const pace=curious?phase+.055*Math.sin(phase*5):phase;
  const leafTilt=(opt.leafTilt||0)+(yoyo?.leaf||0)+peek*.118+(curious?.044*Math.sin(pace*8):0);
- const {body,fronds,feet}=splitDico(image,spec),w=image.width,h=image.height,cx=w*.5,rigScale=1.79*520/h;
+ const {body,fronds,front,feet,hands}=splitDico(image,spec),w=image.width,h=image.height,cx=w*.5,rigScale=1.79*520/h;
  const stride=pose(kind,pace,reduced).left,sway=reduced?0:Math.sin(phase*1.6)*.018+peek*.053;
  const resting=kind==='rest'||kind==='sleep'||kind==='repose'||kind==='moss';
  const closed=yoyo?!yoyo.focus:(resting&&expression!=='focused')||expression==='sleepy'||!reduced&&mod(phase,4.8)>4.66;
@@ -235,19 +277,20 @@ function drawDico(c,image,opt){
  // Separate the feet from the glance to avoid rotating the planted foot.
  c.translate(0,((sit||resting?10:0)-Math.abs(stride)*6-peek*3)*h/520);
  c.translate(cx,h*.78);c.rotate(sway);c.translate(-cx,-h*.78);
- c.drawImage(body,0,spec.leafHeight);
- cover?.();
  opt.beforeFronds?.(c,young);
- if((yoyo||curious)&&leafTilt){
-  // Keep the stem seated in the head wrap when the outer edge of the tilted frond lifts.
-  const overlap=Math.ceil(Math.abs(leafTilt)*w*.28),top=spec.leafHeight-overlap;
-  c.drawImage(fronds,0,top,w,overlap+4,0,top,w,overlap+4);
- }
  if(leafTilt){c.save();c.translate(cx,spec.leafHeight);c.rotate(leafTilt);c.translate(-cx,-spec.leafHeight);}
  yoyo?.draw(c,young,h,!!(leafState&Leaf.DRY));
  Leaf.draw(c,fronds,spec.key,leafState,0,0,w,fronds.height,opt.snow);
- opt.sporeSprout?.(c,{x:cx,y:spec.leafHeight+14,scale:rigScale});
+ const sporePose=opt.sporeSprout&&leafTilt&&c.getTransform();
  if(leafTilt)c.restore();
+ for(const part of hands)c.drawImage(part.canvas,part.x,part.y);
+ c.drawImage(body,0,0);
+ cover?.();
+ for(const part of front)c.drawImage(part.canvas,part.x,part.y);
+ // The capsule stays above the fringe, anchored to the rotating rear leaf.
+ if(sporePose){c.save();c.setTransform(sporePose);}
+ opt.sporeSprout?.(c,{x:cx,y:spec.leafHeight+14,scale:rigScale});
+ if(sporePose)c.restore();
  dicoFace(c,spec,closed,yoyo||(peek?{lookX:peek*.9,lookY:-peek*.6}:null),expression,opt.ink);
  c.restore();
 }
