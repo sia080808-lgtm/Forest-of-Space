@@ -395,3 +395,34 @@ test('wind chime keeps snow on its fixed top and the swinging strip stays free',
  a.ok(ink(0,Math.floor(h*.18)));
  a.ok(!ink(Math.ceil(h*.18),Math.floor(h*.82)));
 });
+
+test('the starter hut uses its painted arch once even when stored roof snow survives into autumn',async()=>{
+ const vm=require('node:vm'),fx=require(web+'/world-effects'),{loadImage}=require('@napi-rs/canvas');
+ const context={Forest:F,ForestEffects:fx,ForestEnvironment:E};
+ const Scene=vm.runInNewContext(fs.readFileSync(web+'/scene.js','utf8')+'\nForestScene',context);
+ const s=game(),f=s.shelters.facilities[0],hut=s.patches.find(p=>p.id==='shelter');
+ const assets={};
+ for(const season of ['autumn','winter'])assets['shelterArt_'+season]=await loadImage(web+'/assets/forest/seasons/shelter-art-'+season+'.png');
+ const ctx=fx.canvas(360,576).getContext('2d'),sc=Object.assign(Object.create(Scene.prototype),{state:()=>s,ctx,assets});
+ const draw=stored=>{
+  hut.roofSnow=12*hut.exposure*stored;
+  ctx.clearRect(0,0,360,576);
+  sc.shelterArt(f);
+  a.equal(hut.roofSnow,12*hut.exposure*stored);
+  return Buffer.from(ctx.getImageData(0,0,360,250).data.buffer);
+ };
+ s.worldTick=7500;
+ a.equal(E.calendar(s).id,'autumn');
+ const bare=draw(0);
+ a.ok(bare.some(Boolean));
+ a.ok(draw(.88).equals(bare),'a residual reservoir cannot paint a white band');
+ s.worldTick=10930;
+ sc.groundSnowLayer=fx.groundSnow(ctx,s,F.World.bounds(s),360,576);
+ a.ok(draw(.88).equals(bare),'dry winter stays bare');
+ for(const p of s.patches)p.snowWater=12*p.exposure;
+ ++s.worldTick;
+ sc.groundSnowLayer=fx.groundSnow(ctx,s,F.World.bounds(s),360,576);
+ const winter=draw(0);
+ a.ok(!winter.equals(bare));
+ a.ok(draw(.88).equals(winter),'the painted roof never receives a second arch');
+});

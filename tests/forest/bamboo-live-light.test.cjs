@@ -138,3 +138,48 @@ test('only repeated misses inside the grove lower pixel cost, without changing c
  camera.overview=false;s.world.lowerScrollPreview=false;sample(.1,12);
  assert.equal(sc.groveTiming,null);assert.equal(canvas.width,720);
 });
+
+test('a second close-up remembers sustained slow grove frames across a short launcher visit',()=>{
+ const s=F.create(0,27);s.world.lowerScrollPreview=true;
+ const canvas=createCanvas(720,1096);
+ let top=-1.34;
+ const camera={z:2.1,world:(x,y)=>({x:x/(360*camera.z),y:top+y/(548*camera.z)})};
+ const sc=Object.assign(Object.create(Scene.prototype),{state:()=>s,canvas,vw:360,vh:548,camera,last:0});
+ const frame=ms=>{sc.last+=ms;sc.resizeBacking(sc.grovePixelCap(ms/1000));return canvas.width;};
+ assert.equal(frame(34),720);
+ assert.equal(frame(105),720);
+ assert.equal(frame(34),720);
+ assert.equal(frame(34),720);
+ assert.equal(frame(34),720);
+ assert.equal(frame(94),720);
+ assert.equal(frame(91),360);
+ camera.z=.51;assert.equal(frame(34),720);
+ camera.z=1;assert.equal(frame(3200),720);
+ camera.z=2.1;assert.equal(frame(34),360);
+ for(const key of ['recording','editing','inspector','liveWallpaper']){
+  sc[key]=true;assert.equal(frame(34),720);sc[key]=false;
+  assert.equal(frame(34),360);
+ }
+ top=.2;assert.equal(frame(34),720);
+ top=-1.34;assert.equal(frame(46000),720);
+ assert.equal(frame(34),720);
+ assert.equal(camera.z,2.1);
+});
+
+test('ordinary play backs off after persistent stalls only, then recovers without a relaunch',()=>{
+ const s=F.create(0,42),canvas=createCanvas(720,1096);
+ const camera={z:1,world:(x,y)=>({x:x/360,y:y/548})};
+ const sc=Object.assign(Object.create(Scene.prototype),{state:()=>s,canvas,vw:360,vh:548,camera,last:0});
+ const sample=(dt,n=1)=>{for(let i=0;i<n;i++)sc.resizeBacking(sc.worldPixelCap(dt));return canvas.width;};
+ assert.equal(sample(.09,6),720);
+ assert.equal(sample(2),720,'resume clears the earlier window');
+ assert.equal(sample(.033,9),720);
+ assert.equal(sample(.15),720);
+ assert.equal(sample(.09,10),540);
+ assert.equal(sample(.034,170),540);
+ assert.equal(sample(.034,10),720);
+ for(const key of ['editing','paused','recording','inspector','liveWallpaper','firstMorning']){
+  sc[key]=true;assert.equal(sample(.12,12),720);sc[key]=false;
+ }
+ camera.overview=true;assert.equal(sample(.12,12),720);
+});

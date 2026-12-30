@@ -445,7 +445,7 @@ function surfaceMask(im,frame,profile){
  let tile=bank.get(key);
  if(tile){capTiles.delete(tile);capTiles.add(tile);return tile.art;}
  const [sx,sy,sw,sh]=frame??[0,0,im.width,im.height];
- const roof=['eaves','bench','thatch','arch','stoneRoof'].includes(profile);
+ const roof=['eaves','bench','thatch','stoneRoof'].includes(profile);
  const scale=Math.min(1,(roof?384:144)/Math.max(sw,sh));
  const w=Math.max(1,Math.round(sw*scale)),h=Math.max(1,Math.round(sh*scale));
  const art=canvas(w,h),c=art.getContext('2d');
@@ -488,10 +488,6 @@ function surfaceMask(im,frame,profile){
     const x=u*484,edge=164-.035*x-Math.max(0,x-310)*.48;
     if(v*347>edge||top>edge*h/347-4)continue;
     f=(j-top)/(edge*h/347-top);
-   }else if(profile==='arch'){
-    const x=u*500,y=v*330;
-    f=Math.abs(Math.hypot((x-250)/181,(y-246)/171)-1)/.128;
-    coverage=1-smooth(156,228,y);
    }else if(profile==='stoneRoof'){
     const x=u*600,y=v*380;
     coverage=smooth(102,171,x)*(1-smooth(422,488,x))*(1-smooth(201,226,y));

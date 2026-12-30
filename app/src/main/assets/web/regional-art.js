@@ -819,7 +819,9 @@ return Object.freeze({
      c.restore();
     }
     c.save();c.globalAlpha*=.52;
-    c.drawImage(contact??=benchShadow(),x,y-rh*.052,r*1.6,dh);
+    contact??=benchShadow();
+    if(sc.groveCrop)crop(c,contact,x,y-rh*.052,r*1.6,dh);
+    else c.drawImage(contact,x,y-rh*.052,r*1.6,dh);
     c.restore();
    }
    c.restore();
@@ -1363,6 +1365,7 @@ return Object.freeze({
      c.restore();
     }});
    }
+   if(!beds.length&&(!apron||globalThis.ForestPlantSoil))return;
    const paint=ctx=>{
     if(apron&&!globalThis.ForestPlantSoil){
      ctx.save();ctx.globalAlpha*=winter?.50:1;
@@ -1373,7 +1376,9 @@ return Object.freeze({
     for(let i=0;i<beds.length;i+=5){
      const span=beds[i+3];
      ctx.globalAlpha=alpha*beds[i+4]*(season==='autumn'?.94:.82);
-     ctx.drawImage(material.beds[beds[i]],beds[i+1]-span*.5,beds[i+2]-span*.20,span,span*.48);
+     const bed=material.beds[beds[i]],x=beds[i+1]-span*.5,y=beds[i+2]-span*.20;
+     if(sc.groveCrop)crop(ctx,bed,x,y,span,span*.48);
+     else ctx.drawImage(bed,x,y,span,span*.48);
     }
     ctx.globalAlpha=alpha;
    };

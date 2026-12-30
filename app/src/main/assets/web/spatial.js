@@ -195,7 +195,9 @@ function floodRouteBank(s,start,end,includeWithoutCrossing=false){
  if(!banks.side)return;
  const side=banks.side(start);
  if(side!==banks.side(end))return false;
- return point=>banks.side(point)===side;
+ // Open water with no crossing can rule out an impossible trip too.
+ // Preserve the ordinary graph for same-bank trips and edited waterways.
+ if(closed)return point=>banks.side(point)===side;
 }
 function streamBanks(stream,box){
  let banks=streamPartitions.get(stream);
@@ -282,7 +284,7 @@ function avoidsBounds(a,b,bounds){
  });
 }
 function route(s,start,end,id,avoidFriends=false,bounds){
- const bank=floodRouteBank(s,start,end);
+ const bank=floodRouteBank(s,start,end,true);
  if(bank===false||avoidFriends&&stonesTaken(s,start,end,id))return null;
  let memo=null,key=null;if(!bounds&&!avoidFriends&&start&&end&&s&&typeof s==='object'){const p=id&&s.individuals?.find(x=>x.id===id);key=(LEGACY?'L':'P')+'|'+(p?diameter(p)+'|'+shoulder(p)+'|'+(p.shelter?.facilityId||'')+'|'+(p.shelter?.phase==='moving'):'-')+'|'+iceAccess(s,id)+'|'+start.x+','+start.y+'|'+end.x+','+end.y;
   const lk=layoutKey(s);memo=routeMemo.get(s);if(!memo||memo.lk!==lk){memo={lk,map:new Map()};routeMemo.set(s,memo);}if(memo.map.has(key)){const r=memo.map.get(key);return r&&r.map(q=>({...q}));}}
@@ -503,13 +505,13 @@ function keptPlan(s,p,destination,bounds,ice){const wp=p.walkPlan;if(!wp||!wp.pt
 function planFor(s,p,destination,replanAfter,bounds){const ice=iceAccess(s,p.id),kept=keptPlan(s,p,destination,bounds,ice);if(kept)return kept;if(kept===false)return null;
  const old=p.walkPlan;
  if(replanAfter&&(!old?.pts?.length||old.shoulder===shoulder(p))&&old?.tx===destination.x&&old.ty===destination.y&&old.layout===s.layoutRevision&&!!old.ice===ice&&!!old.creekIce===World.streamIceEntry(s)&&s.worldTick-old.at<replanAfter)return null;
- const bank=floodRouteBank(s,p,destination);let legacy=false,plan=null;
+ const bank=floodRouteBank(s,p,destination,true);let legacy=false,plan=null;
  if(bank!==false&&!stonesTaken(s,p,destination,p.id)){
   plan=routeOnce(s,p,destination,p.id,true,bounds,bank);
   if(!plan&&!LEGACY){LEGACY=true;try{plan=routeOnce(s,p,destination,p.id,true,bounds,bank);legacy=!!plan;}finally{LEGACY=false;}}
  }
  p.walkPlan=plan?{tx:destination.x,ty:destination.y,at:s.worldTick,shoulder:shoulder(p),legacy,pts:plan.map(q=>({x:q.x,y:q.y}))}:{tx:destination.x,ty:destination.y,at:s.worldTick,legacy:false,pts:[],fx:p.x,fy:p.y};
- if(bank===false)p.walkPlan.floodBlocked=true;
+ if(bank===false&&World.streamClosed(s))p.walkPlan.floodBlocked=true;
  p.walkPlan.layout=s.layoutRevision;if(ice)p.walkPlan.ice=true;if(World.streamIceEntry(s))p.walkPlan.creekIce=true;return plan;}
 function travel(s,p,destination,replanAfter=0,bounds,pace=1,waypoints){
  if(p.species==='neolbi'&&(p.canopyProgress||0)>0){p.canopyClosing=true;p.canopy=false;return {kind:'idle',path:[{x:p.x,y:p.y}],distance:0,arrived:false};}

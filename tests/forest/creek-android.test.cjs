@@ -1063,3 +1063,25 @@ test('1.3.216 minnows face the way they swim while slipping into and out of the 
  assert.ok(moving>600,'the school has to travel for this check to mean anything');
  assert.ok(backwards<moving*.05,`minnows swam tail-first for ${backwards} of ${moving} moving frames`);
 });
+
+test('an open creek with no steps rejects unreachable outings without a search or flood flag',()=>{
+ const s=localFriends(false),[p]=s.individuals,Sp=F.Space;
+ s.sunlight.balance=80;
+ assert.equal(F.World.streamClosed(s),false);
+ assert.equal(F.World.streamRouteGeometry(s).crossings.length,0);
+ Object.assign(p,{x:1.59,y:2.58});
+ const north={x:1.59,y:2.24},nearby={x:1.69,y:2.65};
+ assert.ok(Sp.route(s,p,nearby,p.id));
+ const patches=s.patches;
+ let reads=0;
+ Object.defineProperty(s,'patches',{configurable:true,get(){reads++;return patches;}});
+ assert.equal(Sp.route(s,p,north,p.id),null);
+ assert.equal(Sp.route(s,p,north,p.id,true),null);
+ assert.equal(Sp.travel(s,p,north).distance,0);
+ assert.equal(reads,0);
+ assert.ok(!p.walkPlan.floodBlocked);
+ Object.defineProperty(s,'patches',{configurable:true,writable:true,value:patches});
+ F.placeStreamCrossing(s,{x:1.59,y:2.42});
+ assert.ok(Sp.route(s,p,north,p.id),'a new crossing immediately enables a route');
+ assert.ok(Sp.travel(s,p,north).distance>0);
+});
