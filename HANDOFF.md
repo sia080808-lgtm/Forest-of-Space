@@ -1,3 +1,8 @@
+# 1.3.280 · 2026-12-30 · Codex · simple-bamboo 릴리즈
+
+- PR #527 · codex/simple-bamboo · 기준 main 84ddd45acbe8adf1f0b5bcc8c4012d933b573b66. 대숲 수정 및 검증 기록 6836a7799370f628411ee2e4863695fc706afcc5.
+- 사용자 요청에 따라 Android와 게임 버전을 1.3.280(466)으로 올림. 기존 앱 ID, 서명, 저장 형식, 배포 설정 유지. 최종 커밋의 GitHub 검사 통과 후 머지 및 서명한 APK 배포와 검증 예정. 실제 Android 기기의 대숲 진입·확대·축소 후 지연은 별도 확인 필요.
+
 # 2026-12-30 · Codex · simple-bamboo
 
 - 브랜치 codex/simple-bamboo · 기준 main 84ddd45acbe8adf1f0b5bcc8c4012d933b573b66 · GitHub 기능 커밋 ae7ce8e0351d7971c37efa909cd2bca82f019420.
