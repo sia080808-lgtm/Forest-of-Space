@@ -1,3 +1,8 @@
+# 1.3.279 · 2026-12-30 · Codex · grove-exit
+
+- PR #526, codex/grove-exit, 기준 main c6f79840f4e3b9922bcb8671bc4d5822c6ef8676. 대숲 줌아웃 후 다른 지역까지 이어지는 지연 완화. 기능 커밋 d811ef5c4b361a4b1eb1ee795992c55f494d51f1의 GitHub 테스트 2,001개와 UI, CodeQL 통과.
+- 사용자 요청에 따라 Android와 게임 버전을 1.3.279(465)로 올림. 저장 형식, 기존 서명 및 배포 설정 유지. 최종 검사와 배포는 PR 및 main의 Actions에서 확인. 실제 Android 업데이트 설치, 대숲 확대·축소 후 정원·남쪽 숲에서의 성능, 재진입 지연은 실기기 확인 필요.
+
 # 2026-12-30 · Codex · grove-exit
 
 - codex/grove-exit, main c6f79840f4e3b9922bcb8671bc4d5822c6ef8676. 대숲 확대와 축소 뒤 다른 지역으로 이동해도 남는 지연을 조사함. 로컬 기능 커밋 64be52557d2af96d91d0ff26a6ef2a4c04884e08.
