@@ -278,21 +278,22 @@ test('all three fern origins transplant and divide on lake soil, never in the la
  A.run(F,s,'area','lakeshore',false);
  a.throws(()=>plantEdit(s,n=>P.place(n,P.list(n,'wood')[0].key,{x:3.14,y:.60})));
 });
-test('30 occupied slots allow wild and mixed stand moves while limiting actual new grass',()=>{
+test('120 occupied slots allow wild and mixed stand moves while limiting actual new grass',()=>{
  const s=plantingGarden(),P=F.WildPlants,cal=F.Environment.calendar(s);
- for(let i=0;i<G.LIMIT;i++)G.place(s,{x:1.9+i%10*.12,y:3.2+Math.floor(i/10)*.12},cal);
+ a.equal(G.LIMIT,120);
+ for(let i=0;i<120;i++)G.place(s,{x:1.9+i%12*.10,y:3.16+Math.floor(i/12)*.10},cal);
  const q=P.list(s,'grass').find(t=>t.wild&&!t.reason),p={x:.35,y:3.75};
- a.throws(()=>plantEdit(s,n=>P.place(n,q.key,p,true)),/서른/);
+ a.throws(()=>plantEdit(s,n=>P.place(n,q.key,p,true)),/120포기/);
  const t=plantEdit(s,n=>P.place(n,q.key,p));
  const moved=P.list(t,'grass').find(r=>F.Space.distance(r,p)===0);
  a.equal(moved.start,q.start);a.ok(!P.list(t,'grass').some(r=>r.key===q.key));
  const u=F.migrate(plantEdit(t,n=>P.place(n,moved.key,{x:.1,y:3.75})));
  const roots=P.list(u,'grass'),first=roots.find(r=>r.key===moved.key),wild=roots.find(r=>r.id==='1377');
  const v=F.migrate(plantEdit(u,n=>P.moveStand(n,[first,wild],{x:.6,y:3.85})));F.valid(v);
- a.equal(G.plants(v).length,32);
+ a.equal(G.plants(v).length,122);
  a.equal(G.plants(v).find(r=>r.id===moved.id).x,.6);
  a.equal(G.plants(v).at(-1).growthStart,wild.start);
- a.throws(()=>F.previewSilvergrass(v,p),/서른/);
+ a.throws(()=>F.previewSilvergrass(v,p),/120포기/);
  a.equal(s.sunlight.balance,v.sunlight.balance);
 });
 test('moving a thatched shelter lowers the front clump and regrows the rear one once after reload',()=>{
@@ -317,4 +318,85 @@ test('moving a thatched shelter lowers the front clump and regrows the rear one 
  const again=F.migrate(v);F.valid(again);
  a.equal(P.list(again,'grass').filter(q=>q.id===rear.id).length,1);
  a.equal(G.plants(again).length,2);
+});
+
+test('old grass plots can add the 31st and 120th clumps, reuse gaps, and reject invalid IDs',()=>{
+ const s=plantingGarden(),P=F.WildPlants,cal=F.Environment.calendar(s);
+ const point=i=>({x:1.9+i%12*.10,y:3.16+Math.floor(i/12)*.10});
+ for(let i=0;i<30;i++)G.place(s,point(i),cal);
+ const old=F.migrate(F.clone(s)),first=P.list(old,'grass').find(q=>q.wild&&!q.reason);
+ const t=F.migrate(plantEdit(old,n=>P.place(n,first.key,{x:.35,y:3.75},true)));
+ a.equal(G.plants(t).at(-1).id,'silvergrass-31');
+ for(let i=31;i<119;i++)G.place(t,point(i),cal);
+ const other=P.list(t,'grass').find(q=>q.wild&&!q.reason);
+ const v=F.migrate(plantEdit(t,n=>P.place(n,other.key,{x:.5,y:2.65},true)));
+ a.equal(G.plants(v).at(-1).id,'silvergrass-120');
+ a.deepEqual(G.plants(v).slice(0,30),G.plants(s));
+ a.throws(()=>G.place(v,point(30),cal),/120포기/);
+ for(const id of ['silvergrass-121','silvergrass-0','silvergrass-031']){
+  const bad=F.clone(v);G.plants(bad).at(-1).id=id;
+  a.throws(()=>G.validate(bad),/억새/);
+ }
+ const cut=P.list(v,'grass').find(q=>q.id==='silvergrass-31');
+ const reused=plantEdit(v,n=>P.cut(n,cut));
+ G.place(reused,point(30),cal);F.valid(reused);
+ a.equal(G.plants(reused).at(-1).id,'silvergrass-31');
+});
+test('the mixed meadow follows the far bank and keeps water, the near bank and closed areas off limits',()=>{
+ const s=plantingGarden(),P=F.WildPlants,bank={x:.75,y:2.56},near={x:.75,y:2.25},water={x:.75,y:2.36};
+ a.ok(!W.inStream(s,near)&&W.inStream(s,water));
+ a.throws(()=>F.previewSilvergrass(s,near),/건너/);
+ a.throws(()=>F.previewSilvergrass(s,water),/시냇물/);
+ const q=P.list(s,'grass').find(t=>!t.reason);
+ const u=plantEdit(s,n=>P.place(n,q.key,bank,true));
+ const t=F.migrate(u);
+ a.ok(P.list(t,'grass').some(r=>F.Space.distance(r,bank)===0));
+ const custom=F.clone(s);
+ custom.world.waterway=require(web+'waterway').normalise({bank:'outer'});
+ a.ok(!W.inStream(custom,bank));a.throws(()=>F.previewSilvergrass(custom,bank),/건너/);
+ for(const name of ['세잎클로버','사초','남쪽 숲 고사리']){
+  const plant=P.list(t,'south').find(q=>q.name===name&&!q.reason),p={x:2,y:3.13};
+  a.throws(()=>plantEdit(t,n=>P.place(n,plant.key,bank)));
+  for(const divide of [false,true]){
+   const v=F.migrate(plantEdit(t,n=>P.place(n,plant.key,p,divide)));F.valid(v);
+   a.ok(P.list(v,'south').some(q=>q.name===name&&F.Space.distance(q,p)===0));
+   a.throws(()=>F.previewSilvergrass(v,p),/식물/);
+  }
+ }
+ for(const type of ['cherry','zelkova']){
+  const tree=P.list(t,'tree').find(q=>q.id.startsWith(type));
+  const v=F.migrate(plantEdit(t,n=>P.place(n,tree.key,{x:2.25,y:3.13})));
+  a.equal(P.list(v,'tree').find(r=>r.id===tree.id).y,3.13);
+ }
+ A.run(F,t,'area','meadow',false);
+ a.throws(()=>F.previewSilvergrass(t,bank),/열어/);
+ a.equal(G.active(t).length,0);
+});
+test('bamboo, shoots, grove herbs and moss ferns share the moss edge but keep the connector open',()=>{
+ const s=plantingGarden(),P=F.WildPlants;B.spawnShoots(s);
+ const edge={x:.36,y:-.24},path={x:W.bambooConnectorX(-.26),y:-.26};
+ const fern=P.list(s,'wood').find(q=>!q.reason);
+ const v=plantEdit(s,n=>P.place(n,fern.key,{x:.25,y:-.24}));
+ for(const kind of ['bamboo','shoot','herb']){
+  const q=P.list(v,kind).find(q=>kind==='herb'?q.id.startsWith('grove-'):kind==='shoot'||!q.reason);
+  for(const divide of kind==='bamboo'?[false,true]:[false]){
+   const t=F.migrate(plantEdit(v,n=>P.place(n,q.key,edge,divide)));F.valid(t);
+   a.ok(P.list(t,kind).some(q=>F.Space.distance(q,edge)<1e-6));
+   a.ok(P.list(t,'wood').some(q=>q.key===fern.key&&q.x===.25));
+  }
+  for(const p of [path,{x:.36,y:.32},{x:.25,y:-.24}])a.throws(()=>plantEdit(v,n=>P.place(n,q.key,p)));
+ }
+ a.ok(!B.inside(edge));
+ A.run(F,v,'area','lower',false);
+ a.equal(P.list(v,'bamboo').length,0);
+});
+test('both hand-planted edges accept whole stands and preserve their offsets across a reload',()=>{
+ const s=plantingGarden(),P=F.WildPlants;
+ for(const [kind,id,x,y] of [['grass','2',.58,2.56],['bamboo','361',.32,-.18]]){
+  const roots=P.list(s,kind),first=roots.find(q=>q.id===id),group=P.stand(roots,first,.30);
+  a.ok(group.length>=2);
+  const v=F.migrate(plantEdit(s,n=>P.moveStand(n,group,{x,y})));F.valid(v);
+  const rows=P.list(v,kind);
+  for(const q of group)a.ok(rows.some(r=>F.Space.distance(r,{x:x+q.x-first.x,y:y+q.y-first.y})<1e-6));
+ }
 });

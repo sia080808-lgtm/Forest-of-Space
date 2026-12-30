@@ -259,20 +259,8 @@
  const gravelBounds={...W.MEADOW_BAND,y0:W.REGIONS.south.y0};
  const pointInRegion=(s,p,region,id=p.id)=>W.inside(s,p,region==='lower'?W.BAMBOO_BAND:
   family(id)==='gravel'?gravelBounds:W.MEADOW_BAND)&&W.areaContains(s,p);
- function southBank(s,q){
-  const g=W.streamGeometry(s);
-  if(!g)return q.y>=W.MEADOW_BAND.y0;
-  if(q.y>g.box.y1)return true;
-  const bank=g.outlines[0];
-  // Outermost intersection, including bends that double back.
-  for(let i=0;i<bank.length;i++){
-   const a=bank[i],b=bank[(i+1)%bank.length];
-   if((a.x>q.x)!==(b.x>q.x)&&q.y<=a.y+(q.x-a.x)*(b.y-a.y)/(b.x-a.x))return false;
-  }
-  return true;
- }
  const usable=(s,p,region,id)=>pointInRegion(s,p,region,id)&&W.inside(s,p,W.accessTravel(s))&&W.travelSite(s,p)&&
-  (family(id)!=='gravel'||southBank(s,p))&&!W.inWater(s,p)&&!W.inStream(s,p)&&!W.streamFlooded(s,p);
+  (family(id)!=='gravel'||W.southBank(s,p))&&!W.inWater(s,p)&&!W.inStream(s,p)&&!W.streamFlooded(s,p);
  function nextId(s,type,reserved=new Set()){
   const d=spec(type);
   if(!d)return null;

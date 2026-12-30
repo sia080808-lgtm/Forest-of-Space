@@ -167,7 +167,7 @@ function herbRoots(s,add){
   groveHerbs(s,B.stems(s),([cell,x,y],id)=>{
    const p={x,y};
    if(S.contact(p,blocks)!=='behind'&&!boxes.some(b=>W.inside(s,p,b)))
-    add('herb',id,p,false,{name:leafNames[cell],tip:'대숲의 빈 땅'});
+    add('herb',id,p,false,{name:leafNames[cell],tip:groveTip});
   });
  }
 }
@@ -196,7 +196,7 @@ function validate(s){
      [...W.Reeds.all(s),...W.Reeds.stored(s)].some(q=>q.id===id):
      !S.site(id)||s.world.southFerns?.[id])))invalid();
  }
- // Wild grass has hundreds of independent seeds. Only planted clumps use the 30 slots.
+ // Wild grass has hundreds of independent seeds. Only newly planted clumps use numbered slots.
  for(const [name,pattern,limit] of [['grass',/^\d+$/,4096],['creek',/^(flower-[0-3]-[01]|waterleaf-[0-3])$/,12],
   ['recover',/^[\w-]{1,64}$/,512]]){
   if(d[name]===undefined)continue;
@@ -206,10 +206,11 @@ function validate(s){
 }
 const names={herb:'들풀',wood:'이끼숲 고사리',tree:'나무',moss:'이끼 자리',south:'남쪽 숲 고사리',reed:'갈대 군락',flower:'물봉선',waterleaf:'물수세미',
  lily:'수련',duck:'개구리밥',grass:'은빛 억새',fern:'대숲 고사리',shoot:'죽순',bamboo:'대나무'};
+const groveTip='대숲과 이끼숲이 만나는 길옆이나 대숲의 빈 땅';
 const fernTip='호숫가를 포함한 열린 숲의 마른 땅';
-const tips={herb:'숲의 마른 땅',wood:fernTip,tree:'다른 나무와 떨어진 빈 땅',moss:'이끼 자리를 옮길 마른 땅',south:'남쪽 숲이나 시냇물 양쪽의 마른 땅',reed:'호숫가나 시냇가의 얕은 물',
+const tips={herb:'숲의 마른 땅',wood:fernTip,tree:'다른 나무와 떨어진 빈 땅',moss:'이끼 자리를 옮길 마른 땅',south:'남쪽 숲과 시냇가, 바람들판 초입의 마른 땅',reed:'호숫가나 시냇가의 얕은 물',
  flower:'시냇물 옆의 마른 둑',waterleaf:'징검다리에서 떨어진 얕은 시냇물',lily:'호숫가 안쪽의 얕은 물',
- duck:'호숫가의 잔잔한 물',grass:'바람들판의 마른 땅',fern:fernTip,shoot:'대숲의 빈 땅',bamboo:'대숲의 빈 땅'};
+ duck:'호숫가의 잔잔한 물',grass:'시냇물 건너편과 바람들판의 마른 땅',fern:fernTip,shoot:groveTip,bamboo:groveTip};
 function list(s,filter){
  const cal=E.calendar(s),out=[],d=s.world.wildPlants;
  function add(kind,id,q,mature,extra){
@@ -287,6 +288,21 @@ function standRoots(s,selection){
  });
  return roots;
 }
+// Only the planting tool extends beyond the grove. Keep wild shoots and
+// automatic replacements in their native band, even when the border is open.
+function bambooSoil(s,p,blocks){
+ if(!W.areaOpen(s,'lower')||!W.inside(s,p,W.accessTravel(s))||W.inWater(s,p)||!Space.walkable(s,p))return false;
+ if(!B.inside(p)){
+  if(!W.inside(s,p,W.MOSS_EDGE)||onConnector(p))return false;
+  const region=W.MOSS_EDGE;
+  const bases=groundBlocks(s,S.obstructions(s,{},null,null,region),region);
+  if(S.contact(p,bases)==='behind'||S.mossRoots(s).some(q=>gap(q,p)<S.MOSS_GAP))return false;
+ }
+ return !blocks.some(b=>p.x>=b.x0-.018&&p.x<=b.x1+.018&&p.y>=b.y0-.014&&p.y<=b.y1+.014);
+}
+function onConnector(p){
+ return p.y>=B.Y1&&p.y<=W.BAMBOO_TRAIL.y&&Math.abs(p.x-W.bambooConnectorX(p.y))<.075;
+}
 function checkFernGround(s,targets,kind){
  const region=W.travelBounds(s),blocks=groundBlocks(s,S.obstructions(s,{},null,null,region),region);
  const other=[];
@@ -294,10 +310,15 @@ function checkFernGround(s,targets,kind){
  if(kind!=='south'&&W.areaOpen(s,'south'))other.push(...S.selectable(s));
  if(kind!=='fern'&&W.areaOpen(s,'lower'))other.push(...W.BambooFerns.all(s).filter(q=>!q.stored&&!q.dormant));
  const meadow=targets.some(p=>p.y>=W.SOUTH_STREAM.end-.2)?G.obstructions(s):[];
+ if(targets.some(p=>p.y>=W.REGIONS.south.y0&&p.y<=W.MEADOW_EDGE.y1))other.push(...G.plants(s));
+ if(W.areaOpen(s,'lower')&&targets.some(p=>W.inside(s,p,W.MOSS_EDGE))){
+  other.push(...B.trunks(s).map(q=>q.o),...B.liveShoots(s));
+  for(const q of s.world.bambooCycle?.young??[])if(!q.dormant)other.push({x:q.x,y:q.y+B.YOUNG_ROOT_OFFSET});
+ }
  for(const p of targets){
   if(!W.fernGround(s,p)||W.inStream(s,p)||W.streamFlooded(s,p)||!Space.walkable(s,p)||
-   W.inside(s,p,W.REGIONS.south)&&S.path(p)||S.contact(p,blocks)==='behind'||
-   p.y>=W.SOUTH_STREAM.end-.2&&(G.onTrail(s,p)||G.contact(p,meadow)))
+   W.inside(s,p,W.REGIONS.south)&&S.path(p)||W.areaOpen(s,'lower')&&onConnector(p)||S.contact(p,blocks)==='behind'||
+   p.y>=W.REGIONS.south.y0&&G.onTrail(s,p)||G.contact(p,meadow))
    fail('물과 길, 사물 밑동을 피해 열린 숲의 마른 땅을 골라 주세요.');
   if(other.some(q=>gap(p,q)<S.MOSS_GAP))fail('다른 식물과 조금 떨어뜨려 주세요.');
  }
@@ -331,8 +352,7 @@ function moveStand(s,selection,point){
    ...B.liveShoots(s).filter(t=>!ids.has(t.id)),...cycle.young.flatMap((q,i)=>q.dormant||ids.has('young-'+i)?[]:
     [{x:q.x,y:q.y+B.YOUNG_ROOT_OFFSET}])];
   for(const p of targets){
-   if(!B.inside(p)||!W.inside(s,p,W.accessTravel(s))||W.inWater(s,p)||!Space.walkable(s,p)||
-      blocks.some(b=>p.x>=b.x0-.018&&p.x<=b.x1+.018&&p.y>=b.y0-.014&&p.y<=b.y1+.014))
+   if(!bambooSoil(s,p,blocks))
     fail('길과 사물을 피해 군락이 들어갈 자리를 골라 주세요.');
    if(other.some(t=>gap(t,p)<.065))fail('다른 대나무와 겹쳐요. 조금 옆으로 옮겨 보세요.');
   }
@@ -370,7 +390,7 @@ function place(s,key,point,divide=false){
  case 'herb':{
   if(!Space.walkable(s,p)||W.inWater(s,p)||W.inStream(s,p)||
    S.contact(p,groundBlocks(s,S.obstructions(s,{},null,null,W.travelBounds(s)),W.travelBounds(s)))==='behind')far();
-  if(id.startsWith('grove-')&&(!B.inside(p)||bambooFootprints(s).some(b=>W.inside(s,p,b))))far();
+  if(id.startsWith('grove-')&&!bambooSoil(s,p,bambooFootprints(s)))far();
   if(roots.some(t=>t.id!==id&&gap(t,p)<.042))crowded();
   const changes=d.herbs??={};
   changes[id]=id.startsWith('edge-')?{...p,cell:q.cell,width:q.width,side:q.side,small:q.small}:p;
@@ -394,8 +414,9 @@ function place(s,key,point,divide=false){
   break;
  }
  case 'south':{
-  if(q.species==='fern')checkFernGround(s,[p],q.kind);
+  if(q.species==='fern'||W.areaOpen(s,'meadow')&&W.inside(s,p,W.MEADOW_EDGE))checkFernGround(s,[p],q.kind);
   else if(!S.soil(s,p))far();
+  else if(G.plants(s).some(z=>gap(p,z)<S.MOSS_GAP))crowded();
   const plants=S.selectable(s);
   if(plants.some(z=>(divide||z.id!==id)&&gap(p,z)<(z.form===5?.032:.092)))crowded();
   const records=w.southFerns??={};
@@ -470,8 +491,7 @@ function place(s,key,point,divide=false){
   break;
  }
  case 'shoot':case 'bamboo':{
-  if(!B.inside(p)||!W.inside(s,p,W.accessTravel(s))||W.inWater(s,p)||
-    !Space.walkable(s,p)||bambooFootprints(s).some(b=>p.x>=b.x0-.018&&p.x<=b.x1+.018&&p.y>=b.y0-.014&&p.y<=b.y1+.014))far();
+  if(!bambooSoil(s,p,bambooFootprints(s)))far();
   const cycle=B.cycleOf(s);
   if(B.trunks(s).some(o=>(divide||q.kind!=='bamboo'||String(o.i)!==id)&&gap(o.o,p)<.065)||
     B.liveShoots(s).some(o=>(divide||o.id!==id)&&gap(o,p)<.075)||cycle.young.some(o=>gap({x:o.x,y:o.y+B.YOUNG_ROOT_OFFSET},p)<.08))crowded();

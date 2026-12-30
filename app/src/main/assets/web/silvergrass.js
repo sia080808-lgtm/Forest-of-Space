@@ -7,7 +7,7 @@
 const dep=name=>typeof module==='object'?require('./'+name+'.js'):globalThis[
  {environment:'ForestEnvironment','fortress-ruins':'ForestFortressRuins',objects:'ForestObjects',shelter:'ForestShelter',trees:'ForestTrees','bamboo-grove':'ForestBambooGrove'}[name]];
 const SEASON=3600, GROWTH=SEASON*2;
-const ROTATION=10, SAMPLE=60, MAX_SLOTS=60, LIMIT=30, NAME='은빛 억새';
+const ROTATION=10, SAMPLE=60, MAX_SLOTS=60, LIMIT=120, NAME='은빛 억새';
 const GOBI_SITE_LIMIT=12, GOBI_SPROUT_LIMIT=2;
 const STAGES=Object.freeze([
  Object.freeze({stage:1,width:.42,height:.37}),
@@ -87,23 +87,25 @@ function appearance(p,cal){
 const plants=s=>s.world.silvergrassPlants??[];
 const waiting=(s,p)=>p.due>s.worldTick;
 const active=s=>World.areaOpen(s,'meadow')?plants(s).filter(p=>!waiting(s,p)):[];
-// Numeric IDs are the original 30 planting slots. A moved meadow root owns its seed.
+// Numeric IDs count towards the planting limit. A moved meadow root owns its seed.
 const movedSeed=id=>/^silvergrass-wild-([1-9]\d{0,5})$/.exec(id)?.[1];
+const plantingId=id=>/^silvergrass-[1-9]\d*$/.test(id)&&Number(id.slice('silvergrass-'.length))<=LIMIT;
+const fullMessage='새로 심을 수 있는 억새 '+LIMIT+'포기를 모두 심었어요. 기존 억새는 옮길 수 있어요.';
 const label=id=>id&&!movedSeed(id)?NAME+' '+id.slice('silvergrass-'.length):NAME;
 const footprint=p=>({x0:p.x-.115,x1:p.x+.115,y0:p.y-.032,y1:p.y+.032});
 // The original arch and its broad buffer only guide automatic seed placement.
 // Hand planting needs room for the foot, including on the dry upper verge.
 const plantingBounds={x0:World.MAP_SIDES.x0+.035,x1:World.MAP_SIDES.x1-.035,
- y0:World.SOUTH_STREAM.end-.20,y1:World.SOUTH_SCROLL_END-.035};
+ y0:World.REGIONS.south.y0,y1:World.SOUTH_SCROLL_END-.035};
 function onTrail(s,p,strips=trailStrips(s)){return strips.some(strip=>strip.points.some(q=>rootDistance(p,q)<q.radius*.61));}
 function preview(s,p,id,moving=false){
  if(!World.areaOpen(s,'meadow'))throw Error('바람 들판을 먼저 열어주세요.');
  const old=id&&plants(s).find(q=>q.id===id);
  if(id&&!old)throw Error('옮길 억새를 찾지 못했어요.');
- if(!id&&!moving&&plants(s).filter(q=>!movedSeed(q.id)).length>=LIMIT)
-  throw Error('새로 심을 억새 자리가 서른 곳 모두 찼어요. 기존 억새는 옮길 수 있어요.');
- if(!World.inside(s,p,plantingBounds))throw Error('바람들판 안쪽에 억새 밑동을 놓아 주세요.');
+ if(!id&&!moving&&plants(s).filter(q=>plantingId(q.id)).length>=LIMIT)throw Error(fullMessage);
+ if(!World.inside(s,p,plantingBounds))throw Error('시냇물 건너편이나 바람들판 안쪽에 억새 밑동을 놓아 주세요.');
  if(World.inStream(s,p)||World.streamFlooded(s,p))throw Error('시냇물 밖의 마른 땅을 골라 주세요.');
+ if(!World.southBank(s,p))throw Error('시냇물 건너 바람들판 쪽의 마른 땅을 골라 주세요.');
  if(onTrail(s,p))
   throw Error('마사토길에서 밑동을 조금 옆으로 옮겨 주세요.');
  const box=footprint(p),ruin=World.meadowRuin(s);
@@ -123,7 +125,9 @@ function place(s,pose,cal,source){
   list.push({x:pose.x,y:pose.y,id:'silvergrass-wild-'+source.id,growthStart:source.start});
  }else{
   let slot=1;
-  while(list.some(p=>p.id==='silvergrass-'+slot))slot++;
+  const used=new Set(list.map(p=>p.id));
+  while(used.has('silvergrass-'+slot))slot++;
+  if(slot>LIMIT)throw Error(fullMessage);
   list.push({x:pose.x,y:pose.y,id:'silvergrass-'+slot,growthStart:growthClock(cal)});
  }
  s.layoutRevision++;
@@ -416,7 +420,7 @@ function growGobiShoots(s,cal,obstructions,mounds){
 }
 
 function replant(s,cal,changed,blocks){
- if(!changed.some(b=>b.y1>plantingBounds.y0))return;
+ if(!changed.some(b=>b.y1>World.SOUTH_STREAM.end-.2))return;
  const end=World.SOUTH_SCROLL_END,pools=Puddles.active(s),roofs=changed.filter(b=>b.grassShelter);
  // Pool-edge roots are generated separately. Keep the bank on the same side
  // and reserve only the covered roots, using the same IDs as a manual move.
@@ -473,7 +477,7 @@ function replant(s,cal,changed,blocks){
 function validate(s){
  const list=s.world.silvergrassPlants;
  if(list!==undefined&&(!Array.isArray(list)||list.length>LIMIT+4096||new Set(list.map(p=>p?.id)).size!==list.length||
-  list.some(p=>!p||(!/^silvergrass-([1-9]|[12]\d|30)$/.test(p.id)&&s.world.wildPlants?.grass?.[movedSeed(p.id)]!==true)||
+  list.some(p=>!p||(!plantingId(p.id)&&s.world.wildPlants?.grass?.[movedSeed(p.id)]!==true)||
   p.due!==undefined&&(!Number.isSafeInteger(p.due)||p.due<0)||
   !World.inside(s,p,plantingBounds)||
   p.divided!==undefined&&p.divided!==true||!Number.isSafeInteger(p.growthStart)||p.growthStart< -GROWTH)))

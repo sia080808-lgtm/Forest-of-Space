@@ -355,7 +355,8 @@ function crowns(s){
  return extra?.length?rooted.concat(extra.map(({id,from})=>({...site(from),id}))):rooted;
 }
 function fernLocation(s,p,end,origin){
- return within(p,end)||origin&&species(origin)==='fern'&&World.fernGround(s,p);
+ return within(p,end)||origin&&World.fernGround(s,p)&&
+  (species(origin)==='fern'||World.areaOpen(s,'meadow')&&World.inside(s,p,World.MEADOW_EDGE));
 }
 function active(s,positions={},facility,restore){
  if(!World.areaOpen(s,'south'))return [];

@@ -246,6 +246,12 @@ function spotError(s,t,established=false){
  const reason=regionalUnlockReason(s,type);
  if(reason)return bambooApproachTree(s,type)?'대숲 앞 북쪽 샛길에 심어주세요.':
   type==='willow'?'호수가 열리면 수양버들을 심을 수 있어요.':reason+' 심을 수 있어요.';
+ // Continue the southern grove across the dry lip of the meadow.
+ if(type!=='willow'&&World.areaOpen(owned,'meadow')&&t.y>=World.SOUTH_STREAM.end-.20&&
+    t.y<=World.MEADOW_EDGE.y1&&t.x>=World.meadowTreeBounds.x0&&t.x<=World.meadowTreeBounds.x1){
+  if(!established&&!t.stored&&(World.inStream(s,t)||World.streamFlooded(s,t)))return '시냇물 밖에 나무를 심어주세요.';
+  return null;
+ }
  if(type==='zelkova'&&World.southScrollOpen(s)&&World.inside(s,t,World.meadowTreeBounds)){
   if(established||World.meadowTreeSite(s,t))return null;
   return '고원에서는 시냇가에서 넘어오는 길목이나 고성 잔해 뒤편에 느티나무를 심어주세요.';
