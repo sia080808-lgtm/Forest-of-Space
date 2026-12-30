@@ -94,9 +94,54 @@ public final class ForestWallpaperService extends WallpaperService {
     // real wallpaper after a few seconds instead of twenty.
     private static final long REST_AFTER = 3000, REST_PREVIEW = 0, PULSE = 5000, PULSE_LOADING = 1000;
     private boolean appFront;
+    // 1.3.218 put the whole forest down three seconds after the app came to the front and loaded it again on the way
+    // home. Every return therefore rebuilt the game from nothing (hundreds of pictures): the home screen stood still on
+    // the last frame, the zoomed one left by the dive, and showed blank paper whenever the surface had no earlier
+    // frame to hold. The forest of the installed wallpaper now only sleeps while the app is in front: it draws one
+    // frame at the resting composition (the app covers it by now) and is paused. Coming home resumes it at once.
+    // It is put down only when Android reports memory pressure (onTrimMemory), when its renderer is lost, or when it
+    // is the picker's preview. Same resolution and pictures as before.
+    private static final long SETTLE = 350;
+    private boolean settling;
     private final Runnable rest = new Runnable() {
-        @Override public void run() { if ((appFront || gameCoveringWallpaper) && !shown && web != null) release(); }
+        @Override public void run() {
+            if (!(appFront || gameCoveringWallpaper) || shown || web == null || settling) return;
+            if (loaded && attached && owner != null && owner.painted && !owner.isPreview()) {
+                try {
+                    web.onResume();
+                    web.evaluateJavascript("window.ForestWallpaper&&ForestWallpaper.settle?ForestWallpaper.settle():false", null);
+                    web.postInvalidateOnAnimation();
+                    settling = true;
+                    ui.postDelayed(ForestWallpaperService.this.letGo, SETTLE);
+                    return;
+                } catch (RuntimeException ignored) { }
+            }
+            if (!keepAsleep()) release();
+        }
     };
+    private final Runnable letGo = new Runnable() {
+        @Override public void run() {
+            settling = false;
+            if (shown || web == null) return;
+            if ((appFront || gameCoveringWallpaper) && !keepAsleep()) release();
+            else { try { web.onPause(); } catch (RuntimeException ignored) { } }
+        }
+    };
+    /** A loaded forest that is the installed wallpaper stays in memory, paused, while the app is in front. */
+    private boolean keepAsleep() { return loaded && inUse() && (owner == null || !owner.isPreview()); }
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // Running low or critical while something of ours is in front, or the process is a candidate for removal.
+        boolean pressed = level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND;
+        if (pressed && !shown && web != null && (appFront || gameCoveringWallpaper)) {
+            ui.removeCallbacks(rest);
+            release();
+        }
+    }
+    @Override public void onLowMemory() {
+        super.onLowMemory();
+        if (!shown && web != null && (appFront || gameCoveringWallpaper)) { ui.removeCallbacks(rest); release(); }
+    }
     private long restAfter() { return (owner != null && owner.isPreview()) || !inUse() ? REST_PREVIEW : REST_AFTER; }
     static void gameCoversWallpaper(boolean covered) {
         if (gameCoveringWallpaper == covered) return;
@@ -245,6 +290,7 @@ public final class ForestWallpaperService extends WallpaperService {
     @Override public void onDestroy() {
         ui.removeCallbacks(recover);
         ui.removeCallbacks(rest);
+        ui.removeCallbacks(letGo);
         unregisterReceiver(screen);
         if (live == this) live = null;
         engines.clear(); owner = null;
@@ -418,6 +464,7 @@ public final class ForestWallpaperService extends WallpaperService {
         if (bridge != null) MainActivity.SAVE_QUEUE.display(bridge.surface, false);
         bridge = null;
         watch = null; ui.removeCallbacks(pulse);
+        ui.removeCallbacks(letGo); settling = false;
         attached = true;
         loaded = false; shown = false; width = 0; height = 0;
         if (web != null) {
