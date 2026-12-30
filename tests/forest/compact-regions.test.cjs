@@ -253,3 +253,68 @@ test('silvergrass can be divided at the left edge and replanted beside the strea
  s.world.meadowRuin={...W.MEADOW_RUIN,stored:true};
  a.doesNotThrow(()=>G.preview(s,W.MEADOW_RUIN));
 });
+
+function plantingGarden(){
+ const s=F.create(0,341);
+ s.worldTick=4800;s.started=true;s.environment.tutorialDone=true;s.sunlight.balance=2000;
+ for(const id of W.ADMIN_AREAS)A.run(F,s,'area',id,true);
+ return s;
+}
+const plantEdit=(s,fn)=>F.transaction(s,fn,()=>true);
+test('all three fern origins transplant and divide on lake soil, never in the lake',()=>{
+ const s=plantingGarden(),P=F.WildPlants;
+ for(const [kind,point] of [['wood',{x:2.25,y:-.06}],['south',{x:3.14,y:.60}],['fern',{x:2.25,y:1.15}]]){
+  const q=P.list(s,kind).find(p=>!p.reason&&p.name.includes('고사리'));
+  for(const divide of [true,false]){
+   a.throws(()=>plantEdit(s,n=>P.place(n,q.key,{x:W.LAKE.cx,y:W.LAKE.cy},divide)));
+   const v=F.migrate(plantEdit(s,n=>P.place(n,q.key,point,divide)));F.valid(v);
+   const r=P.list(v,kind).find(t=>F.Space.distance(t,point)===0);
+   a.equal(r.name,q.name);a.equal(r.stage,divide?1:q.stage);
+   a.equal(r.key===q.key,!divide);
+  }
+ }
+ const other=P.list(s,'south').find(q=>q.name==='세잎클로버');
+ a.throws(()=>plantEdit(s,n=>P.place(n,other.key,{x:3.14,y:.60})));
+ A.run(F,s,'area','lakeshore',false);
+ a.throws(()=>plantEdit(s,n=>P.place(n,P.list(n,'wood')[0].key,{x:3.14,y:.60})));
+});
+test('30 occupied slots allow wild and mixed stand moves while limiting actual new grass',()=>{
+ const s=plantingGarden(),P=F.WildPlants,cal=F.Environment.calendar(s);
+ for(let i=0;i<G.LIMIT;i++)G.place(s,{x:1.9+i%10*.12,y:3.2+Math.floor(i/10)*.12},cal);
+ const q=P.list(s,'grass').find(t=>t.wild&&!t.reason),p={x:.35,y:3.75};
+ a.throws(()=>plantEdit(s,n=>P.place(n,q.key,p,true)),/서른/);
+ const t=plantEdit(s,n=>P.place(n,q.key,p));
+ const moved=P.list(t,'grass').find(r=>F.Space.distance(r,p)===0);
+ a.equal(moved.start,q.start);a.ok(!P.list(t,'grass').some(r=>r.key===q.key));
+ const u=F.migrate(plantEdit(t,n=>P.place(n,moved.key,{x:.1,y:3.75})));
+ const roots=P.list(u,'grass'),first=roots.find(r=>r.key===moved.key),wild=roots.find(r=>r.id==='1377');
+ const v=F.migrate(plantEdit(u,n=>P.moveStand(n,[first,wild],{x:.6,y:3.85})));F.valid(v);
+ a.equal(G.plants(v).length,32);
+ a.equal(G.plants(v).find(r=>r.id===moved.id).x,.6);
+ a.equal(G.plants(v).at(-1).growthStart,wild.start);
+ a.throws(()=>F.previewSilvergrass(v,p),/서른/);
+ a.equal(s.sunlight.balance,v.sunlight.balance);
+});
+test('moving a thatched shelter lowers the front clump and regrows the rear one once after reload',()=>{
+ const s=plantingGarden(),id=D.ROOF+'-1',P=F.WildPlants,x=.35,y=3.75;
+ let u=plantEdit(s,n=>F.layout(n,{[id]:{x:2.35,y:3.53}},{purchase:true}));
+ for(const site of [{x:x-.08,y:y+.025},{x:x+.08,y:y-.025}]){
+  const q=P.list(u,'grass').find(q=>q.wild&&!q.reason);
+  u=plantEdit(u,n=>P.place(n,q.key,site));
+ }
+ const before=F.clone(u);
+ a.throws(()=>F.transaction(u,n=>F.layout(n,{[id]:{x,y}}),()=>false),/저장/);
+ a.deepEqual(u,before);
+ const v=F.migrate(plantEdit(u,n=>F.layout(n,{[id]:{x,y}})));F.valid(v);
+ const [front,rear]=G.plants(v),blocks=G.obstructions(v);
+ a.deepEqual(front,G.plants(u)[0]);
+ const tuft=G.renderedTufts([],F.Environment.calendar(v),[],blocks,G.active(v),W.SOUTH_SCROLL_END).find(t=>t.id===front.id);
+ a.ok(tuft.front&&tuft.low&&tuft.style.height<1);
+ a.ok(rear.due>=v.worldTick+G.REGROW_DELAY);
+ a.equal(G.contact(rear,blocks),null);
+ a.ok(!P.list(v,'grass').some(q=>q.id===rear.id));
+ v.worldTick=rear.due;
+ const again=F.migrate(v);F.valid(again);
+ a.equal(P.list(again,'grass').filter(q=>q.id===rear.id).length,1);
+ a.equal(G.plants(again).length,2);
+});

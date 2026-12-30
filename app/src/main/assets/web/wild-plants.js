@@ -206,9 +206,10 @@ function validate(s){
 }
 const names={herb:'들풀',wood:'이끼숲 고사리',tree:'나무',moss:'이끼 자리',south:'남쪽 숲 고사리',reed:'갈대 군락',flower:'물봉선',waterleaf:'물수세미',
  lily:'수련',duck:'개구리밥',grass:'은빛 억새',fern:'대숲 고사리',shoot:'죽순',bamboo:'대나무'};
-const tips={herb:'숲의 마른 땅',wood:'이끼숲의 마른 땅',tree:'다른 나무와 떨어진 빈 땅',moss:'이끼 자리를 옮길 마른 땅',south:'남쪽 숲이나 시냇물 양쪽의 마른 땅',reed:'호숫가나 시냇가의 얕은 물',
+const fernTip='호숫가를 포함한 열린 숲의 마른 땅';
+const tips={herb:'숲의 마른 땅',wood:fernTip,tree:'다른 나무와 떨어진 빈 땅',moss:'이끼 자리를 옮길 마른 땅',south:'남쪽 숲이나 시냇물 양쪽의 마른 땅',reed:'호숫가나 시냇가의 얕은 물',
  flower:'시냇물 옆의 마른 둑',waterleaf:'징검다리에서 떨어진 얕은 시냇물',lily:'호숫가 안쪽의 얕은 물',
- duck:'호숫가의 잔잔한 물',grass:'바람들판의 마른 땅',fern:'대숲의 그늘진 땅',shoot:'대숲의 빈 땅',bamboo:'대숲의 빈 땅'};
+ duck:'호숫가의 잔잔한 물',grass:'바람들판의 마른 땅',fern:fernTip,shoot:'대숲의 빈 땅',bamboo:'대숲의 빈 땅'};
 function list(s,filter){
  const cal=E.calendar(s),out=[],d=s.world.wildPlants;
  function add(kind,id,q,mature,extra){
@@ -227,7 +228,7 @@ function list(s,filter){
  if(want('moss'))for(const p of Obj.patchesOf(s,'moss'))if(W.areaContains(s,p))add('moss',p.id,p,false);
  if(want('wood'))for(const p of S.mossPlants(s))add('wood',p.id,p,p.stage===2,{from:p.from,age:p.age,stage:p.stage});
  if(want('south'))for(const p of S.selectable(s))add('south',p.id,p,p.stage===2,
-  {age:p.age,stage:p.stage,name:S.plantName(p)});
+  {age:p.age,stage:p.stage,name:S.plantName(p),species:S.species(p),tip:S.species(p)==='fern'?fernTip:tips.south});
  if(want('reed'))for(const p of W.Reeds.all(s))if(W.areaContains(s,p))add('reed',p.id,p,W.Reeds.stage(p)===2);
  if(W.areaOpen(s,'lakeshore')&&W.liquidLake(s)&&cal.id!=='winter'){
   if(want('lily'))for(const p of s.world.lake.lilies??[]){
@@ -286,6 +287,21 @@ function standRoots(s,selection){
  });
  return roots;
 }
+function checkFernGround(s,targets,kind){
+ const region=W.travelBounds(s),blocks=groundBlocks(s,S.obstructions(s,{},null,null,region),region);
+ const other=[];
+ if(kind!=='wood')other.push(...S.mossRoots(s));
+ if(kind!=='south'&&W.areaOpen(s,'south'))other.push(...S.selectable(s));
+ if(kind!=='fern'&&W.areaOpen(s,'lower'))other.push(...W.BambooFerns.all(s).filter(q=>!q.stored&&!q.dormant));
+ const meadow=targets.some(p=>p.y>=W.SOUTH_STREAM.end-.2)?G.obstructions(s):[];
+ for(const p of targets){
+  if(!W.fernGround(s,p)||W.inStream(s,p)||W.streamFlooded(s,p)||!Space.walkable(s,p)||
+   W.inside(s,p,W.REGIONS.south)&&S.path(p)||S.contact(p,blocks)==='behind'||
+   p.y>=W.SOUTH_STREAM.end-.2&&(G.onTrail(s,p)||G.contact(p,meadow)))
+   fail('물과 길, 사물 밑동을 피해 열린 숲의 마른 땅을 골라 주세요.');
+  if(other.some(q=>gap(p,q)<S.MOSS_GAP))fail('다른 식물과 조금 떨어뜨려 주세요.');
+ }
+}
 function moveStand(s,selection,point){
  const roots=standRoots(s,selection),first=roots[0];
  const dx=point?.x-first.x,dy=point?.y-first.y;
@@ -295,19 +311,19 @@ function moveStand(s,selection,point){
  if(targets.some(p=>!W.areaContains(s,p)))fail('군락 전체가 열린 숲 안에 들어와야 해요.');
  if(first.kind==='grass'){
   const other=G.plants(s).filter(p=>!ids.has(p.id));
-  if(G.plants(s).length+roots.filter(q=>q.wild).length>G.LIMIT)fail('심은 억새가 서른 포기를 넘어요. 범위를 줄여 주세요.');
   // Keep natural spacing within the selected clump, even across its former footprint.
   const check={...s,world:{...w,silvergrassPlants:other}};
-  for(const p of targets)previewSilvergrass(check,p);
+  for(const p of targets)previewSilvergrass(check,p,undefined,true);
   const d=data(s);
   roots.forEach((q,i)=>{
-   G.place(s,{...targets[i],id:q.wild?undefined:q.id},E.calendar(s));
+   G.place(s,{...targets[i],id:q.wild?undefined:q.id},E.calendar(s),q.wild?q:null);
    if(!q.wild)return;
    const child=G.plants(s).at(-1);
-   child.growthStart=q.start;(d.grass??={})[q.id]=true;
+   (d.grass??={})[q.id]=true;
    if(d.recover?.[q.key])d.recover['grass-'+child.id]=d.recover[q.key];
   });
  }else if(first.kind==='fern'){
+  checkFernGround(s,targets,'fern');
   layout(s,Object.fromEntries(roots.map((q,i)=>[q.id,targets[i]])));
  }else{
   const blocks=bambooFootprints(s),cycle=B.cycleOf(s);
@@ -363,8 +379,7 @@ function place(s,key,point,divide=false){
  case 'decor':case 'tree':case 'moss':
   layout(s,{[id]:p});break;
  case 'wood':{
-  if(!W.inside(s,p,W.REGIONS.forest)||!Space.walkable(s,p)||W.inWater(s,p)||
-    S.contact(p,S.obstructions(s,{},null,null,W.travelBounds(s)))==='behind')far();
+  checkFernGround(s,[p],q.kind);
   if(S.mossRoots(s).some(t=>(divide||t.id!==id)&&gap(p,t)<S.MOSS_GAP))crowded();
   const rows=d.mossFerns??={};
   child=id;
@@ -379,7 +394,8 @@ function place(s,key,point,divide=false){
   break;
  }
  case 'south':{
-  if(!S.soil(s,p))far();
+  if(q.species==='fern')checkFernGround(s,[p],q.kind);
+  else if(!S.soil(s,p))far();
   const plants=S.selectable(s);
   if(plants.some(z=>(divide||z.id!==id)&&gap(p,z)<(z.form===5?.032:.092)))crowded();
   const records=w.southFerns??={};
@@ -401,12 +417,13 @@ function place(s,key,point,divide=false){
  case 'grass':{
   if(roots.some(t=>(divide||t.key!==q.key)&&gap(t,p)<.060))crowded();
   const dest=divide||q.wild?undefined:id;
-  const pose=previewSilvergrass(s,p,dest);
-  G.place(s,pose,cal);
+  const movingWild=q.wild&&!divide;
+  const pose=previewSilvergrass(s,p,dest,movingWild);
+  G.place(s,pose,cal,movingWild?q:null);
   if(!dest){
    const root=G.plants(s).at(-1);child=root.id;
    if(divide)root.divided=true;
-   else{(d.grass??={})[id]=true;root.growthStart=q.start;}
+   else (d.grass??={})[id]=true;
   }
   break;
  }
@@ -415,6 +432,7 @@ function place(s,key,point,divide=false){
   const taken=new Set([...model.all(s),...(f?[]:model.stored(s))].map(a=>a.id));
   const target=divide?model.ids.find(k=>!taken.has(k)):id;
   if(!target)full();
+  if(f)checkFernGround(s,[p],q.kind);
   layout(s,{[target]:p});child=target;
   if(f&&divide)for(const fern of model.all(s))if(fern.id===id||fern.id===target)fern.growthAge=half;
   break;

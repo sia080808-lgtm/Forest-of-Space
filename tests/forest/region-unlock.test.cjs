@@ -193,8 +193,15 @@ test('player-placed bamboo ferns keep their position and storage across old save
  F.unstoreObject(restored,id);
  assert.deepEqual(W.BambooFerns.all(restored).find(q=>q.id===id),{id,...grove,growthAge:0,planted:true});
  assert.equal(restored.sunlight.balance,paid);
+ const shore={x:3.02,y:-.09};
+ Admin.run(F,restored,'area','lakeshore',false);
+ assert.throws(()=>F.validateLayout(restored,{[id]:shore}));
  Admin.run(F,restored,'area','lakeshore',true);
- assert.throws(()=>F.validateLayout(restored,{'bamboo-fern-2':{x:3.02,y:-.09}}),/대숲/);
+ assert.throws(()=>F.validateLayout(restored,{[id]:{x:W.LAKE.cx,y:W.LAKE.cy}}),/마른 땅/);
+ F.layout(restored,{[id]:shore});
+ const moved=W.BambooFerns.all(F.migrate(F.clone(restored))).find(q=>q.id===id);
+ assert.equal(moved.x,shore.x);assert.equal(moved.y,shore.y);
+ assert.equal(restored.sunlight.balance,paid);
  assert.ok(F.valid(restored));
 });
 

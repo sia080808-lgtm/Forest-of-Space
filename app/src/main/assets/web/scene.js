@@ -4937,13 +4937,13 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   }else draw(cal?.id||'summer');
  }
  drawBambooUnderstory(c,w,h,s,view,layers,stems,rootCovered,fit){
-  if(!Forest.World.areaOpen(s,'lower')||!overlapsView(view,Forest.World.MAP_SIDES.x0,Forest.BambooGrove.Y0-.21,Forest.World.MAP_SIDES.x1,.14))return;
+  if(!Forest.World.areaOpen(s,'lower'))return;
   const art=bambooSeasonImage(this.assets.bambooUnderstory,this.cal()?.id,'plants');
   if(!art)return;
   const W=Forest.World,B=Forest.BambooGrove,P=globalThis.ForestBambooPlacement;
   if(!P)return;
   const breeze=this.bambooBreeze(s);
-  globalThis.ForestRegionalArt?.bamboo?.livingBank?.(this,c,w,h,s,view,layers,stems,rootCovered,breeze,fit);
+  if(stems)globalThis.ForestRegionalArt?.bamboo?.livingBank?.(this,c,w,h,s,view,layers,stems,rootCovered,breeze,fit);
   const draw=([cell,x,y,width,flip,id,dry=0,stage=2,growth=1])=>{
    const pose=id?null:fit?.({x,y});
    if(!id&&fit&&!pose)return;
@@ -5022,13 +5022,14 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const ferns=F.drafts(s,this.preview).filter(p=>!p.stored&&!p.dormant);
   if(F.is(restore?.id))ferns.push(restore);
   for(const fern of ferns){
+   if(!W.areaContains(s,fern))continue;
    const slot=F.slot(fern.id),stage=F.stage(fern);
    const bitten=fern.regrowAt!==undefined,graze=F.graze(s,fern);
    const width=(.195+(slot%3)*.026)*[.46,.72,1,1,.36,.44][stage]*(1-(bitten?1.5:.63)*graze);
    const dry=stage>=4?1:stage===3?.30+.70*F.dryProgress(fern):0;
    draw([slot%2?0:4,fern.x,fern.y,width,fern.flip,fern.id,dry,stage,(fern.growthAge??F.matureAge)/F.matureAge]);
   }
-  Forest.WildPlants.groveHerbs(s,stems,draw);
+  if(stems)Forest.WildPlants.groveHerbs(s,stems,draw);
  }
  drawSnowDrift(c,x,y,width,depth){
   const opacity=gentle((depth-.40)/.47);
@@ -6406,7 +6407,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const style=plant.style;
    // 겨울 군락: 이삭이 선 다 자란 포기만, 늦가을에 한 포기씩 바뀌고 이른 봄에 한 포기씩 돌아온다.
    const wintered=winterTufts>0&&style.heads&&style.stage===3&&winterTufts>=(plant.seed*.61803%1+1)%1;
-   const source=wintered?(plant.low?winterLow:winterHigh):plant.low?lowGrass:grass;
+   const low=plant.low&&!plant.porch;
+   const source=wintered?(low?winterLow:winterHigh):low?lowGrass:grass;
    const form=plant.planted&&!wintered&&style.heads?1+(plant.seed*7%5):0;
    const width=plant.width*w*style.width*(1+.026*form);
    const rootSnow=this.meadowSnowLayer?ForestEffects.groundSnowAt(this.meadowSnowLayer,plant):0;
@@ -8035,6 +8037,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     if(spring)bases.push(grove.springFootprint({...spring,...this.preview?.[spring.id]}));
     this.drawBambooUnderstory(c,w,h,s,view,groveLayers,stems,rootCovered,q=>this.groundFit(q,bases));
     this.drawBambooGrove(c,w,h,s,view,groveLayers,stems,rootCovered);
+   }else if(W.BambooFerns.all(s).some(p=>p.planted&&overlapsView(view,p.x-.2,p.y-.25,p.x+.2,p.y+.04))){
+    this.drawBambooUnderstory(c,w,h,s,view,groveLayers,null);
    }
    this.drawBambooSpring(c,w,h,s,view,groveLayers);
   }

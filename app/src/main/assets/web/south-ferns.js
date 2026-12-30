@@ -22,7 +22,7 @@ function mossRoots(s,blocks=obstructions(s,{},null,null,World.travelBounds(s)),f
  fitAt??=p=>!blocks.some(b=>W.inside(s,p,b));
  const ferns=[];
  function add(id,from){
-  if(rows[id]===false)return;
+  if(rows[id]===false||rows[id]&&!W.areaContains(s,rows[id]))return;
   const [x,y,fern,scale,flip]=mossSites[from],p=rows[id]??{x,y};
   const slot=Number(id.slice(3));
   // Distinct hand-painted fronds for divisions. Never reroll when moving a root.
@@ -354,6 +354,9 @@ function crowns(s){
  const rooted=moved.length?seeds.concat(moved.map(id=>bankSites.get(id))):seeds;
  return extra?.length?rooted.concat(extra.map(({id,from})=>({...site(from),id}))):rooted;
 }
+function fernLocation(s,p,end,origin){
+ return within(p,end)||origin&&species(origin)==='fern'&&World.fernGround(s,p);
+}
 function active(s,positions={},facility,restore){
  if(!World.areaOpen(s,'south'))return [];
  const draft=facility||restore||Object.keys(positions).length;
@@ -364,7 +367,7 @@ function active(s,positions={},facility,restore){
   const row=s.world.southFerns?.[site.id];
   if(row?.dormant)continue;
   const plant=location(site,row),hit=contact(plant,blocks);
-  if(!within(plant,end)||hit==='behind'||World.inStream(s,plant))continue;
+  if(!fernLocation(s,plant,end,row&&site)||hit==='behind'||World.inStream(s,plant))continue;
   const bank=nearBank(s,plant);
   list.push({...plant,...life(s,plant,row,clock,bank),front:hit==='front'});
  }
@@ -435,7 +438,7 @@ function validate(s){
   const i=Number(id.slice(3));
   if(r===false)return i>=mossSites.length;
   return !r||!Number.isInteger(r.from)||!mossSites[r.from]||i<mossSites.length&&r.from!==i||
-   !Number.isFinite(r.x)||!Number.isFinite(r.y)||!World.inside(s,r,World.REGIONS.forest)||
+   !Number.isFinite(r.x)||!Number.isFinite(r.y)||(!World.inside(s,r,World.REGIONS.forest)&&!World.fernGround(World.withOwnedAreas(s),r))||
    !count(r.start)||!count(r.wet)||!count(r.hot)||!Number.isSafeInteger(r.age)||r.age< -Env.DAY_SECONDS||r.age>=12*Env.DAY_SECONDS;
  })))throw Error('이끼숲 고사리 기록을 확인해 주세요.');
  const growth=s.world.wildPlants?.bankGrowth;
@@ -452,7 +455,8 @@ function validate(s){
  for(const [id,p] of Object.entries(records)){
   if(!ids.has(id)&&!bankSites.has(id)&&!s.world.wildPlants?.ferns?.some(q=>q.id===id)||!p||typeof p!=='object'||Array.isArray(p))fail();
   if(p.dormant===true&&Object.keys(p).length===1)continue;
-  if(!within(p,end)||!Number.isSafeInteger(p.start)||p.start< -Env.DAY_SECONDS||p.start>s.worldTick||
+  const origin=site(s.world.wildPlants?.ferns?.find(q=>q.id===id)?.from??id);
+  if(!fernLocation(World.withOwnedAreas(s),p,end,origin)||!Number.isSafeInteger(p.start)||p.start< -Env.DAY_SECONDS||p.start>s.worldTick||
      (p.age===undefined?Object.keys(p).length!==3:Object.keys(p).length!==6||
       !Number.isSafeInteger(p.age)||p.age< -Env.DAY_SECONDS||p.age>=12*Env.DAY_SECONDS||
       !count(p.wet)||!count(p.hot)))fail();
