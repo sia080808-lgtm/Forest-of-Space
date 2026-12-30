@@ -48,7 +48,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.283', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.284', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -2157,6 +2157,13 @@ const silvergrassClash=(s,box)=>!box.grassShelter&&World.areaOpen(s,'meadow')&&S
 const silvergrassClashMessage='심은 억새를 먼저 옮겨주세요.';
 function previewSilvergrass(s,point,id,moving=false){
  const pose=Silvergrass.preview(s,point,id,moving),box=Silvergrass.footprint(pose);
+ if(point.y<=World.MEADOW_EDGE.y1){
+  if(point.y<World.SOUTH_STREAM.end&&(!Space.walkable(s,point)||SouthFerns.path(point)||
+     SouthFerns.contact(point,SouthFerns.obstructions(s))==='behind'))
+   throw Error('길과 사물 밑동을 피해 시냇물 건너편에 심어 주세요.');
+  if(SouthFerns.selectable(s).some(q=>Space.distance(q,point)<SouthFerns.MOSS_GAP))
+   throw Error('남쪽 숲 식물과 조금 떨어뜨려 주세요.');
+ }
  if(meadowObstructions(s).some(p=>p.grassShelter?Silvergrass.contact(pose,[p])==='behind':World.boxesOverlap(p,box)))throw Error('다른 사물에서 조금 떨어뜨려 주세요.');
  return pose;
 }

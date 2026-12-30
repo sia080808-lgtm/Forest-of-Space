@@ -340,7 +340,6 @@ const BAMBOO_UNDERSTORY_CELL=320;
 const BAMBOO_UNDERSTORY_ROOT=278/320;
 const BAMBOO_SOIL_SOUTH=-.10;
 // Art pass: pull only the entry fringe toward the moss forest, leaving the deep grove in place.
-const BAMBOO_ENTRANCE_ADVANCE=.29;
 const BAMBOO_ENTRANCE_BLEND=-1.56;
 function bambooFloorPaintY(y){
  const {NORTH_PATH,BAMBOO_ADVANCE}=Forest.World;
@@ -6319,7 +6318,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     .map(p=>({i:p.seed,x:p.x,y:p.y}));
    const atArch=arch&&D.sites(s,preview,restore).some(p=>D.family(p.id)==='gravel'&&
     D.shape(p)?.ends.some(q=>D.distance(arch,q)<.18));
-   this.silvergrassPaint={key:layoutStamp,rendered,cover,wetSites,atArch};
+   const top=owned.reduce((y,p)=>Math.min(y,p.y-.30),2.29);
+   this.silvergrassPaint={key:layoutStamp,rendered,cover,wetSites,atArch,top};
   }
   const {rendered:tufts,cover,wetSites}=this.silvergrassPaint;
   const playing=!this.inspector&&!this.editing&&!this.streamPreview?.active&&
@@ -6327,7 +6327,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   if(playing&&life)this.windMeadowFlock=life.update(this.windMeadowFlock,s,cover,cal.id,end,this.carry?.id);
   if(playing&&life&&this.windMeadowLizardRig)this.windMeadowLizard=life.updateLizard(this.windMeadowLizard,s,
    (this.groundSnowLayer?.settled??0)>.12,this.carry?.id);
-  if(!overlapsView(view,W.MAP_SIDES.x0,2.29,W.MAP_SIDES.x1,end))return;
+  if(!overlapsView(view,W.MAP_SIDES.x0,this.silvergrassPaint.top,W.MAP_SIDES.x1,end))return;
   const {windMeadowGrass:grass,windMeadowGrassLow:lowGrass,windMeadowArch:stonework}=this.assets;
   if(!grass||!lowGrass||!stonework)return;
   const winterHigh=this.assets['silver_tuft-high'],winterLow=this.assets['silver_tuft-low'],third=Forest.Environment.SEASON_LEN/3;
@@ -7663,7 +7663,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  }
  drawBambooGrove(c,w,h,s,view,layers,stems,rootCovered){
   const B=Forest.BambooGrove,P=globalThis.ForestBambooPlacement;
-  if(!P||!Forest.World.areaOpen(s,'lower')||view&&(view.y1<B.Y0-.2||view.y0>B.Y1+.2+BAMBOO_ENTRANCE_ADVANCE))return;
+  if(!P||!Forest.World.areaOpen(s,'lower')||view&&(view.y1<B.Y0-.2||view.y0>Forest.World.MOSS_EDGE.y1+.1))return;
   const A=this.assets;
   // 한살이: 늙어 마른 줄기, 쓰러져 삭아 가는 줄기, 죽순에서 자라는 어린 줄기.
   const C=B.culmState(s),breeze=this.bambooBreeze(s);
@@ -8025,7 +8025,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   this.drawMeadowPlants(c,w,h,s,cal,view,meadowLayers);
   if(W.areaOpen(s,'lower')){
    const grove=Forest.BambooGrove;
-   const rootsVisible=overlapsView(view,W.MAP_SIDES.x0,grove.Y0-.22,W.MAP_SIDES.x1,.14);
+   const rootsVisible=overlapsView(view,W.MAP_SIDES.x0,grove.Y0-.22,W.MAP_SIDES.x1,W.MOSS_EDGE.y1+.10);
    if(rootsVisible){
     const footprints=Forest.bambooFootprints(s,this.preview,this.facilityPreview,this.restorePreview);
     const rootCovered=(q,editable=false)=>footprints.some(box=>(!editable||!box.naturalOnly)&&W.inside(s,q,box));
