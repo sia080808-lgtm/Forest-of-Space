@@ -363,7 +363,7 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  win.__qa.update();
  openOwnedEditor();
  click('[data-action="editor-mode"][data-id="shop"]');
- for(const type of ['zelkova','cherry'])assert.equal(ed.querySelector(shopCard(type)),null);
+ for(const type of ['zelkova','cherry'])assert.equal(ed.querySelector(shopCard(type))?.disabled,false,type+' sapling for sunlight');
  click('[data-action="editor-mode"][data-id="wild"]');
  assert.ok(ed.querySelector('[data-action="wild-action"][data-id="find"]'));
  click('[data-action="editor-mode"][data-id="shop"]');
@@ -1922,8 +1922,8 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const ed=win.document.getElementById('editor');
  openOwnedEditor();
  click('[data-action="editor-mode"][data-id="shop"]');
- // These saplings can still be found in older saves. No new plants are sold.
- for(const t of ['zelkova','willow'])assert.equal(ed.querySelector(shopCard(t)),null);
+ // Unlocked saplings stay in the shop even when another tree is in storage.
+ for(const t of ['zelkova','willow'])assert.ok(ed.querySelector(shopCard(t)),t+' sapling');
  click('[data-action="cancel-layout"]');
  const grove=F.clone(getState());
  for(const type of ['zelkova','willow']){
@@ -1943,7 +1943,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="store-object"][data-id="willow-1"]');
  assert.equal(F.Trees.stored(saved).length,1);
  click('[data-action="editor-mode"][data-id="shop"]');
- assert.equal(ed.querySelector(shopCard('willow')),null);
+ assert.ok(ed.querySelector(shopCard('willow')),'willow stays on sale after storage');
  click('[data-action="editor-mode"][data-id="storage"]');
  click('[data-action="unstore-object"][data-id="willow-1"]');
  assert.equal(F.Trees.stored(saved).length,1,'tree remains stored during preview');
@@ -1956,7 +1956,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
 {
  const addCherry=shopCard('cherry');
  click('#sunlight-balance');
- assert.equal(win.document.querySelector(addCherry),null);
+ assert.ok(win.document.querySelector(addCherry),'unlocked cherry saplings appear in the shop');
  click('[data-action="cancel-layout"]');
  const grove=F.clone(getState());
  const spot=F.Trees.candidates(grove,'cherry').find(p=>{
@@ -1982,7 +1982,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-patch="cherry-1"]');
  click('[data-action="store-object"][data-id="cherry-1"]');
  click('[data-action="editor-mode"][data-id="shop"]');
- assert.equal(win.document.querySelector(addCherry),null);
+ assert.equal(win.document.querySelector(addCherry+' .ed-count')?.textContent,'1/20','stored cherry still counts toward the shop limit');
  click('[data-action="editor-mode"][data-id="storage"]');
  click('[data-action="unstore-object"][data-id="cherry-1"]');
  assert.equal(F.Trees.stored(saved).length,1);
@@ -2740,7 +2740,8 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.ok(W.streamGeometry(saved).fixtures.some(p=>p.id==='stream-fall'));
  assert.equal(saved.sunlight.balance,sun);
  click('[data-action="editor-mode"][data-id="shop"]');
- for(const kind of ['reed','creek-touch-me-not','creek-watermilfoil','willow'])assert.equal(win.document.querySelector(shopCard(kind)),null);
+ for(const kind of ['reed','creek-touch-me-not','creek-watermilfoil'])assert.equal(win.document.querySelector(shopCard(kind)),null);
+ assert.ok(win.document.querySelector(shopCard('willow')),'lake unlocks willow saplings');
  click('[data-action="editor-mode"][data-id="wild"]');
  assert.ok(F.WildPlants.list(getState(),'reed').length);
  assert.ok(win.document.querySelector('.wild-info'));

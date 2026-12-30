@@ -3034,7 +3034,7 @@ const SHOP_BENEFITS={
  shelter:'비와 바람을 피하고 기운을 회복해요.'
 };
 const CATALOG_GROUPS=[['all','전체'],['natural','자연물'],['ground','길·바닥'],['plant','식물'],['shelter','쉼터'],['object','소품']];
-const SHOP_GROUPS=CATALOG_GROUPS.filter(([id])=>id!=='shelter'&&id!=='plant');
+const SHOP_GROUPS=CATALOG_GROUPS.filter(([id])=>id!=='shelter').map(row=>row[0]==='plant'?['tree','나무']:row);
 const EDIT_ART=['moss','shade','crevice','shelter','rock','spring','litter',null,'rock-shelter','zelkova','willow','cherry'];
 const editGroup=id=>F.BambooDecor.spec(id)?'bamboo':F.Trees.kind(id)||Object.hasOwn(F.Trees.TYPES,id)?'tree':
  id==='reed'||id==='bamboo-fern'||F.World.BambooFerns.is(id)||id==='silvergrass'||id.startsWith('silvergrass-')||F.World.Reeds.is(id)||ForestCreekNeighbors.isPlant(id)?'plant':
@@ -3308,6 +3308,7 @@ function shopProducts(){
   const kept=stored.filter(p=>O.kindOf(p.id)===type);
   return {type,name:O.nameOf(type),id:O.nextCopyId(state,type),source:owned[0]||kept[0],count:owned.length+kept.length,limit:3};
  });
+ products.push(...F.Trees.shop(state));
  const shelves=W.stoneShelves(state),shelfId=W.SHELF_IDS.find(id=>!W.stoneShelf(state,id));
  products.push({type:'stone-shelf',name:'돌 선반',id:shelves.length&&shelfId,source:shelves[0],
   count:shelves.length,limit:W.SHELF_IDS.length,locked:shelves.length?'':'남쪽 숲 발견 후'});
@@ -3387,7 +3388,7 @@ function renderShop(){
  const cards=shopProducts().filter(p=>p.type!=='moss').sort((a,b)=>(shopCategory==='all'||bridge?rank(a)-rank(b):0)||shopPrice(a)-shopPrice(b));
  const matches=cards.filter(p=>{
   const group=catalogGroup(p.type);
-  const shopGroup=group==='shelter'?'object':group;
+  const shopGroup=Object.hasOwn(F.Trees.TYPES,p.type)?'tree':group==='shelter'?'object':group;
   return (shopCategory==='all'||shopCategory===shopGroup)&&matchesPart(p.name,p.type)&&
    (editorRegion==='all'||specialtyRegions(p.type).includes(editorRegion));
  });
@@ -3417,7 +3418,7 @@ function renderShop(){
  if(focused)ed.querySelector('[data-action="shop-place"][data-id="'+focused+'"]')?.focus({preventScroll:true});
 }
 function shopKey(){
- return [F.firstBridgeDue(state),F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.Reeds.ready(state),F.World.streamKits(state),streamCrossingCount(),F.World.areaOpen(state,'meadow'),F.World.areaOpen(state,'lower'),F.Silvergrass.plants(state).length,F.World.BambooFerns.all(state).length,F.BambooDecor.records(state).length].join(':');
+ return [state.layoutRevision,F.firstBridgeDue(state),F.Sunlight.balance(state),F.World.lakeOpen(state),F.World.southOpen(state),state.shelters.unlocked,F.World.Reeds.ready(state),F.World.streamKits(state),streamCrossingCount(),F.World.areaOpen(state,'meadow'),F.World.areaOpen(state,'lower'),F.Silvergrass.plants(state).length,F.World.BambooFerns.all(state).length,F.BambooDecor.records(state).length].join(':');
 }
 function openShopPlacement(type){
  if(!storySession&&!guestKit&&F.FieldCraft.spec(type)){
@@ -3852,7 +3853,7 @@ function renderWild(){
  let buttons='';
  if(mode)buttons=button('back','취소')+button('apply','이곳에 심기',true,!target);
  else if(group)buttons=button('back','취소')+button('shrink','좁게',false,wild.radius<=.15)+button('grow','넓게',false,wild.radius>=.55)+button('together','옮기기',true,group.length<2);
- else if(q)buttons=button('back','다시 고르기')+(F.WildPlants.groupable(q)?button('stand','군락 선택'):'')+(q.stage===3?button('trim','잎 거두기'):!['shoot','moss','tree'].includes(q.kind)?button('divide','포기 나누기',false,!!q.reason):'')+button('move','옮겨 심기',true);
+ else if(q)buttons=button('back','다시 고르기')+(F.WildPlants.groupable(q)?button('stand','군락 선택'):'')+(q.stage===3?button('trim','잎 거두기'):!['shoot','moss','tree','herb','decor'].includes(q.kind)?button('divide','포기 나누기',false,!!q.reason):'')+button('move','옮겨 심기',true);
  else if(wild.list.length)buttons=button('find','가까운 식물 찾기');
  const cut=q&&!mode&&(!group||group.length>1)?button('cut',cutLabel(q)):'';
  $('editor').innerHTML=editorHeader(true)+'<section class="wild-info">'+cut+'<strong>'+escape(title)+'</strong><p aria-live="polite">'+escape(hint)+'</p><div>'+buttons+'</div></section>';

@@ -356,13 +356,13 @@ function project(sc,c,m,cal,type,x,y,width,height,anchor,facing,s,opacity,foot,s
   const lean=!pose?0:growing?-wind.growingTip(pose)/height:wind.breezeShear(pose)+wind.distantShear({...pose,cell});
   // The long thin stem of a broad cherry otherwise reads as a hard
   // double line across the sunlit clearing at a shallow solar angle.
-  const density=m.lunar?(shape?.sweep?.90:1):(shape?.sweep?.64:1)/(cell===3?1:shadeInk);
+  const density=m.lunar?(crown?.90:1):(crown?.64:1)/(cell===3?1:shadeInk);
   c.save();c.globalAlpha*=clamp(opacity*weight*density);
   // Project the moving tip, keeping the base fixed at its trunk.
   const slant=facing*lean-m.cast*reach;
   c.transform(facing,0,slant,-depth,root.x,root.y);
   if(shape?.sweep)c.transform(1,shape.rise*height/width,-shape.sweep*width/height,1,0,0);
-  const tile=shadow(crown?.(cell)??atlas,cell,rootContact,type,shape?.sweep?seed:0,root.row,m.lunar);
+  const tile=shadow(crown?.(cell)??atlas,cell,rootContact,type,crown?seed:0,root.row,m.lunar);
   drawShade(c,tile,-root.u*breadth,-root.v*height,breadth,height,sc.camera,pose,seed);
   c.restore();
   if(detail)

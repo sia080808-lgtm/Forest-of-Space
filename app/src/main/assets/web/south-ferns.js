@@ -15,6 +15,8 @@ const distance=(p,q)=>Math.hypot(p.x-q.x,1.6*(p.y-q.y));
 const box=(p,rx,ry)=>({id:p.id,x0:p.x-rx,x1:p.x+rx,y0:p.y-ry,y1:p.y+ry});
 const seen=new WeakMap();
 const mossSites=[[-.17,.06,1,.5,0],[1.15,.22,2,.55,1],[-.15,.55,3,.6,0],[1.17,.62,6,.7,1],[.18,-.13,5,.5,0],[.78,-.15,4,.55,1],[.25,1.17,2,.5,1],[.88,1.15,3,.55,0],[-.12,1.05,6,.6,1],[1.12,1.02,1,.45,0],[.5,-.17,6,.55,0]];
+// About 22 world pixels at the normal scale, enough for overlapping fronds with distinct roots.
+const MOSS_GAP=.06;
 function mossRoots(s,blocks=obstructions(s,{},null,null,World.travelBounds(s)),fitAt){
  const W=World,rows=s.world.wildPlants?.mossFerns??{};
  fitAt??=p=>!blocks.some(b=>W.inside(s,p,b));
@@ -22,7 +24,10 @@ function mossRoots(s,blocks=obstructions(s,{},null,null,World.travelBounds(s)),f
  function add(id,from){
   if(rows[id]===false)return;
   const [x,y,fern,scale,flip]=mossSites[from],p=rows[id]??{x,y};
-  ferns.push({id,key:300+Number(id.slice(3)),from,fern,scale,flip,x:p.x,y:p.y,fit:fitAt(p)});
+  const slot=Number(id.slice(3));
+  // Distinct hand-painted fronds for divisions. Never reroll when moving a root.
+  const variant=slot<mossSites.length?fern:1+(fern+slot%5)%6;
+  ferns.push({id,key:300+slot,from,fern:variant,scale,flip:slot<mossSites.length?flip:slot%2,x:p.x,y:p.y,fit:fitAt(p)});
  }
  mossSites.forEach((_,i)=>add('mf-'+i,i));
  for(const [id,row] of Object.entries(rows))if(row&&Number(id.slice(3))>=mossSites.length)add(id,row.from);
@@ -39,7 +44,7 @@ function mossRoots(s,blocks=obstructions(s,{},null,null,World.travelBounds(s)),f
     if(!W.inside(s,q,W.REGIONS.forest)||W.inWater(s,q)||W.inStream(s,q)||
        Math.hypot(x-p.x,1.6*dy)>.41||
        blocks.some(b=>x>b.x0-.028&&x<b.x1+.028&&y>b.y0-.018&&y<b.y1+.018)||
-       ferns.some(r=>r.fit&&Math.hypot(x-r.x,1.6*(y-r.y))<.13))continue;
+       ferns.some(r=>r.fit&&Math.hypot(x-r.x,1.6*(y-r.y))<MOSS_GAP))continue;
     const fit=fitAt(q);
     if(fit){Object.assign(p,q,{fit});break search;}
    }
@@ -174,6 +179,8 @@ function record(s,p,age=0){
  return {x:p.x,y:p.y,start:s.worldTick,age,wet,hot};
 }
 function life(s,p,row,clock=season(s),bank=false,now=s.worldTick){
+ // An undisturbed bank still follows the stream after a division. Only its clock is saved.
+ row??=s.world.wildPlants?.bankGrowth?.[p.id];
  const day=Env.DAY_SECONDS,base=p.key;
  const key=p.id?.startsWith('sf-div-')?210+Number(p.id.slice(7)):base;
  // A pre-patch transplanted root reached its full size in one day.
@@ -258,6 +265,18 @@ function bankRoots(s,blocks,bank=bankLayout(s)){
  const clock=season(s);
  return bank.tufts.filter(p=>(!s.world.openPlanting||p.rush||p.bloom||p.key%3===1)&&!placed?.[p.id]&&!cleared?.[p.id]&&!contact(p,blocks))
   .map(p=>({...p,...life(s,p,null,clock,true)}));
+}
+// Use the dominant painted plant, independent of its age, size or temporary blooms.
+function species(p){
+ if(p.rush||p.form===5&&!p.shore&&p.key%3===1)return 'sedge';
+ if(p.form===4||p.form===5)return 'clover';
+ return 'fern';
+}
+function plantName(p){
+ const kind=species(p);
+ if(kind==='clover')return '세잎클로버';
+ if(kind==='sedge')return '사초';
+ return p.id.startsWith('mf-')?'이끼숲 고사리':'남쪽 숲 고사리';
 }
 function selectable(s){
  return active(s).concat(bankRoots(s));
@@ -419,6 +438,11 @@ function validate(s){
    !Number.isFinite(r.x)||!Number.isFinite(r.y)||!World.inside(s,r,World.REGIONS.forest)||
    !count(r.start)||!count(r.wet)||!count(r.hot)||!Number.isSafeInteger(r.age)||r.age< -Env.DAY_SECONDS||r.age>=12*Env.DAY_SECONDS;
  })))throw Error('이끼숲 고사리 기록을 확인해 주세요.');
+ const growth=s.world.wildPlants?.bankGrowth;
+ if(growth!==undefined&&(!growth||typeof growth!=='object'||Array.isArray(growth)||
+  Object.entries(growth).some(([id,r])=>!bankSites.has(id)||!r||!count(r.start)||!count(r.wet)||!count(r.hot)||
+    r.age!==World.BambooFerns.matureAge/2||s.world.southFerns?.[id]||s.world.wildPlants.cleared?.[id])))
+  throw Error('시냇가 포기의 생장 기록을 확인해 주세요.');
  const records=s.world?.southFerns;
  if(records===undefined)return;
  const fail=()=>{throw Error('남쪽 숲 고사리의 위치와 생장 기록을 확인해 주세요.');};
@@ -442,5 +466,5 @@ function validate(s){
   occupied.add(key);
  }
 }
-return Object.freeze({mossSites,mossRoots,mossPlants,step,copyForTick,season,life,record,sites,site,bankLayout,bankRoots,selectable,path,soil,active,obstructions,contact,replant,validate});
+return Object.freeze({MOSS_GAP,species,plantName,mossSites,mossRoots,mossPlants,step,copyForTick,season,life,record,sites,site,bankLayout,bankRoots,selectable,path,soil,active,obstructions,contact,replant,validate});
 });

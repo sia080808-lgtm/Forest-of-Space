@@ -23,11 +23,6 @@ const scrub={
  autumn:{wash:'#b5a68b',leaves:['#989276','#aaa181','#b4a48a'],stems:'#b1a185',growth:.91},
  winter:{wash:'#b9ac96',leaves:['#afa28d','#b5aa93','#c5b89e'],stems:'#b5a58a',growth:.66}
 };
-const tufts={
- 'fortress-wall':[[.01,.94,.24],[.96,.70,.19]],
- 'fortress-steps':[[.97,.81,.21],[.83,.94,.18]],
- 'wind-meadow-ruin':[[.14,1.01,.22],[.94,1.00,.18]]
-};
 // Exposed stone faces in native sprite pixels (both originals are 492 px wide).
 // The first value varies how long each patch remains as snow melts.
 const snowFaces={
@@ -144,15 +139,6 @@ function drawFringe(c,id,season,rect,top=false){
  const [x,y,w,h]=rect;
  c.drawImage(tile,x-w*26/246,y-h*12/155,w*300/246,h*192/155);
 }
-function drawTufts(c,id,[x,y,w,h],art){
- if(!tufts[id])return;
- c.save();c.globalAlpha*=.67;
- for(const [u,v,ratio] of tufts[id]){
-  const width=w*ratio,height=width*art.height/art.width;
-  c.drawImage(art,x+u*w-width/2,y+v*h-height*.84,width,height);
- }
- c.restore();
-}
 const unit=n=>Math.min(1,Math.max(0,n));
 const snowEase=n=>{const t=unit(n);return t*t*(3-2*t);};
 function snowShape(c,points){
@@ -208,5 +194,5 @@ function drawSnow(c,id,amount,rect,stone){
  }
  c.save();c.globalAlpha*=snowEase(amount/.34);c.drawImage(tile,...rect);c.restore();
 }
-root.ForestFortressVines={draw,drawFringe,drawTufts,drawSnow};
+root.ForestFortressVines={draw,drawFringe,drawSnow};
 })(globalThis);

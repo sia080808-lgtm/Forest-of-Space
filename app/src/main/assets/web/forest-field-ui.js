@@ -23,17 +23,18 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
  }
  // Cache a soft contact shadow from the actual silhouette, including the gaps between stems.
  function shadow(d,img){
-  if(!shadows.has(d.type)){
+  const key=d.form??d.type;
+  if(!shadows.has(key)){
    const a=document.createElement('canvas'),g=a.getContext('2d');
    a.width=160;a.height=Math.round(160*d.frame[3]/d.frame[2]);
    g.filter='blur(2px)';g.drawImage(img,...d.frame,0,0,a.width,a.height);
    g.filter='none';g.globalCompositeOperation='source-in';g.fillStyle='#4c402e';g.fillRect(0,0,a.width,a.height);
-   shadows.set(d.type,a);
+   shadows.set(key,a);
   }
-  return shadows.get(d.type);
+  return shadows.get(key);
  }
  function drawItem(c,w,h,s,p,draft){
-  const d=C.spec(p.type),art=image(d);
+  const d=C.appearance(p,s.worldTick,(s.world.naturals?.seq??0)+1),art=image(d);
   if(!art.naturalWidth)return;
   const width=w*d.width,height=width*d.frame[3]/d.frame[2],px=1/cam.scale;
   const rect=[-width/2,-height*.82,width,height];
@@ -50,7 +51,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   c.restore();
   if(draft)c.globalAlpha*=.84;
   c.drawImage(art,...d.frame,...rect);
-  if(p.id&&s.world.rockMoss?.[p.id]>=1)root.paintRockMoss(c,p.type,M.count(s,p.id),rect);
+  if(p.id&&s.world.rockMoss?.[p.id]>0)root.paintRockMoss(c,p.type,s.world.rockMoss[p.id],rect);
   if(!draft)scene.rememberSprite(c,'natural',p.id,art,rect,d.frame);
   if(!wet&&scene.groundSnowLayer?.art)
    root.ForestEffects.surfaceSnow(c,art,scene.objectSnowAt(p),rect,d.frame,p.type==='slab'?'slab':'stone');
@@ -82,7 +83,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
  function extent(s,o){
   let top=o.spot.y,bottom=top;
   for(const id of o.ids){
-   const p=C.pose(C.find(s,id));if(!p||p.stored)continue;
+   const p=C.pose(C.find(s,id),s.worldTick);if(!p||p.stored)continue;
    top=Math.min(top,p.y-p.height*.82);bottom=Math.max(bottom,p.y+p.height*.18);
   }
   return {top,bottom};
@@ -299,7 +300,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   if(type==='slab'&&(F.firstBridgeDue(read())||last&&F.World.inStream(read(),last))){
    target=nextSlab(last&&F.World.inStream(read(),last)?last:null)||target;
   }
-  const point={...(p&&!p.stored?p:startPoint(type,target)),type,id,flip:!!p?.flip};
+  const point={...(p&&!p.stored?p:startPoint(type,target)),type,id,flip:!!p?.flip,plantedAt:p?.plantedAt};
   clear();page={kind:'place',point,guide:g,gift:isGift,firstRock};
   startDrag(point);
  }

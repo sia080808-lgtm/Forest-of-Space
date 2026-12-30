@@ -34,9 +34,9 @@ function windGuide(s,F,kind){
 }
 
 function meadowLive(s,F,cal,add,memo){
- const [x,y,,size]=meadowPlants[2];
- const root={x,y},time=s.worldTick+.5;
- const clear=!F.World.inWater(s,root)&&!F.Shelter.cover(s,root);
+ const root=F.WildPlants.herbPoint(s,'field-2',meadowPlants[2]);
+ const {x,y}=root,[,,,size]=meadowPlants[2],time=s.worldTick+.5;
+ const clear=root&&!F.World.inWater(s,root)&&!F.Shelter.cover(s,root);
  if(clear){
   const local=(u,v)=>({x:x+(u/128-.5)*size/360,y:y+(v-104)/128*size/576});
   const perch={...local(48.5,58),rootY:y};
@@ -59,7 +59,9 @@ function meadowLive(s,F,cal,add,memo){
  if(!visits.length)return;
  const perches=[];
  for(let i=0;i<2;i++){
-  const [x,y,,width]=meadowPlants[i],root={x,y};
+  const root=F.WildPlants.herbPoint(s,'field-'+i,meadowPlants[i]);
+  if(!root)continue;
+  const {x,y}=root,[,,,width]=meadowPlants[i];
   if(!F.World.inWater(s,root)&&!F.Shelter.cover(s,root))
    perches[i]={x:x+([74,69][i]/128-.5)*width/360,y:y-25/128*width/576,depth:y};
  }

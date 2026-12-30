@@ -76,14 +76,27 @@
  }
  root.paintRockMoss=(c,type,n,rect)=>{
   if(!n||!Object.hasOwn(anchors,type))return;
-  const [w,h,groups]=anchors[type],key=type+n;
+  const [w,h,groups]=anchors[type],full=Math.floor(n),part=Math.floor((n-full)*4);
+  if(!full&&!part)return;
+  // Quantize the next cushion and keep only one partial tile per stone type.
+  const key=type+(part?'_growing':full);
   let tile=tiles.get(key);
   if(!tile){
    tile=document.createElement('canvas');tile.width=w;tile.height=h;
    const g=tile.getContext('2d');
-   groups.slice(0,n).forEach((a,i)=>tuft(g,a,i));
+   if(part){
+    // Single small tuft, reused for each subsequent patch.
+    tuft(g,[[w/2,h/2,20,12,0]],0);
+   }else groups.slice(0,full).forEach((a,i)=>tuft(g,a,i));
    tiles.set(key,tile);
   }
-  c.save();c.globalAlpha*=.89;c.drawImage(tile,...rect);c.restore();
+  if(part&&full)root.paintRockMoss(c,type,full,rect);
+  c.save();c.globalAlpha*=.89;
+  if(part){
+   const [x,y]=groups[full][0],scale=.32+part*.24;
+   c.translate(rect[0]+rect[2]*x/w,rect[1]+rect[3]*y/h);
+   c.drawImage(tile,-rect[2]*scale/2,-rect[3]*scale/2,rect[2]*scale,rect[3]*scale);
+  }else c.drawImage(tile,...rect);
+  c.restore();
  };
 })(globalThis);

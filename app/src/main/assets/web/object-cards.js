@@ -184,9 +184,12 @@ function model(s,id){
  if(id.startsWith('sf-')||id.startsWith('mf-')){
   const wood=id.startsWith('mf-');
   const plant=(wood?F.SouthFerns.mossPlants(s):F.SouthFerns.selectable(s)).find(q=>q.id===id);
-  return plant?{id,name:plant.rush?'시냇가 풀':'고사리',description:wood?'이끼의 숲':'남쪽 숲',status:fernNotes[plant.stage],canTrim:plant.stage===3,
+  if(!plant)return null;
+  const name=F.SouthFerns.plantName(plant);
+  const status=plant.stage===0&&F.SouthFerns.species(plant)!=='fern'?'작은 잎이 돋기 시작했어요.':fernNotes[plant.stage];
+  return {id,name,description:wood?'이끼의 숲':'남쪽 숲',status,canTrim:plant.stage===3,
    progress:plant.stage<3?Math.floor(plant.growth*100):undefined,
-   metrics:[metric('stage','성장 단계',F.World.BambooFerns.stageNames[plant.stage])],rows:[],effects:[],actions:[]}:null;
+   metrics:[metric('stage','성장 단계',F.World.BambooFerns.stageNames[plant.stage])],rows:[],effects:[],actions:[]};
  }
  const decor=F.BambooDecor.spec(id);
  if(decor)return decorModel(s,id,decor);
