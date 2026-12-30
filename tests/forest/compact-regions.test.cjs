@@ -22,14 +22,56 @@ test('game and wallpaper load the compact map before constructing the world',()=
  a.equal(s.world.compactRegions,1);
  a.equal(W.viewBounds(s).y0,-1.71);
  a.equal(W.viewBounds(s).y1,4.30);
- a.equal(B.trunks(s).length,72);
- a.equal(new Set(B.trunks(s).map(q=>q.i)).size,72);
+ a.equal(B.trunks(s).length,32);
+ a.equal(new Set(B.trunks(s).map(q=>q.i)).size,32);
  a.ok(B.trunks(s).every(q=>B.inside(q.o)));
  a.ok(B.shootList().every(q=>W.inside(s,q,W.accessTravel(s))));
  a.ok(B.benchSites(s).every(q=>B.inside(q)&&!q.stored));
  a.equal(F.WildPlants.list(s,'grass').length,105);
  a.ok(G.meadowAnchors(false).every(q=>q.y<W.SOUTH_SCROLL_END));
  for(const p of [W.meadowRuin(s),...Object.values(s.world.fortressRuins)])a.ok(W.inside(s,p,W.MEADOW_BAND));
+});
+test('thinning keeps all six aging culms and a transplanted root across repeated loads',()=>{
+ let s=opened();
+ a.equal(B.trunks(s).filter(q=>q.o.a==='bamboo-single.webp').length,6);
+ a.ok(!B.trunks(s).some(q=>q.i===44));
+ s.version='1.3.275';
+ const moved={x:.45,y:-1.45,age:B.CYCLE.GROW};
+ s.world.bambooRegrowth={44:{...moved}};
+ for(let i=0;i<2;i++){
+  s=F.migrate(JSON.parse(JSON.stringify(s)));
+  F.valid(s);
+  a.deepEqual(s.world.bambooRegrowth[44],moved);
+  a.equal(B.trunks(s).length,33);
+  a.deepEqual(B.stems(s).filter(o=>o.id===44).map(o=>[o.x,o.y]),[[moved.x,moved.y]]);
+  a.equal(F.WildPlants.list(s,'bamboo').filter(q=>q.id==='44').length,1);
+ }
+});
+test('stick insects randomly choose exposed green culms, including sparse sites, then stay through reload',()=>{
+ const L=F.BambooLife,base=opened(),open=L.stickOpen(base,()=>F.bambooFootprints(base));
+ const seen=new Set();
+ function spawn(seed){
+  const s=structuredClone(base);
+  s.seed=seed;
+  s.worldTick=Math.ceil(s.worldTick/L.STICK.TRY)*L.STICK.TRY;
+  L.step(s,()=>F.bambooFootprints(s),()=>{},()=>F.bambooFootprints(s));
+  return s;
+ }
+ for(let seed=1;seed<=96;seed++){
+  const s=spawn(seed),q=L.sticks(s)[0];
+  if(!q)continue;
+  a.ok(open.some(o=>o.id===q.stem));
+  a.equal(L.sticks(spawn(seed))[0].stem,q.stem);
+  seen.add(q.stem);
+  const saved=F.migrate(JSON.parse(JSON.stringify(s)));
+  saved.worldTick+=L.STICK.TRY;
+  L.step(saved,()=>F.bambooFootprints(saved),()=>{},()=>F.bambooFootprints(saved));
+  a.equal(L.sticks(saved).find(r=>r.id===q.id)?.stem,q.stem);
+  F.valid(saved);
+ }
+ a.ok(seen.size>=4);
+ a.ok(open.some(o=>seen.has(o.id)&&B.density(o.x,o.y)<.5));
+ a.ok(open.some(o=>seen.has(o.id)&&o.y>B.ENTRY_END));
 });
 test('upgrade keeps player plant IDs, grass, stored decor, visits, and the waterway across two loads',()=>{
  const s=opened(),w=s.world;
@@ -92,4 +134,42 @@ test('seasonal simulation survives a save/reload at both new boundaries',()=>{
   for(let i=0;i<35;i++)F.step(s);
   F.valid(s);F.valid(F.migrate(s));
  }
+});
+test('the 32 compact roots use twelve paintings, and all new perches follow real pixels',async()=>{
+ const C=require('@napi-rs/canvas'),s=opened(),roots=B.trunks(s);
+ const distinct=()=>[...new Set(B.trunks(s).map(({o})=>o.a))].sort();
+ a.equal(roots.length,32);a.equal(distinct().length,12);
+ const after=F.migrate(F.clone(s));
+ a.deepEqual(B.trunks(after).map(q=>[q.i,q.o.a]),roots.map(q=>[q.i,q.o.a]));
+ for(const [name,v] of Object.entries(B.VARIANTS)){
+  a.equal(roots.filter(q=>q.o.a===name).length,2);
+  const image=await C.loadImage(web+'assets/forest/regions/bamboo-grove/sprites/'+name);
+  const ctx=C.createCanvas(image.width,image.height).getContext('2d');ctx.drawImage(image,0,0);
+  a.equal(image.width/image.height,v.ratio);
+  for(let i=0;i<=30;i++){
+   const q=F.BambooLife.stickPoint({x:.5,y:1,w:1,h:1,a:name},i/30);
+   const patch=ctx.getImageData(Math.round(q.x*image.width)-1,Math.round(q.y*image.height)-1,3,3).data;
+   a.ok(patch.some((n,k)=>k%4===3&&n>140),name+' step '+i);
+  }
+ }
+});
+test('fallen bamboo offers on-site material, then decays without creating stored items',()=>{
+ const cards=require(web+'object-cards'),s=opened(),cycle=B.cycleOf(s);
+ const stem=B.trunks(s).find(q=>q.o.a==='bamboo-single.webp');
+ cycle.dry.push(stem.i);B.fallDryCulm(s,stem.i);
+ const id='bamboo-log-'+stem.i;
+ a.equal(F.signUsable(s,id),true);
+ a.match(cards.render(s,id),/마른 대 더미 최대 2개/);
+ a.doesNotMatch(cards.render(s,id),/move-leaf-pile/);
+ a.throws(()=>F.moveNatural(s,id,{x:.81,y:.5}));
+ a.throws(()=>L.movePile(s,id,{x:.81,y:.5}));
+ a.throws(()=>F.FieldCraft.store(s,id));
+ const total=F.FieldCraft.items(s).length;
+ const used=F.clone(s);F.FieldCraft.useSites(used,[id]);
+ a.match(cards.render(used,id),/이미 조합/);
+ s.worldTick+=B.CYCLE.ROT/2;
+ a.equal(F.signUsable(s,id),false);
+ a.match(cards.render(s,id),/시기가 지났/);
+ s.worldTick+=B.CYCLE.ROT/2;B.cycleStep(s,()=>F.bambooFootprints(s));
+ a.equal(B.log(s,id),null);a.equal(F.FieldCraft.items(s).length,total);F.valid(s);
 });

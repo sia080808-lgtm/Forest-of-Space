@@ -330,6 +330,12 @@ const planting=layout?new Set(layout.groves.keys()):new Set([
  404,407,408,409,410,1002,1004,1006,1008,1010,1011,1013,1015,1016,1028,1029,1030,1031,1033,1036,
  1037,1038,1040,1042,1043,1044,1045,1048,1051,1100
 ]);
+// Thin only the compact map's default planting. Keep the original slots,
+// sizes and IDs in the catalogue for saved transplants and lifecycle records.
+// Single culms still age and fall, and the clearing and trail edges stay open.
+if(layout)for(const id of [
+ 15, 16, 24, 43, 44, 52, 60, 63, 65, 82, 94, 103, 104, 109, 124, 129, 157, 189, 201, 205, 220, 262, 270, 276, 298, 301, 306, 328, 336, 338, 364, 370, 407, 410, 1004, 1008, 1028, 1043, 1045, 1051
+])planting.delete(id);
 // Each entry gives a stable root ID, then x, y and mature height in thousandths of a world unit.
 // The outer leaves of each stand step down towards the adjacent glade.
 // Saved transplants and growing shoots are still resolved by stemAt.
@@ -405,11 +411,32 @@ function standRoot(o){
  const h=o.a==='bamboo-single.webp'||o.a==='bamboo-dry.webp'?o.h:height/1000;
  return {...o,x:x/1000,y:y/1000,h,w:o.w*h/o.h};
 }
+// Alternate paintings are assigned once by root ID. The simulation and
+// its random sequence are independent of camera position and reloads.
+// Texture pivots are bottom-centre. Perch and foot coordinates are normalized.
+const VARIANTS=Object.freeze({
+ 'bamboo-crown.webp':Object.freeze({ratio:494/495,low:[0.515,0.8],high:[0.52,0.5],width:0.016,foot:[0.45,0.55,0.062]}),
+ 'bamboo-cascade.webp':Object.freeze({ratio:736/496,low:[0.472,0.8],high:[0.47,0.63],width:0.009,foot:[0.46,0.53,0.058]}),
+ 'bamboo-jade.webp':Object.freeze({ratio:404/496,low:[0.479,0.8],high:[0.483,0.5],width:0.021,foot:[0.394,0.58,0.067]}),
+ 'bamboo-fan.webp':Object.freeze({ratio:528/500,low:[0.52,0.8],high:[0.55,0.5],width:0.011,foot:[0.46,0.55,0.054]}),
+ 'bamboo-plume.webp':Object.freeze({ratio:512/502,low:[0.494,0.8],high:[0.511,0.5],width:0.014,foot:[0.42,0.58,0.062]}),
+ 'bamboo-spring.webp':Object.freeze({ratio:462/503,low:[0.518,0.76],high:[0.529,0.5],width:0.015,foot:[0.46,0.54,0.049]})
+});
+const paintings=new Map([
+ [223,'bamboo-crown.webp'], [235,'bamboo-crown.webp'],
+ [71,'bamboo-cascade.webp'], [106,'bamboo-cascade.webp'],
+ [64,'bamboo-jade.webp'], [361,'bamboo-jade.webp'],
+ [67,'bamboo-fan.webp'], [41,'bamboo-fan.webp'],
+ [206,'bamboo-plume.webp'], [219,'bamboo-plume.webp'],
+ [387,'bamboo-spring.webp'], [1,'bamboo-spring.webp']
+]);
 function compactRoot(o){
  const site=layout.groves.get(o.id);
  if(o.id===85)return {...o,x:1.19,y:-1.151};
  if(!site)return {...o,y:layout.mapY(standRoot(entranceRoot(o)).y)};
  const [x,y,w,h]=site;
+ const a=paintings.get(o.id);
+ if(a)return {...o,x,y,a,w:1.6*h*VARIANTS[a].ratio,h};
  return {...o,x,y,w,h};
 }
 const catalogue=Place.objects.concat(centreStands()).map(layout?compactRoot:o=>standRoot(entranceRoot(o)));
@@ -924,7 +951,7 @@ function windCover(s,p){
 const inside=p=>World.inside(null,p,World.BAMBOO_BAND);
 const clearing=()=>CLEARING;
 
-return {cycleOf,YOUNG_ROOT_OFFSET,Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
+return {VARIANTS,cycleOf,YOUNG_ROOT_OFFSET,Y0,Y1,ENTRY_END,DENSE_END,CLEARING,REST,REST_CLEAR,SHOOT_U,density,culms,shootList,
  liveShoots,spawnShoots,shoot,forageShoot,shootGrowth,isShoot,shootSeason,validateShoots,windCover,shade,restSpot,SHADE_MAX,inside,clearing,hash,
  CYCLE,LOG,SPRING,isSpring,springFootprint,spring,springState,springObject,springSite,validateSpring,cycleStep,culmState,validateCycle,trunks,dryCulms,fallDryCulm,
  stems,cycleClock,ROT_SECONDS:CYCLE.ROT,replant,REGROW_DELAY,REGROW_GAP,hasPending,validateReplants,logs,log,stormLogs,stormPathBounds,stormReturnWeather,water,isLog,compostSpot,STAGE,trailX,

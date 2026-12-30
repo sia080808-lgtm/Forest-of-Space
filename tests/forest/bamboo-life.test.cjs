@@ -226,11 +226,12 @@ test('resident Dudeogi finds water across the grove and eats from both living fo
  a.deepEqual([...used].sort(),['drink','fern','shoot']);
 });
 
-test('stick insects cling to the dense culms only, at most three, and none in winter',()=>{
+test('stick insects choose open culms, at most three, and none in winter',()=>{
  let s=run(grove(),900);
  const sticks=L.sticks(s);
  a.ok(sticks.length>0&&sticks.length<=L.STICK.MAX,'최대 세 마리: '+sticks.length);
- for(const q of sticks)a.ok(B.density(q.x,q.y)>=L.STICK.DENSE*.8,'빽빽한 자리에 붙는다');
+ const open=L.stickOpen(s,()=>F.bambooFootprints(s));
+ for(const q of sticks)a.ok(open.some(o=>o.id===q.stem),'가려지지 않은 줄기에 붙는다');
  for(let i=0;i<sticks.length;i++)for(let j=i+1;j<sticks.length;j++)
   a.ok(Math.hypot(sticks[i].x-sticks[j].x,1.6*(sticks[i].y-sticks[j].y))>=L.STICK.GAP*.9,'서로 떨어져 앉는다');
  A.run(F,s,'season',3);
@@ -269,7 +270,7 @@ test('1.3.202: an old record without a culm moves to a nearby open culm, or leav
  a.ok(moved&&Number.isInteger(moved.stem),'가까운 대로 옮겨 붙는다');
  a.ok(Math.hypot(moved.x-x-.04,1.6*(moved.y-y-.02))<L.STICK.REACH);
  const open=L.stickOpen(s);
- const far=B.stems(s).find(o=>L.PERCH[o.a]&&B.density(o.x,o.y)>=L.STICK.DENSE&&o.y>B.Y0+.1&&o.y<B.Y1-.1&&o.x>0&&o.x<3&&
+ const far=B.stems(s).find(o=>L.PERCH[o.a]&&o.y>B.Y0+.1&&o.y<B.Y1-.1&&o.x>0&&o.x<3&&
   open.every(q=>Math.hypot(q.x-o.x,1.6*(q.y-o.y))>L.STICK.REACH));
  a.ok(far);
  s.world.bambooLife.stick=[{id:'bamboo-stick-2',x:far.x,y:far.y,up:.4,climb:0,freeze:0}];

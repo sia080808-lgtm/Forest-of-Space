@@ -102,11 +102,11 @@ function sectorRaw(s,i){
  return leaves(s).filter(l=>l.sector===i).length+(p?p.O+carried(s,p.id):0)+reserved;
 }
 function ucap(s){const O=dep('objects');return O.litterCap(s);}
-function blocked(s,q,pad=.035){
+function blocked(s,q,pad=.035,ignore=null){
  const Space=dep('spatial');if(!Space.walkable(s,q))return true;
  if(Obj().springs(s).some(z=>Math.hypot(q.x-z.x,(q.y-z.y)*1.6)<.16))return true;
  if(s.patches.some(z=>z.id!=='shelter'&&Math.hypot(q.x-z.x,(q.y-z.y)*1.6)<.11))return true;
- return piles(s).some(p=>(!p.fernHumus||p.O>eps)&&Math.hypot(q.x-p.x,(q.y-p.y)*1.6)<pad*2);
+ return piles(s).some(p=>p!==ignore&&(!p.fernHumus||p.O>eps)&&Math.hypot(q.x-p.x,(q.y-p.y)*1.6)<pad*2);
 }
 function spot(s,i,tries=8){
  if(!open(s,i))return null;
@@ -877,6 +877,34 @@ const silverFlights=s=>World.areaOpen(s,'meadow')?state(s)?.silver?.flights??[]:
 // 그림 단계: 0 잎더미 · 1 삭아 가는 더미 · 2 거름. ratio 는 들어온 잎 가운데 삭은 몫.
 function silverStage(p){const put=Math.max(p.put??0,p.O),ratio=put>eps?Math.max(0,Math.min(1,(put-p.O)/put)):1;return {ratio,stage:p.O<=eps||ratio>=.8?2:ratio>=.25?1:0};}
 function step(s){fall(s);bambooFall(s);silverFall(s);blow(s);decompose(s);tidy(s);}
+// Move the same raw pile. Its soil, age, visitors and one-use crafting ID stay attached.
+function movablePile(s,id){
+ const p=pile(s,id);
+ if(!p||p.fernHumus||!World.areaContains(s,p))return null;
+ if(p.kind===SILVER.kind)return p.O>eps&&silverStage(p).stage===0&&!s.world.naturals?.used?.includes(id)?p:null;
+ return p.O>=PILE?p:null;
+}
+function pileMoveIssue(s,id,q){
+ const p=movablePile(s,id);
+ if(!p)return '조합할 수 있는 잎더미를 다시 골라 주세요.';
+ if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!World.areaContains(s,q)||!World.travelSite(s,q)||
+    World.inWater(s,q)||World.inStream(s,q)||World.streamFlooded(s,q))return '열린 숲의 마른 땅을 골라 주세요.';
+ const i=sectorOf(q,s);
+ if(!Number.isInteger(i)||!open(s,i)||meadowSector(i)!==(p.kind===SILVER.kind))
+  return p.kind===SILVER.kind?'억새 잎더미는 바람들판 안에서 옮겨 주세요.':'바람들판 밖의 마른 땅을 골라 주세요.';
+ if(p.x===q.x&&p.y===q.y)return '잎더미를 옮길 자리를 골라 주세요.';
+ if(blocked(s,q,.035,p)||piles(s).some(z=>z!==p&&z.sector===i))return '다른 잎더미나 시설에서 조금 떨어진 곳을 골라 주세요.';
+ if(i!==p.sector&&(leaves(s).filter(l=>l.sector===p.sector).length>=PILE||
+    sectorRaw(s,i)+p.O+carried(s,id)>SECTOR+eps))return '낙엽이 적은 빈 곳을 골라 주세요.';
+ return '';
+}
+function movePile(s,id,q){
+ const reason=pileMoveIssue(s,id,q);
+ if(reason)throw Error(reason);
+ const p=pile(s,id);
+ p.x=q.x;p.y=q.y;p.sector=sectorOf(q,s);
+ return p;
+}
 // Layout changes may cover a leaf or pile with a stone or the spring: move it to the nearest open spot in its sector.
 function relocate(s){
  for(const l of leaves(s))delete l.drift;
@@ -964,5 +992,5 @@ function validate(s){
  if(floor(s)>Math.max(LCAP*AREA_MAX,legacy)+1e-6)throw Error('바닥 낙엽이 상한을 넘었어요.');
  if(compost(s)>ucap(s)+(s.objects.overflow||0)+1e-6)throw Error('부식층 영양이 상한을 넘었어요.');
 }
-return {leafPile,compostFrond,dropFrond,tidy,redistributeOnce,SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
+return {movablePile,pileMoveIssue,movePile,leafPile,compostFrond,dropFrond,tidy,redistributeOnce,SILVER,silverFlights,silverStage,silverPhase,meadowStock,meadowSector,gather,land,bambooFlights,spot,nearbySpot,adjacent,open,extended,antCarry,COLS,ROWS,LCAP,cap,SECTOR,PILE,init,step,relocate,validate,floor,compost,sectorOf,bounds,downwind,factor,rates,pile,piles,leaves,sectorRaw,rainCompostReady,rainCompostVisits,canFinishRainCompost,absorbRainCompost};
 });

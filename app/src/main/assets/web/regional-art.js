@@ -1119,7 +1119,7 @@ return Object.freeze({
   }
   // Map screen corners through the inverse affine transform. Restrict the
   // source, never the pose or the hit sprite. Retain two filtering texels.
-  function crop(c,im,x,y,w,h,sw=im.width,sh=im.height,m){
+  function crop(c,im,x,y,w,h,sw=im.width,sh=im.height,m,bands){
    if(!c.canvas?.width||!c.canvas.height||(!m&&!c.getTransform)){
     c.drawImage(im,0,0,sw,sh,x,y,w,h);return;
    }
@@ -1135,9 +1135,17 @@ return Object.freeze({
    const ry=(Y*Math.abs(a)+X*Math.abs(b))/Math.abs(det);
    const dx=w/sw,dy=h/sh;
    const bounds=leafBounds.get(im);
-   const l=Math.max(bounds?bounds[0]:0,Math.floor((u-rx-x)/dx)-2),r=Math.min(bounds?bounds[2]:sw,Math.ceil((u+rx-x)/dx)+2);
+   let l=Math.max(bounds?bounds[0]:0,Math.floor((u-rx-x)/dx)-2),r=Math.min(bounds?bounds[2]:sw,Math.ceil((u+rx-x)/dx)+2);
    const t=Math.max(bounds?bounds[1]:0,Math.floor((v-ry-y)/dy)-2),z=Math.min(bounds?bounds[3]:sh,Math.ceil((v+ry-y)/dy)+2);
    if(r<=l||z<=t)return;
+   if(bands){
+    let lo=sw,hi=0;
+    for(let j=2*(t>>5),end=2*((z-1)>>5);j<=end;j+=2){
+     lo=Math.min(lo,bands[j]);hi=Math.max(hi,bands[j+1]);
+    }
+    l=Math.max(l,lo-2);r=Math.min(r,hi+2);
+    if(r<=l||hi<=lo)return;
+   }
    if(!l&&!t&&r===im.width&&z===im.height)c.drawImage(im,x,y,w,h);
    else c.drawImage(im,l,t,r-l,z-t,x+l*dx,y+t*dy,(r-l)*dx,(z-t)*dy);
   }

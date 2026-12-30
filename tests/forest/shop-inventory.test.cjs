@@ -67,3 +67,40 @@ test('additional patches and bought road pieces can be discarded without losing 
  F.storeObject(v,id);const next=save(v,n=>F.discardStored(n,id));
  a.equal(D.nextId(next,D.ROAD),id);
 });
+test('a new five-leaf material can move but cannot be stored or have its lifetime reset',()=>{
+ let s=garden();const id=heap(s).id;
+ const legacy=C.add(s,'broad-leaf',at),purchased=F.buyNatural(s,'twig',at);
+ const leaf=F.makeBroadLeaf(s,id),deadline=s.worldTick+F.Environment.SEASON_LEN;
+ a.equal(leaf.expiresAt,deadline);
+ a.throws(()=>C.store(s,leaf.id),/바로 조합/);
+ C.move(s,leaf.id,{x:.53,y:.46});
+ a.equal(leaf.expiresAt,deadline);
+ s=F.migrate(F.clone(s));s.worldTick=deadline-2;
+ F.step(s);a.ok(C.find(s,leaf.id));
+ F.step(s);a.equal(C.find(s,leaf.id),null);
+ a.ok(C.find(s,legacy.id));a.ok(C.find(s,purchased.id));F.valid(s);
+});
+test('raw piles move with their age and compost but cannot enter storage or overwrite another sector',()=>{
+ const s=garden(),p=heap(s,6);p.U=.25;
+ a.match(Cards.render(s,p.id),/move-leaf-pile/);
+ a.throws(()=>C.store(s,p.id));a.throws(()=>L.movePile(s,p.id,{x:Infinity,y:1}));
+ const dest={x:.81,y:.5},next=save(s,n=>L.movePile(n,p.id,dest)),q=L.pile(next,p.id);
+ a.deepEqual(q,{...p,...dest,sector:L.sectorOf(dest,next)});
+ heap(next,5);
+ a.throws(()=>L.movePile(next,p.id,at));a.equal(q.x,.81);
+ F.makeBroadLeaf(next,p.id);a.equal(L.movablePile(next,p.id),null);
+});
+test('an unused dry silvergrass heap can move in the meadow without renewing roof credit or freshness',()=>{
+ const s=garden(),A=require(web+'admin');
+ for(const id of F.World.ADMIN_AREAS)A.run(F,s,'area',id,true);
+ const origin={x:1.4,y:3.73},dest={x:1.1,y:3.73};
+ for(let i=0;i<5;i++)L.land(s,L.sectorOf(origin,s),origin,L.SILVER.kind);
+ const p=L.piles(s).find(p=>p.kind===L.SILVER.kind);
+ p.O=4.5;p.U=.5;
+ a.throws(()=>L.movePile(s,p.id,at));
+ const n=save(s,v=>L.movePile(v,p.id,dest));
+ a.deepEqual(L.pile(n,p.id),{...p,...dest,sector:L.sectorOf(dest,n)});
+ a.equal(C.sites(n).find(q=>q.id===p.id).x,dest.x);
+ C.useSites(n,[p.id]);a.throws(()=>L.movePile(n,p.id,origin));
+ a.equal(F.signUsable(F.migrate(n),p.id),false);
+});

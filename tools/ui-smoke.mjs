@@ -2461,6 +2461,12 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  importSave(grove);const before=F.Sunlight.balance(getState());
  scene.onSelect('patch',pile.id);
  now=Math.max(now,carry.suppressUntil)+1; // The previous drag's WebView click guard also covers object cards.
+ click('[data-action="move-leaf-pile"]');
+ assert.ok(scene.fieldUI.pileDraft);assert.equal(ed.querySelector('[data-action="field-store"]'),null);
+ scene.fieldUI.tap({x:.81,y:.5},false);
+ click('#editor [data-action="field-place"]');
+ assert.equal(F.Litter.pile(saved,pile.id).x,.81);
+ scene.onSelect('patch',pile.id);
  failed=true;click('[data-action="make-broad-leaf"]');failed=false;
  assert.match(win.document.getElementById('toast').textContent,/저장하지 못했어요/);
  assert.equal(F.Litter.pile(getState(),pile.id).O,6);
