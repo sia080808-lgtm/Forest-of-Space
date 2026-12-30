@@ -7419,7 +7419,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   const lighting=L?.project&&cal?this.treeLighting(s,cal):null;
   const shadow=(o,sprite,sway)=>{
    if(!lighting){
-    if(!this.rootWash||this.editing||cal?.id==='winter')globalThis.ForestRegionalArt?.bamboo?.rootShadow?.(c,w,h,o,view);
+    if(overlapsView(view,o.x-o.w/2,o.y-o.h,o.x+o.w/2,o.y+.04)&&(!this.rootWash||this.editing||cal?.id==='winter'))
+     globalThis.ForestRegionalArt?.bamboo?.rootShadow?.(c,w,h,o,view);
     return;
    }
    const {light,leaves,contrast}=lighting;
