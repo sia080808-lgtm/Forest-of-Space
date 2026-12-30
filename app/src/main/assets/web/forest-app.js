@@ -2228,7 +2228,7 @@ function settingsPage(page){
    The switch lives in settings (per device); the tool button opens a bottom panel with time controls (pause, 1x/4x/16x),
    tabs (friend, time, weather, objects, creatures, lake, unlocks, view) and drawings over the world (paths, what each
    friend is doing, skill reach, shelter room, speed). Every change still goes through the save transaction (ForestAdmin). */
-let adminOn=(()=>{try{return localStorage.getItem('forest-admin-mode')==='1';}catch{return false;}})(),adminOpen=false,adminTab='friend',adminSpeed=1,adminLock=false,adminFriend=null,adminView={path:false,task:false,range:false,room:false,perf:false},adminPerf={frames:0,since:0,fps:0,tick:0},adminDrawn=0;
+let adminOn=(()=>{try{return localStorage.getItem('forest-admin-mode')==='1';}catch{return false;}})(),adminOpen=false,adminTab='friend',adminSpeed=1,adminLock=false,adminFriend=null,adminView={path:false,task:false,range:false,room:false,perf:false},adminPerf={frames:0,since:0,fps:0,tick:0,draw:0,prev:0,gap:0,worst:0,wrapped:false},adminDrawn=0;
 const ADMIN_TABS=[['friend','친구'],['studio','개체 생성'],['motion','모션 보기'],['story','스토리 체험'],['time','시간'],['weather','날씨'],['object','사물'],['creature','생물'],['lake','호수'],['unlock','해금'],['view','보기']];
 const ADMIN_MAP_AREAS={
  lakeshore:['동쪽 호수','숲 동쪽 물가'],
@@ -2745,7 +2745,17 @@ function adminOverlay(now){const svg=$('admin-view');if(!svg)return;const any=ad
  const V=window.ForestVitals,ob={rock:z=>'햇살 바위 볕 '+Math.round(V?.rockSun?.(state)??0)+' / 100',moss:z=>'이끼 물 '+(Math.round(z.S*10)/10)+' / '+F.Objects.capacity(state,'moss'),crevice:z=>'바위틈 고인 물 '+(Math.round(z.W*10)/10)+' / '+z.pool,litter:z=>'낙엽 자리 낙엽 '+Math.round(z.O)+' · 거름 '+Math.round(z.U),shade:z=>'잎 그늘 흙 물 '+(Math.round(z.S*10)/10)};
  for(const z of state.patches){const f=ob[z.id];if(!f)continue;const q=sc(z);txt(q.x,q.y+26,f(z),'room');}
  for(const pd of (window.ForestSkills?.puddles?.(state)||[])){const q=sc(pd);txt(q.x,q.y+16,'웅덩이 물 '+(Math.round((pd.water??pd.W??0)*10)/10),'room');}}
- if(adminView.perf){adminPerf.frames++;if(now-adminPerf.since>1000){adminPerf.fps=Math.round(adminPerf.frames*1000/(now-adminPerf.since));adminPerf.frames=0;adminPerf.since=now;}out.push((()=>{const t='화면 '+adminPerf.fps+'장/초 · 엔진 '+adminPerf.tick.toFixed(1)+'ms · '+adminSpeed+'×',w=tw(t)+16;return '<g class="tag perf" transform="translate(12,26)"><rect x="0" y="-15" width="'+w.toFixed(1)+'" height="18" rx="8"/><text x="'+(w/2).toFixed(1)+'" y="-2">'+t+'</text></g>';})());}
+ if(adminView.perf){
+  // 렉 진단용 둘째 줄: 그리기 호출 시간, 1초 안의 가장 긴 프레임 간격, 절약 모드, JS 메모리.
+  // 장/초는 떨어지는데 그리기 ms가 낮으면 GPU·이미지 쪽, 그리기 ms가 높으면 그리기 코드 쪽이다.
+  if(!adminPerf.wrapped){adminPerf.wrapped=true;const draw=scene.draw.bind(scene);scene.draw=function(a){const t0=performance.now();try{return draw(a);}finally{adminPerf.draw=adminPerf.draw*.8+(performance.now()-t0)*.2;}};}
+  if(adminPerf.prev)adminPerf.gap=Math.max(adminPerf.gap,now-adminPerf.prev);adminPerf.prev=now;
+  adminPerf.frames++;if(now-adminPerf.since>1000){adminPerf.fps=Math.round(adminPerf.frames*1000/(now-adminPerf.since));adminPerf.frames=0;adminPerf.since=now;adminPerf.worst=adminPerf.gap;adminPerf.gap=0;}
+  const heap=performance.memory?.usedJSHeapSize;
+  const lines=['화면 '+adminPerf.fps+'장/초 · 엔진 '+adminPerf.tick.toFixed(1)+'ms · '+adminSpeed+'×',
+   '그리기 '+adminPerf.draw.toFixed(1)+'ms · 최장 '+Math.round(adminPerf.worst)+'ms · 절약 '+(scene.regionalLite?'켜짐':'꺼짐')+(heap?' · '+Math.round(heap/1048576)+'MB':'')];
+  lines.forEach((t,i)=>{const w=tw(t)+16;out.push('<g class="tag perf" transform="translate(12,'+(26+i*22)+')"><rect x="0" y="-15" width="'+w.toFixed(1)+'" height="18" rx="8"/><text x="'+(w/2).toFixed(1)+'" y="-2">'+t+'</text></g>');});
+ }
  svg.innerHTML=out.join('');}
 // The guided first visit reuses recruitment, the live shop and the layout transaction.
 // Only the choice of which editor to display is transient.
