@@ -46,23 +46,48 @@ test('visible source crop preserves reflected and sheared artwork, omits offscre
  assert.equal(calls,0);
 });
 
-test('live light groups preserve depth, move with wind, clear between frames and bypass photo and edit modes',async t=>{
+test('visible feet use one fixed brush independent of density, wind and zoom',t=>{
+ const old=globalThis.document,canvas=createCanvas(360,576);
+ let made=0;
+ globalThis.document={createElement(){made++;return createCanvas(1,1)}};
+ t.after(()=>{if(old===undefined)delete globalThis.document;else globalThis.document=old;});
+ const c=canvas.getContext('2d'),view={x0:0,x1:1,y0:0,y1:1};
+ const root={x:.40,y:.5,w:.23,h:.55};
+ const stamp=o=>art.rootShadow(c,360,576,o,view);
+ const alpha=(x,y)=>c.getImageData(Math.round(x*360),Math.round(y*576),1,1).data[3];
+ stamp({...root,x:2});assert.equal(made,0);
+ stamp(root);
+ const first=alpha(root.x,root.y);
+ assert.ok(first>0&&first<90);
+ assert.equal(alpha(root.x,.45),0);
+ for(let n=0;n<16;n++)stamp({...root,x:.57+n*.012});
+ assert.equal(alpha(root.x,root.y),first);
+ stamp(root);assert.ok(alpha(root.x,root.y)>first);
+ c.clearRect(0,0,360,576);
+ stamp({...root,x:.7});
+ assert.equal(alpha(root.x,root.y),0);
+ assert.equal(alpha(.7,root.y),first);
+ c.scale(3,3);stamp({...root,x:.18,y:.15});
+ assert.ok(alpha(.54,.45)>0);
+ assert.equal(made,1);
+ assert.equal(c.globalAlpha,1);
+});
+
+test('the ground never projects crowns or allocates light buffers, including photos and previews',async t=>{
  const dir=web+'assets/forest/regions/bamboo-grove/sprites/';
- const assets={bambooUnderstory:await loadImage(dir+'north-bamboo-understory.webp')};
- for(const name of ['dense','mixed','light','single','pair','arc','dry']){
-  const file='bamboo-'+name+'.webp';
-  assets['bambooArt_'+file]=await loadImage(dir+file);
- }
+ const assets={bambooUnderstory:await loadImage(dir+'north-bamboo-understory.webp'),
+  'bambooArt_bamboo-dense.webp':await loadImage(dir+'bamboo-dense.webp')};
  const old=globalThis.document;
- globalThis.document={createElement:()=>createCanvas(1,1)};
+ let made=0;
+ globalThis.document={createElement(){made++;return createCanvas(1,1)}};
  t.after(()=>{if(old===undefined)delete globalThis.document;else globalThis.document=old;});
  const s=F.create(15000,17);s.worldTick=90;s.weather.kind='sun';s.world.bambooBenches=[];
  const saved=JSON.stringify(s),b=F.World.BAMBOO_BAND;
  const canvas=createCanvas(560,620),c=canvas.getContext('2d');
  const leaf=createCanvas(84,29);
- const sc={bambooLeafArt:()=>({ochre:leaf,dry:leaf,green:leaf}),assets,canvas,ctx:c,camera:{z:1},phase:1,farLive:true,
-  bambooPose:o=>({o,lean:0,bank:0}),bambooBreeze:()=>({time:sc.phase,strength:1}),
-  bambooSway:()=>.035*Math.sin(sc.phase)};
+ const unexpected=()=>assert.fail('ground pass walked the living canopy');
+ const sc={bambooLeafArt:()=>({ochre:leaf,dry:leaf,green:leaf}),assets,canvas,ctx:c,camera:{z:1},phase:1,
+  bambooPose:unexpected,bambooBreeze:unexpected,bambooSway:unexpected};
  const w=canvas.width/(b.x1-b.x0),h=1.6*w;
  c.translate(-b.x0*w,-b.y0*h);
  const view={...b,y1:b.y0+canvas.height/h};
@@ -70,37 +95,21 @@ test('live light groups preserve depth, move with wind, clear between frames and
   const m=c.getTransform();
   c.fillStyle='#e5d4ab';c.fillRect(b.x0*w,b.y0*h,canvas.width,canvas.height);
   art.ground(sc,c,w,h,s,{id:'summer'},view);
-  const layers=[];
-  art.shafts(sc,c,w,h,s,view,layers);
-  for(const layer of layers)layer.paintMeadow();
   assert.deepEqual(c.getTransform(),m);
-  return {depth:layers.map(l=>l.at),data:c.getImageData(0,0,canvas.width,canvas.height).data};
+  return c.getImageData(0,0,canvas.width,canvas.height).data;
  }
- const a=render(),rays=sc.groveRays,shade=sc.groveShade;
- assert.ok(rays&&shade&&a.depth.length);
- sc.phase=4;const changed=render();
- assert.ok(a.data.some((v,i)=>v!==changed.data[i]));
- sc.phase=1;const back=render();
- assert.equal(sc.groveRays,rays);assert.equal(sc.groveShade,shade);
- assert.deepEqual(back.data,a.data);
- delete sc.groveRays;delete sc.groveShade;
- sc.groveTiming={quiet:true};
- const calm=render();
- assert.equal(calm.depth.length,0);
- assert.ok(!sc.groveRays&&!sc.groveShade);
- assert.ok(calm.data.some((v,i)=>v!==a.data[i]));
- sc.farLive=false;
- const direct=render();
- assert.deepEqual([...new Set(direct.depth)],[...new Set(a.depth)]);
- assert.ok(direct.depth.length>a.depth.length);
- assert.ok(direct.data.reduce((n,v,i)=>n+Math.abs(v-a.data[i]),0)/a.data.length<2);
- sc.farLive=true;sc.recording=true;assert.deepEqual(render().depth,direct.depth);
- sc.recording=false;sc.editing=true;assert.equal(render().depth.length,0);
- assert.ok(!sc.groveRays&&!sc.groveShade);
+ const image=render(),count=made;
+ for(const mode of ['farLive','recording','inspector']){
+  sc[mode]=true;sc.phase++;
+  assert.deepEqual(render(),image);sc[mode]=false;
+ }
+ sc.editing=true;render();
+ assert.equal(made,count);
+ for(const name of ['shafts','receive','friendShade','over'])assert.equal(art[name],undefined);
  assert.equal(JSON.stringify(s),saved);
 });
 
-test('only repeated misses inside the grove shed effects, then pixels, without changing camera or photo scale',()=>{
+test('only repeated misses inside the grove lower pixel cost, without changing camera or photo scale',()=>{
  const s=F.create(77,11);s.world.lowerScrollPreview=true;
  const canvas=createCanvas(720,1096);
  let top=-1.48;
@@ -108,9 +117,8 @@ test('only repeated misses inside the grove shed effects, then pixels, without c
  const sc=Object.assign(Object.create(Scene.prototype),{state:()=>s,canvas,vw:360,vh:548,camera});
  const sample=(dt,n=1)=>{for(let i=0;i<n;i++)sc.resizeBacking(sc.grovePixelCap(dt));};
  sample(.033);sample(.120);sample(.033,3);sample(.040,8);
- assert.equal(sc.groveTiming.quiet,false);
- sample(2);sample(.3,4);
- assert.equal(sc.groveTiming.quiet,true);
+ assert.equal(sc.groveTiming.cap,2);
+ sample(2);sample(.3,2);sample(.033,2);
  assert.equal(canvas.width,720);
  sample(.033,8);assert.equal(canvas.width,720);
  sample(.055,4);assert.equal(canvas.width,450);

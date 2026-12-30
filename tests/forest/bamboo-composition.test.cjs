@@ -6,7 +6,7 @@ const F=globalThis.Forest=require(web+'engine.js');
 const art=require(web+'regional-art.js').bamboo;
 const band=F.World.BAMBOO_BAND,summer={id:'summer'};
 
-test('a broken canopy replaces the bright trail without a rectangular inset',async t=>{
+test('seasonal ground ink frames the trail without a rectangular inset',async t=>{
  const dir=web+'assets/forest/regions/bamboo-grove/sprites/';
  const assets={bambooUnderstory:await loadImage(dir+'north-bamboo-understory.webp')};
  for(const name of ['dense','mixed','light','single','pair','arc','dry']){
@@ -35,26 +35,19 @@ test('a broken canopy replaces the bright trail without a rectangular inset',asy
  c.fillStyle='#e5d4ab';c.fillRect(band.x0*200,band.y0*320,710,960);
  draw(band);
  assert.equal(allocations,built,'the play view reuses the vertical map');
- // All three full-band layers share bounds. Leaf projections are affine
- // transforms rooted on living stems, independent of the camera.
- const blits=[],casts=[],stack=[],washes=[];
+ // One static wash spans the grove. No projected darkening pass.
+ const blits=[],stack=[],washes=[];
  const probe={globalAlpha:1,
   save(){stack.push(this.globalAlpha)},restore(){this.globalAlpha=stack.pop()},
-  beginPath(){},rect(){},clip(){},
-  transform(a,b,k,d,x,y){casts.push({x:x/200,y:y/320,k,d,alpha:this.globalAlpha})},
-  drawImage(im,...args){if(washes.length<3)washes.push(im);blits.push(args)}};
+  drawImage(im,...args){washes.push(im);blits.push(args)}};
  const bare=F.clone(s);
  bare.world.bambooBenches=[];
  art.ground(sc,probe,200,320,bare,summer,band);
- assert.ok(blits.length>3);
- assert.deepEqual(blits[1],blits[0]);
- assert.deepEqual(blits[2],blits[0]);
- // Both the ambient wash and projected light must disappear before
- // the last row, including the open sky between isolated crowns.
- for(const image of washes.slice(1)){
+ assert.equal(blits.length,1);
+ for(const image of washes){
   const {width,height}=image,ctx=image.getContext('2d');
   const alpha=y=>ctx.getImageData(0,y,width,1).data.filter((v,i)=>i%4===3);
-  assert.ok(alpha(Math.floor(.84*height)).some(v=>v>10),'interior light remains active');
+  assert.ok(alpha(Math.floor(.84*height)).some(v=>v>10),'interior ink remains visible');
   assert.ok(alpha(height-1).every(v=>v===0),'no hard horizontal edge at the entrance');
  }
  const [left,top,w,h]=blits[0];
@@ -95,64 +88,7 @@ test('a broken canopy replaces the bright trail without a rectangular inset',asy
  for(const z of [.28,.6,1.6]){
   sc.camera.z=z;
   draw(band,{id:'autumn',prev:'summer',blend:.3});
-  art.over(sc,c,200,320,s,summer,band);
  }
- // Rebuild the light for each state before checking the depth-sorted shafts.
- const project=state=>{
-  casts.length=0;
-  art.ground(sc,probe,200,320,state,summer,band);
-  const layers=[];
-  art.shafts(sc,c,200,320,state,band,layers);
-  return {roots:casts.slice(),layers};
- };
- const at=(worldTick,kind='sun')=>project({...bare,worldTick,weather:{...bare.weather,kind}});
- const am=at(90),pm=at(570);
- assert.ok(am.roots.length>6&&am.roots.length===pm.roots.length);
- assert.ok(am.roots.every((p,i)=>p.k<0&&pm.roots[i].k>0));
- assert.ok(am.layers.length&&pm.layers.length);
- assert.equal(at(340,'rain').layers.length,0);
- assert.equal(at(750).layers.length,0);
- const dawn=tick=>{
-  const sky=createCanvas(710,960).getContext('2d');sky.translate(-band.x0*200,-band.y0*320);
-  const state={...bare,worldTick:tick},layers=[];
-  art.ground(sc,sky,200,320,state,summer,band);art.shafts(sc,sky,200,320,state,band,layers);
-  for(const layer of layers)layer.paintMeadow();
-  return sky.getImageData(338,333,80,110).data;
- };
- const end=dawn(1199),start=dawn(0);
- assert.ok(end.every((v,i)=>Math.abs(v-start[i])<10),'no flash at dawn');
- const sunny={...bare,worldTick:90},stems=F.BambooGrove.stems(sunny);
- const same=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<1e-6;
- assert.ok(am.roots.every(p=>stems.some(q=>same(p,q))),'shadows attach to stems');
- for(const {at,box} of am.layers){
-  assert.ok(stems.some(o=>Math.abs(o.y-at-.00001)<1e-6&&box[1]>=o.y-o.h-.00001&&box[1]<o.y));
-  assert.ok(box[3]>box[1]);
- }
- const held=stems.find(q=>same(am.roots[0],q));
- sunny.world.bambooRegrowth={[held.id]:{dormant:true}};
- sunny.layoutRevision=(sunny.layoutRevision??0)+1;
- assert.equal(project(sunny).roots.some(p=>same(p,held)),false,'a covered stem no longer casts a shadow');
- // The same centre stem under 3, 5 and 16 crowns. An open side should
- // admit more light than a surrounded centre with the same stem count.
- const B=F.BambooGrove,trees=B.trunks().filter(q=>q.o.a==='bamboo-single.webp').slice(0,16);
- assert.equal(trees.length,16);
- const isolated=F.clone(bare);
- isolated.world.bambooRegrowth=Object.fromEntries(B.trunks().map(({i,o})=>[i,{x:o.x,y:o.y,age:0,dormant:true}]));
- const centre={x:.41,y:-2.21};
- function density(n,arc=1){
-  trees.forEach(({i},j)=>{
-   const angle=(j-1)*2*Math.PI*arc/(n-1),r=j?.19:0;
-   isolated.world.bambooRegrowth[i]={x:centre.x+r*Math.cos(angle),y:centre.y+r*Math.sin(angle)/1.6,
-    age:B.CYCLE.GROW,dormant:j>=n};
-  });
-  isolated.layoutRevision=(isolated.layoutRevision??0)+1;
-  const {roots}=project(isolated);
-  assert.equal(roots.length,n);
-  return roots.find(p=>same(p,centre)).alpha;
- }
- const three=density(3),five=density(5),full=density(16);
- assert.ok(three<five&&five<.75*full&&density(16,.44)<full);
- assert.equal(density(3),three,'reopening the stand leaves no extra shade');
  // Moving or storing the eaves must never leave a dark mark under the old seat.
  const state=F.clone(s),id=F.BambooGrove.EAVES;
  // 1.3.243부터 북쪽 숲길과 대숲은 따로 열린다. 닫힌 지역에 놓인 처마는 그려지지 않으므로 대숲을 연다.
@@ -202,27 +138,4 @@ test('a broken canopy replaces the bright trail without a rectangular inset',asy
  assert.equal(JSON.stringify(s),before);
  assert.equal(c.globalAlpha,1);
  assert.equal(c.globalCompositeOperation,'source-over');
- // A live close-up reuses its masked shadow, never the state of a different layout.
- sc.farLive=true;sc.camera.z=2;sc.w=360;sc.preview=undefined;sc.state=()=>state;
- state.worldTick=300;state.weather.kind='sun';
- art.ground(sc,probe,200,320,state,summer,band);
- const hits=[];
- const receiver={drawImage(sheet){hits.push(sheet);}};
- const paint=o=>art.receive(sc,receiver,assets['bambooArt_'+o.a],o,0,[-180*o.w,-576*o.h,360*o.w,576*o.h]);
- const root=F.BambooGrove.stems(state).find(o=>{
-  if(!assets['bambooArt_'+o.a])return false;
-  paint(o);return hits.length;
- });
- assert.ok(root);
- const sheet=hits[0],ink=sheet.getContext('2d');
- let repaints=0;
- const clear=ink.clearRect.bind(ink);
- ink.clearRect=(...args)=>{repaints++;clear(...args);};
- paint(root);assert.equal(hits.length,2);assert.equal(repaints,0);
- state.layoutRevision=(state.layoutRevision||0)+1;
- art.ground(sc,probe,200,320,state,summer,band);paint(root);
- assert.equal(repaints,1);
- const farX=root.x>1.5?0:2.9;art.ground(sc,probe,200,320,state,summer,{...band,x0:farX,x1:farX+.2});
-
- const prior=hits.length;paint(root);assert.equal(hits.length,prior);
 });

@@ -25,7 +25,7 @@ test('grove edge fades into the garden on both banks, reuses one sheet and keeps
  paint(box);
  assert.equal(blits.length,1);
  const paper=blits[0][0],cold=made;
- sc.groveTiming={quiet:true};sc.farLive=true;sc.camera.z=3;
+ sc.groveTiming={cap:1};sc.farLive=true;sc.camera.z=3;
  paint({x0:.7,x1:1.1,y0:-.34,y1:.05});
  assert.equal(made,cold);assert.equal(blits.length,2);
  assert.equal(blits[1][0],paper);
