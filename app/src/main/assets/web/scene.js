@@ -432,7 +432,7 @@ function snowLandscapeBounds(s){
  const W=Forest.World,bounds=W.bounds(s);
  return W.areaOpen(s,'lower')?{...W.MAP_SIDES,y0:W.BAMBOO_BAND.y0,y1:bounds.y1}:bounds;
 }
-const bambooSeasonCache=new WeakMap(),culmInkBands=new WeakMap();
+const bambooSeasonCache=new WeakMap(),culmInkBands=new WeakMap(),fernCells=new WeakMap();
 const bambooSeasonColor={
  spring:{plants:[3,12,-3,1.13]},
  summer:{plants:[-19,-10,-7,1.24]},
@@ -448,7 +448,9 @@ function bambooSeasonImage(image,season,part,ink=false,stem=false){
  const art=document.createElement('canvas');
  art.width=image.width;
  art.height=image.height;
- const c=art.getContext('2d',{willReadFrequently:true});
+ // This one read is for the tint. The retained canvas is a live draw source
+ // on every frame, including full-size crowns and the 960px fern atlas.
+ const c=art.getContext('2d',{willReadFrequently:false});
  c.drawImage(image,0,0,art.width,art.height);
  const pixels=c.getImageData(0,0,art.width,art.height);
  const [red,green,blue,saturation]=bambooSeasonColor[season][part];
@@ -457,6 +459,9 @@ function bambooSeasonImage(image,season,part,ink=false,stem=false){
  // This keeps empty crown margins out of the moving close-up without extra draws.
  const bands=stem?new Int32Array(2*Math.ceil(art.height/32)):null;
  const stride=art.width;
+ const span=BAMBOO_UNDERSTORY_CELL;
+ const cells=!stem&&stride===3*span&&art.height===2*span?
+  Array.from({length:6},()=>[stride,art.height,0,0]):null;
  if(bands)for(let i=0;i<bands.length;i+=2)bands[i]=stride;
  for(let i=0;i<d.length;i+=4){
   if(d[i+3]===0)continue;
@@ -464,6 +469,14 @@ function bambooSeasonImage(image,season,part,ink=false,stem=false){
    const x=(i>>>2)%stride,j=2*Math.floor(i/(128*stride));
    if(x<bands[j])bands[j]=x;
    if(x>=bands[j+1])bands[j+1]=x+1;
+  }
+  if(cells){
+   const x=(i>>>2)%stride,y=Math.floor((i>>>2)/stride);
+   const box=cells[3*Math.floor(y/span)+Math.floor(x/span)];
+   if(x<box[0])box[0]=x;
+   if(y<box[1])box[1]=y;
+   if(x>=box[2])box[2]=x+1;
+   if(y>=box[3])box[3]=y+1;
   }
   const r=d[i],g=d[i+1],b=d[i+2],l=.26*r+.61*g+.13*b;
   const amount=.39+.61*gentle((g-r+21)/32);
@@ -477,6 +490,7 @@ function bambooSeasonImage(image,season,part,ink=false,stem=false){
   }
  }
  if(bands)culmInkBands.set(art,bands);
+ if(cells)fernCells.set(art,cells);
  c.putImageData(pixels,0,0);
  if(cache.size>=2)cache.delete(cache.keys().next().value);
  cache.set(key,art);
@@ -1247,6 +1261,31 @@ class ForestScene {
   this.camera?.resize(r.width,r.height);this.resizeBacking();
   this.pickFrame=null;this.paintedMoment=null;this.cameraChanged();
  }
+ // If ordinary gameplay stalls too, temporarily reduce only the world
+ // backing store. Ignore isolated ticks, time in the launcher and preview
+ // modes. A long recovery window avoids resizing on every small fluctuation.
+ worldPixelCap(elapsed){
+  const cap=this.grovePixelCap(elapsed);
+  if(this.groveTiming||!this.camera?.world||this.camera.overview||this.camera.z<.54||
+     this.liveWallpaper||this.frameGap>33||this.inspector||this.editing||this.recording||
+     this.paused||this.firstMorning||this.facilityPreview||this.restorePreview||this.shopPreview||
+     this.streamPreview?.active||this.inputLocked||!Number.isFinite(elapsed)||elapsed<=0||elapsed>.5){
+   this.worldTiming=null;
+   return cap;
+  }
+  const q=this.worldTiming??={frames:0,slow:0,stable:0,cap:2};
+  if(elapsed>.070)q.slow++;
+  if(elapsed>.050)q.stable=0;
+  if(++q.frames===10){
+   if(q.slow>=7){q.cap=1.5;q.stable=0;}
+   else if(q.cap<2){
+    q.stable=q.slow?0:q.stable+1;
+    if(q.stable>=18){q.cap=2;q.stable=0;}
+   }
+   q.frames=q.slow=0;
+  }
+  return q.cap;
+ }
  // Sample only consecutive live grove frames. Hold a cheaper pass until
  // leaving the grove so improved frame times cannot cause quality cycling.
  grovePixelCap(elapsed){
@@ -1263,22 +1302,31 @@ class ForestScene {
   if(!(coverage>=(this.groveTiming?.cap<2 ? .20 : .40))||!Forest.World.areaOpen(this.state(),'lower')){
    this.groveTiming=null;return 2;
   }
-  const q=this.groveTiming;
-  if(!q){
-   this.groveTiming={n:0,late:0,severe:0,cap:2};
-   return 2;
-  }
+  // A quick pinch out, or a trip to the launcher, used to discard a
+  // measured close-up budget. Reuse it only on a return to a close-up.
+  const now=this.last,prior=this.groveReturn;
+  const close=cam.z>=1.25;
+  const reuse=close&&prior&&now>=prior.at&&now-prior.at<45000&&prior.device===this.state().deviceId;
+  const first=!this.groveTiming;
+  const q=this.groveTiming??={n:0,late:0,severe:0,cap:2};
+  if(reuse&&q.cap>prior.cap)q.cap=prior.cap;
+  if(first)return q.cap;
   if(!Number.isFinite(elapsed)||elapsed<=0||elapsed>1.5){
    q.n=q.late=q.severe=0;return q.cap;
   }
   if(elapsed>.046)q.late++;
   if(elapsed>.080)q.severe++;
-  if(++q.n===4){
-   if(q.late>=3){
+  // Two consecutive >80 ms frames on a new close-up are already well
+  // over four frame budgets. A single stall or a resume gap never qualifies.
+  q.n++;
+  const stalled=close&&q.n===2&&q.severe===2;
+  if(q.n===4||stalled){
+   if(q.late>=3||stalled){
     // Ground shadows are always simple. Keep the existing fallback
     // for sustained misses while zoomed into overlapping artwork.
-    if(q.cap===2)q.cap=q.severe>=3?1:1.25;
-    else if(q.severe>=3)q.cap=1;
+    if(stalled||q.severe>=3)q.cap=1;
+    else if(q.cap===2)q.cap=1.25;
+    if(close&&Number.isFinite(now))this.groveReturn={at:now,cap:q.cap,device:this.state().deviceId};
    }
    q.n=q.late=q.severe=0;
   }
@@ -1966,7 +2014,7 @@ class ForestScene {
   if(player?.clip&&(player.paused||player.finished)&&this.hasMomentImage(player))return;
   if(player){player.update(player.clip?elapsed:this.dt);this.phase=player.time;}
   else this.phase=t/1000;
-  if(this.canvas)this.resizeBacking(this.grovePixelCap(elapsed));
+  if(this.canvas)this.resizeBacking(this.worldPixelCap(elapsed));
   this.farLive=true;
   try{this.draw(this.dt);}finally{this.farLive=false;}
   this.lastDrawn=t;   // last is set before drawing and also advances when draw throws.
@@ -4227,6 +4275,8 @@ class ForestScene {
   cache.set(im,tile);
   return tile;
  }
+ // The original winter painting includes its own roof. Only visible ground
+ // snow can blend it in. Stored roof water is independent of this artwork.
  baseShelterPicture(f){
   const winter=this.assets.shelterArt_winter,season=this.cal(),picture=this.sa('shelterArt');
   if(season?.id!=='winter'&&season?.id!=='spring')return picture&&this.shelterThresholdArt(picture,false);
@@ -4273,13 +4323,6 @@ class ForestScene {
    const season=this.cal()?.id;
    const hit=season==='winter'||season==='spring'?art:this.sa('shelterArt');
    this.rememberSprite(c,'facility',f.id,hit??im,rect,source);
-   // Only the starter roof has a physical reservoir. Other huts use
-   // their own doorway, not the snow stored on a different building.
-   const site=Sh.entry(f),load=this.objectSnowAt(site);
-   const patch=f.base&&this.state().patches.find(p=>p.id==='shelter');
-   const stored=patch?.exposure?(patch.roofSnow||0)/(12*patch.exposure):0;
-   const roof=this.assets.shelterArt_winter;
-   if(roof&&(load||stored))ForestEffects.surfaceSnow(c,roof,Math.max(load,stored),rect,null,'arch');
   }
   c.restore();
  }
@@ -4868,6 +4911,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    const sx=(cell%3)*span,sy=Math.floor(cell/3)*span;
    const sway=this.bambooSway(breeze,{x,y},(1-dry*.36)*1.21)+(pose?.lean||0);
    const imageRect=[-size/2,-height*BAMBOO_UNDERSTORY_ROOT,size,height];
+   // Only trim transparent margins on the live pass. Keep the exact original
+   // atlas cell, transform and bounds for taps, drying plants and curled tips.
+   const bounds=this.groveCrop&&!dry&&stage!==0&&fernCells.get(art)?.[cell];
    const group=!id&&!load&&this.clusterFrame?.clearOfFriends(x,y);
    layers.push({at:y,still:true,box:[x-width/2,y-size/h,x+width/2,y+.04],
     cluster:group,
@@ -4894,7 +4940,12 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
       ctx.drawImage(art,sx,sy,span,span,...imageRect);ctx.restore();
      }
     };
-    paint(c);
+    if(bounds&&ink===this.ctx){
+     const l=Math.max(sx,bounds[0]-2),t=Math.max(sy,bounds[1]-2);
+     const sw=Math.min(sx+span,bounds[2]+2)-l,sh=Math.min(sy+span,bounds[3]+2)-t;
+     if(sw>0&&sh>0)c.drawImage(art,l,t,sw,sh,imageRect[0]+(l-sx)*size/span,
+      imageRect[1]+(t-sy)*height/span,sw*size/span,sh*height/span);
+    }else paint(c);
     if(id)this.rememberPick(c,'patch',id,imageRect,paint);
     else this.rememberPick(c,'bamboo-foliage',null,imageRect,paint);
     if(id&&stage===3&&dry>.35&&!s.settings.reducedMotion&&!this.editing&&!this.paused&&!this.restorePreview){
@@ -7800,7 +7851,9 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     const dx=m.e-slot.e,dy=m.f-slot.f;
     if(slot.stable===3&&Math.abs(dx)<pad-2&&Math.abs(dy)<pad-2){
      c.save();c.setTransform(1,0,0,1,0,0);
-     c.drawImage(slot.image,dx-pad,dy-pad);c.restore();return;
+     // Keep a filtering margin when the camera falls between pixels.
+     const x=Math.floor(pad-dx)-1,y=Math.floor(pad-dy)-1;
+     c.drawImage(slot.image,x,y,width+3,height+3,x+dx-pad,y+dy-pad,width+3,height+3);c.restore();return;
     }
     slot.e=m.e;slot.f=m.f;
     if(Math.abs(dx)>pad*1.5||Math.abs(dy)>pad*1.5){slot.stable=0;paint(c);return;}
@@ -7936,14 +7989,14 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  }
  drawLandscape(c,w,h,s,trees,cal,view,fish,reedLayers,creekWater,meadowLayers,paper){
   const W=Forest.World,reedCover=W.areaOpen(s,'lakeshore')&&(cal?.id==='spring'||seasonAmount(cal,'winter')>0||W.iceState(s).amount>0);
+  this.groveCrop=this.farLive&&!this.farFrame&&!this.clusterFrame&&this.camera?.z>=1&&
+   !this.inspector&&!this.editing&&!this.recording&&c===this.ctx&&globalThis.ForestRegionalArt?.bamboo?.crop;
   this.drawFloor(c,w,h,trees,cal,view,fish,reedCover,reedLayers);
   this.drawOuterLand(c,w,h,s,cal,view,false,meadowLayers);
   if(!globalThis.ForestPlantSoil)globalThis.ForestRegionalArt?.south?.terrain?.(this,c,w,h,s,cal,view);
   globalThis.ForestRegionalArt?.south?.ferns?.(this,c,w,h,s,cal,view,null,meadowLayers);
   this.farFrame?.split(1);
   const groveLayers=meadowLayers??[];
-  this.groveCrop=this.farLive&&!this.farFrame&&!this.clusterFrame&&this.camera?.z>=1&&
-   !this.inspector&&!this.editing&&!this.recording&&c===this.ctx&&globalThis.ForestRegionalArt?.bamboo?.crop;
   let groundDecor=[];
   if(W.areaOpen(s,'lower')){
    const grove=globalThis.ForestRegionalArt?.bamboo;
@@ -8823,8 +8876,13 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    c.setLineDash([1.7,2.6]);c.strokeStyle=inside?'#506d45':'#98482e';c.stroke();
    c.restore();
   }
+  // Include the projecting shadow, the entrance light, mirrored roofs and
+  // the tallest upgrade. Never prune a partly visible building or a far tile.
+  const closeView=!!this.groveCrop;
   for(const f of this.visibleShelters(s))paintOnGround(f,()=>{
    const Sh=Forest.Shelter,t=Sh.transform(f),rock=Sh.isRock(f);
+   if(closeView&&!overlapsView(view,(t.x-520*t.sy)/w,(t.y-170*t.sy)/h,
+    (t.x+220+t.extra+520*t.sy)/w,(t.y+690*t.sy)/h))return;
    const art=rock?this.assets.rockShelterSeasons:this.sa('shelterArt');
    if(art){
     const width=220+t.extra;
@@ -8840,7 +8898,11 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(!adding&&W.areaContains(s,f))globalThis.ForestSeasonalLight?.entrance(this,c,f);
    if(adding)c.restore();
   });
-  for(const shelf of W.shelfDrafts(s,this.preview))paintOnGround(shelf,()=>this.drawShelfArt(c,shelf,w,h));
+  for(const shelf of W.shelfDrafts(s,this.preview)){
+   if(closeView&&!overlapsView(view,shelf.x-.8,shelf.y-.23,shelf.x+.8,shelf.y+.23)){
+    this.scenery('south-stone-shelf',{x:shelf.x,y:shelf.y},18);
+   }else paintOnGround(shelf,()=>this.drawShelfArt(c,shelf,w,h));
+  }
   const birdWater=shoreBird?.waterPoint??shoreBird?.bill;
   if(shoreBird?.rings.length&&overlapsView(view,birdWater.x-.03,birdWater.y-.02,birdWater.x+.03,birdWater.y+.02))
    shoreBirdArt.water(c,shoreBird,w,h);

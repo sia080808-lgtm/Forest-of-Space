@@ -359,18 +359,23 @@
   // Share the existing screen cache. Live fronds are drawn afterwards.
   const draw=(ink,px,py)=>paintGround(ink,w,h,!px?view:{
    x0:view.x0-px/w,y0:view.y0-py/h,x1:view.x1+px/w,y1:view.y1+py/h
-  },base,layer,fade,cal);
+  },base,layer,fade,cal,sc.groveCrop);
   if(sc.soilPair&&c.globalAlpha===1&&c.globalCompositeOperation==='source-over')
    sc.soilPair(c,layer,fade,draw,base,'roots');
   else draw(c);
  }
- function paintGround(c,w,h,view,base,layer,fade,cal){
+ function paintGround(c,w,h,view,base,layer,fade,cal,crop){
   c.save();
   for(let j=Math.floor((view.y0+.25)/1.5);j<=(view.y1+.25)/1.5;j++)
    for(let i=Math.floor((view.x0+.25)/1.5);i<=(view.x1+.25)/1.5;i++){
     const x=-.25+1.5*i,y=-.25+1.5*j,mx=Math.abs(i%2),my=Math.abs(j%2);
     c.save();c.translate((x+1.5*mx)*w,(y+1.5*my)*h);c.scale(mx?-1:1,my?-1:1);
-    c.drawImage(ForestEffects.staticTexture(c,base,1.5*w,1.5*h),-.35,-.35,1.5*w+.7,1.5*h+.7);c.restore();
+    // A changing zoom bypasses the screen cache. Submit only the visible
+    // portion of each reflected paper tile, including the padded cache edge.
+    const tile=ForestEffects.staticTexture(c,base,1.5*w,1.5*h);
+    if(crop)crop(c,tile,-.35,-.35,1.5*w+.7,1.5*h+.7);
+    else c.drawImage(tile,-.35,-.35,1.5*w+.7,1.5*h+.7);
+    c.restore();
    }
   {
    const {image,b,accents}=layer,dx=b.x1-b.x0,dy=b.y1-b.y0;
