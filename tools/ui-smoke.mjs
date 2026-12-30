@@ -2547,6 +2547,48 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: modular direction and continued dirt placement through placement management, undo and atomic retry');
 }
 {
+ const garden=F.create(Date.now(),341),A=require(web+'admin');
+ for(const id of F.World.ADMIN_AREAS)A.run(F,garden,'area',id,true);
+ garden.started=true;garden.worldTick=5600;garden.environment.calendar.start=0;
+ garden.sunlight.balance=1053;F.World.fillLake(garden);F.BambooGrove.spawnShoots(garden);
+ importSave(garden);
+ const doc=win.document;
+ click('[data-tab="decorate"]');click('[data-dt="area"]');
+ [...doc.querySelectorAll('[data-dialog]')].find(b=>b.textContent==='그늘 대숲').click();
+ click('[data-dt="tool"][data-value="divide"]');
+ const roots=()=>F.WildPlants.list(getState(),'fern');
+ const ready=()=>roots().filter(p=>!p.reason);
+ const tile=()=>[...doc.querySelectorAll('[data-dt="tile"]')].find(p=>p.textContent.includes('대숲 고사리'));
+ if(tile().getAttribute('aria-pressed')!=='true')tile().click();
+ const count=ready().length,initial=roots().length;
+ assert.ok(count>=3);
+ for(let i=0;i<3;i++){
+  const centre={x:1.31,y:-1.36};
+  const markers=[...ready(),...F.WildPlants.list(getState(),'bamboo')];
+  const point=F.World.BambooFerns.candidates(getState(),centre).find(p=>{
+   if(markers.some(q=>F.Space.distance(scene.camera.screen(q),scene.camera.screen(p))<=26))return false;
+   if(roots().some(q=>F.Space.distance(q,p)<.07))return false;
+   try{F.transaction(getState(),s=>F.WildPlants.place(s,ready()[0].key,p,true),()=>true);return true;}
+   catch{return false;}
+  });
+  assert.ok(point);scene.onPlacementTap(point);
+  assert.equal(ready().length,count-i-1);assert.equal(roots().length,initial+i+1);
+  assert.equal(tile().getAttribute('aria-pressed'),'true');
+ }
+ F.advance(getState(),2);
+ const now=getState().worldTick;
+ const ages=()=>new Map(getState().world.bambooFerns.map(p=>[p.id,p.growthAge]));
+ const grown=ages();
+ click('[data-dt="undo"]');
+ assert.equal(getState().worldTick,now);assert.equal(ready().length,count-2);
+ assert.equal(roots().length,initial+2);
+ click('[data-dt="redo"]');
+ assert.equal(ready().length,count-3);assert.deepEqual(ages(),grown);
+ assert.equal(F.Sunlight.balance(saved),1053);F.valid(saved);
+ click('[data-dt="finish"]');importSave(initialSave);
+ console.log('PASS: three consecutive fern divisions, live growth and reversible placement without time rollback');
+}
+{
  const garden=F.clone(initialSave),R=F.World.Reeds;
  F.World.openLake(garden);
  garden.sunlight.balance=28;

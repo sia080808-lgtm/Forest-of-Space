@@ -25,10 +25,38 @@ const filters=[['all','all','전체'],['furniture','seat','가구'],['garden','s
 
 // Never rewind the running simulation. Keep only changed values and reject an
 // undo when those same values have since been edited by the living forest.
+// A division inserts a row and changes the mother's growthAge. Match by
+// stable ID, not array length/index: unrelated ferns grow on every live tick.
+function fernEdits(before,after,edits){
+ const old=before.world.bambooFerns,current=after.world.bambooFerns;
+ const previous=new Map(old.map(p=>[p.id,p])),next=new Map(current.map(p=>[p.id,p]));
+ for(const id of new Set([...previous.keys(),...next.keys()])){
+  const a=previous.get(id),b=next.get(id);
+  if(JSON.stringify(a)===JSON.stringify(b))continue;
+  edits.push({fern:id,from:a&&{...a},to:b&&{...b},index:old.indexOf(a),at:before.worldTick});
+ }
+}
+function conflict(){throw Error('그사이 숲이 달라져서 이 작업은 되돌릴 수 없어요.');}
+function restoreFern(s,{fern,from,to,index,at}){
+ const list=s.world.bambooFerns,i=list.findIndex(p=>p.id===fern),live=list[i];
+ if(!!live!==!!to)conflict();
+ let growth=0;
+ if(live){
+  if(Number.isFinite(live.growthAge)&&Number.isFinite(to.growthAge))growth=live.growthAge-to.growthAge;
+  if(growth<0||growth>2*(s.worldTick-at)||
+   JSON.stringify({...live,growthAge:to.growthAge})!==JSON.stringify(to))conflict();
+ }
+ if(!from){list.splice(i,1);return;}
+ const row={...from};
+ if(growth&&Number.isFinite(row.growthAge))row.growthAge+=growth;
+ if(live)list[i]=row;else list.splice(index,0,row);
+}
 function changes(before,after){
  const edits=[];
  function compare(a,b,path){
   if(a===b)return;
+  if(path.length===2&&path[0]==='world'&&path[1]==='bambooFerns'&&Array.isArray(a)&&Array.isArray(b))
+   return fernEdits(before,after,edits);
   if(a&&b&&typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)&&
    (!Array.isArray(a)||a.length===b.length)){
    for(const k of new Set([...Object.keys(a),...Object.keys(b)])){
@@ -40,15 +68,15 @@ function changes(before,after){
  compare(before,after,[]);
  return edits;
 }
-function restore(s,edits,reverse){
- for(const {path,from,to} of edits){
+function restore(s,edits){
+ for(const edit of edits){
+  if(edit.fern){restoreFern(s,edit);continue;}
+  const {path,from,to}=edit;
   const key=path.at(-1);
   let node=s;
   for(const k of path.slice(0,-1))node=node?.[k];
-  if(!node||JSON.stringify(node[key])!==(reverse?to:from))
-   throw Error('그사이 숲이 달라져서 이 작업은 되돌릴 수 없어요.');
-  const value=reverse?from:to;
-  if(value===undefined)delete node[key];else node[key]=JSON.parse(value);
+  if(!node||JSON.stringify(node[key])!==to)conflict();
+  if(from===undefined)delete node[key];else node[key]=JSON.parse(from);
  }
  s.layoutRevision++;
 }
@@ -151,7 +179,11 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   if(read().layoutRevision!==lastRevision){
    undo.length=redo.length=0;reload();return notice('숲이 달라져서 이전 작업 기록을 닫았어요.');
   }
-  if(!commit(s=>restore(s,entry.delta,reverse)))return;
+  const before=read();
+  writing=true;
+  try{if(!commit(s=>restore(s,entry.delta)))return;}finally{writing=false;}
+  // Redo inverts the accepted undo, including growth accrued before it.
+  entry.delta=changes(before,read());
   lastRevision=read().layoutRevision;
   source.pop();(reverse?redo:undo).push(entry);
   ({mode,tool,kind,area,filter}=entry);modeChanged(mode);
