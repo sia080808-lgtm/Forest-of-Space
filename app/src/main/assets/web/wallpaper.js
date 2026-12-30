@@ -391,6 +391,20 @@ function frameAt(k){
  return out;
 }
 function release(){if(!dive)return;clearTimeout(dive.timer);dive=null;show(visible,saving);}
+/* 사용자("게임에서 바탕화면 나가면 맨날 화면 멈춰있고, 줌인하는 그 상태로"):
+   앱으로 들어갈 때 다가가 멈춘 장면이 바탕화면에 남은 채 숲을 내려놓았고, 홈으로 돌아와 숲을 다시 불러오는 몇 초 동안
+   그 확대된 장면이 멈춰 보였다. 앱이 화면을 다 가린 뒤, 내려놓기 직전에 평소 구도로 한 장을 그려 둔다.
+   해상도와 그림은 평소 바탕화면 그대로다. 보이는 동안에는 아무것도 하지 않는다. */
+function settle(){
+ if(visible)return false;
+ if(dive){clearTimeout(dive.timer);dive=null;}
+ held=false;pendingPinch=null;pinchK=1;
+ if(!scene.ready||!state||!center||wounded)return false;
+ apply();
+ const t=performance.now();
+ try{scene.phase=t/1000;scene.draw(0);scene.last=scene.lastDrawn=t;}catch{return false;}
+ return true;
+}
 function confirmEntry(){
  if(!dive)return;
  clearTimeout(dive.timer);dive.timer=setTimeout(release,ENTRY_HOLD_MS);
@@ -429,6 +443,6 @@ scene.extraLook=(p,pos)=>{
  if(d>TAP_REACH||d<8)return null;
  return {kind:'tap',side:Math.sign(tapped.point.x-pos.x)||1,amount:.5*Math.min(1,age/.3)*Math.min(1,(TAP_SECONDS-age)/.6)};
 };
-globalThis.ForestWallpaper={show,pulse,pinch,pinchEnd,view,dive:diveIn,confirmEntry,diving:()=>!!dive,drift:driftTo,tap,aim,reload,scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
+globalThis.ForestWallpaper={show,settle,pulse,pinch,pinchEnd,view,dive:diveIn,confirmEntry,diving:()=>!!dive,drift:driftTo,tap,aim,reload,scene,state:()=>state,config:()=>cfg,threaded:()=>simReady};
 load(true);cfg=readView();quality();startSim();loadScene();
 })();

@@ -155,7 +155,15 @@ test('1.3.218 그림판이 그래픽 메모리를 잃으면 페이지를 다시 
 
 test('1.3.218 앱이 앞에 있는 동안 바탕화면의 숲을 내려놓고, 다시 만든 숲은 그린 뒤에 붙인다',()=>{
  const service=fs.readFileSync(path.join(java,'ForestWallpaperService.java'),'utf8');
- a.match(service,/Runnable rest[\s\S]*?if \(\(appFront \|\| gameCoveringWallpaper\) && !shown && web != null\) release\(\);/);
+ // 사용자("게임에서 바탕화면 나가면 맨날 화면 멈춰있고", "지금도 홈 화면 백화 생겨"): 설치한 바탕화면의 숲은 앱이 앞에 있는 동안
+ // 내려놓지 않고 재운다. 나올 때마다 처음부터 다시 만들던 것이 멈춤과 백화의 경로였다. 내려놓는 것은 미리보기와 메모리 압박뿐이다.
+ a.match(service,/private boolean keepAsleep\(\) \{ return loaded && inUse\(\) && \(owner == null \|\| !owner\.isPreview\(\)\); \}/);
+ a.match(service,/Runnable rest[\s\S]*?if \(!keepAsleep\(\)\) release\(\);/);
+ a.match(service,/Runnable letGo[\s\S]*?if \(\(appFront \|\| gameCoveringWallpaper\) && !keepAsleep\(\)\) release\(\);\s*else \{ try \{ web\.onPause\(\); \}/);
+ a.match(service,/public void onTrimMemory\(int level\)[\s\S]*?TRIM_MEMORY_RUNNING_LOW \|\| level == TRIM_MEMORY_RUNNING_CRITICAL \|\| level >= TRIM_MEMORY_BACKGROUND;[\s\S]*?release\(\);/);
+ // 내려놓기 직전에 평소 구도로 한 장을 그려 둔다(들어갈 때 다가가 멈춘 장면이 홈 화면에 남지 않게).
+ a.match(service,/Runnable rest[\s\S]*?ForestWallpaper\.settle\?ForestWallpaper\.settle\(\):false[\s\S]*?ui\.postDelayed\(ForestWallpaperService\.this\.letGo, SETTLE\);/);
+ a.doesNotMatch(service,/->/);
  a.match(service,/static void appForeground\(boolean on\)[\s\S]*?if \(on\) s\.ui\.postDelayed\(s\.rest, s\.restAfter\(\)\);\s*else s\.choose\(null, true\);/);
  a.match(service,/createVirtualDisplay\("forest-wallpaper", w, h, dpi, hold \? null : holder\.getSurface\(\), 0\);/);
  a.match(service,/catch \(Throwable t\) \{ if \(!hold\) throw t; release\(\); build\(holder, e\.w, e\.h, false\); \}/);   // 붙이지 않고 만들 수 없는 기기에서는 예전처럼
@@ -792,4 +800,14 @@ test('바탕화면 구도를 처음 고를 때는 저장 전까지 추적을 유
  a.equal($('wall-frame-size').hidden,false);a.equal($('[data-action=wall-frame-save]').hidden,true);
  camera.span=.72;camera.cx=1.9;context.saveWallFrame(true);
  a.deepEqual(cfg,{mode:'friend',friend:'f',sharp:true,cx:2.15,cy:.61,span:.72});
+});
+
+test('앱이 가린 뒤 settle은 다가가 멈춘 구도를 풀고 평소 구도로 한 장을 그린다',()=>{
+ const src=fs.readFileSync(path.join(web,'wallpaper.js'),'utf8');
+ const body=src.match(/function settle\(\)\{[\s\S]*?\n\}/)?.[0];
+ a.ok(body,'settle exists');
+ a.match(body,/if\(visible\)return false;/);                  // 보이는 동안에는 건드리지 않는다
+ a.match(body,/dive=null;[\s\S]*pinchK=1;[\s\S]*apply\(\);[\s\S]*scene\.draw\(0\)/);
+ a.doesNotMatch(body,/resizeBacking|LIGHT|SHARP|quality\(/);    // 해상도·화질은 바꾸지 않는다
+ a.match(src,/globalThis\.ForestWallpaper=\{show,settle,/);
 });
