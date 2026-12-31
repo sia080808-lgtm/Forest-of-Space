@@ -15,11 +15,9 @@ move:'M12 2v20M2 12h20M9 5l3-3 3 3m-6 14 3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',
 split:'M6 21v-6q-5 0-5-6 5 0 5 6 0-7 5-8 0 7-5 8M17 21V11q-6 0-6-7 6 0 6 7 0-8 6-9 0 9-6 9M4 21h4m6 0h6',
 group:'M2 8V4h4m12 0h4v4m0 8v4h-4M6 20H2v-4M12 17v-4q-6 0-6-5 6 0 6 5 0-6 6-7 0 7-6 7',
 hand:'M8 13V6a2 2 0 0 1 4 0v5-1a1.8 1.8 0 0 1 3.5 0v1a1.7 1.7 0 0 1 3.3 0v1q3-1 2 4l-2 6H9l-6-8q0-3 5 0M4 7A6 6 0 0 1 16 6',
-flip:'M12 2v4m0 4v4m0 4v4M8 5L1 18h7ZM16 5l7 13h-7Z',
 repeat:'M18 3l4 4-4 4M22 7H7q-5 0-5 6m4 8-4-4 4-4m-4 4h15q5 0 5-6',
 close:'M6 6l12 12M18 6L6 18',all:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
-seat:'M4 11V5h16v6M2 12h20v4H2zM5 16v4m14-4v4',stone:'M2 16l4-8 9-3 7 9-3 5H5zM6 8l6 4 3-7m-3 7-1 7',
-edit:'M4 15L16 3l5 5L9 20l-6 1zM14 5l5 5'};
+seat:'M4 11V5h16v6M2 12h20v4H2zM5 16v4m14-4v4',stone:'M2 16l4-8 9-3 7 9-3 5H5zM6 8l6 4 3-7m-3 7-1 7'};
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
 const tabs=[['wild','sprout','식물'],['owned','stack','배치 관리'],['storage','box','보관함'],['shop','shop','상점']];
 const plants=[['move','move','옮겨 심기'],['divide','split','포기 나누기'],['stand','group','군락 이동']];
@@ -114,7 +112,7 @@ function strokePreview(c,{path,lasso}){
  c.restore();
 }
 function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regions,regionFor,
- cards,products,group,thumb,more,canStore,modeChanged,regionPicker}){
+ cards,products,plantActions,plantPatch,group,thumb,more,canStore,modeChanged,regionPicker}){
  const shell=document.getElementById('shell'),world=document.getElementById('world');
  const overlay=document.createElement('div');
  overlay.className='dt-overlay';overlay.hidden=true;world.append(overlay);
@@ -143,8 +141,8 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
  }
  function readRows(){
   const c=centre();
-  all=isPlant()?P.list(read()):mode==='shop'?products():cards(mode==='storage');
-  if(area!=='all')all=all.filter(p=>mode==='shop'?p.regions.includes(area):regionFor(p)===area);
+  all=isPlant()?P.list(read()):mode==='shop'?products(area):cards(mode==='storage');
+  if(mode!=='shop'&&area!=='all')all=all.filter(p=>regionFor(p)===area);
   if(mode==='owned'||isPlant())all.sort((a,b)=>distance(a,c)-distance(b,c));
   const groups=new Map();
   for(const p of all)if(eligible(p)){
@@ -230,6 +228,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   if(!selection.length&&row.length)select(row[0]);
   paint();layout();
  }
+ const blocked=Symbol('plant');
  function hit(point){
   if(!isPlant()&&mode!=='owned')return;
   const t=scene.camera.screen(point);
@@ -241,6 +240,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   }
   if(mode==='owned'){
    const patch=scene.patchAt(point);
+   if(patch&&plantPatch(patch.id))return blocked;
    return all.find(p=>p.id===patch?.id&&eligible(p))??nearest;
   }
   return nearest;
@@ -306,6 +306,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
  function tap(point){
   drag=dragEnd=null;
   const p=hit(point);
+  if(p===blocked)return true;
   if(p)choose(p,true);
   else put(point);
   return true;
@@ -324,7 +325,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
    drag={lasso,path:[cam.screen(point)],candidates,preview:new Set(selection)};
    return true;
   }
-  if(!p||p.action||isPlant()&&tool==='divide')return false;
+  if(!p||p===blocked||p.action||isPlant()&&tool==='divide')return false;
   drag={p,start:point};
   return true;
  }
@@ -360,7 +361,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
  function button(action,label,glyph='',value='',on=false,disabled=false){
   return '<button type="button" data-dt="'+action+'" data-value="'+escape(value)+'" aria-label="'+escape(label)+'"'+
    (disabled?' disabled':'')+(on?' class="dt-on"':'')+'>'+(glyph?icon(glyph):'')+
-   (['clear','flip','store','undo','redo','repeat','grip','detail'].includes(action)?'':escape(label))+'</button>';
+   (['clear','undo','redo','grip'].includes(action)?'':escape(label))+'</button>';
  }
  function standHint(count){
   if(count)return speciesRow()[0].name+' '+count+'포기 선택'+(count>1&&!drag?.path?' · 끌어서 이동':'');
@@ -368,7 +369,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
  }
  function description(){
   if(!rows.length)return isPlant()?tool==='divide'?'지금 나눌 수 있는 포기가 없어요':'이곳에 해당하는 식물이 없어요':
-   mode==='storage'?'배치 관리에서 물건을 보관할 수 있어요':'다른 분류를 골라 주세요';
+   mode==='storage'?'식물이나 물건을 보관하면 여기에 보여요':'다른 분류를 골라 주세요';
   if(standMode())return standHint(selection.length);
   if(mode==='shop')return '물건을 고른 뒤 위치와 가격을 확인해요';
   if(!selected())return isPlant()?'다른 종류의 식물을 골라 주세요':mode==='storage'?'꺼내 놓을 물건을 골라 주세요':'물건을 끌거나 눌러서 골라요';
@@ -390,7 +391,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   panel.innerHTML='<div class="dt-panel">'+button('grip',collapsed?'목록 펼치기':'목록 접기')+
    '<div class="dt-tabs">'+tabs.map(([k,g,t])=>button('tab',t,g,k,k===mode)).join('')+'</div>'+
    (collapsed?'':'<div class="dt-tools">'+list.map(([k,g,t])=>button('tool',t,g,k,k===(isPlant()?tool:filter))).join('')+'</div>'+
-   '<div class="dt-title">'+title+' <small>'+rows.length+'종</small>'+button('more','전체 목록','all')+'</div>'+
+   '<div class="dt-title">'+title+' <small>'+rows.length+'종</small>'+button('more',isPlant()?'더 보기':'전체 목록','all')+'</div>'+
    '<div class="dt-cards">'+(tiles||'<p>'+escape(description())+'</p>')+'</div>')+'</div>';
   const strip=panel.querySelector('.dt-cards');
   if(strip){
@@ -399,10 +400,13 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
    if(tile&&(tile.offsetLeft<old||tile.offsetLeft+tile.offsetWidth>old+strip.clientWidth))strip.scrollLeft=tile.offsetLeft-16;
   }
   const p=selected(),owned=mode==='owned'&&p;
-  const extra=owned?(p.id===F.World.BROOK_ID?'':button('flip',D.family(p.id)?'회전':'좌우 반전',D.family(p.id)?'repeat':'flip'))+
-   (canStore(p)?button('store','보관하기','box'):'')+
-   (cards(true).some(v=>v.kind===p.kind&&v.action==='unstore-object')?button('repeat','보관함에서 이어 놓기','repeat'):'')+
-   button('detail','세부 조정','edit'):'';
+  const actions=p&&isPlant()&&tool==='move'?plantActions(p):{};
+  const modular=owned&&D.family(p.id);
+  const extra=(modular?button('link','이어 붙이기')+(D.moduleTypes(p.id).length>1?button('detail','모양 변경'):'')+button('flip','회전'):
+    owned&&p.id!==F.World.BROOK_ID||actions.flip?button('flip','좌우 반전'):'')+
+   (owned&&canStore(p)||actions.store?button('store','보관'):'')+
+   (owned&&!modular&&cards(true).some(v=>v.kind===p.kind&&v.action==='unstore-object')?button('repeat','더 놓기'):'')+
+   (owned&&!modular||actions.detail?button('detail',p.id===F.World.BROOK_ID?'물길 편집':'세부 조정'):'');
   const picker=standMode()?'<div class="dt-picker" role="group" aria-label="군락 선택 방식">'+
    button('gesture','쓸어 담기','brush','brush',gesture==='brush')+button('gesture','영역 선택','lasso','lasso',gesture==='lasso')+'</div>':'';
   overlay.innerHTML=picker+'<div class="dt-top">'+button('area',area==='all'?'전 지역':regions(area),'pin')+
@@ -523,17 +527,25 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   }
   if(k==='area')regionPicker(area,next=>{area=next;select(null);reload({initial:true});layout();});
   if(k==='undo'||k==='redo')step(k==='undo');
-  if(k==='more'||k==='detail')more(mode,k==='detail'?p:null,area);
+  if(k==='more'||k==='detail'||k==='link')more(mode,k==='more'?null:p,area,k);
+  if(isPlant()&&p&&(k==='flip'||k==='store')){
+   const apply=tool==='move'&&plantActions(p)[k];
+   if(apply&&run(apply)){
+    reload();layout();
+    if(k==='store')notice('보관함에 넣었어요.');
+   }
+   return true;
+  }
   if(k==='repeat'&&p){
    area='all';reset('storage');
    const item=all.find(q=>q.kind===p.kind&&q.action==='unstore-object');
    if(item)choose(item);
   }
-  if(k==='flip'&&p){
-   const pose=D.family(p.id)?{turn:p.turn===undefined?0:D.step(p.turn)}:{flip:!(F.Trees.kind(p.id)?F.Trees.direction(p)<0:p.flip)};
+  if(k==='flip'&&mode==='owned'&&p){
+   const pose=D.family(p.id)?{turn:p.turn===undefined?0:D.step(p.turn),flip:!!p.flip}:{flip:!(F.Trees.kind(p.id)?F.Trees.direction(p)<0:p.flip)};
    if(run(s=>F.layout(s,{[p.id]:{x:p.x,y:p.y,...pose}})))reload();
   }
-  if(k==='store'&&p&&canStore(p)&&run(s=>F.storeObject(s,p.id))){
+  if(k==='store'&&mode==='owned'&&p&&canStore(p)&&run(s=>F.storeObject(s,p.id))){
    reload();notice('보관함에 넣었어요.');
   }
   if(k==='finish')finish();

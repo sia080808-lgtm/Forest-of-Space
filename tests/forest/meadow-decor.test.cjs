@@ -372,3 +372,34 @@ test('both thatch seats block 90% wind or 100% behind a solid wall, with unchang
  s.weather.wind_dir=0;F.storeObject(s,wall.id);check(.9);
  F.placeModules(s,[{...wall,id:D.WALL+'-gap-1'}]);check(.9);
 });
+
+test('changing a wall shape keeps its pose and charges only a positive difference, with atomic rejection',()=>{
+ const s=meadow(),p=fixture(D.WALL+'-1',.81,3.72);
+ F.placeModules(s,[p]);
+ const balance=s.sunlight.balance;
+ const snapshot=F.clone(s);
+ assert.throws(()=>F.reshapeModule(s,p.id,D.GRAVEL));
+ assert.deepEqual(s,snapshot);
+ s.sunlight.balance=0;
+ assert.throws(()=>F.reshapeModule(s,p.id,D.WALL+'-gap'));
+ assert.deepEqual(s,{...snapshot,sunlight:{...snapshot.sunlight,balance:0}});
+ s.sunlight.balance=balance;
+ const id=F.reshapeModule(s,p.id,D.WALL+'-gap');
+ assert.equal(s.sunlight.balance,balance-2);
+ assert.deepEqual(D.records(s).find(q=>q.id===id),{...p,id});
+ assert.ok(!D.records(s).some(q=>q.id===p.id));
+ F.reshapeModule(s,id,D.WALL);
+ assert.equal(s.sunlight.balance,balance-2);
+ assert.ok(D.records(F.migrate(s)).some(q=>q.id===p.id));
+});
+
+test('a reshaped first trail stays completed after reload without another free module',()=>{
+ const s=meadow();
+ D.grantMeadowStarter(s,()=>{});
+ const first=D.meadowStarter(s);
+ F.unstoreObject(s,first.id,fixture(first.id));
+ const next=F.reshapeModule(s,first.id,D.GRAVEL+'-bend');
+ const saved=F.migrate(s);
+ assert.deepEqual(saved.world.meadowDecor.firstTrail,{id:next,done:true});
+ assert.equal(D.records(saved).filter(p=>D.family(p.id)==='gravel').length,1);
+});

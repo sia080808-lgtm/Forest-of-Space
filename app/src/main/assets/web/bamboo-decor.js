@@ -515,7 +515,8 @@
   if(!valid)throw Error(regionLabel[region]+' 꾸미기 보관 기록을 확인해 주세요.');
   if(d.firstTrail!==undefined){
    const first=d.firstTrail,record=d.items.find(p=>p.id===first?.id);
-   if(region!=='meadow'||!first||typeof first.done!=='boolean'||!record||typeOf(record.id)!==GRAVEL||
+   if(region!=='meadow'||!first||typeof first.done!=='boolean'||!record||
+      (first.done?family(record.id)!=='gravel':typeOf(record.id)!==GRAVEL)||
       !first.done&&!record.stored)throw Error('억새숲 첫 오솔길 기록을 확인해 주세요.');
   }
  }
