@@ -1,10 +1,10 @@
 const {test}=require('node:test');
 const a=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-const {createCanvas}=require('@napi-rs/canvas');
+const {createCanvas,Path2D}=require('@napi-rs/canvas');
 const web='../../app/src/main/assets/web/',F=require(web+'engine');
 const Scene=vm.runInNewContext(fs.readFileSync(__dirname+'/'+web+'scene.js','utf8')+'\nForestScene',{
- Forest:F,ForestEffects:require(web+'world-effects'),ForestSeasonArt:require(web+'season-art'),
- ForestMeadowButterfly:require(web+'meadow-butterfly')
+ Forest:F,ForestSurfaces:{pathType:()=>Path2D},ForestEffects:require(web+'world-effects'),ForestSeasonArt:require(web+'season-art'),
+ ForestCreatureTaps:require(web+'creature-taps'),ForestMeadowButterfly:require(web+'meadow-butterfly')
 });
 function game(){
  const s=F.create(0,18);s.started=true;s.environment.tutorialDone=true;F.World.openLake(s);s.worldTick=3750;
@@ -84,4 +84,41 @@ test('frozen or hidden scenes, accepted overlap choices and reduced motion suppr
  s.settings.reducedMotion=false;
  s.worldTick=10800+870;s.environment.climate='C03';a.ok(!F.World.liquidLake(s));
  sc.selectAt(lake,null);a.equal(sc.natureTaps,null);
+});
+test('forest view keeps the ripple and nearby creature response without opening a card',()=>{
+ const {s,sc}=game(),before=JSON.stringify(s);
+ sc.dialogueEnabled=()=>false;
+ sc.onSelect=()=>a.fail('unexpected selection');
+ sc.camera={scale:1};
+ sc.touchNature(lake,null);a.equal(sc.natureTaps,undefined);
+ sc.forestView=true;
+ sc.beginCreatureTaps(s);
+ sc.critter('frog','near',lake.x*sc.w,lake.y*sc.h,8,{water:true});
+ sc.critter('frog','far',lake.x*sc.w+95,lake.y*sc.h,8,{water:true});
+ sc.touchNature(lake,null);
+ a.equal(sc.natureTaps[0].kind,'ring');
+ a.ok(sc.creatureTaps.get('frog','near'));a.equal(sc.creatureTaps.get('frog','far'),null);
+ sc.phase+=.35;
+ const ink=createCanvas(1200,580).getContext('2d');
+ sc.paintTapRings(ink,360,576);
+ const clip=sc.rippleClip.path;
+ sc.paintTapRings(ink,360,576);a.equal(sc.rippleClip.path,clip);
+ sc.paintTapRings(ink,345,552);a.notEqual(sc.rippleClip.path,clip);
+ sc.phase+=2;sc.updateNatureTaps(s);
+ a.equal(sc.natureTaps,null);
+ a.equal(JSON.stringify(s),before);
+});
+test('one transient greeting follows the stroke, settles and respects reduced motion',()=>{
+ const {s,sc}=game(),before=JSON.stringify(s),id=s.individuals[0].id;
+ sc.forestView=true;
+ sc.greetFriend(id);sc.phase+=.2;sc.updateGreeting(s);
+ a.ok(sc.viewGreeting.amount>0);
+ sc.greetFriend(id,.6);sc.phase+=.16;sc.updateGreeting(s);
+ const q=sc.viewGreeting;
+ a.ok(q.lean>0);sc.greetFriend(id,-.6);sc.phase+=.16;sc.updateGreeting(s);
+ a.equal(q,sc.viewGreeting);a.ok(q.lean<0);
+ sc.phase+=.55;sc.updateGreeting(s);a.equal(sc.viewGreeting,null);
+ a.equal(JSON.stringify(s),before);
+ s.settings.reducedMotion=true;sc.greetFriend(id);sc.touchNature(lake,null);
+ a.equal(sc.viewGreeting,null);a.equal(sc.natureTaps,undefined);
 });
