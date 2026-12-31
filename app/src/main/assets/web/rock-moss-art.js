@@ -74,7 +74,50 @@
    oval(x+dx+1,y+dy,3,1.55,'#a37739cd',.43);
   }
  }
- root.paintRockMoss=(c,type,n,rect)=>{
+ // Apply the wash only to moss pixels. Keep the paper, the underlying
+ // stone and the original alpha intact, including the spaces between tufts.
+ const washes={spring:[171,202,85,.27],summer:[35,114,51,.21],
+  autumn:[165,121,42,.35],winter:[119,131,136,.50]};
+ const sources=new WeakMap(),recent=new Set();
+ let pixels=0;
+ root.forestMossTile=(im,frame,cal,depth=0,stone=false)=>{
+  if(!cal)return im;
+  const blend=Math.round(cal.blend*12)/12,load=Math.round(Math.max(0,Math.min(1,depth))*12)/12;
+  let bank=sources.get(im);
+  if(!bank)sources.set(im,bank=new Map());
+  const key=(frame?frame.join(','):'all')+'|'+cal.id+'|'+blend+'|'+load;
+  let entry=bank.get(key);
+  if(entry){recent.delete(entry);recent.add(entry);return entry.tile;}
+  const [sx,sy,w,h]=frame||[0,0,im.width,im.height];
+  const scale=Math.min(1,(stone?192:384)/Math.max(w,h));
+  const tile=document.createElement('canvas');tile.width=Math.round(w*scale);tile.height=Math.round(h*scale);
+  const g=tile.getContext('2d');
+  g.drawImage(im,sx,sy,w,h,0,0,tile.width,tile.height);
+  const a=washes[cal.prev]||washes[cal.id],b=washes[cal.id];
+  const mix=i=>Math.round(a[i]+(b[i]-a[i])*blend);
+  g.globalCompositeOperation='source-atop';
+  const base='rgb('+mix(0)+','+mix(1)+','+mix(2)+')';
+  const autumn=(cal.prev==='autumn'?1-blend:0)+(cal.id==='autumn'?blend:0);
+  if(autumn){
+   // Keep the tips golden while the sheltered base still shows green.
+   const shade=g.createLinearGradient(0,tile.height*(w>h ? .23 : .43),0,tile.height*(w>h ? .85 : .72));
+   const moss=[70,143,58].map((v,i)=>Math.round(mix(i)*(1-autumn)+v*autumn));
+   shade.addColorStop(0,base);
+   shade.addColorStop(1,'rgb('+moss.join(',')+')');
+   g.fillStyle=shade;
+  }else g.fillStyle=base;
+  g.globalAlpha=a[3]+(b[3]-a[3])*blend;
+  g.fillRect(0,0,tile.width,tile.height);
+  g.globalAlpha=1;g.globalCompositeOperation='source-over';
+  if(load)root.ForestEffects.surfaceSnow(g,im,load,[0,0,tile.width,tile.height],frame,stone?'slab':'moss');
+  entry={key,bank,tile};bank.set(key,entry);recent.add(entry);pixels+=tile.width*tile.height;
+  while(recent.size>48||pixels>1800000){
+   const old=recent.values().next().value;
+   old.bank.delete(old.key);recent.delete(old);pixels-=old.tile.width*old.tile.height;
+  }
+  return tile;
+ };
+ root.paintRockMoss=(c,type,n,rect,cal,depth)=>{
   if(!n||!Object.hasOwn(anchors,type))return;
   const [w,h,groups]=anchors[type],full=Math.floor(n),part=Math.floor((n-full)*4);
   if(!full&&!part)return;
@@ -90,7 +133,8 @@
    }else groups.slice(0,full).forEach((a,i)=>tuft(g,a,i));
    tiles.set(key,tile);
   }
-  if(part&&full)root.paintRockMoss(c,type,full,rect);
+  if(part&&full)root.paintRockMoss(c,type,full,rect,cal,depth);
+  if(cal)tile=root.forestMossTile(tile,null,cal,depth,true);
   c.save();c.globalAlpha*=.89;
   if(part){
    const [x,y]=groups[full][0],scale=.32+part*.24;

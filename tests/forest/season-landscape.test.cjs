@@ -426,3 +426,42 @@ test('the starter hut uses its painted arch once even when stored roof snow surv
  a.ok(!winter.equals(bare));
  a.ok(draw(.88).equals(winter),'the painted roof never receives a second arch');
 });
+
+test('bed and small moss preserve their contours, blend seasons and retain snow through thaw',async()=>{
+ const {createCanvas,loadImage}=require('@napi-rs/canvas');
+ const sandbox={document:{createElement:()=>createCanvas(1,1)},ForestEffects:require(web+'/world-effects')};
+ require('node:vm').runInNewContext(fs.readFileSync(web+'/rock-moss-art.js','utf8'),sandbox);
+ const paint=sandbox.forestMossTile;
+ const bed=await loadImage(web+'/assets/forest/terrain.png');
+ const tiny=await loadImage(web+'/assets/forest/naturals/ground-forms.webp');
+ const s=game(),initial=JSON.stringify(s);
+ const autumnBed=await loadImage(web+'/assets/forest/seasons/terrain-autumn.png');
+ const colours=tile=>{
+  const data=tile.getContext('2d').getImageData(0,0,tile.width,tile.height).data;
+  let r=0,g=0,b=0,n=0;
+  for(let i=0;i<data.length;i+=4)if(data[i+3]>150){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}
+  a.ok(n>100);
+  return [r/n,g/n,b/n,n];
+ };
+ for(const [im,frame] of [[bed,[bed.width/3,0,bed.width/3,bed.height/2]],[tiny,F.FieldCraft.appearance({type:'small-moss',id:'nat-1'}).frame]]){
+  const draw=(id,depth=0,blend=1)=>paint(im,frame,{id,prev:'winter',blend},depth);
+  const [spring,summer,autumn,winter]=['spring','summer','autumn','winter'].map(k=>colours(draw(k)));
+  a.ok(spring[1]>summer[1]&&summer[1]-summer[0]>autumn[1]-autumn[0]);
+  a.ok(winter[2]>autumn[2]);
+  a.equal(spring[3],autumn[3]);
+  const fall=paint(im===bed?autumnBed:im,frame,{id:'autumn',prev:'summer',blend:1});
+  const rgba=fall.getContext('2d').getImageData(0,0,fall.width,fall.height).data;
+  let green=0,gold=0;
+  for(let i=0;i<rgba.length;i+=4)if(rgba[i+3]>150){
+   if(rgba[i+1]>rgba[i]+2)green++;
+   if(rgba[i]>rgba[i+1]+2)gold++;
+  }
+  a.ok(green>autumn[3]*.05&&gold>autumn[3]*.05,'autumn moss retains green and gold');
+  a.deepEqual(colours(draw('spring',0,0)),winter);
+  a.ok(colours(draw('winter',1))[2]>winter[2]+10);
+  a.ok(colours(draw('spring',.55))[2]>spring[2]);
+  a.equal(draw('winter',.81),draw('winter',.82));
+  a.deepEqual(colours(draw('spring')),spring);
+ }
+ a.equal(JSON.stringify(s),initial);
+});

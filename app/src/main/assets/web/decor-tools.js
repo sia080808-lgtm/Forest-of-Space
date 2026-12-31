@@ -112,7 +112,7 @@ function strokePreview(c,{path,lasso}){
  c.restore();
 }
 function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regions,regionFor,
- cards,products,plantActions,plantPatch,group,thumb,more,canStore,modeChanged,regionPicker}){
+ cards,products,plantStatus,plantActions,plantPatch,group,thumb,more,canStore,modeChanged,regionPicker}){
  const shell=document.getElementById('shell'),world=document.getElementById('world');
  const overlay=document.createElement('div');
  overlay.className='dt-overlay';overlay.hidden=true;world.append(overlay);
@@ -402,7 +402,8 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   const p=selected(),owned=mode==='owned'&&p;
   const actions=p&&isPlant()&&tool==='move'?plantActions(p):{};
   const modular=owned&&D.family(p.id);
-  const extra=(modular?button('link','이어 붙이기')+(D.moduleTypes(p.id).length>1?button('detail','모양 변경'):'')+button('flip','회전'):
+  const extra=(p&&isPlant()&&tool==='move'?button('status','상태'):'')+
+   (modular?button('link','이어 붙이기')+(D.moduleTypes(p.id).length>1?button('detail','모양 변경'):'')+button('flip','회전'):
     owned&&p.id!==F.World.BROOK_ID||actions.flip?button('flip','좌우 반전'):'')+
    (owned&&canStore(p)||actions.store?button('store','보관'):'')+
    (owned&&!modular&&cards(true).some(v=>v.kind===p.kind&&v.action==='unstore-object')?button('repeat','더 놓기'):'')+
@@ -525,6 +526,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
     else choose(list[(list.indexOf(p)+1)%list.length]);
    }
   }
+  if(k==='status'&&isPlant()&&p&&tool==='move')plantStatus(p);
   if(k==='area')regionPicker(area,next=>{area=next;select(null);reload({initial:true});layout();});
   if(k==='undo'||k==='redo')step(k==='undo');
   if(k==='more'||k==='detail'||k==='link')more(mode,k==='more'?null:p,area,k);
