@@ -48,7 +48,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.287', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.288', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -1500,6 +1500,25 @@ function planModulePlacement(s,points,anchor){
  const error=Sunlight.status(s,cost);
  if(error)throw Error(error);
  return {placed,cost};
+}
+// Validate a replacement with the old footprint removed. Never delete the
+// original or debit the player until the new shape fits at this location.
+function reshapeModule(s,id,type){
+ const D=BambooDecor,old=D.records(s).find(p=>p.id===id&&!p.stored);
+ if(!old||!D.moduleTypes(id).includes(type)||type===D.typeOf(id))throw Error('다른 모양을 골라 주세요.');
+ const next=D.nextId(s,type);
+ if(!next)throw Error('이 모양은 보유 한도에 도달했어요.');
+ const region=D.spec(id).region,key=D.bags[region],bag=s.world[key];
+ const check={...s,world:{...s.world,[key]:{...bag,items:bag.items.filter(p=>p!==old)}}};
+ const positions={[next]:{x:old.x,y:old.y,turn:old.turn??0,flip:D.isBend(type)&&!!old.flip}};
+ const [replacement]=checkDecor(check,positions,positions,true);
+ const cost=Math.max(0,D.spec(type).price-D.spec(id).price);
+ if(cost)Sunlight.spend(s,cost);
+ Social.invalidate(s);
+ bag.items[bag.items.indexOf(old)]=replacement;
+ if(bag.firstTrail?.id===id)bag.firstTrail.id=next;
+ s.layoutRevision++;
+ return next;
 }
 function placeModules(s,points,anchor){
  if(!points.length)return;
@@ -3162,5 +3181,5 @@ const WildPlants=(typeof module==='object'?require('./wild-plants.js'):globalThi
  layout,previewSilvergrass,previewCreekProp,moveCreekProp,bambooFootprints,Rec,event,storeObject,discardStored,Litter
 });
 const RockMoss=(typeof module==='object'?require('./rock-moss.js'):globalThis.ForestRockMoss)({Obj,World,Env,Trees,C:FieldCraft,event});
-return {leafSource,makeBroadLeaf,canDiscardStored,discardStored,RockMoss,WildPlants,validateBrookSource,shapeBrook,createSpecimen,favorite,sendAway,rareFriend,SouthFerns,MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,firstBridgeDue,inspectMeadowRuin,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,tickClone,personality,event,dist,FieldCraft,Synergy,naturalShop,buyNatural,moveNatural,claimStarterMoss,craftPreview,craft,craftPass,signUsable,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,restoreSpot,validateRestore,objectDrafts};
+return {leafSource,makeBroadLeaf,canDiscardStored,discardStored,RockMoss,WildPlants,validateBrookSource,shapeBrook,createSpecimen,favorite,sendAway,rareFriend,SouthFerns,MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,firstBridgeDue,inspectMeadowRuin,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,tickClone,personality,event,dist,FieldCraft,Synergy,naturalShop,buyNatural,moveNatural,claimStarterMoss,craftPreview,craft,craftPass,signUsable,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,reshapeModule,restoreSpot,validateRestore,objectDrafts};
 });

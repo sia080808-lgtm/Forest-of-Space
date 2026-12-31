@@ -135,6 +135,13 @@ assert.equal(win.document.getElementById('welcome').hidden,false,'title screen o
  Object.assign(s,initial);scene.syncWorld(F.World.bounds(s));Object.assign(cam,old);cam.clamp();
  console.log('PASS: regional presence, home, empty area, live crossing, back stack and world focus');
 }
+function managePlants(){
+ click('[data-action="editor-mode"][data-id="wild"]');
+ click('[data-action="wild-action"][data-id="manage"]');
+}
+function openPlantEditor(){
+ openOwnedEditor();managePlants();
+}
 function openOwnedEditor(){
  click('[data-tab="decorate"]');
  if(win.document.querySelector('[data-dt="tab"]')){
@@ -374,7 +381,7 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  click('[data-action="editor-mode"][data-id="shop"]');
  assert.equal(F.Trees.active(getState()).length,0);
  click('[data-action="cancel-layout"]');
- openOwnedEditor();click('[data-patch="moss"]');
+ openPlantEditor();click('[data-patch="moss"]');
  openEditorMenu();
  click('[data-action="object-add"]');
  assert.ok(scene.preview['moss-2']);
@@ -1124,7 +1131,7 @@ click('[data-action="cancel-layout"]');
 click('[data-action="cancel-layout"]');
 assert.equal(saved.shelters.facilities[0].level,1);
 // Copies are staged in the decorator, then saved as separate objects.
-openOwnedEditor();
+openPlantEditor();
 click('[data-patch="moss"]');
 const addObject='#editor [data-action="object-add"]';
 const mossCount=()=>F.Objects.patchesOf(getState(),'moss').length;
@@ -1139,13 +1146,13 @@ openEditorMenu();assert.equal(win.document.querySelector(addObject).disabled,tru
 assert.equal(mossCount(),1);
 click('[data-action="cancel-layout"]');
 assert.equal(mossCount(),1);
-openOwnedEditor();click('[data-patch="moss"]');
+openPlantEditor();click('[data-patch="moss"]');
 openEditorMenu();click(addObject);openEditorMenu();click(addObject);
 assert.equal(win.document.querySelector('[data-action="save-layout"]').disabled,false);
 const balanceBeforeCopies=F.Sunlight.balance(getState());
 click('[data-action="save-layout"]');assert.equal(mossCount(),3);
 assert.equal(saved.sunlight.balance,balanceBeforeCopies-2*F.Sunlight.prices.moss);
-openOwnedEditor();
+openPlantEditor();
 click('[data-patch="moss-3"]');click('[data-action="store-object"]');
 assert.equal(mossCount(),2);
 click('[data-patch="moss"]');
@@ -1190,7 +1197,7 @@ assert.equal(mossCount(),3);
 assert.equal(scene.restorePreview,null);
 const placedMoss=saved.patches.find(p=>p.id==='moss-3');
 assert.deepEqual([placedMoss.x,placedMoss.y,placedMoss.S,placedMoss.W],[point.x,point.y,storedMoss.S,storedMoss.W]);
-click('[data-action="editor-mode"][data-id="owned"]');click('[data-patch="moss-3"]');
+managePlants();click('[data-patch="moss-3"]');
 click('[data-action="store-object"][data-id="moss-3"]');
 now+=1000;
 click('[data-action="cancel-layout"]');
@@ -1943,7 +1950,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.ok(F.Trees.active(saved).every(t=>F.Trees.stage(t)===0));
  scene.selectAt(F.Trees.active(getState()).find(t=>t.id==='willow-1'));
  assert.match(win.document.getElementById('select-card').textContent,/수양버들 1/);
- openOwnedEditor();
+ openPlantEditor();
  click('[data-patch="willow-1"]');
  click('[data-action="store-object"][data-id="willow-1"]');
  assert.equal(F.Trees.stored(saved).length,1);
@@ -1983,7 +1990,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(F.Trees.perchOwner(saved,'cherry-1')?.id,adult.id,win.document.getElementById('toast').textContent);
  click('#select-card [data-action="tree-unassign"]');
  assert.equal(F.Trees.perchOwner(saved,'cherry-1'),undefined);
- openOwnedEditor();
+ openPlantEditor();
  click('[data-patch="cherry-1"]');
  click('[data-action="store-object"][data-id="cherry-1"]');
  click('[data-action="editor-mode"][data-id="shop"]');
@@ -2471,6 +2478,59 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: regional catalogs, six-pebble batch, placed-object filters, compact tools and independent storage');
 }
 {
+ const garden=F.create(Date.now(),341),A=require(web+'admin'),D=F.BambooDecor,doc=win.document;
+ for(const id of F.World.ADMIN_AREAS)A.run(F,garden,'area',id,true);
+ garden.started=true;garden.sunlight.balance=400;
+ importSave(garden);click('[data-tab="decorate"]');
+ const tab=mode=>click('[data-dt="tab"][data-value="'+mode+'"]');
+ const tiles=name=>[...doc.querySelectorAll('[data-dt="tile"]')].filter(b=>b.querySelector('.dt-name').textContent===name);
+ const moss=()=>F.Objects.patch(getState(),'moss');
+ assert.equal(tiles('이끼 자리').length,1);
+ tiles('이끼 자리')[0].click();
+ const flipped=!!moss().flip;
+ click('[data-dt="flip"]');assert.equal(moss().flip,!flipped);
+ click('[data-dt="store"]');assert.ok(!moss());
+ click('[data-dt="undo"]');assert.equal(moss().flip,!flipped);
+ click('[data-dt="undo"]');assert.equal(!!moss().flip,flipped);
+ tab('owned');assert.equal(tiles('이끼 자리').length,0);
+ const patch=scene.patchAt;
+ scene.patchAt=()=>moss();
+ assert.equal(scene.placementGrab(moss()),false);
+ scene.patchAt=patch;
+ tab('shop');assert.equal(tiles('길').length,1);assert.equal(tiles('돌담').length,1);
+ assert.equal([...doc.querySelectorAll('.dt-name')].filter(b=>/흙길|마사토|돌담 /.test(b.textContent)).length,0);
+ tiles('길')[0].click();
+ const material=t=>click('[data-action="shop-material"][data-id="'+t+'"]');
+ material(D.GRAVEL);assert.equal(scene.shopPreview.type,D.GRAVEL);
+ material(D.ROAD);assert.equal(scene.shopPreview.type,D.ROAD);
+ const before=F.Sunlight.balance(getState()),id=scene.shopPreview.id;
+ click('[data-action="shop-save"]');assert.equal(scene.selectedPatch,id);
+ const shape='[data-action="owned-shape"][data-id="'+D.BEND+'"]';
+ click('[data-action="change-shape"]');
+ failed=true;click(shape);failed=false;assert.ok(D.records(saved).some(p=>p.id===id));
+ click(shape);
+ const bend=D.records(saved).find(p=>D.typeOf(p.id)===D.BEND);
+ assert.equal(scene.selectedPatch,bend.id);
+ assert.equal(D.records(saved).some(p=>p.id===id),false);
+ assert.equal(F.Sunlight.balance(saved),before-D.spec(D.ROAD).price);
+ click('[data-action="module-start"]');assert.equal(scene.moduleBatch.type,D.BEND);
+ click('[data-action="cancel-layout"]');
+ const placed=F.clone(saved);
+ importSave(placed);click('#sunlight-balance');
+ const names=[...doc.querySelectorAll('.ed-product .ed-card-name')].map(b=>b.textContent);
+ assert.deepEqual(names.filter(n=>/흙길|마사토|돌담|^길$/.test(n)).sort(),['길','돌담']);
+ click(shopCard(D.WALL));
+ assert.equal(doc.querySelectorAll('[data-action="shop-shape"]').length,4);
+ click('#editor [data-action="cancel-layout"]');
+ click('#editor [data-action="cancel-layout"]');
+ click('[data-tab="decorate"]');tab('owned');
+ tiles(D.spec(D.BEND).name)[0].click();
+ click('[data-dt="detail"]');
+ assert.ok(doc.querySelector('[data-action="owned-shape"][data-id="'+D.ROAD+'"]'));
+ importSave(initialSave);
+ console.log('PASS: plant-only mirror, storage, undo, one shop card per family, material switch, purchase, reshape, retry and extend');
+}
+{
  const grove=F.create(33,341),D=F.BambooDecor,ed=win.document.getElementById('editor');
  grove.started=true;grove.environment.tutorialDone=true;grove.sunlight.balance=400;
  grove.world.bambooTrailFound=true;F.unlockArea(grove,'lower');
@@ -2776,7 +2836,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  native.layout(garden,{[treeId]:willow});
  importSave(garden);
  const t=native.Trees.active(getState())[0],dir=native.Trees.direction(t),stream=scene.streamPreview;
- openOwnedEditor();click('[data-patch="willow-1"]');
+ openPlantEditor();click('[data-patch="willow-1"]');
  openEditorMenu();click('[data-action="willow-mirror"]');
  assert.equal(native.Trees.direction(scene.editorItems().find(p=>p.id===treeId)),-dir);
  const pickAt=scene.pickAt;
@@ -2878,7 +2938,9 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('#select-card [data-action="close-card"]');
  openOwnedEditor();
  const category=id=>'[data-action="editor-group"][data-id="'+id+'"]';
- click(category('plant'));
+ assert.equal(win.document.querySelector(category('plant')),null);
+ assert.equal(win.document.querySelector('[data-patch="reed-7"]'),null);
+ managePlants();
  assert.ok(win.document.querySelector('[data-patch="reed-7"]'));
  assert.equal(win.document.querySelector('[data-patch="rock"]'),null);
  click('[data-patch="reed-7"]');click('[data-action="store-object"]');
