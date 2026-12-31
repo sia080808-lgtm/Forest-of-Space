@@ -2055,7 +2055,7 @@ class ForestScene {
  }
  frame(t){this.frameRequest=requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<(this.frameGap||33))return;   /* 1.3.175: 바탕화면은 더 느리게 그린다(frameGap). 앱은 예전처럼 33ms */
   const elapsed=(t-this.last)/1000||.033;
-  if(!this.inspector&&(this.liveWallpaper||this.state().settings?.adaptiveQuality!==false))globalThis.ForestRegionalArt?.sample(this,elapsed);
+  if(!this.inspector&&(this.liveWallpaper||this.state?.()?.settings?.adaptiveQuality!==false))globalThis.ForestRegionalArt?.sample(this,elapsed);
   this.dt=Math.min(.1,elapsed);this.last=t;
   const player=this.inspector;
   if(player?.clip&&(player.paused||player.finished)&&this.hasMomentImage(player))return;
@@ -8291,7 +8291,8 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   else{this.prepareShelter();c.drawImage(this.shelterPaper,0,0,w,h);}}
  // the fern frame: fixed to the screen edges at today's size (where the garden's edge ferns sat in the default view),
  // drawn over the floor and under every object and friend. It does not move or scale with the camera.
- drawFrame(c,base){const im=this.assets.frame;if(this.forestView||!im||this.state().settings?.showFrame===false)return;
+ drawFrame(c,base){const im=this.assets.frame;if(!im||this.state().settings?.showFrame===false)return;
+  if(this.forestView)return;
   const cam=this.camera,fw=360*cam.fit,fh=576*cam.fit,x=(this.vw-fw)/2,y=(cam.visibleHeight-fh)/2;
   c.save();c.setTransform(base);
   const canvas=this.canvas,cal=this.cal();
