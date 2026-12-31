@@ -34,7 +34,13 @@ class ForestCarry {
   if(this.scene.streamPreview?.drag){this.consume(e);return;}
   this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});this.world.setPointerCapture?.(e.pointerId);
   if(this.blocked){this.consume(e);return;}
-  if(this.pointers.size>1){this.clearCandidate();if(this.held||this.scene.drag){this.cancel(false);this.endPlacement(true);this.blocked=true;this.consume(e);return;}this.startPinch();this.consume(e);return;}
+  if(this.pointers.size>1){
+   this.clearCandidate();
+   // A second finger cancels the uncommitted stand gesture before zooming.
+   if(this.scene.drag==='placement'&&this.scene.placementPinch?.())this.endPlacement(true);
+   if(this.held||this.scene.drag){this.cancel(false);this.endPlacement(true);this.blocked=true;this.consume(e);return;}
+   this.startPinch();this.consume(e);return;
+  }
   this.start={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,moved:false};
   if(this.held)return;const point=this.scene.point(e);
   if(this.scene.placementGrab?.(point)){this.scene.drag='placement';return;}   /* The placement preview follows the finger. */

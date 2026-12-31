@@ -4549,16 +4549,16 @@ const fieldUI=scene.fieldUI=ForestFieldUI.mount({
 function touchThumb(p,plant){
  if(!plant)return editThumb(p.kind,p.id);
  const base='assets/forest/',grove=base+'regions/bamboo-grove/sprites/';
+ if(p.kind==='herb'||p.species==='clover'||p.species==='sedge'){
+  const cell=p.species==='clover'?2:p.cell??1;
+  return '<span class="ed-thumb" style="background-image:url('+grove+'north-bamboo-understory.webp);background-size:300% 200%;background-position:'+(cell%3*50)+'% '+(cell<3?0:100)+'%"></span>';
+ }
  const src={wood:base+'ferns/fern-1.png',south:base+'ferns/fern-3.png',
   bamboo:grove+'bamboo-young.webp',shoot:grove+'Bamboo-Shoot-01.webp',
   flower:ForestCreekNeighbors.artPath('creek-touch-me-not'),waterleaf:ForestCreekNeighbors.artPath('creek-watermilfoil')}[p.kind];
  if(src)return editImageThumb(src);
  if(p.kind==='lily')return editImageThumb(base+'lake/lily-full.png');
  if(p.kind==='duck')return '<span class="ed-thumb" style="background-image:url(assets/forest/lake/duckweed.png);background-size:600% 100%"></span>';
- if(p.kind==='herb'){
-  const cell=p.cell??1;
-  return '<span class="ed-thumb" style="background-image:url('+grove+'north-bamboo-understory.webp);background-size:300% 200%;background-position:'+(cell%3*50)+'% '+(cell<3?0:100)+'%"></span>';
- }
  return editThumb(({tree:F.Trees.kind(p.id),decor:F.BambooDecor.typeOf(p.id),fern:'bamboo-fern',grass:'silvergrass'})[p.kind]||p.kind,p.id);
 }
 function touchMore(mode,p,region='all'){
