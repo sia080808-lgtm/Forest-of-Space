@@ -1278,6 +1278,11 @@ class ForestScene {
   this.groveArtAt=null;
  }
  worldPixelCap(elapsed){
+  if(!this.liveWallpaper&&this.state?.()?.settings?.adaptiveQuality===false){
+   this.regionalLite=false;this.regionalTiming=null;
+   this.worldTiming=this.groveTiming=this.groveReturn=null;
+   return Infinity;
+  }
   const previous=this.groveTiming?.cap??2;
   const cap=this.grovePixelCap(elapsed);
   if(!this.camera?.world||this.camera.overview||this.liveWallpaper||this.frameGap>33||
@@ -1439,6 +1444,7 @@ class ForestScene {
    const hit=this.pickFrame[i];
    if(editor&&(hit.kind==='pet'||hit.id==='lily-boat'||String(hit.id).startsWith('pile')))continue;
    if(Math.abs(x-hit.centerX)>hit.rx+margin||Math.abs(y-hit.centerY)>hit.ry+margin)continue;
+   if(!editor&&choices&&this.skipPlantCard?.(hit))continue;
    if(!this.pickProbe){
     const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
     this.pickProbe=canvas.getContext('2d',{willReadFrequently:true});
@@ -1961,7 +1967,7 @@ class ForestScene {
   if(choices?.length>1&&this.onOverlap?.(point,choices))return;
   this.touchNature(point,hit);
   if(!hit&&this.followFrame&&this.onGroundTap?.(point))return;
-  if(!hit&&this.pickFrame&&!this.editing&&!this.inspector&&Forest.World.areaContains(this.state(),point)){
+  if(!hit&&this.pickFrame&&!this.editing&&!this.inspector&&!(choices&&this.skipPlantCard?.())&&Forest.World.areaContains(this.state(),point)){
    const id=this.plantAt(this.state(),point,true);
    if(id)return this.onSelect('patch',id);
   }
@@ -2049,7 +2055,7 @@ class ForestScene {
  }
  frame(t){this.frameRequest=requestAnimationFrame(n=>this.frame(n));if(this.paused||!this.ready||!this.w||t-this.last<(this.frameGap||33))return;   /* 1.3.175: 바탕화면은 더 느리게 그린다(frameGap). 앱은 예전처럼 33ms */
   const elapsed=(t-this.last)/1000||.033;
-  if(!this.inspector)globalThis.ForestRegionalArt?.sample(this,elapsed);
+  if(!this.inspector&&(this.liveWallpaper||this.state().settings?.adaptiveQuality!==false))globalThis.ForestRegionalArt?.sample(this,elapsed);
   this.dt=Math.min(.1,elapsed);this.last=t;
   const player=this.inspector;
   if(player?.clip&&(player.paused||player.finished)&&this.hasMomentImage(player))return;
@@ -2266,10 +2272,17 @@ class ForestScene {
   }
   this.rememberSprite(c,'patch',p.id,im,[-size/2,-size*.75,size,size],[(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh]);
   if(type==='litter'&&this.litterShadow){c.save();c.drawImage(this.litterShadowSoft||this.litterShadow,-size/2,-size*.75+size*.009,size,size);c.restore();}
-  {/* 1.1.6: the damp look (brightness/saturate by wetness) is baked into the object's tile once per wetness step instead of a filter pass every frame */const src=type==='litter'&&this.litterPicked&&s.individuals.some(q=>q.target===p.id&&q.motion?.kind==='litter')?this.litterPicked:im,T=c.getTransform(),t=this.wetTile(src,ix,wet,size*Math.max(Math.hypot(T.a,T.b),Math.hypot(T.c,T.d)));if(t)c.drawImage(t,0,0,t.width,t.height,-size/2,-size*.75,size,size);else c.drawImage(src,(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh,-size/2,-size*.75,size,size);}
-  if(s.world.rockMoss?.[p.id]>0)globalThis.paintRockMoss(c,type,s.world.rockMoss[p.id],[-size/2,-size*.75,size,size]);
+  const moss=type==='moss'&&globalThis.forestMossTile;
+  if(moss){
+   const T=c.getTransform();
+   const wetArt=this.wetTile(im,ix,wet,size*Math.max(Math.hypot(T.a,T.b),Math.hypot(T.c,T.d)));
+   const snow=Math.max(this.objectSnowAt(p),(p.snowWater||0)/(12*(p.exposure||1)));
+   const tile=moss(wetArt||im,wetArt?null:[sw,0,sw,sh],this.cal(),snow);
+   c.drawImage(tile,-size/2,-size*.75,size,size);
+  }else {/* 1.1.6: the damp look (brightness/saturate by wetness) is baked into the object's tile once per wetness step instead of a filter pass every frame */const src=type==='litter'&&this.litterPicked&&s.individuals.some(q=>q.target===p.id&&q.motion?.kind==='litter')?this.litterPicked:im,T=c.getTransform(),t=this.wetTile(src,ix,wet,size*Math.max(Math.hypot(T.a,T.b),Math.hypot(T.c,T.d)));if(t)c.drawImage(t,0,0,t.width,t.height,-size/2,-size*.75,size,size);else c.drawImage(src,(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh,-size/2,-size*.75,size,size);}
+  if(s.world.rockMoss?.[p.id]>0)globalThis.paintRockMoss(c,type,s.world.rockMoss[p.id],[-size/2,-size*.75,size,size],this.cal(),this.objectSnowAt(p));
   c.restore();
-  if((p.snowWater||0)>.01){this.snowTiles??={};if(!this.snowTiles[p.id]){const tile=ForestEffects.canvas(sw,sh);tile.getContext('2d').drawImage(im,(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh,0,0,sw,sh);this.snowTiles[p.id]=tile;}
+  if(!moss&&(p.snowWater||0)>.01){this.snowTiles??={};if(!this.snowTiles[p.id]){const tile=ForestEffects.canvas(sw,sh);tile.getContext('2d').drawImage(im,(ix%3)*sw,Math.floor(ix/3)*sh,sw,sh,0,0,sw,sh);this.snowTiles[p.id]=tile;}
    c.save();if(p.flip){c.translate(2*x,0);c.scale(-1,1);}
    ForestEffects.snow(c,this.snowTiles[p.id],p.snowWater/(12*p.exposure),x-size/2,y-size*.75,size,size);c.restore();}
  }
@@ -3119,7 +3132,7 @@ class ForestScene {
       // A visible, affected friend already carries this colony's portrait.
       // Keep the litter cue if a more urgent symptom took the root slot.
       const signs=globalThis.ForestFriendCondition;
-      if(g.rootExposure&&signs&&s.mode==='game'&&!this.editing&&!this.inspector&&s.individuals.some(p=>{
+      if(!this.forestView&&g.rootExposure&&signs&&s.mode==='game'&&!this.editing&&!this.inspector&&s.individuals.some(p=>{
        if(!p.active||p.id===this.carry?.id||!(g.rootExposure[p.id]>=Forest.Creatures.GNAT.LONG_EXPOSURE))return false;
        const pos=this.display?.[p.id]||p;
        if(!overlapsView(view,pos.x,pos.y,pos.x,pos.y))return false;
@@ -3275,7 +3288,7 @@ class ForestScene {
  // the first-meeting card so its spring is the same object (0.6.29).
  springAt(c,s,x,y,g,phase){c.save();c.translate(x,y);c.scale(s.spring?.flip?-g:g,g);c.translate(-x,-y);/* 1.2.13: the stone basin is its own cut sprite (tools/cut-spring-art.py), so no paper blob shows round it; the old rounded clip of the garden picture stays as the fallback */const cut=this.sa('springArt'),im=cut?null:this.sa('basin');if(cut)c.drawImage(cut,x-72,y-47.22,147.65625,101.25);if(im){c.save();c.translate(x,y);c.beginPath();c.moveTo(-69,6);c.bezierCurveTo(-73,-21,-47,-43,-18,-43);c.bezierCurveTo(6,-51,45,-31,62,-5);c.bezierCurveTo(78,30,37,42,-6,40);c.bezierCurveTo(-46,39,-75,25,-69,6);c.closePath();c.clip();c.drawImage(im,0,980,420,270,-72,-47.22,147.65625,101.25);c.restore();}
   const id=Forest.Objects.objectId(s.spring);
-  if(s.world.rockMoss?.[id]>0)globalThis.paintRockMoss(c,'spring',s.world.rockMoss[id],[x-72,y-47.22,147.65625,101.25]);
+  if(s.world.rockMoss?.[id]>0)globalThis.paintRockMoss(c,'spring',s.world.rockMoss[id],[x-72,y-47.22,147.65625,101.25],this.cal(),this.objectSnowAt(s.spring));
   const light=globalThis.ForestSeasonalLight;
   ForestSurfaces.spring(c,light?.surfaceState(this,s)??s,x+4,y+5,phase);
   light?.reflection(this,c,s,x+4,y+5);
@@ -4081,7 +4094,7 @@ class ForestScene {
   // Keep condition art outside the interaction mask and the editable preview.
   const signs=globalThis.ForestFriendCondition;
   v.mapGuest=null;
-  if(signs&&!p.skill?.brook&&s.mode==='game'&&p.active&&!this.editing&&!this.inspector&&!held&&!swimming&&!ride&&!mend&&!recipient){
+  if(!this.forestView&&signs&&!p.skill?.brook&&s.mode==='game'&&p.active&&!this.editing&&!this.inspector&&!held&&!swimming&&!ride&&!mend&&!recipient){
    const info=signs.sample(s,p);
    // The hovering neighbour stays to the same side when the friend turns.
    const fixed=info.roots&&!info.cause;
@@ -8278,7 +8291,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   else{this.prepareShelter();c.drawImage(this.shelterPaper,0,0,w,h);}}
  // the fern frame: fixed to the screen edges at today's size (where the garden's edge ferns sat in the default view),
  // drawn over the floor and under every object and friend. It does not move or scale with the camera.
- drawFrame(c,base){const im=this.assets.frame;if(!im||this.state().settings?.showFrame===false)return;
+ drawFrame(c,base){const im=this.assets.frame;if(this.forestView||!im||this.state().settings?.showFrame===false)return;
   const cam=this.camera,fw=360*cam.fit,fh=576*cam.fit,x=(this.vw-fw)/2,y=(cam.visibleHeight-fh)/2;
   c.save();c.setTransform(base);
   const canvas=this.canvas,cal=this.cal();
@@ -9674,7 +9687,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
   // The rest of the shade still sits above nearby visitors and their umbrellas.
   for(const pass of this.hoodPasses)this.paintHood(c,pass);
   vegetationBefore(Infinity);
-  this.fieldUI?.hints(c,w,h);
+  if(!this.forestView)this.fieldUI?.hints(c,w,h);
   drips?.air(c,dripFrame.air.filter(drop=>!paintedDrops.has(drop.shade)));
   if(touched)drips.air(c,touched.air.filter(drop=>!paintedDrops.has(drop.shade)));
   if(this.natureTaps)this.paintTapAir(c,w,h);

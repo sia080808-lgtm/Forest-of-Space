@@ -54,8 +54,8 @@ assert.equal(win.document.getElementById('welcome').hidden,false,'title screen o
  assert.equal(toggle.getAttribute('aria-expanded'),'false');
  const today=doc.getElementById('today-open');
  for(const id of ['today-open','overview','admin-tool'])assert.equal(toolsPanel.contains(doc.getElementById(id)),false);
- for(const id of ['photo','world-tools-record'])assert.equal(toolsPanel.contains(doc.getElementById(id)),true);
- assert.equal(toggle.getAttribute('aria-label'),'사진·동영상 촬영');
+ for(const id of ['forest-view','photo','world-tools-record'])assert.equal(toolsPanel.contains(doc.getElementById(id)),true);
+ assert.equal(toggle.getAttribute('aria-label'),'숲 바라보기 및 촬영');
  toggle.click();
  assert.equal(toolsPanel.hidden,false);
  doc.getElementById('garden').dispatchEvent(new win.Event('pointerdown',{bubbles:true}));
@@ -425,6 +425,31 @@ const adminPanel=(tabId='view')=>{click('#settings');const sw=win.document.query
 const canvas=win.document.getElementById('garden');
 const pointer=(target,type,x,y,id=1,primary=true)=>target.dispatchEvent(new win.PointerEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:id,isPrimary:primary}));
 const wp=(type,p,id=1)=>{const q=scene.camera.screen(p);pointer(canvas,type,q.x,q.y+72,id,id===1);};
+{
+ click('[data-tab="world"]');
+ const doc=win.document,shell=doc.getElementById('shell');
+ const snapshot=scene.camera.snapshot(),target=scene.targetAt;
+ const touch=(x=205,y=352)=>{now+=120;pointer(canvas,'pointerdown',x,y);pointer(canvas,'pointerup',x,y);};
+ const active=()=>shell.classList.contains('forest-view');
+ scene.targetAt=()=>({kind:'patch',id:'moss'});
+ touch();assert.ok(doc.getElementById('select-card').hidden);
+ touch();assert.equal(active(),false);
+ touch();assert.ok(active());
+ const before=scene.camera.z;
+ pointer(canvas,'pointerdown',110,300);
+ pointer(canvas,'pointerdown',290,300,2,false);
+ pointer(canvas,'pointermove',345,300,2,false);
+ pointer(canvas,'pointerup',345,300,2,false);
+ pointer(canvas,'pointerup',110,300);
+ assert.ok(scene.camera.z>before);assert.ok(active());
+ scene.targetAt=()=>{throw Error('no world hit test while viewing');};
+ touch();touch();now+=500;touch();assert.ok(active());
+ touch(115);touch(115);assert.ok(active());touch(115);assert.ok(!active());
+ scene.targetAt=target;Object.assign(scene.camera,snapshot);scene.cameraChanged();
+ click('#forest-view');assert.ok(active());assert.equal(win.RidleyApp.back(),true);assert.ok(!active());
+ now=carry.suppressUntil+1;
+ console.log('PASS: three nearby taps toggle view, plant taps stay quiet, pinch, timeout, offset, menu and back');
+}
 const original=JSON.parse(JSON.stringify(getState()));
 {
  adminPanel('time');
@@ -1672,6 +1697,11 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(win.RidleyApp.back(),true);assert.equal(headings(),'설정');
  click(settingsRow('screen'));
  assert.equal(win.document.querySelector('[data-toggle="showName"]'),null);
+ const quality=()=>win.document.querySelector('[data-toggle="adaptiveQuality"]');
+ assert.equal(quality().getAttribute('aria-checked'),'true');
+ quality().click();assert.equal(quality().getAttribute('aria-checked'),'false');
+ assert.equal(F.migrate(F.clone(saved)).settings.adaptiveQuality,false);
+ quality().click();assert.equal(saved.settings.adaptiveQuality,true);
  const selectedMode=()=>win.document.querySelector('[data-action="theme-set"][aria-checked="true"]');
  const initialMode=selectedMode().dataset.v;
  selectedMode().focus();
@@ -2487,6 +2517,9 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const moss=()=>F.Objects.patch(getState(),'moss');
  assert.equal(tiles('이끼 자리').length,1);
  tiles('이끼 자리')[0].click();
+ click('[data-dt="status"]');
+ assert.match(doc.getElementById('dialog-root').textContent,/저장된 물/);
+ click('[data-dialog="0"]');
  const flipped=!!moss().flip;
  click('[data-dt="flip"]');assert.equal(moss().flip,!flipped);
  click('[data-dt="store"]');assert.ok(!moss());

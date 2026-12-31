@@ -1815,3 +1815,21 @@ test('Corona clears the spring with a grounded whole-body rub, leaving the crown
   a.ok(calls.some(q=>q.k==='scale'&&q.args[0]>1&&q.args[1]>.85&&q.args[1]<1));
  }
 });
+
+test('automatic quality defaults on for old saves and disabling it clears the grove and world history',()=>{
+ const {scene,s}=sceneFixture();
+ delete s.settings.adaptiveQuality;
+ scene.camera.z=1;
+ for(let i=0;i<20;i++)scene.worldPixelCap(.1);
+ a.equal(scene.worldPixelCap(.1),1);
+ scene.regionalLite=true;scene.regionalTiming={count:22,slow:18};
+ scene.groveTiming={cap:1};scene.groveReturn={cap:1};
+ s.settings.adaptiveQuality=false;
+ a.equal(scene.worldPixelCap(.1),Infinity);
+ a.equal(scene.worldTiming,null);
+ a.equal(scene.groveTiming,null);
+ a.equal(scene.groveReturn,null);
+ a.equal(scene.regionalLite,false);a.equal(scene.regionalTiming,null);
+ s.settings.adaptiveQuality=true;
+ a.equal(scene.worldPixelCap(.1),2);
+});

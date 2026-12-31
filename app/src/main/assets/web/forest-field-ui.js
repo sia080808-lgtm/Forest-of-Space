@@ -50,10 +50,12 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   c.drawImage(shadow(d,art),rect[0],rect[1]+Math.min(3*px,height*.12),width,height);
   c.restore();
   if(draft)c.globalAlpha*=.84;
-  c.drawImage(art,...d.frame,...rect);
-  if(p.id&&s.world.rockMoss?.[p.id]>0)root.paintRockMoss(c,p.type,s.world.rockMoss[p.id],rect);
+  const moss=p.type==='small-moss';
+  if(moss)c.drawImage(root.forestMossTile(art,d.frame,scene.cal(),wet?0:scene.objectSnowAt(p)),...rect);
+  else c.drawImage(art,...d.frame,...rect);
+  if(p.id&&s.world.rockMoss?.[p.id]>0)root.paintRockMoss(c,p.type,s.world.rockMoss[p.id],rect,scene.cal(),scene.objectSnowAt(p));
   if(!draft)scene.rememberSprite(c,'natural',p.id,art,rect,d.frame);
-  if(!wet&&scene.groundSnowLayer?.art)
+  if(!moss&&!wet&&scene.groundSnowLayer?.art)
    root.ForestEffects.surfaceSnow(c,art,scene.objectSnowAt(p),rect,d.frame,p.type==='slab'?'slab':'stone');
   if(wet){
    c.beginPath();c.ellipse(0,.08*height,width*.53,height*.21,0,.15,3.05);

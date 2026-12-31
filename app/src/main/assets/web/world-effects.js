@@ -466,7 +466,11 @@ function surfaceMask(im,frame,profile){
    // Follow the eaves and the separate rock ledge behind the slatted roof.
    // Don't frost a vertical post, doorway, seat under cover, or lantern glass.
    let f=(j-top)/Math.max(2,span),coverage=1;
-   if(profile==='eaves'){
+   if(profile==='moss'){
+    // Leaves stick out of a low cushion. Starting a new column of snow
+    // at each leaf tip would cut hard vertical gaps through the tuft.
+    f=(v-.135-.05*Math.cos(12*u)-.025*Math.sin(24*u))/.68;
+   }else if(profile==='eaves'){
     const y=v*471;
     const edge=Math.min(129+.17*dx,222-.035*(dx-480));
     f=(j-top)/Math.max(1,edge*h/471-top);

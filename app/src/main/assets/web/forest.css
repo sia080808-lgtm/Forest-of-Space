@@ -1429,3 +1429,14 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .editor .ed-family details[open]>summary::after{transform:rotate(180deg)}
 .editor .ed-family ul{list-style:none;margin:0;padding:0 0 0 12px;background:var(--wash);border-radius:12px}
 @media(max-width:380px){.editor .ed-stock-actions button{padding:0 6px}.editor .ed-family ul{padding-left:2px}}
+
+/* A larger live viewport, with the canvas still receiving pan and pinch. */
+#shell.forest-view>:is(header,#nav,#story-bar,#toast),
+#shell.forest-view #world>:not(#garden){display:none!important}
+#shell.forest-view #world{inset:0}
+#shell.forest-view #garden{outline:none}
+#world-tools-panel #forest-view{width:88px}
+#world-tools-panel:has(#forest-view:not([hidden])){width:min(260px,calc(100vw - 28px));flex-wrap:wrap}
+#world-tools-panel .forest-view-hint{width:100%;border-top:1px solid var(--tools-line);padding:8px 10px;font-size:12px;line-height:1.45;text-align:center;word-break:keep-all}
+#world-tools-panel:has(#forest-view[hidden]) .forest-view-hint{display:none}
+#dialog-root .plant-status p{white-space:pre-line;line-height:1.65}
