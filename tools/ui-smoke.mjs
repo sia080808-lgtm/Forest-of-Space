@@ -2549,6 +2549,51 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
 {
  const garden=F.create(Date.now(),341),A=require(web+'admin'),P=F.WildPlants;
  for(const id of F.World.ADMIN_AREAS)A.run(F,garden,'area',id,true);
+ garden.started=true;garden.worldTick=5160;garden.environment.calendar.start=0;
+ const ed=win.document.getElementById('editor'),measure=ed.getBoundingClientRect;
+ ed.getBoundingClientRect=()=>({top:550,bottom:762,left:0,right:420,width:420,height:212});
+ importSave(garden);click('[data-tab="decorate"]');click('[data-value="stand"]');
+ const doc=win.document,cam=scene.camera,roots=()=>P.list(getState(),'south');
+ const tile=[...doc.querySelectorAll('[data-dt="tile"]')].find(b=>b.textContent.includes('세잎클로버'));
+ tile.click();
+ const focus=()=>{scene.syncWorld();cam.zoom(2.1,cam.vw/2,cam.visibleHeight/2,{x:.26,y:1.93});scene.cameraChanged();};
+ focus();
+ const [a,b,c,d,e,f]=[142,81,84,83,86,143].map(i=>roots().find(q=>q.id==='sf-bank-'+i));
+ const tip=()=>doc.querySelector('.dt-tip').textContent;
+ const count=n=>assert.match(tip(),new RegExp('세잎클로버 '+n+'포기'),'selection: '+tip());
+ const offset=(p,x,y)=>({x:p.x+x,y:p.y+y});
+ const stroke=(points,end='pointerup')=>{
+  wp('pointerdown',points[0]);
+  for(const p of points.slice(1))wp('pointermove',p);
+  wp(end,points.at(-1));
+ };
+ const before=getState().layoutRevision;
+ // One sparse move crosses both intermediate plants. The next sweep adds a fifth.
+ stroke([b,e]);count(4);stroke([a,b]);count(5);
+ stroke([f,offset(f,.03,.03)],'pointercancel');count(5);
+ stroke([d]);count(4);stroke([d]);count(5);
+ assert.equal(getState().layoutRevision,before);
+ // Drag a non-pivot root and undo the entire move once.
+ stroke([c,offset(c,.08,.12)]);count(5);
+ for(const q of [a,b,c,d,e])assert.ok(F.Space.distance(roots().find(p=>p.id===q.id),offset(q,.08,.12))<1e-6);
+ click('[data-dt="undo"]');count(5);
+ for(const q of [a,b,c,d,e])assert.ok(F.Space.distance(roots().find(p=>p.id===q.id),q)<1e-6);
+ click('[data-dt="clear"]');click('[data-value="lasso"]');focus();
+ const revision=getState().layoutRevision;
+ // A concave loop avoids the lower left plant. The same area includes sedges.
+ const loop=[[.08,1.83],[.43,1.83],[.43,1.95],[.22,1.95],[.22,1.91],[.08,1.91]].map(([x,y])=>({x,y}));
+ stroke(loop);count(4);
+ stroke([a,offset(a,-.03,.03),offset(a,.03,.03),offset(a,.03,-.03)]);count(5);
+ wp('pointerdown',loop[0]);wp('pointermove',loop[1]);wp('pointerdown',loop[2],2);
+ assert.ok(carry.pinch);wp('pointerup',loop[2],2);wp('pointerup',loop[1]);count(5);
+ assert.equal(getState().layoutRevision,revision);
+ click('[data-value="brush"]');assert.equal(scene.placementGrab(loop[0]),false);
+ click('[data-dt="finish"]');assert.equal(scene.placementPinch,null);ed.getBoundingClientRect=measure;importSave(initialSave);
+ console.log('PASS: sweep and freehand selection, cancellation, pinch, drag from a member and single undo');
+}
+{
+ const garden=F.create(Date.now(),341),A=require(web+'admin'),P=F.WildPlants;
+ for(const id of F.World.ADMIN_AREAS)A.run(F,garden,'area',id,true);
  garden.started=true;garden.worldTick=5600;garden.environment.calendar.start=0;
  importSave(garden);
  const doc=win.document,clovers=()=>P.list(getState()).filter(p=>p.name==='세잎클로버');

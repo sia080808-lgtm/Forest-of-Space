@@ -2,6 +2,8 @@
 // Touch controls share the live forest, inventory and normal transaction boundary.
 globalThis.ForestDecorTools=(()=>{
 const paths={
+brush:'M5 16a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm14-14a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM7 17 17 7',
+lasso:'M9 20c-4-1-7-4-6-9s6-9 12-8 8 5 6 10-9 9-12 6 3-6 5-3-1 6-4 6',
 pin:'M20 10Q20 15 12 22Q4 15 4 10A8 8 0 1 1 20 10ZM15 10A3 3 0 1 1 9 10A3 3 0 1 1 15 10Z',
 down:'M5 9l7 7 7-7',ok:'M4 12l5 5 11-11',undo:'M9 5l-6 6 6 6M3 11h10q7 0 7 8',redo:'M15 5l6 6-6 6m6-6H11q-7 0-7 8',
 sprout:'M12 21v-7Q1 14 2 5q10 0 10 9 0-11 10-11 1 10-10 10',
@@ -80,6 +82,37 @@ function restore(s,edits){
  }
  s.layoutRevision++;
 }
+// Work in screen pixels so the brush keeps its finger-sized radius at every zoom.
+const brushRadius=23;
+function swept(p,a,b){
+ const dx=b.x-a.x,dy=b.y-a.y;
+ const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1)));
+ return Math.hypot(p.x-a.x-dx*t,p.y-a.y-dy*t)<=brushRadius;
+}
+function enclosed(p,path){
+ let inside=false,prev=path.at(-1);
+ for(const q of path){
+  if((q.y>p.y)!==(prev.y>p.y)&&p.x<(prev.x-q.x)*(p.y-q.y)/(prev.y-q.y)+q.x)inside=!inside;
+  prev=q;
+ }
+ return inside;
+}
+function strokePreview(c,{path,lasso}){
+ const end=path.at(-1);
+ c.save();c.lineJoin=c.lineCap='round';
+ c.beginPath();c.moveTo(path[0].x,path[0].y);
+ for(const q of path)c.lineTo(q.x,q.y);
+ if(lasso){
+  c.closePath();c.fillStyle='#bfe77460';c.fill('evenodd');
+  c.lineWidth=5;c.strokeStyle='#fffdebeb';c.stroke();
+ }else{
+  c.lineWidth=brushRadius*2;c.strokeStyle='#d2ef8278';c.stroke();
+ }
+ c.lineWidth=2.5;c.strokeStyle=lasso?'#345936':'#fffef1';c.setLineDash([6,6]);c.stroke();
+ c.setLineDash([]);c.beginPath();c.arc(end.x,end.y,brushRadius,0,Math.PI*2);
+ c.fillStyle='#f4ffd54d';c.fill();c.strokeStyle='#fffef3';c.lineWidth=2;c.stroke();
+ c.restore();
+}
 function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regions,regionFor,
  cards,products,group,thumb,more,canStore,modeChanged,regionPicker}){
  const shell=document.getElementById('shell'),world=document.getElementById('world');
@@ -87,12 +120,15 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
  overlay.className='dt-overlay';overlay.hidden=true;world.append(overlay);
  const P=F.WildPlants,D=F.BambooDecor;
  let active=false,mode,tool,filter,area,all=[],rows=[],selection=[],kind,drag,dragEnd,stamp;
+ let gesture='brush',picked=false;
  const undo=[],redo=[];
  let lastRevision,writing=false;
  const isPlant=()=>mode==='wild';
  const id=p=>p.key??p.id;
  const type=p=>isPlant()?P.standKind(p):p.kind;
  const selected=()=>selection[0];
+ const standMode=()=>isPlant()&&tool==='stand';
+ const speciesRow=()=>rows.find(list=>type(list[0])===kind);
  const centre=()=>scene.camera.world(scene.vw/2,scene.camera.visibleHeight/2);
  const within=p=>Number.isFinite(p.x)&&Number.isFinite(p.y);
  const distance=(p,q)=>within(p)?Math.hypot(p.x-q.x,p.y-q.y):Infinity;
@@ -129,25 +165,26 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
  }
  function reload({keep=true,initial=false}={}){
   readRows();
-  const row=rows.find(list=>type(list[0])===kind);
+  const row=speciesRow();
   selection=keep&&row?selection.map(p=>row.find(q=>id(q)===id(p))).filter(Boolean):[];
   if(!selection.length){
-   if(row&&mode!=='shop')select(row[0]);
+   if(standMode())kind=row?kind:rows.length?type(rows[0][0]):null;
+   else if(row&&mode!=='shop')select(row[0]);
    else if(initial&&isPlant())select(rows[0]?.[0]);
   }
   paint();
  }
  function reset(next){
-  mode=next;modeChanged(mode);filter='all';select(null);
+  mode=next;modeChanged(mode);filter='all';select(null);picked=false;
   panel.classList.remove('folded');
   reload({initial:true});
  }
  function open(next='wild'){
-  active=true;tool='move';area='all';drag=dragEnd=null;
+  active=true;gesture='brush';tool='move';area='all';drag=dragEnd=null;
   lastRevision=read().layoutRevision;
   shell.classList.add('decor-touch');overlay.hidden=false;
   scene.editing=false;scene.inputLocked=true;scene.selectedPatch=null;
-  scene.placementGrab=grab;scene.placementDrag=move;
+  scene.placementGrab=grab;scene.placementDrag=move;scene.placementPinch=standMode;
   panel.dataset.mode='touch';
   reset(next);
   scene.measure();layout();
@@ -156,7 +193,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   if(!active)return;
   active=false;undo.length=redo.length=0;all=rows=selection=[];
   drag=dragEnd=null;overlay.hidden=true;overlay.replaceChildren();shell.classList.remove('decor-touch');
-  scene.placementGrab=scene.placementDrag=scene.drag=null;
+  scene.placementGrab=scene.placementDrag=scene.placementPinch=scene.drag=null;
   panel.classList.remove('folded');
   scene.measure();
  }
@@ -197,8 +234,8 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   if(!isPlant()&&mode!=='owned')return;
   const t=scene.camera.screen(point);
   let nearest,limit=23;
-  for(const p of all){
-   if(!within(p)||!eligible(p)||isPlant()&&tool==='stand'&&selected()&&!P.samePlant(p,selected()))continue;
+  for(const p of standMode()?speciesRow()??[]:all){
+   if(!within(p)||!eligible(p))continue;
    const v=scene.camera.screen(p),d=Math.hypot(t.x-v.x,t.y-v.y);
    if(d<limit){nearest=p;limit=d;}
   }
@@ -214,10 +251,13 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
    if(p.reason)return notice(p.reason);
    return more(mode,p,area);
   }
-  if(isPlant()&&tool==='stand'&&manual&&selected()&&P.samePlant(p,selected())){
+  if(isPlant())picked=!standMode();
+  if(standMode()&&!manual){
+   kind=type(p);selection=[];
+  }else if(standMode()&&manual&&selected()&&P.samePlant(p,selected())){
    const i=selection.indexOf(p);
    if(i<0)selection.push(p);
-   else if(selection.length>1)selection.splice(i,1);
+   else selection.splice(i,1);
   }else select(p);
   paint();
   if(!manual&&within(p)&&mode!=='storage'&&!visible(p))focus(p);
@@ -230,6 +270,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
  }
  function put(point){
   const p=selected();
+  if(standMode()&&!p)return notice(description());
   if(!p)return notice(mode==='shop'?'먼저 상점에서 물건을 골라 주세요.':'아래에서 종류를 먼저 골라 주세요.');
   if(isPlant()){
    const split=tool==='divide',stand=tool==='stand';
@@ -272,37 +313,67 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
  function grab(point){
   drag=dragEnd=null;
   const p=hit(point);
+  if(standMode()&&kind&&!(selection.length>1&&selection.includes(p))){
+   const lasso=gesture==='lasso',cam=scene.camera;
+   if(!p&&!lasso)return false; // Empty ground still pans in brush mode.
+   const candidates=[];
+   for(const root of speciesRow()??[]){
+    const v=cam.screen(root);
+    if(v.x>=0&&v.x<=scene.vw&&v.y>=0&&v.y<=cam.visibleHeight)candidates.push({root,v});
+   }
+   drag={lasso,path:[cam.screen(point)],candidates,preview:new Set(selection)};
+   return true;
+  }
   if(!p||p.action||isPlant()&&tool==='divide')return false;
-  if(isPlant()&&tool==='stand'&&selection.length>1&&!selection.includes(p))return false;
   drag={p,start:point};
   return true;
  }
  function move(point){
   if(!drag)return;
+  if(drag.path){
+   const {path,candidates,lasso}=drag,a=path.at(-1),b=scene.camera.screen(point);
+   if(distance(a,b)<1)return;
+   path.push(b);
+   // Rebuild a changing loop from the pre-gesture selection. Sweeps accumulate
+   // across segments, including roots crossed between sparse pointer events.
+   if(lasso)drag.preview=new Set(selection);
+   for(const {root,v} of candidates){
+    if(lasso?enclosed(v,path):swept(v,a,b))drag.preview.add(root);
+   }
+   pin();return;
+  }
   if(!selection.includes(drag.p))select(drag.p);
   const a=selected();
   dragEnd={x:a.x+point.x-drag.start.x,y:a.y+point.y-drag.start.y};
   pin();
  }
  function drop(cancelled){
-  const dest=dragEnd;
+  const dest=dragEnd,stroke=drag;
   drag=dragEnd=null;
+  if(!cancelled&&stroke?.path){
+   if(stroke.preview.size===selection.length)notice('새로 선택한 식물이 없어요.');
+   selection=[...stroke.preview];
+  }
   if(!cancelled&&dest)put(dest);
   paint();
  }
  function button(action,label,glyph='',value='',on=false,disabled=false){
   return '<button type="button" data-dt="'+action+'" data-value="'+escape(value)+'" aria-label="'+escape(label)+'"'+
    (disabled?' disabled':'')+(on?' class="dt-on"':'')+'>'+(glyph?icon(glyph):'')+
-   (['flip','store','undo','redo','repeat','grip','detail'].includes(action)?'':escape(label))+'</button>';
+   (['clear','flip','store','undo','redo','repeat','grip','detail'].includes(action)?'':escape(label))+'</button>';
+ }
+ function standHint(count){
+  if(count)return speciesRow()[0].name+' '+count+'포기 선택'+(count>1&&!drag?.path?' · 끌어서 이동':'');
+  return gesture==='lasso'?'함께 옮길 식물을 둥글게 감싸세요':'초록 점에서 시작해 쓸어 담으세요';
  }
  function description(){
   if(!rows.length)return isPlant()?tool==='divide'?'지금 나눌 수 있는 포기가 없어요':'이곳에 해당하는 식물이 없어요':
    mode==='storage'?'배치 관리에서 물건을 보관할 수 있어요':'다른 분류를 골라 주세요';
+  if(standMode())return standHint(selection.length);
   if(mode==='shop')return '물건을 고른 뒤 위치와 가격을 확인해요';
   if(!selected())return isPlant()?'다른 종류의 식물을 골라 주세요':mode==='storage'?'꺼내 놓을 물건을 골라 주세요':'물건을 끌거나 눌러서 골라요';
   if(mode==='storage')return selected().name+' '+(rows.find(r=>type(r[0])===kind)?.length||0)+'개 · 빈자리에 이어 놓아요';
   if(mode==='owned')return '물건을 끌거나 빈자리를 눌러 옮겨요';
-  if(tool==='stand')return selection.length>1?selection.length+'포기 · 빈자리에 함께 옮겨요':'함께 옮길 같은 식물을 더 골라요';
   return tool==='divide'?'빈자리를 누를 때마다 한 포기씩 심어요':'초록 점을 끌거나 빈자리를 눌러 옮겨요';
  }
  function paint(){
@@ -312,7 +383,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   const title=({owned:'배치한 물건',storage:'보관 중인 물건',shop:'구매할 물건'})[mode]||
    ({move:'옮길 수 있는 식물',divide:'나눌 수 있는 식물',stand:'함께 옮길 식물'})[tool];
   const tiles=rows.map(([p,...others],i)=>{
-   const on=selected()&&kind===type(p),amount=mode==='shop'?icon('sprout')+p.price:others.length+1;
+   const on=kind===type(p)&&(standMode()||selected()),amount=mode==='shop'?icon('sprout')+p.price:others.length+1;
    return '<button data-dt="tile" data-value="'+i+'" aria-pressed="'+!!on+'"'+(p.reason&&mode==='shop'?' class="dt-locked"':'')+'>'+
     thumb(p,isPlant())+'<b>'+amount+'</b>'+(on?'<i>'+icon('ok')+'</i>':'')+'<span class="dt-name">'+escape(p.name)+'</span></button>';
   }).join('');
@@ -332,12 +403,15 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
    (canStore(p)?button('store','보관하기','box'):'')+
    (cards(true).some(v=>v.kind===p.kind&&v.action==='unstore-object')?button('repeat','보관함에서 이어 놓기','repeat'):'')+
    button('detail','세부 조정','edit'):'';
-  overlay.innerHTML='<div class="dt-top">'+button('area',area==='all'?'전 지역':regions(area),'pin')+
+  const picker=standMode()?'<div class="dt-picker" role="group" aria-label="군락 선택 방식">'+
+   button('gesture','쓸어 담기','brush','brush',gesture==='brush')+button('gesture','영역 선택','lasso','lasso',gesture==='lasso')+'</div>':'';
+  overlay.innerHTML=picker+'<div class="dt-top">'+button('area',area==='all'?'전 지역':regions(area),'pin')+
    '<span class="dt-sun">'+icon('sprout')+F.Sunlight.balance(read()).toLocaleString('ko-KR')+'</span>'+
    button('finish','완료','ok')+'</div><div class="dt-history">'+button('undo','실행 취소','undo','',false,!undo.length)+
    button('redo','다시 실행','redo','',false,!redo.length)+'</div><canvas class="dt-dots" aria-hidden="true"></canvas>'+
-   '<div class="dt-ghost" hidden></div><div class="dt-anchor" hidden>'+(extra||(p?icon(tool==='divide'?'split':'sprout')+escape(selection.length>1?selection.length+'포기':p.name):''))+'</div>'+
-   '<div class="dt-tip" role="status">'+icon(mode==='storage'?'repeat':'hand')+escape(description())+'</div>';
+   '<div class="dt-ghost'+(standMode()?' dt-stand-ghost':'')+'" hidden></div><div class="dt-anchor" hidden>'+(extra||(p?icon(tool==='divide'?'split':'sprout')+escape(selection.length>1?selection.length+'포기':p.name):''))+'</div>'+
+   '<div class="dt-tip" role="status">'+icon(mode==='storage'?'repeat':'hand')+'<span>'+escape(description())+'</span>'+
+   (standMode()&&selection.length?button('clear','선택 해제','close'):'')+'</div>';
   pin();
  }
  function pin(){
@@ -345,32 +419,69 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   const cam=scene.camera,w=scene.vw,h=cam.visibleHeight,layer=overlay.querySelector('canvas');
   if(!layer||!w||!h)return;
   const ratio=Math.min(window.devicePixelRatio||1,2);
-  layer.width=w*ratio;layer.height=h*ratio;
+  if(layer.width!==Math.floor(w*ratio)||layer.height!==Math.floor(h*ratio)){
+   layer.width=w*ratio;layer.height=h*ratio;
+  }
   layer.style.width=w+'px';layer.style.height=h+'px';
   overlay.querySelector('.dt-tip').style.top=Math.max(0,h-52)+'px';
   const bar=overlay.querySelector('.dt-anchor'),ghost=overlay.querySelector('.dt-ghost');
   ghost.hidden=!dragEnd;
   bar.hidden=true;
   if(!isPlant()&&mode!=='owned')return;
-  const c=layer.getContext('2d');c.scale(ratio,ratio);
+  const c=layer.getContext('2d');c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,w,h);
+  const marked=drag?.path?.length>1?drag.preview:new Set(selection);
+  if(drag?.path&&drag.path.length>1){
+   strokePreview(c,drag);
+   const label=overlay.querySelector('.dt-tip span'),hint=standHint(marked.size);
+   if(label.textContent!==hint)label.textContent=hint;
+  }
   function dot(p,active,target){
    const {x,y}=cam.screen(p);
    if(x<0||x>w||y<0||y>h)return;
-   c.fillStyle=target?'#a26629':active?'#365741':'#5d7b45d9';
+   if(active){
+    c.strokeStyle='#fffdee';c.lineWidth=1.6;
+    c.beginPath();c.ellipse(x,y-3,standMode()?21:29,standMode()?8:11,0,0,2*Math.PI);c.stroke();
+   }
+   c.fillStyle=target&&!standMode()?'#a26629':active?'#365741':'#5d7b45d9';
    c.beginPath();c.arc(x,y,active?10:4.7,0,2*Math.PI);c.fill();
    c.strokeStyle='#fffdee';c.lineWidth=active?2:1.5;c.stroke();
    if(!active)return;
    c.beginPath();c.moveTo(x-4,y);c.lineTo(x-1,y+3);c.lineTo(x+4,y-3);c.stroke();
-   c.beginPath();c.ellipse(x,y-4,29,11,0,0,2*Math.PI);c.stroke();
   }
   for(const list of rows){
-   if(isPlant()&&tool==='stand'&&selected()&&!P.samePlant(list[0],selected()))continue;
-   for(const p of list)if(within(p)&&!selection.includes(p))dot(p,false,false);
+   if(standMode()&&type(list[0])!==kind)continue;
+   for(const p of list)if(within(p)&&!marked.has(p))dot(p,false,false);
   }
-  for(const p of selection)dot(p,true,false);
+  if(standMode()&&dragEnd)c.globalAlpha=.36;
+  for(const p of marked)dot(p,true,false);
+  c.globalAlpha=1;
   const a=selected();
-  if(!a)return;
+  if(!a||standMode()&&!dragEnd)return;
   if(dragEnd){
+   if(standMode()){
+    // Show the whole translated stand, anchored to whichever root was grabbed.
+    const start=cam.screen(drag.p),end=cam.screen(dragEnd),pivot=cam.screen(a);
+    const dx=end.x-pivot.x,dy=end.y-pivot.y;
+    if(Math.hypot(dx,dy)>40){
+     c.save();c.translate(start.x,start.y);c.rotate(Math.atan2(dy,dx));
+     const length=Math.hypot(dx,dy)-19;
+     c.strokeStyle='#fffef1';c.lineWidth=3;c.lineCap='round';c.shadowColor='#253d28';c.shadowBlur=4;
+     c.beginPath();c.moveTo(15,0);c.lineTo(length,0);c.stroke();
+     c.beginPath();c.moveTo(length-8,-6);c.lineTo(length,0);c.lineTo(length-8,6);c.stroke();c.restore();
+    }
+    let i=0;
+    for(const p of selection){
+     const v=cam.screen(p),x=v.x+dx,y=v.y+dy;
+     if(x<0||x>w||y<0||y>h)continue;
+     if(!ghost.children[i])ghost.insertAdjacentHTML('beforeend',thumb(p,true));
+     const el=ghost.children[i++];
+     if(!el)continue;
+     el.hidden=false;el.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-83%)';
+     dot({x:p.x+dragEnd.x-a.x,y:p.y+dragEnd.y-a.y},true,true);
+    }
+    for(;i<ghost.children.length;i++)ghost.children[i].hidden=true;
+    return;
+   }
    const dest=cam.screen(dragEnd);
    if(!ghost.children.length)ghost.innerHTML=thumb(a,isPlant());
    ghost.style.left=dest.x+'px';ghost.style.top=dest.y+'px';
@@ -391,14 +502,24 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   if(scene.drag)return true;
   if(k==='tab'){if(mode!==v)reset(v);else{panel.classList.remove('folded');paint();}}
   if(k==='grip'){panel.classList.toggle('folded');paint();}
+  if(k==='gesture'){gesture=v;paint();}
+  if(k==='clear'){selection=[];paint();}
   if(k==='tool'){
-   if(isPlant())tool=v;else filter=v;
+   if(isPlant()&&tool!==v){
+    if(v==='stand'&&!picked)selection=[];
+    if(tool==='stand')selection=selection.slice(0,1);
+    picked=false;tool=v;
+   }else if(!isPlant())filter=v;
    reload({initial:true});
-   if(isPlant()&&selected()&&!visible(selected()))focus(selected());
+   const target=selected()??(standMode()&&speciesRow()?.[0]);
+   if(isPlant()&&target&&!visible(target))focus(target);
   }
   if(k==='tile'){
    const list=rows[Number(v)];
-   if(list)choose(list[(list.indexOf(p)+1)%list.length]);
+   if(list){
+    if(standMode()&&kind===type(list[0])&&selection.length)focus(p);
+    else choose(list[(list.indexOf(p)+1)%list.length]);
+   }
   }
   if(k==='area')regionPicker(area,next=>{area=next;select(null);reload({initial:true});layout();});
   if(k==='undo'||k==='redo')step(k==='undo');

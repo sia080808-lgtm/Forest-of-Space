@@ -86,3 +86,20 @@
 .dt-ghost .ed-reed-thumb{background-image:url(assets/forest/meadow-plants.webp);background-size:400% 100%;background-position:100% center}
 .editor .ed-modes button[data-id=owned]{flex:1.45}
 .editor .ed-modes button[data-id=shop]{flex:1}
+
+.dt-picker{
+ position:absolute;z-index:1;left:4%;top:calc(max(15px,env(safe-area-inset-top)) + 51px);
+ display:flex;background:var(--paper);border-radius:24px;box-shadow:0 2px 10px #40331026;
+ font-weight:680;font-size:clamp(12px,3.5vw,15px);padding:3px
+}
+.dt-picker button{padding:0 clamp(7px,2.4vw,15px);border-radius:22px;height:36px;color:var(--dim)}
+.dt-picker .dt-on{color:var(--paper);background:var(--pine)}
+.dt-picker [data-value=lasso] svg{stroke-dasharray:3 3}
+.dt-tip:has([data-dt=clear]){padding:0 0 0 13px}
+.dt-tip [data-dt=clear]{width:42px;height:40px}
+.dt-tip [data-dt=clear] svg{width:17px;height:17px;color:#fffef4}
+@media(max-width:350px){.dt-picker button{gap:3px;padding:0 6px}}
+@media(max-height:500px){.dt-picker{top:53px}}
+.dt-stand-ghost{left:0;top:0;transform:none;opacity:.9;z-index:-1}
+.dt-stand-ghost .ed-thumb{position:absolute;left:0;top:0;width:58px;height:58px}
+.dt-stand-ghost .ed-thumb[hidden]{display:none}
