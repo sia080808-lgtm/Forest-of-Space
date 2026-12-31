@@ -135,7 +135,12 @@ assert.equal(win.document.getElementById('welcome').hidden,false,'title screen o
  Object.assign(s,initial);scene.syncWorld(F.World.bounds(s));Object.assign(cam,old);cam.clamp();
  console.log('PASS: regional presence, home, empty area, live crossing, back stack and world focus');
 }
-function openOwnedEditor(){click('[data-tab="decorate"]');click('[data-action="editor-mode"][data-id="owned"]');}
+function openOwnedEditor(){
+ click('[data-tab="decorate"]');
+ if(win.document.querySelector('[data-dt="tab"]')){
+  click('[data-dt="tab"][data-value="owned"]');click('[data-dt="more"]');
+ }else click('[data-action="editor-mode"][data-id="owned"]'); // story and bridge introductions
+}
 const shopCard=type=>'[data-action="shop-place"][data-id="'+type+'"]';
 function openEditorMenu(){
  const menu=win.document.querySelector('#editor [data-action="editor-more"]');
@@ -2382,6 +2387,24 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  }
  const balance=F.Sunlight.balance(grove);
  importSave(grove);
+ // An inventory stack stays selected, but spends nothing on a failed tap.
+ click('[data-tab="decorate"]');click('[data-dt="tab"][data-value="storage"]');
+ const stack=()=>D.records(getState()).filter(p=>p.stored&&D.typeOf(p.id)===type);
+ const tile=[...doc.querySelectorAll('.dt-cards button')].find(b=>b.textContent.includes(D.spec(type).name));
+ assert.ok(tile);tile.click();
+ for(let i=0;i<2;i++){
+  const id=stack()[0].id;
+  const spot=D.candidates(getState()).find(q=>{
+   try{F.transaction(getState(),s=>F.unstoreObject(s,id,q),()=>true);return true;}catch{return false;}
+  });
+  assert.ok(spot);scene.onPlacementTap(spot);
+  assert.equal(stack().length,9-i);
+ }
+ scene.onPlacementTap({x:100,y:100});assert.equal(stack().length,8);
+ click('[data-dt="undo"]');assert.equal(stack().length,9);
+ click('[data-dt="redo"]');assert.equal(stack().length,8);
+ assert.equal(F.Sunlight.balance(saved),balance);
+ click('[data-dt="finish"]');importSave(grove);
  openOwnedEditor();
  assert.equal(doc.querySelectorAll('[data-patch^="'+type+'-"]').length,0,'stored decorations are outside placed objects');
  click('[data-action="editor-mode"][data-id="shop"]');
@@ -2524,12 +2547,77 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: modular direction and continued dirt placement through placement management, undo and atomic retry');
 }
 {
+ const garden=F.create(Date.now(),341),A=require(web+'admin');
+ for(const id of F.World.ADMIN_AREAS)A.run(F,garden,'area',id,true);
+ garden.started=true;garden.worldTick=5600;garden.environment.calendar.start=0;
+ garden.sunlight.balance=1053;F.World.fillLake(garden);F.BambooGrove.spawnShoots(garden);
+ importSave(garden);
+ const doc=win.document;
+ click('[data-tab="decorate"]');click('[data-dt="area"]');
+ [...doc.querySelectorAll('[data-dialog]')].find(b=>b.textContent==='그늘 대숲').click();
+ click('[data-dt="tool"][data-value="divide"]');
+ const roots=()=>F.WildPlants.list(getState(),'fern');
+ const ready=()=>roots().filter(p=>!p.reason);
+ const tile=()=>[...doc.querySelectorAll('[data-dt="tile"]')].find(p=>p.textContent.includes('대숲 고사리'));
+ if(tile().getAttribute('aria-pressed')!=='true')tile().click();
+ const count=ready().length,initial=roots().length;
+ assert.ok(count>=3);
+ for(let i=0;i<3;i++){
+  const centre={x:1.31,y:-1.36};
+  const markers=[...ready(),...F.WildPlants.list(getState(),'bamboo')];
+  const point=F.World.BambooFerns.candidates(getState(),centre).find(p=>{
+   if(markers.some(q=>F.Space.distance(scene.camera.screen(q),scene.camera.screen(p))<=26))return false;
+   if(roots().some(q=>F.Space.distance(q,p)<.07))return false;
+   try{F.transaction(getState(),s=>F.WildPlants.place(s,ready()[0].key,p,true),()=>true);return true;}
+   catch{return false;}
+  });
+  assert.ok(point);scene.onPlacementTap(point);
+  assert.equal(ready().length,count-i-1);assert.equal(roots().length,initial+i+1);
+  assert.equal(tile().getAttribute('aria-pressed'),'true');
+ }
+ F.advance(getState(),2);
+ const now=getState().worldTick;
+ const ages=()=>new Map(getState().world.bambooFerns.map(p=>[p.id,p.growthAge]));
+ const grown=ages();
+ click('[data-dt="undo"]');
+ assert.equal(getState().worldTick,now);assert.equal(ready().length,count-2);
+ assert.equal(roots().length,initial+2);
+ click('[data-dt="redo"]');
+ assert.equal(ready().length,count-3);assert.deepEqual(ages(),grown);
+ assert.equal(F.Sunlight.balance(saved),1053);F.valid(saved);
+ click('[data-dt="finish"]');importSave(initialSave);
+ console.log('PASS: three consecutive fern divisions, live growth and reversible placement without time rollback');
+}
+{
  const garden=F.clone(initialSave),R=F.World.Reeds;
  F.World.openLake(garden);
  garden.sunlight.balance=28;
  importSave(garden);
  const ed=win.document.getElementById('editor'),measureEditor=ed.getBoundingClientRect;
  ed.getBoundingClientRect=()=>({top:550,bottom:762,left:0,right:420,width:420,height:212});
+ // Real editor entry and gesture route, including rollback when native save fails.
+ click('[data-tab="decorate"]');
+ const touch=(action,v)=>click('[data-dt="'+action+'"]'+(v?'[data-value="'+v+'"]':''));
+ assert.deepEqual(Array.from(ed.querySelectorAll('[data-dt="tab"]'),b=>b.dataset.value),['wild','owned','storage','shop']);
+ touch('tool','move');
+ const root=F.WildPlants.list(getState(),'reed')[0];
+ const free=R.candidates(getState(),root).find(p=>{
+  try{F.WildPlants.place(F.clone(getState()),root.key,p);return F.WildPlants.list(getState()).every(q=>F.Space.distance(scene.camera.screen(q),scene.camera.screen(p))>25);}catch{return false;}
+ });
+ assert.ok(free);
+ scene.onPlacementTap(root);
+ assert.equal(scene.placementGrab(root),true);
+ scene.placementDrag(free);scene.onPlacementEnd('placement',true);
+ assert.equal(R.at(getState(),root.id).x,root.x);
+ failed=true;scene.onPlacementTap(free);failed=false;
+ assert.equal(R.at(getState(),root.id).x,root.x);
+ scene.onPlacementTap(free);
+ assert.ok(F.Space.distance(R.at(saved,root.id),free)<.01);
+ touch('undo');assert.equal(R.at(saved,root.id).x,root.x);
+ touch('redo');assert.ok(F.Space.distance(R.at(saved,root.id),free)<.01);
+ touch('undo');touch('grip');assert.ok(ed.classList.contains('folded'));touch('grip');
+ touch('tab','shop');assert.ok(ed.querySelector('.dt-cards button'));
+ touch('finish');assert.ok(ed.hidden);assert.equal(scene.placementGrab,null);
  click('#sunlight-balance');
  assert.equal(ed.querySelector(shopCard('reed')),null);
  click('[data-action="editor-mode"][data-id="wild"]');
