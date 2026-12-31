@@ -91,7 +91,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
  let lastRevision,writing=false;
  const isPlant=()=>mode==='wild';
  const id=p=>p.key??p.id;
- const type=p=>isPlant()?[p.kind,p.kind==='tree'?F.Trees.kind(p.id):p.name].join('/'):p.kind;
+ const type=p=>isPlant()?P.standKind(p):p.kind;
  const selected=()=>selection[0];
  const centre=()=>scene.camera.world(scene.vw/2,scene.camera.visibleHeight/2);
  const within=p=>Number.isFinite(p.x)&&Number.isFinite(p.y);
@@ -198,7 +198,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   const t=scene.camera.screen(point);
   let nearest,limit=23;
   for(const p of all){
-   if(!within(p)||!eligible(p)||isPlant()&&tool==='stand'&&!rows.some(r=>type(r[0])===type(p)))continue;
+   if(!within(p)||!eligible(p)||isPlant()&&tool==='stand'&&selected()&&!P.samePlant(p,selected()))continue;
    const v=scene.camera.screen(p),d=Math.hypot(t.x-v.x,t.y-v.y);
    if(d<limit){nearest=p;limit=d;}
   }
@@ -214,7 +214,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
    if(p.reason)return notice(p.reason);
    return more(mode,p,area);
   }
-  if(isPlant()&&tool==='stand'&&manual&&selected()&&p.kind===selected().kind){
+  if(isPlant()&&tool==='stand'&&manual&&selected()&&P.samePlant(p,selected())){
    const i=selection.indexOf(p);
    if(i<0)selection.push(p);
    else if(selection.length>1)selection.splice(i,1);
@@ -273,6 +273,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   drag=dragEnd=null;
   const p=hit(point);
   if(!p||p.action||isPlant()&&tool==='divide')return false;
+  if(isPlant()&&tool==='stand'&&selection.length>1&&!selection.includes(p))return false;
   drag={p,start:point};
   return true;
  }
@@ -362,7 +363,10 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
    c.beginPath();c.moveTo(x-4,y);c.lineTo(x-1,y+3);c.lineTo(x+4,y-3);c.stroke();
    c.beginPath();c.ellipse(x,y-4,29,11,0,0,2*Math.PI);c.stroke();
   }
-  for(const list of rows)for(const p of list)if(within(p)&&!selection.includes(p))dot(p,false,false);
+  for(const list of rows){
+   if(isPlant()&&tool==='stand'&&selected()&&!P.samePlant(list[0],selected()))continue;
+   for(const p of list)if(within(p)&&!selection.includes(p))dot(p,false,false);
+  }
   for(const p of selection)dot(p,true,false);
   const a=selected();
   if(!a)return;

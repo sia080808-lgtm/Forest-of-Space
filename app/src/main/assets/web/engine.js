@@ -2050,7 +2050,7 @@ function storeStreamCrossing(s,id){
  return applyWaterway(s,layout);
 }
 
-function previewCreekProp(s,point,id){
+function previewCreekProp(s,point,id,stand){
  needSouthernStream(s);
  if(!Number.isFinite(point?.x)||!Number.isFinite(point?.y))throw Error('옮길 위치를 골라 주세요.');
  checkCreekFacing(point);
@@ -2061,7 +2061,7 @@ function previewCreekProp(s,point,id){
  }
  const saved=World.streamLayout(s);
  if(CreekNeighbors.kind(id)){
-  const {pin,pose}=CreekNeighbors.bankPlacement(s,id,point);
+  const {pin,pose}=CreekNeighbors.bankPlacement(s,id,point,stand);
   if(CreekNeighbors.isPurchasedId(id)){
    const type=CreekNeighbors.kind(id),records=CreekNeighbors.records(s),old=records.find(p=>p.id===id);
    if(!old&&CreekNeighbors.nextId(s,type)!==id)throw Error('이 시냇가 사물은 더 놓을 자리가 없어요.');

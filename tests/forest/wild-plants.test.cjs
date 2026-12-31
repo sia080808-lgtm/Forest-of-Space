@@ -392,3 +392,67 @@ test('clover, sedge and ferns keep plant names on cards and both halves after re
   }
  }
 });
+
+test('stand selection follows the transplant list and species, including clover and sedge across habitats',()=>{
+ const s=garden(),rows=P.list(s),get=id=>rows.find(q=>q.id===id);
+ a.ok(rows.every(P.groupable));
+ const edge=get('edge-rock-0'),south=get('sf-33'),rush=get('sf-bank-82');
+ for(const first of [edge,rush]){
+  const group=P.stand(rows,first,Infinity);
+  a.equal(group[0],first);
+  a.deepEqual(new Set(group.map(q=>q.kind)),new Set(['herb','south']));
+  a.deepEqual(new Set(group),new Set(rows.filter(q=>q.name===first.name)));
+ }
+ for(const pair of [[edge,get('edge-spring-1')],[south,rush],[south,get('sf-60')],[get('cherry-1'),get('zelkova-1')],[edge,edge]]){
+  a.throws(()=>change(s,n=>P.moveStand(n,pair,{x:.6,y:.45})),/같은 종류/);
+ }
+ a.throws(()=>change(s,n=>P.cutStand(n,[edge,south])),/한 포기씩/);
+ const before=JSON.stringify(s),dest={x:edge.x,y:edge.y+.05};
+ // The first root fits. Only the second root is on unsuitable soil.
+ change(s,n=>P.place(n,edge.key,dest));
+ a.throws(()=>change(s,n=>P.moveStand(n,[edge,south],dest)),/심을 곳/);
+ const move=n=>P.moveStand(n,[edge,south],{x:edge.x,y:edge.y+.12});
+ a.throws(()=>F.transaction(s,move,()=>false),/저장/);
+ a.equal(JSON.stringify(s),before);
+ const moved=change(s,move);
+ a.throws(()=>change(moved,move),/달라졌/);
+});
+
+test('all transplant families can move together, keep growth and survive a save round trip',()=>{
+ const s=garden();
+ F.layout(s,{'moss-2':{x:.98,y:.55}},{purchase:true});
+ s.world.meadowDecor={items:[1,2].map(i=>({id:'meadow-decor-dense-grass-'+i,x:1.27+.39*i,y:3.73,flip:true})),unlocked:{}};
+ const rows=P.list(s),tested=new Set();
+ for(const [aId,bId,dx=.05,dy=0] of [
+  ['path-0','path-1'],['shore-0','shore-1',-.05],['edge-rock-1','edge-moss-1'],
+  ['edge-rock-0','sf-33',0,.12],['edge-spring-1','sf-bank-82',-.05],
+  ['grove-353','grove-371'],['grove-336','grove-311'],['cherry-1','cherry-2'],
+  ['meadow-decor-dense-grass-1','meadow-decor-dense-grass-2'],['moss','moss-2'],
+  ['mf-0','mf-1'],['sf-32','sf-23'],['reed-7','reed-8'],['lily1','lily4',0,.05],
+  ['duck-0','duck-1',0,.05],['flower-0-0','flower-0-1'],['waterleaf-0','waterleaf-1'],
+  ['bamboo-fern-45','bamboo-fern-46'],['bamboo-shoot-52','bamboo-shoot-145']
+ ]){
+  const pair=[aId,bId].map(id=>rows.find(q=>q.id===id)),first=pair[0];
+  a.ok(P.samePlant(...pair),aId);
+  tested.add(P.standKind(first));
+  let targets;
+  const moved=change(s,n=>{targets=P.moveStand(n,pair,{x:first.x+dx,y:first.y+dy});});
+  const saved=F.migrate(moved);F.valid(saved);
+  a.equal(F.Sunlight.balance(saved),F.Sunlight.balance(s));
+  const group=P.list(saved).filter(q=>P.samePlant(q,first));
+  pair.forEach((q,i)=>{
+   const next=group.find(p=>F.Space.distance(p,targets[i])<1e-6);
+   a.ok(next,q.key);
+   if(q.kind!=='flower'&&q.kind!=='waterleaf'){
+    a.equal(next.key,q.key);
+    a.ok(F.Space.distance({x:q.x+dx,y:q.y+dy},next)<1e-6);
+   }
+   a.equal(next.age,q.age,q.key);
+  });
+  a.ok(F.Space.distance(...targets)>.001);
+ }
+ // Grass and bamboo have separate multi-root tests above.
+ for(const group of Object.values(Object.groupBy(rows,P.standKind))){
+  if(group.length>1&&!['grass','bamboo'].includes(group[0].kind))a.ok(tested.has(P.standKind(group[0])),group[0].name);
+ }
+});
