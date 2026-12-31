@@ -48,7 +48,7 @@ const Hangouts=typeof module==='object'?require('./hangouts.js'):globalThis.Fore
 const Litter=typeof module==='object'?require('./litter.js'):globalThis.ForestLitter;
 const Bundle=typeof module==='object'?require('./compost-bundle.js'):globalThis.ForestCompostBundle;
 const NUTR_USE=Vit.NUTRITION_USE;
-const VERSION='1.3.285', RULES='SRS-2.19-objects', SCHEMA=1;
+const VERSION='1.3.286', RULES='SRS-2.19-objects', SCHEMA=1;
 const LEVELS=[0,3,8,15,25,40,60,85,115,150];
 const PATCHES=[
  {id:'rock',name:'햇살 바위',cap:2,pool:12,infiltration:4,drain:6,exposure:1,x:.73,y:.32},
@@ -2050,7 +2050,7 @@ function storeStreamCrossing(s,id){
  return applyWaterway(s,layout);
 }
 
-function previewCreekProp(s,point,id){
+function previewCreekProp(s,point,id,stand){
  needSouthernStream(s);
  if(!Number.isFinite(point?.x)||!Number.isFinite(point?.y))throw Error('옮길 위치를 골라 주세요.');
  checkCreekFacing(point);
@@ -2061,7 +2061,7 @@ function previewCreekProp(s,point,id){
  }
  const saved=World.streamLayout(s);
  if(CreekNeighbors.kind(id)){
-  const {pin,pose}=CreekNeighbors.bankPlacement(s,id,point);
+  const {pin,pose}=CreekNeighbors.bankPlacement(s,id,point,stand);
   if(CreekNeighbors.isPurchasedId(id)){
    const type=CreekNeighbors.kind(id),records=CreekNeighbors.records(s),old=records.find(p=>p.id===id);
    if(!old&&CreekNeighbors.nextId(s,type)!==id)throw Error('이 시냇가 사물은 더 놓을 자리가 없어요.');

@@ -255,7 +255,7 @@ function nearBank(s,point){
  const g=World.streamGeometry(s),a=g&&Waterway.projection(g.main,point);
  return !!a&&a.d<=.28&&a.x>=Waterway.minX&&a.x<=Waterway.maxX;
 }
-function bankPlacement(s,id,point){
+function bankPlacement(s,id,point,stand){
  const g=World.streamGeometry(s),anchor=g&&Waterway.projection(g.main,point),type=kind(id);
  const wet=type===MILFOIL;
  if(isPlant(id)&&(World.streamClosed(s)||wet&&World.streamIce(s)>.48))
@@ -266,7 +266,15 @@ function bankPlacement(s,id,point){
  const side=(point.x-anchor.x)*anchor.normal.x+(point.y-anchor.y)*Space.ASPECT*anchor.normal.y<0?-1:1;
  const pin={x:anchor.x,side},ground=World.streamDryState(s),obstacles=fixedObstacles(ground);
  const pose=isPlant(id)?plantAt(ground,g,{...pin,id},obstacles):siteAt(ground,g,id,pin.x,pin.side,obstacles);
- if(!pose||fixedSites(s).some(p=>p.id!==id&&Space.distance(p,pose)<spacing(p.id,id)))
+ // Wild pairs can already be closer than newly planted roots. Snapping to
+ // the bank may preserve that spacing but must not collapse two into one.
+ const crowded=p=>{
+  if(p.id===id)return false;
+  const limit=spacing(p.id,id);
+  const min=stand&&p.source?Math.min(limit,Space.distance(p.source,stand.source)):limit;
+  return Space.distance(p,pose)+1e-9<min;
+ };
+ if(!pose||(stand?.neighbors??fixedSites(s)).some(crowded))
   throw Error(wet?'징검다리와 다른 식물에서 조금 떨어뜨려 주세요.':'다른 사물과 겹치지 않는 마른 둑을 골라 주세요.');
  return {pin,pose};
 }

@@ -3822,7 +3822,7 @@ function wildMarkers(){
   c.beginPath();c.arc(centre.x,centre.y,Math.abs(edge.x-centre.x),0,2*Math.PI);
   c.fillStyle='#e7f3c632';c.fill();c.strokeStyle='#fffdebdf';c.lineWidth=1.5;
   c.setLineDash([5,5]);c.stroke();c.setLineDash([]);
-  if(!wild.mode)for(const p of wild.list)if(p.kind===wild.selected.kind)pin(p,false,false);
+  if(!wild.mode)for(const p of wild.list)if(F.WildPlants.samePlant(p,wild.selected))pin(p,false,false);
   for(const p of wild.group)pin(p,true,false);
   for(const p of wild.destinations??[])pin(p,true,true);
  }else{
@@ -3861,7 +3861,7 @@ function renderWild(){
  const stage=q?.stage!=null&&!mode?' · '+F.World.BambooFerns.stageNames[q.stage]:'';
  const group=wild.group;
  const title=group?q.name+' 군락 · '+group.length+'포기':!q?'숲에서 자라는 식물':q.name+stage+(mode==='divide'?' · 포기 나누기':mode?' · 옮겨 심기':'');
- const groupHint=group&&(mode?(target?'주황색 자리에 지금 간격 그대로 심어요.':'처음 고른 포기를 옮길 자리를 눌러 주세요.'):
+ const groupHint=group&&(mode?(target?'주황색 위치에 함께 심어요.':'처음 고른 포기를 옮길 자리를 눌러 주세요.'):
   '범위를 바꾸거나 같은 식물을 눌러 더하고 뺄 수 있어요.');
  const hint=error||groupHint||(mode?(target?'주황색 표시가 새 자리예요. 다른 곳을 눌러도 돼요.':q.tip+'에 새 자리를 골라 주세요.'):
   q?q.reason||'포기를 나누면 원래 자리에 어미가 남아요.':wild.list.length?'초록 점을 눌러 식물을 고르세요.':'아직 옮겨 심을 식물이 없어요.');
@@ -3870,7 +3870,7 @@ function renderWild(){
  else if(group)buttons=button('back','취소')+button('shrink','좁게',false,wild.radius<=.15)+button('grow','넓게',false,wild.radius>=.55)+button('together','옮기기',true,group.length<2);
  else if(q)buttons=button('back','다시 고르기')+(F.WildPlants.groupable(q)?button('stand','군락 선택'):'')+(q.stage===3?button('trim','잎 거두기'):!['shoot','moss','tree','herb','decor'].includes(q.kind)?button('divide','포기 나누기',false,!!q.reason):'')+button('move','옮겨 심기',true);
  else if(wild.list.length)buttons=button('find','가까운 식물 찾기');
- const cut=q&&!mode&&(!group||group.length>1)?button('cut',cutLabel(q)):'';
+ const cut=q&&!mode&&(!group||group.length>1&&F.WildPlants.canCutStand(q))?button('cut',cutLabel(q)):'';
  $('editor').innerHTML=editorHeader(true)+'<section class="wild-info">'+cut+'<strong>'+escape(title)+'</strong><p aria-live="polite">'+escape(hint)+'</p><div>'+buttons+'</div></section>';
  wildMarkers();
 }
@@ -3881,7 +3881,7 @@ function wildTap(point){
  if(wild.group&&!mode){
   const cam=scene.camera,at=cam.screen(point);
   let best=25,hit;
-  for(const p of wild.list)if(p.kind===selected.kind){
+  for(const p of wild.list)if(F.WildPlants.samePlant(p,selected)){
    const v=cam.screen(p),d=Math.hypot(v.x-at.x,v.y-at.y);
    if(d<best){hit=p;best=d;}
   }

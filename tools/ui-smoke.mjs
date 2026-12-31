@@ -2547,6 +2547,37 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  console.log('PASS: modular direction and continued dirt placement through placement management, undo and atomic retry');
 }
 {
+ const garden=F.create(Date.now(),341),A=require(web+'admin'),P=F.WildPlants;
+ for(const id of F.World.ADMIN_AREAS)A.run(F,garden,'area',id,true);
+ garden.started=true;garden.worldTick=5600;garden.environment.calendar.start=0;
+ importSave(garden);
+ const doc=win.document,clovers=()=>P.list(getState()).filter(p=>p.name==='세잎클로버');
+ const rows=clovers(),a=rows.find(p=>p.id==='edge-rock-0'),b=rows.find(p=>p.id==='sf-33');
+ click('[data-tab="decorate"]');
+ scene.onPlacementTap(a);
+ click('[data-dt="tool"][data-value="stand"]');
+ const tiles=[...doc.querySelectorAll('[data-dt="tile"]')].filter(p=>p.textContent.includes('세잎클로버'));
+ assert.equal(tiles.length,1);assert.equal(tiles[0].getAttribute('aria-pressed'),'true');
+ assert.equal(Number(tiles[0].querySelector('b').textContent),rows.length);
+ scene.onPlacementTap(b);
+ assert.match(doc.querySelector('.dt-tip').textContent,/2포기/);
+ const check=dy=>{
+  const now=clovers();
+  for(const q of [a,b])assert.ok(Math.abs(now.find(t=>t.key===q.key).y-q.y-dy)<1e-6);
+ };
+ const move=dy=>{
+  assert.equal(scene.placementGrab(a),true);
+  scene.placementDrag({x:a.x,y:a.y+dy});scene.onPlacementEnd('placement',false);
+ };
+ move(.05);check(0);
+ move(.12);check(.12);
+ assert.match(doc.querySelector('.dt-tip').textContent,/2포기/);
+ click('[data-dt="undo"]');check(0);
+ click('[data-dt="redo"]');check(.12);
+ click('[data-dt="finish"]');importSave(initialSave);
+ console.log('PASS: clovers share one stand card, retry, move and undo together');
+}
+{
  const garden=F.create(Date.now(),341),A=require(web+'admin');
  for(const id of F.World.ADMIN_AREAS)A.run(F,garden,'area',id,true);
  garden.started=true;garden.worldTick=5600;garden.environment.calendar.start=0;

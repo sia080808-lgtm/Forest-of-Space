@@ -147,6 +147,7 @@ function groundBlocks(s,blocks,region,preview,restorePreview,moduleBatch,decorRe
   }
  return blocks;
 }
+const leafSpecies=['fern','sedge','clover','young-bamboo','fern','broadleaf'];
 const leafNames=['고사리','사초','세잎클로버','어린 대나무','고사리','넓은잎풀'];
 function herbRoots(s,add){
  const bounds=W.travelBounds(s),blocks=groundBlocks(s,S.obstructions(s,{},null,null,bounds),bounds);
@@ -158,16 +159,16 @@ function herbRoots(s,add){
    const id=group+'-'+i,p=herbPoint(s,id,plant);
    if(!p||!W.inside(s,p,bounds)||W.inWater(s,p))return;
    if(area?Sh.cover(s,p):S.contact(p,blocks)==='behind')return;
-   add('herb',id,p,false,{name:area?'물가 들풀':'길가 풀'});
+   add('herb',id,p,false,{name:area?'물가 들풀':'길가 풀',species:area?'shore':'path'});
   });
  }
- for(const p of sprigs(s,blocks))add('herb',p.id,p,false,{name:leafNames[p.cell],cell:p.cell,width:p.width,side:p.side,small:p.small});
+ for(const p of sprigs(s,blocks))add('herb',p.id,p,false,{name:leafNames[p.cell],species:leafSpecies[p.cell],cell:p.cell,width:p.width,side:p.side,small:p.small});
  if(W.areaOpen(s,'lower')){
   const boxes=bambooFootprints(s);
   groveHerbs(s,B.stems(s),([cell,x,y],id)=>{
    const p={x,y};
    if(S.contact(p,blocks)!=='behind'&&!boxes.some(b=>W.inside(s,p,b)))
-    add('herb',id,p,false,{name:leafNames[cell],tip:groveTip});
+    add('herb',id,p,false,{name:leafNames[cell],species:leafSpecies[cell],tip:groveTip});
   });
  }
 }
@@ -269,23 +270,33 @@ function list(s,filter){
  }
  return out;
 }
-// The first selected root is the pivot. Work only on a transaction draft, so a
-// rejected member cannot leave a partial move or consume a planting slot.
-const groupable=q=>['grass','bamboo','shoot','fern'].includes(q?.kind);
+// Every individual transplant is eligible. A storage bucket is not a species:
+// clover and sedge each have both scenery roots and growing southern roots.
+function standKind(q){
+ if(!q?.kind)return null;
+ if(q.kind==='tree')return 'tree/'+Trees.kind(q.id);
+ if(q.kind==='decor')return 'decor/'+D.typeOf(q.id);
+ if(q.species==='clover'||q.species==='sedge')return q.species;
+ return q.species?q.kind+'/'+q.species:q.kind;
+}
+const groupable=q=>!!standKind(q);
+const samePlant=(a,b)=>groupable(a)&&standKind(a)===standKind(b);
+const canCutStand=q=>['grass','bamboo','shoot','fern'].includes(q?.kind);
 function stand(rows,first,radius){
  if(!groupable(first))return [];
- return [first,...rows.filter(q=>q.kind===first.kind&&q.key!==first.key&&gap(q,first)<=radius)];
+ return [first,...rows.filter(q=>samePlant(q,first)&&q.key!==first.key&&gap(q,first)<=radius)];
 }
 function standRoots(s,selection){
  const first=selection?.[0];
  if(!groupable(first)||selection.length<2||new Set(selection.map(q=>q.key)).size!==selection.length)
   fail('같은 종류의 식물을 두 포기 이상 골라 주세요.');
- const current=new Map(list(s,first.kind).map(q=>[q.key,q]));
- const roots=selection.map(old=>{
-  const q=current.get(old.key);
-  if(!q||old.x!==q.x||old.y!==q.y)fail('군락이 달라졌어요. 다시 골라 주세요.');
+ const byKind=new Map(),roots=selection.map(old=>{
+  if(!byKind.has(old.kind))byKind.set(old.kind,new Map(list(s,old.kind).map(q=>[q.key,q])));
+  const q=byKind.get(old.kind).get(old.key);
+  if(!q||!samePlant(old,q)||old.x!==q.x||old.y!==q.y)fail('군락이 달라졌어요. 다시 골라 주세요.');
   return q;
  });
+ if(roots.some(q=>!samePlant(q,roots[0])))fail('같은 종류의 식물만 함께 옮길 수 있어요.');
  return roots;
 }
 // Only the planting tool extends beyond the grove. Keep wild shoots and
@@ -343,10 +354,10 @@ function moveStand(s,selection,point){
    (d.grass??={})[q.id]=true;
    if(d.recover?.[q.key])d.recover['grass-'+child.id]=d.recover[q.key];
   });
- }else if(first.kind==='fern'){
-  checkFernGround(s,targets,'fern');
+ }else if(['fern','tree','decor','moss','reed'].includes(first.kind)){
+  if(first.kind==='fern')checkFernGround(s,targets,'fern');
   layout(s,Object.fromEntries(roots.map((q,i)=>[q.id,targets[i]])));
- }else{
+ }else if(first.kind==='bamboo'||first.kind==='shoot'){
   const blocks=bambooFootprints(s),cycle=B.cycleOf(s);
   const other=[...B.trunks(s).filter(t=>!ids.has(String(t.i))&&!cycle.gone.includes(t.i)).map(t=>t.o),
    ...B.liveShoots(s).filter(t=>!ids.has(t.id)),...cycle.young.flatMap((q,i)=>q.dormant||ids.has('young-'+i)?[]:
@@ -357,6 +368,18 @@ function moveStand(s,selection,point){
    if(other.some(t=>gap(t,p)<.065))fail('다른 대나무와 겹쳐요. 조금 옆으로 옮겨 보세요.');
   }
   roots.forEach((q,i)=>moveCulm(s,q,targets[i]));
+  s.layoutRevision++;
+ }else{
+  // All roots vacate their old positions together. Keep the single transplant
+  // terrain checks, growth clocks and save format on the transaction draft.
+  const moving=new Set(roots.map(q=>q.key));
+  const herbs=roots.some(q=>q.kind==='herb')?list(s,'herb'):null;
+  const creek=first.kind==='flower'||first.kind==='waterleaf'
+   ?C.fixedSites(s,false).filter(p=>!ids.has(p.id)):null;
+  roots.forEach((q,i)=>{
+   targets[i]=placeRoot(s,q,targets[i],false,herbs,{moving,creek});
+   if(creek)creek.push({...targets[i],id:q.id,source:q});
+  });
   s.layoutRevision++;
  }
  event(s,'layout',first.name+' '+roots.length+'포기를 함께 옮겼어요.');
@@ -375,6 +398,11 @@ function moveCulm(s,q,p){
 function place(s,key,point,divide=false){
  const roots=list(s,key.split('-')[0]),q=roots.find(p=>p.key===key);
  if(!q)fail('식물이 자리를 옮겼어요. 다시 골라 주세요.');
+ return placeRoot(s,q,point,divide,roots);
+}
+function placeRoot(s,q,point,divide,roots,{moving,creek}={}){
+ const {key}=q;
+ const other=t=>divide||t.id!==q.id&&!moving?.has(q.kind+'-'+t.id);
  if(divide&&q.reason)fail(q.reason);
  if(!Number.isFinite(point?.x)||!Number.isFinite(point?.y)||!W.areaContains(s,point))fail('열린 숲 안에서 자리를 골라 주세요.');
  const p={x:point.x,y:point.y},w=s.world,d=data(s),cal=E.calendar(s),id=q.id;
@@ -391,7 +419,7 @@ function place(s,key,point,divide=false){
   if(!Space.walkable(s,p)||W.inWater(s,p)||W.inStream(s,p)||
    S.contact(p,groundBlocks(s,S.obstructions(s,{},null,null,W.travelBounds(s)),W.travelBounds(s)))==='behind')far();
   if(id.startsWith('grove-')&&!bambooSoil(s,p,bambooFootprints(s)))far();
-  if(roots.some(t=>t.id!==id&&gap(t,p)<.042))crowded();
+  if(roots.some(t=>other(t)&&gap(t,p)<.042))crowded();
   const changes=d.herbs??={};
   changes[id]=id.startsWith('edge-')?{...p,cell:q.cell,width:q.width,side:q.side,small:q.small}:p;
   break;
@@ -400,7 +428,7 @@ function place(s,key,point,divide=false){
   layout(s,{[id]:p});break;
  case 'wood':{
   checkFernGround(s,[p],q.kind);
-  if(S.mossRoots(s).some(t=>(divide||t.id!==id)&&gap(p,t)<S.MOSS_GAP))crowded();
+  if(S.mossRoots(s).some(t=>other(t)&&gap(p,t)<S.MOSS_GAP))crowded();
   const rows=d.mossFerns??={};
   child=id;
   if(divide){
@@ -418,7 +446,7 @@ function place(s,key,point,divide=false){
   else if(!S.soil(s,p))far();
   else if(G.plants(s).some(z=>gap(p,z)<S.MOSS_GAP))crowded();
   const plants=S.selectable(s);
-  if(plants.some(z=>(divide||z.id!==id)&&gap(p,z)<(z.form===5?.032:.092)))crowded();
+  if(plants.some(z=>other(z)&&gap(p,z)<(z.form===5?.032:.092)))crowded();
   const records=w.southFerns??={};
   let target=id;
   if(divide){
@@ -462,7 +490,7 @@ function place(s,key,point,divide=false){
   const type=q.kind==='flower'?C.BALSAM:C.MILFOIL;
   const target=divide||q.wild?C.nextId(s,type):id;
   if(!target)full();
-  const next=previewCreekProp(s,p,target);
+  const next=previewCreekProp(s,p,target,creek&&{neighbors:creek,source:q});
   if(divide&&gap(next.pose,q)<.075)crowded();
   result={x:next.pose.x,y:next.pose.y};
   if(next.purchase){
@@ -471,14 +499,15 @@ function place(s,key,point,divide=false){
     (d.creek??={})[id]=true;
     if(type===C.BALSAM)w.creekDecor.at(-1).plantedAt=Math.max(0,s.worldTick-1800);
    }
-  }else moveCreekProp(s,p,target);
+  }else if(creek)w.creekDecor=next.decor;
+  else moveCreekProp(s,p,target);
   child=target;break;
  }
  case 'lily':case 'duck':{
   const lake=w.lake,lily=q.kind==='lily',depth=W.waterD(p.x,p.y);
   if(!W.inWater(s,p)||depth<(lily?.55:.58)||depth>(lily?.94:.95))far();
   const rows=lily?lake.lilies:(d.duck??=defaults.map(a=>({...a})));
-  if(rows.some(a=>(divide||a.id!==id)&&Math.hypot(a.x-p.x,(a.y-p.y)*.62)<(lily?W.LILY.gap:.021)))crowded();
+  if(rows.some(a=>other(a)&&Math.hypot(a.x-p.x,(a.y-p.y)*.62)<(lily?W.LILY.gap:.021)))crowded();
   if(!divide)Object.assign(rows.find(a=>a.id===id),p);
   else if(lily){
    if(rows.length>=W.LILY.max)full();
@@ -512,7 +541,7 @@ function place(s,key,point,divide=false){
   recovery[key]=s.worldTick+E.DAY_SECONDS;
   if(child)recovery[q.kind+'-'+child]=s.worldTick+E.DAY_SECONDS;
  }else if(q.wild&&child&&d.recover?.[key])d.recover[q.kind+'-'+child]=d.recover[key];
- if(s.layoutRevision===initial)s.layoutRevision++;
+ if(!moving&&s.layoutRevision===initial)s.layoutRevision++;
  return result;
 }
 // Recheck the exact root after confirmation. Young bamboo uses array indices
@@ -555,6 +584,7 @@ function cut(s,selected){
 }
 function cutStand(s,selection){
  const roots=standRoots(s,selection);
+ if(!canCutStand(roots[0]))fail('이 식물은 한 포기씩 정리해 주세요.');
  // Cutting a young culm removes an array slot. Consume those slots from the end.
  const slot=q=>q.id.startsWith('young-')?Number(q.id.slice(6)):-1;
  for(const q of roots.sort((a,b)=>slot(b)-slot(a)))removeRoot(s,q);
@@ -619,5 +649,5 @@ function removeRoot(s,q){
  }
  if(d.recover&&!key.startsWith('bamboo-young-'))delete d.recover[key];
 }
-return {groundBlocks,FOOTPATH_GRASS,SHORE_PLANTS,herbPoint,sprigs,groveHerbs,groupable,stand,moveStand,cutStand,list,place,trim,cut,cutReason,validate,migrate,isRetired,duckweed};
+return {groundBlocks,FOOTPATH_GRASS,SHORE_PLANTS,herbPoint,sprigs,groveHerbs,standKind,samePlant,groupable,canCutStand,stand,moveStand,cutStand,list,place,trim,cut,cutReason,validate,migrate,isRetired,duckweed};
 });
