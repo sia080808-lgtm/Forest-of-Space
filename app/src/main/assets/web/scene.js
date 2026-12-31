@@ -1820,9 +1820,30 @@ class ForestScene {
   }
   return hit.length>0;
  }
+ // View-only greetings never change the friend's task, position or save.
+ greetFriend(id,stroke=null){
+  if(!this.forestView||!this.livingTap(this.state()))return;
+  const now=this.phase,prev=this.viewGreeting;
+  if(stroke!==null&&prev?.id===id&&prev.stroke!==null){
+   prev.stroke=stroke;prev.last=now;return;
+  }
+  this.viewGreeting={id,stroke,start:now,last:now,lean:0,amount:0,frame:now};
+ }
+ updateGreeting(s){
+  const q=this.viewGreeting,now=this.phase,age=now-q.start,tail=now-q.last;
+  if(!this.forestView||!this.livingTap(s)||age<0||tail>=(q.stroke===null ? .72 : .52)){
+   this.viewGreeting=null;return;
+  }
+  if(q.stroke===null)q.amount=softBeat(age,0,.41,.30);
+  else{
+   q.lean+=(q.stroke-q.lean)*(1-Math.exp(-18*(now-q.frame)));
+   q.frame=now;
+   q.amount=gentle(age/.14)*(1-gentle((tail-.1)/.42));
+  }
+ }
  touchNature(point,hit){
   const s=this.state(),W=Forest.World,E=Forest.Environment,at=this.phase;
-  if(!this.livingTap(s)||this.dialogueEnabled?.()===false||!W.areaContains(s,point))return;
+  if(!this.livingTap(s)||(!this.forestView&&this.dialogueEnabled?.()===false)||!W.areaContains(s,point))return;
   const last=this.natureTaps?.at(-1);
   if(last&&at-last.at<.32)return;
   let effect;
@@ -1830,6 +1851,7 @@ class ForestScene {
    W.areaOpen(s,'creek')&&W.inStream(s,point)&&W.streamIce(s)<=.25);
   const met=hit?.kind!=='pet'&&this.touchCreature(point,water);
   if(hit?.kind==='patch'&&Forest.Trees.kind(hit.id)){
+   if(this.forestView)return;
    const tree=Forest.Trees.active(s).find(t=>t.id===hit.id);
    if(!tree||point.y>tree.y-Forest.Trees.visual(tree).height*.19)return;
    const snow=E.precipitation(s,'snow')>.025||
@@ -1878,9 +1900,18 @@ class ForestScene {
  }
  paintTapRings(c,w,h){
   if(!this.natureTaps?.some(q=>q.kind==='ring'&&!q.creek))return;
-  c.save();c.beginPath();
-  this.lakeOutline().forEach((p,i)=>i?c.lineTo(p.x*w,p.y*h):c.moveTo(p.x*w,p.y*h));
-  c.closePath();c.clip();
+  c.save();
+  // Clip to the same waterline throughout the ripple, including while zooming.
+  const edge=this.lakeOutline(),Path=globalThis.ForestSurfaces?.pathType?.(),memo=this.rippleClip;
+  if(Path&&memo?.edge===edge&&memo.w===w&&memo.h===h)c.clip(memo.path);
+  else{
+   const path=Path?new Path():c;
+   if(!Path)c.beginPath();
+   edge.forEach((p,i)=>i?path.lineTo(p.x*w,p.y*h):path.moveTo(p.x*w,p.y*h));
+   path.closePath();
+   if(Path){this.rippleClip={edge,w,h,path};c.clip(path);}
+   else c.clip();
+  }
   const alpha=c.globalAlpha;
   for(const q of this.natureTaps){
    if(q.kind!=='ring'||q.creek)continue;
@@ -3778,6 +3809,16 @@ class ForestScene {
   const wing=this.pathWing?.flight.id===p.id&&this.pathWing.look?this.pathWing:null;
   const worldMatrix=(footfall||beads||wing)&&c.getTransform();
   c.save();c.translate(x,y);
+  const greeting=this.viewGreeting?.id===p.id&&!held&&!swimming&&!ride&&!mend&&!recipient&&!dicoYoyo&&
+   !reduced&&!p.skill&&!p.skillHold&&!['sleep','nightrest'].includes(kind)?this.viewGreeting:null;
+  if(greeting){
+   const {amount,stroke,lean}=greeting;
+   if(stroke===null)c.translate(0,-size*.065*amount);
+   else{
+    c.rotate(.17*lean*amount);
+    c.scale(1+.055*amount,1-.085*amount);
+   }
+  }
   const playerGreeting=glance?.kind==='player',replyNod=glance?.kind==='reply-nod';
   if(gesture?.sprayHit){
    const {amount,side}=gesture.sprayHit;
@@ -3960,7 +4001,7 @@ class ForestScene {
     rigOpt.bundle={phase:bundle.phase==='wrap'?'gather':bundle.phase,progress:Math.min(1,bundleAge/Forest.Bundle.ACTION_SECONDS)};
    }
    if(eating){rigOpt.expression='focused';rigOpt.itch=false;}
-   if(playerGreeting||glance?.kind==='flower-guest'&&glance.lift>.96)rigOpt.expression='happy';
+   if(greeting||playerGreeting||glance?.kind==='flower-guest'&&glance.lift>.96)rigOpt.expression='happy';
    if(gesture?.mended){rigOpt.expression='focused';rigOpt.itch=false;}
    if(dicoYoyo||gesture?.sharedLook)rigOpt.itch=false;
    if(gesture?.sharedLook?.react>.48)rigOpt.expression='surprised';
@@ -8689,6 +8730,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
  }
  drawWorld(seconds){this.hoodPasses=[];const s=this.state(),c=this.ctx,w=this.w,h=this.h,phase=s.settings.reducedMotion?0:this.phase,far=this.farFrame;
   this.frameMisters=globalThis.ForestSkills?.misters(s);
+  if(this.viewGreeting)this.updateGreeting(s);
   this.updateNatureTaps(s);this.beginCreatureTaps(s);
   if(this.tick!==s.worldTick){this.tick=s.worldTick;this.tickAt=this.phase;}
   this.prepareSporeReleases(s);

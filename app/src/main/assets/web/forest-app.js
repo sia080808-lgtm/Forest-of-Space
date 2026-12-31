@@ -776,6 +776,7 @@ function setForestView(on){
   closeWorldTools();closeCard();scene.onManualCamera();scene.destinationMark=null;
   scene.silenceDialogue();$('toast').classList.remove('show');
  }
+ scene.viewGreeting=null;
  scene.forestView=on;
  $('shell').classList.toggle('forest-view',on);
  const canvas=$('garden');
@@ -787,7 +788,7 @@ function setForestView(on){
 }
 $('forest-view').onclick=()=>setForestView(true);
 scene.resetViewTaps=()=>{viewTaps=null;};
-scene.viewTap=(start,end)=>{
+scene.viewTap=(start,end,point)=>{
  if(!scene.forestView&&(start.hit||!canViewForest())||end-start.at>270){
   viewTaps=null;return !!scene.forestView;
  }
@@ -795,6 +796,11 @@ scene.viewTap=(start,end)=>{
   viewTaps={x:start.x,y:start.y,count:0};
  viewTaps.at=end;
  if(++viewTaps.count===3){setForestView(!scene.forestView);return true;}
+ // Respond immediately to the first tap without firing again on the exit gesture.
+ if(scene.forestView&&viewTaps.count===1&&canViewForest()){
+  if(start.viewHit?.kind==='pet')scene.greetFriend(start.viewHit.id);
+  else scene.touchNature(point,start.viewHit);
+ }
  return !!scene.forestView;
 };
 document.addEventListener('pointerdown',event=>{
