@@ -1,3 +1,9 @@
+# 1.3.294 (480) · 2027-01-01 · Codex · 새 숲 튜토리얼 선택 배포 준비
+
+- [PR #543](https://github.com/sia080808-lgtm/Forest-of-Space/pull/543) · codex/new-forest-tutorial · 기능 커밋 8a46eb485b2a8ff9f9590484f3efdb7f408032ef. 사용자 요청으로 머지와 APK 릴리스를 진행한다.
+- 새 숲의 기본값은 튜토리얼 진행이다. 건너뛰면 바로 첫 친구를 선택한다. 만들었던 숲은 전환 시 이전 기록을 이어간다.
+- Gradle, AndroidManifest, 엔진, npm, 패키지 검사에서 버전을 갱신했다. 관련 검사 61건 통과. Android 실기기 설치와 업데이트는 검수 전이다.
+
 # 2027-01-01 · Codex · 새 숲 튜토리얼 선택
 
 - 기준 main 2243706b6f2a85088bbf802ba85a35dd97f47f86 (#542) · [codex/new-forest-tutorial 변경 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/new-forest-tutorial) · 기능 커밋 8a46eb485b2a8ff9f9590484f3efdb7f408032ef. 사용자가 추가 숲을 만들 때 튜토리얼 진행과 건너뛰기를 선택하는 기능 및 PR을 요청했다.
@@ -5692,3 +5698,8 @@ Android 실기기 프레임률과 설치는 미검증. 전체 장시간 시뮬�
 
 - sia080808-lgtm/Forest-of-Space · codex/new-forest-tutorial · 기준 2243706b6f2a85088bbf802ba85a35dd97f47f86 · 변경 8a46eb485b2a8ff9f9590484f3efdb7f408032ef. 새 숲의 시작 방법 선택과 PR 요청으로 진행했다.
 - forest-journal.js 및 CSS, forest-life.js에서 선택 UI와 초기 배치를 연결했다. tests/forest/forest-life.test.cjs와 tools/ui-smoke.mjs에서 무료 바위 진행, 저장 복귀, 첫 친구 선택, 이중 입력 및 중단 처리를 확인했다. 자세한 결과와 남은 검수는 상단 기록을 참조한다.
+
+## FOREST-RELEASE-294 · 2027-01-01 20:46 KST · Codex
+
+- sia080808-lgtm/Forest-of-Space · codex/new-forest-tutorial · PR #543 · 기준 82db95abf272700a97054d0e7b773f20846cc71b. 사용자 요청으로 1.3.294 (480) 배포를 준비했다.
+- 패키지·튜토리얼·숲 전환 검사 61건이 통과했다. PR 검사를 거친 뒤 main 빌드에서 서명과 체크섬, 배포 파일과 커밋 일치 여부를 확인한다. 실기기 검수 전이다.
