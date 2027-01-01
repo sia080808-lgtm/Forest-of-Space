@@ -1,3 +1,9 @@
+# 1.3.292 (478) · 2027-01-01 · Codex · 숲 전환과 계절의 조각 배포 준비
+
+- [PR #541](https://github.com/sia080808-lgtm/Forest-of-Space/pull/541) · codex/garden-transition-no-bag · 기능 커밋 eb55090e16f13de3244ff81239ba770514b77717. 사용자가 머지와 APK 릴리스를 요청했다.
+- Gradle, AndroidManifest, 엔진, npm 버전 및 패키지 검사를 갱신했다. 패키지와 숲 전환 관련 검사 11건 통과. PR 검사 후 main 빌드에서 서명, 버전과 체크섬을 확인한다.
+- 이전 버전에서 업데이트하면 미사용 계절의 조각과 지급 이력은 사라진다. 적용한 계절과 포자는 유지한다. Android 실기기에서 저장 전환 성능과 업데이트를 확인해야 한다.
+
 # 2027-01-01 · Codex · 가방 제거, 계절의 조각 즉시 적용, 새 숲 전환
 
 - 기준 main 34c56a32b1c7ada8827e4d9e4b95f5c9a425efc7 (#540), [codex/garden-transition-no-bag 변경 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/garden-transition-no-bag). 버전은 1.3.291 유지. 머지와 배포 대기.
