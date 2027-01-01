@@ -39,15 +39,19 @@ function prepareGarden(current,to,io,options,now=Date.now()){
  if(to===slots.length){
   const name=options?.name?.trim(),species=options?.species;
   if(!name||name.length>8||/[\x00-\x1f]/.test(name)||slots.some(r=>r.name===name))throw Error('다른 숲과 겹치지 않는 이름을 8자 안으로 지어 주세요.');
-  if(!starters.includes(species))throw Error('첫 친구를 골라 주세요.');
-  // The discovery tutorial specifically requires Ridley, Dico and Ellisii in that order.
-  // Extra gardens use the established garden layout, with no tutorial prerequisites.
-  next=F.firstGarden(now);
+  const tutorial=options.tutorial===true;
+  if(!tutorial&&!starters.includes(species))throw Error('첫 친구를 골라 주세요.');
+  // Discovery uses the same Ridley and two-stone opening as the first garden.
+  next=F.firstGarden(now,{discovery:tutorial});
   next.started=true;
   next.settings=F.clone(current.settings);
-  const pet=next.individuals[0];
-  pet.species=species;
-  pet.name=F.Recruitment.names[F.Recruitment.ids.indexOf(species)];
+  if(!tutorial){
+   const pet=next.individuals[0];
+   pet.species=species;
+   pet.name=F.Recruitment.names[F.Recruitment.ids.indexOf(species)];
+   // Do not offer the legacy Ridley photo or moss prompts on a quick start.
+   next.firstDay.followShown=next.firstDay.sunlightShown=true;
+  }
   slots.push(summary(next,name));
  }else{
   const raw=io.read(to);
