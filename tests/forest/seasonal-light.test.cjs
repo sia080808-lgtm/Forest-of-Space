@@ -1121,3 +1121,22 @@ test('clear moonlight stays steady at the lake and in the meadow throughout a ni
  for(const file of ['scene.js','seasonal-light.js','regional-art.js'])
   assert.doesNotMatch(fs.readFileSync(web+file,'utf8'),/\b(?:cloudFrame|cloudShadow|cloudDisk|moonAt)\b/);
 });
+
+test('stone lamp night spill clears on the next frame and stays out of overview and editor',()=>{
+ const sc=scene(),s=garden(3,'night'),p={x:.5,y:.5,width:.11};
+ sc.lampLight=E.canvas(256,256);
+ sc.lampLight.getContext('2d').fillRect(128,128,128,128);
+ function frame(placed){
+  const c=E.canvas(360,576).getContext('2d');
+  L.ground(sc,c,360,576,s,F.Environment.calendar(s),view,[]);
+  c.clearRect(0,0,360,576);
+  if(placed)L.stoneLamp(sc,p);
+  L.over(sc,c);
+  assert.equal(c.globalCompositeOperation,'source-over');
+  return c.getImageData(180,273,1,1).data[3];
+ }
+ assert(frame(true)>0);
+ assert.equal(frame(false),0);
+ sc.camera.overview=true;assert.equal(frame(true),0);
+ sc.camera.overview=false;sc.editing=true;assert.equal(frame(true),0);
+});

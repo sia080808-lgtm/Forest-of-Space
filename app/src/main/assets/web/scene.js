@@ -7217,13 +7217,35 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    }});
   }
  }
- makeLampHalo(){
-  const tile=ForestEffects.canvas(160,160),ink=tile.getContext('2d');
-  const light=ink.createRadialGradient(80,80,0,80,80,80);
-  light.addColorStop(0,'rgba(255,210,107,.62)');
-  light.addColorStop(.66,'rgba(252,186,77,.24)');
-  light.addColorStop(1,'rgba(246,172,55,0)');
-  ink.fillStyle=light;ink.fillRect(0,0,160,160);
+ makeLampLight(){
+  // One cached sheet: ground above, stone openings and night spill below.
+  const tile=ForestEffects.canvas(256,256),g=tile.getContext('2d');
+  function wash(x,y,rx,ry,angle,color,opacity){
+   g.save();g.translate(x,y);g.rotate(angle);g.scale(rx,ry);
+   const tint=g.createRadialGradient(0,0,0,0,0,1);
+   tint.addColorStop(0,color);tint.addColorStop(.43,color+'88');tint.addColorStop(1,color+'00');
+   g.globalAlpha=opacity;g.fillStyle=tint;g.fillRect(-1,-1,2,2);g.restore();
+  }
+  // A low, broken reflection along the soil and two softer spills from the panes.
+  wash(128,52,118,43,-.055,'#ffbd64',.26);
+  wash(101,74,73,29,-.34,'#ffc266',.34);
+  wash(168,65,76,22,.16,'#ffd88a',.36);
+  wash(122,61,59,15,-.08,'#ffdf92',.36);
+  wash(76,94,37,8,-.14,'#ffdc90',.12);
+  wash(180,78,48,6,.09,'#ffcf80',.14);
+  g.translate(0,128);
+  wash(64,70,61,40,0,'#ffad43',.38);
+  wash(54,69,23,21,.08,'#ffbc45',.73);
+  wash(84,68,16,20,-.08,'#ffbf4e',.72);
+  // Follow the tapered stone frames in the original 163 × 169 sprite.
+  g.fillStyle='#fff7cf';g.globalAlpha=.77;
+  g.beginPath();g.moveTo(49,64);g.lineTo(63,64);g.lineTo(63,75);g.lineTo(49,73);g.fill();
+  g.beginPath();g.moveTo(80,63);g.lineTo(87,62);g.lineTo(87,72);g.lineTo(80,74);g.fill();
+  g.translate(128,0);
+  wash(64,60,59,34,-.04,'#ff8a2a',.32);
+  wash(51,61,38,23,-.32,'#ff9c3b',.68);
+  wash(80,59,32,20,.26,'#ffb546',.58);
+  wash(64,85,56,10,.06,'#ff8f2c',.17);
   return tile;
  }
  drawRegionalDecor(c,w,h,s,view,layers,region){
@@ -7278,12 +7300,17 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(!planted&&(!p.flat||p.aboveSnow)&&p.frame&&overlapsView(view,p.x-p.width-p.height*1.4,top,p.x+p.width+p.height*1.4,p.y+p.height*.43))
     aboveSnow.push(()=>globalThis.ForestSeasonalLight?.grounded(c,Forest.Environment.solar(s),art,rect,p.flip,type,
      p.flat?0:.25,p.frame,anchor));
-   // Keep the halo visible at the edge even if the body is just outside.
-   if(type===D.LAMP&&D.lampLit(s,Forest.Environment)){
+   // The warm area is unchanged. Only the visible reflection follows the ground plane.
+   const lit=type===D.LAMP&&D.lampLit(s,Forest.Environment);
+   if(lit){
     const r=D.LAMP_RADIUS;
-    if(overlapsView(view,p.x-r,p.y-r/1.6,p.x+r,p.y+r/1.6)){
-     const tile=this.lampHalo??=this.makeLampHalo();
-     aboveSnow.push(()=>c.drawImage(tile,(p.x-r)*w,p.y*h-r*w,2*r*w,2*r*w));
+    if(overlapsView(view,p.x-r,p.y-r*.5/1.6,p.x+r,p.y+r*.5/1.6)){
+     const tile=this.lampLight??=this.makeLampLight();
+     aboveSnow.push(()=>{
+      if(p.flip){c.save();c.translate(2*p.x*w,0);c.scale(-1,1);}
+      c.drawImage(tile,0,0,256,128,(p.x-r)*w,p.y*h-r*w*.5,2*r*w,r*w);
+      if(p.flip)c.restore();
+     });
     }
    }
    const right=p.flip?p.x+p.width*anchor:left+p.width;
@@ -7295,6 +7322,10 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     if(meadow)this.drawMeadowFurnishing(c,w,h,s,p,art,rect);
     else if(type===D.BASIN||type===D.CHIME)this.drawBambooDecorDetail(c,s,p,art,rect,type);
     else c.drawImage(art,...p.frame,...rect);
+    if(lit){
+     c.drawImage(this.lampLight??=this.makeLampLight(),0,128,128,128,...rect);
+     globalThis.ForestSeasonalLight?.stoneLamp?.(this,p);
+    }
     if(!meadow&&(!p.flat||p.aboveSnow)){
      const depth=this.objectSnowAt(p);
      if(depth){

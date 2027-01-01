@@ -1,3 +1,12 @@
+# 2027-01-02 · 작은 돌등 불빛 조정
+
+- stone-lantern-light · Codex · codex/stone-lantern-light · main 160a4c64ebcb7dde3c1318d0fea1564f079e15bf
+- 1.3.295의 둥근 불빛을 수정한다. 실제 보온 범위, 효과와 해금 조건은 유지한다.
+- [작업 브랜치 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/stone-lantern-light) · scene.js에서 흙 위의 낮은 반사광과 두 창의 빛을 분리했다. seasonal-light.js는 야간 색조 처리 후 번지는 빛만 덧그린다. object-cards.js의 보온 설명은 돌등 곁을 기준으로 바꿨다.
+- 동일한 겨울 대숲 저장을 1.3.295와 수정본에서 실행해 낮·노을·밤, 기본 및 확대 구도를 확인했다. 독립 리뷰 후 창틀이 가려지지 않게 번짐을 줄였다. Chromium에서 봄 낮의 소등도 확인했다.
+- 장면마다 256×256 시트 하나를 재사용한다. 기존 160×160 시트 교체로 RGBA 기준 약 156KiB 증가. 기본 배율에서 보이는 켜진 돌등당 drawImage 호출은 기존보다 창 1회, 저녁·야간 보정 시 1회 더 늘어난다. 전체 보기·편집에서는 야간 덧빛을 생략한다. 틱 연산 변경 없음.
+- 렌더, 계절 조명, 대숲, 사물 카드, 바탕화면, 마디, 제작 검사 232건과 구문 검사 통과. Android 실기기와 프레임 측정은 미실시. 병합 및 릴리즈 전 검토 대기.
+
 # 1.3.295 (481) · 2027-01-01 · Codex · 숲 테스트 충전과 겨울 보온 배포 준비
 
 - [PR #544](https://github.com/sia080808-lgtm/Forest-of-Space/pull/544) · codex/forest-test-wallet · 사용자 요청에 따라 main 병합 및 서명 APK 프리릴리스를 진행한다.
