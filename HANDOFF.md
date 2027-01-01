@@ -1,3 +1,9 @@
+# 1.3.293 (479) · 2027-01-01 · Codex · 꾸미기와 숲 관리 배포 준비
+
+- [PR #542](https://github.com/sia080808-lgtm/Forest-of-Space/pull/542) · codex/forest-controls-and-decor · 기능 커밋 c748abc7d61ac6893a68db928bae987b48cc73b2. 사용자 요청으로 머지와 서명된 APK 릴리스를 진행한다.
+- Gradle, AndroidManifest, 엔진, npm 및 패키지 검사의 버전을 맞췄다. 패키지·메뉴·숲 관리 관련 검사 15건 통과. 기존 저장 형식과 패키지 이름은 유지했다.
+- PR 검사 후 main에서 릴리스 빌드와 서명, APK의 체크섬 및 버전을 확인한다. Android 실기기 설치와 터치 조작은 별도 검수 대상이다.
+
 # 2027-01-01 · Codex · 꾸미기와 숲 관리 개편
 
 - 기준 main 30ba7e481d816495c067bed6ce6fc893544ab074 (#541), [codex/forest-controls-and-decor 변경 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/forest-controls-and-decor), 기능 커밋 c748abc7d61ac6893a68db928bae987b48cc73b2. 사용자가 시안 구현, 식물과 사물의 공통 분류 규칙, PR을 요청했다. 버전 1.3.292 (478) 유지.
@@ -5668,3 +5674,8 @@ Android 실기기 프레임률과 설치는 미검증. 전체 장시간 시뮬�
 - sia080808-lgtm/Forest-of-Space · codex/forest-controls-and-decor · 기준 30ba7e481d816495c067bed6ce6fc893544ab074 · 변경 c748abc7d61ac6893a68db928bae987b48cc73b2. 상단의 꾸미기와 숲 관리 개편 기록에 범위와 검증 결과를 남겼다.
 - decor-tools, forest-app, forest-journal과 관련 CSS·HTML은 메뉴와 배치 흐름을 담당한다. wild-plants, bamboo-decor, engine에서 분류와 구매를 처리한다. AI_COLLABORATION.md, docs/OBJECT_PLACEMENT.md, docs/ITEM_CRAFTING.md에 공통 규칙을 추가했다.
 - tests/forest/forest-menu.test.cjs, first-discovery.test.cjs와 tools/ui-smoke.mjs에서 분류, 이끼 군락과 보관, 완성품 거래, 기존 조합을 확인한다. npm run test:ui와 관련 Node 검사 통과. 원격 PR의 검사 결과와 Android 단말 검수를 구분한다.
+
+## FOREST-RELEASE-293 · 2027-01-01 20:17 KST · Codex
+
+- sia080808-lgtm/Forest-of-Space · codex/forest-controls-and-decor · PR #542 · 기준 767d79d499cbe397ade0de15af25b226c59c69a6. 사용자 요청으로 1.3.293 (479) 배포를 준비했다.
+- 버전 정보와 패키지 검사만 갱신했다. 패키지와 메뉴, 숲 관리 검사 15건 통과. PR과 배포 결과는 GitHub Actions와 v1.3.293 릴리스에서 확인한다. 실기기 검수 전이다.
