@@ -1,3 +1,11 @@
+# 2027-01-01 · Codex · 새 숲 튜토리얼 선택
+
+- 기준 main 2243706b6f2a85088bbf802ba85a35dd97f47f86 (#542) · [codex/new-forest-tutorial 변경 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/new-forest-tutorial) · 기능 커밋 8a46eb485b2a8ff9f9590484f3efdb7f408032ef. 사용자가 추가 숲을 만들 때 튜토리얼 진행과 건너뛰기를 선택하는 기능 및 PR을 요청했다.
+- forest-journal.js와 CSS에서 시작 방법을 고른다. 기본값은 ‘튜토리얼 진행’이며 리들리와 큰 바위 두 개로 시작한다. ‘건너뛰기’는 첫 친구 세 종류 중 하나를 선택하고, 바위틈과 이끼 자리가 있는 숲에서 시작한다. 이름과 첫 친구 선택은 모드를 바꿔도 유지한다.
+- forest-life.js에서는 새 숲을 생성할 때만 선택을 적용한다. 기존 숲 전환, 최초 설치, 처음부터 다시 시작과 저장 형식은 유지한다.
+- 관련 Node 검사 61건, UI 자동 검사 64건, 구문과 git diff --check 통과. Chromium 320·390px에서 각 모드 생성과 재접속, 숲 전환을 확인했다. 320px에서 큰 바위 놓기 안내와 무료 배치 화면도 확인했다.
+- 버전은 1.3.293 (479) 유지. PR 검토 후 Android 단말에서 시작 모드 변경과 첫 안내를 확인한다. 머지와 APK 배포는 이번 범위에 포함하지 않았다.
+
 # 1.3.293 (479) · 2027-01-01 · Codex · 꾸미기와 숲 관리 배포 준비
 
 - [PR #542](https://github.com/sia080808-lgtm/Forest-of-Space/pull/542) · codex/forest-controls-and-decor · 기능 커밋 c748abc7d61ac6893a68db928bae987b48cc73b2. 사용자 요청으로 머지와 서명된 APK 릴리스를 진행한다.
@@ -5679,3 +5687,8 @@ Android 실기기 프레임률과 설치는 미검증. 전체 장시간 시뮬�
 
 - sia080808-lgtm/Forest-of-Space · codex/forest-controls-and-decor · PR #542 · 기준 767d79d499cbe397ade0de15af25b226c59c69a6. 사용자 요청으로 1.3.293 (479) 배포를 준비했다.
 - 버전 정보와 패키지 검사만 갱신했다. 패키지와 메뉴, 숲 관리 검사 15건 통과. PR과 배포 결과는 GitHub Actions와 v1.3.293 릴리스에서 확인한다. 실기기 검수 전이다.
+
+## FOREST-TUTORIAL-20270101 · 2027-01-01 20:44 KST · Codex
+
+- sia080808-lgtm/Forest-of-Space · codex/new-forest-tutorial · 기준 2243706b6f2a85088bbf802ba85a35dd97f47f86 · 변경 8a46eb485b2a8ff9f9590484f3efdb7f408032ef. 새 숲의 시작 방법 선택과 PR 요청으로 진행했다.
+- forest-journal.js 및 CSS, forest-life.js에서 선택 UI와 초기 배치를 연결했다. tests/forest/forest-life.test.cjs와 tools/ui-smoke.mjs에서 무료 바위 진행, 저장 복귀, 첫 친구 선택, 이중 입력 및 중단 처리를 확인했다. 자세한 결과와 남은 검수는 상단 기록을 참조한다.
