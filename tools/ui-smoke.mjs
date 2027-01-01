@@ -3589,7 +3589,14 @@ console.log('PASS: boot, card release, biology preservation, write rollback, zoo
  const original=getState().deviceId;
  click('[data-tab="world"]');click('#forest-picker');click('[data-j="new"]');
  doc.getElementById('jr-name').value='느티 숲';
+ const opening=id=>click('[data-j="opening"][data-value="'+id+'"]');
+ assert.ok(doc.getElementById('jr-quick').hidden);
+ opening('skip');
+ assert.ok(!doc.getElementById('jr-quick').hidden&&doc.getElementById('jr-guide').hidden);
  click('[data-j="starter"][data-value="dico"]');
+ opening('guide');opening('skip');
+ assert.equal(doc.getElementById('jr-name').value,'느티 숲');
+ assert.equal(doc.querySelector('[data-j="starter"].jr-on').dataset.value,'dico');
  win.requestAnimationFrame=fn=>frames.push(fn);
  async function go(selector,stop){
   const seen=[];
@@ -3618,6 +3625,21 @@ console.log('PASS: boot, card release, biology preservation, write rollback, zoo
  assert.deepEqual(await go('[data-j="switch"][data-value="0"]'),steps);
  assert.equal(getState().deviceId,original);assert.equal(saved.deviceId,original);
  assert.equal(saved.forestBook.active,0);assert.equal(scene.paused,false);
+ click('#forest-picker');click('[data-j="new"]');
+ assert.equal(doc.querySelector('[data-j="opening"][aria-pressed="true"]').dataset.value,'guide');
+ doc.getElementById('jr-name').value='첫걸음 숲';
+ opening('skip');click('[data-j="starter"][data-value="bonbon"]');opening('guide');
+ assert.deepEqual(await go(create),steps);
+ assert.equal(saved.forestBook.slots.length,3);
+ assert.equal(saved.forestBook.slots[2].name,'첫걸음 숲');
+ assert.equal(saved.individuals[0].species,'ridley');
+ assert.equal(saved.firstDay.trail.discovery.stones.given,0);
+ assert.ok(!F.Objects.patch(saved,'crevice'));
+ click('#forest-picker');
+ assert.deepEqual(await go('[data-j="switch"][data-value="1"]'),steps);
+ assert.equal(saved.individuals[0].species,'dico');
+ assert.ok(!saved.firstDay.trail&&F.Objects.patch(saved,'crevice'));
  win.requestAnimationFrame=originalRAF;
+ console.log('PASS: guided and quick starts, preserved name and starter, independent garden progress');
  console.log('PASS: interrupted forest creation, double tap, in-place handoff, return and progress milestones');
 }

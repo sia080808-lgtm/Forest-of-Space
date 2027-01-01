@@ -117,3 +117,37 @@ test('bad spore timing, season, flags and settings are rejected',()=>{
   const bad=F.clone(s);bad.settings[key]=1;a.throws(()=>F.valid(bad));
  }
 });
+test('guided garden keeps the first stone across a switch and completes the free pair after reload',()=>{
+ const db=io(),old=garden();
+ old.sunlight.balance=87;
+ const start=L.switchGarden(old,1,db,{name:'처음 숲',tutorial:true,species:'dico'});
+ a.equal(start.individuals[0].species,'ridley');
+ a.equal(L.directory(start).slots[1].species,'ridley');
+ a.deepEqual(start.patches.map(p=>p.id),['shelter']);
+ a.equal(F.RockMoss.intro(start).given,0);
+ const first=F.buyNatural(start,'boulder',{x:.34,y:.44});
+ const back=L.switchGarden(start,0,db);
+ a.equal(back.sunlight.balance,87);
+ a.equal(F.RockMoss.intro(back),undefined);
+ const live=L.switchGarden(F.migrate(JSON.parse(db.live)),1,db);
+ a.equal(F.RockMoss.intro(live).given,1);
+ const second=F.buyNatural(live,'boulder',{x:.42,y:.44});
+ F.craft(live,'crevice',[first.id,second.id]);
+ a.ok(F.Objects.patch(live,'crevice'));
+ a.equal(live.sunlight.balance,0);
+ a.equal(F.RockMoss.intro(live).given,2);
+ F.valid(live);
+});
+test('skipping starts with the chosen friend, prepared habitat and no first-day prompts',()=>{
+ for(const species of L.starters){
+  const db=io(),old=F.firstGarden(1000,{discovery:true});old.started=true;
+  const next=L.switchGarden(old,1,db,{...opt,species,tutorial:false});
+  a.equal(next.individuals[0].species,species);
+  a.ok(F.Objects.patch(next,'crevice')&&F.Objects.patch(next,'moss'));
+  a.equal(F.RockMoss.intro(next),undefined);
+  next.sunlight.balance=80;
+  F.advance(next,20);
+  a.equal(next.events.some(e=>e.type==='first-day'),false);
+  a.equal(F.RockMoss.intro(L.switchGarden(next,0,db)).given,0);
+ }
+});

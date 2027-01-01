@@ -48,10 +48,15 @@ window.ForestJournal=function(ui){
    note('햇볕과 친구, 보관함은 숲마다 따로 저장돼요. 백업 파일은 현재 숲 한 곳만 담아요.'));
  }
  function newSlot(){
+  const option=(id,label,on)=>'<button type="button" data-j="opening" data-value="'+id+'" aria-pressed="'+on+'">'+label+'</button>';
   sheet('새 숲 만들기','<label>숲 이름<input id="jr-name" maxlength="8" placeholder="새봄 숲" autocomplete="off"></label>'+
-   '<p>첫 친구</p><div class="jr-starters">'+Life.starters.map(k=>
+   '<div class="jr-opening" role="group" aria-label="시작 방법">'+option('guide','튜토리얼 진행',true)+option('skip','건너뛰기',false)+'</div>'+
+   '<div id="jr-guide"><div class="jr-guide-card"><img src="'+portrait('ridley')+'" alt="">'+
+   '<div><b>리들리와 처음부터</b><small>큰 바위 두 개로 바위틈을 만들고 이끼를 옮겨 심어요.</small></div></div></div>'+
+   '<div id="jr-quick" hidden><p>첫 친구</p><div class="jr-starters">'+Life.starters.map(k=>
      button('starter','<img src="'+portrait(k)+'" alt="">'+esc(speciesName({species:k})),k,k===starter?'jr-on':'')).join('')+'</div>'+
-   note('기본 쉼터와 식물이 있는 봄 1일째부터 시작해요. 지금 숲은 그동안 쉬어 가요.')+action('create','새 숲에서 시작하기'));
+   '<small>바위틈과 이끼 자리가 있는 숲에서 바로 시작해요.</small></div>'+
+   note('봄 1일째부터 시작해요. 지금 숲은 그동안 쉬어 가요.')+action('create','새 숲에서 시작하기'));
  }
  const coins=n=>'<span class="jr-coins">'+icon('sun')+Number(n).toLocaleString('ko-KR')+'</span>';
  const confirmation='재료는 그대로 두고 배치를 확정할 때만 햇볕을 써요.';
@@ -216,8 +221,17 @@ window.ForestJournal=function(ui){
    case 'slow':if(ui.commit(s=>{s.settings.slowAtNight=s.settings.slowAtNight===false;}))speed();return;
    case 'slots':return slots();
    case 'new':starter='ridley';return newSlot();
+   case 'opening':
+    for(const node of document.querySelectorAll('[data-j="opening"]'))node.setAttribute('aria-pressed',String(node===b));
+    document.getElementById('jr-guide').hidden=id!=='guide';
+    document.getElementById('jr-quick').hidden=id!=='skip';
+    return;
    case 'starter':starter=id;for(const node of document.querySelectorAll('[data-j="starter"]'))node.classList.toggle('jr-on',node.dataset.value===id);return;
-   case 'create':return ui.move(Life.directory(read()).slots.length,{species:starter,name:document.getElementById('jr-name').value.trim()||'새봄 숲'});
+   case 'create':{
+    const tutorial=document.getElementById('jr-quick').hidden;
+    return ui.move(Life.directory(read()).slots.length,{tutorial,species:tutorial?'ridley':starter,
+     name:document.getElementById('jr-name').value.trim()||'새봄 숲'});
+   }
    case 'switch':return ui.move(Number(id));
    case 'store':return store();
    case 'quickRate':ui.rate(Number(id));return store();
