@@ -1,3 +1,11 @@
+# 2027-01-01 · Codex · 꾸미기와 숲 관리 개편
+
+- 기준 main 30ba7e481d816495c067bed6ce6fc893544ab074 (#541), [codex/forest-controls-and-decor 변경 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/forest-controls-and-decor), 기능 커밋 c748abc7d61ac6893a68db928bae987b48cc73b2. 사용자가 시안 구현, 식물과 사물의 공통 분류 규칙, PR을 요청했다. 버전 1.3.292 (478) 유지.
+- 꾸미기에서 식물·사물·보관함·재료 상점을 나눴다. 살아 있는 포기나 나무가 선택 대상이면 식물이다. 작은 이끼와 이끼 자리는 식물이고, 이끼가 붙은 돌이나 통나무는 사물이다. 판돌은 배치 후 길·바닥에서 찾고, 재료 상점에서는 돌로 찾는다.
+- 숲 관리에서 숲 전환, 1~4배속, 계절의 조각, 완성품 바로 놓기 및 재료 상점으로 이동할 수 있다. 현장 조합은 재료를 사용한다. 바로 놓기는 확정할 때만 햇볕을 차감한다. 시안에 없는 완성품 가격은 재료 정가 합계의 1.8배를 올림한 임시값이다.
+- 관련 Node 검사 157건, UI 검사 63건과 변경 스크립트 구문 검사 통과. 전체 실행에서 2,011건 통과 후 young-rig.test.cjs 프로세스가 종료됐다. 해당 파일은 묶음을 나눠 29건을 모두 통과했다. Chromium 320·390px에서 탭 전환, 조합법, 햇살 바위 구매와 재접속을 확인했다. 취소·저장 실패·보관·되돌리기는 UI 자동 검사로 확인했다.
+- PR 검토 시 완성품 가격과 Android 실기기 터치 동작을 확인한다. 머지와 APK 배포는 이번 요청 범위에 포함하지 않았다.
+
 # 1.3.292 (478) · 2027-01-01 · Codex · 숲 전환과 계절의 조각 배포 준비
 
 - [PR #541](https://github.com/sia080808-lgtm/Forest-of-Space/pull/541) · codex/garden-transition-no-bag · 기능 커밋 eb55090e16f13de3244ff81239ba770514b77717. 사용자가 머지와 APK 릴리스를 요청했다.
@@ -5654,3 +5662,9 @@ Android 실기기 프레임률과 설치는 미검증. 전체 장시간 시뮬�
 - `rig.js`는 유년기·성체의 오른쪽 보행 포즈에서 눈·입 위치와 몸 기울기를 조정한다. `scene.js`는 디코가 실제로 통과 중인 길 구간의 방향을 사용한다. 원본 그림과 레이어 분리는 유지했다.
 - 검증: 렌더·리그·유년기 검사 22개와 `npm run test:ui` 통과. Chromium에서 두 성장 단계가 오른쪽으로 걷다가 구간이 꺾일 때 왼쪽을 향하는 것을 확인했다.
 - 다음 단계: PR 검토 뒤 병합과 APK 릴리즈. Android 실기기 확인 대기.
+
+## FOREST-MENU-20270101 · 2027-01-01 20:10 KST · Codex
+
+- sia080808-lgtm/Forest-of-Space · codex/forest-controls-and-decor · 기준 30ba7e481d816495c067bed6ce6fc893544ab074 · 변경 c748abc7d61ac6893a68db928bae987b48cc73b2. 상단의 꾸미기와 숲 관리 개편 기록에 범위와 검증 결과를 남겼다.
+- decor-tools, forest-app, forest-journal과 관련 CSS·HTML은 메뉴와 배치 흐름을 담당한다. wild-plants, bamboo-decor, engine에서 분류와 구매를 처리한다. AI_COLLABORATION.md, docs/OBJECT_PLACEMENT.md, docs/ITEM_CRAFTING.md에 공통 규칙을 추가했다.
+- tests/forest/forest-menu.test.cjs, first-discovery.test.cjs와 tools/ui-smoke.mjs에서 분류, 이끼 군락과 보관, 완성품 거래, 기존 조합을 확인한다. npm run test:ui와 관련 Node 검사 통과. 원격 PR의 검사 결과와 Android 단말 검수를 구분한다.
