@@ -1,3 +1,9 @@
+# 1.3.295 (481) · 2027-01-01 · Codex · 숲 테스트 충전과 겨울 보온 배포 준비
+
+- [PR #544](https://github.com/sia080808-lgtm/Forest-of-Space/pull/544) · codex/forest-test-wallet · 사용자 요청에 따라 main 병합 및 서명 APK 프리릴리스를 진행한다.
+- 기능 커밋 453322a8d7065a313e344f53e839a608856d280f. 변경 사항과 검증 내역은 아래에 기록했다.
+- Gradle, AndroidManifest, 엔진, npm 메타데이터와 패키지 검사를 1.3.295 (481)에 맞췄다. 버전 변경 후 패키지 검사 4건 통과. GitHub 검사와 배포 결과 확인, Android 실기기 업데이트 검수가 남았다.
+
 # 2027-01-01 · Codex · 숲 테스트 지갑과 겨울 보온
 
 - 작업 ID forest-test-wallet · codex/forest-test-wallet · 기준 main cb782d4e24c96f19562f51bfe8640468d3de9ab3 (#543)
