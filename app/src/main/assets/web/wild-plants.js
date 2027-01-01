@@ -4,12 +4,26 @@
 (function(root,factory){
  if(typeof module==='object')module.exports=factory;else root.ForestWildPlants=factory;
 })(globalThis,function({Trees,Friendship,World:W,Space,Env:E,Obj,Silvergrass:G,SouthFerns:S,BambooGrove:B,
- BambooDecor:D,CreekNeighbors:C,MeadowPuddles:P,layout,previewSilvergrass,
+ BambooDecor:D,CreekNeighbors:C,FieldCraft,MeadowPuddles:P,layout,previewSilvergrass,
  previewCreekProp,moveCreekProp,bambooFootprints,Rec,event,storeObject,discardStored,Litter}){
 const retired=new Set(['silvergrass','silvergrass-ear','reed','bamboo-fern',C.BALSAM,C.MILFOIL,
  'meadow-decor-sparse-grass','meadow-decor-dense-grass','meadow-decor-loose-leaves',
  'meadow-decor-asters','meadow-decor-dry-grass','bamboo-decor-fern','bamboo-decor-bracken','bamboo-decor-young-bamboo','bamboo-decor-wildflowers']);
 const isRetired=type=>retired.has(type);
+// A recipe ingredient may be a living plant. Classify by the thing being
+// moved, not by its purchase route, its artwork, or words in its name.
+function plantGroup(type){
+ if(!type)return null;
+ if(type==='small-moss'||type==='mosslet'||Obj.kindOf(type)==='moss')return 'moss';
+ if(type==='tree'||Trees.kind(type)||Object.hasOwn(Trees.TYPES,type))return 'tree';
+ if(['bamboo','shoot','lower-bamboo','bamboo-decor-young-bamboo'].includes(type)||D.typeOf(type)==='bamboo-decor-young-bamboo')return 'bamboo';
+ if(['wood','south','herb','fern','reed','flower','waterleaf','lily','duck','grass','silvergrass','bamboo-fern'].includes(type)||
+   W.BambooFerns.is(type)||W.Reeds.is(type)||C.isPlant(type)||type.startsWith('silvergrass-')&&type!=='silvergrass-ear')return 'leaf';
+ const decor=D.typeOf(type);
+ if(decor&&(D.spec(decor).group==='plant'||
+   ['bamboo-decor-fern','bamboo-decor-bracken','bamboo-decor-wildflowers'].includes(decor)))return 'leaf';
+ return null;
+}
 const duckBeds=[
  [[1.62,.69,0,13],[1.66,.70,1,11],[1.69,.68,2,16],[1.68,.73,3,12],[1.72,.72,4,10]],
  [[2.88,.45,5,15],[2.90,.48,0,10],[2.86,.49,1,13],[2.92,.52,2,11],[2.86,.53,4,14]],
@@ -224,9 +238,11 @@ function list(s,filter){
  }
  const want=k=>!filter||filter===k;
  if(want('herb'))herbRoots(s,add);
- if(want('decor'))for(const p of D.sites(s))if(D.spec(p.id).group==='plant'||['fern','bracken','young-bamboo','wildflowers'].includes(D.typeOf(p.id).slice('bamboo-decor-'.length)))
+ if(want('decor'))for(const p of D.sites(s))if(plantGroup(p.id))
   add('decor',p.id,p,false,{name:p.name,tip:p.region==='lower'?'대숲의 빈 땅':'바람들판의 마른 땅'});
  if(want('tree'))for(const t of Trees.active(s))if(W.areaContains(s,t))add('tree',t.id,t,false,{name:Trees.name(t.id)});
+ if(want('mosslet'))for(const p of FieldCraft.placed(s))if(p.type==='small-moss'&&W.areaContains(s,p))
+  add('mosslet',p.id,p,false,{name:'작은 이끼',tip:'열린 숲의 마른 땅',reason:'다섯 포기를 가까이 심으면 이끼 자리를 만들 수 있어요.'});
  if(want('moss'))for(const p of Obj.patchesOf(s,'moss'))if(W.areaContains(s,p))add('moss',p.id,p,false);
  if(want('wood'))for(const p of S.mossPlants(s))add('wood',p.id,p,p.stage===2,{from:p.from,age:p.age,stage:p.stage});
  if(want('south'))for(const p of S.selectable(s))add('south',p.id,p,p.stage===2,
@@ -424,6 +440,7 @@ function placeRoot(s,q,point,divide,roots,{moving,creek}={}){
   changes[id]=id.startsWith('edge-')?{...p,cell:q.cell,width:q.width,side:q.side,small:q.small}:p;
   break;
  }
+ case 'mosslet':FieldCraft.move(s,id,p);break;
  case 'decor':case 'tree':case 'moss':
   layout(s,{[id]:p});break;
  case 'wood':{
@@ -547,6 +564,7 @@ function placeRoot(s,q,point,divide,roots,{moving,creek}={}){
 // Recheck the exact root after confirmation. Young bamboo uses array indices
 // and an old selection must never cut a neighbour that inherited an index.
 function cutReason(s,q){
+ if(q.kind==='mosslet')return '작은 이끼는 옮겨 심거나 보관할 수 있어요.';
  if(q.kind==='moss'&&!Obj.isCopy(q.id))return '기본 이끼 자리는 옮기거나 보관할 수 있어요.';
  if(q.kind==='tree'&&(Rec.sproutsAt(s,q.id).length||Trees.perchOwner(s,q.id)))
   return '새싹이나 친구가 머무는 나무는 베어낼 수 없어요.';
@@ -649,5 +667,5 @@ function removeRoot(s,q){
  }
  if(d.recover&&!key.startsWith('bamboo-young-'))delete d.recover[key];
 }
-return {groundBlocks,FOOTPATH_GRASS,SHORE_PLANTS,herbPoint,sprigs,groveHerbs,standKind,samePlant,groupable,canCutStand,stand,moveStand,cutStand,list,place,trim,cut,cutReason,validate,migrate,isRetired,duckweed};
+return {plantGroup,groundBlocks,FOOTPATH_GRASS,SHORE_PLANTS,herbPoint,sprigs,groveHerbs,standKind,samePlant,groupable,canCutStand,stand,moveStand,cutStand,list,place,trim,cut,cutReason,validate,migrate,isRetired,duckweed};
 });

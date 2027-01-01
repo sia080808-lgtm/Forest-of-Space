@@ -4,10 +4,10 @@
 #forest-picker .place-name{white-space:nowrap;max-width:min(28vw,8em);overflow:hidden;text-overflow:ellipsis}
 .jr-clock{justify-content:flex-end;min-width:0}
 #forest-rate{min-height:34px;border-radius:24px;padding:0 9px;gap:4px;font-size:14px;border:1px solid var(--line);color:var(--green)}
-#forest-rate svg,#forest-store svg,.jr-link>svg,.jr-product small svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#forest-rate svg,#forest-store svg,.jr-link>svg,.jr-coins svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #forest-store svg{width:21px;height:21px}
 #forest-rate svg{width:15px;height:15px}
-#shell .jr-on,#shell .jr-current>.jr-badge{background:var(--green);color:var(--button-ink);border-color:var(--green)}
+.jr-backdrop .jr-on,#shell .jr-on,#shell .jr-current>.jr-badge{background:var(--green);color:var(--button-ink);border-color:var(--green)}
 .story-active #forest-store,.story-active #forest-rate{display:none}
 .jr-row{justify-content:space-between}
 .jr-row h2,#page .jr-row h2{margin:0;font:600 23px/1.4 Gowun,sans-serif}
@@ -45,18 +45,47 @@
 .jr-starters button{flex:1;font-size:14px;padding:10px 0}
 .jr-starters img{display:block;width:100%;height:65px;object-fit:contain;margin-bottom:6px}
 .jr #jr-name{width:100%;padding:11px;margin:7px 0 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px}
-.jr-link,.jr-product,.jr-item,.jr-summary,.jr-compare{border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:14px}
+.jr-link,.jr-item,.jr-summary,.jr-compare{border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:14px}
 .jr-link{margin:10px 0;width:100%;text-align:left;gap:14px;background:var(--bg);min-height:68px}
 .jr-link>svg{width:43px;height:43px;flex-shrink:0;padding:10px;color:var(--green);border-radius:50%;background:var(--wash)}
 .jr-link:nth-child(3)>svg{color:#966934;background:#f5e7c5}
 .jr-link span{flex:1}
-.jr-link b,.jr-product b{font-size:16px;font-weight:600}
+.jr-link b,.jr-buy b{font-size:16px;font-weight:600}
 .jr-link small{margin-top:4px}
-.jr-product{text-align:left;min-width:0;padding:12px;background:var(--bg)}
-.jr-product .ed-thumb,.jr-product>img{display:block;width:100%;height:80px;object-fit:contain;margin:0 auto 6px}
-.jr-product small{margin-top:5px}
-.jr-product small svg{width:15px;height:15px;margin-right:5px;vertical-align:-3px}
-.jr-product:disabled{opacity:.68}
+#forest-store{padding:0 11px;gap:4px;font-size:13px;white-space:nowrap;font-weight:650}
+.jr-wallet{position:absolute;right:57px;top:32px}
+.jr-coins{display:inline-flex;align-items:center;justify-content:center;gap:4px;color:#a66015;white-space:nowrap;font-size:14px;font-weight:600}
+.night .jr-coins{color:#fdc880}
+.jr-coins svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round}
+.jr .primary .jr-coins{color:inherit;vertical-align:middle;margin-right:5px}
+.jr-home{position:relative;isolation:isolate;overflow:hidden;border:1px solid #e0dcc5;background:#eeeedc;color:#3c4934;
+ display:flex;width:100%;align-items:center;gap:6px;padding:14px 16px;min-height:98px;text-align:left;border-radius:19px;font-size:13px;margin:0 0 8px}
+.jr-home strong{display:block;font:600 22px/1.4 Gowun,sans-serif;margin-top:4px;overflow-wrap:anywhere}
+.jr-home b{margin-left:auto;white-space:nowrap;border-radius:22px;background:#fffdf2e6;padding:10px 12px}
+.jr-rates{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;background:var(--wash);border-radius:15px}
+.jr-rates button{min-height:40px;border-radius:11px;color:var(--muted);font-weight:650}
+.jr h3{font-size:15px;font-weight:650;margin:17px 0 3px}
+.jr .jr-block,.jr .jr-shop-link{border-top:1px solid var(--line);padding-top:14px}
+.jr .jr-shop-link{display:block;width:100%;text-align:left}
+.jr-buy,.jr-result{display:flex;width:100%;gap:10px;align-items:center;padding:10px 0;min-height:76px;text-align:left;font-size:15px}
+.jr-buy+.jr-buy{border-top:1px solid var(--line)}
+.jr-buy span:has(>b){flex:1;min-width:0}
+.jr-buy small{margin-top:4px;font-size:12px}
+.jr .ed-thumb,.jr-buy .shard-icon{display:block;flex:none;width:54px;height:54px;object-fit:contain}
+.jr span.ed-thumb:not(.ed-stream-crossing-thumb){background-image:url(assets/forest/decor-thumbnails.webp);background-size:400% 300%;background-repeat:no-repeat}
+.jr span.ed-creek-thumb{background-size:contain!important;background-position:center}
+.jr-result{background:var(--wash);justify-content:center;gap:18px;border-radius:18px;font:600 20px Gowun,sans-serif}
+.jr-result .ed-thumb{width:90px;height:82px}
+.jr-needs{display:flex;flex-wrap:wrap;align-items:end;text-align:center;gap:6px}
+.jr-needs>div{flex:1;min-width:70px}
+.jr-needs .ed-thumb{margin:auto;width:min(84px,100%);height:64px}
+.jr-needs+.jr-note+.jr-row{font-size:13px;margin:12px 0}
+@media(max-width:360px){
+ #forest-store{padding:0 7px;font-size:12px}
+ .jr-buy{gap:6px;font-size:14px}
+ .jr-buy .ed-thumb,.jr-buy .shard-icon{width:43px;height:43px}
+ .jr-backdrop h2:has(~.jr .jr-wallet){padding-right:100px}
+}
 .jr-chip{background:var(--panel);border:1px solid var(--line);border-radius:24px;min-height:37px;font-size:13px;font-weight:550;color:var(--green);padding:0 11px;white-space:nowrap}
 .jr-tabs{gap:18px;margin:8px 0 10px;border-bottom:1px solid var(--line)}
 .jr-tabs .jr-chip,#shell .jr-tabs .jr-chip.jr-on{position:relative;color:var(--muted);border:0;background:none;padding:0 0 10px;border-radius:0;font-size:15px;min-height:42px}

@@ -659,14 +659,14 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .stream-point:active{cursor:grabbing}
 
 .editor .ed-stream-kit-thumb{background-image:url(assets/forest/southern-watercolor.webp);background-size:170% auto;background-position:50% 53%}
-:is(.editor,.object-thumb) .ed-stream-crossing-thumb{position:relative;background:none}
-:is(.editor,.object-thumb) .ed-stream-crossing-thumb i{position:absolute;width:53%;height:53%;background:url(assets/forest/terrain.png) 0 0/300% 200% no-repeat}
+:is(.editor,.object-thumb,.jr) .ed-stream-crossing-thumb{position:relative;background:none}
+:is(.editor,.object-thumb,.jr) .ed-stream-crossing-thumb i{position:absolute;width:53%;height:53%;background:url(assets/forest/terrain.png) 0 0/300% 200% no-repeat}
 :is(.editor,.object-thumb) .ed-thumb.ed-creek-thumb{background-size:contain;background-position:center}
 :is(.editor,.object-thumb) .ed-thumb.ed-bamboo-frame{background:none;overflow:hidden}
 :is(.editor,.object-thumb) .ed-thumb.ed-image-thumb{background:none;object-fit:contain}
-:is(.editor,.object-thumb) .ed-stream-crossing-thumb i:nth-child(1){top:1%;left:46%}
-:is(.editor,.object-thumb) .ed-stream-crossing-thumb i:nth-child(2){top:23%;left:27%;transform:scaleX(-1)}
-:is(.editor,.object-thumb) .ed-stream-crossing-thumb i:nth-child(3){top:45%;left:0%}
+:is(.editor,.object-thumb,.jr) .ed-stream-crossing-thumb i:nth-child(1){top:1%;left:46%}
+:is(.editor,.object-thumb,.jr) .ed-stream-crossing-thumb i:nth-child(2){top:23%;left:27%;transform:scaleX(-1)}
+:is(.editor,.object-thumb,.jr) .ed-stream-crossing-thumb i:nth-child(3){top:45%;left:0%}
 .stream-controls[hidden],.stream-controls button[hidden],.stream-point[hidden]{display:none}
 .stream-controls button:disabled{opacity:.48}
 .stream-note{width:100%;font-size:12px;line-height:1.4;color:#414c3b}
@@ -1308,10 +1308,7 @@ body:has(#world.playing-moment,.stream-controls.stream-placement) #toast{top:cal
 .edition-row{display:flex;align-items:center;gap:12px;padding:7px 0;font-size:13px}
 .edition-row small{display:block;line-height:1.45;color:var(--muted);font-size:12px}
 .edition-closet .secondary{width:100%;margin-top:4px}
-.shard-product{grid-column:1/-1;display:flex;align-items:center;gap:10px;background:var(--wash);color:var(--ink);border:1px solid var(--line);border-radius:16px;font:600 15px/1.4 Pretendard,sans-serif;padding:11px;text-align:left;min-width:0}
-.shard-product .shard-icon{width:40px}
-.shard-product small{display:block;font:400 12px/1.5 Pretendard,sans-serif;color:var(--muted)}
-.shard-product b,.shard-title span{margin-left:auto;color:var(--green);font:600 13px Pretendard,sans-serif;white-space:nowrap}
+.shard-title span{margin-left:auto;color:var(--green);font:600 13px Pretendard,sans-serif;white-space:nowrap}
 .shard-title{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:15px}
 .season-memory{text-align:left;color:var(--ink)}
 #nav button{min-width:0;padding-inline:1px}
