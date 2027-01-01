@@ -843,10 +843,23 @@ function leafLight(sc,c,art,x,y,w,h,rootX,rootY,sway,dir){
  }
 }
 // Only the small luminous centers and their soft bloom survive the night grade.
+// Only diffuse light crosses the night tint. The panes stay behind passing friends.
+function stoneLamp(sc,p){
+ const m=lamps.get(sc);
+ if(m&&!m.far)(m.stoneLamps??=[]).push(p);
+}
 // At distance, merge detail into one point of light with a screen-space minimum.
 function over(sc,c){
  const m=lamps.get(sc);
  if(!m)return;
+ if(m.stoneLamps)for(const p of m.stoneLamps){
+  const q=sc.camera.screen(p),w=p.width*sc.w*sc.camera.scale;
+  c.save();c.globalCompositeOperation='lighter';c.globalAlpha*=.54*m.warm;
+  c.translate(q.x,q.y-w*.39);
+  if(p.flip)c.scale(-1,1);
+  c.drawImage(sc.lampLight,128,128,128,128,-w*.72,-w*.75,w*1.44,w*1.6);
+  c.restore();
+ }
  for(const a of m.sources){
   const {x,y}=sc.camera.screen({x:a.x/sc.w,y:a.y/sc.h});
   const z=sc.camera.scale,k=a.k*z,p=a.power;
@@ -1061,5 +1074,5 @@ function air(sc,c,w,h,s,cal,view){
   }
  }
 }
-return {profile,treeProfile,moonRim,object,grounded,lowStone,foot,treeFoot,treeContact,canopyLight,drawShade,project,ground,entrance,porch,shelterPose,leafLight,over,backlight,rim,surfaceState,reflection,air};
+return {profile,treeProfile,moonRim,object,grounded,lowStone,foot,treeFoot,treeContact,canopyLight,drawShade,project,ground,entrance,porch,stoneLamp,shelterPose,leafLight,over,backlight,rim,surfaceState,reflection,air};
 });

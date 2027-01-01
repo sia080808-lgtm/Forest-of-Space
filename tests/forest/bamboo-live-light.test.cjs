@@ -237,3 +237,33 @@ test('leaving the grove releases only idle grove canvases and rebuilds identical
  assert.notEqual(sc.groveStems,bank);
  assert.deepEqual(canvas.toBuffer('image/png'),original);
 });
+
+test('stone lamp has two bright windows and a low ground reflection that follows the sprite',()=>{
+ const s=F.create(15000,17),D=F.BambooDecor;
+ const sc=Object.assign(Object.create(Scene.prototype),{assets:{bambooDecor:createCanvas(1536,1024)},objectSnowAt:()=>0});
+ const tile=sc.makeLampLight(),g=tile.getContext('2d');
+ const alpha=(x,y)=>g.getImageData(x,y,1,1).data[3];
+ assert(alpha(54,197)>alpha(69,197));
+ assert(alpha(83,197)>alpha(69,197));
+ assert(alpha(71,64)>alpha(128,7));
+ const p={id:D.LAMP+'-1',x:1.53,y:-.7,flip:false};
+ const view={x0:1,y0:-1.2,x1:2,y1:-.2};
+ require(web+'admin').run(F,s,'area','lower',true);sc.restorePreview=p;
+ function render(tick){
+  s.worldTick=tick;
+  const c=createCanvas(360,576).getContext('2d'),layers=[];
+  c.translate(-view.x0*360,-view.y0*576);
+  const ground=sc.drawRegionalDecor(c,360,576,s,view,layers,'lower');
+  for(const paint of ground)paint();
+  for(const layer of layers)layer.paintMeadow();
+  return c.getImageData(0,0,360,576).data;
+ }
+ assert(!render(F.Environment.TIME_START.noon).some(Boolean));
+ assert(!sc.lampLight);
+ const lit=render(F.Environment.TIME_START.night),cached=sc.lampLight;
+ assert(lit.some(Boolean));
+ p.flip=true;assert.notDeepEqual(render(F.Environment.TIME_START.night),lit);
+ assert.equal(sc.lampLight,cached);
+ sc.restorePreview=null;
+ assert(!render(F.Environment.TIME_START.night).some(Boolean));
+});

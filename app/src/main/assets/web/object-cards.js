@@ -108,7 +108,7 @@ function decorModel(s,id,d){
  }else if(type===D.LAMP){
   m.status=D.lampLit(s,F.Environment)?'돌등에 불이 켜져 주변에 온기가 퍼져요.':'해가 지면 불이 켜져요.';
   m.effects.push('노을과 밤에 켜지고 겨울이나 눈 오는 날에는 낮에도 켜져요.',
-   '불빛 안에 있는 추운 친구의 체감 온도가 최대 '+D.LAMP_HEAT+' 올라요. 온기는 가장 강한 하나만 적용돼요.');
+   '추운 친구가 돌등 곁에 있으면 체감 온도가 최대 '+D.LAMP_HEAT+' 올라요. 온기는 가장 강한 하나만 적용돼요.');
  }else if(type===D.LANTERN){
   m.status=['dusk','night','deep'].includes(F.Environment.timeKey(s))?'돌등에 불이 켜졌어요.':'해가 지면 돌등에 불이 들어와요.';
  }else if(type===D.FLAG){
