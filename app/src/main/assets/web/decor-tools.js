@@ -19,9 +19,16 @@ repeat:'M18 3l4 4-4 4M22 7H7q-5 0-5 6m4 8-4-4 4-4m-4 4h15q5 0 5-6',
 close:'M6 6l12 12M18 6L6 18',all:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
 seat:'M4 11V5h16v6M2 12h20v4H2zM5 16v4m14-4v4',stone:'M2 16l4-8 9-3 7 9-3 5H5zM6 8l6 4 3-7m-3 7-1 7'};
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
-const tabs=[['wild','sprout','식물'],['owned','stack','배치 관리'],['storage','box','보관함'],['shop','shop','상점']];
-const plants=[['move','move','옮겨 심기'],['divide','split','포기 나누기'],['stand','group','군락 이동']];
-const filters=[['all','all','전체'],['furniture','seat','가구'],['garden','stone','조경']];
+const tabs=[['wild','sprout','식물'],['owned','stack','사물'],['storage','box','보관함'],['shop','shop','재료 상점']];
+const plants=[['stand','group','군락 선택'],['divide','split','포기 나누기'],['move','move','옮겨 심기']];
+const filters={
+ wild:[['moss','이끼'],['leaf','풀·꽃'],['tree','나무'],['bamboo','대나무']],
+ owned:[['stone','돌·목재'],['shelter','쉼터'],['ground','길·바닥'],['water','물가'],['other','소품']],
+ storage:[['plants','식물'],['objects','사물']],
+ shop:[['stone','돌'],['wood','목재'],['other','잎·풀']]
+};
+const stones=['boulder','slab','round-stone','rock','stone-shelf','crevice'];
+const wood=['twig','log','bent-branch','bamboo-segment'];
 
 // Never rewind the running simulation. Keep only changed values and reject an
 // undo when those same values have since been edited by the living forest.
@@ -112,7 +119,7 @@ function strokePreview(c,{path,lasso}){
  c.restore();
 }
 function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regions,regionFor,
- cards,products,plantStatus,plantActions,plantPatch,group,thumb,more,canStore,modeChanged,regionPicker}){
+ cards,products,browse,recipes,plantStatus,plantActions,plantPatch,group,thumb,more,canStore,modeChanged,regionPicker}){
  const shell=document.getElementById('shell'),world=document.getElementById('world');
  const overlay=document.createElement('div');
  overlay.className='dt-overlay';overlay.hidden=true;world.append(overlay);
@@ -134,14 +141,24 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   const q=scene.camera.screen(p);
   return q.x>=10&&q.x<=scene.vw-10&&q.y>72&&q.y<scene.camera.visibleHeight-45;
  };
+ function category(p){
+  if(isPlant())return P.plantGroup(p.kind==='decor'?p.id:p.kind);
+  if(mode==='storage')return P.plantGroup(p.kind)?'plants':'objects';
+  if(mode==='owned'&&(p.kind==='slab'||D.family(p.kind)))return 'ground';
+  if(stones.includes(p.kind))return 'stone';
+  if(wood.includes(p.kind))return mode==='shop'?'wood':'stone';
+  if(mode==='shop')return 'other';
+  if([F.World.BROOK_ID,'stream-kit','stream-crossing','creek-riffle-stone','spring','meadow-puddle'].includes(p.kind))return 'water';
+  const g=group(p.kind);
+  return ['ground','water','shelter'].includes(g)?g:'other';
+ }
  function eligible(p){
-  if(isPlant())return tool==='move'||(tool==='divide'?!p.reason:P.groupable(p));
-  const furniture=['object','shelter'].includes(group(p.kind));
-  return filter==='all'||(filter==='furniture')===furniture;
+  if(filter!=='all'&&filter!==category(p))return false;
+  return !isPlant()||tool==='move'||(tool==='divide'?!p.reason:P.groupable(p));
  }
  function readRows(){
   const c=centre();
-  all=isPlant()?P.list(read()):mode==='shop'?products(area):cards(mode==='storage');
+  all=isPlant()?P.list(read()):mode==='shop'?products(area,'materials'):cards(mode==='storage');
   if(mode!=='shop'&&area!=='all')all=all.filter(p=>regionFor(p)===area);
   if(mode==='owned'||isPlant())all.sort((a,b)=>distance(a,c)-distance(b,c));
   const groups=new Map();
@@ -151,6 +168,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
    groups.get(k).push(p);
   }
   rows=[...groups.values()].filter(list=>!isPlant()||tool!=='stand'||list.length>1);
+  if(isPlant())rows.sort(([a],[b])=>Number(category(b)==='moss')-Number(category(a)==='moss'));
   if(mode==='shop')rows.sort(([a],[b])=>Number(!!a.reason)-Number(!!b.reason));
   stamp=revision();
  }
@@ -167,13 +185,13 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   selection=keep&&row?selection.map(p=>row.find(q=>id(q)===id(p))).filter(Boolean):[];
   if(!selection.length){
    if(standMode())kind=row?kind:rows.length?type(rows[0][0]):null;
-   else if(row&&mode!=='shop')select(row[0]);
-   else if(initial&&isPlant())select(rows[0]?.[0]);
+   else if(row)select(row[0]);
+   else if(initial&&(isPlant()||mode==='shop'))select(rows[0]?.[0]);
   }
   paint();
  }
  function reset(next){
-  mode=next;modeChanged(mode);filter='all';select(null);picked=false;
+  mode=next;tool='move';modeChanged(mode);filter='all';select(null);picked=false;
   panel.classList.remove('folded');
   reload({initial:true});
  }
@@ -241,16 +259,21 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   if(mode==='owned'){
    const patch=scene.patchAt(point);
    if(patch&&plantPatch(patch.id))return blocked;
+   for(const m of F.FieldCraft.placed(read()))if(m.type==='small-moss'){
+    const v=scene.camera.screen(m);
+    if(Math.hypot(v.x-t.x,v.y-t.y)<limit)return blocked;
+   }
    return all.find(p=>p.id===patch?.id&&eligible(p))??nearest;
+  }
+  if(!nearest&&tool==='move'){
+   const patch=scene.patchAt(point);
+   if(patch&&!plantPatch(patch.id))return blocked;
   }
   return nearest;
  }
  function choose(p,manual=false){
   if((p.action&&mode==='owned')||(mode==='storage'&&p.action!=='unstore-object'))return more(mode,p,area);
-  if(mode==='shop'){
-   if(p.reason)return notice(p.reason);
-   return more(mode,p,area);
-  }
+  if(mode==='shop'){select(p);paint();return;}
   if(isPlant())picked=!standMode();
   if(standMode()&&!manual){
    kind=type(p);selection=[];
@@ -271,7 +294,7 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
  function put(point){
   const p=selected();
   if(standMode()&&!p)return notice(description());
-  if(!p)return notice(mode==='shop'?'먼저 상점에서 물건을 골라 주세요.':'아래에서 종류를 먼저 골라 주세요.');
+  if(!p)return notice(mode==='shop'?'먼저 재료를 골라 주세요.':'아래에서 종류를 먼저 골라 주세요.');
   if(isPlant()){
    const split=tool==='divide',stand=tool==='stand';
    if(stand&&selection.length<2)return notice('함께 옮길 같은 식물을 더 골라 주세요.');
@@ -371,34 +394,19 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   if(!rows.length)return isPlant()?tool==='divide'?'지금 나눌 수 있는 포기가 없어요':'이곳에 해당하는 식물이 없어요':
    mode==='storage'?'식물이나 물건을 보관하면 여기에 보여요':'다른 분류를 골라 주세요';
   if(standMode())return standHint(selection.length);
-  if(mode==='shop')return '물건을 고른 뒤 위치와 가격을 확인해요';
+  if(mode==='shop')return selected()?.reason||'재료를 가까이 놓으면 조합할 수 있어요';
   if(!selected())return isPlant()?'다른 종류의 식물을 골라 주세요':mode==='storage'?'꺼내 놓을 물건을 골라 주세요':'물건을 끌거나 눌러서 골라요';
   if(mode==='storage')return selected().name+' '+(rows.find(r=>type(r[0])===kind)?.length||0)+'개 · 빈자리에 이어 놓아요';
-  if(mode==='owned')return '물건을 끌거나 빈자리를 눌러 옮겨요';
+  if(mode==='owned')return selected().name+' · 끌거나 빈자리를 눌러 이동';
   return tool==='divide'?'빈자리를 누를 때마다 한 포기씩 심어요':'초록 점을 끌거나 빈자리를 눌러 옮겨요';
  }
  function paint(){
   const collapsed=panel.classList.contains('folded');
-  const old=panel.querySelector('.dt-cards')?.scrollLeft||0;
-  const list=isPlant()?plants:filters;
-  const title=({owned:'배치한 물건',storage:'보관 중인 물건',shop:'구매할 물건'})[mode]||
-   ({move:'옮길 수 있는 식물',divide:'나눌 수 있는 식물',stand:'함께 옮길 식물'})[tool];
-  const tiles=rows.map(([p,...others],i)=>{
-   const on=kind===type(p)&&(standMode()||selected()),amount=mode==='shop'?icon('sprout')+p.price:others.length+1;
-   return '<button data-dt="tile" data-value="'+i+'" aria-pressed="'+!!on+'"'+(p.reason&&mode==='shop'?' class="dt-locked"':'')+'>'+
-    thumb(p,isPlant())+'<b>'+amount+'</b>'+(on?'<i>'+icon('ok')+'</i>':'')+'<span class="dt-name">'+escape(p.name)+'</span></button>';
-  }).join('');
-  panel.innerHTML='<div class="dt-panel">'+button('grip',collapsed?'목록 펼치기':'목록 접기')+
-   '<div class="dt-tabs">'+tabs.map(([k,g,t])=>button('tab',t,g,k,k===mode)).join('')+'</div>'+
-   (collapsed?'':'<div class="dt-tools">'+list.map(([k,g,t])=>button('tool',t,g,k,k===(isPlant()?tool:filter))).join('')+'</div>'+
-   '<div class="dt-title">'+title+' <small>'+rows.length+'종</small>'+button('more',isPlant()?'더 보기':'전체 목록','all')+'</div>'+
-   '<div class="dt-cards">'+(tiles||'<p>'+escape(description())+'</p>')+'</div>')+'</div>';
-  const strip=panel.querySelector('.dt-cards');
-  if(strip){
-   strip.scrollLeft=old;
-   const tile=strip.querySelector('[aria-pressed="true"]');
-   if(tile&&(tile.offsetLeft<old||tile.offsetLeft+tile.offsetWidth>old+strip.clientWidth))strip.scrollLeft=tile.offsetLeft-16;
-  }
+  const previous=panel.querySelector('.dt-cards'),old=previous?.scrollTop||0;
+  const scroll=panel.querySelector('.dt-categories')?.scrollLeft||0;
+  const options=[['all','전체'],...filters[mode]];
+  const shortcut=mode==='shop'||mode==='storage'?'':isPlant()?
+   button('browse','심기','sprout','planting'):button('browse','사물 놓기','stack','objects');
   const p=selected(),owned=mode==='owned'&&p;
   const actions=p&&isPlant()&&tool==='move'?plantActions(p):{};
   const modular=owned&&D.family(p.id);
@@ -408,13 +416,41 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
    (owned&&canStore(p)||actions.store?button('store','보관'):'')+
    (owned&&!modular&&cards(true).some(v=>v.kind===p.kind&&v.action==='unstore-object')?button('repeat','더 놓기'):'')+
    (owned&&!modular||actions.detail?button('detail',p.id===F.World.BROOK_ID?'물길 편집':'세부 조정'):'');
+  const shelf=owned&&!collapsed;
+  const tiles=rows.map(([p,...others],i)=>{
+   const on=kind===type(p)&&(standMode()||selected());
+   const unit=isPlant()?(p.kind==='tree'?'그루':p.kind==='moss'?'곳':'포기'):
+    p.kind==='shelter'||p.kind==='rock-shelter'?'곳':'개';
+   const amount=mode==='shop'?'햇볕 '+p.price:(others.length+1)+unit;
+   return '<button data-dt="tile" data-value="'+i+'" aria-pressed="'+!!on+'"'+(p.reason&&mode==='shop'?' class="dt-locked"':'')+'>'+
+    thumb(p,isPlant())+(on?'<i>'+icon('ok')+'</i>':'')+'<span class="dt-name">'+escape(p.name)+'</span><b>'+amount+'</b></button>';
+  }).join('');
+  panel.innerHTML='<div class="dt-panel">'+button('grip',collapsed?'목록 펼치기':'목록 접기')+
+   (collapsed?'':'<div class="dt-title">꾸미기'+shortcut+button('more','전체 목록','all')+'</div>')+
+   '<div class="dt-tabs">'+tabs.map(([k,g,t])=>button('tab',t,g,k,k===mode)).join('')+'</div>'+
+   (collapsed?'':'<div class="dt-categories">'+options.map(([k,t])=>button('category',t,'',k,k===filter)).join('')+'</div>'+
+   '<div class="dt-cards">'+(tiles||'<p>'+escape(description())+'</p>')+'</div>'+
+   (isPlant()?'<div class="dt-tools">'+plants.map(([k,g,t])=>button('tool',t,g,k,k===tool)).join('')+'</div>':
+    mode==='shop'?'<div class="dt-tools dt-shop-tools">'+button('recipes','조합법')+
+     button('material',p?'햇볕 '+p.price+' · 구입해 놓기':'구입해 놓기','', '',true,!p||!!p.reason)+'</div>':
+    shelf?'<div class="dt-tools dt-object-tools">'+extra+'</div>':''))+'</div>';
+  const strip=panel.querySelector('.dt-cards');
+  if(strip){
+   const same=previous?.dataset.list===[mode,filter,tool,area].join('/');
+   strip.dataset.list=[mode,filter,tool,area].join('/');
+   const tile=strip.querySelector('[aria-pressed="true"]');
+   strip.scrollTop=same?old:0;
+   if(tile&&(!same||tile.dataset.value!==previous?.querySelector('[aria-pressed="true"]')?.dataset.value)&&
+      (tile.offsetTop<strip.scrollTop||tile.offsetTop+tile.offsetHeight>strip.scrollTop+strip.clientHeight))strip.scrollTop=tile.offsetTop;
+   panel.querySelector('.dt-categories').scrollLeft=previous?.dataset.list.startsWith(mode+'/')?scroll:0;
+  }
   const picker=standMode()?'<div class="dt-picker" role="group" aria-label="군락 선택 방식">'+
    button('gesture','쓸어 담기','brush','brush',gesture==='brush')+button('gesture','영역 선택','lasso','lasso',gesture==='lasso')+'</div>':'';
   overlay.innerHTML=picker+'<div class="dt-top">'+button('area',area==='all'?'전 지역':regions(area),'pin')+
    '<span class="dt-sun">'+icon('sprout')+F.Sunlight.balance(read()).toLocaleString('ko-KR')+'</span>'+
    button('finish','완료','ok')+'</div><div class="dt-history">'+button('undo','실행 취소','undo','',false,!undo.length)+
    button('redo','다시 실행','redo','',false,!redo.length)+'</div><canvas class="dt-dots" aria-hidden="true"></canvas>'+
-   '<div class="dt-ghost'+(standMode()?' dt-stand-ghost':'')+'" hidden></div><div class="dt-anchor" hidden>'+(extra||(p?icon(tool==='divide'?'split':'sprout')+escape(selection.length>1?selection.length+'포기':p.name):''))+'</div>'+
+   '<div class="dt-ghost'+(standMode()?' dt-stand-ghost':'')+'" hidden></div><div class="dt-anchor" hidden>'+(!shelf&&extra||(p?icon(owned?'stack':tool==='divide'?'split':'sprout')+escape(selection.length>1?selection.length+'포기':p.name):''))+'</div>'+
    '<div class="dt-tip" role="status">'+icon(mode==='storage'?'repeat':'hand')+'<span>'+escape(description())+'</span>'+
    (standMode()&&selection.length?button('clear','선택 해제','close'):'')+'</div>';
   pin();
@@ -509,12 +545,16 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   if(k==='grip'){panel.classList.toggle('folded');paint();}
   if(k==='gesture'){gesture=v;paint();}
   if(k==='clear'){selection=[];paint();}
+  if(k==='material'&&mode==='shop'&&p&&!p.reason){more(mode,p,area);return true;}
+  if(k==='browse'){browse(v,area);return true;}
+  if(k==='recipes'){recipes();return true;}
+  if(k==='category'&&filter!==v){filter=v;picked=false;select(null);reload({initial:true});}
   if(k==='tool'){
    if(isPlant()&&tool!==v){
     if(v==='stand'&&!picked)selection=[];
     if(tool==='stand')selection=selection.slice(0,1);
     picked=false;tool=v;
-   }else if(!isPlant())filter=v;
+   }
    reload({initial:true});
    const target=selected()??(standMode()&&speciesRow()?.[0]);
    if(isPlant()&&target&&!visible(target))focus(target);
@@ -567,7 +607,9 @@ function mount({F,scene,panel,read,commit,notice,escape,focus,layout,finish,regi
   if(Math.abs(dy)<12)return;
   panel.classList.toggle('folded',dy>0);paint();layout();
  });
- return {open,close,action,pin,tap,drop,get active(){return active;},
+ return {open,close,action,pin,tap,drop,
+  materials(){if(mode!=='shop')reset('shop');layout();},
+  get active(){return active;},
   refresh(){if(active&&!writing&&!scene.drag&&revision()!==stamp)reload();}};
 }
 return {mount,changes,restore};

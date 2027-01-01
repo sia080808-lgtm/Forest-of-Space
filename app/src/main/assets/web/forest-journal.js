@@ -53,21 +53,61 @@ window.ForestJournal=function(ui){
      button('starter','<img src="'+portrait(k)+'" alt="">'+esc(speciesName({species:k})),k,k===starter?'jr-on':'')).join('')+'</div>'+
    note('기본 쉼터와 식물이 있는 봄 1일째부터 시작해요. 지금 숲은 그동안 쉬어 가요.')+action('create','새 숲에서 시작하기'));
  }
- function refreshMarket(){
-  const box=document.querySelector('[data-j="market"].jr-on')?.closest('.dialog');
-  if(!box)return;
-  const top=box.scrollTop;
-  store(true);
-  document.querySelector('.jr-backdrop .dialog').scrollTop=top;
+ const coins=n=>'<span class="jr-coins">'+icon('sun')+Number(n).toLocaleString('ko-KR')+'</span>';
+ const confirmation='재료는 그대로 두고 배치를 확정할 때만 햇볕을 써요.';
+ const balance=()=>'<span class="jr-wallet">'+coins(F.Sunlight.balance(read()))+'</span>';
+ function store(){
+  const {active,slots}=Life.directory(read()),slot=slots[active];
+  sheet('숲 관리',balance()+
+   button('slots',art(region[active])+'<span>지금 머무는 숲<strong>'+esc(slot.name)+'</strong></span><b>숲 전환 〉</b>','','jr-home')+
+   '<div class="jr-row"><strong>시간 가속</strong>'+button('speed','세부 설정 〉','','jr-text')+'</div>'+
+   '<div class="jr-rates">'+[1,2,3,4].map(n=>button('quickRate',n+'×',n,n===ui.rate()?'jr-on':'')).join('')+'</div>'+
+   '<h3 class="jr-block">햇볕으로 이용하기</h3>'+ui.shardProduct()+
+   button('finished',ui.thumb('rock')+'<span><b>완성품 바로 놓기</b><small>재료 없이 완성된 사물을 배치해요.</small></span>〉','','jr-buy')+
+   button('materials','재료 상점으로 가기 〉','','jr-text jr-shop-link'));
  }
- function store(market=false){
-  const rows=[['speed','sun','숲의 시간','2배 · 3배 · 4배 가속'],['slots','world','내 숲','숲 만들기와 전환'],['spores','journal','포자 연구 노트','포자 보관과 비교'],['family','friends','가계도','부모와 자손 살펴보기']];
-  sheet('숲의 가게','<div class="jr-tabs">'+chip('store','숲 확장','',!market)+chip('market','햇볕 상점','',market)+'</div>'+
-   (market?'<div class="jr-row"><b>보유 햇볕 '+F.Sunlight.balance(read()).toLocaleString('ko-KR')+'</b>'+button('editor','전체 상점 〉','','jr-text')+'</div>'+
-    '<div class="jr-grid">'+ui.shardProduct()+ui.products().map(({p,reason,name,low,high})=>button('shop',ui.thumb(p.type)+'<b>'+esc(name||p.name)+'</b><small>'+icon('sun')+
-      (low!=null&&low!==high?low+'–'+high:ui.price(p))+'</small>'+(reason?'<small>'+esc(reason)+'</small>':''),p.type,'jr-product',!!reason)).join('')+'</div>':
-    '<div class="jr-hero">'+art('creek')+'<strong>내 속도로 가꾸는 숲</strong><p>숲의 시간을 고르고<br>친구의 세대를 이어 봐요.</p><img class="jr-guest" src="'+portrait('dico')+'" alt=""></div>'+
-    rows.map(([key,ic,t,h])=>button(key,icon(ic)+'<span><b>'+t+'</b><small>'+h+'</small></span>〉','','jr-link')).join('')));
+ function catalog(recipes){
+  const choices=ui.finished(),s=read();
+  const rows=Object.values(F.FieldCraft.RECIPES).filter(r=>r.id!=='litter'&&
+   (!r.regions||r.regions.some(k=>F.World.areaOpen(s,k)))&&(recipes||choices.has(r.id)));
+  const featured=['rock','spring','shelter'];
+  const rank=r=>featured.includes(r.id)?featured.indexOf(r.id):featured.length;
+  rows.sort((a,b)=>rank(a)-rank(b));
+  sheet(recipes?'조합법':'완성품',balance()+'<div class="jr-catalog">'+
+   (recipes?'':button('store','‹ 숲 관리','','jr-text'))+
+   rows.map(r=>{
+    const good=choices.get(r.id),type=r.result.type||r.id;
+    const sub=recipes?Object.entries(r.needs).map(([k,n])=>F.FieldCraft.spec(k).name+' '+n).join(' · '):good.reason||'재료 없이 바로 놓기';
+    return button(recipes?'recipe':'offer',ui.thumb(type)+'<span><b>'+esc(r.tree?'기본 쉼터 · 성목 활용':r.name)+'</b><small>'+esc(sub)+'</small></span>'+
+      (recipes?'':coins(good.price))+' 〉',r.id,'jr-buy');
+   }).join('')+(recipes?'':button('objects','길·돌담과 그 밖의 사물 보기 〉','','jr-text jr-shop-link'))+'</div>');
+ }
+ function detailsFor(id,recipes){
+  const r=F.FieldCraft.RECIPES[id],good=ui.finished().get(id),s=read();
+  if(!r||!recipes&&!good)return catalog(recipes);
+  const needs=Object.entries(r.needs),allSold=needs.every(([k])=>F.FieldCraft.sold(s,k));
+  const total=allSold?needs.reduce((sum,[k,n])=>sum+F.RockMoss.price(s,k)*n,0):0;
+  const hint=r.tree?'다 자란 나무 한 그루가 쉼터로 바뀌어요.':id==='meadow-thatch-shelter'?'마른 억새 잎더미 곁에서 만들어요.':
+   id==='stream-crossing'?'시냇물 위에 판돌 다섯 장을 놓아요.':'재료를 가까이 놓고 숲에서 조합해요.';
+  sheet(esc(r.name),balance()+button(recipes?'recipes':'finished',recipes?'‹ 조합법':'‹ 완성품','','jr-text')+
+   '<div class="jr-result">'+ui.thumb(r.result.type||r.id)+'<b>'+esc(r.name)+'</b></div><h3>재료로 만들기</h3>'+
+   '<div class="jr-needs">'+needs.map(([k,n])=>'<div>'+ui.thumb(k)+'<small>'+esc(F.FieldCraft.spec(k).name)+' × '+n+'</small></div>').join('')+'</div>'+
+   note(hint)+(allSold?'<div class="jr-row">재료를 전부 살 때'+coins(total)+'</div>':
+    note(r.needs['small-moss']?'작은 이끼는 바위에서 옮겨 심어요.':'큰 잎은 낙엽 다섯 장으로 만들어요.'))+
+   button('materials','재료 상점으로 가기 〉','','secondary jr-action')+
+   (good?'<h3 class="jr-block">완성품 바로 놓기</h3>'+note(good.reason||confirmation)+
+    action('instant',coins(good.price)+' 완성품 놓기',id,!!good.reason):''));
+ }
+ function refreshMarket(){
+  const root=document.querySelector('.jr-backdrop');
+  if(!root?.querySelector('.jr-wallet'))return;
+  root.querySelector('.jr-wallet').innerHTML=coins(F.Sunlight.balance(read()));
+  const buy=root.querySelector('[data-j="instant"]');
+  if(buy){
+   const good=ui.finished().get(buy.dataset.value);
+   buy.disabled=!good||!!good.reason;
+   buy.previousElementSibling.textContent=good?.reason||confirmation;
+  }
  }
  function preview(p){
   const r={spring:'forest',summer:'creek',autumn:'meadow',winter:'lakeshore'}[origin(p).season]||'south';
@@ -179,9 +219,13 @@ window.ForestJournal=function(ui){
    case 'starter':starter=id;for(const node of document.querySelectorAll('[data-j="starter"]'))node.classList.toggle('jr-on',node.dataset.value===id);return;
    case 'create':return ui.move(Life.directory(read()).slots.length,{species:starter,name:document.getElementById('jr-name').value.trim()||'새봄 숲'});
    case 'switch':return ui.move(Number(id));
-   case 'market':return store(true);
    case 'store':return store();
-   case 'shop':case 'editor':return ui.edit('shop',id);
+   case 'quickRate':ui.rate(Number(id));return store();
+   case 'recipes':return catalog(true);
+   case 'finished':return catalog(false);
+   case 'offer':case 'recipe':return detailsFor(id,key==='recipe');
+   case 'instant':return ui.placeFinished(id);
+   case 'objects':case 'materials':case 'planting':return ui.browse(key);
    case 'family':selected=id;ui.close();return ui.family();
    case 'node':selected=id;break;
    case 'spores':filter='all';compare=false;picks=[];ui.close();return ui.spores();
@@ -213,5 +257,5 @@ window.ForestJournal=function(ui){
   }
   ui.refresh();
  }
- return {sheet,spores,family,handle,reset,focusNode,refreshMarket};
+ return {sheet,catalog,store,spores,family,handle,reset,focusNode,refreshMarket};
 };

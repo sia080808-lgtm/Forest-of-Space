@@ -1566,6 +1566,9 @@ function shelterCost(s,id,kind){
  if(kind==='copy'||kind==='add'&&!Sh.storedFor(s,kind,id))return Sunlight.prices.shelter;
  return 0;
 }
+// Recipe placements settle once in craftApply (ingredients) or buyFinished
+// (sunlight). Keep inventory, terrain and ownership checks on both paths.
+const RECIPE_PLACEMENT=Symbol('recipe placement');
 function purchaseShelter(s,id,kind,point){
  const cost=shelterCost(s,id,kind);
  const error=Sunlight.status(s,cost);
@@ -1595,11 +1598,11 @@ function applyLayout(s,positions,purchase){
  const placing=Object.keys(decor).length>0;
  const placed=placing?checkDecor(s,positions,decor,purchase):[];
  if(placing&&!Object.keys(ordinary).length){
-  if(purchase)Sunlight.spend(s,layoutCost(s,positions));
+  if(purchase&&purchase!==RECIPE_PLACEMENT)Sunlight.spend(s,layoutCost(s,positions));
   placeDecor(s,placed);s.layoutRevision++;return s;
  }
  const {patches,springs,shelves,trees,reeds,ferns,bambooSpring,bambooBenches,onlyBenches}=layoutPlan(placing?withDecorDraft(s,placed):s,ordinary,purchase);
- if(purchase)Sunlight.spend(s,layoutCost(s,positions));
+ if(purchase&&purchase!==RECIPE_PLACEMENT)Sunlight.spend(s,layoutCost(s,positions));
  if(placing)placeDecor(s,placed);
  positions=ordinary;
  if(bambooBenches)applyBenches(s,bambooBenches,Object.keys(positions).filter(BambooGrove.isBench));
@@ -2033,11 +2036,11 @@ function previewStreamCrossing(s,point,id){
  return checkedWaterway(s,Waterway.normalise(layout),slot);
 }
 
-function placeStreamCrossing(s,point,id){
+function placeStreamCrossing(s,point,id,source){
  const fitted=previewStreamCrossing(s,point,id);
  const slot=id??World.nextStreamCrossing(s);
  if(!id){
-  Sunlight.spend(s,Sunlight.prices['stream-crossing']);
+  if(source!==RECIPE_PLACEMENT)Sunlight.spend(s,Sunlight.prices['stream-crossing']);
  }
  else{
   const before=World.streamGeometry(s).crossings.find(p=>p.id===id),after=fitted.objects.find(p=>p.id===id);
@@ -2094,7 +2097,7 @@ function previewCreekProp(s,point,id,stand){
  return {layout,pose};
 }
 
-function moveCreekProp(s,point,id){
+function moveCreekProp(s,point,id,source){
  const {layout,banks,decor,pose,purchase,facingOnly}=previewCreekProp(s,point,id);
  const before=id==='stream-fall'?World.streamGeometry(s).fixtures.find(p=>p.id===id):CreekNeighbors.at(s,id);
  if(facingOnly||sameCreekPosition(before,pose)){
@@ -2102,7 +2105,7 @@ function moveCreekProp(s,point,id){
   throw Error('바뀐 위치가 없어요.');
  }
  if(banks||decor){
-  if(purchase)Sunlight.spend(s,Sunlight.prices[CreekNeighbors.kind(id)]);
+  if(purchase&&source!==RECIPE_PLACEMENT)Sunlight.spend(s,Sunlight.prices[CreekNeighbors.kind(id)]);
   Social.invalidate(s);
   if(banks){
    s.world.creekBanks=banks;
@@ -3032,27 +3035,31 @@ function claimStarterMoss(s,points){
  if(RockMoss.intro(s)||!Rec.starterGift(s,'moss')||Obj.patch(s,'moss')||s.objects.stored?.some(p=>p.id==='moss'))return false;
  return FieldCraft.grantStarter(s,points);
 }
-function craftProduct(s,recipe,spot,treeId){
+function craftProduct(s,recipe,spot,treeId,expectedId){
+ const verify=id=>{
+  if(expectedId&&id!==expectedId)throw Error('놓을 사물이 바뀌었어요. 다시 골라 주세요.');
+  return id;
+ };
  const {via,type}=recipe.result,full=()=>Error(recipe.name+'은(는) 더 가질 수 없어요.');
  if(via==='object'){
-  const id=Obj.nextCopyId(s,type);
+  const id=verify(Obj.nextCopyId(s,type));
   if(!id)throw full();
-  layout(s,{[id]:spot},{purchase:true});return id;
+  layout(s,{[id]:spot},{purchase:RECIPE_PLACEMENT});return id;
  }
  if(via==='shelf'){
-  const id=World.SHELF_IDS.find(k=>!World.stoneShelf(s,k));
+  const id=verify(World.SHELF_IDS.find(k=>!World.stoneShelf(s,k)));
   if(!id||!World.stoneShelves(s).length)throw Error(id?'남쪽 숲을 발견한 뒤 지을 수 있어요.':full().message);
-  layout(s,{[id]:spot},{purchase:true});return id;
+  layout(s,{[id]:spot},{purchase:RECIPE_PLACEMENT});return id;
  }
  if(via==='crossing'){
-  const id=World.nextStreamCrossing(s);
+  const id=verify(World.nextStreamCrossing(s));
   if(!id)throw full();
-  placeStreamCrossing(s,spot);return id;
+  placeStreamCrossing(s,spot,undefined,RECIPE_PLACEMENT);return id;
  }
  if(via==='creek'){
-  const id=CreekNeighbors.nextId(s,type);
+  const id=verify(CreekNeighbors.nextId(s,type));
   if(!id)throw full();
-  moveCreekProp(s,spot,id);return id;
+  moveCreekProp(s,spot,id,RECIPE_PLACEMENT);return id;
  }
  if(via==='shelter'||via==='tree-shelter'){
   if(Sh.storedFor(s,'add'))throw Error('보관함의 쉼터를 먼저 꺼내 주세요.');
@@ -3064,28 +3071,51 @@ function craftProduct(s,recipe,spot,treeId){
    s.world.trees=s.world.trees.filter(t=>t!==tree);
    Friendship.cancel(s);
   }
-  const id='shelter-'+s.shelters.nextId;
-  purchaseShelter(s,null,'add',spot);return id;
+  const id=verify('shelter-'+s.shelters.nextId);
+  Sh.build(s,null,'add',spot);return id;
  }
  if(via==='rock-shelter'){
   const rock=s.shelters.facilities.find(f=>f.kind==='stone');
   if(!rock)throw Error('바위쉼터를 발견한 뒤 지을 수 있어요.');
-  const id='shelter-'+s.shelters.nextId;
-  purchaseShelter(s,rock.id,'copy',spot);return id;
+  const id=verify('shelter-'+s.shelters.nextId);
+  Sh.build(s,rock.id,'copy',spot);return id;
  }
- const id=BambooDecor.nextId(s,type);
+ const id=verify(BambooDecor.nextId(s,type));
  if(!id)throw full();
- layout(s,{[id]:BambooDecor.family(type)?{...spot,turn:spot.turn??0}:spot},{purchase:true});
+ layout(s,{[id]:BambooDecor.family(type)?{...spot,turn:spot.turn??0}:spot},{purchase:RECIPE_PLACEMENT});
+ return id;
+}
+// Forest controls sell a finished object, never a live plant, a starter
+// gift or a conversion of an existing tree. Paths keep their shape picker.
+function finishedPrice(recipeId){
+ const r=Object.hasOwn(FieldCraft.RECIPES,recipeId)&&FieldCraft.RECIPES[recipeId];
+ if(!r||r.tree||r.id==='litter'||WildPlants.plantGroup(r.result.type||r.id)||BambooDecor.moduleTypes(r.result.type).length>1)return null;
+ const fixed={rock:18,spring:32,shelter:36};
+ return fixed[recipeId]??Math.ceil(r.price*1.8);
+}
+function buyFinished(s,recipeId,point,expectedId){
+ const price=finishedPrice(recipeId),recipe=FieldCraft.RECIPES[recipeId];
+ if(price==null||!point||!Number.isFinite(point.x+point.y))throw Error('완성품과 놓을 자리를 확인해 주세요.');
+ if(recipe.regions&&!recipe.regions.some(k=>World.areaOpen(s,k)))throw Error('해당 지역을 먼저 열어 주세요.');
+ if(recipeId==='stream-crossing'&&firstBridgeDue(s))throw Error('첫 징검다리는 판돌 다섯 장으로 완성해 주세요.');
+ if(recipe.result.via==='object'){
+  const id=Obj.nextCopyId(s,recipe.result.type);
+  if(id&&(Rec.starterGift(s,id)||Rec.chooseStarterBeforePlacing(s,id))||id==='crevice'&&s.firstDay?.trail?.discovery&&!RockMoss.intro(s)&&!s.firstDay.starter.complete)
+   throw Error('첫 만남을 마친 뒤 이용할 수 있어요.');
+ }
+ // Same placement rules as field crafting. Only settle the advertised
+ // price. Do not call consume(), pruneUsed() or useSites() on this path.
+ const shortage=Sunlight.status(s,price);
+ if(shortage)throw Error(shortage);
+ const id=craftProduct(s,recipe,point,null,expectedId);
+ Sunlight.spend(s,price);
  return id;
 }
 // 자연물을 지우고 완성품 하나를 올린다. 실패하면 던지고, 부르는 쪽 사본은 버려진다.
 function craftApply(s,plan,spot){
- const balance=s.sunlight.balance;
- s.sunlight.balance=balance+1000;
  // 자연물을 먼저 치운다(첫 이끼는 놓이는 순간 남은 선물 포기를 정산하므로 순서가 바뀌면 두 번 지워진다).
  FieldCraft.consume(s,plan.ids);
  const id=craftProduct(s,plan.recipe,spot,plan.treeId);
- s.sunlight.balance=balance;
  FieldCraft.pruneUsed(s);
  FieldCraft.useSites(s,plan.sites);
  return id;
@@ -3174,5 +3204,5 @@ const WildPlants=(typeof module==='object'?require('./wild-plants.js'):globalThi
  layout,previewSilvergrass,previewCreekProp,moveCreekProp,bambooFootprints,Rec,event,storeObject,discardStored,Litter
 });
 const RockMoss=(typeof module==='object'?require('./rock-moss.js'):globalThis.ForestRockMoss)({Obj,World,Env,Trees,C:FieldCraft,event});
-return {leafSource,makeBroadLeaf,canDiscardStored,discardStored,RockMoss,WildPlants,validateBrookSource,shapeBrook,createSpecimen,favorite,sendAway,rareFriend,SouthFerns,MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,firstBridgeDue,inspectMeadowRuin,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,tickClone,personality,event,dist,FieldCraft,Synergy,naturalShop,buyNatural,moveNatural,claimStarterMoss,craftPreview,craft,craftPass,signUsable,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,reshapeModule,restoreSpot,validateRestore,objectDrafts};
+return {leafSource,makeBroadLeaf,canDiscardStored,discardStored,RockMoss,WildPlants,validateBrookSource,shapeBrook,createSpecimen,favorite,sendAway,rareFriend,SouthFerns,MeadowGobi,BambooGrove,BambooLife,BambooDecor,bambooFootprints,Ruins,ensureFortress,previewFortressRuin,moveFortressRuin,storeFortressRuin,Silvergrass,meadowObstructions,previewSilvergrass,placeSilvergrass,MeadowPuddles,previewMeadowPuddle,moveMeadowPuddle,Sunlight,FirstLife,Hangouts,PlaceMemories,layoutCost,shelterCost,purchaseShelter,Boat,Swim,World,Trees,Leaf,Creatures,Litter,Bundle,Objects:Obj,Environment:Env,Recruitment:Rec,Shelter:Sh,welcomeNeolbi,VERSION,RULES,PATCHES,SPECIES,LEVELS,create,firstGarden,discoverCreek,discoverBambooTrail,remapNorthJournal,regionUnlock,nextRegionUnlock,meadowRevisitDue,revisitMeadowTrail,firstBridgeDue,inspectMeadowRuin,unlockArea,settleVisit,step,stepWallpaper,advance,pause,resume,offlineStep,buyWaterwayKit,friendTravelInfo,previewWaterway,setWaterway,saveWaterwayPreset,previewStreamCrossing,placeStreamCrossing,storeStreamCrossing,previewCreekProp,moveCreekProp,storeCreekProp,previewMeadowRuin,moveMeadowRuin,storeMeadowRuin,level,health,moisture,totalWater,light,layout,relocate,Space,Social,Weather:W,roster:Social.roster,validateLayout,valid,migrate,transaction,clone,copyForTick,tickClone,personality,event,dist,FieldCraft,Synergy,naturalShop,buyNatural,moveNatural,claimStarterMoss,finishedPrice,buyFinished,craftPreview,craft,craftPass,signUsable,carryPlacement,STORABLE,storeObject,unstoreObject,planPebbleRestore,restorePebbles,planModulePlacement,placeModules,reshapeModule,restoreSpot,validateRestore,objectDrafts};
 });

@@ -375,6 +375,7 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  win.__qa.update();
  openOwnedEditor();
  click('[data-action="editor-mode"][data-id="shop"]');
+ click('[data-action="supply"][data-id="planting"]');
  for(const type of ['zelkova','cherry'])assert.equal(ed.querySelector(shopCard(type))?.disabled,false,type+' sapling for sunlight');
  click('[data-action="editor-mode"][data-id="wild"]');
  assert.ok(ed.querySelector('[data-action="wild-action"][data-id="find"]'));
@@ -430,9 +431,15 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  click('[data-tab="world"]');click('#forest-picker');assert.ok(doc.querySelector('[data-j="new"]'),doc.querySelector('#toast')?.textContent);click('[data-j="new"]');
  assert.equal(doc.querySelectorAll('[data-j="starter"]').length,3);
  click('[data-j="close"]');
- click('#forest-store');click('[data-j="market"]');
- assert.ok(doc.querySelector('.jr-product'));
- click('.jr-tabs [data-j="store"]');click('[data-j="spores"]');
+ click('#forest-store');
+ assert.match(doc.querySelector('.jr-backdrop').textContent,/숲 관리/);
+ click('[data-j="quickRate"][data-value="2"]');
+ assert.equal(doc.querySelector('.jr-rates .jr-on').dataset.value,'2');
+ click('[data-j="quickRate"][data-value="1"]');
+ click('[data-j="finished"]');
+ assert.ok(doc.querySelector('[data-j="offer"][data-value="rock"]'));
+ click('[data-j="close"]');
+ click('[data-tab="friends"]');click('[data-kin="spores"]');
  assert.ok(doc.querySelector('[data-j="hold"]'));
  assert.equal(doc.querySelector('#nav [data-tab="bag"]'),null);
  assert.equal(doc.querySelectorAll('#nav [data-tab]').length,4);
@@ -453,7 +460,7 @@ console.log('PASS: launch and backup import resume garden movement while preserv
   assert.equal(selectedNode(),parent.id);
  }finally{family.pop();}
  click('[data-kin="friends"]');click('[data-tab="world"]');
- console.log('PASS: forest rate, slot picker, both store tabs, spore journal and interactive lineage');
+ console.log('PASS: forest rate, slot picker, management and finished goods, spore journal and interactive lineage');
 }
 // 1.2.0: the admin tools live in a panel over the world (turned on in settings), the inspectors under its '보기' tab
 const adminPanel=(tabId='view')=>{click('#settings');const sw=win.document.querySelector('[data-action="admin-mode"]');if(sw.getAttribute('aria-checked')!=='true')sw.click();click('[data-tab="world"]');if(win.document.getElementById('admin-panel').hidden)click('#admin-tool');click('[data-tab-id="'+tabId+'"]');};
@@ -2031,6 +2038,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const ed=win.document.getElementById('editor');
  openOwnedEditor();
  click('[data-action="editor-mode"][data-id="shop"]');
+ click('[data-action="supply"][data-id="planting"]');
  // Unlocked saplings stay in the shop even when another tree is in storage.
  for(const t of ['zelkova','willow'])assert.ok(ed.querySelector(shopCard(t)),t+' sapling');
  click('[data-action="cancel-layout"]');
@@ -2052,6 +2060,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="store-object"][data-id="willow-1"]');
  assert.equal(F.Trees.stored(saved).length,1);
  click('[data-action="editor-mode"][data-id="shop"]');
+ click('[data-action="supply"][data-id="planting"]');
  assert.ok(ed.querySelector(shopCard('willow')),'willow stays on sale after storage');
  click('[data-action="editor-mode"][data-id="storage"]');
  click('[data-action="unstore-object"][data-id="willow-1"]');
@@ -2065,6 +2074,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
 {
  const addCherry=shopCard('cherry');
  click('#sunlight-balance');
+ click('[data-action="supply"][data-id="planting"]');
  assert.ok(win.document.querySelector(addCherry),'unlocked cherry saplings appear in the shop');
  click('[data-action="cancel-layout"]');
  const grove=F.clone(getState());
@@ -2091,6 +2101,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-patch="cherry-1"]');
  click('[data-action="store-object"][data-id="cherry-1"]');
  click('[data-action="editor-mode"][data-id="shop"]');
+ click('[data-action="supply"][data-id="planting"]');
  assert.equal(win.document.querySelector(addCherry+' .ed-count')?.textContent,'1/20','stored cherry still counts toward the shop limit');
  click('[data-action="editor-mode"][data-id="storage"]');
  click('[data-action="unstore-object"][data-id="cherry-1"]');
@@ -2100,7 +2111,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="cancel-layout"]');
  const shardSeason=F.Environment.calendar(getState()).prev;
  getState().sunlight.balance=120;
- click('#forest-store');click('[data-j="market"]');
+ click('#forest-store');
  click('#dialog-root [data-action="shards-open"]');
  assert.equal(win.document.querySelectorAll('.shard-grid button').length,4);
  click('#dialog-root [data-action="shard-pick"][data-season="'+shardSeason+'"]');
@@ -2112,10 +2123,9 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(rememberedTree().seasonMemory,shardSeason);
  assert.equal(saved.sunlight.balance,90);
  assert.equal(saved.editions?.shards,undefined);
- click('#sunlight-balance');click('#editor [data-action="shards-open"]');
+ click('#forest-store');click('#dialog-root [data-action="shards-open"]');
  assert.match(win.document.querySelector('#dialog-root .season-memory ul').textContent,/산벚나무/);
  assert.equal(win.RidleyApp.back(),true);
- click('[data-action="cancel-layout"]');
  click('[data-tab="friends"]');
  click('#page [data-action="detail"][data-id="'+adult.id+'"]');
  assert.equal(win.document.querySelector('#page [data-action="pet-lock"]').dataset.id,adult.id);
@@ -2504,6 +2514,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  openOwnedEditor();
  assert.equal(doc.querySelectorAll('[data-patch^="'+type+'-"]').length,0,'stored decorations are outside placed objects');
  click('[data-action="editor-mode"][data-id="shop"]');
+ click('[data-action="supply"][data-id="objects"]');
  click('[data-action="editor-region-open"]');
  [...doc.querySelectorAll('[data-dialog]')].find(b=>b.textContent==='그늘 대숲').click();
  assert.ok(doc.querySelector(shopCard(type)));
@@ -2570,11 +2581,38 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  const garden=F.create(Date.now(),341),A=require(web+'admin'),D=F.BambooDecor,doc=win.document;
  for(const id of F.World.ADMIN_AREAS)A.run(F,garden,'area',id,true);
  garden.started=true;garden.sunlight.balance=400;
+ F.FieldCraft.add(garden,'small-moss',{x:.32,y:.4});
+ F.FieldCraft.add(garden,'boulder',{x:.55,y:.46});
+ F.FieldCraft.add(garden,'slab',{x:.72,y:.4});
+ importSave(garden);
+ const buyRock=()=>{click('[data-j="offer"][data-value="rock"]');click('[data-j="instant"]');};
+ click('#forest-store');click('[data-j="finished"]');buyRock();
+ assert.equal(scene.shopPreview.type,'rock');
+ assert.equal(win.RidleyApp.back(),true);
+ assert.equal(saved.sunlight.balance,400);
+ const oldRocks=F.Objects.patchesOf(saved,'rock').length;
+ buyRock();
+ failed=true;click('[data-action="shop-save"]');failed=false;
+ assert.equal(saved.sunlight.balance,400);
+ assert.equal(F.Objects.patchesOf(saved,'rock').length,oldRocks);
+ click('[data-action="shop-save"]');
+ assert.equal(saved.sunlight.balance,382);
+ assert.equal(F.Objects.patchesOf(saved,'rock').length,oldRocks+1);
+ assert.equal(F.FieldCraft.stock(saved,'boulder'),1);
  importSave(garden);click('[data-tab="decorate"]');
  const tab=mode=>click('[data-dt="tab"][data-value="'+mode+'"]');
  const tiles=name=>[...doc.querySelectorAll('[data-dt="tile"]')].filter(b=>b.querySelector('.dt-name').textContent===name);
  const moss=()=>F.Objects.patch(getState(),'moss');
+ click('[data-dt="category"][data-value="moss"]');
+ assert.equal(tiles('작은 이끼').length,1);
+ assert.equal(tiles('큰 바위').length,0);
  assert.equal(tiles('이끼 자리').length,1);
+ tiles('작은 이끼')[0].click();click('[data-dt="store"]');
+ tab('storage');click('[data-dt="category"][data-value="plants"]');
+ assert.equal(tiles('작은 이끼').length,1);
+ click('[data-dt="category"][data-value="objects"]');
+ assert.equal(tiles('작은 이끼').length,0);
+ click('[data-dt="undo"]');assert.equal(tiles('작은 이끼').length,1);
  tiles('이끼 자리')[0].click();
  click('[data-dt="status"]');
  assert.match(doc.getElementById('dialog-root').textContent,/저장된 물/);
@@ -2585,13 +2623,30 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-dt="undo"]');assert.equal(moss().flip,!flipped);
  click('[data-dt="undo"]');assert.equal(!!moss().flip,flipped);
  tab('owned');assert.equal(tiles('이끼 자리').length,0);
+ assert.equal(tiles('작은 이끼').length,0);
+ assert.equal(tiles('큰 바위').length,1);
+ assert.match(tiles('기본 쉼터')[0].querySelector('b').textContent,/곳$/);
+ click('[data-dt="category"][data-value="ground"]');
+ assert.equal(tiles('판돌').length,1);
+ assert.equal(tiles('큰 바위').length,0);
+ click('[data-dt="category"][data-value="all"]');
  const patch=scene.patchAt;
  scene.patchAt=()=>moss();
  assert.equal(scene.placementGrab(moss()),false);
  scene.patchAt=patch;
- tab('shop');assert.equal(tiles('길').length,1);assert.equal(tiles('돌담').length,1);
- assert.equal([...doc.querySelectorAll('.dt-name')].filter(b=>/흙길|마사토|돌담 /.test(b.textContent)).length,0);
- tiles('길')[0].click();
+ tab('shop');assert.equal(tiles('길').length,0);assert.equal(tiles('돌담').length,0);
+ click('[data-dt="category"][data-value="stone"]');
+ assert.ok(tiles('둥근 돌').length);
+ tiles('판돌')[0].click();
+ assert.match(doc.querySelector('[data-dt="material"]').textContent,/햇볕 3/);
+ click('[data-dt="recipes"]');click('[data-j="recipe"][data-value="rock"]');
+ assert.match(doc.querySelector('.jr-backdrop').textContent,/판돌/);
+ click('[data-j="materials"]');
+ assert.equal(tiles('판돌')[0].getAttribute('aria-pressed'),'true');
+ tab('owned');click('[data-dt="browse"][data-value="objects"]');
+ assert.ok(doc.querySelector(shopCard(D.ROAD))&&doc.querySelector(shopCard(D.WALL)));
+ assert.ok(!doc.querySelector(shopCard(D.GRAVEL))&&!doc.querySelector(shopCard(D.BEND)));
+ click(shopCard(D.ROAD));
  const material=t=>click('[data-action="shop-material"][data-id="'+t+'"]');
  material(D.GRAVEL);assert.equal(scene.shopPreview.type,D.GRAVEL);
  material(D.ROAD);assert.equal(scene.shopPreview.type,D.ROAD);
@@ -2609,6 +2664,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="cancel-layout"]');
  const placed=F.clone(saved);
  importSave(placed);click('#sunlight-balance');
+ click('[data-action="supply"][data-id="objects"]');
  const names=[...doc.querySelectorAll('.ed-product .ed-card-name')].map(b=>b.textContent);
  assert.deepEqual(names.filter(n=>/흙길|마사토|돌담|^길$/.test(n)).sort(),['길','돌담']);
  click(shopCard(D.WALL));
@@ -2648,6 +2704,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="make-broad-leaf"]');
  assert.equal(F.Litter.pile(saved,pile.id).O,1);assert.equal(F.FieldCraft.stock(saved,'broad-leaf'),1);
  click('#sunlight-balance');
+ click('[data-action="supply"][data-id="objects"]');
  assert.ok(ed.querySelector(shopCard(D.ROAD)));assert.equal(ed.querySelector(shopCard(D.BEND)),null);
  click(shopCard(D.ROAD));click('[data-action="module-turn"]');
  const pos=F.clone(scene.shopPreview.point);
@@ -2755,7 +2812,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-dt="tool"][data-value="stand"]');
  const tiles=[...doc.querySelectorAll('[data-dt="tile"]')].filter(p=>p.textContent.includes('세잎클로버'));
  assert.equal(tiles.length,1);assert.equal(tiles[0].getAttribute('aria-pressed'),'true');
- assert.equal(Number(tiles[0].querySelector('b').textContent),rows.length);
+ assert.equal(tiles[0].querySelector("b").textContent,rows.length+"포기");
  scene.onPlacementTap(b);
  assert.match(doc.querySelector('.dt-tip').textContent,/2포기/);
  const check=dy=>{
@@ -2937,15 +2994,28 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
   scene.pickFrame=[];
   scene.pickAt=()=>({kind:'creek-prop',id});
   wp('pointerdown',spot);wp('pointerup',spot);
+  assert.ok(!stream.target,'creek objects cannot interrupt a plant draft');
+  assert.equal(scene.editing,true);
+  assert.equal(native.Trees.direction(scene.editorItems().find(p=>p.id===treeId)),-dir);
+ }
+ click('[data-action="save-layout"]');
+ assert.equal(native.Trees.direction(native.Trees.active(saved)[0]),-dir);
+ openOwnedEditor();click('[data-patch="rock"]');
+ click('[data-action="object-mirror"]');
+ const draft=JSON.stringify(scene.preview);
+ for(const id of ['stream-fall','creek-moss-log','creek-riffle-stone']){
+  const spot=[...W.streamGeometry(getState()).fixtures,...win.ForestCreekNeighbors.sites(getState())].find(p=>p.id===id);
+  scene.pickFrame=[];
+  scene.pickAt=()=>({kind:'creek-prop',id});
+  wp('pointerdown',spot);wp('pointerup',spot);
   assert.equal(stream.target.id,id);
   assert.equal(stream.saveButton.disabled,true);
   stream.cancelButton.click();
   assert.equal(scene.editing,true);
-  assert.equal(native.Trees.direction(scene.editorItems().find(p=>p.id===treeId)),-dir);
+  assert.equal(JSON.stringify(scene.preview),draft);
  }
  scene.pickAt=pickAt;scene.pickFrame=null;
  click('[data-action="save-layout"]');
- assert.equal(native.Trees.direction(native.Trees.active(saved)[0]),-dir);
  click('#sunlight-balance');
  assert.equal(win.document.querySelector(shopCard('stream-crossing')),null);
  assert.ok(win.document.querySelector(shopCard('slab')));
@@ -3058,6 +3128,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.ok(W.streamGeometry(saved).fixtures.some(p=>p.id==='stream-fall'));
  assert.equal(saved.sunlight.balance,sun);
  click('[data-action="editor-mode"][data-id="shop"]');
+ click('[data-action="supply"][data-id="planting"]');
  for(const kind of ['reed','creek-touch-me-not','creek-watermilfoil'])assert.equal(win.document.querySelector(shopCard(kind)),null);
  assert.ok(win.document.querySelector(shopCard('willow')),'lake unlocks willow saplings');
  click('[data-action="editor-mode"][data-id="wild"]');
@@ -3373,6 +3444,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(d.records(saved).filter(p=>p.stored).length,2,'both one-time gifts are saved in storage');
  openOwnedEditor();
  click('[data-action="editor-mode"][data-id="shop"]');
+ click('[data-action="supply"][data-id="objects"]');
  click('[data-action="editor-region-open"]');
  [...win.document.querySelectorAll('[data-dialog]')].find(b=>b.textContent.startsWith('그늘 대숲')).click();
  assert.equal(win.document.querySelectorAll('#editor .ed-product[data-id^="bamboo-decor-"]').length,7);
@@ -3383,10 +3455,12 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-lantern')).disabled,false);
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-rain-basin')),null);
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-chime')),null);
- assert.ok(win.document.querySelector(shopCard('bamboo-segment')));
+ assert.ok(!win.document.querySelector(shopCard('bamboo-segment')));
  assert.equal(win.document.querySelector('#editor [data-action="editor-group"][data-id="shelter"]'),null);
  click('#editor [data-action="editor-group"][data-id="object"]');
  assert.ok(win.document.querySelector(shopCard('bamboo-decor-seat-stone')));
+ click('[data-action="editor-mode"][data-id="shop"]');
+ assert.ok(win.document.querySelector(shopCard('bamboo-segment')));
  click('[data-action="editor-mode"][data-id="owned"]');
  assert.ok(win.document.querySelector('#editor [data-action="editor-group"][data-id="shelter"]'));
  click('[data-action="cancel-layout"]');

@@ -62,6 +62,8 @@ test('only the moss is free, use and release lead to Dico and Ellisii, then fire
 test('creek discovery immediately offers the bridge, only a saved crossing opens the meadow',()=>{
  let s=creek();
  assert.ok(F.firstBridgeDue(s));
+ assert.throws(()=>F.buyFinished(s,'stream-crossing',bridge),/판돌 다섯 장/);
+ assert.ok(!W.southScrollOpen(s));
  assert.equal(F.nextRegionUnlock(s).bridge,'new');
  assert.match(F.nextRegionUnlock(s).waiting,/판돌 다섯 장/);
  assert.ok(s.events.some(e=>e.guide==='bridge'&&e.tick===W.creekClue(s).opened&&e.text.includes('억새 솜털')));
