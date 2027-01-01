@@ -30,6 +30,19 @@ test('a legacy garden stays slot zero, and only the selected garden advances acr
  a.equal(restored.sunlight.balance,111);a.equal(restored.individuals[0].name,'여울');
  a.equal(L.switchGarden(restored,1,db,null,100000000).worldTick,20);
 });
+test('stopping at a progress step cannot activate or duplicate the destination',()=>{
+ const s=garden(),db=io();
+ db.write(s);
+ const original=db.live,plan=L.prepareGarden(s,1,db,opt,2000);
+ a.equal(db.live,original);a.equal(db.parked.size,0);
+ L.parkGarden(plan,db);
+ a.equal(db.live,original);a.equal(L.directory(JSON.parse(db.read(0))).slots.length,1);
+ const retry=L.prepareGarden(JSON.parse(db.live),1,db,opt,3000);
+ L.parkGarden(retry,db);L.activateGarden(retry,db);
+ const restored=F.migrate(JSON.parse(db.live));
+ a.equal(L.index(restored),1);a.equal(L.directory(restored).slots.length,2);
+ a.equal(restored.individuals[0].species,'dico');
+});
 test('snapshot failure, commit failure and invalid destination never replace a live save',()=>{
  const s=garden(),db=io(),before=JSON.stringify(s);
  db.write(s);

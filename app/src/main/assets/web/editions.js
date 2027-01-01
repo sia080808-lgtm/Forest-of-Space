@@ -49,21 +49,12 @@ const keys=Object.freeze(Object.keys(catalog));
 const groups=Object.freeze([['수묵',keys.slice(0,8)],['사계절',keys.slice(8,12)],['희귀 반엽',keys.slice(12,16)],['교배',keys.slice(16,20)],['무지개',keys.slice(20)]]);
 const validKey=k=>typeof k==='string'&&Object.hasOwn(catalog,k);
 const known=s=>s.editions?.found??[];
-const period=s=>Math.floor(Math.max(0,s.worldTick-(s.environment?.calendar?.start??0))/Env.SEASON_LEN);
 function validate(s){
  const book=s.editions;
  if(book!==undefined&&(!book||!Array.isArray(book.found)||book.found.length>keys.length||
   !book.found.every(validKey)||new Set(book.found).size!==book.found.length||
   book.misses!==undefined&&(!Number.isInteger(book.misses)||book.misses<0||book.misses>3)||
   (book.season!==undefined&&(!Number.isSafeInteger(book.season)||book.season<0))))throw Error('빛깔 수첩을 확인해 주세요.');
- if(book?.shards!==undefined){
-  const bag=book.shards;
-  if(!bag||typeof bag!=='object'||Array.isArray(bag)||Object.entries(bag).some(([k,v])=>
-   !Env.SEASONS.includes(k)||!Number.isSafeInteger(v)||v<0))throw Error('계절의 조각 수량을 확인해 주세요.');
- }
- if(book?.shardPeriod!==undefined&&(!Number.isSafeInteger(book.shardPeriod)||book.shardPeriod<1))
-  throw Error('계절의 조각 지급 기록을 확인해 주세요.');
- if(book?.boost!==undefined&&book.boost!==true)throw Error('나무 관찰 기록을 확인해 주세요.');
  for(const t of s.world?.trees||[]){
   if(t.seasonMemory!==undefined&&!Env.SEASONS.includes(t.seasonMemory))
    throw Error('나무의 계절 기억을 확인해 주세요.');
@@ -204,7 +195,11 @@ function watchMeteor(p,eventId){
  p.meteorSeen=eventId;p.meteorReady=true;
 }
 function migrate(s){
- if(s.editions){validate(s);delete s.editions.misses;}
+ if(s.editions){
+  validate(s);delete s.editions.misses;
+  // Pre-shop saves may contain unspent shards. Applied memories live on trees.
+  delete s.editions.shards;delete s.editions.shardPeriod;
+ }
  for(const p of s.individuals){
   delete p.edition;
   if((p.birthEdition||p.coat?.vari==='speckle')&&!p.blades)p.blades=expression(p.species,p.id+'|'+s.deviceId);
@@ -233,20 +228,7 @@ function birth(s,child,parent,mate,tree,sky,source){
  if(!b.found.includes(key))b.found.push(key);
  return first?[key]:[];
 }
-// One shard for the season just completed, even without a tree. Only the live
-// calendar boundary calls this. Restoring a save or previewing a season pays nothing.
-function collectShard(s){
- const n=period(s),cal=Env.calendar(s);
- if(s.previewTime||!n||cal.into!==0||n<=(s.editions?.shardPeriod??0))return;
- const book=init(s);
- book.shardPeriod=n;
- const bag=book.shards??={};
- bag[cal.prev]=(bag[cal.prev]??0)+1;
- return cal.prev;
-}
-function shardCount(s,season){
- return Env.SEASONS.includes(season)?s.editions?.shards?.[season]??0:0;
-}
+const shardPrice=30;
 function observation(s,Trees){
  const mature=Trees.active(s).filter(t=>Trees.stage(t)===2);
  const choices=mature.filter(t=>!t.seasonMemory);
@@ -255,14 +237,14 @@ function observation(s,Trees){
   !choices.length?'다 자란 나무들이 이미 계절을 기억하고 있어요.':'';
  return {reason,choices};
 }
-function useShard(s,Trees,id,season){
- if(!shardCount(s,season))throw Error('보유한 계절의 조각을 골라 주세요.');
+function buyShard(s,Trees,Sunlight,id,season){
+ if(!Env.SEASONS.includes(season))throw Error('계절을 골라 주세요.');
  const {reason,choices}=observation(s,Trees);
  if(reason)throw Error(reason);
  const tree=choices.find(t=>t.id===id);
  if(!tree)throw Error('아직 계절을 기억하지 않은 성목을 골라 주세요.');
- s.editions.shards[season]--;
+ Sunlight.spend(s,shardPrice);
  tree.seasonMemory=season;
 }
-return Object.freeze({catalog,groups,keys,parts,looks,materials,marks,crosses,chances,forecast,plan,rememberWeather,exposure,watchMeteor,welcome,watchRainbow,validKey,known,all,migrate,validate,expression,birth,period,collectShard,shardCount,observation,useShard});
+return Object.freeze({catalog,groups,keys,parts,looks,materials,marks,crosses,chances,forecast,plan,rememberWeather,exposure,watchMeteor,welcome,watchRainbow,validKey,known,all,migrate,validate,expression,birth,shardPrice,observation,buyShard});
 });

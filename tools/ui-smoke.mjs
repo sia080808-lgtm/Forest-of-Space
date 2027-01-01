@@ -434,7 +434,9 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  assert.ok(doc.querySelector('.jr-product'));
  click('.jr-tabs [data-j="store"]');click('[data-j="spores"]');
  assert.ok(doc.querySelector('[data-j="hold"]'));
- click('[data-j="bag"][data-value="items"]');
+ assert.equal(doc.querySelector('#nav [data-tab="bag"]'),null);
+ assert.equal(doc.querySelectorAll('#nav [data-tab]').length,4);
+ assert.ok(doc.querySelector('[data-kin="spores"].active'));
  // Check both directions on the real family view, without persisting a test friend.
  const family=getState().individuals,parent=family[0];
  const child={...F.clone(parent),id:'qa-lineage-child',name:'새잎',parentId:parent.id,generation:2,active:false};
@@ -451,7 +453,7 @@ console.log('PASS: launch and backup import resume garden movement while preserv
   assert.equal(selectedNode(),parent.id);
  }finally{family.pop();}
  click('[data-kin="friends"]');click('[data-tab="world"]');
- console.log('PASS: forest rate, slot picker, both store tabs, spore journal, supplies and interactive lineage');
+ console.log('PASS: forest rate, slot picker, both store tabs, spore journal and interactive lineage');
 }
 // 1.2.0: the admin tools live in a panel over the world (turned on in settings), the inspectors under its '보기' tab
 const adminPanel=(tabId='view')=>{click('#settings');const sw=win.document.querySelector('[data-action="admin-mode"]');if(sw.getAttribute('aria-checked')!=='true')sw.click();click('[data-tab="world"]');if(win.document.getElementById('admin-panel').hidden)click('#admin-tool');click('[data-tab-id="'+tabId+'"]');};
@@ -2097,33 +2099,25 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(F.Trees.stored(saved).length,0);
  click('[data-action="cancel-layout"]');
  const shardSeason=F.Environment.calendar(getState()).prev;
- (getState().editions??={found:[]}).shards={[shardSeason]:1};
- click('[data-tab="bag"]');
- assert.equal(win.document.querySelector('#nav [aria-current="page"]').dataset.tab,'bag');
- assert.match(win.document.querySelector('[data-bag-count]').textContent,/1종 · 1개/);
- assert.equal(win.document.querySelectorAll('.shard-bag button').length,4);
- assert.equal(win.document.querySelectorAll('.shard-bag button:disabled').length,3);
- assert.equal(win.RidleyApp.back(),true);
- assert.equal(win.document.querySelector('#nav [aria-current="page"]').dataset.tab,'world');
- click('[data-tab="friends"]');
- assert.equal(win.document.querySelector('#page .season-memory'),null);
- click('#page [data-action="detail"][data-id="'+adult.id+'"]');
- click('#page [data-action="bag-open"]');
- assert.match(win.document.querySelector('#page .bag-group-title').textContent,/보유 1개/);
- click('#page [data-action="shard-pick"][data-season="'+shardSeason+'"]');
- click('#page [data-action="shard-tree"][data-id="cherry-1"]');
+ getState().sunlight.balance=120;
+ click('#forest-store');click('[data-j="market"]');
+ click('#dialog-root [data-action="shards-open"]');
+ assert.equal(win.document.querySelectorAll('.shard-grid button').length,4);
+ click('#dialog-root [data-action="shard-pick"][data-season="'+shardSeason+'"]');
+ click('#dialog-root [data-action="shard-tree"][data-id="cherry-1"]');
  const rememberedTree=()=>F.Trees.active(getState()).find(t=>t.id==='cherry-1');
  assert.equal(rememberedTree().seasonMemory,undefined);
- assert.equal(getState().editions.shards[shardSeason],1);
- click('#page [data-action="shard-use"]');
+ assert.equal(getState().sunlight.balance,120);
+ click('#dialog-root [data-action="shard-use"]');
  assert.equal(rememberedTree().seasonMemory,shardSeason);
- assert.equal(saved.editions.shards[shardSeason],0);
- assert.match(win.document.querySelector('#page .season-memory ul').textContent,/산벚나무/);
- assert.match(win.document.querySelector('[data-bag-count]').textContent,/0종 · 0개/);
- click('#page [data-action="bag-back"]');
- assert.equal(win.document.querySelector('#page [data-action="pet-lock"]').dataset.id,adult.id);
- click('[data-tab="bag"]');
+ assert.equal(saved.sunlight.balance,90);
+ assert.equal(saved.editions?.shards,undefined);
+ click('#sunlight-balance');click('#editor [data-action="shards-open"]');
+ assert.match(win.document.querySelector('#dialog-root .season-memory ul').textContent,/산벚나무/);
  assert.equal(win.RidleyApp.back(),true);
+ click('[data-action="cancel-layout"]');
+ click('[data-tab="friends"]');
+ click('#page [data-action="detail"][data-id="'+adult.id+'"]');
  assert.equal(win.document.querySelector('#page [data-action="pet-lock"]').dataset.id,adult.id);
  click('#page [data-action="detail-back"]');click('[data-tab="world"]');
  const parent=getState().individuals.find(p=>p.id===adult.id);
@@ -3512,3 +3506,44 @@ console.log('PASS: grouped settings (theme, climate, no shelter row), admin pane
 console.log('PASS: all 7 object cards, no state/save mutation, real live quantities, retained details/scroll/summary/action focus, unchanged DOM, switched object reset, pet controls and close');
 console.log('PASS: recruitment, continuous world time, settlement, planned roster and all 42 isolated previews');
 console.log('PASS: boot, card release, biology preservation, write rollback, zoom bounds/reset, pan state isolation, pinch ownership, 350ms pickup, second-finger cancel, held drop coordinates, audio sliders, folded layout cancel, no 검수실 and the 스킬 보기 button, pause/resume');await win.happyDOM.abort();win.close();
+{
+ // Drive the actual switch through paint frames, including Android interruption.
+ const doc=win.document,veil=doc.getElementById('forest-transition'),shell=doc.getElementById('shell');
+ const native=win.RidleyNative,parked=new Map(),frames=[],originalRAF=win.requestAnimationFrame;
+ native.readGarden=i=>parked.get(i);
+ native.parkGarden=(i,text)=>{parked.set(i,text);return true;};
+ const original=getState().deviceId;
+ click('[data-tab="world"]');click('#forest-picker');click('[data-j="new"]');
+ doc.getElementById('jr-name').value='느티 숲';
+ click('[data-j="starter"][data-value="dico"]');
+ win.requestAnimationFrame=fn=>frames.push(fn);
+ async function go(selector,stop){
+  const seen=[];
+  click(selector);click(selector);
+  assert.ok(!veil.hidden&&shell.inert);
+  assert.ok(win.RidleyApp.back());
+  for(let i=0;i<24&&!veil.hidden;i++){
+   const step=veil.querySelector('b').textContent;
+   if(step!==seen.at(-1))seen.push(step);
+   if(step===stop){win.RidleyApp.nativePause();win.RidleyApp.nativeResume();}
+   now+=150;
+   for(const frame of frames.splice(0))frame(now);
+   await new Promise(resolve=>setImmediate(resolve));
+  }
+  assert.ok(veil.hidden&&!shell.inert);
+  return seen;
+ }
+ const create='[data-j="create"]',steps=['10%','35%','65%','85%','100%'];
+ assert.deepEqual(await go(create,'65%'),steps.slice(0,3));
+ assert.equal(getState().deviceId,original);assert.equal(saved.deviceId,original);
+ assert.deepEqual(await go(create),steps);
+ assert.equal(getState().individuals[0].species,'dico');
+ assert.equal(saved.forestBook.slots.length,2);
+ assert.equal(doc.getElementById('forest-rate').querySelector('b').textContent,'1×');
+ click('#forest-picker');
+ assert.deepEqual(await go('[data-j="switch"][data-value="0"]'),steps);
+ assert.equal(getState().deviceId,original);assert.equal(saved.deviceId,original);
+ assert.equal(saved.forestBook.active,0);assert.equal(scene.paused,false);
+ win.requestAnimationFrame=originalRAF;
+ console.log('PASS: interrupted forest creation, double tap, in-place handoff, return and progress milestones');
+}
