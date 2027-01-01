@@ -23,7 +23,13 @@ function directory(s){
  copy[active]=summary(s,slots[active].name);
  return {active,slots:copy};
 }
+function transferCredits(current,next){
+ // A parked slot, restart or imported backup must never restore a past balance.
+ delete next.testForestCredits;
+ if(current.testForestCredits!==undefined)next.testForestCredits=current.testForestCredits;
+}
 function preserveBook(current,next){
+ transferCredits(current,next);
  // Restart and import can replace a garden, never another device's slot directory.
  if(current.forestBook)next.forestBook=F.clone(current.forestBook);
  else delete next.forestBook;
@@ -62,9 +68,11 @@ function prepareGarden(current,to,io,options,now=Date.now()){
   // Parked time earns neither offline rest nor XP.
   next.savedAt=now;
  }
+ transferCredits(current,next);
  next.forestBook={active:to,slots};
  F.valid(next);
  const leaving={...current,savedAt:now,forestBook:{active,slots:slots.slice(0,current.forestBook?.slots.length??1)}};
+ delete leaving.testForestCredits;
  return {active,leaving,next};
 }
 function parkGarden({active,leaving},io){

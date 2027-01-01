@@ -2110,6 +2110,11 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(F.Trees.stored(saved).length,0);
  click('[data-action="cancel-layout"]');
  const shardSeason=F.Environment.calendar(getState()).prev;
+ click('#credit-balance');click('[data-j="pack"][data-value="30"]');click('[data-j="verifyCharge"]');
+ failed=true;click('[data-j="chargeNow"]');failed=false;
+ assert.equal(F.Credits.balance(getState()),0);
+ click('[data-j="chargeNow"]');assert.equal(saved.testForestCredits,30);
+ win.RidleyApp.back();
  getState().sunlight.balance=120;
  click('#forest-store');
  click('#dialog-root [data-action="shards-open"]');
@@ -2121,7 +2126,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  assert.equal(getState().sunlight.balance,120);
  click('#dialog-root [data-action="shard-use"]');
  assert.equal(rememberedTree().seasonMemory,shardSeason);
- assert.equal(saved.sunlight.balance,90);
+ assert.equal(saved.sunlight.balance,120);assert.equal(saved.testForestCredits,29);
  assert.equal(saved.editions?.shards,undefined);
  click('#forest-store');click('#dialog-root [data-action="shards-open"]');
  assert.match(win.document.querySelector('#dialog-root .season-memory ul').textContent,/산벚나무/);
@@ -2585,6 +2590,7 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  F.FieldCraft.add(garden,'boulder',{x:.55,y:.46});
  F.FieldCraft.add(garden,'slab',{x:.72,y:.4});
  importSave(garden);
+ const beforeRock=F.Credits.balance(getState());
  const buyRock=()=>{click('[data-j="offer"][data-value="rock"]');click('[data-j="instant"]');};
  click('#forest-store');click('[data-j="finished"]');buyRock();
  assert.equal(scene.shopPreview.type,'rock');
@@ -2594,9 +2600,9 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  buyRock();
  failed=true;click('[data-action="shop-save"]');failed=false;
  assert.equal(saved.sunlight.balance,400);
- assert.equal(F.Objects.patchesOf(saved,'rock').length,oldRocks);
+ assert.equal(F.Objects.patchesOf(saved,'rock').length,oldRocks);assert.equal(saved.testForestCredits,beforeRock);
  click('[data-action="shop-save"]');
- assert.equal(saved.sunlight.balance,382);
+ assert.equal(saved.sunlight.balance,400);assert.equal(saved.testForestCredits,beforeRock-2);
  assert.equal(F.Objects.patchesOf(saved,'rock').length,oldRocks+1);
  assert.equal(F.FieldCraft.stock(saved,'boulder'),1);
  importSave(garden);click('[data-tab="decorate"]');
@@ -3447,12 +3453,12 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="supply"][data-id="objects"]');
  click('[data-action="editor-region-open"]');
  [...win.document.querySelectorAll('[data-dialog]')].find(b=>b.textContent.startsWith('그늘 대숲')).click();
- assert.equal(win.document.querySelectorAll('#editor .ed-product[data-id^="bamboo-decor-"]').length,7);
+ assert.equal(win.document.querySelectorAll('#editor .ed-product[data-id^="bamboo-decor-"]').length,6);
  for(const type of ["fern","bracken","young-bamboo","wildflowers"])assert.equal(win.document.querySelector(shopCard("bamboo-decor-"+type)),null);
  assert.ok(!win.document.querySelector(shopCard("bamboo-decor-pinecones")));
  assert.equal(win.document.querySelector(shopCard('bamboo-fern')),null);
  assert.ok(F.WildPlants.list(getState(),'fern').length);
- assert.equal(win.document.querySelector(shopCard('bamboo-decor-lantern')).disabled,false);
+ assert.equal(win.document.querySelector(shopCard('bamboo-decor-lantern')),null,'the unlocked lantern now has a recipe');
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-rain-basin')),null);
  assert.equal(win.document.querySelector(shopCard('bamboo-decor-chime')),null);
  assert.ok(!win.document.querySelector(shopCard('bamboo-segment')));
@@ -3464,6 +3470,11 @@ console.log('PASS: discovery guide tracks old saves, new encounters and painted 
  click('[data-action="editor-mode"][data-id="owned"]');
  assert.ok(win.document.querySelector('#editor [data-action="editor-group"][data-id="shelter"]'));
  click('[data-action="cancel-layout"]');
+ click('[data-tab="decorate"]');click('[data-dt="tab"][data-value="shop"]');click('[data-dt="recipes"]');
+ click('[data-j="recipe"][data-value="bamboo-lantern"]');
+ const recipeSheet=win.document.querySelector('.jr-backdrop').textContent;
+ for(const label of ['작은 돌등','판돌 × 1','둥근 돌 × 1','잔가지 × 1','2숲'])assert.ok(recipeSheet.includes(label),label);
+ win.RidleyApp.back();click('[data-tab="world"]');
  console.log('PASS: live dusk and drinking observations grant and save bamboo décor, and its shop gates update');
 }
 {

@@ -265,7 +265,7 @@ function sunnyIceBreak(s,p){
  // In the cool forest a settled sunny winter day reaches T=25 (35 - 15 + 5).
  return s.climate.T>=25&&p.energy>=60&&s.weather.kind==='sun'&&iceWeather(s);
 }
-function coldCall(s,p){const V=dep('vitals');if(!V.isCold(s,p)||dep('traits').ofPet(p).cold>=0||p.mounted)return false;if(sunnyIceBreak(s,p)||V.careActive(s,p,'warmth')&&V.temperature(s,p).value>=V.tempBand(p).lo)return false;if(dep('shelter').inside(s,p)||V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask.object)>0)return false;/* SR-17: 억새숲에 사는(철 거처 포함) 친구에게는 억새 지붕 쉼터가 몸 덥히는 자리다 */if(homeLandOf(p)==='meadow'&&Decor.meadowRoof(s,p))return false;return true;}
+function coldCall(s,p){const V=dep('vitals');if(!V.isCold(s,p)||dep('traits').ofPet(p).cold>=0||p.mounted)return false;if(sunnyIceBreak(s,p)||V.warmEnough(s,p))return false;if(dep('shelter').inside(s,p)||V.restingAt(p,'rock')&&V.rockSun(s,p.objectTask.object)>0)return false;/* SR-17: 억새숲에 사는(철 거처 포함) 친구에게는 억새 지붕 쉼터가 몸 덥히는 자리다 */if(homeLandOf(p)==='meadow'&&Decor.meadowRoof(s,p))return false;return true;}
 // 1.2.1: a friend waits by 엘레판 for its leaf only when that can really happen (both healthy enough for a leaf umbrella,
 // 엘레판 outside and not tied up) or the umbrella is already over it; otherwise it takes cover like everyone else
 /* 1.2.19 (user: "우산문제도 pr"): two friends under 엘레판's leaf umbrella can stand right by the shelter door for the whole rain. A friend
@@ -320,7 +320,7 @@ function goalsDone(s,p,t){const n=needs(p);if(t.complete)return true;if(t.free)r
  if(t.reason==='bundleMeal')return !Bundle().hasMeal(s,p)||n.water;
  if(t.reason==='safety')return dep('weather-care').wind(s,{...p,shelter:{phase:'outside'}})<50&&!p.wetRecovery&&!p.leafRecovery&&p.burden<40&&p.damage<10&&s.weather.wind<50;
  if(t.reason==='sleep')return !sleepTime(s,p);if(t.reason==='shelterRain')return !rainy(s)&&!(t.nearRefuge&&Bamboo.lightRain(s));if(t.reason==='dry')return p.B<=dep('vitals').band(p).mid+2;if(t.reason==='warm'){const V=dep('vitals');return !V.isCold(s,p)||sunnyIceBreak(s,p)||
-  V.careActive(s,p,'warmth')&&!dep('shelter').inside(s,p)&&V.temperature(s,p).value>=V.tempBand(p).lo;}
+  !dep('shelter').inside(s,p)&&V.warmEnough(s,p);}
  if(t.reason==='water')return !n.water;if(t.reason==='nutrition')return !n.nutrition;
  if(kindOf(t.object)==='moss')return !n.energy&&!n.mood;
  return t.reason==='energy'?!n.energy:t.reason==='mood'?!n.mood:false;

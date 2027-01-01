@@ -151,3 +151,23 @@ test('skipping starts with the chosen friend, prepared habitat and no first-day 
   a.equal(F.RockMoss.intro(L.switchGarden(next,0,db)).given,0);
  }
 });
+
+test('test packs are atomic and shared across gardens without restoring an old balance',()=>{
+ const s=garden(),db=io(),C=F.Credits;
+ a.equal(C.balance(s),0);
+ for(const n of [0,1,11,'30',-10,NaN])a.throws(()=>C.charge(s,n));
+ a.throws(()=>F.transaction(s,q=>C.charge(q,30),()=>false));
+ a.equal(C.balance(s),0);
+ for(const n of [10,30,50,100])C.charge(s,n);
+ a.equal(C.balance(s),190);
+ const b=L.switchGarden(s,1,db,opt,2000);
+ a.equal(C.balance(b),190);a.equal(JSON.parse(db.parked.get(0)).testForestCredits,undefined);
+ C.spend(b,2);
+ const first=L.switchGarden(b,0,db,null,3000);
+ a.equal(C.balance(F.migrate(F.clone(first))),188);
+ a.equal(C.balance(L.preserveBook(first,s)),188);
+ a.equal(C.balance(L.preserveBook(first,garden())),188);
+ first.testForestCredits=99995;
+ a.throws(()=>C.charge(first,10));a.equal(C.balance(first),99995);
+ for(const n of [-1,0.1,100000,'30',null])a.throws(()=>F.valid({...first,testForestCredits:n}));
+});

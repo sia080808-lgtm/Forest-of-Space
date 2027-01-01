@@ -45,7 +45,7 @@ window.ForestJournal=function(ui){
     '<strong>'+esc(v.name)+'</strong><small>'+v.season+' '+v.day+'일째　·　친구 '+v.count+'명</small>'+
     '<img class="jr-guest" src="'+portrait(v.species)+'" alt="">',j,'jr-slot'+(j===active?' jr-current':''))).join('')+
    (slots.length<Life.max?button('new','＋ 새 숲 만들기','','jr-new'):'')+
-   note('햇볕과 친구, 보관함은 숲마다 따로 저장돼요. 백업 파일은 현재 숲 한 곳만 담아요.'));
+   note('충전한 숲은 함께 쓰고 햇볕과 친구, 보관함은 숲마다 따로 저장돼요. 백업 파일은 현재 숲 한 곳만 담아요.'));
  }
  function newSlot(){
   const option=(id,label,on)=>'<button type="button" data-j="opening" data-value="'+id+'" aria-pressed="'+on+'">'+label+'</button>';
@@ -59,21 +59,39 @@ window.ForestJournal=function(ui){
    note('봄 1일째부터 시작해요. 지금 숲은 그동안 쉬어 가요.')+action('create','새 숲에서 시작하기'));
  }
  const coins=n=>'<span class="jr-coins">'+icon('sun')+Number(n).toLocaleString('ko-KR')+'</span>';
- const confirmation='재료는 그대로 두고 배치를 확정할 때만 햇볕을 써요.';
- const balance=()=>'<span class="jr-wallet">'+coins(F.Sunlight.balance(read()))+'</span>';
+ const {Credits}=F,credit=ui.creditLabel;
+ const confirmation='재료는 그대로 두고 배치를 확정할 때만 숲을 써요.';
+ const wallet=()=>coins(F.Sunlight.balance(read()))+button('charge',credit(Credits.balance(read()))+' ＋','','jr-charge');
+ const testNote='<p class="credit-note">테스트 전용이에요. 실제 결제나 요금 청구는 없어요.</p>';
+ const won=n=>(n*110).toLocaleString('ko-KR')+'원';
+ function charge(n=Credits.packs[0],confirm=false){
+  if(!Credits.packs.includes(n))return;
+  const before=Credits.balance(read()),after=before+n,full=after>Credits.limit;
+  const total='<div class="jr-row credit-total"><small>충전 후 잔액</small><b>'+before.toLocaleString('ko-KR')+'숲 → '+after.toLocaleString('ko-KR')+'숲</b></div>';
+  const packs=Credits.packs.map((v,i)=>'<button class="credit-pack" data-j="pack" data-value="'+v+'" aria-pressed="'+(n===v)+'">'+
+   '<span class="credit-stack" aria-hidden="true">'+ui.creditIcon.repeat(i+1)+'</span><b>'+v+'숲</b><span>'+won(v)+'</span><i>'+(v===n?'✓':'')+'</i></button>').join('');
+  sheet(confirm?'테스트 충전 확인':'수북 충전소',
+   button(confirm?'pack':'store',confirm?'‹ 수북 충전소':'‹ 숲 관리',n,'jr-text')+
+   '<div class="credit-summary">'+credit(confirm?n:before)+'<small>'+(confirm?'테스트로 충전할 수량':'모든 숲에서 함께 쓰는 잔액')+'</small></div>'+
+   (confirm?'':'<div class="jr-row"><b>충전할 수량</b><small>예시 가격 · 1숲 = 110원</small></div>'+packs)+
+   (full?note('최대 99,999숲까지 보유할 수 있어요.'):total)+testNote+
+   action(confirm?'chargeNow':'verifyCharge',n+'숲 테스트 충전'+(confirm?' 확정':'하기'),n,full)+
+   (confirm?button('pack','취소',n,'jr-text jr-action'):''));
+ }
+ const balance=()=>'<div class="jr-wallet">'+wallet()+'</div>';
  function store(){
   const {active,slots}=Life.directory(read()),slot=slots[active];
   sheet('숲 관리',balance()+
    button('slots',art(region[active])+'<span>지금 머무는 숲<strong>'+esc(slot.name)+'</strong></span><b>숲 전환 〉</b>','','jr-home')+
    '<div class="jr-row"><strong>시간 가속</strong>'+button('speed','세부 설정 〉','','jr-text')+'</div>'+
    '<div class="jr-rates">'+[1,2,3,4].map(n=>button('quickRate',n+'×',n,n===ui.rate()?'jr-on':'')).join('')+'</div>'+
-   '<h3 class="jr-block">햇볕으로 이용하기</h3>'+ui.shardProduct()+
-   button('finished',ui.thumb('rock')+'<span><b>완성품 바로 놓기</b><small>재료 없이 완성된 사물을 배치해요.</small></span>〉','','jr-buy')+
-   button('materials','재료 상점으로 가기 〉','','jr-text jr-shop-link'));
+   '<h3 class="jr-block jr-row">프리미엄 상품'+button('charge','숲 충전 ＋','','jr-charge')+'</h3>'+ui.shardProduct()+
+   button('finished',ui.thumb('rock')+'<span><b>완성품 바로 놓기</b><small>재료 없이 완성된 사물을 배치해요.</small></span>'+credit(2)+'부터 〉','','jr-buy')+
+   button('materials',icon('sun')+' 햇볕으로 재료 사기 〉','','jr-text jr-shop-link jr-coins'));
  }
  function catalog(recipes){
   const choices=ui.finished(),s=read();
-  const rows=Object.values(F.FieldCraft.RECIPES).filter(r=>r.id!=='litter'&&
+  const rows=Object.values(F.FieldCraft.RECIPES).filter(r=>r.id!=='litter'&&!F.FieldCraft.lampLocked(s,r)&&
    (!r.regions||r.regions.some(k=>F.World.areaOpen(s,k)))&&(recipes||choices.has(r.id)));
   const featured=['rock','spring','shelter'];
   const rank=r=>featured.includes(r.id)?featured.indexOf(r.id):featured.length;
@@ -84,15 +102,16 @@ window.ForestJournal=function(ui){
     const good=choices.get(r.id),type=r.result.type||r.id;
     const sub=recipes?Object.entries(r.needs).map(([k,n])=>F.FieldCraft.spec(k).name+' '+n).join(' · '):good.reason||'재료 없이 바로 놓기';
     return button(recipes?'recipe':'offer',ui.thumb(type)+'<span><b>'+esc(r.tree?'기본 쉼터 · 성목 활용':r.name)+'</b><small>'+esc(sub)+'</small></span>'+
-      (recipes?'':coins(good.price))+' 〉',r.id,'jr-buy');
+      (recipes?'':credit(good.price))+' 〉',r.id,'jr-buy');
    }).join('')+(recipes?'':button('objects','길·돌담과 그 밖의 사물 보기 〉','','jr-text jr-shop-link'))+'</div>');
  }
  function detailsFor(id,recipes){
   const r=F.FieldCraft.RECIPES[id],good=ui.finished().get(id),s=read();
-  if(!r||!recipes&&!good)return catalog(recipes);
+  if(!r||F.FieldCraft.lampLocked(s,r)||!recipes&&!good)return catalog(recipes);
   const needs=Object.entries(r.needs),allSold=needs.every(([k])=>F.FieldCraft.sold(s,k));
   const total=allSold?needs.reduce((sum,[k,n])=>sum+F.RockMoss.price(s,k)*n,0):0;
-  const hint=r.tree?'다 자란 나무 한 그루가 쉼터로 바뀌어요.':id==='meadow-thatch-shelter'?'마른 억새 잎더미 곁에서 만들어요.':
+  const hint=r.id==='bamboo-lantern'?'그늘 대숲에서 판돌과 둥근 돌, 잔가지를 모아요. 불이 켜지면 주변 친구들이 따뜻해져요.':
+   r.id==='moss'?'이끼 자리는 말라도 쉬는 친구의 몸을 따뜻하게 해요.':r.tree?'다 자란 나무 한 그루가 쉼터로 바뀌어요.':id==='meadow-thatch-shelter'?'마른 억새 잎더미 곁에서 만들어요.':
    id==='stream-crossing'?'시냇물 위에 판돌 다섯 장을 놓아요.':'재료를 가까이 놓고 숲에서 조합해요.';
   sheet(esc(r.name),balance()+button(recipes?'recipes':'finished',recipes?'‹ 조합법':'‹ 완성품','','jr-text')+
    '<div class="jr-result">'+ui.thumb(r.result.type||r.id)+'<b>'+esc(r.name)+'</b></div><h3>재료로 만들기</h3>'+
@@ -101,12 +120,12 @@ window.ForestJournal=function(ui){
     note(r.needs['small-moss']?'작은 이끼는 바위에서 옮겨 심어요.':'큰 잎은 낙엽 다섯 장으로 만들어요.'))+
    button('materials','재료 상점으로 가기 〉','','secondary jr-action')+
    (good?'<h3 class="jr-block">완성품 바로 놓기</h3>'+note(good.reason||confirmation)+
-    action('instant',coins(good.price)+' 완성품 놓기',id,!!good.reason):''));
+    action('instant',credit(good.price)+' 완성품 놓기',id,!!good.reason):''));
  }
  function refreshMarket(){
   const root=document.querySelector('.jr-backdrop');
   if(!root?.querySelector('.jr-wallet'))return;
-  root.querySelector('.jr-wallet').innerHTML=coins(F.Sunlight.balance(read()));
+  root.querySelector('.jr-wallet .jr-coins').outerHTML=coins(F.Sunlight.balance(read()));
   const buy=root.querySelector('[data-j="instant"]');
   if(buy){
    const good=ui.finished().get(buy.dataset.value);
@@ -233,6 +252,17 @@ window.ForestJournal=function(ui){
      name:document.getElementById('jr-name').value.trim()||'새봄 숲'});
    }
    case 'switch':return ui.move(Number(id));
+   case 'charge':return charge();
+   case 'pack':return charge(Number(id));
+   case 'verifyCharge':return charge(Number(id),true);
+   case 'chargeNow':{
+    if(!b.isConnected||b.disabled)return;
+    b.disabled=true;
+    if(ui.commit(s=>Credits.charge(s,Number(id)))){
+     store();notice(id+'숲을 테스트 충전했어요.');
+    }else b.disabled=false;
+    return;
+   }
    case 'store':return store();
    case 'quickRate':ui.rate(Number(id));return store();
    case 'recipes':return catalog(true);

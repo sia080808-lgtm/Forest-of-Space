@@ -50,6 +50,7 @@
   ['bamboo-platform','낮은 대나무 평상',{'bamboo-segment':5},{via:'decor',type:'bamboo-decor-platform'},['lower']],
   ['bamboo-rain-basin','빗물 돌확',{boulder:1,'bamboo-segment':1},{via:'decor',type:'bamboo-decor-rain-basin'},['lower']],
   ['bamboo-leaf-canopy','잎 그늘막',{'bamboo-segment':3,'broad-leaf':3},{via:'decor',type:'bamboo-decor-leaf-canopy'},['lower']],
+  ['bamboo-lantern','작은 돌등',{slab:1,'round-stone':1,twig:1},{via:'decor',type:'bamboo-decor-lantern'},['lower']],
   ['bamboo-chime','대나무 풍경',{'bamboo-segment':2,twig:1},{via:'decor',type:'bamboo-decor-chime'},['lower']],
   ['meadow-wall','낮은 돌담 직선',{'round-stone':6},{via:'decor',type:'meadow-decor-wall'},['meadow']],
   ['meadow-sun-rock','볕받이 너럭바위',{slab:2},{via:'decor',type:'meadow-decor-sun-rock'},['meadow']],
@@ -65,8 +66,9 @@
  // 꾸미기에서 완성품으로 팔지 않고 조합으로만 새로 얻는 품목(기존 보유품·보관함은 그대로).
  const CRAFTED=Object.freeze(new Set(recipes.map(r=>r[3].type??r[0])));
 
- const names={'bamboo-grove':'ForestBambooGrove','creek-neighbors':'ForestCreekNeighbors',litter:'ForestLitter',trees:'ForestTrees',environment:'ForestEnvironment'};
+ const names={'bamboo-decor':'ForestBambooDecor','bamboo-grove':'ForestBambooGrove','creek-neighbors':'ForestCreekNeighbors',litter:'ForestLitter',trees:'ForestTrees',environment:'ForestEnvironment'};
  const dep=n=>typeof module==='object'?require('./'+n+'.js'):globalThis[names[n]];
+ const lampLocked=(s,r)=>r.id==='bamboo-lantern'&&!dep('bamboo-decor').unlocked(s,r.result.type);
  const bag=s=>s.world?.naturals;
  const state=s=>s.world.naturals??={seq:0,items:[]};
  const items=s=>bag(s)?.items??[];
@@ -242,7 +244,7 @@
     ...(fit.sites.length?{sites:fit.sites}:{}),...extra});
   };
   for(const recipe of Object.values(RECIPES)){
-   if(recipe.regions&&!recipe.regions.some(r=>W.areaOpen(s,r)))continue;
+   if(lampLocked(s,recipe)||recipe.regions&&!recipe.regions.some(r=>W.areaOpen(s,r)))continue;
    if(recipe.tree){
     // 자동 제안은 자연물에 가장 가까운 나무 하나, 직접 열었을 때는 닿는 나무를 모두 보여 고르게 한다.
     const found=trees.map(tree=>({tree,fit:tryPlan(s,recipe.id,gather(recipe,tree,TREE_REACH,pool,new Set(),only).map(p=>p.id),tree.id)}))
@@ -272,6 +274,7 @@
  function plan(s,recipeId,ids,point,treeId){
   const recipe=RECIPES[recipeId];
   if(!recipe)throw Error('조합을 확인해 주세요.');
+  if(lampLocked(s,recipe))throw Error('노을이나 밤에 그늘 대숲에서 작은 돌등을 먼저 발견해 주세요.');
   const list=ids.map(id=>onGround(s,id));
   if(!list.length||list.some(p=>!p)||new Set(ids).size!==ids.length)throw Error('조합할 자연물을 다시 확인해 주세요.');
   if(list.some(p=>!recipe.needs[p.type]))throw Error(recipe.name+'에 쓰지 않는 자연물이 섞였어요.');
@@ -374,6 +377,6 @@
     b.used.every(id=>typeof id==='string'&&/^(bamboo-log-\d+|pile:\d+)$/.test(id)));
   if(!ok)throw Error('자연물 기록을 확인해 주세요.');
  }
- return {MATERIALS,RECIPES,CRAFTED,LIMIT,REACH,TREE_REACH,STARTER_MOSS,SITE_CREDIT,items,placed,find,spec,specOf,appearance,pose,sold,stock,usable,fits,lies,distance,
+ return {lampLocked,MATERIALS,RECIPES,CRAFTED,LIMIT,REACH,TREE_REACH,STARTER_MOSS,SITE_CREDIT,items,placed,find,spec,specOf,appearance,pose,sold,stock,usable,fits,lies,distance,
   add,move,store,consume,expireMaterials,sites,siteUsable,useSites,pruneUsed,matureTrees,candidates,options,plan,pass,keyOf,grantStarter,settleStarter,validate};
 });

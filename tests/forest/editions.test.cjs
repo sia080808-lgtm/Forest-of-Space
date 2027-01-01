@@ -31,27 +31,27 @@ test('season changes give no stock and legacy stock is retired without affecting
  a.deepEqual(saved.editions.found,['geum']);a.equal(saved.editions.shards,undefined);
  a.equal(saved.editions.shardPeriod,undefined);
 });
-test('buying a season spends sunlight only on an eligible tree, until its next birth',()=>{
+test('buying a season spends forest credits only on an eligible tree, until its next birth',()=>{
  const s=F.create(0,51),p=s.individuals[0];
  const tree={id:'cherry-1'},other={id:'willow-1'},grove={...trees,active:()=>[tree,other]};
- const buy=(id,season='winter',t=grove)=>E.buyShard(s,t,F.Sunlight,id,season);
- s.sunlight.balance=E.shardPrice-1;
- a.throws(()=>buy(tree.id),/햇볕/);a.equal(tree.seasonMemory,undefined);
- a.equal(s.sunlight.balance,E.shardPrice-1);
- s.sunlight.balance=E.shardPrice*2;
+ const buy=(id,season='winter',t=grove)=>E.buyShard(s,t,F.Credits,id,season);
+ s.testForestCredits=E.shardPrice-1;
+ a.throws(()=>buy(tree.id),/숲/);a.equal(tree.seasonMemory,undefined);
+ a.equal(s.testForestCredits,E.shardPrice-1);
+ s.testForestCredits=E.shardPrice*2;
  a.throws(()=>buy(tree.id,'invalid'),/계절/);
  a.throws(()=>buy('missing'),/성목/);
  a.throws(()=>buy(tree.id,'winter',{...grove,stage:()=>1}),/나무/);
- a.equal(s.sunlight.balance,E.shardPrice*2);
+ a.equal(s.testForestCredits,E.shardPrice*2);
  buy(tree.id);
  a.throws(()=>buy(tree.id));
- a.equal(s.sunlight.balance,E.shardPrice);
+ a.equal(s.testForestCredits,E.shardPrice);
  a.equal(E.plan(s,'cherry',[p],{},tree).rates.seol,8);
  E.birth(s,{id:'test',species:p.species},p,null,'willow',{},other);a.equal(tree.seasonMemory,'winter');
  E.birth(s,{id:'test2',species:p.species},p,null,'cherry',{},tree);a.equal(tree.seasonMemory,undefined);
  a.equal(E.plan(s,'cherry',[p],{},tree).rates.seol,undefined);
- buy(other.id);a.equal(s.sunlight.balance,0);
- a.throws(()=>buy(tree.id),/햇볕/);
+ buy(other.id);a.equal(s.testForestCredits,0);
+ a.throws(()=>buy(tree.id),/숲/);
 });
 test('misses and previously worn looks never affect a roll, inheritance can change the blade count',()=>{
  const s=F.create(0,456);s.deviceId='mist';const p=s.individuals[0],rng=F.clone(s.rng);

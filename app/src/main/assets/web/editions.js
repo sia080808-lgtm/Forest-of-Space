@@ -228,7 +228,7 @@ function birth(s,child,parent,mate,tree,sky,source){
  if(!b.found.includes(key))b.found.push(key);
  return first?[key]:[];
 }
-const shardPrice=30;
+const shardPrice=1;
 function observation(s,Trees){
  const mature=Trees.active(s).filter(t=>Trees.stage(t)===2);
  const choices=mature.filter(t=>!t.seasonMemory);
@@ -237,13 +237,13 @@ function observation(s,Trees){
   !choices.length?'다 자란 나무들이 이미 계절을 기억하고 있어요.':'';
  return {reason,choices};
 }
-function buyShard(s,Trees,Sunlight,id,season){
+function buyShard(s,Trees,Credits,id,season){
  if(!Env.SEASONS.includes(season))throw Error('계절을 골라 주세요.');
  const {reason,choices}=observation(s,Trees);
  if(reason)throw Error(reason);
  const tree=choices.find(t=>t.id===id);
  if(!tree)throw Error('아직 계절을 기억하지 않은 성목을 골라 주세요.');
- Sunlight.spend(s,shardPrice);
+ Credits.spend(s,shardPrice);
  tree.seasonMemory=season;
 }
 return Object.freeze({catalog,groups,keys,parts,looks,materials,marks,crosses,chances,forecast,plan,rememberWeather,exposure,watchMeteor,welcome,watchRainbow,validKey,known,all,migrate,validate,expression,birth,shardPrice,observation,buyShard});

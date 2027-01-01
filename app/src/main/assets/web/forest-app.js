@@ -310,7 +310,7 @@ const scene=new ForestScene($('garden'),()=>inspector?.state||state),audio=new F
    ?F.storeStreamCrossing(next,target.id):F.storeCreekProp(next,target.id),
    ()=>notice(F.Recruitment.josa(target.name,'을','를')+' 보관했어요.')),
   checkPlacement:(point,target)=>{
-   if(target.recipe&&F.Sunlight.status(state,target.price))throw Error(F.Sunlight.status(state,target.price));
+   if(target.recipe&&F.Credits.status(state,target.price))throw Error(F.Credits.status(state,target.price));
    if(target.kind==='silvergrass'){
     const cost=target.purchase?F.Sunlight.status(state,F.Sunlight.prices.silvergrass):'';
     if(cost)throw Error(cost);
@@ -334,8 +334,17 @@ const sunlightLabel=(cost)=>'<span class="sunlight-price">'+sunlightCoin+'<span>
 const gainMark=$('sunlight-gain');
 gainMark.innerHTML=sunlightCoin+'<span></span>';
 $('sunlight-icon').innerHTML=sunlightCoin;
-let lastSunlight;
+const creditIcon='<svg class="credit-icon" viewBox="0 0 48 48" aria-hidden="true"><use href="#forest-credit"/></svg>';
+const creditLabel=n=>'<span class="credit-price">'+creditIcon+n.toLocaleString('ko-KR')+'숲</span>';
+let lastSunlight,lastCredits;
 function updateSunlight(){
+ const credits=F.Credits.balance(state);
+ if(credits!==lastCredits){
+  lastCredits=credits;
+  const text=credits.toLocaleString('ko-KR')+'숲';
+  $('credit-amount').textContent=text;
+  $('credit-balance').setAttribute('aria-label','보유 '+text+' · 수북 테스트 충전소 열기');
+ }
  const amount=F.Sunlight.balance(inspector&&!inspector.clip?inspector.state:state);
  if(amount!==lastSunlight){
   lastSunlight=amount;
@@ -1896,10 +1905,10 @@ function editionGuide(grown){
 function bladeLine(p){
  return p.blades?.map((n,i)=>n?Editions.parts[p.species][i]+' '+(n===100?'전체':n+'%'):'').filter(Boolean).join(' · ')||'';
 }
-// Both sunlight storefronts sell one immediate tree effect. There is no stock.
+// The shard is applied to one tree immediately.
 function shardProduct(){
  return '<button type="button" class="jr-buy" data-action="shards-open"><i class="shard-icon" aria-hidden="true"></i>'+
-  '<span><b>계절의 조각</b><small>나무 한 그루에 바로 적용</small></span><span class="jr-coins">'+icon('sun')+Editions.shardPrice+'</span> 〉</button>';
+  '<span><b>계절의 조각</b><small>나무 한 그루에 바로 적용</small></span>'+creditLabel(Editions.shardPrice)+' 〉</button>';
 }
 function seasonMemoryHtml(season='',id=''){
  const T=F.Trees,names=F.Environment.SEASON_NAMES;
@@ -1915,11 +1924,11 @@ function seasonMemoryHtml(season='',id=''){
   '<b>'+escape(T.name(t.id))+'</b><small>'+owner(t)+'</small><i aria-hidden="true"></i></button>').join('');
  const saved=waiting.map(t=>'<li>'+icon(t.seasonMemory)+'<span>'+escape(T.name(t.id))+' · '+names[t.seasonMemory]+
   '</span><small>'+(t.stored?'보관 중':'다음 포자까지')+'</small></li>').join('');
- const price=Editions.shardPrice,short=F.Sunlight.status(state,price);
+ const price=Editions.shardPrice,short=F.Credits.status(state,price);
  const help=reason||(!season?'나무에 기억시킬 계절을 골라 주세요.':'');
- const action=short||(chosen?'햇볕 '+price+'개로 '+escape(T.name(chosen.id))+'에 '+names[season]+' 적용':'나무를 골라 주세요');
+ const action=short||(chosen?price+'숲으로 '+escape(T.name(chosen.id))+'에 '+names[season]+' 적용':'나무를 골라 주세요');
  return '<section class="season-memory" data-season="'+season+'" data-tree="'+(chosen?escape(chosen.id):'')+'">'+
-  '<div class="shard-title"><b>한 번에 햇볕 '+price+'개</b><span>보유 '+F.Sunlight.balance(state).toLocaleString('ko-KR')+'개</span></div>'+
+  '<div class="shard-title"><b>한 번에 '+price+'숲</b><button data-j="charge" class="jr-text">보유 '+creditLabel(F.Credits.balance(state))+' ＋</button></div>'+
   '<p>선택한 나무에서 다음 포자 한 번에만 적용돼요.<br>환경 발현 확률은 2배, 날씨는 최근 하루 기준이에요.</p><div class="shard-grid">'+cards+'</div>'+
   (help?'<p class="shard-help">'+help+'</p>':'<h4>어느 나무에 적용할까요?</h4><p class="shard-hint">'+hint+' 기회</p><div class="shard-trees">'+trees+'</div>'+
    '<button type="button" class="shard-use" data-action="shard-use"'+(chosen&&!short?'':' disabled')+'>'+action+'</button>')+
@@ -3056,7 +3065,8 @@ function layoutRegion(card){
 }
 const SHOP_FIRST=['moss','shade','rock','zelkova','cherry','willow','bamboo-fern','reed','stream-kit','stream-crossing','creek-bank-seat','creek-moss-log','creek-riffle-stone','creek-touch-me-not','creek-watermilfoil'];
 const SHOP_BENEFITS={
- moss:'물을 머금고 쉬는 친구의 기운을 채워줘요.',
+ moss:'물과 기운을 나눠 주고, 말라도 쉬는 친구의 몸을 따뜻하게 해요.',
+ 'bamboo-decor-lantern':'겨울과 눈 오는 날, 노을부터 밤까지 주변을 따뜻하게 해요.',
  shade:'햇빛과 빗방울을 덜 맞는 그늘을 만들어요.',
  rock:'볕을 모아 광합성을 돕고 젖은 몸을 말려요.',
  crevice:'바람을 피하고 틈에 고인 물을 나눠줘요.',
@@ -3416,9 +3426,9 @@ function finishedOffers(){
  const offers=new Map(),items=new Map(shopProducts(true).map(p=>[p.type,p]));
  for(const r of Object.values(F.FieldCraft.RECIPES)){
   const price=F.finishedPrice(r.id),p=items.get(r.result.type||r.id);
-  if(!p||price===null||r.id==='stream-crossing'&&F.firstBridgeDue(state)||r.regions&&!r.regions.some(regionReady)||p.id&&F.Recruitment.starterGift(state,p.id))continue;
+  if(!p||price===null||F.FieldCraft.lampLocked(state,r)||r.id==='stream-crossing'&&F.firstBridgeDue(state)||r.regions&&!r.regions.some(regionReady)||p.id&&F.Recruitment.starterGift(state,p.id))continue;
   const item={...p,recipe:r.id,price};
-  offers.set(r.id,{...item,reason:shopAvailability(item,true)||F.Sunlight.status(state,price)});
+  offers.set(r.id,{...item,reason:shopAvailability(item,true)||F.Credits.status(state,price)});
  }
  return offers;
 }
@@ -3454,6 +3464,7 @@ function shopAvailability(p,preview=false){
  if(F.Recruitment.chooseStarterBeforePlacing(state,p.id))return '친구들에서 첫 손님을 먼저 골라주세요.';
  if(!p.id)return '추가할 자리가 없어요.';
  if(preview)return '';
+ if(p.recipe)return F.Credits.status(state,p.price);
  const missing=F.Sunlight.shortfall(state,shopPrice(p));
  return missing?'햇볕 '+missing.toLocaleString('ko-KR')+' 부족':'';
 }
@@ -3805,7 +3816,7 @@ function renderShopPlacement(){
  if(guestKit&&F.Recruitment.starterGift(state,shopDraft.id)||state.firstDay?.trail?.discovery&&(F.Recruitment.starterGift(state,shopDraft.id)||shopDraft.id==='crevice'&&guide)){
   $('editor').innerHTML=guestPlacement(shopDraft,guide,showPlacementError(problem));return;
  }
- const cost=F.finishedPrice(shopDraft.recipe)??F.layoutCost(state,scene.preview),shortage=F.Sunlight.status(state,cost);
+ const cost=F.finishedPrice(shopDraft.recipe)??F.layoutCost(state,scene.preview),shortage=placementWallet().status(state,cost);
  scene.layoutImpact=routeTarget?proposal:null;scene.layoutGrowth=null;
  const impact=type==='shade'?layoutImpactNote({kind:'shade',id:shopDraft.id,positions:scene.preview,error,purchase:true}):
   !error&&F.Trees.TYPES[type]?treeGrowthNote(shopDraft.id,scene.preview):'';
@@ -3829,13 +3840,17 @@ function updateShopShadePreview(){
  note.dataset.status=result.purchaseShade.status;
  updateText(note,shadeRouteText(result.purchaseShade.status));
  const badge=$('editor').querySelector('.ed-status');
- if(badge&&!placementChecking)updateText(badge,placementStatus(true,!F.Sunlight.status(state,F.finishedPrice(shopDraft.recipe)??F.layoutCost(state,scene.preview))));
+ if(badge&&!placementChecking)updateText(badge,placementStatus(true,!placementWallet().status(state,F.finishedPrice(shopDraft.recipe)??F.layoutCost(state,scene.preview))));
 }
+function placementWallet(){
+ return shopDraft?.recipe||facilityDraft?.recipe?F.Credits:F.Sunlight;
+}
+function placementPrice(n){return placementWallet()===F.Credits?creditLabel(n):sunlightLabel(n);}
 function shopPlacementDetails(type,cost){
- const remaining=F.Sunlight.balance(state)-cost;
+ const remaining=placementWallet().balance(state)-cost;
  const text=SHOP_BENEFITS[type];
  const benefit=text?'<p class="ed-benefit">'+escape(text)+'</p>':'';
- return benefit+(remaining<0?'':'<div class="ed-balance"><span>확정 후 잔액</span><strong>'+sunlightLabel(remaining)+'</strong></div>');
+ return benefit+(remaining<0?'':'<div class="ed-balance"><span>확정 후 잔액</span><strong>'+placementPrice(remaining)+'</strong></div>');
 }
 function returnToShop(){
  if(shopDraft?.recipe||facilityDraft?.recipe){
@@ -3848,7 +3863,7 @@ function returnToShop(){
 }
 function finishShopPurchase(name,cost,continueAt,type){
  if(shopDraft?.recipe||facilityDraft?.recipe){
-  endEditor();notice(name+' 배치 완료 · 햇볕 −'+cost);return;
+  endEditor();notice(name+' 배치 완료 · −'+cost+'숲');return;
  }
  if(state.firstDay?.trail?.discovery&&state.recruitment.settled.length<2&&['moss','crevice'].includes(type)){
   endEditor();notice(type==='moss'?'이끼를 놓았어요. 리들리가 쉬러 올 거예요.':'햇볕 '+(F.Sunlight.balance(state)+cost)+' → '+F.Sunlight.balance(state)+' · 촉촉한 은신처가 생겼어요.');
@@ -4313,7 +4328,7 @@ function saveEditorReturn(){
 }
 const MODULE_ARROWS=['→','↘','↓','↙','←','↖','↑','↗'];
 const moduleTurnButton=p=>'<button class="secondary" data-action="module-turn">방향 바꾸기'+(p.turn===undefined?'':' '+MODULE_ARROWS[p.turn])+'</button>';
-const moduleLinkButton=enabled=>'<button class="secondary" data-action="module-start" '+(enabled?'':'disabled')+'>이어 붙이기</button>';
+const moduleLinkButton=enabled=>shopDraft?.recipe?'':'<button class="secondary" data-action="module-start" '+(enabled?'':'disabled')+'>이어 붙이기</button>';
 const moduleTools=(p,valid,flipAction)=>'<div class="ed-module-links">'+moduleTurnButton(p)+moduleLinkButton(valid)
  +(F.BambooDecor.isBend(p.id)?mirrorButton(flipAction,p):'')+'</div>';
 function positionModule(p,q){
@@ -4331,6 +4346,7 @@ function moduleSourceError(batch,points=batch.points){
  catch(error){return {cost:0,error:error.message};}
 }
 function startModuleBatch(){
+ if(shopDraft?.recipe)return;
  const D=F.BambooDecor,p=selectedModule();
  if(!p||!D.family(p.id))return;
  const from=shopDraft?'shop':scene.restorePreview?'storage':'owned';
@@ -4539,14 +4555,14 @@ function startRestore(id){
 }
 function placementStatus(valid,affordable){
  if(!valid)return '배치 불가';
- if(!affordable)return '햇볕 부족';
+ if(!affordable)return placementWallet()===F.Credits?'숲 부족':'햇볕 부족';
  const impact=scene.layoutImpact;
  if(impact?.purchaseShade?.status==='blocked'||impact?.status==='blocked'||(impact?.elephan?.before&&!impact.elephan.after))return '이동 경로 주의';
  return '✓ 배치 가능';
 }
 function placementPanel(title,valid,message,action,more='',cost=0,details='',affordable=true,repeat=false){
  const disabled=valid&&affordable?'':'disabled';
- const price=cost?' '+sunlightLabel(cost):'';
+ const price=cost?' '+placementPrice(cost):'';
  const verb=repeat==='place'?'놓고':'심고';
  const controls=repeat
   ?'<button class="secondary" data-action="shop-save-next" '+disabled+'>'+verb+' 계속'+price+'</button><button class="primary ed-confirm" data-action="'+action+'" '+disabled+'>배치 확정'+price+'</button>'
@@ -4630,7 +4646,7 @@ function renderFacilityEditor(){
   ?'<button class="secondary" data-action="facility-copy" '+(F.Shelter.canCopy(state,old)?'':'disabled')+'>복사 '+sunlightLabel(F.Sunlight.prices.shelter)+'</button>'
    +(inManagement?'':store):'';
  const more=editorMenu('<div class="ed-extra">'+(inManagement?'':flip)+extra+'</div>'+editorPad('facility-shift'));
- const cost=F.finishedPrice(d.recipe)??F.shelterCost(state,d.id,d.kind),shortage=F.Sunlight.status(state,cost);
+ const cost=F.finishedPrice(d.recipe)??F.shelterCost(state,d.id,d.kind),shortage=placementWallet().status(state,cost);
  d.placementError=error;
  d.shelterBlocked=F.Shelter.editBlocked(state,d.id,d.kind);
  const impact=routeImpactNote()||!d.shelterBlocked&&layoutImpactNote({kind:'shelter',id:d.id,facility:{action:d.kind,draft:{x:d.x,y:d.y,flip:d.flip},proposal,preview:scene.facilityPreview,error}});
@@ -6408,7 +6424,7 @@ const journal=ForestJournal({
   box.querySelector('button').focus({preventScroll:true});
  },
  confirm(name,yes,no){dialog('포자를 틔울까요?',name+'에 포자 한 개를 심어요.',[{label:'다시 고르기',fn:no},{label:'틔우기',fn:yes}]);},
- shardProduct,spores(){kin='spores';switchTab('friends');},
+ creditIcon,creditLabel,shardProduct,spores(){kin='spores';switchTab('friends');},
  family(){kin='kin';switchTab('friends');}
 });
 function handle(e){
@@ -6426,7 +6442,7 @@ function handle(e){
   const {season,tree}=box.dataset;
   if(a==='shard-pick')return refreshShardPanel(box,b.dataset.season,tree,'.shard-grid [aria-pressed="true"]');
   if(a==='shard-tree')return refreshShardPanel(box,season,b.dataset.id,'.shard-trees [aria-pressed="true"]');
-  commit(s=>Editions.buyShard(s,F.Trees,F.Sunlight,tree,season),()=>{
+  commit(s=>Editions.buyShard(s,F.Trees,F.Credits,tree,season),()=>{
    closeDialog();
    notice(F.Trees.name(tree)+'에 '+F.Environment.SEASON_NAMES[season]+'의 기억을 남겼어요.');
   });
@@ -6436,7 +6452,8 @@ function handle(e){
   if(b.dataset.j==='close'){closeDialog();return;}
   if(!ready||storySession||inspector||handedOff||adminAdvance||storageFailed)return;
   if(b.dataset.j==='slots'&&editor){notice('꾸미기를 마치고 숲을 옮겨 주세요.');return;}
-  if(b.dataset.j==='store'||b.dataset.j==='slots')closeWorldTools();
+  if(b.dataset.j==='charge'&&editor){notice('꾸미기를 마친 뒤 충전해 주세요.');return;}
+  if(b.dataset.j==='charge'||b.dataset.j==='store'||b.dataset.j==='slots')closeWorldTools();
   if(['speed','quickRate'].includes(b.dataset.j)&&adminOn&&adminSpeed!==1){notice('관리자 배속을 먼저 해제해 주세요.');return;}
   try{journal.handle(b);}catch(error){notice(error.message);}
   return;

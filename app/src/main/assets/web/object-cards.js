@@ -105,6 +105,10 @@ function decorModel(s,id,d){
   const wind=s.weather.wind;
   m.metrics=[metric('wind','현재 바람',number(wind)+' / 100')];
   m.status=wind>=14&&wind<55&&!s.environment.storm?'친구가 가까이 오면 풍경이 울려요.':'바람이 알맞게 불 때 소리가 나요.';
+ }else if(type===D.LAMP){
+  m.status=D.lampLit(s,F.Environment)?'돌등에 불이 켜져 주변에 온기가 퍼져요.':'해가 지면 불이 켜져요.';
+  m.effects.push('노을과 밤에 켜지고 겨울이나 눈 오는 날에는 낮에도 켜져요.',
+   '불빛 안에 있는 추운 친구의 체감 온도가 최대 '+D.LAMP_HEAT+' 올라요. 온기는 가장 강한 하나만 적용돼요.');
  }else if(type===D.LANTERN){
   m.status=['dusk','night','deep'].includes(F.Environment.timeKey(s))?'돌등에 불이 켜졌어요.':'해가 지면 돌등에 불이 들어와요.';
  }else if(type===D.FLAG){
@@ -331,7 +335,7 @@ function model(s,id){
   m.rows=[['친구가 들고 있는 낙엽',amount(carry)],['거름이 되는 속도',number(Math.min(z.O*60,rates.perMinute))+' / 분'],['놀이 후 분해 촉진',rates.boost>1?number(Math.max(0,until-s.worldTick))+'초 남음':'없음'],['오늘 떨어진 낙엽',number(s.objects.arrivedToday)+' / '+number(s.objects.dayQuota)+'장'],['오늘 더 떨어질 수 있는 양',number(Math.max(0,Math.min(remaining,Math.floor(lcap-floor+1e-9))))+'장'],['숲의 낙엽더미',L.piles(s).length+'개 · 낱잎 '+L.leaves(s).length+'장'],['작은 이웃',(()=>{const I=F.Creatures.info(s,pile?id:null),bits=[];if(pile&&I.springtail)bits.push('톡토기가 분해를 돕는 중(×1.25)');if(I.ant)bits.push(I.ant.tend?'짐꾼개미가 솜깍지 감로 곁에서 쉬는 중':I.ant.carry?'짐꾼개미가 낙엽을 옮기는 중':F.Creatures.antActive&&!F.Creatures.antActive(s)?'짐꾼개미가 둥지 안에서 쉬는 중':'짐꾼개미 둥지가 있어요'+(I.ants&&I.ants.length>1?' (숲에 '+I.ants.length+'군락)':''));const S=F.Creatures.inSoil(s,id);if(S.gnat)bits.push(S.soilmite||S.rove?'젖은 낙엽에 뿌리날파리 유충, '+[S.soilmite&&'흙지기',S.rove&&'쏙쏙이'].filter(Boolean).join('·')+'가 줄이는 중':'젖은 낙엽에 뿌리날파리가 살아요. 말라야 줄어요');else if(S.soilmite)bits.push('흙지기가 남은 먹이를 찾는 중');if(F.Creatures.pillNear?.(s,z))bits.push('돌돌이가 낙엽 분해를 조금 돕는 중');return bits.join(' · ')||'아직 없어요';})()]];
   m.effects=['낙엽 놀이: 기운 +2/분. 거름 먹기: 영양 +1/분(50까지, 영양 종족값에 따라 빨라지거나 느려짐). 비가 그친 뒤 비옥한 거름 곁에 쉬면 뿌리가 영양을 많이 흡수해 과잉이 올 수 있어요.','낙엽은 평균 1분에 한 장씩 숲 곳곳에 떨어지고, 한 구역에 다섯 장이 모이면 더미가 돼요. 낱잎은 분해되지 않고 더미와 이 자리에서만 거름이 돼요.','바닥 낙엽이 '+number(lcap)+'장이면 새 낙엽은 잠시 멈춰요. 거름이 용량을 넘으면 흙으로 스며들어요.'];
  }else if(type==='moss'){
-  m.description='수태처럼 물을 머금었다가 천천히 내주고, 기운을 회복해요.';
+  m.description='포근한 이끼는 물이 말라도 쉬는 친구의 체감 온도를 최대 '+F.Vitals.MOSS_HEAT+' 높여요. 온기는 가장 강한 하나만 적용돼요.';
   m.metrics=[metric('water','저장된 물',amount(z.S)+' / '+O.capacity(s,id),'아주 적은 양만 머금어요'),metric('space','사용 / 전체 공간',number(u.used)+' / '+number(O.spaceCapacity(s,id)/4),'예약 '+number(u.reserved)+'공간'),metric('water2','쉬는 친구의 수분','+3 / 분','55까지 · 과습으로는 올리지 않아요'),metric('energy','이용 시 기운','+2 / 분','기운 80%까지')];
   m.gauge=meter('이끼가 머금은 물',z.S,O.capacity(s,id));m.status=!weatherSafe||F.Environment.precipitation(s,'rain')>=.6?'날씨가 거세면 안전한 곳에서 쉬어요.':z.S<=0?'물은 말랐어도 놀이와 회복은 가능해요.':'수분은 조금 나누고, 회복은 서서히 도와줘요.';
   m.rows=[['뿌리 수분 흡수',absorptionLabel(F)],['쉬는 친구에게 나누는 물','최대 3 / 분'],['현재 이용',u.count+'명'],['이동 중',u.moving+'명']];m.effects=['안전하게 자리에 머문 시간만큼 회복해요. 들어오는 순간 수치가 오르지는 않아요.','물이 부담스러운 친구(물 종족값 1~2)는 샘터보다 이끼를 먼저 찾아요. 물이 없어도 기운 회복은 유지돼요.'];

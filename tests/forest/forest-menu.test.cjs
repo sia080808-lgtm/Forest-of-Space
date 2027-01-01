@@ -32,7 +32,7 @@ test('individual moss keeps its identity and age through transplant, stand move 
 });
 test('finished placement charges the displayed price once, and never consumes materials',()=>{
  const s=F.create(0,18);
- s.sunlight.balance=18;
+ s.sunlight.balance=18;s.testForestCredits=2;
  for(const x of [.32,.4])C.add(s,'small-moss',{x,y:.4});
  C.add(s,'boulder',{x:.55,y:.46});
  const snapshot=F.clone(s);
@@ -43,18 +43,18 @@ test('finished placement charges the displayed price once, and never consumes ma
  a.throws(()=>F.transaction(s,d=>F.buyFinished(d,'rock',{x:-50,y:-50}),()=>true));
  a.deepEqual(s,snapshot);
  const next=F.transaction(s,purchase,()=>true);
- a.equal(F.Sunlight.balance(next),0);
+ a.equal(F.Sunlight.balance(next),18);a.equal(F.Credits.balance(next),0);
  a.ok(F.Objects.patch(next,'rock-2'));
  a.deepEqual(next.world.naturals,s.world.naturals);
- a.throws(()=>F.buyFinished(next,'rock',{x:.7,y:.65}),/햇볕/);
+ a.throws(()=>F.buyFinished(next,'rock',{x:.7,y:.65}),/숲/);
  F.valid(next);
 });
 test('finished goods respect discovery, tutorial and recipe exclusions',()=>{
  const s=F.create(0,18);
- a.deepEqual(['rock','spring','shelter'].map(F.finishedPrice),[18,32,36]);
+ a.deepEqual(['rock','spring','shelter'].map(F.finishedPrice),[2,3,4]);
  for(const r of Object.values(C.RECIPES)){
   if(F.finishedPrice(r.id)==null||['rock','spring','shelter'].includes(r.id))continue;
-  a.equal(F.finishedPrice(r.id),Math.ceil(r.price*1.8),r.id);
+  a.equal(F.finishedPrice(r.id),Math.max(2,Math.ceil(r.price/5)),r.id);
  }
  for(const id of ['moss','litter','tree-shelter','meadow-wall','missing']){
   a.equal(F.finishedPrice(id),null,id);
