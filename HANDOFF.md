@@ -1,3 +1,8 @@
+# 1.3.291 (477) · 2027-01-01 · Codex · 독립 숲과 포자 연구 노트 배포 준비
+
+- [PR #540](https://github.com/sia080808-lgtm/Forest-of-Space/pull/540) · codex/forest-slots-spore-journal · 기능 커밋 2175860b3e0a43ffee24d7f3daa67d004a58c44a. 사용자 머지·릴리즈 요청으로 Gradle, Manifest, 엔진, npm과 버전 검사를 1.3.291 (477)로 갱신했다.
+- 버전 반영 후 패키지·숲 슬롯·발아 검사 10건 통과. 결제 기능 없음. PR 검사 이후 main 빌드에서 기존 인증서, 버전, APK 체크섬을 검증한다. Android 실기기 설치와 장시간 동작은 미확인.
+
 # 2027-01-01 · Codex · 숲 네 칸과 시간 가속, 포자 보관과 가계도
 
 - 기준 main 2c21748df3ff380d36b925c7d0b0ae35b5cc9b9d (#539), [변경 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/forest-slots-spore-journal). PR 검토용 변경. 결제, 잠금, 버전 변경, 머지, APK 배포 없음.
