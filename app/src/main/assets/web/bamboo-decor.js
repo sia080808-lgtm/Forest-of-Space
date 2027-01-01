@@ -68,6 +68,21 @@
   return [type,Object.freeze({type,name,price,width,base,frame,group,module,variant,aboveSnow,goal,art,atlas:furniture?[1536,1024]:[1774,887],anchor,region:'meadow',limit:module?24:12})];
  })));
  const ROOF='meadow-decor-thatch-shelter',SUN_ROCK='meadow-decor-sun-rock',STONE_BENCH='meadow-decor-stone-bench';
+ // The bamboo lamp is distinct from the meadow's cosmetic star lantern.
+ const LAMP='bamboo-decor-lantern',LAMP_RADIUS=.18,LAMP_HEAT=6;
+ function lampLit(s,env){
+  const t=env.timeKey(s);
+  return t==='dusk'||t==='night'||t==='deep'||s.weather.kind==='snow'||env.season(s)==='winter';
+ }
+ function lampWarmth(s,p,env){
+  const items=s.world?.bambooDecor?.items;
+  if(!items?.length||p.y>W.BAMBOO_BAND.y1+LAMP_RADIUS/1.6||!W.areaOpen(s,'lower'))return 0;
+  for(const lamp of items){
+   if(lamp.stored||Math.abs(lamp.x-p.x)>LAMP_RADIUS||!lamp.id.startsWith(LAMP+'-'))continue;
+   if(distance(lamp,p)<=LAMP_RADIUS)return lampLit(s,env)?LAMP_HEAT:0;
+  }
+  return 0;
+ }
  const FLAG='meadow-decor-wind-pennant',LANTERN='meadow-decor-star-lantern';
  const WALL='meadow-decor-wall',GRAVEL='meadow-decor-gravel';
  const BASIN='bamboo-decor-rain-basin',CHIME='bamboo-decor-chime',BASIN_CAPACITY=8;
@@ -426,7 +441,7 @@
   }
   if(!W.areaOpen(s,'lower'))return;
   if(view&&pointInRegion(s,view,'lower')&&['dusk','night','deep'].includes(Env.timeKey(s)))
-   award(s,'bamboo-decor-lantern',event,view);
+   award(s,LAMP,event,view);
   if(!shown||unlocked(s,'rain-basin'))return;
   const drinking=s.individuals.find(p=>p.active&&!p.mounted&&p.motion?.tick===s.worldTick&&p.motion.kind==='drink'&&
    p.motion.water>0&&pointInRegion(s,p,'lower')&&shown(p));
@@ -530,5 +545,5 @@
     throw Error('대나무 풍경 반응 기록을 확인해 주세요.');
   }
  }
- return {pathSoil,meadowTread,ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,STONE_BENCH,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,THATCH_COVER,thatchWindbreak,meadowWindCover,meadowApproach,meadowStarter,grantMeadowStarter,completeMeadowStarter,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
+ return {LAMP,LAMP_RADIUS,LAMP_HEAT,lampLit,lampWarmth,pathSoil,meadowTread,ART,PEBBLES,ROAD,BEND,FENCE,catalog,meadowCatalog,GRAVEL,WALL,ROOF,SUN_ROCK,STONE_BENCH,FLAG,LANTERN,BASIN,CHIME,BASIN_CAPACITY,bags,isBarrier,isBend,moduleTypes,moduleName,meadowSeats,meadowRoof,THATCH_COVER,thatchWindbreak,meadowWindCover,meadowApproach,meadowStarter,grantMeadowStarter,completeMeadowStarter,typeOf,spec,state,records,unlocked,nextId,locked,pose,footprint,footprints,forageGround,walls,sharesPost,sites,candidates,check,afterPlacement,observe,validate,family,isModule,distance,step,shape,snap,extensions,basins,basin,banks,basinMouth,water,collectRain,hearChime,chimeLook};
 });

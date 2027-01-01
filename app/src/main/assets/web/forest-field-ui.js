@@ -13,7 +13,7 @@ function mount({F,read,scene,panel,commit,notice,escape,thumb,icon,focus,layout,
   !F.BambooDecor.unlocked(read(),r.result.type);
  const recipeType=r=>r.result.type||r.id;
  const available=r=>!r.regions||r.regions.some(id=>F.World.areaOpen(read(),id));
- const activeRecipes=type=>Object.values(C.RECIPES).filter(r=>r.needs[type]&&available(r));
+ const activeRecipes=type=>Object.values(C.RECIPES).filter(r=>r.needs[type]&&available(r)&&!C.lampLocked(read(),r));
  const title=type=>C.spec(type).name;
  const M=F.RockMoss;
  const sale=type=>!M.intro(read())&&F.Recruitment.starterGift(read(),'moss')&&type==='small-moss'&&!read().world.naturals?.starter;

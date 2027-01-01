@@ -385,3 +385,31 @@ test('a cold Madi takes the other seat on the stone it gave to a friend',()=>{
  }
  assert.fail('both friends should warm up at the same stone');
 });
+
+test('dry moss insulates only after arrival, and lit lanterns warm nearby friends without stacking',()=>{
+ const {s,r}=garden(5),D=F.BambooDecor,E=F.Environment;
+ Admin.run(F,s,'area','lower',true);
+ const moss=F.Objects.patch(s,'moss');moss.S=0;
+ const value=()=>V.temperature(s,r).value;
+ const before=value();
+ r.objectTask={object:'moss',kind:'moss'};r.objectArrived=false;
+ assert.equal(value(),before);
+ r.objectArrived=true;
+ assert.equal(value(),before+4);assert.ok(V.coldExposure(s,r)<1);
+ moss.S=1;assert.equal(value(),before+4);
+ Object.assign(r,{x:1.1,y:-1.24});
+ s.worldTick=E.TIME_START.noon+1;
+ const lamp={id:D.LAMP+'-1',x:r.x+.1,y:r.y};
+ s.world.bambooDecor={items:[lamp]};
+ const raw=V.temperatureValue(s,r);
+ assert.equal(value(),raw+4);
+ s.worldTick=E.TIME_START.dusk+1;
+ assert.equal(value(),V.temperatureValue(s,r)+6);
+ r.objectArrived=false;
+ assert.equal(value(),V.temperatureValue(s,r)+6);
+ lamp.x+=.2;assert.equal(value(),V.temperatureValue(s,r));
+ lamp.x=r.x;s.worldTick=E.TIME_START.noon+1;s.weather.kind='snow';
+ assert.equal(value(),V.temperatureValue(s,r)+6);
+ s.climate.T=V.tempBand(r).lo-1;s.weather.wind=0;
+ assert.equal(value(),V.tempBand(r).lo);assert.ok(V.warmEnough(s,r));assert.equal(V.coldExposure(s,r),0);
+});

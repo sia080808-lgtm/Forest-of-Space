@@ -22,7 +22,7 @@ function lay(s,needs,near){
 }
 const recipe=id=>C.RECIPES[id].needs;
 test('recipes use known naturals and existing art; no gathering, stock crafting or felling entry point',()=>{
- a.equal(Object.keys(C.RECIPES).length,27);a.ok(C.RECIPES['tree-shelter'].tree);
+ a.equal(Object.keys(C.RECIPES).length,28);a.ok(C.RECIPES['tree-shelter'].tree);
  for(const r of Object.values(C.RECIPES))for(const type of Object.keys(r.needs))a.ok(C.MATERIALS[type],type);
  for(const d of Object.values(C.MATERIALS)){
   a.ok(fs.existsSync(path.join(web,d.art)),d.art);a.ok(d.price>0&&d.sold.length);
@@ -311,4 +311,26 @@ test('stored naturals survive reload but cannot be offered, consumed or spent re
  a.throws(()=>C.store(t,p.id));a.throws(()=>F.moveNatural(t,p.id,{x:-9,y:-9}));a.equal(p.stored,true);
  F.moveNatural(t,p.id,{x:p.x,y:p.y});a.equal(p.stored,undefined);
  a.equal(C.candidates(t)[0].key,o.key);a.equal(t.sunlight.balance,before);F.valid(t);
+});
+
+test('small stone lantern requires its dusk discovery, then crafts without spending credits',()=>{
+ const s=forest(),at=ground(s,{x:1.53,y:-.7}),key='bamboo-lantern',D=F.BambooDecor,E=F.Environment;
+ const ids=lay(s,recipe(key),at);
+ a.ok(!C.candidates(s).some(c=>c.recipe===key));
+ a.throws(()=>F.craft(s,key,ids),/발견/);
+ s.testForestCredits=10;
+ a.throws(()=>F.buyFinished(s,key,at),/발견/);
+ s.worldTick=E.TIME_START.dusk+1;
+ D.observe(s,{x:1.1,y:-1.24},()=>false,E,F.BambooLife,F.event);
+ a.equal(D.records(s).filter(p=>p.stored).length,1);
+ a.deepEqual(C.candidates(s).map(c=>c.recipe),[key]);
+ const view=F.craftPreview(s,key,ids);a.ok(view.ok,view.reason);
+ const made=F.craft(s,key,ids);
+ a.equal(D.typeOf(made.id),D.LAMP);a.equal(s.testForestCredits,10);
+ a.ok(ids.every(id=>!C.find(s,id)));a.throws(()=>F.craft(s,key,ids));
+ a.equal(D.lampWarmth(s,made.spot,E),6);
+ a.equal(D.lampWarmth(s,{...made.spot,x:made.spot.x+.19},E),0);
+ F.storeObject(s,made.id);
+ a.equal(D.lampWarmth(s,made.spot,E),0);
+ F.valid(s);
 });

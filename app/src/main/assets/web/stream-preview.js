@@ -1256,6 +1256,7 @@
    this.mirrorButton.setAttribute('aria-pressed',String(!!this.target?.flip));
    const hasKit=path&&Forest.World.streamKits(this.scene.state())>0;
    this.saveButton.textContent=path?(hasKit?'저장 · 키트 1개':'키트 필요'):this.target?.stored?'꺼내 놓기':this.target?.id&&!this.target.purchase?'배치 저장':
+    this.target?.recipe?'놓기 · '+this.target.price+'숲':
     (this.target?.planting?'심기':'놓기')+' · 햇볕 '+(this.target?.price??Forest.Sunlight.prices['stream-crossing']);
    const unchanged=this.original&&this.previewProp&&
     this.original.flip===this.previewProp.flip&&Math.hypot(this.original.x-this.previewProp.x,(this.original.y-this.previewProp.y)*1.6)<.0005;

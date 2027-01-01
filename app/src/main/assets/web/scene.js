@@ -7217,6 +7217,15 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    }});
   }
  }
+ makeLampHalo(){
+  const tile=ForestEffects.canvas(160,160),ink=tile.getContext('2d');
+  const light=ink.createRadialGradient(80,80,0,80,80,80);
+  light.addColorStop(0,'rgba(255,210,107,.62)');
+  light.addColorStop(.66,'rgba(252,186,77,.24)');
+  light.addColorStop(1,'rgba(246,172,55,0)');
+  ink.fillStyle=light;ink.fillRect(0,0,160,160);
+  return tile;
+ }
  drawRegionalDecor(c,w,h,s,view,layers,region){
   const D=Forest.BambooDecor,aboveSnow=[],ground=[],paths=[];
   const meadow=region==='meadow';
@@ -7269,6 +7278,14 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
    if(!planted&&(!p.flat||p.aboveSnow)&&p.frame&&overlapsView(view,p.x-p.width-p.height*1.4,top,p.x+p.width+p.height*1.4,p.y+p.height*.43))
     aboveSnow.push(()=>globalThis.ForestSeasonalLight?.grounded(c,Forest.Environment.solar(s),art,rect,p.flip,type,
      p.flat?0:.25,p.frame,anchor));
+   // Keep the halo visible at the edge even if the body is just outside.
+   if(type===D.LAMP&&D.lampLit(s,Forest.Environment)){
+    const r=D.LAMP_RADIUS;
+    if(overlapsView(view,p.x-r,p.y-r/1.6,p.x+r,p.y+r/1.6)){
+     const tile=this.lampHalo??=this.makeLampHalo();
+     aboveSnow.push(()=>c.drawImage(tile,(p.x-r)*w,p.y*h-r*w,2*r*w,2*r*w));
+    }
+   }
    const right=p.flip?p.x+p.width*anchor:left+p.width;
    const roofTop=type===D.ROOF?top-p.height*36/311:top;
    if(!overlapsView(view,right-p.width,roofTop,right,top+p.height))continue;
@@ -7281,7 +7298,7 @@ const face=moving?mdir:Math.cos(t*.05+ph)>0?1:-1;
     if(!meadow&&(!p.flat||p.aboveSnow)){
      const depth=this.objectSnowAt(p);
      if(depth){
-      const profile=type===D.CHIME?'chime':type===D.BASIN?'rim':type==='bamboo-decor-lantern'?'lamp':p.flat?'slab':'stone';
+      const profile=type===D.CHIME?'chime':type===D.BASIN?'rim':type===D.LAMP?'lamp':p.flat?'slab':'stone';
       ForestEffects.surfaceSnow(c,art,depth,rect,p.frame,profile);
      }
     }

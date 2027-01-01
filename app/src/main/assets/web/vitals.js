@@ -135,10 +135,17 @@ function temperatureValue(s,p,exposure,shadeFactor){
 }
 function careActive(s,p,mode){const care=p?.madiCare;return care?.mode===mode&&care.until>s.worldTick;}
 function windCooling(s,p,local){return local>tempBand(p).hi&&careActive(s,p,'wind')?p.madiCare.amount:0;}
+const MOSS_HEAT=4;
+const Decor=typeof module==='object'?require('./bamboo-decor.js'):globalThis.ForestBambooDecor;
 function warmth(s,p){
+ if(!p?.active||p.mounted)return 0;
+ // Water affects drinking only. A dry moss bed still insulates its occupant.
+ const moss=restingAt(p,'moss')&&Obj().patch(s,p.objectTask.object)?MOSS_HEAT:0;
+ const lamp=s.world?.bambooDecor?.items?.length?Decor.lampWarmth(s,p,dep('environment')):0;
  const old=careActive(s,p,'warmth')?p.madiCare.amount:0;
- return Math.max(old,Warm.at(s,p)?.amount||0);
+ return Math.max(moss,lamp,old,Warm.at(s,p)?.amount||0);
 }
+function warmEnough(s,p){const heat=warmth(s,p);return heat>0&&temperatureValue(s,p)+heat>=tempBand(p).lo;}
 function temperature(s,p){
  const {lo,hi}=tempBand(p),raw=temperatureValue(s,p);
  const value=raw<lo?Math.min(lo,raw+warmth(s,p)):raw>hi?Math.max(hi,raw-windCooling(s,p,raw)):raw;
@@ -215,5 +222,5 @@ function step(s,p,{light,inside,moving,held,ledger}){const b=band(p),tr=T().ofPe
 function targets(p){const b=band(p),nb=band(p,'n');return {water:{start:b.warnLo,end:b.mid},nutrition:{start:nb.warnLo,end:nb.mid},energy:{start:40,end:80},band:b,nutritionBand:nb};}
 function validate(s){for(const p of s.individuals){if(p.vit!==undefined&&p.vit!==2)throw Error('능력치 기록을 확인해 주세요.');for(const k of ['moodSync','damageSync','compostSeconds'])if(p[k]!==undefined&&!(Number.isFinite(p[k])&&p[k]>=0&&p[k]<=1e9))throw Error('능력치 기록을 확인해 주세요.');}
  if(Obj().patchesOf(s,'rock').some(r=>r.sun!==undefined&&!(Number.isFinite(r.sun)&&r.sun>=0&&r.sun<=100)))throw Error('햇살 바위 기록을 확인해 주세요.');}
-return Object.freeze({tempBand,ROCK_BOOST,ROOT_XP,ROOT_BOOST,rooted,NUTRITION_USE,COMPOST_FEED,baseWaterUse,photoWaterUse,photoGrade,photoStatus,awardPhotoGrowth,loseConditionEnergy,restNutrition,restingAt,band,zone,energyPts,shown,sleepTime,isDay,coolAt,COOL,isCold,chill,coldExposure,careActive,TEMPERATURE_BAND,temperature,temperatureValue,rockSun,sunStep,migrate,step,targets,validate,SUN});
+return Object.freeze({MOSS_HEAT,warmEnough,tempBand,ROCK_BOOST,ROOT_XP,ROOT_BOOST,rooted,NUTRITION_USE,COMPOST_FEED,baseWaterUse,photoWaterUse,photoGrade,photoStatus,awardPhotoGrowth,loseConditionEnergy,restNutrition,restingAt,band,zone,energyPts,shown,sleepTime,isDay,coolAt,COOL,isCold,chill,coldExposure,careActive,TEMPERATURE_BAND,temperature,temperatureValue,rockSun,sunStep,migrate,step,targets,validate,SUN});
 });
