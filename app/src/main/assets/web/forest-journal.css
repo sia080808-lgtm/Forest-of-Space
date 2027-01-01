@@ -136,3 +136,17 @@
  #shell>header .head-actions{gap:3px}
  #shell>header .sunlight-balance>span:nth-child(2){display:none}
 }
+
+/* A separate layer stays mounted across both garden views. */
+#forest-transition:not([hidden]){display:grid;position:fixed;inset:0;z-index:2000;place-items:center;background:#faf6ec url(assets/forest/welcome-paper.jpg) center/cover;color:#434631;outline:0;touch-action:none}
+.crossing{width:min(86vw,420px);text-align:center;margin-bottom:8vh}
+.crossing-art{position:relative;height:clamp(94px,19vh,169px);background:url(assets/forest/regions/creek.webp) center/cover;mask-image:radial-gradient(ellipse,#000 28%,transparent 72%)}
+.crossing-art span{position:absolute;inset:12% 35% 17%;background:url(assets/forest/species/ridley-portrait.png) center/contain no-repeat;animation:crossing-breathe 1.8s ease-in-out infinite}
+.crossing h2{font:600 29px/1.45 Gowun,sans-serif;margin:0 0 24px;overflow-wrap:anywhere}
+.crossing-status{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font:15px/1.5 Pretendard,sans-serif}
+.crossing-status b{color:#566c43;font-size:16px;font-variant-numeric:tabular-nums}
+.crossing [role=progressbar]{height:7px;margin-top:12px;border-radius:10px;background:#dedaC9;overflow:hidden}
+.crossing i{display:block;height:100%;width:var(--done);border-radius:inherit;background:linear-gradient(90deg,#a4b276,#5b7547);transition:width .12s ease-out}
+@keyframes crossing-breathe{50%{transform:translateY(-4px)}}
+#forest-transition.still *{animation:none;transition:none}
+@media(prefers-reduced-motion:reduce){.crossing *{animation:none!important;transition:none!important}}

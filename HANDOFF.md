@@ -1,3 +1,18 @@
+# 1.3.292 (478) · 2027-01-01 · Codex · 숲 전환과 계절의 조각 배포 준비
+
+- [PR #541](https://github.com/sia080808-lgtm/Forest-of-Space/pull/541) · codex/garden-transition-no-bag · 기능 커밋 eb55090e16f13de3244ff81239ba770514b77717. 사용자가 머지와 APK 릴리스를 요청했다.
+- Gradle, AndroidManifest, 엔진, npm 버전 및 패키지 검사를 갱신했다. 패키지와 숲 전환 관련 검사 11건 통과. PR 검사 후 main 빌드에서 서명, 버전과 체크섬을 확인한다.
+- 이전 버전에서 업데이트하면 미사용 계절의 조각과 지급 이력은 사라진다. 적용한 계절과 포자는 유지한다. Android 실기기에서 저장 전환 성능과 업데이트를 확인해야 한다.
+
+# 2027-01-01 · Codex · 가방 제거, 계절의 조각 즉시 적용, 새 숲 전환
+
+- 기준 main 34c56a32b1c7ada8827e4d9e4b95f5c9a425efc7 (#540), [codex/garden-transition-no-bag 변경 비교](https://github.com/sia080808-lgtm/Forest-of-Space/compare/main...codex/garden-transition-no-bag). 버전은 1.3.291 유지. 머지와 배포 대기.
+- forest-app.js, forest-journal.js와 CSS에서 하단을 월드·친구들·도감·꾸미기로 정리했다. 포자 보관함은 친구들에 있고 꾸미기 보관함은 기존대로 유지한다.
+- engine.js, editions.js에서 계절 경계 지급과 미사용 조각 수량을 폐지했다. 예전 저장은 불러올 때 미사용 조각과 지급 이력을 제거한다. 나무에 적용한 계절은 유지한다. 햇볕 상점 두 진입점에서 계절과 성목을 선택한 뒤 한 번의 거래로 햇볕 30개 차감과 다음 포자 한 번 적용을 저장한다. 가격은 임시값이며 실제 결제는 없다.
+- forest-life.js, forest-app.js, index.html과 CSS에서 새 숲 및 기존 숲 전환 시 페이지 재로딩을 없앴다. 대상 준비, 현재 숲 보관, 활성 저장, 장면 전환, 첫 화면을 단계별로 표시한다. 활성 저장 전 중단 시 원래 숲을 유지한다.
+- 관련 Node 검사 149건과 npm run test:ui 통과. Chromium 320·390px에서 양쪽 상점, 구매, 포자 비교·발아, 디코 숲 생성 및 복귀, 페이지 유지와 진행률 확인. 360px에서 연속 입력, 저장 실패, 저장 전후 일시정지·복귀 모의 확인.
+- 다음 확인은 Android 실기기에서 큰 숲 전환 체감과 라이브 배경화면 인계다. 기후대별 월드 분할은 이번 범위에 포함하지 않았다.
+
 # 1.3.291 (477) · 2027-01-01 · Codex · 독립 숲과 포자 연구 노트 배포 준비
 
 - [PR #540](https://github.com/sia080808-lgtm/Forest-of-Space/pull/540) · codex/forest-slots-spore-journal · 기능 커밋 2175860b3e0a43ffee24d7f3daa67d004a58c44a. 사용자 머지·릴리즈 요청으로 Gradle, Manifest, 엔진, npm과 버전 검사를 1.3.291 (477)로 갱신했다.

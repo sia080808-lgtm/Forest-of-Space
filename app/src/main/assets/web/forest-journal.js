@@ -19,9 +19,9 @@ window.ForestJournal=function(ui){
  const collected=p=>F.Environment.SEASON_NAMES[origin(p).season]||'계절 미기록';
  const treeName=p=>Object.hasOwn(F.Trees.TYPES,F.Trees.kind(origin(p).tree))?F.Trees.name(origin(p).tree):'기록 없음';
  const region=['forest','creek','meadow','south'];
- let bagTab='',filter='all',reverse=false,compare=false,picks=[],selected='',starter='ridley';
+ let filter='all',reverse=false,compare=false,picks=[],selected='',starter='ridley';
  function reset(){
-  bagTab='';filter='all';reverse=false;compare=false;picks=[];selected='';starter='ridley';
+  filter='all';reverse=false;compare=false;picks=[];selected='';starter='ridley';
  }
  function sheet(title,html){
   ui.sheet(title,'<div class="jr">'+html+'</div>');
@@ -64,7 +64,7 @@ window.ForestJournal=function(ui){
   const rows=[['speed','sun','숲의 시간','2배 · 3배 · 4배 가속'],['slots','world','내 숲','숲 만들기와 전환'],['spores','journal','포자 연구 노트','포자 보관과 비교'],['family','friends','가계도','부모와 자손 살펴보기']];
   sheet('숲의 가게','<div class="jr-tabs">'+chip('store','숲 확장','',!market)+chip('market','햇볕 상점','',market)+'</div>'+
    (market?'<div class="jr-row"><b>보유 햇볕 '+F.Sunlight.balance(read()).toLocaleString('ko-KR')+'</b>'+button('editor','전체 상점 〉','','jr-text')+'</div>'+
-    '<div class="jr-grid">'+ui.products().map(({p,reason,name,low,high})=>button('shop',ui.thumb(p.type)+'<b>'+esc(name||p.name)+'</b><small>'+icon('sun')+
+    '<div class="jr-grid">'+ui.shardProduct()+ui.products().map(({p,reason,name,low,high})=>button('shop',ui.thumb(p.type)+'<b>'+esc(name||p.name)+'</b><small>'+icon('sun')+
       (low!=null&&low!==high?low+'–'+high:ui.price(p))+'</small>'+(reason?'<small>'+esc(reason)+'</small>':''),p.type,'jr-product',!!reason)).join('')+'</div>':
     '<div class="jr-hero">'+art('creek')+'<strong>내 속도로 가꾸는 숲</strong><p>숲의 시간을 고르고<br>친구의 세대를 이어 봐요.</p><img class="jr-guest" src="'+portrait('dico')+'" alt=""></div>'+
     rows.map(([key,ic,t,h])=>button(key,icon(ic)+'<span><b>'+t+'</b><small>'+h+'</small></span>〉','','jr-link')).join('')));
@@ -73,16 +73,12 @@ window.ForestJournal=function(ui){
   const r={spring:'forest',summer:'creek',autumn:'meadow',winter:'lakeshore'}[origin(p).season]||'south';
   return '<span class="jr-preview">'+art(r)+photo(p)+'</span>';
  }
- function bag(original,fromFriend){
+ function spores(){
   const s=read(),spores=s.individuals.filter(p=>p.sporeStored);
-  if(fromFriend)bagTab='items';
-  if(!bagTab)bagTab=spores.length||s.settings.holdSpores?'spores':'items';
-  const tabs='<div class="jr-tabs">'+chip('bag','포자 보관함','spores',bagTab==='spores')+chip('bag','소지품','items',bagTab==='items')+chip('storage','꾸미기 보관함','',false)+'</div>';
-  if(bagTab==='items')return tabs+original;
   picks=picks.filter(saved);
   spores.sort((p,q)=>((origin(q).at??-1)-(origin(p).at??-1))*(reverse?-1:1));
   const list=spores.filter(p=>filter==='all'||(filter==='star'?origin(p).star:p.generation>=2));
-  return '<div class="jr">'+header('가방',button('compareMode',compare?'비교 취소':'포자 비교','','jr-chip'))+tabs+
+  return '<div class="jr">'+header('포자 '+spores.length+'개',button('compareMode',compare?'비교 취소':'포자 비교','','jr-chip'))+
     toggle('hold','여문 포자 모아 두기',s.settings.holdSpores)+
     '<div class="jr-filters">'+chip('filter','전체 '+spores.length,'all',filter==='all')+chip('filter','♡ 즐겨찾기','star',filter==='star')+
     chip('filter','2세대 이상','young',filter==='young')+button('sort',reverse?'↑ 오래된순':'↓ 최신순','','jr-text')+'</div>'+
@@ -185,11 +181,10 @@ window.ForestJournal=function(ui){
    case 'switch':return ui.move(Number(id));
    case 'market':return store(true);
    case 'store':return store();
-   case 'storage':case 'shop':case 'editor':return ui.edit(key==='storage'?'storage':'shop',id);
+   case 'shop':case 'editor':return ui.edit('shop',id);
    case 'family':selected=id;ui.close();return ui.family();
    case 'node':selected=id;break;
-   case 'spores':bagTab='spores';filter='all';ui.close();return ui.bag();
-   case 'bag':bagTab=id;compare=false;picks=[];break;
+   case 'spores':filter='all';compare=false;picks=[];ui.close();return ui.spores();
    case 'filter':filter=id;break;
    case 'sort':reverse=!reverse;break;
    case 'hold':ui.commit(s=>{s.settings.holdSpores=!s.settings.holdSpores;});break;
@@ -218,5 +213,5 @@ window.ForestJournal=function(ui){
   }
   ui.refresh();
  }
- return {bag,family,handle,reset,focusNode,refreshMarket};
+ return {sheet,spores,family,handle,reset,focusNode,refreshMarket};
 };

@@ -29,9 +29,11 @@ function preserveBook(current,next){
  else delete next.forestBook;
  return next;
 }
-function switchGarden(current,to,io,options,now=Date.now()){
+// Split the switch at durable boundaries so the app can paint progress and
+// cancel on Android pause before the only write that changes the active slot.
+function prepareGarden(current,to,io,options,now=Date.now()){
  const {active,slots}=directory(current);
- if(to===active)return current;
+ if(to===active)return null;
  if(!Number.isInteger(to)||to<0||to>=max||to>slots.length||current.offline)throw Error('지금은 숲을 옮길 수 없어요.');
  let next;
  if(to===slots.length){
@@ -59,9 +61,20 @@ function switchGarden(current,to,io,options,now=Date.now()){
  next.forestBook={active:to,slots};
  F.valid(next);
  const leaving={...current,savedAt:now,forestBook:{active,slots:slots.slice(0,current.forestBook?.slots.length??1)}};
+ return {active,leaving,next};
+}
+function parkGarden({active,leaving},io){
  if(!io.park(active,JSON.stringify(leaving)))throw Error('현재 숲을 보관하지 못했어요. 저장 공간을 확인해 주세요.');
+}
+function activateGarden({next},io){
  if(!io.write(next))throw Error('새 기록을 저장하지 못해 현재 숲을 유지해요.');
  return next;
+}
+function switchGarden(current,to,io,options,now){
+ const plan=prepareGarden(current,to,io,options,now);
+ if(!plan)return current;
+ parkGarden(plan,io);
+ return activateGarden(plan,io);
 }
 const canSow=(t,p)=>F.Trees.stage(t)>=2&&F.Trees.fitsPerch(t.id,p);
 function sprout(s,id,treeId){
@@ -77,5 +90,5 @@ function sprout(s,id,treeId){
 function afterStep(rate,s){
  return rate!==1&&s.settings.slowAtNight!==false&&F.Environment.dayTime(s)===F.Environment.TIME_START.night?1:rate;
 }
-return {starters,max,index,directory,preserveBook,switchGarden,sprout,canSow,afterStep};
+return {starters,max,index,directory,preserveBook,prepareGarden,parkGarden,activateGarden,switchGarden,sprout,canSow,afterStep};
 });
