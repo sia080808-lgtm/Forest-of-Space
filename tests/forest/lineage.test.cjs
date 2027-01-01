@@ -91,11 +91,15 @@ test('LN-06 핏줄 화면이 성격 세 축을 읽을 수 있다',()=>{
  assert.deepEqual(T.personaAxes({}).map(r=>r.level),['보통','보통','보통']);
 });
 
-test('LN-07 친구 탭에 핏줄 보기가 배선돼 있다',()=>{
+test('LN-07 친구 탭에서 가계도와 세대별 기록을 함께 연다',()=>{
  const src=fs.readFileSync(path.join(web,'forest-app.js'),'utf8');
  assert.match(src,/data-kin="/);
  assert.match(src,/if\(b\.dataset\.kin\)\{kin=b\.dataset\.kin;renderPage\(\);return;\}/);
- assert.match(src,/if\(kin==='kin'\)\{page\.innerHTML='<h2>핏줄<\/h2>/);
+ assert.match(src,/\['kin','가계도'\]/);
+ assert.match(src,/if\(kin==='kin'\)\{[^\n]*journal\.family\(kinHtml\(\)\)/);
+ const journal=fs.readFileSync(path.join(web,'forest-journal.js'),'utf8');
+ assert.match(journal,/lineage\(all,p\)/);
+ assert.match(journal,/<summary>세대별 모색과 성격 기록<\/summary>'\+legacy/);
  assert.match(src,/function kinBranch\(p,byParent,depth,seen\)/);
  // 세대가 깊어지면 들여쓴다.
  assert.match(src,/padding-left:'\+Math\.min\(depth,6\)\*16\+'px/);

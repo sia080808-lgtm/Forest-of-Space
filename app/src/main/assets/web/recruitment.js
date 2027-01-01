@@ -651,7 +651,7 @@ function sporeStep(s,Trees,personality,event,ctx={}){
   // 다 여문 포자는 그 자리에서 떨어져 어린 친구가 된다.
   if(p.sporeSeconds===SPORE_SECONDS&&!p.sporeStored)collectSpore(s,p.id);
   // 친구 기록이 가득 차면 포자는 그대로 보관한다(기존 규칙).
-  if(p.sporeStored&&s.individuals.length<50)germinate(s,p.id,personality,event,world);
+  if(p.sporeStored&&!p.sporeOrigin?.held&&s.individuals.length<50)germinate(s,p.id,personality,event,world);
  }
  sproutStep(s,world,event);
  if(ctx.Obj)independenceStep(s,ctx.Obj,event);
@@ -661,7 +661,7 @@ function sporeStep(s,Trees,personality,event,ctx={}){
     있으면 포자를 다 쓴 친구가 자리를 내준다. 아무도 기다리지 않으면 그대로 둔다. */
  const waiting=s.individuals.filter(p=>p.active&&!p.mounted&&hasSporeSac(p)&&!p.perchTree);
  if(waiting.length)for(const p of s.individuals){
-  if(!p.perchTree||hasSporeSac(p)||p.sporeStored||p.stroll?.perch)continue;
+  if(!p.perchTree||hasSporeSac(p)||(p.sporeStored&&!p.sporeOrigin?.held)||p.stroll?.perch)continue;
   if(waiting.some(q=>Trees.canAssign(q,p.perchTree)))Trees.assignPerch(s,p.perchTree,null);
  }
  // 포자낭이 맺힌 친구는 자기에게 맞는 빈 나무 가운데 가장 가까운 곳으로 간다.
@@ -683,6 +683,12 @@ function collectSpore(s,id){
  // 잎색은 친밀도를 쌓은 상대에게서도 오고, 새싹은 포자가 여문 나무 밑동에 돋는다. 포자가 보관되는
  // 동안 나무 자리를 내주거나 포자낭 기록이 지워져도 알 수 있게 떨어지는 순간에 적어 둔다.
  const origin={...(p.sporeSac?{mate:p.sporeSac}:{}),...(p.perchTree?{tree:p.perchTree}:{})};
+ if(s.settings?.holdSpores||s.individuals.length>=50){
+  const E=typeof module==='object'?require('./environment.js'):globalThis.ForestEnvironment;
+  origin.at=s.worldTick;
+  origin.season=E.calendar(s).id;
+  if(s.settings?.holdSpores)origin.held=true;
+ }
  delete p.sporeSeconds;delete p.sporeSac;p.sporeStored=true;
  if(Object.keys(origin).length)p.sporeOrigin=origin;
 }
@@ -782,7 +788,10 @@ function validateLineage(s){
   const origin=p.sporeOrigin;
   if(origin!==undefined&&(!origin||typeof origin!=='object'||Array.isArray(origin)||!p.sporeStored||
      origin.mate!==undefined&&(origin.mate===p.id||!byId.has(origin.mate))||origin.tree!==undefined&&typeof origin.tree!=='string'||
-     Object.keys(origin).some(k=>!['mate','tree'].includes(k))))throw Error('포자 성장 기록을 확인해 주세요.');
+     origin.at!==undefined&&(!Number.isSafeInteger(origin.at)||origin.at<0||origin.at>s.worldTick)||
+     origin.season!==undefined&&!['spring','summer','autumn','winter'].includes(origin.season)||
+     ['star','held'].some(k=>origin[k]!==undefined&&typeof origin[k]!=='boolean')||
+     Object.keys(origin).some(k=>!['mate','tree','at','season','held','star'].includes(k))))throw Error('포자 성장 기록을 확인해 주세요.');
   if(p.coat!==undefined&&!Heredity.valid(p.coat)||p.taste!==undefined&&!Traits.validTaste(p.species,p.taste))throw Error('친구의 모색·취향 기록을 확인해 주세요.');
   const born=p.bornAt,sprout=p.sprout,own=p.independent;
   if(born!==undefined&&(!born||typeof born!=='object'||Array.isArray(born)||born.area!==undefined&&!AREA_IDS.includes(born.area)||

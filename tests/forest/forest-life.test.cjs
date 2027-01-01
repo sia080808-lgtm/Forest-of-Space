@@ -1,0 +1,106 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const F=require('../../app/src/main/assets/web/engine.js');
+const L=require('../../app/src/main/assets/web/forest-life.js');
+const R=F.Recruitment;
+function garden(){
+ const s=F.create(1000,18);s.started=true;s.environment.tutorialDone=true;
+ return s;
+}
+function io(){
+ const parked=new Map();
+ return {parked,read:k=>parked.get(k),park(k,v){parked.set(k,v);return true;},write(s){this.live=JSON.stringify(s);return true;}};
+}
+const opt={name:'고요한 숲',species:'dico'};
+test('a legacy garden stays slot zero, and only the selected garden advances across reloads',()=>{
+ const s=garden(),db=io();
+ s.worldTick=7680;s.sunlight.balance=111;s.individuals[0].name='여울';
+ s.individuals[0].sporeStored=true;s.individuals[0].sporeOrigin={held:true,star:true};
+ a.equal(L.directory(s).slots[0].name,'여백의 숲');
+ const b=L.switchGarden(s,1,db,opt,2000);
+ a.equal(b.individuals[0].species,'dico');
+ a.equal(b.individuals.length,1);a.equal(b.sunlight.balance,0);a.equal(b.worldTick,0);
+ a.notEqual(b.deviceId,s.deviceId);
+ F.advance(b,20);
+ const current=F.migrate(JSON.parse(JSON.stringify(b)));
+ const restored=L.switchGarden(current,0,db,null,2000+86400000);
+ a.equal(restored.worldTick,7680);a.equal(restored.offline,null);
+ a.equal(restored.individuals[0].xp,s.individuals[0].xp);
+ a.equal(restored.individuals[0].sporeOrigin.star,true);
+ a.equal(restored.sunlight.balance,111);a.equal(restored.individuals[0].name,'여울');
+ a.equal(L.switchGarden(restored,1,db,null,100000000).worldTick,20);
+});
+test('snapshot failure, commit failure and invalid destination never replace a live save',()=>{
+ const s=garden(),db=io(),before=JSON.stringify(s);
+ db.write(s);
+ a.throws(()=>L.switchGarden(s,1,{...db,park:()=>false},opt),/보관/);
+ a.throws(()=>L.switchGarden(s,1,{...db,write:()=>false},opt),/저장/);
+ a.equal(db.live,before);a.equal(JSON.stringify(s),before);
+ const active=L.switchGarden(s,1,db,opt),safelyStored=db.live;
+ for(const broken of ['','{',JSON.stringify(active)]){
+  db.parked.set(0,broken);
+  a.throws(()=>L.switchGarden(active,0,db));
+  a.equal(db.live,safelyStored);
+ }
+});
+test('up to four unique gardens, starter selection, restart and import retain the local directory',()=>{
+ const db=io(),old=garden();let s=old;
+ for(const [j,species] of L.starters.entries()){
+  const name='새 숲 '+j;
+  s=L.switchGarden(s,j+1,db,{species,name});
+  a.equal(s.individuals[0].species,species);F.step(s);F.valid(s);
+  a.throws(()=>L.switchGarden(s,j+2,db,{species,name}));
+ }
+ a.throws(()=>L.switchGarden(s,4,db,opt));
+ a.equal(L.directory(s).slots.length,4);
+ a.deepEqual(L.preserveBook(s,garden()).forestBook,s.forestBook);
+ a.equal(L.preserveBook(old,F.clone(s)).forestBook,undefined);
+ const origin=L.switchGarden(s,0,db);
+ a.equal(L.directory(origin).slots.length,4);
+ a.equal(L.index(origin),0);
+});
+test('night rollback is one boundary, not a permanent lock, and respects settings',()=>{
+ const s=garden();
+ for(const rate of [2,3,4]){
+  s.worldTick=1799;a.equal(L.afterStep(rate,s),rate);
+  s.worldTick++;a.equal(L.afterStep(rate,s),1);
+  s.settings.slowAtNight=false;a.equal(L.afterStep(rate,s),rate);delete s.settings.slowAtNight;
+  s.worldTick++;a.equal(L.afterStep(rate,s),rate);
+ }
+});
+function ready(){
+ const s=garden();F.World.openLake(s);s.worldTick=7199;F.step(s);F.Shelter.discoverSouth(s);s.worldTick=7400;
+ F.layout(s,{'cherry-1':{x:1.65,y:1.58}});
+ const p=s.individuals[0];Object.assign(p,{xp:150,visualStage:3});
+ s.individuals.push({...F.clone(p),id:'mate',active:false});
+ F.Trees.assignPerch(s,'cherry-1',p.id);
+ p.sporeSac='mate';p.sporeSeconds=R.SPORE_SECONDS;
+ return s;
+}
+test('default automatic sprouting still works, and a held spore can be planted once with its original mate',()=>{
+ const auto=ready();F.step(auto);a.equal(auto.individuals.length,3);
+ const s=ready();s.settings.holdSpores=true;F.step(s);
+ const p=s.individuals[0];a.equal(p.sporeStored,true);a.equal(s.individuals.length,2);
+ a.equal(p.sporeOrigin.at,s.worldTick);a.equal(p.sporeOrigin.season,'autumn');
+ p.sporeOrigin.star=true;s.settings.holdSpores=false;
+ const g=F.migrate(F.clone(s));F.step(g);
+ a.equal(g.individuals[0].sporeOrigin.star,true);
+ a.throws(()=>L.sprout(g,p.id,'cherry-88'));
+ a.throws(()=>F.transaction(g,w=>L.sprout(w,p.id,'cherry-1'),()=>false),/저장/);
+ a.equal(g.individuals.length,2);a.equal(g.individuals[0].sporeStored,true);
+ const next=F.transaction(g,w=>L.sprout(w,p.id,'cherry-1'),()=>true);
+ const child=next.individuals.at(-1);
+ a.equal(child.bornAt.mate,'mate');a.equal(child.parentId,p.id);
+ a.equal(child.generation,2);a.equal(child.sprout.tree,'cherry-1');
+ a.throws(()=>L.sprout(next,p.id,'cherry-1'));
+ a.equal(next.individuals.length,3);F.valid(F.migrate(next));
+});
+test('bad spore timing, season, flags and settings are rejected',()=>{
+ const s=ready();s.settings.holdSpores=true;F.step(s);
+ for(const field of [{at:s.worldTick+1},{star:1},{held:'yes'},{season:'other'}]){
+  const bad=F.clone(s);Object.assign(bad.individuals[0].sporeOrigin,field);a.throws(()=>F.valid(bad));
+ }
+ for(const key of ['holdSpores','slowAtNight']){
+  const bad=F.clone(s);bad.settings[key]=1;a.throws(()=>F.valid(bad));
+ }
+});

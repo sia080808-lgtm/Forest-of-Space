@@ -61,8 +61,12 @@ function checkpointFinished(id,saved){
   if(lastSave>=5&&foreground&&ready&&!storageFailed&&!checkpoint(state))saveFailure();
  }
 }
-function archive(s){const text=typeof s==='string'?s:JSON.stringify(s);try{if(native)return native.archive(text);const previous=JSON.parse(localStorage.getItem(KEY+'-history')||'[]');previous.unshift({at:Date.now(),text});localStorage.setItem(KEY+'-history',JSON.stringify(previous.slice(0,10)));return true;}catch{return false;}}
-function archiveRead(){return native?native.readArchive():(JSON.parse(localStorage.getItem(KEY+'-history')||'[]')[0]?.text||'');}
+function historyKey(){
+ const index=state?ForestLife.index(state):0;
+ return KEY+'-history'+(index?'-'+index:'');
+}
+function archive(s){const text=typeof s==='string'?s:JSON.stringify(s);try{if(native)return native.archive(text);const previous=JSON.parse(localStorage.getItem(historyKey())||'[]');previous.unshift({at:Date.now(),text});localStorage.setItem(historyKey(),JSON.stringify(previous.slice(0,10)));return true;}catch{return false;}}
+function archiveRead(){return native?native.readArchive():(JSON.parse(localStorage.getItem(historyKey())||'[]')[0]?.text||'');}
 function commit(fn,after){if(inspector){notice('검수 화면에서는 실제 기록을 바꾸지 않아요.');return false;}try{
  const revision=state.layoutRevision,known=state.world.bambooDecor?.unlocked;
  state=F.transaction(state,fn,write);
@@ -1374,8 +1378,8 @@ function renderPageNow(){const page=$('page'),p=state.individuals[0];
  if(tab==='bag'){renderBag(page);return;}
  if(tab==='album'){renderAlbum(page);return;}
  if(tab==='friends'){const seatsOpen=page.querySelector('.family-seats')?.open;
-  const kinChips='<div class="chips">'+[['friends','함께 지내는 친구'],['kin','핏줄']].map(([key,label])=>'<button class="chip '+(key===kin?'active':'')+'" data-kin="'+key+'">'+label+'</button>').join('')+'</div>';
-  if(kin==='kin'){page.innerHTML='<h2>핏줄</h2><p class="sub">포자에서 자란 친구는 부모의 성격을 물려받고, 한 가지만 달라져요.</p>'+kinChips+kinHtml();return;}
+  const kinChips='<div class="chips">'+[['friends','함께 지내는 친구'],['kin','가계도']].map(([key,label])=>'<button class="chip '+(key===kin?'active':'')+'" data-kin="'+key+'">'+label+'</button>').join('')+'</div>';
+  if(kin==='kin'){page.innerHTML='<div class="jr-row"><h2>친구들</h2><button class="jr-chip" data-j="spores">포자 보관함</button></div>'+kinChips+journal.family(kinHtml());journal.focusNode();return;}
   /* 1.3.164: 포자가 잘 돌게 되자 2세가 30게임일에 열세 마리까지 대기 목록에 쌓였다. 맞이하는 길은
      친구 자세히 보기 안의 버튼 하나뿐이라 목록 → 열기 → 누르기 → 돌아가기를 열세 번 되풀이해야 했다.
      정원 친구와 기다리는 친구를 나누고, 기다리는 줄에서 바로 들인다. */
@@ -1900,10 +1904,11 @@ function renderBag(page){
  const groups=bagGroups.map(group=>({...group,items:group.items(state)}));
  const stocked=groups.flatMap(group=>group.items).filter(item=>item.count>0);
  const total=stocked.reduce((sum,item)=>sum+item.count,0);
- page.innerHTML=(friend?'<button type="button" class="text-button" data-action="bag-back">‹ '+escape(friend.name)+'에게 돌아가기</button>':'')+
+ const original=(friend?'<button type="button" class="text-button" data-action="bag-back">‹ '+escape(friend.name)+'에게 돌아가기</button>':'')+
   '<div class="bag-head"><h2>가방</h2><span data-bag-count>'+stocked.length+'종 · '+total+'개</span></div>'+
   '<p class="sub">숲의 모든 친구가 함께 쓰는 물건이에요.</p>'+
   groups.map(group=>group.render(group,friend)).join('');
+ page.innerHTML=journal.bag(original,friend);
 }
 function backFromBag(){
  const friend=bagFriend(),origin=bagOrigin;
@@ -5175,6 +5180,7 @@ $('world-tools-record').onclick=startRecording;
 $('record').onclick=()=>{stopRecording();worldToolsToggle.focus({preventScroll:true});};
 function exportData(data){if(storySession)return;if(!write(state)){notice('저장 실패로 내보내기를 멈췄어요. 다시 시도해 주세요.');return;}const text=JSON.stringify(data,null,2);if(native)native.exportBackup(text);else{const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='Forest-of-Space-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}}
 function archiveBeforeRestart(s,slot){
+ slot+=2*ForestLife.index(s);
  try{
   const text=JSON.stringify(s);
   if(native)return native.archiveBeforeRestart(slot,text);
@@ -5188,6 +5194,7 @@ function confirmNewForest(){
   {label:'새 숲 시작',fn:()=>{
    const next=F.firstGarden(Date.now(),{discovery:true});
    next.settings=F.clone(state.settings);
+   ForestLife.preserveBook(state,next);
    // Alternate slots so failed writes cannot replace the backup referenced by the current save.
    next.restartBackupSlot=state.restartBackupSlot===0?1:0;
    F.valid(next);
@@ -5202,7 +5209,7 @@ function confirmNewForest(){
    moments.discard();
    moments.list(state);
    audio.pause();
-   showGarden(next,true);
+   journal.reset();setForestRate(1);showGarden(next,true);
    scene.camera.setOverview(false);
    scene.camera.reset();
    scene.cameraChanged();
@@ -5213,7 +5220,7 @@ function confirmNewForest(){
 }
 function offerImport(text){if(storySession)return;carry.cancel();try{if(text.length>16*1024*1024)throw Error('백업 파일이 너무 커요.');pendingImport=F.migrate(JSON.parse(text));if(state.restartBackupSlot===undefined)delete pendingImport.restartBackupSlot;
  else pendingImport.restartBackupSlot=state.restartBackupSlot;
- dialog('백업을 불러올까요?','현재 기록을 먼저 안전 백업으로 보관한 뒤 선택한 파일로 바꿔요.',[{label:'취소',fn:closeDialog},{label:'불러오기',fn:()=>{const beforeRestore=F.clone(state);if(!beforeRestore.offline)F.pause(beforeRestore,Date.now());if(!write(beforeRestore)||!archive(beforeRestore)){notice('현재 기록을 백업하지 못해 복원을 멈췄어요.');return;}const next=F.clone(pendingImport);if(next.offline)F.resume(next);F.Recruitment.close(next);if(!write(next)){notice('저장하지 못했어요. 원래 기록을 유지해요.');return;}state=next;storageFailed=false;resetHints();closeDialog();notice('기록을 불러왔어요.');switchTab('world');targets();update();}}]);}catch(e){notice('복원하지 않았어요. '+e.message);}}
+ dialog('백업을 불러올까요?','현재 기록을 먼저 안전 백업으로 보관한 뒤 선택한 파일로 바꿔요.',[{label:'취소',fn:closeDialog},{label:'불러오기',fn:()=>{const beforeRestore=F.clone(state);if(!beforeRestore.offline)F.pause(beforeRestore,Date.now());if(!write(beforeRestore)||!archive(beforeRestore)){notice('현재 기록을 백업하지 못해 복원을 멈췄어요.');return;}const next=ForestLife.preserveBook(state,F.clone(pendingImport));if(next.offline)F.resume(next);F.Recruitment.close(next);if(!write(next)){notice('저장하지 못했어요. 원래 기록을 유지해요.');return;}state=next;storageFailed=false;journal.reset();setForestRate(1);resetHints();closeDialog();notice('기록을 불러왔어요.');switchTab('world');targets();update();}}]);}catch(e){notice('복원하지 않았어요. '+e.message);}}
 /* 1.3.142: 핏줄 보기. 포자에서 자란 친구는 부모의 세 축을 그대로 받고 한 축만 달라지므로,
    세대를 들여써서 나란히 놓으면 그 한 축이 어디로 기울어 왔는지 한 화면에서 읽힌다.
    부모를 넘기면 달라진 축만 '보통 → 높음'으로 적고 나머지는 지금 값만 적는다. */
@@ -5515,7 +5522,7 @@ function sporeDetails(p){
  if(!p.perchTree&&!r.hasSporeSac(p)&&!p.sporeStored&&!parent)return '';
  const source=state.individuals.find(other=>other.id===p.sporeSac);
  const bond=source?'<p class="sub">'+escape(F.Recruitment.josa(source.name,'과','와'))+' 쌓은 친밀도로 포자낭이 맺혔어요.</p>':'';
- const progress=p.perchTree||r.hasSporeSac(p)||p.sporeStored?'<p>'+r.sporeStatus(p)+'</p><p class="sub">'+(p.sporeStored?(state.individuals.length>=50?'친구 기록이 가득 찼어요. 포자는 보관 중이에요.':'자리가 나면 어린 친구가 대기 목록에 들어와요.'):r.hasSporeSac(p)?(p.perchTree?'착생한 나무에서 광합성한 시간이 누적돼요.':'숲에 맞는 나무가 있으면 스스로 올라가 포자를 여물려요.'):'친구 한 명과 친밀도가 최대가 되면 포자낭이 맺혀요.')+'</p>':'';
+ const progress=p.perchTree||r.hasSporeSac(p)||p.sporeStored?'<p>'+r.sporeStatus(p)+'</p><p class="sub">'+(p.sporeStored?(p.sporeOrigin?.held?'가방의 포자 보관함에서 직접 틔울 수 있어요.':state.individuals.length>=50?'친구 기록이 가득 찼어요. 포자는 보관 중이에요.':'자리가 나면 어린 친구가 대기 목록에 들어와요.'):r.hasSporeSac(p)?(p.perchTree?'착생한 나무에서 광합성한 시간이 누적돼요.':'숲에 맞는 나무가 있으면 스스로 올라가 포자를 여물려요.'):'친구 한 명과 친밀도가 최대가 되면 포자낭이 맺혀요.')+'</p>':'';
  return '<section class="panel"><h3>착생과 세대 · '+r.generation(p)+'세</h3>' +lineage+settled+bond+progress+'</section>';
 }
 function updateFriendActivities(){
@@ -5593,7 +5600,7 @@ const clockKeys=Object.keys(F.Environment.TIME_START);
 function clockDetail(view=state){
  const E=F.Environment,t=E.dayTime(view),key=E.timeKey(view);
  const next=clockKeys[clockKeys.indexOf(key)+1]||'morning';
- const left=(next==='morning'?E.DAY_SECONDS:E.TIME_START[next])-t;
+ const left=Math.ceil(((next==='morning'?E.DAY_SECONDS:E.TIME_START[next])-t)/forestRate);
  const minutes=Math.floor(left/60),seconds=left%60;
  const remaining=[minutes&&minutes+'분',seconds&&seconds+'초'].filter(Boolean).join(' ');
  return '지금은 '+CLOCK_PHASES[key][0]+'이에요. '+remaining+' 후 '+CLOCK_PHASES[next][0]+' 시간대가 시작돼요.';
@@ -6245,6 +6252,8 @@ function openRegionOffer(id){
 }
 const shadePreviewTopology=()=>[state.layoutRevision,F.World.iceState(state).stage,F.World.streamClosed(state)].join('|');
 function update(){if(!state)return;
+ const name=state.forestBook?.slots?.[ForestLife.index(state)]?.name||'여백의 숲';
+ updateText($('forest-picker').querySelector('.place-name'),name);
  if(editor&&touchTools.active)touchTools.refresh();
  fieldUI.update();if(forestSigns.locating)forestSigns.syncLocation();syncRegionTrail();updateSeasonShot();updateFriendActivities();updateWaitingGuest();updateWaitingFriends();updateVisitHistory();syncGuestTarget();updateFirstGuest();
  if(tab==='settings'&&settingsSection==='climate')syncSettingsClimate();
@@ -6270,10 +6279,77 @@ function update(){if(!state)return;
  }
  updateHint();
  $('world-note').textContent=editor?'꾸미는 동안에도 숲의 시간은 흘러요.':'';if(tab==='visit'&&!state.recruitment.visitor)switchTab('world');showCard();if(native&&!storySession)native.theme(night);}
+let forestRate=1;
+function setForestRate(rate){
+ if(![1,2,3,4].includes(rate))return;
+ forestRate=rate;
+ acc=Math.min(acc,1);
+ const el=$('forest-rate');
+ el.querySelector('b').textContent=rate+'×';
+ el.classList.toggle('jr-on',rate>1);
+ el.setAttribute('aria-label','시간 가속 · '+rate+'배속');
+}
+const slotIo={
+ read:index=>native?native.readGarden(index):localStorage.getItem(KEY+'-parked-'+index),
+ park(index,text){
+  if(native)return native.parkGarden(index,text);
+  localStorage.setItem(KEY+'-parked-'+index,text);
+  return true;
+ },
+ write
+};
+function moveGarden(index,options){
+ if(!foreground||!ready||handedOff||storySession||inspector||adminAdvance||rec||editor||storageFailed){
+  notice('현재 작업을 마친 뒤 다시 시도해 주세요.');return;
+ }
+ if(index===ForestLife.index(state)){closeDialog();switchTab('world');return;}
+ // Close an open encounter before the snapshot, exactly as for a normal tab change.
+ if(tab==='visit'){switchTab('world');if(tab==='visit')return;}
+ try{
+  state=ForestLife.switchGarden(state,index,slotIo,options);
+ }catch(e){notice(e instanceof SyntaxError?'숲의 기록을 읽을 수 없어요.':e.message);return;}
+ // Do not reuse a previous garden's canvas, timers, inputs or camera caches.
+ // The active write supersedes pending checkpoints in ForestSaveQueue.
+ ready=false;foreground=false;audio.pause();scene.paused=true;
+ try{sessionStorage.setItem(KEY+'-enter-slot',state.deviceId);}catch{}
+ location.reload();
+}
+const journal=ForestJournal({
+ F,escape,portrait,petPortraitAttrs,speciesName,coat:coatOf,icon,read:()=>state,notice,
+ commit,move:moveGarden,close:closeDialog,refresh:renderPage,
+ products:()=>shopRows(shopProducts()).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason)),
+ thumb:editThumb,price:shopPrice,
+ rate(v){if(v!==undefined)setForestRate(v);return forestRate;},
+ sheet(title,html){
+  dialog(title,'',[{label:'닫기',fn:closeDialog}]);
+  const box=$('dialog-root').querySelector('.dialog');
+  box.parentElement.classList.add('jr-backdrop');
+  box.querySelector('p').remove();
+  box.querySelector('.button-pair').remove();
+  box.insertAdjacentHTML('beforeend','<button data-j="close" class="jr-close" aria-label="닫기">×</button>'+html);
+  box.querySelector('button').focus({preventScroll:true});
+ },
+ confirm(name,yes,no){dialog('포자를 틔울까요?',name+'에 포자 한 개를 심어요.',[{label:'다시 고르기',fn:no},{label:'틔우기',fn:yes}]);},
+ bag(){switchTab('bag');},
+ family(){kin='kin';switchTab('friends');},
+ edit(mode,id){
+  closeDialog();editorRegion='all';startEditor(mode);
+  if(editor&&id)openShopPlacement(id);
+ }
+});
 function handle(e){
  const areaRow=e.target.closest('[data-seat-area]');
  if(areaRow){showAreaFriends(areaRow.dataset.seatArea);return;}
  const b=e.target.closest('button');if(!b||b.disabled)return;const a=b.dataset.action;
+ if(b.dataset.j){
+  if(b.dataset.j==='close'){closeDialog();return;}
+  if(!ready||storySession||inspector||handedOff||adminAdvance||storageFailed)return;
+  if(b.dataset.j==='slots'&&editor){notice('꾸미기를 마치고 숲을 옮겨 주세요.');return;}
+  if(b.dataset.j==='store'||b.dataset.j==='slots')closeWorldTools();
+  if(b.dataset.j==='speed'&&adminOn&&adminSpeed!==1){notice('관리자 배속을 먼저 해제해 주세요.');return;}
+  try{journal.handle(b);}catch(error){notice(error.message);}
+  return;
+ }
  if(b.dataset.dt&&touchTools.action(b))return;
  const sheet=$('area-friends');
  if(sheet&&sheet.contains(b)){
@@ -6693,7 +6769,7 @@ function handle(e){
   }
   changePattern();renderAdmin();return;
  }
- if(a==='admin-speed'){adminSpeed=Number(b.dataset.v);acc=Math.min(acc,1);renderAdmin();return;}if(a==='admin-tab'){adminTab=b.dataset.tabId;renderAdmin();return;}
+ if(a==='admin-speed'){setForestRate(1);adminSpeed=Number(b.dataset.v);acc=Math.min(acc,1);renderAdmin();return;}if(a==='admin-tab'){adminTab=b.dataset.tabId;renderAdmin();return;}
  if(a==='admin-lock'){adminLock=!adminLock;renderAdmin();return;}if(a==='admin-view'){adminView[b.dataset.key]=!adminView[b.dataset.key];adminDrawn=0;renderAdmin();return;}
  if(a==='admin-area'){const id=b.dataset.area;if(adminOn&&F.World.areaReady(state,id))adminRun(['area',id,!F.World.areaOpen(state,id)]);return;}
  if(a==='admin-friend'){adminFriend=b.dataset.id;scene.selected=adminFriend;adminFocus(adminFriend);renderAdmin();return;}
@@ -6845,7 +6921,7 @@ function handle(e){
  if(a==='new-forest')confirmNewForest();
  if(a==='restore-restart'){
   try{
-   const slot=state.restartBackupSlot;
+   const slot=state.restartBackupSlot===undefined?undefined:state.restartBackupSlot+2*ForestLife.index(state);
    const previous=slot===undefined?'':native?native.readRestartArchive(slot):localStorage.getItem(KEY+'-before-restart-'+slot);
    if(previous)offerImport(previous);
    else notice('다시 시작하기 전에 보관한 숲이 없어요.');
@@ -6866,6 +6942,8 @@ function handle(e){
 let handedOff=false;
 // The in-app title screen pauses the clock without giving the home screen the save.
 function pause(allowHandoff=true){
+ if(forestRate!==1)setForestRate(1);
+ if($('dialog-root').querySelector('.jr-speeds'))closeDialog();
  closeWorldTools();
  foreground=false;
  if(handedOff||!state||!ready)return;
@@ -6930,7 +7008,7 @@ scene.socialGestureOnScreen=(friend,position=friend)=>{
  const bottom=Math.min(camera.visibleHeight,scene.dialogueBottom());
  return point.x>size*.5&&point.x<camera.vw-size*.5&&point.y>size&&point.y<bottom-12;
 };
-function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)updateMomentControls();else updateText($('admin-motion-status'),inspector.status());updateSunlight();last=now;return;}if(!ready||!foreground||storageFailed||!$('welcome').hidden){last=now;return;}const elapsed=(now-last)/1000;last=now;if(tab==='visit')drawVisit(now/1000);if(elapsed>5){F.pause(state,state.savedAt);nativeResume();return;}if(adminAdvanceStep()){adminOverlay(now);return;}acc=Math.min(24,acc+elapsed*(adminOn?adminSpeed:1));
+function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)updateMomentControls();else updateText($('admin-motion-status'),inspector.status());updateSunlight();last=now;return;}if(!ready||!foreground||storageFailed||!$('welcome').hidden){last=now;return;}const elapsed=(now-last)/1000;last=now;if(tab==='visit')drawVisit(now/1000);if(elapsed>5){F.pause(state,state.savedAt);nativeResume();return;}if(adminAdvanceStep()){adminOverlay(now);return;}acc=Math.min(24,acc+elapsed*(adminOn&&adminSpeed!==1?adminSpeed:storySession?1:forestRate));
  // If a frame falls behind, spread the remaining simulation ticks across frames.
  const start=performance.now();let steps=0;while(acc>=1&&(!steps||performance.now()-start<8)){acc--;steps++;const next=copyForTick(state);if(adminOn&&adminLock){next.weather.remaining=Math.max(next.weather.remaining||0,30);next.weather.strongSeconds=0;}   /* 1.2.11: a locked strong wind keeps blowing (the natural 90 s fade to 45 is skipped) */
  const guest=F.Recruitment.visible(state),guestEngaged=tab==='visit'||!!guest&&tab==='world'&&selected===guest.id&&!$('select-card').hidden&&!editor;
@@ -6965,7 +7043,13 @@ function tick(now){requestAnimationFrame(tick);if(inspector){if(inspector.clip)u
  lastSave++;const balanceChanged=F.Sunlight.balance(next)!==F.Sunlight.balance(state);const regionProgress=next.world.lake?.ready!==state.world.lake?.ready||next.world.creekActivityDays?.length!==state.world.creekActivityDays?.length||next.firstDay?.trail?.discovery?.grassRest!==state.firstDay?.trail?.discovery?.grassRest;
  const shardChanged=next.editions?.shardPeriod!==state.editions?.shardPeriod;
  const shardReward=shardChanged&&next.events.find(e=>e.type==='season'&&e.shard&&e.tick===next.worldTick);
- const important=shardChanged||decorReward||regionProgress||streamChange||balanceChanged||treePromoted||seedChanged||F.PlaceMemories.updated(next)||next.events.some(e=>['transfer','object-upgrade','spore','sprout','independent','welcome','friendship','after-rain','rain-nutrition','gobi-watch','gobi-ant-aid','gobi-corona-aid','gobi-ant-harvest','gobi-corona-harvest','first-day','visitor','visitor-activity','visit-milestone','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat','bundle-pickup','bundle-place','bundle-eat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if((lastSave>=5||important)&&!checkpoint(next)){saveFailure();break;}state=next;
+ const inventoryChanged=next.individuals.some((p,i)=>p.sporeStored!==state.individuals[i]?.sporeStored);
+ const important=inventoryChanged||shardChanged||decorReward||regionProgress||streamChange||balanceChanged||treePromoted||seedChanged||F.PlaceMemories.updated(next)||next.events.some(e=>['transfer','object-upgrade','spore','sprout','independent','welcome','friendship','after-rain','rain-nutrition','gobi-watch','gobi-ant-aid','gobi-corona-aid','gobi-ant-harvest','gobi-corona-harvest','first-day','visitor','visitor-activity','visit-milestone','first-life-start','first-life-complete','favorite-place','visitor-ready','visitor-departed','visitor-return','elephan-shade-path','waiting-habitat','bundle-pickup','bundle-place','bundle-eat'].includes(e.type)&&e.tick===next.worldTick)||next.weather.afterRainPlayedAt!==state.weather.afterRainPlayedAt||next.weather.afterRainSharedAt!==state.weather.afterRainSharedAt||next.skills?.seen?.mendingSpider!==state.skills?.seen?.mendingSpider||JSON.stringify(next.discoveries)!==JSON.stringify(state.discoveries)||next.individuals.some((p,i)=>p.playerShelterHelp?.greetedAt===next.worldTick||JSON.stringify(p.carriedLeaf)!==JSON.stringify(state.individuals[i]?.carriedLeaf)||p.xp!==state.individuals[i].xp||p.skillDay?.last!==state.individuals[i].skillDay?.last||p.skillDay?.n!==state.individuals[i].skillDay?.n||p.skillDay?.d!==state.individuals[i].skillDay?.d||p.sporeSac!==state.individuals[i].sporeSac||JSON.stringify(p.first)!==JSON.stringify(state.individuals[i].first));if((lastSave>=5||important)&&!checkpoint(next)){saveFailure();break;}state=next;
+ if(forestRate!==1&&ForestLife.afterStep(forestRate,state)===1){
+  setForestRate(1);acc=0;if($('dialog-root').querySelector('.jr-speeds'))closeDialog();notice('밤이 되어 1배속으로 돌아왔어요.');
+ }
+ if(balanceChanged)journal.refreshMarket();
+ if(inventoryChanged&&(tab==='bag'||tab==='friends'&&kin==='kin'))renderPage();
  if(shardReward)notice(F.Environment.SEASON_NAMES[shardReward.shard]+' 조각 1개를 받았어요. 가방에서 나무를 골라 보세요.');
  else if(decorReward)notice(decorReward.text);
  if(tab==='bag'&&(shardChanged||treePromoted||important&&next.events.some(e=>e.tick===next.worldTick&&['sprout','welcome'].includes(e.type)))){
@@ -7059,7 +7143,13 @@ F.valid(state);if(!write(state))throw Error('첫 저장을 완료하지 못했�
  targets();await scene.load();ready=true;update();
  globalThis.ForestRegionalArt?.warmMap?.(scene);
  if(!foreground||document.hidden)pause();
- if(!enterFromWallpaper()&&!$('welcome').hidden){welcomeStart();startPrime();}
+ let switched=false;
+ try{
+  switched=sessionStorage.getItem(KEY+'-enter-slot')===state.deviceId;
+  sessionStorage.removeItem(KEY+'-enter-slot');
+ }catch{}
+ if(switched&&foreground)enterForest();
+ else if(!enterFromWallpaper()&&!$('welcome').hidden){welcomeStart();startPrime();}
  requestAnimationFrame(tick);
  document.addEventListener('visibilitychange',()=>document.hidden?pause():nativeResume());window.addEventListener('pagehide',pause);window.addEventListener('pageshow',e=>{if(e.persisted)nativeResume();});
  }catch(e){entryReady();$('welcome').hidden=true;$('page').hidden=false;$('world').hidden=true;$('page').innerHTML='<h2>정원을 열지 못했어요</h2><p>원래 기록은 지우지 않았어요. 앱을 다시 열거나 안전 백업으로 복구해 주세요.</p><p class="save-error">'+escape(e.message)+'</p><button class="primary" id="retry">다시 열기</button><button class="secondary" id="recover">최근 안전 백업 복구</button>';$('retry').onclick=()=>location.reload();$('recover').onclick=()=>{try{const previous=archiveRead();if(!previous)throw Error('사용할 안전 백업이 없어요.');const candidate=F.migrate(JSON.parse(previous));if(!write(candidate))throw Error('저장하지 못했어요.');location.reload();}catch(error){notice(error.message);}};}
