@@ -420,6 +420,26 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  s.worldTick=oldTick;win.__qa.update();
  console.log('PASS: clock labels and marker follow each game phase, details update, and midnight wraps');
 }
+{
+ const doc=win.document;
+ click('#forest-rate');
+ assert.deepEqual(Array.from(doc.querySelectorAll('.jr-speeds button'),b=>b.dataset.value),['1','2','3','4']);
+ click('[data-j="rate"][data-value="4"]');
+ assert.match(doc.querySelector('#forest-rate').textContent,/4×/);
+ click('[data-j="rate"][data-value="1"]');click('[data-j="close"]');
+ click('[data-tab="world"]');click('#forest-picker');assert.ok(doc.querySelector('[data-j="new"]'),doc.querySelector('#toast')?.textContent);click('[data-j="new"]');
+ assert.equal(doc.querySelectorAll('[data-j="starter"]').length,3);
+ click('[data-j="close"]');
+ click('#forest-store');click('[data-j="market"]');
+ assert.ok(doc.querySelector('.jr-product'));
+ click('.jr-tabs [data-j="store"]');click('[data-j="spores"]');
+ assert.ok(doc.querySelector('[data-j="hold"]'));
+ click('[data-j="bag"][data-value="items"]');
+ click('[data-tab="friends"]');click('[data-kin="kin"]');
+ assert.ok(doc.querySelector('.jr-plot button[aria-pressed="true"]'));
+ click('[data-kin="friends"]');click('[data-tab="world"]');
+ console.log('PASS: forest rate, slot picker, both store tabs, spore journal, supplies and interactive lineage');
+}
 // 1.2.0: the admin tools live in a panel over the world (turned on in settings), the inspectors under its '보기' tab
 const adminPanel=(tabId='view')=>{click('#settings');const sw=win.document.querySelector('[data-action="admin-mode"]');if(sw.getAttribute('aria-checked')!=='true')sw.click();click('[data-tab="world"]');if(win.document.getElementById('admin-panel').hidden)click('#admin-tool');click('[data-tab-id="'+tabId+'"]');};
 const canvas=win.document.getElementById('garden');

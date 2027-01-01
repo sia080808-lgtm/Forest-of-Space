@@ -1,0 +1,222 @@
+// All views read the live garden on demand. No timers, second simulation or canvas.
+window.ForestJournal=function(ui){
+ 'use strict';
+ const {F,escape:esc,portrait,petPortraitAttrs,speciesName,coat,icon,read,notice}=ui;
+ const Life=window.ForestLife,editions=window.ForestEditions;
+ const button=(key,label,value='',css='',disabled=false)=>'<button type="button" class="'+css+'" data-j="'+key+'" data-value="'+esc(value)+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
+ const chip=(key,t,v,on)=>button(key,t,v,'jr-chip'+(on?' jr-on':''));
+ const action=(key,t,v='',off=false)=>button(key,t,v,'primary jr-action',off);
+ const note=t=>'<p class="jr-note">'+t+'</p>';
+ const photo=p=>'<img class="jr-pet" '+petPortraitAttrs(p)+' alt="">';
+ const art=id=>'<img class="jr-art" src="assets/forest/regions/'+id+'.webp" alt="">';
+ const header=(title,extra='')=>'<div class="jr-row"><h2>'+title+'</h2>'+extra+'</div>';
+ const badge=t=>'<span class="jr-badge">'+t+'</span>';
+ const get=id=>read().individuals.find(p=>p.id===id);
+ const saved=id=>{const p=get(id);return p?.sporeStored?p:null;};
+ const gen=p=>(p.generation||1)+'세대';
+ const look=p=>p.birthEdition?editions.catalog[p.birthEdition][0]:window.ForestHeredity.leafName(coat(p).leaf[0]);
+ const origin=p=>p.sporeOrigin||{};
+ const collected=p=>F.Environment.SEASON_NAMES[origin(p).season]||'계절 미기록';
+ const treeName=p=>Object.hasOwn(F.Trees.TYPES,F.Trees.kind(origin(p).tree))?F.Trees.name(origin(p).tree):'기록 없음';
+ const region=['forest','creek','meadow','south'];
+ let bagTab='',filter='all',reverse=false,compare=false,picks=[],selected='',starter='ridley';
+ function reset(){
+  bagTab='';filter='all';reverse=false;compare=false;picks=[];selected='';starter='ridley';
+ }
+ function sheet(title,html){
+  ui.sheet(title,'<div class="jr">'+html+'</div>');
+ }
+ function toggle(key,text,on){
+  return '<button class="jr-row jr-toggle" data-j="'+key+'" role="switch" aria-checked="'+!!on+'"><span>'+text+'</span><i></i></button>';
+ }
+ function speed(){
+  const rate=ui.rate(),s=read();
+  sheet('숲의 시간','<p>하루가 지나는 시간을 골라요.</p><div class="jr-speeds">'+[1,2,3,4].map(v=>{
+   const t=F.Environment.DAY_SECONDS/v;
+   return button('rate','<b>'+v+'×</b><small>'+Math.floor(t/60)+'분'+(t%60?' '+t%60+'초':'')+'</small>',v,v===rate?'jr-on':'');
+  }).join('')+'</div>'+toggle('slow','밤이 되면 1배속으로',s.settings.slowAtNight!==false)+
+  note('성장과 수분 소모, 날씨 변화도 함께 빨라져요. 숲을 옮기거나 앱을 나가면 1배속으로 돌아와요.')+
+  action('close',rate+'배속으로 계속하기'));
+ }
+ function slots(){
+  const {active,slots}=Life.directory(read());
+  sheet('내 숲　'+slots.length+' / '+Life.max,'<p>지금 머무는 숲에서만 시간이 흘러요.</p>'+
+   slots.map((v,j)=>button('switch',art(region[j])+badge(j===active?'✓ 지금 머무는 숲':'☾ 쉬는 중')+
+    '<strong>'+esc(v.name)+'</strong><small>'+v.season+' '+v.day+'일째　·　친구 '+v.count+'명</small>'+
+    '<img class="jr-guest" src="'+portrait(v.species)+'" alt="">',j,'jr-slot'+(j===active?' jr-current':''))).join('')+
+   (slots.length<Life.max?button('new','＋ 새 숲 만들기','','jr-new'):'')+
+   note('햇볕과 친구, 보관함은 숲마다 따로 저장돼요. 백업 파일은 현재 숲 한 곳만 담아요.'));
+ }
+ function newSlot(){
+  sheet('새 숲 만들기','<label>숲 이름<input id="jr-name" maxlength="8" placeholder="새봄 숲" autocomplete="off"></label>'+
+   '<p>첫 친구</p><div class="jr-starters">'+Life.starters.map(k=>
+     button('starter','<img src="'+portrait(k)+'" alt="">'+esc(speciesName({species:k})),k,k===starter?'jr-on':'')).join('')+'</div>'+
+   note('기본 쉼터와 식물이 있는 봄 1일째부터 시작해요. 지금 숲은 그동안 쉬어 가요.')+action('create','새 숲에서 시작하기'));
+ }
+ function refreshMarket(){
+  const box=document.querySelector('[data-j="market"].jr-on')?.closest('.dialog');
+  if(!box)return;
+  const top=box.scrollTop;
+  store(true);
+  document.querySelector('.jr-backdrop .dialog').scrollTop=top;
+ }
+ function store(market=false){
+  const rows=[['speed','sun','숲의 시간','2배 · 3배 · 4배 가속'],['slots','world','내 숲','숲 만들기와 전환'],['spores','journal','포자 연구 노트','포자 보관과 비교'],['family','friends','가계도','부모와 자손 살펴보기']];
+  sheet('숲의 가게','<div class="jr-tabs">'+chip('store','숲 확장','',!market)+chip('market','햇볕 상점','',market)+'</div>'+
+   (market?'<div class="jr-row"><b>보유 햇볕 '+F.Sunlight.balance(read()).toLocaleString('ko-KR')+'</b>'+button('editor','전체 상점 〉','','jr-text')+'</div>'+
+    '<div class="jr-grid">'+ui.products().map(({p,reason,name,low,high})=>button('shop',ui.thumb(p.type)+'<b>'+esc(name||p.name)+'</b><small>'+icon('sun')+
+      (low!=null&&low!==high?low+'–'+high:ui.price(p))+'</small>'+(reason?'<small>'+esc(reason)+'</small>':''),p.type,'jr-product',!!reason)).join('')+'</div>':
+    '<div class="jr-hero">'+art('creek')+'<strong>내 속도로 가꾸는 숲</strong><p>숲의 시간을 고르고<br>친구의 세대를 이어 봐요.</p><img class="jr-guest" src="'+portrait('dico')+'" alt=""></div>'+
+    rows.map(([key,ic,t,h])=>button(key,icon(ic)+'<span><b>'+t+'</b><small>'+h+'</small></span>〉','','jr-link')).join('')));
+ }
+ function preview(p){
+  const r={spring:'forest',summer:'creek',autumn:'meadow',winter:'lakeshore'}[origin(p).season]||'south';
+  return '<span class="jr-preview">'+art(r)+photo(p)+'</span>';
+ }
+ function bag(original,fromFriend){
+  const s=read(),spores=s.individuals.filter(p=>p.sporeStored);
+  if(fromFriend)bagTab='items';
+  if(!bagTab)bagTab=spores.length||s.settings.holdSpores?'spores':'items';
+  const tabs='<div class="jr-tabs">'+chip('bag','포자 보관함','spores',bagTab==='spores')+chip('bag','소지품','items',bagTab==='items')+chip('storage','꾸미기 보관함','',false)+'</div>';
+  if(bagTab==='items')return tabs+original;
+  picks=picks.filter(saved);
+  spores.sort((p,q)=>((origin(q).at??-1)-(origin(p).at??-1))*(reverse?-1:1));
+  const list=spores.filter(p=>filter==='all'||(filter==='star'?origin(p).star:p.generation>=2));
+  return '<div class="jr">'+header('가방',button('compareMode',compare?'비교 취소':'포자 비교','','jr-chip'))+tabs+
+    toggle('hold','여문 포자 모아 두기',s.settings.holdSpores)+
+    '<div class="jr-filters">'+chip('filter','전체 '+spores.length,'all',filter==='all')+chip('filter','♡ 즐겨찾기','star',filter==='star')+
+    chip('filter','2세대 이상','young',filter==='young')+button('sort',reverse?'↑ 오래된순':'↓ 최신순','','jr-text')+'</div>'+
+    '<div class="jr-grid">'+list.map(p=>{
+     const id=p.id,star=origin(p).star,marked=picks.includes(id);
+     return '<div class="jr-item'+(compare&&marked?' jr-current':'')+'">'+button('spore',preview(p)+badge(gen(p))+
+      '<strong>'+esc(speciesName(p))+'<img src="assets/forest/spore-capsules.webp" class="jr-cap" alt=""></strong>'+
+      '<small>'+esc(p.name)+' · '+esc(look(p))+' · '+collected(p)+'</small>',id,'jr-pick')+
+      (compare?'<span class="jr-check">'+(marked?'✓':'○')+'</span>':'<button data-j="star" data-value="'+esc(id)+'" class="jr-fav" aria-label="'+esc(p.name)+' 포자 즐겨찾기" aria-pressed="'+!!star+'">'+(star?'♥':'♡')+'</button>')+'</div>';
+    }).join('')+'</div>'+
+    (!list.length?note(spores.length?'조건에 맞는 포자가 없어요.':'친구가 나무에서 포자를 여물리면 이곳에 모을 수 있어요.'):'')+
+    '<p class="sub">'+(s.settings.holdSpores?'친구마다 하나씩 보관해요. 모아 두기를 꺼도 이미 모은 포자는 남아요.':'새로 여문 포자는 자동으로 틔워요. 직접 고르려면 모아 두기를 켜세요.')+'</p>'+
+    (compare?'<div class="jr-foot">'+action('compare','선택한 포자 비교하기　'+picks.length+' / 2','',picks.length!==2)+'</div>':'')+'</div>';
+ }
+ function details(p){
+  sheet(speciesName(p)+'의 포자',preview(p)+header(esc(p.name)+'의 포자',badge(gen(p)+' 부모'))+
+   '<p>부모의 모색　'+esc(look(p))+'<br>여문 나무　'+esc(treeName(p))+'<br>채집 계절　'+collected(p)+'</p>'+
+   button('family','가계도에서 보기',p.id,'secondary jr-action')+
+   action('trees',read().individuals.length>=50?'친구 기록이 가득 찼어요':'포자 틔우기',p.id,read().individuals.length>=50));
+ }
+ function compareSheet(){
+  if(picks.length!==2||!picks.every(saved))return ui.refresh();
+  sheet('포자 비교','<div class="jr-grid">'+picks.map(id=>{
+   const p=saved(id);
+   return '<div class="jr-compare">'+preview(p)+'<b>'+esc(speciesName(p))+'</b><small>'+esc(p.name)+' · '+gen(p)+'</small><hr>'+
+    '<small>부모의 모색</small>'+esc(look(p))+'<small>여문 나무</small>'+esc(treeName(p))+'<small>채집 계절</small>'+collected(p)+
+    button('details','자세히',id,'secondary jr-action')+'</div>';
+  }).join('')+'</div>'+note('같은 부모에게서도 다른 빛깔의 친구가 태어날 수 있어요.'));
+ }
+ function trees(p){
+  const choices=F.Trees.active(read()).filter(t=>Life.canSow(t,p));
+  const original=origin(p).tree;
+  sheet('어디에 틔울까요?',note(esc(p.name)+'의 포자 한 개로 '+((p.generation||1)+1)+'세대 친구를 맞이해요.')+
+   choices.map(t=>button('choose',icon('leaf')+esc(F.Trees.name(t.id))+(t.id===original?badge('여문 나무'):''),
+    JSON.stringify([p.id,t.id]),'jr-link')).join('')+
+   (!choices.length?button('choose','원래 자리에서 틔우기',JSON.stringify([p.id,'']),'secondary jr-action'):''));
+ }
+ function lineage(all,focus){
+  // Each subtree owns a column span. Siblings never overlap even when depths differ.
+  const people=all.filter(p=>p.species===focus.species),byId=new Map(people.map(p=>[p.id,{p,children:[]}]));
+  const roots=[],order=[],lines=[];
+  for(const n of byId.values()){
+   const parent=byId.get(n.p.parentId);
+   if(parent)parent.children.push(n);else roots.push(n);
+  }
+  let columns=0,levels=1;
+  function layout(n,d){
+   n.y=60+128*d;levels=Math.max(levels,d+1);
+   if(!n.children.length)n.x=columns++ + .5;
+   else{
+    for(const c of n.children)layout(c,d+1);
+    n.x=(n.children[0].x+n.children[n.children.length-1].x)/2;
+    for(const c of n.children)lines.push([n,c]);
+   }
+   order.push(n);
+  }
+  for(const r of roots)layout(r,0);
+  const width=Math.max(1,columns)*88,h=levels*128;
+  return '<div class="jr-branch"><div style="width:max(100%, '+(width+34)+'px);height:'+h+'px">'+
+   Array.from({length:levels},(_,d)=>'<small style="top:'+(d*128+36)+'px">'+(d+1)+'세대</small>').join('')+
+   '<div class="jr-plot"><svg aria-hidden="true" viewBox="0 0 '+width+' '+h+'" preserveAspectRatio="none">'+
+   lines.map(([a,b])=>'<path d="M'+a.x*88+' '+(a.y+46)+' V'+(a.y+68)+' H'+b.x*88+' V'+(b.y-29)+'" class="'+([a.p,b.p].includes(focus)?'jr-lit':'')+'"/>').join('')+'</svg>'+
+   order.map(n=>'<button data-j="node" data-value="'+esc(n.p.id)+'" aria-pressed="'+(focus===n.p)+'" style="left:'+n.x*100/columns+'%;top:'+n.y+'px"><span>'+photo(n.p)+'</span><b>'+esc(n.p.name)+'</b></button>').join('')+
+   '</div></div></div>';
+ }
+ function family(legacy){
+  const all=editions.all(read()),p=all.find(q=>q.id===selected)||all[0];
+  if(!p)return legacy;
+  selected=p.id;
+  const species=[...new Set(all.map(q=>q.species))];
+  const kids=all.filter(q=>q.parentId===p.id),parent=all.find(q=>q.id===p.parentId);
+  return '<div class="jr"><div class="jr-family">'+species.map(k=>chip('node','<img src="'+portrait(k)+'" alt="">'+esc(speciesName({species:k})),all.find(q=>q.species===k).id,k===p.species)).join('')+'</div>'+
+    lineage(all,p)+'<div class="jr-summary">'+header(esc(p.name)+' '+badge(gen(p)),p.sent?badge('숲으로 떠남'):'<button data-action="detail" data-id="'+esc(p.id)+'" class="jr-text">상세 보기 〉</button>')+
+    '<p>'+esc(look(p))+(parent?' · 부모 '+esc(parent.name):' · 첫 세대')+' · 자녀 '+kids.length+'명</p>'+
+    (p.sporeStored?action('details',esc(p.name)+'의 포자 보기',p.id):button('spores','포자 보관함 열기','','secondary jr-action'))+'</div>'+
+    '<details><summary>세대별 모색과 성격 기록</summary>'+legacy+'</details></div>';
+ }
+ function focusNode(){
+  for(const [sel,target] of [['.jr-branch','[aria-pressed=true]'],['.jr-family','.jr-on']]){
+   const box=document.querySelector(sel),node=box?.querySelector(target);
+   if(!node)continue;
+   const a=box.getBoundingClientRect(),b=node.getBoundingClientRect();
+   box.scrollLeft+=b.left-a.left+(b.width-a.width)/2;
+   box.scrollTop+=b.top-a.top+(b.height-a.height)/2;
+  }
+ }
+ function handle(b){
+  const key=b.dataset.j,id=b.dataset.value||'';
+  const p=saved(id);
+  if(['details','spore','star','trees'].includes(key)&&!p){ui.close();ui.refresh();notice('포자 기록이 바뀌었어요.');return;}
+  switch(key){
+   case 'close':return ui.close();
+   case 'speed':return speed();
+   case 'rate':ui.rate(Number(id));return speed();
+   case 'slow':if(ui.commit(s=>{s.settings.slowAtNight=s.settings.slowAtNight===false;}))speed();return;
+   case 'slots':return slots();
+   case 'new':starter='ridley';return newSlot();
+   case 'starter':starter=id;for(const node of document.querySelectorAll('[data-j="starter"]'))node.classList.toggle('jr-on',node.dataset.value===id);return;
+   case 'create':return ui.move(Life.directory(read()).slots.length,{species:starter,name:document.getElementById('jr-name').value.trim()||'새봄 숲'});
+   case 'switch':return ui.move(Number(id));
+   case 'market':return store(true);
+   case 'store':return store();
+   case 'storage':case 'shop':case 'editor':return ui.edit(key==='storage'?'storage':'shop',id);
+   case 'family':selected=id;ui.close();return ui.family();
+   case 'node':selected=id;break;
+   case 'spores':bagTab='spores';filter='all';ui.close();return ui.bag();
+   case 'bag':bagTab=id;compare=false;picks=[];break;
+   case 'filter':filter=id;break;
+   case 'sort':reverse=!reverse;break;
+   case 'hold':ui.commit(s=>{s.settings.holdSpores=!s.settings.holdSpores;});break;
+   case 'star':ui.commit(s=>{const x=s.individuals.find(q=>q.id===id);x.sporeOrigin={...origin(x),star:!origin(x).star};});break;
+   case 'compareMode':compare=!compare;picks=[];break;
+   case 'spore':
+    if(!compare)return details(p);
+    if(picks.includes(id))picks=picks.filter(x=>x!==id);
+    else if(picks.length<2)picks.push(id);
+    else notice('선택한 포자를 하나 해제해 주세요.');
+    break;
+   case 'details':return details(p);
+   case 'compare':return compareSheet();
+   case 'trees':return trees(p);
+   case 'choose':{
+    const [who,tree]=JSON.parse(id);
+    if(!saved(who)){ui.close();ui.refresh();return;}
+    ui.confirm(tree?F.Trees.name(tree):'원래 자리',()=>{
+     let childId;
+     if(ui.commit(s=>{childId=Life.sprout(s,who,tree).id;})){
+      compare=false;picks=[];selected=childId;ui.close();ui.family();notice('가계도에 새 친구가 이어졌어요.');
+     }
+    },()=>saved(who)?trees(saved(who)):ui.close());
+    return;
+   }
+  }
+  ui.refresh();
+ }
+ return {bag,family,handle,reset,focusNode,refreshMarket};
+};

@@ -247,8 +247,16 @@ public final class MainActivity extends Activity {
             return true;
         } catch (Exception e) { if (out != null) backup.failWrite(out); return false; }
     }
+    private static File archiveFolder(File filesDir, String json) {
+        int slot = 0;
+        try {
+            JSONObject book = new JSONObject(json).optJSONObject("forestBook");
+            if (book != null) slot = book.optInt("active", 0);
+        } catch (Exception ignored) { }
+        return new File(filesDir, slot > 0 && slot < 4 ? "forest-backups-" + slot : "forest-backups");
+    }
     private static boolean writeArchive(File filesDir, String json) {
-        File dir = new File(filesDir, "forest-backups");
+        File dir = archiveFolder(filesDir, json);
         if (!dir.exists() && !dir.mkdirs()) return false;
         AtomicFile backup = new AtomicFile(new File(dir, "backup-" + System.currentTimeMillis() + "-" + System.nanoTime() + ".json"));
         if (!writeBackup(backup, json)) return false;
@@ -305,17 +313,34 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public boolean archive(String json) {
             synchronized (SAVE_QUEUE) { return writeArchive(getFilesDir(), json); }
         }
+        // The normal save stays the single source for the app and live wallpaper.
+        // Inactive gardens are accessed only during an explicit switch.
+        private AtomicFile parkedGarden(int index) {
+            return new AtomicFile(new File(getFilesDir(), "forest-parked-" + index + ".json"));
+        }
+        @JavascriptInterface public boolean parkGarden(int index, String json) {
+            synchronized (SAVE_QUEUE) {
+                return index >= 0 && index < 4 && SAVE_QUEUE.owns(session) && writeBackup(parkedGarden(index), json);
+            }
+        }
+        @JavascriptInterface public String readGarden(int index) {
+            synchronized (SAVE_QUEUE) {
+                if (index < 0 || index >= 4 || !SAVE_QUEUE.owns(session)) return "";
+                try { return new String(parkedGarden(index).readFully(), StandardCharsets.UTF_8); }
+                catch (Exception e) { return ""; }
+            }
+        }
         private AtomicFile restartBackup(int slot) {
             return new AtomicFile(new File(getFilesDir(), "forest-before-restart-" + slot + ".json"));
         }
         @JavascriptInterface public boolean archiveBeforeRestart(int slot, String json) {
             synchronized (SAVE_QUEUE) {
-                return (slot == 0 || slot == 1) && writeBackup(restartBackup(slot), json);
+                return slot >= 0 && slot < 8 && writeBackup(restartBackup(slot), json);
             }
         }
         @JavascriptInterface public String readRestartArchive(int slot) {
             synchronized (SAVE_QUEUE) {
-                if (slot != 0 && slot != 1) return "";
+                if (slot < 0 || slot >= 8) return "";
                 try { return new String(restartBackup(slot).readFully(), StandardCharsets.UTF_8); }
                 catch (Exception e) { return ""; }
             }
@@ -324,7 +349,7 @@ public final class MainActivity extends Activity {
             synchronized (SAVE_QUEUE) { return readLatestArchive(); }
         }
         private String readLatestArchive() {
-            File dir = new File(getFilesDir(), "forest-backups");
+            File dir = archiveFolder(getFilesDir(), readState());
             File[] files = dir.listFiles(JSON_FILES);
             if (files == null) return "";
             java.util.Arrays.sort(files, NEWEST_FIRST);
