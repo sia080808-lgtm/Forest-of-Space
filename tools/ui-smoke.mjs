@@ -435,8 +435,21 @@ console.log('PASS: launch and backup import resume garden movement while preserv
  click('.jr-tabs [data-j="store"]');click('[data-j="spores"]');
  assert.ok(doc.querySelector('[data-j="hold"]'));
  click('[data-j="bag"][data-value="items"]');
- click('[data-tab="friends"]');click('[data-kin="kin"]');
- assert.ok(doc.querySelector('.jr-plot button[aria-pressed="true"]'));
+ // Check both directions on the real family view, without persisting a test friend.
+ const family=getState().individuals,parent=family[0];
+ const child={...F.clone(parent),id:'qa-lineage-child',name:'새잎',parentId:parent.id,generation:2,active:false};
+ family.push(child);
+ try{
+  click('[data-tab="friends"]');click('[data-kin="kin"]');
+  const selectedNode=()=>doc.querySelector('.jr-plot button[aria-pressed="true"]').dataset.value;
+  assert.equal(selectedNode(),parent.id);
+  click('.jr-plot [data-value="qa-lineage-child"]');
+  assert.equal(selectedNode(),child.id);
+  assert.ok(doc.querySelector('.jr-summary').textContent.includes('부모 '+parent.name));
+  assert.ok(doc.querySelector('details .kin-row [data-id="qa-lineage-child"]').textContent===child.name);
+  click('.jr-plot [data-value="'+parent.id+'"]');
+  assert.equal(selectedNode(),parent.id);
+ }finally{family.pop();}
  click('[data-kin="friends"]');click('[data-tab="world"]');
  console.log('PASS: forest rate, slot picker, both store tabs, spore journal, supplies and interactive lineage');
 }
