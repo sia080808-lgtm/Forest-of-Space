@@ -7088,6 +7088,7 @@ function nativeResume(){
  last=performance.now();acc=0;scene.paused=tab!=='world'||!$('welcome').hidden;
  if(summary.seconds>60)notice('쉬는 동안 기운을 천천히 회복했어요.'+(summary.xp?' 성장 +'+summary.xp+' XP':''));
  update();enterFromWallpaper();
+ if(!$('welcome').hidden&&$('welcome').classList.contains('w-launch'))startPrime();
 }
 function saveFailure(){carry.cancel();audio.pause();storageFailed=true;notice('저장 공간을 확인해 주세요. 기록을 지키기 위해 생활을 잠시 멈췄어요.');dialog('저장하지 못했어요','기존 저장은 유지돼요. 저장 공간을 확보한 뒤 다시 시도해 주세요.',[{label:'다시 저장',fn:()=>{if(write(state)){storageFailed=false;closeDialog();notice('기록을 저장했어요.');}}}]);}
 function back(){if(gardenTransition)return true;if(scene.forestView){setForestView(false);return true;}if(forestSigns.back())return true;if(closeOverlap(true))return true;if(carry.session){carry.cancel();return true;}if(backAreaFriends())return true;if($('dialog-root').children.length){closeDialog();return true;}if(closeWorldTools(true))return true;if(scene.streamPreview?.cancel())return true;if(seasonShot){openAlbum(true);return true;}if(wallFrame){closeWallFrame();openSettings('wall');return true;}if(inspector?.clip){closeMoment();return true;}if(!todayPanel.hidden){closeToday(true);return true;}if(inspector){stopMotionPreview();renderAdmin();return true;}if(tab==='dex'&&dex==='neighbors'&&dexRegion){
@@ -7166,17 +7167,41 @@ function tick(now){requestAnimationFrame(tick);if(gardenTransition){last=now;ret
  }else moments.discard();
  update();if(editor&&!placementChecking&&(treePromoted&&scene.layoutGrowth||balanceChanged&&(facilityDraft||Object.keys(scene.preview).length)||shopDraft?.error==='친구가 있는 자리를 비워주세요.'||facilityDraft&&facilityDraft.shelterBlocked!==F.Shelter.editBlocked(state,facilityDraft.id,facilityDraft.kind)||editorMode==='shop'&&facilityDraft?.placementError==='친구가 있는 자리를 비워주세요.'))renderEditor();}if(!steps)F.Shelter.warmSeats(state,4);   /* 1.3.191: 틱이 없는 프레임에 자리 후보를 마저 채운다(새 친구·성장·쉼터 이동 뒤에도) */
  adminFollowStep();advanceRegionReveal(now);adminOverlay(now);audio.sync(state,tab==='world'&&foreground&&$('welcome').hidden,scene.springVisible(),groveAudioMix());}
-/* 1.2.8 entry screen: the art layer starts once the game art is loaded; the season line shows today's forest; a tap skips the intro */
-/* 1.3.189 숲에 들어가 처음 그리는 한 장이 평소의 스무 배쯤 걸려 화면이 멎었다(scene.primeStep의 설명). 입장 화면이 떠 있는 동안 그 장을
-   프레임마다 조금씩 미리 그려 둔다. 다 되기 전에 '숲에 들어가기'를 누르면 입장 화면을 멈춰 세우지 않고 남은 몫을 더 큰 조각으로 마저
-   그린 뒤 들어간다(버튼은 눌린 표시만 한다). 미리 그리기가 8초를 넘기면 기다리지 않고 예전처럼 들어간다. */
+// 일반 실행만 자동 입장한다. 설정의 처음 화면으로 돌아왔을 때는 버튼으로 다시 들어간다.
+let launchAt=0,launchPercent=0;
+function showLaunch(percent){
+ if(percent<=launchPercent)return;
+ launchPercent=percent;
+ const bar=$('welcome-progress');
+ bar.setAttribute('aria-valuenow',String(percent));
+ bar.style.setProperty('--done',percent+'%');
+ $('welcome-percent').textContent=percent+'%';
+ if(percent===95||percent===100)$('welcome-status').textContent=percent===100?'숲에 도착했어요':'첫 풍경을 그리고 있어요';
+}
+async function loadGarden(){
+ // load()가 등록한 중복 없는 이미지 요청을 한 프레임에 한 번만 센다.
+ const loading=scene.load(),images=scene.pendingImages,total=images?.size;
+ let frame;
+ function progress(){
+  showLaunch(Math.floor(90*(total-images.size)/total));
+  frame=requestAnimationFrame(progress);
+ }
+ if(total)progress();
+ try{await loading;}finally{if(frame)cancelAnimationFrame(frame);}
+ showLaunch(95);
+}
 const PRIME_IDLE=24,PRIME_TAP=80,PRIME_WAIT=8000;
 let entering=0,priming=false;
 function finishEnter(){
  entering=0;$('welcome').classList.remove('w-entering');
  const firstMorning=globalThis.ForestFirstMorning?.begin(state,scene.camera);
- if(!enterForest())return;
+ if(!enterForest()){$('welcome').classList.remove('w-launch');welcomeStart();return;}
  scene.firstMorning=firstMorning;
+ // primeStep은 마지막에 캔버스를 지운다. 메뉴만 한 프레임 보이지 않도록 이번 페인트에 숲도 그린다.
+ if(scene.lastDrawn==null&&scene.ready&&scene.w){
+  scene.draw(0);
+  scene.lastDrawn=scene.last=performance.now();
+ }
 }
 function requestEnter(){
  if(entering)return;
@@ -7187,15 +7212,26 @@ function requestEnter(){
 function startPrime(){if(priming||!ready)return;priming=true;requestAnimationFrame(primeLoop);}
 function primeLoop(t){
  if($('welcome').hidden){priming=false;entering=0;return;}
+ const launch=$('welcome').classList.contains('w-launch');
+ if(launch&&(!foreground||document.hidden)){priming=false;return;}
  if(!scene.primed&&!document.hidden)scene.primeStep(t,entering?PRIME_TAP:PRIME_IDLE);
  const drawn=scene.primed||entering&&performance.now()-entering>PRIME_WAIT;
  if(drawn&&entering){priming=false;finishEnter();return;}
+ // 첫 장을 준비한 뒤 100%를 그리는 한 프레임만 남긴다. 기존 미리 그리기 상한은 유지한다.
+ if(launch&&(drawn||performance.now()-launchAt>PRIME_WAIT)){
+  if(launchPercent===100){priming=false;finishEnter();return;}
+  showLaunch(100);requestAnimationFrame(primeLoop);return;
+ }
  // 1.3.191: 첫 장면이 준비되면 쉼터 자리 후보를 프레임마다 조금씩 채워 둔다(Shelter.warmSeats). 들어가기를 기다리게 하지는 않는다.
  if(drawn&&(document.hidden||F.Shelter.warmSeats(state,8))){priming=false;return;}
  requestAnimationFrame(primeLoop);
 }
-function enterForest(){if(!commit(s=>{s.started=true;if(s.offline)F.resume(s);}))return false;entering=0;$('welcome').classList.remove('w-entering');$('welcome').hidden=true;globalThis.ForestWelcome?.stop();foreground=true;unlockWorldAudio();scene.paused=false;last=performance.now();acc=0;scene.measure();return true;}
-function welcomeStart(){$('welcome-when').textContent=$('season').textContent+' · '+CLOCK_PHASES[F.Environment.timeKey(state)][1]+' · '+$('weather').textContent;globalThis.ForestWelcome?.start({assets:scene.assets,reduced:!!state?.settings?.reducedMotion});}
+function enterForest(){if(!commit(s=>{s.started=true;if(s.offline)F.resume(s);}))return false;entering=0;$('welcome').classList.remove('w-entering','w-launch');$('welcome').hidden=true;globalThis.ForestWelcome?.stop();foreground=true;unlockWorldAudio();scene.paused=false;last=performance.now();acc=0;scene.measure();return true;}
+function welcomeStart(){
+ $('welcome').classList.toggle('still',!!state.settings.reducedMotion);
+ $('welcome-when').textContent=$('season').textContent+' · '+CLOCK_PHASES[F.Environment.timeKey(state)][1]+' · '+$('weather').textContent;
+ if($('welcome').classList.contains('w-launch')){launchAt=performance.now();return;}
+ globalThis.ForestWelcome?.start({assets:scene.assets,reduced:!!state?.settings?.reducedMotion});}
 function welcomeSkip(e){if(e.target.closest('#enter'))return;$('welcome').classList.remove('w-play');globalThis.ForestWelcome?.skip();}
 function streamPreviewGarden(){
  const garden=F.create(Date.now(),18);garden.started=true;garden.worldTick=14475;
@@ -7237,7 +7273,8 @@ F.valid(state);if(!write(state))throw Error('첫 저장을 완료하지 못했�
  $('import-file').addEventListener('change',async e=>{const file=e.target.files[0];if(file)offerImport(await file.text());e.target.value='';});
  /* The title screen opens on every launch. Enter can be tapped while the artwork loads. */
  $('welcome').hidden=false;scene.paused=true;$('welcome').addEventListener('click',welcomeSkip);
- targets();await scene.load();ready=true;update();
+ $('welcome').classList.toggle('still',!!state.settings.reducedMotion);
+ targets();await loadGarden();ready=true;update();
  globalThis.ForestRegionalArt?.warmMap?.(scene);
  if(!foreground||document.hidden)pause();
  if(!enterFromWallpaper()&&!$('welcome').hidden){welcomeStart();startPrime();}
