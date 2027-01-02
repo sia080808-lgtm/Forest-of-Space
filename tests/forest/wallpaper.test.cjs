@@ -321,7 +321,7 @@ test('1.3.177 구도 설정과 진입 구도는 셸의 작은 설정으로 오�
  a.ok(!/commit\([^)]*wall/i.test(app));a.match(app,/native\.setWallpaperView\(raw\)/);
  // 켤 때와 돌아올 때 모두 진입 구도를 확인하고, 하던 일이 있으면 건드리지 않는다
  a.match(app,/if\(!enterFromWallpaper\(\)&&!\$\('welcome'\)\.hidden\)\{welcomeStart\(\);startPrime\(\);\}/);
- a.match(app,/update\(\);enterFromWallpaper\(\);\s*\}/);
+ a.match(app,/update\(\);enterFromWallpaper\(\);\s*if\(!\$\('welcome'\)\.hidden&&\$\('welcome'\)\.classList\.contains\('w-launch'\)\)startPrime\(\);\s*\}/);
  a.match(app,/if\(!v\|\|!ready\|\|!state\?\.started\|\|storageFailed\|\|storySession\|\|inspector\|\|editor\|\|seasonShot\|\|wallFrame\|\|rec\|\|carry\.session/);
  a.match(html,/<div id="wall-frame"[^>]*hidden>/);
  for(const action of ['wall-frame-cancel','wall-frame-size','wall-frame-save'])a.ok(html.includes('data-action="'+action+'"')&&app.includes("'"+action+"'"),action);
