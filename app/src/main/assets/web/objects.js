@@ -397,7 +397,28 @@ function option(s,p,id,kind,reason,free=false,avoidFriends=false){
 const feedingRate=p=>dep('vitals').COMPOST_FEED*dep('traits').ofPet(p).nutr;
 // A few seconds' worth of compost is a meal. Prefer that over the trace a
 // pile has just made this tick, but keep the trace viable if no meal can be reached.
-const mealStock=(p,z)=>!!z&&z.U>=Math.min(10*feedingRate(p),Math.max(eps,50-p.nutrition));
+const mealSize=p=>Math.min(10*feedingRate(p),Math.max(eps,50-p.nutrition));
+const mealStock=(p,z)=>!!z&&z.U>=mealSize(p);
+const MEAL_WINDOW=30;
+// Measure net nutrition, including upkeep and pests. Travel never counts as eating.
+// A newly drained pile gets one early check. With no better meal, keep taking
+// real crumbs and wait for the next window instead of routing every five seconds.
+function reviewMeal(s,p,t){
+ const now=s.worldTick;
+ if(t.mealAt==null){t.mealAt=now;t.mealBase=p.nutrition;} // existing saves
+ if(now-t.mealAt>=MEAL_WINDOW){
+  const stalled=p.nutrition<=t.mealBase+eps;
+  t.mealBase=p.nutrition;t.mealAt=now;
+  t.checkedTrace=true;
+  if(!stalled)delete t.fromMeal;
+  return stalled||!mealStock(p,patch(s,t.object));
+ }
+ if(!t.checkedTrace&&patch(s,t.object)?.U<feedingRate(p)){
+  t.checkedTrace=true;
+  return true;
+ }
+ return false;
+}
 const inMeadow=(s,p)=>World.areaOpen(s,'meadow')&&p.y>=World.SOUTH_STREAM.end;
 const MEADOW_WIND_OFFSETS=[[.17,0],[-.17,0],[0,.105],[0,-.105],[.25,.10],[-.25,.10],[.25,-.10],[-.25,-.10]];
 /* 1.3.107 반그늘 쉼터: 대숲은 바람이 막혀 그늘만으로는 더위가 가시지 않는다. 공터 북쪽 가장자리는
@@ -432,27 +453,35 @@ function grassPocket(s,p,W){
  }
  return null;
 }
-function meadowMeal(s,p){
+function meadowMeal(s,p,skip,avoid,attempts){
  const Space=dep('spatial');
  // 겨울 억새: 바람들판에 쌓인 낙엽더미(억새 거름)도 이곳 끼니다. 더피 더미와 같은 순서로 고른다.
- const piles=[...Gobi.piles(s),...dep('litter').piles(s).filter(z=>inMeadow(s,z))].filter(z=>z.U>eps&&!litterPathCooling(s,p,z.id))
-  .sort((a,b)=>Number(mealStock(p,b))-Number(mealStock(p,a))||
-   Space.distance(p,a)-Space.distance(p,b)||a.id.localeCompare(b.id));
- for(const pile of piles){
+ // A trace cannot pull a friend back from a stocked meal across the creek.
+ const min=mealSize(p);
+ // Finish a single Gobi bite already underfoot without travelling to a depleted mound.
+ const seated=z=>!p.objectTask&&Gobi.isPile(z.id)&&z.U>eps&&Space.distance(p,{x:z.x,y:z.y+.017})<.001;
+ const piles=[...Gobi.piles(s),...dep('litter').piles(s).filter(z=>inMeadow(s,z))]
+  .filter(z=>z.id!==skip&&z.id!==avoid&&(z.U>=min||seated(z))&&z.W<=1&&!litterPathCooling(s,p,z.id))
+  .sort((a,b)=>Space.distance(p,a)-Space.distance(p,b)||a.id.localeCompare(b.id));
+ for(const pile of piles.slice(0,2)){
+  attempts.push(pile.id);
   const meal=option(s,p,pile.id,'nutrition','nutrition');
-  if(!meal.fail)return meal;
+  if(!meal.fail&&(pile.U>=min||meal.travelSeconds===0))return meal;
  }
  return null;
 }
-function litterSpots(s,key,p){
+function litterSpots(s,key,p,skip,tried){
  const fed=key==='U',beds=patchesOf(s,'litter');
  const nearest=z=>p?Math.hypot(z.x-p.x,z.y-p.y):0;
- const nearbySoil=fed&&p?[...Gobi.piles(s),...Bamboo.liveShoots(s),...Bamboo.logs(s)].filter(z=>dep('spatial').distance(p,z)<.90):[];
- const piles=[...dep('litter').piles(s),...nearbySoil].filter(z=>!litterPathCooling(s,p,z.id)&&(fed?z.U>eps:z.O>=.5))
-  .sort((a,b)=>(fed&&p?Number(mealStock(p,b))-Number(mealStock(p,a)):0)||
+ const resident=fed&&p&&inMeadow(s,p),min=fed&&p?mealSize(p):0;
+ const nearbySoil=fed&&p?[...Gobi.piles(s),...Bamboo.liveShoots(s),...Bamboo.logs(s)]
+  .filter(z=>resident&&Gobi.isPile(z.id)||dep('spatial').distance(p,z)<.90):[];
+ const piles=[...dep('litter').piles(s),...nearbySoil].filter(z=>
+  z.id!==skip&&!tried?.includes(z.id)&&!litterPathCooling(s,p,z.id)&&(fed?z.U>eps&&z.W<=1:z.O>=.5))
+  .sort((a,b)=>(fed&&p?Number(b.U>=min)-Number(a.U>=min):0)||
    nearest(a)-nearest(b)||a.id.localeCompare(b.id));
  // Bound route searches to two piles; the placed litter beds are also candidates.
- return [...piles.slice(0,2).map(z=>z.id),...(fed?beds.map(z=>z.id):['litter'])];
+ return [...piles.slice(0,2).map(z=>z.id),...(fed?beds.filter(z=>z.id!==skip).map(z=>z.id):['litter'])];
 }
 // 0.8.5 빈 땅 산책 (user: "1번 ㄱㄱ"): a free friend sometimes walks out to the open ground of the wide forest (0.7.0 ring
 // outside the old garden), lingers there for a while and then chooses again. It only happens on a free choice (no need,
@@ -2850,7 +2879,8 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  const inRockShelter=inShelter&&Sh.isRock(Sh.facility(s,p.shelter?.facilityId));
  const stayingForRain=inRockShelter&&current.reason==='shelterRain';
  const stayingForWarmth=inShelter&&current.reason==='warm';
- if(valid&&!emergencyChange&&s.worldTick<(p.nextObjectChoice||0))return;
+ if(valid&&!emergencyChange&&s.worldTick<(p.nextObjectChoice||0)&&
+   !(current.kind==='nutrition'&&s.worldTick-current.mealAt>=MEAL_WINDOW))return;
  // 1.0.1: finish what was started. Without this a friend whose 수분 and 영양 sit right on the band edge flipped between
  // drinking, feeding and resting every 5 seconds and finished none of them. A drink or feed runs until its target; a rest
  // gives way only when 수분 or 영양 falls 3 below the band (danger and a sharper urgency still interrupt).
@@ -2866,18 +2896,25 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  }
  if(!current&&!danger&&!weatherCall&&grade>1&&p.objectWait?.reason==='blocked_path'&&
    p.stroll?.amble&&p.stroll.arrivedAt==null&&p.stroll.deadline>s.worldTick)return;
- const mealOptions=current?.kind==='nutrition'&&current.arrived&&patch(s,current.object)?.U<feedingRate(p)&&n.nutrition
-  ?litterSpots(s,'U',p):null;
- const lookForMeal=mealOptions?.some(id=>id!==current.object&&!litterPathCooling(s,p,id)&&mealStock(p,patch(s,id)));
+ const review=valid&&current.kind==='nutrition'&&current.arrived&&n.nutrition&&reviewMeal(s,p,current);
+ const mealOptions=review?litterSpots(s,'U',p,current.object)
+  .filter(id=>id!==current.fromMeal&&!litterPathCooling(s,p,id)&&mealStock(p,patch(s,id))):null;
+ const lookForMeal=!!mealOptions?.length;
  // In the wetland, look on this side of the creek before keeping a trip back
  // to the garden. Existing guidance and a meal already in progress keep priority.
  const resident=inMeadow(s,p),lo=V.band(p,'n').lo;
  const deferDrink=n.water&&(heavyRain(s,p)&&p.B>=20||W.rainRestoresWater(s,p,dep('environment').precipitation(s,'rain')));
  const wantsDrink=n.water&&!deferDrink&&(p.B<lo||!n.energy&&!n.nutrition||p.B/50<=Math.min(p.energy/80,p.nutrition/50));
  const wantsMeal=n.nutrition&&!(heavyRain(s,p)&&p.nutrition>=20)&&(p.nutrition<lo||!n.energy||p.nutrition/50<p.energy/80);
- let localFood;
+ let localFood,attempts;
  const findLocalFood=()=>{
-  if(localFood===undefined)localFood=resident&&wantsMeal?meadowMeal(s,p):null;
+  if(localFood===undefined){
+   localFood=null;
+   if(resident&&wantsMeal){
+    attempts=[];
+    localFood=meadowMeal(s,p,review?current.object:null,current?.fromMeal,attempts);
+   }
+  }
   return localFood;
  };
  const remote=resident&&valid&&!current.arrived&&patch(s,current.object)?.y<World.SOUTH_STREAM.end;
@@ -3022,8 +3059,16 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  else if(wantsMeal){
   const meal=findLocalFood();
   if(meal)options.push(meal);
-  else for(const id of lastInfested(mealOptions||litterSpots(s,'U',p)))
-   if(!resident||!Gobi.isPile(id))add(id,'nutrition','nutrition');
+  else{
+   // The meadow shortlist has already been routed. Leave room for the
+   // nearest two alternatives, including piles on the other side of the creek.
+   const ids=attempts?.length?litterSpots(s,'U',p,review?current.object:null,attempts):
+    mealOptions||litterSpots(s,'U',p);
+   for(const id of lastInfested(ids)){
+    if(review&&(id===current.fromMeal||!mealStock(p,patch(s,id))))continue;
+    add(id,'nutrition','nutrition',false,true);
+   }
+  }
  }
  // SRS v2.34 선제 행동: a friend dries off when over-wet (sun rock while it holds sun, shelter, crevice); in rain it
  // shelters before 수분 would pass its warning line within a minute (rain lovers wait until the top of the band)
@@ -3196,6 +3241,8 @@ function choose(s,p,rng,offerHangout,rain,visible=false){
  }
  if(!next&&valid&&!emergencyChange){p.nextObjectChoice=s.worldTick+5;return;}
  if(next){if(current?.object===next.object&&current.kind===next.kind&&valid){current.score=next.score;if(current.reason!==next.reason){current.reason=next.reason;current.free=next.free;current.grade=grade;}   /* 0.8.5: already at the same spot for another reason (a free visit to the shelter when the heavy rain starts) keeps the spot but takes the new reason */p.nextObjectChoice=s.worldTick+5;return;}
+  // Do not turn around for the same unproductive source while walking away.
+  if(lookForMeal&&next.kind==='nutrition')next.fromMeal=current.object;
   startObjectTask(s,p,next,rng,grade);
  }else {
   delete p.stroll;const debug=p.objectDebug;release(s,p,'replace');p.objectDebug=debug;p.objectWait={reason:options[0]?.fail||'no_resource',object:definitions[0]?.[0]||null,since:current?.since??s.worldTick};p.action='wander';p.target=null;p.actionSeconds=5;p.nextObjectChoice=s.worldTick+5;
@@ -3418,6 +3465,11 @@ function receive(s,p,requests){
   if(p.carriedLeaf){recover('mood',3,80);p.energy=clamp(p.energy-1/60);p.motion.kind='litter';if(t.object!=='litter')z.playBoostUntil=s.worldTick+120;else s.objects.playBoostUntil=s.worldTick+120;}
  }else if(t.kind==='nutrition'){
   t.fedSince??=s.worldTick;
+  if(t.mealAt==null){
+   // The engine deducted this tick's upkeep immediately before receive().
+   t.mealAt=s.worldTick;
+   t.mealBase=p.nutrition+dep('vitals').NUTRITION_USE;
+  }
   requestNutrition(s,p,requests,z,'U',z.id,Math.min(feedingRate(p),50-p.nutrition),()=>{
    if(p.nutrition>=50-eps){t.complete=true;(p.objectNeeds??=needs(p)).nutrition=false;}
   });
@@ -3479,7 +3531,8 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  if(crossing)return crossing.waiting?'징검다리 곁에서 친구를 기다리고 있어요':'친구와 차례로 징검다리를 건너고 있어요';
  if(p.motion?.tick===s.worldTick&&p.motion.gobiWatch)return '더피들이 노는 모습을 보고 있어요';
  const sharedMeal=p.motion?.tick===s.worldTick&&p.motion.meadowMeal;
- if(sharedMeal)return sharedMeal.resting?'양분을 나눠 먹고 친구와 쉬고 있어요':'친구와 양분을 번갈아 먹고 있어요';
+ if(sharedMeal)return sharedMeal.resting?'양분을 나눠 먹고 친구와 쉬고 있어요':
+  p.motion.nutrition>0?'친구와 양분을 번갈아 먹고 있어요':'친구 곁에서 차례를 기다리고 있어요';
  if(p.motion?.tick===s.worldTick&&p.motion.rainCompost)return '비에 젖은 거름에서 뿌리로 영양을 흡수하고 있어요';
  const rainSip=p.motion?.tick===s.worldTick?p.motion.rainSip:null;
  if(rainSip)return rainSip==='walk'?'가까운 빗물 웅덩이로 가고 있어요':'웅덩이에서 빗물을 조금 마시고 있어요';
@@ -3628,7 +3681,7 @@ function reason(s,p){const friend=dep('friendship').pose(s,p);if(friend)return f
  if(t.kind==='snow')return nameOf(t.object)+'에 쌓인 눈으로 수분을 보충하고 있어요';
  if(kindOf(t.object)==='moss')return (patch(s,t.object)?.S||0)<=eps?'이끼는 말랐지만 포근하게 쉬고 있어요':'포근한 이끼에서 놀며 천천히 쉬고 있어요';
  if(t.kind==='splash')return p.motion?.water>0?'샘터에서 물장구를 치며 물도 마시고 있어요':'샘터에서 살짝 물장구를 치고 있어요';
- return ({nutrition:nutritionLabel,litterPlay:'낙엽을 가지고 놀고 있어요',splash:'샘터에서 물장구를 치며 물도 마시고 있어요',drink:'물가에서 천천히 물을 마시고 있어요',edgeDrink:'마른 가장자리에서 물을 마시고 있어요',rootDrink:'바위틈에 남은 물기를 느끼고 있어요'})[t.kind]||nameOf(t.object)+'에서 쉬고 있어요';
+ return ({nutrition:'먹을 자리를 살펴보고 있어요',litterPlay:'낙엽을 가지고 놀고 있어요',splash:'샘터에서 물장구를 치며 물도 마시고 있어요',drink:'물가에서 천천히 물을 마시고 있어요',edgeDrink:'마른 가장자리에서 물을 마시고 있어요',rootDrink:'바위틈에 남은 물기를 느끼고 있어요'})[t.kind]||nameOf(t.object)+'에서 쉬고 있어요';
 }
 function validate(s){
  const st=s.objects,f=(v,max=1e15)=>Number.isFinite(v)&&v>=0&&v<=max;

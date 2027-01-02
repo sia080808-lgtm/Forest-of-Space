@@ -116,8 +116,8 @@ test('a grown 슈퍼범 walks to the open side and takes compost when its origin
   if(!p.motion.distance){a.match(O.reason(s,p),/갈 길을 찾고/);waiting=true;}
   else if(!O.at(s,p)){a.match(O.reason(s,p),/낙엽 자리로 가고/);walking=true;}
  }
- a.ok(waiting&&walking);a.ok(O.at(s,p));a.ok(p.x<q.x);a.match(O.reason(s,p),/영양을 얻고/);
- const requests=[];O.receive(s,p,requests);O.grant(requests);a.ok(p.nutrition>30);near(p.nutrition-30,40-leaves.U);
+ a.ok(waiting&&walking);a.ok(O.at(s,p));a.ok(p.x<q.x);a.doesNotMatch(O.reason(s,p),/영양을 얻고/);
+ const requests=[];O.receive(s,p,requests);O.grant(requests);a.match(O.reason(s,p),/영양을 얻고/);a.ok(p.nutrition>30);near(p.nutrition-30,40-leaves.U);
 });
 
 test('compost feeds 1.5 nutrition per minute before the 0.12 upkeep and debits the real stock',()=>{
